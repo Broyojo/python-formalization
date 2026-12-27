@@ -1,0 +1,296 @@
+"""Runs a function of a module of the standard library, unchanged, with everything outside of it replaced by steps.
+
+The code object is that of the real module. Its globals are replaced: other functions of the module, modules and builtins with an effect are proxies, exceptions are classes with the names and bases of the real
+ones. A call of a proxy, and an attribute, an operator, the truth or the text of an opaque object, is a step: it is written to a log, with the text of the call and its arguments, and gives something chosen when the
+case is made. The model gets these outcomes as a tape and must give the same outcome and the same log.
+"""
+
+import builtins
+import types
+
+
+class S:
+    rng = None
+    log = []
+    tape = []
+    p = 0
+    cfg = None
+
+
+T = lambda s: [ord(c) for c in s]
+NONE = {"a": [0, []]}
+LEFT = {"a": [12, []]}
+
+
+def nm(x):
+    if x is None or isinstance(x, (str, bool, int)):
+        return repr(x)
+    if isinstance(x, tuple):
+        return "(" + ", ".join(map(nm, x)) + ")"
+    return x._p if isinstance(x, Mod) else x.__name__ if hasattr(x, "__name__") and not isinstance(x, (Ob, XBase)) else "_"
+
+
+def enc(x):
+    if x is None:
+        return NONE
+    if x is True or x is False:
+        return {"a": [1, [int(x)]]}
+    if type(x) is int:
+        return {"i": x}
+    if type(x) is str:
+        return {"a": [2, T(x)]}
+    if isinstance(x, Ob):
+        return {"a": [3, [x.n]]}
+    if isinstance(x, Mod):
+        return {"a": [4, T(x._p)]}
+    if isinstance(x, XBase):
+        return {"l": [10, T(type(x).__name__), [{"a": [3, [x.n]]}]]} if x.n is not None else {"l": [9, T(type(x).__name__), [enc(a) for a in BaseException.args.__get__(x)]]}
+    if type(x) in (tuple, list):
+        return {"l": [6 if type(x) is tuple else 7, [], [enc(a) for a in x]]}
+    if type(x) is dict:
+        return {"l": [13, [], [enc(a) for a in x.items()]]}
+    if isinstance(x, types.FunctionType):
+        return {"l": [8, T(x.__name__), [enc(c.cell_contents) for c in x.__closure__]]} if x.__closure__ else {"a": [4, T(x.__name__)]}
+    if isinstance(x, type):
+        return {"a": [4, T(x.__name__)]}
+    raise TypeError(f"enc {type(x)}")
+
+
+def flush():
+    """`global X; X = v` is not seen when it happens, but before the next step."""
+    for k, v in list(S.cfg.stores.items()):
+        if dict.__contains__(S.G, k):
+            v = dict.pop(S.G, k)
+            S.log.append([f"{k} = {v!r}", []])
+            S.tape.append({})
+
+
+def step(name, args=(), kind=None):
+    flush()
+    S.log.append([name, [enc(a) for a in args]])
+    c = S.cfg
+    kind = kind or c.kinds.get(name)
+    if kind is None and name.startswith("hasattr("):
+        kind = "b"
+    if S.rng.random() < S.p and name not in c.never:
+        e = X[S.rng.choice(c.raises)]()
+        e.n = S.rng.randrange(3)
+        S.tape.append({"r": enc(e)})
+        raise e
+    if kind == "b":
+        v = S.rng.random() < c.odds.get(name, .5)
+        S.tape.append({"b": v})
+    elif kind == "t":
+        v = S.rng.choice(["", "a", "b/c"])
+        S.tape.append({"t": T(v)})
+    elif kind == "next":
+        v = None if S.rng.random() < .35 else c.items.get(name, obj)()
+        S.tape.append({"s": True} if v is None else {"s": False, "o": enc(v)})
+        if v is None:
+            raise StopIteration
+    elif kind == "n":
+        v = S.rng.choice(c.ints.get(name, [0, 0, 1, 2, 5]))
+        S.tape.append({"n": v})
+    else:
+        v = kind() if kind else obj()
+        S.tape.append({"o": enc(v)})
+    return v
+
+
+def quiet(name, args):
+    """A step whose value nobody sees"""
+    step(name, args)
+
+
+class Ob:
+    """An object that nothing is known of"""
+    __slots__ = ("n",)
+
+    def __getattr__(self, k):
+        if k.startswith("__"):
+            raise AttributeError(k)
+        c = S.cfg
+        if k in c.methods:
+            return lambda *a, **kw: step(f"_.{k}({sig(a, kw)})", [self, *a, *kw.values()])
+        return step(c.attrs.get(k, "." + k), [self])
+
+    def __setattr__(self, k, v):
+        step(f".{k}=", [self, v])
+
+    __call__ = lambda s, *a, **kw: step(f"_({sig(a, kw)})", [s, *a, *kw.values()])
+    __enter__ = lambda s: step("_.__enter__()", [s])
+    __exit__ = lambda s, *a: quiet("_.__exit__()", [s])
+    __eq__ = lambda s, o: step("_ == _", [s, o], "b")
+    __ne__ = lambda s, o: step("_ != _", [s, o], "b")
+    __lt__ = lambda s, o: step("_ < _", [s, o], "b")
+    __gt__ = lambda s, o: step("_ > _", [s, o], "b")
+    __le__ = lambda s, o: step("_ <= _", [s, o], "b")
+    __ge__ = lambda s, o: step("_ >= _", [s, o], "b")
+    __hash__ = lambda s: s.n
+    __bool__ = lambda s: step("truth", [s], "b")
+    __str__ = lambda s: step("text", [s], "t")
+    __format__ = lambda s, f: str(s)
+    __repr__ = lambda s: step("repr", [s], "t")
+    __iter__ = lambda s: s
+    __next__ = lambda s: step("next", [s], "next")
+    __contains__ = lambda s, x: step("_ in _", [x, s], "b")
+    __add__ = lambda s, o: step("_ + _", [s, o])
+    __radd__ = lambda s, o: step("_ + _", [o, s])
+    __sub__ = lambda s, o: step("_ - _", [s, o])
+    __mul__ = lambda s, o: step("_ * _", [s, o])
+    __and__ = lambda s, o: step("_ & _", [s, o])
+    __or__ = lambda s, o: step("_ | _", [s, o])
+    __ior__ = lambda s, o: step("_ |= _", [s, o])
+    __iadd__ = lambda s, o: step("_ += _", [s, o])
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            assert i.start is None and i.step is None
+            return step("_[:_]", [self, i.stop])
+        return step("_[_]", [self, i])
+
+    __setitem__ = lambda s, i, v: quiet("_[_] = _", [s, i, v])
+    __delitem__ = lambda s, i: quiet("del _[_]", [s, i])
+
+
+OBS = {}
+
+
+def ob(n):
+    if n not in OBS:
+        OBS[n] = Ob()
+        object.__setattr__(OBS[n], "n", n)
+    return OBS[n]
+
+
+obj = lambda: ob(S.rng.randrange(6))
+objs = lambda k=4: [obj() for _ in range(S.rng.randrange(k))]
+sig = lambda a, kw: ", ".join(["_"] * len(a) + [f"{k}=_" for k in kw])
+
+
+class Mod:
+    """A module, function or constant of the outside, known by its name"""
+    __slots__ = ("_p",)
+
+    def __init__(self, path):
+        self._p = path
+
+    def __getattr__(self, k):
+        if k.startswith("__"):
+            raise AttributeError(k)
+        p = f"{self._p}.{k}"
+        c = S.cfg
+        return X[p] if p in X else c.consts[p] if p in c.consts else step(p) if p in c.globs else Mod(p)
+
+    __call__ = lambda s, *a, **kw: step(f"{s._p}({sig(a, kw)})", [*a, *kw.values()])
+    __eq__ = lambda s, o: s._p == o._p if isinstance(o, Mod) else step(f"{s._p} == {o!r}", [], "b") if isinstance(o, str) else NotImplemented
+    __hash__ = lambda s: hash(s._p)
+    __contains__ = lambda s, x: step(f"_ in {s._p}", [x], "b")
+    __or__ = lambda s, o: Mod(f"{s._p} | {o._p}")
+
+
+class XBase(BaseException):
+    """An exception: its attributes are steps"""
+    n = None
+
+    def __setattr__(self, k, v):
+        if k == "n" or k.startswith("__"):
+            BaseException.__setattr__(self, k, v)
+        else:
+            step(f".{k}=", [self, v])
+
+    def __getattr__(self, k):
+        if k.startswith("__"):
+            raise AttributeError(k)
+        return step("." + k, [self])
+
+    args = property(lambda s: step(".args", [s]))
+    __str__ = lambda s: step("text", [s], "t")
+    __repr__ = lambda s: step("repr", [s], "t")
+
+
+X = {"BaseException": XBase}
+
+
+def xclass(name, base):
+    X[name] = type(name, (X[base],), {})
+
+
+for _n, _b in [("Exception", "BaseException"), ("KeyboardInterrupt", "BaseException"), ("OSError", "Exception"), ("RuntimeError", "Exception"), ("NotImplementedError", "RuntimeError"), ("LookupError", "Exception"),
+               ("KeyError", "LookupError"), ("ImportError", "Exception"), ("ModuleNotFoundError", "ImportError"), ("ValueError", "Exception"), ("TypeError", "Exception"), ("AttributeError", "Exception"),
+               ("ResourceWarning", "Exception"), ("AssertionError", "Exception")]:
+    xclass(_n, _b)
+for _n in ("FileNotFoundError", "IsADirectoryError", "NotADirectoryError", "PermissionError", "FileExistsError"):
+    xclass(_n, "OSError")
+
+
+class Globals(dict):
+    """The globals of the function: LOAD_GLOBAL asks a subclass of dict by __getitem__."""
+
+    def __getitem__(self, k):
+        c = S.cfg
+        if k in X:
+            return X[k]
+        if k in c.globs:
+            return step(k)
+        if k in c.given:
+            return c.given[k]
+        if k in c.outside:
+            return Mod(k)
+        if k == "isinstance":
+            return lambda o, t: step(f"isinstance({nm(o)}, {nm(t)})", [o] if nm(o) == "_" else [], "b")
+        if k == "hasattr":
+            return lambda o, n: hasattr(o, n) if isinstance(o, types.ModuleType) else step(f"hasattr({nm(o)}, {n!r})", [o] if nm(o) == "_" else [], "b")
+        if k == "getattr":
+            return lambda o, n, *d: getattr(o, n, *d) if isinstance(o, types.ModuleType) else step(f"getattr({nm(o)}, {', '.join([repr(n), *map(nm, d)])})", [o] if nm(o) == "_" else [])
+        if k in c.native:
+            return getattr(builtins, k)
+        v = c.module.__dict__[k] if k in c.module.__dict__ else getattr(builtins, k)
+        if isinstance(v, types.FunctionType) and v.__module__ == c.module.__name__:
+            return Mod(k)
+        return v
+
+
+class Cfg:
+    """What is known of the steps: `kinds` b, n, t or a function that makes the value; `globs` the globals and constants that are steps"""
+
+    def __init__(self, module, outside, **kw):
+        self.module, self.outside = module, outside
+        self.kinds, self.odds, self.ints, self.items, self.attrs, self.consts, self.given, self.stores = {}, {}, {}, {}, {}, {}, {}, {}
+        self.methods, self.globs, self.never, self.native = set(), set(), {"_.__exit__()"}, set()
+        self.raises = ["OSError"]
+        self.__dict__.update(kw)
+
+
+def imp(name, g=None, l=None, fromlist=(), level=0):
+    if fromlist:
+        step(f"from {name} import {', '.join(fromlist)}")
+        return types.SimpleNamespace(**{n: Mod(n) for n in fromlist})
+    step(f"import {name}")
+    return Mod(name)
+
+
+def bind(f, cfg):
+    """The function with the replaced globals"""
+    G = Globals()
+    dict.__setitem__(G, "__builtins__", {**vars(builtins), "__import__": imp})
+    dict.__setitem__(G, "__name__", cfg.module.__name__)
+    fix = lambda v: Mod(v.__name__) if isinstance(v, types.FunctionType) else v
+    r = types.FunctionType(f.__code__, G, f.__name__, tuple(map(fix, f.__defaults__ or ())), f.__closure__)
+    r.__kwdefaults__ = {k: fix(v) for k, v in (f.__kwdefaults__ or {}).items()}
+    return r, G
+
+
+def run(cfg, f, args, kw=None):
+    """The outcome and the log, and the tape as a side effect"""
+    S.log, S.tape, S.cfg = [], [], cfg
+    g, S.G = bind(f, cfg)
+    try:
+        r = {"v": enc(g(*args, **(kw or {})))}
+    except XBase as e:
+        r = {"r": enc(e)}
+    except AttributeError as e:
+        assert str(e).startswith("'NoneType' object")
+        r = {"r": enc(X["AttributeError"](str(e)))}
+    flush()
+    return {"ok": [r, S.log]}
