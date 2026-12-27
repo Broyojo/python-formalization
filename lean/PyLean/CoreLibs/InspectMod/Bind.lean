@@ -126,7 +126,7 @@ def argsOf (ar : Args U) : List (Param U) → List U
       | some (.dict _) => argsOf ar ps
 /-- `kwargs.update(d)`. -/
 def update (d kw : List (PStr × U)) : List (PStr × U) := d.foldl (fun kw x => put x.1 x.2 kw) kw
-/-- `kwargs`, :2884-2911. -/
+/-- `kwargs`, :2884-2911, where no tuple of `*args` comes after a gap; `kwargsAll` in Kwargs.lean has that too. -/
 def kwargsOf (ar : Args U) : List (Param U) → Bool → List (PStr × U) → List (PStr × U)
   | [], _, kw => kw
   | p :: ps, started, kw =>

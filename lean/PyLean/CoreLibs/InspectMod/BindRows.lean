@@ -1,5 +1,5 @@
 import PyLean.CoreLibs.InspectMod.SigRows
-import PyLean.CoreLibs.InspectMod.CallLaws
+import PyLean.CoreLibs.InspectMod.Kwargs
 
 /-! `Signature._bind`, `bind`, `bind_partial` and the methods of `BoundArguments`: the exact outcome, with every text, for every signature. -/
 
@@ -292,11 +292,11 @@ theorem bind_spec (part : Bool) (ps : List (Param U)) (args : List U) (kw : List
 /-- A positional parameter that has a value, of those in front. -/
 def inFront (ar : Args U) (p : Param U) : Bool := (decide (plain p) || decide (p.kind = .varPos)) && has p.name ar
 def spread : Option (Arg U) → List U | some (.one u) => [u] | some (.tup l) => l | _ => []
-def addKw (kw : List (PStr × U)) (n : PStr) : Option (Arg U) → List (PStr × U) | some (.one u) => put n u kw | some (.dict d) => update d kw | _ => kw
+def addKw (kw : List (PStr × Arg U)) (n : PStr) : Option (Arg U) → List (PStr × Arg U) | none => kw | some (.dict d) => d.foldl (fun kw x => put x.1 (.one x.2) kw) kw | some a => put n a kw
 /-- `args`: the values of the parameters in front, up to the first positional one without a value; the tuple of `*args` item by item. -/
 def ArgsIs (i : Args U × List (Param U)) (r : List U) : Prop := r = (i.2.takeWhile (inFront i.1)).flatMap fun p => spread (i.1.lookup p.name)
-/-- `kwargs`: the values of all others, by name, in order; the dict of `**kwargs` item by item. -/
-def KwargsIs (i : Args U × List (Param U)) (r : List (PStr × U)) : Prop := r = (i.2.dropWhile (inFront i.1)).foldl (fun kw p => addKw kw p.name (i.1.lookup p.name)) []
+/-- `kwargs`: the values of all others, by name, in order, the tuple of `*args` too; the dict of `**kwargs` item by item. -/
+def KwargsIs (i : Args U × List (Param U)) (r : List (PStr × Arg U)) : Prop := r = (i.2.dropWhile (inFront i.1)).foldl (fun kw p => addKw kw p.name (i.1.lookup p.name)) []
 theorem args_eq (ar : Args U) : ∀ ps : List (Param U), argsOf ar ps = (ps.takeWhile (inFront ar)).flatMap fun p => spread (ar.lookup p.name)
   | [] => rfl
   | p :: ps => by
@@ -313,20 +313,20 @@ theorem args_eq (ar : Args U) : ∀ ps : List (Param U), argsOf ar ps = (ps.take
       | some a =>
         have : inFront ar p = true := by simp only [inFront, has, hl, hk]; rfl
         rw [this]; cases a <;> simp [spread, hl, ih]
-theorem kwargs_started (ar : Args U) : ∀ (ps : List (Param U)) (kw : List (PStr × U)), kwargsOf ar ps true kw = ps.foldl (fun kw p => addKw kw p.name (ar.lookup p.name)) kw
+theorem kwargs_started (ar : Args U) : ∀ (ps : List (Param U)) (kw : List (PStr × Arg U)), kwargsAll ar ps true kw = ps.foldl (fun kw p => addKw kw p.name (ar.lookup p.name)) kw
   | [], _ => rfl
   | p :: ps, kw => by
-    unfold kwargsOf; rw [if_neg (by simp), List.foldl_cons]
+    unfold kwargsAll; rw [if_neg (by simp), List.foldl_cons]
     cases hl : ar.lookup p.name with
     | none => simp [addKw, kwargs_started ar ps]
     | some a => cases a <;> simp [addKw, kwargs_started ar ps]
-theorem kwargs_front (ar : Args U) : ∀ ps : List (Param U), kwargsOf ar ps false [] = (ps.dropWhile (inFront ar)).foldl (fun kw p => addKw kw p.name (ar.lookup p.name)) []
+theorem kwargs_front (ar : Args U) : ∀ ps : List (Param U), kwargsAll ar ps false [] = (ps.dropWhile (inFront ar)).foldl (fun kw p => addKw kw p.name (ar.lookup p.name)) []
   | [] => rfl
   | p :: ps => by
     rw [List.dropWhile_cons]
     by_cases h : p.kind ≠ .varKw ∧ p.kind ≠ .kwOnly
     · have hk : (decide (plain p) || decide (p.kind = .varPos)) = true := by rw [front_kind]; simpa using h
-      unfold kwargsOf; rw [if_pos ⟨rfl, h⟩]
+      unfold kwargsAll; rw [if_pos ⟨rfl, h⟩]
       cases hh : has p.name ar with
       | true => have : inFront ar p = true := by simp only [inFront, hh, hk]; rfl
                 rw [this]; exact kwargs_front ar ps
@@ -338,11 +338,11 @@ theorem kwargs_front (ar : Args U) : ∀ ps : List (Param U), kwargsOf ar ps fal
         rw [hl]; rfl
     · have : inFront ar p = false := by unfold inFront; rw [front_kind, decide_eq_false h]; rfl
       rw [this]; simp only [Bool.false_eq_true, if_false]
-      have : kwargsOf ar (p :: ps) false [] = kwargsOf ar (p :: ps) true [] := by
-        unfold kwargsOf; rw [if_neg (fun h' => h h'.2), if_neg (by simp)]
+      have : kwargsAll ar (p :: ps) false [] = kwargsAll ar (p :: ps) true [] := by
+        unfold kwargsAll; rw [if_neg (fun h' => h h'.2), if_neg (by simp)]
       rw [this, kwargs_started]
 theorem argsE : OnlyP (ArgsIs (U := U)) (fun i => argsOf i.1 i.2) := fun i r => by unfold ArgsIs; dsimp only; rw [args_eq]
-theorem kwargsE : OnlyP (KwargsIs (U := U)) (fun i => kwargsOf i.1 i.2 false []) := fun i r => by unfold KwargsIs; dsimp only; rw [kwargs_front]
+theorem kwargsE : OnlyP (KwargsIs (U := U)) (fun i => kwargsAll i.1 i.2 false []) := fun i r => by unfold KwargsIs; dsimp only; rw [kwargs_front]
 
 /-! ### `apply_defaults` -/
 

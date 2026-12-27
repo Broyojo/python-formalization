@@ -109,8 +109,8 @@ def ab : List P0 := [pr "a" .posKw (some 1), pr "b" .posKw (some 2), pr "c" .var
 left out; what comes after a gap left out. -/
 theorem argsWrong : ¬ OnlyP (ArgsIs (U := Nat)) (fun i => (i.2.filter fun p => decide (plain p)).flatMap fun p => spread (i.1.lookup p.name)) ∧
     ¬ OnlyP (ArgsIs (U := Nat)) (fun i => argsOf i.1 (i.2.filter fun p => p.kind ≠ .varPos)) ∧ ¬ OnlyP (ArgsIs (U := Nat)) (fun i => i.2.flatMap fun p => spread (i.1.lookup p.name)) ∧
-    ¬ OnlyP (KwargsIs (U := Nat)) (fun i => kwargsOf i.1 i.2 true []) ∧ ¬ OnlyP (KwargsIs (U := Nat)) (fun i => kwargsOf i.1 (i.2.filter fun p => p.kind ≠ .varKw) false []) ∧
-    ¬ OnlyP (KwargsIs (U := Nat)) (fun i => kwargsOf i.1 (i.2.filter fun p => ¬ plain p) false []) :=
+    ¬ OnlyP (KwargsIs (U := Nat)) (fun i => kwargsAll i.1 i.2 true []) ∧ ¬ OnlyP (KwargsIs (U := Nat)) (fun i => kwargsAll i.1 (i.2.filter fun p => p.kind ≠ .varKw) false []) ∧
+    ¬ OnlyP (KwargsIs (U := Nat)) (fun i => kwargsAll i.1 (i.2.filter fun p => ¬ plain p) false []) :=
   ⟨notOnlyP argsE ([(cs "b", .one 5)], ab) (by decide +kernel), notOnlyP argsE ([(cs "a", .one 5), (cs "b", .one 5), (cs "c", .tup [6])], ab) (by decide +kernel), notOnlyP argsE ([(cs "d", .one 5)], ab) (by decide +kernel),
     notOnlyP kwargsE ([(cs "a", .one 5)], ab) (by decide +kernel), notOnlyP kwargsE ([(cs "e", .dict [(cs "x", 5)])], ab) (by decide +kernel), notOnlyP kwargsE ([(cs "b", .one 5)], ab) (by decide +kernel)⟩
 def IsDefaults (f : Args U → List (Param U) → Args U) : Prop := ∀ ar ps r, (ps.map (·.name)).Nodup → (DefaultsIs ar ps r ↔ r = f ar ps)
@@ -160,7 +160,14 @@ call again, before and after `apply_defaults`. -/
 def BindLaw : Prop := ∀ (U : Type) (ps : List (Param U)) (args : List U) (kw : List (PStr × U)), Valid ps → (kw.map (·.1)).Nodup →
   (∀ part, PosOk part kw ps args → (bind part ps args kw).toOption = (call part ps args kw).map given) ∧
   ∀ es, call false ps args kw = some es → call false ps (argsOf (given es) ps) (kwargsOf (given es) ps false []) = some es ∧ withDefaults (given es) ps = values es ∧
-    (call false ps (argsOf (values es) ps) (kwargsOf (values es) ps false [])).map values = some (values es)
-theorem bindLaw_proven : BindLaw := fun _ ps args kw hv hk => ⟨fun part h => bind_call part ps args kw hv h, fun _ h => ⟨args_kwargs_call hv hk h, apply_defaults_values hv hk h, apply_defaults_call hv hk h⟩⟩
+    (call false ps (argsOf (values es) ps) (kwargsOf (values es) ps false [])).map values = some (values es) ∧
+    kwargsAll (given es) ps false [] = ones (kwargsOf (given es) ps false []) ∧ kwargsAll (values es) ps false [] = ones (kwargsOf (values es) ps false [])
+theorem bindLaw_proven : BindLaw := fun _ ps args kw hv hk => ⟨fun part h => bind_call part ps args kw hv h, fun _ h => ⟨args_kwargs_call hv hk h, apply_defaults_values hv hk h, apply_defaults_call hv hk h, kwargs_given hv hk h⟩⟩
+/-- The keywords of a `BoundArguments` name no parameter `*args`, as no keyword can give it a value. -/
+def KwargsNoTuple : Prop := ∀ (U : Type) (ps : List (Param U)) (args : List U) (kw : List (PStr × U)) (ar : Args U), Valid ps → bind true ps args kw = .ok ar →
+  ∀ p ∈ ps, p.kind = .varPos → has p.name (kwargsAll (withDefaults ar ps) ps false []) = false
+/-- False: `def f(a, *b)`, `bind_partial()` and `apply_defaults()`: the keywords are `{'b': ()}`. -/
+theorem kwargsNoTuple_refuted : ¬ KwargsNoTuple := fun h =>
+  absurd (h Nat [pr "a", pr "b" .varPos] [] [] [] ⟨by simp [pr, Kind.num], by decide, by simp [pr]⟩ (by decide +kernel) (pr "b" .varPos) (by simp) rfl) (by decide +kernel)
 end
 end PyLean.CoreLibs.InspectMod
