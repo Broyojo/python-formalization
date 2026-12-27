@@ -1,0 +1,45 @@
+id: locale-format-string-extra-values
+title: "locale.format_string ignores values that no directive takes"
+priority: P5
+kind: missing-error
+module: locale
+files: [Lib/locale.py]
+functions: ["format_string"]
+status: new
+summary: |
+  locale.format_string('%d', (1, 2)) gives '1'; '%d' % (1, 2) raises TypeError. Too few values raise IndexError
+  'tuple index out of range' and not TypeError 'not enough arguments for format string'.
+likelihood: |
+  Low: it hides a mistake in the call.
+maybe_intended: |
+  Perhaps: the source has no comment on it.
+reproducer: |
+  import locale
+  try:
+      '%d' % (1, 2)
+  except TypeError as e:
+      print(e)
+      r = locale.format_string('%d', (1, 2))
+      print(repr(r))
+      if r == '1':
+          print('REPRODUCED locale-format-string-extra-values')
+expected: |
+  TypeError: not all arguments converted during string formatting
+observed: |
+  '1'
+tested: "REPRODUCED twice on each of python3 3.15.2, main (3.16.0a2+dev) and python3.14 (3.14.4)."
+promised_by: |
+  Doc/library/locale.rst, format_string: "Processes formatting specifiers as in ``format % val``, but takes the
+  current locale settings into account."
+cause: |
+  The loop over the directives (Lib/locale.py:237-250) takes values by their index and never compares the last index with
+  the number of values.
+possible_fix: |
+  Raise TypeError with the text of % if values are left, or if there are too few.
+lean: |
+  allTaken_refuted (lean/PyLean/TextLibs/Lc/Entries.lean); lc-format.
+duplicates:
+  issues: []
+  queries: ["locale format_string inf grouping", "locale format_string padding inf", "locale format_string width nan", "locale grouping infinity width", "locale _strip_padding", "locale _group", "locale format_string extra arguments", "locale format_string not all arguments", "locale.format_string IndexError", "locale format_string tuple", "locale localize IndexError", "locale.localize empty string", "locale localize grouping", "locale format_string", "locale delocalize", "locale currency"]
+  search: "gh search issues --repo python/cpython --include-prs, open and closed, 2026-12-27"
+  bugforge: "no match in vendor/bugforge-results/README.md"

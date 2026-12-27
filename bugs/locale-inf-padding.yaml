@@ -1,0 +1,45 @@
+id: locale-inf-padding
+title: "locale.format_string with grouping drops the width of inf and nan"
+priority: P4
+kind: wrong-result
+module: locale
+files: [Lib/locale.py]
+functions: ["_group", "_localize", "format_string"]
+status: new
+summary: |
+  With grouping on, a locale with a grouping, and a value whose text has no digits, all padding of the field is
+  lost: '%10.1f' gives 'inf' in place of '       inf', and '%-10.1f' too. Finite numbers keep their width.
+likelihood: |
+  Low to medium: a table of localized numbers in which an inf or nan occurs is out of line.
+maybe_intended: |
+  No.
+reproducer: |
+  import locale
+  # a locale with grouping, without the need to have one installed
+  locale._override_localeconv = dict(thousands_sep=',', grouping=[3, 3, 0])
+  a = '%10.1f' % float('inf')
+  b = locale.format_string('%10.1f', float('inf'), True)
+  print(repr(a), repr(b))
+  if a != b:
+      print('REPRODUCED locale-inf-padding')
+expected: |
+  '       inf'
+observed: |
+  'inf'
+tested: "REPRODUCED twice on each of python3 3.15.2, main (3.16.0a2+dev) and python3.14 (3.14.4)."
+promised_by: |
+  Doc/library/locale.rst, format_string: "Processes formatting specifiers as in ``format % val``, but takes the
+  current locale settings into account."
+cause: |
+  _group returns len(thousands_sep) * (len(groups) - 1), which is negative when there are no groups
+  (Lib/locale.py:162-165). _localize gives that to _strip_padding (:191-209), whose loops run while amount is not
+  0, so a negative one takes all spaces at both ends (:168-177).
+possible_fix: |
+  Return len(thousands_sep) * max(len(groups) - 1, 0).
+lean: |
+  padKept_refuted (lean/PyLean/TextLibs/Lc/Entries.lean); lc-group.
+duplicates:
+  issues: []
+  queries: ["locale format_string inf grouping", "locale format_string padding inf", "locale format_string width nan", "locale grouping infinity width", "locale _strip_padding", "locale _group", "locale format_string extra arguments", "locale format_string not all arguments", "locale.format_string IndexError", "locale format_string tuple", "locale localize IndexError", "locale.localize empty string", "locale localize grouping", "locale format_string", "locale delocalize", "locale currency"]
+  search: "gh search issues --repo python/cpython --include-prs, open and closed, 2026-12-27"
+  bugforge: "no match in vendor/bugforge-results/README.md"

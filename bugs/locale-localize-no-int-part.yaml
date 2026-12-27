@@ -1,0 +1,43 @@
+id: locale-localize-no-int-part
+title: "locale.localize raises IndexError for '.5' and '' with grouping"
+priority: P5
+kind: wrong-exception
+module: locale
+files: [Lib/locale.py]
+functions: ["_group", "localize"]
+status: new
+summary: |
+  With grouping on and a locale with a grouping, localize('.5', True) and localize('', True) raise IndexError 'string
+  index out of range'. Without grouping, or in the C locale, they work.
+likelihood: |
+  Low: % always writes a digit before the dot, but str(Decimal) and texts of other sources need not be from %.
+maybe_intended: |
+  For '' perhaps; '.5' is a number that float, Decimal and atof take.
+reproducer: |
+  import locale
+  locale._override_localeconv = dict(thousands_sep=',', grouping=[3, 3, 0])
+  print(repr(locale.localize('.5')))
+  try:
+      locale.localize('.5', True)
+  except IndexError as e:
+      print(e)
+      print('REPRODUCED locale-localize-no-int-part')
+expected: |
+  '.5'
+observed: |
+  IndexError: string index out of range
+tested: "REPRODUCED twice on each of python3 3.15.2, main (3.16.0a2+dev) and python3.14 (3.14.4)."
+promised_by: |
+  Doc/library/locale.rst, localize: converts a normalized number string into a formatted string following the settings.
+cause: |
+  _group reads s[-1] (Lib/locale.py:143) of the text before the dot, which _localize (:191-209) gives it also if it is
+  empty.
+possible_fix: |
+  Use s.endswith(' ').
+lean: |
+  fractionOnly_refuted (lean/PyLean/TextLibs/Lc/Entries.lean); lc-group.
+duplicates:
+  issues: []
+  queries: ["locale format_string inf grouping", "locale format_string padding inf", "locale format_string width nan", "locale grouping infinity width", "locale _strip_padding", "locale _group", "locale format_string extra arguments", "locale format_string not all arguments", "locale.format_string IndexError", "locale format_string tuple", "locale localize IndexError", "locale.localize empty string", "locale localize grouping", "locale format_string", "locale delocalize", "locale currency"]
+  search: "gh search issues --repo python/cpython --include-prs, open and closed, 2026-12-27"
+  bugforge: "no match in vendor/bugforge-results/README.md"
