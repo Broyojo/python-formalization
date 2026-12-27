@@ -6,6 +6,8 @@ Usage: python3 difftest/corelibs_laws.py --cases 20000 --seed 1 [--law NAME]
 import calendar
 import colorsys
 import dis
+import functools
+import inspect
 import io
 import re
 import shlex
@@ -331,8 +333,87 @@ def law_dis_agree(rng):
     assert repr(dis.UNKNOWN) == "<unknown>"
 
 
+# Lib/inspect.py
+
+EMPTY = inspect.Parameter.empty
+
+
+def rand_sig(rng, names="abcde"):
+    names = rng.sample(names, len(names))
+    kinds = sorted(rng.choice([0, 0, 1, 1, 1, 2, 3, 3, 4]) for _ in range(rng.randrange(6)))
+    kinds = [k for i, k in enumerate(kinds) if k not in (2, 4) or k not in kinds[:i]]
+    ps, had = [], False
+    for k, n in zip(kinds, names):
+        had = had or k < 2 and rng.random() < 0.4
+        d = 0 if had and k < 2 or k == 3 and rng.random() < 0.5 else EMPTY
+        ps.append(inspect.Parameter(n, inspect._ParameterKind(k), default=d))
+    return inspect.Signature(ps)
+
+
+def function(s):
+    """def f<s>, which gives its local variables."""
+    ns = {}
+    exec(f"def f{s}: return locals()", ns)
+    return ns["f"]
+
+
+def good(f, *a, **k):
+    try:
+        return f(*a, **k)
+    except TypeError:
+        return None
+
+
+def pos_ok(part, kw, ps, n):
+    """PosOk of BindLaws.lean"""
+    ps = ps[n:]
+    for i, p in enumerate(ps):
+        if p.kind != 0:
+            return True
+        if p.name not in kw:
+            return not any(q.kind == 0 and q.name in kw for q in ps[i + 1:])
+        if part and p.default is EMPTY:
+            return False
+    return True
+
+
+def rand_call(rng, s):
+    names = [*s.parameters, "z"]
+    return [rng.randrange(1, 9) for _ in range(rng.randrange(4))], {rng.choice(names): rng.randrange(1, 9) for _ in range(rng.choice([0, 1, 1, 2, 3]))}
+
+
+def law_bind_exact(rng):
+    s = rand_sig(rng)
+    a, k = rand_call(rng, s)
+    real, b = good(function(s), *a, **k), good(s.bind, *a, **k)
+    if b is not None:
+        b.apply_defaults()
+        b = dict(b.arguments)
+    # With the defaults put in: another value than 0 comes from the call.
+    assert (b == real) == (b is None or pos_ok(False, k, list(s.parameters.values()), len(a)))
+
+
+def law_partial(rng):
+    s = rand_sig(rng)
+    f = function(s)
+    a, k = rand_call(rng, s)
+    p, ps = functools.partial(f, *a, **k), list(s.parameters.values())
+    if not pos_ok(True, k, ps, len(a)):
+        return
+    try:
+        g = inspect.signature(p)
+    except ValueError:
+        return
+    g = g.replace(parameters=[q.replace(default=EMPTY if q.default is EMPTY else 0) for q in g.parameters.values()])
+    taken = [q.name for q in ps[:len(a)] if q.kind == 1]
+    for _ in range(3):
+        b, m = rand_call(rng, s)
+        assert (good(p, *b, **m) is not None) == (good(function(g), *b, **m) is not None and not any(n in m for n in taken))
+
+
 LAWS = {"http-chunked-law": (law_chunked, 1), "http-length-law": (law_length, 1), "http-writes-law": (law_writes, 1), "http-head-law": (law_head, 1), "http-order-law": (law_order, 1),
-        "dis-oparg-law": (law_dis_oparg, 1), "dis-table-law": (law_dis_table, 1), "dis-gaps-law": (law_dis_gaps, 1), "dis-agree-law": (law_dis_agree, 1)}
+        "dis-oparg-law": (law_dis_oparg, 1), "dis-table-law": (law_dis_table, 1), "dis-gaps-law": (law_dis_gaps, 1), "dis-agree-law": (law_dis_agree, 1),
+        "inspect-bind-exact-law": (law_bind_exact, 9), "inspect-partial-calls-law": (law_partial, 9)}
 
 if __name__ == "__main__":
     lawtest.main(LAWS)

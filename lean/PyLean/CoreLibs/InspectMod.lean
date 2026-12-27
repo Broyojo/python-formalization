@@ -13,6 +13,7 @@ import PyLean.CoreLibs.InspectMod.DeriveReg
 import PyLean.CoreLibs.InspectMod.ModuleReg
 import PyLean.CoreLibs.InspectMod.Classify
 import PyLean.CoreLibs.InspectMod.FromStrReg
+import PyLean.CoreLibs.InspectMod.PartialLaw
 
 /-! Lib/inspect.py. -/
 
@@ -463,6 +464,16 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["_signature_fromstr"]
     statement := "The text without the marks is parsed as 'def foo<text>: pass'; a SyntaxError is a ValueError with the repr of the object and ' builtin has invalid signature', and other exceptions pass. The module is that named by __module__ of the object, or, if this is false or missing, of its __objclass__. The parameters come in the order positional-only, positional, *args, keyword-only, **kwargs, each with its kind and default; an annotation is a ValueError. In a default every name and dotted name is replaced by its value in the module, or after a NameError among sys.modules, which must be a constant of a simple class, and +, - and | of two constants by the result, left side first, in every node of the tree; then it is evaluated as a literal; a ValueError of all this is the ValueError above, and other exceptions pass. With a '$' and no parameter it is an AssertionError; else the first parameter goes, if __self__ is a module, or is not None and skip_bound_arg is on, and becomes positional-only otherwise. The class gets the parameters and checks them, without a return annotation. 21 wrong functions are refuted."
     source := "Lib/inspect.py:2159-2304", status := .proven
-    prop := ``FromstrRow, thm := some ``fromstrRow_proven, notes := askLimits ++ " ast.parse, eval of a name, ast.literal_eval, the sum of two values and sys.modules are any functions of the state outside (ast.parse of the text alone); the parsed text is a function definition, since it begins with def foo and has no line feed. The parameters are finished Parameter objects of the class Parameter, a subclass of Signature with another _parameter_cls is left out." }
+    prop := ``FromstrRow, thm := some ``fromstrRow_proven, notes := askLimits ++ " ast.parse, eval of a name, ast.literal_eval, the sum of two values and sys.modules are any functions of the state outside (ast.parse of the text alone); the parsed text is a function definition, since it begins with def foo and has no line feed. The parameters are finished Parameter objects of the class Parameter, a subclass of Signature with another _parameter_cls is left out." },
+  { id := "inspect-bind-exact-law", pyFile := "Lib/inspect.py"
+    pyFns := ["Signature._bind", "Signature.bind"]
+    statement := "The exact class of calls on which bind and the call of the function differ. For every signature that the constructor lets pass and every call: bind gives each parameter the value that the call gives it, or both are a TypeError, if and only if bind is a TypeError or no keyword has the name of an omitted positional-only parameter that comes behind another omitted positional-only parameter which no keyword names. So bind never refuses a good call, and where the two differ, bind has taken a keyword for a positional-only parameter."
+    source := "Lib/inspect.py:3109-3249, 3251-3256", status := .proven
+    prop := ``BindExact, thm := some ``bindExact_proven, notes := "The call is the rule of the reference manual, as in the entry inspect-bind-law. Limits: finished parameters with the names of a def; no keyword comes twice. Also tested directly on CPython with real functions: difftest/corelibs_laws.py, inspect-bind-exact-law." },
+  { id := "inspect-partial-calls-law", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_get_partial", "Signature._bind"]
+    statement := "For g = signature(partial(f, *args, **kw)), where the signature of f is one that the constructor lets pass: the partial object accepts the call (*b, **m) if and only if g accepts it and no keyword of m names a positional-or-keyword parameter of f that args has filled. So g accepts every call that the object accepts, and too much only where f has **kwargs. Hypotheses: no argument is functools.Placeholder; no keyword of the partial object names an omitted positional-only parameter that has no default, or that comes behind another omitted one which no keyword names."
+    source := "Lib/inspect.py:1956-2044", status := .proven
+    prop := ``PartialLaw, thm := some ``partialLaw_proven, notes := "The hypothesis on keywords is needed: see inspect-bind-partial-takes and inspect-bind-takes-calls. A call is by the rule of the reference manual, and the partial object calls f(*args, *b, **{**kw, **m}). Where signature() is a ValueError, nothing is said. A partial object with Placeholder arguments is left out. Also tested directly on CPython with real functions: difftest/corelibs_laws.py, inspect-partial-calls-law." }
 ]
 end PyLean.CoreLibs.InspectMod
