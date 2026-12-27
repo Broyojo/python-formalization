@@ -92,7 +92,7 @@ def step(name, args=(), kind=None):
         v = S.rng.random() < c.odds.get(name, .5)
         S.tape.append({"b": v})
     elif kind == "t":
-        v = S.rng.choice(["", "a", "b/c"])
+        v = S.rng.choice(c.texts)
         S.tape.append({"t": T(v)})
     elif kind == "next":
         v = None if S.rng.random() < .35 else c.items.get(name, obj)()
@@ -319,6 +319,7 @@ class Cfg:
         self.kinds, self.odds, self.ints, self.items, self.attrs, self.consts, self.given, self.stores, self.names, self.real = {}, {}, {}, {}, {}, {}, {}, {}, {}, set()
         self.methods, self.globs, self.never, self.native = set(), set(), {"_.__exit__()"}, set()
         self.types, self.dunder, self.star, self.fakes = {}, set(), set(), {}
+        self.texts = ["", "a", "b/c"]
         self.dicts = self.exits = self.iters = False
         self.cmp = "b"
         self.raises = ["OSError"]
