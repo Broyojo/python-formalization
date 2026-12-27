@@ -1,6 +1,6 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.HtmlDiff
-import PyLean.TextLibs.Hp.Parser
+import PyLean.TextLibs.Hp.Tok
 
 /-!
 `hp.*` difftest cases, see difftest/textlibs_htmlparser.py. The handlers of a parser, and in `hp.body` every method that a body calls, write a
@@ -181,6 +181,13 @@ def body (S : Meths D) (fuel : Nat) (fn : String) (t : T) (i k : Int) (b : Bool)
   | "handle_startendtag" => V (handleStartendtagB S t [(t, none)])
   | _ => .error s!"unknown body {fn}"
 
+def evJ (p : (Int × Int) × Ev) : Json :=
+  let e (n : String) (l : List Json) : Json := toJson ([toJson n, toJson p.1.1, toJson p.1.2] ++ l)
+  match p.2 with
+  | .starttag t a => e "starttag" [J t, attrsJ a] | .startendtag t a => e "startendtag" [J t, attrsJ a] | .endtag t => e "endtag" [J t]
+  | .data t => e "data" [J t] | .charref t => e "charref" [J t] | .entityref t => e "entityref" [J t] | .comment t => e "comment" [J t]
+  | .decl t => e "decl" [J t] | .pi t => e "pi" [J t] | .unknown t => e "unknown" [J t]
+
 def optT (j : Json) (k : String) : Except String (Option T) := match j.getObjVal? k with
   | .ok .null | .error _ => .ok none
   | .ok t => some <$> nats t
@@ -200,6 +207,11 @@ def run (fn : String) (j : Json) : Except String Json := do
     let r := initB S conv scr s0
     let todo ← acts "ops"
     return ← ok (outJ (fun _ => Json.null) (ops S todo r.2))
+  | "hp.tok" =>
+    let ds ← (← (← j.getObjVal? "pieces").getArr?).toList.mapM nats
+    return ← ok (match feedAll ⟨← bool "convert", ← bool "scripting", ← bool "support"⟩ {} ds with
+      | .error e => excJ e
+      | .ok segs => toJson ((calls [] segs).map evJ))
   | "hp.decl" =>
     let tape ← acts "tape"
     let H := hand true (tape.length + 1)

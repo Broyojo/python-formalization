@@ -176,6 +176,18 @@ def run_python(c):
             except Exception as x:
                 return [clsname(x), str(x)]
         return {"ok": [e(lambda: M._unescape_attrvalue(t)), e(lambda: M._replace_attr_charref(re.compile("(?s).*").match(t)))]}
+    if fn == "hp.tok":
+        p = HandSE.__new__(HandSE)
+        p.log, p.tape = [], []
+        H.__init__(p, convert_charrefs=c["convert"], scripting=c["scripting"])
+        p._set_support_cdata(c["support"])
+        try:
+            for x in c["pieces"]:
+                p.feed(U(x))
+            p.close()
+        except Exception as x:
+            return {"ok": [clsname(x), str(x)]}
+        return {"ok": [e[:3] + e[4:] for e in p.log]}
     if fn == "hp.run":
         p = (HandSE if c["se"] else Hand).__new__(HandSE if c["se"] else Hand)
         p.log, p.tape = [], [dict(a) for a in c["tape"]]
@@ -336,6 +348,9 @@ def cut(rng, t):
 
 def gen_case(rng):
     r = rng.random()
+    if r < .2:
+        return dict(mod="textlibs", fn="hp.tok", convert=rng.random() < .5, scripting=rng.random() < .3, support=rng.random() < .8,
+                    pieces=[J(x) for x in cut(rng, document(rng))])
     if r < .4:
         t = document(rng)
         ops = [{"a": "feed", "t": J(x)} for x in cut(rng, t)] + [{"a": "close"}] * (rng.random() < .85)
