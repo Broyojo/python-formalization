@@ -12,7 +12,7 @@ open PyLean.TextLibs.Wv (B le unle low self_ set_ num)
 
 /-! ### Dates -/
 
-/-- `date_time` as `_RealGetContents` makes it of the two numbers (:1612-1613) -/
+/-- `date_time` as `_RealGetContents` makes it of the two numbers (:1621-1622) -/
 def undos (d t : Nat) : List Nat := [d / 512 + 1980, d / 32 % 16, d % 32, t / 2048, t / 32 % 64, t % 32 * 2]
 /-- What the header says of a date is read back as that date, with the seconds rounded down to an even number. Both numbers fit in two bytes. -/
 def DateLaw (f : List Int → Py (Int × Int)) : Prop := ∀ y mo d h mi s : Nat, 1980 ≤ y → y ≤ 2107 → mo < 16 → d < 32 → h < 32 → mi < 64 → s < 64 →

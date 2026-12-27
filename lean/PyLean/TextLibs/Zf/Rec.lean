@@ -10,7 +10,7 @@ namespace PyLean.TextLibs.Zf
 open PyLean PyLean.CoreLibs.Cli PyLean.TextLibs.Tb
 open PyLean.TextLibs.Wv (B le unle)
 
-/-- The list that `_EndRecData` gives, with the indices `_ECD_SIGNATURE` to `_ECD_LOCATION` (:84-95) -/
+/-- The list that `_EndRecData` gives, with the indices `_ECD_SIGNATURE` to `_ECD_LOCATION` (:89-100) -/
 structure End where
   sig : B
   disk : Int

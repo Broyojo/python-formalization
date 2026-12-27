@@ -74,7 +74,7 @@ theorem encode_proven : EncodeSpec encodeName := by
       · next h3 => rw [if_neg h3]; exact hu
   · simp only [encodeName, h, Bool.false_eq_true, if_false, hb]; rfl
   · simp only [encodeName, h, Bool.false_eq_true, if_false, hb]; exact hu
-/-- A name without surrogates is always written, and the reader (:1590-1595) gets it back: as UTF-8 if the flag is set in what is written, else as cp437. -/
+/-- A name without surrogates is always written, and the reader (:1601-1606) gets it back: as UTF-8 if the flag is set in what is written, else as cp437. -/
 def NameLaw (f : Info → Py (B × Int)) : Prop := ∀ z, (∀ c ∈ z.name, c ≤ 0x10FFFF ∧ UnicodeObj.isSurrogate c = false) → 0 ≤ z.flags →
   ∃ b fl, f z = .ok (b, fl) ∧ (bit fl 11 = true → decUtf8 b = .ok z.name) ∧ (bit fl 11 = false → decCp437 b = z.name)
 theorem bit_nat (n k : Nat) : bit (n : Int) k = n.testBit k := by

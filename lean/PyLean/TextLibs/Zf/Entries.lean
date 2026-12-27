@@ -84,8 +84,8 @@ def zfEntries : List Entry := [
     prop := ``Zf.Headers, thm := some ``Zf.headers_proven
     notes := zfScope ++ "The items of a date are ints. ASCII, cp437 and UTF-8 are written out in Zf/Base.lean. Wrong functions: encode_wrong, header_wrong (InfoWrong.lean)." },
   { id := "zf-header-back", pyFile := "Lib/zipfile/__init__.py", pyFns := ["ZipInfo.FileHeader", "ZipInfo._encodeFilenameFlags"]
-    statement := "A name without surrogates, with flags that are not negative, is always written, and decoding it as the reader does (:1590-1595), UTF-8 if the flags that are written have 0x800 and else cp437, gives the name back. A date from 1980 to 2107 with month under 16, day and hour under 32, minute and second under 64 is written as two numbers under 65536, from which the formulas of the reader (:1612-1613) give the date back with the second rounded down to an even number."
-    source := "Lib/zipfile/__init__.py:518-576, 1589-1595, 1612-1613", status := .proven
+    statement := "A name without surrogates, with flags that are not negative, is always written, and decoding it as the reader does (:1601-1606), UTF-8 if the flags that are written have 0x800 and else cp437, gives the name back. A date from 1980 to 2107 with month under 16, day and hour under 32, minute and second under 64 is written as two numbers under 65536, from which the formulas of the reader (:1621-1622) give the date back with the second rounded down to an even number."
+    source := "Lib/zipfile/__init__.py:518-576, 1601-1606, 1621-1622", status := .proven
     prop := ``Zf.HeaderLaws, thm := some ``Zf.headerLaws_proven
     notes := "The law of dates is about the first two lines of FileHeader (dosStamp). Wrong functions: name_wrong, date_wrong. Direct tests: difftest/textlibs_laws.py zf-name, zf-date." },
   { id := "zf-decode-extra", pyFile := "Lib/zipfile/__init__.py", pyFns := ["ZipInfo._decodeExtra"]
