@@ -1,0 +1,49 @@
+diff --git a/Lib/logging/config.py b/Lib/logging/config.py
+index f566de5..8462a43 100644
+--- a/Lib/logging/config.py
++++ b/Lib/logging/config.py
+@@ -195,6 +195,7 @@ def _handle_existing_loggers(existing, child_loggers, disable_existing):
+                 logger.setLevel(logging.NOTSET)
+                 logger.handlers = []
+                 logger.propagate = True
++                logger.disabled = False
+         else:
+             logger.disabled = disable_existing
+ 
+diff --git a/Lib/test/test_logging.py b/Lib/test/test_logging.py
+index 4c61019..33421f4 100644
+--- a/Lib/test/test_logging.py
++++ b/Lib/test/test_logging.py
+@@ -4259,6 +4259,23 @@ class ConfigDictTest(BaseTest):
+         # Logger should be enabled, since explicitly mentioned
+         self.assertFalse(logger.disabled)
+ 
++    def test_child_of_named_logger_is_enabled(self):
++        parent = logging.getLogger('enabled')
++        child = logging.getLogger('enabled.child')
++        for disable_existing in (False, True):
++            with self.subTest(disable_existing_loggers=disable_existing):
++                # Disable all existing loggers.
++                self.apply_config({'version': 1})
++                self.assertTrue(parent.disabled)
++                self.assertTrue(child.disabled)
++                self.apply_config({
++                    'version': 1,
++                    'disable_existing_loggers': disable_existing,
++                    'loggers': {'enabled': {'level': 'INFO'}},
++                })
++                self.assertFalse(parent.disabled)
++                self.assertFalse(child.disabled)
++
+     def test_disable_existing_loggers_preserves_children(self):
+         parent = logging.getLogger('many')
+         child = logging.getLogger('many.child')
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Cd4eNb.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Cd4eNb.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Cd4eNb.rst
+@@ -0,0 +1,4 @@
++:func:`logging.config.dictConfig` and :func:`logging.config.fileConfig` now
++enable an existing disabled logger if one of its ancestors is named in the new
++configuration. Previously it stayed disabled, even with
++``disable_existing_loggers`` set to ``False``.

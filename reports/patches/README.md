@@ -26,11 +26,13 @@ At most three PRs may be open at a time, and nothing is filed before the user ap
 2. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
 3. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
 4. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
-5. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-6. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-7. `configparser-unnamed-defaults`: AttributeError in the constructor
-8. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-9. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-10. `argparse-version-deprecated`: small
+5. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
+6. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
+7. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+8. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+9. `configparser-unnamed-defaults`: AttributeError in the constructor
+10. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+11. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+12. `argparse-version-deprecated`: small
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).

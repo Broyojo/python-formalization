@@ -1,0 +1,130 @@
+diff --git a/Lib/logging/handlers.py b/Lib/logging/handlers.py
+index 26aa83b..e68ae29 100644
+--- a/Lib/logging/handlers.py
++++ b/Lib/logging/handlers.py
+@@ -381,16 +381,17 @@ class TimedRotatingFileHandler(BaseRotatingHandler):
+             else:
+                 result += self.interval - _MIDNIGHT
+             if not self.utc:
+-                dstNow = t[-1]
+-                dstAtRollover = time.localtime(result)[-1]
+-                if dstNow != dstAtRollover:
+-                    if not dstNow:  # DST kicks in before next rollover, so we need to deduct an hour
+-                        addend = -3600
+-                        if not time.localtime(result-3600)[-1]:
+-                            addend = 0
+-                    else:           # DST bows out before next rollover, so we need to add an hour
+-                        addend = 3600
+-                    result += addend
++                # Correct for a change of the UTC offset before the rollover.
++                # tm_isdst is not enough: a change is not always an hour, and
++                # in Europe/Dublin tm_isdst is 1 in winter.
++                offsetAtRollover = time.localtime(result).tm_gmtoff
++                addend = t.tm_gmtoff - offsetAtRollover
++                if addend < 0:
++                    # The rollover time may be skipped by the change.
++                    timeTuple = time.localtime(result + addend)
++                    if timeTuple.tm_gmtoff != offsetAtRollover:
++                        addend = 0
++                result += addend
+         return result
+ 
+     def shouldRollover(self, record):
+@@ -468,13 +469,9 @@ class TimedRotatingFileHandler(BaseRotatingHandler):
+             # DST affects calendar-based intervals, not fixed-duration ones.
+             if self.when == 'MIDNIGHT' or self.when.startswith('W'):
+                 # A record can arrive well after the scheduled rollover.
+-                dstAtRollover = time.localtime(self.rolloverAt)[-1]
+-                dstThen = timeTuple[-1]
+-                if dstAtRollover != dstThen:
+-                    if dstAtRollover:
+-                        addend = 3600
+-                    else:
+-                        addend = -3600
++                offsetAtRollover = time.localtime(self.rolloverAt).tm_gmtoff
++                addend = offsetAtRollover - timeTuple.tm_gmtoff
++                if addend:
+                     timeTuple = time.localtime(t + addend)
+         dfn = self.rotation_filename(self.baseFilename + "." +
+                                      time.strftime(self.suffix, timeTuple))
+diff --git a/Lib/test/test_logging.py b/Lib/test/test_logging.py
+index 4c61019..97c91d8 100644
+--- a/Lib/test/test_logging.py
++++ b/Lib/test/test_logging.py
+@@ -6797,6 +6797,29 @@ class TimedRotatingFileHandlerTest(BaseFileTest):
+                     self.assert_rollover_contents(
+                         when, timestamps, expected, atTime=at_time, utc=utc)
+ 
++    def check_rollover_names_midnight(self, year, month, days):
++        # Log at 0:30 and 23:30 every day.
++        timestamps = [datetime.datetime(year, month, day, hour, 30).timestamp()
++                      for day in days for hour in (0, 23)]
++        expected = {f'.{year}-{month:02}-{day:02}': [str(2*i), str(2*i + 1)]
++                    for i, day in enumerate(days)}
++        expected[''] = expected.popitem()[1]
++        with self.subTest(month=month):
++            self.assert_rollover_contents(
++                'MIDNIGHT', timestamps, expected, atTime=None, utc=False)
++
++    # Europe/Dublin
++    @support.run_with_tz('IST-1GMT0,M10.5.0,M3.5.0/1')
++    def test_rollover_negative_dst(self):
++        self.check_rollover_names_midnight(2012, 3, range(23, 29))
++        self.check_rollover_names_midnight(2012, 10, range(26, 32))
++
++    # Australia/Lord_Howe
++    @support.run_with_tz('<+1030>-10:30<+11>-11,M10.1.0,M4.1.0')
++    def test_rollover_half_hour_dst(self):
++        self.check_rollover_names_midnight(2012, 4, range(1, 6))
++        self.check_rollover_names_midnight(2012, 10, range(5, 11))
++
+     @unittest.skipIf(support.is_wasi, "WASI does not have /dev/null.")
+     def test_should_not_rollover(self):
+         # See bpo-45401. Should only ever rollover regular files
+@@ -7364,6 +7387,37 @@ class TimedRotatingFileHandlerTest(BaseFileTest):
+ 
+         fh.close()
+ 
++    def check_compute_rollover_midnight(self, *cases):
++        fh = logging.handlers.TimedRotatingFileHandler(
++            self.fn, encoding="utf-8", when='MIDNIGHT', utc=False)
++        self.addCleanup(fh.close)
++        for current, expected in cases:
++            with self.subTest(current=current):
++                actual = fh.computeRollover(current.timestamp())
++                self.assertEqual(datetime.datetime.fromtimestamp(actual),
++                                 expected)
++
++    # Europe/Dublin: the standard time is used in summer, and tm_isdst is 1
++    # in winter, when the clock is one hour behind.
++    @support.run_with_tz('IST-1GMT0,M10.5.0,M3.5.0/1')
++    def test_compute_rollover_MIDNIGHT_local_negative_dst(self):
++        DT = datetime.datetime
++        self.check_compute_rollover_midnight(
++            (DT(2012, 3, 25, 0, 0), DT(2012, 3, 26, 0, 0)),
++            (DT(2012, 3, 25, 12, 0), DT(2012, 3, 26, 0, 0)),
++            (DT(2012, 10, 28, 0, 0), DT(2012, 10, 29, 0, 0)),
++            (DT(2012, 10, 28, 12, 0), DT(2012, 10, 29, 0, 0)),
++        )
++
++    # Australia/Lord_Howe: the clock changes by 30 minutes.
++    @support.run_with_tz('<+1030>-10:30<+11>-11,M10.1.0,M4.1.0')
++    def test_compute_rollover_MIDNIGHT_local_half_hour_dst(self):
++        DT = datetime.datetime
++        self.check_compute_rollover_midnight(
++            (DT(2012, 4, 1, 0, 0), DT(2012, 4, 2, 0, 0)),
++            (DT(2012, 10, 7, 0, 0), DT(2012, 10, 8, 0, 0)),
++        )
++
+     # Run with US-style DST rules: DST begins 2 a.m. on second Sunday in
+     # March (M3.2.0) and ends 2 a.m. on first Sunday in November (M11.1.0).
+     @support.run_with_tz('EST+05EDT,M3.2.0,M11.1.0')
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Rv7dTz.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Rv7dTz.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Rv7dTz.rst
+@@ -0,0 +1,4 @@
++Fix :class:`logging.handlers.TimedRotatingFileHandler` for ``'midnight'`` and
++weekly rollover in time zones where the change of the clock is not one hour
++forward for daylight saving time, such as Europe/Dublin and
++Australia/Lord_Howe. The rollover was up to two hours from the correct time.
