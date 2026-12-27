@@ -69,6 +69,7 @@ def CheckInstanceIs {U : Type} (E : Stat U) (o : U) (a : PStr) (r : Except (Exc 
   | .none => r = .ok none
   | .dict g => r = .ok (g a)
   | .other t => r = .error (.py "TypeError" (cs "descriptor 'get' for 'dict' objects doesn't apply to a '" ++ t ++ cs "' object"))
+  | .fail e => r = .error e
 theorem checkInstanceE {U : Type} (E : Stat U) (o : U) (a : PStr) (r : Except (Exc U) (Option U)) : CheckInstanceIs E o a r ↔ r = checkInstance E o a := by unfold CheckInstanceIs checkInstance; cases E.inst o <;> exact Iff.rfl
 theorem checkInstanceWrong : (¬ ∀ o a r, CheckInstanceIs Sta o a r ↔ r = .ok none) ∧ (¬ ∀ o a r, CheckInstanceIs Sta o a r ↔ r = checkInstance { Sta with inst := fun _ => .none } o a) ∧ (¬ ∀ o a r, CheckInstanceIs Sta o a r ↔ r = checkInstance { Sta with inst := fun _ => .other [] } o a) := by
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exact absurd ((h 3 (cs "x") _).1 ((checkInstanceE Sta 3 (cs "x") _).2 rfl)) (by decide +kernel)

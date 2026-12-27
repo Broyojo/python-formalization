@@ -71,9 +71,9 @@ theorem uniqueOnce_refuted : ¬ UniqueOnce := fun h => by
 /-! ### Formats -/
 
 /-- 28 is a str, 31 a generic alias, 32 a forward reference with the text 304, 40 an object of typing, 70 a class of the module 302 with the name 303, 71 one of builtins, 43 another object. -/
-def fattrs : List ((Nat × String) × Nat) := [((40, "__module__"), 300), ((70, "__module__"), 302), ((70, "__qualname__"), 303), ((71, "__module__"), 301), ((71, "__qualname__"), 305), ((32, "__forward_arg__"), 304)]
+def fmtAttrs : List ((Nat × String) × Nat) := [((40, "__module__"), 300), ((70, "__module__"), 302), ((70, "__qualname__"), 303), ((71, "__module__"), 301), ((71, "__qualname__"), 305), ((32, "__forward_arg__"), 304)]
 def Av : A Sm Nat := { V with
-  get := fun o n => look 11 [o, nameNum n] (fattrs.lookup (o, n))
+  get := fun o n => look 11 [o, nameNum n] (fmtAttrs.lookup (o, n))
   repr := fun o => op 14 [o] (cs "a.typing.b typing.c")
   isTyping := fun o => op 50 [o] (o = 300)
   isBase := fun o b => op 51 [o, b] (o = 301 ∨ o = b)
@@ -102,12 +102,12 @@ theorem relWrong : ¬ Only (RelAppIs Av) (fun i => do let _ ← getD Av.toI i.1 
   ⟨notOnly (relAppE Av avWord) (70, 70) s0 (by decide +kernel), notOnly (relAppE Av avWord) (43, 70) s0 (by decide +kernel), notOnly (relAppE Av avWord) (70, 70) s0 (by decide +kernel), notOnly (relAppE Av avWord) (70, 70) { fail := [11] } (by decide +kernel)⟩
 def RelativeRow : Prop := (∀ (ω U : Type) (_ : DecidableEq U) (W : A ω U), Only (RelativeIs W) (relativeTo W) ∧ ((∀ c ∈ cs "typing.", W.word c = true) → Only (RelAppIs W) (relApp W))) ∧ (type_of% relWrong)
 theorem relativeRow_proven : RelativeRow := ⟨fun _ _ _ W => ⟨relativeE W, relAppE W⟩, relWrong⟩
-def Fa : FA Sm Nat := ⟨fun n => op 54 [n] [n], fun n => op 55 [n] [42, n], fun n => op 56 [n] [42, 42, n], fun v => op 57 [v] [61, v], fun n => op 58 [n] (n + 100)⟩
+def fmtFns : FA Sm Nat := ⟨fun n => op 54 [n] [n], fun n => op 55 [n] [42, n], fun n => op 56 [n] [42, 42, n], fun v => op 57 [v] [61, v], fun n => op 58 [n] (n + 100)⟩
 /-- Wrong `formatargvalues`: the value is looked up before the name is formatted; `*args` is written like a name; `**kwargs` is left out; no space behind the comma; only the names. -/
-theorem argvaluesWrong : ¬ Only (ArgvaluesIs Av Fa) (fun i => do let _ ← Fa.item 1; formatargvalues Av Fa i) ∧ ¬ Only (ArgvaluesIs Av Fa) (formatargvalues Av { Fa with varargs := Fa.arg }) ∧ ¬ Only (ArgvaluesIs Av Fa) (fun i => formatargvalues Av Fa (i.1, i.2.1, 0)) ∧
-    ¬ Only (ArgvaluesIs Av Fa) (fun i => do pure ((← formatargvalues Av Fa i).filter (· ≠ 32))) ∧ ¬ Only (ArgvaluesIs Av Fa) (formatargvalues Av { Fa with value := fun v => op 57 [v] [] }) :=
-  ⟨notOnly (argvaluesE Av Fa) ([1], 0, 0) s0 (by decide +kernel), notOnly (argvaluesE Av Fa) ([1], 2, 0) s0 (by decide +kernel), notOnly (argvaluesE Av Fa) ([1], 0, 3) s0 (by decide +kernel), notOnly (argvaluesE Av Fa) ([1, 2], 0, 0) s0 (by decide +kernel),
-    notOnly (argvaluesE Av Fa) ([1], 0, 0) s0 (by decide +kernel)⟩
+theorem argvaluesWrong : ¬ Only (ArgvaluesIs Av fmtFns) (fun i => do let _ ← fmtFns.item 1; formatargvalues Av fmtFns i) ∧ ¬ Only (ArgvaluesIs Av fmtFns) (formatargvalues Av { fmtFns with varargs := fmtFns.arg }) ∧ ¬ Only (ArgvaluesIs Av fmtFns) (fun i => formatargvalues Av fmtFns (i.1, i.2.1, 0)) ∧
+    ¬ Only (ArgvaluesIs Av fmtFns) (fun i => do pure ((← formatargvalues Av fmtFns i).filter (· ≠ 32))) ∧ ¬ Only (ArgvaluesIs Av fmtFns) (formatargvalues Av { fmtFns with value := fun v => op 57 [v] [] }) :=
+  ⟨notOnly (argvaluesE Av fmtFns) ([1], 0, 0) s0 (by decide +kernel), notOnly (argvaluesE Av fmtFns) ([1], 2, 0) s0 (by decide +kernel), notOnly (argvaluesE Av fmtFns) ([1], 0, 3) s0 (by decide +kernel), notOnly (argvaluesE Av fmtFns) ([1, 2], 0, 0) s0 (by decide +kernel),
+    notOnly (argvaluesE Av fmtFns) ([1], 0, 0) s0 (by decide +kernel)⟩
 def ArgvaluesRow : Prop := (∀ (ω U : Type) (_ : DecidableEq U) (W : A ω U) (f : FA ω U), Only (ArgvaluesIs W f) (formatargvalues W f)) ∧ (type_of% argvaluesWrong)
 theorem argvaluesRow_proven : ArgvaluesRow := ⟨fun _ _ _ W f => argvaluesE W f, argvaluesWrong⟩
 end PyLean.CoreLibs.InspectMod

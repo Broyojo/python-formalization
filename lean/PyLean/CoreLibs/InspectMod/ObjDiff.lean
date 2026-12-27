@@ -5,7 +5,7 @@ import PyLean.CoreLibs.InspectMod.Text
 import PyLean.CoreLibs.InspectMod.Static
 import PyLean.CoreLibs.InspectMod.Members
 import PyLean.CoreLibs.InspectMod.Block
-import PyLean.CoreLibs.InspectMod.From
+import PyLean.CoreLibs.InspectMod.Closure
 import PyLean.CoreLibs.InspectMod.Fmt
 import PyLean.CoreLibs.InspectMod.Tree
 import PyLean.UnicodeObj.TextCase
@@ -207,6 +207,9 @@ def QT (g : List Ob) (keys : List (Nat × List Nat)) (skip : Bool) : Q Tape.St N
   let flag (n : String) (o : Nat) (f : String) : OM Bool := askO n o "" (match find g o with | some o => pure (o.flags.contains f) | none => attrErr)
   { W with
     repr := fun u => if u = 0 then pure (cs "None") else W.repr u
+    -- `type` itself, where it is in an mro
+    get := fun o n => if o = 1 then (if n = "__dict__" then pure 1000001 else if n = "__text_signature__" then pure 0 else attrErr) else W.get o n
+    inN := fun d n => if d = 1000001 then pure (n = cs "__new__" ∨ n = cs "__init__") else W.inN d n
     skip := skip
     static := fun o n => tryX (say "static" o s!" {n}" n) fun e => match e with | .py "AttributeError" _ => some (pure 0) | _ => none
     unwrapB := fun o => orSelf "unwrapB" o "uwB"
@@ -238,6 +241,7 @@ def sigHandler (fn : String) (j : Json) : Option (Except String Json) := do
     let follow ← getBool j "follow"
     let st ← decSt j
     let r := match fn.splitOn ":" with
+      | [_, "builtin"] => fromBuiltin W 10 st
       | [_, "user", n] => userMethod W follow (10, n) st
       | _ => sigOf W follow 40 10 st
     match r.1 with
@@ -344,7 +348,7 @@ structure Nd where
   dict : List (PStr × Nat)
   inst : InstD Nat
 def decNd (j : Json) : Except String Nd := do
-  let inst ← match ← field j "inst" with | .null => pure InstD.none | .str s => pure (InstD.other (cs s)) | l => do let l ← decKw l; pure (InstD.dict fun n => l.lookup n)
+  let inst ← match ← field j "inst" with | .null => pure InstD.none | .str s => pure (InstD.other (cs s)) | .obj _ => do pure (InstD.fail (.py "TypeError" (← dec (← field (← field j "inst") "fail")))) | l => do let l ← decKw l; pure (InstD.dict fun n => l.lookup n)
   return ⟨← getNat j "id", ← getNat j "ty", ← decL (·.getNat?) (← field j "mro"), ← decKw (← field j "dict"), inst⟩
 def statOf (g : List Nd) (own mem : List (List Nat)) : Stat Nat where
   typeOf o := match g.find? (·.id = o) with | some n => n.ty | none => 0
@@ -376,6 +380,19 @@ def typedHandler (fn : String) (j : Json) : Option (Except String Json) :=
     match getclasstree W 30 (← decL (·.getNat?) (← field j "classes")) (← getBool j "unique") with
     | some l => return .arr (l.map treeJson).toArray
     | none => return "fuel"
+  | "closure" => ok do
+    let pairs := fun n => do decL (fun j => do match (← j.getArr?).toList with | [a, b] => return ((← dec a), (← b.getNat?)) | _ => .error "pair") (← field j n)
+    let ops ← decL (fun j => do match (← j.getArr?).toList with | [a, b] => let o ← a.getNat?; return (if o = 0 then Op.attr else if o = 1 then .glob else .other, ← dec b) | _ => .error "pair") (← field j "code")
+    let cl ← (← field j "cells").getArr?
+    let cl := cl.toList.map fun j => j.getNat?.toOption
+    let free ← decL dec (← field j "free")
+    let ns ← pairs "ns"
+    let f : Clo Nat := ⟨free, if free = [] then none else some cl, ops, ← pairs "globals"⟩
+    let enc2 := fun (l : List (PStr × Nat)) => Json.arr ((byName l).map fun x => Json.arr #[enc x.1, x.2]).toArray
+    match closureOf (← pairs "std") (fun _ => ns) f with
+    | .ok c => return .arr #[enc2 c.nonlocals, enc2 c.globals, enc2 c.builtins, encStrs ((byName (c.unbound.map fun n => (n, 0))).map (·.1))]
+    | .error (.py e m) => return .arr #[e, enc m]
+    | .error _ => return "user"
   | "argvalues" => ok do
     let names ← decL (·.getNat?) (← field j "names")
     let I := IT []
@@ -401,7 +418,7 @@ def typedHandler (fn : String) (j : Json) : Option (Except String Json) :=
     let g := fullOf ⟨ps, ret⟩
     return .arr #[encS f, encS (fromFunction (funOf ps ret [cs "zz"]) true),
       .arr #[encStrs g.args, encOS g.varargs, encOS g.varkw, nums g.defaults, encStrs g.kwonly, encKw g.kwdefaults, encKw g.anns],
-      encS (boundMethod ⟨ps, ret⟩), encS (getPartial 9 (cs "P") ⟨ps, ret⟩ args kw [])]
+      encS (boundMethod ⟨ps, ret⟩), encS (getPartial 9 (cs "P") ⟨ps, ret⟩ args kw []), encS (getPartial 9 (cs "P") ⟨ps, ret⟩ args kw [11])]
   | "callargs" => ok do
     let on : Option PStr → Option PStr := id
     let oj (k : String) : Except String (Option PStr) := do match ← field j k with | .null => return none | v => return some (← dec v)

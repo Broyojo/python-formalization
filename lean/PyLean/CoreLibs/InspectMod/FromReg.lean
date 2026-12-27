@@ -68,11 +68,11 @@ theorem sigWrong : let S := fun (o : Nat) (s : Sm) (R : Out (Exc Nat) Sm Nat) k 
 def SigRow : Prop := (∀ (ω U : Type) (_ : DecidableEq U) (W : Q ω U) (follow : Bool) (n : Nat), Only (fun o s R k => SigIs W follow R n o k s) (sigOf W follow n)) ∧ (type_of% sigCases) ∧ (type_of% sigWrong)
 theorem sigRow_proven : SigRow := ⟨fun _ _ _ W follow n => sigE W follow n, sigCases, sigWrong⟩
 /-- Wrong `from_callable` and `signature`, where `skip_bound_arg` of the outside is off: a method keeps its first parameter; `follow_wrapped=False` does not matter; an object with a `__signature__` need not be callable; no signature is None. -/
-theorem fromWrong : let N : Q Sm Nat := { Qv with skip := false }
+theorem fromCallableWrong : let N : Q Sm Nat := { Qv with skip := false }
     let S := fun b (o : Nat) (s : Sm) (R : Out (Exc Nat) Sm Nat) k => SigIs { N with skip := true } b R 5 o k s
     ¬ Only (S true) (sigOf N true 5) ∧ ¬ Only (S false) (fromCallable N true 5) ∧ ¬ Only (S true) (fromCallable { N with callable := fun _ => true } true 5) ∧ ¬ Only (S true) (fun o => tryX (fromCallable N true 5 o) fun _ => some (pure 0)) :=
   ⟨notOnly (sigE Qv true 5) 12 s0 (by decide +kernel), notOnly (sigE Qv false 5) 400 s0 (by decide +kernel), notOnly (sigE Qv true 5) 10 s0 (by decide +kernel), notOnly (sigE Qv true 5) 402 s0 (by decide +kernel)⟩
 def FromRow : Prop := (∀ (ω U : Type) (_ : DecidableEq U) (W : Q ω U) (follow : Bool) (n : Nat), Only (fun o s R k => SigIs { W with skip := true } follow R n o k s) (fromCallable W follow n) ∧
-    Only (fun o s R k => SigIs { W with skip := true } follow R n o k s) (signature W follow n)) ∧ (type_of% fromWrong)
-theorem fromRow_proven : FromRow := ⟨fun _ _ _ W follow n => ⟨sigE { W with skip := true } follow n, sigE { W with skip := true } follow n⟩, fromWrong⟩
+    Only (fun o s R k => SigIs { W with skip := true } follow R n o k s) (signature W follow n)) ∧ (type_of% fromCallableWrong)
+theorem fromRow_proven : FromRow := ⟨fun _ _ _ W follow n => ⟨sigE { W with skip := true } follow n, sigE { W with skip := true } follow n⟩, fromCallableWrong⟩
 end PyLean.CoreLibs.InspectMod

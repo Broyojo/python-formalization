@@ -410,6 +410,7 @@ def r_derive(c):
     ph = functools.Placeholder
     args, kw = [ph if x == 9 else obj(x) for x in c["args"]], {k: obj(v) for k, v in c["kw"]}
     r.append(exc(lambda: inspect.signature(Part(f, *args, **kw)), enc))
+    r.append(exc(lambda: inspect._signature_get_partial(inspect.signature(f), Part(f, *args, **kw), (OBJS[11],)), enc))
     return r
 
 

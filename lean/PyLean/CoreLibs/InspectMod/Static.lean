@@ -8,11 +8,12 @@ namespace PyLean.CoreLibs.InspectMod
 open PyLean PyLean.CoreLibs.Cli
 set_option linter.unusedSimpArgs false
 
-/-- What `object.__getattribute__(obj, "__dict__")` gives: nothing (an AttributeError), a dict, or an object of another type with this name. -/
+/-- What `object.__getattribute__(obj, "__dict__")` gives: nothing (an AttributeError), a dict, an object of another type with this name, or another exception, as from a member descriptor of a class that is not in the mro. -/
 inductive InstD (U : Type) where
   | none
   | dict (get : PStr → Option U)
   | other (type : PStr)
+  | fail (e : Exc U)
 structure Stat (U : Type) where
   /-- `type(o)`; `type.__dict__["__mro__"].__get__(c)`; an item of the dict of a class. -/
   typeOf : U → U
@@ -45,6 +46,7 @@ def checkInstance (o : U) (a : PStr) : Except (Exc U) (Option U) := match E.inst
   | .none => .ok none
   | .dict g => .ok (g a)
   | .other t => .error (.py "TypeError" (cs "descriptor 'get' for 'dict' objects doesn't apply to a '" ++ t ++ cs "' object"))
+  | .fail e => .error e
 /-- What is asked of the instance itself, :1771-1781, with the class to look in. -/
 def instPart (o : U) (a : PStr) : Except (Exc U) (Option U) × U :=
   if E.type_ ∉ E.mro (E.typeOf o) then
@@ -183,7 +185,8 @@ def InstIs (o : U) (a : PStr) (r : Except (Exc U) (Option U)) : Prop :=
   (¬ ask → r = .ok none) ∧ (ask → match E.inst o with
     | .none => r = .ok none
     | .dict g => r = .ok (g a)
-    | .other t => r = .error (.py "TypeError" (cs "descriptor 'get' for 'dict' objects doesn't apply to a '" ++ t ++ cs "' object")))
+    | .other t => r = .error (.py "TypeError" (cs "descriptor 'get' for 'dict' objects doesn't apply to a '" ++ t ++ cs "' object"))
+    | .fail e => r = .error e)
 /-- The order: a data descriptor of the class, only if the instance has the name too, where it matters; the instance; the class, or for a class its own classes; for a class then its metaclass; the default; an AttributeError. -/
 def StaticIs (o : U) (a : PStr) (d : Option U) (r : Except (Exc U) U) : Prop :=
   let isClass := E.type_ ∈ E.mro (E.typeOf o)

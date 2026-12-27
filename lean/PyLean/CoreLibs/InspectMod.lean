@@ -1,5 +1,7 @@
 import PyLean.Registry
 import PyLean.CoreLibs.InspectMod.Rows
+import PyLean.CoreLibs.InspectMod.Closure
+import PyLean.CoreLibs.InspectMod.Partial
 import PyLean.CoreLibs.InspectMod.FromReg
 import PyLean.CoreLibs.InspectMod.TreeFmtReg
 import PyLean.CoreLibs.InspectMod.FilesReg
@@ -290,7 +292,7 @@ def entries : List PyLean.Registry.Entry := [
     prop := ``ModNameRow, thm := some ``modNameRow_proven, notes := "Limits: os.path.basename is that of posixpath, and the path is a str. importlib.machinery.all_suffixes() is a list of strs that are not empty." },
   { id := "inspect-getattr-static", pyFile := "Lib/inspect.py"
     pyFns := ["getattr_static", "_check_instance", "_check_class", "_shadowed_dict", "_shadowed_dict_from_weakref_mro_tuple"]
-    statement := "_shadowed_dict: the first __dict__ in the classes of the mro that the interpreter did not make there, if there is one. _check_class: the value in the first class of the mro that has the name, where classes whose metaclass has such a __dict__ are passed over. _check_instance: the value in the dict of the object, or nothing without a dict, or a TypeError if __dict__ is no dict. getattr_static: if the object and its class both have the name, the value of the class if that is a data descriptor (its type has __get__, and __set__ or __delete__), and else that of the object; if one has it, that; for a class then its metaclass; then the default, or an AttributeError with the name. The dict of an object is not read if one of its classes has a __dict__ of its own, unless that is a member descriptor. No other functions have these outcomes. Six wrong getattr_static are refuted, such as: the object always wins; the metaclass is not looked at; and three for each helper."
+    statement := "_shadowed_dict: the first __dict__ in the classes of the mro that the interpreter did not make there, if there is one. _check_class: the value in the first class of the mro that has the name, where classes whose metaclass has such a __dict__ are passed over. _check_instance: the value in the dict of the object, or nothing without a dict, or a TypeError if __dict__ is no dict; an exception of the lookup of __dict__ that is no AttributeError passes. getattr_static: if the object and its class both have the name, the value of the class if that is a data descriptor (its type has __get__, and __set__ or __delete__), and else that of the object; if one has it, that; for a class then its metaclass; then the default, or an AttributeError with the name. The dict of an object is not read if one of its classes has a __dict__ of its own, unless that is a member descriptor. No other functions have these outcomes. Six wrong getattr_static are refuted, such as: the object always wins; the metaclass is not looked at; and three for each helper."
     source := "Lib/inspect.py:1710-1723, 1728-1743, 1754-1756 and 1770-1806", status := .proven
     prop := ``StaticRow, thm := some ``staticRow_proven, notes := "Limits: the type, the mro and the dict of a class, and the dict of an instance, are slots that do not change during the call. A str is found in a dict by its value; keys that are no strs, and dicts of a subclass, are not modelled. Weak references and the cache of the helper are not modelled, as the classes live. " },
   { id := "inspect-getattr-static-quiet", pyFile := "Lib/inspect.py"
@@ -402,6 +404,21 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["Signature.from_callable", "signature"]
     statement := "Both give what _signature_from_callable gives with skip_bound_arg on and the same options: see that statement. Four wrong functions are refuted: a method keeps its first parameter; follow_wrapped=False does not matter; what is not callable passes; no signature is None."
     source := "Lib/inspect.py:3054-3061 and 3340-3345", status := .proven
-    prop := ``FromRow, thm := some ``fromRow_proven, notes := askLimits ++ "globals, locals, eval_str, annotation_format and the class go on to the helpers; the difftest checks that _signature_from_callable passes them on." }
+    prop := ``FromRow, thm := some ``fromRow_proven, notes := askLimits ++ "globals, locals, eval_str, annotation_format and the class go on to the helpers; the difftest checks that _signature_from_callable passes them on." },
+  { id := "inspect-partial", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_get_partial"]
+    statement := "A ValueError with the repr of the partial object if bind_partial refuses the arguments, where extra_args stand in front; else a signature made of two groups of parameters. A parameter that has a value by position is gone; if the value is functools.Placeholder it stays, positional-only and without a default. One that has a value by name keeps it as its default. From the first positional-or-keyword one of these on, all are keyword-only and go to the end in their order, and *args is gone. The parameters in this order are checked like those of any Signature. No other function gives this for every signature and call: six wrong ones are refuted, such as: an argument given by name goes away; the parameters behind it keep their kind; the placeholder counts as a value. Five examples show each case."
+    source := "Lib/inspect.py:1956-2044", status := .proven
+    prop := ``PartialRow, thm := some ``partialRow_proven, notes := "Limits: the parameters have different names, as in every Signature; args and keywords of the partial are a tuple and a dict. That the new signature takes exactly the calls of the partial is not proved here: it fails where bind_partial takes too much, see inspect-bind-partial-takes." },
+  { id := "inspect-from-builtin", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_from_builtin"]
+    statement := "A TypeError with the repr for what _signature_is_builtin refuses; a ValueError with the repr if __text_signature__ is missing or not true; else what _signature_fromstr gives for that text. No other function has this outcome. Four wrong ones are refuted, such as: any object with a text passes; without a text the text None is read."
+    source := "Lib/inspect.py:2307-2320", status := .proven
+    prop := ``FromBuiltinRow, thm := some ``fromBuiltinRow_proven, notes := askLimits ++ "_signature_fromstr is a question here and is not modelled." },
+  { id := "inspect-getclosurevars", pyFile := "Lib/inspect.py"
+    pyFns := ["getclosurevars"]
+    statement := "A method is its function; what is no function then is a TypeError with the repr. nonlocals: each free variable with the value of its cell, where an empty cell is a ValueError. globals: each name of a LOAD_GLOBAL that the globals have, with its value there; builtins: each other one that the builtins have, which are __builtins__ of the globals, or the dict of that module, or else those of the module builtins; unbound: the other names of a LOAD_GLOBAL and every name of a LOAD_ATTR. This fixes the result up to the order of the dicts and the set. Six wrong functions are refuted for the names and three for the kind of object, such as: the builtins go before the globals; every name of the code counts."
+    source := "Lib/inspect.py:1520-1573", status := .proven
+    prop := ``ClosureRow, thm := some ``closureRow_proven, notes := askLimits ++ "The instructions, as dis gives them, and the attributes of the function are given; the names in co_freevars are different. __builtins__ is a dict or a module." }
 ]
 end PyLean.CoreLibs.InspectMod

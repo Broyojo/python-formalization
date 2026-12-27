@@ -7,6 +7,7 @@ The objects write down each question. Their answers are odd, or are exceptions.
 
 import abc
 import collections
+import dis
 import collections.abc
 import functools
 import inspect
@@ -362,10 +363,18 @@ def with_options(what, names):
     return f
 
 
+def fromstr(cls, o, text, *skip):
+    # Only `_signature_from_builtin` passes `skip_bound_arg` on.
+    assert cls is SigCls and list(skip) == ([SKIP[0]] if C[0]["fn"].endswith("builtin") else [])
+    return answer("fromstr", "ff")(o, text)
+
+
 SKIP = [True]
+BUILTIN = inspect._signature_from_builtin
 HELPERS = {"unwrap": unwrap, "_signature_bound_method": answer("bound", "bd"), "_signature_get_partial": partial_, "_signature_from_function": with_options("fromfunction", ["skip_bound_arg", *OPT]),
-           "_signature_from_builtin": with_options("frombuiltin", ["skip_bound_arg"]), "_signature_fromstr": with_options("fromstr", [])}
+           "_signature_from_builtin": with_options("frombuiltin", ["skip_bound_arg"]), "_signature_fromstr": fromstr}
 SIG = {"sig:of": (lambda: I._signature_from_callable(A(), follow_wrapper_chains=C[0]["follow"], skip_bound_arg=C[0]["skip"], sigcls=SigCls, **OPT), num)} | {
+    "sig:builtin": (lambda: BUILTIN(SigCls, A(), skip_bound_arg=C[0]["skip"]), num)} | {
     f"sig:user:{n}": (lambda n=n: I._signature_get_user_defined_method(A(), n, follow_wrapper_chains=C[0]["follow"]), num) for n in ("__new__", "__init__", "__call__")}
 C = [None]
 annotation = lambda r: ["s", r] if type(r) is str and r not in DOTTED.values() and not re.fullmatch(r"s\d+", r) else ["o", num(r)]
@@ -610,6 +619,45 @@ def gentree(rng, c):
     c |= {"bases": bases, "keys": keys, "classes": [rng.randrange(n) for _ in range(rng.randint(0, n + 1))], "unique": rng.random() < .6}
 
 
+def t_closure(c):
+    ns = dict(map(tuple, c["globals"]))
+    f = eval(compile(c["src"], "<c>", "eval"), {})(*[None] * len(c["free"]))
+    assert list(f.__code__.co_freevars) == c["free"]
+    g = types.FunctionType(f.__code__, {}, closure=tuple(types.CellType(*([] if v is None else [v])) for v in c["cells"]) if c["free"] else None)
+    d = g.__globals__
+    d.clear()
+    d |= ns
+    if "__builtins__" in d:
+        d["__builtins__"] = dict(map(tuple, c["ns"]))
+        if c["module"]:
+            m = types.ModuleType("m")
+            m.__dict__.clear()
+            m.__dict__.update(d["__builtins__"])
+            d["__builtins__"] = m
+    old = inspect.builtins
+    inspect.builtins = types.SimpleNamespace(**dict(map(tuple, c["std"])))
+    try:
+        r = inspect.getclosurevars(types.MethodType(g, 1) if c["method"] else g)
+        n = lambda x: [[k, 77 if k == "__builtins__" else v] for k, v in sorted(x.items())]
+        return [n(r.nonlocals), n(r.globals), n(r.builtins), sorted(r.unbound)]
+    except ValueError as e:
+        return ["ValueError", str(e)]
+    finally:
+        inspect.builtins = old
+
+
+def genclosure(rng, c):
+    names = ["a", "b", "c", "d", "e"]
+    free = sorted(rng.sample(names, rng.choice([0, 0, 1, 2])))
+    word = lambda: rng.choice(names + ["__builtins__"] * (rng.random() < .2)) + (("." + rng.choice(names)) * (rng.random() < .4)) + ("()" * (rng.random() < .2))
+    used = [word() for _ in range(rng.randint(0, 6))] + free
+    src = f"lambda {', '.join(free)}: lambda: [{', '.join(used)}]"
+    f = eval(compile(src, "<c>", "eval"), {})(*[None] * len(free))
+    d = lambda p: [[n, rng.randint(1, 60)] for n in names if rng.random() < p]
+    c |= {"src": src, "free": free, "cells": [None if rng.random() < .1 else rng.randint(1, 60) for _ in free], "code": [[{"LOAD_ATTR": 0, "LOAD_GLOBAL": 1}.get(i.opname, 2), i.argval if type(i.argval) is str else ""] for i in dis.get_instructions(f)],
+          "globals": d(.4) + [["__builtins__", 77]] * (rng.random() < .5), "ns": d(.4), "std": d(.4), "module": rng.random() < .5, "method": rng.random() < .3}
+
+
 def t_argvalues(c):
     say = lambda n, p: lambda o: (ask(n, o), f"{p}{o}")[1]
 
@@ -692,7 +740,7 @@ def graph(d):
         dd = object.__getattribute__(o, "__dict__") if not isT(o) else {}
         if type(dd) is dict:
             dd.update({n: vals[v] for n, v in d["inst"]})
-    except (AttributeError, AssertionError):
+    except (AttributeError, AssertionError, TypeError):
         pass
     return objs + made + [o], made
 
@@ -757,8 +805,10 @@ def genstatic(rng, c):
         try:
             dd = object.__getattribute__(o, "__dict__")
             nd["inst"] = [[a, ref(dd[a])] for a in names if a in dd] if type(dd) is dict else type(dd).__name__
-        except (AttributeError, TypeError):
+        except AttributeError:
             pass
+        except TypeError as e:
+            nd["inst"] = {"fail": str(e)}
         except AssertionError:
             hot.append(i)
         nodes.append(nd)
@@ -781,6 +831,8 @@ def gentyped(rng, fn):
         c["s"] = text()
     elif fn == "tree":
         gentree(rng, c)
+    elif fn == "closure":
+        genclosure(rng, c)
     elif fn == "argvalues":
         c |= {"names": [rng.randint(1, 5) for _ in range(rng.randint(0, 4))], "va": rng.choice([0, 6]), "vk": rng.choice([0, 7]), "locals": [n for n in range(1, 8) if rng.random() < .97]}
         if rng.random() < .3:
@@ -1028,7 +1080,7 @@ def gen(rng):
     if rng.random() < .3:
         return gendoc(rng, rng.choice(list(DOC)))
     if rng.random() < .4:
-        return gentyped(rng, rng.choice(list(TYPED) + ["callargs", "callargs", "frameinfo", "static", "static", "getblock", "getblock", "tree", "tree"]))
+        return gentyped(rng, rng.choice(list(TYPED) + ["callargs", "callargs", "frameinfo", "static", "static", "getblock", "getblock", "tree", "tree", "closure", "closure"]))
     fn = rng.choice([f for f in RUN if f not in DOC | SRC | SIG | FMT] + ["abstract", "functionlike", "awaitable", "codeflag:generator", "corofunction", "mark", "routine"] * 2)
     base = fn.split(":")[0]
     code = base in ("codeflag", "genfunction", "asyncgenfunction", "corofunction")
