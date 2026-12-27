@@ -311,6 +311,11 @@ def values_ (self rargs opt option : O) : M U O (Option O) := do
     return some v
 /-- Reading `value` where nothing is bound to it -/
 def noValue {α : Type} : M U O α := fail W "UnboundLocalError" (cs "cannot access local variable 'value' where it is not associated with a value")
+/-- Lib/optparse.py:1484 and 1519: `option.process(opt, value, values, self)` -/
+def giveValue (self option opt values : O) (v : Option O) : M U O Unit :=
+  match v with
+  | some v => do_ W "_.process(_, _, _, _)" [option, opt, v, values, self]
+  | none => noValue W
 /-- Lib/optparse.py:1465-1482 -/
 def longValue (self rargs opt option : O) (explicit : Bool) : M U O (Option O) := do
   if (← asks W "_.takes_value()" [option]) = true then values_ W self rargs opt option
@@ -329,9 +334,7 @@ def processLong : O × O × O → M U O Unit := fun (self, rargs, values) => do
     else return (arg, false))
   let opt ← W.call "_._match_long_opt(_)" [self, opt]
   let option ← W.call "_[_]" [← W.attr "_long_opt" self, opt]
-  match ← longValue W self rargs opt option explicit with
-  | some v => do_ W "_.process(_, _, _, _)" [option, opt, v, values, self]
-  | none => noValue W
+  giveValue W self option opt values (← longValue W self rargs opt option explicit)
 /-- Lib/optparse.py:1490-1522: one character. `i` is the place after the one before, `v` what `value` was bound to by an earlier one. `.inr ()` ends the loop. -/
 def processChar (self rargs values arg it : O) (b : Int × Option O) : M U O ((Int × Option O) ⊕ Unit) := do
   match ← W.next it with
@@ -348,11 +351,8 @@ def processChar (self rargs values arg it : O) (b : Int × Option O) : M U O ((I
         let v ← values_ W self rargs opt option
         return (more, v.or b.2)
       else return (false, some W.none))
-    match v with
-    | none => noValue W
-    | some v =>
-      do_ W "_.process(_, _, _, _)" [option, opt, v, values, self]
-      if stop = true then return .inr () else return .inl (i, some v)
+    giveValue W self option opt values v
+    if stop = true then return .inr () else return .inl (i, v)
 /-- Lib/optparse.py:1486-1522 -/
 def processShort (n : Nat) : O × O × O → M U O Unit := fun (self, rargs, values) => do
   let arg ← W.call "_.pop(_)" [rargs, W.int 0]
@@ -415,14 +415,17 @@ def printHelp : O × Option O → M U O Unit := fun (self, file) => do
   let file := if W.isNone file = true then W.glob "sys.stdout" else file
   do_ W "_.write(_)" [file, ← W.call "_.format_help()" [self]]
 
+/-- Lib/optparse.py:1650-1657 -/
+def onlyOne (t : O) (l : List O) : M U O O :=
+  match l with
+  | [w] => return w
+  | [] => raise (W.exc "BadOptionError" [t])
+  | l => do raise (W.exc "AmbiguousOptionError" [t, ← W.call "_.sort()" [W.lst l]])
 /-- Lib/optparse.py:1635-1657 -/
 def matchAbbrev (n : Nat) : O × O → M U O O := fun (t, m) => do
   if (← W.test "_ in _" [t, m]) = true then return t else
   let l ← over W n (← W.call "_.keys()" [m]) [] fun r w => do if (← asks W "_.startswith(_)" [w, t]) = true then return r ++ [w] else return r
-  match l with
-  | [w] => return w
-  | [] => raise (W.exc "BadOptionError" [t])
-  | l => raise (W.exc "AmbiguousOptionError" [t, ← W.call "_.sort()" [W.lst l]])
+  onlyOne W t l
 /-- Lib/optparse.py:1667-1673 -/
 def moduleGetattr : O → M U O O := fun name => do
   if (← W.test "_ == _" [name, W.s "__version__"]) = true then

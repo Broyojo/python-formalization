@@ -301,7 +301,7 @@ def ProcessLongIs (a : O × O × O) (s : U) (k : Unit → U → Prop) (h : O →
     else GiveIs W h self option opt values (some W.none) s fun s => gives ()
   after arg := W.call "_.pop(_)" [rargs, W.int 0]; after b := W.test "_ in _" [W.s "=", arg];
   if b = true then after x := W.call "_.split(_, _)" [arg, W.s "=", W.int 1]; after x := W.pair x; then! W.call "_.insert(_, _)" [rargs, W.int 0, x.2]; found x.1 true s else found arg false s
-theorem processLong_only : Only (fun a s R => ProcessLongIs W a s (Ret R) (Err R)) (processLong W) := by same_op ProcessLongIs processLong [longValue, values_, ValuesIs, GiveIs, noValue]
+theorem processLong_only : Only (fun a s R => ProcessLongIs W a s (Ret R) (Err R)) (processLong W) := by same_op ProcessLongIs processLong [longValue, values_, ValuesIs, GiveIs, giveValue, noValue]
 /-- One character of the argument: the option of `-` and the character, or BadOptionError. If the option takes a value, characters that are left become the first argument of the list, and this is the last pass; the value comes from the list.
 One that takes none gets None. If `error` returns, the value of the character before is used again, or without one UnboundLocalError. -/
 def ProcessCharIs (h : O → U → Prop) (self rargs values arg it : O) (b : Int × Option O) (s : U) (k : (Int × Option O) ⊕ Unit → U → Prop) : Prop :=
@@ -323,7 +323,7 @@ theorem processChar_is {h : O → U → Prop} {self rargs values arg it : O} {b 
     ProcessCharIs W h self rargs values arg it b s k ↔ Tries (processChar W self rargs values arg it b s) k h := by
   unfold ProcessCharIs processChar; push []; nx; rename_i ch _; cases ch
   · push []
-  · rcases b with ⟨i, _ | v⟩ <;> push [values_, ValuesIs, GiveIs, noValue, Option.none_or, Option.some_or, Bool.false_eq_true, Bool.true_eq_false, ite_false, ite_true] <;> steps
+  · rcases b with ⟨i, _ | v⟩ <;> push [values_, ValuesIs, GiveIs, giveValue, noValue, Option.none_or, Option.some_or, Bool.false_eq_true, Bool.true_eq_false, ite_false, ite_true] <;> steps
 theorem processShort_only (n : Nat) : Only (fun a s R => ProcessShortIs W n a s (Ret R) (Err R)) (processShort W n) := by
   same_op ProcessShortIs processShort []; nx; nx; nx; apply while_iff; intro b s k; exact processChar_is W
 
@@ -396,7 +396,7 @@ def MatchAbbrevIs (n : Nat) (a : O × O) (s : U) (k : O → U → Prop) (h : O �
 theorem matchAbbrev_only (n : Nat) : Only (fun a s R => MatchAbbrevIs W n a s (Ret R) (Err R)) (matchAbbrev W n) := by
   same_op MatchAbbrevIs matchAbbrev []; nx; split
   · rfl
-  · nx; apply over_congr; intro r s; rcases r with _ | ⟨x, _ | ⟨y, r⟩⟩ <;> push []
+  · nx; apply over_congr; intro r s; rcases r with _ | ⟨x, _ | ⟨y, r⟩⟩ <;> push [onlyOne]
 /-- For `__version__` the deprecation warning is made and the result is the constant 1.5.3; any other name is an AttributeError with its repr. -/
 def ModuleGetattrIs (a : O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop :=
   after b := W.test "_ == _" [a, W.s "__version__"]; if b = true then (then! W.call "from warnings import _deprecated" []; then! W.call "_deprecated(_, remove=_)" [W.s "__version__", W.tup [W.int 3, W.int 20]]; gives (W.s "1.5.3"))
