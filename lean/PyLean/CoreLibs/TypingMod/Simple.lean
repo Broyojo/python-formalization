@@ -121,10 +121,21 @@ def markF (attr : String) (caught : Bool) (set : PStr → Set) (f : Ob) : R Ob :
 def finalF := markF "__final__" true
 def overrideF := markF "__override__" true
 def disjointF := markF "__disjoint_base__" false
-/-- `is_protocol`: `isType` for a class, `flag` is the truth of `getattr(tp, '_is_protocol', False)`. The value for an object that is no class, or without the flag, is False. -/
-def isProtocol (isType flag isProto : Bool) : Bool := isType && flag && !isProto
+def bO (b : Bool) : Ob := if b then .val 1 1 else .val 0 1
+/-- `is_protocol`: `isType` for a class, `flag` is `getattr(tp, '_is_protocol', False)` and `truth` its truth, `isProto` that it is Protocol itself. -/
+def isProtocol (isType : Bool) (flag : Ob) (truth isProto : Bool) : Ob := if ¬ isType then bO false else if ¬ truth then flag else bO (!isProto)
 def protocolMembers (isP : Bool) (rep : R PStr) (attrs : R (List PStr)) : R (List PStr) := do
   if ¬ isP then tErr ((← rep) ++ cs " is not a Protocol") else return (← attrs).eraseDups
+/-- `dataclass_transform(...)(f)`: the dict that is assigned to `f.__dataclass_transform__`; an exception of this passes. -/
+def transform (eq order kwOnly frozen fields : Ob) (kwargs : Kw) (set : List (PStr × (Ob ⊕ Kw)) → Option Er) (f : Ob) : R Ob :=
+  match set [(cs "eq_default", .inl eq), (cs "order_default", .inl order), (cs "kw_only_default", .inl kwOnly), (cs "frozen_default", .inl frozen), (cs "field_specifiers", .inl fields), (cs "kwargs", .inr kwargs)] with
+  | some e => .error e
+  | none => pure f
+/-- `is_typeddict`; `isinst` is isinstance with a class of typing by its name. -/
+def isTypedDict (isinst : Ob → PStr → R Bool) (tp : Ob) : R Bool := isinst tp (cs "_TypedDictMeta")
+/-- `_pickle_psargs` and `_pickle_pskwargs`: the callable, by its name, and its arguments; `o` is `__origin__`. -/
+def pickleArgs (o : Ob) : PStr × List Ob := (cs "ParamSpecArgs", [o])
+def pickleKwargs (o : Ob) : PStr × List Ob := (cs "ParamSpecKwargs", [o])
 /-- `_deprecation_warning_for_no_type_params_passed`: the text, the category and the stacklevel of `warnings.warn`; `q` is the repr of the name. -/
 def warnNoTps (n q : PStr) : PStr × String × Nat := (cs "Failing to pass a value to the 'type_params' parameter of " ++ q ++ cs " is deprecated, as it leads to incorrect behaviour when calling " ++ n ++ cs " on a stringified annotation that references a PEP 695 type parameter. It will be disallowed in Python 3.15.", "DeprecationWarning", 3)
 
@@ -180,6 +191,34 @@ def ntReduce (n : NT) : PStr := n.qual
 /-- What a class with the name `sub` and this among its bases gives; `q` is the repr of `sub`. The entry is one class, `Dummy`. -/
 def ntSubclass (n : NT) (sub q : PStr) : R Ob := tErr (cs "Cannot subclass an instance of NewType. Perhaps you were looking for: `" ++ sub ++ cs " = NewType(" ++ q ++ cs ", " ++ n.name ++ cs ")`")
 
+/-! ### `_add_type_params_to_scope`, :2519-2528 -/
+
+def dpop {β : Type} (d : Dict β) (k : PStr) : Dict β := d.filter (·.1 ≠ k)
+def addParams (isClass : Bool) : List (PStr × Ob) → Dict Ob × Dict Ob → Dict Ob × Dict Ob
+  | [], s => s
+  | (n, p) :: l, (g, d) => addParams isClass l (if ¬ isClass ∨ ¬ g.any (·.1 = n) then (dset g n p, dpop d n) else (g, d))
+
+/-! ### `_UnionGenericAlias`, :1715-1749 -/
+
+/-- `warnings._deprecated(name, remove=...)`, which raises under an error filter. -/
+abbrev Warn := PStr → Nat × Nat → R Unit
+def ugaWarn (w : Warn) : R Unit := w (cs "_UnionGenericAlias") (3, 17)
+def ugaInst (w : Warn) (isUnion : Ob → R Bool) (x : Ob) : R Bool := do ugaWarn w; isUnion x
+def ugaSub (w : Warn) (subUnion : Ob → R Bool) (x : Ob) : R Bool := do ugaWarn w; subUnion x
+/-- None for NotImplemented; the two flags are `other is _UnionGenericAlias` and `other is Union`. -/
+def ugaEq (w : Warn) (isSelf isUnion : Bool) : R (Option Bool) := do ugaWarn w; pure (if isSelf ∨ isUnion then some true else none)
+def ugaHash (hashUnion : R Int) : R Int := hashUnion
+def ugaNew (w : Warn) (union : Ob → R Ob) (params : Ob) : R Ob := do ugaWarn w; union params
+
+/-! ### `_GenericAlias.__iter__`, :1583-1584 -/
+
+/-- All that the generator gives: `Unpack[self]`. -/
+def iterA (E : Env) (a : Ob) : R (List Ob) := do pure [← unpackForm E "Unpack" a]
+/-- `_LiteralGenericAlias.__hash__`, :1763-1764, for the arguments; `H` is the hash of the frozenset of their pairs with the types. -/
+def litHash (E : Env) (H : List Ob → Int) (l : List Ob) : R Int := match hashErrs E l with
+  | some e => .error ("TypeError", cs "cannot use 'tuple' as a set element (" ++ e.2 ++ cs ")")
+  | none => pure (H l)
+
 /-! ### Bodies that do nothing -/
 
 /-- The functions whose body is `pass` or `...`. -/
@@ -187,5 +226,5 @@ def stubs : List String := ["SupportsInt.__int__", "SupportsFloat.__float__", "S
   "IO.mode", "IO.name", "IO.close", "IO.closed", "IO.fileno", "IO.flush", "IO.isatty", "IO.read", "IO.readable", "IO.readline", "IO.readlines", "IO.seek", "IO.seekable", "IO.tell", "IO.truncate", "IO.writable", "IO.write", "IO.writelines", "IO.__enter__", "IO.__exit__",
   "BinaryIO.write", "BinaryIO.__enter__", "TextIO.buffer", "TextIO.encoding", "TextIO.errors", "TextIO.line_buffering", "TextIO.newlines", "TextIO.__enter__", "_IdentityCallable.__call__"]
 /-- The call of one of them on an object with the attributes `self`: the attributes after it, and the result. -/
-def runStub (_name : String) (self : Kw) (_args : List Ob) : Kw × R Ob := (self, pure .none)
+def runStub (name : String) (self : Kw) (_args : List Ob) : Kw × R Ob := if name ∈ stubs then (self, pure .none) else (self, .error ("AttributeError", cs name))
 end PyLean.CoreLibs.TypingMod
