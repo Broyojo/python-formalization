@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.TextLibs.HtmlDiff
 import PyLean.TextLibs.Tb.Calls
 import PyLean.TextLibs.Tb.Lev
+import PyLean.TextLibs.Tb.FramesLaw
 import PyLean.TextLibs.Tb.Tape
 
 /-! `tb.*` difftest cases, see difftest/textlibs_traceback.py: a body with its arguments, in the world of Tape.lean. The answer is the outcome and the log. -/
@@ -18,11 +19,17 @@ def jT (j : Json) : T := (jInts j).map Int.toNat
 def jItem (j : Json) : Item where
   raise := match j.getObjVal? "raise" with | .ok e => some ((decRaise e).toOption.getD .modelFuel) | _ => none
   o := jInts (fld j "o")
+  c := (j.getObjVal? "c").toOption.map jInts
+  x := (j.getObjVal? "x").toOption.map jInts
+  m := (j.getObjVal? "m").toOption.map jInts
   b := (fld j "b").getBool?.toOption.getD false
   t := jT (fld j "t")
   stop := (fld j "stop").getBool?.toOption.getD false
 def outJ {α : Type} (enc : α → Json) (r : Out PyExc St α) : Json :=
   toJson [match r.1 with | .ok a => enc a | .error e => toJson [e.className, e.message], toJson (r.2.log.map fun p => toJson [toJson p.1, toJson p.2])]
+
+/-- What the difftest does with a value that a generator gives. -/
+def yl (v : V) : M St Unit := do let _ ← op "yield" [v]
 
 private def ok (j : Json) : Json := Json.mkObj [("ok", j)]
 
@@ -60,6 +67,44 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "clear" => return oU (clearFrames tW n (v 0))
   | "fromException" => return oV (fromException tW (v 0) (v 1) ((jList (fld j "rest")).map jInts) (v 2))
   | "print" => return oU (tePrint tW n (v 0) (o 1) (o 2) (o 3))
+  | "frameInit" => return oU (frameInit tW n (v 0) { filename := v 1, lineno := v 2, name := v 3, lookupLine := o 4, locals := o 5, line := o 6, endLineno := o 7, colno := o 8, endColno := o 9, code := o 10 })
+  | "frameEq" => return oV (frameEq tW (v 0) (v 1))
+  | "frameGetitem" => return oV (frameGetitem tW (v 0) (v 1))
+  | "frameIter" => return oV (frameIter tW (v 0))
+  | "frameRepr" => return ok (outJ (fun t : T => toJson t) (frameRepr tW (v 0) s))
+  | "frameLen" => return ok (toJson (frameLen (v 0)))
+  | "setLines" => return oU (setLines tW n (v 0))
+  | "originalLines" => return oV (originalLines tW (v 0))
+  | "dedentedLines" => return oV (dedentedLines tW (v 0))
+  | "line" => return oV (frameLine tW (v 0))
+  | "walkStack" => return oU (do let f ← walkStack tW (v 0); yl [4, 77]; walkStackGen tW n yl f)
+  | "walkTb" => return oU (walkTb tW n yl (v 0))
+  | "walkFull" => return oU (walkFull tW n yl (v 0))
+  | "position" => return oV (codePosition tW (v 0) (v 1))
+  | "extract" => return oU (do let _ ← extract tW (v 0) (v 1) (o 2) (o 3) (o 4); extendedGen tW n yl (v 1))
+  | "extractExt" => return oV (extractExt tW n (v 0) (v 1) (o 2) (o 3) (o 4))
+  | "fromList" => return oV (fromList tW n (v 0))
+  | "stackFormat" => return oV (stackFormat tW n (v 0) (o 1))
+  | "ctxInit" => return oU (ctxInit tW (v 0))
+  | "ctxIndent" => return oV (ctxIndent tW (v 0))
+  | "emit" => return oU (ctxEmit tW n yl (v 0) (v 1) (o 2))
+  | "note" => return oU (formatNote tW n yl (v 0) (v 1) (v 2))
+  | "excType" => return oV (excType tW (v 0))
+  | "excTypeStr" => return oV (excTypeStr tW (v 0))
+  | "loadLines" => return oU (loadLines tW n (v 0))
+  | "teEq" => return oV (teEq tW (v 0) (v 1))
+  | "teStr" => return oV (teStr tW (v 0))
+  | "repeat" => return ok (toJson (rest tW (fun f => f) (fun f => f) (fun f => f) (fun f => str (f.map Int.toNat)) ([0], [0], [0]) 0 (jList (fld j "frames") |>.map fun k => jInts (toJson [toJson (4 : Nat), k]))))
+  | "limit" =>
+    let l := List.range ((fld j "n").getNat?.toOption.getD 0)
+    let t := (fld j "tb").getInt?.toOption
+    let first (t : Option Int) := match t with | some t => l.take t.toNat | none => l
+    return ok (toJson (match fld j "limit" with
+      | .null => first t
+      | .str _ => match t with
+        | some t => if t.toNat ≤ l.length then l.drop (l.length - t.toNat) else l.drop (l.length - (t.toNat - l.length))
+        | none => l
+      | n => let n := n.getInt?.toOption.getD 0; if 0 ≤ n then l.take n.toNat else l.drop (l.length - (-n).toNat)))
   | "lev" =>
     let low := (jList (fld j "lower")).map fun p => match jList p with | [a, b] => ((jInts (toJson [a])).headD 0 |>.toNat, jT b) | _ => (0, [])
     let lower := fun c => ((low.find? (·.1 = c)).map (·.2)).getD [c]

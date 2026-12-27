@@ -1,6 +1,8 @@
 import PyLean.Registry
 import PyLean.TextLibs.Tb.CallsWrong
 import PyLean.TextLibs.Tb.Lev
+import PyLean.TextLibs.Tb.FramesLaw
+import PyLean.TextLibs.Tb.FramesWrong
 
 /-! Registry entries of Lib/traceback.py. -/
 
@@ -32,6 +34,25 @@ theorem finalLine_proven : FinalLine := fun _ _ W => ⟨safeString_only W, final
 def Stacks : Prop := ∀ (U O : Type) (W : World U O), (Only (PrintStackSteps W) fun a => printStack W a.1 a.2.1 a.2.2) ∧ (Only (FormatStackSteps W) fun a => formatStack W a.1 a.2) ∧
   (Only (ExtractStackSteps W) fun a => extractStack W a.1 a.2) ∧ ∀ n, Only (ClearSteps W n) (clearFrames W n)
 theorem stacks_proven : Stacks := fun _ _ W => ⟨printStack_only W, formatStack_only W, extractStack_only W, clear_only W⟩
+def FrameBodies : Prop := ∀ (U O : Type) (W : World U O), (∀ n, Only (FrameInitSteps W n) fun x => frameInit W n x.1 x.2) ∧ (Only (FrameEqSteps W) fun x => frameEq W x.1 x.2) ∧
+  (Only (FrameGetitemSteps W) fun x => frameGetitem W x.1 x.2) ∧ Only (FrameIterSteps W) (frameIter W) ∧ Only (FrameReprSteps W) (frameRepr W) ∧ ∀ o : O, frameLen o = 4
+theorem frameBodies_proven : FrameBodies := fun _ _ W => ⟨frameInit_only W, frameEq_only W, frameGetitem_only W, frameIter_only W, frameRepr_only W, fun _ => rfl⟩
+def FrameLines : Prop := ∀ (U O : Type) (W : World U O), (∀ n, Only (SetLinesSteps W n) (setLines W n)) ∧ Only (OriginalSteps W) (originalLines W) ∧ Only (DedentedSteps W) (dedentedLines W) ∧
+  Only (LineSteps W) (frameLine W)
+theorem frameLines_proven : FrameLines := fun _ _ W => ⟨setLines_only W, original_only W, dedented_only W, line_only W⟩
+def Walkers : Prop := ∀ (U O : Type) (W : World U O), (∀ f s R, FrameThen W (some f) s R (Ret R) ↔ R = walkStack W f s) ∧ (∀ yld n, Only (WalkStackSteps W yld n) (walkStackGen W n yld)) ∧
+  (∀ yld n, Only (WalkTbSteps W yld n) (walkTb W n yld)) ∧ (∀ yld n, Only (WalkFullSteps W yld n) (walkFull W n yld)) ∧ Only (PositionSteps W) fun x => codePosition W x.1 x.2
+theorem walkers_proven : Walkers := fun _ _ W => ⟨fun f s R => by rw [then_run]; unfold FrameThen walkStack frameOr; steps [Option.getD_some]; rfl, walkStack_only W, walkTb_only W, walkFull_only W, position_only W⟩
+def Summaries : Prop := ∀ (U O : Type) (W : World U O), (Only (ExtractSteps W) fun a => extract W a.klass a.gen a.limit a.lookup a.capture) ∧ (∀ yld n, Only (ExtendedSteps W yld n) (extendedGen W n yld)) ∧
+  (∀ n, Only (ExtractExtSteps W n) fun a => extractExt W n a.klass a.gen a.limit a.lookup a.capture) ∧ (∀ n, Only (FromListSteps W n) (fromList W n)) ∧
+  ∀ n, Only (StackFormatSteps W n) fun a => stackFormat W n a.1 a.2
+theorem summaries_proven : Summaries := fun _ _ W => ⟨extract_only W, extended_only W, extractExt_only W, fromList_only W, stackFormat_only W⟩
+def Context : Prop := ∀ (U O : Type) (W : World U O), Only (CtxInitSteps W) (ctxInit W) ∧ Only (CtxIndentSteps W) (ctxIndent W) ∧ (∀ n yld, Only (EmitSteps W n yld) fun a => ctxEmit W n yld a.1 a.2.1 a.2.2) ∧
+  ∀ n yld, Only (NoteSteps W n yld) fun a => formatNote W n yld a.1 a.2.1 a.2.2
+theorem context_proven : Context := fun _ _ W => ⟨ctxInit_only W, ctxIndent_only W, emit_only W, note_only W⟩
+def SmallMethods : Prop := ∀ (U O : Type) (W : World U O), Only (ExcTypeSteps W) (excType W) ∧ Only (ExcTypeStrSteps W) (excTypeStr W) ∧ (∀ n, Only (LoadLinesSteps W n) (loadLines W n)) ∧
+  (Only (TeEqSteps W) fun x => teEq W x.1 x.2) ∧ Only (TeStrSteps W) (teStr W)
+theorem smallMethods_proven : SmallMethods := fun _ _ W => ⟨excType_only W, excTypeStr_only W, loadLines_only W, teEq_only W, teStr_only W⟩
 end Tb
 
 def tbScope : String := "TextLibs/Tb/World.lean, Calls.lean, CallsSpec.lean. Everything outside a body is any world: each attribute, call, operator, truth value and text of an object is a step that can give any object, raise any exception and change everything, and need not do the same the next time. A step is named by the text of the call and has its arguments in order, so another function of the module that is called, also in a changed module, is such a step; what it does is in its own entry. Only says that the body fulfils the statement and that no function with another outcome does. If a step raises, that is the outcome, and nothing follows, unless the statement says more. An argument that is not given is told apart from every object, and the default is in the statement; the binding of arguments to parameters is not modelled. Limits: MemoryError and RecursionError in the body itself, __context__ of what is raised, signals. Each loop has a bound on its passes, beyond which the statement says nothing. CallsWrong.lean refutes at least three other functions for each. Difftest difftest/textlibs_traceback.py runs the real body with fakes that write each step to a log. "
@@ -76,6 +97,52 @@ def tbEntries : List Entry := [
     statement := "_substitution_cost is 0 for the same character, 1 for two with the same lower(), else 2. _levenshtein_distance(a, b, max_cost) is the least cost of making b from a by putting characters in or taking them out, at 2 each, and replacing them at that cost, if this is at most max_cost, and some number over max_cost if it is not. The exception: if, without what they have in common at the start and the end, neither is empty and one has more than 40 characters, it is max_cost + 1 whatever the distance is."
     source := "Lib/traceback.py:1790-1795, 2003-2061", status := .proven
     prop := ``Tb.LevLaw, thm := some ``Tb.levLaw_proven
-    notes := "Lev.lean. The cost of a way to make b from a is defined by itself (Edit), and Dist is the least. lower is any function from characters to texts. max_cost is any int. The body has the first item of each row start from the cost of the row before, not of this row; the proof shows that this changes nothing, as a replacement costs at most 2. levAlways_refuted: without the exception for 40 characters the law is false. sub_wrong and lev_wrong refute three other functions each. Difftest tb.lev, also against the distance by its definition." }
+    notes := "Lev.lean. The cost of a way to make b from a is defined by itself (Edit), and Dist is the least. lower is any function from characters to texts. max_cost is any int. The body has the first item of each row start from the cost of the row before, not of this row; the proof shows that this changes nothing, as a replacement costs at most 2. levAlways_refuted: without the exception for 40 characters the law is false. sub_wrong and lev_wrong refute three other functions each. Difftest tb.lev, also against the distance by its definition." },
+  { id := "tb-frame-summary", pyFile := "Lib/traceback.py", pyFns := ["FrameSummary.__init__", "FrameSummary.__eq__", "FrameSummary.__getitem__", "FrameSummary.__iter__", "FrameSummary.__repr__", "FrameSummary.__len__"]
+    statement := "FrameSummary(filename, lineno, name, lookup_line=True, locals=None, line=None, end_lineno=None, colno=None, end_colno=None, _code=None) stores the arguments in a fixed order, lineno for an end_lineno that is None, and line as _lines; then it looks the line up if lookup_line is true; then locals is None if the argument is false, and else a dict with _safe_string(v, 'local', func=repr) for each v. == with another FrameSummary compares filename, lineno, name and locals, up to the first that is not equal; with a tuple it compares (filename, lineno, name, line); with anything else it is NotImplemented. x[i] and iter(x) are those of the four; len(x) is 4; repr(x) is <FrameSummary file F, line L in N>, for which all three are read before one is written."
+    source := "Lib/traceback.py:342-389", status := .proven
+    prop := ``Tb.FrameBodies, thm := some ``Tb.frameBodies_proven
+    notes := tbScope ++ "Frames.lean, FramesSpec.lean. self is any object: storing and reading its attributes are steps, which covers subclasses. The body of __len__ is constant. FramesWrong.lean refutes at least three other functions for each of the rest. The dict is made item by item by a step that gives the dict with one more item, so that a key can be of any kind. Of **kwargs only _code is looked at." },
+  { id := "tb-frame-lines", pyFile := "Lib/traceback.py", pyFns := ["FrameSummary._set_lines", "FrameSummary._original_lines", "FrameSummary._dedented_lines", "FrameSummary.line"]
+    statement := "_set_lines() does nothing if _lines is not None, or lineno or end_lineno is None. Else it asks linecache.getline(filename, i) for each i of range(lineno, end_lineno + 1), without the white space at the end; if this is empty, _code is not None and filename starts with <, linecache._getline_from_code(_code, i) in its place; _lines is then these lines joined by newlines, and one more at the end. The three properties call it first. _original_lines is _lines; _dedented_lines is textwrap.dedent of it, which is made once; line is None if _lines is None and else what is before the first newline, stripped."
+    source := "Lib/traceback.py:391-426", status := .proven
+    prop := ``Tb.FrameLines, thm := some ``Tb.frameLines_proven
+    notes := tbScope ++ "Frames.lean, FramesSpec.lean, FramesWrong.lean. The methods of str are steps too, since a loader can give any object for a line." },
+  { id := "tb-walkers", pyFile := "Lib/traceback.py", pyFns := ["walk_stack", "walk_tb", "_walk_tb_with_full_positions", "_get_code_position"]
+    statement := "walk_stack(f) takes the frame of its caller at once if f is None, and gives a generator of (frame, frame.f_lineno) for the frame, frame.f_back and so on until None. walk_tb(tb) gives (tb.tb_frame, tb.tb_lineno) for tb, tb.tb_next and so on. _walk_tb_with_full_positions(tb) gives (tb.tb_frame, positions), where positions is that of the instruction tb_lasti, with tb_lineno for a first part that is None. _get_code_position(code, i) is item i // 2 of code.co_positions(), or four times None if i < 0. The next frame or entry is read only when the generator is asked to go on."
+    source := "Lib/traceback.py:429-475", status := .proven
+    prop := ``Tb.Walkers, thm := some ``Tb.walkers_proven
+    notes := tbScope ++ "Frames.lean, FramesSpec.lean, FramesWrong.lean. A generator is its body with any program for yield: what the one who runs it does before asking for the next value, or the exception that is thrown in or closes it. If co_positions() has no such item, next raises StopIteration, which goes out of the function, and becomes a RuntimeError in the generator that calls it; that change is not in the model." },
+  { id := "tb-stack-summary", pyFile := "Lib/traceback.py", pyFns := ["StackSummary.extract", "StackSummary._extract_from_extended_frame_gen", "StackSummary.from_list", "StackSummary.format"]
+    statement := "extract(gen, limit=None, lookup_lines=True, capture_locals=False) gives each (f, n) as (f, (n, None, None, None)) to _extract_from_extended_frame_gen. That one takes sys.tracebacklimit for a limit that is None or the one of the interpreter, 0 if it is negative, and cuts the frames: all for None, tuple(frames)[len - limit:] for the interpreter, the first limit for limit >= 0 and else the last -limit. It makes klass(), and for each frame it notes the file, calls linecache.lazycache, and appends a FrameSummary without looking its line up, with f_locals if capture_locals; then it calls checkcache for each file, and only then reads line of each summary, if lookup_lines. from_list(l) has each FrameSummary of l itself, and one made from the four parts of any other item. format(colorize=False) gives the texts of format_frame_summary, without those that are None; a frame with the filename, lineno and name of the last one is counted, and only the first three of such a run are written; [Previous line repeated k more times] follows, before the next other frame or at the end, with time for k = 1."
+    source := "Lib/traceback.py:485-573, 792-838", status := .proven
+    prop := ``Tb.Summaries, thm := some ``Tb.summaries_proven
+    notes := tbScope ++ "Frames.lean, FramesSpec.lean, FramesWrong.lean. The generator inside extract is a body of its own, extendedGen, as in tb-walkers. The set of the files is an object, and its order that of the step iter." },
+  { id := "tb-repeated-lines", pyFile := "Lib/traceback.py", pyFns := ["StackSummary.format"]
+    statement := "Cut the frames of a StackSummary into runs with the same filename, lineno and name, which can be done for every list. Then format() gives, for each run, the texts of its first three frames and, if it has n > 3, one line that says that it was repeated n - 3 more times. So the omitted frames are exactly those after the third of a run, and their number is written."
+    source := "Lib/traceback.py:800-802", status := .proven
+    prop := ``Tb.RepeatLaw, thm := some ``Tb.repeatLaw_proven
+    notes := "FramesLaw.lean. Runs says what the runs are without regard to the loop, and runs_exist that there are some. For frames that hold still (Still): the attributes and the texts do not change while they are read, none of them is None, and != tells different values apart. A frame whose filename, lineno or name is None is never taken for a repetition (tb-stack-summary). Difftest tb.repeat, with the real StackSummary." },
+  { id := "tb-limit", pyFile := "Lib/traceback.py", pyFns := ["StackSummary._extract_from_extended_frame_gen"]
+    statement := "Of the frames f1, ..., fn those that are kept: for an int limit >= 0 the first limit; for limit < 0 the last -limit; for None the first sys.tracebacklimit, none if that is negative, and all if it is not there or None."
+    source := "Doc/library/traceback.rst:53-57", status := .proven
+    prop := ``Tb.LimitLaw, thm := some ``Tb.limitLaw_proven
+    notes := "FramesLaw.lean: the steps of the body for the limit and the cut (tb-stack-summary), run on ints and lists. Difftest tb.limit, with the real function." },
+  { id := "tb-limit-uncaught", pyFile := "Lib/traceback.py", pyFns := ["StackSummary._extract_from_extended_frame_gen"]
+    statement := "For an exception that nobody caught, the interpreter shows the last sys.tracebacklimit of the frames, or all if there are not more than that."
+    source := "Doc/library/sys.rst:2304-2305", status := .refuted
+    prop := ``Tb.BuiltinLimit, thm := some ``Tb.builtinLimit_refuted
+    bug := some "textlibs-traceback-limit-few-frames"
+    notes := "FramesLaw.lean. builtin_is says what is shown: for n frames and a limit t with n < t < 2 n only the last t - n. bugs/textlibs-traceback-limit-few-frames.yaml: 4 frames and the limit 5 give one frame." },
+  { id := "tb-print-context", pyFile := "Lib/traceback.py", pyFns := ["_ExceptionPrintContext.__init__", "_ExceptionPrintContext.indent", "_ExceptionPrintContext.emit", "_format_note"]
+    statement := "A new context has an empty set seen, exception_group_depth 0 and need_close False. indent() is ' ' * (2 * exception_group_depth). emit(text, margin_char=None) gives the text, or each text of an iterable, with indent() before every line, empty ones included, and, if the depth is not 0, the margin (| for None) and a space behind it. _format_note(note, indent, theme) gives, for each part of note.split('\\n'), the indent, the color for notes, the part, the end of the color and a newline."
+    source := "Lib/traceback.py:1065-1090", status := .proven
+    prop := ``Tb.Context, thm := some ``Tb.context_proven
+    notes := tbScope ++ "Frames.lean, FramesSpec.lean, FramesWrong.lean. The two generators are bodies as in tb-walkers." },
+  { id := "tb-exception-methods", pyFile := "Lib/traceback.py", pyFns := ["TracebackException.exc_type", "TracebackException.exc_type_str", "TracebackException._load_lines", "TracebackException.__eq__", "TracebackException.__str__"]
+    statement := "exc_type gives a DeprecationWarning for the caller and then _exc_type. exc_type_str is None if _have_exc_type is false; else exc_type_qualname, with exc_type_module and a dot before it unless that is __main__ or builtins, and <unknown> for a module that is no str. _load_lines() reads line of each frame of stack. == with a TracebackException compares the two __dict__, and is NotImplemented for anything else. str() is _str."
+    source := "Lib/traceback.py:1327-1355", status := .proven
+    prop := ``Tb.SmallMethods, thm := some ``Tb.smallMethods_proven
+    notes := tbScope ++ "Frames.lean, FramesSpec.lean, FramesWrong.lean. str() of the interpreter also refuses a _str that is no str." }
 ]
 end PyLean.TextLibs

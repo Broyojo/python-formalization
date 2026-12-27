@@ -1,0 +1,56 @@
+id: textlibs-traceback-limit-few-frames
+title: "traceback: an uncaught exception loses frames if sys.tracebacklimit is a little more than their number"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/traceback.py]
+functions: ["StackSummary._extract_from_extended_frame_gen"]
+status: new
+summary: |
+  With sys.tracebacklimit = 5 and an uncaught exception that has 4 frames, only the last frame is printed. In general,
+  for n frames and a limit t with n < t < 2 * n, the last t - n frames are printed and not all n. For t <= n, and for
+  t >= 2 * n, the output is right.
+likelihood: |
+  Low to moderate: whoever sets sys.tracebacklimit to a number like 10 loses frames of each exception with 6 to 9
+  frames, without a hint that something is missing.
+maybe_intended: |
+  No. The documentation says that it is a maximum, and the frames are few enough.
+reproducer: |
+  import subprocess, sys
+  code = "import sys\nsys.tracebacklimit = %d\ndef a(): b()\ndef b(): c()\ndef c(): 1/0\na()"
+  def shown(limit):
+      p = subprocess.run([sys.executable, '-c', code % limit], capture_output=True, text=True)
+      return p.stderr.count('  File ')
+  r = [shown(t) for t in range(1, 10)]
+  print(r)
+  if r == [1, 2, 3, 4, 1, 2, 3, 4, 4]:
+      print('REPRODUCED textlibs-traceback-limit-few-frames')
+expected: |
+  [1, 2, 3, 4, 4, 4, 4, 4, 4]
+observed: |
+  python3 3.15.2, main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734) and /usr/bin/python3.14 (3.14.4), twice on
+  each: REPRODUCED.
+  [1, 2, 3, 4, 1, 2, 3, 4, 4]
+promised_by: |
+  Doc/library/sys.rst:2304-2305, sys.tracebacklimit: "When this variable is set to an integer value, it determines the
+  maximum number of levels of traceback information printed when an unhandled exception occurs."
+cause: |
+  Lib/traceback.py:521, frame_gen[len(frame_gen) - limit:]. With fewer frames than limit the start is negative, and counts
+  from the end. test_sys.test_sys_tracebacklimit has 3 frames and the limits 10, 3, 2, 1, 0, -1 and 1 << 1000, none of
+  them 4 or 5.
+possible_fix: |
+  frame_gen[max(len(frame_gen) - limit, 0):]
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs --repo python/cpython tracebacklimit",
+            "gh search issues --include-prs --repo python/cpython tracebacklimit larger frames",
+            "gh search issues --include-prs --repo python/cpython tracebacklimit unhandled exception wrong",
+            "gh search issues --include-prs --repo python/cpython traceback limit negative slice",
+            "gh search issues --include-prs --repo python/cpython tracebacklimit 1000",
+            "gh search issues --include-prs --repo python/cpython tracebacklimit fewer frames",
+            "gh search issues --include-prs --repo python/cpython sys.tracebacklimit truncated"]
+  related: "open and closed; gh-123596 and gh-125719 are about the default of 1000, gh-82378 about the two meanings of a limit, gh-127555 about None"
+  bugforge: "no entry for tracebacklimit"
+lean:
+  property: PyLean.TextLibs.Tb.BuiltinLimit
+  theorem: PyLean.TextLibs.Tb.builtinLimit_refuted

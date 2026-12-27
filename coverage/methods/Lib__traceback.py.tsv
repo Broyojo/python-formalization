@@ -26,43 +26,43 @@ Lib/traceback.py	274	283	print_stack	print_stack(f=None, limit=None, file=None)	
 Lib/traceback.py	286	290	format_stack	format_stack(f=None, limit=None)	todo		awaiting re-review: tb-stacks
 Lib/traceback.py	293	305	extract_stack	extract_stack(f=None, limit=None)	todo		awaiting re-review: tb-stacks
 Lib/traceback.py	308	316	clear_frames	clear_frames(tb)	todo		awaiting re-review: tb-stacks
-Lib/traceback.py	342	366	FrameSummary.__init__	__init__(self, filename, lineno, name, *, lookup_line=True, locals=None, line=None, end_lineno=None, colno=None, end_colno=None, **kwargs)	todo		
-Lib/traceback.py	368	376	FrameSummary.__eq__	__eq__(self, other)	todo		
-Lib/traceback.py	378	379	FrameSummary.__getitem__	__getitem__(self, pos)	todo		
-Lib/traceback.py	381	382	FrameSummary.__iter__	__iter__(self)	todo		
-Lib/traceback.py	384	386	FrameSummary.__repr__	__repr__(self)	todo		
-Lib/traceback.py	388	389	FrameSummary.__len__	__len__(self)	todo		
-Lib/traceback.py	391	404	FrameSummary._set_lines	_set_lines(self)	todo		
-Lib/traceback.py	407	410	FrameSummary._original_lines	_original_lines(self)	todo		
-Lib/traceback.py	413	418	FrameSummary._dedented_lines	_dedented_lines(self)	todo		
-Lib/traceback.py	421	426	FrameSummary.line	line(self)	todo		
-Lib/traceback.py	429	443	walk_stack	walk_stack(f)	todo		
-Lib/traceback.py	446	454	walk_tb	walk_tb(tb)	todo		
-Lib/traceback.py	457	468	_walk_tb_with_full_positions	_walk_tb_with_full_positions(tb)	todo		
-Lib/traceback.py	471	475	_get_code_position	_get_code_position(code, instruction_index)	todo		
-Lib/traceback.py	485	504	StackSummary.extract	extract(klass, frame_gen, *, limit=None, lookup_lines=True, capture_locals=False)	todo		
-Lib/traceback.py	507	554	StackSummary._extract_from_extended_frame_gen	_extract_from_extended_frame_gen(klass, frame_gen, *, limit=None, lookup_lines=True, capture_locals=False)	todo		
-Lib/traceback.py	557	573	StackSummary.from_list	from_list(klass, a_list)	todo		
+Lib/traceback.py	342	366	FrameSummary.__init__	__init__(self, filename, lineno, name, *, lookup_line=True, locals=None, line=None, end_lineno=None, colno=None, end_colno=None, **kwargs)	todo		awaiting re-review: tb-frame-summary
+Lib/traceback.py	368	376	FrameSummary.__eq__	__eq__(self, other)	todo		awaiting re-review: tb-frame-summary
+Lib/traceback.py	378	379	FrameSummary.__getitem__	__getitem__(self, pos)	todo		awaiting re-review: tb-frame-summary
+Lib/traceback.py	381	382	FrameSummary.__iter__	__iter__(self)	todo		awaiting re-review: tb-frame-summary
+Lib/traceback.py	384	386	FrameSummary.__repr__	__repr__(self)	todo		awaiting re-review: tb-frame-summary
+Lib/traceback.py	388	389	FrameSummary.__len__	__len__(self)	todo		awaiting re-review: tb-frame-summary
+Lib/traceback.py	391	404	FrameSummary._set_lines	_set_lines(self)	todo		awaiting re-review: tb-frame-lines
+Lib/traceback.py	407	410	FrameSummary._original_lines	_original_lines(self)	todo		awaiting re-review: tb-frame-lines
+Lib/traceback.py	413	418	FrameSummary._dedented_lines	_dedented_lines(self)	todo		awaiting re-review: tb-frame-lines
+Lib/traceback.py	421	426	FrameSummary.line	line(self)	todo		awaiting re-review: tb-frame-lines
+Lib/traceback.py	429	443	walk_stack	walk_stack(f)	todo		awaiting re-review: tb-walkers
+Lib/traceback.py	446	454	walk_tb	walk_tb(tb)	todo		awaiting re-review: tb-walkers
+Lib/traceback.py	457	468	_walk_tb_with_full_positions	_walk_tb_with_full_positions(tb)	todo		awaiting re-review: tb-walkers
+Lib/traceback.py	471	475	_get_code_position	_get_code_position(code, instruction_index)	todo		awaiting re-review: tb-walkers
+Lib/traceback.py	485	504	StackSummary.extract	extract(klass, frame_gen, *, limit=None, lookup_lines=True, capture_locals=False)	todo		awaiting re-review: tb-stack-summary
+Lib/traceback.py	507	554	StackSummary._extract_from_extended_frame_gen	_extract_from_extended_frame_gen(klass, frame_gen, *, limit=None, lookup_lines=True, capture_locals=False)	todo		awaiting re-review: tb-stack-summary,tb-limit,tb-limit-uncaught
+Lib/traceback.py	557	573	StackSummary.from_list	from_list(klass, a_list)	todo		awaiting re-review: tb-stack-summary
 Lib/traceback.py	575	757	StackSummary.format_frame_summary	format_frame_summary(self, frame_summary, **kwargs)	todo		changed-in-3.15:
 Lib/traceback.py	759	790	StackSummary._should_show_carets	_should_show_carets(self, start_offset, end_offset, all_lines, anchors)	todo		
-Lib/traceback.py	792	838	StackSummary.format	format(self, **kwargs)	todo		candidates:calstat-calendar-formatstring-width
+Lib/traceback.py	792	838	StackSummary.format	format(self, **kwargs)	todo		awaiting re-review: tb-stack-summary,tb-repeated-lines
 Lib/traceback.py	841	843	_byte_offset_to_character_offset	_byte_offset_to_character_offset(str, offset)	todo		
 Lib/traceback.py	859	1003	_extract_caret_anchors_from_line_segment	_extract_caret_anchors_from_line_segment(segment)	todo		
 Lib/traceback.py	1006	1017	_zip_display_width	_zip_display_width(line, carets)	todo		changed-in-3.15: new function
 Lib/traceback.py	1021	1036	_str_width	_str_width(c: str)	todo		changed-in-3.15: new function
 Lib/traceback.py	1042	1051	_wlen	_wlen(s: str)	todo		changed-in-3.15: new function
 Lib/traceback.py	1054	1062	_display_width	_display_width(line, offset=None)	todo		changed-in-3.15:
-Lib/traceback.py	1065	1067	_format_note	_format_note(note, indent, theme)	todo		changed-in-3.15: new function
-Lib/traceback.py	1071	1074	_ExceptionPrintContext.__init__	__init__(self)	todo		
-Lib/traceback.py	1076	1077	_ExceptionPrintContext.indent	indent(self)	todo		
-Lib/traceback.py	1079	1090	_ExceptionPrintContext.emit	emit(self, text_gen, margin_char=None)	todo		
+Lib/traceback.py	1065	1067	_format_note	_format_note(note, indent, theme)	todo		awaiting re-review: tb-print-context
+Lib/traceback.py	1071	1074	_ExceptionPrintContext.__init__	__init__(self)	todo		awaiting re-review: tb-print-context
+Lib/traceback.py	1076	1077	_ExceptionPrintContext.indent	indent(self)	todo		awaiting re-review: tb-print-context
+Lib/traceback.py	1079	1090	_ExceptionPrintContext.emit	emit(self, text_gen, margin_char=None)	todo		awaiting re-review: tb-print-context
 Lib/traceback.py	1133	1319	TracebackException.__init__	__init__(self, exc_type, exc_value, exc_traceback, *, limit=None, lookup_lines=True, capture_locals=False, compact=False, max_group_width=15, max_group_depth=10, save_exc_type=True, _seen=None)	todo		changed-in-3.15:
 Lib/traceback.py	1322	1324	TracebackException.from_exception	from_exception(cls, exc, *args, **kwargs)	todo		awaiting re-review: tb-exceptions
-Lib/traceback.py	1327	1330	TracebackException.exc_type	exc_type(self)	todo		
-Lib/traceback.py	1333	1342	TracebackException.exc_type_str	exc_type_str(self)	todo		
-Lib/traceback.py	1344	1347	TracebackException._load_lines	_load_lines(self)	todo		
-Lib/traceback.py	1349	1352	TracebackException.__eq__	__eq__(self, other)	todo		
-Lib/traceback.py	1354	1355	TracebackException.__str__	__str__(self)	todo		
+Lib/traceback.py	1327	1330	TracebackException.exc_type	exc_type(self)	todo		awaiting re-review: tb-exception-methods
+Lib/traceback.py	1333	1342	TracebackException.exc_type_str	exc_type_str(self)	todo		awaiting re-review: tb-exception-methods
+Lib/traceback.py	1344	1347	TracebackException._load_lines	_load_lines(self)	todo		awaiting re-review: tb-exception-methods
+Lib/traceback.py	1349	1352	TracebackException.__eq__	__eq__(self, other)	todo		awaiting re-review: tb-exception-methods
+Lib/traceback.py	1354	1355	TracebackException.__str__	__str__(self)	todo		awaiting re-review: tb-exception-methods
 Lib/traceback.py	1357	1414	TracebackException.format_exception_only	format_exception_only(self, *, show_group=False, _depth=0, **kwargs)	todo		changed-in-3.15:
 Lib/traceback.py	1416	1518	TracebackException._find_keyword_typos	_find_keyword_typos(self)	todo		changed-in-3.15:
 Lib/traceback.py	1521	1616	TracebackException._format_syntax_error	_format_syntax_error(self, stype, **kwargs)	todo		changed-in-3.15:

@@ -10,6 +10,7 @@ import functools
 import importlib.util
 import sys
 import traceback as REAL
+import types
 
 import common
 
@@ -18,8 +19,10 @@ M = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(M)
 
 ROOTS = {n: getattr(M, n) for n in dir(M) if callable(getattr(M, n))}
-METHODS = {"format", "print", "clear", "reverse", "format_exception_only"}
-LOG, TAPE, OBJ = [], [], {}
+METHODS = {"format", "print", "clear", "reverse", "format_exception_only", "_set_lines", "items", "rstrip", "strip", "startswith", "partition", "split", "co_positions", "indent",
+           "append", "add", "format_frame_summary", "_extract_from_extended_frame_gen"}
+MAYBE = {"tb_next", "f_back", "_lines", "_lines_dedented", "lineno", "end_lineno", "_code"}
+LOG, TAPE, OBJ, GEN = [], [], {}, []
 CONST = {1: str, 2: M.BUILTIN_EXCEPTION_LIMIT, 3: M._sentinel, 4: NotImplemented, 5: repr, 6: M._shutdown_theme}
 EMPTY = {"o": [0], "b": False, "t": [], "stop": True}
 
@@ -43,14 +46,31 @@ class Meta(type):
         return dec(op(".__name__", cls)["o"])
 
 
+def res(i, k="c"):
+    return dec(i.get(k, i.get("o")))
+
+
+def binary(name, field=None):
+    """An operator with a fake on the left, and with one on the right only."""
+    def left(self, o):
+        i = op(name, self, o)
+        return i[field] if field else res(i)
+
+    def right(self, o):
+        return res(op(name, o, self))
+    return left, right
+
+
 class Fake(metaclass=Meta):
+    __slots__ = ("n",)
+
     def __init__(self, n):
-        self.__dict__["n"] = n
+        object.__setattr__(self, "n", n)
 
     def __getattr__(self, name):
         if name in METHODS:
             return fn("_." + name, self)
-        return dec(op("." + name, self)["o"])
+        return res(op("." + name, self), "m" if name in MAYBE else "o")
 
     def __setattr__(self, name, v):
         op("." + name + "=", self, v)
@@ -62,24 +82,46 @@ class Fake(metaclass=Meta):
         return "".join(map(chr, op("str", self)["t"]))
 
     def __iter__(self):
-        return dec(op("iter(_)", self)["o"])
+        r = res(op("iter(_)", self))
+        return obj(61) if self.n == 60 else r if isinstance(r, Fake) else obj(62)
 
     def __next__(self):
         i = op("next", self)
         if i["stop"]:
             raise StopIteration
-        return dec(i["o"])
+        return res(i, "o" if self.n == 61 else "x")
 
     def __call__(self, *a, **k):
         return fn("_", self)(*a, **k)
 
     def __str__(self):
-        return dec(op("_(_)", str, self)["o"])
+        return res(op("_(_)", str, self))
+
+    def __eq__(self, o):
+        if type(o) is str and o == "__main__":
+            return op("_ in _", self, ("__main__", "builtins"))["b"]
+        if type(o) is str and o == "builtins":
+            return False
+        return res(op("_ == _", *((o, self) if type(o) is tuple else (self, o))))
+
+    def __getitem__(self, i):
+        return res(op("_[_:]", self, i.start) if type(i) is slice else op("_[_]", self, i))
+
+    def __neg__(self):
+        return res(op("-_", self))
+    __hash__ = object.__hash__
+    __ne__ = binary("_ != _", "b")[0]
+    __lt__ = binary("_ < _", "b")[0]
+    __ge__ = binary("_ >= _", "b")[0]
+    __add__, __radd__ = binary("_ + _")
+    __sub__, __rsub__ = binary("_ - _")
+    __mul__, __rmul__ = binary("_ * _")
+    __floordiv__, __rfloordiv__ = binary("_ // _")
 
 
 def obj(n):
     if n not in OBJ:
-        OBJ[n] = type.__call__(Meta, "Fake", (Fake,), {})(n)
+        OBJ[n] = type.__call__(Meta, "Fake", (Fake,), {"__slots__": ()})(n)
     return OBJ[n]
 
 
@@ -113,6 +155,9 @@ def enc(v):
         return [7, -1]
     if isinstance(v, Fake):
         return [4, v.n]
+    if isinstance(v, types.GeneratorType):
+        GEN.append(v)
+        return [4, 50]
     if isinstance(v, Meta):
         return [7, next(n for n, o in OBJ.items() if type(o) is v)]
     return [7, -2]
@@ -151,7 +196,12 @@ def fn(name, *first, kw=None, field="o", void=False):
             names.append("**_")
             vals.append({n: v for n, v in k.items() if n not in kw})
         i = op(f"{name}({', '.join(names)})", *vals)
-        return i["b"] if field == "b" else None if void else dec(i["o"])
+        if name in ("_.rstrip", "_.strip"):
+            return "".join(map(chr, i["t"]))
+        if name == "_" and not k and len(a) == 1 and "c" in i:
+            return obj(60)
+        return i["b"] if field == "b" else None if void else res(i)
+    f.__name__ = name
     return f
 
 
@@ -159,23 +209,51 @@ class Names:
     """A module or class of which each use is a step."""
     def __init__(self, name, calls=(), values=(), **more):
         self.__dict__.update(more)
-        self.name, self.calls, self.values = name, calls, values
+        self.name, self.calls, self.values, self.__name__ = name, calls, values, name
 
     def __getattr__(self, a):
         if a in self.calls:
             return fn(f"{self.name}.{a}")
         assert a in self.values, (self.name, a)
-        return dec(op(f"{self.name}.{a}")["o"])
+        return res(op(f"{self.name}.{a}"))
+
+    def __call__(self):
+        return res(op(f"{self.name}()"))
 
 
 SYS = Names("sys", ["exception", "_getframe"], ["stderr", "__stderr__", "last_exc", "last_type", "last_value", "last_traceback"])
 SS = Names("StackSummary", ["from_list", "extract", "_extract_from_extended_frame_gen"])
+def safe_string(value, what, **k):
+    if k:
+        assert k == {"func": repr}
+        return res(op("_safe_string(_, _, func=repr)", value, what))
+    return res(op("_safe_string(_, _)", value, what))
+
+
+def indent(t, ind, pred):
+    assert pred("") is True
+    return res(op("textwrap.indent(_, _, lambda line: True)", t, ind))
+
+
+def warn(m, cat, stacklevel):
+    assert cat is DeprecationWarning
+    op("warnings.warn(_, DeprecationWarning, stacklevel=_)", m, stacklevel)
+
+
+def get_attr(o, n, *d):
+    assert o is SYS and n == "tracebacklimit" and d == (None,)
+    return res(op("getattr(sys, 'tracebacklimit', None)"), "m")
+
+
 BASE = {
+    "linecache": Names("linecache", ["getline", "_getline_from_code", "lazycache", "checkcache"]), "textwrap": Names("textwrap", ["dedent"], indent=indent),
+    "itertools": Names("itertools", ["islice"]), "collections": Names("collections", ["deque"]), "warnings": Names("warnings", warn=warn), "getattr": get_attr,
+    "set": lambda: obj(51), **{n: fn(n) for n in ["range", "tuple", "len", "next", "FrameSummary", "_get_code_position"]},
     "_colorize": Names("_colorize", ["get_theme", "can_colorize"]), "sys": SYS, "StackSummary": SS,
     "isinstance": lambda o, c: op(f"isinstance(_, {c.__name__})", o)["b"], "hasattr": lambda o, n: op(f"hasattr(sys, {n!r})")["b"],
-    "print": fn("print", void=True), "list": fn("list"),
+    "print": fn("print", void=True), "list": fn("list"), "_safe_string": safe_string,
     **{n: fn(n) for n in ["extract_tb", "print_list", "_walk_tb_with_full_positions", "_parse_value_tb", "TracebackException", "_safe_can_colorize", "print_exception",
-                          "format_exception", "_safe_string", "_safe_get_theme", "extract_stack", "format_list", "walk_stack"]},
+                          "format_exception", "_safe_get_theme", "extract_stack", "format_list", "walk_stack"]},
 }
 NAMES = {"getTheme": "_safe_get_theme", "canColorize": "_safe_can_colorize", "printList": "print_list", "formatList": "format_list", "printTb": "print_tb", "formatTb": "format_tb",
          "extractTb": "extract_tb", "parse": "_parse_value_tb", "printException": "print_exception", "bltin": "_print_exception_bltin", "formatException": "format_exception",
@@ -188,8 +266,44 @@ KEYS = {"getTheme": ["force_color", "force_no_color"], "canColorize": ["file"], 
         "printStack": ["f", "limit", "file"], "formatStack": ["f", "limit"], "extractStack": ["f", "limit"], "clear": [0], "fromException": [0, 0, None], "print": [0, "file", "chain", "colorize"]}
 
 
+FS, STS, TE, CTX = ROOTS["FrameSummary"], ROOTS["StackSummary"], ROOTS["TracebackException"], ROOTS["_ExceptionPrintContext"]
+
+
+def run_gen(g):
+    for v in g:
+        op("yield", v)
+
+
+def walk_stack(f):
+    g = ROOTS["walk_stack"](f)
+    op("yield", obj(77))
+    run_gen(g)
+
+
+def opts(names, a):
+    return {n: v for n, v in zip(names, a) if v is not common}
+
+
+def extract(k, g, *a):
+    STS.extract.__func__(k, g, **opts(["limit", "lookup_lines", "capture_locals"], a))
+    run_gen(GEN[-1])
+
+
+FRAME = {
+    "frameInit": lambda s, f, l, n, *a: FS.__init__(s, f, l, n, **opts(["lookup_line", "locals", "line", "end_lineno", "colno", "end_colno", "_code"], a)),
+    "frameEq": FS.__eq__, "frameGetitem": FS.__getitem__, "frameIter": lambda s: list(FS.__iter__(s)), "frameRepr": FS.__repr__, "setLines": FS._set_lines,
+    "originalLines": FS._original_lines.fget, "dedentedLines": FS._dedented_lines.fget, "line": FS.line.fget, "walkStack": walk_stack,
+    "walkTb": lambda t: run_gen(ROOTS["walk_tb"](t)), "walkFull": lambda t: run_gen(ROOTS["_walk_tb_with_full_positions"](t)), "position": ROOTS["_get_code_position"], "extract": extract,
+    "extractExt": lambda k, g, *a: STS._extract_from_extended_frame_gen.__func__(k, g, **opts(["limit", "lookup_lines", "capture_locals"], a)), "fromList": lambda l: STS.from_list.__func__(STS, l),
+    "stackFormat": lambda s, *a: STS.format(s, **opts(["colorize"], a)), "ctxInit": CTX.__init__, "ctxIndent": CTX.indent,
+    "emit": lambda s, g, *a: run_gen(CTX.emit(s, g, **opts(["margin_char"], a))), "note": lambda *a: run_gen(ROOTS["_format_note"](*a)), "excType": TE.exc_type.fget,
+    "excTypeStr": TE.exc_type_str.fget, "loadLines": TE._load_lines, "teEq": TE.__eq__, "teStr": lambda s: TE.__str__(s)}
+
+
 def call(c):
     f, args = c["fn"][3:], c["args"]
+    if f in FRAME:
+        return FRAME[f](*[common if a is None else dec(a) for a in args])
     pos = [dec(a) for a, k in zip(args, KEYS[f]) if k == 0 or k == 1 and a is not None]
     kw = {k: dec(a) for a, k in zip(args, KEYS[f]) if type(k) is str and a is not None}
     if f == "printExc":
@@ -222,24 +336,44 @@ def distance(a, b):
     return d(len(a), len(b))
 
 
+def str_enc(k):
+    return [3, 4, k]
+
+
 def run_python(c):
     f = c["fn"][3:]
     if f == "stand":
         t, x = M._shutdown_theme, dec(c["args"][0])
         sh = lambda v: "self" if v is t else T(v) if type(v) is str else [enc(v)]
         return {"ok": [sh(getattr(t, "anything")), sh(t[x]), sh(format(t, "x")), sh(str(t)), sh(t + x), T(repr(M._sentinel))]}
+    if f == "frameLen":
+        return {"ok": FS.__len__(obj(1))}
+    if f == "repeat":
+        text = {k: REAL.StackSummary.from_list([("f", k, "n", "x")]).format()[0] for k in c["frames"]}
+        back = {v: str_enc(k) for k, v in text.items()}
+        return {"ok": [back.get(t) or enc(t) for t in REAL.StackSummary.from_list([("f", k, "n", "x") for k in c["frames"]]).format()]}
+    if f == "limit":
+        frame, limit = sys._getframe(), M.BUILTIN_EXCEPTION_LIMIT if c["limit"] == "b" else c["limit"]
+        if c["tb"] is not None:
+            sys.tracebacklimit = c["tb"]
+        try:
+            return {"ok": [x.lineno for x in REAL.StackSummary._extract_from_extended_frame_gen(
+                ((frame, (i, i, None, None)) for i in range(c["n"])), limit=REAL.BUILTIN_EXCEPTION_LIMIT if c["limit"] == "b" else limit, lookup_lines=False)]}
+        finally:
+            if c["tb"] is not None:
+                del sys.tracebacklimit
     if f == "lev":
         a, b = ("".join(map(chr, c[k])) for k in "ab")
         d = distance(a, b)
         r = ROOTS["_levenshtein_distance"](a, b, c["max"])
         return {"ok": [r, ROOTS["_substitution_cost"](a[:1] or "\0", b[:1] or "\0"), d if len(a) <= 6 and len(b) <= 6 else 0]}
-    LOG.clear(), OBJ.clear()
+    LOG.clear(), OBJ.clear(), GEN.clear()
     TAPE[:] = [dict(i) for i in c["tape"]]
     old = {n: M.__dict__.get(n, common) for n in BASE}
     M.__dict__.update(BASE)
     try:
         r = call(c)
-        r = T(r) if f == "finalLine" else [enc(x) for x in r] if f == "parse" else None if f in VOID else enc(r)
+        r = T(r) if f in ("finalLine", "frameRepr") else [enc(x) for x in r] if f == "parse" else None if f in VOID else enc(r)
     except BaseException as e:
         r = [type(e).__name__, str(e)]
     finally:
@@ -251,7 +385,7 @@ def run_python(c):
     return {"ok": [r, [list(x) for x in LOG]]}
 
 
-VOID = {"printList", "printTb", "printException", "printExc", "printLast", "printStack", "clear", "print"}
+VOID = {"printList", "printTb", "printException", "printExc", "printLast", "printStack", "clear", "print", "frameInit", "setLines", "walkStack", "walkTb", "walkFull", "extract", "ctxInit", "emit", "note", "loadLines"}
 EXCS = ["ImportError", "ModuleNotFoundError", "RuntimeError", "RecursionError", "ValueError", "TypeError", "KeyboardInterrupt", "AttributeError"]
 
 
@@ -269,7 +403,68 @@ def text(rng):
     return [ord(rng.choice("aAbBcdeé\u0130\u00dfſsK\u212ak_")) for _ in range(rng.choice([0, 1, 2, 3, 3, 4, 5, 6, 6, 9, 12]))]
 
 
+def some(rng, *vals):
+    return rng.choice([[4, rng.randrange(10)]] * 3 + list(vals))
+
+
+def frame_case(rng):
+    f = rng.choice([*FRAME, "setLines", "extractExt", "stackFormat"])
+    ob = lambda: [4, rng.randrange(10)]
+    maybe = lambda *v: None if rng.random() < .4 else some(rng, *v)
+    none, yes, no, num = [0], [1, 1], [1, 0], [2, rng.randrange(-4, 5)]
+    args = {
+        "frameInit": lambda: [ob(), ob(), some(rng, num), ob(), maybe(yes, no), maybe(none), maybe(none), maybe(none), maybe(), maybe(), maybe()],
+        "frameEq": lambda: [ob(), ob()], "teEq": lambda: [ob(), ob()], "frameGetitem": lambda: [ob(), [2, rng.randrange(-6, 6)]], "walkStack": lambda: [some(rng, none)], "walkTb": lambda: [some(rng, none)],
+        "walkFull": lambda: [some(rng, none)], "position": lambda: [ob(), some(rng, num, num, [2, -1], [2, 0], [2, 7])], "extract": lambda: [ob(), ob(), maybe(none, num), maybe(yes, no), maybe(yes, no)],
+        "extractExt": lambda: [ob(), ob(), maybe(none, num, num, num, [9, 2], [9, 2], [9, 2]), maybe(yes, no), maybe(yes, no)], "stackFormat": lambda: [ob(), maybe(yes)],
+        "emit": lambda: [ob(), ob(), maybe(none, [3, 43], [3])], "note": lambda: [ob(), some(rng, [3, 32, 32]), ob()]}.get(f, lambda: [ob()])()
+    tape = []
+    alike = rng.random() < .7
+    for k in range(rng.randrange(40)):
+        i = item(rng, .02 if rng.random() < .7 else .1, lambda rng: ob())
+        if "o" in i:
+            i["c"], i["x"], i["m"] = ob(), ob(), ob()
+            i["stop"] = rng.random() < .12
+            if f == "frameInit":
+                i["x"] = seq(5, ["k%d" % k, obj(3)])
+            if f in ("frameEq", "teEq"):
+                i["c"] = some(rng, yes, no, yes, none)
+            if f in ("frameRepr", "note"):
+                i["o"] = some(rng, none, [3, 98], num)
+            if f == "setLines":
+                i["m"] = none if rng.random() < (.9 if not k else 0 if k in (3, 4) else .2 if k > 2 else .05) else ob()
+                i["c"] = ob()
+                i["t"] = i["t"] if rng.random() < .5 else []
+            if f in ("line", "dedentedLines", "originalLines", "walkStack", "walkTb"):
+                i["m"] = some(rng, none) if f != "line" or k != 2 else ob()
+            if f == "walkFull":
+                i["m"] = some(rng, none)
+                i["c"] = seq(5, [rng.choice([None, 1, 2]), 2, rng.choice([None, 3]), 4])
+            if f == "extract":
+                i["x"] = seq(5, [obj(1), rng.choice([1, None])])
+            if f == "extractExt":
+                i["m"] = some(rng, none, num, [2, rng.randrange(-3, 4)])
+                i["x"] = seq(5, [obj(rng.randrange(9)), tuple(rng.choice([None, 1, 5]) for _ in range(4))])
+            if f == "fromList":
+                i["x"] = seq(5, [obj(1), rng.choice([1, None]), "a", rng.choice(["x", None])])
+            if f == "stackFormat":
+                i["c"] = some(rng, *[[3, 97 + k % 26]] * 9, none) if k else ob()
+                i["stop"] = rng.random() < .05
+                i["o"] = i["m"] = rng.choice([[2, 1]] * (150 if alike else 6) + [[2, 2], [3, 97], none])
+            if f in ("excTypeStr", "ctxIndent", "emit"):
+                i["o"] = some(rng, [3, 97], [3, *T("builtins")], [3, *T("__main__")]) if f == "excTypeStr" else some(rng, [2, 0], [2, 1], [2, 3])
+                i["c"] = some(rng, [3, 32, 32]) if f == "emit" and rng.random() < .3 else ob()
+        tape.append(i)
+    return dict(mod="textlibs", fn="tb." + f, args=args, tape=tape + [{"raise": ["ValueError", "end"]}])
+
+
 def gen_case(rng):
+    if rng.random() < .04:
+        return dict(mod="textlibs", fn="tb.repeat", frames=[k for _ in range(rng.randrange(6)) for k in [rng.randrange(1, 4)] * rng.choice([1, 1, 2, 3, 4, 5, 6, 14, 103])])
+    if rng.random() < .04:
+        return dict(mod="textlibs", fn="tb.limit", n=rng.randrange(8), tb=rng.choice([None, *range(-2, 18)]), limit=rng.choice([None, "b", "b", *range(-9, 10)]))
+    if rng.random() < .5:
+        return frame_case(rng) if rng.random() < .998 else dict(mod="textlibs", fn="tb.frameLen", args=[[4, 1]])
     k = rng.random()
     if k < .01:
         return dict(mod="textlibs", fn="tb.stand", args=[[4, rng.randrange(9)]])

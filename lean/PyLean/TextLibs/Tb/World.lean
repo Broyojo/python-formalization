@@ -47,6 +47,9 @@ structure World (U O : Type) where
   next : O → M U (Option O)
   /-- `a, b = o` -/
   pair : O → M U (O × O)
+  /-- `a, b, c = o`; `a, b, c, d = o` -/
+  triple : O → M U (O × O × O)
+  quad : O → M U (O × O × O × O)
   /-- `except <class>` -/
   isExc : String → PyExc → Bool
 
