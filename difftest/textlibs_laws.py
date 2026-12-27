@@ -1,0 +1,493 @@
+"""Direct tests of laws that TextLibs proves: random inputs of the class of each Lean statement, on the real module, without the model.
+
+Usage: python3 difftest/textlibs_laws.py --cases 20000 --seed 1 [--law NAME]
+"""
+
+import filecmp
+import html
+import io
+import locale
+import os
+import pprint
+import re
+import struct
+import sys
+import tempfile
+import traceback
+import unicodedata
+import wave
+import weakref
+import zipapp
+from cmd import Cmd
+from html.parser import HTMLParser
+
+import lawtest
+
+
+# --- Pp.PformatLaw: eval(pformat(x)) is x, up to the order of the items of dicts
+
+def text(rng, n=12):
+    pool = rng.choice(["ab c", "abc '\"\\\n\t", "a b\n\r\x0b\x85\u2028", "'\"{}[](),:# \\", "\ud800\udfff\U0010ffff\x00\xadé日 "])
+    return "".join(rng.choice(pool) if rng.random() < .95 else chr(rng.randrange(0x110000)) for _ in range(rng.randrange(n)))
+
+
+def value(rng, depth, key=False):
+    k = rng.random()
+    if depth == 0 or k < .5:
+        c = rng.randrange(6)
+        if c == 0:
+            return None
+        if c == 1:
+            return rng.random() < .5
+        if c == 2:
+            return rng.choice([0, 1, -1, rng.randrange(-10**6, 10**6), rng.randrange(-2**70, 2**70)] + ([rng.randrange(10**4299, 10**4300)] if rng.random() < .02 else []))
+        return text(rng, rng.choice([3, 12, 60]))
+    n = rng.choice([0, 1, 1, 2, 3, 5])
+    if key or k < .65:
+        return tuple(value(rng, depth - 1, key) for _ in range(n))
+    if k < .82:
+        return [value(rng, depth - 1) for _ in range(n)]
+    return {value(rng, min(depth - 1, 1), True): value(rng, depth - 1) for _ in range(n)}
+
+
+def shape(v):
+    """Types and contents; a dict without the order of its items"""
+    if isinstance(v, (list, tuple)):
+        return type(v), tuple(map(shape, v))
+    if isinstance(v, dict):
+        return dict, frozenset((shape(k), shape(x)) for k, x in v.items())
+    return type(v), v
+
+
+def law_pformat(rng):
+    v = value(rng, rng.choice([1, 2, 3, 4]))
+    if rng.random() < .02:
+        for _ in range(rng.randrange(150, 195)):
+            v = rng.choice([lambda: [v], lambda: (v,), lambda: {1: v}])()
+    mode = rng.randrange(3)
+    p = pprint.PrettyPrinter(indent=rng.choice([0, 1, 1, 2, 4, 20]), width=rng.choice([1, 2, 10, 20, 40, 80, 200, -3]), compact=mode == 1, expand=mode == 2, sort_dicts=rng.random() < .5)
+    t = p.pformat(v)
+    assert shape(eval(t)) == shape(v), (v, t)
+
+
+# --- Hp.PlainPieces, Hp.Accounted
+
+class Recorder(HTMLParser):
+    def __init__(self, **k):
+        self.log = []
+        super().__init__(**k)
+
+
+def recording(n):
+    def f(self, *a):
+        self.log.append((self.getpos(), n, a))
+    return f
+
+
+for _n in ["starttag", "startendtag", "endtag", "data", "charref", "entityref", "comment", "decl", "pi"]:
+    setattr(Recorder, "handle_" + _n, recording(_n))
+Recorder.unknown_decl = recording("unknown")
+PARTS = ["<", ">", "</", "<!", "<!--", "-->", "--!>", "--", "-", "!", "<?", "<![CDATA[", "]]>", "<![if x]", "]>", "</>", "/", "/>", "=", " ", "\n", "\t", "a", "b", "A", "x1", "=v", "script", "<script>", "</script>", "</SCRIPT >", "<title>", "</title", "<textarea>",
+         "</textarea>", "<style>", "<!DOCTYPE html>", "<a b=c>", "<br/>", "plain text", "<plaintext>", "<svg>", "</svg>", "\0", "é", "<xmp>", "</xmp>", "<noscript>", "</p attr=1>", "<!-->", "<!--->"]
+AMP = ["&", "&amp;", "&lt", "&#65;", "&#x41;", "&#x", "&#", ";", "&nope;", "&notit;", "&copy", "'", '"', "='a>b'", '="q"', "&#1234567", "&a.b"]
+
+
+def pieces(rng, t):
+    cuts = sorted(rng.randrange(len(t) + 1) for _ in range(rng.choice([0, 1, 1, 2, 3, len(t)])))
+    return [t[a:b] for a, b in zip([0] + cuts, cuts + [len(t)])]
+
+
+def heard(kw, ds):
+    p = Recorder(**kw)
+    try:
+        for d in ds:
+            p.feed(d)
+        p.close()
+    except (AssertionError, ValueError) as e:
+        return None, (type(e), str(e))
+    return p.log, None
+
+
+def setting(rng):
+    return dict(convert_charrefs=rng.random() < .5, scripting=rng.random() < .5)
+
+
+def law_html_pieces(rng):
+    t = "".join(rng.choice(PARTS) for _ in range(rng.randrange(12)))
+    assert not set(t) & set("&'\"")
+    kw = setting(rng)
+    out = []
+    for ds in ([t], pieces(rng, t)):
+        log, e = heard(kw, ds)
+        l = []
+        for _, n, a in log or ():
+            if n != "data":
+                l.append((n, a))
+            elif l and l[-1][0] == "data":
+                l[-1] = "data", l[-1][1] + a[0]
+            else:
+                l.append(("data", a[0]))
+        out.append(([x for x in l if x != ("data", "")], e))
+    if out[0][1] or out[1][1]:
+        assert out[0][1] == out[1][1], (t, out)
+    else:
+        assert out[0] == out[1], (t, kw, out)
+
+
+def says(kw, t, n, a):
+    """Hp.Says: the piece t is what the call says"""
+    if n == "data":
+        return a[0] == t or kw["convert_charrefs"] and html.unescape(t) == a[0]
+    if n in ("starttag", "startendtag", "endtag"):
+        o = "</" if n == "endtag" else "<"
+        return t.startswith(o) and t.endswith(">") and t[len(o):len(o) + len(a[0])].lower() == a[0] and a[0] != ""
+    ends = {"charref": ["&#", ";", ""], "entityref": ["&", ";", ""], "decl": ["<!", ">", ""], "pi": ["<?", ">", ""], "unknown": ["<![", "]]>", ""]}
+    if n == "comment":
+        return any(t == "<!--" + a[0] + e for e in ["-->", "--!>", ">", "->", "", "-", "--", "--!"]) or any(t == o + a[0] + e for o in ("<!", "</") for e in (">", ""))
+    o, *es = ends[n]
+    return any(t == o + a[0] + e for e in es)
+
+
+def law_html_accounted(rng):
+    t = "".join(rng.choice(PARTS + AMP) for _ in range(rng.randrange(12)))
+    kw = setting(rng)
+    log, e = heard(kw, pieces(rng, t))
+    if e:
+        return
+    starts = [0]
+    for i, c in enumerate(t):
+        if c == "\n":
+            starts.append(i + 1)
+    at = [starts[p[0] - 1] + p[1] for p, _, _ in log]
+    skip = re.compile("(</>)*")
+    unfinished = re.compile("(</>)*(</?[a-zA-Z].*)?", re.S)
+    assert at == sorted(at), (t, log)
+    first = at[0] if at else len(t)
+    assert (skip if at else unfinished).fullmatch(t[:first]), (t, log)
+    for i, (_, n, a) in enumerate(log):
+        end = at[i + 1] if i + 1 < len(at) else len(t)
+        rest = skip if i + 1 < len(at) else unfinished
+        assert any(rest.fullmatch(t[k:end]) and says(kw, t[at[i]:k], n, a) for k in range(end, at[i], -1)), (t, kw, log, i)
+
+
+# --- Wv.WriteLaw and Wv.RoundTrip
+
+def wav(f, c, r, k, d):
+    """Wv.wavBytes: the file by the RIFF format"""
+    fmt = struct.pack("<HHLLHH", f, c, r, c * r * k, c * k, k * 8)
+    fact = struct.pack("<4sLL", b"fact", 4, len(d) // (c * k)) if f == 3 else b""
+    data = b"data" + struct.pack("<L", len(d)) + d + b"\0" * (len(d) % 2)
+    body = b"WAVEfmt " + struct.pack("<L", len(fmt)) + fmt + fact + data
+    return b"RIFF" + struct.pack("<L", len(body)) + body
+
+
+class NoSeek(io.BytesIO):
+    def seek(self, *a):
+        raise OSError("no seek")
+    tell = seek
+
+
+def law_wave(rng):
+    f = rng.choice([1, 1, 3])
+    k = rng.choice([1, 2, 3, 4]) if f == 1 else rng.choice([4, 8])
+    c = rng.choice([1, 2, 3, 6, (2**16 - 1) // k])
+    r = rng.choice([1, 8000, 44100, 2**32 // (c * k) - 1])
+    blocks = [(rng.random() < .5, rng.randbytes(rng.choice([0, 1, 2, k, c * k, 3 * c * k, 5 * c * k + 1]) % 5000)) for _ in range(rng.randrange(5))]
+    audio = b"".join(b for _, b in blocks)
+    n0 = rng.choice([0, 0, 1, 7, len(audio) // (c * k)])
+    first = (n0 or (len(blocks[0][1]) if blocks else 0) // (c * k)) * c * k
+    can = not (first == len(audio) and (len(blocks) == 1 or not any(p for p, _ in blocks))) or rng.random() < .5
+    pre = rng.randbytes(rng.randrange(6))
+    if can:
+        out = io.BytesIO(pre)
+        out.seek(len(pre))
+    else:
+        out = NoSeek()
+        out.write(pre)
+    with wave.open(out, "wb") as w:
+        w.setparams((c, k, r, n0, "NONE", "not compressed", f) if f == 3 else (c, k, r, n0, "NONE", "x"))
+        for patch, b in blocks:
+            (w.writeframes if patch else w.writeframesraw)(b)
+    data = out.getvalue()
+    assert data == pre + wav(f, c, r, k, audio), (f, c, r, k, n0, blocks)
+    n = len(audio) // (c * k)
+    src = io.BytesIO(data[len(pre):]) if rng.random() < .5 else NoSeek(data[len(pre):])
+    with wave.open(src, "rb") as w:
+        assert w.getparams() == (c, k, r, n, "NONE", "not compressed") and w.getformat() == f
+        got = w.readframes(n)
+    want = audio[:n * c * k]
+    assert got == want
+
+
+# --- Lc.UndoLaw
+
+def law_locale(rng):
+    ts, dd = rng.sample(", '_x\xa0;.", 2)
+    if dd == " ":
+        ts, dd = dd, ts
+    pool = [x for x in "0123456789" * 3 + "+-e ()E%" if x not in (".", ts, dd)]
+    digits = lambda n: "".join(rng.choice("0123456789") for _ in range(n))
+    if rng.random() < .8:
+        a = rng.choice(["", "", "-", "+"]) + digits(rng.randrange(1, 15))
+    else:
+        a = "".join(rng.choice(pool) for _ in range(rng.randrange(8))).lstrip(" ") + digits(1)
+    b = rng.choice([None, "", digits(rng.randrange(1, 9)), digits(2) + "e+10"])
+    if any(c in (ts, dd) for c in a + (b or "")):
+        return
+    g = [rng.choice([1, 2, 3, 4, 127])] + [rng.choice([0, 1, 2, 3, 127]) for _ in range(rng.randrange(3))] if rng.random() < .9 else []
+    x = a if b is None else a + "." + b
+    locale._override_localeconv.clear()
+    locale._override_localeconv.update(thousands_sep=ts, decimal_point=dd, grouping=g)
+    try:
+        y = locale.localize(x, grouping=True)
+        head, tail = (y, None) if b is None else y.rsplit(dd, 1)
+        assert head.replace(ts, "") == a and tail == b, (x, y)
+        assert "" not in head.split(ts), (x, y)
+        assert locale.delocalize(y) == x, (x, y)
+    finally:
+        locale._override_localeconv.clear()
+
+
+# --- Cm.WidthLaw, and that each item is there
+
+class Lines:
+    def __init__(self):
+        self.l = []
+
+    def write(self, t):
+        assert t.endswith("\n")
+        self.l.append(t[:-1])
+
+
+def law_columnize(rng):
+    l = [text(rng, rng.choice([1, 4, 12, 30])) for _ in range(rng.randrange(2, 25))]
+    width = rng.choice([-5, 0, 1, 2, 10, 20, 40, 80, 200])
+    out = Lines()
+    Cmd(stdout=out).columnize(l, width)
+    assert all(len(x) <= max(0, width) or x in l for x in out.l), (l, width, out.l)
+    rows = len(out.l)
+    if out.l != l:
+        assert rows < len(l)
+        cols = [l[i:i + rows] for i in range(0, len(l), rows)]
+        ws = [max(map(len, c)) for c in cols]
+        assert sum(ws) + 2 * len(ws) - 2 <= width
+        for i, line in enumerate(out.l):
+            row = [c[i] for c in cols if i < len(c)]
+            while row and not row[-1]:
+                row.pop()
+            assert line == "  ".join(x.ljust(w) for x, w in zip(row, ws))
+
+
+# --- Za.FirstLine
+
+def law_shebang(rng):
+    pool = "ab/ \t\r\x0b\x1c#!"
+    i = "".join(rng.choice(pool) for _ in range(rng.randrange(1, 12)))
+    s = rng.choice([b"", b"#", b"#!", b"#!x\n", b"#!\n", b"PK", b"#!no end", b"#!a\r\n#!b\n", b"\n#!x\n"]) + rng.randbytes(rng.choice([0, 1, 40]))
+    rest = s if s[:2] != b"#!" else s.partition(b"\n")[2]
+    out, bare = io.BytesIO(), io.BytesIO()
+    zipapp._copy_archive(io.BytesIO(s), out, i)
+    zipapp._copy_archive(io.BytesIO(s), bare)
+    assert out.getvalue() == b"#!" + i.encode() + b"\n" + rest and bare.getvalue() == rest
+    assert zipapp.get_interpreter(io.BytesIO(out.getvalue())) == i.encode().strip().decode()
+    if rest[:2] != b"#!":
+        assert zipapp.get_interpreter(io.BytesIO(rest)) is None
+
+
+# --- Tb.LimitLaw, Tb.RepeatLaw, Tb.WidthLaw and Tb.ZipLaw
+
+NAMES = [compile("def %s(): yield" % n, "<laws>", "exec").co_consts[0] for n in "fgh"]
+
+
+def frames(rng):
+    l = []
+    while len(l) < 12 and rng.random() < .9:
+        l += [(rng.choice(NAMES), rng.randrange(1, 4))] * rng.choice([1, 1, 2, 3, 4, 5, 9])
+    return l
+
+
+class Frame:
+    def __init__(self, code):
+        self.f_code, self.f_globals, self.f_locals = code, {}, {}
+
+
+def extract(l, limit):
+    return [(f.name, f.lineno) for f in traceback.StackSummary.extract(((Frame(c), n) for c, n in l), limit=limit)]
+
+
+def law_limit(rng):
+    l = frames(rng)
+    names = [(c.co_name, n) for c, n in l]
+    n = rng.choice([0, 1, 2, 5, len(l), len(l) + 1, 10**6])
+    t = rng.choice([None, 0, 1, 3, -1, -5, 1000])
+    try:
+        if t is not None:
+            sys.tracebacklimit = t
+        assert extract(l, n) == names[:n]
+        if n:
+            assert extract(l, -n) == names[-n:]
+        assert extract(l, None) == (names if t is None else names[:max(t, 0)])
+    finally:
+        if t is not None:
+            del sys.tracebacklimit
+
+
+def law_repeat(rng):
+    s = traceback.StackSummary.from_list([traceback.FrameSummary("<laws>", n, c.co_name, lookup_line=False, line="") for c, n in frames(rng)])
+    want, i = [], 0
+    while i < len(s):
+        k = i
+        while k < len(s) and (s[k].name, s[k].lineno) == (s[i].name, s[i].lineno):
+            k += 1
+        want += [s.format_frame_summary(f) for f in s[i:min(k, i + 3)]]
+        n = k - i - 3
+        if n > 0:
+            want.append(f"  [Previous line repeated {n} more time{'' if n == 1 else 's'}]\n")
+        i = k
+    assert s.format() == want
+
+
+ESC = re.compile("\x1b\\[[ -@]*[A-~]")
+
+
+def columns(c):
+    """Tb.columns, by unicodedata"""
+    if c == "\x1a":
+        return 2
+    if ord(c) < 128:
+        return 1
+    if unicodedata.combining(c) or unicodedata.category(c) == "Cf" and c != "\u00ad":
+        return 0
+    return 1 if unicodedata.east_asian_width(c) in ("N", "Na", "H", "A") else 2
+
+
+def law_carets(rng):
+    pool = rng.choice(["ab =+()", "ab日本", "e\u0301a\u200dé\u00ad", "👩\u200d👧🇩🇪x", "a\x1ab", "ａｶ\uff9e x"])
+    line = "".join(rng.choice(pool) for _ in range(rng.randrange(12)))
+    if rng.random() < .1:
+        line += "\x1b[31m" + rng.choice(pool)
+    carets = [rng.choice("^~ ") for _ in range(rng.choice([0, len(line), 2 * len(line) + 3]))]
+    w = traceback._display_width
+    bare = ESC.sub("", line)
+    assert w(line) == sum(map(columns, bare)), line
+    i = rng.randrange(len(line) + 1)
+    assert w(line, i) == sum(map(columns, ESC.sub("", line[:i])))
+    z = list(traceback._zip_display_width(line, carets))
+    assert "".join(c for c, _ in z) == line
+    if line.isascii() and "\x1a" not in line:
+        assert z == [(c, carets[i] if i < len(carets) else "") for i, c in enumerate(line)]
+    else:
+        k = 0
+        assert [c for c, _ in z] == list(map(str, unicodedata.iter_graphemes(line)))
+        for g, c in z:
+            assert c == "".join(carets[k:k + w(g)])
+            k += w(g)
+
+
+# --- Fc.Phase1Law; cmp of files that do not change
+
+def law_common(rng):
+    names = ["".join(rng.choice("aAbB") for _ in range(rng.randrange(1, 4))) for _ in range(12)]
+    norm = rng.choice([lambda x: x, str.lower])
+    pick = lambda: list({norm(x): x for x in rng.sample(names, rng.randrange(10))}.values())
+    d = filecmp.dircmp("l", "r")
+    d.left_list, d.right_list = l, r = pick(), pick()
+    old, filecmp.os.path.normcase = os.path.normcase, norm
+    try:
+        got = d.common, d.left_only, d.right_only
+    finally:
+        os.path.normcase = old
+    kl, kr = set(map(norm, l)), set(map(norm, r))
+    assert got == ([x for x in l if norm(x) in kr], [x for x in l if norm(x) not in kr], [x for x in r if norm(x) not in kl])
+
+
+def law_cmp(rng):
+    with tempfile.TemporaryDirectory() as d:
+        a = rng.randbytes(rng.choice([0, 1, 100, 8192, 8193, 20000]))
+        b = rng.choice([a, a[:-1], a[:-1] + b"x", a + b"y"])
+        p, q = os.path.join(d, "p"), os.path.join(d, "q")
+        for n, x in (p, a), (q, b):
+            with open(n, "wb") as f:
+                f.write(x)
+        filecmp.clear_cache()
+        assert filecmp.cmp(p, q, shallow=False) == (a == b) == filecmp.cmp(p, q, shallow=False)
+        assert filecmp.cmpfiles(d, d, ["p", "q", "none"], shallow=False) == (["p", "q"], [], ["none"])
+
+
+# --- Ws.Alive: neither iteration nor pop gives a dead item; and a WeakSet has the live items that a set would have. Not in the law, and false: that len counts only live items after &= (gh-162618).
+
+class Thing:
+    pass
+
+
+def law_weakset(rng):
+    things = [Thing() for _ in range(6)]
+    ws, model = [weakref.WeakSet(), weakref.WeakSet()], [set(), set()]
+    for _ in range(rng.randrange(40)):
+        i = rng.randrange(2)
+        s, m, o, om = ws[i], model[i], ws[1 - i], model[1 - i]
+        op = rng.choice([0, 0, 0, 0, 1, 2, 3, 4, 4, 5, 6, 7, 7, 8, 9, 10, 11, 12])
+        k = rng.randrange(6)
+        t = things[k]
+        if op < 3:
+            s.add(t), m.add(id(t))
+        elif op == 3:
+            s.discard(t), m.discard(id(t))
+        elif op == 4:
+            m.discard(id(t)), om.discard(id(t))
+            del t
+            things[k] = Thing()
+        elif op == 5:
+            if m:
+                x = s.pop()
+                assert x is not None
+                m.remove(id(x))
+                del x
+            else:
+                try:
+                    s.pop()
+                    assert False
+                except KeyError as e:
+                    assert e.args == ("pop from empty WeakSet",)
+        elif op == 6:
+            s |= o
+            m |= om
+        elif op == 7:
+            s &= o
+            m &= om
+        elif op == 8:
+            s -= o
+            m -= om
+        elif op == 9:
+            s ^= o
+            m ^= om
+        elif op == 10:
+            if rng.random() < .5:
+                s ^= s
+            else:
+                s -= s
+            m.clear()
+        elif op == 11:
+            both = s.intersection(o)
+            assert {id(x) for x in both} == m & om and s.isdisjoint(o) == m.isdisjoint(om) and {id(x) for x in s | o} == m | om
+            if len(s) == len(m) and len(o) == len(om):
+                assert (s <= o, s < o, s == o, s > o, s >= o) == (m <= om, m < om, m == om, m > om, m >= om)
+            del both
+        else:
+            try:
+                s.remove(t)
+                assert id(t) in m
+                m.remove(id(t))
+            except KeyError:
+                assert id(t) not in m
+        t = None
+        ids = [id(x) for x in s]
+        assert None not in list(s) and len(ids) == len(set(ids)) and set(ids) == m and len(s) >= len(m), (op, ids, m)
+        assert all((x in s) == (id(x) in m) for x in things) and 5 not in s
+
+
+LAWS = {"pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
+        "cm-columnize": (law_columnize, 1), "za-first-line": (law_shebang, 1), "tb-limit": (law_limit, 1), "tb-repeated-lines": (law_repeat, 1), "tb-widths": (law_carets, 1), "fc-phase1": (law_common, 1), "fc-files": (law_cmp, .2), "ws": (law_weakset, 1)}
+
+if __name__ == "__main__":
+    lawtest.main(LAWS)
