@@ -122,7 +122,7 @@ def PiecesLaw (least : Nat) : Prop := ∀ (D : Type) (Z : Decoder D) (crc32 : B 
     ((do rdInit (memW Z crc32 repr cut fuel) 3; readSizes (memW Z crc32 repr cut fuel) sizes) (s, (l.flatMap (Mb.bytes crc32), 0), x)).1 = .ok (l.flatMap (·.data))
 /-- A file that gives at least one byte, as a pipe or a socket without a buffer does -/
 def PiecesAll : Prop := PiecesLaw 1
-/-- At least two bytes: this is only tested. -/
+/-- At least two bytes: this is only tested with zlib. For every `Inverts` it is false: see the notes of `gz-pieces`. -/
 def PiecesClear : Prop := PiecesLaw 2
 /-- A decompressor for the one stream `[0]`, which has no data -/
 def nothing : Decoder (Option B) := { new := none, step := fun s b _ => ([], match s, b with | none, _ :: r => some r | s, _ => s), eof := (·.isSome), need := (·.isNone), unused := (·.getD []) }

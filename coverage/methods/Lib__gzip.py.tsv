@@ -1,50 +1,50 @@
 file	line	endline	name	signature	status	entry	note
-Lib/gzip.py	33	76	open	open(filename, mode='rb', compresslevel=_COMPRESS_LEVEL_TRADEOFF, encoding=None, errors=None, newline=None)	todo		awaiting re-review: gz-open
-Lib/gzip.py	78	81	write32u	write32u(output, value)	todo		awaiting re-review: gz-helpers
-Lib/gzip.py	88	92	_PaddedFile.__init__	__init__(self, f, prepend=b'')	todo		awaiting re-review: gz-padded
-Lib/gzip.py	94	105	_PaddedFile.read	read(self, size)	todo		awaiting re-review: gz-padded
-Lib/gzip.py	107	114	_PaddedFile.prepend	prepend(self, prepend=b'')	todo		awaiting re-review: gz-padded,gz-pieces
-Lib/gzip.py	116	119	_PaddedFile.seek	seek(self, off)	todo		awaiting re-review: gz-padded
-Lib/gzip.py	121	122	_PaddedFile.seekable	seekable(self)	todo		awaiting re-review: gz-padded
-Lib/gzip.py	131	132	_WriteBufferStream.__init__	__init__(self, gzip_file)	todo		awaiting re-review: gz-write-stream
-Lib/gzip.py	134	138	_WriteBufferStream.write	write(self, data)	todo		awaiting re-review: gz-write-stream
-Lib/gzip.py	140	141	_WriteBufferStream.seekable	seekable(self)	todo		awaiting re-review: gz-write-stream
-Lib/gzip.py	143	144	_WriteBufferStream.writable	writable(self)	todo		awaiting re-review: gz-write-stream
-Lib/gzip.py	160	259	GzipFile.__init__	__init__(self, filename=None, mode=None, compresslevel=_COMPRESS_LEVEL_TRADEOFF, fileobj=None, mtime=None)	todo		awaiting re-review: gz-init
-Lib/gzip.py	262	264	GzipFile.mtime	mtime(self)	todo		awaiting re-review: gz-ask
-Lib/gzip.py	266	268	GzipFile.__repr__	__repr__(self)	todo		awaiting re-review: gz-ask
-Lib/gzip.py	270	274	GzipFile._init_write	_init_write(self, filename)	todo		awaiting re-review: gz-init
-Lib/gzip.py	276	279	GzipFile.tell	tell(self)	todo		awaiting re-review: gz-read
-Lib/gzip.py	281	313	GzipFile._write_gzip_header	_write_gzip_header(self, compresslevel)	todo		awaiting re-review: gz-init,gz-law-back,gz-back-all
-Lib/gzip.py	315	324	GzipFile.write	write(self, data)	todo		awaiting re-review: gz-write
-Lib/gzip.py	326	341	GzipFile._write_raw	_write_raw(self, data)	todo		awaiting re-review: gz-write,gz-law-back
-Lib/gzip.py	343	347	GzipFile._check_read	_check_read(self, caller)	todo		awaiting re-review: gz-read
-Lib/gzip.py	349	352	GzipFile.read	read(self, size=-1)	todo		awaiting re-review: gz-read
-Lib/gzip.py	354	363	GzipFile.read1	read1(self, size=-1)	todo		awaiting re-review: gz-read
-Lib/gzip.py	365	368	GzipFile.readinto	readinto(self, b)	todo		awaiting re-review: gz-read
-Lib/gzip.py	370	373	GzipFile.readinto1	readinto1(self, b)	todo		awaiting re-review: gz-read
-Lib/gzip.py	375	378	GzipFile.peek	peek(self, n)	todo		awaiting re-review: gz-read
-Lib/gzip.py	381	382	GzipFile.closed	closed(self)	todo		awaiting re-review: gz-ask
-Lib/gzip.py	384	400	GzipFile.close	close(self)	todo		awaiting re-review: gz-write,gz-law-back
-Lib/gzip.py	402	407	GzipFile._close	_close(self)	todo		awaiting re-review: gz-write
-Lib/gzip.py	409	415	GzipFile.flush	flush(self, zlib_mode=zlib.Z_SYNC_FLUSH)	todo		awaiting re-review: gz-write
-Lib/gzip.py	417	423	GzipFile.fileno	fileno(self)	todo		awaiting re-review: gz-ask
-Lib/gzip.py	425	430	GzipFile.rewind	rewind(self)	todo		awaiting re-review: gz-read
-Lib/gzip.py	432	433	GzipFile.readable	readable(self)	todo		awaiting re-review: gz-ask
-Lib/gzip.py	435	436	GzipFile.writable	writable(self)	todo		awaiting re-review: gz-ask
-Lib/gzip.py	438	439	GzipFile.seekable	seekable(self)	todo		awaiting re-review: gz-ask
-Lib/gzip.py	441	462	GzipFile.seek	seek(self, offset, whence=io.SEEK_SET)	todo		awaiting re-review: gz-read
-Lib/gzip.py	464	466	GzipFile.readline	readline(self, size=-1)	todo		awaiting re-review: gz-read
-Lib/gzip.py	468	474	GzipFile.__del__	__del__(self)	todo		awaiting re-review: gz-write
-Lib/gzip.py	476	489	_read_exact	_read_exact(fp, n)	todo		awaiting re-review: gz-helpers
-Lib/gzip.py	492	507	_read_until_null	_read_until_null(fp, crc=None)	todo		awaiting re-review: gz-helpers
-Lib/gzip.py	510	559	_read_gzip_header	_read_gzip_header(fp)	todo		awaiting re-review: gz-helpers,gz-law-round,gz-short-read
-Lib/gzip.py	563	568	_GzipReader.__init__	__init__(self, fp)	todo		awaiting re-review: gz-reader
-Lib/gzip.py	570	572	_GzipReader._init_read	_init_read(self)	todo		awaiting re-review: gz-reader
-Lib/gzip.py	574	579	_GzipReader._read_gzip_header	_read_gzip_header(self)	todo		awaiting re-review: gz-reader
-Lib/gzip.py	581	632	_GzipReader.read	read(self, size=-1)	todo		awaiting re-review: gz-reader,gz-pieces
-Lib/gzip.py	634	653	_GzipReader._read_eof	_read_eof(self)	todo		awaiting re-review: gz-reader,gz-pieces
-Lib/gzip.py	655	657	_GzipReader._rewind	_rewind(self)	todo		awaiting re-review: gz-reader
-Lib/gzip.py	660	676	compress	compress(data, compresslevel=_COMPRESS_LEVEL_TRADEOFF, *, mtime=0)	todo		awaiting re-review: gz-one-shot,gz-law-round
-Lib/gzip.py	679	701	decompress	decompress(data)	todo		awaiting re-review: gz-one-shot,gz-law-round,gz-law-back
-Lib/gzip.py	704	751	main	main()	todo		awaiting re-review: gz-main
+Lib/gzip.py	33	76	open	open(filename, mode='rb', compresslevel=_COMPRESS_LEVEL_TRADEOFF, encoding=None, errors=None, newline=None)	modelled	gz-open	
+Lib/gzip.py	78	81	write32u	write32u(output, value)	modelled	gz-helpers	
+Lib/gzip.py	88	92	_PaddedFile.__init__	__init__(self, f, prepend=b'')	modelled	gz-padded	
+Lib/gzip.py	94	105	_PaddedFile.read	read(self, size)	modelled	gz-padded	
+Lib/gzip.py	107	114	_PaddedFile.prepend	prepend(self, prepend=b'')	modelled	gz-padded	
+Lib/gzip.py	116	119	_PaddedFile.seek	seek(self, off)	modelled	gz-padded	
+Lib/gzip.py	121	122	_PaddedFile.seekable	seekable(self)	modelled	gz-padded	
+Lib/gzip.py	131	132	_WriteBufferStream.__init__	__init__(self, gzip_file)	modelled	gz-write-stream	
+Lib/gzip.py	134	138	_WriteBufferStream.write	write(self, data)	modelled	gz-write-stream	
+Lib/gzip.py	140	141	_WriteBufferStream.seekable	seekable(self)	modelled	gz-write-stream	
+Lib/gzip.py	143	144	_WriteBufferStream.writable	writable(self)	modelled	gz-write-stream	
+Lib/gzip.py	160	259	GzipFile.__init__	__init__(self, filename=None, mode=None, compresslevel=_COMPRESS_LEVEL_TRADEOFF, fileobj=None, mtime=None)	modelled	gz-init	
+Lib/gzip.py	262	264	GzipFile.mtime	mtime(self)	modelled	gz-ask	
+Lib/gzip.py	266	268	GzipFile.__repr__	__repr__(self)	modelled	gz-ask	
+Lib/gzip.py	270	274	GzipFile._init_write	_init_write(self, filename)	modelled	gz-init	
+Lib/gzip.py	276	279	GzipFile.tell	tell(self)	modelled	gz-read	
+Lib/gzip.py	281	313	GzipFile._write_gzip_header	_write_gzip_header(self, compresslevel)	modelled	gz-init,gz-law-back,gz-back-all	
+Lib/gzip.py	315	324	GzipFile.write	write(self, data)	modelled	gz-write	
+Lib/gzip.py	326	341	GzipFile._write_raw	_write_raw(self, data)	modelled	gz-write,gz-law-back	
+Lib/gzip.py	343	347	GzipFile._check_read	_check_read(self, caller)	modelled	gz-read	
+Lib/gzip.py	349	352	GzipFile.read	read(self, size=-1)	modelled	gz-read	
+Lib/gzip.py	354	363	GzipFile.read1	read1(self, size=-1)	modelled	gz-read	
+Lib/gzip.py	365	368	GzipFile.readinto	readinto(self, b)	modelled	gz-read	
+Lib/gzip.py	370	373	GzipFile.readinto1	readinto1(self, b)	modelled	gz-read	
+Lib/gzip.py	375	378	GzipFile.peek	peek(self, n)	modelled	gz-read	
+Lib/gzip.py	381	382	GzipFile.closed	closed(self)	modelled	gz-ask	
+Lib/gzip.py	384	400	GzipFile.close	close(self)	modelled	gz-write,gz-law-back	
+Lib/gzip.py	402	407	GzipFile._close	_close(self)	modelled	gz-write	
+Lib/gzip.py	409	415	GzipFile.flush	flush(self, zlib_mode=zlib.Z_SYNC_FLUSH)	modelled	gz-write	
+Lib/gzip.py	417	423	GzipFile.fileno	fileno(self)	modelled	gz-ask	
+Lib/gzip.py	425	430	GzipFile.rewind	rewind(self)	modelled	gz-read	
+Lib/gzip.py	432	433	GzipFile.readable	readable(self)	modelled	gz-ask	
+Lib/gzip.py	435	436	GzipFile.writable	writable(self)	modelled	gz-ask	
+Lib/gzip.py	438	439	GzipFile.seekable	seekable(self)	modelled	gz-ask	
+Lib/gzip.py	441	462	GzipFile.seek	seek(self, offset, whence=io.SEEK_SET)	modelled	gz-read	
+Lib/gzip.py	464	466	GzipFile.readline	readline(self, size=-1)	modelled	gz-read	
+Lib/gzip.py	468	474	GzipFile.__del__	__del__(self)	modelled	gz-write	
+Lib/gzip.py	476	489	_read_exact	_read_exact(fp, n)	modelled	gz-helpers	
+Lib/gzip.py	492	507	_read_until_null	_read_until_null(fp, crc=None)	modelled	gz-helpers	
+Lib/gzip.py	510	559	_read_gzip_header	_read_gzip_header(fp)	modelled	gz-helpers,gz-law-round,gz-short-read	
+Lib/gzip.py	563	568	_GzipReader.__init__	__init__(self, fp)	modelled	gz-reader	
+Lib/gzip.py	570	572	_GzipReader._init_read	_init_read(self)	modelled	gz-reader	
+Lib/gzip.py	574	579	_GzipReader._read_gzip_header	_read_gzip_header(self)	modelled	gz-reader	
+Lib/gzip.py	581	632	_GzipReader.read	read(self, size=-1)	modelled	gz-reader	
+Lib/gzip.py	634	653	_GzipReader._read_eof	_read_eof(self)	modelled	gz-reader	
+Lib/gzip.py	655	657	_GzipReader._rewind	_rewind(self)	modelled	gz-reader	
+Lib/gzip.py	660	676	compress	compress(data, compresslevel=_COMPRESS_LEVEL_TRADEOFF, *, mtime=0)	modelled	gz-one-shot,gz-law-round	
+Lib/gzip.py	679	701	decompress	decompress(data)	modelled	gz-one-shot,gz-law-round,gz-law-back	
+Lib/gzip.py	704	751	main	main()	modelled	gz-main	

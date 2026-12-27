@@ -32,17 +32,17 @@ Lib/zipfile/__init__.py	798	816	LZMADecompressor.decompress	decompress(self, dat
 Lib/zipfile/__init__.py	840	860	_check_compression	_check_compression(compression)	modelled	zf-methods	
 Lib/zipfile/__init__.py	863	878	_get_compressor	_get_compressor(compress_type, compresslevel=None)	modelled	zf-methods	
 Lib/zipfile/__init__.py	881	898	_get_decompressor	_get_decompressor(compress_type)	modelled	zf-methods	
-Lib/zipfile/__init__.py	902	908	_SharedFile.__init__	__init__(self, file, pos, close, lock, writing)	todo		awaiting re-review: zf-shared
+Lib/zipfile/__init__.py	902	908	_SharedFile.__init__	__init__(self, file, pos, close, lock, writing)	modelled	zf-shared	
 Lib/zipfile/__init__.py	910	911	_SharedFile.tell	tell(self)	modelled	zf-shared,zf-shared-alone	
 Lib/zipfile/__init__.py	913	924	_SharedFile.seek	seek(self, offset, whence=0)	modelled	zf-shared,zf-shared-alone	
 Lib/zipfile/__init__.py	926	935	_SharedFile.read	read(self, n=-1)	modelled	zf-shared,zf-shared-alone	
 Lib/zipfile/__init__.py	937	941	_SharedFile.close	close(self)	modelled	zf-shared	
-Lib/zipfile/__init__.py	945	947	_Tellable.__init__	__init__(self, fp)	todo		awaiting re-review: zf-tellable
+Lib/zipfile/__init__.py	945	947	_Tellable.__init__	__init__(self, fp)	modelled	zf-tellable	
 Lib/zipfile/__init__.py	949	952	_Tellable.write	write(self, data)	modelled	zf-tellable	
 Lib/zipfile/__init__.py	954	955	_Tellable.tell	tell(self)	modelled	zf-tellable	
 Lib/zipfile/__init__.py	957	958	_Tellable.flush	flush(self)	modelled	zf-tellable	
 Lib/zipfile/__init__.py	960	961	_Tellable.close	close(self)	modelled	zf-tellable	
-Lib/zipfile/__init__.py	978	1027	ZipExtFile.__init__	__init__(self, fileobj, mode, zipinfo, pwd=None, close_fileobj=False)	todo		awaiting re-review: zf-ext-object,zf-ext-stream
+Lib/zipfile/__init__.py	978	1027	ZipExtFile.__init__	__init__(self, fileobj, mode, zipinfo, pwd=None, close_fileobj=False)	modelled	zf-ext-object,zf-ext-stream	
 Lib/zipfile/__init__.py	1030	1039	ZipExtFile._init_decrypter	_init_decrypter(self)	modelled	zf-ext-object	
 Lib/zipfile/__init__.py	1041	1053	ZipExtFile.__repr__	__repr__(self)	modelled	zf-ext-object	
 Lib/zipfile/__init__.py	1055	1069	ZipExtFile.readline	readline(self, limit=-1)	modelled	zf-ext-read	
@@ -57,42 +57,42 @@ Lib/zipfile/__init__.py	1239	1244	ZipExtFile.close	close(self)	modelled	zf-ext-o
 Lib/zipfile/__init__.py	1246	1249	ZipExtFile.seekable	seekable(self)	modelled	zf-ext-object	
 Lib/zipfile/__init__.py	1251	1314	ZipExtFile.seek	seek(self, offset, whence=os.SEEK_SET)	modelled	zf-ext-seek,zf-ext-stream	
 Lib/zipfile/__init__.py	1316	1322	ZipExtFile.tell	tell(self)	modelled	zf-ext-seek,zf-ext-stream	
-Lib/zipfile/__init__.py	1326	1334	_ZipWriteFile.__init__	__init__(self, zf, zinfo, zip64)	todo		awaiting re-review: zf-write-file
+Lib/zipfile/__init__.py	1326	1334	_ZipWriteFile.__init__	__init__(self, zf, zinfo, zip64)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1337	1338	_ZipWriteFile._fileobj	_fileobj(self)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1341	1342	_ZipWriteFile.name	name(self)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1345	1346	_ZipWriteFile.mode	mode(self)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1348	1349	_ZipWriteFile.writable	writable(self)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1351	1368	_ZipWriteFile.write	write(self, data)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1370	1413	_ZipWriteFile.close	close(self)	modelled	zf-write-file	
-Lib/zipfile/__init__.py	1448	1542	ZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, compresslevel=None, *, strict_timestamps=True, metadata_encoding=None)	todo		awaiting re-review: zm-init
-Lib/zipfile/__init__.py	1544	1545	ZipFile.__enter__	__enter__(self)	todo		awaiting re-review: zm-small
-Lib/zipfile/__init__.py	1547	1548	ZipFile.__exit__	__exit__(self, type, value, traceback)	todo		awaiting re-review: zm-close
-Lib/zipfile/__init__.py	1550	1562	ZipFile.__repr__	__repr__(self)	todo		awaiting re-review: zm-small
-Lib/zipfile/__init__.py	1564	1640	ZipFile._RealGetContents	_RealGetContents(self)	todo		awaiting re-review: zm-contents
-Lib/zipfile/__init__.py	1642	1644	ZipFile.namelist	namelist(self)	todo		awaiting re-review: zm-small
-Lib/zipfile/__init__.py	1646	1649	ZipFile.infolist	infolist(self)	todo		awaiting re-review: zm-small
-Lib/zipfile/__init__.py	1651	1658	ZipFile.printdir	printdir(self, file=None)	todo		awaiting re-review: zm-small
-Lib/zipfile/__init__.py	1660	1674	ZipFile.testzip	testzip(self)	todo		awaiting re-review: zm-open
-Lib/zipfile/__init__.py	1676	1683	ZipFile.getinfo	getinfo(self, name)	todo		awaiting re-review: zm-small
-Lib/zipfile/__init__.py	1685	1692	ZipFile.setpassword	setpassword(self, pwd)	todo		awaiting re-review: zm-small
-Lib/zipfile/__init__.py	1695	1697	ZipFile.comment	comment(self)	todo		awaiting re-review: zm-small
-Lib/zipfile/__init__.py	1700	1710	ZipFile.comment	comment(self, comment)	todo		awaiting re-review: zm-small
-Lib/zipfile/__init__.py	1712	1716	ZipFile.read	read(self, name, pwd=None)	todo		awaiting re-review: zm-open
-Lib/zipfile/__init__.py	1718	1827	ZipFile.open	open(self, name, mode='r', pwd=None, *, force_zip64=False)	todo		awaiting re-review: zm-open,zm-law-one-writer
-Lib/zipfile/__init__.py	1829	1869	ZipFile._open_to_write	_open_to_write(self, zinfo, force_zip64=False)	todo		awaiting re-review: zm-writestr,zm-law-one-writer
-Lib/zipfile/__init__.py	1871	1883	ZipFile.extract	extract(self, member, path=None, pwd=None)	todo		awaiting re-review: zm-extract
-Lib/zipfile/__init__.py	1885	1901	ZipFile.extractall	extractall(self, path=None, members=None, pwd=None)	todo		awaiting re-review: zm-extract
-Lib/zipfile/__init__.py	1904	1916	ZipFile._sanitize_windows_name	_sanitize_windows_name(cls, arcname, pathsep)	todo		awaiting re-review: zm-extract
-Lib/zipfile/__init__.py	1918	1975	ZipFile._extract_member	_extract_member(self, member, targetpath, pwd)	todo		awaiting re-review: zm-extract
-Lib/zipfile/__init__.py	1977	1998	ZipFile._writecheck	_writecheck(self, zinfo)	todo		awaiting re-review: zm-writestr
-Lib/zipfile/__init__.py	2000	2031	ZipFile.write	write(self, filename, arcname=None, compress_type=None, compresslevel=None)	todo		awaiting re-review: zm-write,zm-law-one-writer
-Lib/zipfile/__init__.py	2033	2064	ZipFile.writestr	writestr(self, zinfo_or_arcname, data, compress_type=None, compresslevel=None)	todo		awaiting re-review: zm-writestr,zm-law-members,zm-law-one-writer
-Lib/zipfile/__init__.py	2066	2108	ZipFile.mkdir	mkdir(self, zinfo_or_directory_name, mode=511)	todo		awaiting re-review: zm-write,zm-law-one-writer
-Lib/zipfile/__init__.py	2110	2112	ZipFile.__del__	__del__(self)	todo		awaiting re-review: zm-close
-Lib/zipfile/__init__.py	2114	2134	ZipFile.close	close(self)	todo		awaiting re-review: zm-close,zm-law-one-writer
-Lib/zipfile/__init__.py	2136	2230	ZipFile._write_end_record	_write_end_record(self)	todo		awaiting re-review: zm-close
-Lib/zipfile/__init__.py	2232	2236	ZipFile._fpclose	_fpclose(self, fp)	todo		awaiting re-review: zm-close
-Lib/zipfile/__init__.py	2242	2246	PyZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, optimize=-1)	todo		awaiting re-review: zm-pyzip
-Lib/zipfile/__init__.py	2248	2326	PyZipFile.writepy	writepy(self, pathname, basename='', filterfunc=None)	todo		awaiting re-review: zm-pyzip
-Lib/zipfile/__init__.py	2328	2366	PyZipFile._get_code	_get_code(self, pathname, basename)	todo		awaiting re-review: zm-pyzip
-Lib/zipfile/__init__.py	2369	2436	main	main(args=None)	todo		awaiting re-review: zm-main
+Lib/zipfile/__init__.py	1448	1542	ZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, compresslevel=None, *, strict_timestamps=True, metadata_encoding=None)	modelled	zm-init	
+Lib/zipfile/__init__.py	1544	1545	ZipFile.__enter__	__enter__(self)	modelled	zm-small	
+Lib/zipfile/__init__.py	1547	1548	ZipFile.__exit__	__exit__(self, type, value, traceback)	modelled	zm-close	
+Lib/zipfile/__init__.py	1550	1562	ZipFile.__repr__	__repr__(self)	modelled	zm-small	
+Lib/zipfile/__init__.py	1564	1640	ZipFile._RealGetContents	_RealGetContents(self)	modelled	zm-contents	
+Lib/zipfile/__init__.py	1642	1644	ZipFile.namelist	namelist(self)	modelled	zm-small	
+Lib/zipfile/__init__.py	1646	1649	ZipFile.infolist	infolist(self)	modelled	zm-small	
+Lib/zipfile/__init__.py	1651	1658	ZipFile.printdir	printdir(self, file=None)	modelled	zm-small	
+Lib/zipfile/__init__.py	1660	1674	ZipFile.testzip	testzip(self)	modelled	zm-open	
+Lib/zipfile/__init__.py	1676	1683	ZipFile.getinfo	getinfo(self, name)	modelled	zm-small	
+Lib/zipfile/__init__.py	1685	1692	ZipFile.setpassword	setpassword(self, pwd)	modelled	zm-small	
+Lib/zipfile/__init__.py	1695	1697	ZipFile.comment	comment(self)	modelled	zm-small	
+Lib/zipfile/__init__.py	1700	1710	ZipFile.comment	comment(self, comment)	modelled	zm-small	
+Lib/zipfile/__init__.py	1712	1716	ZipFile.read	read(self, name, pwd=None)	modelled	zm-open	
+Lib/zipfile/__init__.py	1718	1827	ZipFile.open	open(self, name, mode='r', pwd=None, *, force_zip64=False)	modelled	zm-open,zm-law-one-writer	
+Lib/zipfile/__init__.py	1829	1869	ZipFile._open_to_write	_open_to_write(self, zinfo, force_zip64=False)	modelled	zm-writestr,zm-law-one-writer	
+Lib/zipfile/__init__.py	1871	1883	ZipFile.extract	extract(self, member, path=None, pwd=None)	modelled	zm-extract	
+Lib/zipfile/__init__.py	1885	1901	ZipFile.extractall	extractall(self, path=None, members=None, pwd=None)	modelled	zm-extract	
+Lib/zipfile/__init__.py	1904	1916	ZipFile._sanitize_windows_name	_sanitize_windows_name(cls, arcname, pathsep)	modelled	zm-extract	
+Lib/zipfile/__init__.py	1918	1975	ZipFile._extract_member	_extract_member(self, member, targetpath, pwd)	modelled	zm-extract	
+Lib/zipfile/__init__.py	1977	1998	ZipFile._writecheck	_writecheck(self, zinfo)	modelled	zm-writestr	
+Lib/zipfile/__init__.py	2000	2031	ZipFile.write	write(self, filename, arcname=None, compress_type=None, compresslevel=None)	modelled	zm-write,zm-law-one-writer	
+Lib/zipfile/__init__.py	2033	2064	ZipFile.writestr	writestr(self, zinfo_or_arcname, data, compress_type=None, compresslevel=None)	modelled	zm-writestr,zm-law-members,zm-law-one-writer	
+Lib/zipfile/__init__.py	2066	2108	ZipFile.mkdir	mkdir(self, zinfo_or_directory_name, mode=511)	modelled	zm-write,zm-law-one-writer	
+Lib/zipfile/__init__.py	2110	2112	ZipFile.__del__	__del__(self)	modelled	zm-close	
+Lib/zipfile/__init__.py	2114	2134	ZipFile.close	close(self)	modelled	zm-close,zm-law-one-writer	
+Lib/zipfile/__init__.py	2136	2230	ZipFile._write_end_record	_write_end_record(self)	modelled	zm-close	
+Lib/zipfile/__init__.py	2232	2236	ZipFile._fpclose	_fpclose(self, fp)	modelled	zm-close	
+Lib/zipfile/__init__.py	2242	2246	PyZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, optimize=-1)	modelled	zm-pyzip	
+Lib/zipfile/__init__.py	2248	2326	PyZipFile.writepy	writepy(self, pathname, basename='', filterfunc=None)	modelled	zm-pyzip	
+Lib/zipfile/__init__.py	2328	2366	PyZipFile._get_code	_get_code(self, pathname, basename)	modelled	zm-pyzip	
+Lib/zipfile/__init__.py	2369	2436	main	main(args=None)	modelled	zm-main	
