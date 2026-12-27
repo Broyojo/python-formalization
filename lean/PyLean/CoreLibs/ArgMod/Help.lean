@@ -340,11 +340,11 @@ def colorize (params : List (PStr × Val U)) : Nat → PStr → R U PStr
       | some (none, m) => do
         let x ← E.mod (37 :: s.take m) params
         .ok (x ++ (← colorize params n (s.drop m)))
+/-- What becomes of a value of the dict: `SUPPRESS` goes, and a value with a `__name__` becomes it. -/
+def keep (E : Env U) (v : Val U) : Option (Val U) := if isSup v then none else match v with | .str s => some (.str s) | v => some ((E.name v).getD v)
 /-- The dict for a help text, :717-727. -/
 def params (a : Act U) : R U (List (PStr × Val U)) := do
-  let p := (put (cs "prog") (.str F.prog) (E.vars a)).filterMap fun q => match q.2 with
-    | .str s => if s = SUPPRESS then none else some q
-    | v => some (q.1, (E.name v).getD v)
+  let p := (put (cs "prog") (.str F.prog) (E.vars a)).filterMap fun q => (keep E q.2).map (q.1, ·)
   match p.lookup (cs "choices") with
   | none | some .none => .ok p
   | some v =>
@@ -472,24 +472,34 @@ def addArgument (a : Act U) : FM U Unit :=
     let l ← below E F a
     setF fun s => { s with most := max s.most (l.foldl max k) }
     addItem (.action a)
-/-- `_Section.format_help`, :260-286, of the section `n`; `fuel` bounds the sections inside each other. -/
+/-- `add_arguments`, :331-333. -/
+def addArguments : List (Act U) → FM U Unit
+  | [] => pure ()
+  | a :: l => do
+    addArgument E F a
+    addArguments l
+/-- The text of an item, at the indent `ind`. -/
+def itemText (most : Int) (child : Int → Nat → R U PStr) (ind : Int) : Item U → R U PStr
+  | .usage u a g p => formatUsage E F ind u a g p
+  | .text t => formatText E F ind t
+  | .action a => formatAction E F most ind a
+  | .sec m => child ind m
+/-- `_Section.format_help`, :260-286, of the section `n` at the indent `ind` outside; `child` gives the text of a section in it. -/
+def sectionStep (secs : List (Sec U)) (most : Int) (child : Int → Nat → R U PStr) (ind : Int) (n : Nat) : R U PStr := do
+  let s := secs[n]?.getD {}
+  let inner := if s.parent.isSome then ind + F.inc else ind
+  let l ← s.items.mapM (itemText E F most child inner)
+  let body := joinParts l
+  if body = [] then .ok []
+  else
+    let head := match s.heading with
+      | none => []
+      | some h => if h = SUPPRESS then [] else spaces ind ++ F.t.heading ++ (h ++ cs ":") ++ F.t.reset ++ nl
+    .ok (joinParts [nl, head, body, nl])
+/-- The same for sections in sections; `fuel` bounds their depth. -/
 def sectionHelp (secs : List (Sec U)) (most : Int) : Nat → Int → Nat → R U PStr
-  | 0, _, _ => .error (.py "RecursionError" [])
-  | fuel + 1, ind, n => do
-    let s := secs[n]?.getD {}
-    let inner := if s.parent.isSome then ind + F.inc else ind
-    let l ← s.items.mapM fun i => match i with
-      | .usage u a g p => formatUsage E F inner u a g p
-      | .text t => formatText E F inner t
-      | .action a => formatAction E F most inner a
-      | .sec m => sectionHelp secs most fuel inner m
-    let body := joinParts l
-    if body = [] then .ok []
-    else
-      let head := match s.heading with
-        | none => []
-        | some h => if h = SUPPRESS then [] else spaces ind ++ F.t.heading ++ (h ++ cs ":") ++ F.t.reset ++ nl
-      .ok (joinParts [nl, head, body, nl])
+  | 0 => fun _ _ => .error (.py "RecursionError" [])
+  | fuel + 1 => sectionStep E F secs most (sectionHelp secs most fuel)
 /-- `\n\n\n+` becomes `\n\n`: a newline after two others goes. -/
 def breaks : Nat → PStr → PStr
   | _, [] => []
@@ -506,20 +516,41 @@ end
 structure Color (ω U : Type) where
   color : Bool := false
   file : Val U := .none
-  /-- `_cached_theme` with `_cached_decolor`: none for None; the theme of `_colorize` or the empty one, with `decolor` or `_identity`. -/
+  /-- `_cached_theme` with `_cached_decolor`: none for None; the theme and `decolor` of `_colorize`, or the empty theme and `_identity`. -/
   cache : Option Bool := none
   ext : ω
-def setColor {ω U : Type} (c : Bool) (f : Val U) (s : Color ω U) : Color ω U := { s with color := c, file := f, cache := none }
-/-- `_get_theme_and_decolor`: `can` is `can_colorize(file=file)`. -/
-def findTheme {ω U : Type} (can : Val U → Op ω U Bool) : XM (Exc U) (Color ω U) Unit := fun s =>
-  if s.color then match can s.file s.ext with
-    | (.ok b, e) => (.ok (), { s with cache := some b, ext := e })
-    | (.error x, e) => (.error x, { s with ext := e })
-  else (.ok (), { s with cache := some false })
+section
+variable {ω U : Type}
+abbrev CM (ω U α : Type) := XM (Exc U) (Color ω U) α
+def runC {α : Type} (x : Op ω U α) : CM ω U α := fun s => ((x s.ext).1, { s with ext := (x s.ext).2 })
+def setColor (c : Bool) (f : Val U) : CM ω U Unit := fun s => (.ok (), { s with color := c, file := f, cache := none })
+def setCache (b : Bool) : CM ω U Unit := fun s => (.ok (), { s with cache := some b })
+/-- `_get_theme_and_decolor`: `can` is `can_colorize(file=file)`, `get` is `get_theme(force_color=True).argparse`. -/
+def findTheme (can : Val U → Op ω U Bool) (get : Op ω U Unit) : CM ω U Unit := do
+  let s ← (fun s => (.ok s, s) : CM ω U (Color ω U))
+  if s.color then
+    if ← runC (can s.file) then do
+      runC get
+      setCache true
+    else setCache false
+  else setCache false
 /-- `_theme` and `_decolor`. -/
-def themeOf {ω U : Type} (can : Val U → Op ω U Bool) : XM (Exc U) (Color ω U) Bool := fun s => match s.cache with
-  | some b => (.ok b, s)
-  | none => match findTheme can s with
-    | (.ok _, s) => (.ok (s.cache.getD false), s)
-    | (.error e, s) => (.error e, s)
+def themeOf (can : Val U → Op ω U Bool) (get : Op ω U Unit) : CM ω U Bool := do
+  let s ← (fun s => (.ok s, s) : CM ω U (Color ω U))
+  match s.cache with
+  | some b => pure b
+  | none => do
+    findTheme can get
+    let s ← (fun s => (.ok s, s) : CM ω U (Color ω U))
+    pure (s.cache.getD false)
+/-- `HelpFormatter.__init__`, :180-209: `term` is `shutil.get_terminal_size().columns`. -/
+def init (term : Op ω U Int) (inc maxHelp : Int) (width : Option Int) : CM ω U ((Int × Int) × FSt U) := do
+  let w ← (match width with
+    | some w => pure (widths inc maxHelp (some w) 0)
+    | none => do
+      let c ← runC term
+      pure (widths inc maxHelp none c))
+  setColor false .none
+  pure (w, {})
+end
 end PyLean.CoreLibs.ArgMod.Help
