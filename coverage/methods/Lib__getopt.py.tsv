@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
-Lib/getopt.py	39	42	GetoptError.__init__	__init__(self, msg, opt='')	todo		awaiting re-review: getopt-error-init
+Lib/getopt.py	39	42	GetoptError.__init__	__init__(self, msg, opt='')	modelled	getopt-error-init	
 Lib/getopt.py	44	45	GetoptError.__str__	__str__(self)	excluded		trivial: returns the field msg
-Lib/getopt.py	49	92	getopt	getopt(args, shortopts, longopts=[])	todo		awaiting re-review: getopt-getopt,getopt-reads-syntax,getopt-modes
-Lib/getopt.py	94	153	gnu_getopt	gnu_getopt(args, shortopts, longopts=[])	todo		awaiting re-review: getopt-gnu-getopt,getopt-reads-syntax,getopt-modes
-Lib/getopt.py	155	172	do_longs	do_longs(opts, opt, longopts, args)	todo		awaiting re-review: getopt-do-longs
-Lib/getopt.py	177	202	long_has_args	long_has_args(opt, longopts)	todo		awaiting re-review: getopt-long-has-args,getopt-abbreviations
-Lib/getopt.py	204	218	do_shorts	do_shorts(opts, optstring, shortopts, args)	todo		awaiting re-review: getopt-do-shorts
-Lib/getopt.py	220	228	short_has_arg	short_has_arg(opt, shortopts)	todo		awaiting re-review: getopt-short-has-arg
+Lib/getopt.py	49	92	getopt	getopt(args, shortopts, longopts=[])	modelled	getopt-getopt,getopt-reads-syntax,getopt-modes	
+Lib/getopt.py	94	153	gnu_getopt	gnu_getopt(args, shortopts, longopts=[])	modelled	getopt-gnu-getopt,getopt-reads-syntax,getopt-modes	
+Lib/getopt.py	155	172	do_longs	do_longs(opts, opt, longopts, args)	modelled	getopt-do-longs	
+Lib/getopt.py	177	202	long_has_args	long_has_args(opt, longopts)	modelled	getopt-long-has-args,getopt-abbreviations	
+Lib/getopt.py	204	218	do_shorts	do_shorts(opts, optstring, shortopts, args)	modelled	getopt-do-shorts	
+Lib/getopt.py	220	228	short_has_arg	short_has_arg(opt, shortopts)	modelled	getopt-short-has-arg	

@@ -56,7 +56,7 @@ def randbelow (fuel : Nat) : Arg ω → EM σ (Arg ω)
   | .int n => if n ≤ 0 then raise positiveErr else draw W n.toNat (bitLength n.toNat) fuel
   | .obj o => do if ← W.le0 o then raise positiveErr else W.below o
 
-/-- `if nbytes is None: nbytes = DEFAULT_ENTROPY`, :42-44. -/
+/-- `if nbytes is None: nbytes = DEFAULT_ENTROPY`, :43-44. -/
 def asked : Arg ω → Arg ω
   | .none => .int 32
   | n => n

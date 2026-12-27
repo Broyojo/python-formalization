@@ -48,7 +48,7 @@ def islnk (mode : V) : EM σ V := do W.eq (← ifmt W mode) iflnk
 /-- :74-76. -/
 def issock (mode : V) : EM σ V := do W.eq (← ifmt W mode) ifsock
 
-/-- `_filemode_table`, :133-161. -/
+/-- `_filemode_table`, :134-162. -/
 def table : List (List (Nat × Char)) := [
   [(iflnk, 'l'), (ifsock, 's'), (ifreg, '-'), (ifblk, 'b'), (ifdir, 'd'), (ifchr, 'c'), (ififo, 'p')],
   [(0o0400, 'r')], [(0o0200, 'w')], [(0o0100 ||| 0o4000, 's'), (0o4000, 'S'), (0o0100, 'x')],

@@ -3,7 +3,7 @@ import PyLean.CoreLibs.Cli.Getopt
 /-!
 Lib/getopt.py, CPython 3.15.2, in full: short and long options, optional arguments, abbreviations and `gnu_getopt`.
 
-`shortHasArg`, `HasArg` and `beforeEq` are those of `Cli/Getopt.lean`, which has `getopt` without long options on strings; `Bridge.lean` proves
+`shortHasArg`, `HasArg` and `beforeEq` are those of `Cli/Getopt.lean`, which has `getopt` without long options on strings; `Bridge` in `Law.lean` proves
 that the two agree there. Items of `args` and of `longopts` are strings or any other objects `ω`, whose behaviour is `Behave`.
 
 Scope limits: `shortopts` is a string, `args` a list or tuple, and no message catalogue is installed, so `gettext` returns its argument. An
@@ -142,13 +142,13 @@ inductive Longs (ω : Type) where
   | one (s : PStr)
   | many (l : Except PyExc (List (Item ω)))
 
-/-- :74-77 and :112-115. -/
+/-- :79-82 and :111-114. -/
 def Longs.list : Longs ω → Except Err (List (Item ω))
   | .one s => .ok [.str s]
   | .many (.ok l) => .ok l
   | .many (.error e) => .error (.py e)
 
-/-- The loop of `getopt`, :78-90. `fuel` bounds the passes; each takes an item. -/
+/-- The loop of `getopt`, :83-90. `fuel` bounds the passes; each takes an item. -/
 def loop (shortopts : PStr) (longopts : List (Item ω)) : Nat → List (Got ω) → List (Item ω) → Res ω
   | 0, _, _ => .error (.py .modelFuel)
   | _ + 1, opts, [] => .ok (opts, [])
@@ -176,17 +176,17 @@ inductive Mode where
   | order | first | mixed
   deriving DecidableEq
 
-/-- :117-130; `posix` is the truth of `os.environ.get("POSIXLY_CORRECT")`. -/
+/-- :116-128; `posix` is the truth of `os.environ.get("POSIXLY_CORRECT")`. -/
 def modeOf (posix : Bool) : PStr → PStr × Mode
   | 45 :: s => (s, .order)
   | 43 :: s => (s, .first)
   | s => (s, if posix then .first else .mixed)
 
-/-- :137-139 and :143-145. -/
+/-- :136-138 and :141-143. -/
 def flush (m : Mode) (opts : List (Got ω)) (prog : List (Item ω)) : List (Got ω) × List (Item ω) :=
   if m = .order ∧ prog ≠ [] then (opts ++ [.args prog], []) else (opts, prog)
 
-/-- The loop of `gnu_getopt`, :132-153. -/
+/-- The loop of `gnu_getopt`, :130-153. -/
 def gnuLoop (m : Mode) (shortopts : PStr) (longopts : List (Item ω)) : Nat → List (Got ω) → List (Item ω) → List (Item ω) → Res ω
   | 0, _, _, _ => .error (.py .modelFuel)
   | _ + 1, opts, prog, [] => .ok (opts, prog)

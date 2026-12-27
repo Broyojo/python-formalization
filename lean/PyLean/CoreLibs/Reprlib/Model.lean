@@ -123,7 +123,7 @@ def indentErr (n : Int) : PyExc := .valueError ("Repr.indent cannot be negative 
 def ofStr (s : Str) : String := String.ofList (s.map Char.ofNat)
 def indentTypeErr (t : Str) : PyExc := .typeError ("Repr.indent must be a str, int or None, not " ++ ofStr t)
 
-/-- The end of `_join`, :103-111, for an indent that is a str. -/
+/-- The end of `_join`, :104-111, for an indent that is a str. -/
 def joinWith (ind : Str) (pieces : List Str) (level maxlevel : Int) : Str :=
   let sep := str ",\n" ++ (List.replicate (maxlevel - level + 1).toNat ind).flatten
   let s := join sep ([[]] ++ pieces ++ [[]])
@@ -212,7 +212,7 @@ def frozensetM (x : O) (level : Int) : EM σ Str := do
 /-- :153-154. -/
 def dequeM (x : O) (level : Int) : EM σ Str := do let m ← get (W.lim .deque); iterableM W x level (str "deque([") (str "])") m []
 
-/-- One item of a dict, :164-167. -/
+/-- One item of a dict, :165-168. -/
 def pair (x : O) (level : Int) (key : O) : EM σ Str := do
   let k ← W.repr1 key (level - 1)
   let v ← W.getitem x key
@@ -302,7 +302,7 @@ abbrev Keys := List (Nat × Nat)
 section
 variable {σ O V α : Type}
 
-/-- `wrapper`, :13-23. The user function may do anything to the state; it can reach the keys only through `wrapper`, which this does not use. -/
+/-- `wrapper`, :13-24. The user function may do anything to the state; it can reach the keys only through `wrapper`, which this does not use. -/
 def wrapper (ident : σ → Nat) (id : O → Nat) (fill : α) (user : O → EM (σ × Keys) α) (self : O) : EM (σ × Keys) α := fun s =>
   let key := (id self, ident s.1)
   if key ∈ s.2 then (.ok fill, s)
@@ -310,7 +310,7 @@ def wrapper (ident : σ → Nat) (id : O → Nat) (fill : α) (user : O → EM (
     match user self (s.1, key :: s.2) with
     | (r, s) => (r, s.1, s.2.filter (· ≠ key))
 
-/-- What `decorating_function` does to the wrapper, :25-32: `attr name d` is `getattr(user_function, name[, d])`, `set` sets an attribute of
+/-- What `decorating_function` does to the wrapper, :26-33: `attr name d` is `getattr(user_function, name[, d])`, `set` sets an attribute of
 the wrapper; `none`, `empty` and `user` are None, `()` and the user function. -/
 def decorate (attr : String → Option V → EM σ V) (set : String → V → EM σ Unit) (none empty user : V) : EM σ Unit := do
   let v ← attr "__module__" Option.none; set "__module__" v

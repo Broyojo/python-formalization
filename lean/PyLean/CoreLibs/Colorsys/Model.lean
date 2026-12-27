@@ -94,7 +94,7 @@ def best (c : Cmp) : EM σ V := do
   let m ← (do if ← W.cmp c g r then pure g else pure r : EM σ V)
   if ← W.cmp c b m then pure b else pure m
 
-/-- The hue, :87-96 and :132-142. -/
+/-- The hue, :90-96 and :136-142. -/
 def hue (maxc rc gc bc : V) : EM σ V := do
   let h ← (do
     if ← W.cmp .eq r maxc then ev W (.v bc - .v gc)
@@ -157,7 +157,7 @@ def rgbToHsv : EM σ (V × V × V) := do
     let h ← hue W r g maxc rc gc bc
     pure (h, s, maxc)
 
-/-- The six cases, :153-164. -/
+/-- The six cases, :153-165. -/
 def sector (i : Int) (v p q t : V) : V × V × V :=
   if i = 0 then (v, t, p)
   else if i = 1 then (q, v, p)

@@ -119,7 +119,7 @@ def lessC (tp : Nat) (compare : Option Nat) (litem a b : Obj) : EM σ (Bool × O
     let res ← ltE W.toWorld a b
     pure (res, compare)
 
-/-- `while (lo < hi)`, :73-137 and :253-317; `keyedE` calls `key` if it is not `None`, :86-92 and :266-272. A pass makes `hi - lo` smaller, so that many are enough. -/
+/-- `while (lo < hi)`, :74-138 and :254-318; `keyedE` calls `key` if it is not `None`, :86-92 and :266-272. A pass makes `hi - lo` smaller, so that many are enough. -/
 def loopC (d : Side) (list item key : Obj) (sqItem tp : Nat) : Nat → Option Nat → Int → Int → EM σ Int
   | 0, _, lo, hi => if lo < hi then raise .modelFuel else pure lo
   | n + 1, compare, lo, hi =>
@@ -147,7 +147,7 @@ def bisectC (d : Side) (a x lo hi key : Obj) : EM σ Obj := do
   let i ← internal W d a x lo hi key
   pure (.int i)
 
-/-- The insertion, :217-227 and :399-409: `PyList_Insert` for an exact list, else `_PyObject_CallMethod` with `insert`, which
+/-- The insertion, :217-227 and :399-408: `PyList_Insert` for an exact list, else `_PyObject_CallMethod` with `insert`, which
 tests that it can be called (`callmethod`, Objects/call.c). -/
 def insertC (a : Obj) (index : Int) (x : Obj) : EM σ Unit := do
   if ← look (W.isList a) then W.listInsert a index x

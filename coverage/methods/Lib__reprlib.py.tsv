@@ -1,18 +1,18 @@
 file	line	endline	name	signature	status	entry	note
-Lib/reprlib.py	9	36	recursive_repr	recursive_repr(fillvalue='...')	todo		awaiting re-review: reprlib-recursive-repr,reprlib-guard-law
-Lib/reprlib.py	51	68	Repr.__init__	__init__(self, *, maxlevel=6, maxtuple=6, maxlist=6, maxarray=5, maxdict=4, maxset=6, maxfrozenset=6, maxdeque=6, maxstring=30, maxlong=40, maxother=30, fillvalue='...', indent=None)	todo		awaiting re-review: reprlib-init
-Lib/reprlib.py	70	71	Repr.repr	repr(self, x)	todo		awaiting re-review: reprlib-repr
-Lib/reprlib.py	73	91	Repr.repr1	repr1(self, x, level)	todo		awaiting re-review: reprlib-repr1
-Lib/reprlib.py	93	111	Repr._join	_join(self, pieces, level)	todo		awaiting re-review: reprlib-join,reprlib-indent-law
-Lib/reprlib.py	113	126	Repr._repr_iterable	_repr_iterable(self, x, level, left, right, maxiter, trail='')	todo		awaiting re-review: reprlib-iterable,reprlib-container-law
-Lib/reprlib.py	128	129	Repr.repr_tuple	repr_tuple(self, x, level)	todo		awaiting re-review: reprlib-tuple
-Lib/reprlib.py	131	132	Repr.repr_list	repr_list(self, x, level)	todo		awaiting re-review: reprlib-list
-Lib/reprlib.py	134	138	Repr.repr_array	repr_array(self, x, level)	todo		awaiting re-review: reprlib-array
-Lib/reprlib.py	140	144	Repr.repr_set	repr_set(self, x, level)	todo		awaiting re-review: reprlib-set
-Lib/reprlib.py	146	151	Repr.repr_frozenset	repr_frozenset(self, x, level)	todo		awaiting re-review: reprlib-frozenset
-Lib/reprlib.py	153	154	Repr.repr_deque	repr_deque(self, x, level)	todo		awaiting re-review: reprlib-deque
-Lib/reprlib.py	156	172	Repr.repr_dict	repr_dict(self, x, level)	todo		awaiting re-review: reprlib-dict
-Lib/reprlib.py	174	181	Repr.repr_str	repr_str(self, x, level)	todo		awaiting re-review: reprlib-str,reprlib-length-law
-Lib/reprlib.py	183	204	Repr.repr_int	repr_int(self, x, level)	todo		awaiting re-review: reprlib-int,reprlib-length-law
-Lib/reprlib.py	206	217	Repr.repr_instance	repr_instance(self, x, level)	todo		awaiting re-review: reprlib-instance,reprlib-length-law
-Lib/reprlib.py	220	227	_possibly_sorted	_possibly_sorted(x)	todo		awaiting re-review: reprlib-possibly-sorted
+Lib/reprlib.py	9	36	recursive_repr	recursive_repr(fillvalue='...')	todo		withdrawn: reprlib-recursive-repr: the row has two separate pieces, the wrapper (IsWrap) and the attributes that are set on it (IsDec), but nothing about what the functions return. `decorate` (Reprlib/Model.lean) returns Unit, so neither the proposition nor the English says that decorating_function returns the wrapper (Lib/reprlib.py:34), that recursive_repr returns decorating_function (:36), or that each decoration makes its own new, empty repr_running (:13); a decorator that returns user_function or None, or one set shared by all decorated functions, satisfies RecursiveRow. Needed: one model of recursive_repr(fillvalue)(user_function) whose result is the wrapper, over a new empty set and with these attributes, or the first exception; and those two wrong functions refuted. The guard, the finally and the order and defaults of the attributes are right, and reprlib-guard-law can stay
+Lib/reprlib.py	51	68	Repr.__init__	__init__(self, *, maxlevel=6, maxtuple=6, maxlist=6, maxarray=5, maxdict=4, maxset=6, maxfrozenset=6, maxdeque=6, maxstring=30, maxlong=40, maxother=30, fillvalue='...', indent=None)	modelled	reprlib-init	
+Lib/reprlib.py	70	71	Repr.repr	repr(self, x)	modelled	reprlib-repr	
+Lib/reprlib.py	73	91	Repr.repr1	repr1(self, x, level)	modelled	reprlib-repr1	
+Lib/reprlib.py	93	111	Repr._join	_join(self, pieces, level)	modelled	reprlib-join,reprlib-indent-law	
+Lib/reprlib.py	113	126	Repr._repr_iterable	_repr_iterable(self, x, level, left, right, maxiter, trail='')	modelled	reprlib-iterable,reprlib-container-law	
+Lib/reprlib.py	128	129	Repr.repr_tuple	repr_tuple(self, x, level)	modelled	reprlib-tuple	
+Lib/reprlib.py	131	132	Repr.repr_list	repr_list(self, x, level)	modelled	reprlib-list	
+Lib/reprlib.py	134	138	Repr.repr_array	repr_array(self, x, level)	modelled	reprlib-array	
+Lib/reprlib.py	140	144	Repr.repr_set	repr_set(self, x, level)	modelled	reprlib-set	
+Lib/reprlib.py	146	151	Repr.repr_frozenset	repr_frozenset(self, x, level)	modelled	reprlib-frozenset	
+Lib/reprlib.py	153	154	Repr.repr_deque	repr_deque(self, x, level)	modelled	reprlib-deque	
+Lib/reprlib.py	156	172	Repr.repr_dict	repr_dict(self, x, level)	modelled	reprlib-dict	
+Lib/reprlib.py	174	181	Repr.repr_str	repr_str(self, x, level)	modelled	reprlib-str,reprlib-length-law	
+Lib/reprlib.py	183	204	Repr.repr_int	repr_int(self, x, level)	modelled	reprlib-int,reprlib-length-law	
+Lib/reprlib.py	206	217	Repr.repr_instance	repr_instance(self, x, level)	modelled	reprlib-instance,reprlib-length-law	
+Lib/reprlib.py	220	227	_possibly_sorted	_possibly_sorted(x)	modelled	reprlib-possibly-sorted	

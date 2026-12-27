@@ -29,18 +29,18 @@ def entries : List Entry := [
   { id := "stat-filemode", pyFile := "Lib/stat.py"
     pyFns := ["filemode"]
     statement := "For any object: the text of ten characters. The first is that of the first type in the order l s - b d c p for which the truth of `(mode & 0o170000) == code` holds, both operations being done anew for each type, and '?' if there is none. Each of the nine others is that of the first of its alternatives (r; w; both x and the special bit, the special bit, x) for which the truth of `(mode & bit) == bit` holds, or '-'. The first exception ends the call. Exact; four wrong functions are refuted."
-    source := "Lib/stat.py:133-183", status := .proven
+    source := "Lib/stat.py:134-183", status := .proven
     prop := ``FilemodeRow, thm := some ``filemodeRow_proven
     notes := "The text is modelled as the list of its characters. " ++ limits },
   { id := "stat-int-law", pyFile := "Lib/stat.py"
     pyFns := ["S_IMODE", "S_IFMT", "S_ISDIR", "S_ISCHR", "S_ISBLK", "S_ISREG", "S_ISFIFO", "S_ISLNK", "S_ISSOCK", "filemode"]
     statement := "For every int n, negative and huge ones too: S_IMODE(n) is n % 4096 and S_IFMT(n) is n % 65536 - n % 4096; each type test is a bool, True just if n // 4096 % 16 is its number, so at most one is. filemode(n) against them: its first letter is d, c, b, -, p, l or s just if the test of that name is True, and ? just if none is; its nine other letters, read as r = 4, w = 2, x = 1 in each three, with s and t for x and the special bit and S and T for that bit alone, give S_IMODE(n) back."
-    source := "Lib/stat.py:21-76,133-183; docs: stat.filemode", status := .proven
+    source := "Lib/stat.py:21-76,134-183; docs: stat.filemode", status := .proven
     prop := ``IntLaw, thm := some ``intLaw_proven, notes := limits },
   { id := "stat-twins", pyFile := "Lib/stat.py"
     pyFns := ["S_IMODE", "S_IFMT", "S_ISDIR", "S_ISCHR", "S_ISBLK", "S_ISREG", "S_ISFIFO", "S_ISLNK", "S_ISSOCK", "filemode"]
     statement := "Against Modules/_stat.c with a mode_t of w bits, 16 to 64: for 0 <= n < 2**w each of the ten C functions gives what the Python one gives, though filetype and fileperm are written in another way; for every other int each C function is OverflowError, where Python's filemode gives a text."
-    source := "Lib/stat.py:21-76,133-183; Modules/_stat.c:292-465", status := .proven
+    source := "Lib/stat.py:21-76,134-183; Modules/_stat.c:292-465", status := .proven
     prop := ``Twins, thm := some ``twins_proven
     notes := "On a platform without doors, event ports and whiteouts, as Linux; macOS defines S_IFWHT, so there C's filemode(0o160000) begins with 'w' and Python's with '?'. unsigned long is 64 bits wide. " ++ limits }
 ]

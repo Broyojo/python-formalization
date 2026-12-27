@@ -1,0 +1,13 @@
+file	line	name	verdict	mirror	property	settled	reason
+Modules/_bisectmodule.c	25	get_bisect_state	FAITHFUL	-	-	-	no-behaviour applies: it returns the module state and nothing of it is visible.
+Modules/_bisectmodule.c	33	get_sq_item	FAITHFUL	yes	yes	yes	getSqItem (CBisect/Model.lean) follows :33-50; SlotRow is exact. Another text, the two texts swapped and a dict let through each fail.
+Modules/_bisectmodule.c	53	internal_bisect_right	FAITHFUL	yes	yes	yes	internal at .right follows :53-145: hi=-1, the slot needed for an empty range too, type and tp_richcompare of item read once, the item's type tested after key, True/False/NotImplemented/any object by its truth, each exception. InternalRow is exact. No fast path, the type of the item not looked at, NotImplemented counted as false, hi=-1 as a number, an empty range answered without the slot and the other side each fail.
+Modules/_bisectmodule.c	170	_bisect_bisect_right_impl	FAITHFUL	yes	yes	yes	bisectC at .right follows :170-175 with the clinic conversions of lo and hi in order; BisectRow is exact. hi converted first, a negative lo clamped, Lib/bisect.py's own version and the other side each fail.
+Modules/_bisectmodule.c	198	_bisect_insort_right_impl	FAITHFUL	yes	yes	yes	insortC at .right follows :198-230, key(x) first and the exact list tested only at the insertion; InsortRow is exact. key before the conversions, the key inserted, insert not called and the other side each fail.
+Modules/_bisectmodule.c	233	internal_bisect_left	FAITHFUL	yes	yes	yes	internal at .left follows :233-325 as at .right, with the operands the other way round; InternalRow is exact and the same six wrong functions fail.
+Modules/_bisectmodule.c	351	_bisect_bisect_left_impl	FAITHFUL	yes	yes	yes	bisectC at .left follows :351-356; BisectRow is exact. hi converted first, a negative lo clamped, Lib/bisect.py's own version and the other side each fail.
+Modules/_bisectmodule.c	380	_bisect_insort_left_impl	FAITHFUL	yes	yes	yes	insortC at .left follows :380-411; InsortRow is exact. key before the conversions, the key inserted, insert not called and the other side each fail.
+Modules/_bisectmodule.c	430	bisect_clear	FAITHFUL	-	-	-	no-behaviour applies: it only drops a reference to an interned str.
+Modules/_bisectmodule.c	438	bisect_free	FAITHFUL	-	-	-	no-behaviour applies: it only calls bisect_clear.
+Modules/_bisectmodule.c	444	bisect_modexec	FAITHFUL	-	-	-	internal-bootstrap applies: it interns a name when the module is loaded.
+Modules/_bisectmodule.c	474	PyInit__bisect	FAITHFUL	-	-	-	internal-bootstrap applies: it returns the module definition.

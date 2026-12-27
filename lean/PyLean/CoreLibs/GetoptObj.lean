@@ -8,7 +8,7 @@ namespace PyLean.CoreLibs.GetoptObj
 open PyLean.Registry
 
 private def limits : String :=
-  "Items of args and longopts are strings or any other objects; a test on such an object may raise. Scope limits: args is a list or tuple and shortopts a string, as documented; an object that is no string has no side effects when it is looked at and does not pass for an option; no message catalogue is installed, so gettext returns its argument. difftest/corelibs_getopt_diff.py."
+  "Items of args and longopts are strings or any other objects; a test on such an object may raise. Scope limits: args is a list or tuple and shortopts a string, as documented; an object that is no string has no side effects when it is looked at and does not pass for an option; no message catalogue is installed, so gettext returns its argument; the options are modelled as the value returned, not what the list opts that a caller passes to do_shorts or do_longs holds after an exception. difftest/corelibs_getopt_diff.py."
 
 def entries : List Entry := [
   { id := "getopt-error-init", pyFile := "Lib/getopt.py"

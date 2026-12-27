@@ -1,0 +1,14 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/stat.py	21	S_IMODE	FAITHFUL	yes	yes	yes	imode follows :25; ImodeRow is exact. 0o777, the mode itself and the type bits each fail.
+Lib/stat.py	27	S_IFMT	FAITHFUL	yes	yes	yes	ifmt follows :31; IfmtRow is exact. 0o70000, the mode itself and the permission bits each fail.
+Lib/stat.py	50	S_ISDIR	FAITHFUL	yes	yes	yes	TestRow (StatLib/Law.lean) pins it with its own code 0o040000, over any objects, the result of == returned as it is. mode & code == code, mode == code, another code and the masked mode each fail.
+Lib/stat.py	54	S_ISCHR	FAITHFUL	yes	yes	yes	TestRow (StatLib/Law.lean) pins it with its own code 0o020000, over any objects, the result of == returned as it is. mode & code == code, mode == code, another code and the masked mode each fail.
+Lib/stat.py	58	S_ISBLK	FAITHFUL	yes	yes	yes	TestRow (StatLib/Law.lean) pins it with its own code 0o060000, over any objects, the result of == returned as it is. mode & code == code, mode == code, another code and the masked mode each fail.
+Lib/stat.py	62	S_ISREG	FAITHFUL	yes	yes	yes	TestRow (StatLib/Law.lean) pins it with its own code 0o100000, over any objects, the result of == returned as it is. mode & code == code, mode == code, another code and the masked mode each fail.
+Lib/stat.py	66	S_ISFIFO	FAITHFUL	yes	yes	yes	TestRow (StatLib/Law.lean) pins it with its own code 0o010000, over any objects, the result of == returned as it is. mode & code == code, mode == code, another code and the masked mode each fail.
+Lib/stat.py	70	S_ISLNK	FAITHFUL	yes	yes	yes	TestRow (StatLib/Law.lean) pins it with its own code 0o120000, over any objects, the result of == returned as it is. mode & code == code, mode == code, another code and the masked mode each fail.
+Lib/stat.py	74	S_ISSOCK	FAITHFUL	yes	yes	yes	TestRow (StatLib/Law.lean) pins it with its own code 0o140000, over any objects, the result of == returned as it is. mode & code == code, mode == code, another code and the masked mode each fail.
+Lib/stat.py	78	S_ISDOOR	FAITHFUL	-	-	-	trivial applies as the project uses it (as for Hashable.__hash__): the body is the constant `return False`, no branch, nothing to prove (a constant, not literally "one field").
+Lib/stat.py	82	S_ISPORT	FAITHFUL	-	-	-	trivial applies as the project uses it (as for Hashable.__hash__): the body is the constant `return False`, no branch, nothing to prove (a constant, not literally "one field").
+Lib/stat.py	86	S_ISWHT	FAITHFUL	-	-	-	trivial applies as the project uses it (as for Hashable.__hash__): the body is the constant `return False`, no branch, nothing to prove (a constant, not literally "one field").
+Lib/stat.py	164	filemode	FAITHFUL	yes	yes	yes	filemode follows :134-183, S_IFMT anew for each type; FilemodeRow is exact. Types tested by bits, no S and T, x before the special bits and '-' for an unknown type each fail; stat-int-law reads the mode back from the text.

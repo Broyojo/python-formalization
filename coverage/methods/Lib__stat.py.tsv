@@ -1,14 +1,14 @@
 file	line	endline	name	signature	status	entry	note
-Lib/stat.py	21	25	S_IMODE	S_IMODE(mode)	todo		awaiting re-review: stat-imode,stat-int-law,stat-twins
-Lib/stat.py	27	31	S_IFMT	S_IFMT(mode)	todo		awaiting re-review: stat-ifmt,stat-int-law,stat-twins
-Lib/stat.py	50	52	S_ISDIR	S_ISDIR(mode)	todo		awaiting re-review: stat-tests,stat-int-law,stat-twins
-Lib/stat.py	54	56	S_ISCHR	S_ISCHR(mode)	todo		awaiting re-review: stat-tests,stat-int-law,stat-twins
-Lib/stat.py	58	60	S_ISBLK	S_ISBLK(mode)	todo		awaiting re-review: stat-tests,stat-int-law,stat-twins
-Lib/stat.py	62	64	S_ISREG	S_ISREG(mode)	todo		awaiting re-review: stat-tests,stat-int-law,stat-twins
-Lib/stat.py	66	68	S_ISFIFO	S_ISFIFO(mode)	todo		awaiting re-review: stat-tests,stat-int-law,stat-twins
-Lib/stat.py	70	72	S_ISLNK	S_ISLNK(mode)	todo		awaiting re-review: stat-tests,stat-int-law,stat-twins
-Lib/stat.py	74	76	S_ISSOCK	S_ISSOCK(mode)	todo		awaiting re-review: stat-tests,stat-int-law,stat-twins
+Lib/stat.py	21	25	S_IMODE	S_IMODE(mode)	modelled	stat-imode,stat-int-law,stat-twins	
+Lib/stat.py	27	31	S_IFMT	S_IFMT(mode)	modelled	stat-ifmt,stat-int-law,stat-twins	
+Lib/stat.py	50	52	S_ISDIR	S_ISDIR(mode)	modelled	stat-tests,stat-int-law,stat-twins	
+Lib/stat.py	54	56	S_ISCHR	S_ISCHR(mode)	modelled	stat-tests,stat-int-law,stat-twins	
+Lib/stat.py	58	60	S_ISBLK	S_ISBLK(mode)	modelled	stat-tests,stat-int-law,stat-twins	
+Lib/stat.py	62	64	S_ISREG	S_ISREG(mode)	modelled	stat-tests,stat-int-law,stat-twins	
+Lib/stat.py	66	68	S_ISFIFO	S_ISFIFO(mode)	modelled	stat-tests,stat-int-law,stat-twins	
+Lib/stat.py	70	72	S_ISLNK	S_ISLNK(mode)	modelled	stat-tests,stat-int-law,stat-twins	
+Lib/stat.py	74	76	S_ISSOCK	S_ISSOCK(mode)	modelled	stat-tests,stat-int-law,stat-twins	
 Lib/stat.py	78	80	S_ISDOOR	S_ISDOOR(mode)	excluded		trivial: returns the constant False, without a branch or a look at the argument
 Lib/stat.py	82	84	S_ISPORT	S_ISPORT(mode)	excluded		trivial: returns the constant False, without a branch or a look at the argument
 Lib/stat.py	86	88	S_ISWHT	S_ISWHT(mode)	excluded		trivial: returns the constant False, without a branch or a look at the argument
-Lib/stat.py	164	183	filemode	filemode(mode)	todo		awaiting re-review: stat-filemode,stat-int-law,stat-twins
+Lib/stat.py	164	183	filemode	filemode(mode)	modelled	stat-filemode,stat-int-law,stat-twins	

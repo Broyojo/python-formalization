@@ -1,0 +1,8 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/colorsys.py	40	rgb_to_yiq	FAITHFUL	yes	yes	yes	rgbToYiq (Colorsys/Model.lean) follows :40-44 operation by operation over fallible objects; YiqRow is exact. i and q swapped, r and b swapped and a clamped result each fail.
+Lib/colorsys.py	46	yiq_to_rgb	FAITHFUL	yes	yes	yes	yiqToRgb follows :46-67, the six tests in order after all sums; RgbRow is exact. No clamp, only the lower clamp and i and q swapped each fail; colorsys-ranges bounds its floats.
+Lib/colorsys.py	75	rgb_to_hls	FAITHFUL	yes	yes	yes	rgbToHls follows :75-97, max and min by comparisons and the divisor 2.0-maxc-minc; HlsRow is exact. The divisor 2.0-sumc, C's fmod and the order h, s, l each fail.
+Lib/colorsys.py	99	hls_to_rgb	FAITHFUL	yes	yes	yes	hlsToRgb follows :99-107; FromHlsRow is exact. The arguments in the order h, s, l, no thirds and b, g, r each fail; the range law is proved with every rounding.
+Lib/colorsys.py	109	_v	FAITHFUL	yes	yes	yes	v follows :109-117; VRow is exact. No % 1.0, m1 and m2 swapped and steps without slopes each fail.
+Lib/colorsys.py	125	rgb_to_hsv	FAITHFUL	yes	yes	yes	rgbToHsv follows :125-143; HsvRow is exact. C's fmod, the saturation of HLS and min as the value each fail.
+Lib/colorsys.py	145	hsv_to_rgb	FAITHFUL	yes	yes	yes	hsvToRgb follows :145-165, h*6.0 computed twice and the errors of int(); FromHsvRow is exact. floor for int, no i % 6 and b, g, r each fail.
