@@ -398,7 +398,7 @@ def gen(rng):
                     b[rng.randrange(min(len(b), 60))] = rng.choice([0, 1, 2, 8, 28, 36, 44, 255])
                 else:
                     b = b[:rng.choice([3, 4, 19, 20, len(b) - 1, rng.randrange(len(b))])] or [0]
-        fn, c = "mo", {"b": b, "cs": rng.random() < .1}
+        fn, c = "mo", {"b": b, "cs": rng.random() < .1, "ns": [0, 1, 2, rng.choice([-1, 3, None, "a", 2**70]), {"o": 5}], "tape": tape(rng, 3)}
         if rng.random() < .02:
             c["read"] = "no"
     elif k < .67:
@@ -407,11 +407,11 @@ def gen(rng):
         p = rng.choice([0, .1])
         vals = [None, None, 0, 1, "", "C", "de:C", "de_DE.x@y", "en", "de", {"o": 5}]
         fn, c = "find", {"domain": {"o": 9}, "dir": rng.choice([None, "D", {"o": 8}]), "all": rng.choice([None, 0, 1, {"o": 4}]),
-                         "langs": rng.choice([None, [rng.choice([None, "de", {"o": 3}]) for _ in range(rng.randrange(4))]]),
+                         "langs": rng.choice([None, "".join(rng.choice("deCx") for _ in range(rng.randrange(4))), [rng.choice([None, "de", {"o": 3}]) for _ in range(rng.randrange(4))]]),
                          "tape": [{"e": rng.randrange(5)} if rng.random() < p else rng.choice(vals) for _ in range(rng.randrange(20))]}
     elif k < .8:
         fs = [rng.choice(["a", "b", "c"]) for _ in range(rng.randrange(4))]
-        fn, c = "translation", {"files": fs, "cls": rng.choice([None, None, {"o": 3}]), "fallback": rng.choice([None, 0, 1, {"o": 4}]), "tape": tape(rng, 14),
+        fn, c = "translation", {"files": fs, "domain": value(rng), "dir": value(rng), "langs": value(rng), "cls": rng.choice([None, None, {"o": 3}]), "fallback": rng.choice([None, 0, 1, {"o": 4}]), "tape": tape(rng, 14),
                                 "cache": [[rng.choice(["GNU", {"o": 3}]), "/abs" + f, rng.choice([None, 1, {"o": 8}])] for f in "ab" if rng.random() < .3]}
     else:
         fn = rng.choice(list(ARGS))
@@ -423,6 +423,22 @@ def gen(rng):
         fr = [rng.random() < .5 for _ in range(rng.randrange(4))] if fn.startswith("asint") else []
         c = {"args": a, "tape": tape(rng), "domain": rng.choice(["messages", {"o": 8}, None]), "frames": [*fr, False, False]}
     return {"mod": "corelibs", "fn": "gettext." + fn, **c}
+
+
+def rule(c, f, n):
+    """What the rule `f` does for `n`: its text if c2py made it, else the outcome of a call and the log."""
+    if hasattr(f, "text"):
+        return [f.text, []]
+    STATE.update(tape=list(c["tape"]), log=[], pure=False)
+
+    def call():
+        v = f(dec(n))
+        assert type(v) is int
+        return v
+    r = outcome(call)
+    if type(r) is dict and "int() argument must be" in r.get("msg", ""):
+        r["msg"] = "~"
+    return [r, STATE["log"]]
 
 
 def framed(frames, f, a):
@@ -448,14 +464,20 @@ def run_scripted(c, f):
     if c["fn"] != "gettext.translation":
         gettext.translation = lambda d, l=None, fallback=False: as_obj(op(f"translation({shows((d, l))}, {str(fallback).lower()})"))
     else:
-        gettext.find = lambda *a, all: c["files"]
+        def find(domain, localedir=None, languages=None, all=False):
+            op(f"find {show(domain)} {show(localedir)} {show(languages)} {str(all).lower()}")
+            return c["files"]
+        gettext.find = find
         gettext._translations = Cache([[S(0, "'GNU'") if a == "GNU" else dec(a), p, dec(t)] for a, p, t in c["cache"]])
         gettext.GNUTranslations = S(0, "'GNU'")
         gettext.NullTranslations = lambda: op("NullTranslations")
     gettext.open = lambda p, mode: File(op("open " + p))
     gettext.set = fake_set
     warnings.warn = lambda m, cls, l: op(f"warn {m} {l}")
-    copy.copy = lambda t: as_obj(op("copy " + show(t)))
+    def fake_copy(t):
+        v = op("copy " + show(t))
+        return None if v is None else as_obj(v)
+    copy.copy = fake_copy
     locale.normalize = lambda l: as_str("en_US.UTF-8@x", op("normalize " + show(l)))
     if c["fn"] == "gettext.nullinstall":
         sys.modules["builtins"] = Builtins()
@@ -521,7 +543,8 @@ def run(c):
     elif fn == "mo":
         t = G.__new__(G)
         N.__init__(t)
-        t._catalog, t._charset, t.plural = {"old": "OLD"}, "latin-1" if c["cs"] else None, None
+        old = object()
+        t._catalog, t._charset, t.plural = {"old": "OLD"}, "latin-1" if c["cs"] else None, old
         fp = io.BytesIO(bytes(c["b"]))
         if "read" in c:
             class Bad:
@@ -529,14 +552,14 @@ def run(c):
                     raise OSError(c["read"])
             fp = Bad()
         a = outcome(lambda: t._parse(fp))
-        r = [a, [[[*k, v] if type(k) is tuple else [k, v] for k, v in t._catalog.items()], [list(p) for p in t._info.items()], t._charset, getattr(t.plural, "text", None)]]
+        r = [a, [[[*k, v] if type(k) is tuple else [k, v] for k, v in t._catalog.items()], [list(p) for p in t._info.items()], t._charset, None if t.plural is old else [rule(c, t.plural, n) for n in c["ns"]]]]
     elif fn == "find":
         real = gettext.find
-        ls = None if c["langs"] is None else [dec(l) for l in c["langs"]]
+        ls = c["langs"] if c["langs"] is None or type(c["langs"]) is str else [dec(l) for l in c["langs"]]
         a, log, *_ = run_scripted(c, lambda: real(dec(c["domain"]), dec(c["dir"]), ls, dec(c["all"])))
         r = [a, log, []]
     elif fn == "translation":
-        a, log, _, cache = run_scripted(c, lambda: gettext.translation("d", "l", None, dec(c["cls"]), dec(c["fallback"])))
+        a, log, _, cache = run_scripted(c, lambda: gettext.translation(dec(c["domain"]), dec(c["dir"]), dec(c["langs"]), dec(c["cls"]), dec(c["fallback"])))
         r = [a, log, cache]
     else:
         a = [dec(x) for x in c["args"]]

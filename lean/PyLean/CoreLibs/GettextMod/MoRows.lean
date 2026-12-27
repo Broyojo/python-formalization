@@ -1,4 +1,5 @@
 import PyLean.CoreLibs.GettextMod.MoSpec
+import PyLean.CoreLibs.GettextMod.PluralRows
 
 /-! The rows of `GNUTranslations._parse` and `_get_versions`, and the law of the format. -/
 
@@ -25,33 +26,50 @@ theorem getVersionsRow_proven : GetVersionsRow := by
 
 /-! ### `_parse` -/
 
-def IsMo (f : {P : Type} → Env P → Py Bytes → EM (Self P) Unit) : Prop :=
-  ∀ (P : Type) (E : Env P) read s r, ParseIs E read s r ↔ r = f E read s
+abbrev ParseFn := {τ V : Type} → Num τ V → (V → EM τ V) → Env (V → EM τ V) → Py Bytes → EM (Self (V → EM τ V)) Unit
+def IsMo (f : ParseFn) : Prop := ∀ (τ V : Type) (N : Num τ V) toInt E read s r, GnuParseIs N toInt E read s r ↔ r = f N toInt E read s
 namespace Wrong
-variable {P : Type}
+variable {τ V : Type} (N : Num τ V) (toInt : V → EM τ V) (E : Env (V → EM τ V))
 /-- The charset of the file is not used. -/
-def ascii (E : Env P) : Py Bytes → EM (Self P) Unit := parse { E with decode := fun _ => E.decode (cs "ascii") }
+def ascii : Py Bytes → EM (Self (V → EM τ V)) Unit := gnuParse N toInt { E with decode := fun _ => E.decode (cs "ascii") }
 /-- A text may end at the end of the file, without the NUL. -/
-def atEnd (E : Env P) (read : Py Bytes) : EM (Self P) Unit := parse E (read.map (· ++ [0]))
+def atEnd (read : Py Bytes) : EM (Self (V → EM τ V)) Unit := gnuParse N toInt E (read.map (· ++ [0]))
 /-- A file in the other byte order is refused. -/
-def oneOrder (E : Env P) (read : Py Bytes) : EM (Self P) Unit := fun s => match read with
-  | .ok buf => if buf.take 4 = [0x95, 0x04, 0x12, 0xde] then (.error (osErr "Bad magic number"), { s with catalog := [], plural := none }) else parse E read s
-  | _ => parse E read s
+def oneOrder (read : Py Bytes) : EM (Self (V → EM τ V)) Unit := fun s => match read with
+  | .ok buf => if buf.take 4 = [0x95, 0x04, 0x12, 0xde] then (.error (osErr "Bad magic number"), { s with catalog := [], plural := some (rule N toInt) })
+    else gnuParse N toInt E read s
+  | _ => gnuParse N toInt E read s
 /-- The catalog that was there is kept. -/
-def keeps (E : Env P) (read : Py Bytes) : EM (Self P) Unit := fun s => let (r, s') := parse E read s; (r, { s' with catalog := s.catalog ++ s'.catalog })
+def keeps (read : Py Bytes) : EM (Self (V → EM τ V)) Unit := fun s => let (r, s') := gnuParse N toInt E read s; (r, { s' with catalog := s.catalog ++ s'.catalog })
 /-- The metadata is skipped. -/
-def noMeta (E : Env P) : Py Bytes → EM (Self P) Unit := parse { E with utf8 := fun _ => .ok [], strip := id }
+def noMeta : Py Bytes → EM (Self (V → EM τ V)) Unit := gnuParse N toInt { E with utf8 := fun _ => .ok [], strip := id }
 /-- An exception leaves everything as it was. -/
-def atomic (E : Env P) (read : Py Bytes) : EM (Self P) Unit := fun s => match parse E read s with | (.error e, _) => (.error e, s) | x => x
+def atomic (read : Py Bytes) : EM (Self (V → EM τ V)) Unit := fun s => match gnuParse N toInt E read s with | (.error e, _) => (.error e, s) | x => x
+/-- The default rule is `int(n > 1)`. -/
+def greater : Py Bytes → EM (Self (V → EM τ V)) Unit := parse E fun n => do toInt (← N.binop .gt n (N.int 1))
+/-- It is always 0. -/
+def zero : Py Bytes → EM (Self (V → EM τ V)) Unit := parse E fun _ => pure (N.int 0)
+/-- It is `n != 1`, without `int`. -/
+def noInt : Py Bytes → EM (Self (V → EM τ V)) Unit := parse E fun n => N.binop .ne n (N.int 1)
+/-- There is no default rule: `plural` stays None unless the file has one. -/
+def noRule (read : Py Bytes) : EM (Self (V → EM τ V)) Unit := fun s =>
+  let E' : Env (Option (V → EM τ V)) := { utf8 := E.utf8, decode := E.decode, strip := E.strip, lower := E.lower, c2py := fun t => (E.c2py t).map some }
+  let (r, t) := parse E' none read { catalog := s.catalog, info := s.info, charset := s.charset, plural := none }
+  (r, { catalog := t.catalog, info := t.info, charset := t.charset, plural := t.plural.join })
 end Wrong
 
-/-- ASCII, with `latin-1` as the other charset; nothing is stripped; `c2py` keeps the text. -/
-def testEnv : Env Str where
+open Tape (Val)
+/-- `!=` of None and of a str with an int is True. -/
+def testNum : Num Tape.St Val := { tapeNum with binop := fun o a b => match o, a with
+  | .ne, .none | .ne, .str _ => pure (.int 1)
+  | _, _ => tapeNum.binop o a b }
+/-- ASCII, with `latin-1` as the other charset; nothing is stripped; `c2py` makes a rule that gives the text. -/
+def testEnv : Env (Val → EM Tape.St Val) where
   utf8 b := .ok b
   decode c b := if c ≠ cs "latin-1" ∧ b.any (· ≥ 128) then .error (.valueError "bad") else .ok b
   strip := id
   lower s := s.map fun c => if 65 ≤ c ∧ c ≤ 90 then c + 32 else c
-  c2py := .ok
+  c2py s := .ok fun _ => pure (.str (ofStr s))
 def bytes4 (le : Bool) (n : Nat) : Bytes :=
   let l := [n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 % 256]
   if le then l else l.reverse
@@ -68,21 +86,46 @@ def build (le : Bool) (ents : List (Bytes × Bytes)) : Bytes :=
 def metaBytes : Bytes := cs "content-type: charset=latin-1"
 
 def isOk {A : Type} : Py A → Bool | .ok _ => true | .error _ => false
-theorem not_mo {f : {P : Type} → Env P → Py Bytes → EM (Self P) Unit} (read : Py Bytes) (s : Self Str)
-    (h : (f testEnv read s).2 ≠ (parse testEnv read s).2 ∨ isOk (f testEnv read s).1 ≠ isOk (parse testEnv read s).1) :
-    ¬ IsMo f := fun hf => by
-  have e : f testEnv read s = parse testEnv read s := (parse_iff testEnv read s _).1 ((hf _ testEnv read s _).2 rfl)
-  exact h.elim (fun h => h (congrArg Prod.snd e)) fun h => h (congrArg (fun x => isOk x.1) e)
+structure View where
+  ok : Bool
+  catalog : List (Key × Str)
+  info : List (Str × Str)
+  charset : Option Str
+  rule : Option (List ((Val ⊕ String) × List String × Val))
+  deriving DecidableEq
+/-- What is left, with what the rule gives for 0, 1, 2 and for an object whose `!=` gives another object. -/
+def view (r : Py Unit × Self (Val → EM Tape.St Val)) : View where
+  ok := isOk r.1
+  catalog := r.2.catalog
+  info := r.2.info
+  charset := r.2.charset
+  rule := r.2.plural.map fun p => [Val.int 0, .int 1, .int 2, .obj 5].map fun n => Tape.view (p n { tape := [.ok (.obj 6), .ok (.int 3)] })
+theorem not_mo {f : ParseFn} (read : Py Bytes) (s : Self (Val → EM Tape.St Val)) (h : view (f testNum toInt testEnv read s) ≠ view (gnuParse testNum toInt testEnv read s)) :
+    ¬ IsMo f := fun hf => h (congrArg view ((gnuParse_iff testNum toInt testEnv read s _).1 ((hf _ _ testNum toInt testEnv read s _).2 rfl)))
 
-def GnuParseRow : Prop := IsMo parse ∧ ¬ IsMo Wrong.ascii ∧ ¬ IsMo Wrong.atEnd ∧ ¬ IsMo Wrong.oneOrder ∧ ¬ IsMo Wrong.keeps ∧ ¬ IsMo Wrong.noMeta ∧ ¬ IsMo Wrong.atomic
+/-- For an int `n` the default rule is 0 for 1 and 1 for any other. -/
+def IntRule : Prop := ∀ (n : Int) (s : Tape.St), rule testNum toInt (.int n) s = (.ok (.int (if n = 1 then 0 else 1)), s)
+theorem intRule_proven : IntRule := by
+  intro n s
+  by_cases h : n = 1
+  · subst h; rfl
+  · have e : intOp .ne n 1 = .ok 1 := by simp [intOp, ofBool, h]
+    show (do let b ← (match intOp .ne n 1 with | .ok k => pure (.int k) | .error e => raise e : EM Tape.St Val); toInt b : EM Tape.St Val) s = _
+    rw [e, ite_eq_right h]; rfl
+
+def GnuParseRow : Prop := IsMo gnuParse ∧ IntRule ∧ ¬ IsMo Wrong.ascii ∧ ¬ IsMo Wrong.atEnd ∧ ¬ IsMo Wrong.oneOrder ∧ ¬ IsMo Wrong.keeps ∧ ¬ IsMo Wrong.noMeta ∧
+  ¬ IsMo Wrong.atomic ∧ ¬ IsMo Wrong.greater ∧ ¬ IsMo (fun N _ E => Wrong.zero N E) ∧
+  ¬ IsMo (fun N _ E => Wrong.noInt N E) ∧ ¬ IsMo (fun _ _ E => Wrong.noRule E)
 theorem gnuParseRow_proven : GnuParseRow :=
-  ⟨fun _ E read s r => parse_iff E read s r,
-    not_mo (.ok (build true [([], metaBytes), ([65], [200])])) {} (.inr (by decide +kernel)),
-    not_mo (.ok ((build true [([65], [66])]).dropLast)) {} (.inr (by decide +kernel)),
-    not_mo (.ok (build false [([65], [66])])) {} (.inr (by decide +kernel)),
-    not_mo (.ok (build true [])) { catalog := [(.one [65], [66])] } (.inl (by decide +kernel)),
-    not_mo (.ok (build true [([], metaBytes)])) {} (.inl (by decide +kernel)),
-    not_mo (.ok []) { catalog := [(.one [65], [66])] } (.inl (by decide +kernel))⟩
+  ⟨fun _ _ N i E read s r => gnuParse_iff N i E read s r, intRule_proven,
+    not_mo (.ok (build true [([], metaBytes), ([65], [200])])) {} (by decide +kernel),
+    not_mo (.ok ((build true [([65], [66])]).dropLast)) {} (by decide +kernel),
+    not_mo (.ok (build false [([65], [66])])) {} (by decide +kernel),
+    not_mo (.ok (build true [])) { catalog := [(.one [65], [66])] } (by decide +kernel),
+    not_mo (.ok (build true [([], metaBytes)])) {} (by decide +kernel),
+    not_mo (.ok []) { catalog := [(.one [65], [66])] } (by decide +kernel),
+    not_mo (.ok (build true [])) {} (by decide +kernel), not_mo (.ok (build true [])) {} (by decide +kernel),
+    not_mo (.ok (build true [])) {} (by decide +kernel), not_mo (.ok (build true [])) {} (by decide +kernel)⟩
 
 /-! ### The format -/
 
@@ -127,13 +170,13 @@ end
 /-- For every file of the format, in either byte order: `_parse` handles its messages with their translations in their order, and that is all it
 does; the byte order, the version and where the texts lie make no difference. -/
 def FormatLaw : Prop := ∀ (P : Type) (E : Env P) (le : Bool) (buf : Bytes) (ents : List (Bytes × Bytes)), File le buf ents →
-  ∀ s, parse E (.ok buf) s = feed E ents { s with catalog := [], plural := none }
+  ∀ g s, parse E g (.ok buf) s = feed E ents { s with catalog := [], plural := some g }
 theorem formatLaw_proven : FormatLaw := by
-  intro P E le buf ents ⟨h0, h1, h2, h3, h4, h5⟩ s
-  refine ((parse_iff E (.ok buf) s _).1 ?_).symm
+  intro P E le buf ents ⟨h0, h1, h2, h3, h4, h5⟩ g s
+  refine ((parse_iff E g (.ok buf) s _).1 ?_).symm
   refine ⟨_, rfl, nofun, ?_⟩
   rintro _ ⟨⟩
-  have run : (feed E ents { s with catalog := [], plural := none }) = body E le buf { s with catalog := [], plural := none } := by
+  have run : (feed E ents { s with catalog := [], plural := some g }) = body E le buf { s with catalog := [], plural := some g } := by
     refine (body_iff E le buf _ _).1 ⟨fun h => by omega, fun _ => ⟨_, rfl, fun h => ?_, fun _ => ?_⟩⟩
     · have := Nat.div_lt_of_lt_mul (m := u32 le buf 4) (n := 65536) (k := 2) (by omega); omega
     · rw [h4, entries_iff]; exact (table_run E _ h5).symm
@@ -147,22 +190,22 @@ theorem formatLaw_proven : FormatLaw := by
     exact ⟨fun h => by rw [h2'] at h; exact absurd h (by decide), fun _ => (body_iff E false buf _ _).2 run, fun _ h => absurd h2' h⟩
 
 /-- Without metadata and plural forms, the catalog is the messages with their translations, decoded as ASCII; for a message that comes twice the last one. -/
-def CatalogLaw : Prop := ∀ (P : Type) (E : Env P) (le : Bool) (buf : Bytes) (ents : List (Bytes × Bytes)) (d : Bytes → Str), File le buf ents →
+def CatalogLaw : Prop := ∀ (P : Type) (E : Env P) (g : P) (le : Bool) (buf : Bytes) (ents : List (Bytes × Bytes)) (d : Bytes → Str), File le buf ents →
   (∀ p ∈ ents, p.1 ≠ [] ∧ 0 ∉ p.1 ∧ E.decode (cs "ascii") p.1 = .ok (d p.1) ∧ E.decode (cs "ascii") p.2 = .ok (d p.2)) →
-  parse E (.ok buf) {} = (.ok (), { catalog := ents.foldl (fun c p => put (.one (d p.1)) (d p.2) c) [] })
+  parse E g (.ok buf) {} = (.ok (), { catalog := ents.foldl (fun c p => put (.one (d p.1)) (d p.2) c) [], plural := some g })
 theorem catalogLaw_proven : CatalogLaw := by
-  intro P E le buf ents d hf h
+  intro P E g le buf ents d hf h
   rw [formatLaw_proven P E le buf ents hf]
   have : ∀ (ents : List (Bytes × Bytes)) (c : List (Key × Str)),
       (∀ p ∈ ents, p.1 ≠ [] ∧ 0 ∉ p.1 ∧ E.decode (cs "ascii") p.1 = .ok (d p.1) ∧ E.decode (cs "ascii") p.2 = .ok (d p.2)) →
-      feed E ents { catalog := c } = (.ok (), { catalog := ents.foldl (fun c p => put (.one (d p.1)) (d p.2) c) c }) := by
+      feed E ents { catalog := c, plural := some g } = (.ok (), { catalog := ents.foldl (fun c p => put (.one (d p.1)) (d p.2) c) c, plural := some g }) := by
     intro ents
     induction ents with
     | nil => intro c _; rfl
     | cons p l ih =>
       intro c h
       obtain ⟨h1, h2, h3, h4⟩ := h p (.head _)
-      have e : entry E p.1 p.2 { catalog := c } = (.ok (), { catalog := put (.one (d p.1)) (d p.2) c }) := by
+      have e : entry E p.1 p.2 { catalog := c, plural := some g } = (.ok (), { catalog := put (.one (d p.1)) (d p.2) c, plural := some g }) := by
         refine ((entry_iff E _ _ _ _).1 ⟨_, fun h => absurd h h1, fun _ => rfl, nofun, ?_⟩).symm
         rintro _ _ ⟨⟩
         exact ⟨_, fun _ => rfl, nofun, fun _ => ⟨fun _ h => (nomatch h4.symm.trans h), fun t h => ⟨fun _ h => (nomatch h3.symm.trans h), fun k h' => (by

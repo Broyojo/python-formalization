@@ -452,10 +452,10 @@ theorem entries_iff (le : Bool) (buf : Bytes) (mi ti : Nat) : ∀ (n i : Nat) (s
     · rw [ite_eq_right c]
       exact ⟨fun h => h.1 (by omega), fun h => ⟨fun _ => h, fun h1 h2 => absurd ⟨h1, h2⟩ c⟩⟩
 
-/-- The file. The catalog is emptied and the default rule set before it is read. The first four bytes give the byte order; then the version, the number of
+/-- The file. The catalog is emptied and the default rule `g` set before it is read. The first four bytes give the byte order; then the version, the number of
 messages and the places of the two tables. -/
-def ParseIs (read : Py Bytes) (s : Self P) (r : Py Unit × Self P) : Prop :=
-  ∃ s0, s0 = { s with catalog := [], plural := none } ∧
+def ParseIs (g : P) (read : Py Bytes) (s : Self P) (r : Py Unit × Self P) : Prop :=
+  ∃ s0, s0 = { s with catalog := [], plural := some g } ∧
   (∀ e, read = .error e → r = (.error e, s0)) ∧
   ∀ buf, read = .ok buf →
     let After (le : Bool) : Prop :=
@@ -487,7 +487,7 @@ theorem body_iff (le : Bool) (buf : Bytes) (s : Self P) (r : Py Unit × Self P) 
   · rw [ite_eq_left c]; exact ⟨fun h => h.1 (by omega), fun h => ⟨fun _ => h, fun h => by omega⟩⟩
   · rw [ite_eq_right c]; exact ⟨fun h => h.2 (by omega), fun h => ⟨fun h => by omega, fun _ => h⟩⟩
 
-theorem parse_iff (read : Py Bytes) (s : Self P) (r : Py Unit × Self P) : ParseIs E read s r ↔ r = parse E read s := by
+theorem parse_iff (g : P) (read : Py Bytes) (s : Self P) (r : Py Unit × Self P) : ParseIs E g read s r ↔ r = parse E g read s := by
   unfold ParseIs
   refine exists_eq_left.trans ?_
   unfold parse
@@ -509,5 +509,23 @@ theorem parse_iff (read : Py Bytes) (s : Self P) (r : Py Unit × Self P) : Parse
     by_cases d : u32 true buf 0 = 0xde120495
     · rw [ite_eq_left d]; exact ⟨fun h => h.2.1 d, fun h => ⟨fun h => absurd h c, fun _ => h, fun _ h => absurd d h⟩⟩
     · rw [ite_eq_right d]; exact ⟨fun h => h.2.2 c d, fun h => ⟨fun h => absurd h c, fun h => absurd h d, fun _ _ => h⟩⟩
+end
+
+section
+variable {τ V : Type} (N : Num τ V) (toInt : V → EM τ V)
+/-- The default rule of an object `n`: `n != 1`, whatever object that gives, and `int` of it. -/
+def RuleIs (n : V) (t : τ) (o : Py V × τ) : Prop := Then (N.binop .ne n (N.int 1) t) o fun b t => o = toInt b t
+theorem rule_iff (n : V) (t : τ) (o : Py V × τ) : RuleIs N toInt n t o ↔ o = rule N toInt n t := then_iff fun _ _ => Iff.rfl
+/-- `_parse`: as `ParseIs`, with a default rule that does this. -/
+def GnuParseIs (E : Env (V → EM τ V)) (read : Py Bytes) (s : Self (V → EM τ V)) (r : Py Unit × Self (V → EM τ V)) : Prop :=
+  ∃ g : V → EM τ V, (∀ n t o, RuleIs N toInt n t o ↔ o = g n t) ∧ ParseIs E g read s r
+theorem gnuParse_iff (E : Env (V → EM τ V)) (read : Py Bytes) (s : Self (V → EM τ V)) (r : Py Unit × Self (V → EM τ V)) :
+    GnuParseIs N toInt E read s r ↔ r = gnuParse N toInt E read s := by
+  constructor
+  · rintro ⟨g, hg, h⟩
+    have : g = rule N toInt := funext fun n => funext fun t => (rule_iff N toInt n t _).1 ((hg n t _).2 rfl)
+    subst this
+    exact (parse_iff E _ read s r).1 h
+  · exact fun h => ⟨rule N toInt, rule_iff N toInt, (parse_iff E _ read s r).2 h⟩
 end
 end PyLean.CoreLibs.GettextMod.Mo

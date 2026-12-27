@@ -9,6 +9,7 @@ namespace PyLean.CoreLibs.GettextMod
 
 open Lean PyLean PyLean.Diff
 open Tape (Val)
+open PyLean.CoreLibs.Functools.Eff (EM)
 
 def decVal (j : Json) : Except String Val := match j with
   | .null => .ok .none
@@ -51,16 +52,24 @@ def testDecode (c : Str) (b : List Nat) : Py Str :=
   else if c = cs "latin-1" then .ok b
   else if c = cs "ascii" ∨ c = cs "utf-8" then (if b.any (· ≥ 128) then .error (.named "UnicodeDecodeError" "~") else .ok b)
   else .error (.named "LookupError" ("unknown encoding: " ++ ofStr c))
-def moEnv : Mo.Env Str where
+abbrev Rule := Val → EM Tape.St Val
+/-- `int(v)`; the texts of the test are no numbers. -/
+def moInt : Val → EM Tape.St Val
+  | .str s => Functools.Eff.raise (.valueError s!"invalid literal for int() with base 10: '{s}'")
+  | v => toInt v
+def moEnv : Mo.Env Rule where
   utf8 := testDecode (cs "utf-8")
   decode := testDecode
   strip := testStrip
   lower := testLower
-  c2py s := c2py testWord 300 (fun _ => none) s
-def showSelf (s : Mo.Self Str) : Json := .arr #[
+  c2py s := (c2py testWord 300 (fun _ => none) s).map fun t _ => pure (.str (ofStr t))
+/-- With what the rule does for each of the objects `ns`, each time with the tape. -/
+def showSelf (ns : List Val) (tape : List (Except Nat Val)) (s : Mo.Self Rule) : Json := .arr #[
   .arr (s.catalog.map fun (k, v) => match k with | .one m => Json.arr #[strJ m, strJ v] | .form m i => .arr #[strJ m, toJson i, strJ v]).toArray,
   .arr (s.info.map fun (k, v) => Json.arr #[strJ k, strJ v]).toArray, match s.charset with | some c => strJ c | none => .null,
-  match s.plural with | some p => strJ p | none => .null]
+  match s.plural with
+    | some p => .arr (ns.map fun n => let r := p n { tape }; Json.arr #[outcome showV r.1, toJson r.2.log.reverse]).toArray
+    | none => .null]
 
 def fns : List (String × Fn) := [
   ("asint2", fun W a _ _ _ _ => asInt2 W 0 a), ("asint", fun W a _ _ _ _ => asInt W 0 a),
@@ -111,22 +120,28 @@ def runCase (fn : String) (j : Json) : Except String Json := do
     let b ← nats (← field j "b")
     let read : Py (List Nat) := match j.getObjVal? "read" with | .ok (.str s) => .error (.named "OSError" s) | _ => .ok b
     let given : Bool ← fromJson? (← field j "cs")
-    let (r, s) := Mo.parse moEnv read { catalog := [(.one (cs "old"), cs "OLD")], charset := if given then some (cs "latin-1") else none }
-    return ok (.arr #[outcome (fun _ => .null) r, showSelf s])
+    let tape ← (← (← field j "tape").getArr?).toList.mapM decEv
+    let ns ← (← (← field j "ns").getArr?).toList.mapM decVal
+    let (r, s) := Mo.gnuParse Mo.testNum moInt moEnv read { catalog := [(.one (cs "old"), cs "OLD")], charset := if given then some (cs "latin-1") else none }
+    return ok (.arr #[outcome (fun _ => .null) r, showSelf ns tape s])
   | "file" =>
     let le ← fromJson? (← field j "le")
     let ents ← (← (← field j "ents").getArr?).toList.mapM fun p => do return (← nats (← idx p 0), ← nats (← idx p 1))
     return ok (toJson (Mo.build le ents))
   | "find" =>
     let tape ← (← (← field j "tape").getArr?).toList.mapM decEv
-    let ls : Option (List Val) ← (match ← field j "langs" with | .null => .ok none | l => do pure (some (← (← l.getArr?).toList.mapM decVal)))
+    let ls : Locale.Given Val ← (match ← field j "langs" with | .null => .ok .none | .str s => .ok (.str (cs s)) | l => do pure (.list (← (← l.getArr?).toList.mapM decVal)))
     let r := Locale.find Locale.world (← decVal (← field j "domain")) (← decVal (← field j "dir")) ls (← decVal (← field j "all")) { tape }
     return ok (showLS (fun | .none => .null | .file p => strJ p | .files l => toJson (l.map ofStr)) r)
   | "translation" =>
     let tape ← (← (← field j "tape").getArr?).toList.mapM decEv
     let fs : List String ← fromJson? (← field j "files")
     let cache ← (← (← field j "cache").getArr?).toList.mapM fun p => do return ((← decVal (← idx p 0), cs (← fromJson? (← idx p 1))), ← decVal (← idx p 2))
-    let r := Locale.translationOf Locale.world (pure (fs.map cs)) (← decVal (← field j "cls")) (← decVal (← field j "fallback")) { tape, cache }
+    let find : Locale.FindOp Locale.LS Val := fun d l ls all => do
+      let _ ← Locale.op s!"find {d.show} {l.show} {ls.show} {all}"
+      pure (fs.map cs)
+    let a (n : String) := do decVal (← field j n)
+    let r := Locale.translationOf Locale.world find (← a "domain") (← a "dir") (← a "langs") (← decVal (← field j "cls")) (← decVal (← field j "fallback")) { tape, cache }
     return ok (showLS showV r)
   | fn => match fns.lookup fn with
     | none => .error s!"unknown function {fn}"

@@ -64,10 +64,15 @@ def fromEnv : List Str → EM σ (List Str)
   | v :: l => do match ← W.environ v with
     | some x => if x ≠ [] then pure (splitC 58 x) else fromEnv l
     | none => fromEnv l
+/-- The argument `languages`: None, a list (or another iterable that only gives its items), or a str, whose items are its characters. -/
+inductive Given (V : Type) where
+  | none | list (l : List V) | str (s : Str)
+  deriving DecidableEq, Repr
 /-- :496-504. -/
-def langs (languages : Option (List V)) : EM σ (List V) := match languages with
-  | some l => pure l
-  | none => do
+def langs (languages : Given V) : EM σ (List V) := match languages with
+  | .list l => pure l
+  | .str s => pure (s.map fun c => W.str [c])
+  | .none => do
     let l ← fromEnv W envars
     pure ((if cs "C" ∈ l then l else l ++ [cs "C"]).map W.str)
 def addNew : List Str → List Str → List Str
@@ -96,7 +101,7 @@ def search (localedir domain all : V) : Option (List Str) → List Str → EM σ
         else pure (.file p)
       else search localedir domain all r l
 /-- `find`, :492-525. -/
-def find (domain localedir : V) (languages : Option (List V)) (all : V) : EM σ Found := do
+def find (domain localedir : V) (languages : Given V) (all : V) : EM σ Found := do
   let localedir := if localedir = W.none then W.defaultDir else localedir
   let l ← langs W languages
   let ne ← nelangs W [] l
@@ -125,18 +130,21 @@ def one (cls : V) (p : Str) : EM σ V := do
     | some t => if t ≠ W.none then (.ok t, s) else load W cls p key s
     | none => load W cls p key s : EM σ V)
   W.copy t
-/-- :546-562; `result` is None at first. -/
-def chain (cls : V) : Option V → List Str → EM σ V
-  | r, [] => pure (r.getD W.none)
-  | none, p :: l => do let t ← one W cls p; chain cls (some t) l
-  | some r, p :: l => do let t ← one W cls p; W.addFallback r t; chain cls (some r) l
+/-- :546-562; `result` is None at first, and stays it while the copies are None. -/
+def chain (cls : V) : V → List Str → EM σ V
+  | result, [] => pure result
+  | result, p :: l => do
+    let t ← one W cls p
+    if result = W.none then chain cls t l else do W.addFallback result t; chain cls result l
 def notFound : PyExc := .named "FileNotFoundError" "~[Errno 2] No translation file found for domain"
-/-- `translation`, :532-563, after `find(domain, localedir, languages, all=True)`, which gives a list. -/
-def translationOf (files : EM σ (List Str)) (cls fallback : V) : EM σ V := do
+/-- The global `find`: of the domain, the directory, the languages and `all`; with a true `all` it gives a list. -/
+abbrev FindOp (σ V : Type) := V → V → V → Bool → EM σ (List Str)
+/-- `translation`, :532-563. -/
+def translationOf (find : FindOp σ V) (domain localedir languages cls fallback : V) : EM σ V := do
   let cls := if cls = W.none then W.gnu else cls
-  let l ← files
+  let l ← find domain localedir languages true
   if l = [] then do
     if ← W.truth fallback then W.null else raise notFound
-  else chain W cls none l
+  else chain W cls W.none l
 end
 end PyLean.CoreLibs.GettextMod.Locale

@@ -119,23 +119,24 @@ theorem env_iff : ∀ (l : List Str) (s : σ) (r : Py (List Str) × σ), EnvIs W
         show _ ↔ r = (if t ≠ [] then pure (splitC 58 t) else fromEnv W l : EM σ (List Str)) s
         rw [e]
         exact ⟨fun h => h.1 t rfl c, fun h => ⟨fun _ e _ => by cases e; exact h, fun h => by rcases h with h | h <;> cases h; exact absurd rfl c⟩⟩
-/-- The languages that are given; without them those of the environment, and 'C' at the end if it is not there. -/
-def LangsIs (languages : Option (List V)) (s : σ) (r : Py (List V) × σ) : Prop :=
-  (∀ l, languages = some l → r = (.ok l, s)) ∧
-  (languages = none → ∃ m, EnvIs W [cs "LANGUAGE", cs "LC_ALL", cs "LC_MESSAGES", cs "LANG"] s m ∧ Then m r fun l s =>
+/-- The languages that are given, for a str its characters; without them those of the environment, and 'C' at the end if it is not there. -/
+def LangsIs (languages : Given V) (s : σ) (r : Py (List V) × σ) : Prop :=
+  (∀ l, languages = .list l → r = (.ok l, s)) ∧ (∀ t, languages = .str t → r = (.ok (t.map fun c => W.str [c]), s)) ∧
+  (languages = .none → ∃ m, EnvIs W [cs "LANGUAGE", cs "LC_ALL", cs "LC_MESSAGES", cs "LANG"] s m ∧ Then m r fun l s =>
     ∃ l', (cs "C" ∈ l → l' = l) ∧ (cs "C" ∉ l → l' = l ++ [cs "C"]) ∧ r = (.ok (l'.map W.str), s))
 omit [DecidableEq V] in
-theorem langs_iff (languages : Option (List V)) (s : σ) (r : Py (List V) × σ) : LangsIs W languages s r ↔ r = langs W languages s := by
+theorem langs_iff (languages : Given V) (s : σ) (r : Py (List V) × σ) : LangsIs W languages s r ↔ r = langs W languages s := by
   unfold LangsIs
   simp only [env_iff, exists_eq_left]
-  rcases languages with _ | l
-  · refine (⟨fun h => h.2 rfl, fun h => ⟨nofun, fun _ => h⟩⟩ : _ ↔ _).trans (then_iff fun l s => ?_)
+  rcases languages with _ | l | t
+  · refine (⟨fun h => h.2.2 rfl, fun h => ⟨nofun, nofun, fun _ => h⟩⟩ : _ ↔ _).trans (then_iff fun l s => ?_)
     by_cases c : cs "C" ∈ l
     · show _ ↔ r = (.ok ((if cs "C" ∈ l then l else l ++ [cs "C"]).map W.str), s)
       rw [ite_eq_left c]; exact ⟨by rintro ⟨_, h, _, h'⟩; cases h c; exact h', fun h => ⟨_, fun _ => rfl, fun h => absurd c h, h⟩⟩
     · show _ ↔ r = (.ok ((if cs "C" ∈ l then l else l ++ [cs "C"]).map W.str), s)
       rw [ite_eq_right c]; exact ⟨by rintro ⟨_, _, h, h'⟩; cases h c; exact h', fun h => ⟨_, fun h => absurd h c, fun _ => rfl, h⟩⟩
-  · exact ⟨fun h => h.1 l rfl, fun h => ⟨fun _ e => by cases e; exact h, nofun⟩⟩
+  · exact ⟨fun h => h.1 l rfl, fun h => ⟨fun _ e => by cases e; exact h, nofun, nofun⟩⟩
+  · exact ⟨fun h => h.2.1 t rfl, fun h => ⟨nofun, fun _ e => by cases e; exact h, nofun⟩⟩
 
 /-- Every language expanded, one list after the other. -/
 def AllIs : List V → σ → Py (List Str) × σ → Prop
@@ -233,11 +234,11 @@ theorem search_iff (localedir domain all : V) : ∀ (l : List Str) (res : Option
 
 /-- `find`: None for the directory is the default one; the languages; all of them expanded, each result once; then `all`; and the search up to the
 first 'C'. -/
-def FindIs (domain localedir : V) (languages : Option (List V)) (all : V) (s : σ) (r : Py Found × σ) : Prop :=
+def FindIs (domain localedir : V) (languages : Given V) (all : V) (s : σ) (r : Py Found × σ) : Prop :=
   ∃ dir, (localedir = W.none → dir = W.defaultDir) ∧ (localedir ≠ W.none → dir = localedir) ∧
   ∃ m, LangsIs W languages s m ∧ Then m r fun l s => ∃ m, AllIs W l s m ∧ Then m r fun ne s => Then (W.truth all s) r fun a s =>
     SearchIs W dir domain all (if a then some [] else none) ((firsts ne).takeWhile (· ≠ cs "C")) s r
-theorem find_iff (domain localedir : V) (languages : Option (List V)) (all : V) (s : σ) (r : Py Found × σ) :
+theorem find_iff (domain localedir : V) (languages : Given V) (all : V) (s : σ) (r : Py Found × σ) :
     FindIs W domain localedir languages all s r ↔ r = find W domain localedir languages all s := by
   unfold FindIs
   simp only [langs_iff, all_iff, exists_eq_left, search_iff]
@@ -317,26 +318,28 @@ theorem one_iff' (cls : V) (p : Str) (s : σ) (r : Py V × σ) : OneIs W cls p s
   simp only [← and_assoc, e, exists_eq_left]
   exact then_iff (m := fun s => match W.cached s cls key with | some t => if t ≠ W.none then (.ok t, s) else load W cls p key s | none => load W cls p key s)
     fun _ _ => Iff.rfl
-/-- The files after the first: each object is a fallback of the first. -/
-def RestIs (cls first : V) : List Str → σ → Py V × σ → Prop
-  | [], s, r => r = (.ok first, s)
-  | p :: l, s, r => ∃ m, OneIs W cls p s m ∧ Then m r fun t s => Then (W.addFallback first t s) r fun _ s => RestIs cls first l s r
-theorem rest_iff (cls first : V) : ∀ (l : List Str) (s : σ) (r : Py V × σ), RestIs W cls first l s r ↔ r = chain W cls (some first) l s
-  | [], _, _ => Iff.rfl
-  | p :: l, s, r => by
-    unfold RestIs
+/-- The files, `result` being what is found by then: None gives way to the copy of the file, whatever that is, also None again; any other object
+gets the copy as a fallback and stays. At the end `result`. -/
+def FilesIs (cls : V) : V → List Str → σ → Py V × σ → Prop
+  | result, [], s, r => r = (.ok result, s)
+  | result, p :: l, s, r => ∃ m, OneIs W cls p s m ∧ Then m r fun t s =>
+    (result = W.none → FilesIs cls t l s r) ∧ (result ≠ W.none → Then (W.addFallback result t s) r fun _ s => FilesIs cls result l s r)
+theorem files_iff (cls : V) : ∀ (l : List Str) (result : V) (s : σ) (r : Py V × σ), FilesIs W cls result l s r ↔ r = chain W cls result l s
+  | [], _, _, _ => Iff.rfl
+  | p :: l, result, s, r => by
+    unfold FilesIs
     simp only [one_iff', exists_eq_left]
-    exact then_iff fun _ _ => then_iff fun _ _ => rest_iff cls first l _ _
-/-- `translation`, with `files` for the call of `find`, all of whose files are asked for. -/
-def TranslationIs (files : EM σ (List Str)) (cls fallback : V) (s : σ) (r : Py V × σ) : Prop :=
-  ∃ c, (cls = W.none → c = W.gnu) ∧ (cls ≠ W.none → c = cls) ∧ Then (files s) r fun l s =>
+    exact then_iff fun t s => prop_iff (files_iff cls l t s r) (then_iff fun _ s => files_iff cls l result s r)
+/-- `translation`: the files are what `find(domain, localedir, languages, all=True)` gives. -/
+def TranslationIs (find : FindOp σ V) (domain localedir languages cls fallback : V) (s : σ) (r : Py V × σ) : Prop :=
+  ∃ c, (cls = W.none → c = W.gnu) ∧ (cls ≠ W.none → c = cls) ∧ Then (find domain localedir languages true s) r fun l s =>
     (l = [] → Then (W.truth fallback s) r fun b s => (b = true → r = W.null s) ∧
       (b = false → r = (.error (.named "FileNotFoundError" "~[Errno 2] No translation file found for domain"), s))) ∧
-    (∀ p l', l = p :: l' → ∃ m, OneIs W c p s m ∧ Then m r fun t s => RestIs W c t l' s r)
-theorem translation_iff (files : EM σ (List Str)) (cls fallback : V) (s : σ) (r : Py V × σ) :
-    TranslationIs W files cls fallback s r ↔ r = translationOf W files cls fallback s := by
+    (l ≠ [] → FilesIs W c W.none l s r)
+theorem translation_iff (find : FindOp σ V) (domain localedir languages cls fallback : V) (s : σ) (r : Py V × σ) :
+    TranslationIs W find domain localedir languages cls fallback s r ↔ r = translationOf W find domain localedir languages cls fallback s := by
   unfold TranslationIs
-  simp only [one_iff', rest_iff, exists_eq_left]
+  simp only [files_iff]
   have dir : ∀ Q : V → Prop, (∃ c, (cls = W.none → c = W.gnu) ∧ (cls ≠ W.none → c = cls) ∧ Q c) ↔ Q (if cls = W.none then W.gnu else cls) := by
     intro Q
     by_cases c : cls = W.none
@@ -346,13 +349,51 @@ theorem translation_iff (files : EM σ (List Str)) (cls fallback : V) (s : σ) (
   unfold translationOf
   generalize (if cls = W.none then W.gnu else cls) = c
   refine then_iff fun l s => ?_
-  rcases l with _ | ⟨p, l⟩
-  · refine (⟨fun h => h.1 rfl, fun h => ⟨fun _ => h, nofun⟩⟩ : _ ↔ _).trans ?_
-    rw [ite_eq_left rfl]
-    exact then_iff fun _ _ => bool_iff Iff.rfl Iff.rfl
-  · refine (⟨fun h => h.2 p l rfl, fun h => ⟨nofun, by rintro _ _ ⟨⟩; exact h⟩⟩ : _ ↔ _).trans ?_
-    rw [ite_eq_right nofun]
-    exact then_iff fun _ _ => Iff.rfl
+  exact prop_iff (then_iff fun _ _ => bool_iff Iff.rfl Iff.rfl) Iff.rfl
+
+/-- With a true `all`, a `find` that does not raise gives a list, if the truth of `all` does not change: so `find` is a `FindOp`. And without files
+there is None or an empty list, never a path. -/
+def FindAllLaw : Prop := ∀ (σ V : Type) [DecidableEq V] (W : World σ V) (domain localedir all : V) (languages : Given V) (s s' : σ) (x : Found),
+  find W domain localedir languages all s = (.ok x, s') →
+  ((∀ t, W.truth all t = (.ok true, t)) → ∃ l, x = .files l) ∧ ((∀ t, W.truth all t = (.ok false, t)) → x = .none ∨ ∃ p, x = .file p)
+theorem bind_ok {α β : Type} {m : EM σ α} {f : α → EM σ β} {s s' : σ} {b : β} (h : (m >>= f) s = (.ok b, s')) : ∃ a s1, m s = (.ok a, s1) ∧ f a s1 = (.ok b, s') := by
+  rw [bind_run] at h
+  cases q : m s with
+  | mk x s1 => rw [q] at h; cases x with
+    | error => cases h
+    | ok a => exact ⟨a, s1, rfl, h⟩
+omit [DecidableEq V] in
+theorem search_true (localedir domain all : V) (h : ∀ t, W.truth all t = (.ok true, t)) : ∀ (l r : List Str) (s s' : σ) (x : Found),
+    search W localedir domain all (some r) l s = (.ok x, s') → ∃ l, x = .files l
+  | [], r, s, s', x, e => by cases e; exact ⟨_, rfl⟩
+  | lang :: l, r, s, s', x, e => by
+    unfold search at e
+    by_cases c : lang = cs "C"
+    · rw [ite_eq_left c] at e; cases e; exact ⟨_, rfl⟩
+    · rw [ite_eq_right c] at e
+      obtain ⟨p, s1, _, e⟩ := bind_ok e
+      obtain ⟨b, s2, _, e⟩ := bind_ok e
+      cases b
+      · exact search_true localedir domain all h l r s2 s' x e
+      · obtain ⟨a, s3, q, e⟩ := bind_ok e
+        rw [h] at q; cases q
+        exact search_true localedir domain all h l (r ++ [p]) _ s' x e
+omit [DecidableEq V] in
+theorem search_false (localedir domain all : V) (h : ∀ t, W.truth all t = (.ok false, t)) : ∀ (l : List Str) (s s' : σ) (x : Found),
+    search W localedir domain all none l s = (.ok x, s') → x = .none ∨ ∃ p, x = .file p
+  | [], s, s', x, e => by cases e; exact .inl rfl
+  | lang :: l, s, s', x, e => by
+    unfold search at e
+    by_cases c : lang = cs "C"
+    · rw [ite_eq_left c] at e; cases e; exact .inl rfl
+    · rw [ite_eq_right c] at e
+      obtain ⟨p, s1, _, e⟩ := bind_ok e
+      obtain ⟨b, s2, _, e⟩ := bind_ok e
+      cases b
+      · exact search_false localedir domain all h l s2 s' x e
+      · obtain ⟨a, s3, q, e⟩ := bind_ok e
+        rw [h] at q; cases q
+        cases e; exact .inr ⟨p, rfl⟩
 
 /-- A file that is in the cache is not opened: the outcome is that of the copy. And after a file is read, the cache has the object that was used, if
 closing the file leaves the cache alone. -/
@@ -361,6 +402,16 @@ def CacheLaw : Prop := ∀ (σ V : Type) [DecidableEq V] (W : World σ V) (cls :
   (∀ key t s2, (∀ c k t s, W.cached s c k = none → W.cached (W.store c k t s) c k = some t) → (∀ fp s c k, W.cached (W.close fp s).2 c k = W.cached s c k) →
     load W cls p key s = (.ok t, s2) → W.cached s2 cls key = some t)
 end
+theorem findAllLaw_proven : FindAllLaw := by
+  intro σ V _ W domain localedir all languages s s' x e
+  unfold find at e
+  generalize (if localedir = W.none then W.defaultDir else localedir) = d at e
+  obtain ⟨l, s1, _, e⟩ := bind_ok e
+  obtain ⟨ne, s2, _, e⟩ := bind_ok e
+  obtain ⟨a, s3, q, e⟩ := bind_ok e
+  constructor
+  · intro h; rw [h] at q; cases q; exact search_true W d domain all h ne [] _ s' x e
+  · intro h; rw [h] at q; cases q; exact search_false W d domain all h ne _ s' x e
 theorem cacheLaw_proven : CacheLaw := by
   intro σ V _ W cls p s
   constructor
@@ -433,7 +484,7 @@ def world : World LS Val where
   open_ p := op s!"open {ofStr p}"
   make c f := op s!"{c.show}({f.show})"
   close f := do let _ ← op s!"close {f.show}"; pure ()
-  copy t := do pure (Tape.asObj (← op s!"copy {t.show}"))
+  copy t := do match ← op s!"copy {t.show}" with | .none => pure .none | v => pure (Tape.asObj v)
   addFallback a b := do let _ ← op s!"{a.show}.add_fallback({b.show})"; pure ()
 
 def view {A : Type} (r : Py A × LS) : (A ⊕ String) × List String × List ((Val × Str) × Val) :=
@@ -457,21 +508,22 @@ theorem expandRow_proven : ExpandRow :=
   ⟨fun _ _ W a s r => expandLang_iff W a s r, not_expand [] (by decide +kernel), not_expand [] (by decide +kernel), not_expand [] (by decide +kernel),
     not_expand [] (by decide +kernel)⟩
 
-abbrev FindFn := {σ V : Type} → [DecidableEq V] → World σ V → V → V → Option (List V) → V → EM σ Found
+abbrev FindFn := {σ V : Type} → [DecidableEq V] → World σ V → V → V → Given V → V → EM σ Found
 def IsFind (f : FindFn) : Prop := ∀ (σ V : Type) [DecidableEq V] (W : World σ V) d l ls a s r, FindIs W d l ls a s r ↔ r = f W d l ls a s
-theorem not_find {f : FindFn} (ls : Option (List Val)) (a : Val) (t : List (Except Nat Val))
+theorem not_find {f : FindFn} (ls : Given Val) (a : Val) (t : List (Except Nat Val))
     (h : view (f world (.obj 0) .none ls a { tape := t }) ≠ view (find world (.obj 0) .none ls a { tape := t })) : ¬ IsFind f := fun hf =>
   h (congrArg view ((find_iff world (.obj 0) .none ls a _ _).1 ((hf _ _ world (.obj 0) .none ls a { tape := t } _).2 rfl)))
-/-- Wrong ways: 'C' is skipped and does not end the search; the variables after the first are read; None stays the directory; the languages are not
+/-- Wrong ways: a str is one language; 'C' is skipped and does not end the search; the variables after the first are read; None stays the directory; the languages are not
 expanded; a language is tried as often as it comes. -/
 def FindRow : Prop := IsFind find ∧
+  ¬ IsFind (fun W d l ls a => find W d l (match ls with | .str s => .list [W.str s] | ls => ls) a) ∧
   ¬ IsFind (fun W d l ls a => do
     let l := if l = W.none then W.defaultDir else l
     let ne ← nelangs W [] (← langs W ls)
     let b ← W.truth a
     search W l d a (if b then some [] else none) (ne.filter (· ≠ cs "C"))) ∧
   ¬ IsFind (fun W d l ls a => do
-    if ls = none then do for v in envars do let _ ← W.environ v
+    if ls = .none then do for v in envars do let _ ← W.environ v
     find W d l ls a) ∧
   ¬ IsFind (fun W d l ls a => find { W with defaultDir := W.none } d l ls a) ∧
   ¬ IsFind (fun W d l ls a => find { W with normalize := fun v => do pure ((← W.normalize v).takeWhile (· ≠ 64)) } d l ls a) ∧
@@ -482,26 +534,49 @@ def FindRow : Prop := IsFind find ∧
     search W l d a (if b then some [] else none) ne)
 theorem findRow_proven : FindRow :=
   ⟨fun _ _ _ W d l ls a s r => find_iff W d l ls a s r,
-    not_find (some [.none, .none]) .none [.ok (.str "C"), .ok (.str "de")] (by decide +kernel),
-    not_find none .none [] (by decide +kernel), not_find (some [.none]) .none [] (by decide +kernel), not_find (some [.none]) .none [] (by decide +kernel),
-    not_find (some [.none, .none]) .none [.ok (.str "de"), .ok (.str "de")] (by decide +kernel)⟩
+    not_find (.str (cs "de")) .none [] (by decide +kernel),
+    not_find (.list [.none, .none]) .none [.ok (.str "C"), .ok (.str "de")] (by decide +kernel),
+    not_find .none .none [] (by decide +kernel), not_find (.list [.none]) .none [] (by decide +kernel), not_find (.list [.none]) .none [] (by decide +kernel),
+    not_find (.list [.none, .none]) .none [.ok (.str "de"), .ok (.str "de")] (by decide +kernel)⟩
 
-abbrev TransFn := {σ V : Type} → [DecidableEq V] → World σ V → EM σ (List Str) → V → V → EM σ V
-def IsTrans (f : TransFn) : Prop := ∀ (σ V : Type) [DecidableEq V] (W : World σ V) fs c b s r, TranslationIs W fs c b s r ↔ r = f W fs c b s
-theorem not_trans {f : TransFn} (fs : List Str) (b : Val) (t : List (Except Nat Val)) (c : List ((Val × Str) × Val))
-    (h : view (f world (pure fs) .none b { tape := t, cache := c }) ≠ view (translationOf world (pure fs) .none b { tape := t, cache := c })) : ¬ IsTrans f := fun hf =>
-  h (congrArg view ((translation_iff world (pure fs) .none b _ _).1 ((hf _ _ world (pure fs) .none b { tape := t, cache := c } _).2 rfl)))
+abbrev TransFn := {σ V : Type} → [DecidableEq V] → World σ V → FindOp σ V → V → V → V → V → V → EM σ V
+def IsTrans (f : TransFn) : Prop := ∀ (σ V : Type) [DecidableEq V] (W : World σ V) fd d l ls c b s r, TranslationIs W fd d l ls c b s r ↔ r = f W fd d l ls c b s
+/-- A `find` that writes its arguments to the log, and takes the number of files from the tape. -/
+def findLog : FindOp LS Val := fun d l ls all => do
+  match ← op s!"find {d.show} {l.show} {ls.show} {all}" with
+  | .int n => pure ((List.range n.toNat).map fun i => cs s!"/{i}")
+  | _ => pure []
+theorem not_trans {f : TransFn} (b : Val) (t : List (Except Nat Val)) (c : List ((Val × Str) × Val))
+    (h : view (f world findLog (.obj 1) (.obj 2) (.obj 3) .none b { tape := t, cache := c }) ≠
+      view (translationOf world findLog (.obj 1) (.obj 2) (.obj 3) .none b { tape := t, cache := c })) : ¬ IsTrans f := fun hf =>
+  h (congrArg view ((translation_iff world findLog (.obj 1) (.obj 2) (.obj 3) .none b _ _).1
+    ((hf _ _ world findLog (.obj 1) (.obj 2) (.obj 3) .none b { tape := t, cache := c } _).2 rfl)))
+/-- `result` is what the first file gives, also if that is None. -/
+def firstStays {σ V : Type} [DecidableEq V] (W : World σ V) (fd : FindOp σ V) (d l ls c b : V) : EM σ V := do
+  let c := if c = W.none then W.gnu else c
+  match ← fd d l ls true with
+  | [] => if ← W.truth b then W.null else raise notFound
+  | p :: ps => do
+    let t ← one W c p
+    ps.foldlM (fun _ p => do W.addFallback t (← one W c p)) ()
+    pure t
 /-- Wrong ways: nothing is kept; the cached object itself is given; the first file only; NullTranslations whatever `fallback` is; the cache is not
-asked. -/
+asked; the directory, the languages or the domain lost on the way to `find`; `all` false; a None of the first file kept. -/
 def TranslationRow : Prop := IsTrans translationOf ∧
-  ¬ IsTrans (fun W fs c b => translationOf { W with store := fun _ _ _ s => s } fs c b) ∧
-  ¬ IsTrans (fun W fs c b => translationOf { W with copy := pure } fs c b) ∧
-  ¬ IsTrans (fun W fs c b => translationOf W (do pure ((← fs).take 1)) c b) ∧
-  ¬ IsTrans (fun W fs c b => do let l ← fs; if l = [] then W.null else translationOf W (pure l) c b) ∧
-  ¬ IsTrans (fun W fs c b => translationOf { W with cached := fun _ _ _ => none } fs c b)
+  ¬ IsTrans (fun W fd => translationOf { W with store := fun _ _ _ s => s } fd) ∧
+  ¬ IsTrans (fun W fd => translationOf { W with copy := pure } fd) ∧
+  ¬ IsTrans (fun W fd => translationOf W fun d l ls a => do pure ((← fd d l ls a).take 1)) ∧
+  ¬ IsTrans (fun W fd d l ls c b => do let fs ← fd d l ls true; if fs = [] then W.null else translationOf W (fun _ _ _ _ => pure fs) d l ls c b) ∧
+  ¬ IsTrans (fun W fd => translationOf { W with cached := fun _ _ _ => none } fd) ∧
+  ¬ IsTrans (fun W fd d _ ls => translationOf W fd d W.none ls) ∧ ¬ IsTrans (fun W fd d l _ => translationOf W fd d l W.none) ∧
+  ¬ IsTrans (fun W fd _ => translationOf W fd W.none) ∧ ¬ IsTrans (fun W fd => translationOf W fun d l ls _ => fd d l ls false) ∧
+  ¬ IsTrans firstStays
 theorem translationRow_proven : TranslationRow :=
-  ⟨fun _ _ _ W fs c b s r => translation_iff W fs c b s r, not_trans [cs "a"] .none [] [] (by decide +kernel), not_trans [cs "a"] .none [] [] (by decide +kernel),
-    not_trans [cs "a", cs "b"] .none [] [] (by decide +kernel), not_trans [] .none [] [] (by decide +kernel),
-    not_trans [cs "a"] .none [] [((.str "GNU", cs "/absa"), .obj 5)] (by decide +kernel)⟩
+  ⟨fun _ _ _ W fd d l ls c b s r => translation_iff W fd d l ls c b s r, not_trans .none [.ok (.int 1)] [] (by decide +kernel),
+    not_trans .none [.ok (.int 1), .ok .none, .ok .none, .ok .none, .ok .none, .ok (.obj 7)] [] (by decide +kernel),
+    not_trans .none [.ok (.int 2)] [] (by decide +kernel), not_trans .none [] [] (by decide +kernel),
+    not_trans .none [.ok (.int 1)] [((.str "GNU", cs "/abs/0"), .obj 5)] (by decide +kernel),
+    not_trans .none [] [] (by decide +kernel), not_trans .none [] [] (by decide +kernel), not_trans .none [] [] (by decide +kernel), not_trans .none [] [] (by decide +kernel),
+    not_trans .none [.ok (.int 2)] [] (by decide +kernel)⟩
 
 end PyLean.CoreLibs.GettextMod.Locale

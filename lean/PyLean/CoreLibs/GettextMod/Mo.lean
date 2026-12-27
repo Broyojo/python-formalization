@@ -20,7 +20,7 @@ def put {K A : Type} [DecidableEq K] (k : K) (v : A) : List (K × A) → List (K
   | [] => [(k, v)]
   | (k', v') :: l => if k' = k then (k, v) :: l else (k', v') :: put k v l
 
-/-- `self`: `plural` is `none` for the default, `int(n != 1)`, else what `c2py` gave. -/
+/-- `self`: `plural` is the function object, `none` for None. -/
 structure Self (P : Type) where
   catalog : List (Key × Str) := []
   info : List (Str × Str) := []
@@ -156,13 +156,23 @@ def body (le : Bool) (buf : Bytes) : EM (Self P) Unit :=
     if major ≠ 0 ∧ major ≠ 1 then raise (osErr ("Bad version number " ++ toString major)) else entries E le buf count mi ti
   | .ok _ => raise .modelFuel
   | .error e => raise e
-/-- `_parse(fp)`, :353-440, `read` being the outcome of `fp.read()`. -/
-def parse (read : Py Bytes) : EM (Self P) Unit := fun s =>
-  let s := { s with catalog := [], plural := none }
+/-- `_parse(fp)`, :353-440, `read` being the outcome of `fp.read()` and `g` the function object of :362. -/
+def parse (g : P) (read : Py Bytes) : EM (Self P) Unit := fun s =>
+  let s := { s with catalog := [], plural := some g }
   match read with
   | .error e => (.error e, s)
   | .ok buf => match unpack true 1 (buf.take 4) with
     | .error e => (.error e, s)
     | .ok l => if l = [0x950412de] then body E true buf s else if l = [0xde120495] then body E false buf s else (.error (osErr "Bad magic number"), s)
+end
+
+section
+variable {τ V : Type}
+/-- `lambda n: int(n != 1)`, :362; `!=` is that of the object `n`, and what it gives goes to `int`. -/
+def rule (N : Num τ V) (toInt : V → EM τ V) (n : V) : EM τ V := do
+  let b ← N.binop .ne n (N.int 1)
+  toInt b
+/-- `_parse(fp)` with its default rule. A rule is a function of the object `n`. -/
+def gnuParse (N : Num τ V) (toInt : V → EM τ V) (E : Env (V → EM τ V)) (read : Py Bytes) : EM (Self (V → EM τ V)) Unit := parse E (rule N toInt) read
 end
 end PyLean.CoreLibs.GettextMod.Mo
