@@ -8,9 +8,11 @@ import filecmp
 import html
 import io
 import locale
+import ntpath
 import os
 import pathlib
 import pickle
+import posixpath
 import pprint
 import re
 import shutil
@@ -832,12 +834,125 @@ def law_pl_posix(rng):
             assert pl_same(p.with_suffix(p.suffix), p)
 
 
+def pl_low(w, t):
+    return t.lower() if w else t
+
+
+def law_pl_order(rng):
+    """Both flavours: a total order that agrees with == and the hash"""
+    w = rng.random() < .7
+    a = textlibs_pathlib.text(rng, w)
+    p, q, r = [PURE[w](x) for x in (a, rng.choice([a.swapcase(), a.upper(), a + "/.", textlibs_pathlib.text(rng, w)]), textlibs_pathlib.text(rng, w))]
+    assert [p < q, p == q, q < p].count(True) == 1 and (p <= q) == (p < q or p == q) and (p > q) == (q < p) and (p >= q) == (q < p or p == q)
+    assert (p == q) == (pl_low(w, str(p)) == pl_low(w, str(q))) and (p != q or hash(p) == hash(q))
+    assert not (p < q and q < r) or p < r
+    o = PURE[not w](a)
+    assert p != o and p.__lt__(o) is NotImplemented
+
+
+def law_pl_relative(rng):
+    """Both flavours: relative_to works just if is_relative_to; the texts of ValueError"""
+    w = rng.random() < .6
+    p = pl_path(rng, w)
+    q = rng.choice([pl_path(rng, w), *p.parents, PURE[w](str(p).swapcase())])
+    o = rng.choice([q, str(q)])
+    try:
+        r = p.relative_to(o)
+        assert p.is_relative_to(o) and r._tail == p._tail[len(q._tail):] and not r.drive and not r.root and pl_same(r, PURE[w](str(r)))
+    except ValueError as e:
+        assert not p.is_relative_to(o) and str(e) == f"{str(p)!r} is not in the subpath of {str(q)!r}"
+    try:
+        r = p.relative_to(o, walk_up=True)
+        assert pl_same(r, PURE[w](str(r)))
+    except ValueError as e:
+        for x in [q, *q.parents]:
+            assert not p.is_relative_to(x)
+            if x.name == "..":
+                assert str(e) == f"'..' segment in {str(q)!r} cannot be walked"
+                break
+        else:
+            assert str(e) == f"{str(p)!r} and {str(q)!r} have different anchors"
+
+
+def tidy(l):
+    r = []
+    for x in l:
+        if x == ".." and r and r[-1] != "..":
+            r.pop()
+        else:
+            r.append(x)
+    return r
+
+
+def law_pl_walk(rng):
+    """POSIX: q / p.relative_to(q, walk_up=True) is p up to '..'"""
+    P = PURE[False]
+    f = lambda: "/".join(rng.choice(["a", "b", "c d", "..", "x"]) for _ in range(rng.randrange(5)))
+    pre = rng.choice(["", "/", "//"]) + f()
+    p, q = [P(pre if rng.random() < .8 else rng.choice(["", "/", "//"]), f()) for _ in range(2)] if rng.random() < .8 else [pl_path(rng, False) for _ in range(2)]
+    n = 0
+    while n < min(len(p._tail), len(q._tail)) and p._tail[n] == q._tail[n]:
+        n += 1
+    try:
+        r = p.relative_to(q, walk_up=True)
+        assert p.root == q.root and ".." not in q._tail[n:]
+        assert r._tail == [".."] * (len(q._tail) - n) + p._tail[n:] and not r.root
+        z = q / r
+        assert z.root == p.root and tidy(z._tail) == tidy(p._tail) and os.path.normpath(z) == os.path.normpath(p)
+    except ValueError:
+        assert p.root != q.root or ".." in q._tail[n:]
+
+
+def law_pl_join(rng):
+    p, q = pl_path(rng, False), pl_path(rng, False)
+    want = (q.root, q._tail) if q.root else (p.root, p._tail + q._tail)
+    for m in (p / q, p.joinpath(q), q.__rtruediv__(p), str(p) / q, p / str(q)):
+        assert (m.root, m._tail) == want
+
+
+def law_pl_run(rng):
+    """The values that Pl/Text.lean has no case for in textlibs_pathlib.py, in a random order of the calls, so that slots are set or not"""
+    w = rng.random() < .5
+    a, b = textlibs_pathlib.text(rng, w), textlibs_pathlib.text(rng, w)
+    p, x = PURE[w](a), PURE[w](a, b)
+    j = (ntpath if w else posixpath).join(a, b)
+    s = str(PURE[w](a))
+    n, t = PURE[w](a).name, rng.choice(["", "x", ".x", ".", "a/b", "..", "x.y"])
+    base = f"{type(p).__name__}({s.replace(chr(92), '/') if w else s!r})"
+    bad = lambda n: n in ("", ".") or "/" in n or w and "\\" in n
+    name = lambda v: f"Invalid name {v!r}" if bad(v) else f"{base} has an empty name" if not n else None
+
+    def err(f, *v):
+        try:
+            f(*v)
+        except ValueError as e:
+            return str(e)
+
+    stem, suffix = PURE[w](a).stem, PURE[w](a).suffix
+    checks = [
+        lambda: repr(p) == f"{type(p).__name__}({p.as_posix()!r})" == base, lambda: p.as_posix() == (s.replace("\\", "/") if w else s),
+        lambda: p._str_normcase == pl_low(w, s), lambda: hash(p) == hash(pl_low(w, s)), lambda: p._parts_normcase == pl_low(w, s).split("\\" if w else "/"),
+        lambda: pl_same(p / b, x) and pl_same(p.joinpath(b), x) and pl_same(b / p, PURE[w](b, a)) and pl_same(p.with_segments(a, b), x) and pl_same(p.joinpath(b, a), PURE[w](a, b, a)),
+        lambda: x._raw_path == j and PURE[w]()._raw_path == "", lambda: p.anchor == p.drive + p.root, lambda: w or p.is_absolute() == bool(p.root),
+        lambda: err(p.with_name, t) == name(t),
+        lambda: err(p.with_stem, t) == (name(t) if not suffix else f"{base} has a non-empty suffix" if not t else name(t + suffix)),
+        lambda: err(p.with_suffix, t) == (f"{base} has an empty name" if not stem else f"Invalid suffix {t!r}" if t and t[0] != "." else name(stem + t))]
+    for c in rng.sample(checks, len(checks)):
+        assert c()
+
+
 def law_pl_uri(rng):
+    rel = pathlib.Path(rng.choice(["", "a", "a/b", "."]))
+    try:
+        rel.as_uri()
+        assert False
+    except ValueError as e:
+        assert str(e) == "relative paths can't be expressed as file URIs"
     p = pathlib.Path("/" + textlibs_pathlib.text(rng, False).lstrip("/"), rng.choice(["", "a%20b", "é?#", "\udc80", "//x"]).lstrip("/"))
     assert pl_same(pathlib.Path.from_uri(p.as_uri()), p)
 
 
-LAWS = {"pl-mkdir": (law_mkdir, .5), "pl-text": (law_pl_text, 1), "pl-posix": (law_pl_posix, 1), "pl-uri": (law_pl_uri, 1), "sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
+LAWS = {"pl-mkdir": (law_mkdir, .5), "pl-text": (law_pl_text, 1), "pl-posix": (law_pl_posix, 1), "pl-uri": (law_pl_uri, 1), "pl-order": (law_pl_order, 1), "pl-relative": (law_pl_relative, 1), "pl-walk": (law_pl_walk, 1), "pl-join": (law_pl_join, 1), "pl-run": (law_pl_run, 1), "sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
         "cm-columnize": (law_columnize, 1), "za-first-line": (law_shebang, 1), "tb-limit": (law_limit, 1), "tb-repeated-lines": (law_repeat, 1), "tb-widths": (law_carets, 1), "fc-phase1": (law_common, 1), "fc-files": (law_cmp, .2), "ws": (law_weakset, 1), "tf-rollover": (law_rollover, 1), "tf-tries": (law_tries, 1)}
 
 if __name__ == "__main__":
