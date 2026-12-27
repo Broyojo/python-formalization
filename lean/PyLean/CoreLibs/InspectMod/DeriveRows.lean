@@ -145,7 +145,8 @@ theorem fromFunction_is : IsFromFunction (U := U) fromFunction := by
     unfold plan
     dsimp only
     rw [t1, t2]
-    have e0 : s.fn.code.nargs - s.fn.defaults.length = (s.po ++ s.pk).length - s.defaults.length := by rw [hpl]; rfl
+    have e0 : cutAt s.fn.code.nargs s.fn.defaults.length (s.po ++ s.pk).length = (s.po ++ s.pk).length - s.defaults.length := by
+      unfold cutAt; rw [show s.fn.defaults.length = s.defaults.length from rfl, hpl, if_pos hd]
     rw [e0, show s.fn.defaults = s.defaults from rfl, lastOnes_zip _ _ hd, posLoop_eq]
     have nm : s.fn.code.names = (s.po ++ s.pk ++ s.kwo) ++ (s.va.toList ++ (s.vk.toList ++ s.rest)) := by simp [Src.fn]
     have ln : s.fn.code.nargs + s.fn.code.nkw = (s.po ++ s.pk ++ s.kwo).length := by simp [Src.fn]; omega

@@ -16,8 +16,6 @@ theorem fromWrong : ¬ IsFromFunction (U := Nat) (fun g => fromFunction { g with
     ¬ IsFromFunction (U := Nat) (fun g d => (fromFunction { g with defaults := [] } d).map fun s => { s with params := s.params.mapIdx fun i p => match g.defaults[i]? with | some d => { p with dflt := some d } | none => p }) ∧
     ¬ IsFromFunction (U := Nat) (fun g => fromFunction { g with anns := [] }) ∧ ¬ IsFromFunction (U := Nat) (fun g => fromFunction { g with kwdefaults := [] }) :=
   ⟨notFrom _ (by decide +kernel), notFrom _ (by decide +kernel), notFrom _ (by decide +kernel), notFrom _ (by decide +kernel)⟩
-def FromFunctionRow : Prop := (∀ U : Type, IsFromFunction (U := U) fromFunction) ∧ (type_of% fromWrong)
-theorem fromFunctionRow_proven : FromFunctionRow := ⟨fun _ => fromFunction_is, fromWrong⟩
 
 def sig1 : Sig Nat := ⟨src1.params, some 5⟩
 def outRaise (e : Exc Nat) : M Sm Nat (Sig Nat) := fun s => (.error e, s)
@@ -29,8 +27,6 @@ theorem fullWrong : ¬ IsFull (U := Nat) (fun s => { fullOf s with args := (full
     ¬ Only (FullArgIs (fun e => e != .user 1) (outRaise (.user 1))) (fun _ => fullArgSpec (fun _ => true) (outRaise (.user 1))) := by
   have k : ∀ f : Sig Nat → Full Nat, f sig1 ≠ fullOf sig1 → ¬ IsFull f := fun f h h' => h ((h' sig1 (by decide +kernel) (by decide +kernel)).trans (fullOf_is sig1 (by decide +kernel) (by decide +kernel)).symm)
   exact ⟨k _ (by decide +kernel), k _ (by decide +kernel), k _ (by decide +kernel), notOnly (fullArgE _ _) () {} (by decide +kernel), notOnly (fullArgE _ _) () {} (by decide +kernel)⟩
-def FullRow : Prop := (∀ U : Type, IsFull (U := U) fullOf) ∧ (∀ (ω U : Type) (h : Exc U → Bool) (sig : M ω U (Sig U)), Only (FullArgIs h sig) (fun _ => fullArgSpec h sig)) ∧ (type_of% fullWrong)
-theorem fullRow_proven : FullRow := ⟨fun _ => fullOf_is, fun _ _ h sig => fullArgE h sig, fullWrong⟩
 
 /-- Wrong: `*args` is taken away; the first parameter stays; keyword-only parameters are taken away; no parameters is no error. -/
 theorem boundWrong : ¬ IsBound (U := Nat) (fun s => .ok ⟨s.params.tail, s.ret⟩) ∧ ¬ IsBound (U := Nat) .ok ∧ ¬ IsBound (U := Nat) (fun s => match s.params with | p :: ps => if p.kind = .kwOnly then .ok ⟨ps, s.ret⟩ else boundMethod s | [] => boundMethod s) ∧

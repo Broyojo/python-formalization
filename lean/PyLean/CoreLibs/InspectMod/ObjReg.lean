@@ -162,6 +162,4 @@ theorem callArgsWrong :
   ⟨notCallArgs (cs "f") sp [1] [(cs "a", 2)] (by decide +kernel) (by decide +kernel) (by decide +kernel), notCallArgs (cs "f") sp [1] [] (by decide +kernel) (by decide +kernel) (by decide +kernel),
     notCallArgs (cs "f") sp [1] [(cs "z", 2)] (by decide +kernel) (by decide +kernel) (by decide +kernel), notCallArgs (cs "f") sp [1, 2, 3] [] (by decide +kernel) (by decide +kernel) (by decide +kernel),
     notCallArgs (cs "f") sp [1] [] (by decide +kernel) (by decide +kernel) (by decide +kernel)⟩
-def CallArgsRow : Prop := (∀ U : Type, IsCallArgs (U := U) callArgs) ∧ (type_of% callArgsWrong)
-theorem callArgsRow_proven : CallArgsRow := ⟨fun _ n s pos kw h1 h2 => callArgs_eq n s pos kw h1 h2, callArgsWrong⟩
 end PyLean.CoreLibs.InspectMod

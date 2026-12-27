@@ -45,11 +45,13 @@ def seqE {A B : Type} (f : A → Except (Exc U) B) : List A → Except (Exc U) (
 def posLoop (anns : List (PStr × U)) : List (PStr × Option U) → Nat → List (Kind × PStr × Option U × Option U)
   | [], _ => []
   | (n, d) :: l, left => (if left ≠ 0 then Kind.posOnly else Kind.posKw, n, d, anns.lookup n) :: posLoop anns l (if left ≠ 0 then left - 1 else left)
+/-- Where `positional[:non_default_count]` ends in a tuple of `l` names, for `n` positional parameters and `d` defaults: with more defaults than parameters the count is negative and is taken from the end. -/
+def cutAt (n d l : Nat) : Nat := if d ≤ n then n - d else l - (d - n)
 /-- The arguments of all the calls of `Parameter`, in order. A name of the code that is not there is an IndexError. -/
 def plan (g : Fun U) : Except (Exc U) (List (Kind × PStr × Option U × Option U)) :=
   let c := g.code
   let positional := c.names.take c.nargs
-  let k := c.nargs - g.defaults.length
+  let k := cutAt c.nargs g.defaults.length positional.length
   let pos := posLoop g.anns ((positional.take k).map (fun n => (n, none)) ++ ((positional.drop k).zip g.defaults).map fun x => (x.1, some x.2)) g.nposonly
   let kwo := ((c.names.drop c.nargs).take c.nkw).map fun n => (Kind.kwOnly, n, g.kwdefaults.lookup n, g.anns.lookup n)
   let i := c.nargs + c.nkw

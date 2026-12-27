@@ -9,9 +9,6 @@ open PyLean PyLean.CoreLibs.Cli
 
 theorem userE {ω U : Type} [DecidableEq U] (W : Q ω U) (follow : Bool) : Only (UserIs W follow) (userMethod W follow) := only fun i s R k => user_iff W follow i s R k
 theorem sigE {ω U : Type} [DecidableEq U] (W : Q ω U) (follow : Bool) (n : Nat) : Only (fun o s R k => SigIs W follow R n o k s) (sigOf W follow n) := only fun o s R k => (sig_iff W follow R n o k s).symm
-/-- `Signature.from_callable`, :3054-3061, and `signature`, :3340-3345: `skip_bound_arg` is on, and the options go on unchanged. -/
-def fromCallable {ω U : Type} [DecidableEq U] (W : Q ω U) (follow : Bool) (n : Nat) : U → M ω U U := sigOf { W with skip := true } follow n
-def signature {ω U : Type} [DecidableEq U] (W : Q ω U) (follow : Bool) (n : Nat) : U → M ω U U := fromCallable W follow n
 
 /-- 12 is a method of the function 13; 400 wraps 13; 401 and 402 have a `__signature__`, 402 one that is none; 403 is a partial of 13; 404 has the partialmethod 405 of 13. 70, 71 and 72 are classes: 70 has an `__init__` of its own, 71 also a `__new__`, 72 none but
 a text. 410 is an object whose class has `__call__`; 20 is a builtin. The signature of the function `f` is `500 + f`, and bound it is 1000 more. -/
@@ -67,12 +64,4 @@ theorem sigWrong : let S := fun (o : Nat) (s : Sm) (R : Out (Exc Nat) Sm Nat) k 
     notOnly (sigE Qv true 5) 404 s0 (by decide +kernel), notOnly (sigE Qv true 5) 71 s0 (by decide +kernel), notOnly (sigE Qv true 5) 72 s0 (by decide +kernel), notOnly (sigE Qv true 5) 410 s0 (by decide +kernel), notOnly (sigE Qv true 5) 10 s0 (by decide +kernel)⟩
 def SigRow : Prop := (∀ (ω U : Type) (_ : DecidableEq U) (W : Q ω U) (follow : Bool) (n : Nat), Only (fun o s R k => SigIs W follow R n o k s) (sigOf W follow n)) ∧ (type_of% sigCases) ∧ (type_of% sigWrong)
 theorem sigRow_proven : SigRow := ⟨fun _ _ _ W follow n => sigE W follow n, sigCases, sigWrong⟩
-/-- Wrong `from_callable` and `signature`, where `skip_bound_arg` of the outside is off: a method keeps its first parameter; `follow_wrapped=False` does not matter; an object with a `__signature__` need not be callable; no signature is None. -/
-theorem fromCallableWrong : let N : Q Sm Nat := { Qv with skip := false }
-    let S := fun b (o : Nat) (s : Sm) (R : Out (Exc Nat) Sm Nat) k => SigIs { N with skip := true } b R 5 o k s
-    ¬ Only (S true) (sigOf N true 5) ∧ ¬ Only (S false) (fromCallable N true 5) ∧ ¬ Only (S true) (fromCallable { N with callable := fun _ => true } true 5) ∧ ¬ Only (S true) (fun o => tryX (fromCallable N true 5 o) fun _ => some (pure 0)) :=
-  ⟨notOnly (sigE Qv true 5) 12 s0 (by decide +kernel), notOnly (sigE Qv false 5) 400 s0 (by decide +kernel), notOnly (sigE Qv true 5) 10 s0 (by decide +kernel), notOnly (sigE Qv true 5) 402 s0 (by decide +kernel)⟩
-def FromRow : Prop := (∀ (ω U : Type) (_ : DecidableEq U) (W : Q ω U) (follow : Bool) (n : Nat), Only (fun o s R k => SigIs { W with skip := true } follow R n o k s) (fromCallable W follow n) ∧
-    Only (fun o s R k => SigIs { W with skip := true } follow R n o k s) (signature W follow n)) ∧ (type_of% fromCallableWrong)
-theorem fromRow_proven : FromRow := ⟨fun _ _ _ W follow n => ⟨sigE { W with skip := true } follow n, sigE { W with skip := true } follow n⟩, fromCallableWrong⟩
 end PyLean.CoreLibs.InspectMod

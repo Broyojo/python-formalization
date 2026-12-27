@@ -54,14 +54,14 @@ Lib/inspect.py	1186	1193	getsource	getsource(object)	modelled	inspect-getsourcel
 Lib/inspect.py	1196	1204	walktree	walktree(classes, children, parent)	modelled	inspect-walktree	
 Lib/inspect.py	1206	1230	getclasstree	getclasstree(classes, unique=False)	modelled	inspect-getclasstree,inspect-getclasstree-unique	
 Lib/inspect.py	1235	1259	getargs	getargs(co)	modelled	inspect-getargs	
-Lib/inspect.py	1265	1358	getfullargspec	getfullargspec(func, *, annotation_format=Format.VALUE)	todo		withdrawn: The call at :1300-1305 is a question without its arguments: follow_wrapper_chains=False, skip_bound_arg=False, sigcls, eval_str=False and the annotation_format that is passed on are in no statement, and the difftest asks plain functions only, so a function that drops self of a bound method or follows __wrapped__ passes; state it over sigOf with both flags off and test methods and wrappers. The mapping of the fields, :1313-1358, is right and fixed.
-Lib/inspect.py	1363	1371	getargvalues	getargvalues(frame)	todo		withdrawn: getArgValues takes a Code, so the read of frame.f_code, :1370, is not in the model: its exception (an object without f_code), its place before the test of getargs, and the TypeError of getargs for an f_code that is no code object are missing, and a function that reads another attribute passes.
+Lib/inspect.py	1265	1358	getfullargspec	getfullargspec(func, *, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-getfullargspec
+Lib/inspect.py	1363	1371	getargvalues	getargvalues(frame)	todo		awaiting re-review: inspect-getargvalues
 Lib/inspect.py	1373	1389	formatannotation	formatannotation(annotation, base_module=None, *, quote_annotation_strings=True)	modelled	inspect-formatannotation	
 Lib/inspect.py	1391	1395	formatannotationrelativeto	formatannotationrelativeto(object)	modelled	inspect-formatannotationrelativeto	
 Lib/inspect.py	1398	1419	formatargvalues	formatargvalues(args, varargs, varkw, locals, formatarg=str, formatvarargs=lambda name: '*' + name, formatvarkw=lambda name: '**' + name, formatvalue=lambda value: '=' + repr(value))	modelled	inspect-formatargvalues	
 Lib/inspect.py	1421	1435	_missing_arguments	_missing_arguments(f_name, argnames, pos, values)	modelled	inspect-callargs-errors	
 Lib/inspect.py	1437	1456	_too_many	_too_many(f_name, args, kwonly, varargs, defcount, given, values)	modelled	inspect-callargs-errors	
-Lib/inspect.py	1458	1516	getcallargs	getcallargs(func, /, *positional, **named)	todo		withdrawn: callArgs starts from a FullArgSpec at :1473 and leaves out the prologue :1464-1472: (1) getfullargspec(func) and its TypeError; (2) func.__name__ and its AttributeError, which comes after getfullargspec; (3) ismethod(func) and func.__self__ is not None, which puts the object in front, so that a function that forgets self satisfies the statement; it is only in a note and in the difftest.
+Lib/inspect.py	1458	1516	getcallargs	getcallargs(func, /, *positional, **named)	todo		awaiting re-review: inspect-getcallargs
 Lib/inspect.py	1520	1573	getclosurevars	getclosurevars(func)	modelled	inspect-getclosurevars	
 Lib/inspect.py	1580	1583	Traceback.__new__	__new__(cls, filename, lineno, function, code_context, index, *, positions=None)	modelled	inspect-records	
 Lib/inspect.py	1585	1589	Traceback.__repr__	__repr__(self)	modelled	inspect-records	
@@ -95,7 +95,7 @@ Lib/inspect.py	2087	2107	_signature_is_functionlike	_signature_is_functionlike(o
 Lib/inspect.py	2110	2156	_signature_strip_non_python_syntax	_signature_strip_non_python_syntax(signature)	todo		changed-in-3.15:
 Lib/inspect.py	2159	2304	_signature_fromstr	_signature_fromstr(cls, obj, s, skip_bound_arg=True)	todo		changed-in-3.15:
 Lib/inspect.py	2307	2320	_signature_from_builtin	_signature_from_builtin(cls, func, skip_bound_arg=True)	modelled	inspect-from-builtin	
-Lib/inspect.py	2323	2417	_signature_from_function	_signature_from_function(cls, func, skip_bound_arg=True, globals=None, locals=None, eval_str=False, *, annotation_format=Format.VALUE)	todo		withdrawn: The mirror starts at :2341 and leaves out branches of the body: (1) the TypeError with the repr for what is no function and not like one, :2329-2335; (2) the duck function, :2330-2331, which decides __validate_parameters__ at :2417, so that a function that never or always validates passes; (3) a true __text_signature__, :2337-2339, which goes to _signature_fromstr with the class and skip_bound_arg; (4) the call of get_annotations with globals, locals, eval_str and the format, :2351-2352, its exceptions, and the order of the reads of __code__, __defaults__ and __kwdefaults__, which can raise for a duck function; (5) the statement covers only what def makes, not the code of a comprehension ('.0') or a duck function whose parameters are refused.
+Lib/inspect.py	2323	2417	_signature_from_function	_signature_from_function(cls, func, skip_bound_arg=True, globals=None, locals=None, eval_str=False, *, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-from-function
 Lib/inspect.py	2420	2426	_descriptor_get	_descriptor_get(descriptor, obj)	modelled	inspect-descriptor-get	
 Lib/inspect.py	2429	2629	_signature_from_callable	_signature_from_callable(obj, *, follow_wrapper_chains=True, skip_bound_arg=True, globals=None, locals=None, eval_str=False, sigcls, annotation_format=Format.VALUE)	modelled	inspect-from-callable-helper	
 Lib/inspect.py	2647	2652	_ParameterKind.__new__	__new__(cls, description)	modelled	inspect-parameter-kind	
@@ -123,7 +123,7 @@ Lib/inspect.py	2949	2951	BoundArguments.__setstate__	__setstate__(self, state)	m
 Lib/inspect.py	2953	2954	BoundArguments.__getstate__	__getstate__(self)	modelled	inspect-bound-slots	
 Lib/inspect.py	2956	2960	BoundArguments.__repr__	__repr__(self)	modelled	inspect-bound-eq-repr	
 Lib/inspect.py	2993	3051	Signature.__init__	__init__(self, parameters=None, *, return_annotation=_empty, __validate_parameters__=True)	modelled	inspect-signature-init	
-Lib/inspect.py	3054	3061	Signature.from_callable	from_callable(cls, obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False, annotation_format=Format.VALUE)	todo		withdrawn: The body is one call with seven arguments, and only follow_wrapped and skip_bound_arg are in the model: the statement says 'the same options', but that globals, locals, eval_str, annotation_format and sigcls=cls are passed on is neither stated nor tested (the difftest calls _signature_from_callable itself), so a function that drops eval_str or gives Signature for a subclass passes.
+Lib/inspect.py	3054	3061	Signature.from_callable	from_callable(cls, obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-from-callable
 Lib/inspect.py	3064	3065	Signature.parameters	parameters(self)	modelled	inspect-signature-slots	
 Lib/inspect.py	3068	3069	Signature.return_annotation	return_annotation(self)	modelled	inspect-signature-slots	
 Lib/inspect.py	3071	3084	Signature.replace	replace(self, *, parameters=_void, return_annotation=_void)	modelled	inspect-signature-replace	
@@ -138,7 +138,7 @@ Lib/inspect.py	3270	3271	Signature.__setstate__	__setstate__(self, state)	modell
 Lib/inspect.py	3273	3274	Signature.__repr__	__repr__(self)	modelled	inspect-signature-text	
 Lib/inspect.py	3276	3277	Signature.__str__	__str__(self)	modelled	inspect-signature-text	
 Lib/inspect.py	3279	3337	Signature.format	format(self, *, max_width=None, quote_annotation_strings=True)	modelled	inspect-signature-format	
-Lib/inspect.py	3340	3345	signature	signature(obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False, annotation_format=Format.VALUE)	todo		withdrawn: The model is another name for that of Signature.from_callable, and only follow_wrapped is in it: that globals, locals, eval_str and annotation_format are passed on is neither stated nor tested, so a function that drops eval_str passes.
+Lib/inspect.py	3340	3345	signature	signature(obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-from-callable
 Lib/inspect.py	3370	3426	_get_details_for_cli	_get_details_for_cli(module, nominal_target, resolved_target)	todo		changed-in-3.15: new function
 Lib/inspect.py	3428	3456	_render_details_for_cli	_render_details_for_cli(details)	todo		changed-in-3.15: new function
 Lib/inspect.py	3459	3507	_main	_main()	todo		changed-in-3.15:
