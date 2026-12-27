@@ -1,6 +1,7 @@
 import PyLean.CoreLibs.TypingMod.Rows14
 import PyLean.CoreLibs.TypingMod.Simple
 import PyLean.CoreLibs.TypingMod.Hints
+import PyLean.CoreLibs.TypingMod.Proto
 import PyLean.CoreLibs.TypingMod.Diff
 
 /-! Difftest of the short methods and functions of TypingMod, difftest/corelibs_typing2_diff.py. -/
@@ -18,6 +19,55 @@ def setJ : Json → D Set := opt fun j => do match (← j.getArr?).toList with |
 def sortJ (l : List PStr) : Json := arr ((l.mergeSort fun a b => !(decide (b < a))).map sJ)
 def unitOr (j : Json) : D (R Unit) := outJ (fun _ => return ()) j
 def lJ (l : List Ob) : Json := arr (l.map enc)
+/-- An outcome where an exception is `[caught, class, text]`. -/
+def excJ {α : Type} (f : Json → D α) (j : Json) : D (Except Exc α) := do
+  match j.getObjVal? "exc" with
+  | .ok e => match (← e.getArr?).toList with | [a, b, c] => return .error (← a.getBool?, ← b.getStr?, ← strJ c) | _ => .error "exc"
+  | .error _ => return .ok (← f (← field j "ok"))
+def pbJ (j : Json) : D PB := do
+  return { name := ← strJ (← field j "n"), dict := ← list (fun j => do match (← j.getArr?).toList with | [a, b] => return (← strJ a, ← b.getBool?) | _ => .error "dict") (← field j "d"), ann := ← excJ (list strJ) (← field j "a"), fwd := ← outJ (list strJ) (← field j "f") }
+def protoD (E : D Env) (fn : String) (a : Json) : D Json := do
+  let b (k : String) := do bool (← field a k)
+  let mro := do list pbJ (← field a "mro")
+  let rb (k : String) : D (R Bool) := do outJ bool (← field a k)
+  let ru (k : String) : D (R Unit) := do unitOr (← field a k)
+  let ps (k : String) : D (List PStr) := do list strJ (← field a k)
+  let pc : D PC := do
+    let w ← ru "wrn"
+    let t ← strJ (← field a "text")
+    return { isP := ← b "isP", prot := ← b "prot", runtime := ← b "runtime", inherited := ← b "inherited", nonCallable := ← ps "non", hook := ← b "hook", rep := ← outJ strJ (← field a "rep"), reck := ← rb "reck", warn := fun x => if x = t then w else .error ("text", x), ty := ← rb "ty", abc := ← rb "abc" }
+  match fn with
+  | "pattrs" => return res sortJ (protocolAttrs (← mro))
+  | "pnoinit" => do
+    let cl ← list unitOr (← field a "call")
+    let c : NI := { prot := ← b "prot", init := ← nat (← field a "init"), mro := ← list (opt nat) (← field a "inits"), call := fun n _ _ => cl.getD n (.error ("absent", [])) }
+    let r := noInit c [] []
+    return okJ (arr [oJ (fun (n : Nat) => (n : Json)) r.1, res unitJ r.2])
+  | "pcaller" => do
+    let ms ← list (outJ (opt strJ)) (← field a "mod"); let fs ← list (outJ (opt strJ)) (← field a "frame")
+    return res (oJ sJ) (callerF (fun n => ms.getD n (.error ("absent", []))) (fun n => fs.getD n (.error ("absent", []))) (← nat (← field a "depth")) (← strJ (← field a "dflt")))
+  | "preck" => do
+    let d ← nat (← field a "depth"); let r ← outJ (opt strJ) (← field a "r")
+    return res (fun b => b) (reckless (fun n => if n = d then r else .error ("absent", [])) d)
+  | "plazy" => do
+    let r1 := lazyLoad none (← outJ ob (← field a "r1")); let r2 := lazyLoad r1.2 (← outJ ob (← field a "r2"))
+    return okJ (arr [res enc r1.1, res enc r2.1])
+  | "parg1" => return res unitJ (arg1 (← b "t"))
+  | "pnew" => do
+    let bs ← list (fun j => do
+      let b (k : String) := do bool (← field j k)
+      return ({ name := ← strJ (← field j "n"), module := ← strJ (← field j "m"), plain := ← b "plain", isP := ← b "isP", isG := ← b "isG", prot := ← b "prot", rep := ← outJ strJ (← field j "rep") } : Bs)) (← field a "bases")
+    let s ← outJ ob (← field a "sup"); let kw ← kwJ (← field a "kw")
+    return res enc (metaNew (fun n _ _ k => do pure (.tup [.str n, .tup (k.map (·.2)), ← s])) (← strJ (← field a "n")) bs [] kw)
+  | "pinit" => return res (oJ sortJ) (metaInit (← ru "sup") (← b "prot") (← outJ (list strJ) (← field a "attrs")))
+  | "psub" => return res (fun b => b) (subCheck (← E) (← pc) (← b "t"))
+  | "pinst" => return res (fun b => b) (instCheck (← pc) (← list (fun j => do match (← j.getArr?).toList with | [x, r] => return (← strJ x, ← outJ bool r) | _ => .error "m") (← field a "members")))
+  | "phook" => return res (oJ fun (b : Bool) => (b : Json)) (protoHook (← b "own") (← ps "attrs") (← b "sub") (← mro))
+  | "pinitsub" => return res (fun (s : Sets) => arr [oJ (fun (b : Bool) => (b : Json)) s.prot, s.inherited, s.hook, s.init]) (protoInitSub (← ru "sup") (← b "own") (← b "base") (← b "runtime") (← b "hasHook") (← b "init"))
+  | "prc" => do
+    let r := runtimeCheckable (← E) (← b "generic") (← b "prot") (← outJ strJ (← field a "rep")) (← b "marked") (← list (fun j => do match (← j.getArr?).toList with | [x, r] => return (← strJ x, ← excJ bool r) | _ => .error "m") (← field a "members"))
+    return okJ (arr [r.1.runtime, oJ (fun (b : Bool) => (b : Json)) r.1.inherited, oJ sortJ r.1.nonCallable, oJ (fun (e : Er) => arr [e.1, sJ e.2]) r.2])
+  | _ => .error s!"typing.{fn}"
 def handlerB (fn : String) (j : Json) : Option (D Json) := some do
   let a ← field j "a"
   let s (k : String) := do strJ (← field a k)
@@ -137,5 +187,5 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
         return .mk (← nat (← field j "i")) kind (← opt strJ (← field j "q")) (← strJ (← field j "n")) (← opt strJ (← field j "m")) (← setJ (← field j "set")) (← list (nt n) (← field j "l"))
     let r := noTypeCheck (← nt 9 (← field a "t"))
     return okJ (arr [arr ((r.1.mergeSort (· ≤ ·)).map fun (i : Nat) => (i : Json)), oJ (fun (e : Er) => arr [e.1, sJ e.2]) r.2])
-  | _ => .error s!"typing.{fn}"
+  | _ => protoD (do envJ (← field j "env")) fn a
 end PyLean.CoreLibs.TypingMod.Diff
