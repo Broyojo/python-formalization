@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Op.Help
 
-/-! What the functions of Lib/optparse.py:71-426 do: every step in its order, and the outcome. Each statement holds for only one function. -/
+/-! What the functions of Lib/optparse.py:71-425 do: every step in its order, and the outcome. Each statement holds for only one function. -/
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
