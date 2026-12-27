@@ -1,8 +1,8 @@
 import PyLean.JsonMod.AnyDiff
 import PyLean.TextLibs.Em.QuoReal
-import PyLean.TextLibs.Em.AddrTape
+import PyLean.TextLibs.Em.UtilTape
 
-/-! The cases `em.` of difftest/textlibs_email_quo.py and textlibs_email_addr.py: the bodies on scripted objects, and on texts with everything real. -/
+/-! The cases `em.` of difftest/textlibs_email_quo.py textlibs_email_addr.py and textlibs_email_utils.py: the bodies on scripted objects, and on texts with everything real. -/
 
 namespace PyLean.TextLibs.Em
 
@@ -59,6 +59,33 @@ def runAddr (fn : String) (real : Bool) (a b c d : V) (st : St) : Option (Out St
   | "quote" => some (snapOut (quoteStrP D a st))
   | _ => none
 
+def runUtil (fn : String) (real : Bool) (a b c : V) (st : St) : Option (Out St V V) :=
+  let n := 1000
+  let W := if real then utQ n 6 else utS
+  match fn with
+  | "_has_surrogates" => some (hasSurP W a st)
+  | "_sanitize" => some (sanitizeP W a st)
+  | "formataddr" => some (formataddrP W (a, b) st)
+  | "_iter_escaped_chars" => some (if real then yields W n a st else iterEscP n W a st)
+  | "_strip_quoted_realnames" => some (stripP n W a st)
+  | "getaddresses" => some (getaddressesP n W (a, b) st)
+  | "_check_parenthesis" => some (checkParenP n W a st)
+  | "_pre_parse_validation" => some (preP n W a st)
+  | "_post_parse_validation" => some (postP n W a st)
+  | "_format_timetuple_and_zone" => some (fmtTimeP W (a, b) st)
+  | "formatdate" => some (formatdateP W (a, b, c) st)
+  | "format_datetime" => some (formatDtP W (a, b) st)
+  | "make_msgid" => some (makeMsgidP W (a, b) st)
+  | "parsedate_to_datetime" => some (toDatetimeP W a st)
+  | "parseaddr" => some (parseaddrP W (a, b) st)
+  | "unquote" => some (unquP W a st)
+  | "decode_rfc2231" => some (dec2231P W a st)
+  | "encode_rfc2231" => some (enc2231P W (a, b, c) st)
+  | "decode_params" => some (decParamsP n W a st)
+  | "collapse_rfc2231_value" => some (collapseP W (a, b, c) st)
+  | "localtime" => some (localtimeP W a st)
+  | _ => none
+
 def run (fn : String) (j : Json) : Except String Json := do
   let st ← getSt j
   let args ← (← (← field j "args").getArr?).toList.mapM decV
@@ -70,7 +97,11 @@ def run (fn : String) (j : Json) : Except String Json := do
   let out (r : JM St V V) : Json := outJson encV (r st)
   let n := 100000
   let W := if real then emQ else em
-  if fn.startsWith "em.addr." then
+  if fn.startsWith "em.utils." then
+    match runUtil (fn.drop 9).toString real a b c st with
+    | some r => return outJson encV r
+    | none => throw s!"unknown fn {fn}"
+  else if fn.startsWith "em.addr." then
     match runAddr (fn.drop 8).toString real a b c d st with
     | some r => return outJson encV r
     | none => throw s!"unknown fn {fn}"
