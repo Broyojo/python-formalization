@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.CoreLibs.TypingMod.Rows17
+import PyLean.CoreLibs.TypingMod.Rows18
 
 /-! Lib/typing.py, CPython 3.15.2: what is stated and proven about it. The models are in TypingMod/, the difftests difftest/corelibs_typing_diff.py and corelibs_typing2_diff.py. -/
 
@@ -219,6 +219,16 @@ def entries : List PyLean.Registry.Entry := [
     statement := "For each name n, the value of n in the new globals and in the new locals. Not in a class: the last type parameter with this name, and nothing in the locals. In a class: the same with the first one, if the name is not in the globals; a name that is there keeps both values. Each other name keeps both. Three wrong functions are refuted."
     source := "Lib/typing.py:2519-2528", status := .proven
     prop := ``ScopeRow, thm := some ``scopeRow_proven, notes := limits ++ " Without type parameters the two dicts themselves are given back, else copies; the difftest checks this, that the arguments are not changed, and the order of the keys." },
+  { id := "typing-get-type-hints", pyFile := "Lib/typing.py"
+    pyFns := ["get_type_hints"]
+    statement := "For a class: {} with __no_type_check__; else one dict of the annotations of all classes of the MRO from the last to the first, where a name keeps the place of its first appearance and has the value of its last. The annotations of a class are evaluated with globalns, or the dict of the module of that class, and localns, or vars of that class; if neither is given the two are exchanged, so that the module comes before the class; its type parameters are added to them. A str is a ForwardRef for a class attribute; the value is what _eval_type gives with the format, the object as the owner and the globals of the module of a reference preferred; None becomes NoneType. For STRING the annotations stay as they are; else, without include_extras, each value goes through _strip_annotations. For another object: {} with __no_type_check__; a TypeError for one without annotations that is no module, not callable and has neither __annotations__ nor __annotate__; else the values in the order of the annotations, with globalns, or the dict of a module, or __globals__ of the last object that __wrapped__ leads to (a ValueError for a loop); localns is by default the same; a str is an argument if the object is no module. Every first exception passes. Eleven wrong functions are refuted."
+    source := "Lib/typing.py:2396-2512", status := .proven
+    prop := ``HintsRow, thm := some ``hintsRow_proven, notes := limits ++ " annotationlib.get_annotations, vars, __module__ with sys.modules, __type_params__ and __wrapped__ are given with the object; the annotations are a dict with str keys, so no name comes twice. ForwardRef.evaluate is outside, as in typing-eval-type. A format other than VALUE, FORWARDREF and STRING is refused by get_annotations; this is not tested." },
+  { id := "typing-no-type-check", pyFile := "Lib/typing.py"
+    pyFns := ["no_type_check"]
+    statement := "The objects that get __no_type_check__ = True, in order, and the exception. For a class, for each attribute in the order of dir whose __qualname__ is that of the class, a dot and its __name__, and whose __module__ is that of the class: a function itself; the function of a bound method; for a class what the same call gives; nothing for another object. An exception of these ends the call. Then the object itself, where a TypeError of the assignment is dropped and each other exception passes. It is proven that there is one function that does this for every object. Six wrong functions are refuted."
+    source := "Lib/typing.py:2658-2691", status := .proven
+    prop := ``NtcRow, thm := some ``ntcRow_proven, notes := "The object is a finite tree of attributes, whose reading does not fail; a class that has itself as an attribute with a fitting name is outside. The assignment to a function does not fail. The object is given back, which the difftest checks." },
   { id := "typing-union-old-name", pyFile := "Lib/typing.py"
     pyFns := ["_UnionGenericAliasMeta.__instancecheck__", "_UnionGenericAliasMeta.__subclasscheck__", "_UnionGenericAliasMeta.__eq__", "_UnionGenericAliasMeta.__hash__", "_UnionGenericAlias.__new__"]
     statement := "Each of these but the hash first calls warnings._deprecated('_UnionGenericAlias', remove=(3, 17)), whose exception passes. Then: isinstance and issubclass are those of Union; == is True for the class itself and for Union and NotImplemented for all else; a call gives Union[parameters]. The hash is that of Union. 13 wrong functions are refuted."

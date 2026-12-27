@@ -5,16 +5,19 @@ Usage: python3 difftest/corelibs_typing2_diff.py [--cases N] [--seed S]
 The objects are the real ones of corelibs_typing_diff.py; each method is called on a real alias, special form, class or function.
 """
 
+import annotationlib
 import contextlib
 import copyreg
 import io
 import json
+import sys
 import types
 import typing
 import warnings
 from typing import Annotated, Any, Generic, List, Literal, ParamSpec, Protocol, TypedDict, Union
 
 import common
+import corelibs_typing_diff as base
 from corelibs_typing_diff import A1, CLS, ENV, FORMS, KIND, PARS, SGAS, VALS, P, Plain, Q, Skip, S, T, again, arg, enc, err, obj, out, tree, unh
 
 NAMES = ["__name__", "__qualname__", "__x__", "x", "_name", "_inst", "_nparams", "_defaults", "__", "___", "__x", "x__", "é", "append", "__module__", "_y", "__orig__", "real", ""]
@@ -35,7 +38,7 @@ def make(msg, cls=ValueError):
 SETS = [None, (True, ValueError, "v"), (True, TypeError, "t"), (True, AttributeError, "a"), (False, KeyboardInterrupt, "k"), (False, SystemExit, "s")]
 MARKS = [None, (True, TypeError, "t"), (True, AttributeError, "a"), (False, ValueError, "v"), (False, IndexError, "k"), (False, KeyboardInterrupt, "k")]
 FNS = ["finalinit", "sfinit", "sfattr", "sfconst", "sfconst", "typeform", "sfitem", "sfitem", "anyinst", "anyrepr", "anynew", "basecall", "basecall", "baseattr", "baseattr", "baseset", "basedir", "baseinst", "sa", "sasub", "sasub", "cast", "asserttype", "reveal", "never", "odummy",
-       "mark", "mark", "isproto", "members", "transform", "istd", "pickle", "warn", "overload", "overload", "newtype", "stub", "stub", "stubs", "scope", "scope", "uga", "uga", "iter", "lithash", "geneq", "geneq", "anneq", "anneq"]
+       "mark", "mark", "isproto", "members", "transform", "istd", "pickle", "warn", "overload", "overload", "newtype", "stub", "stub", "stubs", "scope", "scope", "uga", "uga", "iter", "lithash", "geneq", "geneq", "anneq", "anneq", *["chints"] * 5, *["fhints"] * 5, "ntc", "ntc", "ntc"]
 STUBS = ["SupportsInt.__int__", "SupportsFloat.__float__", "SupportsComplex.__complex__", "SupportsBytes.__bytes__", "SupportsIndex.__index__", "SupportsAbs.__abs__", "SupportsRound.__round__",
          *("IO." + n for n in "mode name close closed fileno flush isatty read readable readline readlines seek seekable tell truncate writable write writelines __enter__ __exit__".split()),
          "BinaryIO.write", "BinaryIO.__enter__", *("TextIO." + n for n in "buffer encoding errors line_buffering newlines __enter__".split()), "_IdentityCallable.__call__"]
@@ -87,12 +90,208 @@ def allout(f):
         return {"exc": type(e).__name__, "msg": str(e)}
 
 
+HNAMES = ("N1", "N2", "N3", "T", "S", "int", "qq")
+ns = lambda d: [[k, enc(d[k])] for k in HNAMES if k in d]
+
+
+@contextlib.contextmanager
+def owned(o):
+    base.OWNERS.append(o)
+    try:
+        yield
+    finally:
+        base.OWNERS.pop()
+
+
+def anns(rng):
+    """Annotations with forward references, texts and None."""
+    st = lambda: rng.choice([None, *base.TEXTS, *base.NAMES, *base.NAMES])
+
+    def tree_():
+        while True:
+            try:
+                return base.etree(rng, 2)
+            except TypeError:
+                pass
+    return {k: st() if rng.random() < .5 else tree_() for k in rng.sample("abcd", rng.randrange(4))}
+
+
+def annout(o, fmt):
+    f = (lambda v: ["s", v] if type(v) is str else enc(v)) if fmt == 4 else enc
+    return out(lambda: [[k, f(v)] for k, v in annotationlib.get_annotations(o, format=fmt).items()])
+
+
+def annotated(rng, o, name):
+    """Sets the annotations, or a function for them that may raise."""
+    d = anns(rng)
+    if rng.random() < .8:
+        o.__annotations__ = d
+    elif rng.random() < .7:
+        o.__annotate__ = lambda f: d
+    else:
+        def bad(f):
+            raise NameError("bad")
+        o.__annotate__ = bad
+
+
+def hclass(rng):
+    cs_ = []
+    for i in range(rng.randrange(1, 5)):
+        d = {"__module__": rng.choice(["m", "__main__", "nope", base.__name__])} | {n: rng.choice([int, str, "N1", "N3", List[int], None, "list['N1']"]) for n in rng.sample([n for n in HNAMES if n != "int"], rng.randrange(3))}
+        c = type(f"H{i}", tuple(sorted(rng.sample(cs_, min(len(cs_), rng.randrange(3))), key=lambda c: -len(c.__mro__))) or (object,), d) if i < 3 else type("H", (cs_[-1],), d)
+        annotated(rng, c, i)
+        if rng.random() < .3:
+            c.__type_params__ = rng.choice([(T,), (S, T), (S,)])
+        cs_.append(c)
+    return cs_[-1]
+
+
+def hobj(rng):
+    k = rng.random()
+    if k < .15:
+        m = types.ModuleType("hm")
+        vars(m).update(base.rns(rng) or {})
+        annotated(rng, m, 0)
+        return m
+    if k < .3:
+        o = types.SimpleNamespace()
+        if rng.random() < .7:
+            annotated(rng, o, 0)
+        if rng.random() < .3:
+            o.__type_params__ = (T,)
+        if rng.random() < .3:
+            o.__wrapped__ = rng.choice([o, func2, Plain()])
+        return o
+    fs = [types.FunctionType((lambda: 0).__code__, rng.choice([{"T": T, "S": S}, {"T": T, "S": S, "N1": str, "N2": "list['N1']"}, {"T": T, "S": S, "N1": int, "N3": List[int]}]), f"f{i}") for i in range(rng.randrange(1, 5))]
+    for x, y in zip(fs, fs[1:]):
+        x.__wrapped__ = y
+    if rng.random() < .15:
+        fs[-1].__wrapped__ = rng.choice([*fs, Plain()])
+    annotated(rng, fs[0], 0)
+    if rng.random() < .3:
+        fs[0].__type_params__ = rng.choice([(T,), (S, T), (S,)])
+    return fs[0]
+
+
+def func2():
+    pass
+
+
+def genhints(rng, fn, h, a):
+    o = h["x"] = hclass(rng) if fn == "chints" else hobj(rng)
+    if rng.random() < .1:
+        o.__no_type_check__ = h["nc"] = rng.choice([True, 1, 0, None, "x"])
+    fmt = rng.choice([None, None, 1, 1, 3, 3, 4])
+    h.update(g=rng.choice([None, None, base.rns(rng)]), l=rng.choice([None, None, base.rns(rng)]), extras=rng.random() < .4, fmt=fmt)
+    fmt = fmt or 1
+    tps = [[p.__name__, enc(p)] for p in getattr(o, "__type_params__", ())]
+    with owned(o):
+        a.update(g=h["g"] if h["g"] is None else ns(h["g"]), l=h["l"] if h["l"] is None else ns(h["l"]), extras=h["extras"], fmt=fmt, nc=bool(h.get("nc")))
+        if fn == "chints":
+            mod = lambda c: vars(sys.modules[c.__module__]) if c.__module__ in sys.modules else {}
+            main = mod(o)
+            a["mro"] = [{"ann": annout(c, fmt), "glob": ns(mod(c)), "vars": ns(vars(c)), "tps": [[p.__name__, enc(p)] for p in c.__type_params__]} for c in o.__mro__]
+        else:
+            main = vars(o) if isinstance(o, types.ModuleType) else getattr(o, "__globals__", {}) if callable(o) else {}
+            chain, seen, y = [[id(o), ns(getattr(o, "__globals__", {}))]], {id(o)}, o
+            while hasattr(y, "__wrapped__"):
+                y = y.__wrapped__
+                chain.append([id(y), ns(getattr(y, "__globals__", {}))])
+                if id(y) in seen:
+                    break
+                seen.add(id(y))
+            a.update(ann=annout(o, fmt), mod=isinstance(o, types.ModuleType), known=callable(o) or isinstance(o, types.ModuleType) or hasattr(o, "__annotations__") or hasattr(o, "__annotate__"), rep=out(lambda: repr(o)), glob=ns(vars(o)) if isinstance(o, types.ModuleType) else [], chain=chain, tps=tps)
+        a["outer"] = {**base.OUTER, "main": ns(main), "own": [*base.OUTER["own"], tps]}
+
+
+def hints(h):
+    o = h["x"]
+    kw = {} if h["fmt"] is None else {"format": h["fmt"]}
+    with owned(o):
+        r = typing.get_type_hints(o, h["g"], h["l"], h["extras"], **kw)
+        return [[k, ["s", v] if type(v) is str else enc(v)] for k, v in r.items()]
+
+
+class Marks(type):
+    """Records each new attribute, and refuses it with `exc`."""
+    def __setattr__(cls, n, v):
+        exc = type.__getattribute__(cls, "exc")
+        if n == "__no_type_check__":
+            assert v is True
+            if exc:
+                raise exc[1](exc[2])
+            LOG.append(id(cls))
+        else:
+            type.__setattr__(cls, n, v)
+
+    def __dir__(cls):
+        return type.__getattribute__(cls, "names")
+
+
+LOG = []
+
+
+class LogF:
+    pass
+
+
+def ntree(rng, d, h):
+    """A class with functions, methods, classes and other objects, some defined elsewhere, and its description."""
+    q = rng.choice(["C", "A.C", ""])
+    return nclass(rng, d, h, q, "C", "m")
+
+
+def nclass(rng, d, h, qual, name, mod):
+    exc = rng.choice([None] * 6 + [(True, TypeError, "t"), (False, ValueError, "v"), (False, AttributeError, "a")])
+    c = Marks(name, (), {"exc": exc, "names": [], "__qualname__": qual, "__module__": mod})
+    l = []
+    for i in range(rng.randrange(5) if d else 0):
+        n = rng.choice(["f", "g", "K"])
+        q = rng.choice([f"{qual}.{n}"] * 4 + [n, f"B.{n}", f"{qual}.x"])
+        m = rng.choice([mod] * 5 + ["k", None])
+        k = rng.choice(["fn", "static", "meth", "cls", "other", "noq"])
+        key = f"k{i}"
+        if k == "cls":
+            x, j = nclass(rng, d - 1, h, q, n, m or "k")
+            type.__setattr__(c, key, x)
+        elif k in ("other", "noq"):
+            x = types.SimpleNamespace(__name__=n, __module__=m) if k == "noq" else types.SimpleNamespace(__name__=n, __qualname__=q, __module__=m)
+            type.__setattr__(c, key, x)
+            j = {"k": "other", "i": id(x), "n": n, "q": None if k == "noq" else q, "m": m, "set": None, "l": []}
+        else:
+            def f(*a):
+                pass
+            f.__name__, f.__qualname__, f.__module__ = n, q, m
+            h["fs"].append(f)
+            type.__setattr__(c, key, f if k == "fn" else (staticmethod if k == "static" else classmethod)(f))
+            j = {"k": "meth" if k == "meth" else "fn", "i": id(f), "f": id(f), "n": n, "q": q, "m": m, "set": None, "l": []}
+        c.names.append(key)
+        l.append(j)
+    h["cs"].append(c)
+    return c, {"k": "cls", "i": id(c), "n": name, "q": qual, "m": mod, "set": exc and [exc[0], exc[1].__name__, exc[2]], "l": l}
+
+
+def ntc(h):
+    LOG.clear()
+    e = None
+    try:
+        assert typing.no_type_check(h["x"]) is h["x"]
+    except Exception as x:
+        e = [type(x).__name__, str(x)]
+    return [sorted(LOG + [id(f) for f in h["fs"] if getattr(f, "__no_type_check__", None) is True]), e]
+
+
 def gen(rng):
     fn = rng.choice(FNS)
     if fn == "stubs" and rng.random() < .9:
         fn = "stub"
     h, a = {}, {}
     some = lambda n=3: [obj(rng) for _ in range(rng.randrange(n))]
+    if fn in ("chints", "fhints"):
+        genhints(rng, fn, h, a)
+    if fn == "ntc":
+        h.update(fs=[], cs=[])
+        h["x"], a["t"] = ntree(rng, rng.randrange(4), h)
     kwargs = lambda *more: {k: obj(rng) for k in rng.sample(["a", "b", "_roo", "k", *more], rng.randrange(4))}
     try:
         if fn in ("finalinit", "odummy", "anynew"):
@@ -261,7 +460,7 @@ def gen(rng):
     if a.get("warn"):
         a["warn"]["err"][1] = WARNED
     c = {"mod": "corelibs", "fn": "typingb." + fn, "a": a, "k": len(HID)}
-    if fn in ("uga", "iter", "lithash"):
+    if fn in ("uga", "iter", "lithash", "chints", "fhints"):
         c["env"] = ENV
     HID[c["k"]] = h
     return c
@@ -475,7 +674,7 @@ def run(c):
           "isproto": lambda: enc(typing.is_protocol(x)), "members": lambda: sorted(typing.get_protocol_members(x)), "transform": lambda: transform(h, a), "istd": lambda: typing.is_typeddict(x),
           "pickle": lambda: (lambda r: [r[0].__name__, [enc(y) for y in r[1]]])(copyreg.dispatch_table[typing.ParamSpecKwargs if h["kwargs"] else typing.ParamSpecArgs](h["p"].kwargs if h["kwargs"] else h["p"].args)),
           "warn": lambda: warned(lambda: typing._deprecation_warning_for_no_type_params_passed(a["n"])), "overload": lambda: overload(h, a), "newtype": lambda: newtype(h, a), "stub": lambda: stub(h, a), "stubs": lambda: STUBS, "scope": lambda: scope(h, a), "uga": lambda: uga(h, a),
-          "geneq": lambda: eqm(typing._GenericAlias, x, h["y"]), "anneq": lambda: eqm(typing._AnnotatedAlias, x, h["y"]),
+          "geneq": lambda: eqm(typing._GenericAlias, x, h["y"]), "chints": lambda: hints(h), "fhints": lambda: hints(h), "ntc": lambda: ntc(h), "anneq": lambda: eqm(typing._AnnotatedAlias, x, h["y"]),
           "iter": lambda: [enc(y) for y in typing._GenericAlias.__iter__(x)], "lithash": lambda: hash(typing._LiteralGenericAlias(Literal, tuple(h["l"]))) and None}
     r = allout(fs[fn])
     if fn in ("basedir", "members") and "ok" in r:

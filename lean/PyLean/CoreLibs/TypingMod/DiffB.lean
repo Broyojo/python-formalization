@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.TypingMod.Rows14
 import PyLean.CoreLibs.TypingMod.Simple
+import PyLean.CoreLibs.TypingMod.Hints
 import PyLean.CoreLibs.TypingMod.Diff
 
 /-! Difftest of the short methods and functions of TypingMod, difftest/corelibs_typing2_diff.py. -/
@@ -116,5 +117,25 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
     return okJ (oJ (fun (b : Bool) => (b : Json)) (match ← o "x" with | .ann a m => annEq ⟨.ann a m, a, m, rfl⟩ y | _ => none))
   | "iter" => do let E ← envJ (← field j "env"); return res lJ (iterA E (← o "x"))
   | "lithash" => do let E ← envJ (← field j "env"); return res (fun _ => Json.null) (litHash E (fun _ => 0) (← os "l"))
+  | "chints" | "fhints" => do
+    let E ← envJ (← field j "env"); let O ← outerJ (← field a "outer")
+    let ns (j : Json) (k : String) : D Ns := do kwJ (← field j k)
+    let ons (k : String) : D (Option Ns) := do opt kwJ (← field a k)
+    let q : Opt := { g := ← ons "g", l := ← ons "l", extras := ← b "extras", fmt := ← nat (← field a "fmt"), owner := some 4 }
+    if fn = "chints" then
+      let mro ← list (fun j => do return ({ ann := ← outJ kwJ (← field j "ann"), glob := ← ns j "glob", vars := ← ns j "vars", tps := ← ns j "tps" } : Base)) (← field a "mro")
+      return res kwE (classHints E O 80 (← b "nc") q mro)
+    else
+      let chain ← list (fun j => do match (← j.getArr?).toList with | [i, g] => return (← nat i, ← kwJ g) | _ => .error "chain") (← field a "chain")
+      return res kwE (funHints E O 80 (← b "nc") q { ann := ← outJ kwJ (← field a "ann"), isModule := ← b "mod", known := ← b "known", repr := ← outJ strJ (← field a "rep"), glob := ← ns a "glob", chain := chain, tps := ← ns a "tps" })
+  | "ntc" => do
+    let rec nt (n : Nat) (j : Json) : D Nt := match n with
+      | 0 => .error "nt"
+      | n + 1 => do
+        let k ← (← field j "k").getStr?
+        let kind ← if k = "fn" then pure NKind.fn else if k = "cls" then pure .cls else if k = "meth" then do pure (.meth (← nat (← field j "f"))) else pure .other
+        return .mk (← nat (← field j "i")) kind (← opt strJ (← field j "q")) (← strJ (← field j "n")) (← opt strJ (← field j "m")) (← setJ (← field j "set")) (← list (nt n) (← field j "l"))
+    let r := noTypeCheck (← nt 9 (← field a "t"))
+    return okJ (arr [arr ((r.1.mergeSort (· ≤ ·)).map fun (i : Nat) => (i : Json)), oJ (fun (e : Er) => arr [e.1, sJ e.2]) r.2])
   | _ => .error s!"typing.{fn}"
 end PyLean.CoreLibs.TypingMod.Diff

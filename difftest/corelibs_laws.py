@@ -607,6 +607,36 @@ def law_typing_prepare(rng):
         assert len(r) == len(p) + 1 + len(q)
 
 
+def law_typing_hints(rng):
+    """get_type_hints of a class: the annotations of the MRO from the last class to the first in one dict, None as NoneType, stripped unless include_extras; of a function: each annotation under its name."""
+    cs = []
+    val = lambda: rng.choice([None, "int", "None", lambda: 0]) if rng.random() < .3 else tmake(ttree(rng, 2, [int, str, type(None), *TV]))
+    for i in range(rng.randrange(1, 5)):
+        bases = sorted(rng.sample(cs, min(len(cs), rng.randrange(3))), key=lambda c: -len(c.__mro__))
+        try:
+            c = type(f"C{i}", tuple(bases) or (object,), {})
+        except TypeError:
+            continue
+        c.__annotations__ = {k: v for k in rng.sample("abcde", rng.randrange(5)) if not isinstance(v := val(), types.FunctionType)}
+        cs.append(c)
+    def f():
+        pass
+    f.__annotations__ = dict(cs[-1].__annotations__)
+    value = {"int": int, "None": type(None), None: type(None)}
+    one = lambda v: value[v] if v is None or type(v) is str else v
+    for o, mro in ((cs[-1], cs[-1].__mro__[-2::-1]), (f, [f])):
+        want = {}
+        for c in mro:
+            for k, v in c.__annotations__.items():
+                want[k] = one(v)
+        got = typing.get_type_hints(o, include_extras=True)
+        assert list(got.items()) == list(want.items()), (got, want)
+        got = typing.get_type_hints(o)
+        assert list(got.items()) == [(k, typing._strip_annotations(v)) for k, v in want.items()], (got, want)
+        o.__no_type_check__ = True
+        assert typing.get_type_hints(o) == {}
+
+
 def law_typing_overload(rng):
     """get_overloads gives the decorated definitions of this name in their order."""
     typing.clear_overloads()
@@ -628,7 +658,7 @@ LAWS = {"http-chunked-law": (law_chunked, 1), "http-length-law": (law_length, 1)
         "inspect-bind-exact-law": (law_bind_exact, 9), "inspect-partial-calls-law": (law_partial, 9),
         "inspect-signature-text-law": (law_sig_text, 9),
         "typing-subst-law": (law_typing_subst, 1), "typing-parts-law": (law_typing_parts, 1), "typing-sets-law": (law_typing_sets, 1), "typing-annotated-law": (law_typing_annotated, 1),
-        "typing-prepare-law": (law_typing_prepare, 1), "typing-overload-law": (law_typing_overload, 1)}
+        "typing-prepare-law": (law_typing_prepare, 1), "typing-hints-law": (law_typing_hints, 1), "typing-overload-law": (law_typing_overload, 1)}
 
 if __name__ == "__main__":
     lawtest.main(LAWS)
