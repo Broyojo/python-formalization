@@ -90,7 +90,7 @@ variable {ω U β : Type} [DecidableEq U] (W : D ω U)
 
 /-- A question inside a `try` for AttributeError. -/
 def att {A : Type} (m : M ω U A) : M ω U (Option A) := tryX (do pure (some (← m))) fun e => if W.isAttr e then some (pure none) else none
-/-- The loops :494-498. The names found before an AttributeError stay. -/
+/-- The loops :494-500. The names found before an AttributeError stay. -/
 def dynItems : List (PStr × U) → List PStr → M ω U (List PStr × Bool)
   | [], acc => pure (acc, true)
   | (k, v) :: l, acc => do
@@ -113,7 +113,7 @@ def memberNames (o : U) : M ω U (List PStr × U) := do
     | none => pure (names, mro)
     | some bs => do pure (← dynBases W bs names, mro)
   else pure (names, W.empty)
-/-- :514-522. -/
+/-- :513-520. -/
 def fromMro (key : PStr) : List U → M ω U (Option U)
   | [] => pure none
   | b :: l => do
@@ -131,11 +131,11 @@ def memberLoop (getter : U → PStr → M ω U U) (o p mro : U) : List PStr → 
     | some v => do
       let b ← wanted W p v
       memberLoop getter o p mro l (key :: seen) (if b then acc ++ [(key, v)] else acc)
-/-- `_getmembers`, :485-526. -/
+/-- `_getmembers`, :485-525. -/
 def membersOf (getter : U → PStr → M ω U U) (i : U × U) : M ω U (List (PStr × U)) := do
   let n ← memberNames W i.1
   pure (byName (← memberLoop W getter i.1 i.2 n.2 n.1 [] []))
-/-- `getmembers`, :528-531, and `getmembers_static`, :533-545. -/
+/-- `getmembers`, :527-530, and `getmembers_static`, :532-544. -/
 def getmembers : U × U → M ω U (List (PStr × U)) := membersOf W W.getN
 def getmembersStatic (E : Stat U) : U × U → M ω U (List (PStr × U)) := membersOf W fun o a s => (getattrStatic E o a none, s)
 

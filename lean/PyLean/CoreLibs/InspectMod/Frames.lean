@@ -1,6 +1,6 @@
 import PyLean.CoreLibs.InspectMod.ObjWrong
 
-/-! Lib/inspect.py, CPython 3.15.2: the records of frames, :1577-1689. The attributes of frames, tracebacks and code objects have the types that the interpreter gives them; each read may raise. -/
+/-! Lib/inspect.py, CPython 3.15.2: the records of frames, :1577-1700. The attributes of frames, tracebacks and code objects have the types that the interpreter gives them; each read may raise. -/
 
 namespace PyLean.CoreLibs.InspectMod
 
@@ -37,7 +37,7 @@ structure FQ (ω U : Type) where
 section
 variable {ω U β : Type} [DecidableEq U] (Q : FQ ω U)
 
-/-- `_get_code_position`, :1596-1601; `next` without a default is a StopIteration at the end. -/
+/-- `_get_code_position`, :1596-1600; `next` without a default is a StopIteration at the end. -/
 def codePos (i : U × Int) : M ω U Pos := do
   if i.2 < 0 then pure (none, none, none, none)
   else
@@ -45,7 +45,7 @@ def codePos (i : U × Int) : M ω U Pos := do
     match l[(i.2 / 2).toNat]? with
     | some p => pure p
     | none => err "StopIteration" []
-/-- `_get_code_position_from_tb`, :1593-1594. -/
+/-- `_get_code_position_from_tb`, :1592-1593. -/
 def codePosTb (tb : U) : M ω U Pos := do
   let f ← Q.tbFrame tb
   let c ← Q.fCode f
@@ -53,12 +53,12 @@ def codePosTb (tb : U) : M ω U Pos := do
   codePos Q (c, i)
 /-- `lines[a:b]` for `0 ≤ a`, where a negative `b` counts from the end. -/
 def slice {A : Type} (l : List A) (a b : Int) : List A := let e := if b < 0 then max 0 (l.length + b) else b; (l.take e.toNat).drop a.toNat
-/-- The lines, and the index of the line `lineno`, :1630-1641. -/
+/-- The lines, and the index of the line `lineno`, :1630-1638. -/
 def window (l : List PStr) (n ctx : Int) : List PStr × Int :=
   let start := max 0 (min (n - 1 - ctx / 2) (l.length - ctx))
   (slice l start (start + ctx), n - 1 - start)
 def noInt : PStr := cs "unsupported operand type(s) for -: 'NoneType' and 'int'"
-/-- `getframeinfo`, :1603-1643, up to the lines. -/
+/-- `getframeinfo`, :1610-1623: the frame and its positions. -/
 def place (o : U) : M ω U (U × Pos) := do
   let r : U × Option Int × Pos ← (do
     if ← Q.isTb o then

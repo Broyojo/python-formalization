@@ -38,7 +38,7 @@ def getArgsO (repr_ : U → M ω U PStr) : Code ⊕ U → M ω U Got
   | .inr o => do
     let r ← repr_ o
     err "TypeError" (r ++ cs " is not a code object")
-/-- `getargvalues`, :1371-1372, for a frame with a code object: `f_locals` is read after that. -/
+/-- `getargvalues`, :1370-1371, for a frame with a code object: `f_locals` is read after that. -/
 def getArgValues (locals : M ω U L) (co : Code) : M ω U (Got × L) := do
   let g ← ofE (getArgs co)
   let l ← locals

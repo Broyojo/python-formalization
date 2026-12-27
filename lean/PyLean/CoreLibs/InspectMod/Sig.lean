@@ -32,7 +32,7 @@ structure Items (U : Type) where
   items : List (Param U)
   stop : Option (Exc U) := none
 def valueErr {A : Type} (m : PStr) : Except (Exc U) A := .error (.py "ValueError" m)
-/-- The loop, :3009-3046, with `top_kind`, `seen_default`, `seen_var_parameters` and `params`. -/
+/-- The loop, :3008-3046, with `top_kind`, `seen_default`, `seen_var_parameters` and `params`. -/
 def build (stop : Option (Exc U)) : List (Param U) → Kind → Bool → List Kind → List (Param U) → Except (Exc U) (List (Param U))
   | [], _, _, _, acc => match stop with | none => .ok acc | some e => .error e
   | p :: ps, top, sd, sv, acc =>

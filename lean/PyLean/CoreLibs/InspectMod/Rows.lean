@@ -6,7 +6,7 @@ namespace PyLean.CoreLibs.InspectMod
 
 open PyLean PyLean.CoreLibs.Cli
 
-/-- The five members of `_ParameterKind`, :2657-2661, made one after the other: the int, `_value_` and the description. -/
+/-- The five members of `_ParameterKind`, :2641-2645, made one after the other: the int, `_value_` and the description. -/
 def kinds : List (Nat × Nat × PStr) := (["positional-only", "positional or keyword", "variadic positional", "keyword-only", "variadic keyword"].map cs).foldl (fun l d => l ++ [kindNew l.length d]) []
 def allKinds : List Kind := [.posOnly, .posKw, .varPos, .kwOnly, .varKw]
 def KindRow : Prop :=

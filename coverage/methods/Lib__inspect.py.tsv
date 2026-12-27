@@ -1,144 +1,144 @@
 file	line	endline	name	signature	status	entry	note
-Lib/inspect.py	180	182	ismodule	ismodule(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	184	186	isclass	isclass(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	188	190	ismethod	ismethod(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	192	194	ispackage	ispackage(object)	todo		awaiting re-review: inspect-ispackage
-Lib/inspect.py	196	217	ismethoddescriptor	ismethoddescriptor(object)	todo		awaiting re-review: inspect-descriptors,inspect-descriptor-law
-Lib/inspect.py	219	236	isdatadescriptor	isdatadescriptor(object)	todo		awaiting re-review: inspect-descriptors,inspect-descriptor-law
-Lib/inspect.py	240	245	ismemberdescriptor	ismemberdescriptor(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	248	253	ismemberdescriptor	ismemberdescriptor(object)	todo		awaiting re-review: inspect-isinstance-never
-Lib/inspect.py	257	262	isgetsetdescriptor	isgetsetdescriptor(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	265	270	isgetsetdescriptor	isgetsetdescriptor(object)	todo		awaiting re-review: inspect-isinstance-never
-Lib/inspect.py	272	288	isfunction	isfunction(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	290	303	_has_code_flag	_has_code_flag(f, flag)	todo		awaiting re-review: inspect-code-flag
-Lib/inspect.py	305	310	isgeneratorfunction	isgeneratorfunction(obj)	todo		awaiting re-review: inspect-code-flag
-Lib/inspect.py	315	319	_has_coroutine_mark	_has_coroutine_mark(f)	todo		awaiting re-review: inspect-coroutine-mark
-Lib/inspect.py	321	328	markcoroutinefunction	markcoroutinefunction(func)	todo		awaiting re-review: inspect-coroutine-mark
-Lib/inspect.py	330	336	iscoroutinefunction	iscoroutinefunction(obj)	todo		awaiting re-review: inspect-coroutine-mark
-Lib/inspect.py	338	344	isasyncgenfunction	isasyncgenfunction(obj)	todo		awaiting re-review: inspect-code-flag
-Lib/inspect.py	346	348	isasyncgen	isasyncgen(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	350	367	isgenerator	isgenerator(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	369	371	iscoroutine	iscoroutine(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	373	378	isawaitable	isawaitable(object)	todo		awaiting re-review: inspect-isawaitable
-Lib/inspect.py	380	388	istraceback	istraceback(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	390	406	isframe	isframe(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	408	436	iscode	iscode(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	438	446	isbuiltin	isbuiltin(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	448	450	ismethodwrapper	ismethodwrapper(object)	todo		awaiting re-review: inspect-isinstance
-Lib/inspect.py	452	459	isroutine	isroutine(object)	todo		awaiting re-review: inspect-descriptor-law,inspect-isroutine
-Lib/inspect.py	461	483	isabstract	isabstract(object)	todo		awaiting re-review: inspect-isabstract
-Lib/inspect.py	485	525	_getmembers	_getmembers(object, predicate, getter)	todo		awaiting re-review: inspect-getmembers
-Lib/inspect.py	527	530	getmembers	getmembers(object, predicate=None)	todo		awaiting re-review: inspect-getmembers
-Lib/inspect.py	532	544	getmembers_static	getmembers_static(object, predicate=None)	todo		awaiting re-review: inspect-getmembers
+Lib/inspect.py	180	182	ismodule	ismodule(object)	modelled	inspect-isinstance	
+Lib/inspect.py	184	186	isclass	isclass(object)	modelled	inspect-isinstance	
+Lib/inspect.py	188	190	ismethod	ismethod(object)	modelled	inspect-isinstance	
+Lib/inspect.py	192	194	ispackage	ispackage(object)	modelled	inspect-ispackage	
+Lib/inspect.py	196	217	ismethoddescriptor	ismethoddescriptor(object)	modelled	inspect-descriptors,inspect-descriptor-law	
+Lib/inspect.py	219	236	isdatadescriptor	isdatadescriptor(object)	modelled	inspect-descriptors,inspect-descriptor-law	
+Lib/inspect.py	240	245	ismemberdescriptor	ismemberdescriptor(object)	modelled	inspect-isinstance	
+Lib/inspect.py	248	253	ismemberdescriptor	ismemberdescriptor(object)	modelled	inspect-isinstance-never	
+Lib/inspect.py	257	262	isgetsetdescriptor	isgetsetdescriptor(object)	modelled	inspect-isinstance	
+Lib/inspect.py	265	270	isgetsetdescriptor	isgetsetdescriptor(object)	modelled	inspect-isinstance-never	
+Lib/inspect.py	272	288	isfunction	isfunction(object)	modelled	inspect-isinstance	
+Lib/inspect.py	290	303	_has_code_flag	_has_code_flag(f, flag)	modelled	inspect-code-flag	
+Lib/inspect.py	305	310	isgeneratorfunction	isgeneratorfunction(obj)	modelled	inspect-code-flag	
+Lib/inspect.py	315	319	_has_coroutine_mark	_has_coroutine_mark(f)	modelled	inspect-coroutine-mark	
+Lib/inspect.py	321	328	markcoroutinefunction	markcoroutinefunction(func)	modelled	inspect-coroutine-mark	
+Lib/inspect.py	330	336	iscoroutinefunction	iscoroutinefunction(obj)	modelled	inspect-coroutine-mark	
+Lib/inspect.py	338	344	isasyncgenfunction	isasyncgenfunction(obj)	modelled	inspect-code-flag	
+Lib/inspect.py	346	348	isasyncgen	isasyncgen(object)	modelled	inspect-isinstance	
+Lib/inspect.py	350	367	isgenerator	isgenerator(object)	modelled	inspect-isinstance	
+Lib/inspect.py	369	371	iscoroutine	iscoroutine(object)	modelled	inspect-isinstance	
+Lib/inspect.py	373	378	isawaitable	isawaitable(object)	modelled	inspect-isawaitable	
+Lib/inspect.py	380	388	istraceback	istraceback(object)	modelled	inspect-isinstance	
+Lib/inspect.py	390	406	isframe	isframe(object)	modelled	inspect-isinstance	
+Lib/inspect.py	408	436	iscode	iscode(object)	modelled	inspect-isinstance	
+Lib/inspect.py	438	446	isbuiltin	isbuiltin(object)	modelled	inspect-isinstance	
+Lib/inspect.py	448	450	ismethodwrapper	ismethodwrapper(object)	modelled	inspect-isinstance	
+Lib/inspect.py	452	459	isroutine	isroutine(object)	modelled	inspect-descriptor-law,inspect-isroutine	
+Lib/inspect.py	461	483	isabstract	isabstract(object)	modelled	inspect-isabstract	
+Lib/inspect.py	485	525	_getmembers	_getmembers(object, predicate, getter)	modelled	inspect-getmembers	
+Lib/inspect.py	527	530	getmembers	getmembers(object, predicate=None)	modelled	inspect-getmembers	
+Lib/inspect.py	532	544	getmembers_static	getmembers_static(object, predicate=None)	modelled	inspect-getmembers	
 Lib/inspect.py	548	660	classify_class_attrs	classify_class_attrs(cls)	todo		
-Lib/inspect.py	664	666	getmro	getmro(cls)	todo		awaiting re-review: inspect-attributes
-Lib/inspect.py	670	699	unwrap	unwrap(func, *, stop=None)	todo		awaiting re-review: inspect-unwrap
-Lib/inspect.py	702	705	indentsize	indentsize(line)	todo		awaiting re-review: inspect-indentsize
-Lib/inspect.py	707	715	_findclass	_findclass(func)	todo		awaiting re-review: inspect-findclass
-Lib/inspect.py	717	782	_finddoc	_finddoc(obj, *, search_in_class=True)	todo		awaiting re-review: inspect-finddoc
-Lib/inspect.py	784	797	_getowndoc	_getowndoc(obj)	todo		awaiting re-review: inspect-getowndoc
-Lib/inspect.py	799	819	getdoc	getdoc(object, *, fallback_to_class_doc=True, inherit_class_doc=True)	todo		awaiting re-review: inspect-getdoc
-Lib/inspect.py	821	846	cleandoc	cleandoc(doc)	todo		awaiting re-review: inspect-cleandoc
-Lib/inspect.py	849	875	getfile	getfile(object)	todo		awaiting re-review: inspect-getfile
-Lib/inspect.py	877	887	getmodulename	getmodulename(path)	todo		awaiting re-review: inspect-getmodulename
-Lib/inspect.py	889	915	getsourcefile	getsourcefile(object)	todo		awaiting re-review: inspect-getfile
-Lib/inspect.py	917	924	getabsfile	getabsfile(object, _filename=None)	todo		awaiting re-review: inspect-getfile
+Lib/inspect.py	664	666	getmro	getmro(cls)	modelled	inspect-attributes	
+Lib/inspect.py	670	699	unwrap	unwrap(func, *, stop=None)	modelled	inspect-unwrap	
+Lib/inspect.py	702	705	indentsize	indentsize(line)	modelled	inspect-indentsize	
+Lib/inspect.py	707	715	_findclass	_findclass(func)	modelled	inspect-findclass	
+Lib/inspect.py	717	782	_finddoc	_finddoc(obj, *, search_in_class=True)	modelled	inspect-finddoc	
+Lib/inspect.py	784	797	_getowndoc	_getowndoc(obj)	modelled	inspect-getowndoc	
+Lib/inspect.py	799	819	getdoc	getdoc(object, *, fallback_to_class_doc=True, inherit_class_doc=True)	modelled	inspect-getdoc	
+Lib/inspect.py	821	846	cleandoc	cleandoc(doc)	modelled	inspect-cleandoc	
+Lib/inspect.py	849	875	getfile	getfile(object)	modelled	inspect-getfile	
+Lib/inspect.py	877	887	getmodulename	getmodulename(path)	modelled	inspect-getmodulename	
+Lib/inspect.py	889	915	getsourcefile	getsourcefile(object)	modelled	inspect-getfile	
+Lib/inspect.py	917	924	getabsfile	getabsfile(object, _filename=None)	modelled	inspect-getfile	
 Lib/inspect.py	929	974	getmodule	getmodule(object, _filename=None)	todo		
-Lib/inspect.py	981	1038	findsource	findsource(object)	todo		awaiting re-review: inspect-findsource
-Lib/inspect.py	1040	1083	getcomments	getcomments(object)	todo		awaiting re-review: inspect-getcomments
-Lib/inspect.py	1089	1096	BlockFinder.__init__	__init__(self)	todo		awaiting re-review: inspect-getblock
-Lib/inspect.py	1098	1144	BlockFinder.tokeneater	tokeneater(self, type, token, srowcol, erowcol, line)	todo		awaiting re-review: inspect-getblock
-Lib/inspect.py	1146	1163	getblock	getblock(lines)	todo		awaiting re-review: inspect-getblock,inspect-getblock-law
-Lib/inspect.py	1165	1184	getsourcelines	getsourcelines(object)	todo		awaiting re-review: inspect-getsourcelines
-Lib/inspect.py	1186	1193	getsource	getsource(object)	todo		awaiting re-review: inspect-getsourcelines
-Lib/inspect.py	1196	1204	walktree	walktree(classes, children, parent)	todo		awaiting re-review: inspect-walktree
-Lib/inspect.py	1206	1230	getclasstree	getclasstree(classes, unique=False)	todo		awaiting re-review: inspect-getclasstree,inspect-getclasstree-unique
-Lib/inspect.py	1235	1259	getargs	getargs(co)	todo		awaiting re-review: inspect-getargs
-Lib/inspect.py	1265	1358	getfullargspec	getfullargspec(func, *, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-getfullargspec
-Lib/inspect.py	1363	1371	getargvalues	getargvalues(frame)	todo		awaiting re-review: inspect-getargs
-Lib/inspect.py	1373	1389	formatannotation	formatannotation(annotation, base_module=None, *, quote_annotation_strings=True)	todo		awaiting re-review: inspect-formatannotation
-Lib/inspect.py	1391	1395	formatannotationrelativeto	formatannotationrelativeto(object)	todo		awaiting re-review: inspect-formatannotationrelativeto
-Lib/inspect.py	1398	1419	formatargvalues	formatargvalues(args, varargs, varkw, locals, formatarg=str, formatvarargs=lambda name: '*' + name, formatvarkw=lambda name: '**' + name, formatvalue=lambda value: '=' + repr(value))	todo		awaiting re-review: inspect-formatargvalues
-Lib/inspect.py	1421	1435	_missing_arguments	_missing_arguments(f_name, argnames, pos, values)	todo		awaiting re-review: inspect-callargs-errors
-Lib/inspect.py	1437	1456	_too_many	_too_many(f_name, args, kwonly, varargs, defcount, given, values)	todo		awaiting re-review: inspect-callargs-errors
-Lib/inspect.py	1458	1516	getcallargs	getcallargs(func, /, *positional, **named)	todo		awaiting re-review: inspect-getcallargs
-Lib/inspect.py	1520	1573	getclosurevars	getclosurevars(func)	todo		awaiting re-review: inspect-getclosurevars
-Lib/inspect.py	1580	1583	Traceback.__new__	__new__(cls, filename, lineno, function, code_context, index, *, positions=None)	todo		awaiting re-review: inspect-records
-Lib/inspect.py	1585	1589	Traceback.__repr__	__repr__(self)	todo		awaiting re-review: inspect-records
-Lib/inspect.py	1591	1593	_get_code_position_from_tb	_get_code_position_from_tb(tb)	todo		awaiting re-review: inspect-frameinfo
-Lib/inspect.py	1595	1600	_get_code_position	_get_code_position(code, instruction_index)	todo		awaiting re-review: inspect-frameinfo
-Lib/inspect.py	1602	1643	getframeinfo	getframeinfo(frame, context=1)	todo		awaiting re-review: inspect-frameinfo,inspect-frameinfo-window
-Lib/inspect.py	1645	1647	getlineno	getlineno(frame)	todo		awaiting re-review: inspect-attributes
-Lib/inspect.py	1651	1654	FrameInfo.__new__	__new__(cls, frame, filename, lineno, function, code_context, index, *, positions=None)	todo		awaiting re-review: inspect-records
-Lib/inspect.py	1656	1660	FrameInfo.__repr__	__repr__(self)	todo		awaiting re-review: inspect-records
-Lib/inspect.py	1662	1673	getouterframes	getouterframes(frame, context=1)	todo		awaiting re-review: inspect-frame-lists
-Lib/inspect.py	1675	1686	getinnerframes	getinnerframes(tb, context=1)	todo		awaiting re-review: inspect-frame-lists
-Lib/inspect.py	1688	1690	currentframe	currentframe()	todo		awaiting re-review: inspect-frame-lists
-Lib/inspect.py	1692	1694	stack	stack(context=1)	todo		awaiting re-review: inspect-frame-lists
-Lib/inspect.py	1696	1700	trace	trace(context=1)	todo		awaiting re-review: inspect-frame-lists
-Lib/inspect.py	1710	1716	_check_instance	_check_instance(obj, attr)	todo		awaiting re-review: inspect-getattr-static
-Lib/inspect.py	1719	1723	_check_class	_check_class(klass, attr)	todo		awaiting re-review: inspect-getattr-static,inspect-getattr-static-quiet,inspect-getattr-static-runs
-Lib/inspect.py	1727	1743	_shadowed_dict_from_weakref_mro_tuple	_shadowed_dict_from_weakref_mro_tuple(*weakref_mro)	todo		awaiting re-review: inspect-getattr-static
-Lib/inspect.py	1746	1756	_shadowed_dict	_shadowed_dict(klass)	todo		awaiting re-review: inspect-getattr-static
-Lib/inspect.py	1759	1806	getattr_static	getattr_static(obj, attr, default=_sentinel)	todo		awaiting re-review: inspect-getattr-static,inspect-getattr-static-quiet,inspect-getattr-static-runs
-Lib/inspect.py	1816	1825	getgeneratorstate	getgeneratorstate(generator)	todo		awaiting re-review: inspect-attributes
-Lib/inspect.py	1828	1842	getgeneratorlocals	getgeneratorlocals(generator)	todo		awaiting re-review: inspect-locals
-Lib/inspect.py	1852	1861	getcoroutinestate	getcoroutinestate(coroutine)	todo		awaiting re-review: inspect-attributes
-Lib/inspect.py	1864	1874	getcoroutinelocals	getcoroutinelocals(coroutine)	todo		awaiting re-review: inspect-locals
-Lib/inspect.py	1885	1894	getasyncgenstate	getasyncgenstate(agen)	todo		awaiting re-review: inspect-attributes
-Lib/inspect.py	1897	1912	getasyncgenlocals	getasyncgenlocals(agen)	todo		awaiting re-review: inspect-locals
-Lib/inspect.py	1926	1953	_signature_get_user_defined_method	_signature_get_user_defined_method(cls, method_name, *, follow_wrapper_chains=True)	todo		awaiting re-review: inspect-user-method
-Lib/inspect.py	1956	2044	_signature_get_partial	_signature_get_partial(wrapped_sig, partial, extra_args=())	todo		awaiting re-review: inspect-partial
-Lib/inspect.py	2047	2070	_signature_bound_method	_signature_bound_method(sig)	todo		awaiting re-review: inspect-bound-signature,inspect-bound-takes
-Lib/inspect.py	2073	2084	_signature_is_builtin	_signature_is_builtin(obj)	todo		awaiting re-review: inspect-signature-tests
-Lib/inspect.py	2087	2107	_signature_is_functionlike	_signature_is_functionlike(obj)	todo		awaiting re-review: inspect-signature-tests
+Lib/inspect.py	981	1038	findsource	findsource(object)	modelled	inspect-findsource	
+Lib/inspect.py	1040	1083	getcomments	getcomments(object)	modelled	inspect-getcomments	
+Lib/inspect.py	1089	1096	BlockFinder.__init__	__init__(self)	modelled	inspect-getblock	
+Lib/inspect.py	1098	1144	BlockFinder.tokeneater	tokeneater(self, type, token, srowcol, erowcol, line)	modelled	inspect-getblock	
+Lib/inspect.py	1146	1163	getblock	getblock(lines)	modelled	inspect-getblock,inspect-getblock-law	
+Lib/inspect.py	1165	1184	getsourcelines	getsourcelines(object)	modelled	inspect-getsourcelines	
+Lib/inspect.py	1186	1193	getsource	getsource(object)	modelled	inspect-getsourcelines	
+Lib/inspect.py	1196	1204	walktree	walktree(classes, children, parent)	modelled	inspect-walktree	
+Lib/inspect.py	1206	1230	getclasstree	getclasstree(classes, unique=False)	modelled	inspect-getclasstree,inspect-getclasstree-unique	
+Lib/inspect.py	1235	1259	getargs	getargs(co)	modelled	inspect-getargs	
+Lib/inspect.py	1265	1358	getfullargspec	getfullargspec(func, *, annotation_format=Format.VALUE)	todo		withdrawn: The call at :1300-1305 is a question without its arguments: follow_wrapper_chains=False, skip_bound_arg=False, sigcls, eval_str=False and the annotation_format that is passed on are in no statement, and the difftest asks plain functions only, so a function that drops self of a bound method or follows __wrapped__ passes; state it over sigOf with both flags off and test methods and wrappers. The mapping of the fields, :1313-1358, is right and fixed.
+Lib/inspect.py	1363	1371	getargvalues	getargvalues(frame)	todo		withdrawn: getArgValues takes a Code, so the read of frame.f_code, :1370, is not in the model: its exception (an object without f_code), its place before the test of getargs, and the TypeError of getargs for an f_code that is no code object are missing, and a function that reads another attribute passes.
+Lib/inspect.py	1373	1389	formatannotation	formatannotation(annotation, base_module=None, *, quote_annotation_strings=True)	modelled	inspect-formatannotation	
+Lib/inspect.py	1391	1395	formatannotationrelativeto	formatannotationrelativeto(object)	modelled	inspect-formatannotationrelativeto	
+Lib/inspect.py	1398	1419	formatargvalues	formatargvalues(args, varargs, varkw, locals, formatarg=str, formatvarargs=lambda name: '*' + name, formatvarkw=lambda name: '**' + name, formatvalue=lambda value: '=' + repr(value))	modelled	inspect-formatargvalues	
+Lib/inspect.py	1421	1435	_missing_arguments	_missing_arguments(f_name, argnames, pos, values)	modelled	inspect-callargs-errors	
+Lib/inspect.py	1437	1456	_too_many	_too_many(f_name, args, kwonly, varargs, defcount, given, values)	modelled	inspect-callargs-errors	
+Lib/inspect.py	1458	1516	getcallargs	getcallargs(func, /, *positional, **named)	todo		withdrawn: callArgs starts from a FullArgSpec at :1473 and leaves out the prologue :1464-1472: (1) getfullargspec(func) and its TypeError; (2) func.__name__ and its AttributeError, which comes after getfullargspec; (3) ismethod(func) and func.__self__ is not None, which puts the object in front, so that a function that forgets self satisfies the statement; it is only in a note and in the difftest.
+Lib/inspect.py	1520	1573	getclosurevars	getclosurevars(func)	modelled	inspect-getclosurevars	
+Lib/inspect.py	1580	1583	Traceback.__new__	__new__(cls, filename, lineno, function, code_context, index, *, positions=None)	modelled	inspect-records	
+Lib/inspect.py	1585	1589	Traceback.__repr__	__repr__(self)	modelled	inspect-records	
+Lib/inspect.py	1591	1593	_get_code_position_from_tb	_get_code_position_from_tb(tb)	modelled	inspect-frameinfo	
+Lib/inspect.py	1595	1600	_get_code_position	_get_code_position(code, instruction_index)	modelled	inspect-frameinfo	
+Lib/inspect.py	1602	1643	getframeinfo	getframeinfo(frame, context=1)	modelled	inspect-frameinfo,inspect-frameinfo-window	
+Lib/inspect.py	1645	1647	getlineno	getlineno(frame)	modelled	inspect-attributes	
+Lib/inspect.py	1651	1654	FrameInfo.__new__	__new__(cls, frame, filename, lineno, function, code_context, index, *, positions=None)	modelled	inspect-records	
+Lib/inspect.py	1656	1660	FrameInfo.__repr__	__repr__(self)	modelled	inspect-records	
+Lib/inspect.py	1662	1673	getouterframes	getouterframes(frame, context=1)	modelled	inspect-frame-lists	
+Lib/inspect.py	1675	1686	getinnerframes	getinnerframes(tb, context=1)	modelled	inspect-frame-lists	
+Lib/inspect.py	1688	1690	currentframe	currentframe()	modelled	inspect-frame-lists	
+Lib/inspect.py	1692	1694	stack	stack(context=1)	modelled	inspect-frame-lists	
+Lib/inspect.py	1696	1700	trace	trace(context=1)	modelled	inspect-frame-lists	
+Lib/inspect.py	1710	1716	_check_instance	_check_instance(obj, attr)	modelled	inspect-getattr-static	
+Lib/inspect.py	1719	1723	_check_class	_check_class(klass, attr)	modelled	inspect-getattr-static,inspect-getattr-static-quiet,inspect-getattr-static-runs	
+Lib/inspect.py	1727	1743	_shadowed_dict_from_weakref_mro_tuple	_shadowed_dict_from_weakref_mro_tuple(*weakref_mro)	modelled	inspect-getattr-static	
+Lib/inspect.py	1746	1756	_shadowed_dict	_shadowed_dict(klass)	modelled	inspect-getattr-static	
+Lib/inspect.py	1759	1806	getattr_static	getattr_static(obj, attr, default=_sentinel)	modelled	inspect-getattr-static,inspect-getattr-static-quiet,inspect-getattr-static-runs	
+Lib/inspect.py	1816	1825	getgeneratorstate	getgeneratorstate(generator)	modelled	inspect-attributes	
+Lib/inspect.py	1828	1842	getgeneratorlocals	getgeneratorlocals(generator)	modelled	inspect-locals	
+Lib/inspect.py	1852	1861	getcoroutinestate	getcoroutinestate(coroutine)	modelled	inspect-attributes	
+Lib/inspect.py	1864	1874	getcoroutinelocals	getcoroutinelocals(coroutine)	modelled	inspect-locals	
+Lib/inspect.py	1885	1894	getasyncgenstate	getasyncgenstate(agen)	modelled	inspect-attributes	
+Lib/inspect.py	1897	1912	getasyncgenlocals	getasyncgenlocals(agen)	modelled	inspect-locals	
+Lib/inspect.py	1926	1953	_signature_get_user_defined_method	_signature_get_user_defined_method(cls, method_name, *, follow_wrapper_chains=True)	modelled	inspect-user-method	
+Lib/inspect.py	1956	2044	_signature_get_partial	_signature_get_partial(wrapped_sig, partial, extra_args=())	modelled	inspect-partial	
+Lib/inspect.py	2047	2070	_signature_bound_method	_signature_bound_method(sig)	modelled	inspect-bound-signature,inspect-bound-takes	
+Lib/inspect.py	2073	2084	_signature_is_builtin	_signature_is_builtin(obj)	modelled	inspect-signature-tests	
+Lib/inspect.py	2087	2107	_signature_is_functionlike	_signature_is_functionlike(obj)	modelled	inspect-signature-tests	
 Lib/inspect.py	2110	2156	_signature_strip_non_python_syntax	_signature_strip_non_python_syntax(signature)	todo		changed-in-3.15:
 Lib/inspect.py	2159	2304	_signature_fromstr	_signature_fromstr(cls, obj, s, skip_bound_arg=True)	todo		changed-in-3.15:
-Lib/inspect.py	2307	2320	_signature_from_builtin	_signature_from_builtin(cls, func, skip_bound_arg=True)	todo		awaiting re-review: inspect-from-builtin
-Lib/inspect.py	2323	2417	_signature_from_function	_signature_from_function(cls, func, skip_bound_arg=True, globals=None, locals=None, eval_str=False, *, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-from-function
-Lib/inspect.py	2420	2426	_descriptor_get	_descriptor_get(descriptor, obj)	todo		awaiting re-review: inspect-descriptor-get
-Lib/inspect.py	2429	2629	_signature_from_callable	_signature_from_callable(obj, *, follow_wrapper_chains=True, skip_bound_arg=True, globals=None, locals=None, eval_str=False, sigcls, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-from-callable-helper
-Lib/inspect.py	2647	2652	_ParameterKind.__new__	__new__(cls, description)	todo		awaiting re-review: inspect-parameter-kind
-Lib/inspect.py	2654	2655	_ParameterKind.__str__	__str__(self)	todo		awaiting re-review: inspect-parameter-kind
-Lib/inspect.py	2697	2742	Parameter.__init__	__init__(self, name, kind, *, default=_empty, annotation=_empty)	todo		awaiting re-review: inspect-parameter-init
-Lib/inspect.py	2744	2748	Parameter.__reduce__	__reduce__(self)	todo		awaiting re-review: inspect-parameter-pickle
-Lib/inspect.py	2750	2752	Parameter.__setstate__	__setstate__(self, state)	todo		awaiting re-review: inspect-parameter-pickle
-Lib/inspect.py	2755	2756	Parameter.name	name(self)	todo		awaiting re-review: inspect-parameter-getters
-Lib/inspect.py	2759	2760	Parameter.default	default(self)	todo		awaiting re-review: inspect-parameter-getters
-Lib/inspect.py	2763	2764	Parameter.annotation	annotation(self)	todo		awaiting re-review: inspect-parameter-getters
-Lib/inspect.py	2767	2768	Parameter.kind	kind(self)	todo		awaiting re-review: inspect-parameter-getters
-Lib/inspect.py	2770	2786	Parameter.replace	replace(self, *, name=_void, kind=_void, annotation=_void, default=_void)	todo		awaiting re-review: inspect-parameter-replace
-Lib/inspect.py	2788	2789	Parameter.__str__	__str__(self)	todo		awaiting re-review: inspect-parameter-text
-Lib/inspect.py	2791	2812	Parameter._format	_format(self, *, quote_annotation_strings=True)	todo		awaiting re-review: inspect-parameter-text
-Lib/inspect.py	2816	2817	Parameter.__repr__	__repr__(self)	todo		awaiting re-review: inspect-parameter-text
-Lib/inspect.py	2819	2820	Parameter.__hash__	__hash__(self)	todo		awaiting re-review: inspect-parameter-hash
-Lib/inspect.py	2822	2830	Parameter.__eq__	__eq__(self, other)	todo		awaiting re-review: inspect-parameter-eq
-Lib/inspect.py	2852	2854	BoundArguments.__init__	__init__(self, signature, arguments)	todo		awaiting re-review: inspect-bound-slots
-Lib/inspect.py	2857	2858	BoundArguments.signature	signature(self)	todo		awaiting re-review: inspect-bound-slots
-Lib/inspect.py	2861	2881	BoundArguments.args	args(self)	todo		awaiting re-review: inspect-bind-law,inspect-bound-args
-Lib/inspect.py	2884	2911	BoundArguments.kwargs	kwargs(self)	todo		awaiting re-review: inspect-bind-law,inspect-bound-kwargs-tuple,inspect-bound-args
-Lib/inspect.py	2913	2939	BoundArguments.apply_defaults	apply_defaults(self)	todo		awaiting re-review: inspect-bind-law,inspect-bound-kwargs-tuple,inspect-bound-defaults
-Lib/inspect.py	2941	2947	BoundArguments.__eq__	__eq__(self, other)	todo		awaiting re-review: inspect-bound-eq-repr
-Lib/inspect.py	2949	2951	BoundArguments.__setstate__	__setstate__(self, state)	todo		awaiting re-review: inspect-bound-slots
-Lib/inspect.py	2953	2954	BoundArguments.__getstate__	__getstate__(self)	todo		awaiting re-review: inspect-bound-slots
-Lib/inspect.py	2956	2960	BoundArguments.__repr__	__repr__(self)	todo		awaiting re-review: inspect-bound-eq-repr
-Lib/inspect.py	2993	3051	Signature.__init__	__init__(self, parameters=None, *, return_annotation=_empty, __validate_parameters__=True)	todo		awaiting re-review: inspect-signature-init
-Lib/inspect.py	3054	3061	Signature.from_callable	from_callable(cls, obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-from-callable
-Lib/inspect.py	3064	3065	Signature.parameters	parameters(self)	todo		awaiting re-review: inspect-signature-slots
-Lib/inspect.py	3068	3069	Signature.return_annotation	return_annotation(self)	todo		awaiting re-review: inspect-signature-slots
-Lib/inspect.py	3071	3084	Signature.replace	replace(self, *, parameters=_void, return_annotation=_void)	todo		awaiting re-review: inspect-signature-replace
-Lib/inspect.py	3088	3095	Signature._hash_basis	_hash_basis(self)	todo		awaiting re-review: inspect-signature-eq,inspect-signature-hash
-Lib/inspect.py	3097	3100	Signature.__hash__	__hash__(self)	todo		awaiting re-review: inspect-signature-hash
-Lib/inspect.py	3102	3107	Signature.__eq__	__eq__(self, other)	todo		awaiting re-review: inspect-signature-eq
-Lib/inspect.py	3109	3249	Signature._bind	_bind(self, args, kwargs, *, partial=False)	todo		awaiting re-review: inspect-bind,inspect-bind-law,inspect-bind-takes-calls,inspect-bind-partial-takes
-Lib/inspect.py	3251	3256	Signature.bind	bind(self, /, *args, **kwargs)	todo		awaiting re-review: inspect-bind-methods,inspect-bind-law,inspect-bind-takes-calls
-Lib/inspect.py	3258	3263	Signature.bind_partial	bind_partial(self, /, *args, **kwargs)	todo		awaiting re-review: inspect-bind-methods,inspect-bind-law,inspect-bind-partial-takes
-Lib/inspect.py	3265	3268	Signature.__reduce__	__reduce__(self)	todo		awaiting re-review: inspect-signature-slots
-Lib/inspect.py	3270	3271	Signature.__setstate__	__setstate__(self, state)	todo		awaiting re-review: inspect-signature-slots
-Lib/inspect.py	3273	3274	Signature.__repr__	__repr__(self)	todo		awaiting re-review: inspect-signature-text
-Lib/inspect.py	3276	3277	Signature.__str__	__str__(self)	todo		awaiting re-review: inspect-signature-text
-Lib/inspect.py	3279	3337	Signature.format	format(self, *, max_width=None, quote_annotation_strings=True)	todo		awaiting re-review: inspect-signature-format
-Lib/inspect.py	3340	3345	signature	signature(obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-from-callable
+Lib/inspect.py	2307	2320	_signature_from_builtin	_signature_from_builtin(cls, func, skip_bound_arg=True)	modelled	inspect-from-builtin	
+Lib/inspect.py	2323	2417	_signature_from_function	_signature_from_function(cls, func, skip_bound_arg=True, globals=None, locals=None, eval_str=False, *, annotation_format=Format.VALUE)	todo		withdrawn: The mirror starts at :2341 and leaves out branches of the body: (1) the TypeError with the repr for what is no function and not like one, :2329-2335; (2) the duck function, :2330-2331, which decides __validate_parameters__ at :2417, so that a function that never or always validates passes; (3) a true __text_signature__, :2337-2339, which goes to _signature_fromstr with the class and skip_bound_arg; (4) the call of get_annotations with globals, locals, eval_str and the format, :2351-2352, its exceptions, and the order of the reads of __code__, __defaults__ and __kwdefaults__, which can raise for a duck function; (5) the statement covers only what def makes, not the code of a comprehension ('.0') or a duck function whose parameters are refused.
+Lib/inspect.py	2420	2426	_descriptor_get	_descriptor_get(descriptor, obj)	modelled	inspect-descriptor-get	
+Lib/inspect.py	2429	2629	_signature_from_callable	_signature_from_callable(obj, *, follow_wrapper_chains=True, skip_bound_arg=True, globals=None, locals=None, eval_str=False, sigcls, annotation_format=Format.VALUE)	modelled	inspect-from-callable-helper	
+Lib/inspect.py	2647	2652	_ParameterKind.__new__	__new__(cls, description)	modelled	inspect-parameter-kind	
+Lib/inspect.py	2654	2655	_ParameterKind.__str__	__str__(self)	modelled	inspect-parameter-kind	
+Lib/inspect.py	2697	2742	Parameter.__init__	__init__(self, name, kind, *, default=_empty, annotation=_empty)	modelled	inspect-parameter-init	
+Lib/inspect.py	2744	2748	Parameter.__reduce__	__reduce__(self)	modelled	inspect-parameter-pickle	
+Lib/inspect.py	2750	2752	Parameter.__setstate__	__setstate__(self, state)	modelled	inspect-parameter-pickle	
+Lib/inspect.py	2755	2756	Parameter.name	name(self)	modelled	inspect-parameter-getters	
+Lib/inspect.py	2759	2760	Parameter.default	default(self)	modelled	inspect-parameter-getters	
+Lib/inspect.py	2763	2764	Parameter.annotation	annotation(self)	modelled	inspect-parameter-getters	
+Lib/inspect.py	2767	2768	Parameter.kind	kind(self)	modelled	inspect-parameter-getters	
+Lib/inspect.py	2770	2786	Parameter.replace	replace(self, *, name=_void, kind=_void, annotation=_void, default=_void)	modelled	inspect-parameter-replace	
+Lib/inspect.py	2788	2789	Parameter.__str__	__str__(self)	modelled	inspect-parameter-text	
+Lib/inspect.py	2791	2812	Parameter._format	_format(self, *, quote_annotation_strings=True)	modelled	inspect-parameter-text	
+Lib/inspect.py	2816	2817	Parameter.__repr__	__repr__(self)	modelled	inspect-parameter-text	
+Lib/inspect.py	2819	2820	Parameter.__hash__	__hash__(self)	modelled	inspect-parameter-hash	
+Lib/inspect.py	2822	2830	Parameter.__eq__	__eq__(self, other)	modelled	inspect-parameter-eq	
+Lib/inspect.py	2852	2854	BoundArguments.__init__	__init__(self, signature, arguments)	modelled	inspect-bound-slots	
+Lib/inspect.py	2857	2858	BoundArguments.signature	signature(self)	modelled	inspect-bound-slots	
+Lib/inspect.py	2861	2881	BoundArguments.args	args(self)	modelled	inspect-bind-law,inspect-bound-args	
+Lib/inspect.py	2884	2911	BoundArguments.kwargs	kwargs(self)	modelled	inspect-bind-law,inspect-bound-kwargs-tuple,inspect-bound-args	
+Lib/inspect.py	2913	2939	BoundArguments.apply_defaults	apply_defaults(self)	modelled	inspect-bind-law,inspect-bound-kwargs-tuple,inspect-bound-defaults	
+Lib/inspect.py	2941	2947	BoundArguments.__eq__	__eq__(self, other)	modelled	inspect-bound-eq-repr	
+Lib/inspect.py	2949	2951	BoundArguments.__setstate__	__setstate__(self, state)	modelled	inspect-bound-slots	
+Lib/inspect.py	2953	2954	BoundArguments.__getstate__	__getstate__(self)	modelled	inspect-bound-slots	
+Lib/inspect.py	2956	2960	BoundArguments.__repr__	__repr__(self)	modelled	inspect-bound-eq-repr	
+Lib/inspect.py	2993	3051	Signature.__init__	__init__(self, parameters=None, *, return_annotation=_empty, __validate_parameters__=True)	modelled	inspect-signature-init	
+Lib/inspect.py	3054	3061	Signature.from_callable	from_callable(cls, obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False, annotation_format=Format.VALUE)	todo		withdrawn: The body is one call with seven arguments, and only follow_wrapped and skip_bound_arg are in the model: the statement says 'the same options', but that globals, locals, eval_str, annotation_format and sigcls=cls are passed on is neither stated nor tested (the difftest calls _signature_from_callable itself), so a function that drops eval_str or gives Signature for a subclass passes.
+Lib/inspect.py	3064	3065	Signature.parameters	parameters(self)	modelled	inspect-signature-slots	
+Lib/inspect.py	3068	3069	Signature.return_annotation	return_annotation(self)	modelled	inspect-signature-slots	
+Lib/inspect.py	3071	3084	Signature.replace	replace(self, *, parameters=_void, return_annotation=_void)	modelled	inspect-signature-replace	
+Lib/inspect.py	3088	3095	Signature._hash_basis	_hash_basis(self)	modelled	inspect-signature-eq,inspect-signature-hash	
+Lib/inspect.py	3097	3100	Signature.__hash__	__hash__(self)	modelled	inspect-signature-hash	
+Lib/inspect.py	3102	3107	Signature.__eq__	__eq__(self, other)	modelled	inspect-signature-eq	
+Lib/inspect.py	3109	3249	Signature._bind	_bind(self, args, kwargs, *, partial=False)	modelled	inspect-bind,inspect-bind-law,inspect-bind-takes-calls,inspect-bind-partial-takes	
+Lib/inspect.py	3251	3256	Signature.bind	bind(self, /, *args, **kwargs)	modelled	inspect-bind-methods,inspect-bind-law,inspect-bind-takes-calls	
+Lib/inspect.py	3258	3263	Signature.bind_partial	bind_partial(self, /, *args, **kwargs)	modelled	inspect-bind-methods,inspect-bind-law,inspect-bind-partial-takes	
+Lib/inspect.py	3265	3268	Signature.__reduce__	__reduce__(self)	modelled	inspect-signature-slots	
+Lib/inspect.py	3270	3271	Signature.__setstate__	__setstate__(self, state)	modelled	inspect-signature-slots	
+Lib/inspect.py	3273	3274	Signature.__repr__	__repr__(self)	modelled	inspect-signature-text	
+Lib/inspect.py	3276	3277	Signature.__str__	__str__(self)	modelled	inspect-signature-text	
+Lib/inspect.py	3279	3337	Signature.format	format(self, *, max_width=None, quote_annotation_strings=True)	modelled	inspect-signature-format	
+Lib/inspect.py	3340	3345	signature	signature(obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False, annotation_format=Format.VALUE)	todo		withdrawn: The model is another name for that of Signature.from_callable, and only follow_wrapped is in it: that globals, locals, eval_str and annotation_format are passed on is neither stated nor tested, so a function that drops eval_str passes.
 Lib/inspect.py	3370	3426	_get_details_for_cli	_get_details_for_cli(module, nominal_target, resolved_target)	todo		changed-in-3.15: new function
 Lib/inspect.py	3428	3456	_render_details_for_cli	_render_details_for_cli(details)	todo		changed-in-3.15: new function
 Lib/inspect.py	3459	3507	_main	_main()	todo		changed-in-3.15:

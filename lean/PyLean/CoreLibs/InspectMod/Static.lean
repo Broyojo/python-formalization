@@ -1,7 +1,7 @@
 import PyLean.CoreLibs.InspectMod.ObjWrong
 
 /-! Lib/inspect.py, CPython 3.15.2: `getattr_static` and its helpers, :1702-1806. Everything that these functions ask is a slot of the interpreter: the type of an object, `tp_mro`, `tp_dict`, and the dict of an instance.
-None of the questions runs code of the object, so the world here has no state. -/
+The world here has no state: the questions are taken as slots that run no code. That is not so for `entry.__dict__`, :1721-1722, if the metaclass of `entry` has a `__getattribute__`: see `NoCode` and `StaticQuiet` in TextReg.lean. -/
 
 namespace PyLean.CoreLibs.InspectMod
 
@@ -36,7 +36,7 @@ def shadowMro : List U → Option U
     | none => shadowMro l
 /-- `_shadowed_dict`, :1746-1756. -/
 def shadowed (c : U) : Option U := shadowMro E (E.mro c)
-/-- The loop of `_check_class`, :1719-1723, and of the metaclass, :1794-1801. -/
+/-- The loop of `_check_class`, :1719-1723, and of the metaclass, :1796-1803. -/
 def classLoop (a : PStr) : List U → Option U
   | [] => none
   | c :: l => if shadowed E (E.typeOf c) = none ∧ (E.dict c a).isSome then E.dict c a else classLoop a l
@@ -47,7 +47,7 @@ def checkInstance (o : U) (a : PStr) : Except (Exc U) (Option U) := match E.inst
   | .dict g => .ok (g a)
   | .other t => .error (.py "TypeError" (cs "descriptor 'get' for 'dict' objects doesn't apply to a '" ++ t ++ cs "' object"))
   | .fail e => .error e
-/-- What is asked of the instance itself, :1771-1781, with the class to look in. -/
+/-- What is asked of the instance itself, :1770-1780, with the class to look in. -/
 def instPart (o : U) (a : PStr) : Except (Exc U) (Option U) × U :=
   if E.type_ ∉ E.mro (E.typeOf o) then
     (match shadowed E (E.typeOf o) with

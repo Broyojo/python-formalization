@@ -61,7 +61,7 @@ def getfile (o : U) : M ω U U := do
     let o ← toCode W o
     if ← isA W.toI .code o then W.get o "co_filename"
     else err "TypeError" (cs "module, class, method, function, traceback, frame, or code object was expected, got " ++ W.typeName o)
-/-- :894-904. -/
+/-- :894-903. -/
 def sourceName (p : PStr) : Option PStr :=
   if endsAny p W.bytecode then some (W.root p ++ W.source0) else if endsAny p W.extension then none else if (cs ".fwork").isSuffixOf p then none else some p
 def lookUp (o : U) (p : PStr) : M ω U (Option PStr) := do
@@ -81,7 +81,7 @@ def getabsfile (i : U × Option PStr) : M ω U PStr := do
   | none => do
     let p ← getsourcefile W i.1
     if p.getD [] ≠ [] then W.normal (p.getD []) else W.normal (W.text (← getfile W i.1))
-/-- `findsource`, :981-1038: the name, :990-1002; the lines, :1004-1012; the number of the line, :1014-1038. -/
+/-- `findsource`, :981-1038: the name, :989-999; the lines, :1001-1007; the number of the line, :1008-1038. -/
 def nameOf (o : U) : M ω U PStr := do
   let p ← getsourcefile W o
   if p.getD [] ≠ [] then do W.check (p.getD []); pure (p.getD [])

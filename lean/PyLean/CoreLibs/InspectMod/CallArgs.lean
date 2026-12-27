@@ -22,7 +22,7 @@ structure Spec (U : Type) where
 def intoDict (k n : PStr) (v : U) (d : Args U) : Args U := d.map fun x => if x.1 = k then (x.1, match x.2 with | .dict e => .dict (put n v e) | a => a) else x
 def keys (d : Args U) : List PStr := d.map (·.1)
 def typeErr {A : Type} (m : PStr) : Except (Exc U) A := .error (.py "TypeError" m)
-/-- The loop over `named`, :1487-1497. -/
+/-- The loop over `named`, :1485-1495. -/
 def callLoop (f : PStr) (possible : List PStr) (varkw : Option PStr) : List (PStr × U) → Args U → Except (Exc U) (Args U)
   | [], d => .ok d
   | (n, v) :: kw, d =>
@@ -31,7 +31,7 @@ def callLoop (f : PStr) (possible : List PStr) (varkw : Option PStr) : List (PSt
       | some k => callLoop f possible varkw kw (intoDict k n v d)
     else if n ∈ keys d then typeErr (f ++ cs "() got multiple values for argument " ++ repr n)
     else callLoop f possible varkw kw (put n (.one v) d)
-/-- The defaults of positional parameters, :1505-1507, and of keyword-only ones with the number of those that are missing, :1508-1514. -/
+/-- The defaults of positional parameters, :1504-1506, and of keyword-only ones with the number of those that are missing, :1507-1513. -/
 def fill : List (PStr × U) → Args U → Args U
   | [], d => d
   | (n, v) :: l, d => fill l (if n ∉ keys d then put n (.one v) d else d)
@@ -41,12 +41,12 @@ def fillKw (dflt : List (PStr × U)) : List PStr → Args U → Nat → Args U �
       | some v => fillKw dflt l (put n (.one v) d) m
       | none => fillKw dflt l d (m + 1)
     else fillKw dflt l d m
-/-- `d = {args[i]: positional[i]}`, `d[varargs] = tuple(...)`, `d[varkw] = {}`, :1480-1486. -/
+/-- `d = {args[i]: positional[i]}`, `d[varargs] = tuple(...)`, `d[varkw] = {}`, :1477-1484. -/
 def start (s : Spec U) (pos : List U) : Args U :=
   let d := (s.args.zip pos).foldl (fun d x => put x.1 (.one x.2) d) []
   let d := match s.varargs with | some v => put v (.tup (pos.drop s.args.length)) d | none => d
   match s.varkw with | some k => put k (.dict []) d | none => d
-/-- What follows the loop, :1498-1516. The two helpers always raise. -/
+/-- What follows the loop, :1496-1516. The two helpers always raise. -/
 def rest_ (f : PStr) (s : Spec U) (pos : List U) (d : Args U) : Except (Exc U) (Args U) :=
   let k := s.args.length - s.defaults.length
   if s.args.length < pos.length ∧ s.varargs = none then (tooManyArgs ⟨f, s.args.length, s.kwonly, false, s.defaults.length, pos.length, keys d⟩).map fun _ => []
@@ -55,7 +55,7 @@ def rest_ (f : PStr) (s : Spec U) (pos : List U) (d : Args U) : Except (Exc U) (
     let d := if pos.length < s.args.length then fill ((s.args.drop k).zip s.defaults) d else d
     let r := fillKw s.kwdefaults s.kwonly d 0
     if r.2 ≠ 0 then (missingArgs f s.kwonly false (keys r.1)).map fun _ => [] else .ok r.1
-/-- :1476-1516; `self` of a method is the first of `pos` already. -/
+/-- :1473-1516; `self` of a method is the first of `pos` already. -/
 def callArgs (f : PStr) (s : Spec U) (pos : List U) (kw : List (PStr × U)) : Except (Exc U) (Args U) :=
   match callLoop f (s.args ++ s.kwonly) s.varkw kw (start s pos) with
   | .error e => .error e

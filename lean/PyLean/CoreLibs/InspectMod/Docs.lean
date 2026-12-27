@@ -61,7 +61,7 @@ inductive Owner (U : Type) where
   deriving DecidableEq
 /-- `getattr(cls, name) is obj`. -/
 def owned (o cls name : U) : M ω U (Owner U) := do if (← W.getO cls name) = o then pure (.at_ cls name) else pure .no
-/-- A method, :727-735, and a builtin, :741-749: the object, if it is a class that has it, else its class. -/
+/-- A method, :729-737, and a builtin, :743-751: the object, if it is a class that has it, else its class. -/
 def methodOwner (o : U) : M ω U (Owner U) := do
   let name ← W.get (← W.get o "__func__") "__name__"
   let self ← W.get o "__self__"
@@ -72,12 +72,12 @@ def builtinOwner (o : U) : M ω U (Owner U) := do
   let self ← W.get o "__self__"
   if ← and_ (isA W.toI .type self) (do let a ← W.get self "__qualname__"; let c ← W.get o "__qualname__"; W.qualEq a name c) then pure (.at_ self name)
   else pure (.at_ (← W.get self "__class__") name)
-/-- A function, :736-740, a property, :751-755, a cached property, :757-761: the class in its `__qualname__`, if that has the object under the name. -/
+/-- A function, :738-742, a property, :753-757, a cached property, :759-763: the class in its `__qualname__`, if that has the object under the name. -/
 def funcOwner (o : U) (nameAttr : String) (f : M ω U U) : M ω U (Owner U) := do
   let name ← W.get o nameAttr
   let c ← findclass W (← f)
   if c = W.none then pure .no else owned W o c name
-/-- A descriptor, :762-770. -/
+/-- A descriptor, :764-772. -/
 def slotOwner (c name : U) : M ω U (Owner U) := do
   let sl ← getD W.toI c "__slots__" W.none
   if ← and_ (W.isinst sl .dict) (W.inO sl name) then pure (.doc (← W.itemO sl name)) else pure (.at_ c name)

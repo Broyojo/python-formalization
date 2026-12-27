@@ -21,12 +21,12 @@ def skipLines : List PStr → List PStr
 def takeSharp : List PStr → List PStr
   | [] => []
   | l :: r => if sharp l then expand 0 l :: takeSharp r else []
-/-- :1052-1063. -/
+/-- :1052-1062. -/
 def topComments (l : List PStr) : Option PStr :=
   match skipLines space (match l with | [] => [] | f :: r => if (cs "#!").isPrefixOf f then r else f :: r) with
   | [] => none
   | f :: r => if sharp f then some (join [] (takeSharp (f :: r))) else none
-/-- :1073-1077, over the lines above, the nearest first. -/
+/-- :1071-1078, over the lines above, the nearest first. -/
 def above (ind : Nat) : List PStr → List PStr → List PStr
   | [], acc => acc
   | l :: r, acc => if sharp (lws space (expand 0 l)) ∧ indentsize space l = ind then above ind r (lws space (expand 0 l) :: acc) else acc

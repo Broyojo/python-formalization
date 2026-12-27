@@ -49,12 +49,12 @@ def userMethod (i : U × String) : M ω U U := do
     else if i.2 ≠ "__new__" then descrGet W.toI (m, i.1) else pure m
 /-- `name in base.__dict__`, if the method is there. -/
 def ownName (m b : U) (n : PStr) : M ω U Bool := do if m ≠ W.none then W.inN (← W.get b "__dict__") n else pure false
-/-- :2561-2570: which of the two methods decides, `true` for `__new__`. -/
+/-- :2565-2574: which of the two methods decides, `true` for `__new__`. -/
 def whichOwn (new init : U) : List U → M ω U (Option Bool)
   | [] => pure none
   | b :: l => do
     if ← ownName W new b (cs "__new__") then pure (some true) else if ← ownName W init b (cs "__init__") then pure (some false) else whichOwn new init l
-/-- :2575-2592: the first class with a true text. -/
+/-- :2579-2595: the first class with a true text. -/
 def textOwn : List U → M ω U (Option (U × U))
   | [] => pure none
   | b :: l => do
@@ -62,7 +62,7 @@ def textOwn : List U → M ω U (Option (U × U))
     | none => textOwn l
     | some t => if ← W.truth t then pure (some (b, t)) else textOwn l
 def unsupported (o : U) : M ω U U := do err "ValueError" (cs "callable " ++ (← W.repr o) ++ cs " is not supported by signature")
-/-- A class without a method of its own, :2575-2614. -/
+/-- A class without a method of its own, :2579-2613. -/
 def builtinClass (o : U) : M ω U U := do
   match ← textOwn W (← W.iter (← W.get o "__mro__")).dropLast with
   | some x => W.fromStr x.1 x.2
@@ -74,7 +74,7 @@ def builtinClass (o : U) : M ω U U := do
       let i ← (if follow then W.unwrap0 i else pure i)
       let n ← (if follow then W.unwrap0 n else pure n)
       if i = W.objInit ∧ n = W.objNew then W.ofObject else err "ValueError" (cs "no signature found for builtin type " ++ (← W.repr o))
-/-- A class, :2530-2614. -/
+/-- A class, :2537-2613. -/
 def ofClass (rec : U → M ω U U) (o : U) : M ω U U := do
   let c ← userMethod W follow (W.typeOf o, "__call__")
   if c ≠ W.none then rec c
@@ -93,7 +93,7 @@ def ofObj (rec : U → M ω U U) (o : U) : M ω U U := do
     match ← textOwn W [o] with
     | some x => W.fromStr x.1 x.2
     | none => rec (← descrGet W.toI (c, o))
-/-- An object with a `__partialmethod__`, :2487-2512. -/
+/-- An object with a `__partialmethod__`, :2488-2519. -/
 def ofPm (rec : U → M ω U U) (p : U) : M ω U U := do
   let w ← rec (← W.get p "func")
   let s ← W.partialNone w p
@@ -107,14 +107,14 @@ def ofPm (rec : U → M ω U U) (p : U) : M ω U U := do
       else do
         let f ← (do if ← W.hasPlace p then W.posOnly f else pure f : M ω U U)
         W.withParams s (f :: l)
-/-- :2514-2629. -/
+/-- :2521-2629. -/
 def ofRest (rec : U → M ω U U) (o : U) : M ω U U := do
   if ← W.isPartial o then do let w ← rec (← W.get o "func"); W.partial_ w o
   else if ← or_ (isA W.toI .function o) (sigIsFunctionlike W.toI o) then W.fromFunction o
   else if ← sigIsBuiltin W.toI o then W.fromBuiltin o
   else if ← isA W.toI .type o then ofClass W follow rec o
   else ofObj W rec o
-/-- :2470-2512. -/
+/-- :2476-2519. -/
 def ofOwn (rec : U → M ω U U) (o : U) : M ω U U := do
   let s := (← att W.toD (W.get o "__signature__")).getD W.none
   if s ≠ W.none then (do if ← W.isSig s then pure s else err "TypeError" (cs "unexpected object " ++ (← W.repr s) ++ cs " in __signature__ attribute"))

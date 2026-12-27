@@ -41,7 +41,7 @@ def seqE {A B : Type} (f : A → Except (Exc U) B) : List A → Except (Exc U) (
     | .ok b => match seqE f l with
       | .error e => .error e
       | .ok r => .ok (b :: r)
-/-- The loops over positional names with `posonly_left`, :2364-2385: the names, each with its default. -/
+/-- The loops over positional names with `posonly_left`, :2363-2383: the names, each with its default. -/
 def posLoop (anns : List (PStr × U)) : List (PStr × Option U) → Nat → List (Kind × PStr × Option U × Option U)
   | [], _ => []
   | (n, d) :: l, left => (if left ≠ 0 then Kind.posOnly else Kind.posKw, n, d, anns.lookup n) :: posLoop anns l (if left ≠ 0 then left - 1 else left)
@@ -82,7 +82,7 @@ def Named_ (ps : List (Param U)) : Prop := ∀ p ∈ ps, isIdent p.name = true �
 /-- After a positional parameter with a default comes none without. -/
 def Tail (ps : List (Param U)) : Prop := ps.Pairwise fun p q => plain p → plain q → p.dflt ≠ none → q.dflt ≠ none
 
-/-! ### `getfullargspec`, :1307-1358 -/
+/-! ### `getfullargspec`, :1300-1358 -/
 
 structure Full (U : Type) where
   args : List PStr
@@ -136,7 +136,7 @@ def boundMethod (s : Sig U) : Except (Exc U) (Sig U) := match s.params with
 variable [DecidableEq U]
 abbrev PD (U : Type) := List (PStr × Param U)
 def moveEnd (n : PStr) (d : PD U) : PD U := match d.lookup n with | some p => del n d ++ [(n, p)] | none => d
-/-- `if transform_to_kwonly:`, :2029-2042. -/
+/-- `if transform_to_kwonly:`, :2032-2042. -/
 def moved (t : Bool) (p : Param U) (d : PD U) : Except (Exc U) (PD U) :=
   if t = false then .ok d
   else match p.kind with
@@ -145,7 +145,7 @@ def moved (t : Bool) (p : Param U) (d : PD U) : Except (Exc U) (PD U) :=
     | .kwOnly | .varKw => .ok (moveEnd p.name d)
     | .varPos => .ok (del p.name d)
 def one? : Arg U → Option U | .one v => some v | _ => none
-/-- The loop, :1981-2042; `ph` is `functools.Placeholder`, `kw` the keywords of the partial, and `t` is `transform_to_kwonly`. -/
+/-- The loop, :1978-2042; `ph` is `functools.Placeholder`, `kw` the keywords of the partial, and `t` is `transform_to_kwonly`. -/
 def partialLoop (ph : U) (kw : List (PStr × U)) (ar : Args U) : List (Param U) → PD U → Bool → Except (Exc U) (PD U)
   | [], d, _ => .ok d
   | p :: ps, d, t =>

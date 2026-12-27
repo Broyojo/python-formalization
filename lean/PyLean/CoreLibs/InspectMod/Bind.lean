@@ -19,7 +19,7 @@ def join (sep : PStr) : List PStr → PStr
 /-- `repr` of a str. -/
 def repr (s : PStr) : PStr := UnicodeObj.unicodeRepr s
 
-/-- `_ParameterKind`, :2640-2661. -/
+/-- `_ParameterKind`, :2640-2645. -/
 inductive Kind where
   | posOnly | posKw | varPos | kwOnly | varKw
   deriving DecidableEq, Repr, Inhabited
@@ -61,7 +61,7 @@ abbrev Args (U : Type) := List (PStr × Arg U)
 
 def tooMany : PStr := cs "too many positional arguments"
 
-/-- The first loop, :3121-3192: the arguments so far, the parameters left, with the one of `parameters_ex` in front, and `pos_only_param_in_kwargs`. The texts are those of
+/-- The first loop, :3120-3197: the arguments so far, the parameters left, with the one of `parameters_ex` in front, and `pos_only_param_in_kwargs`. The texts are those of
 the TypeError. -/
 def phase1 (part : Bool) (kw : List (PStr × U)) : List (Param U) → List U → Args U → List PStr → Except PStr (Args U × List (Param U) × List PStr)
   | [], [], ar, po => .ok (ar, [], po)
@@ -82,7 +82,7 @@ def phase1 (part : Bool) (kw : List (PStr × U)) : List (Param U) → List U →
     else if has p.name kw ∧ p.kind ≠ .posOnly then .error (cs "multiple values for argument " ++ repr p.name)
     else phase1 part kw ps as (put p.name (.one a) ar) po
 
-/-- The second loop, :3196-3227: the keywords left, the arguments, and the name of the `**kwargs` parameter. -/
+/-- The second loop, :3201-3228: the keywords left, the arguments, and the name of the `**kwargs` parameter. -/
 def phase2 (part : Bool) : List (Param U) → List (PStr × U) → Args U → Option PStr → Except PStr (List (PStr × U) × Args U × Option PStr)
   | [], kw, ar, k => .ok (kw, ar, k)
   | p :: ps, kw, ar, k =>
@@ -94,7 +94,7 @@ def phase2 (part : Bool) : List (Param U) → List (PStr × U) → Args U → Op
         if part = false ∧ p.dflt = none then .error (cs "missing a required argument: " ++ repr p.name)
         else phase2 part ps kw ar k
 
-/-- What is left of the keywords, :3229-3247. -/
+/-- What is left of the keywords, :3230-3247. -/
 def finish (kw : List (PStr × U)) (ar : Args U) (k : Option PStr) (po : List PStr) : Except PStr (Args U) :=
   match kw with
   | [] => .ok ar
@@ -195,7 +195,7 @@ def values : List (PStr × Slot U) → Args U
   | (n, .dflt a) :: l => (n, a) :: values l
   | (_, .open_) :: l => values l
 
-/-- What the constructor of a signature ensures, :3009-3046, and the syntax of `def`: the kinds in order, at most one of each variadic kind, no name twice, no default for these. -/
+/-- What the constructor of a signature ensures, :3008-3046, and the syntax of `def`: the kinds in order, at most one of each variadic kind, no name twice, no default for these. -/
 structure Valid (ps : List (Param U)) : Prop where
   sorted : ps.Pairwise fun p q => p.kind.num ≤ q.kind.num ∧ (p.kind = q.kind → p.kind ≠ .varPos ∧ p.kind ≠ .varKw)
   names : (ps.map (·.name)).Nodup
