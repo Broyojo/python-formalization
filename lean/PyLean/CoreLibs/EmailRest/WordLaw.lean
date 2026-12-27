@@ -16,12 +16,12 @@ open PyLean.TextLibs.Em (headCh Oct phraseChar one64)
 /-- What the bytes `b` are as text of the charset `c` -/
 def asText (dec : T → T → T) (c b : T) : T := if c = cs "ascii" then b else dec c b
 /-- For a text and a charset whose codec decodes what it encodes, where the charset is not `unknown-8bit` and has no `?` and no `*`, and a language that has no `?`, or is empty: the encoding given can be left out, None, `q` or `b`; `encode` gives a word, and `decode` of it gives the text, the charset as it is written, the language and no defect. -/
-def WordOf (e : ∀ {U O : Type}, World U O → O × Option O × Option O × Option O → M U O O) (d : ∀ {U O : Type}, World U O → O → M U O O) : Prop :=
+def CodeWordOf (e : ∀ {U O : Type}, World U O → O × Option O × Option O × Option O → M U O O) (d : ∀ {U O : Type}, World U O → O → M U O O) : Prop :=
   ∀ (enc dec : T → T → T) (s c l : T) (x : Option Val) (m : Cache) (n : Nat), GoodMap m → Oct (enc c s) → asText dec c (enc c s) = s → (enc c s).length < n → 63 ∉ c → 42 ∉ c → c ≠ cs "unknown-8bit" → 63 ∉ l →
     (x = none ∨ x = some .none ∨ x = some (.str (cs "q")) ∨ x = some (.str (cs "b"))) →
     ∃ (w : T) (m' : Cache), GoodMap m' ∧ runC (e (ewOut2 n enc dec).W (.str s, some (.str c), x, some (.str l))) m = (.ok (.str w), m') ∧
       runC (d (ewOut2 n enc dec).W (.str w)) m' = (.ok (.tup [.str s, .str c, .str l, .lst []]), m')
-def WordLaw : Prop := WordOf encodeWord decodeWord
+def WordLaw : Prop := CodeWordOf encodeWord decodeWord
 
 theorem splitC_app (c : Nat) : ∀ (a r : T), c ∉ a → splitC c (a ++ c :: r) = a :: splitC c r
   | [], r, _ => by simp [splitC]
@@ -162,7 +162,7 @@ theorem wordLaw_proven : WordLaw := by
   obtain ⟨q, m', h5, h6⟩ := encodeWord_run n enc dec (l := l) hd hn h3 hm hx
   exact ⟨_, m', h5, h6, by rw [decodeWord_run n enc dec q hd h1 h2 h4, hs]⟩
 /-- A `decode` that does not know of languages breaks the law. -/
-theorem dwLang_law_wrong : ¬WordOf encodeWord dwLang := by
+theorem dwLang_law_wrong : ¬CodeWordOf encodeWord dwLang := by
   intro h
   obtain ⟨w, m', -, h1, h2⟩ := h (fun _ t => t) (fun _ t => t) [65] [97] [120] (some (.str (cs "q"))) [(32, [95])] 5 goodMap_first (by unfold Oct; decide) rfl (by decide) (by decide) (by decide) (by decide) (by decide) (by simp)
   have h3 : runC (encodeWord (ewOut2 5 (fun _ t => t) (fun _ t => t)).W (.str [65], some (.str [97]), some (.str (cs "q")), some (.str [120]))) [(32, [95])] = (.ok (.str (cs "=?a*x?q?A?=")), [(65, [65]), (32, [95])]) := rfl
