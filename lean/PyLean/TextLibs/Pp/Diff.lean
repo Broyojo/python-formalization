@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.TextLibs.HtmlDiff
 import PyLean.TextLibs.ReApi
 import PyLean.TextLibs.Pp.StrP
+import PyLean.TextLibs.Pp.SafeRepr
 
 /-!
 `pp.*` difftest cases, see difftest/textlibs_pprint.py. Every operation on an object and every other method of the printer writes a line to a log and
@@ -97,7 +98,7 @@ def dW : World D V where
   stdout := O "stdout" []
   newText := O "StringIO" []
   getvalue := fun v => O "getvalue" [v]
-  write := fun st v => N "write" [st, v]
+  write := fun st v => match st with | .none => raise (.named "AttributeError" "'NoneType' object has no attribute 'write'") | st => N "write" [st, v]
   newDict := pure .dict
   has := fun c k => match c with | .dict => pure false | c => B "has" [c, .int k]
   copy := fun c => O "copy" [c]
@@ -177,6 +178,29 @@ def printers (n : Nat) : String → Option (V → Pos V → DM Unit)
   | "_pprint_deque" => dequeP dW2 dS2 | "_pprint_template" => templateP dW2 dS2 | "_pprint_interpolation" => interpolationP dW2 dS2
   | _ => none
 
+def kindOf (j : Json) : Kind := match (fld j "kind").getStr?.toOption.getD "" with
+  | "scalar" => .scalar | "int" => .int | "dict" => .dict | "frozendict" => .frozendict | "list" => .list | "tuple" => .tuple
+  | "view" => .view (jB (fld j "items")) (jB (fld j "mapping")) | _ => .other
+/-- `sep.join`: TypeError at the first that is no text. -/
+def joinV : Nat → List V → DM T
+  | _, [] => return []
+  | i, .str t :: r => do let u ← joinV (i + 1) r; return if r.isEmpty then t else t ++ cs ", " ++ u
+  | i, _ :: _ => raise (.typeError s!"sequence item {i}: expected str instance, Obj found")
+def dW3 (k : Kind) : World3 D V := { dW2 with
+  text := fun v => match v with | .str t => pure t | v => X "text" [v]
+  kind := fun _ => k
+  grouped := fun v => X "grouped" [v]
+  geLevel := fun l m => B "ge" [.int l, m]
+  join := joinV 0
+  hasMapping := fun v => B "hasmapping" [v]
+  notAngle := fun v => do return .bool (!(← B "startswith" [v])) }
+def triJ (x : V × V × V) : Json := toJson [vJ x.1, vJ x.2.1, vJ x.2.2]
+def decT (j : Json) : V := match j.getObjVal? "s" with | .ok t => .str (jT t) | _ => decV j
+def dfmt (o c m : V) (l : Int) : DM (V × V × V) := do
+  let j ← opX [toJson "format", vJ o, vJ c, vJ m, toJson l]
+  let l := ((fld j "r").getArr?.toOption.getD #[]).toList
+  return ((l[0]?.map decT).getD (.str [120]), (l[1]?.map decV).getD (.bool true), (l[2]?.map decV).getD (.bool false))
+
 def run (fn : String) (j : Json) : Except String Json := do
   if fn == "pp.wrap" then
     return ok (toJson ((wrapBytes Re.bytesRepr (← nats (fld j "o")) (jI (fld j "width")) (jI (fld j "allowance"))).map fun p => J (Re.bytesRepr p)))
@@ -208,6 +232,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "padding" => return oU (writePadding dW (v 0))
   | "user_dict" | "user_list" | "user_string" => return oU (userB dW dS (v 0) (v 1) (i "indent") (i "allowance") (v 2) (i "level"))
   | "str" => return oU (strP dW2 dS2 UnicodeObj.unicodeRepr (jT (fld j "text")) ⟨v 1, i "indent", i "allowance", v 2, i "level"⟩)
+  | "safe" => return ok (outJ triJ (safeReprB (dW3 (kindOf j)) dfmt (s.u.tape.length + 5) (v 0) (v 1) (v 2) (i "level") s))
   | "m.pprint" => return oU (pprintF dF (v 0) a)
   | "m.pformat" => return oV (pformatF dW dF (v 0) a)
   | "m.pp" => return oU (ppF dF (v 0) [v 1, v 2] (v 3) [(cs "compact", v 4)])

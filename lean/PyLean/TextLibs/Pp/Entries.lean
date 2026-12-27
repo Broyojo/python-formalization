@@ -1,5 +1,7 @@
 import PyLean.Registry
 import PyLean.TextLibs.Pp.Laws
+import PyLean.TextLibs.Pp.StrP
+import PyLean.TextLibs.Pp.SafeRepr
 
 /-! Registry entries of Lib/pprint.py. -/
 
@@ -33,9 +35,37 @@ def ModuleBody : Prop := ∀ (U O : Type) (W : World U O) (F : Front U O), Only 
   Only (PpSteps F) (fun x => ppF F x.1 x.2.1 x.2.2.1 x.2.2.2) ∧ Only (TripleSteps W F (·.1)) (safereprF W F) ∧ Only (TripleSteps W F (·.2.1)) (isreadableF W F) ∧
   Only (TripleSteps W F (·.2.2)) (isrecursiveF W F)
 theorem moduleBody_proven : ModuleBody := fun _ _ W F => ⟨pprintF_only F, pformatF_only W F, pp_only F, saferepr_only W F, isreadableF_only W F, isrecursiveF_only W F⟩
+def MappingBody : Prop := ∀ (U O : Type) (W : World2 U O) (S : Meths2 U O), Only (DictSteps W S) (fun x => dictP W S x.1 x.2) ∧
+  Only (FrozendictSteps W S) (fun x => frozendictP W S x.1 x.2) ∧ Only (OrderedSteps W S) (fun x => orderedP W S x.1 x.2) ∧ Only (ProxySteps W S) (fun x => proxyP W S x.1 x.2) ∧
+  Only (DefaultSteps W S) (fun x => defaultP W S x.1 x.2) ∧ Only (CounterSteps W S) (fun x => counterP W S x.1 x.2)
+theorem mappingBody_proven : MappingBody := fun _ _ W S => ⟨dictP_only W S, frozendictP_only W S, orderedP_only W S, proxyP_only W S, defaultP_only W S, counterP_only W S⟩
+def ViewBody : Prop := ∀ (U O : Type) (W : World2 U O) (S : Meths2 U O), Only (ViewSteps W S) (fun x => viewP W S x.1 x.2) ∧ Only (AbcViewSteps W S) (fun x => abcViewP W S x.1 x.2)
+theorem viewBody_proven : ViewBody := fun _ _ W S => ⟨viewP_only W S, abcViewP_only W S⟩
+def SequenceBody : Prop := ∀ (U O : Type) (W : World2 U O) (S : Meths2 U O), Only (ListSteps W S) (fun x => listP W S x.1 x.2) ∧ Only (TupleSteps W S) (fun x => tupleP W S x.1 x.2) ∧
+  Only (SetSteps W S) (fun x => setP' W S x.1 x.2) ∧ Only (DequeSteps W S) (fun x => dequeP W S x.1 x.2)
+theorem sequenceBody_proven : SequenceBody := fun _ _ W S => ⟨listP_only W S, tupleP_only W S, setP_only W S, dequeP_only W S⟩
+def FieldsBody : Prop := ∀ (U O : Type) (W : World2 U O) (S : Meths2 U O), Only (DataclassSteps W S) (fun x => dataclassP W S x.1 x.2) ∧
+  Only (NamespaceSteps W S) (fun x => namespaceP W S x.1 x.2) ∧ Only (TemplateSteps W S) (fun x => templateP W S x.1 x.2) ∧
+  Only (InterpolationSteps W S) (fun x => interpolationP W S x.1 x.2)
+theorem fieldsBody_proven : FieldsBody := fun _ _ W S => ⟨dataclassP_only W S, namespaceP_only W S, templateP_only W S, interpolationP_only W S⟩
+def BytesBody : Prop := ∀ (U O : Type) (W : World2 U O) (S : Meths2 U O), (∀ fuel, Only (BytesSteps W S fuel) (fun x => bytesP W S fuel x.1 x.2)) ∧
+  Only (BytearraySteps W S) (fun x => bytearrayP W S x.1 x.2)
+theorem bytesBody_proven : BytesBody := fun _ _ W S => ⟨bytesP_only W S, bytearrayP_only W S⟩
+def ItemsBody : Prop := ∀ (U O : Type) (W : World2 U O) (S : Meths2 U O) (fuel : Nat), Only (DictItemsSteps W S fuel) (fun x => dictItemsP W S fuel x.1 x.2) ∧
+  Only (NsItemsSteps W S fuel) (fun x => nsItemsP W S fuel x.1 x.2) ∧ Only (FormatItemsSteps W S fuel) (fun x => formatItemsP W S fuel x.1 x.2) ∧
+  Only (ChainSteps W S fuel) (fun x => chainP W S fuel x.1 x.2)
+theorem itemsBody_proven : ItemsBody := fun _ _ W S n => ⟨dictItemsP_only W S n, nsItemsP_only W S n, formatItemsP_only W S n, chainP_only W S n⟩
+def StrBody : Prop := ∀ (U O : Type) (W : World2 U O) (S : Meths2 U O) (rep : T → T), Only (StrSteps W S rep) (fun x => strP W S rep x.1 x.2)
+theorem strBody_proven : StrBody := fun _ _ W S rep => strP_only W S rep
+def SafeReprBody : Prop := ∀ (U O : Type) (W : World3 U O) (S : O → O → O → Int → M U O (O × O × O)) (fuel : Nat),
+  Only (SafeReprSteps W S fuel) (fun x => safeReprB W S fuel x.1 x.2.1 x.2.2.1 x.2.2.2)
+theorem safeReprBody_proven : SafeReprBody := fun _ _ W S fuel => safeRepr_only W S fuel
 end Pp
 
 def ppScope : String := "TextLibs/Pp/Model.lean, Spec.lean. An object is a value of any type, and every operation on one, and every other method of self, is any function of the state: it can raise any exception, change the printer and everything else, and answer differently the next time. Only says that the body fulfils the statement and that no function with another outcome does; an exception of a step goes out with the state that the step left. Limits: indent, width and _pending_prefix_len of a printer are ints, and _compact, _expand, _readable and _recursive bools, as the bodies store them; the numbers indent, allowance and level that a method is given are ints; the globals id, type, len, str, bool and int are the builtins, and id() runs nothing; reading the attribute write of a stream runs nothing; the parameters are given (defaults are not stated); RecursionError and MemoryError. Difftest difftest/textlibs_pprint.py: scripted objects and methods that log, raise and change the printer. "
+
+/-- For the entries of the printers. -/
+def ppPrinterScope : String := ppScope ++ "Printers.lean, PrintersSpec.lean. The other printers and helpers that a body calls on self are among those methods; what they do is in their own entries, and the entries together are not composed. The type of an object is read as o.__class__, which runs nothing, and its __name__ each time it is used; the globals sorted, list, bytes, repr, id and types are the builtins; reading a method of an object is not a step of its own. "
 
 def ppEntries : List Entry := [
   { id := "pprint-safe-key", pyFile := "Lib/pprint.py", pyFns := ["_safe_key.__init__", "_safe_key.__lt__", "_safe_tuple"]
@@ -104,7 +134,52 @@ def ppEntries : List Entry := [
     source := "Lib/pprint.py:963-964; Doc/library/pprint.rst:55-57", status := .refuted
     prop := ``Pp.LastFits, thm := some ``Pp.lastFits_refuted
     bug := some "textlibs-pprint-bytes-allowance"
-    notes := "bugs/textlibs-pprint-bytes-allowance.yaml: 24 times b'a', width 15, allowance 1." }
+    notes := "bugs/textlibs-pprint-bytes-allowance.yaml: 24 times b'a', width 15, allowance 1." },
+  { id := "pprint-mappings", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._pprint_dict", "PrettyPrinter._pprint_frozendict", "PrettyPrinter._pprint_ordered_dict", "PrettyPrinter._pprint_mappingproxy", "PrettyPrinter._pprint_default_dict", "PrettyPrinter._pprint_counter"]
+    statement := "What each printer writes and calls, in order. dict: '{' as _format_block_start gives it, the padding, _format_dict_items with allowance + 1 unless it is empty, and '}' as _format_block_end gives it; the items are sorted by _safe_tuple if _sort_dicts is true. frozendict and Counter: repr(o) if empty; else the same between Name({ and }) with allowance + 2, at the indent that _child_indent(indent, len(Name) + 1) gives, for a Counter with most_common(). OrderedDict: repr(o) if empty; else Name(, the list of its items by _format_child with allowance + 1 and prefix len(Name) + 1, and ). mappingproxy: the same with a copy() and prefix 13, also if it is empty. defaultdict: repr(o) if empty; else Name(, the _repr of default_factory, a comma, and _pprint_dict with allowance + 1 in the same line if _expand, else in the next one at indent + len(Name) + 1, and )."
+    source := "Lib/pprint.py:279-291, 295-317, 321-336, 521-532, 665-678, 682-698", status := .proven
+    prop := ``Pp.MappingBody, thm := some ``Pp.mappingBody_proven
+    notes := ppPrinterScope },
+  { id := "pprint-views", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._pprint_dict_view", "PrettyPrinter._pprint_mapping_abc_view"]
+    statement := "A view of a dict: Name([ and ]) as the block methods give them, and between them, unless len is 0, _format_items with allowance + 2 of the view, or if _sort_dicts is true of the list sorted by _safe_tuple for dict_items and by _safe_key for the others. A view of collections.abc: Name(, self._format of its _mapping with the same arguments, and )."
+    source := "Lib/pprint.py:340-360, 362-368", status := .proven
+    prop := ``Pp.ViewBody, thm := some ``Pp.viewBody_proven
+    notes := ppPrinterScope },
+  { id := "pprint-sequences", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._pprint_list", "PrettyPrinter._pprint_tuple", "PrettyPrinter._pprint_set", "PrettyPrinter._pprint_deque"]
+    statement := "list and tuple: the opening bracket, _format_items with the allowance and the length of the closing text, and the closing text, which is ,) for a tuple of one without _expand. set, frozenset and subclasses: repr(o) if empty; else the items sorted by _safe_key between { and } if the class is set, else between Name({ and }), then at indent + len(Name) + 1 unless _expand. deque: repr(o) if empty; else Name([ and the items at the same indent; without a maxlen allowance + 2 and ]); with one allowance 2, and the _repr of maxlen in a new line, behind the ] if _expand."
+    source := "Lib/pprint.py:385-389, 393-401, 405-421, 725-744", status := .proven
+    prop := ``Pp.SequenceBody, thm := some ``Pp.sequenceBody_proven
+    notes := ppPrinterScope },
+  { id := "pprint-fields", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._pprint_dataclass", "PrettyPrinter._pprint_simplenamespace", "PrettyPrinter._pprint_template", "PrettyPrinter._pprint_interpolation"]
+    statement := "Name(, _format_namespace_items of the pairs of a name and a value at a new indent with the same allowance, and ). The new indent is indent + _indent_per_level if _expand, else indent + len(Name) + 1; the block methods write the start with it and the end with it less _indent_per_level. The pairs are the fields with repr=True of a dataclass; o.__dict__.items() of a namespace, whose Name is namespace if its type is SimpleNamespace and that of the class if not; strings and interpolations of a Template; value, expression, conversion and format_spec of an Interpolation, but without _expand these four stand without names, by _format_items at indent + len(Name)."
+    source := "Lib/pprint.py:263-275, 536-551, 763-780, 782-811", status := .proven
+    prop := ``Pp.FieldsBody, thm := some ``Pp.fieldsBody_proven
+    notes := ppPrinterScope ++ "The list of a dataclass's fields and their values is one step; the import of fields succeeds." },
+  { id := "pprint-bytes", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._pprint_bytes", "PrettyPrinter._pprint_bytearray"]
+    statement := "_pprint_bytes: repr(o) if there are at most 4 bytes. Else the pieces of _wrap_bytes_repr(o, _width - indent, allowance), each but the first behind a newline and indent spaces; at level 1 in parentheses as the block methods give them, and first indent grows by _indent_per_level if _expand and by 1 if not, and allowance by 1. _pprint_bytearray: bytearray(, then _pprint_bytes(bytes(o)) with allowance + 1 and level + 1, at indent + 10, or if _expand behind _indent_per_level spaces at indent + _indent_per_level, and )."
+    source := "Lib/pprint.py:483-503, 507-517", status := .proven
+    prop := ``Pp.BytesBody, thm := some ``Pp.bytesBody_proven
+    notes := ppPrinterScope ++ "The generator _wrap_bytes_repr is an iterator that is asked for each piece when the one before is written; its pieces are in pprint-wrap-bytes. The loop ends in a mark if it runs longer than any number of passes given." },
+  { id := "pprint-items", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._format_dict_items", "PrettyPrinter._format_namespace_items", "PrettyPrinter._format_items", "PrettyPrinter._pprint_chain_map"]
+    statement := "_format_dict_items: for each item the _repr of the key, ': ' and the value by _format_child, at the indent _child_indent gives for len + 2; the last one with the allowance, the others with 1. _format_namespace_items: key=, and the value in the same way for len + 1, or ... if its id is in context. Behind each but the last a comma, a newline and the indent; behind the last a comma if _expand. _format_items: the padding, then each item: if _compact, its _repr goes into this line if with two characters more it fits the room left, else into a new line if it fits a whole one; the room is less by the allowance for the last item; in all other cases _format prints it in its own line, with the allowance if it is the last and with 1 if not, and a comma follows the last if _expand. _pprint_chain_map: repr(o) if there are no maps; else Name(, each map by _format in its own line, the last with allowance + 1, and the closing )."
+    source := "Lib/pprint.py:555-578, 580-605, 607-647, 702-721", status := .proven
+    prop := ``Pp.ItemsBody, thm := some ``Pp.itemsBody_proven
+    notes := ppPrinterScope ++ "The last item of a dict, a namespace and a ChainMap is that with the number len - 1, whatever the iterator gives; len(object.maps) is asked again at each map. A loop ends in a mark if it runs longer than any number of passes given. The items of _format_items are read one ahead, before the item is printed." },
+  { id := "pprint-str-body", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._pprint_str"]
+    statement := "_pprint_str of a str: its repr if it is empty or is not cut; else the reprs of the pieces, each but the first behind a newline and indent spaces. At level 1 they stand in parentheses as the block methods give them, and first indent grows by _indent_per_level if _expand and by 1 if not, and allowance by 1. The pieces are, line by line as splitlines(True) gives them, the line if its repr has at most _width - indent characters, else runs of its words (each \\S*\\s*) that are as long as fit there; the last word of the last line counts allowance more."
+    source := "Lib/pprint.py:426-479", status := .proven
+    prop := ``Pp.StrBody, thm := some ``Pp.strBody_proven
+    notes := ppPrinterScope ++ "StrP.lean. The object is exactly a str; repr of a str is any function of the text, that of str in the difftest (pp.str); splitlines and re.findall are written out for this pattern, with the white space of UnicodeObj, and import re succeeds." },
+  { id := "pprint-str-pieces", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._pprint_str"]
+    statement := "The pieces into which _pprint_str cuts a str, for every text, width and allowance >= 0: none is empty and together they are the text, so that the literals that are printed give it back; each is one word with the white space behind it, or its repr fits the width, and for the last also with the allowance; and they are not cut without need: where two meet there is white space, and either a line ends there or the repr of the piece with the next word is longer than width - allowance."
+    source := "Doc/library/pprint.rst:55-57; Lib/pprint.py:431-464", status := .proven
+    prop := ``Pp.StrLaw, thm := some ``Pp.strLaw_proven
+    notes := "StrP.lean. The pieces are those of pprint-str-body, for any function in the place of repr. width is _width - indent, allowance a number of brackets, never negative. The allowance counts in the last word, also where the cut is made before it. Wrong functions that it refutes: the whole text as one piece, each word a piece of its own, a last piece without regard to the allowance, a cut in a word, a line that is left out." },
+  { id := "pprint-safe-repr", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._safe_repr"]
+    statement := "_safe_repr(o, context, maxlevels, level) gives (text, readable, recursive). str, bytes, bytearray, float, complex, bool and None: repr(o), True, False. int: the same, or with _underscore_numbers the digits in groups. Empty dict, frozendict, list, tuple: {}, Name(), [], (), True, False. Else, if maxlevels is true and level >= maxlevels, the brackets with ... between them, False, and whether id(o) is in context; if it is in context, _recursion(o), False, True. Else id(o) is put into context, self.format(x, context, maxlevels, level + 1) gives the text of each item, for a dict of each key and value, sorted by _safe_tuple if _sort_dicts is true, and id(o) is taken out; readable is whether all are, recursive whether one is. A view that has a _mapping: Name( and the format of it at the same level ); one whose class only has it: repr(o); another view: Name([ and its items, sorted if _sort_dicts, ]). Any other object: repr(o), whether it is not empty and does not start with '<', and False. If a step raises within the items, id(o) stays in context."
+    source := "Lib/pprint.py:818-945", status := .proven
+    prop := ``Pp.SafeReprBody, thm := some ``Pp.safeReprBody_proven
+    notes := ppPrinterScope ++ "SafeRepr.lean. readable is the object that the and of the answers gives, not always a bool; the statement in Lean says which. The kind of o is a function of o that gives the first test which holds: type(o), issubclass and typ.__repr__ run no code (a metaclass that changes them is out of scope). For a class that is a subclass of two of these the order of the tests is the kind's. ', '.join and '%s' of the texts are steps, which can raise if format is overridden. A loop ends in a mark if it runs longer than any number of passes given." }
 ]
 
 end PyLean.TextLibs

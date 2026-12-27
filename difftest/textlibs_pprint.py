@@ -108,6 +108,8 @@ class Obj:
         return i_(op("int", self))
 
     def __le__(self, z):
+        if MODE[0] == "safe":
+            return b_(op("ge", z, self))
         assert z == 0
         return b_(op("le0", self))
 
@@ -122,6 +124,14 @@ class Obj:
 
     data = property(lambda self: o_(op("data", self)))
     write = property(lambda self: Write(self))
+
+    def __format__(self, spec):
+        assert spec == "_d"
+        return t_(op("grouped", self))
+
+    def startswith(self, t):
+        assert t == "<"
+        return b_(op("startswith", self))
 
     def getvalue(self):
         return o_(op("getvalue", self))
@@ -220,6 +230,7 @@ class WObj(Obj):
 
 
 FIRST = [True]
+ASKED = []
 
 
 class Name:
@@ -238,6 +249,9 @@ class TypeShim(type):
     def __call__(cls, *a):
         if MODE[0] == "_pprint_simplenamespace":
             return NS if b_(op("isns", a[0])) else None
+        if MODE[0] == "safe" and not ASKED:
+            ASKED.append(1)
+            return Typ(CASE[0], a[0])
         return Name(a[0]) if len(a) == 1 and type(a[0]) is Obj else type(*a)
 
     def __instancecheck__(cls, o):
@@ -282,8 +296,14 @@ class Scripted(P):
     def _safe_repr(self, *a):
         return r_(op("_safe_repr", *a))
 
+    _view_reprs = property(lambda self: Reprs())
+
     def format(self, *a):
-        return r_(op("format", *a))
+        j = op("format", *a)
+        if MODE[0] == "safe":
+            l = j.get("r", ["x", True, False])
+            return U(l[0]["s"]) if type(l[0]) is dict else dec(l[0]) if j.get("r") else "x", dec(l[1]), dec(l[2])
+        return r_(j)
 
     def _repr(self, *a):
         return o_(op("_repr", *a))
@@ -333,7 +353,54 @@ SHIMS = dict(repr=lambda o: o_(op("repr", o)) if type(o) is Obj else repr(o), so
              list=lambda o: o_(op("list", o)), bytes=lambda o: o_(op("bytes", o)))
 
 
+class Typ:
+    """The type of the object of `_safe_repr`."""
+    def __init__(self, c, o):
+        self.k, self.c, self.o = c["kind"], c, o
+        self.__repr__ = {"int": int, "dict": dict, "frozendict": frozendict, "list": list, "tuple": tuple}.get(self.k, Typ).__repr__
+
+    __name__ = property(lambda self: t_(op("typename", self.o)))
+
+
+def subclass(t, c):
+    k = t.k
+    if c is M._collections.abc.MappingView:
+        return k == "view"
+    if type(c) is tuple:
+        return t.c["items"]
+    return c.__name__ == k
+
+
+class Kinds:
+    def __contains__(self, t):
+        return t.k == "scalar"
+
+
+class Reprs:
+    def __contains__(self, r):
+        return CASE[0]["kind"] == "view"
+
+
+def has(o, n):
+    assert n == "_mapping"
+    return CASE[0]["mapping"] if type(o) is Typ else b_(op("hasmapping", o))
+
+
+CASE = [None]
+SAFE = dict(issubclass=subclass, hasattr=has, repr=SHIMS["repr"], sorted=SHIMS["sorted"])
+
+
 def with_shims(f):
+    if MODE[0] == "safe":
+        for k, v in SAFE.items():
+            setattr(M, k, v)
+        scalars, M._builtin_scalars = M._builtin_scalars, Kinds()
+        try:
+            return with_shims1(f)
+        finally:
+            M._builtin_scalars = scalars
+            for k in SAFE:
+                delattr(M, k)
     if MODE[0].startswith("_pprint"):
         for k, v in SHIMS.items():
             setattr(M, k, v)
@@ -371,6 +438,8 @@ def run_python(c):
         return {"ok": [J(x) for x in M._wrap_bytes_repr(bytes(c["o"]), c["width"], c["allowance"])]}
     LOG[:], TAPE[:], FIRST[:] = [], list(c["tape"]), [True]
     MODE[0] = {"str": "_pprint_str"}.get(fn, fn)
+    CASE[0] = c
+    del ASKED[:]
     p = SELF[0] = object.__new__(Scripted)
     p._depth, p._indent_per_level, p._width, p._stream, p._compact, p._expand = None, 1, 80, Obj(90), False, False
     p._sort_dicts, p._underscore_numbers, p._pending_prefix_len, p._readable, p._recursive = Obj(91), Obj(92), 0, True, False
@@ -415,6 +484,7 @@ def run_python(c):
         "m.pp": (pp, same),
         "m.saferepr": (lambda: module(REAL["saferepr"], v[0]), enc), "m.isreadable": (lambda: module(REAL["isreadable"], v[0]), enc),
         "m.isrecursive": (lambda: module(REAL["isrecursive"], v[0]), enc),
+        "safe": (lambda: P._safe_repr(p, v[0], v[1], v[2], g("level")), lambda r: [enc(x) for x in r]),
         "str": (lambda: P._pprint_str(p, U(c["text"]), *six[1:]), same),
     }
     f = f[fn] if fn in f else (lambda: getattr(P, fn)(p, *six), same)
@@ -474,6 +544,15 @@ def gen_case(rng):
         s = [st, dict(st, compact=rng.random() < .6)][rng.random() < .5]
         return dict(mod="textlibs", fn="pp." + rng.choice(PR), args=[["o", rng.randrange(10, 14)] for _ in range(3)], tape=[item(rng, True) for _ in range(rng.choice([0, 5, 12, 25, 40]))],
                     state=s, level=rng.choice([0, 1, 1, 2]), indent=rng.choice([0, 1, 4]), allowance=rng.randrange(4))
+    if rng.random() < .5:
+        def one():
+            j = item(rng, True)
+            if rng.random() < .93:
+                j["r"][0] = {"s": J(rng.choice(["1", "'a'", "[]", "x: y", ""]))}
+            return j
+        return dict(mod="textlibs", fn="pp.safe", kind=rng.choice(["scalar", "int", "dict", "dict", "dict", "frozendict", "frozendict", "list", "list", "tuple", "tuple", "view", "view", "view", "other"]),
+                    items=rng.random() < .5, mapping=rng.random() < .3, args=[["o", 10], ["o", 11], rng.choice([None, None, ["o", 12]])],
+                    tape=[one() for _ in range(rng.choice([0, 3, 12, 40, 40]))], level=rng.randrange(4))
     fn = rng.choice(FNS)
     obj = lambda: ["o", rng.randrange(10, 20)]
     args = [obj() for _ in range(9)]

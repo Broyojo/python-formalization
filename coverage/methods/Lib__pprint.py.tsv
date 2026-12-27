@@ -19,34 +19,34 @@ Lib/pprint.py	230	233	PrettyPrinter._format_block_end	_format_block_end(self, en
 Lib/pprint.py	235	238	PrettyPrinter._child_indent	_child_indent(self, indent, prefix_len)	todo		awaiting re-review: pprint-blocks
 Lib/pprint.py	245	254	PrettyPrinter._format_child	_format_child(self, object, stream, indent, allowance, context, level, prefix_len)	todo		awaiting re-review: pprint-blocks
 Lib/pprint.py	256	261	PrettyPrinter._write_indent_padding	_write_indent_padding(self, write)	todo		awaiting re-review: pprint-blocks
-Lib/pprint.py	263	275	PrettyPrinter._pprint_dataclass	_pprint_dataclass(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	279	291	PrettyPrinter._pprint_dict	_pprint_dict(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	295	317	PrettyPrinter._pprint_frozendict	_pprint_frozendict(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15: new function
-Lib/pprint.py	321	336	PrettyPrinter._pprint_ordered_dict	_pprint_ordered_dict(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	340	360	PrettyPrinter._pprint_dict_view	_pprint_dict_view(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15: new function
-Lib/pprint.py	362	368	PrettyPrinter._pprint_mapping_abc_view	_pprint_mapping_abc_view(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15: new function
-Lib/pprint.py	385	389	PrettyPrinter._pprint_list	_pprint_list(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	393	401	PrettyPrinter._pprint_tuple	_pprint_tuple(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	405	421	PrettyPrinter._pprint_set	_pprint_set(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	426	479	PrettyPrinter._pprint_str	_pprint_str(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	483	503	PrettyPrinter._pprint_bytes	_pprint_bytes(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	507	517	PrettyPrinter._pprint_bytearray	_pprint_bytearray(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	521	532	PrettyPrinter._pprint_mappingproxy	_pprint_mappingproxy(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	536	551	PrettyPrinter._pprint_simplenamespace	_pprint_simplenamespace(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	555	578	PrettyPrinter._format_dict_items	_format_dict_items(self, items, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	580	605	PrettyPrinter._format_namespace_items	_format_namespace_items(self, items, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	607	647	PrettyPrinter._format_items	_format_items(self, items, stream, indent, allowance, context, level)	todo		changed-in-3.15:
+Lib/pprint.py	263	275	PrettyPrinter._pprint_dataclass	_pprint_dataclass(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-fields
+Lib/pprint.py	279	291	PrettyPrinter._pprint_dict	_pprint_dict(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-mappings
+Lib/pprint.py	295	317	PrettyPrinter._pprint_frozendict	_pprint_frozendict(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-mappings
+Lib/pprint.py	321	336	PrettyPrinter._pprint_ordered_dict	_pprint_ordered_dict(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-mappings
+Lib/pprint.py	340	360	PrettyPrinter._pprint_dict_view	_pprint_dict_view(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-views
+Lib/pprint.py	362	368	PrettyPrinter._pprint_mapping_abc_view	_pprint_mapping_abc_view(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-views
+Lib/pprint.py	385	389	PrettyPrinter._pprint_list	_pprint_list(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-sequences
+Lib/pprint.py	393	401	PrettyPrinter._pprint_tuple	_pprint_tuple(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-sequences
+Lib/pprint.py	405	421	PrettyPrinter._pprint_set	_pprint_set(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-sequences
+Lib/pprint.py	426	479	PrettyPrinter._pprint_str	_pprint_str(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-str-body,pprint-str-pieces
+Lib/pprint.py	483	503	PrettyPrinter._pprint_bytes	_pprint_bytes(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-bytes
+Lib/pprint.py	507	517	PrettyPrinter._pprint_bytearray	_pprint_bytearray(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-bytes
+Lib/pprint.py	521	532	PrettyPrinter._pprint_mappingproxy	_pprint_mappingproxy(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-mappings
+Lib/pprint.py	536	551	PrettyPrinter._pprint_simplenamespace	_pprint_simplenamespace(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-fields
+Lib/pprint.py	555	578	PrettyPrinter._format_dict_items	_format_dict_items(self, items, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-items
+Lib/pprint.py	580	605	PrettyPrinter._format_namespace_items	_format_namespace_items(self, items, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-items
+Lib/pprint.py	607	647	PrettyPrinter._format_items	_format_items(self, items, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-items
 Lib/pprint.py	649	656	PrettyPrinter._repr	_repr(self, object, context, level)	todo		awaiting re-review: pprint-repr-format
 Lib/pprint.py	658	663	PrettyPrinter.format	format(self, object, context, maxlevels, level)	todo		awaiting re-review: pprint-repr-format
-Lib/pprint.py	665	678	PrettyPrinter._pprint_default_dict	_pprint_default_dict(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	682	698	PrettyPrinter._pprint_counter	_pprint_counter(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	702	721	PrettyPrinter._pprint_chain_map	_pprint_chain_map(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
-Lib/pprint.py	725	744	PrettyPrinter._pprint_deque	_pprint_deque(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15:
+Lib/pprint.py	665	678	PrettyPrinter._pprint_default_dict	_pprint_default_dict(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-mappings
+Lib/pprint.py	682	698	PrettyPrinter._pprint_counter	_pprint_counter(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-mappings
+Lib/pprint.py	702	721	PrettyPrinter._pprint_chain_map	_pprint_chain_map(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-items
+Lib/pprint.py	725	744	PrettyPrinter._pprint_deque	_pprint_deque(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-sequences
 Lib/pprint.py	748	749	PrettyPrinter._pprint_user_dict	_pprint_user_dict(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-user
 Lib/pprint.py	753	754	PrettyPrinter._pprint_user_list	_pprint_user_list(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-user
 Lib/pprint.py	758	759	PrettyPrinter._pprint_user_string	_pprint_user_string(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-user
-Lib/pprint.py	763	780	PrettyPrinter._pprint_template	_pprint_template(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15: new function
-Lib/pprint.py	782	811	PrettyPrinter._pprint_interpolation	_pprint_interpolation(self, object, stream, indent, allowance, context, level)	todo		changed-in-3.15: new function
-Lib/pprint.py	818	945	PrettyPrinter._safe_repr	_safe_repr(self, object, context, maxlevels, level)	todo		changed-in-3.15:
+Lib/pprint.py	763	780	PrettyPrinter._pprint_template	_pprint_template(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-fields
+Lib/pprint.py	782	811	PrettyPrinter._pprint_interpolation	_pprint_interpolation(self, object, stream, indent, allowance, context, level)	todo		awaiting re-review: pprint-fields
+Lib/pprint.py	818	945	PrettyPrinter._safe_repr	_safe_repr(self, object, context, maxlevels, level)	todo		awaiting re-review: pprint-safe-repr
 Lib/pprint.py	952	954	_recursion	_recursion(object)	todo		awaiting re-review: pprint-recursion
 Lib/pprint.py	957	972	_wrap_bytes_repr	_wrap_bytes_repr(object, width, allowance)	todo		awaiting re-review: pprint-wrap-bytes,pprint-wrap-bytes-last
