@@ -102,6 +102,14 @@ def InList (h : O → U → Prop) (x : O) (l : List O) (s : U) (k : Bool → U �
   Seek (fun (_ : Unit) y s k => if W.same y x = true then k (.inr ()) s else Go h (W.test "_ == _" [y, x]) s fun b s => if b = true then k (.inr ()) s else k (.inl ()) s) l () s fun r s => k r.isSome s
 theorem inList_is {h : O → U → Prop} {x : O} {l : List O} {s : U} {k : Bool → U → Prop} : Tries (inList W x l s) k h ↔ InList W h x l s k := by
   unfold inList InList; push []; symm; apply seek_iff; intro _ _ _ _; push []
+/-- `try: m finally: c`, with what `c` finds out -/
+def finallyG (m : M U O α) (c : M U O β) : M U O (α × β) := fun s => match m s with
+  | (.ok a, s) => (do let b ← c; return (a, b)) s
+  | (.error e, s) => (do let _ ← c; raise e) s
+theorem finallyG_is {h : O → U → Prop} {m : M U O α} {c : M U O β} {s : U} {k : α × β → U → Prop} : Tries (finallyG m c s) k h ↔ Tries (m s) (fun a s => Tries (c s) (fun b s => k (a, b) s) h) fun e s => Tries (c s) (fun _ s => h e s) h := by
+  unfold finallyG; rcases m s with ⟨e | a, s1⟩
+  · dsimp only; rw [CoreLibs.Cli.tries_error]; push []
+  · dsimp only; rw [CoreLibs.Cli.tries_ok]; push []
 /-- The names and values of a `**kw` as one object -/
 def kwOf (kw : List (O × O)) : O := W.lst (kw.map fun p => W.tup [p.1, p.2])
 /-- `raise TypeError(...)` with a message that is an object -/
@@ -110,8 +118,8 @@ end
 /-- Both sides are the same steps, with the loops. -/
 macro "same_e " f:ident g:ident "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| (intro a s R; rw [run_iff]; repeat (cases ‹_ × _›)
-             unfold $f $g; push [ite_true, ite_false, eq_self, Bool.false_eq_true, Bool.true_eq_false, over_is, overE_is, each_is, while_is, fmt, join, andB, orB, orV, tries_onAll, idx, Idx, add, Add, failO, anyIn, AnyIn, ExcAny, lowerIs, LowerIs, putItem, delItem, isIn, overP, overEP, OverP, OverEP, inList_is, nextOr_is, eachE_is, Op.oneOf_is, $l,*]))
+             unfold $f $g; push [ite_true, ite_false, eq_self, Bool.false_eq_true, Bool.true_eq_false, over_is, overE_is, each_is, while_is, fmt, join, andB, orB, orV, tries_onAll, idx, Idx, add, Add, failO, anyIn, AnyIn, ExcAny, lowerIs, LowerIs, putItem, delItem, isIn, overP, overEP, OverP, OverEP, inList_is, nextOr_is, eachE_is, finallyG_is, Op.oneOf_is, $l,*]))
 /-- The same for a part of a body -/
 macro "part_e " f:ident g:ident "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| (unfold $f $g; push [ite_true, ite_false, eq_self, Bool.false_eq_true, Bool.true_eq_false, over_is, overE_is, each_is, while_is, fmt, join, andB, orB, orV, tries_onAll, idx, Idx, add, Add, failO, anyIn, AnyIn, ExcAny, lowerIs, LowerIs, putItem, delItem, isIn, overP, overEP, OverP, OverEP, inList_is, nextOr_is, eachE_is, Op.oneOf_is, $l,*]))
+  `(tactic| (unfold $f $g; push [ite_true, ite_false, eq_self, Bool.false_eq_true, Bool.true_eq_false, over_is, overE_is, each_is, while_is, fmt, join, andB, orB, orV, tries_onAll, idx, Idx, add, Add, failO, anyIn, AnyIn, ExcAny, lowerIs, LowerIs, putItem, delItem, isIn, overP, overEP, OverP, OverEP, inList_is, nextOr_is, eachE_is, finallyG_is, Op.oneOf_is, $l,*]))
 end PyLean.CoreLibs.EmailMod

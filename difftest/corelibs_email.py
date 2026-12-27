@@ -1,10 +1,11 @@
-"""Differential test: Lib/email/_policybase.py, policy.py, message.py and feedparser.py against lean/PyLean/CoreLibs/EmailMod. See corelibs_email_steps.py for how the functions run.
+"""Differential test: Lib/email/_policybase.py, policy.py, message.py, feedparser.py and generator.py against lean/PyLean/CoreLibs/EmailMod. See corelibs_email_steps.py for how the functions run.
 
 Usage: python3 difftest/corelibs_email.py --cases 20000 --seed 1
 """
 
 import email._policybase as B
 import email.feedparser as F
+import email.generator as G
 import email.message as M
 import email.policy as P
 
@@ -151,17 +152,46 @@ case("FeedParser._call_parse", ns(1), raises=["StopIteration"] * 3)
 case("FeedParser.close", ns(1), weight=3)
 case("FeedParser._new_message", ns(1), weight=3, kinds={"._cur": none})
 case("FeedParser._pop_message", ns(1))
-kind = lambda t: dict(kinds={"_.readline()": lambda: rnd(NEED, "", *[obj() for _ in range(6)]), "next": LINE, "_.get_content_type()": lambda: rnd("message/delivery-status" if t == "status" else "x/y"),
-                             "_.get_content_maintype()": lambda: rnd(t, t, t, "text", obj()), "_.get_boundary()": lambda: rnd(None, *[obj() for _ in range(9)]), ".epilogue": lambda: rnd(None, "", obj(), obj()), "._headersonly": lambda: rnd(False, False, t == "raw", obj())},
-                      odds={"truth": .55, "_ == _": .3, "_.startswith(_)": .8})
-for t, w in [("multipart", 40), ("status", 6), ("message", 4), ("raw", 3), ("text", 3)]:
+kind = lambda t: dict(kinds={"_.readline()": lambda: rnd(NEED, "", *[obj() for _ in range(14)]), "_.lower()": lambda: rnd("8bit", "8bit", "7bit", "binary", "base64", obj()), "_.group(_)": lambda: rnd(None, None, obj()), "next": LINE, "_.get_content_type()": lambda: rnd("message/delivery-status" if t == "status" else "x/y"),
+                             "_.get_content_maintype()": lambda: rnd(t, t, t, "text", obj()), "_.get_boundary()": lambda: rnd(None, *[obj() for _ in range(15)]), ".epilogue": lambda: rnd(None, "", obj(), obj()), "._headersonly": lambda: t == "raw" or rnd(*[False] * 9, obj())},
+                      odds={"truth": .65, "_ == _": .12, "_.startswith(_)": .8})
+for t, w in [("multipart", 60), ("status", 6), ("message", 4), ("raw", 3), ("text", 3)]:
     feed.fns[f"FeedParser._parsegen/{t}"] = feed.fns["FeedParser._parsegen"]
     case(f"FeedParser._parsegen/{t}", ns(1), weight=w, **kind(t))
 case("FeedParser._parse_headers", ns(1, lambda: tuple(obj() for _ in range(rnd(0, 1, 1, 2, 3, 3, 4)))), weight=16, odds={"_ in _": .35, "truth": .6}, ints={"_.find(_)": [0, 1, 3, 3, 7, -1]})
 case("BytesFeedParser.feed", ns(2))
 assert {n.split("/")[0] for n in feed.fns} == {n.split("/")[0] for n in feed.main} and set(feed.main) ^ set(feed.fns) == {"FeedParser._parsegen"}, set(feed.main) ^ set(feed.fns)
+
+gen = E.Module(G, lists={"_handle_multipart": ["msgtexts"], "_handle_message_delivery_status": ["blocks"]}, consts={"UNDERSCORE": "_", "NL": "\n"})
+case = gen.case
+case("Generator.__init__", ns(2, lambda: rnd(E.LEFT, None, False, True, obj()), maybe, maybe), weight=3)
+case("Generator.write", ns(2))
+case("Generator.flatten", ns(2, lambda: rnd(E.LEFT, True, False, obj()), maybe), weight=5, kinds={".policy": lambda: rnd(None, obj()), ".maxheaderlen": lambda: rnd(None, 0, obj())})
+case("Generator.clone", ns(2))
+case("Generator._new_buffer", ns(1))
+case("Generator._encode", ns(2))
+case("Generator._write_lines", ns(2), weight=2, odds={"truth": .7})
+case("Generator._write", ns(2), weight=6, kinds={"_.get(_)": none, "getattr(_, '_write_headers', _)": none, "._munge_cte": lambda: rnd(None, obj(), obj())})
+case("Generator._dispatch", ns(2), weight=3, kinds={"getattr(_, _, _)": none})
+case("Generator._write_headers", ns(2), weight=4, odds={"truth": .6})
+case("Generator._handle_text", ns(2), weight=5, kinds={"_.get_payload()": lambda: rnd(None, *[obj() for _ in range(6)]), "_.get_param(_)": none}, odds={"isinstance(_, str)": .85})
+case("Generator._handle_multipart", ns(2), weight=16, kinds={"_.get_payload()": lambda: rnd(None, *[obj() for _ in range(6)]), ".preamble": none, ".epilogue": none}, odds={"isinstance(_, str)": .1, "isinstance(_, list)": .8})
+case("Generator._handle_multipart_signed", ns(2), weight=2)
+case("Generator._handle_message_delivery_status", ns(2), weight=5, odds={"truth": .8})
+case("Generator._handle_message", ns(2), weight=2)
+case("Generator._make_boundary", ns(1, lambda: rnd(E.LEFT, None, obj(), obj(), obj())), weight=3, odds={"truth": .6})
+case("Generator._compile_re", ns(3))
+case("BytesGenerator.write", ns(2))
+case("BytesGenerator._new_buffer", ns(1))
+case("BytesGenerator._encode", ns(2))
+case("BytesGenerator._write_headers", ns(2), weight=4, odds={"truth": .6})
+case("BytesGenerator._handle_text", ns(2), weight=4, kinds={"._payload": lambda: rnd(None, *[obj() for _ in range(5)]), ".cte_type": lambda: rnd("7bit", "8bit", "8bit", obj())}, odds={"truth": .7})
+case("BytesGenerator._compile_re", ns(3))
+case("DecodedGenerator.__init__", ns(2, maybe, maybe, maybe, maybe))
+case("DecodedGenerator._dispatch", ns(2), weight=5, kinds={"_.get_content_maintype()": lambda: rnd("text", "multipart", "image", "image", obj())})
+assert set(gen.main) == set(gen.fns), set(gen.main) ^ set(gen.fns)
 assert set(base.main) == set(base.fns) and set(new.main) == set(new.fns), (set(base.main) ^ set(base.fns), set(new.main) ^ set(new.fns))
-gen_case = E.make(base, new, msg, feed)
+gen_case = E.make(base, new, msg, feed, gen)
 
 if __name__ == "__main__":
     common.main(gen_case, lambda c: c["py"])

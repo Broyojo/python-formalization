@@ -3,7 +3,7 @@
 The functions are compiled from the source of the module, in which each expression that asks something of an object is made a call of a helper here:
 `x.name`, `x.name = v`, `x[i]`, `x[i:j]`, `x + y`, `x == y`, `x in y`, `len(x)`, `isinstance(x, T)`, `x.method(...)`, `f(...)`, `a, b = x`, `*x` in a tuple, `yield x`. A helper computes what Python itself knows (two texts, two ints, a real tuple or list) and makes a step of the rest.
 The text of the step is the text of the expression with `_` for each operand. The order in which the operands are looked at is that of the source; a method is looked up together with the call. `**kw` of a definition is one argument, the list of its pairs, and the lists named in `lists` are
-those that a body makes for itself: they stay real lists. Statements, loops, `and`, `or`, `not`, `try`, `with` and the truth of an object stay as they are in the source.
+those that a body makes for itself: they stay real lists. A dict display is the list of its keys and values. Statements, loops, `and`, `or`, `not`, `try`, `with` and the truth of an object stay as they are in the source.
 """
 
 import ast
@@ -13,7 +13,7 @@ import steplib as L
 import textlibs_loghandlers as LH
 from steplib import LEFT, S, Mod, Ob, X, ob, obj
 
-for n, b in [("GeneratorExit", "BaseException"), ("StopIteration", "Exception"), ("AssertionError", "Exception"), ("TypeError", "Exception"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError")]:
+for n, b in [("GeneratorExit", "BaseException"), ("StopIteration", "Exception"), ("AssertionError", "Exception"), ("TypeError", "Exception"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("HeaderWriteError", "errors.MessageError"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError")]:
     if n not in X:
         L.xclass(n, b)
 X["errors.MultipartConversionError"] = type("errors.MultipartConversionError", (X["errors.MessageError"], X["TypeError"]), {})
@@ -117,8 +117,9 @@ class Steps(ast.NodeTransformer):
     def visit_Assign(self, n):
         v = self.visit(n.value)
         if len(n.targets) > 1:
-            assert isinstance(n.value, ast.Constant)
-            return [y for t in n.targets for y in self.store(t, v)]
+            if isinstance(n.value, ast.Constant):
+                return [y for t in n.targets for y in self.store(t, v)]
+            return [ast.Assign([ast.Name("_many", ast.Store())], v)] + [y for t in n.targets for y in self.store(t, ast.Name("_many", ast.Load()))]
         return self.store(n.targets[0], v)
 
     def visit_AugAssign(self, n):
@@ -176,6 +177,9 @@ class Steps(ast.NodeTransformer):
 
     def visit_List(self, n):
         return n if not n.elts else self.generic_visit(n)
+
+    def visit_Dict(self, n):
+        return call("_dict", *[x for k, v in zip(n.keys, n.values) for x in (self.visit(k), self.visit(v))])
 
     def visit_Starred(self, n):
         return ast.Starred(call("_items", self.visit(n.value)), n.ctx)
@@ -258,6 +262,8 @@ NUMS = {"-": lambda a, b: a - b, "%": lambda a, b: a % b, "&": lambda a, b: a & 
 
 
 def binary(op, a, b):
+    if op == "*" and type(a) is str and type(b) is int:
+        return a * b
     if plain(a) and plain(b) and type(a) is type(b) and (op == "+" or type(a) is int):
         return a + b if op == "+" else NUMS[op](a, b)
     return L.step(f"_ {op} _", [a, b])
@@ -290,7 +296,7 @@ def frm(v, e):
     return v
 
 
-HELP = {"_exc": X.__getitem__, "_attr": attr, "_put": put, "_seti": lambda v, t, *a: L.quiet(t, [*a, v]), "_sub": lambda x, i: x[i] if real(x) and type(i) is int and -len(x) <= i < len(x) else L.step("_[_]", [x, i]), "_step": lambda t, *a: L.step(t, a), "_quiet": lambda t, *a: L.quiet(t, a),
+HELP = {"_dict": lambda *a: Pairs(zip(a[::2], a[1::2])), "_exc": X.__getitem__, "_attr": attr, "_put": put, "_seti": lambda v, t, *a: L.quiet(t, [*a, v]), "_sub": lambda x, i: x[i] if real(x) and type(i) is int and -len(x) <= i < len(x) else L.step("_[_]", [x, i]), "_step": lambda t, *a: L.step(t, a), "_quiet": lambda t, *a: L.quiet(t, a),
         "_test": lambda t, *a: L.step(t, a, "b"), "_cmp": cmp, "_bin": binary, "_iop": iop, "_in": isin, "_oneof": lambda x, l: any(cmp("==", x, y, True) for y in l), "_unpack": unpack, "_pairs": lambda n, i: map(lambda x: unpack(n, x), i),
         "_items": lambda x: x if real(x) else L.step("items", [x]), "_len": lambda x: len(x) if type(x) in (str, tuple, list) else L.step("len(_)", [x], "n"), "_from": frm, "str": str, "map": map, "BaseException": L.XBase}
 rnd = lambda *a: S.rng.choice(a)
