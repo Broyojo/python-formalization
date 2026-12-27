@@ -1,0 +1,50 @@
+id: textlibs-logging-validate-accepts-bad
+title: "logging: Formatter(validate=True) accepts formats that fail for every record"
+priority: P3
+kind: missing-validation
+module: textlibs
+files: [Lib/logging/__init__.py]
+functions: ["PercentStyle.validate", "StrFormatStyle.validate"]
+summary: |
+  Formatter checks the format when it is made, so that a mistake shows at once. These are accepted and then raise for each record, which logging reports on stderr in place
+  of the message: '%(message)s %', '%(message)s %d', '%(message)s %(name)' (one good field is enough), and for style '{': '{0}', '{message} {0}', '{message:d}', '{message.x}'.
+likelihood: |
+  Medium: a forgotten letter after `%(name)` in a long format, or a bare % sign, is an easy mistake.
+maybe_intended: |
+  Partly: the check is a search for one good field, and the types of the fields are not known to it, so '{message:d}' and '{message.x}' may be left out on purpose. The positional '{0}' is allowed
+  by field_spec, though logging never gives positional arguments.
+reproducer: |
+  import logging
+  def run(style, fmt):
+      try:
+          f = logging.Formatter(fmt, style=style)
+      except ValueError:
+          return "rejected"
+      try:
+          return "formatted " + f.format(logging.LogRecord("n", 20, "p", 1, "hi", (), None))
+      except Exception as e:
+          return "accepted, then " + type(e).__name__
+  cases = [("%", "%(message)s %"), ("%", "%(message)s %d"), ("%", "%(message)s %(name)"), ("{", "{0}"), ("{", "{message} {0}"), ("{", "{message:d}"), ("{", "{message.x}")]
+  out = [run(*c) for c in cases]
+  for c, o in zip(cases, out):
+      print(*c, "->", o)
+  print(run("$", "$message $"), "|", run("%", "%(message)s"), "|", run("{", "{message"))
+  if all(o.startswith("accepted, then") for o in out) and run("$", "$message $") == "rejected" and run("{", "{message") == "rejected":
+      print("REPRODUCED textlibs-logging-validate-accepts-bad")
+expected: |
+  ValueError when the Formatter is made, at least for the formats that no record can satisfy.
+observed: |
+  Accepted; format() then raises ValueError, IndexError or AttributeError (TypeError for the %d on 3.14). REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/logging.rst:685-687: with validate True, incorrect or mismatched fmt and style will raise a ValueError. Style '$' refuses a bare $ next to a good field.
+cause: |
+  Lib/logging/__init__.py:446 and :457: validation_pattern.search asks for one field somewhere, not for a whole format. :480: field_spec is `^(\d+|\w+)...`, which lets digits through.
+possible_fix: |
+  For %: check that nothing is left with a % after all matches of the pattern and of %% are taken out. For {: refuse a field name that begins with a number.
+duplicates:
+  issues: ["none found for this; near: gh-79025 (bpo-34844, the change that added the check)"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): logging validate format percent", "logging Formatter validate incomplete format", "logging StrFormatStyle validate positional", "logging Formatter validate IndexError", "logging format validation KeyError", "logging validate percent invalid",
+    "logging validate positional", "logging format validation permissive", "logging incomplete format ValueError", "logging Formatter IndexError tuple index", "bugforge README: no logging entry"]
+lean:
+  property: PyLean.TextLibs.Lg.PercentValidLaw
+  theorem: PyLean.TextLibs.Lg.percentValidLaw_refuted

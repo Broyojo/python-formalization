@@ -1,0 +1,46 @@
+id: textlibs-logging-adjacent-dots
+title: "logging: with two dots side by side in a name, the logger before them is not found as a parent, and isEnabledFor can keep an old answer"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/logging/__init__.py]
+functions: ["Manager._fixupParents", "Manager.getLogger", "Logger.isEnabledFor"]
+summary: |
+  The parent of 'p..q' is the root logger though 'p' exists, in both orders of creation, so the level and the handlers of p have no effect on it. If 'p.' is made
+  later it becomes the parent of p..q, and p its parent; the effective level of p..q changes, but the cache of isEnabledFor is not emptied, so the logger still says that it
+  is not enabled for a level that it is enabled for.
+likelihood: |
+  Low: a name with an empty part comes from a name that is put together from parts of which one is empty.
+maybe_intended: |
+  Possibly: the documentation says nothing of empty parts. But the logger is not refused, and the cache contradicts getEffectiveLevel.
+reproducer: |
+  import logging
+  p = logging.getLogger("p")
+  p.setLevel(logging.DEBUG)
+  c = logging.getLogger("p..q")
+  first = c.parent.name, c.isEnabledFor(logging.DEBUG)
+  logging.getLogger("p.")
+  second = c.parent.name, c.getEffectiveLevel(), c.isEnabledFor(logging.DEBUG)
+  logging.disable(logging.NOTSET)     # empties the caches and changes nothing else
+  third = c.isEnabledFor(logging.DEBUG)
+  print(first, second, third)
+  if first == ("root", False) and second == ("p.", logging.DEBUG, False) and third:
+      print("REPRODUCED textlibs-logging-adjacent-dots")
+expected: |
+  The parent of p..q is p at first; and isEnabledFor(DEBUG) agrees with getEffectiveLevel() at any time.
+observed: |
+  ('root', False), then ('p.', 10, False), and True after the cache is emptied. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  _fixupParents, docstring at :1420: loggers or placeholders all the way from the logger to the root. The cache of isEnabledFor against the same answer without it.
+cause: |
+  Lib/logging/__init__.py:1437: `name.rfind('.', 0, i - 1)` leaves out the index i - 1, so a dot directly before the last one is not seen; it should be i. getLogger (:1370-1399) changes parents without _clear_cache.
+possible_fix: |
+  `name.rfind('.', 0, i)`. With it no level that a cache has seen changes by getLogger, unless the class of the logger sets a level itself.
+duplicates:
+  issues: ["none found for this; near: gh-81439 (closed, cache not emptied), gh-155106 (open, speed of isEnabledFor)"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): logging fixupChildren", "logging fixupParents", "logging parent root wrong hierarchy", "getLogger child parent order", "logging logger name starts with root", "logging PlaceHolder parent", "logging consecutive dots logger name",
+    "logging double dot logger", "logging propagate child created before parent", "logging isEnabledFor cache stale", "logging cache setLoggerClass level", "logging getLogger parent wrong", "logging logger parent root created first", "logging hierarchy creation order",
+    "logging fixupChildren startswith", "logging empty component logger name", "logging trailing dot name", "logging dots getLogger parent", "bugforge README: no logging entry"]
+lean:
+  property: PyLean.TextLibs.Lg.TreeAny
+  theorem: PyLean.TextLibs.Lg.treeAny_refuted

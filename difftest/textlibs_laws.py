@@ -9,6 +9,7 @@ import filecmp
 import html
 import io
 import locale
+import logging
 import ntpath
 import optparse
 import os
@@ -18,6 +19,7 @@ import posixpath
 import pprint
 import re
 import shutil
+import string
 import struct
 import sys
 import tempfile
@@ -1167,7 +1169,328 @@ def law_op_write(rng):
                 assert w.run(write(got[0]) + ["--"] + got[1]) == got
 
 
-LAWS = {"op-grammar": (law_op_grammar, 1), "op-abbrev": (law_op_abbrev, 1), "op-write": (law_op_write, 1), "pl-mkdir": (law_mkdir, .5), "pl-text": (law_pl_text, 1), "pl-posix": (law_pl_posix, 1), "pl-uri": (law_pl_uri, 1), "pl-order": (law_pl_order, 1), "pl-relative": (law_pl_relative, 1), "pl-walk": (law_pl_walk, 1), "pl-join": (law_pl_join, 1), "pl-run": (law_pl_run, 1), "sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
+# --- Lg: loggers, their tree, the cache of isEnabledFor, handlers, locks, filters, names of levels and formats
+
+class LgWorld:
+    """A manager of its own, which is that of the module for a while"""
+
+    def __init__(self, rng, good=True):
+        self.rng = rng
+        self.root = logging.RootLogger(rng.choice([0, 10, 30]))
+        self.manager = self.root.manager = logging.Manager(self.root)
+        parts = rng.choice([["a", "b"], ["a", "ab", "b", "é"], ["r", "x", "root", "ro"], ["", "a", "p"]])
+        self.pool = {".".join(rng.choice(parts) for _ in range(rng.randrange(1, 5))) for _ in range(rng.randrange(1, 9))}
+        self.pool |= {n.rpartition(".")[0] for n in self.pool} | {n + "." for n in self.pool if rng.random() < .1} | {"." + n for n in self.pool if rng.random() < .1}
+        self.pool = sorted(n for n in self.pool if not good or ".." not in n and not "root".startswith(n))
+        self.made = {}
+
+    def __enter__(self):
+        self.old, logging.root = logging.root, self.root
+        return self
+
+    def __exit__(self, *e):
+        logging.root = self.old
+
+    def above(self, name):
+        """The loggers above, the nearest first, by the names alone"""
+        return [self.made[u] for u in sorted((u for u in self.made if u and name.startswith(u + ".")), key=len, reverse=True)] + [self.root]
+
+    def way(self, l):
+        return [l] if l is self.root else [l] + self.above(l.name)
+
+    def loggers(self):
+        return [self.root, *self.made.values()]
+
+    def answer(self, l, n):
+        level = next((x.level for x in self.way(l) if x.level), 0)
+        return not l.disabled and self.manager.disable < n and n >= level
+
+    def acts(self, count):
+        rng = self.rng
+        level = lambda: rng.choice([0, 10, 20, 25, 30, 50, -5, 10**20])
+        for _ in range(count):
+            k = rng.random()
+            l = rng.choice(self.loggers())
+            if k < .4 and self.pool:
+                n = rng.choice(self.pool)
+                got = self.manager.getLogger(n)
+                assert self.made.setdefault(n, got) is got and got.name == n
+            elif k < .6:
+                l.setLevel(level())
+            elif k < .67:
+                logging.disable(level())
+            elif k < .72:
+                l.disabled = rng.random() < .5
+            else:
+                n = level()
+                assert l.isEnabledFor(n) is self.answer(l, n)
+
+
+def law_lg_tree(rng):
+    with LgWorld(rng) as w:
+        w.acts(rng.randrange(25))
+        assert w.root.parent is None
+        for n, l in w.made.items():
+            assert l.parent is w.above(n)[0]
+
+
+def law_lg_cache(rng):
+    with LgWorld(rng) as w:
+        w.acts(rng.randrange(40))
+        for l in w.loggers():
+            for n in (0, 10, 25, 30, 51):
+                assert l.isEnabledFor(n) is w.answer(l, n)
+
+
+class LgKeep(logging.Handler):
+    def __init__(self, level, got):
+        super().__init__(level)
+        self.got = got
+
+    def emit(self, record):
+        self.got.append(self)
+
+
+def law_lg_reach(rng):
+    old = logging.lastResort, logging.raiseExceptions
+    with LgWorld(rng) as w:
+        try:
+            w.acts(rng.randrange(20))
+            got = []
+            hs = [LgKeep(rng.choice([0, 10, 20, 30]), got) for _ in range(rng.randrange(4))]
+            for l in w.loggers():
+                l.propagate = rng.choice([True, True, True, False, 1, 0])
+                for h in hs:
+                    if rng.random() < .3:
+                        l.addHandler(h)
+            logging.lastResort, logging.raiseExceptions = rng.choice([None, LgKeep(rng.choice([0, 20, 30]), got)]), False
+            level = rng.choice([0, 10, 15, 20, 30, 40])
+            l = rng.choice(w.loggers())
+            want = []
+            for x in w.way(l):
+                want += x.handlers
+                if not x.propagate:
+                    break
+            if not want and logging.lastResort:
+                want = [logging.lastResort]
+            l.callHandlers(logging.LogRecord(l.name, level, "p", 1, "m", (), None))
+            assert got == [h for h in want if level >= h.level]
+        finally:
+            logging.lastResort, logging.raiseExceptions = old
+
+
+class LgBoom(BaseException):
+    pass
+
+
+class LgLock:
+    """The count of LockLaw: `with` counts when the lock is taken, acquire() and release() when they are called. It may fail to be taken."""
+
+    def __init__(self, fail):
+        self.held, self.fail = 0, fail
+
+    def acquire(self):
+        self.held += 1
+        self.fail()
+
+    def release(self):
+        self.held -= 1
+
+    def __enter__(self):
+        self.fail()
+        self.held += 1
+
+    def __exit__(self, *e):
+        self.release()
+
+
+def law_lg_locks(rng):
+    rate = rng.choice([0, .05, .2])
+
+    def fail():
+        if rate and rng.random() < rate:
+            raise rng.choice([ValueError, OSError, KeyError, RecursionError, KeyboardInterrupt, LgBoom])
+
+    class Stream:
+        name = "s"
+
+        def write(self, t):
+            fail()
+
+        def flush(self):
+            fail()
+
+        def close(self):
+            fail()
+
+    class Hand(logging.StreamHandler):
+        def createLock(self):
+            self.lock = LgLock(fail)
+
+        def format(self, record):
+            fail()
+            return "x"
+
+        def filter(self, record):
+            fail()
+            return super().filter(record)
+
+        def handleError(self, record):
+            fail()
+    names = ("_lock", "_handlers", "_handlerList", "raiseExceptions", "_levelToName", "_nameToLevel")
+    old = {n: getattr(logging, n) for n in names}
+    hook, sys.unraisablehook = sys.unraisablehook, lambda *a: None      # the callback of a weak reference may fail too
+    lock = LgLock(lambda: None)
+    with LgWorld(rng) as w:
+        try:
+            logging._lock, logging._handlers, logging._handlerList = lock, weakref.WeakValueDictionary(), []
+            logging._levelToName, logging._nameToLevel = dict(old["_levelToName"]), dict(old["_nameToLevel"])
+            logging.raiseExceptions = rng.random() < .5
+            hs = [Hand(Stream()) for _ in range(3)]
+            lock.fail = fail
+            for _ in range(rng.randrange(1, 25)):
+                h, l = rng.choice(hs), rng.choice(w.loggers())
+                rec = logging.LogRecord("n", 30, "p", 1, "m", (), None)
+                f = rng.choice([
+                    lambda: logging.addLevelName(rng.choice([5, []]), rng.choice(["A", []])), lambda: h.set_name(rng.choice(["a", "b", "", None, []])), lambda: h.handle(rec), h.close, h.flush,
+                    lambda: h.setStream(Stream()), lambda: l.addHandler(h), lambda: l.removeHandler(h), lambda: l.isEnabledFor(rng.choice([10, 30, "x"])), l.getChildren, w.manager._clear_cache,
+                    lambda: w.manager.getLogger(rng.choice(w.pool or ["zz"])), lambda: logging.shutdown([weakref.ref(x) for x in hs]), lambda: logging._addHandlerRef(h),
+                    lambda: logging._removeHandlerRef(weakref.ref(h)), lambda: logging._register_at_fork_reinit_lock(h),
+                    lambda: logging.basicConfig(**rng.choice([{}, {"force": True}, {"handlers": [h], "force": True}, {"handlers": [h], "stream": 1}, {"stream": Stream(), "style": "?"}, {"stream": Stream(), "zz": 1, "level": rng.choice(["x", 10])}]))])
+                try:
+                    f()
+                except (Exception, KeyboardInterrupt, LgBoom):
+                    pass
+                assert lock.held == 0 and all(x.lock.held == 0 for x in hs)
+            try:
+                logging._prepareFork()
+            except (Exception, KeyboardInterrupt, LgBoom):
+                assert lock.held == 0
+            else:
+                assert lock.held == 1
+                logging._afterFork()
+                assert lock.held == 0
+        finally:
+            rate, sys.unraisablehook = 0, hook
+            for n, v in old.items():
+                setattr(logging, n, v)
+
+
+def law_lg_subtree(rng):
+    t = lambda: "".join(rng.choice("ab.é") for _ in range(rng.randrange(6)))
+    f = t()
+    r = rng.choice([t(), f, f + t(), f + "." + t(), f[:-1]])
+    assert bool(logging.Filter(f).filter(logging.LogRecord(r, 20, "p", 1, "m", (), None))) == (f == "" or r == f or r.startswith(f + "."))
+
+
+def law_lg_last_record(rng):
+    recs = [logging.LogRecord(str(i), 20, "p", 1, "m", (), None) for i in range(4)]
+    says = [[rng.choice(recs + [True, 1, "x"] * 2 + [False, None, 0][:rng.randrange(4)]) for _ in recs] for _ in range(rng.randrange(6))]
+    asked, f = [], logging.Filterer()
+
+    def make(k):
+        def ask(record):
+            asked.append(k)
+            return says[k][recs.index(record)]
+        if rng.random() < .5:
+            return ask
+        o = logging.Filter()
+        o.filter = ask
+        return o
+    for k in range(len(says)):
+        f.addFilter(make(k))
+    want, n = recs[0], 0
+    for k, s in enumerate(says):
+        a, n = s[recs.index(want)], k + 1
+        if not a:
+            want = False
+            break
+        want = a if isinstance(a, logging.LogRecord) else want
+    assert f.filter(recs[0]) is want and asked == list(range(n))
+
+
+def law_lg_level_names(rng):
+    old = logging._levelToName, logging._nameToLevel
+    logging._levelToName, logging._nameToLevel = dict(old[0]), dict(old[1])
+    try:
+        levels, names = [0, 10, 15, 30, -1, 10**30], ["INFO", "DEBUG", "A", "", "10", "é"]
+        for _ in range(rng.randrange(1, 8)):
+            before = {x: logging.getLevelName(x) for x in levels + names}
+            l, t = rng.choice(levels), rng.choice(names)
+            logging.addLevelName(l, t)
+            assert {x: logging.getLevelName(x) for x in levels + names} == before | {l: t, t: l}
+    finally:
+        logging._levelToName, logging._nameToLevel = old
+
+
+def law_lg_dollar_valid(rng):
+    toks = [rng.choice(["$$", "$message", "${message}", "$name", "${zz}"] + ["$ ", "${", "$-"][:rng.randrange(4)]) for _ in range(rng.randrange(5))]
+    fmt = "".join(rng.choice(["", " ", "x ", "{"]) + t + rng.choice([" ", "-", "%"]) for t in toks)
+    fields = [t.strip("${}") for t in toks if t[1:].strip("{")[:1].isalpha()]
+    style = logging.StringTemplateStyle(fmt or " ")
+    try:
+        style.validate()
+        ok = True
+    except ValueError:
+        ok = False
+    assert ok == (bool(fields) and not any(t in ("$ ", "${", "$-") for t in toks))
+    if ok:
+        r = logging.LogRecord("n", 20, "p", 1, "m", (), None)
+        r.message = "m"
+        if "zz" in fields and rng.random() < .5:
+            try:
+                style.format(r)
+                assert False
+            except (KeyError, ValueError):
+                pass
+        r.zz = "z"
+        assert isinstance(style.format(r), str)
+
+
+def lg_perc_at(t):
+    """percAt of SmallLaws.lean: the name, the letter and the rest of a field at the front"""
+    word = string.ascii_letters + string.digits + "_"
+    if t[:2] != "%(":
+        return None
+    r = t[2:].lstrip(word)
+    name = t[2:len(t) - len(r)]
+    if not name or r[:1] != ")":
+        return None
+    num = lambda t: t[1:] if t[:1] == "*" else t.lstrip(string.digits) if t[:1] and t[0] in string.digits else None
+    r = r[1:].lstrip("#0+ -")
+    r = r if num(r) is None else num(r)
+    if r[:1] == "." and num(r[1:]) is not None:
+        r = num(r[1:])
+    return (name, r[0], r[1:]) if r[:1] and r[0] in "diouxefgcrsaDIOUXEFGCRSA%" else None
+
+
+def law_lg_percent_valid(rng):
+    t = "".join(rng.choice(["%", "%%", "%(message)s", "%(n_1)", "(", ")", "s", "d", "0", "-", "+", "#", "*", ".", "12", " ", "x", "%(", "%()s", "S"]) for _ in range(rng.randrange(9)))
+    style = logging.PercentStyle(t or " ")
+    try:
+        style.validate()
+        ok = True
+    except ValueError:
+        ok = False
+    assert ok == any(lg_perc_at(t[i:]) for i in range(len(t)))
+    # percText: where it gives a text, so does the format
+    out, r = "", t
+    while r:
+        if r[:2] == "%%":
+            out, r = out + "%", r[2:]
+        elif r[0] == "%":
+            x = lg_perc_at(r)
+            if not x or r != f"%({x[0]})s" + x[2]:
+                return
+            out, r = out + x[0], x[2]
+        else:
+            out, r = out + r[0], r[1:]
+    assert t % {"message": "message", "n_1": "n_1"} == out
+
+
+LAWS = {"lg-tree": (law_lg_tree, 1), "lg-cache": (law_lg_cache, 1), "lg-reach": (law_lg_reach, 1), "lg-locks": (law_lg_locks, 1), "lg-subtree": (law_lg_subtree, 1), "lg-last-record": (law_lg_last_record, 1), "lg-level-names": (law_lg_level_names, 1),
+        "lg-dollar-valid": (law_lg_dollar_valid, 1), "lg-percent-valid": (law_lg_percent_valid, 1),
+        "op-grammar": (law_op_grammar, 1), "op-abbrev": (law_op_abbrev, 1), "op-write": (law_op_write, 1), "pl-mkdir": (law_mkdir, .5), "pl-text": (law_pl_text, 1), "pl-posix": (law_pl_posix, 1), "pl-uri": (law_pl_uri, 1), "pl-order": (law_pl_order, 1), "pl-relative": (law_pl_relative, 1), "pl-walk": (law_pl_walk, 1), "pl-join": (law_pl_join, 1), "pl-run": (law_pl_run, 1), "sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
         "cm-columnize": (law_columnize, 1), "za-first-line": (law_shebang, 1), "tb-limit": (law_limit, 1), "tb-repeated-lines": (law_repeat, 1), "tb-widths": (law_carets, 1), "fc-phase1": (law_common, 1), "fc-files": (law_cmp, .2), "ws": (law_weakset, 1), "tf-rollover": (law_rollover, 1), "tf-tries": (law_tries, 1)}
 
 if __name__ == "__main__":

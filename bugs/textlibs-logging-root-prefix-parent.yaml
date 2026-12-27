@@ -1,0 +1,50 @@
+id: textlibs-logging-root-prefix-parent
+title: "logging: a logger named 'r', 'ro' or 'roo' does not become the parent of loggers that were made before it"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/logging/__init__.py]
+functions: ["Manager._fixupChildren", "Manager.getLogger"]
+summary: |
+  After getLogger('r.x') and then getLogger('r'), the parent of r.x is still the root logger. Handlers, level, filters of handlers and propagate of r
+  have no effect on the messages of r.x: a handler on r does not get them. In the other order the parent is r.
+likelihood: |
+  Low: only for the names r, ro and roo (for 'root' the module function getLogger gives the root logger itself), but such a program loses messages without a sign,
+  and it depends on the order of imports.
+maybe_intended: |
+  No: the comment at :1450 says that the test is for a parent that is itself below the new logger. The root logger has the name 'root' and is above it.
+reproducer: |
+  import logging
+  def parent(*names):
+      m = logging.Manager(logging.RootLogger(logging.WARNING))
+      made = [m.getLogger(n) for n in names]
+      return next(l.parent.name for l in made if l.name == "r.x")
+  got = []
+  class Keep(logging.Handler):
+      def emit(self, record):
+          got.append(record.name)
+  child = logging.getLogger("r.x")
+  logging.getLogger("r").addHandler(Keep())
+  child.error("lost")
+  print(parent("r.x", "r"), parent("r", "r.x"), parent("s.x", "s", "r.x"), got)
+  if parent("r.x", "r") == "root" and parent("r", "r.x") == "r" and got == []:
+      print("REPRODUCED textlibs-logging-root-prefix-parent")
+expected: |
+  The parent of r.x is r in both orders, and the handler of r gets the message.
+observed: |
+  The parent is root if r.x is made first; the message only goes to lastResort. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/logging.rst:106-110: loggers further down in the hierarchical list are children of those higher up; given foo, foo.bar is a descendant of foo.
+  The implementation against itself: the order of the calls changes the parent.
+cause: |
+  Lib/logging/__init__.py:1451: `c.parent.name[:namelen] != name` compares the name of the parent as a text. For the root logger as the parent that is 'root', which begins with 'r', 'ro' and 'roo'.
+possible_fix: |
+  Test `c.parent is self.root or not c.parent.name.startswith(name + '.')`, or ask only for a parent whose name is longer.
+duplicates:
+  issues: ["none found for this; near: gh-150941 and gh-150818 (parent set before the logger is published)"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): logging fixupChildren", "logging fixupParents", "logging parent root wrong hierarchy", "getLogger child parent order", "logging logger name starts with root", "logging PlaceHolder parent", "logging consecutive dots logger name",
+    "logging double dot logger", "logging propagate child created before parent", "logging isEnabledFor cache stale", "logging cache setLoggerClass level", "logging getLogger parent wrong", "logging logger parent root created first", "logging hierarchy creation order",
+    "logging fixupChildren startswith", "logging empty component logger name", "logging trailing dot name", "logging dots getLogger parent", "bugforge README: no logging entry"]
+lean:
+  property: PyLean.TextLibs.Lg.TreeNonempty
+  theorem: PyLean.TextLibs.Lg.treeNonempty_refuted
