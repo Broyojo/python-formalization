@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/email/base64mime.py	49	header_length	FAITHFUL	yes	yes	yes	Exact on :51-56. Each fail: no 4 for a leftover, 4 always added, groups_of_3 * 3. The one line law gives the length of the encoding for every bytes.
+Lib/email/base64mime.py	59	header_encode	FAITHFUL	yes	yes	yes	Exact on :65-70: '' for something false, a str encoded with charset first. Each fail: the q chrome, a str passed to b64encode, the chrome about no bytes. The one line law gives the text.
+Lib/email/base64mime.py	73	body_encode	FAITHFUL	yes	yes	yes	Exact on :83-94: false s, false eol with newline=False and no wrapcol, else wrapcol and the replacement for eol != '\\n'. Each fail: wrapcol with a false eol, eol not put in, no newline at the end. The lines law states the width as it is, 4 for m from 1 to 3 and no limit for 0.
+Lib/email/base64mime.py	97	decode	FAITHFUL	yes	yes	yes	Exact on :104-109: bytes() for something false, raw-unicode-escape for a str, anything else passed on. Each fail: utf-8, '' for something false, a bytes object encoded. Both laws give the data back.

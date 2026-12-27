@@ -66,7 +66,7 @@ def emEntries : List Entry := [
     prop := ``Em.QuoHeaderBody, thm := some ``Em.quoHeaderBody_proven
     notes := emScope },
   { id := "emailquo-encode-any", pyFile := "Lib/email/quoprimime.py", pyFns := ["body_encode"]
-    statement := "body_encode(body, maxlinelen, eol): ValueError('maxlinelen must be at least 4') if maxlinelen < 4; a false body is given back. Else body = body.translate(_QUOPRI_BODY_ENCODE_MAP) is cut: for each line of body.splitlines(), with laststart = len(line) - 1 - maxlinelen and start = 0, while start <= laststart a piece is taken with stop = start + maxlinelen - 1: line[start:stop-1] if line[stop-2] == '=', line[start:stop] if line[stop-1] == '=', else line[start:stop] + '='; start moves behind what was taken. The rest line[start:] is taken as it is, unless the line is true and line[-1] in ' \\t': then it is line[start:-1] and quote(line[-1]) if start - laststart >= 3, line[-1] + '=' + eol if it is 2, else '=' + eol + quote(line[-1]). '' is added if body[-1] is in '\\r\\n'. The result is eol.join of the pieces. The steps give every operation in order; every exception goes out."
+    statement := "body_encode(body, maxlinelen, eol): ValueError('maxlinelen must be at least 4') if maxlinelen < 4; a false body is given back. Else body = body.translate(_QUOPRI_BODY_ENCODE_MAP) is cut: for each line of body.splitlines(), with laststart = len(line) - 1 - maxlinelen and start = 0, while start <= laststart a piece is taken with stop = start + maxlinelen - 1: line[start:stop-1] if line[stop-2] == '=', line[start:stop] if line[stop-1] == '=', else line[start:stop] + '='; the next start is stop - 2, stop - 1 and stop, so an '=' that ends a piece as its soft break is met again. The rest line[start:] is taken as it is, unless the line is true and line[-1] in ' \\t': then it is line[start:-1] and quote(line[-1]) if start - laststart >= 3, line[-1] + '=' + eol if it is 2, else '=' + eol + quote(line[-1]). '' is added if body[-1] is in '\\r\\n'. The result is eol.join of the pieces. The steps give every operation in order; every exception goes out."
     source := "Lib/email/quoprimime.py:153-226", status := .proven
     prop := ``Em.QuoEncodeBody, thm := some ``Em.quoEncodeBody_proven
     notes := emScope },
@@ -77,12 +77,12 @@ def emEntries : List Entry := [
     notes := emScope },
   { id := "emailquo-body-law", pyFile := "Lib/email/quoprimime.py", pyFns := ["body_encode", "decode"]
     statement := "For every non-empty str t of characters below U+0100, every maxlinelen m >= 4 and eol '\\n' or '\\r\\n': no line of e = body_encode(t, m, eol) has more than m characters, and decode(e, eol) is t with every line end ('\\n', '\\r', '\\r\\n') replaced by eol. So it is t itself for eol '\\n' if t has no '\\r', and for eol '\\r\\n' if every '\\r' and '\\n' of t is part of a '\\r\\n'."
-    source := "docstring at Lib/email/quoprimime.py:154-171 ('at most, maxlinelen characters', 'the decoded text will be identical to the original text')", status := .proven
+    source := "docstring at Lib/email/quoprimime.py:154-170 ('at most, maxlinelen characters', 'the decoded text will be identical to the original text')", status := .proven
     prop := ``Em.QuoRoundTrip, thm := some ``Em.quoRoundTrip_proven
     notes := emReal ++ "Em/QuoText.lean, QuoText2.lean (the texts), QuoEval.lean, QuoEval2.lean (the bodies compute them), QuoLaw.lean. A line is one of e.splitlines(). Characters from U+0100 on are left out: they are not octets, and U+2028 is taken for a line end. Lengths up to PY_SSIZE_T_MAX, an invariant; the fuel is any number above the length." },
   { id := "emailquo-header-law", pyFile := "Lib/email/quoprimime.py", pyFns := ["header_encode", "header_decode", "header_length", "body_length"]
     statement := "For every bytes d and str charset: header_encode(d, charset) is '' for no bytes, else '=?' + charset + '?q?' + e + '?=', where e has only the characters that RFC 2047, section 5 (3), allows (letters, digits and !*+-/=_), len(e) == header_length(d), and header_decode(e) is the str whose characters are the bytes of d. body_length(d) is the sum of 1 for each byte that is a tab or from 0x20 to 0x7E and not '=', and 3 for every other one."
-    source := "docstrings at Lib/email/quoprimime.py:85-93, 98-103, 128-138; RFC 2047", status := .proven
+    source := "docstrings at Lib/email/quoprimime.py:85-93, 98-103, 128-137; RFC 2047", status := .proven
     prop := ``Em.QuoHeaderLaw, thm := some ``Em.quoHeaderLaw_proven
     notes := emReal ++ "Em/QuoLaw.lean. subQ is re.sub with the pattern of :300, every match from the left." },
   { id := "emailquo-octet-law", pyFile := "Lib/email/quoprimime.py", pyFns := ["header_check", "body_check", "quote", "unquote"]
@@ -104,12 +104,12 @@ def emEntries : List Entry := [
     statement := "For every bytes d there is a text e with body_encode(d, m, '') == e for every m, header_length(d) == len(e), decode(e) == d, and header_encode(d, charset) == '=?' + charset + '?b?' + e + '?=' ('' for no bytes)."
     source := "docstrings at Lib/email/base64mime.py:50, 60-64, 98", status := .proven
     prop := ``Em.B64OneLine, thm := some ``Em.b64OneLine_proven
-    notes := emReal ++ "Em/B64Law.lean, on b64RoundTripAll_proven and b2aLength_proven." },
+    notes := emReal ++ "Em/B64Law.lean, on b64RoundTripAll_proven and b2aLength_proven. Limit: the binascii.Error of an encoding longer than PY_SSIZE_T_MAX is not modelled." },
   { id := "emailb64-lines-law", pyFile := "Lib/email/base64mime.py", pyFns := ["body_encode", "decode"]
     statement := "For every non-empty bytes d, 0 <= m < 2**64 and eol '\\n' or '\\r\\n': e = body_encode(d, m, eol) ends with eol, decode(e) == d, and no line of e has more than max(m, 4) characters; for m = 0 e is one line."
     source := "docstring at Lib/email/base64mime.py:74-82 ('at most, maxlinelen characters', 'will end with eol')", status := .proven
     prop := ``Em.B64Lines, thm := some ``Em.b64Lines_proven
-    notes := emReal ++ "Em/B64Law.lean. The docstring's 'at most maxlinelen' is not met for m from 1 to 3, where a line has the 4 characters of one group, and not for 0, which means no limit: b2a_base64 takes 4 for a smaller width on purpose (Modules/binascii.c:991) and documents 0." }
+    notes := emReal ++ "Em/B64Law.lean. The docstring's 'at most maxlinelen' is not met for m from 1 to 3, where a line has the 4 characters of one group, and not for 0, which means no limit: b2a_base64 takes 4 for a smaller width on purpose (Modules/binascii.c:991) and documents 0. Limit: the binascii.Error of an encoding longer than PY_SSIZE_T_MAX is not modelled." }
 ]
 
 end PyLean.TextLibs
