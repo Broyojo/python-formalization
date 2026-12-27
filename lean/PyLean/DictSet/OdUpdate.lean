@@ -3,7 +3,7 @@ import PyLean.DictSet.OdTable
 /-!
 What an `OrderedDict` does with another object (Objects/odictobject.c, CPython 3.15.2): `mutablemapping_add_pairs` (:2222-2281),
 `mutablemapping_update_arg` (:2284-2344), `mutablemapping_update` (:2347-2383), `odict_init` (:1558-1579), `odict_or` (:897-921),
-`odict_inplace_or` (:924-930) and `OrderedDict.fromkeys` (:958-962, with `_PyDict_FromKeys`, dictobject.c:3417-3575).
+`odict_inplace_or` (:924-930) and `OrderedDict.fromkeys` (:958-962, with `_PyDict_FromKeys`, dictobject.c:3417-3600).
 
 An object is a value of any type `O`, equal values being one object, and `OW` says what the operations on objects do: any function
 of the state, which can raise, change anything and answer differently the next time. A registered statement `XBody` says for every
@@ -113,7 +113,7 @@ def typeErr {O : Type} (m : String) : Exn O := .py (.typeError m)
 
 /-! ### `mutablemapping_add_pairs` -/
 
-/-- One pass of the loop (:2232-2273). -/
+/-- One pass of the loop (:2232-2274). -/
 def pairPass (H : OW σ O N K) (self iterator : O) (_ : Unit) : JM σ O (Unit ⊕ Unit) := do
   match ← H.next iterator with
   | none => pure (.inr ())

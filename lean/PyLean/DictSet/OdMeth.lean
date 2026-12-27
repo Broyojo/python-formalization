@@ -234,7 +234,7 @@ theorem clear_iff (H : OW σ O N K) (fuel : Nat) (self : O) (M : Mem (H.od self)
 
 def mutated : Exn O := .py (.named "RuntimeError" "OrderedDict mutated during iteration")
 
-/-- One pass of a loop of `copy`: that of an exact od (:1259-1276), and that of a subclass (:1279-1292). `st` is `od_state` at the
+/-- One pass of a loop of `copy`: that of an exact od (:1259-1276), and that of a subclass (:1279-1293). `st` is `od_state` at the
 start. -/
 def copyPass (H : OW σ O N K) (fuel : Nat) (exact : Bool) (self new : O) (st : Nat) : Option N → JM σ O (Option N ⊕ Unit)
   | none => pure (.inr ())

@@ -5,7 +5,7 @@ The functions of OdNode.lean that call others: the table `od_fast_nodes`, a new 
 comparison of the keys of two ods (Objects/odictobject.c:561-615, 682-716, 762-863, CPython 3.15.2). A loop over the nodes has
 `fuel` passes, and the statements are for every `fuel`: `Exn.fuel` is no outcome of Python.
 
-C code tests in `_odict_add_new_node` (:691-692) and `_odict_clear_node` (:777) whether an exception is set after a negative index.
+C code tests in `_odict_add_new_node` (:691-692) and `_odict_clear_node` (:775-776) whether an exception is set after a negative index.
 Every such index comes with one: `_odict_get_index_raw` gives -1 only for `DKIX_ERROR`, and `_odict_resize` after an exception or
 `PyErr_NoMemory`. So these tests always go one way.
 -/

@@ -11,7 +11,7 @@ one after the other as in C. The dict, the keys and everything else are in a sta
 finalizer are any function of it, as in OdObj.lean.
 
 Limits, which hold for all statements here:
-* Whether a node is still allocated when a loop reads its `next` after Python code ran (:577-586, :805-811, :855-860), is no claim.
+* Whether a node is still allocated when a loop reads its `next` after Python code ran (:578-586, :807-811, :829-862), is no claim.
 * A table is a function of the index: that an index is less than `od_fast_nodes_size` is no claim.
 * `PyMem_Free` and references to a key that is held elsewhere have no effect here.
 -/
