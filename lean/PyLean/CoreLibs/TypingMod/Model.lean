@@ -179,11 +179,14 @@ def findAny (found : Option (Nat × Ob)) : Nat → List Ob → R (Option (Nat ×
     match ← anyLen a with
     | some x => if found.isSome then tErr (cs "More than one unpacked arbitrary-length tuple argument") else findAny (some (k, x)) (k + 1) l
     | none => findAny found (k + 1) l
+def isTvt : Ob → Bool
+  | .tvt _ => true
+  | _ => false
 /-- `_typevartuple_prepare_subst`, :1090-1128. The replacement is one item: the list of `_unpack_args`, or a slice of `args`. -/
 def tvtPrepare (name : R PStr) (ps : List Ob) (self : Ob) (args : Args) : R Args := do
   if self ∉ ps then .error ("ValueError", cs "tuple.index(x): x not in tuple") else
   let index := ps.idxOf self
-  if (ps.drop (index + 1)).any fun p => match p with | .tvt _ => true | _ => false then tErr (cs "More than one TypeVarTuple parameter in " ++ (← name)) else
+  if (ps.drop (index + 1)).any isTvt then tErr (cs "More than one TypeVarTuple parameter in " ++ (← name)) else
   let alen := args.l.length
   let plen := ps.length
   let num (n : Int) : PStr := cs (toString n)

@@ -94,9 +94,6 @@ def substParam (p a : Ob) : R Ob := match p with
 def isParam : Ob → Bool
   | .tv _ | .ps _ | .tvt _ => true
   | _ => false
-def isTvt : Ob → Bool
-  | .tvt _ => true
-  | _ => false
 def items (x : Ob) : List Ob := match x with
   | .tup l => l
   | x => [x]
