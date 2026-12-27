@@ -151,6 +151,9 @@ def yields (W : XWorld St V) (F : Nat) (t : V) : JM St V V := fun s =>
   | (.ok _, s') => (.ok (.list (.chain s'.log.reverse)), s)
   | (.error e, _) => (.error e, s)
 
+/-- A call of a function of the module: only its result is left. -/
+def kept (m : JM St V V) : JM St V V := fun s => ((m { tape := [] }).1, s)
+
 def utCall (F : Nat) (below : XWorld St V) (f : V) (args : List V) : JM St V V :=
   match f, args with
   | .glob "enumerate", [.str t] => pure (.list (.chain (t.zipIdx.map fun p => .tup (.chain [.int p.2, .str [p.1]]))))
@@ -159,13 +162,13 @@ def utCall (F : Nat) (below : XWorld St V) (f : V) (args : List V) : JM St V V :
   | .glob "escapesre.sub", [_, .str t] => pure (.str (escT2 t))
   | .glob "_AddressList", [.str t] => parsed t
   | .glob "_iter_escaped_chars", [t] => yields below F t
-  | .glob "_strip_quoted_realnames", [t] => stripP F below t
-  | .glob "_check_parenthesis", [t] => checkParenP F below t
-  | .glob "_pre_parse_validation", [l] => preP F below l
-  | .glob "_post_parse_validation", [l] => postP F below l
-  | .glob "unquote", [t] => unquP below t
-  | .glob "quote", [t] => quoteStrP emR0 t
-  | .glob "decode_rfc2231", [t] => dec2231P below t
+  | .glob "_strip_quoted_realnames", [t] => kept (stripP F below t)
+  | .glob "_check_parenthesis", [t] => kept (checkParenP F below t)
+  | .glob "_pre_parse_validation", [l] => kept (preP F below l)
+  | .glob "_post_parse_validation", [l] => kept (postP F below l)
+  | .glob "unquote", [t] => kept (unquP below t)
+  | .glob "quote", [t] => kept (quoteStrP emR0 t)
+  | .glob "decode_rfc2231", [t] => kept (dec2231P below t)
   | .glob "urllib.parse.unquote(encoding=)", [.str t, _] => pure (.str (hexPair t))
   | .glob "rfc2231_continuation.match", [.str t] => pure (match contMatch t with
     | some (n, k) => .cons (.glob "match") (.chain [.str n, match k with | some k => .str k | none => .none])

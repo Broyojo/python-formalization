@@ -507,17 +507,86 @@ theorem addresses_one {T : PStr} {v : V} {s : Ps} (hF : 4 ≤ F) (hT : T ≠ [])
     refine Runs.test (p_lt _ _) (fun m => ?_) fun _ => Runs.pure rfl
     exact absurd r1 ((rest_more h1).1 m)
 
-/-- `AddressList(phrase <local@domain>).addresslist` -/
-theorem read_pair {as ds l : List PStr} {T : PStr} (na : as ≠ []) (ha : ∀ a ∈ as, Atom a) (nd : ds ≠ []) (hd : ∀ a ∈ ds, Atom a) (p : Phrase T l)
-    (t : PStr) (et : t = T ++ 60 :: (dotted as ++ 64 :: (dotted ds ++ [62]))) (small : (t.length : Int) ≤ ssizeMax) :
-    ∃ s, addresses (2 * t.length + 2) (20 * t.length + 6) t = (.ok (.list (.chain [pairV (joinT [32] l) (dotted as ++ 64 :: dotted ds)])), s) := by
-  have ne : t ≠ [] := by rw [et]; simp
+/-- `local@domain` alone. -/
+theorem m_bare {as ds : List PStr} {s : Ps} (na : as ≠ []) (ha : ∀ a ∈ as, Atom a) (nd : ds ≠ []) (hd : ∀ a ∈ ds, Atom a) (h : Ok F s)
+    (er : rest s = dotted as ++ 64 :: dotted ds) :
+    Runs (M F (n + 5) "getaddress" []) s fun v s' => v = .list (.chain [pairV [] (dotted as ++ 64 :: dotted ds)]) ∧ Ok F s' ∧ rest s' = [] := by
+  have hc : Halt 64 := by unfold Halt; decide
+  show Runs (getaddressP F (adAt (M F (n + 4))) me) s _
+  unfold getaddressP
+  obtain ⟨s1, e1, h1, r1, c1⟩ := set_com (n := n + 4) h
+  refine Runs.step e1 ?_
+  refine Runs.bind (m_none h1 (r1.trans er ▸ dotted_blank na ha)) fun _ s2 ⟨_, t2⟩ => ?_
+  rw [r1, er] at t2
+  refine Runs.step (m := (adAt (M F (n + 4))).getattr me "pos") (a := .int s2.pos) (s' := s2) rfl ?_
+  refine Runs.step (m := (adAt (M F (n + 4))).getattr me "commentlist") (a := .it s2.cl) (s' := s2) rfl ?_
+  have chars : ∀ as : List PStr, (∀ a ∈ as, Atom a) → ∀ c ∈ dotted as, c ∉ phraseT := by
+    have sub : ∀ y ∈ phraseT, y ∈ atomT := by decide
+    intro as
+    induction as with
+    | nil => intro _ c hc; cases hc
+    | cons a as ih => cases as with
+      | nil => exact fun ha c hc x => ((ha a (by simp)).2 c hc).1 (sub c x)
+      | cons a2 as =>
+        intro ha c hc
+        rw [dotted_cons] at hc
+        rcases List.mem_append.1 hc with hc | hc
+        · exact fun x => ((ha a (by simp)).2 c hc).1 (sub c x)
+        rcases List.mem_cons.1 hc with rfl | hc
+        · decide
+        · exact ih (fun x hx => ha x (List.mem_cons_of_mem _ hx)) c hc
+  have ne : dotted as ≠ [] := fun e => by
+    have := dotted_len as ha; rw [e] at this
+    exact na (List.length_eq_zero_iff.1 (by simpa using this))
+  have p : Phrase (dotted as ++ []) [dotted as] := .word _ _ _ ne (chars as ha) (fun _ _ e => by cases e) .nil
+  refine Runs.bind (m_phrase (r := dotted ds) p t2.ok (t2.left.trans (by simp)) hc) fun v s3 ⟨e, t3⟩ => ?_
+  subst e
+  refine Runs.bind (m_none t3.ok (fun c t e => by rw [t3.left] at e; cases e; decide)) fun _ s4 ⟨_, t4⟩ => ?_
+  rw [t3.left] at t4
+  have m : More s4 := (rest_more t4.ok).2 (by rw [t4.left]; simp)
+  have hs := rest_ch t4.left
+  refine Runs.bind (Q := fun v s' => v = .list (.chain [pairV [] (dotted as ++ 64 :: dotted ds)]) ∧ Ok F s' ∧ rest s' = []) ?_ fun v s5 ⟨e, h5, r5⟩ => ?_
+  · unfold addrBody
+    refine Runs.test (p_ge _ s4) (fun x => absurd x (by unfold More at m; omega)) fun _ => ?_
+    refine Runs.test (p_in _ s4 t4.ok m _) (fun _ => ?_) fun x => absurd (by rw [hs]; decide) x
+    refine Runs.step (m := (adAt (M F (n + 4))).setattr me "pos" (.int s2.pos)) (a := ()) (s' := { s4 with pos := s2.pos }) rfl ?_
+    refine Runs.step (m := (adAt (M F (n + 4))).setattr me "commentlist" (.it s2.cl)) (a := ()) (s' := { s4 with pos := s2.pos, cl := s2.cl }) rfl ?_
+    have t24 := t3.trans t4
+    have h' : Ok F { s4 with pos := s2.pos, cl := s2.cl } := ⟨t4.ok.small, t4.ok.fuel, t2.ok.low⟩
+    have r' : rest { s4 with pos := s2.pos, cl := s2.cl } = dotted as ++ 64 :: (dotted ds ++ []) := by
+      show s4.field.drop s2.pos.toNat = _
+      rw [t24.field, List.append_nil]; exact t2.left
+    refine Runs.bind (m_spec na ha nd hd h' r' (.inl rfl)) fun v s5 ⟨e, t5⟩ => ?_
+    subst e
+    have c5 : NoCom s5 := t5.com (by
+      show s4.heap.getD s2.cl [] = []
+      rw [t24.heap]; exact t2.com c1)
+    refine Runs.step (m := (adAt (M F (n + 4))).getattr me "commentlist") (a := .it s5.cl) (s' := s5) rfl ?_
+    refine Runs.step (a := .str []) (s' := s5) ?_ (Runs.pure ⟨rfl, t5.ok, t5.left⟩)
+    show (Except.ok (V.str (joinT [32] (strsOf (s5.heap.getD s5.cl [])))), s5) = _
+    rw [c5]; rfl
+  · subst e
+    refine (addr_tail (n := n + 3) h5 r5).mono ?_
+    exact fun v s6 ⟨e, t6⟩ => ⟨e, t6.ok, t6.left⟩
+
+theorem read_any {t : PStr} {v : V} (ne : t ≠ []) (small : (t.length : Int) ≤ ssizeMax)
+    (one : ∀ F n (s : Ps), Ok F s → rest s = t → Runs (M F (n + 5) "getaddress" []) s fun v' s' => v' = .list (.chain [v]) ∧ Ok F s' ∧ rest s' = []) :
+    ∃ s, addresses (2 * t.length + 2) (20 * t.length + 6) t = (.ok (.list (.chain [v])), s) := by
   have hl := List.length_pos_iff.2 ne
   unfold addresses
   rw [if_neg ne]
   have h : Ok (2 * t.length + 2) { field := t } := ⟨small, Nat.le_refl _, Int.le_refl _⟩
-  have e : rest { field := t } = t := rfl
-  obtain ⟨v, s, a, q⟩ := addresses_one (n := 20 * t.length + 5) (by omega) ne h e (m_address (n := 20 * t.length) na ha nd hd p h (e.trans et))
+  obtain ⟨v', s, a, q⟩ := addresses_one (n := 20 * t.length + 5) (by omega) ne h rfl (one _ (20 * t.length) _ h rfl)
   exact ⟨s, by rw [← q]; exact a⟩
+
+/-- `AddressList(phrase <local@domain>).addresslist` -/
+theorem read_pair {as ds l : List PStr} {T : PStr} (na : as ≠ []) (ha : ∀ a ∈ as, Atom a) (nd : ds ≠ []) (hd : ∀ a ∈ ds, Atom a) (p : Phrase T l)
+    (t : PStr) (et : t = T ++ 60 :: (dotted as ++ 64 :: (dotted ds ++ [62]))) (small : (t.length : Int) ≤ ssizeMax) :
+    ∃ s, addresses (2 * t.length + 2) (20 * t.length + 6) t = (.ok (.list (.chain [pairV (joinT [32] l) (dotted as ++ 64 :: dotted ds)])), s) :=
+  read_any (by rw [et]; simp) small fun _ _ _ h e => m_address na ha nd hd p h (e.trans et)
+theorem read_bare {as ds : List PStr} (na : as ≠ []) (ha : ∀ a ∈ as, Atom a) (nd : ds ≠ []) (hd : ∀ a ∈ ds, Atom a)
+    (t : PStr) (et : t = dotted as ++ 64 :: dotted ds) (small : (t.length : Int) ≤ ssizeMax) :
+    ∃ s, addresses (2 * t.length + 2) (20 * t.length + 6) t = (.ok (.list (.chain [pairV [] (dotted as ++ 64 :: dotted ds)])), s) :=
+  read_any (by rw [et]; simp) small fun _ _ _ h e => m_bare na ha nd hd h (e.trans et)
 end
 end PyLean.TextLibs.Em
