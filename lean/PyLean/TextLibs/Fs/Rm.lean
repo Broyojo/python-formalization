@@ -253,10 +253,12 @@ theorem below_kid {D q : Path} (h : below D q = true) : ∃ c r, q = D ++ [c] ++
   | cons c r => exact ⟨c, r, by simp⟩
 theorem rmdir_of {t : FS} {at_ : Option Nat} {x : Txt} {D : Path} {i : Nat} (hl : t.locate at_ x false = .ok D) (hx : x.special = false) (hD : t.get D = some ⟨i, .dir⟩) (hm : t.isMount D = false) (hk : t.kids D = []) :
     t.rmdir at_ x = .ok (t.erase D) := by
-  simp only [Txt.special, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hx
-  unfold FS.rmdir; rw [hl]
-  show (if _ then _ else if _ then _ else if _ then _ else _) = _
-  rw [ite_eq_right hx.1.2, ite_eq_right hx.2, ite_eq_right hx.1.1, hD]; simp [hm, hk]
+  have R : t.rmdirAt at_ x = .ok (t.erase D) := by
+    simp only [Txt.special, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hx
+    unfold FS.rmdirAt; rw [hl]
+    show (if _ then _ else if _ then _ else if _ then _ else _) = _
+    rw [ite_eq_right hx.1.2, ite_eq_right hx.2, ite_eq_right hx.1.1, hD]; simp [hm, hk]
+  unfold FS.rmdir; rw [R]
 /-- Nothing of `s` is longer than `B`. -/
 def Short (s : FS) (B : Nat) : Prop := ∀ q n, s.get q = some n → q.length ≤ B
 theorem After.mono {s t : FS} {P : Path → Bool} (h : After s t P) {q : Path} {n : Node} (e : t.get q = some n) : s.get q = some n := by rw [h.get] at e; split at e; cases e; exact e

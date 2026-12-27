@@ -127,7 +127,7 @@ def FS.unlink (s : FS) (at_ : Option Nat) (t : Txt) : R FS := do
   | none => .error .ENOENT
   | some ⟨_, .dir⟩ => .error .EISDIR
   | some _ => if t.slash = true then .error .ENOTDIR else .ok (s.erase p)
-def FS.rmdir (s : FS) (at_ : Option Nat) (t : Txt) : R FS := do
+def FS.rmdirAt (s : FS) (at_ : Option Nat) (t : Txt) : R FS := do
   let p ← s.locate at_ t false
   if t.last = some dot then .error .EINVAL else
   if t.last = some dotdot then .error .ENOTEMPTY else
@@ -136,6 +136,11 @@ def FS.rmdir (s : FS) (at_ : Option Nat) (t : Txt) : R FS := do
   | none => .error .ENOENT
   | some ⟨_, .dir⟩ => if s.isMount p = true then .error .EBUSY else if s.kids p ≠ [] then .error .ENOTEMPTY else .ok (s.erase p)
   | some _ => .error .ENOTDIR
+/-- `.` and `..` at the end are refused before they are looked up, so also in a directory that is gone. -/
+def FS.rmdir (s : FS) (at_ : Option Nat) (t : Txt) : R FS :=
+  match s.rmdirAt at_ t with
+  | .ok s => .ok s
+  | .error e => .error (if e = .ENOENT ∧ t.abs = false ∧ t.comps = [dotdot] then .ENOTEMPTY else if e = .ENOENT ∧ t.abs = false ∧ t.comps = [dot] then .EINVAL else e)
 /-- `q` after what is at `a` has gone to `b` -/
 def reroot (a b q : Path) : Path := if a.isPrefixOf q = true then b ++ q.drop a.length else q
 def FS.rename (s : FS) (t u : Txt) : R FS := do

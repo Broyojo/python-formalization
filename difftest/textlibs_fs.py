@@ -49,7 +49,7 @@ def leaves(t, at=None):
     except OSError:
         return False
     if cur[:1] == [".."] or cur and cur[-1].endswith(" (deleted)"):
-        # the model gives ENOENT for every name in a directory that is gone, also for `.` and `..`
+        # the model gives ENOENT for every name in a directory that is gone, also for `.` and `..` (but for rmdir)
         return cur[:1] == [".."] or len(t[1]) != 1 or t[1][0] in (".", "..") or t[2]
     todo, links = list(t[1]), 0
     while todo:
@@ -178,6 +178,8 @@ def step(rng, base, fds):
     r = base + at if at is not None else None
     for k in ("p",) if o == "symlink" else ("p", "q"):
         if k in c and "d" not in c and leaves(c[k], r if k == "p" else None):
+            if o == "rmdir" and not c[k][0] and c[k][1] in ([".."], ["."]):  # refused before it is looked up
+                continue
             return None
     p, q = text(c["p"]), text(c["q"]) if "q" in c else None
     x = {"dir_fd": r} if r is not None else {}
