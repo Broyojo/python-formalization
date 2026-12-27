@@ -248,11 +248,13 @@ def isStr : Val U → Option PStr
   | .str s => some s
   | _ => none
 
+/-- The error of `%` for two `%s` and a tuple of another length, Objects/unicode_format.c:110-112, 1094-1099. -/
+def pairError (n : Nat) : String :=
+  if n < 2 then "not enough arguments for format string (got " ++ toString n ++ ")" else "not all arguments converted during string formatting (required 2, got " ++ toString n ++ ")"
 /-- `'%s[, %s]' % metavar`. -/
 def pairText : List PStr → M ω U PStr
   | [x, y] => pure (x ++ cs "[, " ++ y ++ cs "]")
-  | [] | [_] => err "TypeError" "not enough arguments for format string"
-  | _ => err "TypeError" "not all arguments converted during string formatting"
+  | l => err "TypeError" (pairError l.length)
 /-- `_get_action_name`, :898-918, for an action. -/
 def actionName (a : Act U) : M ω U (Option PStr) :=
   let last : M ω U (Option PStr) :=

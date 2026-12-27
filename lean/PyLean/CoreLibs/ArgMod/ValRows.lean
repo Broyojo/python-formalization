@@ -63,7 +63,7 @@ def NameIs (a : Act U) (s : St ω U) (R : Out (Exc U) (St ω U) β) (k : Option 
     | .tuple l =>
       if a.nargs = .plus ∨ a.nargs = .star ∧ l.length = 2 then match l with
         | [x, y] => k (some (x ++ cs "[, " ++ y ++ cs "]")) s
-        | _ => R = (.error (.py "TypeError" (cs (if l.length < 2 then "not enough arguments for format string" else "not all arguments converted during string formatting"))), s)
+        | _ => R = (.error (.py "TypeError" (cs (pairError l.length))), s)
       else k (some (join (cs ", ") l)) s
 theorem name_iff (a : Act U) (s : St ω U) (R : Out (Exc U) (St ω U) β) (k : Option PStr → St ω U → Prop) : NameIs W a s R k ↔ Then (actionName W a s) R k := by
   unfold NameIs actionName
@@ -77,14 +77,13 @@ theorem name_iff (a : Act U) (s : St ω U) (R : Out (Exc U) (St ω U) β) (k : O
       dsimp only
       have key : (match l with
           | [x, y] => k (some (x ++ cs "[, " ++ y ++ cs "]")) s
-          | _ => R = (.error (.py "TypeError" (cs (if l.length < 2 then "not enough arguments for format string" else "not all arguments converted during string formatting"))), s)) ↔
+          | _ => R = (.error (.py "TypeError" (cs (pairError l.length))), s)) ↔
           Then ((do pure (some (← pairText l)) : M ω U (Option PStr)) s) R k := by
         rcases l with _ | ⟨x, _ | ⟨y, _ | ⟨z, l⟩⟩⟩
-        · simp only [pairText]; steps; rfl
-        · simp only [pairText]; steps; rfl
         · simp only [pairText]; steps
-        · have : ¬ (x :: y :: z :: l).length < 2 := by simp
-          simp only [pairText, if_neg this]; steps
+        · simp only [pairText]; steps
+        · simp only [pairText]; steps
+        · simp only [pairText]; steps
       by_cases h1 : a.nargs = .star ∧ l.length = 2
       · simp only [if_pos h1, if_pos (Or.inr h1 : a.nargs = .plus ∨ _)]; exact key
       · by_cases h2 : a.nargs = .plus
