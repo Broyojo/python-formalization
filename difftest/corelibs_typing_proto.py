@@ -304,7 +304,7 @@ def gen(rng, fn, h, a):
         a.update(generic=issubclass(c, Generic), prot=bool(getattr(c, "_is_protocol", False)), rep=out2(lambda: repr(c)), marked=hasattr(c, "__typing_is_deprecated_inherited_runtime_protocol__"), members=[[n, exc(lambda: callable(getattr(c, n, None)))] for n in ns])
 
 
-ENV = {**base.ENV, "strs": base.ENV["strs"] + [[n, repr(n), comp(n)] for n in dict.fromkeys(NAMES + ["e", "f"])]}
+ENV = {**base.ENV, "strs": base.ENV["strs"] + [[n, repr(n), comp(n)] for n in dict.fromkeys(NAMES + ["d", "e", "f"])]}
 
 
 def run(fn, h, a):

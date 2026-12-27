@@ -1,0 +1,100 @@
+import PyLean.CoreLibs.TypingMod.Hints
+
+/-! Lib/typing.py, CPython 3.15.2: `TypedDict`, :3154-3407. -/
+
+namespace PyLean.CoreLibs.TypingMod
+
+open PyLean.CoreLibs.Cli (PStr cs)
+
+variable (E : Env)
+
+/-- `_get_typeddict_qualifiers`, :3154-3173; the number bounds the nesting. -/
+def qualsF : Nat → Ob → List String
+  | 0, _ => []
+  | n + 1, t => match getOrigin E t, getArgs t with
+    | .form "Annotated", a :: _ => qualsF n a
+    | .form "Required", [a] => "Required" :: qualsF n a
+    | .form "NotRequired", [a] => "NotRequired" :: qualsF n a
+    | .form "ReadOnly", [a] => "ReadOnly" :: qualsF n a
+    | _, _ => []
+def quals (t : Ob) : List String := qualsF E (depth t) t
+/-- The four sets of keys, each as the question whether a name is in it. -/
+structure K4 where
+  req : PStr → Bool := fun _ => false
+  opt : PStr → Bool := fun _ => false
+  ro : PStr → Bool := fun _ => false
+  mu : PStr → Bool := fun _ => false
+/-- A base: its metaclass is that of TypedDict; it is Generic; it is a subclass of Generic; the sets in its `__dict__`, or empty ones. -/
+structure TB where
+  isTD : Bool
+  isG : Bool
+  gen : Bool
+  keys : K4
+/-- One turn of the loop over the bases, :3228-3238. -/
+def baseStep (s : K4) (b : TB) : K4 where
+  req k := (s.req k || b.keys.req k) && !b.keys.opt k
+  opt k := (s.opt k && !b.keys.req k) || b.keys.opt k
+  ro k := s.ro k || b.keys.ro k
+  mu k := s.mu k || b.keys.mu k
+def add (f : PStr → Bool) (a : PStr) : PStr → Bool := fun k => k = a || f k
+def drop (f : PStr → Bool) (a : PStr) : PStr → Bool := fun k => !decide (k = a) && f k
+def isReq (total : Bool) (t : Ob) : Bool := if "Required" ∈ quals E t then true else if "NotRequired" ∈ quals E t then false else total
+/-- One turn of the loop over the own annotations, :3240-3265. -/
+def ownStep (total : Bool) (s : K4) (p : PStr × Ob) : R K4 :=
+  let s := if isReq E total p.2 then { s with req := add s.req p.1, opt := drop s.opt p.1 } else { s with opt := add s.opt p.1, req := drop s.req p.1 }
+  if "ReadOnly" ∈ quals E p.2 then
+    if s.mu p.1 then tErr (cs "Cannot override mutable key " ++ E.sRep p.1 ++ cs " with read-only key")
+    else .ok { s with ro := add s.ro p.1 }
+  else .ok { s with mu := add s.mu p.1, ro := drop s.ro p.1 }
+/-- The arguments: the bases; the repr of `closed` if it is not None; that `extra_items` is given; `total`; that the new class has `__orig_bases__`; the outcome of `type.__new__`; the own annotations; the module and the new class as an owner. -/
+structure TDin where
+  bases : List TB
+  closed : Option PStr
+  extra : Bool
+  total : Bool
+  orig : Bool
+  made : R Unit
+  own : R Ns
+  module : Option PStr
+  owner : Option Nat
+/-- The new class: Generic is a base before dict; `__orig_bases__` is assigned; the four sets; the own annotations after `_type_check`. -/
+structure TD where
+  generic : Bool
+  setOrig : Bool
+  keys : K4
+  checked : Ns
+def tdMsg : PStr := cs "TypedDict('Name', {f0: t0, f1: t1, ...}); each t must be a type"
+def checkAll (module : Option PStr) (owner : Option Nat) (l : Ns) : R Ns := l.mapM fun p => do pure (p.1, ← typeCheck E p.2 { msg := tdMsg, module := module, owner := owner })
+/-- `_TypedDictMeta.__new__`, :3177-3305. -/
+def typedDict (i : TDin) : R TD :=
+  if i.bases.any fun b => !b.isTD && !b.isG then tErr (cs "cannot inherit from both a TypedDict type and a non-TypedDict base class")
+  else if i.closed ≠ none ∧ i.extra = true then tErr (cs "Cannot combine closed=" ++ i.closed.getD [] ++ cs " and extra_items")
+  else do
+    let _ ← i.made
+    let own ← i.own
+    let l ← checkAll E i.module i.owner own
+    let k ← l.foldlM (ownStep E i.total) (i.bases.foldl baseStep {})
+    pure ⟨i.bases.any (·.gen), !i.orig, k, l⟩
+/-- What the `__annotate__` that it makes reads, :3272-3303, for one format: the annotations of each base but Generic that has an `__annotate__`; what the own function gives, if there is one; the own annotations as texts; those of `own_checked_annotations`. -/
+structure TA where
+  bases : List (R Ns)
+  own : Option (R Ns)
+  texts : R Ns
+  checked : Ns
+  module : Option PStr
+def ownAnnos (i : TA) (fmt : Nat) : R Ns := match i.own with
+  | some r => do let l ← r; if fmt ≠ 4 then checkAll E i.module none l else pure l
+  | none => if fmt = 4 then i.texts else if fmt = 3 ∨ fmt = 1 then .ok i.checked else .error ("NotImplementedError", cs (toString fmt))
+def tdAnnotate (i : TA) (fmt : Nat) : R Ns := do
+  let l ← i.bases.mapM id
+  let o ← ownAnnos E i fmt
+  pure (upd (l.foldl upd []) o)
+/-- `_TypedDictMeta.__subclasscheck__`, :3309-3311. -/
+def tdSub (_cls _other : Ob) : R Bool := tErr (cs "TypedDict does not support instance and class checks")
+/-- `TypedDict(typename, fields, total=, closed=, extra_items=)`, :3316-3407: `fields` is what `dict(fields)` gives; `γ` is the type of the name and the three options; `new` is `_TypedDictMeta(...)` for the bases, `__annotations__`, `__module__` if there is one. The second result is `__orig_bases__`. -/
+def typedDictCall {α γ : Type} (td : Ob) (new : γ → List Ob → Ns → Option PStr → R α) (opts : γ) (fields : R Ns) (caller : R (Option PStr)) : R (α × List Ob) := do
+  let f ← fields
+  let m ← caller
+  let c ← new opts [] f m
+  pure (c, [td])
+end PyLean.CoreLibs.TypingMod

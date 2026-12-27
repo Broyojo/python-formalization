@@ -1,0 +1,49 @@
+id: corelibs-typing-typeddict-readonly-and-mutable
+title: "A TypedDict with two bases has a key in __readonly_keys__ and in __mutable_keys__ at once"
+priority: P4
+kind: wrong-result
+module: corelibs
+files: [Lib/typing.py]
+functions: ["_TypedDictMeta.__new__"]
+summary: |
+  If one base has a key as ReadOnly and another base has it as mutable, the key of the new class is in both sets, in either order of the bases. For Required and NotRequired the loop decides for the last base.
+    A program that reads __readonly_keys__ alone takes a mutable key for a read-only one.
+likelihood: |
+  Low: two bases with the same key, one of them read-only, and a program that reads these sets.
+maybe_intended: |
+  No sign of it: the two attributes are described as the keys with and without the ReadOnly qualifier.
+reproducer: |
+  from typing import ReadOnly, TypedDict
+
+  class A(TypedDict):
+      x: ReadOnly[int]
+
+  class B(TypedDict):
+      x: int
+
+  class C(A, B):
+      pass
+
+  class D(B, A):
+      pass
+
+  print(C.__readonly_keys__, C.__mutable_keys__)
+  print(D.__readonly_keys__, D.__mutable_keys__)
+  if C.__readonly_keys__ & C.__mutable_keys__:
+      print("REPRODUCED corelibs-typing-typeddict-readonly-and-mutable")
+expected: |
+  The two sets have no common key.
+observed: |
+  python3 3.15.2: REPRODUCED. main: REPRODUCED. /usr/bin/python3.14: REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/typing.rst: __readonly_keys__ are the keys that carry the ReadOnly qualifier, __mutable_keys__ those that do not carry it.
+cause: |
+  Lib/typing.py:3236-3237: the two sets of each base are added, and nothing is taken out of the other set, as :3229-3235 does for required and optional keys.
+possible_fix: |
+  For each base, take its mutable keys out of the read-only ones, or refuse the class.
+duplicates:
+  issues: ["DUPLICATE of python/cpython#164246 (open, 2026-12-22, with the PR gh-164271): the same finding"]
+  queries: ["gh search issues --include-prs, open and closed: TypedDict ReadOnly mutable keys inheritance", "gh search issues --include-prs, open and closed: __readonly_keys__ __mutable_keys__", "gh search issues --include-prs, open and closed: TypedDict readonly keys multiple inheritance", "gh search issues --include-prs, open and closed: TypedDict ReadOnly base classes", "gh search issues --include-prs, open and closed: typing ReadOnly TypedDict", "bugforge README: no entry for typing"]
+lean:
+  property: PyLean.CoreLibs.TypingMod.ReadOnlyOrMutable
+  theorem: PyLean.CoreLibs.TypingMod.readOnlyOrMutable_refuted

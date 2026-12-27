@@ -1,0 +1,311 @@
+import PyLean.CoreLibs.TypingMod.Rows19
+import PyLean.CoreLibs.TypingMod.TDict
+
+/-! What the registry names for Lib/typing.py, twentieth part: `TypedDict`. -/
+
+namespace PyLean.CoreLibs.TypingMod
+
+open PyLean.CoreLibs.Cli (PStr cs)
+open PyLean.CoreLibs.InspectMod (OnlyP notOnlyP)
+
+variable (E : Env)
+
+/-! ### `_get_typeddict_qualifiers` -/
+
+/-- The qualifiers of an annotation, from the outside: none for Annotated, which is passed through; Required, NotRequired and ReadOnly each give one and are passed through; anything else ends the list. -/
+inductive Quals : Ob → List String → Prop
+  | ann {t a m l} : getOrigin E t = .form "Annotated" → getArgs t = a :: m → Quals a l → Quals t l
+  | qual {t a l s} : s ∈ ["Required", "NotRequired", "ReadOnly"] → getOrigin E t = .form s → getArgs t = [a] → Quals a l → Quals t (s :: l)
+  | stop {t} : getOrigin E t ≠ .form "Annotated" ∨ getArgs t = [] → (∀ s ∈ ["Required", "NotRequired", "ReadOnly"], getOrigin E t = .form s → ∀ a, getArgs t ≠ [a]) → Quals t []
+theorem depths_mem : ∀ {l : List Ob} {a : Ob}, a ∈ l → depth a ≤ depths l
+  | b :: l, a, h => by
+    rw [depths]; rcases List.mem_cons.1 h with rfl | h
+    · omega
+    · have := depths_mem h; omega
+theorem depth_pos : ∀ t : Ob, 0 < depth t := fun t => by cases t <;> simp [depth]
+theorem form_args {t : Ob} {s : String} {a : Ob} {l : List Ob} (h : getOrigin E t = .form s) (k : getArgs t = a :: l) : depth a < depth t := by
+  cases t with
+  | ann o m => simp only [getArgs, List.cons.injEq] at k; rw [← k.1, depth]; omega
+  | gen c o l' n i =>
+    have ho : o = .form s := h
+    have : getArgs (.gen c o l' n i) = l' := by rw [getArgs, ho]; rfl
+    rw [this] at k; rw [depth, k, depths]; omega
+  | ga o l' b =>
+    have ho : o = .form s := h
+    have : getArgs (.ga o l' b) = l' := by rw [getArgs, ho]; rfl
+    rw [this] at k; rw [depth, k, depths]; omega
+  | union l' => simp only [getArgs] at k; rw [depth, k, depths]; omega
+  | _ => simp [getArgs] at k
+theorem quals_sound : ∀ (n : Nat) (t : Ob), depth t ≤ n → Quals E t (qualsF E n t)
+  | 0, t, h => absurd (depth_pos t) (by omega)
+  | n + 1, t, h => by
+    have hr : ∀ {s a l}, getOrigin E t = .form s → getArgs t = a :: l → Quals E a (qualsF E n a) := fun h1 h2 => quals_sound n _ (by have := form_args E h1 h2; omega)
+    rw [qualsF]; split
+    · rename_i a _ h1 h2; exact .ann h1 h2 (hr h1 h2)
+    · rename_i a h1 h2; exact .qual (by simp) h1 h2 (hr h1 h2)
+    · rename_i a h1 h2; exact .qual (by simp) h1 h2 (hr h1 h2)
+    · rename_i a h1 h2; exact .qual (by simp) h1 h2 (hr h1 h2)
+    · rename_i h1 h2 h3 h4
+      refine .stop ?_ ?_
+      · by_cases e : getOrigin E t = .form "Annotated"
+        · cases k : getArgs t with
+          | nil => exact .inr rfl
+          | cons a m => exact absurd k (h1 a m e)
+        · exact .inl e
+      · intro s hs e a k; simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
+        rcases hs with rfl | rfl | rfl
+        · exact h2 a e k
+        · exact h3 a e k
+        · exact h4 a e k
+theorem quals_uniq {t : Ob} {l l' : List String} (h : Quals E t l) : Quals E t l' → l = l' := by
+  induction h generalizing l' with
+  | ann h1 h2 _ ih => intro k; cases k with
+    | ann k1 k2 k3 => rw [h2] at k2; cases k2; exact ih k3
+    | qual ks k1 => rw [h1] at k1; cases k1; simp at ks
+    | stop k1 _ => rcases k1 with k1 | k1; exact absurd h1 k1; rw [h2] at k1; cases k1
+  | qual hs h1 h2 _ ih => intro k; cases k with
+    | ann k1 => rw [h1] at k1; cases k1; simp at hs
+    | qual _ k1 k2 k3 => rw [h1] at k1; cases k1; rw [h2] at k2; cases k2; rw [ih k3]
+    | stop _ k2 => exact absurd h2 (k2 _ hs h1 _)
+  | stop h1 h2 => intro k; cases k with
+    | ann k1 k2 => rcases h1 with h1 | h1; exact absurd k1 h1; rw [h1] at k2; cases k2
+    | qual ks k1 k2 => exact absurd k2 (h2 _ ks k1 _)
+    | stop => rfl
+theorem qualsE : OnlyP (Quals E) (quals E) := fun t r => ⟨fun h => quals_uniq E h (quals_sound E _ t (Nat.le_refl _)), fun h => h ▸ quals_sound E _ t (Nat.le_refl _)⟩
+
+/-! ### `_TypedDictMeta.__new__` -/
+
+/-- Required: with Required; else not with NotRequired; else by `total`. -/
+def ReqIs (total : Bool) (t : Ob) : Prop := "Required" ∈ quals E t ∨ ("NotRequired" ∉ quals E t ∧ total = true)
+theorem reqE (total : Bool) (t : Ob) : isReq E total t = true ↔ ReqIs E total t := by
+  unfold isReq ReqIs; split <;> rename_i h
+  · simp [h]
+  · split <;> rename_i h2 <;> simp [h, h2]
+/-- What the bases say of the name `k`. Required: a base has it as required and not as optional, and no later base as optional. Optional: a base has it so, and no later base as required. Read-only, mutable: any base has it so. -/
+def Inherits (bs : List TB) (k : PStr) (s : K4) : Prop :=
+  (s.req k = true ↔ ∃ u b w, bs = u ++ b :: w ∧ b.keys.req k = true ∧ b.keys.opt k = false ∧ ∀ c ∈ w, c.keys.opt k = false) ∧ (s.opt k = true ↔ ∃ u b w, bs = u ++ b :: w ∧ b.keys.opt k = true ∧ ∀ c ∈ w, c.keys.req k = false) ∧
+  (s.ro k = true ↔ ∃ b ∈ bs, b.keys.ro k = true) ∧ (s.mu k = true ↔ ∃ b ∈ bs, b.keys.mu k = true)
+/-- The last item for which `P` holds, all later ones with `Q`. -/
+theorem last_step {P Q : TB → Prop} (bs : List TB) (b : TB) : (∃ u c w, bs ++ [b] = u ++ c :: w ∧ P c ∧ ∀ d ∈ w, Q d) ↔ P b ∨ ((∃ u c w, bs = u ++ c :: w ∧ P c ∧ ∀ d ∈ w, Q d) ∧ Q b) := by
+  constructor
+  · rintro ⟨u, c, w, h, h1, h2⟩
+    rcases List.eq_nil_or_concat w with rfl | ⟨w', d, rfl⟩
+    · obtain ⟨-, h⟩ := List.append_inj' h rfl; cases h; exact .inl h1
+    · rw [List.concat_eq_append] at h h2; have h' : bs ++ [b] = (u ++ c :: w') ++ [d] := by rw [h]; simp
+      obtain ⟨h4, h5⟩ := List.append_inj' h' rfl; cases h5; subst h4
+      exact .inr ⟨⟨u, c, w', rfl, h1, fun x hx => h2 x (by simp [hx])⟩, h2 b (by simp)⟩
+  · rintro (h | ⟨⟨u, c, w, rfl, h1, h2⟩, h3⟩)
+    · exact ⟨bs, b, [], rfl, h, by simp⟩
+    · exact ⟨u, c, w ++ [b], by simp, h1, fun x hx => by rcases List.mem_append.1 hx with hx | hx; exact h2 x hx; rw [List.mem_singleton.1 hx]; exact h3⟩
+theorem inherits (k : PStr) (bs : List TB) : Inherits bs k (bs.foldl baseStep {}) := by
+  have key : ∀ r : List TB, Inherits r.reverse k (r.reverse.foldl baseStep {}) := by
+    intro r; induction r with
+    | nil => unfold Inherits; simp
+    | cons b r ih =>
+      rw [List.reverse_cons, List.foldl_append]; generalize r.reverse = l at ih; obtain ⟨h1, h2, h3, h4⟩ := ih
+      have e1 := last_step (P := fun b => b.keys.req k = true ∧ b.keys.opt k = false) (Q := fun b => b.keys.opt k = false) l b
+      have e2 := last_step (P := fun b => b.keys.opt k = true) (Q := fun b => b.keys.req k = false) l b
+      simp only [and_assoc] at e1
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · rw [e1, ← h1]; show ((_ || _) && !_) = true ↔ _; cases (l.foldl baseStep {}).req k <;> cases b.keys.req k <;> cases b.keys.opt k <;> simp
+      · rw [e2, ← h2]; show ((_ && !_) || _) = true ↔ _; cases (l.foldl baseStep {}).opt k <;> cases b.keys.req k <;> cases b.keys.opt k <;> simp
+      · show (_ || _) = true ↔ _; rw [Bool.or_eq_true, h3]; simp [or_comm, List.mem_append, or_and_right, exists_or]
+      · show (_ || _) = true ↔ _; rw [Bool.or_eq_true, h4]; simp [or_comm, List.mem_append, or_and_right, exists_or]
+  simpa using key bs.reverse
+/-- A read-only annotation of a name that a base has as mutable. -/
+def Clash (s : K4) (p : PStr × Ob) : Prop := "ReadOnly" ∈ quals E p.2 ∧ s.mu p.1 = true
+/-- The sets after the own annotations, seen from the name `k`: they decide for their names, all else is as before. -/
+def OwnIs (total : Bool) (s : K4) (l : Ns) (k : PStr) (s' : K4) : Prop :=
+  (∀ t, (k, t) ∈ l → (s'.req k = true ↔ ReqIs E total t) ∧ (s'.opt k = true ↔ ¬ ReqIs E total t) ∧ (s'.ro k = true ↔ "ReadOnly" ∈ quals E t) ∧ (s'.mu k = true ↔ "ReadOnly" ∉ quals E t)) ∧
+  ((∀ p ∈ l, p.1 ≠ k) → s'.req k = s.req k ∧ s'.opt k = s.opt k ∧ s'.ro k = s.ro k ∧ s'.mu k = s.mu k)
+theorem stepK (total : Bool) (s : K4) (p : PStr × Ob) (h : ¬ Clash E s p) : ∃ s', ownStep E total s p = .ok s' ∧ ∀ k, OwnIs E total s [p] k s' := by
+  obtain ⟨a, t⟩ := p; unfold Clash at h; dsimp only at h
+  have hq := reqE E total t
+  unfold ownStep; dsimp only
+  cases hr : isReq E total t <;> by_cases ho : "ReadOnly" ∈ quals E t
+  · have hm : s.mu a = false := by simpa [ho] using h
+    simp only [Bool.false_eq_true, if_false]; rw [if_pos ho, if_neg (by simp [hm])]; refine ⟨_, rfl, fun k => ⟨fun t' ht => ?_, fun hk => ?_⟩⟩
+    · cases List.mem_singleton.1 ht; rw [← hq, hr]; simp [add, drop, ho, hm]
+    · have := hk _ (.head _); dsimp only at this; simp [add, drop, Ne.symm this]
+  · simp only [Bool.false_eq_true, if_false]; rw [if_neg ho]; refine ⟨_, rfl, fun k => ⟨fun t' ht => ?_, fun hk => ?_⟩⟩
+    · cases List.mem_singleton.1 ht; rw [← hq, hr]; simp [add, drop, ho]
+    · have := hk _ (.head _); dsimp only at this; simp [add, drop, Ne.symm this]
+  · have hm : s.mu a = false := by simpa [ho] using h
+    simp only [if_true]; rw [if_pos ho, if_neg (by simp [hm])]; refine ⟨_, rfl, fun k => ⟨fun t' ht => ?_, fun hk => ?_⟩⟩
+    · cases List.mem_singleton.1 ht; rw [← hq, hr]; simp [add, drop, ho, hm]
+    · have := hk _ (.head _); dsimp only at this; simp [add, drop, Ne.symm this]
+  · simp only [if_true]; rw [if_neg ho]; refine ⟨_, rfl, fun k => ⟨fun t' ht => ?_, fun hk => ?_⟩⟩
+    · cases List.mem_singleton.1 ht; rw [← hq, hr]; simp [add, drop, ho]
+    · have := hk _ (.head _); dsimp only at this; simp [add, drop, Ne.symm this]
+theorem own_ok (total : Bool) : ∀ (l : Ns) (s : K4), (l.map (·.1)).Nodup → (∀ p ∈ l, ¬ Clash E s p) → ∃ s', l.foldlM (ownStep E total) s = .ok s' ∧ ∀ k, OwnIs E total s l k s'
+  | [], s, _, _ => ⟨s, rfl, fun k => ⟨fun _ h => (by cases h), fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩⟩
+  | (a, t) :: l, s, hn, hc => by
+    rw [List.map_cons, List.nodup_cons] at hn; dsimp only at hn
+    have hl : ∀ p ∈ l, p.1 ≠ a := fun p hp e => hn.1 (List.mem_map.2 ⟨p, hp, e⟩)
+    obtain ⟨s1, e1, h1⟩ := stepK E total s (a, t) (hc _ (.head _))
+    have hs : ∀ p ∈ l, s1.mu p.1 = s.mu p.1 := fun p hp => ((h1 p.1).2 (by intro q hq; cases List.mem_singleton.1 hq; exact (hl p hp).symm)).2.2.2
+    obtain ⟨s2, e2, h2⟩ := own_ok total l s1 hn.2 fun p hp k => hc p (.tail _ hp) ⟨k.1, (hs p hp) ▸ k.2⟩
+    refine ⟨s2, by rw [List.foldlM_cons, e1]; exact e2, fun x => ⟨fun t' ht => ?_, fun hk => ?_⟩⟩
+    · rcases List.mem_cons.1 ht with e | ht
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj e; obtain ⟨x1, x2, x3, x4⟩ := (h2 _).2 hl; rw [x1, x2, x3, x4]; exact (h1 _).1 _ (.head _)
+      · exact (h2 x).1 t' ht
+    · obtain ⟨x1, x2, x3, x4⟩ := (h2 x).2 fun p hp => hk p (.tail _ hp)
+      obtain ⟨y1, y2, y3, y4⟩ := (h1 x).2 (by intro q hq; cases List.mem_singleton.1 hq; exact hk _ (.head _))
+      exact ⟨x1.trans y1, x2.trans y2, x3.trans y3, x4.trans y4⟩
+theorem own_err (total : Bool) (l u : Ns) (p : PStr × Ob) (w : Ns) (s : K4) (e : l = u ++ p :: w) (hn : (l.map (·.1)).Nodup) (hu : ∀ q ∈ u, ¬ Clash E s q) (hp : Clash E s p) :
+    l.foldlM (ownStep E total) s = .error ("TypeError", cs "Cannot override mutable key " ++ E.sRep p.1 ++ cs " with read-only key") := by
+  subst e; rw [List.map_append, List.map_cons, List.nodup_append] at hn
+  obtain ⟨s', e', h'⟩ := own_ok E total u s hn.1 hu
+  have hm : s'.mu p.1 = true := by rw [((h' p.1).2 fun q hq k => hn.2.2 q.1 (List.mem_map.2 ⟨q, hq, rfl⟩) p.1 (by simp) k).2.2.2]; exact hp.2
+  rw [List.foldlM_append, e']; show (p :: w).foldlM (ownStep E total) s' = _
+  rw [List.foldlM_cons]
+  have : ownStep E total s' p = .error ("TypeError", cs "Cannot override mutable key " ++ E.sRep p.1 ++ cs " with read-only key") := by
+    unfold ownStep; dsimp only; rw [if_pos hp.1, if_pos (by split <;> exact hm)]; rfl
+  rw [this]; rfl
+/-- `_TypedDictMeta(...)`. A TypeError for a base that is neither a TypedDict nor Generic, then for `closed` (not None) with `extra_items`; the exceptions of the creation of the class, of the own annotations and of `_type_check` pass, in this order. Then the first own annotation that is read-only and of a name that a base has as mutable is a TypeError. Else the class: Generic is a base if a base is a subclass of it; `__orig_bases__` is assigned if it is not there; the own annotations are those of `_type_check`; and each name is in the four sets as `OwnIs` says after what the bases say. -/
+def TdIs (i : TDin) (r : R TD) : Prop :=
+  ((∃ b ∈ i.bases, b.isTD = false ∧ b.isG = false) → r = .error (TE "cannot inherit from both a TypedDict type and a non-TypedDict base class")) ∧ (¬ (∃ b ∈ i.bases, b.isTD = false ∧ b.isG = false) →
+  (i.closed ≠ none ∧ i.extra = true → r = .error ("TypeError", cs "Cannot combine closed=" ++ i.closed.getD [] ++ cs " and extra_items")) ∧ (¬ (i.closed ≠ none ∧ i.extra = true) →
+  After i.made r fun _ => After i.own r fun own => After (checkAll E i.module i.owner own) r fun l => ∀ s, (∀ k, Inherits i.bases k s) →
+    (∀ u p w, l = u ++ p :: w → (∀ q ∈ u, ¬ Clash E s q) → Clash E s p → r = .error ("TypeError", cs "Cannot override mutable key " ++ E.sRep p.1 ++ cs " with read-only key")) ∧
+    ((∀ p ∈ l, ¬ Clash E s p) → ∃ d, r = .ok d ∧ (d.generic = true ↔ ∃ b ∈ i.bases, b.gen = true) ∧ d.setOrig = !i.orig ∧ d.checked = l ∧ ∀ k, OwnIs E i.total s l k d.keys)))
+theorem k4_ext {s s' : K4} (h : ∀ k, s.req k = s'.req k ∧ s.opt k = s'.opt k ∧ s.ro k = s'.ro k ∧ s.mu k = s'.mu k) : s = s' := by
+  obtain ⟨a, b, c, d⟩ := s; obtain ⟨a', b', c', d'⟩ := s'; dsimp only at h
+  rw [show a = a' from funext fun k => (h k).1, show b = b' from funext fun k => (h k).2.1, show c = c' from funext fun k => (h k).2.2.1, show d = d' from funext fun k => (h k).2.2.2]
+theorem inherits_uniq {bs : List TB} {s s' : K4} (h : ∀ k, Inherits bs k s) (h' : ∀ k, Inherits bs k s') : s = s' :=
+  k4_ext fun k => ⟨Bool.eq_iff_iff.2 ((h k).1.trans (h' k).1.symm), Bool.eq_iff_iff.2 ((h k).2.1.trans (h' k).2.1.symm), Bool.eq_iff_iff.2 ((h k).2.2.1.trans (h' k).2.2.1.symm), Bool.eq_iff_iff.2 ((h k).2.2.2.trans (h' k).2.2.2.symm)⟩
+theorem own_uniq {total : Bool} {s a b : K4} {l : Ns} (h : ∀ k, OwnIs E total s l k a) (h' : ∀ k, OwnIs E total s l k b) : a = b := k4_ext fun k => by
+  by_cases hk : ∀ p ∈ l, p.1 ≠ k
+  · obtain ⟨x1, x2, x3, x4⟩ := (h k).2 hk; obtain ⟨y1, y2, y3, y4⟩ := (h' k).2 hk; exact ⟨x1.trans y1.symm, x2.trans y2.symm, x3.trans y3.symm, x4.trans y4.symm⟩
+  · obtain ⟨p, hp⟩ := Classical.not_forall.1 hk; obtain ⟨hm, e⟩ := Classical.not_imp.1 hp; have e := Classical.not_not.1 e; subst e
+    obtain ⟨x1, x2, x3, x4⟩ := (h p.1).1 p.2 hm; obtain ⟨y1, y2, y3, y4⟩ := (h' p.1).1 p.2 hm
+    exact ⟨Bool.eq_iff_iff.2 (x1.trans y1.symm), Bool.eq_iff_iff.2 (x2.trans y2.symm), Bool.eq_iff_iff.2 (x3.trans y3.symm), Bool.eq_iff_iff.2 (x4.trans y4.symm)⟩
+/-- The own annotations are a dict. -/
+def OwnDict (i : TDin) : Prop := ∀ l, i.own = .ok l → (l.map (·.1)).Nodup
+theorem firstClash (s : K4) : ∀ l : Ns, (∀ p ∈ l, ¬ Clash E s p) ∨ ∃ u p w, l = u ++ p :: w ∧ (∀ q ∈ u, ¬ Clash E s q) ∧ Clash E s p
+  | [] => .inl fun _ h => by cases h
+  | a :: l => by
+    by_cases h : Clash E s a
+    · exact .inr ⟨[], a, l, rfl, by simp, h⟩
+    · rcases firstClash s l with k | ⟨u, p, w, e, h1, h2⟩
+      · exact .inl (List.forall_mem_cons.2 ⟨h, k⟩)
+      · exact .inr ⟨a :: u, p, w, by rw [e]; rfl, List.forall_mem_cons.2 ⟨h, h1⟩, h2⟩
+theorem tdE (i : TDin) (hd : OwnDict i) (r : R TD) : TdIs E i r ↔ r = typedDict E i := by
+  unfold TdIs typedDict
+  have hb : (∃ b ∈ i.bases, b.isTD = false ∧ b.isG = false) ↔ (i.bases.any fun b => !b.isTD && !b.isG) = true := by simp
+  rw [hb]
+  refine iteC Iff.rfl (iteC Iff.rfl (afterC fun _ => ?_))
+  refine Iff.trans (and_congr_right fun _ => forall_congr' fun own => imp_congr_right fun ho => ?_) (after_iff _ _ _)
+  refine Iff.trans (and_congr_right fun _ => forall_congr' fun l => imp_congr_right fun hl => ?_) (after_iff _ _ _)
+  have hn : (l.map (·.1)).Nodup := by
+    have : l.map (·.1) = own.map (·.1) := map_keys (fun x => typeCheck E x { msg := tdMsg, module := i.module, owner := i.owner }) own l hl
+    rw [this]; exact hd own ho
+  refine Iff.trans (b := ∀ s, s = i.bases.foldl baseStep {} → _) (forall_congr' fun s => imp_congr_left ⟨fun h => inherits_uniq h fun k => inherits k _, fun h => h ▸ fun k => inherits k _⟩) ?_
+  rw [forall_eq]
+  have hg : ∀ d : TD, ((d.generic = true ↔ ∃ b ∈ i.bases, b.gen = true)) ↔ d.generic = i.bases.any (·.gen) := fun d => ⟨fun h => Bool.eq_iff_iff.2 (h.trans List.any_eq_true.symm), fun h => by rw [h]; exact List.any_eq_true⟩
+  rcases firstClash E (i.bases.foldl baseStep {}) l with h | ⟨u, p, w, e, h1, h2⟩
+  · obtain ⟨s', e', h'⟩ := own_ok E i.total l _ hn h
+    rw [e']; constructor
+    · intro k; obtain ⟨⟨a, b, c, d⟩, rfl, k1, k2, k3, k4⟩ := k.2 h; rw [hg] at k1; dsimp only at k1 k2 k3 k4; subst k1 k2 k3; rw [own_uniq E k4 h']; rfl
+    · rintro rfl; exact ⟨fun u p w e k1 k2 => absurd k2 (h p (by rw [e]; simp)), fun _ => ⟨_, rfl, (hg _).2 rfl, rfl, rfl, h'⟩⟩
+  · rw [own_err E i.total l u p w _ e hn h1 h2]; constructor
+    · intro k; exact k.1 u p w e h1 h2
+    · rintro rfl; refine ⟨fun u' p' w' e' k1 k2 => ?_, fun k => absurd h2 (k p (by rw [e]; simp))⟩
+      have := own_err E i.total l u' p' w' _ e' hn k1 k2; rw [own_err E i.total l u p w _ e hn h1 h2] at this; injection this with this; show Except.error _ = _; rw [this]
+/-- The `__annotate__` of the class for a format: one dict of the annotations of the bases, in their order, and the own ones after them; the first exception passes. The own ones: what the own function gives, each through `_type_check` unless the format is STRING; without such a function the texts for STRING, the checked ones for VALUE and FORWARDREF, and a NotImplementedError for any other. -/
+def TaIs (i : TA × Nat) (r : R Ns) : Prop := After (i.1.bases.mapM id) r fun l => ∀ o, ((∀ f, i.1.own = some f → After f o fun a => (i.2 ≠ 4 → o = checkAll E i.1.module none a) ∧ (¬ i.2 ≠ 4 → o = .ok a)) ∧
+    (i.1.own = none → (i.2 = 4 → o = i.1.texts) ∧ (¬ i.2 = 4 → (i.2 = 3 ∨ i.2 = 1 → o = .ok i.1.checked) ∧ (¬ (i.2 = 3 ∨ i.2 = 1) → o = .error ("NotImplementedError", cs (toString i.2)))))) → After o r fun o => ∀ d, DictOf (l.flatten ++ o) d → r = .ok d
+theorem taE : OnlyP (TaIs E) (fun i => tdAnnotate E i.1 i.2) := by
+  rintro ⟨i, f⟩ r; unfold TaIs tdAnnotate; dsimp only
+  have ho : OnlyP (fun (_ : Unit) o => (∀ g, i.own = some g → After g o fun a => (f ≠ 4 → o = checkAll E i.module none a) ∧ (¬ f ≠ 4 → o = .ok a)) ∧
+    (i.own = none → (f = 4 → o = i.texts) ∧ (¬ f = 4 → (f = 3 ∨ f = 1 → o = .ok i.checked) ∧ (¬ (f = 3 ∨ f = 1) → o = .error ("NotImplementedError", cs (toString f)))))) (fun _ => ownAnnos E i f) := by
+    intro _ o; unfold ownAnnos; cases i.own with
+    | none => simp only [reduceCtorEq, false_implies, implies_true, true_and, true_implies]; exact iteC Iff.rfl (iteE ..)
+    | some g => simp only [Option.some.injEq, forall_eq', reduceCtorEq, false_implies, and_true]; exact afterC fun a => iteC Iff.rfl Iff.rfl
+  refine afterC fun l => (viaE ho () (fun o => After o r _)).trans (afterC fun o => ?_)
+  have hf : ∀ (l : List Ns) (h : Ns), l.foldl upd h = upd h l.flatten := by
+    intro l; induction l with
+    | nil => intro h; rfl
+    | cons a l ih => intro h; rw [List.foldl_cons, ih, List.flatten_cons, upd_app]
+  simp only [dictE, forall_eq, upd_app, hf]; rfl
+
+/-! ### The assertion, the functional form, and what is wrong -/
+
+/-- `assert required_keys.isdisjoint(optional_keys)`, :3267-3270, never fails. -/
+theorem assert_holds (i : TDin) (d : TD) (h : typedDict E i = .ok d) (k : PStr) : ¬ (d.keys.req k = true ∧ d.keys.opt k = true) := by
+  have hb : ∀ (bs : List TB) (s : K4), (∀ k, ¬ (s.req k = true ∧ s.opt k = true)) → ∀ k, ¬ ((bs.foldl baseStep s).req k = true ∧ (bs.foldl baseStep s).opt k = true) := by
+    intro bs; induction bs with
+    | nil => intro s h; exact h
+    | cons b bs ih =>
+      intro s h; refine ih _ fun k => ?_
+      have := h k; show ¬ (((_ || _) && !_) = true ∧ ((_ && !_) || _) = true)
+      revert this; cases s.req k <;> cases s.opt k <;> cases b.keys.req k <;> cases b.keys.opt k <;> simp
+  have ho : ∀ (l : Ns) (s s' : K4), l.foldlM (ownStep E i.total) s = .ok s' → (∀ k, ¬ (s.req k = true ∧ s.opt k = true)) → ∀ k, ¬ (s'.req k = true ∧ s'.opt k = true) := by
+    intro l; induction l with
+    | nil => intro s s' e h; cases e; exact h
+    | cons p l ih =>
+      intro s s' e h; rw [List.foldlM_cons] at e
+      cases hs : ownStep E i.total s p with
+      | error x => rw [hs] at e; cases e
+      | ok t =>
+        rw [hs] at e; refine ih t s' e fun k => ?_
+        have hk := h k
+        have ht : (t.req = add s.req p.1 ∧ t.opt = drop s.opt p.1) ∨ (t.opt = add s.opt p.1 ∧ t.req = drop s.req p.1) := by
+          unfold ownStep at hs; dsimp only at hs
+          cases hr : isReq E i.total p.2 <;> rw [hr] at hs <;> simp only [Bool.false_eq_true, if_false, if_true] at hs <;> split at hs
+          · split at hs <;> cases hs; exact .inr ⟨rfl, rfl⟩
+          · cases hs; exact .inr ⟨rfl, rfl⟩
+          · split at hs <;> cases hs; exact .inl ⟨rfl, rfl⟩
+          · cases hs; exact .inl ⟨rfl, rfl⟩
+        rcases ht with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rw [h1, h2] <;> by_cases e : k = p.1 <;> simp [add, drop, e] <;> simpa [e] using hk
+  unfold typedDict at h; split at h
+  · cases h
+  split at h
+  · cases h
+  cases h1 : i.made with
+  | error e => rw [h1] at h; cases h
+  | ok _ => rw [h1] at h; cases h2 : i.own with
+    | error e => rw [h2] at h; cases h
+    | ok own => rw [h2] at h; cases h3 : checkAll E i.module i.owner own with
+      | error e => simp only [bind, Except.bind, h3] at h; cases h
+      | ok l => cases h4 : l.foldlM (ownStep E i.total) (i.bases.foldl baseStep {}) with
+        | error e => simp only [bind, Except.bind, h3, h4] at h; cases h
+        | ok s => simp only [bind, Except.bind, h3, h4] at h; cases h; exact ho l _ s h4 (hb _ _ (by simp)) k
+/-- `TypedDict(name, fields, ...)`: the metaclass is called with no bases, `dict(fields)` as the annotations, the module of the caller if it is not None, and the name and the options as they are; `__orig_bases__` is `(TypedDict,)`. The exceptions of `dict(fields)`, of `_caller` and of the metaclass pass. -/
+def TdCallIs : Prop := ∀ (α γ : Type) (td : Ob) (new : γ → List Ob → Ns → Option PStr → R α) (o : γ) (f : R Ns) (c : R (Option PStr)) (r : R (α × List Ob)), (After f r fun f => After c r fun m => After (new o [] f m) r fun x => r = .ok (x, [td])) ↔ r = typedDictCall td new o f c
+theorem tdCallIs : TdCallIs := fun _ _ _ _ _ _ _ _ => afterC fun _ => afterC fun _ => after_iff _ _ _
+/-- What a name is in the result. -/
+def seen (k : PStr) (r : R TD) : R (List Bool × Ns) := r.map fun d => ([d.generic, d.setOrig, d.keys.req k, d.keys.opt k, d.keys.ro k, d.keys.mu k], d.checked)
+theorem notTd {g : TDin → R TD} (i : TDin) (hd : OwnDict i) (k : PStr) (h : seen k (g i) ≠ seen k (typedDict E i)) : ¬ ∀ i, OwnDict i → TdIs E i (g i) := fun x => h (by rw [(tdE E i hd _).1 (x i hd)])
+def one (a : String) : PStr → Bool := fun k => k = cs a
+def bTD (k : K4) : TB := ⟨true, false, false, k⟩
+def td0 (bs : List TB) (l : Ns) : TDin := ⟨bs, none, false, true, false, .ok (), .ok l, none, none⟩
+theorem td0_dict (bs v) : OwnDict (td0 bs [(cs "a", v)]) := fun l e => by cases e; simp
+theorem td0_nil (bs) : OwnDict (td0 bs []) := fun l e => by cases e; simp
+def fo (n : String) (a : Ob) : Ob := .gen .plain (.form n) [a] none true
+/-- Wrong for the qualifiers: only the outermost; Annotated ends the list; the argument of any alias. For the class: any base; `closed` with `extra_items`; `total` not used; the bases do not count; the first base decides; no TypeError for a mutable key; Generic never a base. For `__annotate__`: only the own ones; the own ones first; each one checked. For the call: the class itself as a base; no module; other `__orig_bases__`. For issubclass: an answer. -/
+def TdWrong : Prop :=
+  (¬ OnlyP (Quals E0) (fun t => (quals E0 t).take 1) ∧ ¬ OnlyP (Quals E0) (fun t => match t with | .ann _ _ => [] | t => quals E0 t) ∧ ¬ OnlyP (Quals E0) (fun t => quals E0 (match t with | .gen _ _ [a] _ _ => a | t => t))) ∧
+  (let N := fun (g : TDin → R TD) => ¬ ∀ i, OwnDict i → TdIs E0 i (g i); let f := typedDict E0; N (fun i => f { i with bases := i.bases.map fun b => { b with isTD := true } }) ∧ N (fun i => f { i with extra := false }) ∧ N (fun i => f { i with total := true }) ∧
+    N (fun i => f { i with bases := [] }) ∧ N (fun i => f { i with bases := i.bases.reverse }) ∧ N (fun i => f { i with bases := i.bases.map fun b => { b with keys := { b.keys with mu := fun _ => false } } }) ∧ N (fun i => (f i).map fun d => { d with generic := false })) ∧
+  (let S := TaIs E0; ¬ OnlyP S (fun i => ownAnnos E0 i.1 i.2) ∧ ¬ OnlyP S (fun i => do let o ← ownAnnos E0 i.1 i.2; pure ((← i.1.bases.mapM id).foldl upd o)) ∧ ¬ OnlyP S (fun i => do checkAll E0 i.1.module none (← tdAnnotate E0 i.1 i.2))) ∧
+  (let new := fun (_ : Unit) (b : List Ob) (_ : Ns) (m : Option PStr) => (.ok (.tup b, m) : R (Ob × Option PStr)); let C := fun (g : Ob → R Ns → R (Option PStr) → R ((Ob × Option PStr) × List Ob)) => ¬ ∀ td f c, g td f c = typedDictCall td new () f c;
+    C (fun td f c => do pure (← new () [td] (← f) (← c), [td])) ∧ C (fun td f c => do let _ ← c; pure (← new () [] (← f) none, [td])) ∧ C (fun _ f c => do pure (← new () [] (← f) (← c), []))) ∧
+  ¬ (∀ a b, tdSub a b = .ok false)
+theorem tdWrong : TdWrong :=
+  ⟨⟨notOnlyP (qualsE E0) (fo "Required" (fo "ReadOnly" intT)) (by decide +kernel), notOnlyP (qualsE E0) (.ann (fo "ReadOnly" intT) [intT]) (by decide +kernel), notOnlyP (qualsE E0) (fo "ReadOnly" intT) (by decide +kernel)⟩,
+   ⟨notTd E0 (td0 [⟨false, false, false, {}⟩] []) (td0_nil _) [] (by decide +kernel), notTd E0 { td0 [] [] with closed := some [], extra := true } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 { td0 [] [(cs "a", intT)] with total := false } (fun l e => by cases e; simp) (cs "a") (by decide +kernel),
+    notTd E0 (td0 [bTD { req := one "a" }] []) (td0_nil _) (cs "a") (by decide +kernel), notTd E0 (td0 [bTD { req := one "a" }, bTD { opt := one "a" }] []) (td0_nil _) (cs "a") (by decide +kernel), notTd E0 (td0 [bTD { mu := one "a" }] [(cs "a", fo "ReadOnly" intT)]) (td0_dict _ _) (cs "a") (by decide +kernel), notTd E0 (td0 [⟨false, true, true, {}⟩] []) (td0_nil _) [] (by decide +kernel)⟩,
+   ⟨notOnlyP (taE E0) (⟨[.ok [(cs "a", intT)]], none, .ok [], [], none⟩, 1) (by decide +kernel), notOnlyP (taE E0) (⟨[.ok [(cs "a", intT)]], none, .ok [], [(cs "a", strT)], none⟩, 1) (by decide +kernel), notOnlyP (taE E0) (⟨[.ok [(cs "a", .none)]], none, .ok [], [], none⟩, 1) (by decide +kernel)⟩,
+   ⟨fun h => absurd (h intT (.ok []) (.ok none)) (by decide +kernel), fun h => absurd (h intT (.ok []) (.ok (some []))) (by decide +kernel), fun h => absurd (h intT (.ok []) (.ok none)) (by decide +kernel)⟩,
+   fun h => absurd (h intT intT) (by decide +kernel)⟩
+def TdRow : Prop := (∀ E : Env, OnlyP (Quals E) (quals E) ∧ (∀ i, OwnDict i → ∀ r, TdIs E i r ↔ r = typedDict E i) ∧ (∀ i d, typedDict E i = .ok d → ∀ k, ¬ (d.keys.req k = true ∧ d.keys.opt k = true)) ∧ OnlyP (TaIs E) (fun i => tdAnnotate E i.1 i.2)) ∧ TdCallIs ∧
+  (∀ a b, tdSub a b = .error (TE "TypedDict does not support instance and class checks")) ∧ TdWrong
+theorem tdRow_proven : TdRow := ⟨fun E => ⟨qualsE E, tdE E, assert_holds E, taE E⟩, tdCallIs, fun _ _ => rfl, tdWrong⟩
+/-- No name is read-only and mutable, if this is so for each base. -/
+def ReadOnlyOrMutable : Prop := ∀ (E : Env) (i : TDin) (d : TD), (∀ b ∈ i.bases, ∀ k, ¬ (b.keys.ro k = true ∧ b.keys.mu k = true)) → typedDict E i = .ok d → ∀ k, ¬ (d.keys.ro k = true ∧ d.keys.mu k = true)
+/-- One base with `a: ReadOnly[int]`, the other with `a: int`. -/
+theorem readOnlyOrMutable_refuted : ¬ ReadOnlyOrMutable := fun h => by
+  refine h E0 (td0 [bTD { ro := one "a" }, bTD { mu := one "a" }] []) _ ?_ rfl (cs "a") (by decide +kernel)
+  intro b hb k; simp only [td0, List.mem_cons, List.not_mem_nil, or_false] at hb; rcases hb with rfl | rfl <;> simp [bTD]
+end PyLean.CoreLibs.TypingMod

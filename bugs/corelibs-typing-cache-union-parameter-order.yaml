@@ -33,7 +33,7 @@ cause: |
 possible_fix: |
   Do not use a cached alias whose __args__ are equal but have another order of type parameters, for example with __parameters__ of the arguments in the key.
 duplicates:
-  issues: [python/cpython#86483 (documentation of the order of get_args; not the substitution), python/cpython#112618 (another effect of the same cache on metadata)]
+  issues: ["python/cpython#86483 (documentation of the order of get_args; not the substitution), python/cpython#112618 (another effect of the same cache on metadata)"]
   queries: ["gh search issues --include-prs, open and closed: typing cache Union order type variables", "gh search issues --include-prs, open and closed: _tp_cache Union equal wrong alias", "gh search issues --include-prs, open and closed: typing lru_cache Union order substitution", "gh search issues --include-prs, open and closed: get_args Union order caching", "gh search issues --include-prs, open and closed: typing generic alias cache TypeVar order", "bugforge README: no entry for typing"]
 lean:
   property: PyLean.CoreLibs.TypingMod.CacheOrder

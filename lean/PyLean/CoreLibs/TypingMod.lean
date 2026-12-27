@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.CoreLibs.TypingMod.Rows19
+import PyLean.CoreLibs.TypingMod.Rows20
 
 /-! Lib/typing.py, CPython 3.15.2: what is stated and proven about it. The models are in TypingMod/, the difftests difftest/corelibs_typing_diff.py and corelibs_typing2_diff.py. -/
 
@@ -244,6 +244,16 @@ def entries : List PyLean.Registry.Entry := [
     statement := "_proto_hook: NotImplemented for a class without its own true _is_protocol; else for each member the first class of the MRO of the other class that has it in __dict__ (or, if the other class is a protocol, in its annotations) decides; NotImplemented for a member that is None there or in no class; True if all are found; an exception of the annotations passes. __init_subclass__: what is assigned to _is_protocol, to the mark of an inherited runtime protocol, to __subclasshook__ and to __init__, for all cases. runtime_checkable: a TypeError for a class that is no protocol, and nothing is assigned; else _is_runtime_protocol is True, an existing mark becomes False, and __non_callable_proto_members__ has the members that are not callable; an Exception of a member is a TypeError with its name, any other passes, and the members before it stay in the set. Wrong functions (13) are refuted."
     source := "Lib/typing.py:2123-2149, 2189-2207, 2324-2366", status := .proven
     prop := ``HookRow, thm := some ``hookRow_proven, notes := limits ++ " What is read of the classes is given; the assignments do not fail. runtime_checkable is stated for a class; issubclass refuses any other argument. The difftest checks that nothing else is assigned and that the class itself is given back." },
+  { id := "typing-typeddict", pyFile := "Lib/typing.py"
+    pyFns := ["_get_typeddict_qualifiers", "_TypedDictMeta.__new__", "_TypedDictMeta.__subclasscheck__", "TypedDict"]
+    statement := "The qualifiers of an annotation: Annotated is passed through, Required, NotRequired and ReadOnly each give one and are passed through, anything else ends the list. The class: a TypeError for a base that is neither a TypedDict nor Generic, then for closed (not None) with extra_items; the exceptions of the creation, of the own annotations and of _type_check pass. For each name: it is required or optional as the last base with it says, unless there is an own annotation, which decides by Required, NotRequired or else total; read-only or mutable if any base has it so, unless there is an own annotation, which decides by ReadOnly; the first own annotation that is read-only for a name that a base has as mutable is a TypeError. No name is required and optional, so the assertion never fails. Generic is a base if a base is a subclass of it. The new __annotate__ gives, for each format, one dict of the annotations of the bases and then the own ones. TypedDict(...) calls the metaclass without bases with dict(fields), the module of the caller and the options as they are, and __orig_bases__ is (TypedDict,). issubclass is a TypeError. Wrong functions (17) are refuted."
+    source := "Lib/typing.py:3154-3173, 3177-3305, 3309-3311, 3316-3407", status := .proven
+    prop := ``TdRow, thm := some ``tdRow_proven, notes := limits ++ " type.__new__, annotationlib and _caller are given by their outcomes. total is its truth. The own annotations are a dict. That __total__, __closed__ and __extra_items__ are the arguments, that the sets are frozensets, and the bases are checked by the difftest. A class body that itself defines a name __annotate__ hides the one that is made here; the test has the own function as the compiler stores it." },
+  { id := "typing-typeddict-readonly", pyFile := "Lib/typing.py"
+    pyFns := ["_TypedDictMeta.__new__"]
+    statement := "No key is in __readonly_keys__ and in __mutable_keys__, if this is so for each base. False: one base with a: ReadOnly[int] and one with a: int. This is the finding of python/cpython#164246."
+    source := "Lib/typing.py:3228-3238", status := .refuted
+    prop := ``ReadOnlyOrMutable, thm := some ``readOnlyOrMutable_refuted, bug := some "corelibs-typing-typeddict-readonly-and-mutable", notes := limits },
   { id := "typing-union-old-name", pyFile := "Lib/typing.py"
     pyFns := ["_UnionGenericAliasMeta.__instancecheck__", "_UnionGenericAliasMeta.__subclasscheck__", "_UnionGenericAliasMeta.__eq__", "_UnionGenericAliasMeta.__hash__", "_UnionGenericAlias.__new__"]
     statement := "Each of these but the hash first calls warnings._deprecated('_UnionGenericAlias', remove=(3, 17)), whose exception passes. Then: isinstance and issubclass are those of Union; == is True for the class itself and for Union and NotImplemented for all else; a call gives Union[parameters]. The hash is that of Union. 13 wrong functions are refuted."

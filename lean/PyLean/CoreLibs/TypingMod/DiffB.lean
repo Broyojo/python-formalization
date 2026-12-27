@@ -2,6 +2,7 @@ import PyLean.CoreLibs.TypingMod.Rows14
 import PyLean.CoreLibs.TypingMod.Simple
 import PyLean.CoreLibs.TypingMod.Hints
 import PyLean.CoreLibs.TypingMod.Proto
+import PyLean.CoreLibs.TypingMod.TDict
 import PyLean.CoreLibs.TypingMod.Diff
 
 /-! Difftest of the short methods and functions of TypingMod, difftest/corelibs_typing2_diff.py. -/
@@ -187,5 +188,26 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
         return .mk (← nat (← field j "i")) kind (← opt strJ (← field j "q")) (← strJ (← field j "n")) (← opt strJ (← field j "m")) (← setJ (← field j "set")) (← list (nt n) (← field j "l"))
     let r := noTypeCheck (← nt 9 (← field a "t"))
     return okJ (arr [arr ((r.1.mergeSort (· ≤ ·)).map fun (i : Nat) => (i : Json)), oJ (fun (e : Er) => arr [e.1, sJ e.2]) r.2])
+  | "tdnew" => do
+    let E ← envJ (← field j "env")
+    let ps (j : Json) (k : String) : D (List PStr) := do list strJ (← field j k)
+    let bs ← list (fun j => do
+      let b (k : String) := do bool (← field j k)
+      let r ← ps j "req"; let p ← ps j "opt"; let q ← ps j "ro"; let m ← ps j "mu"
+      return ({ isTD := ← b "isTD", isG := ← b "isG", gen := ← b "gen", keys := { req := r.contains, opt := p.contains, ro := q.contains, mu := m.contains } } : TB)) (← field a "bases")
+    let md ← so "module"
+    let i : TDin := { bases := bs, closed := ← so "closed", extra := ← b "extra", total := ← b "total", orig := ← b "orig", made := ← unitOr (← field a "made"), own := ← outJ kwJ (← field a "own"), module := md, owner := some 4 }
+    let names ← ps a "names"
+    let fs ← list (fun j => do
+      return ((← nat (← field j "fmt")), (← list (outJ kwJ) (← field j "bases")), (← opt (outJ kwJ) (← field j "own")), (← outJ kwJ (← field j "texts")))) (← field a "fs")
+    let sel (f : PStr → Bool) : Json := arr ((names.filter f).map sJ)
+    return res (fun (d : TD) => arr [d.generic, d.setOrig, sel d.keys.req, sel d.keys.opt, sel d.keys.ro, sel d.keys.mu, arr (fs.map fun (f, bs, own, t) => res kwE (tdAnnotate E { bases := bs, own := own, texts := t, checked := d.checked, module := md } f))]) (typedDict E i)
+  | "tdquals" => do let E ← envJ (← field j "env"); return okJ (arr ((quals E (← o "x")).map fun (s : String) => (s : Json)))
+  | "tdsub" => return res (fun b => b) (tdSub .none .none)
+  | "tdcall" => do
+    let r := typedDictCall .none (fun (_ : Unit) b f m => (.ok (b.length, f, m) : R (Nat × Ns × Option PStr))) () (← outJ kwJ (← field a "fields")) (← outJ (opt strJ) (← field a "caller"))
+    let e ← outJ (fun _ => return ()) (← field a "new")
+    let r : R ((Nat × Ns × Option PStr) × List Ob) := match e, r with | .error e, .ok _ => .error e | _, r => r
+    return res (fun p => arr [(p.1.1 : Json), kwE p.1.2.1, oJ sJ p.1.2.2]) r
   | _ => protoD (do envJ (← field j "env")) fn a
 end PyLean.CoreLibs.TypingMod.Diff

@@ -36,7 +36,7 @@ cause: |
 possible_fix: |
   Drop '- left' from line 1126: plen - right - typevartuple_index - 1. PyLean.CoreLibs.TypingMod.PrepFullPart says for which calls the number is right today.
 duplicates:
-  issues: [python/cpython#91162 (the design of the substitution, closed; not this)]
+  issues: ["python/cpython#91162 (the design of the substitution, closed; not this)"]
   queries: ["gh search issues --include-prs, open and closed: TypeVarTuple too few arguments unpacked tuple", "gh search issues --include-prs, open and closed: _typevartuple_prepare_subst", "gh search issues --include-prs, open and closed: TypeVarTuple unbounded tuple substitution", "bugforge README: no entry for typing"]
 lean:
   property: PyLean.CoreLibs.TypingMod.PrepFull
