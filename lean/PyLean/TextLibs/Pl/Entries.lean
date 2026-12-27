@@ -172,6 +172,20 @@ def OtherSystem : Prop := ∀ (U O : Type) (W : World U O),
 theorem otherSystem_proven : OtherSystem := fun _ _ W => ⟨unsupported_only W ".owner()", unsupported_only W ".group()", unsupported_only W ".readlink()", unsupported_only W ".symlink_to()", unsupported_only W ".hardlink_to()", wrongSystem_only W, wrongSystem_only W⟩
 def LawMkdir : Prop := Mk.Law mkdir ∧ Mk.Fails mkdir
 theorem lawMkdir_proven : LawMkdir := ⟨Mk.law_proven, Mk.fails_proven⟩
+def LawRound : Prop := Text.LawRound Text.show_
+theorem lawRound_proven : LawRound := Text.lawRound_proven
+def LawKept : Prop := Text.LawKept Text.parentOf Text.withName
+theorem lawKept_proven : LawKept := Text.lawKept_proven
+def LawParent : Prop := Text.LawParent Text.parentOf Text.nameOf
+theorem lawParent_proven : LawParent := Text.lawParent_proven
+def LawParts : Prop := Text.LawParts Text.partsOf
+theorem lawParts_proven : LawParts := Text.lawParts_proven
+def LawSuffix : Prop := Text.LawSuffix Text.withSuffix
+theorem lawSuffix_proven : LawSuffix := Text.lawSuffix_proven
+def LawOrder : Prop := Text.LawOrder Text.key
+theorem lawOrder_proven : LawOrder := Text.lawOrder_proven
+def LawRelative : Prop := Text.LawRelative Text.relativeTo
+theorem lawRelative_proven : LawRelative := Text.lawRelative_proven
 end Pl.Rows
 
 def plScope : String := "TextLibs/Pl/Pure.lean, Info.lean and Outer.lean mirror the file, and PureSpec.lean, Info.lean and OuterSpec.lean have the statements. What a body calls (os, os.path, io, glob, shutil, stat, the parser, methods of paths that a subclass can have, attributes, truth, str() and operators of objects) is a step, named by its source text: each gives any object or raises any object, and may change everything outside; so both flavours and subclasses are in it. The wrong functions, bodies with a step left out, changed or in another place, are refuted in WrongPure.lean, WrongPure2.lean, WrongInfo.lean, WrongOuter.lean and WrongOuter2.lean. Limits: a loop that goes on for ever has no outcome; a list that a body goes through is read at once, so a change of it during the loop is not seen; the consumer of a generator is a step that can raise into it; errno is an int, with the numbers of Linux; `with` is for files whose __exit__ gives something false; a comparison whose value is only a condition gives a bool; the names of keyword arguments are texts; `slice.indices` gives three ints. Difftest: difftest/textlibs_pathlib.py runs the code of the functions with every step recorded. "
@@ -250,37 +264,37 @@ def plEntries : List Entry := [
   { id := "pl-law-round", pyFile := "Lib/pathlib/__init__.py", pyFns := ["PurePath.__str__", "PurePath._format_parsed_parts", "PurePath._parse_path", "PurePath.drive", "PurePath.root", "PurePath._tail"]
     statement := "For every text and both flavours: the path made of str(p) has the same drive, root and names as p, so str(PurePath(str(p))) is str(p), and two paths with the same text have the same drive, root and names."
     source := "invariant: str(p) names p; Lib/pathlib/__init__.py:251-259, 265-270, 285-301, 345-368", status := .proven
-    prop := ``Pl.Text.LawRound, thm := some ``Pl.Text.lawRound_proven
+    prop := ``Pl.Rows.LawRound, thm := some ``Pl.Rows.lawRound_proven
     notes := plText ++ "On Windows it is proved from the shapes of ntpath.splitroot (PathNtExt.lean): drives, UNC shares with and without a root, device paths, and './' before a name such as 'c:x'. Wrong functions: round_wrong1 (no './'), round_wrong2 (no root), round_wrong3 (names in the other order). Direct test: law pl-text of difftest/textlibs_laws.py." },
   { id := "pl-law-kept", pyFile := "Lib/pathlib/__init__.py", pyFns := ["PurePath.parent", "PurePath.with_name", "PurePath._from_parsed_parts", "PurePath._format_parsed_parts", "PurePath._parse_path"]
     statement := "For every path of both flavours: parent and with_name(n), which keep the drive, the root and the names that they compute without reading their own text, give what a new path of that text has. with_name works just if p has a name and n is not empty, not '.', and has no separator in it; then the name is n and the parent is that of p."
     source := "invariant: the kept slots agree with the text; Lib/pathlib/__init__.py:272-277, 385-392, 409-418", status := .proven
-    prop := ``Pl.Text.LawKept, thm := some ``Pl.Text.lawKept_proven
+    prop := ``Pl.Rows.LawKept, thm := some ``Pl.Rows.lawKept_proven
     notes := plText ++ "Wrong functions: kept_wrong1 (the old suffix stays), kept_wrong2 (no check of the name), kept_wrong3 (a path without names), kept_wrong4 (the parent keeps all names). Direct test: law pl-text." },
   { id := "pl-law-parent", pyFile := "Lib/pathlib/__init__.py", pyFns := ["PurePath.parent", "PurePath.name", "PurePath.joinpath"]
     statement := "For every POSIX path with a name: name has no slash in it, and p.parent / p.name is p."
     source := "Doc/library/pathlib.rst (PurePath.parent, PurePath.name); Lib/pathlib/__init__.py:385-392, 402-407, 167-173", status := .proven
-    prop := ``Pl.Text.LawParent, thm := some ``Pl.Text.lawParent_proven
+    prop := ``Pl.Rows.LawParent, thm := some ``Pl.Rows.lawParent_proven
     notes := plText ++ "For Windows it is false, see pl-windows-parent. joinpath is posixpath.join of the two texts, read again. Wrong functions: parent_wrong1 (no root), parent_wrong2 (the path itself), parent_wrong3 (the stem as the name), parent_wrong4 (all names as the name). Direct test: law pl-posix." },
   { id := "pl-law-parts", pyFile := "Lib/pathlib/__init__.py", pyFns := ["PurePath.parts", "PurePath.anchor"]
     statement := "Two POSIX paths with the same parts are the same path."
     source := "Doc/library/pathlib.rst (PurePath.parts); Lib/pathlib/__init__.py:371-382", status := .proven
-    prop := ``Pl.Text.LawParts, thm := some ``Pl.Text.lawParts_proven
+    prop := ``Pl.Rows.LawParts, thm := some ``Pl.Rows.lawParts_proven
     notes := plText ++ "For Windows it is false, see pl-windows-parts. Wrong functions: parts_wrong1 (no root), parts_wrong2 ('//' as '/'), parts_wrong3 (root and name only). Direct test: law pl-posix, also PurePosixPath(*p.parts) == p." },
   { id := "pl-law-suffix", pyFile := "Lib/pathlib/__init__.py", pyFns := ["PurePath.with_suffix", "PurePath.stem", "PurePath.suffix"]
     statement := "For every name stem and suffix together are the name. For a POSIX path whose stem has a character that is not a dot, and a new suffix of '.' and a text without dots and slashes: with_suffix works, the suffix of the result is the new one, and its stem and parent are those of p."
     source := "Doc/library/pathlib.rst (PurePath.with_suffix); Lib/pathlib/__init__.py:431-468", status := .proven
-    prop := ``Pl.Text.LawSuffix, thm := some ``Pl.Text.lawSuffix_proven
+    prop := ``Pl.Rows.LawSuffix, thm := some ``Pl.Rows.lawSuffix_proven
     notes := plText ++ "The assumption on the stem is needed: see pl-suffix-dots. A new suffix with more than one dot, such as '.tar.gz', is outside: its last part is the suffix then. The first part is for both flavours, the second for POSIX. Wrong functions: suffix_wrong1 (after the old one), suffix_wrong2 (no stem), suffix_wrong3 (no dot). Direct test: law pl-posix." },
   { id := "pl-law-order", pyFile := "Lib/pathlib/__init__.py", pyFns := ["PurePath.__eq__", "PurePath.__lt__", "PurePath._parts_normcase", "PurePath._str_normcase"]
     statement := "For all POSIX paths p and q: what == compares is the same just if they have the same root and names, and just one of p < q, p == q and q < p holds."
     source := "invariant: a total order that agrees with ==; Lib/pathlib/__init__.py:199-208, 217-234", status := .proven
-    prop := ``Pl.Text.LawOrder, thm := some ``Pl.Text.lawOrder_proven
+    prop := ``Pl.Rows.LawOrder, thm := some ``Pl.Rows.lawOrder_proven
     notes := plText ++ "The hash is that of the text that == compares, so equal paths have the same hash (pl-compare); Windows, where the text is in lower case, is not in the law. Wrong functions: order_wrong1 (no root), order_wrong2 (the name only), order_wrong3 (upper case). Direct test: law pl-posix, with <=, >, >= and the hash." },
   { id := "pl-law-relative", pyFile := "Lib/pathlib/__init__.py", pyFns := ["PurePath.relative_to", "PurePath.is_relative_to", "PurePath.joinpath"]
     statement := "For all POSIX paths p and q: p.relative_to(q) works just if both have the same root and the names of q are the first names of p; the result has the other names and no root, and q.joinpath(p.relative_to(q)) is p."
     source := "Doc/library/pathlib.rst (PurePath.relative_to); Lib/pathlib/__init__.py:479-509", status := .proven
-    prop := ``Pl.Text.LawRelative, thm := some ``Pl.Text.lawRelative_proven
+    prop := ``Pl.Rows.LawRelative, thm := some ``Pl.Rows.lawRelative_proven
     notes := plText ++ "walk_up is False; with it only the steps are stated (pl-relate). Wrong functions: relative_wrong1 (the text of q begins that of p), relative_wrong2 (not to itself), relative_wrong3 (the root is not compared). Direct test: law pl-posix." },
   { id := "pl-law-mkdir", pyFile := "Lib/pathlib/__init__.py", pyFns := ["Path.mkdir"]
     statement := "On the file system of Fs/Kernel.lean, for a path whose first names lead to a directory D in which the next name, m, is not there: mkdir(parents=True) ends without an exception, whatever exist_ok and the modes are, and m and each directory after it on the path are there then; every other path has what it had, and the contents of the files and the descriptors are as they were. With parents=False, and more than one name missing: FileNotFoundError and no change. If os.mkdir fails with any other error, as where something is at the path or a file is in the way: no change, and no exception just if exist_ok is true and the path leads to a directory; else that error."
