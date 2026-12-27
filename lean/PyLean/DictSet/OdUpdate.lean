@@ -93,6 +93,17 @@ structure OW (σ O N K : Type) where
   /-- `Py_BEGIN_CRITICAL_SECTION2(a, b)` and `Py_END_CRITICAL_SECTION2()`. -/
   enter2 : O → O → σ → σ
   leave2 : σ → σ
+  /-- `PyObject_GC_New` of an iterator and of a view: a `MemoryError`, or nothing; `Py_TYPE(o)->tp_name`. -/
+  gcNew : JM σ O Unit
+  tpName : O → σ → String
+  /-- The lock of an iterator, as `enter` and `leave`. -/
+  enterIt : σ → σ
+  leaveIt : σ → σ
+  /-- The copy of an iterator that `odictiter_reduce` makes (:1886). -/
+  tmp : σ → It O
+  setTmp : It O → σ → σ
+  /-- `PyErr_ExceptionMatches(PyExc_StopIteration)`. -/
+  isStop : Exn O → Bool
 
 section
 variable {σ O N K : Type}
