@@ -62,6 +62,7 @@ observed: |
   python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED. In each round one of the two.
   Not looked into: without the `os._exit` at the end python3 3.15.2 often ended with a segmentation fault, or did not end
   (in `_shutdown`, Lib/threading.py:1721), after the output.
+  In a later check the script as it is here also ended with one, in 1 of 6 runs on 3.15.2; the other 5 printed REPRODUCED.
 promised_by: |
   Lib/threading.py:1115-1119, the docstring of `start`: "It must be called at most once per thread object. [...] This
   method will raise a RuntimeError if called more than once on the same thread object."
