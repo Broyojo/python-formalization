@@ -105,6 +105,12 @@ def closeR : M ω U Unit := finallyX (do
 def newResp {σ : Type} [HasExt σ ω] (sock : U) (debug : Int) (method : Option PStr) : XM (Exc U) σ (Resp U) := do
   let f ← call (W.makefile sock)
   pure { fp := some f, debug := debug, method := method }
+/-- The three parts of a status line, :318-326: three words, where the third is the rest of the line; or two, with an empty reason. Anything else has an empty version. -/
+def statusParts (line : PStr) : PStr × PStr × PStr := match words 2 line with
+  | [v, s, r] => (v, s, r)
+  | _ => match words 1 line with
+    | [v, s] => (v, s, [])
+    | _ => ([], [], [])
 /-- `_read_status`, :305-336. -/
 def readStatus : M ω U (PStr × Int × PStr) := do
   let line ← onFp "readline" fun u => W.readline u (W.maxLine + 1)
@@ -113,30 +119,27 @@ def readStatus : M ω U (PStr × Int × PStr) := do
     debug W (cs "reply: " ++ repr line)
     if line = [] then raise .remote
     else do
-      let (version, status, reason) := match words 2 line with
-        | [v, s, r] => (v, s, r)
-        | _ => match words 1 line with
-          | [v, s] => (v, s, [])
-          | _ => ([], [], [])
-      if ¬ (cs "HTTP/").isPrefixOf version then do
+      let p := statusParts line
+      if ¬ (cs "HTTP/").isPrefixOf p.1 then do
         closeConn W
         raise (.badStatus line)
-      else match intOfStr status with
+      else match intOfStr p.2.1 with
         | none => raise (.badStatus line)
-        | some n => if n < 100 ∨ n > 999 then raise (.badStatus line) else pure (version, n, reason)
+        | some n => if n < 100 ∨ n > 999 then raise (.badStatus line) else pure (p.1, n, p.2.2)
+/-- `v and w in v.lower()`. -/
+def hasWord (v : Option PStr) (w : String) : Bool := match v with | some v => isIn (cs w) (lower v) | none => false
 /-- `_check_close`, :420-447. -/
 def checkClose (h : U) : M ω U Bool := do
-  let has (v : Option PStr) (w : String) : Bool := match v with | some v => isIn (cs w) (lower v) | none => false
   let conn ← call (W.hget h (cs "connection"))
   let s ← getH
-  if s.r.version = some 11 then pure (has conn "close")
+  if s.r.version = some 11 then pure (hasWord conn "close")
   else do
     let ka ← call (W.hget h (cs "keep-alive"))
     if (ka.getD []) ≠ [] then pure false
-    else if has conn "keep-alive" then pure false
+    else if hasWord conn "keep-alive" then pure false
     else do
       let p ← call (W.hget h (cs "proxy-connection"))
-      pure (!has p "keep-alive")
+      pure (!hasWord p "keep-alive")
 /-- A Python list of bytes as text. -/
 def listRepr (l : List Bytes) : PStr := cs "[" ++ join (cs ", ") (l.map brepr) ++ cs "]"
 /-- The loop over the interim responses, :349-361, when `k` more responses may come. -/
@@ -158,12 +161,22 @@ def eachX {E σ α : Type} (f : α → XM E σ Unit) : List α → XM E σ Unit
   | [] => pure ()
   | a :: l => do f a; eachX f l
 /-- The length of the body by the headers, :388-407. -/
-def bodyLength (status : Int) (head chunked : Bool) (value : Option PStr) : Option Int :=
-  if status = 204 ∨ status = 304 ∨ (100 ≤ status ∧ status < 200) ∨ head then some 0
+def bodyLength (status : Int) (method : Option PStr) (chunked : Bool) (value : Option PStr) : Option Int :=
+  if status = 204 ∨ status = 304 ∨ (100 ≤ status ∧ status < 200) ∨ method = some (cs "HEAD") then some 0
   else if chunked then none
   else match value with
     | none | some [] => none
     | some v => (intOfStr v).filter fun n => decide (0 ≤ n)
+def isChunked (te : Option PStr) : Bool := match te with | some t => decide (lower t = cs "chunked") | none => false
+/-- What `begin` learns from the headers, :375-418. -/
+def framing (status : Int) (h : U) : M ω U Unit := do
+  let te ← call (W.hget h (cs "transfer-encoding"))
+  let chunked := isChunked te
+  setR fun r => { r with chunked := some chunked, chunkLeft := none }
+  let wc ← checkClose W h
+  setR fun r => { r with willClose := some wc, length := none }
+  let cl ← call (W.hget h (cs "content-length"))
+  setR fun r => { r with length := bodyLength status r.method chunked cl, willClose := some (wc || (!chunked && (bodyLength status r.method chunked cl).isNone)) }
 /-- `begin`, :338-418. -/
 def begin (max : Option Int) : M ω U Unit := do
   let s ← getH
@@ -185,15 +198,7 @@ def begin (max : Option Int) : M ω U Unit := do
       let l ← call (W.hitems h)
       eachX (fun q => call (W.print (cs "header: " ++ q.1 ++ cs ": " ++ q.2))) l
     else pure ()
-    let te ← call (W.hget h (cs "transfer-encoding"))
-    let chunked := match te with | some t => decide (lower t = cs "chunked") | none => false
-    setR fun r => { r with chunked := some chunked, chunkLeft := none }
-    let wc ← checkClose W h
-    setR fun r => { r with willClose := some wc, length := none }
-    let cl ← call (W.hget h (cs "content-length"))
-    setR fun r =>
-      let n := bodyLength status (r.method = some (cs "HEAD")) chunked cl
-      { r with length := n, willClose := some (wc || (!chunked && n.isNone)) }
+    framing W status h
 
 /-! ### The chunks -/
 

@@ -249,6 +249,25 @@ def makeResp (debug : Int) : C ω U Nat := do
   let s ← getH
   setH fun s => { s with rs := s.rs ++ [r] }
   pure s.rs.length
+/-- The body of `_tunnel` after its response is made, :1025-1041: first what follows the header lines `l`. -/
+def answerLines (q : PStr × Int × PStr) (l : List Bytes) : C ω U Unit := do
+  setC fun c => { c with rawProxy := some l }
+  let s ← getH
+  if s.c.debug > 0 then eachX (fun h => do
+    let t ← call (W.utf8 h)
+    call (W.print (cs "header: " ++ t))) l
+  else pure ()
+  if q.2.1 ≠ 200 then do
+    connClose W
+    errH "OSError" (cs "Tunnel connection failed: " ++ intText q.2.1 ++ cs " " ++ stripBy isWs q.2.2)
+  else pure ()
+def answer (i : Nat) : C ω U Unit := do
+  let q ← onResp i (readStatus W)
+  let s ← getH
+  let l ← (match (s.rs.getD i {}).fp with
+    | some u => readHeaders W u s.c.maxHeaders
+    | none => errH "AttributeError" (cs "'NoneType' object has no attribute 'readline'"))
+  answerLines W q l
 /-- `_tunnel`, :1005-1044. -/
 def tunnel (connect : C ω U Unit) : C ω U Unit := do
   let s ← getH
@@ -260,21 +279,7 @@ def tunnel (connect : C ω U Unit) : C ω U Unit := do
     let l ← mapX (tunnelLine W) s.c.tunnelHeaders
     send W connect (.bytes (cs "CONNECT " ++ wrap6 h ++ cs ":" ++ intText s.c.tunnelPort ++ cs " " ++ v ++ [13, 10] ++ l.flatten ++ [13, 10]))
     let i ← makeResp W 0
-    closing W i (do
-      let (_, code, message) ← onResp i (readStatus W)
-      let s ← getH
-      let l ← (match (s.rs.getD i {}).fp with
-        | some u => readHeaders W u s.c.maxHeaders
-        | none => errH "AttributeError" (cs "'NoneType' object has no attribute 'readline'"))
-      setC fun c => { c with rawProxy := some l }
-      if s.c.debug > 0 then eachX (fun h => do
-        let t ← call (W.utf8 h)
-        call (W.print (cs "header: " ++ t))) l
-      else pure ()
-      if code ≠ 200 then do
-        connClose W
-        errH "OSError" (cs "Tunnel connection failed: " ++ intText code ++ cs " " ++ stripBy isWs message)
-      else pure ())
+    closing W i (answer W i)
 /-- `HTTPConnection.connect`, :1060-1073. The socket is there when `_tunnel` sends. -/
 def connect1 : C ω U Unit := do
   let s ← getH
@@ -313,9 +318,9 @@ structure Args (U : Type) where
   context : Option U := none
 /-- `HTTPConnection.__init__`, :917-939, for the class with this default port. -/
 def newConn {σ : Type} (dflt : Int) (a : Args U) : XM (Exc U) σ (Conn U) := do
-  let (h, p) ← hostport dflt a.host a.port
-  checkUrl h
-  pure { host := h, port := p, timeout := a.timeout, source := a.source, blocksize := a.blocksize, maxHeaders := a.maxHeaders, defaultPort := dflt }
+  let q ← hostport dflt a.host a.port
+  checkUrl q.1
+  pure { host := q.1, port := q.2, timeout := a.timeout, source := a.source, blocksize := a.blocksize, maxHeaders := a.maxHeaders, defaultPort := dflt }
 /-- `_create_https_context`, :856-866. -/
 def httpsContext {σ : Type} [HasExt σ ω] (vsn : Int) : XM (Exc U) σ U := do
   let c ← call W.context
@@ -335,12 +340,12 @@ def setTunnel (host : PStr) (port : Option Int) (headers : List (PStr × V U)) :
   let s ← getH
   if s.c.sock.isSome then errH "RuntimeError" (cs "Can't set up tunnel for established connection")
   else do
-    let (h, p) ← hostport s.c.defaultPort host port
-    setC fun c => { c with tunnelHost := some h, tunnelPort := p, tunnelHeaders := headers }
+    let q ← hostport s.c.defaultPort host port
+    setC fun c => { c with tunnelHost := some q.1, tunnelPort := q.2, tunnelHeaders := headers }
     if headers.any fun q => lower q.1 = cs "host" then pure ()
     else do
-      let e ← call (W.idna h)
-      setC fun c => { c with tunnelHeaders := putKey (cs "Host") (.str (e ++ cs ":" ++ intText p)) headers }
+      let e ← call (W.idna q.1)
+      setC fun c => { c with tunnelHeaders := putKey (cs "Host") (.str (e ++ cs ":" ++ intText q.2)) headers }
 /-- `get_proxy_response_headers`, :1046-1058. -/
 def proxyHeaders : C ω U (Option U) := do
   let s ← getH
@@ -395,11 +400,11 @@ def putHost (url : PStr) : C ω U Unit := do
     putheader W (.inl (cs "Host")) [.bytes b]
   else do
     let s ← getH
-    let (host, port) := if (s.c.tunnelHost.getD []) ≠ [] then (s.c.tunnelHost.getD [], s.c.tunnelPort) else (s.c.host, s.c.port)
-    let b := wrap6 (← asciiOrIdna W host)
-    let b ← (if 58 ∈ host then strip6 b else pure b)
-    if port = s.c.defaultPort then putheader W (.inl (cs "Host")) [.bytes b]
-    else putheader W (.inl (cs "Host")) [.str (b ++ cs ":" ++ intText port)]
+    let p := if (s.c.tunnelHost.getD []) ≠ [] then (s.c.tunnelHost.getD [], s.c.tunnelPort) else (s.c.host, s.c.port)
+    let b := wrap6 (← asciiOrIdna W p.1)
+    let b ← (if 58 ∈ p.1 then strip6 b else pure b)
+    if p.2 = s.c.defaultPort then putheader W (.inl (cs "Host")) [.bytes b]
+    else putheader W (.inl (cs "Host")) [.str (b ++ cs ":" ++ intText p.2)]
 /-- `putrequest`, :1198-1323. -/
 def putrequest (method url : PStr) (skipHost skipEnc : Bool) : C ω U Unit := do
   forget
