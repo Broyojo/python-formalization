@@ -1,0 +1,57 @@
+id: corelibs-futures-shutdown-cancel-wait
+title: "ThreadPoolExecutor.shutdown(cancel_futures=True): wait() and as_completed() never see the futures that it cancels"
+priority: P3
+kind: hang
+module: corelibs
+files: [Lib/concurrent/futures/thread.py, Lib/concurrent/futures/_base.py]
+functions: ["ThreadPoolExecutor.shutdown"]
+summary: |
+  `shutdown(cancel_futures=True)` takes the work items out of the queue and cancels their futures. A cancelled future is
+  counted as done by `wait` and `as_completed` only after a worker has called `set_running_or_notify_cancel` on it, and
+  no worker ever gets these. So `wait([f])` and `as_completed([f])` on such a future do not return without a timeout,
+  and with one `wait` gives `f` as not done, though `f.done()` is True.
+likelihood: |
+  Medium: one thread waits for the futures while another shuts the executor down, or the program calls `wait` after the
+  shutdown.
+maybe_intended: |
+  Unlikely. The two states are documented only for executors; `wait` says that it gives the futures that "completed
+  (finished or cancelled)".
+reproducer: |
+  import concurrent.futures as cf, os, threading
+  go = threading.Event()
+  p = cf.ThreadPoolExecutor(1)
+  a, b = p.submit(go.wait, 10), p.submit(int)
+  p.shutdown(wait=False, cancel_futures=True)
+  go.set()
+  a.result(10)
+  r = cf.wait([b], timeout=2)
+  try:
+      seen = len(list(cf.as_completed([b], timeout=2)))
+  except TimeoutError:
+      seen = 'TimeoutError'
+  print(b.done(), b._state, b in r.not_done, seen, flush=True)
+  if b.done() and b in r.not_done and seen == 'TimeoutError':
+      print('REPRODUCED corelibs-futures-shutdown-cancel-wait', flush=True)
+  os._exit(0)
+expected: |
+  `wait` gives b as done at once, and `as_completed` yields it.
+observed: |
+  python3 3.15.2, main (3.16.0a2+dev) and 3.14.4: REPRODUCED, 3 of 3 runs on each. `wait` lasts its whole timeout, `as_completed` raises TimeoutError.
+promised_by: |
+  Doc/library/concurrent.futures.rst, wait: "The first set, named done, contains the futures that completed (finished or
+  cancelled futures) before the wait completed."
+cause: |
+  Lib/concurrent/futures/thread.py:266-267 calls only `cancel()`, which sets CANCELLED (_base.py:372). The change to
+  CANCELLED_AND_NOTIFIED and the call of the waiters are in `set_running_or_notify_cancel` (_base.py:520-523), which
+  only `_WorkItem.run` calls.
+possible_fix: |
+  Call `set_running_or_notify_cancel()` after `cancel()` in the loop of `shutdown`.
+duplicates:
+  issues: ["python/cpython#87893, #109934, #92001, #66820 (all open): wait or as_completed and cancelled futures", "python/cpython#136655 (open): the same in the process pool"]
+  related: ["python/cpython#134618, #163141 (open pull requests)"]
+  queries:
+    - "gh search issues --include-prs, open and closed, unquoted words: cancel_futures wait; cancel_futures as_completed; shutdown cancel_futures hang; concurrent.futures wait cancelled hang; set_running_or_notify_cancel; concurrent futures wait cancel not notified; CANCELLED_AND_NOTIFIED"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.FutMod.ShutdownNotifies
+  theorem: PyLean.CoreLibs.FutMod.shutdownNotifies_refuted

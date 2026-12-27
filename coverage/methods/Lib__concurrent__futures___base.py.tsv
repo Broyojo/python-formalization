@@ -26,17 +26,17 @@ Lib/concurrent/futures/_base.py	309	317	_result_or_cancel	_result_or_cancel(fut,
 Lib/concurrent/futures/_base.py	323	330	Future.__init__	__init__(self)	todo		awaiting re-review: futures-state
 Lib/concurrent/futures/_base.py	332	337	Future._invoke_callbacks	_invoke_callbacks(self)	todo		awaiting re-review: futures-callbacks
 Lib/concurrent/futures/_base.py	339	357	Future.__repr__	__repr__(self)	todo		awaiting re-review: futures-state
-Lib/concurrent/futures/_base.py	359	376	Future.cancel	cancel(self)	todo		awaiting re-review: futures-state
+Lib/concurrent/futures/_base.py	359	376	Future.cancel	cancel(self)	todo		awaiting re-review: futures-state,futures-future-law
 Lib/concurrent/futures/_base.py	378	381	Future.cancelled	cancelled(self)	todo		awaiting re-review: futures-state
 Lib/concurrent/futures/_base.py	383	386	Future.running	running(self)	todo		awaiting re-review: futures-state
 Lib/concurrent/futures/_base.py	388	391	Future.done	done(self)	todo		awaiting re-review: futures-state
-Lib/concurrent/futures/_base.py	393	401	Future.__get_result	__get_result(self)	todo		awaiting re-review: futures-result
+Lib/concurrent/futures/_base.py	393	401	Future.__get_result	__get_result(self)	todo		awaiting re-review: futures-result,futures-future-law
 Lib/concurrent/futures/_base.py	403	422	Future.add_done_callback	add_done_callback(self, fn)	todo		awaiting re-review: futures-callbacks
-Lib/concurrent/futures/_base.py	424	459	Future.result	result(self, timeout=None)	todo		awaiting re-review: futures-result
+Lib/concurrent/futures/_base.py	424	459	Future.result	result(self, timeout=None)	todo		awaiting re-review: futures-result,futures-future-law
 Lib/concurrent/futures/_base.py	461	492	Future.exception	exception(self, timeout=None)	todo		awaiting re-review: futures-result
-Lib/concurrent/futures/_base.py	495	534	Future.set_running_or_notify_cancel	set_running_or_notify_cancel(self)	todo		awaiting re-review: futures-state
-Lib/concurrent/futures/_base.py	536	549	Future.set_result	set_result(self, result)	todo		awaiting re-review: futures-state
-Lib/concurrent/futures/_base.py	551	564	Future.set_exception	set_exception(self, exception)	todo		awaiting re-review: futures-state
+Lib/concurrent/futures/_base.py	495	534	Future.set_running_or_notify_cancel	set_running_or_notify_cancel(self)	todo		awaiting re-review: futures-state,futures-future-law
+Lib/concurrent/futures/_base.py	536	549	Future.set_result	set_result(self, result)	todo		awaiting re-review: futures-state,futures-future-law
+Lib/concurrent/futures/_base.py	551	564	Future.set_exception	set_exception(self, exception)	todo		awaiting re-review: futures-state,futures-future-law
 Lib/concurrent/futures/_base.py	566	591	Future._get_snapshot	_get_snapshot(self)	todo		awaiting re-review: futures-state
 Lib/concurrent/futures/_base.py	598	608	Executor.submit	submit(self, fn, /, *args, **kwargs)	todo		awaiting re-review: futures-executor
 Lib/concurrent/futures/_base.py	610	678	Executor.map	map(self, fn, *iterables, timeout=None, chunksize=1, buffersize=None)	todo		awaiting re-review: futures-executor

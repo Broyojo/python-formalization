@@ -1,0 +1,60 @@
+id: corelibs-futures-init-failed-cancelled
+title: "ThreadPoolExecutor: if the initializer fails while a cancelled future is in the queue, the futures behind it stay pending for ever"
+priority: P2
+kind: hang
+module: corelibs
+files: [Lib/concurrent/futures/thread.py]
+functions: ["ThreadPoolExecutor._initializer_failed"]
+summary: |
+  When the initializer of a worker raises, `_initializer_failed` takes each work item out of the queue and calls
+  `set_exception` on its future. If one of these futures has been cancelled, `set_exception` raises InvalidStateError,
+  the worker thread ends there, and the futures behind it are never finished: `result()` without a timeout on one of
+  them does not return.
+likelihood: |
+  Low to medium: it needs an initializer that fails and a future that was cancelled while it was still in the queue,
+  for example by a program that cancels its futures at the first error.
+maybe_intended: |
+  No. The method is there to finish all waiting futures.
+reproducer: |
+  import concurrent.futures as cf, logging, os, threading
+  logging.disable(50)
+  threading.excepthook = lambda a: None
+  go = threading.Event()
+  def init():
+      go.wait(10)
+      raise ValueError('init')
+  p = cf.ThreadPoolExecutor(1, initializer=init)
+  a, b, c = [p.submit(int) for _ in range(3)]
+  b.cancel()
+  go.set()
+  ends = []
+  for f in (a, b, c):
+      try:
+          ends.append(f.result(3))
+      except BaseException as e:
+          ends.append(type(e).__name__)
+  print(ends, c._state, flush=True)
+  if ends[0] == 'BrokenThreadPool' and ends[2] == 'TimeoutError' and c._state == 'PENDING':
+      print('REPRODUCED corelibs-futures-init-failed-cancelled', flush=True)
+  os._exit(0)
+expected: |
+  ['BrokenThreadPool', 'CancelledError', 'BrokenThreadPool'].
+observed: |
+  python3 3.15.2, main (3.16.0a2+dev) and 3.14.4: REPRODUCED, 3 of 3 runs on each. The third future is still PENDING after the 3 seconds that the script waits.
+promised_by: |
+  Doc/library/concurrent.futures.rst, ThreadPoolExecutor: "Should *initializer* raise an exception, all currently
+  pending jobs will raise a BrokenThreadPool".
+cause: |
+  Lib/concurrent/futures/thread.py:252 calls `set_exception` on each item. Lib/concurrent/futures/_base.py:557-558 raises
+  InvalidStateError for a cancelled future, and nothing catches it in the loop at 247-252.
+possible_fix: |
+  Call `set_running_or_notify_cancel()` first and `set_exception` only if it gives True.
+duplicates:
+  issues: ["python/cpython#164534 (open): the same defect"]
+  related: ["python/cpython#164535 (open): a pull request for it"]
+  queries:
+    - "gh search issues --include-prs, open and closed, unquoted words: ThreadPoolExecutor initializer InvalidStateError; _initializer_failed; ThreadPoolExecutor initializer cancelled future; BrokenThreadPool cancel; ThreadPoolExecutor initializer hang; ThreadPoolExecutor cancel InvalidStateError; BrokenThreadPool"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.FutMod.InitFailsAll
+  theorem: PyLean.CoreLibs.FutMod.initFailsAll_refuted

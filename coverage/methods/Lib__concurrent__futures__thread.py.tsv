@@ -12,5 +12,5 @@ Lib/concurrent/futures/thread.py	158	159	ThreadPoolExecutor.prepare_context	prep
 Lib/concurrent/futures/thread.py	161	197	ThreadPoolExecutor.__init__	__init__(self, max_workers=None, thread_name_prefix='', initializer=None, initargs=(), **ctxkwargs)	todo		awaiting re-review: futures-thread-pool
 Lib/concurrent/futures/thread.py	199	216	ThreadPoolExecutor.submit	submit(self, fn, /, *args, **kwargs)	todo		awaiting re-review: futures-thread-pool
 Lib/concurrent/futures/thread.py	219	239	ThreadPoolExecutor._adjust_thread_count	_adjust_thread_count(self)	todo		awaiting re-review: futures-thread-pool
-Lib/concurrent/futures/thread.py	241	252	ThreadPoolExecutor._initializer_failed	_initializer_failed(self)	todo		awaiting re-review: futures-thread-pool
-Lib/concurrent/futures/thread.py	254	273	ThreadPoolExecutor.shutdown	shutdown(self, wait=True, *, cancel_futures=False)	todo		awaiting re-review: futures-thread-pool
+Lib/concurrent/futures/thread.py	241	252	ThreadPoolExecutor._initializer_failed	_initializer_failed(self)	todo		awaiting re-review: futures-thread-pool,futures-init-failed
+Lib/concurrent/futures/thread.py	254	273	ThreadPoolExecutor.shutdown	shutdown(self, wait=True, *, cancel_futures=False)	todo		awaiting re-review: futures-thread-pool,futures-shutdown-cancel
