@@ -113,7 +113,6 @@ def writeHeader (level : Int) : H U O Unit := do
   put [255]
   if fname ≠ [] then put (fname ++ [0])
 def badMode (m : T) : PyExc := .valueError (Zf.str (cs "Invalid mode: " ++ UnicodeObj.unicodeRepr m))
-def starts (m : T) (c : Nat) : Bool := m.head? = some c
 /-- The arguments of `GzipFile(...)`; `file` is `fileobj` -/
 structure Args where
   filename : Option Name := none
@@ -121,26 +120,32 @@ structure Args where
   level : Int := 6
   file : Option Nat := none
   mtime : Option Tm := none
+/-- `mode or 'rb'` -/
+def orRb : Option T → T | none => rb | some [] => rb | some m => m
+/-- The file, the name and the mode (:212-223) -/
+def pickFile (a : Args) (mode : Option T) : H U O Nat := match a.file with
+  | some f => pure f
+  | none => do
+    let f ← low (W.openF (a.filename.getD (.obj 0)) (orRb mode))
+    set_ fun g => { g with my := some f }
+    pure f
+def pickName (a : Args) (f : Nat) : H U O Name := match a.filename with
+  | none => do match ← low (W.nameOf f) with | .obj _ => pure (.str []) | n => pure n
+  | some n => low (W.fspath n)
+def pickMode (mode : Option T) (f : Nat) : H U O T := match mode with
+  | some m => pure m
+  | none => do lift (← low (W.modeOf f))
 /-- What is in the `try` of `__init__` (:211-254); `mode` has its `b` -/
 def initTry (a : Args) (mode : Option T) : H U O Unit := do
-  let f ← match a.file with
-    | some f => pure f
-    | none => do
-      let f ← low (W.openF (a.filename.getD (.obj 0)) (match mode with | none => rb | some [] => rb | some m => m))
-      set_ fun g => { g with my := some f }
-      pure f
-  let n ← match a.filename with
-    | none => do match ← low (W.nameOf f) with | .obj _ => pure (.str []) | n => pure n
-    | some n => low (W.fspath n)
-  let m ← match mode with
-    | some m => pure m
-    | none => do lift (← low (W.modeOf f))
-  if starts m 114 = true then do
+  let f ← pickFile W a mode
+  let n ← pickName W a f
+  let m ← pickMode W mode f
+  if m.head? = some 114 then do
     set_ fun g => { g with mode := some rb }
     let b ← W.newReader f
     set_ fun g => { g with buffer := some b }
     set_ fun g => { g with name := some n }
-  else if starts m 119 = true ∨ starts m 97 = true ∨ starts m 120 = true then do
+  else if m.head? = some 119 ∨ m.head? = some 97 ∨ m.head? = some 120 then do
     if mode = none then low W.warnMode
     set_ fun g => { g with mode := some wb }
     initWrite W n
@@ -180,20 +185,18 @@ def gzWrite (d : Py B) : H U O Int := do
 /-- `_write_raw(data)` (:326-341) -/
 def writeRaw (d : Py B) : H U O Int := do
   let d ← lift d
-  if d.length > 0 then do
-    match (← self_).fileobj with
-    | none => raise (noneAttr "write")
-    | some p => do
-      let o ← attr "compress" (·.compress)
-      let z ← low (W.comp o d)
-      low (W.write p z)
+  if d = [] then return 0 else do
+    let p ← onFile "write" pure
+    let o ← attr "compress" (·.compress)
+    let z ← low (W.comp o d)
+    low (W.write p z)
     let n ← attr "size" (·.size)
     set_ fun g => { g with size := some (n + d.length) }
     let c ← attr "crc" (·.crc)
     set_ fun g => { g with crc := some (W.crc32 d c) }
     let o ← attr "offset" (·.offset)
     set_ fun g => { g with offset := some (o + d.length) }
-  return d.length
+    return d.length
 /-- `_check_read(caller)` (:343-347) -/
 def checkRead (caller : String) : H U O Unit := do if (← self_).mode ≠ some rb then raise (ebadf (caller ++ "() on write-only GzipFile object"))
 /-- The methods that read (:349-378) -/
@@ -238,12 +241,10 @@ def gzFlush (m : Int) : H U O Unit := do
   notClosed
   if (← self_).mode = some wb then do
     onBuf "flush" W.bflush
-    match (← self_).fileobj with
-    | none => raise (noneAttr "write")
-    | some p => do
-      let o ← attr "compress" (·.compress)
-      let z ← low (W.cflush o (some m))
-      low (W.write p z)
+    let p ← onFile "write" pure
+    let o ← attr "compress" (·.compress)
+    let z ← low (W.cflush o (some m))
+    low (W.write p z)
     onFile "flush" W.fflush
 /-- `fileno()` (:417-423), `rewind()` (:425-430) -/
 def gzFileno : H U O Int := onFile "fileno" W.fileno

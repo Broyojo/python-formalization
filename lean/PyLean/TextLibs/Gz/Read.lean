@@ -9,7 +9,7 @@ set_option linter.deprecated false
 namespace PyLean.TextLibs.Gz
 
 open PyLean PyLean.CoreLibs.Cli PyLean.TextLibs.Tb PyLean.TextLibs.Zf
-open PyLean.TextLibs.Wv (B low self_ set_ lift within unle)
+open PyLean.TextLibs.Wv (B low self_ set_ lift within unle num)
 
 /-- `d[i:j]` with any ints, and `d[i:]` -/
 def clip (n : Nat) (i : Int) : Nat := if i < 0 then (i + n).toNat else min i.toNat n
@@ -55,13 +55,13 @@ def headCrc (read : Int → M S B) (crc : Option Int) : M S Unit := do
     let h ← readExact read 2
     let c := andI c 0xFFFF
     if ((unle h : Nat) : Int) ≠ c then raise (badGz (str (cs "Corrupted gzip header. Checksums do not match: " ++ hex4 c.toNat ++ cs " != " ++ hex4 (unle h))))
-/-- `_read_gzip_header(fp)` (:510-559); `repr` is that of the two bytes, `fuel` bounds the length of a name -/
+/-- `_read_gzip_header(fp)` (:510-559); `repr` is that of the two bytes, `fuel` bounds the length of a name. Here and below a `read` gives no more bytes than it is asked for. -/
 def readHeader (crc32 : B → Int → Int) (repr : B → T) (fuel : Nat) (read : Int → M S B) : M S (Option Int) := do
   let magic ← read 2
   if magic = [] then return none
   if magic ≠ [31, 139] then raise (badGz (str (cs "Not a gzipped file (" ++ repr magic ++ cs ")")))
   let base ← readExact read 8
-  let method := base.getD 0 0; let flag := base.getD 1 0; let time : Int := (unle ((base.drop 2).take 4) : Nat)
+  let method := num base 0 1; let flag := num base 1 1; let time : Int := (num base 2 4 : Nat)
   if method ≠ 8 then raise (badGz "Unknown compression method")
   if flag = 0 then return some time
   if flag = 8 then do
