@@ -7,36 +7,36 @@ namespace PyLean.CoreLibs.InspectMod
 open PyLean PyLean.CoreLibs.Cli
 set_option linter.unusedSimpArgs false
 
-/-- The state after tokens that raise nothing. -/
-def after (b : BF) (l : List Tok) : BF := l.foldl (fun b t => (eat b t).1) b
+/-- The state afterT tokens that raise nothing. -/
+def afterT (b : BF) (l : List Tok) : BF := l.foldl (fun b t => (eat b t).1) b
 /-- The tokens up to the first with which the block ends, if there is one: then the lines up to `last`. Without one, the end of the tokens decides: their end and an IndentationError change nothing, "unmatched" counts as a NEWLINE at the place of the last token, any other
-SyntaxError passes. -/
+exception passes. -/
 def BlockIs (l : List PStr) (toks : List Tok) (e : End) (r : Except PStr (List PStr)) : Prop :=
-  let quiet (p : List Tok) : Prop := ∀ a t c, p = a ++ t :: c → (eat (after {} a) t).2 = false
-  (∀ a t c, toks = a ++ t :: c → quiet a → (eat (after {} a) t).2 = true → r = .ok (l.take (eat (after {} a) t).1.last)) ∧
+  let quiet (p : List Tok) : Prop := ∀ a t c, p = a ++ t :: c → (eat (afterT {} a) t).2 = false
+  (∀ a t c, toks = a ++ t :: c → quiet a → (eat (afterT {} a) t).2 = true → r = .ok (l.take (eat (afterT {} a) t).1.last)) ∧
   (quiet toks → match e with
-    | .done | .indentation => r = .ok (l.take (after {} toks).last)
-    | .syntax_ m => r = .error m
+    | .done | .indentation => r = .ok (l.take (afterT {} toks).last)
+    | .other m => r = .error m
     | .unmatched => match toks.getLast? with
       | none => r = .error (cs "unbound")
-      | some t => r = .ok (l.take (eat (after {} toks) { t with kind := .newline }).1.last))
+      | some t => r = .ok (l.take (eat (afterT {} toks) { t with kind := .newline }).1.last))
 theorem loop_spec (e : End) (l : List PStr) : ∀ (toks : List Tok) (b : BF) (lt : Option Tok) (r : Except PStr (List PStr)),
-    let quiet (p : List Tok) : Prop := ∀ a t c, p = a ++ t :: c → (eat (after b a) t).2 = false
-    ((∀ a t c, toks = a ++ t :: c → quiet a → (eat (after b a) t).2 = true → r = .ok (l.take (eat (after b a) t).1.last)) ∧
+    let quiet (p : List Tok) : Prop := ∀ a t c, p = a ++ t :: c → (eat (afterT b a) t).2 = false
+    ((∀ a t c, toks = a ++ t :: c → quiet a → (eat (afterT b a) t).2 = true → r = .ok (l.take (eat (afterT b a) t).1.last)) ∧
       (quiet toks → match e with
-        | .done | .indentation => r = .ok (l.take (after b toks).last)
-        | .syntax_ m => r = .error m
+        | .done | .indentation => r = .ok (l.take (afterT b toks).last)
+        | .other m => r = .error m
         | .unmatched => match toks.getLast?.or lt with
           | none => r = .error (cs "unbound")
-          | some t => r = .ok (l.take (eat (after b toks) { t with kind := .newline }).1.last))) ↔
+          | some t => r = .ok (l.take (eat (afterT b toks) { t with kind := .newline }).1.last))) ↔
     r = match blockLoop e toks b lt with | .ok b => .ok (l.take b.last) | .error m => .error m
   | [], b, lt, r => by
     dsimp only
-    have q : ∀ a t c, ([] : List Tok) = a ++ t :: c → (eat (after b a) t).2 = false := fun a t c h => by simp at h
+    have q : ∀ a t c, ([] : List Tok) = a ++ t :: c → (eat (afterT b a) t).2 = false := fun a t c h => by simp at h
     constructor
-    · intro h; have := h.2 q; unfold blockLoop; cases e <;> simp_all [after]
+    · intro h; have := h.2 q; unfold blockLoop; cases e <;> simp_all [afterT]
       cases lt <;> simp_all
-    · intro h; refine ⟨fun a t c h => by simp at h, fun _ => ?_⟩; unfold blockLoop at h; cases e <;> simp_all [after]
+    · intro h; refine ⟨fun a t c h => by simp at h, fun _ => ?_⟩; unfold blockLoop at h; cases e <;> simp_all [afterT]
       cases lt <;> simp_all
   | t :: toks, b, lt, r => by
     have ih := loop_spec e l toks (eat b t).1 (some t) r
@@ -51,11 +51,11 @@ theorem loop_spec (e : End) (l : List PStr) : ∀ (toks : List Tok) (b : BF) (lt
         refine ⟨fun a u c e1 q h2 => ?_, fun q => ?_⟩
         · cases a with
           | nil => simp at e1; obtain ⟨rfl, _⟩ := e1; exact H
-          | cons x a => simp at e1; have := q [] x a rfl; rw [← e1.1] at this; simp only [after, List.foldl_nil] at this; rw [this] at h; simp at h
-        · have := q [] t toks rfl; simp only [after, List.foldl_nil] at this; rw [this] at h; simp at h
+          | cons x a => simp at e1; have := q [] x a rfl; rw [← e1.1] at this; simp only [afterT, List.foldl_nil] at this; rw [this] at h; simp at h
+        · have := q [] t toks rfl; simp only [afterT, List.foldl_nil] at this; rw [this] at h; simp at h
     · rw [if_neg h, ← ih]
       have h' : (eat b t).2 = false := by simpa using h
-      have qq : ∀ p : List Tok, (∀ a u c, t :: p = a ++ u :: c → (eat (after b a) u).2 = false) ↔ ∀ a u c, p = a ++ u :: c → (eat (after (eat b t).1 a) u).2 = false := fun p => by
+      have qq : ∀ p : List Tok, (∀ a u c, t :: p = a ++ u :: c → (eat (afterT b a) u).2 = false) ↔ ∀ a u c, p = a ++ u :: c → (eat (afterT (eat b t).1 a) u).2 = false := fun p => by
         constructor
         · intro H a u c e1; exact H (t :: a) u c (by rw [e1]; rfl)
         · intro H a u c e1
@@ -95,17 +95,17 @@ structure In (b : BF) (c : Nat) : Prop where
   de : b.indecorator = false
   bo : b.body = some c
   ind : 1 ≤ b.indent
-theorem loop_app (e : End) : ∀ (l r : List Tok) (b : BF) (lt : Option Tok), (∀ a t c, l = a ++ t :: c → (eat (after b a) t).2 = false) → blockLoop e (l ++ r) b lt = blockLoop e r (after b l) (l.getLast?.or lt)
-  | [], r, b, lt, _ => by simp [after]
+theorem loop_app (e : End) : ∀ (l r : List Tok) (b : BF) (lt : Option Tok), (∀ a t c, l = a ++ t :: c → (eat (afterT b a) t).2 = false) → blockLoop e (l ++ r) b lt = blockLoop e r (afterT b l) (l.getLast?.or lt)
+  | [], r, b, lt, _ => by simp [afterT]
   | t :: l, r, b, lt, h => by
     have h0 := h [] t l rfl
-    simp only [after, List.foldl_nil] at h0
+    simp only [afterT, List.foldl_nil] at h0
     rw [List.cons_append]; conv => lhs; unfold blockLoop
     dsimp only; rw [if_neg (by simp [h0]), loop_app e l r (eat b t).1 (some t) fun a u c e1 => h (t :: a) u c (by rw [e1]; rfl)]
     have : (t :: l).getLast?.or lt = l.getLast?.or (some t) := by cases l with | nil => rfl | cons x y => simp [List.getLast?_cons]
-    rw [this, show after (eat b t).1 l = after b (t :: l) from rfl]
+    rw [this, show afterT (eat b t).1 l = afterT b (t :: l) from rfl]
 /-- `Quiet b l b'`: no token of `l` ends the block, and the state goes from `b` to `b'`. -/
-def Quiet (b : BF) (l : List Tok) (b' : BF) : Prop := (∀ a t c, l = a ++ t :: c → (eat (after b a) t).2 = false) ∧ after b l = b'
+def Quiet (b : BF) (l : List Tok) (b' : BF) : Prop := (∀ a t c, l = a ++ t :: c → (eat (afterT b a) t).2 = false) ∧ afterT b l = b'
 theorem quiet_nil (b : BF) : Quiet b [] b := ⟨fun a t c h => by simp at h, rfl⟩
 theorem quiet_cons {b b' : BF} {t : Tok} {l : List Tok} (h : (eat b t).2 = false) (h' : Quiet (eat b t).1 l b') : Quiet b (t :: l) b' := by
   refine ⟨fun a u c e => ?_, h'.2⟩

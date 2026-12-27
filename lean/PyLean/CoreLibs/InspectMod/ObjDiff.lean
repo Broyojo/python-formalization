@@ -4,6 +4,7 @@ import PyLean.CoreLibs.InspectMod.Derive
 import PyLean.CoreLibs.InspectMod.Text
 import PyLean.CoreLibs.InspectMod.Static
 import PyLean.CoreLibs.InspectMod.Members
+import PyLean.CoreLibs.InspectMod.Block
 import PyLean.UnicodeObj.TextCase
 
 /-! Difftest of the functions that ask an object, difftest/corelibs_inspect_obj_diff.py. The objects are numbers: 0 to 5 are None, `type`, `object`, a default, the empty tuple and the coroutine mark; from 10 on objects
@@ -143,6 +144,64 @@ def docHandler (fn : String) (j : Json) : Option (Except String Json) := do
     | ["getdoc", b] => out (run st (getdoc W (10, b.startsWith "1", b.endsWith "1")) t)
     | ["members", _] => out (run st (getmembers W (10, p)) m)
     | _ => out (run st (membersOf W (fun o a => askO "static" o s!" {ofP a}" (match find g o with | some b => valueOf b.attrs (ofP a) | none => attrErr)) (10, p)) m)
+def encStrs (l : List PStr) : Json := .arr (l.map enc).toArray
+def encOS (o : Option PStr) : Json := match o with | none => .null | some s => enc s
+def files : List (Nat × String) := [(3010, "a.pyc"), (3011, "b.so"), (3012, "<x>"), (3013, "c.fwork"), (3014, ""), (3015, "d.py"), (3016, "<y>.fwork"), (3017, "<z"), (3020, "__main__"), (3021, "<module>")]
+def fileOf (u : Nat) : PStr := cs ((files.lookup u).getD (textOf u))
+def isWs (c : Nat) : Bool := UnicodeObj.unicodeIsSpace [c]
+def strsOf (j : Json) (k : String) : Except String (List PStr) := do decL dec (← field j k)
+def srcHandler (fn : String) (j : Json) : Option (Except String Json) := do
+  let some kind := (fn.splitOn ":").head? | none
+  if kind ≠ "src" then none else some do
+    let g ← decL decOb (← field j "objs")
+    let pairs (k : String) : Except String (List (Nat × Nat)) := do decL (fun j => do match (← j.getArr?).toList with | [a, b] => return (← a.getNat?, ← b.getNat?) | _ => .error "pair") (← field j k)
+    let W := DT g [] [] (← pairs "mods")
+    let cache ← strsOf j "cache"; let exist ← strsOf j "exist"; let modu ← getNat j "module"; let l1 ← strsOf j "lines"; let l2 ← strsOf j "lines2"
+    let say {α : Type} (n : String) (o : Nat) (p : String) (a : α) : OM α := Tape.ask n o p a
+    let S : F Tape.St Nat := { W.toI with
+      truth := fun u => if u = 3014 then pure false else W.truth u
+      get := W.get
+      modGet := W.modGet
+      isMain := fun u => pure (u = 3020)
+      isModule := fun u => pure (u = 3021)
+      typeName := fun u => cs (if u = 0 then "NoneType" else if u < 5 then "type" else if u ≥ 2000 then "str" else "T")
+      text := fileOf
+      root := fun p => ((p.reverse.dropWhile (· ≠ 46)).drop 1).reverse
+      bytecode := [cs ".pyc"]
+      source0 := cs ".py"
+      extension := [cs ".cpython.so", cs ".so"]
+      inCache := fun p => say "cache" 0 s!" {ofP p}" (p ∈ cache)
+      exist := fun p => say "exists" 0 s!" {ofP p}" (p ∈ exist)
+      module := fun o p => say "module" o s!" {ofP p}" modu
+      normal := fun p => say "abs" 0 s!" {ofP p}" (47 :: p)
+      check := fun p => say "check" 0 s!" {ofP p}" ()
+      getlines := fun p d => say "getlines" 0 (s!" {ofP p}" ++ (match d with | none => "" | some d => s!" {d}")) l1
+      codeLines := fun c => say "codelines" c "" l2
+      first := fun o => askO "first" o "" (match (find g o).bind fun b => b.attrs.lookup "first" with
+        | none => err "KeyError" [] | some 9000 => raise (.user 9000) | some 9001 => err "ValueError" (cs "x") | some 9002 => err "TypeError" [] | some v => pure ((v : Int) - 11))
+      less := fun o => askO "sub" o "" (if (find g o).isSome then pure ((o : Int) - 11) else err "TypeError" (cs "sub"))
+      isTK := fun e => match e with | .py "TypeError" _ | .py "KeyError" _ => true | _ => false
+      isOT := fun e => match e with | .py "TypeError" _ | .py "OSError" _ => true | _ => false
+      block := fun l => say "block" 0 s!" {l.length}" (l.take 2)
+      space := isWs }
+    let st ← decSt j
+    let out (r : Json) : Except String Json := .ok (Json.mkObj [("ok", r)])
+    let ln : List PStr × Int → Json := fun r => .arr #[encStrs r.1, r.2]
+    match fn.splitOn ":" with
+    | [_, "file"] => out (run st (getfile S 10) fun (n : Nat) => n)
+    | [_, "sourcefile"] => out (run st (getsourcefile S 10) encOS)
+    | [_, "absfile"] => out (run st (getabsfile S (10, none)) enc)
+    | [_, "absfile1"] => out (run st (getabsfile S (10, some (cs "q"))) enc)
+    | [_, "find"] => out (run st (findsource S 10) ln)
+    | [_, "lines"] => out (run st (getsourcelines S 7 10) ln)
+    | [_, "source"] => out (run st (getsource S 7 10) enc)
+    | _ => out (run st (getcomments S 10) encOS)
+def decTok (j : Json) : Except String Tok := do
+  match (← j.getArr?).toList with
+  | [k, t, r, c, e] => do
+    let kind ← match ← k.getStr? with | "INDENT" => pure Tk.indent | "DEDENT" => pure .dedent | "COMMENT" => pure .comment | "NL" => pure .nl | "NEWLINE" => pure .newline | _ => pure .other
+    return ⟨kind, ← dec t, ← r.getNat?, ← c.getNat?, ← e.getNat?⟩
+  | _ => .error "tok"
 def allCls : List Cls := [.module, .type, .method, .member, .getset, .function, .asyncGen, .generator, .coroutine, .traceback, .frame, .code, .builtin, .methodWrapper]
 def objHandler (fn : String) (j : Json) : Option (Except String Json) := do
   let some gr := (match (do let l ← decL decOb (← field j "objs"); return l : Except String _) with | .ok g => some g | .error _ => none) | none
@@ -190,8 +249,6 @@ def optInt (j : Json) : Except String (Option Int) := match j with | .null => re
 def decPos (j : Json) : Except String Pos := do match ← decL optInt j with | [a, b, c, d] => return (a, b, c, d) | _ => .error "pos"
 def encI (o : Option Int) : Json := match o with | none => .null | some n => n
 def encPos (p : Pos) : Json := .arr #[encI p.1, encI p.2.1, encI p.2.2.1, encI p.2.2.2]
-def encStrs (l : List PStr) : Json := .arr (l.map enc).toArray
-def encOS (o : Option PStr) : Json := match o with | none => .null | some s => enc s
 /-- 1 is a traceback, 2 its frame or the frame, 3 the code. -/
 def FT (isTb isFrame : Bool) (lasti : Int) (tbLine fLine : Option Int) (ps : List Pos) (src : List PStr) (bad : String) : FQ Tape.St Nat where
   isTb o := pure (isTb ∧ o = 1)
@@ -238,6 +295,11 @@ def typedHandler (fn : String) (j : Json) : Option (Except String Json) :=
     return encR (fun g : Got => .arr #[encStrs g.1, encOS g.2.1, encOS g.2.2]) (getArgs ⟨← strs "names", ← getNat j "n", ← getNat j "m", ← getBool j "va", ← getBool j "vk"⟩ : Except (Exc Nat) Got)
   | "missing" => ok do return exc1 (missingArgs (cs "f") (← strs "names") (← getBool j "pos") (← strs "have"))
   | "toomany" => ok do return exc1 (tooManyArgs ⟨cs "f", ← getNat j "n", ← strs "kwo", ← getBool j "va", ← getNat j "d", ← getNat j "given", ← strs "have"⟩)
+  | "getblock" => ok do
+    let e : End := match ← getStr j "end" with | "done" => .done | "indentation" => .indentation | "unmatched" => .unmatched | m => .other (cs m)
+    match getblock (← strs "s") (← decL decTok (← field j "toks")) e with
+      | .ok l => return encStrs l
+      | .error m => return Json.mkObj [("exc", "passes"), ("msg", enc m)]
   | "cleandoc" => ok do return enc (cleandoc (← dec (← field j "s")))
   | "indentsize" => ok do return (indentsize (fun c => UnicodeObj.unicodeIsSpace [c]) (← dec (← field j "s")) : Nat)
   | "modname" => ok do return encOS (getmodulename (← strs "sufs") (← dec (← field j "s")))

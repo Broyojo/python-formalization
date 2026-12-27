@@ -84,9 +84,9 @@ theorem membersWrong : let G := Dv.getN
 /-- `getmembers` has `getattr` as the getter and `getmembers_static` has `getattr_static`; neither has the other one, and none has a getter that finds nothing. -/
 def Noisy : D Sm Nat := { Dv with getN := fun o n => op 32 (o :: n) 290 }
 def nothing : Nat → PStr → M Sm Nat Nat := fun _ _ => err "AttributeError" []
-theorem getterWrong : ¬ Only (MembersIs Noisy Noisy.getN) (getmembersStatic Noisy St) ∧ ¬ Only (MembersIs Noisy Noisy.getN) (membersOf Noisy nothing) ∧ ¬ Only (MembersIs Noisy Noisy.getN) (fun _ => pure []) ∧
-    ¬ Only (MembersIs Noisy fun o a s => (getattrStatic St o a none, s)) (getmembers Noisy) ∧ ¬ Only (MembersIs Noisy fun o a s => (getattrStatic St o a none, s)) (membersOf Noisy fun _ _ => pure 7) ∧
-    ¬ Only (MembersIs Noisy fun o a s => (getattrStatic St o a none, s)) (fun _ => pure []) :=
+theorem getterWrong : ¬ Only (MembersIs Noisy Noisy.getN) (getmembersStatic Noisy Sta) ∧ ¬ Only (MembersIs Noisy Noisy.getN) (membersOf Noisy nothing) ∧ ¬ Only (MembersIs Noisy Noisy.getN) (fun _ => pure []) ∧
+    ¬ Only (MembersIs Noisy fun o a s => (getattrStatic Sta o a none, s)) (getmembers Noisy) ∧ ¬ Only (MembersIs Noisy fun o a s => (getattrStatic Sta o a none, s)) (membersOf Noisy fun _ _ => pure 7) ∧
+    ¬ Only (MembersIs Noisy fun o a s => (getattrStatic Sta o a none, s)) (fun _ => pure []) :=
   ⟨notOnly (membersE _ _) (216, 0) s0 (by decide +kernel), notOnly (membersE _ _) (216, 0) s0 (by decide +kernel), notOnly (membersE _ _) (216, 0) s0 (by decide +kernel), notOnly (membersE _ _) (216, 0) s0 (by decide +kernel),
     notOnly (membersE _ _) (216, 0) s0 (by decide +kernel), notOnly (membersE _ _) (216, 0) s0 (by decide +kernel)⟩
 def MembersRow : Prop := (∀ (ω U : Type) (_ : DecidableEq U) (W : D ω U), (∀ g, Only (MembersIs W g) (membersOf W g)) ∧ Only (MembersIs W W.getN) (getmembers W) ∧

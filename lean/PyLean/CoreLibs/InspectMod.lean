@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.CoreLibs.InspectMod.Rows
+import PyLean.CoreLibs.InspectMod.FilesReg
 import PyLean.CoreLibs.InspectMod.DocsReg
 import PyLean.CoreLibs.InspectMod.TextReg
 import PyLean.CoreLibs.InspectMod.ObjReg
@@ -324,6 +325,36 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["_getmembers", "getmembers", "getmembers_static"]
     statement := "The names are those of dir(object) and, for a class, those of the DynamicClassAttributes in the dicts of its __bases__, up to the first AttributeError there. For each name in this order: what the getter gives, or, if that is an AttributeError or the name was taken before, the value in the first dict of the mro of a class that has the name; without such a value there is no entry. An entry stays if the predicate is false as an object or its answer is true. The result is the only list whose names go up and in which the entries of one name stay in their order. The getter of getmembers is getattr and that of getmembers_static is getattr_static. No other functions have these outcomes. Five wrong ones are refuted for _getmembers, such as: not sorted; the predicate does not matter; and three for each of the other two, among them the getter of the other one."
     source := "Lib/inspect.py:486-525, 530 and 544", status := .proven
-    prop := ``MembersRow, thm := some ``membersRow_proven, notes := askLimits ++ "dir gives a list of strs, and the keys of the dicts are strs. A dict and a list of bases are read before the walk over them. The getter of getmembers_static is the model of the statement on getattr_static, which changes nothing outside." }
+    prop := ``MembersRow, thm := some ``membersRow_proven, notes := askLimits ++ "dir gives a list of strs, and the keys of the dicts are strs. A dict and a list of bases are read before the walk over them. The getter of getmembers_static is the model of the statement on getattr_static, which changes nothing outside." },
+  { id := "inspect-getfile", pyFile := "Lib/inspect.py"
+    pyFns := ["getfile", "getsourcefile", "getabsfile"]
+    statement := "getfile: a module gives its __file__ if that is true, a class the true __file__ of its module; else the object goes from a method to its function, from a function to its code, from a traceback to its frame, from a frame to its code, and a code gives co_filename. The errors have their exact texts: a TypeError for what is built in or of another kind, an OSError for a class of __main__ without a file. getsourcefile: that name, where a bytecode suffix becomes .py; None for the suffix of an extension or .fwork; the name if linecache has it, if it exists, or if getmodule finds a module with a loader; else None. getabsfile: the given name, or the source file, or the file, made absolute. All questions come in the stated order. No other functions have these outcomes; four, four and three wrong ones are refuted, such as: every class is built in; a .so passes; the given name does not matter."
+    source := "Lib/inspect.py:851-875, 893-915 and 922-924", status := .proven
+    prop := ``FilesRow, thm := some ``filesRow_proven, notes := askLimits ++ "File names are strs. getmodule is a question here, with its caches; so are os.path.exists, splitext, abspath with normcase, and the lists of suffixes." },
+  { id := "inspect-findsource", pyFile := "Lib/inspect.py"
+    pyFns := ["findsource"]
+    statement := "The name of the source file, for which linecache.checkcache is called, or the name of the file if it begins with < and ends with > and not with .fwork; the lines from linecache, with the dict of the module if there is one, and for a name that begins with < and an object with __code__ from the code if there are none; then 0 for a module, and one less than __firstlineno__ for a class or co_firstlineno for a code. Each other case is an OSError with its exact text, among them a first line that is not in the file, and a class whose vars give a TypeError or a KeyError. No other function has this outcome. Five wrong ones are refuted, such as: numbers from 1; linecache is not checked; a line behind the end passes."
+    source := "Lib/inspect.py:989-1038", status := .proven
+    prop := ``FindRow, thm := some ``findRow_proven, notes := askLimits ++ "linecache, getmodule and the subtraction of 1 are questions here. A list of lines is a list of strs. The number is an int; it is -1 for a co_firstlineno of 0." },
+  { id := "inspect-getsourcelines", pyFile := "Lib/inspect.py"
+    pyFns := ["getsourcelines", "getsource"]
+    statement := "getsourcelines: the object without its wrappers is given to findsource; a traceback becomes its frame; for a module and for a frame whose code has the name <module>, all lines and 0; else getblock of the lines from the first one on, and its number plus 1. getsource: these lines put together. No other functions have these outcomes; four and three wrong ones are refuted, such as: a wrapper is not followed; the numbers start at 0; only the first line."
+    source := "Lib/inspect.py:1174-1184 and 1192-1193", status := .proven
+    prop := ``SourceRow, thm := some ``sourceRow_proven, notes := askLimits ++ "getblock is a question here; the statement on getblock says what it gives. The first number is the recursion limit, for unwrap." },
+  { id := "inspect-getcomments", pyFile := "Lib/inspect.py"
+    pyFns := ["getcomments"]
+    statement := "None if findsource raises an OSError or a TypeError. For a module: the lines from the first one that is not blank and not a bare #, without a first line #!, as long as they begin with #, with tabs expanded. Else the lines directly above the first one that are comments with the same indent, without that indent, and without the bare # at both ends; the text may be empty then. None if there is no such comment, or if the number of the first line is not positive. No other function has this outcome. Seven wrong ones are refuted, such as: #! counts; only the nearest line; the exception passes."
+    source := "Lib/inspect.py:1045-1083", status := .proven
+    prop := ``CommentsRow, thm := some ``commentsRow_proven, notes := askLimits ++ "Which characters are white space is a parameter; the difftest has the table of the interpreter." },
+  { id := "inspect-getblock", pyFile := "Lib/inspect.py"
+    pyFns := ["getblock", "BlockFinder.__init__", "BlockFinder.tokeneater"]
+    statement := "tokeneater: the new state and whether EndOfBlock is raised, for every state and token: before the start, in a line that is passed, and in the block. __init__ gives the first state. getblock: the lines up to the last one of the state at the first token that raises EndOfBlock; without such a token, up to that of the state at the end or at an IndentationError; a SyntaxError with the word unmatched counts as a NEWLINE at the last token; any other exception of the tokens passes, a TokenError too. No other functions have these outcomes; three or four wrong ones for each are refuted, such as: a comment always counts; the first DEDENT ends the block; all lines."
+    source := "Lib/inspect.py:1090-1096, 1099-1144 and 1148-1163", status := .proven
+    prop := ``BlockRow, thm := some ``blockRow_proven, notes := "Limits: the tokens and how they end are given; tokenize is not modelled here. If the word unmatched comes before the first token, the code raises an UnboundLocalError, which is an error without a type here; the tokenizer of 3.15.2 with these options was not seen to do so." },
+  { id := "inspect-getblock-law", pyFile := "Lib/inspect.py"
+    pyFns := ["getblock"]
+    statement := "For the tokens of a described source, getblock gives the lines of the definition. A definition with decorators, blank lines, comments and async in front, a header, and an indented body of lines and nested blocks: the lines up to the last line of code of the body or the last comment behind it that is indented at least as much as the body, whatever follows. A definition on one line: the lines up to its NEWLINE, if code, a DEDENT or the end follows. Any other line, such as one with a lambda: up to its NEWLINE."
+    source := "Lib/inspect.py:1098-1163", status := .proven
+    prop := ``BlockLaw, thm := some ``blockLaw_proven, notes := "The difftest makes such sources, gives them to the real getblock and compares with the lines it wrote." }
 ]
 end PyLean.CoreLibs.InspectMod

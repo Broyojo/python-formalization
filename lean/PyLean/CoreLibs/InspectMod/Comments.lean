@@ -123,14 +123,14 @@ theorem comments_is (i : Bool × List PStr × Int) (r : Except (Exc U) (Option P
 end
 section
 variable {ω U β : Type} [DecidableEq U] (W : F ω U)
-def ofE {A : Type} (r : Except (Exc U) A) : M ω U A := fun s => (r, s)
+def giveE {A : Type} (r : Except (Exc U) A) : M ω U A := fun s => (r, s)
 /-- `getcomments`, :1040-1083. -/
 def getcomments (o : U) : M ω U (Option PStr) := do
   match ← tryX (do pure (some (← findsource W o))) fun e => if W.isOT e then some (pure none) else none with
   | none => pure none
   | some r => do
     let m ← isA W.toI .module o
-    ofE (commentsOf W.space m r.1 r.2)
+    giveE (commentsOf W.space m r.1 r.2)
 def GetcommentsIs (o : U) (s : ω) (R : Out (Exc U) ω β) (k : Option PStr → ω → Prop) : Prop :=
   Tries (findsource W o s) (fun r s => Inst W.toI R o .module (fun m s => ∃ c, CommentsIs W.space (m, r) c ∧ match c with | .ok c => k c s | .error e => R = (.error e, s)) s) fun e s => if W.isOT e then k none s else R = (.error e, s)
 theorem getcommentsE : Only (GetcommentsIs W) (getcomments W) := only fun o s R k => by
@@ -139,7 +139,7 @@ theorem getcommentsE : Only (GetcommentsIs W) (getcomments W) := only fun o s R 
   refine tries_congr (fun r s => ?_) fun e s => ?_
   · dsimp only
     rw [then_bind]; refine then_congr fun m s => ?_
-    simp only [comments_is, exists_eq_left, ofE]
+    simp only [comments_is, exists_eq_left, giveE]
     cases commentsOf W.space m r.1 r.2
     · dsimp only; exact (then_error ..).symm
     · dsimp only; exact (then_ok ..).symm
@@ -184,14 +184,14 @@ def eat (b : BF) (t : Tok) : BF × Bool :=
   else if t.kind = .dedent then ({ b with indent := b.indent - 1 }, b.indent - 1 ≤ 0)
   else if t.kind = .comment then (match b.body with | some c => if t.col ≥ c then { b with last := t.row } else b | none => b, false)
   else if b.indent = 0 ∧ t.kind ≠ .nl then (b, true) else (b, false)
-/-- How the tokens end: they do; an IndentationError; a SyntaxError, whose text has "unmatched" in it or not. -/
-inductive End where | done | indentation | unmatched | syntax_ (msg : PStr)
+/-- How the tokens end: they do; an IndentationError; a SyntaxError whose text has "unmatched" in it; any other exception, such as another SyntaxError or a TokenError. -/
+inductive End where | done | indentation | unmatched | other (e : PStr)
 /-- The loop of `getblock`, :1149-1163; `lt` is the last token. -/
 def blockLoop (e : End) : List Tok → BF → Option Tok → Except PStr BF
   | t :: l, b, _ => let r := eat b t; if r.2 then .ok r.1 else blockLoop e l r.1 (some t)
   | [], b, lt => match e with
     | .done | .indentation => .ok b
-    | .syntax_ m => .error m
+    | .other m => .error m
     | .unmatched => match lt with
       | none => .error (cs "unbound")
       | some t => .ok (eat b { t with kind := .newline }).1

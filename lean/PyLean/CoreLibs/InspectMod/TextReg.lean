@@ -36,7 +36,7 @@ theorem modNameRow_proven : ModNameRow := ⟨getmodulename_is, modNameWrong⟩
 
 /-- 0 is `type`, 1 `object`; 2 a class, 3 an object of it with its own `x` = 50 and `y` = 51, where `x` is 60, a data descriptor of the class 4, and `y` is 61, of the class 5 with `__get__` only; `w` is only in the class.
 6 is a metaclass with a `__dict__` of its own, 7 a class of it, 8 an object with a `__dict__` that is no slot, 9 its class. -/
-def St : Stat Nat where
+def Sta : Stat Nat where
   typeOf o := match o with | 3 => 2 | 60 => 4 | 61 => 5 | 7 => 6 | 8 => 9 | 10 => 7 | _ => 0
   mro c := if c = 1 then [1] else if c = 0 ∨ c = 6 then (if c = 0 then [0, 1] else [6, 0, 1]) else [c, 1]
   dict c n := if c = 1 ∧ n = cs "__dict__" then some 70 else if c = 6 ∧ n = cs "__dict__" then some 71 else if c = 9 ∧ n = cs "__dict__" then some 72 else if c = 2 ∧ n = cs "x" then some 60 else if c = 5 ∧ n = cs "x" then some 56 else if c = 2 ∧ n = cs "y" then some 61
@@ -45,33 +45,33 @@ def St : Stat Nat where
   type_ := 0
   own _ d := d = 70
   isMember _ := false
-def IsStatic (f : Nat → PStr → Option Nat → Except (Exc Nat) Nat) : Prop := ∀ o a d r, StaticIs St o a d r ↔ r = f o a d
+def IsStatic (f : Nat → PStr → Option Nat → Except (Exc Nat) Nat) : Prop := ∀ o a d r, StaticIs Sta o a d r ↔ r = f o a d
 /-- Wrong: the instance wins always; the class wins always; the metaclass is not looked at; the dict of an instance with a `__dict__` of its own is read; a class with such a metaclass is trusted; the default is forgotten. -/
-theorem staticWrong : ¬ IsStatic (fun o a d => match (instPart St o a).1 with | .ok (some v) => .ok v | _ => getattrStatic St o a d) ∧
-    ¬ IsStatic (fun o a d => match checkClass St (instPart St o a).2 a with | some v => .ok v | none => getattrStatic St o a d) ∧
-    ¬ IsStatic (fun o a d => match (instPart St o a).1, checkClass St (instPart St o a).2 a with | .ok none, none => (match d with | some d => .ok d | none => .error (.py "AttributeError" a)) | _, _ => getattrStatic St o a d) ∧
-    ¬ IsStatic (getattrStatic { St with isMember := fun _ => true }) ∧ ¬ IsStatic (getattrStatic { St with own := fun _ _ => true }) ∧ ¬ IsStatic (fun o a _ => getattrStatic St o a none) := by
-  have k : ∀ (f : Nat → PStr → Option Nat → Except (Exc Nat) Nat) (o : Nat) (a : PStr) (d : Option Nat), f o a d ≠ getattrStatic St o a d → ¬ IsStatic f := fun f o a d hn h' => hn ((h' o a d _).1 ((static_is St o a d _).2 rfl)).symm
+theorem staticWrong : ¬ IsStatic (fun o a d => match (instPart Sta o a).1 with | .ok (some v) => .ok v | _ => getattrStatic Sta o a d) ∧
+    ¬ IsStatic (fun o a d => match checkClass Sta (instPart Sta o a).2 a with | some v => .ok v | none => getattrStatic Sta o a d) ∧
+    ¬ IsStatic (fun o a d => match (instPart Sta o a).1, checkClass Sta (instPart Sta o a).2 a with | .ok none, none => (match d with | some d => .ok d | none => .error (.py "AttributeError" a)) | _, _ => getattrStatic Sta o a d) ∧
+    ¬ IsStatic (getattrStatic { Sta with isMember := fun _ => true }) ∧ ¬ IsStatic (getattrStatic { Sta with own := fun _ _ => true }) ∧ ¬ IsStatic (fun o a _ => getattrStatic Sta o a none) := by
+  have k : ∀ (f : Nat → PStr → Option Nat → Except (Exc Nat) Nat) (o : Nat) (a : PStr) (d : Option Nat), f o a d ≠ getattrStatic Sta o a d → ¬ IsStatic f := fun f o a d hn h' => hn ((h' o a d _).1 ((static_is Sta o a d _).2 rfl)).symm
   exact ⟨k _ 3 (cs "x") none (by decide +kernel), k _ 3 (cs "y") none (by decide +kernel), k _ 2 (cs "mro") none (by decide +kernel), k _ 8 (cs "z") none (by decide +kernel), k _ 10 (cs "x") none (by decide +kernel),
     k _ 3 (cs "z") (some 5) (by decide +kernel)⟩
 /-- Wrong `_shadowed_dict`: the last one; also those that the interpreter made; none. Wrong `_check_class`: the last class; classes that cannot be trusted; a name that is there or not. Wrong `_check_instance`: never found;
 no dict gives an error; the TypeError is passed over. -/
-theorem staticHelpWrong : (¬ ∀ l r, ShadowIs St l r ↔ r = shadowMro St l.reverse) ∧ (¬ ∀ l r, ShadowIs St l r ↔ r = shadowMro { St with own := fun _ _ => false } l) ∧ (¬ ∀ l r, ShadowIs St l r ↔ r = none) ∧
-    (¬ ∀ l a v, Found St l a v ↔ classLoop St a l.reverse = some v) ∧ (¬ ∀ l a v, Found St l a v ↔ classLoop { St with own := fun _ _ => true } a l = some v) ∧ (¬ ∀ l a v, Found St l a v ↔ (none : Option Nat) = some v) := by
-  have k : ∀ (f : List Nat → Option Nat) (l : List Nat), f l ≠ shadowMro St l → ¬ ∀ l r, ShadowIs St l r ↔ r = f l := fun f l hn h => hn ((h l _).1 (shadow_is St l)).symm
-  have q : ∀ (f : List Nat → PStr → Option Nat) (l : List Nat) (a : PStr) (v : Nat), classLoop St a l = some v → f l a ≠ some v → ¬ ∀ l a v, Found St l a v ↔ f l a = some v := fun f l a v h1 hn h => hn ((h l a v).1 (((classLoop_found St a l).1 v).1 h1))
-  refine ⟨k _ [6, 9] (by decide +kernel), k _ [1] (by decide +kernel), k _ [6] (by decide +kernel), q (fun l a => classLoop St a l.reverse) [2, 5] (cs "x") 60 (by decide +kernel) ?_, ?_, q (fun _ _ => none) [2] (cs "x") 60 (by decide +kernel) (by simp)⟩
+theorem staticHelpWrong : (¬ ∀ l r, ShadowIs Sta l r ↔ r = shadowMro Sta l.reverse) ∧ (¬ ∀ l r, ShadowIs Sta l r ↔ r = shadowMro { Sta with own := fun _ _ => false } l) ∧ (¬ ∀ l r, ShadowIs Sta l r ↔ r = none) ∧
+    (¬ ∀ l a v, Found Sta l a v ↔ classLoop Sta a l.reverse = some v) ∧ (¬ ∀ l a v, Found Sta l a v ↔ classLoop { Sta with own := fun _ _ => true } a l = some v) ∧ (¬ ∀ l a v, Found Sta l a v ↔ (none : Option Nat) = some v) := by
+  have k : ∀ (f : List Nat → Option Nat) (l : List Nat), f l ≠ shadowMro Sta l → ¬ ∀ l r, ShadowIs Sta l r ↔ r = f l := fun f l hn h => hn ((h l _).1 (shadow_is Sta l)).symm
+  have q : ∀ (f : List Nat → PStr → Option Nat) (l : List Nat) (a : PStr) (v : Nat), classLoop Sta a l = some v → f l a ≠ some v → ¬ ∀ l a v, Found Sta l a v ↔ f l a = some v := fun f l a v h1 hn h => hn ((h l a v).1 (((classLoop_found Sta a l).1 v).1 h1))
+  refine ⟨k _ [6, 9] (by decide +kernel), k _ [1] (by decide +kernel), k _ [6] (by decide +kernel), q (fun l a => classLoop Sta a l.reverse) [2, 5] (cs "x") 60 (by decide +kernel) ?_, ?_, q (fun _ _ => none) [2] (cs "x") 60 (by decide +kernel) (by simp)⟩
   · decide +kernel
   · intro h
-    have := ((classLoop_found St (cs "x") [7]).1 54).2 ((h [7] (cs "x") 54).2 (by decide +kernel))
+    have := ((classLoop_found Sta (cs "x") [7]).1 54).2 ((h [7] (cs "x") 54).2 (by decide +kernel))
     exact absurd this (by decide +kernel)
 def CheckInstanceIs {U : Type} (E : Stat U) (o : U) (a : PStr) (r : Except (Exc U) (Option U)) : Prop := match E.inst o with
   | .none => r = .ok none
   | .dict g => r = .ok (g a)
   | .other t => r = .error (.py "TypeError" (cs "descriptor 'get' for 'dict' objects doesn't apply to a '" ++ t ++ cs "' object"))
 theorem checkInstanceE {U : Type} (E : Stat U) (o : U) (a : PStr) (r : Except (Exc U) (Option U)) : CheckInstanceIs E o a r ↔ r = checkInstance E o a := by unfold CheckInstanceIs checkInstance; cases E.inst o <;> exact Iff.rfl
-theorem checkInstanceWrong : (¬ ∀ o a r, CheckInstanceIs St o a r ↔ r = .ok none) ∧ (¬ ∀ o a r, CheckInstanceIs St o a r ↔ r = checkInstance { St with inst := fun _ => .none } o a) ∧ (¬ ∀ o a r, CheckInstanceIs St o a r ↔ r = checkInstance { St with inst := fun _ => .other [] } o a) := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exact absurd ((h 3 (cs "x") _).1 ((checkInstanceE St 3 (cs "x") _).2 rfl)) (by decide +kernel)
+theorem checkInstanceWrong : (¬ ∀ o a r, CheckInstanceIs Sta o a r ↔ r = .ok none) ∧ (¬ ∀ o a r, CheckInstanceIs Sta o a r ↔ r = checkInstance { Sta with inst := fun _ => .none } o a) ∧ (¬ ∀ o a r, CheckInstanceIs Sta o a r ↔ r = checkInstance { Sta with inst := fun _ => .other [] } o a) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exact absurd ((h 3 (cs "x") _).1 ((checkInstanceE Sta 3 (cs "x") _).2 rfl)) (by decide +kernel)
 def StaticRow : Prop :=
   (∀ (U : Type) (_ : DecidableEq U) (E : Stat U), (∀ o a d r, StaticIs E o a d r ↔ r = getattrStatic E o a d) ∧ (∀ l r, ShadowIs E l r ↔ r = shadowMro E l) ∧ (∀ c r, ShadowIs E (E.mro c) r ↔ r = shadowed E c) ∧
     (∀ c a, (∀ v, checkClass E c a = some v ↔ Found E (E.mro c) a v) ∧ (checkClass E c a = none ↔ Missing E (E.mro c) a)) ∧ ∀ o a r, CheckInstanceIs E o a r ↔ r = checkInstance E o a) ∧
@@ -92,7 +92,7 @@ def checkClassM {ω U : Type} [DecidableEq U] (E : Stat U) (hook : U → Option 
 /-- The search changes nothing outside. -/
 def NoCode : Prop := ∀ (ω U : Type) (_ : DecidableEq U) (E : Stat U) (hook : U → Option (M ω U (PStr → Option U))) (a : PStr) (l : List U) (s : ω), (checkClassM E hook a l s).2 = s
 /-- False: the metaclass `type` of the class 2 is one that writes down each call. -/
-theorem noCode_refuted : ¬ NoCode := fun h => absurd (h Nat Nat inferInstance St (fun _ => some fun s => (.ok (St.dict 2), s + 1)) (cs "w") [2] 0) (by decide +kernel)
+theorem noCode_refuted : ¬ NoCode := fun h => absurd (h Nat Nat inferInstance Sta (fun _ => some fun s => (.ok (Sta.dict 2), s + 1)) (cs "w") [2] 0) (by decide +kernel)
 /-- Without such a metaclass nothing runs, and the result is that of `_check_class` above. -/
 theorem checkClassM_plain {ω U : Type} [DecidableEq U] (E : Stat U) (hook : U → Option (M ω U (PStr → Option U))) (a : PStr) : ∀ (l : List U) (s : ω), (∀ c ∈ l, hook (E.typeOf c) = none) → checkClassM E hook a l s = (.ok (classLoop E a l), s)
   | [], s, _ => rfl

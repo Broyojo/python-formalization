@@ -9,7 +9,10 @@ import abc
 import collections.abc
 import functools
 import inspect
+import io
+import os
 import sys
+import tokenize
 import types
 
 import common
@@ -32,7 +35,7 @@ CLS = {
     "member": types.MemberDescriptorType, "getset": types.GetSetDescriptorType, "awaitable": Aw, "singledispatchGet": functools._singledispatchmethod_get, "classmethodDescr": types.ClassMethodDescriptorType,
     "wrapperDescr": types.WrapperDescriptorType, "str": str, "tuple": tuple, "dict": dict, "partial": functools.partial, "partialmethod": functools.partialmethod, "plain": int,
     "property": property, "cached": functools.cached_property, "dyn": types.DynamicClassAttribute}
-DOTTED = {3001: "s2001.s2000", 3002: "s2001.<locals>.s2000", 3003: "s2001.s2002.s2000", 3004: "x.s2000", 3005: "s2001.s2001"}
+DOTTED = {3001: "s2001.s2000", 3002: "s2001.<locals>.s2000", 3003: "s2001.s2002.s2000", 3004: "x.s2000", 3005: "s2001.s2001", 3010: "a.pyc", 3011: "b.so", 3012: "<x>", 3013: "c.fwork", 3014: "", 3015: "d.py", 3016: "<y>.fwork", 3017: "<z", 3020: "__main__", 3021: "<module>"}
 FLAGS = {inspect.CO_GENERATOR: "generator", inspect.CO_COROUTINE: "coroutine", inspect.CO_ASYNC_GENERATOR: "asyncGenerator", inspect.CO_ITERABLE_COROUTINE: "iterableCoroutine", inspect.TPFLAGS_IS_ABSTRACT: "isAbstract"}
 BASE = {0: None, 1: type, 2: object, 4: (), 5: inspect._is_coroutine_mark}
 OBJS = {}
@@ -56,7 +59,7 @@ def value(d, n):
 
 
 def obj(n):
-    return DOTTED.get(n) or f"s{n}" if n >= 2000 else BASE[n] if n < 10 else OBJS[n]
+    return DOTTED.get(n, f"s{n}") if n >= 2000 else BASE[n] if n < 10 else OBJS[n]
 
 
 def num(o):
@@ -120,10 +123,15 @@ def make(j):
         ask("dir", n)
         return [obj(x) for x in j["names"]]
 
+    def sub(self, x):
+        assert x == 1
+        ask("sub", n)
+        return n - 11
+
     def owndoc(self):
         ask("owndoc", n)
         return value(attrs, "own")
-    ns = {"__contains__": contains, "__getitem__": getitem, "__dir__": dir_, "__doc__": property(owndoc), "__getattribute__": getattribute, "__and__": and_, "__bool__": bool_, "__repr__": repr_, "__iter__": lambda self: items("iter", lambda x: x),
+    ns = {"__sub__": sub, "__contains__": contains, "__getitem__": getitem, "__dir__": dir_, "__doc__": property(owndoc), "__getattribute__": getattribute, "__and__": and_, "__bool__": bool_, "__repr__": repr_, "__iter__": lambda self: items("iter", lambda x: x),
           "__setattr__": lambda self, name, v: ask("set", n, f" {name} {num(v)}")}
     if j["callable"]:
         ns["__call__"] = call
@@ -209,6 +217,72 @@ DOC = {"findclass": (lambda: I._findclass(A()), num), "finddoc:1": (lambda: I._f
     "members:0": (lambda: I.getmembers(A()), members), "members:p": (lambda: I.getmembers(A(), OBJS[11]), members), "membersstatic:0": (lambda: I.getmembers_static(A()), members),
     "membersstatic:p": (lambda: I.getmembers_static(A(), OBJS[11]), members)}
 RUN |= DOC
+
+
+class Fake:
+    """Stands for the modules linecache, os and importlib in inspect, with what the case says."""
+    path = machinery = property(lambda self: self)
+    BYTECODE_SUFFIXES, SOURCE_SUFFIXES, EXTENSION_SUFFIXES = [".pyc"], [".py", ".pyw"], [".cpython.so", ".so"]
+    splitext, normcase = staticmethod(os.path.splitext), staticmethod(lambda p: p)
+    c = None
+
+    @property
+    def cache(self):
+        return self
+
+    def __contains__(self, p):
+        ask("cache", 0, " " + p)
+        return p in self.c["cache"]
+
+    def exists(self, p):
+        ask("exists", 0, " " + p)
+        return p in self.c["exist"]
+
+    def abspath(self, p):
+        ask("abs", 0, " " + p)
+        return "/" + p
+
+    def checkcache(self, p):
+        ask("check", 0, " " + p)
+
+    def getlines(self, p, *d):
+        ask("getlines", 0, " " + p + "".join(f" {num(x)}" for x in d))
+        return list(self.c["lines"])
+
+    def _getlines_from_code(self, code):
+        ask("codelines", num(code))
+        return list(self.c["lines2"])
+
+    def getmodule(self, o, p):
+        ask("module", num(o), " " + p)
+        return obj(self.c["module"])
+
+    def getblock(self, l):
+        ask("block", 0, f" {len(l)}")
+        return l[:2]
+
+
+class Vars:
+    def __init__(self, o):
+        self.o = num(o)
+
+    def __getitem__(self, name):
+        assert name == "__firstlineno__"
+        ask("first", self.o)
+        d = STATIC[self.o]
+        if d.get("first") == 9002:
+            raise TypeError
+        if "first" not in d:
+            raise KeyError
+        return value(d, "first") if d["first"] >= 9000 else d["first"] - 10
+
+
+FAKE = Fake()
+same = lambda v: v
+listed = lambda r: [list(r[0]), r[1]]
+SRC = {"src:file": (lambda: I.getfile(A()), num), "src:sourcefile": (lambda: I.getsourcefile(A()), same), "src:absfile": (lambda: I.getabsfile(A()), same), "src:absfile1": (lambda: I.getabsfile(A(), "q"), same),
+       "src:find": (lambda: I.findsource(A()), listed), "src:lines": (lambda: I.getsourcelines(A()), listed), "src:source": (lambda: I.getsource(A()), same), "src:comments": (lambda: I.getcomments(A()), same)}
+RUN |= SRC
 assert I._getowndoc(type) == type.__doc__
 
 
@@ -347,6 +421,75 @@ def t_callargs(c):
     if type(r.get("exc")) is str:
         return r
     return [[n, {"t": list(v)} if type(v) is tuple else {"d": list(map(list, v.items()))} if type(v) is dict else v] for n, v in r.items()]
+
+
+def tokens(lines):
+    """The tokens that `getblock` gets, and how they end."""
+    toks = []
+    try:
+        for t in tokenize.generate_tokens(iter(lines).__next__):
+            toks.append([tokenize.tok_name[t.type], t.string, *t.start, t.end[1]])
+    except IndentationError:
+        return toks, "indentation"
+    except SyntaxError as e:
+        return toks, "unmatched" if "unmatched" in e.msg else f"SyntaxError: {e.args[0]}"
+    except tokenize.TokenError as e:
+        return toks, f"TokenError: {e.args[0]}"
+    return toks, "done"
+
+
+def t_getblock(c):
+    try:
+        r = inspect.getblock(list(c["s"]))
+    except (SyntaxError, tokenize.TokenError) as e:
+        return {"exc": "passes", "msg": f"{type(e).__name__}: {e.args[0]}"}
+    # The law: for a definition that the generator made, its own lines.
+    if c["law"] is not None:
+        assert r == c["s"][:c["law"]], (c["s"], r)
+    return r
+
+
+def source(rng):
+    """A definition as text, with what follows it, and the number of its lines."""
+    def body(ind, depth):
+        out = []
+        for i in range(rng.randint(1, 3)):
+            x = rng.random()
+            if x < .25 and depth:
+                out.append(" " * ind + rng.choice(["if x:", "def g(a,", "class D:  # d", "while (y or"]))
+                if out[-1].endswith(","):
+                    out.append("  b):")
+                elif out[-1].endswith("or"):
+                    out.append("z):")
+                if rng.random() < .3:
+                    out.append(rng.choice(["", "# low", " " * (ind + 9) + "# high"]))
+                out += body(ind + rng.choice([1, 2, 4]), depth - 1)
+            else:
+                out += rng.choice([["y = 1"], ["return (1,", "2)"], ["pass  # c"], ["s = \"\"\"a", "b\"\"\""], ["f(lambda: 0)"], ["# note", "z = 2"], ["", "z = 3"], ["@d", "def h(): pass"]])
+                k = len(out)
+                j = next(i for i in range(k - 1, -1, -1) if out[i] in ("y = 1", "return (1,", "pass  # c", "s = \"\"\"a", "f(lambda: 0)", "# note", "", "@d"))
+                for q in range(j, k):
+                    if out[q] and out[q] not in ("2)", "b\"\"\""):
+                        out[q] = " " * ind + out[q]
+        return out
+    out = []
+    for _ in range(rng.randint(0, 2)):
+        out += rng.choice([["@dec"], ["@dec(1,", "  2)"], ["@a.b", "# c"], ["@dec", ""]])
+    ind = rng.choice([1, 2, 4])
+    if rng.random() < .2:
+        out += [rng.choice(["def f(): pass", "class C: x = 1", "async def f(): return 1", "x = lambda: 0", "f(lambda a: a)"])]
+        n = len(out)
+    else:
+        out += rng.choice([["def f():"], ["class C(A,", " B):"], ["async def f(a, b=(1)): # c"], ["def f():", "", "# low"]]) + body(ind, 2)
+        n = len(out)
+        for _ in range(rng.randint(0, 2)):
+            if rng.random() < .5:
+                out.append("")
+            else:
+                out.append(" " * ind + "# more")
+                n = len(out)
+    rest = rng.choice([[], ["x = 1"], ["", "# after", "x = 2"], ["def k():", "  pass"], ["# after"], ["", "@d", "class K: pass"]])
+    return [l + "\n" for l in out + rest], n
 
 
 def t_cleandoc(c):
@@ -497,6 +640,14 @@ def gentyped(rng, fn):
     text = lambda: "".join(rng.choice("  \t\n\n a b\r\x0b\xa0") for _ in range(rng.randint(0, 24)))
     if fn in ("cleandoc", "indentsize"):
         c["s"] = text()
+    elif fn == "getblock":
+        c["s"], c["law"] = source(rng)
+        if rng.random() < .5:
+            l = c["s"] = c["s"][rng.randint(0, len(c["s"]) // 2):]
+            c["law"] = None
+            for _ in range(rng.randint(0, 2)):
+                l.insert(rng.randint(0, len(l)), rng.choice(["  # x\n", ")\n", "    y\n", "(\n", "'" * 3 + "\n", "else:\n", "\n", "f'{'\n", " z = 3\n", "$ ?\n"]))
+        c["toks"], c["end"] = tokens(c["s"])
     elif fn == "modname":
         sufs = rng.sample([".py", ".pyc", ".so", ".abi3.so", ".cpython-315-x86_64-linux-gnu.so", ".pyw", "y", "x.py"], rng.randint(0, 6))
         c |= {"sufs": sufs, "s": rng.choice(["", "/", "/a/b/", "d.py/", "../"]) + rng.choice(["", "a", "m.x", "."]) + rng.choice(sufs + ["", ".txt", ".py"])}
@@ -552,6 +703,19 @@ def run(c):
     Mods.d = dict(c.get("mods", []))
     Sys.exc = OBJS[10] if len(c["objs"]) > 1 else None
     f, enc = RUN[c["fn"].split(".", 1)[1]]
+    if "src:" in c["fn"]:
+        FAKE.c = c
+        saved = {n: getattr(inspect, n) for n in ("linecache", "os", "importlib", "getmodule", "getblock")}
+        vars(inspect).update({"linecache": FAKE, "os": FAKE, "importlib": FAKE, "getmodule": FAKE.getmodule, "getblock": FAKE.getblock, "vars": Vars})
+        try:
+            return run1(f, enc)
+        finally:
+            del inspect.vars
+            vars(inspect).update(saved)
+    return run1(f, enc)
+
+
+def run1(f, enc):
     LOG.clear()
     old = inspect.sys, inspect.getframeinfo, inspect.cleandoc, inspect.getattr_static
     inspect.sys, inspect.getframeinfo, inspect.cleandoc, inspect.getattr_static = Sys, info, lambda t: str(num(t)), static
@@ -560,7 +724,7 @@ def run(c):
     except Own as e:
         r = {"user": e.args[0]}
     except Exception as e:
-        r = {"exc": type(e).__name__, "msg": "" if type(e) is AttributeError else e.args[0]}
+        r = {"exc": type(e).__name__, "msg": "" if type(e) in (AttributeError, KeyError) or not e.args else e.args[0]}
     else:
         r = enc(v)
     finally:
@@ -577,6 +741,44 @@ CODE = ["__func__", "func", "__partialmethod__", "__code__", "co_flags", "__name
 LIKE = {"awaitable": ["generator", "generator", "coroutine", "awaitable"], "genlocals": ["generator"], "agenlocals": ["asyncGen"], "package": ["module"], "routine": ["builtin", "function", "method", "methodWrapper", "singledispatchGet", "plain"],
         "sigbuiltin": ["builtin", "wrapperDescr", "methodWrapper", "classmethodDescr", "plain"], "mark": ["method", "partial", "plain", "function"], "abstract": ["type", "type", "plain"],
         "functionlike": ["plain", "code", "str", "tuple", "dict"]}
+
+
+def gensrc(rng, fn):
+    what = fn[4:]
+    n = rng.randint(3, 8)
+    ids = [10 + i for i in range(n)]
+    first = rng.choice(["module", "type", "type", "method", "function", "traceback", "frame", "code", "plain"])
+    use = {"method": "__func__", "function": "__code__", "traceback": "tb_frame", "frame": "f_code"}
+    follow = {"method": ["function", "function", "plain"], "function": ["code", "code", "code", "plain"], "traceback": ["frame", "frame", "plain"], "frame": ["code"]}
+    objs, cls = [], first
+    text = [rng.choice(["#", "# a", " # b", "  # b", "\t# c", "x", " y", "", "  ", "#!z", "  #", " \t#\xa0", "#\t#d", "        # e"]) + "\n" for _ in range(rng.randint(0, 7))]
+
+    def val(a, me):
+        x = rng.random()
+        if x < .01:
+            return rng.choice([9000, 9001])
+        if a in ("__file__", "co_filename"):
+            return rng.choice([3010, 3011, 3012, 3012, 3013, 3014, 3015, 3015, 3015, 3016, 3017])
+        if a == "__module__":
+            return rng.choice([2005, 2005, 2005, 3020])
+        if a == "co_name":
+            return rng.choice([2000, 3021])
+        if a == "co_firstlineno":
+            return rng.choice(ids)
+        if a == "first":
+            return rng.choice(ids + ids + ids + [9000, 9001, 9002])
+        if a in use.values():
+            return me + 1 if me + 1 in ids else rng.choice(ids)
+        return rng.choice(ids) if x < .6 else 0
+    for i in ids:
+        l = ["__file__", "co_filename", "__module__", "co_name", "co_firstlineno", "first", *use.values(), "__dict__", "__loader__", "__spec__", "loader"] + ["__wrapped__"] * (rng.random() < .1) + ["__code__"] * (rng.random() < .3)
+        objs.append({"id": i, "cls": cls, "attrs": [[a, val(a, i)] for a in dict.fromkeys(l) if rng.random() < (.5 if a in ("__loader__", "__spec__") else .93)], "tattrs": [], "items": [], "keys": [], "names": [], "flags": [],
+                     "truth": rng.random() < .8, "callable": False, "abc": False})
+        cls = rng.choice(follow.get(cls, ["plain", "plain", "module", "type", "none", "own", "code"]))
+    names = ["a.py", "b.so", "<x>", "c.fwork", "", "d.py", "<y>.fwork", "<z"]
+    asks = [[a, 0] for a in ("cache", "exists", "abs", "check", "getlines", "block")] + [[a, i] for i in ids for a in ("repr", "bool", "sub", "first", "codelines", "module")]
+    return {"mod": "corelibs", "fn": "inspect." + fn, "objs": objs, "fails": rng.sample(asks, 3) if rng.random() < .2 else [], "mods": [[2005, rng.choice(ids)], [3020, rng.choice(ids)]] if rng.random() < .9 else [],
+            "cache": [x for x in names if rng.random() < .3], "exist": [x for x in names if rng.random() < .4], "module": rng.choice(ids + [0]), "lines": text if rng.random() < .85 else [], "lines2": text[:3]}
 
 
 def gendoc(rng, fn):
@@ -621,11 +823,13 @@ def gendoc(rng, fn):
 
 
 def gen(rng):
+    if rng.random() < .15:
+        return gensrc(rng, rng.choice(list(SRC) + ["src:comments"] * 4))
     if rng.random() < .3:
         return gendoc(rng, rng.choice(list(DOC)))
     if rng.random() < .4:
-        return gentyped(rng, rng.choice(list(TYPED) + ["callargs", "callargs", "frameinfo", "static", "static"]))
-    fn = rng.choice([f for f in RUN if f not in DOC] + ["abstract", "functionlike", "awaitable", "codeflag:generator", "corofunction", "mark", "routine"] * 2)
+        return gentyped(rng, rng.choice(list(TYPED) + ["callargs", "callargs", "frameinfo", "static", "static", "getblock", "getblock"]))
+    fn = rng.choice([f for f in RUN if f not in DOC and f not in SRC] + ["abstract", "functionlike", "awaitable", "codeflag:generator", "corofunction", "mark", "routine"] * 2)
     base = fn.split(":")[0]
     code = base in ("codeflag", "genfunction", "asyncgenfunction", "corofunction")
     use = CODE + ["_is_coroutine_marker"] * (base == "corofunction") if code else USE.get(base, [fn.split(":")[1]] if base == "attr" else [])
