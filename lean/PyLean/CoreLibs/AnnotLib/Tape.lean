@@ -49,6 +49,12 @@ def tab {κ β : Type} [DecidableEq κ] (what : String) (l : List (κ × R β)) 
   | none => absent what
 def isIn (l : List Nat) : V → Bool | .obj n => n ∈ l | _ => false
 def dsetV (d : List (V × V)) (k v : V) : List (V × V) := if d.any (·.1 = k) then d.map fun p => if p.1 = k then (k, v) else p else d ++ [(k, v)]
+/-- `x.items()` of a stringifier, and `for k, v in` it: `x.items` and its call are stringifiers, the loop has one item, `*x.items()`, and to unpack that gives one value. -/
+def starItems (i : Nat) : M St (List (V × V)) := do
+  let at_ := fun (v : V) => match v with | .st j => j | _ => 0
+  let a ← getAttr i (cs "items"); let c ← call ⟨fun _ => .ok .nul, fun _ _ => .ok [], fun _ _ => .ok []⟩ (at_ a) [] []; let l ← iter (at_ c)
+  let _ ← iter (at_ (l.headD (.k .none)))
+  throw ("ValueError", cs "not enough values to unpack (expected 2, got 1)")
 def Tables.world (T : Tables) : World (List Step) where
   isa c b := ((T.bases.find? (·.1 = c)).map fun p => decide (b ∈ p.2)).getD (decide (c = b) || decide (b = "Exception"))
   isType := isIn T.types
@@ -72,7 +78,10 @@ def Tables.world (T : Tables) : World (List Step) where
   getattr v n := tab "attr" T.attrs (v, n)
   baseAnn v := next "base" [v] none
   call f args := next "call" (f :: args) (match f with | .obj n => if 1000 ≤ n then some (n - 1000) else none | _ => none)
-  items v := match v with | .dict l => pure l | v => throw ("AttributeError", ((T.typeNames.find? (·.1 = v)).map (·.2)).getD [] ++ cs " has no attribute 'items'")
+  items v := match v with
+    | .dict l => pure l
+    | .st i => fun s => if (s.1.fr i).isRef then throw ("AttributeError", ((T.typeNames.find? (·.1 = v)).map (·.2)).getD [] ++ cs " has no attribute 'items'") s else heap (starItems i) s
+    | v => throw ("AttributeError", ((T.typeNames.find? (·.1 = v)).map (·.2)).getD [] ++ cs " has no attribute 'items'")
   mkFunc c d cl a k := do
     let _ ← next "mk" [c, .k (.int d), (match cl with | none => .k .none | some l => .tup (l.map fun c => match c with | .old n => .k (.int n) | .new v => v)), a, k] none
     pure (.obj (1000 + d))
