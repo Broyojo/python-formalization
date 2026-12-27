@@ -83,11 +83,11 @@ structure OW (σ O N K : Type) where
   /-- `_PyObject_GetState(o)` and `_PyEval_GetBuiltin(name)`. -/
   getState : O → JM σ O O
   builtin : String → JM σ O O
-  /-- The type `OrderedDict`; `tp_alloc` of a type, and the fields that `dict_new` sets (dictobject.c:5324-5332). -/
+  /-- The type `OrderedDict`; `tp_alloc` of a type, and the fields that `dict_new` sets (dictobject.c:5326-5331). -/
   odType : O
   alloc : O → JM σ O O
   dictEmpty : O → σ → σ
-  /-- An exact `dict`, or a `frozendict` of any class; what `_PyDict_FromKeys` does if `cls()` gives one (dictobject.c:3443-3552). -/
+  /-- An exact `dict`, or a `frozendict` of any class; what `_PyDict_FromKeys` does if `cls()` gives one (dictobject.c:3417-3600). -/
   isPlainDict : O → σ → Bool
   fromKeysDict : O → O → O → O → JM σ O O
   /-- `Py_BEGIN_CRITICAL_SECTION2(a, b)` and `Py_END_CRITICAL_SECTION2()`. -/

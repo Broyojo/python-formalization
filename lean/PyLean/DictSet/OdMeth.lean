@@ -251,7 +251,7 @@ def copyPass (H : OW σ O N K) (fuel : Nat) (exact : Bool) (self new : O) (st : 
     let next ← read fun s => ((H.od self).od s).next n
     pure (.inl next)
 
-/-- `PyODict_New()`: `dict_new(&PyODict_Type, NULL, NULL)` (dictobject.c:5320-5333), the memory of the type and the fields that a dict
+/-- `PyODict_New()`: `dict_new(&PyODict_Type, NULL, NULL)` (dictobject.c:5314-5354), the memory of the type and the fields that a dict
 has at its start. The allocator fills the new object with zeros. -/
 def newOdP (H : OW σ O N K) : JM σ O O := do
   let o ← H.alloc H.odType
@@ -423,7 +423,7 @@ theorem move_iff (H : OW σ O N K) (fuel : Nat) (self key : O) (last : Bool) (M 
 
 omit [DecidableEq N] [DecidableEq K] [DecidableEq O]
 
-/-- `OrderedDict.__sizeof__(self)` on a 64-bit machine: 8 is the size of a pointer and 32 that of a node (:496-501). -/
+/-- `OrderedDict.__sizeof__(self)` on a 64-bit machine: 8 is the size of a pointer and 32 that of a node (:511-516). -/
 def sizeofP (W : MW σ O N K) : JM σ O Nat := do
   let res ← read W.dictSizeof
   let res := res + 8 * (← read fun s => (W.od s).fastSize)

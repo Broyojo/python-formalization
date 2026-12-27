@@ -44,6 +44,8 @@ import PyLean.DictSet.ViewNew315
 import PyLean.DictSet.KeysLookup315
 import PyLean.DictSet.SetBodies315
 import PyLean.DictSet.OdObjWrong
+import PyLean.DictSet.OdTableWrong
+import PyLean.DictSet.OdRestWrong
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -726,6 +728,252 @@ def entries : List Entry := [
     source := "odictobject.c:1424-1434", status := .proven
     prop := ``OdObj.DeallocBody, thm := some ``OdObj.deallocBody_proven
     notes := "Any finalizers and callbacks. The two loops and the calls are as in meth_dealloc (TypeObj/MethObj.lean). Wrong functions in DictSet/OdObjWrong.lean." },
+  { id := "odict-resize-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_resize"]
+    statement := "For every od: a new table of the size of the index table of the dict, whose MemoryError goes out; every node, from od_first on, is put at the index that the lookup of its key and stored hash gives; an exception of a lookup goes out and the od keeps its old table; at the end the od has the new table, its size, and the keys object that the dict has then."
+    source := "odictobject.c:561-594", status := .proven
+    prop := ``OdObj.ResizeBody, thm := some ``OdObj.resizeBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Whether a node that a loop reads next is still allocated after Python code ran is no claim (limit in OdNode.lean). Takes that the fields of an od are read as they were written (Mem), a type invariant. The statement holds for one outcome only (OdObj.resize_unique); wrong functions in DictSet/OdTableWrong.lean." },
+  { id := "odict-get-index-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_get_index"]
+    statement := "For every od, key and hash: if the table is for another keys object or has another size, _odict_resize first, whose exceptions go out; else no resize; then what _odict_get_index_raw gives."
+    source := "odictobject.c:598-615", status := .proven
+    prop := ``OdObj.GetIndexBody, thm := some ``OdObj.getIndexBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. The statement holds for one outcome only (OdObj.getIndex_unique); wrong functions in DictSet/OdTableWrong.lean." },
+  { id := "odict-add-head-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_add_head"]
+    statement := "For every od with a list l and a node that is not in it: the list is the node and then l, linked both ways, od_state counts one more modulo 2^64, and no other field of the od or of another node is different."
+    source := "odictobject.c:653-664", status := .proven
+    prop := ``OdObj.AddHeadBody, thm := some ``OdObj.addHeadBody_proven
+    notes := "That the list is linked both ways and has no node twice (Lists) is a type invariant; that the node is not in it is what both callers see to. Wrong functions in DictSet/OdTableWrong.lean." },
+  { id := "odict-add-tail-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_add_tail"]
+    statement := "For every od with a list l and a node that is not in it: the list is l and then the node, linked both ways, od_state counts one more modulo 2^64, and no other field of the od or of another node is different."
+    source := "odictobject.c:667-678", status := .proven
+    prop := ``OdObj.AddTailBody, thm := some ``OdObj.addTailBody_proven
+    notes := "As odict-add-head-any. Wrong functions in DictSet/OdTableWrong.lean." },
+  { id := "odict-add-new-node-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_add_new_node"]
+    statement := "For every od, key and hash: the index of the key, whose exception goes out with nothing added; if the table has a node there nothing changes; else a new node, whose MemoryError goes out, with this key and hash, at the end of the list and in the table at that index."
+    source := "odictobject.c:682-716", status := .proven
+    prop := ``OdObj.AddNewBody, thm := some ``OdObj.addNewBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Takes that the fields of an od are read as they were written (Mem), a type invariant. The KeyError of :691-692 needs a negative index without an exception, which no callee gives. The statement holds for one outcome only (OdObj.addNew_unique); wrong functions in DictSet/OdTableWrong.lean." },
+  { id := "odict-remove-node-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_remove_node"]
+    statement := "For every od and node: a node of the list, at any place, is taken out and has two NULL pointers, the others keep their order and are linked both ways; for a node that is out already only od_state changes. od_state counts one more in both cases."
+    source := "odictobject.c:727-743", status := .proven
+    prop := ``OdObj.RemoveNodeBody, thm := some ``OdObj.removeNodeBody_proven
+    notes := "That the list is linked both ways and has no node twice (Lists) is a type invariant. Wrong functions in DictSet/OdTableWrong.lean." },
+  { id := "odict-clear-node-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_clear_node"]
+    statement := "For every od, node or NULL, key and hash: nothing, without a lookup, for an empty list; else the index of the key, whose exception goes out with the list as it is; the node is the one passed, or for NULL that of the table; without one nothing changes; else its place in the table is emptied, then it leaves the list, then its key is let go."
+    source := "odictobject.c:762-792", status := .proven
+    prop := ``OdObj.ClearNodeBody, thm := some ``OdObj.clearNodeBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Takes that the fields of an od are read as they were written (Mem), a type invariant. The statement holds for one outcome only (OdObj.clearNode_unique); wrong functions in DictSet/OdTableWrong.lean." },
+  { id := "odict-clear-nodes-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_clear_nodes"]
+    statement := "For every od: it has no table and an empty list first; then the keys of the old nodes are let go one by one, first to last; then od_state counts one more, on what the finalizers left."
+    source := "odictobject.c:795-813", status := .proven
+    prop := ``OdObj.ClearNodesBody, thm := some ``OdObj.clearNodesBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Whether a node that a loop reads next is still allocated after Python code ran is no claim (limit in OdNode.lean). Takes that the fields of an od are read as they were written (Mem), a type invariant. The statement holds for one outcome only (OdObj.clearNodes_unique); wrong functions in DictSet/OdTableWrong.lean." },
+  { id := "odict-clear-nodes-list", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_clear_nodes"]
+    statement := "On an od with the list l the keys of l are let go in its order, each once, whatever the finalizers do to the od, and then od_state counts one more."
+    source := "odictobject.c:795-813", status := .proven
+    prop := ``OdObj.ClearNodesLaw, thm := some ``OdObj.clearNodesLaw_proven
+    notes := "For finalizers that leave the pointers and keys of the nodes that are still to go (Quiet): these nodes are in no list any more, so no function of the od reaches them." },
+  { id := "odict-keys-equal-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_keys_equal"]
+    statement := "For every two ods: the keys are compared pair by pair from the first nodes on, that of a on the left; an exception goes out; RuntimeError if the od_state of either is not what it was at the start, whatever the answer; false at the first two that are not equal and for lists of two lengths, true at the end of both."
+    source := "odictobject.c:819-863", status := .proven
+    prop := ``OdObj.KeysEqualBody, thm := some ``OdObj.keysEqualBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Whether a node that a loop reads next is still allocated after Python code ran is no claim (limit in OdNode.lean). The statement holds for one outcome only (OdObj.keysEqual_unique); wrong functions in DictSet/OdTableWrong.lean." },
+  { id := "odict-keys-equal-lists", pyFile := "Objects/odictobject.c",
+    pyFns := ["_odict_keys_equal"]
+    statement := "For a == that raises and changes nothing, the answer is true exactly if the two lists have one length and the keys at each place are equal."
+    source := "doc: OrderedDict: equality tests between OrderedDict objects are order-sensitive", status := .proven
+    prop := ``OdObj.KeysEqualLaw, thm := some ``OdObj.keysEqualLaw_proven
+    notes := "The case of the documentation; exceptions and changes are in odict-keys-equal-any." },
+  { id := "odict-ass-sub-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odict_mp_ass_sub"]
+    statement := "For every od, key and value or NULL: od[key] = value is PyODict_SetItem, and del od[key], a NULL value, is PyODict_DelItem, each with its whole outcome."
+    source := "odictobject.c:873-879", status := .proven
+    prop := ``OdObj.AssSubBody, thm := some ``OdObj.assSubBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Takes that the fields of an od are read as they were written (Mem), a type invariant. The statement holds for one outcome only (OdObj.assSub_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-or-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odict_or"]
+    statement := "For every two objects: the od is the left one if it is one, else the right one; NotImplemented if the other is neither a dict nor a frozendict; else the class of the od is called with the left operand and the new object, which is the result, is updated with the right one; exceptions go out at once."
+    source := "odictobject.c:897-921", status := .proven
+    prop := ``OdObj.OrBody, thm := some ``OdObj.orBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. The class is called through the object, and the update sets with the __setitem__ of the new object. The statement holds for one outcome only (OdObj.or_iff'); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-ior-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odict_inplace_or"]
+    statement := "For every od and object: mutablemapping_update_arg with the object, whatever it is, whose exception goes out with what was set before; the result is the od itself."
+    source := "odictobject.c:924-930", status := .proven
+    prop := ``OdObj.IorBody, thm := some ``OdObj.iorBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. The statement holds for one outcome only (OdObj.ior_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-fromkeys-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["OrderedDict_fromkeys_impl"]
+    statement := "For every class, iterable and value: the class is called first, then the iterator is made, then d[key] = value for each key as it comes, with the __setitem__ of the class; the result is the object that the class gave; exceptions go out at once."
+    source := "odictobject.c:958-962, dictobject.c:3417-3600", status := .proven
+    prop := ``OdObj.FromKeysBody, thm := some ``OdObj.fromKeysBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Mirrors _PyDict_FromKeys for an object that is not an exact dict or a frozendict; if a subclass gives one of these, what follows is a function of dictobject.c that is not described here. The statement holds for one outcome only (OdObj.fromKeys_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-sizeof-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["OrderedDict___sizeof___impl"]
+    statement := "For every od: the size of the dict, 8 bytes for each place of od_fast_nodes, and, if the list is not empty, 32 bytes for each item of the dict; nothing changes."
+    source := "odictobject.c:970-979", status := .proven
+    prop := ``OdObj.SizeofBody, thm := some ``OdObj.sizeofBody_proven
+    notes := "The sizes are those of a 64-bit machine. _PyDict_SizeOf_LockHeld is a function of the state here; the difftest computes it. The statement holds for one outcome only (OdObj.sizeof_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-reduce-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["OrderedDict___reduce___impl"]
+    statement := "For every od: its state (_PyObject_GetState), then od.items() through the object, then its iterator, each exception going out at once; the result is (type(od), (), state, None, iterator)."
+    source := "odictobject.c:989-1022", status := .proven
+    prop := ``OdObj.ReduceBody, thm := some ``OdObj.reduceBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. __getstate__ and items of a subclass are called. The MemoryErrors of the tuples are not in the model. The statement holds for one outcome only (OdObj.reduce_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-setdefault-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["OrderedDict_setdefault_impl"]
+    statement := "For every od, key and default: for an exact OrderedDict the value of the dict, or PyODict_SetItem_LockHeld and the default; for a subclass key in od, and then od[key], or od[key] = default and the default, all through the object. Exceptions go out at once."
+    source := "odictobject.c:1041-1075", status := .proven
+    prop := ``OdObj.SetdefaultBody, thm := some ``OdObj.setdefaultBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. For a subclass __contains__, __getitem__ and __setitem__ of the class are called; for an exact od hash is called again when the item is set. The statement holds for one outcome only (OdObj.setdefault_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-pop-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["OrderedDict_pop_impl"]
+    statement := "For every od, key and default or none: hash(key) once, whose exception goes out, also for an empty od; then the outcome of _odict_popkey_hash with this hash and default."
+    source := "odictobject.c:1131-1139", status := .proven
+    prop := ``OdObj.PopBody, thm := some ``OdObj.popBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. No method of a subclass is called. The statement holds for one outcome only (OdObj.pop_iff); wrong functions in DictSet/OdRestWrong.lean. For a node without an entry see odict-popkey-any." },
+  { id := "odict-clear-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["OrderedDict_clear_impl"]
+    statement := "For every od: the dict is cleared, with what the finalizers of its items do; then _odict_clear_nodes on what they left; None."
+    source := "odictobject.c:1222-1228", status := .proven
+    prop := ``OdObj.ClearBody, thm := some ``OdObj.clearBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Whether a node that a loop reads next is still allocated after Python code ran is no claim (limit in OdNode.lean). Takes that the fields of an od are read as they were written (Mem), a type invariant. No method of a subclass is called. The statement holds for one outcome only (OdObj.clear_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-copy-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["OrderedDict_copy_impl"]
+    statement := "For every od: the new object is PyODict_New for an exact OrderedDict and type(od)() for a subclass; each key from the first node on is set in it, for an exact od with the value of the dict, or KeyError, and the stored hash, for a subclass with od[key] and new[key] = value; after each key RuntimeError if od_state of the od has changed; exceptions go out at once."
+    source := "odictobject.c:1241-1303", status := .proven
+    prop := ``OdObj.CopyBody, thm := some ``OdObj.copyBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Whether a node that a loop reads next is still allocated after Python code ran is no claim (limit in OdNode.lean). __getitem__ of the class and __setitem__ of the new object are called for a subclass. The statement holds for one outcome only (OdObj.copy_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-iter-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odict_iter", "odict_reversed"]
+    statement := "For every od: iter(od) is a new iterator over keys, without a pair, whose current key is that of the first node, reversed(od) one whose current key is that of the last node, both with the size and the od_state of the od; the MemoryError goes out."
+    source := "odictobject.c:1550-1553, 1318-1322", status := .proven
+    prop := ``OdObj.OdictIterBody, thm := some ``OdObj.odictIterBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Each function has a statement with its fields and its node. The statement holds for one outcome only (OdObj.odictIter_iff, odictReversed_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-move-to-end-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["OrderedDict_move_to_end_impl"]
+    statement := "For every od, key and last: KeyError(key) for an empty list, without hash; nothing if the last node, or the first one for a false last, has this very key object; else the node of the key, whose exception goes out, KeyError(key) if there is none; nothing if it is at that end; else it is taken out of the list and put there. None."
+    source := "odictobject.c:1340-1373", status := .proven
+    prop := ``OdObj.MoveBody, thm := some ``OdObj.moveBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Takes that the fields of an od are read as they were written (Mem), a type invariant. A list with a first node has a last one, a type invariant. The statement holds for one outcome only (OdObj.move_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-repr-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odict_repr"]
+    statement := "For every od: Name() without items; '...' if its repr runs already, and an exception of that test goes out; else Name(, the repr of a dict made of it, and ). The mark that its repr runs is taken away after a result and after an exception."
+    source := "odictobject.c:1439-1466", status := .proven
+    prop := ``OdObj.ReprBody, thm := some ``OdObj.reprBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. PyDict_Copy and the repr of the dict are operations; for an od the first goes through keys() and od[key] (dict_merge), which the difftest computes. The MemoryError of the text is not in the model. The statement holds for one outcome only (OdObj.repr_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-richcompare-lock-held-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odict_richcompare_lock_held"]
+    statement := "For every two objects and operator: NotImplemented, with nothing called, for any operator but == and !=, if the left is no od, and if the right is neither a dict nor a frozendict; else the comparison as dicts, whose exception goes out; it is the answer if the right is no od or if it says different; else the answer is that of _odict_keys_equal."
+    source := "odictobject.c:1504-1535", status := .proven
+    prop := ``OdObj.CmpBody, thm := some ``OdObj.cmpBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. No method of a subclass is called. The statement holds for one outcome only (OdObj.cmp_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-richcompare-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odict_richcompare"]
+    statement := "For every two objects and operator: the outcome of odict_richcompare_lock_held between taking the locks of both and giving them back, also after an exception."
+    source := "odictobject.c:1538-1545", status := .proven
+    prop := ``OdObj.RichcompareBody, thm := some ``OdObj.richcompareBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. The locks do nothing in the default build. The statement holds for one outcome only (OdObj.richcompare_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-init-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odict_init"]
+    statement := "For every od, arguments and keyword arguments: TypeError('expected at most 1 argument, got n') for more than one, before anything is set; else the outcome of mutablemapping_update, called directly."
+    source := "odictobject.c:1558-1579", status := .proven
+    prop := ``OdObj.InitBody, thm := some ``OdObj.initBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. An update method of a subclass is not called, its __setitem__ is. The statement holds for one outcome only (OdObj.init_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-new-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["PyODict_New"]
+    statement := "For every state: the object that the allocator gives for the type OrderedDict, with no node, no table, od_state 0 and an empty dict, or its MemoryError; no __new__ and no __init__ is called."
+    source := "odictobject.c:1631-1634, dictobject.c:5314-5354", status := .proven
+    prop := ``OdObj.NewOdBody, thm := some ``OdObj.newOdBody_proven
+    notes := "The allocator is any function of the state. Reference counts and GC tracking are not in the model. The statement holds for one outcome only (OdObj.newOd_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-setitem-known-hash-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["_PyODict_SetItem_KnownHash_LockHeld"]
+    statement := "For every od, key, value and hash: the dict gets the item first, whose exception goes out; then _odict_add_new_node; if that raises, the key is deleted from the dict and the exception goes out, or that of the deletion with the first as its __context__."
+    source := "odictobject.c:1637-1652", status := .proven
+    prop := ``OdObj.SetKnownBody, thm := some ``OdObj.setKnownBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. So a value that the key had before the call is lost if _odict_add_new_node raises, as the body says. The statement holds for one outcome only (OdObj.setKnown_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-setitem-lock-held-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["PyODict_SetItem_LockHeld"]
+    statement := "For every od, key and value: hash(key) once, whose exception goes out with nothing done; else the outcome of _PyODict_SetItem_KnownHash_LockHeld with this hash."
+    source := "odictobject.c:1656-1664", status := .proven
+    prop := ``OdObj.SetItemLockedBody, thm := some ``OdObj.setItemLockedBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. The statement holds for one outcome only (OdObj.setItemLocked_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-setitem-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["PyODict_SetItem"]
+    statement := "For every od, key and value: the outcome of PyODict_SetItem_LockHeld between taking the lock of the od and giving it back, also after an exception."
+    source := "odictobject.c:1667-1674", status := .proven
+    prop := ``OdObj.SetItemBody, thm := some ``OdObj.setItemBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. The lock does nothing in the default build. The statement holds for one outcome only (OdObj.setItem_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-delitem-lock-held-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["PyODict_DelItem_LockHeld"]
+    statement := "For every od and key: hash(key) once; then the node of the key goes, no error if there is none; then the key goes from the dict, whose KeyError it is for a key that is not there. An exception goes out before the next step."
+    source := "odictobject.c:1677-1688", status := .proven
+    prop := ``OdObj.DelItemLockedBody, thm := some ``OdObj.delItemLockedBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Takes that the fields of an od are read as they were written (Mem), a type invariant. The statement holds for one outcome only (OdObj.delItemLocked_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-delitem-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["PyODict_DelItem"]
+    statement := "For every od and key: the outcome of PyODict_DelItem_LockHeld between taking the lock of the od and giving it back, also after an exception."
+    source := "odictobject.c:1691-1698", status := .proven
+    prop := ``OdObj.DelItemBody, thm := some ``OdObj.delItemBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. Takes that the fields of an od are read as they were written (Mem), a type invariant. The lock does nothing in the default build. The statement holds for one outcome only (OdObj.delItem_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-iternext-lock-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odictiter_iternext"]
+    statement := "For every iterator: the outcome of odictiter_iternext_lock_held between taking the lock of the iterator and giving it back, also after an exception."
+    source := "odictobject.c:1866-1873", status := .proven
+    prop := ``OdObj.IternextLockBody, thm := some ``OdObj.iternextLockBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. The lock does nothing in the default build. Limits as in odict-iternext-any. The statement holds for one outcome only (OdObj.iternextLock_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-iter-reduce-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odictiter_reduce"]
+    statement := "For every iterator: a copy is stepped to its end, so the iterator is not moved, and gives a list; a StopIteration that a key raises is an end too, any other exception goes out; then the builtin iter is looked up; the result is (iter, (list,))."
+    source := "odictobject.c:1881-1898, listobject.c:1338-1359", status := .proven
+    prop := ``OdObj.IterReduceBody, thm := some ``OdObj.iterReduceBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. The MemoryErrors of the list and the tuples are not in the model. Limits as in odict-iternext-any. The statement holds for one outcome only (OdObj.iterReduce_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-iter-new-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odictiter_new"]
+    statement := "For every od and kind: for items first the pair (None, None), whose MemoryError goes out, none for the others; then the object; it has the od, the kind, the key of the first node, or of the last one if reversed, none for an empty list, and the size and the od_state of the od."
+    source := "odictobject.c:1939-1968", status := .proven
+    prop := ``OdObj.IterNewBody, thm := some ``OdObj.iterNewBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. GC tracking is not in the model. The statement holds for one outcome only (OdObj.iterNew_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-view-iter-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odictkeys_iter", "odictkeys_reversed", "odictitems_iter", "odictitems_reversed", "odictvalues_iter", "odictvalues_reversed"]
+    statement := "For each of the six functions and every view: None if the view has no dict; else the outcome of odictiter_new for the od of the view and the kind of this function: keys, items or values, forwards or backwards."
+    source := "odictobject.c:1973-1992, 2042-2061, 2111-2130", status := .proven
+    prop := ``OdObj.ViewIterBody, thm := some ``OdObj.viewIterBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. A conjunct for each function with its own kind. The wrong functions, another direction, another kind, None for a view with a dict, are refuted for each of the six. The statement holds for one outcome only (OdObj.viewIter_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-view-new-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["odictkeys_new", "odictitems_new", "odictvalues_new"]
+    statement := "For each of the three functions and every od: a new view of the type odict_keys, odict_items or odict_values whose dict is the od itself, or the MemoryError; TypeError with the name of the type for an object that is no dict."
+    source := "odictobject.c:2034-2037, 2103-2106, 2172-2175, dictobject.c:6434-6454", status := .proven
+    prop := ``OdObj.ViewNewOdBody, thm := some ``OdObj.viewNewOdBody_proven
+    notes := "_PyDictView_New is mirrored too. An od is always a dict, so the TypeError does not come from these callers. A conjunct for each function with its own type; the wrong functions are refuted for each of the three. The statement holds for one outcome only (OdObj.viewNew_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-add-pairs-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["mutablemapping_add_pairs"]
+    statement := "For every two objects: iter(pairs), and for each item its iterator and three steps of it, ValueError with one of three texts if it does not have exactly two items, then self[key] = value before the next item is asked for. Exceptions go out at once, with what was set before."
+    source := "odictobject.c:2222-2281", status := .proven
+    prop := ``OdObj.AddPairsBody, thm := some ``OdObj.addPairsBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. __setitem__ of a subclass is called. The statement holds for one outcome only (OdObj.addPairs_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-update-arg-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["mutablemapping_update_arg"]
+    statement := "For every two objects: an exact dict or frozendict gives a list of its items; else with an attribute keys, for each key of keys() self[key] = arg[key], before the next key; else with an attribute items the pairs of items(); else the pairs of arg itself. Exceptions go out at once, with what was set before."
+    source := "odictobject.c:2284-2344", status := .proven
+    prop := ``OdObj.UpdateArgBody, thm := some ``OdObj.updateArgBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. __setitem__ of a subclass is called; an od is no exact dict, so its keys and __getitem__ are. The statement holds for one outcome only (OdObj.updateArg_iff); wrong functions in DictSet/OdRestWrong.lean." },
+  { id := "odict-update-any", pyFile := "Objects/odictobject.c",
+    pyFns := ["mutablemapping_update"]
+    statement := "For every od, arguments and keyword arguments: TypeError with their number for more than one argument, before anything is set; else mutablemapping_update_arg for the argument, if there is one, and only then the items of the keyword arguments, if there are any; None. Exceptions go out at once."
+    source := "odictobject.c:2347-2383", status := .proven
+    prop := ``OdObj.UpdateBody, thm := some ``OdObj.updateBody_proven
+    notes := "Any type of key, any dict and any state; every callback and finalizer can raise and change anything. The statement holds for one outcome only (OdObj.update_iff); wrong functions in DictSet/OdRestWrong.lean." },
   { id := "dict-reviter-len", pyFile := "Objects/dictobject.c",
     pyFns := ["dictreviter_iter_lock_held", "dictiter_len", "dictiter_new"]
     statement := "After any program of sets, deletes and next() on a reverse dict iterator, __length_hint__ fits Py_ssize_t."

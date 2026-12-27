@@ -293,8 +293,6 @@ theorem keysEqual_iff (a b : σ → OdF O N K) (eq : O → O → JM σ O Bool) (
 
 /-! ### One function each -/
 
-abbrev NFun (α : Type) : Type 1 := ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → α → JM σ O Unit
-
 def ResizeIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → JM σ O Unit) : Prop :=
   ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NodeW σ O N K) (fuel : Nat) (s : σ), Mem W → ResizeSteps W fuel s (f W fuel s)
 def GetIndexIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → O → Int → JM σ O Nat) : Prop :=
