@@ -11,9 +11,11 @@ structure Mem where
   t : Nat → String → String
   none : Nat
   room : Bool
-/-- What a function gives: a C integer or none for `void`; a pointer; a `char *`; the address of a static object; a new object; NULL with a MemoryError set. -/
+/-- What a function gives: a C integer or none for `void`; a pointer; a `char *`; the address of a static object; the address of a field; a new object; NULL with a MemoryError set. -/
 inductive Out where
   | void | c (n : Int) | ptr (a : Option Nat) | chars (t : String) | static (name : String) | int (n : Int) | str (t : String) | float (bits : Int)
+  /-- `&a->f`, where the first argument is at the address `a`: another address for another `a`. -/
+  | addr (a : Nat) (f : String)
   | tuple1 (x : Out) | dec (sign : Nat) (digits : Nat) (exp : Int) | noMemory
   deriving DecidableEq, Repr
 /-- A C function: the address of its first argument, the addresses of the others, and the memory before and after. -/
@@ -23,6 +25,8 @@ abbrev Fn := Nat → List Nat → Mem → Out × Mem
 def newInt (n : Int) (m : Mem) : Out := if -5 ≤ n ∧ n < 1025 ∨ m.room = true then .int n else .noMemory
 /-- A new object, or NULL. -/
 def fresh (o : Out) (m : Mem) : Out := if m.room then o else .noMemory
+/-- `PyUnicode_FromString` of an ASCII text: the empty str and the str of one character exist already; any other one is allocated (`Objects/unicodeobject.c:2042-2051`, 5314-5327). -/
+def newStr (t : String) (m : Mem) : Out := if t.length ≤ 1 then .str t else fresh (.str t) m
 def pyBool (b : Bool) : Out := .static (if b then "True" else "False")
 /-- An int of the cache cannot fail. -/
 def Small : Prop := ∀ n m, -5 ≤ n → n < 1025 → newInt n m = .int n

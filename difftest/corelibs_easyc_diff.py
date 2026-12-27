@@ -209,7 +209,7 @@ case("sre__sre_getcodesize_impl")(lambda rng: ({}, [], cint(_sre.getcodesize)))
 for w in ("Pattern", "Match"):
     for n, f in [("copy", copy.copy), ("deepcopy", copy.deepcopy)]:
         case(f"sre__sre_SRE_{w}___{n}___impl")(lambda rng, w=w, f=f: same(re.compile(rng.choice("abc")) if w == "Pattern" else re.match(".", rng.choice("abc")), f))
-CODES = [("b", 1), ("B", 1), ("u", 4), ("w", 4), ("h", 2), ("H", 2), ("i", 4), ("I", 4), ("l", 8), ("L", 8), ("q", 8), ("Q", 8), ("f", 4), ("d", 8)]
+CODES = [("b", 1), ("B", 1), ("u", 4), ("w", 4), ("h", 2), ("H", 2), ("i", 4), ("I", 4), ("l", 8), ("L", 8), ("q", 8), ("Q", 8), ("f", 4), ("d", 8), ("e", 2), ("Zf", 8), ("Zd", 16)]
 
 
 def arr(rng):

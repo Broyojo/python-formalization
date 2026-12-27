@@ -134,6 +134,7 @@ def cRun (j : Json) : Except String Json := do
   let rec out : C.Out → Json
     | .void => .str "void" | .c n => .arr #[.str "c", toJson n] | .ptr a => .arr #[.str "ptr", toJson a] | .chars t => .arr #[.str "chars", .str t]
     | .static n => .arr #[.str "static", .str n] | .int n => .arr #[.str "int", toJson n] | .str t => .arr #[.str "str", .str t] | .float b => .arr #[.str "float", toJson b]
+    | .addr a f => .arr #[.str "addr", toJson a, .str f]
     | .tuple1 x => .arr #[.str "tuple", out x] | .dec s c e => .arr #[.str "dec", toJson s, toJson c, toJson e] | .noMemory => .str "no memory"
   return Json.mkObj [("ok", .arr #[out o, .arr (p.map fun x => toJson (m'.p x.1 x.2.1)).toArray])]
 /-- `easy.space`: `is_space` at a position of a string of the given kind. -/

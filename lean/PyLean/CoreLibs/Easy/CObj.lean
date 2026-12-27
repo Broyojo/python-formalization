@@ -220,15 +220,20 @@ theorem sre_row_proven : sre_row := ⟨fun _ _ _ => rfl, fun _ _ _ => rfl, fun _
 /-- `array_length`, :1018-1021. -/
 def arraymodule_array_length : Fn := fun self _ m => (.c (m.i self "ob_size"), m)
 /-- `array_get_typecode`, :2650-2655. -/
-def arraymodule_array_get_typecode : Fn := fun self _ m => (via self "ob_descr" m fun d => fresh (.str (m.t d "typecode")) m, m)
+def arraymodule_array_get_typecode : Fn := fun self _ m => (via self "ob_descr" m fun d => newStr (m.t d "typecode") m, m)
 /-- `array_get_itemsize`, :2658-2662. -/
 def arraymodule_array_get_itemsize : Fn := fun self _ m => (via self "ob_descr" m fun d => newInt (m.i d "itemsize") m, m)
 def arraymodule_row : Prop :=
   (∀ self a m, arraymodule_array_length self a m = (.c (m.i self "ob_size"), m)) ∧
-  (∀ self a m d, m.p self "ob_descr" = some d → arraymodule_array_get_typecode self a m = (fresh (.str (m.t d "typecode")) m, m)) ∧
+  (∀ self a m d, m.p self "ob_descr" = some d → let t := m.t d "typecode"
+    (t.length = 1 → arraymodule_array_get_typecode self a m = (.str t, m)) ∧
+    (t.length = 2 → arraymodule_array_get_typecode self a m = (if m.room then .str t else .noMemory, m))) ∧
+  (∃ self a m, m.p self "ob_descr" = some 1 ∧ (m.t 1 "typecode").length = 1 ∧ (arraymodule_array_get_typecode self a m).1 ≠ fresh (.str (m.t 1 "typecode")) m) ∧
   (∀ self a m d, m.p self "ob_descr" = some d → arraymodule_array_get_itemsize self a m = (newInt (m.i d "itemsize") m, m)) ∧
   CPins
-theorem arraymodule_row_proven : arraymodule_row := ⟨fun _ _ _ => rfl, by intro self a m d h; simp only [arraymodule_array_get_typecode, via, h], by intro self a m d h; simp only [arraymodule_array_get_itemsize, via, h], cPins⟩
+theorem arraymodule_row_proven : arraymodule_row := ⟨fun _ _ _ => rfl,
+  by intro self a m d h; dsimp only; constructor <;> intro e <;> simp [arraymodule_array_get_typecode, via, h, newStr, fresh, e],
+  ⟨0, [], ⟨fun _ _ => 0, fun _ _ => some 1, fun _ _ => "b", 0, false⟩, rfl, by decide, by decide⟩, by intro self a m d h; simp only [arraymodule_array_get_itemsize, via, h], cPins⟩
 
 /-! ### Objects/bytearrayobject.c -/
 
@@ -415,14 +420,17 @@ theorem action_helpers_row_proven : action_helpers_row := ⟨fun _ _ _ => rfl, f
 /-! ### Python/_warnings.c -/
 
 /-- `warnings_get_state`, :61-64. -/
-def warnings_warnings_get_state : Fn := fun _ _ m => (.static "interp->warnings", m)
+def warnings_warnings_get_state : Fn := fun self _ m => (.addr self "warnings", m)
 /-- `get_frame_filename`, :925-931. -/
 def warnings_get_frame_filename : Fn := fun self _ m => (via self "f_frame.f_executable" m fun d => .ptr (m.p d "co_filename"), m)
 def warnings_row : Prop :=
-  (∀ self a m, warnings_warnings_get_state self a m = (.static "interp->warnings", m)) ∧
+  (∀ self a m, warnings_warnings_get_state self a m = (.addr self "warnings", m)) ∧
+  (∀ self self' a m, self ≠ self' → warnings_warnings_get_state self a m ≠ warnings_warnings_get_state self' a m) ∧
+  (∀ x : Out, ¬ ∀ self a m, (x, m) = warnings_warnings_get_state self a m) ∧
   (∀ self a m d, m.p self "f_frame.f_executable" = some d → warnings_get_frame_filename self a m = (.ptr (m.p d "co_filename"), m)) ∧
   CPins
-theorem warnings_row_proven : warnings_row := ⟨fun _ _ _ => rfl, by intro self a m d h; simp only [warnings_get_frame_filename, via, h], cPins⟩
+theorem warnings_row_proven : warnings_row := ⟨fun _ _ _ => rfl, by intro self self' a m h e; simp only [warnings_warnings_get_state, Prod.mk.injEq, Out.addr.injEq, and_true] at e; exact h e,
+  by intro x h; have := (h 0 [] (m1 "")).symm.trans (h 1 [] (m1 "")); simp [warnings_warnings_get_state] at this, by intro self a m d h; simp only [warnings_get_frame_filename, via, h], cPins⟩
 
 /-! ### Lib/operator.py, the identity tests -/
 
