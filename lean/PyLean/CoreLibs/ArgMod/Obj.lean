@@ -193,8 +193,11 @@ def isExc (e : Exc U) (c : String) : Bool := (match e with | .py k _ => k == c |
 /-- A value with no other object in it. -/
 def Val.plain : Val U → Bool
   | .other _ => false
-  | .list l => l.attach.all fun ⟨v, _⟩ => v.plain
+  | .list l => go l
   | _ => true
+where go : List (Val U) → Bool
+  | [] => true
+  | v :: l => v.plain && go l
 /-- `a == b` for two such values. -/
 def Val.same : Val U → Val U → Bool
   | .none, .none => true
