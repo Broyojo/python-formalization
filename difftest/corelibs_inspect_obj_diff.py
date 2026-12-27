@@ -30,7 +30,9 @@ CLS = {
     "module": types.ModuleType, "type": type, "method": types.MethodType, "function": types.FunctionType, "asyncGen": types.AsyncGeneratorType, "generator": types.GeneratorType,
     "coroutine": types.CoroutineType, "traceback": types.TracebackType, "frame": types.FrameType, "code": types.CodeType, "builtin": types.BuiltinFunctionType, "methodWrapper": types.MethodWrapperType,
     "member": types.MemberDescriptorType, "getset": types.GetSetDescriptorType, "awaitable": Aw, "singledispatchGet": functools._singledispatchmethod_get, "classmethodDescr": types.ClassMethodDescriptorType,
-    "wrapperDescr": types.WrapperDescriptorType, "str": str, "tuple": tuple, "dict": dict, "partial": functools.partial, "partialmethod": functools.partialmethod, "plain": int}
+    "wrapperDescr": types.WrapperDescriptorType, "str": str, "tuple": tuple, "dict": dict, "partial": functools.partial, "partialmethod": functools.partialmethod, "plain": int,
+    "property": property, "cached": functools.cached_property, "dyn": types.DynamicClassAttribute}
+DOTTED = {3001: "s2001.s2000", 3002: "s2001.<locals>.s2000", 3003: "s2001.s2002.s2000", 3004: "x.s2000", 3005: "s2001.s2001"}
 FLAGS = {inspect.CO_GENERATOR: "generator", inspect.CO_COROUTINE: "coroutine", inspect.CO_ASYNC_GENERATOR: "asyncGenerator", inspect.CO_ITERABLE_COROUTINE: "iterableCoroutine", inspect.TPFLAGS_IS_ABSTRACT: "isAbstract"}
 BASE = {0: None, 1: type, 2: object, 4: (), 5: inspect._is_coroutine_mark}
 OBJS = {}
@@ -54,17 +56,17 @@ def value(d, n):
 
 
 def obj(n):
-    return f"s{n}" if n >= 2000 else BASE[n] if n < 10 else OBJS[n]
+    return DOTTED.get(n) or f"s{n}" if n >= 2000 else BASE[n] if n < 10 else OBJS[n]
 
 
 def num(o):
-    return int(o[1:]) if type(o) is str else NUM[id(o)]
+    return next((n for n, s in DOTTED.items() if s == o), None) or int(o[1:]) if type(o) is str else NUM[id(o)]
 
 
 def make(j):
     n, attrs, tattrs, get = j["id"], dict(j["attrs"]), dict(j["tattrs"]), object.__getattribute__
     base = abc.ABCMeta if j["abc"] else object
-    watch = {"__get__", "__set__", "__delete__"}
+    watch = {"__get__", "__set__", "__delete__", "__doc__"}
 
     class Meta(type(base)):
         def __getattribute__(self, name):
@@ -80,10 +82,10 @@ def make(j):
                 raise AttributeError(name)
             if j["cls"] == "own":
                 raise Own(9000)
-            return CLS[j["cls"]]
+            return value(attrs, name) if j["cls"] == "attr" else CLS[j["cls"]]
         if name == "items":
             LOG.pop()
-            return lambda: items("items", lambda x: (None, x))
+            return lambda: items("items", lambda x: (f"s{2000 + num(x) % 5}", x))
         return value(attrs, name)
 
     def items(what, f):
@@ -105,7 +107,23 @@ def make(j):
     def repr_(self):
         ask("repr", n)
         return f"<{n}>"
-    ns = {"__getattribute__": getattribute, "__and__": and_, "__bool__": bool_, "__repr__": repr_, "__iter__": lambda self: items("iter", lambda x: x),
+
+    def contains(self, name):
+        ask("in", n, " " + name)
+        return int(name[1:]) in j["keys"]
+
+    def getitem(self, name):
+        ask("item", n, " " + name)
+        return value(attrs, "item")
+
+    def dir_(self):
+        ask("dir", n)
+        return [obj(x) for x in j["names"]]
+
+    def owndoc(self):
+        ask("owndoc", n)
+        return value(attrs, "own")
+    ns = {"__contains__": contains, "__getitem__": getitem, "__dir__": dir_, "__doc__": property(owndoc), "__getattribute__": getattribute, "__and__": and_, "__bool__": bool_, "__repr__": repr_, "__iter__": lambda self: items("iter", lambda x: x),
           "__setattr__": lambda self, name, v: ask("set", n, f" {name} {num(v)}")}
     if j["callable"]:
         ns["__call__"] = call
@@ -118,8 +136,24 @@ def make(j):
     NUM[id(t)] = n + 500
 
 
+def static(o, name):
+    ask("static", num(o), " " + name)
+    return value(STATIC[num(o)], name)
+
+
+STATIC = {}
+
+
+class Mods:
+    @staticmethod
+    def get(m):
+        LOG.append(f"modget {num(m)}")
+        return obj(Mods.d.get(num(m), 0))
+
+
 class Sys:
     exc = None
+    modules = Mods
 
     @staticmethod
     def getrecursionlimit():
@@ -169,6 +203,13 @@ RUN = {f"isA:{c}": (lambda f=getattr(I, n): f(A()), b) for c, n in ISA.items()} 
     "genlocals": (lambda: I.getgeneratorlocals(A()), d), "agenlocals": (lambda: I.getasyncgenlocals(A()), d), "corolocals": (lambda: I.getcoroutinelocals(A()), d),
     "descrget": (lambda: I._descriptor_get(A(), OBJS[11]), num), "unwrap": (lambda: I.unwrap(A()), num), "unwrapstop": (lambda: I.unwrap(A(), stop=OBJS[11]), num),
     "outer": (lambda: I.getouterframes(A(), 3), recs), "inner": (lambda: I.getinnerframes(A(), 3), recs), "stack": (lambda: I.stack(3), recs), "trace": (lambda: I.trace(3), recs)}
+members = lambda l: [[n, num(v)] for n, v in l]
+DOC = {"findclass": (lambda: I._findclass(A()), num), "finddoc:1": (lambda: I._finddoc(A()), num), "finddoc:0": (lambda: I._finddoc(A(), search_in_class=False), num), "owndoc": (lambda: I._getowndoc(A()), num)} | {
+    f"getdoc:{a}{b_}": (lambda a=a, b_=b_: I.getdoc(A(), fallback_to_class_doc=bool(a), inherit_class_doc=bool(b_)), lambda v: v) for a in (0, 1) for b_ in (0, 1)} | {
+    "members:0": (lambda: I.getmembers(A()), members), "members:p": (lambda: I.getmembers(A(), OBJS[11]), members), "membersstatic:0": (lambda: I.getmembers_static(A()), members),
+    "membersstatic:p": (lambda: I.getmembers_static(A(), OBJS[11]), members)}
+RUN |= DOC
+assert I._getowndoc(type) == type.__doc__
 
 
 class X:
@@ -504,12 +545,16 @@ def run(c):
         NUM[id(type(o))] = n + 500
     NUM[id(type)], NUM[id(object)] = 1, 2
     FAILS.update(tuple(x) for x in c["fails"])
+    STATIC.clear()
     for j in c["objs"]:
+        STATIC[j["id"]] = dict(j["attrs"])
         make(j)
+    Mods.d = dict(c.get("mods", []))
     Sys.exc = OBJS[10] if len(c["objs"]) > 1 else None
     f, enc = RUN[c["fn"].split(".", 1)[1]]
     LOG.clear()
-    old, inspect.sys, inspect.getframeinfo = (inspect.sys, inspect.getframeinfo), Sys, info
+    old = inspect.sys, inspect.getframeinfo, inspect.cleandoc, inspect.getattr_static
+    inspect.sys, inspect.getframeinfo, inspect.cleandoc, inspect.getattr_static = Sys, info, lambda t: str(num(t)), static
     try:
         v = f()
     except Own as e:
@@ -519,7 +564,7 @@ def run(c):
     else:
         r = enc(v)
     finally:
-        inspect.sys, inspect.getframeinfo = old
+        inspect.sys, inspect.getframeinfo, inspect.cleandoc, inspect.getattr_static = old
     return {"ok": {"r": r, "log": list(LOG)}}
 
 
@@ -534,10 +579,53 @@ LIKE = {"awaitable": ["generator", "generator", "coroutine", "awaitable"], "genl
         "functionlike": ["plain", "code", "str", "tuple", "dict"]}
 
 
+def gendoc(rng, fn):
+    base = fn.split(":")[0]
+    n = rng.randint(3, 9)
+    ids = [10 + i for i in range(n)]
+    good = rng.random() < .7
+
+    def val(a, me):
+        x = rng.random()
+        if x < .02:
+            return 9000
+        if x < .03:
+            return 9001
+        if a in ("__name__", "attrname"):
+            return rng.choice([2000, 2000, 2000, 2001])
+        if a == "__module__":
+            return rng.choice([2005, 2005, 2005, 2006])
+        if a == "__qualname__":
+            return rng.choice([3001, 3001, 3002, 3003, 3004, 3005, 2001, 2001, 2000])
+        if a in ("__doc__", "own"):
+            return rng.choice([0, 0, 0, 2003, 2004, 3001, rng.choice(ids)])
+        if a == "item":
+            return rng.choice([0, 2003, rng.choice(ids)])
+        if a.startswith("s") and base not in ("members", "membersstatic") and x < .6:
+            return 10 if me != 10 or x < .5 else rng.choice(ids)
+        return rng.choice(ids) if x < .93 or a.startswith("s") and base not in ("members", "membersstatic") else 0
+    use = ["__func__", "__self__", "fget", "func", "__objclass__", "__slots__", "__mro__", "__name__", "attrname", "__module__", "__qualname__", "__doc__", "own", "item", "__class__", "s2000", "s2001", "s2002", "__bases__", "__dict__", "ret"]
+    first = {"findclass": ["function"], "finddoc": ["type", "method", "function", "builtin", "property", "cached", "member", "getset", "plain", "plain"], "members": ["type", "type", "type", "plain"]}
+    first["getdoc"], first["membersstatic"], first["owndoc"] = first["finddoc"], first["members"], ["plain"]
+    kinds = ["type"] * 5 + ["attr"] * 3 + ["dict"] * 2 + ["str", "none", "own", "function", "method"] + ["dyn"] * (5 if first[base][0] == "type" and len(first[base]) == 4 else 0)
+    objs = []
+    for i in ids:
+        cls = rng.choice(first[base]) if i == 10 else rng.choice(kinds)
+        t = [["__get__", rng.choice(ids)]] * (cls == "plain" and rng.random() < .8) + [["__set__", rng.choice(ids)]] * (cls in ("member", "getset", "plain") and rng.random() < .4) + [["__doc__", rng.choice([0, 2003, 2004, rng.choice(ids)])]] * (rng.random() < .8)
+        objs.append({"id": i, "cls": cls, "attrs": [[a, val(a, i)] for a in use if rng.random() < (.93 if good else .75)], "tattrs": t,
+                     "items": [rng.choice(ids + [2] + ids + [2]) if i % 2 and not base.startswith("members") else rng.choice(ids) for _ in range(rng.randint(0, 4))], "keys": [k for k in range(2000, 2005) if rng.random() < .5],
+                     "names": sorted(rng.choice([2000, 2001, 2002, 2003, 2004]) for _ in range(rng.randint(0, 5))), "flags": [], "truth": rng.random() < .7, "callable": True, "abc": False})
+    asks = [["in", i] for i in ids] + [["item", i] for i in ids] + [["owndoc", 10], ["dir", 10], ["items", 11], ["iter", 11], ["bool", 11], ["call", 11], ["static", 10]]
+    return {"mod": "corelibs", "fn": "inspect." + fn, "objs": objs, "fails": rng.sample(asks, 2) if rng.random() < .2 else [], "mods": [[2005, rng.choice(ids)]] if rng.random() < .9 else [],
+            "keys": [[o["id"], o["keys"]] for o in objs], "names": [[o["id"], o["names"]] for o in objs]}
+
+
 def gen(rng):
+    if rng.random() < .3:
+        return gendoc(rng, rng.choice(list(DOC)))
     if rng.random() < .4:
         return gentyped(rng, rng.choice(list(TYPED) + ["callargs", "callargs", "frameinfo", "static", "static"]))
-    fn = rng.choice(list(RUN) + ["abstract", "functionlike", "awaitable", "codeflag:generator", "corofunction", "mark", "routine"] * 2)
+    fn = rng.choice([f for f in RUN if f not in DOC] + ["abstract", "functionlike", "awaitable", "codeflag:generator", "corofunction", "mark", "routine"] * 2)
     base = fn.split(":")[0]
     code = base in ("codeflag", "genfunction", "asyncgenfunction", "corofunction")
     use = CODE + ["_is_coroutine_marker"] * (base == "corofunction") if code else USE.get(base, [fn.split(":")[1]] if base == "attr" else [])
@@ -569,7 +657,7 @@ def gen(rng):
         objs.append({"id": i, "cls": rng.choice(like * 5 + ["none", "own"] + rng.sample(list(CLS), 5)), "attrs": [[a, val(a, i)] for a in use if rng.random() < (.4 if a in ("__abstractmethods__", "f_back") else .8)],
                      "tattrs": [[a, rng.choice(ids + [9000] * (rng.random() < .1))] for a in ("__get__", "__set__", "__delete__") if rng.random() < .4],
                      "items": [rng.choice([2000, 2001, 2000, 2001] * (base == "abstract") + ids) for _ in range(rng.randint(0, 3))],
-                     "flags": [f for f in FLAGS.values() if rng.random() < (.2 if f == "isAbstract" else .5)], "truth": rng.random() < .7, "callable": rng.random() < .7, "abc": ab})
+                     "keys": [], "names": [], "flags": [f for f in FLAGS.values() if rng.random() < (.2 if f == "isAbstract" else .5)], "truth": rng.random() < .7, "callable": rng.random() < .7, "abc": ab})
     if base == "abstract":
         # What a real base has: the names of its abstract methods.
         for o in objs:

@@ -3,6 +3,7 @@ import PyLean.CoreLibs.InspectMod.Frames
 import PyLean.CoreLibs.InspectMod.Derive
 import PyLean.CoreLibs.InspectMod.Text
 import PyLean.CoreLibs.InspectMod.Static
+import PyLean.CoreLibs.InspectMod.Members
 import PyLean.UnicodeObj.TextCase
 
 /-! Difftest of the functions that ask an object, difftest/corelibs_inspect_obj_diff.py. The objects are numbers: 0 to 5 are None, `type`, `object`, a default, the empty tuple and the coroutine mark; from 10 on objects
@@ -42,10 +43,12 @@ def getU (u : Nat) (n : String) : OM Nat := match find g u with
     | some o => do note s!"tget {u - 500} {n}"; valueOf o.tattrs n
     | none => attrErr
 def classIs (test : String → Bool) (u : Nat) : OM Bool := match find g u with
-  | none => pure (test (if u = 1 ∨ u = 2 then "type" else if u = 4 then "tuple" else ""))
+  | none => pure (test (if u ≥ 2000 then "str" else if u = 1 ∨ u = 2 then "type" else if u = 4 then "tuple" else ""))
   | some o => if o.abc ∧ test "type" then pure true else do
     note s!"get {u} __class__"
-    if o.cls = "none" then pure false else if o.cls = "own" then raise (.user 9000) else pure (test o.cls)
+    if o.cls = "none" then pure false else if o.cls = "own" then raise (.user 9000)
+    else if o.cls = "attr" then do let _ ← tryX (valueOf o.attrs "__class__") fun e => match e with | .py "AttributeError" _ => some (pure 0) | _ => none; pure false
+    else pure (test o.cls)
 def loopM (test : Nat → OM (Option Nat)) : Nat → Nat → OM Nat
   | 0, _ => err "modelFuel" []
   | n + 1, u => do match ← test u with | none => pure u | some v => loopM test n v
@@ -86,9 +89,60 @@ def IT : I Tape.St Nat where
     | some o => if o.callable then askO "call" f s!" {a}" (valueOf o.attrs "ret") else err "TypeError" (cs "'T' object is not callable")
     | none => err "TypeError" (cs "not callable")
 end
+/-- The strs with dots. -/
+def dotted : List (Nat × List String) := [(3001, ["s2001", "s2000"]), (3002, ["s2001", "<locals>", "s2000"]), (3003, ["s2001", "s2002", "s2000"]), (3004, ["x", "s2000"]), (3005, ["s2001", "s2001"])]
+def textOf (n : Nat) : String := match dotted.lookup n with | some l => ".".intercalate l | none => s!"s{n}"
+def ofP (n : PStr) : String := String.ofList (n.map Char.ofNat)
+def keyOf (x : Nat) : PStr := cs s!"s{2000 + x % 5}"
+/-- `keys` are the names in a dict, `names` what `dir` gives, `mods` the modules. -/
+def DT (g : List Ob) (keys names : List (Nat × List Nat)) (mods : List (Nat × Nat)) : D Tape.St Nat :=
+  let I := IT g
+  let isIn (d : Nat) (n : String) : OM Bool := if (find g d).isSome then askO "in" d s!" {n}" (pure (((keys.lookup d).getD []).any fun k => s!"s{k}" = n)) else err "TypeError" (cs "argument of type 'NoneType' is not a container or iterable")
+  let item (d : Nat) (n : String) : OM Nat := askO "item" d s!" {n}" (match find g d with | some o => valueOf o.attrs "item" | none => attrErr)
+  { I with
+    get := fun u n => if n = "__class__" then (match find g u with
+        | some o => do note s!"get {u} __class__"; if o.cls = "none" then attrErr else if o.cls = "own" then raise (.user 9000) else if o.cls = "attr" then valueOf o.attrs n else pure 1
+        | none => pure 1) else if u = 1 ∧ n = "__mro__" then pure 4 else getU g u n
+    modGet := fun m => do note s!"modget {m}"; pure ((mods.lookup m).getD 0)
+    iter := fun u => if u = 4 ∨ (find g u).isSome then I.iter u else err "TypeError" (cs (if u = 0 then "'NoneType' object is not iterable" else "'type' object is not iterable"))
+    qual := fun q => pure (((dotted.lookup q).getD ["x"]).dropLast.map cs)
+    getN := fun u n => getU g u (ofP n)
+    isProp := classIs g (· = "property")
+    isCached := classIs g (· = "cached")
+    isDyn := classIs g (· = "dyn")
+    qualEq := fun a b c => pure (textOf a ++ "." ++ textOf b = textOf c)
+    inO := fun d n => isIn d (textOf n)
+    itemO := fun d n => item d (textOf n)
+    inN := fun d n => isIn d (ofP n)
+    itemN := fun d n => item d (ofP n)
+    ownDoc := fun u => askO "owndoc" u "" (match find g u with | some o => valueOf o.attrs "own" | none => attrErr)
+    eqS := fun a b => pure (a = b)
+    isType := fun e => match e with | .py "TypeError" _ => true | _ => false
+    text := fun u => cs s!"{u}"
+    dir := fun u => askO "dir" u "" (pure (((names.lookup u).getD []).map fun n => cs s!"s{n}"))
+    items := fun u => if (find g u).isNone then attrErr else do pure ((← I.values u).map fun x => (keyOf x, x)) }
 def decAttrs (j : Json) : Except String (List (String × Nat)) := decL (fun j => do match (← j.getArr?).toList with | [a, b] => return (← a.getStr?, ← b.getNat?) | _ => .error "attrs") j
 def decOb (j : Json) : Except String Ob := do
   return ⟨← getNat j "id", ← getStr j "cls", ← decAttrs (← field j "attrs"), ← decAttrs (← field j "tattrs"), ← decL (·.getNat?) (← field j "items"), ← decL (·.getStr?) (← field j "flags"), ← getBool j "truth", ← getBool j "callable", ← getBool j "abc"⟩
+def docHandler (fn : String) (j : Json) : Option (Except String Json) := do
+  if fn.splitOn ":" |>.head? |> fun x => x ∉ [some "findclass", some "finddoc", some "owndoc", some "getdoc", some "members", some "membersstatic"] then none else
+  some do
+    let g ← decL decOb (← field j "objs")
+    let pairs {β : Type} (k : String) (f : Json → Except String β) : Except String (List (Nat × β)) := do decL (fun j => do match (← j.getArr?).toList with | [a, b] => return (← a.getNat?, ← f b) | _ => .error "pair") (← field j k)
+    let W := DT g (← pairs "keys" (decL (·.getNat?))) (← pairs "names" (decL (·.getNat?))) (← pairs "mods" (·.getNat?))
+    let st ← decSt j
+    let out (r : Json) : Except String Json := .ok (Json.mkObj [("ok", r)])
+    let n : Nat → Json := fun (n : Nat) => n
+    let t : Option PStr → Json := fun o => match o with | none => .null | some s => enc s
+    let m : List (PStr × Nat) → Json := fun l => .arr (l.map fun x => .arr #[enc x.1, n x.2]).toArray
+    let p := if fn.endsWith "p" then 11 else 0
+    match fn.splitOn ":" with
+    | ["findclass"] => out (run st (findclass W 10) n)
+    | ["finddoc", b] => out (run st (finddoc W (10, b = "1")) n)
+    | ["owndoc"] => out (run st (getowndoc W 10) n)
+    | ["getdoc", b] => out (run st (getdoc W (10, b.startsWith "1", b.endsWith "1")) t)
+    | ["members", _] => out (run st (getmembers W (10, p)) m)
+    | _ => out (run st (membersOf W (fun o a => askO "static" o s!" {ofP a}" (match find g o with | some b => valueOf b.attrs (ofP a) | none => attrErr)) (10, p)) m)
 def allCls : List Cls := [.module, .type, .method, .member, .getset, .function, .asyncGen, .generator, .coroutine, .traceback, .frame, .code, .builtin, .methodWrapper]
 def objHandler (fn : String) (j : Json) : Option (Except String Json) := do
   let some gr := (match (do let l ← decL decOb (← field j "objs"); return l : Except String _) with | .ok g => some g | .error _ => none) | none

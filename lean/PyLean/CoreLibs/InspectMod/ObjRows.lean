@@ -73,13 +73,14 @@ def MethodDescrIs (o : U) (s : ω) (R : Out (Exc U) ω β) (k : Bool → ω → 
 theorem methodDescrE : Only (MethodDescrIs W) (isMethodDescr W) := only fun o s R k => (methodDescr_iff W o s R k).symm
 /-- False for these; else whether the type has `__set__` or `__delete__`. -/
 def DataDescrIs (o : U) (s : ω) (R : Out (Exc U) ω β) (k : Bool → ω → Prop) : Prop := Both (Not_ (Plain W R o)) (Either (Has W R (W.typeOf o) "__set__") (Has W R (W.typeOf o) "__delete__")) k s
-theorem dataDescrE : Only (DataDescrIs W) (isDataDescr W) := only fun o s R k => by
+theorem dataDescr_iff (o : U) (s : ω) (R : Out (Exc U) ω β) (k : Bool → ω → Prop) : DataDescrIs W o s R k ↔ Then (isDataDescr W o s) R k := by
   unfold isDataDescr DataDescrIs Both Not_ Either
   simp only [then_bind, then_ite, then_pure, plain_iff', or_iff', has_iff]
   have : ∀ {k k' : Bool → ω → Prop}, (∀ b s, k b s ↔ k' b s) → (Plain W R o k s ↔ Plain W R o k' s) := fun {k k'} h => by
     have : k = k' := by funext b s; exact propext (h b s)
     rw [this]
   exact this fun b s => by cases b <;> simp
+theorem dataDescrE : Only (DataDescrIs W) (isDataDescr W) := only fun o s R k => dataDescr_iff W o s R k
 /-- The six tests in their order; the first that is true ends it. -/
 def RoutineIs (o : U) (s : ω) (R : Out (Exc U) ω β) (k : Bool → ω → Prop) : Prop :=
   Either (Inst W R o .builtin) (Either (Inst W R o .function) (Either (Inst W R o .method) (Either (MethodDescr W R o) (Either (Inst W R o .methodWrapper) (Inst W R o .singledispatchGet))))) k s
