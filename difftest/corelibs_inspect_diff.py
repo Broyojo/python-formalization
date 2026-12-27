@@ -6,6 +6,7 @@ It also tests the laws directly: a real function made by `def` with the text of 
 `bind` and gets the same values, `BoundArguments` makes the same call again, and the text gives an equal signature.
 """
 
+import functools
 import inspect
 import pickle
 
@@ -392,6 +393,26 @@ def r_bind(c):
     return r + [None if direct is None else encargs(direct)]
 
 
+def r_derive(c):
+    ps = c["ps"]
+    f = real(ps)
+    f.__annotations__ = {p["n"]: obj(p["a"]) for p in ps if p["a"] is not None} | ({} if c["ret"] is None else {"return": obj(c["ret"])})
+    enc = lambda s: [[encslots(p) for p in s.parameters.values()], num(s.return_annotation)]
+    r = [exc(lambda: inspect.signature(f), enc)] * 2
+    g = inspect.getfullargspec(f)
+    assert (g.defaults is None or g.defaults) and (g.kwonlydefaults is None or g.kwonlydefaults) and type(g) is inspect.FullArgSpec
+    r.append([g.args, g.varargs, g.varkw, [num(x) for x in g.defaults or ()], g.kwonlyargs, enckw(g.kwonlydefaults or {}), enckw(g.annotations)])
+    r.append(exc(lambda: inspect.signature(inspect.types.MethodType(f, OBJS[1])), enc))
+
+    class Part(functools.partial):
+        def __repr__(self):
+            return "P"
+    ph = functools.Placeholder
+    args, kw = [ph if x == 9 else obj(x) for x in c["args"]], {k: obj(v) for k, v in c["kw"]}
+    r.append(exc(lambda: inspect.signature(Part(f, *args, **kw)), enc))
+    return r
+
+
 def r_ba(c):
     fails(c)
     s = S(mks(c["ps"], {}))
@@ -434,7 +455,7 @@ NAMES = ["", "a", "b", ".0", ".1", ".12", ".", ".x", ".format", "format", "if", 
 
 
 def gen(rng):
-    fn = rng.choice(["pinit", "preplace", "pget", "pset", "pfmt", "peq", "sinit", "sinit", "sreplace", "seq", "sfmt", "sfmt", "bind", "bind", "bind", "bind", "bind", "ba", "beq"])
+    fn = rng.choice(["pinit", "preplace", "pget", "pset", "pfmt", "peq", "sinit", "sinit", "sreplace", "seq", "sfmt", "sfmt", "bind", "bind", "bind", "bind", "bind", "ba", "beq", "derive", "derive"])
     c = {"mod": "corelibs", "fn": "inspect." + fn}
     o = lambda p=.5: rng.randint(1, 11) if rng.random() < p else None
     oa = lambda: rng.choice([None, None, rng.randint(1, 11), 2000 + rng.randrange(4)])
@@ -551,7 +572,7 @@ def gen(rng):
                 c["t"] = c["s"]
     elif fn == "sfmt":
         c |= {"s": {"ps": uniq(valid() if rng.random() < .8 else near(valid())), "ret": oa()}, "w": rng.choice([None, 0, 5, 20, 40, rng.randint(1, 60)]), "q": rng.random() < .7, "fails": f(["repr", "hash"], .2)}
-    elif fn == "bind":
+    elif fn in ("bind", "derive"):
         l = valid()
         names = [p["n"] for p in l] + ["x", "y", "a"]
         npos = sum(p["k"] < 2 for p in l)
@@ -566,6 +587,12 @@ def gen(rng):
         kw = list(map(list, kw.items()))
         rng.shuffle(kw)
         c |= {"ps": l, "args": [val() for _ in range(n)], "kw": kw, "part": rng.random() < .4}
+        if fn == "derive":
+            c["ret"] = oa()
+            c["args"] = c["args"][:rng.randint(0, 3)]
+            while c["args"] and c["args"][-1] == 9:
+                c["args"].pop()
+            c["kw"] = [[k, 10 if v == 9 else v] for k, v in kw[:rng.randint(0, 2)]]
     elif fn == "ba":
         l = valid()
         c |= {"ps": l, "ar": args(l), "fails": f(["repr"])}

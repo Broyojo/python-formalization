@@ -1,6 +1,6 @@
 import PyLean.CoreLibs.InspectMod.Diff
 import PyLean.CoreLibs.InspectMod.Frames
-import PyLean.CoreLibs.InspectMod.CallArgs
+import PyLean.CoreLibs.InspectMod.Derive
 
 /-! Difftest of the functions that ask an object, difftest/corelibs_inspect_obj_diff.py. The objects are numbers: 0 to 5 are None, `type`, `object`, a default, the empty tuple and the coroutine mark; from 10 on objects
 that write down what they are asked; 500 more is the type of an object; from 2000 on a str. -/
@@ -163,6 +163,17 @@ def typedHandler (fn : String) (j : Json) : Option (Except String Json) :=
     return encR (fun g : Got => .arr #[encStrs g.1, encOS g.2.1, encOS g.2.2]) (getArgs ⟨← strs "names", ← getNat j "n", ← getNat j "m", ← getBool j "va", ← getBool j "vk"⟩ : Except (Exc Nat) Got)
   | "missing" => ok do return exc1 (missingArgs (cs "f") (← strs "names") (← getBool j "pos") (← strs "have"))
   | "toomany" => ok do return exc1 (tooManyArgs ⟨cs "f", ← getNat j "n", ← strs "kwo", ← getBool j "va", ← getNat j "d", ← getNat j "given", ← strs "have"⟩)
+  | "derive" => ok do
+    let ps ← decPs j "ps"
+    let ret ← optNat (← field j "ret")
+    let args ← decL (·.getNat?) (← field j "args")
+    let kw ← decKw (← field j "kw")
+    let encS (r : Except (Exc Nat) (Sig Nat)) : Json := encR (fun s => .arr #[.arr (s.params.map fun p => encSlots p.slots).toArray, encO s.ret]) r
+    let f := fromFunction (funOf ps ret []) false
+    let g := fullOf ⟨ps, ret⟩
+    return .arr #[encS f, encS (fromFunction (funOf ps ret [cs "zz"]) true),
+      .arr #[encStrs g.args, encOS g.varargs, encOS g.varkw, nums g.defaults, encStrs g.kwonly, encKw g.kwdefaults, encKw g.anns],
+      encS (boundMethod ⟨ps, ret⟩), encS (getPartial 9 (cs "P") ⟨ps, ret⟩ args kw [])]
   | "callargs" => ok do
     let on : Option PStr → Option PStr := id
     let oj (k : String) : Except String (Option PStr) := do match ← field j k with | .null => return none | v => return some (← dec v)
