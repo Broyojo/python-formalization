@@ -30,6 +30,7 @@ import shutil
 import string
 import struct
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -2774,7 +2775,196 @@ def law_zp_tree(rng):
             assert j.at == zp_text(q, isd) and j.is_dir() == isd and j.parent.at == zp_text(q[:-1], True) and j.exists() == (q in dirs or q in files)
 
 
-LAWS = {"zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
+# --- Ta: the helpers and the file objects of tarfile
+
+def law_tar_number(rng):
+    """A number in the range of a field is written in as many bytes and read back; one outside is a ValueError"""
+    d, fmt = rng.choice([2, 3, 6, 8, 8, 8, 12, 12, 40]), rng.choice([tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT, tarfile.GNU_FORMAT, tarfile.PAX_FORMAT, 7])
+    top = rng.choice([8, 256]) ** (d - 1)
+    n = rng.choice([0, -1, top, -top, rng.randrange(8 ** (d - 1)), rng.randrange(-2 * 256 ** (d - 1), 2 * 256 ** (d - 1))]) + rng.choice([-1, 0, 0, 1])
+    if 0 <= n < 8 ** (d - 1) or fmt == tarfile.GNU_FORMAT and -256 ** (d - 1) <= n < 256 ** (d - 1):
+        b = tarfile.itn(n, d, fmt)
+        assert len(b) == d and tarfile.nti(b) == n and type(tarfile.nti(b)) is int
+    else:
+        try:
+            tarfile.itn(n, d, fmt)
+        except ValueError as e:
+            assert str(e) == "overflow in number field"
+        else:
+            raise AssertionError(n, d, fmt)
+
+
+def law_tar_field(rng):
+    """The eight bytes of the checksum do not matter"""
+    b = rng.choice([rng.randbytes(512), bytes(512), b"\xff" * 512])
+    r = tarfile.calc_chksums(b[:148] + rng.randbytes(8) + b[156:])
+    assert r == tarfile.calc_chksums(b) == (256 + sum(b[:148] + b[156:]), 256 + sum(x - 256 * (x > 127) for x in b[:148] + b[156:]))
+
+
+def law_tar_copy(rng):
+    """copyfileobj and _safe_read on files in memory"""
+    src, old, size = rng.randbytes(rng.choice([0, 1, 5, 40, 40000])), rng.randbytes(rng.randrange(4)), rng.choice([None, 0, 1, 2, 7, 512, 10**6])
+    if len(src) > 99 and size in (1, 2):
+        size = 1000
+    n, f, g = rng.choice([None, 0, len(src), len(src) + 1, len(src) + 99, rng.randrange(len(src) + 1)]), io.BytesIO(src), io.BytesIO()
+    g.write(old)
+    try:
+        tarfile.copyfileobj(f, g, n, tarfile.ReadError, size)
+    except tarfile.ReadError as e:
+        assert n is not None and n > len(src) and str(e) == "unexpected end of data" and f.read() == b"" and (old + src).startswith(g.getvalue()) and g.getvalue().startswith(old)
+    else:
+        assert n is None or n <= len(src)
+        assert g.getvalue() == old + (src if n is None else src[:n]) and f.read() == (b"" if n is None else src[n:])
+
+
+class Upto(io.BytesIO):
+    def read(self, n):
+        assert 0 <= n <= 2**20
+        return super().read(n)
+
+
+def law_tar_safe_read(rng):
+    m = 2**20
+    d = bytes(rng.choice([0, 1, 9, 5000, m - 1, m, m + 1])) + rng.randbytes(3)
+    n = rng.choice([0, 1, len(d), len(d) + 1, m, m + 1, 2**40, rng.randrange(len(d) + 1)])
+    f = Upto(d)
+    assert tarfile._safe_read(f, n) == d[:n] and f.tell() == min(n, len(d))
+
+
+def law_tar_infile(rng):
+    """_FileInFile is a file in memory with the data of the member; `seek` is cut to the file, and `read` of a negative number gives nothing"""
+    arch, offset, l, p, size = rng.randbytes(60), rng.randrange(20), [], 0, rng.randrange(25)
+    if rng.random() < .75:
+        for _ in range(rng.randrange(5)):
+            o, n = p + rng.choice([0, 0, 1, 2, 5]), rng.randrange(6)
+            l.append((o, n))
+            p = o + n
+        size = p + rng.choice([0, 0, 1, 7])
+        f = tarfile._FileInFile(a := io.BytesIO(arch), offset, size, "m", l)
+    else:
+        f, l = tarfile._FileInFile(a := io.BytesIO(arch), offset, size, "m"), [(0, size)]
+    c, real = bytearray(size), offset
+    for o, n in l:
+        c[o:o + n] = arch[real:real + n]
+        real += n
+    assert real <= 60 and len(c) == size
+    b, p = io.BytesIO(c), 0
+    for _ in range(rng.randrange(1, 14)):
+        k = rng.randrange(6)
+        if k == 0:
+            q, w = rng.randrange(-9, 34), rng.choice([0, 0, 1, 2, 3])
+            if w == 3:
+                try:
+                    f.seek(q, w)
+                except ValueError as e:
+                    assert str(e) == "Invalid argument"
+                else:
+                    raise AssertionError
+            else:
+                to = min(max(q + [0, b.tell(), size][w], 0), size)
+                assert f.seek(q, w) == to == b.seek(to)
+        elif k == 1:
+            assert f.tell() == b.tell()
+        elif k == 2:
+            x, y = bytearray(b"x" * rng.randrange(9)), None
+            y = bytearray(x)
+            assert f.readinto(x) == b.readinto(y) and x == y
+        elif k == 3:
+            a.seek(rng.randrange(80))
+        else:
+            n = rng.choice([None, None, -1, -4, 0, 1, 2, 5, 9, 30])
+            assert f.read(n) == (b"" if n is not None and n < 0 else b.read(n))
+
+
+class ShortReads:
+    """A file whose reads give at least one byte before the end, and at most what is asked for"""
+
+    def __init__(self, data, rng):
+        self.f, self.rng = io.BytesIO(data), rng
+
+    def read(self, n):
+        assert n > 0
+        return self.f.read(self.rng.randrange(1, n + 1) if self.rng.random() < .5 else n)
+
+    def close(self):
+        pass
+
+
+def stream_ops(rng, s, c):
+    p = 0
+    for _ in range(rng.randrange(1, 12)):
+        k = rng.randrange(4)
+        if k == 0:
+            q = p + rng.randrange(-2, 30)
+            if q < p:
+                try:
+                    s.seek(q)
+                except tarfile.StreamError as e:
+                    assert str(e) == "seeking backwards is not allowed"
+                else:
+                    raise AssertionError
+            else:
+                p = min(q, len(c))
+                assert s.seek(q) == p
+        elif k == 1:
+            assert s.tell() == p
+        else:
+            n = rng.choice([0, 1, 2, 5, 20, 100])
+            assert s.read(n) == c[p:p + n]
+            p = min(p + n, len(c))
+
+
+def law_tar_stream_read(rng):
+    c = rng.randbytes(rng.randrange(60))
+    s = tarfile._Stream(None, "r", "tar", ShortReads(c, rng), rng.choice([1, 2, 3, 7, 512, 10240]), None, None, None)
+    stream_ops(rng, s, c)
+    s.close()
+
+
+class Blocks(list):
+    write = list.append
+
+
+def law_tar_stream_write(rng):
+    l, z, f = [rng.randbytes(rng.randrange(12)) for _ in range(rng.randrange(9))], rng.choice([1, 2, 3, 7, 512]), Blocks()
+    s = tarfile._Stream(None, "w", "tar", f, z, None, None, None)
+    for b in l:
+        s.write(b)
+    s.close()
+    assert b"".join(f) == b"".join(l) and all(len(b) == z for b in f[:-1]) and all(0 < len(b) <= z for b in f[-1:]) and s.tell() == len(b"".join(l))
+
+
+def tar_inflates(rng, z, c, more):
+    """What tar-stream-gz assumes of the inflater (`Inflates`), on the real one"""
+    d, i, o, data, k = zlib.decompressobj(-15), 0, 0, z + more, rng.choice([1, 2, 5, 600])
+    while i < len(data):
+        b = data[i:i + rng.choice([1, 2, 7, 600])]
+        n = rng.randrange(1, k + 1)
+        x, t = d.decompress(b, n), d.unconsumed_tail
+        j = len(b) - len(t)
+        assert b.endswith(t) and c[o:o + len(x)] == x and len(x) <= n and (j or x)
+        i, o = i + j, o + len(x)
+        assert i <= len(z) or o == len(c)
+
+
+def law_tar_stream_gz(rng):
+    """Only a test, no law: the statement of tar-stream-gz"""
+    c = rng.choice([rng.randbytes(rng.randrange(60)), b"ab" * rng.randrange(400), bytes(rng.randrange(900))])
+    o = zlib.compressobj(rng.choice([0, 1, 6, 9]), zlib.DEFLATED, -15)
+    z = o.compress(c) + o.flush()
+    more = struct.pack("<LL", zlib.crc32(c), len(c)) if rng.random() < .7 else rng.randbytes(rng.randrange(1, 9))
+    tar_inflates(rng, z, c, more)
+    s = tarfile._Stream(None, "r", "gz", ShortReads(b"\x1f\x8b\x08\0" + rng.randbytes(6) + z + more, rng), rng.choice([1, 2, 3, 7, 512, 10240]), None, None, None)
+    if rng.random() < .3:
+        n = rng.choice([1, 3, 50])
+        assert b"".join(iter(lambda: s.read(n), b"")) == c and s.tell() == len(c)
+    else:
+        stream_ops(rng, s, c)
+    s.close()
+
+
+LAWS = {"tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+        "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
         "lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),
