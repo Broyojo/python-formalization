@@ -28,6 +28,7 @@ import PyLean.TextLibs.DifflibDiff
 import PyLean.TextLibs.EtreeDiff
 import PyLean.TextLibs.UrlDiff
 import PyLean.TextLibs.TomlDiff
+import PyLean.TextLibs.Fs.Diff
 import PyLean.TextLibs.EmailFoldDiff
 import PyLean.TextLibs.EmailAccDiff
 import PyLean.TextLibs.PlistDiff
@@ -61,6 +62,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "fc." then Fc.run fn j
   else if fn.startsWith "ws." then Ws.run fn j
   else if fn.startsWith "sh." then Sh.run fn j
+  else if fn == "fs.run" then Fs.run j
   else if fn.startsWith "tf." then Tf.run fn j
   else if fn.startsWith "wv." then Wv.run fn j
   else if fn.startsWith "lc." then Lc.run fn j
