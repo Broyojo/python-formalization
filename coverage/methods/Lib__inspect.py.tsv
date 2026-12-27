@@ -30,7 +30,7 @@ Lib/inspect.py	461	483	isabstract	isabstract(object)	modelled	inspect-isabstract
 Lib/inspect.py	485	525	_getmembers	_getmembers(object, predicate, getter)	modelled	inspect-getmembers	
 Lib/inspect.py	527	530	getmembers	getmembers(object, predicate=None)	modelled	inspect-getmembers	
 Lib/inspect.py	532	544	getmembers_static	getmembers_static(object, predicate=None)	modelled	inspect-getmembers	
-Lib/inspect.py	548	660	classify_class_attrs	classify_class_attrs(cls)	todo		
+Lib/inspect.py	548	660	classify_class_attrs	classify_class_attrs(cls)	todo		awaiting re-review: inspect-classify
 Lib/inspect.py	664	666	getmro	getmro(cls)	modelled	inspect-attributes	
 Lib/inspect.py	670	699	unwrap	unwrap(func, *, stop=None)	modelled	inspect-unwrap	
 Lib/inspect.py	702	705	indentsize	indentsize(line)	modelled	inspect-indentsize	
@@ -43,7 +43,7 @@ Lib/inspect.py	849	875	getfile	getfile(object)	modelled	inspect-getfile
 Lib/inspect.py	877	887	getmodulename	getmodulename(path)	modelled	inspect-getmodulename	
 Lib/inspect.py	889	915	getsourcefile	getsourcefile(object)	modelled	inspect-getfile	
 Lib/inspect.py	917	924	getabsfile	getabsfile(object, _filename=None)	modelled	inspect-getfile	
-Lib/inspect.py	929	974	getmodule	getmodule(object, _filename=None)	todo		
+Lib/inspect.py	929	974	getmodule	getmodule(object, _filename=None)	todo		awaiting re-review: inspect-getmodule
 Lib/inspect.py	981	1038	findsource	findsource(object)	modelled	inspect-findsource	
 Lib/inspect.py	1040	1083	getcomments	getcomments(object)	modelled	inspect-getcomments	
 Lib/inspect.py	1089	1096	BlockFinder.__init__	__init__(self)	modelled	inspect-getblock	
@@ -139,6 +139,6 @@ Lib/inspect.py	3273	3274	Signature.__repr__	__repr__(self)	modelled	inspect-sign
 Lib/inspect.py	3276	3277	Signature.__str__	__str__(self)	modelled	inspect-signature-text	
 Lib/inspect.py	3279	3337	Signature.format	format(self, *, max_width=None, quote_annotation_strings=True)	modelled	inspect-signature-format	
 Lib/inspect.py	3340	3345	signature	signature(obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-from-callable
-Lib/inspect.py	3370	3426	_get_details_for_cli	_get_details_for_cli(module, nominal_target, resolved_target)	todo		changed-in-3.15: new function
-Lib/inspect.py	3428	3456	_render_details_for_cli	_render_details_for_cli(details)	todo		changed-in-3.15: new function
-Lib/inspect.py	3459	3507	_main	_main()	todo		changed-in-3.15:
+Lib/inspect.py	3370	3426	_get_details_for_cli	_get_details_for_cli(module, nominal_target, resolved_target)	todo		awaiting re-review: inspect-cli-details
+Lib/inspect.py	3428	3456	_render_details_for_cli	_render_details_for_cli(details)	todo		awaiting re-review: inspect-cli-render
+Lib/inspect.py	3459	3507	_main	_main()	todo		awaiting re-review: inspect-main
