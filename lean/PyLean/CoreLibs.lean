@@ -20,6 +20,7 @@ import PyLean.CoreLibs.MimeMod
 import PyLean.CoreLibs.LineMod
 import PyLean.CoreLibs.NetrcMod
 import PyLean.CoreLibs.UuidMod
+import PyLean.CoreLibs.ConfigMod
 
 /-!
 Core libraries, CPython 3.15.2. One area per group of source files:
@@ -43,6 +44,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `LineMod`: Lib/linecache.py
 * `NetrcMod`: Lib/netrc.py
 * `UuidMod`: Lib/uuid.py
+* `ConfigMod`: Lib/configparser.py
 -/
 
 namespace PyLean.CoreLibs
@@ -69,6 +71,7 @@ def entries : List Entry :=
   MimeMod.entries ++
   LineMod.entries ++
   NetrcMod.entries ++
-  UuidMod.entries
+  UuidMod.entries ++
+  ConfigMod.entries
 
 end PyLean.CoreLibs
