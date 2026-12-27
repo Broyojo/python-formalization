@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/base64mime.py	49	56	header_length	header_length(bytearray)	todo		
-Lib/email/base64mime.py	59	70	header_encode	header_encode(header_bytes, charset='iso-8859-1')	todo		
-Lib/email/base64mime.py	73	94	body_encode	body_encode(s, maxlinelen=76, eol=NL)	todo		changed-in-3.15:
-Lib/email/base64mime.py	97	109	decode	decode(string)	todo		
+Lib/email/base64mime.py	49	56	header_length	header_length(bytearray)	todo		awaiting re-review: emailb64-header-any,emailb64-one-line-law
+Lib/email/base64mime.py	59	70	header_encode	header_encode(header_bytes, charset='iso-8859-1')	todo		awaiting re-review: emailb64-header-any,emailb64-one-line-law
+Lib/email/base64mime.py	73	94	body_encode	body_encode(s, maxlinelen=76, eol=NL)	todo		awaiting re-review: emailb64-code-any,emailb64-one-line-law,emailb64-lines-law
+Lib/email/base64mime.py	97	109	decode	decode(string)	todo		awaiting re-review: emailb64-code-any,emailb64-one-line-law,emailb64-lines-law

@@ -7,6 +7,7 @@ import PyLean.TextLibs.ReAnyDiff
 import PyLean.TextLibs.Gp.Diff
 import PyLean.TextLibs.Ck.Diff
 import PyLean.TextLibs.Zg.Diff
+import PyLean.TextLibs.Em.Diff
 import PyLean.TextLibs.PathDiff
 import PyLean.TextLibs.ShlexDiff
 import PyLean.TextLibs.TextwrapDiff
@@ -42,6 +43,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "genericpath." then Gp.run fn j
   else if fn.startsWith "cookies." then Ck.run fn j
   else if fn.startsWith "zipglob." then Zg.run fn j
+  else if fn.startsWith "em." then Em.run fn j
   else if fn.startsWith "path." then Path.run fn j
   else if fn.startsWith "shlex." then Shlex.run fn j
   else if fn.startsWith "textwrap." then Textwrap.run fn j
