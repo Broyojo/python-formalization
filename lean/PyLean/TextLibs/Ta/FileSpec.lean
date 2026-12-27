@@ -62,8 +62,10 @@ def PxCallIs (n : Int) (s : Prox F × U) (R : Sh.Res (Prox F × U) PyExc B) : Pr
 theorem pxInit_only : Only (PxInitIs W) (pxInit W) := by intro f s R; rw [run_iff]; unfold PxInitIs pxInit; pushO []
 theorem pxCall_only : Only (PxCallIs W) (pxCall W) := by
   rintro n ⟨⟨f, b, o⟩, s⟩ R; rw [run_iff]; unfold PxCallIs pxCall pxRead; pushO []; cases o <;> pushO []
-theorem pxClose_only : Only (fun (_ : Unit) s R => Out (Err R) (W.close s.1.fileobj) s (Ret R)) fun _ => pxClose W := by
-  intro n s R; rw [run_iff]; unfold pxClose; pushO []
+/-- `close` is one `close` of the file. -/
+def PxCloseIs (_ : Unit) (s : Prox F × U) (R : Sh.Res (Prox F × U) PyExc Unit) : Prop := Out (Err R) (W.close s.1.fileobj) s (Ret R)
+theorem pxClose_only : Only (PxCloseIs W) fun _ => pxClose W := by
+  intro n s R; rw [run_iff]; unfold PxCloseIs pxClose; pushO []
 /-- The signatures: gzip with deflate; "BZh", any byte, and the mark of a first block; the old and the new LZMA format; a Zstandard frame. The first that fits decides; anything else, also fewer bytes, is "tar". The object does not change. -/
 def TypeSpec (f : B → T) : Prop := (∀ r, f (31 :: 139 :: 8 :: r) = cs "gz") ∧ (∀ x r, f (66 :: 90 :: 104 :: x :: 49 :: 65 :: 89 :: 38 :: 83 :: 89 :: r) = cs "bz2") ∧ (∀ r, f (93 :: 0 :: 0 :: 128 :: r) = cs "xz") ∧ (∀ r, f (253 :: 55 :: 122 :: 88 :: 90 :: r) = cs "xz") ∧
   (∀ r, f (40 :: 181 :: 47 :: 253 :: r) = cs "zst") ∧
