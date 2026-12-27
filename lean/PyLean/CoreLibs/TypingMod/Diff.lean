@@ -1,0 +1,134 @@
+import PyLean.CoreLibs.TypingMod.Subst
+import PyLean.DiffCore
+
+/-! Difftest of TypingMod, difftest/corelibs_typing_diff.py. An object is a list with a letter first; `env` has the tables of the outside. -/
+
+namespace PyLean.CoreLibs.TypingMod.Diff
+
+open Lean PyLean PyLean.Diff
+open PyLean.CoreLibs.Cli (PStr cs)
+
+abbrev D (α : Type) := Except String α
+def list {α : Type} (f : Json → D α) (j : Json) : D (List α) := do (← j.getArr?).toList.mapM f
+def opt {α : Type} (f : Json → D α) (j : Json) : D (Option α) := match j with | .null => return none | j => return some (← f j)
+def nat (j : Json) : D Nat := j.getNat?
+def bool (j : Json) : D Bool := j.getBool?
+def strJ (j : Json) : D PStr := do pure (cs (← j.getStr?))
+def kinds : List (String × Kind) := [("plain", .plain), ("callable", .callable), ("literal", .literal), ("concat", .concat), ("unpack", .unpack)]
+partial def ob (j : Json) : D Ob := do
+  match (← j.getArr?).toList with
+  | [] => .error "ob"
+  | t :: l => match (← t.getStr?), l with
+    | "c", [n] => return .cls (← nat n)
+    | "N", [] => return .none
+    | "E", [] => return .ell
+    | "s", [s] => return .str (← strJ s)
+    | "v", [a, b] => return .val (← nat a) (← nat b)
+    | "F", [s] => return .form (← s.getStr?)
+    | "S", [s] => return .sga (← s.getStr?)
+    | "tv", [n] => return .tv (← nat n)
+    | "ps", [n] => return .ps (← nat n)
+    | "tvt", [n] => return .tvt (← nat n)
+    | "t", [l] => return .tup (← list ob l)
+    | "l", [l] => return .lst (← list ob l)
+    | "g", [k, o, a, n, i] => return .gen ((kinds.lookup (← k.getStr?)).getD .plain) (← ob o) (← list ob a) (← opt (·.getStr?) n) (← bool i)
+    | "a", [o, m] => return .ann (← ob o) (← list ob m)
+    | "G", [o, a, s] => return .ga (← ob o) (← list ob a) (← bool s)
+    | "u", [a] => return .union (← list ob a)
+    | "f", [a, m, o, i, c] => return .fwd (← strJ a) (← opt strJ m) (← opt nat o) (← bool i) (← bool c)
+    | s, _ => .error ("ob " ++ s)
+def arr (l : List Json) : Json := .arr l.toArray
+def sJ (s : PStr) : Json := String.ofList (s.map Char.ofNat)
+def oJ {α : Type} (f : α → Json) : Option α → Json
+  | none => .null
+  | some a => f a
+partial def enc : Ob → Json
+  | .cls n => arr ["c", n]
+  | .none => arr ["N"]
+  | .ell => arr ["E"]
+  | .str s => arr ["s", sJ s]
+  | .val a b => arr ["v", a, b]
+  | .form s => arr ["F", s]
+  | .sga s => arr ["S", s]
+  | .tv n => arr ["tv", n]
+  | .ps n => arr ["ps", n]
+  | .tvt n => arr ["tvt", n]
+  | .tup l => arr ["t", arr (l.map enc)]
+  | .lst l => arr ["l", arr (l.map enc)]
+  | .gen k o a n i => arr ["g", ((kinds.find? (·.2 = k)).map (·.1)).getD "", enc o, arr (a.map enc), oJ (fun (s : String) => s) n, i]
+  | .ann o m => arr ["a", enc o, arr (m.map enc)]
+  | .ga o a s => arr ["G", enc o, arr (a.map enc), s]
+  | .union a => arr ["u", arr (a.map enc)]
+  | .fwd a m o i c => arr ["f", sJ a, oJ sJ m, oJ (fun (n : Nat) => n) o, i, c]
+def res {α : Type} (f : α → Json) (r : R α) : Json := match r with
+  | .ok a => Json.mkObj [("ok", f a)]
+  | .error e => Json.mkObj [("exc", e.1), ("msg", sJ e.2)]
+def okJ (j : Json) : Json := Json.mkObj [("ok", j)]
+/-- An exception is `{"err": [class, text]}`. -/
+def outJ {α : Type} (f : Json → D α) (j : Json) : D (R α) := match j.getObjVal? "err" with
+  | .ok e => do match (← e.getArr?).toList with | [a, b] => return .error (← a.getStr?, ← strJ b) | _ => .error "err"
+  | .error _ => return .ok (← f j)
+/-- `list[x]`, `dict[x]`, `tuple[x]`; `collections.abc.Callable[x]`, _collections_abc.py:473-483; no other class of the test can be subscripted. -/
+def classItem (E0 : Nat → PStr) (c : Nat) (x : Ob) : R Ob :=
+  if c ∈ [5, 7, 10] then .ok (.ga (.cls c) (items x) false)
+  else if c = 4 then match x with
+    | .tup [.tup l, r] | .tup [.lst l, r] => .ok (.ga (.cls 4) (l ++ [r]) false)
+    | .tup [a, r] => if isParamExpr a then .ok (.ga (.cls 4) [a, r] false) else tErr (cs "~")
+    | _ => tErr (cs "Callable must be used as Callable[[arg, ...], result].")
+  else tErr (cs "type '" ++ E0 c ++ cs "' is not subscriptable")
+def envJ (j : Json) : D Env := do
+  let row (j : Json) : D (List Json) := do return (← j.getArr?).toList
+  let cl ← list (fun j => do match ← row j with | [a, b, c] => return (← outJ strJ a, ← strJ b, ← opt (list ob) c) | _ => .error "cls") (← field j "cls")
+  let vs ← list (fun j => do match ← row j with | [v, t, a, b, c, d, h] => return ((← nat v, ← nat t), ← outJ strJ a, ← outJ strJ b, ← outJ strJ c, ← outJ strJ d, ← opt (fun j => do match ← outJ strJ j with | .error e => return e | _ => .error "hash") h) | _ => .error "val") (← field j "vals")
+  let ps ← list (fun j => do match ← row j with | [a, b] => return (← strJ a, ← opt ob b) | _ => .error "par") (← field j "pars")
+  let ss ← list (fun j => do match ← row j with | [a, b, c] => return (← strJ a, ← strJ b, ← outJ (fun _ => return ()) c) | _ => .error "str") (← field j "strs")
+  let os ← list strJ (← field j "owners")
+  let bad : R PStr := .error ("absent", [])
+  let v (a b : Nat) := vs.lookup (a, b)
+  return { cRep := fun n => ((cl[n]?).map (·.1)).getD bad, cName := fun n => ((cl[n]?).map (·.2.1)).getD [], cPar := fun n => (cl[n]?).bind (·.2.2)
+           vRep := fun a b => ((v a b).map (·.1)).getD bad, vStr := fun a b => ((v a b).map (·.2.1)).getD bad, vTr := fun a b => ((v a b).map (·.2.2.1)).getD bad, vCr := fun a b => ((v a b).map (·.2.2.2.1)).getD bad, hashV := fun a b => (v a b).bind (·.2.2.2.2)
+           sRep := fun s => ((ss.lookup s).map (·.1)).getD (cs "?"), comp := fun s => ((ss.lookup s).map (·.2)).getD (.error ("absent", [])), pRep := fun n => ((ps[n]?).map (·.1)).getD [], dflt := fun n => (ps[n]?).bind (·.2), oRep := fun n => .ok (os.getD n [])
+           getitem := classItem fun n => ((cl[n]?).map (·.2.1)).getD []
+           orV := fun a b => if isVal a ∧ isVal b then tErr (cs "~") else match (if isVal a then b else a) with | .cls _ | .ga .. | .tup _ | .lst _ | .none | .ell => tErr (cs "~") | _ => .error ("skip", [])
+           noPar := fun n => ("AttributeError", cs "type object '" ++ (((cl[n]?).map (·.2.1)).getD []).drop 9 ++ cs "' has no attribute '__parameters__'") }
+def unitJ (_ : Unit) : Json := .null
+def argsE (a : Args) : Json := enc a.ob
+def handler (fn : String) (j : Json) : Option (D Json) := some do
+  let E ← envJ (← field j "env")
+  let a ← field j "a"
+  let o (k : String) : D Ob := do ob (← field a k)
+  let os (k : String) : D (List Ob) := do list ob (← field a k)
+  let b (k : String) : D Bool := do bool (← field a k)
+  let m : D (Option PStr) := do opt strJ (← field a "module")
+  let w : D (Option Nat) := do opt nat (← field a "owner")
+  let lJ (l : List Ob) : Json := arr (l.map enc)
+  match fn with
+  | "makefwd" => return res enc (makeFwd E (← o "x") { module := ← m, owner := ← w, isArg := ← b "isarg", isCls := ← b "allow" } (← opt (fun j => do return (← opt strJ (← field j "m"), ← opt nat (← field j "o"))) (← field a "parent")))
+  | "convert" => return res enc (typeConvert E (← o "x") (← m) (← b "allow") (← w))
+  | "check" => return res enc (typeCheck E (← o "x") { msg := ← strJ (← field a "msg"), isArg := ← b "isarg", module := ← m, allow := ← b "allow", owner := ← w })
+  | "paramexpr" => return okJ (isParamExpr (← o "x"))
+  | "unflatten" => return okJ (shouldUnflatten (← o "o") (← os "l"))
+  | "typerepr" => return res sJ (typeRepr E (← o "x"))
+  | "repr" => return res sJ (rep E (← o "x"))
+  | "collect" => return res lJ (collect E (← b "enforce") (← b "all") (← os "l"))
+  | "params" => return okJ (lJ (params E (← o "x")))
+  | "checkspec" => return res unitJ (checkSpec E (← outJ strJ (← field a "name")) (← os "ps") (← nat (← field a "n")))
+  | "unpackargs" => return res lJ (unpackArgs (← os "l"))
+  | "unpackedargs" => return res (oJ lJ) (unpackedArgs (← o "x"))
+  | "flatten" => return okJ (lJ (flattenLit (← os "l")))
+  | "dedup" => return res (fun r => match r with | .inl l => arr ["dict", lJ l] | .inr l => arr ["list", lJ l]) (dedup (fun a => (hashErr E a).map fun e => (e.1, cs "~")) oeq (← os "l") (← b "fb"))
+  | "unpackedtvt" => return okJ (isUnpackedTvt (← o "x"))
+  | "typevarlike" => return okJ (isTypeVarLike (← o "x"))
+  | "tvsubst" => return res enc (typevarSubst E (← o "x"))
+  | "pssubst" => return res enc (paramspecSubst E (← o "x"))
+  | "psprep" => return res argsE (paramspecPrepare E (← outJ strJ (← field a "name")) (← os "ps") (← o "self") ⟨← b "islist", ← os "l"⟩)
+  | "tvtprep" => return res argsE (tvtPrepare E (← outJ strJ (← field a "name")) (← os "ps") (← o "self") ⟨← b "islist", ← os "l"⟩)
+  | "classgetitem" => return res enc (classGetitem E (← nat (← field a "c")) (← o "x"))
+  | "getitem" => return res enc (subscript E (← o "x") (← o "i"))
+  | "union" => return res enc (unionGet E (← o "x"))
+  | "copywith" => return res enc (copyWith E (← o "x") (← os "l"))
+  | "eq" => return okJ (oeq (← o "x") (← o "y"))
+  | "liteq" => return res (fun b => b) (litEq E (← os "l") (← os "m"))
+  | "hashable" => return okJ (hashErr E (← o "x")).isNone
+  | _ => .error s!"typing.{fn}"
+end PyLean.CoreLibs.TypingMod.Diff
