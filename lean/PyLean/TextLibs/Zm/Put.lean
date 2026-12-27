@@ -23,30 +23,37 @@ def needs64 (files : Nat) (i : Info) : Py (Option String) :=
   else match i.headerOffset with
     | none => .error (noSlot "header_offset")
     | some h => .ok (if h > ZIP64_LIMIT then some "Zipfile size" else none)
+def room (i : Info) : Z U Unit := do
+  let z ← self_
+  if z.allow64 = false then match ← lift (needs64 z.files.length i) with
+    | some w => raise (large w)
+    | none => return ()
 def writecheck (r : Nat) : Z U Unit := do
   let z ← self_
   if z.names.any (·.1 == (z.obj r).name) = true then low (W.warn (cs "Duplicate name: " ++ unicodeRepr (z.obj r).name))
   if z.mode ∉ [cs "w", cs "x", cs "a"] then raise (.valueError "write() requires mode 'w', 'x', or 'a'")
   if z.fp = none then raise (.valueError "Attempt to write ZIP archive that was already closed")
   lift (checkCompression W.mods (z.obj r).ctype)
-  if z.allow64 = false then match ← lift (needs64 z.files.length (z.obj r)) with
-    | some w => raise (large w)
-    | none => return ()
+  room (z.obj r)
 /-- `n * 1.05 > ZIP64_LIMIT`, with the product of floats -/
 def nearLimit (n : Int) : Py Bool :=
   let f := Binary64.F64.ofInt n
   if f.isFinite = false then .error (.overflowError "int too large to convert to float")
   else .ok (Binary64.F64.gt (Binary64.F64.mul f (Binary64.F64.ofBits 0x3ff0cccccccccccd)) (Binary64.F64.ofInt 2147483647))
-def openWrite (r : Nat) (force : Bool) : Z U (Wr O) := do
+/-- The entry before its header is written (:1841-1855) -/
+def ready (r : Nat) : Z U Unit := do
   let z ← self_
-  if force = true ∧ z.allow64 = false then raise (.valueError "force_zip64 is True, but allowZip64 was False when opening the ZIP file.")
-  if z.writing = true then raise (.valueError "Can't write to the ZIP file while there is another write handle open on it. Close the first handle before opening another.")
   setObj r fun i => { i with csize := 0 }
   setObj r fun i => { i with crc := some 0 }
   setObj r fun i => { i with flags := 2048 }
   if (z.obj r).ctype = 14 then setObj r fun i => { i with flags := orI i.flags 2 }
   if z.seekable = false then setObj r fun i => { i with flags := orI i.flags 8 }
   if (z.obj r).eattr = 0 then setObj r fun i => { i with eattr := 0o600 * 65536 }
+def openWrite (r : Nat) (force : Bool) : Z U (Wr O) := do
+  let z ← self_
+  if force = true ∧ z.allow64 = false then raise (.valueError "force_zip64 is True, but allowZip64 was False when opening the ZIP file.")
+  if z.writing = true then raise (.valueError "Can't write to the ZIP file while there is another write handle open on it. Close the first handle before opening another.")
+  ready r
   let zip64 ← if force = true then pure true else lift (nearLimit (z.obj r).fsize)
   if z.allow64 = false ∧ zip64 = true then raise (.named "LargeZipFile" "Filesize would require ZIP64 extensions")
   if z.seekable = true then fpSeek W z.startDir none
@@ -99,15 +106,18 @@ def freshInfo (t : T) : Z U Nat := do
   let z ← self_
   let ((), i) ← low (within i (forArchive W.date z.compression z.level))
   newObj i
-/-- `writestr(zinfo_or_arcname, data, compress_type, compresslevel)` (:2033-2064), with a name or an entry -/
-def writestr (t : T ⊕ Nat) (data : T ⊕ B) (ctype level : Option Int) : Z U Unit := do
-  let d ← match data with | .inl s => lift (encUtf8 s) | .inr b => pure b
-  let r ← match t with | .inr r => pure r | .inl n => freshInfo W n
+/-- What follows in `writestr` when the entry and the bytes are there (:2047-2064) -/
+def writestrAt (r : Nat) (d : B) (ctype level : Option Int) : Z U Unit := do
   canWrite "."
   match ctype with | some c => setObj r fun i => { i with ctype := c } | none => pure ()
   match level with | some l => setObj r fun i => { i with level := some l } | none => pure ()
   setObj r fun i => { i with fsize := d.length }
   withLock W (withWriter W r do let _ ← onArch (wrWrite (wrOf W) (.ok d)))
+/-- `writestr(zinfo_or_arcname, data, compress_type, compresslevel)` (:2033-2064), with a name or an entry -/
+def writestr (t : T ⊕ Nat) (data : T ⊕ B) (ctype level : Option Int) : Z U Unit := do
+  let d ← match data with | .inl s => lift (encUtf8 s) | .inr b => pure b
+  let r ← match t with | .inr r => pure r | .inl n => freshInfo W n
+  writestrAt W r d ctype level
 /-- The entry that `mkdir` makes of a name (:2073-2082) -/
 def dirInfo (i : Info) (mode : Int) : Info := { i with csize := 0, crc := some 0, eattr := orI (andI (orI 0o40000 mode) 0xFFFF * 65536) 16, fsize := 0 }
 /-- What follows in `mkdir` when the entry is there (:2086-2108) -/

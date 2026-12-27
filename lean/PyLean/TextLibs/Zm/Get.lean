@@ -29,6 +29,10 @@ def tooNew (v : Nat) : PyExc := notImpl (str (cs "zip file version " ++ Zf.dec (
 def fromDos (d t : Nat) : List Int := [((d / 512 + 1980 : Nat) : Int), ((d / 32 % 16 : Nat) : Int), ((d % 32 : Nat) : Int), ((t / 2048 : Nat) : Int), ((t / 32 % 64 : Nat) : Int), ((t % 32 * 2 : Nat) : Int)]
 /-- `ZipInfo(filename)` -/
 def newInfo (o : Os) (name : T) : M U Info := do let ((), i) ← within ({} : Info) (initInfo o name [1980, 1, 1, 0, 0, 0]); return i
+/-- The bytes of a name as text (:1595-1600, :1777-1781): UTF-8, or `metadata_encoding`, or cp437 -/
+def decodeName (utf : Bool) (d : B) : Z U T := do
+  let z ← self_
+  if utf = true then lift (decUtf8 d) else if (z.menc.getD []) ≠ [] then low (W.decode (z.menc.getD []) d) else return decCp437 d
 /-- One pass of the loop (:1589-1631): the new `total` and what is left of the data -/
 def oneRecord (concat : Int) (total : Int) (rest : B) : Z U (Int × B) := do
   let c := rest.take 46
@@ -40,7 +44,7 @@ def oneRecord (concat : Int) (total : Int) (rest : B) : Z U (Int × B) := do
   let nl := u.getD 11 0; let el := u.getD 12 0; let cl := u.getD 13 0
   let raw := (rest.drop 46).take nl
   let rest := (rest.drop 46).drop nl
-  let name ← if bit (u.getD 4 0 : Nat) 11 = true then lift (decUtf8 raw) else if (z.menc.getD []) ≠ [] then low (W.decode (z.menc.getD []) raw) else pure (decCp437 raw)
+  let name ← decodeName W (bit (u.getD 4 0 : Nat) 11) raw
   let i ← low (newInfo W.os name)
   let i := ofRecord i u (rest.take el) ((rest.drop el).take cl)
   let rest := (rest.drop el).drop cl
@@ -249,8 +253,7 @@ def pastHeader (n : Nat) (i : Info) : M (Shared × (Zip × U)) (List Nat × B) :
   return (u, f)
 /-- The name in the header and the end of the member (:1785-1807) -/
 def checkMember (i : Info) (u : List Nat) (f : B) : M (Shared × (Zip × U)) Unit := do
-  let z ← low self_
-  let name ← if bit (u.getD 2 0 : Nat) 11 = true then lift (decUtf8 f) else if (z.menc.getD []) ≠ [] then low (low (W.decode (z.menc.getD []) f)) else pure (decCp437 f)
+  let name ← low (decodeName W (bit (u.getD 2 0 : Nat) 11) f)
   if name ≠ i.orig then raise (differ i.orig f)
   match i.endOffset with
   | none => return ()
