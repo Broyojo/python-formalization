@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.SubprocMod.Start
 import PyLean.CoreLibs.SubprocMod.RunLaw
+import PyLean.CoreLibs.SubprocMod.StartWrongDefs
 
 /-! What `Popen.__init__` does with descriptors when it fails -/
 
@@ -79,23 +80,38 @@ def initOut : Out' Fds where
   same _ _ := false
   isExc c x := match x with | .exc d _ => c == d || (c == "OSError" && d == "FileNotFoundError") | _ => false
   view _ _ := none
-/-- `Popen(args, stdin=i, stdout=o, stderr=e, text=t)` that fails at `f` -/
-def initRun (t : Bool) : Except Val Unit × Store Fds := popenInit (initOut i o e f).W 9 (.obj "self", .lst [.str (cs "true")], none, none, some (i.val 50), some (o.val 51), some (e.val 52), none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, some (.bool t), none, none, none) ⟨⟨[], [], [], 0, 0⟩, []⟩
+/-- The arguments `Popen(args, stdin=i, stdout=o, stderr=e, text=t)`, and no descriptor yet -/
+abbrev InitBody := World (Store Fds) Val → Nat → Val × Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val × Option Val → LM Fds Unit
+/-- This body, or another one in its place, when it fails at `f` -/
+def initRunOf (init : InitBody) (t : Bool) : Except Val Unit × Store Fds := init (initOut i o e f).W 9 (.obj "self", .lst [.str (cs "true")], none, none, some (i.val 50), some (o.val 51), some (e.val 52), none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, some (.bool t), none, none, none) ⟨⟨[], [], [], 0, 0⟩, []⟩
+def initRun (t : Bool) : Except Val Unit × Store Fds := initRunOf i o e f (fun W n => popenInit W n) t
+/-- The own ends of the pipes, in the order in which their files are made -/
+def ownEnds : List Int := (if i = .pipe then [4] else []) ++ (if o = .pipe then [5] else []) ++ (if e = .pipe then [7] else [])
+/-- How many files have been made when it fails at `f` -/
+def Fail.files : Fail → Nat | .opens j => j | .wraps j => j + 1 | .child _ => 3
+/-- Does `__init__` get as far as `f`? -/
+def Fail.comes (t : Bool) : Fail → Bool | .opens j => decide (j < (ownEnds i o e).length) | .wraps j => t && decide (j < (ownEnds i o e).length) | .child _ => true
 end
 def raised : Except Val Unit → Bool | .error _ => true | _ => false
 def Once (s : Fds) : Prop := (∀ x ∈ s.made, s.shut.count x = 1) ∧ ∀ x ∈ s.shut, x ∈ s.made
 instance (s : Fds) : Decidable (Once s) := by unfold Once; infer_instance
 def ends : List Std := [.none, .pipe, .devnull, .fd]
-/-- If `_execute_child` is what fails, whether the child's ends were closed by then or not: `__init__` raises, each descriptor that it opened has been closed once, and no other one. -/
-def InitCloses : Prop := ∀ i ∈ ends, ∀ o ∈ ends, ∀ e ∈ .same :: ends, ∀ t c : Bool, let r := initRun i o e (.child c) t; raised r.1 = true ∧ Once r.2.s
+/-- Each place at which it can fail: there are at most three files. -/
+def fails : List Fail := [.opens 0, .opens 1, .opens 2, .wraps 0, .wraps 1, .wraps 2, .child true, .child false]
+/-- Wherever `__init__` fails after `_get_handles`, it raises, and of the descriptors that it opened exactly the own ends of the pipes for which no file has been made stay open; each other one has been closed once, and none that it did not open. So nothing stays open if `_execute_child` is what fails, or the TextIOWrapper for the last pipe. -/
+def InitClosesOf (init : InitBody) : Prop := ∀ i ∈ ends, ∀ o ∈ ends, ∀ e ∈ .same :: ends, ∀ f ∈ fails, ∀ t : Bool, let r := initRunOf i o e f init t
+  raised r.1 = f.comes i o e t ∧ (raised r.1 = true → (∀ x ∈ r.2.s.made, r.2.s.shut.count x = if x ∈ (ownEnds i o e).drop f.files then 0 else 1) ∧ ∀ x ∈ r.2.s.shut, x ∈ r.2.s.made)
+def InitCloses : Prop := InitClosesOf fun W n => popenInit W n
 /-- The same wherever it fails -/
 def InitClosesAll : Prop := ∀ i ∈ ends, ∀ o ∈ ends, ∀ e ∈ .same :: ends, ∀ (t : Bool) (f : Fail), let r := initRun i o e f t; raised r.1 = true → Once r.2.s
-theorem initCloses_proven : InitCloses := by unfold InitCloses; decide +kernel
+set_option maxRecDepth 4000 in
+theorem initCloses_proven : InitCloses := by unfold InitCloses InitClosesOf; decide +kernel
 /-- With three pipes and an encoding that does not exist, 5 and 7 stay open. -/
 theorem initClosesAll_refuted : ¬InitClosesAll := fun h =>
   absurd (h .pipe (by decide) .pipe (by decide) .pipe (by decide) true (.wraps 0) (by decide +kernel)) (by decide +kernel)
-/-- An `__init__` for which `_closed_child_pipe_fds` is always false closes the child's ends twice. -/
-def initRunBad (i o e : Std) (f : Fail) (t : Bool) : Except Val Unit × Store Fds := popenInit ({ initOut i o e f with attr := fun n x s => if n = "_closed_child_pipe_fds" then .bool false else (initOut i o e f).attr n x s }).W 9 (.obj "self", .lst [.str (cs "true")], none, none, some (i.val 50), some (o.val 51), some (e.val 52), none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, some (.bool t), none, none, none) ⟨⟨[], [], [], 0, 0⟩, []⟩
-theorem initCloses_wrong : ¬∀ i ∈ ends, ∀ o ∈ ends, ∀ e ∈ .same :: ends, ∀ t c : Bool, Once (initRunBad i o e (.child c) t).2.s := fun h =>
-  absurd (h .pipe (by decide) .none (by decide) .none (by decide) false true) (by decide +kernel)
+/-- An `__init__` that closes the child's ends a second time (`popenInit_w2` in StartWrongDefs.lean), and one that leaves the files open (`popenInit_w3`) -/
+theorem initCloses_wrong1 : ¬InitClosesOf fun W n => popenInit_w2 W n := fun h =>
+  absurd (h .pipe (by decide) .none (by decide) .none (by decide) (.child true) (by decide) false) (by decide +kernel)
+theorem initCloses_wrong2 : ¬InitClosesOf fun W n => popenInit_w3 W n := fun h =>
+  absurd (h .pipe (by decide) .none (by decide) .none (by decide) (.child true) (by decide) false) (by decide +kernel)
 end PyLean.CoreLibs.SubprocMod

@@ -2,10 +2,12 @@
 
 The bodies are those of the real module. Where a law speaks of every child, clock or thread, these are played by objects of this file that are put in the place of `os`, the selector and the clock of the module; one case in fifty has a real child, a short `sh` that is waited for."""
 
+import io
 import os
 import selectors
 import signal
 import subprocess
+import types
 from subprocess import DEVNULL, PIPE, STDOUT, Popen, TimeoutExpired, list2cmdline
 from unittest import mock
 
@@ -414,28 +416,60 @@ def law_run_output(rng):
             raise AssertionError
 
 
+def open_fds():
+    r = set(map(int, os.listdir("/proc/self/fd")))
+    for fd in list(r):
+        try:
+            os.fstat(fd)
+        except OSError:     # that of the listing itself
+            r.remove(fd)
+    return r
+
+
 def law_init(rng):
-    """__init__ whose _execute_child fails, before or after it has closed the ends of the child: each descriptor that it opened is closed once, and none that was given."""
+    """__init__ that fails in io.open or TextIOWrapper for one of the pipes, or in _execute_child, before or after that has closed the ends of the child: of the descriptors that it opened exactly the own ends for which no file has been made stay open, each other one is closed once, and none that was given."""
     given = os.pipe()
+    left = []
     try:
-        before = set(os.listdir("/proc/self/fd"))
-        closed = []
-        close = os.close
+        before = open_fds()
+        closed, made, own = [], [], []
+        close, handles = os.close, Popen._get_handles
+        place, j, early = rng.choice(["open", "wrap", "child", "child"]), rng.randrange(3), rng.random() < 0.5
+        count = {"open": 0, "wrap": 0}
 
         def note(fd):
             closed.append(fd)
             close(fd)
 
+        def seen(self, *a):
+            r = handles(self, *a)
+            own.extend(f for a, f in zip(a, (r[1], r[2], r[4])) if a == PIPE)
+            return r
+
+        def failing(kind, f):
+            def g(*a, **k):
+                count[kind] += 1
+                if place == kind and count[kind] == j + 1:
+                    raise error("x")
+                r = f(*a, **k)
+                if kind == "open":
+                    made.append(a[0])
+                return r
+            return g
+
         def fail(self, args, exe, pre, cfd, pas, cwd, env, si, cf, sh, r, w, c, d, e, f, *rest):
             if early:
                 self._close_pipe_fds(r, w, c, d, e, f)
-            raise rng.choice([ValueError, KeyboardInterrupt, FileNotFoundError])
+            raise error("x")
 
-        early = rng.random() < 0.5
+        error = rng.choice([ValueError, KeyboardInterrupt, FileNotFoundError])
         std = lambda *more: rng.choice([None, PIPE, PIPE, DEVNULL, given[1], *more])
-        kw = dict(stdin=std(), stdout=std(), stderr=std(STDOUT), text=rng.random() < 0.5)
-        real = rng.random() < 0.1
-        with mock.patch.object(subprocess.os, "close", note):
+        kw = dict(stdin=std(), stdout=std(), stderr=std(STDOUT), text=rng.random() < 0.6)
+        pipes = [kw[n] for n in ("stdin", "stdout", "stderr")].count(PIPE)
+        real = place == "child" and rng.random() < 0.2
+        raised = False
+        io_ = types.SimpleNamespace(**{**vars(io), "open": failing("open", io.open), "TextIOWrapper": failing("wrap", io.TextIOWrapper)})
+        with mock.patch.object(subprocess.os, "close", note), mock.patch.object(subprocess, "io", io_), mock.patch.object(Popen, "_get_handles", seen):
             try:
                 if real:
                     Popen(["/nonexistent/x"], **kw)
@@ -443,12 +477,18 @@ def law_init(rng):
                     with mock.patch.object(Popen, "_execute_child", fail):
                         Popen(["x"], **kw)
             except (ValueError, KeyboardInterrupt, FileNotFoundError):
-                pass
-            else:
-                raise AssertionError
-        assert set(os.listdir("/proc/self/fd")) == before, kw
-        assert given[1] not in closed and (real or len(set(closed)) == len(closed)), (kw, closed)
+                raised = True
+        assert raised and len(own) == pipes
+        if place != "child" and (j >= pipes or place == "wrap" and not kw["text"]):
+            assert len(made) == pipes       # it came to _execute_child
+        else:
+            assert len(made) == {"open": j, "wrap": j + 1, "child": pipes}[place]
+        left = [fd for fd in own if fd not in made]
+        assert open_fds() == before | set(left), (kw, place, j)
+        assert not set(closed) & {given[1], *left} and (real or len(set(closed)) == len(closed)), (kw, closed)
     finally:
+        for fd in left:
+            os.close(fd)
         os.close(given[0])
         os.close(given[1])
 

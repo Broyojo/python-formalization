@@ -1,6 +1,7 @@
 import PyLean.CoreLibs.SubprocMod.Run
 import PyLean.CoreLibs.SubprocMod.Cmd
 import PyLean.CoreLibs.SubprocMod.Popen
+import PyLean.CoreLibs.SubprocMod.PopenWrongDefs
 import PyLean.CoreLibs.SubprocMod.Posix
 import PyLean.CoreLibs.SubprocMod.WaitWorld
 
@@ -50,11 +51,14 @@ def Talk.world (k : Talk) : Out' Unit where
   same _ _ := false
   isExc c e := match e with | .exc d _ => c == d | _ => false
   view _ _ := none
-def Talk.W1 (k : Talk) : World (Store Unit) Val := tie k.world.W "_._check_timeout(_, _, _, _, skip_check_and_raise=_)" fun a => do checkTimeout k.world.W (arg a 0, arg a 1, arg a 2, arg a 3, arg a 4, some (arg a 5)); return .none
-def Talk.W2 (k : Talk) : World (Store Unit) Val := tie k.W1 "_._communicate(_, _, _)" fun a => popenTalk k.W1 (arg a 0, arg a 1, arg a 2, arg a 3)
-def Talk.W3 (k : Talk) : World (Store Unit) Val := tie k.W2 "_.communicate(_, timeout=_)" fun a => popenCommunicate k.W2 (arg a 0, some (arg a 1), some (arg a 2))
-/-- `run(args, capture_output=True, timeout=t, check=True)` -/
-def Talk.run (k : Talk) (t : Int) : Except Val Val := (runIt k.W3 ([.str (cs "args")], none, some (.bool true), some (.int t), some (.bool true), []) ⟨(), []⟩).1
+/-- The body of `_check_timeout`, or another one in its place -/
+abbrev Check := World (Store Unit) Val → Val × Val × Val × Val × Val × Option Val → LM Unit Unit
+def Talk.W1 (k : Talk) (check : Check) : World (Store Unit) Val := tie k.world.W "_._check_timeout(_, _, _, _, skip_check_and_raise=_)" fun a => do check k.world.W (arg a 0, arg a 1, arg a 2, arg a 3, arg a 4, some (arg a 5)); return .none
+def Talk.W2 (k : Talk) (check : Check) : World (Store Unit) Val := tie (k.W1 check) "_._communicate(_, _, _)" fun a => popenTalk (k.W1 check) (arg a 0, arg a 1, arg a 2, arg a 3)
+def Talk.W3 (k : Talk) (check : Check) : World (Store Unit) Val := tie (k.W2 check) "_.communicate(_, timeout=_)" fun a => popenCommunicate (k.W2 check) (arg a 0, some (arg a 1), some (arg a 2))
+/-- `run(args, capture_output=True, timeout=t, check=True)`, with this body of `_check_timeout` -/
+def Talk.runOf (k : Talk) (check : Check) (t : Int) : Except Val Val := (runIt (k.W3 check) ([.str (cs "args")], none, some (.bool true), some (.int t), some (.bool true), []) ⟨(), []⟩).1
+def Talk.run (k : Talk) (t : Int) : Except Val Val := k.runOf (fun W => checkTimeout W) t
 /-- The keywords `output` and `stderr` of an exception -/
 def outs (o e : Val) : Val := .clo "dict" [.tup [.str (cs "output"), o], .tup [.str (cs "stderr"), e]]
 /-- None if there is no piece -/
@@ -63,8 +67,9 @@ theorem flat (l : List Txt) : (l.map Val.str).flatMap (fun x => match x with | .
   | nil => rfl
   | cons a l ih => simp only [List.map_cons, List.flatMap_cons, ih, List.flatten_cons]
 /-- A timeout before both pipes have ended gives a TimeoutExpired with all that was read, None for an output of which nothing was read. If the child ends with a status that is not 0, the CalledProcessError has the status and all of both outputs. -/
-def RunOutput : Prop := ∀ (k : Talk) (t : Int), (k.done = false → k.run t = .error (.exc "TimeoutExpired" [.str (cs "args"), .int t, outs (pieces k.out) (pieces k.err)])) ∧
-  (k.done = true → k.ends = true → k.status ≠ 0 → k.run t = .error (.exc "CalledProcessError" [.int k.status, .str (cs "args"), outs (.str k.out.flatten) (.str k.err.flatten)]))
+def RunOutputOf (check : Check) : Prop := ∀ (k : Talk) (t : Int), (k.done = false → k.runOf check t = .error (.exc "TimeoutExpired" [.str (cs "args"), .int t, outs (pieces k.out) (pieces k.err)])) ∧
+  (k.done = true → k.ends = true → k.status ≠ 0 → k.runOf check t = .error (.exc "CalledProcessError" [.int k.status, .str (cs "args"), outs (.str k.out.flatten) (.str k.err.flatten)]))
+def RunOutput : Prop := RunOutputOf fun W => checkTimeout W
 /-- Each TimeoutExpired has the output that was read. -/
 def TimeoutOutput : Prop := ∀ (k : Talk) (t : Int) (l : List Val), k.run t = .error (.exc "TimeoutExpired" l) → l = [.str (cs "args"), .int t, outs (pieces k.out) (pieces k.err)]
 
@@ -85,21 +90,21 @@ theorem runOutput_proven : RunOutput := by
   intro ⟨o, e, done, en, st⟩ t
   refine ⟨fun h => ?_, fun h h' h'' => ?_⟩
   · dsimp only at h; subst h
+    show (Talk.mk _ _ _ _ _).run _ = _
     rw [early, pieces_eq, pieces_eq]
   · dsimp only at h h'; subst h h'
+    show (Talk.mk _ _ _ _ _).run _ = _
     rw [failed _ _ _ _ h'']
     unfold glue; rw [flat, flat]
 theorem timeoutOutput_refuted : ¬TimeoutOutput := by
   intro h
   have := h ⟨[[104, 105]], [], true, false, 0⟩ 1 [.str (cs "args"), .int 1] rfl
   exact absurd (congrArg List.length this) (by decide)
-/-- A `_check_timeout` that gives only what was read of `stdout` -/
-def Talk.runBad (k : Talk) (t : Int) : Except Val Val := (runIt ({ k with err := [] }).W3 ([.str (cs "args")], none, some (.bool true), some (.int t), some (.bool true), []) ⟨(), []⟩).1
-theorem runOutput_wrong : ¬∀ (k : Talk) (t : Int), k.done = false → k.runBad t = .error (.exc "TimeoutExpired" [.str (cs "args"), .int t, outs (pieces k.out) (pieces k.err)]) := by
-  intro h
-  have a := h ⟨[], [[104]], false, false, 0⟩ 1 rfl
-  have b : (Talk.mk [] [[104]] false false 0).runBad 1 = .error (.exc "TimeoutExpired" [.str (cs "args"), .int 1, outs .none .none]) := rfl
-  rw [b] at a
-  injection a with a; injection a with _ a; injection a with _ a; injection a with _ a; injection a with a; injection a with _ a; injection a with _ a; injection a with a; injection a with a; injection a with _ a; injection a with a
-  cases a
+/-- The output in a TimeoutExpired is None. -/
+def lost : Except Val Val → Bool
+  | .error (.exc _ [_, _, .clo _ [.tup [_, .none], _]]) => true
+  | _ => false
+/-- A `_check_timeout` that loses the output that was read before the timeout (`checkTimeout_w1` in PopenWrongDefs.lean) -/
+theorem runOutput_wrong : ¬RunOutputOf fun W => checkTimeout_w1 W := fun h =>
+  absurd (congrArg lost ((h ⟨[[104]], [], false, false, 0⟩ 1).1 rfl)) (by decide +kernel)
 end PyLean.CoreLibs.SubprocMod
