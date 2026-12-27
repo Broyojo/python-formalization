@@ -133,7 +133,7 @@ def fifSeek (position whence : Int) : FM U F N Int := do
   return (← self_).position
 def readErr (m : String) : PyExc := .named "ReadError" m
 def listErr : PyExc := .indexError "list index out of range"
-/-- `while True` (:740-748): the block with the position in it, from `map_index` on and then from the start. Two times the map is more than enough; a position in no block has no outcome. -/
+/-- `while True` (:740-748): the block with the position in it, from `map_index` on and then from the start. Each block is looked at once, which is enough: a position in no block has no outcome. -/
 def fifFind : Nat → FM U F N Blk
   | 0 => raise .modelFuel
   | n + 1 => do
@@ -146,29 +146,25 @@ def fifFind : Nat → FM U F N Blk
         set_ fun s => { s with index := s.index + 1 }
         if (← self_).index = s.map.length then set_ fun s => { s with index := 0 }
         fifFind n
-/-- One pass of `while size > 0` (:739-758) with what is still to be read -/
-def fifPass (size : Int) (buf : B) : FM U F N (Int × B) := do
-  let b ← fifFind (2 * (← self_).map.length + 1)
-  let s ← self_
-  let length := min size (b.stop - s.position)
-  let buf ← (if b.data = true then (do
-      low (W.seek s.fileobj (b.at_.getD 0 + (s.position - b.start)))
-      let d ← low (W.read s.fileobj length)
-      if (d.length : Int) ≠ length then raise (readErr "unexpected end of data") else pure (buf ++ d))
-    else pure (buf ++ List.replicate length.toNat 0))
-  set_ fun s => { s with position := s.position + length }
-  return (size - length, buf)
-def fifLoop : Nat → Int → B → FM U F N B
-  | 0, _, _ => raise .modelFuel
-  | n + 1, size, buf => if 0 < size then do
-      let r ← fifPass W size buf
-      fifLoop n r.1 r.2
-    else return buf
+/-- One pass of `while size > 0` (:739-758) with what is still to be read and what has been read -/
+def fifPass (v : Int × B) : FM U F N ((Int × B) ⊕ B) := do
+  if v.1 ≤ 0 then return .inr v.2
+  else do
+    let b ← fifFind (max 1 (← self_).map.length)
+    let s ← self_
+    let length := min v.1 (b.stop - s.position)
+    let buf ← (if b.data = true then (do
+        low (W.seek s.fileobj (b.at_.getD 0 + (s.position - b.start)))
+        let d ← low (W.read s.fileobj length)
+        if (d.length : Int) ≠ length then raise (readErr "unexpected end of data") else pure (v.2 ++ d))
+      else pure (v.2 ++ List.replicate length.toNat 0))
+    set_ fun s => { s with position := s.position + length }
+    return .inl (v.1 - length, buf)
 /-- `read(size)` (:730-759); each pass takes at least 1 from the size. -/
 def fifRead (size : Option Int) : FM U F N B := do
   let s ← self_
   let n := match size with | none => s.size - s.position | some n => min n (s.size - s.position)
-  fifLoop W (n.toNat + 1) n []
+  loopM (fifPass W) (n.toNat + 1) (n, [])
 /-- `readinto(b)` (:761-764) for a buffer with the bytes `b`: how many, and the buffer after it -/
 def fifInto (b : B) : FM U F N (Int × B) := do
   let buf ← fifRead W (some b.length)
