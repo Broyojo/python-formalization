@@ -1,0 +1,113 @@
+import PyLean.CoreLibs.TypingMod.Simple
+import PyLean.CoreLibs.TypingMod.Diff
+
+/-! Difftest of the short methods and functions of TypingMod, difftest/corelibs_typing2_diff.py. -/
+
+namespace PyLean.CoreLibs.TypingMod.Diff
+
+open Lean PyLean PyLean.Diff
+open PyLean.CoreLibs.Cli (PStr cs)
+
+def kwJ : Json → D Kw := list fun j => do match (← j.getArr?).toList with | [a, b] => return (← strJ a, ← ob b) | _ => .error "kw"
+def kwE (k : Kw) : Json := arr (k.map fun p => arr [sJ p.1, enc p.2])
+/-- null, or `[caught, class, text]`. -/
+def setJ : Json → D Set := opt fun j => do match (← j.getArr?).toList with | [a, b, c] => return (← a.getBool?, ← b.getStr?, ← strJ c) | _ => .error "set"
+/-- The names in the order of the test, which sorts them. -/
+def sortJ (l : List PStr) : Json := arr ((l.mergeSort fun a b => !(decide (b < a))).map sJ)
+def unitOr (j : Json) : D (R Unit) := outJ (fun _ => return ()) j
+def lJ (l : List Ob) : Json := arr (l.map enc)
+def handlerB (fn : String) (j : Json) : Option (D Json) := some do
+  let a ← field j "a"
+  let s (k : String) := do strJ (← field a k)
+  let so (k : String) := do opt strJ (← field a k)
+  let b (k : String) := do bool (← field a k)
+  let o (k : String) := do ob (← field a k)
+  let os (k : String) := do list ob (← field a k)
+  let kw (k : String) := do kwJ (← field a k)
+  let sf := do let n ← s "f"; return ({ getter := ⟨← s "gn", ← so "gd", 0⟩, name := n, doc := ← so "gd" } : SF)
+  let ba := do return ({ origin := ← o "o", name := ← so "name", inst := ← b "inst" } : BA)
+  let call (g : Getter) (f : SF) (l : List Ob) : R Ob := .ok (.tup (.str g.name :: .str f.name :: l))
+  match fn with
+  | "finalinit" => return res unitJ (finalInit (← os "l") (← kw "kw"))
+  | "sfinit" => do let f := sfInit ⟨← s "gn", ← so "gd", 0⟩; return okJ (arr [sJ f.name, oJ sJ f.doc])
+  | "sfattr" => return res sJ (sfGetattr (← sf) (← s "a"))
+  | "sfconst" => do
+    let f ← sf
+    match ← (← field a "w").getStr? with
+    | "mro" => return res lJ (sfMro f (← os "l"))
+    | "repr" => return okJ (sJ (sfRepr f))
+    | "reduce" => return okJ (sJ (sfReduce f))
+    | "call" => return res enc (sfCall f (← os "l") (← kw "kw"))
+    | "inst" => return res (fun b => b) (sfInst f .none)
+    | "sub" => return res (fun b => b) (sfSub f .none)
+    | w => .error w
+  | "typeform" => return res enc (typeFormCall (← sf) (← o "x"))
+  | "sfitem" => do let f ← sf; let x ← o "x"; return res enc (if ← b "typed" then sfTyped call f x else sfItem call f x)
+  | "anyinst" => do let r ← outJ bool (← field a "sup"); return res (fun b => b) (anyInst (← b "any") (fun _ => r) .none)
+  | "anyrepr" => return res sJ (anyRepr (← b "any") (← outJ strJ (← field a "sup")))
+  | "anynew" => return res (fun _ => "new") (anyNew (← b "any") (fun l => if l = [] then .ok .none else .error ("absent", [])) (← os "l") (← kw "kw"))
+  | "basecall" => do
+    let r ← unitOr (← field a "call"); let st ← setJ (← field a "set")
+    return res enc (baseCall (← ba) (← outJ strJ (← field a "oname")) (fun l k => do r; pure (.tup (l ++ k.flatMap fun p => [.str p.1, p.2]))) (fun _ _ => st) (← os "l") (← kw "kw"))
+  | "baseattr" => do
+    let g ← outJ ob (← field a "get")
+    return res enc ((if ← b "ann" then annGetattr else baseGetattr) (← ba) (← b "has") (← outJ strJ (← field a "oname")) (fun _ => g) (← s "a"))
+  | "baseset" => return res unitJ (baseSetattr (fun b n _ => .error (if b then "self" else "origin", n)) (← s "a") .none)
+  | "basedir" => return okJ (sortJ (baseDir (← list strJ (← field a "s")) (← list strJ (← field a "d"))))
+  | "baseinst" => return res (fun b => b) (baseInst (baseSub (← ba)) id .none)
+  | "sa" => do
+    let x := saInit (← o "o") ⟨← s "cn", ← s "cm", ← s "cq"⟩ (← (← field a "n").getInt?) (← b "inst") (← so "name") (← os "d")
+    return okJ (arr [enc x.base.origin, oJ sJ x.base.name, x.base.inst, x.nparams, arr (x.defaults.map enc), sJ x.doc, sJ (saRepr x), oJ sJ (saReduce x)])
+  | "sasub" => do
+    let r ← outJ bool (← field a "r")
+    let og ← o "o"; let c ← o "c"
+    let k ← (← field a "k").getStr?
+    let x : SA := saInit og ⟨[], [], []⟩ 1 true none []
+    return res (fun b => b) (saSub (fun p q => if p = c ∧ q = og then r else .error ("absent", [])) x (if k = "special" then .special c else if k = "alias" then .alias else .other c))
+  | "cast" => return res enc (castF (← o "t") (← o "x"))
+  | "asserttype" => return res enc (assertType (← o "x") (← o "t"))
+  | "reveal" => do let r := revealType (← s "q") (← o "x"); return okJ (arr [sJ r.1, enc r.2])
+  | "never" => return res enc (assertNever (← outJ strJ (← field a "r")))
+  | "odummy" => return res enc (overloadDummy (← os "l") (← kw "kw"))
+  | "mark" => do
+    let st ← setJ (← field a "set"); let w ← (← field a "w").getStr?
+    let f := if w = "final" then finalF else if w = "override" then overrideF else disjointF
+    return res enc (f (fun n => if n = cs ("__" ++ (if w = "disjoint_base" then "disjoint_base" else w) ++ "__") then st else some (false, "absent", [])) (← o "x"))
+  | "isproto" => return okJ (enc (isProtocol (← b "t") (← o "flag") (← b "truth") (← b "p")))
+  | "members" => return res sortJ (protocolMembers (← b "p") (← outJ strJ (← field a "rep")) (← outJ (list strJ) (← field a "attrs")))
+  | "transform" => do
+    let l ← os "l"; let k ← kw "kw"; let g (i : Nat) := l.getD i .none
+    let e ← unitOr (← field a "set")
+    let show' (d : List (PStr × (Ob ⊕ Kw))) : PStr := cs (arr (d.map fun p => arr [sJ p.1, match p.2 with | .inl x => enc x | .inr k => kwE k])).compress
+    return (match transform (g 0) (g 1) (g 2) (g 3) (g 4) k (fun d => some ("dict", show' d)) .none, e with
+      | .error (_, d), .ok _ => okJ (sJ d)
+      | _, _ => res enc (transform (g 0) (g 1) (g 2) (g 3) (g 4) k (fun _ => match e with | .error e => some e | _ => none) .none))
+  | "istd" => do let r ← outJ bool (← field a "r"); return res (fun b => b) (isTypedDict (fun _ n => if n = cs "_TypedDictMeta" then r else .error ("absent", [])) .none)
+  | "pickle" => do let r := (if ← b "kwargs" then pickleKwargs else pickleArgs) (← o "x"); return okJ (arr [sJ r.1, lJ r.2])
+  | "warn" => do let r := warnNoTps (← s "n") (← s "q"); return okJ (arr [sJ r.1, r.2.1, r.2.2])
+  | "overload" => do
+    let fj (j : Json) : D Fn := do match (← j.getArr?).toList with | [i, m, q, l] => return ⟨← nat i, ← opt strJ m, ← opt strJ q, ← opt nat l⟩ | _ => .error "fn"
+    let fs ← list fj (← field a "fs"); let qs ← list fj (← field a "qs")
+    let g := fs.foldl overloadF []
+    let g := if ← b "clear" then clearOverloads g else g
+    let nJ (n : Nat) : Json := n
+    return okJ (arr [arr (g.map fun p => arr [sJ p.1, arr (p.2.map fun q => arr [sJ q.1, arr (q.2.map fun l => arr [nJ l.1, nJ l.2])])]), arr (qs.map fun f => res (fun l => arr (l.map nJ)) (getOverloads g f))])
+  | "newtype" => do
+    let n := ntInit (cs "typing") (← s "caller") (← s "n") (← o "x")
+    return okJ (arr [sJ n.qual, sJ n.name, enc n.super, sJ n.module, sJ (ntRepr n), sJ (ntReduce n), res enc (ntSubclass n (← s "sub") (← s "q"))])
+  | "stub" => do let r := runStub (← (← field a "n").getStr?) (← kw "self") (← os "l"); return okJ (arr [kwE r.1, res enc r.2])
+  | "stubs" => return okJ (arr (stubs.map fun (s : String) => (s : Json)))
+  | "scope" => do let r := addParams (← b "cls") (← kw "ps") (← kw "g", ← kw "d"); return okJ (arr [kwE r.1, kwE r.2])
+  | "uga" => do
+    let w ← unitOr (← field a "warn")
+    let w : Warn := fun n v => if n = cs "_UnionGenericAlias" ∧ v = (3, 17) then w else .error ("absent", [])
+    match ← (← field a "w").getStr? with
+    | "inst" => do let r ← outJ bool (← field a "r"); return res (fun b => b) (ugaInst w (fun _ => r) .none)
+    | "sub" => do let r ← outJ bool (← field a "r"); return res (fun b => b) (ugaSub w (fun _ => r) .none)
+    | "eq" => return res (oJ fun (b : Bool) => (b : Json)) (ugaEq w (← b "s") (← b "u"))
+    | "new" => do let E ← envJ (← field j "env"); return res enc (ugaNew w (fun x => unionOf E (items x)) (← o "x"))
+    | w => .error w
+  | "iter" => do let E ← envJ (← field j "env"); return res lJ (iterA E (← o "x"))
+  | "lithash" => do let E ← envJ (← field j "env"); return res (fun _ => Json.null) (litHash E (fun _ => 0) (← os "l"))
+  | _ => .error s!"typing.{fn}"
+end PyLean.CoreLibs.TypingMod.Diff
