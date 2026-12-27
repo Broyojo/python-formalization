@@ -1,7 +1,7 @@
 import PyLean.PyGrammar.Lexer.State
 
 /-!
-The tokenizer state as `Parser/lexer/state.h:75-140` has it, and the functions of `Parser/tokenizer/helpers.c` that report errors and
+The tokenizer state as `Parser/lexer/state.h:75-142` has it, and the functions of `Parser/tokenizer/helpers.c` that report errors and
 warnings, CPython 3.15.2, one Lean function per C function with the same branches in the same order.
 
 A pointer into the buffer is an offset in `mem`; past the end of `mem` there are NULs, as after a C string. `null` says that `buf`, `cur`
@@ -46,7 +46,7 @@ structure Warn where
 
 abbrev Filter := List Warn → Warn → Option Exn
 
-/-- `struct tok_state`, `Parser/lexer/state.h:75-140`: the fields that the functions here read or write. -/
+/-- `struct tok_state`, `Parser/lexer/state.h:75-142`: the fields that the functions here read or write. -/
 structure Tok where
   mem : List Nat := []
   buf : Nat := 0

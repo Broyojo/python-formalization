@@ -258,7 +258,7 @@ def scanDigits (b : Nat) (s : List Nat) : Scan :=
   let rest := s.dropWhile fun c => digitValue c < b
   if v < 18446744073709551616 then ⟨v, rest, false⟩ else ⟨18446744073709551615, rest, true⟩
 
-/-- `PyOS_strtoul(s, &end, 0)`, `Python/mystrtoul.c:100-264`, for a text that does not start with white space. -/
+/-- `PyOS_strtoul(s, &end, 0)`, `Python/mystrtoul.c:100-261`, for a text that does not start with white space. -/
 def strtoul0 (s : List Nat) : Scan :=
   match s with
   | 48 :: r =>
@@ -275,7 +275,7 @@ def strtoul0 (s : List Nat) : Scan :=
 /-- `(long)x` of an `unsigned long`. -/
 def toLong (x : Nat) : Int := if x < 9223372036854775808 then x else (x : Int) - 18446744073709551616
 
-/-- `PyOS_strtol(s, &end, 0)`, `Python/mystrtoul.c:271-301`, for a text without a sign. -/
+/-- `PyOS_strtol(s, &end, 0)`, `Python/mystrtoul.c:268-297`, for a text without a sign. -/
 def strtol0 (s : List Nat) : Scan :=
   let u := strtoul0 s
   if u.value ≤ 9223372036854775807 then u else ⟨9223372036854775807, u.rest, true⟩
@@ -420,7 +420,7 @@ def isEndOfSource (p : Parser) : Bool :=
 /-- A constructor of the tokenizer: `exec_input`, then the state or `NULL`, and the exception that is set. -/
 abbrev Make := Bool → Except (Option Exn) PTok
 
-/-- `feature_version`, `Parser/pegen.c:1081-1082`. -/
+/-- `feature_version`, `Parser/pegen.c:1082-1083`. -/
 def versionOf (cf : Option (Nat × Int)) : Int :=
   match cf with
   | some c => if c.1 &&& 0x400 ≠ 0 then c.2 else 15

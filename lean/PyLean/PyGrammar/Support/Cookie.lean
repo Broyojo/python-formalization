@@ -34,7 +34,7 @@ def isSpTab (c : Nat) : Bool := c = 32 || c = 9
 def isNameChar (c : Nat) : Bool := isAlnum (c : Int) || c = 45 || c = 95 || c = 46
 def CODING : List Nat := [99, 111, 100, 105, 110, 103]
 
-/-- The first loop, `Parser/tokenizer/helpers.c:414-419`, with `n` rounds to go: `none` is `return 1`, else the offset where it stopped. -/
+/-- The first loop, `Parser/tokenizer/helpers.c:413-418`, with `n` rounds to go: `none` is `return 1`, else the offset where it stopped. -/
 def hashLoop (s : Tok) (p : Nat) : Nat → Nat → Option Nat
   | 0, i => some i
   | n + 1, i => if s.at (p + i) = 35 then some i else if !isBlank (s.at (p + i)) then none else hashLoop s p n (i + 1)
@@ -47,7 +47,7 @@ def nameAt (s : Tok) (t : Nat) : Option (List Nat) :=
     let name := r.takeWhile isNameChar
     if name.isEmpty then none else some name
 
-/-- The second loop, `Parser/tokenizer/helpers.c:420-451`. -/
+/-- The second loop, `Parser/tokenizer/helpers.c:419-451`. -/
 def codingLoop (s : Tok) (p : Nat) : Nat → Nat → Option (List Nat)
   | 0, _ => none
   | n + 1, i =>
@@ -72,7 +72,7 @@ def raiseInitError (file : Option (List Nat)) (e : Exn) : Exn :=
         | none => ⟨file, none, none, none, none, none⟩) }
   else ⟨syntaxMro, e.msg, some ⟨file, some 0, some (-1), none, none, none⟩⟩
 
-/-- The loop of `Parser/tokenizer/helpers.c:475-485`: does the line hold anything but blanks before a comment or its end? -/
+/-- The loop of `Parser/tokenizer/helpers.c:474-483`: does the line hold anything but blanks before a comment or its end? -/
 def codeLoop (s : Tok) (p : Nat) : Nat → Nat → Bool
   | 0, _ => false
   | n + 1, i =>

@@ -47,7 +47,7 @@ def getToken (j : Json) : Except String (NewToken × Int × Nat) := do
 
 def failing' (m : String) : Fill := fun p => (-1, p.setErr (some (mkExn "ValueError" m)))
 
-/-- `_PyPegen_fill_token` for a file, `Parser/pegen.c:245-300`, when the tokenizer gives `g`. -/
+/-- `_PyPegen_fill_token` for a file, `Parser/pegen.c:245-293`, when the tokenizer gives `g`. -/
 def scriptedFill (g : NewToken × Int × Nat) : Fill := fun p =>
   let p := { p with tok := { p.tok with done := g.2.2 }, parsingStarted := 1 }
   let p := if p.fill = p.size then { p with tokens := p.tokens ++ List.replicate p.size.toNat {}, size := p.size * 2 } else p

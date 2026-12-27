@@ -1,41 +1,41 @@
 file	line	endline	name	signature	status	entry	note
-Parser/pegen.c	18	24	_PyPegen_interactive_exit	_PyPegen_interactive_exit(Parser *p)	todo		awaiting re-review: pygrammar-sup-interactive-exit
-Parser/pegen.c	27	49	_PyPegen_byte_offset_to_character_offset_line	_PyPegen_byte_offset_to_character_offset_line(PyObject *line, Py_ssize_t col_offset, Py_ssize_t end_col_offset)	todo		awaiting re-review: pygrammar-sup-offset-line
-Parser/pegen.c	52	66	_PyPegen_byte_offset_to_character_offset_raw	_PyPegen_byte_offset_to_character_offset_raw(const char* str, Py_ssize_t col_offset)	todo		awaiting re-review: pygrammar-sup-offset-raw
-Parser/pegen.c	69	76	_PyPegen_byte_offset_to_character_offset	_PyPegen_byte_offset_to_character_offset(PyObject *line, Py_ssize_t col_offset)	todo		awaiting re-review: pygrammar-sup-offset-str
+Parser/pegen.c	18	24	_PyPegen_interactive_exit	_PyPegen_interactive_exit(Parser *p)	modelled	pygrammar-sup-interactive-exit	
+Parser/pegen.c	27	49	_PyPegen_byte_offset_to_character_offset_line	_PyPegen_byte_offset_to_character_offset_line(PyObject *line, Py_ssize_t col_offset, Py_ssize_t end_col_offset)	modelled	pygrammar-sup-offset-line	
+Parser/pegen.c	52	66	_PyPegen_byte_offset_to_character_offset_raw	_PyPegen_byte_offset_to_character_offset_raw(const char* str, Py_ssize_t col_offset)	modelled	pygrammar-sup-offset-raw	
+Parser/pegen.c	69	76	_PyPegen_byte_offset_to_character_offset	_PyPegen_byte_offset_to_character_offset(PyObject *line, Py_ssize_t col_offset)	modelled	pygrammar-sup-offset-str	
 Parser/pegen.c	81	94	_PyPegen_insert_memo	_PyPegen_insert_memo(Parser *p, int mark, int type, void *node)	modelled	pygrammar-peg-memo-cache	
 Parser/pegen.c	98	110	_PyPegen_update_memo	_PyPegen_update_memo(Parser *p, int mark, int type, void *node)	modelled	pygrammar-peg-memo-cache	
 Parser/pegen.c	113	124	init_normalization	init_normalization(Parser *p)	todo		review: no-behaviour does not apply: pegen.c:112-124 imports unicodedata.normalize through PyImport_ImportModuleAttrString, which is Python-visible (it goes through sys.modules, so a replaced unicodedata module's normalize is what _PyPegen_new_identifier calls, and a failed import makes compile raise ImportError on a non-ASCII identifier); Cfg.nfkc fixes the result and drops both.
 Parser/pegen.c	127	134	growable_comment_array_init	growable_comment_array_init(growable_comment_array *arr, size_t initial_size) {	excluded		no-behaviour: allocation; the model keeps a list
 Parser/pegen.c	137	152	growable_comment_array_add	growable_comment_array_add(growable_comment_array *arr, int lineno, char *comment) {	excluded		no-behaviour: allocation; the model keeps a list
 Parser/pegen.c	155	160	growable_comment_array_deallocate	growable_comment_array_deallocate(growable_comment_array *arr) {	excluded		no-behaviour: frees comments
-Parser/pegen.c	163	179	_get_keyword_or_name_type	_get_keyword_or_name_type(Parser *p, struct token *new_token)	todo		awaiting re-review: pygrammar-sup-keyword
-Parser/pegen.c	182	220	initialize_token	initialize_token(Parser *p, Token *parser_token, struct token *new_token, int token_type) {	todo		awaiting re-review: pygrammar-sup-init-token
+Parser/pegen.c	163	179	_get_keyword_or_name_type	_get_keyword_or_name_type(Parser *p, struct token *new_token)	modelled	pygrammar-sup-keyword	
+Parser/pegen.c	182	220	initialize_token	initialize_token(Parser *p, Token *parser_token, struct token *new_token, int token_type) {	modelled	pygrammar-sup-init-token	
 Parser/pegen.c	223	242	_resize_tokens_array	_resize_tokens_array(Parser *p) {	excluded		no-behaviour: grows the token array; only allocation failure is observable
 Parser/pegen.c	245	293	_PyPegen_fill_token	_PyPegen_fill_token(Parser *p)	todo		review: fillToken/pushToken (Peg/State.lean:239-265) follow pegen.c:244-293 with initialize_token's tail, but FillToken (Peg/TokenProps.lean:117) states only that the mark stays, fill grows by one, earlier tokens are untouched and an empty memo slot is added: a fill_token that appends any token satisfies it, so the token's type (keyword lookup), bytes, positions with starting_col_offset, the single-input NEWLINE at ENDMARKER (270-278), the TYPE_IGNORE recording (252-267) and which error is raised are unpinned.
 Parser/pegen.c	304	311	_PyPegen_clear_memo_statistics	_PyPegen_clear_memo_statistics(void)	excluded		test-support: Py_DEBUG statistics
 Parser/pegen.c	314	338	_PyPegen_get_memo_statistics	_PyPegen_get_memo_statistics(void)	excluded		test-support: Py_DEBUG statistics
 Parser/pegen.c	342	373	_PyPegen_is_memoized	_PyPegen_is_memoized(Parser *p, int type, void *pres)	todo		review: isMemoized/memoLookup (Peg/State.lean:351-360) mirror pegen.c:341-373, and MemoFrontier (Peg/ErrorArms.lean:258, proven) now pins the frontier fill, its failure (-1 with error_indicator, here some NULL) and the miss; but the hit (353-369: mark := m->mark, *pres := m->node, return 1) is stated only by MemoReturnsStored, whose entry pygrammar-peg-memo-cache lists just _PyPegen_insert_memo and _PyPegen_update_memo (RowNames peg_memo_cache), so through this row's one entry an is_memoized that reports every hit as a miss, or returns another node or mark, passes; listing _PyPegen_is_memoized in peg_memo_cache's pyFns is what is missing.
 Parser/pegen.c	405	419	_PyPegen_expect_token	_PyPegen_expect_token(Parser *p, int type)	modelled	pygrammar-peg-expect-token	
-Parser/pegen.c	422	432	_PyPegen_expect_forced_result	_PyPegen_expect_forced_result(Parser *p, void* result, const char* expected) {	todo		awaiting re-review: pygrammar-sup-expect-forced
+Parser/pegen.c	422	432	_PyPegen_expect_forced_result	_PyPegen_expect_forced_result(Parser *p, void* result, const char* expected) {	modelled	pygrammar-sup-expect-forced	
 Parser/pegen.c	435	454	_PyPegen_expect_forced_token	_PyPegen_expect_forced_token(Parser *p, int type, const char* expected) {	modelled	pygrammar-peg-token-readers-exact,pygrammar-peg-token-readers-frontier	
 Parser/pegen.c	457	478	_PyPegen_expect_soft_keyword	_PyPegen_expect_soft_keyword(Parser *p, const char *keyword)	modelled	pygrammar-peg-token-readers-exact,pygrammar-peg-token-readers-frontier	
 Parser/pegen.c	481	492	_PyPegen_get_last_nonnwhitespace_token	_PyPegen_get_last_nonnwhitespace_token(Parser *p)	modelled	pygrammar-peg-last-token	
-Parser/pegen.c	495	562	_PyPegen_new_identifier	_PyPegen_new_identifier(Parser *p, const char *n)	todo		awaiting re-review: pygrammar-sup-identifier
+Parser/pegen.c	495	562	_PyPegen_new_identifier	_PyPegen_new_identifier(Parser *p, const char *n)	modelled	pygrammar-sup-identifier	
 Parser/pegen.c	565	582	_PyPegen_name_from_token	_PyPegen_name_from_token(Parser *p, Token* t)	modelled	pygrammar-peg-name-from-token	
 Parser/pegen.c	585	589	_PyPegen_name_token	_PyPegen_name_token(Parser *p)	modelled	pygrammar-peg-token-readers-exact,pygrammar-peg-token-readers-frontier	
-Parser/pegen.c	592	595	_PyPegen_string_token	_PyPegen_string_token(Parser *p)	todo		awaiting re-review: pygrammar-sup-string-token
+Parser/pegen.c	592	595	_PyPegen_string_token	_PyPegen_string_token(Parser *p)	modelled	pygrammar-sup-string-token	
 Parser/pegen.c	597	612	_PyPegen_soft_keyword_token	expr_ty _PyPegen_soft_keyword_token(Parser *p) {	modelled	pygrammar-peg-token-readers-exact,pygrammar-peg-token-readers-frontier	
-Parser/pegen.c	615	656	parsenumber_raw	parsenumber_raw(const char *s)	todo		awaiting re-review: pygrammar-sup-parse-number
-Parser/pegen.c	659	685	parsenumber	parsenumber(const char *s)	todo		awaiting re-review: pygrammar-sup-parse-number
-Parser/pegen.c	688	741	_PyPegen_number_token	_PyPegen_number_token(Parser *p)	todo		awaiting re-review: pygrammar-sup-number-token
-Parser/pegen.c	747	770	bad_single_statement	bad_single_statement(Parser *p)	todo		awaiting re-review: pygrammar-sup-bad-single
-Parser/pegen.c	773	795	compute_parser_flags	compute_parser_flags(PyCompilerFlags *flags)	todo		awaiting re-review: pygrammar-sup-parser-flags
-Parser/pegen.c	800	857	_PyPegen_Parser_New	_PyPegen_Parser_New(struct tok_state *tok, int start_rule, int flags, int feature_version, int *errcode, const char* source, PyArena *arena)	todo		awaiting re-review: pygrammar-sup-parser-new
+Parser/pegen.c	615	656	parsenumber_raw	parsenumber_raw(const char *s)	modelled	pygrammar-sup-parse-number	
+Parser/pegen.c	659	685	parsenumber	parsenumber(const char *s)	modelled	pygrammar-sup-parse-number	
+Parser/pegen.c	688	741	_PyPegen_number_token	_PyPegen_number_token(Parser *p)	modelled	pygrammar-sup-number-token	
+Parser/pegen.c	747	770	bad_single_statement	bad_single_statement(Parser *p)	modelled	pygrammar-sup-bad-single	
+Parser/pegen.c	773	795	compute_parser_flags	compute_parser_flags(PyCompilerFlags *flags)	modelled	pygrammar-sup-parser-flags	
+Parser/pegen.c	800	857	_PyPegen_Parser_New	_PyPegen_Parser_New(struct tok_state *tok, int start_rule, int flags, int feature_version, int *errcode, const char* source, PyArena *arena)	modelled	pygrammar-sup-parser-new	
 Parser/pegen.c	860	869	_PyPegen_Parser_Free	_PyPegen_Parser_Free(Parser *p)	excluded		no-behaviour: frees the parser
-Parser/pegen.c	872	886	reset_parser_state_for_error_pass	reset_parser_state_for_error_pass(Parser *p)	todo		awaiting re-review: pygrammar-sup-reset-parser
-Parser/pegen.c	889	892	_is_end_of_source	_is_end_of_source(Parser *p) {	todo		awaiting re-review: pygrammar-sup-end-of-source
+Parser/pegen.c	872	886	reset_parser_state_for_error_pass	reset_parser_state_for_error_pass(Parser *p)	modelled	pygrammar-sup-reset-parser	
+Parser/pegen.c	889	892	_is_end_of_source	_is_end_of_source(Parser *p) {	modelled	pygrammar-sup-end-of-source	
 Parser/pegen.c	895	937	_PyPegen_set_syntax_error_metadata	_PyPegen_set_syntax_error_metadata(Parser *p) {	todo		changed-in-3.15:
 Parser/pegen.c	940	992	_PyPegen_run_parser	_PyPegen_run_parser(Parser *p)	todo		review: RunParserPaths (Peg/ErrorArms.lean:495, proven) now pins every path of pegen.c:940-992 against runParser (Peg/Interp.lean:270): a result with an exception pending is dropped, the incomplete-input error, a non-SyntaxError returned as is, the second pass from errorPassState with _Pypegen_set_syntax_error given the first pass's last token, the single-input \"multiple statements\" error and the plain result, so a body that always fails fails it; but the mirror drops the call at 968-971, `if (PyErr_ExceptionMatches(PyExc_SyntaxError)) _PyPegen_set_syntax_error_metadata(p);`, which sets SyntaxError._metadata (a member, Objects/exceptions.c:2971, read by Lib/traceback.py:1185 and 1430 for keyword-typo suggestions) from last_stmt_location and the source, so conjunct four states a SyntaxError without the metadata CPython attaches; modelling _metadata on PyError and that call is what is missing.
 Parser/pegen.c	995	1049	_PyPegen_run_parser_from_file_pointer	_PyPegen_run_parser_from_file_pointer(FILE *fp, int start_rule, PyObject *filename_ob, const char *enc, const char *ps1, const char *ps2, PyCompilerFlags *flags, int *errcode, PyObject **interactive_src, PyArena *arena)	todo		changed-in-3.15:
-Parser/pegen.c	1052	1096	_PyPegen_run_parser_from_string	_PyPegen_run_parser_from_string(const char *str, int start_rule, PyObject *filename_ob, PyCompilerFlags *flags, PyArena *arena, PyObject *module)	todo		awaiting re-review: pygrammar-sup-run-from-string
+Parser/pegen.c	1052	1096	_PyPegen_run_parser_from_string	_PyPegen_run_parser_from_string(const char *str, int start_rule, PyObject *filename_ob, PyCompilerFlags *flags, PyArena *arena, PyObject *module)	modelled	pygrammar-sup-run-from-string	

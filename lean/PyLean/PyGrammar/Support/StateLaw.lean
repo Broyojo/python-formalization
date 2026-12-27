@@ -8,7 +8,7 @@ open PyLean.PyGrammar.Lexer (E_OK)
 
 /-! ### `_PyTokenizer_tok_new` -/
 
-/-- `tokenizer_mode`, `Parser/lexer/state.h:46-70`; pointers are numbers, 0 for `NULL`. -/
+/-- `tokenizer_mode`, `Parser/lexer/state.h:48-72`; pointers are numbers, 0 for `NULL`. -/
 structure RawMode where
   kind : Int
   curlyDepth : Int
@@ -28,7 +28,7 @@ structure RawMode where
   stringKind : Int
   deriving DecidableEq
 
-/-- All of `struct tok_state`, `Parser/lexer/state.h:73-142`, of a release build, as memory: pointers are numbers, 0 for `NULL`. -/
+/-- All of `struct tok_state`, `Parser/lexer/state.h:75-142`, of a release build, as memory: pointers are numbers, 0 for `NULL`. -/
 structure Raw where
   buf : Int
   cur : Int
@@ -145,7 +145,7 @@ def tokNew (room : Bool) (err : Option Exn) : Option Raw × Option Exn :=
   | none => (none, some noMemory)
   | some t => (some (fill t), err)
 
-/-- What the lexer relies on when it reads its first token (`Parser/lexer/state.h:76, :89`): the pointers are equal (`NULL`), so the first
+/-- What the lexer relies on when it reads its first token (`Parser/lexer/state.h:76, :90-93`): the pointers are equal (`NULL`), so the first
 `tok_nextc` calls `underflow`; the bottom of both indentation stacks is column 0; no bracket and no f-string is open; the lexer is at the
 beginning of a line in its regular mode; no file, no prompt, no encoding, no name; no error so far. -/
 def Fresh (t : Raw) : Prop :=
