@@ -1,9 +1,10 @@
-"""Differential test: Lib/email/_policybase.py, policy.py and message.py against lean/PyLean/CoreLibs/EmailMod. See corelibs_email_steps.py for how the functions run.
+"""Differential test: Lib/email/_policybase.py, policy.py, message.py and feedparser.py against lean/PyLean/CoreLibs/EmailMod. See corelibs_email_steps.py for how the functions run.
 
 Usage: python3 difftest/corelibs_email.py --cases 20000 --seed 1
 """
 
 import email._policybase as B
+import email.feedparser as F
 import email.message as M
 import email.policy as P
 
@@ -128,8 +129,39 @@ case("MIMEPart.clear", ns(1))
 case("MIMEPart.clear_content", ns(1), weight=2)
 case("EmailMessage.set_content", ns(1, args_, KW), weight=2)
 assert set(msg.main) == set(msg.fns) - {"MIMEPart.walk"}, set(msg.main) ^ set(msg.fns)
+
+NEED = E.Mod("NeedMoreData")
+LINE = lambda: rnd(NEED, obj(), obj(), obj())
+feed = E.Module(F, lists={"_parsegen": "headers lines preamble epilogue".split(), "_parse_headers": ["lastvalue"]}, consts={"EMPTYSTRING": "", "NL": "\n"}, kinds={"_.find(_)": "n"})
+case = feed.case
+case("BufferedSubFile.__init__", ns(1))
+case("BufferedSubFile.push_eof_matcher", ns(2))
+case("BufferedSubFile.pop_eof_matcher", ns(1))
+case("BufferedSubFile.close", ns(1))
+case("BufferedSubFile.readline", ns(1), weight=2)
+case("BufferedSubFile.unreadline", ns(1, LINE))
+case("BufferedSubFile.push", ns(2), weight=3)
+case("BufferedSubFile.pushlines", ns(2))
+case("BufferedSubFile.__iter__", ns(1))
+case("BufferedSubFile.__next__", ns(1), kinds={"_.readline()": lambda: rnd("", "x", obj(), NEED)})
+case("FeedParser.__init__", ns(1, maybe, lambda: rnd(E.LEFT, obj())), weight=2, raises=["TypeError"] * 3, kinds={".message_factory": none})
+case("FeedParser._set_headersonly", ns(1))
+case("FeedParser.feed", ns(2))
+case("FeedParser._call_parse", ns(1), raises=["StopIteration"] * 3)
+case("FeedParser.close", ns(1), weight=3)
+case("FeedParser._new_message", ns(1), weight=3, kinds={"._cur": none})
+case("FeedParser._pop_message", ns(1))
+kind = lambda t: dict(kinds={"_.readline()": lambda: rnd(NEED, "", *[obj() for _ in range(6)]), "next": LINE, "_.get_content_type()": lambda: rnd("message/delivery-status" if t == "status" else "x/y"),
+                             "_.get_content_maintype()": lambda: rnd(t, t, t, "text", obj()), "_.get_boundary()": lambda: rnd(None, *[obj() for _ in range(9)]), ".epilogue": lambda: rnd(None, "", obj(), obj()), "._headersonly": lambda: rnd(False, False, t == "raw", obj())},
+                      odds={"truth": .55, "_ == _": .3, "_.startswith(_)": .8})
+for t, w in [("multipart", 40), ("status", 6), ("message", 4), ("raw", 3), ("text", 3)]:
+    feed.fns[f"FeedParser._parsegen/{t}"] = feed.fns["FeedParser._parsegen"]
+    case(f"FeedParser._parsegen/{t}", ns(1), weight=w, **kind(t))
+case("FeedParser._parse_headers", ns(1, lambda: tuple(obj() for _ in range(rnd(0, 1, 1, 2, 3, 3, 4)))), weight=16, odds={"_ in _": .35, "truth": .6}, ints={"_.find(_)": [0, 1, 3, 3, 7, -1]})
+case("BytesFeedParser.feed", ns(2))
+assert {n.split("/")[0] for n in feed.fns} == {n.split("/")[0] for n in feed.main} and set(feed.main) ^ set(feed.fns) == {"FeedParser._parsegen"}, set(feed.main) ^ set(feed.fns)
 assert set(base.main) == set(base.fns) and set(new.main) == set(new.fns), (set(base.main) ^ set(base.fns), set(new.main) ^ set(new.fns))
-gen_case = E.make(base, new, msg)
+gen_case = E.make(base, new, msg, feed)
 
 if __name__ == "__main__":
     common.main(gen_case, lambda c: c["py"])

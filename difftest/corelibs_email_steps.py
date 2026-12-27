@@ -13,7 +13,7 @@ import steplib as L
 import textlibs_loghandlers as LH
 from steplib import LEFT, S, Mod, Ob, X, ob, obj
 
-for n, b in [("GeneratorExit", "BaseException"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError")]:
+for n, b in [("GeneratorExit", "BaseException"), ("StopIteration", "Exception"), ("AssertionError", "Exception"), ("TypeError", "Exception"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError")]:
     if n not in X:
         L.xclass(n, b)
 X["errors.MultipartConversionError"] = type("errors.MultipartConversionError", (X["errors.MessageError"], X["TypeError"]), {})
@@ -28,11 +28,17 @@ class Steps(ast.NodeTransformer):
     """`lists`: the names of the lists that the body keeps for itself, in all functions of the module or by the function's name"""
 
     def __init__(self, consts=(), lists=()):
-        self.consts, self.lists = consts, lists
+        self.consts, self.lists, self.inner = consts, lists, set()
 
     def visit_FunctionDef(self, n):
         a = n.args
-        self.local = {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)} | {x.arg for x in ast.walk(n) if isinstance(x, ast.arg)}
+        if getattr(self, "local", None):        # a function that the body makes: it is called as it is
+            inner, self.inner = self.inner, set()
+            n.body = [y for x in n.body for y in (lambda r: r if isinstance(r, list) else [r])(self.visit(x))]
+            self.inner = inner
+            return n
+        self.inner = {x.name for x in ast.walk(n) if isinstance(x, ast.FunctionDef)} - {n.name}
+        self.local = {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)} | {x.arg for x in ast.walk(n) if isinstance(x, ast.arg)} | self.inner
         self.kw = a.kwarg and a.kwarg.arg
         self.mine = set(self.lists.get(n.name, ())) if isinstance(self.lists, dict) else set(self.lists)
         self.truths = set()
@@ -92,6 +98,9 @@ class Steps(ast.NodeTransformer):
         """`t = v`"""
         if isinstance(t, ast.Attribute):
             return [ast.Expr(call("_put", v, self.visit(t.value), const(t.attr)))]
+        if isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name) and t.value.id in self.mine:
+            t.slice = self.visit(t.slice)
+            return [ast.Assign([t], v)]
         if isinstance(t, ast.Subscript):
             if isinstance(t.slice, ast.Slice):
                 s = t.slice
@@ -203,6 +212,8 @@ class Steps(ast.NodeTransformer):
             return call("_len", *vals)
         if p == "str" and len(vals) == 2:
             return call("_step", const("str(_, _)"), *vals)
+        if isinstance(f, ast.Name) and f.id in self.inner:
+            return ast.Call(f, vals, [])
         if p in NATIVE:
             return ast.Call(f, vals, [])
         if p:
@@ -340,6 +351,7 @@ def make(*mods):
     def gen_case(rng, name=None, p=None):
         c = inner(rng, name, p)
         c["mod"] = "corelibs"
+        c["fn"] = c["fn"].split("/")[0]
         return c
     gen_case.main = main
     return gen_case
