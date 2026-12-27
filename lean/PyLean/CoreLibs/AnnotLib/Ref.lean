@@ -68,11 +68,13 @@ variable {τ : Type} (W : RefWorld τ)
 
 /-- `arg, module, owner, is_argument, is_class`. -/
 abbrev RefArgs := V × V × Option Nat × V × V
+/-- The text of a str. -/
+def strOf : V → M (St × τ) PStr | .k (.str t) => pure t | v => W.str v
 /-- `__init__`, :69-98, on an object with the slots `f`. The slot `__stringifier_dict__` stays. The text of an `arg` of a subclass of str is `str(arg)`. -/
 def initRef (f : Fr) (i : RefArgs) : M (St × τ) Fr :=
   if ¬ isStrV W.toWorld i.1 then do let t ← W.repr i.1; throw ("TypeError", cs "Forward reference must be a string -- got " ++ t)
   else do
-    let t ← (match i.1 with | .k (.str t) => pure t | v => W.str v : M (St × τ) PStr)
+    let t ← strOf W i.1
     pure { f with arg := some t, isArg := i.2.2.2.1, isClass := i.2.2.2.2, module := i.2.1, owner := i.2.2.1, globals := none, cell := .none, extra := none, code := none, node := .none, cache := none }
 /-- `__init_subclass__`, :100-101. -/
 def initSubclass {σ α : Type} (_args : List V) (_kwds : List (PStr × V)) : M σ α := throw ("TypeError", cs "Cannot subclass ForwardRef")
@@ -132,27 +134,31 @@ def codeOf (i : Nat) : M (St × τ) Nat := do
 /-! ### `evaluate` -/
 
 def ownV : Option Nat → V | some o => .obj o | none => .k .none
+/-- :141-145. -/
+def classGlobals (name : V) : M (St × τ) (Option Nat) := fun s => if W.truthy name s then match W.module name s with
+    | some m => if W.truthy m s then W.dictAttr m (cs "__dict__") s else (.ok none, s)
+    | none => (.ok none, s)
+  else (.ok none, s)
 /-- The globals of the owner, :139-148. -/
 def ownerGlobals (owner : Option Nat) : M (St × τ) (Option Nat) :=
-  if W.isType (ownV owner) then do
-    let name ← getOr W.toWorld (ownV owner) "__module__"
-    fun s => if W.truthy name s then match W.module name s with
-        | some m => if W.truthy m s then W.dictAttr m (cs "__dict__") s else (.ok none, s)
-        | none => (.ok none, s)
-      else (.ok none, s)
+  if W.isType (ownV owner) then getOr W.toWorld (ownV owner) "__module__" >>= classGlobals W
   else if W.isModule (ownV owner) then W.dictAttr (ownV owner) (cs "__dict__")
   else if W.callable (ownV owner) then W.dictAttr (ownV owner) (cs "__globals__")
   else pure none
+/-- The `__dict__` of `sys.modules.get(module, None)`, :133-136; None without a module. -/
+def moduleDict (f : Fr) : M (St × τ) (Option Nat) := fun s => if f.module = .k .none then (.ok none, s) else match W.module f.module s with
+  | some m => W.dictAttr m (cs "__dict__") s
+  | none => (.ok none, s)
 /-- `globals`, :132-152. -/
-def pickGlobals (f : Fr) (globals owner : Option Nat) : M (St × τ) Nat := do
-  let g ← (if globals = none ∧ f.module ≠ .k .none then fun s => (match W.module f.module s with
-      | some m => W.dictAttr m (cs "__dict__") s
-      | none => (.ok none, s)) else pure globals : M (St × τ) (Option Nat))
-  match g.or f.globals with
+def pickGlobals (f : Fr) (globals owner : Option Nat) : M (St × τ) Nat := match globals with
   | some g => pure g
-  | none => do match ← ownerGlobals W owner with
+  | none => moduleDict W f >>= fun g => match g with
     | some g => pure g
-    | none => W.newGlobals
+    | none => match f.globals with
+      | some g => pure g
+      | none => ownerGlobals W owner >>= fun g => match g with
+        | some g => pure g
+        | none => W.newGlobals
 /-- `locals.setdefault(name, value)`. -/
 def setdefault (l : Names) (n : PStr) (v : V) : Names := if (l.lookup n).isSome then l else l ++ [(n, v)]
 def addParams : List V → Names → M (St × τ) Names
@@ -161,15 +167,17 @@ def addParams : List V → Names → M (St × τ) Names
 def addCells : List (PStr × Nat) → Names → M (St × τ) Names
   | [], l => pure l
   | (n, c) :: cs, l => fun s => addCells cs (match W.cell c s with | some v => setdefault l n v | none => l) s
+/-- :155-156. -/
+def tpsM (tps : Option (List V)) (owner : Option Nat) : M (St × τ) (Option (List V)) := if tps = none ∧ owner ≠ none then W.typeParams (ownV owner) else pure tps
+def isDict : Cell → Bool | .dict _ => true | _ => false
+/-- :158-169. -/
+def startM (f : Fr) (locals : Option Names) (tps : Option (List V)) (owner : Option Nat) : M (St × τ) Loc := match locals with
+    | none => if W.isType (ownV owner) then W.varsOf (ownV owner) >>= fun l => pure ⟨false, l⟩ else pure ⟨false, []⟩
+    | some l => pure ⟨!(tps.isSome || isDict f.cell || !(f.extra.getD []).isEmpty), l⟩
+def cellsOf : Cell → List (PStr × Nat) | .dict l => l | _ => []
 /-- `type_params` and `locals`, :155-190. -/
-def pickLocals (f : Fr) (locals : Option Names) (tps : Option (List V)) (owner : Option Nat) : M (St × τ) Loc := do
-  let tps ← (if tps = none ∧ owner ≠ none then W.typeParams (ownV owner) else pure tps : M (St × τ) (Option (List V)))
-  let l ← (match locals with
-    | none => if W.isType (ownV owner) then do let l ← W.varsOf (ownV owner); pure ⟨false, l⟩ else pure ⟨false, []⟩
-    | some l => pure ⟨!(tps.isSome || (match f.cell with | .dict _ => true | _ => false) || !(f.extra.getD []).isEmpty), l⟩ : M (St × τ) Loc)
-  let a ← addParams W (tps.getD []) l.items
-  let a ← (match f.cell with | .dict cells => addCells W cells a | _ => pure a : M (St × τ) Names)
-  pure ⟨l.given, upd a (f.extra.getD [])⟩
+def pickLocals (f : Fr) (locals : Option Names) (tps : Option (List V)) (owner : Option Nat) : M (St × τ) Loc :=
+  tpsM W tps owner >>= fun tps => startM W f locals tps owner >>= fun l => addParams W (tps.getD []) l.items >>= fun a => addCells W (cellsOf f.cell) a >>= fun a => pure ⟨l.given, upd a (f.extra.getD [])⟩
 /-- A single name, :194-219. -/
 def evalName (i : Nat) (fwd : Bool) (t : PStr) (g : Nat) (l : Names) : M (St × τ) V := fun s =>
   match ((l.lookup t).or ((W.globalsOf g s).lookup t)).or ((W.builtin s).lookup t) with
@@ -177,18 +185,18 @@ def evalName (i : Nat) (fwd : Bool) (t : PStr) (g : Nat) (l : Names) : M (St × 
       | (.error e, s) => if W.isa e.1 "Exception" ∧ fwd then (.ok (.st i), s) else (.error e, s)
       | r => r) else (.ok v, s)
   | none => if fwd then (.ok (.st i), s) else (.error ("NameError", cs "name '" ++ t.take 200 ++ cs "' is not defined"), s)
+/-- The second evaluation, :229-242, in the state `s`; the locals have now the items `l`. -/
+def again (i : Nat) (g c : Nat) (owner : Option Nat) (l : Names) (s : St × τ) : R V × (St × τ) :=
+  let d := s.1.sds.length
+  match W.evalFake c g d ({ s.1 with sds := s.1.sds ++ [initD (upd (upd (W.builtin s) (W.globalsOf g s)) l) (some g) owner (s.1.fr i).isClass 3] }, s.2) with
+  | (.ok v, s) => (.ok v, transmogrify d (s.1.fr i).cell s.1, s.2)
+  | (.error e, s) => if W.isa e.1 "Exception" then (.ok (.st i), s) else (.error e, s)
+/-- After the first evaluation, :222-226. -/
+def afterFirst (i : Nat) (fwd : Bool) (g c : Nat) (owner : Option Nat) : (R V × Names) × (St × τ) → R V × (St × τ)
+  | ((.ok v, _), s) => (.ok v, s)
+  | ((.error e, l), s) => if W.isa e.1 "Exception" ∧ fwd then again W i g c owner l s else (.error e, s)
 /-- An expression, :220-242. -/
-def evalExpr (i : Nat) (fwd : Bool) (g : Nat) (l : Loc) (owner : Option Nat) : M (St × τ) V := do
-  let c ← codeOf W i
-  fun s => match W.evalDict c g l s with
-    | ((.ok v, _), s) => (.ok v, s)
-    | ((.error e, l), s) => if W.isa e.1 "Exception" ∧ fwd then
-        (do let f ← frM i
-            let d ← heap (newDict (initD (upd (upd (W.builtin s) (W.globalsOf g s)) l) (some g) owner f.isClass 3))
-            fun s => match W.evalFake c g d s with
-              | (.ok v, s) => (do let f ← frM i; heap (fun h => (.ok (), transmogrify d f.cell h)); pure v : M (St × τ) V) s
-              | (.error e, s) => if W.isa e.1 "Exception" then (.ok (.st i), s) else (.error e, s) : M (St × τ) V) s
-      else (.error e, s)
+def evalExpr (i : Nat) (fwd : Bool) (g : Nat) (l : Loc) (owner : Option Nat) : M (St × τ) V := codeOf W i >>= fun c s => afterFirst W i fwd g c owner (W.evalDict c g l s)
 /-- `globals, locals, type_params, owner, format`. -/
 abbrev EvalArgs := Option Nat × Option Names × Option (List V) × Option Nat × V
 /-- After the format and the single cell, :129-242. `fwd` is `is_forwardref_format`. -/
@@ -200,13 +208,17 @@ def evalRest (i : Nat) (a : EvalArgs) (fwd : Bool) : M (St × τ) V := do
   let l ← pickLocals W f a.2.1 a.2.2.1 owner
   let t ← argOf W i
   if W.ident t then evalName W i fwd t g l.items else evalExpr W i fwd g l owner
+/-- The contents of `__cell__`, if it is a single cell that is not empty. -/
+def single (i : Nat) (s : St × τ) : Option V := match (s.1.fr i).cell with | .cell c => W.cell c s | _ => none
+/-- :125-129. -/
+def orCell (i : Nat) (k : M (St × τ) V) : M (St × τ) V := fun s => match single W i s with
+  | some v => (.ok v, s)
+  | none => k s
 /-- `evaluate`, :103-242. -/
 def evaluateRef (i : Nat) (a : EvalArgs) : M (St × τ) V :=
   if fmtIs a.2.2.2.2 4 then do let t ← resolvedStr W i; pure (.k (.str t))
   else if ¬ (fmtIs a.2.2.2.2 1 ∨ fmtIs a.2.2.2.2 3) then throw ("NotImplementedError", W.formatText a.2.2.2.2)
-  else fun s => match (match (s.1.fr i).cell with | .cell c => W.cell c s | _ => none) with
-    | some v => (.ok v, s)
-    | none => evalRest W i a (fmtIs a.2.2.2.2 3) s
+  else orCell W i (evalRest W i a (fmtIs a.2.2.2.2 3))
 def deprecatedText : PStr := cs "{name} is a private API and is retained for compatibility, but will be removed in Python 3.16. Use ForwardRef.evaluate() or typing.evaluate_forward_ref() instead."
 /-- `_evaluate`, :244-265. `type_params` none is the default. -/
 def evaluateOld (i : Nat) (globals locals : V) (tps : Option V) (guard : V) : M (St × τ) V := do
