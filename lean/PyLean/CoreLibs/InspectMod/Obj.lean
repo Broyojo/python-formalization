@@ -68,13 +68,13 @@ def isA (c : Cls) (o : U) : M ω U Bool := W.isinst o c
 def isNever (_ : U) : M ω U Bool := pure false
 /-- `ispackage`, :194. -/
 def isPackage (o : U) : M ω U Bool := and_ (isA W .module o) (hasA W o "__path__")
-/-- `isclass(object) or ismethod(object) or isfunction(object)`, :210 and :231. -/
+/-- `isclass(object) or ismethod(object) or isfunction(object)`, :211 and :232. -/
 def isPlain (o : U) : M ω U Bool := or_ (isA W .type o) (or_ (isA W .method o) (isA W .function o))
-/-- `ismethoddescriptor`, :210-217. -/
+/-- `ismethoddescriptor`, :211-217. -/
 def isMethodDescr (o : U) : M ω U Bool := do
   if ← isPlain W o then pure false
   else and_ (hasA W (W.typeOf o) "__get__") (and_ (not_ (hasA W (W.typeOf o) "__set__")) (not_ (hasA W (W.typeOf o) "__delete__")))
-/-- `isdatadescriptor`, :231-236. -/
+/-- `isdatadescriptor`, :232-236. -/
 def isDataDescr (o : U) : M ω U Bool := do
   if ← isPlain W o then pure false else or_ (hasA W (W.typeOf o) "__set__") (hasA W (W.typeOf o) "__delete__")
 /-- `isroutine`, :454-459. -/
@@ -184,7 +184,7 @@ def descrGet (i : U × U) : M ω U U := do
   else match ← (tryX (do pure (some (← W.get (W.typeOf i.1) "__get__"))) fun e => if W.isAttr e then some (pure none) else none : M ω U (Option U)) with
     | none => pure i.1
     | some g => W.call g [i.1, i.2, W.typeOf i.2]
-/-- `unwrap`, :687-699: the loop with the objects so far; `rec` is the limit of recursion, and the first object is for the text of the error. -/
+/-- `unwrap`, :686-699: the loop with the objects so far; `rec` is the limit of recursion, and the first object is for the text of the error. -/
 def unwrapLoop (stop : Option U) (rec : Nat) (first : U) : Nat → U → List U → M ω U U
   | 0, _, _ => err "modelFuel" []
   | n + 1, o, memo => do

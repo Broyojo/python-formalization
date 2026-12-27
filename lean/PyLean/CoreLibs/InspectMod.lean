@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.CoreLibs.InspectMod.Rows
+import PyLean.CoreLibs.InspectMod.ObjReg
 
 /-! Lib/inspect.py. -/
 
@@ -9,6 +10,7 @@ open PyLean.Registry
 
 /-- What the entries on signatures take for granted. -/
 def limits : String := "The objects of the user (defaults, annotations, arguments) are any functions of a state outside: their __eq__, __bool__, __hash__, __repr__ may raise, answer differently each time, and give any object. Limits: an object equals another in Lean if it is the same one; what they do does not change the signature that is being read; the parameters in a signature are finished Parameter objects, whose slots are all set, and the mapping of a signature has the names of its parameters as keys; names are strs and not of a subclass of str with methods of its own; subclasses of Parameter, Signature and BoundArguments with their own __init__ or methods are not modelled, and the text of an AttributeError for a slot that is not set is that for the class itself; __cause__ is not modelled. "
+def askLimits : String := "Limits: an object is what it answers: each question (isinstance, an attribute, bool, repr, a call) may raise, answer differently the next time and give any object, and a statement holds for all of them. What type(o), callable(o) and `is` say does not change. MemoryError and recursion are not modelled. "
 def entries : List PyLean.Registry.Entry := [
   { id := "inspect-parameter-kind", pyFile := "Lib/inspect.py"
     pyFns := ["_ParameterKind.__new__", "_ParameterKind.__str__"]
@@ -134,6 +136,116 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["BoundArguments.__eq__", "BoundArguments.__repr__"]
     statement := "__eq__ is True for the object itself, and NotImplemented for what is no BoundArguments; else the signatures are compared, and only if they are equal the arguments, as dicts, in which the order does not count. __repr__ is '<Class (name=value, ...)>' with the repr of each value, in order. No other functions have these outcomes. Four and three wrong ones are refuted, such as: the arguments compared although the signatures differ; the order counts; an exception of a repr passed over."
     source := "Lib/inspect.py:2941-2947 and 2956-2960", status := .proven
-    prop := ``BEqRow, thm := some ``bEqRow_proven, notes := limits }
+    prop := ``BEqRow, thm := some ``bEqRow_proven, notes := limits },
+  { id := "inspect-isinstance", pyFile := "Lib/inspect.py"
+    pyFns := ["ismodule", "isclass", "ismethod", "ismemberdescriptor", "isgetsetdescriptor", "isfunction", "isasyncgen", "isgenerator", "iscoroutine", "istraceback", "isframe", "iscode", "isbuiltin", "ismethodwrapper"]
+    statement := "Each is isinstance(object, C) as it is, for its own class C of the module types (isclass: type), and nothing else is asked; an exception of isinstance passes. The bodies are one call. For each class, no function that asks for another class has this outcome; wrong too are the negation, and False for an exception."
+    source := "Lib/inspect.py:182, 186, 190, 245, 262, 288, 348, 367, 371, 388, 406, 436, 446, 450", status := .proven
+    prop := ``IsARow, thm := some ``isARow_proven, notes := askLimits ++ "The class of each of the fourteen functions is tested on the interpreter." },
+  { id := "inspect-isinstance-never", pyFile := "Lib/inspect.py"
+    pyFns := ["ismemberdescriptor", "isgetsetdescriptor"]
+    statement := "The versions for an interpreter without these types are the constant False: no object is looked at, and nothing changes. The bodies are constant. Wrong: True; the test of the other version."
+    source := "Lib/inspect.py:253 and 270", status := .proven
+    prop := ``NeverRow, thm := some ``neverRow_proven, notes := askLimits ++ "CPython has both types, so these two bodies cannot be run there, and are checked by reading." },
+  { id := "inspect-ispackage", pyFile := "Lib/inspect.py"
+    pyFns := ["ispackage"]
+    statement := "True exactly for a module that has the attribute __path__; the attribute is read only for a module, and only an AttributeError means that there is none. No other function has this outcome. Three wrong ones are refuted: any module; any object with __path__; the attribute first."
+    source := "Lib/inspect.py:194", status := .proven
+    prop := ``PackageRow, thm := some ``packageRow_proven, notes := askLimits },
+  { id := "inspect-descriptors", pyFile := "Lib/inspect.py"
+    pyFns := ["ismethoddescriptor", "isdatadescriptor"]
+    statement := "Both are False for a class, a method and a function, whose types are not looked at further. Else ismethoddescriptor is True if the type has __get__ and neither __set__ nor __delete__, and isdatadescriptor if the type has __set__ or __delete__; the questions come in this order and stop when the answer is known. No other functions have these outcomes. Three wrong ones are refuted for each, such as: without a look at __delete__; __get__ is asked of a function."
+    source := "Lib/inspect.py:211-217 and 232-236", status := .proven
+    prop := ``DescrRow, thm := some ``descrRow_proven, notes := askLimits },
+  { id := "inspect-descriptor-law", pyFile := "Lib/inspect.py"
+    pyFns := ["ismethoddescriptor", "isdatadescriptor", "isroutine"]
+    statement := "For an object whose answers do not change and that raises nothing: never are ismethoddescriptor and isdatadescriptor both true; and what is a method descriptor is a routine."
+    source := "Lib/inspect.py:196-236 and 452-459", status := .proven
+    prop := ``DescrLaw, thm := some ``descrLaw_proven, notes := askLimits },
+  { id := "inspect-isroutine", pyFile := "Lib/inspect.py"
+    pyFns := ["isroutine"]
+    statement := "The first of six tests that is true ends it with True: a builtin, a function, a method, a method descriptor in the sense of ismethoddescriptor, a method wrapper, the object that a singledispatchmethod gives; else False. No other function has this outcome. Three wrong ones are refuted, such as: without the method descriptors."
+    source := "Lib/inspect.py:454-459", status := .proven
+    prop := ``RoutineRow, thm := some ``routineRow_proven, notes := askLimits },
+  { id := "inspect-isawaitable", pyFile := "Lib/inspect.py"
+    pyFns := ["isawaitable"]
+    statement := "True for a coroutine; for a generator whose code has the flag of types.coroutine; and for an Awaitable. A generator without the flag is asked the third question too, and gi_code and co_flags are read of a generator only. No other function has this outcome. Three wrong ones are refuted, such as: every generator."
+    source := "Lib/inspect.py:375-378", status := .proven
+    prop := ``AwaitableRow, thm := some ``awaitableRow_proven, notes := askLimits },
+  { id := "inspect-isabstract", pyFile := "Lib/inspect.py"
+    pyFns := ["isabstract"]
+    statement := "False for what is no class. True with the flag TPFLAGS_IS_ABSTRACT. False if the metaclass is no ABCMeta, or if the class has __abstractmethods__ already. Else, for a class that is still being made: whether a value in its dict has a true __isabstractmethod__, or its own value for a name in the __abstractmethods__ of a base has. The first such value ends the search. No other function has this outcome. Three wrong ones are refuted, such as: only the flag; without the bases."
+    source := "Lib/inspect.py:463-483", status := .proven
+    prop := ``AbstractRow, thm := some ``abstractRow_proven, notes := askLimits ++ "The items of the dict and of an iterable are read at once." },
+  { id := "inspect-signature-tests", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_is_builtin", "_signature_is_functionlike"]
+    statement := "_signature_is_builtin: a builtin, a method descriptor, an object of one of the four classes of callables that no user defines, or type or object itself. _signature_is_functionlike: False for a class and for what cannot be called, without a look at the attributes; else all four attributes are read, and __code__ must be a code object, __name__ a str, __defaults__ None or a tuple, __kwdefaults__ None or a dict, and none of the last two may be missing. No other functions have these outcomes. Three wrong ones are refuted for each."
+    source := "Lib/inspect.py:2077-2084 and 2094-2107", status := .proven
+    prop := ``SigTestRow, thm := some ``sigTestRow_proven, notes := askLimits },
+  { id := "inspect-code-flag", pyFile := "Lib/inspect.py"
+    pyFns := ["_has_code_flag", "isgeneratorfunction", "isasyncgenfunction"]
+    statement := "The function of a partialmethod is taken, then that of a method, again and again, then that of a partial object. If this is a function, or like one, the answer is the flag in its co_flags; else False. isgeneratorfunction asks for CO_GENERATOR and isasyncgenfunction for CO_ASYNC_GENERATOR. No other functions have these outcomes. Four and twice three wrong ones are refuted, such as: only for real functions; partial objects are not unwrapped; the flag of the other."
+    source := "Lib/inspect.py:295-303, 310 and 344", status := .proven
+    prop := ``CodeFlagRow, thm := some ``codeFlagRow_proven, notes := askLimits ++ "The two helpers of functools are questions here. The loop over methods has a bound n in the model, which no finite chain reaches if n is large; a method that is its own __func__ would loop for ever in Python." },
+  { id := "inspect-coroutine-mark", pyFile := "Lib/inspect.py"
+    pyFns := ["_has_coroutine_mark", "iscoroutinefunction", "markcoroutinefunction"]
+    statement := "_has_coroutine_mark: the function of a method, then that of a partial object, has the very mark of the module as its _is_coroutine_marker. iscoroutinefunction: the flag CO_COROUTINE as in _has_code_flag, or else the mark. markcoroutinefunction stores the mark on func.__func__, if there is one, which is read twice, and else on func, and gives back the object with the mark. No other functions have these outcomes. Three wrong ones are refuted for each, such as: any true mark; the method is given back."
+    source := "Lib/inspect.py:315-319, 325-328 and 336", status := .proven
+    prop := ``CoroMarkRow, thm := some ``coroMarkRow_proven, notes := askLimits ++ "The loop over methods has a bound n in the model." },
+  { id := "inspect-attributes", pyFile := "Lib/inspect.py"
+    pyFns := ["getmro", "getlineno", "getgeneratorstate", "getcoroutinestate", "getasyncgenstate"]
+    statement := "Each is one attribute of the object, read once: __mro__, f_lineno, gi_state, cr_state, ag_state; an exception passes. The bodies are one read. No other functions have these outcomes. Wrong ones are refuted, such as: another attribute; a default for one that is missing."
+    source := "Lib/inspect.py:666, 1647, 1825, 1861 and 1894", status := .proven
+    prop := ``AttrRow, thm := some ``attrRow_proven, notes := askLimits ++ "That the interpreter gives gi_state and the others one of the four documented texts is not stated here." },
+  { id := "inspect-locals", pyFile := "Lib/inspect.py"
+    pyFns := ["getgeneratorlocals", "getcoroutinelocals", "getasyncgenlocals"]
+    statement := "What is no generator, or no async generator, is a TypeError with its repr. If the frame is None or missing, the result is a new empty dict, else the f_locals of the frame, for which the attribute with the frame is read a second time. getcoroutinelocals does not test the class, and reads the frame once. No other functions have these outcomes. Wrong ones are refuted, such as: {} for what is no generator; the frame read once."
+    source := "Lib/inspect.py:1835-1842, 1870-1874 and 1905-1912", status := .proven
+    prop := ``LocalsRow, thm := some ``localsRow_proven, notes := askLimits },
+  { id := "inspect-descriptor-get", pyFile := "Lib/inspect.py"
+    pyFns := ["_descriptor_get"]
+    statement := "A class is given back, and so is an object whose type has no __get__; else the result is that of __get__, taken from the type, for the descriptor, the object and the type of the object. No other function has this outcome. Three wrong ones are refuted, such as: classes are bound too."
+    source := "Lib/inspect.py:2421-2426", status := .proven
+    prop := ``DescrGetRow, thm := some ``descrGetRow_proven, notes := askLimits },
+  { id := "inspect-unwrap", pyFile := "Lib/inspect.py"
+    pyFns := ["unwrap"]
+    statement := "The chain of __wrapped__ is followed up to the first object that is a class, or has no __wrapped__, or for which stop is true; stop is asked only for an object with __wrapped__, which is then read a second time. An object that was met before, or more of them than the limit of recursion, is a ValueError with the repr of the first object. No other function has this outcome. Wrong ones are refuted, such as: one step; stop not asked; the repr of the last object."
+    source := "Lib/inspect.py:686-699", status := .proven
+    prop := ``UnwrapRow, thm := some ``unwrapRow_proven, notes := askLimits ++ "That id() tells living objects apart is assumed." },
+  { id := "inspect-records", pyFile := "Lib/inspect.py"
+    pyFns := ["Traceback.__new__", "Traceback.__repr__", "FrameInfo.__new__", "FrameInfo.__repr__"]
+    statement := "The fields are stored as they are, and positions is None if it is not given. The repr has the name of the class, and each field with its name and its repr, in order, positions last. No other functions have these outcomes. For __new__, whose body only stores, one wrong function is refuted, and three for each __repr__."
+    source := "Lib/inspect.py:1581-1583, 1586-1589, 1652-1654 and 1657-1660", status := .proven
+    prop := ``RecordRow, thm := some ``recordRow_proven, notes := askLimits },
+  { id := "inspect-frameinfo", pyFile := "Lib/inspect.py"
+    pyFns := ["_get_code_position_from_tb", "_get_code_position", "getframeinfo"]
+    statement := "_get_code_position: four times None before the first instruction, else the item instruction // 2 of co_positions(), and a StopIteration past the end. getframeinfo: the positions and the frame of a traceback, or of the frame itself; the line is that of the positions, or that of the traceback or frame if there is none; what is no frame then is a TypeError with its repr. The file is asked first, then, for a context above 0, the source, where an OSError means no lines and no index. A frame without a line number is a TypeError of the subtraction then. No other functions have these outcomes. Three wrong ones are refuted for each helper and six for getframeinfo."
+    source := "Lib/inspect.py:1592-1600 and 1610-1643", status := .proven
+    prop := ``FrameInfoRow, thm := some ``frameInfoRow_proven, notes := askLimits ++ "What getsourcefile, getfile and findsource do is a question here. Numbers are ints, and lines a list of str." },
+  { id := "inspect-frameinfo-window", pyFile := "Lib/inspect.py"
+    pyFns := ["getframeinfo"]
+    statement := "For a line that is in the source, of l lines, and a context c above 0, the lines of context are the only part of the source that has min(c, l) lines and has this line at the given index, where the index is c // 2, or less at the start of the source, or more at its end. Three wrong windows are refuted."
+    source := "Lib/inspect.py:1630-1638", status := .proven
+    prop := ``WindowLaw, thm := some ``windowLaw_proven, notes := askLimits },
+  { id := "inspect-frame-lists", pyFile := "Lib/inspect.py"
+    pyFns := ["getouterframes", "getinnerframes", "currentframe", "stack", "trace"]
+    statement := "getouterframes follows f_back, and getinnerframes tb_next, until the object is false, with one FrameInfo for each: the frame, or tb_frame, and the record of getframeinfo, which is made before the next object is read. currentframe is the frame of the caller, or None without sys._getframe. stack is getouterframes of the frame of the caller; trace is getinnerframes of the traceback of the current exception, or of None. No other functions have these outcomes. Wrong ones are refuted, such as: only the first record; along f_back for a traceback; the exception instead of its traceback."
+    source := "Lib/inspect.py:1667-1673, 1680-1686, 1690, 1694 and 1698-1700", status := .proven
+    prop := ``FramesRow, thm := some ``framesRow_proven, notes := askLimits ++ "The loop has a bound n in the model; the interpreter makes no cycles. That sys._getframe(1) is the caller is taken from the interpreter." },
+  { id := "inspect-getargs", pyFile := "Lib/inspect.py"
+    pyFns := ["getargs", "getargvalues"]
+    statement := "If the names of a code object are the positional ones, the keyword-only ones, *args and **kwargs if its flags have them, and more, the result is the first two together, and the names of the others or None. For what is no code object, a TypeError with its repr. getargvalues adds the f_locals of the frame, read last. No other functions have these outcomes on a code object that has all its names. Three wrong ones are refuted for each case."
+    source := "Lib/inspect.py:1242-1259 and 1371", status := .proven
+    prop := ``GetArgsRow, thm := some ``getArgsRow_proven, notes := askLimits ++ "A code object with fewer names than it counts, which the interpreter never makes, is in the model and in the test, but not in this statement." },
+  { id := "inspect-callargs-errors", pyFile := "Lib/inspect.py"
+    pyFns := ["_missing_arguments", "_too_many"]
+    statement := "_missing_arguments: a TypeError with the number of names without a value, the kind, and their reprs as a list with and before the last. _too_many: a TypeError with how many are taken (a number, from n to m with defaults, at least n with *args) and how many were given, with the keyword-only ones that have a value counted apart; singular and plural are right in each place. No other functions have these outcomes. Four wrong ones are refuted for each."
+    source := "Lib/inspect.py:1422-1435 and 1438-1456", status := .proven
+    prop := ``CallErrRow, thm := some ``callErrRow_proven, notes := askLimits ++ "For _missing_arguments without a missing name, which getcallargs never asks, the model has an IndexError." },
+  { id := "inspect-getcallargs", pyFile := "Lib/inspect.py"
+    pyFns := ["getcallargs"]
+    statement := "For every function that def can make and every call: the first keyword, in the order of the call, that reaches nothing or whose parameter has a positional argument is the TypeError; then too many positional arguments; then all positional parameters without a value, and then all keyword-only ones, each in one text. Else the dict has the positional arguments, *args, **kwargs, the keywords, the defaults of positional and those of keyword-only parameters, in this order. Five wrong functions are refuted, such as: the defaults left out; an unknown keyword passed over."
+    source := "Lib/inspect.py:1464-1516", status := .proven
+    prop := ``CallArgsRow, thm := some ``callArgsRow_proven, notes := askLimits ++ "The FullArgSpec of the function is the start; the object of a method is the first argument. The difftest checks on real functions that getcallargs raises exactly if the call does, and has the same values, unless a keyword names a positional-only parameter: getcallargs takes that." }
 ]
 end PyLean.CoreLibs.InspectMod
