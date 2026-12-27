@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.CoreLibs.ConfigMod.Stage1
+import PyLean.CoreLibs.ConfigMod.Refute
 
 /-! Lib/configparser.py. -/
 
@@ -8,6 +9,8 @@ namespace PyLean.CoreLibs.ConfigMod
 open PyLean.Registry
 
 def scope : String := "repr(), format() and every other call of something outside are any functions of the state, which may raise and change what is outside of the parser, but not the parser. "
+/-- What the entries about the parser take for granted. -/
+def limits : String := scope ++ "Limits: a parser is its dicts of sections, defaults, proxies and converters, and dict_type behaves as dict does; names of sections are values with a plain ==, and optionxform gives a str; the options of the constructor do not change during a call; keyword arguments that no method knows are not modelled; the text of a SectionProxy or a partial inside of another text is not that of Python. Where a loop over something outside has a number of passes n, running out of them is an outcome of the model and none of Python. "
 def entries : List PyLean.Registry.Entry := [
   { id := "configparser-given-errors", pyFile := "Lib/configparser.py"
     pyFns := ["Error.__init__", "InterpolationError.__init__", "InvalidWriteError.__init__"]
@@ -37,6 +40,156 @@ def entries : List PyLean.Registry.Entry := [
   { id := "configparser-patterns", pyFile := "Lib/configparser.py", pyFns := []
     statement := "What the regular expressions match, said without them. SECTCRE: a [, a name that is not empty and has no newline, and the last ] before a newline; the rest is ignored. OPTCRE and OPTCRE_NV, for any list of delimiters: if a delimiter begins anywhere, the option, white space, a delimiter and the value without white space in front; the option does not end in white space and no delimiter begins inside of it; the delimiter is the first of the list that begins at its place, and none begins after more white space. If none begins: no match, or with OPTCRE_NV the whole text without a delimiter and a value. The keys of the interpolations: '%(' or '${', a name that is not empty and goes up to the first ) or }, and ')s' or '}'. GETTERCRE: 'get', a name that is not empty, and the end or one last newline."
     source := "Lib/configparser.py:429, 490, 613-649, 674-680 and 1378", status := .proven
-    prop := ``PatternLaw, thm := some ``patternLaw_proven, notes := "For the options: a text with no newline inside, and for OPTCRE_NV without white space at its end; clean has none. The expressions of the model are compared with those of re by the difftest." }
+    prop := ``PatternLaw, thm := some ``patternLaw_proven, notes := "For the options: a text with no newline inside, and for OPTCRE_NV without white space at its end; clean has none. The expressions of the model are compared with those of re by the difftest." },
+  { id := "configparser-constant-bodies", pyFile := "Lib/configparser.py"
+    pyFns := ["Error.__repr__", "RawConfigParser.defaults", "RawConfigParser.converters", "SectionProxy.parser", "SectionProxy.name", "_UnnamedSection.__repr__", "UnnamedSectionDisabledError.__init__", "_ReadState.__init__", "Interpolation.before_get", "Interpolation.before_set", "Interpolation.before_read", "Interpolation.before_write"]
+    statement := "These bodies are constant or give one attribute. defaults() and converters give the object in _defaults and _converters itself, parser and name of a proxy that in _parser and _name, repr() of an Error its message; nothing changes. repr(UNNAMED_SECTION) is '<UNNAMED_SECTION>'. UnnamedSectionDisabledError() has the message 'Support for UNNAMED_SECTION is disabled.', which is its only arg, and no other attribute. A new _ReadState has an empty set and an empty list, no section, name or option, and the numbers 0. The four methods of Interpolation return the value that they get; parser, section, option and defaults are not looked at, and nothing changes. before_read and before_write are the same for the two classes derived from it."
+    source := "Lib/configparser.py:183-184, 371-372, 377-378, 401-411, 562-573, 702-703, 1263-1265 and 1344-1352", status := .proven
+    prop := ``ConstRow, thm := some ``constRow_proven, notes := "Constant bodies, so a short proof. Objects are abstract references. A repr that is no str is the TypeError of the caller. cur_indent_level is no attribute of a new _ReadState; the reader sets it before it asks for it, and the model has 0 there." },
+  { id := "configparser-reader-lines", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser._handle_continuation_line", "RawConfigParser._handle_header", "RawConfigParser._handle_option", "RawConfigParser._handle_rest"]
+    statement := "The four steps of the reader, exact from every state: value or exception, and the new state. Continuation: only with an open section, an option with a name and more white space than its line; then the clean line is appended to the value, or it is a MultilineContinuationError if that is None. Header: an open section of a strict parser that this source has had is a DuplicateSectionError; the default one is the defaults and may come twice; a new one gets an empty dict and a proxy; the option is closed. Option: a line that the expression does not match, or without a name, is a ParsingError that is kept; in the second case the empty name is still stored. The name is stripped at its end, goes through optionxform, and twice the same is a DuplicateOptionError for a strict parser; the value is a list with one text, or None. Rest: with allow_unnamed_section and no section UNNAMED_SECTION is opened first; then a header, a MissingSectionHeaderError or an option. No other function has these outcomes."
+    source := "Lib/configparser.py:1113-1184", status := .proven
+    prop := ``LineRow, thm := some ``lineRow_proven, notes := limits ++ "What the expressions match is configparser-patterns." },
+  { id := "configparser-reader", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser._read_inner", "RawConfigParser._join_multiline_values", "RawConfigParser._read"]
+    statement := "_read_inner, for any iterable of lines that may raise at each step: each line is made a _Line, numbered from 1. An empty clean line adds an empty text to the value of the open option if there was no comment on it, the option has a name and its value is not None; with empty_lines_in_values=False it ends the value instead. Any other line has as its indent the place of its first character that is no white space, and is a continuation or one of the rest. The errors that were kept are returned. _join_multiline_values joins each list by newlines and strips its end, for the defaults and then for every section, and gives every value to before_read, in order; the first exception ends it. _read raises the kept errors as one, and joins the values in every case; an exception of the joining replaces one of the reading. No other function has these outcomes."
+    source := "Lib/configparser.py:1063-1111 and 1186-1196", status := .proven
+    prop := ``ReadRow, thm := some ``readRow_proven, notes := limits ++ "The lines are str; bytes are a TypeError of re, not modelled. How the errors become one is configparser-parsing-error." },
+  { id := "configparser-read-files", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.read", "RawConfigParser.read_file"]
+    statement := "read: io.text_encoding first; a str, bytes or path is one name, all else is iterated. Each file is opened, read by the method _read with its name, and closed whatever that does. An OSError of opening, reading or closing, and no other exception, leaves the file out of the result; what was read stays. The result has the names in order, for a path os.fspath of it. read_file: a source None is f.name, or '<???>' if that is an AttributeError; any other exception passes. For every _read, also of a subclass, and no other function has these outcomes."
+    source := "Lib/configparser.py:744-784", status := .proven
+    prop := ``FilesRow, thm := some ``filesRow_proven, notes := limits },
+  { id := "configparser-read-string", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.read_string"]
+    statement := "read_string(text, source) is _read on the lines of the text, each with its newline, but for the last one if the text does not end in one; the lines are the only cut of the text for which that holds. The name is the source, and '<???>' for None. Exact, with every outcome of _read."
+    source := "Lib/configparser.py:786-789", status := .proven
+    prop := ``StringRow, thm := some ``stringRow_proven, notes := limits ++ "The hypothesis says only that an AttributeError is one. The text is a str; another value is a TypeError of io.StringIO. read_file and _read are those of the class." },
+  { id := "configparser-read-dict", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.read_dict", "RawConfigParser._read_defaults", "ConfigParser._read_defaults"]
+    statement := "read_dict: for each pair of items(), str() of the name unless it is UNNAMED_SECTION, and add_section; its DuplicateSectionError or ValueError pass only if the parser is strict and this dict has had the name. Then for each option str(), optionxform, and str() of the value unless that is None; twice the same option in this dict is a DuplicateOptionError for a strict parser, and else set() is called. RawConfigParser._read_defaults stores each value as it is under optionxform of its key. ConfigParser._read_defaults calls read_dict with the defaults as the default section, with no interpolation meanwhile, and puts the interpolation back also after an exception. Any call may raise, and what was done before stays. For every add_section, set and read_dict, also of a subclass; no other function has these outcomes."
+    source := "Lib/configparser.py:791-821, 1198-1202 and 1286-1297", status := .proven
+    prop := ``DictRow, thm := some ``dictRow_proven, notes := limits },
+  { id := "configparser-sections-change", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.add_section", "RawConfigParser.remove_section", "RawConfigParser.__getitem__", "RawConfigParser.__setitem__", "RawConfigParser.__delitem__", "RawConfigParser.popitem"]
+    statement := "add_section: ValueError with the repr for the default section, UnnamedSectionDisabledError, DuplicateSectionError, in this order; else a new empty dict and a proxy. remove_section removes both and says whether the section was there. parser[name] is the proxy that was made with the section, or KeyError(name). parser[name] = value does nothing if the value is that proxy itself; else the options of the section are dropped and read_dict reads the value. del parser[name] is a ValueError for the default section and KeyError(name) for one that is not there. popitem removes the first section and gives its name and proxy, or is KeyError(). Exact, and no other function has these outcomes."
+    source := "Lib/configparser.py:710-726, 919-930, 1020-1051", status := .proven
+    prop := ``SectionRow, thm := some ``sectionRow_proven, notes := limits ++ "Every section has a proxy, as add_section and the reader make it; if the making of a proxy raised, remove_section has a KeyError that the model does not have." },
+  { id := "configparser-sections-look", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.sections", "RawConfigParser.has_section", "RawConfigParser.__contains__", "RawConfigParser.__len__", "RawConfigParser.__iter__"]
+    statement := "sections() is the list of the names in order, without the default one. Iterating the parser gives the default name and then these; len() is their number; has_section says whether a name is in the first, `in` whether it is in the second. None of these changes anything. After add_section(name) without an exception the name was in neither, and is now the last; after remove_section(name) that gives True it is gone and the others are as they were."
+    source := "Lib/configparser.py:705-708, 728-733, 1053-1061, with 710-726 and 1020-1026", status := .proven
+    prop := ``KeysLaw, thm := some ``keysLaw_proven, notes := limits ++ "An iterator is modelled by the names it gives if the parser does not change meanwhile." },
+  { id := "configparser-options", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.options", "RawConfigParser.set", "RawConfigParser.remove_option", "RawConfigParser.has_option", "RawConfigParser.optionxform"]
+    statement := "options(section): the names of the section, then those of the defaults that it does not have, or NoSectionError. set: a true value goes through before_set first, before the section is looked at; a false or the default section means the defaults, one that is not there is a NoSectionError, and only then optionxform is called and the value stored. remove_option works on the same dict and says whether the option was there. has_option looks into the section and the defaults, and gives False without a call of optionxform for a section that is not there. optionxform is str.lower, and an AttributeError for what is no str. Exact, and no other function has these outcomes."
+    source := "Lib/configparser.py:735-742, 932-961 and 1005-1018", status := .proven
+    prop := ``OptionRow, thm := some ``optionRow_proven, notes := limits ++ "In optionxform an object of another type has no method lower." },
+  { id := "configparser-get", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser._unify_values", "RawConfigParser.get", "RawConfigParser.items"]
+    statement := "_unify_values gives three dicts, searched in this order: vars, with str() of each value that is not None and optionxform of each key; the section; the defaults. NoSectionError if the section is not there and is not the default one. get: that error gives the fallback if there is one; then optionxform; the first dict that has the name gives the value, else the fallback or NoOptionError with the name after optionxform. The value goes to before_get unless raw is true or it is None; a fallback never does. items(section): the options of the defaults and then of the section, with vars over both but no name of vars alone; each value goes to before_get, also None, unless raw is true. For any before_get; any call may raise. Exact, and no other function has these outcomes."
+    source := "Lib/configparser.py:823-858, 889-917 and 1204-1222", status := .proven
+    prop := ``GetRow, thm := some ``getRow_proven, notes := limits ++ "items() without a section is that of collections.abc.Mapping and is not modelled. vars is any object with items(). raw is a bool." },
+  { id := "configparser-convert", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser._get", "RawConfigParser._get_conv", "RawConfigParser.getint", "RawConfigParser.getfloat", "RawConfigParser._convert_to_boolean", "RawConfigParser.getboolean"]
+    statement := "_get calls get and then the converter. _get_conv does so without the fallback, and a NoSectionError or NoOptionError of either gives the fallback if there is one; every other exception passes. getint, getfloat and getboolean are _get_conv with int, float and _convert_to_boolean. That looks up value.lower() in BOOLEAN_STATES: its value, a ValueError 'Not a boolean: ...', or an AttributeError for what is no str. For every method get; exact, and no other function has these outcomes."
+    source := "Lib/configparser.py:860-887 and 1224-1229", status := .proven
+    prop := ``ConvertRow, thm := some ``convertRow_proven, notes := limits ++ "int and float are any calls. getboolean of an option without a value is an AttributeError; upstream gh-155436." },
+  { id := "configparser-types", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser._validate_value_types", "ConfigParser.set", "ConfigParser.add_section"]
+    statement := "_validate_value_types looks at the section, the option and the value in this order: UnnamedSectionDisabledError, or a TypeError with one of three texts for what is no str. A value that is no str passes only with allow_no_value and if it is false; its truth is asked for only then. ConfigParser.set and add_section do this first and then what RawConfigParser does. Exact, and no other function has these outcomes."
+    source := "Lib/configparser.py:1242-1261 and 1273-1284", status := .proven
+    prop := ``TypesRow, thm := some ``typesRow_proven, notes := limits },
+  { id := "configparser-converters", pyFile := "Lib/configparser.py"
+    pyFns := ["ConverterMapping.__init__", "ConverterMapping.__getitem__", "ConverterMapping.__setitem__", "ConverterMapping.__delitem__", "ConverterMapping.__iter__", "ConverterMapping.__len__"]
+    statement := "A new mapping has None for each name of dir(parser) of the form get<name> that is callable, in order. m[key] = f: a ValueError for a key that is no str, with its text and type, or for the empty one; else the value is stored, and get<key> is set on the parser and on the proxies of all its sections. del m[key]: KeyError(key) for what is no str, the empty one or one that is not there; else it is gone, and get<key> is taken from the parser and the proxies that have it. m[key] is the value or KeyError(key); iterating gives the names and len their number. Exact, and no other function has these outcomes."
+    source := "Lib/configparser.py:1378-1426", status := .proven
+    prop := ``ConverterRow, thm := some ``converterRow_proven, notes := limits ++ "A key that is no str does not add to a str. A getter of the class is not taken away by del; that is why deletion looks at the attributes of the object alone." },
+  { id := "configparser-proxy", pyFile := "Lib/configparser.py"
+    pyFns := ["SectionProxy.__init__", "SectionProxy.__repr__", "SectionProxy.__getitem__", "SectionProxy.__setitem__", "SectionProxy.__delitem__", "SectionProxy.__contains__", "SectionProxy.__len__", "SectionProxy.__iter__", "SectionProxy._options"]
+    statement := "A new proxy has the parser, the name and one attribute get<name> for each converter, with the getter of the parser behind it; an attribute that the parser does not have is an AttributeError. repr() is <Section: NAME>. proxy[key] asks has_option, then get, else KeyError(key). Setting checks the types and calls set of the parser, also of a subclass. Deleting is a KeyError(key) unless has_option and then remove_option are true. `in` is has_option. _options() is options() of the section, or the dict of the defaults for the default one; len() and iterating go over it. Exact, and no other function has these outcomes."
+    source := "Lib/configparser.py:1303-1342", status := .proven
+    prop := ``ProxyRow, thm := some ``proxyRow_proven, notes := limits ++ "The class of the parser is one of the module, but for get and set, which are any methods." },
+  { id := "configparser-proxy-get", pyFile := "Lib/configparser.py"
+    pyFns := ["SectionProxy.get"]
+    statement := "proxy.get(option, fallback) is parser.get(name, option, fallback=fallback), with raw and vars; so an option that is not there gives None and no exception if no fallback was given. With _impl, as in proxy.getint, it is that getter with the same arguments. Exact."
+    source := "Lib/configparser.py:1354-1367", status := .proven
+    prop := ``ProxyGetRow, thm := some ``proxyGetRow_proven, notes := limits ++ "_impl is a getter of the parser, as the constructor sets it." },
+  { id := "configparser-init", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.__init__"]
+    statement := "The constructor sets the dicts, the expressions for the delimiters and allow_no_value, the converters, the proxy of the default section and the interpolation: the one of the class if none is given, Interpolation() for None, the object itself if it is an Interpolation, and else a TypeError with its type. Then the converters that were given are set one by one, and the defaults, if they are true, are read by _read_defaults, also of a subclass. In this order; the first exception ends it. Exact, and no other function has these outcomes."
+    source := "Lib/configparser.py:656-700", status := .proven
+    prop := ``InitRow, thm := some ``initRow_proven, notes := limits ++ "delimiters and the prefixes are tuples of str. The order of the attributes among themselves is not seen." },
+  { id := "configparser-write", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser._validate_key_contents", "RawConfigParser._write_section", "RawConfigParser.write"]
+    statement := "_validate_key_contents: InvalidWriteError for a key that begins like a section header, or has one of the delimiters in it; the first in the order of the parser is named. _write_section: '[NAME]' unless it is the unnamed one; for each option the check, before_write, and one call of write with the name, the delimiter and str(value) with every line end as newline and tab, or the name alone for None with allow_no_value; then an empty line. write: the defaults if there are any, the unnamed section if it has options, then the sections in order. Every call may raise, and what was written before stays. Exact, and no other function has these outcomes."
+    source := "Lib/configparser.py:963-1003 and 1231-1240", status := .proven
+    prop := ``WriteRow, thm := some ``writeRow_proven, notes := limits ++ "The keys are str. A delimiter '' is in every key." },
+  { id := "configparser-basic", pyFile := "Lib/configparser.py"
+    pyFns := ["BasicInterpolation._interpolate_some", "BasicInterpolation.before_get"]
+    statement := "The value is cut at each %: %% gives one %; %(name)s the value of optionxform(name) in the dicts, which is worked on in the same way if it has a % in it; anything else is an InterpolationSyntaxError with the rest of the text in it, and a name that is not there an InterpolationMissingOptionError. At each level the raw value is asked for by get first, for the texts of the errors, and level 11 is an InterpolationDepthError. before_get joins the pieces. For any get; exact in value, exceptions and calls, and no other function has these outcomes."
+    source := "Lib/configparser.py:431-434 and 444-483", status := .proven
+    prop := ``BasicRow, thm := some ``basicRow_proven, notes := limits ++ "The cut at the first character is stated on its own, without the search. What a reference is, is configparser-patterns." },
+  { id := "configparser-extended", pyFile := "Lib/configparser.py"
+    pyFns := ["ExtendedInterpolation._interpolate_some", "ExtendedInterpolation.before_get"]
+    statement := "The same with $: $$ gives one $; ${name} the value in the dicts, ${section:name} what get gives raw for them, with optionxform of the name before; more than one colon is an error. A value None gives nothing. A KeyError, NoSectionError or NoOptionError in this is an InterpolationMissingOptionError. A value with a $ in it is worked on with the raw items of its section as the only dict. Depth and syntax errors as with %. For any get and items; exact in value, exceptions and calls, and no other function has these outcomes."
+    source := "Lib/configparser.py:492-495 and 505-559", status := .proven
+    prop := ``ExtendedRow, thm := some ``extendedRow_proven, notes := limits ++ "vars are not in the dict of a value inside of another one, see configparser-vars-in-references." },
+  { id := "configparser-before-set", pyFile := "Lib/configparser.py"
+    pyFns := ["BasicInterpolation.before_set", "ExtendedInterpolation.before_set"]
+    statement := "A str passes if no % (or $) is left after all %% are taken out from the left, and then all references %(name)s (or ${name}), the first one first; both are stated without the search. Else it is a ValueError 'invalid interpolation syntax in REPR at position N', where N is the place in what is left, and not in the value. What is no str is an AttributeError for replace. Nothing changes and nothing else is looked at. No other function has these outcomes."
+    source := "Lib/configparser.py:436-442 and 497-503", status := .proven
+    prop := ``BeforeSetRow, thm := some ``beforeSetRow_proven, notes := limits ++ "An object of another type has no method replace." },
+  { id := "configparser-strict-law", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser._read_inner", "RawConfigParser._handle_header", "RawConfigParser._handle_option", "RawConfigParser._handle_continuation_line", "RawConfigParser._handle_rest"]
+    statement := "A strict parser loses nothing without an error: if a source is read to its end, then at every place in it each option that it has given so far has at the end of the source the value from that place, perhaps with more lines behind it, and no section is gone. For all lines, constructor options and states."
+    source := "Lib/configparser.py:1085-1184, Doc/library/configparser.rst:962-966", status := .proven
+    prop := ``StrictLaw, thm := some ``strictLaw_proven, notes := limits ++ "The lines are a list. The default section is not among the others, which add_section and the reader see to. The values are the lists of the reader, before they are joined." },
+  { id := "configparser-line-numbers", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser._read_inner", "RawConfigParser._handle_option", "RawConfigParser._handle_rest"]
+    statement := "The reader goes on after a line that it cannot read: each kept error is a ParsingError with the name of the source and one pair, the number of the line from 1 on and the line itself, and the numbers grow. For all lines, constructor options and states."
+    source := "Lib/configparser.py:1085-1184", status := .proven
+    prop := ``LineNumberLaw, thm := some ``lineNumberLaw_proven, notes := limits ++ "The lines are a list." },
+  { id := "configparser-interpolation-ends", pyFile := "Lib/configparser.py"
+    pyFns := ["BasicInterpolation._interpolate_some", "ExtendedInterpolation._interpolate_some", "RawConfigParser.get"]
+    statement := "get() ends for both interpolations, whatever the values are and also if they refer to each other in a circle: for a text of L characters L + 1 passes are enough, and ten levels."
+    source := "Lib/configparser.py:444-483 and 505-559", status := .proven
+    prop := ``EndsLaw, thm := some ``endsLaw_proven, notes := limits ++ "Without vars. The calls of something outside end. How many references are followed in all is not bounded here." },
+  { id := "configparser-set-get-law", pyFile := "Lib/configparser.py"
+    pyFns := ["ConfigParser.set", "RawConfigParser.get", "BasicInterpolation.before_set", "ExtendedInterpolation.before_set"]
+    statement := "A value that is set can be got back: for every text v, with each % doubled for BasicInterpolation, each $ for ExtendedInterpolation and as it is without an interpolation, ConfigParser.set accepts it, get gives v, and get with raw=True gives what was set."
+    source := "Lib/configparser.py:1273-1277, 823-858, 431-559", status := .proven
+    prop := ``SetGetLaw, thm := some ``setGetLaw_proven, notes := limits ++ "optionxform is a function of the name without another effect. The name of the section is not empty, for an empty one means the defaults in set and not in get. The interpolation is one of the module." },
+  { id := "configparser-set-accepts-readable", pyFile := "Lib/configparser.py"
+    pyFns := ["BasicInterpolation.before_set", "ConfigParser.set"]
+    statement := "What ConfigParser.set accepts for the only option of a parser is no InterpolationSyntaxError in get."
+    source := "Lib/configparser.py:436-442, 1273-1275", status := .refuted
+    prop := ``AcceptedReadable, thm := some ``acceptedReadable_refuted, bug := some "corelibs-configparser-set-accepts-bad-syntax", notes := "set takes %(a)%%s, and get refuses it." },
+  { id := "configparser-valueless-references", pyFile := "Lib/configparser.py"
+    pyFns := ["BasicInterpolation._interpolate_some", "BasicInterpolation.before_get"]
+    statement := "With values that are str or None, get with BasicInterpolation is no TypeError."
+    source := "Doc/library/configparser.rst:560-564, Lib/configparser.py:474", status := .refuted
+    prop := ``NoTypeError, thm := some ``noTypeError_refuted, bug := some "corelibs-configparser-valueless-interpolation", notes := "A reference to an option without a value is one. Known upstream." },
+  { id := "configparser-vars-in-references", pyFile := "Lib/configparser.py"
+    pyFns := ["ExtendedInterpolation._interpolate_some"]
+    statement := "For x = REF(y), y = REF(z), ExtendedInterpolation gives with any vars what BasicInterpolation gives."
+    source := "Doc/library/configparser.rst:1172-1180, Lib/configparser.py:550-552", status := .refuted
+    prop := ``VarsReach, thm := some ``varsReach_refuted, bug := some "corelibs-configparser-extended-vars-lost", notes := "With vars {z: 1} it is an InterpolationMissingOptionError. Known upstream." },
+  { id := "configparser-items-as-get", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.items", "RawConfigParser.get"]
+    statement := "items(section) gives for each option the value that get gives."
+    source := "Doc/library/configparser.rst:1220-1222, Lib/configparser.py:854 and 912-917", status := .refuted
+    prop := ``ItemsAsGet, thm := some ``itemsAsGet_refuted, bug := some "corelibs-configparser-items-valueless", notes := "For an option without a value it is an empty str and None." },
+  { id := "configparser-read-leaves-values", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser._join_multiline_values", "RawConfigParser._read"]
+    statement := "Reading an empty text changes no value."
+    source := "Lib/configparser.py:1186-1196", status := .refuted
+    prop := ``ReadLeaves, thm := some ``readLeaves_refuted, bug := some "corelibs-configparser-read-joins-lists", notes := "A list that RawConfigParser.set has stored becomes a str. Without an interpolation of the user." },
+  { id := "configparser-write-read-back", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.write", "RawConfigParser._validate_key_contents"]
+    statement := "What write writes without an exception for one section with one option is read back as the same."
+    source := "Doc/library/configparser.rst:1245-1247, Lib/configparser.py:1231-1240", status := .refuted
+    prop := ``WriteReadBack, thm := some ``writeReadBack_refuted, bug := some "corelibs-configparser-comment-key-lost", notes := "The option #k is written and read as a comment. Known upstream. Other contents that are lost or changed: white space around a name or value, a line of a value that begins with a comment prefix or white space, an empty name of a section or option, None without allow_no_value." }
   ]
 end PyLean.CoreLibs.ConfigMod

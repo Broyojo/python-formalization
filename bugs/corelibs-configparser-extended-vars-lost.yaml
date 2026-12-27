@@ -1,0 +1,45 @@
+id: corelibs-configparser-extended-vars-lost
+title: "configparser: ExtendedInterpolation does not see vars in a value that it came to by a reference"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/configparser.py]
+functions: ["ExtendedInterpolation._interpolate_some"]
+summary: |
+  For `x = ${y}`, `y = ${z}`, get('s', 'x', vars={'z': '1'}) looks for z in the section alone and raises
+  InterpolationMissingOptionError. BasicInterpolation gives 1.
+likelihood: |
+  Known: gh-70999 (open), gh-158698 (closed with a bulk of reports).
+maybe_intended: |
+  No: for the section itself the dict with vars could be passed on.
+reproducer: |
+  import configparser
+  def value(interpolation, text):
+      p = configparser.ConfigParser(interpolation=interpolation)
+      p.read_string(text)
+      try:
+          return p.get('s', 'x', vars={'z': '1'})
+      except configparser.InterpolationMissingOptionError:
+          return None
+  a = value(configparser.BasicInterpolation(), '[s]\nx = %(y)s\ny = %(z)s\n')
+  b = value(configparser.ExtendedInterpolation(), '[s]\nx = ${y}\ny = ${z}\n')
+  print(a, b)
+  if a != b:
+      print("REPRODUCED corelibs-configparser-extended-vars-lost")
+expected: |
+  1 for both.
+observed: |
+  1 and InterpolationMissingOptionError. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/configparser.rst:1172-1180: vars is searched first, and values for interpolation keys are looked up in the same manner.
+cause: |
+  Lib/configparser.py:550-552 passes dict(parser.items(sect, raw=True)) and not map.
+possible_fix: |
+  Pass map if the reference has no section.
+duplicates:
+  issues: ["gh-70999 (open): ExtendedInterpolation drops user-defined 'vars' during _interpolate_some() recursion", "gh-158698 (closed): the same"]
+  queries: ["gh search issues --repo python/cpython ExtendedInterpolation vars nested",
+    "gh search issues --repo python/cpython configparser ExtendedInterpolation vars"]
+lean:
+  property: PyLean.CoreLibs.ConfigMod.VarsReach
+  theorem: PyLean.CoreLibs.ConfigMod.varsReach_refuted

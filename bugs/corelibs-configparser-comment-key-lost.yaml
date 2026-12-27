@@ -1,0 +1,46 @@
+id: corelibs-configparser-comment-key-lost
+title: "configparser: write() writes option names that are read back as a comment"
+priority: P3
+kind: data-loss
+module: corelibs
+files: [Lib/configparser.py]
+functions: ["RawConfigParser._validate_key_contents", "RawConfigParser.write"]
+summary: |
+  The option `#k` is written as `#k = 1`, which the same parser skips as a comment: the option is lost without an error.
+  The same check also lets the empty name and white space around a name or value pass, which a reader drops or refuses.
+likelihood: |
+  Known: gh-158699 (closed with a bulk of reports, not on its merits), gh-65697 (open) has the same example.
+maybe_intended: |
+  Hardly: 3.14 added InvalidWriteError for just this purpose, and only headers and delimiters are looked for.
+reproducer: |
+  import configparser, io
+  p = configparser.ConfigParser()
+  p.read_dict({'s': {'#k': '1'}})
+  f = io.StringIO()
+  p.write(f)
+  q = configparser.ConfigParser()
+  q.read_string(f.getvalue())
+  print(dict(p['s']), dict(q['s']))
+  if dict(p['s']) != dict(q['s']):
+      print("REPRODUCED corelibs-configparser-comment-key-lost")
+expected: |
+  InvalidWriteError, or the same option after reading.
+observed: |
+  {'#k': '1'} is written, {} is read. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/configparser.rst:1245-1247: write() 'raises InvalidWriteError if this would write a representation which cannot be
+  accurately parsed by a future read() call from this parser'.
+cause: |
+  Lib/configparser.py:1231-1240 tests SECTCRE and the delimiters, not the comment prefixes.
+possible_fix: |
+  Refuse a name for which `self._comments.wrap(name).clean != name`, or that is empty.
+duplicates:
+  issues: ["gh-158699 (closed): configparser.write fails to reject comment-prefixed option names", "gh-65697 (open): configparser accepts invalid keys and sections when writing", "gh-158700 (closed): the same for values"]
+  queries: ["gh search issues --repo python/cpython configparser comment prefix key write",
+    "gh search issues --repo python/cpython configparser write option # lost",
+    "gh search issues --repo python/cpython configparser InvalidWriteError",
+    "gh search issues --repo python/cpython configparser round trip write read",
+    "gh search issues --repo python/cpython configparser empty key"]
+lean:
+  property: PyLean.CoreLibs.ConfigMod.WriteReadBack
+  theorem: PyLean.CoreLibs.ConfigMod.writeReadBack_refuted

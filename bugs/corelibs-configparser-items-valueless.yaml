@@ -1,0 +1,41 @@
+id: corelibs-configparser-items-valueless
+title: "configparser: items(section) gives '' for an option without a value, get() gives None"
+priority: P4
+kind: inconsistency
+module: corelibs
+files: [Lib/configparser.py]
+functions: ["RawConfigParser.items", "RawConfigParser.get"]
+summary: |
+  get() does not interpolate None. items(section) does, and ''.join([]) makes it ''. With raw=True both give None. An option
+  without a value and one with an empty value cannot be told apart in items(section).
+likelihood: |
+  Real; seen only with allow_no_value=True.
+maybe_intended: |
+  Hardly: the docs of items() speak of the same values.
+reproducer: |
+  import configparser
+  p = configparser.ConfigParser(allow_no_value=True)
+  p.read_string('[s]\nx\n')
+  a, b = p.get('s', 'x'), dict(p.items('s'))['x']
+  print(repr(a), repr(b))
+  if a != b:
+      print("REPRODUCED corelibs-configparser-items-valueless")
+expected: |
+  None for both.
+observed: |
+  None and ''. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/configparser.rst:1220-1222: a list of name, value pairs for the options in the section, with the arguments as for get().
+cause: |
+  Lib/configparser.py:912-917 has no counterpart of `value is None` in :854.
+possible_fix: |
+  `d[option] if raw or d[option] is None else before_get(...)`.
+duplicates:
+  issues: []
+  queries: ["gh search issues --repo python/cpython configparser items None empty string allow_no_value",
+    "gh search issues --repo python/cpython configparser items valueless",
+    "gh search issues --repo python/cpython configparser items get None difference",
+    "gh search issues --repo python/cpython configparser items interpolation None"]
+lean:
+  property: PyLean.CoreLibs.ConfigMod.ItemsAsGet
+  theorem: PyLean.CoreLibs.ConfigMod.itemsAsGet_refuted

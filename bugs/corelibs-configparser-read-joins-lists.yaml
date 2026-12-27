@@ -1,0 +1,42 @@
+id: corelibs-configparser-read-joins-lists
+title: "configparser: a list that was set as a value is a str after any later read"
+priority: P4
+kind: wrong-result
+module: corelibs
+files: [Lib/configparser.py]
+functions: ["RawConfigParser._join_multiline_values", "RawConfigParser._read"]
+summary: |
+  _join_multiline_values goes over all options of the parser, not over those that were read. A value that is a list, which
+  RawConfigParser allows, is joined by newlines and stripped, also if the text that is read is empty.
+likelihood: |
+  Rare: the docs advise against values that are no str.
+maybe_intended: |
+  Perhaps out of support: the docs name only write() and get() as what fails. The lists it looks for are those of the reader.
+reproducer: |
+  import configparser
+  p = configparser.RawConfigParser()
+  p.add_section('s')
+  p.set('s', 'k', ['a', 'b'])
+  p.read_string('')
+  print(repr(p.get('s', 'k')))
+  if p.get('s', 'k') != ['a', 'b']:
+      print("REPRODUCED corelibs-configparser-read-joins-lists")
+expected: |
+  ['a', 'b'].
+observed: |
+  'a\nb'. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/configparser.rst:1361-1370: values that are no str can be stored internally; the same place calls that unsupported.
+cause: |
+  Lib/configparser.py:1186-1196.
+possible_fix: |
+  Join only the options that this call has read.
+duplicates:
+  issues: []
+  queries: ["gh search issues --repo python/cpython configparser list value read join",
+    "gh search issues --repo python/cpython RawConfigParser non-string value list read",
+    "gh search issues --repo python/cpython RawConfigParser _join_multiline_values",
+    "gh search issues --repo python/cpython configparser read modifies existing values"]
+lean:
+  property: PyLean.CoreLibs.ConfigMod.ReadLeaves
+  theorem: PyLean.CoreLibs.ConfigMod.readLeaves_refuted

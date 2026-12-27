@@ -1,0 +1,45 @@
+id: corelibs-configparser-set-accepts-bad-syntax
+title: "configparser: set() accepts '%(a)%%s', which get() then refuses as a syntax error"
+priority: P4
+kind: validation
+module: corelibs
+files: [Lib/configparser.py]
+functions: ["BasicInterpolation.before_set", "ConfigParser.set"]
+summary: |
+  BasicInterpolation.before_set drops every `%%` before it drops the valid references, so `%(a)%%s` becomes `%(a)s` and
+  passes. get() scans from the left and finds `%(a)%`, which is no reference.
+likelihood: |
+  Real but rare: such a value is a mistake of the caller, and the only harm is that the error comes late.
+maybe_intended: |
+  No: the check is there so that set() raises the error, and it does for every other bad value.
+reproducer: |
+  import configparser
+  p = configparser.ConfigParser()
+  p.add_section('s')
+  p.set('s', 'o', '%(a)%%s')
+  try:
+      print(p.get('s', 'o'))
+  except configparser.InterpolationSyntaxError as e:
+      print(e)
+      print("REPRODUCED corelibs-configparser-set-accepts-bad-syntax")
+expected: |
+  ValueError from set(), as for '%(a)' or '50%'.
+observed: |
+  set() returns; get() raises InterpolationSyntaxError: bad interpolation variable reference '%(a)%%s'. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/configparser.rst:384 and the comment in the examples: a % must be escaped or part of a reference; the check itself is
+  in the docstring of ConfigParser.set (:1274-1275), 'validating ... interpolation syntax on the value'.
+cause: |
+  Lib/configparser.py:437-438: replace('%%', '') runs before _KEYCRE.sub, so the two halves of a broken reference join.
+possible_fix: |
+  One expression for both, `%%|%\(([^)]+)\)s`, removed from left to right.
+duplicates:
+  issues: []
+  queries: ["gh search issues --repo python/cpython configparser before_set percent",
+    "gh search issues --repo python/cpython configparser interpolation syntax set %%",
+    "gh search issues --repo python/cpython configparser percent escaping set get InterpolationSyntaxError",
+    "gh search issues --repo python/cpython configparser before_set invalid interpolation syntax",
+    "gh search issues --repo python/cpython configparser bad interpolation variable reference"]
+lean:
+  property: PyLean.CoreLibs.ConfigMod.AcceptedReadable
+  theorem: PyLean.CoreLibs.ConfigMod.acceptedReadable_refuted

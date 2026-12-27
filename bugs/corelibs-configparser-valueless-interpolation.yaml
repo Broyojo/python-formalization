@@ -1,0 +1,39 @@
+id: corelibs-configparser-valueless-interpolation
+title: "configparser: a reference to an option without a value is a TypeError with BasicInterpolation"
+priority: P3
+kind: unexpected-exception
+module: corelibs
+files: [Lib/configparser.py]
+functions: ["BasicInterpolation._interpolate_some", "BasicInterpolation.before_get"]
+summary: |
+  With allow_no_value=True a value may be None. `if '%' in v` then raises TypeError. ExtendedInterpolation leaves None out.
+likelihood: |
+  Known: gh-153855 (open).
+maybe_intended: |
+  No: every other failure of an interpolation is an InterpolationError.
+reproducer: |
+  import configparser
+  p = configparser.ConfigParser(allow_no_value=True)
+  p.read_string('[s]\nx\ny = %(x)s\n')
+  try:
+      print(repr(p.get('s', 'y')))
+  except TypeError as e:
+      print(e)
+      print("REPRODUCED corelibs-configparser-valueless-interpolation")
+expected: |
+  A str, or an InterpolationError.
+observed: |
+  TypeError: argument of type 'NoneType' is not a container or iterable. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/configparser.rst:562-564 (options without values are accepted) with the exceptions listed for get().
+cause: |
+  Lib/configparser.py:474 `if "%" in v`, against :547-548 for ExtendedInterpolation.
+possible_fix: |
+  `if v is None: continue`, as in ExtendedInterpolation.
+duplicates:
+  issues: ["gh-153855 (open): BasicInterpolation raises TypeError interpolating a value-less option", "gh-130941 (closed): the same for ExtendedInterpolation"]
+  queries: ["gh search issues --repo python/cpython configparser allow_no_value interpolation None TypeError",
+    "gh search issues --repo python/cpython configparser NoneType iterable interpolation"]
+lean:
+  property: PyLean.CoreLibs.ConfigMod.NoTypeError
+  theorem: PyLean.CoreLibs.ConfigMod.noTypeError_refuted
