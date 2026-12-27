@@ -133,7 +133,7 @@ assert set(msg.main) == set(msg.fns) - {"MIMEPart.walk"}, set(msg.main) ^ set(ms
 
 NEED = E.Mod("NeedMoreData")
 LINE = lambda: rnd(NEED, obj(), obj(), obj())
-feed = E.Module(F, lists={"_parsegen": "headers lines preamble epilogue".split(), "_parse_headers": ["lastvalue"]}, consts={"EMPTYSTRING": "", "NL": "\n"}, kinds={"_.find(_)": "n"})
+feed = E.Module(F, lists={"_parsegen": "headers lines preamble epilogue".split(), "_parse_headers": ["lastvalue"]}, consts={"EMPTYSTRING": "", "NL": "\n"}, kinds={"_.find(_)": "n"}, plain=("reversed", "assert"))
 case = feed.case
 case("BufferedSubFile.__init__", ns(1))
 case("BufferedSubFile.push_eof_matcher", ns(2))

@@ -28,7 +28,9 @@ NUMBERS = {"part_count", "_initial_size"}      # a method and an attribute of he
 class Steps(ast.NodeTransformer):
     """`lists`: the names of the lists that the body keeps for itself, in all functions of the module or by the function's name"""
 
-    def __init__(self, consts=(), lists=()):
+    def __init__(self, consts=(), lists=(), plain=()):
+        """`plain`: `reversed` is a step of the model; `assert` leaves the text of its exception out"""
+        self.plain = plain
         self.consts, self.lists, self.inner = consts, lists, set()
 
     def visit_FunctionDef(self, n):
@@ -209,7 +211,7 @@ class Steps(ast.NodeTransformer):
         return call("_step", const("yield from _"), self.visit(n.value))
 
     def visit_Assert(self, n):
-        return ast.If(ast.UnaryOp(ast.Not(), self.visit(n.test)), [ast.Raise(ast.Call(call("_exc", const("AssertionError")), [self.visit(n.msg)], []) if n.msg else call("_exc", const("AssertionError")), None)], [])
+        return ast.If(ast.UnaryOp(ast.Not(), self.visit(n.test)), [ast.Raise(ast.Call(call("_exc", const("AssertionError")), [self.visit(n.msg)], []) if n.msg and "assert" not in self.plain else call("_exc", const("AssertionError")), None)], [])
 
     def visit_Raise(self, n):
         n = self.generic_visit(n)
@@ -248,7 +250,7 @@ class Steps(ast.NodeTransformer):
             return ast.Call(f, vals, [])
         if p == "next" and len(vals) == 1:
             return call("_step", const("next(_)"), *vals)
-        if p in NATIVE:
+        if p in NATIVE and p not in self.plain:
             return ast.Call(f, vals, [])
         if p:
             return call("_step", const(text(p)), *vals)
@@ -390,10 +392,10 @@ kwds = lambda *names: lambda: Pairs((k, obj()) for k in S.rng.sample(names, S.rn
 class Module:
     """The functions of a module, and the cases for them"""
 
-    def __init__(self, module, globs=(), consts={}, lists=(), odds={}, kinds={}, raises=(), ints={}):
+    def __init__(self, module, globs=(), consts={}, lists=(), odds={}, kinds={}, raises=(), ints={}, plain=()):
         self.module, self.main = module, {}
         self.fns = {}
-        self.collect(ast.parse(open(module.__file__).read()).body, lambda: Steps(consts, lists))
+        self.collect(ast.parse(open(module.__file__).read()).body, lambda: Steps(consts, lists, plain))
         glob = lambda p: consts[p] if p in consts else L.step(p) if p in globs else Mod(p)
         self.common = dict(given={**HELP, "_glob": glob}, odds=odds, kinds=kinds, raises=list(raises), ints=ints)
 

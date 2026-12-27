@@ -8374,6 +8374,49 @@ email-related-empty	refuted	Lib/email/message.py	MIMEPart.iter_attachments
 email-param-backslash	refuted	Lib/email/message.py	_parseparam
 email-quoted-law	proven	Lib/email/message.py	_parseparam
 email-epilogue-lost	refuted	Lib/email/feedparser.py	FeedParser._parsegen
+email-pieces-message-law	proven	Lib/email/feedparser.py	FeedParser._parsegen,FeedParser._parse_headers,FeedParser.close,BufferedSubFile.readline
+email-lossless-open	open	Lib/email/feedparser.py	
+email-roundtrip-open	open	Lib/email/feedparser.py	
+email-params-open	open	Lib/email/message.py	
+email-encoders	proven	Lib/email/encoders.py	_qencode,encode_base64,encode_quopri,encode_7or8bit,encode_noop
+email-errors	proven	Lib/email/errors.py	MessageDefect.__init__,HeaderDefect.__init__,NonPrintableDefect.__init__,NonPrintableDefect.__str__
+email-iterators	proven	Lib/email/iterators.py	walk,body_line_iterator,typed_subpart_iterator,_structure
+email-parser	proven	Lib/email/parser.py	Parser.__init__,Parser.parse,Parser.parsestr,HeaderParser.parse,HeaderParser.parsestr,BytesParser.__init__,BytesParser.parse,BytesParser.parsebytes,BytesHeaderParser.parse,BytesHeaderParser.parsebytes
+email-from	proven	Lib/email/__init__.py	message_from_string,message_from_bytes,message_from_file,message_from_binary_file
+email-mime-base	proven	Lib/email/mime/base.py	MIMEBase.__init__
+email-mime-nonmultipart	proven	Lib/email/mime/nonmultipart.py	MIMENonMultipart.attach
+email-mime-application	proven	Lib/email/mime/application.py	MIMEApplication.__init__
+email-mime-audio	proven	Lib/email/mime/audio.py	MIMEAudio.__init__,_what,rule,_aiff,_au,_wav
+email-mime-image	proven	Lib/email/mime/image.py	MIMEImage.__init__,_what,rule,_jpeg,_png,_gif,_tiff,_rgb,_pbm,_pgm,_ppm,_rast,_xbm,_bmp,_webp,_exr
+email-mime-message	proven	Lib/email/mime/message.py	MIMEMessage.__init__
+email-mime-multipart	proven	Lib/email/mime/multipart.py	MIMEMultipart.__init__
+email-mime-text	proven	Lib/email/mime/text.py	MIMEText.__init__
+email-charset	proven	Lib/email/charset.py	add_charset,add_alias,add_codec,_encode,Charset.__init__,Charset.__repr__,Charset.__eq__,Charset.get_body_encoding,Charset.get_output_charset,Charset.header_encode,Charset.header_encode_lines,Charset._get_encoder,Charset.body_encode
+email-ew	proven	Lib/email/_encoded_words.py	decode_q,_QByteMap.__missing__,encode_q,len_q,decode_b,encode_b,len_b,decode,encode
+email-header	proven	Lib/email/header.py	decode_header,make_header,Header.__init__,Header.__str__,Header.__eq__,Header.append,Header._nonctext,Header.encode,Header._normalize,_ValueFormatter.__init__,_ValueFormatter._str,_ValueFormatter.__str__,_ValueFormatter.newline,_ValueFormatter.add_transition,_ValueFormatter.feed,_ValueFormatter._maxlengths,_ValueFormatter._ascii_split,_ValueFormatter._append_chunk,_Accumulator.__init__,_Accumulator.push,_Accumulator.pop_from,_Accumulator.pop,_Accumulator.__len__,_Accumulator.__str__,_Accumulator.reset,_Accumulator.is_onlyws,_Accumulator.part_count
+email-content	proven	Lib/email/contentmanager.py	ContentManager.__init__,ContentManager.add_get_handler,ContentManager.get_content,ContentManager.add_set_handler,ContentManager.set_content,ContentManager._find_set_handler,get_text_content,get_non_text_content,get_message_content,get_and_fixup_unknown_message_content,_prepare_set,_finalize_set,_encode_text,set_text_content,set_message_content,set_bytes_content
+email-address-group	proven	Lib/email/headerregistry.py	Address.__init__,Address.display_name,Address.username,Address.domain,Address.addr_spec,Address.__repr__,Address.__str__,Address.__eq__,Group.__init__,Group.display_name,Group.addresses,Group.__repr__,Group.__str__,Group.__eq__
+email-base-header	proven	Lib/email/headerregistry.py	BaseHeader.__new__,BaseHeader.init,BaseHeader.name,BaseHeader.defects,BaseHeader.__reduce__,BaseHeader._reconstruct,BaseHeader.fold,_reconstruct_header
+email-header-classes	proven	Lib/email/headerregistry.py	UnstructuredHeader.parse,DateHeader.parse,DateHeader.init,DateHeader.datetime,AddressHeader.value_parser,AddressHeader.parse,AddressHeader.init,AddressHeader.groups,AddressHeader.addresses,SingleAddressHeader.address,MIMEVersionHeader.parse,MIMEVersionHeader.init,MIMEVersionHeader.major,MIMEVersionHeader.minor,MIMEVersionHeader.version,ParameterizedMIMEHeader.parse,ParameterizedMIMEHeader.init,ParameterizedMIMEHeader.params,ContentTypeHeader.init,ContentTypeHeader.maintype,ContentTypeHeader.subtype,ContentTypeHeader.content_type,ContentDispositionHeader.init,ContentDispositionHeader.content_disposition,ContentTransferEncodingHeader.parse,ContentTransferEncodingHeader.init,ContentTransferEncodingHeader.cte,MessageIDHeader.parse,ReferencesHeader.parse
+email-header-registry	proven	Lib/email/headerregistry.py	HeaderRegistry.__init__,HeaderRegistry.map_to_type,HeaderRegistry.__getitem__,HeaderRegistry.__call__
+email-walk-rows-law	proven	Lib/email/iterators.py	walk
+email-encoders-law	proven	Lib/email/encoders.py	encode_base64,encode_quopri,encode_7or8bit
+email-mime-law	proven	Lib/email/mime/base.py	MIMEBase.__init__
+email-ew-coders-law	proven	Lib/email/_encoded_words.py	encode_q,len_q,decode_q,encode_b,len_b,decode_b,_QByteMap.__missing__
+email-ew-word-law	proven	Lib/email/_encoded_words.py	encode,decode
+email-charset-lines-law	proven	Lib/email/charset.py	Charset.header_encode_lines
+email-append-law	proven	Lib/email/header.py	_ValueFormatter._append_chunk,_ValueFormatter.newline
+email-feed-law	proven	Lib/email/header.py	_ValueFormatter.feed
+email-header-overlong	refuted	Lib/email/header.py	_ValueFormatter._append_chunk
+email-encode-text-law	proven	Lib/email/contentmanager.py	_encode_text
+email-text-back-law	proven	Lib/email/contentmanager.py	_encode_text
+email-bytes-back-law	proven	Lib/email/contentmanager.py	set_bytes_content
+email-bytes-no-limit	refuted	Lib/email/contentmanager.py	set_bytes_content
+email-utf16-text	refuted	Lib/email/contentmanager.py	_encode_text
+email-registry-law	proven	Lib/email/headerregistry.py	HeaderRegistry.__init__,HeaderRegistry.map_to_type,HeaderRegistry.__getitem__
+email-group-repr	refuted	Lib/email/headerregistry.py	Group.__repr__
+email-header-back-open	open	Lib/email/header.py	
+email-address-back-open	open	Lib/email/headerregistry.py	
 easy-numbers	proven	Lib/numbers.py	Complex.__complex__,Complex.real,Complex.imag,Complex.__add__,Complex.__radd__,Complex.__neg__,Complex.__pos__,Complex.__mul__,Complex.__rmul__,Complex.__truediv__,Complex.__rtruediv__,Complex.__pow__,Complex.__rpow__,Complex.__abs__,Complex.conjugate,Complex.__eq__,Real.__float__,Real.__trunc__,Real.__floor__,Real.__ceil__,Real.__round__,Real.__floordiv__,Real.__rfloordiv__,Real.__mod__,Real.__rmod__,Real.__lt__,Real.__le__,Rational.numerator,Rational.denominator,Integral.__int__,Integral.__pow__,Integral.__lshift__,Integral.__rlshift__,Integral.__rshift__,Integral.__rrshift__,Integral.__and__,Integral.__rand__,Integral.__xor__,Integral.__rxor__,Integral.__or__,Integral.__ror__,Integral.__invert__,Real.imag,Integral.denominator
 easy-codecs	proven	Lib/codecs.py	Codec.encode,Codec.decode,IncrementalEncoder.encode,IncrementalEncoder.getstate,BufferedIncrementalEncoder._buffer_encode,IncrementalDecoder.decode,IncrementalDecoder.getstate,BufferedIncrementalDecoder._buffer_decode,StreamReader.decode,StreamWriter.__enter__,StreamReader.__iter__,StreamReader.__enter__,StreamReaderWriter.__iter__,StreamReaderWriter.__enter__,StreamRecoder.__iter__,StreamRecoder.__enter__
 easy-glob	proven	Lib/glob.py	_GlobberBase.lexists,_GlobberBase.scandir,_GlobberBase.concat_path,_GlobberBase.stringify_path,_StringGlobber.stringify_path
