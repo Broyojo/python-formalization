@@ -208,6 +208,31 @@ theorem tries_getC {C : Type} {s : U × C} {k : C → U × C → Prop} {h : O �
 theorem tries_setC {C : Type} {c : C} {s : U × C} {k : Unit → U × C → Prop} {h : O → U × C → Prop} : Tries (setC c s) k h ↔ k () (s.1, c) := tries_ok _ _ _ _
 end
 
+section
+variable {U O α C : Type} (W : World U O)
+theorem with_none : (W.with C).none = W.none := rfl
+theorem with_bool : (W.with C).bool = W.bool := rfl
+theorem with_int : (W.with C).int = W.int := rfl
+theorem with_str : (W.with C).str = W.str := rfl
+theorem with_tup : (W.with C).tup = W.tup := rfl
+theorem with_lst : (W.with C).lst = W.lst := rfl
+theorem with_glob : (W.with C).glob = W.glob := rfl
+theorem with_clo : (W.with C).clo = W.clo := rfl
+theorem with_exc : (W.with C).exc = W.exc := rfl
+theorem with_isNone : (W.with C).isNone = W.isNone := rfl
+theorem with_same : (W.with C).same = W.same := rfl
+theorem with_isExc : (W.with C).isExc = W.isExc := rfl
+/-- `m` with the part `c` of its own, and then, in any case, `fin` with what `m` left in it -/
+def within (c : C) (m : M (U × C) O α) (fin : C → M U O Unit) : M U O α := fun s =>
+  match m (s, c) with
+  | (.ok a, (s, c)) => finallyX (pure a) (fin c) s
+  | (.error e, (s, c)) => finallyX (raise e) (fin c) s
+theorem tries_within {c : C} {m : M (U × C) O α} {fin : C → M U O Unit} {s : U} {k : α → U → Prop} {h : O → U → Prop} : Tries (within c m fin s) k h ↔
+    Tries (m (s, c)) (fun a s => Tries (fin s.2 s.1) (fun _ s => k a s) h) fun e s => Tries (fin s.2 s.1) (fun _ s => h e s) h := by
+  unfold within; rcases m (s, c) with ⟨e | a, s, c⟩
+  · dsimp only; rw [tries_finally, tries_raise, tries_error]
+  · dsimp only; rw [tries_finally, tries_pure, tries_ok]
+end
 /-! ### Short forms of the bodies -/
 
 section
@@ -228,7 +253,10 @@ variable {U O α : Type}
 /-- After the step `m`: `k`, and after an exception of it `h` -/
 abbrev Go (h : O → U → Prop) (m : M U O α) (s : U) (k : α → U → Prop) : Prop := Tries (m s) k h
 /-- An exception of the class `c` goes to `g`, any other to `h`. -/
-abbrev Exc (W : World U O) (c : String) (g h : O → U → Prop) (e : O) (s : U) : Prop := if W.isExc c e = true then g e s else h e s
+abbrev Exc (W : World U O) (c : String) (g h : O → U → Prop) : O → U → Prop := fun e s => if W.isExc c e = true then g e s else h e s
+theorem exc_eq {W : World U O} {c : String} {g h : O → U → Prop} : Exc W c g h = fun e s => if W.isExc c e = true then g e s else h e s := rfl
+/-- A call whose value is not used -/
+abbrev Do (W : World U O) (h : O → U → Prop) (n : String) (a : List O) (s : U) (k : U → Prop) : Prop := Go h (W.call n a) s fun _ s => k s
 /-- `raise C(text)` -/
 abbrev Fail (W : World U O) (h : O → U → Prop) (c : String) (t : T) (s : U) : Prop := h (W.exc c [W.str t]) s
 /-- The truth of what the call gives -/
@@ -239,10 +267,12 @@ abbrev Within (W : World U O) (h : O → U → Prop) (m : O) (s : U) (k : α →
 end
 /-- Pushes the statement through a body, and closes it if both sides are the same then. -/
 macro "push" "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp only [tries_bind, tries_pure, tries_raise, tries_ite, tries_on, tries_on2, tries_finally, do_, asks, fail, withX, Go, Exc, Fail, Asks, Within, $l,*])
+  `(tactic| simp only [tries_bind, tries_pure, tries_raise, tries_ite, tries_on, tries_on2, tries_finally, do_, asks, fail, withX, Go, Do, exc_eq, Fail, Asks, Within, $l,*])
 /-- A loop: a pass of the body is a pass of the statement. -/
 macro "loop" d:ident "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (apply while_iff; intro _ _ _; unfold $d; push [$l,*]))
 macro "each" "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (apply each_iff; intro _ _ _ _; push [$l,*]))
 /-- Goes to the next step -/
 macro "nx" : tactic => `(tactic| refine tries_congr (fun _ _ => ?_) fun _ _ => Iff.rfl)
+macro "pushV" "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| push [with_none, with_bool, with_int, with_str, with_tup, with_lst, with_glob, with_clo, with_exc, with_isNone, with_same, with_isExc, $l,*])
 end PyLean.TextLibs.Sh
