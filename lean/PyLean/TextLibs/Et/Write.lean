@@ -1,7 +1,7 @@
 import PyLean.TextLibs.Et.Base
 
 /-!
-Lib/xml/etree/ElementTree.py:517-1209, CPython 3.15.2: the class ElementTree, the serializers with their helpers, tostring, tostringlist, dump and indent. See Et/Base.lean for the words. The dicts `qnames` and `namespaces` are objects of the outside, as the serializers get them from others. The list of indentations of `indent`, which nobody else sees, is a list of
+Lib/xml/etree/ElementTree.py:517-1227, CPython 3.15.2: the class ElementTree, the serializers with their helpers, tostring, tostringlist, dump, indent and parse. See Et/Base.lean for the words. The dicts `qnames` and `namespaces` are objects of the outside, as the serializers get them from others. The list of indentations of `indent`, which nobody else sees, is a list of
 the model.
 -/
 
@@ -90,7 +90,7 @@ def wantsDecl (method decl encoding declared : O) : M U O Bool := do
   else if W.isNone decl = false then return false
   else if (← W.test "_ != _" [← W.call "_.lower()" [encoding], W.s "unicode"]) = false then return false
   else return !(← oneOf W (← W.call "_.lower()" [declared]) ["utf-8", "us-ascii"])
-/-- The method to use, Lib/xml/etree/ElementTree.py:722-727 -/
+/-- The method to use, Lib/xml/etree/ElementTree.py:724-727 -/
 def methodOf (method : O) : M U O O := do
   if (← W.truth method) = false then return W.s "xml"
   else if (← W.test "_ in _serialize" [method]) = false then failF W "ValueError" "unknown method %r" method

@@ -60,7 +60,7 @@ theorem feed_run (evs : T → List Z) (t seen : T) (q got : List Z) (r) : pullFe
   cases t with
   | nil => rw [List.append_nil, List.drop_length, List.append_nil]; rfl
   | cons x t => rfl
-/-- For any function `evs` in which more input only adds events (none of them an exception), and any program that feeds pieces of the input and reads events in any order: no call fails, and what was yielded followed by what is still in the queue is `evs` of the whole input. So the way in which the input is cut, empty pieces included, and the times of the reads make no difference. -/
+/-- For any function `evs` in which more input only adds events (none of them an exception, and none for no input), and any program that feeds pieces of the input and reads events in any order: no call fails, and what was yielded followed by what is still in the queue is `evs` of the whole input. So the way in which the input is cut, empty pieces included, and the times of the reads make no difference. -/
 def PullLaw : Prop := ∀ (evs : T → List Z) (n : Nat) (l : List Use), (∀ a b, evs a <+: evs (a ++ b)) → (∀ a, ∀ x ∈ evs a, ∀ c l, x ≠ .exc c l) → evs [] = [] → (evs (Use.input l)).length < n →
   ∃ q got, Use.run evs n l (⟨[], [], []⟩, []) = (.ok (), (⟨Use.input l, q, got⟩, [])) ∧ got ++ q = evs (Use.input l) ∧ (l.getLast? = some .read → q = [])
 theorem use_run (evs : T → List Z) (n : Nat) (hm : ∀ a b, evs a <+: evs (a ++ b)) (he : ∀ a, ∀ x ∈ evs a, ∀ c l, x ≠ .exc c l) : ∀ (l : List Use) (seen : T) (q got : List Z), got ++ q = evs seen → (evs (seen ++ Use.input l)).length < n →
