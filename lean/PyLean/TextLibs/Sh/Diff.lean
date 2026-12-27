@@ -33,8 +33,6 @@ def itemJ (j : Json) : Item :=
   | .ok e => { raise := some (vJ e) }
   | _ => { o := match j.getObjVal? "o" with | .ok v => vJ v | _ => .at 0 [], b := (fld j "b").getBool?.toOption.getD false, i := (fld j "n").getInt?.toOption.getD 0, t := natsJ (fld j "t"),
            stop := (fld j "s").getBool?.toOption.getD true }
-/-- The text of a str -/
-def keyV : V → List Nat | .at 2 t => t | _ => []
 def fuel : Nat := 200
 /-- The functions by their names, with the arguments of the case, None for one that is left out -/
 def table (fn : String) (a : List V) : Option (M St V V) :=

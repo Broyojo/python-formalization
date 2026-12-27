@@ -55,7 +55,7 @@ def SendfileIs (n : Nat) (a : O × O) (s : U) (k : Unit → U → Prop) (h : O �
 theorem sendfile_only (n : Nat) : Only (fun a s R => SendfileIs W n a s (Ret R) (Err R)) fun a => sendfile W n a.1 a.2 := by
   intro a s R; rw [run_iff]; unfold SendfileIs sendfile; push [filenos_is]
   unfold FilenosIs; push []; nx; nx; nx
-  loop SendPass [names_is, failed_is]
+  loop SendPass [sendPass, names_is, failed_is]
 /-- A buffer of `length` bytes is filled and written, the whole of it while it is full; the first part of it, with what was read, if it is not, and that is the end, as is a false count. The buffer and the
 part are released in any case. -/
 def ReadintoPass (r w mv length : O) (h : O → U → Prop) (_ : Unit) (s : U) (k : Unit ⊕ Unit → U → Prop) : Prop :=
@@ -78,7 +78,7 @@ def CopyfileobjIs (n : Nat) (a : O × O × Option O) (s : U) (k : Unit → U →
   While W h (CopyPass W r w (if t = true then a.2.2.getD (W.int 0) else W.int 262144) h) n () s k
 theorem copyfileobj_only (n : Nat) : Only (fun a s R => CopyfileobjIs W n a s (Ret R) (Err R)) fun a => copyfileobj W n a.1 a.2.1 a.2.2 := by
   intro a s R; rw [run_iff]; unfold CopyfileobjIs copyfileobj bufsize; push []; nx; nx; nx
-  loop CopyPass []
+  loop CopyPass [bufPass]
 
 /-- A DirEntry is compared by its own `stat()` with that of the target, and other paths by `os.path.samefile`; an OSError is False. Where `os.path` has neither, the names are compared, made absolute and
 in the normal case. -/

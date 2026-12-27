@@ -107,6 +107,7 @@ structure Job (O : Type) where
   fd : O
   path : O
   entry : Option O
+  deriving DecidableEq
 /-- What `_rmtree_safe_fd` and its step keep themselves: the stack, its top first, and the variable `func` that names the operation of an error -/
 abbrev Keep (O : Type) := List (Job O) × String
 def push (j : Job O) : M (U × Keep O) O Unit := do let c ← getC; setC (j :: c.1, c.2)

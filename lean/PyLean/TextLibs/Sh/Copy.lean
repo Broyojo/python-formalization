@@ -47,17 +47,18 @@ def copyRange (n : Nat) (src dst : O) : M U O Unit := do
       if offset = 0 then raise (gave W []) else return .inr ()
     else return .inl (offset + k)) n 0
 /-- `_fastcopy_sendfile(fsrc, fdst)`, :178-227 -/
+def sendPass (src dst a b : O) (size offset : Int) : M U O (Int ⊕ Unit) := do
+  let k ← tryX (W.num "os.sendfile(_, _, _, _)" [b, a, W.int offset, W.int size]) (on W "OSError" fun e => do
+    names W src dst e
+    if isIn W (← W.attr "errno" e) [88] = true then
+      do_ W "_USE_CP_SENDFILE = False" []
+      raise (gave W [e])
+    else failed W b e offset)
+  if k = 0 then return .inr () else return .inl (offset + k)
 def sendfile (n : Nat) (src dst : O) : M U O Unit := do
   let (a, b) ← filenos W src dst
   let size ← W.num "_determine_linux_fastcopy_blocksize(_)" [a]
-  whileX W (fun offset => do
-    let k ← tryX (W.num "os.sendfile(_, _, _, _)" [b, a, W.int offset, W.int size]) (on W "OSError" fun e => do
-      names W src dst e
-      if isIn W (← W.attr "errno" e) [88] = true then
-        do_ W "_USE_CP_SENDFILE = False" []
-        raise (gave W [e])
-      else failed W b e offset)
-    if k = 0 then return .inr () else return .inl (offset + k)) n 0
+  whileX W (sendPass W src dst a b size) n 0
 /-- `COPY_BUFSIZE`, :54, but on Windows -/
 def bufsize : O := W.int 262144
 /-- `_copyfileobj_readinto(fsrc, fdst, length)`, :229-247 -/
@@ -76,17 +77,18 @@ def readintoCopy (n : Nat) (src dst : O) (length : Option O) : M U O Unit := do
         do_ W "_(_)" [w, mv]
         return .inl ()) n ()
 /-- `copyfileobj(fsrc, fdst, length)`, :249-257 -/
+def bufPass (r w length : O) (_ : Unit) : M U O (Unit ⊕ Unit) := do
+  let buf ← W.call "_(_)" [r, length]
+  if (← W.truth buf) = true then
+    do_ W "_(_)" [w, buf]
+    return .inl ()
+  else return .inr ()
 def copyfileobj (n : Nat) (src dst : O) (length : Option O) : M U O Unit := do
   let length := length.getD (W.int 0)
   let length := if (← W.truth length) = true then length else bufsize W
   let r ← W.attr "read" src
   let w ← W.attr "write" dst
-  whileX W (fun (_ : Unit) => do
-    let buf ← W.call "_(_)" [r, length]
-    if (← W.truth buf) = true then
-      do_ W "_(_)" [w, buf]
-      return .inl ()
-    else return .inr ()) n ()
+  whileX W (bufPass W r w length) n ()
 
 /-- `isinstance(a, os.DirEntry)` -/
 def isEntry (a : O) : M U O Bool := W.test "isinstance(_, os.DirEntry)" [a]

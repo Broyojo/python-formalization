@@ -112,6 +112,8 @@ def tW : World St V where
   next v := do let i ← op "next" [v]; return if i.stop then none else some i.o
   out := outV
 
+/-- The text of a str -/
+def keyV : V → List Nat | .at 2 t => t | _ => []
 /-- The outcome and the log of a run -/
 def out {α : Type} (m : M St V α) (tape : List Item := []) : Except V α × List (String × List V) := let r := m { tape }; (r.1, r.2.log)
 def ok (v : V) : Item := { o := v }
