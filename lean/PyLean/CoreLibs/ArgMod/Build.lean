@@ -1,0 +1,480 @@
+import PyLean.CoreLibs.ArgMod.Small2Rows
+
+/-!
+`_ActionsContainer`, `_ArgumentGroup`, `_MutuallyExclusiveGroup` and the methods of `ArgumentParser` that add arguments. Lib/argparse.py, CPython 3.15.2.
+
+Actions, containers and the dicts and lists that a parser shares with its groups are numbered objects in a store. Keyword arguments are the list of the names that are given, with their values.
+-/
+
+namespace PyLean.CoreLibs.ArgMod.Build
+
+open PyLean PyLean.CoreLibs.Cli PyLean.CoreLibs.ArgMod PyLean.CoreLibs.ArgMod.Small
+set_option linter.unusedSectionVars false
+
+/-- The class of an action. -/
+inductive Cls (U : Type) where
+  | store | storeConst | storeTrue | storeFalse | append | appendConst | count | help | version | parsers | extend | boolean | user (u : U)
+  deriving DecidableEq, Repr
+/-- An action: `opts` is `option_strings`, `attrs` the other attributes, `owner` the number in `container`. -/
+structure Node (U : Type) where
+  cls : Cls U := .store
+  opts : List PStr := []
+  attrs : Attrs U := []
+  owner : Nat := 0
+  deriving Inhabited
+inductive Sort_ where
+  | parser | group | mutex (parent : Nat) (required : Bool)
+  deriving DecidableEq, Repr
+/-- A container; `core` is what it shares. -/
+structure Cont (U : Type) where
+  sort : Sort_ := .parser
+  core : Nat := 0
+  chars : PStr := [45]
+  handler : PStr := cs "error"
+  argDefault : Val U := .none
+  title : Option PStr := none
+  description : Val U := .none
+  /-- `_group_actions`, `_action_groups`; `_positionals`, `_optionals`, `_subparsers` of a parser. -/
+  gacts : List Nat := []
+  groups : List Nat := []
+  pos : Nat := 0
+  opt : Nat := 0
+  sub : Option Nat := none
+  deriving Inhabited
+/-- `_actions`, `_option_string_actions`, `_defaults`, `_has_negative_number_optionals`, `_mutually_exclusive_groups`, and the two registries. -/
+structure Core (U : Type) where
+  acts : List Nat := []
+  optMap : List (PStr × Nat) := []
+  defaults : NS U := []
+  neg : Bool := false
+  mutex : List Nat := []
+  actions : List (Option PStr × Cls U) := []
+  types : List (Option U × TyFn U) := []
+  deriving Inhabited
+structure BSt (ω U : Type) where
+  acts : List (Node U) := []
+  conts : List (Cont U) := []
+  cores : List (Core U) := []
+  ext : ω
+abbrev BM (ω U α : Type) := XM (Exc U) (BSt ω U) α
+/-- What is outside: `cls(**kwargs)` of a class of the user, with the option strings first; `_format_args(action, None)` and `_expand_help(action)` of the validation formatter; the usage, without spaces around it, that a new formatter gives for the parser, these actions and these exclusive groups; whether an object is the class `FileType`. -/
+structure Shop (ω U : Type) where
+  make : U → List PStr → Attrs U → Op ω U (Attrs U × List PStr)
+  formatArgs : Node U → Op ω U Unit
+  expand : Node U → Op ω U Unit
+  usage : Nat → List Nat → List Nat → Op ω U PStr
+  fileType : U → Bool
+  /-- The class of this module that the object is, such as `BooleanOptionalAction`. -/
+  known : U → Option (Cls U)
+
+section
+variable {ω U : Type} [DecidableEq U] (W : World ω U) (S : Shop ω U)
+def errB {α : Type} (c : String) (t : PStr) : BM ω U α := raise (.py c t)
+def call {α : Type} (f : Op ω U α) : BM ω U α := fun s => ((f s.ext).1, { s with ext := (f s.ext).2 })
+def lift {α : Type} (m : M ω U α) : BM ω U α := fun s => ((m { ext := s.ext }).1, { s with ext := (m { ext := s.ext }).2.ext })
+def getB : BM ω U (BSt ω U) := fun s => (.ok s, s)
+def setB (f : BSt ω U → BSt ω U) : BM ω U Unit := fun s => (.ok (), f s)
+def BSt.act (s : BSt ω U) (a : Nat) : Node U := s.acts[a]?.getD {}
+def BSt.cont (s : BSt ω U) (c : Nat) : Cont U := s.conts[c]?.getD {}
+def BSt.core (s : BSt ω U) (c : Nat) : Core U := s.cores[(s.cont c).core]?.getD {}
+def BSt.onAct (s : BSt ω U) (a : Nat) (f : Node U → Node U) : BSt ω U := { s with acts := s.acts.modify a f }
+def BSt.onCont (s : BSt ω U) (c : Nat) (f : Cont U → Cont U) : BSt ω U := { s with conts := s.conts.modify c f }
+/-- A change of what the container `c` shares. -/
+def BSt.onCore (s : BSt ω U) (c : Nat) (f : Core U → Core U) : BSt ω U := { s with cores := s.cores.modify (s.cont c).core f }
+def attr (o : Attrs U) (n : String) : Val U := (o.lookup n).getD .none
+def Node.dest (n : Node U) : PStr := (isStr (attr n.attrs "dest")).getD []
+def truthy : Val U → Bool
+  | .none => false | .bool b => b | .int n => n ≠ 0 | .str s => s ≠ [] | .list l => !l.isEmpty | .other _ => true
+
+/-! ### Small methods -/
+
+/-- `_registry_get('action', v, v)`, :1612-1613: none for a value that is no class. -/
+def findClass (k : Core U) (v : Val U) : Option (Cls U) := match v with
+  | .none => k.actions.lookup none
+  | .str s => k.actions.lookup (some s)
+  | .other u => if W.callable u then some ((S.known u).getD (.user u)) else none
+  | _ => none
+/-- `set_defaults`, :1619-1626. -/
+def setDefaults (c : Nat) (kw : NS U) : BM ω U Unit := setB fun s =>
+  let s := s.onCore c fun k => { k with defaults := kw.foldl (fun d q => put q.1 q.2 d) k.defaults }
+  (s.core c).acts.foldl (fun s a => match kw.lookup (s.act a).dest with
+    | some v => s.onAct a fun n => { n with attrs := put "default" v n.attrs }
+    | none => s) s
+/-- `get_default`, :1628-1632. -/
+def getDefault (s : BSt ω U) (c : Nat) (d : PStr) : Val U :=
+  match (s.core c).acts.find? fun a => decide ((s.act a).dest = d) && !isNone (attr (s.act a).attrs "default") with
+  | some a => attr (s.act a).attrs "default"
+  | none => ((s.core c).defaults.lookup d).getD .none
+/-- `_get_handler`, :1837-1844: whether it is `_handle_conflict_resolve`. -/
+def getHandler (h : PStr) : BM ω U Bool :=
+  if h = cs "error" then pure false
+  else if h = cs "resolve" then pure true
+  else errB "ValueError" (cs "invalid conflict_resolution value: " ++ repr h)
+/-- `_get_positional_kwargs`, :1778-1793, after the dest. -/
+def positionalKw (dest : PStr) (kw : Attrs U) : BM ω U (Attrs U) := do
+  if (kw.lookup "required").isSome then errB "TypeError" (cs "'required' is an invalid argument for positionals")
+  else do
+    let z ← lift (isZero W (attr kw "nargs"))
+    if z then errB "ValueError" (cs "nargs for positionals must be != 0")
+    else do
+      let free ← lift (memM W (attr kw "nargs") [.str (cs "?"), .str (cs "*"), .str (cs "..."), .str SUPPRESS])
+      pure (put "dest" (.str dest) (if free then kw else put "required" (.bool true) kw))
+def lstrip (chars s : PStr) : PStr := s.dropWhile fun c => decide (c ∈ chars)
+/-- The loop of :1812-1826: `prio` is `priority`. -/
+def inferDest (chars : PStr) : List PStr → Nat → Option PStr → Option PStr
+  | [], _, d => d
+  | o :: l, prio, d =>
+    if o.length ≤ 2 then (if prio < 1 then inferDest chars l 1 (some (lstrip chars o)) else inferDest chars l prio d)
+    else if (o[1]?.getD 0) ∉ chars then (if prio < 2 then inferDest chars l 2 (some (lstrip chars o)) else inferDest chars l prio d)
+    else some (lstrip chars o)
+/-- `_get_optional_kwargs`, :1795-1831. -/
+def optionalKw (chars : PStr) (args : List PStr) (kw : Attrs U) : BM ω U (Attrs U) :=
+  match args.find? fun o => match o with | [] => true | c :: _ => decide (c ∉ chars) with
+  | some [] => errB "IndexError" (cs "string index out of range")
+  | some o => errB "ValueError" (cs "invalid option string " ++ repr o ++ cs ": must start with a character " ++ repr chars)
+  | none =>
+    if ¬ isNone (attr kw "dest") then pure kw
+    else match inferDest chars args 0 none with
+      | some (c :: d) => pure (put "dest" (.str ((c :: d).map fun x => if x = 45 then 95 else x)) kw)
+      | _ => errB "TypeError" (cs "dest= is required for options like " ++ join (cs ", ") (args.map repr))
+
+/-! ### Constructing an action -/
+
+/-- The names that a class accepts, beside `option_strings` and `dest`, and the default of `default`. -/
+def accepts : Cls U → List String
+  | .store | .append | .extend => ["nargs", "const", "default", "type", "choices", "required", "help", "metavar", "deprecated"]
+  | .storeConst | .appendConst => ["const", "default", "required", "help", "metavar", "deprecated"]
+  | .storeTrue | .storeFalse | .count | .boolean => ["default", "required", "help", "deprecated"]
+  | .help => ["default", "help", "deprecated"]
+  | .version => ["version", "default", "help", "deprecated"]
+  | .parsers => ["prog", "parser_class", "required", "help", "metavar"]
+  | .user _ => []
+def argsOf (c : Cls U) (opts : List PStr) (kw : Attrs U) : Args U :=
+  let d : Val U := match c with | .storeTrue => .bool false | .storeFalse => .bool true | .help | .version => .str SUPPRESS | _ => .none
+  { opts := opts, dest := (isStr (attr kw "dest")).getD [], nargs := attr kw "nargs", const := attr kw "const", dflt := (kw.lookup "default").getD d, type := attr kw "type", choices := attr kw "choices",
+    required := (kw.lookup "required").getD (.bool false), help := attr kw "help", metavar := attr kw "metavar", deprecated := (kw.lookup "deprecated").getD (.bool false) }
+def optsOf (a : Attrs U) : List PStr := match a.lookup "option_strings" with | some (.list l) => l.filterMap isStr | _ => []
+/-- `action_class(**kwargs)`: the option strings and the other attributes. -/
+def construct (c : Cls U) (opts : List PStr) (kw : Attrs U) : BM ω U (Node U) :=
+  let node (a : Attrs U) : Node U := { cls := c, opts := optsOf a, attrs := a.filter fun q => q.1 ≠ "option_strings" }
+  match c with
+  | .user u => do
+    let r ← call (S.make u opts kw)
+    pure { cls := c, opts := r.2, attrs := r.1 }
+  | c =>
+    if ∃ q ∈ kw, q.1 ≠ "dest" ∧ q.1 ∉ accepts c then errB "TypeError" (cs "~")
+    else
+      let a := argsOf c opts kw
+      match c with
+      | .store => do pure (node (← lift (Small.store W a)))
+      | .append | .extend => do pure (node (← lift (Small.append W a)))
+      | .storeConst => pure (node (Small.storeConst a))
+      | .storeTrue => pure (node (Small.storeTrue a))
+      | .storeFalse => pure (node (Small.storeFalse a))
+      | .appendConst => pure (node (Small.appendConst a))
+      | .count => pure (node (Small.count a))
+      | .help => pure (node (Small.help a))
+      | .version => pure (node (Small.version a (attr kw "version")))
+      | .boolean => match Small.boolean a with
+        | .ok r => pure (node r)
+        | .error e => raise e
+      | _ => errB "TypeError" (cs "~")
+
+/-! ### Adding and removing -/
+
+/-- `_check_conflict`, :1846-1858: the option strings that are there already, with their actions. -/
+def conflictsOf (s : BSt ω U) (c a : Nat) : List (PStr × Nat) := (s.act a).opts.filterMap fun o => ((s.core c).optMap.lookup o).map fun b => (o, b)
+/-- `l.remove(x)`. -/
+def removeB {A : Type} [DecidableEq A] (x : A) (l : List A) (set : List A → BSt ω U → BSt ω U) : BM ω U Unit :=
+  if x ∈ l then setB (set (l.erase x)) else errB "ValueError" (cs "list.remove(x): x not in list")
+/-- `_remove_action` of a container, :1729-1730, 1929-1931 and 1951-1953; `fuel` bounds the groups inside each other. -/
+def removeAction (a : Nat) : Nat → Nat → BM ω U Unit
+  | 0, _ => raise (.py "~fuel" [])
+  | fuel + 1, c => do
+    let s ← getB
+    match (s.cont c).sort with
+    | .parser => removeB a (s.core c).acts fun l s => s.onCore c fun k => { k with acts := l }
+    | .group => do
+      removeB a (s.core c).acts fun l s => s.onCore c fun k => { k with acts := l }
+      let s ← getB
+      removeB a (s.cont c).gacts fun l s => s.onCont c fun g => { g with gacts := l }
+    | .mutex p _ => do
+      removeAction a fuel p
+      let s ← getB
+      removeB a (s.cont c).gacts fun l s => s.onCont c fun g => { g with gacts := l }
+/-- One pass of `_handle_conflict_resolve`, :1871-1881. -/
+def resolveOne (c : Nat) (q : PStr × Nat) : BM ω U Unit := do
+  let s ← getB
+  removeB q.1 (s.act q.2).opts fun l s => s.onAct q.2 fun n => { n with opts := l }
+  setB fun s => s.onCore c fun k => { k with optMap := k.optMap.filter fun r => decide (r.1 ≠ q.1) }
+  let s ← getB
+  if (s.act q.2).opts = [] then removeAction q.2 (s.conts.length + 1) (s.act q.2).owner else pure ()
+/-- The name of the action in an ArgumentError. -/
+def nodeName (n : Node U) : Option PStr := if n.opts ≠ [] then some (join (cs "/") n.opts) else some n.dest
+/-- `_handle_conflict_error`, :1860-1867. -/
+def conflictError (n : Node U) (l : List (PStr × Nat)) : BM ω U Unit :=
+  raise (.arg (nodeName n) (cs (if l.length = 1 then "conflicting option string: " else "conflicting option strings: ") ++ join (cs ", ") (l.map (·.1))))
+def checkConflict (c a : Nat) : BM ω U Unit := do
+  let s ← getB
+  let l := conflictsOf s c a
+  if l = [] then pure ()
+  else do
+    let r ← getHandler (s.cont c).handler
+    if r then eachX (resolveOne c) l else conflictError (s.act a) l
+/-- `_ActionsContainer._add_action`, :1708-1727. -/
+def baseAdd (c a : Nat) : BM ω U Unit := do
+  checkConflict c a
+  setB fun s =>
+    let s := (s.onCore c fun k => { k with acts := k.acts ++ [a] }).onAct a fun n => { n with owner := c }
+    s.onCore c fun k => { k with optMap := (s.act a).opts.foldl (fun m o => put o a m) k.optMap, neg := k.neg || (s.act a).opts.any (negNumber W) }
+/-- `_add_action` of a container, :1924-1927, 1943-1949 and 2127-2132. -/
+def addAction (a : Nat) : Nat → Nat → BM ω U Unit
+  | 0, _ => raise (.py "~fuel" [])
+  | fuel + 1, c => do
+    let s ← getB
+    match (s.cont c).sort with
+    | .parser => addAction a fuel (if (s.act a).opts ≠ [] then (s.cont c).opt else (s.cont c).pos)
+    | .group => do
+      baseAdd W c a
+      setB fun s => s.onCont c fun g => { g with gacts := g.gacts ++ [a] }
+    | .mutex p _ =>
+      if truthy (attr (s.act a).attrs "required") then errB "ValueError" (cs "mutually exclusive arguments must be optional")
+      else do
+        addAction a fuel p
+        setB fun s => s.onCont c fun g => { g with gacts := g.gacts ++ [a] }
+def badHelp (e : Exc U) : Option (BM ω U Unit) := if isExc W e "ValueError" ∨ isExc W e "TypeError" ∨ isExc W e "KeyError" then some (errB "ValueError" (cs "badly formed help string")) else none
+def badMetavar (e : Exc U) : Option (BM ω U Unit) := if isExc W e "TypeError" then some (errB "ValueError" (cs "length of metavar tuple does not match nargs")) else none
+/-- `_check_help`, :1883-1889. -/
+def checkHelp (c : Nat) (n : Node U) : BM ω U Unit := do
+  let s ← getB
+  if truthy (attr n.attrs "help") ∧ (s.cont c).sort = .parser then tryX (call (S.expand n)) (badHelp W)
+  else pure ()
+/-- :1674-1684: the type function. -/
+def checkType (k : Core U) (t : Val U) : BM ω U Unit :=
+  let no {α : Type} (m : BM ω U PStr) (t : String) : BM ω U α := do
+    let r ← m
+    errB "TypeError" (r ++ cs t)
+  let obj (f : TyFn U) : BM ω U Unit := match f with
+    | .ident => pure ()
+    | .obj none => errB "TypeError" (cs "None is not callable")
+    | .obj (some u) =>
+      if ¬ W.callable u then no (call (W.repr u)) " is not callable"
+      else if S.fileType u then no (call (W.repr u)) " is a FileType class object, instance of it must be passed"
+      else pure ()
+  match t with
+  | .none => obj ((k.types.lookup none).getD (.obj none))
+  | .other u => obj ((k.types.lookup (some u)).getD (.obj (some u)))
+  | .list _ => errB "TypeError" (cs "~")
+  | t => no (lift (reprM W t)) " is not callable"
+/-- :1689-1694. -/
+def checkMetavar (c : Nat) (n : Node U) : BM ω U Unit := do
+  let s ← getB
+  if (s.cont c).sort = .parser then tryX (call (S.formatArgs n)) (badMetavar W)
+  else pure ()
+/-- :1647-1660: the keyword arguments of a positional or an option, and its option strings. -/
+def kwargsOf (chars : PStr) (args : List PStr) (kw : Attrs U) : BM ω U (List PStr × Attrs U) :=
+  let optional : BM ω U (List PStr × Attrs U) := do pure (args, ← optionalKw chars args kw)
+  match args with
+  | [] => match kw.lookup "dest" with
+    | some (.str d) => do pure ([], ← positionalKw W d kw)
+    | _ => errB "TypeError" (cs "~")
+  | [[]] => errB "IndexError" (cs "string index out of range")
+  | [c :: d] =>
+    if c ∈ chars then optional
+    else if (kw.lookup "dest").isSome then errB "TypeError" (cs "dest supplied twice for positional argument, did you mean metavar?")
+    else do pure ([], ← positionalKw W (c :: d) kw)
+  | _ => optional
+/-- :1662-1667. -/
+def withDefault (k : Core U) (argDefault : Val U) (kw : Attrs U) : Attrs U :=
+  if (kw.lookup "default").isSome then kw
+  else match (isStr (attr kw "dest")).bind fun d => k.defaults.lookup d with
+    | some v => put "default" v kw
+    | none => if isNone argDefault then kw else put "default" argDefault kw
+/-- `add_argument`, :1639-1696: the number of the new action. -/
+def addArgument (c : Nat) (args : List PStr) (kw : Attrs U) : BM ω U Nat := do
+  let s ← getB
+  let r ← kwargsOf W (s.cont c).chars args kw
+  let kw := withDefault (s.core c) (s.cont c).argDefault r.2
+  let name := attr kw "action"
+  match findClass W S (s.core c) name with
+  | none => do
+    let t ← lift (reprM W name)
+    errB "ValueError" (cs "unknown action " ++ t)
+  | some cls => do
+    let n ← construct W S cls r.1 (kw.filter fun q => q.1 ≠ "action")
+    let z ← lift (if n.opts = [] then isZero W (attr n.attrs "nargs") else pure false)
+    if z then do
+      let t ← lift (reprM W name)
+      errB "ValueError" (cs "action " ++ t ++ cs " is not valid for positional arguments")
+    else do
+      checkType W S (s.core c) (attr n.attrs "type")
+      checkMetavar W S c n
+      checkHelp W S c n
+      let s ← getB
+      setB fun s => { s with acts := s.acts ++ [n] }
+      addAction W s.acts.length (s.conts.length + 1) c
+      pure s.acts.length
+
+/-! ### Groups and parsers -/
+
+/-- `_ArgumentGroup.__init__`, :1894-1922, for the container `c`; none of the options is given a value of its own but `conflict_handler`. The number of the group. -/
+def newGroup (c : Nat) (sort : Sort_) (title : Option PStr) (description : Val U) (handler : Option PStr) : BM ω U Nat := do
+  let s ← getB
+  let p := s.cont c
+  let h := handler.getD p.handler
+  let _ ← getHandler h
+  setB fun s => { s with conts := s.conts ++ [{ sort := sort, core := p.core, chars := p.chars, handler := h, argDefault := p.argDefault, title := title, description := description }] }
+  pure s.conts.length
+/-- `add_argument_group`, :1698-1701 and 1933-1934. -/
+def addGroup (c : Nat) (title : Option PStr) (description : Val U) (handler : Option PStr) : BM ω U Nat := do
+  let s ← getB
+  if (s.cont c).sort = .parser then do
+    let g ← newGroup c .group title description handler
+    setB fun s => s.onCont c fun p => { p with groups := p.groups ++ [g] }
+    pure g
+  else errB "ValueError" (cs "argument groups cannot be nested")
+/-- `add_mutually_exclusive_group`, :1703-1706 and 1955-1956. -/
+def addMutex (c : Nat) (required : Bool) : BM ω U Nat := do
+  let s ← getB
+  match (s.cont c).sort with
+  | .mutex _ _ => errB "ValueError" (cs "mutually exclusive groups cannot be nested")
+  | _ => do
+    let g ← newGroup c (.mutex c required) none .none none
+    setB fun s => s.onCore c fun k => { k with mutex := k.mutex ++ [g] }
+    pure g
+/-- :1734-1741: the groups by their titles. -/
+def titles (s : BSt ω U) : List Nat → List (Option PStr × Nat) → Except (Option PStr) (List (Option PStr × Nat))
+  | [], m => .ok m
+  | g :: l, m => if (m.lookup (s.cont g).title).isSome then .error (s.cont g).title else titles s l (m ++ [((s.cont g).title, g)])
+def titleText (t : Option PStr) : PStr := match t with | none => cs "None" | some t => repr t
+/-- :1745-1758, with `m` for `title_group_map` and `g` for `group_map`. -/
+def copyGroups (c : Nat) : List Nat → List (Option PStr × Nat) → List (Nat × Nat) → BM ω U (List (Option PStr × Nat) × List (Nat × Nat))
+  | [], m, g => pure (m, g)
+  | x :: l, m, g => do
+    let s ← getB
+    let q := s.cont x
+    let m ← (match m.lookup q.title with
+      | some _ => pure m
+      | none => do
+        let y ← addGroup c q.title q.description (some q.handler)
+        pure (m ++ [(q.title, y)]))
+    copyGroups c l m (q.gacts.foldl (fun g a => put a ((m.lookup q.title).getD 0) g) g)
+/-- :1763-1773. -/
+def copyMutex (c other : Nat) (m : List (Option PStr × Nat)) : List Nat → List (Nat × Nat) → BM ω U (List (Nat × Nat))
+  | [], g => pure g
+  | x :: l, g => do
+    let s ← getB
+    let (p, r) := match (s.cont x).sort with | .mutex p r => (p, r) | _ => (other, false)
+    let y ← addMutex (if p = other then c else (m.lookup (s.cont p).title).getD 0) r
+    copyMutex c other m l ((s.cont x).gacts.foldl (fun g a => put a y g) g)
+/-- `_add_container_actions`, :1732-1776. -/
+def addContainer (c other : Nat) : BM ω U Unit := do
+  let s ← getB
+  match titles s (s.cont c).groups [] with
+  | .error t => errB "ValueError" (cs "cannot merge actions - two groups are named " ++ titleText t)
+  | .ok m => do
+    let r ← copyGroups c (s.cont other).groups m []
+    let g ← copyMutex c other r.1 (s.core other).mutex r.2
+    let s ← getB
+    eachX (fun a => do
+      let s ← getB
+      addAction W a (s.conts.length + 1) ((g.lookup a).getD c)) (s.core other).acts
+def registry : List (Option PStr × Cls U) := [(none, .store), (some (cs "store"), .store), (some (cs "store_const"), .storeConst), (some (cs "store_true"), .storeTrue), (some (cs "store_false"), .storeFalse),
+  (some (cs "append"), .append), (some (cs "append_const"), .appendConst), (some (cs "count"), .count), (some (cs "help"), .help), (some (cs "version"), .version), (some (cs "parsers"), .parsers), (some (cs "extend"), .extend)]
+/-- The options of a parser that matter here. -/
+structure Opts_ (U : Type) where
+  chars : PStr := [45]
+  argDefault : Val U := .none
+  handler : PStr := cs "error"
+  addHelp : Bool := true
+  description : Val U := .none
+/-- `ArgumentParser.__init__`, :2008-2069, for parents that are parsers. The number of the parser. -/
+def newParser (o : Opts_ U) (parents : List Nat) : BM ω U Nat := do
+  let _ ← getHandler o.handler
+  let s ← getB
+  let p := s.conts.length
+  setB fun s => { s with cores := s.cores ++ [{ actions := registry }], conts := s.conts ++ [{ sort := .parser, core := s.cores.length, chars := o.chars, handler := o.handler, argDefault := o.argDefault, description := o.description }] }
+  let a ← addGroup p (some (cs "positional arguments")) .none none
+  setB fun s => s.onCont p fun c => { c with pos := a }
+  let b ← addGroup p (some (cs "options")) .none none
+  setB fun s => s.onCont p fun c => { c with opt := b }
+  setB fun s => s.onCore p fun k => { k with types := put none .ident k.types }
+  match (if 45 ∈ o.chars then some 45 else o.chars.head?) with
+  | none => errB "IndexError" (cs "string index out of range")
+  | some d => do
+    if o.addHelp then do
+      let _ ← addArgument W S p [d :: cs "h", d :: d :: cs "help"] [("action", .str (cs "help")), ("default", .str SUPPRESS), ("help", .str (cs "show this help message and exit"))]
+      eachX (parent p) parents
+      pure p
+    else do
+      eachX (parent p) parents
+      pure p
+where
+  /-- One parent, :2065-2069. -/
+  parent (p q : Nat) : BM ω U Unit := do
+    addContainer W p q
+    setB fun s => s.onCore p fun k => { k with defaults := (s.core q).defaults.foldl (fun d r => put r.1 r.2 d) k.defaults }
+/-- `_get_optional_actions`, `_get_positional_actions`, :2134-2142. -/
+def optionalActions (s : BSt ω U) (c : Nat) : List Nat := (s.core c).acts.filter fun a => decide ((s.act a).opts ≠ [])
+def positionalActions (s : BSt ω U) (c : Nat) : List Nat := (s.core c).acts.filter fun a => decide ((s.act a).opts = [])
+/-- `add_subparsers`, :2090-2125, without an `action` of its own. The number of the action. -/
+def addSubparsers (c : Nat) (kw : Attrs U) : BM ω U Nat := do
+  let s ← getB
+  if (s.cont c).sub.isSome then errB "ValueError" (cs "cannot have multiple subparser arguments")
+  else do
+    let g ← (if (kw.lookup "title").isSome ∨ (kw.lookup "description").isSome then
+        addGroup c (match kw.lookup "title" with | some t => isStr t | none => some (cs "subcommands")) (attr kw "description") none
+      else pure (s.cont c).pos)
+    setB fun s => s.onCont c fun p => { p with sub := some g }
+    let kw := kw.filter fun q => q.1 ≠ "title" ∧ q.1 ≠ "description"
+    let s ← getB
+    let need := (optionalActions s c).filter fun a => truthy (attr (s.act a).attrs "required")
+    let prog ← (if isNone (attr kw "prog") then do pure (.str (← call (S.usage c (need ++ positionalActions s c) (s.core c).mutex))) else pure (attr kw "prog"))
+    let kw := put "prog" prog kw
+    if ∃ q ∈ kw, q.1 ≠ "dest" ∧ q.1 ∉ accepts (.parsers : Cls U) then errB "TypeError" (cs "~")
+    else do
+      let n : Node U := { cls := .parsers, opts := [], attrs := [("dest", (kw.lookup "dest").getD (.str SUPPRESS)), ("nargs", .str (cs "A...")), ("const", .none), ("default", .none), ("type", .none), ("choices", .list []),
+        ("required", (kw.lookup "required").getD (.bool false)), ("help", attr kw "help"), ("metavar", attr kw "metavar"), ("deprecated", .bool false), ("prog", prog)] }
+      checkHelp W S c n
+      let s ← getB
+      setB fun s => { s with acts := s.acts ++ [n] }
+      addAction W s.acts.length (s.conts.length + 1) g
+      pure s.acts.length
+
+/-! ### `_SubParsersAction.add_parser` -/
+
+/-- A subparsers action: `_prog_prefix`, `_color`, `_name_parser_map`, `_choices_actions` and `_deprecated`. -/
+structure SubSt (ω U : Type) where
+  pre : Val U := .none
+  color : Val U := .bool true
+  map : List (PStr × U) := []
+  pseudo : List (Attrs U) := []
+  deprecated : List PStr := []
+  ext : ω
+abbrev SM (ω U α : Type) := XM (Exc U) (SubSt ω U) α
+def callS {α : Type} (f : Op ω U α) : SM ω U α := fun s => ((f s.ext).1, { s with ext := (f s.ext).2 })
+def setS (f : SubSt ω U → SubSt ω U) : SM ω U Unit := fun s => (.ok (), f s)
+def getS : SM ω U (SubSt ω U) := fun s => (.ok s, s)
+/-- `v` for a name that is not given or is None. -/
+def fill (n : String) (v : Val U) (kw : Attrs U) : Attrs U := if isNone (attr kw n) then put n v kw else kw
+/-- :1379-1418. `text` is `str()` of the prefix, `make` is `_parser_class(**kwargs)`, `check` the `_check_help` of what it gives. -/
+def addParser (text : Val U → Op ω U PStr) (make : Attrs U → Op ω U U) (check : U → Attrs U → Op ω U Unit) (name : PStr) (aliases : List PStr) (deprecated : Bool) (kw : Attrs U) : SM ω U U := do
+  let s ← getS
+  let kw ← (if isNone (attr kw "prog") then do
+      let t ← callS (text s.pre)
+      pure (put "prog" (.str (t ++ cs " " ++ name)) kw)
+    else pure kw)
+  let kw := fill "color" s.color kw
+  let s ← getS
+  if (s.map.lookup name).isSome then raise (.py "ValueError" (cs "conflicting subparser: " ++ name))
+  else match aliases.find? fun a => (s.map.lookup a).isSome with
+    | some a => raise (.py "ValueError" (cs "conflicting subparser alias: " ++ a))
+    | none => do
+      let ch := (kw.lookup "help").map fun h => pseudo name aliases h
+      setS fun s => { s with pseudo := s.pseudo ++ ch.toList }
+      let p ← callS (make (kw.filter fun q => q.1 ≠ "help"))
+      (match ch with | some a => callS (check p a) | none => pure ())
+      setS fun s => { s with map := (name :: aliases).foldl (fun m n => put n p m) s.map, deprecated := if deprecated then s.deprecated ++ name :: aliases else s.deprecated }
+      pure p
+end
+end PyLean.CoreLibs.ArgMod.Build

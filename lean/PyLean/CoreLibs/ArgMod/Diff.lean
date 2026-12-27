@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.CoreLibs.ArgMod.Plan
+import PyLean.CoreLibs.ArgMod.Build
 
 /-! Difftest of Lib/argparse.py, difftest/corelibs_argparse_diff.py. A str is a list of code points. -/
 
@@ -52,12 +53,12 @@ def world : World Ext U where
   name u := op s!"name {u.id}" (ok (if u.id % 2 = 0 then some (cs s!"ty{u.id}") else none))
   eq a b := op s!"eq {showV b}" (ok (a.same b || (match a, b with | .other u, .other v => decide (u = v) | _, _ => false)))
   contains u v := op s!"contains {u.id} {showV v}" (ok (match v with | .str s => decide (s.length = u.id) | _ => false))
-  elems u := op s!"iter {u.kind}{u.id}" (fun _ => if u.kind = "o" then .error (.py "TypeError" (cs "~")) else .ok (match u.id % 2 with | 0 => [.str (cs "x"), .str (cs "yy")] | _ => [.int 1, .str (cs "yy")]))
+  elems u := if u.kind = "o" then fun e => (.error (.py "TypeError" (cs "~")), e) else op s!"iter {u.kind}{u.id}" (fun _ => .ok (match u.id % 2 with | 0 => [.str (cs "x"), .str (cs "yy")] | _ => [.int 1, .str (cs "yy")]))
   truth u := op s!"bool {u.id}" (ok (u.id % 3 ≠ 0))
-  copy u := op s!"copy {u.id}" (ok (.other u))
-  append u v := op s!"append {u.id} {showV v}" (ok ())
-  extend u v := op s!"extend {u.id} {showV v}" (ok ())
-  add1 u := op s!"add {u.id}" (ok (.other ⟨u.kind, u.id + 1⟩))
+  copy u := if u.kind = "o" then fun e => (.ok (.other u), e) else op s!"copy {u.id}" (ok (.other u))
+  append u v := if u.kind = "o" then fun e => (.error (.py "AttributeError" (cs "'Obj' object has no attribute 'append'")), e) else op s!"append {u.id} {showV v}" (ok ())
+  extend u v := if u.kind = "o" then fun e => (.error (.py "AttributeError" (cs "'Obj' object has no attribute 'extend'")), e) else op s!"extend {u.id} {showV v}" (ok ())
+  add1 u := if u.kind = "o" then fun e => (.error (.py "TypeError" (cs "~")), e) else op s!"add {u.id}" (ok (.other ⟨u.kind, u.id + 1⟩))
   same a b := a.same b
   closest v l := l.find? fun c => decide (c.head? = v.head?)
   digit c := (48 ≤ c && c ≤ 57) || (0x660 ≤ c && c ≤ 0x669)
@@ -159,9 +160,85 @@ def parseRun (j : Json) : Except String Json := do
   | "iknown" => return outJ exs (parseKnownIntermixed world P sub 6 args s)
   | _ => return outJ (fun _ => .null) (parseIntermixed world P sub 6 args s)
 def ofE (r : Except String Json) : Except String Json := r.map fun j => Json.mkObj [("ok", j)]
+/-! ### Containers -/
+
+open Build Small in
+def bworld : World Ext U := { world with
+  callable := fun u => u.kind ≠ "o"
+  repr := fun u => if u.kind = "ft" then fun e => (.ok (cs "<class 'argparse.FileType'>"), e) else if u.kind = "bool" then fun e => (.ok (cs "<class 'argparse.BooleanOptionalAction'>"), e) else if u.kind = "cls" then fun e => (.ok (cs s!"<class '__main__.M{u.id}'>"), e) else world.repr u }
+open Build Small in
+def shop : Shop Ext U where
+  make u opts kw := fun e => match op s!"make {u.id}" (fun _ => .ok ()) e with
+    | (.error x, e) => (.error x, e)
+    | (.ok _, e) =>
+      if kw.any fun q => q.1 = "version" then (.error (.py "TypeError" (cs "~")), e)
+      else
+        let a := argsOf (.store : Cls U) (if u.id = 2 then [] else opts) kw
+        let a := if u.id = 1 then { a with nargs := .int 0 } else a
+        (.ok ((Small.action a).drop 1, a.opts), e)
+  formatArgs n := op s!"args {show_ n.dest}" (ok ())
+  expand n := op s!"expand {show_ n.dest}" (ok ())
+  usage _ a g := op s!"usage {a} {g}" (ok (cs "U"))
+  fileType u := u.kind = "ft"
+  known u := if u.kind = "bool" then some .boolean else none
+open Build Small in
+def step (o : Json) : Except String (BM Ext U Json) := do
+  let kind ← (← f o "op").getStr?
+  let num (m : BM Ext U Nat) : BM Ext U Json := do return toJson (← m)
+  let c : Nat ← (match o.getObjVal? "c" with | .ok j => j.getNat? | _ => pure 0)
+  let kw : Attrs U ← (match o.getObjVal? "kw" with | .ok j => do (← arr j).mapM (pair Json.getStr? ofJ) | _ => pure [])
+  let title ← (match o.getObjVal? "title" with | .ok j => optJ nats j | _ => pure none)
+  let handler ← (match o.getObjVal? "handler" with | .ok j => optJ nats j | _ => pure none)
+  let desc ← (match o.getObjVal? "desc" with | .ok j => ofJ j | _ => pure .none)
+  let at_ (g : Nat → BM Ext U Json) : BM Ext U Json := do
+    let s ← getB
+    if s.conts.isEmpty then pure .null else g (c % s.conts.length)
+  match kind with
+  | "parser" => do
+    let o' : Opts_ U := { chars := ← nats (← f o "chars"), argDefault := ← ofJ (← f o "argdef"), handler := handler.getD [], addHelp := ← (← f o "help").getBool?, description := desc }
+    let ps ← (← arr (← f o "parents")).mapM Json.getNat?
+    return do
+      let s ← getB
+      let l := (List.range s.conts.length).filter fun i => decide ((s.cont i).sort = .parser)
+      num (newParser bworld shop o' (if l.isEmpty then [] else ps.map fun i => l[i % l.length]!))
+  | "arg" => do
+    let args ← (← arr (← f o "args")).mapM nats
+    return at_ fun c => num (addArgument bworld shop c args kw)
+  | "group" => return at_ fun c => num (addGroup c title desc handler)
+  | "mutex" => do
+    let r ← (← f o "required").getBool?
+    return at_ fun c => num (addMutex c r)
+  | "set" => return at_ fun c => do
+    setDefaults c (kw.map fun q => (cs q.1, q.2))
+    pure .null
+  | "get" => do
+    let d ← nats (← f o "dest")
+    return at_ fun c => do return valJ (getDefault (← getB) c d)
+  | _ => return at_ fun c => do
+    if ((← getB).cont c).sort = .parser then num (addSubparsers bworld shop c kw) else pure .null
+def names : List String := ["dest", "nargs", "const", "default", "type", "choices", "required", "help", "metavar", "deprecated"]
+open Build Small in
+def buildRun (j : Json) : Except String Json := do
+  let mut s : BSt Ext U := { ext := ← extOf j }
+  let mut out : List Json := []
+  for o in ← arr (← f j "ops") do
+    let r := (← step o) s
+    s := r.2
+    out := (match r.1 with | .ok v => Json.mkObj [("ok", v)] | .error e => Json.mkObj [("exc", excJ e)]) :: out
+  let acts := s.acts.map fun n => Json.mkObj [("opts", toJson n.opts), ("attrs", .arr (names.map fun k => valJ (attr n.attrs k)).toArray), ("owner", toJson n.owner),
+    ("more", valJ (match n.attrs.lookup "version" with | some v => v | none => attr n.attrs "prog"))]
+  let conts := (List.range s.conts.length).map fun i =>
+    let c := s.cont i
+    let k := s.core i
+    let p := decide (c.sort = .parser)
+    Json.mkObj [("gacts", toJson c.gacts), ("groups", toJson c.groups), ("acts", toJson k.acts), ("map", .arr (k.optMap.map fun q => .arr #[toJson q.1, toJson q.2]).toArray), ("neg", toJson k.neg), ("mutex", toJson k.mutex),
+      ("defaults", nsJ k.defaults), ("handler", toJson c.handler), ("title", match c.title with | none => .null | some t => toJson t), ("desc", valJ c.description), ("sub", match c.sub with | none => .null | some n => toJson n),
+      ("opt", toJson (if p then optionalActions s i else [])), ("pos", toJson (if p then positionalActions s i else []))]
+  return Json.mkObj [("out", .arr out.reverse.toArray), ("acts", .arr acts.toArray), ("conts", .arr conts.toArray), ("log", toJson s.ext.log.reverse)]
 end Tape
 open Lean PyLean.Diff in
 def handler : Handler := fun fn j => match fn with
   | "parse" => some (Tape.ofE (Tape.parseRun j))
+  | "build" => some (Tape.ofE (Tape.buildRun j))
   | _ => none
 end PyLean.CoreLibs.ArgMod
