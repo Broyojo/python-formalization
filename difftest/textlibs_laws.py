@@ -4,12 +4,14 @@ Usage: python3 difftest/textlibs_laws.py --cases 20000 --seed 1 [--law NAME]
 """
 
 import contextlib
+import datetime
 import errno
 import filecmp
 import html
 import io
 import locale
 import logging
+import logging.handlers
 import ntpath
 import optparse
 import os
@@ -17,12 +19,14 @@ import pathlib
 import pickle
 import posixpath
 import pprint
+import queue
 import re
 import shutil
 import string
 import struct
 import sys
 import tempfile
+import time
 import traceback
 import types
 import unicodedata
@@ -1522,7 +1526,203 @@ def law_lg_percent_valid(rng):
     assert t % LgSelf() == out
 
 
-LAWS = {"lg-tree": (law_lg_tree, 1), "lg-cache": (law_lg_cache, 1), "lg-reach": (law_lg_reach, 1), "lg-locks": (law_lg_locks, 1), "lg-subtree": (law_lg_subtree, 1), "lg-last-record": (law_lg_last_record, 1), "lg-level-names": (law_lg_level_names, 1),
+# --- lh: the laws of Lib/logging/handlers.py
+
+
+class LhText(logging.Handler):
+    """A target that keeps what it was given"""
+
+    def __init__(self, bad=()):
+        super().__init__()
+        self.given, self.bad = [], bad
+
+    def handle(self, r):
+        self.given.append(r)
+        if r in self.bad:
+            raise ValueError
+
+
+def lh_record(i, level=20):
+    return logging.LogRecord("n", level, "p", 1, str(i), (), None)
+
+
+def law_lh_rotation(rng):
+    """RotationLaw and SizeLaw: what is in the files after any records"""
+    m, c, delay = rng.choice([0, 1, 5, 12, 30, 80, rng.randrange(1, 100)]), rng.randrange(1, 4), rng.random() < .5
+    texts = [f"{i}:" + "x" * rng.choice([0, 1, 3, 10, 40, rng.randrange(90)]) for i in range(rng.randrange(1, 25))]
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "log")
+        h = logging.handlers.RotatingFileHandler(p, maxBytes=m, backupCount=c, delay=delay, encoding="utf-8")
+        try:
+            h.handleError = lambda r: (_ for _ in ()).throw(AssertionError(r))
+            for t in texts:
+                h.emit(logging.LogRecord("n", 20, "p", 1, t, (), None))
+        finally:
+            h.close()
+        names = [n for n in ["log"] + [f"log.{i}" for i in range(1, c + 9)] if os.path.exists(os.path.join(d, n))]
+        assert set(os.listdir(d)) == set(names) and names == (["log"] + [f"log.{i}" for i in range(1, c + 1)])[:len(names)]
+        files = []
+        for n in names:
+            with open(os.path.join(d, n), "rb") as f:
+                files.append(f.read())
+        lines = b"".join(reversed(files)).decode().splitlines()
+        assert lines and lines == texts[-len(lines):] and all(f.endswith(b"\n") for f in files)
+        if len(files) <= c:
+            assert lines == texts
+        if m:
+            assert all(len(f) < m or f.count(b"\n") == 1 for f in files)
+
+
+LH_WEEK = 7 * 86400
+
+
+def lh_timed(when, day, interval, utc, at):
+    h = object.__new__(logging.handlers.TimedRotatingFileHandler)
+    h.when, h.dayOfWeek, h.interval, h.utc, h.atTime = when, day, interval, utc, at
+    return h
+
+
+def lh_at(rng):
+    return rng.choice([None, datetime.time(0, 0, 0), datetime.time(23, 59, 59), datetime.time(12), datetime.time(rng.randrange(24), rng.randrange(60), rng.randrange(60), rng.randrange(10**6))])
+
+
+def lh_end(t, at):
+    return (t.tm_hour, t.tm_min, t.tm_sec) == ((at.hour, at.minute, at.second) if at else (0, 0, 0))
+
+
+def law_lh_rollover_utc(rng):
+    """IntervalLaw, MidnightLaw and WeekLaw, by a search through the days"""
+    at, k = lh_at(rng), rng.randrange(1, 5)
+    now = rng.choice([rng.randrange(2**31), rng.randrange(20000) * 86400 + rng.choice([-1, 0, 1]), rng.randrange(-10**9, 10**9), rng.randrange(20000) * 86400 + (at.hour * 3600 + at.minute * 60 + at.second if at else 0) + rng.choice([-1, 0, 1])])
+    if rng.random() < .1:
+        n = rng.randrange(1, 10**7)
+        assert lh_timed(rng.choice("SMHD"), None, n, rng.random() < .5, at).computeRollover(now) == now + n
+        return
+    secs = at.hour * 3600 + at.minute * 60 + at.second if at else 0
+    days = [now // 86400 * 86400 + i * 86400 + secs for i in range(-1, 10)]
+    if rng.random() < .4:
+        first = next(t for t in days if t > now)
+        assert lh_timed("MIDNIGHT", 0, k * 86400, True, at).computeRollover(now) == first + (k - 1) * 86400
+    else:
+        day = rng.randrange(7)
+        first = next(t for t in days if t > now and time.gmtime(t if at else t - 1).tm_wday == day)
+        assert lh_timed(f"W{day}", day, k * LH_WEEK, True, at).computeRollover(now) == first + (k - 1) * LH_WEEK
+        assert lh_end(time.gmtime(first), at)
+
+
+def law_lh_rollover_local(rng):
+    """LocalLaw: `midnight` by the local time, for zones that go an hour ahead"""
+    at = lh_at(rng)
+    old = os.environ.get("TZ")
+    os.environ["TZ"] = rng.choice(["Europe/London", "America/New_York", "Australia/Sydney", "Asia/Kolkata", "UTC0", "EST5EDT,M3.2.0,M11.1.0", "CET-1CEST,M3.5.0/0,M10.5.0/0", "XXX3YYY,M3.5.0/23,M10.5.0/1"])
+    time.tzset()
+    try:
+        now = rng.randrange(1600000000, 1900000000)
+        if rng.random() < .7:   # near a change
+            while time.localtime(now).tm_isdst == time.localtime(now + 86400 * 2).tm_isdst:
+                now += 86400
+                if now > 2 * 10**9:
+                    return
+        a = time.localtime(now).tm_isdst
+        if a and any(not time.localtime(t).tm_isdst and time.localtime(t + 3600).tm_isdst for t in range(now, now + 86401, 600)):
+            return
+        r = lh_timed("MIDNIGHT", 0, 86400, False, at).computeRollover(now)
+        assert now - 3600 < r <= now + 90000
+        assert lh_end(time.localtime(r), at) or (lh_end(time.gmtime(r + time.localtime(r).tm_gmtoff - 3600), at) and time.localtime(r).tm_isdst and not time.localtime(r - 3600).tm_isdst)
+    finally:
+        if old is None:
+            del os.environ["TZ"]
+        else:
+            os.environ["TZ"] = old
+        time.tzset()
+
+
+def law_lh_delete(rng):
+    """DeleteLaw, with the names of a directory"""
+    with tempfile.TemporaryDirectory() as d:
+        when = rng.choice(["S", "M", "H", "D", "MIDNIGHT", "W3"])
+        h = logging.handlers.TimedRotatingFileHandler(os.path.join(d, "log"), when=when, backupCount=rng.randrange(6), delay=True)
+        dates = [time.gmtime(rng.randrange(10**9, 2 * 10**9)) for _ in range(rng.randrange(8))]
+        own = {time.strftime("log." + h.suffix, t): t for t in dates}
+        others = rng.sample(["log", "log.1", "log.txt", "log.2026", "logs.2026-01-01", "xlog.2026-01-01", "log-2026-01-01", "log.2026-01-01x", "log.2026-01-01_", "Log.2026-01-01", ".log.2026-01-01"], rng.randrange(6))
+        for n in [*own, *others]:
+            with open(os.path.join(d, n), "w"):
+                pass
+        # in the order of the dates
+        want = sorted(own, key=lambda n: time.strftime("%Y%m%d%H%M%S", own[n]))
+        kept = min(h.backupCount, len(want))
+        assert h.getFilesToDelete() == [os.path.join(d, n) for n in want[:len(want) - kept]]
+
+
+def law_lh_retry(rng):
+    """RetryLaw: the times of the attempts of SocketHandler"""
+    h = logging.handlers.SocketHandler("127.0.0.1", 9)
+    if rng.random() < .5:
+        h.retryStart = rng.randrange(0, 9)
+        h.retryMax = h.retryStart + rng.randrange(0, 60)
+        h.retryFactor = rng.randrange(1, 5)
+    now, up, tries = 0, False, []
+
+    def make(timeout=1):
+        tries.append(now)
+        if not up:
+            raise rng.choice([OSError, ConnectionRefusedError, TimeoutError])
+        return "sock"
+    h.makeSocket = make
+    k, nxt, count = 0, 0, 0
+    old = logging.handlers.time
+    logging.handlers.time = types.SimpleNamespace(time=lambda: now)
+    try:
+        for _ in range(rng.randrange(20)):
+            now += rng.choice([0, 1, 2, 5, 40, -1, max(0, nxt - now), max(0, nxt - now - 1)])
+            up = rng.random() < .2
+            h.createSocket()
+            if not (k and now < nxt):
+                count += 1
+                k, nxt = (0, 0) if up else (k + 1, now + min(h.retryStart * h.retryFactor ** k, h.retryMax))
+            assert len(tries) == count and h.retryTime == (nxt if k else None)
+    finally:
+        logging.handlers.time = old
+
+
+def law_lh_memory(rng):
+    """MemoryLaw"""
+    cap, level = rng.choice([-1, 0, 1, 2, 5, 9]), rng.choice([0, 20, 40, 60])
+    t = LhText()
+    h = logging.handlers.MemoryHandler(cap, flushLevel=level, target=t)
+    rs = [lh_record(i, rng.choice([10, 20, 30, 40, 50])) for i in range(rng.randrange(20))]
+    for i, r in enumerate(rs):
+        h.emit(r)
+        assert t.given + h.buffer == rs[:i + 1] and (not h.buffer or len(h.buffer) < cap) and all(x.levelno < level for x in h.buffer)
+    h.close()
+    assert t.given == rs and h.buffer == [] and h.target is None and not h.lock._is_owned()
+
+
+def law_lh_stop(rng):
+    """StopLaw, with a real thread"""
+    kind = rng.choice([queue.Queue, queue.SimpleQueue])
+    q, respect = kind(), rng.random() < .5
+    hs = [LhText() for _ in range(rng.randrange(4))]
+    for h in hs:
+        h.setLevel(rng.choice([0, 20, 30, 50]))
+    ls = logging.handlers.QueueListener(q, *hs, respect_handler_level=respect)
+    rs = [lh_record(i, rng.choice([10, 20, 30, 50])) for i in range(rng.randrange(12))]
+    cut = rng.randrange(len(rs) + 1)
+    for r in rs[:cut]:
+        q.put(r)
+    ls.start()
+    t = ls._thread
+    for r in rs[cut:]:
+        q.put(r)
+    ls.stop()
+    assert not t.is_alive() and ls._thread is None and q.empty()
+    assert all(h.given == [r for r in rs if not respect or r.levelno >= h.level] for h in hs)
+    if kind is queue.Queue:
+        assert q.unfinished_tasks == 0
+
+
+LAWS = {"lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),
+        "lg-tree": (law_lg_tree, 1), "lg-cache": (law_lg_cache, 1), "lg-reach": (law_lg_reach, 1), "lg-locks": (law_lg_locks, 1), "lg-subtree": (law_lg_subtree, 1), "lg-last-record": (law_lg_last_record, 1), "lg-level-names": (law_lg_level_names, 1),
         "lg-dollar-valid": (law_lg_dollar_valid, 1), "lg-percent-valid": (law_lg_percent_valid, 1),
         "op-grammar": (law_op_grammar, 1), "op-abbrev": (law_op_abbrev, 1), "op-write": (law_op_write, 1), "pl-mkdir": (law_mkdir, .5), "pl-text": (law_pl_text, 1), "pl-posix": (law_pl_posix, 1), "pl-uri": (law_pl_uri, 1), "pl-order": (law_pl_order, 1), "pl-relative": (law_pl_relative, 1), "pl-walk": (law_pl_walk, 1), "pl-join": (law_pl_join, 1), "pl-run": (law_pl_run, 1), "sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
         "cm-columnize": (law_columnize, 1), "za-first-line": (law_shebang, 1), "tb-limit": (law_limit, 1), "tb-repeated-lines": (law_repeat, 1), "tb-widths": (law_carets, 1), "fc-phase1": (law_common, 1), "fc-files": (law_cmp, .2), "ws": (law_weakset, 1), "tf-rollover": (law_rollover, 1), "tf-tries": (law_tries, 1)}
