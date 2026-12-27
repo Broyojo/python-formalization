@@ -6,7 +6,7 @@ namespace PyLean.TextLibs.Cm
 
 open PyLean PyLean.CoreLibs.Cli PyLean.TextLibs.Tb
 
-macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
+local macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
 
 /-- The steps so far, with what they get -/
 abbrev L := List (String × T)

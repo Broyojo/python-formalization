@@ -7,7 +7,7 @@ namespace PyLean.TextLibs.Lc
 open PyLean PyLean.CoreLibs.Cli PyLean.TextLibs.Tb
 open PyLean.TextLibs.Wv (lift)
 
-macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
+local macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
 
 /-! ### On texts -/
 

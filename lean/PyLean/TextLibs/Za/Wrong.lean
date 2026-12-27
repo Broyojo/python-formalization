@@ -6,7 +6,7 @@ namespace PyLean.TextLibs.Za
 
 open PyLean PyLean.CoreLibs.Cli PyLean.TextLibs.Tb
 
-macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
+local macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
 
 abbrev L := List (String × T)
 /-- A step that writes to the log, and raises if its name is in `fail` -/

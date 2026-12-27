@@ -7,7 +7,7 @@ namespace PyLean.TextLibs.Wv.Tp
 open PyLean PyLean.CoreLibs.Cli PyLean.TextLibs.Tb
 
 /-- `f` is refuted by what it does with `a` in the state `s`. -/
-macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
+local macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
 
 def F : Fl St := file false
 def os : Item := { e := some (.named "OSError" "x") }

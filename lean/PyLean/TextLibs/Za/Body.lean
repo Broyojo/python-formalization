@@ -116,7 +116,7 @@ def zipErr (s : String) : PyExc := .named "ZipAppError" s
 /-- `all(part.isidentifier() for part in s.split('.'))` -/
 def dottedOk (s : T) : Bool := (split 46 s).all W.isIdent
 def mainText (mod fn : T) : T := cs "# -*- coding: utf-8 -*-\nimport " ++ mod ++ cs "\n" ++ mod ++ cs "." ++ fn ++ cs "()\n"
-/-- The text of `__main__.py`, :120-128 -/
+/-- The text of `__main__.py`, :120-127 -/
 def mainPy (main : T) : Py T :=
   match cut 58 main with
   | some (mod, fn) => if dottedOk W mod = true ∧ dottedOk W fn = true then .ok (mainText mod fn) else .error (zipErr ("Invalid entry point: " ++ String.ofList (main.map Char.ofNat)))
