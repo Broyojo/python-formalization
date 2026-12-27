@@ -286,7 +286,7 @@ def gen(rng):
     c = {"mod": "pygrammar", "fn": "sup." + fn, "st": st, "args": a}
     # An error reported while cur < line_start decodes a negative length: only a script that splits a word over two lines gets there.
     r = run_tok(c)["ok"]
-    return None if isinstance(r, list) and r[1][-2] and r[1][-2][0] == "MemoryError" else c
+    return None if fn not in iters.FNS and isinstance(r, list) and r[1][-2] and r[1][-2][0] == "MemoryError" else c
 
 
 ONLY = ["containsNull", "nextc", "backup", "lookahead", "verifyEnd", "verifyIdentifier", "decimalTail", "continuationLine", "syntaxerror",

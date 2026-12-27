@@ -18,10 +18,20 @@ numbers. Else, for a token from `a` to `b`:
   characters of the token; else it is the number of characters of the last line of the token before `b`, and the difference grows by the
   bytes less the characters there. For `b` before `tok->line_start` the end and the difference stay.
 An exception from counting stays set. Both line numbers are kept.
-`line_start` is not after the token, and a token has both pointers or neither (`Parser/lexer/state.c:119`). -/
+A token that starts before `line_start` leaves the column and what is known of its start: with an end before `tok->line_start` nothing is
+counted, and with an end on another line the end is counted as above. A token on one line that starts before `line_start` and ends at
+`tok->line_start` or after makes the C code read before the line, and is left out; one with a single pointer does not occur
+(`Parser/lexer/state.c:119`). -/
 def ColIs (f : ColFn) : Prop := ∀ it p line ch l el c0 e0,
   f it none none p line ch l el c0 e0 = (c0, e0, { it with lastLineno := l, lastEndLineno := el }) ∧
-  ∀ a b, p ≤ a →
+  ∀ a b,
+    (a < p → b < it.tok.lineStart →
+      f it (some a) (some b) p line ch l el c0 e0 = (c0, e0, { it with lastLineno := l, lastEndLineno := el })) ∧
+    (a < p → it.tok.lineStart ≤ b → l ≠ el →
+      let last := b - it.tok.lineStart
+      let e := offsetRaw (cstr (it.tok.from it.tok.lineStart)) last
+      f it (some a) (some b) p line ch l el c0 e0 = (c0, e, { it with diff := it.diff + (last - e), lastLineno := l, lastEndLineno := el })) ∧
+    (p ≤ a →
     let first := if ch then offsetLine line 0 (a - p) else ((a - p : Nat) - it.diff, none)
     let d : Int := if ch then (a - p : Nat) - first.1 else it.diff
     let last := b - it.tok.lineStart
@@ -31,11 +41,18 @@ def ColIs (f : ColFn) : Prop := ∀ it p line ch l el c0 e0,
     (it.tok.lineStart ≤ b → f it (some a) (some b) p line ch l el c0 e0 =
       (first.1, if l = el then first.1 + second.1 else second.1,
         { it with tok := { it.tok with err := second.2.or (first.2.or it.tok.err) }
-                  diff := d + ((if l = el then (b : Int) - a else last) - second.1), lastLineno := l, lastEndLineno := el }))
+                  diff := d + ((if l = el then (b : Int) - a else last) - second.1), lastLineno := l, lastEndLineno := el })))
 
 theorem col_is : ColIs colOffsets := by
   intro it p line ch l el c0 e0
-  refine ⟨rfl, fun a b hp => ?_⟩
+  refine ⟨rfl, fun a b => ⟨fun hp hb => ?_, fun hp hb hl => ?_, fun hp => ?_⟩⟩
+  · have hp' : ¬ a ≥ p := by omega
+    have hb' : ¬ b ≥ it.tok.lineStart := by omega
+    simp only [colOffsets, ite_eq_right hp', ite_eq_right hb']
+  · have hp' : ¬ a ≥ p := by omega
+    intro last e
+    simp only [colOffsets, ite_eq_right hp', ge_iff_le, hb, ite_true, hl, ite_false]
+    rfl
   intro first d last second
   refine ⟨fun hb => ?_, fun hb => ?_⟩
   · have hb' : ¬ b ≥ it.tok.lineStart := by omega
@@ -98,7 +115,7 @@ theorem characters : Characters colOffsets := by
   subst hp
   have hm : width cs i ≤ width cs j := by
     have := width_add cs i (j - i) (by omega); rw [show i + (j - i) = j by omega] at this; omega
-  have h := ((col_is it it.tok.lineStart cs ch l l c0 e0).2 (it.tok.lineStart + width cs i) (it.tok.lineStart + width cs j) (by omega)).2 (by omega)
+  have h := ((col_is it it.tok.lineStart cs ch l l c0 e0).2 (it.tok.lineStart + width cs i) (it.tok.lineStart + width cs j)).2.2 (by omega) |>.2 (by omega)
   have o1 : offsetLine cs 0 (width cs i) = ((i : Int), none) := by
     have := (offsetLine_is cs hc (width cs i) (width_le cs i (by omega))).1 0 (by omega)
     rw [width_zero, List.drop_zero, Nat.sub_zero, startsBefore_width cs i (by omega)] at this; exact this
@@ -138,18 +155,25 @@ def colForget : ColFn := fun it start stop p line ch l el c0 e0 =>
   (r.1, r.2.1, { r.2.2 with diff := 0 })
 /-- Wrong: the end of a token of many lines counts from its start. -/
 def colFlat : ColFn := fun it start stop p line ch l _ c0 e0 => colOffsets it start stop p line ch l l c0 e0
+/-- Wrong: a token that starts before `line_start` gets a column too, without the check of :212. -/
+def colAny : ColFn := fun it start stop p line ch l el c0 e0 =>
+  let r := colOffsets it start stop p line ch l el c0 e0
+  match start with
+  | some a => if a < p then ((a : Int) - p - it.diff, r.2) else r
+  | none => r
 /-- Wrong: a kept line counts as new. -/
 def colNew : ColFn := fun it start stop p line _ l el c0 e0 => colOffsets it start stop p line true l el c0 e0
 
 def ColLaw : Prop :=
   ColIs colOffsets ∧
-  (∀ g, ColIs g → ∀ it start stop p line ch l el c0 e0, (start = none ↔ stop = none) → (∀ a, start = some a → p ≤ a) →
+  (∀ g, ColIs g → ∀ it start stop p line ch l el c0 e0, (start = none ↔ stop = none) →
+    (∀ a b, start = some a → stop = some b → p ≤ a ∨ b < it.tok.lineStart ∨ l ≠ el) →
     g it start stop p line ch l el c0 e0 = colOffsets it start stop p line ch l el c0 e0) ∧
-  Characters colOffsets ∧ ¬ ColIs colBytes ∧ ¬ ColIs colForget ∧ ¬ ColIs colFlat ∧ ¬ ColIs colNew ∧ ¬ Characters colBytes ∧ ¬ Characters colForget
+  Characters colOffsets ∧ ¬ ColIs colBytes ∧ ¬ ColIs colForget ∧ ¬ ColIs colFlat ∧ ¬ ColIs colNew ∧ ¬ ColIs colAny ∧ ¬ Characters colBytes ∧ ¬ Characters colForget
 
 theorem colLaw_proven : ColLaw := by
   refine ⟨col_is, fun g h it start stop p line ch l el c0 e0 hn hp => ?_, characters, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_,
-    fun h => ?_, fun h => ?_⟩
+    fun h => ?_, fun h => ?_, fun h => ?_⟩
   · have a := h it p line ch l el c0 e0
     have b := col_is it p line ch l el c0 e0
     cases start with
@@ -157,18 +181,27 @@ theorem colLaw_proven : ColLaw := by
     | some x => cases stop with
       | none => exact absurd (hn.2 rfl) (by simp)
       | some y =>
-        have a := a.2 x y (hp x rfl)
-        have b := b.2 x y (hp x rfl)
+        have a := a.2 x y
+        have b := b.2 x y
+        by_cases hx : x < p
+        · by_cases hb : y < it.tok.lineStart
+          · exact (a.1 hx hb).trans (b.1 hx hb).symm
+          · have hl : l ≠ el := (hp x y rfl rfl).resolve_left (by omega) |>.resolve_left hb
+            exact (a.2.1 hx (Nat.le_of_not_lt hb) hl).trans (b.2.1 hx (Nat.le_of_not_lt hb) hl).symm
+        have a := a.2.2 (Nat.le_of_not_lt hx)
+        have b := b.2.2 (Nat.le_of_not_lt hx)
         by_cases hb : y < it.tok.lineStart
         · exact (a.1 hb).trans (b.1 hb).symm
         · exact (a.2 (Nat.le_of_not_lt hb)).trans (b.2 (Nat.le_of_not_lt hb)).symm
-  · have h := ((h {} 0 [233] true 1 1 0 0).2 0 2 (by decide)).2 (by decide)
+  · have h := ((h {} 0 [233] true 1 1 0 0).2 0 2).2.2 (by decide) |>.2 (by decide)
     exact absurd (congrArg (·.2.1) h) (by decide)
-  · have h := ((h {} 0 [233] true 1 1 0 0).2 0 2 (by decide)).2 (by decide)
+  · have h := ((h {} 0 [233] true 1 1 0 0).2 0 2).2.2 (by decide) |>.2 (by decide)
     exact absurd (congrArg (·.2.2.diff) h) (by decide)
-  · have h := ((h { tok := { mem := [97, 97, 10, 97], lineStart := 3 } } 0 [97, 97, 97] true 1 2 0 0).2 2 4 (by decide)).2 (by decide)
+  · have h := ((h { tok := { mem := [97, 97, 10, 97], lineStart := 3 } } 0 [97, 97, 97] true 1 2 0 0).2 2 4).2.2 (by decide) |>.2 (by decide)
     exact absurd (congrArg (·.2.1) h) (by decide)
-  · have h := ((h { diff := 1 } 0 [97, 97] false 1 1 0 0).2 1 1 (by decide)).2 (by decide)
+  · have h := ((h { diff := 1 } 0 [97, 97] false 1 1 0 0).2 1 1).2.2 (by decide) |>.2 (by decide)
+    exact absurd (congrArg (·.1) h) (by decide)
+  · have h := ((h { tok := { lineStart := 2 } } 2 [97] false 1 1 5 5).2 0 1).1 (by decide) (by decide)
     exact absurd (congrArg (·.1) h) (by decide)
   · have h := h {} 0 [233] true 1 0 0 0 1 (by simp [Scalar, isSurrogate]) (by decide) (by decide) rfl (by simp)
     exact absurd (congrArg (·.2.1) h) (by decide)

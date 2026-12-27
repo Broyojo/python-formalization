@@ -107,6 +107,10 @@ def gen(rng, fn, st):
         if rng.random() < .1:
             st["done"], st["inp"] = 11, 0
             st["buf"] = rng.randint(0, 1)
+        elif rng.random() < .2:   # what _PyTokenizer_error_ret leaves
+            st.update(null=True, buf=0, cur=0, inp=0, mem=[], start=None, lineStart=0, multiLineStart=0)
+        elif rng.random() < .05:
+            st["buf"] = st["inp"]
         if fn == "iterNext" and rng.random() < .3:
             a["exc"] = exc("KeyError" if rng.random() < .5 else "ValueError")
         return a
@@ -124,6 +128,10 @@ def gen(rng, fn, st):
         else:
             a["start"] = rng.randint(p, start)
             a["stop"] = rng.randint(max(a["start"], st["lineStart"]) if rng.random() < .8 else a["start"], max(stop, a["start"]))
+        if rng.random() < .15 and st["lineStart"]:   # a token before line_start
+            a["p"] = st["lineStart"]
+            a["start"] = rng.randint(0, a["p"] - 1)
+            a["stop"] = rng.randint(a["start"], a["p"] - 1 if a["l"] == a["el"] or rng.random() < .5 else st["inp"])
         if rng.random() < .1:
             a["start"] = a["stop"] = None
         return a
@@ -140,7 +148,7 @@ def gen(rng, fn, st):
         a["exc"] = exc("ValueError")
     elif rng.random() < .2 or a["type"] in (0, 6):   # the tokens at the end have no text
         a["start"] = a["stop"] = None
-    elif rng.random() < .05:
+    elif a["type"] != 4 and rng.random() < .05:
         a["stop"] = rng.randint(start, stop)
     return a
 

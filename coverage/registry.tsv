@@ -5052,6 +5052,7 @@ pygrammar-unparse-vis-match-value	proven	Lib/_ast_unparse.py	Unparser.visit_Matc
 pygrammar-unparse-vis-match-mapping	proven	Lib/_ast_unparse.py	Unparser.visit_MatchMapping
 pygrammar-unparse-vis-match-class	proven	Lib/_ast_unparse.py	Unparser.visit_MatchClass
 pygrammar-unparse-vis-match-as	proven	Lib/_ast_unparse.py	Unparser.visit_MatchAs,Unparser.visit_MatchOr
+pygrammar-unparse-cvis-append	proven	Python/ast_unparse.c	append_char,append_charp
 pygrammar-unparse-cvis-repr	proven	Python/ast_unparse.c	append_repr
 pygrammar-unparse-cvis-boolop	proven	Python/ast_unparse.c	append_ast_boolop
 pygrammar-unparse-cvis-binop	proven	Python/ast_unparse.c	append_ast_binop

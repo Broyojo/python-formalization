@@ -24,6 +24,7 @@ def handler : Handler := fun fn j =>
       return encPy toJson (exprAsUnicode (Check.astSize t) t)
   else if fn == "unpvis" then some (Vis.runVis j)
   else if fn == "unpcvis" then some (CVis.runCVis j)
+  else if fn == "unpappend" then some (CVis.runAppend j)
   else if fn.startsWith "unpany." then some (Any.runAny fn j)
   else none
 

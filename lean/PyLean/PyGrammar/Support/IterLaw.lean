@@ -86,10 +86,11 @@ abbrev ErrFn := ProgramText → Iter → Int × Iter
 - `E_EOF`: -1 and `SyntaxError` `unexpected EOF in multi-line statement` on this line, at the number of bytes in the buffer, as a C `int`;
   its text is that of the file with this name, if there is one, and its end is on the same line without a column;
 - `E_INTR`: -1 and `KeyboardInterrupt`; `E_NOMEM`: -1 and `MemoryError`;
+- anything else with an empty buffer, as an error of `readline` or of the codec leaves it: -1 and `MemoryError`;
 - anything else: the class and text of the table, else `SyntaxError` `unknown tokenization error`, with this line number, the text of the
   buffer without the last newline, decoded with `replace`, and the column after it in characters, the newline counted; no end. This gives
   0, although an exception is set, and only the exception is changed. If the column cannot be found, -1 and that exception.
-The buffer then holds at least a newline (the `assert` in the source). -/
+The last byte is taken off whatever it is; it is a newline (the `assert` in the source). -/
 def ErrIs (f : ErrFn) : Prop := ∀ prog it,
   let t := it.tok
   let set (e : Exn) : Iter := { it with tok := { t with err := some e } }
@@ -102,7 +103,8 @@ def ErrIs (f : ErrFn) : Prop := ∀ prog it,
         if t.lineno < 0 then none else some t.lineno, none⟩)))) ∧
     (t.done = 12 → f prog it = (-1, set (excOf "KeyboardInterrupt" "" none))) ∧
     (t.done = 15 → f prog it = (-1, set noMemory)) ∧
-    (t.done ∉ [11, 12, 15] → t.buf < t.inp → t.at (t.inp - 1) = 10 → ∀ cls msg,
+    (t.done ∉ [11, 12, 15] → t.inp ≤ t.buf → f prog it = (-1, set noMemory)) ∧
+    (t.done ∉ [11, 12, 15] → t.buf < t.inp → ∀ cls msg,
       (t.done, cls, msg) ∈ errorTable ∨ ((∀ x ∈ errorTable, x.1 ≠ t.done) ∧ cls = "SyntaxError" ∧ msg = "unknown tokenization error") →
       let line := utf8Decode (t.bytes t.buf (t.inp - t.buf - 1))
       let col := offsetStr line (t.inp - t.buf)
@@ -111,7 +113,7 @@ def ErrIs (f : ErrFn) : Prop := ∀ prog it,
 
 theorem err_is : ErrIs tokenizerError := by
   intro prog it t set
-  refine ⟨fun h => ?_, fun h => ⟨fun hd => ?_, fun hd => ?_, fun hd => ?_, fun hd hb hn cls msg hc => ?_⟩⟩
+  refine ⟨fun h => ?_, fun h => ⟨fun hd => ?_, fun hd => ?_, fun hd => ?_, fun hd hb => ?_, fun hd hb cls msg hc => ?_⟩⟩
   · have : it.tok.err.isSome = true := by cases he : it.tok.err with | none => exact absurd he h | some _ => rfl
     simp only [tokenizerError, this, ite_true]
   all_goals
@@ -140,7 +142,14 @@ theorem err_is : ErrIs tokenizerError := by
     simp only [tokenizerError, he, eq_true hd, Bool.false_eq_true, ite_false, ite_true, eq_false (show ¬ it.tok.done = 13 by omega), eq_false (show ¬ it.tok.done = 11 by omega),
       eq_false (show ¬ it.tok.done = 21 by omega), eq_false (show ¬ it.tok.done = 12 by omega)]
     rfl
+  · simp only [t, List.mem_cons, List.not_mem_nil, or_false, not_or] at hd hb
+    obtain ⟨d1, d2, d3⟩ := hd
+    simp only [tokenizerError, he, eq_false d1, eq_false d2, eq_false d3, eq_true (show (it.tok.inp : Int) - it.tok.buf - 1 < 0 by omega),
+      Bool.false_eq_true, ite_false, ite_true, ite_self]
+    rfl
   · intro line col
+    simp only [t] at hb
+    have hs : ¬ (it.tok.inp : Int) - it.tok.buf - 1 < 0 := by omega
     simp only [t, List.mem_cons, List.not_mem_nil, or_false, not_or] at hd
     obtain ⟨d1, d2, d3⟩ := hd
     have s1 : ((it.tok.inp : Int) - it.tok.buf - 1).toNat = it.tok.inp - it.tok.buf - 1 := by omega
@@ -150,14 +159,14 @@ theorem err_is : ErrIs tokenizerError := by
       rcases hc with hc | ⟨hc, rfl, rfl⟩
       · simp only [errorTable, List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq, t] at hc
         rcases hc with ⟨k, rfl, rfl⟩ | ⟨k, rfl, rfl⟩ | ⟨k, rfl, rfl⟩ | ⟨k, rfl, rfl⟩ | ⟨k, rfl, rfl⟩ <;>
-          (simp only [tokenizerError, he, Bool.false_eq_true, ite_false, s1, s2]
+          (simp only [tokenizerError, he, eq_false hs, Bool.false_eq_true, ite_false, s1, s2]
            repeat first | rw [ite_eq_right (show ¬ it.tok.done = _ by omega)] | rw [ite_eq_left k])
       · have k13 : ¬ it.tok.done = 13 := fun k => hc _ (.head _) k.symm
         have k18 : ¬ it.tok.done = 18 := fun k => hc _ (.tail _ (.head _)) k.symm
         have k20 : ¬ it.tok.done = 20 := fun k => hc _ (.tail _ (.tail _ (.head _))) k.symm
         have k21 : ¬ it.tok.done = 21 := fun k => hc _ (.tail _ (.tail _ (.tail _ (.head _)))) k.symm
         have k25 : ¬ it.tok.done = 25 := fun k => hc _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))) k.symm
-        simp only [tokenizerError, he, d1, d2, d3, k13, k18, k20, k21, k25, Bool.false_eq_true, ite_false, s1, s2]; rfl
+        simp only [tokenizerError, he, hs, d1, d2, d3, k13, k18, k20, k21, k25, Bool.false_eq_true, ite_false, s1, s2]; rfl
     exact ⟨fun k => by rw [key, ite_eq_right k], fun k => by rw [key, ite_eq_left k]⟩
 
 /-- Wrong: every error of the indentation is an `IndentationError`. -/
@@ -169,6 +178,12 @@ def errBytes : ErrFn := fun prog it =>
   let r := tokenizerError prog it
   (r.1, { r.2 with tok := { r.2.tok with err := r.2.tok.err.map fun e =>
     { e with loc := e.loc.map fun l => { l with col := some ((it.tok.inp : Int) - it.tok.buf) } } } })
+/-- Wrong: an empty buffer is an empty line. -/
+def errEmpty : ErrFn := fun prog it =>
+  if it.tok.inp ≤ it.tok.buf then
+    let r := tokenizerError prog { it with tok := { it.tok with mem := [10], buf := 0, inp := 1 } }
+    (r.1, { it with tok := { it.tok with err := r.2.tok.err } })
+  else tokenizerError prog it
 /-- Wrong: the newline is part of the text. -/
 def errNl : ErrFn := fun prog it =>
   let r := tokenizerError prog it
@@ -177,12 +192,11 @@ def errNl : ErrFn := fun prog it =>
 
 def ErrLaw : Prop :=
   ErrIs tokenizerError ∧
-  (∀ g, ErrIs g → ∀ prog it, (it.tok.err = none → it.tok.done ∉ [11, 12, 15] → it.tok.buf < it.tok.inp ∧ it.tok.at (it.tok.inp - 1) = 10) →
-    g prog it = tokenizerError prog it) ∧
-  ¬ ErrIs errTab ∧ ¬ ErrIs errLose ∧ ¬ ErrIs errBytes ∧ ¬ ErrIs errNl
+  (∀ g, ErrIs g → g = tokenizerError) ∧
+  ¬ ErrIs errTab ∧ ¬ ErrIs errLose ∧ ¬ ErrIs errBytes ∧ ¬ ErrIs errNl ∧ ¬ ErrIs errEmpty
 
 theorem errLaw_proven : ErrLaw := by
-  refine ⟨err_is, fun g h prog it hb => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  refine ⟨err_is, fun g h => funext fun prog => funext fun it => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
   · have a := h prog it
     have b := err_is prog it
     by_cases he : it.tok.err = none
@@ -195,7 +209,8 @@ theorem errLaw_proven : ErrLaw := by
         · by_cases h3 : it.tok.done = 15
           · exact (a.2.2.1 h3).trans (b.2.2.1 h3).symm
           · have hd : it.tok.done ∉ [11, 12, 15] := by simp [h1, h2, h3]
-            obtain ⟨hb, hn⟩ := hb he hd
+            by_cases hb : it.tok.buf < it.tok.inp
+            case neg => exact (a.2.2.2.1 hd (Nat.le_of_not_lt hb)).trans (b.2.2.2.1 hd (Nat.le_of_not_lt hb)).symm
             have hx : ∃ cls msg, (it.tok.done, cls, msg) ∈ errorTable ∨
                 ((∀ x ∈ errorTable, x.1 ≠ it.tok.done) ∧ cls = "SyntaxError" ∧ msg = "unknown tokenization error") := by
               by_cases k : ∃ x ∈ errorTable, x.1 = it.tok.done
@@ -203,23 +218,25 @@ theorem errLaw_proven : ErrLaw := by
                 exact ⟨c, m, .inl (by rw [← hd]; exact hx)⟩
               · exact ⟨_, _, .inr ⟨fun x hx hd => k ⟨x, hx, hd⟩, rfl, rfl⟩⟩
             obtain ⟨cls, msg, hx⟩ := hx
-            have a := a.2.2.2 hd hb hn cls msg hx
-            have b := b.2.2.2 hd hb hn cls msg hx
+            have a := a.2.2.2.2 hd hb cls msg hx
+            have b := b.2.2.2.2 hd hb cls msg hx
             by_cases hc : (offsetStr (utf8Decode (it.tok.bytes it.tok.buf (it.tok.inp - it.tok.buf - 1))) (it.tok.inp - it.tok.buf)).1 = -1
             · exact (a.2 hc).trans (b.2 hc).symm
             · exact (a.1 hc).trans (b.1 hc).symm
     · exact (a.1 he).trans (b.1 he).symm
-  · have h := ((h (fun _ _ => none) { tok := { mem := [10], inp := 1, done := 18 } }).2 rfl).2.2.2 (by decide) (by decide) (by decide) _ _
+  · have h := ((h (fun _ _ => none) { tok := { mem := [10], inp := 1, done := 18 } }).2 rfl).2.2.2.2 (by decide) (by decide) _ _
       (.inl (.tail _ (.head _)))
     exact absurd (congrArg (fun r => r.2.tok.err.map (·.msg)) (h.1 (by decide))) (by decide)
   · have h := (h (fun _ _ => none) { tok := { done := 12, err := some noMemory } }).1 (by decide)
     exact absurd (congrArg (fun r => r.2.tok.err) h) (by decide)
-  · have h := ((h (fun _ _ => none) { tok := { mem := [195, 169, 10], inp := 3, done := 13 } }).2 rfl).2.2.2 (by decide) (by decide) (by decide) _ _
+  · have h := ((h (fun _ _ => none) { tok := { mem := [195, 169, 10], inp := 3, done := 13 } }).2 rfl).2.2.2.2 (by decide) (by decide) _ _
       (.inl (.head _))
     exact absurd (congrArg (fun r => r.2.tok.err.map fun e => e.loc.map (·.col)) (h.1 (by decide))) (by decide)
-  · have h := ((h (fun _ _ => none) { tok := { mem := [97, 10], inp := 2, done := 13 } }).2 rfl).2.2.2 (by decide) (by decide) (by decide) _ _
+  · have h := ((h (fun _ _ => none) { tok := { mem := [97, 10], inp := 2, done := 13 } }).2 rfl).2.2.2.2 (by decide) (by decide) _ _
       (.inl (.head _))
     exact absurd (congrArg (fun r => r.2.tok.err.map fun e => e.loc.map (·.text)) (h.1 (by decide))) (by decide)
+  · have h := ((h (fun _ _ => none) { tok := { done := 22 } }).2 rfl).2.2.2.1 (by decide) (by decide)
+    exact absurd (congrArg (·.1) h) (by decide)
 
 /-! ### `_get_current_line` -/
 

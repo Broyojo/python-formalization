@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.PyGrammar.Unparse.CVis.Tree
+import PyLean.PyGrammar.Unparse.CVis.Append
 
 /-! Registry entries for Python/ast_unparse.c. -/
 
@@ -163,6 +164,11 @@ theorem asUnicodeRow_proven : AsUnicodeRow :=
 def cScope : String := "Unparse/CVis/. The nodes are the C structs of any tree, for any type of expressions and objects; repr, PyUnicode_Replace, the writer and the calls for the children are any functions of the state, each of which can fail with any exception. What is written is given as the list of calls (the actions) with their arguments; run does them in order, and the first that fails ends the function with its exception. The statement is an equation, or an equivalence, with the body, so it leaves one function. Not in the model: the size of a writer, reference counts and the C stack. Difftest difftest/pygrammar_unparse_vis.py --part c: annotations compiled under from __future__ import annotations, parsed and mutated; a tree that the validator or the symbol table refuses is left out. No statement here relates the C code to ast.unparse."
 
 def cEntries : List Entry := [
+  { id := "pygrammar-unparse-cvis-append", pyFile := "Python/ast_unparse.c", pyFns := ["append_char", "append_charp"]
+    statement := "append_char(writer, ch), for every writer and number: for ch up to 0x10FFFF, surrogates too, the character is written and 0 returned; else nothing is written, ValueError 'character must be in range(0x110000)' is set and -1 returned. append_charp(writer, charp), for every C string: the bytes before the first NUL are decoded as strict UTF-8, that is written and 0 returned; if they are not UTF-8, nothing is written, the UnicodeDecodeError is set and -1 returned. The two agree: the encoding of any characters but NUL and surrogates leaves the writer, its kind too, that append_char leaves for each of them in turn."
+    source := "Python/ast_unparse.c:32-41", status := .proven
+    prop := ``AppendRow, thm := some ``appendRow_proven
+    notes := "Unparse/CVis/Append.lean, over the writer of unicodeobj-writer-text; these are the actions chr and text of the other entries. Unique up to the kind of the writer. Refuted: the low byte only, a number out of range replaced, 1 returned, each byte as a character, the NUL written, bad UTF-8 dropped in silence. Limit: allocation succeeds. ast_unparse.c calls them only with ASCII constants. Difftest difftest/pygrammar_append_diff.py, which calls the C functions." },
   { id := "pygrammar-unparse-cvis-repr", pyFile := "Python/ast_unparse.c", pyFns := ["append_repr"]
     statement := "append_repr(writer, obj): repr(obj) is written, and for an exact float that is infinite and for an exact complex with 1e309 for each 'inf' of it. A NaN stays 'nan', also in a complex, and an instance of a subclass keeps its 'inf'. An exception of repr or of the replacement goes out with nothing written."
     source := "Python/ast_unparse.c:87-114", status := .proven

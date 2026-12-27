@@ -1,4 +1,5 @@
 import PyLean.PyGrammar.Unparse.CVis.Tree
+import PyLean.PyGrammar.Unparse.CVis.Append
 import PyLean.PyGrammar.Unparse.Vis.Diff
 
 /-! The case `unpcvis` of difftest/pygrammar_unparse_vis.py: an expression through `_PyAST_ExprAsUnicode`, as `compile` calls it for
@@ -18,5 +19,21 @@ def runCVis (j : Json) : Except String Json := do
     | .error (.py e) => exc e.className e.message
     | _ => Json.mkObj [("outside", .bool true)]
   return Json.mkObj [("ok", Json.mkObj [("out", o)])]
+
+/-- The case `unpappend` of difftest/pygrammar_append_diff.py: calls of `append_char` (a number) and `append_charp` (a list of bytes) in
+turn on one writer. Each gives the `int` and the exception; then the text. -/
+def runAppend (j : Json) : Except String Json := do
+  let ops ← (← Diff.field j "ops").getArr?
+  let mut w : UnicodeObj.UWriter := {}
+  let mut out : Array Json := #[]
+  for o in ops do
+    let r ← match o with
+      | .arr _ => do pure (appendCharp w ((← fromJson? o : List Nat) ++ [0]))
+      | o => do pure (appendChar w (← fromJson? o))
+    w := r.1
+    out := out.push (.arr #[toJson r.2.1, match r.2.2 with
+      | none => .null
+      | some e => .arr #[toJson e.className, toJson e.message]])
+  return Json.mkObj [("ok", .arr #[toJson w.text, .arr out])]
 
 end PyLean.PyGrammar.Unparse.CVis

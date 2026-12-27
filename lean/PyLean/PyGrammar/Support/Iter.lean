@@ -187,12 +187,14 @@ def excOf (c : String) (msg : String) (loc : Option Loc) : Exn :=
     | "KeyboardInterrupt" => ["KeyboardInterrupt"]
     | c => [c, "Exception"]) ++ ["BaseException", "object"], msg, loc⟩
 
-/-- `_tokenizer_error`, `Python/Python-tokenize.c:89-182`. -/
+/-- `_tokenizer_error`, `Python/Python-tokenize.c:89-182`. `PyUnicode_DecodeUTF8` refuses the size -1 of an empty buffer with `MemoryError`
+(`Objects/unicodeobject.c:5331-5334`). -/
 def tokenizerError (prog : ProgramText) (it : Iter) : Int × Iter :=
   let t := it.tok
   let set (e : Exn) : Iter := { it with tok := { t with err := some e } }
   let size : Int := (t.inp : Int) - t.buf
   let report (cls msg : String) : Int × Iter :=
+    if size - 1 < 0 then (-1, set noMemory) else
     let line := utf8Decode (t.bytes t.buf (size - 1).toNat)
     let offset := offsetStr line size.toNat
     if offset.1 = -1 then (-1, { it with tok := { t with err := offset.2 } })

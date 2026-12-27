@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Python/ast_unparse.c	32	35	append_char	append_char(PyUnicodeWriter *writer, Py_UCS4 ch)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
-Python/ast_unparse.c	38	41	append_charp	append_charp(PyUnicodeWriter *writer, const char *charp)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
+Python/ast_unparse.c	32	35	append_char	append_char(PyUnicodeWriter *writer, Py_UCS4 ch)	todo		awaiting re-review: pygrammar-unparse-cvis-append
+Python/ast_unparse.c	38	41	append_charp	append_charp(PyUnicodeWriter *writer, const char *charp)	todo		awaiting re-review: pygrammar-unparse-cvis-append
 Python/ast_unparse.c	87	114	append_repr	append_repr(PyUnicodeWriter *writer, PyObject *obj)	modelled	pygrammar-unparse-cvis-repr	
 Python/ast_unparse.c	140	159	append_ast_boolop	append_ast_boolop(PyUnicodeWriter *writer, expr_ty e, int level)	modelled	pygrammar-unparse-cvis-boolop	
 Python/ast_unparse.c	162	194	append_ast_binop	append_ast_binop(PyUnicodeWriter *writer, expr_ty e, int level)	modelled	pygrammar-unparse-cvis-binop	
