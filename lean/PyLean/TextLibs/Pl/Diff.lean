@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Sh.Diff
 import PyLean.TextLibs.Pl.Tape
+import PyLean.TextLibs.Pl.WinLaws
 
 /-! `pl.*` difftest cases, see difftest/textlibs_pathlib.py -/
 
@@ -147,5 +148,17 @@ def tableIn (W : World St V) (fn : String) (a : List V) : Option (M St V V) :=
   | "PosixPath.__new__" => wrongSystem W (v 0)
   | "WindowsPath.__new__" => wrongSystem W (v 0)
   | _ => none
-def run : String → Json → Except String Json := runWith (tableIn pW)
+/-- The functions of Pl/Text.lean for the paths of two texts -/
+def textRun (j : Json) : Json :=
+  let w := (fld j "w").getBool?.toOption.getD false
+  let a := natsJ (fld j "a")
+  let b := natsJ (fld j "b")
+  let p := Text.parse w a
+  let q := Text.parse w b
+  let J (p : Text.Parts) : Json := toJson [toJson p.1, toJson p.2.1, toJson p.2.2]
+  let O : Option Text.Parts → Json := fun | some p => toJson [J p, toJson (Text.show_ w p)] | none => .null
+  Json.mkObj [("ok", toJson [J p, toJson (Text.show_ w p), toJson (Text.partsOf p), O (some (Text.parentOf p)), toJson (Text.nameOf p), toJson (Text.stemOf (Text.nameOf p)), toJson (Text.suffixOf (Text.nameOf p)),
+    toJson ((Text.parentsOf p).map (Text.show_ w)), O (Text.withName w p b), O (Text.withSuffix w p b), J (Text.parse w (if w then Text.joinTwoN a b else Text.joinTwo a b)),
+    if w then .null else O (Text.relativeTo p q), if w then .null else toJson (Text.key p), if w then .null else toJson (decide (Text.key p < Text.key q)), if w then .null else toJson (p == q)])]
+def run (fn : String) (j : Json) : Except String Json := if fn == "pl.text" then .ok (textRun j) else runWith (tableIn pW) fn j
 end PyLean.TextLibs.Pl

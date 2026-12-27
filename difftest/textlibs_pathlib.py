@@ -1,5 +1,7 @@
 """Differential test: Lib/pathlib/__init__.py against lean/PyLean/TextLibs/Pl. See steplib.py for how the functions run.
 
+One case in four compares Pl/Text.lean with PurePosixPath and PureWindowsPath themselves.
+
 Usage: python3 difftest/textlibs_pathlib.py --cases 20000 --seed 1
 """
 
@@ -287,5 +289,35 @@ def gen_case(rng, name=None, p=None):
     return c
 
 
+PIECES = ["", ".", "..", "...", "a", "b", "A", "a.b", ".a", "a.", "..a.b", "c:", "C:", "é", " ", "?", "UNC", "unc", "x.tar.gz", "server", "a:b", ":", "1:"]
+
+
+def text(rng, w):
+    s = "".join(rng.choice(["", "", "/", "/", "//", "///", *(["\\", "\\", "\\\\", "//?/", "\\\\?\\UNC\\", "//./", "c:", "D:/"] if w else ["\\"])]) + rng.choice(PIECES) for _ in range(rng.randrange(6)))
+    return s + rng.choice(["", "", "", "/", "/."])
+
+
+def attempt(f):
+    try:
+        return f()
+    except ValueError:
+        return None
+
+
+def text_case(rng):
+    w = rng.random() < .5
+    C = pathlib.PureWindowsPath if w else pathlib.PurePosixPath
+    a = text(rng, w)
+    b = rng.choice([text(rng, w), rng.choice(PIECES), "." + rng.choice(PIECES), a + "/" + text(rng, w), a.rsplit("/", 1)[0]])
+    if rng.random() < .3:
+        a, b = b, a
+    p, q = C(a), C(b)
+    J = lambda p: [T(p.drive), T(p.root), [T(x) for x in p._tail]]
+    O = lambda p: None if p is None else [J(p), T(str(p))]
+    r = [J(p), T(str(p)), [T(x) for x in p.parts], O(p.parent), T(p.name), T(p.stem), T(p.suffix), [T(str(x)) for x in p.parents], O(attempt(lambda: p.with_name(b))), O(attempt(lambda: p.with_suffix(b))), J(p / b),
+         None if w else O(attempt(lambda: p.relative_to(q))), None if w else [T(x) for x in p._parts_normcase], None if w else p < q, None if w else p == q]
+    return dict(mod="textlibs", fn="pl.text", w=w, a=T(a), b=T(b), py={"ok": r})
+
+
 if __name__ == "__main__":
-    common.main(gen_case, lambda c: c["py"])
+    common.main(lambda rng: text_case(rng) if rng.random() < .25 else gen_case(rng), lambda c: c["py"])
