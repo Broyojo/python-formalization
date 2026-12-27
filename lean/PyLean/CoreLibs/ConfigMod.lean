@@ -1,6 +1,6 @@
 import PyLean.Registry
 import PyLean.CoreLibs.ConfigMod.Stage1
-import PyLean.CoreLibs.ConfigMod.Refute
+import PyLean.CoreLibs.ConfigMod.RoundTrip
 
 /-! Lib/configparser.py. -/
 
@@ -161,6 +161,16 @@ def entries : List PyLean.Registry.Entry := [
     statement := "A value that is set can be got back: for every text v, with each % doubled for BasicInterpolation, each $ for ExtendedInterpolation and as it is without an interpolation, ConfigParser.set accepts it, get gives v, and get with raw=True gives what was set."
     source := "Lib/configparser.py:1273-1277, 823-858, 431-559", status := .proven
     prop := ``SetGetLaw, thm := some ``setGetLaw_proven, notes := limits ++ "optionxform is a function of the name without another effect. The name of the section is not empty, for an empty one means the defaults in set and not in get. The interpolation is one of the module." },
+  { id := "configparser-write-read-law", pyFile := "Lib/configparser.py"
+    pyFns := ["RawConfigParser.write", "RawConfigParser._write_section", "RawConfigParser._validate_key_contents", "RawConfigParser.read_string", "RawConfigParser._read", "RawConfigParser._join_multiline_values"]
+    statement := "What write writes is read back: for every parser with the contents below, write gives no error and changes nothing, and a new parser with the same arguments reads the text without an error to the same sections, options, values and defaults, all in the same order. The contents: no unnamed section; names of sections that differ from each other and from the default one, not empty; names of options that differ in their dict, are as optionxform leaves them, are not empty, have no white space at their end and are not refused by write. A value is a str whose first line, written behind the name and the delimiter, is an option with this name and value and no header, and whose other lines are kept, or empty if empty_lines_in_values is true; it has no carriage return and no white space at its end. Or it is None with allow_no_value and a name without a delimiter in it. Every line that is written, a header too, has no white space at its ends but for the indentation, does not begin with a comment prefix and has no inline comment."
+    source := "Lib/configparser.py:963-1003, 1063-1196 and 1231-1240", status := .proven
+    prop := ``WriteReadLaw, thm := some ``writeReadLaw_proven, notes := limits ++ "optionxform is a function of the name without another effect; the file puts each text at its end; no interpolation of the user; the converters of the reading parser have their getters. That other contents are not read back is not proven; among 60000 random parsers exactly those with these contents were. The refuted configparser-write-read-back has the cases that write accepts and that are lost." },
+  { id := "configparser-write-read-plain", pyFile := "Lib/configparser.py"
+    pyFns := []
+    statement := "The conditions of configparser-write-read-law for an option, for the default arguments and a value of one line: they hold for every name that is not empty, has no =, no :, no newline and no white space at its ends, does not begin with #, ; or [, and is as optionxform leaves it, and for every value without a newline, a carriage return and white space at its ends, also the empty one."
+    source := "Lib/configparser.py:613-685 and 988-1003", status := .proven
+    prop := ``PlainLaw, thm := some ``plainLaw_proven, notes := "With spaces around the delimiter." },
   { id := "configparser-set-accepts-readable", pyFile := "Lib/configparser.py"
     pyFns := ["BasicInterpolation.before_set", "ConfigParser.set"]
     statement := "What ConfigParser.set accepts for the only option of a parser is no InterpolationSyntaxError in get."
@@ -190,6 +200,6 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["RawConfigParser.write", "RawConfigParser._validate_key_contents"]
     statement := "What write writes without an exception for one section with one option is read back as the same."
     source := "Doc/library/configparser.rst:1245-1247, Lib/configparser.py:1231-1240", status := .refuted
-    prop := ``WriteReadBack, thm := some ``writeReadBack_refuted, bug := some "corelibs-configparser-comment-key-lost", notes := "The option #k is written and read as a comment. Known upstream. Other contents that are lost or changed: white space around a name or value, a line of a value that begins with a comment prefix or white space, an empty name of a section or option, None without allow_no_value." }
+    prop := ``WriteReadBack, thm := some ``writeReadBack_refuted, bug := some "corelibs-configparser-comment-key-lost", notes := "The option #k is written and read as a comment. Known upstream. Other contents that are lost or changed: white space around a name or value, a line of a value that begins with a comment prefix or white space, an empty name of a section or option, None without allow_no_value; a name that begins with [ if there is a ] in the value, which is read as a header. With allow_unnamed_section the reader adds an empty unnamed section." }
   ]
 end PyLean.CoreLibs.ConfigMod

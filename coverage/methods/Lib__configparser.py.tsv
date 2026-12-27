@@ -41,7 +41,7 @@ Lib/configparser.py	728	733	RawConfigParser.has_section	has_section(self, sectio
 Lib/configparser.py	735	742	RawConfigParser.options	options(self, section)	todo		awaiting re-review: configparser-options
 Lib/configparser.py	744	769	RawConfigParser.read	read(self, filenames, encoding=None)	todo		awaiting re-review: configparser-read-files
 Lib/configparser.py	771	784	RawConfigParser.read_file	read_file(self, f, source=None)	todo		awaiting re-review: configparser-read-files
-Lib/configparser.py	786	789	RawConfigParser.read_string	read_string(self, string, source='<string>')	todo		awaiting re-review: configparser-read-string
+Lib/configparser.py	786	789	RawConfigParser.read_string	read_string(self, string, source='<string>')	todo		awaiting re-review: configparser-read-string,configparser-write-read-law
 Lib/configparser.py	791	821	RawConfigParser.read_dict	read_dict(self, dictionary, source='<dict>')	todo		awaiting re-review: configparser-read-dict
 Lib/configparser.py	823	858	RawConfigParser.get	get(self, section, option, *, raw=False, vars=None, fallback=_UNSET)	todo		awaiting re-review: configparser-get,configparser-interpolation-ends,configparser-set-get-law
 Lib/configparser.py	860	861	RawConfigParser._get	_get(self, section, conv, option, **kwargs)	todo		awaiting re-review: configparser-convert
@@ -54,8 +54,8 @@ Lib/configparser.py	919	930	RawConfigParser.popitem	popitem(self)	todo		awaiting
 Lib/configparser.py	932	933	RawConfigParser.optionxform	optionxform(self, optionstr)	todo		awaiting re-review: configparser-options
 Lib/configparser.py	935	947	RawConfigParser.has_option	has_option(self, section, option)	todo		awaiting re-review: configparser-options
 Lib/configparser.py	949	961	RawConfigParser.set	set(self, section, option, value=None)	todo		awaiting re-review: configparser-options
-Lib/configparser.py	963	986	RawConfigParser.write	write(self, fp, space_around_delimiters=True)	todo		awaiting re-review: configparser-write
-Lib/configparser.py	988	1003	RawConfigParser._write_section	_write_section(self, fp, section_name, section_items, delimiter, unnamed=False)	todo		awaiting re-review: configparser-write
+Lib/configparser.py	963	986	RawConfigParser.write	write(self, fp, space_around_delimiters=True)	todo		awaiting re-review: configparser-write,configparser-write-read-law
+Lib/configparser.py	988	1003	RawConfigParser._write_section	_write_section(self, fp, section_name, section_items, delimiter, unnamed=False)	todo		awaiting re-review: configparser-write,configparser-write-read-law
 Lib/configparser.py	1005	1018	RawConfigParser.remove_option	remove_option(self, section, option)	todo		awaiting re-review: configparser-options
 Lib/configparser.py	1020	1026	RawConfigParser.remove_section	remove_section(self, section)	todo		awaiting re-review: configparser-sections-change
 Lib/configparser.py	1028	1031	RawConfigParser.__getitem__	__getitem__(self, key)	todo		awaiting re-review: configparser-sections-change
@@ -64,17 +64,17 @@ Lib/configparser.py	1046	1051	RawConfigParser.__delitem__	__delitem__(self, key)
 Lib/configparser.py	1053	1054	RawConfigParser.__contains__	__contains__(self, key)	todo		awaiting re-review: configparser-sections-look
 Lib/configparser.py	1056	1057	RawConfigParser.__len__	__len__(self)	todo		awaiting re-review: configparser-sections-look
 Lib/configparser.py	1059	1061	RawConfigParser.__iter__	__iter__(self)	todo		awaiting re-review: configparser-sections-look
-Lib/configparser.py	1063	1083	RawConfigParser._read	_read(self, fp, fpname)	todo		awaiting re-review: configparser-reader
+Lib/configparser.py	1063	1083	RawConfigParser._read	_read(self, fp, fpname)	todo		awaiting re-review: configparser-reader,configparser-write-read-law
 Lib/configparser.py	1085	1111	RawConfigParser._read_inner	_read_inner(self, fp, fpname)	todo		awaiting re-review: configparser-reader,configparser-strict-law,configparser-line-numbers
 Lib/configparser.py	1113	1121	RawConfigParser._handle_continuation_line	_handle_continuation_line(self, st, line, fpname)	todo		awaiting re-review: configparser-reader-lines,configparser-strict-law
 Lib/configparser.py	1123	1135	RawConfigParser._handle_rest	_handle_rest(self, st, line, fpname)	todo		awaiting re-review: configparser-reader-lines,configparser-strict-law,configparser-line-numbers
 Lib/configparser.py	1137	1153	RawConfigParser._handle_header	_handle_header(self, st, sectname, fpname)	todo		awaiting re-review: configparser-reader-lines,configparser-strict-law
 Lib/configparser.py	1155	1184	RawConfigParser._handle_option	_handle_option(self, st, line, fpname)	todo		awaiting re-review: configparser-reader-lines,configparser-strict-law,configparser-line-numbers
-Lib/configparser.py	1186	1196	RawConfigParser._join_multiline_values	_join_multiline_values(self)	todo		awaiting re-review: configparser-reader
+Lib/configparser.py	1186	1196	RawConfigParser._join_multiline_values	_join_multiline_values(self)	todo		awaiting re-review: configparser-reader,configparser-write-read-law
 Lib/configparser.py	1198	1202	RawConfigParser._read_defaults	_read_defaults(self, defaults)	todo		awaiting re-review: configparser-read-dict
 Lib/configparser.py	1204	1222	RawConfigParser._unify_values	_unify_values(self, section, vars)	todo		awaiting re-review: configparser-get
 Lib/configparser.py	1224	1229	RawConfigParser._convert_to_boolean	_convert_to_boolean(self, value)	todo		awaiting re-review: configparser-convert
-Lib/configparser.py	1231	1240	RawConfigParser._validate_key_contents	_validate_key_contents(self, key)	todo		awaiting re-review: configparser-write
+Lib/configparser.py	1231	1240	RawConfigParser._validate_key_contents	_validate_key_contents(self, key)	todo		awaiting re-review: configparser-write,configparser-write-read-law
 Lib/configparser.py	1242	1261	RawConfigParser._validate_value_types	_validate_value_types(self, *, section='', option='', value='')	todo		awaiting re-review: configparser-types
 Lib/configparser.py	1264	1265	RawConfigParser.converters	converters(self)	todo		awaiting re-review: configparser-constant-bodies
 Lib/configparser.py	1273	1277	ConfigParser.set	set(self, section, option, value=None)	todo		awaiting re-review: configparser-types,configparser-set-get-law
