@@ -1,0 +1,57 @@
+id: textlibs-gzip-short-read-of-magic
+title: "GzipFile takes a gzip stream for something else if the first read gives only one byte"
+priority: P4
+kind: error-handling
+module: textlibs
+files: [Lib/gzip.py]
+functions: [_read_gzip_header, _GzipReader.read]
+summary: |
+  The first two bytes of a member are asked for by one plain fp.read(2). A file without a buffer, such
+  as a pipe or socket.SocketIO, may give one byte. Then the error is "Not a gzipped file (b'\x1f')",
+  though the stream is right. All other parts of the header and the end are read by _read_exact, whose
+  docstring says that it is there for such files.
+likelihood: |
+  Low: the first byte must come alone. An open file on a disk and a BufferedReader do not do this.
+maybe_intended: |
+  No: _read_exact exists for short reads, and only this read does without it.
+reproducer: |
+  import gzip, os
+  r, w = os.pipe()
+  data = gzip.compress(b'hello')
+  os.write(w, data[:1])
+  class Pipe:
+      """The end to read, without a buffer; the rest arrives after the first read."""
+      def __init__(self):
+          self.raw, self.more = open(r, 'rb', buffering=0), True
+      def read(self, n):
+          d = self.raw.read(n)
+          if self.more:
+              os.write(w, data[1:]); os.close(w); self.more = False
+          return d
+  try:
+      print(gzip.GzipFile(fileobj=Pipe()).read())
+  except gzip.BadGzipFile as e:
+      print(e)
+      print('REPRODUCED textlibs-gzip-short-read-of-magic')
+expected: |
+  b'hello'
+observed: |
+  python3 3.15.2: BadGzipFile: Not a gzipped file (b'\x1f'). REPRODUCED (two runs).
+  main (cpython-main/python.exe): the same (two runs).
+  /usr/bin/python3.14: the same (two runs).
+promised_by: |
+  The docstring of _read_exact: "This method is required because fp may be unbuffered, i.e. return short reads."
+cause: |
+  Lib/gzip.py:515 reads the magic with fp.read(2) and compares what came with two bytes at line 519.
+possible_fix: |
+  When one byte came, ask for the other one, and raise EOFError if there is none.
+duplicates:
+  issues: ["gh-72622"]
+  queries: ["gzip short read", "gzip unbuffered pipe", "gzip Not a gzipped file partial read", "GzipFile socket short reads", "gzip non-blocking raw read magic", "_read_gzip_header", "gzip _read_exact magic", "gzip pipe BadGzipFile", "bugforge README: no gzip entry"]
+  note: |
+    Unquoted terms, issues and pull requests, open and closed. gh-72622 (open since 2016) is this defect: its first
+    program gives one byte per read and gets the same error. It also has the short writes. Nothing to file.
+duplicate_of: "python/cpython#72622 (open)"
+lean:
+  property: PyLean.TextLibs.Gz.PiecesAll
+  theorem: PyLean.TextLibs.Gz.pieces_not

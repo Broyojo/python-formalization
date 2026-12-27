@@ -9,6 +9,7 @@ import copy
 import datetime
 import errno
 import filecmp
+import gzip
 import html
 import io
 import locale
@@ -2587,7 +2588,121 @@ def law_zm_one_writer(rng):
         z.close()
 
 
-LAWS = {"zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
+# --- Gz: members, their ends, what GzipFile writes, and reading in pieces
+
+def gz_data(rng):
+    return rng.choice([b"", b"\0", b"a", rng.randbytes(rng.randrange(40)), rng.randbytes(3) * rng.randrange(400), bytes(rng.randrange(300)), b"\x1f\x8b\x08" + rng.randbytes(9)])
+
+
+def gz_name(rng):
+    n = "".join(rng.choice(["a", "b", ".gz", ".", "\xe9", "\xff", "\n", " ", rng.choice(["\u0416", "x"])]) for _ in range(rng.randrange(5)))
+    n = rng.choice(["", "", "d/", "/"]) + n
+    return n.encode("latin-1", "replace") if rng.random() < .3 else n
+
+
+def gz_mtime(rng):
+    return rng.choice([0, 1, -1, 2**32 - 1, 2**32, rng.randrange(-2**33, 2**33), rng.randrange(2**32)])
+
+
+def gz_file(rng, d):
+    """What a GzipFile writes for the data in pieces"""
+    f = io.BytesIO()
+    m = gz_mtime(rng)
+    g = gzip.GzipFile(filename=rng.choice([None, gz_name(rng)]), mode="wb", compresslevel=rng.randrange(10), fileobj=f, mtime=m)
+    i = 0
+    while i < len(d):
+        k = rng.randrange(1, len(d) - i + 1)
+        assert g.write(d[i:i + k]) == k
+        i += k
+        if rng.random() < .3:
+            g._buffer.flush()
+    g.close()
+    assert g.closed and not f.closed
+    return f.getvalue(), m if 0 <= m < 2**32 else 0
+
+
+def gz_member(rng):
+    """The bytes of a member, its data and its time: of compress, of GzipFile, or built by hand"""
+    d = gz_data(rng)
+    k = rng.random()
+    if k < .3:
+        m = gz_mtime(rng)
+        return gzip.compress(d, rng.randrange(-1, 10), mtime=m), d, m if 0 <= m < 2**32 else 0
+    if k < .7:
+        return (lambda b, m: (b, d, m))(*gz_file(rng, d))
+    n = bytes(rng.randrange(1, 256) for _ in range(rng.randrange(5)))
+    m = rng.randrange(2**32)
+    c = zlib.compressobj(rng.randrange(10), zlib.DEFLATED, -15)
+    return b"\x1f\x8b\x08" + (b"\x08" if n else b"\0") + struct.pack("<L", m) + rng.randbytes(1) + b"\xff" + (n + b"\0" if n else b"") + c.compress(d) + c.flush() + struct.pack("<LL", zlib.crc32(d), len(d)), d, m
+
+
+def law_gz_round(rng):
+    l = [gz_member(rng) for _ in range(rng.randrange(4))]
+    b = b"".join(m[0] + bytes(rng.choice([0, 0, 1, 7, 600])) for m in l)
+    assert gzip.decompress(b) == b"".join(m[1] for m in l)
+
+
+def law_gz_one_shot(rng):
+    d, m = gz_data(rng), gz_mtime(rng)
+    b = gzip.compress(d, rng.randrange(-1, 10), mtime=rng.choice([m, float(m)]))
+    assert gzip.decompress(b) == d and struct.unpack("<L", b[4:8])[0] == (m if 0 <= m < 2**32 else 0) and b[9] == 255
+
+
+def law_gz_refuse(rng):
+    b, d, _ = gz_member(rng)
+    t = bytearray(b[-8:])
+    for _ in range(rng.choice([1, 1, 2, 8])):
+        t[rng.randrange(8)] = rng.randrange(256)
+    if bytes(t) == b[-8:]:
+        return
+    crc = bytes(t[:4]) != b[-8:-4]
+    bad = b[:-8] + bytes(t) + rng.choice([b"", bytes(3), b"x", gz_member(rng)[0]])
+    for read, text in ((gzip.decompress, "CRC check failed" if crc else "Incorrect length of data produced"), (lambda b: gzip.GzipFile(fileobj=io.BytesIO(b)).read(), None)):
+        try:
+            read(bad)
+        except gzip.BadGzipFile as e:
+            assert str(e) == text if text else str(e).startswith("CRC check failed" if crc else "Incorrect length"), e
+        else:
+            raise AssertionError("not refused")
+
+
+def law_gz_back(rng):
+    d = gz_data(rng)
+    b, m = gz_file(rng, d)
+    assert gzip.decompress(b) == d
+    g = gzip.GzipFile(fileobj=io.BytesIO(b))
+    assert g.mtime is None and g.read() == d and g.mtime == m
+
+
+class ShortFile(io.BytesIO):
+    """A file that gives less than it is asked for, but two bytes if it has them: see bugs/textlibs-gzip-short-read-of-magic.yaml"""
+
+    def read(self, n=-1):
+        return super().read(self.rng.randrange(min(n, 2), n + 1) if n > 0 and self.rng.random() < .5 else min(n, self.most) if n > 0 else n)
+
+
+def law_gz_pieces(rng):
+    l = [gz_member(rng) for _ in range(rng.randrange(4))]
+    f = ShortFile(b"".join(m[0] + bytes(rng.choice([0, 0, 1, 7])) for m in l))
+    f.rng, f.most, want = rng, rng.choice([2, 3, 20, 10**6]), b"".join(m[1] for m in l)
+    raw, got = rng.random() < .5, []
+    g = gzip._GzipReader(f) if raw else gzip.GzipFile(fileobj=f)
+    for _ in range(rng.randrange(12)):
+        n = rng.choice([0, 1, 2, 5, 50, 10**6])
+        k = "read" if raw else rng.choice(["read", "read1", "readline", "readinto", "peek"])
+        if k == "readinto":
+            a = bytearray(n)
+            got.append(bytes(a[:g.readinto(a)]))
+        elif k == "peek":
+            assert want.startswith(g.peek(max(n, 1)), sum(map(len, got)))
+        else:
+            got.append(getattr(g, k)(n))
+            assert len(got[-1]) <= n
+        assert b"".join(got) == want[:sum(map(len, got))] and g.tell() == sum(map(len, got))
+    assert b"".join(got) + g.read() == want and g.read(5) == b""
+
+
+LAWS = {"gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
         "lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),

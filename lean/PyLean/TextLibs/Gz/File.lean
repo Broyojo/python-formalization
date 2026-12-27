@@ -282,7 +282,7 @@ def gzSeek (offset whence : Int) : H U O Int := do
     notClosed
     onBuf "seek" fun b => W.bseek b offset whence
   else attr "offset" (·.offset)
-/-- `tell()` (:276-279); that of `BufferedIOBase` is `self.seek(0, 1)` (Modules/_io/iobase.c:115-120) -/
+/-- `tell()` (:276-279); that of `BufferedIOBase` is `self.seek(0, 1)` (Modules/_io/iobase.c:134-138) -/
 def gzTell : H U O Int := do
   notClosed
   onBuf "flush" W.bflush

@@ -1,0 +1,45 @@
+id: textlibs-gzip-nul-in-name
+title: "GzipFile writes a file that cannot be read if its filename argument has a NUL character"
+priority: P4
+kind: round-trip
+module: textlibs
+files: [Lib/gzip.py]
+functions: [GzipFile._write_gzip_header, GzipFile.__init__]
+summary: |
+  With a fileobj, the filename argument only goes into the header. A NUL character in it is written as
+  it is. In the format it ends the name, so a reader takes the rest of the name for compressed data,
+  and the file cannot be read by gzip.GzipFile or gzip.decompress. Nothing is said when it is written.
+likelihood: |
+  Very low: no real file has such a name, and open() refuses it; only a name from elsewhere that is given with a fileobj can have one.
+maybe_intended: |
+  Not on purpose: names that the field cannot hold because they are not Latin-1 are left out by the same lines.
+reproducer: |
+  import gzip, io
+  f = io.BytesIO()
+  with gzip.GzipFile(filename='a\0bc', mode='wb', fileobj=f, mtime=5) as g:
+      g.write(b'hello')
+  try:
+      print(gzip.decompress(f.getvalue()))
+  except Exception as e:
+      print(type(e).__name__, e)
+      print('REPRODUCED textlibs-gzip-nul-in-name')
+expected: |
+  b'hello', or a ValueError when the object is made.
+observed: |
+  python3 3.15.2: zlib.error: Error -3 while decompressing data: invalid distance too far back. REPRODUCED (two runs).
+  main (cpython-main/python.exe): the same (two runs).
+  /usr/bin/python3.14: the same (two runs).
+promised_by: |
+  No sentence in the docs; the comment at Lib/gzip.py:285-286 says that names which the field cannot represent are not included.
+cause: |
+  Lib/gzip.py:287-294 look only for the encoding and for .gz; line 313 writes the name and one more NUL.
+possible_fix: |
+  Leave the name out, as one that is not Latin-1, or cut it at the NUL.
+duplicates:
+  issues: []
+  queries: ["gzip filename null byte", "GzipFile NUL filename", "gzip FNAME null", "gzip embedded null character filename", "gzip header filename corrupt", "gzip filename zero byte invalid distance too far back", "_write_gzip_header", "gzip fname NUL truncated", "bugforge README: no gzip entry"]
+  note: |
+    Unquoted terms, issues and pull requests, open and closed. gh-57873 and gh-88661 are about other names in this field.
+lean:
+  property: PyLean.TextLibs.Gz.BackAll
+  theorem: PyLean.TextLibs.Gz.back_not
