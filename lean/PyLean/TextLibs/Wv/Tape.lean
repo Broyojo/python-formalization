@@ -76,7 +76,7 @@ def file (own : Bool) : Fl St where
   flush := do let _ ← op "flush" [] []
   close := do let _ ← op "close" [] []
   truth := if own = true then pure true else do return (← op "bool" [] []).b
-  hasMode := do let _ ← op "hasmode" [] []; fun s => (.ok s.mode.isSome, s)
+  hasMode := tryX (do let _ ← op "hasmode" [] []; fun s => (.ok s.mode.isSome, s)) fun e => if is ["AttributeError"] e = true then some (pure false) else none
   mode := do
     let i ← op "mode" [] []
     fun s => (.ok (if i.b = true then s.mode else none), s)
