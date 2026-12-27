@@ -6,7 +6,7 @@ namespace PyLean.TextLibs.Fs
 
 /-- A name that a directory can hold -/
 def Plain (n : Name) : Prop := n ≠ [] ∧ n ≠ dot ∧ n ≠ dotdot
-/-- What holds of every file system: the root is a directory, a path is there once, what is in something is in a directory, no two paths have the same inode, new inodes are new, and no name is `.` or `..`. -/
+/-- What holds of every file system: the root is a directory, a path is there once, what is in something is in a directory, no two paths have the same inode, new inodes are new, no name is `.` or `..`, and no link has an empty text. -/
 structure Wf (s : FS) : Prop where
   root : s.isDir [] = true
   keys : (s.nodes.map Prod.fst).Nodup
@@ -14,6 +14,7 @@ structure Wf (s : FS) : Prop where
   inos : ∀ p q n m, s.get p = some n → s.get q = some m → n.ino = m.ino → p = q
   fresh : ∀ p n, s.get p = some n → n.ino < s.next
   names : ∀ p c n, s.get (p ++ [c]) = some n → Plain c
+  links : ∀ p i t, s.get p = some ⟨i, .link t⟩ → ¬(t.abs = false ∧ t.comps = [])
 
 theorem isDir_iff {s : FS} {p : Path} : s.isDir p = true ↔ ∃ i, s.get p = some ⟨i, .dir⟩ := by
   unfold FS.isDir; split
