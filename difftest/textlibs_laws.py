@@ -2702,7 +2702,54 @@ def law_gz_pieces(rng):
     assert b"".join(got) + g.read() == want and g.read(5) == b""
 
 
-LAWS = {"gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
+# --- Zp: a Path and the tree of the names
+
+def zp_tree(rng):
+    """Names of clean parts, and the tree that they describe: directories and files as tuples of parts"""
+    part = lambda: rng.choice(["a", "b", "c", "a.b", "\xe9", " ", ".", "..", "\n", "\u0416x"]) if rng.random() < .9 else chr(rng.choice([1, 45, 92, 300]))
+    names = [(tuple(part() for _ in range(rng.choice([1, 1, 2, 2, 3, 4]))), rng.random() < .25) for _ in range(rng.randrange(6))]
+    if names and rng.random() < .3:
+        names += [(p[:-1] + (rng.choice([p[-1], part()]),), rng.random() < .3) for p, _ in names]
+    dirs = {()} | {p[:i] for p, d in names for i in range(1, len(p) + bool(d))}
+    return names, dirs, {p for p, d in names if not d}
+
+
+def zp_zip(rng, names):
+    f = io.BytesIO()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        z = zipfile.ZipFile(f, "w")
+        for p, d in names:
+            z.writestr("/".join(p) + "/" * d, "" if d else "x")
+        if rng.random() < .7:
+            z.close()
+            z = zipfile.ZipFile(f)
+    return z
+
+
+zp_text = lambda p, d: "".join(x + "/" for x in p) if d else "/".join(p)
+
+
+def law_zp_tree(rng):
+    names, dirs, files = zp_tree(rng)
+    root = zipfile.Path(zp_zip(rng, names))
+    for _ in range(6):
+        q = rng.choice(sorted(dirs | files)) if rng.random() < .7 else tuple(rng.choice(["a", "b", "zz"]) for _ in range(rng.randrange(4)))
+        d = zipfile.Path(root.root, zp_text(q, True))
+        assert d.is_dir() and d.exists() == (q in dirs and q != ()) and not d.is_file()
+        l = [p.at for p in d.iterdir()]
+        want = {zp_text(p, True) for p in dirs if p and p[:-1] == q} | {zp_text(p, False) for p in files if p[:-1] == q}
+        assert set(l) == want and (len(set(names)) < len(names) or len(l) == len(want)), (l, want)
+        if q:
+            f = zipfile.Path(root.root, zp_text(q, False))
+            assert not f.is_dir() and f.exists() == f.is_file() == (q in files)
+            i = rng.randrange(len(q))
+            j = zipfile.Path(root.root, zp_text(q[:i], True)).joinpath(*q[i:])
+            isd = q in dirs and q not in files
+            assert j.at == zp_text(q, isd) and j.is_dir() == isd and j.parent.at == zp_text(q[:-1], True) and j.exists() == (q in dirs or q in files)
+
+
+LAWS = {"zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
         "lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),

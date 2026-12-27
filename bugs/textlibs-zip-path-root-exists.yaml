@@ -1,0 +1,43 @@
+id: textlibs-zip-path-root-exists
+title: "zipfile.Path.exists() is False for the root of an archive"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/zipfile/_path/__init__.py]
+functions: [Path.exists]
+summary: |
+  For the root of an archive is_dir() is True and iterdir() works, but exists() is False. So a check
+  such as path.parent.exists() is False for a member at the top.
+likelihood: |
+  Medium to call it, low to be hurt: most programs do not ask if the root exists.
+maybe_intended: |
+  Perhaps: at is empty for the root, and no name is empty. Nothing says so in the docs or the tests.
+reproducer: |
+  import io, zipfile
+  z = zipfile.ZipFile(io.BytesIO(), 'w')
+  z.writestr('a.txt', 'x')
+  p = zipfile.Path(z, 'a.txt')
+  print(p.exists(), p.parent.is_dir(), p.parent.exists())
+  if p.parent.is_dir() and p in p.parent.iterdir() and not p.parent.exists():
+      print('REPRODUCED textlibs-zip-path-root-exists')
+expected: |
+  True True True
+observed: |
+  python3 3.15.2: True True False. REPRODUCED (two runs).
+  main (cpython-main/python.exe): the same (two runs).
+  /usr/bin/python3.14 (3.14.4): the same (two runs).
+promised_by: |
+  Doc/library/zipfile.rst, Path.exists(): "Return True if the current context references a file or directory in the zip file."
+cause: |
+  Lib/zipfile/_path/__init__.py:401-402 asks if at is in the set of names; the implied directories do not have the root.
+possible_fix: |
+  return not self.at or self.at in self.root._name_set()
+duplicates:
+  issues: []
+  queries: ["zipfile Path root exists", "zipfile.Path exists False root", "zipfile Path exists empty at", "jaraco/zipp: root exists", "jaraco/zipp: exists root", "jaraco/zipp: exists empty"]
+  note: |
+    Unquoted terms, issues and pull requests, open and closed. Near: gh-152762 (open) and jaraco/zipp#169 (open),
+    is_symlink() of the root is a KeyError; neither speaks of exists().
+lean:
+  property: PyLean.TextLibs.Zp.RootExists
+  theorem: PyLean.TextLibs.Zp.rootExists_not

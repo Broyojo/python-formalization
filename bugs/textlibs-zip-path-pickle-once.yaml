@@ -1,0 +1,51 @@
+id: textlibs-zip-path-pickle-once
+title: "A zipfile.Path that comes from pickle cannot be pickled again"
+priority: P3
+kind: round-trip
+module: textlibs
+files: [Lib/zipfile/_path/__init__.py]
+functions: [InitializedState.__setstate__, InitializedState.__getstate__]
+summary: |
+  A zipfile.Path of a file name can be pickled. The object that pickle.loads makes works, but
+  pickle.dumps of it, copy.copy and copy.deepcopy are an AttributeError: 'FastLookup' object has no
+  attribute '_saved___init__'.
+likelihood: |
+  Low to medium: a path that one worker process got from another and gives on, or a copy of a copy.
+maybe_intended: |
+  No: InitializedState is there to make these objects picklable.
+reproducer: |
+  import os, pickle, tempfile, zipfile
+  with tempfile.TemporaryDirectory() as d:
+      f = os.path.join(d, 't.zip')
+      with zipfile.ZipFile(f, 'w') as z:
+          z.writestr('a.txt', 'x')
+      p = zipfile.Path(f, 'a.txt')
+      q = pickle.loads(pickle.dumps(p))
+      print(q.read_text(encoding='ascii'))
+      try:
+          pickle.dumps(q)
+      except AttributeError as e:
+          print(e)
+          print('REPRODUCED textlibs-zip-path-pickle-once')
+      q.root.close(); p.root.close()
+expected: |
+  The second pickle works as the first.
+observed: |
+  python3 3.15.2: AttributeError: 'FastLookup' object has no attribute '_saved___init__'. REPRODUCED (two runs).
+  main (cpython-main/python.exe): the same (two runs).
+  /usr/bin/python3.14 (3.14.4): the same, there for the attribute '_InitializedState__args' (two runs).
+promised_by: |
+  The docstring of InitializedState: "Mix-in to save the initialization state for pickling."
+cause: |
+  Lib/zipfile/_path/__init__.py:96-98: __setstate__ calls super().__init__, which is ZipFile.__init__,
+  so the wrapper of save_method_args around InitializedState.__init__ does not run and nothing is saved.
+possible_fix: |
+  Call self.__init__(*args, **kwargs) in __setstate__. The code is shared with the zipp project.
+duplicates:
+  issues: []
+  queries: ["zipfile Path pickle", "zipfile.Path pickle twice", "_saved___init__", "InitializedState", "zipfile Path __setstate__", "FastLookup object has no attribute", "jaraco/zipp: pickle", "jaraco/zipp: pickle twice", "jaraco/zipp: setstate"]
+  note: |
+    Unquoted terms, issues and pull requests, open and closed. jaraco/zipp#81 and #82 added the pickling.
+lean:
+  property: PyLean.TextLibs.Zp.PickleLaw
+  theorem: PyLean.TextLibs.Zp.pickle_not
