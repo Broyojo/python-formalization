@@ -1,10 +1,11 @@
 import PyLean.CoreLibs.EmailRest.StageEntries
 import PyLean.CoreLibs.EmailRest.SmallEntries
 import PyLean.CoreLibs.EmailRest.MimeEntries
+import PyLean.CoreLibs.EmailRest.CharsetEntries
 import PyLean.CoreLibs.EmailRest.LawEntries
 
 /-! Registry of the rest of Lib/email -/
 
 namespace PyLean.CoreLibs.EmailRest
-def entries : List PyLean.Registry.Entry := restLaws ++ smallEntries ++ mimeEntries ++ lawEntries
+def entries : List PyLean.Registry.Entry := restLaws ++ smallEntries ++ mimeEntries ++ charsetEntries ++ lawEntries
 end PyLean.CoreLibs.EmailRest

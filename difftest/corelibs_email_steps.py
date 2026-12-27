@@ -13,7 +13,7 @@ import steplib as L
 import textlibs_loghandlers as LH
 from steplib import LEFT, S, Mod, Ob, X, ob, obj
 
-for n, b in [("GeneratorExit", "BaseException"), ("StopIteration", "Exception"), ("AssertionError", "Exception"), ("TypeError", "Exception"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("HeaderWriteError", "errors.MessageError"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError")]:
+for n, b in [("GeneratorExit", "BaseException"), ("StopIteration", "Exception"), ("AssertionError", "Exception"), ("TypeError", "Exception"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("HeaderWriteError", "errors.MessageError"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError"), ("UnicodeDecodeError", "UnicodeError"), ("errors.CharsetError", "errors.MessageError")]:
     if n not in X:
         L.xclass(n, b)
 X["errors.MultipartConversionError"] = type("errors.MultipartConversionError", (X["errors.MessageError"], X["TypeError"]), {})
@@ -21,7 +21,7 @@ call = lambda f, *a: ast.Call(ast.Name(f, ast.Load()), list(a), [])
 const = ast.Constant
 OPS = {ast.Lt: "<", ast.Gt: ">", ast.LtE: "<=", ast.GtE: ">=", ast.Eq: "==", ast.NotEq: "!="}
 BIN = {ast.Add: "+", ast.Sub: "-", ast.Mod: "%", ast.Mult: "*", ast.BitAnd: "&", ast.FloorDiv: "//"}
-NATIVE = {"str", "enumerate", "next", "zip", "any", "all", "range", "ord"}
+NATIVE = {"str", "enumerate", "next", "zip", "any", "all", "range", "ord", "sum", "divmod"}
 
 
 class Steps(ast.NodeTransformer):
@@ -208,6 +208,8 @@ class Steps(ast.NodeTransformer):
         if isinstance(f, ast.Name) and f.id == "super" and not n.args:
             return n
         text = lambda name: name + "(" + ", ".join(["*_" if isinstance(a, ast.Starred) else "_" for a in n.args] + [f"{k.arg}=_" if k.arg else "**_" for k in n.keywords]) + ")"
+        if isinstance(f, ast.Attribute) and f.attr == "join" and isinstance(n.args[0], ast.GeneratorExp):     # `join` makes a list of it first
+            n.args[0] = ast.ListComp(n.args[0].elt, n.args[0].generators)
         vals = [self.visit(a.value if isinstance(a, ast.Starred) else a) for a in n.args] + [self.visit(k.value) for k in n.keywords]
         if p in X:
             assert not n.keywords
@@ -224,6 +226,8 @@ class Steps(ast.NodeTransformer):
             return call("_step", const("str(_, _)"), *vals)
         if isinstance(f, ast.Name) and f.id in self.inner:
             return ast.Call(f, vals, [])
+        if p == "next" and len(vals) == 1:
+            return call("_step", const("next(_)"), *vals)
         if p in NATIVE:
             return ast.Call(f, vals, [])
         if p:
@@ -341,7 +345,7 @@ class Module:
                 self.collect(x.body, steps, x.name + ".")
             elif isinstance(x, ast.FunctionDef):
                 x = steps().visit(x)
-                ns = {d.id: Mod(d.id) for d in x.args.defaults if isinstance(d, ast.Name)}
+                ns = {d.id: steps().consts[d.id] if d.id in steps().consts else Mod(d.id) for d in x.args.defaults if isinstance(d, ast.Name)}
                 for i, d in enumerate(x.args.defaults):
                     if isinstance(d, ast.Attribute):
                         ns[f"_d{i}"] = Mod(ast.unparse(d))

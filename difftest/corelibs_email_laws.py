@@ -1,4 +1,4 @@
-"""Direct tests of the laws of the email package that are proven in lean/PyLean/CoreLibs/EmailMod (HeadLaws, PushLaws, ReadLaw, BoundaryLaws, WalkLaw, ParamLaw) and EmailRest (PieceLaw, SmallLaws), and tests of statements that have no proof (named `...-unproved`); corelibs_laws.py runs them. No model is used."""
+"""Direct tests of the laws of the email package that are proven in lean/PyLean/CoreLibs/EmailMod (HeadLaws, PushLaws, ReadLaw, BoundaryLaws, WalkLaw, ParamLaw) and EmailRest (PieceLaw, SmallLaws, EwLaws, WordLaw, LinesLaw), and tests of statements that have no proof (named `...-unproved`); corelibs_laws.py runs them. No model is used."""
 
 import base64
 import email.generator
@@ -6,8 +6,10 @@ import email.mime.audio
 import email.mime.image
 import io
 import re
+from email import _encoded_words as ew
 from email import encoders, errors
 from email._policybase import Compat32
+from email.charset import Charset
 from email.feedparser import BufferedSubFile, FeedParser, NeedMoreData
 from email.generator import Generator
 from email.message import EmailMessage, Message, _parseparam
@@ -327,6 +329,62 @@ def law_mime(rng):
     assert m._headers == [("Content-Transfer-Encoding", "7bit")] and m._payload is None
 
 
+PHRASE = set(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!*+-/=_")
+
+
+def law_coders(rng):
+    """decode_q and decode_b give back what encode_q and encode_b took, without a defect; the lengths; the characters."""
+    d = bytes(rng.choice([rng.randrange(256), 32, 95, 61, 63, 65]) for _ in range(rng.choice([0, 1, 2, 3, 4, 5, rng.randrange(300)])))
+    for enc, dec, length in (ew.encode_q, ew.decode_q, ew.len_q), (ew.encode_b, ew.decode_b, ew.len_b):
+        if rng.random() < .1:
+            ew._q_byte_map.clear(), ew._q_byte_map.__setitem__(32, "_")
+        e = enc(d)
+        assert dec(e.encode()) == (d, []) and length(d) == len(e) and set(e.encode()) <= PHRASE, d
+
+
+CHARSETS = ["utf-8", "us-ascii", "ascii", "latin-1", "UTF-8", "koi8-r", "utf-16", "iso-2022-jp", "euc-jp", "cp1252", "big5"]
+
+
+def some_text(rng, charset, n):
+    t = "".join(rng.choice(["a", "b", " ", "?", "=", "_", "*", "\n", "\r", "\t", "\0", "\x7f", "\xe9", "\u20ac", "\u3042", "\u0416", "\U0001f600"]) for _ in range(n))
+    return "".join(c for c in t if c.isascii() or can(c, charset))
+
+
+def can(c, charset):
+    try:
+        return c.encode(charset).decode(charset) == c
+    except UnicodeError:
+        return False
+
+
+def law_word(rng):
+    """`decode` of `encode` gives the text, the charset, the language and no defect."""
+    c, l, e = rng.choice(CHARSETS), rng.choice(["", "", "en", "EN-us", "a*b", "*", " "]), rng.choice([None, "q", "b"])
+    s = some_text(rng, c, rng.choice([0, 1, 2, rng.randrange(60)]))
+    assert ew.decode(ew.encode(s, c, e, l)) == (s, c, l, []), (s, c, e, l)
+    if c == "utf-8" and e is None and not l:
+        assert ew.encode(s) == ew.encode(s, c, e, l)
+
+
+def law_lines(rng):
+    """The parts of `header_encode_lines` put together are the text; each fits or is one character; None stands before them if the first character does not fit."""
+    c = Charset(rng.choice(["utf-8", "latin-1", "euc-jp", "koi8-r", "big5", "shift_jis"]))
+    s = some_text(rng, c.output_codec, rng.choice([0, 1, 2, rng.randrange(80)]))
+    room = [rng.choice([5, 10, 15, 20, 30, 40, 76]) for _ in range(len(s) + 2)]
+    r = c.header_encode_lines(s, iter(room))
+    m = c._get_encoder(s.encode(c.output_codec))
+    extra = len(c.get_output_charset()) + 7
+    size = lambda t: m.header_length(t.encode(c.get_output_charset()))
+    none = r[0] is None
+    parts = [ew.decode(w)[0] if w else "" for w in r[none:]]
+    assert "".join(parts) == s and all(isinstance(w, str) for w in r[none:]) and none == bool(s and size(s[0]) > room[0] - extra), (s, r)
+    if s:
+        assert all(parts)
+    for j, p in enumerate(parts):
+        assert len(p) <= 1 or size(p) <= room[j + none] - extra
+        assert r[j + none] == m.header_encode(p.encode(c.output_codec), c.output_codec)
+
+
 def raises(e, f):
     try:
         f()
@@ -335,5 +393,5 @@ def raises(e, f):
     raise AssertionError(e)
 
 
-LAWS = {"email-mime-law": (law_mime, 1), "email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-read-law": (law_read, 1), "email-quoted-law": (law_quoted, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
+LAWS = {"email-mime-law": (law_mime, 1), "email-ew-coders-law": (law_coders, 1), "email-ew-word-law": (law_word, 1), "email-charset-lines-law": (law_lines, 1), "email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-read-law": (law_read, 1), "email-quoted-law": (law_quoted, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
         "email-pieces-law": (law_pieces, 1), "email-lossless-unproved": (law_lossless, 1), "email-roundtrip-unproved": (law_roundtrip, 1), "email-params-unproved": (law_params, 1)}
