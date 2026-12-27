@@ -17,13 +17,13 @@ Lib/gettext.py	322	323	NullTranslations.info	info(self)	excluded		trivial: retur
 Lib/gettext.py	325	326	NullTranslations.charset	charset(self)	excluded		trivial: returns self._charset
 Lib/gettext.py	328	334	NullTranslations.install	install(self, names=None)	modelled	gettext-null-install	
 Lib/gettext.py	349	351	GNUTranslations._get_versions	_get_versions(self, version)	modelled	gettext-get-versions	
-Lib/gettext.py	353	440	GNUTranslations._parse	_parse(self, fp)	todo		awaiting re-review: gettext-parse-mo,gettext-mo-format-law,gettext-mo-catalog-law
+Lib/gettext.py	353	440	GNUTranslations._parse	_parse(self, fp)	modelled	gettext-parse-mo,gettext-mo-format-law,gettext-mo-catalog-law	
 Lib/gettext.py	442	451	GNUTranslations.gettext	gettext(self, message)	modelled	gettext-gnu-gettext	
 Lib/gettext.py	453	463	GNUTranslations.ngettext	ngettext(self, msgid1, msgid2, n)	modelled	gettext-gnu-ngettext	
 Lib/gettext.py	465	475	GNUTranslations.pgettext	pgettext(self, context, message)	modelled	gettext-gnu-pgettext	
 Lib/gettext.py	477	488	GNUTranslations.npgettext	npgettext(self, context, msgid1, msgid2, n)	modelled	gettext-gnu-npgettext	
-Lib/gettext.py	492	525	find	find(domain, localedir=None, languages=None, all=False)	todo		awaiting re-review: gettext-find,gettext-find-all-law
-Lib/gettext.py	532	563	translation	translation(domain, localedir=None, languages=None, class_=None, fallback=False)	todo		awaiting re-review: gettext-translation,gettext-translation-cache-law
+Lib/gettext.py	492	525	find	find(domain, localedir=None, languages=None, all=False)	modelled	gettext-find,gettext-find-all-law	
+Lib/gettext.py	532	563	translation	translation(domain, localedir=None, languages=None, class_=None, fallback=False)	modelled	gettext-translation,gettext-translation-cache-law	
 Lib/gettext.py	566	568	install	install(domain, localedir=None, *, names=None)	modelled	gettext-install	
 Lib/gettext.py	577	581	textdomain	textdomain(domain=None)	modelled	gettext-textdomain	
 Lib/gettext.py	584	588	bindtextdomain	bindtextdomain(domain, localedir=None)	modelled	gettext-bindtextdomain	

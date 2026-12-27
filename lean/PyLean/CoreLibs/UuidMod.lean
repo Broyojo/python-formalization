@@ -13,12 +13,12 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["UUID.__init__"]
     statement := "UUID(...) for any arguments. Not exactly one of hex, bytes, bytes_le, fields and int is a TypeError. A str loses every 'urn:', then every 'uuid:', then the braces at its ends, then the dashes; if 32 characters are left, int(_, 16) reads them. bytes and bytes_le need the length 16, and then to be bytes, else an AssertionError with the repr; the first 4, the next 2 and the next 2 bytes of bytes_le are each reversed. fields needs 6 ints, and the first that does not fit its 32, 16, 16, 8, 8 or 48 bits is named. After this the int has to be in 0 .. 2**128-1, then the version in 1 .. 8, which replaces the bits 76-79 and sets the bits 63-62 to 10, all others staying. All errors with their texts. No other function has these outcomes."
     source := "Lib/uuid.py:178-265", status := .proven
-    prop := ``InitRow, thm := some ``initRow_proven, notes := "The arguments are a str, bytes or another object with its len() and repr(), a sequence of ints, ints and a SafeUUID; other types are out of scope. The ValueError of int() is compared by the difftest." },
+    prop := ``InitRow, thm := some ``initRow_proven, notes := "The arguments are a str, bytes or another object with its len() and repr(), a sequence of ints, ints and a SafeUUID; other types are out of scope. Without -O, as the AssertionErrors are those of assert. The ValueError of int() is compared by the difftest." },
   { id := "uuid-hex-law", pyFile := "Lib/uuid.py"
     pyFns := ["UUID.__init__"]
     statement := "Which strs are taken: exactly those of which 32 characters are left without 'urn:', 'uuid:', the braces at the ends and the dashes, and these are a literal to base 16 of int(), that is white space, a sign, 0x and digits with single underscores between, all but the digits optional, in decimal digits of any script, whose value is not negative; the UUID has that value. Any other number of characters is the ValueError 'badly formed hexadecimal UUID string', 32 that are no literal are the ValueError of int() with the repr of what is left, cut after 200 characters, and a negative value is out of range."
     source := "Lib/uuid.py:215-220 and 253-254", status := .proven
-    prop := ``HexLaw, thm := some ``hexLaw_proven, notes := "The literal is described by the grammar of LongObj, not by the code." },
+    prop := ``HexLaw, thm := some ``hexLaw_proven, notes := "The literal is described by the grammar of LongObj, not by the code. As the dashes are taken away before, the sign can only be +, and the case of a negative value does not occur." },
   { id := "uuid-round-trip", pyFile := "Lib/uuid.py"
     pyFns := ["UUID.__init__", "UUID.__str__", "UUID.hex", "UUID.urn", "UUID.bytes", "UUID.bytes_le", "UUID.fields"]
     statement := "For every UUID u, UUID(str(u)), UUID(u.hex), UUID(u.urn), UUID('{' + str(u) + '}'), UUID(bytes=u.bytes), UUID(bytes_le=u.bytes_le), UUID(fields=u.fields) and UUID(int=u.int) all give u."
@@ -28,12 +28,12 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["UUID._from_int"]
     statement := "_from_int(n) for 0 <= n < 2**128 is what UUID(int=n) is, with is_safe unknown; any other int is an AssertionError with its repr."
     source := "Lib/uuid.py:268-274", status := .proven
-    prop := ``FromIntRow, thm := some ``fromIntRow_proven, notes := "Without -O." },
+    prop := ``FromIntRow, thm := some ``fromIntRow_proven, notes := "Without -O. The repr is that of an int of at most 4300 digits; for a longer one repr() raises a ValueError in place of the AssertionError, which is not modelled." },
   { id := "uuid-state", pyFile := "Lib/uuid.py"
     pyFns := ["UUID.__getstate__", "UUID.__setstate__"]
     statement := "The state has the int, and is_safe with its value 0 or -1 only if it is not unknown. The state of a UUID gives its int and is_safe back. A state without an int is KeyError('int') and sets nothing; without is_safe it is unknown; a value that is none of 0, -1 and None is a ValueError, after the int has been set."
     source := "Lib/uuid.py:276-289", status := .proven
-    prop := ``StateRow, thm := some ``stateRow_proven, notes := "The int of a state is any int; values of is_safe are ints or None." },
+    prop := ``StateRow, thm := some ``stateRow_proven, notes := "The int of a state is any int; values of is_safe are ints or None. The text of the ValueError is for an int of at most 4300 digits, the limit of repr()." },
   { id := "uuid-compare", pyFile := "Lib/uuid.py"
     pyFns := ["UUID.__eq__", "UUID.__lt__", "UUID.__gt__", "UUID.__le__", "UUID.__ge__", "UUID.__hash__", "UUID.__setattr__"]
     statement := "Against another UUID each comparison is the one of the ints, whatever is_safe is; against anything else it is NotImplemented. The hash is that of the int, int modulo 2**61-1 for one that is not negative, so equal UUIDs have equal hashes. Setting any attribute is a TypeError."
@@ -93,12 +93,12 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["uuid6", "uuid7"]
     statement := "A later uuid7 is greater than an earlier one, and a later uuid6 than an earlier one, for every clock, also one that stands still or goes back, and all random numbers, nodes and clock sequences, as long as the module's variables are as the earlier call left them, the first timestamp is not negative and the last one has not left its 48 or 60 bits. It holds for the ints and for <."
     source := "Lib/uuid.py:796-906", status := .proven
-    prop := ``OrderLaw, thm := some ``orderLaw_proven, notes := "For a clock and an os.urandom that do not touch these variables, in one process without threads. A UUID of version 6 stands for its layout; by uuid-clock uuid6 gives it." },
+    prop := ``OrderLaw, thm := some ``orderLaw_proven, notes := "For a clock and an os.urandom that do not touch these variables, in one process without threads. The variable of the last counter of uuid7 is not negative, as it is from the start and after every call. A UUID of version 6 stands for its layout; by uuid-clock uuid6 gives it." },
   { id := "uuid-getnode", pyFile := "Lib/uuid.py"
     pyFns := ["getnode", "_random_getnode", "_unix_getnode", "_windll_getnode"]
     statement := "getnode gives _node if it is set, without a call. Else it asks the getters in turn: _unix_getnode on posix or _windll_getnode on nt, those of the platform, and the random one; any exception, None, and a number that does not fit into 48 bits lead to the next, and every value is stored in _node, also one that is refused; after the last an AssertionError has it in its text. _unix_getnode and _windll_getnode call their function only if it exists and the node is stable, and give the last 6 of its 16 bytes; else None. The random node is 6 random bytes with the bit 40 set. No other functions have these outcomes."
     source := "Lib/uuid.py:645-672 and 702-721", status := .proven
-    prop := ``NodeRow, thm := some ``nodeRow_proven, notes := "The clock, the random numbers, the hash functions and the functions of _uuid are any functions of the state, which may raise and change the variables of the module. The getters of the platform are a list of any functions; which they are, :681-698, is not modelled." },
+    prop := ``NodeRow, thm := some ``nodeRow_proven, notes := "The clock, the random numbers, the hash functions and the functions of _uuid are any functions of the state, which may raise and change the variables of the module. The getters of the platform are a list of any functions; which they are, :681-698, is not modelled. Without -O, and for a last value of at most 4300 digits, the limit of the text in the AssertionError." },
   { id := "uuid-node-law", pyFile := "Lib/uuid.py"
     pyFns := ["getnode"]
     statement := "With _node unset, a number that getnode returns has at most 48 bits and is stored, and every later call returns it without asking anything. If os.urandom gives its bytes, getnode returns a number, whatever the other getters do."
@@ -138,7 +138,7 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["main"]
     statement := "The options are read from sys.argv[1:] by argparse; -h ends with 0 and an error with 2. For uuid3 and uuid5 a namespace or a name that is missing or empty is an error with the text of the source; a namespace is one of @dns, @url, @oid and @x500, or else what UUID() takes, and its ValueError is an error with its text and the repr of the argument. Then count times the function is called, with namespace and name for uuid3 and uuid5 and without arguments for the others, and the result is printed at once; a count below 1 prints nothing. An exception of a call or of print passes. No other function has these outcomes."
     source := "Lib/uuid.py:935-997", status := .proven
-    prop := ``MainRow, thm := some ``mainRow_proven, notes := "parse_args is the model of Cli/Argparse.lean, whose limits hold here; the difftest compares the parser with the real one. The texts of the help and of the usage are operations. The functions and print are arbitrary calls." },
+    prop := ``MainRow, thm := some ``mainRow_proven, notes := "parse_args is the model of Cli/Argparse.lean, whose limits hold here; the difftest compares the parser with the real one. Its limits: prefix -, no @file arguments, no subparsers, nothing deprecated; gettext gives the English messages; int(), float(), the digits of \\d and the suggestion of difflib are parameters. The texts of the help and of the usage are operations. The functions and print are arbitrary calls." },
   { id := "uuid-namespaces", pyFile := "Lib/uuid.py"
     pyFns := ["main"]
     statement := "@dns, @url, @oid and @x500 stand for the namespace UUIDs that RFC 9562, 6.6 publishes: UUID() makes the same of their texts 6ba7b810, 6ba7b811, 6ba7b812 and 6ba7b814, each -9dad-11d1-80b4-00c04fd430c8, and all are of version 1."

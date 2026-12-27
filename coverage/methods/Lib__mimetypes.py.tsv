@@ -17,6 +17,6 @@ Lib/mimetypes.py	380	394	guess_extension	guess_extension(type, strict=True)	mode
 Lib/mimetypes.py	396	410	add_type	add_type(type, ext, strict=True)	modelled	mimetypes-module-add-type	
 Lib/mimetypes.py	413	441	init	init(files=None)	modelled	mimetypes-init	
 Lib/mimetypes.py	444	452	read_mime_types	read_mime_types(file)	modelled	mimetypes-read-mime-types	
-Lib/mimetypes.py	455	713	_default_mime_types	_default_mime_types()	todo		awaiting re-review: mimetypes-default-types,mimetypes-tables-law,mimetypes-known-law
-Lib/mimetypes.py	719	737	_parse_args	_parse_args(args)	todo		awaiting re-review: mimetypes-parse-args,mimetypes-parse-args-law
+Lib/mimetypes.py	455	713	_default_mime_types	_default_mime_types()	modelled	mimetypes-default-types,mimetypes-tables-law,mimetypes-known-law	
+Lib/mimetypes.py	719	737	_parse_args	_parse_args(args)	modelled	mimetypes-parse-args,mimetypes-parse-args-law	
 Lib/mimetypes.py	740	760	_main	_main(args=None)	modelled	mimetypes-main	
