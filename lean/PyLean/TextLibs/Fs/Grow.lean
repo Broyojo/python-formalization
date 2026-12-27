@@ -33,7 +33,7 @@ structure Put (s u : FS) (p : Path) (v : Seen) : Prop extends Ext s u where
 theorem add_wf {s : FS} (hw : Wf s) {D : Path} {c : Name} {k : Kind} (hD : s.isDir D = true) (hc : Plain c) (hn : s.get (D ++ [c]) = none) (hl : ∀ t, k = .link t → ¬(t.abs = false ∧ t.comps = [])) : Wf (s.add (D ++ [c]) k) := by
   have G (q : Path) (n : Node) (e : (s.add (D ++ [c]) k).get q = some n) : s.get q = some n ∨ (q = D ++ [c] ∧ n = ⟨s.next, k⟩) := by
     rw [get_add] at e; split at e
-    · exact .inl (by assumption |> fun h => h.trans e)
+    · rename_i h; exact .inl (h.trans e)
     · split at e
       · cases e; exact .inr ⟨by assumption, rfl⟩
       · cases e
@@ -43,12 +43,12 @@ theorem add_wf {s : FS} (hw : Wf s) {D : Path} {c : Name} {k : Kind} (hD : s.isD
     rw [List.map_append, List.nodup_append]
     refine ⟨hw.keys, by simp, fun a ha b hb e => ?_⟩
     rw [List.map_singleton, List.mem_singleton] at hb
-    obtain ⟨⟨a', n⟩, ha, rfl⟩ := List.mem_map.1 ha
-    have := (mem_get hw.keys).1 ha
+    obtain ⟨⟨a', n⟩, ha', rfl⟩ := List.mem_map.1 ha
+    have := (mem_get hw.keys).1 ha'
     rw [show a' = D ++ [c] from e.trans hb, hn] at this; cases this
   · rcases G _ _ e with e | ⟨e, _⟩
     · exact U _ (hw.up _ _ _ e)
-    · rw [List.append_eq_append_iff_of_length_eq_right rfl] at e; exact U _ (e.1 ▸ hD)
+    · replace e := List.append_inj' e rfl; exact U _ (e.1 ▸ hD)
   · rcases G _ _ a with a | ⟨rfl, rfl⟩ <;> rcases G _ _ b with b | ⟨rfl, rfl⟩
     · exact hw.inos _ _ _ _ a b e
     · have := hw.fresh _ _ a; rw [e] at this; exact (Nat.lt_irrefl _ this).elim
@@ -59,7 +59,7 @@ theorem add_wf {s : FS} (hw : Wf s) {D : Path} {c : Name} {k : Kind} (hD : s.isD
     · exact Nat.lt_succ_self _
   · rcases G _ _ e with e | ⟨e, _⟩
     · exact hw.names _ _ _ e
-    · rw [List.append_eq_append_iff_of_length_eq_right rfl] at e; have := e.2; simp only [List.cons.injEq, and_true] at this; exact this ▸ hc
+    · replace e := List.append_inj' e rfl; have := e.2; simp only [List.cons.injEq, and_true] at this; exact this ▸ hc
   · rcases G _ _ e with e | ⟨_, e⟩
     · exact hw.links _ _ _ e
     · injection e with _ e; exact hl t e.symm
@@ -97,7 +97,7 @@ theorem locate_join {s : FS} {at_ : Option Nat} {t : Txt} {D : Path} {c : Name} 
   · cases h
   · rw [ite_eq_right (by simp)]
     rw [show s.start at_ { t with comps := t.comps ++ [c], slash := false } = s.start at_ t from rfl]
-    rcases s.start at_ t with e | p
+    rcases x : s.start at_ t with e | p <;> rw [x] at h
     · cases h
     · exact walk_join s f hD hc hl _ _ _ h
 theorem look_of {s : FS} {at_ : Option Nat} {t : Txt} {p : Path} {n : Node} {f : Bool} (h : s.locate at_ t (f || t.slash) = .ok p) (hn : s.get p = some n) (hs : t.slash = false ∨ n.kind = .dir) : s.look at_ t f = .ok (p, n) := by
@@ -105,4 +105,66 @@ theorem look_of {s : FS} {at_ : Option Nat} {t : Txt} {p : Path} {n : Node} {f :
   rw [hn]; dsimp only; rw [ite_eq_right]; rintro ⟨a, b⟩; rcases hs with h | h
   · rw [h] at a; cases a
   · exact b h
+/-- What leads to a place whose name is the last of the text leads, without it, to the directory of the place. -/
+theorem walk_split (s : FS) {c : Name} {q : Path} (hc : Plain c) : ∀ (k : Nat) (r : List Name) (p : Path), walk s false k p (r ++ [c]) = .ok q → ∃ D, walk s true k p r = .ok D ∧ s.isDir D = true ∧ q = D ++ [c] := by
+  intro k
+  have inner (deep deep' : Path → List Name → R Path) (H : ∀ r p, deep p (r ++ [c]) = .ok q → ∃ D, deep' p r = .ok D ∧ s.isDir D = true ∧ q = D ++ [c]) :
+      ∀ (r : List Name) (p : Path), walkIn s false deep p (r ++ [c]) = .ok q → ∃ D, walkIn s true deep' p r = .ok D ∧ s.isDir D = true ∧ q = D ++ [c] := by
+    intro r
+    induction r with
+    | nil =>
+      intro p h
+      by_cases h0 : s.isDir p = true
+      · refine ⟨p, walkIn_nil p, h0, ?_⟩
+        rw [List.nil_append, walkIn_plain h0 hc] at h
+        split at h
+        · cases h; rfl
+        · cases h; rfl
+        · rw [walkIn_nil] at h; cases h; rfl
+      · rw [List.nil_append] at h; unfold walkIn at h; rw [ite_eq_left (by simpa using h0)] at h; cases h
+    | cons x r ih =>
+      intro p h
+      rw [List.cons_append] at h
+      unfold walkIn at h ⊢
+      by_cases h0 : s.isDir p = false
+      · rw [ite_eq_left h0] at h; cases h
+      rw [ite_eq_right h0] at h ⊢
+      by_cases h1 : x = dot
+      · rw [ite_eq_left h1] at h ⊢; exact ih p h
+      rw [ite_eq_right h1] at h ⊢
+      by_cases h2 : x = dotdot
+      · rw [ite_eq_left h2] at h ⊢; exact ih _ h
+      rw [ite_eq_right h2] at h ⊢
+      rcases e : s.get (p ++ [x]) with _ | ⟨i, _ | t | _⟩ <;> rw [e] at h <;> dsimp only at h ⊢
+      · rw [ite_eq_right (by simp)] at h; cases h
+      · exact ih _ h
+      · rw [ite_eq_right (by simp)] at h ⊢
+        rw [← List.append_assoc] at h; exact H _ _ h
+      · exact ih _ h
+  induction k with
+  | zero => exact inner _ _ fun _ _ h => nomatch h
+  | succ k ih => exact inner _ _ ih
+/-- A text without its last name -/
+def Txt.head (t : Txt) : Txt := { t with comps := t.comps.dropLast, slash := false }
+theorem special_last {t : Txt} (h : t.special = false) : ∃ c r, t.comps = r ++ [c] ∧ t.last = some c ∧ c ≠ dot ∧ c ≠ dotdot := by
+  unfold Txt.special Txt.last at h
+  rcases List.eq_nil_or_concat t.comps with e | ⟨r, c, e⟩
+  · rw [e] at h; cases h
+  · rw [List.concat_eq_append] at e; refine ⟨c, r, e, by unfold Txt.last; rw [e]; simp, ?_, ?_⟩ <;> rintro rfl <;> rw [e] at h <;> simp at h
+/-- No name of the text is empty. -/
+def Txt.Ok (t : Txt) : Prop := ∀ c ∈ t.comps, c ≠ []
+theorem locate_split {s : FS} {at_ : Option Nat} {t : Txt} {q : Path} (ho : t.Ok) (hs : t.special = false) (h : s.locate at_ t false = .ok q) :
+    ∃ D c, t.last = some c ∧ Plain c ∧ q = D ++ [c] ∧ s.isDir D = true ∧ (t.head.comps = [] ∨ s.locate at_ t.head true = .ok D) := by
+  obtain ⟨c, r, e, hl, h1, h2⟩ := special_last hs
+  have pc : Plain c := ⟨ho c (by rw [e]; simp), h1, h2⟩
+  have hh : t.head.comps = r := by simp [Txt.head, e]
+  unfold FS.locate at h
+  rw [ite_eq_right (by simp [e])] at h
+  rcases x : s.start at_ t with y | p <;> rw [x] at h
+  · cases h
+  · obtain ⟨D, a, b, d⟩ := walk_split s pc 40 r p (by rw [← e]; exact h)
+    refine ⟨D, c, hl, pc, d, b, ?_⟩
+    by_cases hr : r = []
+    · exact .inl (hh.trans hr)
+    · right; unfold FS.locate; rw [ite_eq_right (by rw [hh]; simp [hr]), show s.start at_ t.head = s.start at_ t from rfl, x, hh]; exact a
 end PyLean.TextLibs.Fs
