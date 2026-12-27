@@ -36,17 +36,18 @@ In this order:
 
 1. `email-bytes-no-limit`: no file can be attached with `email.policy.HTTP`; known issue gh-78981, look at the stale PR 123581 first; one line
 2. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
-3. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
-4. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
-5. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
-6. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
-7. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
-8. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-9. `email-param-backslash`: parameters after a value that ends in a backslash are lost
-10. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-11. `configparser-unnamed-defaults`: AttributeError in the constructor
-12. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-13. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-14. `argparse-version-deprecated`: small
+3. `zipfile-append-truncates`: `ZipFile(path, 'a')` empties an existing archive that it cannot read; silent data loss, but rare
+4. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
+5. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
+6. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
+7. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
+8. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
+9. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+10. `email-param-backslash`: parameters after a value that ends in a backslash are lost
+11. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+12. `configparser-unnamed-defaults`: AttributeError in the constructor
+13. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+14. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+15. `argparse-version-deprecated`: small
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).

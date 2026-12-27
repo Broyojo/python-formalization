@@ -1,0 +1,73 @@
+diff --git a/Lib/test/test_zipfile/test_core.py b/Lib/test/test_zipfile/test_core.py
+index 8320029..9ee5f41 100644
+--- a/Lib/test/test_zipfile/test_core.py
++++ b/Lib/test/test_zipfile/test_core.py
+@@ -30,6 +30,7 @@ from test.support import (
+ from test.support.os_helper import (
+     TESTFN, unlink, rmtree, temp_dir, temp_cwd, fd_count, FakePath,
+     with_source_date_epoch, without_source_date_epoch,
++    skip_unless_working_chmod, skip_if_dac_override,
+ )
+ from test.support.import_helper import ensure_lazy_imports
+ from test.support.warnings_helper import (
+@@ -572,6 +573,38 @@ class StoredTestsWithSourceFile(AbstractTestsWithSourceFile,
+             self.assertEqual(zipfp.namelist(), [TESTFN])
+             self.assertEqual(zipfp.read(TESTFN), self.data)
+ 
++    @skip_unless_working_chmod
++    @skip_if_dac_override
++    def test_append_to_unreadable_file(self):
++        with zipfile.ZipFile(TESTFN2, 'w') as zipfp:
++            zipfp.writestr('old', b'data')
++        with open(TESTFN2, 'rb') as f:
++            data = f.read()
++        os.chmod(TESTFN2, 0o200)
++        if os.access(TESTFN2, os.R_OK):
++            self.skipTest('cannot make the file unreadable')
++        with self.assertRaises(PermissionError):
++            zipfile.ZipFile(TESTFN2, 'a')
++        os.chmod(TESTFN2, 0o600)
++        with open(TESTFN2, 'rb') as f:
++            self.assertEqual(f.read(), data)
++
++    def test_append_open_error(self):
++        # An existing file must not be truncated, whatever the error is.
++        with zipfile.ZipFile(TESTFN2, 'w') as zipfp:
++            zipfp.writestr('old', b'data')
++        real_open = io.open
++        def fail_once(file, mode):
++            if mode == 'r+b':
++                raise OSError(errno.EIO, 'I/O error')
++            return real_open(file, mode)
++        with mock.patch('zipfile.io.open', fail_once):
++            with self.assertRaises(OSError) as cm:
++                zipfile.ZipFile(TESTFN2, 'a')
++        self.assertEqual(cm.exception.errno, errno.EIO)
++        with zipfile.ZipFile(TESTFN2) as zipfp:
++            self.assertEqual(zipfp.read('old'), b'data')
++
+     def test_append_to_concatenated_zip_file(self):
+         with io.BytesIO() as bio:
+             with zipfile.ZipFile(bio, 'w', zipfile.ZIP_STORED) as zipfp:
+diff --git a/Lib/zipfile/__init__.py b/Lib/zipfile/__init__.py
+index 4909e68..947dbeb 100644
+--- a/Lib/zipfile/__init__.py
++++ b/Lib/zipfile/__init__.py
+@@ -1971,6 +1971,9 @@ class ZipFile:
+                 try:
+                     self.fp = io.open(file, filemode)
+                 except OSError:
++                    if filemode == 'r+b' and os.path.isfile(file):
++                        # The other modes would truncate the existing file.
++                        raise
+                     if filemode in modeDict:
+                         filemode = modeDict[filemode]
+                         continue
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Zp3aTr.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Zp3aTr.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Zp3aTr.rst
+@@ -0,0 +1,3 @@
++Fix data loss in :class:`zipfile.ZipFile` with mode ``'a'``. If an existing
++file could not be opened for reading and writing, for example because it is
++not readable, it could be truncated. Now the exception is raised.
