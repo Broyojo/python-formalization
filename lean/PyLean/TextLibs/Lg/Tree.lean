@@ -35,6 +35,8 @@ structure C where
   /-- The handlers that got the record, and its level -/
   got : List Nat := []
   rlev : Int := 0
+  /-- The loggers of a placeholder that is no longer in the dict -/
+  gone : T → List T := fun _ => []
   /-- `lastResort` -/
   last : Option Nat := some 0
 def upd {A B : Type} [DecidableEq A] (f : A → B) (a : A) (b : B) : A → B := fun x => if x = a then b else f x
@@ -72,7 +74,7 @@ def kid (t : T) (par : T → Option Ref) (k : T) : T → Option Ref :=
 /-- A new logger with the name -/
 def fresh (c : C) (t : T) : C := { c with
   D := upd c.D t .log, keys := if t ∈ c.keys then c.keys else c.keys ++ [t], par := upd c.par t none, lev := upd c.lev (some t) 0, prop := upd c.prop (some t) true, dis := upd c.dis (some t) false,
-  hs := upd c.hs (some t) [], cache := upd c.cache (some t) fun _ => none }
+  hs := upd c.hs (some t) [], cache := upd c.cache (some t) fun _ => none, gone := match c.D t with | .ph l => upd c.gone t l | _ => c.gone }
 /-- `Manager.getLogger(t)` -/
 def getP (c : C) (t : T) : C := match c.D t with
   | .log => c

@@ -46,6 +46,8 @@ def opens (f : C → List Ob) : LM Ob := fun s => (.ok (.it s.2.2), (s.1, (upd s
 def ofPar : Option Ref → Ob | some r => .log r | none => .none
 def entOb (u : T) : Ent → Ob | .log => .log (some u) | _ => .ph u
 def mem (t : T) : Ent → Bool | .ph l => decide (t ∈ l) | _ => false
+/-- The loggers of the placeholder that was made for the name, also when a logger is in the dict in its place -/
+def held (c : C) (u : T) : List T := match c.D u with | .ph l => l | _ => c.gone u
 def prim : World (C × Its) Ob where
   none := .none
   bool := .bool
@@ -92,16 +94,16 @@ def prim : World (C × Its) Ob where
     | "_loggerClass", [] => pure (.clo "Logger" [])
     | "lastResort", [] => sees fun c => match c.last with | some k => .h k | none => .none
     | "raiseExceptions", [] => pure (.bool false)
-    | "_(_)", [.clo _ _, .str t] => fun s => (.ok (.log (some t)), ({ fresh s.1 t with D := s.1.D, keys := s.1.keys }, s.2))
+    | "_(_)", [.clo _ _, .str t] => fun s => (.ok (.log (some t)), ({ fresh s.1 t with D := s.1.D, keys := s.1.keys, gone := s.1.gone }, s.2))
     | "PlaceHolder(_)", [.log (some t)] => pure (.newph t)
-    | "_[_] = _", [.dict, .str t, .log _] => sets fun c => { c with D := upd c.D t .log, keys := if t ∈ c.keys then c.keys else c.keys ++ [t] }
+    | "_[_] = _", [.dict, .str t, .log _] => sets fun c => { c with D := upd c.D t .log, keys := if t ∈ c.keys then c.keys else c.keys ++ [t], gone := match c.D t with | .ph l => upd c.gone t l | _ => c.gone }
     | "_[_] = _", [.dict, .str u, .newph t] => sets fun c => { c with D := upd c.D u (.ph [t]), keys := c.keys ++ [u] }
     | "_[_] = _", [.map u, .log (some t), _] => sets fun c => { c with D := upd c.D u (match c.D u with | .ph l => .ph (l ++ [t]) | e => e) }
     | "_[_] = _", [.cache r, .int l, .bool b] => sets fun c => { c with cache := upd c.cache r (upd (c.cache r) l (some b)) }
     | "_[_]", [.dict, .str t] => sees fun c => entOb t (c.D t)
     | "_[_]", [.cache r, .int l] => fun s => match s.1.cache r l with | some b => (.ok (.bool b), s) | none => (.error (.exc "KeyError" [.int l]), s)
     | "_[:_]", [.str t, .int i] => pure (.str (t.take i.toNat))
-    | "_.keys()", [.map u] => sees fun c => .lst (match c.D u with | .ph l => l.map fun t => .log (some t) | _ => [])
+    | "_.keys()", [.map u] => sees fun c => .lst ((held c u).map fun t => .log (some t))
     | "_.values()", [.dict] => sees fun c => .lst (c.keys.map fun t => entOb t (c.D t))
     | "_.clear()", [.cache r] => sets fun c => { c with cache := upd c.cache r fun _ => none }
     | "iter(_)", [.lst l] => opens fun _ => l
