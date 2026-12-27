@@ -1,37 +1,37 @@
 file	line	endline	name	signature	status	entry	note
-Lib/zipfile/__init__.py	202	203	_Extra.__new__	__new__(cls, val, id=None)	todo		
-Lib/zipfile/__init__.py	205	206	_Extra.__init__	__init__(self, val, id=None)	todo		
-Lib/zipfile/__init__.py	209	215	_Extra.read_one	read_one(cls, raw)	todo		
-Lib/zipfile/__init__.py	218	223	_Extra.split	split(cls, data)	todo		candidates:strsearch-split-char-fast-path,strsearch-split-rsplit-agree
-Lib/zipfile/__init__.py	226	232	_Extra.strip	strip(cls, data, xids)	todo		candidates:strsearch-strip-paths
-Lib/zipfile/__init__.py	235	252	_check_zipfile	_check_zipfile(fp)	todo		
-Lib/zipfile/__init__.py	254	270	is_zipfile	is_zipfile(filename)	todo		
-Lib/zipfile/__init__.py	272	283	_handle_prepended_data	_handle_prepended_data(endrec, debug=0)	todo		
-Lib/zipfile/__init__.py	285	342	_EndRecData64	_EndRecData64(fpin, offset, endrec)	todo		
-Lib/zipfile/__init__.py	345	402	_EndRecData	_EndRecData(fpin)	todo		
-Lib/zipfile/__init__.py	404	420	_sanitize_filename	_sanitize_filename(filename)	todo		
-Lib/zipfile/__init__.py	450	482	ZipInfo.__init__	__init__(self, filename='NoName', date_time=(1980, 1, 1, 0, 0, 0))	todo		
-Lib/zipfile/__init__.py	489	490	ZipInfo._compresslevel	_compresslevel(self)	todo		
-Lib/zipfile/__init__.py	493	494	ZipInfo._compresslevel	_compresslevel(self, value)	todo		
-Lib/zipfile/__init__.py	496	516	ZipInfo.__repr__	__repr__(self)	todo		
-Lib/zipfile/__init__.py	518	566	ZipInfo.FileHeader	FileHeader(self, zip64=None)	todo		
-Lib/zipfile/__init__.py	568	576	ZipInfo._encodeFilenameFlags	_encodeFilenameFlags(self)	todo		
-Lib/zipfile/__init__.py	578	621	ZipInfo._decodeExtra	_decodeExtra(self, filename_crc)	todo		
-Lib/zipfile/__init__.py	624	660	ZipInfo.from_file	from_file(cls, filename, arcname=None, *, strict_timestamps=True)	todo		
-Lib/zipfile/__init__.py	662	685	ZipInfo._for_archive	_for_archive(self, archive)	todo		
-Lib/zipfile/__init__.py	687	697	ZipInfo.is_dir	is_dir(self)	todo		
-Lib/zipfile/__init__.py	705	711	_gen_crc	_gen_crc(crc)	todo		
-Lib/zipfile/__init__.py	721	756	_ZipDecrypter	_ZipDecrypter(pwd)	todo		
-Lib/zipfile/__init__.py	761	762	LZMACompressor.__init__	__init__(self)	todo		
-Lib/zipfile/__init__.py	764	769	LZMACompressor._init	_init(self)	todo		
-Lib/zipfile/__init__.py	771	774	LZMACompressor.compress	compress(self, data)	todo		candidates:itertools-simple-doc-agree
-Lib/zipfile/__init__.py	776	779	LZMACompressor.flush	flush(self)	todo		
-Lib/zipfile/__init__.py	784	787	LZMADecompressor.__init__	__init__(self)	todo		
-Lib/zipfile/__init__.py	790	796	LZMADecompressor.needs_input	needs_input(self)	todo		changed-in-3.15: new function
-Lib/zipfile/__init__.py	798	816	LZMADecompressor.decompress	decompress(self, data, max_length=-1)	todo		changed-in-3.15:
-Lib/zipfile/__init__.py	840	860	_check_compression	_check_compression(compression)	todo		
-Lib/zipfile/__init__.py	863	878	_get_compressor	_get_compressor(compress_type, compresslevel=None)	todo		
-Lib/zipfile/__init__.py	881	898	_get_decompressor	_get_decompressor(compress_type)	todo		
+Lib/zipfile/__init__.py	202	203	_Extra.__new__	__new__(cls, val, id=None)	todo		awaiting re-review: zf-extra
+Lib/zipfile/__init__.py	205	206	_Extra.__init__	__init__(self, val, id=None)	todo		awaiting re-review: zf-extra
+Lib/zipfile/__init__.py	209	215	_Extra.read_one	read_one(cls, raw)	todo		awaiting re-review: zf-extra
+Lib/zipfile/__init__.py	218	223	_Extra.split	split(cls, data)	todo		awaiting re-review: zf-extra
+Lib/zipfile/__init__.py	226	232	_Extra.strip	strip(cls, data, xids)	todo		awaiting re-review: zf-extra
+Lib/zipfile/__init__.py	235	252	_check_zipfile	_check_zipfile(fp)	todo		awaiting re-review: zf-is-zipfile,zf-is-zipfile-position
+Lib/zipfile/__init__.py	254	270	is_zipfile	is_zipfile(filename)	todo		awaiting re-review: zf-is-zipfile,zf-is-zipfile-position
+Lib/zipfile/__init__.py	272	283	_handle_prepended_data	_handle_prepended_data(endrec, debug=0)	todo		awaiting re-review: zf-is-zipfile
+Lib/zipfile/__init__.py	285	342	_EndRecData64	_EndRecData64(fpin, offset, endrec)	todo		awaiting re-review: zf-end-record,zf-end-found
+Lib/zipfile/__init__.py	345	402	_EndRecData	_EndRecData(fpin)	todo		awaiting re-review: zf-end-record,zf-end-found
+Lib/zipfile/__init__.py	404	420	_sanitize_filename	_sanitize_filename(filename)	todo		awaiting re-review: zf-info
+Lib/zipfile/__init__.py	450	482	ZipInfo.__init__	__init__(self, filename='NoName', date_time=(1980, 1, 1, 0, 0, 0))	todo		awaiting re-review: zf-info
+Lib/zipfile/__init__.py	489	490	ZipInfo._compresslevel	_compresslevel(self)	todo		awaiting re-review: zf-info
+Lib/zipfile/__init__.py	493	494	ZipInfo._compresslevel	_compresslevel(self, value)	todo		awaiting re-review: zf-info
+Lib/zipfile/__init__.py	496	516	ZipInfo.__repr__	__repr__(self)	todo		awaiting re-review: zf-info
+Lib/zipfile/__init__.py	518	566	ZipInfo.FileHeader	FileHeader(self, zip64=None)	todo		awaiting re-review: zf-header,zf-header-back
+Lib/zipfile/__init__.py	568	576	ZipInfo._encodeFilenameFlags	_encodeFilenameFlags(self)	todo		awaiting re-review: zf-header,zf-header-back
+Lib/zipfile/__init__.py	578	621	ZipInfo._decodeExtra	_decodeExtra(self, filename_crc)	todo		awaiting re-review: zf-decode-extra
+Lib/zipfile/__init__.py	624	660	ZipInfo.from_file	from_file(cls, filename, arcname=None, *, strict_timestamps=True)	todo		awaiting re-review: zf-from-file-root,zf-from-file
+Lib/zipfile/__init__.py	662	685	ZipInfo._for_archive	_for_archive(self, archive)	todo		awaiting re-review: zf-from-file
+Lib/zipfile/__init__.py	687	697	ZipInfo.is_dir	is_dir(self)	todo		awaiting re-review: zf-info
+Lib/zipfile/__init__.py	705	711	_gen_crc	_gen_crc(crc)	todo		awaiting re-review: zf-decrypter
+Lib/zipfile/__init__.py	721	756	_ZipDecrypter	_ZipDecrypter(pwd)	todo		awaiting re-review: zf-decrypter,zf-decrypt-encrypt
+Lib/zipfile/__init__.py	761	762	LZMACompressor.__init__	__init__(self)	todo		awaiting re-review: zf-lzma
+Lib/zipfile/__init__.py	764	769	LZMACompressor._init	_init(self)	todo		awaiting re-review: zf-lzma,zf-lzma-pieces
+Lib/zipfile/__init__.py	771	774	LZMACompressor.compress	compress(self, data)	todo		awaiting re-review: zf-lzma,zf-lzma-pieces
+Lib/zipfile/__init__.py	776	779	LZMACompressor.flush	flush(self)	todo		awaiting re-review: zf-lzma,zf-lzma-pieces
+Lib/zipfile/__init__.py	784	787	LZMADecompressor.__init__	__init__(self)	todo		awaiting re-review: zf-lzma
+Lib/zipfile/__init__.py	790	796	LZMADecompressor.needs_input	needs_input(self)	todo		awaiting re-review: zf-lzma
+Lib/zipfile/__init__.py	798	816	LZMADecompressor.decompress	decompress(self, data, max_length=-1)	todo		awaiting re-review: zf-lzma,zf-lzma-pieces
+Lib/zipfile/__init__.py	840	860	_check_compression	_check_compression(compression)	todo		awaiting re-review: zf-methods
+Lib/zipfile/__init__.py	863	878	_get_compressor	_get_compressor(compress_type, compresslevel=None)	todo		awaiting re-review: zf-methods
+Lib/zipfile/__init__.py	881	898	_get_decompressor	_get_decompressor(compress_type)	todo		awaiting re-review: zf-methods
 Lib/zipfile/__init__.py	902	908	_SharedFile.__init__	__init__(self, file, pos, close, lock, writing)	todo		
 Lib/zipfile/__init__.py	910	911	_SharedFile.tell	tell(self)	todo		
 Lib/zipfile/__init__.py	913	924	_SharedFile.seek	seek(self, offset, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class

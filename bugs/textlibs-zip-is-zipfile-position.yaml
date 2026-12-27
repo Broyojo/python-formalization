@@ -1,0 +1,52 @@
+id: textlibs-zip-is-zipfile-position
+title: "zipfile.is_zipfile() leaves a file object moved when a zip64 locator is corrupt"
+priority: P3
+kind: broken-promise
+module: textlibs
+files: [Lib/zipfile/__init__.py]
+functions: [is_zipfile, _check_zipfile]
+summary: |
+  is_zipfile(f) for an open file object puts the position back after the check (gh-122356). When
+  the check raises BadZipFile, which is_zipfile catches to answer False, the line that puts the
+  position back is skipped, and the file is left somewhere in its end records. A caller that asks
+  "is this a zip?" and then reads the same object as another format reads from the wrong place.
+likelihood: |
+  Low: the file must end with an end record behind a zip64 locator that names more than one disk,
+  or one whose place or record is wrong.
+maybe_intended: |
+  No: the change note promises the position without a condition.
+reproducer: |
+  import io, zipfile
+  d = b'PK\x06\x07' + b'\x01' + bytes(15) + b'PK\x05\x06' + bytes(18)
+  f = io.BytesIO(d)
+  f.seek(3)
+  r = zipfile.is_zipfile(f)
+  print(r, f.tell())
+  if r is False and f.tell() != 3:
+      print('REPRODUCED textlibs-zip-is-zipfile-position')
+expected: |
+  False, and f.tell() is still 3.
+observed: |
+  python3 3.15.2: False 20. REPRODUCED (two runs).
+  main (cpython-main/python.exe): the same (two runs).
+  /usr/bin/python3.14: the same (two runs).
+promised_by: |
+  Misc/NEWS.d/3.14.0a3.rst, gh-122356: "Guarantee that the position of a file-like object passed
+  to zipfile.is_zipfile is left untouched after the call."
+cause: |
+  Lib/zipfile/__init__.py:264, `filename.seek(pos)`, is not in a finally: BadZipFile from
+  _check_zipfile (:263; it catches only OSError, :250) goes to the except at :268.
+possible_fix: |
+  try: result = _check_zipfile(fp=filename) finally: filename.seek(pos)
+duplicates:
+  issues: []
+  queries: ["is_zipfile position", "is_zipfile seek restore", "is_zipfile file position BadZipFile", "is_zipfile seek position restored",
+            "is_zipfile moves file position", "is_zipfile stream position", "is_zipfile file object tell", "is_zipfile corrupt zip64 locator",
+            "_check_zipfile BadZipFile", "zipfile multiple disks is_zipfile", "bugforge README: no is_zipfile entry"]
+  note: |
+    Unquoted terms, issues and pull requests, open and closed. gh-122356 and PR 122397 (merged) added the line that puts
+    the position back; no report of this case. Another exception of is_zipfile, the ValueError for a directory
+    larger than the file, is known: gh-161094, fixed on main by PR 161095.
+lean:
+  property: PyLean.TextLibs.Zf.Position
+  theorem: PyLean.TextLibs.Zf.position_not

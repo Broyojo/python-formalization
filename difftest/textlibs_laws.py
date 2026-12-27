@@ -37,6 +37,7 @@ import unicodedata
 import wave
 import weakref
 import zipapp
+import zipfile
 from cmd import Cmd
 from html.parser import HTMLParser
 
@@ -2269,7 +2270,98 @@ def law_et_twins(rng):
         assert x[:2] == y[:2], (x, y)
 
 
-LAWS = {"et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
+def zf_end(rng, comment):
+    """An end record for a comment, with the numbers that it has"""
+    n = [rng.choice([0, 1, 65535, rng.randrange(65536)]) for _ in range(4)] + [rng.choice([0, 1, 0xffffffff, rng.randrange(1 << 32)]) for _ in range(2)]
+    return struct.pack("<4s4H2LH", b"PK\5\6", *n, len(comment)), n
+
+
+def zf_bytes(rng, k):
+    return b"".join(rng.choice([b"P", b"K", b"PK\5", b"PK\6\7", b"PK\5\6", b"PK\6\6", b"\0", b"\6", b"PK\1\2", bytes([rng.randrange(256)])]) for _ in range(rng.randrange(k)))
+
+
+def law_zf_found(rng):
+    comment = zf_bytes(rng, 20) if rng.random() < .97 else b"c" * rng.choice([65535, 65534, 40000])
+    rec, n = zf_end(rng, comment)
+    front = zf_bytes(rng, 40)
+    if (rec + comment).find(b"PK\5\6", 1) >= 0 or len(front) >= 20 and front[-20:-16] == b"PK\6\7":
+        return
+    f = io.BytesIO(front + rec + comment)
+    f.seek(rng.randrange(len(front) + 30))
+    assert zipfile._EndRecData(f) == [b"PK\5\6", *n, len(comment), comment, len(front)]
+
+
+def law_zf_found64(rng):
+    comment = zf_bytes(rng, 20)
+    rec, _ = zf_end(rng, comment)
+    if (rec + comment).find(b"PK\5\6", 1) >= 0:
+        return
+    body, pre = zf_bytes(rng, 40), rng.choice([b"", zf_bytes(rng, 100)])
+    size = rng.randrange(len(body) + 1)
+    n = [rng.choice([0, 1, rng.randrange(1 << 32)]) for _ in range(2)] + [rng.choice([0, 65536, 1 << 63, rng.randrange(1 << 64)]) for _ in range(2)] + [size, len(body) - size]
+    d = pre + body + struct.pack("<4sQ2H2L4Q", b"PK\6\6", 44, 45, 45, *n) + struct.pack("<4sLQL", b"PK\6\7", 0, len(body), 1) + rec + comment
+    if pre and d[len(body):len(body) + 4] == b"PK\6\6":
+        return
+    assert zipfile._EndRecData(io.BytesIO(d)) == [b"PK\6\6", *n, len(comment), comment, len(pre + body)]
+
+
+def law_zf_name(rng):
+    z = zipfile.ZipInfo("x")
+    z.filename = "".join(rng.choice(["a", "/", "\x7f", "\x80", "\xe9", "\u2592", "\u03b1", "\u20ac", "\U0001f600", chr(rng.randrange(0xd800)), chr(rng.randrange(256))]) for _ in range(rng.randrange(6)))
+    z.flag_bits = rng.choice([0, 0x800, 8, 0x808, rng.randrange(65536)])
+    b, fl = z._encodeFilenameFlags()
+    assert b.decode("utf-8" if fl & 0x800 else "cp437") == z.filename
+
+
+def law_zf_date(rng):
+    d = (rng.randrange(1980, 2108), rng.randrange(16), rng.randrange(32), rng.randrange(32), rng.randrange(64), rng.randrange(64))
+    z = zipfile.ZipInfo("x", d)
+    z.CRC = 0
+    t, x = struct.unpack("<HH", z.FileHeader()[10:14])
+    assert ((x >> 9) + 1980, (x >> 5) & 15, x & 31, t >> 11, (t >> 5) & 63, (t & 31) * 2) == d[:5] + (d[5] - d[5] % 2,)
+
+
+def law_zf_crypt(rng):
+    def crc(c):
+        for _ in range(8):
+            c = c >> 1 ^ (0xEDB88320 if c & 1 else 0)
+        return c
+
+    def step(k, c):
+        a = crc(k[0] ^ c)
+        b = ((k[1] + (a & 255)) * 134775813 + 1) % 2**32
+        return a, b, crc(k[2] ^ b >> 24)
+    pwd, text = rng.randbytes(rng.randrange(6)), rng.randbytes(rng.randrange(30))
+    k, out = (0x12345678, 0x23456789, 0x34567890), bytearray()
+    for c in pwd:
+        k = step(k, c)
+    for c in text:
+        t = k[2] | 2
+        out.append(c ^ t * (t ^ 1) >> 8 & 255)
+        k = step(k, c)
+    dec = zipfile._ZipDecrypter(pwd)
+    cuts = sorted(rng.randrange(len(out) + 1) for _ in range(rng.randrange(4)))
+    assert b"".join(dec(bytes(out[a:b])) for a, b in zip([0, *cuts], [*cuts, len(out)])) == text
+
+
+def law_zf_lzma(rng):
+    """With the real coder; the statement in Lean has one that gives back its input."""
+    parts = [rng.choice([b"", b"ab" * 40, rng.randbytes(rng.randrange(50))]) for _ in range(rng.randrange(1, 4))]
+    if not any(parts):
+        return
+    c = zipfile.LZMACompressor()
+    out = b"".join([c.compress(p) for p in parts] + [c.flush()])
+    assert out[:4] == b"\x09\x04\x05\0"
+    cuts = sorted(rng.choice([rng.randrange(12), rng.randrange(len(out) + 1)]) for _ in range(rng.randrange(5)))
+    d, got = zipfile.LZMADecompressor(), b""
+    for a, b in zip([0, *cuts], [*cuts, len(out)]):
+        if not d.eof:
+            got += d.decompress(out[a:b])
+    assert got == b"".join(parts)
+
+
+LAWS = {"zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
+        "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
         "lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),
         "lg-tree": (law_lg_tree, 1), "lg-cache": (law_lg_cache, 1), "lg-reach": (law_lg_reach, 1), "lg-locks": (law_lg_locks, 1), "lg-subtree": (law_lg_subtree, 1), "lg-last-record": (law_lg_last_record, 1), "lg-level-names": (law_lg_level_names, 1),

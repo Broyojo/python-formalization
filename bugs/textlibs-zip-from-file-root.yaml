@@ -1,0 +1,45 @@
+id: textlibs-zip-from-file-root
+title: "ZipInfo.from_file('/') and ZipFile.write('/') raise IndexError"
+priority: P4
+kind: internal-error
+module: textlibs
+files: [Lib/zipfile/__init__.py]
+functions: [ZipInfo.from_file]
+summary: |
+  from_file takes the separators off the front of the name with `while arcname[0] in (os.sep,
+  os.altsep)`. For the root directory, or an arcname of only separators, nothing is left and
+  arcname[0] raises IndexError: string index out of range. ZipFile.write('/') and
+  `write(path, '/')` fail the same way.
+likelihood: |
+  Low: a program that adds a directory tree starting at the root, or passes '/' as the name of the top directory.
+maybe_intended: |
+  The root has no name in an archive, so an exception may be right, but not this one: it says nothing about the name.
+reproducer: |
+  import zipfile
+  try:
+      zipfile.ZipInfo.from_file('/')
+  except IndexError as e:
+      print(e)
+      print('REPRODUCED textlibs-zip-from-file-root')
+expected: |
+  A ZipInfo, or a ValueError that names the arcname.
+observed: |
+  python3 3.15.2: IndexError: string index out of range. REPRODUCED (two runs).
+  main (cpython-main/python.exe): the same (two runs).
+  /usr/bin/python3.14: the same (two runs).
+promised_by: |
+  Doc/library/zipfile.rst:805, "filename should be the path to a file or directory on the filesystem", without an exception for the root.
+cause: |
+  Lib/zipfile/__init__.py:648-649 index a text that can be empty.
+possible_fix: |
+  Use arcname.lstrip(os.sep + (os.altsep or '')) and raise ValueError if the name is empty.
+duplicates:
+  issues: []
+  queries: ["zipfile write root directory IndexError", "ZipInfo.from_file IndexError", "zipfile from_file string index out of range", "zipfile write root IndexError",
+            "from_file arcname empty IndexError", "ZipFile.write slash string index out of range", "zipfile write / fails", "zipfile add root directory",
+            "ZipInfo arcname[0]", "zipfile write arcname empty", "bugforge README: no from_file entry"]
+  note: |
+    Unquoted terms, issues and pull requests, open and closed. gh-94533 is about names of another platform, not about this exception.
+lean:
+  property: PyLean.TextLibs.Zf.Root
+  theorem: PyLean.TextLibs.Zf.root_not
