@@ -18,9 +18,21 @@ Each folder is one issue plus its PR: `fix.diff` (fix, regression test, NEWS ent
 4. In a branch of your CPython fork, apply `fix.diff`, rename the NEWS file's `gh-issue-XXXXXX` to the issue number (re-run `blurb` if preferred), and replace `XXXXXX` in the PR title.
 5. Open the PR from `pr.md`. Don't force-push after review starts.
 
+## How fixes go upstream
+
+1. A bug gets a record in `bugs/` and is run on 3.15.2, main and 3.14. If it is worth a maintainer's time, it gets a folder here.
+2. At most three PRs are open at a time (a limit of python/cpython), and at most one of them per module, so that one maintainer does not
+   get several at once. No issue is filed ahead of its PR.
+3. Run `reports/patches/status.sh` regularly. It shows checks, reviews and open threads of each PR and the number of free slots. A failed check is
+   looked at the same day; if main has fixed it, the branch is updated with a merge.
+4. When a slot is free: take the first fix in the queue whose module has no open PR, repeat its duplicate search, apply it to main of the day
+   and run its tests again. Then show it to the user. **Nothing is filed before the user approves that fix.**
+5. After filing: add a line to `filed.tsv`, remove it from the queue. Answer reviews soon, never force-push, and ping once at most after about a month
+   without a review.
+
 ## Queue (2026-12-27)
 
-At most three PRs may be open at a time, and nothing is filed before the user approves it. In this order:
+In this order:
 
 1. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
 2. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
