@@ -3,7 +3,8 @@ import PyLean.CoreLibs.EmailMod.HeadLaws
 import PyLean.CoreLibs.EmailMod.PushLaws
 import PyLean.CoreLibs.EmailMod.BoundaryLaws
 import PyLean.CoreLibs.EmailMod.WalkLaw
-import PyLean.CoreLibs.EmailMod.Findings
+import PyLean.CoreLibs.EmailMod.ReadLaw
+import PyLean.CoreLibs.EmailMod.ParamLaw
 
 /-! Laws of the email package -/
 
@@ -23,7 +24,11 @@ def lawEntries : List Entry := [
   { id := "email-pieces-lines-law", pyFile := "Lib/email/feedparser.py", pyFns := ["BufferedSubFile.push", "BufferedSubFile.close"]
     statement := "A text may be fed in any pieces. For every list of pieces, empty ones too, there are the lines that each `push` puts at the end of the list for the reader and those that `close` puts there. They depend only on the pieces, not on what is on the list or on what a reader does to the list between the pieces. All of them together, in order, are the lines of the whole text, where a line ends with `\\r\\n`, `\\n` or `\\r` and a last line may have no end. So a `\\r\\n` that is cut in two is one end of a line. After `close` nothing is left in the buffer."
     source := "Lib/email/feedparser.py:71-77 and 102-121; Doc/library/email.parser.rst:97-104", status := .proven, prop := ``PiecesGiveTheLines, thm := some ``piecesGiveTheLines_proven
-    notes := lawWorld ++ "`_partial` is a StringIO(newline='') with its text and its place; `pushlines` is a step that adds the lines, which `pushLines_computes` proves of its body. `lines_whole`: the lines joined are the text, so no character is lost here. Limits: this is about the lines, not the whole message. That the message is the same too is only tested (email-pieces-unproved: random well-formed, damaged and nested texts, defects compared), and open. Direct test: email-push-law." },
+    notes := lawWorld ++ "`_partial` is a StringIO(newline='') with its text and its place; `pushlines` is a step that adds the lines, which `pushLines_computes` proves of its body. `lines_whole`: the lines joined are the text, so no character is lost here. Limits: this is about the lines, not the whole message; email-read-law goes on from here. That the message is the same too is only tested (email-pieces-unproved: random well-formed, damaged and nested texts, defects compared), and open. Direct test: email-push-law." },
+  { id := "email-read-law", pyFile := "Lib/email/feedparser.py", pyFns := ["BufferedSubFile.readline"]
+    statement := "What the parser reads does not depend on the pieces. For every state of the buffer, all matchers of the end and every way to cut the rest of the text into pieces: a read of the parser, which yields NeedMoreData and asks again as long as there is no line, gives the next line of the whole text, and exactly this line is gone from what is still to be read. At the end of the text, or if one of the matchers on the stack takes the line, it gives '' and nothing is gone. `readline` itself gives '' for a closed buffer without lines, NeedMoreData for an open one, '' for a line that a matcher takes, which stays, and else the first line."
+    source := "Lib/email/feedparser.py:79-95, and the reads in _parsegen, as 374-378", status := .proven, prop := ``ReadLaw, thm := some ``readLaw_proven
+    notes := lawWorld ++ "The caller feeds the next piece when the parser yields, and closes it after the last one; what `push` and `close` then add is what email-pieces-lines-law proves of their bodies. The matchers are any functions of the line. Limits: one read, not the whole of `_parsegen`; that the message is the same for all pieces is only tested (email-pieces-unproved), and open. Direct test: email-read-law." },
   { id := "email-boundary-law", pyFile := "Lib/email/generator.py", pyFns := ["Generator._make_boundary"]
     statement := "For every text and every random token: with more passes than four times the lines of the text the search ends, and it gives a boundary b such that no line of the text is `--b` or `--b--`, with or without a `\\r` after it. It is the first such one of the token between `=` signs and then this with `.0`, `.1` and so on after it: each one before it is on a line of the text."
     source := "Lib/email/generator.py:385-400", status := .proven, prop := ``BoundaryIsNoLine, thm := some ``boundaryIsNoLine_proven
@@ -39,7 +44,11 @@ def lawEntries : List Entry := [
   { id := "email-param-backslash", pyFile := "Lib/email/message.py", pyFns := ["_parseparam"]
     statement := "For every value: if a parameter with this value in quotes, with a backslash before each backslash and quote as `utils.quote` puts it, and a second parameter are written after each other, `_parseparam` finds these two."
     source := "Lib/email/message.py:73-96", status := .refuted, prop := ``WrittenIsFound, thm := some ``writtenIsFound_refuted, bug := some "corelibs-email-param-backslash"
-    notes := lawWorld ++ "With the value `x\\` both become one parameter. Limits of this world: `lower` and `strip` know ascii only. That `get_param` reads what `set_param` writes, after any further `set_param` and `del_param`, for values that do not end in a backslash, is only tested (email-params-unproved), and open." },
+    notes := lawWorld ++ "With the value `x\\` both become one parameter. Limits of this world: `lower` and `strip` know ascii only. For all other values it holds: email-quoted-law." },
+  { id := "email-quoted-law", pyFile := "Lib/email/message.py", pyFns := ["_parseparam"]
+    statement := "For every value that does not end in a backslash, with any quotes, semicolons and other backslashes in it: if a parameter with this value, quoted as `utils.quote` does it, and a second parameter are written after each other, `_parseparam` finds exactly these two."
+    source := "Lib/email/message.py:73-96", status := .proven, prop := ``QuotedIsFound, thm := some ``quotedIsFound_proven
+    notes := lawWorld ++ "email-param-backslash is the case that is left out. Limits: the names are `a` and `b` and the second value is `y`; the split alone, not `set_param` and `get_param`. That `get_param` reads what `set_param` writes, after any further `set_param` and `del_param`, is only tested for these values (email-params-unproved), and open. Direct test: email-quoted-law." },
   { id := "email-epilogue-lost", pyFile := "Lib/email/feedparser.py", pyFns := ["FeedParser._parsegen"]
     statement := "For every multipart in which the end boundary comes before any start boundary: the lines before it and those after it are in the payload and the epilogue of the message."
     source := "Lib/email/feedparser.py:423-433; Doc/library/email.message.rst:721-726", status := .refuted, prop := ``RestIsKept, thm := some ``restIsKept_refuted, bug := some "corelibs-email-epilogue-lost"

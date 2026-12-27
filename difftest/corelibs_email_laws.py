@@ -1,13 +1,14 @@
-"""Direct tests of the laws of the email package that are proven in lean/PyLean/CoreLibs/EmailMod (HeadLaws, PushLaws, BoundaryLaws, WalkLaw), and tests of statements that have no proof (named `...-unproved`); corelibs_laws.py runs them. No model is used."""
+"""Direct tests of the laws of the email package that are proven in lean/PyLean/CoreLibs/EmailMod (HeadLaws, PushLaws, ReadLaw, BoundaryLaws, WalkLaw, ParamLaw), and tests of statements that have no proof (named `...-unproved`); corelibs_laws.py runs them. No model is used."""
 
 import email.generator
 import io
 import re
 from email import errors
 from email._policybase import Compat32
-from email.feedparser import BufferedSubFile, FeedParser
+from email.feedparser import BufferedSubFile, FeedParser, NeedMoreData
 from email.generator import Generator
-from email.message import EmailMessage, Message
+from email.message import EmailMessage, Message, _parseparam
+from email.utils import quote
 from unittest import mock
 
 NAMES = ["Subject", "subject", "SUBJECT", "To", "tO", "X-a", "x-A", "X-b", "", "ß", "İ"]
@@ -92,6 +93,34 @@ def law_push(rng):
     assert now[:len(before)] == before and f._closed and f._partial.getvalue() == ""
     got += now[len(before):]
     assert got == re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+", t) and "".join(got) == t
+
+
+def law_read(rng):
+    """A read that feeds the next piece at each NeedMoreData, and closes after the last, gives the next line of the whole text, or '' at its end or for a line that a matcher takes, which stays."""
+    t = "".join(rng.choice(["\n", "\r", "\r\n", "a", "b", "é"]) for _ in range(rng.randrange(20)))
+    lines, later, f = re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+", t), pieces(rng, t), BufferedSubFile()
+    stops = []
+    for _ in range(len(lines) + 4):
+        k = rng.randrange(5)
+        if k == 0:
+            stops.append(rng.choice([lambda l: l[0] == "b", lambda l: l.endswith("\r"), lambda l: False]))
+            f.push_eof_matcher(stops[-1])
+        elif k == 1 and stops:
+            stops.pop()
+            f.pop_eof_matcher()
+        while (l := f.readline()) is NeedMoreData:
+            f.push(later.pop(0)) if later else f.close()
+        if not lines or any(s(lines[0]) for s in stops):
+            assert l == ""
+        else:
+            assert l == lines.pop(0)
+
+
+def law_quoted(rng):
+    """_parseparam finds two parameters that are written after each other, if the first value, quoted by utils.quote, does not end in a backslash."""
+    v = "".join(rng.choice('ab;"\\= é') for _ in range(rng.randrange(9))).rstrip("\\")
+    a = f'a="{quote(v)}"'
+    assert _parseparam(a + '; b="y"') == [a, 'b="y"']
 
 
 def law_boundary(rng):
@@ -245,5 +274,5 @@ def law_params(rng):
         assert {n: m.get_param(n) for n in ("foo", "bar", "baz")} == {"foo": None, "bar": None, "baz": None} | want
 
 
-LAWS = {"email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
+LAWS = {"email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-read-law": (law_read, 1), "email-quoted-law": (law_quoted, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
         "email-pieces-unproved": (law_pieces, 1), "email-lossless-unproved": (law_lossless, 1), "email-roundtrip-unproved": (law_roundtrip, 1), "email-params-unproved": (law_params, 1)}

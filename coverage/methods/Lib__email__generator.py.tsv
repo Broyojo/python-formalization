@@ -14,7 +14,7 @@ Lib/email/generator.py	269	325	Generator._handle_multipart	_handle_multipart(sel
 Lib/email/generator.py	327	336	Generator._handle_multipart_signed	_handle_multipart_signed(self, msg)	todo		awaiting re-review: email-generator-bodies
 Lib/email/generator.py	338	357	Generator._handle_message_delivery_status	_handle_message_delivery_status(self, msg)	todo		awaiting re-review: email-generator-bodies
 Lib/email/generator.py	359	377	Generator._handle_message	_handle_message(self, msg)	todo		awaiting re-review: email-generator-bodies
-Lib/email/generator.py	385	400	Generator._make_boundary	_make_boundary(cls, text=None)	todo		awaiting re-review: email-generator-bodies
+Lib/email/generator.py	385	400	Generator._make_boundary	_make_boundary(cls, text=None)	todo		awaiting re-review: email-generator-bodies,email-boundary-law
 Lib/email/generator.py	403	404	Generator._compile_re	_compile_re(cls, s, flags)	todo		awaiting re-review: email-generator-bodies
 Lib/email/generator.py	420	421	BytesGenerator.write	write(self, s)	todo		awaiting re-review: email-generator-kinds
 Lib/email/generator.py	423	424	BytesGenerator._new_buffer	_new_buffer(self)	todo		awaiting re-review: email-generator-kinds
