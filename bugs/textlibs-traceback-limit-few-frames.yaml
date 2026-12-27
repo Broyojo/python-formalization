@@ -12,7 +12,8 @@ summary: |
   t >= 2 * n, the output is right.
 likelihood: |
   Low to moderate: whoever sets sys.tracebacklimit to a number like 10 loses frames of each exception with 6 to 9
-  frames, without a hint that something is missing.
+  frames, without a hint that something is missing. The default is not affected (checked up to 993 frames). If gh-123596
+  (open; PR 125719) makes 1000 the real default, every traceback of 501 to 999 frames would be cut.
 maybe_intended: |
   No. The documentation says that it is a maximum, and the frames are few enough.
 reproducer: |
@@ -35,11 +36,11 @@ promised_by: |
   Doc/library/sys.rst:2304-2305, sys.tracebacklimit: "When this variable is set to an integer value, it determines the
   maximum number of levels of traceback information printed when an unhandled exception occurs."
 cause: |
-  Lib/traceback.py:521, frame_gen[len(frame_gen) - limit:]. With fewer frames than limit the start is negative, and counts
+  Since 3.13 (gh-110721). Lib/traceback.py:521, frame_gen[len(frame_gen) - limit:]. With fewer frames than limit the start is negative, and counts
   from the end. test_sys.test_sys_tracebacklimit has 3 frames and the limits 10, 3, 2, 1, 0, -1 and 1 << 1000, none of
   them 4 or 5.
 possible_fix: |
-  frame_gen[max(len(frame_gen) - limit, 0):]
+  frame_gen[max(len(frame_gen) - limit, 0):]; draft in reports/patches/traceback-limit
 duplicates:
   issues: []
   queries: ["gh search issues --include-prs --repo python/cpython tracebacklimit",

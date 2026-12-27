@@ -17,3 +17,18 @@ Each folder is one issue plus its PR: `fix.diff` (fix, regression test, NEWS ent
 3. Open the issue from `issue.md` (title from its first line); note the number NNNNNN.
 4. In a branch of your CPython fork, apply `fix.diff`, rename the NEWS file's `gh-issue-XXXXXX` to the issue number (re-run `blurb` if preferred), and replace `XXXXXX` in the PR title.
 5. Open the PR from `pr.md`. Don't force-push after review starts.
+
+## Queue (2026-12-27)
+
+At most three PRs may be open at a time, and nothing is filed before the user approves it. In this order:
+
+1. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
+2. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
+3. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+4. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+5. `configparser-unnamed-defaults`: AttributeError in the constructor
+6. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+7. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+8. `argparse-version-deprecated`: small
+
+Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).

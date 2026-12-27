@@ -1,0 +1,65 @@
+diff --git a/Lib/argparse.py b/Lib/argparse.py
+index 2eececc..1d7c071 100644
+--- a/Lib/argparse.py
++++ b/Lib/argparse.py
+@@ -612,14 +612,18 @@ class HelpFormatter(object):
+         # collect the pieces of the action help
+         parts = [action_header]
+ 
+-        # if there was help for the action, add lines of help text
++        # the help text can be blank after the expansion, too
++        help_lines = []
+         if action.help and action.help.strip():
+             help_text = self._expand_help(action)
+             if help_text:
+                 help_lines = self._split_lines(help_text, help_width)
+-                parts.append('%*s%s\n' % (indent_first, '', help_lines[0]))
+-                for line in help_lines[1:]:
+-                    parts.append('%*s%s\n' % (help_position, '', line))
++
++        # if there was help for the action, add lines of help text
++        if help_lines:
++            parts.append('%*s%s\n' % (indent_first, '', help_lines[0]))
++            for line in help_lines[1:]:
++                parts.append('%*s%s\n' % (help_position, '', line))
+ 
+         # or add a newline if the description doesn't end with one
+         elif not action_header.endswith('\n'):
+diff --git a/Lib/test/test_argparse.py b/Lib/test/test_argparse.py
+index e1c4cf6..8082ad8 100644
+--- a/Lib/test/test_argparse.py
++++ b/Lib/test/test_argparse.py
+@@ -2977,6 +2977,24 @@ class TestAddSubparsers(TestCase):
+                               wrap\N{NO-BREAK SPACE}at non-breaking spaces
+         '''))
+ 
++    def test_help_blank_after_expansion(self):
++        for default in '', ' ':
++            with self.subTest(default=default):
++                parser = argparse.ArgumentParser(prog='PROG', add_help=False)
++                parser.add_argument('--foo', default=default,
++                                    help='%(default)s')
++                parser.add_argument('--a-long-option', default=default,
++                                    help='%(default)s')
++                parser.add_argument('--bar', help='bar help')
++                self.assertEqual(parser.format_help(), textwrap.dedent('''\
++                    usage: PROG [--foo FOO] [--a-long-option A_LONG_OPTION] [--bar BAR]
++
++                    options:
++                      --foo FOO             \n\
++                      --a-long-option A_LONG_OPTION
++                      --bar BAR             bar help
++                '''))
++
+     def test_help_blank(self):
+         # Issue 24444
+         parser = ErrorRaisingArgumentParser(
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Bh4kEx.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Bh4kEx.rst
+new file mode 100644
+index 0000000..3fb29e3
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Bh4kEx.rst
+@@ -0,0 +1,3 @@
++Fix :mod:`argparse` help output for an argument whose *help* is blank after
++``%``-formatting, for example ``'%(default)s'`` with an empty default. It joined
++two entries on one line or raised :exc:`IndexError`.

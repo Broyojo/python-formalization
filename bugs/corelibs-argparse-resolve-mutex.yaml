@@ -1,6 +1,6 @@
 id: corelibs-argparse-resolve-mutex
 title: "argparse: conflict_handler='resolve' leaves a replaced option in its mutually exclusive group"
-priority: P3
+priority: P5
 kind: wrong-result
 module: corelibs
 files: [Lib/argparse.py]
@@ -9,7 +9,9 @@ summary: |
   When 'resolve' takes the last option string from an action of a mutually exclusive group, the action leaves the parser but not the
   group. If the group is required, it stays required although no option of it is left, and every command line is an error.
 likelihood: |
-  Medium: _MutuallyExclusiveGroup._remove_action exists for this case and is never called by the module.
+  Low, and the harm is small: no command line changes between accepted and refused, only the error for a missing required group
+  names an option that is gone. A required group with no options left refuses every command line in any case, as an empty
+  required group always has. Not worth an issue of its own.
 maybe_intended: |
   Hardly: an argument group does forget the action, by the same code path.
 reproducer: |
@@ -26,7 +28,7 @@ reproducer: |
       if old in g._group_actions and old not in p._actions:
           print("REPRODUCED corelibs-argparse-resolve-mutex")
 expected: |
-  The group forgets the action, as an argument group does, and `-x` is accepted.
+  The group forgets the action, as an argument group does.
 observed: |
   False True, and an error that one of the arguments of the group is required. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and
   /usr/bin/python3.14.
@@ -37,7 +39,9 @@ cause: |
   Lib/argparse.py:1714 sets action.container to the container that runs _ActionsContainer._add_action. For an exclusive group that is the argument group
   below it, since :1947 passes the action on; so :1881 calls _ArgumentGroup._remove_action.
 possible_fix: |
-  Set `action.container = self` after `self._container._add_action(action)` in _MutuallyExclusiveGroup._add_action.
+  Draft in reports/patches/argparse-resolve-mutex (not recommended for filing): in _handle_conflict_resolve, also take the
+  action out of the exclusive group that has it. Setting action.container in _MutuallyExclusiveGroup._add_action is wrong:
+  the replaced option then stays in the help.
 duplicates:
   issues: ["none found; closest: gh-63661 (closed): add remove_argument(), about removing actions and what else refers to them", "gh-53596 (closed): add remove_argument_group"]
   queries: ["gh search issues --include-prs --repo python/cpython argparse conflict_handler resolve mutually exclusive",

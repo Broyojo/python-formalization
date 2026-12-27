@@ -1,0 +1,35 @@
+diff --git a/Lib/test/test_sys.py b/Lib/test/test_sys.py
+index 201c209..b04c85b 100644
+--- a/Lib/test/test_sys.py
++++ b/Lib/test/test_sys.py
+@@ -1364,6 +1364,8 @@ class SysModuleTest(unittest.TestCase):
+             b'ZeroDivisionError: division by zero'
+         ]
+         check(10, traceback)
++        check(5, traceback)
++        check(4, traceback)
+         check(3, traceback)
+         check(2, traceback[:1] + traceback[4:])
+         check(1, traceback[:1] + traceback[7:])
+diff --git a/Lib/traceback.py b/Lib/traceback.py
+index 3ecb1dd..f77d87e 100644
+--- a/Lib/traceback.py
++++ b/Lib/traceback.py
+@@ -518,7 +518,7 @@ class StackSummary(list):
+         if limit is not None:
+             if builtin_limit:
+                 frame_gen = tuple(frame_gen)
+-                frame_gen = frame_gen[len(frame_gen) - limit:]
++                frame_gen = frame_gen[max(len(frame_gen) - limit, 0):]
+             elif limit >= 0:
+                 frame_gen = itertools.islice(frame_gen, limit)
+             else:
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Tb5mLt.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Tb5mLt.rst
+new file mode 100644
+index 0000000..1b07cb1
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Tb5mLt.rst
+@@ -0,0 +1,3 @@
++Fix the traceback of an uncaught exception missing its first frames if
++:data:`sys.tracebacklimit` is greater than the number of frames, but less than
++twice that number.

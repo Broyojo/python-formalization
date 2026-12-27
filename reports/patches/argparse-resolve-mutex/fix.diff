@@ -1,0 +1,54 @@
+diff --git a/Lib/argparse.py b/Lib/argparse.py
+index 2eececc..30e1c78 100644
+--- a/Lib/argparse.py
++++ b/Lib/argparse.py
+@@ -1883,6 +1883,9 @@ class _ActionsContainer(object):
+             # container holding it
+             if not action.option_strings:
+                 action.container._remove_action(action)
++                for group in self._mutually_exclusive_groups:
++                    if action in group._group_actions:
++                        group._group_actions.remove(action)
+ 
+     def _check_help(self, action):
+         if action.help and hasattr(self, "_get_validation_formatter"):
+diff --git a/Lib/test/test_argparse.py b/Lib/test/test_argparse.py
+index e1c4cf6..57ff695 100644
+--- a/Lib/test/test_argparse.py
++++ b/Lib/test/test_argparse.py
+@@ -6094,6 +6094,26 @@ class TestConflictHandling(TestCase):
+               --spam NEW_SPAM
+             '''))
+ 
++    @force_not_colorized
++    def test_resolve_mutually_exclusive_group(self):
++        for in_group in False, True:
++            with self.subTest(in_group=in_group):
++                parser = argparse.ArgumentParser(conflict_handler='resolve',
++                                                 exit_on_error=False)
++                container = parser
++                if in_group:
++                    container = parser.add_argument_group('title')
++                group = container.add_mutually_exclusive_group(required=True)
++                group.add_argument('--foo', help='OLD FOO')
++                group.add_argument('--bar')
++                parser.add_argument('--foo', help='NEW FOO')
++                with self.assertRaisesRegex(argparse.ArgumentError,
++                                            'is required: --bar$'):
++                    parser.parse_args(['--foo', '1'])
++                self.assertEqual(parser.parse_args(['--foo', '1', '--bar', '2']),
++                                 NS(foo='1', bar='2'))
++                self.assertNotIn('OLD FOO', parser.format_help())
++
+     def test_subparser_conflict(self):
+         parser = argparse.ArgumentParser()
+         sp = parser.add_subparsers()
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Rm6xGp.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Rm6xGp.rst
+new file mode 100644
+index 0000000..08abf2b
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Rm6xGp.rst
+@@ -0,0 +1,3 @@
++Fix :mod:`argparse` keeping an option in its mutually exclusive group after
++``conflict_handler='resolve'`` removed it from the parser. The error for a
++missing required group still named the removed option.
