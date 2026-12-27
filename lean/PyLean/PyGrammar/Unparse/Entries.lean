@@ -3,6 +3,7 @@ import PyLean.PyGrammar.RowNames
 import PyLean.PyGrammar.Unparse.AstPy
 import PyLean.PyGrammar.Unparse.ReprRound
 import PyLean.PyGrammar.Unparse.AnyWrong
+import PyLean.PyGrammar.Unparse.Vis.Entries
 
 /-! Registry entries for `Lib/ast.py`. The round trips need the parser, so they sit in
 `Peg/Entries.lean`, which imports both. -/
@@ -64,7 +65,7 @@ def anyEntries : List Entry := [
     notes := "AnyLaw.lean, over the C unparser of CUnparse.lean, with the text of the values given by its build_ftstring_body. Difftests: difftest/pygrammar_unparse_any.py (unparse.c: f-strings nested in values and format specs, and a wrong conversion, whose SystemError goes out) and pygrammar_diff.py --part unparse." }
 ]
 
-def entries : List Entry := anyEntries ++ [
+def entries : List Entry := anyEntries ++ Vis.visEntries ++ [
   { id := "pygrammar-unparse-str-repr"
     pyFile := "Parser/string_parser.c"
     pyFns := Rows.unparse_str_repr
