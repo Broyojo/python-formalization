@@ -6,6 +6,7 @@ import PyLean.TextLibs.Rt.SendWrong
 import PyLean.TextLibs.Rt.ConfigWrong
 import PyLean.TextLibs.Rt.LogRecWrong
 import PyLean.TextLibs.Rt.QnameWrong
+import PyLean.TextLibs.Rt.FlushWrong
 
 /-! `rtx.*` difftest cases, see difftest/textlibs_values_x.py: as `rtv.*` in DiffV.lean, for the later bodies -/
 
@@ -64,6 +65,7 @@ def bodiesX (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
       some (unitV (Lg.recordInit (Wrec ⟨ct.toNat, st, fun l => .tup [.str (CoreLibs.Cli.cs "lvl"), l], f1, f2, f3, f4, id_, tn, orErrV pn, gp, pid, orErrV tk⟩) (k, ⟨a, b, c, d, e, f, g, optV h, optV i⟩)))
     | _ => none
   | "rtx.qname", [k, q, u] => some (Et.c14nQname Wqn 99 (k, q, optV u))
+  | "rtx.flush", [k] => match x with | [.str w, e] => some (unitV (Et.c14nFlush (Wfl ⟨fun c => c != 58 && c != 10 && w.contains c, by simp, by simp, badOf e⟩) (k, none))) | _ => none
   | _, _ => none
 def runX := runWith bodiesX
 end PyLean.TextLibs.Rt

@@ -652,7 +652,35 @@ def qname(rng):
     return case([K(0), q, uri], lambda: c._qname(q, *([] if uri is ABSENT else [uri])), heap, see)
 
 
-GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname}
+def flush(rng):
+    log = []
+    c = ET.C14NWriterTarget(None)
+    bad = [(n, ValueError(n)) for n in ("start", "write") if rng.random() < 0.15]
+
+    def note(name, *args):
+        log.append((name, *args))
+        for n, e in bad:
+            if n == name:
+                raise e
+    whole = rng.choice([text(rng, 8, "ab:_ \n\t\r<>&\u00e9\u0663\u00a0-"), rng.choice(["a:b", "a:b\n", "a:b\n\n", "a:", ":b", "\u00e9:\u0663", "a:b:c", " a:b ", "a b:c", "_:_", "a-b:c", ""])])
+    cut = rng.randrange(len(whole) + 1)
+    c._data = rng.choice([[whole], [whole[:cut], whole[cut:]], []])
+    keep = [rng.random() < 0.5 for _ in range(rng.randrange(1, 4))]
+    strip, seen = rng.random() < 0.5, rng.random() < 0.6
+    pend = rng.choice([None, None, ("t", {}, []), ("t", {"a": "b"}, [("u", "p")])])
+    c._strip_text, c._preserve_space, c._root_seen, c._pending_start = strip, keep, seen, pend
+
+    def start(*a):
+        note("start", a[:-1], a[-1])
+        c._root_seen = True
+    c._start, c._write = start, lambda t: note("write", t)
+    heap = [(0, "_data", K(1)), (1, "[]", list(c._data)), (0, "_strip_text", strip), (0, "_preserve_space", list(keep)), (0, "_root_seen", seen), (0, "_pending_start", pend), (7, "log", [])]
+    see = [(1, "[]", lambda: c._data), (0, "_pending_start", lambda: c._pending_start), (0, "_root_seen", lambda: c._root_seen), (7, "log", lambda: log)]
+    word = "".join(sorted({x for x in whole if x.isalnum() or x == "_"}))
+    return case([K(0)], lambda: c._flush(), heap, see, x=[word, [(n, e) for n, e in bad]])
+
+
+GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname, "flush": flush}
 ONLY = [a[7:] for a in sys.argv if a.startswith("--only=")]
 sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
 
