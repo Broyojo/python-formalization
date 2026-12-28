@@ -81,9 +81,12 @@ def raiseNew {α : Type} (cls text : String) : C L V Fn R α := do raise (← ne
 def ensureAlive : C L V Fn R Unit := do
   if (← get).fut.loop.isNone then raiseNew "RuntimeError" "Future object is not initialized."
 
-/-- `future_init` (`:500-551`), for an object of the class `_asyncio.Future` itself (`%T`). `None` is `none`. -/
+/-- `%T` of an object of the class `_asyncio.Future` or `_asyncio.Task` itself. -/
+def Fut.typeName (f : Fut L V Fn) : String := if f.task.isSome then "_asyncio.Task" else "_asyncio.Future"
+
+/-- `future_init` (`:500-551`). `None` is `none`. -/
 def init (P : Out L V Fn K R) (loop : Option L) : C L V Fn R Unit := do
-  if (← get).fut.loop.isSome then raiseNew "RuntimeError" "_asyncio.Future object is already initialized"
+  if (← get).fut.loop.isSome then raiseNew "RuntimeError" ((← get).fut.typeName ++ " object is already initialized")
   modFut fun f => { f with state := .pending, logTb := false, blocking := false, awSet := false }
   let l ← match loop with
     | none => P.getEventLoop

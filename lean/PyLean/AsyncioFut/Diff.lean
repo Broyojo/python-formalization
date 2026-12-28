@@ -1,3 +1,4 @@
+import PyLean.AsyncioFut.CTaskDiff
 import PyLean.DiffCore
 import PyLean.AsyncioFut.Model
 import PyLean.AsyncioFut.HDiff
@@ -232,6 +233,7 @@ def handler : Handler := fun fn j =>
   | "g8" => some (H.runCaseG8 j)
   | "futval" => some (Val.Diff.futvalCase j)
   | "cfutval" => some (CVal.Diff.cfutvalCase j)
+  | "ctask" => some (CTask.Diff.ctaskCase j)
   | "creg" => some (CReg.Diff.cregCase j)
   | _ => none
 

@@ -41,6 +41,8 @@ structure Exn where
   tb : Option Nat := none
   /-- `isinstance(e, StopIteration)`. -/
   isStop : Bool := false
+  /-- The other built-in classes from which its class derives: `CancelledError`, `KeyboardInterrupt`, `SystemExit`. -/
+  bases : List String := []
   deriving DecidableEq, Repr
 
 /-- An object that is no exception and not `None`. -/

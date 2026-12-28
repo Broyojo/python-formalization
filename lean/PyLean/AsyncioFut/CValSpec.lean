@@ -138,7 +138,8 @@ def Uninit {α : Type} (F : St L V Fn R → Res L V Fn R α) : Prop :=
 /-- **`Future.__init__(loop=loop)`**. -/
 def InitSpec (F : Out L V Fn K R → Option L → St L V Fn R → Res L V Fn R Unit) : Prop :=
   ∀ (P : Out L V Fn K R) (s : St L V Fn R) (loop : Option L),
-    (s.fut.loop.isSome → F P loop s = raised s "RuntimeError" "_asyncio.Future object is already initialized") ∧
+    (s.fut.loop.isSome → F P loop s = raised s "RuntimeError"
+        ((if s.fut.task = none then "_asyncio.Future" else "_asyncio.Task") ++ " object is already initialized")) ∧
     (s.fut.loop = none →
       let s0 := s.to { s.fut with state := .pending, logTb := false, blocking := false, awSet := false }
       let rest (s1 : St L V Fn R) (l : L) (r : Res L V Fn R Unit) : Prop :=
@@ -244,7 +245,7 @@ def AddSpec (F : Out L V Fn K R → Fn → Option Ctx → St L V Fn R → Res L 
 theorem init_spec : InitSpec (L := L) (V := V) (Fn := Fn) (K := K) (R := R) init := by
   intro P s loop
   refine ⟨fun h => ?_, fun h => ⟨fun l hl => ?_, fun hl => ⟨fun s1 e he => ?_, fun s1 l he => ?_⟩⟩⟩
-  · simp [init, bind_run, h, raised]
+  · cases ht : s.fut.task <;> simp [init, bind_run, h, raised, Fut.typeName, ht]
   · subst hl
     refine ⟨fun s3 e hd => ?_, fun s3 hd => ?_, fun s3 hd => ⟨fun s4 e hx => ?_, fun s4 tb hx => ?_⟩⟩ <;>
       simp only [St.to] at hd <;> simp [init, bind_run, h, hd, St.to, *]
