@@ -73,6 +73,13 @@ Bug reports stay held to a high bar: fewer, better findings beat many weak ones.
   - Run the exact statement on the odd arguments that it admits before you prove it:
     None, 0, empty, a tuple (`'%r' % value` breaks), negative answers, dunder names,
     long names, objects that only look like the right type.
+  - Generators have to leave the ordinary range: an int of more than 4300 digits, a
+    count above 1e308, a float or None where an int is usual, an unhashable word, the
+    object itself as its own argument, a pattern that makes `re.compile` raise
+    OverflowError, a second use of an object. 42 of 123 rows failed one review on such
+    inputs while their difftests agreed 100%.
+  - A call into an outside function keeps its arguments and its answer: which hook is
+    set, `*args` and `**kwargs`, `return self`, what `__exit__` returns.
   - Do not force `Bool` where Python returns an arbitrary object, do not use `=`
     on value structures to claim object identity, and do not merge a twin
     difference into one model (duck typing in Python, an exact type check in C).

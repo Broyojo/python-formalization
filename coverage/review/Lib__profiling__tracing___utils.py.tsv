@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/profiling/tracing/_utils.py	7	_Utils.__init__	FAITHFUL	yes	yes	yes	easy body; the whole attribute dict after is fixed
+Lib/profiling/tracing/_utils.py	10	_Utils.run	FAITHFUL	yes	yes	yes	same body as Lib/profile.py:60-67; own conjunct UtilsRunLaw with all ways out; the test runs this module too
+Lib/profiling/tracing/_utils.py	19	_Utils.runctx	FAITHFUL	yes	yes	yes	same body as Lib/profile.py:69-76; own conjunct UtilsRunctxLaw with both dicts in their order
+Lib/profiling/tracing/_utils.py	28	_Utils._show	FAITHFUL	yes	yes	yes	same body as Lib/profile.py:78-82; decides on None only; `if filename`, constant sort, both reports fail

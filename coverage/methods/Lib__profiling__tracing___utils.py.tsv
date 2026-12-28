@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/profiling/tracing/_utils.py	7	8	_Utils.__init__	__init__(self, profiler)	todo		awaiting re-review: cprofile-utils,cprofile-utils-wrong
-Lib/profiling/tracing/_utils.py	10	17	_Utils.run	run(self, statement, filename, sort)	todo		awaiting re-review: cprofile-utils,cprofile-utils-wrong
-Lib/profiling/tracing/_utils.py	19	26	_Utils.runctx	runctx(self, statement, globals, locals, filename, sort)	todo		awaiting re-review: cprofile-utils,cprofile-utils-wrong
-Lib/profiling/tracing/_utils.py	28	32	_Utils._show	_show(self, prof, filename, sort)	todo		awaiting re-review: cprofile-utils,cprofile-utils-wrong
+Lib/profiling/tracing/_utils.py	7	8	_Utils.__init__	__init__(self, profiler)	modelled	cprofile-utils,cprofile-utils-wrong	
+Lib/profiling/tracing/_utils.py	10	17	_Utils.run	run(self, statement, filename, sort)	modelled	cprofile-utils,cprofile-utils-wrong	
+Lib/profiling/tracing/_utils.py	19	26	_Utils.runctx	runctx(self, statement, globals, locals, filename, sort)	modelled	cprofile-utils,cprofile-utils-wrong	
+Lib/profiling/tracing/_utils.py	28	32	_Utils._show	_show(self, prof, filename, sort)	modelled	cprofile-utils,cprofile-utils-wrong	
