@@ -1,0 +1,40 @@
+id: corelibs-email-set-param-empty
+title: "Message.set_param adds a second parameter instead of replacing one whose value is empty"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/email/message.py]
+functions: ["Message.set_param"]
+summary: |
+  For a header `text/plain; a=""` (or `a`, or `a=`), set_param('a', 'x') leaves the empty parameter and puts a="x" at the end.
+  get_param('a') then still gives the empty text, so the call seems to have had no effect.
+likelihood: |
+  Low to medium: Content-Type headers with charset="" or name="" are seen in real mail, and set_param('charset', ...) is the usual way to mend them.
+maybe_intended: |
+  No: the test is there to ask if the parameter is absent, which get_param says with None.
+reproducer: |
+  from email.message import Message
+  m = Message()
+  m['Content-Type'] = 'text/plain; charset=""'
+  m.set_param('charset', 'utf-8')
+  print(m['Content-Type'], repr(m.get_param('charset')))
+  if m.get_param('charset') != 'utf-8':
+      print('REPRODUCED corelibs-email-set-param-empty')
+expected: |
+  text/plain; charset="utf-8"
+observed: |
+  python3 3.15.2, main (3.16.0a2+dev) and 3.14.4: REPRODUCED, text/plain; charset=""; charset="utf-8" and ''.
+promised_by: |
+  Docstring, Lib/email/message.py:749-750: "If the parameter already exists in the header, its value will be replaced with the new value."
+cause: |
+  Lib/email/message.py:772, `if not self.get_param(param, header=header)`: the empty text is false as None is.
+possible_fix: |
+  `if self.get_param(param, header=header) is None:`
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs (open and closed): set_param; email set_param empty value; set_param get_param empty; email set_param replace existing parameter; set_param duplicate parameter. gh-41208 and gh-44799 (closed) are about set_param with other causes"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.ValMod.Pm.SetReplaces
+  theorem: PyLean.CoreLibs.ValMod.Pm.setReplaces_refuted

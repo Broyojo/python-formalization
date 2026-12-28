@@ -3,6 +3,8 @@ import PyLean.CoreLibs.ValMod.MgFormat
 import PyLean.CoreLibs.ValMod.CsWrong
 import PyLean.CoreLibs.ValMod.QeVal
 import PyLean.CoreLibs.ValMod.GnMulti
+import PyLean.CoreLibs.ValMod.PmWrong
+import PyLean.CoreLibs.ValMod.CgVal
 
 /-! Registry entries of the statements about actual messages, headers and charsets of the package email -/
 
@@ -67,5 +69,33 @@ def entries : List Entry := [
     statement := "A BytesGenerator writes a text in the place of the parts of a multipart as the bytes that it stands for."
     source := "Lib/email/generator.py:274-279, 420-421; Doc/library/email.generator.rst:24-27"
     status := .refuted, prop := ``Gn.BytesBack, thm := some ``Gn.bytesBack_refuted, bug := some "corelibs-email-bytes-multipart-text"
-    notes := "The parser makes such a payload of a multipart without its start boundary. get_payload has put U+FFFD for each byte that is not ASCII, and that cannot be encoded: UnicodeEncodeError. Known upstream (gh-136686)." } ]
+    notes := "The parser makes such a payload of a multipart without its start boundary. get_payload has put U+FFFD for each byte that is not ASCII, and that cannot be encoded: UnicodeEncodeError. Known upstream (gh-136686)." },
+  { id := "values-message-params"
+    pyFile := "Lib/email/message.py"
+    pyFns := ["Message._get_params_preserve", "Message.set_param", "Message.del_param", "Message.set_boundary"]
+    statement := "For every list of headers. _get_params_preserve: failobj if the header is absent; else decode_params of one pair for each piece of _parseparam, in order: the texts before and after its first =, without white space at the ends, or the piece and an empty text if it has no =. set_param: if the header has the parameter (names without case) with a first value that is not empty, the new text is that of all parameters with the new name and value for each one of the name, joined by `; `, where those with no text at the start are left out; else it is the old text, `; ` and the new parameter, with text/plain for an absent Content-Type and the parameter alone for another absent or empty header. With a charset the value is written as an RFC 2231 tuple. If the text is the old one nothing is done. Else, with replace, it is put in the first header of the name, or KeyError with the name in lower case if there is none; without replace all headers of the name are deleted and one is put at the end. If _formatparam raises, nothing is changed; if the policy refuses the name, its exception is raised, and without replace the headers of the name are gone. del_param: nothing for an absent header; else the text of the parameters of other names, stored in the same way. set_boundary: errors.HeaderParseError if there is no Content-Type; else each Content-Type header, in its place, has the parameters joined by `; `, with boundary=\"b\" for each boundary, or one at the end if there was none; a parameter with an empty value is written as its name, and a tuple as str of the tuple."
+    source := "Lib/email/message.py:668-687, 745-794, 796-816, 879-923, 589-602"
+    status := .proven, prop := ``Pm.ParamValues, thm := some ``Pm.paramValues_proven
+    notes := "_parseparam, utils.decode_params, get_params and str of a tuple are functions of the text, and header_store_parse stores the text or raises for the name; the statement is for all such functions. get_param is taken to be the first of the name in get_params. The parameters are written by the body of _formatparam, whose law is values-message-formatparam; its limit for the charsets holds here too. Assumed for set_boundary: the policy accepts the name Content-Type in any case, and a value is a text or a tuple. Tested against CPython 3.15.2 on real headers with compat32 (difftest/corelibs_values.py --area params). Three or four wrong functions for each are refuted. Lean: ValMod/PmVal.lean, PmWrong.lean." },
+  { id := "values-message-charset"
+    pyFile := "Lib/email/message.py"
+    pyFns := ["Message.get_content_charset"]
+    statement := "failobj if there is no parameter charset, or if its text has a character that is not ASCII; else the text with a to z for A to Z. The text of a tuple (charset, language, t) is the one that the codec of the charset (us-ascii for None or an empty one) encodes to the bytes of t, where the bytes are the characters below 256, \\u and four or \\U and eight hexadecimal digits for others; it is t itself if the codec has no text for the bytes or is not known."
+    source := "Lib/email/message.py:925-953"
+    status := .proven, prop := ``Cg.CharsetLaw, thm := some ``Cg.charsetLaw_proven
+    notes := "What get_param gives is any text, or tuple of a text or None, anything, and a text. ASCII, UTF-8 and Latin-1 are the codecs of TextLibs/UrlModel.lean, under the names in encOf; for another name any function that gives a text, an error of the codec or a LookupError. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area params). Four wrong functions are refuted. Lean: ValMod/CgVal.lean." },
+  { id := "values-message-set-param-replaces"
+    pyFile := "Lib/email/message.py"
+    pyFns := ["Message.set_param"]
+    statement := "If the parameter already exists in the header, set_param replaces its value with the new one."
+    source := "Lib/email/message.py:749-750, 768-772; Doc/library/email.compat32-message.rst:535-537"
+    status := .refuted, prop := ``Pm.SetReplaces, thm := some ``Pm.setReplaces_refuted, bug := some "corelibs-email-set-param-empty"
+    notes := "The body asks for the truth of the value, so a parameter with an empty value counts as absent: a second one of the name is put at the end, and get_param still gives the empty one. The counterexample is Content-Type: text/plain; a=\"\"." },
+  { id := "values-message-boundary-keeps"
+    pyFile := "Lib/email/message.py"
+    pyFns := ["Message.set_boundary"]
+    statement := "set_boundary keeps a parameter that has an RFC 2231 value: the new header has it as name*=."
+    source := "Lib/email/message.py:912-918; RFC 2231 section 4"
+    status := .refuted, prop := ``Pm.BoundaryKeeps, thm := some ``Pm.boundaryKeeps_refuted, bug := some "corelibs-email-boundary-rfc2231"
+    notes := "The value is a tuple here, and %s writes it as Python does: name=('utf-8', '', '\"x\"')." } ]
 end PyLean.CoreLibs.ValMod.Mg

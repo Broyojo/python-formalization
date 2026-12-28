@@ -37,16 +37,16 @@ Lib/email/message.py	632	639	Message.get_content_maintype	get_content_maintype(s
 Lib/email/message.py	641	648	Message.get_content_subtype	get_content_subtype(self)	todo		awaiting re-review: email-message-params,values-message-type
 Lib/email/message.py	650	657	Message.get_default_type	get_default_type(self)	modelled	email-message-params	
 Lib/email/message.py	659	666	Message.set_default_type	set_default_type(self, ctype)	modelled	email-message-params	
-Lib/email/message.py	668	687	Message._get_params_preserve	_get_params_preserve(self, failobj, header)	todo		withdrawn: only opaque steps (real list of pairs; split at = and strips opaque); the result for actual arguments is not stated; entries were email-message-params
+Lib/email/message.py	668	687	Message._get_params_preserve	_get_params_preserve(self, failobj, header)	todo		awaiting re-review: email-message-params,values-message-params
 Lib/email/message.py	689	709	Message.get_params	get_params(self, failobj=None, header='content-type', unquote=True)	modelled	email-message-params	
 Lib/email/message.py	711	743	Message.get_param	get_param(self, param, failobj=None, header='content-type', unquote=True)	modelled	email-message-params	
-Lib/email/message.py	745	794	Message.set_param	set_param(self, param, value, header='Content-Type', requote=True, charset=None, language='', replace=False)	todo		withdrawn: only opaque steps (new header text assembled); the result for actual arguments is not stated; entries were email-message-params
-Lib/email/message.py	796	816	Message.del_param	del_param(self, param, header='content-type', requote=True)	todo		withdrawn: only opaque steps (new header text assembled without one parameter); the result for actual arguments is not stated; entries were email-message-params
+Lib/email/message.py	745	794	Message.set_param	set_param(self, param, value, header='Content-Type', requote=True, charset=None, language='', replace=False)	todo		awaiting re-review: email-message-params,values-message-params
+Lib/email/message.py	796	816	Message.del_param	del_param(self, param, header='content-type', requote=True)	todo		awaiting re-review: email-message-params,values-message-params
 Lib/email/message.py	818	848	Message.set_type	set_type(self, type, header='Content-Type', requote=True)	modelled	email-message-params	
 Lib/email/message.py	850	864	Message.get_filename	get_filename(self, failobj=None)	modelled	email-message-params	
 Lib/email/message.py	866	877	Message.get_boundary	get_boundary(self, failobj=None)	modelled	email-message-params	
-Lib/email/message.py	879	923	Message.set_boundary	set_boundary(self, boundary)	todo		withdrawn: only opaque steps (real lists; the header text is an opaque join of %); the result for actual arguments is not stated; entries were email-message-params
-Lib/email/message.py	925	953	Message.get_content_charset	get_content_charset(self, failobj=None)	todo		withdrawn: only opaque steps (one lower, but the RFC 2231 triple is decoded by opaque steps); the result for actual arguments is not stated; entries were email-message-params
+Lib/email/message.py	879	923	Message.set_boundary	set_boundary(self, boundary)	todo		awaiting re-review: email-message-params,values-message-params
+Lib/email/message.py	925	953	Message.get_content_charset	get_content_charset(self, failobj=None)	todo		awaiting re-review: email-message-params,values-message-charset
 Lib/email/message.py	955	971	Message.get_charsets	get_charsets(self, failobj=None)	modelled	email-message-params	
 Lib/email/message.py	973	983	Message.get_content_disposition	get_content_disposition(self)	todo		awaiting re-review: email-message-params,values-message-type
 Lib/email/message.py	991	995	MIMEPart.__init__	__init__(self, policy=None)	modelled	email-message-part	

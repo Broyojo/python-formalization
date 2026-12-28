@@ -17,13 +17,14 @@ import corelibs_values_email
 import corelibs_values_jar
 import corelibs_values_gen
 import corelibs_values_msg
+import corelibs_values_prm
 import corelibs_values_robots
 import corelibs_values_small
 import corelibs_values_web
 from common import run_lean
 from valueslib import Float, Obj, enc
 
-AREAS = {"cookiejar": corelibs_values_cookiejar.FNS, "email": corelibs_values_email.FNS | corelibs_values_small.MAIL, "jar": corelibs_values_jar.FNS, "message": corelibs_values_msg.FNS, "generator": corelibs_values_gen.FNS, "robots": corelibs_values_robots.FNS, "small": corelibs_values_small.FNS, "web": corelibs_values_web.FNS}
+AREAS = {"cookiejar": corelibs_values_cookiejar.FNS, "email": corelibs_values_email.FNS | corelibs_values_small.MAIL, "jar": corelibs_values_jar.FNS, "message": corelibs_values_msg.FNS, "generator": corelibs_values_gen.FNS, "params": corelibs_values_prm.FNS, "robots": corelibs_values_robots.FNS, "small": corelibs_values_small.FNS, "web": corelibs_values_web.FNS}
 
 
 def texts(x):

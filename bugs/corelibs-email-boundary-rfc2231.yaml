@@ -1,0 +1,44 @@
+id: corelibs-email-boundary-rfc2231
+title: "Message.set_boundary writes an RFC 2231 parameter as the repr of a tuple, and the message is no multipart any more"
+priority: P2
+kind: wrong-result
+module: corelibs
+files: [Lib/email/message.py]
+functions: ["Message.set_boundary"]
+summary: |
+  If the Content-Type has an encoded parameter (name*=utf-8''%C3%A9), set_boundary writes name=('utf-8', '', '"\xc3\xa9"').
+  If the value is not ASCII, as_string() then writes the whole Content-Type as an encoded word, so that a reader does not see a multipart.
+  The generator calls set_boundary itself for a multipart without a boundary, so as_string() is enough to lose the parameter.
+likelihood: |
+  Low: it needs a multipart with an encoded parameter, such as name*, and no boundary, or a call of set_boundary.
+maybe_intended: |
+  No: _get_params_preserve is documented as keeping the values as they are.
+reproducer: |
+  import email
+  from email.message import Message
+  m = Message()
+  m['Content-Type'] = "multipart/mixed; name*=utf-8''%C3%A9"
+  m.set_boundary('b')
+  print(ascii(m['Content-Type']))
+  m.attach(Message())
+  n = email.message_from_string(m.as_string())
+  if "name=('utf-8'" in m['Content-Type'] and not n.is_multipart():
+      print('REPRODUCED corelibs-email-boundary-rfc2231')
+expected: |
+  multipart/mixed; name*=utf-8''%C3%A9; boundary="b"
+observed: |
+  python3 3.15.2, main (3.16.0a2+dev) and 3.14.4: REPRODUCED, name=('utf-8', '', '"\xc3\xa9"').
+promised_by: |
+  RFC 2231 section 4; the comment at Lib/email/message.py:669, "preserves the quoting of values".
+cause: |
+  Lib/email/message.py:917, parts.append('%s=%s' % (k, v)): for such a parameter v is the tuple (charset, language, value) of utils.decode_params.
+possible_fix: |
+  Write a tuple with _formatparam.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs (open and closed): set_boundary; set_boundary rfc2231; set_boundary tuple; set_boundary parameter lost; get_params rfc2231 tuple; email boundary filename encoded multipart; Content-Type rfc2231 tuple string. No match; gh-73131 (get_boundary unquotes twice) and gh-130110 (decode_params) have other causes"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.ValMod.Pm.BoundaryKeeps
+  theorem: PyLean.CoreLibs.ValMod.Pm.boundaryKeeps_refuted
