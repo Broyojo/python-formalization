@@ -8,6 +8,8 @@ import types
 
 import common
 import importsys_diff as I
+from importsys_ext3 import gen_gsl, run_gsl
+from mend_operator_diff import class_name
 
 PARTS = ["", "/", "//", "a", "b.c", "a/", "a//", "/a", "a/b", "/a/b/", "é", "x:", "x:/y", " ", "."]
 CWDS = ["/w", "/", "x:", "x:/w", "x:w/", "/:a", "xy:z", "é:q", ":", "::a", "x", "x:/", "x:///w//"]
@@ -19,8 +21,21 @@ def text(r):
     return "".join(r.choice("ab/:.é") for _ in range(r.randint(0, 7)))
 
 
+def named(r):
+    """A path argument of a class whose name is near the 200 bytes at which the texts cut it."""
+    n, m = class_name(r), class_name(r)
+    if r.random() < 0.5:
+        return {"tp": n, "cn": n}
+    return {"cn": n, "fsret": r.choice([{"tp": m, "cn": m}, {"tp": m, "cn": m}, "a/m.py", {"bytes": 1}, {"raise": 1}])}
+
+
 def gen(r):
     k = r.random()
+    if r.random() < 0.15:
+        return {"mod": "importsys", "fn": r.choice(["cfs", "sfc"]), "path": named(r), "tag": r.choice(["t", "t", None]), "optimize": 0,
+                "pfx": r.choice([None, "/p"]), "cwd": "/w"}
+    if k < 0.15:
+        return gen_gsl(r)
     if k < 0.3:
         return {"mod": "importsys", "fn": "mb_join", "parts": [text(r) for _ in range(r.randint(0, 4))]}
     if k < 0.5:
@@ -36,7 +51,9 @@ def gen(r):
 
 def run_python(c):
     fn = c["fn"]
-    if fn == "cfs":
+    if fn == "gsl":
+        return run_gsl(c)
+    if fn in ("cfs", "sfc"):
         return I.run_cache(c)
     if fn == "mb_join":
         return {"ok": E._path_join(*c["parts"])}

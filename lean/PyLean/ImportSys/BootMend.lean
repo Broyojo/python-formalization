@@ -159,20 +159,97 @@ theorem noPrefix_wrong : ¬ PrefixOf (fun E p o => cacheFromSource { E with pfx 
 
 /-! ## `_get_supported_file_loaders` -/
 
+/-- `rep` is `text.replace(".so", ".fwork")` on every text: a text without `.so` stays, and at the first `.so` the
+part before it stays, `.fwork` stands for it, and the rest is treated in the same way. One function only does this
+(`isReplace_unique`). -/
+def IsReplace (rep : UStr → UStr) : Prop :=
+  (∀ s, ¬ u ".so" <:+: s → rep s = s) ∧
+  (∀ pre rest, ¬ u ".so" <:+: pre → rep (pre ++ u ".so" ++ rest) = pre ++ u ".fwork" ++ rep rest)
+
+theorem so_eq : u ".so" = [46, 115, 111] := by decide
+
+theorem isReplace_replSo : IsReplace Ext.replSo := by
+  have cons_out : ∀ (c : Nat) (l : UStr), ¬ u ".so" <:+: c :: l → ¬ u ".so" <:+: l :=
+    fun c l h h' => h (h'.trans (List.suffix_cons c l).isInfix)
+  have head_no : ∀ (c : Nat) (l : UStr), ¬ u ".so" <:+: c :: l → ¬ (c = DOT ∧ l.take 2 = [115, 111]) := by
+    rintro c l h ⟨rfl, h2⟩
+    refine h (List.IsPrefix.isInfix ⟨l.drop 2, ?_⟩)
+    rw [so_eq]
+    change DOT :: ([115, 111] ++ l.drop 2) = _
+    rw [← h2, List.take_append_drop]
+  constructor
+  · intro s
+    induction s with
+    | nil => intro _; rw [Ext.replSo]
+    | cons c l ih =>
+      intro h
+      rw [Ext.replSo, if_neg (head_no c l h), ih (cons_out c l h)]
+  · intro pre rest
+    induction pre with
+    | nil =>
+      intro _
+      rw [so_eq, List.nil_append, List.nil_append]
+      change Ext.replSo (46 :: ([115, 111] ++ rest)) = _
+      rw [Ext.replSo, if_pos ⟨rfl, rfl⟩]; rfl
+    | cons c l ih =>
+      intro h
+      have hn : ¬ (c = DOT ∧ (l ++ u ".so" ++ rest).take 2 = [115, 111]) := by
+        rintro ⟨rfl, h2⟩
+        rw [so_eq] at h2
+        match l, h, h2 with
+        | [], _, h2 => simp at h2
+        | [a], _, h2 => simp at h2
+        | a :: b :: l', h, h2 =>
+          simp only [List.cons_append, List.take_succ_cons, List.take_zero, List.cons.injEq, and_true] at h2
+          exact head_no DOT (a :: b :: l') h ⟨rfl, by simp [h2.1, h2.2]⟩
+      rw [List.cons_append, List.cons_append, Ext.replSo, if_neg hn, ih (cons_out c l h)]
+      rfl
+
+theorem isReplace_unique (f g : UStr → UStr) (hf : IsReplace f) (hg : IsReplace g) : ∀ (n : Nat) (s : UStr), s.length ≤ n → f s = g s := by
+  intro n
+  induction n with
+  | zero =>
+    intro s hs
+    have : s = [] := List.length_eq_zero_iff.1 (by omega)
+    subst this
+    rw [hf.1 [] (by decide), hg.1 [] (by decide)]
+  | succ n ih =>
+    intro s hs
+    by_cases h : u ".so" <:+: s
+    · obtain ⟨pre, rest, hp, rfl⟩ : ∃ pre rest, ¬ u ".so" <:+: pre ∧ s = pre ++ u ".so" ++ rest := by
+        clear hs ih
+        induction s with
+        | nil => rw [so_eq] at h; simp at h
+        | cons c l ihl =>
+          by_cases hl : u ".so" <+: c :: l
+          · obtain ⟨t, ht⟩ := hl
+            exact ⟨[], t, by decide, by simp [← ht]⟩
+          · have h' : u ".so" <:+: l := (List.infix_cons_iff.1 h).resolve_left hl
+            obtain ⟨p, t, hp, rfl⟩ := ihl h'
+            refine ⟨c :: p, t, fun hc => ?_, by simp⟩
+            rcases List.infix_cons_iff.1 hc with h1 | h1
+            · exact hl (by simpa [List.append_assoc] using h1.trans (List.prefix_append (c :: p) (u ".so" ++ t)))
+            · exact hp h1
+      rw [hf.2 _ _ hp, hg.2 _ _ hp, ih rest (by simp [so_eq] at hs; omega)]
+    · rw [hf.1 s h, hg.1 s h]
+
 /-- `_get_supported_file_loaders()` (:1563-1578) when `_imp.extension_suffixes()` returns `s` and then
 `s'`: the AppleFrameworkLoader comes first on ios, tvos and watchos, and on no other platform. -/
 def LoadersOf (get : Bool → String → (Nat → PyE (List UStr)) → List UStr → List UStr →
     PyE (List (Ext.LdCls × List UStr))) : Prop :=
-  ∀ (plat : String) (ext : Nat → PyE (List UStr)) (s s' src bc : List UStr), ext 0 = .ok s → ext 1 = .ok s' →
+  (∃ rep, IsReplace rep) ∧
+  ∀ (rep : UStr → UStr), IsReplace rep → ∀ (plat : String) (ext : Nat → PyE (List UStr)) (s s' src bc : List UStr), ext 0 = .ok s → ext 1 = .ok s' →
     get false plat ext src bc = .ok [(.source, src), (.sourceless, bc)] ∧
     (plat = "ios" ∨ plat = "tvos" ∨ plat = "watchos" → get true plat ext src bc =
-      .ok [(.apple, s.map Ext.replSo), (.ext, s'), (.source, src), (.sourceless, bc)]) ∧
+      .ok [(.apple, s.map rep), (.ext, s'), (.source, src), (.sourceless, bc)]) ∧
     (¬ (plat = "ios" ∨ plat = "tvos" ∨ plat = "watchos") → get true plat ext src bc =
       .ok [(.ext, s), (.source, src), (.sourceless, bc)])
 
 def Loaders : Prop := LoadersOf Ext.getSupportedFileLoaders
 
 theorem loaders_proven : Loaders := by
+  refine ⟨⟨_, isReplace_replSo⟩, fun rep hr => ?_⟩
+  obtain rfl : rep = Ext.replSo := funext fun s => isReplace_unique _ _ hr isReplace_replSo _ s (Nat.le_refl _)
   intro plat ext s s' src bc h0 h1
   obtain ⟨a, b, _, _, c, _⟩ := Ext.gslRules_proven plat ext src bc
   refine ⟨a, fun h => c ?_ s s' h0 h1, fun h => (b ?_).2 s h0⟩
@@ -184,13 +261,41 @@ def oneSfx : Nat → PyE (List UStr) := fun _ => .ok []
 
 /-- No platform is an Apple one (the review's). -/
 theorem neverApple_wrong : ¬ LoadersOf (fun b _ => Ext.getSupportedFileLoaders b "linux") :=
-  fun h => absurd (congrArg Except.toOption ((h "ios" oneSfx _ _ [] [] rfl rfl).2.1 (.inl rfl))) (by decide +kernel)
+  fun h => absurd (congrArg Except.toOption ((h.2 _ isReplace_replSo "ios" oneSfx _ _ [] [] rfl rfl).2.1 (.inl rfl))) (by decide +kernel)
 /-- macOS counted among them. -/
 theorem darwin_wrong : ¬ LoadersOf (fun b p => Ext.getSupportedFileLoaders b (if p = "darwin" then "ios" else p)) :=
-  fun h => absurd (congrArg Except.toOption ((h "darwin" oneSfx _ _ [] [] rfl rfl).2.2 (by decide))) (by decide +kernel)
+  fun h => absurd (congrArg Except.toOption ((h.2 _ isReplace_replSo "darwin" oneSfx _ _ [] [] rfl rfl).2.2 (by decide))) (by decide +kernel)
 /-- tvOS forgotten. -/
 theorem noTv_wrong : ¬ LoadersOf (fun b p => Ext.getSupportedFileLoaders b (if p = "tvos" then "linux" else p)) :=
-  fun h => absurd (congrArg Except.toOption ((h "tvos" oneSfx _ _ [] [] rfl rfl).2.1 (.inr (.inl rfl)))) (by decide +kernel)
+  fun h => absurd (congrArg Except.toOption ((h.2 _ isReplace_replSo "tvos" oneSfx _ _ [] [] rfl rfl).2.1 (.inr (.inl rfl)))) (by decide +kernel)
+
+/-- The body with another replacement of `.so`. -/
+def getWith (rep : UStr → UStr) (hasCD : Bool) (plat : String) (e : Nat → PyE (List UStr)) (src bc : List UStr) :
+    PyE (List (Ext.LdCls × List UStr)) :=
+  if hasCD && Ext.isAppleMobile plat then
+    match e 0, e 1 with
+    | .ok s, .ok s' => .ok [(.apple, s.map rep), (.ext, s'), (.source, src), (.sourceless, bc)]
+    | .error x, _ => .error x
+    | _, .error x => .error x
+  else Ext.getSupportedFileLoaders hasCD plat e src bc
+
+theorem getWith_wrong (rep : UStr → UStr) (t : UStr) (h : rep t ≠ Ext.replSo t) : ¬ LoadersOf (getWith rep) := by
+  intro hl
+  have h1 := (hl.2 _ isReplace_replSo "ios" (fun _ => .ok [t]) _ _ [] [] rfl rfl).2.1 (.inl rfl)
+  have h2 : getWith rep true "ios" (fun _ => .ok [t]) [] [] = .ok [(.apple, [rep t]), (.ext, [t]), (.source, []), (.sourceless, [])] := rfl
+  rw [h2] at h1
+  simp at h1
+  exact h h1
+
+/-- Only a suffix with a single dot is changed, so `.abi3.so` stays (the review's); only a `.so` at the end; only
+the first one; nothing. -/
+theorem oneDot_wrong : ¬ LoadersOf (getWith fun s => if s.count DOT = 1 then Ext.replSo s else s) :=
+  getWith_wrong _ (u ".abi3.so") (by decide +kernel)
+theorem atEnd_wrong : ¬ LoadersOf (getWith fun s => if (u ".so").isSuffixOf s then s.take (s.length - 3) ++ u ".fwork" else s) :=
+  getWith_wrong _ (u ".so.1") (by decide +kernel)
+theorem cutAll_wrong : ¬ LoadersOf (getWith fun s => if (u ".so").isSuffixOf s then u ".fwork" else s) :=
+  getWith_wrong _ (u ".cpython-315-iphoneos.so") (by decide +kernel)
+theorem noReplace_wrong : ¬ LoadersOf (getWith id) := getWith_wrong _ (u ".so") (by decide +kernel)
 
 /-! ## `_wrap` -/
 

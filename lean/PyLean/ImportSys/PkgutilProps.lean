@@ -524,7 +524,7 @@ def getDataRest {U : Type} (O : Ops U) (ld : Obj) (resource : String) (mod : Obj
     match O.getAttr mod "__file__" t1 with
     | (t2, .error e) => (t2, .error e)
     | (t2, .ok (.str f)) => callM O ld "get_data" [.str (joinAll (dirname f) (splitStr '/' resource))] t2
-    | (t2, .ok o) => (t2, .error (mkE "TypeError" s!"expected str, bytes or os.PathLike object, not {o.tpName}"))
+    | (t2, .ok o) => (t2, .error (mkE "TypeError" s!"expected str, bytes or os.PathLike object, not {NameCut.cut200 (NameCut.short o.tpName)}"))
 
 /-- `get_data(package, resource)`, `Lib/pkgutil.py:361-401`. Branches: `find_spec(package)`
 raising propagates (1), `None` gives `None` (2); `spec.loader` raising propagates (3), `None`

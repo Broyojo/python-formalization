@@ -13,6 +13,7 @@ import PyLean.ImportSys.Util
 import PyLean.ImportSys.UtilDiff
 import PyLean.ImportSys.ZipDiff
 import PyLean.ImportSys.ZipMendDiff
+import PyLean.ImportSys.ZipLoadDiff
 import PyLean.ImportSys.RunpyDiff
 import PyLean.ImportSys.ResDiff
 import PyLean.ImportSys.MetaDiff
@@ -323,6 +324,7 @@ def runDeadlock (j : Json) : Except String Json := do
     return Json.mkObj [("ok", Json.arr #[toJson b, toJson ids.eraseDups])]
 
 def run (fn : String) (j : Json) : Except String Json := do
+  if fn == "zl_load" then return ← ZipLoad.runLoad j
   if fn == "deadlock" then return ← runDeadlock j
   if Run.Diff.runpyFns.contains fn then return ← Run.Diff.runCase fn j
   if Zip.zipFns.contains fn then return ← Zip.runZip fn j

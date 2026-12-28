@@ -1,3 +1,4 @@
+import PyLean.CoreLibs.Operator.NameCut
 import PyLean.DiffCore
 import PyLean.ImportSys.Runpy
 import PyLean.ImportSys.PyCompile
@@ -311,7 +312,7 @@ def mkOps (W : World) (a : Json) : Ops DU where
   executable := W.exe
   fsdecode o := match o with
     | .str p => pure p
-    | o => raise (mkE "TypeError" s!"expected str, bytes or os.PathLike object, not {o.tpName}")
+    | o => raise (mkE "TypeError" s!"expected str, bytes or os.PathLike object, not {NameCut.cut200 (NameCut.short o.tpName)}")
   abspath p := do
     logJ (Json.arr #[toJson "abspath", toJson p])
     pure ("/abs/" ++ p)

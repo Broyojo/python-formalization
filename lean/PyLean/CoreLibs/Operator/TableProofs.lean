@@ -373,6 +373,44 @@ theorem wrong_lt_swapped : ¬IsCompare @wrongLtSwapped .lt .gt "<" "__lt__" "__g
   exact absurd (h.1 Nat ⟨⟨"A", fun _ => none, fun _ => none, fun _ => none, some fun _ _ _ => .ok (.val 1)⟩,
     ⟨"B", fun _ => none, fun _ => none, fun _ => none, some fun _ _ _ => .ok (.val 2)⟩, plainRel⟩ 0 1) (by decide)
 
+/-- `a - b` with the whole type names in its `TypeError`. -/
+def wrongSubUncut {α : Type} (D : Operands α) (a b : α) : Py α :=
+  match binaryOp1 (nbArgs D .subtract) a b with
+  | .error e => .error e
+  | .ok (.val x) => .ok x
+  | .ok .notImplemented => .error (.typeError s!"unsupported operand type(s) for -: '{D.tv.name}' and '{D.tw.name}'")
+
+/-- `-a` with a name cut at 100 bytes, where the unary operators cut at 200. -/
+def wrongNegCut100 {α : Type} (D : Operands α) (a : α) : Py α :=
+  match D.tv.un .negative with
+  | none => .error (.typeError s!"bad operand type for unary -: '{NameCut.cut100 D.tv.name}'")
+  | some f => f a
+
+/-- A cut that counts characters and not bytes. -/
+def wrongLtChars {α : Type} (D : Operands α) (a b : α) : Py α :=
+  match D.tv.rich, D.tw.rich with
+  | none, none => .error (.typeError
+      s!"'<' not supported between instances of '{String.ofList (D.tv.name.toList.take 100)}' and '{NameCut.cut100 D.tw.name}'")
+  | _, _ => pyLt D a b
+
+def named (n : Nat) (c : Char) : Ty Nat := ⟨String.ofList (List.replicate n c), fun _ => none, fun _ => none, fun _ => none, none⟩
+
+theorem wrong_sub_uncut : ¬IsBinary @wrongSubUncut .subtract "-" "__sub__" "__rsub__" := by
+  intro h
+  exact absurd (h.1 Nat ⟨named 101 'a', named 1 'a', plainRel⟩ 0 1) (by decide +kernel)
+
+theorem wrong_neg_cut100 : ¬IsUnary @wrongNegCut100 .negative "unary -" "__neg__" := by
+  intro h
+  exact absurd ((h.1 Nat ⟨named 101 'a', named 1 'a', plainRel⟩ 0).2 rfl) (by decide +kernel)
+
+theorem wrong_lt_chars : ¬IsCompare @wrongLtChars .lt .gt "<" "__lt__" "__gt__" .unordered := by
+  intro h
+  exact absurd (h.1 Nat ⟨named 51 'é', named 1 'a', plainRel⟩ 0 1) (by decide +kernel)
+
+/-- The cut divides no character: 99 bytes and then `é` give 99 bytes. -/
+theorem cut_between : NameCut.cut100 (String.ofList (List.replicate 99 'a' ++ ['é', 'b'])) = String.ofList (List.replicate 99 'a') := by
+  decide +kernel
+
 theorem wrong_eq_is : ¬IsCompare @wrongEqIs .eq .eq "==" "__eq__" "__eq__" .identity := by
   intro h
   exact absurd (h.2 Nat (has ["__eq__"] 1) bare plainRel 0 1) (by decide)

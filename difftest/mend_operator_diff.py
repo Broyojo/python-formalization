@@ -6,7 +6,7 @@ Usage: python3 difftest/mend_operator_diff.py [--cases N] [--seed S]
 Every function of the tables is called, the Python ones from a copy of Lib/operator.py that was imported without `_operator`. An operand is
 an int or an instance of a class. A class has scripted methods, usually for most of the operators at once, and each one says in its result or
 in its exception which method of which class it is and what its operands were, so that a function that runs the method of another operator
-gives another answer. The second class is unrelated, the same or a subclass that defines some of the methods again.
+gives another answer. Class names have up to 300 bytes, because the texts of the TypeErrors cut them. The second class is unrelated, the same or a subclass that defines some of the methods again.
 """
 
 import _operator
@@ -51,10 +51,23 @@ def script(rng, owner, name, dense):
     return out
 
 
+def class_name(rng):
+    """Short, or near the 100 and 200 bytes at which the texts cut a name, with characters of 1 to 4 bytes, one of them often at the cut."""
+    if rng.random() < .4:
+        return rng.choice(["A", "B", "é", "Klass", "x.y", "a'b", "", " "])
+    size = rng.choice([98, 99, 100, 101, 102, 103, 198, 199, 200, 201, 202, 203, 300])
+    kind = rng.choice(["a", "é", "€", "\U0001f40d", "mix", "mix"])
+    out, n = "", 0
+    while n < size:
+        c = rng.choice("ab_é€\U0001f40d\ufffd\u0301") if kind == "mix" else kind if n + len(kind.encode()) <= size else "a"
+        out, n = out + c, n + len(c.encode())
+    return "z" * rng.choice([0, 0, 1, 2, 3]) + out
+
+
 def gen(rng):
     name = rng.choice(NAMES + C_NAMES)
     case = {"mod": "corelibs", "fn": "operator.table", "name": name, "identical": False, "rel": "other", "x": "a", "y": "b", "a": None,
-            "b": None}
+            "b": None, "na": class_name(rng), "nb": class_name(rng)}
     kinds = rng.choice(["cc", "cc", "cc", "cc", "ic", "ci", "ii"])
     dense = rng.choice([0, .5, 1])
     if kinds[0] == "c":
@@ -92,15 +105,15 @@ def method(owner, name, kind):
     return f
 
 
-def make(cls, bases, script):
+def make(cls, name, bases, script):
     # a method that the subclass inherits is not put into its dict
     ns = {m: method(o, m, k) for m, (o, k) in script.items() if o == cls}
-    return type(cls, bases, ns | {"__str__": lambda self: self.n, "__hash__": None})
+    return type(name, bases, ns | {"__str__": lambda self: self.n, "__hash__": None})
 
 
 def run_python(case):
     a, b = case["a"], case["b"]
-    A = None if a is None else make("A", (), a)
+    A = None if a is None else make("A", case["na"], (), a)
     if A is None:
         x = int(case["x"])
     else:
@@ -111,7 +124,7 @@ def run_python(case):
     elif case["identical"]:
         y = x
     else:
-        B = {"same": lambda: A, "sub": lambda: make("B", (A,), b), "other": lambda: make("B", (), b)}[case["rel"]]()
+        B = {"same": lambda: A, "sub": lambda: make("B", case["nb"], (A,), b), "other": lambda: make("B", case["nb"], (), b)}[case["rel"]]()
         y = B()
         y.n = case["y"]
     name = case["name"]

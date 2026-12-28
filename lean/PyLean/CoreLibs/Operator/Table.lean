@@ -12,7 +12,7 @@ for operands of any two Python classes in terms of the methods that the classes 
 
 namespace PyLean.CoreLibs.Operator.Table
 
-open PyLean PyLean.CoreLibs.Operator
+open PyLean PyLean.CoreLibs.Operator PyLean.NameCut
 
 /-! ### What the functions read of the operands' types -/
 
@@ -395,28 +395,28 @@ abbrev Unary := (α : Type) → Operands α → α → Py α
 def IsBinary (f : Binary) (s : Nb) (sym d r : String) : Prop :=
   (∀ (α : Type) (D : Operands α) (a b : α),
     f α D a b = firstAnswer ((slotOrder (D.tv.nb s) (D.tw.nb s) D.rel).map (·.run a b))
-      (.error (.typeError s!"unsupported operand type(s) for {sym}: '{D.tv.name}' and '{D.tw.name}'"))) ∧
+      (.error (.typeError s!"unsupported operand type(s) for {sym}: '{cut100 D.tv.name}' and '{cut100 D.tw.name}'"))) ∧
   (∀ (α : Type) (A B : Cls α) (R : Rel α) (a b : α),
     f α (classes A B R) a b = firstAnswer (methodOrder A B R d r a b)
-      (.error (.typeError s!"unsupported operand type(s) for {sym}: '{A.name}' and '{B.name}'")))
+      (.error (.typeError s!"unsupported operand type(s) for {sym}: '{cut100 A.name}' and '{cut100 B.name}'")))
 
 /-- `f` is the in-place operator `sym`: `nb_inplace_s` or the method `i` of the left operand first, then as `IsBinary`. -/
 def IsInplace (f : Binary) (s : Nb) (sym i d r : String) : Prop :=
   (∀ (α : Type) (D : Operands α) (a b : α),
     f α D a b = firstAnswer ((D.tv.inb s).toList.map (· a b) ++ (slotOrder (D.tv.nb s) (D.tw.nb s) D.rel).map (·.run a b))
-      (.error (.typeError s!"unsupported operand type(s) for {sym}: '{D.tv.name}' and '{D.tw.name}'"))) ∧
+      (.error (.typeError s!"unsupported operand type(s) for {sym}: '{cut100 D.tv.name}' and '{cut100 D.tw.name}'"))) ∧
   (∀ (α : Type) (A B : Cls α) (R : Rel α) (a b : α),
     f α (classes A B R) a b = firstAnswer ((A.meth i).toList.map (·.run a b) ++ methodOrder A B R d r a b)
-      (.error (.typeError s!"unsupported operand type(s) for {sym}: '{A.name}' and '{B.name}'")))
+      (.error (.typeError s!"unsupported operand type(s) for {sym}: '{cut100 A.name}' and '{cut100 B.name}'")))
 
 /-- `f` is the unary operation `what`, of the slot `s` and the method `d`: its outcome, or `TypeError` without one. -/
 def IsUnary (f : Unary) (s : Un) (what d : String) : Prop :=
   (∀ (α : Type) (D : Operands α) (a : α),
     (∀ g, D.tv.un s = some g → f α D a = g a) ∧
-    (D.tv.un s = none → f α D a = .error (.typeError s!"bad operand type for {what}: '{D.tv.name}'"))) ∧
+    (D.tv.un s = none → f α D a = .error (.typeError s!"bad operand type for {what}: '{cut200 D.tv.name}'"))) ∧
   (∀ (α : Type) (A B : Cls α) (R : Rel α) (a : α),
     (∀ g, A.meth1 d = some g → f α (classes A B R) a = g a) ∧
-    (A.meth1 d = none → f α (classes A B R) a = .error (.typeError s!"bad operand type for {what}: '{A.name}'")))
+    (A.meth1 d = none → f α (classes A B R) a = .error (.typeError s!"bad operand type for {what}: '{cut200 A.name}'")))
 
 /-- What a comparison is when no method answers. -/
 inductive NoAnswer where
@@ -427,7 +427,7 @@ def noAnswer (k : NoAnswer) (sym : String) (R : Rel α) (l r : String) : Py α :
   match k with
   | .identity => .ok (R.ofBool R.identical)
   | .distinct => .ok (R.ofBool (!R.identical))
-  | .unordered => .error (.typeError s!"'{sym}' not supported between instances of '{l}' and '{r}'")
+  | .unordered => .error (.typeError s!"'{sym}' not supported between instances of '{cut100 l}' and '{cut100 r}'")
 
 /-- The left operand's answer and then the right's; the right's first if it is of another class that is a subclass. -/
 def compareOrder (R : Rel α) (left right : List (Py (Ret α))) : List (Py (Ret α)) :=

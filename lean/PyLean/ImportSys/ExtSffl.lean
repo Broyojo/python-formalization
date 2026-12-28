@@ -1,3 +1,4 @@
+import PyLean.CoreLibs.Operator.NameCut
 import PyLean.ImportSys.ExtFinder
 
 /-!
@@ -63,12 +64,12 @@ def startswithTypeErr : Exc :=
 def fspathStr : PathArg → PyE UStr
   | .str s => pure s
   | .bytes => throw startswithTypeErr
-  | .other tp => throw (.typeError s!"expected str, bytes or os.PathLike object, not {tp}")
+  | .other tp => throw (.typeError s!"expected str, bytes or os.PathLike object, not {NameCut.cut200 (NameCut.short tp)}")
   | .pathlike tp r => do
     match ← r with
     | .str s => pure s
     | .bytes => throw startswithTypeErr
-    | .other rtp => throw (.typeError s!"expected {tp}.__fspath__() to return str or bytes, not {rtp}")
+    | .other rtp => throw (.typeError s!"expected {NameCut.cut200 (NameCut.short tp)}.__fspath__() to return str or bytes, not {NameCut.cut200 (NameCut.short rtp)}")
 
 /-- The location, `:559-575`: with none given, `'<unknown>'` or `loader.get_filename(name)`
 when the loader has it (its `ImportError` ignored); else `_os.fspath(location)` made absolute

@@ -9,7 +9,7 @@ statements here say what the agreed result is, so that `fun _ => .error _` and "
 
 namespace PyLean.CoreLibs.Operator
 
-open PyLean
+open PyLean PyLean.NameCut
 
 /-! ### `+`, `*`, `**` and the in-place forms -/
 
@@ -70,13 +70,13 @@ def InplaceExact : Prop :=
       (Q.hasV = true → Q.irepeatV = some g → Q.index w = some (.error e) → inplaceMul none A Q v w = .error e) ∧
       (Q.hasV = true → Q.irepeatV = some g → Q.index w = none → (inplaceMul none A Q v w).raises "TypeError") ∧
       (∀ n : Int, (n > ssizeMax ∨ n < ssizeMin) →
-        let over : Py α := .error (.overflowError s!"cannot fit '{Q.tn w}' into an index-sized integer")
+        let over : Py α := .error (.overflowError s!"cannot fit '{cut200 (Q.tn w)}' into an index-sized integer")
         (Q.hasV = true → Q.irepeatV = some g → Q.index w = some (.ok n) → inplaceMul none A Q v w = over) ∧
         (Q.hasV = true → Q.irepeatV = none → Q.repeatV = some g → Q.index w = some (.ok n) →
           inplaceMul none A Q v w = over) ∧
         (Q.hasV = false → Q.hasW = true → Q.repeatW = some g → Q.index v = some (.ok n) →
           inplaceMul none A Q v w =
-            .error (.overflowError s!"cannot fit '{Q.tn v}' into an index-sized integer"))))
+            .error (.overflowError s!"cannot fit '{cut200 (Q.tn v)}' into an index-sized integer"))))
 
 theorem inplaceExact_proven : InplaceExact := by
   intro α A Q sym v w x f e g
@@ -128,7 +128,7 @@ def RichCompareExact : Prop :=
     ((A.sameType = true ∨ A.subtype = false) → l op v w = .ok .notImplemented →
       r op.swapped w v = .ok .notImplemented → op ≠ .eq → op ≠ .ne →
       richCompare A op v w = .error (.typeError
-        s!"'{op.sym}' not supported between instances of '{A.lt}' and '{A.rt}'"))
+        s!"'{op.sym}' not supported between instances of '{cut100 A.lt}' and '{cut100 A.rt}'"))
 
 theorem richCompareExact_proven : RichCompareExact := by
   intro α A op v w x l r e h1 h2
@@ -150,7 +150,7 @@ def IndexExact : Prop :=
   ∀ (o : IndexObj) (n : Int) (tn : String) (e : PyExc) (r : Py IndexRet),
     (o.isInt = some n → indexC o = .ok (.exact n)) ∧
     (o.isInt = none → o.slot = none →
-      indexC o = .error (.typeError s!"'{o.tn}' object cannot be interpreted as an integer")) ∧
+      indexC o = .error (.typeError s!"'{cut200 o.tn}' object cannot be interpreted as an integer")) ∧
     (o.isInt = none → o.slot = some (.error e) → indexC o = .error e) ∧
     (o.isInt = none → o.slot = some (.ok (.exact n)) → indexC o = .ok (.exact n)) ∧
     (o.isInt = none → o.slot = some (.ok (.other tn)) →
@@ -161,7 +161,7 @@ def IndexExact : Prop :=
     (o.inst = none → o.slot = some r → indexPy o = r) ∧
     (o.inst = none → o.isInt = some n → o.slot = some (.ok (.exact n)) → indexPy o = .ok (.exact n)) ∧
     (o.inst = none → o.slot = none →
-      indexPy o = .error (.named "AttributeError" s!"'{o.tn}' object has no attribute '__index__'"))
+      indexPy o = .error (.named "AttributeError" s!"'{cut100 o.tn}' object has no attribute '__index__'"))
 
 theorem indexExact_proven : IndexExact := by
   intro o n tn e r
@@ -185,18 +185,18 @@ sequences; Python checks `__getitem__` and then does `+`, which tries `nb_add` f
 def ConcatExact : Prop :=
   ∀ (α : Type) (A : ConcatArgs α) (lt rt : String) (a b x : α) (f g : α → α → Py α) (e : PyExc),
     (A.sqConcat = some f → concatC A lt a b = f a b) ∧
-    (A.sqConcat = none → (A.seqA && A.seqB) = false → concatC A lt a b = .error (noConcat lt)) ∧
+    (A.sqConcat = none → (A.seqA && A.seqB) = false → concatC A lt a b = .error (noConcat (cut200 lt))) ∧
     (A.sqConcat = none → A.seqA = true → A.seqB = true →
       (A.nbAdd a b = .ok (.val x) → concatC A lt a b = .ok x) ∧
-      (A.nbAdd a b = .ok .notImplemented → concatC A lt a b = .error (noConcat lt)) ∧
+      (A.nbAdd a b = .ok .notImplemented → concatC A lt a b = .error (noConcat (cut200 lt))) ∧
       (A.nbAdd a b = .error e → concatC A lt a b = .error e)) ∧
     (A.sqInplace = some g → iconcatC A lt a b = g a b) ∧
     (A.sqInplace = none → A.sqConcat = some f → iconcatC A lt a b = f a b) ∧
     (A.sqInplace = none → A.sqConcat = none → (A.seqA && A.seqB) = false →
-      iconcatC A lt a b = .error (noConcat lt)) ∧
+      iconcatC A lt a b = .error (noConcat (cut200 lt))) ∧
     (A.sqInplace = none → A.sqConcat = none → A.seqA = true → A.seqB = true →
       (A.nbIAdd a b = .ok (.val x) → iconcatC A lt a b = .ok x) ∧
-      (A.nbIAdd a b = .ok .notImplemented → iconcatC A lt a b = .error (noConcat lt)) ∧
+      (A.nbIAdd a b = .ok .notImplemented → iconcatC A lt a b = .error (noConcat (cut200 lt))) ∧
       (A.nbIAdd a b = .error e → iconcatC A lt a b = .error e)) ∧
     (A.hasGetitem = .ok false →
       concatPy A lt rt a b = .error (noConcat lt) ∧ iconcatPy A lt rt a b = .error (noConcat lt)) ∧
@@ -443,7 +443,7 @@ def LengthHintCExact : Prop :=
     ((d > ssizeMax ∨ d < ssizeMin) →
       lengthHintC o (.int d) = .error (.overflowError "Python int too large to convert to C ssize_t") ∧
       lengthHintC o (.indexable d) = .error (.overflowError "Python int too large to convert to C ssize_t")) ∧
-    lengthHintC o (.other tn) = .error (.typeError s!"'{tn}' object cannot be interpreted as an integer") ∧
+    lengthHintC o (.other tn) = .error (.typeError s!"'{cut200 tn}' object cannot be interpreted as an integer") ∧
     (ssizeMin ≤ d → d ≤ ssizeMax →
       (o.len = .ok n → lengthHintC o (.int d) = .ok n ∧ lengthHintC o (.indexable d) = .ok n) ∧
       (isTypeError e = false → o.len = .error e → lengthHintC o (.int d) = .error e) ∧
@@ -546,11 +546,11 @@ def DigestExact : Prop :=
     compareDigest (.str x a sa) (.buffer b) = .error (.typeError "~a bytes-like object is required") ∧
     compareDigest (.buffer a) (.str y b sb) = .error (.typeError "~a bytes-like object is required") ∧
     compareDigest (.other ta) (.other tb) = .error (.typeError
-      s!"unsupported operand types(s) or combination of types: '{ta}' and '{tb}'") ∧
+      s!"unsupported operand types(s) or combination of types: '{cut100 ta}' and '{cut100 tb}'") ∧
     compareDigest (.str x a sa) (.other tb) = .error (.typeError
-      s!"unsupported operand types(s) or combination of types: '{sa}' and '{tb}'") ∧
+      s!"unsupported operand types(s) or combination of types: '{cut100 sa}' and '{cut100 tb}'") ∧
     compareDigest (.other ta) (.str y b sb) = .error (.typeError
-      s!"unsupported operand types(s) or combination of types: '{ta}' and '{sb}'") ∧
+      s!"unsupported operand types(s) or combination of types: '{cut100 ta}' and '{cut100 sb}'") ∧
     (∀ (e : PyExc) (d : DigestArg),
       compareDigest (.bufferErr e) d = .error e ∧
       compareDigest .bufferNd d = .error (.named "BufferError" ndimMsg) ∧

@@ -1,4 +1,5 @@
 import PyLean.Core
+import PyLean.CoreLibs.Operator.NameCut
 
 /-!
 `Lib/operator.py` and `Modules/_operator.c`, the functions (CPython 3.15.2).
@@ -15,7 +16,7 @@ callable classes), each is mirrored on its own.
 
 namespace PyLean.CoreLibs.Operator
 
-open PyLean
+open PyLean PyLean.NameCut
 
 /-- A dunder's result: a value, or `NotImplemented`. -/
 inductive Ret (α : Type) where
@@ -72,7 +73,7 @@ def binaryOp1 {α : Type} (A : BinArgs α) (v w : α) : Py (Ret α) :=
         | .ok .notImplemented => sw.run v w
 
 def binopError (sym lt rt : String) : PyExc :=
-  .typeError s!"unsupported operand type(s) for {sym}: '{lt}' and '{rt}'"
+  .typeError s!"unsupported operand type(s) for {sym}: '{cut100 lt}' and '{cut100 rt}'"
 
 /-- `binary_op`, Objects/abstract.c:1010-1019: `PyNumber_Subtract` and the rest of `BINARY_FUNC`, so the body of
 `a - b`, `a & b`, ... in Python and of `_operator_sub_impl`, ... in C. -/
@@ -137,13 +138,13 @@ structure SeqArgs (α : Type) where
 
 /-- The range test of `PyNumber_AsSsize_t`, Objects/abstract.c:1468-1512, with `err` as the exception. -/
 def fitSsize (mk : String → PyExc) (tn : String) (n : Int) : Py Int :=
-  if n > ssizeMax ∨ n < ssizeMin then .error (mk s!"cannot fit '{tn}' into an index-sized integer")
+  if n > ssizeMax ∨ n < ssizeMin then .error (mk s!"cannot fit '{cut200 tn}' into an index-sized integer")
   else .ok n
 
 /-- `sequence_repeat`, Objects/abstract.c:1156-1173. -/
 def sequenceRepeat {α : Type} (Q : SeqArgs α) (f : α → Int → Py α) (seq n : α) : Py α :=
   match Q.index n with
-  | none => .error (.typeError s!"can't multiply sequence by non-int of type '{Q.tn n}'")
+  | none => .error (.typeError s!"can't multiply sequence by non-int of type '{cut200 (Q.tn n)}'")
   | some r =>
     match r with
     | .error e => .error e
@@ -285,7 +286,7 @@ def richCompare {α : Type} (A : CmpArgs α) (op : RichOp) (v w : α) : Py α :=
     | .eq => .ok (A.ofBool A.identical)
     | .ne => .ok (A.ofBool (!A.identical))
     | _ => .error (.typeError
-        s!"'{op.sym}' not supported between instances of '{A.lt}' and '{A.rt}'")
+        s!"'{op.sym}' not supported between instances of '{cut100 A.lt}' and '{cut100 A.rt}'")
   let reverse : Py α :=
     match A.rw with
     | none => default
@@ -362,7 +363,7 @@ def isTrue : TruthObj → Py Bool
   | .none => .ok false
   | .bool r => r
   | .badBool rn tn => .error (.typeError s!"{rn}.__bool__() must return a bool, not {tn}")
-  | .noneBool tn => .error (.typeError s!"'{tn}' cannot be interpreted as a boolean")
+  | .noneBool tn => .error (.typeError s!"'{cut200 tn}' cannot be interpreted as a boolean")
   | .len r =>
     match sqLength r with
     | .error e => .error e
@@ -393,7 +394,7 @@ and the others in `_operator_neg`, ... in C. -/
 def unaryOp {α : Type} (slot : Option (α → Py α)) (op : UnOp) (tn : String) (v : α) : Py α :=
   match slot with
   | some f => f v
-  | none => .error (.typeError s!"bad operand type for {op.desc}: '{tn}'")
+  | none => .error (.typeError s!"bad operand type for {op.desc}: '{cut200 tn}'")
 
 /-- What an `__index__` gives. -/
 inductive IndexRet where
@@ -426,7 +427,7 @@ def indexPy (o : IndexObj) : Py IndexRet :=
   | none =>
     match o.slot with
     | some r => r
-    | none => .error (.named "AttributeError" s!"'{o.tn}' object has no attribute '__index__'")
+    | none => .error (.named "AttributeError" s!"'{cut100 o.tn}' object has no attribute '__index__'")
 
 /-- `_operator_index`, Modules/_operator.c:698-702, through `PyNumber_Index`, Objects/abstract.c:1452-1460, and
 `_PyNumber_Index`, :1410-1447. -/
@@ -435,7 +436,7 @@ def indexC (o : IndexObj) : Py IndexRet :=
   | some n => .ok (.exact n)
   | none =>
     match o.slot with
-    | none => .error (.typeError s!"'{o.tn}' object cannot be interpreted as an integer")
+    | none => .error (.typeError s!"'{cut200 o.tn}' object cannot be interpreted as an integer")
     | some r =>
       match r with
       | .error e => .error e
@@ -483,7 +484,7 @@ def getItem {α : Type} (A : GetArgs α) : Py α :=
     match A.sqItem with
     | some f =>
       match A.keyIndex with
-      | none => .error (.typeError s!"sequence index must be integer, not '{A.keyTn}'")
+      | none => .error (.typeError s!"sequence index must be integer, not '{cut200 A.keyTn}'")
       | some r =>
         match r with
         | .error e => .error e
@@ -497,8 +498,8 @@ def getItem {α : Type} (A : GetArgs α) : Py α :=
         match r with
         | .error e => .error e
         | .ok (some v) => .ok v
-        | .ok none => .error (.typeError s!"type '{A.tn}' is not subscriptable")
-      | none => .error (.typeError s!"'{A.tn}' object is not subscriptable")
+        | .ok none => .error (.typeError s!"type '{cut200 A.tn}' is not subscriptable")
+      | none => .error (.typeError s!"'{cut200 A.tn}' object is not subscriptable")
 
 /-- What `PyObject_SetItem` and `PyObject_DelItem` read. `σ` is the effect. -/
 structure SetArgs (σ : Type) where
@@ -513,7 +514,7 @@ structure SetArgs (σ : Type) where
   tn : String
   keyTn : String
 
-def objMsg (tn what : String) : PyExc := .typeError s!"'{tn}' object {what}"
+def objMsg (tn what : String) : PyExc := .typeError s!"'{cut200 tn}' object {what}"
 
 /-- `PySequence_SetItem`, :1893-1917, and `PySequence_DelItem`, :1926-1950, with the message of the last line. -/
 def sequenceSet {σ : Type} (A : SetArgs σ) (i : Int) (notSupported : String) : Py σ :=
@@ -529,7 +530,7 @@ def sequenceSet {σ : Type} (A : SetArgs σ) (i : Int) (notSupported : String) :
     else f i
   | none =>
     match A.mp with
-    | some _ => .error (.typeError s!"{A.tn} is not a sequence")
+    | some _ => .error (.typeError s!"{cut200 A.tn} is not a sequence")
     | none => .error (objMsg A.tn notSupported)
 
 /-- The shared body of `PyObject_SetItem`, Objects/abstract.c:236-267, and `PyObject_DelItem`, :270-301. -/
@@ -549,7 +550,7 @@ def assignItem {σ : Type} (A : SetArgs σ) (bottom seqBottom : String) : Py σ 
           | .ok i => sequenceSet A i seqBottom
       | none =>
         match A.sqAss with
-        | some _ => .error (.typeError s!"sequence index must be integer, not '{A.keyTn}'")
+        | some _ => .error (.typeError s!"sequence index must be integer, not '{cut200 A.keyTn}'")
         | none => err
     else err
 
@@ -578,8 +579,8 @@ also matches a subclass of `TypeError`; `PyExc` has no class hierarchy, so such 
 def iterError (tn : String) (contains : Bool) (e : PyExc) : PyExc :=
   match e with
   | .typeError _ =>
-    if contains then .typeError s!"argument of type '{tn}' is not a container or iterable"
-    else .typeError s!"argument of type '{tn}' is not iterable"
+    if contains then .typeError s!"argument of type '{cut200 tn}' is not a container or iterable"
+    else .typeError s!"argument of type '{cut200 tn}' is not iterable"
   | e => e
 
 /-- The loop of `countOf`, Lib/operator.py:168-171, and of `_PySequence_IterSearch` with
@@ -675,6 +676,7 @@ structure ConcatArgs (α : Type) where
   nbAdd : α → α → Py (Ret α)
   nbIAdd : α → α → Py (Ret α)
 
+/-- The text of both twins; the C one has the name cut, `%.200s` (Objects/abstract.c:1743, :1803). -/
 def noConcat (tn : String) : PyExc := .typeError s!"'{tn}' object can't be concatenated"
 
 /-- `PyNumber_Add`, Objects/abstract.c:1138: `nb_add`, then `sq_concat`. -/
@@ -720,8 +722,8 @@ def concatC {α : Type} (A : ConcatArgs α) (lt : String) (a b : α) : Py α :=
     if A.seqA && A.seqB then do
       match ← A.nbAdd a b with
       | .val x => pure x
-      | .notImplemented => throw (noConcat lt)
-    else .error (noConcat lt)
+      | .notImplemented => throw (noConcat (cut200 lt))
+    else .error (noConcat (cut200 lt))
 
 /-- `_operator_iconcat_impl`, Modules/_operator.c:474-478, through `PySequence_InPlaceConcat`,
 Objects/abstract.c:1778-1804. -/
@@ -733,8 +735,8 @@ def iconcatC {α : Type} (A : ConcatArgs α) (lt : String) (a b : α) : Py α :=
     if A.seqA && A.seqB then do
       match ← A.nbIAdd a b with
       | .val x => pure x
-      | .notImplemented => throw (noConcat lt)
-    else .error (noConcat lt)
+      | .notImplemented => throw (noConcat (cut200 lt))
+    else .error (noConcat (cut200 lt))
 
 /-! ### `length_hint` -/
 
@@ -871,7 +873,7 @@ def lengthHintC (o : HintObj) (default : HintDefault) : Py Int := do
     | .int n => toSsize n
     | .intSub n _ => toSsize n
     | .indexable n => toSsize n
-    | .other tn => throw (.typeError s!"'{tn}' object cannot be interpreted as an integer")
+    | .other tn => throw (.typeError s!"'{cut200 tn}' object cannot be interpreted as an integer")
   match o.len with
   | .ok n => return n
   | .error e => if !isTypeError e then throw e
@@ -948,7 +950,7 @@ def compareDigest : DigestArg → DigestArg → Py Bool
   | a, b =>
     if !a.hasBuffer && !b.hasBuffer then
       .error (.typeError
-        s!"unsupported operand types(s) or combination of types: '{a.tn}' and '{b.tn}'")
+        s!"unsupported operand types(s) or combination of types: '{cut100 a.tn}' and '{cut100 b.tn}'")
     else
       match digestBuffer a with
       | .error e => .error e

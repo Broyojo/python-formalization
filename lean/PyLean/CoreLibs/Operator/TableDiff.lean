@@ -92,8 +92,10 @@ def runTable (j : Json) : Except String Json := do
   let a ← field j "a"
   let b ← field j "b"
   let R : Rel String := ⟨rel == "same", rel != "other", identical, fun b => if b then "True" else "False"⟩
-  let A := clsOf a "A" identical
-  let B := clsOf b (if rel == "same" then "A" else "B") identical
+  let na ← (← field j "na").getStr?
+  let nb ← (← field j "nb").getStr?
+  let A := clsOf a na identical
+  let B := clsOf b (if rel == "same" then na else nb) identical
   let foreign : Cls String := ⟨"", fun _ => none, fun _ => none⟩
   let D : Operands String :=
     match a.isNull, b.isNull with

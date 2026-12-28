@@ -1271,6 +1271,12 @@ def py_path(j):
         return j
     if "bytes" in j:
         return b"a/b.py"
+    if "cn" in j:  # a class with this name
+        ret = j.get("fsret")
+        if isinstance(ret, dict) and "cn" in ret:
+            ret = type(ret["tp"], (), {})()
+            return type(j["cn"], (), {"__fspath__": lambda self: ret})()
+        return type(j["cn"], (), {"__fspath__": P(ret).__fspath__} if "fsret" in j else {})()
     if "fsret" in j:
         return P(j["fsret"])
     return 5

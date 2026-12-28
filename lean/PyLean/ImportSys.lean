@@ -283,7 +283,7 @@ def entries : List Entry := [
     notes := "_imp._fix_co_filename is modelled as replacing co_filename." },
   { id := "importsys-cache-from-source", pyFile := "Lib/importlib/_bootstrap_external.py"
     pyFns := ["cache_from_source"]
-    statement := "For every interpreter state (cache_tag, sys.flags.optimize, sys.pycache_prefix, cwd), path and optimization: bytes and non-path arguments fail first, then NotImplementedError for a None cache_tag, then str(optimization)'s exception, then ValueError('O is not alphanumeric'); otherwise the name is (base or rest) + sep + tag [+ '.opt-' + O] + '.pyc' joined to head/__pycache__, or under the prefix with abspath(head) stripped of its drive and leading '/'."
+    statement := "For every interpreter state (cache_tag, sys.flags.optimize, sys.pycache_prefix, cwd), path and optimization: bytes and non-path arguments fail first (the TypeError has the type's name, cut after the last whole character within 200 bytes), then NotImplementedError for a None cache_tag, then str(optimization)'s exception, then ValueError('O is not alphanumeric'); otherwise the name is (base or rest) + sep + tag [+ '.opt-' + O] + '.pyc' joined to head/__pycache__, or under the prefix with abspath(head) stripped of its drive and leading '/'."
     source := "PEP 3147, PEP 488; Lib/importlib/_bootstrap_external.py:239-296"
     status := .proven, prop := ``CachePath.CacheFromSourceRules, thm := some ``CachePath.cacheFromSourceRules_proven
     notes := "POSIX (path_separators '/'). _path_split, _path_join and _path_abspath are mirrored but stated through, not characterized." },
@@ -295,7 +295,7 @@ def entries : List Entry := [
     notes := "POSIX." },
   { id := "importsys-cache-fspath-pathlike", pyFile := "Lib/importlib/_bootstrap_external.py"
     pyFns := ["cache_from_source", "source_from_cache"]
-    statement := "For a path argument that is an os.PathLike of class P: cache_from_source calls __fspath__ first and propagates its exception, raises TypeError('expected P.__fspath__() to return str or bytes, not T') for any other result type, and otherwise behaves exactly as if the str or bytes result had been passed; source_from_cache does the same after its cache_tag is None check (NotImplementedError before __fspath__ is called)."
+    statement := "For a path argument that is an os.PathLike of class P: cache_from_source calls __fspath__ first and propagates its exception, raises TypeError('expected P.__fspath__() to return str or bytes, not T') for any other result type, P and T the names of the types after their last dot (a class can be named 'a.b'), cut after the last whole character within 200 bytes, and otherwise behaves exactly as if the str or bytes result had been passed; source_from_cache does the same after its cache_tag is None check (NotImplementedError before __fspath__ is called)."
     source := "Lib/importlib/_bootstrap_external.py:253-254, 308-310; Modules/posixmodule.c:17371-17406"
     status := .proven, prop := ``CachePath.FspathPathlike, thm := some ``CachePath.fspathPathlike_proven
     notes := "Difftest generates PathLike objects whose __fspath__ returns a str path, bytes, an int or raises ValueError. Wrong-function test: treating P as an unconvertible object, swallowing the __fspath__ exception, or calling __fspath__ before the tag check fails." },
@@ -447,13 +447,13 @@ def entries : List Entry := [
     statement := "cache_from_source under sys.pycache_prefix: /head/stem.ext goes to prefix/head/stem.tag.pyc; stem.ext alone goes below the working directory, joined to the prefix, of which 'x:' at the start is dropped (x no slash) and nothing else."
     source := "Lib/importlib/_bootstrap_external.py:239-296", status := .proven
     prop := ``Mend.Prefix, thm := some ``Mend.prefix_proven
-    notes := "ImportSys/BootMend.lean, beside importsys-cache-from-source. Wrong functions refuted there: a drive never dropped, two characters always dropped, the prefix ignored. Limits: POSIX; optimization level 0; the working directory exists." },
+    notes := "ImportSys/BootMend.lean, beside importsys-cache-from-source. Wrong functions refuted there: a drive never dropped, two characters always dropped, the prefix ignored. Limits: POSIX; optimization level 0; the working directory exists; a relative path with a directory (pkg/m.py) is only in importsys-cache-from-source, through pathAbspath." },
   { id := "importsys-file-loaders-platforms", pyFile := "Lib/importlib/_bootstrap_external.py"
     pyFns := ["_get_supported_file_loaders"]
-    statement := "_get_supported_file_loaders gives AppleFrameworkLoader first exactly when sys.platform is ios, tvos or watchos, else ExtensionFileLoader first, then the source and the sourceless loader; without _imp only the last two."
+    statement := "_get_supported_file_loaders gives AppleFrameworkLoader first exactly when sys.platform is ios, tvos or watchos, else ExtensionFileLoader first, then the source and the sourceless loader; without _imp.create_dynamic only the last two. The suffixes of AppleFrameworkLoader are those of _imp.extension_suffixes() with every '.so' replaced by '.fwork' and all else kept, for every text: .abi3.so gives .abi3.fwork, .cpython-315-iphoneos.so gives .cpython-315-iphoneos.fwork."
     source := "Lib/importlib/_bootstrap_external.py:1563-1578", status := .proven
     prop := ``Mend.Loaders, thm := some ``Mend.loaders_proven
-    notes := "ImportSys/BootMend.lean, beside importsys-get-supported-file-loaders (failures, and the .fwork suffixes). Wrong functions refuted there: no Apple platform, darwin among them, tvos forgotten." },
+    notes := "ImportSys/BootMend.lean, beside importsys-get-supported-file-loaders (failures). Wrong functions refuted there: no Apple platform, darwin among them, tvos forgotten; '.so' replaced only in a suffix with one dot, only at the end, the whole suffix replaced, nothing replaced." },
   { id := "importsys-wrap-names", pyFile := "Lib/importlib/_bootstrap.py"
     pyFns := ["_wrap"]
     statement := "_wrap(new, old) sets on new those of __module__, __name__, __qualname__ and __doc__ that old has, in this order, and no other, then updates new.__dict__ and returns None."

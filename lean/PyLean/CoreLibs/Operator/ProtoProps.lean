@@ -6,7 +6,7 @@ Properties of the functions of `operator` and `_operator`.
 
 namespace PyLean.CoreLibs.Operator
 
-open PyLean
+open PyLean PyLean.NameCut
 
 /-! ### `binary_op1` -/
 
@@ -145,9 +145,9 @@ def SequenceFallback : Prop :=
     (Q.repeatV = some g → Q.index w = some (.ok n) → n > ssizeMax →
       (numberMul A Q v w).raises "OverflowError") ∧
     (Q.repeatV = some g → Q.index w = some (.ok n) → n < ssizeMin →
-      numberMul A Q v w = .error (.overflowError s!"cannot fit '{Q.tn w}' into an index-sized integer")) ∧
+      numberMul A Q v w = .error (.overflowError s!"cannot fit '{cut200 (Q.tn w)}' into an index-sized integer")) ∧
     (Q.repeatV = none → Q.repeatW = some g → Q.index v = some (.ok n) → (n > ssizeMax ∨ n < ssizeMin) →
-      numberMul A Q v w = .error (.overflowError s!"cannot fit '{Q.tn v}' into an index-sized integer")) ∧
+      numberMul A Q v w = .error (.overflowError s!"cannot fit '{cut200 (Q.tn v)}' into an index-sized integer")) ∧
     (Q.repeatV = none → Q.repeatW = none → numberMul A Q v w = .error (binopError "*" A.lt A.rt))
 
 theorem sequenceFallback_proven : SequenceFallback := by
@@ -299,7 +299,7 @@ def RichCompareOrder : Prop :=
       (op = .eq → richCompare A op v w = .ok (A.ofBool A.identical)) ∧
       (op = .ne → richCompare A op v w = .ok (A.ofBool (!A.identical))) ∧
       (op ≠ .eq → op ≠ .ne → richCompare A op v w = .error (.typeError
-        s!"'{op.sym}' not supported between instances of '{A.lt}' and '{A.rt}'")))
+        s!"'{op.sym}' not supported between instances of '{cut100 A.lt}' and '{cut100 A.rt}'")))
 
 theorem richCompareOrder_proven : RichCompareOrder := by
   intro α A op v w x l r e h1 h2
@@ -454,7 +454,7 @@ for each of `-`, `+`, `abs` and `~`. -/
 def UnaryOps : Prop :=
   ∀ (α : Type) (f : α → Py α) (op : UnOp) (tn : String) (v : α),
     unaryOp (some f) op tn v = f v ∧
-    unaryOp none op tn v = .error (.typeError s!"bad operand type for {op.desc}: '{tn}'")
+    unaryOp none op tn v = .error (.typeError s!"bad operand type for {op.desc}: '{cut200 tn}'")
 
 theorem unaryOps_proven : UnaryOps := fun _ _ _ _ _ => ⟨rfl, rfl⟩
 
@@ -482,11 +482,11 @@ def GetItemProtocol : Prop :=
     (A.mp = none → A.sqItem = some f → A.keyIndex = some (.ok i) → i < 0 → ssizeMin ≤ i →
       A.sqLen = none → getItem A = f i) ∧
     (A.mp = none → A.sqItem = some f → A.keyIndex = none →
-      getItem A = .error (.typeError s!"sequence index must be integer, not '{A.keyTn}'")) ∧
+      getItem A = .error (.typeError s!"sequence index must be integer, not '{cut200 A.keyTn}'")) ∧
     (A.mp = none → A.sqItem = none → A.asType = none →
-      getItem A = .error (.typeError s!"'{A.tn}' object is not subscriptable")) ∧
+      getItem A = .error (.typeError s!"'{cut200 A.tn}' object is not subscriptable")) ∧
     (A.mp = none → A.sqItem = some f → A.keyIndex = some (.ok i) → (i > ssizeMax ∨ i < ssizeMin) →
-      getItem A = .error (.indexError s!"cannot fit '{A.keyTn}' into an index-sized integer"))
+      getItem A = .error (.indexError s!"cannot fit '{cut200 A.keyTn}' into an index-sized integer"))
 
 theorem getItemProtocol_proven : GetItemProtocol := by
   intro α A f i n r e
@@ -553,8 +553,8 @@ def SetDelProtocol : Prop :=
     (A.mp = none → A.hasSeq = true → A.sqAss = some f → A.keyIndex = none →
       (setItem A).raises "TypeError" ∧ (delItem A).raises "TypeError") ∧
     (A.mp = none → A.hasSeq = true → A.sqAss = some f → A.keyIndex = none →
-      setItem A = .error (.typeError s!"sequence index must be integer, not '{A.keyTn}'") ∧
-      delItem A = .error (.typeError s!"sequence index must be integer, not '{A.keyTn}'")) ∧
+      setItem A = .error (.typeError s!"sequence index must be integer, not '{cut200 A.keyTn}'") ∧
+      delItem A = .error (.typeError s!"sequence index must be integer, not '{cut200 A.keyTn}'")) ∧
     (A.mp = none → A.hasSeq = true → A.keyIndex = some (.error e) → setItem A = .error e ∧ delItem A = .error e) ∧
     (A.mp = none → A.hasSeq = true → A.sqAss = some f → A.keyIndex = some (.ok i) → i < 0 → ssizeMin ≤ i →
       A.sqLen = some (.ok n) → delItem A = f (i + n)) ∧
@@ -570,8 +570,8 @@ def SetDelProtocol : Prop :=
     (A.mp = none → A.hasSeq = true → A.keyIndex = some (.ok i) → i > ssizeMax →
       (setItem A).raises "IndexError" ∧ (delItem A).raises "IndexError") ∧
     (A.mp = none → A.hasSeq = true → A.keyIndex = some (.ok i) → (i > ssizeMax ∨ i < ssizeMin) →
-      setItem A = .error (.indexError s!"cannot fit '{A.keyTn}' into an index-sized integer") ∧
-      delItem A = .error (.indexError s!"cannot fit '{A.keyTn}' into an index-sized integer"))
+      setItem A = .error (.indexError s!"cannot fit '{cut200 A.keyTn}' into an index-sized integer") ∧
+      delItem A = .error (.indexError s!"cannot fit '{cut200 A.keyTn}' into an index-sized integer"))
 
 theorem setDelProtocol_proven : SetDelProtocol := by
   intro σ A f r i n e
@@ -763,13 +763,13 @@ theorem countAndIndex_proven : CountAndIndex := by
 a non-`TypeError` from `__iter__` comes through unchanged in both twins. `__contains__` wins over iteration. -/
 def IterErrors : Prop :=
   ∀ (α : Type) (same : Same α) (tn m : String) (b : α) (e : PyExc) (r : Py Bool) (a : IterArg α),
-    countOfC same tn b (.fail (.typeError m)) = .error (.typeError s!"argument of type '{tn}' is not iterable") ∧
-    indexOfC same tn b (.fail (.typeError m)) = .error (.typeError s!"argument of type '{tn}' is not iterable") ∧
+    countOfC same tn b (.fail (.typeError m)) = .error (.typeError s!"argument of type '{cut200 tn}' is not iterable") ∧
+    indexOfC same tn b (.fail (.typeError m)) = .error (.typeError s!"argument of type '{cut200 tn}' is not iterable") ∧
     countOfPy same b (.fail (.typeError m)) = .error (.typeError m) ∧
     indexOfPy same b (.fail (.typeError m)) = .error (.typeError m) ∧
     indexOfC same tn b (.fail (.valueError m)) = indexOfPy same b (.fail (.valueError m)) ∧
     containsOp none same tn b (.fail (.typeError m)) =
-      .error (.typeError s!"argument of type '{tn}' is not a container or iterable") ∧
+      .error (.typeError s!"argument of type '{cut200 tn}' is not a container or iterable") ∧
     containsOp (some r) same tn b a = r ∧
     containsOp (some (.ok true)) same tn b (.fail e) = .ok true
 

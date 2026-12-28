@@ -33,7 +33,7 @@ def CacheFromSourceRules : Prop :=
     cacheFromSource E .bytes opt =
       .error (.typeError "argument should be integer or bytes-like object, not 'str'") ∧
     (∀ tp, cacheFromSource E (.other tp) opt =
-      .error (.typeError s!"expected str, bytes or os.PathLike object, not {tp}")) ∧
+      .error (.typeError s!"expected str, bytes or os.PathLike object, not {NameCut.cut200 (NameCut.short tp)}")) ∧
     ∀ p : UStr,
       (E.tag = none → cacheFromSource E (.str p) opt = .error Exc.notImpl) ∧
       ∀ t, E.tag = some t →
@@ -96,7 +96,7 @@ def SourceFromCacheRules : Prop :=
       sourceFromCache E .bytes =
         .error (.typeError "argument should be integer or bytes-like object, not 'str'") ∧
       (∀ tp, sourceFromCache E (.other tp) =
-        .error (.typeError s!"expected str, bytes or os.PathLike object, not {tp}")) ∧
+        .error (.typeError s!"expected str, bytes or os.PathLike object, not {NameCut.cut200 (NameCut.short tp)}")) ∧
       ∀ p : UStr,
         let H := (pathSplit p).1
         let F := (pathSplit p).2
@@ -314,7 +314,7 @@ def FspathPathlike : Prop :=
       | .ok (.str s) => f (.str s)
       | .ok .bytes => f .bytes
       | .ok (.other rtp) =>
-        .error (.typeError s!"expected {tp}.__fspath__() to return str or bytes, not {rtp}")
+        .error (.typeError s!"expected {NameCut.cut200 (NameCut.short tp)}.__fspath__() to return str or bytes, not {NameCut.cut200 (NameCut.short rtp)}")
     cacheFromSource E (.pathlike tp r) opt = viaPath (fun p => cacheFromSource E p opt) ∧
     (E.tag = none → sourceFromCache E (.pathlike tp r) = .error Exc.notImpl) ∧
     (E.tag ≠ none → sourceFromCache E (.pathlike tp r) = viaPath (sourceFromCache E))

@@ -44,7 +44,9 @@ def getPath (j : Json) : Except String PathArg :=
   | .error _ =>
     if (j.getObjVal? "bytes").isOk then pure .bytes
     else match j.getObjVal? "fsret" with
-      | .ok r => do pure (.pathlike "P" (← getFsRet r))
+      | .ok r => do
+        let cls := match j.getObjVal? "cn" with | .ok (.str s) => s | _ => "P"
+        pure (.pathlike cls (← getFsRet r))
       | .error _ => do pure (.other (← (← j.getObjVal? "tp").getStr?))
 
 /-- `optimization`: `null` is `None`; `{"str": s}` an object whose `str()` is `s`;

@@ -1,3 +1,4 @@
+import PyLean.CoreLibs.Operator.NameCut
 import PyLean.ImportSys.RunBase
 import PyLean.ImportSys.Pyc
 
@@ -411,7 +412,7 @@ def walk (O : Ops U) (fuel : Nat) (onerror : Obj) (k : σ → ModInfo → RM U �
 def dirnameM (o : Obj) : RM U String :=
   match o with
   | .str p => pure (dirname p)
-  | o => raise (mkE "TypeError" s!"expected str, bytes or os.PathLike object, not {o.tpName}")
+  | o => raise (mkE "TypeError" s!"expected str, bytes or os.PathLike object, not {NameCut.cut200 (NameCut.short o.tpName)}")
 
 /-- `get_data(package, resource)`, `Lib/pkgutil.py:361-401`. -/
 def getData (O : Ops U) (package resource : String) : RM U Obj := do

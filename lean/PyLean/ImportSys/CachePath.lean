@@ -1,3 +1,4 @@
+import PyLean.CoreLibs.Operator.NameCut
 import PyLean.ImportSys.Base
 import PyLean.UnicodeObj.TextCase
 import PyLean.UnicodeObj.Repr
@@ -125,16 +126,17 @@ def rpartitionDot (s : UStr) : UStr × UStr × UStr :=
 /-- `os.fspath(path)` (`PyOS_FSPath`, `Modules/posixmodule.c:17371-17406`) followed by
 `_path_split`, the first use of the result: `bytes` fails in `bytes.rfind('/')`. A `str` or
 `bytes` passes through; otherwise `__fspath__` is looked up (none: `TypeError`), called (its
-exception propagates), and a result that is neither `str` nor `bytes` is `TypeError`. -/
+exception propagates), and a result that is neither `str` nor `bytes` is `TypeError`. The texts cut a type
+name at 200 bytes (`%.200s`). -/
 def fspathSplit : PathArg → PyE (UStr × UStr × UStr)
   | .str s => pure (s, pathSplit s)
   | .bytes => throw (.typeError "argument should be integer or bytes-like object, not 'str'")
-  | .other tp => throw (.typeError s!"expected str, bytes or os.PathLike object, not {tp}")
+  | .other tp => throw (.typeError s!"expected str, bytes or os.PathLike object, not {NameCut.cut200 (NameCut.short tp)}")
   | .pathlike tp r => do
     match ← r with
     | .str s => pure (s, pathSplit s)
     | .bytes => throw (.typeError "argument should be integer or bytes-like object, not 'str'")
-    | .other rtp => throw (.typeError s!"expected {tp}.__fspath__() to return str or bytes, not {rtp}")
+    | .other rtp => throw (.typeError s!"expected {NameCut.cut200 (NameCut.short tp)}.__fspath__() to return str or bytes, not {NameCut.cut200 (NameCut.short rtp)}")
 
 /-- The `optimization` argument: `None`, or an object whose `str()` has this outcome. -/
 inductive OptArg where
