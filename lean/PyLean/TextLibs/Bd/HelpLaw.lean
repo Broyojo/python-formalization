@@ -170,21 +170,42 @@ theorem numT2 {p} (L : NumberLaw p) : isAt (p (.int (-1)) wA) 3 = true := by
   | error e => rw [hr] at h; cases h
   | ok r => rw [numT L r hr]; rfl
 /-- a negative number is out of range -/
-theorem number_wrong1 : ¬NumberLaw fun a w => match a.toInt with | some n => if n < 0 then .error (cs "Breakpoint number " ++ num n ++ cs " out of range") else getByNumber a w | none => getByNumber a w := fun L => by have := numT2 L; revert this; decide +kernel
+theorem number_wrong1 : ¬NumberLaw fun a w => match a.toInt with | some n => if n < 0 then .error (sayNum (cs "Breakpoint number ") n (cs " out of range")) else getByNumber a w | none => getByNumber a w := fun L => by have := numT2 L; revert this; decide +kernel
+theorem long_not_said (k : Int) (hk : Long k) (h0 : k ≠ 0) (m : T) (hm : cs "Breakpoint number " ++ num k ++ cs " out of range" = m) : ¬Reads {} (.int k) (.error m) := fun R => by
+  have ne : ∀ t, cs "Breakpoint " ++ t ≠ cs limitMsg := fun t h => by have := congrArg (·.head?) h; revert this; simp [cs, limitMsg]
+  have ap : cs "Breakpoint number " ++ num k ++ cs " out of range" = cs "Breakpoint " ++ (cs "number " ++ num k ++ cs " out of range") := by rw [show cs "Breakpoint number " = cs "Breakpoint " ++ cs "number " by decide]; simp only [List.append_assoc]
+  rw [ap] at hm; clear ap
+  generalize hr : (Except.error m : Except T Nat) = r at R
+  cases R with
+  | empty h => rcases h with h | h | h
+               · cases h
+               · cases h
+               · exact h0 (Num.int.inj h)
+  | nonum t h1 => cases h1
+  | out n _ h2 => have h2 : k = n := Option.some.inj h2
+                  rw [← h2, if_pos hk] at hr; exact ne _ (hm.trans (Except.error.inj hr))
+  | gone n _ _ h2 => have h2 : k = n := Option.some.inj h2
+                     rw [← h2, if_pos hk] at hr; exact ne _ (hm.trans (Except.error.inj hr))
+  | bp => cases hr
+/-- a number of any length is written into the text -/
+theorem number_wrong4 : ¬NumberLaw fun a w => match a with | .int n => if (w.bynum.length : Int) ≤ n then .error (cs "Breakpoint number " ++ num n ++ cs " out of range") else getByNumber a w | _ => getByNumber a w := fun L => by
+  have R := L (.int (10 ^ 4300)) {}
+  try dsimp only at R
+  rw [if_pos (by decide +kernel)] at R
+  exact long_not_said _ (by decide +kernel) (by decide +kernel) _ rfl R
 theorem number_wrong2 : ¬NumberLaw fun a w => .ok 0 := fun L => by have := numT2 L; revert this; decide +kernel
+theorem reads_falsy {w a r} (h : Num.falsy a = true) (R : Reads w a r) : r = .error (cs "Breakpoint number expected") := by
+  cases R with
+  | empty _ => rfl
+  | nonum t h1 h2 => subst h1; cases t with | nil => exact absurd rfl h2 | cons a b => cases h
+  | out n h1 => rw [h] at h1; exact absurd h1 (by decide)
+  | gone n k h1 => rw [h] at h1; exact absurd h1 (by decide)
+  | bp n k i h1 => rw [h] at h1; exact absurd h1 (by decide)
 /-- 0 is the entry None at the front, one that was deleted -/
 theorem number_wrong3 : ¬NumberLaw fun a w => if a = .int 0 then .error (cs "Breakpoint 0 already deleted") else getByNumber a w := fun L => by
-  have R := L (.int 0) {}
-  have e : (if Num.int 0 = .int 0 then Except.error (cs "Breakpoint 0 already deleted") else getByNumber (.int 0) {}) = Except.error (cs "Breakpoint 0 already deleted") := if_pos rfl
-  dsimp only at R
-  rw [e] at R
-  generalize hm : cs "Breakpoint 0 already deleted" = m at R
-  generalize hq : Num.int 0 = q at R
-  cases R with
-  | empty h => revert hm; decide
-  | nonum t h1 => subst h1; cases hq
-  | out n h1 => subst hq; cases h1
-  | gone n k h1 => subst hq; cases h1
+  have := reads_falsy (by decide) (L (.int 0) {})
+  dsimp only at this; rw [if_pos rfl] at this
+  exact absurd (Except.error.inj this) (by decide)
 /-- What a new breakpoint is, and what deleteMe leaves -/
 theorem makeT {mk del} (L : MakeLaw mk del) : ((mk fA 1 false none none wA).2.bp 4).number = 5 ∧ atKey (mk fA 1 false none none wA).2 (fA, 1) = [0, 1, 4] ∧ (del 0 wA).2.bynum = [none, none, some 1, some 2, some 3] := by
   obtain ⟨d, w1, e, e1, _, A⟩ := (L wA own_A.1.cls).1 fA 1 false none none
@@ -228,7 +249,7 @@ theorem breakT {p} (L : BreakLaw p) : (match (p (fun _ => .yes) doClear0 1 wA).1
   have hn : (hit { file := fA, line := 2, temp := true, number := 3 } (wA.fr 1)).number = 3 := rfl
   rw [e]
   dsimp only
-  rw [hb, if_pos ⟨rfl, ht⟩]
+  rw [hb, if_pos ⟨rfl, ht⟩, if_neg (by rw [hn]; decide +kernel)]
   exact ⟨rfl, congrArg some hn⟩
 /-- a temporary one is not cleared -/
 theorem break_wrong1 : ¬BreakLaw fun ev _ => breakHere ev fun _ w => (.ok (), w) := fun L => by have := (breakT L).1; revert this; decide +kernel

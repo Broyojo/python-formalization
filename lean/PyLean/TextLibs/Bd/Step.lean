@@ -53,16 +53,20 @@ def untrace : Nat → Option Nat → W → W
 def restore : List (Nat × Bool × Bool) → W → W
   | [], w => w
   | (f, l, o) :: r, w => restore r (w.setFr f fun x => { x with lns := l, ops := o })
+/-- `start_trace` (:232-236): the tracer is given trace_dispatch with the monitoring backend, and sys.settrace else. -/
+def startTrace (w : W) : W := if w.mon = true then { w with tool := some .dispatch } else { w with on := some .dispatch }
+/-- `stop_trace` (:238-242): `monitoring_tracer.stop_trace()`, or `sys.settrace(None)` -/
+def stopTrace (w : W) : W := if w.mon = true then { w with tool := none } else { w with on := none }
 /-- `set_continue` (:627-645), called from the frame c, or from a user method in the frame c -/
 def setContinue (c : Option Nat) (w : W) : W :=
   let w := setStop w.bot none (-1) false none none w
   if w.breaks = [] then
-    let w := { w with on := false }
+    let w := stopTrace w
     let w := untrace (fuel c) c w
     { restore w.saved w with saved := [] }
   else w
 /-- `set_quit` (:647-655) -/
-def setQuit (w : W) : W := { w with stopf := w.bot, retf := none, quitting := true, on := false }
+def setQuit (w : W) : W := stopTrace { w with stopf := w.bot, retf := none, quitting := true }
 
 /-- `if self.quitting: raise BdbQuit`, and else the trace function again -/
 def ifQuit (w : W) : R Bool := if w.quitting = true then (.error quit, w) else (.ok true, w)
@@ -132,13 +136,14 @@ def getStack (f : Option Nat) (t : List (Nat × Int)) (w : W) : List (Nat × Int
 /-- `line.strip()` -/
 def strip (t : T) : T := ((t.dropWhile UnicodeObj.isSpace).reverse.dropWhile UnicodeObj.isSpace).reverse
 /-- `format_stack_entry` (:853-881); `rv` is reprlib.repr of `__return__` in the locals, if there is one. -/
-def formatEntry (f : Nat) (l : Option Int) (rv : Option T) (pre : T) (w : W) : T × W :=
+def formatEntry (f : Nat) (l : Option Int) (rv : Option T) (pre : T) (w : W) : R T :=
   let c := (w.fr f).code
   let (file, w) := canonic c.file w
-  let s := file ++ cs "(" ++ (match l with | some l => num l | none => cs "None") ++ cs ")"
+  bnd (match l with | some l => numE l | none => .ok (cs "None"), w) fun n w =>
+  let s := file ++ cs "(" ++ n ++ cs ")"
   let s := s ++ (if c.name ≠ [] then c.name else cs "<lambda>") ++ cs "()"
   let s := match rv with | some r => s ++ cs "->" ++ r | none => s
-  (match l with
+  (.ok (match l with
     | some l => let line := getline file l w; if line ≠ [] then s ++ pre ++ strip line else s
-    | none => s ++ pre ++ cs "Warning: lineno is None", w)
+    | none => s ++ pre ++ cs "Warning: lineno is None"), w)
 end PyLean.TextLibs.Bd

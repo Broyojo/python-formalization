@@ -101,9 +101,9 @@ def fresh (w : W) (f : T) (l : Int) (t : Bool) (c u : Option T) : BP := { file :
 /-- The state with one breakpoint more: the next number, at the end of the list by number, and behind the others of its line; the line at the end of those of the file, if it is not there. -/
 def Set1 (w w' : W) (f : T) (l : Int) (t : Bool) (c u : Option T) : Prop := ∃ d b, w' = { w with bp := updN w.bp w.top fun _ => fresh w f l t c u, top := w.top + 1, next := w.next + 1, bynum := w.bynum ++ [some w.top], bplist := d, breaks := b } ∧ Own w' ∧
   (∀ k, atKey w' k = if k = (f, l) then atKey w k ++ [w.top] else atKey w k) ∧ ∀ g, dget g b = if g = f then some (if l ∈ linesOf w f then linesOf w f else linesOf w f ++ [l]) else dget g w.breaks
-def SetLaw (p : T → Int → Bool → Option T → Option T → W → Option T × W) : Prop := ∀ (f : T) (l : Int) (t : Bool) (c u : Option T) (w : W), Own w → Older w → ∃ w1, Named w w1 ∧
-  (¬(1 ≤ l ∧ ∃ x, (w.files (name w f))[l.toNat - 1]? = some x ∧ x ≠ []) → p f l t c u w = (some (cs "Line " ++ name w f ++ cs ":" ++ num l ++ cs " does not exist"), w1)) ∧
-  (1 ≤ l ∧ (∃ x, (w.files (name w f))[l.toNat - 1]? = some x ∧ x ≠ []) → ∃ w2 w3, Set1 w1 w2 (name w f) l t c u ∧ Traced w2 w3 w2.enter ∧ p f l t c u w = (none, w3))
+def SetLaw (p : T → Int → Bool → Option T → Option T → W → R (Option T)) : Prop := ∀ (f : T) (l : Int) (t : Bool) (c u : Option T) (w : W), Own w → Older w → ∃ w1, Named w w1 ∧
+  (¬(1 ≤ l ∧ ∃ x, (w.files (name w f))[l.toNat - 1]? = some x ∧ x ≠ []) → p f l t c u w = (if Long l then .error limitE else .ok (some (cs "Line " ++ name w f ++ cs ":" ++ num l ++ cs " does not exist")), w1)) ∧
+  (1 ≤ l ∧ (∃ x, (w.files (name w f))[l.toNat - 1]? = some x ∧ x ≠ []) → ∃ w2 w3, Set1 w1 w2 (name w f) l t c u ∧ Traced w2 w3 w2.enter ∧ p f l t c u w = (.ok none, w3))
 theorem getline_iff (f : T) (l : Int) (w : W) : getline f l w ≠ [] ↔ 1 ≤ l ∧ ∃ x, (w.files f)[l.toNat - 1]? = some x ∧ x ≠ [] := by
   unfold getline
   by_cases h : 1 ≤ l ∧ l ≤ (w.files f).length
@@ -143,7 +143,7 @@ theorem setLaw_proven : SetLaw setBreak := by
   have gl := getline_iff (name w f) l (canonic f w).2
   rw [hfl.1] at gl
   refine ⟨(canonic f w).2, N, fun h => ?_, fun h => ?_⟩
-  · unfold setBreak; dsimp only; rw [hn, if_pos (Classical.not_not.1 fun h1 => h (gl.1 h1))]
+  · unfold setBreak; dsimp only; rw [hn, if_pos (Classical.not_not.1 fun h1 => h (gl.1 h1))]; unfold numE; by_cases h : Long l <;> simp [h, Except.map]
   · have S := mk_after (N.own O) (name w f) l t c u
     refine ⟨_, _, S, traceFrames_ok _ _ _ ?_ (Nat.le_refl _), ?_⟩
     · obtain ⟨d, b, e, _⟩ := S
@@ -296,7 +296,7 @@ def spot (w : W) (f : Nat) : List Nat := let n := name w (w.fr f).code.file
 def BreakLaw (p : (T → Ans) → (T → W → R Unit) → Nat → W → R Bool) : Prop := ∀ (ev : T → Ans) (dc : T → W → R Unit) (f : Nat) (w : W), Own w → ∃ w1 w2 a, Named w w1 ∧ Walk ev (w.fr f) w1 (spot w f) w2 a ∧ p ev dc f w = match a with
   | none => (.ok false, w2)
   | some (i, may) => let w3 := { w2 with current := some (w2.bp i).number }
-    if may = true ∧ (w2.bp i).temp = true then (match dc (num (w2.bp i).number) w3 with | (.ok (), w4) => (.ok true, w4) | (.error e, w4) => (.error e, w4)) else (.ok true, w3)
+    if may = true ∧ (w2.bp i).temp = true then if Long (w2.bp i).number then (.error limitE, w3) else (match dc (num (w2.bp i).number) w3 with | (.ok (), w4) => (.ok true, w4) | (.error e, w4) => (.error e, w4)) else (.ok true, w3)
 theorem breakLaw_proven : BreakLaw breakHere := by
   intro ev dc f w O
   obtain ⟨hn, N⟩ := canonic_ok (w.fr f).code.file w
@@ -321,7 +321,9 @@ theorem breakLaw_proven : BreakLaw breakHere := by
       | none => rfl
       | some p => obtain ⟨i, may⟩ := p
                   dsimp only; split
-                  · generalize dc _ _ = z; obtain ⟨z, z'⟩ := z; cases z <;> rfl
+                  · unfold numE; by_cases hl : Long (w2.bp i).number
+                    · simp only [if_pos hl]
+                    · simp only [if_neg hl]; generalize dc _ _ = z; obtain ⟨z, z'⟩ := z; cases z <;> rfl
                   · rfl
     · rw [if_neg (c := atKey w (name w (w.fr f).code.file, (w.fr f).line) ≠ []) (fun h => h1 (m1.2 h))]
       by_cases h2 : (w.fr f).code.first ∈ ls
@@ -333,7 +335,9 @@ theorem breakLaw_proven : BreakLaw breakHere := by
         | none => rfl
         | some p => obtain ⟨i, may⟩ := p
                     dsimp only; split
-                    · generalize dc _ _ = z; obtain ⟨z, z'⟩ := z; cases z <;> rfl
+                    · unfold numE; by_cases hl : Long (w2.bp i).number
+                      · simp only [if_pos hl]
+                      · simp only [if_neg hl]; generalize dc _ _ = z; obtain ⟨z, z'⟩ := z; cases z <;> rfl
                     · rfl
       · rw [if_pos ⟨h1, h2⟩]
         have : atKey w (name w (w.fr f).code.file, (w.fr f).code.first) = [] := by simpa using fun h => h2 (m2.2 h)

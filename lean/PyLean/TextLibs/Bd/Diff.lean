@@ -9,7 +9,10 @@ namespace PyLean.TextLibs.Bd
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 
 def rt (j : Json) : Except String T := Dom.rt j
-def ri (j : Json) : Except String Int := j.getInt?
+/-- An int; a long one comes, and goes back, as a text: a sign and the digits to the base 16. -/
+def ri (j : Json) : Except String Int := match j with
+  | .str s => pure (let n : Nat := (s.toList.drop 1).foldl (fun n c => 16 * n + (if c.isDigit then c.toNat - 48 else c.toNat - 87)) 0; if s.startsWith "-" then -(n : Int) else n)
+  | _ => j.getInt?
 def ro (f : Json → Except String α) (j : Json) : Except String (Option α) := if j.isNull then pure none else some <$> f j
 def rl (f : Json → Except String α) (j : Json) : Except String (List α) := do (← j.getArr?).toList.mapM f
 def rn (j : Json) : Except String Nat := j.getNat?
@@ -17,7 +20,7 @@ def rb (j : Json) : Except String Bool := j.getBool?
 def jt (t : T) : Json := Dom.jt t
 def jo (f : α → Json) : Option α → Json | none => .null | some a => f a
 def jl (l : List Json) : Json := .arr l.toArray
-def ji (i : Int) : Json := toJson i
+def ji (i : Int) : Json := if i.natAbs < 10 ^ 100 then toJson i else .str ((if i < 0 then "-" else "+") ++ String.ofList (Nat.toDigits 16 i.natAbs))
 def jn (i : Nat) : Json := toJson i
 def jarg : Arg → Json | .s t => jt t | .k (f, l) => jl [jt f, ji l]
 def je (e : E) : Json := jl [toJson "exc", toJson e.cls, jl (e.args.map jarg)]
@@ -31,8 +34,8 @@ def cond (f : Nat) (t : T) : Ans :=
   if t = cs "True" ∨ t = cs "[0]" then .yes else if t = cs "0" ∨ t = cs "''" then .no else if t = cs "n" then (if f % 2 = 1 then .yes else .no) else .raises
 def rnum (j : Json) : Except String Num := match j with
   | .null => pure .none
-  | .str _ => .text <$> rt j
-  | _ => .int <$> ri j
+  | .arr _ => do return .int (← ri (← Dom.ix j 0))
+  | _ => .text <$> rt j
 def rexc (j : Json) : Except String Exc := do return ⟨← rt (← Dom.ix j 0), ← rb (← Dom.ix j 1)⟩
 abbrev Op := W → R Json
 def uj (r : R Unit) : R Json := bnd r fun _ w => (.ok .null, w)
@@ -46,7 +49,7 @@ def rop (d : Dbg) (j : Json) : Except String Op := do
   let z (i : Nat) := do ri (← a i)
   let pr {α} (f : α → Json) (p : α × W) : R Json := (.ok (f p.1), p.2)
   match ← (← a 0).getStr? with
-  | "set" => let f ← t 1; let l ← z 2; let b ← rb (← a 3); let c ← ro rt (← a 4); let u ← ro rt (← a 5); return fun w => pr (jo jt) (setBreak f l b c u w)
+  | "set" => let f ← t 1; let l ← z 2; let b ← rb (← a 3); let c ← ro rt (← a 4); let u ← ro rt (← a 5); return fun w => oj (setBreak f l b c u w)
   | "clear" => let f ← t 1; let l ← z 2; return fun w => oj (clearBreak f l w)
   | "clearnum" => let x ← rnum (← a 1); return fun w => oj (clearByNumber x w)
   | "clearfile" => let f ← t 1; return fun w => oj (clearFile f w)
@@ -63,7 +66,11 @@ def rop (d : Dbg) (j : Json) : Except String Op := do
   | "enable" => let i ← n 1; return w0 fun w => if i < w.top then enable i w else w
   | "disable" => let i ← n 1; return w0 fun w => if i < w.top then disable i w else w
   | "ignore" => let i ← n 1; let k ← z 2; return w0 fun w => if i < w.top then w.setBp i fun b => { b with ignore := k } else w
-  | "format" => let i ← n 1; return fun w => (.ok (if i < w.top then jl [jt (bpformat (w.bp i)), jt (bpstr (w.bp i))] else .null), w)
+  | "format" => let i ← n 1; return fun w => if i < w.top then bnd (bpformat (w.bp i), w) fun a w => bnd (bpstr (w.bp i), w) fun b w => (.ok (jl [jt a, jt b]), w) else (.ok .null, w)
+  | "mk" => let f ← t 1; let l ← z 2; return fun w => (.ok .null, (mkBp f l false none none w).2)
+  | "hits" => let i ← n 1; let k ← z 2; return w0 fun w => if i < w.top then w.setBp i fun b => { b with hits := k.toNat } else w
+  | "number" => let i ← n 1; let k ← z 2; return w0 fun w => if i < w.top then w.setBp i fun b => { b with number := k.toNat } else w
+  | "switch" => let b ← rb (← a 1); return w0 (if b then startTrace else stopTrace)
   | "cd" => let f ← t 1; return w0 fun w => { w with cwd := f }
   | "until" => let f ← n 1; let l ← ro ri (← a 2); return w0 (setUntil f l)
   | "step" => return w0 setStep
@@ -94,7 +101,7 @@ def rop (d : Dbg) (j : Json) : Except String Op := do
   | "stack" =>
     let f ← ro rn (← a 1); let l ← rl (fun p => do return (← rn (← Dom.ix p 0), ← ri (← Dom.ix p 1))) (← a 2)
     return fun w => let (s, i) := getStack f l w; (.ok (jl [jl (s.map fun p => jl [jn p.1, ji p.2]), jn i]), w)
-  | "entry" => let f ← n 1; let l ← ro ri (← a 2); let r ← ro rt (← a 3); let p ← t 4; return fun w => pr jt (formatEntry f l r p w)
+  | "entry" => let f ← n 1; let l ← ro ri (← a 2); let r ← ro rt (← a 3); let p ← t 4; return fun w => bnd (formatEntry f l r p w) fun t w => (.ok (jt t), w)
   | x => throw x
 def runOps : List Op → W → R Unit
   | [], w => (.ok (), w)
@@ -116,19 +123,23 @@ def rrun (d : Dbg) (j : Json) : Except String Op := do
   | "run" => return fun w => uj (runCmd (if bad then .bad e else .code q) g l w)
   | "runctx" => return fun w => uj (runctx (if bad then .bad e else .code q) g l w)
   | "runeval" => return fun w => on (runeval (if bad then fun _ _ w => (.error e, w) else q) g l w)
-  | _ => return fun w => on (runcall (q 0 0) w)
+  | _ =>
+    let args ← rl rn (← Dom.ix j 6); let kwds ← rl (fun p => do return (← rt (← Dom.ix p 0), ← rn (← Dom.ix p 1))) (← Dom.ix j 7)
+    let tell := fun (a : Args) => a.args.flatMap (fun (n : Nat) => num n ++ cs ",") ++ cs ";" ++ a.kwds.flatMap (fun p => p.1 ++ cs "=" ++ num p.2 ++ cs ",")
+    return fun w => on (runcall (fun a => p (tell a)) ⟨args, kwds⟩ w)
 def isUser : Call → Bool | .restart | .disable => false | _ => true
 def dbg (base : Bool) (user : Call → W → R Unit) : Dbg :=
   { fnm := fun m p => star p m, ev := cond, doClear := if base = true then doClear0 else fun t w => bnd (clearByNumber (.text t) w) fun _ w => (.ok (), w), user := user }
 def jcall : Call → Json
   | .line f => jl [toJson "line", jn f] | .call f a => jl [toJson "call", jn f, jo jt a] | .ret f v => jl [toJson "return", jn f, jt v]
   | .exc f e => jl [toJson "exception", jn f, jt e.cls, toJson e.tb] | .opcode f => jl [toJson "opcode", jn f] | .restart => toJson "restart" | .disable => toJson "disable"
-def dumpBp (b : BP) : Json := jl [jt b.file, ji b.line, toJson b.temp, jo jt b.cond, jo jt b.func, jo ji b.first, toJson b.enabled, ji b.ignore, jn b.hits, jn b.number]
+def jm : Option Meth → Json | none => .null | some .dispatch => toJson "trace_dispatch" | some _ => toJson "other"
+def dumpBp (b : BP) : Json := jl [jt b.file, ji b.line, toJson b.temp, jo jt b.cond, jo jt b.func, jo ji b.first, toJson b.enabled, ji b.ignore, ji b.hits, ji b.number]
 def dumpW (frames : Nat) (w : W) : Json :=
   jl [jn w.next, jl (w.bplist.map fun p => jl [jt p.1.1, ji p.1.2, jl (p.2.map jn)]), jl (w.bynum.map (jo jn)), jl ((List.range w.top).map fun i => dumpBp (w.bp i)),
     jl (w.breaks.map fun p => jl [jt p.1, jl (p.2.map ji)]), jl (w.cache.map fun p => jl [jt p.1, jt p.2]),
-    jl [jo jn w.stopf, jo jn w.retf, ji w.stopl, toJson w.quitting, jo jn w.cmdf, jo ji w.cmdl, jo jn w.bot, jo jn w.enter, toJson w.opcodes, jo jn w.returning, jo jn w.current],
-    jl (w.saved.map fun p => jl [jn p.1, toJson p.2.1, toJson p.2.2]), jl ((List.range frames).map fun i => jl [ji (w.fr i).line, toJson (w.fr i).trace, toJson (w.fr i).ops, toJson (w.fr i).lns]), toJson w.on, jl (w.log.map jcall)]
+    jl [jo jn w.stopf, jo jn w.retf, ji w.stopl, toJson w.quitting, jo jn w.cmdf, jo ji w.cmdl, jo jn w.bot, jo jn w.enter, toJson w.opcodes, jo jn w.returning, jo (fun (n : Nat) => ji n) w.current],
+    jl (w.saved.map fun p => jl [jn p.1, toJson p.2.1, toJson p.2.2]), jl ((List.range frames).map fun i => jl [ji (w.fr i).line, toJson (w.fr i).trace, toJson (w.fr i).ops, toJson (w.fr i).lns]), jl [jm w.on, jm w.tool], jl (w.log.map jcall)]
 def rframe (j : Json) : Except String Fr := do
   let a (i : Nat) := Dom.ix j i
   return { back := ← ro rn (← a 0), line := ← ri (← a 1), code := ⟨← rt (← a 2), ← rt (← a 3), ← ri (← a 4), ← rb (← a 5), ← rl ri (← a 6)⟩, mod := ← ro rt (← a 7), trace := ← rb (← a 8), ops := ← rb (← a 9), lns := ← rb (← a 10) }
@@ -143,7 +154,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   let ops ← rl (fun j => do if (← (← Dom.ix j 0).getStr?) = "run" then rrun d j else rop d j) (← field j "ops")
   let bot ← ro rn (← field j "bot")
   let w : W :=
-    { skip := ← rl rt (← field j "skip"), mon := ← rb (← field j "mon"), cwd := ← rt (← field j "cwd"), files := fun f => (dget f files).getD [], bot := bot, on := true,
+    { skip := ← rl rt (← field j "skip"), mon := ← rb (← field j "mon"), cwd := ← rt (← field j "cwd"), files := fun f => (dget f files).getD [], bot := bot, on := (if ← rb (← field j "on") then some .dispatch else none), tool := (if ← rb (← field j "tool") then some .dispatch else none),
       saved := ← rl (fun p => do return (← rn (← Dom.ix p 0), ← rb (← Dom.ix p 1), ← rb (← Dom.ix p 2))) (← field j "saved"),
       fr := fun i => frames.getD i { line := 0, code := ⟨[], [], 0, false, []⟩ } }
   let (out, w) := ops.foldl (fun (out, w) o => match o w with | (.ok v, w) => (out ++ [v], w) | (.error e, w) => (out ++ [je e], w)) ([], w)

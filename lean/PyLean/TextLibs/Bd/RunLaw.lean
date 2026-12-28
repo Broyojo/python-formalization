@@ -94,7 +94,7 @@ theorem till_all {w : W} {r : Nat} (hr : (w.fr r).back = none) {o g} : Till w (s
 /-- In an event (enterframe is set) nothing. Else, from the given frame, or the caller, up through all callers: each gets the trace function, f_trace_lines and f_trace_opcodes, and what these two were is kept; the oldest one is the bottom frame. The debugger stops at the next opcode, and the interpreter traces. -/
 def TraceNowLaw (p : Option Nat → Option Nat → W → W) : Prop := ∀ (cur frame : Option Nat) (w : W), Older w →
   (w.enter ≠ none → p cur frame w = w) ∧
-  (w.enter = none → ∀ f, (frame = some f ∨ frame = none ∧ cur = some f) → ∃ F s r, p cur frame w = { w with stopf := none, retf := none, quitting := false, stopl := 0, cmdf := none, cmdl := none, opcodes := true, on := true, fr := F, saved := s, bot := some r } ∧
+  (w.enter = none → ∀ f, (frame = some f ∨ frame = none ∧ cur = some f) → ∃ F s r, p cur frame w = turned (some .dispatch) { w with stopf := none, retf := none, quitting := false, stopl := 0, cmdf := none, cmdl := none, opcodes := true, fr := F, saved := s, bot := some r } ∧
     Up w (some f) r ∧ (w.fr r).back = none ∧
     ∀ g, (Up w (some f) g → F g = { w.fr g with trace := true, lns := true, ops := true } ∧ dget g s = some ((w.fr g).lns, (w.fr g).ops)) ∧ (¬Up w (some f) g → F g = w.fr g ∧ dget g s = dget g w.saved))
 theorem reset_at {w : W} (h : w.enter = none) : reset w = { w with bot := none, stopf := none, retf := none, quitting := false, stopl := 0, cmdf := none, cmdl := none, opcodes := false } := by
@@ -109,8 +109,8 @@ theorem traceNowLaw_proven : TraceNowLaw setTrace := by
   intro cur frame w O
   refine ⟨fun h => by unfold setTrace; rw [if_pos h], fun h f hf => ?_⟩
   have hfr := pick hf
-  unfold setTrace; rw [if_neg (by simp [h])]; dsimp only; rw [hfr, reset_at (w := stopTrace w) h]
-  let w1 : W := { stopTrace w with bot := none, stopf := none, retf := none, quitting := false, stopl := 0, cmdf := none, cmdl := none, opcodes := false, enter := some f }
+  unfold setTrace; rw [if_neg (by simp [h])]; dsimp only; rw [hfr, stop_eq, reset_at (w := turned none w) h]
+  let w1 : W := { turned none w with bot := none, stopf := none, retf := none, quitting := false, stopl := 0, cmdf := none, cmdl := none, opcodes := false, enter := some f }
   obtain ⟨F, s, b, e, _, h2, H⟩ := traceUp_ok (fuel (some f)) (some f) w1 O (Nat.le_refl _)
   obtain ⟨r, rfl, ur, hr⟩ := h2 (by simp)
   have e : traceUp (fuel (some f)) (some f) w1 = { w1 with fr := F, saved := s, bot := some r } := e
@@ -127,7 +127,9 @@ theorem traceNowLaw_proven : TraceNowLaw setTrace := by
     unfold setStepinstr setStop setTraceOpcodes; rw [if_pos (show true ≠ false by decide)]
   obtain ⟨G, e4, K⟩ := opsFrames_ok true (fuel (some f)) (some f) w3 O3 (Nat.le_refl _)
   refine ⟨G, s, r, ?_, (up_congr (w' := w1) (w := w) fun _ => rfl).1 ur, hr, fun g => ?_⟩
-  · rw [es, e4]; show ({ w with enter := none, stopf := none, retf := none, quitting := false, stopl := 0, cmdf := none, cmdl := none, opcodes := true, on := true, fr := G, saved := s, bot := some r } : W) = _; congr 1; exact h.symm
+  · rw [es, e4, start_eq]
+    show (turned (some .dispatch) { turned none w with enter := none, stopf := none, retf := none, quitting := false, stopl := 0, cmdf := none, cmdl := none, opcodes := true, fr := G, saved := s, bot := some r } : W) = _
+    rw [show (none : Option Nat) = w.enter from h.symm]; unfold turned; dsimp only; cases w.mon <;> rfl
   · have t : Till w3 w3.bot (some f) g ↔ Up w (some f) g := (till_all (by rw [hbk]; exact hr)).trans (up_congr hbk)
     have u : Up w1 (some f) g ↔ Up w (some f) g := up_congr fun _ => rfl
     have K := K g; have H := H g
@@ -138,8 +140,8 @@ theorem traceNowLaw_proven : TraceNowLaw setTrace := by
 /-! ### run, runeval, runcall -/
 /-- The program runs traced, after reset, from the state that this leaves. At the end, however it ends, quitting is on and the tracing off. BdbQuit counts as an end; another exception goes on. -/
 def Ends {α β : Type} (r : R α) (v : Option α → β) (out : R β) : Prop := match r with
-  | (.ok a, w) => out = (.ok (v (some a)), { w with quitting := true, on := false })
-  | (.error e, w) => (e.cls = "BdbQuit" → out = (.ok (v none), { w with quitting := true, on := false })) ∧ (e.cls ≠ "BdbQuit" → out = (.error e, { w with quitting := true, on := false }))
+  | (.ok a, w) => out = (.ok (v (some a)), turned none { w with quitting := true })
+  | (.error e, w) => (e.cls = "BdbQuit" → out = (.ok (v none), turned none { w with quitting := true })) ∧ (e.cls ≠ "BdbQuit" → out = (.error e, turned none { w with quitting := true }))
 /-- The namespaces: globals is by default that of `__main__`, and locals is globals. -/
 def Spaces (g l : Option Nat) (x y : Nat) : Prop := (g = none ∧ x = 0 ∨ g = some x) ∧ (l = none ∧ y = x ∨ l = some y)
 theorem spaces_total (g l : Option Nat) : ∃ x y, Spaces g l x y := by
@@ -148,23 +150,23 @@ theorem spaces_total (g l : Option Nat) : ∃ x y, Spaces g l x y := by
   · exact ⟨0, _, .inl ⟨rfl, rfl⟩, .inr rfl⟩
   · exact ⟨_, _, .inr rfl, .inl ⟨rfl, rfl⟩⟩
   · exact ⟨_, _, .inr rfl, .inr rfl⟩
-def RunLaw (rs : W → W) (ru rc : Cmd Nat → Option Nat → Option Nat → W → R Unit) (re : (Nat → Nat → W → R Nat) → Option Nat → Option Nat → W → R (Option Nat)) (rl : (W → R Nat) → W → R (Option Nat)) : Prop := ∀ w, Older w →
+def RunLaw (rs : W → W) (ru rc : Cmd Nat → Option Nat → Option Nat → W → R Unit) (re : (Nat → Nat → W → R Nat) → Option Nat → Option Nat → W → R (Option Nat)) (rl : (Args → W → R Nat) → Args → W → R (Option Nat)) : Prop := ∀ w, Older w →
   Stops { w with bot := none } (rs w) none none 0 false none none ∧
   (∀ e g l, ru (.bad e) g l w = (.error e, rs w) ∧ rc (.bad e) g l w = (.error e, rs w)) ∧
-  (∀ p g l x y, Spaces g l x y → Ends (p x y { rs w with on := true }) (fun _ => ()) (ru (.code p) g l w) ∧ Ends (p x y { rs w with on := true }) (fun _ => ()) (rc (.code p) g l w) ∧ Ends (p x y { rs w with on := true }) id (re p g l w)) ∧
-  ∀ p, Ends (p { rs w with on := true }) id (rl p w)
+  (∀ p g l x y, Spaces g l x y → Ends (p x y (turned (some .dispatch) (rs w))) (fun _ => ()) (ru (.code p) g l w) ∧ Ends (p x y (turned (some .dispatch) (rs w))) (fun _ => ()) (rc (.code p) g l w) ∧ Ends (p x y (turned (some .dispatch) (rs w))) id (re p g l w)) ∧
+  ∀ p a, Ends (p a (turned (some .dispatch) (rs w))) id (rl p a w)
 theorem guarded_ok {α : Type} (p : W → R α) (w : W) : Ends (p w) id (guarded p w) := by
   unfold guarded Ends
   cases h : p w with
   | mk r w1 => cases r with
-    | ok a => rfl
-    | error e => exact ⟨fun h => by dsimp only; rw [if_pos h]; rfl, fun h => by dsimp only; rw [if_neg h]; rfl⟩
+    | ok a => dsimp only; rw [stop_eq]; rfl
+    | error e => exact ⟨fun h => by dsimp only; rw [if_pos h, stop_eq]; rfl, fun h => by dsimp only; rw [if_neg h, stop_eq]⟩
 theorem spaces_eq {g l x y} (h : Spaces g l x y) : spaceOr 0 g = x ∧ spaceOr x l = y := by
   obtain ⟨h1, h2⟩ := h
   rcases h1 with ⟨rfl, rfl⟩ | rfl <;> rcases h2 with ⟨rfl, rfl⟩ | rfl <;> exact ⟨rfl, rfl⟩
-theorem run_code {p : Nat → Nat → W → R Nat} {g l x y w} (h : Spaces g l x y) : Ends (p x y { reset w with on := true }) (fun _ => ()) (runCmd (.code p) g l w) := by
+theorem run_code {p : Nat → Nat → W → R Nat} {g l x y w} (h : Spaces g l x y) : Ends (p x y (turned (some .dispatch) (reset w))) (fun _ => ()) (runCmd (.code p) g l w) := by
   obtain ⟨h1, h2⟩ := spaces_eq h
-  unfold runCmd; dsimp only; rw [h1, h2]
+  rw [← start_eq]; unfold runCmd; dsimp only; rw [h1, h2]
   have := guarded_ok (p x y) (startTrace (reset w))
   revert this
   show Ends (p x y (startTrace (reset w))) _ _ → Ends (p x y (startTrace (reset w))) _ _
@@ -175,12 +177,18 @@ theorem run_code {p : Nat → Nat → W → R Nat} {g l x y w} (h : Spaces g l x
   | ok a => intro h; rw [show z = _ from h]; exact rfl
   | error e => intro h; exact ⟨fun k => by rw [h.1 k]; rfl, fun k => by rw [h.2 k]; rfl⟩
 theorem runLaw_proven : RunLaw reset runCmd runctx runeval runcall := by
-  refine fun w O => ⟨setStop_ok (w := { w with bot := none }) O .., fun e g l => ⟨rfl, rfl⟩, fun p g l x y h => ⟨run_code h, run_code h, ?_⟩, fun p => guarded_ok p _⟩
+  refine fun w O => ⟨setStop_ok (w := { w with bot := none }) O .., fun e g l => ⟨rfl, rfl⟩, fun p g l x y h => ⟨run_code h, run_code h, ?_⟩, fun p a => by rw [← start_eq]; exact guarded_ok (p a) _⟩
   obtain ⟨h1, h2⟩ := spaces_eq h
-  unfold runeval; dsimp only; rw [h1, h2]; exact guarded_ok (p x y) _
-/-- start_trace and stop_trace -/
-def SwitchLaw (a b : W → W) : Prop := ∀ w, a w = { w with on := true } ∧ b w = { w with on := false }
-theorem switchLaw_proven : SwitchLaw startTrace stopTrace := fun _ => ⟨rfl, rfl⟩
+  rw [← start_eq]; unfold runeval; dsimp only; rw [h1, h2]; exact guarded_ok (p x y) _
+/-- start_trace and stop_trace. The monitoring backend: only the tracer learns of it, and it is given trace_dispatch. The other: only sys.settrace, with trace_dispatch and with None. -/
+def SwitchLaw (a b : W → W) : Prop := ∀ w, (w.mon = true → a w = { w with tool := some .dispatch } ∧ b w = { w with tool := none }) ∧ (w.mon = false → a w = { w with on := some .dispatch } ∧ b w = { w with on := none })
+theorem switchLaw_proven : SwitchLaw startTrace stopTrace := fun w => ⟨fun h => by simp [startTrace, stopTrace, h], fun h => by simp [startTrace, stopTrace, h]⟩
+/-- sys.settrace for both backends -/
+theorem switch_wrong1 : ¬SwitchLaw (fun w => { w with on := some .dispatch }) (fun w => { w with on := none }) := fun L => by have := congrArg W.tool ((L { mon := true }).1 rfl).1; revert this; decide
+/-- the tracer stays when the tracing ends -/
+theorem switch_wrong2 : ¬SwitchLaw startTrace (fun w => { w with on := none }) := fun L => by have := congrArg W.tool ((L { mon := true, tool := some .dispatch }).1 rfl).2; revert this; decide
+/-- another method is given -/
+theorem switch_wrong3 : ¬SwitchLaw (fun w => if w.mon = true then { w with tool := some .line } else { w with on := some .line }) stopTrace := fun L => by have := congrArg W.on ((L {}).2 rfl).1; revert this; decide
 
 /-! ### Wrong functions -/
 def isBad (r : Except E Unit) : Bool := match r with | .error e => decide (e = ⟨"ValueError", [.s (cs "Invalid backend 'x'")]⟩) | .ok _ => false
@@ -202,7 +210,7 @@ def wN : W := { start with enter := none, bot := none, fr := fun f => if f = 1 t
 theorem older_N : Older wN := fun f g h => older_start f g (by
   have : (wN.fr f).back = (start.fr f).back := by show (if f = 1 then _ else _ : Fr).back = _; split <;> rfl
   rw [← this]; exact h)
-theorem nowT {p} (L : TraceNowLaw p) : framesOf (p (some 2) (some 1) wN) = [(true, true, true), (true, true, true), (false, true, false)] ∧ (p (some 2) (some 1) wN).bot = some 0 ∧ dget 1 (p (some 2) (some 1) wN).saved = some (false, true) ∧ (p (some 2) (some 1) wN).on = true ∧ (p none (some 1) start).stopl = 0 ∧ (p none (some 1) { start with quitting := true }).quitting = true := by
+theorem nowT {p} (L : TraceNowLaw p) : framesOf (p (some 2) (some 1) wN) = [(true, true, true), (true, true, true), (false, true, false)] ∧ (p (some 2) (some 1) wN).bot = some 0 ∧ dget 1 (p (some 2) (some 1) wN).saved = some (false, true) ∧ (p (some 2) (some 1) wN).on = some .dispatch ∧ (p none (some 1) start).stopl = 0 ∧ (p none (some 1) { start with quitting := true }).quitting = true := by
   obtain ⟨F, s, r, e, u, hr, H⟩ := (L (some 2) (some 1) wN older_N).2 rfl 1 (.inl rfl)
   have u0 : Up wN (some 1) 0 := .back _ _ (.here 0)
   have n2 : ¬Up wN (some 1) 2 := fun u => by have := u.lt older_N 1 rfl; omega
@@ -214,7 +222,7 @@ theorem nowT {p} (L : TraceNowLaw p) : framesOf (p (some 2) (some 1) wN) = [(tru
     | 1, _ => exact absurd hr (by decide)
   have a := (L none (some 1) start older_start).1 (by decide)
   have b := (L none (some 1) { start with quitting := true } older_start).1 (by decide)
-  refine ⟨?_, by rw [e, r0], by rw [e]; exact f1.2.trans (by decide), by rw [e], by rw [a]; rfl, by rw [b]⟩
+  refine ⟨?_, by rw [e, r0]; rfl, by rw [e]; exact f1.2.trans (by decide), by rw [e]; rfl, by rw [a]; rfl, by rw [b]⟩
   rw [e]; show [((F 0).trace, (F 0).lns, (F 0).ops), ((F 1).trace, (F 1).lns, (F 1).ops), ((F 2).trace, (F 2).lns, (F 2).ops)] = _
   rw [f0, f1.1, f2]; decide +kernel
 /-- in an event too -/
@@ -230,16 +238,27 @@ theorem now_wrong5 : ¬TraceNowLaw fun c _ w => setTrace c none w := fun L => by
 /-- Programs: one that tells its namespaces, BdbQuit, KeyError -/
 def pNs (x y : Nat) (w : W) : R Nat := (.ok (10 * x + y), w)
 def pRaise (c : String) (_ _ : Nat) (w : W) : R Nat := (.error ⟨c, []⟩, w)
-def endOf {α : Type} (r : R α) : Option α × String × Bool × Bool := (match r.1 with | .ok a => some a | .error _ => none, match r.1 with | .ok _ => "" | .error e => e.cls, r.2.quitting, r.2.on)
-theorem runT {rs ru rc re rl} (L : RunLaw rs ru rc re rl) : endOf (re pNs (some 3) none start) = (some (some 33), "", true, false) ∧ endOf (re (pRaise "BdbQuit") none none start) = (some none, "", true, false) ∧ endOf (rl (pRaise "KeyError" 0 0) start) = (none, "KeyError", true, false) ∧ endOf (ru (.code (pRaise "BdbQuit")) none none start) = (some (), "", true, false) ∧ endOf (rc (.code (pRaise "KeyError")) none none start) = (none, "KeyError", true, false) := by
+/-- Whether something calls the debugger -/
+def running (w : W) : Bool := if w.mon = true then w.tool.isSome else w.on.isSome
+theorem run_off (w : W) : running (turned none w) = false := by unfold running turned; dsimp only; cases w.mon <;> rfl
+def endOf {α : Type} (r : R α) : Option α × String × Bool × Bool := (match r.1 with | .ok a => some a | .error _ => none, match r.1 with | .ok _ => "" | .error e => e.cls, r.2.quitting, running r.2)
+theorem runT {rs ru rc re rl} (L : RunLaw rs ru rc re rl) : endOf (re pNs (some 3) none start) = (some (some 33), "", true, false) ∧ endOf (re (pRaise "BdbQuit") none none start) = (some none, "", true, false) ∧ endOf (rl (fun _ => pRaise "KeyError" 0 0) {} start) = (none, "KeyError", true, false) ∧ endOf (ru (.code (pRaise "BdbQuit")) none none start) = (some (), "", true, false) ∧ endOf (rc (.code (pRaise "KeyError")) none none start) = (none, "KeyError", true, false) := by
   have h := L start older_start
   have a := (h.2.2.1 pNs (some 3) none 3 3 ⟨.inr rfl, .inl ⟨rfl, rfl⟩⟩).2.2
   have b := h.2.2.1 (pRaise "BdbQuit") none none 0 0 ⟨.inl ⟨rfl, rfl⟩, .inl ⟨rfl, rfl⟩⟩
   have c := h.2.2.1 (pRaise "KeyError") none none 0 0 ⟨.inl ⟨rfl, rfl⟩, .inl ⟨rfl, rfl⟩⟩
-  have d := h.2.2.2 (pRaise "KeyError" 0 0)
-  refine ⟨by rw [show re pNs (some 3) none start = _ from a]; rfl, by rw [b.2.2.1 rfl]; rfl, by rw [d.2 (by decide)]; rfl, by rw [b.1.1 rfl]; rfl, by rw [c.2.1.2 (by decide)]; rfl⟩
+  have d := h.2.2.2 (fun _ => pRaise "KeyError" 0 0) {}
+  refine ⟨by rw [show re pNs (some 3) none start = _ from a]; exact (Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (run_off _)))), by rw [b.2.2.1 rfl]; exact (Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (run_off _)))), by rw [d.2 (by decide)]; exact (Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (run_off _)))), by rw [b.1.1 rfl]; exact (Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (run_off _)))), by rw [c.2.1.2 (by decide)]; exact (Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (run_off _))))⟩
 /-- BdbQuit goes on -/
-theorem run_wrong1 : ¬RunLaw reset runCmd runctx runeval fun p w => bnd (p (startTrace (reset w))) fun v w => (.ok (some v), stopTrace { w with quitting := true }) := fun L => by have := (runT L).2.2.1; revert this; decide +kernel
+theorem run_wrong1 : ¬RunLaw reset runCmd runctx runeval fun p a w => bnd (p a (startTrace (reset w))) fun v w => (.ok (some v), stopTrace { w with quitting := true }) := fun L => by have := (runT L).2.2.1; revert this; decide +kernel
+/-- func does not get the named arguments -/
+theorem run_wrong6 : ¬RunLaw reset runCmd runctx runeval fun p a w => runcall p { a with kwds := [] } w := fun L => by
+  have := (L start older_start).2.2.2 (fun a w => (.ok a.kwds.length, w)) { kwds := [(cs "x", 1)] }
+  have := congrArg endOf (show _ = _ from this); revert this; decide +kernel
+/-- nor the others -/
+theorem run_wrong7 : ¬RunLaw reset runCmd runctx runeval fun p a w => runcall p {} w := fun L => by
+  have := (L start older_start).2.2.2 (fun a w => (.ok a.args.length, w)) { args := [1] }
+  have := congrArg endOf (show _ = _ from this); revert this; decide +kernel
 /-- locals is by default the namespace of `__main__` -/
 theorem run_wrong2 : ¬RunLaw reset runCmd runctx (fun p g l => runeval p g (some (l.getD 0))) runcall := fun L => by have := (runT L).1; revert this; decide +kernel
 /-- quitting is off at the end -/

@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.HttpMod.Base
 import PyLean.TextLibs.PathModel
+import PyLean.TextLibs.Digits
 
 /-! Lib/bdb.py: the breakpoints, the places where the debugger stops, and the commands. The class Breakpoint with its lists, one Bdb, the frames and the files are one state `W`. Numbers of objects stand for the objects. -/
 
@@ -17,6 +18,8 @@ structure E where
   args : List Arg := []
   deriving DecidableEq, Repr
 def err (c : String) (m : T) : E := ⟨c, [.s m]⟩
+/-- What the text of an int of more than 4300 digits raises -/
+def limitE : E := err "ValueError" (cs limitMsg)
 def quit : E := ⟨"BdbQuit", []⟩
 
 /-- What the code reads of a code object: co_filename, co_name, co_firstlineno, whether co_flags has a flag of generators and coroutines, the line numbers of co_lines -/
@@ -55,6 +58,9 @@ structure Exc where
   cls : T
   tb : Bool
   deriving DecidableEq, Repr
+/-- The methods of the Bdb that the interpreter, or the tracer, could be given to call -/
+inductive Meth | dispatch | line | call | ret | exc | opcode
+  deriving DecidableEq, Repr
 /-- What the debugger calls: the user methods, and the two methods for sys.monitoring -/
 inductive Call | line (f : Nat) | call (f : Nat) (arg : Option T) | ret (f : Nat) (v : T) | exc (f : Nat) (e : Exc) | opcode (f : Nat) | restart | disable
   deriving DecidableEq, Repr
@@ -86,7 +92,9 @@ structure W where
   fr : Nat → Fr := fun _ => { line := 0, code := ⟨[], [], 0, false, []⟩ }
   cwd : T := cs "/"
   files : T → List T := fun _ => []
-  on : Bool := false
+  /- `on`: what sys.settrace was given; `tool`: what the start_trace of the _MonitoringTracer was given -/
+  on : Option Meth := none
+  tool : Option Meth := none
   log : List Call := []
 
 abbrev R (α : Type) := Except E α × W
@@ -135,7 +143,7 @@ def keyErr (k : Key) : E := ⟨"KeyError", [.k k]⟩
 def deleteMe (i : Nat) (w : W) : R Unit :=
   let b := w.bp i
   let index := (b.file, b.line)
-  if w.bynum.length ≤ b.number then (.error (err "IndexError" (cs "list assignment index out of range")), w) else
+  if w.bynum.length ≤ b.number then (.error (err "IndexError" (cs (if 2 ^ 63 ≤ b.number then "cannot fit 'int' into an index-sized integer" else "list assignment index out of range"))), w) else
   let w := { w with bynum := w.bynum.set b.number none }
   match dget index w.bplist with
   | none => (.error (keyErr index), w)
@@ -147,19 +155,26 @@ def deleteMe (i : Nat) (w : W) : R Unit :=
 def enable (i : Nat) (w : W) : W := w.setBp i fun b => { b with enabled := true }
 def disable (i : Nat) (w : W) : W := w.setBp i fun b => { b with enabled := false }
 def num (n : Int) : T := cs (toString n)
-/-- `'%-4d' % n` -/
-def left4 (n : Int) : T := num n ++ List.replicate (4 - (num n).length) 32
+/-- `str(n)`, `'%d' % n`, `'%r' % n` -/
+def numE (n : Int) : Except E T := if Long n then .error limitE else .ok (num n)
+/-- `'%-4d'`, given the digits -/
+def left4 (d : T) : T := d ++ List.replicate (4 - d.length) 32
 def truthy (o : Option T) : Bool := match o with | some (_ :: _) => true | _ => false
 /-- `bpformat` (:1054-1082) -/
-def bpformat (b : BP) : T :=
+def bpformat (b : BP) : Except E T := do
   let disp := if b.temp = true then cs "del  " else cs "keep "
   let disp := if b.enabled = true then disp ++ cs "yes  " else disp ++ cs "no   "
-  let ret := left4 b.number ++ cs "breakpoint   " ++ disp ++ cs " at " ++ b.file ++ cs ":" ++ num b.line
+  let n ← numE b.number
+  let l ← numE b.line
+  let ret := left4 n ++ cs "breakpoint   " ++ disp ++ cs " at " ++ b.file ++ cs ":" ++ l
   let ret := if truthy b.cond = true then ret ++ cs "\n\tstop only if " ++ b.cond.getD [] else ret
-  let ret := if b.ignore ≠ 0 then ret ++ cs "\n\tignore next " ++ num b.ignore ++ cs " hits" else ret
-  if b.hits ≠ 0 then ret ++ cs "\n\tbreakpoint already hit " ++ num b.hits ++ cs " time" ++ (if b.hits > 1 then cs "s" else []) else ret
+  let ret ← if b.ignore ≠ 0 then (numE b.ignore).map fun i => ret ++ cs "\n\tignore next " ++ i ++ cs " hits" else .ok ret
+  if b.hits ≠ 0 then (numE b.hits).map fun h => ret ++ cs "\n\tbreakpoint already hit " ++ h ++ cs " time" ++ (if b.hits > 1 then cs "s" else []) else .ok ret
 /-- `__str__` (:1084-1086) -/
-def bpstr (b : BP) : T := cs "breakpoint " ++ num b.number ++ cs " at " ++ b.file ++ cs ":" ++ num b.line
+def bpstr (b : BP) : Except E T := do
+  let n ← numE b.number
+  let l ← numE b.line
+  return cs "breakpoint " ++ n ++ cs " at " ++ b.file ++ cs ":" ++ l
 
 /-! ### The breakpoints of the Bdb -/
 /-- `_add_to_breaks` (:664-668) -/
@@ -188,12 +203,12 @@ def fuel (f : Option Nat) : Nat := match f with | some f => f + 1 | none => 0
 /-- `linecache.getline` for a file that can be read -/
 def getline (f : T) (l : Int) (w : W) : T := if 1 ≤ l ∧ l ≤ (w.files f).length then (w.files f).getD (l.toNat - 1) [] else []
 /-- `set_break` (:670-692): gives the text of the error, or None. -/
-def setBreak (f : T) (l : Int) (temp : Bool) (cond func : Option T) (w : W) : Option T × W :=
+def setBreak (f : T) (l : Int) (temp : Bool) (cond func : Option T) (w : W) : R (Option T) :=
   let (f, w) := canonic f w
-  if getline f l w = [] then (some (cs "Line " ++ f ++ cs ":" ++ num l ++ cs " does not exist"), w) else
+  if getline f l w = [] then ((numE l).map fun n => some (cs "Line " ++ f ++ cs ":" ++ n ++ cs " does not exist"), w) else
   let w := addToBreaks f l w
   let (_, w) := mkBp f l temp cond func w
-  (none, traceFrames (fuel w.enter) w.enter w)
+  (.ok none, traceFrames (fuel w.enter) w.enter w)
 def keyF (f : T) : E := ⟨"KeyError", [.s f]⟩
 /-- `_prune_breaks` (:705-716) -/
 def prune (f : T) (l : Int) (w : W) : R Unit :=
@@ -215,7 +230,7 @@ def clearBreak (f : T) (l : Int) (w : W) : R (Option T) :=
   match dget f w.breaks with
   | none => (.ok (some (cs "There are no breakpoints in " ++ f)), w)
   | some ls =>
-    if l ∉ ls then (.ok (some (cs "There is no breakpoint at " ++ f ++ cs ":" ++ num l)), w) else
+    if l ∉ ls then ((numE l).map fun n => some (cs "There is no breakpoint at " ++ f ++ cs ":" ++ n), w) else
     match dget (f, l) w.bplist with
     | none => (.error (keyErr (f, l)), w)
     | some bs => bnd (delAll bs w) fun _ w => bnd (prune f l w) fun _ w => (.ok none, w)
@@ -225,6 +240,8 @@ inductive Num | none | text (t : T) | int (n : Int)
 def Num.falsy : Num → Bool | .none => true | .text t => t.isEmpty | .int n => n == 0
 def Num.toInt : Num → Option Int | .none => Option.none | .text t => CoreLibs.HttpMod.intOfStr t | .int n => some n
 def Num.str : Num → T | .none => cs "None" | .text t => t | .int n => num n
+/-- `raise ValueError(a + '%d' % n + b)`: its text, or that of the ValueError which the number itself raises -/
+def sayNum (a : T) (n : Int) (b : T) : T := match numE n with | .ok d => a ++ d ++ b | .error _ => cs limitMsg
 /-- `get_bpbynumber` (:776-794): the object, or the text of the ValueError -/
 def getByNumber (a : Num) (w : W) : Except T Nat :=
   if a.falsy = true then .error (cs "Breakpoint number expected") else
@@ -232,10 +249,10 @@ def getByNumber (a : Num) (w : W) : Except T Nat :=
   | none => .error (cs "Non-numeric breakpoint number " ++ a.str)
   | some n =>
     let i := if n < 0 then n + w.bynum.length else n
-    if i < 0 ∨ w.bynum.length ≤ i then .error (cs "Breakpoint number " ++ num n ++ cs " out of range") else
+    if i < 0 ∨ w.bynum.length ≤ i then .error (sayNum (cs "Breakpoint number ") n (cs " out of range")) else
     match w.bynum[i.toNat]? with
     | some (some b) => .ok b
-    | _ => .error (cs "Breakpoint " ++ num n ++ cs " already deleted")
+    | _ => .error (sayNum (cs "Breakpoint ") n (cs " already deleted"))
 /-- `clear_bpbynumber` (:735-746) -/
 def clearByNumber (a : Num) (w : W) : R (Option T) := match getByNumber a w with
   | .error m => (.ok (some m), w)
@@ -323,5 +340,5 @@ def breakHere (ev : T → Ans) (doClear : T → W → R Unit) (f : Nat) (w : W) 
       | none => (.ok false, w)
       | some (i, flag) =>
         let w := { w with current := some (w.bp i).number }
-        if flag = true ∧ (w.bp i).temp = true then bnd (doClear (num (w.bp i).number) w) fun _ w => (.ok true, w) else (.ok true, w)
+        if flag = true ∧ (w.bp i).temp = true then bnd (numE (w.bp i).number, w) fun n w => bnd (doClear n w) fun _ w => (.ok true, w) else (.ok true, w)
 end PyLean.TextLibs.Bd

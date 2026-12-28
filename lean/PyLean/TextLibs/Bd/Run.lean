@@ -6,9 +6,6 @@ namespace PyLean.TextLibs.Bd
 
 open PyLean PyLean.CoreLibs.Cli
 
-/-- `start_trace` (:232-236) and `stop_trace` (:238-242): whether the interpreter calls the debugger -/
-def startTrace (w : W) : W := { w with on := true }
-def stopTrace (w : W) : W := { w with on := false }
 /-- `reset` (:244-249) -/
 def reset (w : W) : W := setStop none none 0 false none none { w with bot := none }
 /-- `Bdb.__init__` (:194-213). stopframe and the like are not set by it; reset does that. -/
@@ -62,6 +59,11 @@ def runeval {α : Type} (p : Nat → Nat → W → R α) (g l : Option Nat) (w :
   let g := spaceOr 0 g
   let l := spaceOr g l
   guarded (p g l) (startTrace (reset w))
-/-- `runcall` (:946-961) -/
-def runcall {α : Type} (p : W → R α) (w : W) : R (Option α) := guarded p (startTrace (reset w))
+/-- An argument of a call: any object, by its number; `args` in order, `kwds` by their names -/
+structure Args where
+  args : List Nat := []
+  kwds : List (T × Nat) := []
+  deriving DecidableEq, Repr
+/-- `runcall` (:946-961): func is any program that is given arguments. -/
+def runcall {α : Type} (func : Args → W → R α) (a : Args) (w : W) : R (Option α) := guarded (func a) (startTrace (reset w))
 end PyLean.TextLibs.Bd

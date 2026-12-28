@@ -179,11 +179,15 @@ theorem restore_ok : ∀ (l : List (Nat × Bool × Bool)) (w : W), (l.map (·.1)
     · subst hg; rw [if_pos rfl, dget_none h.1]; simp [dget]
     · rw [if_neg hg]; conv => rhs; unfold dget
       rw [if_neg fun e => hg e.symm]
+/-- The interpreter calls o from now on, or nothing any more: by the tracer with the monitoring backend, whose state alone changes then, and by sys.settrace with the other. -/
+def turned (o : Option Meth) (w : W) : W := { w with on := if w.mon = true then w.on else o, tool := if w.mon = true then o else w.tool }
+theorem start_eq (w : W) : startTrace w = turned (some .dispatch) w := by unfold startTrace turned; cases h : w.mon <;> simp
+theorem stop_eq (w : W) : stopTrace w = turned none w := by unfold stopTrace turned; cases h : w.mon <;> simp
 /-- continue: stop nowhere but at breakpoints: the frame to stop in is the bottom one, with the line -1. Without any breaks the tracing ends: the trace function goes from the interpreter and from the frames below the bottom one, from c on, and f_trace_lines and f_trace_opcodes of the frames that set_trace had changed are what they were. quit: nothing is traced, and each later event raises or does nothing. -/
 def ContinueLaw (co : Option Nat → W → W) (qu : W → W) : Prop := (∀ (c : Option Nat) (w : W), Older w → (w.saved.map (·.1)).Nodup → ∃ w1, Stops w w1 w.bot none (-1) false none none ∧
-    (w.breaks ≠ [] → co c w = w1) ∧ (w.breaks = [] → ∃ F, co c w = { w1 with on := false, saved := [], fr := F } ∧
+    (w.breaks ≠ [] → co c w = w1) ∧ (w.breaks = [] → ∃ F, co c w = { turned none w1 with saved := [], fr := F } ∧
       ∀ g, (Till w w.bot c g ∧ some g ≠ w.bot → F g = back1 w.saved g { w1.fr g with trace := false }) ∧ (¬(Till w w.bot c g ∧ some g ≠ w.bot) → F g = back1 w.saved g (w1.fr g)))) ∧
-  ∀ w, qu w = { w with stopf := w.bot, retf := none, quitting := true, on := false }
+  ∀ w, qu w = turned none { w with stopf := w.bot, retf := none, quitting := true }
 theorem stops_keep {w w' : W} {sf rf sl op cf cl} (S : Stops w w' sf rf sl op cf cl) : w'.breaks = w.breaks ∧ w'.saved = w.saved ∧ w'.bot = w.bot ∧ (∀ g, (w'.fr g).back = (w.fr g).back) := by
   unfold Stops at S
   dsimp only at S
@@ -196,27 +200,27 @@ theorem stops_keep {w w' : W} {sf rf sl op cf cl} (S : Stops w w' sf rf sl op cf
     · rw [(H g).1 h]
     · rw [(H g).2 h]
 theorem continueLaw_proven : ContinueLaw setContinue setQuit := by
-  refine ⟨fun c w O nd => ?_, fun _ => rfl⟩
+  refine ⟨fun c w O nd => ?_, fun _ => stop_eq _⟩
   have S := setStop_ok O w.bot none (-1) false none none
   obtain ⟨h1, h2, h3, h4⟩ := stops_keep S
   refine ⟨_, S, fun h => ?_, fun h => ?_⟩
   · unfold setContinue; dsimp only; rw [h1, if_neg h]
-  · unfold setContinue; dsimp only; rw [if_pos (h1.trans h)]
+  · unfold setContinue; dsimp only; rw [if_pos (h1.trans h), stop_eq]
     generalize setStop w.bot none (-1) false none none w = w1 at *
-    have O1 : Older { w1 with on := false } := fun a b h => O a b (by rw [← h4]; exact h)
-    obtain ⟨F, e, H⟩ := untrace_ok (fuel c) c { w1 with on := false } O1 (Nat.le_refl _)
-    obtain ⟨G, e2, H2⟩ := restore_ok w1.saved { w1 with on := false, fr := F } (by rw [h2]; exact nd)
-    have e3 : ({ restore (untrace (fuel c) c { w1 with on := false }).saved (untrace (fuel c) c { w1 with on := false }) with saved := [] } : W) = { w1 with on := false, saved := [], fr := G } := by
-      rw [e]; show ({ restore w1.saved { w1 with on := false, fr := F } with saved := [] } : W) = _; rw [e2]
+    have O1 : Older (turned none w1) := fun a b h => O a b (by rw [← h4]; exact h)
+    obtain ⟨F, e, H⟩ := untrace_ok (fuel c) c (turned none w1) O1 (Nat.le_refl _)
+    obtain ⟨G, e2, H2⟩ := restore_ok w1.saved { turned none w1 with fr := F } (by rw [h2]; exact nd)
+    have e3 : ({ restore (untrace (fuel c) c (turned none w1)).saved (untrace (fuel c) c (turned none w1)) with saved := [] } : W) = { turned none w1 with saved := [], fr := G } := by
+      rw [e]; show ({ restore w1.saved { turned none w1 with fr := F } with saved := [] } : W) = _; rw [e2]
     refine ⟨G, e3, fun g => ?_⟩
     have H := H g
-    have u : Till { w1 with on := false } w1.bot c g ↔ Till w w.bot c g := by
+    have u : Till (turned none w1) w1.bot c g ↔ Till w w.bot c g := by
       rw [h3]; exact till_back h4
-    have H : (Till { w1 with on := false } w1.bot c g ∧ some g ≠ w1.bot → F g = _) ∧ (¬(Till { w1 with on := false } w1.bot c g ∧ some g ≠ w1.bot) → F g = _) := H
+    have H : (Till (turned none w1) w1.bot c g ∧ some g ≠ w1.bot → F g = _) ∧ (¬(Till (turned none w1) w1.bot c g ∧ some g ≠ w1.bot) → F g = _) := H
     rw [u, h3] at H
     refine ⟨fun h => ?_, fun h => ?_⟩
-    · rw [H2, h2]; show back1 w.saved g (F g) = _; rw [H.1 h]
-    · rw [H2, h2]; show back1 w.saved g (F g) = _; rw [H.2 h]
+    · rw [H2, h2]; show back1 w.saved g (F g) = _; rw [H.1 h]; rfl
+    · rw [H2, h2]; show back1 w.saved g (F g) = _; rw [H.2 h]; rfl
 
 /-! ### The events -/
 /-- The user method for c is called; an exception goes on. Then the events are set going again (monitoring), and BdbQuit comes if the user method, or something in it, has called set_quit. Else the frame goes on being traced. -/

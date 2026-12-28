@@ -30,7 +30,7 @@ def onAt (w : W) (k : Key) (j : Nat) : Bool := decide (keyOf w j = k)
 /-- All breakpoints at the place go from the lists, the line goes from the lines of the file, and nothing else changes. When there is none: the text. -/
 def ClearLaw (p : T → Int → W → R (Option T)) : Prop := ∀ (f : T) (l : Int) (w : W), Own w → ∃ w1, Named w w1 ∧
   (linesOf w (name w f) = [] → p f l w = (.ok (some (cs "There are no breakpoints in " ++ name w f)), w1)) ∧
-  (linesOf w (name w f) ≠ [] → atKey w (name w f, l) = [] → p f l w = (.ok (some (cs "There is no breakpoint at " ++ name w f ++ cs ":" ++ num l)), w1)) ∧
+  (linesOf w (name w f) ≠ [] → atKey w (name w f, l) = [] → p f l w = (if Long l then .error limitE else .ok (some (cs "There is no breakpoint at " ++ name w f ++ cs ":" ++ num l)), w1)) ∧
   (atKey w (name w f, l) ≠ [] → ∃ d b, p f l w = (.ok none, { w1 with bynum := kill (onAt w (name w f, l)) w.bynum, bplist := d, breaks := b }) ∧
     Own { w1 with bynum := kill (onAt w (name w f, l)) w.bynum, bplist := d, breaks := b } ∧ Less w { w1 with breaks := b } (name w f) fun m => decide (m ≠ l))
 theorem lines_none {w : W} (O : Own w) (f : T) : linesOf w f = [] ↔ dget f w.breaks = none := by
@@ -138,7 +138,7 @@ theorem clearLaw_proven : ClearLaw clearBreak := by
   · unfold clearBreak; dsimp only; rw [hn, N.breaks]
     cases hd : dget (name w f) w.breaks with
     | none => exact absurd ((lines_none O _).2 hd) h
-    | some ls => dsimp only; rw [if_pos fun hm => (O.some hd l).1 hm h2]
+    | some ls => dsimp only; rw [if_pos fun hm => (O.some hd l).1 hm h2]; unfold numE; by_cases h : Long l <;> simp [h, Except.map]
   · unfold clearBreak; dsimp only; rw [hn]
     have O1 := N.own O
     have h1 : atKey (canonic f w).2 (name w f, l) ≠ [] := by rw [N.at_]; exact h
@@ -172,17 +172,18 @@ theorem clearLaw_proven : ClearLaw clearBreak := by
       exact ⟨d, b, by rw [lv.2.1], by rw [← lv.2.1]; exact O3, L2⟩
 
 /-! ### get_bpbynumber and clear_bpbynumber -/
-/-- What an argument names: nothing (None, '', 0), a text that is no number, or a number, which counts from the end when it is negative -/
+/-- What an argument names: nothing (None, '', 0), a text that is no number, or a number, which counts from the end when it is negative. The text that names a number of more than 4300 digits is that of the ValueError which its digits raise. -/
 inductive Reads (w : W) (a : Num) : Except T Nat → Prop
   | empty : a = .none ∨ a = .text [] ∨ a = .int 0 → Reads w a (.error (cs "Breakpoint number expected"))
   | nonum (t) : a = .text t → t ≠ [] → CoreLibs.HttpMod.intOfStr t = none → Reads w a (.error (cs "Non-numeric breakpoint number " ++ t))
-  | out (n) : a.falsy = false → a.toInt = some n → (n < -(w.bynum.length : Int) ∨ (w.bynum.length : Int) ≤ n) → Reads w a (.error (cs "Breakpoint number " ++ num n ++ cs " out of range"))
-  | gone (n) (k : Nat) : a.falsy = false → a.toInt = some n → (n = k ∨ n + w.bynum.length = k ∧ n < 0) → w.bynum[k]? = some none → Reads w a (.error (cs "Breakpoint " ++ num n ++ cs " already deleted"))
+  | out (n) : a.falsy = false → a.toInt = some n → (n < -(w.bynum.length : Int) ∨ (w.bynum.length : Int) ≤ n) → Reads w a (.error (if Long n then cs limitMsg else cs "Breakpoint number " ++ num n ++ cs " out of range"))
+  | gone (n) (k : Nat) : a.falsy = false → a.toInt = some n → (n = k ∨ n + w.bynum.length = k ∧ n < 0) → w.bynum[k]? = some none → Reads w a (.error (if Long n then cs limitMsg else cs "Breakpoint " ++ num n ++ cs " already deleted"))
   | bp (n) (k i : Nat) : a.falsy = false → a.toInt = some n → (n = k ∨ n + w.bynum.length = k ∧ n < 0) → w.bynum[k]? = some (some i) → Reads w a (.ok i)
 def NumberLaw (p : Num → W → Except T Nat) : Prop := ∀ a w, Reads w a (p a w)
+theorem sayNum_eq (a : T) (n : Int) (b : T) : sayNum a n b = if Long n then cs limitMsg else a ++ num n ++ b := by unfold sayNum numE; by_cases h : Long n <;> simp only [if_pos, if_neg, h, not_false_eq_true]
 theorem numberLaw_proven : NumberLaw getByNumber := by
   intro a w
-  unfold getByNumber
+  unfold getByNumber; simp only [sayNum_eq]
   by_cases hf : a.falsy = true
   · rw [if_pos hf]
     refine .empty ?_

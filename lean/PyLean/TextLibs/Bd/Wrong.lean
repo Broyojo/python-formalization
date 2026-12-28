@@ -30,7 +30,7 @@ def fA : T := cs "/a.py"
 def fB : T := cs "/b.py"
 def codeA : Code := ⟨fA, cs "f", 1, false, [1, 2, 3]⟩
 /-- Two files; three frames, each called by the one before: 0 in b.py, 1 and 2 in a.py -/
-def start : W := { files := fun f => if f = fA ∨ f = fB then [cs "x\n", cs " y \n", cs "z\n", cs "\n"] else [], fr := fun f => if f = 0 then { line := 1, code := ⟨fB, cs "m", 1, false, [1, 2]⟩ } else if f = 1 then { back := some 0, line := 2, code := codeA } else if f = 2 then { back := some 1, line := 2, code := codeA } else { line := 0, code := codeA }, bot := some 0, enter := some 2, on := true }
+def start : W := { files := fun f => if f = fA ∨ f = fB then [cs "x\n", cs " y \n", cs "z\n", cs "\n"] else [], fr := fun f => if f = 0 then { line := 1, code := ⟨fB, cs "m", 1, false, [1, 2]⟩ } else if f = 1 then { back := some 0, line := 2, code := codeA } else if f = 2 then { back := some 1, line := 2, code := codeA } else { line := 0, code := codeA }, bot := some 0, enter := some 2, on := some .dispatch }
 theorem own_start : Own start := by
   have h0 : ∀ k, atKey start k = [] := fun _ => rfl
   refine ⟨⟨rfl, rfl, fun k i h => ?_, List.Pairwise.nil, fun _ => rfl⟩, List.Pairwise.nil, fun _ _ h => (by cases h), fun f l => ⟨fun h => (by cases h), fun h => absurd (h0 _) h⟩⟩
@@ -92,6 +92,16 @@ theorem wrongClear {p : T → Int → W → R (Option T)} (h : viewIs (p fA 1 wA
 theorem clear_wrong1 : ¬ClearLaw fun f l w => match getBreaks f l w with | (.ok (i :: _), w) => bnd (deleteMe i w) fun _ w => bnd (prune (canonic f w).1 l w) fun _ w => (.ok none, w) | _ => clearBreak f l w := wrongClear (by decide +kernel)
 /-- the line stays among the breaks -/
 theorem clear_wrong2 : ¬ClearLaw fun f l w => match clearBreak f l w with | (r, x) => (r, { x with breaks := w.breaks }) := wrongClear (by decide +kernel)
+/-- a line of any length is written into the text -/
+theorem clear_wrong5 : ¬ClearLaw fun f l w => match clearBreak f l w with
+    | (.error _, x) => (.ok (some (cs "There is no breakpoint at " ++ name w f ++ cs ":" ++ num l)), x) | r => r := fun L => by
+  obtain ⟨w1, _, _, h, _⟩ := L fA (10 ^ 4300) wA own_A.1
+  have h := h (by decide +kernel) (by decide +kernel)
+  rw [if_pos (by decide +kernel)] at h
+  try dsimp only at h
+  split at h
+  · cases h
+  · next h1 => exact h1 _ _ h
 /-- all lines of the file go -/
 theorem clear_wrong3 : ¬ClearLaw fun f _ w => clearFile f w := wrongClear (by decide +kernel)
 /-- the numbers move up -/
@@ -155,7 +165,7 @@ theorem name_congr {w w' : W} (h : w'.cache = w.cache) (g : w'.cwd = w.cwd) (f :
 @[irreducible] def wS : W := { wA with fr := start.fr }
 theorem own_S : Own wS ∧ Older wS := by unfold wS; exact ⟨own_A.1.keep rfl rfl rfl rfl rfl rfl, older_start⟩
 theorem nameS : name wS fA = fA := by decide +kernel
-def setT (r : Option T × W) : Bool := r.1.isNone && decide (view r.2 = ([0, 1, 2, 3, 4], [none, some 0, some 1, some 2, some 3, some 4], [[1, 2, 3], [1]], [some [0, 1], some [2], some [3]])) && decide (r.2.bp 4 = { file := fA, line := 3, temp := true, cond := some (cs "c"), func := none, number := 5 }) &&
+def setT (r : R (Option T)) : Bool := isOk r none && decide (view r.2 = ([0, 1, 2, 3, 4], [none, some 0, some 1, some 2, some 3, some 4], [[1, 2, 3], [1]], [some [0, 1], some [2], some [3]])) && decide (r.2.bp 4 = { file := fA, line := 3, temp := true, cond := some (cs "c"), func := none, number := 5 }) &&
   (r.2.fr 1).trace && !(r.2.fr 3).trace && r.2.next == 6
 theorem setT_ok {p} (L : SetLaw p) : setT (p fA 3 true (some (cs "c")) none wS) = true := by
   obtain ⟨w1, N, _, h⟩ := L fA 3 true (some (cs "c")) none wS own_S.1 own_S.2
@@ -196,15 +206,32 @@ theorem setT_ok {p} (L : SetLaw p) : setT (p fA 3 true (some (cs "c")) none wS) 
     rw [e3, e2]; exact (show updN wS.bp wS.top (fun _ => fresh wS fA 3 true (some (cs "c")) none) 4 = _ by decide +kernel)
   have nx : w3.next = 6 := by rw [e3, e2]; exact (show wS.next + 1 = 6 by decide +kernel)
   have tr : (w3.fr 1).trace = true ∧ (w3.fr 3).trace = false := by rw [e3]; exact ⟨t1, t3⟩
-  unfold setT
+  unfold setT isOk
   simp [v3, v, b4, nx, tr.1, tr.2]
-theorem wrongSet {p : T → Int → Bool → Option T → Option T → W → Option T × W} (h : setT (p fA 3 true (some (cs "c")) none wS) = false) : ¬SetLaw p := fun L => by rw [setT_ok L] at h; cases h
+theorem wrongSet {p : T → Int → Bool → Option T → Option T → W → R (Option T)} (h : setT (p fA 3 true (some (cs "c")) none wS) = false) : ¬SetLaw p := fun L => by rw [setT_ok L] at h; cases h
 /-- the frames that run already get no trace function -/
 theorem set_wrong1 : ¬SetLaw fun f l t c u w => match setBreak f l t c u w with | (r, x) => (r, { x with fr := w.fr }) := wrongSet (by decide +kernel)
 /-- the condition is lost -/
 theorem set_wrong2 : ¬SetLaw fun f l t _ u w => setBreak f l t none u w := wrongSet (by decide +kernel)
 /-- the first number that is free is taken -/
 theorem set_wrong3 : ¬SetLaw fun f l t c u w => match setBreak f l t c u w with | (r, x) => (r, { x with next := w.next }) := wrongSet (by decide +kernel)
+/-- 10^4300, which has 4301 digits -/
+def huge : Int := 10 ^ 4300
+theorem set_long {p} (L : SetLaw p) : ∃ w, p fA huge false none none start = (.error limitE, w) := by
+  obtain ⟨w1, _, h, _⟩ := L fA huge false none none start own_start older_start
+  refine ⟨w1, (h ?_).trans (by rw [if_pos (by decide +kernel)])⟩
+  have : name start fA = fA := by decide +kernel
+  rw [this]; rintro ⟨_, x, h, _⟩
+  have := (List.getElem?_eq_some_iff.1 h).1
+  revert this; decide +kernel
+/-- a line of any length is written into the text -/
+theorem set_wrong5 : ¬SetLaw fun f l t c u w => match setBreak f l t c u w with
+    | (.error _, x) => (.ok (some (cs "Line " ++ name w f ++ cs ":" ++ num l ++ cs " does not exist")), x) | r => r := fun L => by
+  obtain ⟨w, h⟩ := set_long L
+  try dsimp only at h
+  split at h
+  · cases h
+  · next h1 => exact h1 _ _ h
 /-- the breaks do not learn of it -/
 theorem set_wrong4 : ¬SetLaw fun f l t c u w => match setBreak f l t c u w with | (r, x) => (r, { x with breaks := w.breaks }) := wrongSet (by decide +kernel)
 theorem getsT {g gs gf ga} (L : GetLaw g gs gf ga) : isOk (gs fA 1 wA) [0, 1] = true ∧ (g fA 3 wA).1 = false ∧ (gf fA wA).1 = [1, 2] := by

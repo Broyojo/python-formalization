@@ -57,7 +57,7 @@ def wT : W := { start with fr := fun f => { start.fr f with trace := true }, sav
 theorem older_T : Older wT := fun f g h => older_start f g h
 /-- The frames 0, 1, 2: is there a trace function, are lines and opcodes traced -/
 def framesOf (w : W) : List (Bool × Bool × Bool) := [0, 1, 2].map fun f => ((w.fr f).trace, (w.fr f).lns, (w.fr f).ops)
-def contT (w : W) : Bool := decide (framesOf w = [(true, true, false), (false, false, true), (false, true, false)]) && !w.on && w.saved.isEmpty && w.stopl == -1 && w.stopf == some 0
+def contT (w : W) : Bool := decide (framesOf w = [(true, true, false), (false, false, true), (false, true, false)]) && w.on.isNone && w.saved.isEmpty && w.stopl == -1 && w.stopf == some 0
 theorem contT_ok {co qu} (L : ContinueLaw co qu) : contT (co (some 2) wT) = true := by
   obtain ⟨w1, S, _, h⟩ := L.1 (some 2) wT older_T (by decide)
   obtain ⟨F, e, H⟩ := h rfl
@@ -227,7 +227,7 @@ theorem stack_wrong1 : ¬StackLaw fun o t w => ((getStack o t w).1.reverse, (get
 theorem stack_wrong2 : ¬StackLaw fun o t w => ((upFrames (fuel o) o w).1.reverse ++ t, (upFrames (fuel o) o w).1.length - 1) := wrongStack (some 2) [(2, 1), (1, 1)] (by decide +kernel)
 /-- the index of the last entry always -/
 theorem stack_wrong3 : ¬StackLaw fun o t w => ((getStack o t w).1, (getStack o t w).1.length - 1) := wrongStack (some 2) [(1, 1)] (by decide +kernel)
-theorem entryT {p} (L : EntryLaw p) : (p 2 none none (cs ": ") start).1 = cs "/a.py(None)f(): Warning: lineno is None" ∧ (p 2 (some 9) (some (cs "7")) (cs ": ") start).1 = cs "/a.py(9)f()->7" := by
+theorem entryT {p} (L : EntryLaw p) : isOk (p 2 none none (cs ": ") start) (cs "/a.py(None)f(): Warning: lineno is None") = true ∧ isOk (p 2 (some 9) (some (cs "7")) (cs ": ") start) (cs "/a.py(9)f()->7") = true := by
   have nA : name start (start.fr 2).code.file = fA := by decide +kernel
   have cn : (start.fr 2).code.name = cs "f" := by decide +kernel
   refine ⟨?_, ?_⟩
@@ -236,22 +236,36 @@ theorem entryT {p} (L : EntryLaw p) : (p 2 none none (cs ": ") start).1 = cs "/a
     rcases h1 with ⟨h, _⟩ | ⟨_, rfl⟩
     · rw [cn] at h; exact absurd h (by decide)
     · rcases h2 with ⟨_, rfl⟩ | ⟨r, h, _⟩
-      · rw [cn]; exact (show fA ++ cs "(" ++ cs "None" ++ cs ")" ++ cs "f" ++ cs "()" ++ [] ++ cs ": " ++ cs "Warning: lineno is None" = cs "/a.py(None)f(): Warning: lineno is None" by decide +kernel)
+      · rw [cn]; exact isOk_ok (w := w1) (congrArg (fun t => (Except.ok t, w1)) (show fA ++ cs "(" ++ cs "None" ++ cs ")" ++ cs "f" ++ cs "()" ++ [] ++ cs ": " ++ cs "Warning: lineno is None" = cs "/a.py(None)f(): Warning: lineno is None" by decide +kernel))
       · cases h
-  · obtain ⟨w1, nm, ret, _, h1, h2, _, h3⟩ := L 2 (some 9) (some (cs "7")) (cs ": ") start
-    rw [(h3 9 rfl).2 (by rintro ⟨x, _, h, _⟩; rw [nA] at h; revert h; rw [show (start.files fA)[(9 : Int).toNat - 1]? = none by decide +kernel]; intro h; cases h), nA]
+  · obtain ⟨w1, nm, ret, _, h1, h2, _, _, h3⟩ := L 2 (some 9) (some (cs "7")) (cs ": ") start
+    rw [(h3 9 rfl (by decide +kernel)).2 (by rintro ⟨x, _, h, _⟩; rw [nA] at h; revert h; rw [show (start.files fA)[(9 : Int).toNat - 1]? = none by decide +kernel]; intro h; cases h), nA]
     rcases h1 with ⟨h, _⟩ | ⟨_, rfl⟩
     · rw [cn] at h; exact absurd h (by decide)
     · rcases h2 with ⟨h, _⟩ | ⟨r, h, rfl⟩
       · cases h
-      · cases h; rw [cn]; exact (show fA ++ cs "(" ++ num 9 ++ cs ")" ++ cs "f" ++ cs "()" ++ (cs "->" ++ cs "7") = cs "/a.py(9)f()->7" by decide +kernel)
+      · cases h; rw [cn]; exact isOk_ok (w := w1) (congrArg (fun t => (Except.ok t, w1)) (show fA ++ cs "(" ++ num 9 ++ cs ")" ++ cs "f" ++ cs "()" ++ (cs "->" ++ cs "7") = cs "/a.py(9)f()->7" by decide +kernel))
 theorem entry_wrong1 : ¬EntryLaw fun f l rv pre w => formatEntry f l none pre w := fun L => by have := (entryT L).2; revert this; decide +kernel
+/-- a line of any length is written into the text -/
+theorem entry_wrong4 : ¬EntryLaw fun f l rv pre w => match formatEntry f l rv pre w with | (.error _, x) => (.ok (num (l.getD 0)), x) | r => r := fun L => by
+  obtain ⟨w1, nm, ret, _, _, _, _, h, _⟩ := L 2 (some (10 ^ 4300)) none (cs ": ") start
+  have h := h _ rfl (by decide +kernel)
+  try dsimp only at h
+  split at h
+  · cases h
+  · next h1 => exact h1 _ _ h
 theorem entry_wrong2 : ¬EntryLaw fun f l rv pre w => formatEntry f (some (l.getD 0)) rv pre w := fun L => by have := (entryT L).1; revert this; decide +kernel
-theorem entry_wrong3 : ¬EntryLaw fun f l rv pre w => (cs "/a.py" ++ (formatEntry f l rv pre w).1, w) := fun L => by have := (entryT L).2; revert this; decide +kernel
+theorem entry_wrong3 : ¬EntryLaw fun f l rv pre w => ((formatEntry f l rv pre w).1.map (cs "/a.py" ++ ·), w) := fun L => by have := (entryT L).2; revert this; decide +kernel
+instance : DecidableEq (Except E T) := fun a b => match a, b with
+  | .ok x, .ok y => if h : x = y then .isTrue (by rw [h]) else .isFalse (fun e => h (by injection e))
+  | .error x, .error y => if h : x = y then .isTrue (by rw [h]) else .isFalse (fun e => h (by injection e))
+  | .ok _, .error _ => .isFalse (fun e => by cases e)
+  | .error _, .ok _ => .isFalse (fun e => by cases e)
+instance (b : BP) : Decidable (TooLong b) := by unfold TooLong; infer_instance
 /-- number 12, temporary, disabled, ignored twice, hit once -/
 def b12 : BP := { file := fA, line := 3, temp := true, enabled := false, ignore := 2, hits := 1, number := 12 }
-theorem formatT {p q} (L : FormatLaw p q) : p b12 = cs "12  breakpoint   del  no    at /a.py:3\n\tignore next 2 hits\n\tbreakpoint already hit 1 time" := by
-  obtain ⟨⟨pad, l1, l2, l3, h1, h2, h3, h4, h5, e⟩, _⟩ := L b12
+theorem formatT {p q} (L : FormatLaw p q) : p b12 = .ok (cs "12  breakpoint   del  no    at /a.py:3\n\tignore next 2 hits\n\tbreakpoint already hit 1 time") := by
+  obtain ⟨pad, l1, l2, l3, h1, h2, h3, h4, h5, e⟩ := (L b12).2.1 (by decide +kernel)
   have hp : pad = [32, 32] := by
     have h2 : pad.length = 2 := h2.trans (by decide +kernel)
     match pad, h2 with
@@ -265,6 +279,10 @@ theorem formatT {p q} (L : FormatLaw p q) : p b12 = cs "12  breakpoint   del  no
   subst this
   rw [e]; decide +kernel
 theorem format_wrong1 : ¬FormatLaw (fun b => bpformat { b with enabled := true }) bpstr := fun L => by have := formatT L; revert this; decide +kernel
+/-- an int of any length is written into the text -/
+theorem format_wrong4 : ¬FormatLaw (fun b => .ok (bpText b)) bpstr := fun L => by have := (L { b12 with line := 10 ^ 4300 }).1 (by decide +kernel); cases this
+theorem format_wrong5 : ¬FormatLaw bpformat (fun b => .ok (cs "breakpoint " ++ num b.number ++ cs " at " ++ b.file ++ cs ":" ++ num b.line)) := fun L => by
+  have := (L { b12 with line := 10 ^ 4300 }).2.2; rw [if_pos (by decide +kernel)] at this; cases this
 theorem format_wrong2 : ¬FormatLaw (fun b => bpformat { b with hits := if b.hits = 0 then 0 else 2 }) bpstr := fun L => by have := formatT L; revert this; decide +kernel
 theorem format_wrong3 : ¬FormatLaw (fun b => bpformat { b with ignore := 0 }) bpstr := fun L => by have := formatT L; revert this; decide +kernel
 end PyLean.TextLibs.Bd

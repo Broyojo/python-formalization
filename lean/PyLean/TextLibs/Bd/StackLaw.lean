@@ -79,12 +79,13 @@ theorem strip_ok (t : T) : Stripped t (strip t) := by
       | cons x y => rw [hu] at hc; simpa using hc
     · rw [List.getLast?_reverse] at hc; exact g3 c hc
 /-- `file(line)name()`, `->` and the value that is returned, and then the source line without the white space around it, if there is one; for no line, a warning -/
-def EntryLaw (p : Nat → Option Int → Option T → T → W → T × W) : Prop := ∀ (f : Nat) (l : Option Int) (rv : Option T) (pre : T) (w : W), ∃ w1 nm ret, Named w w1 ∧
+def EntryLaw (p : Nat → Option Int → Option T → T → W → R T) : Prop := ∀ (f : Nat) (l : Option Int) (rv : Option T) (pre : T) (w : W), ∃ w1 nm ret, Named w w1 ∧
   ((w.fr f).code.name = [] ∧ nm = cs "<lambda>" ∨ (w.fr f).code.name ≠ [] ∧ nm = (w.fr f).code.name) ∧ (rv = none ∧ ret = [] ∨ ∃ r, rv = some r ∧ ret = cs "->" ++ r) ∧
   let head := fun n : T => name w (w.fr f).code.file ++ cs "(" ++ n ++ cs ")" ++ nm ++ cs "()" ++ ret
-  (l = none → p f l rv pre w = (head (cs "None") ++ pre ++ cs "Warning: lineno is None", w1)) ∧
-  (∀ n, l = some n → (∀ x, 1 ≤ n → (w.files (name w (w.fr f).code.file))[n.toNat - 1]? = some x → x ≠ [] → ∃ u, Stripped x u ∧ p f l rv pre w = (head (num n) ++ pre ++ u, w1)) ∧
-    ((¬∃ x, 1 ≤ n ∧ (w.files (name w (w.fr f).code.file))[n.toNat - 1]? = some x ∧ x ≠ []) → p f l rv pre w = (head (num n), w1)))
+  (l = none → p f l rv pre w = (.ok (head (cs "None") ++ pre ++ cs "Warning: lineno is None"), w1)) ∧
+  (∀ n, l = some n → Long n → p f l rv pre w = (.error limitE, w1)) ∧
+  (∀ n, l = some n → ¬Long n → (∀ x, 1 ≤ n → (w.files (name w (w.fr f).code.file))[n.toNat - 1]? = some x → x ≠ [] → ∃ u, Stripped x u ∧ p f l rv pre w = (.ok (head (num n) ++ pre ++ u), w1)) ∧
+    ((¬∃ x, 1 ≤ n ∧ (w.files (name w (w.fr f).code.file))[n.toNat - 1]? = some x ∧ x ≠ []) → p f l rv pre w = (.ok (head (num n)), w1)))
 theorem getline_at {f : T} {l : Int} {w : W} {x : T} (h1 : 1 ≤ l) (h2 : (w.files f)[l.toNat - 1]? = some x) : getline f l w = x := by
   have := (List.getElem?_eq_some_iff.1 h2).1
   unfold getline; rw [if_pos (by omega), List.getD_eq_getElem?_getD, h2]; rfl
@@ -95,33 +96,51 @@ theorem entryLaw_proven : EntryLaw formatEntry := by
   refine ⟨_, (if (w.fr f).code.name ≠ [] then (w.fr f).code.name else cs "<lambda>"), (match rv with | some r => cs "->" ++ r | none => []), N, ?_, ?_, ?_⟩
   · by_cases h : (w.fr f).code.name = [] <;> simp [h]
   · cases rv <;> simp
-  · refine ⟨fun h => ?_, fun n h => ⟨fun x h1 h2 h3 => ⟨strip x, strip_ok x, ?_⟩, fun h1 => ?_⟩⟩
-    · subst h; unfold formatEntry; dsimp only; rw [hn]
+  · refine ⟨fun h => ?_, fun n h hl => ?_, fun n h hl => ⟨fun x h1 h2 h3 => ⟨strip x, strip_ok x, ?_⟩, fun h1 => ?_⟩⟩
+    · subst h; unfold formatEntry; dsimp only [bnd]; rw [hn]
       cases rv <;> simp only [List.append_assoc, List.append_nil]
-    · subst h; unfold formatEntry; dsimp only; rw [hn, getline_at h1 (by rw [hf]; exact h2), if_pos h3]
+    · subst h; unfold formatEntry numE; dsimp only; rw [if_pos hl]; rfl
+    · subst h; unfold formatEntry numE; dsimp only; rw [if_neg hl]; dsimp only [bnd]; rw [hn, getline_at h1 (by rw [hf]; exact h2), if_pos h3]
       cases rv <;> simp only [List.append_assoc, List.append_nil]
-    · subst h; unfold formatEntry; dsimp only; rw [hn, if_neg]
+    · subst h; unfold formatEntry numE; dsimp only; rw [if_neg hl]; dsimp only [bnd]; rw [hn, if_neg]
       · cases rv <;> simp only [List.append_assoc, List.append_nil]
       · intro h; obtain ⟨a, x, b, c⟩ := (getline_iff _ _ _).1 h
         rw [hf] at b; exact h1 ⟨x, a, b, c⟩
 
 /-! ### The texts of a Breakpoint -/
 def joinNl : List T → T | [] => [] | [a] => a | a :: r => a ++ 10 :: joinNl r
-/-- The lines: number, whether it stays and is enabled, the place; the condition, if there is one; the ignore count, if it is not 0; the hits, if there were any -/
-def FormatLaw (p q : BP → T) : Prop := ∀ b : BP, (∃ pad l1 l2 l3, (∀ c ∈ pad, c = 32) ∧ pad.length = 4 - (num b.number).length ∧
+/-- Some int of the text has more than 4300 digits; the ignore count and the hits are in it when they are not 0. -/
+def TooLong (b : BP) : Prop := Long b.number ∨ Long b.line ∨ b.ignore ≠ 0 ∧ Long b.ignore ∨ b.hits ≠ 0 ∧ Long b.hits
+/-- An int that is too long: ValueError. Else the lines: number, whether it stays and is enabled, the place; the condition, if there is one; the ignore count, if it is not 0; the hits, if there were any -/
+def FormatLaw (p q : BP → Except E T) : Prop := ∀ b : BP, (TooLong b → p b = .error limitE) ∧ (¬TooLong b → ∃ pad l1 l2 l3, (∀ c ∈ pad, c = 32) ∧ pad.length = 4 - (num b.number).length ∧
     ((b.cond = none ∨ b.cond = some []) ∧ l1 = [] ∨ ∃ c, b.cond = some c ∧ c ≠ [] ∧ l1 = [cs "\tstop only if " ++ c]) ∧
     (b.ignore = 0 ∧ l2 = [] ∨ b.ignore ≠ 0 ∧ l2 = [cs "\tignore next " ++ num b.ignore ++ cs " hits"]) ∧
     (b.hits = 0 ∧ l3 = [] ∨ b.hits = 1 ∧ l3 = [cs "\tbreakpoint already hit 1 time"] ∨ 1 < b.hits ∧ l3 = [cs "\tbreakpoint already hit " ++ num b.hits ++ cs " times"]) ∧
-    p b = joinNl ((num b.number ++ pad ++ cs "breakpoint   " ++ (if b.temp = true then cs "del  " else cs "keep ") ++ (if b.enabled = true then cs "yes  " else cs "no   ") ++ cs " at " ++ b.file ++ cs ":" ++ num b.line) :: (l1 ++ l2 ++ l3))) ∧
-  q b = cs "breakpoint " ++ num b.number ++ cs " at " ++ b.file ++ cs ":" ++ num b.line
+    p b = .ok (joinNl ((num b.number ++ pad ++ cs "breakpoint   " ++ (if b.temp = true then cs "del  " else cs "keep ") ++ (if b.enabled = true then cs "yes  " else cs "no   ") ++ cs " at " ++ b.file ++ cs ":" ++ num b.line) :: (l1 ++ l2 ++ l3)))) ∧
+  q b = if Long b.number ∨ Long b.line then .error limitE else .ok (cs "breakpoint " ++ num b.number ++ cs " at " ++ b.file ++ cs ":" ++ num b.line)
 theorem joinNl_snoc : ∀ (l : List T) (a x : T), joinNl (a :: (l ++ [x])) = joinNl (a :: l) ++ 10 :: x
   | [], _, _ => rfl
   | b :: r, a, x => by
     show a ++ 10 :: joinNl (b :: (r ++ [x])) = a ++ 10 :: joinNl (b :: r) ++ 10 :: x
     rw [joinNl_snoc r b x]; simp
+/-- The text when no int is too long -/
+def bpText (b : BP) : T :=
+  let ret := left4 (num b.number) ++ cs "breakpoint   " ++ ((if b.temp = true then cs "del  " else cs "keep ") ++ (if b.enabled = true then cs "yes  " else cs "no   ")) ++ cs " at " ++ b.file ++ cs ":" ++ num b.line
+  let ret := if truthy b.cond = true then ret ++ cs "\n\tstop only if " ++ b.cond.getD [] else ret
+  let ret := if b.ignore ≠ 0 then ret ++ cs "\n\tignore next " ++ num b.ignore ++ cs " hits" else ret
+  if b.hits ≠ 0 then ret ++ cs "\n\tbreakpoint already hit " ++ num b.hits ++ cs " time" ++ (if b.hits > 1 then cs "s" else []) else ret
+theorem bpformat_eq (b : BP) : (TooLong b → bpformat b = .error limitE) ∧ (¬TooLong b → bpformat b = .ok (bpText b)) := by
+  unfold TooLong bpformat bpText numE
+  by_cases h1 : Long b.number
+  · simp [h1, bind, Except.bind]
+  by_cases h2 : Long b.line
+  · simp [h1, h2, bind, Except.bind]
+  by_cases h3 : b.ignore = 0 <;> by_cases h4 : Long b.ignore <;> by_cases h5 : b.hits = 0 <;> by_cases h6 : Long (b.hits : Int) <;>
+    cases b.temp <;> cases b.enabled <;> simp [h1, h2, h3, h4, h5, h6, bind, Except.bind, Except.map]
 theorem formatLaw_proven : FormatLaw bpformat bpstr := by
-  refine fun b => ⟨⟨List.replicate (4 - (num b.number).length) 32, (if truthy b.cond = true then [cs "\tstop only if " ++ b.cond.getD []] else []), (if b.ignore ≠ 0 then [cs "\tignore next " ++ num b.ignore ++ cs " hits"] else []),
-    (if b.hits ≠ 0 then [cs "\tbreakpoint already hit " ++ num b.hits ++ cs " time" ++ (if b.hits > 1 then cs "s" else [])] else []), fun c hc => (List.mem_replicate.1 hc).2, List.length_replicate, ?_, ?_, ?_, ?_⟩, rfl⟩
+  refine fun b => ⟨(bpformat_eq b).1, fun hb => ⟨List.replicate (4 - (num b.number).length) 32, (if truthy b.cond = true then [cs "\tstop only if " ++ b.cond.getD []] else []), (if b.ignore ≠ 0 then [cs "\tignore next " ++ num b.ignore ++ cs " hits"] else []),
+    (if b.hits ≠ 0 then [cs "\tbreakpoint already hit " ++ num b.hits ++ cs " time" ++ (if b.hits > 1 then cs "s" else [])] else []), fun c hc => (List.mem_replicate.1 hc).2, List.length_replicate, ?_, ?_, ?_, ?_⟩, by
+      unfold bpstr numE; by_cases h1 : Long b.number <;> by_cases h2 : Long b.line <;> simp [h1, h2, bind, Except.bind, pure, Except.pure]⟩
   · cases b.cond with
     | none => simp [truthy]
     | some c => cases c <;> simp [truthy]
@@ -132,7 +151,7 @@ theorem formatLaw_proven : FormatLaw bpformat bpstr := by
       · rw [h1]; right; left; exact ⟨rfl, by decide +kernel⟩
       · right; right; refine ⟨by omega, ?_⟩
         rw [if_pos h, if_pos (by omega)]; simp [show cs " times" = cs " time" ++ cs "s" by decide]
-  · unfold bpformat left4
+  · rw [(bpformat_eq b).2 hb]; congr 1; unfold bpText left4
     have n1 : ∀ s : String, cs ("\n" ++ s) = 10 :: cs s := fun s => by unfold cs; simp
     rw [show cs "\n\tstop only if " = 10 :: cs "\tstop only if " by decide, show cs "\n\tignore next " = 10 :: cs "\tignore next " by decide, show cs "\n\tbreakpoint already hit " = 10 :: cs "\tbreakpoint already hit " by decide]
     by_cases h1 : truthy b.cond = true <;> by_cases h2 : b.ignore = 0 <;> by_cases h3 : b.hits = 0 <;> cases b.temp <;> cases b.enabled <;> simp [h1, h2, h3, joinNl]
