@@ -275,4 +275,7 @@ theorem se_w4_no : ¬SelLaw se_w4 := fun hf => by
   have := (hf ⟨[], .ok ([], []), once⟩ (some (-1)) ord_once (by simp)).2.1 (-1) rfl
   have := congrArg tmoI this
   revert this; decide +kernel
+/-- The law of the body itself -/
+def SelReal : Prop := SelLaw selF
+theorem selReal_proven : SelReal := selLaw_proven
 end PyLean.CoreLibs.ValMod.Sel

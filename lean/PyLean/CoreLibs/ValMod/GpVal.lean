@@ -511,4 +511,7 @@ theorem mE_no (f : Msg → Option Int → Bool → Except V V × List V) (h : go
   rw [this] at h; exact h rfl
 theorem gp_w2_no : ¬GetLaw gp_w2 := mE_no _ (by decide +kernel)
 theorem gp_w3_no : ¬GetLaw gp_w3 := mE_no _ (by decide +kernel)
+/-- The law of the body itself -/
+def GetReal : Prop := GetLaw gpF
+theorem getReal_proven : GetReal := getLaw_proven
 end PyLean.CoreLibs.ValMod.Gp

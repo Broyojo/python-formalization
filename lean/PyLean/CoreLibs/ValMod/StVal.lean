@@ -722,4 +722,10 @@ theorem rk_w1_no : ¬RankLaw rk_w1 := rk_no _ (.inl (by decide +kernel))
 theorem rk_w2_no : ¬RankLaw rk_w2 := rk_no _ (.inl (by decide +kernel))
 theorem rk_w3_no : ¬RankLaw rk_w3 := rk_no _ (.inr (by decide +kernel))
 theorem rk_w4_no : ¬RankLaw rk_w4 := rk_no _ (.inl (by decide +kernel))
+/-- The law of the body itself -/
+def GroupedReal : Prop := GroupedLaw medianGrouped
+theorem groupedReal_proven : GroupedReal := groupedLaw_proven
+/-- The law of the body itself -/
+def RankReal : Prop := RankLaw rankOf
+theorem rankReal_proven : RankReal := rankLaw_proven
 end PyLean.CoreLibs.ValMod.St

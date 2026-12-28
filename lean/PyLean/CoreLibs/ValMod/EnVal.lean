@@ -555,4 +555,7 @@ theorem en_w1_no : ¬EnvLaw en_w1 := en_no _ [(cs "HTTP_PROXY", cs "a"), (cs "RE
 theorem en_w2_no : ¬EnvLaw en_w2 := en_no _ [(cs "FTP_PROXY", cs "a"), (cs "ftp_proxy", [])] (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 theorem en_w3_no : ¬EnvLaw en_w3 := en_no _ [(cs "ftp_proxy", cs "a"), (cs "FTP_PROXY", cs "b")] (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 theorem en_w4_no : ¬EnvLaw en_w4 := en_no _ [(cs "http_proxy", cs "a"), (cs "REQUEST_METHOD", cs "GET")] (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+/-- The law of the body itself -/
+def EnvReal : Prop := EnvLaw envF
+theorem envReal_proven : EnvReal := envLaw_proven
 end PyLean.CoreLibs.ValMod.En

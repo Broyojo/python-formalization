@@ -218,4 +218,7 @@ theorem fmt_w6 : ¬FormatLaw (fun p v q => match v with | some (.str t) => if t.
   obtain ⟨x, h1, h2⟩ := ((hf (cs "a") none).2.2.1 [233] ⟨233, by simp, by omega⟩).1 (by intro c hc; simp at hc; subst hc; decide)
   rw [(perc_iff (by decide)).1 h1] at h2
   exact absurd (congrArg strOf h2) (by decide)
+/-- The law of the body itself -/
+def FormatReal : Prop := FormatLaw fmtF
+theorem formatReal_proven : FormatReal := formatLaw_proven
 end PyLean.CoreLibs.ValMod.Mg

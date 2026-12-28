@@ -457,4 +457,7 @@ theorem ck_w4_no : ¬CheckLaw ck_w4 := fun hf => by
   obtain ⟨m, _, h, _⟩ := (hf 3 9 [⟨0, 0, 0⟩, ⟨1, 1, 6⟩] 0 (by decide)).2 (by decide)
   have := congrArg (fun r => r.2.closed) (h (by decide))
   revert this; dsimp only [mk]; decide +kernel
+/-- The law of the body itself -/
+def CheckReal : Prop := CheckLaw checkF
+theorem checkReal_proven : CheckReal := checkLaw_proven
 end PyLean.CoreLibs.ValMod.Cft

@@ -391,4 +391,7 @@ theorem sp_w3_no : ¬SpawnLaw sp_w3 := fun hf => by
 theorem sp_w4_no : ¬SpawnLaw sp_w4 := fun hf => by
   have := sp_name _ hf (cs "gnu0") (cs "glibc 2.30") (cs "glibc") (cs "2.30") (by decide +kernel) (by decide +kernel) (by decide +kernel) (.inl (by decide +kernel))
   revert this; decide +kernel
+/-- The law of the body itself -/
+def SpawnReal : Prop := SpawnLaw spawnF
+theorem spawnReal_proven : SpawnReal := spawnLaw_proven
 end PyLean.CoreLibs.ValMod.Psx

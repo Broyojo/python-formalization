@@ -542,4 +542,7 @@ theorem uu_w4_no : ¬UuLaw uu_w4 := by
     | bad _ _ h5 => exact absurd (h4 _ h5) (by simp [Except.map, gotB])
   rw [← h2] at h3
   exact absurd h3 (by decide +kernel)
+/-- The law of the body itself -/
+def UuReal : Prop := UuLaw uuF
+theorem uuReal_proven : UuReal := uuLaw_proven
 end PyLean.CoreLibs.ValMod.Uu

@@ -161,4 +161,7 @@ theorem kd_w1_no : ¬KdeLaw kd_w1 := kd_no _ false (by decide +kernel)
 theorem kd_w2_no : ¬KdeLaw kd_w2 := kd_no _ false (by decide +kernel)
 theorem kd_w3_no : ¬KdeLaw kd_w3 := kd_no _ true (by decide +kernel)
 theorem kd_w4_no : ¬KdeLaw kd_w4 := kd_no _ false (by decide +kernel)
+/-- The law of the body itself -/
+def KdeReal : Prop := KdeLaw kdeAt
+theorem kdeReal_proven : KdeReal := kdeLaw_proven
 end PyLean.CoreLibs.ValMod.Kd

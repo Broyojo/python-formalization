@@ -300,4 +300,7 @@ theorem kv_w1_no : ¬KeqvLaw kv_w1 := kv_no _ [cs "a=1", cs "a=2"] [cs "a=1"] []
 theorem kv_w2_no : ¬KeqvLaw kv_w2 := kv_no _ [cs "a=b=c"] [] [] (cs "a=b=c") (cs "a") (cs "b=c") rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 theorem kv_w3_no : ¬KeqvLaw kv_w3 := kv_no _ [cs "a=\"b"] [] [] (cs "a=\"b") (cs "a") (cs "\"b") rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 theorem kv_w4_no : ¬KeqvLaw kv_w4 := kv_no _ [cs "a=\"b\""] [] [] (cs "a=\"b\"") (cs "a") (cs "b") rfl (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+/-- The law of the body itself -/
+def KeqvReal : Prop := KeqvLaw keqvF
+theorem keqvReal_proven : KeqvReal := keqvLaw_proven
 end PyLean.CoreLibs.ValMod.Rp

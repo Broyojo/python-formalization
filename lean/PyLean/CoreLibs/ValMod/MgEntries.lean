@@ -34,7 +34,7 @@ def entries : List Entry := [
     pyFns := ["_formatparam"]
     statement := "For every name, value and quote: for None, no value or the empty text the result is the name alone. A text of ASCII stands after =; in quotation marks, with a backslash before each quotation mark and backslash and nowhere else, if quote is true or left out or the text has one of the signs of tspecials; as it is if not. Any other text stands after *=utf-8'' with every byte of its UTF-8 that is not one of the 66 unreserved characters as % and two hexadecimal digits in capitals. A tuple of a charset, a language and a text stands after *= as charset'language' and the bytes in that charset written the same way. A text that does not fit the charset raises UnicodeEncodeError with the codec, the text and the first run of characters that do not fit."
     source := "Lib/email/message.py:39-71"
-    status := .proven, prop := ``FormatLaw, thm := some ``formatLaw_proven
+    status := .proven, prop := ``FormatReal, thm := some ``formatReal_proven
     notes := "The quoted text and the percent text are given by relations. Limits: the charset of a tuple is one of the names of ASCII, UTF-8 and Latin-1 in encOf (or empty, which is ASCII); quote is True or False. utils.quote is the body of the project, and urllib.parse.quote that of TextLibs. Six wrong functions are refuted. Lean: ValMod/MgFormat.lean." ++ tested },
   { id := "values-charset"
     pyFile := "Lib/email/charset.py"
@@ -55,7 +55,7 @@ def entries : List Entry := [
     pyFns := ["_qencode"]
     statement := "For all bytes the result has no blank and no tab, and binascii.a2b_qp (which is also quopri.decodestring) gives the bytes back from it, if they have no \\r\\n."
     source := "Lib/email/encoders.py:19-22; Lib/quopri.py:101-103"
-    status := .proven, prop := ``Qe.QencodeLaw, thm := some ``Qe.qencodeLaw_proven
+    status := .proven, prop := ``Qe.QencodeReal, thm := some ``Qe.qencodeReal_proven
     notes := "quopri.encodestring is the body of binascii.b2a_qp in TextLibs/BinasciiRest.lean. For bytes with \\r\\n the encoder writes every line end in the form of the first one, so that a mixture does not come back (refuted in TextLibs, QpRoundTrip); there the statement says only that no blank and no tab is left. Four wrong functions are refuted. Lean: ValMod/QeVal.lean." ++ tested },
   { id := "values-generator-text"
     pyFile := "Lib/email/generator.py"
@@ -90,7 +90,7 @@ def entries : List Entry := [
     pyFns := ["Message.get_content_charset"]
     statement := "failobj if there is no parameter charset, or if its text has a character that is not ASCII; else the text with a to z for A to Z. The text of a tuple (charset, language, t) is the one that the codec of the charset (us-ascii for None or an empty one) encodes to the bytes of t, where the bytes are the characters below 256, \\u and four or \\U and eight hexadecimal digits for others; it is t itself if the codec has no text for the bytes or is not known."
     source := "Lib/email/message.py:925-953"
-    status := .proven, prop := ``Cg.CharsetLaw, thm := some ``Cg.charsetLaw_proven
+    status := .proven, prop := ``Cg.CharsetReal, thm := some ``Cg.charsetReal_proven
     notes := "What get_param gives is any text, or tuple of a text or None, anything, and a text. ASCII, UTF-8 and Latin-1 are the codecs of TextLibs/UrlModel.lean, under the names in encOf; for another name any function that gives a text, an error of the codec or a LookupError. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area params). Four wrong functions are refuted. Lean: ValMod/CgVal.lean." },
   { id := "values-message-set-param-replaces"
     pyFile := "Lib/email/message.py"
@@ -111,35 +111,35 @@ def entries : List Entry := [
     pyFns := ["_decode_uu"]
     statement := "For all bytes. A line `begin` has `begin `, an octal number as int(mode, 8) reads it, and nothing or a blank and any text after it. Without such a line: ValueError with its text. Else the result is that of the lines after the first of them: the bytes of the lines put together, up to the first line that is `end` without white space at its ends, or to the last line if there is no `end`; an empty line before that is ValueError `Truncated input`. A line stands for what a2b_uu gives for it, or, if that fails, for what it gives for its first bytes, as many as its length byte asks for; if that fails too, its binascii.Error is raised. For a file of uuencode the result is the data: any lines that are no `begin`, `begin`, octal digits and a name, the lines of b2a_uu for parts of at most 45 bytes with blanks or backticks for zero, `end`, and anything after it, with \\n or \\r\\n for the line ends."
     source := "Lib/email/message.py:110-138"
-    status := .proven, prop := ``Uu.UuLaw, thm := some ``Uu.uuLaw_proven
+    status := .proven, prop := ``Uu.UuReal, thm := some ``Uu.uuReal_proven
     notes := "splitlines is that of StrSearch, a2b_uu and b2a_uu are the bodies of TextLibs/BinasciiRest.lean. The texts of the ValueError of int are not in the statement, as it is caught. Tested against CPython 3.15.2 on whole and broken files (difftest/corelibs_values.py --area params). Four wrong functions are refuted. Lean: ValMod/UuVal.lean." },
   { id := "values-message-get-payload"
     pyFile := "Lib/email/message.py"
     pyFns := ["Message.get_payload"]
     statement := "For a list: None if decode is true; else the list, or its item i as for a list, with IndexError outside it. An index for a payload that is no list: TypeError `Expected list, got ` and the type. Not decoded: None, bytes, and a text without surrogates, or with one that stands for no byte, are given as they are; a text that stands for bytes that are not all ASCII gives the text that the charset of the message encodes to these bytes; for ASCII or a charset that Python does not know, U+FFFD for each byte from 80. Decoded, by the header Content-Transfer-Encoding without white space at its ends and in lower case, where a text is taken as the bytes that it stands for, or those of raw-unicode-escape if it stands for none: quoted-printable gives the data back from what quopri.encodestring writes for it; base64 gives the data back from its base64 text cut into lines in any way, and reports no defect; the four names of uuencode give the result of _decode_uu, or the bytes as they are if that raises; any other encoding, or none, gives the bytes as they are. A message without a payload gives None, but AttributeError with base64 or uuencode, and TypeError with quoted-printable."
     source := "Lib/email/message.py:249-341; Lib/email/_encoded_words.py:100-136"
-    status := .proven, prop := ``Gp.GetLaw, thm := some ``Gp.getLaw_proven
+    status := .proven, prop := ``Gp.GetReal, thm := some ``Gp.getReal_proven
     notes := "Assumed: the header is absent or a text (an object with an attribute cte, as EmailMessage has, is not described), i is None or an int, decode True or False. get_content_charset gives any text; a codec that is not ASCII, UTF-8 or Latin-1 is any function. For broken base64 and quoted-printable, and for bytes that UTF-8 does not decode, the result is in the model and the test, not in the statement; the data of quoted-printable have no \\r\\n, see values-encoders-qencode. decode_b is the body of EmailRest, _decode_uu that of values-message-decode-uu. Tested against CPython 3.15.2 with a policy that keeps the defects (difftest/corelibs_values.py --area params). Five wrong functions are refuted. Lean: ValMod/GpVal.lean." },
   { id := "values-median-grouped"
     pyFile := "Lib/statistics.py"
     pyFns := ["median_grouped"]
     statement := "For every list of ints, Fractions, finite floats and Decimals, in any order. Empty: StatisticsError `no median for empty data`. Else there is an item x of the data, the middle of its class, with l items smaller than it and c equal to it, where l <= n/2 < l + c; the result is (x - w/2) + w * (n/2 - l) / c with w = float(interval), each operation rounded to the nearest float. If w and x are finite and each of the exact values w/2, x - w/2, w * (n/2 - l), that over c, and the sum is a float itself, the result is exactly x - w/2 + w * (n/2 - l)/c. An error of float(interval), then one of float(x), is raised, a ValueError as TypeError `Value cannot be converted to a float`."
     source := "Lib/statistics.py:396-465"
-    status := .proven, prop := ``St.GroupedLaw, thm := some ``St.groupedLaw_proven
+    status := .proven, prop := ``St.GroupedReal, thm := some ``St.groupedReal_proven
     notes := "Assumed: fewer than 2^53 items, no infinity or NaN among them. l and c count the items of the data as given, not of a sorted copy; the bounds determine the number that x is, but among equal items of different types not which one. The body is that of CalStat/Stat.lean with the sort of ListSort and the two bisections. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area numbers). Four wrong functions are refuted: + w/2, the class counted as below it, the plain middle item, x as lower limit. Lean: ValMod/StVal.lean." },
   { id := "values-rank"
     pyFile := "Lib/statistics.py"
     pyFns := ["_rank"]
     statement := "For every list of ints, Fractions, finite floats and Decimals, both values of reverse, and start an int or a float that is half of an integer: the result has one float for each item, in the order of the data, with the exact value start - 1 + b + (m + 1)/2, where b items come before the item (smaller ones, or larger ones with reverse) and m are equal to it, itself included; that is the mean of the positions of the equals. Any ties but `average`: ValueError."
     source := "Lib/statistics.py:1652-1703"
-    status := .proven, prop := ``St.RankLaw, thm := some ``St.rankLaw_proven
+    status := .proven, prop := ``St.RankReal, thm := some ``St.rankReal_proven
     notes := "Assumed: |2 start| + 2n + 4 < 2^53, so that no sum is rounded; no key function (the items are its results); no infinity or NaN. The text of the ValueError is in calstat-statistics-rank-exact. b and m are counted over the data, not over the sorted pairs. correlation() calls it with start = (n - 1)/-2, which is inside. The body is that of CalStat/Stat.lean. Tested against CPython 3.15.2, also with other starts (difftest/corelibs_values.py --area numbers). Four wrong functions are refuted: lowest position, lowest plus one half, reverse ignored, start ignored. Lean: ValMod/StVal.lean." },
   { id := "values-kde"
     pyFile := "Lib/statistics.py"
     pyFns := ["kde"]
     statement := "The function that kde(data, h, kernel, cumulative=c) gives, called at x when the list has become data', all ints and finite floats. An exception of the checks is raised by kde. A kernel without a support: the sum of K((x - x_i)/h) over data' over n*h, or that of the cumulative kernel over n. A kernel with support s: only the items from x - h*s to x + h*s, the ends included, count, in increasing order; the density is the sum of K((x - x_i)/h) over them over n*h, and the cumulative value is the number of items below x - h*s plus the sum of the cumulative kernel over them, over n. The items are those of data', but those of the first list if the two have the same length."
     source := "Lib/statistics.py:936-1092"
-    status := .proven, prop := ``Kd.KdeLaw, thm := some ``Kd.kdeLaw_proven
+    status := .proven, prop := ``Kd.KdeReal, thm := some ``Kd.kdeReal_proven
     notes := "The sum is that of Python's sum() on floats, the kernels are the bodies of the table _kernel_specs (Lib/statistics.py:810-933) over an abstract libm, and the checks are the function kdeSpec, stated in calstat-statistics-kde-exact. Assumed: the bounds x - h*s and x + h*s are finite and in order, as they are for h > 0 without overflow. A Fraction after the first item is outside: the kernel then computes in Fractions. That a changed list of equal length is not seen is what the source says at 1068 and 1078. Tested against CPython 3.15.2 for all kernels (difftest/corelibs_values.py --area numbers). Four wrong functions are refuted: n instead of n*h, a window cut on one side, the items below forgotten, the ends left out. Lean: ValMod/KdVal.lean." },
   { id := "values-namedtuple"
     pyFile := "Lib/collections/__init__.py"
@@ -153,28 +153,28 @@ def entries : List Entry := [
     pyFns := ["parse_keqv_list"]
     statement := "For every list of texts. If each is `k=v` with a value that is not empty, cut at the first `=`, the result is a dict without a repeated key; (k, v) is in it exactly if an item is the pair (k, v) and no later item has the key k. The value of `k=\"v\"` is v, that of `k=\"` is empty, any other is as written, a quotation mark at one end included. The first item that is no such pair decides the exception: without `=` ValueError `not enough values to unpack (expected 2, got 1)`, with nothing after the first `=` IndexError `string index out of range`."
     source := "Lib/urllib/request.py:1413-1421"
-    status := .proven, prop := ``Rp.KeqvLaw, thm := some ``Rp.keqvLaw_proven
+    status := .proven, prop := ``Rp.KeqvReal, thm := some ``Rp.keqvReal_proven
     notes := "Assumed: the argument is a list of str. The order of the dict is not described. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: the first of two equal keys kept, the cut at the last `=`, a quotation mark taken off at one end alone, the marks left on. Lean: ValMod/RpVal.lean." },
   { id := "values-getproxies-environment"
     pyFile := "Lib/urllib/request.py"
     pyFns := ["getproxies_environment"]
     statement := "For every environment, a list of variables with distinct names. The result is a dict, and it has v for the scheme k exactly if v is not empty and one of these holds: v is the value of the last variable `<p>_proxy`, these letters in lower case, with p.lower() = k; or there is no such variable, the last variable `<p>_<q>` with q.lower() = `proxy`, p.lower() = k and a value that is not empty has the value v, and not both k is `http` and a variable REQUEST_METHOD exists. So a lower-case variable that is empty removes the scheme."
     source := "Lib/urllib/request.py:1888-1921"
-    status := .proven, prop := ``En.EnvLaw, thm := some ``En.envLaw_proven
+    status := .proven, prop := ``En.EnvReal, thm := some ``En.envReal_proven
     notes := "Assumed: str.lower is any function that leaves `proxy` as it is; q has five characters. Only the suffix has to be in lower case: `HTTP_proxy` counts as a lower-case variable, also with REQUEST_METHOD. The order of the dict is compared by the test, not in the statement. Names on Windows, where os.environ has them in upper case, are inside as actual names. Tested against CPython 3.15.2 with the real os.environ (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: REQUEST_METHOD ignored, an empty lower-case variable ignored, the last variable of any case, http removed also when it is in lower case. Lean: ValMod/EnVal.lean." },
   { id := "values-futures-install-waiters"
     pyFile := "Lib/concurrent/futures/_base.py"
     pyFns := ["_create_and_install_waiters"]
     statement := "For every list of futures in any of the five states, with any waiters. `_AS_COMPLETED` gives an _AsCompletedWaiter, FIRST_COMPLETED a _FirstCompletedWaiter, FIRST_EXCEPTION and ALL_COMPLETED an _AllCompletedWaiter with stop_on_exception True and False, whose count is the number of futures of the list that are pending, running, or cancelled and not yet notified. The waiter is added at the end of the waiters of each future, as often as the future is in the list; other futures and the waiters from before stay. Any other text: ValueError `Invalid return condition: ` with its repr, and no future is changed."
     source := "Lib/concurrent/futures/_base.py:149-168"
-    status := .proven, prop := ``Fw.InstLaw, thm := some ``Fw.instLaw_proven
+    status := .proven, prop := ``Fw.InstReal, thm := some ``Fw.instReal_proven
     notes := "Assumed: return_when is a str, whose repr is given; the callers hold the locks of the futures, so no state changes meanwhile. The callers pass a set, which has no repetition. The body is that of FutMod/Waiters.lean. Tested against CPython 3.15.2 with actual Future objects (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: all futures counted, a cancelled one not counted, the waiter given only to those that are not done, the waiter put first. Lean: ValMod/FwVal.lean." },
   { id := "values-cacheftp-check-cache"
     pyFile := "Lib/urllib/request.py"
     pyFns := ["CacheFTPHandler.check_cache"]
     statement := "For every time t, limit max_conns, cache with distinct keys (each with a connection and a time) and value of soonest. If soonest <= t the entries with a time before t are closed, in order, and taken out of both dicts, else none. If no entry is left: ValueError `min() iterable argument is empty`, and soonest stays. If the number of the entries left is not max_conns, soonest becomes the earliest of their times. If it is max_conns, the first entry with the earliest time is taken out as well, but not closed; soonest becomes the earliest time of the others, or, when there are no others, the same ValueError is raised."
     source := "Lib/urllib/request.py:1609-1627"
-    status := .proven, prop := ``Cft.CheckLaw, thm := some ``Cft.checkLaw_proven
+    status := .proven, prop := ``Cft.CheckReal, thm := some ``Cft.checkReal_proven
     notes := "Assumed: `cache` and `timeout` have the same keys in the same order, as connect_ftp (1597-1607) leaves them; the times are ints (only their order counts; the test has floats); close() of a connection returns. The closed connections and the state after an exception are part of the result. So at most max_conns - 1 connections stay, see values-cacheftp-one-connection. Tested against CPython 3.15.2 with a given time (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: one entry more, an entry whose time is now closed, the last of equal times taken out, nothing closed. Lean: ValMod/CkVal.lean." },
   { id := "values-cacheftp-one-connection"
     pyFile := "Lib/urllib/request.py"
@@ -188,13 +188,13 @@ def entries : List Entry := [
     pyFns := ["_use_posix_spawn"]
     statement := "For every sys.platform, value of the variable _PYTHON_SUBPROCESS_USE_POSIX_SPAWN and outcome of os.confstr. Without os.posix_spawn: False. Else the variable `0` or `1` decides; else True on darwin and sunos5; else os.confstr does. It raises an AttributeError, ValueError or OSError, or gives None: False; any other exception goes on. It gives a text: the result is always a bool. It is True only on linux and for a text of `glibc`, white space and a rest whose fields between dots are all ints. On linux, for `glibc` and decimal numbers with dots between them, it is True exactly if the first is above 2, or is 2 with a second of at least 24, compared as numbers: False for 2.4 and 2.17."
     source := "Lib/subprocess.py:816-864"
-    status := .proven, prop := ``Psx.SpawnLaw, thm := some ``Psx.spawnLaw_proven
+    status := .proven, prop := ``Psx.SpawnReal, thm := some ``Psx.spawnReal_proven
     notes := "Assumed: the module is not on Windows (_mswindows is false); an exception is of one of the named classes itself, a subclass such as PermissionError is not described (UnicodeError classes aside); each number has at most 4300 digits, the limit of int(). `are ints` is HttpMod.intOfStr, the model of int(str), also with white space, signs, underscores and other decimal digits, which the test uses. The body is that of SubprocMod/Flags.lean. Tested against CPython 3.15.2 with given os and sys (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: versions compared as texts, the first number alone, the name of the library ignored, the platform ignored. Lean: ValMod/PsVal.lean." },
   { id := "values-select-selector-select"
     pyFile := "Lib/selectors.py"
     pyFns := ["SelectSelector.select"]
     statement := "For every map of registered numbers, each for reading, writing or both, and every pair of lists r and w that select.select gives: the result is a list in which no number is twice, and (key, m) is in it exactly if key is registered, its number is in r or w, and m has EVENT_READ exactly if the number is in r and registered for reading, and EVENT_WRITE exactly if it is in w and registered for writing. Numbers that are not registered are left out. If select.select raises InterruptedError the result is the empty list; any other exception goes on. select.select is called once, with None for None and else with the timeout, 0 for a negative one."
     source := "Lib/selectors.py:310-327"
-    status := .proven, prop := ``Sel.SelLaw, thm := some ``Sel.selLaw_proven
+    status := .proven, prop := ``Sel.SelReal, thm := some ``Sel.selReal_proven
     notes := "Assumed: the timeout is None or an int; no number is registered twice, as register() sees to; a frozenset is iterated in some order with each number once, so the order of the result is open. m can be 0, for a number that the lower call reports without having been asked. That the sets of readers and writers are given to select.select is checked by the test, not stated. The branch of Windows (_select, 303-306) is not described. The body is that of SelectMod/Maps.lean. Tested against CPython 3.15.2 with a given answer of select.select (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: only the readers, the two lists exchanged, a file in both only for reading, a negative timeout given on. Lean: ValMod/SeVal.lean." } ]
 end PyLean.CoreLibs.ValMod.Mg

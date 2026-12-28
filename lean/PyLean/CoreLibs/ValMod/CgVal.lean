@@ -248,4 +248,7 @@ theorem cg_w4_no : ¬CharsetLaw cg_w4 := by
   subst h3
   have := h1.2 0 65 65 rfl rfl
   simp at this
+/-- The law of the body itself -/
+def CharsetReal : Prop := CharsetLaw cgF
+theorem charsetReal_proven : CharsetReal := charsetLaw_proven
 end PyLean.CoreLibs.ValMod.Cg

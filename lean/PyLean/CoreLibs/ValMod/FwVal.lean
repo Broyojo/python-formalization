@@ -188,4 +188,7 @@ theorem in_w1_no : ¬InstLaw in_w1 := in_no _ [.finished] [0] [[]] rfl (by decid
 theorem in_w2_no : ¬InstLaw in_w2 := in_no _ [.cancelled] [0] [[]] rfl (by decide) (.inl (by decide +kernel))
 theorem in_w3_no : ¬InstLaw in_w3 := in_no _ [.finished] [0] [[]] rfl (by decide) (.inr ⟨0, [], rfl, by decide +kernel⟩)
 theorem in_w4_no : ¬InstLaw in_w4 := in_no _ [.running] [0] [[.none]] rfl (by decide) (.inr ⟨0, [.none], rfl, by decide +kernel⟩)
+/-- The law of the body itself -/
+def InstReal : Prop := InstLaw installF
+theorem instReal_proven : InstReal := instLaw_proven
 end PyLean.CoreLibs.ValMod.Fw

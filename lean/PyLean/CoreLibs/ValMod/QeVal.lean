@@ -86,4 +86,7 @@ theorem qe_w1_no : ¬QencodeLaw qe_w1 := qe_no _ [97, 9, 98] (by unfold Oct; dec
 theorem qe_w2_no : ¬QencodeLaw qe_w2 := qe_no _ (cs "a b") (by unfold Oct; decide) (.inl (by decide +kernel))
 theorem qe_w3_no : ¬QencodeLaw qe_w3 := qe_no _ (cs "a b") (by unfold Oct; decide) (.inr (by decide +kernel))
 theorem qe_w4_no : ¬QencodeLaw qe_w4 := qe_no _ (cs "a b") (by unfold Oct; decide) (.inr (by decide +kernel))
+/-- The law of the body itself -/
+def QencodeReal : Prop := QencodeLaw qencodeF
+theorem qencodeReal_proven : QencodeReal := qencodeLaw_proven
 end PyLean.CoreLibs.ValMod.Qe
