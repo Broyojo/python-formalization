@@ -1,19 +1,19 @@
 file	line	endline	name	signature	status	entry	note
-Lib/bdb.py	40	46	_MonitoringTracer.__init__	__init__(self)	todo		
-Lib/bdb.py	48	67	_MonitoringTracer.start_trace	start_trace(self, tracefunc)	todo		
-Lib/bdb.py	69	76	_MonitoringTracer.stop_trace	stop_trace(self)	todo		
-Lib/bdb.py	78	79	_MonitoringTracer.disable_current_event	disable_current_event(self)	todo		
-Lib/bdb.py	81	83	_MonitoringTracer.restart_events	restart_events(self)	todo		
-Lib/bdb.py	85	111	_MonitoringTracer.callback_wrapper	callback_wrapper(self, func, event)	todo		
-Lib/bdb.py	113	118	_MonitoringTracer.call_callback	call_callback(self, frame, code, *args)	todo		
-Lib/bdb.py	120	122	_MonitoringTracer.return_callback	return_callback(self, frame, code, offset, retval)	todo		
-Lib/bdb.py	124	126	_MonitoringTracer.unwind_callback	unwind_callback(self, frame, code, *args)	todo		
-Lib/bdb.py	128	130	_MonitoringTracer.line_callback	line_callback(self, frame, code, *args)	todo		
-Lib/bdb.py	132	140	_MonitoringTracer.jump_callback	jump_callback(self, frame, code, inst_offset, dest_offset)	todo		
-Lib/bdb.py	142	150	_MonitoringTracer.exception_callback	exception_callback(self, frame, code, offset, exc)	todo		
-Lib/bdb.py	152	154	_MonitoringTracer.opcode_callback	opcode_callback(self, frame, code, offset)	todo		
-Lib/bdb.py	156	168	_MonitoringTracer.update_local_events	update_local_events(self, frame=None)	todo		
-Lib/bdb.py	170	177	_MonitoringTracer._get_lineno	_get_lineno(self, code, offset)	todo		
+Lib/bdb.py	40	46	_MonitoringTracer.__init__	__init__(self)	todo		awaiting re-review: bdb-tracer-switch
+Lib/bdb.py	48	67	_MonitoringTracer.start_trace	start_trace(self, tracefunc)	todo		awaiting re-review: bdb-tracer-switch
+Lib/bdb.py	69	76	_MonitoringTracer.stop_trace	stop_trace(self)	todo		awaiting re-review: bdb-tracer-switch
+Lib/bdb.py	78	79	_MonitoringTracer.disable_current_event	disable_current_event(self)	todo		awaiting re-review: bdb-tracer-switch
+Lib/bdb.py	81	83	_MonitoringTracer.restart_events	restart_events(self)	todo		awaiting re-review: bdb-tracer-switch
+Lib/bdb.py	85	111	_MonitoringTracer.callback_wrapper	callback_wrapper(self, func, event)	todo		awaiting re-review: bdb-tracer-events
+Lib/bdb.py	113	118	_MonitoringTracer.call_callback	call_callback(self, frame, code, *args)	todo		awaiting re-review: bdb-tracer-events
+Lib/bdb.py	120	122	_MonitoringTracer.return_callback	return_callback(self, frame, code, offset, retval)	todo		awaiting re-review: bdb-tracer-events
+Lib/bdb.py	124	126	_MonitoringTracer.unwind_callback	unwind_callback(self, frame, code, *args)	todo		awaiting re-review: bdb-tracer-events
+Lib/bdb.py	128	130	_MonitoringTracer.line_callback	line_callback(self, frame, code, *args)	todo		awaiting re-review: bdb-tracer-events
+Lib/bdb.py	132	140	_MonitoringTracer.jump_callback	jump_callback(self, frame, code, inst_offset, dest_offset)	todo		awaiting re-review: bdb-tracer-events
+Lib/bdb.py	142	150	_MonitoringTracer.exception_callback	exception_callback(self, frame, code, offset, exc)	todo		awaiting re-review: bdb-tracer-events
+Lib/bdb.py	152	154	_MonitoringTracer.opcode_callback	opcode_callback(self, frame, code, offset)	todo		awaiting re-review: bdb-tracer-events
+Lib/bdb.py	156	168	_MonitoringTracer.update_local_events	update_local_events(self, frame=None)	todo		awaiting re-review: bdb-tracer-switch
+Lib/bdb.py	170	177	_MonitoringTracer._get_lineno	_get_lineno(self, code, offset)	todo		awaiting re-review: bdb-tracer-events
 Lib/bdb.py	194	213	Bdb.__init__	__init__(self, skip=None, backend='settrace')	modelled	bdb-run	
 Lib/bdb.py	215	230	Bdb.canonic	canonic(self, filename)	modelled	bdb-set-break	
 Lib/bdb.py	232	236	Bdb.start_trace	start_trace(self)	todo		awaiting re-review: bdb-run
@@ -69,21 +69,21 @@ Lib/bdb.py	897	917	Bdb.run	run(self, cmd, globals=None, locals=None)	modelled	bd
 Lib/bdb.py	919	937	Bdb.runeval	runeval(self, expr, globals=None, locals=None)	modelled	bdb-run	
 Lib/bdb.py	939	942	Bdb.runctx	runctx(self, cmd, globals, locals)	modelled	bdb-run	
 Lib/bdb.py	946	961	Bdb.runcall	runcall(self, func, /, *args, **kwds)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	964	966	set_trace	set_trace()	todo		
+Lib/bdb.py	964	966	set_trace	set_trace()	todo		awaiting re-review: bdb-demo
 Lib/bdb.py	996	1014	Breakpoint.__init__	__init__(self, file, line, temporary=False, cond=None, funcname=None)	modelled	bdb-breakpoint	
 Lib/bdb.py	1017	1020	Breakpoint.clearBreakpoints	clearBreakpoints()	modelled	bdb-breakpoint	
 Lib/bdb.py	1022	1034	Breakpoint.deleteMe	deleteMe(self)	modelled	bdb-breakpoint	
 Lib/bdb.py	1036	1038	Breakpoint.enable	enable(self)	modelled	bdb-breakpoint	
 Lib/bdb.py	1040	1042	Breakpoint.disable	disable(self)	modelled	bdb-breakpoint	
-Lib/bdb.py	1044	1052	Breakpoint.bpprint	bpprint(self, out=None)	todo		
+Lib/bdb.py	1044	1052	Breakpoint.bpprint	bpprint(self, out=None)	todo		awaiting re-review: bdb-print
 Lib/bdb.py	1054	1082	Breakpoint.bpformat	bpformat(self)	todo		awaiting re-review: bdb-breakpoint
 Lib/bdb.py	1084	1086	Breakpoint.__str__	__str__(self)	todo		awaiting re-review: bdb-breakpoint
 Lib/bdb.py	1091	1120	checkfuncname	checkfuncname(b, frame)	modelled	bdb-effective	
 Lib/bdb.py	1123	1171	effective	effective(file, line, frame)	modelled	bdb-effective	
-Lib/bdb.py	1177	1180	Tdb.user_call	user_call(self, frame, args)	todo		
-Lib/bdb.py	1181	1187	Tdb.user_line	user_line(self, frame)	todo		
-Lib/bdb.py	1188	1189	Tdb.user_return	user_return(self, frame, retval)	todo		
-Lib/bdb.py	1190	1192	Tdb.user_exception	user_exception(self, frame, exc_stuff)	todo		
-Lib/bdb.py	1194	1197	foo	foo(n)	todo		
-Lib/bdb.py	1199	1201	bar	bar(a)	todo		
-Lib/bdb.py	1203	1205	test	test()	todo		
+Lib/bdb.py	1177	1180	Tdb.user_call	user_call(self, frame, args)	todo		awaiting re-review: bdb-demo
+Lib/bdb.py	1181	1187	Tdb.user_line	user_line(self, frame)	todo		awaiting re-review: bdb-demo
+Lib/bdb.py	1188	1189	Tdb.user_return	user_return(self, frame, retval)	todo		awaiting re-review: bdb-demo
+Lib/bdb.py	1190	1192	Tdb.user_exception	user_exception(self, frame, exc_stuff)	todo		awaiting re-review: bdb-demo
+Lib/bdb.py	1194	1197	foo	foo(n)	todo		awaiting re-review: bdb-demo
+Lib/bdb.py	1199	1201	bar	bar(a)	todo		awaiting re-review: bdb-demo
+Lib/bdb.py	1203	1205	test	test()	todo		awaiting re-review: bdb-demo

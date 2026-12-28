@@ -5,7 +5,10 @@
 A case has frames, files, the scripts of the user methods (which give commands, set breakpoints, or raise) and up to 25 operations. Compared are the answer or exception (type and arguments) of each, and at the end the whole state: Breakpoint.next,
 bplist, bpbynumber, every Breakpoint, all fields of the Bdb, f_trace, f_trace_opcodes and f_trace_lines of the frames, and the calls of the user methods. The Bdb, Breakpoint, linecache, reprlib and fnmatch are the real ones. The frames are objects
 with the attributes that the module reads, so that any chain and any line can be tried; sys.settrace and sys._getframe of the module are replaced for this.
-The tracer of the monitoring backend is replaced by one that logs its calls, and what its start_trace is given; so is what sys.settrace is given. Some ints have 4300, 4301 or 5001 digits. run, runctx, runeval and runcall run a program that follows a script, by the real exec and eval."""
+The tracer of the monitoring backend is replaced by one that logs its calls, and what its start_trace is given; so is what sys.settrace is given. Some ints have 4300, 4301 or 5001 digits. run, runctx, runeval and runcall run a program that follows a script, by the real exec and eval.
+
+A part of the cases uses the real sys.monitoring and sys.settrace. bd.tracer: two _MonitoringTracer objects on real frames and code objects; only threading.current_thread is replaced, and the callbacks are called by the test, with real tracebacks. bd.monitor: random real programs
+run under a tracer, and another tool of sys.monitoring writes down all events; the model is given these and has to say which calls the trace functions get. bd.backend: start_trace and stop_trace of a Bdb. bd.demo: bpprint, Tdb, foo, bar, set_trace of the module, and test() itself under sys.settrace."""
 
 import collections
 import linecache
@@ -15,6 +18,8 @@ import types
 
 import bdb
 import common
+import dis
+import threading
 
 SEEN = collections.Counter()
 MADE = []
@@ -241,6 +246,12 @@ def tooltrace(f):
 
 
 def run_python(case):
+    if case["fn"] == "bd.tracer":
+        return tracer_case(case)
+    if "_py" in case:
+        return case["_py"]
+    if case["fn"] == "bd.demo":
+        return demo_case(case)
     old = bdb.sys, bdb.print if hasattr(bdb, "print") else None, bdb.os.getcwd
     bdb.sys = types.SimpleNamespace(settrace=settrace, _getframe=lambda: types.SimpleNamespace(f_back=CUR[0]), monitoring=old[0].monitoring)
     bdb.print = lambda *a: None
@@ -285,6 +296,631 @@ def run_python(case):
         del bdb.print
 
 
+# ---- the tracer of the monitoring backend, on the real sys.monitoring ----
+MON = sys.monitoring
+EV = {n: getattr(MON.events, n) for n in ["PY_START", "PY_RESUME", "PY_THROW", "LINE", "JUMP", "PY_RETURN", "PY_YIELD", "PY_UNWIND", "RAISE", "STOP_ITERATION", "INSTRUCTION"]}
+
+
+class Fun:
+    """A trace function; every third is false"""
+
+    def __init__(self, i, do):
+        self.i, self.do = i, do
+
+    def __bool__(self):
+        return self.i % 3 != 2
+
+    def __call__(self, frame, event, arg):
+        return self.do(self, frame, event, arg)
+
+
+def quiet(f):
+    """Runs f inside a callback of sys.monitoring, where no event comes: the test can set events without being traced itself."""
+    out = []
+
+    def cb(code, offset):
+        try:
+            out.append(f())
+        except BaseException as e:
+            out.append(e)
+
+    def go():
+        pass
+    MON.use_tool_id(4, "difftest")
+    try:
+        MON.register_callback(4, EV["PY_START"], cb)
+        MON.set_local_events(4, go.__code__, EV["PY_START"])
+        go()
+    finally:
+        MON.free_tool_id(4)
+    if isinstance(out[0], BaseException):
+        raise out[0]
+    return out[0]
+
+
+def names(bits):
+    return [n for n, e in EV.items() if bits & e]
+
+
+SOURCE = """def f(self, go):
+    v = None
+    x = [1,
+  2]
+    while True:
+        c = go(sys._getframe(), v)
+        if c is None: break
+        try:
+            v = None, c[0](*c[1])
+        except Exception as e:
+            v = e, None%s
+"""
+
+
+def nested(case, work):
+    """Real frames, one calling the next, that run the codes of the case. The generator work(frames, codes) gives what the innermost is to call itself."""
+    n, frames, codes = len(case["frames"]), [], []
+    for k in range(case["codes"]):
+        space = {"sys": sys}
+        exec(compile(SOURCE % ("\n    x = 3" * k), "<code%d>" % k, "exec"), space)
+        codes.append(space["f"])
+
+    def go(frame, v):
+        frames.insert(0, frame)
+        i = n - 1 - len(frames)
+        codes[case["frames"][i][3]](case["who"](case["frames"][i][4]), go if i else last)
+
+    def last(frame, v):
+        if len(frames) < n:
+            frames.insert(0, frame)
+            gen.append(work(frames, [c.__code__ for c in codes]))
+        try:
+            return gen[0].send(v)
+        except StopIteration:
+            return None
+    gen = []
+    codes[case["frames"][-1][3]](case["who"](case["frames"][-1][4]), go if n > 1 else last)
+
+
+def tracer_case(case):
+    tr = [bdb._MonitoringTracer(), bdb._MonitoringTracer()]
+    case["who"] = lambda i: None if i is None else tr[i]
+    log, out, restarts, thread, now = [], [], [], [0], [None]
+    old = bdb.threading, MON.restart_events
+
+    def work(frames, codes):
+        excs = {}
+
+        def do(fun, frame, event, arg):
+            muts, res = case["script"][len(log) % len(case["script"])]
+            log.append([fun.i, frames.index(frame), event, arg if arg is None else ["exc", next(i for i, e in excs.items() if e is arg[1])] if event == "exception" else ["val", arg]])
+            assert event != "exception" or (arg[0] is type(arg[1]) and arg[2] is arg[1].__traceback__)
+            for m in muts:
+                mut(tr[now[0]], m)
+            if res == "raise":
+                raise ValueError("boom")
+            return fun_of(res)
+        fun_of = lambda i: None if i is None else Fun(i, do)
+
+        def mut(t, m):
+            if m[0] == "trace":
+                frames[m[1]].f_trace = fun_of(m[2])
+            elif m[0] in ("lines", "ops"):
+                setattr(frames[m[1]], "f_trace_" + {"lines": "lines", "ops": "opcodes"}[m[0]], m[2])
+            elif m[0] == "disable":
+                t.disable_current_event()
+            elif m[0] == "stop":
+                t.stop_trace()
+            elif m[0] == "restart":
+                t.restart_events()
+            elif m[0] == "start":
+                try:
+                    t.start_trace(fun_of(m[1]))
+                except ValueError:
+                    pass
+            elif MON.get_tool(0) is not None:
+                MON.free_tool_id(0)
+
+        def op(o):
+            t = tr[o[1]]
+            now[0] = o[1]
+            if o[0] == "start":
+                thread[0] = o[3]
+                t.start_trace(fun_of(o[2]))
+            elif o[0] == "init":
+                t.__init__()
+            elif o[0] == "update":
+                t.update_local_events(frames[o[2]])
+            elif o[0] == "take":
+                if MON.get_tool(0) is None:
+                    MON.use_tool_id(0, "other")
+            elif o[0] == "local":
+                if MON.get_tool(0) is not None:
+                    MON.set_local_events(0, codes[o[2]], EV["LINE"])
+            elif o[0] == "set":
+                f = frames[o[2]]
+                f.f_trace, f.f_trace_lines, f.f_trace_opcodes = fun_of(o[3]), o[4], o[5]
+            elif o[0] == "lineno":
+                return t._get_lineno(codes[o[4]], o[3])
+            elif o[0] == "fire":
+                thread[0], ev, a = o[3], EV[o[2]], o[4]
+                func = t.callback_wrapper(getattr(t, t.EVENT_CALLBACK_MAP[ev] + "_callback"), ev)
+                args = [0]
+                if a and a[0] == "val":
+                    args = [0, a[1]]
+                elif a and a[0] == "jump":
+                    args = a[1:3]
+                elif a:
+                    e = excs[len(excs)] = ValueError("e")
+                    assert len(excs) - 1 == a[1]
+                    if a[2] is not None:
+                        tb = None
+                        for i in reversed(a[2]):
+                            tb = types.TracebackType(tb, frames[i], 0, 1)
+                        e.__traceback__ = tb
+                    args = [0, e]
+                elif o[2] == "LINE":
+                    args = [1]
+                return func, [frames[0].f_code, *args]
+            else:
+                mut(t, o)
+
+        def look():
+            tool, cbs = MON.get_tool(0), []
+            for c in codes:  # get_local_events gives the events of before a clear_tool_id until the code runs again (Python/instrumentation.c:1723-1732), or another tool sets events
+                MON.set_local_events(4, c, EV["LINE"])
+                MON.set_local_events(4, c, 0)
+            for e in EV.values():
+                f = None
+                if tool is not None:
+                    f = MON.register_callback(0, e, None)
+                    MON.register_callback(0, e, f)
+                cbs.append(None if f is None else tr.index(f.__wrapped__.__self__))
+                assert f is None or f.__wrapped__.__name__ == bdb._MonitoringTracer.EVENT_CALLBACK_MAP[e] + "_callback"
+            num_of = lambda f: None if f is None else f.i
+            return [tool, cbs, names(MON.get_events(0)) if tool else [], [names(MON.get_local_events(0, c)) if tool else [] for c in codes], len(restarts), [[num_of(f.f_trace), f.f_trace_lines, f.f_trace_opcodes] for f in frames],
+                    [[num_of(t._tracefunc), t._disable_current_event, t._tracing_thread, t._enabled] for t in tr]]
+        try:
+            for i, (t, l, p, _, _) in enumerate(case["frames"]):
+                op(["set", 0, i, t, l, p])
+            for o in case["ops"]:
+                try:
+                    r = op(o)
+                    if o[0] == "fire":
+                        e, r = yield r
+                        if e:
+                            raise e
+                        r = "DISABLE" if r is MON.DISABLE else r
+                except Exception as e:
+                    SEEN["tracer " + type(e).__name__] += 1
+                    r = ["exc", type(e).__name__, list(e.args)]
+                if o[0] == "fire":
+                    SEEN["fired"] += 1
+                out.append([r, look()])
+        finally:
+            for f in frames:
+                f.f_trace = None
+    bdb.threading = types.SimpleNamespace(current_thread=lambda: thread[0])
+    MON.restart_events = lambda: (restarts.append(1), old[1]())
+    try:
+        quiet(lambda: nested(case, work))
+    finally:
+        bdb.threading, MON.restart_events = old
+        if MON.get_tool(0) is not None:
+            MON.free_tool_id(0)
+        del case["who"]
+    return {"ok": [out, log]}
+
+
+
+def gen_tracer(rng):
+    n, codes = rng.randrange(1, 5), rng.randrange(1, 4)
+    b = lambda p=.5: rng.random() < p
+    fun = lambda: rng.choice([None, 0, 1, 2, 3, 4])
+    frames = [[fun(), b(.8), b(.3), rng.randrange(codes), rng.choice([None, None, None, 0, 1])] for _ in range(n)]
+
+    def mut():
+        return rng.choice([["trace", rng.randrange(n), fun()], ["lines", rng.randrange(n), b()], ["ops", rng.randrange(n), b()], ["disable"], ["disable"], ["stop"], ["restart"], ["start", rng.randrange(5)], ["free"]])
+    script = [[[mut() for _ in range(rng.choice([0, 0, 0, 1, 1, 2]))], "raise" if b(.12) else fun()] for _ in range(6)]
+    ops, excs = [], 0
+    for _ in range(rng.randrange(1, 14)):
+        who, k = rng.choice([0, 0, 0, 1]), rng.random()
+        if k < .2 or not ops and b(.8):
+            ops.append(["start", who, rng.randrange(5), rng.choice([1, 1, 1, 2])])
+        elif k < .7:
+            ev = rng.choice(list(EV))
+            arg = None
+            if ev in ("PY_RETURN", "PY_YIELD"):
+                arg = ["val", rng.randrange(9)]
+            elif ev == "JUMP":
+                arg = ["jump", rng.randrange(0, 60, 2), rng.randrange(0, 60, 2), None]
+                if b(.6):
+                    arg[2] = max(0, arg[1] - rng.choice([0, 2, 4, 10]))
+            elif ev in ("RAISE", "STOP_ITERATION"):
+                arg = ["exc", excs, rng.choice([None, [rng.randrange(n) for _ in range(rng.randrange(1, 4))]])]
+                excs += 1
+            ops.append(["fire", who, ev, rng.choice([1, 1, 1, 1, 2]), arg])
+        else:
+            ops.append(rng.choice([["init", who], ["stop", who], ["stop", who], ["disable", who], ["disable", who], ["restart", who], ["update", who, rng.randrange(n)], ["take", who], ["take", who], ["free", who], ["local", who, rng.randrange(codes)], ["local", who, rng.randrange(codes)],
+                                   ["set", who, rng.randrange(n), fun(), b(.8), b(.3)], ["lineno", who, None, rng.randrange(-2, 70), rng.randrange(codes)]]))
+    case = {"mod": "textlibs", "fn": "bd.tracer", "frames": frames, "codes": codes, "script": script, "ops": ops}
+    starts = []
+    for k in range(codes):  # what dis gives for each code object, for _get_lineno
+        space = {}
+        exec(compile(SOURCE % ("\n    x = 3" * k), "<code%d>" % k, "exec"), space)
+        starts.append([list(x) for x in dis.findlinestarts(space["f"].__code__)])
+    for o in ops:
+        if o[0] == "lineno":
+            o[2] = starts[o[4]]
+        elif o[0] == "fire" and o[2] == "JUMP":
+            o[4][3] = starts[frames[0][3]]
+    return case
+
+
+PROGRAMS = """
+def f0(n):
+    s = 0
+    for i in range(n):
+        s += i
+    return s
+
+def f1(n):
+    while n: n -= 1
+    return n
+
+def f2(n):
+    for i in range(n):
+        yield i
+        if i == 2:
+            return
+
+def f3(n):
+    t = 0
+    for x in f2(n):
+        t += x
+    return [y for y in f2(n)]
+
+def f4(n):
+    try:
+        f5(n)
+    except ValueError:
+        return f0(n)
+    finally:
+        n = 0
+
+def f5(n):
+    if n > 1:
+        raise ValueError(n)
+    return f5(n + 1)
+
+def f6(n):
+    g = f2(5)
+    next(g)
+    try:
+        g.throw(KeyError)
+    except KeyError:
+        g.close()
+    return sum(x for x in range(n))
+
+def f7(n):
+    return n if n < 1 else f7(n - 1)
+"""
+
+
+def gen_monitor(rng):
+    """A real program under the real tracer; another tool of sys.monitoring writes down all events, for the model"""
+    space = {}
+    exec(compile(PROGRAMS, "<programs>", "exec"), space)
+    codes, frames, raw, log, vals, excs = [], [], [], [], [], []
+    for k in range(8):
+        codes.append(space["f%d" % k].__code__)
+    codes += [c for k in codes for c in k.co_consts if isinstance(c, types.CodeType)]
+    answers = [[rng.choice([None, 1, 1, 3, 2]), rng.random() < .9, rng.random() < .2] for _ in codes]
+    disable = [i for i in range(60) if rng.random() < rng.choice([0, .1, .5])]
+    ix = lambda l, x: next((i for i, y in enumerate(l) if y is x), None)
+
+    def number(l, x):
+        i = ix(l, x)
+        if i is None:
+            i = len(l)
+            l.append(x)
+        return i
+
+    def do(fun, frame, event, arg):
+        k = ix(codes, frame.f_code)
+        if k is None:
+            return None
+        if len(log) in disable:
+            t.disable_current_event()
+        log.append([fun.i, number(frames, frame), event, None if arg is None and event != "return" else ["exc", number(excs, arg[1])] if event == "exception" else ("ret", arg)])
+        a = answers[k]
+        if a[0] is not None and event == "call":
+            frame.f_trace_lines, frame.f_trace_opcodes = a[1:]
+        return None if a[0] is None else Fun(a[0], do)
+
+    def recorder(name):
+        def cb(code, *args):
+            if ix(codes, code) is None:
+                return
+            f = sys._getframe(1)
+            chain, off = [], f.f_lasti
+            while f:
+                if ix(codes, f.f_code) is not None:
+                    chain.append([number(frames, f), ix(codes, f.f_code)])
+                f = f.f_back
+            arg = None
+            if name in ("PY_RETURN", "PY_YIELD"):
+                arg = ["val", repr(args[1])]
+            elif name == "JUMP":
+                arg = ["jump", args[0], args[1], [list(x) for x in dis.findlinestarts(code)]]
+                off = args[0]
+            elif name in ("RAISE", "STOP_ITERATION"):
+                arg = ["exc", number(excs, args[1]), None if args[1].__traceback__ is None else []]
+            raw.append([name, chain, off, arg])
+        return cb
+    t = bdb._MonitoringTracer()
+    MON.use_tool_id(5, "recorder")
+    MON.use_tool_id(3, "first")
+    try:
+        for c in codes:  # a second tool that comes later makes the first lose its INSTRUCTION events (gh-157900), so there are two from the start
+            MON.set_local_events(3, c, EV["PY_RETURN"])
+        bits = 0
+        for n, e in EV.items():
+            MON.register_callback(5, e, recorder(n))
+            bits |= e
+        for c in codes:
+            MON.set_local_events(5, c, bits & ~bdb._MonitoringTracer.GLOBAL_EVENTS)
+        prog = [(space["f%d" % rng.randrange(8)], rng.randrange(5)) for _ in range(rng.randrange(1, 4))]
+        MON.set_events(5, bdb._MonitoringTracer.GLOBAL_EVENTS)
+        t.start_trace(Fun(0, do))
+        for f, n in prog:
+            try:
+                r = f(n)
+                if isinstance(r, types.GeneratorType):
+                    list(r)
+            except ValueError:
+                pass
+        t.stop_trace()
+    finally:
+        MON.free_tool_id(5)
+        MON.free_tool_id(3)
+        if MON.get_tool(0) is not None:
+            MON.free_tool_id(0)
+    for e in raw:
+        if e[3] and e[3][0] == "val":
+            e[3][1] = vals.index(e[3][1]) if e[3][1] in vals else vals.append(e[3][1]) or len(vals) - 1
+    out = [[a, b, c, d if type(d) is not tuple else None if d[1] is None else ["val", vals.index(repr(d[1]))]] for a, b, c, d in log]
+    # A returned None and an unwind look the same to the trace function: the model writes null for both
+    SEEN["real events"] += len(raw)
+    SEEN["real calls"] += len(log)
+    return {"mod": "textlibs", "fn": "bd.monitor", "raw": raw, "answers": answers, "disable": disable, "_py": {"ok": out}, "none": vals.index("None") if "None" in vals else None}
+
+
+def gen_backend(rng):
+    """start_trace and stop_trace of a Bdb with the real sys.settrace and sys.monitoring"""
+    mon = rng.random() < .5
+    b = bdb.Bdb(backend="monitoring" if mon else "settrace")
+    b.reset()
+    out = []
+
+    def look():
+        t = b.monitoring_tracer
+        g = sys.gettrace()
+        m = t and t._enabled and MON.get_tool(0) == "bdbtracer" and MON.get_events(0) == t.GLOBAL_EVENTS and t._tracefunc
+        out.append([g and ("trace_dispatch" if g == b.trace_dispatch else "other"), m and ("trace_dispatch" if m == b.trace_dispatch else "other") or None])
+    b.start_trace()
+    look()
+    b.stop_trace()
+    look()
+    SEEN["real backends"] += 1
+    return {"mod": "textlibs", "fn": "bd.backend", "mon": mon, "_py": {"ok": out}}
+
+
+# ---- bpprint, Tdb, foo, bar, test and set_trace of the module ----
+class File:
+    """A file, 1 or 2, that logs each write; the script says what the write does to sys.stdout, or that it raises."""
+
+    def __init__(self, i, log, script):
+        self.i, self.log, self.script = i, log, script
+
+    def write(self, text):
+        a = self.script[len(self.log) % len(self.script)] if self.script else ""
+        self.log.append([self.i, text])
+        if a == "raise":
+            raise OSError("full")
+        if a:
+            stdout(a, self.log, self.script)
+
+
+def stdout(a, log, script):
+    if a == "lost":
+        if hasattr(sys, "stdout"):
+            del sys.stdout
+    else:
+        sys.stdout = None if a == "none" else File(2 if a == "other" else 1, log, script)
+
+
+class NoText:
+    def __str__(self):
+        raise KeyError("str")
+
+    def __mul__(self, n):
+        return self
+
+
+def value(v):
+    return {"int": lambda: unnum(v[1]), "text": lambda: v[1], "none": lambda: None, "bad": NoText}[v[0]]()
+
+
+def unnum(x):
+    return int(x, 16) if type(x) is str else x
+
+
+def demo_case(case):
+    old, cwd, log = sys.stdout, bdb.os.getcwd, []
+
+    def go(f):
+        stdout(case["std"], log, case["script"])
+        try:
+            r = f()
+        except Exception as e:
+            SEEN["demo " + type(e).__name__] += 1
+            r = ["exc", type(e).__name__, list(e.args)]
+        now = "lost" if not hasattr(sys, "stdout") else "none" if sys.stdout is None else "file" if sys.stdout.i == 1 else "other"
+        sys.stdout = old
+        return [r, log, now]
+    try:
+        if case["op"] == "bpprint":
+            bdb.Breakpoint.clearBreakpoints()
+            f, l, t, c, fu, en, ig, hi, nu = case["bp"]
+            b = bdb.Breakpoint(f, unnum(l), t, c, fu)
+            b.enabled, b.ignore, b.hits, b.number = en, unnum(ig), unnum(hi), unnum(nu)
+            o = case["out"]
+            return {"ok": go((lambda: b.bpprint()) if o is None else lambda: b.bpprint(File(o, log, case["script"])))}
+        if case["op"] == "foo":
+            return {"ok": go(lambda: bdb.foo(value(case["arg"])))}
+        if case["op"] == "bar":
+            return {"ok": go(lambda: str(bdb.bar(value(case["arg"]))))}
+        if case["op"] == "tdb":
+            linecache.clearcache()
+            for f, l in case["files"]:
+                linecache.cache[f] = (0, None, l, f)
+            bdb.os.getcwd = lambda: case["cwd"]
+            t = bdb.Tdb()
+            t.reset()
+            t.quitting, t.breaks = True, {"/q": [1]} if case["breaks"] else {}
+            frame = types.SimpleNamespace(f_code=types.SimpleNamespace(co_name=case["name"], co_filename=case["file"]), f_lineno=unnum(case["line"]), f_globals={})
+            m = case["meth"]
+            args = {"call": (frame, value(case["arg"])), "line": (frame,), "return": (frame, value(case["arg"])), "exception": (frame, value(case["arg"]))}[m]
+            before = sys.gettrace()
+            sys.settrace(Fun(0, lambda *a: None))
+            try:
+                r = go(lambda: getattr(t, "user_" + m)(*args))
+                on = sys.gettrace()
+            finally:
+                sys.settrace(before)
+            return {"ok": r + [[t.quitting, t.stoplineno, on and "trace_dispatch", [[a, b] for a, b in t.fncache.items()]]]}
+        return set_trace_case(case)
+    finally:
+        sys.stdout, bdb.os.getcwd = old, cwd
+
+
+def set_trace_case(case):
+    """The module's set_trace, called in real frames"""
+    bdb.Breakpoint.clearBreakpoints()
+    for f, l in case["bps"]:
+        bdb.Breakpoint(f, l)
+    given, chain, n = [], [], case["depth"]
+
+    def go(i):
+        f = sys._getframe()
+        t, f.f_trace_lines, f.f_trace_opcodes = case["frames"][1 + i]
+        if t:
+            f.f_trace = lambda *a: None
+        chain.insert(0, f)
+        if i:
+            go(i - 1)
+        else:
+            f = f.f_back
+            while f:
+                if f not in chain:
+                    chain.append(f)
+                f = f.f_back
+            bdb.set_trace()
+    old = bdb.sys
+    bdb.sys = types.SimpleNamespace(settrace=given.append, _getframe=sys._getframe, monitoring=MON)
+    try:
+        go(n - 1)
+    finally:
+        bdb.sys = old
+    d = given[-1].__self__
+    frames = [next(iter(d.frame_trace_lines_opcodes))] + chain  # the first is the frame of set_trace
+    ix = lambda f: None if f is None else next(i for i, x in enumerate(frames) if x is f)
+    out = [None, [[f, list(l)] for f, l in d.breaks.items()], [ix(d.botframe), ix(d.stopframe), ix(d.returnframe), d.stoplineno, d.quitting, ix(d.cmdframe), d.cmdlineno, d.trace_opcodes, ix(d.enterframe), given[-1].__name__],
+           [[f.f_trace is not None, f.f_trace_lines, f.f_trace_opcodes] for f in frames], [[ix(f), l, o] for f, (l, o) in d.frame_trace_lines_opcodes.items()]]
+    assert frames[0].f_code is bdb.set_trace.__code__ and given[0] is None and len(given) == 2
+    for f in chain:
+        f.f_trace, f.f_trace_lines, f.f_trace_opcodes = None, True, False
+    case["frames"] += [[False, True, False]] * (len(frames) - len(case["frames"]))
+    bdb.Breakpoint.clearBreakpoints()
+    return {"ok": out}
+
+
+def gen_demo(rng):
+    b = lambda p=.5: rng.random() < p
+    op = rng.choice(["bpprint", "bpprint", "foo", "bar", "tdb", "tdb", "tdb", "set_trace"])
+    case = {"mod": "textlibs", "fn": "bd.demo", "op": op, "std": rng.choice(["file", "file", "file", "file", "file", "none", "lost", "other"]), "script": rng.choice([[], [], [], [rng.choice(["", "", "", "raise", "none", "lost", "other"]) for _ in range(rng.randrange(1, 14))]])}
+    ints = lambda: rng.choice([0, 1, 10, -3, rng.randrange(10**6), num(rng.choice(HUGE)), num(10**4299), num(10**400), num(1 - 10**4299)])
+    if op == "bpprint":
+        small = lambda: num(rng.choice(HUGE)) if b(.04) else rng.choice([0, 1, 2, 3, 12345])
+        case |= {"out": rng.choice([None, None, 1, 2, 7]), "bp": [rng.choice(NAMES), small(), b(), rng.choice([None, "", "x > 1"]), rng.choice([None, "f"]), b(), small(), 0 if b() else abs_num(small()), abs_num(small())]}
+    elif op in ("foo", "bar"):
+        k = rng.random()
+        case["arg"] = ["none"] if k < .1 else ["bad"] if k < .2 else ["text", rng.choice(["", "ab", "x\n"])] if k < .35 else ["int", ints()]
+    elif op == "tdb":
+        f = [n for n in NAMES if n[0] == "/" and "//" not in n]
+        case |= {"meth": rng.choice(["call", "line", "line", "return", "exception"]), "name": rng.choice(["f", "", "<module>"]), "file": rng.choice(NAMES), "line": rng.choice([0, 1, 2, 3, 9, -1, num(rng.choice(HUGE))]), "cwd": rng.choice(["/", "/d", "/d/e"]),
+                 "files": [[x, [rng.choice(["x = 1\n", "  y\t\n", "\n", " z", "\u3000w\x1f\n"]) for _ in range(rng.randrange(4))]] for x in {rng.choice(f), "/d/b.py"}], "breaks": b(), "arg": rng.choice([["none"], ["bad"], ["text", "(1, 2)"], ["int", ints()]])}
+        case["files"].sort()
+    else:
+        case["depth"] = n = rng.randrange(1, 5)
+        case |= {"bps": [[rng.choice(NAMES), rng.randrange(1, 5)] for _ in range(rng.randrange(5))], "frames": [[False, True, False]] + [[b(.3), b(.7), b(.3)] for _ in range(n)]}
+        case["_py"] = set_trace_case(case)  # this adds the frames of the test itself to the case
+    return case
+
+
+def abs_num(x):
+    return x.replace("-", "+") if type(x) is str else x
+
+
+def gen_test(rng):
+    """test() of the module, with the real sys.settrace. What trace_dispatch is given is kept, and what the program prints between."""
+    import io
+    out, events, frames = io.StringIO(), [], []
+    at = [0]
+    orig, old = bdb.Bdb.trace_dispatch, sys.stdout
+
+    def text():
+        t = out.getvalue()[at[0]:]
+        if t:
+            events.append(["text", [], frame_of(None), t])
+
+    def frame_of(f):
+        if f is None:
+            return [None, 0, "", "", 0, False, [], None, False, False, True]
+        c = f.f_code
+        return [None, f.f_lineno, c.co_filename, c.co_name, c.co_firstlineno, bool(c.co_flags & 0x2a0), [], f.f_globals.get("__name__"), False, False, True]
+
+    def dispatch(self, frame, event, arg):
+        if self.quitting:
+            return orig(self, frame, event, arg)
+        text()
+        chain, f = [], frame
+        while f:
+            chain.append(f)
+            f = f.f_back
+        for f in reversed(chain):
+            if not any(f is x for x in frames):
+                frames.append(f)
+        events.append([event, [next(i for i, x in enumerate(frames) if x is f) for f in chain], frame_of(frame), str(arg)])
+        try:
+            return orig(self, frame, event, arg)
+        finally:
+            at[0] = len(out.getvalue())
+    bdb.Breakpoint.clearBreakpoints()
+    bdb.Tdb.trace_dispatch = dispatch
+    sys.stdout = out
+    try:
+        r = bdb.test()
+    finally:
+        sys.stdout = old
+        del bdb.Tdb.trace_dispatch
+    t = sys.gettrace()
+    text()
+    SEEN["real test()"] += 1
+    used = sorted({e[2][2] for e in events if e[2][2] and e[2][2][0] != "<"})
+    return {"mod": "textlibs", "fn": "bd.demo", "op": "test", "events": events, "files": [[f, linecache.getlines(f)] for f in used], "cwd": bdb.os.getcwd(), "_py": {"ok": [r, out.getvalue(), t]}}
+
+
 def gen_op(rng, nf, inner):
     f, l, n = rng.choice(NAMES[:5] * 3 + NAMES), rng.randrange(-1, 8), rng.randrange(nf)
     if rng.random() < .6:
@@ -319,6 +955,17 @@ def gen_op(rng, nf, inner):
 
 
 def gen_case(rng):
+    k = rng.random()
+    if k < .2:
+        return gen_tracer(rng)
+    if k < .25:
+        return gen_monitor(rng)
+    if k < .26:
+        return gen_backend(rng)
+    if k < .4:
+        return gen_demo(rng)
+    if k < .401:
+        return gen_test(rng)
     nf = rng.randrange(1, 6)
     frames = []
     for i in range(nf):
