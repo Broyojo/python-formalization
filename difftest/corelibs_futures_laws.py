@@ -81,8 +81,41 @@ def law_future_condition(rng):
     law_future(rng, True)
 
 
+def law_callbacks(rng):
+    """futures-callback-law, which is open: each callback is called once, whenever it is added, and only when the future is done"""
+    s, added, called = Sched(rng), [], []
+    with world(s), mock.patch.object(threading, "RLock", lambda: threading._RLock()):
+        f = watched(_base.Future, s, ("_state", "_result", "_exception", "_done_callbacks"))()
+
+        def callback(i, bad):
+            def g(x):
+                assert x is f and outcome(f) is not None and i not in called, (i, called)
+                called.append(i)
+                s.pause()
+                if bad:
+                    raise bad
+            return g
+
+        def body(t):
+            for k in range(rng.randint(1, 4)):
+                c = rng.choice(["add", "add", "add", "set_result", "set_exception", "cancel", "set_running_or_notify_cancel"])
+                a = {"set_result": (1,), "set_exception": (ERRORS[0],)}.get(c, ())
+                if c == "add":
+                    assert f.add_done_callback(callback((t, k), rng.choice([None, None, ValueError(), _base.CancelledError()]))) is None
+                    added.append((t, k))
+                    continue
+                try:
+                    getattr(f, c)(*a)
+                except (_base.InvalidStateError, RuntimeError):
+                    pass
+        for t in range(rng.randint(1, 5)):
+            s.spawn(lambda t=t: body(t))
+        assert not s.run(lambda: None)
+    assert sorted(called) == (sorted(added) if outcome(f) is not None else []), (added, called)
+
+
 logging.getLogger("concurrent.futures").disabled = True
-LAWS = {"futures-future-law": (law_future, 1), "futures-future-condition": (law_future_condition, 1)}
+LAWS = {"futures-future-law": (law_future, 1), "futures-future-condition": (law_future_condition, 1), "futures-callback-unproved": (law_callbacks, 1)}
 if __name__ == "__main__":
     import lawtest
     lawtest.main(LAWS)
