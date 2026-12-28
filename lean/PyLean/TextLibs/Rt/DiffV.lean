@@ -4,6 +4,7 @@ import PyLean.TextLibs.Rt.LogWrong
 import PyLean.TextLibs.Rt.WeakWrong
 import PyLean.TextLibs.Rt.FrameWrong
 import PyLean.TextLibs.Rt.SameWrong
+import PyLean.TextLibs.Rt.PathWrong
 
 /-! `rtv.*` difftest cases, see difftest/textlibs_values_v.py: a body is run in the world of `Val.lean` on the values and objects of the case. -/
 
@@ -73,6 +74,9 @@ def bodies (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   | "rtv.emit", [k, t] => some (byClass do ctxEmit (Fr.w1 (fun _ _ => []) fun _ _ => []) 99 (Fr.putO 1) k t x.head?; return .none)
   | "rtv.docmp", [p, q] => some (byClass (Fc.doCmp (Fr.d1 (diskOf x) 0) 99999 p q))
   | "rtv.cmp", p :: q :: sh => some (byClass (Fc.cmp (Fr.d2 (diskOf x) 0 99999) p q sh.head?))
+  | "rtv.suffixes", [k] => some (Pl.suffixes (u1 id) k)
+  | "rtv.pattern", [k, t] => some (Pl.parsePattern (u1 id) (k, t))
+  | "rtv.uri", [k] => some (Pl.pureAsUri (u2 fun _ => match x with | [.byt b] => b | _ => []) k)
   | _, _ => none
 /-- `rtw.*`: the WeakSets of the case, the one on the left, and the other operand; the items from 100 on have no weak reference. -/
 def weakOp (fn : String) : Option Wk.FO :=

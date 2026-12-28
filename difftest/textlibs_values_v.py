@@ -16,11 +16,13 @@ import logging.config
 import logging.handlers
 import optparse
 import os
+import pathlib
 import shutil
 import sys
 import tempfile
 import traceback
 import types
+import warnings
 import weakref
 
 import common
@@ -406,6 +408,33 @@ def files(rng, go, more=False):
     return case([p, q, *sh], lambda: go(p, q, *sh), [(0, "[]", ints(c))], [(0, "[]", lambda: ints(c))], x=x, only_class=True)
 
 
+# pathlib
+
+
+def suffixes(rng):
+    p = pathlib.PurePosixPath("".join(rng.choice([".", ".", "..", "a", "tar", "gz", " ", "\u00e9", "/"]) for _ in range(rng.randrange(8))))
+    return case([K(0)], lambda: p.suffixes, [(0, "name", p.name)])
+
+
+def pattern(rng):
+    t = "".join(rng.choice(["/", "/", "//", ".", ".", "..", "*", "**", "a", "b.py", "\u00e9", "'", "[!x]"]) for _ in range(rng.randrange(7)))
+    c = pathlib.PurePosixPath
+    return case([K(0), t], lambda: c._parse_pattern(t), [(0, "parser", K(0)), (0, "sep", "/"), (0, "altsep", None)])
+
+
+def uri(rng):
+    one = lambda: "".join(rng.choice(["/", "/", "a", "Z9", "_.-~", " ", "%", "%41", "?", "#", "\u00e9", "\u20ac", "\U0001f600", "\udcff", "\x7f", "\n", ":", ".", "..", "+", "@"]) for _ in range(rng.randrange(8)))
+    raw = [rng.choice(["", "/", "//", "/", "///"]) + one() for _ in range(rng.choice([1, 1, 1, 2, 3]))]
+    p = pathlib.PurePosixPath(*raw)
+
+    def go():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return pathlib.PurePath.as_uri(p)
+
+    return case([K(0)], go, [(0, "parser", Name("posixpath")), (0, "_raw_paths", list(p._raw_paths)), (0, "drive", p.drive), (0, "str", str(p))], x=[os.fsencode(str(p))])
+
+
 # _weakrefset
 
 
@@ -467,7 +496,8 @@ def weak(rng, op):
 
 
 GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption, "internal": internal, "percent": percent, "ident": ident, "priority": priority, "buffer": buffer, "excinfo": excinfo, "basename": basename, "destinsrc": destinsrc,
-       "typestr": typestr, "position": position, "lines": lambda r: frame(r, lambda s: s._set_lines()), "line": lambda r: frame(r, lambda s: s.line), "emit": emit, "docmp": lambda r: files(r, filecmp._do_cmp), "cmp": lambda r: files(r, filecmp.cmp, True)}
+       "typestr": typestr, "position": position, "lines": lambda r: frame(r, lambda s: s._set_lines()), "line": lambda r: frame(r, lambda s: s.line), "emit": emit, "docmp": lambda r: files(r, filecmp._do_cmp), "cmp": lambda r: files(r, filecmp.cmp, True),
+       "suffixes": suffixes, "pattern": pattern, "uri": uri}
 
 
 def gen_case(rng):
