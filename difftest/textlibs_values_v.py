@@ -18,6 +18,7 @@ import operator
 import optparse
 import os
 import pathlib
+import pickle
 import shutil
 import sys
 import tempfile
@@ -322,6 +323,46 @@ def fmt(rng):
     return case([K(0), K(1)], lambda: f.format(r), [(0, "datefmt", f.datefmt), (1, "exc_info", info), (1, "exc_text", e), (1, "stack_info", st)], see, x=x)
 
 
+HANDLER = logging.handlers.SocketHandler("localhost", None)
+
+
+def pickled(rng):
+    """No connection is made: only `makePickle` is called."""
+    r = logging.LogRecord("n", 10, "p", 1, text(rng, 5) + rng.choice(["", "%s", "x" * rng.choice([1, 250, 70000])]), None, rng.choice([None, None, (None, None, None), (), False]))
+    if "%s" in r.msg and r.msg.count("%") == 1 and rng.random() < 0.7:
+        r.args = rng.choice([("a",), (5,), (None,)])
+    if rng.random() < 0.5:
+        try:
+            raise Odd("x")
+        except Odd:
+            r.exc_info = sys.exc_info()
+    r.created = r.msecs = r.relativeCreated = 0  # floats are not in the world of values
+    for a in ("message", "extra", "exc_text"):
+        if rng.random() < 0.3:
+            setattr(r, a, rng.choice(["old", "", 3, [1, None]]) if a != "exc_text" else "old")
+    if rng.random() < 0.1:
+        del r.stack_info
+        r.stack_info = None
+
+    def items():
+        return {k: (((1,) if v else v) if k == "exc_info" else v) for k, v in r.__dict__.items()}
+
+    before = items()
+    ids = {}
+    msg = r.getMessage()
+    if r.exc_info:
+        g = logging.makeLogRecord(r.__dict__)
+        HANDLER.format(g)
+        g.exc_info = (1,)
+        after = {k: v for k, v in g.__dict__.items()}
+        # makeLogRecord sets the attributes in the order of a new record: those of r come first, as in r
+        after = {k: after[k] for k in [*r.__dict__, *(k for k in after if k not in r.__dict__)]}
+    else:
+        after = {}
+    raw = HANDLER.makePickle(r)
+    return case([K(0), K(1)], lambda: raw, [(1, "exc_info", before["exc_info"]), (1, "__dict__", before)], [(1, "__dict__", items)], ids, x=[raw[4:], pickle.loads(raw[4:]), msg, after])
+
+
 def some_path(rng):
     return "".join(rng.choice(["/", "/", "//", "a", "bc", "b", ".", "..", "é", " "]) for _ in range(rng.randrange(8)))
 
@@ -522,7 +563,7 @@ def weak(rng, op):
 
 GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption, "internal": internal, "percent": percent, "ident": ident, "priority": priority, "buffer": buffer, "excinfo": excinfo, "basename": basename, "destinsrc": destinsrc,
        "typestr": typestr, "position": position, "lines": lambda r: frame(r, lambda s: s._set_lines()), "line": lambda r: frame(r, lambda s: s.line), "emit": emit, "docmp": lambda r: files(r, filecmp._do_cmp), "cmp": lambda r: files(r, filecmp.cmp, True),
-       "format": fmt, "suffixes": suffixes, "pattern": pattern, "uri": uri}
+       "format": fmt, "pickle": pickled, "suffixes": suffixes, "pattern": pattern, "uri": uri}
 
 
 ADDR = {"add": operator.add, "sub": operator.sub, "iadd": operator.iadd, "isub": operator.isub}

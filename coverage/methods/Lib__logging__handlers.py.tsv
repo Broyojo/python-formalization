@@ -19,7 +19,7 @@ Lib/logging/handlers.py	565	588	SocketHandler.__init__	__init__(self, host, port
 Lib/logging/handlers.py	590	605	SocketHandler.makeSocket	makeSocket(self, timeout=1)	modelled	lh-socket	
 Lib/logging/handlers.py	607	633	SocketHandler.createSocket	createSocket(self)	modelled	lh-socket,lh-law-retry	
 Lib/logging/handlers.py	635	652	SocketHandler.send	send(self, s)	modelled	lh-socket	
-Lib/logging/handlers.py	654	674	SocketHandler.makePickle	makePickle(self, record)	todo		withdrawn: only opaque steps (length prefix and pickle joined, dict changed before; the bytes are opaque); the result for actual arguments is not stated; entries were lh-socket
+Lib/logging/handlers.py	654	674	SocketHandler.makePickle	makePickle(self, record)	todo		awaiting re-review: lh-socket,rt-logging-make-pickle
 Lib/logging/handlers.py	676	688	SocketHandler.handleError	handleError(self, record)	modelled	lh-socket	
 Lib/logging/handlers.py	690	703	SocketHandler.emit	emit(self, record)	modelled	lh-socket	
 Lib/logging/handlers.py	705	714	SocketHandler.close	close(self)	modelled	lh-socket	

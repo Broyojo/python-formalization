@@ -8,6 +8,7 @@ import PyLean.TextLibs.Rt.SameWrong
 import PyLean.TextLibs.Rt.PathWrong
 import PyLean.TextLibs.Rt.AddrWrong
 import PyLean.TextLibs.Rt.Record2
+import PyLean.TextLibs.Rt.Pickle
 
 /-! Registry entries of the functions that are run on actual values -/
 
@@ -137,6 +138,11 @@ def rtEntries : List Entry := [
     source := "Lib/logging/__init__.py:699-729", status := .proven
     prop := ``Rt.FormatReal, thm := some ``Rt.formatReal_proven
     notes := "Where a text goes 'below' another: a line end comes between them if the first does not end with one. getMessage, formatTime, formatMessage and formatException are methods that a subclass can override: what they give is a parameter, and they change nothing. The record is another object than the formatter. Wrong functions that give another result, each refuted on actual values: format_wrong (5). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_v.py." },
+  { id := "rt-logging-make-pickle", pyFile := "Lib/logging/handlers.py", pyFns := ["SocketHandler.makePickle"]
+    statement := "makePickle(record): four bytes and then t, where the four bytes are, the highest first, the length of t, and t is the pickle of a new dict: msg is the whole message in it, args and exc_info are None, there is no message, and every other attribute of the record is as in the record. If exc_info is true, the record was formatted first, and its attributes are those after that; else the record is as before. A pickle of 2**32 bytes or more is a struct.error."
+    source := "Lib/logging/handlers.py:654-674", status := .proven
+    prop := ``Rt.PickleReal, thm := some ``Rt.pickleReal_proven
+    notes := "Here N is 2**32. Parameters: what pickle.dumps(d, 1) gives for a dict, the text of getMessage(), and what self.format(record), which can be overridden, does to the attributes of the record; none of them raises or changes another object. exc_info is None, a bool or a tuple. In the difftest the parameters are the real ones, and the dict that the body pickles is compared with what pickle.loads gives of the real bytes; the times of the record are ints there. Wrong functions that give another result, each refuted on actual values: pickle_wrong (5). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_v.py." },
   { id := "rt-shutil-basename", pyFile := "Lib/shutil.py", pyFns := ["_basename"]
     statement := "_basename(p) for a text on POSIX: the last name of the path, without the separators behind it. p is a part a that ends with a separator or is empty, the name r without a separator, and separators only; if there is no name, there is nothing before the separators."
     source := "Lib/shutil.py:865-881", status := .proven
