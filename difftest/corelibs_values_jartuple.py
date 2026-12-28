@@ -139,3 +139,35 @@ FNS = {
     "_cookie_from_cookie_tuple": (std_gen, std_call),
     "_cookies_from_attrs_set": (set_gen, set_call),
 }
+
+
+# DefaultCookiePolicy.set_ok_domain
+
+HOSTS = ["http://www.example.com/", "http://example.com/", "http://a.b.example.com/", "http://localhost/", "http://1.2.3.4/", "http://x.co.uk/", "http://a.X.co.UK:80/", "http://foo.local/", "http://uk/", "http://.a.com/", "http://a.b.local/"]
+
+
+def ok_gen(rng):
+    url = rng.choice(HOSTS)
+    host, erhn = cookiejar.eff_request_host(urllib.request.Request(url))
+    r = rng.random()
+    if r < .55:
+        k = rng.randrange(len(erhn) + 1)
+        d = rng.choice(["", ".", "."]) + rng.choice([erhn, erhn[k:], erhn.partition(".")[2], erhn.rpartition(".")[2]])
+    else:
+        d = rng.choice([".co.uk", ".CO.uk", ".foo.uk", "co.uk", ".co.com", ".a.co.uk", ".", "", "..", ".local", "example", ".example.com", ".www.example.com", ".3.4", ".foo", ".com.", ".ac.u"])
+    version, strict, flags = rng.choice([0, 0, 1, 2]), rng.random() < .5, rng.randrange(8)
+    block, allow = rng.random() < .08, rng.random() < .08
+    return [(block, allow, rng.random() < .9, strict), flags, d, version, host, erhn, cookiejar.domain_match(erhn, d), bool(cookiejar.IPV4_RE.search(host)),
+            [(t, t.lower()) for t in {d[i:j] for i in range(len(d) + 1) for j in range(i, len(d) + 1)} if t != t.lower()], url]
+
+
+def ok_call(q, flags, d, version, host, erhn, m, ip, lo, url):
+    block, allow, specified, strict = q
+    p = cookiejar.DefaultCookiePolicy(blocked_domains=[d] if block else [], allowed_domains=["other.example"] if allow else None, strict_domain=strict, strict_ns_domain=flags)
+    assert not allow or d != "other.example"
+    c = cookiejar.Cookie(version, "a", "b", None, False, d, specified, d.startswith("."), "/", False, False, None, True, None, None, {})
+    c.domain = d
+    return p.set_ok_domain(c, urllib.request.Request(url))
+
+
+FNS["set_ok_domain"] = (ok_gen, ok_call)

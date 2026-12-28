@@ -48,7 +48,7 @@ Lib/http/cookiejar.py	970	989	DefaultCookiePolicy.set_ok_version	set_ok_version(
 Lib/http/cookiejar.py	991	1001	DefaultCookiePolicy.set_ok_verifiability	set_ok_verifiability(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1003	1010	DefaultCookiePolicy.set_ok_name	set_ok_name(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1012	1021	DefaultCookiePolicy.set_ok_path	set_ok_path(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
-Lib/http/cookiejar.py	1023	1084	DefaultCookiePolicy.set_ok_domain	set_ok_domain(self, cookie, request)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual domain and host: suffixes, embedded dots, the match and the strict flags
+Lib/http/cookiejar.py	1023	1084	DefaultCookiePolicy.set_ok_domain	set_ok_domain(self, cookie, request)	todo		awaiting re-review: cookiejar-policy,values-cookiejar-set-ok-domain
 Lib/http/cookiejar.py	1086	1105	DefaultCookiePolicy.set_ok_port	set_ok_port(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1107	1123	DefaultCookiePolicy.return_ok	return_ok(self, cookie, request)	modelled	cookiejar-policy	
 Lib/http/cookiejar.py	1125	1135	DefaultCookiePolicy.return_ok_version	return_ok_version(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	

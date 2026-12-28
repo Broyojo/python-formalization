@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.ValMod.JarCookie
 import PyLean.CoreLibs.ValMod.DiffPool
+import PyLean.CoreLibs.ValMod.JarDomain
 
 /-! # Differential tests of `JarTuple.lean` and `JarCookie.lean` -/
 
@@ -34,6 +35,8 @@ def jtRun (fn : String) (a : List V) : Option (Except V V) := match fn, a with
     some (.ok (.tup [match r.1 with | some c => ckO c | none => .none, .lst (r.2.toList.map clO)]))
   | "_cookies_from_attrs_set", [.lst l, q, lo, i, now, _] =>
     some ((cookiesFrom (wtI lo i now) (rqI q) (l.map setI)).map fun r => .tup [.lst (r.1.map ckO), .lst (r.2.map clO)])
+  | "set_ok_domain", [.tup [.bool b, .bool n, .bool sp, .bool st], .int fl, .str d, .int v, .str h, .str e, .bool m, .bool ip, lo, _] =>
+    some (.ok (.bool (Jd.setOkDomain ⟨b, n, fun _ _ => m, fun _ => ip, (wtI lo (.lst []) (.int 0)).lower, h, e, st, fl.toNat, sp, d, v⟩)))
   | _, _ => none
 
 end PyLean.CoreLibs.ValMod.Jt

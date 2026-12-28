@@ -22,6 +22,7 @@ import PyLean.CoreLibs.ValMod.UqPathWrong
 import PyLean.CoreLibs.ValMod.UqRedirWrong
 import PyLean.CoreLibs.ValMod.PoolWrong
 import PyLean.CoreLibs.ValMod.JarTupleWrong
+import PyLean.CoreLibs.ValMod.JarDomain
 
 /-! Registry entries of the statements about actual values -/
 
@@ -475,7 +476,13 @@ def entries : List Entry := [
     statement := "Claim: a cookie that is made when its header stands alone is also made when there is another header, whatever this says. False: a max-age without a value in the other header raises TypeError, and make_cookies then has no cookie of the response."
     source := "Lib/http/cookiejar.py:1468-1476, 1640-1646"
     status := .refuted, prop := ``Jt.OthersKeptBody, thm := some ``Jt.othersKept_refuted
-    notes := "Bug corelibs-cookiejar-max-age-bare. The debug message of the except clause speaks of a missing value, but int(None) is a TypeError, and only ValueError is caught. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area jartuple). Lean: ValMod/JarTuple.lean, JarCookie.lean, JarTupleWrong.lean." }
+    notes := "Bug corelibs-cookiejar-max-age-bare. The debug message of the except clause speaks of a missing value, but int(None) is a TypeError, and only ValueError is caught. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area jartuple). Lean: ValMod/JarTuple.lean, JarCookie.lean, JarTupleWrong.lean." },
+  { id := "values-cookiejar-set-ok-domain", pyFile := "Lib/http/cookiejar.py"
+    pyFns := ["DefaultCookiePolicy.set_ok_domain"]
+    statement := "For all domains, hosts, versions from 0 and settings of the policy: True exactly if the domain of the cookie is not blocked and is allowed, and, if the cookie names its domain, all of these hold. Under strict_domain the domain is not a dot, one of the 26 known names (co, ac, com, ...) in any case, a dot and two characters. The domain without a dot at its start has a dot inside, or the host ends with .local. For version 0 the host, with a dot before it, ends with the domain, or the host ends with the domain without its first dot and .local, or the host begins with a dot. For version 1 and above, or with DomainRFC2965Match, the host domain-matches the domain. For version 1 and above, or with DomainStrictNoDots, no dot is in the host before as many characters as the domain has, unless the host is an IPv4 address or the domain is empty."
+    source := "Lib/http/cookiejar.py:1023-1084"
+    status := .proven, prop := ``Jd.SetOkDomainValues, thm := some ``Jd.setOkDomainValues
+    notes := "is_blocked, is_not_allowed, domain_match, eff_request_host and lower are any functions; the first four have their own entries, and the test gives their real answers. IPV4_RE.search is any test of the host. A cookie without a version (None) is outside: set_ok_version refuses it before. The host of rule 5 is the first text of eff_request_host, that of the others the second one. The debug messages are not in the statement. The statement says what the code does, not that these rules are enough. Wrong functions refuted (5): the known names looked at without strict_domain; the host without a dot before it has to end with the domain; a domain without a dot inside accepted; the rule for dots in the host used for version 0; domain_match not asked for version 1. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area jartuple --fn set_ok_domain). Lean: ValMod/JarDomain.lean." }
 ] ++ Mg.entries
 
 end PyLean.CoreLibs.ValMod
