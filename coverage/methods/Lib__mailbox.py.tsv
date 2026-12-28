@@ -33,7 +33,7 @@ Lib/mailbox.py	200	202	Mailbox.close	close(self)	modelled	mb-box-abstract
 Lib/mailbox.py	204	212	Mailbox._string_to_bytes	_string_to_bytes(self, message)	modelled	mb-dump	
 Lib/mailbox.py	217	269	Mailbox._dump_message	_dump_message(self, message, target, mangle_from_=False)	modelled	mb-dump	
 Lib/mailbox.py	279	297	Maildir.__init__	__init__(self, dirname, factory=None, create=True)	modelled	mb-maildir	
-Lib/mailbox.py	299	339	Maildir.add	add(self, message)	todo		withdrawn: class C; the key and the path of the new file are built by several cuts and joins as in the body, and no law fixes them; a statement would have to say that after add the key that is returned leads to a file in new, or in the subdir of the MaildirMessage with its info, that has the bytes of the message, and that the other messages stay; entries were mb-maildir
+Lib/mailbox.py	299	339	Maildir.add	add(self, message)	todo		awaiting re-review: rt-maildir-add
 Lib/mailbox.py	341	343	Maildir.remove	remove(self, key)	modelled	mb-maildir	
 Lib/mailbox.py	345	351	Maildir.discard	discard(self, key)	modelled	mb-maildir	
 Lib/mailbox.py	353	378	Maildir.__setitem__	__setitem__(self, key, message)	todo		withdrawn: class C; the new path is built of the directory of one path, the key and the info of one path as in the body, and no law fixes it; a statement would have to say that afterwards the key has the bytes of the new message, with the directory and info of the old one or of the MaildirMessage, that the name of the added file is gone, and that the other messages stay; entries were mb-maildir

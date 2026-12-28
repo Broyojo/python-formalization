@@ -10,6 +10,7 @@ Usage: python3 difftest/textlibs_values_y.py --cases 20000 --seed 1
 import codecs
 import datetime as DT
 import email._parseaddr as P
+import email.generator
 import email.utils as U
 import io
 import importlib.machinery
@@ -17,6 +18,8 @@ import importlib.resources.readers
 import os
 import sys
 import logging
+import mailbox
+import struct
 import traceback
 import types
 import warnings
@@ -415,7 +418,115 @@ def zipglob(rng):
     return case([names, at, pat], lambda: [p.at for p in path.glob(pat)])
 
 
-GEN = {"zipglob": zipglob, "brace": brace, "addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
+def bits(x):
+    return struct.unpack("<Q", struct.pack("<d", x))[0]
+
+
+class Disk:
+    """The files in memory: what Maildir.add takes of `os`, `open`, `time` and `socket`"""
+    O_CREAT, O_WRONLY = os.O_CREAT, os.O_WRONLY
+
+    def __init__(self, now, host, pid, there):
+        self.now, self.host, self.pid = now, host, pid
+        self.files = {p: [b"\x01", 0.0, 0.0] for p in there}
+        self.path = types.SimpleNamespace(join=os.path.join, basename=os.path.basename, dirname=os.path.dirname, split=os.path.split, exists=self.files.__contains__, getatime=lambda p: self.at(p)[1], getmtime=lambda p: self.at(p)[2])
+
+    def at(self, p):
+        if p not in self.files:
+            raise FileNotFoundError(2, "No such file or directory", p)
+        return self.files[p]
+
+    stat = at
+
+    def getpid(self):
+        return self.pid
+
+    def fsync(self, n):
+        pass
+
+    def link(self, a, b):
+        x = self.at(a)
+        if b in self.files:
+            raise FileExistsError(17, "File exists", a, None, b)
+        self.files[b] = x
+
+    def rename(self, a, b):
+        x = self.at(a)
+        del self.files[a]
+        self.files[b] = x
+
+    def remove(self, a):
+        self.at(a)
+        del self.files[a]
+
+    def utime(self, p, times):
+        self.at(p)[1:] = times
+
+    def open(self, p, mode):
+        assert mode == "xb+"
+        if p in self.files:
+            raise FileExistsError(17, "File exists", p)
+        self.files[p] = x = [b"", self.now, self.now]
+
+        def write(b):
+            x[0] += b
+        return types.SimpleNamespace(name=p, write=write, flush=lambda: None, fileno=lambda: 3, close=lambda: None)
+
+
+def mdadd(rng):
+    now = rng.choice([0.0, 0.5, 1.0, 1e9 + 0.1, 1735344000.999999, 1735344000.9999998, 86400.25, rng.random() * 2e9, rng.random() * 2e9, rng.random(), 4e9 + 1e-6, 0.000001, 2.0 ** 53])
+    host = rng.choice(["h", "h.example.org", "a/b", "a:b", "/:/:", "", "\u00e9", "\\057", "a\\072:"])
+    pid, count = rng.choice([1, 7, 4194304]), rng.choice([1, 1, 2, 10, 99999])
+    path = rng.choice(["/m", "/m/", "/", "p", "a b/c", "/m//", "p:q", "/tmp/new"])
+    raw = rng.choice([b"", b"a", b"a\n", b"Subject: x\n\nbody\n", b"From x\n\nFrom y\r\n", b"\xff\n\n", b"a: b\n\n" + bytes(rng.randrange(256) for _ in range(5)).replace(b"\r", b"r")])
+    kind = rng.choice([0, 1, 2, 2, 2])
+    md = None
+    message = raw
+    if kind:
+        message = email.message_from_bytes(raw)
+        if kind == 2:
+            message = mailbox.MaildirMessage(message)
+            message.set_subdir(rng.choice(["new", "cur"]))
+            message.set_info(rng.choice(["", "", "2,", "2,S", "2,FRS", "1,x:y", ":", "x", "2,\u00e9", "."]))
+            message.set_date(rng.choice([0, 1.5, now, 1e9, -1, 123456789.123]))
+            md = (message.get_subdir(), message.get_info(), bits(message.get_date()))
+        else:
+            md = True
+        buffer = io.BytesIO()
+        email.generator.BytesGenerator(buffer, False, 0).flatten(message)
+        raw = buffer.getvalue()
+    # the names that the call will take, to put files there
+    micro = int(now % 1 * 1e6)
+    key = f"{int(now)}.M{micro}P{pid}Q{count}." + host.replace("/", "\\057").replace(":", "\\072")
+    names = [os.path.join(path, "tmp", key), os.path.join(path, "new", key)]
+    if kind == 2:
+        names.append(os.path.join(path, md[0], key + (":" + md[1] if md[1] else "")))
+    others = [os.path.join(path, "new", "x"), os.path.join(path, "cur", key), os.path.join(path, "cur", key + ":2,S"), os.path.join(path, "tmp", "y")]
+    there = list(dict.fromkeys(p for p in names + others if rng.random() < 0.15))
+
+    def go():
+        disk = Disk(now, host, pid, there)
+        box = mailbox.Maildir.__new__(mailbox.Maildir)
+        box._path = path
+        keep = mailbox.os, mailbox.time, mailbox.socket
+        mailbox.os, mailbox.open = disk, disk.open
+        mailbox.time, mailbox.socket = types.SimpleNamespace(time=lambda: now), types.SimpleNamespace(gethostname=lambda: host)
+        mailbox.Maildir._count = count
+        try:
+            try:
+                r = box.add(message)
+            except mailbox.ExternalClashError as e:
+                r = (type(e).__name__, *e.args)
+            after = mailbox.Maildir._count
+        finally:
+            mailbox.os, mailbox.time, mailbox.socket = keep
+            del mailbox.open
+        assert set(disk.files) <= set(there + names)
+        return (r, after, [(p, disk.files[p][0], bits(disk.files[p][1]), bits(disk.files[p][2])) if p in disk.files else p for p in there + names])
+    return case([bits(now), host, pid, count, path, raw, md, there], go)
+
+
+GEN = {"mdadd": mdadd, "zipglob": zipglob, "brace": brace, "addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
 
 
 def gen_case(rng):

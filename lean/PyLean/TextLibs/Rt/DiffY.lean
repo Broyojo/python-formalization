@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Rt.Brace
+import PyLean.TextLibs.Rt.MdAdd
 import PyLean.TextLibs.Rt.ZipGlob
 import PyLean.TextLibs.Rt.DiffX
 import PyLean.TextLibs.Rt.AddrsMailWrong
@@ -96,6 +97,19 @@ def bodiesY (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   | "rty.zipglob", [.lst names, .str at_, .str pat] => some (fun s => (match (Zgl.glReal Nat Zgl.wN ⟨0, at_⟩ pat (Zgl.zipOf (names.filterMap optS), [])).1 with
       | .ok l => .ok (.lst (l.map fun p => .str p.at_))
       | .error e => .error (.exc e.className [.str (CoreLibs.Cli.cs e.message)]), s))
+  | "rty.mdadd", [.int now, .str host, .int pid, .int count, .str path, .byt b, md, .lst there] =>
+    let f64 : Int → Binary64.F64 := fun n => Binary64.F64.ofBits n.toNat
+    let E : Mda.Env := ⟨f64 now, host, pid, fun _ => b⟩
+    let old := there.filterMap optS
+    let u : Mda.Dk := fun p => if p ∈ old then some ⟨[1], f64 0, f64 0⟩ else none
+    let m : Mb.Md.MIn := match md with
+      | .tup [.str d, .str i, .int t] => ⟨.email ⟨0, none, none, none⟩, some (d, i, f64 t)⟩
+      | .bool true => ⟨.email ⟨0, none, none, none⟩, none⟩
+      | _ => ⟨.bytes b, none⟩
+    let (r, s', v) := Mb.Md.add (Mda.dW E Mda.wZ) 9 m ({ Mda.s0 with path := path, count := count }, u)
+    let names := [Mda.inDir path "tmp" (Mda.keyOf E count), Mda.inDir path "new" (Mda.keyOf E count)] ++ (match md with | .tup [.str d, .str i, _] => [Mb.Md.pj (Mb.Md.pj path d) (Mda.keyOf E count ++ if i = [] then [] else 58 :: i)] | _ => [])
+    some fun s => (.ok (.tup [match r with | .ok k => .str k | .error e => .tup [.str (CoreLibs.Cli.cs e.className), .str (CoreLibs.Cli.cs e.message)], .int s'.count,
+      .lst ((old ++ names).map fun p => match v p with | some x => .tup [.str p, .byt x.data, .int x.atime.bits, .int x.mtime.bits] | none => .str p)]), s)
   | "rty.findext", [name] => match x with
     | [.lst suf, .bool nt, .str parent, l] => some (byClass (Xm.xmReal ⟨suf.filterMap optS, nt, fun p => if p = parent then namesOf l else .error (.named "unmodelled" ""), if parent = [] then namesOf l else .error (.named "unmodelled" "")⟩ 999 name))
     | _ => none
