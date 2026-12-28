@@ -3326,8 +3326,23 @@ def law_tarf_tree(rng):
         make(src, 3)
         try:
             data = rng.random() < .5
-            with tarfile.open(arc, "w", format=rng.choice([0, 1, 2])) as t:
+            fmt, alone = rng.choice([0, 1, 2]), True
+            for k in tree(src, False):  # USTAR has no place for some names; the law is for members that can be written
+                try:
+                    m = tarfile.TarInfo("t/" + k.rstrip("/"))
+                    m.type = b"5" if os.path.isdir(os.path.join(src, k)) else b"0"
+                    m.tobuf(fmt)
+                except ValueError:
+                    alone = False
+            t = tarfile.open(arc, "w", format=fmt)
+            try:
                 t.add(src, "t")
+            except ValueError:
+                assert not alone
+                return
+            finally:
+                t.close()
+            assert alone
             os.mkdir(dst)
             with tarfile.open(arc) as t:
                 t.extractall(dst, filter="data" if data else "fully_trusted")

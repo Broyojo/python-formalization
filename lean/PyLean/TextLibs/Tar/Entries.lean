@@ -1,5 +1,9 @@
 import PyLean.Registry
 import PyLean.TextLibs.Tar.LawWrong
+import PyLean.TextLibs.Tar.PutWrong
+import PyLean.TextLibs.Tar.MakeWrong
+import PyLean.TextLibs.Tar.PullWrong
+import PyLean.TextLibs.Tar.TreeOpen
 
 /-! Registry entries of the class TarFile of Lib/tarfile.py. -/
 
@@ -25,12 +29,45 @@ def Opens : Prop := ∀ (U F : Type) (W : CompW U F), OpenSpec W fun b a => open
 theorem opens_proven : Opens := fun _ _ _ => open_spec
 def Modules : Prop := ∀ (U F : Type) (W : CompW U F), (IsTarSpec W fun a => isTarfile W a.1 a.2.1 a.2.2) ∧ ModuleAttrSpec W (moduleAttr W)
 theorem modules_proven : Modules := fun _ _ _ => ⟨isTar_spec, moduleAttr_spec⟩
+def GettarP : Prop := GettarSpec gettarinfo
+theorem gettarP_proven : GettarP := gettar_spec
+def ListsP : Prop := ListSpec listAll
+theorem listsP_proven : ListsP := list_spec
+def AddfileP : Prop := AddfileSpec addfile
+theorem addfileP_proven : AddfileP := addfile_spec
+def AddP : Prop := AddSpec add
+theorem addP_proven : AddP := add_spec
+def MainsP : Prop := MainSpec main
+theorem mainsP_proven : MainsP := main_spec
+/-- The record law is for this `addfile` and this `close`. -/
+def Records : Prop := RecordLaw addfile close
+theorem records_proven : Records := record_law
+def Kinds : Prop := (MakedirSpec fun W a => makedir W a.1 a.2) ∧ (MakefileSpec fun W a => makefile W a.1 a.2) ∧ (MakeunknownSpec fun W a => makeunknown W a.1 a.2) ∧ FifoSpec makefifo ∧ DeviceSpec fun W a => makedevice W a.1 a.2
+theorem kinds_proven : Kinds := ⟨makedir_spec, makefile_spec, makeunknown_spec, fifo_spec, device_spec⟩
+def Attrs : Prop := (ChownSpec fun W a => chown W a.1 a.2.1 a.2.2) ∧ (ChmodSpec fun W a => chmod W a.1 a.2) ∧ UtimeSpec fun W a => utime W a.1 a.2
+theorem attrs_proven : Attrs := ⟨chown_spec, chmod_spec, utime_spec⟩
+def Handlers : Prop := NonfatalSpec nonfatal ∧ FatalSpec fatal ∧ NoFixupSpec fun W a => noFixup W a.1 a.2
+theorem handlers_proven : Handlers := ⟨nonfatal_spec, fatal_spec, noFixup_spec⟩
+def Links : Prop := (MakelinkSpec fun W a => makelinkWith W a.1 (fun m => extractMember W a.1 a.2.1 m a.2.2.2.1 true false a.2.2.2.2.1 a.2.2.2.2.2) a.2.2.1 a.2.2.2.1 a.2.2.2.2.1 a.2.2.2.2.2) ∧ MakelinkPlainSpec fun W a => makelink W a.1 a.2.1 a.2.2.1 a.2.2.2
+theorem links_proven : Links := ⟨makelink_spec, makelinkPlain_spec⟩
+def MemberP : Prop := MemberSpec fun W a => extractMember W a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2.1 a.2.2.2.2.2.1 a.2.2.2.2.2.2.1 a.2.2.2.2.2.2.2
+theorem memberP_proven : MemberP := member_spec
+def Chosen : Prop := GetFilterSpec getFilter ∧ GetExtractSpec fun W a => getExtract W a.1 a.2.1 a.2.2.1 a.2.2.2
+theorem chosen_proven : Chosen := ⟨getFilter_spec, getExtract_spec⟩
+def Ones : Prop := (ExtractOneSpec fun W a => extractOne W a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2.1 a.2.2.2.2.2.1 a.2.2.2.2.2.2) ∧ ExtractSpec fun W a => extract W a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2.1 a.2.2.2.2.2.1 a.2.2.2.2.2.2.1 a.2.2.2.2.2.2.2
+theorem ones_proven : Ones := ⟨extractOne_spec, extract_spec⟩
+def Alls : Prop := (ExtractallSpec fun W a => extractall W a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2.1 a.2.2.2.2.2.1 a.2.2.2.2.2.2) ∧ ∀ l : List Mem, (sortD l).Perm l
+theorem alls_proven : Alls := ⟨extractall_spec, sortD_perm⟩
+def Extractfiles : Prop := ExtractfileSpec fun W a => extractfile W a.1 a.2.1 a.2.2
+theorem extractfiles_proven : Extractfiles := extractfile_spec
 end PyLean.TextLibs.Taf
 
 open PyLean PyLean.Registry
 namespace PyLean.TextLibs
 
 private def tfScope : String := "Python source, tested on CPython 3.15.2 by difftest/textlibs_tarfile.py on the real class (and a subclass of another name) with all attributes compared after each call. Files, the file system, the modules of the compressions, normpath, dirname, print to stderr and zlib are steps that may give any value of their type or raise. Exceptions are the class and the text; __cause__ and __context__ are not modelled. The class attributes tarinfo and fileobject are those of tarfile, names are str. A member is its attributes and an identity, a number that the archive gives in the order in which it makes them. The model bounds the number of headers that one call reads, and gives an error of its own when the bound is reached. "
+
+private def putScope : String := "Python source, tested on CPython 3.15.2 by difftest/textlibs_tarput.py on the real class with all attributes, those of the members too, compared after each call; nothing is written to a disk there. Every function of os, os.path, pwd, grp, time and stat that tells or changes something outside, open, the files and the output are steps, which may give any value of their type or raise any exception; what the platform has (geteuid, lchown, mkfifo, mknod, makedev, utime, pwd, grp, the separator, os.name) is a parameter. Exceptions are the class and the text; __cause__ and __context__ are not modelled, and a class that the user derives from an exception of tarfile is not known as one. Names are str. The methods that a body calls on self are the mirrored bodies of these entries, not those of a subclass. A bound of the model limits headers, items and nested calls, and it has an error of its own when it is reached. "
 
 def tafEntries : List Entry := [
   { id := "tarf-small", pyFile := "Lib/tarfile.py", pyFns := ["TarFile._check", "TarFile._dbg", "TarFile.close", "TarFile.__enter__", "TarFile.__exit__"]
@@ -45,7 +82,7 @@ def tafEntries : List Entry := [
     notes := tfScope ++ "What fromtarfile does is the mirrored body of tar-fromtarfile. Wrong functions: next_wrong, load_wrong (Tar/ReadWrong.lean)." },
   { id := "tarf-next-append", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.next", "TarFile.__init__"]
     statement := "next on an archive that __init__ has just opened in mode 'a' does not raise an AttributeError. False: only mode 'r' sets firstmember, and _check lets the mode a through."
-    source := "Lib/tarfile.py:1888-1891, 2930-2937", status := .refuted
+    source := "Lib/tarfile.py:1888-1891, 2930-2937", status := .refuted, bug := some "textlibs-tar-next-append"
     prop := ``Taf.NextAppend, thm := some ``Taf.Rw.nextAppend_refuted
     notes := "bugs/textlibs-tar-next-append.yaml. __iter__ has the same exception there if the archive is not loaded, which it is after __init__ in mode a, so only next shows it." },
   { id := "tarf-find", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.getmembers", "TarFile.getnames", "TarFile._getmember", "TarFile.getmember", "TarFile._find_link_target"]
@@ -87,5 +124,90 @@ def tafEntries : List Entry := [
     statement := "is_tarfile: something with a read is asked for its position, opened by open with mode r, and put back there; anything else is opened by its name. The archive is closed, and the answer is True. A TarError of any class on the way makes it False, and then the file is not put back by is_tarfile itself; another exception, as the OSError of a missing name, goes on. __getattr__ of the module: 'version' gives a DeprecationWarning and '0.9.0'; any other name is an AttributeError with the module and the name, and no warning."
     source := "Lib/tarfile.py:3129-3145, 3249-3255", status := .proven
     prop := ``Taf.Modules, thm := some ``Taf.modules_proven
-    notes := tfScope ++ "Wrong functions: isTar_wrong, moduleAttr_wrong (Tar/OpenWrong.lean)." }]
+    notes := tfScope ++ "Wrong functions: isTar_wrong, moduleAttr_wrong (Tar/OpenWrong.lean)." },
+  { id := "tarf-gettarinfo", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.gettarinfo"]
+    statement := "_check('awx'). With a file its name takes the place of the name. The name in the archive is arcname, or the name for None, without its drive, with '/' for each os.sep, and without any '/' at its start. The file is looked at by fstat of its fileno; without a file by stat if dereference is set, else by lstat. A regular file is a hard link to the name in inodes under its inode and device if dereference is not set, it has more than one link and that name is another; else it is a regular file, and unless the inode is 0 its name goes into inodes. A directory, a fifo, a character and a block device have their types; a symbolic link has what readlink gives, with '/' for each os.sep, as its linkname; for any other type the answer is None. The member has the mode, uid, gid and mtime of the stat result; its size only if it is a regular file, else 0; uname and gname from pwd and grp, '' without the module or after a KeyError, each asked only once for a number, as they are kept in _unames and _gnames; the major and minor numbers only for a device and if os has both functions; and _tarfile is the archive. All other exceptions go on, with what was put into the dictionaries before."
+    source := "Lib/tarfile.py:2236-2340", status := .proven
+    prop := ``Taf.GettarP, thm := some ``Taf.gettarP_proven
+    notes := putScope ++ "Wrong functions: gettar_wrong (Tar/PutWrong.lean)." },
+  { id := "tarf-list", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.list"]
+    statement := "_check(); then for each of the members that are given, or for each that __iter__ of the archive gives, one line, written before the next member is asked for. With verbose: stat.filemode of the mode with the bits of the type, or ten '?' for None; owner/group, by name, or by number if the name is empty or None; in ten columns the size, or major,minor for a device; the local time of mtime as year-month-day hour:minute:second, or '?' for None. Always the name, with '/' behind that of a directory. With verbose '-> ' and the linkname for a symbolic link, 'link to ' and the linkname for a hard link. Each part is printed by _safe_print, so with a space behind it, and the line ends with print(). Exceptions of the steps go on, with what is printed by then."
+    source := "Lib/tarfile.py:2342-2384", status := .proven
+    prop := ``Taf.ListsP, thm := some ``Taf.listsP_proven
+    notes := putScope ++ "stat.filemode and time.localtime are steps. Wrong functions: list_wrong (Tar/PutWrong.lean)." },
+  { id := "tarf-addfile", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.addfile"]
+    statement := "_check('awx'). A regular file whose size is not 0 without a file is ValueError 'fileobj not provided for non zero-size regular file'. The member is copied. Its tobuf with the format, encoding and errors of the archive is written, and the offset grows by its length. If a file is given, whatever the type of the member is, its size in bytes is copied from it with copybufsize (OSError if there are fewer), then bytes 0 up to the next multiple of 512 are written if one is needed, and the offset grows by the length with them. At last the copy is put at the end of members. After an exception all that was done before it stays, but the member is not in members."
+    source := "Lib/tarfile.py:2437-2465", status := .proven
+    prop := ``Taf.AddfileP, thm := some ``Taf.addfileP_proven
+    notes := putScope ++ "tobuf and copyfileobj are the mirrored bodies of the entries tar-get-info and tar-copies. Wrong functions: addfile_wrong (Tar/PutWrong.lean)." },
+  { id := "tarf-add", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.add"]
+    statement := "_check('awx'). If the archive has a name and it is the absolute path of the name, only a line for _dbg of level 2. Else a line of level 1 with the name, and gettarinfo(name, arcname, or name for None). None is a line of level 1 'tarfile: Unsupported type <repr>'. The filter, if one is given, is called with the member; None is a line of level 2 'tarfile: Excluded <repr>'; else what it gives is added: a regular file is opened with rb, added with addfile and closed, also after an exception; anything else is added without a file; and after a directory, with recursive, the names of listdir in the order of str are added by the same method, under the joined names, with the same recursive and filter. The file and the names of listdir are those of the name, whatever name the filter gave. Exceptions go on."
+    source := "Lib/tarfile.py:2386-2435", status := .proven
+    prop := ``Taf.AddP, thm := some ``Taf.addP_proven
+    notes := putScope ++ "The filter is any function that may give None or a member, raise, and change the archive; that it changes a member of the archive in place is not seen in the copies that the model holds. Wrong functions: add_wrong (Tar/PutWrong.lean)." },
+  { id := "tarf-records", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.addfile", "TarFile.close"]
+    statement := "Any list of members is added one after the other with addfile, each with a file or without, and no call raises. Then before each call, so where its header will stand, and at the end the length of the file is a multiple of 512 and is the offset of the archive. If close then raises nothing, the length of the file is a multiple of 10240, and it is at least 1024 and less than 1024 + 10240 more than before."
+    source := "Lib/tarfile.py:2437-2465, 3105-3123", status := .proven
+    prop := ``Taf.Records, thm := some ``Taf.records_proven
+    notes := "Hypotheses: the file has a length that grows by the length of each write and by nothing else (so it is written at its end), and a read of n bytes gives at most n if n is not negative; codecs give bytes below 256; the archive is open, in mode a, w or x, its offset is the length of the file and a multiple of 512; copybufsize is not negative; the size of each member is not negative and its type is of bytes below 256. The formats, names, pax_headers and data are any. The mirrored bodies of addfile, close, tobuf and copyfileobj are the functions of the law. Direct test: textlibs_laws.py --law tarf-records. Wrong functions: recordLaw_wrong (Tar/RecWrong.lean)." },
+  { id := "tarf-back", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.addfile", "TarFile.close", "TarFile.getmembers", "TarFile.next"]
+    statement := "Members are added to a new archive with addfile, each with its data, and it is closed. Then getmembers of an archive on the same bytes gives as many members in the same order; each is what fromtarfile reads from the tobuf of that member by itself, but for offset and offset_data, which are the places in the archive; and at its offset_data stand its data."
+    source := "Lib/tarfile.py:2437-2465, 2930-2992, 3105-3123", status := .open
+    prop := ``Taf.ArchiveBack
+    notes := "Not proved, only tested: textlibs_laws.py --law tarf-back, on real archives in memory, and one case in each of the formats GNU and USTAR by the kernel (archive_case, Tar/BackOpen.lean). Hypotheses: each member can be written and read by itself, with no pax headers left for the archive, and has as many bytes of data as its size, or none if it is of a type without data; codecs give bytes; copybufsize is None, 0 or at least the length of each of the data, as the source file of the statement has no place of its own. What a proof needs: that fromtarfile gives the same from any place of a longer file, and the mirrored next at each place. What tobuf and fromtarfile do with a single member is in tar-header-back and in the open tar-long-back." },
+  { id := "tarf-tree", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.add", "TarFile.close", "TarFile.extractall"]
+    statement := "add of a tree of plain files and directories, close, and extractall with the filter fully_trusted by a new archive on the same bytes into an empty directory give the same tree there: the same names, bytes, modes and times, also of the directories, and nothing else."
+    source := "Lib/tarfile.py:2386-2435, 2485-2552, 3105-3123", status := .open
+    prop := ``Taf.TreeBack
+    notes := "Not proved, only tested: textlibs_laws.py --law tarf-tree, with real directories, also with the filter data, which changes some bits of the modes; and two trees by the kernel (tree_case, Tar/TreeOpen.lean). The file system of the statement is a small one of its own (treeW), not that of Fs/Kernel.lean, which has no modes and times: files and directories by full names; a new name changes the time of its directory; there is no umask, no check of permissions, no links and no other process. Without geteuid, pwd and grp no owner is set. Hypotheses: the names are no '.' or '..', modes are of 12 bits, codecs give bytes, and each member comes back by itself with its name, mode, size, time and type. The tests do not run as root and use whole seconds." },
+  { id := "tarf-filter", pyFile := "Lib/tarfile.py", pyFns := ["TarFile._get_filter_function", "TarFile._get_extract_tarinfo"]
+    statement := "_get_filter_function: for None it is extraction_filter of the archive; if that is None too, data_filter; if it is a str, a TypeError with its text; else that. Anything callable is given back. Else it is the function of that name in _NAMED_FILTERS, or ValueError 'filter <repr> not found'; that something cannot be hashed is a TypeError. _get_extract_tarinfo: a str is looked up by getmember, anything else is the member. The filter is called with it and the path. An OSError, UnicodeEncodeError or FilterError goes to _handle_fatal_error, an ExtractError to _handle_nonfatal_error, others go on. If those return, or the filter gives None, it is a line of level 2 'tarfile: Excluded <repr of the name>' and (None, None). A hard link that the filter gives is copied, and _link_target of the copy is the path joined with its linkname. The answer is the filtered member and the one before the filter."
+    source := "Lib/tarfile.py:2467-2483, 2579-2607", status := .proven
+    prop := ``Taf.Chosen, thm := some ``Taf.chosen_proven
+    notes := putScope ++ "The three named filters are the mirrored bodies of tar-filters; a function of the user is any step over the archive. Wrong functions: getFilter_wrong (Tar/MakeWrong.lean), getExtract_wrong (Tar/PullWrong.lean)." },
+  { id := "tarf-handlers", pyFile := "Lib/tarfile.py", pyFns := ["TarFile._handle_nonfatal_error", "TarFile._handle_fatal_error", "TarFile._log_no_directory_fixup"]
+    statement := "_handle_nonfatal_error: with an errorlevel above 1 the exception goes on; else a line for _dbg of level 1 'tarfile: <text>'. _handle_fatal_error: with an errorlevel above 0 it goes on; else a line of level 1: for an OSError 'tarfile: <strerror>', with the repr of its filename behind it unless that is None; for any other 'tarfile: <class> <text>'. _log_no_directory_fixup: a line of level 2 'tarfile: Not fixing up directory <repr of the name> (<reason>)'. Nothing else changes."
+    source := "Lib/tarfile.py:2554-2556, 2629-2646", status := .proven
+    prop := ``Taf.Handlers, thm := some ``Taf.handlers_proven
+    notes := putScope ++ "The raise without an expression raises the exception that is handled at the time; the statement is for a call while that is the argument, as all calls in the file are. strerror and filename are any function of the exception. Wrong functions: nonfatal_wrong, fatal_wrong, noFixup_wrong (Tar/MakeWrong.lean)." },
+  { id := "tarf-make", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.makedir", "TarFile.makefile", "TarFile.makeunknown", "TarFile.makefifo", "TarFile.makedev"]
+    statement := "makedir: mkdir of the path, with mode 0o700 unless the mode of the member is None; a FileExistsError goes on only if isdir says that it is no directory. makefile: the archive's file goes to offset_data; the path is opened with wb; without a sparse map the size in bytes is copied, else for each pair of the map the new file goes to the offset and the size of the pair is copied, at the end it goes to the size of the member and is truncated there; too few bytes are a ReadError; the new file is closed, also after an exception, whose place an exception of close takes. makeunknown: makefile, and then a line of level 1 with the repr of the type. makefifo: mkfifo of the path, or ExtractError 'fifo not supported by system' if os has none. makedev: ExtractError 'special devices not supported by system' if os has no mknod or no makedev; else makedev of the two numbers and then mknod with the mode, 0o600 for None, and the bit of a block device, or of a character device for any other type."
+    source := "Lib/tarfile.py:2736-2799", status := .proven
+    prop := ``Taf.Kinds, thm := some ``Taf.kinds_proven
+    notes := putScope ++ "copyfileobj is the mirrored body of tar-copies. Wrong functions: makedir_wrong, makefile_wrong, makeunknown_wrong, fifo_wrong, device_wrong (Tar/MakeWrong.lean)." },
+  { id := "tarf-attributes", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.chown", "TarFile.chmod", "TarFile.utime"]
+    statement := "chown: nothing unless os has geteuid and it gives 0. Else the gid and uid of the member; without numeric_owner the group is what grp gives for a gname that is not empty, and then the owner what pwd gives for the uname, where a KeyError leaves the number; None is -1; lchown for a symbolic link if os has it, else chown, with owner and group; an OSError or OverflowError of that is ExtractError 'could not change owner'. chmod: nothing for the mode None, else os.chmod with the mode; an OSError is ExtractError 'could not change mode'. utime: nothing for the mtime None, or if os has no utime; else os.utime with mtime twice; an OSError is ExtractError 'could not change modification time'. All other exceptions go on."
+    source := "Lib/tarfile.py:2872-2927", status := .proven
+    prop := ``Taf.Attrs, thm := some ``Taf.attrs_proven
+    notes := putScope ++ "Wrong functions: chown_wrong, chmod_wrong, utime_wrong (Tar/MakeWrong.lean)." },
+  { id := "tarf-links", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.makelink", "TarFile.makelink_with_filter"]
+    statement := "makelink_with_filter. A symbolic link: if lexists of the path, it is unlinked; symlink of the linkname, with os.path.sep for '/' on nt, and it is done. A hard link: if _link_target exists, the path is unlinked if lexists, and link of realpath of _link_target to the path, and it is done; if it does not exist it goes on. One of the exceptions of symlink_exception (AttributeError, NotImplementedError, OSError) in all this also goes on; any other comes out. Then _find_link_target; its KeyError comes out, but after such an exception as ExtractError 'unable to resolve link inside archive'. Without a filter that member is used. With one and without a root it is an ExtractError with its text; else the filter is called with a copy of that member under the name of the link and with the root, and None ends it; then with that member itself, and None ends it too; a FilterError, OSError or ExtractError of either is LinkFallbackError with the member and the name found. The member is extracted by _extract_member to the path with the same filter and root, with attributes, and numeric_owner False. makelink is the same without a filter and a root."
+    source := "Lib/tarfile.py:2801-2870", status := .proven
+    prop := ``Taf.Links, thm := some ``Taf.links_proven
+    notes := putScope ++ "numeric_owner of the caller is not passed on here, as in the source, :2868-2870. Wrong functions: makelink_wrong, makelinkPlain_wrong (Tar/PullWrong.lean)." },
+  { id := "tarf-extract-member", pyFile := "Lib/tarfile.py", pyFns := ["TarFile._extract_member"]
+    statement := "The path loses each '/' at its end and has os.sep for the others. If its dirname is not empty and does not exist it is made by makedirs with exist_ok. A line of level 1 has the name, and for a link ' -> ' and the linkname. Then by the type makefile for a regular file, makedir, makefifo, makedev for both devices, makelink_with_filter for both links with the filter and the root as they are given, makeunknown for a type that is not supported, and makefile for the rest. With set_attrs then chown with numeric_owner as it is given and, but for a symbolic link, chmod and utime, in this order. The first exception ends it and goes on."
+    source := "Lib/tarfile.py:2680-2729", status := .proven
+    prop := ``Taf.MemberP, thm := some ``Taf.memberP_proven
+    notes := putScope ++ "Wrong functions: member_wrong (Tar/PullWrong.lean)." },
+  { id := "tarf-extract", pyFile := "Lib/tarfile.py", pyFns := ["TarFile._extract_one", "TarFile.extract"]
+    statement := "_extract_one: _check('r'), which is outside of the try; then _extract_member to the path joined with the name, with the options and the filter as they are given and the path as the root; an OSError or UnicodeEncodeError goes to _handle_fatal_error, an ExtractError to _handle_nonfatal_error, and any other exception goes on. extract: _get_filter_function, _get_extract_tarinfo, and, if there is a member, _extract_one with the options as they are given and that filter."
+    source := "Lib/tarfile.py:2558-2577, 2609-2627", status := .proven
+    prop := ``Taf.Ones, thm := some ``Taf.ones_proven
+    notes := putScope ++ "The handlers at :2624-2627 do not name FilterError, so a LinkFallbackError of makelink_with_filter goes on whatever errorlevel is. Wrong functions: extractOne_wrong, extract_wrong (Tar/PullWrong.lean)." },
+  { id := "tarf-extractall", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.extractall"]
+    statement := "_get_filter_function; then for each of the members that are given, or for each that __iter__ of the archive gives, _get_extract_tarinfo, nothing more for None, and _extract_one with numeric_owner and that filter, with attributes only if what the filter gave is no directory; for a directory the member before the filter is kept. Then these, sorted by name, the last first and equal names as they came: the filter is asked again; a FilterError, OSError or ExtractError is a line of _log_no_directory_fixup with its repr, None one with 'excluded by filter'; else lstat of the path joined with the name that the filter gave; a FileNotFoundError is a line with 'missing', no directory one with 'not a directory'; else chown with numeric_owner, utime and chmod, in this order. An ExtractError of this goes to _handle_nonfatal_error, and the next directory follows; all others go on. The sorted list has the same members as often as they were kept."
+    source := "Lib/tarfile.py:2485-2552", status := .proven
+    prop := ``Taf.Alls, thm := some ``Taf.alls_proven
+    notes := putScope ++ "The repr of an exception is any function of it. Wrong functions: extractall_wrong (Tar/PullWrong.lean)." },
+  { id := "tarf-extractfile", pyFile := "Lib/tarfile.py", pyFns := ["TarFile.extractfile"]
+    statement := "_check('r'); a str is looked up by getmember. For a regular file and for any type that is not supported it is ExFileObject of the archive and the member: a buffered reader on the archive's file with offset_data, size, name and sparse map of the member. For a link it is StreamError 'cannot extract (sym)link as file object' if the archive's file is a _Stream, else extractfile of what _find_link_target gives. For all others None."
+    source := "Lib/tarfile.py:2648-2678", status := .proven
+    prop := ``Taf.Extractfiles, thm := some ``Taf.extractfiles_proven
+    notes := putScope ++ "ExFileObject is a step with these arguments, whose answer the model gives as the member; what it reads is in tar-in-file. Links that lead in a circle are a RecursionError in Python and the error of the bound in the model. Wrong functions: extractfile_wrong (Tar/PullWrong.lean)." },
+  { id := "tarf-main", pyFile := "Lib/tarfile.py", pyFns := ["main"]
+    statement := "The parser is made with the description and the options, and parses. --filter, if it is not '', without --extract ends it with status 1 and a text. Then the first of these that is there. --test: if is_tarfile says no, status 1 with '<repr> is not a tar archive.'; else the archive is opened with mode r in a with statement, getmembers is called, and called again to be printed to stderr; with verbose a line. --list: the same check; mode r:*; list with verbose. --extract: one name is the archive, for the directory '.'; two are archive and directory; any other number is status 1 with the help; then the same check, mode r:* and extractall into the directory with the filter as it is given; with verbose a line, which names a directory other than '.'. --create: the first name is taken off the list, an IndexError without one; its ending gives the mode, w:gz for .gz and .tgz, w:xz for .xz and .txz, w:bz2 for .bz2, .tbz, .tbz2 and .tb2, w:zst for .zst and .tzst, else w; each other name is added; with verbose a line. An exception inside of the with statement comes out after __exit__."
+    source := "Lib/tarfile.py:3150-3246", status := .proven
+    prop := ``Taf.MainsP, thm := some ``Taf.mainsP_proven
+    notes := putScope ++ "ArgumentParser is a step that gets the declared options and gives any values of their types; an archive and is_tarfile are steps here, which are stated in the other entries. That one of the four options is required is the parser's: without one the body ends with nothing done. Wrong functions: main_wrong (Tar/PullWrong.lean)." }]
 end PyLean.TextLibs

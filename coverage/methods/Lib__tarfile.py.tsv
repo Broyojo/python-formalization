@@ -101,35 +101,35 @@ Lib/tarfile.py	2050	2081	TarFile.gzopen	gzopen(cls, name, mode='r', fileobj=None
 Lib/tarfile.py	2084	2109	TarFile.bz2open	bz2open(cls, name, mode='r', fileobj=None, compresslevel=9, **kwargs)	todo		awaiting re-review: tarf-compressed
 Lib/tarfile.py	2112	2137	TarFile.xzopen	xzopen(cls, name, mode='r', fileobj=None, preset=None, **kwargs)	todo		awaiting re-review: tarf-compressed
 Lib/tarfile.py	2140	2172	TarFile.zstopen	zstopen(cls, name, mode='r', fileobj=None, level=None, options=None, zstd_dict=None, **kwargs)	todo		awaiting re-review: tarf-compressed
-Lib/tarfile.py	2186	2205	TarFile.close	close(self)	todo		awaiting re-review: tarf-small
+Lib/tarfile.py	2186	2205	TarFile.close	close(self)	todo		awaiting re-review: tarf-small,tarf-records,tarf-back,tarf-tree
 Lib/tarfile.py	2207	2218	TarFile.getmember	getmember(self, name)	todo		awaiting re-review: tarf-find,tarf-iter-once,tarf-last
-Lib/tarfile.py	2220	2228	TarFile.getmembers	getmembers(self)	todo		awaiting re-review: tarf-find,tarf-iter-once
+Lib/tarfile.py	2220	2228	TarFile.getmembers	getmembers(self)	todo		awaiting re-review: tarf-find,tarf-iter-once,tarf-back
 Lib/tarfile.py	2230	2234	TarFile.getnames	getnames(self)	todo		awaiting re-review: tarf-find,tarf-iter-once
-Lib/tarfile.py	2236	2340	TarFile.gettarinfo	gettarinfo(self, name=None, arcname=None, fileobj=None)	todo		changed-in-3.15:
-Lib/tarfile.py	2342	2384	TarFile.list	list(self, verbose=True, *, members=None)	todo		
-Lib/tarfile.py	2386	2435	TarFile.add	add(self, name, arcname=None, recursive=True, *, filter=None)	todo		
-Lib/tarfile.py	2437	2465	TarFile.addfile	addfile(self, tarinfo, fileobj=None)	todo		
-Lib/tarfile.py	2467	2483	TarFile._get_filter_function	_get_filter_function(self, filter)	todo		
-Lib/tarfile.py	2485	2552	TarFile.extractall	extractall(self, path='.', members=None, *, numeric_owner=False, filter=None)	todo		
-Lib/tarfile.py	2554	2556	TarFile._log_no_directory_fixup	_log_no_directory_fixup(self, member, reason)	todo		
-Lib/tarfile.py	2558	2577	TarFile.extract	extract(self, member, path='', set_attrs=True, *, numeric_owner=False, filter=None)	todo		
-Lib/tarfile.py	2579	2607	TarFile._get_extract_tarinfo	_get_extract_tarinfo(self, member, filter_function, path)	todo		
-Lib/tarfile.py	2609	2627	TarFile._extract_one	_extract_one(self, tarinfo, path, set_attrs, numeric_owner, filter_function=None)	todo		
-Lib/tarfile.py	2629	2634	TarFile._handle_nonfatal_error	_handle_nonfatal_error(self, e)	todo		
-Lib/tarfile.py	2636	2646	TarFile._handle_fatal_error	_handle_fatal_error(self, e)	todo		
-Lib/tarfile.py	2648	2678	TarFile.extractfile	extractfile(self, member)	todo		
-Lib/tarfile.py	2680	2729	TarFile._extract_member	_extract_member(self, tarinfo, targetpath, set_attrs=True, numeric_owner=False, *, filter_function=None, extraction_root=None)	todo		
-Lib/tarfile.py	2736	2749	TarFile.makedir	makedir(self, tarinfo, targetpath)	todo		
-Lib/tarfile.py	2751	2765	TarFile.makefile	makefile(self, tarinfo, targetpath)	todo		
-Lib/tarfile.py	2767	2773	TarFile.makeunknown	makeunknown(self, tarinfo, targetpath)	todo		
-Lib/tarfile.py	2775	2781	TarFile.makefifo	makefifo(self, tarinfo, targetpath)	todo		
-Lib/tarfile.py	2783	2799	TarFile.makedev	makedev(self, tarinfo, targetpath)	todo		
-Lib/tarfile.py	2801	2802	TarFile.makelink	makelink(self, tarinfo, targetpath)	todo		
-Lib/tarfile.py	2804	2870	TarFile.makelink_with_filter	makelink_with_filter(self, tarinfo, targetpath, filter_function, extraction_root)	todo		changed-in-3.15:
-Lib/tarfile.py	2872	2904	TarFile.chown	chown(self, tarinfo, targetpath, numeric_owner)	todo		
-Lib/tarfile.py	2906	2914	TarFile.chmod	chmod(self, tarinfo, targetpath)	todo		
-Lib/tarfile.py	2916	2927	TarFile.utime	utime(self, tarinfo, targetpath)	todo		
-Lib/tarfile.py	2930	2992	TarFile.next	next(self)	todo		awaiting re-review: tarf-next,tarf-next-append,tarf-iter-once
+Lib/tarfile.py	2236	2340	TarFile.gettarinfo	gettarinfo(self, name=None, arcname=None, fileobj=None)	todo		awaiting re-review: tarf-gettarinfo
+Lib/tarfile.py	2342	2384	TarFile.list	list(self, verbose=True, *, members=None)	todo		awaiting re-review: tarf-list
+Lib/tarfile.py	2386	2435	TarFile.add	add(self, name, arcname=None, recursive=True, *, filter=None)	todo		awaiting re-review: tarf-add,tarf-tree
+Lib/tarfile.py	2437	2465	TarFile.addfile	addfile(self, tarinfo, fileobj=None)	todo		awaiting re-review: tarf-addfile,tarf-records,tarf-back
+Lib/tarfile.py	2467	2483	TarFile._get_filter_function	_get_filter_function(self, filter)	todo		awaiting re-review: tarf-filter
+Lib/tarfile.py	2485	2552	TarFile.extractall	extractall(self, path='.', members=None, *, numeric_owner=False, filter=None)	todo		awaiting re-review: tarf-tree,tarf-extractall
+Lib/tarfile.py	2554	2556	TarFile._log_no_directory_fixup	_log_no_directory_fixup(self, member, reason)	todo		awaiting re-review: tarf-handlers
+Lib/tarfile.py	2558	2577	TarFile.extract	extract(self, member, path='', set_attrs=True, *, numeric_owner=False, filter=None)	todo		awaiting re-review: tarf-extract
+Lib/tarfile.py	2579	2607	TarFile._get_extract_tarinfo	_get_extract_tarinfo(self, member, filter_function, path)	todo		awaiting re-review: tarf-filter
+Lib/tarfile.py	2609	2627	TarFile._extract_one	_extract_one(self, tarinfo, path, set_attrs, numeric_owner, filter_function=None)	todo		awaiting re-review: tarf-extract
+Lib/tarfile.py	2629	2634	TarFile._handle_nonfatal_error	_handle_nonfatal_error(self, e)	todo		awaiting re-review: tarf-handlers
+Lib/tarfile.py	2636	2646	TarFile._handle_fatal_error	_handle_fatal_error(self, e)	todo		awaiting re-review: tarf-handlers
+Lib/tarfile.py	2648	2678	TarFile.extractfile	extractfile(self, member)	todo		awaiting re-review: tarf-extractfile
+Lib/tarfile.py	2680	2729	TarFile._extract_member	_extract_member(self, tarinfo, targetpath, set_attrs=True, numeric_owner=False, *, filter_function=None, extraction_root=None)	todo		awaiting re-review: tarf-extract-member
+Lib/tarfile.py	2736	2749	TarFile.makedir	makedir(self, tarinfo, targetpath)	todo		awaiting re-review: tarf-make
+Lib/tarfile.py	2751	2765	TarFile.makefile	makefile(self, tarinfo, targetpath)	todo		awaiting re-review: tarf-make
+Lib/tarfile.py	2767	2773	TarFile.makeunknown	makeunknown(self, tarinfo, targetpath)	todo		awaiting re-review: tarf-make
+Lib/tarfile.py	2775	2781	TarFile.makefifo	makefifo(self, tarinfo, targetpath)	todo		awaiting re-review: tarf-make
+Lib/tarfile.py	2783	2799	TarFile.makedev	makedev(self, tarinfo, targetpath)	todo		awaiting re-review: tarf-make
+Lib/tarfile.py	2801	2802	TarFile.makelink	makelink(self, tarinfo, targetpath)	todo		awaiting re-review: tarf-links
+Lib/tarfile.py	2804	2870	TarFile.makelink_with_filter	makelink_with_filter(self, tarinfo, targetpath, filter_function, extraction_root)	todo		awaiting re-review: tarf-links
+Lib/tarfile.py	2872	2904	TarFile.chown	chown(self, tarinfo, targetpath, numeric_owner)	todo		awaiting re-review: tarf-attributes
+Lib/tarfile.py	2906	2914	TarFile.chmod	chmod(self, tarinfo, targetpath)	todo		awaiting re-review: tarf-attributes
+Lib/tarfile.py	2916	2927	TarFile.utime	utime(self, tarinfo, targetpath)	todo		awaiting re-review: tarf-attributes
+Lib/tarfile.py	2930	2992	TarFile.next	next(self)	todo		awaiting re-review: tarf-next,tarf-next-append,tarf-iter-once,tarf-back
 Lib/tarfile.py	2997	3035	TarFile._getmember	_getmember(self, name, tarinfo=None, normalize=False)	todo		awaiting re-review: tarf-find,tarf-last
 Lib/tarfile.py	3037	3044	TarFile._load	_load(self)	todo		awaiting re-review: tarf-next,tarf-iter-once
 Lib/tarfile.py	3046	3053	TarFile._check	_check(self, mode=None)	todo		awaiting re-review: tarf-small
@@ -139,5 +139,5 @@ Lib/tarfile.py	3105	3109	TarFile._dbg	_dbg(self, level, msg)	todo		awaiting re-r
 Lib/tarfile.py	3111	3113	TarFile.__enter__	__enter__(self)	todo		awaiting re-review: tarf-small
 Lib/tarfile.py	3115	3123	TarFile.__exit__	__exit__(self, type, value, traceback)	todo		awaiting re-review: tarf-small
 Lib/tarfile.py	3129	3145	is_tarfile	is_tarfile(name)	todo		awaiting re-review: tarf-module
-Lib/tarfile.py	3150	3246	main	main()	todo		changed-in-3.15: candidates:calstat-calendar-main-checks,calstat-calendar-main-month-output
+Lib/tarfile.py	3150	3246	main	main()	todo		awaiting re-review: tarf-main
 Lib/tarfile.py	3249	3255	__getattr__	__getattr__(name)	todo		awaiting re-review: tarf-module
