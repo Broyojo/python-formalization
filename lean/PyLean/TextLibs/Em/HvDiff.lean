@@ -1,5 +1,6 @@
 import PyLean.TextLibs.EmailDiff
 import PyLean.TextLibs.Em.HvMsg
+import PyLean.TextLibs.Em.HvAddr
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -14,12 +15,27 @@ def kvJ : KV → Json
   | .num (some a) => avJ a
   | _ => Json.null
 def kwJ (k : Kw) : Json := Json.mkObj [("ok", Json.arr #[Json.arr (k.1.map fun x => Json.arr #[toJson x.1, kvJ x.2]).toArray, match k.2 with | some e => excJ e | none => Json.null])]
+def optS (j : Json) : Except String (Option Str) := do if j == .null then return none else return some (← natsJ j)
+def optJ : Option Str → Json | some s => strJ s | none => Json.null
+def aexcJ : AExc → Json
+  | .value m => Json.arr #[toJson "ValueError", strJ m]
+  | .type m => Json.arr #[toJson "TypeError", strJ m]
+  | .parser e => excJ e
+  | .defect d => defectJ d
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
   let n := 8 * v.length + 64
   let d0 := (← (← (← field j "d0").getArr?).toList.mapM natsJ).map fun m => (⟨"HeaderDefect", m⟩ : Defect)
   match fn with
+  | "emh.addr" =>
+    let a := ← (← field j "args").getArr?
+    match addrInit cfg n (← optS (a.getD 0 .null)) (← optS (a.getD 1 .null)) (← optS (a.getD 2 .null)) (← optS (a.getD 3 .null)) with
+    | .ok (x, y, z) => return Json.mkObj [("ok", Json.arr #[optJ x, optJ y, optJ z])]
+    | .error e => return Json.mkObj [("ok", Json.arr #[aexcJ e])]
+  | "emh.vp" => match addrValueParser cfg n v with
+    | .ok t => return Json.mkObj [("ok", tokJ t)]
+    | .error e => return Json.mkObj [("ok", Json.arr #[excJ e])]
   | "emh.mv" => return kwJ (mvParse cfg n v d0)
   | "emh.un" => return kwJ (unstrParse cfg n v d0)
   | "emh.cte" => return kwJ (cteParse cfg n v d0)

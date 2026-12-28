@@ -1,8 +1,9 @@
 """Differential test: get_qcontent, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
-email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, MessageIDHeader and ReferencesHeader.
+email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, MessageIDHeader and ReferencesHeader,
+and Address() and AddressHeader.value_parser.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
-with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean and Em/HvMsg.lean.
+with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean and Em/HvAddr.lean.
 
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
@@ -72,9 +73,29 @@ def kwds(fn, v, d0):
     return {"ok": [[[k, enc(k, x)] for k, x in kw.items()], exc]}
 
 
+SPEC = ["a", "b.c", "@", "@", "d", "[1.2]", "[ 1", '"q r"', "(c)", " ", ">", "<", ".", "\x0b", "\x01", "é", ",", "=?utf-8?q?b?=", "\\", "a@b", "x.y@z.w"]
+
+
+def address(args):
+    try:
+        a = headerregistry.Address(*args)
+        return {"ok": [None if x is None else T.cps(x) for x in (a.display_name, a.username, a.domain)]}
+    except (errors.MessageError, ValueError, TypeError, IndexError, AttributeError, UnboundLocalError) as e:
+        return {"ok": [T.email_exc_j(e)]}
+
+
 def step(r):
-    fn = r.choice(LEXERS + list(CLS) * 2)
-    v = text(r, fn)
+    fn = r.choice(LEXERS + list(CLS) * 2 + ["emh.addr", "emh.addr", "emh.addr", "emh.vp", "emh.vp"])
+    args = None
+    if fn == "emh.addr":
+        v = "".join(r.choice(SPEC if r.random() < 0.6 else ["a", "@", "x.y@z.w", "a@b"]) for _ in range(r.randint(0, 5)))
+        x = r.random()
+        args = [r.choice(["", "N", None, "N M", "a\nb"] if r.random() < 0.2 else ["", "N", None])] + ([r.choice(["", None]), r.choice(["", None])] if x < 0.7 else [r.choice(["", None, "u", "u\r"]), r.choice(["", None, "d", "\n"])])
+        args.append(None if x > 0.85 else v + ("\n" if r.random() < 0.03 else ""))
+    elif fn == "emh.vp":
+        v = "".join(r.choice(A.FRAGS + SPEC) for _ in range(r.randint(0, 8)))
+    else:
+        v = text(r, fn)
     d0 = r.choice([[], [], ["before"]])
     table, orig = {}, T._EW.decode
 
@@ -92,7 +113,18 @@ def step(r):
     c = {"mod": "textlibs", "fn": fn if fn in CLS else "email." + fn, "v": T.cps(v), "maxd": 4300, "d0": [T.cps(d) for d in d0]}
     T._EW.decode = rec
     try:
-        c["_py"] = kwds(fn, v, d0) if fn in CLS else A.run(c)
+        if fn == "emh.addr":
+            c["fn"] = fn
+            c["args"] = [None if x is None else T.cps(x) for x in args]
+            c["_py"] = address(args)
+        elif fn == "emh.vp":
+            c["fn"] = fn
+            try:
+                c["_py"] = {"ok": T.email_tok_j(headerregistry.AddressHeader.value_parser(v))}
+            except Exception as e:
+                c["_py"] = {"ok": [T.email_exc_j(e)]}
+        else:
+            c["_py"] = kwds(fn, v, d0) if fn in CLS else A.run(c)
     finally:
         T._EW.decode = orig
     c["dec"] = [[T.cps(k), o] for k, o in table.items()]

@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/headerregistry.py	12	52	Address.__init__	__init__(self, display_name='', username='', domain='', addr_spec=None)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the username and the domain for an actual addr_spec, and which texts are refused for a CR or a LF
+Lib/email/headerregistry.py	12	52	Address.__init__	__init__(self, display_name='', username='', domain='', addr_spec=None)	todo		awaiting re-review: textlibs-email-address-init-law
 Lib/email/headerregistry.py	55	56	Address.display_name	display_name(self)	modelled	email-address-group	
 Lib/email/headerregistry.py	59	60	Address.username	username(self)	modelled	email-address-group	
 Lib/email/headerregistry.py	63	64	Address.domain	domain(self)	modelled	email-address-group	
@@ -25,7 +25,7 @@ Lib/email/headerregistry.py	264	266	UnstructuredHeader.parse	parse(cls, value, k
 Lib/email/headerregistry.py	291	309	DateHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say datetime, decoded and the defects for an actual text or datetime
 Lib/email/headerregistry.py	311	313	DateHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	316	317	DateHeader.datetime	datetime(self)	modelled	email-header-classes	
-Lib/email/headerregistry.py	330	333	AddressHeader.value_parser	value_parser(value)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the list of addresses for an actual text (the parser decides it, which is only a call)
+Lib/email/headerregistry.py	330	333	AddressHeader.value_parser	value_parser(value)	todo		awaiting re-review: textlibs-email-address-value-parser-law
 Lib/email/headerregistry.py	336	361	AddressHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the groups, addresses, decoded text and defects for an actual text or actual Address and Group objects
 Lib/email/headerregistry.py	363	366	AddressHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	369	370	AddressHeader.groups	groups(self)	modelled	email-header-classes	

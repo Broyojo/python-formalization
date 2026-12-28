@@ -1,14 +1,15 @@
-"""Differential test: MIMEPart._find_body and MIMEPart.iter_attachments on real trees of EmailMessage, and FeedParser._parse_headers on lists of lines.
+"""Differential test: MIMEPart._find_body and MIMEPart.iter_attachments on real trees of EmailMessage, FeedParser._parse_headers on lists of lines, and _policybase._extend_docstrings on classes.
 
 The trees have text, image, message and multipart parts with and without Content-Disposition, Content-ID and start, payloads that
 are lists, texts or None. _parse_headers runs in a real FeedParser with the policies compat32, default and strict; its message and
-its input note each call. The bodies are in lean/PyLean/TextLibs/Em/Parts.lean and Heads.lean.
+its input note each call. The bodies are in lean/PyLean/TextLibs/Em/Parts.lean, Heads.lean and DocExt.lean.
 
 Usage: python3 difftest/textlibs_email_parts.py --cases 20000 --seed 1
 """
 
 import email.message
 import email.policy
+from email import _policybase
 from email.feedparser import FeedParser
 
 import common
@@ -90,7 +91,43 @@ def heads(rng):
     return {"mod": "textlibs", "fn": "emp.heads", "lines": lines, "raises": pol.raise_on_defect, "_py": {"ok": [log, end]}}
 
 
+DOCS = [None, "", "a", "a\nb", "a\nb\n  c", "\n", "x\n", "+q\nr", "+\nz\n    ", "+one", "+", "+a\n+b", " +n\nm"]
+
+
+def function(rng, p=0.5):
+    def f():
+        pass
+    f.__doc__ = rng.choice(DOCS[7:] if rng.random() < p else DOCS)
+    return f
+
+
+def docs(rng):
+    """_extend_docstrings on real classes with one to three bases, which have bases of their own"""
+    def make(name, bases, p):
+        d = {n: function(rng, p) if rng.random() < 0.85 else 5 for n in ("f", "g", "__init__") if rng.random() < 0.8}
+        d["__doc__"] = rng.choice(DOCS if rng.random() < 0.6 else DOCS[:7])
+        return type(name, bases, d)
+    roots = [make(n, (), 0.1) for n in "PQ"]
+    mids = [make(n, rng.choice([(), (roots[0],), (roots[1],), tuple(roots)]), 0.1) for n in "RST"]
+    cls = make("K", tuple(rng.sample(mids, rng.randint(1, 3))), 0.7)
+    pt = lambda t: None if t is None else list(map(ord, t))
+
+    def look(c, n):
+        return [pt(getattr(c, n).__doc__)] if hasattr(c, n) else None
+    attrs = [[pt(n), pt(a.__doc__), [[pt(c.__name__), look(c, n)] for b in cls.__bases__ for c in b.mro()] if (a.__doc__ or "").startswith("+") else []] for n, a in cls.__dict__.items()]
+    case = {"mod": "textlibs", "fn": "emp.doc", "doc": pt(cls.__doc__), "base0": pt(cls.__bases__[0].__doc__), "attrs": attrs}
+    exc = None
+    try:
+        assert _policybase._extend_docstrings(cls) is cls
+    except (AttributeError, IndexError) as e:
+        exc = [type(e).__name__, pt(str(e))]
+    case["_py"] = {"ok": [pt(cls.__doc__), [pt(a.__doc__) for a in cls.__dict__.values()], exc]}
+    return case
+
+
 def step(rng):
+    if rng.random() < 0.25:
+        return docs(rng)
     r = rng.random()
     if r < 0.4:
         return heads(rng)

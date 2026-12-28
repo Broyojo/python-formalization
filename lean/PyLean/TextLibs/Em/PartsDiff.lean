@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.Em.Parts
 import PyLean.TextLibs.Em.Heads
+import PyLean.TextLibs.Em.DocExt
 
 /-! `emp.*` difftest cases, see difftest/textlibs_email_parts.py -/
 
@@ -24,6 +25,18 @@ def jev : Hd.Ev → Json
   | .defect c l => toJson [toJson "defect", toJson c, jt l]
   | .unix l => toJson [toJson "unix", jt l]
   | .unread l => toJson [toJson "unread", jt l]
+def rdD (j : Json) : Except String (Option T) := do if j == .null then return none else return some (← (← j.getArr?).toList.mapM fun x => x.getNat?)
+def rdT (j : Json) : Except String T := do return (← rdD j).getD []
+def rdAttr (j : Json) : Except String Dx.Attr := do
+  let a := ← j.getArr?
+  let ls ← (← (a.getD 2 .null).getArr?).toList.mapM fun x => do
+    let x := ← x.getArr?
+    let l := x.getD 1 .null
+    let k ← rdT (x.getD 0 .null)
+    if l == .null then return (k, none)
+    return (k, some (← rdD ((← l.getArr?).getD 0 .null)))
+  return ⟨← rdT (a.getD 0 .null), ← rdD (a.getD 1 .null), ls⟩
+def jd (d : Option T) : Json := match d with | none => .null | some t => toJson t
 def run (fn : String) (j : Json) : Except String Json := do
   if fn == "emp.body" then
     let p ← rdP 50 (← field j "tree")
@@ -33,6 +46,10 @@ def run (fn : String) (j : Json) : Except String Json := do
     match iterAttachments (← rdP 50 (← field j "tree")) with
     | .ok l => return Json.mkObj [("ok", toJson (l.map P.id))]
     | .error e => return Json.mkObj [("exc", toJson e.1), ("msg", toJson (String.ofList (e.2.map Char.ofNat)))]
+  else if fn == "emp.doc" then
+    let c : Dx.Cls := ⟨← rdD (← field j "doc"), ← rdD (← field j "base0"), ← (← (← field j "attrs").getArr?).toList.mapM rdAttr⟩
+    let (d, l, e) := Dx.extend c
+    return Json.mkObj [("ok", toJson [jd d, toJson (l.map jd), match e with | none => Json.null | some e => toJson [toJson e.1, jt e.2]])]
   else
     let ls ← (← (← field j "lines").getArr?).toList.mapM tx
     let (ev, e) := Hd.parseHeaders (← (← field j "raises").getBool?) ls
