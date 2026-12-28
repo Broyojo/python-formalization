@@ -12,6 +12,7 @@ import PyLean.CoreLibs.ValMod.Robots7
 import PyLean.CoreLibs.ValMod.Words3
 import PyLean.CoreLibs.ValMod.CkSave
 import PyLean.CoreLibs.ValMod.SetHandler
+import PyLean.CoreLibs.ValMod.DiffMg
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -274,7 +275,8 @@ def lineRun : FnsS := fun _ fn a => match fn, a with
   | "Generator._write_lines", [.str nl, .str b, t] => some (liftE (match EmailMod.writeLines Hl.Wwl 1000 (Hl.genV nl, t) ⟨[], b⟩ with | (.ok _, s) => .ok (.str s.out) | (.error e, _) => .error e))
   | _, _ => none
 def runs : List Fns := [hostRun, dateRun, markRun]
-def runsS : List FnsS := [polRun, smallRun, mailRun, webRun, robotRun, jarRun, lineRun]
+def msgRun : FnsS := fun _ fn a => (Mg.mgRun fn a).map fun r => liftE (r.mapError Mg.bareExc)
+def runsS : List FnsS := [polRun, smallRun, mailRun, webRun, robotRun, jarRun, lineRun, msgRun]
 def handler : Handler := fun fn j => some do
   let a ← (← (← field j "a").getArr?).toList.mapM vIn
   let c ← ctxIn j

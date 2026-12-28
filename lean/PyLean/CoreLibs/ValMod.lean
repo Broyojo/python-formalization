@@ -12,6 +12,7 @@ import PyLean.CoreLibs.ValMod.RobotsLaws
 import PyLean.CoreLibs.ValMod.CkLaws3
 import PyLean.CoreLibs.ValMod.LinesLaws
 import PyLean.CoreLibs.ValMod.SetHandler
+import PyLean.CoreLibs.ValMod.MgEntries
 
 /-! Registry entries of the statements about actual values -/
 
@@ -297,6 +298,6 @@ def entries : List Entry := [
     pyFns := ["http2time"]
     statement := "Every text of at most 4300 characters gives a number or None: False for the strict form with a month that is none."
     source := "Lib/http/cookiejar.py:233-287; the docstring of http2time says that None is returned for a format that is not recognized"
-    status := .refuted, prop := ``HttpNoError, thm := some ``httpNoError_refuted, bug := some "corelibs-cookiejar-http2time-month" } ]
+    status := .refuted, prop := ``HttpNoError, thm := some ``httpNoError_refuted, bug := some "corelibs-cookiejar-http2time-month" } ] ++ Mg.entries
 
 end PyLean.CoreLibs.ValMod

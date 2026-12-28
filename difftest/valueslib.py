@@ -14,6 +14,13 @@ class Obj:
         self.cls, self.fields, self.real = cls, fields, real
 
 
+class Named:
+    """A module or a function, of which the model knows the name"""
+
+    def __init__(self, name):
+        self.name = name
+
+
 def enc(x):
     if x is None or isinstance(x, bool):
         return x
@@ -36,6 +43,8 @@ def enc(x):
         return {"m": [[ord(c) for c in x.string], x.start(), x.end(), [enc(g) for g in x.groups()]]}
     if isinstance(x, Obj):
         return {"c": x.cls, "o": [[k, enc(v)] for k, v in x.fields.items()]}
+    if isinstance(x, Named):
+        return {"name": x.name}
     if x is NotImplemented:
         return {"name": "NotImplemented"}
     raise TypeError(type(x))

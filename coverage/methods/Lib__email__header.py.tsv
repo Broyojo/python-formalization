@@ -2,12 +2,12 @@ file	line	endline	name	signature	status	entry	note
 Lib/email/header.py	59	156	decode_header	decode_header(header)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the pairs for an actual header, for example that what Header.encode gives is read back
 Lib/email/header.py	159	181	make_header	make_header(decoded_seq, maxlinelen=None, header_name=None, continuation_ws=' ')	modelled	email-header	
 Lib/email/header.py	185	230	Header.__init__	__init__(self, s=None, charset=None, maxlinelen=None, header_name=None, continuation_ws=' ', errors='strict')	modelled	email-header	
-Lib/email/header.py	232	260	Header.__str__	__str__(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for actual chunks and charsets, with the blanks between
-Lib/email/header.py	264	268	Header.__eq__	__eq__(self, other)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual Header and text (__str__ decides it, which is only a call)
+Lib/email/header.py	232	260	Header.__str__	__str__(self)	todo		awaiting re-review: email-header,values-header-text
+Lib/email/header.py	264	268	Header.__eq__	__eq__(self, other)	todo		awaiting re-review: email-header,values-header-text
 Lib/email/header.py	270	311	Header.append	append(self, s, charset=None, errors='strict')	modelled	email-header	
 Lib/email/header.py	313	316	Header._nonctext	_nonctext(self, s)	modelled	email-header,values-email-header-parts	
 Lib/email/header.py	318	396	Header.encode	encode(self, splitchars=';, \\t', maxlinelen=None, linesep='\\n')	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for actual chunks, for example that decode_header reads it back
-Lib/email/header.py	398	414	Header._normalize	_normalize(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the chunks for actual ones: neighbours of the same charset joined with a blank
+Lib/email/header.py	398	414	Header._normalize	_normalize(self)	todo		awaiting re-review: email-header,values-header-text
 Lib/email/header.py	418	424	_ValueFormatter.__init__	__init__(self, headerlen, maxlen, continuation_ws, splitchars)	modelled	email-header	
 Lib/email/header.py	426	428	_ValueFormatter._str	_str(self, linesep)	modelled	email-header	
 Lib/email/header.py	430	431	_ValueFormatter.__str__	__str__(self)	modelled	email-header	
@@ -15,7 +15,7 @@ Lib/email/header.py	433	442	_ValueFormatter.newline	newline(self)	modelled	email
 Lib/email/header.py	444	445	_ValueFormatter.add_transition	add_transition(self)	modelled	email-header	
 Lib/email/header.py	447	482	_ValueFormatter.feed	feed(self, fws, string, charset)	modelled	email-header,email-feed-law	
 Lib/email/header.py	484	488	_ValueFormatter._maxlengths	_maxlengths(self)	modelled	email-header	
-Lib/email/header.py	490	510	_ValueFormatter._ascii_split	_ascii_split(self, fws, string, splitchars)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the pairs of white space and text for an actual string, which put together are the string
+Lib/email/header.py	490	510	_ValueFormatter._ascii_split	_ascii_split(self, fws, string, splitchars)	todo		awaiting re-review: email-header,values-header-text
 Lib/email/header.py	512	542	_ValueFormatter._append_chunk	_append_chunk(self, fws, string)	modelled	email-header,email-append-law,email-header-overlong	
 Lib/email/header.py	547	549	_Accumulator.__init__	__init__(self, initial_size=0)	modelled	email-header	
 Lib/email/header.py	551	552	_Accumulator.push	push(self, fws, string)	modelled	email-header	
