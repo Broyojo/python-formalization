@@ -91,6 +91,13 @@ def itemsV : V → M U V (List V)
 def isExcV (c : String) : V → Bool
   | .exc d _ => c == d || c == "Exception" || c == "BaseException" || (c == "ValueError" && (d == "UnicodeEncodeError" || d == "UnicodeDecodeError"))
   | _ => false
+/-- `len(x)` where only the number is used -/
+def numV (n : String) (a : List V) : M U V Int := match n, a with
+  | "len(_)", [.str t] => pure t.length
+  | "len(_)", [.byt t] => pure t.length
+  | "len(_)", [.lst t] => pure t.length
+  | "len(_)", [.tup t] => pure t.length
+  | _, _ => unmodelled
 /-- The world of values: `l` the calls, `t` the tests, `g` the names of a module that stand for values -/
 def vW (l : Tbl U) (t : TTbl) (g : List (String × V) := []) : World U V where
   none := .none
@@ -109,7 +116,7 @@ def vW (l : Tbl U) (t : TTbl) (g : List (String × V) := []) : World U V where
   attr := attrV
   setattr _ _ _ := unmodelled
   call n a := (l n a).getD unmodelled
-  num _ _ := unmodelled
+  num := numV
   test n a := match t n a with | some b => pure b | none => unmodelled
   callKw _ _ _ := unmodelled
   truth v := pure (truthV v)
@@ -197,6 +204,7 @@ def cmps (n : String) (a : List V) : Option Bool := match n, a with
 table txt
 table cmps
 table itemsV
+table numV
 table itemV
 table fromV
 table uptoV
@@ -209,6 +217,7 @@ section
 variable {l : Tbl U} {t : TTbl} {g : List (String × V)} (s : U)
 @[vrun] theorem r_call (n : String) (a : List V) : (vW l t g).call n a = (l n a).getD unmodelled := rfl
 @[vrun] theorem r_test (n : String) (a : List V) : (vW l t g).test n a = match t n a with | some b => pure b | none => unmodelled := rfl
+@[vrun] theorem r_num (n : String) (a : List V) : (vW l t g).num n a = numV n a := rfl
 @[vrun] theorem r_attr (n : String) (v : V) : (vW l t g).attr n v = attrV n v := rfl
 @[vrun] theorem r_glob (n : String) : (vW l t g).glob n = (look n g).getD (.name n) := rfl
 @[vrun] theorem r_truth (v : V) : (vW l t g).truth v = pure (truthV v) := rfl
