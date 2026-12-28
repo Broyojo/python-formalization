@@ -15,6 +15,7 @@ import PyLean.CoreLibs.ValMod.SetHandler
 import PyLean.CoreLibs.ValMod.MgEntries
 import PyLean.CoreLibs.ValMod.InWrong
 import PyLean.CoreLibs.ValMod.UqProxyWrong
+import PyLean.CoreLibs.ValMod.UqMacBypass
 import PyLean.CoreLibs.ValMod.UqAuthWrong
 import PyLean.CoreLibs.ValMod.UqReqWrong
 import PyLean.CoreLibs.ValMod.UqOpenWrong
@@ -352,6 +353,12 @@ def entries : List Entry := [
     source := "Lib/urllib/request.py:2065-2076, 2078-2079"
     status := .proven, prop := ``Uq.MacValues, thm := some ``Uq.macValues
     notes := "The names of the environment are different, and lower() leaves 'proxy' as it is. proxy_bypass_macosx_sysconf and getproxies_macosx_sysconf are any functions that give an answer or raise. The two functions exist only on macOS: the test runs their source from Lib/urllib/request.py with a _scproxy of its own. Wrong functions refuted, for proxy_bypass: the system asked too after a no; the system asked without a no_proxy; the system never asked; for getproxies: both dicts together; the system first; the system never asked. The order of the keys of the dict of getproxies is not stated, and the test does not compare it. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area urllib2); no host is asked. Lean: ValMod/UqProxy.lean, UqProxyWrong.lean." },
+  { id := "values-urlrequest-bypass-macos-settings", pyFile := "Lib/urllib/request.py"
+    pyFns := ["_proxy_bypass_macosx_sysconf", "proxy_bypass_macosx_sysconf"]
+    statement := "proxy_bypass_macosx_sysconf(host) for any str and any settings of the system. An exception of _get_proxy_settings goes out. If that gives None: TypeError(\"'NoneType' object is not subscriptable\") for a host without a dot, else AttributeError(\"'NoneType' object has no attribute 'get'\"). A host without a dot is True if exclude_simple is. Else the first exception that says yes gives True, or raises, and without one it is False; None and '' say no. If the host without its port is the text of an IPv4 address and the entry starts with numbers with dots between them, then what follows the numbers, but for a mask '/digits', is ignored, and the entry says yes exactly if the mask, or 8 for each number if there is none, is at most 32 and the first bits of the address, as many, are those of the numbers, put at the bytes from the left, zeros after them; a number over 255 runs into the bytes before it. A number or mask of more than 4300 digits is the ValueError of int(), the first one from the left. For every other host or entry it is the answer, or the exception, of fnmatch(host, entry), with the port in the host."
+    source := "Lib/urllib/request.py:1960-2020, 2051-2053; Modules/_scproxy.c:60-126"
+    status := .proven, prop := ``Uq.Mac.MacBypass, thm := some ``Uq.Mac.macBypass_proven
+    notes := "Digits are the decimal digits of Unicode, as for \\d and int(). Limits: the settings are None or the dict that _scproxy builds, that is a bool exclude_simple and maybe a tuple of texts and None; host is an exact str; the limit of int() is the default 4300; fnmatch has its own rows and is any function here, and memory does not run out. sys_unique: the statement holds of one function only. Wrong functions refuted: a number without mask is a whole address; a mask over 32 taken as 32; fnmatch asked too after an address that does not hold; the port cut off for fnmatch; the port not cut off for the address; exclude_simple not looked at; a stop at an empty entry; only the first entry. proxy_bypass_macosx_sysconf exists on macOS only: the test runs its source from the file with a _get_proxy_settings of its own, and the real fnmatch. No host is asked. Difftest: difftest/mend3_macbypass_diff.py. Lean: ValMod/UqMacBypass.lean." },
   { id := "values-urlrequest-is-local-authority", pyFile := "Lib/urllib/request.py"
     pyFns := ["_is_local_authority"]
     statement := "True exactly for the empty authority, 'localhost', the name that socket.gethostname gives, and, if resolve is true, a name for which socket.gethostbyname gives one of the addresses of FileHandler.get_names. An exception of the two that is caught counts as no name and no address."

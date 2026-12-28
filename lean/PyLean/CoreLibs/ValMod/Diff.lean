@@ -18,6 +18,7 @@ import PyLean.CoreLibs.ValMod.DiffSt
 import PyLean.CoreLibs.ValMod.DiffRq
 import PyLean.CoreLibs.ValMod.DiffIn
 import PyLean.CoreLibs.ValMod.DiffUq
+import PyLean.CoreLibs.ValMod.UqMacBypassDiff
 import PyLean.CoreLibs.ValMod.DiffPool
 import PyLean.CoreLibs.ValMod.DiffJt
 
@@ -284,7 +285,7 @@ def lineRun : FnsS := fun _ fn a => match fn, a with
 def runs : List Fns := [hostRun, dateRun, markRun]
 def msgRun : FnsS := fun c fn a => (Mg.mgRun fn a <|> Pm.pmRun fn a <|> St.stRun fn a <|> Rq.rqRun fn a <|> Ins.inRun fn a <|> Uq.uqRun fn a <|> Uq.uqRun2 c.nf c.ip fn a <|> Uq.uqRun3 fn a <|> Uq.uqRun4 fn a <|> Uq.uqRun5 c.nf c.ip fn a <|> Uq.uqRun6 c.nf c.ip fn a <|> Pool.poolRun fn a <|> Jt.jtRun fn a).map fun r => liftE (r.mapError Mg.bareExc)
 def runsS : List FnsS := [polRun, smallRun, mailRun, webRun, robotRun, jarRun, lineRun, msgRun]
-def handler : Handler := fun fn j => some do
+def handler : Handler := fun fn j => if fn = "mac_bypass" then some (.ok (Uq.Mac.runMac j)) else some do
   let a ← (← (← field j "a").getArr?).toList.mapM vIn
   let c ← ctxIn j
   match runs.findSome? fun f => f c fn a with
