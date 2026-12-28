@@ -24,7 +24,7 @@ theorem utilsInit_law : SetsLaw (tx "profiler") @utilsInit := sets_law _
 theorem wUi1_no : ¬SetsLaw (tx "profiler") @wUi1 := fun h => absurd (h Nat [] 0).1 (by decide)
 theorem wUi2_no : ¬SetsLaw (tx "profiler") @wUi2 := fun h => absurd (h Nat [] 0).1 (by decide)
 theorem wUi3_no : ¬SetsLaw (tx "profiler") @wUi3 := fun h => absurd ((h Nat [([], 1)] 0).2.1 [] (by decide)) (by decide)
-theorem defaults_one {f g} (h : DefaultsLaw @f @g) (t a b w) : f CL t w = moduleRun CL t w ∧ g CL t a b w = moduleRunctx CL t a b w :=
+theorem defaults_one {f g} (h : DefaultsLaw @f @g) (t a b w) : f CL t w = moduleRun CL t none (.one (.int false (-1))) w ∧ g CL t a b w = moduleRunctx CL t a b none (.one (.int false (-1))) w :=
   ⟨(utils_eq CL (h _ CL t a b w).1).symm, (utils_eq CL (h _ CL t a b w).2).symm⟩
 theorem wDf1_no : ¬DefaultsLaw (fun C t => moduleRun C t none (.one (.int false 2))) (fun C t g l => moduleRunctx C t g l) := fun h => absurd (defaults_one h (tx "a") 1 2 []).1 (by decide +kernel)
 theorem wDf2_no : ¬DefaultsLaw (fun C t => moduleRun C t (some [])) (fun C t g l => moduleRunctx C t g l) := fun h => absurd (defaults_one h (tx "a") 1 2 []).1 (by decide +kernel)
