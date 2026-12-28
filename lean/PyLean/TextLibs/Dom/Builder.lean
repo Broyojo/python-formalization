@@ -121,11 +121,14 @@ def builderInit (base : Ob) (b : Builder) : Builder := { b with options := newOp
 /-- `DOMInputSource.__init__`: seven assignments of None -/
 def sourceInit (o : Ob) : Ob := ((((((o.set (cs "byteStream") .none).set (cs "characterStream") .none).set (cs "stringData") .none).set (cs "encoding") .none).set (cs "publicId") .none).set (cs "systemId") .none).set (cs "baseURI") .none
 abbrev Made := Builder ⊕ Ob
-/-- `createDOMBuilder(mode, schemaType)`; `is1` and `is2` are the truth of `mode == 1` and of `mode == 2`, or what they raise -/
-def createBuilder (base : Ob) (is1 is2 : Except E Bool) (schemaType : V) : Except E Builder := do
+/-- The truth of `v == k` for an int k, or what the comparison raises: for an object (a float among them) that is `cmp k`; False is 0 and True is 1 -/
+def eqInt (v : V) (cmp : Int → Except E Bool) (k : Int) : Except E Bool := match v with
+  | .int n => .ok (n = k) | .bool b => .ok ((if b then 1 else 0) = k) | .obj _ _ => cmp k | _ => .ok false
+/-- `createDOMBuilder(mode, schemaType)`; `cmp` compares the mode if it is an object -/
+def createBuilder (base : Ob) (mode : V) (cmp : Int → Except E Bool) (schemaType : V) : Except E Builder := do
   if schemaType ≠ .none then throw (err "NotSupportedErr" "schemaType not yet supported")
-  if ← is1 then return builderInit base { options := fun _ => none }
-  if ← is2 then throw (err "NotSupportedErr" "asynchronous builders are not supported")
+  if ← eqInt mode cmp 1 then return builderInit base { options := fun _ => none }
+  if ← eqInt mode cmp 2 then throw (err "NotSupportedErr" "asynchronous builders are not supported")
   throw (err "ValueError" "unknown value for mode")
 def createSource : Ob := sourceInit fun _ => none
 def onOpts : List String := ["namespace_declarations", "external_parameter_entities", "external_general_entities", "external_dtd_subset", "create_entity_ref_nodes", "entities", "whitespace_in_element_content", "cdata_sections", "comments", "charset_overrides_xml_encoding"]
@@ -137,18 +140,22 @@ def slots : List String := ["byteStream", "characterStream", "stringData", "enco
 structure New where
   binit : Ob → Builder → Builder
   sinit : Ob → Ob
-  make : Ob → Except E Bool → Except E Bool → V → Except E Builder
+  make : Ob → V → (Int → Except E Bool) → V → Except E Builder
   source : Ob
 def news : New := ⟨builderInit, sourceInit, createBuilder, createSource⟩
-/-- `DOMBuilder()` has new options and nothing else of its own; `DOMInputSource()` has None in each of its seven slots; `createDOMBuilder` refuses every schemaType but None before it looks at the mode, and makes a new builder for the mode 1 alone; a comparison of the mode that raises comes out. -/
+/-- `DOMBuilder()` has new options and nothing else of its own; `DOMInputSource()` has None in each of its seven slots; `createDOMBuilder` refuses every schemaType but None before it looks at the mode, and makes a new builder for the modes 1 and True, refuses 2, and any other int, bool, text or None is unknown; an object is compared with 1 and, if that is false, with 2, and a comparison that raises comes out. -/
 def NewLaw (f : New) : Prop :=
   (∀ s b, Fresh s (f.binit s b).options ∧ (f.binit s b).filter = b.filter ∧ (f.binit s b).errorHandler = b.errorHandler ∧ (f.binit s b).entityResolver = b.entityResolver) ∧
   (∀ o, (∀ n ∈ slots, f.sinit o (cs n) = some .none) ∧ ∀ n, n ∉ slots.map cs → f.sinit o n = o n) ∧
   ((∀ n ∈ slots, f.source (cs n) = some .none) ∧ ∀ n, n ∉ slots.map cs → f.source n = none) ∧
-  (∀ o a b s, s ≠ .none → f.make o a b s = .error (err "NotSupportedErr" "schemaType not yet supported")) ∧
-  (∀ o b, ∃ x, f.make o (.ok true) b .none = .ok x ∧ Fresh o x.options ∧ x.filter = .none ∧ x.errorHandler = .none ∧ x.entityResolver = .none) ∧
-  (∀ o e b, f.make o (.error e) b .none = .error e) ∧ (∀ o e, f.make o (.ok false) (.error e) .none = .error e) ∧
-  ∀ o, f.make o (.ok false) (.ok true) .none = .error (err "NotSupportedErr" "asynchronous builders are not supported") ∧ f.make o (.ok false) (.ok false) .none = .error (err "ValueError" "unknown value for mode")
+  (∀ o m c s, s ≠ .none → f.make o m c s = .error (err "NotSupportedErr" "schemaType not yet supported")) ∧
+  (∀ o c, let made (r : Except E Builder) : Prop := ∃ x, r = .ok x ∧ Fresh o x.options ∧ x.filter = .none ∧ x.errorHandler = .none ∧ x.entityResolver = .none
+    let asyn (r : Except E Builder) : Prop := r = .error (err "NotSupportedErr" "asynchronous builders are not supported")
+    let unknown (r : Except E Builder) : Prop := r = .error (err "ValueError" "unknown value for mode")
+    made (f.make o (.int 1) c .none) ∧ made (f.make o (.bool true) c .none) ∧ asyn (f.make o (.int 2) c .none) ∧
+    (∀ n, n ≠ 1 → n ≠ 2 → unknown (f.make o (.int n) c .none)) ∧ unknown (f.make o (.bool false) c .none) ∧ unknown (f.make o .none c .none) ∧ (∀ t, unknown (f.make o (.str t) c .none)) ∧
+    ∀ n t, (∀ e, c 1 = .error e → f.make o (.obj n t) c .none = .error e) ∧ (c 1 = .ok true → made (f.make o (.obj n t) c .none)) ∧ (∀ e, c 1 = .ok false → c 2 = .error e → f.make o (.obj n t) c .none = .error e) ∧
+      (c 1 = .ok false → c 2 = .ok true → asyn (f.make o (.obj n t) c .none)) ∧ (c 1 = .ok false → c 2 = .ok false → unknown (f.make o (.obj n t) c .none)))
 theorem fresh (base : Ob) : Fresh base (newOptions base) := by
   have A : look defaults (cs "namespaces") = some (.int 1) ∧ (∀ n ∈ onOpts, look defaults (cs n) = some (.bool true)) ∧ (∀ n ∈ offOpts, look defaults (cs n) = some (.bool false)) ∧
       look defaults (cs "errorHandler") = some .none ∧ look defaults (cs "filter") = some .none := by decide +kernel
@@ -168,54 +175,131 @@ theorem slots_none (o : Ob) : (∀ n ∈ slots, sourceInit o (cs n) = some .none
     rcases hn with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
   · intro n hn; simp only [slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
     unfold sourceInit Ob.set; simp [hn]
-theorem newLaw_proven : NewLaw news :=
-  ⟨fun s b => ⟨fresh s, rfl, rfl, rfl⟩, slots_none, slots_none _, fun o a b s h => by show createBuilder o a b s = _; unfold createBuilder; rw [if_pos h]; rfl, fun o b => ⟨_, rfl, fresh o, rfl, rfl, rfl⟩, fun _ _ _ => rfl, fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
+theorem newLaw_proven : NewLaw news := by
+  refine ⟨fun s b => ⟨fresh s, rfl, rfl, rfl⟩, slots_none, slots_none _, fun o m c s h => by show createBuilder o m c s = _; unfold createBuilder; rw [if_pos h]; rfl, fun o c => ?_⟩
+  refine ⟨⟨_, rfl, fresh o, rfl, rfl, rfl⟩, ⟨_, rfl, fresh o, rfl, rfl, rfl⟩, rfl, fun n h1 h2 => ?_, rfl, rfl, fun _ => rfl, fun n t => ⟨fun e h => ?_, fun h => ⟨builderInit o { options := fun _ => none }, ?_, fresh o, rfl, rfl, rfl⟩, fun e h k => ?_, fun h k => ?_, fun h k => ?_⟩⟩
+  · show createBuilder o (.int n) c .none = _
+    have a : eqInt (.int n) c 1 = .ok false := by unfold eqInt; simp [h1]
+    have b : eqInt (.int n) c 2 = .ok false := by unfold eqInt; simp [h2]
+    unfold createBuilder; rw [a, b]; rfl
+  all_goals
+    show createBuilder o (.obj n t) c .none = _
+    unfold createBuilder eqInt; dsimp only; rw [h]; first | rfl | (rw [k]; rfl)
 /-- a new builder has validation on -/
 theorem new_wrong1 : ¬ NewLaw { news with binit := fun s b => { b with options := (newOptions s).set (cs "validation") (.bool true) } } := fun H => by
   have := (H.1 (fun _ => none) ⟨fun _ => none, .none, .none, .none⟩).1.2.2.1 "validation" (by decide); revert this; decide +kernel
 /-- the baseURI has no value in a new source -/
 theorem new_wrong2 : ¬ NewLaw { news with sinit := fun o n => if n = cs "baseURI" then none else sourceInit o n } := fun H => by
   have := (H.2.1 fun _ => none).1 "baseURI" (by decide); revert this; decide +kernel
+def errB (r : Except E Builder) : Option E := match r with | .error e => some e | .ok _ => none
 /-- the mode is looked at before the schemaType -/
-theorem new_wrong3 : ¬ NewLaw { news with make := fun o a b s => match a, b with | .ok false, .ok false => .error (err "ValueError" "unknown value for mode") | a, b => createBuilder o a b s } := fun H => by
-  have := congrArg (fun x : Except E Builder => match x with | .error e => some e | .ok _ => none) (H.2.2.2.1 (fun _ => none) (.ok false) (.ok false) (.int 1) (by decide)); revert this; decide
+theorem new_wrong3 : ¬ NewLaw { news with make := fun o m c s => if m = .int 0 then .error (err "ValueError" "unknown value for mode") else createBuilder o m c s } := fun H => by
+  have := congrArg errB (H.2.2.2.1 (fun _ => none) (.int 0) (fun _ => .ok false) (.int 1) (by decide)); revert this; decide
+/-- the constants of the two modes are changed about -/
+theorem new_wrong4 : ¬ NewLaw { news with make := fun o m c s => createBuilder o (if m = .int 1 then .int 2 else if m = .int 2 then .int 1 else m) c s } := fun H => by
+  obtain ⟨x, h, _⟩ := (H.2.2.2.2 (fun _ => none) (fun _ => .ok false)).1
+  have : (errB _).isSome = false := congrArg (fun r => (errB r).isSome) h; revert this; decide
 
 /-! ### Bodies that only raise, `_get_async`, `_set_async` and `parseWithContext` -/
-/-- The error with a fixed text, or a value -/
+/-- What a method of an object gives or raises, and the object after it -/
+abbrev Body := Ob → Except E V × Ob
+def raises (cls text : String) : Body := fun o => (.error (err cls text), o)
+/-- The methods; the flag is given by its truth value, or what `bool(flag)` raises -/
 structure Fixed where
-  getAsync : V
-  setAsync : Except E Bool → Except E V
-  abort : Except E V
-  load : V → Except E V
-  loadXML : V → Except E V
-  writer : Except E V
-  context : V → V → Except E Bool → Except E V
-/-- `if flag: raise NotSupportedErr(...)`; `flag` is given by its truth value, or what `bool(flag)` raises -/
-def setAsync (flag : Except E Bool) : Except E V := do if ← flag then throw (err "NotSupportedErr" "asynchronous document loading is not supported") else return .none
-/-- `parseWithContext(input, cnode, action)`; `legal`: the truth of `action in (1, 2, 3, 4)`, or what it raises -/
-def parseWithContext (_input _cnode : V) (legal : Except E Bool) : Except E V := do
-  if !(← legal) then throw (err "ValueError" "not a legal action")
-  throw (err "NotImplementedError" "Haven't written this yet...")
+  getAsync : Body
+  setAsync : Except E Bool → Body
+  abort : Body
+  load : V → Body
+  loadXML : V → Body
+  writer : Body
+  context : V → V → V → (Int → Except E Bool) → Body
+/-- `return False` -/
+def getAsync : Body := fun o => (.ok (.bool false), o)
+/-- `if flag: raise NotSupportedErr(...)` -/
+def setAsync (flag : Except E Bool) : Body := fun o => match flag with
+  | .error e => (.error e, o)
+  | .ok true => raises "NotSupportedErr" "asynchronous document loading is not supported" o
+  | .ok false => (.ok .none, o)
+/-- `v in l` for a tuple of ints -/
+def among (v : V) (cmp : Int → Except E Bool) : List Int → Except E Bool
+  | [] => .ok false
+  | k :: l => do if ← eqInt v cmp k then return true else among v cmp l
+/-- `_legal_actions` (:52-55): ACTION_REPLACE, ACTION_APPEND_AS_CHILDREN, ACTION_INSERT_AFTER, ACTION_INSERT_BEFORE -/
+def legalActions : List Int := [1, 2, 3, 4]
+/-- `parseWithContext(input, cnode, action)`; `cmp` compares the action if it is an object -/
+def parseWithContext (_input _cnode action : V) (cmp : Int → Except E Bool) : Body := fun o => match among action cmp legalActions with
+  | .error e => (.error e, o)
+  | .ok false => raises "ValueError" "not a legal action" o
+  | .ok true => raises "NotImplementedError" "Haven't written this yet..." o
 def fixed : Fixed where
-  getAsync := .bool false
+  getAsync := getAsync
   setAsync := setAsync
-  abort := .error (err "NotImplementedError" "haven't figured out what this means yet")
-  load := fun _ => .error (err "NotImplementedError" "haven't written this yet")
-  loadXML := fun _ => .error (err "NotImplementedError" "haven't written this yet")
-  writer := .error (err "NotImplementedError" "the writer interface hasn't been written yet!")
+  abort := raises "NotImplementedError" "haven't figured out what this means yet"
+  load := fun _ => raises "NotImplementedError" "haven't written this yet"
+  loadXML := fun _ => raises "NotImplementedError" "haven't written this yet"
+  writer := raises "NotImplementedError" "the writer interface hasn't been written yet!"
   context := parseWithContext
-def FixedLaw (f : Fixed) : Prop := f.getAsync = .bool false ∧ f.setAsync (.ok true) = .error (err "NotSupportedErr" "asynchronous document loading is not supported") ∧ f.setAsync (.ok false) = .ok .none ∧ (∀ e, f.setAsync (.error e) = .error e) ∧
-  f.abort = .error (err "NotImplementedError" "haven't figured out what this means yet") ∧ (∀ u, f.load u = .error (err "NotImplementedError" "haven't written this yet")) ∧ (∀ s, f.loadXML s = .error (err "NotImplementedError" "haven't written this yet")) ∧
-  f.writer = .error (err "NotImplementedError" "the writer interface hasn't been written yet!") ∧
-  ∀ i c, (∀ e, f.context i c (.error e) = .error e) ∧ f.context i c (.ok false) = .error (err "ValueError" "not a legal action") ∧ f.context i c (.ok true) = .error (err "NotImplementedError" "Haven't written this yet...")
-theorem fixedLaw_proven : FixedLaw fixed := ⟨rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, fun _ => rfl, rfl, fun _ _ => ⟨fun _ => rfl, rfl, rfl⟩⟩
+/-- For each object o with any attributes, which stays as it is in every case. `_get_async()` is False whatever `async_` of o is. -/
+def FixedLaw (f : Fixed) : Prop := ∀ o : Ob, f.getAsync o = (.ok (.bool false), o) ∧
+  f.setAsync (.ok true) o = (.error (err "NotSupportedErr" "asynchronous document loading is not supported"), o) ∧ f.setAsync (.ok false) o = (.ok .none, o) ∧ (∀ e, f.setAsync (.error e) o = (.error e, o)) ∧
+  f.abort o = (.error (err "NotImplementedError" "haven't figured out what this means yet"), o) ∧ (∀ u, f.load u o = (.error (err "NotImplementedError" "haven't written this yet"), o)) ∧
+  (∀ s, f.loadXML s o = (.error (err "NotImplementedError" "haven't written this yet"), o)) ∧ f.writer o = (.error (err "NotImplementedError" "the writer interface hasn't been written yet!"), o) ∧
+  ∀ i c m, let legal (a : V) : Prop := f.context i c a m o = (.error (err "NotImplementedError" "Haven't written this yet..."), o)
+    let illegal (a : V) : Prop := f.context i c a m o = (.error (err "ValueError" "not a legal action"), o)
+    (∀ n : Int, 1 ≤ n → n ≤ 4 → legal (.int n)) ∧ (∀ n : Int, (n < 1 ∨ 4 < n) → illegal (.int n)) ∧ legal (.bool true) ∧ illegal (.bool false) ∧ illegal .none ∧ (∀ t, illegal (.str t)) ∧
+    ∀ n t, (∀ k : Int, 1 ≤ k → k ≤ 4 → (∀ j : Int, 1 ≤ j → j < k → m j = .ok false) → (m k = .ok true → legal (.obj n t)) ∧ ∀ e, m k = .error e → f.context i c (.obj n t) m o = (.error e, o)) ∧
+      ((∀ j : Int, 1 ≤ j → j ≤ 4 → m j = .ok false) → illegal (.obj n t))
+theorem among_obj (n : Nat) (t : Bool) (m : Int → Except E Bool) (k : Int) (l : List Int) : among (.obj n t) m (k :: l) = match m k with | .ok true => .ok true | .ok false => among (.obj n t) m l | .error e => .error e := by
+  conv => lhs; unfold among
+  unfold eqInt; dsimp only; rcases m k with _ | _ | _ <;> rfl
+theorem fixedLaw_proven : FixedLaw fixed := fun o => by
+  refine ⟨rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, fun _ => rfl, rfl, fun i c m => ⟨fun n h1 h4 => ?_, fun n h => ?_, rfl, rfl, rfl, fun _ => rfl, fun n t => ⟨fun k h1 h4 h => ⟨fun q => ?_, fun e q => ?_⟩, fun h => ?_⟩⟩⟩
+  · have : n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 := by omega
+    rcases this with rfl | rfl | rfl | rfl <;> rfl
+  · have : among (.int n) m legalActions = .ok false := by
+      have : n ≠ 1 ∧ n ≠ 2 ∧ n ≠ 3 ∧ n ≠ 4 := by omega
+      unfold legalActions; simp [among, eqInt, this, bind, Except.bind, pure, Except.pure]
+    show parseWithContext i c (.int n) m o = _; unfold parseWithContext; rw [this]; rfl
+  · have a : among (.obj n t) m legalActions = .ok true := by
+      have : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
+      unfold legalActions
+      rcases this with rfl | rfl | rfl | rfl
+      · rw [among_obj, q]
+      · rw [among_obj, h 1 (by decide) (by decide), among_obj, q]
+      · rw [among_obj, h 1 (by decide) (by decide), among_obj, h 2 (by decide) (by decide), among_obj, q]
+      · rw [among_obj, h 1 (by decide) (by decide), among_obj, h 2 (by decide) (by decide), among_obj, h 3 (by decide) (by decide), among_obj, q]
+    show parseWithContext i c _ m o = _; unfold parseWithContext; rw [a]; rfl
+  · have a : among (.obj n t) m legalActions = .error e := by
+      have : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
+      unfold legalActions
+      rcases this with rfl | rfl | rfl | rfl
+      · rw [among_obj, q]
+      · rw [among_obj, h 1 (by decide) (by decide), among_obj, q]
+      · rw [among_obj, h 1 (by decide) (by decide), among_obj, h 2 (by decide) (by decide), among_obj, q]
+      · rw [among_obj, h 1 (by decide) (by decide), among_obj, h 2 (by decide) (by decide), among_obj, h 3 (by decide) (by decide), among_obj, q]
+    show parseWithContext i c _ m o = _; unfold parseWithContext; rw [a]
+  · have a : among (.obj n t) m legalActions = .ok false := by
+      unfold legalActions
+      rw [among_obj, h 1 (by decide) (by decide), among_obj, h 2 (by decide) (by decide), among_obj, h 3 (by decide) (by decide), among_obj, h 4 (by decide) (by decide)]; rfl
+    show parseWithContext i c _ m o = _; unfold parseWithContext; rw [a]; rfl
 def errOf (r : Except E V) : Option E := match r with | .error e => some e | .ok _ => none
+def async7 : Ob := fun n => if n = cs "async_" then some (.int 7) else none
 /-- `_set_async(True)` passes -/
-theorem fixed_wrong1 : ¬ FixedLaw { fixed with setAsync := fun _ => .ok .none } := fun H => absurd (congrArg errOf H.2.1) (by decide)
-/-- the action is not looked at -/
-theorem fixed_wrong2 : ¬ FixedLaw { fixed with context := fun i c _ => parseWithContext i c (.ok true) } := fun H => absurd (congrArg errOf (H.2.2.2.2.2.2.2.2 .none .none).2.1) (by decide)
+theorem fixed_wrong1 : ¬ FixedLaw { fixed with setAsync := fun _ o => (.ok .none, o) } := fun H => absurd (congrArg (errOf ·.1) (H async7).2.1) (by decide)
+/-- the action 4 is not legal -/
+theorem fixed_wrong2 : ¬ FixedLaw { fixed with context := fun i c a m => if a = .int 4 then raises "ValueError" "not a legal action" else parseWithContext i c a m } := fun H =>
+  absurd (congrArg (errOf ·.1) (((H async7).2.2.2.2.2.2.2.2 .none .none fun _ => .ok false).1 4 (by decide) (by decide))) (by decide)
 /-- load gives None -/
-theorem fixed_wrong3 : ¬ FixedLaw { fixed with load := fun _ => .ok .none } := fun H => absurd (congrArg errOf (H.2.2.2.2.2.1 .none)) (by decide)
+theorem fixed_wrong3 : ¬ FixedLaw { fixed with load := fun _ o => (.ok .none, o) } := fun H => absurd (congrArg (errOf ·.1) ((H async7).2.2.2.2.2.1 .none)) (by decide)
+/-- `_get_async` gives `self.async_` -/
+theorem fixed_wrong4 : ¬ FixedLaw { fixed with getAsync := fun o => (.ok ((o (cs "async_")).getD (.bool false)), o) } := fun H =>
+  absurd (congrArg (fun r : Except E V × Ob => r.1.toOption) (H async7).1) (by decide)
+/-- `_set_async` with a false flag sets `self.async_` -/
+theorem fixed_wrong5 : ¬ FixedLaw { fixed with setAsync := fun x o => match x with | .ok false => (.ok .none, o.set (cs "async_") (.bool false)) | x => setAsync x o } := fun H =>
+  absurd (congrArg (fun r : Except E V × Ob => r.2 (cs "async_")) (H async7).2.2.1) (by decide)
+/-- `_set_async` with a true flag sets `self.async_` before it raises -/
+theorem fixed_wrong6 : ¬ FixedLaw { fixed with setAsync := fun x o => match x with | .ok true => ((setAsync x o).1, o.set (cs "async_") (.bool true)) | x => setAsync x o } := fun H =>
+  absurd (congrArg (fun r : Except E V × Ob => r.2 (cs "async_")) (H async7).2.1) (by decide)
 
 /-! ### Features -/
 /-- The argument `name`: a text, or an object of a class cls without the method `lower` -/

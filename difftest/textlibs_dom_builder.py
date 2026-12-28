@@ -4,8 +4,9 @@ access: every getter and setter, on objects with random attributes, some of them
 createDOMBuilder with modes that raise when compared. feature: sequences of setFeature, canSetFeature,
 supportsFeature, getFeature and _name_xform on one builder; all options are compared after each. save: saveXML on
 the random heaps of textlibs_dom. bytes, parse, uri, opener, create, guess, resolve: the bodies that call other
-objects; those are fakes that write each call down and give the next answer of a random list, or raise it.
-Compared are the result or the exception with its arguments, and the calls in order with theirs.
+objects; those are fakes that write each call down, change the builder now and then, and give the next answer
+of a random list, or raise it. urlparse and urlunparse are the real ones. Compared are the result or the exception
+with its arguments, the calls in order with theirs, and the builder after them; for "fixed" the object after it.
 The bodies are in lean/PyLean/TextLibs/Dom/Builder.lean and BuilderRun.lean.
 
 Usage: python3 difftest/textlibs_dom_builder.py --cases 20000 --seed 1
@@ -39,17 +40,33 @@ class Truth:
     def __eq__(self, other):
         raise self.e
 
+
+class Cmp:
+    """An object with a list of what its comparisons with 1, 2, 3, 4 give or raise"""
+
+    def __init__(self, l):
+        self.l = l
+
+    def __eq__(self, k):
+        r = self.l[k - 1]
+        if isinstance(r, list):
+            raise exc(r)
+        return r
+
     __hash__ = None
 
 
 class Tape:
     """The calls so far, and the answers to come"""
 
-    def __init__(self, answers):
-        self.log, self.answers, self.n = [], answers, 0
+    def __init__(self, answers, hits=()):
+        self.log, self.answers, self.n, self.hits, self.b = [], answers, 0, hits, None
 
     def __call__(self, *c):
         self.log.append(list(c))
+        for i, n, v in self.hits:
+            if i == self.n:
+                setattr(self.b if n in ("filter", "errorHandler", "entityResolver") else self.b._options, n, value(v, self))
         v = self.answers[self.n] if self.n < len(self.answers) else None
         self.n += 1
         return value(v, self)
@@ -172,6 +189,61 @@ PATHS = ["", "/", "x", "a/b", "/x", "/a/x.xml", "//x", "//a//b", "http://h/x.xml
          "http://[", "mailto:a/b", "?q/x", "a/b;c/d", "x//", "///", "http://h/a/b?c/d#e/f"]
 
 
+def compared(rng):
+    """A value, and what its comparisons with 1, 2, 3, 4 give; as an object these come from Cmp"""
+    r = rng.random()
+    if r < 0.6:
+        v = rng.choice([1, 1, 2, 2, 3, 4, 5, -1, 10 ** 20, True, False, 0, "1", "", None])
+        return [None if v is None else [type(v).__name__, v], [v == k for k in (1, 2, 3, 4)]]
+    if r < 0.75:
+        v = rng.choice([1.0, 2.0, 4.0, 1.5, 0.0, 3 + 0j])
+        return [["obj", 0, bool(v), v.real], [v == k for k in (1, 2, 3, 4)]]
+    return [["obj", 0, True], [rand_exc(rng) if rng.random() < 0.2 else rng.random() < 0.25 for _ in range(4)]]
+
+
+def the_compared(v, l):
+    return value(v) if v is None or v[0] != "obj" else v[3] if len(v) > 3 else Cmp(l)
+
+
+FULL = ["http", "https", "HTTP", "ftp", "file", "data", "urn", "x", "tel", "1a", "\u017fip"]
+
+
+def uri(rng):
+    """A text with random parts, most of them there"""
+    def piece(chars, n=3):
+        return "".join(rng.choice(chars) for _ in range(rng.randrange(n + 1)))
+    path = piece(["/", "/", "a", "b.xml", ";p", ":", "@", "//", "\u00e9", "%2F", "\t", " "], 5)
+    host = rng.choice(["h", "h", "h", "", "u:p@h:80", "[::1]", "[::1]:8", "[1.2.3.4]", "[zz]", "[v1.a]", "a[", "]b", "\u2100", "h\u00e9", "a\u2100b", "\uff0fx"])
+    s = rng.choice(["", "", "", " ", "\x00", "\n"])
+    if rng.random() < 0.85:
+        s += rng.choice(FULL) + ":"
+    if rng.random() < 0.8:
+        s += "//" + host
+        if rng.random() < 0.8:
+            path = "/" + path
+    s += path
+    for c in ";?#":
+        if rng.random() < 0.35:
+            s += c + piece(["", "q=1", "/", "?", ";", "#", "&", "\r"], 2)
+    return s
+
+
+def nfkc_of(s):
+    """What unicodedata gives for the netloc that urlsplit looks at"""
+    import unicodedata
+    s = s.lstrip("".join(map(chr, range(33))))
+    for c in "\t\r\n":
+        s = s.replace(c, "")
+    if "//" not in s:
+        return []
+    n = s[s.index("//") + 2:]
+    for c in "/?#":
+        n = n.split(c)[0]
+    for c in "@:#?":
+        n = n.replace(c, "")
+    return [[n, unicodedata.normalize("NFKC", n)]]
+
+
 def gen(rng):
     k = rng.choice(["access"] * 3 + ["new"] * 2 + ["fixed"] + ["feature"] * 5 + ["save"] * 2 + ["bytes", "parse", "parse", "parse", "uri", "uri", "opener", "create", "guess", "guess", "resolve", "resolve", "resolve"])
     p = rng.randrange(6)
@@ -192,16 +264,15 @@ def gen(rng):
         if w == "source":
             a.append([[x, rand_v(rng)] for x in SLOTS if rng.random() < 0.5])
         if w == "create":
-            m = rng.choice([1, 1, 2, 2, True, False, 0, 3, 1.0, 2.0, "1", None, rand_exc(rng)])
-            a += [m, m] if isinstance(m, list) else [m == 1, m == 2]
-            a += [rng.choice([None, None, rand_v(rng)]), m]
+            a += compared(rng) + [rng.choice([None, None, rand_v(rng)])]
         return dict(mod="textlibs", fn="domb.new", a=a)
     if k == "fixed":
         w = rng.choice(["getAsync", "setAsync", "abort", "load", "loadXML", "writer", "context"])
         if w == "context":
-            m = rng.choice([1, 2, 3, 4, 0, 5, -1, True, 2.0, "1", None, 1.5, rand_exc(rng)])
-            return dict(mod="textlibs", fn="domb.fixed", a=[w, m if isinstance(m, list) else m in (1, 2, 3, 4), m])
-        return dict(mod="textlibs", fn="domb.fixed", a=[w, truth_of(rng), p])
+            return dict(mod="textlibs", fn="domb.fixed", a=[w, [], OPTS[:3]] + compared(rng))
+        names = ["async_", "implementation", "x"]
+        have = [[x, rand_v(rng)] for x in names if rng.random() < 0.6 or x == "async_"]
+        return dict(mod="textlibs", fn="domb.fixed", a=[w, have, names, truth_of(rng), p])
     if k == "feature":
         gone = [x for x in OPTS if rng.random() < 0.2] if rng.random() < 0.3 else []
         if rng.random() < 0.25:
@@ -228,16 +299,14 @@ def gen(rng):
     b = [rand_v(rng) for _ in range(3)]
     res = rng.choice([None, None, obj(rng)])
     arg = obj(rng) if k in ("parse", "guess") else rand_v(rng)
-    path = ""
+    nf = []
     if k == "resolve":
         res = rand_v(rng)
-        s = rng.choice(PATHS)
-        arg = rng.choice([["str", s]] * 8 + [None])
-        try:
-            path = urllib.parse.urlparse(s).path
-        except ValueError as e:
-            path = ["exc", "ValueError", str(e)]
+        t = rng.choice(PATHS) if rng.random() < 0.3 else uri(rng)
+        arg = rng.choice([["str", t]] * 12 + [None])
+        nf = nfkc_of(t)
         answers[0] = answers[0] if answers[0] and answers[0][0] in ("exc", "obj") else obj(rng)
+    hits = [[rng.randrange(6), rng.choice(["filter", "errorHandler", "entityResolver", "comments", "filter", "entities"]), rand_v(rng)] for _ in range(rng.choice([0, 0, 1, 2, 3]))]
     if k == "uri":
         i = 0 if res and res[2] else 1
         for i in range(i + 1):
@@ -259,11 +328,11 @@ def gen(rng):
             t = fp is None and (bool(sid) and (sid[0] == "obj" and sid[2] or sid[0] in ("int", "str", "bool") and bool(sid[1])))
             m = at + 1 if fp is not None else at + 4 if t else at + 2
             answers[m] = answers[m] if answers[m] and answers[m][0] in ("exc", "obj") else obj(rng)
-    return dict(mod="textlibs", fn="domb." + k, a=[answers, path, *b, res, arg])
+    return dict(mod="textlibs", fn="domb." + k, a=[answers, *b, res, arg, hits, nf])
 
 
 def with_patches(tape, go):
-    old = urllib.request.urlopen, urllib.request.build_opener, X.makeBuilder, B.DOMEntityResolver, urllib.parse.urlunparse
+    old = urllib.request.urlopen, urllib.request.build_opener, X.makeBuilder, B.DOMEntityResolver
     urllib.request.urlopen = lambda u: tape("urlopen", plain(u))
     urllib.request.build_opener = lambda: tape("buildOpener")
     X.makeBuilder = lambda o: tape("maker", dump(o, OPTS))
@@ -271,15 +340,15 @@ def with_patches(tape, go):
     try:
         return go(old)
     finally:
-        urllib.request.urlopen, urllib.request.build_opener, X.makeBuilder, B.DOMEntityResolver, urllib.parse.urlunparse = old
+        urllib.request.urlopen, urllib.request.build_opener, X.makeBuilder, B.DOMEntityResolver = old
 
 
 def run_effects(k, a):
-    tape = Tape(a[0])
-    b = B.DOMBuilder()
-    b._options.comments, b.filter, b.errorHandler, b.entityResolver = (value(x, tape) for x in a[2:6])
-    before = dict(vars(b._options))
-    arg = value(a[6], tape)
+    tape = Tape(a[0], a[6])
+    b = tape.b = B.DOMBuilder()
+    b._options.comments, b.filter, b.errorHandler, b.entityResolver = (value(x, tape) for x in a[1:5])
+    own = b._options
+    arg = value(a[5], tape)
 
     def go(old):
         real = old[3]
@@ -308,14 +377,12 @@ def run_effects(k, a):
             def _guess_media_encoding(self, source):
                 return tape("guess", [plain(getattr(source, n)) for n in SLOTS])
 
-        def again(parts):
-            assert tuple(parts[i] for i in (0, 1, 3, 4, 5)) == tuple(urllib.parse.urlparse(arg)[i] for i in (0, 1, 3, 4, 5))
-            return "again:" + parts[2]
-        urllib.parse.urlunparse = again
-        return outcome(lambda: R().resolveEntity(value(a[5], tape), arg), lambda s: [plain(getattr(s, n)) for n in SLOTS])
+        return outcome(lambda: R().resolveEntity(value(a[4], tape), arg), lambda s: [plain(getattr(s, n)) for n in SLOTS])
     r = with_patches(tape, go)
-    assert vars(b._options) == before
-    return {"ok": [r, tape.log]}
+    if r[0] == "exc" and "does not appear to be an IPv4 or IPv6 address" in str(r[2]):
+        r[2] = ["~does not appear to be an IPv4 or IPv6 address"]
+    assert b._options is own and vars(b).keys() <= {"_options", "filter", "errorHandler", "entityResolver"}
+    return {"ok": [r, [dump(own, OPTS), plain(b.filter), plain(b.errorHandler), plain(b.entityResolver)], tape.log]}
 
 
 def run(c):
@@ -349,16 +416,22 @@ def run(c):
             return {"ok": dump(o, SLOTS)}
         if a[0] == "createSource":
             return {"ok": dump(B.DOMImplementationLS().createDOMInputSource(), SLOTS)}
-        m = Truth(exc(a[6])) if isinstance(a[6], list) else a[6]
-        return {"ok": outcome(lambda: B.DOMImplementationLS().createDOMBuilder(m, value(a[5])), show)}
+        return {"ok": outcome(lambda: B.DOMImplementationLS().createDOMBuilder(the_compared(a[3], a[4]), value(a[5])), show)}
     if k == "fixed":
-        d = B.DocumentLS()
         w = a[0]
         if w == "context":
-            m = Truth(exc(a[2])) if isinstance(a[2], list) else a[2]
-            return {"ok": outcome(lambda: B.DOMBuilder().parseWithContext(None, 5, m))}
-        s = state(a[1], a[2])
-        return {"ok": outcome({"getAsync": d._get_async, "setAsync": lambda: d._set_async(s), "abort": d.abort, "load": lambda: d.load(s), "loadXML": lambda: d.loadXML(s), "writer": B.DOMImplementationLS().createDOMWriter}[w])}
+            d = B.DOMBuilder()
+            r = outcome(lambda: d.parseWithContext(None, 5, the_compared(a[3], a[4])))
+            assert vars(d).keys() == {"_options"} and not vars(d._options)
+            return {"ok": [r, [[]] * 3]}
+        d = B.DOMImplementationLS() if w == "writer" else B.DocumentLS()
+        for x, v in a[1]:
+            setattr(d, x, value(v))
+        before = list(vars(d))
+        s = state(a[3], a[4])
+        r = outcome(lambda: {"getAsync": lambda: d._get_async(), "setAsync": lambda: d._set_async(s), "abort": lambda: d.abort(), "load": lambda: d.load(s), "loadXML": lambda: d.loadXML(s), "writer": lambda: d.createDOMWriter()}[w]())
+        assert list(vars(d)) == before
+        return {"ok": [r, dump(d, a[2])]}
     b = B.DOMBuilder()
     if a[1]:
         o = type("Options", (), {x: v for x, v in vars(B.Options).items() if x in OPTS and x not in a[1]})()

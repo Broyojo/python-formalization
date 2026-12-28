@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Dom.Diff
-import PyLean.TextLibs.Dom.BuilderRun
+import PyLean.TextLibs.Dom.BuilderBase
 
 /-! `domb.*` difftest cases, see difftest/textlibs_dom_builder.py -/
 
@@ -40,6 +40,10 @@ def jcall : Call → List Json
   | .lower (.str _) => [] | .lower v => [jp [toJson "lower", jv v]]
 def rnm (j : Json) : Except String Nm := do if (← (← ix j 0).getStr?) = "text" then return .text (← rl rn (← ix j 1)) else return .other (← rt (← ix j 1))
 def rbool (j : Json) : Except String Bool := j.getBool?
+/-- What a comparison with 1, 2, 3, 4 gives or raises -/
+def rcmp (j : Json) : Except String (Int → Except E Bool) := do
+  let l ← rl (rans rbool) j
+  return fun k => (l[k.toNat - 1]?).getD (.ok false)
 def run (fn : String) (j : Json) : Except String Json := do
   let a ← field j "a"
   let ok (v : Json) : Except String Json := .ok (Json.mkObj [("ok", v)])
@@ -59,12 +63,14 @@ def run (fn : String) (j : Json) : Except String Json := do
     | "builder" => ok (jb (builderInit base ⟨fun _ => none, .none, .none, .none⟩))
     | "source" => ok (dump slots (sourceInit (look (← rob (← ix a 3)))))
     | "createSource" => ok (dump slots createSource)
-    | _ => ok (jr jb (createBuilder base (← rans rbool (← ix a 3)) (← rans rbool (← ix a 4)) (← rv (← ix a 5))))
+    | _ => ok (jr jb (createBuilder base (← rv (← ix a 3)) (← rcmp (← ix a 4)) (← rv (← ix a 5))))
   | "domb.fixed" =>
-    let b ← rans rbool (← ix a 1)
-    ok (← match ← (← ix a 0).getStr? with
-      | "getAsync" => .ok (jr jv (.ok fixed.getAsync)) | "setAsync" => .ok (jr jv (setAsync b)) | "abort" => .ok (jr jv fixed.abort) | "load" => .ok (jr jv (fixed.load .none)) | "loadXML" => .ok (jr jv (fixed.loadXML .none))
-      | "writer" => .ok (jr jv fixed.writer) | "context" => .ok (jr jv (parseWithContext .none .none b)) | s => .error s)
+    let o := look (← rob (← ix a 1))
+    let names ← rl (fun j => j.getStr?) (← ix a 2)
+    let r ← match ← (← ix a 0).getStr? with
+      | "getAsync" => .ok (fixed.getAsync o) | "setAsync" => .ok (fixed.setAsync (← rans rbool (← ix a 3)) o) | "abort" => .ok (fixed.abort o) | "load" => .ok (fixed.load .none o) | "loadXML" => .ok (fixed.loadXML .none o)
+      | "writer" => .ok (fixed.writer o) | "context" => .ok (fixed.context .none .none (← rv (← ix a 3)) (← rcmp (← ix a 4)) o) | s => .error s
+    ok (jp [jr jv r.1, dump names r.2])
   | "domb.feature" =>
     let base : Ob := look ((← rl rt (← ix a 0)).map fun n => (n, V.obj 0 true))
     let gone ← rl rt (← ix a 1)
@@ -88,19 +94,28 @@ def run (fn : String) (j : Json) : Except String Json := do
     ok (jr jt (saveXML fuelD (← rn (← ix a 1)) (← ro rn (← ix a 2)) h).1)
   | _ =>
     let answers := (← (← ls (← ix a 0)).mapM (rans rv)).toArray
-    let path ← rans (fun j => rt j) (← ix a 1)
-    let w : World := { ans := fun l c => match c with
-        | .lower (.str t) => .ok (.str (lower t)) | _ => answers.getD l.length (.ok .none), parse := fun _ => path.map fun p => (p, fun q => .str (cs "again:" ++ q)) }
     let arg (i : Nat) : Except String V := do rv (← ix a i)
-    let fin {α : Type} (f : α → Json) (r : Except E α × Log) : Except String Json := ok (jp [jr f r.1, jp (r.2.flatMap jcall)])
-    let b : Except String Builder := do return ⟨(newOptions fun _ => none).set (cs "comments") (← arg 2), ← arg 3, ← arg 4, ← arg 5⟩
+    let b : Builder := ⟨(newOptions fun _ => none).set (cs "comments") (← arg 1), ← arg 2, ← arg 3, ← arg 4⟩
+    let hits ← (← ls (← ix a 6)).mapM fun j => do return (← rn (← ix j 0), ← (← ix j 1).getStr?, ← rv (← ix j 2))
+    let nf ← rl (fun j => do return (← rt (← ix j 0), ← rt (← ix j 1))) (← ix a 7)
+    -- a call changes the builder where the case says so
+    let w : World Builder := {
+      ans := fun b l c => (
+        let b := (hits.filter fun h => h.1 = l.length).foldl (fun b h => match h.2.1 with
+          | "filter" => { b with filter := h.2.2 } | "errorHandler" => { b with errorHandler := h.2.2 } | "entityResolver" => { b with entityResolver := h.2.2 } | n => { b with options := b.options.set (cs n) h.2.2 }) b
+        match c with
+        | .lower (.str t) => (.ok (.str (lower t)), b) | _ => (answers.getD l.length (.ok .none), b)),
+      nfkc := fun t => ((nf.find? fun p => p.1 = t).map (·.2)).getD t,
+      ipk := fun t => if t = cs "::1" then some false else if t = cs "1.2.3.4" then some true else none }
+    let fin {α : Type} (f : α → Json) (r : Except E α × Builder × Log) : Except String Json :=
+      ok (jp [jr f r.1, jp [dump optNames r.2.1.options, jv r.2.1.filter, jv r.2.1.errorHandler, jv r.2.1.entityResolver], jp (r.2.2.flatMap jcall)])
     match fn with
-    | "domb.bytes" => fin jv (parseBytes w (← arg 6) (← b).options [])
-    | "domb.parse" => fin jv (parse w (← b) (← arg 6) [])
-    | "domb.uri" => fin jv (parseURI w (← b) (← arg 6) [])
-    | "domb.opener" => fin jv (getOpener w [])
-    | "domb.create" => fin jv (createOpener w [])
-    | "domb.guess" => fin jv (guess w (← arg 6) [])
-    | "domb.resolve" => fin jsrc (resolveEntity w (← arg 5) (← arg 6) [])
+    | "domb.bytes" => fin jv (parseBytes w (← arg 5) b.options b [])
+    | "domb.parse" => fin jv (parse w (← arg 5) b [])
+    | "domb.uri" => fin jv (parseURI w (← arg 5) b [])
+    | "domb.opener" => fin jv (getOpener w b [])
+    | "domb.create" => fin jv (createOpener w b [])
+    | "domb.guess" => fin jv (guess w (← arg 5) b [])
+    | "domb.resolve" => fin jsrc (resolveEntity w (← arg 4) (← arg 5) b [])
     | _ => .error s!"unknown {fn}"
 end PyLean.TextLibs.Dom.Bld
