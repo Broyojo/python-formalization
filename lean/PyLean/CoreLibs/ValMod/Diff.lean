@@ -1,6 +1,8 @@
 import PyLean.DiffCore
 import PyLean.CoreLibs.ValMod.Request
 import PyLean.CoreLibs.ValMod.DateParse
+import PyLean.CoreLibs.ValMod.Policy
+import PyLean.CoreLibs.ValMod.Marks
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -9,6 +11,7 @@ namespace PyLean.CoreLibs.ValMod
 open Lean PyLean PyLean.Diff
 open PyLean.TextLibs.Sh
 open PyLean.CoreLibs.NetMod
+open PyLean.CoreLibs.EmailRest
 
 def natsIn (j : Json) : Except String (List Nat) := do (← j.getArr?).toList.mapM Json.getNat?
 partial def vIn (j : Json) : Except String V := match j with
@@ -60,10 +63,10 @@ def msgOf : List V → String
   | [.str t] => UnicodeObj.toLeanString t
   | [] => ""
   | _ => "~"
-def outcome : R Unit → Json
-  | (.ok v, _) => Json.mkObj [("ok", vOut v)]
-  | (.error (.exc c l), _) => Json.mkObj [("exc", toJson c), ("msg", toJson (msgOf l))]
-  | (.error _, _) => Json.mkObj [("exc", toJson "?"), ("msg", toJson "?")]
+def outcome : Except V V → Json
+  | .ok v => Json.mkObj [("ok", vOut v)]
+  | .error (.exc c l) => Json.mkObj [("exc", toJson c), ("msg", toJson (msgOf l))]
+  | .error _ => Json.mkObj [("exc", toJson "?"), ("msg", toJson "?")]
 abbrev Fns := Ctx → String → List V → Option (M Unit V V)
 def hostRun : Fns := fun c fn a => match fn, a with
   | "is_HDN", [t] => some (isHDN W0 t)
@@ -91,11 +94,52 @@ def dateRun : Fns := fun _ fn a => match fn, a with
   | "http2time", [.int cy, t] => some (http2time (Wpt cy) t)
   | "iso2time", [.int cy, t] => some (iso2time (Wpt cy) t)
   | _, _ => none
-def runs : List Fns := [hostRun, dateRun]
+def markRun : Fns := fun _ fn a => match fn, a with
+  | "_aiff", [h] => some (aiff Wb h)
+  | "_au", [h] => some (au Wb h)
+  | "_wav", [h] => some (wav Wb h)
+  | "_jpeg", [h] => some (jpeg Wb h)
+  | "_png", [h] => some (png Wb h)
+  | "_gif", [h] => some (gif Wb h)
+  | "_tiff", [h] => some (tiff Wb h)
+  | "_rgb", [h] => some (rgb Wb h)
+  | "_pbm", [h] => some (pbm Wb h)
+  | "_pgm", [h] => some (pgm Wb h)
+  | "_ppm", [h] => some (ppm Wb h)
+  | "_rast", [h] => some (rast Wb h)
+  | "_xbm", [h] => some (xbm Wb h)
+  | "_bmp", [h] => some (bmp Wb h)
+  | "_webp", [h] => some (webp Wb h)
+  | "_exr", [h] => some (exr Wb h)
+  | _, _ => none
+/-- Bodies with loops or attributes that they set -/
+abbrev FnsS := Ctx → String → List V → Option M1
+def polRun : FnsS := fun c fn a =>
+  let W := Wpol c.nf c.ip
+  let W' := Wpo2 c.nf c.ip 1000
+  match fn, a with
+  | "is_blocked", [p, d] => some (dpIsBlocked W 1000 (p, d))
+  | "is_not_allowed", [p, d] => some (dpIsNotAllowed W 1000 (p, d))
+  | "set_ok_version", [p, k, r] => some (dpSetOkVersion W (p, k, r))
+  | "return_ok_version", [p, k, r] => some (dpReturnOkVersion W (p, k, r))
+  | "set_ok_verifiability", [p, k, r] => some (dpSetOkVerif W (p, k, r))
+  | "return_ok_verifiability", [p, k, r] => some (dpReturnOkVerif W (p, k, r))
+  | "set_ok_name", [p, k, r] => some (dpSetOkName W (p, k, r))
+  | "set_ok_path", [p, k, r] => some (dpSetOkPath W' (p, k, r))
+  | "path_return_ok", [p, k, r] => some (dpPathReturnOk W (p, k, r))
+  | "set_ok_port", [p, k, r] => some (dpSetOkPort W 1000 (p, k, r))
+  | "return_ok_port", [p, k, r] => some (dpReturnOkPort W 1000 (p, k, r))
+  | "return_ok_domain", [p, k, r] => some (dpReturnOkDomain W (p, k, r))
+  | "domain_return_ok", [p, k, r] => some (dpDomainReturnOk W' (p, k, r))
+  | _, _ => none
+def runs : List Fns := [hostRun, dateRun, markRun]
+def runsS : List FnsS := [polRun]
 def handler : Handler := fun fn j => some do
   let a ← (← (← field j "a").getArr?).toList.mapM vIn
   let c ← ctxIn j
   match runs.findSome? fun f => f c fn a with
-  | some m => .ok (outcome (m ()))
-  | none => .error s!"no {fn}"
+  | some m => .ok (outcome (m ()).1)
+  | none => match runsS.findSome? fun f => f c fn a with
+    | some m => .ok (outcome (m ⟨[], []⟩).1)
+    | none => .error s!"no {fn}"
 end PyLean.CoreLibs.ValMod

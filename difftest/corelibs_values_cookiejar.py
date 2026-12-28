@@ -199,3 +199,82 @@ FNS = {
     "http2time": (lambda rng: (time.localtime()[0], http_date(rng)), lambda _, t: C.http2time(t)),
     "iso2time": (lambda rng: (time.localtime()[0], iso_date(rng)), lambda _, t: C.iso2time(t)),
 }
+
+
+class Url(Request):
+    """A request with its attribute `unverifiable`"""
+
+    def __init__(self, r, u):
+        Obj.__init__(self, "Req", {"req": r, "unverifiable": u})
+        self.unverifiable, self.r = u, r
+        self.host, self.origin_req_host = r.host, r.origin_req_host
+
+    def get_full_url(self):
+        return self.r.get_full_url()
+
+    def get_header(self, name, default=None):
+        return self.r.get_header(name, default)
+
+
+def web(rng):
+    """A request, mostly to a host that the policies like"""
+    if rng.random() < .3:
+        return Url(request(rng)[0], rng.random() < .6)
+    h = rng.choice(["www.acme.com", "acme.com", "a.b.acme.com", "local", "WWW.Acme.Com", "1.2.3.4", ".acme.com"])
+    p = rng.choice(["", ":80", ":8080", ":x"])
+    f = {"full_url": "http://" + h + p + rng.choice(["", "/", "/a", "/a/", "/a/b", "/ab", "/%7e?q=/a"]), "host": h + p, "origin_req_host": rng.choice([h, "acme.com", "x.acme.com", "other.net", "local"]), "Host": None}
+    return Url(Request(f), rng.random() < .6)
+
+
+def names(rng, r):
+    """Domains near the host of the request `r`"""
+    h = r.host.partition(":")[0]
+    i = h.find(".", rng.randrange(len(h) + 1))
+    return rng.choice([h, "." + h, h[i:] if i >= 0 else h, h[i + 1:], h[1:], h.lower(), h.upper(), h + ".local", "." + h + ".local", "", ".", host(rng)])
+
+
+def policy(rng, r):
+    some = lambda: [names(rng, r) for _ in range(rng.randrange(4))]
+    b = lambda: rng.random() < .5
+    f = {"netscape": b(), "rfc2965": b(), "strict_rfc2965_unverifiable": b(), "strict_ns_unverifiable": b(), "strict_ns_set_initial_dollar": b(), "strict_ns_set_path": b(), "strict_ns_domain": rng.randrange(8)}
+    bl, al = some() if b() else [], rng.choice([None, some()])
+    p = C.DefaultCookiePolicy(blocked_domains=bl, allowed_domains=al, **f)
+    f |= {k: getattr(p, k) for k in ("_blocked_domains", "_allowed_domains", "DomainStrictNoDots", "DomainStrictNonDomain", "DomainRFC2965Match")}
+    return Obj("DefaultCookiePolicy", f, p)
+
+
+def cookie(rng, r, vs=(0, 0, 1, 2, -1, None)):
+    port = rng.choice([None, "", "80", "8080,80", "80,8080", "x,80", "80,x", "8080", " 80", "80 ,8080", ",80", "8,0", ",".join(word(rng, "0189 x_", 4) for _ in range(3))])
+    f = {"version": rng.choice(vs), "name": rng.choice(["n", "$n", "n$", "", "$"]), "value": rng.choice(["v", "", None]), "port": port, "port_specified": port is not None and rng.random() < .8, "domain": names(rng, r), "domain_specified": rng.random() < .5,
+         "path": rng.choice(["/", "/a", "/a/", "/a/b", "", "/%7E", "/b", path(rng)]), "path_specified": rng.random() < .7}
+    c = C.Cookie(**f, domain_initial_dot=False, secure=False, expires=None, discard=True, comment=None, comment_url=None, rest={})
+    return Obj("Cookie", {k: getattr(c, k) for k in f}, c)
+
+
+def case(*vs):
+    def g(rng):
+        r = web(rng)
+        return policy(rng, r), cookie(rng, r, *vs), r
+    return g
+
+
+def with_domain(rng):
+    r = web(rng)
+    return policy(rng, r), names(rng, r)
+
+
+def with_text(f):
+    def g(rng):
+        r = web(rng)
+        return policy(rng, r), f(rng, r), r
+    return g
+
+
+def ask(name):
+    return lambda p, *a: getattr(p.real, name)(*(x.real if isinstance(x, Obj) and x.real else x for x in a))
+
+
+NUM = ((0, 0, 1, 2, -1),)
+FNS |= {n: (g, ask(n)) for n, g in {
+    "is_blocked": with_domain, "is_not_allowed": with_domain, "set_ok_version": case(), "return_ok_version": case(*NUM), "set_ok_verifiability": case(*NUM), "return_ok_verifiability": case(*NUM), "set_ok_name": case(*NUM), "set_ok_path": case(*NUM),
+    "set_ok_port": case(*NUM), "return_ok_port": case(*NUM), "return_ok_domain": case(*NUM), "domain_return_ok": with_text(names), "path_return_ok": with_text(lambda rng, r: rng.choice(["/", "/a", "/a/", "/a/b", "", "/%7E", path(rng)]))}.items()}

@@ -13,10 +13,11 @@ import sys
 import unicodedata
 
 import corelibs_values_cookiejar
+import corelibs_values_email
 from common import agree, run_lean
 from valueslib import Float, Obj, enc
 
-AREAS = {"cookiejar": corelibs_values_cookiejar.FNS}
+AREAS = {"cookiejar": corelibs_values_cookiejar.FNS, "email": corelibs_values_email.FNS}
 
 
 def texts(x):
@@ -79,7 +80,7 @@ def main():
             else:
                 bad += 1
                 if bad <= 12:
-                    print(f"MISMATCH {name} {[''.join(map(chr, t)) for t in [x.encode('utf-32-le', 'surrogatepass') for x in texts(c['a'])]] and [t for t in texts(c['a'])]!r}\n  python: {py}\n  lean:   {lean}", file=sys.stderr)
+                    print(f"MISMATCH {name} {[''.join(map(chr, t)) for t in [x.encode('utf-32-le', 'surrogatepass') for x in texts(c['a'])]] and [t for t in texts(c['a'])]!r}\n  args: {c["a"] if args.fn else ""}\n  python: {py}\n  lean:   {lean}", file=sys.stderr)
         total += each
         print(f"{name:32s} {good}/{each}  {kinds}")
     print(f"python {sys.version.split()[0]}: {total - bad}/{total} agree")
