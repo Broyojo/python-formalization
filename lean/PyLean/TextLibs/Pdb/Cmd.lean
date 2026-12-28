@@ -24,6 +24,27 @@ structure Raised where
   e : E
   exc : Bool
   lines : List T
+/-- A value that is displayed: an object, by its number, or the _rstr that _getval_except makes, by its text -/
+inductive Val | obj (n : Nat) | failed (t : T)
+  deriving DecidableEq
+/-- What `__code__` gave, as do_whatis reads it: whether it is true, and `'%s' % code.co_name` -/
+structure CodeV where
+  truth : Except E Bool
+  name : Except E T
+/-- What inspect.getsourcelines raises: itself, whether it is an OSError, a TypeError, and its text -/
+structure SrcErr where
+  e : E
+  os : Bool
+  type_ : Bool
+  text : T
+/-- co_argcount, co_kwonlyargcount, the flags CO_VARARGS and CO_VARKEYWORDS, co_varnames -/
+structure Params where
+  pos : Nat := 0
+  kwonly : Nat := 0
+  varargs : Bool := false
+  varkw : Bool := false
+  names : List T := []
+def outside : Raised := ⟨⟨"NameError", []⟩, true, []⟩
 structure Env where
   /-- `compile(text, filename, mode)`: none when it raises nothing -/
   compile : T → T → T → Option Raised := fun _ _ _ => none
@@ -57,6 +78,24 @@ structure Env where
   ps1 : Bool := false
   /-- `frame.f_lineno = n`: the line at which the frame is then, or what is raised -/
   setline : Nat → Int → Except E Int := fun _ n => .ok n
+  /-- Calls that run code of the program, or look at files: the first argument is the number of such calls before, so that the same call may give another answer later. `eval(arg, f.f_globals, f.f_locals)`; `repr(v)`; `pprint.pformat(v)`; `new != old`, as a truth -/
+  evalV : Nat → T → Nat → Except Raised Nat := fun _ _ _ => .error outside
+  reprV : Nat → Nat → Except Raised T := fun _ _ => .error outside
+  pretty : Nat → Nat → Except Raised T := fun _ _ => .error outside
+  neV : Nat → Val → Val → Except Raised Bool := fun _ _ _ => .error outside
+  /-- `v.__func__.__code__`; `v.__code__`; `v.__class__ is type`; `v.__module__` and `v.__qualname__`; the text of `type(v)` -/
+  method_ : Nat → Nat → Except Raised CodeV := fun _ _ => .error outside
+  code_ : Nat → Nat → Except Raised CodeV := fun _ _ => .error outside
+  isType : Nat → Nat → Except Raised Bool := fun _ _ => .error outside
+  qual : Nat → Nat → Except Raised (T × T) := fun _ _ => .error outside
+  typeText : Nat → Nat → Except Raised T := fun _ _ => .error outside
+  /-- inspect.getsourcelines of a value (inl) or of a frame (inr); linecache.getlines with the globals of the frame; os.path.getmtime -/
+  source : Nat → Nat ⊕ Nat → Except SrcErr (List T × Int) := fun _ _ => .error ⟨⟨"OSError", []⟩, true, false, []⟩
+  getlines : Nat → T → Nat → Except E (List T) := fun _ _ _ => .ok []
+  mtime : Nat → T → Except Raised Int := fun _ _ => .error outside
+  /-- What f_code of a frame says of its parameters, and what f_locals holds then -/
+  params : Nat → Params := fun _ => {}
+  locals : Nat → Nat → List (T × Nat) := fun _ _ => []
 /-- The debugger: the breakpoints and the frames (bdb), what was written to stdout, curframe, mainpyfile, commands, commands_defining, commands_bnum, prompt, cmdqueue, lastcmd; then stack, curindex, lineno, mode, nosigint, colorize, _user_requested_quit; the convenience variables of each dict of globals; and of the process: sys.argv, the handler of SIGINT (0 is that of the debugger), Pdb._previous_sigint_handler, and what input will give, after which it is at the end -/
 structure P where
   w : W := {}
@@ -81,6 +120,12 @@ structure P where
   handler : Nat := 1
   previous : Option Nat := none
   replies : List (Except E T) := []
+  /-- displaying, by frame; aliases; _file_mtime_table; tb_lineno; and the number of calls of the outside that were made -/
+  displaying : List (Option Nat × List (T × Val)) := []
+  aliases : List (T × T) := []
+  mtimes : List (T × Int) := []
+  tbLines : List (Nat × Int) := []
+  tick : Nat := 0
 abbrev C (α : Type) := P → Except E α × P
 def C.bind {α β : Type} (m : C α) (k : α → C β) : C β := fun p => match m p with | (.ok a, p) => k a p | (.error e, p) => (.error e, p)
 instance : Monad C where

@@ -2,6 +2,7 @@ import PyLean.TextLibs.Bd.Diff
 import PyLean.TextLibs.Pdb.FindWrong
 import PyLean.TextLibs.Pdb.Cmd
 import PyLean.TextLibs.Pdb.Run
+import PyLean.TextLibs.Pdb.Show
 
 /-! `pdb.*` difftest cases, see difftest/textlibs_pdb.py -/
 
@@ -169,10 +170,113 @@ def runSteps (j : Json) : Except String Json := do
     | (.ok v, s) => (out ++ [jl [v, jt s.out, dumpS frames.length s]], s)
     | (.error e, s) => (out ++ [jl [jerr e, jt s.out, dumpS frames.length s]], s)) (([] : List Json), s)
   return jl out
+/-! ### Values, lines, display, aliases -/
+def rbig (j : Json) : Except String Raised := do return ⟨← rerr j, ← rb (← Dom.ix j 2), ← rl rt (← Dom.ix j 3)⟩
+def ranswer (f : Json → Except String α) (j : Json) : Except String (Except SrcErr α × List T) := match j with
+  | .arr #[.str "exc", r, t, os, ty] => do let r ← rbig r; return (.error ⟨r.e, ← rb os, ← rb ty, ← rt t⟩, if r.exc = true then cs "e" :: r.lines else r.lines)
+  | j => do return (.ok (← f j), [])
+/-- The entry i of the log, when it is of this kind and has these arguments -/
+def entry (log : Array (String × Json × Json)) (i : Nat) (kind : String) (args : Json) : Except String Json := match log[i]? with
+  | some (k, a, r) => if k = kind ∧ a.compress = args.compress then .ok r else .error "other call"
+  | none => .error "no call"
+def notAsked (kind : String) : E := err "NOT ASKED" (cs kind)
+def lookR (log : Array (String × Json × Json)) (kind : String) (f : Json → Except String α) (i : Nat) (args : Json) : Except Raised α :=
+  match entry log i kind args >>= ranswer f with
+  | .ok (.ok a, _) => .ok a
+  | .ok (.error e, l) => .error ⟨e.e, l.head? == some (cs "e"), if l.head? == some (cs "e") then l.tail else l⟩
+  | .error m => .error ⟨notAsked (kind ++ m), false, []⟩
+def rcodeV (j : Json) : Except String CodeV := do
+  let get {β : Type} (f : Json → Except String β) (j : Json) : Except String (Except E β) := match j with | .arr #[.str "exc", r] => .error <$> rerr r | j => .ok <$> f j
+  return ⟨← get rb (← Dom.ix j 0), ← get rt (← Dom.ix j 1)⟩
+def jval : Val → Json | .obj n => jl [toJson "o", jn n] | .failed t => jl [toJson "f", jt t]
+def jgot : Val → Json | .obj n => jn n | .failed t => jl [toJson "f", jt t]
+def rval (j : Json) : Except String Val := do match j with | .arr #[.str "o", n] => return .obj (← rn n) | j => return .failed (← rt (← Dom.ix j 1))
+def rshow (env : Env) (o : Json) : Except String Op := do
+  let t (i : Nat) := do rt (← Dom.ix o i)
+  match ← (← Dom.ix o 0).getStr? with
+  | "args" => return unit (doArgs env (← t 1))
+  | "retval" => return unit (doRetval env (← t 1))
+  | "getval" => let a ← t 1; return do return jn (← getval env a)
+  | "except" => let a ← t 1; let f ← ro rn (← Dom.ix o 2); let g ← rb (← Dom.ix o 3); return do return jgot (← if f.isSome || g then getvalExcept env a f else getvalExcept env a)
+  | "excepthook" => return unit (errorExc (← ro rbig (← Dom.ix o 1)))
+  | "msg" => let a ← t 1; let b ← rb (← Dom.ix o 2); return unit (msgVal env a (if b = true then env.pretty else env.reprV))
+  | "repr" => let v ← rval (← Dom.ix o 1); let x ← t 2; return do return jt (← safeRepr env v x)
+  | "hook" => return unit (displayhook env (← ro rn (← Dom.ix o 1)))
+  | "p" => return unit (doP env (← t 1))
+  | "pp" => return unit (doPp env (← t 1))
+  | "list" => return unit (doList env (← t 1))
+  | "longlist" => return unit (doLonglist env (← t 1))
+  | "source" => return unit (doSource env (← t 1))
+  | "lines" =>
+    let l ← rl rt (← Dom.ix o 1); let s ← ri (← Dom.ix o 2); let b ← ro (rl ri) (← Dom.ix o 3); let f ← ro rn (← Dom.ix o 4)
+    return unit (match b with | none => (match f with | none => printLines env l s | some f => printLines env l s (frame := some f)) | some b => printLines env l s b f)
+  | "getlines" =>
+    let x := ← Dom.ix o 1; let n ← rn (← Dom.ix x 1); let v ← (← Dom.ix x 0).getStr?
+    return fun s => match sourcelines env (if v = "o" then .inl n else .inr n) s with | (.ok (l, n), s) => (.ok (jl [jl (l.map jt), ji n]), s) | (.error e, s) => (.error e.e, s)
+  | "whatis" => return unit (doWhatis env (← t 1))
+  | "display" => return unit (doDisplay env (← t 1))
+  | "undisplay" => return unit (doUndisplay (← t 1))
+  | "show" => return unit (showDisplay env)
+  | "status" => return unit do message (cs "trace 0"); validate env; showDisplay env
+  | "nostack" => return unit (frameStatus env [])
+  | "validate" => return unit (validate env)
+  | "cundisplay" => let a ← t 1; return do return jl ((completeUndisplay a [] 1 2 (← get)).map jt)
+  | "cunalias" => let a ← t 1; return do return jl ((completeUnalias a [] 1 2 (← get)).map jt)
+  | "alias" => return unit (doAlias (← t 1))
+  | "unalias" => return unit (doUnalias env (← t 1))
+  | "frame" => let f ← ro rn (← Dom.ix o 1); return unit (modify fun s => { s with cur := f })
+  | x => throw s!"pdb show {x}"
+def runShow (j : Json) : Except String Json := do
+  let log ← rl (fun p => do return (← (← Dom.ix p 0).getStr?, ← Dom.ix p 1, ← Dom.ix p 2)) (← field j "log")
+  let log := log.toArray
+  let frames ← rl (fun f => do
+    let q ← Dom.ix f 2
+    let c : Params := ⟨← rn (← Dom.ix q 0), ← rn (← Dom.ix q 1), ← rb (← Dom.ix q 2), ← rb (← Dom.ix q 3), ← rl rt (← Dom.ix q 4)⟩
+    return (← ri (← Dom.ix f 0), ← rt (← Dom.ix f 1), c, ← rl (rpair rt rn) (← Dom.ix f 3))) (← field j "frames")
+  let docs ← rl (rpair rt (ro rt)) (← field j "docs")
+  let conds ← rl (rpair rt (ro rraised)) (← field j "conds")
+  let look {α : Type} (kind : String) (f : Json → Except String α) (i : Nat) (a : List Json) : Except Raised α := lookR log kind f i (jl a)
+  let text (kind : String) (i v : Nat) : Except Raised T := look kind rt i [jn v]
+  let env : Env := {
+    io := ⟨fun _ => .os, fun _ => [], fun _ _ _ => .exc⟩
+    doc := fun t => (docs.lookup t).join
+    compile := fun t f m => match conds.lookup t with | some r => if f = cs "<stdin>" ∧ m = cs "eval" then r else some ⟨notAsked "", false, []⟩ | none => some ⟨notAsked "", false, []⟩
+    color := fun t => cs "<" ++ t ++ cs ">"
+    evalV := fun i t f => look "eval" rn i [jt t, jn f]
+    reprV := text "repr"
+    pretty := text "pformat"
+    neV := fun i a b => match look "ne" rb i [jval a, jval b] with
+      | .error r => if r.e.cls = "NOT ASKED" then look "ne" rb i [jval b, jval a] else .error r
+      | r => r
+    method_ := fun i v => look "method" rcodeV i [jn v]
+    code_ := fun i v => look "code" rcodeV i [jn v]
+    isType := fun i v => look "istype" rb i [jn v]
+    qual := fun i v => look "qual" (rpair rt rt) i [jn v]
+    typeText := text "type"
+    source := fun i x =>
+      let a := match x with | .inl v => [toJson "o", jn v] | .inr f => [toJson "r", jn f]
+      match entry log i "source" (jl a) >>= ranswer (rpair (rl rt) ri) with
+      | .ok (r, _) => r
+      | .error m => .error ⟨notAsked m, false, false, []⟩
+    getlines := fun i f g => match look "lines" (rl rt) i [jt f, jn g] with | .ok l => .ok l | .error r => .error r.e
+    mtime := fun i f => look "mtime" ri i [jt f]
+    params := fun f => (frames[f]?.map (·.2.2.1)).getD {}
+    locals := fun _ f => (frames[f]?.map (·.2.2.2)).getD [] }
+  let q ← field j "pdb"
+  let w : W := { cwd := ← rt (← field j "cwd"), breaks := ← rl (rpair rt (rl ri)) (← Dom.ix q 4)
+                 fr := fun i => let f := frames.getD i (0, [], {}, []); { line := f.1, code := ⟨f.2.1, [], 1, false, []⟩ } }
+  let s : P := { w := w, cur := ← ro rn (← Dom.ix q 0), lineno := ← ro ri (← Dom.ix q 1), colorize := ← rb (← Dom.ix q 2), prompt := ← rt (← Dom.ix q 3), tbLines := ← rl (rpair rn ri) (← Dom.ix q 5), mtimes := ← rl (rpair rt ri) (← Dom.ix q 6) }
+  let ops ← rl (rshow env) (← field j "ops")
+  let dump (s : P) : Json := jl [jt s.lastcmd, jo ji s.lineno, jl (s.displaying.map fun x => jl [jo jn x.1, jl (x.2.map fun y => jl [jt y.1, jval y.2])]), jl (s.aliases.map fun x => jl [jt x.1, jt x.2]), jl (s.mtimes.map fun x => jl [jt x.1, ji x.2]), jn s.tick]
+  let (out, _) := ops.foldl (fun (out, s) o => match o { s with out := [] } with
+    | (.ok v, s) => (out ++ [jl [v, jt s.out, dump s]], s)
+    | (.error e, s) => (out ++ [jl [jerr e, jt s.out, dump s]], s)) (([] : List Json), s)
+  return jl out
 def run (fn : String) (j : Json) : Except String Json := do
   let ok (v : Json) : Json := Json.mkObj [("ok", v)]
   match fn with
   | "pdb.cmds" => return ok (← runCmds j)
+  | "pdb.show" => return ok (← runShow j)
   | "pdb.steps" => return ok (← runSteps j)
   | "pdb.first" => return ok (ji (ffel (← rcode (← field j "code"))))
   | "pdb.lasti" =>
