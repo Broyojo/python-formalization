@@ -121,9 +121,10 @@ def invalidArg (env : Env) (caller arg : T) : C Unit := do
 /-- `_format_exc` (:2772-2773), for the lines of traceback.format_exception_only -/
 def formatExc (lines : List T) : T := strip (lines.getLast?.getD [])
 /-- `_compile_error_message` (:2775-2781) -/
-def compileMsg (env : Env) (expr : T) : C T := match env.compile expr (cs "<stdin>") (cs "eval") with
-  | some r => if r.exc = true then pure (formatExc r.lines) else raise r.e
-  | none => pure []
+def compileE (env : Env) (expr : T) : Except E T := match env.compile expr (cs "<stdin>") (cs "eval") with
+  | some r => if r.exc = true then .ok (formatExc r.lines) else .error r.e
+  | none => .ok []
+def compileMsg (env : Env) (expr : T) : C T := lift (compileE env expr)
 
 /-! ### Places -/
 def noneAttr (a : String) : E := err "AttributeError" (cs ("'NoneType' object has no attribute '" ++ a ++ "'"))
@@ -209,11 +210,13 @@ def place (env : Env) (n : Nat) (arg : T) : C (Option Place) :=
       | some (name, l, file, g) => return some ⟨file, l, some name, some g⟩
       | none =>
         match ← lineinfo env n arg with
-        | none => error (cs "The specified object " ++ quoted arg ++ cs " is not a function or was not found along sys.path."); return none
-        | some (ok, file, l) => return some ⟨file, l, some ok, none⟩
+        | none | some ([], _) => error (cs "The specified object " ++ quoted arg ++ cs " is not a function or was not found along sys.path."); return none
+        | some (c :: r, file, l) => return some ⟨file, l, some (c :: r), none⟩
+/-- `if not filename: filename = self.defaultFile()` -/
+def fileOr (f : T) : C T := if f = [] then defaultFile else pure f
 /-- :1620-1635 -/
 def setAt (env : Env) (temporary : Bool) (cond : Option T) (x : Place) : C Unit := do
-  let file ← if x.file = [] then defaultFile else pure x.file
+  let file ← fileOr x.file
   let file ← bd1 (canonic file)
   let line ← checkline env file x.line x.globals
   if line ≠ 0 then
@@ -230,6 +233,11 @@ def listAll : List (Option Nat) → C Unit
   | [] => pure ()
   | none :: r => listAll r
   | some i :: r => do message (← lift (Bd.bpformat ((← get).w.bp i))); listAll r
+/-- :1576-1635 -/
+def spot (env : Env) (n : Nat) (arg : T) (temporary : Bool) (cond : Option T) : C Unit := do
+  match ← place env n arg with
+  | none => return ()
+  | some x => setAt env temporary cond x
 /-- `do_break` (:1538-1635) -/
 def doBreak (env : Env) (n : Nat) (arg : T) (temporary : Bool := false) : C Unit := do
   if arg = [] then
@@ -242,9 +250,7 @@ def doBreak (env : Env) (n : Nat) (arg : T) (temporary : Bool := false) : C Unit
     | _ => (arg, none)
   let bad ← match cond with | some c => compileMsg env c | none => pure []
   if bad ≠ [] then error (cs "Invalid condition " ++ cond.getD [] ++ cs ": " ++ bad) else
-  match ← place env n arg with
-  | none => return ()
-  | some x => setAt env temporary cond x
+  spot env n arg temporary cond
 /-- `do_tbreak` (:1650-1656) -/
 def doTbreak (env : Env) (n : Nat) (arg : T) : C Unit := doBreak env n arg true
 

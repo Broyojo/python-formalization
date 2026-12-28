@@ -239,7 +239,7 @@ def cmds(rng, seen):
         return v
 
     def spy_input(text):
-        r = rng.choice(["y", "yes", " YES \n", "Y", "n", "", "no", "yess", EOFError(), KeyboardInterrupt()])
+        r = rng.choice(["y", "yes", " YES \n", "Y", "n", "", "no", "yess", "\u212a\u0130\n", "\u039f\u03a3 ", EOFError(), KeyboardInterrupt()])
         if text in inputs:
             r = inputs[text]
         inputs[text] = r
