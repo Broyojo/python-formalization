@@ -4,7 +4,7 @@ Lib/email/contentmanager.py	14	15	ContentManager.add_get_handler	add_get_handler
 Lib/email/contentmanager.py	17	26	ContentManager.get_content	get_content(self, msg, *args, **kw)	modelled	email-content	
 Lib/email/contentmanager.py	28	29	ContentManager.add_set_handler	add_set_handler(self, typekey, handler)	modelled	email-content	
 Lib/email/contentmanager.py	31	38	ContentManager.set_content	set_content(self, msg, obj, *args, **kw)	modelled	email-content	
-Lib/email/contentmanager.py	40	59	ContentManager._find_set_handler	_find_set_handler(self, msg, obj)	todo		awaiting re-review: email-content,values-email-set-handler
+Lib/email/contentmanager.py	40	59	ContentManager._find_set_handler	_find_set_handler(self, msg, obj)	modelled	email-content,values-email-set-handler	
 Lib/email/contentmanager.py	65	68	get_text_content	get_text_content(msg, errors='replace')	modelled	email-content	
 Lib/email/contentmanager.py	72	73	get_non_text_content	get_non_text_content(msg)	modelled	email-content	
 Lib/email/contentmanager.py	79	80	get_message_content	get_message_content(msg)	modelled	email-content	

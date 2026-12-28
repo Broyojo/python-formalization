@@ -5,14 +5,14 @@ Lib/http/cookiejar.py	82	88	_timegm	_timegm(tt)	modelled	cookiejar-dates,values-
 Lib/http/cookiejar.py	95	112	time2isoz	time2isoz(t=None)	modelled	cookiejar-dates,values-cookiejar-dates	
 Lib/http/cookiejar.py	114	131	time2netscape	time2netscape(t=None)	modelled	cookiejar-dates,values-cookiejar-dates	
 Lib/http/cookiejar.py	137	149	offset_from_tz_string	offset_from_tz_string(tz)	modelled	cookiejar-dates,values-cookiejar-dates	
-Lib/http/cookiejar.py	151	205	_str2time	_str2time(day, mon, yr, hr, min, sec, tz)	todo		awaiting re-review: cookiejar-dates,values-cookiejar-dates
+Lib/http/cookiejar.py	151	205	_str2time	_str2time(day, mon, yr, hr, min, sec, tz)	modelled	cookiejar-dates,values-cookiejar-dates	
 Lib/http/cookiejar.py	233	287	http2time	http2time(text)	modelled	cookiejar-dates,values-cookiejar-dates	
 Lib/http/cookiejar.py	307	334	iso2time	iso2time(text)	modelled	cookiejar-dates,values-cookiejar-dates	
 Lib/http/cookiejar.py	340	343	unmatched	unmatched(match)	modelled	cookiejar-words,values-cookiejar-request	
-Lib/http/cookiejar.py	349	432	split_header_words	split_header_words(header_values)	todo		awaiting re-review: cookiejar-words,values-cookiejar-words
-Lib/http/cookiejar.py	436	459	join_header_words	join_header_words(lists)	todo		awaiting re-review: cookiejar-words,values-cookiejar-words
+Lib/http/cookiejar.py	349	432	split_header_words	split_header_words(header_values)	modelled	cookiejar-words,values-cookiejar-words	
+Lib/http/cookiejar.py	436	459	join_header_words	join_header_words(lists)	modelled	cookiejar-words,values-cookiejar-words	
 Lib/http/cookiejar.py	461	466	strip_quotes	strip_quotes(text)	modelled	cookiejar-words,values-cookiejar-request	
-Lib/http/cookiejar.py	468	533	parse_ns_headers	parse_ns_headers(ns_headers)	todo		awaiting re-review: cookiejar-words,values-cookiejar-words
+Lib/http/cookiejar.py	468	533	parse_ns_headers	parse_ns_headers(ns_headers)	modelled	cookiejar-words,values-cookiejar-words	
 Lib/http/cookiejar.py	537	550	is_HDN	is_HDN(text)	modelled	cookiejar-host-law,cookiejar-words,values-cookiejar-hosts	
 Lib/http/cookiejar.py	552	589	domain_match	domain_match(A, B)	modelled	cookiejar-host-law,cookiejar-words,values-cookiejar-hosts	
 Lib/http/cookiejar.py	591	599	liberal_is_HDN	liberal_is_HDN(text)	modelled	cookiejar-words,values-cookiejar-hosts	
@@ -31,7 +31,7 @@ Lib/http/cookiejar.py	807	808	Cookie.get_nonstandard_attr	get_nonstandard_attr(s
 Lib/http/cookiejar.py	809	810	Cookie.set_nonstandard_attr	set_nonstandard_attr(self, name, value)	modelled	cookiejar-cookie	
 Lib/http/cookiejar.py	812	816	Cookie.is_expired	is_expired(self, now=None)	modelled	cookiejar-cookie,cookiejar-expiry-law	
 Lib/http/cookiejar.py	818	826	Cookie.__str__	__str__(self)	modelled	cookiejar-cookie,values-cookiejar-cookie-text	
-Lib/http/cookiejar.py	828	840	Cookie.__repr__	__repr__(self)	todo		awaiting re-review: cookiejar-cookie,values-cookiejar-jar
+Lib/http/cookiejar.py	828	840	Cookie.__repr__	__repr__(self)	modelled	cookiejar-cookie,values-cookiejar-jar	
 Lib/http/cookiejar.py	852	859	CookiePolicy.set_ok	set_ok(self, cookie, request)	modelled	cookiejar-cookie	
 Lib/http/cookiejar.py	861	863	CookiePolicy.return_ok	return_ok(self, cookie, request)	modelled	cookiejar-cookie	
 Lib/http/cookiejar.py	865	868	CookiePolicy.domain_return_ok	domain_return_ok(self, domain, request)	modelled	cookiejar-cookie	
@@ -49,7 +49,7 @@ Lib/http/cookiejar.py	991	1001	DefaultCookiePolicy.set_ok_verifiability	set_ok_v
 Lib/http/cookiejar.py	1003	1010	DefaultCookiePolicy.set_ok_name	set_ok_name(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1012	1021	DefaultCookiePolicy.set_ok_path	set_ok_path(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1023	1084	DefaultCookiePolicy.set_ok_domain	set_ok_domain(self, cookie, request)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual domain and host: suffixes, embedded dots, the match and the strict flags
-Lib/http/cookiejar.py	1086	1105	DefaultCookiePolicy.set_ok_port	set_ok_port(self, cookie, request)	todo		awaiting re-review: cookiejar-policy,values-cookiejar-policy
+Lib/http/cookiejar.py	1086	1105	DefaultCookiePolicy.set_ok_port	set_ok_port(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1107	1123	DefaultCookiePolicy.return_ok	return_ok(self, cookie, request)	modelled	cookiejar-policy	
 Lib/http/cookiejar.py	1125	1135	DefaultCookiePolicy.return_ok_version	return_ok_version(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1137	1147	DefaultCookiePolicy.return_ok_verifiability	return_ok_verifiability(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
@@ -59,12 +59,12 @@ Lib/http/cookiejar.py	1161	1173	DefaultCookiePolicy.return_ok_port	return_ok_por
 Lib/http/cookiejar.py	1175	1200	DefaultCookiePolicy.return_ok_domain	return_ok_domain(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1202	1226	DefaultCookiePolicy.domain_return_ok	domain_return_ok(self, domain, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1228	1239	DefaultCookiePolicy.path_return_ok	path_return_ok(self, path, request)	modelled	cookiejar-policy,values-cookiejar-policy	
-Lib/http/cookiejar.py	1241	1253	deepvalues	deepvalues(mapping)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-jar
+Lib/http/cookiejar.py	1241	1253	deepvalues	deepvalues(mapping)	modelled	cookiejar-jar,values-cookiejar-jar	
 Lib/http/cookiejar.py	1275	1281	CookieJar.__init__	__init__(self, policy=None)	modelled	cookiejar-jar	
 Lib/http/cookiejar.py	1283	1284	CookieJar.set_policy	set_policy(self, policy)	modelled	cookiejar-jar	
-Lib/http/cookiejar.py	1286	1302	CookieJar._cookies_for_domain	_cookies_for_domain(self, domain, request)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-jar
-Lib/http/cookiejar.py	1304	1309	CookieJar._cookies_for_request	_cookies_for_request(self, request)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-jar
-Lib/http/cookiejar.py	1311	1368	CookieJar._cookie_attrs	_cookie_attrs(self, cookies)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-files
+Lib/http/cookiejar.py	1286	1302	CookieJar._cookies_for_domain	_cookies_for_domain(self, domain, request)	modelled	cookiejar-jar,values-cookiejar-jar	
+Lib/http/cookiejar.py	1304	1309	CookieJar._cookies_for_request	_cookies_for_request(self, request)	modelled	cookiejar-jar,values-cookiejar-jar	
+Lib/http/cookiejar.py	1311	1368	CookieJar._cookie_attrs	_cookie_attrs(self, cookies)	modelled	cookiejar-jar,values-cookiejar-files	
 Lib/http/cookiejar.py	1370	1401	CookieJar.add_cookie_header	add_cookie_header(self, request)	modelled	cookiejar-jar	
 Lib/http/cookiejar.py	1403	1498	CookieJar._normalized_cookie_tuples	_normalized_cookie_tuples(self, attrs_set)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the tuples for actual pairs: names in lower case, max-age to expires, which are dropped
 Lib/http/cookiejar.py	1500	1592	CookieJar._cookie_from_cookie_tuple	_cookie_from_cookie_tuple(self, tup, request)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the attributes of the Cookie for an actual tuple and request: domain, path, port, version and expiry
@@ -77,17 +77,17 @@ Lib/http/cookiejar.py	1696	1706	CookieJar.extract_cookies	extract_cookies(self, 
 Lib/http/cookiejar.py	1708	1733	CookieJar.clear	clear(self, domain=None, path=None, name=None)	modelled	cookiejar-jar	
 Lib/http/cookiejar.py	1735	1748	CookieJar.clear_session_cookies	clear_session_cookies(self)	modelled	cookiejar-jar	
 Lib/http/cookiejar.py	1750	1767	CookieJar.clear_expired_cookies	clear_expired_cookies(self)	modelled	cookiejar-jar,cookiejar-clear-expired-law	
-Lib/http/cookiejar.py	1769	1770	CookieJar.__iter__	__iter__(self)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-jar
-Lib/http/cookiejar.py	1772	1776	CookieJar.__len__	__len__(self)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-jar
-Lib/http/cookiejar.py	1778	1781	CookieJar.__repr__	__repr__(self)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-jar
-Lib/http/cookiejar.py	1783	1786	CookieJar.__str__	__str__(self)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-jar
+Lib/http/cookiejar.py	1769	1770	CookieJar.__iter__	__iter__(self)	modelled	cookiejar-jar,values-cookiejar-jar	
+Lib/http/cookiejar.py	1772	1776	CookieJar.__len__	__len__(self)	modelled	cookiejar-jar,values-cookiejar-jar	
+Lib/http/cookiejar.py	1778	1781	CookieJar.__repr__	__repr__(self)	modelled	cookiejar-jar,values-cookiejar-jar	
+Lib/http/cookiejar.py	1783	1786	CookieJar.__str__	__str__(self)	modelled	cookiejar-jar,values-cookiejar-jar	
 Lib/http/cookiejar.py	1795	1805	FileCookieJar.__init__	__init__(self, filename=None, delayload=False, policy=None)	modelled	cookiejar-files	
 Lib/http/cookiejar.py	1807	1809	FileCookieJar.save	save(self, filename=None, ignore_discard=False, ignore_expires=False)	modelled	cookiejar-files	
 Lib/http/cookiejar.py	1811	1818	FileCookieJar.load	load(self, filename=None, ignore_discard=False, ignore_expires=False)	modelled	cookiejar-files	
 Lib/http/cookiejar.py	1820	1844	FileCookieJar.revert	revert(self, filename=None, ignore_discard=False, ignore_expires=False)	modelled	cookiejar-files	
-Lib/http/cookiejar.py	1847	1873	lwp_cookie_str	lwp_cookie_str(cookie)	todo		awaiting re-review: cookiejar-files,values-cookiejar-files
-Lib/http/cookiejar.py	1888	1902	LWPCookieJar.as_lwp_str	as_lwp_str(self, ignore_discard=True, ignore_expires=True)	todo		awaiting re-review: cookiejar-files,values-cookiejar-files
+Lib/http/cookiejar.py	1847	1873	lwp_cookie_str	lwp_cookie_str(cookie)	modelled	cookiejar-files,values-cookiejar-files	
+Lib/http/cookiejar.py	1888	1902	LWPCookieJar.as_lwp_str	as_lwp_str(self, ignore_discard=True, ignore_expires=True)	modelled	cookiejar-files,values-cookiejar-files	
 Lib/http/cookiejar.py	1904	1917	LWPCookieJar.save	save(self, filename=None, ignore_discard=False, ignore_expires=False)	modelled	cookiejar-files	
 Lib/http/cookiejar.py	1919	1993	LWPCookieJar._really_load	_really_load(self, f, filename, ignore_discard, ignore_expires)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the cookies for the actual lines of a file, for example that it reads back what save writes
 Lib/http/cookiejar.py	2028	2097	MozillaCookieJar._really_load	_really_load(self, f, filename, ignore_discard, ignore_expires)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the cookies for the actual lines of a file: the seven fields, #HttpOnly_, comments, an empty name; for example that it reads back what save writes
-Lib/http/cookiejar.py	2099	2138	MozillaCookieJar.save	save(self, filename=None, ignore_discard=False, ignore_expires=False)	todo		awaiting re-review: cookiejar-files,values-cookiejar-files
+Lib/http/cookiejar.py	2099	2138	MozillaCookieJar.save	save(self, filename=None, ignore_discard=False, ignore_expires=False)	modelled	cookiejar-files,values-cookiejar-files	

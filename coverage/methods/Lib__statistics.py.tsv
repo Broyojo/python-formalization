@@ -6,15 +6,15 @@ Lib/statistics.py	265	325	harmonic_mean	harmonic_mean(data, weights=None)	modell
 Lib/statistics.py	328	349	median	median(data)	modelled	calstat-statistics-median-empty,calstat-statistics-median-order	
 Lib/statistics.py	352	374	median_low	median_low(data)	modelled	calstat-statistics-median-empty,calstat-statistics-median-order	
 Lib/statistics.py	377	393	median_high	median_high(data)	modelled	calstat-statistics-median-empty,calstat-statistics-median-order	
-Lib/statistics.py	396	465	median_grouped	median_grouped(data, interval=1.0)	modelled	calstat-statistics-median-grouped-exact	
+Lib/statistics.py	396	465	median_grouped	median_grouped(data, interval=1.0)	todo		withdrawn: the value-giving entry median-grouped-exact is the body again, proven by rfl, and grouped-bounds gives only i <= n//2 < j <= n; L = x + interval/2, or cf = j instead of i, satisfies the entries that are no copy; a statement would have to say for every list of actual data the value L + interval*(n/2 - #smaller)/#equal with the items counted; entries were calstat-statistics-median-grouped-exact
 Lib/statistics.py	468	495	mode	mode(data)	modelled	calstat-statistics-mode-spec	
 Lib/statistics.py	498	516	multimode	multimode(data)	modelled	calstat-statistics-mode-spec,calstat-statistics-multimode-order	
 Lib/statistics.py	521	564	variance	variance(data, xbar=None)	modelled	calstat-statistics-decimal-paths,calstat-statistics-special-data,calstat-statistics-too-few-points,calstat-statistics-variance-fractions,calstat-statistics-variance-with-mean	
 Lib/statistics.py	567	607	pvariance	pvariance(data, mu=None)	modelled	calstat-statistics-decimal-paths,calstat-statistics-special-data,calstat-statistics-too-few-points,calstat-statistics-variance-fractions,calstat-statistics-variance-with-mean	
 Lib/statistics.py	610	630	stdev	stdev(data, xbar=None)	modelled	calstat-statistics-decimal-paths,calstat-statistics-special-data,calstat-statistics-stdev-of-variance,calstat-statistics-too-few-points	
 Lib/statistics.py	633	653	pstdev	pstdev(data, mu=None)	modelled	calstat-statistics-decimal-paths,calstat-statistics-special-data,calstat-statistics-stdev-of-variance,calstat-statistics-too-few-points	
-Lib/statistics.py	658	684	covariance	covariance(x, y, /)	modelled	calstat-statistics-covariance-exact	
-Lib/statistics.py	687	739	correlation	correlation(x, y, /, *, method='linear')	modelled	calstat-statistics-correlation-proportional	
+Lib/statistics.py	658	684	covariance	covariance(x, y, /)	todo		withdrawn: covariance-exact is the body again, proven by rfl, and two-input-checks gives only the length and two-point errors; dividing by n, or not centring y, satisfies the entries that are no copy; a statement would have to say for actual int, Fraction or float data the sum of the products of the deviations over n-1; entries were calstat-statistics-covariance-exact
+Lib/statistics.py	687	739	correlation	correlation(x, y, /, *, method='linear')	todo		withdrawn: the value is only in a refuted entry; two-input-checks gives only the errors; the same checks and then the constant 0.5 satisfies the proven entries; a statement would have to say for actual int or Fraction data the sum of the centred products over the root of the product of the sums of squares, linear and ranked, and the constant-input error; entries were calstat-statistics-correlation-proportional
 Lib/statistics.py	745	805	linear_regression	linear_regression(x, y, /, *, proportional=False)	modelled	calstat-statistics-linreg-centred,calstat-statistics-linreg-proportional,calstat-statistics-two-input-checks	
 Lib/statistics.py	812	819	register	register(*kernels)	modelled	calstat-statistics-normal-kernel-exact,calstat-statistics-register-table	
 Lib/statistics.py	822	829	normal_kernel	normal_kernel()	modelled	calstat-statistics-normal-kernel-exact	
@@ -29,17 +29,17 @@ Lib/statistics.py	896	902	quartic_kernel	quartic_kernel()	modelled	calstat-stati
 Lib/statistics.py	904	910	_triweight_invcdf_estimate	_triweight_invcdf_estimate(p)	modelled	calstat-statistics-triweight-estimate-exact	
 Lib/statistics.py	913	919	triweight_kernel	triweight_kernel()	modelled	calstat-statistics-triweight-kernel-exact	
 Lib/statistics.py	922	929	cosine_kernel	cosine_kernel()	modelled	calstat-statistics-cosine-kernel-exact	
-Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	modelled	calstat-statistics-kde-exact	
+Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	todo		withdrawn: kde-exact is the body again, and the other entries give only the checks and the cdf outside the data; the sum divided by n instead of n*h, or a window cut on one side, satisfies the entries that are no copy; a statement would have to say that the windowed call gives the sum over all of the data of K((x-xi)/h)/(n*h), or the mean of the cdf, with the order of the summation; entries were calstat-statistics-kde-exact
 Lib/statistics.py	1095	1137	kde_random	kde_random(data, h, kernel='normal', *, seed=None)	modelled	calstat-statistics-kde-random-exact	
 Lib/statistics.py	1176	1224	quantiles	quantiles(data, *, n=4, method='exclusive')	modelled	calstat-statistics-quantiles-hf,calstat-statistics-quantiles-inclusive-in-range,calstat-statistics-quantiles-method,calstat-statistics-quantiles-one,calstat-statistics-quantiles-shape	
 Lib/statistics.py	1239	1244	NormalDist.__init__	__init__(self, mu=0.0, sigma=1.0)	modelled	calstat-statistics-normaldist-init-exact	
 Lib/statistics.py	1247	1249	NormalDist.from_samples	from_samples(cls, data)	modelled	calstat-statistics-from-samples-fmean,calstat-statistics-from-samples-short,calstat-statistics-from-samples-twin,calstat-statistics-from-samples-twin-floats	
 Lib/statistics.py	1251	1257	NormalDist.samples	samples(self, n, *, seed=None)	modelled	calstat-statistics-nd-samples-exact	
-Lib/statistics.py	1259	1265	NormalDist.pdf	pdf(self, x)	modelled	calstat-statistics-pdf-one-sigma,calstat-statistics-pdf-shape	
+Lib/statistics.py	1259	1265	NormalDist.pdf	pdf(self, x)	modelled	calstat-statistics-pdf-exact,calstat-statistics-pdf-one-sigma,calstat-statistics-pdf-shape	
 Lib/statistics.py	1267	1271	NormalDist.cdf	cdf(self, x)	modelled	calstat-statistics-nd-cdf-exact	
 Lib/statistics.py	1273	1285	NormalDist.inv_cdf	inv_cdf(self, p)	modelled	calstat-statistics-nd-inv-cdf-exact	
 Lib/statistics.py	1287	1296	NormalDist.quantiles	quantiles(self, n=4)	modelled	calstat-statistics-nd-quantiles-base,calstat-statistics-nd-quantiles-exact	
-Lib/statistics.py	1298	1330	NormalDist.overlap	overlap(self, other)	modelled	calstat-statistics-nd-overlap-exact	
+Lib/statistics.py	1298	1330	NormalDist.overlap	overlap(self, other)	todo		withdrawn: nd-overlap-exact is the body again in float primitives, and the other entry gives only the zero-sigma error; a wrong sign of a or dv in the crossing points satisfies the entries that are no copy; a statement would have to say that x1 and x2 are the points where the two densities agree (exact arithmetic), and the value from the four cdf values; entries were calstat-statistics-nd-overlap-exact
 Lib/statistics.py	1332	1341	NormalDist.zscore	zscore(self, x)	modelled	calstat-statistics-nd-zscore-exact	
 Lib/statistics.py	1344	1346	NormalDist.mean	mean(self)	modelled	easy-statistics	
 Lib/statistics.py	1349	1351	NormalDist.median	median(self)	modelled	easy-statistics	
@@ -65,10 +65,10 @@ Lib/statistics.py	1566	1595	_coerce	_coerce(T, S)	modelled	calstat-statistics-co
 Lib/statistics.py	1598	1621	_exact_ratio	_exact_ratio(x)	modelled	calstat-statistics-exact-ratio-fallback,calstat-statistics-exact-ratio-spec	
 Lib/statistics.py	1624	1641	_convert	_convert(value, T)	modelled	calstat-statistics-convert-branches,calstat-statistics-convert-spec,calstat-statistics-decimal-paths,calstat-statistics-mean-floats,calstat-statistics-mean-int-subclass,calstat-statistics-mean-ints	
 Lib/statistics.py	1644	1649	_fail_neg	_fail_neg(values, errmsg='negative value')	modelled	calstat-statistics-fail-neg-gen	
-Lib/statistics.py	1652	1703	_rank	_rank(data, /, *, key=None, reverse=False, ties='average', start=1)	modelled	calstat-statistics-rank-exact	
+Lib/statistics.py	1652	1703	_rank	_rank(data, /, *, key=None, reverse=False, ties='average', start=1)	todo		withdrawn: rank-exact is the body again with its step equations, and rank gives one rank per item and docstring examples with ties of two only; ties of three or more given the lowest position plus 1/2 satisfies the entries that are no copy; a statement would have to say for all data under a strict weak order that each rank is start - 1 + #smaller + (#equal + 1)/2, and the same for reverse; entries were calstat-statistics-rank-exact
 Lib/statistics.py	1706	1710	_integer_sqrt_of_frac_rto	_integer_sqrt_of_frac_rto(n: int, m: int)	modelled	calstat-statistics-integer-sqrt-rto	
 Lib/statistics.py	1718	1728	_float_sqrt_of_frac	_float_sqrt_of_frac(n: int, m: int)	modelled	calstat-statistics-float-sqrt-of-frac-exact	
-Lib/statistics.py	1731	1756	_decimal_sqrt_of_frac	_decimal_sqrt_of_frac(n: int, m: int)	modelled	calstat-statistics-decimal-sqrt-half-even	
-Lib/statistics.py	1759	1769	_mean_stdev	_mean_stdev(data)	modelled	calstat-statistics-mean-stdev-exact	
-Lib/statistics.py	1772	1795	_sqrtprod	_sqrtprod(x: float, y: float)	modelled	calstat-statistics-correlation-proportional,calstat-statistics-sqrtprod-accurate	
+Lib/statistics.py	1731	1756	_decimal_sqrt_of_frac	_decimal_sqrt_of_frac(n: int, m: int)	todo		withdrawn: decimal-sqrt-half-even is refuted, decimal-sqrt-nearest is open, and the proven entry gives only 0 and the sign; the root of the rounded quotient without the test of the neighbours satisfies the proven entry; a statement would have to say that the result is the 28-digit value nearest to sqrt(n/m) for all n, m > 0; entries were calstat-statistics-decimal-sqrt-half-even
+Lib/statistics.py	1759	1769	_mean_stdev	_mean_stdev(data)	modelled	calstat-statistics-mean-stdev-exact,calstat-statistics-stdev-of-variance	
+Lib/statistics.py	1772	1795	_sqrtprod	_sqrtprod(x: float, y: float)	todo		withdrawn: both accuracy entries are refuted, and the proven one gives only a zero factor and two examples; sqrt(x*y) with the rescaling but without the d/(2h) correction satisfies the proven entry; a statement would have to say the result or an error bound for all finite non-negative floats, in each rescaling branch; entries were calstat-statistics-correlation-proportional,calstat-statistics-sqrtprod-accurate
 Lib/statistics.py	1798	1873	_normal_dist_inv_cdf	_normal_dist_inv_cdf(p, mu, sigma)	modelled	calstat-statistics-inv-cdf-twins	
