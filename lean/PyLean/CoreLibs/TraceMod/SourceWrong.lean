@@ -146,7 +146,7 @@ theorem wSt3_no : ¬StringsLaw @wSt3 := fun h => absurd (strings_mem h toks 1 _ 
 theorem wSt4_no : ¬StringsLaw @wSt4 := fun h => absurd (strings_one h (FW toks (some (.ext 1))) [97] none []).1 (by decide +kernel)
 theorem exec_val (l : List Tok) : (executable (FW l) [97] []).1 = .ok (once ((stringLines 5 l []).keys.map some) [some 1, some 2, some 3]) := by
   show Except.ok (findLines [some 1, some 2, some 3] [] _) = _
-  rw [find_law]; rfl
+  rw [find_law]; simp [allLines, below]
 theorem wEx1_no : ¬ExecLaw @wEx1 := fun h => by
   have h1 : (executable (FW []) [97] []).1 = (executable (FW toks) [97] []).1 := congrArg Prod.fst (exec_one h (FW toks) [97] [])
   rw [exec_val, exec_val] at h1
