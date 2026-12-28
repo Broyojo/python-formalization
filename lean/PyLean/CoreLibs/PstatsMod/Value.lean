@@ -231,7 +231,8 @@ def PerCall (t : Num) (n : Int) (y : Num) : Prop := (n = 0 ∧ y = .i (-1)) ∨ 
 /-- `float()` refuses the int: it is as near to 2^1024 as to the largest float, or beyond. -/
 def Refused (n : Int) : Prop := overflowLimit ≤ Rat.abs (n : Rat)
 /-- A division `t / n` that fails: `t` is a float, and `float()` refuses `n`. -/
-def NoQuotient (t : Num) (n : Int) : Prop := (∃ x, t = .f x) ∧ Refused n
+def NoQuotient (t : Num) (n : Int) : Prop := t.isFloat = true ∧ Refused n
+instance (t n) : Decidable (NoQuotient t n) := inferInstanceAs (Decidable (_ ∧ (_ : Rat) ≤ _))
 theorem refused_iff (n : Int) : (F64.ofInt n).isInf = true ↔ Refused n := by
   have h := ofRat_isFinite (n : Rat)
   have hn : (F64.ofInt n).isNaN = false := ofRat_isNaN _
@@ -248,10 +249,14 @@ theorem refused_iff (n : Int) : (F64.ofInt n).isInf = true ↔ Refused n := by
 theorem divR_ok {t : Num} {n : Int} (h : ¬NoQuotient t n) : divR t n = .ok (t.div n) := by
   cases t with
   | i m => rfl
-  | f x => unfold divR; rw [if_neg (fun h' => h ⟨⟨x, rfl⟩, (refused_iff n).1 h'⟩)]
+  | f x => unfold divR; dsimp only; rw [if_neg (fun h' => h ⟨rfl, (refused_iff n).1 h'⟩)]
 theorem divR_no {t : Num} {n : Int} (h : NoQuotient t n) : divR t n = .error noFloat := by
-  obtain ⟨⟨x, rfl⟩, h⟩ := h; unfold divR; rw [if_pos ((refused_iff n).2 h)]
-theorem refused_ne {n : Int} (h : Refused n) : n ≠ 0 := by rintro rfl; revert h; decide +kernel
+  obtain ⟨h', h⟩ := h
+  cases t with
+  | i => cases h'
+  | f x => unfold divR; dsimp only; rw [if_pos ((refused_iff n).2 h)]
+theorem refused_ne {n : Int} (h : Refused n) : n ≠ 0 := by
+  rintro rfl; exact absurd h (show ¬(overflowLimit ≤ Rat.abs ((0 : Int) : Rat)) by decide +kernel)
 /-- KeyError with the triple as its argument -/
 def noFunc (f : Func) : Exc := .keyFunc f.file f.line f.name
 /-- What a function of a report ends it with: a KeyError if it is not in the table; the ValueError if one of its counts has more than 4300 digits; else the OverflowError if a time cannot be divided by its count. -/

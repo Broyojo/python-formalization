@@ -60,65 +60,72 @@ inductive Arg where
   | none | file (t : Txt) | profile (id : Nat) | other (id : Nat)
   deriving DecidableEq, Repr
 def noStats (sampled : Bool) (r : Txt) : Exc := .typeError (tx "Cannot create or construct a " ++ W.reprCls sampled ++ tx " object from " ++ r)
-/-- `load_stats`, :136-161, on a new object of the class `sampled`: the class, `stats` and `files` afterwards -/
-def loadStats (sampled : Bool) (a : Arg) (w : ω) : R (Bool × Raw × List Txt) × ω :=
+/-- The class (is it SampledStats), `stats` and `files` -/
+abbrev Loaded := Bool × Raw × List Txt
+/-- `load_stats`, :136-161, on an object in any state: the three attributes afterwards, also if it raises -/
+def loadStats (s : Loaded) (a : Arg) (w : ω) : R Unit × (Loaded × ω) :=
   match a with
-  | .none => (.ok (sampled, [], []), w)
+  | .none => (.ok (), ((s.1, [], s.2.2), w))
   | .file t =>
     match withFile W t false W.load w with
-    | (.error e, w) => (.error e, w)
+    | (.error e, w) => (.error e, (s, w))
     | (.ok raw, w) =>
-      let sampled := if raw.any RawItem.isMarker then true else sampled
+      let sampled := if raw.any RawItem.isMarker then true else s.1
       let stats := if raw.any RawItem.isMarker then raw.filter fun i => !i.isMarker else raw
       let d := W.stamp t w
       let arg := match d.1 with | some s => s ++ tx "    " ++ t | none => t
-      if stats.isEmpty then (.error (noStats W sampled (W.repr arg)), d.2) else (.ok (sampled, stats, [arg]), d.2)
+      (if stats.isEmpty then .error (noStats W sampled (W.repr arg)) else .ok (), ((sampled, stats, [arg]), d.2))
   | .profile p =>
     match W.create p w with
-    | (some e, w) => (.error e, w)
+    | (some e, w) => (.error e, (s, w))
     | (none, w) => match W.getStats p w with
-      | (.error e, w) => (.error e, w)
+      | (.error e, w) => (.error e, (s, w))
       | (.ok raw, w) => match W.clear p w with
-        | (some e, w) => (.error e, w)
-        | (none, w) => (.ok (sampled, raw, []), w)
-  | .other i => (.error (noStats W sampled (W.reprObj i)), w)
+        | (some e, w) => (.error e, ((s.1, raw, s.2.2), w))
+        | (none, w) => (.ok (), ((s.1, raw, s.2.2), w))
+  | .other i => (if s.2.1.isEmpty then .error (noStats W s.1 (W.reprObj i)) else .ok (), (s, w))
 /-- The entries up to the first item that is none, and its exception -/
 def entries' : Raw → Stats × Option Exc
   | [] => ([], none)
   | .entry f e :: l => let r := entries' l; ((f, e) :: r.1, r.2)
   | .marker e :: _ | .bad e :: _ => ([], some e)
-/-- `init` after `load_stats`, :129-134; `st` is the object's stream. -/
-def finish (st : Nat) (r : Bool × Raw × List Txt) (w : ω) : R Obj × ω :=
-  match entries' r.2.1 with
-  | (s, none) => (.ok (topLevelStats { sampled := r.1, stats := s, files := r.2.2 }), w)
-  | (_, some e) =>
+/-- `init` after `load_stats`, :129-134; `st` is the object's stream, `ty` its `sort_type`, which `init` does not touch. An entry whose name cannot be made ends the loop before a bad item behind it. -/
+def finish (st : Nat) (ty : Option Txt) (r : Loaded) (w : ω) : R Obj × ω :=
+  let e := entries' r.2.1
+  let failed (x : Exc) : R Obj × ω :=
     match wrs (W.write st) (piece [tx "Invalid timing data " ++ r.2.2.getLast?.getD []]) ({}, w) with
-    | (.ok _, w) => (.error e, w.2)
-    | (.error e, w) => (.error e, w.2)
-/-- `init`, :117-134 -/
-def init (sampled : Bool) (st : Nat) (a : Arg) (w : ω) : R Obj × ω :=
-  match loadStats W sampled a w with
-  | (.error e, w) => (.error e, w)
-  | (.ok r, w) => finish W st r w
+    | (.ok _, w) => (.error x, w.2)
+    | (.error x, w) => (.error x, w.2)
+  match topLevelStats { sampled := r.1, stats := e.1, files := r.2.2, sortType := ty } with
+  | (_, .error x) => failed x
+  | (o, .ok _) => match e.2 with
+    | none => (.ok o, w)
+    | some x => failed x
+/-- `init`, :117-134, on an object in any state: only its class and `sort_type` are still there. -/
+def init (sampled : Bool) (ty : Option Txt) (st : Nat) (a : Arg) (w : ω) : R Obj × ω :=
+  match loadStats W (sampled, [], []) a w with
+  | (.error e, (_, w)) => (.error e, w)
+  | (.ok _, (r, w)) => finish W st ty r w
 /-- An item of `add`: a Stats or SampledStats object, or anything else -/
 inductive Item where
   | arg (a : Arg) | stats (o : Obj) (id : Nat)
   deriving DecidableEq, Repr
 def Item.asArg : Item → Arg | .arg a => a | .stats _ i => .other i
-/-- The loop of `add` over the reversed items, :176-196 -/
-def addLoop' : Obj → List Item → ω → R Unit × (Obj × ω)
+/-- The loop of `add` over the reversed items, :176-196; `none` is the object itself, as it is when its turn comes. -/
+def addLoop' : Obj → List (Option Item) → ω → R Unit × (Obj × ω)
   | o, [], w => (.ok (), (o, w))
   | o, i :: l, w =>
     let i' : R Obj × ω := match i with
-      | .stats p id => if p.sampled = o.sampled then (.ok p, w) else init W false 0 (.other id) w
-      | .arg a => init W false 0 a w
+      | none => (.ok o, w)
+      | some (.stats p id) => if p.sampled = o.sampled then (.ok p, w) else init W false none 0 (.other id) w
+      | some (.arg a) => init W false none 0 a w
     match i' with
     | (.error e, w) => (.error e, (o, w))
     | (.ok p, w) => match addOne o p with
       | (o, .error e) => (.error e, (o, w))
       | (o, .ok _) => addLoop' o l w
 /-- `add`, :173-197 -/
-def addItems (o : Obj) (l : List Item) (w : ω) : R Unit × (Obj × ω) := addLoop' W o l.reverse w
+def addItems (o : Obj) (l : List (Option Item)) (w : ω) : R Unit × (Obj × ω) := addLoop' W o l.reverse w
 /-- `dump_stats`, :199-202 -/
 def dumpStats (o : Obj) (t : Txt) (w : ω) : R Unit × ω := withFile W t true (fun f => W.dump f o.stats) w
 /-- `stream or sys.stdout` -/
@@ -127,9 +134,9 @@ def streamOf (s : Option (Nat × Bool)) : Nat := match s with | some (s, true) =
 def newStats (sampled : Bool) (args : List Item) (stream : Option (Nat × Bool)) (w : ω) : R (Obj × Nat) × ω :=
   let st := streamOf stream
   let (a, l) := match args with | [] => (Arg.none, []) | a :: l => (a.asArg, l)
-  match init W sampled st a w with
+  match init W sampled none st a w with
   | (.error e, w) => (.error e, w)
-  | (.ok o, w) => match addItems W o l w with
+  | (.ok o, w) => match addItems W o (l.map some) w with
     | (.error e, (_, w)) => (.error e, w)
     | (.ok _, (o, w)) => (.ok (o, st), w)
 /-- `SampledStats(*args, stream=...)`, :529-546 -/
@@ -140,10 +147,10 @@ def newSampled (args : List Item) (stream : Option (Nat × Bool)) (w : ω) : R (
 /-- `stats_factory`, :656-663, with a StatsLoaderShim, :647-654, whose `create_stats` does nothing -/
 def factory (raw : Raw) (w : ω) : R Obj × ω :=
   if raw.any RawItem.isMarker then
-    match finish W 0 (true, raw.filter (fun i => !i.isMarker), []) w with
+    match finish W 0 none (true, raw.filter (fun i => !i.isMarker), []) w with
     | (.ok o, w) => (.ok { o with sortArg := sortSampled }, w)
     | r => r
-  else finish W 0 (false, raw, []) w
+  else finish W 0 none (false, raw, []) w
 
 /-! ### ProfileBrowser -/
 
@@ -191,7 +198,7 @@ def genericHelp : B ω := say W genericLines none
 /-- `do_add`, :713-721 -/
 def doAdd (line : Txt) : B ω := fun s =>
   match s.1.stats with
-  | some o => match addItems W o [.arg (.file line)] s.2 with
+  | some o => match addItems W o [some (.arg (.file line))] s.2 with
     | (.ok _, (o, w)) => (.ok (some 0), ({ s.1 with stats := some o }, w))
     | (.error e, (o, w)) =>
       let s := ({ s.1 with stats := some o }, w)

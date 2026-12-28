@@ -153,10 +153,10 @@ theorem generic_law : GenericLaw @generic := by
 /-- `do_add`: the file goes through `add`; for an OSError (also one of the stream, or after some change) a line names the file and the error, and 0 is returned; any other exception goes out. -/
 inductive AddCmd (line : Txt) (b : Browser) (w : ω) : R (Option Int) → Browser → ω → Prop
   | noObject (x v) : b.stats = none → Sent (W.write 0) noneLoaded w x v → AddCmd line b w (outcome x (.ok (some 0))) b v
-  | added (o o' v) : b.stats = some o → AddWay W o [.arg (.file line)] w (.ok ()) o' v → AddCmd line b w (.ok (some 0)) { b with stats := some o' } v
-  | failed (o o' e v x u) : b.stats = some o → AddWay W o [.arg (.file line)] w (.error e) o' v → W.isOS e = true →
+  | added (o o' v) : b.stats = some o → AddWay W o [some (.arg (.file line))] w (.ok ()) o' v → AddCmd line b w (.ok (some 0)) { b with stats := some o' } v
+  | failed (o o' e v x u) : b.stats = some o → AddWay W o [some (.arg (.file line))] w (.error e) o' v → W.isOS e = true →
       Sent (W.write 0) [tx "Failed to load statistics for " ++ line ++ tx ": " ++ W.str e, nl] v x u → AddCmd line b w (outcome x (.ok (some 0))) { b with stats := some o' } u
-  | raised (o o' e v) : b.stats = some o → AddWay W o [.arg (.file line)] w (.error e) o' v → W.isOS e = false → AddCmd line b w (.error e) { b with stats := some o' } v
+  | raised (o o' e v) : b.stats = some o → AddWay W o [some (.arg (.file line))] w (.error e) o' v → W.isOS e = false → AddCmd line b w (.error e) { b with stats := some o' } v
 def AddCmdLaw (f : ∀ {ω : Type}, World ω → Txt → B ω) : Prop := ∀ (ω : Type) (W : World ω) line s, AddCmd W line s.1 s.2 (f W line s).1 (f W line s).2.1 (f W line s).2.2
 theorem addCmd_law : AddCmdLaw @doAdd := by
   intro ω W line ⟨b, w⟩
@@ -164,10 +164,10 @@ theorem addCmd_law : AddCmdLaw @doAdd := by
   rcases h : b.stats with _ | o <;> dsimp only
   · obtain ⟨x, v, h1, h2⟩ := say_tells W noObject (some 0) (b, w) noneLoaded rfl
     rw [h2]; exact .noObject _ _ h h1
-  · have h1 := addLoop_way W [.arg (.file line)] o w
+  · have h1 := addLoop_way W [some (.arg (.file line))] o w
     unfold addItems
-    rw [show [Item.arg (.file line)].reverse = [.arg (.file line)] from rfl]
-    rcases h2 : addLoop' W o [.arg (.file line)] w with ⟨e | _, o', v⟩ <;> rw [h2] at h1 <;> dsimp only at h1 ⊢
+    rw [show [some (Item.arg (.file line))].reverse = [some (.arg (.file line))] from rfl]
+    rcases h2 : addLoop' W o [some (.arg (.file line))] w with ⟨e | _, o', v⟩ <;> rw [h2] at h1 <;> dsimp only at h1 ⊢
     · rcases h3 : W.isOS e with _ | _
       · exact .raised _ _ _ _ h h1 h3
       · obtain ⟨x, u, h4, h5⟩ := say_tells W [[tx "Failed to load statistics for " ++ line ++ tx ": " ++ W.str e]] (some 0) ({ b with stats := some o' }, v) _ rfl
@@ -180,12 +180,12 @@ theorem addCmd_eq {line b w r b' v} (h : AddCmd W line b w r b' v) : doAdd W lin
     rw [h]
     obtain ⟨y, u, g1, g2⟩ := say_tells W noObject (some 0) (b, w) noneLoaded rfl
     obtain ⟨rfl, rfl⟩ := sent_fun h1 g1; exact g2
-  | added o o' _ h h1 => rw [h]; dsimp only; unfold addItems; rw [show [Item.arg (.file line)].reverse = [.arg (.file line)] from rfl, addLoop_way_eq W h1]
+  | added o o' _ h h1 => rw [h]; dsimp only; unfold addItems; rw [show [some (Item.arg (.file line))].reverse = [some (.arg (.file line))] from rfl, addLoop_way_eq W h1]
   | failed o o' e v x _ h h1 h2 h3 =>
-    rw [h]; dsimp only; unfold addItems; rw [show [Item.arg (.file line)].reverse = [.arg (.file line)] from rfl, addLoop_way_eq W h1]; dsimp only; rw [if_pos h2]
+    rw [h]; dsimp only; unfold addItems; rw [show [some (Item.arg (.file line))].reverse = [some (.arg (.file line))] from rfl, addLoop_way_eq W h1]; dsimp only; rw [if_pos h2]
     obtain ⟨y, u, g1, g2⟩ := say_tells W [[tx "Failed to load statistics for " ++ line ++ tx ": " ++ W.str e]] (some 0) ({ b with stats := some o' }, v) _ rfl
     obtain ⟨rfl, rfl⟩ := sent_fun h3 g1; exact g2
-  | raised o o' e _ h h1 h2 => rw [h]; dsimp only; unfold addItems; rw [show [Item.arg (.file line)].reverse = [.arg (.file line)] from rfl, addLoop_way_eq W h1]; dsimp only; rw [if_neg (by simp [h2])]
+  | raised o o' e _ h h1 h2 => rw [h]; dsimp only; unfold addItems; rw [show [some (Item.arg (.file line))].reverse = [some (.arg (.file line))] from rfl, addLoop_way_eq W h1]; dsimp only; rw [if_neg (by simp [h2])]
 
 /-- What a file gives: an object of `stats_factory`, or an exception of reading or of the factory -/
 inductive Fetched (line : Txt) (w : ω) : R Obj → ω → Prop
@@ -318,16 +318,16 @@ theorem start_eq {w p r v} (h : StartWay W w p r v) : newBrowser W p w = (r, v) 
 
 def ReverseCmdLaw (f : ∀ {ω : Type}, World ω → Txt → B ω) : Prop := ∀ (ω : Type) (W : World ω) line s, (s.1.stats = none → Tells W (f W line) s noneLoaded (some 0)) ∧
   ∀ o, s.1.stats = some o → f W line s = (.ok (some 0), ({ s.1 with stats := some (reverseOrder o) }, s.2))
-/-- `do_strip` returns None in both cases; the TypeError of `strip_dirs` goes out. -/
+/-- `do_strip` returns None in both cases; an exception of `strip_dirs` goes out. -/
 def StripCmdLaw (f : ∀ {ω : Type}, World ω → Txt → B ω) : Prop := ∀ (ω : Type) (W : World ω) line s, (s.1.stats = none → Tells W (f W line) s noneLoaded none) ∧
   ∀ o o' r, s.1.stats = some o → stripDirs o = (o', r) → f W line s = (r.map (fun _ => none), ({ s.1 with stats := some o' }, s.2))
 def sortLines : List String := ["Valid sort keys (unique prefixes are accepted):", "calls -- call count", "ncalls -- call count", "cumtime -- cumulative time", "cumulative -- cumulative time", "filename -- file name",
   "line -- line number", "module -- file name", "name -- function name", "nfl -- name/file/line", "pcalls -- primitive call count", "stdname -- standard name", "time -- internal time", "tottime -- internal time"]
-/-- `do_sort`: without an object None and a line. Else the table of words is made; if the line is not empty and all its words are in it, they go to `sort_stats` (a line of blanks has no words, so it asks for no order); if not, the words of the class are listed. -/
+/-- `do_sort`: without an object None and a line. Else the table of words is made; if the line is not empty and all its words are in it, they go to `sort_stats`, which can only fail for a function whose line has more than 4300 digits (a line of blanks has no words, so it asks for no order); if not, the words of the class are listed. -/
 def SortCmdLaw (f : ∀ {ω : Type}, World ω → Txt → B ω) : Prop := ∀ (ω : Type) (W : World ω) line s, (s.1.stats = none → Tells W (f W line) s noneLoaded none) ∧
   ∀ o, s.1.stats = some o →
-    ((line ≠ [] ∧ ∀ t ∈ W.split line, t ∈ (sortArgDefs sortDefault o).sortArg.keys) → ∃ o', sortStats sortDefault o ((W.split line).map .text) = (o', .ok ()) ∧
-      f W line s = (.ok (some 0), ({ s.1 with stats := some (if W.split line = [] then { o' with sortArg := (sortArgDefs sortDefault o).sortArg } else o') }, s.2))) ∧
+    ((line ≠ [] ∧ ∀ t ∈ W.split line, t ∈ (sortArgDefs sortDefault o).sortArg.keys) → ∃ o' r, sortStats sortDefault o ((W.split line).map .text) = (o', r) ∧ (r = .ok () ∨ r = .error tooLong) ∧
+      f W line s = (r.map (fun _ => some 0), ({ s.1 with stats := some (if W.split line = [] then { o' with sortArg := (sortArgDefs sortDefault o).sortArg } else o') }, s.2))) ∧
     (¬(line ≠ [] ∧ ∀ t ∈ W.split line, t ∈ (sortArgDefs sortDefault o).sortArg.keys) →
       ∃ x v, Sent (W.write 0) (lines sortLines) s.2 x v ∧ f W line s = (outcome x (.ok (some 0)), ({ s.1 with stats := some (sortArgDefs sortDefault o) }, v)))
 /-- The words of the class that begin with the text, in the order of the table -/
@@ -359,13 +359,17 @@ theorem sortCmd_law : SortCmdLaw @doSort := by
   · unfold doSort; dsimp only; rw [h]; dsimp only
     rw [if_pos ⟨hv.1, by simpa using hv.2⟩]
     by_cases hl : W.split line = []
-    · rw [hl]; exact ⟨{ o with fcnList := .zero }, rfl, by rw [if_pos rfl]; simp only [List.map_nil, sortStats]; rw [defs_stats o]⟩
+    · rw [hl]; exact ⟨{ o with fcnList := .zero }, .ok (), rfl, .inl rfl, by rw [if_pos rfl]; simp only [List.map_nil, sortStats]; rw [defs_stats o]⟩
     · rw [sort_texts _ _ hl, sort_texts _ _ hl]
       have he : PstatsMod.run (sortArgDefs sortDefault o) ((W.split line).map .text) = PstatsMod.run o ((W.split line).map .text) := by unfold PstatsMod.run; rw [defs_again]
       obtain ⟨r, hr⟩ := loop_all (W.split line) hv.2 [] [] []
-      have : ∃ o', PstatsMod.run o ((W.split line).map .text) = (o', .ok ()) := by unfold PstatsMod.run; dsimp only; rw [hr]; exact ⟨_, rfl⟩
-      obtain ⟨o', ho⟩ := this
-      exact ⟨o', ho, by rw [he, ho]; simp [hl]⟩
+      have : ∃ o' r, PstatsMod.run o ((W.split line).map .text) = (o', r) ∧ (r = .ok () ∨ r = .error tooLong) := by
+        unfold PstatsMod.run; dsimp only; rw [hr]; dsimp only
+        by_cases hn : ∃ p ∈ (sortArgDefs sortDefault o).stats, Long p.1.line
+        · rw [nameAll_long hn]; exact ⟨_, _, rfl, .inr rfl⟩
+        · rw [nameAll_ok (fun p hp h => hn ⟨p, hp, h⟩)]; exact ⟨_, _, rfl, .inl rfl⟩
+      obtain ⟨o', r, ho, h'⟩ := this
+      exact ⟨o', r, ho, h', by rw [he, ho]; rcases h' with rfl | rfl <;> simp [hl, Except.map]⟩
   · obtain ⟨x, v, h1, h2⟩ := say_tells W ([tx "Valid sort keys (unique prefixes are accepted):"] :: sortDefault.map fun p => [p.1 ++ tx " -- " ++ p.2.2]) (some 0) ({ s.1 with stats := some (sortArgDefs sortDefault o) }, s.2) (lines sortLines) (by decide +kernel)
     refine ⟨x, v, h1, ?_⟩
     unfold doSort; dsimp only; rw [h]; dsimp only

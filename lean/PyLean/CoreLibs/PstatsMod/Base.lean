@@ -40,6 +40,7 @@ def div (a : Num) (n : Int) : F64 := match a with
 def sub : Num → Num → Num
   | i a, i b => i (a - b)
   | a, b => f (F64.sub a.toF b.toF)
+def isFloat : Num → Bool | i _ => false | f _ => true
 def isNaN : Num → Bool | i _ => false | f x => x.isNaN
 /-- The value: a rational, or below or above all of them -/
 def val : Num → Int × Rat

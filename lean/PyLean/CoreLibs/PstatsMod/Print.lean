@@ -83,20 +83,21 @@ def printLine (f : Func) : P σ Unit := do
   pr W [f8 e.ct] [32]
   pr W [← lift (average e.ct e.cc)] [32]
   pr W [← lift (stdR f)]
-/-- `print_stats`, :416-437; `top` is the set in the order in which it is walked. -/
-def printStats (X : Outside) (amount : List Sel) : P σ Unit := do
-  let o ← self
+/-- The head of `print_stats`, :417-427; `top` is the set in the order in which it is walked. -/
+def printHead (o : Obj) : P σ Unit := do
   each o.files fun t => pr W [t]
   (if o.files ≠ [] then pr W [] else pure ())
-  let indent := spaces 8
-  each o.topLevel fun f => pr W [indent, functionName f]
-  prR W [.ok indent, .ok [32], decR o.totalCalls, .ok [32], .ok (tx "function calls"), .ok [32]]
+  each o.topLevel fun f => pr W [spaces 8, functionName f]
+  prR W [.ok (spaces 8), .ok [32], decR o.totalCalls, .ok [32], .ok (tx "function calls"), .ok [32]]
   (if o.totalCalls ≠ o.primCalls then do
     let d ← lift (decR o.primCalls)
     pr W [tx "(" ++ d ++ tx " primitive calls)"] [32]
   else pure ())
   pr W [tx "in " ++ fix3 o.totalTt ++ tx " seconds"]
   pr W []
+/-- `print_stats`, :416-437 -/
+def printStats (X : Outside) (amount : List Sel) : P σ Unit := do
+  printHead W (← self)
   let r ← getPrintList W X amount
   if r.2.isEmpty then return ()
   printTitle W

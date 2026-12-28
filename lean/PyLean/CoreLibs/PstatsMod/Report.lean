@@ -62,16 +62,16 @@ theorem does_stop {m : P σ α} {k : α → P σ β} {l : List Txt} {e : Exc} (h
   obtain ⟨x, v, h1, h2⟩ := h u
   exact ⟨x, v, h1, by rw [bind_at, h2]; cases x <;> rfl⟩
 theorem does_self {k : Obj → P σ β} {l : List Txt} {r : R β} (h : Does W (k o) o l r) : Does W (self >>= k) o l r := h
+theorem does_wr (t : Txt) : Does W (wr W t) o [t] (.ok ()) := by
+  intro u
+  rcases h : W t u with ⟨_ | e, v⟩
+  · exact ⟨none, v, .next _ _ _ _ _ _ h (.done v), by simp [wr, h, outcome]⟩
+  · exact ⟨some e, v, .fails _ _ _ _ _ h, by simp [wr, h, outcome]⟩
 theorem does_wrs (l : List Txt) : Does W (wrs W l) o l (.ok ()) := by
   induction l with
   | nil => exact does_pure ()
   | cons t l ih =>
-    have : Does W (wr W t) o [t] (.ok ()) := by
-      intro u
-      rcases h : W t u with ⟨_ | e, v⟩
-      · exact ⟨none, v, .next _ _ _ _ _ _ h (.done v), by simp [wr, h, outcome]⟩
-      · exact ⟨some e, v, .fails _ _ _ _ _ h, by simp [wr, h, outcome]⟩
-    exact does_bind this ih
+    exact does_bind (does_wr t) ih
 theorem does_pr (args : List Txt) (fin : Txt) : Does W (pr W args fin) o (piece args fin) (.ok ()) := does_wrs _
 theorem does_each {f : α → P σ Unit} {g : α → List Txt → R Unit → Prop} (l : List α) (h : ∀ a ∈ l, ∃ t r, g a t r ∧ Does W (f a) o t r) : ∃ t r, Rows g l t r ∧ Does W (each l f) o t r := by
   induction l with
@@ -85,8 +85,53 @@ theorem does_flat {f : α → P σ Unit} {g : α → List Txt} (l : List α) (h 
   induction l with
   | nil => exact does_pure ()
   | cons a l ih => exact does_bind (h a) ih
+theorem does_lift_ok {r : R α} {k : α → P σ β} {a : α} {l : List Txt} {x : R β} (h : r = .ok a) (h' : Does W (k a) o l x) : Does W (lift r >>= k) o l x := by subst h; exact h'
+theorem does_lift_err {r : R α} {k : α → P σ β} {e : Exc} (h : r = .error e) : Does W (lift r >>= k) o [] (.error e) := by subst h; exact fun u => ⟨none, u, .done u, rfl⟩
 theorem Does.eq {m : P σ α} {l l' : List Txt} {r : R α} (h : Does W m o l r) (e : l = l') : Does W m o l' r := e ▸ h
 end
+
+/-! ### Texts that may fail -/
+
+/-- The texts up to the first one that cannot be made, whose exception is the outcome -/
+def upTo : List (R Txt) → List Txt × R Unit
+  | [] => ([], .ok ())
+  | .error e :: _ => ([], .error e)
+  | .ok t :: l => (t :: (upTo l).1, (upTo l).2)
+/-- `m` writes these texts, up to the first one that cannot be made. -/
+def Writes (W : Stream σ) (m : P σ Unit) (o : Obj) (c : List (R Txt)) : Prop := Does W m o (upTo c).1 (upTo c).2
+theorem upTo_ok (l : List Txt) (c : List (R Txt)) : upTo (l.map .ok ++ c) = (l ++ (upTo c).1, (upTo c).2) := by
+  induction l with | nil => rfl | cons t l ih => simp [upTo, ih]
+theorem writes_bind {α : Type} {W : Stream σ} {o : Obj} {m : P σ α} {a : α} {k : α → P σ Unit} {l : List Txt} {c : List (R Txt)} (h : Does W m o l (.ok a)) (h' : Writes W (k a) o c) : Writes W (m >>= k) o (l.map .ok ++ c) := by
+  unfold Writes; rw [upTo_ok]; exact does_bind h h'
+theorem writes_end {W : Stream σ} {o : Obj} {m : P σ Unit} {l : List Txt} (h : Does W m o l (.ok ())) : Writes W m o (l.map .ok) := by
+  have := upTo_ok l []; rw [List.append_nil] at this
+  unfold Writes; rw [this]; simpa [upTo] using h
+theorem writes_lift {W : Stream σ} {o : Obj} {n : List Int} {t : Txt} {g : Txt → Txt} {k : Txt → P σ Unit} {c : List (R Txt)} (h : Writes W (k t) o (.ok (g t) :: c)) : Writes W (lift (shown n t) >>= k) o (shown n (g t) :: c) := by
+  unfold shown; split
+  · exact fun u => ⟨none, u, .done u, rfl⟩
+  · exact h
+theorem writes_cells {W : Stream σ} {o : Obj} (c : List (R Txt)) : Writes W (prR W c) o c := by
+  induction c with
+  | nil => exact does_pure ()
+  | cons r c ih =>
+    cases r with
+    | error e => exact fun u => ⟨none, u, .done u, rfl⟩
+    | ok t => exact show Writes W (wr W t >>= fun _ => prR W c) o _ from writes_bind (l := [t]) (does_wr t) ih
+theorem upTo_append (a b : List (R Txt)) : upTo (a ++ b) = match upTo a with | (t, .ok _) => (t ++ (upTo b).1, (upTo b).2) | (t, .error e) => (t, .error e) := by
+  induction a with
+  | nil => rfl
+  | cons r a ih =>
+    cases r with
+    | error e => rfl
+    | ok t => simp only [List.cons_append, upTo, ih]; rcases upTo a with ⟨t, _ | _⟩ <;> rfl
+/-- One part after another -/
+theorem writes_then {W : Stream σ} {o : Obj} {m : P σ Unit} {k : Unit → P σ Unit} {c d : List (R Txt)} (h : Writes W m o c) (h' : Writes W (k ()) o d) : Writes W (m >>= k) o (c ++ d) := by
+  unfold Writes at h ⊢
+  rw [upTo_append]
+  rcases hc : upTo c with ⟨t, e | u⟩ <;> rw [hc] at h
+  · exact does_stop h
+  · exact does_bind h h'
+theorem writes_eq {W : Stream σ} {o : Obj} {m : P σ Unit} {c d : List (R Txt)} (h : Writes W m o c) (e : c = d) : Writes W m o d := e ▸ h
 
 /-! ### The columns -/
 
@@ -99,14 +144,14 @@ def left (n : Nat) (t : Txt) : Txt := t ++ List.replicate (n - t.length) 32
 def blank (n : Nat) : Txt := List.replicate n 32
 /-- `print_title` -/
 def titleTexts (o : Obj) : List Txt := [tx (if o.sampled then " nsamples  tottime persample cumtime persample" else "   ncalls  tottime  percall  cumtime  percall"), sp, tx "filename:lineno(function)", nl]
-/-- The line of a function: the calls, with the primitive ones after a slash if they are others, in 9 columns; the time, for each call, with the callees, for each primitive call; the name. Without calls the column is blank. -/
-def lineTexts (f : Func) (e : Entry) : List Txt :=
-  [right 9 (if e.nc = e.cc then dec e.nc else dec e.nc ++ tx "/" ++ dec e.cc), sp, f8 e.tt, sp, if e.nc = 0 then blank 8 else f8 (.f (e.tt.div e.nc)), sp, f8 e.ct, sp,
-   if e.cc = 0 then blank 8 else f8 (.f (e.ct.div e.cc)), sp, stdString f, nl]
-/-- KeyError with the triple as its argument -/
-def noFunc (f : Func) : Exc := .keyFunc f.file f.line f.name
+/-- The time for each of `n` calls in 8 columns, blank without calls -/
+def perCall (t : Num) (n : Int) : R Txt := if n = 0 then .ok (blank 8) else if NoQuotient t n then .error noFloat else .ok (f8 (.f (t.div n)))
+/-- The line of a function: the calls, with the primitive ones after a slash if they are others, in 9 columns; the time, for each call, with the callees, for each primitive call; the name. -/
+def lineTexts (f : Func) (e : Entry) : List (R Txt) :=
+  [shown [e.nc, e.cc] (right 9 (if e.nc = e.cc then dec e.nc else dec e.nc ++ tx "/" ++ dec e.cc)), .ok sp, .ok (f8 e.tt), .ok sp, perCall e.tt e.nc, .ok sp, .ok (f8 e.ct), .ok sp,
+   perCall e.ct e.cc, .ok sp, shown [f.line] (stdString f), .ok nl]
 /-- `print_line` -/
-def Line (o : Obj) (f : Func) (t : List Txt) (r : R Unit) : Prop := (∃ e, o.stats.get f = some e ∧ t = lineTexts f e ∧ r = .ok ()) ∨ (f ∉ o.stats.keys ∧ t = [] ∧ r = .error (noFunc f))
+def Line (o : Obj) (f : Func) (t : List Txt) (r : R Unit) : Prop := (∃ e, o.stats.get f = some e ∧ (t, r) = upTo (lineTexts f e)) ∨ (f ∉ o.stats.keys ∧ t = [] ∧ r = .error (noFunc f))
 def TitleLaw (f : ∀ {σ : Type}, Stream σ → P σ Unit) : Prop := ∀ (σ : Type) (W : Stream σ) o, Does W (f W) o (titleTexts o) (.ok ())
 def LineLaw (f : ∀ {σ : Type}, Stream σ → Func → P σ Unit) : Prop := ∀ (σ : Type) (W : Stream σ) o g, ∃ t r, Line o g t r ∧ Does W (f W g) o t r
 
@@ -120,118 +165,161 @@ theorem does_entry (W : Stream σ) (o : Obj) (f : Func) : (∃ e, o.stats.get f 
   rcases h : o.stats.get f with _ | e
   · right; refine ⟨get_none.1 h, ?_⟩; unfold entryOf; apply does_self; rw [h]; exact does_raise _
   · left; refine ⟨e, rfl, ?_⟩; unfold entryOf; apply does_self; rw [h]; exact does_pure _
+theorem writes_average {W : Stream σ} {o : Obj} {t : Num} {n : Int} {k : Txt → P σ Unit} {c : List (R Txt)} (h : ∀ a, Writes W (k a) o (.ok a :: c)) : Writes W (lift (average t n) >>= k) o (perCall t n :: c) := by
+  unfold average perCall
+  by_cases hn : n = 0
+  · rw [if_pos hn, if_pos hn]; exact h _
+  · rw [if_neg hn, if_neg hn]
+    by_cases hq : NoQuotient t n
+    · rw [divR_no hq, if_pos hq]; exact fun u => ⟨none, u, .done u, rfl⟩
+    · rw [divR_ok hq, if_neg hq]; exact h _
 theorem line_law : LineLaw @printLine := by
   intro σ W o g
   rcases does_entry W o g with ⟨e, h, h'⟩ | ⟨h, h'⟩
-  · refine ⟨lineTexts g e, _, .inl ⟨e, h, rfl, rfl⟩, ?_⟩
-    have hc : (if e.nc ≠ e.cc then dec e.nc ++ [47] ++ dec e.cc else dec e.nc) = (if e.nc = e.cc then dec e.nc else dec e.nc ++ tx "/" ++ dec e.cc) := by
-      by_cases hh : e.nc = e.cc <;> simp [hh, tx]
+  · refine ⟨_, _, .inl ⟨e, h, rfl⟩, ?_⟩
     unfold printLine
     refine does_bind (l := []) h' ?_
-    dsimp only
-    rw [hc]
-    refine does_bind (l := [right 9 _, sp]) (does_pr [_] _) (does_bind (l := [_, sp]) (does_pr [_] _) (does_bind (a := ()) (l := [_, sp]) ?_ (does_bind (l := [_, sp]) (does_pr [_] _) (does_bind (a := ()) (l := [_, sp]) ?_ (does_pr [_] _)))))
-    · split <;> exact does_pr [_] _
-    · split <;> exact does_pr [_] _
+    rw [callsR_eq, stdR_eq]
+    exact writes_lift (g := right 9) (writes_bind (l := [_, sp]) (does_pr [_] _) (writes_bind (l := [_, sp]) (does_pr [_] _) (writes_average fun a => writes_bind (l := [a, sp]) (does_pr [_] _)
+      (writes_bind (l := [_, sp]) (does_pr [_] _) (writes_average fun b => writes_bind (l := [b, sp]) (does_pr [_] _) (writes_lift (g := id) (writes_end (l := [_, nl]) (does_pr [_] _))))))))
   · exact ⟨[], _, .inr ⟨h, rfl, rfl⟩, does_stop h'⟩
 
 /-! ### get_print_list -/
 
-/-- The restrictions, from left to right -/
-inductive Selects (X : Outside) : List Sel → List Func → List Func → Txt → Prop
-  | nil (l) : Selects X [] l l []
-  | cons (s ss l k r a b) : Reduce X s l k a → Selects X ss k r b → Selects X (s :: ss) l r (a ++ b)
+/-- The restrictions, from left to right; the first exception ends it. -/
+inductive Selects (X : Outside) : List Sel → List Func → R (List Func × Txt) → Prop
+  | nil (l) : Selects X [] l (.ok (l, []))
+  | cons (s ss l k a q) : Reduce X s l (.ok (k, a)) → Selects X ss k q → Selects X (s :: ss) l (after a q)
+  | stop (s ss l e) : Reduce X s l (.error e) → Selects X (s :: ss) l (.error e)
 def orderText (o : Obj) : Txt := match o.fcnList with
   | .list (_ :: _) => tx "   Ordered by: " ++ o.sortType.getD [] ++ nl
   | _ => tx "   Random listing order was used\n"
 /-- The width: the longest name of the functions that are left, or `max_name_len` if none of the table's is missing -/
 def Width (o : Obj) (r : List Func) (w : Nat) : Prop := (r.length < o.stats.length → Longest 0 r w) ∧ (o.stats.length ≤ r.length → w = o.maxNameLen)
-/-- What `get_print_list` selects from the functions in their order -/
-def Chosen (X : Outside) (o : Obj) (sel : List Sel) (r : List Func) (msg : Txt) : Prop := ∃ l t, InOrder o l ∧ Selects X sel l r t ∧ msg = orderText o ++ t
-/-- Nothing left: nothing is written and the width is 0. Otherwise the message, and the width with 2 more. -/
+/-- What `get_print_list` selects from the functions in their order, with the message -/
+def Chosen (X : Outside) (o : Obj) (sel : List Sel) (q : R (List Func × Txt)) : Prop := ∃ l p, InOrder o l ∧ Selects X sel l p ∧ q = after (orderText o) p
+/-- What `get_print_list` writes and gives. An exception of a restriction comes before anything is written. Nothing left: nothing is written and the width is 0. Otherwise the message, and the width with 2 more; if the names are measured and a line has more than 4300 digits, that is the ValueError after the message. -/
+inductive Listing (X : Outside) (o : Obj) (sel : List Sel) : List Txt → R (Nat × List Func) → Prop
+  | refused (e) : Chosen X o sel (.error e) → Listing X o sel [] (.error e)
+  | nothing (msg) : Chosen X o sel (.ok ([], msg)) → Listing X o sel [] (.ok (0, []))
+  | long (r msg) : Chosen X o sel (.ok (r, msg)) → r ≠ [] → r.length < o.stats.length → (∃ f ∈ r, Long f.line) → Listing X o sel [msg, nl] (.error tooLong)
+  | list (r msg w) : Chosen X o sel (.ok (r, msg)) → r ≠ [] → (r.length < o.stats.length → ∀ f ∈ r, ¬Long f.line) → Width o r w → Listing X o sel [msg, nl] (.ok (w + 2, r))
 def PrintListLaw (f : ∀ {σ : Type}, Stream σ → Outside → List Sel → P σ (Nat × List Func)) : Prop := ∀ (σ : Type) (W : Stream σ) X sel o, (∀ l, InOrder o l → l.length < 2 ^ 53) →
-  ∃ r msg, Chosen X o sel r msg ∧ (r = [] → Does W (f W X sel) o [] (.ok (0, []))) ∧ (r ≠ [] → ∃ w, Width o r w ∧ Does W (f W X sel) o [msg, nl] (.ok (w + 2, r)))
-theorem selects_fold (X : Outside) (sel : List Sel) : ∀ (l : List Func) (msg : Txt), l.length < 2 ^ 53 → ∃ r t, Selects X sel l r t ∧ sel.foldl (fun r s => evalPrintAmount X s r.1 r.2) (l, msg) = (r, msg ++ t) := by
+  ∃ t r, Listing X o sel t r ∧ Does W (f W X sel) o t r
+theorem after_after (a b : Txt) (q) : after a (after b q) = after (a ++ b) q := by cases q <;> simp [after, List.append_assoc]
+theorem selects_choose (X : Outside) (sel : List Sel) : ∀ (l : List Func) (msg : Txt), l.length < 2 ^ 53 → ∃ q, Selects X sel l q ∧ choose X sel (l, msg) = after msg q := by
   induction sel with
-  | nil => exact fun l msg _ => ⟨l, [], .nil l, by simp⟩
+  | nil => exact fun l msg _ => ⟨_, .nil l, by simp [choose, after]⟩
   | cons s sel ih =>
     intro l msg hl
-    obtain ⟨k, a, h1, h2⟩ := amount_law X s l msg hl
-    obtain ⟨r, t, h3, h4⟩ := ih k (msg ++ a) (Nat.lt_of_le_of_lt (reduce_le h1) hl)
-    exact ⟨r, a ++ t, .cons _ _ _ _ _ _ _ h1 h3, by rw [List.foldl_cons, h2, h4, List.append_assoc]⟩
-theorem longest_fold (l : List Func) : ∀ n, Longest n l (l.foldl (fun w f => if (stdString f).length > w then (stdString f).length else w) n) := by
+    obtain ⟨q, h1, h2⟩ := amount_law X s l msg hl
+    unfold choose
+    rcases q with e | ⟨k, a⟩
+    · exact ⟨_, .stop _ _ _ _ h1, by rw [h2]; rfl⟩
+    · obtain ⟨q, h3, h4⟩ := ih k (msg ++ a) (Nat.lt_of_le_of_lt (reduce_le h1) hl)
+      exact ⟨_, .cons _ _ _ _ _ _ h1 h3, by rw [h2]; dsimp only [after]; rw [h4, ← after_after]; rfl⟩
+theorem widest_ok (l : List Func) : ∀ n, (∀ f ∈ l, ¬Long f.line) → ∃ w, widest l n = .ok w ∧ Longest n l w := by
   induction l with
-  | nil => exact fun n => longest_nil n
-  | cons f l ih => exact fun n => longest_cons (ih _)
+  | nil => exact fun n _ => ⟨n, rfl, longest_nil n⟩
+  | cons f l ih =>
+    intro n h
+    obtain ⟨w, h1, h2⟩ := ih (if (stdString f).length > n then (stdString f).length else n) (fun g hg => h g (by simp [hg]))
+    exact ⟨w, by unfold widest; rw [stdR_ok (h f (by simp))]; exact h1, longest_cons h2⟩
+theorem widest_long (l : List Func) : ∀ n, (∃ f ∈ l, Long f.line) → widest l n = .error tooLong := by
+  induction l with
+  | nil => rintro n ⟨f, h, _⟩; cases h
+  | cons f l ih =>
+    rintro n ⟨g, hg, h⟩
+    unfold widest
+    by_cases hf : Long f.line
+    · rw [stdR_long hf]
+    · rw [stdR_ok hf]; rcases List.mem_cons.1 hg with rfl | hg
+      · exact absurd h hf
+      · exact ih _ ⟨g, hg, h⟩
 theorem printList_law : PrintListLaw @getPrintList := by
   intro σ W X sel o hl
-  obtain ⟨r, t, h1, h2⟩ := selects_fold X sel (listed o) (orderText o) (hl _ (listed_law o))
+  obtain ⟨q, h1, h2⟩ := selects_choose X sel (listed o) (orderText o) (hl _ (listed_law o))
   have hs : startOf o = (listed o, orderText o) := by
     unfold startOf listed orderText; rcases o.fcnList with _ | _ | _ | ⟨a, m⟩ <;> rfl
-  refine ⟨r, _, ⟨_, t, listed_law o, h1, rfl⟩, fun hr => ?_, fun hr => ⟨if r.length < o.stats.length then r.foldl (fun w f => if (stdString f).length > w then (stdString f).length else w) 0 else o.maxNameLen, ?_, ?_⟩⟩
-  · unfold getPrintList; apply does_self
-    dsimp only
-    rw [hs, h2, hr]
-    exact does_pure _
-  · exact ⟨fun h => by rw [if_pos h]; exact longest_fold _ _, fun h => by rw [if_neg (by omega)]⟩
-  · unfold getPrintList; apply does_self
-    dsimp only
-    rw [hs, h2, if_neg (by simpa using hr)]
-    exact does_bind (l := [_, nl]) (does_pr [_] _) (does_pure _)
+  have hc : Chosen X o sel (after (orderText o) q) := ⟨_, q, listed_law o, h1, rfl⟩
+  rw [← hs] at h2
+  generalize after (orderText o) q = q' at h2 hc
+  unfold getPrintList
+  rcases q' with e | ⟨r, msg⟩
+  · exact ⟨_, _, .refused e hc, does_self (does_lift_err h2)⟩
+  · by_cases hr : r = []
+    · subst hr; exact ⟨_, _, .nothing msg hc, does_self (does_lift_ok h2 (does_pure _))⟩
+    · have hr' : ¬r.isEmpty = true := by simpa using hr
+      by_cases hc1 : r.length < o.stats.length
+      · by_cases hn : ∃ f ∈ r, Long f.line
+        · refine ⟨_, _, .long r msg hc hr hc1 hn, does_self (does_lift_ok h2 ?_)⟩
+          dsimp only; rw [if_neg hr', if_pos hc1]
+          exact does_bind (l := [_, nl]) (does_pr [_] _) (does_lift_err (widest_long r 0 hn))
+        · have hn : ∀ f ∈ r, ¬Long f.line := fun f hf h => hn ⟨f, hf, h⟩
+          obtain ⟨w, h3, h4⟩ := widest_ok r 0 hn
+          refine ⟨_, _, .list r msg w hc hr (fun _ => hn) ⟨fun _ => h4, fun h => by omega⟩, does_self (does_lift_ok h2 ?_)⟩
+          dsimp only; rw [if_neg hr', if_pos hc1]
+          exact does_bind (l := [_, nl]) (does_pr [_] _) (does_lift_ok h3 (does_pure _))
+      · refine ⟨_, _, .list r msg o.maxNameLen hc hr (fun h => absurd h hc1) ⟨fun h => absurd h hc1, fun _ => rfl⟩, does_self (does_lift_ok h2 ?_)⟩
+        dsimp only; rw [if_neg hr', if_neg hc1]
+        exact does_bind (l := [_, nl]) (does_pr [_] _) (does_lift_ok rfl (does_pure _))
 
 /-! ### print_stats -/
 
-/-- The head of the report -/
-def headTexts (o : Obj) : List Txt :=
-  o.files.flatMap (fun t => [t, nl]) ++ (if o.files = [] then [] else [nl]) ++ o.topLevel.flatMap (fun f => [blank 8, sp, f.name, nl]) ++ [blank 8, sp, dec o.totalCalls, sp, tx "function calls", sp] ++
-  (if o.totalCalls = o.primCalls then [] else [tx "(" ++ dec o.primCalls ++ tx " primitive calls)", sp]) ++ [tx "in " ++ fix3 o.totalTt ++ tx " seconds", nl, nl]
+/-- The head of the report; `print` writes its arguments one by one, so the blanks before a number of calls that has too many digits are there. -/
+def headTexts (o : Obj) : List (R Txt) :=
+  (o.files.flatMap fun t => [t, nl]).map .ok ++ ((if o.files = [] then [] else [nl]).map .ok ++ ((o.topLevel.flatMap fun f => [blank 8, sp, f.name, nl]).map .ok ++
+    ([.ok (blank 8), .ok sp, shown [o.totalCalls] (dec o.totalCalls), .ok sp, .ok (tx "function calls"), .ok sp] ++
+    ((if o.totalCalls = o.primCalls then [] else [shown [o.primCalls] (tx "(" ++ dec o.primCalls ++ tx " primitive calls)"), .ok sp]) ++
+    ([.ok (tx "in " ++ fix3 o.totalTt ++ tx " seconds"), .ok nl] ++ [.ok nl])))))
 /-- After the rows, if all went well -/
 def tail (r : R Unit) : List Txt := match r with | .ok _ => [nl, nl] | .error _ => []
+/-- `print_stats`: the head, the list, the title, the lines; each may end it. -/
+inductive StatsWay (X : Outside) (o : Obj) (sel : List Sel) : List Txt → R Unit → Prop
+  | head (t e) : upTo (headTexts o) = (t, .error e) → StatsWay X o sel t (.error e)
+  | list (h t e) : upTo (headTexts o) = (h, .ok ()) → Listing X o sel t (.error e) → StatsWay X o sel (h ++ t) (.error e)
+  | nothing (h t w) : upTo (headTexts o) = (h, .ok ()) → Listing X o sel t (.ok (w, [])) → StatsWay X o sel (h ++ t) (.ok ())
+  | lines (h t w r s x) : upTo (headTexts o) = (h, .ok ()) → Listing X o sel t (.ok (w, r)) → r ≠ [] → Rows (Line o) r s x → StatsWay X o sel (h ++ (t ++ (titleTexts o ++ (s ++ tail x)))) x
 def PrintStatsLaw (f : ∀ {σ : Type}, Stream σ → Outside → List Sel → P σ Unit) : Prop := ∀ (σ : Type) (W : Stream σ) X sel o, (∀ l, InOrder o l → l.length < 2 ^ 53) →
-  ∃ r msg, Chosen X o sel r msg ∧ (r = [] → Does W (f W X sel) o (headTexts o) (.ok ())) ∧
-    (r ≠ [] → ∃ t x, Rows (Line o) r t x ∧ Does W (f W X sel) o (headTexts o ++ [msg, nl] ++ titleTexts o ++ t ++ tail x) x)
+  ∃ t r, StatsWay X o sel t r ∧ Does W (f W X sel) o t r
 theorem ends {W : Stream σ} {o : Obj} {m : P σ Unit} {t : List Txt} {x : R Unit} (h : Does W m o t x) : Does W (do m; pr W []; pr W []) o (t ++ tail x) x := by
   cases x with
   | ok u => exact does_bind h (does_bind (l := [nl]) (does_pr [] _) (does_pr [] _))
   | error e => simpa [tail] using does_stop h
+theorem head_writes (W : Stream σ) (o : Obj) : Writes W (printHead W o) o (headTexts o) := by
+  have h2 : Writes W (if o.files ≠ [] then pr W [] else pure ()) o ((if o.files = [] then [] else [nl]).map .ok) := by
+    by_cases h : o.files = []
+    · simp only [h, ne_eq, not_true_eq_false, ite_false, ite_true]; exact writes_end (does_pure _)
+    · simp only [h, ne_eq, not_false_eq_true, ite_false, ite_true]; exact writes_end (does_pr [] _)
+  have h5 : Writes W (if o.totalCalls ≠ o.primCalls then (do
+        let d ← lift (decR o.primCalls)
+        pr W [tx "(" ++ d ++ tx " primitive calls)"] [32]) else pure ()) o (if o.totalCalls = o.primCalls then [] else [shown [o.primCalls] (tx "(" ++ dec o.primCalls ++ tx " primitive calls)"), .ok sp]) := by
+    by_cases h : o.totalCalls = o.primCalls
+    · simp only [h, ne_eq, not_true_eq_false, ite_false, ite_true]; exact writes_end (does_pure _)
+    · simp only [h, ne_eq, not_false_eq_true, ite_false, ite_true]
+      rw [decR_eq]
+      exact writes_lift (g := fun d => tx "(" ++ d ++ tx " primitive calls)") (writes_end (l := [_, sp]) (does_pr [_] _))
+  unfold printHead headTexts
+  refine writes_then (writes_end (does_flat (g := fun t => [t, nl]) o.files fun t => does_pr [t] _)) (writes_then h2 (writes_then (writes_end (does_flat (g := fun f => [blank 8, sp, f.name, nl]) o.topLevel fun f => does_pr [_, _] _))
+    (writes_then ?_ (writes_then h5 (writes_then (writes_end (l := [_, nl]) (does_pr [_] _)) (writes_end (l := [nl]) (does_pr [] _)))))))
+  rw [← decR_eq]; exact writes_cells _
 theorem printStats_law : PrintStatsLaw @printStats := by
   intro σ W X sel o hl
-  obtain ⟨r, msg, h1, h2, h3⟩ := printList_law σ W X sel o hl
-  let rest (_ : Unit) : P σ Unit := do
-    let r ← getPrintList W X sel
-    if r.2.isEmpty then return ()
-    printTitle W
-    each r.2 (printLine W)
-    pr W []
-    pr W []
-  have head : ∀ (k : Unit → P σ Unit) (l : List Txt) (x : R Unit), Does W (k ()) o l x → Does W (do
-      each o.files fun t => pr W [t]
-      (if o.files ≠ [] then pr W [] else pure ())
-      each o.topLevel fun f => pr W [spaces 8, functionName f]
-      pr W [spaces 8, dec o.totalCalls, tx "function calls"] [32]
-      (if o.totalCalls ≠ o.primCalls then pr W [tx "(" ++ dec o.primCalls ++ tx " primitive calls)"] [32] else pure ())
-      pr W [tx "in " ++ fix3 o.totalTt ++ tx " seconds"]
-      pr W []
-      k ()) o (headTexts o ++ l) x := by
-    intro k l x hk
-    refine Does.eq (does_bind (does_flat (g := fun t => [t, nl]) o.files fun t => does_pr [t] _) (does_bind (l := if o.files = [] then [] else [nl]) (a := ()) ?_
-      (does_bind (does_flat (g := fun f => [blank 8, sp, f.name, nl]) o.topLevel fun f => does_pr [_, _] _) (does_bind (l := [blank 8, sp, _, sp, tx "function calls", sp]) (does_pr [_, _, _] _)
-        (does_bind (l := if o.totalCalls = o.primCalls then [] else [tx "(" ++ dec o.primCalls ++ tx " primitive calls)", sp]) (a := ()) ?_ (does_bind (l := [_, nl]) (does_pr [_] _) (does_bind (l := [nl]) (does_pr [] _) hk))))))) ?_
-    · by_cases h : o.files = []
-      · simp only [h, ne_eq, not_true_eq_false, ite_false, ite_true]; exact does_pure _
-      · simp only [h, ne_eq, not_false_eq_true, ite_false, ite_true]; exact does_pr [] _
-    · by_cases h : o.totalCalls = o.primCalls
-      · simp only [h, ne_eq, not_true_eq_false, ite_false, ite_true]; exact does_pure _
-      · simp only [h, ne_eq, not_false_eq_true, ite_false, ite_true]; exact does_pr [_] _
-    · simp [headTexts, List.append_assoc]
-  refine ⟨r, msg, h1, fun hr => ?_, fun hr => ?_⟩
-  · refine Does.eq (head rest [] _ (does_bind (l := []) (h2 hr) (does_pure ()))) (by simp)
-  · obtain ⟨w, _, h3⟩ := h3 hr
-    obtain ⟨t, x, h4, h5⟩ := does_each (o := o) (W := W) (f := printLine W) (g := Line o) r (fun f _ => line_law σ W o f)
-    refine ⟨t, x, h4, Does.eq (head rest ([msg, nl] ++ (titleTexts o ++ (t ++ tail x))) x (does_bind h3 ?_)) (by simp [List.append_assoc])⟩
-    dsimp only
-    rw [if_neg (by simpa using hr)]
-    exact does_bind (title_law σ W o) (ends h5)
+  obtain ⟨t, q, h1, h2⟩ := printList_law σ W X sel o hl
+  have hd := head_writes W o
+  unfold Writes at hd
+  unfold printStats
+  rcases hu : upTo (headTexts o) with ⟨h, e | _⟩ <;> rw [hu] at hd
+  · exact ⟨_, _, .head _ _ hu, does_self (does_stop hd)⟩
+  · rcases q with e | ⟨w, r⟩
+    · exact ⟨_, _, .list _ _ _ hu h1, does_self (does_bind hd (does_stop h2))⟩
+    · by_cases hr : r = []
+      · subst hr; exact ⟨_, _, .nothing _ _ _ hu h1, does_self (does_bind hd (Does.eq (does_bind h2 (does_pure ())) (by simp)))⟩
+      · obtain ⟨s, x, h4, h5⟩ := does_each (o := o) (W := W) (f := printLine W) (g := Line o) r (fun f _ => line_law σ W o f)
+        refine ⟨_, _, .lines _ _ _ _ _ _ hu h1 hr h4, does_self (does_bind hd (does_bind h2 ?_))⟩
+        dsimp only
+        rw [if_neg (by simpa using hr)]
+        exact does_bind (title_law σ W o) (ends h5)
 
 /-! ### Callers and callees -/
 
@@ -288,14 +376,16 @@ theorem heading_law : HeadingLaw @printCallHeading := by
 def Before (a b : Func) : Prop := ltTxt a.file b.file = true ∨ a.file = b.file ∧ (a.line < b.line ∨ a.line = b.line ∧ ltTxt a.name b.name = true)
 /-- The items of the dict, sorted by their functions -/
 def InKeyOrder (d l : Callers) : Prop := l.Perm d ∧ l.Pairwise fun p q => ¬Before q.1 p.1
-/-- The line of a caller; the first one comes behind the arrow, the others are moved below it. The number of an old profile stands behind the name, with the cumulative time of the caller itself, which has to be in the table. -/
+/-- The line of a caller; the first one comes behind the arrow, the others are moved below it. The number of an old profile stands behind the name, with the cumulative time of the caller itself, which has to be in the table. A number of more than 4300 digits is the ValueError, that of the caller's line before anything else. -/
 def CallRow (o : Obj) (n : Nat) (a : Bool × Func × Caller) (t : List Txt) (r : R Unit) : Prop := match a with
-  | (first, f, .prof nc cc tt ct) => r = .ok () ∧ t = [(if first then [] else blank (n + 1)) ++ right (if first then 7 else 9) (if nc = cc then dec nc else dec nc ++ tx "/" ++ dec cc) ++ sp ++ f8 tt ++ sp ++ f8 ct ++ tx "  " ++ stdString f, nl]
-  | (first, f, .calls c) => (∃ e, o.stats.get f = some e ∧ r = .ok () ∧ t = [(if first then [] else blank (n + 3)) ++ stdString f ++ tx "(" ++ dec c ++ tx ") " ++ f8 e.ct, nl]) ∨ (f ∉ o.stats.keys ∧ t = [] ∧ r = .error (noFunc f))
+  | (first, f, .prof nc cc tt ct) => (t, r) = upTo [shown [f.line, nc, cc] ((if first then [] else blank (n + 1)) ++ right (if first then 7 else 9) (if nc = cc then dec nc else dec nc ++ tx "/" ++ dec cc) ++ sp ++ f8 tt ++ sp ++ f8 ct ++ tx "  " ++ stdString f), .ok nl]
+  | (first, f, .calls c) => (Long f.line ∧ t = [] ∧ r = .error tooLong) ∨ (¬Long f.line ∧ f ∉ o.stats.keys ∧ t = [] ∧ r = .error (noFunc f)) ∨
+      (¬Long f.line ∧ ∃ e, o.stats.get f = some e ∧ (t, r) = upTo [shown [c] ((if first then [] else blank (n + 3)) ++ stdString f ++ tx "(" ++ dec c ++ tx ") " ++ f8 e.ct), .ok nl])
 def marked (l : Callers) : List (Bool × Func × Caller) := match l with | [] => [] | p :: l => (true, p) :: l.map fun q => (false, q)
 /-- `print_call_line` -/
 def CallLine (o : Obj) (n : Nat) (f : Func) (d : Callers) (arrow : Txt) (t : List Txt) (r : R Unit) : Prop :=
-  (d = [] ∧ r = .ok () ∧ t = [left n (stdString f) ++ arrow, sp, nl]) ∨ (d ≠ [] ∧ ∃ l s, InKeyOrder d l ∧ Rows (CallRow o n) (marked l) s r ∧ t = [left n (stdString f) ++ arrow, sp] ++ s)
+  (Long f.line ∧ t = [] ∧ r = .error tooLong) ∨ (¬Long f.line ∧ d = [] ∧ r = .ok () ∧ t = [left n (stdString f) ++ arrow, sp, nl]) ∨
+  (¬Long f.line ∧ d ≠ [] ∧ ∃ l s, InKeyOrder d l ∧ Rows (CallRow o n) (marked l) s r ∧ t = [left n (stdString f) ++ arrow, sp] ++ s)
 def CallLineLaw (f : ∀ {σ : Type}, Stream σ → Nat → Func → Callers → Txt → P σ Unit) : Prop := ∀ (σ : Type) (W : Stream σ) o n g d arrow, d.keys.Nodup → ∃ t r, CallLine o n g d arrow t r ∧ Does W (f W n g d arrow) o t r
 
 theorem before_iff (a b : Func) : a.lt b = true ↔ Before a b := by
@@ -371,26 +461,43 @@ theorem inKeyOrder_exists (d : Callers) (hd : d.keys.Nodup) : ∃ l, InKeyOrder 
       · rfl
       · simp [flt_asymm h]
   · intro p hp; exact (get_mem hd).2 (hpp.subset hp)
+theorem writes_lift2 {W : Stream σ} {o : Obj} {n m : List Int} {a b : Txt} {g : Txt → Txt → Txt} {k : Txt → Txt → P σ Unit} {c : List (R Txt)} (h : Writes W (k a b) o (.ok (g a b) :: c)) :
+    Writes W (lift (shown n a) >>= fun a => lift (shown m b) >>= k a) o (shown (n ++ m) (g a b) :: c) := by
+  unfold shown
+  by_cases h1 : ∃ x ∈ n, Long x
+  · have : ∃ x ∈ n ++ m, Long x := by obtain ⟨x, hx, h⟩ := h1; exact ⟨x, by simp [hx], h⟩
+    rw [if_pos h1, if_pos this]; exact fun u => ⟨none, u, .done u, rfl⟩
+  · by_cases h2 : ∃ x ∈ m, Long x
+    · have : ∃ x ∈ n ++ m, Long x := by obtain ⟨x, hx, h⟩ := h2; exact ⟨x, by simp [hx], h⟩
+      rw [if_neg h1, if_pos h2, if_pos this]; exact fun u => ⟨none, u, .done u, rfl⟩
+    · have : ¬∃ x ∈ n ++ m, Long x := by
+        rintro ⟨x, hx, h⟩; rcases List.mem_append.1 hx with hx | hx
+        · exact h1 ⟨x, hx, h⟩
+        · exact h2 ⟨x, hx, h⟩
+      rw [if_neg h1, if_neg h2, if_neg this]; exact h
 theorem row_law (W : Stream σ) (o : Obj) (n : Nat) (d : Callers) (first : Bool) (f : Func) (c : Caller) (h : d.get f = some c) : ∃ t r, CallRow o n (first, f, c) t r ∧ Does W (callRow W n d first f) o t r := by
   unfold callRow
-  rw [h]
+  rw [h, stdR_eq]
   cases c with
   | prof nc cc tt ct =>
-    refine ⟨_, _, ⟨rfl, rfl⟩, ?_⟩
-    have hc : (if nc ≠ cc then dec nc ++ [47] ++ dec cc else dec nc) = (if nc = cc then dec nc else dec nc ++ tx "/" ++ dec cc) := by
-      by_cases hh : nc = cc <;> simp [hh, tx]
+    refine ⟨_, _, rfl, ?_⟩
     dsimp only
-    rw [hc]
-    cases first
-    · refine Does.eq (does_pr [_] _) ?_; simp [piece, List.intersperse, right, rjust, spaces, blank, sp, nl, tx, List.append_assoc]
-    · refine Does.eq (does_pr [_] _) ?_; simp [piece, List.intersperse, right, rjust, spaces, blank, sp, nl, tx, List.append_assoc]
+    rw [callsR_eq]
+    refine writes_lift2 (n := [f.line]) (m := [nc, cc]) (g := fun a b => (if first then [] else blank (n + 1)) ++ right (if first then 7 else 9) b ++ sp ++ f8 tt ++ sp ++ f8 ct ++ tx "  " ++ a) ?_
+    refine writes_eq (writes_end (does_pr [_] _)) ?_
+    cases first <;> simp [piece, List.intersperse, right, rjust, spaces, blank, sp, nl, tx, List.append_assoc]
   | calls m =>
-    rcases does_entry W o f with ⟨e, h, h'⟩ | ⟨h, h'⟩
-    · refine ⟨_, _, .inl ⟨e, h, rfl, rfl⟩, does_bind (l := []) h' ?_⟩
-      cases first
-      · refine Does.eq (does_pr [_] _) ?_; simp [piece, List.intersperse, spaces, blank, sp, nl, tx, List.append_assoc]
-      · refine Does.eq (does_pr [_] _) ?_; simp [piece, List.intersperse, spaces, blank, sp, nl, tx, List.append_assoc]
-    · exact ⟨[], _, .inr ⟨h, rfl, rfl⟩, does_stop h'⟩
+    by_cases hf : Long f.line
+    · exact ⟨[], _, .inl ⟨hf, rfl, rfl⟩, does_lift_err (by simp [shown, hf])⟩
+    · have hn : shown [f.line] (stdString f) = .ok (stdString f) := by simp [shown, hf]
+      rcases does_entry W o f with ⟨e, h, h'⟩ | ⟨h, h'⟩
+      · refine ⟨_, _, .inr (.inr ⟨hf, e, h, rfl⟩), does_lift_ok hn (does_bind (l := []) h' ?_)⟩
+        dsimp only
+        rw [decR_eq]
+        refine writes_lift (g := fun c => (if first then [] else blank (n + 3)) ++ stdString f ++ tx "(" ++ c ++ tx ") " ++ f8 e.ct) ?_
+        refine writes_eq (writes_end (does_pr [_] _)) ?_
+        cases first <;> simp [piece, List.intersperse, spaces, blank, sp, nl, tx, List.append_assoc]
+      · exact ⟨[], _, .inr (.inl ⟨hf, h, rfl, rfl⟩), does_lift_ok hn (does_stop h')⟩
 theorem rows_each (W : Stream σ) (o : Obj) (n : Nat) (d : Callers) (l : Callers) : callRows W n d false (l.map (·.1)) = each (l.map fun q => (false, q)) fun a : Bool × Func × Caller => callRow W n d a.1 a.2.1 := by
   induction l with
   | nil => rfl
@@ -398,9 +505,11 @@ theorem rows_each (W : Stream σ) (o : Obj) (n : Nat) (d : Callers) (l : Callers
 theorem callLine_law : CallLineLaw @printCallLine := by
   intro σ W o n g d arrow hd
   unfold printCallLine
+  by_cases hf : Long g.line
+  · exact ⟨[], _, .inl ⟨hf, rfl, rfl⟩, does_lift_err (stdR_long hf)⟩
   by_cases h : d = []
   · subst h
-    exact ⟨_, _, .inl ⟨rfl, rfl, rfl⟩, does_bind (l := [_, sp]) (does_pr [_] _) (does_pr [] _)⟩
+    exact ⟨_, _, .inr (.inl ⟨hf, rfl, rfl, rfl⟩), does_lift_ok (stdR_ok hf) (does_bind (l := [_, sp]) (does_pr [_] _) (does_pr [] _))⟩
   · obtain ⟨l, h1, h2, h3⟩ := inKeyOrder_exists d hd
     have hr : callRows W n d true (sortedKeys d) = each (marked l) fun a : Bool × Func × Caller => callRow W n d a.1 a.2.1 := by
       rw [← h2]; cases l with
@@ -417,7 +526,7 @@ theorem callLine_law : CallLineLaw @printCallLine := by
           · cases ha; exact .inl rfl
           · cases ha; exact .inr hq
       exact row_law W o n d b f c (h3 _ this))
-    refine ⟨_, r, .inr ⟨h, l, t, h1, h4, rfl⟩, does_bind (l := [_, sp]) (does_pr [_] _) ?_⟩
+    refine ⟨_, r, .inr (.inr ⟨hf, h, l, t, h1, h4, rfl⟩), does_lift_ok (stdR_ok hf) (does_bind (l := [_, sp]) (does_pr [_] _) ?_)⟩
     rw [if_neg (by simpa using h), hr]; exact h5
 
 /-- The heading of the two reports -/
@@ -428,9 +537,12 @@ theorem heading_does (W : Stream σ) (o : Obj) (n : Nat) (title : Txt) : ∃ t, 
   · exact ⟨_, .inr ⟨h, rfl⟩, (heading_law σ W o n title).2 h⟩
 /-- `print_callers`: for each function its callers. A function that the table does not have is a KeyError. -/
 def CallersOf (o : Obj) (n : Nat) (f : Func) (t : List Txt) (r : R Unit) : Prop := (∃ e, o.stats.get f = some e ∧ CallLine o n f e.callers (tx "<-") t r) ∨ (f ∉ o.stats.keys ∧ t = [] ∧ r = .error (noFunc f))
+inductive CallersWay (X : Outside) (o : Obj) (sel : List Sel) : List Txt → R Unit → Prop
+  | list (t e) : Listing X o sel t (.error e) → CallersWay X o sel t (.error e)
+  | nothing (t w) : Listing X o sel t (.ok (w, [])) → CallersWay X o sel t (.ok ())
+  | lines (t w r h s x) : Listing X o sel t (.ok (w, r)) → r ≠ [] → Heading o w (tx "was called by...") h → Rows (CallersOf o w) r s x → CallersWay X o sel (t ++ (h ++ (s ++ tail x))) x
 def PrintCallersLaw (f : ∀ {σ : Type}, Stream σ → Outside → List Sel → P σ Unit) : Prop := ∀ (σ : Type) (W : Stream σ) X sel o, (∀ l, InOrder o l → l.length < 2 ^ 53) → (∀ p ∈ o.stats, p.2.callers.keys.Nodup) →
-  ∃ r msg, Chosen X o sel r msg ∧ (r = [] → Does W (f W X sel) o [] (.ok ())) ∧
-    (r ≠ [] → ∃ w h t x, Width o r w ∧ Heading o (w + 2) (tx "was called by...") h ∧ Rows (CallersOf o (w + 2)) r t x ∧ Does W (f W X sel) o ([msg, nl] ++ h ++ t ++ tail x) x)
+  ∃ t r, CallersWay X o sel t r ∧ Does W (f W X sel) o t r
 theorem get_in {K V : Type} [DecidableEq K] {d : Dict K V} {k : K} {v : V} (h : d.get k = some v) : (k, v) ∈ d := by
   induction d with
   | nil => cases h
@@ -441,54 +553,60 @@ theorem get_in {K V : Type} [DecidableEq K] {d : Dict K V} {k : K} {v : V} (h : 
     · simp only [Dict.get, ha, ite_false] at h; exact List.mem_cons_of_mem _ (ih h)
 theorem printCallers_law : PrintCallersLaw @printCallers := by
   intro σ W X sel o hl hn
-  obtain ⟨r, msg, h1, h2, h3⟩ := printList_law σ W X sel o hl
-  refine ⟨r, msg, h1, fun hr => does_bind (l := []) (h2 hr) (does_pure ()), fun hr => ?_⟩
-  obtain ⟨w, hw, h3⟩ := h3 hr
-  obtain ⟨h, h4, h5⟩ := heading_does W o (w + 2) (tx "was called by...")
-  obtain ⟨t, x, h6, h7⟩ := does_each (o := o) (W := W) (f := fun f => (do let e ← entryOf f; printCallLine W (w + 2) f e.callers (tx "<-") : P σ Unit)) (g := CallersOf o (w + 2)) r (by
-    intro f _
-    rcases does_entry W o f with ⟨e, he, h'⟩ | ⟨he, h'⟩
-    · obtain ⟨t, x, h8, h9⟩ := callLine_law σ W o (w + 2) f e.callers (tx "<-") (hn _ (get_in he))
-      exact ⟨t, x, .inl ⟨e, he, h8⟩, does_bind (l := []) h' h9⟩
-    · exact ⟨[], _, .inr ⟨he, rfl, rfl⟩, does_stop h'⟩)
-  refine ⟨w, h, t, x, hw, h4, h6, Does.eq (does_bind h3 (l' := h ++ (t ++ tail x)) ?_) (by simp [List.append_assoc])⟩
-  dsimp only
-  rw [if_neg (by simpa using hr)]
-  exact does_bind h5 (ends h7)
+  obtain ⟨t, q, h1, h2⟩ := printList_law σ W X sel o hl
+  unfold printCallers
+  rcases q with e | ⟨w, r⟩
+  · exact ⟨_, _, .list _ _ h1, does_stop h2⟩
+  · by_cases hr : r = []
+    · subst hr; exact ⟨_, _, .nothing _ _ h1, Does.eq (does_bind h2 (does_pure ())) (by simp)⟩
+    · obtain ⟨h, h4, h5⟩ := heading_does W o w (tx "was called by...")
+      obtain ⟨s, x, h6, h7⟩ := does_each (o := o) (W := W) (f := fun f => (do let e ← entryOf f; printCallLine W w f e.callers (tx "<-") : P σ Unit)) (g := CallersOf o w) r (by
+        intro f _
+        rcases does_entry W o f with ⟨e, he, h'⟩ | ⟨he, h'⟩
+        · obtain ⟨t, x, h8, h9⟩ := callLine_law σ W o w f e.callers (tx "<-") (hn _ (get_in he))
+          exact ⟨t, x, .inl ⟨e, he, h8⟩, does_bind (l := []) h' h9⟩
+        · exact ⟨[], _, .inr ⟨he, rfl, rfl⟩, does_stop h'⟩)
+      refine ⟨_, _, .lines _ _ _ _ _ _ h1 hr h4 h6, does_bind h2 ?_⟩
+      dsimp only
+      rw [if_neg (by simpa using hr)]
+      exact does_bind h5 (ends h7)
 /-- `print_callees`: after the message the callees are worked out and kept, and then written for each function; one that calls nothing has an empty line. -/
 def CalleesOf (c : Obj) (n : Nat) (f : Func) (t : List Txt) (r : R Unit) : Prop := CallLine c n f (((c.allCallees.getD []).get f).getD []) (tx "->") t r
+/-- The outcome with the object: `Two W m o c t x s y` says that `m` writes `t` with the object `o`, and then, if the stream has not raised, `s` with the object `c`, and ends with `x`. -/
+def Two (W : Stream σ) (m : P σ Unit) (o c : Obj) (t s : List Txt) (x : R Unit) : Prop := ∀ u, ∃ y v, Sent W t u y v ∧ (∀ e, y = some e → m (o, u) = (.error (.ext e), (o, v))) ∧
+  (y = none → ∃ z v', Sent W s v z v' ∧ m (o, u) = (outcome z x, (c, v')))
 def PrintCalleesLaw (f : ∀ {σ : Type}, Stream σ → Outside → List Sel → P σ Unit) : Prop := ∀ (σ : Type) (W : Stream σ) X sel o, (∀ l, InOrder o l → l.length < 2 ^ 53) →
   (∀ p ∈ (calcCallees o).allCallees.getD [], p.2.keys.Nodup) →
-  ∃ r msg, Chosen X o sel r msg ∧ (r = [] → Does W (f W X sel) o [] (.ok ())) ∧
-    (r ≠ [] → ∃ w h t x, Width o r w ∧ Heading (calcCallees o) (w + 2) (tx "called...") h ∧ Rows (CalleesOf (calcCallees o) (w + 2)) r t x ∧
-      ∀ u, ∃ y v, Sent W [msg, nl] u y v ∧ (∀ e, y = some e → f W X sel (o, u) = (.error (.ext e), (o, v))) ∧
-        (y = none → ∃ z v', Sent W (h ++ t ++ tail x) v z v' ∧ f W X sel (o, u) = (outcome z x, (calcCallees o, v'))))
+  ∃ t q, Listing X o sel t q ∧ (∀ e, q = .error e → Does W (f W X sel) o t (.error e)) ∧ (∀ w, q = .ok (w, []) → Does W (f W X sel) o t (.ok ())) ∧
+    ∀ w r, q = .ok (w, r) → r ≠ [] → ∃ h s x, Heading (calcCallees o) w (tx "called...") h ∧ Rows (CalleesOf (calcCallees o) w) r s x ∧ Two W (f W X sel) o (calcCallees o) t (h ++ (s ++ tail x)) x
 theorem printCallees_law : PrintCalleesLaw @printCallees := by
   intro σ W X sel o hl hn
-  obtain ⟨r, msg, h1, h2, h3⟩ := printList_law σ W X sel o hl
-  refine ⟨r, msg, h1, fun hr => does_bind (l := []) (h2 hr) (does_pure ()), fun hr => ?_⟩
-  obtain ⟨w, hw, h3⟩ := h3 hr
+  obtain ⟨t, q, h1, h2⟩ := printList_law σ W X sel o hl
+  refine ⟨t, q, h1, fun e he => ?_, fun w hw => ?_, fun w r hw hr => ?_⟩
+  · subst he; exact does_stop h2
+  · subst hw; exact Does.eq (does_bind h2 (does_pure ())) (by simp)
+  subst hw
   generalize hc : calcCallees o = c at hn
-  obtain ⟨h, h4, h5⟩ := heading_does W c (w + 2) (tx "called...")
-  obtain ⟨t, x, h6, h7⟩ := does_each (o := c) (W := W) (f := fun f => printCallLine W (w + 2) f (((c.allCallees.getD []).get f).getD []) (tx "->")) (g := CalleesOf c (w + 2)) r (by
+  obtain ⟨h, h4, h5⟩ := heading_does W c w (tx "called...")
+  obtain ⟨s, x, h6, h7⟩ := does_each (o := c) (W := W) (f := fun f => printCallLine W w f (((c.allCallees.getD []).get f).getD []) (tx "->")) (g := CalleesOf c w) r (by
     intro f _
-    refine callLine_law σ W c (w + 2) f _ (tx "->") ?_
+    refine callLine_law σ W c w f _ (tx "->") ?_
     rcases hg : (c.allCallees.getD []).get f with _ | d
     · exact List.nodup_nil
     · exact hn _ (get_in hg))
-  refine ⟨w, h, t, x, hw, h4, h6, fun u => ?_⟩
+  refine ⟨h, s, x, h4, h6, fun u => ?_⟩
   have rest : Does W (do
-      printCallHeading W (w + 2) (tx "called...")
+      printCallHeading W w (tx "called...")
       let all := ((← self).allCallees).getD []
-      each r fun f => printCallLine W (w + 2) f ((all.get f).getD []) (tx "->")
+      each r fun f => printCallLine W w f ((all.get f).getD []) (tx "->")
       pr W []
-      pr W []) c (h ++ (t ++ tail x)) x := does_bind h5 (does_self (ends h7))
-  obtain ⟨y, v, h8, h9⟩ := h3 u
+      pr W []) c (h ++ (s ++ tail x)) x := does_bind h5 (does_self (ends h7))
+  obtain ⟨y, v, h8, h9⟩ := h2 u
   refine ⟨y, v, h8, fun e he => ?_, fun he => ?_⟩
   · subst he; unfold printCallees; rw [bind_at, h9]; rfl
   · subst he
     obtain ⟨z, v', h10, h11⟩ := rest v
-    refine ⟨z, v', by rw [List.append_assoc]; exact h10, ?_⟩
+    refine ⟨z, v', h10, ?_⟩
     unfold printCallees; rw [bind_at, h9]
     dsimp only [outcome]
     rw [if_neg (by simpa using hr)]
