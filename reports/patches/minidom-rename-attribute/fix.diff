@@ -1,0 +1,122 @@
+diff --git a/Lib/test/test_minidom.py b/Lib/test/test_minidom.py
+index 8d8db90..c7a45de 100644
+--- a/Lib/test/test_minidom.py
++++ b/Lib/test/test_minidom.py
+@@ -1978,6 +1978,36 @@ class MinidomTest(unittest.TestCase):
+         self.assertIs(elem.getAttributeNode("b"), attr)
+         doc.unlink()
+ 
++    def testRenameSeveralAttributes(self):
++        # Attributes renamed to names without a namespace have no localName.
++        # One must not replace another.
++        doc = parseString("<doc a='1' b='2' c='3'/>")
++        elem = doc.documentElement
++        a = doc.renameNode(elem.getAttributeNode("a"),
++                           xml.dom.EMPTY_NAMESPACE, "x")
++        b = doc.renameNode(elem.getAttributeNode("b"),
++                           xml.dom.EMPTY_NAMESPACE, "y")
++        self.assertIsNone(a.localName)
++        self.assertIsNone(b.localName)
++        self.assertEqual(elem.toxml(), '<doc c="3" x="1" y="2"/>')
++        self.assertIs(a.ownerElement, elem)
++        self.assertIs(elem.getAttributeNode("x"), a)
++        self.assertIs(elem.getAttributeNode("y"), b)
++        self.assertIs(elem.getAttributeNodeNS(None, "x"), a)
++        self.assertIs(elem.getAttributeNodeNS(None, "y"), b)
++
++        # An attribute with the same name is still replaced.
++        c = doc.renameNode(elem.getAttributeNode("c"),
++                           xml.dom.EMPTY_NAMESPACE, "x")
++        self.assertIs(elem.getAttributeNode("x"), c)
++        self.assertEqual(elem.toxml(), '<doc y="2" x="3"/>')
++
++        elem.removeAttribute("x")
++        elem.attributes.removeNamedItem("y")
++        self.assertEqual(elem.toxml(), "<doc/>")
++        self.assertEqual(elem.attributes.length, 0)
++        doc.unlink()
++
+     def testRenameElement(self):
+         doc = parseString("<doc/>")
+         elem = doc.documentElement
+diff --git a/Lib/xml/dom/minidom.py b/Lib/xml/dom/minidom.py
+index fb6c146..332e457 100644
+--- a/Lib/xml/dom/minidom.py
++++ b/Lib/xml/dom/minidom.py
+@@ -623,7 +623,7 @@ class Attr(Node):
+         elem = self.ownerElement
+         if elem is not None:
+             del elem._attrs[self.nodeName]
+-            del elem._attrsNS[(self.namespaceURI, self.localName)]
++            del elem._attrsNS[_attr_key(self)]
+             if self._is_id:
+                 self._is_id = False
+                 elem._magic_id_nodes -= 1
+@@ -784,7 +784,7 @@ class NamedNodeMap(object):
+         if n is not None:
+             _clear_id_cache(self._ownerElement)
+             del self._attrs[n.nodeName]
+-            del self._attrsNS[(n.namespaceURI, n.localName)]
++            del self._attrsNS[_attr_key(n)]
+             if hasattr(n, 'ownerElement'):
+                 n.ownerElement = None
+             return n
+@@ -795,7 +795,7 @@ class NamedNodeMap(object):
+         n = self.getNamedItemNS(namespaceURI, localName)
+         if n is not None:
+             _clear_id_cache(self._ownerElement)
+-            del self._attrsNS[(n.namespaceURI, n.localName)]
++            del self._attrsNS[_attr_key(n)]
+             del self._attrs[n.nodeName]
+             if hasattr(n, 'ownerElement'):
+                 n.ownerElement = None
+@@ -817,7 +817,7 @@ class NamedNodeMap(object):
+         if old:
+             old.unlink()
+         self._attrs[node.name] = node
+-        self._attrsNS[(node.namespaceURI, node.localName)] = node
++        self._attrsNS[_attr_key(node)] = node
+         node.ownerElement = self._ownerElement
+         _clear_id_cache(node.ownerElement)
+         return old
+@@ -999,7 +999,7 @@ class Element(Node):
+         old1 = self._attrs.get(attr.name, None)
+         if old1 is not None:
+             self.removeAttributeNode(old1)
+-        old2 = self._attrsNS.get((attr.namespaceURI, attr.localName), None)
++        old2 = self._attrsNS.get(_attr_key(attr), None)
+         if old2 is not None and old2 is not old1:
+             self.removeAttributeNode(old2)
+         _set_attribute_node(self, attr)
+@@ -1174,11 +1174,21 @@ defproperty(Element, "localName",
+             doc="Namespace-local name of this element.")
+ 
+ 
++def _attr_key(attr):
++    # The key of an attribute in the _attrsNS dictionary of its element.
++    # renameNode() sets localName to None if there is no namespace; use
++    # the name then, so that different attributes have different keys.
++    localName = attr.localName
++    if localName is None:
++        localName = attr.nodeName
++    return attr.namespaceURI, localName
++
++
+ def _set_attribute_node(element, attr):
+     _clear_id_cache(element)
+     element._ensure_attributes()
+     element._attrs[attr.name] = attr
+-    element._attrsNS[(attr.namespaceURI, attr.localName)] = attr
++    element._attrsNS[_attr_key(attr)] = attr
+ 
+     # This creates a circular reference, but Element.unlink()
+     # breaks the cycle since the references to the attribute
+diff --git a/Misc/NEWS.d/next/Library/2026-12-28-00-00-00.gh-issue-XXXXXX.mDrNam.rst b/Misc/NEWS.d/next/Library/2026-12-28-00-00-00.gh-issue-XXXXXX.mDrNam.rst
+new file mode 100644
+index 0000000..37dda30
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-28-00-00-00.gh-issue-XXXXXX.mDrNam.rst
+@@ -0,0 +1,3 @@
++Fix :meth:`Document.renameNode <xml.dom.Document.renameNode>` in
++:mod:`xml.dom.minidom`: renaming an attribute to a name without a namespace no
++longer removes another attribute of the element that was renamed this way before.
