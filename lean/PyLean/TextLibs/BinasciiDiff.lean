@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.BinasciiCache
 import PyLean.TextLibs.Base64Diff
+import PyLean.TextLibs.BinasciiSpecWrong
 
 /-! `binascii.*` and `base64.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -152,6 +153,34 @@ def run (fn : String) (j : Json) : Except String Json := do
   let igD := ig0.getD dflt
   let alpha := ((optData j "alpha").toOption).join
   match fn with
+  | "binascii.law" =>
+    -- the body, and where the law gives a function, that function too
+    let d ← decData j "d"
+    let both (x : Py (List Nat)) (y : List Nat → Py (List Nat)) : Except String Json :=
+      match d with
+      | .bytes b => if x = y b then return r x else throw "the law and the body differ"
+      | _ => return r x
+    match ← getStr j "op" with
+    | "a2b_uu" => both (a2bUuA d) uuDecoded
+    | "b2a_uu" =>
+      let q ← decFlag j "f"
+      both (b2aUuA d q) fun b => match q with
+        | .error e => .error e
+        | .ok q => if b.length > 45 then .error (err "At most 45 bytes at once") else
+          .ok ((if q ∧ b = [] then 96 else 32 + b.length) :: uuGroups (if q then 96 else 32) b ++ [10])
+    | "a2b_hex" => let x := a2bHexI d igD; match igD with
+      | .bytes g => both x (hexBytes g)
+      | _ => return r x
+    | "unhexlify" => return r (unhexlifyA d igD)
+    | "b2a_hex" | "hexlify" =>
+      let sep ← decSep j
+      let g ← decIntP j "group"
+      let x := if (← getStr j "op") == "hexlify" then hexlifyA d sep g else b2aHexA d sep g
+      both x fun b => match strhexSep sep, g with
+        | .ok sc, .ok g => if g < -(2 ^ 63) ∨ g ≥ 2 ^ 63 then x else .ok (hexText sc g b)
+        | _, _ => x
+    | "a2b_qp" => return r (a2bQpA d (← decFlag j "f"))
+    | _ => return r (b2aQpA d (← decFlag j "q") (← decFlag j "t") (← decFlag j "h"))
   | "binascii.cache" => runCache j
   | "base64.eff" => Base64.Tape.runEff j
   | "binascii.api" =>
