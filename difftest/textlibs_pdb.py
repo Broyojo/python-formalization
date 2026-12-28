@@ -19,6 +19,7 @@ import pdb
 
 import textlibs_pdbchain
 import textlibs_pdbcmds
+import textlibs_pdbout
 import textlibs_pdbrun
 import textlibs_pdbshow
 
@@ -66,7 +67,7 @@ def answer(f, args=True):
 
 def gen_case(rng):
     if rng.random() < .8:
-        return rng.choice([textlibs_pdbcmds.cmds, textlibs_pdbrun.steps, textlibs_pdbshow.show, textlibs_pdbchain.chain])(rng, SEEN)
+        return rng.choice([textlibs_pdbcmds.cmds, textlibs_pdbrun.steps, textlibs_pdbshow.show, textlibs_pdbchain.chain, textlibs_pdbout.out, textlibs_pdbout.out])(rng, SEEN)
     k = rng.random()
     case = {"mod": "textlibs"}
     if k < .1:

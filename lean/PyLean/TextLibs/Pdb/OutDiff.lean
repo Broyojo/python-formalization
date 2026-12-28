@@ -1,0 +1,89 @@
+import PyLean.TextLibs.Bd.Diff
+import PyLean.TextLibs.Pdb.Loop
+
+/-! `pdb.out` difftest cases, see difftest/textlibs_pdbout.py: the calls of the outside are answered from a list, one after the other. -/
+
+namespace PyLean.TextLibs.Pdb.Out
+
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
+open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
+def rt (j : Json) : Except String T := match j with | .str _ => Dom.rt j | j => do rl rn (← field j "u")
+def jt (t : T) : Json := if t.any (fun c => (0xd800 ≤ c && c < 0xe000) || [11, 12, 28, 29, 30, 0x85, 0x2028, 0x2029].contains c) then Json.mkObj [("u", jl (t.map jn))] else Dom.jt t
+partial def rv (j : Json) : Except String V := match j with
+  | .null => pure .none
+  | .bool b => pure (.bool b)
+  | .str _ => .str <$> rt j
+  | .arr a => do return V.list (← a.toList.mapM rv)
+  | j => match j.getObjVal? "i" with
+    | .ok i => .int <$> ri i
+    | _ => match j.getObjVal? "o" with
+      | .ok i => .obj <$> rn i
+      | _ => match j.getObjVal? "m" with
+        | .ok i => .meth <$> rt i
+        | _ => match j.getObjVal? "d" with
+          | .ok i => .dict <$> rv i
+          | _ => .str <$> rt j
+partial def jv : V → Json
+  | .none => .null
+  | .bool b => .bool b
+  | .int i => Json.mkObj [("i", ji i)]
+  | .str t => jt t
+  | .obj n => Json.mkObj [("o", jn n)]
+  | .meth n => Json.mkObj [("m", jt n)]
+  | .dict l => Json.mkObj [("d", jv l)]
+  | .nil => jl []
+  | .cons h t => match (V.cons h t).members with | some l => jl (l.map jv) | none => jl [jv h, jv t]
+def rat (j : Json) : Except String (T × V) := do return (← rt (← Dom.ix j 0), ← rv (← Dom.ix j 1))
+def rx (j : Json) : Except String X := do return ⟨← rl rt (← Dom.ix j 0), ← rt (← Dom.ix j 1)⟩
+/-- An answer: the value or the exception, and the attributes that the call changes -/
+structure Ans where
+  r : Except X V := .ok .none
+  sets : List (T × V) := []
+def rans (j : Json) : Except String Ans := do
+  let v ← Dom.ix j 1; let sets ← rl rat (← Dom.ix j 2)
+  if (← (← Dom.ix j 0).getStr?) = "ok" then return ⟨.ok (← rv v), sets⟩ else return ⟨.error (← rx v), sets⟩
+def jx (e : X) : Json := jl [toJson "exc", jo jt e.mro.head?, jt e.text]
+def world (script : Array Ans) (files : List (Nat × List T × Option X)) : World where
+  run := fun _ s => let a := script.getD s.log.length {}; (a.r, (s.put a.sets).attrs)
+  lines := fun f _ => match f with | .obj n => (files.lookup n).getD ([], none) | _ => ([], none)
+def rinit (j : Json) : Except String Init := do
+  let l ← rl rat j
+  let g (n : String) (d : V) : V := (l.lookup (cs n)).getD d
+  let d : Init := {}
+  return ⟨g "completekey" d.completekey, g "stdin" d.stdin, g "stdout" d.stdout, g "skip" d.skip, g "nosigint" d.nosigint, g "readrc" d.readrc, g "mode" d.mode, g "backend" d.backend, g "colorize" d.colorize⟩
+def ropOut (j : Json) (args : List V) : Except String (M V) := do
+  let s ← (← field j "op").getStr?
+  match s, args with
+  | "replace", d => do
+    let l ← rl rat (← field j "with")
+    return replaceAttribute l (call "body" d)
+  | "maybe", _ => return maybePyrepl (call "body")
+  | "cmdloop", _ => return cmdloopP 60
+  | "available", _ => return pyreplAvailable
+  | "replInit", [a, b, c, d] => return replInit a b c d
+  | "moreLines", [.str t] => return moreLines t
+  | "readline", _ => return replReadline
+  | "complete", [t, .int i] => return replComplete t i
+  | "genColors", [.str t] => return do
+    let (l, v) ← genColors t
+    return V.list (l.map (fun x => V.list [.int x.1, .int x.2.1, .str x.2.2]) ++ v.members.getD [])
+  | "consoleInit", [a, b] => return consoleInit a b
+  | "consoleInit", [] => return consoleInit
+  | "write", [d] => return consoleWrite d
+  | "consoleMore", [.str t] => return consoleMore t
+  | "localsGet", _ => return localsGet
+  | "localsSet", [v] => return localsSet v
+  | "colorize", [v] => return colorizeCode v
+  | "init", _ => return pdbInit (← rinit (← field j "with"))
+  | s, _ => throw s
+def jcall (c : Call) : Json := jl [jt c.fn, jl (c.args.map jv), jl (c.kw.map fun x => jl [jt x.1, jv x.2])]
+def run (j : Json) : Except String Json := do
+  let attrs ← rl rat (← field j "attrs")
+  let script ← rl rans (← field j "script")
+  let files ← rl (fun j => do return (← rn (← Dom.ix j 0), ← rl rt (← Dom.ix j 1), ← ro rx (← Dom.ix j 2))) (← field j "files")
+  let op ← ropOut j (← rl rv (← field j "args"))
+  let s0 : S := { attrs := fun n => attrs.lookup n }
+  let (r, s) := op (world script.toArray files) s0
+  let names ← rl rt (← field j "names")
+  return jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))]
+end PyLean.TextLibs.Pdb.Out

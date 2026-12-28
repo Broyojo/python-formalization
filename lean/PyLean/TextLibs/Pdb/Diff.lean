@@ -4,6 +4,7 @@ import PyLean.TextLibs.Pdb.Cmd
 import PyLean.TextLibs.Pdb.Run
 import PyLean.TextLibs.Pdb.Show
 import PyLean.TextLibs.Pdb.Stop
+import PyLean.TextLibs.Pdb.OutDiff
 
 /-! `pdb.*` difftest cases, see difftest/textlibs_pdb.py -/
 
@@ -374,6 +375,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   let ok (v : Json) : Json := Json.mkObj [("ok", v)]
   match fn with
   | "pdb.cmds" => return ok (← runCmds j)
+  | "pdb.out" => return ok (← Out.run j)
   | "pdb.show" => return ok (← runShow j)
   | "pdb.chain" => return ok (← runChain j)
   | "pdb.steps" => return ok (← runSteps j)
