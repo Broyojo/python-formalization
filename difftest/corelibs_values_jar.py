@@ -159,7 +159,7 @@ def simple(c):
 
 
 def save(j, name, d, e, now):
-    top = tempfile.mkdtemp(dir=os.environ["VALUES_TMP"])
+    top = tempfile.mkdtemp(dir=os.environ.get("VALUES_TMP"))
     here = os.getcwd()
     os.chdir(top)
     try:
