@@ -13,6 +13,7 @@ import PyLean.CoreLibs.ValMod.CkLaws3
 import PyLean.CoreLibs.ValMod.LinesLaws
 import PyLean.CoreLibs.ValMod.SetHandler
 import PyLean.CoreLibs.ValMod.MgEntries
+import PyLean.CoreLibs.ValMod.InWrong
 
 /-! Registry entries of the statements about actual values -/
 
@@ -298,6 +299,31 @@ def entries : List Entry := [
     pyFns := ["http2time"]
     statement := "Every text of at most 4300 characters gives a number or None: False for the strict form with a month that is none."
     source := "Lib/http/cookiejar.py:233-287; the docstring of http2time says that None is returned for a format that is not recognized"
-    status := .refuted, prop := ``HttpNoError, thm := some ``httpNoError_refuted, bug := some "corelibs-cookiejar-http2time-month" } ] ++ Mg.entries
+    status := .refuted, prop := ``HttpNoError, thm := some ``httpNoError_refuted, bug := some "corelibs-cookiejar-http2time-month" },
+  { id := "values-inspect-findclass", pyFile := "Lib/inspect.py"
+    pyFns := ["_findclass"]
+    statement := "For a function whose __qualname__ is p1.p2. ... .pn.name, where no part has a dot (each text is such a name in exactly one way that the statement covers): the object that is reached from the module sys.modules[func.__module__] through the attributes p1, ..., pn, in this order and without name, if it is a class, else None. None also if that module is not there or is None, and then the __qualname__ is not asked for. The first exception of the function's attributes or of getattr goes on."
+    source := "Lib/inspect.py:707-715"
+    status := .proven, prop := ``Ins.FindClassValues, thm := some ``Ins.findClassValues
+    notes := "Texts are lists of code points of any length. func.__module__ is a text or None (another object that can be hashed is as a name that is not there); getattr is any function that gives an object or raises, without an effect on the others. Wrong functions refuted: the last part followed too; the parts before the last dot as one name; without the test for a class. Tested against CPython 3.15.2 on real modules, classes, functions, frames and annotations (difftest/corelibs_values.py --area inspect). Lean: ValMod/InVal.lean, InWrong.lean." },
+  { id := "values-inspect-findsource", pyFile := "Lib/inspect.py"
+    pyFns := ["findsource"]
+    statement := "The lines of the file and the index of the first line of the object in them: 0 for a module; n - 1, where n is the int that the dict of the class itself has for __firstlineno__, or co_firstlineno of the code object, of the code of a function, of the frame of a traceback, of a frame, and for a method of its function. OSError('lineno is out of bounds') if n is greater than the number of lines, OSError('source code not available') for a class without the key or with an object from which 1 is not taken, OSError('could not find code object') for any other object, OSError('could not get source code') if there are no lines. The file is that of getsourcefile, after linecache.checkcache of it, or, if there is none, that of getfile, which must begin with < and end with >, else OSError('source code not available'). The lines are linecache.getlines of the file, with the dict of the module if getmodule gives one; if these are none, the name begins with < and the object has __code__, those of linecache._getlines_from_code. The calls are made in this order, each once, and the first exception goes on."
+    source := "Lib/inspect.py:981-1038"
+    status := .proven, prop := ``Ins.FindSourceValues, thm := some ``Ins.findSourceValues
+    notes := "Texts are lists of code points of any length. getsourcefile, getfile, getmodule and linecache are any functions on the state of the outside, which may raise; a module is a true value; vars(object) of a class does not fail. An index of -1, for a first line 0, is given as it is. The body is cut in three parts, one after the other. Wrong functions refuted: the number counted from 1; the bound taken one line too far; a method not followed to its function. Tested against CPython 3.15.2 on real modules, classes, functions, frames and annotations (difftest/corelibs_values.py --area inspect). Lean: ValMod/InVal.lean, InWrong.lean." },
+  { id := "values-inspect-formatannotation", pyFile := "Lib/inspect.py"
+    pyFns := ["formatannotation"]
+    statement := "With quote_annotation_strings false a text is given as it is. Else, for an object whose __module__ is the text typing: its repr, cut into its longest stretches of word characters and dots and the characters between them (there is such a cut for every text), with typing. taken away from the start of each stretch, once, and from nowhere else. Else: str() of a types.GenericAlias; for a class its __qualname__ if its __module__ is builtins or is base_module, else the module, one dot and the __qualname__, or TypeError for a __module__ that is None or an int; the __forward_arg__ of a ForwardRef; and the repr of any other object, a text too. An exception of the repr goes on."
+    source := "Lib/inspect.py:1373-1389"
+    status := .proven, prop := ``Ins.FmtValues, thm := some ``Ins.fmtValues
+    notes := "Texts are lists of code points of any length. Word characters are str.isalnum() and the underscore, as in the model of re; the regular expression is a direct matcher, compared with re by the test. A __module__ is missing, None, an int or a text. Wrong functions refuted: without the dot; base_module not looked at; every typing. replaced, also inside of a longer name. Tested against CPython 3.15.2 on real modules, classes, functions, frames and annotations (difftest/corelibs_values.py --area inspect). Lean: ValMod/InVal.lean, InWrong.lean." },
+  { id := "values-inspect-from-builtin", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_from_builtin"]
+    statement := "_signature_from_builtin(cls, func, skip_bound_arg) for a function that _signature_is_builtin lets through and whose __text_signature__ is a text that is not empty: what _signature_fromstr gives or raises for cls, func, this text and skip_bound_arg, in this order. If it does not let it through: TypeError with the repr of the function and ' is not a Python builtin function'. If the text is missing, None or empty: ValueError('no signature found for builtin ' and the repr). An exception of the test, of the attribute or of the repr goes on."
+    source := "Lib/inspect.py:2307-2320"
+    status := .proven, prop := ``Ins.FromBuiltinValues, thm := some ``Ins.fromBuiltinValues
+    notes := "Texts are lists of code points of any length. _signature_fromstr, which has rows of its own, is any function of its four arguments. The default True of skip_bound_arg is tested. Wrong functions refuted: skip_bound_arg not passed on; cls and func in the other order; an empty text parsed. Tested against CPython 3.15.2 on real modules, classes, functions, frames and annotations (difftest/corelibs_values.py --area inspect). Lean: ValMod/InVal.lean, InWrong.lean." }
+] ++ Mg.entries
 
 end PyLean.CoreLibs.ValMod
