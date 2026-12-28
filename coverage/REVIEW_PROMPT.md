@@ -21,6 +21,13 @@ other modules. Then answer three questions:
    behaviour that its docstring, the documentation, or an obvious invariant
    promises, quantified over all allowed inputs (not only worked examples), with
    hypotheses that are only type invariants or documented preconditions?
+   If the operations are opaque steps of an arbitrary outside, it depends on the
+   function. (A) An order of effects (open, lock, send, call, raise, set): the
+   exact steps with their failure paths suffice if three plausible wrong functions
+   fail. (B) A value computed from text, numbers, lists or dicts: no, unless a
+   proven entry interprets the steps and fixes the result on actual values without
+   copying the body; an opaque helper that decides the result does not. (C) Mixed:
+   the computed part must be fixed as in (B), or be one attribute, comparison or text.
 3. SETTLED: Is the entry proven or refuted, and for a refuted entry, does
    `bugs/<id>.yaml` exist?
 

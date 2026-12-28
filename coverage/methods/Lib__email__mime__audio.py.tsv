@@ -2,6 +2,6 @@ file	line	endline	name	signature	status	entry	note
 Lib/email/mime/audio.py	16	45	MIMEAudio.__init__	__init__(self, _audiodata, _subtype=None, _encoder=encoders.encode_base64, *, policy=None, **_params)	modelled	email-mime-audio	
 Lib/email/mime/audio.py	55	65	_what	_what(data)	modelled	email-mime-audio	
 Lib/email/mime/audio.py	68	70	rule	rule(rulefunc)	modelled	email-mime-audio	
-Lib/email/mime/audio.py	74	80	_aiff	_aiff(h)	modelled	email-mime-audio	
-Lib/email/mime/audio.py	84	88	_au	_au(h)	modelled	email-mime-audio	
-Lib/email/mime/audio.py	92	97	_wav	_wav(h)	modelled	email-mime-audio	
+Lib/email/mime/audio.py	74	80	_aiff	_aiff(h)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for actual bytes, for example that it is not None exactly for data with the marks of the format
+Lib/email/mime/audio.py	84	88	_au	_au(h)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for actual bytes, for example that it is not None exactly for data with the marks of the format
+Lib/email/mime/audio.py	92	97	_wav	_wav(h)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for actual bytes, for example that it is not None exactly for data with the marks of the format

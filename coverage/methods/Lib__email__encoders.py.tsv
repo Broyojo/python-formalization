@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/encoders.py	19	22	_qencode	_qencode(s)	modelled	email-encoders	
+Lib/email/encoders.py	19	22	_qencode	_qencode(s)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the bytes for actual bytes: that they have no blank and are decoded to the same
 Lib/email/encoders.py	25	33	encode_base64	encode_base64(msg)	modelled	email-encoders-law,email-encoders	
 Lib/email/encoders.py	36	44	encode_quopri	encode_quopri(msg)	modelled	email-encoders-law,email-encoders	
 Lib/email/encoders.py	47	61	encode_7or8bit	encode_7or8bit(msg)	modelled	email-encoders-law,email-encoders	

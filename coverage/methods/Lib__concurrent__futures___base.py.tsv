@@ -18,10 +18,10 @@ Lib/concurrent/futures/_base.py	131	133	_AllCompletedWaiter.add_cancelled	add_ca
 Lib/concurrent/futures/_base.py	138	139	_AcquireFutures.__init__	__init__(self, futures)	modelled	futures-install	
 Lib/concurrent/futures/_base.py	141	143	_AcquireFutures.__enter__	__enter__(self)	modelled	futures-install	
 Lib/concurrent/futures/_base.py	145	147	_AcquireFutures.__exit__	__exit__(self, *args)	modelled	futures-install	
-Lib/concurrent/futures/_base.py	149	168	_create_and_install_waiters	_create_and_install_waiters(fs, return_when)	modelled	futures-install	
+Lib/concurrent/futures/_base.py	149	168	_create_and_install_waiters	_create_and_install_waiters(fs, return_when)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for futures in actual states the number that the waiter waits for: those that are not done
 Lib/concurrent/futures/_base.py	171	190	_yield_finished_futures	_yield_finished_futures(fs, waiter, ref_collect)	modelled	futures-install	
-Lib/concurrent/futures/_base.py	193	253	as_completed	as_completed(fs, timeout=None)	modelled	futures-as-completed	
-Lib/concurrent/futures/_base.py	257	306	wait	wait(fs, timeout=None, return_when=ALL_COMPLETED)	modelled	futures-wait	
+Lib/concurrent/futures/_base.py	193	253	as_completed	as_completed(fs, timeout=None)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for futures in actual states which are given, each once, and which are pending
+Lib/concurrent/futures/_base.py	257	306	wait	wait(fs, timeout=None, return_when=ALL_COMPLETED)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for futures in actual states which are in done and which in not_done, in each of the three modes
 Lib/concurrent/futures/_base.py	309	317	_result_or_cancel	_result_or_cancel(fut, timeout=None)	modelled	futures-result	
 Lib/concurrent/futures/_base.py	323	330	Future.__init__	__init__(self)	modelled	futures-state	
 Lib/concurrent/futures/_base.py	332	337	Future._invoke_callbacks	_invoke_callbacks(self)	modelled	futures-callbacks	
