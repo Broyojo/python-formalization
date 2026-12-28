@@ -14,6 +14,8 @@ KNOWN = ["version", "expires", "max-age", "domain", "path", "port", "comment", "
 OTHER = ["foo", "Foo", "FOO", "httponly", "max age", "", "é", "É", "SameSite", "ſecure", "dıscard"]
 NOW = 1000
 
+SPACES = "".join(c for c in map(chr, range(0x3001)) if re.match(r"\s", c))
+
 
 def key(rng):
     k = rng.choice(KNOWN) if rng.random() < .8 else rng.choice(OTHER)
@@ -71,7 +73,7 @@ URLS = ["http://www.example.com/a/b/c", "http://example.com", "http://example.co
 def request(url, paths):
     r = urllib.request.Request(url)
     return (cookiejar.request_path(r), cookiejar.eff_request_host(r)[1], cookiejar.request_port(r), [(p, cookiejar.escape_path(p)) for p in paths],
-            "".join(c for c in map(chr, range(0x3001)) if re.match(r"\s", c)))
+            SPACES)
 
 
 def jar(got, cleared):
