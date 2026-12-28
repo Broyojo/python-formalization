@@ -1694,7 +1694,15 @@ def run_array_op(a, op, c, extra):
         if name == "delitem_bad":
             del a[key]
         else:
-            a[key] = {"arr": lambda: array(a.typecode), "list": lambda: [1]}.get(args[1], lambda: to_val(args[2]))()
+            if args[1] == "arr":
+                # array('u') warns; an error filter set for the unused store value must not stop the
+                # harness from building it
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", DeprecationWarning)
+                    value = array(a.typecode)
+            else:
+                value = [1] if args[1] == "list" else to_val(args[2])
+            a[key] = value
         return None
     if name == "sqitem":
         return from_val(sq_get(a, args[0]))
