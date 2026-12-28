@@ -20,6 +20,7 @@ import PyLean.MathInt.FltFloor
 import PyLean.MathInt.FltWrap
 import PyLean.MathInt.FltLogProps
 import PyLean.MathInt.FltNext
+import PyLean.MathInt.NextMend
 import PyLean.MathInt.FltFma
 import PyLean.MathInt.FltHypot
 import PyLean.MathInt.FltGammaProps
@@ -592,7 +593,13 @@ def entries : List Entry := [
     statement := "math_integer_exec(module), for every module and any behaviour of its attributes: __name__ = 'math.integer' is set first; then for comb, factorial, gcd, isqrt, lcm and perm in turn the attribute is looked up and its __module__ set to 'math.integer'; the first exception ends it. On the module as created, whatever its name, all seven are 'math.integer' after it."
     source := "Modules/mathintegermodule.c:1242-1271", status := .proven
     prop := ``IntExec.ExecLaw, thm := some ``IntExec.execLaw_proven
-    notes := "No other function satisfies the statement; refuted: __module__ 'math', perm left out, the module named last, a missing function passed over. Limit: making the string does not run out of memory. Difftest climain_diff.py area exec: the real slot on a module whose functions come from a __getattr__ that records and raises." }
+    notes := "No other function satisfies the statement; refuted: __module__ 'math', perm left out, the module named last, a missing function passed over. Limit: making the string does not run out of memory. Difftest climain_diff.py area exec: the real slot on a module whose functions come from a __getattr__ that records and raises." },
+  { id := "mathint-nextafter-place", pyFile := "Modules/mathmodule.c"
+    pyFns := ["math.nextafter"]
+    statement := "math.nextafter(x, y, steps), with the place of a float in the order of all floats (0 for both zeros, 1 for the least subnormal, inf last, negative ones mirrored), which < and == follow. steps None: the float one place from x towards y, y itself when x == y, a NaN when one is a NaN. steps an int: negative is ValueError, 0 gives x, a NaN x or y gives itself, x first; steps that reach or pass y give y, else the float that many places from x towards y. A zero on the way has the sign of x. Errors of the conversions pass, x first, then y, then steps."
+    source := "mathmodule.c:2853-2965; Doc/library/math.rst (nextafter)", status := .proven
+    prop := ``NextMend.Nextafter, thm := some ``NextMend.nextafter_proven
+    notes := "MathInt/NextMend.lean. Wrong functions refuted there: y without steps and x with them, one step whatever steps is, no stop at y, y for steps=0. Limits: the C library's nextafter is F64.nextafter (IEEE 754); NaN payloads are not stated for steps None; the _AIX block is not compiled." }
 ]
 
 end PyLean.MathInt
