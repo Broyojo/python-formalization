@@ -10,7 +10,9 @@ Usage: python3 difftest/textlibs_values_v.py --cases 20000 --seed 1
 
 import optparse
 import os
+import sys
 import types
+import weakref
 
 import common
 
@@ -209,21 +211,90 @@ def foption(rng):
     return c
 
 
+# _weakrefset
+
+
+class Item:
+    """Two items with the same number are equal."""
+    def __init__(self, n):
+        self.n = n
+
+    def __eq__(self, o):
+        return isinstance(o, Item) and self.n == o.n
+
+    def __hash__(self):
+        return hash(self.n % 3)
+
+
+class Bare:
+    __slots__ = ("n",)
+    __init__, __eq__, __hash__ = Item.__init__, Item.__eq__, Item.__hash__
+
+
+OPS = {
+    "isub": lambda a, b: a.__isub__(b), "iand": lambda a, b: a.__iand__(b), "ixor": lambda a, b: a.__ixor__(b), "le": lambda a, b: a.issubset(b),
+    "lt": lambda a, b: a.__lt__(b), "ge": lambda a, b: a.issuperset(b), "gt": lambda a, b: a.__gt__(b), "eq": lambda a, b: a.__eq__(b),
+    "inter": lambda a, b: a.intersection(b), "union": lambda a, b: a.union(b), "disjoint": lambda a, b: a.isdisjoint(b),
+}
+
+
+def weak(rng, op):
+    alive, m = [], rng.choice([3, 5, 9])
+
+    def new(n):
+        alive.append(Bare(n) if n >= 100 else Item(n))
+        return alive[-1]
+    sets = [rng.sample(range(m), rng.randrange(m)) for _ in range(rng.randrange(1, 4))]
+    ws = [weakref.WeakSet([new(n) for n in l]) for l in sets]
+    x = rng.randrange(len(ws))
+    if rng.random() < 0.6:
+        j = rng.randrange(len(ws))
+        c, o = {"ws": j}, ws[j]
+    else:
+        l = [100 + rng.randrange(2) if rng.random() < 0.1 else rng.choice(sets[x] + list(range(m))) for _ in range(rng.randrange(7))]
+        o = [new(n) for n in l]
+        c = {"l": l}
+        if rng.random() < 0.5:
+            o = iter(o)
+    num = lambda s: sorted(i.n for i in s)
+    try:
+        r = OPS[op](ws[x], o)
+        if r is NotImplemented:
+            a = ["notimpl"]
+        elif isinstance(r, bool):
+            a = ["bool", r]
+        else:
+            k = [i for i, w in enumerate(ws) if w is r]
+            a = ["old", k[0]] if k else ["new", num(r)]
+    except Exception as e:
+        a = ["raise", type(e).__name__]
+    return {"sets": sets, "x": x, **c, "_py": {"ok": [a, [num(w) for w in ws]]}}
+
+
 GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption}
 
 
 def gen_case(rng):
+    if rng.random() < 0.3:
+        op = rng.choice(list(OPS))
+        return {"mod": "textlibs", "fn": "rtw." + op, **weak(rng, op)}
     fn = rng.choice(list(GEN))
     return {"mod": "textlibs", "fn": "rtv." + fn, **GEN[fn](rng)}
 
 
 def agree(py, lean, _old=common.agree):
-    if "ok" in py and "ok" in lean and isinstance(py["ok"][0][1], str) and py["ok"][0][0] == "raise":
+    if "ok" in py and "ok" in lean and isinstance(py["ok"][0][-1], str) and py["ok"][0][0] == "raise" and isinstance(lean["ok"][0][-1], dict):
         l = lean["ok"]
-        return l[0][0] == "raise" and l[0][1]["e"] == py["ok"][0][1] and l[1:] == py["ok"][1:]
+        return l[0][0] == "raise" and l[0][1].get("e") == py["ok"][0][1] and l[1:] == py["ok"][1:]
     return _old(py, lean)
 
 
+def run_lean(cases, _old=common.run_lean):
+    sys.set_int_max_str_digits(0)  # the calls of CPython are done; only the numbers of the cases are written now
+    return _old(cases)
+
+
 common.agree = agree
+common.run_lean = run_lean
 if __name__ == "__main__":
     common.main(gen_case, lambda c: c["_py"])

@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Tb.Diff
 import PyLean.TextLibs.Rt.Opt
+import PyLean.TextLibs.Rt.WeakWrong
 
 /-! `rtv.*` difftest cases, see difftest/textlibs_values_v.py: a body is run in the world of `Val.lean` on the values and objects of the case. -/
 
@@ -47,6 +48,24 @@ def bodies (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   | "rtv.strings", [k, o] => some (optionStrings Ws 999 (k, o))
   | "rtv.option", [k, o] => some (formatOption Wf 999 (k, o))
   | _, _ => none
+/-- `rtw.*`: the WeakSets of the case, the one on the left, and the other operand; the items from 100 on have no weak reference. -/
+def weakOp (fn : String) : Option Wk.FO :=
+  let w : Nat → Bool := fun i => decide (i < 100)
+  match fn with
+  | "rtw.isub" => some (Wk.isub w) | "rtw.iand" => some (Wk.iandV w) | "rtw.ixor" => some (Wk.ixor w) | "rtw.le" => some (Wk.le w) | "rtw.lt" => some (Wk.lt w)
+  | "rtw.ge" => some (Wk.ge w) | "rtw.gt" => some (Wk.gt w) | "rtw.eq" => some (Wk.eqV w) | "rtw.inter" => some (Wk.interV w) | "rtw.union" => some (Wk.unionV w)
+  | "rtw.disjoint" => some fun n x o => do return .bool (← Wk.disjointV w n x o)
+  | _ => none
+def runWeak (fn : String) (j : Json) : Except String Json := do
+  let some f := weakOp fn | throw s!"unknown fn {fn}"
+  let sets := (jList (fld j "sets")).map jT
+  let s : Wk.St := { sets := fun k => sets.getD k [], dat := id, top := sets.length }
+  let o : Wk.O := match (fld j "ws") with | .null => .lst (jT (fld j "l")) | k => .ws (jInt k).toNat
+  let r := f 99 (.ws (jInt (fld j "x")).toNat) o s
+  let sorted (l : List Nat) := l.mergeSort (· ≤ ·)
+  let now := (List.range sets.length).map fun k => sorted (Wk.members r.2 k)
+  let a : List Json := match r.1 with | .ok (.bool b) => ["bool", toJson b] | .ok (.ws k) => if k < s.top then ["old", toJson k] else ["new", toJson (sorted (Wk.members r.2 k))] | .ok .notImplemented => ["notimpl"] | .ok _ => ["?"] | .error e => ["raise", toJson e.className]
+  return Json.mkObj [("ok", .arr #[toJson a, toJson now])]
 /-- The outcome, and after it the attributes that the case asks for -/
 def runV (fn : String) (j : Json) : Except String Json := do
   let get (k : String) : List Json := jList (fld j k)
