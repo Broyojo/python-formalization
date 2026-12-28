@@ -1,4 +1,6 @@
-import PyLean.TextLibs.Mb.File
+import PyLean.TextLibs.Mb.Msg
+import PyLean.UnicodeObj.TextCase
+import PyLean.StrSearch.Model
 import PyLean.TextLibs.Tar.PutDiff
 
 /-! `mb.*` difftest cases for the files, see difftest/textlibs_mbfile.py. -/
@@ -83,5 +85,92 @@ def run (fn : String) (j : Json) : Except String Json := do
     | "mb.sclose" => pure (u (syncClose W 1))
     | _ => throw s!"unknown {fn}"
   let r := m st
+  return Json.mkObj [("ok", toJson [outE id r.1, toJson (r.2.log.map fun x => toJson [toJson x.1, toJson x.2.1, toJson x.2.2])])]
+end PyLean.TextLibs.Mb
+namespace PyLean.TextLibs.Mb
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli PyLean.TextLibs.Tb PyLean.TextLibs.Zf PyLean.TextLibs.Ta
+open PyLean.TextLibs.Wv (B outE nul mp inJ ot oi low lift set_ self_)
+open PyLean.TextLibs.Gz (nat t1 i1 b1)
+abbrev MsgD := Msg Int Int
+abbrev BaseD := Base Int
+def hvJ : HV → Json | .s t => toJson t | .h n t => toJson [toJson n, toJson t, .null]
+def jHV (j : Json) : HV := match jList j with | [a, b, .null] => .h (jT a) (jT b) | _ => .s (jT j)
+def baseJ (b : BaseD) : Json := toJson [toJson (b.headers.map fun p => toJson [toJson p.1, hvJ p.2]), ot b.unixfrom, toJson b.rest]
+def jBase (j : Json) : BaseD := let l := jList j; ⟨(jList (l.getD 0 .null)).map fun p => (jT ((jList p).getD 0 .null), jHV ((jList p).getD 1 .null)), jOpt jT (l.getD 1 .null), inJ (l.getD 2 .null)⟩
+def itemJ : Item → Json | .s t => toJson t | .o ty n => toJson [toJson ty, toJson n]
+def jItemM (j : Json) : Item := match jList j with | [.arr a, n] => .o (jT (.arr a)) (nat n) | _ => .s (jT j)
+def kindN2 : Kind → String | .plain => "plain" | .maildir => "maildir" | .mbox => "mbox" | .mh => "mh" | .babyl => "babyl"
+def jKindM (j : Json) : Kind := match j.getStr?.toOption.getD "" with | "maildir" => .maildir | "mbox" => .mbox | "mh" => .mh | "babyl" => .babyl | _ => .plain
+def msgJ (m : MsgD) : Json := toJson ([toJson (kindN2 m.kind), baseJ m.base] ++ match m.kind with
+  | .plain => [] | .maildir => [toJson m.subdir, toJson m.info, oi m.date] | .mbox => [toJson m.from_] | .mh => [toJson (m.seqs.map itemJ)] | .babyl => [toJson (m.labels.map itemJ), baseJ m.visible])
+def jMsg (j : Json) : MsgD :=
+  let l := jList j; let g (k : Nat) := l.getD k .null; let k := jKindM (g 0)
+  let m : MsgD := { kind := k, base := jBase (g 1), subdir := [], info := [], date := none, from_ := [], seqs := [], labels := [], visible := ⟨[], none, 0⟩ }
+  match k with
+  | .plain => m | .maildir => { m with subdir := jT (g 2), info := jT (g 3), date := some (inJ (g 4)) } | .mbox => { m with from_ := jT (g 2) }
+  | .mh => { m with seqs := (jList (g 2)).map jItemM } | .babyl => { m with labels := (jList (g 2)).map jItemM, visible := jBase (g 3) }
+def okName (t : T) : Bool := t ≠ [] && t.all fun c => 33 ≤ c && c ≤ 126 && c ≠ 58
+def msgD : MsgW DS Int Int Int where
+  fresh := ⟨[], none, 0⟩
+  lower t := (UnicodeObj.unicodeLower t).toOption.getD t
+  words t := (PyLean.StrSearch.strSplit t none (-1)).toOption.getD []
+  valid t := if okName t = true then .ok () else .error (.valueError (Zf.str (cs "Header field name contains invalid characters: " ++ UnicodeObj.unicodeRepr t)))
+  parse how n := ask "parse" [cs how] [n] jBase
+  now := ask "now" [] [] inJ
+  float d := ask "float" [] [d] inJ
+  dateText d := cs (toString d)
+  gmtime d := ask "gmtime" [] (Taf.oI d) inJ
+  asctime c := ask "asctime" [] [c] jT
+  strptime t := ask "strptime" [t] [] inJ
+  timegm c := ask "timegm" [] [c] inJ
+  isA c e := e.className == c || (c == "ValueError" && e.className == "UnicodeError")
+def jSrc (j : Json) : Src Int Int := let l := jList j; let a := l.getD 1 .null; match (l.getD 0 .null).getStr?.toOption.getD "" with
+  | "email" => .email (jBase a) | "msg" => .msg (jMsg a) | "read" => .read (a.getStr?.toOption.getD "") (nat (l.getD 2 .null)) | "none" => .none_ | _ => .other (jT a)
+def msgOp (j : Json) : MM DS Int Int Json := do
+  let l := jList j; let g (k : Nat) := l.getD k .null
+  let W := msgD
+  let s ← self_
+  let items := fun (j : Json) => if j == .null then (.error (.typeError "'NoneType' object is not iterable") : Py (List Item)) else .ok ((jList j).map jItemM)
+  match (g 0).getStr?.toOption.getD "" with
+  | "become" => nul (become (jBase (g 1)))
+  | "tell" => nul (explain W (jMsg (g 1)) none)
+  | "tellother" => nul (explain W s (some (jT (g 1))))
+  | "set_subdir" => nul (setSubdir (jT (g 1)))
+  | "get_flags" => if s.kind = .mbox then mp (fun t => toJson t) (lift (mbFlags W s)) else return toJson (mdFlags s)
+  | "set_flags" => nul (if s.kind = .mbox then mbSet W (jT (g 1)) else mdSet (jT (g 1)))
+  | "add_flag" => nul (if s.kind = .mbox then mbAdd W (jT (g 1)) else mdAdd (jT (g 1)))
+  | "remove_flag" => nul (if s.kind = .mbox then mbRemove W (jT (g 1)) else mdRemove (jT (g 1)))
+  | "set_date" => nul (setDate W (inJ (g 1)))
+  | "set_info" => nul (setInfo (match jList (g 1) with | [.arr a] => .inr (jT (.arr a)) | _ => .inl (jT (g 1))))
+  | "set_from" => nul (setFrom W (jT (g 1)) (match g 2 with | .null => .none_ | .bool _ => .now | n => .at_ (inJ n)))
+  | "add_sequence" => nul (addSeq (jItemM (g 1)))
+  | "remove_sequence" => nul (removeSeq (jItemM (g 1)))
+  | "set_sequences" => nul (setSeqs (items (g 1)))
+  | "add_label" => nul (addLabel (jItemM (g 1)))
+  | "remove_label" => nul (removeLabel (jItemM (g 1)))
+  | "set_labels" => nul (setLabels (items (g 1)))
+  | "set_visible" => nul (do let v ← low (make W .plain (jSrc (g 1))); set_ fun s => { s with visible := v.base })
+  | "update_visible" => nul (updateVisible W)
+  | "get_subdir" => return toJson s.subdir
+  | "get_info" => return toJson s.info
+  | "get_date" => return oi s.date
+  | "get_from" => return toJson s.from_
+  | "get_sequences" => return toJson (s.seqs.map itemJ)
+  | "get_labels" => return toJson (s.labels.map itemJ)
+  | "get_visible" => return baseJ s.visible
+  | _ => raise .modelFuel
+def msgRun (ops : List Json) : MsgD → Ta.M DS (List Json) := fun s => match ops with
+  | [] => return []
+  | o :: r => fun u =>
+    let (x, s, u) := msgOp o (s, u)
+    let e := toJson [match x with | .ok j => Json.mkObj [("ok", j)] | .error e => toJson [e.className, e.message], msgJ s]
+    match msgRun r s u with | (.ok l, u) => (.ok (e :: l), u) | (.error x, u) => (.error x, u)
+def runMsg (j : Json) : Except String Json := do
+  let g (k : String) := fld j k
+  let m : Ta.M DS Json := do
+    let s ← make msgD (jKindM (g "kind")) (jSrc (g "src"))
+    let r ← msgRun (jList (g "ops")) s
+    return toJson (msgJ s :: r)
+  let r := m { tape := jList (g "tape") }
   return Json.mkObj [("ok", toJson [outE id r.1, toJson (r.2.log.map fun x => toJson [toJson x.1, toJson x.2.1, toJson x.2.2])])]
 end PyLean.TextLibs.Mb
