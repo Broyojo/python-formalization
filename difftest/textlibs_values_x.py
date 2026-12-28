@@ -680,7 +680,60 @@ def flush(rng):
     return case([K(0)], lambda: c._flush(), heap, see, x=[word, [(n, e) for n, e in bad]])
 
 
-GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname, "flush": flush}
+def formatters(rng):
+    import configparser
+    C = logging.config
+    names = ["a", "b", "c d", "\u00e9", "", "zz"]
+    sect = {}
+    if rng.random() < 0.95:
+        ws = lambda: rng.choice(["", "", " ", "\t", "\u00a0", "\n "])
+        keys = rng.choice(["", ",", "a", ",".join(ws() + rng.choice(names) + ws() for _ in range(rng.randrange(1, 5)))])
+        sect["formatters"] = {} if rng.random() < 0.05 else {"keys": keys}
+    evs = {"{'x': 1}": {"x": 1}, "None": None, "x y": SyntaxError("s"), "": SyntaxError("e"), "nope": NameError("n")}
+    res = {"K.a": Name("K"), "bad": Name("bad"), "no.x": ImportError("i"), " ": ValueError("v")}
+    for n in names:
+        if rng.random() < 0.85:
+            o = {}
+            for k, l in (("format", ["%(message)s", "", "f"]), ("datefmt", ["%Y", ""]), ("style", ["{", "%", ""]), ("class", ["", "K.a", *res]), ("defaults", list(evs))):
+                if rng.random() < (0.5 if k != "defaults" else 0.25):
+                    o[k] = rng.choice(l)
+            sect["formatter_" + n] = o
+    if rng.random() < 0.15:
+        for o in sect.values():
+            o.setdefault("datefmt", "all")
+    cp = configparser.ConfigParser(interpolation=None)
+    if any(o.get("datefmt") == "all" for o in sect.values()):
+        cp["DEFAULT"] = {"datefmt": "all"}
+    for n, o in sect.items():
+        cp.add_section(n)
+        for k, v in o.items():
+            cp[n][k] = v
+
+    class Made:
+        def __init__(self, c):
+            self.c = c
+
+        def __call__(self, *a, defaults=ABSENT):
+            if self.c == Name("bad"):
+                raise RuntimeError("no")
+            return (self.c, a, Name("nodefaults") if defaults is ABSENT else defaults)
+
+    def look(t, d):
+        if isinstance(d[t], BaseException):
+            raise d[t]
+        return d[t]
+
+    def go():
+        with patched((C, "_resolve", lambda t: Made(look(t, res))), (C.logging, "Formatter", Made(Name("logging.Formatter")))):
+            C.eval = lambda t, g: look(t, evs) if g is vars(logging) else None
+            try:
+                return C._create_formatters(cp)
+            finally:
+                del C.eval
+    return case([], go, [], [], x=[[(n, [(k, v) for k, v in o.items()]) for n, o in sect.items()], [(k, v) for k, v in evs.items()], [(k, v) for k, v in res.items()]])
+
+
+GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname, "flush": flush, "formatters": formatters}
 ONLY = [a[7:] for a in sys.argv if a.startswith("--only=")]
 sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
 

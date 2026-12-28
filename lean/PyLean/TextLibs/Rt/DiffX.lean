@@ -7,6 +7,7 @@ import PyLean.TextLibs.Rt.ConfigWrong
 import PyLean.TextLibs.Rt.LogRecWrong
 import PyLean.TextLibs.Rt.QnameWrong
 import PyLean.TextLibs.Rt.FlushWrong
+import PyLean.TextLibs.Rt.FormattersWrong
 
 /-! `rtx.*` difftest cases, see difftest/textlibs_values_x.py: as `rtv.*` in DiffV.lean, for the later bodies -/
 
@@ -66,6 +67,15 @@ def bodiesX (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
     | _ => none
   | "rtx.qname", [k, q, u] => some (Et.c14nQname Wqn 99 (k, q, optV u))
   | "rtx.flush", [k] => match x with | [.str w, e] => some (unitV (Et.c14nFlush (Wfl ⟨fun c => c != 58 && c != 10 && w.contains c, by simp, by simp, badOf e⟩) (k, none))) | _ => none
+  | "rtx.formatters", [] => match x with
+    | [.lst secs, .lst evs, .lst rs] =>
+      let find (l : List V) (t : Sh.T) : Except V V := match tableOf l t with | some (.exc c a) => .error (.exc c a) | some v => .ok v | none => .error (.exc "unmodelled" [.str t])
+      let w : CpW := ⟨fun s => (tableOf secs s).isSome, fun s o => match tableOf secs s with | some (.lst l) => (match tableOf l o with | some (.str t) => some t | _ => none) | _ => none, find evs, find rs,
+        fun c a d => match c, a with | .name "bad", _ => .error (.exc "RuntimeError" [.str (CoreLibs.Cli.cs "no")]) | c, a => .ok (.tup [c, .tup a, d.getD (.name "nodefaults")])⟩
+      some (do
+        let r ← Lf.createFormatters (Wcp w) 99 (.name "cp")
+        match r with | .obj k => attrV "[]" (.obj k) | v => pure v)
+    | _ => none
   | _, _ => none
 def runX := runWith bodiesX
 end PyLean.TextLibs.Rt

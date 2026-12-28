@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Lib/logging/config.py	54	92	fileConfig	fileConfig(fname, defaults=None, disable_existing_loggers=True, encoding=None)	modelled	lf-file	
 Lib/logging/config.py	95	107	_resolve	_resolve(name)	todo		awaiting re-review: lf-file,rt-logging-resolve-name
 Lib/logging/config.py	109	110	_strip_spaces	_strip_spaces(alist)	modelled	lf-file	
-Lib/logging/config.py	112	138	_create_formatters	_create_formatters(cp)	todo		withdrawn: only opaque steps (config reads and strip/split of names are opaque, the rest is effects); the result for actual arguments is not stated; entries were lf-file
+Lib/logging/config.py	112	138	_create_formatters	_create_formatters(cp)	todo		awaiting re-review: lf-file,rt-logging-create-formatters
 Lib/logging/config.py	141	177	_install_handlers	_install_handlers(cp, formatters)	todo		withdrawn: only opaque steps (config reads and splits are opaque, the rest is effects); the result for actual arguments is not stated; entries were lf-file
 Lib/logging/config.py	179	199	_handle_existing_loggers	_handle_existing_loggers(existing, child_loggers, disable_existing)	modelled	lf-file,lf-law-full,lf-law-enabled,lf-law-enabled-any	
 Lib/logging/config.py	201	285	_install_loggers	_install_loggers(cp, handlers, disable_existing)	todo		withdrawn: only opaque steps (child_loggers found by prefix comparison and index arithmetic over a sorted list); the result for actual arguments is not stated; entries were lf-file

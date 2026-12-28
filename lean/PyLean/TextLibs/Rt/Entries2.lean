@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.TextLibs.Rt.ConfigWrong
 import PyLean.TextLibs.Rt.FlushWrong
+import PyLean.TextLibs.Rt.FormattersWrong
 import PyLean.TextLibs.Rt.LogRecWrong
 import PyLean.TextLibs.Rt.Opt2Wrong
 import PyLean.TextLibs.Rt.Path3Wrong
@@ -122,5 +123,10 @@ def rtEntries2 : List Entry := [
     statement := "Refuted: after self &= other, when all items of the set have died, len(self) is 0. For five items and self &= WeakSet(of the same) it stays 5 for ever: intersection_update puts the references of the generator into data, which have no callback."
     source := "Lib/_weakrefset.py:99-101", status := .refuted, bug := some "textlibs-weakset-iand-dead"
     prop := ``Rt.Wl.AndForgets, thm := some ``Rt.Wl.andForgets_refuted
-    notes := "The model is that of rt-weakset-others-forget. Known upstream: gh-162618, fixed after 3.15.2 by gh-163534." }]
+    notes := "The model is that of rt-weakset-others-forget. Known upstream: gh-162618, fixed after 3.15.2 by gh-163534." },
+  { id := "rt-logging-create-formatters", pyFile := "Lib/logging/config.py", pyFns := ["_create_formatters"]
+    statement := "_create_formatters(cp): the option keys of the section formatters has names with commas between them, whose white space at the ends does not count. The result is a new dict that has for each of the names, and for nothing else, the formatter that is made from the section formatter_<name>: the class of the option class, or logging.Formatter without one or for an empty one, called with the options format and datefmt, None without them, and style, '%' without it, and with defaults=, the evaluated option defaults, if it is there. For empty keys the dict is empty. Without the section formatters, or the option keys, or the section of a name it is a KeyError with that name. If a formatter cannot be made, the exception of the first such name in the list is raised. Nothing that was there changes."
+    source := "Lib/logging/config.py:112-138", status := .proven
+    prop := ``Rt.FormattersReal, thm := some ``Rt.formattersReal_proven
+    notes := "The configuration is any set of sections and any function from section and option to a text, so with DEFAULT and interpolation left to the parser. What a text evaluates to, which object a dotted name is, and what a class gives or raises are parameters, functions of their arguments: the calls are not written down. str.strip is the project's model with the white space of Unicode. The order of the dict is not said. Wrong functions that give another result, each refuted on actual values: cp_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." }]
 end PyLean.TextLibs
