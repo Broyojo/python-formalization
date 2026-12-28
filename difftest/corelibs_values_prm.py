@@ -2,7 +2,10 @@
 
 The model is given what _parseparam, utils.decode_params, get_params and str of a tuple say of the header."""
 
-from email import message, utils
+import base64
+import binascii
+import quopri
+from email import message, policy, utils
 
 from corelibs_values_gen import exc
 from valueslib import mutate, word
@@ -121,7 +124,82 @@ def content_charset(p, d, _):
     return m.get_content_charset(d)
 
 
+def some(rng, most=12):
+    return bytes(rng.choice(rng.choice([b"abc ", bytes(range(256)), b"\r\n a", b"=3D_\n"])) for _ in range(rng.randrange(most)))
+
+
+def uufile(rng):
+    """A file of uuencode, often broken"""
+    nl = rng.choice([b"\n", b"\n", b"\r\n", b"\r"])
+    begin = rng.choice([b"begin 644 a", b"begin 666 a b", b"begin 7", b"begin 0o17 x", b"begin 8 x", b"begin  6 x", b"begin 1_0 x", b"begin \t6 x", b"begin -6 x", b"begin 6\x1c x", b"begin x", b"begin ", b"Begin 6", b"begin"])
+    lines = [rng.choice([b"", b"text", b"begin y"])] * (rng.random() < .3) + [begin]
+    for _ in range(rng.randrange(4)):
+        l = binascii.b2a_uu(some(rng, rng.choice([5, 46])), backtick=rng.random() < .5)[:-1]
+        k = rng.random()
+        lines.append(l if k < .7 else l + rng.choice([b"X", b"  ", b"``", b"\t"]) if k < .8 else l.rstrip() if k < .85 else bytes([rng.randrange(256)]) + l[1:] if k < .9 else l[:rng.randrange(len(l) + 1)] if k < .95 else b"")
+    lines += [rng.choice([b"`", b" ", b""])] * (rng.random() < .3) + [rng.choice([b"end", b"end", b"end", b" end\t", b"END", b"end x", b"\x0cend", b"\x0bend"])] * (rng.random() < .8) + [b"rest"] * (rng.random() < .3)
+    t = nl.join(lines) + nl * (rng.random() < .7)
+    if rng.random() < .1 and t:
+        i = rng.randrange(len(t))
+        t = t[:i] + bytes([rng.choice(b"\n\r a\xff\0e")]) + t[i + 1:]
+    return t
+
+
+CTES = ["quoted-printable", "base64", "x-uuencode", "uuencode", "uue", "x-uue", "7bit", "8bit", "", "binary", "Base64", " BASE64\t", "Quoted-Printable ", "UUENCODE", "base64;", "\u2003uue"]
+
+
+def payload(rng):
+    c = None if rng.random() < .1 else rng.choice(CTES)
+    k = (c or "").strip().lower()
+    if k == "base64" and rng.random() < .9:
+        b = rng.choice([base64.encodebytes, base64.b64encode])(some(rng, 70))
+        if rng.random() < .5 and b:
+            i = rng.randrange(len(b))
+            b = b[:i] + rng.choice([b"", b"=", b"\n", b"\r\n", b"!", b"\xff", b"A", b" "]) + b[i + rng.randrange(2):]
+    elif k == "quoted-printable" and rng.random() < .8:
+        b = quopri.encodestring(some(rng, 90), rng.random() < .5)
+    elif "u" in k and k != "quoted-printable" and rng.random() < .9:
+        b = uufile(rng)
+    else:
+        b = some(rng)
+    j = rng.random()
+    p = b.decode("ascii", "surrogateescape") if j < .75 else b if j < .85 else text(rng) if j < .92 else None if j < .95 else [text(rng) for _ in range(rng.randrange(4))]
+    n = rng.choice([c for c in CODECS[2:] if c.isascii()])  # get_content_charset gives only ASCII
+    said = None
+    if isinstance(p, str):
+        try:
+            said = str(p.encode("ascii", "surrogateescape"), n, "replace")
+        except UnicodeEncodeError:
+            pass
+        except LookupError:
+            pass
+        except UnicodeError:
+            said = True
+    return p, c, n, said, rng.choice([None] * 9 + [0, 1, -1, -2, 5]), rng.random() < .65
+
+
+def text(rng):
+    return word(rng, rng.choice(["ab", "a\xe9", "\udc80\udcffa", "\udcc3\udca9a", "a\ud800", "\udc7f\udc80", "\U0001f600\u20ac"]), 5)
+
+
+def get_payload(p, c, n, _, i, d):
+    seen = []
+
+    class Policy(policy.Compat32):
+        def handle_defect(self, obj, defect):
+            seen.append(type(defect).__name__)
+
+    m = message.Message(Policy())
+    if c is not None:
+        m._headers.append(("Content-Transfer-Encoding", c))
+    m._payload = p
+    m.get_content_charset = lambda failobj=None: n
+    return m.get_payload(i, d), seen
+
+
 FNS = {
+    "_decode_uu": (lambda rng: (uufile(rng),), message._decode_uu),
+    "Message.get_payload": (payload, get_payload),
     "Message.get_content_charset": (charset, content_charset),
     "Message._get_params_preserve": (kept, lambda h, n, d, *_: msg(h)._get_params_preserve(d, n)),
     "Message.set_param": (setter, set_param),

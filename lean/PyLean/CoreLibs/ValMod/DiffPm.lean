@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.ValMod.PmVal
 import PyLean.CoreLibs.ValMod.CgVal
+import PyLean.CoreLibs.ValMod.GpVal
 import PyLean.CoreLibs.ValMod.DiffMg
 
 /-! `valmod.*` cases of the parameters of a header, see difftest/corelibs_values_prm.py: the exception as a tuple or None, and the headers after the call -/
@@ -26,5 +27,9 @@ def pmRun (fn : String) (a : List V) : Option (Except V V) := match fn, a with
   | "Message.del_param", [.lst h, .str k, .str n, .bool q, .lst p1] => outP (delF ⟨fun _ => [], fun _ => [], fun _ => [], fun _ _ => prmsI p1, fun _ => [], refusal⟩ (headsI h) k n q)
   | "Message.set_boundary", [.lst h, .str b, .lst k, .lst reps] => outP (boundF ⟨fun _ => [], fun _ => [], fun _ => prmsI k, fun _ _ => [], repI reps, refusal⟩ (headsI h) b)
   | "Message.get_content_charset", [.lst p, d, o] => some (Cg.cgF p.head? (fun _ _ => match o with | .str t => .text t | .bool true => .fails | _ => .unknown) d)
+  | "_decode_uu", [.byt b] => some (Uu.uuF b)
+  | "Message.get_payload", [p, c, .str n, o, i, .bool d] =>
+    let r := Gp.gpF ⟨p, (match c with | .str t => some t | _ => none), n, fun _ _ => match o with | .str t => .text t | .bool true => .fails | _ => .unknown⟩ (match i with | .int i => some i | _ => none) d
+    some (r.1.map fun v => .tup [v, .lst (r.2.map fun v => match v with | .name n => .str (((n.toList.map Char.toNat).drop 7).reverse.drop 2).reverse | v => v)])
   | _, _ => none
 end PyLean.CoreLibs.ValMod.Pm

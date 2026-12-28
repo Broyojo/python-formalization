@@ -269,6 +269,69 @@ theorem law_two (b : T) (pre : List T) (l : T) (rest : List T) (hs : splitB b = 
   rw [uuF_at b pre l rest hs h hl, h2]
   cases r <;> rfl
 
+theorem go2_err : ∀ (rest : List T) (a : List V) (e : V), (goE step2 id (rest.map .byt) a).1 = .error e → ∃ c l, e = .exc c l ∧ (c = "ValueError" ∨ c = "binascii.Error")
+  | [], a, e, h => by cases h
+  | l :: r, a, e, h => by
+    rw [List.map_cons, goE] at h
+    unfold step2 at h; dsimp only at h
+    split at h
+    · rename_i h1; split at h1
+      · cases h1
+      · split at h1
+        · cases h1
+        · cases hd : lineR l with
+          | error e => rw [hd] at h1; cases h1
+          | ok d => rw [hd] at h1; injection h1 with h1; injection h1 with h1; subst h1; exact go2_err r _ e h
+    · cases h
+    · rename_i h1; injection h with h; subst h; split at h1
+      · injection h1 with h1; exact ⟨_, _, h1.symm, .inl rfl⟩
+      · split at h1
+        · cases h1
+        · have ha : ∀ (l : T) e, a2b l = .error e → ∃ c l, e = .exc c l ∧ (c = "ValueError" ∨ c = "binascii.Error") := by
+            intro l e h; unfold a2b at h; split at h <;> cases h; exact ⟨_, _, rfl, .inr rfl⟩
+          have hl : ∀ e, lineR l = .error e → ∃ c l, e = .exc c l ∧ (c = "ValueError" ∨ c = "binascii.Error") := by
+            intro e he; unfold lineR at he
+            cases hx : a2b l with
+            | ok d => rw [hx] at he; cases he
+            | error e' =>
+              rw [hx] at he
+              cases l with
+              | nil => injection he with he; subst he; exact ha _ _ hx
+              | cons c l => exact ha _ _ he
+          cases hd : lineR l with
+          | ok d => rw [hd] at h1; cases h1
+          | error e' => rw [hd] at h1; injection h1 with h1; subst h1; exact hl _ hd
+/-- All its exceptions are ValueErrors: binascii.Error is one. -/
+theorem uuF_err (b : T) (e : V) (h : uuF b = .error e) : ∃ c l, e = .exc c l ∧ (c = "ValueError" ∨ c = "binascii.Error") := by
+  rw [uuF_run] at h
+  have hb : ∀ s : It, (∀ x ∈ s, x ∈ (splitB b).map V.byt) → ∃ r : List T, s = r.map .byt := by
+    intro s; induction s with
+    | nil => intro _; exact ⟨[], rfl⟩
+    | cons x s ih =>
+      intro hs
+      obtain ⟨r, rfl⟩ := ih fun y hy => hs y (by simp [hy])
+      obtain ⟨t, _, rfl⟩ := List.mem_map.1 (hs x (by simp))
+      exact ⟨t :: r, rfl⟩
+  have h2 := go_rest step1 (fun _ => false) ((splitB b).map .byt) ()
+  have h1 : ∀ (ls : List T), (goE step1 (fun _ => false) (ls.map .byt) ()).1 ≠ .error e := by
+    intro ls; induction ls with
+    | nil => intro h; cases h
+    | cons l ls ih => rw [List.map_cons, goE]; unfold step1; dsimp only; cases beginB l with
+      | true => intro h; cases h
+      | false => exact ih
+  have h3 := h1 (splitB b)
+  rcases hg : goE step1 (fun _ => false) ((splitB b).map .byt) () with ⟨e' | y, r⟩
+  · rw [hg] at h h3; injection h with h; exact absurd (by rw [h]) h3
+  · rw [hg] at h h2
+    cases y with
+    | false => injection h with h; exact ⟨_, _, h.symm, .inl rfl⟩
+    | true =>
+      obtain ⟨r', rfl⟩ := hb r h2.2
+      dsimp only at h
+      cases hq : (goE step2 id (r'.map .byt) []).1 with
+      | ok l => rw [hq] at h; cases h
+      | error e'' => rw [hq] at h; injection h with h; subst h; exact go2_err r' [] _ hq
+
 /-! ### A file of uuencode -/
 
 theorem split_line (l nl r : T) (hl : Plain l) (hn : nl = [10] ∨ nl = [13, 10]) : splitB (l ++ nl ++ r) = l :: splitB r := by

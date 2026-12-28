@@ -5,6 +5,7 @@ import PyLean.CoreLibs.ValMod.QeVal
 import PyLean.CoreLibs.ValMod.GnMulti
 import PyLean.CoreLibs.ValMod.PmWrong
 import PyLean.CoreLibs.ValMod.CgVal
+import PyLean.CoreLibs.ValMod.GpVal
 
 /-! Registry entries of the statements about actual messages, headers and charsets of the package email -/
 
@@ -97,5 +98,19 @@ def entries : List Entry := [
     statement := "set_boundary keeps a parameter that has an RFC 2231 value: the new header has it as name*=."
     source := "Lib/email/message.py:912-918; RFC 2231 section 4"
     status := .refuted, prop := ``Pm.BoundaryKeeps, thm := some ``Pm.boundaryKeeps_refuted, bug := some "corelibs-email-boundary-rfc2231"
-    notes := "The value is a tuple here, and %s writes it as Python does: name=('utf-8', '', '\"x\"')." } ]
+    notes := "The value is a tuple here, and %s writes it as Python does: name=('utf-8', '', '\"x\"')." },
+  { id := "values-message-decode-uu"
+    pyFile := "Lib/email/message.py"
+    pyFns := ["_decode_uu"]
+    statement := "For all bytes. A line `begin` has `begin `, an octal number as int(mode, 8) reads it, and nothing or a blank and any text after it. Without such a line: ValueError with its text. Else the result is that of the lines after the first of them: the bytes of the lines put together, up to the first line that is `end` without white space at its ends, or to the last line if there is no `end`; an empty line before that is ValueError `Truncated input`. A line stands for what a2b_uu gives for it, or, if that fails, for what it gives for its first bytes, as many as its length byte asks for; if that fails too, its binascii.Error is raised. For a file of uuencode the result is the data: any lines that are no `begin`, `begin`, octal digits and a name, the lines of b2a_uu for parts of at most 45 bytes with blanks or backticks for zero, `end`, and anything after it, with \\n or \\r\\n for the line ends."
+    source := "Lib/email/message.py:110-138"
+    status := .proven, prop := ``Uu.UuLaw, thm := some ``Uu.uuLaw_proven
+    notes := "splitlines is that of StrSearch, a2b_uu and b2a_uu are the bodies of TextLibs/BinasciiRest.lean. The texts of the ValueError of int are not in the statement, as it is caught. Tested against CPython 3.15.2 on whole and broken files (difftest/corelibs_values.py --area params). Four wrong functions are refuted. Lean: ValMod/UuVal.lean." },
+  { id := "values-message-get-payload"
+    pyFile := "Lib/email/message.py"
+    pyFns := ["Message.get_payload"]
+    statement := "For a list: None if decode is true; else the list, or its item i as for a list, with IndexError outside it. An index for a payload that is no list: TypeError `Expected list, got ` and the type. Not decoded: None, bytes, and a text without surrogates, or with one that stands for no byte, are given as they are; a text that stands for bytes that are not all ASCII gives the text that the charset of the message encodes to these bytes; for ASCII or a charset that Python does not know, U+FFFD for each byte from 80. Decoded, by the header Content-Transfer-Encoding without white space at its ends and in lower case, where a text is taken as the bytes that it stands for, or those of raw-unicode-escape if it stands for none: quoted-printable gives the data back from what quopri.encodestring writes for it; base64 gives the data back from its base64 text cut into lines in any way, and reports no defect; the four names of uuencode give the result of _decode_uu, or the bytes as they are if that raises; any other encoding, or none, gives the bytes as they are. A message without a payload gives None, but AttributeError with base64 or uuencode, and TypeError with quoted-printable."
+    source := "Lib/email/message.py:249-341; Lib/email/_encoded_words.py:100-136"
+    status := .proven, prop := ``Gp.GetLaw, thm := some ``Gp.getLaw_proven
+    notes := "Assumed: the header is absent or a text (an object with an attribute cte, as EmailMessage has, is not described), i is None or an int, decode True or False. get_content_charset gives any text; a codec that is not ASCII, UTF-8 or Latin-1 is any function. For broken base64 and quoted-printable, and for bytes that UTF-8 does not decode, the result is in the model and the test, not in the statement; the data of quoted-printable have no \\r\\n, see values-encoders-qencode. decode_b is the body of EmailRest, _decode_uu that of values-message-decode-uu. Tested against CPython 3.15.2 with a policy that keeps the defects (difftest/corelibs_values.py --area params). Five wrong functions are refuted. Lean: ValMod/GpVal.lean." } ]
 end PyLean.CoreLibs.ValMod.Mg
