@@ -61,8 +61,8 @@ theorem f8_law : F8Law f8 := fun x => ⟨fix3 x, fix3_law x, rfl⟩
 
 /-! ### eval_print_amount -/
 
-/-- `y` is the double nearest to `q`. -/
-def Rounds (q : Rat) (y : F64) : Prop := y.isFinite = true ∧ ∀ z : F64, z.isFinite = true → Rat.abs (q - y.toRat) ≤ Rat.abs (q - z.toRat)
+/-- `y` is the double nearest to `q`; of two that are as near the one that IEEE 754 takes, the even one. -/
+def Rounds (q : Rat) (y : F64) : Prop := y.isFinite = true ∧ (∀ z : F64, z.isFinite = true → Rat.abs (q - y.toRat) ≤ Rat.abs (q - z.toRat)) ∧ y.toRat = (ofRat q).toRat
 /-- `k` of `n` for a fraction `x`: the integer part of the doubles nearest to `n * x` and then to that plus a half -/
 def ShareLaw (f : Nat → F64 → Int) : Prop := ∀ (n : Nat) (x : F64), n < 2 ^ 53 → F64.le (F64.zero false) x = true → F64.lt x F64.one = true →
   ∃ p y, Rounds (n * x.toRat) p ∧ Rounds (p.toRat + 1 / 2) y ∧ 0 ≤ f n x ∧ (f n x : Rat) ≤ y.toRat ∧ y.toRat < f n x + 1
@@ -83,12 +83,12 @@ theorem frac_finite {x : F64} (h0 : F64.le (F64.zero false) x = true) (h1 : F64.
   exact ⟨hf, by simpa using h0, by simpa using h1⟩
 theorem rounds_ofRat {q : Rat} (h0 : 0 ≤ q) (h : q < overflowLimit) : Rounds q (ofRat q) ∧ 0 ≤ (ofRat q).toRat := by
   have hf := (ofRat_isFinite q).2 (by rw [abs_of_nonneg h0]; exact h)
-  refine ⟨⟨hf, fun z hz => ofRat_nearest q hf hz⟩, ?_⟩
+  refine ⟨⟨hf, fun z hz => ofRat_nearest q hf hz, rfl⟩, ?_⟩
   rw [toRat_of_finite hf, DStr.sign_ofRat h0]; exact grid_nonneg _ _
 theorem big : ((2 ^ 54 : Nat) : Rat) < overflowLimit := by decide +kernel
 theorem rounds_le {q : Rat} {y : F64} (h : Rounds q y) {n : Nat} (hn : n < 2 ^ 53) (hq : 0 ≤ q) (h1 : q ≤ n) : y.toRat ≤ 2 * n := by
   obtain ⟨hf, hv⟩ := ofInt_hasVal (n := (n : Int)) (by simpa using hn)
-  have := h.2 _ hf
+  have := h.2.1 _ hf
   rw [hv, Rat.intCast_natCast] at this
   simp only [abs_eq_ite] at this
   split at this <;> split at this <;> grind
@@ -109,14 +109,14 @@ theorem share_law : ShareLaw share := by
     rw [mul_of_finite hnf hf, hnv]
     split
     · rename_i h; rw [h]
-      exact ⟨⟨zero_isFinite _, fun z hz => by rw [zero_toRat, Rat.sub_self, abs_of_nonneg (by decide)]; exact abs_nonneg _⟩, by rw [zero_toRat]; decide⟩
+      exact ⟨⟨zero_isFinite _, fun z hz => by rw [zero_toRat, Rat.sub_self, abs_of_nonneg (by decide)]; exact abs_nonneg _, by rw [zero_toRat, ofRat_zero, zero_toRat]⟩, by rw [zero_toRat]; decide⟩
     · exact rounds_ofRat hq0 (by grind)
   generalize hP : F64.mul (F64.ofInt n) x = p at hp
   obtain ⟨hp, hp0⟩ := hp
   have hh : (ofRat (1 / 2)).isFinite = true ∧ (ofRat (1 / 2)).toRat = 1 / 2 := by decide +kernel
   -- a double nearest to something up to n is at most n
   have hpn : p.toRat ≤ n := by
-    have := hp.2 _ hnf
+    have := hp.2.1 _ hnf
     rw [hnv] at this
     simp only [abs_eq_ite] at this
     split at this <;> split at this <;> grind
@@ -139,7 +139,7 @@ inductive Kept (W : Outside) (l : List Func) : Sel → List Func → Prop
   | part (x p y) (k : Nat) : F64.le (F64.zero false) x = true → F64.lt x F64.one = true → Rounds (l.length * x.toRat) p → Rounds (p.toRat + 1 / 2) y → (k : Rat) ≤ y.toRat → y.toRat < k + 1 → Kept W l (.float x) (l.take k)
   | all (x) : ¬(F64.le (F64.zero false) x = true ∧ F64.lt x F64.one = true) → Kept W l (.float x) l
   /-- an int, or a bool, from 0 to below the length -/
-  | first (b) (k : Nat) : k < l.length → Kept W l (.int b (k : Nat)) (l.take k)
+  | first (b) (n : Int) (k : Nat) : n = k → k < l.length → Kept W l (.int b n) (l.take k)
   | allInt (b) (n : Int) : (n < 0 ∨ (l.length : Int) ≤ n) → Kept W l (.int b n) l
   | other (i) : Kept W l (.other i) l
 def reducedText (W : Outside) (n k : Nat) (s : Sel) : Txt := tx "   List reduced from " ++ digits n ++ tx " to " ++ digits k ++ tx " due to restriction <" ++ W.repr s ++ tx ">\n"
@@ -176,7 +176,7 @@ theorem amount_law : AmountLaw evalPrintAmount := by
     split
     · rename_i hc
       obtain ⟨k, rfl⟩ := Int.eq_ofNat_of_zero_le hc.1
-      exact fin _ (by simp) (.first b k (by simpa using hc.2))
+      exact fin _ (by simp) (.first b _ k rfl (by simpa using hc.2))
     · exact fin _ (by simp) (.allInt b n (by omega))
   | other i => exact fin _ (by simp) (.other i)
 theorem reduce_le {W s l k add} (h : Reduce W s l k add) : k.length ≤ l.length := by
