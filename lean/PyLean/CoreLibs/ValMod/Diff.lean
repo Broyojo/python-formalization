@@ -9,6 +9,8 @@ import PyLean.CoreLibs.ValMod.Web2
 import PyLean.CoreLibs.ValMod.HttpList
 import PyLean.CoreLibs.ValMod.More
 import PyLean.CoreLibs.ValMod.Robots7
+import PyLean.CoreLibs.ValMod.Words3
+import PyLean.CoreLibs.ValMod.CkSave
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -233,8 +235,35 @@ def robotRun : FnsS := fun c fn a => match fn, a with
       let g ← liftE (do return .dct (← readAll l).2.1)
       rpCanFetch (Web.Wcf c.nf c.ip 1000) (.obj "RobotFileParser" [("groups", g), ("last_checked", tm), ("disallow_all", no), ("allow_all", al)], u, t))
   | _, _ => none
+/-- `repr` of the values of a cookie as the test says it: pairs of a value and its text -/
+def reprIn (tab : List V) (v : V) : T := match tab.find? fun q => match q with | .tup [w, _] => (vOut w).compress == (vOut v).compress | _ => false with | some (.tup [_, .str t]) => t | _ => []
+def member (l : V) (t : T) : Bool := match l with | .lst l => l.any (fun v => match v with | .str u => u == t | _ => false) | _ => false
+/-- What the policy of the test says: yes to the domains and the paths in two lists, and to the cookies whose value is not the text `no` -/
+def verdict (d p : V) : Ja.Verdict := ⟨member d, member p, fun c => match c with | .obj _ l => (match look "value" l with | some (.str t) => t != cs "no" | _ => true) | _ => false⟩
+/-- The jar with the policy that `Verdict` stands for -/
+def polJar : V → V | .obj c l => .obj c [("_cookies", (look "_cookies" l).getD .none), ("_policy", .name "policy")] | v => v
+def ckRepr (tab : List V) (v : V) : Except V V := (cookieRepr (Ja.Wcr (reprIn tab)) 1000 v ⟨[], []⟩).1
+def jarRun : FnsS := fun _ fn a => match fn, a with
+  | "split_header_words", [v] => some (liftE (match splitHeaderWords Wo.Wsh 1000 v ⟨[], none, none⟩ with | (.ok (.name "result"), s) => .ok (match s.out with | some l => .lst l | none => .none) | (.ok _, _) => .ok (.name "?") | (.error e, _) => .error e))
+  | "join_header_words", [v] => some (liftE (joinHeaderWords Wo.Wjo 1000 v ⟨[], [], none, none⟩).1)
+  | "parse_ns_headers", [.int cy, v] => some (liftE (match parseNsHeaders (Wo.Wns fun t => (http2time (Wpt cy) (.str t) ()).1) 1000 v ⟨[], [], none, none⟩ with | (.ok (.name "result"), s) => .ok (match s.out with | some l => .lst l | none => .none) | (.ok _, _) => .ok (.name "?") | (.error e, _) => .error e))
+  | "deepvalues", [v] => some (liftE (Ja.deepV 1000 100 v))
+  | "CookieJar.__iter__", [j] => some (liftE (Ja.jarItems 1000 100 j))
+  | "CookieJar.__len__", [j] => some (liftE (jarLen (Ja.Wjs 1000 100 .ok .ok) 1000 j ⟨[], []⟩).1)
+  | "CookieJar.__repr__", [j, .lst tab] => some (liftE (jarRepr (Ja.Wjs 1000 100 (ckRepr tab) .ok) 1000 j ⟨[], []⟩).1)
+  | "CookieJar.__str__", [j] => some (liftE (jarStr (Ja.Wjs 1000 100 .ok fun c => (cookieStr Web.Wck c ⟨[], []⟩).1) 1000 j ⟨[], []⟩).1)
+  | "Cookie.__repr__", [c, .lst tab] => some (liftE (ckRepr tab c))
+  | "CookieJar._cookies_for_domain", [j, d, p, t] => some (liftE (Ja.forDomain 1000 (verdict d p) (polJar j) t))
+  | "CookieJar._cookies_for_request", [j, d, p] => some (liftE (Ja.forRequest 1000 (verdict d p) (polJar j)))
+  | "CookieJar._cookie_attrs", [l] => some (liftE (match jarCookieAttrs Ja.Wca 1000 (Ja.selfC, l) ⟨[], []⟩ with | (.ok (.name "attrs"), s) => .ok (.lst s.out) | (.ok v, _) => .ok v | (.error e, _) => .error e))
+  | "lwp_cookie_str", [c] => some (liftE (lwpCookieStr (Ja.Wlw 1000) 1000 c ⟨[], []⟩).1)
+  | "LWPCookieJar.as_lwp_str", [j, d, e, .int now] => some (liftE (lwpAsStr (Ja.Was 1000 100 now) 1000 (j, some d, some e) ⟨[], []⟩).1)
+  | "MozillaCookieJar.save", [j, f, d, e, .int now] => some (liftE (match mozSave (Ja.Wmz 1000 100 now) 1000 (j, some f, some d, some e) ⟨[], none, false⟩ with
+      | (.ok v, s) => .ok (.tup [v, match s.file with | some (f, t) => .tup [.str f, .str t] | none => .none, .bool s.shut])
+      | (.error e, _) => .error e))
+  | _, _ => none
 def runs : List Fns := [hostRun, dateRun, markRun]
-def runsS : List FnsS := [polRun, smallRun, mailRun, webRun, robotRun]
+def runsS : List FnsS := [polRun, smallRun, mailRun, webRun, robotRun, jarRun]
 def handler : Handler := fun fn j => some do
   let a ← (← (← field j "a").getArr?).toList.mapM vIn
   let c ← ctxIn j
