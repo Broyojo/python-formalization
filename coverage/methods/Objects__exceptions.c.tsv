@@ -121,7 +121,7 @@ Objects/exceptions.c	3383	3431	_PyUnicodeError_GetParams	_PyUnicodeError_GetPara
 Objects/exceptions.c	3438	3442	PyUnicodeEncodeError_GetEncoding	PyUnicodeEncodeError_GetEncoding(PyObject *self)	modelled	typeobj-exc-unicode-getters	
 Objects/exceptions.c	3446	3450	PyUnicodeDecodeError_GetEncoding	PyUnicodeDecodeError_GetEncoding(PyObject *self)	modelled	typeobj-exc-unicode-getters	
 Objects/exceptions.c	3456	3460	PyUnicodeEncodeError_GetObject	PyUnicodeEncodeError_GetObject(PyObject *self)	modelled	typeobj-exc-unicode-getters	
-Objects/exceptions.c	3464	3468	PyUnicodeDecodeError_GetObject	PyUnicodeDecodeError_GetObject(PyObject *self)	modelled	typeobj-exc-unicode-getters	
+Objects/exceptions.c	3464	3468	PyUnicodeDecodeError_GetObject	PyUnicodeDecodeError_GetObject(PyObject *self)	modelled	typeobj-exc-unicode-getters,typeobj-exc-unicode-capi-attrs	
 Objects/exceptions.c	3472	3476	PyUnicodeTranslateError_GetObject	PyUnicodeTranslateError_GetObject(PyObject *self)	modelled	typeobj-exc-unicode-getters	
 Objects/exceptions.c	3488	3494	unicode_error_get_start_impl	unicode_error_get_start_impl(PyObject *self, Py_ssize_t *start, int as_bytes)	modelled	typeobj-exc-unicode-getters	
 Objects/exceptions.c	3498	3502	PyUnicodeEncodeError_GetStart	PyUnicodeEncodeError_GetStart(PyObject *self, Py_ssize_t *start)	modelled	typeobj-exc-unicode-getters	

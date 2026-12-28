@@ -1,0 +1,160 @@
+Grammar/python.gram	249	rule:dotted_as_names	FAIL	opaque	callRule 30 is stated equal to the result of helper rule 300 (_gather_23) and no GatherSep statement exists for 300, so a rule with ';' as separator, or one that reads a single dotted_as_name, passes; needs GatherSep 300 _ _ as maybe_sequence_pattern has
+Grammar/python.gram	410	rule:for_stmt	FAIL	partial	success and a failure of star_expressions after 'in' are stated; no clause says what happens when 'in', ':' or the block is missing in the first pass, so a rule with an optional ':' (accepts `for x in y NEWLINE block`) passes; needs NULL with the mark back for each missing part
+Grammar/python.gram	604	rule:maybe_sequence_pattern	PASS	-	gather fixed by GatherSep 322 321 91, optional ',' and the NULL case stated
+Lib/_pydecimal.py	1014	Decimal.as_tuple	PASS	-	exact triple for finite, infinity and NaN, and the round trip through the constructor
+Lib/_pydecimal.py	1945	Decimal.__floor__	PASS	-	equal to the exact rounded integer below the digit limit for every mode, ValueError above, both special errors; that __floor__ uses mode floor is only a citation
+Lib/_pydecimal.py	3196	Decimal.is_nan	PASS	-	is_nan is the union of quiet and signaling and disjoint from finite and infinite; returning only 'n' fails
+Lib/_pydecimal.py	4441	Context.divide	PASS	-	equals Decimal truediv under the context on converted operands, with the error order
+Lib/_pydecimal.py	4706	Context.is_subnormal	PASS	-	equals Decimal.is_subnormal under the context on the converted operand; conversion error stated
+Lib/_pydecimal.py	4965	Context.min	PASS	-	equals Decimal.min under the context on converted operands; conversion errors in order
+Lib/calendar.py	47	__getattr__	PASS	-	both names, the warning call, its exception and the AttributeError text are exact
+Lib/calendar.py	834	setfirstweekday	PASS	-	0..6 stored, every other int the exact error with the calendar unchanged
+Lib/calendar.py	879	main	FAIL	defaults	the statement starts from arbitrary parsed Options, so a main with --width default 3 or --type default html passes and main([]) is not fixed; needs the option table of :880-941 with its defaults and choices
+Lib/email/_header_value_parser.py	944	Terminal.contains_token_type	PASS	-	true exactly if a token of the tree, itself included, has one of the types
+Lib/html/parser.py	546	HTMLParser.handle_startendtag	PASS	-	handle_starttag then handle_endtag with the same tag; an exception of the first ends it
+Lib/ipaddress.py	1383	IPv4Address.is_loopback	PASS	-	exact range for every 32-bit address
+Lib/ipaddress.py	1461	IPv4Interface.ip	PASS	-	exact address without scope id and its text
+Lib/ipaddress.py	1980	IPv6Address._ipv4_mapped_ipv6_to_str	PASS	-	exact text for mapped addresses, AddressValueError for all others
+Lib/ipaddress.py	2425	__getattr__	PASS	-	both branches exact with the outcome of the warning
+Lib/mimetypes.py	258	MimeTypes.readfp	PASS	-	line rule, comment cut, dot, strict and order fixed with four wrong functions refuted; str.split is a stated parameter
+Lib/ntpath.py	320	_isreservedname	PASS	-	all three branches given by an independent description of the name parts and the device list
+Lib/numbers.py	140	Complex.__rtruediv__	PASS	-	constant body: NotImplementedError for all arguments, no state change
+Lib/numbers.py	74	Complex.__bool__	PASS	-	the outcomes of __ne__, __eq__, truth and identity are fixed for all worlds
+Lib/pickle.py	1018	_Pickler.save_list	PASS	-	the writes, memoize and the call _batch_appends(obj, obj) in order with failures, and pinned runs
+Lib/pickletools.py	815	read_floatnl	PASS	-	line without newline given to the exact bytes-to-float model, no-newline error and witnesses
+Lib/plistlib.py	284	_PlistParser.end_integer	PASS	-	text with data reset goes to int base 16 or 10 by prefix, exception or add_object; int is the builtin
+Lib/posixpath.py	177	dirname	PASS	-	head shape fixes the result for str and bytes; error of fspath passes
+Lib/random.py	180	Random.setstate	PASS	-	round trip, version 2 reduction, other versions and lengths, core kept on failure; a version 3 state that is a list is not covered
+Lib/tomllib/_parser.py	89	TOMLDecodeError.__init__	PASS	-	line, column and text for positions within the document; legacy path exact; other positions only do not raise
+Lib/typing.py	1716	_UnionGenericAliasMeta.__instancecheck__	PASS	-	warning first with its exact arguments, then isinstance with Union; exception passes
+Lib/typing.py	2040	_ProtocolMeta.__subclasscheck__	PASS	-	every branch, order and text fixed as a relation with one outcome
+Lib/typing.py	2253	_AnnotatedAlias.__getattr__	PASS	-	the two names give Annotated, all else is the fixed base __getattr__
+Lib/typing.py	2694	_overload_dummy	PASS	-	constant body: exact NotImplementedError text for all arguments
+Lib/typing.py	3438	NotRequired	PASS	-	_type_check with the exact message and options, then the alias of the form
+Lib/typing.py	3572	IO.close	PASS	-	constant body: None for all arguments, no change
+Lib/typing.py	3637	IO.__enter__	PASS	-	constant body: None for all arguments, no change
+Lib/typing.py	3840	is_protocol	PASS	-	all four outcomes given, with the value of _is_protocol returned as it is
+Lib/urllib/parse.py	120	_coerce_args	PASS	-	mixing error, kind of the first true or non-None argument, decoding and its error stated for every list
+Lib/xml/etree/ElementPath.py	112	_prepare_tag	PASS	-	selector equals an independent prefix/suffix description for each wildcard tag, RuntimeError otherwise
+Lib/zoneinfo/__init__.py	26	__getattr__	PASS	-	exact for every name object, with exceptions of == and repr
+Modules/_bisectmodule.c	351	_bisect_bisect_left_impl	PASS	-	unique splitting position for sorted input, and agreement with the Python twin call by call
+Modules/_collectionsmodule.c	1546	deque_dealloc	PASS	-	order of weakref callbacks, item drops and type release exact with witnesses
+Modules/_csv.c	925	Reader_iternext_lock_held	FAIL	partial	the round trip gives one str with the whole record and every other entry starts at one step, so a reader that returns after one line (no `while state != START_RECORD`) passes; needs a statement for a quoted field that spans two items of the iterator
+Modules/_datetimemodule.c	1191	new_date_subclass_ex	PASS	-	exact result for date, datetime and subclass, equal to the Python call
+Modules/_datetimemodule.c	2477	delta_negative	PASS	-	equal to the Python twin in value and exception class for every valid timedelta
+Modules/_datetimemodule.c	2992	delta_str	PASS	-	same text as the independently mirrored Python __str__ for every timedelta
+Modules/_datetimemodule.c	3369	datetime_date_fromtimestamp_impl	PASS	-	floor to time_t, localtime, then the class call; None and errors stated
+Modules/_datetimemodule.c	4363	timezone_new_impl	PASS	-	twin agreement and exact results for exact timedeltas; the subclass case is on record as refuted
+Modules/_datetimemodule.c	4479	timezone_tzname	PASS	-	argument check and the name for every timezone, equal in both twins
+Modules/_datetimemodule.c	4852	time_repr	PASS	-	same text as the Python twin with tzinfo, fold and failing repr
+Modules/_datetimemodule.c	5171	datetime_time_replace_impl	FAIL	ids	the entry gives the base class as the opaque tmReplaceC: a version that skips check_time_args passes; the field checks are proven in the twin statement TimeReplaceInt, whose entry the row does not name
+Modules/_datetimemodule.c	587	iso_week1_monday	FAIL	roundtrip	only fromisocalendar(isocalendar(d)) = d: with every week-1 start one day earlier (Sunday) the round trip still holds and isocalendar(2024-01-01) has weekday 2; needs: the Monday of the week that has January 4
+Modules/_datetimemodule.c	5970	_find_isoformat_datetime_separator	PASS	-	equal to the Python twin on every ASCII string of 7 or more characters
+Modules/_decimal/_decimal.c	1230	context_setstatus_dict	PASS	-	exact word replacement for SignalDict and dict, errors, NULL pointer, nothing else changed
+Modules/_decimal/_decimal.c	2765	sequence_as_tuple	PASS	-	through dectuple_as_str: tuple or list gives its items, anything else the given error
+Modules/_decimal/_decimal.c	5808	_decimal_Decimal___floor___impl	PASS	-	greatest int <= d stated by inequalities, both errors, context unchanged
+Modules/_decimal/_decimal.c	7091	_decimal_Context_copy_negate_impl	PASS	-	converted operand with flipped sign, conversion error, no flag
+Modules/_io/bufferedio.c	513	_io__Buffered_simple_flush_impl	PASS	-	uninitialized error, else one raw.flush() whose answer or exception is returned as it is
+Modules/_io/stringio.c	461	_io_StringIO_truncate_impl	PASS	-	agrees with an independent list model for any argument, with the re-entrant cases
+Modules/_json.c	162	ascii_escape_size	PASS	-	equal to the length of the escaped text; overflow stated through the callers
+Modules/_json.c	665	py_scanstring_impl	PASS	-	equal to the Python twin for 0 <= end <= len(s) up to two stated text differences; the out-of-range twin difference is on record as refuted
+Modules/_pickle.c	5629	load_binintx	PASS	-	through the three BININT handlers: same pushed int as the Python twin, 1 and 2 bytes unsigned, 4 signed
+Modules/_pickle.c	6405	load_stack_global	PASS	-	pop order, str check and lookup equal to the Python twin; find_class limited to five globals, which the notes say
+Modules/_sre/sre.c	184	sre_category	PASS	-	explicit character sets for all 18 codes, complements, unknown codes, every locale
+Modules/_sre/sre.c	1843	_validate_charset	PASS	-	accepts exactly the code of the grammar, sets included; every other code is the RuntimeError
+Modules/_struct.c	1404	lp_ulonglong	PASS	-	exact bytes in range, exact error outside, exceptions of __index__
+Modules/_struct.c	649	np_long	PASS	-	exact bytes in range, exact error outside, exceptions of __index__
+Modules/_struct.c	723	np_ulonglong	PASS	-	exact bytes in range, exact error outside, exceptions of __index__
+Modules/arraymodule.c	1024	array_item	PASS	-	item at 0 <= i < len, IndexError with the exact text otherwise
+Modules/arraymodule.c	1083	array_array___copy___impl	PASS	-	new array.array with the same items and typecode
+Modules/arraymodule.c	1255	array_do_extend	FAIL	ids	both entries speak of array arguments only: an array_do_extend that raises TypeError for a list, not sending it to array_iter_extend, passes; ArrayIterExtendExact has it but the row does not name that entry
+Modules/arraymodule.c	140	array_resize	FAIL	ids	layout, length and BufferError only: growing to the exact size, not newsize + (newsize >> 4) + 3 or 7, passes; sequences-array-sizeof-exact has it but the row does not name it
+Modules/arraymodule.c	2085	array_array___sizeof___impl	PASS	-	exact size for every array
+Modules/arraymodule.c	2658	array_get_itemsize	PASS	-	one field, exact value
+Modules/arraymodule.c	398	HH_setitem	PASS	-	exact store in range, OverflowError outside, __index__ errors and the re-check of the bounds
+Modules/binascii.c	357	base32_decode_fast	FAIL	ids	the round trip decodes encoder output only: a fast path that goes on at a character outside the alphabet passes; textlibs-binascii-base32-exact fixes it for all input (fast32 is part of a2bB32) but the row does not name it
+Modules/cmathmodule.c	980	math_error	PASS	-	errno and value cases fixed
+Modules/itertoolsmodule.c	1967	chain_next_lock_held	PASS	-	equal to the generator of the documentation for any inputs, raising ones too
+Modules/itertoolsmodule.c	347	pairwise_next	PASS	-	pairs, order of calls and failures fixed
+Modules/mathintegermodule.c	973	perm_comb	PASS	-	exact values for comb and perm
+Modules/mathmodule.c	2499	math_isnormal_impl	PASS	-	exact on every double
+Objects/abstract.c	592	PyBuffer_SizeFromFormat	PASS	-	every outcome
+Objects/abstract.c	999	binop_type_error	PASS	-	exact text, names cut at 100
+Objects/bytearrayobject.c	218	PyByteArray_AsString	FAIL	absent	bytesobj-bytearray-resize-wf speaks of baResize only: any PyByteArray_AsString meets it; needs: the pointer is ob_start, its first size bytes are the data and a NUL follows
+Objects/bytearrayobject.c	741	bytearray_setitem_lock_held	FAIL	opaque	the proposition gives baSetItemE as the pure baSetItemRaw after the callback and no proven statement gives an index outside range: storing nothing and returning success for i >= len, or for i < 0, passes; needs: IndexError('bytearray index out of range') outside [0, len), and the item removed for NULL
+Objects/bytesobject.c	2259	bytes_translate_impl	PASS	-	exact for tables, delete and None
+Objects/bytesobject.c	3475	_PyBytes_Resize	PASS	-	NULL with the error on failure, the resized object otherwise; sizes and refusals fixed
+Objects/bytesobject.c	3627	bytes_iter	PASS	-	iteration, hint, setstate and exhaustion fixed
+Objects/bytesobject.c	3838	PyBytesWriter_Create	FAIL	ids	success is only a hypothesis in both entries: a Create that always raises MemoryError for size >= 0 passes; the writer-finish statement gives success below 2^47 but the row does not name it
+Objects/dictobject.c	2054	insert_to_emptydict	PASS	-	whole table fixed: size, kind, usable, entry, used
+Objects/dictobject.c	2773	_PyDict_SetItem_Take2_KnownHash	PASS	-	no hash call, both branches, and the list result
+Objects/dictobject.c	3132	PyDict_Clear	PASS	-	empty and well formed after, non-dicts left alone
+Objects/dictobject.c	3734	dict_repr	PASS	-	exact text, order of calls and failures
+Objects/dictobject.c	5259	PyDict_ContainsString	PASS	-	decoding failure first, then membership in the list of items
+Objects/dictobject.c	6761	dictitems_xor_lock_held	PASS	-	every step and failure in order, operands of the comparison fixed
+Objects/dictobject.c	7335	_PyObject_MaterializeManagedDict	PASS	-	attached, valid and invalid inline values and failed allocation fixed
+Objects/dictobject.c	8225	PyDict_ClearWatcher	PASS	-	exact table and error for every id
+Objects/exceptions.c	3330	unicode_error_adjust_len	PASS	-	exact on all integers
+Objects/exceptions.c	3464	PyUnicodeDecodeError_GetObject	FAIL	ids	the entry assumes a UnicodeError: a getter without check_unicode_error_type passes; UnicodeCapiAttributes has the refusal but the row does not name its entry
+Objects/floatobject.c	39	PyFloat_GetMin	PASS	-	2^-1022, smallest normal
+Objects/iterobject.c	441	anextawaitable_send	PASS	-	reference is written apart; tuple case and errors fixed
+Objects/listobject.c	1143	list_inplace_repeat	PASS	-	contents, no-change cases, limits and MemoryError
+Objects/listobject.c	1445	list_extend_dictitems	PASS	-	pairs in order, partial list when a pair fails
+Objects/listobject.c	2788	safe_object_compare	PASS	-	one call; operands and operator fixed
+Objects/listobject.c	303	list_new_prealloc	PASS	-	exact allocation and the MemoryError limit
+Objects/listobject.c	3281	PyList_AsTuple	FAIL	excluded	bytesobj-capi-agree speaks of l != [] only and the English does not say so: a function that raises SystemError for an empty list (NULL ob_item) passes; needs: [] gives the empty tuple
+Objects/listobject.c	4089	listiter_next	PASS	-	sequence of items, stop, release
+Objects/longobject.c	4039	kmul_split	PASS	-	exact product over all digit vectors fixes the split
+Objects/longobject.c	6118	_PyLong_DivmodNear	PASS	-	unique quotient and remainder, ties, errors
+Objects/longobject.c	6856	PyLong_AsUInt32	PASS	-	exact range, messages, result kept on failure
+Objects/longobject.c	690	PyLong_AsInt	PASS	-	exact range and message, __index__ value and error
+Objects/memoryobject.c	107	mbuf_release	PASS	-	first and later release fixed
+Objects/memoryobject.c	1443	zero_in_shape	PASS	-	both answers show in cast: refusal with a zero, success without
+Objects/memoryobject.c	1537	memoryview_toreadonly_impl	PASS	-	released, restricted, and the exact new view
+Objects/memoryobject.c	1558	memory_getbuf	PASS	-	every refusal in order and the exact buffer
+Objects/memoryobject.c	1664	type_error_int	PASS	-	exact text through pack_single and fix_error_int for every format
+Objects/object.c	760	PyObject_Repr	PASS	-	unique function by the statement, every branch
+Objects/odictobject.c	1656	PyODict_SetItem_LockHeld	PASS	-	unique outcome: hash first, dict store, node, undo
+Objects/setobject.c	1095	setiter_iternext	FAIL	partial	only a full run over an unchanged set and __reduce__ are fixed: a next() that does not set si_used to -1 after RuntimeError, or keeps si_set at the end so that a stopped iterator can go on, passes; needs: the state after each of the three outcomes of one call
+Objects/setobject.c	1467	frozenset_vectorcall	PASS	-	keywords, count, none, exact frozenset, other iterable
+Objects/setobject.c	3060	_PySet_ClearInternal	PASS	-	empty, small table, identity kept
+Objects/setobject.c	3169	_PySet_Update	PASS	-	refusal of non-sets, else set_update_internal
+Objects/setobject.c	484	set_table_resize	FAIL	ids	contents and well-formedness only: a table four times as large as needed passes; set-new-size-minimal fixes the size but has no functions and the row does not name it
+Objects/setobject.c	646	set_clear_internal	FAIL	ids	empty and well formed only: an empty table of the old size passes; set-clear-body fixes the small table but the row does not name it
+Objects/sliceobject.c	145	PySlice_New	PASS	-	NULL to None for each part, same objects
+Objects/stringlib/unicode_format.h	555	parse_field	PASS	-	grammar as a relation, unique result and rest for every text
+Objects/structseq.c	389	structseq_replace	PASS	-	order of refusals, values popped or kept, leftovers
+Objects/tupleobject.c	1046	_PyTuple_Resize	PASS	-	every branch exact
+Objects/tupleobject.c	1217	tupleiter_setstate	PASS	-	clip on both sides, exhausted iterator, both errors
+Objects/tupleobject.c	673	tuple_index_impl	PASS	-	first match, raising comparison, ValueError; bounds only by agreement with list.index
+Objects/tupleobject.c	69	tuple_get_empty	PASS	-	constant body
+Objects/tupleobject.c	93	PyTuple_Size	PASS	-	size and SystemError
+Objects/typeobject.c	3086	vectorcall_unbound	PASS	-	both ways of calling fixed through vectorcall_method
+Objects/typeobject.c	3310	check_duplicates	PASS	-	first repeated base fixed by a separate relation; texts in mro-impl-errors
+Objects/typeobject.c	6193	find_name_in_mro	PASS	-	first class in MRO order that has the name; scope said
+Objects/typeobject.c	8501	object___format___impl	PASS	-	every branch, exact texts
+Objects/unicode_formatter.c	32	GroupGenerator_next	PASS	-	text for every grouping string by the C reading
+Objects/unicode_formatter.c	611	calc_padding	PASS	-	layout by the documented reading for every width and alignment
+Objects/unicodectype.c	202	_PyUnicode_ToLowerFull	PASS	-	exact on every code point
+Objects/unicodeobject.c	14478	_PyUnicode_InternInPlace	PASS	-	immortal, canonical object, promotion
+Objects/unicodeobject.c	223	_PyUnicode_InternedSize	PASS	-	exact counts and their change
+Objects/unicodeobject.c	3116	unicode_from_format	PASS	-	equal to the documented text for every format; ASCII check first
+Objects/unicodeobject.c	8671	encoding_map_lookup	PASS	-	last index in the table for every character
+Parser/action_helpers.c	410	_PyPegen_get_pattern_keys	PASS	-	keys in order, for all pairs
+Parser/pegen.c	405	_PyPegen_expect_token	PASS	-	every branch with the state
+Parser/pegen.c	69	_PyPegen_byte_offset_to_character_offset	PASS	-	unique function by the statement
+Parser/tokenizer/readline_tokenizer.c	71	tok_underflow_readline	PASS	-	unique function by the statement, given tok_readline_string
+Python/ast.c	128	validate_arguments	PASS	-	first failure of a table of checks in order, for every tree
+Python/ast_preprocess.c	944	astfold_match_case	PASS	-	relation written from the C cases, one result, steps in order
+Python/bytecodes.c	1753	opcode:_GUARD_NOS_NOT_NULL	PASS	-	exit exactly for NULL, stack kept
+Python/bytecodes.c	1918	opcode:RERAISE	PASS	-	both oparg cases, unwind and instr_ptr
+Python/bytecodes.c	2338	opcode:_GUARD_BUILTINS_IS_CANONICAL	PASS	-	passes exactly for the interpreter's builtins dict
+Python/bytecodes.c	2782	opcode:_LOAD_SUPER_ATTR_METHOD	PASS	-	guard, flag, error keeps operands, both results
+Python/bytecodes.c	3373	opcode:_GUARD_TOS_FROZENSET	PASS	-	exact frozenset only, every other kind exits
+Python/bytecodes.c	3397	opcode:CONTAINS_OP_DICT	PASS	-	result bit, pops, failure, guard, and the lookup itself
+Python/bytecodes.c	3650	opcode:POP_JUMP_IF_FALSE	PASS	-	jump exactly on False, value popped
+Python/bytecodes.c	570	opcode:_GUARD_NOS_UNICODE	PASS	-	passes exactly for an exact str
+Python/bytecodes.c	702	opcode:BINARY_OP_MULTIPLY_INT	PASS	-	product exactly when operands and product are compact, else exit
+Python/bytecodes.c	968	opcode:_BINARY_OP_INPLACE_ADD_UNICODE	PASS	-	equal to the generic form, target nulled; scope on identity said
+Python/dtoa.c	1142	quorem	PASS	-	exact quotient and remainder under the comment's precondition
+Python/dtoa.c	855	diff	PASS	-	value, sign and normal form for both orders

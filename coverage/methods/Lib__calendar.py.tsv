@@ -76,4 +76,4 @@ Lib/calendar.py	834	837	setfirstweekday	setfirstweekday(firstweekday)	modelled	c
 Lib/calendar.py	854	856	format	format(cols, colwidth=_colwidth, spacing=_spacing)	modelled	calstat-calendar-formatstring-exact	
 Lib/calendar.py	859	862	formatstring	formatstring(cols, colwidth=_colwidth, spacing=_spacing)	modelled	calstat-calendar-formatstring-exact	
 Lib/calendar.py	869	876	timegm	timegm(tuple)	modelled	calstat-calendar-timegm-exact	
-Lib/calendar.py	879	993	main	main(args=None)	modelled	calstat-calendar-main-exact	
+Lib/calendar.py	879	993	main	main(args=None)	todo		withdrawn: the statement starts from arbitrary parsed Options, so a main with --width default 3 or --type default html passes and main([]) is not fixed; needs the option table of :880-941 with its defaults and choices; entries were calstat-calendar-main-exact

@@ -29,7 +29,7 @@ Grammar/python.gram	231	231	rule:import_from	import_from[stmt_ty]:	modelled	pygr
 Grammar/python.gram	237	237	rule:import_from_targets	import_from_targets[asdl_alias_seq*]:	modelled	pygrammar-rule-import-from-targets	
 Grammar/python.gram	242	242	rule:import_from_as_names	import_from_as_names[asdl_alias_seq*]:	modelled	pygrammar-rule-as-names	
 Grammar/python.gram	244	244	rule:import_from_as_name	import_from_as_name[alias_ty]:	modelled	pygrammar-rule-import-from-as-name	
-Grammar/python.gram	249	249	rule:dotted_as_names	dotted_as_names[asdl_alias_seq*]:	modelled	pygrammar-rule-as-names	
+Grammar/python.gram	249	249	rule:dotted_as_names	dotted_as_names[asdl_alias_seq*]:	todo		withdrawn: callRule 30 is stated equal to the result of helper rule 300 (_gather_23) and no GatherSep statement exists for 300, so a rule with ';' as separator, or one that reads a single dotted_as_name, passes; needs GatherSep 300 _ _ as maybe_sequence_pattern has; entries were pygrammar-rule-as-names
 Grammar/python.gram	251	251	rule:dotted_as_name	dotted_as_name[alias_ty]:	modelled	pygrammar-rule-dotted-as-name	
 Grammar/python.gram	256	256	rule:dotted_name	dotted_name[expr_ty]:	modelled	pygrammar-rule-dotted-name	
 Grammar/python.gram	266	266	rule:block	block[asdl_stmt_seq*] (memo):	modelled	pygrammar-rule-block	
@@ -57,7 +57,7 @@ Grammar/python.gram	386	386	rule:if_stmt	if_stmt[stmt_ty]:	modelled	pygrammar-ru
 Grammar/python.gram	391	391	rule:elif_stmt	elif_stmt[stmt_ty]:	modelled	pygrammar-rule-elif-stmt	
 Grammar/python.gram	396	396	rule:else_block	else_block[asdl_stmt_seq*]:	modelled	pygrammar-rule-else-block	
 Grammar/python.gram	403	403	rule:while_stmt	while_stmt[stmt_ty]:	modelled	pygrammar-rule-while-stmt	
-Grammar/python.gram	410	410	rule:for_stmt	for_stmt[stmt_ty]:	modelled	pygrammar-rule-for-stmt	
+Grammar/python.gram	410	410	rule:for_stmt	for_stmt[stmt_ty]:	todo		withdrawn: success and a failure of star_expressions after 'in' are stated; no clause says what happens when 'in', ':' or the block is missing in the first pass, so a rule with an optional ':' (accepts `for x in y NEWLINE block`) passes; needs NULL with the mark back for each missing part; entries were pygrammar-rule-for-stmt
 Grammar/python.gram	421	421	rule:with_stmt	with_stmt[stmt_ty]:	modelled	pygrammar-rule-with-stmt,pygrammar-rule-async-with-type-comment	
 Grammar/python.gram	433	433	rule:with_item	with_item[withitem_ty]:	modelled	pygrammar-rule-with-item	
 Grammar/python.gram	441	441	rule:try_stmt	try_stmt[stmt_ty]:	modelled	pygrammar-rule-try-stmt	

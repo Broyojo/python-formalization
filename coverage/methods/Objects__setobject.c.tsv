@@ -13,14 +13,14 @@ Objects/setobject.c	376	408	set_table_resize	Internal routine used by set_table_
 Objects/setobject.c	414	433	set_lookkey	set_lookkey(PySetObject *so, PyObject *key, Py_hash_t hash, setentry **epp)	modelled	set-lookkey-body,set-probe-failure,set-table-refines	
 Objects/setobject.c	437	464	set_lookkey_threadsafe	set_lookkey_threadsafe(PySetObject *so, PyObject *key, Py_hash_t hash)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
 Objects/setobject.c	467	476	free_entries	static void free_entries(setentry *entries, size_t size, bool use_qsbr)	excluded		no-behaviour: allocator plumbing, frees memory only
-Objects/setobject.c	484	563	set_table_resize	set_table_resize(PySetObject *so, Py_ssize_t minused)	modelled	set-table-refines	
+Objects/setobject.c	484	563	set_table_resize	set_table_resize(PySetObject *so, Py_ssize_t minused)	modelled	set-table-refines,set-new-size-minimal	
 Objects/setobject.c	566	574	set_contains_entry	set_contains_entry(PySetObject *so, PyObject *key, Py_hash_t hash)	modelled	set-contains-body,set-table-refines	
 Objects/setobject.c	580	598	set_discard_entry	set_discard_entry(PySetObject *so, PyObject *key, Py_hash_t hash)	modelled	set-table-refines	
 Objects/setobject.c	601	609	set_add_key	set_add_key(PySetObject *so, PyObject *key)	modelled	set-hash-failure,set-hash-failure-unchanged,set-table-refines	
 Objects/setobject.c	612	620	set_contains_key	set_contains_key(PySetObject *so, PyObject *key)	modelled	set-hash-failure,set-hash-failure-unchanged,set-table-refines	
 Objects/setobject.c	623	631	set_discard_key	set_discard_key(PySetObject *so, PyObject *key)	modelled	set-hash-failure,set-hash-failure-unchanged,set-table-refines	
 Objects/setobject.c	634	643	set_empty_to_minsize	set_empty_to_minsize(PySetObject *so)	modelled	set-clear	
-Objects/setobject.c	646	694	set_clear_internal	set_clear_internal(PyObject *self)	modelled	set-clear	
+Objects/setobject.c	646	694	set_clear_internal	set_clear_internal(PyObject *self)	modelled	set-clear,set-clear-body	
 Objects/setobject.c	710	731	set_next	set_next(PySetObject *so, Py_ssize_t *pos_ptr, setentry **entry_ptr)	modelled	set-iter-order	
 Objects/setobject.c	734	754	set_dealloc	set_dealloc(PyObject *self)	modelled	set-dealloc-order	
 Objects/setobject.c	757	808	set_repr_lock_held	set_repr_lock_held(PySetObject *so)	modelled	set-repr-body	
@@ -36,7 +36,7 @@ Objects/setobject.c	1040	1047	setiter_dealloc	setiter_dealloc(PyObject *self)	ex
 Objects/setobject.c	1050	1055	setiter_traverse	setiter_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
 Objects/setobject.c	1058	1065	setiter_len	setiter_len(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		withdrawn: only a refuted entry speaks of this function: wrong function: 0 in place of every positive count (setiter-reduce-body asks only whether the hint is negative); needed: len when the set is there and has its old size, else 0; entries were set-iter-len
 Objects/setobject.c	1070	1085	setiter_reduce	setiter_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	setiter-reduce-body	
-Objects/setobject.c	1095	1136	setiter_iternext	static PyObject *setiter_iternext(PyObject *self)	modelled	set-iter-order,setiter-reduce-body,set-iter-len	
+Objects/setobject.c	1095	1136	setiter_iternext	static PyObject *setiter_iternext(PyObject *self)	todo		withdrawn: only a full run over an unchanged set and __reduce__ are fixed: a next() that does not set si_used to -1 after RuntimeError, or keeps si_set at the end so that a stopped iterator can go on, passes; needs: the state after each of the three outcomes of one call; entries were set-iter-order,setiter-reduce-body,set-iter-len
 Objects/setobject.c	1172	1184	set_iter	set_iter(PyObject *so)	todo		withdrawn: only a refuted entry speaks of this function: apart from set-iter-order, which does not look at the count, so an iterator that starts with len 0 passes everything; needed: position 0, si_used and len both equal to the size, so that the length hint of a new iterator is len(set); entries were set-iter-len
 Objects/setobject.c	1187	1219	set_update_dict_lock_held	set_update_dict_lock_held(PySetObject *so, PyObject *other)	modelled	set-update-body	
 Objects/setobject.c	1222	1244	set_update_iterable_lock_held	set_update_iterable_lock_held(PySetObject *so, PyObject *other)	modelled	set-iter-routes,set-update-iterable-body,set-update-iterable-refines	

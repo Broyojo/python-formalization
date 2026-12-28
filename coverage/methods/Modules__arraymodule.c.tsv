@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Modules/arraymodule.c	75	78	get_array_state	get_array_state(PyObject *module)	excluded		no-behaviour: module-state lookup
-Modules/arraymodule.c	140	199	array_resize	array_resize(arrayobject *self, Py_ssize_t newsize)	modelled	sequences-array-attrs,sequences-array-buffer,sequences-array-range-check	
+Modules/arraymodule.c	140	199	array_resize	array_resize(arrayobject *self, Py_ssize_t newsize)	modelled	sequences-array-attrs,sequences-array-buffer,sequences-array-range-check,sequences-array-sizeof-exact	
 Modules/arraymodule.c	241	245	b_getitem	b_getitem(arrayobject *ap, Py_ssize_t i)	modelled	sequences-array-get-set	
 Modules/arraymodule.c	248	272	b_setitem	b_setitem(arrayobject *ap, Py_ssize_t i, PyObject *v)	modelled	sequences-array-get-set,sequences-array-non-index-item,sequences-array-range-check,sequences-array-setitem-recheck	
 Modules/arraymodule.c	275	279	BB_getitem	BB_getitem(arrayobject *ap, Py_ssize_t i)	modelled	sequences-array-get-set	
@@ -53,7 +53,7 @@ Modules/arraymodule.c	1173	1205	array_del_slice	array_del_slice(arrayobject *a, 
 Modules/arraymodule.c	1208	1219	array_ass_item	array_ass_item(PyObject *op, Py_ssize_t i, PyObject *v)	modelled	sequences-array-ass-item,sequences-array-new-fill,sequences-array-subscript	
 Modules/arraymodule.c	1222	1229	setarrayitem	setarrayitem(PyObject *a, Py_ssize_t i, PyObject *v)	modelled	sequences-array-new-fill,sequences-array-subscript	
 Modules/arraymodule.c	1232	1252	array_iter_extend	array_iter_extend(arrayobject *self, PyObject *bb)	modelled	sequences-array-iter-extend-exact,sequences-array-new-paths,sequences-array-iter-extend	
-Modules/arraymodule.c	1255	1285	array_do_extend	array_do_extend(array_state *state, arrayobject *self, PyObject *bb)	modelled	sequences-array-concat,sequences-array-exported-resize	
+Modules/arraymodule.c	1255	1285	array_do_extend	array_do_extend(array_state *state, arrayobject *self, PyObject *bb)	modelled	sequences-array-concat,sequences-array-exported-resize,sequences-array-iter-extend-exact	
 Modules/arraymodule.c	1288	1302	array_inplace_concat	array_inplace_concat(PyObject *op, PyObject *bb)	modelled	sequences-array-concat	
 Modules/arraymodule.c	1305	1327	array_inplace_repeat	array_inplace_repeat(PyObject *op, Py_ssize_t n)	modelled	sequences-array-exported-resize,sequences-array-repeat	
 Modules/arraymodule.c	1331	1336	ins	ins(arrayobject *self, Py_ssize_t where, PyObject *v)	modelled	sequences-array-insert-agree,sequences-array-range-check	

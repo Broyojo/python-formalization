@@ -94,7 +94,7 @@ Objects/bytesobject.c	3681	3692	byteswriter_allocated	byteswriter_allocated(PyBy
 Objects/bytesobject.c	3697	3718	byteswriter_check_consistency	byteswriter_check_consistency(PyBytesWriter *writer)	excluded		no-behaviour: assertions of a debug build
 Objects/bytesobject.c	3731	3798	byteswriter_resize	byteswriter_resize(PyBytesWriter *writer, Py_ssize_t size, int resize)	modelled	bytesobj-bytes-writer,bytesobj-bytes-writer-bytes,bytesobj-bytes-writer-growth	
 Objects/bytesobject.c	3802	3835	byteswriter_create	byteswriter_create(Py_ssize_t size, int use_bytearray)	modelled	bytesobj-bytes-writer,bytesobj-bytes-writer-growth	
-Objects/bytesobject.c	3838	3841	PyBytesWriter_Create	PyBytesWriter_Create(Py_ssize_t size)	modelled	bytesobj-bytes-writer,bytesobj-bytes-writer-growth	
+Objects/bytesobject.c	3838	3841	PyBytesWriter_Create	PyBytesWriter_Create(Py_ssize_t size)	modelled	bytesobj-bytes-writer,bytesobj-bytes-writer-growth,bytesobj-bytes-writer-finish	
 Objects/bytesobject.c	3844	3847	_PyBytesWriter_CreateByteArray	_PyBytesWriter_CreateByteArray(Py_ssize_t size)	modelled	bytesobj-bytes-writer	
 Objects/bytesobject.c	3851	3861	PyBytesWriter_Discard	PyBytesWriter_Discard(PyBytesWriter *writer)	excluded		no-behaviour: drops the object and frees the writer
 Objects/bytesobject.c	3865	3923	PyBytesWriter_FinishWithSize	PyBytesWriter_FinishWithSize(PyBytesWriter *writer, Py_ssize_t size)	modelled	bytesobj-bytes-writer-finish	
