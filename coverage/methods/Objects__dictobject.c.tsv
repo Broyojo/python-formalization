@@ -30,7 +30,7 @@ Objects/dictobject.c	950	960	new_dict_untracked	new_dict_untracked(PyDictKeysObj
 Objects/dictobject.c	964	969	new_frozendict_untracked	new_frozendict_untracked(PyDictKeysObject *keys, PyDictValues *values, Py_ssize_t used, int free_values_on_failure)	modelled	dict-new-body	
 Objects/dictobject.c	972	984	new_dict_with_shared_keys	new_dict_with_shared_keys(PyDictKeysObject *keys)	modelled	dict-split-fresh	
 Objects/dictobject.c	988	1050	clone_combined_dict_keys	clone_combined_dict_keys(PyDictObject *orig)	modelled	dict-clone-combined-keys	
-Objects/dictobject.c	1053	1057	PyDict_New	PyDict_New(void)	modelled	dict-new-body	
+Objects/dictobject.c	1053	1057	PyDict_New	PyDict_New(void)	modelled	dict-new-body,dict-materialize-managed	
 Objects/dictobject.c	1061	1079	lookdict_index	lookdict_index(PyDictKeysObject *k, Py_hash_t hash, Py_ssize_t index)	modelled	dict-delitem-refines	
 Objects/dictobject.c	1082	1123	do_lookup	do_lookup(PyDictObject *mp, PyDictKeysObject *dk, PyObject *key, Py_hash_t hash, int (*check_lookup)(PyDictObject *, PyDictKeysObject *, void *, Py_ssize_t ix, PyObject *key, Py_hash_t))	modelled	dict-do-lookup-body,dict-lookup-found,dict-lookup-index-valid,dict-lookup-missing,dict-lookup-no-mutate	
 Objects/dictobject.c	1126	1151	compare_unicode_generic	compare_unicode_generic(PyDictObject *mp, PyDictKeysObject *dk, void *ep0, Py_ssize_t ix, PyObject *key, Py_hash_t hash)	modelled	dict-compare-unicode-failure,dict-lookup-found,dict-lookup-index-valid,dict-lookup-missing,dict-lookup-no-mutate	
@@ -77,8 +77,8 @@ Objects/dictobject.c	2098	2113	build_indices_generic	Internal routine used by di
 Objects/dictobject.c	2116	2129	build_indices_unicode	build_indices_unicode(PyDictKeysObject *keys, PyDictUnicodeEntry *ep, Py_ssize_t n)	modelled	dict-resize-refines,dict-setitem-refines	
 Objects/dictobject.c	2132	2139	invalidate_and_clear_inline_values	invalidate_and_clear_inline_values(PyDictValues *values)	modelled	dict-resize-invalidates-inline	
 Objects/dictobject.c	2156	2305	dictresize	dictresize(PyDictObject *mp, uint8_t log2_newsize, int unicode)	modelled	dict-insert-failure,dict-resize-refines,dict-split-refines	
-Objects/dictobject.c	2308	2333	dict_new_presized	dict_new_presized(Py_ssize_t minused, bool unicode)	modelled	dict-new-body	
-Objects/dictobject.c	2336	2339	_PyDict_NewPresized	_PyDict_NewPresized(Py_ssize_t minused)	modelled	dict-new-presized-api	
+Objects/dictobject.c	2308	2333	dict_new_presized	dict_new_presized(Py_ssize_t minused, bool unicode)	modelled	dict-new-body,dict-materialize-managed	
+Objects/dictobject.c	2336	2339	_PyDict_NewPresized	_PyDict_NewPresized(Py_ssize_t minused)	modelled	dict-new-presized-api,dict-materialize-managed	
 Objects/dictobject.c	2342	2377	_PyDict_FromItems	_PyDict_FromItems(PyObject *const *keys, Py_ssize_t keys_offset, PyObject *const *values, Py_ssize_t values_offset, Py_ssize_t length)	modelled	dict-from-items	
 Objects/dictobject.c	2390	2431	dict_getitem	dict_getitem(PyObject *op, PyObject *key, const char *warnmsg)	modelled	dict-getitem-body,dict-getitem-link	
 Objects/dictobject.c	2434	2439	PyDict_GetItem	PyDict_GetItem(PyObject *op, PyObject *key)	modelled	dict-getitem-api	

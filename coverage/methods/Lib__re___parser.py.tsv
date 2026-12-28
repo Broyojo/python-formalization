@@ -34,4 +34,4 @@ Lib/re/_parser.py	511	884	_parse	_parse(source, state, verbose, nested, first=Fa
 Lib/re/_parser.py	886	944	_parse_flags	_parse_flags(source, state, char)	modelled	textlibs-re-parser-parse-flags	
 Lib/re/_parser.py	946	960	fix_flags	fix_flags(src, flags)	modelled	textlibs-re-parser-fix-flags	
 Lib/re/_parser.py	962	987	parse	parse(str, flags=0, state=None)	modelled	textlibs-re-parser-parse,textlibs-re-digit-limit-parse	
-Lib/re/_parser.py	989	1065	parse_template	parse_template(source, pattern)	modelled	textlibs-re-parser-template,textlibs-re-digit-limit-template	
+Lib/re/_parser.py	989	1065	parse_template	parse_template(source, pattern)	todo		withdrawn: TemplateLaw is about templateBody and the cache, parseTemplate stands on the right side only: a parse_template that ignores \g<name> passes; needs its own rules for escapes, groups and literals; entries were textlibs-re-parser-template,textlibs-re-digit-limit-template

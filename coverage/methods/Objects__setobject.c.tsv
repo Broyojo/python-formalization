@@ -19,7 +19,7 @@ Objects/setobject.c	580	598	set_discard_entry	set_discard_entry(PySetObject *so,
 Objects/setobject.c	601	609	set_add_key	set_add_key(PySetObject *so, PyObject *key)	modelled	set-hash-failure,set-hash-failure-unchanged,set-table-refines	
 Objects/setobject.c	612	620	set_contains_key	set_contains_key(PySetObject *so, PyObject *key)	modelled	set-hash-failure,set-hash-failure-unchanged,set-table-refines	
 Objects/setobject.c	623	631	set_discard_key	set_discard_key(PySetObject *so, PyObject *key)	modelled	set-hash-failure,set-hash-failure-unchanged,set-table-refines	
-Objects/setobject.c	634	643	set_empty_to_minsize	set_empty_to_minsize(PySetObject *so)	modelled	set-clear	
+Objects/setobject.c	634	643	set_empty_to_minsize	set_empty_to_minsize(PySetObject *so)	modelled	set-clear,set-clear-body	
 Objects/setobject.c	646	694	set_clear_internal	set_clear_internal(PyObject *self)	modelled	set-clear,set-clear-body	
 Objects/setobject.c	710	731	set_next	set_next(PySetObject *so, Py_ssize_t *pos_ptr, setentry **entry_ptr)	modelled	set-iter-order	
 Objects/setobject.c	734	754	set_dealloc	set_dealloc(PyObject *self)	modelled	set-dealloc-order	

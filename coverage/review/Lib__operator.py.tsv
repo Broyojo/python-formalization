@@ -1,34 +1,34 @@
 file	line	name	verdict	mirror	property	settled	reason
-Lib/operator.py	27	lt	FAITHFUL	yes	yes	yes	`a < b` is COMPARE_OP, PyObject_RichCompare, so richCompare (do_richcompare, Objects/object.c:1049-1097) is this body; RichCompareOrder and RichCompareExact together pin every order (strict subclass first, plain, one type), each method's value, NotImplemented and exception, and the ordering TypeError's message.
-Lib/operator.py	31	le	FAITHFUL	yes	yes	yes	Same as lt with RichOp.le; both listed entries pin every order and the message.
-Lib/operator.py	35	eq	FAITHFUL	yes	yes	yes	With rich-compare-exact now listed, the one-type order (left method, then the swapped right one) is pinned as well as the subclass-first and plain orders, so a richCompare dropping the sameType test fails; ObjectCompare pins object's == as identity.
-Lib/operator.py	39	ne	FAITHFUL	yes	yes	yes	Same as eq; ObjectCompare also pins object's != delegating to __eq__ and inverting the truth of its result, NotImplemented kept.
-Lib/operator.py	43	ge	FAITHFUL	yes	yes	yes	Same as lt with RichOp.ge.
-Lib/operator.py	47	gt	FAITHFUL	yes	yes	yes	Same as lt with RichOp.gt.
+Lib/operator.py	27	lt	HOLLOW	yes	no	yes	the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it
+Lib/operator.py	31	le	HOLLOW	yes	no	yes	the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it
+Lib/operator.py	35	eq	HOLLOW	yes	no	yes	the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it
+Lib/operator.py	39	ne	HOLLOW	yes	no	yes	the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it
+Lib/operator.py	43	ge	HOLLOW	yes	no	yes	the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it
+Lib/operator.py	47	gt	HOLLOW	yes	no	yes	the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it
 Lib/operator.py	53	not_	FAITHFUL	yes	yes	yes	`not a` is PyObject_IsTrue negated (Objects/object.c:2139-2174); notOp mirrors it and TruthProtocol pins the negation with the same exception and the concrete results on True, False, None, the default, __bool__ and __len__.
 Lib/operator.py	57	truth	FAITHFUL	yes	yes	yes	`True if a else False` is PyObject_IsTrue; isTrue follows it with slot_nb_bool (messages checked at Objects/typeobject.c:10912, :10938) and slot_sq_length, and TruthProtocol pins every kind of object, so an isTrue wrong on any one fails.
 Lib/operator.py	61	is_	FAITHFUL	yes	yes	yes	The body (:61-63) is `return a is b`; the conjunct for it gives the outcome and the state for every argument, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it
 Lib/operator.py	65	is_not	FAITHFUL	yes	yes	yes	The body (:65-67) is `return a is not b`; the conjunct for it gives the outcome and the state for every argument, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it
 Lib/operator.py	69	is_none	FAITHFUL	yes	yes	yes	The body (:69-71) is `return a is None`; the conjunct for it gives the outcome and the state for every argument, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it
 Lib/operator.py	73	is_not_none	FAITHFUL	yes	yes	yes	The body (:73-75) is `return a is not None`; the conjunct for it gives the outcome and the state for every argument, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it
-Lib/operator.py	79	abs	FAITHFUL	yes	yes	yes	`_abs(a)` is builtin abs, PyNumber_Absolute (UNARY_FUNC); unaryOp with UnOp.abs, and UnaryOps pins the slot's outcome and the 'bad operand type for abs()' message.
+Lib/operator.py	79	abs	HOLLOW	yes	no	yes	UnaryOps holds for every op: neg returning +a passes; the same table statement mends it
 Lib/operator.py	83	add	FAITHFUL	yes	yes	yes	numberAdd is PyNumber_Add (Objects/abstract.c:1138-1154); FirstStepWins pins binary_op1's value and exception, SequenceFallback (pyFns has add) sq_concat and the '+' TypeError after NotImplemented, and BinaryDispatch (pyFns now has add) binary_op1 itself, so a numberAdd ignoring sq_concat fails.
-Lib/operator.py	87	and_	FAITHFUL	yes	yes	yes	`a & b` is binary_op (Objects/abstract.c:1011); BinaryDispatch pins binary_op1 in every slot combination with each outcome and the TypeError naming the operator and both types.
-Lib/operator.py	91	floordiv	FAITHFUL	yes	yes	yes	Same as and_ for `//`.
+Lib/operator.py	87	and_	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
+Lib/operator.py	91	floordiv	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
 Lib/operator.py	95	index	FAITHFUL	yes	yes	yes	indexPy now mirrors `a.__index__()` (:97) as instance dict, then the class's __index__ (an int subclass's override included), then AttributeError, with `isInt = some n -> slot = some` stated as a type invariant; IndexExact pins each path of both twins, IndexTwinsLawful is restricted to a non-overriding int by a documented hypothesis, and IndexIntSubclass (3 vs 7) and IndexTwinsAlways are refuted with bugs on record (cpython#61776 noted as the duplicate); a class-level __getattr__ or __getattribute__ is expressible through `inst`.
-Lib/operator.py	99	inv	FAITHFUL	yes	yes	yes	`~a` is PyNumber_Invert; unaryOp with UnOp.inv, both branches and the 'unary ~' message pinned by UnaryOps.
-Lib/operator.py	104	lshift	FAITHFUL	yes	yes	yes	Same as and_ for `<<`.
-Lib/operator.py	108	mod	FAITHFUL	yes	yes	yes	Same as and_ for `%`.
+Lib/operator.py	99	inv	HOLLOW	yes	no	yes	UnaryOps holds for every op: neg returning +a passes; the same table statement mends it
+Lib/operator.py	104	lshift	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
+Lib/operator.py	108	mod	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
 Lib/operator.py	112	mul	FAITHFUL	yes	yes	yes	numberMul is PyNumber_Multiply; FirstStepWins pins binary_op1's answer, SequenceFallback the left then right sq_repeat with the count through __index__, its exception, the non-index TypeError and the OverflowError on both sides of the Py_ssize_t range, and BinaryDispatch binary_op1.
-Lib/operator.py	116	matmul	FAITHFUL	yes	yes	yes	Same as and_ for `@`.
-Lib/operator.py	120	neg	FAITHFUL	yes	yes	yes	`-a` is PyNumber_Negative; unaryOp with UnOp.neg, both branches and the 'unary -' message pinned by UnaryOps.
-Lib/operator.py	124	or_	FAITHFUL	yes	yes	yes	Same as and_ for `|`.
-Lib/operator.py	128	pos	FAITHFUL	yes	yes	yes	`+a` is PyNumber_Positive; unaryOp with UnOp.pos, both branches and the 'unary +' message pinned by UnaryOps.
+Lib/operator.py	116	matmul	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
+Lib/operator.py	120	neg	HOLLOW	yes	no	yes	UnaryOps holds for every op: neg returning +a passes; the same table statement mends it
+Lib/operator.py	124	or_	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
+Lib/operator.py	128	pos	HOLLOW	yes	no	yes	UnaryOps holds for every op: neg returning +a passes; the same table statement mends it
 Lib/operator.py	132	pow	FAITHFUL	yes	yes	yes	numberPow is PyNumber_Power(a, b, None); FirstStepWins pins binary_op1's answer, PowerDispatch (pyFns has pow) the 'unsupported operand type(s) for ** or pow()' TypeError, and BinaryDispatch the slot order.
-Lib/operator.py	136	rshift	FAITHFUL	yes	yes	yes	Same as and_ for `>>`.
-Lib/operator.py	140	sub	FAITHFUL	yes	yes	yes	binaryOp is `a - b`'s binary_op; BinaryDispatch pins every slot combination and HeapDispatch the SLOT1BINFULL order of a Python class.
-Lib/operator.py	144	truediv	FAITHFUL	yes	yes	yes	Same as and_ for `/`.
-Lib/operator.py	148	xor	FAITHFUL	yes	yes	yes	Same as and_ for `^`.
+Lib/operator.py	136	rshift	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
+Lib/operator.py	140	sub	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
+Lib/operator.py	144	truediv	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
+Lib/operator.py	148	xor	HOLLOW	yes	no	yes	BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot)
 Lib/operator.py	154	concat	FAITHFUL	yes	yes	yes	concatPy is :156-159 with hasGetitem : Py Bool, so hasattr's passed-on exception, False and True are the three branches; ConcatExact pins each (the message from type(a).__name__, then nb_add, sq_concat and the '+' TypeError), ConcatHasattrRaises the exception before anything else, and ConcatRefuseTwins is refuted on record.
 Lib/operator.py	161	contains	FAITHFUL	yes	yes	yes	`b in a` is PySequence_Contains; SearchExact pins the iteration (hits, first hit, raising comparison and iterator) and IterErrors, now listed, the __contains__ slot winning and the 'not a container or iterable' rewrite of only a TypeError, which applies to the Python twin too since `in` goes through the same function.
 Lib/operator.py	165	countOf	FAITHFUL	yes	yes	yes	countOfPy is :167-171 (iter, a comparison `i is b or i == b` that may raise, the count); SearchExact pins the count as countP for any predicate, the stop at a raising comparison or iterator, and the Python twin passing an iter() failure through unchanged, which is the recorded twin difference and true for Python.
@@ -51,16 +51,16 @@ Lib/operator.py	326	methodcaller.__call__	FAITHFUL	yes	yes	yes	mcCall is getattr
 Lib/operator.py	329	methodcaller.__repr__	FAITHFUL	yes	yes	yes	mcReprPyHeap follows :330-335 over the heap dict: the name's repr, the positional reprs, then an items iterator made after them whose steps mirror dictiter_iternextitem_lock_held (Objects/dictobject.c:5916-5985, checked: size test first, then the next live entry, then the len test), each item str(k) then repr(v) with Key.strSub running its __str__; McReprPyGuard pins every step, McReprPyPure ties the pure case to mcReprPy, which McReprOrder pins, McReprPyMutations's ten cases (including a key added by a positional repr) catch an iterator made too early or a missing size check, and the key and order twin differences are refuted on record.
 Lib/operator.py	337	methodcaller.__reduce__	FAITHFUL	yes	yes	yes	mcReducePy is :338-342: the plain form with no keywords and no import, else the import (which may fail) and partial_new's Placeholder refusal (Modules/_functoolsmodule.c:193-204, checked); McReducePyExact pins each branch, so a reduce always taking the partial branch fails its first clause, and the result rebuilds the same object.
 Lib/operator.py	347	iadd	FAITHFUL	yes	yes	yes	`a += b` is PyNumber_InPlaceAdd (Objects/abstract.c:1307); InplaceExact pins a value, exception and NotImplemented from __iadd__, binary_op1's three outcomes, sq_inplace_concat before sq_concat, and the '+=' TypeError with and without tp_as_sequence.
-Lib/operator.py	352	iand	FAITHFUL	yes	yes	yes	`a &= b` is binary_iop (Objects/abstract.c:1260); InplaceFallback pins __iand__'s value, exception and NotImplemented falling back to binaryOp, which BinaryDispatch pins (listing binary-dispatch, as the C row does, would make that explicit).
+Lib/operator.py	352	iand	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it
 Lib/operator.py	357	iconcat	FAITHFUL	yes	yes	yes	iconcatPy is :359-363 with hasattr's three outcomes; ConcatExact pins each (plusEq: nb_inplace_add, sq_inplace_concat, sq_concat, the '+=' TypeError) and ConcatHasattrRaises the passed-on exception first.
-Lib/operator.py	365	ifloordiv	FAITHFUL	yes	yes	yes	Same as iand for `//=`.
-Lib/operator.py	370	ilshift	FAITHFUL	yes	yes	yes	Same as iand for `<<=`.
-Lib/operator.py	375	imod	FAITHFUL	yes	yes	yes	Same as iand for `%=`.
+Lib/operator.py	365	ifloordiv	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it
+Lib/operator.py	370	ilshift	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it
+Lib/operator.py	375	imod	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it
 Lib/operator.py	380	imul	FAITHFUL	yes	yes	yes	`a *= b` is PyNumber_InPlaceMultiply; InplaceExact pins the slots, the count through __index__ and its OverflowError in both directions on all three repeat paths, and the right repeat tried only without tp_as_sequence.
-Lib/operator.py	385	imatmul	FAITHFUL	yes	yes	yes	Same as iand for `@=`.
-Lib/operator.py	390	ior	FAITHFUL	yes	yes	yes	Same as iand for `|=`.
+Lib/operator.py	385	imatmul	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it
+Lib/operator.py	390	ior	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it
 Lib/operator.py	395	ipow	FAITHFUL	yes	yes	yes	`a **= b` is PyNumber_InPlacePower with None (ternary_iop); InplaceExact pins __ipow__'s value, exception and NotImplemented, binary_op1's outcomes and the '**=' TypeError.
-Lib/operator.py	400	irshift	FAITHFUL	yes	yes	yes	Same as iand for `>>=`.
-Lib/operator.py	405	isub	FAITHFUL	yes	yes	yes	Same as iand for `-=`.
-Lib/operator.py	410	itruediv	FAITHFUL	yes	yes	yes	Same as iand for `/=`.
-Lib/operator.py	415	ixor	FAITHFUL	yes	yes	yes	Same as iand for `^=`.
+Lib/operator.py	400	irshift	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it
+Lib/operator.py	405	isub	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it
+Lib/operator.py	410	itruediv	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it
+Lib/operator.py	415	ixor	HOLLOW	yes	no	yes	InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it

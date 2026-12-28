@@ -12,7 +12,7 @@ Lib/_pydecimal.py	372	377	setcontext	setcontext(context)	modelled	decimal-localc
 Lib/_pydecimal.py	381	424	localcontext	localcontext(ctx=None, **kwargs)	modelled	decimal-localcontext-exact,decimal-localcontext-twins	
 Lib/_pydecimal.py	427	445	IEEEContext	IEEEContext(bits, /)	modelled	decimal-ieee-context-exact	
 Lib/_pydecimal.py	465	467	_tento	_tento(n)	modelled	decimal-pow10a-exact	
-Lib/_pydecimal.py	470	501	_is_less_than_pow10a_use_str	_is_less_than_pow10a_use_str(q, a)	modelled	decimal-pow10-correct,decimal-pow10-band-exact	
+Lib/_pydecimal.py	470	501	_is_less_than_pow10a_use_str	_is_less_than_pow10a_use_str(q, a)	modelled	decimal-pow10-correct,decimal-pow10-band-exact,decimal-divide-exact	
 Lib/_pydecimal.py	504	536	_is_less_than_pow10a	_is_less_than_pow10a(q, a, *, exact=True, ulp_order=20)	modelled	decimal-pow10a-exact,decimal-remainder-near-exact	
 Lib/_pydecimal.py	552	700	Decimal.__new__	__new__(cls, value='0', context=None)	modelled	decimal-new-exact,decimal-parse-c-accepts-py,decimal-parse-c-accepts-py-casefree,decimal-parse-py-accepts-c,decimal-str-roundtrip-py,decimal-str-roundtrip-py-bounded,decimal-tuple-twins-agree,decimal-tuple-twins-agree-int-digits	
 Lib/_pydecimal.py	703	715	Decimal.from_number	from_number(cls, number)	modelled	decimal-from-number-exact	

@@ -18,8 +18,8 @@ Objects/tupleobject.c	417	421	tuple_length	tuple_length(PyObject *self)	modelled
 Objects/tupleobject.c	424	432	tuple_contains	tuple_contains(PyObject *self, PyObject *el)	modelled	bytesobj-contains-agree,bytesobj-contains-identity	
 Objects/tupleobject.c	435	443	tuple_item	tuple_item(PyObject *op, Py_ssize_t i)	modelled	bytesobj-item-access,bytesobj-tuple-subscript-dispatch	
 Objects/tupleobject.c	446	469	PyTuple_FromArray	PyTuple_FromArray(PyObject *const *src, Py_ssize_t n)	modelled	bytesobj-tuple-construct,bytesobj-tuple-slice-spec	
-Objects/tupleobject.c	472	494	_PyTuple_FromStackRefStealOnSuccess	_PyTuple_FromStackRefStealOnSuccess(const _PyStackRef *src, Py_ssize_t n)	modelled	bytesobj-tuple-construct	
-Objects/tupleobject.c	497	516	_PyTuple_FromArraySteal	_PyTuple_FromArraySteal(PyObject *const *src, Py_ssize_t n)	modelled	bytesobj-tuple-construct	
+Objects/tupleobject.c	472	494	_PyTuple_FromStackRefStealOnSuccess	_PyTuple_FromStackRefStealOnSuccess(const _PyStackRef *src, Py_ssize_t n)	todo		withdrawn: assumes l <> []: a version that makes a fresh empty tuple (or crashes) for n = 0 passes; needs the shared empty tuple for n = 0, as the entry has for PyTuple_FromArray and PyTuple_Pack; entries were bytesobj-tuple-construct
+Objects/tupleobject.c	497	516	_PyTuple_FromArraySteal	_PyTuple_FromArraySteal(PyObject *const *src, Py_ssize_t n)	todo		withdrawn: assumes l <> []: a version that makes a fresh empty tuple (or crashes) for n = 0 passes; needs the shared empty tuple for n = 0, as the entry has for PyTuple_FromArray and PyTuple_Pack; entries were bytesobj-tuple-construct
 Objects/tupleobject.c	519	532	tuple_slice	tuple_slice(PyTupleObject *a, Py_ssize_t ilow, Py_ssize_t ihigh)	modelled	bytesobj-tuple-slice-spec,bytesobj-tuple-getnewargs	
 Objects/tupleobject.c	535	551	_PyTuple_BinarySlice	_PyTuple_BinarySlice(PyObject *container, PyObject *start, PyObject *stop)	modelled	bytesobj-tuple-binary-slice-obj	
 Objects/tupleobject.c	554	561	PyTuple_GetSlice	PyTuple_GetSlice(PyObject *op, Py_ssize_t i, Py_ssize_t j)	modelled	bytesobj-tuple-slice-spec	

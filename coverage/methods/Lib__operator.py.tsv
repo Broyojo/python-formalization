@@ -1,34 +1,34 @@
 file	line	endline	name	signature	status	entry	note
-Lib/operator.py	27	29	lt	lt(a, b)	modelled	corelibs-operator-rich-compare,corelibs-operator-rich-compare-exact	
-Lib/operator.py	31	33	le	le(a, b)	modelled	corelibs-operator-rich-compare,corelibs-operator-rich-compare-exact	
-Lib/operator.py	35	37	eq	eq(a, b)	modelled	corelibs-operator-rich-compare,corelibs-operator-object-compare,corelibs-operator-rich-compare-exact	
-Lib/operator.py	39	41	ne	ne(a, b)	modelled	corelibs-operator-rich-compare,corelibs-operator-object-compare,corelibs-operator-rich-compare-exact	
-Lib/operator.py	43	45	ge	ge(a, b)	modelled	corelibs-operator-rich-compare,corelibs-operator-rich-compare-exact	
-Lib/operator.py	47	49	gt	gt(a, b)	modelled	corelibs-operator-rich-compare,corelibs-operator-rich-compare-exact	
+Lib/operator.py	27	29	lt	lt(a, b)	todo		withdrawn: the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it; entries were corelibs-operator-rich-compare,corelibs-operator-rich-compare-exact
+Lib/operator.py	31	33	le	le(a, b)	todo		withdrawn: the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it; entries were corelibs-operator-rich-compare,corelibs-operator-rich-compare-exact
+Lib/operator.py	35	37	eq	eq(a, b)	todo		withdrawn: the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it; entries were corelibs-operator-rich-compare,corelibs-operator-object-compare,corelibs-operator-rich-compare-exact
+Lib/operator.py	39	41	ne	ne(a, b)	todo		withdrawn: the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it; entries were corelibs-operator-rich-compare,corelibs-operator-object-compare,corelibs-operator-rich-compare-exact
+Lib/operator.py	43	45	ge	ge(a, b)	todo		withdrawn: the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it; entries were corelibs-operator-rich-compare,corelibs-operator-rich-compare-exact
+Lib/operator.py	47	49	gt	gt(a, b)	todo		withdrawn: the rich-compare entries hold for every op: lt returning a <= b passes; the same table statement mends it; entries were corelibs-operator-rich-compare,corelibs-operator-rich-compare-exact
 Lib/operator.py	53	55	not_	not_(a)	modelled	corelibs-operator-truth	
 Lib/operator.py	57	59	truth	truth(a)	modelled	corelibs-operator-truth	
 Lib/operator.py	61	63	is_	is_(a, b)	modelled	easy-operator-is	
 Lib/operator.py	65	67	is_not	is_not(a, b)	modelled	easy-operator-is	
 Lib/operator.py	69	71	is_none	is_none(a)	modelled	easy-operator-is	
 Lib/operator.py	73	75	is_not_none	is_not_none(a)	modelled	easy-operator-is	
-Lib/operator.py	79	81	abs	abs(a)	modelled	corelibs-operator-unary	
+Lib/operator.py	79	81	abs	abs(a)	todo		withdrawn: UnaryOps holds for every op: neg returning +a passes; the same table statement mends it; entries were corelibs-operator-unary
 Lib/operator.py	83	85	add	add(a, b)	modelled	corelibs-operator-first-step-wins,corelibs-operator-sequence-fallback,corelibs-operator-binary-dispatch	
-Lib/operator.py	87	89	and_	and_(a, b)	modelled	corelibs-operator-binary-dispatch	
-Lib/operator.py	91	93	floordiv	floordiv(a, b)	modelled	corelibs-operator-binary-dispatch	
+Lib/operator.py	87	89	and_	and_(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch
+Lib/operator.py	91	93	floordiv	floordiv(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch
 Lib/operator.py	95	97	index	index(a)	modelled	corelibs-operator-index-exact,corelibs-operator-index-lawful,corelibs-operator-index-always,corelibs-operator-index-int-subclass	
-Lib/operator.py	99	101	inv	inv(a)	modelled	corelibs-operator-unary	
-Lib/operator.py	104	106	lshift	lshift(a, b)	modelled	corelibs-operator-binary-dispatch	
-Lib/operator.py	108	110	mod	mod(a, b)	modelled	corelibs-operator-binary-dispatch	
+Lib/operator.py	99	101	inv	inv(a)	todo		withdrawn: UnaryOps holds for every op: neg returning +a passes; the same table statement mends it; entries were corelibs-operator-unary
+Lib/operator.py	104	106	lshift	lshift(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch
+Lib/operator.py	108	110	mod	mod(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch
 Lib/operator.py	112	114	mul	mul(a, b)	modelled	corelibs-operator-first-step-wins,corelibs-operator-sequence-fallback,corelibs-operator-binary-dispatch	
-Lib/operator.py	116	118	matmul	matmul(a, b)	modelled	corelibs-operator-binary-dispatch	
-Lib/operator.py	120	122	neg	neg(a)	modelled	corelibs-operator-unary	
-Lib/operator.py	124	126	or_	or_(a, b)	modelled	corelibs-operator-binary-dispatch	
-Lib/operator.py	128	130	pos	pos(a)	modelled	corelibs-operator-unary	
+Lib/operator.py	116	118	matmul	matmul(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch
+Lib/operator.py	120	122	neg	neg(a)	todo		withdrawn: UnaryOps holds for every op: neg returning +a passes; the same table statement mends it; entries were corelibs-operator-unary
+Lib/operator.py	124	126	or_	or_(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch
+Lib/operator.py	128	130	pos	pos(a)	todo		withdrawn: UnaryOps holds for every op: neg returning +a passes; the same table statement mends it; entries were corelibs-operator-unary
 Lib/operator.py	132	134	pow	pow(a, b)	modelled	corelibs-operator-first-step-wins,corelibs-operator-power,corelibs-operator-binary-dispatch	
-Lib/operator.py	136	138	rshift	rshift(a, b)	modelled	corelibs-operator-binary-dispatch	
-Lib/operator.py	140	142	sub	sub(a, b)	modelled	corelibs-operator-binary-dispatch,corelibs-operator-heap-dispatch	
-Lib/operator.py	144	146	truediv	truediv(a, b)	modelled	corelibs-operator-binary-dispatch	
-Lib/operator.py	148	150	xor	xor(a, b)	modelled	corelibs-operator-binary-dispatch	
+Lib/operator.py	136	138	rshift	rshift(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch
+Lib/operator.py	140	142	sub	sub(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch,corelibs-operator-heap-dispatch
+Lib/operator.py	144	146	truediv	truediv(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch
+Lib/operator.py	148	150	xor	xor(a, b)	todo		withdrawn: BinaryDispatch holds for every symbol and slot, none says which one this function uses: sub returning a @ b passes; needs one table statement function -> (symbol, slot); entries were corelibs-operator-binary-dispatch
 Lib/operator.py	154	159	concat	concat(a, b)	modelled	corelibs-operator-concat-exact,corelibs-operator-concat-hasattr,corelibs-operator-concat-refuse-twins	
 Lib/operator.py	161	163	contains	contains(a, b)	modelled	corelibs-operator-search-exact,corelibs-operator-iter-errors	
 Lib/operator.py	165	171	countOf	countOf(a, b)	modelled	corelibs-operator-search-exact	
@@ -51,16 +51,16 @@ Lib/operator.py	326	327	methodcaller.__call__	__call__(self, obj, /)	modelled	co
 Lib/operator.py	329	335	methodcaller.__repr__	__repr__(self)	modelled	corelibs-operator-mc-repr-order,corelibs-operator-mc-repr-exact,corelibs-operator-mc-repr-py-guard,corelibs-operator-mc-repr-py-pure,corelibs-operator-mc-repr-py-mutations,corelibs-operator-mc-repr-key-twins	
 Lib/operator.py	337	342	methodcaller.__reduce__	__reduce__(self)	modelled	corelibs-operator-methodcaller-new,corelibs-operator-mc-reduce-py-exact	
 Lib/operator.py	347	350	iadd	iadd(a, b)	modelled	corelibs-operator-inplace-exact	
-Lib/operator.py	352	355	iand	iand(a, b)	modelled	corelibs-operator-inplace-fallback	
+Lib/operator.py	352	355	iand	iand(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback
 Lib/operator.py	357	363	iconcat	iconcat(a, b)	modelled	corelibs-operator-concat-exact,corelibs-operator-concat-hasattr,corelibs-operator-concat-refuse-twins	
-Lib/operator.py	365	368	ifloordiv	ifloordiv(a, b)	modelled	corelibs-operator-inplace-fallback	
-Lib/operator.py	370	373	ilshift	ilshift(a, b)	modelled	corelibs-operator-inplace-fallback	
-Lib/operator.py	375	378	imod	imod(a, b)	modelled	corelibs-operator-inplace-fallback	
+Lib/operator.py	365	368	ifloordiv	ifloordiv(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback
+Lib/operator.py	370	373	ilshift	ilshift(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback
+Lib/operator.py	375	378	imod	imod(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback
 Lib/operator.py	380	383	imul	imul(a, b)	modelled	corelibs-operator-inplace-exact	
-Lib/operator.py	385	388	imatmul	imatmul(a, b)	modelled	corelibs-operator-inplace-fallback	
-Lib/operator.py	390	393	ior	ior(a, b)	modelled	corelibs-operator-inplace-fallback	
+Lib/operator.py	385	388	imatmul	imatmul(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback
+Lib/operator.py	390	393	ior	ior(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback
 Lib/operator.py	395	398	ipow	ipow(a, b)	modelled	corelibs-operator-inplace-exact	
-Lib/operator.py	400	403	irshift	irshift(a, b)	modelled	corelibs-operator-inplace-fallback	
-Lib/operator.py	405	408	isub	isub(a, b)	modelled	corelibs-operator-inplace-fallback	
-Lib/operator.py	410	413	itruediv	itruediv(a, b)	modelled	corelibs-operator-inplace-fallback	
-Lib/operator.py	415	418	ixor	ixor(a, b)	modelled	corelibs-operator-inplace-fallback	
+Lib/operator.py	400	403	irshift	irshift(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback
+Lib/operator.py	405	408	isub	isub(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback
+Lib/operator.py	410	413	itruediv	itruediv(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback
+Lib/operator.py	415	418	ixor	ixor(a, b)	todo		withdrawn: InplaceFallback holds for every symbol and slot, none says which one this function uses; the same table statement mends it; entries were corelibs-operator-inplace-fallback

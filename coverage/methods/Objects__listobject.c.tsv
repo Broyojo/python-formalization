@@ -25,7 +25,7 @@ Objects/listobject.c	547	557	_PyList_AppendTakeRefListResize	_PyList_AppendTakeR
 Objects/listobject.c	560	571	PyList_Append	PyList_Append(PyObject *op, PyObject *newitem)	modelled	bytesobj-capi-agree,bytesobj-capi-list-ops	
 Objects/listobject.c	576	599	list_dealloc	list_dealloc(PyObject *self)	modelled	bytesobj-release-order	
 Objects/listobject.c	602	654	list_repr_impl	list_repr_impl(PyListObject *v)	modelled	bytesobj-repr-reentrant,bytesobj-repr-shape,bytesobj-repr-step,bytesobj-repr-terminates	
-Objects/listobject.c	657	668	list_repr	list_repr(PyObject *self)	modelled	bytesobj-repr-shape,bytesobj-repr-terminates	
+Objects/listobject.c	657	668	list_repr	list_repr(PyObject *self)	modelled	bytesobj-repr-shape,bytesobj-repr-terminates,bytesobj-repr-reentrant	
 Objects/listobject.c	671	674	list_length	list_length(PyObject *a)	modelled	bytesobj-item-access	
 Objects/listobject.c	677	693	list_contains	list_contains(PyObject *aa, PyObject *el)	modelled	bytesobj-contains-agree,bytesobj-contains-reentrant,bytesobj-list-search-reentrant	
 Objects/listobject.c	696	714	list_item	list_item(PyObject *aa, Py_ssize_t i)	modelled	bytesobj-item-access	
@@ -38,7 +38,7 @@ Objects/listobject.c	841	880	list_repeat_lock_held	list_repeat_lock_held(PyListO
 Objects/listobject.c	883	891	list_repeat	list_repeat(PyObject *aa, Py_ssize_t n)	modelled	bytesobj-repeat	
 Objects/listobject.c	894	921	list_clear_impl	list_clear_impl(PyListObject *a, bool is_resize)	modelled	bytesobj-list-clear,bytesobj-list-contents,bytesobj-list-ops-succeed,bytesobj-list-ops-wf	
 Objects/listobject.c	924	927	list_clear	list_clear(PyListObject *a)	modelled	bytesobj-list-clear,bytesobj-list-ops-succeed,bytesobj-list-ops-wf	
-Objects/listobject.c	930	934	list_clear_slot	list_clear_slot(PyObject *self)	modelled	bytesobj-list-ops-wf	
+Objects/listobject.c	930	934	list_clear_slot	list_clear_slot(PyObject *self)	modelled	bytesobj-list-ops-wf,bytesobj-list-clear	
 Objects/listobject.c	939	962	ptr_wise_atomic_memmove	ptr_wise_atomic_memmove(PyListObject *a, PyObject **dest, PyObject **src, Py_ssize_t n)	excluded		no-behaviour: memmove in the default build; the free-threaded loop is out of scope, and the models move items in lists
 Objects/listobject.c	971	1059	list_ass_slice_lock_held	list_ass_slice_lock_held(PyListObject *a, Py_ssize_t ilow, Py_ssize_t ihigh, PyObject *v)	modelled	bytesobj-list-ass-slice-clear,bytesobj-list-ops-succeed,sequences-list-slice-assign	
 Objects/listobject.c	1062	1089	list_ass_slice	list_ass_slice(PyListObject *a, Py_ssize_t ilow, Py_ssize_t ihigh, PyObject *v)	modelled	bytesobj-capi-agree,bytesobj-capi-list-ops,bytesobj-list-ops-succeed,bytesobj-list-ops-wf	
@@ -105,13 +105,13 @@ Objects/listobject.c	3425	3445	list_remove_impl	list_remove_impl(PyListObject *s
 Objects/listobject.c	3448	3456	list_traverse	list_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: tp_traverse, excluded by the GC traversal policy
 Objects/listobject.c	3459	3519	list_richcompare_impl	list_richcompare_impl(PyObject *v, PyObject *w, int op)	modelled	bytesobj-compare-agree,bytesobj-list-search-reentrant	
 Objects/listobject.c	3522	3529	list_richcompare	list_richcompare(PyObject *v, PyObject *w, int op)	modelled	bytesobj-compare-agree	
-Objects/listobject.c	3544	3565	list___init___impl	list___init___impl(PyListObject *self, PyObject *iterable) /*[clinic end generated code: output=0f3c21379d01de48 input=b3f3fe7206af8f6b]*/	modelled	bytesobj-list-contents	
-Objects/listobject.c	3568	3590	list_vectorcall	list_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	bytesobj-capi-construct	
+Objects/listobject.c	3544	3565	list___init___impl	list___init___impl(PyListObject *self, PyObject *iterable) /*[clinic end generated code: output=0f3c21379d01de48 input=b3f3fe7206af8f6b]*/	modelled	bytesobj-list-contents,bytesobj-list-init-iterable	
+Objects/listobject.c	3568	3590	list_vectorcall	list_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	bytesobj-capi-construct,bytesobj-list-init-iterable	
 Objects/listobject.c	3600	3615	list___sizeof___impl	list___sizeof___impl(PyListObject *self) /*[clinic end generated code: output=3417541f95f9a53e input=b8030a5d5ce8a187]*/	modelled	bytesobj-list-sizeof-during-sort,bytesobj-list-sizeof-exact	
 Objects/listobject.c	3655	3672	list_slice_step_lock_held	list_slice_step_lock_held(PyListObject *a, Py_ssize_t start, Py_ssize_t step, Py_ssize_t len)	modelled	rangeslice-list-slice-indices	
 Objects/listobject.c	3675	3691	list_slice_wrap	list_slice_wrap(PyListObject *aa, Py_ssize_t start, Py_ssize_t stop, Py_ssize_t step)	modelled	rangeslice-list-slice-indices	
-Objects/listobject.c	3694	3703	list_slice_subscript	list_slice_subscript(PyObject* self, PyObject* item)	modelled	bytesobj-slice-reads	
-Objects/listobject.c	3706	3709	_PyList_SliceSubscript	_PyList_SliceSubscript(PyObject* _self, PyObject* item)	modelled	bytesobj-slice-reads	
+Objects/listobject.c	3694	3703	list_slice_subscript	list_slice_subscript(PyObject* self, PyObject* item)	todo		withdrawn: all statements assume step <> 0: returning an empty list for l[::0] passes; needs the ValueError 'slice step cannot be zero' for the read; entries were bytesobj-slice-reads
+Objects/listobject.c	3706	3709	_PyList_SliceSubscript	_PyList_SliceSubscript(PyObject* _self, PyObject* item)	todo		withdrawn: all statements assume step <> 0: returning an empty list for l[::0] passes; needs the ValueError 'slice step cannot be zero' for the read; entries were bytesobj-slice-reads
 Objects/listobject.c	3712	3733	list_subscript	list_subscript(PyObject* _self, PyObject* item)	modelled	bytesobj-list-subscript-dispatch,sequences-subscript-agree	
 Objects/listobject.c	3736	3750	adjust_slice_indexes	adjust_slice_indexes(PyListObject *lst, Py_ssize_t *start, Py_ssize_t *stop, Py_ssize_t step)	modelled	sequences-list-slice-assign	
 Objects/listobject.c	3753	3916	list_ass_subscript_lock_held	list_ass_subscript_lock_held(PyObject *_self, PyObject *item, PyObject *value)	modelled	bytesobj-list-ass-slice-errors,bytesobj-list-ass-slice-iter,bytesobj-list-ass-subscript-arms,bytesobj-list-ass-subscript-obj,bytesobj-list-del-slice,sequences-insert-is-slice-assign,sequences-insert-is-slice-assign-ssize,sequences-list-slice-assign	

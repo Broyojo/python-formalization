@@ -36,7 +36,7 @@ Objects/floatobject.c	1086	1090	float_conjugate_impl	float_conjugate_impl(PyObje
 Objects/floatobject.c	1095	1099	char_from_hex	char_from_hex(int x)	modelled	float-hex-tables	
 Objects/floatobject.c	1132	1134	hex_from_char	hex_from_char(unsigned char c) {	modelled	float-hex-tables	
 Objects/floatobject.c	1154	1205	float_hex_impl	float_hex_impl(PyObject *self) /*[clinic end generated code: output=0ebc9836e4d302d4 input=bec1271a33d47e67]*/	modelled	float-hex-exact	
-Objects/floatobject.c	1225	1463	float_fromhex_impl	float_fromhex_impl(PyTypeObject *type, PyObject *string) /*[clinic end generated code: output=c54b4923552e5af5 input=0407bebd354bca89]*/	modelled	float-fromhex-object,float-fromhex-trailing-garbage	
+Objects/floatobject.c	1225	1463	float_fromhex_impl	float_fromhex_impl(PyTypeObject *type, PyObject *string) /*[clinic end generated code: output=c54b4923552e5af5 input=0407bebd354bca89]*/	todo		withdrawn: for an ASCII str the result is only float_fromhex cps, the mirror itself, which no proven entry states (hex-roundtrip is open): a parser that always gives 0.0 passes; needs the value for a well-formed literal, inf/nan, and the ValueError; entries were float-fromhex-object,float-fromhex-trailing-garbage
 Objects/floatobject.c	1483	1552	float_as_integer_ratio_impl	float_as_integer_ratio_impl(PyObject *self) /*[clinic end generated code: output=65f25f0d8d30a712 input=75ae9be7cecd82a3]*/	modelled	float-as-integer-ratio	
 Objects/floatobject.c	1567	1585	float_new_impl	float_new_impl(PyTypeObject *type, PyObject *x) /*[clinic end generated code: output=ccf1e8dc460ba6ba input=55909f888aa0c8a6]*/	modelled	float-new	
 Objects/floatobject.c	1593	1610	float_subtype_new	float_subtype_new(PyTypeObject *type, PyObject *x)	modelled	float-subtype-new	

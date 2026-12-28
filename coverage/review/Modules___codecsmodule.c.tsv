@@ -3,8 +3,8 @@ Modules/_codecsmodule.c	65	_codecs_register	FAITHFUL	yes	yes	yes	codecsRegister 
 Modules/_codecsmodule.c	85	_codecs_unregister	FAITHFUL	yes	yes	yes	codecsUnregister is PyCodec_Unregister then None (:88-92); RegisterDoc pins the identity removal and the cache clear.
 Modules/_codecsmodule.c	105	_codecs_lookup_impl	FAITHFUL	yes	yes	yes	codecsLookup is the clinic str converter (embedded NUL refused, measured) then _PyCodec_Lookup; CApiMatchesLib ties it to PyCodec_KnownEncoding and the C getters.
 Modules/_codecsmodule.c	168	codec_tuple	FAITHFUL	yes	yes	yes	codecTuple mirrors :170-173; EscapeRoundTrip pins the length component on both escape functions.
-Modules/_codecsmodule.c	185	_codecs_escape_decode_impl	FAITHFUL	yes	yes	yes	PyBytes_DecodeEscape (BytesObj model) with the input length (:189-191); EscapeRoundTrip proves it inverts escape_encode with its own length.
-Modules/_codecsmodule.c	202	_codecs_escape_encode_impl	FAITHFUL	yes	yes	yes	escapeByte mirrors the signed-char branches of :220-246 (bytes from 0x80 fall in c < ' '), with the PY_SSIZE_T_MAX/4 OverflowError; EscapeRoundTrip pins every byte's escape through the decoder.
+Modules/_codecsmodule.c	185	_codecs_escape_decode_impl	HOLLOW	yes	no	yes	output of escape_encode only: errors= ignored, and any result for '\x1' or a last backslash, passes; needs it equal to PyBytes_DecodeEscape with the length
+Modules/_codecsmodule.c	202	_codecs_escape_encode_impl	HOLLOW	yes	no	yes	round trip only: a version that writes every byte as \xNN passes; needs the escape of each byte
 Modules/_codecsmodule.c	592	_codecs_mbcs_decode_impl	FAITHFUL	-	-	-	platform applies: inside the #ifdef MS_WINDOWS block of Modules/_codecsmodule.c:581-643, not in the Linux build.
 Modules/_codecsmodule.c	611	_codecs_oem_decode_impl	FAITHFUL	-	-	-	platform applies: inside the #ifdef MS_WINDOWS block of Modules/_codecsmodule.c:581-643, not in the Linux build.
 Modules/_codecsmodule.c	631	_codecs_code_page_decode_impl	FAITHFUL	-	-	-	platform applies: inside the #ifdef MS_WINDOWS block of Modules/_codecsmodule.c:581-643, not in the Linux build.

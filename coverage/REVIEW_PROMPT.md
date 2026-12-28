@@ -33,6 +33,9 @@ other modules. Then answer three questions:
    A row that names refuted entries only is HOLLOW: a counterexample fixes one
    result. Exceptions: the refuted proposition says for all arguments when it
    fails, or a proven statement about the mirrored body exists; name its id.
+   A theorem that only an entry's notes mention is not registered and credits no
+   row. A statement for every operator or slot credits a function only if some
+   proven statement says which operator or slot that function uses.
 
 For every row with status `excluded`, answer one question instead: does the
 note's reason truly apply to this function?

@@ -18,7 +18,7 @@ Lib/_pydatetime.py	358	363	_read_isoformat_component	_read_isoformat_component(s
 Lib/_pydatetime.py	366	403	_parse_isoformat_date	_parse_isoformat_date(dtstr)	modelled	datetime-date-fromiso-ten-chars,datetime-date-fromisoformat,datetime-date-isoformat-roundtrip,datetime-datetime-fromiso-body,datetime-parse-isodate-forms,datetime-parse-isodate-refusals	
 Lib/_pydatetime.py	409	451	_parse_hh_mm_ss_ff	_parse_hh_mm_ss_ff(tstr)	modelled	datetime-fromiso-offset-range,datetime-parse-hhmmssff-forms,datetime-parse-hhmmssff-fraction,datetime-time-fromiso-twins	after review da1929da: ParseHHMMSSFFFraction pins every _FRACTION_CORRECTION entry against 10**(6-k)
 Lib/_pydatetime.py	453	519	_parse_isoformat_time	_parse_isoformat_time(tstr)	modelled	datetime-datetime-fromiso-body,datetime-datetime-fromiso-twins,datetime-fromiso-offset-range,datetime-parse-isotime-edges,datetime-parse-isotime-forms,datetime-time-fromiso-twins	after review 50b4b958: ParseIsoTimeEdges pins the two first refusals (non-ASCII stated on code points) and hour 24 with Z and with every offset form
-Lib/_pydatetime.py	522	551	_isoweek_to_gregorian	_isoweek_to_gregorian(year, week, day)	modelled	datetime-fromisocalendar-exact,datetime-fromisocalendar-twins,datetime-fromisocalendar-twins-cint,datetime-isocalendar-roundtrip,datetime-parse-isodate-forms	
+Lib/_pydatetime.py	522	551	_isoweek_to_gregorian	_isoweek_to_gregorian(year, week, day)	modelled	datetime-fromisocalendar-exact,datetime-fromisocalendar-twins,datetime-fromisocalendar-twins-cint,datetime-isocalendar-roundtrip,datetime-parse-isodate-forms,datetime-date-weekday	
 Lib/_pydatetime.py	555	558	_check_tzname	_check_tzname(name)	modelled	datetime-tzname-twins	
 Lib/_pydatetime.py	566	576	_check_utc_offset	_check_utc_offset(name, offset)	modelled	datetime-datetime-offsets,datetime-time-offsets	
 Lib/_pydatetime.py	578	589	_check_date_fields	_check_date_fields(year, month, day)	modelled	datetime-check-date-fields,datetime-check-date-fields-index,datetime-date-add-timedelta,datetime-date-ctor,datetime-date-ctor-args,datetime-date-new-index-missing,datetime-datetime-ctor,datetime-datetime-ctor-fold-twins,datetime-ordinal-roundtrip	after review da1929da: checkDateFieldsArgPy includes the three _index calls; Arg has __index__ objects (int, non-int, raising) and floats
@@ -59,7 +59,7 @@ Lib/_pydatetime.py	1036	1041	date.fromtimestamp	fromtimestamp(cls, t)	modelled	d
 Lib/_pydatetime.py	1044	1047	date.today	today(cls)	excluded		platform: reads the OS clock, localtime(3) or the libc strftime behaviour; no pure part beyond what the callers model
 Lib/_pydatetime.py	1050	1057	date.fromordinal	fromordinal(cls, n)	modelled	datetime-date-subclass-ctor,datetime-fromordinal-arg,datetime-fromordinal-index-twins,datetime-fromordinal-range,datetime-ordinal-roundtrip,datetime-toordinal-roundtrip	
 Lib/_pydatetime.py	1060	1075	date.fromisoformat	fromisoformat(cls, date_string)	modelled	datetime-date-fromiso-ten-chars,datetime-date-fromiso-twins,datetime-date-fromisoformat,datetime-date-fromisoformat-arg,datetime-date-isoformat-roundtrip	after review da1929da: the str check (:1063-1064) and a surrogate str are modelled (IsoArg) in both twins
-Lib/_pydatetime.py	1078	1082	date.fromisocalendar	fromisocalendar(cls, year, week, day)	modelled	datetime-fromisocalendar-exact,datetime-fromisocalendar-twins,datetime-fromisocalendar-twins-cint,datetime-isocalendar-roundtrip	
+Lib/_pydatetime.py	1078	1082	date.fromisocalendar	fromisocalendar(cls, year, week, day)	modelled	datetime-fromisocalendar-exact,datetime-fromisocalendar-twins,datetime-fromisocalendar-twins-cint,datetime-isocalendar-roundtrip,datetime-date-weekday	
 Lib/_pydatetime.py	1085	1092	date.strptime	strptime(cls, date_string, format)	modelled	datetime-date-strptime,datetime-date-strptime-cls,datetime-strptime-wrappers	
 Lib/_pydatetime.py	1096	1107	date.__repr__	__repr__(self)	modelled	datetime-date-repr,datetime-date-repr-twins	
 Lib/_pydatetime.py	1114	1120	date.ctime	ctime(self)	modelled	datetime-ctime	
@@ -83,7 +83,7 @@ Lib/_pydatetime.py	1238	1245	date.__add__	__add__(self, other)	modelled	datetime
 Lib/_pydatetime.py	1249	1257	date.__sub__	__sub__(self, other)	modelled	datetime-date-sub-operand,datetime-date-sub-twins,datetime-date-subtract	
 Lib/_pydatetime.py	1259	1261	date.weekday	weekday(self)	modelled	datetime-date-weekday	
 Lib/_pydatetime.py	1265	1268	date.isoweekday	isoweekday(self)	modelled	datetime-date-weekday	
-Lib/_pydatetime.py	1270	1296	date.isocalendar	isocalendar(self)	modelled	datetime-fromisocalendar-exact,datetime-isocalendar-roundtrip	
+Lib/_pydatetime.py	1270	1296	date.isocalendar	isocalendar(self)	modelled	datetime-fromisocalendar-exact,datetime-isocalendar-roundtrip,datetime-date-weekday	
 Lib/_pydatetime.py	1300	1302	date._getstate	_getstate(self)	modelled	datetime-date-hash,datetime-date-pickle	
 Lib/_pydatetime.py	1304	1306	date.__setstate	__setstate(self, string)	modelled	datetime-date-pickle	
 Lib/_pydatetime.py	1308	1309	date.__reduce__	__reduce__(self)	modelled	datetime-date-pickle	
@@ -172,7 +172,7 @@ Lib/_pydatetime.py	2402	2415	datetime._getstate	_getstate(self, protocol=3)	mode
 Lib/_pydatetime.py	2417	2430	datetime.__setstate	__setstate(self, string, tzinfo)	modelled	datetime-datetime-new-pickle,datetime-datetime-new-str-state,datetime-datetime-pickle,datetime-datetime-reduce-roundtrip	after review 50b4b958: the 'bad tzinfo state arg' TypeError and the decode are in DatetimeNewPickle
 Lib/_pydatetime.py	2432	2433	datetime.__reduce_ex__	__reduce_ex__(self, protocol)	modelled	datetime-datetime-pickle,datetime-datetime-reduce-roundtrip	after review 50b4b958: dtReduceExPy mirrors the body; DatetimeReduceRoundtrip unpickles it
 Lib/_pydatetime.py	2435	2436	datetime.__reduce__	__reduce__(self)	modelled	datetime-datetime-pickle,datetime-datetime-reduce-roundtrip,datetime-reduce-dispatch-twins,datetime-reduce-dispatch-inherited	after review 50b4b958: dtReducePy is __reduce_ex__(2); DatetimeReduceRoundtrip shows the fold is dropped in both twins
-Lib/_pydatetime.py	2444	2452	_isoweek1monday	_isoweek1monday(year)	modelled	datetime-fromisocalendar-exact,datetime-isocalendar-roundtrip	
+Lib/_pydatetime.py	2444	2452	_isoweek1monday	_isoweek1monday(year)	modelled	datetime-fromisocalendar-exact,datetime-isocalendar-roundtrip,datetime-date-weekday	
 Lib/_pydatetime.py	2462	2475	timezone.__new__	__new__(cls, offset, name=_Omitted)	modelled	datetime-timezone-new-any,datetime-timezone-new,datetime-timezone-range,datetime-timezone-new-arg-exact	
 Lib/_pydatetime.py	2477	2478	timezone.__init_subclass__	__init_subclass__(cls)	modelled	datetime-pydatetime-timezone-init-subclass-whole,datetime-pydatetime-timezone-init-subclass-twins,datetime-pydatetime-timezone-init-subclass-twins-nohook,datetime-pydatetime-timezone-init-subclass-direct-twins	
 Lib/_pydatetime.py	2481	2485	timezone._create	_create(cls, offset, name=None)	modelled	datetime-timezone-new	

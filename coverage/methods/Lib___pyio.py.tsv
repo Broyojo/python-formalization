@@ -38,7 +38,7 @@ Lib/_pyio.py	727	740	BufferedIOBase._readinto	_readinto(self, b, read1)	modelled
 Lib/_pyio.py	742	751	BufferedIOBase.write	write(self, b)	modelled	pyio-base-stubs	
 Lib/_pyio.py	753	760	BufferedIOBase.detach	detach(self)	modelled	pyio-base-stubs	
 Lib/_pyio.py	774	775	_BufferedIOMixin.__init__	__init__(self, raw)	modelled	pyio-mixin-delegation	
-Lib/_pyio.py	779	783	_BufferedIOMixin.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
+Lib/_pyio.py	779	783	_BufferedIOMixin.seek	seek(self, pos, whence=0)	todo		withdrawn: mixSeek stands on the right side only: a seek that returns 0 passes; MixSeekSpec (PyIO/BufSpec3.lean) is proven and has no entry; entries were pyio-buffered-seek-reader-writer
 Lib/_pyio.py	785	789	_BufferedIOMixin.tell	tell(self)	modelled	pyio-buffered-tell	
 Lib/_pyio.py	791	804	_BufferedIOMixin.truncate	truncate(self, pos=None)	modelled	pyio-buffered-truncate	
 Lib/_pyio.py	808	811	_BufferedIOMixin.flush	flush(self)	modelled	pyio-bufferedwriter-flush-unlocked	
@@ -73,7 +73,7 @@ Lib/_pyio.py	1049	1060	BufferedReader.__init__	__init__(self, raw, buffer_size=D
 Lib/_pyio.py	1062	1063	BufferedReader.readable	readable(self)	modelled	pyio-buffered-inquiries	
 Lib/_pyio.py	1065	1067	BufferedReader._reset_read_buf	_reset_read_buf(self)	modelled	pyio-bufferedreader-read-unlocked	
 Lib/_pyio.py	1069	1080	BufferedReader.read	read(self, size=None)	modelled	pyio-buffered-read,pyio-bufferedreader-read-unlocked,pyio-buffered-pyio-no-hang	candidates:pyio-bytesio-read-after-seek
-Lib/_pyio.py	1082	1132	BufferedReader._read_unlocked	_read_unlocked(self, n=None)	modelled	pyio-bufferedreader-read-unlocked	
+Lib/_pyio.py	1082	1132	BufferedReader._read_unlocked	_read_unlocked(self, n=None)	todo		withdrawn: the read loop for n > buffer (readMore) stands on the right side only: reading nothing more passes; ReadMoreSpec (PyIO/BufSpec2.lean) is proven and has no entry; entries were pyio-bufferedreader-read-unlocked
 Lib/_pyio.py	1134	1143	BufferedReader.peek	peek(self, size=0)	modelled	pyio-bufferedreader-peek	
 Lib/_pyio.py	1145	1154	BufferedReader._peek_unlocked	_peek_unlocked(self, n=0)	modelled	pyio-bufferedreader-peek-unlocked	
 Lib/_pyio.py	1156	1168	BufferedReader.read1	read1(self, size=-1)	modelled	pyio-bufferedreader-read1	
@@ -83,9 +83,9 @@ Lib/_pyio.py	1227	1236	BufferedReader.seek	seek(self, pos, whence=0)	modelled	py
 Lib/_pyio.py	1247	1256	BufferedWriter.__init__	__init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-buffered-py-init-success,pyio-bufferedwriter-init-inquiry-twins	
 Lib/_pyio.py	1258	1259	BufferedWriter.writable	writable(self)	modelled	pyio-buffered-inquiries	
 Lib/_pyio.py	1261	1287	BufferedWriter.write	write(self, b)	modelled	pyio-bufferedwriter-blocking-errno-twins,pyio-bufferedwriter-write	
-Lib/_pyio.py	1289	1294	BufferedWriter.truncate	truncate(self, pos=None)	modelled	pyio-buffered-truncate	
+Lib/_pyio.py	1289	1294	BufferedWriter.truncate	truncate(self, pos=None)	todo		withdrawn: truncateW stands on the right side only: truncating without the flush passes; TruncateWSpec (PyIO/BufSpec3.lean) is proven and has no entry; entries were pyio-buffered-truncate
 Lib/_pyio.py	1296	1298	BufferedWriter.flush	flush(self)	modelled	pyio-bufferedwriter-flush-unlocked	
-Lib/_pyio.py	1300	1315	BufferedWriter._flush_unlocked	_flush_unlocked(self)	modelled	pyio-bufferedwriter-flush-unlocked	
+Lib/_pyio.py	1300	1315	BufferedWriter._flush_unlocked	_flush_unlocked(self)	todo		withdrawn: the write loop (flushLoop) stands on the right side only: never writing passes; FlushLoopSpec (PyIO/BufSpec2.lean) is proven and has no entry; entries were pyio-bufferedwriter-flush-unlocked
 Lib/_pyio.py	1317	1318	BufferedWriter.tell	tell(self)	modelled	pyio-buffered-tell	
 Lib/_pyio.py	1320	1325	BufferedWriter.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	1327	1340	BufferedWriter.close	close(self)	modelled	pyio-buffered-close	
