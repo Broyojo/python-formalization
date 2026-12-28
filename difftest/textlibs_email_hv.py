@@ -1,6 +1,6 @@
 """Differential test: get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, MessageIDHeader and ReferencesHeader,
-Address(), AddressHeader.value_parser, TokenList.startswith_fws, and display_name and value of DisplayName.
+Address(), AddressHeader.value_parser, parse_content_type_header, parse_content_disposition_header, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
 with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean and Em/HvDisp.lean.
@@ -46,6 +46,12 @@ def text(r, fn):
         return ("*" if r.random() < 0.9 else "") + "".join(number(r) for _ in range(r.randint(1, 2))) + r.choice(["", "=x", "*=x", " "])
     if fn in ("parse_mime_version", "emh.mv"):
         return cf(r) + number(r) + cf(r) + ("." if r.random() < 0.8 else "") + cf(r) + number(r) + cf(r) + r.choice(["", "", "", ".1", "x", " y"])
+    if fn in ("parse_content_type_header", "parse_content_disposition_header"):
+        good = ["text", "Plain", " a ", "(c)b", "x-Y"]
+        v = r.choice(good) + ("/" + r.choice(good) if r.random() < 0.8 else "")
+        for _ in range(r.randint(0, 3)):
+            v += r.choice(["; a=b", ";a*=u''b", ';c="d e"', ";", "@", " x", "/", "=?utf-8?q?b?=", ",y", "; q", ";a*1=b;a*0=c", "\"", "\udc80"])
+        return v if r.random() < 0.8 else "".join(r.choice(CTE + ["/", "a"]) for _ in range(r.randint(0, 6)))
     if fn == "emh.cte":
         return cf(r) + "".join(r.choice(CTE if r.random() < 0.6 else CTE[:3]) for _ in range(r.randint(0, 3))) + cf(r)
     if fn == "emh.un":
@@ -55,7 +61,7 @@ def text(r, fn):
     return "".join(r.choice(MSG) for _ in range(r.randint(0, 6)))
 
 
-LEXERS = ["get_qcontent", "get_bare_quoted_string", "get_bare_quoted_string", "get_dtext", "get_no_fold_literal", "get_section", "parse_mime_version", "get_msg_id", "parse_message_id", "parse_message_ids"]
+LEXERS = ["get_qcontent", "get_bare_quoted_string", "get_bare_quoted_string", "get_dtext", "get_no_fold_literal", "get_section", "parse_mime_version", "get_msg_id", "parse_message_id", "parse_message_ids", "parse_content_type_header", "parse_content_disposition_header"]
 CLS = {"emh.mv": headerregistry.MIMEVersionHeader, "emh.un": headerregistry.UnstructuredHeader, "emh.cte": headerregistry.ContentTransferEncodingHeader,
        "emh.mid": headerregistry.MessageIDHeader, "emh.ref": headerregistry.ReferencesHeader}
 
