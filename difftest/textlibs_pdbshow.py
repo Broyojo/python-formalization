@@ -180,7 +180,7 @@ def show(rng, seen):
     cur = rng.choice([None] + list(range(n)) * 4)
     lineno, colorize, prompt = rng.choice([None, None, 1, 3, 11]), rng.random() < .3, rng.choice(["(Pdb) ", ""])
     breaks = {p.canonic(f): sorted(rng.sample(range(1, 12), rng.randrange(1, 4))) for f in FILES if rng.random() < .4}
-    tbs = [[i, rng.choice([1, 2, 3, 8])] for i in range(n) if rng.random() < .4]
+    tbs = [[i, rng.choice([1, 2, 3, 8, None])] for i in range(n) if rng.random() < .4]
     mtimes = [[f, rng.randrange(3)] for f in FILES if rng.random() < .6]
     p.curframe, p.lineno, p.colorize, p.prompt, p.breaks, p.fncache = fr(cur), lineno, colorize, prompt, breaks, {}
     p.tb_lineno, p._file_mtime_table, p.stack, p.curindex = {frames[i]: l for i, l in tbs}, {f: float(t) for f, t in mtimes}, [], 0

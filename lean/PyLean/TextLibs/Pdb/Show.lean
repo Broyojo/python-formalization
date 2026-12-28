@@ -126,10 +126,10 @@ def margin (d : T) : T :=
   let s := List.replicate (3 - d.length) 32 ++ d
   if s.length < 4 then s ++ [32] else s
 /-- One line of `_print_lines` (:2426-2444) -/
-def printLine (env : Env) (breaks : List Int) (current exc : Int) (x : Int × T) : C Unit := do
+def printLine (env : Env) (breaks : List Int) (current : Int) (exc : Option Int) (x : Int × T) : C Unit := do
   let s := margin (← lift (numE x.1))
   let s := s ++ if x.1 ∈ breaks then cs "B" else cs " "
-  let s := s ++ if x.1 = current then cs "->" else if x.1 = exc then cs ">>" else []
+  let s := s ++ if x.1 = current then cs "->" else if some x.1 = exc then cs ">>" else []
   let line := rstrip x.2
   let line := if (← get).colorize = true then env.color line else line
   message (s ++ [9] ++ line)
@@ -137,8 +137,8 @@ def enum : Int → List T → List (Int × T) | _, [] => [] | n, l :: r => (n, l
 /-- `_print_lines` (:2419-2444) -/
 def printLines (env : Env) (lines : List T) (start : Int) (breaks : List Int := []) (frame : Option Nat := none) : C Unit := fun s =>
   let (current, exc) := match frame with
-    | some f => ((s.w.fr f).line, (dget f s.tbLines).getD (-1))
-    | none => (-1, -1)
+    | some f => ((s.w.fr f).line, (dget f s.tbLines).getD (some (-1)))
+    | none => (-1, some (-1))
   each (printLine env breaks current exc) (enum start lines) s
 /-- `l[a:b]` -/
 def cutAt (n : Nat) (i : Int) : Nat := if i < 0 then (i + n).toNat else min i.toNat n

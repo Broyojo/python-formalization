@@ -48,13 +48,13 @@ Lib/pdb.py	767	776	Pdb._replace_attribute	_replace_attribute(self, attrs)	todo		
 Lib/pdb.py	779	789	Pdb._maybe_use_pyrepl_as_stdin	_maybe_use_pyrepl_as_stdin(self)	todo		changed-in-3.15: new function
 Lib/pdb.py	792	803	Pdb._cmdloop	_cmdloop(self)	todo		changed-in-3.15:
 Lib/pdb.py	805	815	Pdb._save_initial_file_mtime	_save_initial_file_mtime(self, frame)	todo		
-Lib/pdb.py	817	829	Pdb._validate_file_mtime	_validate_file_mtime(self)	todo		
-Lib/pdb.py	833	845	Pdb._show_display	_show_display(self)	todo		
+Lib/pdb.py	817	829	Pdb._validate_file_mtime	_validate_file_mtime(self)	todo	pdb-list	awaiting re-review: lines, numbers, marks and exceptions
+Lib/pdb.py	833	845	Pdb._show_display	_show_display(self)	todo	pdb-display	awaiting re-review: the expressions by frame, the values kept and shown
 Lib/pdb.py	847	881	Pdb._get_tb_and_exceptions	_get_tb_and_exceptions(self, tb_or_exc)	todo		
 Lib/pdb.py	884	902	Pdb._hold_exceptions	_hold_exceptions(self, exceptions)	todo		
 Lib/pdb.py	904	909	Pdb._get_asyncio_task	_get_asyncio_task(self)	todo		
 Lib/pdb.py	911	938	Pdb.interaction	interaction(self, frame, tb_or_exc)	todo		
-Lib/pdb.py	940	946	Pdb.displayhook	displayhook(self, obj)	todo		
+Lib/pdb.py	940	946	Pdb.displayhook	displayhook(self, obj)	todo	pdb-values	awaiting re-review: values, their exceptions and texts
 Lib/pdb.py	949	978	Pdb._enable_multiline_input	_enable_multiline_input(self)	todo		
 Lib/pdb.py	980	1062	Pdb._exec_in_closure	_exec_in_closure(self, source, globals, locals)	todo		
 Lib/pdb.py	1064	1076	Pdb._exec_await	_exec_await(self, source, globals, locals)	todo		
@@ -77,7 +77,7 @@ Lib/pdb.py	1391	1397	Pdb._complete_indentation	_complete_indentation(self, text,
 Lib/pdb.py	1399	1404	Pdb.complete_multiline_names	complete_multiline_names(self, text, line, begidx, endidx)	todo		
 Lib/pdb.py	1406	1418	Pdb.completedefault	completedefault(self, text, line, begidx, endidx)	todo		
 Lib/pdb.py	1421	1434	Pdb._enable_rlcompleter	_enable_rlcompleter(self, ns)	todo		
-Lib/pdb.py	1438	1441	Pdb._pdbcmd_print_frame_status	_pdbcmd_print_frame_status(self, arg)	todo		
+Lib/pdb.py	1438	1441	Pdb._pdbcmd_print_frame_status	_pdbcmd_print_frame_status(self, arg)	todo	pdb-display	awaiting re-review: the expressions by frame, the values kept and shown
 Lib/pdb.py	1443	1445	Pdb._pdbcmd_silence_frame_status	_pdbcmd_silence_frame_status(self, arg)	todo	pdb-queue	awaiting re-review: each of the two has its own law
 Lib/pdb.py	1447	1448	Pdb._pdbcmd_restore_lastcmd	_pdbcmd_restore_lastcmd(self, arg)	todo	pdb-queue	awaiting re-review: each of the two has its own law
 Lib/pdb.py	1454	1534	Pdb.do_commands	do_commands(self, arg)	todo	pdb-commands	awaiting re-review: the number, the loop and what is given back after it
@@ -103,32 +103,32 @@ Lib/pdb.py	2060	2070	Pdb.do_next	do_next(self, arg)	todo	pdb-go	awaiting re-revi
 Lib/pdb.py	2073	2096	Pdb.do_run	do_run(self, arg)	todo	pdb-run-quit	awaiting re-review: sys.argv and Restart, the question and its replies, the line end
 Lib/pdb.py	2100	2109	Pdb.do_return	do_return(self, arg)	todo	pdb-go	awaiting re-review: the method of the Bdb with its frame and line, the usage, the messages, the handler of SIGINT
 Lib/pdb.py	2112	2131	Pdb.do_continue	do_continue(self, arg)	todo	pdb-go	awaiting re-review: the method of the Bdb with its frame and line, the usage, the messages, the handler of SIGINT
-Lib/pdb.py	2134	2164	Pdb.do_jump	do_jump(self, arg)	todo	pdb-jump;pdb-jump-shows	awaiting re-review: the frame, the stack and the entry, all messages and exceptions
+Lib/pdb.py	2134	2164	Pdb.do_jump	do_jump(self, arg)	todo	pdb-jump,pdb-jump-shows	awaiting re-review: the frame, the stack and the entry, all messages and exceptions
 Lib/pdb.py	2167	2168	Pdb._create_recursive_debugger	_create_recursive_debugger(self)	todo		
 Lib/pdb.py	2170	2192	Pdb.do_debug	do_debug(self, arg)	todo		
 Lib/pdb.py	2196	2219	Pdb.do_quit	do_quit(self, arg)	todo	pdb-run-quit	awaiting re-review: sys.argv and Restart, the question and its replies, the line end
 Lib/pdb.py	2224	2230	Pdb.do_EOF	do_EOF(self, arg)	todo	pdb-run-quit	awaiting re-review: sys.argv and Restart, the question and its replies, the line end
-Lib/pdb.py	2232	2250	Pdb.do_args	do_args(self, arg)	todo		
-Lib/pdb.py	2253	2264	Pdb.do_retval	do_retval(self, arg)	todo		
-Lib/pdb.py	2267	2272	Pdb._getval	_getval(self, arg)	todo		
-Lib/pdb.py	2274	2281	Pdb._getval_except	_getval_except(self, arg, frame=None)	todo		
-Lib/pdb.py	2283	2285	Pdb._error_exc	_error_exc(self)	todo		
-Lib/pdb.py	2287	2295	Pdb._msg_val_func	_msg_val_func(self, arg, func)	todo		
-Lib/pdb.py	2297	2301	Pdb._safe_repr	_safe_repr(self, obj, expr)	todo		
-Lib/pdb.py	2303	2311	Pdb.do_p	do_p(self, arg)	todo		
-Lib/pdb.py	2313	2321	Pdb.do_pp	do_pp(self, arg)	todo		
-Lib/pdb.py	2327	2376	Pdb.do_list	do_list(self, arg)	todo		
-Lib/pdb.py	2379	2395	Pdb.do_longlist	do_longlist(self, arg)	todo		
-Lib/pdb.py	2398	2415	Pdb.do_source	do_source(self, arg)	todo		
-Lib/pdb.py	2419	2444	Pdb._print_lines	_print_lines(self, lines, start, breaks=(), frame=None)	todo		changed-in-3.15:
-Lib/pdb.py	2446	2481	Pdb.do_whatis	do_whatis(self, arg)	todo		
-Lib/pdb.py	2485	2506	Pdb.do_display	do_display(self, arg)	todo		
-Lib/pdb.py	2510	2523	Pdb.do_undisplay	do_undisplay(self, arg)	todo		
-Lib/pdb.py	2525	2527	Pdb.complete_undisplay	complete_undisplay(self, text, line, begidx, endidx)	todo		
+Lib/pdb.py	2232	2250	Pdb.do_args	do_args(self, arg)	todo	pdb-print	awaiting re-review: the usage, the texts, and which exceptions go on
+Lib/pdb.py	2253	2264	Pdb.do_retval	do_retval(self, arg)	todo	pdb-print	awaiting re-review: the usage, the texts, and which exceptions go on
+Lib/pdb.py	2267	2272	Pdb._getval	_getval(self, arg)	todo	pdb-values	awaiting re-review: values, their exceptions and texts
+Lib/pdb.py	2274	2281	Pdb._getval_except	_getval_except(self, arg, frame=None)	todo	pdb-values	awaiting re-review: values, their exceptions and texts
+Lib/pdb.py	2283	2285	Pdb._error_exc	_error_exc(self)	todo	pdb-values	awaiting re-review: values, their exceptions and texts
+Lib/pdb.py	2287	2295	Pdb._msg_val_func	_msg_val_func(self, arg, func)	todo	pdb-values	awaiting re-review: values, their exceptions and texts
+Lib/pdb.py	2297	2301	Pdb._safe_repr	_safe_repr(self, obj, expr)	todo	pdb-values	awaiting re-review: values, their exceptions and texts
+Lib/pdb.py	2303	2311	Pdb.do_p	do_p(self, arg)	todo	pdb-print	awaiting re-review: the usage, the texts, and which exceptions go on
+Lib/pdb.py	2313	2321	Pdb.do_pp	do_pp(self, arg)	todo	pdb-print	awaiting re-review: the usage, the texts, and which exceptions go on
+Lib/pdb.py	2327	2376	Pdb.do_list	do_list(self, arg)	todo	pdb-list,pdb-list-numbers	awaiting re-review: the argument, the slice, the state; numbers under 1 are refuted
+Lib/pdb.py	2379	2395	Pdb.do_longlist	do_longlist(self, arg)	todo	pdb-list	awaiting re-review: lines, numbers, marks and exceptions
+Lib/pdb.py	2398	2415	Pdb.do_source	do_source(self, arg)	todo	pdb-list,pdb-source-told	awaiting re-review: the value, its lines, the exceptions that are told; a TokenError is refuted
+Lib/pdb.py	2419	2444	Pdb._print_lines	_print_lines(self, lines, start, breaks=(), frame=None)	todo	pdb-list	awaiting re-review: lines, numbers, marks and exceptions
+Lib/pdb.py	2446	2481	Pdb.do_whatis	do_whatis(self, arg)	todo	pdb-print	awaiting re-review: the usage, the texts, and which exceptions go on
+Lib/pdb.py	2485	2506	Pdb.do_display	do_display(self, arg)	todo	pdb-display	awaiting re-review: the expressions by frame, the values kept and shown
+Lib/pdb.py	2510	2523	Pdb.do_undisplay	do_undisplay(self, arg)	todo	pdb-display	awaiting re-review: the expressions by frame, the values kept and shown
+Lib/pdb.py	2525	2527	Pdb.complete_undisplay	complete_undisplay(self, text, line, begidx, endidx)	todo	pdb-display	awaiting re-review: the expressions by frame, the values kept and shown
 Lib/pdb.py	2529	2550	Pdb.do_interact	do_interact(self, arg)	todo		changed-in-3.15:
-Lib/pdb.py	2552	2600	Pdb.do_alias	do_alias(self, arg)	todo		
-Lib/pdb.py	2602	2612	Pdb.do_unalias	do_unalias(self, arg)	todo		
-Lib/pdb.py	2614	2615	Pdb.complete_unalias	complete_unalias(self, text, line, begidx, endidx)	todo		
+Lib/pdb.py	2552	2600	Pdb.do_alias	do_alias(self, arg)	todo	pdb-alias	awaiting re-review: the words, the parameters, the order
+Lib/pdb.py	2602	2612	Pdb.do_unalias	do_unalias(self, arg)	todo	pdb-alias	awaiting re-review: the words, the parameters, the order
+Lib/pdb.py	2614	2615	Pdb.complete_unalias	complete_unalias(self, text, line, begidx, endidx)	todo	pdb-alias	awaiting re-review: the words, the parameters, the order
 Lib/pdb.py	2633	2646	Pdb.print_stack_trace	print_stack_trace(self, count=None)	todo	pdb-stack	awaiting re-review: the entries that a count stands for, the mark, the prefix, the colors, the exceptions
 Lib/pdb.py	2648	2663	Pdb.print_stack_entry	print_stack_entry(self, frame_lineno, prompt_prefix=None)	todo	pdb-stack	awaiting re-review: the entries that a count stands for, the mark, the prefix, the colors, the exceptions
 Lib/pdb.py	2667	2693	Pdb.do_help	do_help(self, arg)	todo		
@@ -138,7 +138,7 @@ Lib/pdb.py	2718	2746	Pdb.lookupmodule	lookupmodule(self, filename)	todo	pdb-look
 Lib/pdb.py	2748	2770	Pdb._run	_run(self, target: _ExecutableTarget)	todo		
 Lib/pdb.py	2772	2773	Pdb._format_exc	_format_exc(self, exc: BaseException)	todo	pdb-usage	awaiting re-review: each of the four has its own law
 Lib/pdb.py	2775	2781	Pdb._compile_error_message	_compile_error_message(self, expr)	todo	pdb-usage	awaiting re-review: each of the four has its own law
-Lib/pdb.py	2783	2791	Pdb._getsourcelines	_getsourcelines(self, obj)	todo		
+Lib/pdb.py	2783	2791	Pdb._getsourcelines	_getsourcelines(self, obj)	todo	pdb-list	awaiting re-review: lines, numbers, marks and exceptions
 Lib/pdb.py	2793	2813	Pdb._help_message_from_doc	_help_message_from_doc(self, doc, usage_only=False)	todo	pdb-usage	awaiting re-review: each of the four has its own law
 Lib/pdb.py	2815	2828	Pdb._print_invalid_arg	_print_invalid_arg(self, arg)	todo	pdb-usage	awaiting re-review: each of the four has its own law
 Lib/pdb.py	2851	2864	run	run(statement, globals=None, locals=None)	todo		

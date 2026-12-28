@@ -1,0 +1,43 @@
+id: textlibs-pdb-list-below-one
+title: "pdb: list with a first line below 1 shows lines of the file with wrong numbers, or none"
+priority: P4
+kind: wrong-output
+module: textlibs
+status: new
+files: [Lib/pdb.py]
+functions: [Pdb.do_list]
+summary: |
+  With two arguments do_list takes lines[first-1:last] without a look at first. For first < 1 the index first-1 is negative and counts from the end of the file, while the numbers begin at first: `list -5,3` of a file of 8 lines shows line 3 as line -5, and `list 0,3` shows nothing. With one argument first is at least 1.
+likelihood: |
+  Low: such a number is a slip, or comes from a habit of other debuggers.
+maybe_intended: |
+  No. The branch for one argument has max(1, ...).
+reproducer: |
+  import io, linecache, pdb
+  source = ''.join('x%d = 0\n' % i for i in range(1, 9))
+  linecache.cache['<j>'] = (len(source), None, source.splitlines(True), '<j>')
+  out = io.StringIO()
+  p = pdb.Pdb(stdin=io.StringIO('list -5,3\nlist 0,3\nq\n'), stdout=out, readrc=False, nosigint=True)
+  p.prompt = ''
+  p.run(compile(source, '<j>', 'exec'), {})
+  shown = out.getvalue().splitlines()[2:]
+  print(shown)
+  if [l.split() for l in shown] == [['-5', 'x3', '=', '0']]:
+      print('REPRODUCED textlibs-pdb-list-below-one')
+expected: |
+  Lines 1 to 3 for both commands, or an error.
+observed: |
+  [' -5  \tx3 = 0'] on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  Library reference, pdb, list: "With two arguments, list the given range".
+cause: |
+  Lib/pdb.py:2347-2352 (first is not bounded) and 2369: `self._print_lines(lines[first-1:last], first, breaklist, self.curframe)`.
+possible_fix: |
+  first = max(1, first) behind the reading of the arguments.
+duplicates:
+  issues: []
+  related: []
+  queries: ["pdb list negative line", "pdb list wrong line numbers", "pdb list zero", "pdb do_list negative", "pdb list line number 0", "pdb list first argument", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.ListNumbers
+  theorem: PyLean.TextLibs.Pdb.listNumbers_refuted

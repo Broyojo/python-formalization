@@ -1,0 +1,50 @@
+id: textlibs-pdb-source-tokenerror
+title: "pdb: source and longlist let a TokenError of inspect out, which ends the program that is debugged"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/pdb.py]
+functions: [Pdb.do_source, Pdb.do_longlist]
+summary: |
+  do_source tells an OSError and a TypeError of inspect.getsourcelines, do_longlist only an OSError. inspect also raises tokenize.TokenError (a plain Exception) when the lines from the first line of the object on cannot be read as tokens: for a lambda on the last line of a multiline string (gh-158556), or when the file was edited after it was imported. Then the exception leaves the command loop and is raised in the program at the line where it stopped, and the session is over.
+likelihood: |
+  Medium-low: it needs such a lambda, or a file that is edited while it is debugged. The cost is the whole session.
+maybe_intended: |
+  No. The commands tell the other exceptions of inspect, and do_list does not end the program for any file.
+reproducer: |
+  import io, linecache, os, pdb, tempfile
+  source = "x = ('''\n''', lambda: 1)\ny = 2\nx[1]()\n"
+  fd, name = tempfile.mkstemp('.py')
+  os.write(fd, source.encode())
+  os.close(fd)
+  got = {}
+  for command, commands in (('source', 'b 4\nc\nsource x[1]\nq\n'), ('longlist', 'b 4\nc\ns\nll\nq\n')):
+      out = io.StringIO()
+      p = pdb.Pdb(stdin=io.StringIO(commands), stdout=out, readrc=False, nosigint=True)
+      try:
+          p.run(compile(source, name, 'exec'), {})
+          got[command] = None
+      except Exception as e:
+          got[command] = type(e).__name__
+  os.remove(name)
+  print(got)
+  if got == {'source': 'TokenError', 'longlist': 'TokenError'}:
+      print('REPRODUCED textlibs-pdb-source-tokenerror')
+expected: |
+  A line with '***' and the text of the exception, and the next prompt.
+observed: |
+  TokenError for both commands on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  Library reference, pdb, source: "Try to get source code of expression and display it."
+cause: |
+  Lib/pdb.py:2410-2414: `except (OSError, TypeError) as err`; 2389-2393: `except OSError as err`. The exception comes from inspect.getblock (Lib/inspect.py:1146-1163), which passes over IndentationError and some SyntaxErrors only.
+possible_fix: |
+  Catch Exception in both commands. gh-158556 is about the lambda in inspect itself; an edited file would still raise.
+duplicates:
+  issues: []
+  related: [158556, 158558]
+  queries: ["pdb longlist TokenError", "pdb source TokenError", "pdb longlist crash edited file", "pdb longlist exception", "pdb longlist", "pdb ll traceback edited source", "pdb source command exception", "inspect getsourcelines TokenError", "inspect getsource TokenError", "getblock TokenError", "inspect getblock SyntaxError tokenize", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.SourceTold
+  theorem: PyLean.TextLibs.Pdb.sourceTold_refuted

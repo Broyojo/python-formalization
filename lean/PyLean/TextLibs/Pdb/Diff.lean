@@ -265,7 +265,7 @@ def runShow (j : Json) : Except String Json := do
   let q ← field j "pdb"
   let w : W := { cwd := ← rt (← field j "cwd"), breaks := ← rl (rpair rt (rl ri)) (← Dom.ix q 4)
                  fr := fun i => let f := frames.getD i (0, [], {}, []); { line := f.1, code := ⟨f.2.1, [], 1, false, []⟩ } }
-  let s : P := { w := w, cur := ← ro rn (← Dom.ix q 0), lineno := ← ro ri (← Dom.ix q 1), colorize := ← rb (← Dom.ix q 2), prompt := ← rt (← Dom.ix q 3), tbLines := ← rl (rpair rn ri) (← Dom.ix q 5), mtimes := ← rl (rpair rt ri) (← Dom.ix q 6) }
+  let s : P := { w := w, cur := ← ro rn (← Dom.ix q 0), lineno := ← ro ri (← Dom.ix q 1), colorize := ← rb (← Dom.ix q 2), prompt := ← rt (← Dom.ix q 3), tbLines := ← rl (rpair rn (ro ri)) (← Dom.ix q 5), mtimes := ← rl (rpair rt ri) (← Dom.ix q 6) }
   let ops ← rl (rshow env) (← field j "ops")
   let dump (s : P) : Json := jl [jt s.lastcmd, jo ji s.lineno, jl (s.displaying.map fun x => jl [jo jn x.1, jl (x.2.map fun y => jl [jt y.1, jval y.2])]), jl (s.aliases.map fun x => jl [jt x.1, jt x.2]), jl (s.mtimes.map fun x => jl [jt x.1, ji x.2]), jn s.tick]
   let (out, _) := ops.foldl (fun (out, s) o => match o { s with out := [] } with

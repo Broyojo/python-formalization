@@ -44,6 +44,19 @@ structure Params where
   varargs : Bool := false
   varkw : Bool := false
   names : List T := []
+/-- An entry of a traceback: tb_frame, tb_lineno, what dis.findlinestarts gives for the code of the frame, tb_lasti -/
+structure TbE where
+  frame : Nat
+  line : Int
+  starts : List (Int × Option Int) := []
+  lasti : Int := 0
+/-- A token, as _replace_convenience_variables reads it: whether its type is OP, whether it is NAME, its text, where it starts and ends -/
+structure Tok where
+  op : Bool
+  name : Bool
+  text : T
+  start : Nat × Nat
+  stop : Nat × Nat
 def outside : Raised := ⟨⟨"NameError", []⟩, true, []⟩
 structure Env where
   /-- `compile(text, filename, mode)`: none when it raises nothing -/
@@ -96,6 +109,15 @@ structure Env where
   /-- What f_code of a frame says of its parameters, and what f_locals holds then -/
   params : Nat → Params := fun _ => {}
   locals : Nat → Nat → List (T × Nat) := fun _ _ => []
+  /-- Of an exception, which is a number: `__cause__`, `__context__`, `__suppress_context__`, `__traceback__`; `x == y`, one more call that runs code of the program; MAX_CHAINED_EXCEPTION_DEPTH -/
+  cause : Nat → Option Nat := fun _ => none
+  context : Nat → Option Nat := fun _ => none
+  suppress : Nat → Bool := fun _ => false
+  tb : Nat → Option (List TbE) := fun _ => none
+  sameX : Nat → Nat → Nat → Except Raised Bool := fun _ _ _ => .ok false
+  maxDepth : Nat := 999
+  /-- tokenize.generate_tokens of a text: the tokens, and what ends them early -/
+  tokens : T → List Tok × Option E := fun _ => ([], none)
 /-- The debugger: the breakpoints and the frames (bdb), what was written to stdout, curframe, mainpyfile, commands, commands_defining, commands_bnum, prompt, cmdqueue, lastcmd; then stack, curindex, lineno, mode, nosigint, colorize, _user_requested_quit; the convenience variables of each dict of globals; and of the process: sys.argv, the handler of SIGINT (0 is that of the debugger), Pdb._previous_sigint_handler, and what input will give, after which it is at the end -/
 structure P where
   w : W := {}
@@ -124,8 +146,13 @@ structure P where
   displaying : List (Option Nat × List (T × Val)) := []
   aliases : List (T × T) := []
   mtimes : List (T × Int) := []
-  tbLines : List (Nat × Int) := []
+  tbLines : List (Nat × Option Int) := []
   tick : Nat := 0
+  /-- _chained_exceptions, _chained_exception_index, _current_task, rcLines -/
+  chained : List Nat := []
+  chainIx : Int := 0
+  task : Option Nat := none
+  rc : List T := []
 abbrev C (α : Type) := P → Except E α × P
 def C.bind {α β : Type} (m : C α) (k : α → C β) : C β := fun p => match m p with | (.ok a, p) => k a p | (.error e, p) => (.error e, p)
 instance : Monad C where
