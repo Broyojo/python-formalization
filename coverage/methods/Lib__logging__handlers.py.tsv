@@ -6,11 +6,11 @@ Lib/logging/handlers.py	104	123	BaseRotatingHandler.rotate	rotate(self, source, 
 Lib/logging/handlers.py	130	164	RotatingFileHandler.__init__	__init__(self, filename, mode='a', maxBytes=0, backupCount=0, encoding=None, delay=False, errors=None)	modelled	lh-size	
 Lib/logging/handlers.py	166	187	RotatingFileHandler.doRollover	doRollover(self)	modelled	lh-size,lh-law-rotation,lh-law-size,lh-law-size-bytes	
 Lib/logging/handlers.py	189	213	RotatingFileHandler.shouldRollover	shouldRollover(self, record)	modelled	lh-size,lh-law-rotation,lh-law-size,lh-law-size-bytes	
-Lib/logging/handlers.py	223	288	TimedRotatingFileHandler.__init__	__init__(self, filename, when='h', interval=1, backupCount=0, encoding=None, delay=False, utc=False, atTime=None, errors=None)	todo		withdrawn: only opaque steps (interval and suffix are real, interval * n and the week day are opaque); the result for actual arguments is not stated; entries were lh-timed
+Lib/logging/handlers.py	223	288	TimedRotatingFileHandler.__init__	__init__(self, filename, when='h', interval=1, backupCount=0, encoding=None, delay=False, utc=False, atTime=None, errors=None)	todo		awaiting re-review: lh-timed,rt-logging-timed-init
 Lib/logging/handlers.py	290	365	TimedRotatingFileHandler.computeRollover	computeRollover(self, currentTime)	modelled	lh-timed,lh-law-interval,lh-law-midnight,lh-law-week,lh-law-local,lh-law-local-any	
 Lib/logging/handlers.py	367	384	TimedRotatingFileHandler.shouldRollover	shouldRollover(self, record)	modelled	lh-timed	
 Lib/logging/handlers.py	386	422	TimedRotatingFileHandler.getFilesToDelete	getFilesToDelete(self)	modelled	lh-timed,lh-law-delete	
-Lib/logging/handlers.py	424	462	TimedRotatingFileHandler.doRollover	doRollover(self)	todo		withdrawn: only opaque steps (time arithmetic of the rotated name is opaque); the result for actual arguments is not stated; entries were lh-timed
+Lib/logging/handlers.py	424	462	TimedRotatingFileHandler.doRollover	doRollover(self)	todo		awaiting re-review: lh-timed,rt-logging-timed-rollover
 Lib/logging/handlers.py	483	491	WatchedFileHandler.__init__	__init__(self, filename, mode='a', encoding=None, delay=False, errors=None)	modelled	lh-watched	
 Lib/logging/handlers.py	493	498	WatchedFileHandler._statstream	_statstream(self)	modelled	lh-watched	
 Lib/logging/handlers.py	500	534	WatchedFileHandler.reopenIfNeeded	reopenIfNeeded(self)	modelled	lh-watched	

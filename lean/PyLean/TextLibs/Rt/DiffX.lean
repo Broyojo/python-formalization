@@ -4,6 +4,7 @@ import PyLean.TextLibs.Rt.Path3Wrong
 import PyLean.TextLibs.Rt.TarballWrong
 import PyLean.TextLibs.Rt.SendWrong
 import PyLean.TextLibs.Rt.ConfigWrong
+import PyLean.TextLibs.Rt.LogRecWrong
 
 /-! `rtx.*` difftest cases, see difftest/textlibs_values_x.py: as `rtv.*` in DiffV.lean, for the later bodies -/
 
@@ -31,6 +32,7 @@ def optV (v : V) : Option V := match v with | .name "absent" => none | v => some
 def impOf (raising attrs : List V) : ImpW := ⟨tableOf raising, fun u => .name (String.ofList (u.map Char.ofNat)), fun l o n => (attrs.findSome? fun
   | .tup [.name a, .str b, w, v] => if isN o a = true ∧ b = n ∧ (match w with | .str u => hasT l u | _ => true) = true then some (match v with | .exc c a => .error (.exc c a) | v => .ok v) else none
   | _ => none).getD (.error (.exc "AttributeError" [.str n]))⟩
+def orErrV : V → Option (Except V V) | .none => none | .exc c a => some (.error (.exc c a)) | v => some (.ok v)
 def bodiesX (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   match fn, a with
   | "rtx.titles", [k, o] => some (Op.optionStrings Ws 999 (k, o))
@@ -56,6 +58,10 @@ def bodiesX (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   | "rtx.resolvename", [t] => match x with | [.lst a, .lst b] => some (Lf.resolveName (Wimp (impOf a b)) 99 t) | _ => none
   | "rtx.resolve", [k, t] => match x with | [.lst a, .lst b] => some (Lf.resolve (Wimp (impOf a b)) 99 (k, t)) | _ => none
   | "rtx.convert", [k, v] => some (Lf.convert (Wconv fun c t => if c = CoreLibs.Cli.cs "raise" then .error (.exc "ValueError" [.str t]) else .ok (.tup [.str c, .str t])) (k, v))
+  | "rtx.record", [k, .tup [a, b, c, d, e, f, g, h, i]] => match x with
+    | [.int ct, .int st, .tup [.bool f1, .bool f2, .bool f3, .bool f4], id_, tn, pn, .bool gp, pid, tk] =>
+      some (unitV (Lg.recordInit (Wrec ⟨ct.toNat, st, fun l => .tup [.str (CoreLibs.Cli.cs "lvl"), l], f1, f2, f3, f4, id_, tn, orErrV pn, gp, pid, orErrV tk⟩) (k, ⟨a, b, c, d, e, f, g, optV h, optV i⟩)))
+    | _ => none
   | _, _ => none
 def runX := runWith bodiesX
 end PyLean.TextLibs.Rt

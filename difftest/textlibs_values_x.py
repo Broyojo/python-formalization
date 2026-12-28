@@ -603,7 +603,40 @@ def convert(rng):
     return case([K(0), v], go, [(0, "CONVERT_PATTERN", Name("CONVERT_PATTERN")), (0, "value_converters", dict(c.value_converters))], see)
 
 
-GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert}
+def record(rng):
+    sec = rng.choice([0, 1, 1677903920, 1700000000, rng.randrange(2**33)])
+    ct = sec * 10**9 + rng.choice([0, 1, 999999, 10**6, 999998503, 999999900, 999999999, 999000000, 999999000, rng.randrange(10**9)])
+    start = rng.choice([0, ct, ct + 5, ct - 1234567, rng.randrange(2**62)])
+    flags = tuple(rng.random() < 0.7 for _ in range(4))
+    thing = lambda n: rng.choice([None, Name(n), "x", rng.choice([ValueError("p"), AttributeError(), OSError("o")])])
+    pname, task, getpid = thing("proc"), thing("task"), rng.random() < 0.8
+    path = rng.choice([None, 3, "", "/", "a.py", "/x.y/z", "/x/.rc", "/x/..", "/x/...a", "/x/a.b.c", "a.", "//b..py", "/x/..a.b", "/\u00e9.py", text(rng, 9, "a./.b")])
+    args = rng.choice([None, (), (1,), ("a", {}), ({"a": 1},), ({"a": 1},), ({},), ({}, {}), ({"a": 1}, 2), (None,), ([],), ([1],), ("",)])
+    a = ["n", rng.choice([10, 20, 7]), path, rng.choice([0, 5]), text(rng), args, rng.choice([None, (None, None, None)]), rng.choice([ABSENT, None, "f"]), rng.choice([ABSENT, None, "stack"])]
+
+    def give(v):
+        if isinstance(v, BaseException):
+            raise v
+        return types.SimpleNamespace(name=v, get_name=lambda: v)
+    modules = {}
+    if pname is not None:
+        modules["multiprocessing"] = types.SimpleNamespace(current_process=lambda: give(pname))
+    if task is not None:
+        modules["asyncio"] = types.SimpleNamespace(current_task=lambda: give(task))
+    r = logging.LogRecord.__new__(logging.LogRecord)
+
+    def go():
+        o = types.SimpleNamespace(path=os.path, **({"getpid": lambda: 77} if getpid else {}))
+        names = zip(("logThreads", "logMultiprocessing", "logProcesses", "logAsyncioTasks"), flags)
+        with patched((logging, "time", types.SimpleNamespace(time_ns=lambda: ct)), (logging, "threading", types.SimpleNamespace(get_ident=lambda: 5, current_thread=lambda: types.SimpleNamespace(name="main"))),
+                     (logging, "sys", types.SimpleNamespace(modules=modules)), (logging, "os", o), (logging, "getLevelName", lambda l: ("lvl", l)), (logging, "_startTime", start), *((logging, n, v) for n, v in names)):
+            return r.__init__(*a[:7], **{n: v for n, v in zip(("func", "sinfo"), a[7:]) if v is not ABSENT})
+    see = [(0, n, lambda n=n: getattr(r, n)) for n in ("name", "msg", "args", "levelname", "levelno", "pathname", "filename", "module", "exc_info", "exc_text", "stack_info", "lineno", "funcName", "thread", "threadName", "processName", "process", "taskName")]
+    see += [(0, n, lambda n=n: flo(getattr(r, n))) for n in ("created", "msecs", "relativeCreated")]
+    return case([K(0), tuple(a)], go, [], see, x=[ct, start, flags, 5, "main", pname, getpid, 77, task])
+
+
+GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record}
 ONLY = [a[7:] for a in sys.argv if a.startswith("--only=")]
 sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
 

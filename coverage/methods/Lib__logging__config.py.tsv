@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/logging/config.py	54	92	fileConfig	fileConfig(fname, defaults=None, disable_existing_loggers=True, encoding=None)	modelled	lf-file	
-Lib/logging/config.py	95	107	_resolve	_resolve(name)	todo		withdrawn: only opaque steps (dotted-name walk: the module name tried is built by opaque split, pop and + in a loop); the result for actual arguments is not stated; entries were lf-file
+Lib/logging/config.py	95	107	_resolve	_resolve(name)	todo		awaiting re-review: lf-file,rt-logging-resolve-name
 Lib/logging/config.py	109	110	_strip_spaces	_strip_spaces(alist)	modelled	lf-file	
 Lib/logging/config.py	112	138	_create_formatters	_create_formatters(cp)	todo		withdrawn: only opaque steps (config reads and strip/split of names are opaque, the rest is effects); the result for actual arguments is not stated; entries were lf-file
 Lib/logging/config.py	141	177	_install_handlers	_install_handlers(cp, formatters)	todo		withdrawn: only opaque steps (config reads and splits are opaque, the rest is effects); the result for actual arguments is not stated; entries were lf-file
@@ -17,10 +17,10 @@ Lib/logging/config.py	355	357	ConvertingList.__getitem__	__getitem__(self, key)	
 Lib/logging/config.py	359	361	ConvertingList.pop	pop(self, idx=-1)	modelled	lf-convert	
 Lib/logging/config.py	365	368	ConvertingTuple.__getitem__	__getitem__(self, key)	modelled	lf-convert	
 Lib/logging/config.py	390	392	BaseConfigurator.__init__	__init__(self, config)	modelled	lf-base	
-Lib/logging/config.py	394	413	BaseConfigurator.resolve	resolve(self, s)	todo		withdrawn: only opaque steps (the same dotted-name walk); the result for actual arguments is not stated; entries were lf-base
+Lib/logging/config.py	394	413	BaseConfigurator.resolve	resolve(self, s)	todo		awaiting re-review: lf-base,rt-logging-resolve
 Lib/logging/config.py	415	417	BaseConfigurator.ext_convert	ext_convert(self, value)	modelled	lf-base	
 Lib/logging/config.py	419	451	BaseConfigurator.cfg_convert	cfg_convert(self, value)	modelled	lf-base,lf-law-path,lf-law-path-doc	
-Lib/logging/config.py	453	479	BaseConfigurator.convert	convert(self, value)	todo		withdrawn: only opaque steps (kinds by single tests; prefix and suffix come from an opaque regex); the result for actual arguments is not stated; entries were lf-base
+Lib/logging/config.py	453	479	BaseConfigurator.convert	convert(self, value)	todo		awaiting re-review: lf-base,rt-logging-convert
 Lib/logging/config.py	481	493	BaseConfigurator.configure_custom	configure_custom(self, config)	modelled	lf-base	
 Lib/logging/config.py	495	499	BaseConfigurator.as_tuple	as_tuple(self, value)	modelled	lf-base	
 Lib/logging/config.py	501	526	_is_queue_like_object	_is_queue_like_object(obj)	modelled	lf-parts	
