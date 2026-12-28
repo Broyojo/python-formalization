@@ -63,6 +63,7 @@ import PyLean.TextLibs.FnmatchDiff
 import PyLean.TextLibs.GlobDiff
 import PyLean.TextLibs.StringModDiff
 import PyLean.TextLibs.MainDiff
+import PyLean.TextLibs.EtreeSetstateDiff
 
 /-! Differential-testing handler for `textlibs` cases (`"mod": "textlibs"`).
 The function name's prefix (`struct.`, `binascii.`, ...) selects the sub-handler. -/
@@ -136,6 +137,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "html." then Html.run fn j
   else if fn.startsWith "difflib." then Difflib.run fn j
   else if fn.startsWith "etree." then Etree.run fn j
+  else if fn == "etreeset" then Setstate.run j
   else if fn.startsWith "etreepath." then Etree.pathRun fn j
   else if fn.startsWith "etreeattrib." then Etree.attribRun j
   else if fn.startsWith "etreecopy." then Etree.copyRun j

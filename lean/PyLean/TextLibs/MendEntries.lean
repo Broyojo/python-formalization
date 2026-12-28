@@ -3,6 +3,7 @@ import PyLean.TextLibs.StructMend
 import PyLean.TextLibs.CsvMend
 import PyLean.TextLibs.CsvMend2
 import PyLean.TextLibs.TomlMend
+import PyLean.TextLibs.EtreeSetstate
 
 /-! Registry entries for the statements of `StructMend.lean`, `CsvMend.lean`, `CsvMend2.lean` and `TomlMend.lean`. -/
 
@@ -68,7 +69,13 @@ def mendEntries : List Entry := [
     statement := "is_unicode_scalar_value(c) holds exactly for 0 <= c < 0x110000 outside the surrogates U+D800..U+DFFF."
     source := "Lib/tomllib/_parser.py:754-755", status := .proven
     prop := ``Toml.Mend.Scalar, thm := some ``Toml.Mend.scalar_proven
-    notes := "TextLibs/TomlMend.lean. Wrong functions refuted there: always true, surrogates accepted, the BMP only, U+D7FF left out. The argument is a non-negative int (int(hex, 16) of the caller)." }
+    notes := "TextLibs/TomlMend.lean. Wrong functions refuted there: always true, surrogates accepted, the BMP only, U+D7FF left out. The argument is a non-negative int (int(hex, 16) of the caller)." },
+  { id := "textlibs-etree-setstate-exact", pyFile := "Modules/_elementtree.c"
+    pyFns := ["element_setstate_from_Python", "element_setstate_from_attributes"]
+    statement := "Element.__setstate__(d) of the C Element for an exact dict d. More than five items: TypeError('function takes at most 5 keyword arguments (N given)'). Else the first key that is not 'tag', 'attrib', 'text', 'tail' or '_children' decides: TypeError('keywords must be strings') if it is no str, else \"this function got an unexpected keyword argument 'K'\", with \". Did you mean 'S'?\" if there is a suggestion. No 'tag': TypeError('tag may not be NULL'). In these cases the element is unchanged. Otherwise tag, text and tail are set first, text and tail to None if the key is missing, and to be joined at the first read if the value is an exact list. Without '_children', attrib is set if its key is there and else kept, and the children stay. With a '_children' that is no list (subclasses count as lists), TypeError(\"'_children' is not a list\"), attrib and children stay. With a list, an item that is no Element gives TypeError('expected an Element, not \"T\"') with the type's name cut to 200 bytes; attrib stays and the children are the items before it. Else the children are the items, and attrib is the value of 'attrib', which is an empty dict at the next read if the key is missing, whatever it was before. The result is None."
+    source := "Modules/_elementtree.c:1048-1163; Python/getargs.c:1673-2012", status := .proven
+    prop := ``Setstate.SetstateExact, thm := some ``Setstate.setstateExact_proven
+    notes := "The parsing with its count of the items still to come is mirrored; the statement is about the dict. Limits: a key is an exact str or no str at all, and no key's __eq__ runs; the suggestion is any function; memory does not run out; what the last reference to an old value does when it goes is not modelled; the refusal of anything but an exact dict is textlibs-etree-setstate-entry. Wrong functions refuted: attribOnly_wrong (tag, text, tail, _children and unknown keys ignored), anyKey_wrong, keepAttrib_wrong, rollback_wrong, tagLast_wrong. Test: difftest/mend3_setstate_diff.py." }
 ]
 
 end PyLean.TextLibs
