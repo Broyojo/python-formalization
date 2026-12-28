@@ -29,16 +29,19 @@ def opsV : Ops F V :=
       | .text t => pure' t
       | .nil => pure' (cs "None")
       | .bad => fun s => (.error (err "KeyError" (cs "str")), s)
-    mul10 := fun v s => match v with
-      | .int n => (.ok (.int (10 * n)), s)
-      | .text t => (.ok (.text (List.replicate 10 t).flatten), s)
-      | .bad => (.ok .bad, s)
-      | .nil | .flt _ => (.error (err "TypeError" (cs "unsupported operand type(s) for *: 'NoneType' and 'int'")), s)
-    half := fun v s => match v with
-      | .int n => if n.natAbs ≥ 2 ^ 1025 then (.error (err "OverflowError" (cs "integer division result too large for a float")), s) else (.ok (.flt n), s)
-      | .text _ => (.error (err "TypeError" (cs "unsupported operand type(s) for /: 'str' and 'int'")), s)
-      | .bad => (.error (err "TypeError" (cs "unsupported operand type(s) for /: 'NoText' and 'int'")), s)
-      | _ => (.error (err "TypeError" (cs "unsupported operand type(s) for /: 'NoneType' and 'int'")), s) }
+    int := .int
+    bin := fun op v b s => match op, b with
+      | .mul, .int k => (match v with
+        | .int n => (.ok (.int (n * k)), s)
+        | .text t => (.ok (.text (List.replicate k.toNat t).flatten), s)
+        | .bad => (.ok .bad, s)
+        | .nil | .flt _ => (.error (err "TypeError" (cs "unsupported operand type(s) for *: 'NoneType' and 'int'")), s))
+      | .truediv, .int 2 => (match v with
+        | .int n => if n.natAbs ≥ 2 ^ 1025 then (.error (err "OverflowError" (cs "integer division result too large for a float")), s) else (.ok (.flt n), s)
+        | .text _ => (.error (err "TypeError" (cs "unsupported operand type(s) for /: 'str' and 'int'")), s)
+        | .bad => (.error (err "TypeError" (cs "unsupported operand type(s) for /: 'NoText' and 'int'")), s)
+        | _ => (.error (err "TypeError" (cs "unsupported operand type(s) for /: 'NoneType' and 'int'")), s))
+      | _, _ => (.error (err "NOT ASKED" []), s) }
 def rv (j : Json) : Except String V := do match ← (← Dom.ix j 0).getStr? with
   | "int" => return .int (← ri (← Dom.ix j 1))
   | "text" => return .text (← rt (← Dom.ix j 1))
@@ -88,19 +91,19 @@ def runDemo (j : Json) : Except String Json := do
     let k := cs "<out>"
     let putT := fun (t : T) (w : W) => { w with files := fun f => if f = k then w.files k ++ [t] else w.files f }
     let d := dbg true fun _ w => (.ok (), w)
-    let tell := fun (c : Call) (w : W) =>
+    let tell := fun (u : User F) (c : Call) (w : W) =>
       let s : S F := (w, { std := .file 1 })
-      let r := match c with | .call f a => userCall ioF f (pure' (a.getD (cs "None"))) s | .line f => userLine ioF f s | .ret _ v => userReturn ioF (pure' v) s | .exc _ e => userException ioF none (pure' e.cls) s | _ => (.ok (), s)
+      let r := match c with | .call f a => u.call f (pure' (a.getD (cs "None"))) s | .line f => u.line f s | .ret _ v => u.ret (pure' v) s | .exc _ e => u.exc none (pure' e.cls) s | _ => (.ok (), s)
       putT (r.2.2.out.flatMap (·.2)) r.2.1
-    let prog : Nat → Nat → W → R Nat := fun _ _ w => evs.foldl (fun (r : R Nat) p => bnd r fun _ w =>
+    let prog : User F → Nat → Nat → W → R Nat := fun u _ _ w => evs.foldl (fun (r : R Nat) p => bnd r fun _ w =>
       let (e, chain, x, v) := p
       if e = "text" then (.ok 0, putT v w) else
       let w := (chain.zip (chain.drop 1 |>.map some |>.concat none)).foldl (fun w q => w.setFr q.1 fun y => { y with back := q.2 }) w
       let f := chain.headD 0
       let w := w.setFr f fun y => { y with line := x.line, code := x.code, mod := x.mod }
       let n := w.log.length
-      bnd (traceDispatch d f (match e with | "call" => .call none | "line" => .line | "return" => .ret v | _ => .other) w) fun _ w => (.ok 0, (w.log.drop n).foldl (fun w c => tell c w) w)) (.ok 0, w)
-    let (r, w) := test (fun t => if t = cs "import bdb; bdb.foo(10)" then .code prog else .bad (err "SyntaxError" t)) { files := dgetT files, cwd := ← rt (← field j "cwd") }
+      bnd (traceDispatch d f (match e with | "call" => .call none | "line" => .line | "return" => .ret v | _ => .other) w) fun _ w => (.ok 0, (w.log.drop n).foldl (fun w c => tell u c w) w)) (.ok 0, w)
+    let (r, w) := test ioF (fun t u => if t = cs "import bdb; bdb.foo(10)" then .code (prog u) else .bad (err "SyntaxError" t)) { files := dgetT files, cwd := ← rt (← field j "cwd") }
     return ok [match r with | .ok () => .null | .error e => je e, jt (w.files k).flatten, jm w.on]
   | x => throw x
 def run (f : String) (j : Json) : Except String Json := if f = "bd.demo" then runDemo j else Tr.run f j

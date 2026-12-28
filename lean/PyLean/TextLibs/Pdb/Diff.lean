@@ -13,7 +13,7 @@ def rcode (j : Json) : Except String Code := do return ⟨← rt (← Dom.ix j 0
 def rexc (j : Json) : Except String E := do return err (← j.getStr?) []
 /-- An exception of the reading or of compile: its class; the arguments are those that the test got. -/
 def jans (args : Bool) (r : Ans) : Json := match r with
-  | .ok v => jo ji v
+  | .ok v => jo (fun p => jl [jt p.1, jt p.2.1, ji p.2.2]) v
   | .error e => jl [toJson "exc", toJson e.cls, if args = true then jl (e.args.map Bd.jarg) else .null]
 def run (fn : String) (j : Json) : Except String Json := do
   let ok (v : Json) : Json := Json.mkObj [("ok", v)]
@@ -41,7 +41,10 @@ def run (fn : String) (j : Json) : Except String Json := do
       | _ => .lines lines last
     -- A text that the test has not compiled is told apart from all else.
     let comp : T → Comp := fun t => match table.lookup t with | some c => c | none => .base (err "NOT IN THE TABLE" [])
-    let r := findFunction comp s (← rl rt (← field j "cache")) (← rt (← field j "name"))
+    let file ← rt (← field j "file")
+    let cache ← rl rt (← field j "cache")
+    let bad := Comp.base (err "NOT ASKED" [])
+    let r := findFunction ⟨fun f => if f = file then s else .bad (err "NOT ASKED" []), fun f => if f = file then cache else [], fun t f m => if f = file ∧ m = cs "exec" then comp t else bad⟩ (← rt (← field j "name")) file
     return ok (jl [jans false r, jl (lines.map fun l => toJson (isDef ((field j "name" >>= rt).toOption.getD []) l))])
   | x => throw x
 end PyLean.TextLibs.Pdb

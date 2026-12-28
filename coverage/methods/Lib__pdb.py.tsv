@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/pdb.py	119	134	find_first_executable_line	find_first_executable_line(code)	modelled	pdb-lines	
-Lib/pdb.py	136	165	find_function	find_function(funcname, filename)	todo		withdrawn: After an OSError the source reads io.StringIO(''.join(lines)), the model takes the entries of linecache as the lines. For entries that do not end in a line end they differ: ['def f(): return 1', 'x = ('] gives None in CPython and line 1 in the model; timeit's cache entry is of this kind. The difftest feeds the model list(io.StringIO(''.join(cache))), the source's own expression. Mirror join and split, or give the range. Pattern, order of tries, StopIteration and exceptions are fixed.; entries were pdb-find-function,pdb-find-generic
+Lib/pdb.py	136	165	find_function	find_function(funcname, filename)	todo	pdb-find-function,pdb-find-generic	awaiting re-review: the entries of linecache are joined and split; the answer is name, file and line
 Lib/pdb.py	167	173	lasti2lineno	lasti2lineno(code, lasti)	modelled	pdb-lines	
 Lib/pdb.py	178	179	_rstr.__repr__	__repr__(self)	modelled	pdb-backend	
 Lib/pdb.py	189	196	_ScriptTarget.__init__	__init__(self, target)	todo		

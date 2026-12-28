@@ -301,6 +301,9 @@ MON = sys.monitoring
 EV = {n: getattr(MON.events, n) for n in ["PY_START", "PY_RESUME", "PY_THROW", "LINE", "JUMP", "PY_RETURN", "PY_YIELD", "PY_UNWIND", "RAISE", "STOP_ITERATION", "INSTRUCTION"]}
 
 
+EXCS = [ValueError, KeyError, StopIteration, KeyboardInterrupt]
+
+
 class Fun:
     """A trace function; every third is false"""
 
@@ -388,12 +391,16 @@ def tracer_case(case):
     old = bdb.threading, MON.restart_events
 
     def work(frames, codes):
-        excs = {}
+        excs, tbs = [], []
+
+        def triple(arg):
+            ix = lambda l, x: next(i for i, y in enumerate(l) if y is x)
+            c, e, tb = arg
+            return ["exc", ix(EXCS, c), ix(excs, e), None if tb is None else ix(tbs, tb)]
 
         def do(fun, frame, event, arg):
             muts, res = case["script"][len(log) % len(case["script"])]
-            log.append([fun.i, frames.index(frame), event, arg if arg is None else ["exc", next(i for i, e in excs.items() if e is arg[1])] if event == "exception" else ["val", arg]])
-            assert event != "exception" or (arg[0] is type(arg[1]) and arg[2] is arg[1].__traceback__)
+            log.append([fun.i, frames.index(frame), event, arg if arg is None else triple(arg) if event == "exception" else ["val", arg]])
             for m in muts:
                 mut(tr[now[0]], m)
             if res == "raise":
@@ -417,8 +424,8 @@ def tracer_case(case):
                     t.start_trace(fun_of(m[1]))
                 except ValueError:
                     pass
-            elif MON.get_tool(0) is not None:
-                MON.free_tool_id(0)
+            elif MON.get_tool(t._tool_id) is not None:
+                MON.free_tool_id(t._tool_id)
 
         def op(o):
             t = tr[o[1]]
@@ -429,13 +436,20 @@ def tracer_case(case):
             elif o[0] == "init":
                 t.__init__()
             elif o[0] == "update":
-                t.update_local_events(frames[o[2]])
+                if o[2] is None:  # called from here; the test's own frames have no trace function
+                    t.update_local_events()
+                else:
+                    t.update_local_events(frames[o[2]])
+            elif o[0] == "id":
+                t._tool_id = o[2]
+            elif o[0] == "name":
+                t._name = o[2]
             elif o[0] == "take":
-                if MON.get_tool(0) is None:
-                    MON.use_tool_id(0, "other")
+                if MON.get_tool(t._tool_id) is None:
+                    MON.use_tool_id(t._tool_id, "other")
             elif o[0] == "local":
-                if MON.get_tool(0) is not None:
-                    MON.set_local_events(0, codes[o[2]], EV["LINE"])
+                if MON.get_tool(t._tool_id) is not None:
+                    MON.set_local_events(t._tool_id, codes[o[2]], EV["LINE"])
             elif o[0] == "set":
                 f = frames[o[2]]
                 f.f_trace, f.f_trace_lines, f.f_trace_opcodes = fun_of(o[3]), o[4], o[5]
@@ -450,13 +464,15 @@ def tracer_case(case):
                 elif a and a[0] == "jump":
                     args = a[1:3]
                 elif a:
-                    e = excs[len(excs)] = ValueError("e")
+                    e = EXCS[a[2]]("e")
+                    excs.append(e)
                     assert len(excs) - 1 == a[1]
-                    if a[2] is not None:
-                        tb = None
-                        for i in reversed(a[2]):
+                    tb = None
+                    if a[3] is not None:
+                        for i in reversed(a[3][1]):
                             tb = types.TracebackType(tb, frames[i], 0, 1)
                         e.__traceback__ = tb
+                    tbs.append(tb)
                     args = [0, e]
                 elif o[2] == "LINE":
                     args = [1]
@@ -465,20 +481,26 @@ def tracer_case(case):
                 mut(t, o)
 
         def look():
-            tool, cbs = MON.get_tool(0), []
             for c in codes:  # get_local_events gives the events of before a clear_tool_id until the code runs again (Python/instrumentation.c:1723-1732), or another tool sets events
                 MON.set_local_events(4, c, EV["LINE"])
                 MON.set_local_events(4, c, 0)
-            for e in EV.values():
-                f = None
-                if tool is not None:
-                    f = MON.register_callback(0, e, None)
-                    MON.register_callback(0, e, f)
-                cbs.append(None if f is None else tr.index(f.__wrapped__.__self__))
-                assert f is None or f.__wrapped__.__name__ == bdb._MonitoringTracer.EVENT_CALLBACK_MAP[e] + "_callback"
+
+            def tool(i):
+                name, cbs = MON.get_tool(i), []
+                for e in EV.values():
+                    f = None
+                    if name is not None:
+                        f = MON.register_callback(i, e, None)
+                        MON.register_callback(i, e, f)
+                    if f is not None:  # which tracer, which of its methods, and the event that the wrapper has
+                        free = dict(zip(f.__code__.co_freevars, (c.cell_contents for c in f.__closure__)))
+                        assert free["func"] == f.__wrapped__ and free["self"] is f.__wrapped__.__self__
+                        f = [tr.index(free["self"]), free["func"].__name__.removesuffix("_callback"), names(free["event"])[0]]
+                    cbs.append(f)
+                return [name, cbs, names(MON.get_events(i)) if name is not None else [], [names(MON.get_local_events(i, c)) if name is not None else [] for c in codes]]
             num_of = lambda f: None if f is None else f.i
-            return [tool, cbs, names(MON.get_events(0)) if tool else [], [names(MON.get_local_events(0, c)) if tool else [] for c in codes], len(restarts), [[num_of(f.f_trace), f.f_trace_lines, f.f_trace_opcodes] for f in frames],
-                    [[num_of(t._tracefunc), t._disable_current_event, t._tracing_thread, t._enabled] for t in tr]]
+            return [[tool(0), tool(2)], len(restarts), [[num_of(f.f_trace), f.f_trace_lines, f.f_trace_opcodes] for f in frames],
+                    [[t._tool_id, t._name, num_of(t._tracefunc), t._disable_current_event, t._tracing_thread, t._enabled] for t in tr]]
         try:
             for i, (t, l, p, _, _) in enumerate(case["frames"]):
                 op(["set", 0, i, t, l, p])
@@ -505,8 +527,9 @@ def tracer_case(case):
         quiet(lambda: nested(case, work))
     finally:
         bdb.threading, MON.restart_events = old
-        if MON.get_tool(0) is not None:
-            MON.free_tool_id(0)
+        for i in (0, 2):
+            if MON.get_tool(i) is not None:
+                MON.free_tool_id(i)
         del case["who"]
     return {"ok": [out, log]}
 
@@ -536,11 +559,11 @@ def gen_tracer(rng):
                 if b(.6):
                     arg[2] = max(0, arg[1] - rng.choice([0, 2, 4, 10]))
             elif ev in ("RAISE", "STOP_ITERATION"):
-                arg = ["exc", excs, rng.choice([None, [rng.randrange(n) for _ in range(rng.randrange(1, 4))]])]
+                arg = ["exc", excs, rng.randrange(len(EXCS)), rng.choice([None, [excs, [rng.randrange(n) for _ in range(rng.randrange(1, 4))]]])]
                 excs += 1
             ops.append(["fire", who, ev, rng.choice([1, 1, 1, 1, 2]), arg])
         else:
-            ops.append(rng.choice([["init", who], ["stop", who], ["stop", who], ["disable", who], ["disable", who], ["restart", who], ["update", who, rng.randrange(n)], ["take", who], ["take", who], ["free", who], ["local", who, rng.randrange(codes)], ["local", who, rng.randrange(codes)],
+            ops.append(rng.choice([["init", who], ["stop", who], ["stop", who], ["disable", who], ["disable", who], ["restart", who], ["update", who, rng.randrange(n)], ["update", who, None], ["update", who, None], ["id", who, rng.choice([0, 2])], ["name", who, rng.choice(["bdbtracer", "other", ""])], ["take", who], ["take", who], ["free", who], ["local", who, rng.randrange(codes)], ["local", who, rng.randrange(codes)],
                                    ["set", who, rng.randrange(n), fun(), b(.8), b(.3)], ["lineno", who, None, rng.randrange(-2, 70), rng.randrange(codes)]]))
     case = {"mod": "textlibs", "fn": "bd.tracer", "frames": frames, "codes": codes, "script": script, "ops": ops}
     starts = []
@@ -610,7 +633,7 @@ def gen_monitor(rng):
     """A real program under the real tracer; another tool of sys.monitoring writes down all events, for the model"""
     space = {}
     exec(compile(PROGRAMS, "<programs>", "exec"), space)
-    codes, frames, raw, log, vals, excs = [], [], [], [], [], []
+    codes, frames, raw, log, vals, excs, tbs, types_ = [], [], [], [], [], [], [], []
     for k in range(8):
         codes.append(space["f%d" % k].__code__)
     codes += [c for k in codes for c in k.co_consts if isinstance(c, types.CodeType)]
@@ -631,7 +654,7 @@ def gen_monitor(rng):
             return None
         if len(log) in disable:
             t.disable_current_event()
-        log.append([fun.i, number(frames, frame), event, None if arg is None and event != "return" else ["exc", number(excs, arg[1])] if event == "exception" else ("ret", arg)])
+        log.append([fun.i, number(frames, frame), event, None if arg is None and event != "return" else ["exc", number(types_, arg[0]), number(excs, arg[1]), None if arg[2] is None else number(tbs, arg[2])] if event == "exception" else ("ret", arg)])
         a = answers[k]
         if a[0] is not None and event == "call":
             frame.f_trace_lines, frame.f_trace_opcodes = a[1:]
@@ -654,7 +677,8 @@ def gen_monitor(rng):
                 arg = ["jump", args[0], args[1], [list(x) for x in dis.findlinestarts(code)]]
                 off = args[0]
             elif name in ("RAISE", "STOP_ITERATION"):
-                arg = ["exc", number(excs, args[1]), None if args[1].__traceback__ is None else []]
+                e = args[1]
+                arg = ["exc", number(excs, e), number(types_, e.__class__), None if e.__traceback__ is None else [number(tbs, e.__traceback__), []]]
             raw.append([name, chain, off, arg])
         return cb
     t = bdb._MonitoringTracer()

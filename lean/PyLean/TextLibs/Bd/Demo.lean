@@ -56,26 +56,38 @@ def userLine (io : IO σ) (f : Nat) (s : S σ) : Res σ Unit :=
 def userException (io : IO σ) (c : Option Nat) (x : Str σ) (s : S σ) : Res σ Unit := match print io [pure' (cs "+++ exception"), x] none s with
   | (.error e, s) => (.error e, s)
   | (.ok (), s) => (.ok (), (setContinue c s.1, s.2))
-/-- What the objects do that foo and bar are given: `str(a)`, `a*10`, `a/2`. They may raise and may change the state. -/
+/-- The binary operators of Python on numbers -/
+inductive BinOp | add | sub | mul | truediv | floordiv | mod | pow
+  deriving DecidableEq, Repr
+/-- What the objects do that foo and bar are given: `str(a)`, and an operator with any two objects. They may raise and may change the state. `int n` is the object of an int. -/
 structure Ops (σ V : Type) where
   str : V → Str σ
-  mul10 : V → S σ → Res σ V
-  half : V → S σ → Res σ V
+  int : Int → V
+  bin : BinOp → V → V → S σ → Res σ V
 variable {V : Type}
 /-- `bar` (:1199-1201) -/
 def bar (io : IO σ) (o : Ops σ V) (a : V) (s : S σ) : Res σ V := match print io [pure' (cs "bar("), o.str a, pure' (cs ")")] none s with
   | (.error e, s) => (.error e, s)
-  | (.ok (), s) => o.half a s
+  | (.ok (), s) => o.bin .truediv a (o.int 2) s
 /-- `foo` (:1194-1197) -/
 def foo (io : IO σ) (o : Ops σ V) (n : V) (s : S σ) : Res σ Unit := match print io [pure' (cs "foo("), o.str n, pure' (cs ")")] none s with
   | (.error e, s) => (.error e, s)
-  | (.ok (), s) => match o.mul10 n s with
+  | (.ok (), s) => match o.bin .mul n (o.int 10) s with
     | (.error e, s) => (.error e, s)
     | (.ok a, s) => match bar io o a s with
       | (.error e, s) => (.error e, s)
       | (.ok x, s) => print io [pure' (cs "bar returned"), o.str x] none s
-/-- `test` (:1203-1205); `compile` gives for a text the program, or the error. The Tdb is a new Bdb. -/
-def test {α : Type} (compile : T → Cmd α) (w : W) : R Unit := bnd (mkBdb none (cs "settrace") w) fun _ w => runCmd (compile (cs "import bdb; bdb.foo(10)")) none none w
+/-- The user methods of a class of debuggers, which trace_dispatch calls -/
+structure User (σ : Type) where
+  call : Nat → Str σ → S σ → Res σ Unit
+  line : Nat → S σ → Res σ Unit
+  ret : Str σ → S σ → Res σ Unit
+  exc : Option Nat → Str σ → S σ → Res σ Unit
+/-- Those of Tdb (:1176-1192), and those of Bdb (:456-478), which do nothing -/
+def tdb (io : IO σ) : User σ := ⟨userCall io, userLine io, userReturn io, userException io⟩
+def plain : User σ := ⟨fun _ _ s => (.ok (), s), fun _ s => (.ok (), s), fun _ s => (.ok (), s), fun _ _ s => (.ok (), s)⟩
+/-- `test` (:1203-1205); `compile` gives for a text the program, or the error. The program runs under the trace function of the debugger that has been made, so that it is given the user methods of its class. Tdb has the `__init__` of Bdb. -/
+def test {α : Type} (io : IO σ) (compile : T → User σ → Cmd α) (w : W) : R Unit := bnd (mkBdb none (cs "settrace") w) fun _ w => runCmd (compile (cs "import bdb; bdb.foo(10)") (tdb io)) none none w
 /-- The module's `set_trace` (:964-966); s is its own frame. `Bdb().set_trace()` is called without a frame, so it takes its caller, which is s. -/
 def modSetTrace (s : Nat) (w : W) : R Unit := bnd (mkBdb none (cs "settrace") w) fun _ w => (.ok (), setTrace (some s) none w)
 
@@ -219,16 +231,16 @@ theorem tdbLaw_proven : TdbLaw (σ := σ) userCall userLine userReturn userExcep
   · unfold userException; rw [h]
   · unfold userException; rw [h]
 
-/-- What bar does, one step after another: the line, and then a/2 -/
+/-- What bar does, one step after another: the line, and then the operator `/` with a and the int 2 -/
 inductive Bar (io : IO σ) (o : Ops σ V) (a : V) (s : S σ) : Res σ V → Prop
   | stops {e s1} : ToStd io [.inl (cs "bar("), .inl [32], .inr (o.str a), .inl [32], .inl (cs ")"), .inl [10]] s (.error e, s1) → Bar io o a s (.error e, s1)
-  | half {s1} : ToStd io [.inl (cs "bar("), .inl [32], .inr (o.str a), .inl [32], .inl (cs ")"), .inl [10]] s (.ok (), s1) → Bar io o a s (o.half a s1)
-/-- foo: the line, n*10, bar of that, and the line with its answer. The first exception ends it. -/
+  | half {s1} : ToStd io [.inl (cs "bar("), .inl [32], .inr (o.str a), .inl [32], .inl (cs ")"), .inl [10]] s (.ok (), s1) → Bar io o a s (o.bin .truediv a (o.int 2) s1)
+/-- foo: the line, `n*10`, bar of that, and the line with its answer. The first exception ends it. -/
 inductive Foo (io : IO σ) (o : Ops σ V) (n : V) (s : S σ) : Res σ Unit → Prop
   | stops {e s1} : ToStd io [.inl (cs "foo("), .inl [32], .inr (o.str n), .inl [32], .inl (cs ")"), .inl [10]] s (.error e, s1) → Foo io o n s (.error e, s1)
-  | mul {s1 e s2} : ToStd io [.inl (cs "foo("), .inl [32], .inr (o.str n), .inl [32], .inl (cs ")"), .inl [10]] s (.ok (), s1) → o.mul10 n s1 = (.error e, s2) → Foo io o n s (.error e, s2)
-  | bar {s1 a s2 e s3} : ToStd io [.inl (cs "foo("), .inl [32], .inr (o.str n), .inl [32], .inl (cs ")"), .inl [10]] s (.ok (), s1) → o.mul10 n s1 = (.ok a, s2) → Bar io o a s2 (.error e, s3) → Foo io o n s (.error e, s3)
-  | all {s1 a s2 x s3 r} : ToStd io [.inl (cs "foo("), .inl [32], .inr (o.str n), .inl [32], .inl (cs ")"), .inl [10]] s (.ok (), s1) → o.mul10 n s1 = (.ok a, s2) → Bar io o a s2 (.ok x, s3) →
+  | mul {s1 e s2} : ToStd io [.inl (cs "foo("), .inl [32], .inr (o.str n), .inl [32], .inl (cs ")"), .inl [10]] s (.ok (), s1) → o.bin .mul n (o.int 10) s1 = (.error e, s2) → Foo io o n s (.error e, s2)
+  | bar {s1 a s2 e s3} : ToStd io [.inl (cs "foo("), .inl [32], .inr (o.str n), .inl [32], .inl (cs ")"), .inl [10]] s (.ok (), s1) → o.bin .mul n (o.int 10) s1 = (.ok a, s2) → Bar io o a s2 (.error e, s3) → Foo io o n s (.error e, s3)
+  | all {s1 a s2 x s3 r} : ToStd io [.inl (cs "foo("), .inl [32], .inr (o.str n), .inl [32], .inl (cs ")"), .inl [10]] s (.ok (), s1) → o.bin .mul n (o.int 10) s1 = (.ok a, s2) → Bar io o a s2 (.ok x, s3) →
       ToStd io [.inl (cs "bar returned"), .inl [32], .inr (o.str x), .inl [10]] s3 r → Foo io o n s r
 def FooLaw (pf : IO σ → Ops σ V → V → S σ → Res σ Unit) (pb : IO σ → Ops σ V → V → S σ → Res σ V) : Prop := ∀ io o a s, Foo io o a s (pf io o a s) ∧ Bar io o a s (pb io o a s)
 theorem bar_only {io : IO σ} {o : Ops σ V} {a s r r'} (h : Bar io o a s r) (h' : Bar io o a s r') : r = r' := by
@@ -277,7 +289,7 @@ theorem fooLaw_proven : FooLaw (σ := σ) (V := V) foo bar := by
     | error e => exact .stops
     | ok u =>
       intro h; dsimp only
-      cases hm : o.mul10 n s1 with
+      cases hm : o.bin .mul n (o.int 10) s1 with
       | mk r s2 => cases r with
         | error e => exact .mul h hm
         | ok a =>
@@ -287,27 +299,27 @@ theorem fooLaw_proven : FooLaw (σ := σ) (V := V) foo bar := by
           | mk r s3 => cases r with
             | error e => exact fun hb => .bar h hm hb
             | ok x => exact fun hb => .all h hm hb (std_mono (fun f => drop1 fun _ _ h => h) (print_std io _ _ s3))
-/-- test: a new Tdb with settrace and without skip patterns, whose breaks are all places that have breakpoints in the lists of the class; it runs the text 'import bdb; bdb.foo(10)' in the namespace of `__main__`, as the law of run says. -/
-def TestLaw (p : (T → Cmd Nat) → W → R Unit) : Prop := ∀ (compile : T → Cmd Nat) (w : W), Cls w → Older w →
+/-- test: a new Tdb with settrace and without skip patterns, whose breaks are all places that have breakpoints in the lists of the class; it runs the text 'import bdb; bdb.foo(10)' in the namespace of `__main__`, as the law of run says. The user methods under which the program runs are those of Tdb: what they do is in TdbLaw. -/
+def TestLaw (p : IO σ → (T → User σ → Cmd Nat) → W → R Unit) : Prop := ∀ (io : IO σ) (compile : T → User σ → Cmd Nat) (w : W), Cls w → Older w →
   ∃ b w1, Own { w with breaks := b } ∧ Stops { w with skip := [], mon := false, breaks := b, cache := [], saved := [], returning := none, opcodes := false, enter := none, bot := none } w1 none none 0 false none none ∧
-    (∀ e, compile (cs "import bdb; bdb.foo(10)") = .bad e → p compile w = (.error e, w1)) ∧
-    ∀ q, compile (cs "import bdb; bdb.foo(10)") = .code q → Ends (q 0 0 { w1 with on := some .dispatch }) (fun _ => ()) (p compile w)
+    (∀ e, compile (cs "import bdb; bdb.foo(10)") ⟨userCall io, userLine io, userReturn io, userException io⟩ = .bad e → p io compile w = (.error e, w1)) ∧
+    ∀ q, compile (cs "import bdb; bdb.foo(10)") ⟨userCall io, userLine io, userReturn io, userException io⟩ = .code q → Ends (q 0 0 { w1 with on := some .dispatch }) (fun _ => ()) (p io compile w)
 /-- set_trace of the module: a new Bdb with settrace, whose breaks are all places that have breakpoints in the lists of the class. The trace function is on, all frames from that of set_trace itself (not of its caller) to the oldest are traced, with lines and opcodes, their old flags are kept, and the debugger stops at the next event. Nothing is raised. -/
 def ModLaw (p : Nat → W → R Unit) : Prop := ∀ (s : Nat) (w : W), Cls w → Older w →
   ∃ b F sv r, p s w = (.ok (), { w with skip := [], mon := false, breaks := b, cache := [], returning := none, enter := none, stopf := none, retf := none, quitting := false, stopl := 0, cmdf := none, cmdl := none, opcodes := true, fr := F, saved := sv, bot := some r, on := some .dispatch }) ∧
     Own { w with breaks := b } ∧ Up w (some s) r ∧ (w.fr r).back = none ∧
     ∀ g, (Up w (some s) g → F g = { w.fr g with trace := true, lns := true, ops := true } ∧ dget g sv = some ((w.fr g).lns, (w.fr g).ops)) ∧ (¬Up w (some s) g → F g = w.fr g ∧ dget g sv = none)
 def fresh (b : List (T × List Int)) (w : W) : W := { w with skip := [], mon := false, breaks := b, cache := [], saved := [], returning := none, opcodes := false, enter := none, cmdf := none, cmdl := none }
-theorem testLaw_proven : TestLaw test := by
-  intro compile w C O
+theorem testLaw_proven : TestLaw (σ := σ) test := by
+  intro io compile w C O
   obtain ⟨b, s, m, e, h1, _, h3, h4⟩ := (initLaw_proven none (cs "settrace") w C).2 (.inl rfl)
   have hs := h1 rfl; subst hs
   have hm : m = false := by cases m with | false => rfl | true => exact absurd (h3.1 rfl) (by decide)
   subst hm
   have R := runLaw_proven (fresh b w) O
   refine ⟨b, reset (fresh b w), h4, R.1, fun x hx => ?_, fun q hq => ?_⟩
-  · unfold test; rw [e, hx]; exact (R.2.1 x none none).1
-  · unfold test; rw [e, hq]; exact (R.2.2.1 q none none 0 0 ⟨.inl ⟨rfl, rfl⟩, .inl ⟨rfl, rfl⟩⟩).1
+  · unfold test tdb; rw [e, hx]; exact (R.2.1 x none none).1
+  · unfold test tdb; rw [e, hq]; exact (R.2.2.1 q none none 0 0 ⟨.inl ⟨rfl, rfl⟩, .inl ⟨rfl, rfl⟩⟩).1
 theorem modLaw_proven : ModLaw modSetTrace := by
   intro s w C O
   obtain ⟨b, sk, m, e, h1, _, h3, h4⟩ := (initLaw_proven none (cs "settrace") w C).2 (.inl rfl)

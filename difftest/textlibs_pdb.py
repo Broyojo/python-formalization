@@ -2,7 +2,7 @@
 
     python3 difftest/textlibs_pdb.py --cases 20000 --seed 1
 
-The code objects are compiled from random sources by the real compile; dis reads them. For find_function the bytes of a file are given to the real tokenize.open in place of the file (tokenize._builtin_open is replaced), or it raises OSError, and linecache has lines.
+The code objects are compiled from random sources by the real compile; dis reads them. For find_function the bytes of a file are given to the real tokenize.open in place of the file (tokenize._builtin_open is replaced), or it raises OSError, and linecache has entries, which need not be lines; the model joins and splits them itself.
 The model is given the lines as tokenize.open reads them and what compile gives for each run of successive lines; which runs are tried, and which lines are a def, it has to find."""
 
 import collections
@@ -89,6 +89,8 @@ def gen_case(rng):
     if rng.random() < .1:
         data = data.replace(b"\n", rng.choice([b"\r\n", b"\r"]))
     cache = [rng.choice(LINES[:20]) for _ in range(rng.randrange(6))] if src == "os" else []
+    if rng.random() < .4:  # entries that are not lines: without line ends, as timeit has them, or with several, or empty
+        cache = [rng.choice([l, l[:-1], l[:-1], l + rng.choice(LINES[:20]), l.replace("\n", "\r\n"), l[:4], ""]) for l in cache]
 
     def opened(filename, mode):
         assert filename == "/none.py" and mode == "rb"
@@ -104,7 +106,7 @@ def gen_case(rng):
         try:
             fp = tokenize.open("/none.py")
         except OSError:
-            given, read = ["os", [], None], list(io.StringIO("".join(cache)))
+            given, read = ["os", [], None], []
         except Exception as e:
             given = ["bad", [], type(e).__name__]
         else:
@@ -116,12 +118,15 @@ def gen_case(rng):
             given = ["file", read, after]
         r = answer(lambda: pdb.find_function(name, "/none.py"), False)
         if type(r) is tuple:
-            assert r[:2] == (name, "/none.py")
             SEEN["found"] += 1
-            r = r[2]
+            r = list(r)
     finally:
         tokenize._builtin_open = old
         linecache.clearcache()
+    if src == "os":  # what a text ends in LF for, found by another way than the source's
+        text = "".join(cache)
+        cut = [-1] + [i for i, c in enumerate(text) if c == "\n"] + [len(text) - 1] * (text[-1:] not in ("", "\n"))
+        read = [text[a + 1:b + 1] for a, b in zip(cut, cut[1:])]
     table = {}
     for i in range(len(read)):
         for j in range(i, len(read)):
@@ -130,7 +135,7 @@ def gen_case(rng):
                 table[t] = compiled(t)
     # The pattern alone, as re has it, for each line
     cre = re.compile(r"(?:async\s+)?def\s+%s(\s*\[.+\])?\s*[(]" % re.escape(name))
-    return case | {"fn": "pdb.find", "name": name, "src": given, "cache": read if src == "os" else [], "table": list(table.items()), "_py": [r, [cre.match(l) is not None for l in given[1]]]}
+    return case | {"fn": "pdb.find", "name": name, "src": given, "cache": cache, "file": "/none.py", "table": list(table.items()), "_py": [r, [cre.match(l) is not None for l in given[1]]]}
 
 
 def run_python(case):

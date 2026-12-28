@@ -8,7 +8,7 @@ open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T E err)
 
 /-- The law leaves one answer. -/
-theorem scanned_only {comp : T → Comp} {name : T} {l : List T} {last : Option E} {r r' : Ans} (h : Scanned comp name l last r) (h' : Scanned comp name l last r') : r = r' := by
+theorem scanned_only {comp : T → Comp} {name file : T} {l : List T} {last : Option E} {r r' : Ans} (h : Scanned comp name file l last r) (h' : Scanned comp name file l last r') : r = r' := by
   by_cases all : ∀ i j t, Tried name l i j t → comp t = .exc
   · cases last with
     | none => rw [(h.2 all).2 rfl, (h'.2 all).2 rfl]
@@ -70,25 +70,46 @@ def fc : List Code := [⟨cs "f", 1, [⟨R, some 1⟩, ⟨[], some 2⟩]⟩, ⟨
 def l1 : T := cs "def f():\n"
 def l2 : T := cs " pass\n"
 def compF (t : T) : Comp := if t = l1 ++ l2 ∨ t = l1 ++ l2 ++ l2 then .code fc else .exc
-def val (r : Ans) : Option (Option Int) := match r with | .ok v => some v | .error _ => none
-abbrev Find := (T → Comp) → Src → List T → T → Ans
-theorem find_wrong (p : Find) (comp : T → Comp) (l : List T) (e : Option E) (h : val (p comp (.lines l e) [] (cs "f")) ≠ val (findFunction comp (.lines l e) [] (cs "f"))) : ¬FindLaw p := fun L => h (by
-  rw [scanned_only ((L comp [] (cs "f")).2.1 l e) ((findLaw_proven comp [] (cs "f")).2.1 l e)])
+def val (r : Ans) : Option (Option (T × T × Int)) := match r with | .ok v => some v | .error _ => none
+abbrev Find := Io → T → T → Ans
+def af : T := cs "a.py"
+/-- compile knows the texts of `comp`, for this file and mode; for others it gives another code. -/
+def ioOf (comp : T → Comp) (src : Src) (cache : List T) : Io := ⟨fun f => if f = af then src else .os, fun f => if f = af then cache else [], fun t f m => if f = af ∧ m = cs "exec" then comp t else .base ⟨"ValueError", []⟩⟩
+theorem open_af (comp : T → Comp) (src : Src) (cache : List T) : (ioOf comp src cache).openf af = src := by show (if af = af then src else .os) = src; exact if_pos rfl
+theorem find_wrong (p : Find) (comp : T → Comp) (l : List T) (e : Option E) (h : val (p (ioOf comp (.lines l e) []) (cs "f") af) ≠ val (findFunction (ioOf comp (.lines l e) []) (cs "f") af)) : ¬FindLaw p := fun L => h (by
+  rw [scanned_only ((L (ioOf comp (.lines l e) []) (cs "f") af).2.1 l e (open_af ..)) ((findLaw_proven (ioOf comp (.lines l e) []) (cs "f") af).2.1 l e (open_af ..))])
+theorem find_os (p : Find) (comp : T → Comp) (cache : List T) (hc : cache ≠ []) (h : val (p (ioOf comp .os cache) (cs "f") af) ≠ val (findFunction (ioOf comp .os cache) (cs "f") af)) : ¬FindLaw p := fun L => h (by
+  have k : (ioOf comp .os cache).cache af ≠ [] := by show (if af = af then cache else []) ≠ []; rw [if_pos rfl]; exact hc
+  obtain ⟨l, a1, a2⟩ := ((L (ioOf comp .os cache) (cs "f") af).2.2 (open_af ..)).2 k
+  obtain ⟨l', b1, b2⟩ := ((findLaw_proven (ioOf comp .os cache) (cs "f") af).2.2 (open_af ..)).2 k
+  have : l = l' := (lines_only l _ a1).trans (lines_only l' _ b1).symm
+  subst this; rw [scanned_only a2 b2])
+/-- compile seen through g -/
+def through (g : Comp → Comp) (io : Io) : Io := { io with compile := fun t f m => g (io.compile t f m) }
 /-- The line of the def -/
-theorem find_wrong1 : ¬FindLaw (fun c s k n => findFunction (fun t => match c t with | .code l => .code (l.map fun x => { x with instrs := [] }) | x => x) s k n) := find_wrong _ compF [l2, l1, l2] none (by decide +kernel)
+theorem find_wrong1 : ¬FindLaw (fun io => findFunction (through (fun | .code l => .code (l.map fun x => { x with instrs := [] }) | x => x) io)) := find_wrong _ compF [l2, l1, l2] none (by decide +kernel)
 /-- The last code object with the name -/
-theorem find_wrong2 : ¬FindLaw (fun c s k n => findFunction (fun t => match c t with | .code l => .code l.reverse | x => x) s k n) := find_wrong _ compF [l1, l2] none (by decide +kernel)
+theorem find_wrong2 : ¬FindLaw (fun io => findFunction (through (fun | .code l => .code l.reverse | x => x) io)) := find_wrong _ compF [l1, l2] none (by decide +kernel)
 /-- A second def does not start anew -/
-theorem find_wrong3 : ¬FindLaw (fun c s k n => match s with | .lines (a :: l) e => if isDef n a = true then scan (fun t => c t) n e 1 1 [] (a :: l.map fun x => if isDef n x = true then 32 :: x else x) else findFunction c s k n | _ => findFunction c s k n) := find_wrong _ compF [l1, l1, l2] none (by decide +kernel)
+theorem find_wrong3 : ¬FindLaw (fun io n f => match io.openf f with | .lines (a :: l) e => if isDef n a = true then scan (fun t => io.compile t f (cs "exec")) n f e 1 1 [] (a :: l.map fun x => if isDef n x = true then 32 :: x else x) else findFunction io n f | _ => findFunction io n f) := find_wrong _ compF [l1, l1, l2] none (by decide +kernel)
 /-- The first text that does not compile ends it -/
-theorem find_wrong4 : ¬FindLaw (fun c s k n => findFunction (fun t => match c t with | .exc => .base ⟨"SyntaxError", []⟩ | x => x) s k n) := find_wrong _ compF [l1, l2] none (by decide +kernel)
+theorem find_wrong4 : ¬FindLaw (fun io => findFunction (through (fun | .exc => .base ⟨"SyntaxError", []⟩ | x => x) io)) := find_wrong _ compF [l1, l2] none (by decide +kernel)
 /-- An exception of the reading is None -/
-theorem find_wrong5 : ¬FindLaw (fun c s k n => match s with | .lines l _ => findFunction c (.lines l none) k n | _ => findFunction c s k n) := find_wrong _ compF [l1] (some ⟨"UnicodeDecodeError", []⟩) (by decide +kernel)
+theorem find_wrong5 : ¬FindLaw (fun io => findFunction { io with openf := fun f => match io.openf f with | .lines l _ => .lines l none | x => x }) := find_wrong _ compF [l1] (some ⟨"UnicodeDecodeError", []⟩) (by decide +kernel)
 /-- linecache is not asked -/
-theorem find_wrong6 : ¬FindLaw (fun c s k n => match s with | .os => .ok none | _ => findFunction c s k n) := fun L => by
-  have := congrArg val (scanned_only ((L compF [l1, l2] (cs "f")).2.2.2 (by decide)) ((findLaw_proven compF [l1, l2] (cs "f")).2.2.2 (by decide))); revert this; decide +kernel
+theorem find_wrong6 : ¬FindLaw (fun io n f => match io.openf f with | .os => .ok none | _ => findFunction io n f) := find_os _ compF [l1, l2] (by decide) (by decide +kernel)
 /-- No code object with the name is None, as a repair would have it -/
-theorem find_wrong7 : ¬FindLaw (fun c s k n => match findFunction c s k n with | .error e => if e.cls = "StopIteration" then .ok none else .error e | r => r) := find_wrong _ (fun _ => .code []) [l1] none (by decide +kernel)
+theorem find_wrong7 : ¬FindLaw (fun io n f => match findFunction io n f with | .error e => if e.cls = "StopIteration" then .ok none else .error e | r => r) := find_wrong _ (fun _ => .code []) [l1] none (by decide +kernel)
+/-- The entries of linecache are taken for the lines -/
+theorem find_wrong8 : ¬FindLaw (fun io n f => match io.openf f with | .os => findFunction { io with openf := fun _ => .lines (io.cache f) none } n f | _ => findFunction io n f) :=
+  find_os _ (fun t => if t = cs "def f(): return 1" then .code fc else .exc) [cs "def f(): return 1", cs "x = ("] (by decide) (by decide +kernel)
+/-- The entries are joined by line ends -/
+theorem find_wrong9 : ¬FindLaw (fun io => findFunction { io with cache := fun f => (io.cache f).map (· ++ [10]) }) := find_os _ compF [l1, l2] (by decide) (by decide +kernel)
+/-- compile without the name of the file, or in another mode -/
+theorem find_wrong10 : ¬FindLaw (fun io => findFunction { io with compile := fun t _ m => io.compile t (cs "<string>") m }) := find_wrong _ compF [l1, l2] none (by decide +kernel)
+theorem find_wrong11 : ¬FindLaw (fun io => findFunction { io with compile := fun t f _ => io.compile t f (cs "single") }) := find_wrong _ compF [l1, l2] none (by decide +kernel)
+/-- The file and the name change places in the answer -/
+theorem find_wrong12 : ¬FindLaw (fun io n f => (findFunction io n f).map (·.map fun (a, b, c) => (b, a, c))) := find_wrong _ compF [l1, l2] none (by decide +kernel)
 theorem isDef_wrong1 : ¬∀ n l, (after (cs "def ") l).any (fun t => (after (n ++ cs "(") t).length = 1) = true ↔ IsDef n l := fun h => by
   have := (h (cs "f") (cs "async def  f [T] (")).2 ((isDef_iff _ _).1 (by decide +kernel)); revert this; decide +kernel
 /-- No check -/
@@ -105,9 +126,9 @@ def g2 : T := cs "    return x\n"
 def compG (t : T) : Comp := if t = g1 ++ g2 then .code [⟨cs "<generic parameters of g>", 1, [⟨R, some 1⟩, ⟨cs "LOAD_CONST", some 1⟩]⟩] else .exc
 def okA : Ans → Bool | .ok _ => true | .error _ => false
 /-- find_function finds the def that its pattern matches, or gives None -/
-def GenericHere : Prop := isDef (cs "g") g1 = true ∧ ∃ r, findFunction compG (.lines [g1, g2] none) [] (cs "g") = .ok r
+def GenericHere : Prop := isDef (cs "g") g1 = true ∧ ∃ r, findFunction ⟨fun _ => .lines [g1, g2] none, fun _ => [], fun t _ _ => compG t⟩ (cs "g") af = .ok r
 theorem genericHere_refuted : ¬GenericHere := fun ⟨_, r, h⟩ =>
-  absurd (show okA (findFunction compG (.lines [g1, g2] none) [] (cs "g")) = true by rw [h]; rfl) (by decide +kernel)
+  absurd (show okA (findFunction ⟨fun _ => .lines [g1, g2] none, fun _ => [], fun t _ _ => compG t⟩ (cs "g") af) = true by rw [h]; rfl) (by decide +kernel)
 
 def LinesHere : Prop := FirstLaw ffel ∧ LastiLaw lasti
 theorem linesHere : LinesHere := ⟨firstLaw_proven, lastiLaw_proven⟩

@@ -100,22 +100,34 @@ theorem tdb_wrong5 : ¬TdbLaw (σ := O) userCall userLine userReturn (fun io _ a
 theorem tdb_wrong6 : ¬TdbLaw (σ := O) userCall userLine (fun io _ s => print io [pure' (cs "+++ return"), pure' []] none s) userException := fun L => by
   have := congrArg seen (std_only (L io0 0 (pure' (cs "v")) sd).2.2.1 (tdbLaw_proven io0 0 (pure' (cs "v")) sd).2.2.1); revert this; decide +kernel
 
-/-- Ints; the half of 30 is not known -/
-def oz : Ops O Int := { str := fun n => pure' (num n), mul10 := fun n s => (.ok (10 * n), s), half := fun n s => if n = 30 then (.error ⟨"OverflowError", []⟩, s) else (.ok (n / 2), s) }
+/-- Numbers, by the double of each; 30 divided by something is not known -/
+def oz : Ops O Int :=
+  { str := fun n => pure' (num n), int := fun n => 2 * n
+    bin := fun op a b s => match op with
+      | .mul => (.ok (a * b / 2), s) | .add => (.ok (a + b), s) | .sub => (.ok (a - b), s) | .floordiv => (.ok (2 * (a / b)), s)
+      | .truediv => if a = 60 then (.error ⟨"OverflowError", []⟩, s) else (.ok (2 * a / b), s) | _ => (.ok 0, s) }
 def num! (r : Res O Int) : Option Int := match r.1 with | .ok v => some v | .error _ => none
 theorem foo_wrong (p : IO O → Ops O Int → Int → S O → Res O Unit) (n : Int) (h : seen (p io0 oz n sd) ≠ seen (foo io0 oz n sd)) : ¬FooLaw p bar := fun L => h (by rw [foo_only (L io0 oz n sd).1 (fooLaw_proven io0 oz n sd).1])
 /-- bar gets n -/
-theorem foo_wrong1 : ¬FooLaw (σ := O) (V := Int) (fun io o n s => foo io { o with mul10 := fun n s => (.ok n, s) } n s) bar := foo_wrong _ 1 (by decide +kernel)
+theorem foo_wrong1 : ¬FooLaw (σ := O) (V := Int) (fun io o n s => foo io { o with bin := fun op a b s => if op = .mul then (.ok a, s) else o.bin op a b s } n s) bar := foo_wrong _ 2 (by decide +kernel)
 /-- An exception of bar is swallowed -/
-theorem foo_wrong2 : ¬FooLaw (σ := O) (V := Int) (fun io o n s => (.ok (), (foo io o n s).2)) bar := foo_wrong _ 3 (by decide +kernel)
+theorem foo_wrong2 : ¬FooLaw (σ := O) (V := Int) (fun io o n s => (.ok (), (foo io o n s).2)) bar := foo_wrong _ 6 (by decide +kernel)
 /-- The answer of bar is not printed -/
 theorem foo_wrong3 : ¬FooLaw (σ := O) (V := Int) (fun io o n s => match print io [pure' (cs "foo("), o.str n, pure' (cs ")")] none s with
-    | (.error e, s) => (.error e, s) | (.ok (), s) => match o.mul10 n s with | (.error e, s) => (.error e, s) | (.ok a, s) => match bar io o a s with | (.error e, s) => (.error e, s) | (.ok _, s) => (.ok (), s)) bar := foo_wrong _ 1 (by decide +kernel)
+    | (.error e, s) => (.error e, s) | (.ok (), s) => match o.bin .mul n (o.int 10) s with | (.error e, s) => (.error e, s) | (.ok a, s) => match bar io o a s with | (.error e, s) => (.error e, s) | (.ok _, s) => (.ok (), s)) bar := foo_wrong _ 2 (by decide +kernel)
+/-- n*11 -/
+theorem foo_wrong4 : ¬FooLaw (σ := O) (V := Int) (fun io o n s => foo io { o with int := fun k => o.int (if k = 10 then 11 else k) } n s) bar := foo_wrong _ 2 (by decide +kernel)
+/-- n+10 -/
+theorem foo_wrong5 : ¬FooLaw (σ := O) (V := Int) (fun io o n s => foo io { o with bin := fun op => o.bin (if op = .mul then .add else op) } n s) bar := foo_wrong _ 2 (by decide +kernel)
+theorem bar_wrong (p : IO O → Ops O Int → Int → S O → Res O Int) (n : Int) (h : num! (p io0 oz n sd) ≠ num! (bar io0 oz n sd)) : ¬FooLaw foo p := fun L => h (by rw [bar_only (L io0 oz n sd).2 (fooLaw_proven io0 oz n sd).2])
 /-- bar gives a back -/
-theorem bar_wrong1 : ¬FooLaw (σ := O) (V := Int) foo (fun io o a s => bar io { o with half := fun a s => (.ok a, s) } a s) := fun L => by
-  have := congrArg num! (bar_only (L io0 oz 10 sd).2 (fooLaw_proven io0 oz 10 sd).2); revert this; decide +kernel
+theorem bar_wrong1 : ¬FooLaw (σ := O) (V := Int) foo (fun io o a s => bar io { o with bin := fun _ a _ s => (.ok a, s) } a s) := bar_wrong _ 10 (by decide +kernel)
+/-- a//2, for an odd number -/
+theorem bar_wrong3 : ¬FooLaw (σ := O) (V := Int) foo (fun io o a s => bar io { o with bin := fun op => o.bin (if op = .truediv then .floordiv else op) } a s) := bar_wrong _ 6 (by decide +kernel)
+/-- a/3 -/
+theorem bar_wrong4 : ¬FooLaw (σ := O) (V := Int) foo (fun io o a s => bar io { o with int := fun _ => o.int 3 } a s) := bar_wrong _ 12 (by decide +kernel)
 /-- bar halves without a line -/
-theorem bar_wrong2 : ¬FooLaw (σ := O) (V := Int) foo (fun _ o a s => o.half a s) := fun L => by
+theorem bar_wrong2 : ¬FooLaw (σ := O) (V := Int) foo (fun _ o a s => o.bin .truediv a (o.int 2) s) := fun L => by
   have := congrArg seen (bar_only (L io0 oz 10 sd).2 (fooLaw_proven io0 oz 10 sd).2); revert this; decide +kernel
 
 theorem cls_new (w : W) (h1 : w.next = 1) (h2 : w.bynum = [none]) (h3 : w.bplist = []) : Cls w := by
@@ -125,14 +137,26 @@ theorem cls_new (w : W) (h1 : w.next = 1) (h2 : w.bynum = [none]) (h3 : w.bplist
     rw [if_pos this, h3]; rfl
 theorem we_ok : Cls ({} : W) ∧ Older ({} : W) := ⟨cls_new _ rfl rfl rfl, fun f g h => by simp at h⟩
 /-- Another program -/
-theorem test_wrong1 : ¬TestLaw (fun c w => test (fun _ => c (cs "bdb.foo(10)")) w) := fun L => by
-  obtain ⟨b, w1, _, _, h, _⟩ := L (fun t => if t = cs "import bdb; bdb.foo(10)" then .bad ⟨"A", []⟩ else .bad ⟨"B", []⟩) {} we_ok.1 we_ok.2
-  exact absurd (show clsOf (test (fun _ => .bad ⟨"B", []⟩) ({} : W)) = "A" from congrArg clsOf (h _ (if_pos rfl))) (by decide +kernel)
+theorem test_wrong1 : ¬TestLaw (σ := O) (fun io c w => test io (fun _ => c (cs "bdb.foo(10)")) w) := fun L => by
+  obtain ⟨b, w1, _, _, h, _⟩ := L io0 (fun t _ => if t = cs "import bdb; bdb.foo(10)" then .bad ⟨"A", []⟩ else .bad ⟨"B", []⟩) {} we_ok.1 we_ok.2
+  exact absurd (show clsOf (test io0 (fun _ _ => .bad ⟨"B", []⟩) ({} : W)) = "A" from congrArg clsOf (h _ (if_pos rfl))) (by decide +kernel)
 /-- The program runs without a trace function -/
-theorem test_wrong2 : ¬TestLaw (fun c w => match c (cs "import bdb; bdb.foo(10)") with | .bad _ => test c w | .code q => match q 0 0 w with | (.ok _, w) => (.ok (), w) | (.error e, w) => (.error e, w)) := fun L => by
-  obtain ⟨b, w1, _, _, _, h⟩ := L (fun _ => .code fun _ _ w => (if w.on = none then .ok 0 else .error ⟨"A", []⟩, w)) {} we_ok.1 we_ok.2
+theorem test_wrong2 : ¬TestLaw (σ := O) (fun io c w => match c (cs "import bdb; bdb.foo(10)") (tdb io) with | .bad _ => test io c w | .code q => match q 0 0 w with | (.ok _, w) => (.ok (), w) | (.error e, w) => (.error e, w)) := fun L => by
+  obtain ⟨b, w1, _, _, _, h⟩ := L io0 (fun _ _ => .code fun _ _ w => (if w.on = none then .ok 0 else .error ⟨"A", []⟩, w)) {} we_ok.1 we_ok.2
   have h := (h _ rfl).2 (by decide)
   exact absurd (show "" = "A" from congrArg clsOf h) (by decide)
+/-- t = Bdb(), which prints nothing -/
+theorem test_wrong3 : ¬TestLaw (σ := O) (fun io c w => test io (fun t _ => c t plain) w) := fun L => by
+  obtain ⟨b, w1, _, _, h, _⟩ := L io0 (fun _ u => if (seen (u.line 0 sd)).2 = [] then .bad ⟨"B", []⟩ else .bad ⟨"A", []⟩) {} we_ok.1 we_ok.2
+  have k : ¬(seen (userLine io0 0 sd)).2 = [] := by decide +kernel
+  have h := h ⟨"A", []⟩ (by dsimp only; rw [if_neg k])
+  exact absurd (show clsOf (test io0 (fun _ _ => .bad ⟨"B", []⟩) ({} : W)) = "A" from congrArg clsOf h) (by decide +kernel)
+/-- Its user_return is that of Bdb -/
+theorem test_wrong4 : ¬TestLaw (σ := O) (fun io c w => test io (fun t u => c t { u with ret := plain.ret }) w) := fun L => by
+  obtain ⟨b, w1, _, _, h, _⟩ := L io0 (fun _ u => if (seen (u.ret (pure' []) sd)).2 = [] then .bad ⟨"B", []⟩ else .bad ⟨"A", []⟩) {} we_ok.1 we_ok.2
+  have k : ¬(seen (userReturn io0 (pure' []) sd)).2 = [] := by decide +kernel
+  have h := h ⟨"A", []⟩ (by dsimp only; rw [if_neg k])
+  exact absurd (show clsOf (test io0 (fun _ _ => .bad ⟨"B", []⟩) ({} : W)) = "A" from congrArg clsOf h) (by decide +kernel)
 /-- Skip patterns or the state of another Bdb are kept: set_trace on the old one -/
 theorem mod_wrong1 : ¬ModLaw (fun s w => (.ok (), setTrace (some s) none w)) := fun L => by
   have C : Cls ({ skip := [cs "a"] } : W) := cls_new _ rfl rfl rfl
@@ -155,6 +179,6 @@ theorem mod_wrong3 : ¬ModLaw (fun s w => match modSetTrace s w with | (r, w) =>
 /-! ### The entries -/
 def PrintHere : Prop := ∀ σ : Type, BpprintLaw (bpprint (σ := σ))
 theorem printHere : PrintHere := fun _ => bpprintLaw_proven
-def DemoHere : Prop := (∀ σ : Type, TdbLaw (σ := σ) userCall userLine userReturn userException) ∧ (∀ σ V : Type, FooLaw (σ := σ) (V := V) foo bar) ∧ TestLaw test ∧ ModLaw modSetTrace
-theorem demoHere : DemoHere := ⟨fun _ => tdbLaw_proven, fun _ _ => fooLaw_proven, testLaw_proven, modLaw_proven⟩
+def DemoHere : Prop := (∀ σ : Type, TdbLaw (σ := σ) userCall userLine userReturn userException) ∧ (∀ σ V : Type, FooLaw (σ := σ) (V := V) foo bar) ∧ (∀ σ : Type, TestLaw (σ := σ) test) ∧ ModLaw modSetTrace
+theorem demoHere : DemoHere := ⟨fun _ => tdbLaw_proven, fun _ _ => fooLaw_proven, fun _ => testLaw_proven, modLaw_proven⟩
 end PyLean.TextLibs.Bd.Demo

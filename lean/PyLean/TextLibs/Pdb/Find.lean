@@ -245,40 +245,118 @@ theorem isDef_iff (name line : T) : isDef name line = true ↔ IsDef name line :
 inductive Src | os | bad (e : E) | lines (l : List T) (after : Option E)
 /-- What `compile(text, filename, 'exec')` gives: the code objects among the constants, an Exception, or an exception that is not one -/
 inductive Comp | code (l : List Code) | exc | base (e : E)
-/-- `return funcname, filename, line`: the name and the file are those given, so the line is the answer -/
-abbrev Ans := Except E (Option Int)
-/-- The loop (:148-164); no is lineno, start and text are funcstart and funcdef -/
-def scan (comp : T → Comp) (name : T) (last : Option E) : Nat → Nat → T → List T → Ans
+/-- `return funcname, filename, line` (:164), or None -/
+abbrev Ans := Except E (Option (T × T × Int))
+/-- The loop (:148-164); no is lineno, start and text are funcstart and funcdef; comp is what compile gives for a text -/
+def scan (comp : T → Comp) (name file : T) (last : Option E) : Nat → Nat → T → List T → Ans
   | _, _, _, [] => match last with | some e => .error e | none => .ok none
   | no, start, text, line :: l =>
     let (start, text) := if isDef name line = true then (no, line) else if text ≠ [] then (start, text ++ line) else (start, text)
     if text ≠ [] then
       match comp text with
-      | .exc => scan comp name last (no + 1) start text l
+      | .exc => scan comp name file last (no + 1) start text l
       | .base e => .error e
       | .code cs' => match cs'.find? fun c => c.name == name with
         | none => .error ⟨"StopIteration", []⟩
-        | some c => .ok (some (start + ffel c - 1))
-    else scan comp name last (no + 1) start text l
-/-- `find_function(name, filename)` (:136-165); cache is what linecache.getlines(filename) gives. The lines of the joined cache are those of io.StringIO. -/
-def findFunction (comp : T → Comp) (src : Src) (cache : List T) (name : T) : Ans := match src with
+        | some c => .ok (some (name, file, start + ffel c - 1))
+    else scan comp name file last (no + 1) start text l
+/-- The lines of `io.StringIO(text)`: a line ends behind each LF, and with the text; acc is the line so far. CR stays as it is. -/
+def linesOf : T → T → List T
+  | acc, [] => if acc = [] then [] else [acc]
+  | acc, c :: r => if c = 10 then (acc ++ [10]) :: linesOf [] r else linesOf (acc ++ [c]) r
+/-- What find_function asks: `tokenize.open(filename)`, `linecache.getlines(filename)`, `compile(text, filename, mode)` -/
+structure Io where
+  openf : T → Src
+  cache : T → List T
+  compile : T → T → T → Comp
+/-- `find_function(name, filename)` (:136-165) -/
+def findFunction (io : Io) (name file : T) : Ans :=
+  let comp := fun text => io.compile text file (cs "exec")
+  match io.openf file with
   | .bad e => .error e
-  | .lines l e => scan comp name e 1 0 [] l
-  | .os => if cache = [] then .ok none else scan comp name none 1 0 [] cache
+  | .lines l e => scan comp name file e 1 0 [] l
+  | .os =>
+    let lines := io.cache file
+    if lines = [] then .ok none else scan comp name file none 1 0 [] (linesOf [] lines.flatten)
 /-- The text that is tried at the line j: from the last line up to j that is a def of the name, through j -/
 def Tried (name : T) (l : List T) (i j : Nat) (text : T) : Prop := i ≤ j ∧ j < l.length ∧ (∃ x, l[i]? = some x ∧ IsDef name x) ∧ (∀ k x, i < k → k ≤ j → l[k]? = some x → ¬IsDef name x) ∧ text = ((l.drop i).take (j + 1 - i)).flatten
 /-- The lines are tried in their order, up to the first whose text is no Exception for compile.
-A code object with the name among the constants: the answer is the line of the def, moved by the first executable line of the first such code. None: StopIteration. Another exception goes on.
+A code object with the name among the constants: the answer is the name, the file, and the line of the def, moved by the first executable line of the first such code. None: StopIteration. Another exception goes on.
 When every text is an Exception: the exception that ended the reading, or None. -/
-def Scanned (comp : T → Comp) (name : T) (l : List T) (last : Option E) (r : Ans) : Prop :=
+def Scanned (comp : T → Comp) (name file : T) (l : List T) (last : Option E) (r : Ans) : Prop :=
   (∀ i j text, Tried name l i j text → comp text ≠ .exc → (∀ i' j' t', Tried name l i' j' t' → j' < j → comp t' = .exc) →
     (∀ e, comp text = .base e → r = .error e) ∧ ∀ c, comp text = .code c →
-      (∀ a x b, c = a ++ x :: b → x.name = name → (∀ y ∈ a, y.name ≠ name) → r = .ok (some (i + 1 + ffel x - 1))) ∧ ((∀ y ∈ c, y.name ≠ name) → r = .error ⟨"StopIteration", []⟩)) ∧
+      (∀ a x b, c = a ++ x :: b → x.name = name → (∀ y ∈ a, y.name ≠ name) → r = .ok (some (name, file, i + 1 + ffel x - 1))) ∧ ((∀ y ∈ c, y.name ≠ name) → r = .error ⟨"StopIteration", []⟩)) ∧
   ((∀ i j text, Tried name l i j text → comp text = .exc) → (∀ e, last = some e → r = .error e) ∧ (last = none → r = .ok none))
-/-- find_function. The file is read when it can be opened; an OSError of the opening leads to linecache, whose empty list is None; another exception of the opening goes on. -/
-def FindLaw (p : (T → Comp) → Src → List T → T → Ans) : Prop := ∀ comp cache name,
-  (∀ e, p comp (.bad e) cache name = .error e) ∧ (∀ l e, Scanned comp name l e (p comp (.lines l e) cache name)) ∧
-  (cache = [] → p comp .os cache name = .ok none) ∧ (cache ≠ [] → Scanned comp name cache none (p comp .os cache name))
+/-- l are the lines of the text t: together they are t, none is empty, each but the last ends in LF, and LF is nowhere else in them. -/
+def IsLines (t : T) (l : List T) : Prop := l.flatten = t ∧ (∀ x ∈ l, x ≠ []) ∧ (∀ x ∈ l.dropLast, x.getLast? = some 10) ∧ ∀ x ∈ l, 10 ∉ x.dropLast
+/-- find_function. The file is read when it can be opened; an OSError of the opening leads to linecache, whose empty list is None, and whose entries, which need not be lines, are joined and split into lines; another exception of the opening goes on. compile is given the text, the file and 'exec'. -/
+def FindLaw (p : Io → T → T → Ans) : Prop := ∀ (io : Io) (name file : T),
+  (∀ e, io.openf file = .bad e → p io name file = .error e) ∧ (∀ l e, io.openf file = .lines l e → Scanned (fun t => io.compile t file (cs "exec")) name file l e (p io name file)) ∧
+  (io.openf file = .os → (io.cache file = [] → p io name file = .ok none) ∧
+    (io.cache file ≠ [] → ∃ l, IsLines (io.cache file).flatten l ∧ Scanned (fun t => io.compile t file (cs "exec")) name file l none (p io name file)))
+theorem linesOf_line (r : T) : ∀ (y acc : T), 10 ∉ y → linesOf acc (y ++ 10 :: r) = (acc ++ y ++ [10]) :: linesOf [] r
+  | [], acc, _ => by show (if (10 : Nat) = 10 then _ else _) = _; rw [if_pos rfl, List.append_nil]
+  | c :: y, acc, h => by
+    have h : 10 ≠ c ∧ 10 ∉ y := ⟨fun e => h (e ▸ .head _), fun e => h (.tail _ e)⟩
+    show (if c = 10 then _ else linesOf (acc ++ [c]) (y ++ 10 :: r)) = _
+    rw [if_neg fun e => h.1 e.symm, linesOf_line r y _ h.2]; simp
+theorem linesOf_last : ∀ (y acc : T), 10 ∉ y → linesOf acc y = if acc ++ y = [] then [] else [acc ++ y]
+  | [], acc, _ => by show (if acc = [] then _ else _) = _; rw [List.append_nil]
+  | c :: y, acc, h => by
+    have h : 10 ≠ c ∧ 10 ∉ y := ⟨fun e => h (e ▸ .head _), fun e => h (.tail _ e)⟩
+    show (if c = 10 then _ else linesOf (acc ++ [c]) y) = _
+    rw [if_neg fun e => h.1 e.symm, linesOf_last y _ h.2]; simp
+/-- A text without LF, or up to the first one -/
+theorem cut (t : T) : 10 ∉ t ∨ ∃ y r, t = y ++ 10 :: r ∧ 10 ∉ y := by
+  by_cases h : 10 ∈ t
+  · obtain ⟨y, r, e, hy⟩ := List.eq_append_cons_of_mem h
+    exact .inr ⟨y, r, e, hy⟩
+  · exact .inl h
+theorem linesOf_ok : ∀ (n : Nat) (t : T), t.length ≤ n → IsLines t (linesOf [] t)
+  | n, t, hn => by
+    rcases cut t with h | ⟨y, r, rfl, hy⟩
+    · rw [linesOf_last t [] h]
+      by_cases e : t = []
+      · subst e; exact ⟨rfl, by simp, by simp, by simp⟩
+      · rw [List.nil_append, if_neg e]
+        refine ⟨by simp, by simpa using e, by simp, fun x hx hm => ?_⟩
+        cases List.mem_singleton.1 hx; exact h (List.dropLast_subset _ hm)
+    · rw [linesOf_line r y [] hy, List.nil_append]
+      cases n with
+      | zero => simp at hn
+      | succ n =>
+        obtain ⟨h1, h2, h3, h4⟩ := linesOf_ok n r (by simp at hn; omega)
+        refine ⟨by rw [List.flatten_cons, h1]; simp, fun x hx => ?_, fun x hx => ?_, fun x hx => ?_⟩
+        · rcases List.mem_cons.1 hx with rfl | hx; simp; exact h2 x hx
+        · cases hq : linesOf [] r with
+          | nil => rw [hq] at hx; cases hx
+          | cons a q =>
+            rw [hq, List.dropLast_cons₂] at hx
+            rcases List.mem_cons.1 hx with rfl | hx; simp; exact h3 x (by rw [hq]; exact hx)
+        · rcases List.mem_cons.1 hx with rfl | hx; simpa using hy; exact h4 x hx
+/-- A text has one list of lines. -/
+theorem lines_only : ∀ (l : List T) (t : T), IsLines t l → l = linesOf [] t
+  | [], t, ⟨h, _⟩ => by cases h; rfl
+  | x :: l, t, ⟨h1, h2, h3, h4⟩ => by
+    subst h1
+    have hx := h2 x (.head _); have h4' := h4 x (.head _)
+    cases l with
+    | nil =>
+      rw [List.flatten_cons, List.flatten_nil, List.append_nil]
+      by_cases c : x.getLast? = some 10
+      · obtain ⟨y, rfl⟩ := List.getLast?_eq_some_iff.1 c
+        rw [linesOf_line [] y [] (by simpa using h4')]; rfl
+      · have : 10 ∉ x := fun hm => by
+          rw [← List.dropLast_concat_getLast hx] at hm
+          rcases List.mem_append.1 hm with hm | hm
+          · exact h4' hm
+          · exact c (by rw [List.getLast?_eq_some_getLast hx, List.mem_singleton.1 hm])
+        rw [linesOf_last x [] this, List.nil_append, if_neg hx]
+    | cons a l =>
+      obtain ⟨y, rfl⟩ := List.getLast?_eq_some_iff.1 (h3 x (by rw [List.dropLast_cons₂]; exact .head _))
+      rw [List.flatten_cons, List.append_assoc, List.singleton_append, linesOf_line _ y [] (by simpa using h4'), List.nil_append]
+      rw [← lines_only (a :: l) _ ⟨rfl, fun x hx => h2 x (.tail _ hx), fun x hx => h3 x (by rw [List.dropLast_cons₂]; exact .tail _ hx), fun x hx => h4 x (.tail _ hx)⟩]
 
 /-- What funcstart and funcdef are after the lines pre -/
 def St (name : T) (pre : List T) (start : Nat) (text : T) : Prop :=
@@ -321,8 +399,8 @@ theorem st_next {name : T} {pre : List T} {start : Nat} {text : T} (h : St name 
         cases hk : k - pre.length with
         | zero => rw [hk] at hy; cases hy; exact hd
         | succ n => rw [hk] at hy; cases hy
-theorem scan_ok (comp : T → Comp) (name : T) (last : Option E) : ∀ (rest pre : List T) (start : Nat) (text : T), St name pre start text → (∀ i j t, Tried name (pre ++ rest) i j t → j < pre.length → comp t = .exc) →
-    Scanned comp name (pre ++ rest) last (scan comp name last (pre.length + 1) start text rest)
+theorem scan_ok (comp : T → Comp) (name file : T) (last : Option E) : ∀ (rest pre : List T) (start : Nat) (text : T), St name pre start text → (∀ i j t, Tried name (pre ++ rest) i j t → j < pre.length → comp t = .exc) →
+    Scanned comp name file (pre ++ rest) last (scan comp name file last (pre.length + 1) start text rest)
   | [], pre, start, text, _, hx => by
     refine ⟨fun i j t h1 h2 _ => absurd (hx i j t h1 (by have := h1.2.1; simpa using this)) h2, fun _ => ⟨fun e h => ?_, fun h => ?_⟩⟩
     · unfold scan; rw [h]
@@ -336,7 +414,7 @@ theorem scan_ok (comp : T → Comp) (name : T) (last : Option E) : ∀ (rest pre
     generalize (if isDef name line = true then (pre.length + 1, line) else if text ≠ [] then (start, text ++ line) else (start, text)) = q at st' ⊢
     obtain ⟨s', t'⟩ := q
     dsimp only at st' ⊢
-    have ih := scan_ok comp name last rest (pre ++ [line]) s' t' st'
+    have ih := scan_ok comp name file last rest (pre ++ [line]) s' t' st'
     rw [← eq, len] at ih
     by_cases ht : t' ≠ []
     · rw [if_pos ht]
@@ -348,7 +426,7 @@ theorem scan_ok (comp : T → Comp) (name : T) (last : Option E) : ∀ (rest pre
         · obtain rfl : j = pre.length := by omega
           rw [(tried_only h1 tr).2]; exact h
       have found : comp t' ≠ .exc → ∀ r : Ans, ((∀ e, comp t' = .base e → r = .error e) ∧ ∀ c, comp t' = .code c →
-          (∀ a x b, c = a ++ x :: b → x.name = name → (∀ y ∈ a, y.name ≠ name) → r = .ok (some (i + 1 + ffel x - 1))) ∧ ((∀ y ∈ c, y.name ≠ name) → r = .error ⟨"StopIteration", []⟩)) → Scanned comp name (pre ++ line :: rest) last r := fun h r hr => by
+          (∀ a x b, c = a ++ x :: b → x.name = name → (∀ y ∈ a, y.name ≠ name) → r = .ok (some (name, file, i + 1 + ffel x - 1))) ∧ ((∀ y ∈ c, y.name ≠ name) → r = .error ⟨"StopIteration", []⟩)) → Scanned comp name file (pre ++ line :: rest) last r := fun h r hr => by
         refine ⟨fun i0 j0 t0 h1 h2 h3 => ?_, fun h1 => absurd (h1 _ _ _ tr) h⟩
         have : j0 = pre.length := by
           rcases Nat.lt_trichotomy j0 pre.length with c | c | c
@@ -381,12 +459,12 @@ theorem scan_ok (comp : T → Comp) (name : T) (last : Option E) : ∀ (rest pre
           exact absurd a4 (h x (List.mem_of_getElem? a3))
         · exact absurd h ht
 theorem findLaw_proven : FindLaw findFunction := by
-  intro comp cache name
-  have go : ∀ l e, Scanned comp name l e (scan comp name e 1 0 [] l) := fun l e =>
-    scan_ok comp name e l [] 0 [] (.inl ⟨rfl, fun _ h => nomatch h⟩) fun _ _ _ _ h => absurd h (Nat.not_lt_zero _)
-  refine ⟨fun _ => rfl, go, fun h => ?_, fun h => ?_⟩
-  · unfold findFunction; dsimp only; rw [if_pos h]
-  · unfold findFunction; dsimp only; rw [if_neg h]; exact go cache none
+  intro io name file
+  have go : ∀ l e, Scanned (fun t => io.compile t file (cs "exec")) name file l e (scan (fun t => io.compile t file (cs "exec")) name file e 1 0 [] l) := fun l e =>
+    scan_ok _ name file e l [] 0 [] (.inl ⟨rfl, fun _ h => nomatch h⟩) fun _ _ _ _ h => absurd h (Nat.not_lt_zero _)
+  unfold findFunction; dsimp only
+  refine ⟨fun e h => by rw [h], fun l e h => by rw [h]; exact go l e, fun h => ⟨fun k => by rw [h]; exact if_pos k, fun k => ⟨_, linesOf_ok _ _ (Nat.le_refl _), ?_⟩⟩⟩
+  rw [h]; dsimp only; rw [if_neg k]; exact go _ none
 
 /-- `_rstr.__repr__` (:178-179) gives the object itself; objects are numbers. -/
 def rstrRepr (self : Nat) : Nat := self
