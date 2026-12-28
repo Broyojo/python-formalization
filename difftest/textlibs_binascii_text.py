@@ -187,7 +187,7 @@ def gen_case(r):
         c["d"] = gen_data(r, [r.choice([0, 255, r.randrange(256)]) for _ in range(r.choice([0, 1, 2, 3, 4, 5, 44, 45, 46, 60, r.randrange(46)]))])
         c["f"] = gen_flag(r)
     elif op in ("b2a_hex", "hexlify"):
-        c["d"] = gen_data(r, [r.randrange(256) for _ in range(r.choice([0, 1, 2, 3, 4, 5, 8, 13]))])
+        c["d"] = gen_data(r, [r.randrange(256) for _ in range(r.choice([0, 1, 2, 3, 4, 5, 8, 13, 15, 16, 17, 33]))])
         c["sep"] = r.choice([None, {"s": [58]}, {"b": [45]}, {"b": [255]}, {"s": [233]}, {"s": [300]}, {"s": []}, {"b": []}, {"s": [58, 58]},
                              {"b": [1, 2]}, {"len": 0}, {"len": 1}, {"len": 2}, {"raise": ["ValueError", "len"]},
                              {"raise": ["TypeError", "object of type 'NoneType' has no len()"]},
