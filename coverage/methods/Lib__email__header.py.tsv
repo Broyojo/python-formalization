@@ -6,7 +6,7 @@ Lib/email/header.py	232	260	Header.__str__	__str__(self)	modelled	email-header,v
 Lib/email/header.py	264	268	Header.__eq__	__eq__(self, other)	modelled	email-header,values-header-text	
 Lib/email/header.py	270	311	Header.append	append(self, s, charset=None, errors='strict')	modelled	email-header	
 Lib/email/header.py	313	316	Header._nonctext	_nonctext(self, s)	modelled	email-header,values-email-header-parts	
-Lib/email/header.py	318	396	Header.encode	encode(self, splitchars=';, \\t', maxlinelen=None, linesep='\\n')	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for actual chunks, for example that decode_header reads it back
+Lib/email/header.py	318	396	Header.encode	encode(self, splitchars=';, \\t', maxlinelen=None, linesep='\\n')	todo		awaiting re-review: textlibs-email-header-encode
 Lib/email/header.py	398	414	Header._normalize	_normalize(self)	modelled	email-header,values-header-text	
 Lib/email/header.py	418	424	_ValueFormatter.__init__	__init__(self, headerlen, maxlen, continuation_ws, splitchars)	modelled	email-header	
 Lib/email/header.py	426	428	_ValueFormatter._str	_str(self, linesep)	modelled	email-header	

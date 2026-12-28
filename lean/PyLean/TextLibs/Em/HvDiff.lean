@@ -7,6 +7,8 @@ import PyLean.TextLibs.Em.HvParam
 import PyLean.TextLibs.Em.HvAddrHd
 import PyLean.TextLibs.Em.HvDate
 import PyLean.TextLibs.Em.DecHead
+import PyLean.TextLibs.Em.HdrEnc
+import PyLean.TextLibs.Em.CompatFold
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -83,6 +85,39 @@ where
     | .error (.parse m) => Json.mkObj [("ok", Json.arr #[toJson "HeaderParseError", toJson m])]
     | .error (.other (.valueError m)) => Json.mkObj [("ok", toJson m)]
     | .error _ => Json.mkObj [("ok", toJson "other")]
+/-- Header.encode; `enc` holds what `_encode` gave for a text and a codec -/
+def csetsJ (j : Json) : Except String (List Em.Enc.Chunk) := do
+  let tab ← (← (← field j "enc").getArr?).toList.mapM fun x => do
+    let a ← x.getArr?
+    pure ((← natsJ (a.getD 0 .null), ← natsJ (a.getD 1 .null)), a.getD 2 .null)
+  let get := fun (cs t : Str) => ((tab.find? (·.1 = (t, cs))).map (·.2)).getD .null
+  let look := fun (cs t : Str) => match natsJ (get cs t) with | .ok b => b | .error _ => [999]
+  let bad := fun (cs t : Str) => match get cs t with | .str m => some (PyExc.valueError m) | _ => none
+  let cs ← (← (← field j "chunks").getArr?).toList.mapM fun x => do
+    let a ← x.getArr?
+    let n ← natsJ (a.getD 1 .null)
+    let o ← natsJ (a.getD 2 .null)
+    let c ← natsJ (a.getD 3 .null)
+    pure (← natsJ (a.getD 0 .null), (⟨n, o, c, (a.getD 4 .null).getNat?.toOption, bad c, look c, look o⟩ : Em.Enc.Cset))
+  return cs
+def heJ (j : Json) : Except String Json := do
+  let cs ← csetsJ j
+  let r := Em.Enc.headerEncode ⟨cs, ← (← field j "hl").getNat?, ← (← field j "own").getInt?, ← natsJ (← field j "ws"), ← natsJ (← field j "splits"), (← field j "max").getInt?.toOption, ← natsJ (← field j "sep")⟩
+  let l := Json.arr (r.1.map fun q => Json.arr #[strJ q.1, strJ q.2.name]).toArray
+  return Json.mkObj [("ok", Json.arr #[l, match r.2 with | .ok v => strJ v | .error (.embedded v) => Json.arr #[toJson "embedded", strJ v] | .error (.codec (.valueError m)) => toJson m | .error _ => Json.null])]
+/-- Compat32._fold -/
+def cfJ (j : Json) : Except String Json := do
+  let v ← match field j "chunks" with
+    | .ok _ => pure (Em.Cf.Value.header ⟨← csetsJ j, ← (← field j "hl").getNat?, ← (← field j "own").getInt?, ← natsJ (← field j "ws")⟩)
+    | _ => pure (Em.Cf.Value.text (← natsJ (← field j "v")))
+  let r := Em.Cf.compatFold ⟨← natsJ (← field j "name"), v, (← field j "sanitize") == toJson true, (← field j "max").getInt?.toOption, ← natsJ (← field j "sep")⟩
+  let l := match r.1 with | some l => Json.arr (l.map fun q => Json.arr #[strJ q.1, strJ q.2.name]).toArray | none => Json.null
+  let x := match r.2 with
+    | .ok v => strJ v
+    | .error (.embedded v) => Json.arr #[toJson "embedded", strJ v]
+    | .error (.codec (.valueError m)) => toJson m
+    | .error (.codec e) => Json.arr #[toJson e.className, toJson e.message]
+  return Json.mkObj [("ok", Json.arr #[l, x])]
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
@@ -90,6 +125,8 @@ def runHv (fn : String) (j : Json) : Except String Json := do
   let d0 := (← (← (← field j "d0").getArr?).toList.mapM natsJ).map fun m => (⟨"HeaderDefect", m⟩ : Defect)
   match fn with
   | "emh.dh" => dhPairs j
+  | "emh.he" => heJ j
+  | "emh.cf" => cfJ j
   | "emh.addr" =>
     let a := ← (← field j "args").getArr?
     match addrInit cfg n (← optS (a.getD 0 .null)) (← optS (a.getD 1 .null)) (← optS (a.getD 2 .null)) (← optS (a.getD 3 .null)) with

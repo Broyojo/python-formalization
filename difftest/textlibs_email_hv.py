@@ -1,20 +1,21 @@
 """Differential test: get_parameter, get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, ContentTypeHeader, ContentDispositionHeader, MessageIDHeader and ReferencesHeader,
-decode_header on texts and on Header objects, Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
+decode_header on texts and on Header objects, Header.encode, Compat32._fold, Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
 with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean, Em/HvParam.lean, Em/HvAddrHd.lean and Em/HvDate.lean.
 The outcome of get_parameter for the forms of RFC 2045 and 2231 is also compared with FormLaw of Em/GetParW.lean, here on the interpreter;
-so is the outcome of decode_header for encoded words with ReadBack of Em/DecHeadW.lean.
+so is the outcome of decode_header for encoded words with ReadBack of Em/DecHeadW.lean, and that of Header.encode for one chunk with the text that was given.
 
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
 
+import ast
 import datetime
 import sys
 
 import common
-from email import base64mime, charset, errors, header, headerregistry, quoprimime
+from email import _policybase, base64mime, charset, errors, header, headerregistry, quoprimime
 
 import textlibs_diff as T
 
@@ -351,9 +352,132 @@ def decode(r):
     return c
 
 
+PARTS = ["a", "bb", "ccc;", "dd,", " ", "  ", "\t", "eeeeee", "ffffffffffff", "(x)", ")", "\\", "x:", "; ", ", ", "\xa0", "\n", "\n ", "\r\n\t", "\nab:", "\n:", "\x1c", " word", " word", " another"]
+
+
+def encode(r):
+    """Header.encode on actual chunks; what _encode gives is noted"""
+    c = {"mod": "textlibs", "fn": "emh.he", "v": [], "maxd": 4300, "d0": [], "dec": []}
+    h = header.Header(maxlinelen=r.choice([None, 0, 1, 10, 20, 30, 40, -1]), header_name=r.choice([None, None, "", "Subject", "X" * 25]), continuation_ws=r.choice([" ", " ", " ", "\t", "  ", ""]))
+    for _ in range(r.choice([0, 1, 1, 1, 2, 2, 3, 4])):
+        cs = r.choice(["us-ascii", "us-ascii", "utf-8", "UTF8", "iso-8859-1", "koi8-r", "euc-jp", "unknown-8bit", "utf-16", "gb2312", "big5"])
+        s = "".join(r.choice(PARTS if cs == "us-ascii" or r.random() < 0.6 else ["\xe9", "\u0416", "\u3042", "\udc80", "\U0001f600", "\u4e00\u4e01"]) for _ in range(r.choice([0, 1, 3, 6, 12, 25])))
+        try:
+            h.append(s, cs)
+        except UnicodeError:
+            continue
+    kw = {}
+    if r.random() < 0.6:
+        kw["maxlinelen"] = r.choice([None, 0, 1, 8, 12, 20, 30, 40, 76, -5])
+    if r.random() < 0.4:
+        kw["splitchars"] = r.choice(["", " ", ";", ", ", "\t ;", "a", "\xa0c", ";, \t"])
+    if r.random() < 0.3:
+        kw["linesep"] = r.choice(["\r\n", "", "\n", "|"])
+    henc = lambda k: k.header_encoding
+    c["chunks"] = [[T.cps(s), T.cps(str(k)), T.cps(k.get_output_charset()), T.cps(k.output_codec or "us-ascii"), henc(k)] for s, k in h._chunks]
+    c["hl"], c["own"], c["ws"], c["splits"], c["max"], c["sep"] = h._headerlen, h._maxlinelen, T.cps(h._continuation_ws), T.cps(kw.get("splitchars", ";, \t")), kw.get("maxlinelen"), T.cps(kw.get("linesep", "\n"))
+    tab, orig = {}, charset._encode
+
+    def rec(string, codec):
+        try:
+            tab[string, codec] = b = orig(string, codec)
+        except Exception as e:
+            tab[string, codec] = repr(e)
+            raise
+        return b
+    charset._encode = rec
+    one = len(h._chunks) == 1 and h._chunks[0]
+    try:
+        try:
+            v = h.encode(**kw)
+        except errors.HeaderParseError as e:
+            a = "header value appears to contain an embedded header: "
+            assert e.args[0].startswith(a)
+            v = [ast.literal_eval(e.args[0][len(a):])]
+            assert repr(v[0]) == e.args[0][len(a):]
+        except UnicodeError as e:
+            v, one = e, None
+    finally:
+        charset._encode = orig
+    c["enc"] = [[T.cps(s), T.cps(k), b if type(b) is str else list(b)] for (s, k), b in tab.items()]
+    c["_py"] = {"ok": [[[T.cps(s), T.cps(str(k))] for s, k in h._chunks], ["embedded", T.cps(v[0])] if type(v) is list else T.cps(v) if type(v) is str else repr(v)]}
+    if one and len(one[0].splitlines()) == 1 and one[0].splitlines()[0] == one[0]:
+        x = v[0] if type(v) is list else v
+        s, k = one
+        if k.header_encoding is None:
+            sep = kw.get("linesep", "\n")
+            if sep in ("\n", "\r\n", "|"):
+                assert x.replace(sep, "") in (s, " " + s), (s, x)
+        elif kw.get("linesep", "\n") == "\n" and type(v) is str and h._continuation_ws and k.output_codec not in ("utf-16", "iso-2022-jp", "eucgb2312_cn", "big5_tw"):
+            assert header.decode_header(v) == [(orig(s, k.output_codec), k.output_codec)], (s, v)
+    return c
+
+
+def compat_fold(r):
+    """Compat32._fold on texts and Header objects"""
+    c = {"mod": "textlibs", "fn": "emh.cf", "v": [], "maxd": 4300, "d0": [], "dec": [], "enc": []}
+    name, sanitize = r.choice(["Subject", "a", "", "X-Long-Name-Of-A-Header"]), r.random() < 0.6
+    p = _policybase.Compat32(max_line_length=r.choice([None, 78, 78, 0, 20, 30, 12, 1, -3]), linesep=r.choice(["\n", "\n", "\r\n", "", "|"]))
+    c["name"], c["sanitize"], c["max"], c["sep"] = T.cps(name), sanitize, p.max_line_length, T.cps(p.linesep)
+    h = None
+    if r.random() < 0.2:
+        h = header.Header(maxlinelen=r.choice([None, 10, 30]), header_name=r.choice([None, "Subject"]), continuation_ws=r.choice([" ", "\t"]))
+        for _ in range(r.randint(0, 3)):
+            try:
+                h.append("".join(r.choice(PARTS + ["\xe9", "\u0416", "\udc80"]) for _ in range(r.choice([0, 1, 5, 12]))), r.choice(["us-ascii", "utf-8", "iso-8859-1", "unknown-8bit"]))
+            except UnicodeError:
+                pass
+        c["chunks"] = [[T.cps(s), T.cps(str(k)), T.cps(k.get_output_charset()), T.cps(k.output_codec or "us-ascii"), k.header_encoding] for s, k in h._chunks]
+        c["hl"], c["own"], c["ws"] = h._headerlen, h._maxlinelen, T.cps(h._continuation_ws)
+        value = h
+    else:
+        x = r.random()
+        more = [] if x < 0.4 else ["\xe9", "\u0416", "\u3042", "\U0001f600"] * 2 if x < 0.6 else ["\udc80", "\udcff", "\udcc3\udca9"] * 3 if x < 0.85 else ["\udc80", "\xe9", "\ud800", "\udfff", "\u0416", "\U0001f600", "\udc7f"]
+        value = "".join(r.choice(PARTS + more * 2) for _ in range(r.choice([0, 1, 2, 4, 8, 16, 30])))
+        c["v"] = T.cps(value)
+    tab, orig = {}, charset._encode
+
+    def rec(string, codec):
+        try:
+            tab[string, codec] = b = orig(string, codec)
+        except Exception as e:
+            tab[string, codec] = repr(e)
+            raise
+        return b
+    if h is not None:
+        charset._encode = rec
+    try:
+        out = T.cps(v := p._fold(name, value, sanitize))
+    except errors.HeaderParseError as e:
+        a = "header value appears to contain an embedded header: "
+        out = ["embedded", T.cps(ast.literal_eval(e.args[0][len(a):]))]
+    except UnicodeError as e:
+        out = [type(e).__name__, str(e)] if h is None else repr(e)
+    else:
+        if h is None and value and value.splitlines() == [value]:
+            body = v[len(name) + 2:len(v) - len(p.linesep)]
+            if value.isascii():
+                if p.linesep:
+                    assert body.replace(p.linesep, "") in (value, " " + value), (value, v)
+            elif p.linesep == "\n" and not any(0xd800 <= ord(x) < 0xe000 for x in value):
+                assert header.decode_header(body) == [(value.encode(), "utf-8")], (value, v)
+            elif p.linesep == "\n" and sanitize:
+                assert header.decode_header(body) == [(value.encode("ascii", "surrogateescape"), "unknown-8bit")], (value, v)
+    finally:
+        charset._encode = orig
+    c["enc"] = [[T.cps(s), T.cps(k), b if type(b) is str else list(b)] for (s, k), b in tab.items()]
+    c["_py"] = {"ok": [None if h is None else [[T.cps(s), T.cps(str(k))] for s, k in h._chunks], out]}
+    return c
+
+
 def step(r):
-    if r.random() < 0.1:
+    x = r.random()
+    if x < 0.1:
         return decode(r)
+    if x < 0.25:
+        return encode(r)
+    if x < 0.4:
+        return compat_fold(r)
     if r.random() < 0.2:
         forms(r)
     if r.random() < 0.06:
