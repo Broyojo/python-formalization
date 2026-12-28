@@ -1,0 +1,45 @@
+id: textlibs-expatbuilder-fragment-filter-element
+title: "xml.dom.expatbuilder.FragmentBuilder raises AttributeError when its filter rejects or skips an element"
+priority: P4
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["FragmentBuilder.external_entity_ref_handler", "FilterCrutch.__init__", "Rejecter.__init__", "ExpatBuilder._finish_start_element"]
+summary: |
+  A FragmentBuilder without namespaces whose options have a filter fails with AttributeError ("'DocumentFragment' object has no attribute 'tagName'") for a text where startContainer answers FILTER_REJECT or FILTER_SKIP. An ExpatBuilder with the same options leaves the element out. The text of a fragment is parsed by a second parser, made with ExternalEntityParserCreate, which has the handlers of the first one as they were then. Rejecter and Skipper change the handlers of builder._parser, the first one, so the end tag of the element that is left out reaches the builder as if it ended the parent.
+likelihood: |
+  Very low: the class is not documented, and parseFragment and parseFragmentString take no options.
+maybe_intended: |
+  No.
+reproducer: |
+  from xml.dom import expatbuilder, minidom, xmlbuilder
+  class Filter(xmlbuilder.DOMBuilderFilter):
+      def startContainer(self, node):
+          return self.FILTER_REJECT if node.tagName == 'c' else self.FILTER_ACCEPT
+  options = xmlbuilder.Options()
+  options.filter, options.namespaces = Filter(), False
+  print(expatbuilder.ExpatBuilder(options).parseString('<r>x<c/>y</r>').documentElement.toxml())
+  try:
+      d = minidom.parseString('<a/>')
+      print(expatbuilder.FragmentBuilder(d.documentElement, options).parseString('x<c/>y').childNodes)
+  except AttributeError as e:
+      print(e)
+      print('REPRODUCED textlibs-expatbuilder-fragment-filter-element')
+expected: |
+  <r>xy</r>, and a fragment with the text xy
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): <r>xy</r>, and then AttributeError: 'DocumentFragment' object has no attribute 'tagName'. REPRODUCED (twice each).
+promised_by: |
+  Nothing in the documentation; the docstring of FragmentBuilder ('Builder which constructs document fragments given XML source text and a context node') and the options that its constructor takes.
+cause: |
+  Lib/xml/dom/expatbuilder.py:513-551: the crutches read and set the handlers of builder._parser; 693: the parser of the fragment is another object, which is not kept.
+possible_fix: |
+  In external_entity_ref_handler, make the new parser self._parser until its Parse is done.
+duplicates:
+  issues: []
+  related: [164034]
+  queries: ["FragmentBuilder filter startContainer", "expatbuilder FragmentBuilder", "DocumentFragment has no attribute tagName", "parseFragmentString", "expatbuilder FilterCrutch Rejecter Skipper", "minidom fragment builder ExternalEntityParserCreate handlers", "expatbuilder filter", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.FragFilterHere
+  theorem: PyLean.TextLibs.Dom.Xb.fragFilterHere_refuted

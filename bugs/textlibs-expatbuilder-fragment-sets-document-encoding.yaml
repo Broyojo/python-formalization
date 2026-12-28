@@ -1,0 +1,39 @@
+id: textlibs-expatbuilder-fragment-sets-document-encoding
+title: "xml.dom.expatbuilder.parseFragmentString() overwrites version and encoding of the context's document"
+priority: P5
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["FragmentBuilder.external_entity_ref_handler", "ExpatBuilder.xml_decl_handler"]
+summary: |
+  A text for a fragment can begin with <?xml version="1.0" encoding="utf-8"?>, as the text of an external entity can. The builder then sets version and encoding of the document that the context node is in to what the fragment says. The caller's document changes although the fragment has not been put into it; without a version in the declaration, version becomes None.
+likelihood: |
+  Very low: parseFragmentString is not documented, and nothing in the standard library writes these two attributes out.
+maybe_intended: |
+  Unlikely: the document is only meant to be the factory for the nodes and their ownerDocument.
+reproducer: |
+  from xml.dom import expatbuilder, minidom
+  d = minidom.parseString('<?xml version="1.0" encoding="iso-8859-1"?><a/>'.encode('latin-1'))
+  before = d.version, d.encoding
+  expatbuilder.parseFragmentString('<?xml encoding="utf-8"?>x', d.documentElement)
+  print(before, (d.version, d.encoding))
+  if before == ('1.0', 'iso-8859-1') and (d.version, d.encoding) == (None, 'utf-8'):
+      print('REPRODUCED textlibs-expatbuilder-fragment-sets-document-encoding')
+expected: |
+  ('1.0', 'iso-8859-1') twice
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): ('1.0', 'iso-8859-1') (None, 'utf-8'). REPRODUCED (twice each).
+promised_by: |
+  Nothing in the documentation.
+cause: |
+  Lib/xml/dom/expatbuilder.py:695 makes self.document the original document while the fragment is parsed, and xml_decl_handler (440-448) writes to self.document.
+possible_fix: |
+  Do not set XmlDeclHandler for the parser of the fragment.
+duplicates:
+  issues: []
+  related: [164034]
+  queries: ["parseFragmentString", "expatbuilder FragmentBuilder", "parseFragment xml declaration version encoding document", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.FragDocHere
+  theorem: PyLean.TextLibs.Dom.Xb.fragDocHere_refuted

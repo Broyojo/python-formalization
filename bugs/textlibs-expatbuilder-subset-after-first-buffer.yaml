@@ -1,0 +1,39 @@
+id: textlibs-expatbuilder-subset-after-first-buffer
+title: "xml.dom.minidom.parse() loses doctype.internalSubset when the document element starts after the first 16 KiB"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["ExpatBuilder.parseFile"]
+summary: |
+  ExpatBuilder.parseFile looks for the internal subset only after the first buffer of 16*1024 bytes, and only if the document element is there by then. With a longer DTD, or a long comment before the document element, doctype.internalSubset is None. parseString of the same bytes gives the subset, and so does toxml() of its result, where the DOCTYPE keeps its declarations.
+likelihood: |
+  Low to medium: a document with a DTD of 16 KiB in the file itself, or a long comment at the top, read from a file and written again. The DTD is then gone from the output.
+maybe_intended: |
+  Unlikely. The condition only saves a second look at a file without a DOCTYPE.
+reproducer: |
+  import io
+  from xml.dom import minidom
+  src = b'<!DOCTYPE a [<!ENTITY e "v">]><!--' + b'x' * 16384 + b'--><a/>'
+  got = [minidom.parseString(src).doctype.internalSubset, minidom.parse(io.BytesIO(src)).doctype.internalSubset]
+  print(got)
+  if got == ['<!ENTITY e "v">', None]:
+      print('REPRODUCED textlibs-expatbuilder-subset-after-first-buffer')
+expected: |
+  the same text twice
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): ['<!ENTITY e "v">', None]. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, DocumentType.internalSubset: 'A string giving the complete internal subset from the document. This does not include the brackets which enclose the subset. If the document has no internal subset, this should be None.'
+cause: |
+  Lib/xml/dom/expatbuilder.py:204-208: `if first_buffer and self.document.documentElement: self._setup_subset(buffer)`, and first_buffer is false after the first read.
+possible_fix: |
+  Keep what has been read until the document element is there, and call _setup_subset with all of it once.
+duplicates:
+  issues: []
+  related: []
+  queries: ["expatbuilder internalSubset parse file buffer", "minidom internalSubset None large file parse", "minidom parse internalSubset 16384", "minidom internalSubset", "minidom parse doctype lost", "minidom doctype parse", "expatbuilder _setup_subset", "minidom parse DTD toxml missing entity declarations", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.FileHere
+  theorem: PyLean.TextLibs.Dom.Xb.fileHere_refuted
