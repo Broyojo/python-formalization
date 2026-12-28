@@ -26,6 +26,7 @@ import PyLean.AsyncioFut.CReg
 import PyLean.AsyncioFut.CAwait
 import PyLean.AsyncioFut.CTaskAll
 import PyLean.AsyncioFut.CAll
+import PyLean.AsyncioFut.CEnd
 
 /-!
 asyncio's `Future` and `Task`, both twins (`Modules/_asynciomodule.c`, `Lib/asyncio/futures.py`,
@@ -711,7 +712,19 @@ def entries : List Entry := [
     statement := "Nine wrong functions do not have the law of asynciofut-call-all: any true answer of done() counts as done; the lists of all threads are always looked at; only the list of this thread is; the eager tasks are left out; finished tasks are given; the loop of a task is not compared; an exception is passed over; the registered tasks before the eager ones; the empty set without a loop."
     source := "Modules/_asynciomodule.c:3953-4148"
     status := .proven, prop := ``CAll.AllWrong, thm := some ``CAll.allWrong_proven
-    notes := "Lean: AsyncioFut/CAll.lean." }
+    notes := "Lean: AsyncioFut/CAll.lean." },
+  { id := "asynciofut-cend", pyFile := "Modules/_asynciomodule.c"
+    pyFns := ["FutureObj_dealloc", "TaskObj_dealloc", "module_clear", "module_free"]
+    statement := "The effects at the end of an object, for any finalizer, any callbacks of weak references and any release of the fields. When the last reference to a future or a task goes, the finalizer runs first, on the object as it is: still in the register of tasks, its weak references alive. If it leaves a reference to the object, this is all: the object stays as the finalizer left it, and no callback is called. When its last reference goes again, the finalizer does not run again. If no reference is left, a task leaves the register; then all weak references to the object are cleared, those that the finalizer made too; then their callbacks are called in the order of the list, each with the object already dead for weak references and out of the register; then the fields are released; then the object is freed. No other function has this law. module_clear returns 0 and drops every reference of the state of the module, but not the counter of task names; it also takes away the running loop and the current task of the thread that runs it, also if they were set through another instance of the module, and leaves those of other threads. module_free does the same."
+    source := "Modules/_asynciomodule.c:1782-1797, :2986-3007, :4237-4276; Objects/object.c:579-633; Objects/weakrefobject.c:1036-1115"
+    status := .proven, prop := ``CEnd.End, thm := some ``CEnd.end_proven
+    notes := "What the finalizer does is in asynciofut-ctask-finalize. The world outside is any type. Not in the model: reference counts but for the one question whether the finalizer left a reference, the garbage collector (that the object is no longer tracked), the memory, a MemoryError when there are weak references with callbacks, and that an exception of a callback goes to the unraisable hook. A callback cannot reach the object, so it changes only the world outside. The fields are released as one step: the order among them is not stated. Tested against CPython 3.15.2 (difftest/asyncio_end_diff.py --cases 20000, seeds 1 to 4): exact futures and tasks, pending and finished, with a handler that keeps the object or makes a weak reference, up to four callbacks, and a second instance of _asyncio that is freed while two threads have running loops. Lean: AsyncioFut/CEnd.lean." },
+  { id := "asynciofut-cend-wrong", pyFile := "Modules/_asynciomodule.c"
+    pyFns := ["FutureObj_dealloc", "TaskObj_dealloc", "module_clear", "module_free"]
+    statement := "Ten wrong functions do not have the law of asynciofut-cend. For a task or a future: it leaves the register before the finalizer; after the callbacks; the finalizer runs each time; weak references are cleared before the finalizer; an object that is kept leaves the register; the fields are released before the callbacks; an object that is kept is freed. For the module: the running loop stays; those of all threads go; one reference stays."
+    source := "Modules/_asynciomodule.c:1782-1797, :2986-3007, :4237-4276"
+    status := .proven, prop := ``CEnd.EndWrong, thm := some ``CEnd.endWrong_proven
+    notes := "Lean: AsyncioFut/CEnd.lean." }
 ]
 
 end PyLean.AsyncioFut
