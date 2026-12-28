@@ -111,9 +111,9 @@ Lib/urllib/request.py	1874	1878	ftpwrapper.file_close	file_close(self)	modelled	
 Lib/urllib/request.py	1880	1885	ftpwrapper.real_close	real_close(self)	todo		
 Lib/urllib/request.py	1888	1921	getproxies_environment	getproxies_environment()	modelled	urlrequest-proxy,values-getproxies-environment	
 Lib/urllib/request.py	1923	1955	proxy_bypass_environment	proxy_bypass_environment(host, proxies=None)	modelled	urlrequest-proxy,values-urlrequest-bypass-environment	
-Lib/urllib/request.py	1960	2020	_proxy_bypass_macosx_sysconf	_proxy_bypass_macosx_sysconf(host, proxy_settings)	todo		awaiting re-review: values-urlrequest-bypass-macos-settings
+Lib/urllib/request.py	1960	2020	_proxy_bypass_macosx_sysconf	_proxy_bypass_macosx_sysconf(host, proxy_settings)	modelled	values-urlrequest-bypass-macos-settings	
 Lib/urllib/request.py	2024	2045	_proxy_bypass_winreg_override	_proxy_bypass_winreg_override(host, override)	modelled	urlrequest-proxy,values-urlrequest-bypass-winreg	
-Lib/urllib/request.py	2051	2053	proxy_bypass_macosx_sysconf	proxy_bypass_macosx_sysconf(host)	todo		awaiting re-review: urlrequest-proxy,values-urlrequest-bypass-macos-settings
+Lib/urllib/request.py	2051	2053	proxy_bypass_macosx_sysconf	proxy_bypass_macosx_sysconf(host)	modelled	urlrequest-proxy,values-urlrequest-bypass-macos-settings	
 Lib/urllib/request.py	2055	2061	getproxies_macosx_sysconf	getproxies_macosx_sysconf()	modelled	urlrequest-proxy	
 Lib/urllib/request.py	2065	2076	proxy_bypass	proxy_bypass(host)	modelled	urlrequest-proxy,values-urlrequest-bypass-macos	
 Lib/urllib/request.py	2078	2079	getproxies	getproxies()	modelled	urlrequest-proxy,values-urlrequest-bypass-macos	

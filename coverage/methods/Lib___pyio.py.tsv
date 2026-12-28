@@ -77,7 +77,7 @@ Lib/_pyio.py	1082	1132	BufferedReader._read_unlocked	_read_unlocked(self, n=None
 Lib/_pyio.py	1134	1143	BufferedReader.peek	peek(self, size=0)	modelled	pyio-bufferedreader-peek	
 Lib/_pyio.py	1145	1154	BufferedReader._peek_unlocked	_peek_unlocked(self, n=0)	modelled	pyio-bufferedreader-peek-unlocked	
 Lib/_pyio.py	1156	1168	BufferedReader.read1	read1(self, size=-1)	modelled	pyio-bufferedreader-read1	
-Lib/_pyio.py	1175	1221	BufferedReader._readinto	_readinto(self, buf, read1)	todo		awaiting re-review: pyio-bufferedreader-readinto-twins,pyio-buffered-readinto-loop
+Lib/_pyio.py	1175	1221	BufferedReader._readinto	_readinto(self, buf, read1)	modelled	pyio-bufferedreader-readinto-twins,pyio-buffered-readinto-loop	
 Lib/_pyio.py	1223	1225	BufferedReader.tell	tell(self)	modelled	pyio-buffered-tell	
 Lib/_pyio.py	1227	1236	BufferedReader.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	1247	1256	BufferedWriter.__init__	__init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-buffered-py-init-success,pyio-bufferedwriter-init-inquiry-twins	

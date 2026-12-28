@@ -15,7 +15,7 @@ Lib/importlib/_bootstrap_external.py	177	182	_path_isabs	_path_isabs(path)	exclu
 Lib/importlib/_bootstrap_external.py	185	187	_path_isabs	_path_isabs(path)	modelled	importsys-path-abspath	
 Lib/importlib/_bootstrap_external.py	190	197	_path_abspath	_path_abspath(path)	modelled	importsys-path-abspath	
 Lib/importlib/_bootstrap_external.py	200	219	_write_atomic	_write_atomic(path, data, mode=438)	modelled	importsys-set-data,importsys-write-atomic	
-Lib/importlib/_bootstrap_external.py	239	296	cache_from_source	cache_from_source(path, *, optimization=None)	todo		awaiting re-review: importsys-cache-from-source,importsys-cache-fspath-pathlike,importsys-cache-roundtrip,importsys-cache-roundtrip-dotted,importsys-cache-from-source-prefix
+Lib/importlib/_bootstrap_external.py	239	296	cache_from_source	cache_from_source(path, *, optimization=None)	modelled	importsys-cache-from-source,importsys-cache-fspath-pathlike,importsys-cache-roundtrip,importsys-cache-roundtrip-dotted,importsys-cache-from-source-prefix	
 Lib/importlib/_bootstrap_external.py	299	336	source_from_cache	source_from_cache(path)	modelled	importsys-cache-fspath-pathlike,importsys-cache-roundtrip,importsys-cache-roundtrip-dotted,importsys-source-from-cache	review: Same os.fspath gap as cache_from_source: a raising or ill-typed __fspath__ is not representable in PathArg, so that failure path is not mirrored.
 Lib/importlib/_bootstrap_external.py	339	355	_get_sourcefile	_get_sourcefile(bytecode_path)	modelled	importsys-get-sourcefile	
 Lib/importlib/_bootstrap_external.py	358	367	_get_cached	_get_cached(filename)	modelled	importsys-get-cached	
@@ -99,6 +99,6 @@ Lib/importlib/_bootstrap_external.py	1478	1485	FileFinder.discover	discover(self
 Lib/importlib/_bootstrap_external.py	1487	1488	FileFinder.__repr__	__repr__(self)	modelled	importsys-ff-repr	
 Lib/importlib/_bootstrap_external.py	1495	1535	AppleFrameworkLoader.create_module	create_module(self, spec)	excluded		platform: AppleFrameworkLoader is used only on iOS/tvOS/watchOS (`_get_supported_file_loaders`, `:1568-1573`), resolving .fwork files into an app bundle's Frameworks folder.
 Lib/importlib/_bootstrap_external.py	1539	1560	_fix_up_module	_fix_up_module(ns, name, pathname, cpathname=None)	modelled	importsys-ext-fix-up-module	
-Lib/importlib/_bootstrap_external.py	1563	1578	_get_supported_file_loaders	_get_supported_file_loaders()	todo		awaiting re-review: importsys-get-supported-file-loaders,importsys-file-loaders-platforms
+Lib/importlib/_bootstrap_external.py	1563	1578	_get_supported_file_loaders	_get_supported_file_loaders()	modelled	importsys-get-supported-file-loaders,importsys-file-loaders-platforms	
 Lib/importlib/_bootstrap_external.py	1581	1583	_set_bootstrap_module	_set_bootstrap_module(_bootstrap_module)	excluded		internal-bootstrap: rebinds the module global _bootstrap once during interpreter start-up (`_install`, importlib/__init__.py).
 Lib/importlib/_bootstrap_external.py	1586	1591	_install	_install(_bootstrap_module)	excluded		internal-bootstrap: run once by the interpreter at start-up to append FileFinder.path_hook and PathFinder to sys.path_hooks/sys.meta_path.

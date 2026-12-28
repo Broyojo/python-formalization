@@ -32,9 +32,9 @@ Lib/enum.py	701	748	EnumType.__call__	__call__(cls, value, names=_not_given, *va
 Lib/enum.py	750	769	EnumType.__contains__	__contains__(cls, value)	modelled	corelibs-enum-contains-paths,corelibs-enum-flag-class-contains	
 Lib/enum.py	771	776	EnumType.__delattr__	__delattr__(cls, attr)	modelled	corelibs-enum-attr-guards	
 Lib/enum.py	778	798	EnumType.__dir__	__dir__(cls)	modelled	corelibs-enum-type-dir	
-Lib/enum.py	800	804	EnumType.__getitem__	__getitem__(cls, name)	todo		awaiting re-review: corelibs-enum-round-trip,corelibs-enum-getitem-len
+Lib/enum.py	800	804	EnumType.__getitem__	__getitem__(cls, name)	modelled	corelibs-enum-round-trip,corelibs-enum-getitem-len	
 Lib/enum.py	806	810	EnumType.__iter__	__iter__(cls)	modelled	corelibs-enum-round-trip	
-Lib/enum.py	812	816	EnumType.__len__	__len__(cls)	todo		awaiting re-review: corelibs-enum-add-alias,corelibs-enum-getitem-len
+Lib/enum.py	812	816	EnumType.__len__	__len__(cls)	modelled	corelibs-enum-add-alias,corelibs-enum-getitem-len	
 Lib/enum.py	819	826	EnumType.__members__	__members__(cls)	modelled	corelibs-enum-type-members	
 Lib/enum.py	828	832	EnumType.__repr__	__repr__(cls)	modelled	corelibs-enum-type-repr	
 Lib/enum.py	834	838	EnumType.__reversed__	__reversed__(cls)	modelled	corelibs-enum-round-trip	
