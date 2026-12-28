@@ -204,7 +204,7 @@ structure World (ω : Type) where
   disable : ω → Option Exc × ω
   getstats : ω → R (List CEntry) × ω
   exec : Txt → Nat → Nat → Option Stats → ω → R Unit × (Option Stats × ω)
-  call : Nat → Option Stats → ω → R Nat × (Option Stats × ω)
+  call : Nat → List Ref → List (Txt × Ref) → Option Stats → ω → R Ref × (Option Stats × ω)
   main : Nat
 /-- The attribute `stats`, missing at first -/
 abbrev Obj := Option Stats
@@ -231,13 +231,13 @@ def enabled {α : Type} (m : Obj → ω → R α × (Obj × ω)) (s : Obj) (w : 
     match W.disable r.2.2 with
     | (some e, w) => (.error e, (r.2.1, w))
     | (none, w) => (r.1, (r.2.1, w))
-/-- `runctx`, :114-120; `run`, :109-112; `runcall`, :123-128 -/
-def runctx (cmd : Txt) (g l : Nat) := enabled W (W.exec cmd g l)
+/-- `runctx`, :114-120, which returns the object itself; `run`, :109-112; `runcall`, :123-128 -/
+def runctx (cmd : Txt) (g l : Nat) (s : Obj) (w : ω) : R Ref × (Obj × ω) := let r := enabled W (W.exec cmd g l) s w; (r.1.map fun _ => .self, r.2)
 def run (cmd : Txt) := runctx W cmd W.main W.main
-def runcall (f : Nat) := enabled W (W.call f)
+def runcall (f : Nat) (args : List Ref) (kw : List (Txt × Ref)) := enabled W (W.call f args kw)
 /-- `__enter__`, :130-132, which returns the object itself, and `__exit__`, :134-135, which returns None -/
-def enter (s : Obj) (w : ω) : R Unit × (Obj × ω) := match W.enable w with | (some e, w) => (.error e, (s, w)) | (none, w) => (.ok (), (s, w))
-def exit (_args : List Nat) (s : Obj) (w : ω) : R Unit × (Obj × ω) := match W.disable w with | (some e, w) => (.error e, (s, w)) | (none, w) => (.ok (), (s, w))
+def enter (s : Obj) (w : ω) : R Ref × (Obj × ω) := match W.enable w with | (some e, w) => (.error e, (s, w)) | (none, w) => (.ok .self, (s, w))
+def exit (_args : List Ref) (s : Obj) (w : ω) : R Ref × (Obj × ω) := match W.disable w with | (some e, w) => (.error e, (s, w)) | (none, w) => (.ok .none, (s, w))
 
 /-- `enable`, `m`, `disable`, also after an exception of `m`; one of `disable` wins, and one of `enable` ends it at once. -/
 inductive Under {α : Type} (m : Obj → ω → R α × (Obj × ω)) (s : Obj) (w : ω) : R α → Obj → ω → Prop
@@ -286,23 +286,27 @@ def SnapStatsLaw (f : ∀ {ω : Type}, World ω → Obj → ω → R Unit × (Ob
 def CreateLaw (f : ∀ {ω : Type}, World ω → Obj → ω → R Unit × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) s w, CreateWay W s w (f W s w).1 (f W s w).2.1 (f W s w).2.2
 def ReportLaw (f : ∀ {ω : Type}, World ω → Outside → SortArg → Obj → ω → R Unit × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) X sort s w, ReportWay (holder W) (CreateWay W) X sort s w (f W X sort s w).1 (f W X sort s w).2.1 (f W X sort s w).2.2
 def DumpStatsLaw (f : ∀ {ω : Type}, World ω → Txt → Obj → ω → R Unit × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) file s w, DumpWay (holder W) (CreateWay W) file s w (f W file s w).1 (f W file s w).2.1 (f W file s w).2.2
-def RunctxLaw (f : ∀ {ω : Type}, World ω → Txt → Nat → Nat → Obj → ω → R Unit × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) cmd g l s w, Under W (W.exec cmd g l) s w (f W cmd g l s w).1 (f W cmd g l s w).2.1 (f W cmd g l s w).2.2
-def RunLaw (f : ∀ {ω : Type}, World ω → Txt → Obj → ω → R Unit × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) cmd s w, Under W (W.exec cmd W.main W.main) s w (f W cmd s w).1 (f W cmd s w).2.1 (f W cmd s w).2.2
-def RuncallLaw (f : ∀ {ω : Type}, World ω → Nat → Obj → ω → R Nat × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) n s w, Under W (W.call n) s w (f W n s w).1 (f W n s w).2.1 (f W n s w).2.2
-/-- One call of the base class, whose exception goes out; the object is as before. -/
-def OnceLaw (enter exit : ∀ {ω : Type}, World ω → Obj → ω → R Unit × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) s w v, (∀ e, W.enable w = (some e, v) → enter W s w = (.error e, (s, v))) ∧ (W.enable w = (none, v) → enter W s w = (.ok (), (s, v))) ∧
-  (∀ e, W.disable w = (some e, v) → exit W s w = (.error e, (s, v))) ∧ (W.disable w = (none, v) → exit W s w = (.ok (), (s, v)))
+/-- The program runs between `enable` and `disable`, and the answer is the profiler itself. -/
+def Ran (cmd : Txt) (g l : Nat) (s : Obj) (w : ω) (x : R Ref) (s' : Obj) (v : ω) : Prop := ∃ r, Under W (W.exec cmd g l) s w r s' v ∧ x = r.map fun _ => .self
+def RunctxLaw (f : ∀ {ω : Type}, World ω → Txt → Nat → Nat → Obj → ω → R Ref × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) cmd g l s w, Ran W cmd g l s w (f W cmd g l s w).1 (f W cmd g l s w).2.1 (f W cmd g l s w).2.2
+def RunLaw (f : ∀ {ω : Type}, World ω → Txt → Obj → ω → R Ref × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) cmd s w, Ran W cmd W.main W.main s w (f W cmd s w).1 (f W cmd s w).2.1 (f W cmd s w).2.2
+/-- The function is called with all arguments, and its answer comes back. -/
+def RuncallLaw (f : ∀ {ω : Type}, World ω → Nat → List Ref → List (Txt × Ref) → Obj → ω → R Ref × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) n args kw s w,
+  Under W (W.call n args kw) s w (f W n args kw s w).1 (f W n args kw s w).2.1 (f W n args kw s w).2.2
+/-- One call of the base class, whose exception goes out; the object is as before. `__enter__` gives the object itself. `__exit__` gives None, which is false, so that `with` does not drop an exception; it does not look at its arguments. -/
+def OnceLaw (enter : ∀ {ω : Type}, World ω → Obj → ω → R Ref × (Obj × ω)) (exit : ∀ {ω : Type}, World ω → List Ref → Obj → ω → R Ref × (Obj × ω)) : Prop := ∀ (ω : Type) (W : World ω) args s w v, (∀ e, W.enable w = (some e, v) → enter W s w = (.error e, (s, v))) ∧ (W.enable w = (none, v) → enter W s w = (.ok .self, (s, v))) ∧
+  (∀ e, W.disable w = (some e, v) → exit W args s w = (.error e, (s, v))) ∧ (W.disable w = (none, v) → exit W args s w = (.ok .none, (s, v)))
 theorem label_law : LabelLaw label := ⟨fun _ _ => rfl, fun _ _ _ _ => rfl⟩
 theorem snapStats_law : SnapStatsLaw @snapshotStats := fun ω W s w => snap_way W s w
 theorem create_law : CreateLaw @createStats := fun ω W s w => create_way W s w
 theorem report_law : ReportLaw @printStats := fun ω W X sort s w => report_way (makes W s) X sort w
 theorem dump_law : DumpStatsLaw @dumpStats := fun ω W file s w => dump_way (makes W s) file w
-theorem runctx_law : RunctxLaw @runctx := fun ω W cmd g l s w => under_way W _ s w
-theorem run_law : RunLaw @run := fun ω W cmd s w => under_way W _ s w
-theorem runcall_law : RuncallLaw @runcall := fun ω W n s w => under_way W _ s w
-theorem once_law : OnceLaw @enter (fun W => exit W []) := fun ω W s w v => ⟨fun e h => by unfold enter; rw [h], fun h => by unfold enter; rw [h], fun e h => by show exit W [] s w = _; unfold exit; rw [h], fun h => by show exit W [] s w = _; unfold exit; rw [h]⟩
-/-- `__exit__` does not look at the exception. -/
-theorem exit_args (a b s) (w : ω) : exit W a s w = exit W b s w := rfl
+theorem runctx_law : RunctxLaw @runctx := fun ω W cmd g l s w => ⟨_, under_way W _ s w, rfl⟩
+theorem run_law : RunLaw @run := fun ω W cmd s w => ⟨_, under_way W _ s w, rfl⟩
+theorem runcall_law : RuncallLaw @runcall := fun ω W n args kw s w => under_way W _ s w
+theorem once_law : OnceLaw @enter @exit := fun ω W args s w v => ⟨fun e h => by unfold enter; rw [h], fun h => by unfold enter; rw [h], fun e h => by unfold exit; rw [h], fun h => by unfold exit; rw [h]⟩
+theorem ran_eq {ω : Type} {W : World ω} {cmd g l s w x s' v} (h : Ran W cmd g l s w x s' v) : runctx W cmd g l s w = (x, (s', v)) := by
+  obtain ⟨r, h, rfl⟩ := h; unfold runctx; rw [under_eq W h]
 
 /-! ### What is lost -/
 
@@ -359,7 +363,7 @@ def WT : World Log where
   disable w := (none, w ++ [tx "off"])
   getstats w := (.ok ex, w ++ [tx "get"])
   exec c g l s w := (if c.head? = some 120 then .error (.ext 5) else .ok (), (s, w ++ [c ++ dec g ++ dec l]))
-  call n s w := (if n = 0 then .error (.ext 5) else .ok (n + 1), (s, w ++ [tx "call"]))
+  call n args kw s w := (if n = 0 then .error (.ext 5) else .ok (.obj (n + 1)), (s, w ++ [tx "call" ++ dec args.length ++ dec kw.length]))
   main := 7
 /-- One whose `getstats` raises, and one whose `enable` does -/
 def WG : World Log := { WT with getstats := fun w => (.error (.ext 3), w) }
@@ -403,14 +407,27 @@ theorem wRp3_no : ¬ReportLaw @wRp3 := fun h => absurd (congrArg (fun r => r.2.2
 theorem wDp1_no : ¬DumpStatsLaw @wDp1 := fun h => absurd (dump_eq (makes WT none) (h _ WT [] none [])) (by decide +kernel)
 theorem wDp2_no : ¬DumpStatsLaw @wDp2 := fun h => absurd (dump_eq (makes WT none) (h _ WT (tx "a") none [])) (by decide +kernel)
 theorem wDp3_no : ¬DumpStatsLaw @wDp3 := fun h => absurd (dump_eq (makes WG none) (h _ WG (tx "a") none [])) (by decide +kernel)
-theorem wRn0_no : ¬RunctxLaw (fun W cmd g l => wUn W 0 (W.exec cmd g l)) ∧ ¬RunLaw (fun W cmd => wUn W 0 (W.exec cmd W.main W.main)) ∧ ¬RuncallLaw (fun W n => wUn W 0 (W.call n)) :=
-  ⟨fun h => absurd (under_eq WT (h _ WT (tx "x") 1 2 none [])) (by decide +kernel), fun h => absurd (under_eq WT (h _ WT (tx "x") none [])) (by decide +kernel), fun h => absurd (under_eq WT (h _ WT 0 none [])) (by decide +kernel)⟩
-theorem wRn1_no : ¬RunctxLaw (fun W cmd g l => wUn W 1 (W.exec cmd g l)) ∧ ¬RunLaw (fun W cmd => wUn W 1 (W.exec cmd W.main W.main)) ∧ ¬RuncallLaw (fun W n => wUn W 1 (W.call n)) :=
-  ⟨fun h => absurd (under_eq WE (h _ WE (tx "x") 1 2 none [])) (by decide +kernel), fun h => absurd (under_eq WE (h _ WE (tx "x") none [])) (by decide +kernel), fun h => absurd (under_eq WE (h _ WE 0 none [])) (by decide +kernel)⟩
-theorem wRn2_no : ¬RunctxLaw (fun W cmd g l => wUn W 2 (W.exec cmd g l)) ∧ ¬RunLaw (fun W cmd => wUn W 2 (W.exec cmd W.main W.main)) ∧ ¬RuncallLaw (fun W n => wUn W 2 (W.call n)) :=
-  ⟨fun h => absurd (under_eq WT (h _ WT (tx "a") 1 2 none [])) (by decide +kernel), fun h => absurd (under_eq WT (h _ WT (tx "a") none [])) (by decide +kernel), fun h => absurd (under_eq WT (h _ WT 1 none [])) (by decide +kernel)⟩
-/-- `__enter__` that disables, that does nothing, and `__exit__` that drops the exception of `disable` -/
-theorem wOn_no : ¬OnceLaw (fun W s w => exit W [] s w) (fun W => exit W []) ∧ ¬OnceLaw (fun W s w => (.ok (), (s, w))) (fun W => exit W []) ∧ ¬OnceLaw @enter (fun W s w => (.ok (), (s, (W.disable w).2))) :=
-  ⟨fun h => absurd ((h _ WT none [] _).2.1 rfl) (by decide +kernel), fun h => absurd ((h _ WT none [] _).2.1 rfl) (by decide +kernel),
-   fun h => absurd ((h _ { WT with disable := fun w => (some (.ext 3), w) } none [] _).2.2.1 _ rfl) (by decide +kernel)⟩
+def wEx {ω : Type} (W : World ω) (k : Nat) (cmd : Txt) (g l : Nat) (s : Obj) (w : ω) : R Ref × (Obj × ω) := let r := wUn W k (W.exec cmd g l) s w; (r.1.map fun _ => .self, r.2)
+theorem wRn0_no : ¬RunctxLaw (fun W cmd g l => wEx W 0 cmd g l) ∧ ¬RunLaw (fun W cmd => wEx W 0 cmd W.main W.main) ∧ ¬RuncallLaw (fun W n a k => wUn W 0 (W.call n a k)) :=
+  ⟨fun h => absurd (ran_eq (h _ WT (tx "x") 1 2 none [])) (by decide +kernel), fun h => absurd (ran_eq (h _ WT (tx "x") none [])) (by decide +kernel), fun h => absurd (under_eq WT (h _ WT 0 [] [] none [])) (by decide +kernel)⟩
+theorem wRn1_no : ¬RunctxLaw (fun W cmd g l => wEx W 1 cmd g l) ∧ ¬RunLaw (fun W cmd => wEx W 1 cmd W.main W.main) ∧ ¬RuncallLaw (fun W n a k => wUn W 1 (W.call n a k)) :=
+  ⟨fun h => absurd (ran_eq (h _ WE (tx "x") 1 2 none [])) (by decide +kernel), fun h => absurd (ran_eq (h _ WE (tx "x") none [])) (by decide +kernel), fun h => absurd (under_eq WE (h _ WE 0 [] [] none [])) (by decide +kernel)⟩
+theorem wRn2_no : ¬RunctxLaw (fun W cmd g l => wEx W 2 cmd g l) ∧ ¬RunLaw (fun W cmd => wEx W 2 cmd W.main W.main) ∧ ¬RuncallLaw (fun W n a k => wUn W 2 (W.call n a k)) :=
+  ⟨fun h => absurd (ran_eq (h _ WT (tx "a") 1 2 none [])) (by decide +kernel), fun h => absurd (ran_eq (h _ WT (tx "a") none [])) (by decide +kernel), fun h => absurd (under_eq WT (h _ WT 1 [] [] none [])) (by decide +kernel)⟩
+/-- `runctx` and `run` without a `return` -/
+def wNo {ω : Type} (W : World ω) (cmd : Txt) (g l : Nat) (s : Obj) (w : ω) : R Ref × (Obj × ω) := ((runctx W cmd g l s w).1.map fun _ => .none, (runctx W cmd g l s w).2)
+theorem wRn3_no : ¬RunctxLaw @wNo ∧ ¬RunLaw (fun W cmd => wNo W cmd W.main W.main) :=
+  ⟨fun h => absurd (ran_eq (h _ WT (tx "a") 1 2 none [])) (by decide +kernel), fun h => absurd (ran_eq (h _ WT (tx "a") none [])) (by decide +kernel)⟩
+/-- `func(*args)`, `func()`, and an answer that is dropped -/
+theorem wRn4_no : ¬RuncallLaw (fun W n a _ => runcall W n a []) ∧ ¬RuncallLaw (fun W n _ _ => runcall W n [] []) ∧ ¬RuncallLaw (fun W n a k s w => ((runcall W n a k s w).1.map fun _ => .none, (runcall W n a k s w).2)) :=
+  ⟨fun h => absurd (under_eq WT (h _ WT 1 [.none] [(tx "x", .self)] none [])) (by decide +kernel), fun h => absurd (under_eq WT (h _ WT 1 [.none] [] none [])) (by decide +kernel),
+   fun h => absurd (under_eq WT (h _ WT 1 [] [] none [])) (by decide +kernel)⟩
+/-- `__enter__` that disables, that does nothing, and that forgets to return the object -/
+theorem wOn_no : ¬OnceLaw (fun W s w => ((exit W [] s w).1.map fun _ => .self, (exit W [] s w).2)) @exit ∧ ¬OnceLaw (fun _ s w => (.ok .self, (s, w))) @exit ∧ ¬OnceLaw (fun W s w => ((enter W s w).1.map fun _ => .none, (enter W s w).2)) @exit :=
+  ⟨fun h => absurd ((h _ WT [] none [] _).2.1 rfl) (by decide +kernel), fun h => absurd ((h _ WT [] none [] _).2.1 rfl) (by decide +kernel), fun h => absurd ((h _ WT [] none [] _).2.1 rfl) (by decide +kernel)⟩
+/-- `__exit__` that drops the exception of `disable`, that drops the exception of the block with a true answer, and that disables only after an exception -/
+theorem wOf_no : ¬OnceLaw @enter (fun W _ s w => (.ok .none, (s, (W.disable w).2))) ∧ ¬OnceLaw @enter (fun W a s w => ((exit W a s w).1.map fun _ => .obj 1, (exit W a s w).2)) ∧
+    ¬OnceLaw @enter (fun W a s w => if a = [] ∨ a.head? = some .none then (.ok .none, (s, w)) else exit W a s w) :=
+  ⟨fun h => absurd ((h _ { WT with disable := fun w => (some (.ext 3), w) } [] none [] _).2.2.1 _ rfl) (by decide +kernel), fun h => absurd ((h _ WT [] none [] _).2.2.2 rfl) (by decide +kernel),
+   fun h => absurd ((h _ WT [.none, .none, .none] none [] _).2.2.2 rfl) (by decide +kernel)⟩
 end PyLean.CoreLibs.ProfMod.CP

@@ -5,15 +5,19 @@ import PyLean.CoreLibs.ProfMod.Model
 namespace PyLean.CoreLibs.ProfMod
 open PyLean.Binary64 PyLean.CoreLibs.PstatsMod
 
-/-- Outside: the files and streams of pstats, the clocks, `sys.setprofile` (on or off), and what the program does, whose events change the profiler. Dicts and objects are known by number. -/
+/-- An object that a method takes or gives back: None, the profiler itself, or another one, by its number -/
+inductive Ref where
+  | none | self | obj (n : Nat)
+  deriving DecidableEq, Repr
+/-- Outside: the files and streams of pstats, the clocks, `sys.setprofile` with a method of the profiler or None, and what the program does, whose events change the profiler. Dicts and objects are known by number. -/
 structure World (ω : Type) where
   ps : PstatsMod.World ω
   T : Timers ω
-  setprofile : Bool → ω → Option Exc × ω
+  setprofile : Option Hook → ω → Option Exc × ω
   /-- `exec(cmd, globals, locals)` -/
   exec : Txt → Nat → Nat → Prof → ω → R Unit × (Prof × ω)
   /-- `func(*args, **kw)`, and `repr(func)` -/
-  call : Nat → Prof → ω → R Nat × (Prof × ω)
+  call : Nat → List Ref → List (Txt × Ref) → Prof → ω → R Ref × (Prof × ω)
   reprFunc : Nat → ω → R Txt × ω
   /-- `__main__.__dict__` -/
   main : Nat
@@ -26,27 +30,27 @@ variable {ω : Type} (W : World ω)
 
 /-- `sys.setprofile(self.dispatcher)`, then `m`, then `sys.setprofile(None)` in any case; if the first raises, `m` does not run. :431-435, :441-445 -/
 def profiled {α : Type} (m : Prof → ω → R α × (Prof × ω)) (s : Prof) (w : ω) : R α × (Prof × ω) :=
-  match W.setprofile true w with
+  match W.setprofile (some s.clock.hook) w with
   | (some e, w) => (.error e, (s, w))
   | (none, w) =>
     let r := m s w
-    match W.setprofile false r.2.2 with
+    match W.setprofile none r.2.2 with
     | (some e, w) => (.error e, (r.2.1, w))
     | (none, w) => (r.1, (r.2.1, w))
 /-- `Profile.runctx`, :429-436; it returns the profiler itself. -/
-def runctx (cmd : Txt) (globals locals : Nat) (s : Prof) (w : ω) : R Unit × (Prof × ω) :=
+def runctx (cmd : Txt) (globals locals : Nat) (s : Prof) (w : ω) : R Ref × (Prof × ω) :=
   match setCmd cmd s with
   | (.error e, s) => (.error e, (s, w))
-  | (.ok _, s) => profiled W (W.exec cmd globals locals) s w
+  | (.ok _, s) => let r := profiled W (W.exec cmd globals locals) s w; (r.1.map fun _ => .self, r.2)
 /-- `Profile.run`, :424-427 -/
-def run (cmd : Txt) (s : Prof) (w : ω) : R Unit × (Prof × ω) := runctx W cmd W.main W.main s w
+def run (cmd : Txt) (s : Prof) (w : ω) : R Ref × (Prof × ω) := runctx W cmd W.main W.main s w
 /-- `Profile.runcall`, :439-445 -/
-def runcall (func : Nat) (s : Prof) (w : ω) : R Nat × (Prof × ω) :=
+def runcall (func : Nat) (args : List Ref) (kw : List (Txt × Ref)) (s : Prof) (w : ω) : R Ref × (Prof × ω) :=
   match W.reprFunc func w with
   | (.error e, w) => (.error e, (s, w))
   | (.ok t, w) => match setCmd t s with
     | (.error e, s) => (.error e, (s, w))
-    | (.ok _, s) => profiled W (W.call func) s w
+    | (.ok _, s) => profiled W (W.call func args kw) s w
 
 /-- A profiler object as pstats sees it: `create_stats()`, and its attribute `stats`, which may be missing -/
 structure Holder (σ ω : Type) where

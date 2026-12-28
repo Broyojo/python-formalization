@@ -121,10 +121,13 @@ theorem wNw2_no : ¬NewLaw @wNw2 := fun h => absurd (new_one h (TL 3) (.i 0) .pa
 theorem wNw3_no : ¬NewLaw @wNw3 := fun h => absurd (new_one h (TL 2) (.i 0) .scalar none []) (by decide +kernel)
 def wFk1 (a : Txt) (n : Int) (b : Txt) : FakeCode := ⟨a, n, b, n⟩
 def wFk2 (i : Nat) (c : FakeCode) (b : Frame) : Frame := .fake i c .none
-def wFk3 (r : Txt → Txt) (c : FakeCode) : Txt := tx "(" ++ r c.file ++ tx ", " ++ dec c.first ++ tx ", " ++ r c.name ++ tx ")"
+def wFk3 (r : Txt → Txt) (c : FakeCode) : R Txt := .ok (tx "(" ++ r c.file ++ tx ", " ++ dec c.first ++ tx ", " ++ r c.name ++ tx ")")
+/-- A line of any size is written. -/
+def wFk4 (r : Txt → Txt) (c : FakeCode) : R Txt := .ok (tx "(" ++ r c.file ++ tx ", " ++ dec c.line ++ tx ", " ++ r c.name ++ tx ")")
 theorem wFk1_no : ¬FakeLaw wFk1 newFakeFrame reprFakeCode := fun h => absurd (h.1 [] 1 []).2.2.2 (by decide)
 theorem wFk2_no : ¬FakeLaw newFakeCode wFk2 reprFakeCode := fun h => absurd (h.2.1 E0 0 ⟨[], 0, [], 0⟩ (.real 1)).1 (by decide)
-theorem wFk3_no : ¬FakeLaw newFakeCode newFakeFrame wFk3 := fun h => absurd (h.2.2 id ⟨[], 5, [], 0⟩) (by decide +kernel)
+theorem wFk3_no : ¬FakeLaw newFakeCode newFakeFrame wFk3 := fun h => absurd ((h.2.2 id ⟨[], 5, [], 0⟩).1 (by decide +kernel)) (by decide +kernel)
+theorem wFk4_no : ¬FakeLaw newFakeCode newFakeFrame wFk4 := fun h => by have := (h.2.2 id ⟨[], huge, [], 0⟩).2 long_huge; cases this
 
 /-! ### Runs and reports -/
 
@@ -132,9 +135,9 @@ theorem wFk3_no : ¬FakeLaw newFakeCode newFakeFrame wFk3 := fun h => absurd (h.
 def WL : World Log where
   ps := { LW with opens := fun t wb w => (if t = [] then .error (.ext 1) else .ok 0, w ++ [tx "open"]) }
   T := TL 2
-  setprofile b w := (none, w ++ [if b then tx "on" else tx "off"])
+  setprofile h w := (none, w ++ [match h with | none => tx "off" | some .i => tx "i" | some .dispatch => tx "dispatch" | some .mac => tx "mac" | some .l => tx "l"])
   exec c g l s w := (if c.head? = some 120 then .error (.ext 5) else .ok (), ({ s with cName := c }, w ++ [c ++ dec g ++ dec l]))
-  call n s w := (if n = 0 then .error (.ext 5) else .ok (n + 1), ({ s with cName := dec n }, w ++ [tx "call"]))
+  call n args kw s w := (if n = 0 then .error (.ext 5) else .ok (.obj (n + 1)), ({ s with cName := dec n }, w ++ [tx "call" ++ dec args.length ++ dec kw.length]))
   reprFunc n w := (.ok (tx "<f>"), w ++ [tx "repr"])
   main := 7
   work m w := (.ok (), w ++ [tx "work"])
@@ -143,26 +146,39 @@ def WL : World Log where
   num x := match x with | .i n => dec n | .f x => dec x.truncInt
 theorem runctx_one {f} (h : RunctxLaw @f) (W : World Log) {s} (hi : Inv s) (cmd g l w) : f W cmd g l s w = runctx W cmd g l s w := (runctx_eq W hi (h _ W cmd g l s w hi)).symm
 theorem run_one {f} (h : RunLaw @f) (W : World Log) {s} (hi : Inv s) (cmd w) : f W cmd s w = run W cmd s w := (runctx_eq W hi (h _ W cmd s w hi)).symm
-theorem runcall_one {f} (h : RuncallLaw @f) (W : World Log) {s} (hi : Inv s) (n w) : f W n s w = runcall W n s w := (runcall_eq W hi (h _ W n s w hi)).symm
+theorem runcall_one {f} (h : RuncallLaw @f) (W : World Log) {s} (hi : Inv s) (n args kw w) : f W n args kw s w = runcall W n args kw s w := (runcall_eq W hi (h _ W n args kw s w hi)).symm
 theorem report_one {f} (h : ReportLaw @f) (W : World Log) {s} (hi : Inv s) (X sort w) : f W X sort s w = printStats W X sort s w := (report_eq (makes W hi) (h _ W X sort s w hi)).symm
 theorem dumpStats_one {f} (h : DumpStatsLaw @f) (W : World Log) {s} (hi : Inv s) (file w) : f W file s w = dumpStats W file s w := (dump_eq (makes W hi) (h _ W file s w hi)).symm
 section
 variable {ω : Type} (W : World ω)
 /-- After an exception the profile function stays. -/
-def under' {α : Type} (m : Prof → ω → R α × (Prof × ω)) (s : Prof) (w : ω) : R α × (Prof × ω) := match W.setprofile true w with
-  | (none, w) => (match m s w with | (.error e, r) => (.error e, r) | (.ok a, (s, w)) => (.ok a, (s, (W.setprofile false w).2)))
+def under' {α : Type} (m : Prof → ω → R α × (Prof × ω)) (s : Prof) (w : ω) : R α × (Prof × ω) := match W.setprofile (some s.clock.hook) w with
+  | (none, w) => (match m s w with | (.error e, r) => (.error e, r) | (.ok a, (s, w)) => (.ok a, (s, (W.setprofile none w).2)))
   | (some e, w) => (.error e, (s, w))
-def wRx1 (cmd : Txt) (g l : Nat) (s : Prof) (w : ω) : R Unit × (Prof × ω) := match setCmd cmd s with | (.ok _, s) => under' W (W.exec cmd g l) s w | (.error e, s) => (.error e, (s, w))
+def me (r : R Unit × (Prof × ω)) : R Ref × (Prof × ω) := (r.1.map fun _ => .self, r.2)
+def wRx1 (cmd : Txt) (g l : Nat) (s : Prof) (w : ω) : R Ref × (Prof × ω) := match setCmd cmd s with | (.ok _, s) => me (under' W (W.exec cmd g l) s w) | (.error e, s) => (.error e, (s, w))
 /-- The command is not named. -/
-def wRx2 (cmd : Txt) (g l : Nat) (s : Prof) (w : ω) : R Unit × (Prof × ω) := profiled W (W.exec cmd g l) s w
-def wRx3 (cmd : Txt) (g l : Nat) (s : Prof) (w : ω) : R Unit × (Prof × ω) := runctx W cmd g g s w
-def wRu1 (cmd : Txt) (s : Prof) (w : ω) : R Unit × (Prof × ω) := runctx W cmd 0 0 s w
-def wRu2 (cmd : Txt) (s : Prof) (w : ω) : R Unit × (Prof × ω) := wRx1 W cmd W.main W.main s w
-def wRu3 (cmd : Txt) (s : Prof) (w : ω) : R Unit × (Prof × ω) := wRx2 W cmd W.main W.main s w
-def wRc1 (n : Nat) (s : Prof) (w : ω) : R Nat × (Prof × ω) := match W.reprFunc n w with | (.ok t, w) => (match setCmd t s with | (.ok _, s) => under' W (W.call n) s w | (.error e, s) => (.error e, (s, w))) | (.error e, w) => (.error e, (s, w))
-def wRc2 (n : Nat) (s : Prof) (w : ω) : R Nat × (Prof × ω) := profiled W (W.call n) s w
-/-- The value of the function is dropped. -/
-def wRc3 (n : Nat) (s : Prof) (w : ω) : R Nat × (Prof × ω) := ((runcall W n s w).1.map fun _ => 0, (runcall W n s w).2)
+def wRx2 (cmd : Txt) (g l : Nat) (s : Prof) (w : ω) : R Ref × (Prof × ω) := me (profiled W (W.exec cmd g l) s w)
+def wRx3 (cmd : Txt) (g l : Nat) (s : Prof) (w : ω) : R Ref × (Prof × ω) := runctx W cmd g g s w
+/-- `sys.setprofile(self.trace_dispatch_i)`, whatever the dispatcher is -/
+def always : World ω := { W with setprofile := fun h => W.setprofile (h.map fun _ => .i) }
+def wRx4 (cmd : Txt) (g l : Nat) (s : Prof) (w : ω) : R Ref × (Prof × ω) := runctx (always W) cmd g l s w
+/-- Without `return self` -/
+def wRx5 (cmd : Txt) (g l : Nat) (s : Prof) (w : ω) : R Ref × (Prof × ω) := ((runctx W cmd g l s w).1.map fun _ => .none, (runctx W cmd g l s w).2)
+def wRu1 (cmd : Txt) (s : Prof) (w : ω) : R Ref × (Prof × ω) := runctx W cmd 0 0 s w
+def wRu2 (cmd : Txt) (s : Prof) (w : ω) : R Ref × (Prof × ω) := wRx1 W cmd W.main W.main s w
+def wRu3 (cmd : Txt) (s : Prof) (w : ω) : R Ref × (Prof × ω) := wRx2 W cmd W.main W.main s w
+def wRu4 (cmd : Txt) (s : Prof) (w : ω) : R Ref × (Prof × ω) := wRx4 W cmd W.main W.main s w
+def wRu5 (cmd : Txt) (s : Prof) (w : ω) : R Ref × (Prof × ω) := wRx5 W cmd W.main W.main s w
+def wRc1 (n : Nat) (a : List Ref) (k : List (Txt × Ref)) (s : Prof) (w : ω) : R Ref × (Prof × ω) := match W.reprFunc n w with
+  | (.ok t, w) => (match setCmd t s with | (.ok _, s) => under' W (W.call n a k) s w | (.error e, s) => (.error e, (s, w))) | (.error e, w) => (.error e, (s, w))
+def wRc2 (n : Nat) (a : List Ref) (k : List (Txt × Ref)) (s : Prof) (w : ω) : R Ref × (Prof × ω) := profiled W (W.call n a k) s w
+/-- The value of the function is dropped; the profiler comes back in its place. -/
+def wRc3 (n : Nat) (a : List Ref) (k : List (Txt × Ref)) (s : Prof) (w : ω) : R Ref × (Prof × ω) := ((runcall W n a k s w).1.map fun _ => .self, (runcall W n a k s w).2)
+/-- `func(*args)`, `func()`, and a fixed dispatcher -/
+def wRc4 (n : Nat) (a : List Ref) (_ : List (Txt × Ref)) (s : Prof) (w : ω) : R Ref × (Prof × ω) := runcall W n a [] s w
+def wRc5 (n : Nat) (_ : List Ref) (_ : List (Txt × Ref)) (s : Prof) (w : ω) : R Ref × (Prof × ω) := runcall W n [] [] s w
+def wRc6 (n : Nat) (a : List Ref) (k : List (Txt × Ref)) (s : Prof) (w : ω) : R Ref × (Prof × ω) := runcall (always W) n a k s w
 /-- The path stays. -/
 def wPs1 (X : Outside) (sort : SortArg) (s : Prof) (w : ω) : R Unit × (Prof × ω) := match newStats (lift W) false [.arg (.profile 0)] none (s, w) with
   | (.ok (o, _), s) => (match sortStats sortDefault o sort.fields with | (o, .ok _) => (let r := PstatsMod.printStats ((lift W).write 0) X [] (o, s); (r.1, r.2.2)) | (_, .error e) => (.error e, s))
@@ -182,14 +198,29 @@ end
 theorem wRx1_no : ¬RunctxLaw @wRx1 := fun h => absurd (runctx_one h WL i0 (tx "x") 1 2 []) (by decide +kernel)
 theorem wRx2_no : ¬RunctxLaw @wRx2 := fun h => absurd (runctx_one h WL i0 (tx "a") 1 2 []) (by decide +kernel)
 theorem wRx3_no : ¬RunctxLaw @wRx3 := fun h => absurd (runctx_one h WL i0 (tx "a") 1 2 []) (by decide +kernel)
+/-- With a timer of pairs -/
+def pTwo : Prof := { p0 with clock := .two }
+theorem iTwo : Inv pTwo := ⟨i0.keys, i0.callers, i0.there, i0.depth⟩
+theorem wRx4_no : ¬RunctxLaw @wRx4 := fun h => absurd (runctx_one h WL iTwo (tx "a") 1 2 []) (by decide +kernel)
+theorem wRx5_no : ¬RunctxLaw @wRx5 := fun h => absurd (runctx_one h WL i0 (tx "a") 1 2 []) (by decide +kernel)
+theorem wRu4_no : ¬RunLaw @wRu4 := fun h => absurd (run_one h WL iTwo (tx "a") []) (by decide +kernel)
+theorem wRu5_no : ¬RunLaw @wRu5 := fun h => absurd (run_one h WL i0 (tx "a") []) (by decide +kernel)
+theorem wRc4_no : ¬RuncallLaw @wRc4 := fun h => absurd (runcall_one h WL i0 1 [.none] [(tx "x", .self)] []) (by decide +kernel)
+theorem wRc5_no : ¬RuncallLaw @wRc5 := fun h => absurd (runcall_one h WL i0 1 [.none] [] []) (by decide +kernel)
+theorem wRc6_no : ¬RuncallLaw @wRc6 := fun h => absurd (runcall_one h WL iTwo 1 [] [] []) (by decide +kernel)
 theorem wRu1_no : ¬RunLaw @wRu1 := fun h => absurd (run_one h WL i0 (tx "a") []) (by decide +kernel)
 theorem wRu2_no : ¬RunLaw @wRu2 := fun h => absurd (run_one h WL i0 (tx "x") []) (by decide +kernel)
 theorem wRu3_no : ¬RunLaw @wRu3 := fun h => absurd (run_one h WL i0 (tx "a") []) (by decide +kernel)
-theorem wRc1_no : ¬RuncallLaw @wRc1 := fun h => absurd (runcall_one h WL i0 0 []) (by decide +kernel)
-theorem wRc2_no : ¬RuncallLaw @wRc2 := fun h => absurd (runcall_one h WL i0 1 []) (by decide +kernel)
-theorem wRc3_no : ¬RuncallLaw @wRc3 := fun h => absurd (runcall_one h WL i0 1 []) (by decide +kernel)
+theorem wRc1_no : ¬RuncallLaw @wRc1 := fun h => absurd (runcall_one h WL i0 0 [] [] []) (by decide +kernel)
+theorem wRc2_no : ¬RuncallLaw @wRc2 := fun h => absurd (runcall_one h WL i0 1 [] [] []) (by decide +kernel)
+theorem wRc3_no : ¬RuncallLaw @wRc3 := fun h => absurd (runcall_one h WL i0 1 [] [] []) (by decide +kernel)
 def pP : Prof := { pD with timings := pD.timings.map fun p => (⟨tx "d/" ++ p.1.file, p.1.line, p.1.name⟩, { p.2 with callers := p.2.callers.map fun q => (⟨tx "d/" ++ q.1.file, q.1.line, q.1.name⟩, q.2) }), cur := pD.cur.map fun c => { c with fn := ⟨tx "d/" ++ c.fn.file, c.fn.line, c.fn.name⟩ } }
 theorem iP : Inv pP := inv_of (by decide +kernel)
+/-- A count of too many digits is passed over without an exception. -/
+def wPs4 {ω : Type} (W : World ω) (X : Outside) (sort : SortArg) (s : Prof) (w : ω) : R Unit × (Prof × ω) := match printStats W X sort s w with | (.error e, r) => (if e = tooLong then .ok () else .error e, r) | r => r
+def pL : Prof := { p0 with timings := [(⟨tx "profile", 0, tx "profiler"⟩, ⟨huge, 0, .i 0, .i 0, []⟩)] }
+theorem iL : Inv pL := inv_of (by decide +kernel)
+theorem wPs4_no : ¬ReportLaw @wPs4 := fun h => absurd (congrArg Prod.fst (report_one h WL iL X0 (.tuple []) [])) (by decide +kernel)
 theorem wPs1_no : ¬ReportLaw @wPs1 := fun h => absurd (congrArg (fun r => r.2.2) (report_one h WL iP X0 (.tuple []) [])) (by decide +kernel)
 theorem wPs2_no : ¬ReportLaw @wPs2 := fun h => absurd (congrArg Prod.fst (report_one h WL i0 X0 (.one (.text (tx "bad"))) [])) (by decide +kernel)
 theorem wPs3_no : ¬ReportLaw @wPs3 := fun h => absurd (congrArg (fun r => r.2.1.stats) (report_one h WL i0 X0 (.one (.text (tx "bad"))) [])) (by decide +kernel)

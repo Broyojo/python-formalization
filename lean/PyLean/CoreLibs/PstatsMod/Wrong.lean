@@ -22,17 +22,24 @@ def en (n : Int) (t : Int) (c : Callers) : Entry := ⟨n, n, .i t, .i (2 * t), c
 
 /-! ### Names and numbers -/
 
+/-- A line of 4301 digits, the least one that no text can have -/
+def huge : Int := (limit : Int)
+theorem long_huge : Long huge := by decide +kernel
+def fh : Func := ⟨tx "h.py", huge, tx "h"⟩
 /-- Braces are forgotten. -/
-def wStd1 (f : Func) : Txt := if f.file = tx "~" ∧ f.line = 0 then f.name else f.file ++ 58 :: (dec f.line ++ 40 :: (f.name ++ [41]))
+def wStd1 (f : Func) : R Txt := if f.file = tx "~" ∧ f.line = 0 then .ok f.name else stdR f
 /-- The line of `~` is not looked at. -/
-def wStd2 (f : Func) : Txt := if f.file = tx "~" then stdString { f with line := 0 } else stdString f
+def wStd2 (f : Func) : R Txt := if f.file = tx "~" then stdR { f with line := 0 } else stdR f
 /-- Only the `<` in front is asked for. -/
-def wStd3 (f : Func) : Txt := if f.file = tx "~" ∧ f.line = 0 ∧ f.name.head? = some 60 then 123 :: ((f.name.drop 1).dropLast ++ [125]) else stdString f
-theorem wStd1_no : ¬StdStringLaw wStd1 := fun h => absurd (h.builtin (tx "x")) (by decide)
-theorem wStd2_no : ¬StdStringLaw wStd2 := fun h => absurd (h.other ⟨tx "~", 1, tx "f"⟩ (by decide)) (by decide)
+def wStd3 (f : Func) : R Txt := if f.file = tx "~" ∧ f.line = 0 ∧ f.name.head? = some 60 then .ok (123 :: ((f.name.drop 1).dropLast ++ [125])) else stdR f
+/-- A line of any size is written out. -/
+def wStd4 (f : Func) : R Txt := .ok (stdString f)
+theorem wStd1_no : ¬StdStringLaw wStd1 := fun h => absurd (h.builtin (tx "x")) (by decide +kernel)
+theorem wStd2_no : ¬StdStringLaw wStd2 := fun h => absurd (h.other ⟨tx "~", 1, tx "f"⟩ (by decide) (by decide +kernel)) (by decide +kernel)
 theorem wStd3_no : ¬StdStringLaw wStd3 := fun h => by
   have := h.builtinOther (tx "<a") (fun x e => by have := congrArg List.getLast? e; rw [← List.cons_append, List.getLast?_append] at this; exact absurd (show some 97 = some 62 from this) (by decide))
-  revert this; decide
+  revert this; decide +kernel
+theorem wStd4_no : ¬StdStringLaw wStd4 := fun h => by have := h.long fh long_huge; cases this
 def wStrip1 (f : Func) : Func := f
 /-- No file at all -/
 def wStrip2 (f : Func) : Func := { f with file := [] }
@@ -154,21 +161,29 @@ theorem wC3_no : ¬CountLaw wC3 := fun h => absurd ((h [(fa, .prof 1 1 (.i 0) (.
 
 def o1 : Obj := { stats := [(fa, en 3 1 []), (fb, en 4 2 [(fa, .calls 4)]), (fc, en 5 3 [(profiler, .calls 5)])], maxNameLen := 1, fcnList := .list [fc, fa, fb] }
 /-- The primitive calls for all calls -/
-def wT1 (o : Obj) : Obj := { topLevelStats o with totalCalls := o.totalCalls + (o.stats.map (·.2.cc)).sum }
+def wT1 (o : Obj) : Obj × R Unit := ({ (topLevelStats o).1 with totalCalls := o.totalCalls + (o.stats.map (·.2.cc)).sum }, (topLevelStats o).2)
 /-- Every function is top-level. -/
-def wT2 (o : Obj) : Obj := { topLevelStats o with topLevel := o.stats.keys }
+def wT2 (o : Obj) : Obj × R Unit := ({ (topLevelStats o).1 with topLevel := o.stats.keys }, (topLevelStats o).2)
 /-- The totals start from 0. -/
-def wT3 (o : Obj) : Obj := topLevelStats { o with totalCalls := 0 }
+def wT3 (o : Obj) : Obj × R Unit := topLevelStats { o with totalCalls := 0 }
 /-- The last name's length, not the longest -/
-def wT4 (o : Obj) : Obj := { topLevelStats o with maxNameLen := ((o.stats.getLast?).map fun p => (stdString p.1).length).getD 0 }
-theorem wT1_no : ¬TopLaw wT1 := fun h => absurd (h { stats := [(fa, ⟨1, 2, .i 0, .i 0, []⟩)] }).1 (by decide)
+def wT4 (o : Obj) : Obj × R Unit := ({ (topLevelStats o).1 with maxNameLen := ((o.stats.getLast?).map fun p => (stdString p.1).length).getD 0 }, (topLevelStats o).2)
+def fits (l : Stats) : Stats := l.filter fun p => decide ¬Long p.1.line
+/-- A function whose line has too many digits is passed over. -/
+def wT5 (o : Obj) : Obj × R Unit := ({ (topLevelStats { o with stats := fits o.stats }).1 with stats := o.stats }, .ok ())
+/-- An exception leaves the object as it was. -/
+def wT6 (o : Obj) : Obj × R Unit := match topLevelStats o with | (_, .error e) => (o, .error e) | r => r
+theorem wT1_no : ¬TopLaw wT1 := fun h => absurd ((h { stats := [(fa, ⟨1, 2, .i 0, .i 0, []⟩)] }).1 (by decide +kernel)).2.1 (by decide +kernel)
 theorem wT2_no : ¬TopLaw wT2 := fun h => by
-  have := ((h { stats := [(fa, en 1 1 [])] }).2.2.2.2.1 fa).1 (by decide)
+  have := (((h { stats := [(fa, en 1 1 [])] }).1 (by decide +kernel)).2.2.2.2.2.1 fa).1 (by decide +kernel)
   rcases this with h | ⟨e, h, h'⟩
   · revert h; decide
   · rw [List.mem_singleton] at h; cases h; revert h'; decide
-theorem wT3_no : ¬TopLaw wT3 := fun h => absurd (h { totalCalls := 5 }).1 (by decide)
-theorem wT4_no : ¬TopLaw wT4 := fun h => absurd ((h o1).2.2.2.1.2.1 fa (by decide)) (by decide)
+theorem wT3_no : ¬TopLaw wT3 := fun h => absurd ((h { totalCalls := 5 }).1 (by decide)).2.1 (by decide +kernel)
+theorem wT4_no : ¬TopLaw wT4 := fun h => absurd (((h o1).1 (by decide +kernel)).2.2.2.2.1.2.1 fa (by decide)) (by decide +kernel)
+def oh : Obj := { stats := [(fh, en 1 1 [])] }
+theorem wT5_no : ¬TopLaw wT5 := fun h => by have := ((h oh).2 [] _ [] rfl (by simp) long_huge).1; cases this
+theorem wT6_no : ¬TopLaw wT6 := fun h => absurd ((h oh).2 [] _ [] rfl (by simp) long_huge).2.1 (by decide +kernel)
 /-- A function that both have keeps the old entry. -/
 def wA1 (o i : Obj) : Obj × R Unit := ({ (addOne o i).1 with stats := o.stats ++ i.stats.filter fun p => decide (p.1 ∉ o.stats.keys) }, .ok ())
 /-- The order of the sort stays. -/
@@ -195,25 +210,45 @@ def wS2 (o : Obj) : Obj × R Unit := let r := (stripDirs o).1; ({ r with stats :
 def wS3 (o : Obj) : Obj × R Unit := ({ (stripDirs o).1 with maxNameLen := o.maxNameLen }, (stripDirs o).2)
 /-- The top-level functions stay. -/
 def wS4 (o : Obj) : Obj × R Unit := ({ (stripDirs o).1 with topLevel := o.topLevel }, (stripDirs o).2)
+/-- An exception leaves the table as it was. -/
+def wS5 (o : Obj) : Obj × R Unit := match stripDirs o with | (_, .error e) => (o, .error e) | r => r
+/-- A function whose line has too many digits is lost. -/
+def wS6 (o : Obj) : Obj × R Unit := stripDirs { o with stats := fits o.stats }
+theorem wS5_no : ¬StripLaw wS5 := fun h => by
+  rcases h oh with ⟨h, _⟩ | ⟨e, _, _, a, p, b, h1, _, h2, _⟩
+  · revert h; decide +kernel
+  · have ha : a = [] := by
+      rcases a with _ | ⟨x, a⟩
+      · rfl
+      · have := congrArg List.length h1; simp [stripped, oh] at this
+    subst ha
+    have : (wS5 oh).1.stats = [] := (congrArg (fun x : Stats × R Unit => x.1) h2).symm
+    revert this; decide +kernel
+theorem wS6_no : ¬StripLaw wS6 := fun h => by
+  rcases h oh with ⟨_, h, _⟩ | ⟨e, h, _⟩
+  · exact h _ (List.mem_singleton.2 rfl) long_huge
+  · have : (wS6 oh).2 = .ok () := by decide +kernel
+    rw [h] at this; cases this
 theorem wS1_no : ¬StripLaw wS1 := fun h => by
-  rcases h { stats := [(fa, en 1 1 []), (fb, en 1 1 [])] } with ⟨_, _, _, h, _⟩ | ⟨e, h, _⟩
-  · exact absurd (h (stripPath fa)) (by decide)
-  · cases h
+  rcases h { stats := [(fa, en 1 1 []), (fb, en 1 1 [])] } with ⟨_, _, _, _, h, _⟩ | ⟨e, h, _⟩
+  · exact absurd (h (stripPath fa)) (by decide +kernel)
+  · first | cases h | (revert h; decide +kernel)
 theorem wS2_no : ¬StripLaw wS2 := fun h => by
-  rcases h { stats := [(fa, en 1 1 [(fb, .calls 1)])] } with ⟨_, _, _, h, _⟩ | ⟨e, h, _⟩
-  · exact absurd (h (stripPath fa)) (by decide)
-  · cases h
+  rcases h { stats := [(fa, en 1 1 [(fb, .calls 1)])] } with ⟨_, _, _, _, h, _⟩ | ⟨e, h, _⟩
+  · exact absurd (h (stripPath fa)) (by decide +kernel)
+  · first | cases h | (revert h; decide +kernel)
 theorem wS3_no : ¬StripLaw wS3 := fun h => by
-  rcases h { stats := [(fa, en 1 1 [])], maxNameLen := 1 } with ⟨_, _, _, _, _, h⟩ | ⟨e, h, _⟩
-  · exact absurd (h.2.1 (stripPath fa) (by decide)) (by decide)
-  · revert h; intro h; cases h
+  rcases h { stats := [(fa, en 1 1 [])], maxNameLen := 1 } with ⟨_, _, _, _, _, _, h⟩ | ⟨e, h, _⟩
+  · exact absurd (h.2.1 (stripPath fa) (by decide +kernel)) (by decide +kernel)
+  · have : (wS3 { stats := [(fa, en 1 1 [])], maxNameLen := 1 }).2 = .ok () := by decide +kernel
+    rw [h] at this; cases this
 theorem wS4_no : ¬StripLaw wS4 := fun h => by
-  rcases h { topLevel := [fa] } with ⟨_, _, _, _, h, _⟩ | ⟨e, h, _⟩
-  · obtain ⟨b, h1, h2⟩ := (h fa).1 (by decide)
+  rcases h { topLevel := [fa] } with ⟨_, _, _, _, _, h, _⟩ | ⟨e, h, _⟩
+  · obtain ⟨b, h1, h2⟩ := (h fa).1 (by decide +kernel)
     have h5 : decide (47 ∈ (stripPath b).file) = decide (47 ∈ fa.file) := by rw [h2]
     have h3 : decide (47 ∈ (stripPath b).file) = false := by simpa using (strip_law b).2.2.1
     rw [h3] at h5; revert h5; decide
-  · cases h
+  · first | cases h | (revert h; decide +kernel)
 def wR1 (o : Obj) : Obj := o
 def wR2 (o : Obj) : Obj := { o with fcnList := .list o.stats.keys.reverse }
 def wR3 (o : Obj) : Obj := { reverseOrder o with stats := o.stats.reverse }
@@ -309,7 +344,7 @@ theorem two {α : Type} {r : List α} {a b : α} (h : ∃ x y z, r = x ++ a :: y
 theorem sorted_o2 {r} (h2 : Sorted [(1, -1)] o2.stats r) : r = [fc, fa] :=
   two (sorted_first h2 (fa, en 1 5 []) (fc, en 2 3 []) (by decide) (by decide) (by decide) (by decide +kernel)) (by obtain ⟨l, rfl, h, _⟩ := h2; rw [List.length_map, h.length_eq]; rfl)
 theorem wO1_no : ¬SortLaw wO1 := fun h => by
-  have key := fun {f} (h : SortLaw f) => h.sorts o2 (.text (tx "calls")) [] [.text (tx "calls")] [([(1, -1)], tx "call count")] (.inr ⟨by simp, by simp, rfl⟩) (by unfold Known; decide +kernel) (by unfold Dirs; decide) (by unfold Real; decide)
+  have key := fun {f} (h : SortLaw f) => h.sorts o2 (.text (tx "calls")) [] [.text (tx "calls")] [([(1, -1)], tx "call count")] (by decide +kernel) (.inr ⟨by simp, by simp, rfl⟩) (by unfold Known; decide +kernel) (by unfold Dirs; decide) (by unfold Real; decide)
   obtain ⟨r, h1, h2⟩ := key h
   obtain ⟨r', g1, g2⟩ := key sort_law
   rw [sorted_o2 h2] at h1; rw [sorted_o2 g2] at g1
@@ -317,7 +352,7 @@ theorem wO1_no : ¬SortLaw wO1 := fun h => by
   have := congrArg (fun x => x.1.fcnList) h1
   revert this; decide
 theorem wO2_no : ¬SortLaw wO2 := fun h => by
-  obtain ⟨r, h1, _⟩ := h.sorts o2 (.text (tx "calls")) [.text (tx "name")] [.text (tx "calls"), .text (tx "name")] [([(1, -1)], tx "call count"), ([(6, 1)], tx "function name")] (.inr ⟨by simp, by simp [Field.ty], rfl⟩)
+  obtain ⟨r, h1, _⟩ := h.sorts o2 (.text (tx "calls")) [.text (tx "name")] [.text (tx "calls"), .text (tx "name")] [([(1, -1)], tx "call count"), ([(6, 1)], tx "function name")] (by decide +kernel) (.inr ⟨by simp, by simp [Field.ty], rfl⟩)
     (by unfold Known; decide +kernel) (by unfold Dirs; decide) (by unfold Real; decide)
   have e : (wO2 o2 [.text (tx "calls"), .text (tx "name")]).1.sortType = some (tx "call count") := by decide +kernel
   rw [h1] at e; dsimp only at e; revert e; decide
@@ -326,33 +361,60 @@ theorem wO3_no : ¬SortLaw wO3 := fun h => by
   have := congrArg (fun x => x.1.sortType) this
   revert this; decide +kernel
 theorem wO4_no : ¬SortLaw wO4 := fun h => by
-  obtain ⟨r, h1, _⟩ := h.sorts o2 (.int false 2) [] [.text (tx "cumulative")] [([(3, -1)], tx "cumulative time")] (.inl ⟨false, 2, "cumulative", rfl, rfl, by decide, rfl⟩) (by unfold Known; decide +kernel) (by unfold Dirs; decide)
+  obtain ⟨r, h1, _⟩ := h.sorts o2 (.int false 2) [] [.text (tx "cumulative")] [([(3, -1)], tx "cumulative time")] (by decide +kernel) (.inl ⟨false, 2, "cumulative", rfl, rfl, by decide, rfl⟩) (by unfold Known; decide +kernel) (by unfold Dirs; decide)
     (by unfold Real; decide)
   have e : (wO4 o2 [.int false 2]).1.sortType = some (tx "internal time") := by decide +kernel
   rw [h1] at e; dsimp only at e; revert e; decide
 
+/-- Any object that is no word is a KeyError with it, a list too. -/
+def wO5 (o : Obj) (l : List Field) : Obj × R Unit := sortStats sortDefault o (l.map fun a => match a with | .other t i _ => .other t i none | a => a)
+/-- With a line of too many digits the table is taken as it is. -/
+def wO6 (o : Obj) (l : List Field) : Obj × R Unit := match sortStats sortDefault o l with | (r, .error e) => if e = tooLong then ({ r with fcnList := .list o.stats.keys }, .ok ()) else (r, .error e) | r => r
+def noHash : Exc := .typeError (tx "cannot use 'list' as a dict key (unhashable type: 'list')")
+theorem wO5_no : ¬SortLaw wO5 := fun h => by
+  have := h.unknown o2 (.other 0 0 (some noHash)) [] [.other 0 0 (some noHash)] [] (.other 0 0 (some noHash)) [] [] (.inr ⟨by simp, by simp, rfl⟩) rfl (by unfold Known; decide +kernel) (by decide +kernel)
+  have := congrArg (·.2) this
+  revert this; decide +kernel
+theorem wO6_no : ¬SortLaw wO6 := fun h => by
+  have := h.long oh (.text (tx "calls")) [] [.text (tx "calls")] [([(1, -1)], tx "call count")] ⟨_, List.mem_singleton.2 rfl, long_huge⟩ (.inr ⟨by simp, by simp, rfl⟩) (by unfold Known; decide +kernel)
+  have := congrArg (·.2) this
+  revert this; decide +kernel
+
 /-! ### Selection and the profile -/
 
-def X0 : Outside := ⟨fun t => if t = tx "(" then none else some fun s => decide (t = s), fun _ => tx "?"⟩
+def X0 : Outside := ⟨fun t => if t = tx "(" then .ok none else if t = tx "a{99}" then .error (.raised (tx "OverflowError") (tx "the repetition number is too large")) else .ok (some fun s => decide (t = s)), fun _ => tx "?"⟩
 /-- The law of `eval_print_amount` has one solution. -/
 theorem amount_one {f} (h : AmountLaw f) (W s) (l : List Func) (m) (hl : l.length < 2 ^ 53) : f W s l m = evalPrintAmount W s l m := by
-  obtain ⟨k, a, h1, h2⟩ := h W s l m hl
-  obtain ⟨k', a', g1, g2⟩ := amount_law W s l m hl
-  obtain ⟨rfl, rfl⟩ := reduce_fun h1 g1
+  obtain ⟨q, h1, h2⟩ := h W s l m hl
+  obtain ⟨q', g1, g2⟩ := amount_law W s l m hl
+  obtain rfl := reduce_fun h1 g1
   rw [h2, g2]
 /-- 1.0 is taken as a fraction. -/
-def wE1 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : List Func × Txt := match s with | .float x => evalPrintAmount W (if x = F64.one then .float (F64.zero false) else s) l m | _ => evalPrintAmount W s l m
+def wE1 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : R (List Func × Txt) := match s with | .float x => evalPrintAmount W (if x = F64.one then .float (F64.zero false) else s) l m | _ => evalPrintAmount W s l m
 /-- Cut off in place of rounded -/
-def wE2 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : List Func × Txt := match s with
+def wE2 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : R (List Func × Txt) := match s with
   | .float x => evalPrintAmount W (if F64.le (F64.zero false) x && F64.lt x F64.one then .int false (F64.mul (F64.ofInt l.length) x).truncInt else s) l m | _ => evalPrintAmount W s l m
 /-- A bad pattern leaves nothing. -/
-def wE3 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : List Func × Txt := match s with | .text t => if (W.search t).isNone then ([], (evalPrintAmount W s l m).2) else evalPrintAmount W s l m | _ => evalPrintAmount W s l m
+def wE3 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : R (List Func × Txt) := match s with | .text t => (match W.search t with | .ok none => (evalPrintAmount W s l m).map fun r => ([], r.2) | _ => evalPrintAmount W s l m) | _ => evalPrintAmount W s l m
 /-- The last ones in place of the first ones -/
-def wE4 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : List Func × Txt := let r := evalPrintAmount W s l.reverse m; (r.1.reverse, r.2)
+def wE4 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : R (List Func × Txt) := (evalPrintAmount W s l.reverse m).map fun r => (r.1.reverse, r.2)
+/-- Any exception of `re.compile` counts as a bad pattern. -/
+def wE5 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : R (List Func × Txt) := evalPrintAmount { W with search := fun t => match W.search t with | .error _ => .ok none | r => r } s l m
+/-- A pattern is not asked about a function whose line has too many digits. -/
+def wE6 (W : Outside) (s : Sel) (l : List Func) (m : Txt) : R (List Func × Txt) := match s with | .text _ => evalPrintAmount W s (l.filter fun f => decide ¬Long f.line) m | _ => evalPrintAmount W s l m
 theorem wE1_no : ¬AmountLaw wE1 := fun h => absurd (amount_one h X0 (.float F64.one) [fa] [] (by decide)) (by decide +kernel)
 theorem wE2_no : ¬AmountLaw wE2 := fun h => absurd (amount_one h X0 (.float (F64.ofRat (3 / 4))) [fa, fb] [] (by decide)) (by decide +kernel)
 theorem wE3_no : ¬AmountLaw wE3 := fun h => absurd (amount_one h X0 (.text (tx "(")) [fa] [] (by decide)) (by decide +kernel)
 theorem wE4_no : ¬AmountLaw wE4 := fun h => absurd (amount_one h X0 (.int false 1) [fa, fb] [] (by decide)) (by decide +kernel)
+theorem wE5_no : ¬AmountLaw wE5 := fun h => absurd (amount_one h X0 (.text (tx "a{99}")) [fa] [] (by decide)) (by decide +kernel)
+theorem wE6_no : ¬AmountLaw wE6 := fun h => absurd (amount_one h X0 (.text (tx "x")) [fh] [] (by decide)) (by decide +kernel)
+/-- An entry with small counts and int times gives a row. -/
+theorem fine {o : Obj} {k : Func} (e : Entry) (he : o.stats.get k = some e) (h1 : ¬Long e.nc) (h2 : ¬Long e.cc) (h3 : e.tt.isFloat = false) (h4 : e.ct.isFloat = false) : ∀ x, ¬RowFails o k x := by
+  intro x h
+  cases h with
+  | missing h => exact h (get_some_mem he)
+  | long e' h h' => rw [he] at h; cases h; exact h'.elim h1 h2
+  | quotient e' h _ _ h' => rw [he] at h; cases h; rcases h' with ⟨a, _⟩ | ⟨a, _⟩ <;> simp_all
 /-- Of several functions with the same name the first one counts. -/
 def wP1 (o : Obj) : R StatsProfile := getStatsProfile { o with fcnList := .list (listed o).reverse }
 /-- `nc/cc` turned round -/
@@ -360,14 +422,14 @@ def wP2 (o : Obj) : R StatsProfile := getStatsProfile { o with stats := o.stats.
 /-- A function that is missing is passed over. -/
 def wP3 (o : Obj) : R StatsProfile := getStatsProfile { o with fcnList := .list ((listed o).filter fun f => decide (f ∈ o.stats.keys)) }
 theorem wP1_no : ¬ProfileLaw wP1 := fun h => by
-  obtain ⟨t, d, h1, _, h3, h4⟩ := (h { stats := [(fa, en 1 1 []), (fb, en 2 1 [])] } [fa, fb] (.inr ⟨by simp, rfl⟩)).2.2 (by simp) (by decide)
+  obtain ⟨t, d, h1, _, h3, h4⟩ := (h { stats := [(fa, en 1 1 []), (fb, en 2 1 [])] } [fa, fb] (.inr ⟨by simp, rfl⟩)).2.2 (by simp) (by intro g hg; rcases List.mem_cons.1 hg with rfl | hg; exact fine (en 1 1 []) (by decide) (by decide +kernel) (by decide +kernel) rfl rfl; obtain rfl := List.mem_singleton.1 hg; exact fine (en 2 1 []) (by decide) (by decide +kernel) (by decide +kernel) rfl rfl)
   obtain ⟨e, p, a1, a2, a3⟩ := h4 [fa] fb [] rfl (by simp)
   have a4 := a3.2.2.2.2.2.2.1
   have : (okOf (wP1 { stats := [(fa, en 1 1 []), (fb, en 2 1 [])] })).map (fun s => (s.funcProfiles.get fb.name).map (·.fileName)) = some (some fa.file) := by decide +kernel
   rw [h1] at this; simp only [okOf, Option.map_some] at this; rw [a2] at this; simp only [Option.map_some, a4] at this
   revert this; decide
 theorem wP2_no : ¬ProfileLaw wP2 := fun h => by
-  obtain ⟨t, d, h1, _, h3, h4⟩ := (h { stats := [(fa, ⟨1, 2, .i 0, .i 0, []⟩)] } [fa] (.inr ⟨by simp, rfl⟩)).2.2 (by simp) (by decide)
+  obtain ⟨t, d, h1, _, h3, h4⟩ := (h { stats := [(fa, ⟨1, 2, .i 0, .i 0, []⟩)] } [fa] (.inr ⟨by simp, rfl⟩)).2.2 (by simp) (by intro g hg; obtain rfl := List.mem_singleton.1 hg; exact fine ⟨1, 2, .i 0, .i 0, []⟩ (by decide) (by decide +kernel) (by decide +kernel) rfl rfl)
   obtain ⟨e, p, a1, a2, a3⟩ := h4 [] fa [] rfl (by simp)
   have he : e = ⟨1, 2, .i 0, .i 0, []⟩ := by have : some (⟨1, 2, .i 0, .i 0, []⟩ : Entry) = some e := by rw [← a1]; decide
                                              cases this; rfl
@@ -376,5 +438,12 @@ theorem wP2_no : ¬ProfileLaw wP2 := fun h => by
   have : (okOf (wP2 { stats := [(fa, ⟨1, 2, .i 0, .i 0, []⟩)] })).map (fun s => (s.funcProfiles.get fa.name).map (·.ncalls)) = some (some (tx "1/2")) := by decide +kernel
   rw [h1] at this; simp only [okOf, Option.map_some] at this; rw [a2] at this; simp only [Option.map_some, a4] at this
   revert this; decide
-theorem wP3_no : ¬ProfileLaw wP3 := fun h => absurd ((h { fcnList := .list [fa] } [fa] (.inl ⟨fa, [], rfl, rfl⟩)).2.1 [] fa [] rfl (by simp) (by decide)) (by decide +kernel)
+theorem wP3_no : ¬ProfileLaw wP3 := fun h => absurd ((h { fcnList := .list [fa] } [fa] (.inl ⟨fa, [], rfl, rfl⟩)).2.1 [] fa [] _ rfl (by simp) (.missing (by decide))) (by decide +kernel)
+/-- A count of too many digits gives a profile without functions. -/
+def wP4 (o : Obj) : R StatsProfile := match getStatsProfile o with | .error e => if e = tooLong then .ok ⟨o.totalTt, []⟩ else .error e | r => r
+/-- A time that cannot be divided gives a profile without functions. -/
+def wP5 (o : Obj) : R StatsProfile := match getStatsProfile o with | .error e => if e = noFloat then .ok ⟨o.totalTt, []⟩ else .error e | r => r
+theorem wP4_no : ¬ProfileLaw wP4 := fun h => absurd ((h { stats := [(fa, en huge 1 [])] } [fa] (.inr ⟨by simp, rfl⟩)).2.1 [] fa [] _ rfl (by simp) (.long _ rfl (.inl long_huge))) (by decide +kernel)
+theorem wP5_no : ¬ProfileLaw wP5 := fun h => absurd ((h { stats := [(fa, ⟨2 ^ 1024, 2 ^ 1024, .f F64.one, .i 0, []⟩)] } [fa] (.inr ⟨by simp, rfl⟩)).2.1 [] fa [] _ rfl (by simp)
+  (.quotient _ rfl (by decide +kernel) (by decide +kernel) (.inl ⟨rfl, by show overflowLimit ≤ _; decide +kernel⟩))) (by decide +kernel)
 end PyLean.CoreLibs.PstatsMod

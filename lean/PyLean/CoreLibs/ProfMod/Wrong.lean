@@ -29,10 +29,11 @@ def CompleteLaw (f : ∀ {ω : Type}, Timers ω → Prof → ω → R Unit × (P
 def CreateLaw (f : ∀ {ω : Type}, Timers ω → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (T : Timers ω) s w, Inv s → CreateWay T s w (f T s w).1 (f T s w).2.1 (f T s w).2.2
 def NewLaw (f : ∀ {ω : Type}, Timers ω → Num → TimerArg → Option Num → ω → R Prof × ω) : Prop := ∀ (ω : Type) (T : Timers ω) cls timer bias w,
   NewWay T cls timer bias w (f T cls timer bias w).1 (f T cls timer bias w).2 ∧ ∀ s, (f T cls timer bias w).1 = .ok s → Inv s
-def RunctxLaw (f : ∀ {ω : Type}, World ω → Txt → Nat → Nat → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) cmd g l s w, Inv s → RunctxWay W cmd g l s w (f W cmd g l s w).1 (f W cmd g l s w).2.1 (f W cmd g l s w).2.2
+def RunctxLaw (f : ∀ {ω : Type}, World ω → Txt → Nat → Nat → Prof → ω → R Ref × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) cmd g l s w, Inv s → RunctxWay W cmd g l s w (f W cmd g l s w).1 (f W cmd g l s w).2.1 (f W cmd g l s w).2.2
 /-- `run`: `runctx` with the dict of `__main__` for both -/
-def RunLaw (f : ∀ {ω : Type}, World ω → Txt → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) cmd s w, Inv s → RunctxWay W cmd W.main W.main s w (f W cmd s w).1 (f W cmd s w).2.1 (f W cmd s w).2.2
-def RuncallLaw (f : ∀ {ω : Type}, World ω → Nat → Prof → ω → R Nat × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) func s w, Inv s → RuncallWay W func s w (f W func s w).1 (f W func s w).2.1 (f W func s w).2.2
+def RunLaw (f : ∀ {ω : Type}, World ω → Txt → Prof → ω → R Ref × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) cmd s w, Inv s → RunctxWay W cmd W.main W.main s w (f W cmd s w).1 (f W cmd s w).2.1 (f W cmd s w).2.2
+def RuncallLaw (f : ∀ {ω : Type}, World ω → Nat → List Ref → List (Txt × Ref) → Prof → ω → R Ref × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) func args kw s w, Inv s →
+  RuncallWay W func args kw s w (f W func args kw s w).1 (f W func args kw s w).2.1 (f W func args kw s w).2.2
 def ReportLaw (f : ∀ {ω : Type}, World ω → Outside → SortArg → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) X sort s w, Inv s → ReportWay (holder W) (CreateWay W.T) X sort s w (f W X sort s w).1 (f W X sort s w).2.1 (f W X sort s w).2.2
 def DumpStatsLaw (f : ∀ {ω : Type}, World ω → Txt → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) file s w, Inv s → DumpWay (holder W) (CreateWay W.T) file s w (f W file s w).1 (f W file s w).2.1 (f W file s w).2.2
 def ShowLaw (f : ∀ {ω : Type}, Cls ω → Nat → Option Txt → SortArg → ω → R Unit × ω) : Prop := ∀ (ω : Type) (C : Cls ω) p file sort w, Shown C p sort w file (f C p file sort w).1 (f C p file sort w).2
@@ -45,11 +46,11 @@ def DefaultsLaw (run : ∀ {ω : Type}, Cls ω → Txt → ω → R Unit × ω) 
 def CalibrateLaw (f : ∀ {ω : Type}, World ω → Bool → Num → Int → Bool → Prof → ω → R Num × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) exact cls m verbose s w,
   CalibrateWay W cls m verbose s w exact (f W exact cls m verbose s w).1 (f W exact cls m verbose s w).2.1 (f W exact cls m verbose s w).2.2
 def InnerLaw (f : ∀ {ω : Type}, World ω → Num → Int → Bool → Prof → ω → R Num × ω) : Prop := ∀ (ω : Type) (W : World ω) cls m verbose s w, InnerWay W cls m verbose s w (f W cls m verbose s w).1 (f W cls m verbose s w).2
-/-- The made-up code: the three arguments, and 0 as the first line whatever the line is; the frame holds the two arguments; the repr is that of the triple. -/
-def FakeLaw (code : Txt → Int → Txt → FakeCode) (frame : Nat → FakeCode → Frame → Frame) (repr : (Txt → Txt) → FakeCode → Txt) : Prop :=
+/-- The made-up code: the three arguments, and 0 as the first line whatever the line is; the frame holds the two arguments; the repr is that of the triple, a ValueError if the line has more than 4300 digits. -/
+def FakeLaw (code : Txt → Int → Txt → FakeCode) (frame : Nat → FakeCode → Frame → Frame) (repr : (Txt → Txt) → FakeCode → R Txt) : Prop :=
   (∀ a n b, (code a n b).file = a ∧ (code a n b).line = n ∧ (code a n b).name = b ∧ (code a n b).first = 0) ∧
   (∀ E i c b, Env.backOf E (frame i c b) = b ∧ Env.funcOf E (frame i c b) = ⟨c.file, c.first, c.name⟩ ∧ Frame.key (frame i c b) = 2 * i + 2) ∧
-  ∀ r c, repr r c = tx "(" ++ r c.file ++ tx ", " ++ dec c.line ++ tx ", " ++ r c.name ++ tx ")"
+  ∀ r c, (¬Long c.line → repr r c = .ok (tx "(" ++ r c.file ++ tx ", " ++ dec c.line ++ tx ", " ++ r c.name ++ tx ")")) ∧ (Long c.line → repr r c = .error tooLong)
 /-- `_Utils.__init__`, :57-58 -/
 def utilsInit {V : Type} (self : Dict Txt V) (profiler : V) : Dict Txt V := self.set (tx "profiler") profiler
 
@@ -68,7 +69,7 @@ theorem create_law : CreateLaw @createStats := fun ω T s w hi => create_way T h
 theorem new_law : NewLaw @newProfile := fun ω T cls timer bias w => ⟨new_way .., fun s h => new_inv (T := T) (by have := new_way T cls timer bias w; rw [h] at this; exact this)⟩
 theorem runctx_law : RunctxLaw @runctx := fun ω W cmd g l s w hi => runctx_way W hi cmd g l w
 theorem run_law : RunLaw @run := fun ω W cmd s w hi => runctx_way W hi cmd _ _ w
-theorem runcall_law : RuncallLaw @runcall := fun ω W func s w hi => runcall_way W hi func w
+theorem runcall_law : RuncallLaw @runcall := fun ω W func args kw s w hi => runcall_way W hi func args kw w
 theorem report_law : ReportLaw @printStats := fun ω W X sort s w hi => report_way (makes W hi) X sort w
 theorem dump_law : DumpStatsLaw @dumpStats := fun ω W file s w hi => dump_way (makes W hi) file w
 theorem show_law : ShowLaw @utilsShow := fun ω C p file sort w => shown_way C p sort file w
@@ -79,7 +80,7 @@ theorem moduleRunctx_law : UtilsRunctxLaw fun C t g l file sort => moduleRunctx 
 theorem defaults_law : DefaultsLaw (fun C t => moduleRun C t) (fun C t g l => moduleRunctx C t g l) := fun ω C t g l w => ⟨utils_way C _ none _ w, utils_way C _ none _ w⟩
 theorem calibrate_law : CalibrateLaw @calibrate := fun ω W exact cls m verbose s w => calibrate_way W exact cls m verbose s w
 theorem inner_law : InnerLaw @calibrateInner := fun ω W cls m verbose s w => inner_way W cls m verbose s w
-theorem fake_law : FakeLaw newFakeCode newFakeFrame reprFakeCode := ⟨fun _ _ _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ _ _ => ⟨rfl, rfl, rfl⟩, fun _ _ => rfl⟩
+theorem fake_law : FakeLaw newFakeCode newFakeFrame reprFakeCode := ⟨fun _ _ _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ _ _ _ => ⟨rfl, rfl, rfl⟩, fun r c => ⟨fun h => by unfold reprFakeCode decR; rw [if_neg h]; rfl, fun h => by unfold reprFakeCode decR; rw [if_pos h]⟩⟩
 
 /-! ### Wrong handlers -/
 

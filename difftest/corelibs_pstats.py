@@ -2,7 +2,8 @@
 
 The real functions and methods run on real objects: a Stats (or SampledStats) whose attributes are set, functions with files of the same
 base name, counts as ints and tuples, times as ints and floats with their bits, restrictions of all kinds with real patterns, and a stream
-that logs each write and may raise at one. Compared: the result, the exception with its arguments, every attribute afterwards, and the writes.
+that logs each write and may raise at one. Lines and counts go beyond 4300 digits and beyond the largest float, patterns make `re.compile`
+raise PatternError, OverflowError and RecursionError, and sort words are also objects of other types, some of them unhashable. Compared: the result, the exception with its arguments, every attribute afterwards, and the writes.
 top_level is a set: it is walked in the order that the set has, which is given to the model, and compared as a set.
 
 Run: python3 difftest/corelibs_pstats.py --cases 20000 --seed 1
@@ -22,6 +23,16 @@ from pstats import SampledStats, SortKey, Stats
 
 class Ext(Exception):
     pass
+
+
+class wide:
+    """JSON with ints of any size; everywhere else the limit is the default of 4300 digits."""
+
+    def __enter__(self):
+        sys.set_int_max_str_digits(0)
+
+    def __exit__(self, *a):
+        sys.set_int_max_str_digits(4300)
 
 
 def T(s):
@@ -81,11 +92,15 @@ class Log:
 FILES = ["a.py", "/x/a.py", "/y/a.py", "/x/b.py", "~", "d/", "", "/", "é/a.py", "<string>", "/x/~"]
 NAMES = ["f", "g", "<module>", "<built-in method len>", "<", ">", "<>", "", "a longer name", "fé"]
 SPECIAL = ("jprofile", 0, "profiler")
+LONG = [10**4300 - 1, 10**4300, 1 - 10**4300, -10**4300, 10**5000]
+BIG = LONG + [10**400, -10**400, 2**1024 - 2**970, 2**1024 - 2**970 - 1, 2**970 - 2**1024, 10**308, 2**1024 - 2**971]
 
 
 def func(rng):
     if rng.random() < 0.06:
         return SPECIAL
+    if rng.random() < 0.008:
+        return (rng.choice(FILES), rng.choice(LONG), rng.choice(NAMES))
     if rng.random() < 0.15:
         return ("~", rng.choice([0, 0, 0, 1]), rng.choice(NAMES))
     return (rng.choice(FILES), rng.choice([0, 1, 1, 2, 10, -3]), rng.choice(NAMES))
@@ -101,6 +116,9 @@ def time_(rng, odd=0.03):
 
 
 def caller(rng, kind):
+    if rng.random() < 0.02:
+        a = rng.choice(BIG)
+        return a if kind == 0 else (a, rng.choice([a, 1]), time_(rng), time_(rng))
     if kind == 0:
         return rng.choice([0, 1, 2, 7, -1, 100])
     a = rng.choice([1, 2, 3, 100000])
@@ -113,7 +131,16 @@ def callers(rng, kind, mix=0.0):
 
 def entry(rng, kind, mix=0.0):
     nc = rng.choice([0, 1, 1, 2, 3, 7, 1000, 12345678901] * 4 + [-1, -7])
+    if rng.random() < 0.05:
+        nc = rng.choice(BIG)
+    if rng.random() < 0.02:
+        return (rng.choice(BIG), nc, time_(rng), time_(rng), callers(rng, kind, mix))
     return (rng.choice([nc, nc, 1, 0] * 4 + [-2]), nc, time_(rng), time_(rng), callers(rng, kind, mix))
+
+
+def texts(fs):
+    """The names of those functions that have one"""
+    return [pstats.func_std_string(f) for f in fs if abs(f[1]) < 10**4300]
 
 
 def obj(rng, mix=0.0, close=0.4):
@@ -125,10 +152,10 @@ def obj(rng, mix=0.0, close=0.4):
         o.stats = {k: v[:4] + ({rng.choice(ks): c for c in v[4].values()},) for k, v in o.stats.items()}
     ks = list(o.stats)
     o.top_level = {rng.choice(ks) if ks and rng.random() < 0.7 else func(rng) for _ in range(rng.choice([0, 0, 1, 2, 3]))}
-    o.total_calls = rng.choice([0, 5, 5, 123])
-    o.prim_calls = rng.choice([5, 5, 100])
+    o.total_calls = rng.choice([0, 5, 5, 123]) if rng.random() > 0.03 else rng.choice(BIG)
+    o.prim_calls = rng.choice([5, 5, 100]) if rng.random() > 0.03 else rng.choice([o.total_calls, *BIG])
     o.total_tt = time_(rng)
-    o.max_name_len = rng.choice([0, 5, 20, 40, max([len(pstats.func_std_string(k)) for k in ks], default=0)])
+    o.max_name_len = rng.choice([0, 5, 20, 40, max([len(t) for t in texts(ks)], default=0)])
     o.files = [rng.choice(["Mon    x", "", "a b"]) for _ in range(rng.choice([0, 0, 1, 2]))]
     o.fcn_list = rng.choice([None, 0, 1])
     if o.fcn_list == 1:
@@ -149,6 +176,9 @@ PATS = ["a", "f$", "^\\{", "(", "x/a", "", ".*", "[", "built", "\\(g\\)", "é", 
 
 def sel(rng, n):
     r = rng.random()
+    if r < 0.02:
+        s = rng.choice(["a{99999999999999}", "x{4294967295}", "(" * 5000 + ")" * 5000])
+        return s, ["t", T(s)]
     if r < 0.35:
         s = rng.choice(PATS)
         return s, ["t", T(s)]
@@ -156,29 +186,60 @@ def sel(rng, n):
         x = rng.choice([0.0, -0.0, 0.5, 0.1, 0.25, 0.75, 0.999999, 1.0, 1.5, -0.5, math.inf, math.nan, rng.random(), rng.random(), 0.49999999999999994, 5e-324, 1 / 3, 1 / 6])
         return x, ["f", struct.unpack("<Q", struct.pack("<d", x))[0]]
     if r < 0.93:
-        x = rng.choice([0, 1, 2, 3, 5, -1, n, n - 1, n + 1, 10**30])
+        x = rng.choice([0, 1, 2, 3, 5, -1, n, n - 1, n + 1, 10**30, 10**5000, -10**5000])
         return x, ["i", x]
-    return rng.choice([(True, ["b", 1]), (False, ["b", 0]), (None, ["o", 0])])
+    return rng.choice([(True, ["b", 1]), (False, ["b", 0]), (None, ["o", 0]), ([1], ["o", 0]), (b"a", ["o", 0])])
 
 
 def outside(sels, texts):
     pats, reprs = [], []
     for s, j in sels:
-        reprs.append([j, T(repr(s))])
+        if type(s) is not int or abs(s) < 10**4300:
+            reprs.append([j, T(repr(s))])
         if isinstance(s, str):
             try:
                 rx = re.compile(s)
                 pats.append([T(s), [T(t) for t in texts if rx.search(t)]])
             except re.PatternError:
                 pats.append([T(s), None])
+            except (OverflowError, RecursionError) as e:
+                pats.append([T(s), {"exc": [T(type(e).__name__), T(str(e))]}])
     return {"pats": pats, "reprs": reprs}
 
 
 FIELDS = list(Stats.sort_arg_dict_default) + ["cu", "cum", "cumu", "c", "ti", "t", "to", "s", "st", "n", "na", "nf", "p", "f", "l", "m", "", "x", "samples", "namex", "ca"]
 
 
+class Raises:
+    def __init__(self, e):
+        self.e = e
+
+    def __hash__(self):
+        raise self.e
+
+
+class Plain:
+    pass
+
+
+OBJS = [None, 2.0, 2.5, ("calls",), b"calls", Plain(), [], ["time"], {}, {1}, ([],), Raises(ValueError("no hash")), Raises(TypeError("x")), bytearray(b"calls")]
+TYPES = [type(x) for x in OBJS]
+
+
+def other(i):
+    """An object that is no word: its type, its number, and what a dict says to it as a key"""
+    try:
+        {"calls": 1}.get(OBJS[i])
+        e = None
+    except Exception as x:
+        e = [T(type(x).__name__), T(str(x))]
+    return OBJS[i], ["o", [TYPES.index(TYPES[i]), i, e]]
+
+
 def field(rng):
     r = rng.random()
+    if r > 0.97:
+        return other(rng.randrange(len(OBJS)))
     if r < 0.6:
         s = rng.choice(FIELDS)
         return s, ["t", T(s)]
@@ -186,7 +247,7 @@ def field(rng):
         k = rng.choice(list(SortKey))
         return k, ["k", T(k.value)]
     if r < 0.95:
-        i = rng.choice([-1, 0, 1, 2, 3, -2])
+        i = rng.choice([-1, 0, 1, 2, 3, -2, -1, 0, 1, 2, 10**5000])
         return i, ["i", i]
     return rng.choice([(True, ["b", 1]), (False, ["b", 0])])
 
@@ -198,14 +259,18 @@ def res(thunk):
         return ["ext", e.args[0]]
     except KeyError as e:
         a = e.args[0]
+        for i, x in enumerate(OBJS):
+            if a is x:
+                return ["KeyError", "obj", i]
         return ["KeyError", T(a) if isinstance(a, str) else int(a)] if not isinstance(a, tuple) else ["KeyError", F(a)]
-    except TypeError as e:
-        return ["TypeError", T(str(e))]
+    except (TypeError, ValueError, OverflowError, RecursionError) as e:
+        return [type(e).__name__, T(str(e))]
 
 
 def fix(x):
     """JSON has no tuples and no bools here."""
-    return json.loads(json.dumps(x))
+    with wide():
+        return json.loads(json.dumps(x))
 
 
 FNS = ["std", "strip_path", "name", "f8", "count", "add_callers", "add_func", "compare", "top", "add", "strip", "reverse", "callees", "sortdefs", "sort", "sort", "sort", "eval", "eval", "profile",
@@ -219,7 +284,7 @@ def make(rng):
     if fn in ("std", "strip_path", "name"):
         f = func(rng)
         c["f"] = F(f)
-        g = {"std": lambda: T(pstats.func_std_string(f)), "strip_path": lambda: F(pstats.func_strip_path(f)), "name": lambda: T(pstats.func_get_function_name(f))}[fn]
+        g = {"std": lambda: res(lambda: T(pstats.func_std_string(f))), "strip_path": lambda: F(pstats.func_strip_path(f)), "name": lambda: T(pstats.func_get_function_name(f))}[fn]
         return c, g
     if fn == "f8":
         x = time_(rng, 0.2)
@@ -255,11 +320,13 @@ def make(rng):
     if fn == "eval":
         l = [func(rng) for _ in range(rng.choice([0, 1, 2, 3, 5, 8, 20]))]
         s, j = sel(rng, len(l))
-        c.update(outside([(s, j)], [pstats.func_std_string(f) for f in l]), sel=j, l=[F(f) for f in l], msg=T("m\n"))
+        c.update(outside([(s, j)], texts(l)), sel=j, l=[F(f) for f in l], msg=T("m\n"))
 
         def go():
-            a, b = Stats().eval_print_amount(s, l, "m\n")
-            return [[F(f) for f in a], T(b)]
+            def run():
+                a, b = Stats().eval_print_amount(s, l, "m\n")
+                return [[F(f) for f in a], T(b)]
+            return res(run)
         return c, go
     o = obj(rng, 0.05 if fn in ("add", "strip") else 0.0)
     c["o"] = J(o)
@@ -288,14 +355,16 @@ def make(rng):
                 o.calc_callees()
                 o.calc_callees()
             elif fn == "top":
-                o.get_top_level_stats()
+                return [res(o.get_top_level_stats), O(o)]
             else:
                 assert o.get_sort_arg_defs() is o.sort_arg_dict
             return O(o)
         return c, go
     if fn == "sort":
         fs = [field(rng) for _ in range(rng.choice([0, 1, 1, 2, 2, 3]))]
-        if rng.random() < 0.6:
+        if len(fs) > 1 and fs[0][1][0] == "o" and rng.random() < 0.7:
+            fs[1] = fs[0]
+        if rng.random() < 0.6 and fs and fs[0][1][0] != "o":
             fs = [f for f in fs if f[1][0] == "t"]
         c["fields"] = [j for _, j in fs]
 
@@ -311,7 +380,7 @@ def make(rng):
             return res(run)
         return c, go
     ss = [sel(rng, len(o.stats)) for _ in range(rng.choice([0, 0, 1, 1, 2]))]
-    c.update(outside(ss, [pstats.func_std_string(f) for f in {*o.stats, *(o.fcn_list or [])}]), amount=[j for _, j in ss], fail=rng.randint(0, 40) if rng.random() < 0.15 else None)
+    c.update(outside(ss, texts({*o.stats, *(o.fcn_list or [])})), amount=[j for _, j in ss], fail=rng.randint(0, 40) if rng.random() < 0.15 else None)
 
     def go():
         o.stream = Log(c["fail"])
@@ -330,9 +399,9 @@ def make(rng):
 
 def norm(fn, v):
     """top_level of the model as a set"""
-    if fn in ("top", "reverse", "callees", "sortdefs"):
+    if fn in ("reverse", "callees", "sortdefs"):
         v[1].sort()
-    elif fn in ("add", "strip", "sort", "print_list", "print_stats", "print_callees", "print_callers"):
+    elif fn in ("top", "add", "strip", "sort", "print_list", "print_stats", "print_callees", "print_callers"):
         v[1][1].sort()
     return v
 
@@ -346,7 +415,9 @@ def main():
     rng = random.Random(a.seed)
     cases = [make(rng) for _ in range(a.cases)]
     bad, by = 0, {}
-    for (c, go), lo in zip(cases, common.run_lean([c for c, _ in cases])):
+    with wide():
+        out = list(common.run_lean([c for c, _ in cases]))
+    for (c, go), lo in zip(cases, out):
         fn = c["fn"].split(".")[1]
         py = fix(go())
         le = norm(fn, lo["ok"]) if "ok" in lo else lo
@@ -356,7 +427,8 @@ def main():
         if py != le:
             bad += 1
             if bad <= 6:
-                print("MISMATCH", json.dumps(c), "\n  python", json.dumps(py), "\n  lean  ", json.dumps(le), file=sys.stderr)
+                with wide():
+                    print("MISMATCH", json.dumps(c)[:3000], "\n  python", json.dumps(py)[:2000], "\n  lean  ", json.dumps(le)[:2000], file=sys.stderr)
     print(", ".join(f"{k} {v[1]}/{v[0]}" for k, v in sorted(by.items())))
     print(f"python {sys.version.split()[0]}: {len(cases) - bad}/{len(cases)} agree")
     sys.exit(1 if bad else 0)

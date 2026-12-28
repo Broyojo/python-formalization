@@ -36,29 +36,49 @@ def LW : World (List Txt) where
 section
 variable {ω : Type} (W : World ω)
 /-- The marker stays among the items. -/
-def wLo1 (s : Bool) (a : Arg) (w : ω) : R (Bool × Raw × List Txt) × ω := match a with
-  | .file t => match withFile W t false W.load w with | (.ok raw, v) => ((loadStats W s a w).1.map fun r => (r.1, raw, r.2.2), (loadStats W s a w).2) | (.error e, v) => (.error e, v)
+def wLo1 (s : Loaded) (a : Arg) (w : ω) : R Unit × (Loaded × ω) := match a with
+  | .file t => match withFile W t false W.load w with
+    | (.ok raw, v) => let r := loadStats W s a w; (r.1, ((r.2.1.1, raw, r.2.1.2.2), r.2.2))
+    | (.error e, v) => (.error e, (s, v))
   | a => loadStats W s a w
 /-- An empty dict of a file is accepted. -/
-def wLo2 (s : Bool) (a : Arg) (w : ω) : R (Bool × Raw × List Txt) × ω := match a with | .file t => (match (loadStats W s a w).1 with | .error (.typeError _) => .ok (s, [], [t]) | r => r, (loadStats W s a w).2) | a => loadStats W s a w
+def wLo2 (s : Loaded) (a : Arg) (w : ω) : R Unit × (Loaded × ω) := match a with
+  | .file t => let r := loadStats W s a w; (match r.1 with | .error (.typeError _) => .ok () | r => r, r.2)
+  | a => loadStats W s a w
 /-- The profile object keeps its stats. -/
-def wLo3 (s : Bool) (a : Arg) (w : ω) : R (Bool × Raw × List Txt) × ω := match a with
-  | .profile p => match W.create p w with | (some e, w) => (.error e, w) | (none, w) => match W.getStats p w with | (.error e, w) => (.error e, w) | (.ok r, w) => (.ok (s, r, []), w)
+def wLo3 (s : Loaded) (a : Arg) (w : ω) : R Unit × (Loaded × ω) := match a with
+  | .profile p => match W.create p w with
+    | (some e, w) => (.error e, (s, w))
+    | (none, w) => match W.getStats p w with | (.error e, w) => (.error e, (s, w)) | (.ok r, w) => (.ok (), ((s.1, r, s.2.2), w))
   | a => loadStats W s a w
 /-- The file stays open. -/
-def wLo4 (s : Bool) (a : Arg) (w : ω) : R (Bool × Raw × List Txt) × ω := loadStats { W with close := fun _ w => (none, w) } s a w
+def wLo4 (s : Loaded) (a : Arg) (w : ω) : R Unit × (Loaded × ω) := loadStats { W with close := fun _ w => (none, w) } s a w
+/-- Any other object is refused, even by an object that has a table. -/
+def wLo5 (s : Loaded) (a : Arg) (w : ω) : R Unit × (Loaded × ω) := match a with | .other i => (.error (noStats W s.1 (W.reprObj i)), (s, w)) | a => loadStats W s a w
+/-- An empty dict in a file leaves the old table. -/
+def wLo6 (s : Loaded) (a : Arg) (w : ω) : R Unit × (Loaded × ω) := match loadStats W s a w with | (.error e, (_, w)) => (.error e, (s, w)) | r => r
 /-- Bad data without a word on the stream -/
-def wIn1 (s : Bool) (st : Nat) (a : Arg) (w : ω) : R Obj × ω := init { W with write := fun _ _ w => (none, w) } s st a w
+def wIn1 (s : Bool) (ty : Option Txt) (st : Nat) (a : Arg) (w : ω) : R Obj × ω := init { W with write := fun _ _ w => (none, w) } s ty st a w
 /-- The word goes to `sys.stdout`. -/
-def wIn2 (s : Bool) (st : Nat) (a : Arg) (w : ω) : R Obj × ω := init W s 0 a w
+def wIn2 (s : Bool) (ty : Option Txt) (st : Nat) (a : Arg) (w : ω) : R Obj × ω := init W s ty 0 a w
 /-- The totals are not counted. -/
-def wIn3 (s : Bool) (st : Nat) (a : Arg) (w : ω) : R Obj × ω := let r := init W s st a w; (r.1.map fun o => { o with totalCalls := 0 }, r.2)
+def wIn3 (s : Bool) (ty : Option Txt) (st : Nat) (a : Arg) (w : ω) : R Obj × ω := let r := init W s ty st a w; (r.1.map fun o => { o with totalCalls := 0 }, r.2)
+/-- An entry whose name cannot be made is passed over. -/
+def wIn4 (s : Bool) (ty : Option Txt) (st : Nat) (a : Arg) (w : ω) : R Obj × ω := match init W s ty st a w with
+  | (.error e, v) => if e = tooLong then (.ok { sampled := s, sortType := ty }, v) else (.error e, v)
+  | r => r
+/-- The old `sort_type` is forgotten. -/
+def wIn5 (s : Bool) (ty : Option Txt) (st : Nat) (a : Arg) (w : ω) : R Obj × ω := init W s none st a w
 /-- The items from the first to the last -/
-def wAd1 (o : Obj) (l : List Item) (w : ω) : R Unit × (Obj × ω) := addItems W o l.reverse w
+def wAd1 (o : Obj) (l : List (Option Item)) (w : ω) : R Unit × (Obj × ω) := addItems W o l.reverse w
 /-- Only the last item -/
-def wAd2 (o : Obj) (l : List Item) (w : ω) : R Unit × (Obj × ω) := addItems W o (l.drop (l.length - 1)) w
+def wAd2 (o : Obj) (l : List (Option Item)) (w : ω) : R Unit × (Obj × ω) := addItems W o (l.drop (l.length - 1)) w
 /-- An object of the other class is added too. -/
-def wAd3 (o : Obj) (l : List Item) (w : ω) : R Unit × (Obj × ω) := addItems W o (l.map fun | .stats p i => .stats { p with sampled := o.sampled } i | i => i) w
+def wAd3 (o : Obj) (l : List (Option Item)) (w : ω) : R Unit × (Obj × ω) := addItems W o (l.map fun | some (.stats p i) => some (.stats { p with sampled := o.sampled } i) | i => i) w
+/-- The object itself is added as it was before the call. -/
+def wAd4 (o : Obj) (l : List (Option Item)) (w : ω) : R Unit × (Obj × ω) := addItems W o (l.map fun i => some (i.getD (.stats o 0))) w
+/-- The object itself adds nothing. -/
+def wAd5 (o : Obj) (l : List (Option Item)) (w : ω) : R Unit × (Obj × ω) := addItems W o (l.filter (·.isSome)) w
 /-- Opened for reading -/
 def wDu1 (o : Obj) (t : Txt) (w : ω) : R Unit × ω := withFile W t false (fun f => W.dump f o.stats) w
 /-- Not closed -/
@@ -76,14 +96,14 @@ def wSa1 (l : List Item) (s : Option (Nat × Bool)) (w : ω) : R (Obj × Nat) ×
 def wSa2 (l : List Item) (s : Option (Nat × Bool)) (w : ω) : R (Obj × Nat) × ω := match newStats W false l s w with | (.ok (o, n), w) => (.ok ({ o with sortArg := sortSampled }, n), w) | r => r
 def wSa3 (l : List Item) (s : Option (Nat × Bool)) (w : ω) : R (Obj × Nat) × ω := newSampled W l none w
 /-- The marker is not looked for. -/
-def wFa1 (raw : Raw) (w : ω) : R Obj × ω := finish W 0 (false, raw, []) w
+def wFa1 (raw : Raw) (w : ω) : R Obj × ω := finish W 0 none (false, raw, []) w
 /-- A Stats object, though without the marker -/
-def wFa2 (raw : Raw) (w : ω) : R Obj × ω := finish W 0 (false, raw.filter (fun i => !i.isMarker), []) w
+def wFa2 (raw : Raw) (w : ω) : R Obj × ω := finish W 0 none (false, raw.filter (fun i => !i.isMarker), []) w
 /-- Always a SampledStats -/
 def wFa3 (raw : Raw) (w : ω) : R Obj × ω := factory W (.marker (.ext 0) :: raw) w
 end
 theorem load_one {f} (h : LoadLaw @f) (s a w) : f LW s a w = loadStats LW s a w := (load_eq LW (h _ LW s a w)).symm
-theorem init_one {f} (h : InitLaw @f) (s st a w) : f LW s st a w = init LW s st a w := (init_eq LW (h _ LW s st a w)).symm
+theorem init_one {f} (h : InitLaw @f) (s ty st a w) : f LW s ty st a w = init LW s ty st a w := (init_eq LW (h _ LW s ty st a w)).symm
 theorem add_one {f} (h : AddItemsLaw @f) (o l w) : f LW o l w = addItems LW o l w := (addLoop_way_eq LW (h _ LW o l w)).symm
 theorem dump_one {f} (h : DumpLaw @f) (o t w) : f LW o t w = dumpStats LW o t w := (with_eq LW (h _ LW o t w)).symm
 theorem new_one {f} (h : NewLaw @f) (l s w) : f LW l s w = newStats LW false l s w := (new_eq LW (h _ LW l s w)).symm
@@ -95,16 +115,24 @@ theorem sampled_one {f} (h : NewSampledLaw @f) (l s w) : f LW l s w = newSampled
   refine Prod.ext ?_ a2
   rw [h2, g2, a1]
 theorem factory_one {f} (h : FactoryLaw @f) (raw w) : f LW raw w = factory LW raw w := (factory_eq LW (h _ LW raw w)).symm
-theorem wLo1_no : ¬LoadLaw @wLo1 := fun h => absurd (load_one h false (.file (tx "m")) []) (by decide +kernel)
-theorem wLo2_no : ¬LoadLaw @wLo2 := fun h => absurd (load_one h false (.file (tx "e")) []) (by decide +kernel)
-theorem wLo3_no : ¬LoadLaw @wLo3 := fun h => absurd (load_one h false (.profile 0) []) (by decide +kernel)
-theorem wLo4_no : ¬LoadLaw @wLo4 := fun h => absurd (load_one h false (.file (tx "a")) []) (by decide +kernel)
-theorem wIn1_no : ¬InitLaw @wIn1 := fun h => absurd (init_one h false 1 (.file (tx "t")) []) (by decide +kernel)
-theorem wIn2_no : ¬InitLaw @wIn2 := fun h => absurd (init_one h false 1 (.file (tx "t")) []) (by decide +kernel)
-theorem wIn3_no : ¬InitLaw @wIn3 := fun h => absurd (init_one h false 1 (.file (tx "a")) []) (by decide +kernel)
-theorem wAd1_no : ¬AddItemsLaw @wAd1 := fun h => absurd (add_one h {} [.arg (.file (tx "a")), .arg (.file (tx "b"))] []) (by decide +kernel)
-theorem wAd2_no : ¬AddItemsLaw @wAd2 := fun h => absurd (add_one h {} [.arg (.file (tx "a")), .arg (.file (tx "a"))] []) (by decide +kernel)
-theorem wAd3_no : ¬AddItemsLaw @wAd3 := fun h => absurd (add_one h {} [.stats { sampled := true } 0] []) (by decide +kernel)
+theorem wLo1_no : ¬LoadLaw @wLo1 := fun h => absurd (load_one h (false, [], []) (.file (tx "m")) []) (by decide +kernel)
+theorem wLo2_no : ¬LoadLaw @wLo2 := fun h => absurd (load_one h (false, [], []) (.file (tx "e")) []) (by decide +kernel)
+theorem wLo3_no : ¬LoadLaw @wLo3 := fun h => absurd (load_one h (false, [], []) (.profile 0) []) (by decide +kernel)
+theorem wLo4_no : ¬LoadLaw @wLo4 := fun h => absurd (load_one h (false, [], []) (.file (tx "a")) []) (by decide +kernel)
+theorem wLo5_no : ¬LoadLaw @wLo5 := fun h => absurd (load_one h (false, [.entry fa (en 1 1 [])], [tx "a"]) (.other 0) []) (by decide +kernel)
+theorem wLo6_no : ¬LoadLaw @wLo6 := fun h => absurd (load_one h (false, [.entry fa (en 1 1 [])], [tx "a"]) (.file (tx "e")) []) (by decide +kernel)
+/-- One whose files hold a function with a line of too many digits -/
+def LWh : World (List Txt) := { LW with load := fun _ w => (.ok [.entry fh (en 1 1 [])], w) }
+theorem wIn4_no : ¬InitLaw @wIn4 := fun h => absurd (congrArg (·.1) (init_eq LWh (h _ LWh false none 1 (.file (tx "a")) []))) (by decide +kernel)
+theorem wIn5_no : ¬InitLaw @wIn5 := fun h => absurd (init_one h false (some (tx "x")) 1 .none []) (by decide +kernel)
+theorem wAd4_no : ¬AddItemsLaw @wAd4 := fun h => absurd (add_one h { totalCalls := 1 } [none, none] []) (by decide +kernel)
+theorem wAd5_no : ¬AddItemsLaw @wAd5 := fun h => absurd (add_one h { totalCalls := 1 } [none] []) (by decide +kernel)
+theorem wIn1_no : ¬InitLaw @wIn1 := fun h => absurd (init_one h false none 1 (.file (tx "t")) []) (by decide +kernel)
+theorem wIn2_no : ¬InitLaw @wIn2 := fun h => absurd (init_one h false none 1 (.file (tx "t")) []) (by decide +kernel)
+theorem wIn3_no : ¬InitLaw @wIn3 := fun h => absurd (init_one h false none 1 (.file (tx "a")) []) (by decide +kernel)
+theorem wAd1_no : ¬AddItemsLaw @wAd1 := fun h => absurd (add_one h {} [some (.arg (.file (tx "a"))), some (.arg (.file (tx "b")))] []) (by decide +kernel)
+theorem wAd2_no : ¬AddItemsLaw @wAd2 := fun h => absurd (add_one h {} [some (.arg (.file (tx "a"))), some (.arg (.file (tx "a")))] []) (by decide +kernel)
+theorem wAd3_no : ¬AddItemsLaw @wAd3 := fun h => absurd (add_one h {} [some (.stats { sampled := true } 0)] []) (by decide +kernel)
 /-- One whose `open` fails for writing -/
 def LW2 : World (List Txt) := { LW with opens := fun t wb w => (if wb then .error (.ext 1) else .ok 0, w) }
 theorem wDu1_no : ¬DumpLaw @wDu1 := fun h => absurd ((with_eq LW2 (h _ LW2 {} [] [])).symm.trans (with_eq LW2 (with_law LW2 [] true _ []))) (by decide +kernel)
@@ -186,7 +214,7 @@ end
 def wCo1 (t : Txt) : List Txt := sortDefault.keys
 /-- The word itself is left out. -/
 def wCo2 (t : Txt) : List Txt := (completeSort t).filter fun a => decide (a ≠ t)
-/-- The text anywhere -/
+/-- The other way round -/
 def wCo3 (t : Txt) : List Txt := (completeSort t).reverse
 def wPo1 {α : Type} (truth : α → Bool) (stop : α) (l : Txt) : Option α := some stop
 def wPo2 {α : Type} (truth : α → Bool) (stop : α) (l : Txt) : Option α := none

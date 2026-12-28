@@ -359,7 +359,7 @@ theorem sortCmd_law : SortCmdLaw @doSort := by
   · unfold doSort; dsimp only; rw [h]; dsimp only
     rw [if_pos ⟨hv.1, by simpa using hv.2⟩]
     by_cases hl : W.split line = []
-    · rw [hl]; exact ⟨{ o with fcnList := .zero }, .ok (), rfl, .inl rfl, by rw [if_pos rfl]; simp only [List.map_nil, sortStats]; rw [defs_stats o]⟩
+    · rw [hl]; exact ⟨{ o with fcnList := .zero }, .ok (), rfl, .inl rfl, by rw [if_pos rfl]; simp only [List.map_nil, sortStats]; rw [defs_stats o]; rfl⟩
     · rw [sort_texts _ _ hl, sort_texts _ _ hl]
       have he : PstatsMod.run (sortArgDefs sortDefault o) ((W.split line).map .text) = PstatsMod.run o ((W.split line).map .text) := by unfold PstatsMod.run; rw [defs_again]
       obtain ⟨r, hr⟩ := loop_all (W.split line) hv.2 [] [] []

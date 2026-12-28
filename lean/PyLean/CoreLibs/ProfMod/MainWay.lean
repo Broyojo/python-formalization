@@ -110,10 +110,10 @@ theorem compiled_eq {c prog w r v} (h : Compiled W c prog w r v) : compiled W c 
   | made f v src u _ x _ h h1 h2 h3 => rw [h]; dsimp only; rw [h1]; dsimp only; rw [h2]; dsimp only; rw [h3]
   | noClose f v e' u e _ h h1 h2 => rw [h]; dsimp only; rw [h1]; dsimp only; rw [h2]
   | noCloseMade f v src u r x e _ h h1 h2 h3 => rw [h]; dsimp only; rw [h1]; dsimp only; rw [h2]; dsimp only; rw [h3]
-theorem globals_way (c prog new) : Globals c prog new (globals c prog new) := by
+theorem names_way (c prog new) : Named c prog new (names c prog new) := by
   cases c
   · exact ⟨rfl, rfl, rfl, rfl, (fun h => nomatch h), fun _ => rfl⟩
-  · unfold globals; rw [if_pos rfl]
+  · unfold names; rw [if_pos rfl]
     refine ⟨?_, ?_, ?_, ?_, fun _ => ⟨fun k hk => ?_, ?_⟩, fun h => by cases h⟩
     · rw [get_set, if_neg (by decide), get_set, if_neg (by decide), get_set, if_pos rfl]
     · rw [get_set, if_neg (by decide), get_set, if_pos rfl]
@@ -122,9 +122,9 @@ theorem globals_way (c prog new) : Globals c prog new (globals c prog new) := by
     · simp only [List.mem_cons, not_or] at hk
       rw [get_set, if_neg (Ne.symm hk.2.2.1), get_set, if_neg (Ne.symm hk.2.1), get_set, if_neg (Ne.symm hk.1), get_set, if_neg (Ne.symm hk.2.2.2.1)]
     · rw [keys_set, keys_set, keys_set, keys_set]; rfl
-theorem globals_fun {c prog new g} (hn : new.keys.Nodup) (h : Globals c prog new g) : g = globals c prog new := by
-  have h' := globals_way c prog new
-  have hk : g.keys = (globals c prog new).keys := by
+theorem names_fun {c prog new g} (hn : new.keys.Nodup) (h : Named c prog new g) : g = names c prog new := by
+  have h' := names_way c prog new
+  have hk : g.keys = (names c prog new).keys := by
     cases c
     · rw [h.2.2.2.2.2 rfl, h'.2.2.2.2.2 rfl]
     · rw [(h.2.2.2.2.1 rfl).2, (h'.2.2.2.2.1 rfl).2]
@@ -132,7 +132,7 @@ theorem globals_fun {c prog new g} (hn : new.keys.Nodup) (h : Globals c prog new
   · rw [hk]
     cases c
     · show [tx "__spec__", tx "__file__", tx "__name__", tx "__package__"].Nodup; decide
-    · unfold globals; rw [if_pos rfl]; exact nodup_set (nodup_set (nodup_set (nodup_set hn _ _) _ _) _ _) _ _
+    · unfold names; rw [if_pos rfl]; exact nodup_set (nodup_set (nodup_set (nodup_set hn _ _) _ _) _ _) _ _
   · by_cases h1 : k ∈ [tx "__file__", tx "__name__", tx "__package__", tx "__spec__"]
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at h1
       rcases h1 with rfl | rfl | rfl | rfl
@@ -159,6 +159,13 @@ theorem globals_fun {c prog new g} (hn : new.keys.Nodup) (h : Globals c prog new
               rcases this with h | h | h | h <;> simp [h]) h1
         rw [none_of g (h.2.2.2.2.2 rfl), none_of _ (h'.2.2.2.2.2 rfl)]
       · rw [(h.2.2.2.2.1 rfl).1 k h1, (h'.2.2.2.2.1 rfl).1 k h1]
+theorem globals_way (c prog new) : Globals c prog new (globals c prog new) := ⟨by cases c <;> simp [globals], names_way c prog new⟩
+theorem globals_fun {c prog new g} (hn : new.keys.Nodup) (h : Globals c prog new g) : g = globals c prog new := by
+  obtain ⟨x, n⟩ := g
+  obtain ⟨h1, h2⟩ := h
+  dsimp only at h1 h2
+  rw [names_fun hn h2]
+  cases c <;> cases x <;> simp_all [globals]
 theorem prepared_way (c m a s w) : Prepared W c a s w m (prepare W c m a s w).1 (prepare W c m a s w).2.1 (prepare W c m a s w).2.2 := by
   unfold prepare
   cases m
@@ -213,7 +220,7 @@ theorem main_way (c s w) : MainWay W c s w (main W c s w).1 (main W c s w).2.1 (
       rcases h1 : W.parse (if c then parserC else parserP) l w with ⟨e | ⟨o, args⟩, v⟩ <;> dsimp only
       · exact .noParse _ _ _ _ h hl h1
       · exact .parsed _ _ _ _ _ _ _ _ h hl h1 (rest_way ..)
-theorem main_law : MainLaw @main := fun ω W c s w => main_way W c s w
+theorem main_law (c : Bool) : MainLaw c (main · c) := fun ω W s w => main_way W c s w
 section
 variable {W}
 variable (hn : ∀ a b, (W.fromSpec a b).keys.Nodup)
@@ -254,10 +261,10 @@ def WM : World Log where
   compile s n b w := (.ok 8, w ++ [tx "compile" ++ n ++ if b then tx "+" else []])
   close f w := (none, w ++ [tx "close"])
   fromSpec a b := [(tx "__name__", .text a), (tx "__doc__", .none), (tx "__spec__", .spec a b)]
-  runctx p g o s y w := (if y.path.length = 1 then .error (.ext 5) else .ok (), (y, w ++ [tx "runctx" ++ (g.keys.map fun k => (k.drop 2).take 1).flatten ++ o.getD (tx "-")]))
+  runctx p g o s y w := (if y.path.length = 1 then .error (.ext 5) else .ok (), (y, w ++ [tx "runctx" ++ (if g.which = .module then tx "very" else []) ++ (g.names.keys.map fun k => (k.drop 2).take 1).flatten ++ o.getD (tx "-")]))
   broken e := if e = .ext 5 then some (some 32) else none
 theorem nm : ∀ a b, (WM.fromSpec a b).keys.Nodup := fun _ _ => (by decide : [tx "__name__", tx "__doc__", tx "__spec__"].Nodup)
-theorem main_one {f} (h : MainLaw @f) (c s w) : f WM c s w = main WM c s w := (main_eq nm (h _ WM c s w)).symm
+theorem main_one {c} {f} (h : MainLaw c @f) (s w) : f WM s w = main WM c s w := (main_eq nm (h _ WM s w)).symm
 section
 /-- Without arguments: the parser comes back -/
 def wM1 (c : Bool) (s : Sys) (w : ω) : R Parser × (Sys × ω) := if s.argv.drop 1 = [] then (match W.usage (if c then parserC else parserP) w with | (some e, w) => (.error e, (s, w)) | (none, w) => (.ok (if c then parserC else parserP), (s, w))) else main W c s w
@@ -271,15 +278,35 @@ def wM4 (c : Bool) (s : Sys) (w : ω) : R Parser × (Sys × ω) := main { W with
 def wM5 (c : Bool) (s : Sys) (w : ω) : R Parser × (Sys × ω) := main { W with runctx := fun p g o t y w => W.runctx p g o t { y with path := y.path.drop 1 } w } c s w
 /-- The file is not closed. -/
 def wM6 (c : Bool) (s : Sys) (w : ω) : R Parser × (Sys × ω) := main { W with close := fun _ w => (none, w) } c s w
+/-- `dict(module.__dict__)`: a copy, so that the module in `sys.modules` does not see what the program sets -/
+def wM8 (c : Bool) (s : Sys) (w : ω) : R Parser × (Sys × ω) := main { W with runctx := fun p g o t y w => W.runctx p { g with which := .own } o t y w } c s w
+/-- `sys.modules['__main__']` stays the old module. -/
+def wM9 (c : Bool) (s : Sys) (w : ω) : R Parser × (Sys × ω) := ((main W c s w).1, ({ (main W c s w).2.1 with newMain := s.newMain }, (main W c s w).2.2))
 /-- The other module's `main` -/
 def wM7 (c : Bool) (s : Sys) (w : ω) : R Parser × (Sys × ω) := main W (!c) s w
 end
 abbrev ss (l : List String) (path : List Txt := [[]]) : Sys := { argv := l.map tx, path := path }
-theorem wM1_no : ¬MainLaw @wM1 := fun h => absurd (main_one h false (ss ["p"]) []) (by decide +kernel)
-theorem wM2_no : ¬MainLaw @wM2 := fun h => absurd (main_one h false (ss ["p", "m", "x"]) []) (by decide +kernel)
-theorem wM3_no : ¬MainLaw @wM3 := fun h => absurd (main_one h false (ss ["p", "o", "f", "x"]) []) (by decide +kernel)
-theorem wM4_no : ¬MainLaw @wM4 := fun h => absurd (main_one h false (ss ["p", "a/x"] []) []) (by decide +kernel)
-theorem wM5_no : ¬MainLaw @wM5 := fun h => absurd (main_one h false (ss ["p", "a/x"]) []) (by decide +kernel)
-theorem wM6_no : ¬MainLaw @wM6 := fun h => absurd (main_one h false (ss ["p", "a/x"]) []) (by decide +kernel)
-theorem wM7_no : ¬MainLaw @wM7 := fun h => absurd (main_one h false (ss ["p", "a/x"]) []) (by decide +kernel)
+theorem wM1_no (c : Bool) : ¬MainLaw c (wM1 · c) := fun h => by
+  have := main_one h (ss ["p"]) []
+  cases c <;> (revert this; decide +kernel)
+theorem wM2_no (c : Bool) : ¬MainLaw c (wM2 · c) := fun h => by
+  have := main_one h (ss ["p", "m", "x"]) []
+  cases c <;> (revert this; decide +kernel)
+theorem wM3_no (c : Bool) : ¬MainLaw c (wM3 · c) := fun h => by
+  have := main_one h (ss ["p", "o", "f", "x"]) []
+  cases c <;> (revert this; decide +kernel)
+theorem wM4_no (c : Bool) : ¬MainLaw c (wM4 · c) := fun h => by
+  have := main_one h (ss ["p", "a/x"] []) []
+  cases c <;> (revert this; decide +kernel)
+theorem wM5_no (c : Bool) : ¬MainLaw c (wM5 · c) := fun h => by
+  have := main_one h (ss ["p", "a/x"]) []
+  cases c <;> (revert this; decide +kernel)
+theorem wM6_no (c : Bool) : ¬MainLaw c (wM6 · c) := fun h => by
+  have := main_one h (ss ["p", "a/x"]) []
+  cases c <;> (revert this; decide +kernel)
+theorem wM7_no (c : Bool) : ¬MainLaw c (wM7 · c) := fun h => by
+  have := main_one h (ss ["p", "a/x"]) []
+  cases c <;> (revert this; decide +kernel)
+theorem wM8_no : ¬MainLaw true (wM8 · true) := fun h => absurd (main_one h (ss ["p", "a/x"]) []) (by decide +kernel)
+theorem wM9_no : ¬MainLaw true (wM9 · true) := fun h => absurd (main_one h (ss ["p", "a/x"]) []) (by decide +kernel)
 end PyLean.CoreLibs.ProfMod.M

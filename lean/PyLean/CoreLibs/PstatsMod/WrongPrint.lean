@@ -28,12 +28,22 @@ def wLi1 (f : Func) : P σ Unit := do match (← self).stats.get f with | some e
 /-- The time with the callees is divided by all calls. -/
 def wLi2 (f : Func) : P σ Unit := do
   let e ← entryOf f
-  let c := if e.nc ≠ e.cc then dec e.nc ++ [47] ++ dec e.cc else dec e.nc
-  pr W [rjust 9 c] [32]; pr W [f8 e.tt] [32]
-  (if e.nc = 0 then pr W [spaces 8] [32] else pr W [f8 (.f (e.tt.div e.nc))] [32])
-  pr W [f8 e.ct] [32]
-  (if e.nc = 0 then pr W [spaces 8] [32] else pr W [f8 (.f (e.ct.div e.nc))] [32])
-  pr W [stdString f]
+  pr W [rjust 9 (← lift (callsR e.nc e.cc))] [32]; pr W [f8 e.tt] [32]
+  pr W [← lift (average e.tt e.nc)] [32]; pr W [f8 e.ct] [32]
+  pr W [← lift (average e.ct e.nc)] [32]; pr W [← lift (stdR f)]
+/-- A count of any size is written. -/
+def wLi4 (f : Func) : P σ Unit := do
+  let e ← entryOf f
+  pr W [rjust 9 (callsText e)] [32]; pr W [f8 e.tt] [32]
+  pr W [← lift (average e.tt e.nc)] [32]; pr W [f8 e.ct] [32]
+  pr W [← lift (average e.ct e.cc)] [32]; pr W [← lift (stdR f)]
+/-- A count that `float()` refuses counts as infinity. -/
+def wLi5 (f : Func) : P σ Unit := do
+  let e ← entryOf f
+  let av (t : Num) (n : Int) : Txt := if n = 0 then spaces 8 else f8 (.f (t.div n))
+  pr W [rjust 9 (← lift (callsR e.nc e.cc))] [32]; pr W [f8 e.tt] [32]
+  pr W [av e.tt e.nc] [32]; pr W [f8 e.ct] [32]
+  pr W [av e.ct e.cc] [32]; pr W [← lift (stdR f)]
 /-- A function that is missing is passed over. -/
 def wLi3 (f : Func) : P σ Unit := do if ((← self).stats.get f).isSome then printLine W f else pure ()
 /-- Without the 2 more -/
@@ -44,6 +54,17 @@ def wPl2 (X : Outside) (s : List Sel) : P σ (Nat × List Func) := getPrintList 
 def wPl3 (X : Outside) (s : List Sel) : P σ (Nat × List Func) := do let r ← getPrintList W X s; if r.2.isEmpty then pr W [orderText (← self)]; pure r else pure r
 /-- The width is always the longest name of the object. -/
 def wPl4 (X : Outside) (s : List Sel) : P σ (Nat × List Func) := do let r ← getPrintList W X s; if r.2.isEmpty then pure r else pure ((← self).maxNameLen + 2, r.2)
+/-- The names are not made to find the width. -/
+def wPl5 (X : Outside) (s : List Sel) : P σ (Nat × List Func) := do
+  let o ← self
+  let r ← lift (choose X s (startOf o))
+  if r.1.isEmpty then return (0, r.1)
+  pr W [r.2]
+  return ((if r.1.length < o.stats.length then r.1.foldl (fun w f => max w (stdString f).length) 0 else o.maxNameLen) + 2, r.1)
+/-- An exception of a pattern leaves no list. -/
+def wPl6 (X : Outside) (s : List Sel) : P σ (Nat × List Func) := fun u => match getPrintList W X s u with | (.error (.raised _ _), v) => (.ok (0, []), v) | r => r
+/-- The number of calls is made into a text before anything of its line is written. -/
+def wPs5 (X : Outside) (s : List Sel) : P σ Unit := fun u => if Long u.1.totalCalls ∧ u.1.files = [] ∧ u.1.topLevel = [] then (.error tooLong, u) else printStats W X s u
 /-- One empty line more -/
 def wPs1 (X : Outside) (s : List Sel) : P σ Unit := do printStats W X s; pr W []
 /-- The primitive calls are never named. -/
@@ -66,9 +87,12 @@ def wCl1 (n : Nat) (f : Func) (d : Callers) (a : Txt) : P σ Unit := if d.isEmpt
 /-- The other arrow -/
 def wCl2 (n : Nat) (f : Func) (d : Callers) (a : Txt) : P σ Unit := printCallLine W n f d (tx "->")
 /-- In the order of the dict -/
-def wCl3 (n : Nat) (f : Func) (d : Callers) (a : Txt) : P σ Unit := do pr W [ljust n (stdString f) ++ a] [32]; if d.isEmpty then pr W [] else callRows W n d true d.keys
+def wCl3 (n : Nat) (f : Func) (d : Callers) (a : Txt) : P σ Unit := do pr W [ljust n (← lift (stdR f)) ++ a] [32]; if d.isEmpty then pr W [] else callRows W n d true d.keys
 /-- No row is moved under the first. -/
-def wCl4 (n : Nat) (f : Func) (d : Callers) (a : Txt) : P σ Unit := do pr W [ljust n (stdString f) ++ a] [32]; if d.isEmpty then pr W [] else each (sortedKeys d) (callRow W n d true)
+def wCl4 (n : Nat) (f : Func) (d : Callers) (a : Txt) : P σ Unit := do pr W [ljust n (← lift (stdR f)) ++ a] [32]; if d.isEmpty then pr W [] else each (sortedKeys d) (callRow W n d true)
+/-- Nothing is written if a caller has a line of too many digits. -/
+def wCl5 (n : Nat) (f : Func) (d : Callers) (a : Txt) : P σ Unit := do for g in d.keys do let _ ← lift (stdR g)
+                                                                       printCallLine W n f d a
 /-- The callees in place of the callers -/
 def wPr1 (X : Outside) (s : List Sel) : P σ Unit := printCallees W X s
 /-- No heading -/
@@ -93,11 +117,17 @@ theorem wTi2_no : ¬TitleLaw @wTi2 := fun h => absurd (title_one h W0 {} []) (by
 theorem wTi3_no : ¬TitleLaw @wTi3 := fun h => absurd (title_one h W0 {} []) (by decide +kernel)
 theorem wLi1_no : ¬LineLaw @wLi1 := fun h => absurd (line_one h W0 o3 fc []) (by decide +kernel)
 theorem wLi2_no : ¬LineLaw @wLi2 := fun h => absurd (line_one h W0 o3 fc []) (by decide +kernel)
+def o5 : Obj := { stats := [(fa, en huge 1 []), (fb, ⟨2 ^ 1024, 2 ^ 1024, .f F64.one, .f F64.one, []⟩), (fh, en 1 1 [])], maxNameLen := 9 }
+theorem wLi4_no : ¬LineLaw @wLi4 := fun h => absurd (congrArg (·.1) (line_one h W0 o5 fa [])) (by decide +kernel)
+theorem wLi5_no : ¬LineLaw @wLi5 := fun h => absurd (congrArg (·.1) (line_one h W0 o5 fb [])) (by decide +kernel)
 theorem wLi3_no : ¬LineLaw @wLi3 := fun h => absurd (line_one h W0 o3 fb []) (by decide +kernel)
 theorem wPl1_no : ¬PrintListLaw @wPl1 := fun h => absurd (printList_one h W0 X0 [] o3 [] (small (by decide))) (by decide +kernel)
 theorem wPl2_no : ¬PrintListLaw @wPl2 := fun h => absurd (printList_one h W0 X0 [.int false 1, .text (stdString fc)] o3 [] (small (by decide))) (by decide +kernel)
 theorem wPl3_no : ¬PrintListLaw @wPl3 := fun h => absurd (printList_one h W0 X0 [.int false 0] o3 [] (small (by decide))) (by decide +kernel)
 theorem wPl4_no : ¬PrintListLaw @wPl4 := fun h => absurd (printList_one h W0 X0 [.int false 1] o3 [] (small (by decide))) (by decide +kernel)
+theorem wPl5_no : ¬PrintListLaw @wPl5 := fun h => absurd (congrArg (·.1) (printList_one h W0 X0 [] { o5 with fcnList := .list [fh] } [] (small (by decide)))) (by decide +kernel)
+theorem wPl6_no : ¬PrintListLaw @wPl6 := fun h => absurd (congrArg (·.1) (printList_one h W0 X0 [.text (tx "a{99}")] o3 [] (small (by decide)))) (by decide +kernel)
+theorem wPs5_no : ¬PrintStatsLaw @wPs5 := fun h => absurd (congrArg (fun x => x.2.2.length) (printStats_one h W0 X0 [] { totalCalls := huge } [] (small (by decide)))) (by decide +kernel)
 theorem wPs1_no : ¬PrintStatsLaw @wPs1 := fun h => absurd (printStats_one h W0 X0 [] o3 [] (small (by decide))) (by decide +kernel)
 theorem wPs2_no : ¬PrintStatsLaw @wPs2 := fun h => absurd (printStats_one h W0 X0 [] o3 [] (small (by decide))) (by decide +kernel)
 theorem wPs3_no : ¬PrintStatsLaw @wPs3 := fun h => absurd (printStats_one h W1 X0 [] o3 [] (small (by decide))) (by decide +kernel)
@@ -118,8 +148,9 @@ theorem sorted_d2 : sortedKeys d2 = [fa, fc] := by
     refine List.pairwise_cons.2 ⟨fun q hq => ?_, List.pairwise_cons.2 ⟨by simp, List.Pairwise.nil⟩⟩
     rw [← before_iff]; rw [List.mem_singleton] at hq; subst hq; decide⟩
   rw [inKeyOrder_fun (by decide) ⟨h1, h2⟩ this]; rfl
-theorem call_d2 (W : Stream (List Txt)) (n f a u) : printCallLine W n f d2 a u = (do pr W [ljust n (stdString f) ++ a] [32]; callRows W n d2 true [fa, fc] : P (List Txt) Unit) u := by
+theorem call_d2 (W : Stream (List Txt)) (n f a u) : printCallLine W n f d2 a u = (do pr W [ljust n (← lift (stdR f)) ++ a] [32]; callRows W n d2 true [fa, fc] : P (List Txt) Unit) u := by
   unfold printCallLine; rw [sorted_d2]; rfl
+theorem wCl5_no : ¬CallLineLaw @wCl5 := fun h => absurd (congrArg (fun x => x.2.2.length) ((callLine_one h W0 {} 3 fa [(fh, .calls 1)] [] [] (by decide)))) (by simp only [printCallLine, sortedKeys, Dict.keys, List.map_cons, List.map_nil, List.mergeSort_singleton]; decide +kernel)
 theorem wCl1_no : ¬CallLineLaw @wCl1 := fun h => absurd (callLine_one h W0 {} 3 fa [] [] [] (by decide)) (by decide +kernel)
 theorem wCl2_no : ¬CallLineLaw @wCl2 := fun h => absurd (callLine_one h W0 {} 3 fa [] [] [] (by decide)) (by decide +kernel)
 theorem wCl3_no : ¬CallLineLaw @wCl3 := fun h => absurd ((callLine_one h W0 {} 3 fa d2 [] [] (by decide)).trans (call_d2 ..)) (by decide +kernel)

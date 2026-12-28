@@ -53,6 +53,14 @@ inductive GV where
 inductive Prog where
   | text (t : Txt) | code (id : Nat)
   deriving DecidableEq, Repr
+/-- The dict of globals, by identity: a new dict of `main` itself, or the very `__dict__` of the module that is now `sys.modules['__main__']`; and what it holds -/
+inductive Which where
+  | own | module
+  deriving DecidableEq, Repr
+structure Scope where
+  which : Which
+  names : Dict Txt GV
+  deriving DecidableEq, Repr
 /-- The parts of `sys` that change -/
 structure Sys where
   argv : List Txt
@@ -72,7 +80,7 @@ structure World (ω : Type) where
   close : Nat → ω → Option Exc × ω
   /-- the dict of the module that `module_from_spec` makes for the name and the origin -/
   fromSpec : Txt → Txt → Dict Txt GV
-  runctx : Prog → Dict Txt GV → Option Txt → Val → Sys → ω → R Unit × (Sys × ω)
+  runctx : Prog → Scope → Option Txt → Val → Sys → ω → R Unit × (Sys × ω)
   /-- the errno of a BrokenPipeError (which may be None), none for any other exception -/
   broken : Exc → Option (Option Int)
 variable {ω : Type} (W : World ω)
@@ -92,13 +100,15 @@ def compiled (c : Bool) (prog : Txt) (w : ω) : R Nat × ω := match W.opens pro
     match W.close f r.2 with
     | (some e, w) => (.error e, w)
     | (none, w) => (r.1, w)
-/-- The globals of a script; `new` is the dict of the new module. -/
-def globals (c : Bool) (prog : Txt) (new : Dict Txt GV) : Dict Txt GV :=
+/-- The names of a script; `new` has those of the new module. -/
+def names (c : Bool) (prog : Txt) (new : Dict Txt GV) : Dict Txt GV :=
   if c then (((new.set (tx "__spec__") .none).set (tx "__file__") (.text prog)).set (tx "__name__") (.text (tx "__main__"))).set (tx "__package__") .none
   else [(tx "__spec__", .spec (tx "__main__") prog), (tx "__file__", .text prog), (tx "__name__", .text (tx "__main__")), (tx "__package__", .none)]
+/-- The globals: `module.__dict__` itself, :190-206, or a dict display, profile.py, :601-606 -/
+def globals (c : Bool) (prog : Txt) (new : Dict Txt GV) : Scope := ⟨if c then .module else .own, names c prog new⟩
 /-- The code and the globals: profile.py, :591-610; tracing, :178-206 -/
-def prepare (c module : Bool) (a : Txt) (s : Sys) (w : ω) : R (Prog × Dict Txt GV) × (Sys × ω) :=
-  if module then (.ok (.text (tx "run_module(modname, run_name='__main__')"), [(tx "run_module", .runModule), (tx "modname", .text a)]), (s, w))
+def prepare (c module : Bool) (a : Txt) (s : Sys) (w : ω) : R (Prog × Scope) × (Sys × ω) :=
+  if module then (.ok (.text (tx "run_module(modname, run_name='__main__')"), ⟨.own, [(tx "run_module", .runModule), (tx "modname", .text a)]⟩), (s, w))
   else
     let s := { s with path := dirname a :: s.path }
     match compiled W c a w with
@@ -134,11 +144,13 @@ def main (c : Bool) (s : Sys) (w : ω) : R Parser × (Sys × ω) :=
 /-! ### The law -/
 
 /-- The names that a script sees: for cProfile those of a new module with four of them set (no `__spec__`), in its own dict; else just the four, with a spec -/
-def Globals (c : Bool) (prog : Txt) (new g : Dict Txt GV) : Prop :=
+def Named (c : Bool) (prog : Txt) (new g : Dict Txt GV) : Prop :=
   g.get (tx "__file__") = some (.text prog) ∧ g.get (tx "__name__") = some (.text (tx "__main__")) ∧ g.get (tx "__package__") = some .none ∧
   g.get (tx "__spec__") = some (if c then .none else .spec (tx "__main__") prog) ∧
   (c = true → (∀ k, k ∉ [tx "__file__", tx "__name__", tx "__package__", tx "__spec__"] → g.get k = new.get k) ∧ g.keys = [tx "__spec__", tx "__file__", tx "__name__", tx "__package__"].foldl addTo new.keys) ∧
   (c = false → g.keys = [tx "__spec__", tx "__file__", tx "__name__", tx "__package__"])
+/-- For cProfile the globals are the very dict of the module in `sys.modules`, so that the two never differ, whatever the program sets; profile.py makes a dict of its own. -/
+def Globals (c : Bool) (prog : Txt) (new : Dict Txt GV) (g : Scope) : Prop := (g.which = .module ↔ c = true) ∧ Named c prog new g.names
 /-- `d` is the directory of `p`: `p` is `d`, slashes and a name without one; without a slash `d` is empty; `d` ends with a slash only if it has nothing else. -/
 def IsDir (d p : Txt) : Prop := ∃ n name, p = d ++ List.replicate n 47 ++ name ∧ 47 ∉ name ∧ ((n = 0 ∧ d = List.replicate d.length 47) ∨ (0 < n ∧ d ≠ [] ∧ d.getLast? ≠ some 47))
 /-- The program is read and compiled with the file open; the file is closed in any case, and an exception of closing wins. -/
@@ -149,8 +161,8 @@ inductive Compiled (c : Bool) (prog : Txt) (w : ω) : R Nat → ω → Prop
   | noClose (f v e' u e x) : W.opens prog w = (.ok f, v) → W.read f v = (.error e', u) → W.close f u = (some e, x) → Compiled c prog w (.error e) x
   | noCloseMade (f v src u r x e y) : W.opens prog w = (.ok f, v) → W.read f v = (.ok src, u) → W.compile src prog c u = (r, x) → W.close f x = (some e, y) → Compiled c prog w (.error e) y
 /-- What is run, and `sys` then -/
-inductive Prepared (c : Bool) (a : Txt) (s : Sys) (w : ω) : Bool → R (Prog × Dict Txt GV) → Sys → ω → Prop
-  | module (g) : g = [(tx "run_module", .runModule), (tx "modname", .text a)] → Prepared c a s w true (.ok (.text (tx "run_module(modname, run_name='__main__')"), g)) s w
+inductive Prepared (c : Bool) (a : Txt) (s : Sys) (w : ω) : Bool → R (Prog × Scope) → Sys → ω → Prop
+  | module (g) : g = ⟨.own, [(tx "run_module", .runModule), (tx "modname", .text a)]⟩ → Prepared c a s w true (.ok (.text (tx "run_module(modname, run_name='__main__')"), g)) s w
   | failed (d e v) : IsDir d a → Compiled W c a w (.error e) v → Prepared c a s w false (.error e) { s with path := d :: s.path } v
   | script (d code v g) : IsDir d a → Compiled W c a w (.ok code) v → Globals c a (W.fromSpec (tx "__main__") a) g →
       Prepared c a s w false (.ok (.code code, g)) { s with path := d :: s.path, newMain := s.newMain || c } v
@@ -173,5 +185,5 @@ inductive MainWay (c : Bool) (s : Sys) (w : ω) : R Parser → Sys → ω → Pr
   | noArgs (x v) : s.argv.length ≤ 1 → W.usage (if c then parserC else parserP) w = (x, v) → MainWay c s w (.error (x.getD (exited (some 2)))) s v
   | noParse (a l e v) : s.argv = a :: l → l ≠ [] → W.parse (if c then parserC else parserP) l w = (.error e, v) → MainWay c s w (.error e) s v
   | parsed (a l o args v r s' u) : s.argv = a :: l → l ≠ [] → W.parse (if c then parserC else parserP) l w = (.ok (o, args), v) → Rest W c (if c then parserC else parserP) o { s with argv := args } v r s' u → MainWay c s w r s' u
-def MainLaw (f : ∀ {ω : Type}, World ω → Bool → Sys → ω → R Parser × (Sys × ω)) : Prop := ∀ (ω : Type) (W : World ω) c s w, MainWay W c s w (f W c s w).1 (f W c s w).2.1 (f W c s w).2.2
+def MainLaw (c : Bool) (f : ∀ {ω : Type}, World ω → Sys → ω → R Parser × (Sys × ω)) : Prop := ∀ (ω : Type) (W : World ω) s w, MainWay W c s w (f W s w).1 (f W s w).2.1 (f W s w).2.2
 end PyLean.CoreLibs.ProfMod.M

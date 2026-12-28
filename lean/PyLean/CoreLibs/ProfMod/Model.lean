@@ -18,8 +18,10 @@ structure FakeCode where
   deriving DecidableEq, Repr
 /-- `fake_code.__init__`, :359-363 -/
 def newFakeCode (file : Txt) (line : Int) (name : Txt) : FakeCode := ⟨file, line, name, 0⟩
-/-- `fake_code.__repr__`, :365-366; `repr` of a text is any function -/
-def reprFakeCode (repr : Txt → Txt) (c : FakeCode) : Txt := [40] ++ repr c.file ++ tx ", " ++ dec c.line ++ tx ", " ++ repr c.name ++ [41]
+/-- `fake_code.__repr__`, :365-366; `repr` of a text is any function. The repr of a line of more than 4300 digits is a ValueError. -/
+def reprFakeCode (repr : Txt → Txt) (c : FakeCode) : R Txt := match decR c.line with
+  | .error e => .error e
+  | .ok n => .ok ([40] ++ repr c.file ++ tx ", " ++ n ++ tx ", " ++ repr c.name ++ [41])
 
 /-- None or a frame -/
 inductive Frame where
@@ -190,12 +192,19 @@ def traceDispatchI (c : Clock) := traceWith (rawTime T c)
 def traceDispatchMac (c : Clock) := traceWith (macTime T c)
 /-- `trace_dispatch_l`, :239-249 -/
 def traceDispatchL (c : Clock) := traceWith (getTime T c)
-/-- `self.dispatcher` -/
-def dispatcher (E : Env) (frame : Frame) (ev : Event) (s : Prof) (w : ω) : R Unit × (Prof × ω) := match s.clock with
-  | .cpu => traceDispatchI T .cpu E frame ev s w
-  | .scalar => traceDispatchI T .scalar E frame ev s w
-  | .two => traceDispatch T E frame ev s w
-  | .many => traceDispatchL T .many E frame ev s w
+/-- The four methods that `self.dispatcher` can be -/
+inductive Hook where
+  | dispatch | i | mac | l
+  deriving DecidableEq, Repr
+/-- `self.dispatcher` as `__init__` sets it, :160, :166, :175, :185 -/
+def Clock.hook : Clock → Hook | .cpu | .scalar => .i | .two => .dispatch | .many => .l
+def Hook.run : Hook → Env → Frame → Event → Prof → ω → R Unit × (Prof × ω)
+  | .dispatch, E, frame, ev, s, w => traceDispatch T E frame ev s w
+  | .i, E, frame, ev, s, w => traceDispatchI T s.clock E frame ev s w
+  | .mac, E, frame, ev, s, w => traceDispatchMac T s.clock E frame ev s w
+  | .l, E, frame, ev, s, w => traceDispatchL T s.clock E frame ev s w
+/-- `self.dispatcher(frame, event, arg)` -/
+def dispatcher (E : Env) (frame : Frame) (ev : Event) (s : Prof) (w : ω) : R Unit × (Prof × ω) := s.clock.hook.run T E frame ev s w
 
 /-- `simulate_call`, :373-380 -/
 def simulateCall (name : Txt) : H := fun s =>

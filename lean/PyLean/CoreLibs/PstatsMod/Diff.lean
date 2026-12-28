@@ -46,7 +46,7 @@ def pobj (o : Obj) : Json := .arr #[.arr (o.stats.map fun p => .arr #[pfun p.1, 
   .arr (o.sortArg.map fun p => .arr #[pt p.1, .arr (p.2.1.map fun q => .arr #[toJson q.1, toJson q.2]).toArray, pt p.2.2]).toArray, (match o.sortType with | none => .null | some t => pt t)]
 def pexc : Exc → Json
   | .typeError t => .arr #["TypeError", pt t] | .keyError (.inl t) => .arr #["KeyError", pt t] | .keyError (.inr n) => .arr #["KeyError", toJson n]
-  | .keyObj _ => .arr #["KeyError"] | .keyFunc a b c => .arr #["KeyError", pfun ⟨a, b, c⟩] | .indexError t => .arr #["IndexError", pt t] | .ext n => .arr #["ext", n]
+  | .keyObj n => .arr #["KeyError", "obj", toJson n] | .keyFunc a b c => .arr #["KeyError", pfun ⟨a, b, c⟩] | .indexError t => .arr #["IndexError", pt t] | .ext n => .arr #["ext", n]
   | .raised c t => .arr #[String.ofList (c.map Char.ofNat), pt t] | .assertion t a b c l => .arr #["AssertionError", pt t, pfun ⟨a, b, c⟩, toJson l]
 def pres {α : Type} (f : α → Json) : R α → Json | .ok a => .arr #["ok", f a] | .error e => pexc e
 def unit : Unit → Json := fun _ => .null
@@ -55,18 +55,28 @@ def jsel (j : Json) : J Sel := do
   | [k, v] => match k with
     | "t" => return .text (← jt v) | "f" => return .float (F64.ofBits (← v.getNat?)) | "i" => return .int false (← ji v) | "b" => return .int true (← ji v) | _ => return .other 0
   | _ => throw "sel"
+/-- An exception with its class and text -/
+def jtold (j : Json) : J Exc := do
+  let c ← jt (← j.getArrVal? 0)
+  let t ← jt (← j.getArrVal? 1)
+  return if c = tx "TypeError" then .typeError t else .raised c t
 def jfield (j : Json) : J Field := do
   match ← jl j with
   | [k, v] => match k with
-    | "t" => return .text (← jt v) | "k" => return .key (← jt v) | "i" => return .int false (← ji v) | "b" => return .int true (← ji v) | _ => return .other 0 (← v.getNat?)
+    | "t" => return .text (← jt v) | "k" => return .key (← jt v) | "i" => return .int false (← ji v) | "b" => return .int true (← ji v) | _ => do
+      let a ← jl v
+      match a with
+      | [ty, id, e] => return .other (← ty.getNat?) (← id.getNat?) (← match e with | .null => pure none | e => do pure (some (← jtold e)))
+      | _ => throw "field"
   | _ => throw "field"
 /-- The outside: for each pattern the texts in which it is found, and the repr of each restriction -/
 def jout (j : Json) : J Outside := do
   let pats ← (← jl (← field j "pats")).mapM fun p => do
     let v ← p.getArrVal? 1
-    return (← jt (← p.getArrVal? 0), ← match v with | .null => pure none | v => do pure (some (← (← jl v).mapM jt)))
+    return (← jt (← p.getArrVal? 0), ← match v with
+      | .null => pure (.ok none) | .obj _ => do pure (.error (← jtold (← v.getObjVal? "exc"))) | v => do pure (.ok (some (← (← jl v).mapM jt))))
   let reprs ← (← jl (← field j "reprs")).mapM fun p => do return (← jsel (← p.getArrVal? 0), ← jt (← p.getArrVal? 1))
-  return ⟨fun t => ((pats.lookup t).getD none).map fun l s => l.contains s, fun s => ((reprs.find? fun p => decide (p.1 = s)).map (·.2)).getD []⟩
+  return ⟨fun t => ((pats.lookup t).getD (.ok none) : R (Option (List Txt))).map (·.map fun l s => l.contains s), fun s => ((reprs.find? fun p => decide (p.1 = s)).map (·.2)).getD []⟩
 /-- A stream that keeps what is written and fails at one of the writes -/
 def logger (fail : Option Nat) : Stream (List Txt) := fun t l => if some l.length = fail then (some 7, l) else (none, t :: l)
 
@@ -76,7 +86,7 @@ def runCase (fn : String) (j : Json) : J Json := do
     let r := m (logger ((← g "fail").getNat?.toOption)) (← jobj (← g "o"), [])
     return .arr #[pres id r.1, pobj r.2.1, .arr (r.2.2.reverse.map pt).toArray]
   let v ← match fn with
-    | "std" => do pure (pt (stdString (← jfun (← g "f"))))
+    | "std" => do pure (pres pt (stdR (← jfun (← g "f"))))
     | "strip_path" => do pure (pfun (stripPath (← jfun (← g "f"))))
     | "name" => do pure (pt (functionName (← jfun (← g "f"))))
     | "f8" => do pure (pt (f8 (← jnum (← g "x"))))
@@ -88,7 +98,7 @@ def runCase (fn : String) (j : Json) : J Json := do
       let a ← (← jl (← g "a")).mapM ji
       let b ← (← jl (← g "b")).mapM ji
       pure (toJson (compare (fun x y : Int => decide (x < y)) sel (fun i => a.getD i 0) (fun i => b.getD i 0)))
-    | "top" => do pure (pobj (topLevelStats (← jobj (← g "o"))))
+    | "top" => do let r := topLevelStats (← jobj (← g "o")); pure (.arr #[pres unit r.2, pobj r.1])
     | "add" => do let r := addOne (← jobj (← g "o")) (← jobj (← g "p")); pure (.arr #[pres unit r.2, pobj r.1])
     | "strip" => do let r := stripDirs (← jobj (← g "o")); pure (.arr #[pres unit r.2, pobj r.1])
     | "reverse" => do pure (pobj (reverseOrder (← jobj (← g "o"))))
@@ -97,7 +107,7 @@ def runCase (fn : String) (j : Json) : J Json := do
     | "sort" => do let r := sortStats sortDefault (← jobj (← g "o")) (← (← jl (← g "fields")).mapM jfield); pure (.arr #[pres unit r.2, pobj r.1])
     | "eval" => do
       let r := evalPrintAmount (← jout j) (← jsel (← g "sel")) (← (← jl (← g "l")).mapM jfun) (← jt (← g "msg"))
-      pure (.arr #[.arr (r.1.map pfun).toArray, pt r.2])
+      pure (pres (fun r => .arr #[.arr (r.1.map pfun).toArray, pt r.2]) r)
     | "profile" => do
       pure (pres (fun s => .arr #[pnum s.totalTt, .arr (s.funcProfiles.map fun p => .arr #[pt p.1, pt p.2.ncalls, pnum (.f p.2.tottime), pnum p.2.percallTottime, pnum (.f p.2.cumtime), pnum p.2.percallCumtime,
         pt p.2.fileName, toJson p.2.lineNumber]).toArray]) (getStatsProfile (← jobj (← g "o"))))

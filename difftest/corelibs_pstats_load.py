@@ -239,7 +239,7 @@ def norm(v):
 CMDS = ["do_add", "do_add", "do_read", "do_read", "do_read", "do_reverse", "do_strip", "do_sort", "do_sort", "do_EOF", "do_quit", "do_stats", "do_stats", "do_callees", "do_callers", "generic_help", "help_add", "help_callees",
         "help_callers", "help_EOF", "help_quit", "help_read", "help_reverse", "help_sort", "help_stats", "help_strip", "help_help"]
 FNS = ["load", "new", "new", "add", "add", "dump", "factory", "browser", "sortkey", "complete", "postcmd", "small"] + ["cmd"] * 14
-TERMS = ["1", "2", "0", "-1", "0.5", ".1", "1.5", "-.5", "1.0", "nan", "inf", "f", "(", "a.py", "1_0", "+3", "\u0663", "0.0", "-0.0", "1e-1", "g$", "**"]
+TERMS = ["1", "2", "0", "-1", "0.5", ".1", "1.5", "-.5", "1.0", "nan", "inf", "f", "(", "a.py", "1_0", "+3", "\u0663", "0.0", "-0.0", "1e-1", "g$", "**", "a{99999999999999}", "1e400"]
 WORDS = ["calls", "cu", "time", "name", "c", "nfl", "samples", "x", "stdname", "ti", "p"]
 
 
@@ -255,7 +255,7 @@ def res(thunk):
         if type(e) is KeyError:
             k = e.args[0]
             return ["KeyError", F(k) if type(k) is tuple else T(k)]
-        if type(e) in (TypeError, IndexError):
+        if type(e) in (TypeError, IndexError, ValueError, OverflowError, RecursionError):
             return [type(e).__name__, T(str(e))]
         raise
 
@@ -303,17 +303,14 @@ def make(rng):
         return arg()
     if fn == "load":
         a, c["arg"] = arg()
-        c["sampled"] = rng.random() < 0.3
+        o = obj(rng)
+        if rng.random() < 0.4:
+            o.stats, o.files = {}, []
+        c["o"] = J(o)
 
         def go():
             w.install()
-            o = object.__new__(SampledStats if c["sampled"] else Stats)
-            o.stats, o.files = {}, []
-
-            def run():
-                assert o.load_stats(a) is None
-                return [type(o) is SampledStats, raw_json(o.stats, True), [T(f) for f in o.files]]
-            return [res(run), w.log]
+            return [res(lambda: o.load_stats(a)), type(o) is SampledStats, raw_json(o.stats, True), [T(f) for f in o.files], w.log]
         return c, go
     if fn == "new":
         its = [item() for _ in range(rng.choice([0, 1, 1, 2, 3]))]
@@ -331,7 +328,7 @@ def make(rng):
         return c, go
     if fn == "add":
         o = obj(rng)
-        its = [item() for _ in range(rng.choice([0, 1, 1, 2, 3]))]
+        its = [(o, ["self"]) if rng.random() < 0.15 else item() for _ in range(rng.choice([0, 1, 1, 2, 3]))]
         c["o"], c["items"] = J(o), [j for _, j in its]
 
         def go():
@@ -445,7 +442,7 @@ def make(rng):
             continue
         except ValueError:
             sels.append((t, ["t", T(t)]))
-    c.update(base.outside(sels, [pstats.func_std_string(f) for f in {*(o.stats if o else ()), *(o and o.fcn_list or [])}]))
+    c.update(base.outside(sels, base.texts({*(o.stats if o else ()), *(o and o.fcn_list or [])})))
 
     def go():
         w.install()
@@ -470,7 +467,9 @@ def main():
     rng = random.Random(a.seed)
     cases = [make(rng) for _ in range(a.cases)]
     bad, by = 0, {}
-    for (c, go), lo in zip(cases, common.run_lean([c for c, _ in cases])):
+    with base.wide():
+        out = list(common.run_lean([c for c, _ in cases]))
+    for (c, go), lo in zip(cases, out):
         fn = c["fn"].split(".")[1]
         fn = c["name"] if fn == "cmd" else fn
         py = base.fix(go())
@@ -482,7 +481,8 @@ def main():
             bad += 1
             if bad <= 6:
                 c = {k: v for k, v in c.items() if k != "excs"}
-                print("MISMATCH", json.dumps(c), "\n  python", json.dumps(py), "\n  lean  ", json.dumps(le), file=sys.stderr)
+                with base.wide():
+                    print("MISMATCH", json.dumps(c)[:3000], "\n  python", json.dumps(py)[:2000], "\n  lean  ", json.dumps(le)[:2000], file=sys.stderr)
     print(", ".join(f"{k} {v[1]}/{v[0]}" for k, v in sorted(by.items())))
     print(f"python {sys.version.split()[0]}: {len(cases) - bad}/{len(cases)} agree")
     sys.exit(1 if bad else 0)

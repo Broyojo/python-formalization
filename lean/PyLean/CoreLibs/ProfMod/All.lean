@@ -58,8 +58,8 @@ def ObjectAll : Prop :=
   FakeLaw newFakeCode newFakeFrame reprFakeCode
 theorem objectAll_proven : ObjectAll := ⟨new_law, sim_law, cmd_law, complete_law, fake_law⟩
 def ObjectWrong : Prop :=
-  ¬NewLaw @wNw1 ∧ ¬NewLaw @wNw2 ∧ ¬NewLaw @wNw3 ∧ ¬SimLaw wSi1 ∧ ¬SimLaw wSi2 ∧ ¬SimLaw wSi3 ∧ ¬CmdLaw wCm1 ∧ ¬CmdLaw wCm2 ∧ ¬CmdLaw wCm3 ∧ ¬CompleteLaw @wCo1 ∧ ¬CompleteLaw @wCo2 ∧ ¬CompleteLaw @wCo3 ∧ ¬FakeLaw wFk1 newFakeFrame reprFakeCode ∧ ¬FakeLaw newFakeCode wFk2 reprFakeCode ∧ ¬FakeLaw newFakeCode newFakeFrame wFk3
-theorem objectWrong_proven : ObjectWrong := ⟨wNw1_no, wNw2_no, wNw3_no, wSi1_no, wSi2_no, wSi3_no, wCm1_no, wCm2_no, wCm3_no, wCo1_no, wCo2_no, wCo3_no, wFk1_no, wFk2_no, wFk3_no⟩
+  ¬NewLaw @wNw1 ∧ ¬NewLaw @wNw2 ∧ ¬NewLaw @wNw3 ∧ ¬SimLaw wSi1 ∧ ¬SimLaw wSi2 ∧ ¬SimLaw wSi3 ∧ ¬CmdLaw wCm1 ∧ ¬CmdLaw wCm2 ∧ ¬CmdLaw wCm3 ∧ ¬CompleteLaw @wCo1 ∧ ¬CompleteLaw @wCo2 ∧ ¬CompleteLaw @wCo3 ∧ ¬FakeLaw wFk1 newFakeFrame reprFakeCode ∧ ¬FakeLaw newFakeCode wFk2 reprFakeCode ∧ ¬FakeLaw newFakeCode newFakeFrame wFk3 ∧ ¬FakeLaw newFakeCode newFakeFrame wFk4
+theorem objectWrong_proven : ObjectWrong := ⟨wNw1_no, wNw2_no, wNw3_no, wSi1_no, wSi2_no, wSi3_no, wCm1_no, wCm2_no, wCm3_no, wCo1_no, wCo2_no, wCo3_no, wFk1_no, wFk2_no, wFk3_no, wFk4_no⟩
 def StatsAll : Prop :=
   CreateLaw @createStats ∧
   SnapLaw snapshot ∧
@@ -68,16 +68,16 @@ def StatsAll : Prop :=
   DumpStatsLaw @dumpStats
 theorem statsAll_proven : StatsAll := ⟨create_law, snap_law, report_law, plain_law, dump_law⟩
 def StatsWrong : Prop :=
-  ¬CreateLaw @wCr1 ∧ ¬CreateLaw @wCr2 ∧ ¬CreateLaw @wCr3 ∧ ¬SnapLaw wSn1 ∧ ¬SnapLaw wSn2 ∧ ¬SnapLaw wSn3 ∧ ¬ReportLaw @wPs1 ∧ ¬ReportLaw @wPs2 ∧ ¬ReportLaw @wPs3 ∧ ¬DumpStatsLaw @wDm1 ∧ ¬DumpStatsLaw @wDm2 ∧ ¬DumpStatsLaw @wDm3
-theorem statsWrong_proven : StatsWrong := ⟨wCr1_no, wCr2_no, wCr3_no, wSn1_no, wSn2_no, wSn3_no, wPs1_no, wPs2_no, wPs3_no, wDm1_no, wDm2_no, wDm3_no⟩
+  ¬CreateLaw @wCr1 ∧ ¬CreateLaw @wCr2 ∧ ¬CreateLaw @wCr3 ∧ ¬SnapLaw wSn1 ∧ ¬SnapLaw wSn2 ∧ ¬SnapLaw wSn3 ∧ ¬ReportLaw @wPs1 ∧ ¬ReportLaw @wPs2 ∧ ¬ReportLaw @wPs3 ∧ ¬ReportLaw @wPs4 ∧ ¬DumpStatsLaw @wDm1 ∧ ¬DumpStatsLaw @wDm2 ∧ ¬DumpStatsLaw @wDm3
+theorem statsWrong_proven : StatsWrong := ⟨wCr1_no, wCr2_no, wCr3_no, wSn1_no, wSn2_no, wSn3_no, wPs1_no, wPs2_no, wPs3_no, wPs4_no, wDm1_no, wDm2_no, wDm3_no⟩
 def RunsAll : Prop :=
   RunLaw @run ∧
   RunctxLaw @runctx ∧
   RuncallLaw @runcall
 theorem runsAll_proven : RunsAll := ⟨run_law, runctx_law, runcall_law⟩
 def RunsWrong : Prop :=
-  ¬RunctxLaw @wRx1 ∧ ¬RunctxLaw @wRx2 ∧ ¬RunctxLaw @wRx3 ∧ ¬RunLaw @wRu1 ∧ ¬RunLaw @wRu2 ∧ ¬RunLaw @wRu3 ∧ ¬RuncallLaw @wRc1 ∧ ¬RuncallLaw @wRc2 ∧ ¬RuncallLaw @wRc3
-theorem runsWrong_proven : RunsWrong := ⟨wRx1_no, wRx2_no, wRx3_no, wRu1_no, wRu2_no, wRu3_no, wRc1_no, wRc2_no, wRc3_no⟩
+  ¬RunctxLaw @wRx1 ∧ ¬RunctxLaw @wRx2 ∧ ¬RunctxLaw @wRx3 ∧ ¬RunctxLaw @wRx4 ∧ ¬RunctxLaw @wRx5 ∧ ¬RunLaw @wRu1 ∧ ¬RunLaw @wRu2 ∧ ¬RunLaw @wRu3 ∧ ¬RunLaw @wRu4 ∧ ¬RunLaw @wRu5 ∧ ¬RuncallLaw @wRc1 ∧ ¬RuncallLaw @wRc2 ∧ ¬RuncallLaw @wRc3 ∧ ¬RuncallLaw @wRc4 ∧ ¬RuncallLaw @wRc5 ∧ ¬RuncallLaw @wRc6
+theorem runsWrong_proven : RunsWrong := ⟨wRx1_no, wRx2_no, wRx3_no, wRx4_no, wRx5_no, wRu1_no, wRu2_no, wRu3_no, wRu4_no, wRu5_no, wRc1_no, wRc2_no, wRc3_no, wRc4_no, wRc5_no, wRc6_no⟩
 def CalibrateAll : Prop :=
   CalibrateLaw @calibrate ∧
   InnerLaw @calibrateInner
@@ -99,11 +99,12 @@ def UtilsWrong : Prop :=
 theorem utilsWrong_proven : UtilsWrong := ⟨wUi1_no, wUi2_no, wUi3_no, wSh1_no, wSh2_no, wSh3_no, wUr0_no, wUr1_no, wUr2_no, wUx0_no, wUx1_no, wUx2_no, wUx3_no, wDf1_no, wDf2_no, wDf3_no⟩
 namespace M
 def MainAll : Prop :=
-  MainLaw @main
-theorem mainAll_proven : MainAll := main_law
+  MainLaw false (main · false) ∧ MainLaw true (main · true)
+theorem mainAll_proven : MainAll := ⟨main_law false, main_law true⟩
+/-- Each for both modules, but `wM8` and `wM9`, which are for the module dict of cProfile -/
 def MainWrong : Prop :=
-  ¬MainLaw @wM1 ∧ ¬MainLaw @wM2 ∧ ¬MainLaw @wM3 ∧ ¬MainLaw @wM4 ∧ ¬MainLaw @wM5 ∧ ¬MainLaw @wM6 ∧ ¬MainLaw @wM7
-theorem mainWrong_proven : MainWrong := ⟨wM1_no, wM2_no, wM3_no, wM4_no, wM5_no, wM6_no, wM7_no⟩
+  (∀ c, ¬MainLaw c (wM1 · c)) ∧ (∀ c, ¬MainLaw c (wM2 · c)) ∧ (∀ c, ¬MainLaw c (wM3 · c)) ∧ (∀ c, ¬MainLaw c (wM4 · c)) ∧ (∀ c, ¬MainLaw c (wM5 · c)) ∧ (∀ c, ¬MainLaw c (wM6 · c)) ∧ (∀ c, ¬MainLaw c (wM7 · c)) ∧ ¬MainLaw true (wM8 · true) ∧ ¬MainLaw true (wM9 · true)
+theorem mainWrong_proven : MainWrong := ⟨wM1_no, wM2_no, wM3_no, wM4_no, wM5_no, wM6_no, wM7_no, wM8_no, wM9_no⟩
 end M
 namespace CP
 def SnapshotAll : Prop :=
@@ -120,14 +121,21 @@ def MethodsAll : Prop :=
   RunLaw @run ∧
   RunctxLaw @runctx ∧
   RuncallLaw @runcall ∧
-  OnceLaw @enter (fun W => exit W []) ∧
-  (∀ {ω : Type} (W : World ω) a b s w, exit W a s w = exit W b s w) ∧
+  OnceLaw @enter @exit ∧
   ReportLaw @printStats ∧
   PlainLaw @printPlain ∧
   DumpStatsLaw @dumpStats
-theorem methodsAll_proven : MethodsAll := ⟨run_law, runctx_law, runcall_law, once_law, fun W a b s w => exit_args W a b s w, report_law, plain_law, dump_law⟩
+theorem methodsAll_proven : MethodsAll := ⟨run_law, runctx_law, runcall_law, once_law, report_law, plain_law, dump_law⟩
 def MethodsWrong : Prop :=
-  (¬RunctxLaw (fun W cmd g l => wUn W 0 (W.exec cmd g l)) ∧ ¬RunLaw (fun W cmd => wUn W 0 (W.exec cmd W.main W.main)) ∧ ¬RuncallLaw (fun W n => wUn W 0 (W.call n))) ∧ (¬RunctxLaw (fun W cmd g l => wUn W 1 (W.exec cmd g l)) ∧ ¬RunLaw (fun W cmd => wUn W 1 (W.exec cmd W.main W.main)) ∧ ¬RuncallLaw (fun W n => wUn W 1 (W.call n))) ∧ (¬RunctxLaw (fun W cmd g l => wUn W 2 (W.exec cmd g l)) ∧ ¬RunLaw (fun W cmd => wUn W 2 (W.exec cmd W.main W.main)) ∧ ¬RuncallLaw (fun W n => wUn W 2 (W.call n))) ∧ (¬OnceLaw (fun W s w => exit W [] s w) (fun W => exit W []) ∧ ¬OnceLaw (fun W s w => (.ok (), (s, w))) (fun W => exit W []) ∧ ¬OnceLaw @enter (fun W s w => (.ok (), (s, (W.disable w).2)))) ∧ ¬ReportLaw @wRp1 ∧ ¬ReportLaw @wRp2 ∧ ¬ReportLaw @wRp3 ∧ ¬DumpStatsLaw @wDp1 ∧ ¬DumpStatsLaw @wDp2 ∧ ¬DumpStatsLaw @wDp3
-theorem methodsWrong_proven : MethodsWrong := ⟨wRn0_no, wRn1_no, wRn2_no, wOn_no, wRp1_no, wRp2_no, wRp3_no, wDp1_no, wDp2_no, wDp3_no⟩
+  (¬RunctxLaw (fun W cmd g l => wEx W 0 cmd g l) ∧ ¬RunLaw (fun W cmd => wEx W 0 cmd W.main W.main) ∧ ¬RuncallLaw (fun W n a k => wUn W 0 (W.call n a k))) ∧
+  (¬RunctxLaw (fun W cmd g l => wEx W 1 cmd g l) ∧ ¬RunLaw (fun W cmd => wEx W 1 cmd W.main W.main) ∧ ¬RuncallLaw (fun W n a k => wUn W 1 (W.call n a k))) ∧
+  (¬RunctxLaw (fun W cmd g l => wEx W 2 cmd g l) ∧ ¬RunLaw (fun W cmd => wEx W 2 cmd W.main W.main) ∧ ¬RuncallLaw (fun W n a k => wUn W 2 (W.call n a k))) ∧
+  (¬RunctxLaw @wNo ∧ ¬RunLaw (fun W cmd => wNo W cmd W.main W.main)) ∧
+  (¬RuncallLaw (fun W n a _ => runcall W n a []) ∧ ¬RuncallLaw (fun W n _ _ => runcall W n [] []) ∧ ¬RuncallLaw (fun W n a k s w => ((runcall W n a k s w).1.map fun _ => .none, (runcall W n a k s w).2))) ∧
+  (¬OnceLaw (fun W s w => ((exit W [] s w).1.map fun _ => .self, (exit W [] s w).2)) @exit ∧ ¬OnceLaw (fun _ s w => (.ok .self, (s, w))) @exit ∧ ¬OnceLaw (fun W s w => ((enter W s w).1.map fun _ => .none, (enter W s w).2)) @exit) ∧
+  (¬OnceLaw @enter (fun W _ s w => (.ok .none, (s, (W.disable w).2))) ∧ ¬OnceLaw @enter (fun W a s w => ((exit W a s w).1.map fun _ => .obj 1, (exit W a s w).2)) ∧
+    ¬OnceLaw @enter (fun W a s w => if a = [] ∨ a.head? = some .none then (.ok .none, (s, w)) else exit W a s w)) ∧
+  ¬ReportLaw @wRp1 ∧ ¬ReportLaw @wRp2 ∧ ¬ReportLaw @wRp3 ∧ ¬DumpStatsLaw @wDp1 ∧ ¬DumpStatsLaw @wDp2 ∧ ¬DumpStatsLaw @wDp3
+theorem methodsWrong_proven : MethodsWrong := ⟨wRn0_no, wRn1_no, wRn2_no, wRn3_no, wRn4_no, wOn_no, wOf_no, wRp1_no, wRp2_no, wRp3_no, wDp1_no, wDp2_no, wDp3_no⟩
 end CP
 end PyLean.CoreLibs.ProfMod

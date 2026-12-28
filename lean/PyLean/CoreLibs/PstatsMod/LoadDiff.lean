@@ -69,7 +69,7 @@ def jworld (j : Json) : J (World LogW) := do
     clear := fun n w => ((profs[n]?).bind (·.clear), w.add (.arr #["clear", toJson n]))
     repr := fun t => (reprs.lookup t).getD (tx "?"), reprObj := fun n => tx "<obj " ++ digits n ++ tx ">", reprCls := fun b => tx (if b then "<class '__main__.SampledStats'>" else "<class '__main__.Stats'>")
     isOS := fun e => ((find e).map (·.2.1)).getD false, isExc := fun e => ((find e).map (·.2.2.1)).getD true
-    str := fun e => match e with | .typeError t => t | e => ((find e).map (·.2.2.2.1)).getD [], cls := fun e => match e with | .typeError _ => tx "TypeError" | e => ((find e).map (·.2.2.2.2.1)).getD []
+    str := fun e => match e with | .typeError t => t | .raised _ t => t | e => ((find e).map (·.2.2.2.1)).getD [], cls := fun e => match e with | .typeError _ => tx "TypeError" | .raised c _ => c | e => ((find e).map (·.2.2.2.2.1)).getD []
     arg1 := fun e => (find e).bind (·.2.2.2.2.2), split := fun t => (split.lookup t).getD [], toInt := fun t => ints.lookup t, toFloat := fun t => floats.lookup t }
 def jobj' (j : Json) : J Obj := do
   let a ← (← jl (← field j "sortarg")).mapM fun p => do
@@ -78,9 +78,10 @@ def jobj' (j : Json) : J Obj := do
 def jarg (j : Json) : J Arg := do match ← jl j with
   | [k, v] => match k with | "f" => return .file (← jt v) | "p" => return .profile (← v.getNat?) | "o" => return .other (← v.getNat?) | _ => return .none
   | _ => throw "arg"
-def jitem (j : Json) : J Item := do match ← jl j with
-  | [_, o, n] => return .stats (← jobj' o) (← n.getNat?)
-  | _ => return .arg (← jarg j)
+def jitem (j : Json) : J (Option Item) := do match ← jl j with
+  | [_] => return none
+  | [_, o, n] => return some <| .stats (← jobj' o) (← n.getNat?)
+  | _ => return some (.arg (← jarg j))
 def pfull (o : Obj) : Json := .arr #[toJson o.sampled, pobj o]
 def plog (w : LogW) : Json := .arr w.log.reverse.toArray
 
@@ -94,10 +95,13 @@ def runLoad (fn : String) (j : Json) : J Json := do
     let r := b (s, w)
     return .arr #[pres (fun | none => .null | some n => toJson n) r.1, pt r.2.1.prompt, (match r.2.1.stats with | none => .null | some o => pfull o), plog r.2.2]
   let v ← match fn with
-    | "load" => do let r := loadStats W (← getBool j "sampled") (← jarg (← g "arg")) w; pure (.arr #[pres (fun r => .arr #[toJson r.1, praw r.2.1, .arr (r.2.2.map pt).toArray]) r.1, plog r.2])
+    | "load" => do 
+      let o ← jobj' (← g "o")
+      let r := loadStats W (o.sampled, o.stats.map fun p => .entry p.1 p.2, o.files) (← jarg (← g "arg")) w
+      pure (.arr #[pres unit r.1, toJson r.2.1.1, praw r.2.1.2.1, .arr (r.2.1.2.2.map pt).toArray, plog r.2.2])
     | "new" => do
       let s ← jopt (fun j => do return ((← (← j.getArrVal? 0).getNat?), ← (← j.getArrVal? 1).getBool?)) (← g "stream")
-      let items ← (← jl (← g "items")).mapM jitem
+      let items := (← (← jl (← g "items")).mapM jitem).filterMap id
       let r := if ← getBool j "sampled" then newSampled W items s w else newStats W false items s w
       pure (.arr #[pres (fun r => .arr #[pfull r.1, toJson r.2]) r.1, plog r.2])
     | "add" => do let r := addItems W (← jobj' (← g "o")) (← (← jl (← g "items")).mapM jitem) w; pure (.arr #[pres unit r.1, pfull r.2.1, plog r.2.2])
