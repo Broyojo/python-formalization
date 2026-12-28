@@ -114,8 +114,25 @@ def pool(e, workers, prefix):
         return p._max_workers, p._thread_name_prefix
 
 
-Popen = subprocess.Popen
+class Flag:
+    def __init__(self, x):
+        self.is_set = self.is_done = lambda: x
+
+
+class Worker(threading.Thread):
+    pass
+
+
+def some_thread(rng):
+    init, started, done, daemon = rng.random() < .9, *(rng.random() < .5 for _ in range(3))
+    cls, ident, name = rng.choice([threading.Thread, Worker]), rng.choice([None, 0, 1, 140000000000001]), word(rng, "T-1 %s()", 6)
+    t = object.__new__(cls)
+    t.__dict__.update(_initialized=init, _started=Flag(started), _os_thread_handle=Flag(done), _daemonic=daemon, _ident=ident, _name=name)
+    return (Obj("Thread", {"__class__": Obj("type", {"__name__": cls.__name__}), "_initialized": init, "_started": Obj("Event", {"flag": started}), "_os_thread_handle": Obj("handle", {"done": done}), "_daemonic": daemon, "_ident": ident, "_name": name}, t),)
+
+
 FNS = {
+    "Thread.__repr__": (some_thread, lambda t: repr(t.real)),
     "_translate_newlines": (decode_args, lambda e, *a: subprocess._translate_newlines(*a)),
     "Popen._translate_newlines": (decode_args, lambda e, *a: popen()._translate_newlines(*a)),
     "_optim_args_from_interpreter_flags": (lambda rng: (env(opt=rng.choice([0, 0, 1, 2, 3, -1, rng.randrange(300)])),), optim),
@@ -193,7 +210,21 @@ def charsets(rng):
     return Obj("Charset", {"input_charset": a}, named(a)), b
 
 
+def header_groups(rng):
+    l = [group(rng) for _ in range(rng.choice([0, 1, 2, 4]))]
+    return rng.choice([None, None, None, (), tuple(address(rng) for _ in range(2))]), tuple(l)
+
+
+def addresses(kept, groups):
+    h, known = object.__new__(headerregistry.AddressHeader), {id(a.real): a for g in groups for a in g.fields["addresses"]}
+    h._addresses, h._groups = kept, tuple(g.real for g in groups)
+    r = h.addresses
+    assert h.addresses is r
+    return r if r is kept else tuple(known[id(a)] for a in r)
+
+
 MAIL = {
+    "AddressHeader.addresses": (header_groups, addresses),
     "Address.addr_spec": (lambda rng: (address(rng),), lambda a: a.real.addr_spec),
     "Address.__str__": (lambda rng: (address(rng),), lambda a: str(a.real)),
     "Address.__eq__": (pair(address), lambda a, b: headerregistry.Address.__eq__(a.real, real(b))),

@@ -7,6 +7,7 @@ import PyLean.CoreLibs.ValMod.Small
 import PyLean.CoreLibs.ValMod.Mail
 import PyLean.CoreLibs.ValMod.Web2
 import PyLean.CoreLibs.ValMod.HttpList
+import PyLean.CoreLibs.ValMod.More
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -195,6 +196,11 @@ def webRun : FnsS := fun c fn a => match fn, a with
   | "RobotFileParser.request_rate", [f, u] => some (rpRequestRate (Web.Wfd 1000) (f, u))
   | "Cookie.__str__", [c] => some (cookieStr Web.Wck c)
   | "parse_http_list", [t] => some (rqHttpList Web.Whl 1000 t)
+  | "Thread.__repr__", [t] => some (threadRepr More.Wth t)
+  | "AddressHeader.addresses", [a, g] => some fun s => EmailRest.getAddresses More.Wad 1000 (.name "self") { s with attrs := [("_addresses", a), ("_groups", g)] }
+  | "Request._parse", [.str u, .str full, .str rp] => some (do
+      let _ ← fun s => NetMod.rqParse (More.Wpa fun _ => rp) (.name "self") { s with attrs := [("_full_url", .str u), ("full_url", .str full)] }
+      return .tup [← attrI "type" (.name "self"), ← attrI "host" (.name "self"), ← attrI "selector" (.name "self")])
   | "Entry.applies_to", [e, u] => some (entryAppliesTo Web.Wen 1000 (e, u))
   | _, _ => none
 def runs : List Fns := [hostRun, dateRun, markRun]

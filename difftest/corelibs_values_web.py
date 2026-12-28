@@ -97,7 +97,21 @@ def real_cookie(c):
     return r
 
 
+def full(rng):
+    u = rng.choice(["http:", "HTTP:", "file:", "a.b+c:", "\u0130:", ":", "", "a/b:", "mailto:"]) + rng.choice(["//", "//", "/", ""]) + rng.choice(["h", "", "u%40x", "h%zz", "%C3%A9", "%ff", "\u00e9%41", "a:80"]) + rng.choice(["", "/", "/p%20", "?q", "#f", "/a//b:c", "\n/x"])
+    u, whole = mutate(rng, u, "/:?#%4a", .2), word(rng, "ab'#", 3)
+    return u, whole, repr(whole)
+
+
+def parse(u, whole, _):
+    r = object.__new__(type("Request", (), {"full_url": whole, "_parse": urllib.request.Request._parse}))
+    r._full_url = u
+    r._parse()
+    return r.type, r.host, r.selector
+
+
 FNS = {
+    "Request._parse": (full, parse),
     "RobotFileParser._find_entry": (group_file, find),
     "RobotFileParser.crawl_delay": (group_file, lambda f, u: f.real.crawl_delay(u)),
     "RobotFileParser.request_rate": (group_file, lambda f, u: f.real.request_rate(u)),
