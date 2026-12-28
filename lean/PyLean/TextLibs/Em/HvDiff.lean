@@ -1,6 +1,7 @@
 import PyLean.TextLibs.EmailDiff
 import PyLean.TextLibs.Em.HvMsg
 import PyLean.TextLibs.Em.HvAddr
+import PyLean.TextLibs.Em.HvQuo
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -22,6 +23,17 @@ def aexcJ : AExc → Json
   | .type m => Json.arr #[toJson "TypeError", strJ m]
   | .parser e => excJ e
   | .defect d => defectJ d
+/-- `["val" | "ws" | "ewws", text]` or a list `["L", kids]` -/
+def swTree : Nat → Json → Except String Tok
+  | 0, _ => throw "deep"
+  | n + 1, j => do
+    let a := ← j.getArr?
+    let x := a.getD 1 .null
+    match ← (a.getD 0 .null).getStr? with
+    | "val" => return .term .val (← natsJ x) "t" []
+    | "ws" => return .term .ws (← natsJ x) "t" []
+    | "ewws" => return .term .ewws (← natsJ x) "t" []
+    | _ => return .node .plain "token-list" (← (← x.getArr?).toList.mapM (swTree n)) [] []
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
@@ -33,6 +45,10 @@ def runHv (fn : String) (j : Json) : Except String Json := do
     match addrInit cfg n (← optS (a.getD 0 .null)) (← optS (a.getD 1 .null)) (← optS (a.getD 2 .null)) (← optS (a.getD 3 .null)) with
     | .ok (x, y, z) => return Json.mkObj [("ok", Json.arr #[optJ x, optJ y, optJ z])]
     | .error e => return Json.mkObj [("ok", Json.arr #[aexcJ e])]
+  | "emh.sw" => match swFws (← swTree 50 (← field j "tree")) with
+    | .ok (.is b) => return Json.mkObj [("ok", toJson b)]
+    | .ok (.empty t) => return Json.mkObj [("ok", Json.arr #[toJson "self", strJ t.str])]
+    | .error e => return Json.mkObj [("ok", excJ e)]
   | "emh.vp" => match addrValueParser cfg n v with
     | .ok t => return Json.mkObj [("ok", tokJ t)]
     | .error e => return Json.mkObj [("ok", Json.arr #[excJ e])]

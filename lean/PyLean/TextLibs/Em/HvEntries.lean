@@ -3,6 +3,7 @@ import PyLean.TextLibs.Em.HvMsg
 import PyLean.TextLibs.Em.Parts
 import PyLean.TextLibs.Em.Heads
 import PyLean.TextLibs.Em.HvAddr
+import PyLean.TextLibs.Em.HvQuo
 import PyLean.TextLibs.Em.DocExt
 
 /-! Registry entries for the parsers of single header values, the header classes that call them, the parts of a message and the header lines -/
@@ -111,7 +112,17 @@ def emHvEntries : List Entry := [
     statement := "_extend_docstrings(cls) for actual docstrings: only those that begin with + change. That of the class is made of the docstring of its first base without its last line, a line end, and its own lines after the first. That of an attribute is made in the same way from the first class, in the order of the bases and of their mros, that has the name with a docstring that is not empty. A class on the way that does not have the name is an AttributeError, even if a later one has it; if no class has a docstring, the text with the + stays. A text with + without a second line is an IndexError; a first base without a docstring is an AttributeError. The class comes first, then the attributes in the order of its dict; what was done before an error stays. The outcome exists for every class and is the only one."
     source := "Lib/email/_policybase.py:103-118", status := .proven
     prop := ``Em.Dx.ExtendLawHere, thm := some ``Em.Dx.extendLawHere
-    notes := "The specification has relations for the joined text, for one attribute and for the row of attributes, and extend_only shows that they fix the result. Limits: docstrings are texts or None, each attribute with a + is an object of its own whose __doc__ can be set, and bases have the usual mro(). Wrong functions refuted in Lean: dx_wrong1 to 5 (a class without the name passed over; only the first class asked; the docstring of the base cut at its first line end; the + removed without a docstring; no error for one line). Compared with CPython 3.15.2 by difftest/textlibs_email_parts.py." }
+    notes := "The specification has relations for the joined text, for one attribute and for the row of attributes, and extend_only shows that they fix the result. Limits: docstrings are texts or None, each attribute with a + is an object of its own whose __doc__ can be set, and bases have the usual mro(). Wrong functions refuted in Lean: dx_wrong1 to 5 (a class without the name passed over; only the first class asked; the docstring of the base cut at its first line end; the + removed without a docstring; no error for one line). Compared with CPython 3.15.2 by difftest/textlibs_email_parts.py." },
+  { id := "textlibs-email-bare-quoted-string-law", pyFile := "Lib/email/_header_value_parser.py", pyFns := ["get_bare_quoted_string"]
+    statement := "get_bare_quoted_string(v) for every text v. Without a quote mark at the start it is a HeaderParseError with v. Else the text behind it is read up to the next quote mark that no backslash quotes, or to the end: white space from a blank or tab on, an encoded word where =? stands and get_encoded_word takes it, else what get_qcontent gives. These pieces are the elements; white space between two encoded words becomes an EWWhiteSpaceTerminal, whose text is empty. There is one defect for each encoded word, and, if the closing quote mark is missing, one more at the end; the rest is what stands behind the quote mark. An exception of get_encoded_word that is no HeaderParseError leaves the function."
+    source := "Lib/email/_header_value_parser.py:1244-1284", status := .proven
+    prop := ``Email.BareLawHere, thm := some ``Email.bareLawHere
+    notes := "The specification is an inductive relation between the text and its pieces (Quo) and a function that puts the pieces together (glue, pcDefs), not the loop with its look at the last two elements. That each text has such a reading is part of the law, but for texts that need more than the bound of the model, which only the difftest excludes. get_encoded_word has its own entry; what encoded words decode to is a parameter. Limit: v is a text. Wrong functions refuted in Lean: bq_wrong1 to 5 (no defect for a missing quote mark at the end; the one at the start not asked for; white space at the start dropped; no defect for an encoded word; the text of white space between encoded words kept). Compared with CPython 3.15.2 by difftest/textlibs_email_hv.py." },
+  { id := "textlibs-email-tokenlist-startswith-fws-law", pyFile := "Lib/email/_header_value_parser.py", pyFns := ["TokenList.startswith_fws"]
+    statement := "startswith_fws() of a token list follows the first element, its first element and so on down to a terminal: a ValueTerminal gives False whatever its text is; a white-space terminal says whether its text begins with a blank or tab, and gives itself, an empty text, if the text is empty. An empty list, on whatever level it stands, is an IndexError. Every tree leads to exactly one of these."
+    source := "Lib/email/_header_value_parser.py:157-158, 957-958, 967-968", status := .proven
+    prop := ``Email.SwLawHere, thm := some ``Email.swLawHere
+    notes := "Wrong functions refuted in Lean: sw_wrong1 to 4 (always IndexError; False for an empty list; the text of a ValueTerminal asked; an empty first list passed over). Compared with CPython 3.15.2 by difftest/textlibs_email_hv.py." }
 ]
 
 end PyLean.TextLibs

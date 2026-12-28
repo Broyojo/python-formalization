@@ -7,7 +7,7 @@ Lib/email/_header_value_parser.py	142	143	TokenList.__str__	__str__(self)	modell
 Lib/email/_header_value_parser.py	145	147	TokenList.__repr__	__repr__(self)	modelled	textlibs-email-repr	
 Lib/email/_header_value_parser.py	150	151	TokenList.value	value(self)	modelled	textlibs-email-unstructured	
 Lib/email/_header_value_parser.py	154	155	TokenList.all_defects	all_defects(self)	modelled	textlibs-email-all-defects	
-Lib/email/_header_value_parser.py	157	158	TokenList.startswith_fws	startswith_fws(self)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always raises IndexError; needed: self[0].startswith_fws() for every non-empty list, down to the first terminal, and IndexError only for an empty one (textlibs-email-terminal-startswith-fws covers terminals only); entries were textlibs-email-fold-empty-comment
+Lib/email/_header_value_parser.py	157	158	TokenList.startswith_fws	startswith_fws(self)	todo		awaiting re-review: textlibs-email-fold-empty-comment,textlibs-email-tokenlist-startswith-fws-law
 Lib/email/_header_value_parser.py	163	167	TokenList.comments	comments(self)	modelled	textlibs-email-comments	
 Lib/email/_header_value_parser.py	169	175	TokenList.contains_token_type	contains_token_type(self, *token_types)	modelled	textlibs-email-contains-token-type	
 Lib/email/_header_value_parser.py	177	178	TokenList.fold	fold(self, *, policy)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always returns one fixed text that has a bare LF, an empty encoded word and a line break with no space after it; needed: fold(policy) is _refold_parse_tree of this list, with the text for actual token lists; entries were textlibs-email-fold-bare-lf,textlibs-email-fold-empty-ew,textlibs-email-fold-missing-fws
@@ -97,7 +97,7 @@ Lib/email/_header_value_parser.py	1129	1194	get_unstructured	get_unstructured(va
 Lib/email/_header_value_parser.py	1196	1211	get_qp_ctext	get_qp_ctext(value)	modelled	textlibs-email-quoting-round-trip,textlibs-email-comment-spec	
 Lib/email/_header_value_parser.py	1213	1226	get_qcontent	get_qcontent(value)	todo		awaiting re-review: textlibs-email-quoting-round-trip,textlibs-email-qcontent-law
 Lib/email/_header_value_parser.py	1228	1242	get_atext	get_atext(value)	modelled	textlibs-email-atom,textlibs-email-dot-atom-text,textlibs-email-run-atext	
-Lib/email/_header_value_parser.py	1244	1284	get_bare_quoted_string	get_bare_quoted_string(value)	todo		withdrawn: well-formed input only: no HeaderParseError without the first '"', no 'end of header inside quoted string' defect, no encoded word inside quotes; entries were textlibs-email-quoted-string-reparse,textlibs-email-quoting-round-trip
+Lib/email/_header_value_parser.py	1244	1284	get_bare_quoted_string	get_bare_quoted_string(value)	todo		awaiting re-review: textlibs-email-quoted-string-reparse,textlibs-email-quoting-round-trip,textlibs-email-bare-quoted-string-law
 Lib/email/_header_value_parser.py	1286	1309	get_comment	get_comment(value)	modelled	textlibs-email-comment-spec,textlibs-email-nested-comment-recursion,textlibs-email-quoting-round-trip	
 Lib/email/_header_value_parser.py	1311	1322	get_cfws	get_cfws(value)	modelled	textlibs-email-atom,textlibs-email-attribute,textlibs-email-cfws,textlibs-email-extended-attribute,textlibs-email-token	
 Lib/email/_header_value_parser.py	1324	1340	get_quoted_string	get_quoted_string(value)	modelled	textlibs-email-word,textlibs-email-value,textlibs-email-quoted-string-reparse	

@@ -1,9 +1,9 @@
-"""Differential test: get_qcontent, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
+"""Differential test: get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, MessageIDHeader and ReferencesHeader,
-and Address() and AddressHeader.value_parser.
+Address(), AddressHeader.value_parser and TokenList.startswith_fws.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
-with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean and Em/HvAddr.lean.
+with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean and Em/HvQuo.lean.
 
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
@@ -23,6 +23,8 @@ NUM = ["1", "0", "10", "01", "007", "²", "٣", "1²", "x", "-1", "", "", "12a",
 MSG = ["<", ">", "@", "a", "b.c", "[1.2]", "[", "]", "(c)", " ", ",", "a@b", "<a@b>", "<a.b@[x]>", '"q"', "a .b", "=?utf-8?q?b?=", "<a@b", "<a>", "x"]
 CTE = ["7bit", "base64", "Quoted-Printable", ";", " ", "(c)", "x y", "a;b", "=", "é", "\x00", ",", '"q"', "="]
 
+QUO = ["a", " ", "  ", "\t \x0b", "=?utf-8?q?b?=", "=?utf-8?q?b?=", "=?utf-8?b?YQ==?=", "=?u", "=?x?q?a?=", '\\"', "=?utf-8?q?c d?=", "\\"]
+
 
 def cf(r):
     return r.choice(CF) if r.random() < 0.3 else ""
@@ -38,6 +40,8 @@ def text(r, fn):
         return T.email_text(r, r.choice([3, 6, 10]))
     if fn in ("get_qcontent", "get_dtext", "get_no_fold_literal"):
         return ("[" if fn == "get_no_fold_literal" and r.random() < 0.9 else "") + "".join(r.choice(LEX if r.random() < 0.6 else LEX[:2]) for _ in range(r.randint(0, 9))) + r.choice(["", "", "]"])
+    if fn == "get_bare_quoted_string":
+        return ('"' if r.random() < 0.95 else "") + "".join(r.choice(QUO if r.random() < 0.7 else LEX) for _ in range(r.randint(0, 7))) + r.choice(['"', '"', '" x', ""])
     if fn == "get_section":
         return ("*" if r.random() < 0.9 else "") + "".join(number(r) for _ in range(r.randint(1, 2))) + r.choice(["", "=x", "*=x", " "])
     if fn in ("parse_mime_version", "emh.mv"):
@@ -51,7 +55,7 @@ def text(r, fn):
     return "".join(r.choice(MSG) for _ in range(r.randint(0, 6)))
 
 
-LEXERS = ["get_qcontent", "get_dtext", "get_no_fold_literal", "get_section", "parse_mime_version", "get_msg_id", "parse_message_id", "parse_message_ids"]
+LEXERS = ["get_qcontent", "get_bare_quoted_string", "get_bare_quoted_string", "get_dtext", "get_no_fold_literal", "get_section", "parse_mime_version", "get_msg_id", "parse_message_id", "parse_message_ids"]
 CLS = {"emh.mv": headerregistry.MIMEVersionHeader, "emh.un": headerregistry.UnstructuredHeader, "emh.cte": headerregistry.ContentTransferEncodingHeader,
        "emh.mid": headerregistry.MessageIDHeader, "emh.ref": headerregistry.ReferencesHeader}
 
@@ -84,7 +88,28 @@ def address(args):
         return {"ok": [T.email_exc_j(e)]}
 
 
+def tree(r, depth):
+    if depth and r.random() < 0.6:
+        kids = [tree(r, depth - 1) for _ in range(r.choice([0, 1, 1, 2, 3]))]
+        return ["L", [k[0] for k in kids]], T.HVP.TokenList([k[1] for k in kids])
+    c, cls = r.choice([("val", T.HVP.ValueTerminal), ("ws", T.HVP.WhiteSpaceTerminal), ("ws", T.HVP.WhiteSpaceTerminal), ("ewws", T.HVP.EWWhiteSpaceTerminal)])
+    t = r.choice(["", " ", "\t a", "a ", "\n", "x"])
+    return [c, T.cps(t)], cls(t, "t")
+
+
+def starts(r):
+    j, x = tree(r, r.randint(0, 4))
+    try:
+        got = x.startswith_fws()
+        out = got if isinstance(got, bool) else ["self", T.cps(str(got))]
+    except IndexError as e:
+        out = T.email_exc_j(e)
+    return {"mod": "textlibs", "fn": "emh.sw", "v": [], "maxd": 4300, "d0": [], "dec": [], "tree": j, "_py": {"ok": out}}
+
+
 def step(r):
+    if r.random() < 0.06:
+        return starts(r)
     fn = r.choice(LEXERS + list(CLS) * 2 + ["emh.addr", "emh.addr", "emh.addr", "emh.vp", "emh.vp"])
     args = None
     if fn == "emh.addr":
