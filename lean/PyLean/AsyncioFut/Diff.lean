@@ -11,6 +11,7 @@ import PyLean.AsyncioFut.TaskG8Diff
 import PyLean.AsyncioFut.FutValDiff
 import PyLean.AsyncioFut.CValDiff
 import PyLean.AsyncioFut.CRegDiff
+import PyLean.AsyncioFut.CAllDiff
 
 /-!
 Differential-testing handler for `"mod": "asynciofut"`. A case gives the program (`ops`), the
@@ -235,6 +236,7 @@ def handler : Handler := fun fn j =>
   | "cfutval" => some (CVal.Diff.cfutvalCase j)
   | "ctask" => some (CTask.Diff.ctaskCase j)
   | "creg" => some (CReg.Diff.cregCase j)
+  | "call" => some (CAll.Diff.callCase j)
   | _ => none
 
 end PyLean.AsyncioFut
