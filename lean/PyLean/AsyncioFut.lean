@@ -28,6 +28,7 @@ import PyLean.AsyncioFut.CTaskAll
 import PyLean.AsyncioFut.CAll
 import PyLean.AsyncioFut.CEnd
 import PyLean.AsyncioFut.CInit
+import PyLean.AsyncioFut.CThrow
 
 /-!
 asyncio's `Future` and `Task`, both twins (`Modules/_asynciomodule.c`, `Lib/asyncio/futures.py`,
@@ -737,7 +738,19 @@ def entries : List Entry := [
     statement := "Six wrong functions do not have the law of asynciofut-cinit: the imports before the types; the class WeakSet in the place of a new one; a missing attribute passed over; what was set dropped after an exception; asyncio not imported first; Future not put into the module."
     source := "Modules/_asynciomodule.c:4279-4415"
     status := .proven, prop := ``CInit.InitWrong, thm := some ``CInit.initWrong_proven
-    notes := "Lean: AsyncioFut/CInit.lean." }
+    notes := "Lean: AsyncioFut/CInit.lean." },
+  { id := "asynciofut-citer-throw", pyFile := "Modules/_asynciomodule.c"
+    pyFns := ["FutureIter_throw"]
+    statement := "it.throw(type[, value[, traceback]]) for the iterator of a C future, for any number of arguments, any arguments and any code that is called. It never returns a value. No argument or more than three: TypeError with the number. Two or three: the DeprecationWarning first, whose exception (from a filter) ends it. Then a third argument that is neither None nor a traceback, a first one that is neither an exception class nor an exception, and a value other than None beside an exception are TypeErrors with their texts, looked at in this order of traceback and first argument, and the iterator keeps its future. Else the exception is made first: an exception is itself, with its own traceback if none is given; for a class, the value if it is an exception for which __subclasscheck__ says yes, else what the class gives for the value. What is raised on the way takes the place of the wanted exception and is tried in the same way with its own class and its own traceback, or else the one before; after 32 such exceptions there is a RecursionError. Then the iterator lets its future go; then a class that gave an exception not exactly of this class is called again, with that one, and what it gives or raises goes out; then the traceback, if there is one, is put on the exception. No other function has this law."
+    source := "Modules/_asynciomodule.c:1907-1982; Python/errors.c:32-99, :389, :398-499"
+    status := .proven, prop := ``CThrow.Throw, thm := some ``CThrow.throw_proven
+    notes := "The questions outside are any functions of the world, which can raise and can use the iterator again: the warning, PyObject_IsSubclass, the call of the class (with the TypeError if it gives no exception), reading and putting a traceback, the end of the future. Not in the model: __context__ of the exceptions, a MemoryError, keyword arguments (a TypeError before this function), and the fatal error that a failing RecursionError would give. Tested against CPython 3.15.2 (difftest/asyncio_throw_diff.py --cases 20000, seeds 1 to 4): none to five arguments, classes whose __subclasscheck__ and __new__ raise, say yes or no, or give an int or an exception of another class, chains around the limit of 32, warnings as errors; compared are the calls in their order with the end of the future among them, and the exception with its identity, class, arguments and traceback. A raise statement asks __subclasscheck__ too (Python/errors.c:168), so the classes of the test do not note the questions that its own raise statements make. Lean: AsyncioFut/CThrow.lean." },
+  { id := "asynciofut-citer-throw-wrong", pyFile := "Modules/_asynciomodule.c"
+    pyFns := ["FutureIter_throw"]
+    statement := "Eleven wrong functions do not have the law of asynciofut-citer-throw: the future is let go before the exception is made; after a TypeError too; never; a warning for one argument; an exception loses its traceback; the value beside an exception is not looked at; a value that is an exception of the class is an argument for a new one; the first argument is looked at before the traceback; an exception on the way does not get the traceback of the arguments; an exception of another class goes out as it is; no RecursionError at the limit."
+    source := "Modules/_asynciomodule.c:1907-1982"
+    status := .proven, prop := ``CThrow.ThrowWrong, thm := some ``CThrow.throwWrong_proven
+    notes := "Lean: AsyncioFut/CThrow.lean." }
 ]
 
 end PyLean.AsyncioFut

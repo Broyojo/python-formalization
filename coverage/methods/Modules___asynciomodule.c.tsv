@@ -54,7 +54,7 @@ Modules/_asynciomodule.c	1825	1850	FutureIter_am_send_lock_held	FutureIter_am_se
 Modules/_asynciomodule.c	1853	1877	FutureIter_am_send	FutureIter_am_send(PyObject *op, PyObject *Py_UNUSED(arg), PyObject **result)	modelled	asynciofut-cval-iter	
 Modules/_asynciomodule.c	1881	1896	FutureIter_iternext	FutureIter_iternext(PyObject *it)	modelled	asynciofut-cval-iter	
 Modules/_asynciomodule.c	1899	1905	FutureIter_send	FutureIter_send(PyObject *self, PyObject *unused)	modelled	asynciofut-cval-iter	
-Modules/_asynciomodule.c	1908	1982	FutureIter_throw	FutureIter_throw(PyObject *op, PyObject *const *args, Py_ssize_t nargs)	todo		changed-in-3.15:
+Modules/_asynciomodule.c	1908	1982	FutureIter_throw	FutureIter_throw(PyObject *op, PyObject *const *args, Py_ssize_t nargs)	todo		awaiting re-review: asynciofut-citer-throw,asynciofut-citer-throw-wrong
 Modules/_asynciomodule.c	1985	1992	FutureIter_close	FutureIter_close(PyObject *self, PyObject *arg)	modelled	asynciofut-cval-iter	
 Modules/_asynciomodule.c	1995	2000	FutureIter_clear	FutureIter_clear(PyObject *op)	excluded		no-behaviour: tp_clear dropping one reference (policy: no finalization model)
 Modules/_asynciomodule.c	2003	2009	FutureIter_traverse	FutureIter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC slot; nothing Python-visible
