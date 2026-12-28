@@ -92,7 +92,7 @@ def finish (st : Nat) (r : Bool × Raw × List Txt) (w : ω) : R Obj × ω :=
   match entries' r.2.1 with
   | (s, none) => (.ok (topLevelStats { sampled := r.1, stats := s, files := r.2.2 }), w)
   | (_, some e) =>
-    match wrs (W.write st) (piece [tx "Invalid timing data " ++ (match r.2.2.getLast? with | some t => t | none => [])]) ({}, w) with
+    match wrs (W.write st) (piece [tx "Invalid timing data " ++ r.2.2.getLast?.getD []]) ({}, w) with
     | (.ok _, w) => (.error e, w.2)
     | (.error e, w) => (.error e, w.2)
 /-- `init`, :117-134 -/
@@ -121,9 +121,11 @@ def addLoop' : Obj → List Item → ω → R Unit × (Obj × ω)
 def addItems (o : Obj) (l : List Item) (w : ω) : R Unit × (Obj × ω) := addLoop' W o l.reverse w
 /-- `dump_stats`, :199-202 -/
 def dumpStats (o : Obj) (t : Txt) (w : ω) : R Unit × ω := withFile W t true (fun f => W.dump f o.stats) w
+/-- `stream or sys.stdout` -/
+def streamOf (s : Option (Nat × Bool)) : Nat := match s with | some (s, true) => s | _ => 0
 /-- `Stats(*args, stream=...)`, :107-115: the object and its stream; `stream` is given with its truth. -/
 def newStats (sampled : Bool) (args : List Item) (stream : Option (Nat × Bool)) (w : ω) : R (Obj × Nat) × ω :=
-  let st := match stream with | some (s, true) => s | _ => 0
+  let st := streamOf stream
   let (a, l) := match args with | [] => (Arg.none, []) | a :: l => (a.asArg, l)
   match init W sampled st a w with
   | (.error e, w) => (.error e, w)
