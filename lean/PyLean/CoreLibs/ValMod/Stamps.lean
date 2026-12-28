@@ -112,7 +112,7 @@ def tzT (n : String) (a : List V) : Option (M U V V) := match n, a with
   | "_.group(_)", [.mat _ _ _ [a, b, c], .int 2] => some (pure b)
   | "_.group(_)", [.mat _ _ _ [a, b, c], .int 3] => some (pure c)
   | "int(_)", [.int n] => some (pure (.int n))
-  | "int(_)", [.str t] => some (match HttpMod.intOfStr t with | some n => pure (.int n) | none => raise (.exc "ValueError" [.none, .none]))
+  | "int(_)", [.str t] => some (match HttpMod.intOfStr t with | some n => pure (.int n) | none => raise (intErr t))
   | _, _ => none
 table tzT
 def zones : List T := [cs "GMT", cs "UTC", cs "UT", cs "Z"]

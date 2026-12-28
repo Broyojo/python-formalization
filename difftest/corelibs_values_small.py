@@ -40,7 +40,7 @@ def decode_args(rng):
     try:
         dec = data.decode(enc, err)
     except UnicodeError as e:
-        dec = (type(e).__name__, str(e))
+        dec = (type(e).__name__, e.args)
     return env(dec=dec), data, enc, err
 
 

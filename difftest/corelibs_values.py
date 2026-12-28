@@ -16,7 +16,7 @@ import corelibs_values_cookiejar
 import corelibs_values_email
 import corelibs_values_small
 import corelibs_values_web
-from common import agree, run_lean
+from common import run_lean
 from valueslib import Float, Obj, enc
 
 AREAS = {"cookiejar": corelibs_values_cookiejar.FNS, "email": corelibs_values_email.FNS | corelibs_values_small.MAIL, "small": corelibs_values_small.FNS, "web": corelibs_values_web.FNS}
@@ -52,6 +52,17 @@ def oracles(a):
     return {"nf": [[k, v] for k, v in nf.items()], "ip": [[[ord(c) for c in k], v] for k, v in ip.items()]}
 
 
+def agrees(py, lean):
+    """Equal values, or exceptions of one type with equal arguments. The project's model of urllib.parse writes `~` where a message starts with the repr of a host ("'x' does not appear to be an IPv4 or IPv6 address"): there the repr is not compared, and the case is counted as `open text`."""
+    if py == lean:
+        return "value" if "ok" in py else "exc"
+    if "exc" in py and py["exc"] == lean.get("exc") == "ValueError" and len(py["args"]) == len(lean["args"]) == 1:
+        a, b = py["args"][0].get("s", []), lean["args"][0].get("s", [])
+        if b[:1] == [126] and a[:1] in ([39], [34]) and "".join(map(chr, b[1:])) == "does not appear to be an IPv4 or IPv6 address" and "".join(map(chr, a)).endswith(" does not appear to be an IPv4 or IPv6 address"):
+            return "open text"
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=20000)
@@ -71,13 +82,14 @@ def main():
             try:
                 reals.append({"ok": enc(call(*a))})
             except Exception as x:
-                reals.append({"exc": type(x).__name__, "msg": str(x)})
+                reals.append({"exc": type(x).__name__, "args": [enc(v) for v in x.args]})
         good = 0
         kinds = {}
         for c, py, lean in zip(cases, reals, run_lean(cases)):
-            kind = "exc" if "exc" in py else "None" if py["ok"] is None else "value"
+            how = agrees(py, lean)
+            kind = how if how == "open text" else "exc" if "exc" in py else "None" if py["ok"] is None else "value"
             kinds[kind] = kinds.get(kind, 0) + 1
-            if "harness_error" not in lean and agree(py, lean):
+            if how:
                 good += 1
             else:
                 bad += 1

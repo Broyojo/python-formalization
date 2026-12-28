@@ -101,8 +101,12 @@ def subEsc (f : V → M U V V) : T → M U V T
     | [a] => do let y ← subEsc f [a]; pure (c :: y)
     | [] => pure [c]
 def excOf (e : PyExc) : V := .exc e.className [.str (cs e.message)]
+/-- The UnicodeEncodeError of `t.encode("utf-8")`: its place is the first run of surrogates. -/
+def encErr (t : T) : V :=
+  let a := (t.takeWhile fun c => !UnicodeObj.isSurrogate c).length
+  .exc "UnicodeEncodeError" [.str (cs "utf-8"), .str t, .int a, .int (a + ((t.drop a).takeWhile UnicodeObj.isSurrogate).length : Nat), .str (cs "surrogates not allowed")]
 def pathT (n : String) (a : List V) : Option (M U V V) := match n, a with
-  | "urllib.parse.quote(_, _)", [.str t, .str safe] => some (match TextLibs.Url.quote (.str t) (.str safe) none none with | .ok r => pure (.str r) | .error e => raise (excOf e))
+  | "urllib.parse.quote(_, _)", [.str t, .str safe] => some (match TextLibs.Url.quote (.str t) (.str safe) none none with | .ok r => pure (.str r) | .error _ => raise (encErr t))
   | "ESCAPED_CHAR_RE.sub(_, _)", [.name "uppercase_escaped_char", .str t] => some (do let y ← subEsc (uppercaseEscapedChar Wm) t; pure (.str y))
   | _, _ => none
 table pathT
@@ -226,9 +230,8 @@ theorem quote_clean {t : T} (h : Clean t) : TextLibs.Url.quote (.str t) (.str pa
 theorem escapePath_v (s : U) {t : T} (h : Clean t) : escapePath Wp (.str t) s = (.ok (.str (escaped (utf8 t))), s) := by
   unfold escapePath
   run [quote_clean h, subEsc_eq, escaped_eq (utf8 t) (TextLibs.Url.bytesOf_lt .utf8 t h)]
-theorem escapePath_bad (s : U) {t : T} (h : ∃ c ∈ t, UnicodeObj.isSurrogate c = true) : ∃ e, escapePath Wp (.str t) s = (.error (excOf e), s) ∧ e.className = "UnicodeEncodeError" := by
+theorem escapePath_bad (s : U) {t : T} (h : ∃ c ∈ t, UnicodeObj.isSurrogate c = true) : escapePath Wp (.str t) s = (.error (encErr t), s) := by
   obtain ⟨e, he, hc⟩ := TextLibs.Url.quote_str_raises t (.str pathSafe) none none (by obtain ⟨c, h, _⟩ := h; intro e; subst e; cases h) h (.inl rfl)
-  refine ⟨e, ?_, hc⟩
   unfold escapePath
   run [he]
 
@@ -248,8 +251,8 @@ def fieldsV (r : Py TextLibs.Url.Res) : M U V V := match r with
 def portText : T := cs "80"
 section
 variable (nf : T → T) (ip : T → Option Bool)
-/-- `int(t)` for a text: a number, or a ValueError; its message is not modelled. -/
-def intV (t : T) : M U V V := match HttpMod.intOfStr t with | some n => pure (.int n) | none => raise (.exc "ValueError" [.str t])
+/-- `int(t)` for a text: a number, or a ValueError -/
+def intV (t : T) : M U V V := match HttpMod.intOfStr t with | some n => pure (.int n) | none => raise (intErr t)
 def reqT (n : String) (a : List V) : Option (M U V V) := match n, a with
   | "_.get_full_url()", [v] => some (attrV "full_url" v)
   | "_.get_header(_, _)", [.obj c l, .str n, .str d] => some (if n = cs "Host" then (do let h ← attrV "Host" (.obj c l); pure (if isNoneV h then .str d else h)) else unmodelled)

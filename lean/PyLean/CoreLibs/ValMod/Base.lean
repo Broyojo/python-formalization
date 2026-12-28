@@ -3,6 +3,7 @@ import PyLean.CoreLibs.NetMod.HostLaw
 import PyLean.CoreLibs.HttpMod.Base
 import PyLean.TextLibs.UrlSpecSplit
 import PyLean.TextLibs.UrlSpecQuote
+import PyLean.UnicodeObj.Repr
 
 /-!
 A world of actual values for the bodies of CoreLibs: `V` is None, a bool, an int, a float of integer value, a text (code points), bytes, a tuple, a list, a dict in its order, an object with its attributes, a match of `re` (the text, the span and the groups), an exception with its arguments, a name of a module and a function that a body makes.
@@ -39,6 +40,9 @@ abbrev R (U : Type) := Res U V V
 
 def unmodelled {α : Type} : M U V α := raise (.exc "unmodelled" [])
 def bad (c : String) (t : String) : V := .exc c [.str (cs t)]
+/-- The ValueError of `int(t)`: its message has the first 200 characters of `repr(t)`. A numeral of more than 4300 digits has another message, which is not modelled. -/
+def intErr (t : T) : V := .exc "ValueError" [.str (cs "invalid literal for int() with base 10: " ++ (UnicodeObj.unicodeRepr t).take 200)]
+@[vrun] theorem intErr_is (t : T) : intErr t = .exc "ValueError" [.str (cs "invalid literal for int() with base 10: " ++ (UnicodeObj.unicodeRepr t).take 200)] := rfl
 
 /-! ### Texts -/
 

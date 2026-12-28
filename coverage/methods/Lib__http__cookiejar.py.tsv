@@ -5,7 +5,7 @@ Lib/http/cookiejar.py	82	88	_timegm	_timegm(tt)	modelled	cookiejar-dates,values-
 Lib/http/cookiejar.py	95	112	time2isoz	time2isoz(t=None)	modelled	cookiejar-dates,values-cookiejar-dates	
 Lib/http/cookiejar.py	114	131	time2netscape	time2netscape(t=None)	modelled	cookiejar-dates,values-cookiejar-dates	
 Lib/http/cookiejar.py	137	149	offset_from_tz_string	offset_from_tz_string(tz)	modelled	cookiejar-dates,values-cookiejar-dates	
-Lib/http/cookiejar.py	151	205	_str2time	_str2time(day, mon, yr, hr, min, sec, tz)	todo		withdrawn: the only statement about it is the equation with dateSecs, whose yearOf has the year steps of the body (lines 185-194) copied, and no proven law about the year is in the proposition: a statement would have to say, for a year of two digits, that the year taken ends with them and is at most 50 years from the present one (yearOf_near has this, but is not in DateValues), and what happens with a year from 100 to 999, which can go far from the present one (500 gives 2400 in 2026)
+Lib/http/cookiejar.py	151	205	_str2time	_str2time(day, mon, yr, hr, min, sec, tz)	todo		awaiting re-review: values-cookiejar-dates
 Lib/http/cookiejar.py	233	287	http2time	http2time(text)	modelled	cookiejar-dates,values-cookiejar-dates	
 Lib/http/cookiejar.py	307	334	iso2time	iso2time(text)	modelled	cookiejar-dates,values-cookiejar-dates	
 Lib/http/cookiejar.py	340	343	unmatched	unmatched(match)	modelled	cookiejar-words,values-cookiejar-request	
@@ -49,7 +49,7 @@ Lib/http/cookiejar.py	991	1001	DefaultCookiePolicy.set_ok_verifiability	set_ok_v
 Lib/http/cookiejar.py	1003	1010	DefaultCookiePolicy.set_ok_name	set_ok_name(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1012	1021	DefaultCookiePolicy.set_ok_path	set_ok_path(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1023	1084	DefaultCookiePolicy.set_ok_domain	set_ok_domain(self, cookie, request)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual domain and host: suffixes, embedded dots, the match and the strict flags
-Lib/http/cookiejar.py	1086	1105	DefaultCookiePolicy.set_ok_port	set_ok_port(self, cookie, request)	todo		withdrawn: stated only for a cookie whose port is not None, which leaves out the most common cookie (port None, port_specified False, answer True) and is not said in the entry, so a function that answers False for it passes: a statement would have to say the answer for every cookie, with port not None required only if port_specified is true
+Lib/http/cookiejar.py	1086	1105	DefaultCookiePolicy.set_ok_port	set_ok_port(self, cookie, request)	todo		awaiting re-review: values-cookiejar-policy
 Lib/http/cookiejar.py	1107	1123	DefaultCookiePolicy.return_ok	return_ok(self, cookie, request)	modelled	cookiejar-policy	
 Lib/http/cookiejar.py	1125	1135	DefaultCookiePolicy.return_ok_version	return_ok_version(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1137	1147	DefaultCookiePolicy.return_ok_verifiability	return_ok_verifiability(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	

@@ -116,8 +116,11 @@ def groupsV (t : T) (p : Option Parts) (iso : Bool) : V := match p with
   | none => .none
   | some p => .mat t 0 t.length (if iso then [.str p.yr, .str p.mon, .str p.day, optV p.hr, optV p.min, optV p.sec, optV p.tz, .none] else [.str p.day, .str p.mon, .str p.yr, optV p.hr, optV p.min, optV p.sec, optV p.tz])
 def monthIdx (t : T) : Option Nat := (monthNames.map lower).idxOf? t
+/-- The ValueError of `list.index` -/
+def noMonth : V := bad "ValueError" "list.index(x): x not in list"
+@[vrun] theorem noMonth_is : noMonth = .exc "ValueError" [.str (cs "list.index(x): x not in list")] := rfl
 def parseT (n : String) (a : List V) : Option (M U V V) := match n, a with
-  | "MONTHS_LOWER.index(_)", [.str t] => some (match monthIdx t with | some i => pure (.int i) | none => raise (.exc "ValueError" [.none, .none]))
+  | "MONTHS_LOWER.index(_)", [.str t] => some (match monthIdx t with | some i => pure (.int i) | none => raise noMonth)
   | "time.time()", [] => some (pure (.name "now"))
   | "time.localtime(_)", [.name "now"] => some (pure (.tup [.int cy]))
   | "float(_)", [.str t] => some (match HttpMod.intOfStr t with | some n => pure (.flt n) | none => unmodelled)

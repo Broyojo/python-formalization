@@ -428,6 +428,11 @@ theorem loop_ports (w : T) (l : List T) : (loopR (portStep w) .inl (l.map .str) 
       · simpa [h1, h2] using ih
     · simp [h1]
 theorem truth_bool (b : Bool) : truthV (.bool b) = b := rfl
+/-- A cookie whose port is not specified: the port is not looked at, None too. -/
+theorem setOkPort_none (p : V) (c : Ck) (r : V) (n : Nat) (hs : c.portSpec = false) : Gives (dpSetOkPort (Wpol nf ip) n (p, c.v, r)) (.bool true) := gives_pure fun s => by
+  have e0 : attrI "port_specified" c.v = pure (.bool c.portSpec) := rfl
+  unfold dpSetOkPort
+  simp only [vrun, ↓e0]; run [hs, truthV]
 theorem setOkPort_v (p : V) (c : Ck) (r : Req) (u : Bool) (n : Nat) (t : T) (ht : c.port = some t) (hl : t.length + 1 < n) :
     ∃ b, Gives (dpSetOkPort (Wpol nf ip) n (p, c.v, reqV r u)) (.bool b) ∧
       (b = true ↔ (c.portSpec = true → ∃ l, t = TextLibs.Url.joinWith [44] l ∧ (∀ x ∈ l, 44 ∉ x) ∧ Reached (wantPort r) l)) := by

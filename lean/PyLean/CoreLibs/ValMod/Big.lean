@@ -58,6 +58,49 @@ theorem over_big {β γ : Type} (n : Nat) (o : V) (xs : List V) (A : List (Strin
   refine key _ (fun b s0 x s' h => ?_) (fun b s0 s' h => ?_) n xs hb hn b P [] rfl
   · rw [bind_run, h]
   · rw [bind_run, h]; rfl
+/-- The same with a property `I` of the items that are left, the values and the lists, which each round keeps and the next one may use -/
+theorem over_inv {β γ : Type} (n : Nat) (o : V) (xs : List V) (A : List (String × V)) (P : Cells) (ho : ((also iterT l "iter(_)" [o]).getD unmodelled) ⟨A, P⟩ = (.ok (cellV P.length), ⟨A, P ++ [xs]⟩)) (hn : xs.length < n) (b : β)
+    (body : β → V → M St V (β ⊕ γ)) (fin : β → γ) (step : β → Cells → V → (β ⊕ γ) × Cells) (I : List V → β → Cells → Prop) (h0 : I xs b P)
+    (hb : ∀ b x r Q, I (x :: r) b Q → Q.length = P.length → (step b Q x).2.length = P.length ∧ (∀ b', (step b Q x).1 = .inl b' → I r b' (step b Q x).2) ∧ ∀ r c, ∃ c', body b x ⟨A, Q ++ r :: c⟩ = (.ok (step b Q x).1, ⟨A, (step b Q x).2 ++ r :: c'⟩)) :
+    ∃ c, overE (vX l t g e) n o b body fin ⟨A, P⟩ = (.ok (runP step fin xs b P).1, ⟨A, (runP step fin xs b P).2 ++ c⟩) := by
+  have key : ∀ (f : β → M St V (β ⊕ γ)), (∀ b s0 x s', (vI l t g).next (cellV P.length) s0 = (.ok (some x), s') → f b s0 = body b x s') → (∀ b s0 s', (vI l t g).next (cellV P.length) s0 = (.ok none, s') → f b s0 = (.ok (.inr (fin b)), s')) →
+      ∀ (n : Nat) (xs : List V), xs.length < n →
+      ∀ b Q c, I xs b Q → Q.length = P.length → ∃ c', whileX (vI l t g) f n b ⟨A, Q ++ xs :: c⟩ = (.ok (runP step fin xs b Q).1, ⟨A, (runP step fin xs b Q).2 ++ c'⟩) := by
+    intro f h1 h2 n
+    have hget : ∀ (Q : Cells) (xs : List V) (c : Cells), Q.length = P.length → (Q ++ xs :: c)[P.length]? = some xs := fun Q xs c hq => by rw [← hq]; simp
+    have hset : ∀ (Q : Cells) (xs r : List V) (c : Cells), Q.length = P.length → (Q ++ xs :: c).set P.length r = Q ++ r :: c := fun Q xs r c hq => by rw [← hq]; simp
+    have nx : ∀ v s, (vI l t g).next v s = nextV v s := fun _ _ => rfl
+    have hc : cellOf (cellV P.length) = some P.length := by simp [cellOf, cellV]
+    induction n with
+    | zero => intro xs h; cases h
+    | succ n ih =>
+      intro xs hn b Q c hI hq
+      unfold whileX
+      rw [bind_run]
+      cases xs with
+      | nil =>
+        rw [h2 b _ ⟨A, Q ++ [] :: c⟩ (by rw [nx]; unfold nextV; rw [hc]; dsimp only; rw [hget Q [] c hq])]
+        exact ⟨[] :: c, rfl⟩
+      | cons x r =>
+        obtain ⟨h3, h6, h4⟩ := hb b x r Q hI hq
+        obtain ⟨c1, h5⟩ := h4 r c
+        rw [h1 b _ x ⟨A, Q ++ r :: c⟩ (by rw [nx]; unfold nextV; rw [hc]; dsimp only; rw [hget Q (x :: r) c hq]; dsimp only; rw [hset Q (x :: r) r c hq]), h5]
+        dsimp only
+        unfold runP
+        generalize hs : step b Q x = p at h3 h6
+        obtain ⟨p1, p2⟩ := p
+        cases p1 with
+        | inr v => exact ⟨r :: c1, rfl⟩
+        | inl b' => exact ih r (by simp at hn; omega) b' p2 c1 (h6 b' rfl) h3
+  rw [overE_x]
+  unfold overE
+  rw [bind_run]
+  have : (vI l t g).call "iter(_)" [o] ⟨A, P⟩ = (.ok (cellV P.length), ⟨A, P ++ [xs]⟩) := ho
+  rw [this]
+  dsimp only
+  refine key _ (fun b s0 x s' h => ?_) (fun b s0 s' h => ?_) n xs hn b P [] h0 rfl
+  · rw [bind_run, h]
+  · rw [bind_run, h]; rfl
 /-- The same, for a loop without an early end that keeps its state as `em` of a value of a type `σ` -/
 theorem over_sim {σ β γ : Type} (n : Nat) (o : V) (xs : List V) (A : List (String × V)) (P : Cells) (ho : ((also iterT l "iter(_)" [o]).getD unmodelled) ⟨A, P⟩ = (.ok (cellV P.length), ⟨A, P ++ [xs]⟩)) (hn : xs.length < n) (b : σ)
     (body : β → V → M St V (β ⊕ γ)) (fin : β → γ) (em : σ → β × Cells) (step : σ → V → σ) (he : (em b).2 = P)

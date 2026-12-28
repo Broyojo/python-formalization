@@ -26,7 +26,7 @@ def StripLaw (f : V → M U V V) : Prop := ∀ s t, ∃ r, f (.str t) s = (.ok (
 def UnmatchedLaw (f : V → M U V V) : Prop := ∀ s a m b g, f (.mat (a ++ m ++ b) a.length (a.length + m.length) g) s = (.ok (.str (a ++ b)), s)
 def UpperCharLaw (f : V → M U V V) : Prop := ∀ s a b, isHex a = true → isHex b = true → f (.mat [37, a, b] 0 3 [.str [a, b]]) s = (.ok (.str [37, upH a, upH b]), s)
 def EscapeLaw (f : V → M U V V) : Prop := ∀ s t, (Clean t → f (.str t) s = (.ok (.str (escaped (utf8 t))), s)) ∧
-  ((∃ c ∈ t, UnicodeObj.isSurrogate c = true) → ∃ e, f (.str t) s = (.error (excOf e), s) ∧ e.className = "UnicodeEncodeError")
+  ((∃ c ∈ t, UnicodeObj.isSurrogate c = true) → f (.str t) s = (.error (encErr t), s))
 /-- The outcome `v` if urllib.parse accepts the host of the URL, else its ValueError -/
 def Asked (nf : T → T) (ip : T → Option Bool) (r : Req) (s : U) (v : V) : R U := match refused nf ip r.url with | some e => (.error (excOf e), s) | none => (.ok v, s)
 /-- The host of `n`: without a colon and digits at the end (a line feed after them stays), in lower case -/

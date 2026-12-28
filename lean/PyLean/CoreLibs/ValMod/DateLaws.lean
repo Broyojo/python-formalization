@@ -41,7 +41,7 @@ theorem iso2time_v (st : U) (t : T) (hc : 0 ≤ cy ∧ cy ≤ 9000) (hn : ∀ p,
 theorem http2time_strict (st : U) (t d m y h i s : T) (hg : strictGroups t = some [d, m, y, h, i, s]) (h1 : Num d) (h2 : Num y) (h3 : Num h) (h4 : Num i) (h5 : Num s) (hy : numOf y ≤ 9999) :
     http2time (Wpt cy) (.str t) st = (match monthIdx (lower m) with
       | some k => .ok (if InRanges (numOf y) (k + 1) (numOf d) (numOf h) (numOf i) (numOf s) then .flt (secsOf (numOf y) (k + 1) (numOf d) (numOf h) (numOf i) (numOf s)) else .none)
-      | none => .error (.exc "ValueError" [.none, .none]), st) := by
+      | none => .error noMonth, st) := by
   have num : ∀ {t}, Num t → HttpMod.intOfStr t = some ((numOf t : Nat) : Int) := fun h => int_digits _ h.2.2 h.1 h.2.1
   have n1 := num h1
   have n2 := num h2
@@ -165,7 +165,7 @@ theorem strict_num {t : T} {g : List T} (e : strictGroups t = some g) : ∃ d m 
 def httpSecs (t : T) : Except V V := match strictGroups t with
   | some [d, m, y, h, i, s] => (match monthIdx (lower m) with
       | some k => .ok (if InRanges (numOf y) (k + 1) (numOf d) (numOf h) (numOf i) (numOf s) then .flt (secsOf (numOf y) (k + 1) (numOf d) (numOf h) (numOf i) (numOf s)) else .none)
-      | none => .error (.exc "ValueError" [.none, .none]))
+      | none => .error noMonth)
   | _ => .ok (optI ((looseGroups (noDay (lstrip t))).bind (dateSecs cy)))
 theorem http2time_v (st : U) (t : T) (hl : t.length ≤ 4300) (hc : 0 ≤ cy ∧ cy ≤ 9000) : http2time (Wpt cy) (.str t) st = (httpSecs cy t, st) := by
   unfold httpSecs

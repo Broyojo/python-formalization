@@ -46,8 +46,8 @@ abbrev VerifLaw (f : Ask → M1) := Answers (Good nf ip) (fun a => VerifOk a.1 (
 abbrev NameLaw (f : Ask → M1) := Answers (fun a => a.2.1.version ≠ none) (fun a => NameOk a.1 (ver a) a.2.1.name) f
 abbrev SetPathLaw (f : Ask → M1) := Answers (Good2 nf ip) (fun a => a.2.1.pathSpec = true → (0 < ver a ∨ (ver a = 0 ∧ a.1.nsPath = true)) → PathMatch (reqPath a.2.2.1) a.2.1.path) f
 abbrev ReturnPathLaw (f : T × Req × Bool → M1) := Answers (fun a => refused nf ip a.2.1.url = none ∧ Clean (pathOf a.2.1.url)) (fun a => PathMatch (reqPath a.2.1) a.1) f
-/-- The ports of a text such as "80,8000" are the items of the list whose join it is. -/
-abbrev SetPortLaw (f : Ask → M1) := Answers (fun a => a.2.1.port ≠ none) (fun a => a.2.1.portSpec = true → ∃ l, a.2.1.port = some (TextLibs.Url.joinWith [44] l) ∧ (∀ x ∈ l, 44 ∉ x) ∧ Reached (wantPort a.2.2.1) l) f
+/-- The ports of a text such as "80,8000" are the items of the list whose join it is. A port that is None is not specified: `Cookie.__init__` (cookiejar.py:778-779) refuses any other. -/
+abbrev SetPortLaw (f : Ask → M1) := Answers (fun a => a.2.1.port = none → a.2.1.portSpec = false) (fun a => a.2.1.portSpec = true → ∃ l, a.2.1.port = some (TextLibs.Url.joinWith [44] l) ∧ (∀ x ∈ l, 44 ∉ x) ∧ Reached (wantPort a.2.2.1) l) f
 abbrev ReturnPortLaw (f : Ask → M1) := Answers (fun _ => True) (fun a => ∀ t, a.2.1.port = some t → t ≠ [] → Field 44 (wantPort a.2.2.1) t) f
 abbrev ReturnDomainLaw (f : Ask → M1) := Answers (Good nf ip) (fun a => DomainOk a.1 a.2.1 (ver a) (effHost a.2.2.1)) f
 abbrev DomainReturnLaw (f : (Pol × T × Req × Bool) → M1) := Answers (fun a => refused nf ip a.2.2.1.url = none) (fun a => DomainReturn a.1 a.2.1 (hostOf a.2.2.1) (effHost a.2.2.1)) f
@@ -74,7 +74,7 @@ theorem policyValues_proven : PolicyValues := fun nf ip =>
    answers_of fun a h => pathReturnOk_v nf ip _ a.1 a.2.1 a.2.2 h.1 h.2,
    fun a h => by
      cases ht : a.2.1.port with
-     | none => exact absurd ht h
+     | none => exact ⟨true, setOkPort_none nf ip _ _ _ _ (h ht), by simp [h ht]⟩
      | some t =>
        obtain ⟨b, h1, h2⟩ := setOkPort_v nf ip a.1.v a.2.1 a.2.2.1 a.2.2.2 (bigP a) t ht (by unfold bigP; rw [ht]; simp)
        refine ⟨b, h1, h2.trans ?_⟩
@@ -139,6 +139,8 @@ theorem setPort_w1 : ¬SetPortLaw fun a => pure (.bool (!a.2.1.portSpec || hasSu
   · simp at h) (h rfl)⟩)
 theorem setPort_w2 : ¬SetPortLaw fun a => pure (.bool (!a.2.1.portSpec || decide (Field 44 (wantPort a.2.2.1) (a.2.1.port.getD [])))) := answers_no _ (quest 0 (c := cp "x,80")) (by decide) (.inl ⟨by decide, fun h => no_reach (by
   rw [fields_eq, show fields 44 (cs "x,80") = [cs "x", cs "80"] by decide, reached_cons]; exact fun h => absurd h.1 (by decide)) (h rfl)⟩)
+/-- A cookie without a port is refused. -/
+theorem setPort_w4 : ¬SetPortLaw fun a => pure (.bool (match a.2.1.port with | none => false | some t => !a.2.1.portSpec || t.takeWhile (· ≠ 44) == wantPort a.2.2.1)) := answers_no _ (quest 0 (c := { c0 with port := none, portSpec := false })) (by decide) (.inr ⟨by decide, fun h => by cases h⟩)
 theorem setPort_w3 : ¬SetPortLaw fun a => pure (.bool (!a.2.1.portSpec || (a.2.1.port.getD []).takeWhile (· ≠ 44) == wantPort a.2.2.1)) := answers_no _ (quest 0 (c := cp "8080,80")) (by decide) (.inr ⟨by decide, fun _ =>
   ⟨[cs "8080", cs "80"], by decide, by decide, [cs "8080"], [], rfl, by decide⟩⟩)
 /-- The text has the port somewhere; also an empty text is a list without the port; the first port only -/

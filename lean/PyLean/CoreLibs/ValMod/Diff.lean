@@ -69,14 +69,11 @@ def ctxIn (j : Json) : Except String Ctx := do
     | .ok v => (← v.getArr?).toList.mapM fun p => do .ok (← natsIn (← p.getArrVal? 0), ← (← p.getArrVal? 1).getBool?)
     | .error _ => .ok []
   .ok ⟨fun t => t.flatMap fun c => (List.lookup c nf).getD [c], fun t => List.lookup t ip⟩
-def msgOf : List V → String
-  | [.str t] => UnicodeObj.toLeanString t
-  | [] => ""
-  | _ => "~"
+/-- An exception with its class and all its arguments -/
 def outcome : Except V V → Json
   | .ok v => Json.mkObj [("ok", vOut v)]
-  | .error (.exc c l) => Json.mkObj [("exc", toJson c), ("msg", toJson (msgOf l))]
-  | .error _ => Json.mkObj [("exc", toJson "?"), ("msg", toJson "?")]
+  | .error (.exc c l) => Json.mkObj [("exc", toJson c), ("args", Json.arr (l.map vOut).toArray)]
+  | .error _ => Json.mkObj [("exc", toJson "?"), ("args", .null)]
 abbrev Fns := Ctx → String → List V → Option (M Unit V V)
 def hostRun : Fns := fun c fn a => match fn, a with
   | "is_HDN", [t] => some (isHDN W0 t)
@@ -148,7 +145,7 @@ def envIn (l : List (String × V)) : Env where
   cpus := match look "cpus" l with | some (.int n) => some n | _ => none
   counter := match look "counter" l with | some (.int n) => n | _ => 0
   out := match look "out" l with | some (.str t) => .ok t | some (.tup [.str t, .int k]) => .error (t, k) | _ => .ok []
-  dec := fun _ _ _ => match look "dec" l with | some (.tup [.str c, .str m]) => .error (.exc (UnicodeObj.toLeanString c) [.str m]) | some (.str t) => .ok t | _ => .ok []
+  dec := fun _ _ _ => match look "dec" l with | some (.tup [.str c, .tup m]) => .error (.exc (UnicodeObj.toLeanString c) m) | some (.str t) => .ok t | _ => .ok []
   sig := fun n => match look "sig" l with | some (.dct d) => (d.findSome? fun p => match p with | (.int k, .str t) => if k = n then some (UnicodeObj.toLeanString t) else none | _ => none) | _ => none
   rp := fun v => match look "rp" l with | some (.lst d) => (d.findSome? fun p => match p with | .tup [x, .str t] => if (vOut x).compress = (vOut v).compress then some t else none | _ => none).getD (cs "?") | _ => cs "?"
 /-- The two attributes that the statement speaks of -/
