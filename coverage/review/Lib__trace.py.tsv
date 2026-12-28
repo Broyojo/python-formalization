@@ -4,7 +4,24 @@ Lib/trace.py	179	CoverageResults.is_ignored_filename	FAITHFUL	yes	yes	yes	easy b
 Lib/trace.py	185	CoverageResults.update	FAITHFUL	yes	yes	yes	keys in order, sum of counts, 1 for each function and pair of other, all else kept, also for self; other's count in place of the sum, other's value, callers left out fail
 Lib/trace.py	331	_find_lines_from_code	FAITHFUL	yes	yes	yes	once: the lines not in strs, in order of first coming, value 1, None is a line; strs ignored, None dropped, counted values fail; findlinestarts is an input, which is written
 Lib/trace.py	341	_find_lines	FAITHFUL	yes	yes	yes	the same for allLines, the lines of the whole tree of constants in order; no recursion, one level, strs not passed on fail
-Lib/trace.py	441	Trace.run	HOLLOW	yes	no	yes	wrong function that passes: sys.settrace(self.localtrace) or any other hook in place of self.globaltrace, since thread and sys get only True/False though the English names globaltrace; give settrace the hook as a value
-Lib/trace.py	446	Trace.runctx	HOLLOW	yes	no	yes	wrong function that passes: sys.settrace(self.localtrace) in place of self.globaltrace (or another hook for threading than for sys), since both get a Bool; give settrace the hook; a code object as cmd, which trace's main passes, is outside without a written limit
-Lib/trace.py	459	Trace.runfunc	HOLLOW	yes	no	yes	wrong functions that pass: func(*args) without **kw, or func(), since the call is one number and the arguments are not in the statement or its limits; and any other hook than self.globaltrace; give the call its arguments and settrace its hook
+Lib/trace.py	441	Trace.run	FAITHFUL	yes	yes	yes	The dict of __main__ twice, hooks set and taken off in any case, unless donothing
+Lib/trace.py	446	Trace.runctx	FAITHFUL	yes	yes	yes	A new dict for each None, else the ones given; Between fixes the hooks and the exception
+Lib/trace.py	459	Trace.runfunc	FAITHFUL	yes	yes	yes	The function gets args and kw, its answer is returned, only sys.settrace is used and is taken off in any case
 Lib/trace.py	590	Trace.localtrace_count	FAITHFUL	yes	yes	yes	for 'line' that key grows by one from 0, new keys last, all others kept; else no change; the answer is self.localtrace by identity; every event counted, always 1, file dropped fail
+Lib/trace.py	68	_Ignore.__init__	FAITHFUL	yes	yes	yes	InitLaw fixes modules, directories with their separator, and the first memo
+Lib/trace.py	117	_modname	FAITHFUL	yes	yes	yes	Stem fixes the base name without its last extension; the exception of fspath goes out
+Lib/trace.py	124	_fullmodname	FAITHFUL	yes	yes	yes	One solution: the longest directory of sys.path that is a prefix at a separator, dots for separators, and the extension cut
+Lib/trace.py	153	CoverageResults.__init__	HOLLOW	yes	no	yes	Without the two .copy() (self.calledfuncs = calledfuncs, self.callers = callers) the law still holds: Plain has only their values and `given` only for counts, though a merged infile then changes the caller's dicts; the English says they are copies. State that the argument dicts of functions and callers are other objects or unchanged
+Lib/trace.py	203	CoverageResults.write_results	HOLLOW	yes	no	yes	os.makedirs(coverdir) without exist_ok=True passes, which fails for the second file and for any directory that exists; makedirs has only the path as argument and neither text nor limits say so. Give makedirs its flag, or name it in the entry as asserted by the test
+Lib/trace.py	299	CoverageResults.write_results_file	FAITHFUL	yes	yes	yes	Marks/Body fix each line with its count, mark or blanks, the two numbers returned, and the text for an OSError of open
+Lib/trace.py	353	_find_strings	FAITHFUL	yes	yes	yes	Doc fixes which lines of a text that stands alone are taken, from the tokens; the file is closed in any case
+Lib/trace.py	376	_find_executable_linenos	FAITHFUL	yes	yes	yes	ReadSource fixes reading, compile, the message on stderr with an empty dict, and the lines without the texts
+Lib/trace.py	391	Trace.__init__	FAITHFUL	yes	yes	yes	The five modes are fixed with the order of the truth tests, the defaults and the exceptions
+Lib/trace.py	470	Trace.file_module_function_of	FAITHFUL	yes	yes	yes	Class/Only fix the search through the referrers, its give-up points and the memo for the code
+Lib/trace.py	511	Trace.globaltrace_trackcallers	FAITHFUL	yes	yes	yes	Only for 'call': the pair of parent and this function becomes 1; its conjunct fails for countfuncs
+Lib/trace.py	522	Trace.globaltrace_countfuncs	FAITHFUL	yes	yes	yes	Only for 'call': this function becomes 1; its conjunct fails for trackcallers
+Lib/trace.py	531	Trace.globaltrace_lt	FAITHFUL	yes	yes	yes	LtLaw fixes the event, the file, the module, ignore, the printed line and localtrace or None
+Lib/trace.py	554	Trace.localtrace_trace_and_count	FAITHFUL	yes	yes	yes	LocalLaw fixes the count first and then the line shown, and the answer localtrace
+Lib/trace.py	573	Trace.localtrace_trace	FAITHFUL	yes	yes	yes	LocalLaw fixes the time, the line shown and the answer; nothing is counted, which the neighbour does
+Lib/trace.py	598	Trace.results	FAITHFUL	yes	yes	yes	ResultsLaw fixes the five arguments of the constructor and what becomes of the tracer
+Lib/trace.py	604	main	FAITHFUL	yes	yes	yes	CmdLaw with the concrete parser and MainLaw have one solution: refusals in order, directories, Trace, both kinds of program with their globals, OSError, SystemExit and the report; TableLaw fixes each option

@@ -1,52 +1,52 @@
 file	line	endline	name	signature	status	entry	note
-Lib/symtable.py	20	27	symtable	symtable(code, filename, compile_type, *, module=None)	todo		awaiting re-review: symtable-memo,symtable-memo-wrong
-Lib/symtable.py	30	31	SymbolTableFactory.__init__	__init__(self)	todo		awaiting re-review: symtable-memo,symtable-memo-wrong
-Lib/symtable.py	33	38	SymbolTableFactory.new	new(self, table, filename)	todo		awaiting re-review: symtable-memo,symtable-memo-wrong
-Lib/symtable.py	40	45	SymbolTableFactory.__call__	__call__(self, table, filename)	todo		awaiting re-review: symtable-memo,symtable-memo-wrong
-Lib/symtable.py	62	65	SymbolTable.__init__	__init__(self, raw_table, filename)	todo		awaiting re-review: symtable-table
-Lib/symtable.py	67	78	SymbolTable.__repr__	__repr__(self)	todo		awaiting re-review: symtable-table,symtable-table-wrong
-Lib/symtable.py	80	100	SymbolTable.get_type	get_type(self)	todo		awaiting re-review: symtable-table,symtable-table-wrong
-Lib/symtable.py	102	105	SymbolTable.get_id	get_id(self)	todo		awaiting re-review: symtable-table,symtable-table-wrong
-Lib/symtable.py	107	114	SymbolTable.get_name	get_name(self)	todo		awaiting re-review: symtable-table
-Lib/symtable.py	116	120	SymbolTable.get_lineno	get_lineno(self)	todo		awaiting re-review: symtable-table
-Lib/symtable.py	122	126	SymbolTable.is_optimized	is_optimized(self)	todo		awaiting re-review: symtable-table,symtable-table-wrong
-Lib/symtable.py	128	131	SymbolTable.is_nested	is_nested(self)	todo		awaiting re-review: symtable-table,symtable-table-wrong
-Lib/symtable.py	133	136	SymbolTable.has_children	has_children(self)	todo		awaiting re-review: symtable-table,symtable-table-wrong
-Lib/symtable.py	138	141	SymbolTable.get_identifiers	get_identifiers(self)	todo		awaiting re-review: symtable-table,symtable-table-wrong
-Lib/symtable.py	143	155	SymbolTable.lookup	lookup(self, name)	todo		awaiting re-review: symtable-lookup,symtable-lookup-wrong,symtable-top-name,symtable-private-method
-Lib/symtable.py	157	161	SymbolTable.get_symbols	get_symbols(self)	todo		awaiting re-review: symtable-lookup,symtable-lookup-wrong
-Lib/symtable.py	163	166	SymbolTable.__check_children	__check_children(self, name)	todo		awaiting re-review: symtable-memo,symtable-memo-wrong
-Lib/symtable.py	168	172	SymbolTable.get_children	get_children(self)	todo		awaiting re-review: symtable-memo,symtable-memo-wrong
-Lib/symtable.py	175	176	_get_scope	_get_scope(flags)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	189	191	Function.__idents_matching	__idents_matching(self, test_func)	todo		awaiting re-review: symtable-function,symtable-function-wrong
-Lib/symtable.py	193	198	Function.get_parameters	get_parameters(self)	todo		awaiting re-review: symtable-function,symtable-function-wrong
-Lib/symtable.py	200	207	Function.get_locals	get_locals(self)	todo		awaiting re-review: symtable-function,symtable-function-wrong
-Lib/symtable.py	209	216	Function.get_globals	get_globals(self)	todo		awaiting re-review: symtable-function,symtable-function-wrong
-Lib/symtable.py	218	223	Function.get_nonlocals	get_nonlocals(self)	todo		awaiting re-review: symtable-function,symtable-function-wrong
-Lib/symtable.py	225	231	Function.get_frees	get_frees(self)	todo		awaiting re-review: symtable-function,symtable-function-wrong
-Lib/symtable.py	233	239	Function.get_cells	get_cells(self)	todo		awaiting re-review: symtable-function,symtable-function-wrong
-Lib/symtable.py	246	277	Class.get_methods	get_methods(self)	todo		awaiting re-review: symtable-methods,symtable-methods-wrong,symtable-private-method
-Lib/symtable.py	282	287	Symbol.__init__	__init__(self, name, flags, namespaces=None, *, module_scope=False)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	289	291	Symbol.__repr__	__repr__(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	293	294	Symbol._scope_str	_scope_str(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	296	299	Symbol._flags_str	_flags_str(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	301	304	Symbol.get_name	get_name(self)	todo		awaiting re-review: symtable-symbol
-Lib/symtable.py	306	310	Symbol.is_referenced	is_referenced(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	312	315	Symbol.is_parameter	is_parameter(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	317	320	Symbol.is_type_parameter	is_type_parameter(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	322	326	Symbol.is_global	is_global(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong,symtable-top-name
-Lib/symtable.py	328	330	Symbol.is_nonlocal	is_nonlocal(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	332	335	Symbol.is_declared_global	is_declared_global(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	337	341	Symbol.is_local	is_local(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	343	346	Symbol.is_annotated	is_annotated(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	348	352	Symbol.is_free	is_free(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	354	356	Symbol.is_cell	is_cell(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	358	361	Symbol.is_free_class	is_free_class(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	363	367	Symbol.is_imported	is_imported(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	369	371	Symbol.is_assigned	is_assigned(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	373	376	Symbol.is_comp_iter	is_comp_iter(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	378	381	Symbol.is_comp_cell	is_comp_cell(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	383	394	Symbol.is_namespace	is_namespace(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	396	398	Symbol.get_namespaces	get_namespaces(self)	todo		awaiting re-review: symtable-symbol
-Lib/symtable.py	400	411	Symbol.get_namespace	get_namespace(self)	todo		awaiting re-review: symtable-symbol,symtable-symbol-wrong
-Lib/symtable.py	420	447	main	main(args)	todo		awaiting re-review: symtable-main,symtable-main-wrong
+Lib/symtable.py	20	27	symtable	symtable(code, filename, compile_type, *, module=None)	todo		withdrawn: [default] wrong function that passes: module='__main__' (or '') as the default. SymtableLaw takes module as an explicit argument, so the call without module, the commonest one, is in no conjunct, though the English writes module=None; the rest is fixed (the four arguments, the exception, the table to the factory). Say: symtable(code, file, mode) is the call with None, as SymDefault does for Symbol; entries were symtable-memo,symtable-memo-wrong
+Lib/symtable.py	30	31	SymbolTableFactory.__init__	__init__(self)	todo		withdrawn: [weakness] wrong function that passes: self.__memo = {} (a strong dict that keeps every table alive). The one thing that the body chooses is a WeakValueDictionary; FactoryLaw says only that the memo has no keys, and the weakness is only in the notes and in the drop step of the test. Say that an entry goes when its object dies, so that the next call makes a new object (run: it does); entries were symtable-memo,symtable-memo-wrong
+Lib/symtable.py	33	38	SymbolTableFactory.new	new(self, table, filename)	modelled	symtable-memo,symtable-memo-wrong	
+Lib/symtable.py	40	45	SymbolTableFactory.__call__	__call__(self, table, filename)	modelled	symtable-memo,symtable-memo-wrong	
+Lib/symtable.py	62	65	SymbolTable.__init__	__init__(self, raw_table, filename)	modelled	symtable-table	
+Lib/symtable.py	67	78	SymbolTable.__repr__	__repr__(self)	modelled	symtable-table,symtable-table-wrong	
+Lib/symtable.py	80	100	SymbolTable.get_type	get_type(self)	modelled	symtable-table,symtable-table-wrong	
+Lib/symtable.py	102	105	SymbolTable.get_id	get_id(self)	modelled	symtable-table,symtable-table-wrong	
+Lib/symtable.py	107	114	SymbolTable.get_name	get_name(self)	modelled	symtable-table	
+Lib/symtable.py	116	120	SymbolTable.get_lineno	get_lineno(self)	modelled	symtable-table	
+Lib/symtable.py	122	126	SymbolTable.is_optimized	is_optimized(self)	modelled	symtable-table,symtable-table-wrong	
+Lib/symtable.py	128	131	SymbolTable.is_nested	is_nested(self)	modelled	symtable-table,symtable-table-wrong	
+Lib/symtable.py	133	136	SymbolTable.has_children	has_children(self)	modelled	symtable-table,symtable-table-wrong	
+Lib/symtable.py	138	141	SymbolTable.get_identifiers	get_identifiers(self)	modelled	symtable-table,symtable-table-wrong	
+Lib/symtable.py	143	155	SymbolTable.lookup	lookup(self, name)	modelled	symtable-lookup,symtable-lookup-wrong,symtable-top-name,symtable-private-method	
+Lib/symtable.py	157	161	SymbolTable.get_symbols	get_symbols(self)	modelled	symtable-lookup,symtable-lookup-wrong	
+Lib/symtable.py	163	166	SymbolTable.__check_children	__check_children(self, name)	modelled	symtable-memo,symtable-memo-wrong	
+Lib/symtable.py	168	172	SymbolTable.get_children	get_children(self)	modelled	symtable-memo,symtable-memo-wrong	
+Lib/symtable.py	175	176	_get_scope	_get_scope(flags)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	189	191	Function.__idents_matching	__idents_matching(self, test_func)	modelled	symtable-function,symtable-function-wrong	
+Lib/symtable.py	193	198	Function.get_parameters	get_parameters(self)	modelled	symtable-function,symtable-function-wrong	
+Lib/symtable.py	200	207	Function.get_locals	get_locals(self)	modelled	symtable-function,symtable-function-wrong	
+Lib/symtable.py	209	216	Function.get_globals	get_globals(self)	modelled	symtable-function,symtable-function-wrong	
+Lib/symtable.py	218	223	Function.get_nonlocals	get_nonlocals(self)	modelled	symtable-function,symtable-function-wrong	
+Lib/symtable.py	225	231	Function.get_frees	get_frees(self)	modelled	symtable-function,symtable-function-wrong	
+Lib/symtable.py	233	239	Function.get_cells	get_cells(self)	modelled	symtable-function,symtable-function-wrong	
+Lib/symtable.py	246	277	Class.get_methods	get_methods(self)	modelled	symtable-methods,symtable-methods-wrong,symtable-private-method	
+Lib/symtable.py	282	287	Symbol.__init__	__init__(self, name, flags, namespaces=None, *, module_scope=False)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	289	291	Symbol.__repr__	__repr__(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	293	294	Symbol._scope_str	_scope_str(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	296	299	Symbol._flags_str	_flags_str(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	301	304	Symbol.get_name	get_name(self)	modelled	symtable-symbol	
+Lib/symtable.py	306	310	Symbol.is_referenced	is_referenced(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	312	315	Symbol.is_parameter	is_parameter(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	317	320	Symbol.is_type_parameter	is_type_parameter(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	322	326	Symbol.is_global	is_global(self)	modelled	symtable-symbol,symtable-symbol-wrong,symtable-top-name	
+Lib/symtable.py	328	330	Symbol.is_nonlocal	is_nonlocal(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	332	335	Symbol.is_declared_global	is_declared_global(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	337	341	Symbol.is_local	is_local(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	343	346	Symbol.is_annotated	is_annotated(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	348	352	Symbol.is_free	is_free(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	354	356	Symbol.is_cell	is_cell(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	358	361	Symbol.is_free_class	is_free_class(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	363	367	Symbol.is_imported	is_imported(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	369	371	Symbol.is_assigned	is_assigned(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	373	376	Symbol.is_comp_iter	is_comp_iter(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	378	381	Symbol.is_comp_cell	is_comp_cell(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	383	394	Symbol.is_namespace	is_namespace(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	396	398	Symbol.get_namespaces	get_namespaces(self)	modelled	symtable-symbol	
+Lib/symtable.py	400	411	Symbol.get_namespace	get_namespace(self)	modelled	symtable-symbol,symtable-symbol-wrong	
+Lib/symtable.py	420	447	main	main(args)	modelled	symtable-main,symtable-main-wrong	

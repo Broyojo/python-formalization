@@ -16,17 +16,17 @@ Lib/profile.py	288	297	Profile.trace_dispatch_c_call	trace_dispatch_c_call(self,
 Lib/profile.py	299	334	Profile.trace_dispatch_return	trace_dispatch_return(self, frame, t)	modelled	profile-handlers,profile-handlers-wrong	
 Lib/profile.py	353	356	Profile.set_cmd	set_cmd(self, cmd)	modelled	profile-object,profile-object-wrong	
 Lib/profile.py	359	363	Profile.fake_code.__init__	__init__(self, filename, line, name)	modelled	profile-object,profile-object-wrong	
-Lib/profile.py	365	366	Profile.fake_code.__repr__	__repr__(self)	todo		awaiting re-review: profile-object,profile-object-wrong
+Lib/profile.py	365	366	Profile.fake_code.__repr__	__repr__(self)	modelled	profile-object,profile-object-wrong	
 Lib/profile.py	369	371	Profile.fake_frame.__init__	__init__(self, code, prior)	modelled	profile-object,profile-object-wrong	
 Lib/profile.py	373	380	Profile.simulate_call	simulate_call(self, name)	modelled	profile-object,profile-object-wrong	
 Lib/profile.py	385	393	Profile.simulate_cmd_complete	simulate_cmd_complete(self)	modelled	profile-object,profile-object-wrong	
-Lib/profile.py	396	400	Profile.print_stats	print_stats(self, sort=-1)	todo		awaiting re-review: profile-stats,profile-sort-name,profile-sort-name-exact,profile-stats-wrong
+Lib/profile.py	396	400	Profile.print_stats	print_stats(self, sort=-1)	modelled	profile-stats,profile-sort-name,profile-sort-name-exact,profile-stats-wrong	
 Lib/profile.py	402	405	Profile.dump_stats	dump_stats(self, file)	modelled	profile-stats,profile-stats-wrong	
 Lib/profile.py	407	409	Profile.create_stats	create_stats(self)	modelled	profile-stats,profile-stats-wrong	
-Lib/profile.py	411	418	Profile.snapshot_stats	snapshot_stats(self)	todo		awaiting re-review: profile-stats,profile-copy,profile-copy-wrong,profile-stats-wrong
-Lib/profile.py	424	427	Profile.run	run(self, cmd)	todo		awaiting re-review: profile-runs,profile-runs-wrong
-Lib/profile.py	429	436	Profile.runctx	runctx(self, cmd, globals, locals)	todo		awaiting re-review: profile-runs,profile-runs-wrong
-Lib/profile.py	439	445	Profile.runcall	runcall(self, func, /, *args, **kw)	todo		awaiting re-review: profile-runs,profile-runs-wrong
+Lib/profile.py	411	418	Profile.snapshot_stats	snapshot_stats(self)	modelled	profile-stats,profile-copy,profile-copy-wrong,profile-stats-wrong	
+Lib/profile.py	424	427	Profile.run	run(self, cmd)	modelled	profile-runs,profile-runs-wrong	
+Lib/profile.py	429	436	Profile.runctx	runctx(self, cmd, globals, locals)	modelled	profile-runs,profile-runs-wrong	
+Lib/profile.py	439	445	Profile.runcall	runcall(self, func, /, *args, **kw)	modelled	profile-runs,profile-runs-wrong	
 Lib/profile.py	488	497	Profile.calibrate	calibrate(self, m, verbose=0)	modelled	profile-calibrate,profile-calibrate-wrong	
 Lib/profile.py	499	559	Profile._calibrate_inner	_calibrate_inner(self, m, verbose)	modelled	profile-calibrate,profile-calibrate-wrong	
 Lib/profile.py	563	619	main	main()	modelled	profile-main,profile-main-wrong	

@@ -5,10 +5,10 @@ Lib/profiling/tracing/__init__.py	55	59	Profile.print_stats	print_stats(self, so
 Lib/profiling/tracing/__init__.py	61	65	Profile.dump_stats	dump_stats(self, file)	modelled	cprofile-methods,cprofile-methods-wrong	
 Lib/profiling/tracing/__init__.py	67	69	Profile.create_stats	create_stats(self)	modelled	cprofile-snapshot,cprofile-snapshot-wrong	
 Lib/profiling/tracing/__init__.py	71	104	Profile.snapshot_stats	snapshot_stats(self)	modelled	cprofile-snapshot,cprofile-snapshot-wrong,cprofile-same-label	
-Lib/profiling/tracing/__init__.py	109	112	Profile.run	run(self, cmd)	todo		awaiting re-review: cprofile-methods,cprofile-methods-wrong
-Lib/profiling/tracing/__init__.py	114	120	Profile.runctx	runctx(self, cmd, globals, locals)	todo		awaiting re-review: cprofile-methods,cprofile-methods-wrong
-Lib/profiling/tracing/__init__.py	123	128	Profile.runcall	runcall(self, func, /, *args, **kw)	todo		awaiting re-review: cprofile-methods,cprofile-methods-wrong
-Lib/profiling/tracing/__init__.py	130	132	Profile.__enter__	__enter__(self)	todo		awaiting re-review: cprofile-methods,cprofile-methods-wrong
-Lib/profiling/tracing/__init__.py	134	135	Profile.__exit__	__exit__(self, *exc_info)	todo		awaiting re-review: cprofile-methods,cprofile-methods-wrong
+Lib/profiling/tracing/__init__.py	109	112	Profile.run	run(self, cmd)	modelled	cprofile-methods,cprofile-methods-wrong	
+Lib/profiling/tracing/__init__.py	114	120	Profile.runctx	runctx(self, cmd, globals, locals)	modelled	cprofile-methods,cprofile-methods-wrong	
+Lib/profiling/tracing/__init__.py	123	128	Profile.runcall	runcall(self, func, /, *args, **kw)	modelled	cprofile-methods,cprofile-methods-wrong	
+Lib/profiling/tracing/__init__.py	130	132	Profile.__enter__	__enter__(self)	modelled	cprofile-methods,cprofile-methods-wrong	
+Lib/profiling/tracing/__init__.py	134	135	Profile.__exit__	__exit__(self, *exc_info)	modelled	cprofile-methods,cprofile-methods-wrong	
 Lib/profiling/tracing/__init__.py	139	143	label	label(code)	modelled	cprofile-snapshot,cprofile-snapshot-wrong	
-Lib/profiling/tracing/__init__.py	147	216	main	main()	todo		awaiting re-review: cprofile-main,cprofile-main-wrong
+Lib/profiling/tracing/__init__.py	147	216	main	main()	modelled	cprofile-main,cprofile-main-wrong	
