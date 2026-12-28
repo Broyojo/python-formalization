@@ -8,6 +8,7 @@ import PyLean.CoreLibs.ValMod.SmallLaws
 import PyLean.CoreLibs.ValMod.WebLaws
 import PyLean.CoreLibs.ValMod.Web2Laws
 import PyLean.CoreLibs.ValMod.More
+import PyLean.CoreLibs.ValMod.RobotsLaws
 
 /-! Registry entries of the statements about actual values -/
 
@@ -65,6 +66,69 @@ def entries : List Entry := [
     source := "Lib/urllib/robotparser.py:166-173, 202-208, 210-216"
     status := .proven, prop := ``Web.AgentValues, thm := some ``Web.agentValues_proven
     notes := "Assumed: mtime() gives the time that was kept, 0 for none; the delay and the rate of an entry are any values. Texts are lists of code points of any length; lower() and upper() are the Unicode ones of the project. Tested against CPython 3.15.2 on real arguments (difftest/corelibs_values.py). Three wrong functions for each function, which give another result for actual values, are refuted. Lean: ValMod/Web2.lean, ValMod/Web2Laws.lean." },
+  { id := "values-robots-normal"
+    pyFile := "Lib/urllib/robotparser.py"
+    pyFns := ["normalize", "normalize_uri", "normalize_pattern", "translate_pattern"]
+    statement := "For all texts: normalize reads the text as bytes (an escape %XY is its byte, any other character its UTF-8 bytes) and writes every byte in one way: letters, digits, _.-~ and / as they are, the others as % and two capital digits. normalize_uri does so for the text before the first ? and for the query after it, in which = and & stay as they are; normalize_pattern also leaves * and $ in both. What is written is read as the same bytes and separators, so two texts have the same normal form exactly if they mean the same, and a normal form is its own. translate_pattern gives for a path with stars the escaped first piece, (?>.*?p) for each piece p in the middle, and .* and the last piece."
+    source := "Lib/urllib/robotparser.py:330-332, 334-340, 342-348, 350-355"
+    status := .proven, prop := ``Web.RobotNorms, thm := some ``Web.robotNorms_proven
+    notes := "Texts are lists of code points of any length, without surrogates but U+DC80 to U+DCFF, which is what RobotFileParser.read makes of any bytes. unquote and quote with surrogateescape are the ones of the project's model of urllib.parse; re.sub is the replacement of the runs that the character class matches, and the test compares it with re. That the expression matches what the pattern means is not proven here, as no model of re is used: RuleLine.applies_to has it (values-robots-rules), and the test compares it. For a path without a star translate_pattern gives .* and the path; RuleLine never asks for that. Tested against CPython 3.15.2 on real arguments and whole files (difftest/corelibs_values.py --area robots). Wrong functions: 4, 4, 3 and 3. Lean: ValMod/Escapes.lean, Robots.lean, Robots2.lean, RobotsLaws.lean." },
+  { id := "values-robots-ruleline"
+    pyFile := "Lib/urllib/robotparser.py"
+    pyFns := ["RuleLine.__init__"]
+    statement := "For all paths and both allowances: runs of stars are one star, which fits the same paths; a path without $ gives its normal form and the allowance, True for an empty path; a path in which only $ and stars follow the first $ gives the normal form of what is before it, and is for the whole path; with anything else after a $ the ValueError '$ not at the end of path' is raised. The matcher is None without a star, else match, or fullmatch for a rule with $, of the expression of translate_pattern."
+    source := "Lib/urllib/robotparser.py:232-251"
+    status := .proven, prop := ``Web.RuleValues, thm := some ``Web.ruleValues_proven
+    notes := "Texts are lists of code points of any length, without surrogates but U+DC80 to U+DCFF, which is what RobotFileParser.read makes of any bytes. The two calls of re.sub are direct functions, compared with re by the test. Tested against CPython 3.15.2 on real arguments and whole files (difftest/corelibs_values.py --area robots). Four wrong functions are refuted. Lean: ValMod/Robots3.lean, Robots7.lean, RobotsLaws.lean." },
+  { id := "values-robots-groups"
+    pyFile := "Lib/urllib/robotparser.py"
+    pyFns := ["merge_entries", "RobotFileParser._add_entry"]
+    statement := "For all entries: merge_entries gives the names of the first that are among those of the second, letter by letter, the rules of both, and the delay and the rate of the second, or of the first if the second has none. _add_entry puts the entry at the end of the entries, and in the dict the names that are new come after the old ones, in lower case, in the order in which they come first; the entry of a name is the old one with the new entry merged as often as the new one has the name in any case of its letters, the new entry itself if there was none, and nothing else changes."
+    source := "Lib/urllib/robotparser.py:357-363, 84-91"
+    status := .proven, prop := ``Web.GroupValues, thm := some ``Web.groupValues_proven
+    notes := "Rules, delay and rate are any values; names are any texts, and lower() is the Unicode one of the project. The dict is a list of pairs in its order. That names are compared letter by letter in the one and in lower case in the other is a finding: robots-case-combined. Tested against CPython 3.15.2 on real arguments and whole files (difftest/corelibs_values.py --area robots). Three wrong functions for each are refuted. Lean: ValMod/Robots2.lean, Robots6.lean, RobotsLaws.lean." },
+  { id := "values-robots-parse"
+    pyFile := "Lib/urllib/robotparser.py"
+    pyFns := ["RobotFileParser.parse"]
+    statement := "For all lists of lines: a line is a name, a colon, a value and a comment that starts with #; the name counts in lower case and both without blanks at their ends, and a line without a colon before the comment says nothing. The lines are cut in groups, each of one or more names of agents and then what is said for them up to the next name; site maps, unknown names and empty lines belong to no group, and what comes before the first name is ignored. parse calls _add_entry with one entry for each group, in order: its names, its rules that RuleLine does not refuse, and the last delay and rate that are decimal numbers; it adds the site maps in order, and calls modified()."
+    source := "Lib/urllib/robotparser.py:93-164"
+    status := .proven, prop := ``Web.ParseValues, thm := some ``Web.parseValues_proven
+    notes := "Texts are lists of code points of any length, without surrogates but U+DC80 to U+DCFF, which is what RobotFileParser.read makes of any bytes. Assumed: int() takes every number of a delay or a rate that isdecimal() accepts, that is, it has at most 4300 digits; for a longer one parse raises (robots-long-number). _add_entry only gets the entries here; what it does is in values-robots-groups, and the test runs both. The relation Cut is a grammar, and that every list of lines has such groups is a part of the statement. Tested against CPython 3.15.2 on real arguments and whole files (difftest/corelibs_values.py --area robots). Four wrong functions are refuted. Lean: ValMod/Robots4.lean, Robots5.lean, RobotsLaws.lean." },
+  { id := "values-robots-fetch"
+    pyFile := "Lib/urllib/robotparser.py"
+    pyFns := ["RobotFileParser.can_fetch", "Entry.allowance"]
+    statement := "For all files, agents and URLs: False if robots.txt was refused, True if there is none, False if it was not read; else a URL whose host urlsplit refuses raises that ValueError; else the text after the scheme and the authority of the URL, in normal form, or / for nothing, is looked up. It is allowed if it is /robots.txt, if there is no entry for the agent, if no rule of the entry fits, or if one of the rules with the longest match is an Allow; otherwise it is not."
+    source := "Lib/urllib/robotparser.py:175-200, 312-327"
+    status := .proven, prop := ``Web.CanValues, thm := some ``Web.canValues_proven
+    notes := "Texts are lists of code points of any length, without surrogates but U+DC80 to U+DCFF, which is what RobotFileParser.read makes of any bytes. The rules of the entries are those that RuleLine makes, as values-robots-ruleline and values-robots-parse give them; the entry is that of values-robots-agent; the longest match is that of values-robots-rules. If the text after the authority starts with two slashes, two more are put before it: a finding, robots-two-slashes. The fragment of a URL is a part of the text that is looked up (known upstream: gh-164088). The ValueError for a malformed URL is known too: gh-153795. unicodedata and ipaddress are any functions; they matter only for a URL that is refused. Tested against CPython 3.15.2 on real arguments and whole files (difftest/corelibs_values.py --area robots). Five wrong functions are refuted. Lean: ValMod/Robots6.lean, RobotsLaws.lean." },
+  { id := "values-robots-text"
+    pyFile := "Lib/urllib/robotparser.py"
+    pyFns := ["Entry.__str__", "RobotFileParser.__str__"]
+    statement := "For all entries: the text of an entry without names is empty; else it is, joined by line ends, a line for each name, one for a delay and one for a rate if there is one (also if it is 0), and the texts of its rules, or Allow: without any. The text of a parser is that of its entries and its default entry, without the empty ones, with an empty line between two. For entries whose texts a line can keep (no # and no blanks at the ends) and whose numbers are not negative, the lines of the text are cut, in the sense of parse, in one group for each entry, with its names, its delay, its rate and its rules, an Allow with nothing for an entry without rules."
+    source := "Lib/urllib/robotparser.py:282-297, 223-227"
+    status := .proven, prop := ``Web.TextValues, thm := some ``Web.textValues_proven
+    notes := "Assumed: a delay is None or a whole number, a rate is None or a pair of them, and the rules are those of RuleLine, as parse makes them; names are any texts (one with a line end would not be read back, but parse gets lines). That the rules and the numbers of the groups are again the same values is not proven, only tested: parse of the lines of str(parser) gives equal entries. Tested against CPython 3.15.2 on real arguments and whole files (difftest/corelibs_values.py --area robots). Three wrong functions for each are refuted. Lean: ValMod/Robots7.lean, RobotsLaws.lean." },
+  { id := "robots-case-combined"
+    pyFile := "Lib/urllib/robotparser.py"
+    pyFns := ["merge_entries", "RobotFileParser._add_entry"]
+    statement := "For two groups whose one name is that of the agent but for the case of its letters, the entry that is found for the agent has a name, that is, it still is for somebody."
+    source := "RFC 9309, 2.2.1, named in Lib/urllib/robotparser.py:1-11; Lib/urllib/robotparser.py:84-91, 357-363"
+    status := .refuted, prop := ``Web.CaseCombined, thm := some ``Web.caseCombined_refuted
+    notes := "False: bugs/corelibs-robotparser-case-merge.yaml. The groups are those of _add_entry, by addEntry_v and find_v. Lean: ValMod/RobotsLaws.lean." },
+  { id := "robots-two-slashes"
+    pyFile := "Lib/urllib/robotparser.py"
+    pyFns := ["RobotFileParser.can_fetch"]
+    statement := "What can_fetch looks up is the normal form of the text after the authority of the URL, or / for nothing."
+    source := "RFC 9309, 2.2.2, named in Lib/urllib/robotparser.py:1-11; Lib/urllib/robotparser.py:188-193"
+    status := .refuted, prop := ``Web.PathAsked, thm := some ``Web.pathAsked_refuted
+    notes := "False for http://h//a: bugs/corelibs-robotparser-two-slashes.yaml. Asked is the relation of canFetch_v. Lean: ValMod/RobotsLaws.lean." },
+  { id := "robots-long-number"
+    pyFile := "Lib/urllib/robotparser.py"
+    pyFns := ["RobotFileParser.parse"]
+    statement := "Every value that passes the check with isdecimal() is a number for int()."
+    source := "The comment at Lib/urllib/robotparser.py:143-145"
+    status := .refuted, prop := ``Web.DecimalTaken, thm := some ``Web.decimalTaken_refuted
+    notes := "False for 4301 digits, so that parse raises: bugs/corelibs-robotparser-long-number.yaml. The refutation is of the check that the comment relies on, not of a run of parse. Lean: ValMod/RobotsLaws.lean." },
   { id := "values-urlrequest-passwords"
     pyFile := "Lib/urllib/request.py"
     pyFns := ["HTTPPasswordMgr.is_suburi", "HTTPPasswordMgr._is_suburi_with_scheme", "HTTPPasswordMgr.reduce_uri", "HTTPPasswordMgr._reduce_uri_with_scheme"]

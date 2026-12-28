@@ -1,0 +1,41 @@
+id: corelibs-robotparser-case-merge
+title: "robotparser: two groups for the same agent in different case give an entry for nobody"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/urllib/robotparser.py]
+functions: ["merge_entries", "RobotFileParser._add_entry", "RobotFileParser.can_fetch"]
+summary: |
+  _add_entry finds the group of an agent by its name in lower case, but merge_entries keeps only the names that both entries
+  spell in the same way. For "User-agent: Bot" and "User-agent: bot" the merged entry has no name at all.
+likelihood: |
+  Rare: a robots.txt that names the same agent twice, with other letters in upper case. The effect is then real: an agent
+  whose name only holds the token ("mybot", "Bot/2.0") finds no entry and may fetch everything, where both groups forbid.
+maybe_intended: |
+  No: the lower case in _add_entry has just this purpose. Python 3.14 used the first group, so 3.15 is worse here.
+reproducer: |
+  from urllib.robotparser import RobotFileParser
+  p = RobotFileParser()
+  p.parse(['User-agent: Bot', 'Disallow: /a', '', 'User-agent: bot', 'Disallow: /b'])
+  r = p.can_fetch('Bot/2.0', '/a'), p.can_fetch('Bot/2.0', '/b')
+  print(r)
+  if r == (True, True):
+      print('REPRODUCED corelibs-robotparser-case-merge')
+expected: |
+  (False, False): both groups are for the agent, and their rules are combined.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED.
+  /usr/bin/python3.14 (3.14.4) gives (False, True): the first group counts there.
+promised_by: |
+  RFC 9309, 2.2.1, which the module names in its first lines: the names of groups are matched without regard to case, and
+  all groups for an agent are combined into one.
+cause: |
+  Lib/urllib/robotparser.py:86-91 (the key is agent.lower()) and 357-363 (merge_entries compares the names as they are).
+possible_fix: |
+  Compare the names in lower case in merge_entries.
+duplicates:
+  issues: [python/cpython#163207]
+  queries: ["gh search issues --include-prs robotparser", "merge_entries", "robotparser case insensitive user agent", "robots.txt groups user-agent case", "robotparser merge groups: the open pull request 163207 (for 163147, slow merging) has the test test_merged_groups_with_user_agents_in_different_case, so this is known upstream", "bugforge README: no match"]
+lean:
+  property: PyLean.CoreLibs.ValMod.Web.CaseCombined
+  theorem: PyLean.CoreLibs.ValMod.Web.caseCombined_refuted

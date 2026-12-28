@@ -1,0 +1,44 @@
+id: corelibs-robotparser-long-number
+title: "robotparser: a Crawl-delay or Request-rate of more than 4300 digits makes parse() raise ValueError"
+priority: P4
+kind: uncaught-exception
+module: corelibs
+files: [Lib/urllib/robotparser.py]
+functions: ["RobotFileParser.parse"]
+summary: |
+  parse checks a number with isdecimal() before int(), "otherwise it will crash" as its comment says. A numeral of more than
+  4300 digits passes the check, and int() raises ValueError. The error leaves parse() and read(), and the rules of the
+  file are lost.
+likelihood: |
+  Very low: no honest robots.txt has such a number. A crawler that reads the files of strangers gets an exception that the
+  documentation does not name; it must catch ValueError for a line that should be ignored.
+maybe_intended: |
+  The limit of int() is; that it leaves parse() is an oversight, as every other bad value is ignored.
+reproducer: |
+  from urllib.robotparser import RobotFileParser
+  p = RobotFileParser()
+  try:
+      p.parse(['User-agent: *', 'Disallow: /a', 'Crawl-delay: ' + '5' * 4301])
+      r = 'no error'
+  except ValueError as e:
+      r = str(e)
+  print(r)
+  if r.startswith('Exceeds the limit'):
+      print('REPRODUCED corelibs-robotparser-long-number')
+expected: |
+  The line is ignored like any other value that is no number.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED.
+promised_by: |
+  The comment at Lib/urllib/robotparser.py:143-145: "before trying to convert to int we need to make sure that
+  robots.txt has valid syntax otherwise it will crash".
+cause: |
+  Lib/urllib/robotparser.py:146-147 and 152-156: isdecimal() does not say that int() takes the text.
+possible_fix: |
+  Catch ValueError around int().
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs robotparser int digits limit", "Crawl-delay ValueError", "robotparser 4300", "related and closed: 153404 (a digit that is not decimal)", "bugforge README: no match"]
+lean:
+  property: PyLean.CoreLibs.ValMod.Web.DecimalTaken
+  theorem: PyLean.CoreLibs.ValMod.Web.decimalTaken_refuted

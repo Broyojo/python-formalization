@@ -1,0 +1,42 @@
+id: corelibs-robotparser-two-slashes
+title: "robotparser: a rule for a path that starts with two slashes is not applied to such a URL"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/urllib/robotparser.py]
+functions: ["RobotFileParser.can_fetch"]
+summary: |
+  can_fetch splits the URL and puts its path, query and fragment together again with _urlunsplit(None, None, ...). For a path
+  that starts with two slashes _urlunsplit writes two more, so that the path is not read as a host. The rules are then
+  matched with ////a in place of //a, and "Disallow: //a" does not match http://h//a.
+likelihood: |
+  Low: few sites have rules for paths with two slashes at the start. There a crawler fetches what the file forbids; an
+  Allow rule for such a path is lost in the same way.
+maybe_intended: |
+  No: the two slashes are for a URL that is parsed again, but here it is only compared.
+reproducer: |
+  from urllib.robotparser import RobotFileParser
+  p = RobotFileParser()
+  p.parse(['User-agent: *', 'Disallow: //a'])
+  r = p.can_fetch('bot', 'http://h//a')
+  print(r)
+  if r:
+      print('REPRODUCED corelibs-robotparser-two-slashes')
+expected: |
+  False: the path of the URL is //a.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED.
+promised_by: |
+  RFC 9309, 2.2.2, which the module names in its first lines: a rule is matched with the path of the URI. Doc of can_fetch:
+  "according to the rules contained in the parsed robots.txt file".
+cause: |
+  Lib/urllib/robotparser.py:189-190, with Lib/urllib/parse.py, _urlunsplit: a url that starts with // gets // in front if
+  there is no netloc.
+possible_fix: |
+  Take the two slashes off again, or join the path, the query and the fragment directly.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs robotparser double slash", "robotparser can_fetch //", "can_fetch path two slashes", "robotparser urlunsplit", "can_fetch: open 153796 is about a ValueError for a malformed URL, not this", "bugforge README: no match"]
+lean:
+  property: PyLean.CoreLibs.ValMod.Web.PathAsked
+  theorem: PyLean.CoreLibs.ValMod.Web.pathAsked_refuted
