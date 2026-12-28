@@ -1,0 +1,47 @@
+id: textlibs-minidom-clone-loses-internal-subset
+title: "minidom: Document.cloneNode(True) loses the internal subset of the DOCTYPE"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/minidom.py]
+functions: ["Document.cloneNode", "_clone_node"]
+summary: |
+  The doctype of the copy that Document.cloneNode(True) makes has internalSubset None, whatever that of the document is.
+  So <!DOCTYPE a [<!ENTITY x "y">]><a/> is written as <!DOCTYPE a><a/> from the copy. name, publicId, systemId, the
+  entities and the notations are copied. copy.deepcopy of the document keeps the text.
+likelihood: |
+  Medium to low. Every document with declarations in its DOCTYPE is concerned, but few programs copy a whole Document.
+  Nothing says that something was lost; references to the entities in a text that is kept elsewhere have no declaration.
+maybe_intended: |
+  Possibly allowed. DOM Level 3 Core (Node.cloneNode) says that cloning Document, DocumentType, Entity and Notation
+  nodes is implementation dependent, so no sentence of a standard is broken. But minidom has chosen to copy a
+  DocumentType with its entities and notations, and leaves out this one attribute without a comment.
+reproducer: |
+  import copy
+  from xml.dom.minidom import parseString
+  d = parseString('<!DOCTYPE a [<!ENTITY x "y"><!NOTATION n SYSTEM "s">]><a/>')
+  c = d.cloneNode(True)
+  print(repr(d.doctype.internalSubset), repr(c.doctype.internalSubset), len(c.doctype.entities), len(c.doctype.notations))
+  print(c.toxml())
+  kept = copy.deepcopy(d).doctype.internalSubset == d.doctype.internalSubset
+  if d.doctype.internalSubset and c.doctype.internalSubset is None and len(c.doctype.entities) == 1 and '<!DOCTYPE a><a/>' in c.toxml() and kept:
+      print('REPRODUCED textlibs-minidom-clone-loses-internal-subset')
+expected: |
+  The internal subset of the document in the doctype of the copy, and in its toxml().
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): None, 1 entity, 1 notation, <!DOCTYPE a><a/>. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, Node.cloneNode: "Clone this node. Setting deep means to clone all child nodes as well. This returns the clone."
+cause: |
+  Lib/xml/dom/minidom.py:1946-1973, the DocumentType branch of _clone_node: createDocumentType(name, publicId, systemId)
+  leaves internalSubset at None, and it is not set afterwards, as the entities and the notations are.
+possible_fix: |
+  clone.internalSubset = node.internalSubset in the DocumentType branch of _clone_node (if deep).
+duplicates:
+  issues: []
+  related: [42287]
+  queries: ["minidom internalSubset", "internalSubset cloneNode", "minidom cloneNode doctype", "minidom clone document DOCTYPE", "DocumentType cloneNode", "all unquoted, with --include-prs, open and closed; 42287 is about newl"]
+lean:
+  property: PyLean.TextLibs.Dom.SubsetKept
+  theorem: PyLean.TextLibs.Dom.subsetKept_refuted

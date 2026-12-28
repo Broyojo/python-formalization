@@ -537,7 +537,7 @@ def set_charset(r):
     return c
 
 
-PH = ["Content-Type: multipart/mixed; boundary=a", "Content-Type: multipart/mixed; boundary=\"b c\"", "Content-Type: multipart/digest; boundary=ab", "content-type: multipart/x", "Content-Type: message/rfc822", "Content-Type: message/delivery-status", "Content-Type: message/partial", "Content-Type: text/plain", "Content-Type: x", "Subject: hi", "Content-Transfer-Encoding: base64", "Content-Transfer-Encoding: 8BIT", " more", "\tc: d", "From x y", ": z", "A:", "Content-Type: multipart/mixed; boundary=\"\""]
+PH = ["Content-Type: multipart/mixed; boundary=a", "Content-Type: multipart/mixed; boundary=\"b c\"", "Content-Type: multipart/digest; boundary=ab", "content-type: multipart/x", "Content-Type: message/rfc822", "Content-Type: message/delivery-status", "Content-Type: message/partial", "Content-Type: text/plain", "Content-Type: x", "Subject: hi", "Content-Transfer-Encoding: base64", "Content-Transfer-Encoding: 8BIT", "content-transfer-encoding: 7Bit", "Content-Transfer-Encoding: Binary", "Content-Transfer-Encoding:", "Content-Transfer-Encoding: 7bit;", "Content-Transfer-Encoding: x\xe9", " more", "\tc: d", "From x y", ": z", "A:", "Content-Type: multipart/mixed; boundary=\"\""]
 PB = ["--a", "--a--", "--b c", "--b c--", "--ab", "--ab--", "--a \t", "--a-- ", "--a-", "--", "----", "--a x", "text", "", "", "", " ", "From z", "no head", "a b: c", "\xe9: x"]
 
 
@@ -558,7 +558,7 @@ def parse_text(r):
         if kind < 0.5 and depth:
             b, h = r.choice([("a", PH[0]), ("b c", PH[1]), ("ab", PH[2])])
             out.append(h)
-            if r.random() < 0.2:
+            if r.random() < 0.4:
                 out.append(r.choice(PH))
             out.append("")
             for _ in range(r.choice([0, 0, 1, 2])):
@@ -603,9 +603,8 @@ def parse_text(r):
     def tree(m):
         dig = m.get_default_type() == "message/rfc822"
         raws = [["raw", T.cps(a), T.cps(b)] for a, b in m._headers]
-        ct = m.get_content_type()
-        info.append([[dig, raws], "d" if ct == "message/delivery-status" else "m" if m.get_content_maintype() == "message" else "x" if m.get_content_maintype() == "multipart" else "o", ct == "multipart/digest",
-                     None if m.get_boundary() is None else T.cps(m.get_boundary()), str(m.get("content-transfer-encoding", "8bit")).lower() not in ("7bit", "8bit", "binary")])
+        cte = m.get("content-transfer-encoding")
+        info.append([[dig, raws], T.cps(m.get_content_type()), T.cps(m.get_content_maintype()), None if m.get_boundary() is None else T.cps(m.get_boundary()), None if cte is None else T.cps(str(cte))])
         o = lambda t: None if t is None else T.cps(t)
         u = m.get_unixfrom()
         return [raws, [] if u is None else [["unix", T.cps(u)]], dig, [type(d).__name__ for d in m.defects], [tree(x) for x in m._payload] if type(m._payload) is list else o(m._payload), o(m.preamble), o(m.epilogue)]

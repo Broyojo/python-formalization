@@ -10,19 +10,19 @@ namespace PyLean.TextLibs.Dom
 open PyLean PyLean.CoreLibs.Cli
 
 /-! ### What it says -/
-/-- A child of a Document: a node with its tree, or a DocumentType with its name and its two ids (`noName`: its name is None) -/
+/-- A child of a Document: a node with its tree, or a DocumentType with its name, its two ids and its internalSubset (`noName`: its name is None) -/
 inductive DKid
   | tree (t : Tr)
-  | type (name : T) (pub sys : Option T)
+  | type (name : T) (pub sys sub : Option T)
 def DKid.isType : DKid → Bool | .type .. => true | _ => false
 def DKid.size : DKid → Nat | .tree t => t.size | .type .. => 1
-/-- The copy of one: each prefix is what stands in the name; of the name of a DocumentType the part behind the first colon is left. -/
-def DKid.copy : DKid → DKid | .tree t => .tree t.up | .type n p s => .type (nssplit n).2 p s
+/-- The copy of one: each prefix is what stands in the name; of the name of a DocumentType the part behind the first colon is left, and its internalSubset is lost: None, whatever it was. -/
+def DKid.copy : DKid → DKid | .tree t => .tree t.up | .type n p s _ => .type (nssplit n).2 p s none
 /-- The nodes l are the children ks; their numbers and those of all below them are in lo..hi, and their ownerDocuments satisfy dc. -/
 inductive DocKids (h : H) (dc : Option Nat → Prop) (lo hi : Nat) : List Nat → List DKid → Prop
   | nil : DocKids h dc lo hi [] []
   | tree (c : Nat) (r : List Nat) (t : Tr) (ks : List DKid) : Desc h dc lo hi [c] t → DocKids h dc lo hi r ks → DocKids h dc lo hi (c :: r) (.tree t :: ks)
-  | type (c : Nat) (r : List Nat) (ks : List DKid) : lo ≤ c → c < hi → (h.nd c).ty = 10 → dc (h.nd c).doc → DocKids h dc lo hi r ks → DocKids h dc lo hi (c :: r) (.type (h.nd c).name (h.nd c).pub (h.nd c).sys :: ks)
+  | type (c : Nat) (r : List Nat) (ks : List DKid) : lo ≤ c → c < hi → (h.nd c).ty = 10 → dc (h.nd c).doc → DocKids h dc lo hi r ks → DocKids h dc lo hi (c :: r) (.type (h.nd c).name (h.nd c).pub (h.nd c).sys (h.nd c).sub :: ks)
 def isDt (h : H) (k : Nat) : Bool := (h.nd k).ty == 10
 /-- g is h with a copy c of the Document x: a new Document without parent, with the encoding, standalone and version of x, new children l', and as doctype the DocumentType among them. Each child has c as parent, and no sibling: they are not linked with each other. All that is below them is new, belongs to c, and is ks but for `DKid.copy`. Every old node is as before. -/
 structure DocCopied (h g : H) (x c : Nat) (l' : List Nat) (ks : List DKid) : Prop where
@@ -56,7 +56,8 @@ theorem DocKids.frame {h g : H} {dc : Option Nat → Prop} {lo hi lo' hi' : Nat}
     have f := lk_f q
     have p : (g.nd c).pub = (h.nd c).pub := by have := congrArg Nd.pub q; exact this
     have s : (g.nd c).sys = (h.nd c).sys := by have := congrArg Nd.sys q; exact this
-    rw [← f.2.1, ← p, ← s]
+    have b : (g.nd c).sub = (h.nd c).sub := by have := congrArg Nd.sub q; exact this
+    rw [← f.2.1, ← p, ← s, ← b]
     exact .type c r ks (by omega) (by omega) (f.1.trans ty) (by rw [f.2.2.2.2.2.2.1]; exact d) i
 /-- One node, in a heap where the children of the nodes in B are not linked -/
 theorem clone_core {B : Nat → Prop} {h : H} {x n d : Nat} {t : Tr} (G : GoodB B h) (D : Desc h (· ≠ none) 0 h.top [x] t) (hn : t.size ≤ n) :
@@ -239,7 +240,7 @@ theorem loop_spec {n c N : Nat} {h0 : H} {l : List Nat} {ks : List DKid} (D : Do
     have t1 : g1.top = h.top + 1 := rfl
     have G1 : GoodB (· = c) g1 := G.alloc u rfl ⟨rfl, rfl, rfl⟩
     have t10 : (g1.nd h.top).ty = 10 := by rw [n0]
-    have ct' : (DKid.type (h0.nd x).name (h0.nd x).pub (h0.nd x).sys :: ks).countP DKid.isType = ks.countP DKid.isType + 1 := List.countP_cons_of_pos rfl
+    have ct' : (DKid.type (h0.nd x).name (h0.nd x).pub (h0.nd x).sys (h0.nd x).sub :: ks).countP DKid.isType = ks.countP DKid.isType + 1 := List.countP_cons_of_pos rfl
     rw [ct']
     by_cases dn : (h.nd c).doctype = none
     · rw [pass_ok e1 ne (fun hh => hh.2 (by rw [n1 c (Ne.symm ne)]; exact dn)) (decide_eq_true t10), if_pos dn]
@@ -256,11 +257,12 @@ theorem loop_spec {n c N : Nat} {h0 : H} {l : List Nat} {ks : List DKid} (D : Do
         have fk := lk_f (lk_norm kn); rw [putKid_k ne, n0] at fk
         have pk : (g.nd h.top).pub = (h0.nd x).pub := by have := congrArg Nd.pub kn; rw [putKid_k ne, n0] at this; exact (show _ = (h.nd x).pub from this).trans fp
         have sk : (g.nd h.top).sys = (h0.nd x).sys := by have := congrArg Nd.sys kn; rw [putKid_k ne, n0] at this; exact (show _ = (h.nd x).sys from this).trans fs
+        have bk : (g.nd h.top).sub = none := by have := congrArg Nd.sub kn; rw [putKid_k ne, n0] at this; exact this
         refine ⟨g, h.top :: l', w1, by omega, fun y hy yc => (w3 y (by omega) yc).trans (oldp y hy yc), ?_, ?_, fun k hk => ?_, ?_⟩
         · rw [w4, putKid_c ne, List.find?_cons, tk, dn, n1 c (Ne.symm ne), List.append_assoc]; rfl
         · have nm : (g.nd h.top).name = (nssplit (h0.nd x).name).2 := by rw [fk.2.1, ← f.2.1]
           have K := DocKids.type (h := g) (dc := IsD c) (lo := h.top) (hi := g.top) h.top l' (ks.map DKid.copy) (Nat.le_refl _) (by omega) fk.1 (by rw [fk.2.2.2.2.2.2.1]; rfl) (w5.frame (by omega) (Nat.le_refl _) fun _ _ _ => rfl)
-          rw [nm, pk, sk] at K; exact K
+          rw [nm, pk, sk, bk] at K; exact K
         · rcases List.mem_cons.1 hk with rfl | hk
           · have f := norm5 kn; rw [f.2.2.1, f.2.2.2.1, f.2.2.2.2, putKid_k ne, n0]
             exact ⟨Nat.le_refl _, rfl, rfl, rfl⟩
@@ -362,9 +364,9 @@ theorem good_heap (l : List Nd) (g : (List.range l.length).all (goodAt (heap l))
   · rw [out x hx]; exact ⟨rfl, rfl⟩
 /-- A document with a comment, a DocumentType r with a system id, and an element r with a text -/
 def docL : List Nd := [{ ty := 9, name := cs "#document", kids := [1, 2, 3], enc := some (cs "utf-8"), ver := some (cs "1.0"), alone := some true, doctype := some 2 },
-  { ty := 8, name := cs "#comment", data := cs "c", parent := some 0, next := some 2, doc := some 0 }, { ty := 10, name := cs "r", sys := some (cs "s"), parent := some 0, prev := some 1, next := some 3, doc := some 0 },
+  { ty := 8, name := cs "#comment", data := cs "c", parent := some 0, next := some 2, doc := some 0 }, { ty := 10, name := cs "r", sys := some (cs "s"), sub := some (cs "<!ELEMENT r ANY>"), parent := some 0, prev := some 1, next := some 3, doc := some 0 },
   { ty := 1, name := cs "r", parent := some 0, prev := some 2, doc := some 0, kids := [4], attrs := none, attrsNS := none }, { ty := 3, name := cs "#text", data := cs "t", parent := some 3, doc := some 0 }]
-def docK : List DKid := [.tree (.leaf 8 (cs "#comment") (cs "c") .nil), .type (cs "r") none (some (cs "s")), .tree (.el (cs "r") none none [] (.leaf 3 (cs "#text") (cs "t") .nil) .nil)]
+def docK : List DKid := [.tree (.leaf 8 (cs "#comment") (cs "c") .nil), .type (cs "r") none (some (cs "s")) (some (cs "<!ELEMENT r ANY>")), .tree (.el (cs "r") none none [] (.leaf 3 (cs "#text") (cs "t") .nil) .nil)]
 theorem docK_ok : DocKids (heap docL) (Owned (heap docL)) 0 5 [1, 2, 3] docK := by
   have o : ∀ i, 1 ≤ i → i < 5 → Owned (heap docL) ((heap docL).nd i).doc := fun i a b => by
     refine ⟨0, ?_, by decide⟩
@@ -411,8 +413,8 @@ theorem doc_wrong5 : ¬ DocCloneLaw (after fun c g => g.upd (c + 1) fun y => { y
   subst k; have := (D.child 6 (by simp)).1; revert this; decide +kernel
 theorem DocKids.rest {h : H} {dc : Option Nat → Prop} {lo hi c : Nat} {r : List Nat} {k : DKid} {ks : List DKid} (D : DocKids h dc lo hi (c :: r) (k :: ks)) : DocKids h dc lo hi r ks := by
   cases D with | tree _ _ _ _ _ i => exact i | type _ _ _ _ _ _ _ i => exact i
-theorem DocKids.sys_ {h : H} {dc : Option Nat → Prop} {lo hi c : Nat} {r : List Nat} {n : T} {p s : Option T} {ks : List DKid} (D : DocKids h dc lo hi (c :: r) (.type n p s :: ks)) : (h.nd c).sys = s := by
-  cases D with | type _ _ _ _ _ _ _ i => rfl
+theorem DocKids.sys_ {h : H} {dc : Option Nat → Prop} {lo hi c : Nat} {r : List Nat} {n : T} {p s i : Option T} {ks : List DKid} (D : DocKids h dc lo hi (c :: r) (.type n p s i :: ks)) : (h.nd c).sys = s ∧ (h.nd c).sub = i := by
+  cases D with | type _ _ _ _ _ _ _ i => exact ⟨rfl, rfl⟩
 def isErr (r : R (Option Nat)) : Bool := match r.1 with | .error _ => true | _ => false
 /-- The system id of the DocumentType is lost -/
 theorem doc_wrong6 : ¬ DocCloneLaw (after fun c g => g.upd (c + 2) fun y => { y with sys := none }) := wrong_doc fun c l' e D => by
@@ -420,19 +422,36 @@ theorem doc_wrong6 : ¬ DocCloneLaw (after fun c g => g.upd (c + 2) fun y => { y
   have h1 := congrArg Nd.kids D.node
   have k : l' = [6, 7, 8] := (show _ = l' from h1).symm.trans (by decide +kernel)
   subst k
-  have := (D.kids.rest).sys_; revert this; decide +kernel
+  have := (D.kids.rest).sys_.1; revert this; decide +kernel
 /-- A shallow copy instead of None -/
 theorem doc_wrong7 : ¬ DocCloneLaw fun n x _ h => cloneNode n x true h := fun L => by
   have := (L (heap docL) 0 9 docK (good_heap docL (by decide +kernel)) (by decide) rfl docK_ok (by decide)).1
   have := congrArg (fun r => isC r 5) this; revert this; decide +kernel
 /-- A second DocumentType is left out: the document with two of them -/
 def twoL : List Nd := [{ ty := 9, name := cs "#document", kids := [1, 2], doctype := some 1 }, { ty := 10, name := cs "r", parent := some 0, next := some 2, doc := some 0 }, { ty := 10, name := cs "q", parent := some 0, prev := some 1, doc := some 0 }]
-theorem twoK_ok : DocKids (heap twoL) (Owned (heap twoL)) 0 3 [1, 2] [.type (cs "r") none none, .type (cs "q") none none] :=
+theorem twoK_ok : DocKids (heap twoL) (Owned (heap twoL)) 0 3 [1, 2] [.type (cs "r") none none none, .type (cs "q") none none none] :=
   .type 1 _ _ (by decide) (by decide) rfl ⟨0, rfl, by decide⟩ (.type 2 _ _ (by decide) (by decide) rfl ⟨0, rfl, by decide⟩ .nil)
 theorem doc_wrong8 : ¬ DocCloneLaw fun n x deep h => match cloneNode n x deep h with | (.error _, g) => (.ok none, g) | r => r := fun L => by
   obtain ⟨g, e, _⟩ := (L (heap twoL) 0 9 _ (good_heap twoL (by decide +kernel)) (by decide) rfl twoK_ok (by decide)).2.2 (by decide)
   have h : isErr (match cloneNode 9 0 true (heap twoL) with | (.error _, g) => (.ok none, g) | r => r) = true := congrArg isErr e
   revert h; decide +kernel
+/-- The internal subset is copied too, as one would expect -/
+theorem doc_wrong9 : ¬ DocCloneLaw (after fun c g => g.upd (c + 2) fun y => { y with sub := some (cs "<!ELEMENT r ANY>") }) := wrong_doc fun c l' e D => by
+  have hc := atC e 5 (by decide +kernel); subst hc
+  have h1 := congrArg Nd.kids D.node
+  have k : l' = [6, 7, 8] := (show _ = l' from h1).symm.trans (by decide +kernel)
+  subst k
+  have := (D.kids.rest).sys_.2; revert this; decide +kernel
+/-- What one would expect of a deep copy: the doctype of the copy has the internal subset of the doctype of the document. -/
+def SubsetKept : Prop := ∀ (h : H) (x n c dt dt' : Nat) (ks : List DKid) (g : H), Good h → x < h.top → (h.nd x).ty = 9 → DocKids h (Owned h) 0 h.top (h.nd x).kids ks → (∀ k ∈ ks, k.size ≤ n) →
+  cloneNode n x true h = (.ok (some c), g) → (h.nd x).doctype = some dt → (g.nd c).doctype = some dt' → (g.nd dt').sub = (h.nd dt).sub
+/-- For no document with a DocumentType that has an internal subset is it in the copy: by `DocCloneLaw`, it is None. Here for one of them. -/
+theorem subsetKept_refuted : ¬ SubsetKept := fun S => by
+  obtain ⟨g, c, l', e, D⟩ := (docCloneLaw_proven (heap docL) 0 9 docK (good_heap docL (by decide +kernel)) (by decide) rfl docK_ok (by decide)).2.1 (by decide)
+  have eg : (cloneNode 9 0 true (heap docL)).2 = g := by rw [e]
+  have hc := atC e 5 (by decide +kernel); subst hc
+  have := S (heap docL) 0 9 5 2 7 docK g (good_heap docL (by decide +kernel)) (by decide) rfl docK_ok (by decide) e rfl (by rw [← eg]; decide +kernel)
+  rw [← eg] at this; revert this; decide +kernel
 def DocCloneHere : Prop := DocCloneLaw cloneNode
 theorem docCloneHere : DocCloneHere := docCloneLaw_proven
 end PyLean.TextLibs.Dom

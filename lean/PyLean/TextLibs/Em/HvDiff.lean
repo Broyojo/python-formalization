@@ -10,7 +10,7 @@ import PyLean.TextLibs.Em.DecHead
 import PyLean.TextLibs.Em.HdrEnc
 import PyLean.TextLibs.Em.CompatFold
 import PyLean.TextLibs.Em.SetCs
-import PyLean.TextLibs.Em.ParseFeed
+import PyLean.TextLibs.Em.ParseHdr
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -149,7 +149,7 @@ def scJ (j : Json) : Except String Json := do
     | .error (.params _) => toJson "params"
   let p := match r.2.pay with | .none => Json.null | .text t => strJ t | .parts n => toJson n
   return Json.mkObj [("ok", Json.arr #[e, Json.arr (r.2.heads.map fun h => Json.arr #[strJ h.1, strJ h.2]).toArray, p, match r.2.charset with | some c => strJ c.inp | none => Json.null])]
-/-- FeedParser on the lines of a text; `info` says what the message asks of its headers -/
+/-- FeedParser on the lines of a text; `info` has what the methods of a message give for its headers -/
 def pgEv : Em.Hd.Ev → Json
   | .raw n v => Json.arr #[toJson "raw", strJ n, strJ v] | .defect c l => Json.arr #[toJson "defect", toJson c, strJ l]
   | .unix l => Json.arr #[toJson "unix", strJ l] | .unread _ => Json.null
@@ -166,13 +166,12 @@ def pgJ (j : Json) : Except String Json := do
   let lines ← (← (← field j "lines").getArr?).toList.mapM fun f => do (← f.getArr?).toList.mapM natsJ
   let tab ← (← (← field j "info").getArr?).toList.mapM fun x => do
     let a ← x.getArr?
-    let k : Em.Pg.Kind := match a.getD 1 .null with | .str "d" => .delivery | .str "m" => .message | .str "x" => .multi | _ => .other
-    let b ← match a.getD 3 .null with | .null => pure none | b => do pure (some (← natsJ b))
-    pure ((a.getD 0 .null).compress, (⟨k, a.getD 2 .null == Json.bool true, b, a.getD 4 .null == Json.bool true⟩ : Em.Pg.Info))
-  let I := fun dig (evs : List Em.Hd.Ev) =>
+    let o := fun (x : Json) => do match x with | .null => pure none | b => do pure (some (← natsJ b))
+    pure ((a.getD 0 .null).compress, (⟨← natsJ (a.getD 1 .null), ← natsJ (a.getD 2 .null), ← o (a.getD 3 .null), ← o (a.getD 4 .null)⟩ : Em.Pg.Hdr))
+  let H := fun dig (evs : List Em.Hd.Ev) =>
     let key := (Json.arr #[toJson dig, Json.arr ((evs.filter fun e => match e with | .raw .. => true | _ => false).map pgEv).toArray]).compress
-    ((tab.find? (·.1 == key)).map (·.2)).getD ⟨.other, false, none, false⟩
-  match Em.Pg.feedParse I ((← field j "only") == Json.bool true) lines with | some m => return Json.mkObj [("ok", pgMsg m)] | none => return toJson "none"
+    ((tab.find? (·.1 == key)).map (·.2)).getD ⟨[], [], none, none⟩
+  match Em.Pg.feedHdr H ((← field j "only") == Json.bool true) lines with | some m => return Json.mkObj [("ok", pgMsg m)] | none => return toJson "none"
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
