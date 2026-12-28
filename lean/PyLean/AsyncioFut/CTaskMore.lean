@@ -101,9 +101,11 @@ def printStackC (H : Helpers U R) (me : Nat) (limit file : Option U := none) : T
 
 /-- **The finalizers.** A task that is pending, with `_log_destroy_pending` true: the handler of the loop gets the message, the task, and the stack
 if there is one. Then, and for a future: if `_log_traceback` is true it is reset, and the handler gets the message, the exception, the future and the stack.
-No exception comes out: that of the attribute is dropped, that of the call goes to the unraisable hook. -/
+No exception comes out: that of the attribute is dropped, that of the call goes to the unraisable hook. The two hypotheses leave out an object with
+something to report and no loop: a task made by `__new__` alone, whose `_log_destroy_pending` was then set. -/
 def FinalizeOf (F G : Handler U R → Nat → String → S U R → Res U (Ob U) (Cb U) (W U R) Unit) : Prop :=
   ∀ (H : Handler U R) (me : Nat) (cls : String) (s : S U R),
+    (s.fut.state = .pending ∧ s.rest.tk.logDestroy = true → s.fut.loop ≠ none) → (s.fut.logTb = true → s.fut.loop ≠ none) →
     let tells (entries : List (String × Item U)) (s s' : S U R) : Prop :=
       (∀ s1 e, H.attr s.fut.loop s = (s1, .error e) → s' = s1) ∧
       ∀ s1 f, H.attr s.fut.loop s = (s1, .ok f) →
@@ -154,7 +156,7 @@ theorem finalizeTask_no (H : Handler U R) (me : Nat) (cls : String) (s : S U R) 
   cases hs : s.fut.state <;> cases hd : s.rest.tk.logDestroy <;> simp_all
 
 theorem finalize_spec : FinalizeOf (U := U) (R := R) finalizeFut finalizeTask := by
-  intro H me cls s
+  intro H me cls s _ _
   refine ⟨finalizeFut_ok H me cls s, ?_, fun h => ?_, fun h e he => ?_, fun h => ⟨_, report_tells H _ s, finalizeTask_yes H me cls s h⟩, finalizeTask_no H me cls s⟩
   · by_cases h : s.fut.state = .pending ∧ s.rest.tk.logDestroy = true
     · rw [finalizeTask_yes H me cls s h]; exact finalizeFut_ok ..

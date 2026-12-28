@@ -941,7 +941,7 @@ def entries : List Entry := [
       "raw, (1) if raw or the text has a backslash, the result is Constant(value, kind NULL) at the token's place, where value is what " ++
       "the plain literal '''text''' (r'''text''' if raw) parses to, and NULL exactly when that literal does not decode; (2) the state " ++
       "left, with the warning given and the exception set, is that literal's if it is on the same line and of the same token type; (3) a " ++
-      "text without a backslash, or a raw one, gives its characters (every character but a surrogate) and changes nothing."
+      "text without a backslash, or a raw one, gives its characters (every character but a surrogate) and changes nothing. The bytes of the token are valid UTF-8, which the tokenizer guarantees."
     source := "Parser/action_helpers.c:1457-1482; Parser/string_parser.c:242-248; the implementation agreeing with itself (f-string vs plain string)"
     status := .proven
     prop := ``FormatConst

@@ -324,7 +324,7 @@ def statisticsEntries : List Entry := [
     statement := "_decimal_sqrt_of_frac(n, m), default context: (1) for n, m > 0 with 10**-999999 <= n/m < 10**999999 it returns a value " ++
       "r = j * 10**z, 0 < j < 10**28, and no other such value y is nearer to sqrt(n/m): n/m <= ((r+y)/2)**2 for y > r and " ++
       "((r+y)/2)**2 <= n/m for y < r; (2) 0 for n = 0; (3) (-n, -m) gives the same as (n, m); (4) with one of them negative it " ++
-      "raises InvalidOperation from Decimal.sqrt, and with m = 0 DivisionByZero."
+      "raises InvalidOperation from Decimal.sqrt, and with m = 0 DivisionByZero. The result is compared as a number: its exponent (0.5 or 0.50) is not stated. (4) is said for |n/m| in the range of (1)."
     source := "Lib/statistics.py:1731-1756; the docstring's 'correctly rounded', up to the choice at a tie"
     status := .proven
     prop := ``DecimalSqrtFrac

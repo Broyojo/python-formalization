@@ -445,14 +445,14 @@ def zNoFut (H : Handler Nat (List Nat)) (me : Nat) (_ : String) : T0 Unit := do
     report H ([("message", .text "Task was destroyed but it is pending!"), ("task", .obj (some (.fut me)))] ++ source s)
 def bad : S0 := st tk0 { state := .finished, exception := some 0, logTb := true }
 theorem not_fSilent {G} : ¬ FinalizeOf fSilent G := fun h => by
-  have := (((h H0 0 "Task" bad).2.2.2.1 rfl 0 rfl).2 _ _ rfl).2 _ _ rfl
+  have := (((h H0 0 "Task" bad (by decide) (by decide)).2.2.2.1 rfl 0 rfl).2 _ _ rfl).2 _ _ rfl
   exact absurd (congrArg (fun s => s.rest.rest) this) (by decide)
-theorem not_fRaises {G} : ¬ FinalizeOf fRaises G := fun h => absurd (congrArg Except.toOption (h H0 0 "Task" bad).1) (by decide)
+theorem not_fRaises {G} : ¬ FinalizeOf fRaises G := fun h => absurd (congrArg Except.toOption (h H0 0 "Task" bad (by decide) (by decide)).1) (by decide)
 theorem not_zAlways : ¬ FinalizeOf finalizeFut zAlways := fun h => by
-  have := (h H0 0 "Task" bad).2.2.2.2.2 (by decide)
+  have := (h H0 0 "Task" bad (by decide) (by decide)).2.2.2.2.2 (by decide)
   exact absurd (congrArg seen this) (by decide)
 theorem not_zNoFut : ¬ FinalizeOf finalizeFut zNoFut := fun h => by
-  have := (h H0 0 "Task" bad).2.2.2.2.2 (by decide)
+  have := (h H0 0 "Task" bad (by decide) (by decide)).2.2.2.2.2 (by decide)
   exact absurd (congrArg seen this) (by decide)
 
 /-- Arguments are not looked at. -/
