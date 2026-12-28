@@ -2,6 +2,7 @@ import PyLean.TextLibs.EmailDiff
 import PyLean.TextLibs.Em.HvMsg
 import PyLean.TextLibs.Em.HvAddr
 import PyLean.TextLibs.Em.HvQuo
+import PyLean.TextLibs.Em.HvDisp
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -34,6 +35,12 @@ def swTree : Nat → Json → Except String Tok
     | "ws" => return .term .ws (← natsJ x) "t" []
     | "ewws" => return .term .ewws (← natsJ x) "t" []
     | _ => return .node .plain "token-list" (← (← x.getArr?).toList.mapM (swTree n)) [] []
+def cfOkB (k : Tok) : Bool := k.ty != "cfws" || (match k with | .node .cfws _ _ _ _ => true | _ => false)
+/-- The precondition of DispLaw, which must hold for what the parsers make -/
+def elOkB (k : Tok) : Bool := cfOkB k && k.kids.all cfOkB && (k.ty == "cfws" || !k.isList || (match k with
+  | .node .cfws .. | .node .comment .. | .node .bareQuotedString .. | .node .localPart .. | .node .addrSpec .. | .node .displayName .. => false
+  | _ => true))
+def resJ : EPy Str → Json | .ok s => strJ s | .error e => Json.arr #[excJ e]
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
@@ -49,6 +56,18 @@ def runHv (fn : String) (j : Json) : Except String Json := do
     | .ok (.is b) => return Json.mkObj [("ok", toJson b)]
     | .ok (.empty t) => return Json.mkObj [("ok", Json.arr #[toJson "self", strJ t.str])]
     | .error e => return Json.mkObj [("ok", excJ e)]
+  | "emh.dn" =>
+    let h := ← (← field j "how").getArr?
+    let nameAddr := h.getD 0 .null == toJson true
+    let clear := h.getD 1 .null == toJson true
+    let cut ← (h.getD 2 .null).getNat?
+    match (if nameAddr then getNameAddr cfg n v else getDisplayName cfg n v) with
+    | .error e => return Json.mkObj [("ok", excJ e)]
+    | .ok (t, _) => match (if nameAddr then t.kids.headD default else t) with
+      | .node .displayName ty ks ds a =>
+        let x := Tok.node .displayName ty (ks.drop cut) (if clear then [] else ds) a
+        return Json.mkObj [("ok", Json.arr #[resJ (displayName x), resJ x.value, toJson (ks.all elOkB)])]
+      | _ => return Json.mkObj [("ok", Json.null)]
   | "emh.vp" => match addrValueParser cfg n v with
     | .ok t => return Json.mkObj [("ok", tokJ t)]
     | .error e => return Json.mkObj [("ok", Json.arr #[excJ e])]

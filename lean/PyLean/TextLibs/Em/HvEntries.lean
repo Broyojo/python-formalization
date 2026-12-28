@@ -4,6 +4,7 @@ import PyLean.TextLibs.Em.Parts
 import PyLean.TextLibs.Em.Heads
 import PyLean.TextLibs.Em.HvAddr
 import PyLean.TextLibs.Em.HvQuo
+import PyLean.TextLibs.Em.HvDisp
 import PyLean.TextLibs.Em.DocExt
 
 /-! Registry entries for the parsers of single header values, the header classes that call them, the parts of a message and the header lines -/
@@ -100,7 +101,7 @@ def emHvEntries : List Entry := [
     notes := "The specification cuts the lines into headers and stops at the first defect that is raised. Limits: each line is not empty and has a colon or begins with a blank, a tab or From, which the caller sees to with its pattern (:236-248); the assertion and the IndexError for other lines are in the body and the difftest. set_raw and handle_defect are those of the policies of email.policy. Wrong functions refuted in Lean: heads_wrong1 to 5. Compared with CPython 3.15.2 by difftest/textlibs_email_parts.py." },
   { id := "textlibs-email-address-init-law", pyFile := "Lib/email/headerregistry.py", pyFns := ["Address.__init__"]
     statement := "Address(display_name, username, domain, addr_spec), each a text or None: a CR or LF in any of them is a ValueError before all else. Without addr_spec the three are kept as they are, with no other test. With addr_spec a username or domain that is not empty is a TypeError. Then get_addr_spec reads addr_spec: its exceptions leave the call; text that it leaves is a ValueError that shows both texts; then the first defect of the tree is raised. Else username is the local part and domain the domain of what was read. For dot-atom@dot-atom with printable characters username is the text before the @ and domain the text behind it (without characters that count as white space, which such a text can have)."
-    source := "Lib/email/headerregistry.py:12-56", status := .proven
+    source := "Lib/email/headerregistry.py:12-52", status := .proven
     prop := ``Email.AddrInitLawHere, thm := some ``Email.addrInitLawHere
     notes := "get_addr_spec, local_part and domain have their own entries; which other texts get_addr_spec takes, and what an exception of the two properties would do, is there and in the body. Limit: each argument is a text or None. Wrong functions refuted in Lean: ai_wrong1 to 5 (no test without addr_spec; addr_spec preferred to a username; an empty username as given; text behind the address dropped; no domain needed). Compared with CPython 3.15.2 by difftest/textlibs_email_hv.py." },
   { id := "textlibs-email-address-value-parser-law", pyFile := "Lib/email/headerregistry.py", pyFns := ["AddressHeader.value_parser"]
@@ -122,7 +123,12 @@ def emHvEntries : List Entry := [
     statement := "startswith_fws() of a token list follows the first element, its first element and so on down to a terminal: a ValueTerminal gives False whatever its text is; a white-space terminal says whether its text begins with a blank or tab, and gives itself, an empty text, if the text is empty. An empty list, on whatever level it stands, is an IndexError. Every tree leads to exactly one of these."
     source := "Lib/email/_header_value_parser.py:157-158, 957-958, 967-968", status := .proven
     prop := ``Email.SwLawHere, thm := some ``Email.swLawHere
-    notes := "Wrong functions refuted in Lean: sw_wrong1 to 4 (always IndexError; False for an empty list; the text of a ValueTerminal asked; an empty first list passed over). Compared with CPython 3.15.2 by difftest/textlibs_email_hv.py." }
+    notes := "Wrong functions refuted in Lean: sw_wrong1 to 4 (always IndexError; False for an empty list; the text of a ValueTerminal asked; an empty first list passed over). Compared with CPython 3.15.2 by difftest/textlibs_email_hv.py." },
+  { id := "textlibs-email-display-name-law", pyFile := "Lib/email/_header_value_parser.py", pyFns := ["DisplayName.display_name", "DisplayName.value"]
+    statement := "Let J be the values of the elements of a DisplayName in a row. Without elements display_name and value are empty. Else J is a blank if the text begins with comments or white space (the first element, or the first element of it, is a CFWSList), then display_name, then a blank if it ends with them; so only one CFWSList is taken away at each end. display_name is an IndexError if an empty list stands at an end or if the only element is a CFWSList or a list of one CFWSList. value is J itself if there is no defect and no quoted string among the elements. Else it is display_name between quote marks, with its quote marks and backslashes quoted, with the same blanks outside of them, or the same IndexError."
+    source := "Lib/email/_header_value_parser.py:583-624, 150-151, 111-113", status := .proven
+    prop := ``Email.Dn.DispLawHere, thm := some ``Email.Dn.dispLawHere
+    notes := "The specification divides the text J; it does not name the copy of the list and the four cuts of the body. Preconditions, which are type invariants of what get_phrase and get_name_addr make, and which the difftest checks for each parsed tree: a token of the type 'cfws' is a CFWSList, and an element is a CFWSList, a terminal, or a list whose value is that of its elements in a row (an atom, a quoted string). Limit: an element whose own value raises is outside. Wrong functions refuted in Lean: ds_wrong1 to 8 (str(self).strip() with the quote marks in it; the blanks at the ends kept; an empty name for comments alone; only the blank at the start taken away; value that always raises IndexError; value without quote marks; value with quote marks always; the blanks outside of the quote marks lost). Compared with CPython 3.15.2 by difftest/textlibs_email_hv.py, also with defects cleared and with the first element cut off." }
 ]
 
 end PyLean.TextLibs

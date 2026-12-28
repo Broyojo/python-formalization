@@ -59,8 +59,8 @@ Lib/email/_header_value_parser.py	546	547	AddrSpec.local_part	local_part(self)	m
 Lib/email/_header_value_parser.py	550	553	AddrSpec.domain	domain(self)	modelled	textlibs-email-addr-spec-parts,textlibs-email-addr-spec-round-trip	
 Lib/email/_header_value_parser.py	556	559	AddrSpec.value	value(self)	modelled	textlibs-email-addr-spec-value	
 Lib/email/_header_value_parser.py	562	570	AddrSpec.addr_spec	addr_spec(self)	modelled	textlibs-email-addr-spec-parts,textlibs-email-addr-spec-round-trip	
-Lib/email/_header_value_parser.py	585	601	DisplayName.display_name	display_name(self)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: str(self).strip() with quotes and comments left in, and IndexError for CFWS alone (the runs 'Foo Bar' and 'g' of textlibs-email-display-names pass); needed: the text without the outer CFWS for every phrase, and which lists raise; entries were textlibs-email-display-name-only-cfws
-Lib/email/_header_value_parser.py	604	624	DisplayName.value	value(self)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always raises IndexError; needed: the quoted display name with one space for outer CFWS when there is a defect or a quoted string, else TokenList.value; entries were textlibs-email-display-name-value-only-cfws
+Lib/email/_header_value_parser.py	585	601	DisplayName.display_name	display_name(self)	todo		awaiting re-review: textlibs-email-display-name-only-cfws,textlibs-email-display-name-law
+Lib/email/_header_value_parser.py	604	624	DisplayName.value	value(self)	todo		awaiting re-review: textlibs-email-display-name-value-only-cfws,textlibs-email-display-name-law
 Lib/email/_header_value_parser.py	633	637	LocalPart.value	value(self)	modelled	textlibs-email-local-part-value	
 Lib/email/_header_value_parser.py	640	660	LocalPart.local_part	local_part(self)	modelled	textlibs-email-addr-spec-round-trip,textlibs-email-local-part	
 Lib/email/_header_value_parser.py	669	670	DomainLiteral.domain	domain(self)	modelled	textlibs-email-addr-spec-parts	

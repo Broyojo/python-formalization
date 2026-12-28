@@ -1,9 +1,9 @@
 """Differential test: get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, MessageIDHeader and ReferencesHeader,
-Address(), AddressHeader.value_parser and TokenList.startswith_fws.
+Address(), AddressHeader.value_parser, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
-with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean and Em/HvQuo.lean.
+with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean and Em/HvDisp.lean.
 
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
@@ -107,16 +107,45 @@ def starts(r):
     return {"mod": "textlibs", "fn": "emh.sw", "v": [], "maxd": 4300, "d0": [], "dec": [], "tree": j, "_py": {"ok": out}}
 
 
+NAME = ["a", "b", " ", "(c)", "(c) ", ".", '"q r"', '"q\\"s"', '""', " ", "=?utf-8?q?b?=", '"', "\\", "é", "("]
+
+
+def outcome(f):
+    try:
+        return T.cps(f())
+    except Exception as e:
+        return [T.email_exc_j(e)]
+
+
+def display(v, name_addr, clear, cut):
+    """display_name and value of the DisplayName in v; with its defects cleared, or its first elements cut off"""
+    try:
+        t = (T.HVP.get_name_addr if name_addr else T.HVP.get_display_name)(v)[0]
+    except Exception as e:
+        return {"ok": T.email_exc_j(e)}
+    if name_addr:
+        t = t[0]
+    if not isinstance(t, T.HVP.DisplayName):
+        return {"ok": None}
+    del t[:cut]
+    if clear:
+        t.defects = []
+    return {"ok": [outcome(lambda: t.display_name), outcome(lambda: t.value), True]}
+
+
 def step(r):
     if r.random() < 0.06:
         return starts(r)
-    fn = r.choice(LEXERS + list(CLS) * 2 + ["emh.addr", "emh.addr", "emh.addr", "emh.vp", "emh.vp"])
+    fn = r.choice(LEXERS + list(CLS) * 2 + ["emh.addr", "emh.addr", "emh.addr", "emh.vp", "emh.vp", "emh.dn", "emh.dn", "emh.dn"])
     args = None
     if fn == "emh.addr":
         v = "".join(r.choice(SPEC if r.random() < 0.6 else ["a", "@", "x.y@z.w", "a@b"]) for _ in range(r.randint(0, 5)))
         x = r.random()
         args = [r.choice(["", "N", None, "N M", "a\nb"] if r.random() < 0.2 else ["", "N", None])] + ([r.choice(["", None]), r.choice(["", None])] if x < 0.7 else [r.choice(["", None, "u", "u\r"]), r.choice(["", None, "d", "\n"])])
         args.append(None if x > 0.85 else v + ("\n" if r.random() < 0.03 else ""))
+    elif fn == "emh.dn":
+        args = [r.random() < 0.4, r.random() < 0.4, r.choice([0, 0, 0, 1])]
+        v = "".join(r.choice(NAME if r.random() < 0.7 else NAME[:4]) for _ in range(r.randint(1, 6))) + ("<a@b>" if args[0] or r.random() < 0.2 else "")
     elif fn == "emh.vp":
         v = "".join(r.choice(A.FRAGS + SPEC) for _ in range(r.randint(0, 8)))
     else:
@@ -142,6 +171,10 @@ def step(r):
             c["fn"] = fn
             c["args"] = [None if x is None else T.cps(x) for x in args]
             c["_py"] = address(args)
+        elif fn == "emh.dn":
+            c["fn"] = fn
+            c["how"] = args
+            c["_py"] = display(v, *args)
         elif fn == "emh.vp":
             c["fn"] = fn
             try:
