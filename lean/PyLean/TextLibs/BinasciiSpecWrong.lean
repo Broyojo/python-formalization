@@ -57,6 +57,54 @@ theorem qpEncode_unique (f : Data → Py Bool → Py Bool → Py Bool → Py (Li
     obtain ⟨rows, h3, h4⟩ := hf.2.2.2.1 q h d
     rw [hf.2.2.1 q h _ d rows h3 h4 hc hd, qpEncode_proven.2.2.1 q h _ d rows h3 h4 hc hd]
 
+/-! ### Type names in the messages: a function that never cuts them, and one that cuts at 100 characters -/
+
+def longName : String := String.ofList (List.replicate 101 'a')
+/-- 100 characters of two bytes each. -/
+def wideName : String := String.ofList (List.replicate 100 'é')
+
+theorem cut_long : cut100 longName ≠ longName := by decide
+theorem cut_wide : cut100 wideName ≠ String.ofList (wideName.toList.take 100) := by decide
+
+/-- The message with the name as `nm` gives it. -/
+def withName (nm : String → String) (pre : String) (d : Data) (r : Py (List Nat)) : Py (List Nat) :=
+  match d with
+  | .notBuffer t => .error (.typeError (pre ++ nm t ++ "'"))
+  | _ => r
+def preY : String := "a bytes-like object is required, not '"
+def preA : String := "argument should be bytes, buffer or ASCII string, not '"
+
+theorem withName_ne {nm : String → String} {pre t : String} {r : Py (List Nat)} (h : cut100 t ≠ nm t)
+    (e : withName nm pre (.notBuffer t) r = .error (.typeError (pre ++ cut100 t ++ "'"))) : False := by
+  simp only [withName, Except.error.injEq, PyExc.typeError.injEq] at e
+  have e := congrArg String.toList e
+  simp only [String.toList_append, List.append_assoc, List.append_cancel_left_eq, List.append_cancel_right_eq] at e
+  exact h (String.toList_inj.1 e).symm
+
+/-- None of the six laws lets a function pass that writes names as `nm` does. -/
+def NamesWrong (nm : String → String) : Prop :=
+    ¬ UuDecodeLaw (fun d => withName nm preA d (a2bUuA d)) ∧
+    ¬ UuEncodeLaw (fun d q => withName nm preY d (b2aUuA d q)) ∧
+    ¬ HexEncodeLaw (fun d s g => withName nm preY d (b2aHexA d s g)) ∧
+    ¬ HexDecodeLaw (fun d g => withName nm preA d (a2bHexI d g)) ∧
+    ¬ QpDecodeLaw (fun d q => withName nm preA d (a2bQpA d q)) ∧
+    ¬ QpEncodeLaw (fun d q t h => withName nm preY d (b2aQpA d q t h))
+
+theorem names_wrong (nm : String → String) (t : String) (h : cut100 t ≠ nm t) : NamesWrong nm := by
+  refine ⟨fun H => withName_ne h (H.2.2.2 t default).1, fun H => withName_ne h (H.2.2.2.2.1 t (.ok true)),
+    fun H => withName_ne h (H.2.2.2.2.2.2.2.2.2.2.1 t .absent (.ok 1)), fun H => withName_ne h (H.2.2.2.1 t default default).1,
+    fun H => withName_ne h (H.2.2.2.2.1 t default (.ok true)).1, fun H => withName_ne h (H.2.2.2.2.2.1 t (.ok true) (.ok true) (.ok true))⟩
+
+/-- `names_wrong` for the name as it is, and for its first 100 characters. -/
+theorem uncut_wrong : NamesWrong id := names_wrong id longName cut_long
+theorem cutChars_wrong : NamesWrong (fun t => String.ofList (t.toList.take 100)) := names_wrong (fun t => String.ofList (t.toList.take 100)) wideName cut_wide
+
+/-- The separator of a subclass instance is what its own `__len__` and the text say together: a function that tests the
+length of the text instead. -/
+theorem hexSubLen_wrong : ¬ HexEncodeLaw (fun d s g => match s with
+    | .sub true v _ => b2aHexA d (.str v) g | .sub false v _ => b2aHexA d (.bytes v) g | s => b2aHexA d s g) := fun h =>
+  absurd (h.2.2.2.2.2.2.1 [1, 2] true [58, 59] 1 1 (by decide) (by decide) (by decide)) (by decide)
+
 /-! ### `a2b_uu` -/
 
 /-- No test of the characters: any other is masked to six bits. -/

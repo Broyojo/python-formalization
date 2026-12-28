@@ -103,7 +103,7 @@ inductive AlphaArgC where
 def alphaDecC (fname : String) : AlphaArgC → Py (Option AObj)
   | .absent => .ok none
   | .obj a => .ok (some a)
-  | .other t => .error (.typeError s!"{fname}() argument 'alphabet' must be bytes, not {t}")
+  | .other t => .error (.typeError s!"{fname}() argument 'alphabet' must be bytes, not {cut50 t}")
 
 /-- The table of a decoder: the static one, or `get_reverse_table`'s, read as `table_a2b[this_ch]`. -/
 def decTableC (c : RCache) (alpha : Option AObj) (default : Nat → Nat) (size : Nat) (pad : Option Nat) :

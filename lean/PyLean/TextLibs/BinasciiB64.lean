@@ -537,7 +537,7 @@ theorem a2bB64_cases (alpha : AlphaArg) :
       simp [a2bB64, asciiBuffer, alphaDec, hgd, decTable, hl, bind, Except.bind]
   | other t =>
     left
-    refine ⟨.typeError s!"{"a2b_base64"}() argument 'alphabet' must be bytes, not {t}", fun s strict p g k => ?_⟩
+    refine ⟨.typeError s!"{"a2b_base64"}() argument 'alphabet' must be bytes, not {cut50 t}", fun s strict p g k => ?_⟩
     simp [a2bB64, asciiBuffer, alphaDec, bind, Except.bind]
 
 theorem revT_mem_any (a : List Nat) (p : Option Nat) (y : Nat) (hy : y ∈ a) (hp : p ≠ some y) :

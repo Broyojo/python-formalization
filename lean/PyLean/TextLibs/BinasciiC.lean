@@ -64,7 +64,7 @@ inductive AlphaArg where
 def alphaDec (fname : String) : AlphaArg → Py (Option (List Nat))
   | .absent => .ok none
   | .bytes b => .ok (some b)
-  | .other t => .error (.typeError s!"{fname}() argument 'alphabet' must be bytes, not {t}")
+  | .other t => .error (.typeError s!"{fname}() argument 'alphabet' must be bytes, not {cut50 t}")
 
 /-- The clinic `Py_buffer` of `alphabet` of an encoder and of `ignorechars`. -/
 def bufOpt : Option Data → Py (Option (List Nat))

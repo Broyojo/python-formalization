@@ -45,7 +45,7 @@ theorem a2bB32_cases (alpha : AlphaArg) :
       simp [a2bB32, asciiBuffer, alphaDec, bufData, decTable, hl, bind, Except.bind]
   | other t =>
     left
-    refine ⟨.typeError s!"{"a2b_base32"}() argument 'alphabet' must be bytes, not {t}", fun s p g k => ?_⟩
+    refine ⟨.typeError s!"{"a2b_base32"}() argument 'alphabet' must be bytes, not {cut50 t}", fun s p g k => ?_⟩
     simp [a2bB32, asciiBuffer, alphaDec, bind, Except.bind]
 
 theorem a2bB32_eq (alpha : AlphaArg) (hA : (alphaChars32 alpha).length = 32) :

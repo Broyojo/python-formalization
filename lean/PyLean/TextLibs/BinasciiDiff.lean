@@ -22,7 +22,8 @@ def decData (j : Json) (key : String) : Except String Data := do
     let a ← x.getArr?
     let cls ← a[0]!.getStr?
     let msg ← a[1]!.getStr?
-    return .raises "BF" (match cls with
+    let ty := (a.toList[2]?.bind fun (t : Json) => t.getStr?.toOption).getD "BF"
+    return .raises ty (match cls with
       | "TypeError" => .typeError msg
       | "ValueError" => .valueError msg
       | _ => .named cls msg)
@@ -88,6 +89,8 @@ def decSep (j : Json) : Except String SepArg := do
     if let .ok b := v.getObjVal? "b" then
       return .bytes (← (← b.getArr?).toList.mapM Json.getNat?)
     if let .ok n := v.getObjVal? "len" then return .seqlen (← n.getNat?)
+    if let .ok x := v.getObjVal? "sub" then
+      return .sub (← x.getBool?) (← (← (← field v "v").getArr?).toList.mapM Json.getNat?) (← getNat v "n")
     return .lenRaises (← decExcJ (← field v "raise"))
 
 def decRead (j : Json) : Except String ReadStep := do

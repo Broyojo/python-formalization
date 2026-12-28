@@ -547,10 +547,10 @@ def BufferConversions : Prop :=
   ∀ (t : String) (e : PyExc) (s : List Nat),
     bufData (.raises t e) = .error e ∧
     asciiBuffer (.raises t e) =
-      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'") ∧
+      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{cut100 t}'") ∧
     asciiBuffer (.notBuffer t) =
-      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'") ∧
-    bufData (.notBuffer t) = .error (.typeError s!"a bytes-like object is required, not '{t}'") ∧
+      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{cut100 t}'") ∧
+    bufData (.notBuffer t) = .error (.typeError s!"a bytes-like object is required, not '{cut100 t}'") ∧
     bufData (.str s) = .error (.typeError "a bytes-like object is required, not 'str'")
 
 theorem bufferConversions_proven : BufferConversions := by

@@ -80,7 +80,7 @@ def specB85 (alpha : AlphaArg) (g : List Nat) (k : Bool) (s : List Nat) : Py (Li
   | .bytes a =>
     if a.length ≠ 85 then .error (.valueError "alphabet must have length 85")
     else specB85Body (revT a none) g k s
-  | .other ty => .error (.typeError s!"a2b_base85() argument 'alphabet' must be bytes, not {ty}")
+  | .other ty => .error (.typeError s!"a2b_base85() argument 'alphabet' must be bytes, not {cut50 ty}")
 
 /-! ### Facts about the spec -/
 

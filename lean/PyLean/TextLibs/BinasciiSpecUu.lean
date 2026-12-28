@@ -60,8 +60,8 @@ def UuDecodeLaw (f : Data → Py (List Nat)) : Prop :=
   (∀ s, (∃ c ∈ s, 128 ≤ c) →
     f (.str s) = .error (.valueError "string argument should contain only ASCII characters")) ∧
   (∀ t e, f (.notBuffer t) =
-      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'") ∧
-    f (.raises t e) = .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'"))
+      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{cut100 t}'") ∧
+    f (.raises t e) = .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{cut100 t}'"))
 
 /-- What `b2a_uu(data, backtick=q)` does with any argument; `q` is the outcome of `bool(q)`. -/
 def UuEncodeLaw (f : Data → Py Bool → Py (List Nat)) : Prop :=
@@ -71,7 +71,7 @@ def UuEncodeLaw (f : Data → Py Bool → Py (List Nat)) : Prop :=
   (∀ b q, 45 < b.length → f (.bytes b) (.ok q) = .error (err "At most 45 bytes at once")) ∧
   (∀ b e, f (.bytes b) (.error e) = .error e) ∧
   (∀ s q, f (.str s) q = .error (.typeError "a bytes-like object is required, not 'str'")) ∧
-  (∀ t q, f (.notBuffer t) q = .error (.typeError s!"a bytes-like object is required, not '{t}'")) ∧
+  (∀ t q, f (.notBuffer t) q = .error (.typeError s!"a bytes-like object is required, not '{cut100 t}'")) ∧
   (∀ t e q, f (.raises t e) q = .error e)
 
 /-! ### The decoder -/

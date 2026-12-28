@@ -61,12 +61,17 @@ def HexEncodeLaw (f : Data → SepArg → Py Int → Py (List Nat)) : Prop :=
   (∀ b g, -(2 ^ 63) ≤ g → g < 2 ^ 63 →
     f (.bytes b) (.seqlen 1) (.ok g) = .error (.typeError "sep must be str or bytes.")) ∧
   (∀ b e g, -(2 ^ 63) ≤ g → g < 2 ^ 63 → f (.bytes b) (.lenRaises e) (.ok g) = .error e) ∧
+  -- a subclass instance with its own `__len__`: that length is tested, and the first character that it holds is taken
+  (∀ b isStr v n g, (∀ x ∈ b, x < 256) → -(2 ^ 63) ≤ g → g < 2 ^ 63 → f (.bytes b) (.sub isStr v n) (.ok g) =
+    if n ≠ 1 then .error (.valueError "sep must be length 1.")
+    else if isStr = true ∧ ∃ x ∈ v, 256 ≤ x then .error (.valueError "sep must be ASCII.")
+    else .ok (hexText (some (v.headD 0)) g b)) ∧
   -- the group is converted before the separator is looked at, and the data before both
   (∀ b sep g, (g < -(2 ^ 63) ∨ 2 ^ 63 ≤ g) →
     f (.bytes b) sep (.ok g) = .error (.overflowError "Python int too large to convert to C ssize_t")) ∧
   (∀ b sep e, f (.bytes b) sep (.error e) = .error e) ∧
   (∀ s sep g, f (.str s) sep g = .error (.typeError "a bytes-like object is required, not 'str'")) ∧
-  (∀ t sep g, f (.notBuffer t) sep g = .error (.typeError s!"a bytes-like object is required, not '{t}'")) ∧
+  (∀ t sep g, f (.notBuffer t) sep g = .error (.typeError s!"a bytes-like object is required, not '{cut100 t}'")) ∧
   (∀ t e sep g, f (.raises t e) sep g = .error e)
 
 /-- What `a2b_hex(hexstr, ignorechars=g)` does with any arguments; the default of `ignorechars` is `b''`. -/
@@ -76,10 +81,10 @@ def HexDecodeLaw (f : Data → Data → Py (List Nat)) : Prop :=
   (∀ s g, (∃ c ∈ s, 128 ≤ c) →
     f (.str s) g = .error (.valueError "string argument should contain only ASCII characters")) ∧
   (∀ t e g, f (.notBuffer t) g =
-      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'") ∧
-    f (.raises t e) g = .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'")) ∧
+      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{cut100 t}'") ∧
+    f (.raises t e) g = .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{cut100 t}'")) ∧
   (∀ s l t e, f (.bytes s) (.str l) = .error (.typeError "a bytes-like object is required, not 'str'") ∧
-    f (.bytes s) (.notBuffer t) = .error (.typeError s!"a bytes-like object is required, not '{t}'") ∧
+    f (.bytes s) (.notBuffer t) = .error (.typeError s!"a bytes-like object is required, not '{cut100 t}'") ∧
     f (.bytes s) (.raises t e) = .error e)
 
 /-! ### The encoder -/
@@ -284,7 +289,7 @@ theorem hexEncode_proven : HexEncodeLaw b2aHexA := by
     have : ¬ (g < -(2 ^ 63) ∨ g > 2 ^ 63 - 1) := by omega
     simp only [b2aHexA, bufData, bind, Except.bind, if_neg this]
     try rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, fun b sep e => rfl, fun s sep g => rfl, fun t sep g => rfl, fun t e sep g => rfl⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun b sep e => rfl, fun s sep g => rfl, fun t sep g => rfl, fun t e sep g => rfl⟩
   · intro b sep c g hb h1 h2 hs
     rw [run _ _ _ h1 h2, ← hexText_some c g b hb]
     have hsep : strhexSep sep = .ok (some c) := by
@@ -316,6 +321,33 @@ theorem hexEncode_proven : HexEncodeLaw b2aHexA := by
     simp [strhexBytes, strhexSep, this, bind, Except.bind]
   · intro b g h1 h2; rw [run _ _ _ h1 h2]; rfl
   · intro b e g h1 h2; rw [run _ _ _ h1 h2]; rfl
+  · intro b isStr v n g hb h1 h2
+    rw [run _ _ _ h1 h2, ← hexText_some _ g b hb]
+    by_cases hn : n = 1
+    · subst hn
+      have hd : v.getD 0 0 = v.headD 0 := by cases v <;> rfl
+      by_cases hv : isStr = true ∧ ∃ x ∈ v, 256 ≤ x
+      · have hs : strhexSep (.sub isStr v 1) = .error (.valueError "sep must be ASCII.") := by
+          obtain ⟨rfl, x, hx, h⟩ := hv
+          have : v.any (256 ≤ ·) = true := List.any_eq_true.2 ⟨x, hx, by simpa using h⟩
+          simp [strhexSep, this]
+        rw [if_neg (by simp), if_pos hv]
+        simp [strhexBytes, hs, bind, Except.bind]
+      · have hs : strhexSep (.sub isStr v 1) = .ok (some (v.headD 0)) := by
+          have : (isStr && v.any (256 ≤ ·)) = false := by
+            rw [Bool.eq_false_iff]; intro h
+            simp only [Bool.and_eq_true, List.any_eq_true, decide_eq_true_eq] at h
+            exact hv h
+          simp only [strhexSep, this, hd]; rfl
+        rw [if_neg (by simp), if_neg hv]
+        simp only [strhexBytes, hs, bind, Except.bind, pure, Except.pure]
+        repeat (first | rfl | split)
+    · have hs : strhexSep (.sub isStr v n) = .error (.valueError "sep must be length 1.") := by
+        match n, hn with
+        | 0, _ => rfl
+        | n + 2, _ => rfl
+      rw [if_pos hn]
+      simp [strhexBytes, hs, bind, Except.bind]
   · intro b sep g h
     have : g < -(2 ^ 63) ∨ g > 2 ^ 63 - 1 := by omega
     simp only [b2aHexA, bufData, bind, Except.bind, if_pos this]

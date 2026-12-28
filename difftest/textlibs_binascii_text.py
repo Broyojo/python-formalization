@@ -37,14 +37,40 @@ class BF:
         raise {"TypeError": TypeError, "ValueError": ValueError}[self.x[0]](self.x[1])
 
 
+def long_name(r):
+    """A class name of 99, 100, 101 or 300 characters or bytes, ASCII and not: messages keep 100 bytes of it."""
+    n = r.choice([99, 100, 101, 300])
+    k = r.random()
+    if k < 0.4:
+        return "".join(r.choice("abcXYZ_") for _ in range(n))
+    if k < 0.7:
+        return "a" * r.randrange(4) + r.choice(["\u00e9", "\u4e2d", "\U00020000"]) * n
+    return "a" * (n - r.randrange(1, 4)) + r.choice(["\u00e9", "\u4e2d", "\U00020000"]) + "b" * r.randrange(3)
+
+
+def named(base, name):
+    return type(name, (base,), {})
+
+
+class SubStr(str):
+    def __len__(self):
+        return self.n
+
+
+class SubBytes(bytes):
+    def __len__(self):
+        return self.n
+
+
 def data(d):
     if "b" in d:
         return {"b": bytes, "a": bytearray, "m": lambda x: memoryview(bytes(x))}[d.get("as", "b")](d["b"])
     if "s" in d:
         return "".join(map(chr, d["s"]))
     if "rz" in d:
-        return BF(d["rz"])
-    return {"NoneType": None, "int": 3, "list": [1], "float": 1.5}[d["nb"]]
+        return (named(BF, d["rz"][2]) if len(d["rz"]) > 2 else BF)(d["rz"])
+    known = {"NoneType": None, "int": 3, "list": [1], "float": 1.5}
+    return known[d["nb"]] if d["nb"] in known else named(object, d["nb"])()
 
 
 def flag(f):
@@ -60,6 +86,10 @@ def sep(s):
         return bytes(s["b"])
     if "len" in s:
         return [0] * s["len"]
+    if "sub" in s:
+        x = SubStr("".join(map(chr, s["v"]))) if s["sub"] else SubBytes(s["v"])
+        x.n = s["n"]
+        return x
     if s["raise"][1].startswith("object of type"):
         return {"int": 5, "NoneType": None}[s["raise"][1].split("'")[1]]
     return Boom(*s["raise"])
@@ -135,8 +165,8 @@ def gen_data(r, b, text=False):
             s = [c & 127 for c in s]
         return {"s": s}
     if k < 0.97:
-        return {"nb": r.choice(["NoneType", "int", "list", "float"])}
-    return {"rz": [r.choice(["TypeError", "ValueError"]), "boom"]}
+        return {"nb": long_name(r) if r.random() < 0.6 else r.choice(["NoneType", "int", "list", "float"])}
+    return {"rz": [r.choice(["TypeError", "ValueError"]), "boom"] + ([long_name(r)] if r.random() < 0.6 else [])}
 
 
 def gen_flag(r):
@@ -191,7 +221,9 @@ def gen_case(r):
         c["sep"] = r.choice([None, {"s": [58]}, {"b": [45]}, {"b": [255]}, {"s": [233]}, {"s": [300]}, {"s": []}, {"b": []}, {"s": [58, 58]},
                              {"b": [1, 2]}, {"len": 0}, {"len": 1}, {"len": 2}, {"raise": ["ValueError", "len"]},
                              {"raise": ["TypeError", "object of type 'NoneType' has no len()"]},
-                             {"raise": ["TypeError", "object of type 'int' has no len()"]}] + [{"b": [r.randrange(256)]}] * 14)
+                             {"raise": ["TypeError", "object of type 'int' has no len()"]}] + [{"b": [r.randrange(256)]}] * 14
+                            + [{"sub": u, "v": [r.choice([0, 58, 255, 300 if u else 7]) for _ in range(r.choice([0, 1, 1, 2]))],
+                                "n": r.choice([0, 1, 1, 1, 2])} for u in (True, False)])
         c["group"] = r.choice([1, 1, -1, 2, -2, 3, -3, 4, 5, -5, 0, 13, 16, -16, 2**63 - 1, -2**63, 2**63, -2**63 - 1, {"raise": ["ValueError", "idx"]}])
     elif op in ("a2b_hex", "unhexlify"):
         s = [r.choice(b"0123456789abcdefABCDEF") for _ in range(r.choice([0, 1, 2, 3, 4, 6, 8, 9]))]
@@ -202,7 +234,7 @@ def gen_case(r):
         if k < 0.6:
             c["ig"] = {"b": r.choice([[], [32], [32, 10, 58], [48, 58], [255, 0, 103], list(range(256))]), "as": r.choice("bam")}
         elif k < 0.66:
-            c["ig"] = r.choice([{"s": [32]}, {"nb": "NoneType"}, {"nb": "int"}, {"rz": ["ValueError", "ig"]}])
+            c["ig"] = r.choice([{"s": [32]}, {"nb": "NoneType"}, {"nb": "int"}, {"nb": long_name(r)}, {"rz": ["ValueError", "ig"]}])
     elif op == "a2b_qp":
         c["d"] = gen_data(r, qp_code(r) if r.random() < 0.8 else qp_text(r), True)
         c["f"] = gen_flag(r)

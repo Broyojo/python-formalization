@@ -81,8 +81,8 @@ def QpDecodeLaw (f : Data → Py Bool → Py (List Nat)) : Prop :=
   (∀ s h, (∃ c ∈ s, 128 ≤ c) →
     f (.str s) h = .error (.valueError "string argument should contain only ASCII characters")) ∧
   (∀ t e h, f (.notBuffer t) h =
-      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'") ∧
-    f (.raises t e) h = .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'")) ∧
+      .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{cut100 t}'") ∧
+    f (.raises t e) h = .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{cut100 t}'")) ∧
   (∀ s e, f (.bytes s) (.error e) = .error e)
 
 theorem isHexChar_iff (c : Nat) : isHexChar c = true ↔ IsHexDigit c := by

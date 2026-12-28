@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Tb.World
 import PyLean.CoreLibs.Cli.Steps
+import PyLean.UnicodeObj.CodecsPyModel
 
 /-! `_append_doc` and `_extend_docstrings` (Lib/email/_policybase.py:103-119) on actual docstrings -/
 
@@ -24,7 +25,10 @@ structure Cls where
   base0 : Option T
   attrs : List Attr
 def plus (d : Option T) : Bool := match d with | some (43 :: _) => true | _ => false
-def noAttr (c n : T) : Exc := ("AttributeError", cs "type object '" ++ c ++ cs "' has no attribute '" ++ n ++ cs "'")
+/-- `%.100s` of a class name: the whole characters that fit in 100 bytes of UTF-8. A class name has no surrogate, so each number is a character. -/
+def cutName (c : T) : T := (UnicodeObj.CodecsPy.cutUtf8 100 (c.map Char.ofNat)).map Char.toNat
+/-- `type.__getattribute__`, Objects/typeobject.c:6724-6728; the name of the attribute is whole -/
+def noAttr (c n : T) : Exc := ("AttributeError", cs "type object '" ++ cutName c ++ cs "' has no attribute '" ++ n ++ cs "'")
 def noneDoc : Exc := ("AttributeError", cs "'NoneType' object has no attribute 'rsplit'")
 def oneLine : Exc := ("IndexError", cs "list index out of range")
 /-- `doc.rsplit('\n', 1)[0]` -/
@@ -231,6 +235,23 @@ theorem dx_wrong4 : ¬ ExtendLaw fun c => ((extend c).1, (extend c).2.1.map (fun
 /-- A docstring with only the line of the + is kept, without an error -/
 theorem dx_wrong5 : ¬ ExtendLaw fun c => ((extend c).1, (extend c).2.1, if (extend c).2.2 = some oneLine then none else (extend c).2.2) := fun h =>
   absurd (extend_only h (one (cs "+") [(cs "B", some (some (cs "d")))])) (by decide)
+/-- The message with the class name as `nm` gives it is refused -/
+def NameWrong (nm : T → T) : Prop :=
+    ¬ ExtendLaw fun k => match k.attrs with
+      | [⟨n, some (43 :: _), (c, none) :: _⟩] => ((extend k).1, (extend k).2.1, some ("AttributeError", cs "type object '" ++ (nm c ++ (cs "' has no attribute '" ++ n ++ cs "'"))))
+      | _ => extend k
+theorem dx_name {nm : T → T} {c : T} (h : cutName c ≠ nm c) : NameWrong nm := by
+  intro H
+  have := extend_only H (one pl [(c, none)])
+  have : some (cs "type object '" ++ (nm c ++ (cs "' has no attribute '" ++ cs "f" ++ cs "'"))) =
+      some (cs "type object '" ++ cutName c ++ cs "' has no attribute '" ++ cs "f" ++ cs "'") := congrArg (fun x => x.2.2.map (·.2)) this
+  have := Option.some.inj this
+  simp only [List.append_assoc] at this
+  exact h (List.append_cancel_right (List.append_cancel_left this)).symm
+/-- The name whole -/
+theorem dx_wrong6 : NameWrong id := dx_name (c := List.replicate 101 97) (by decide)
+/-- 100 characters of it, not 100 bytes -/
+theorem dx_wrong7 : NameWrong (List.take 100) := dx_name (c := List.replicate 100 233) (by decide)
 def ExtendLawHere : Prop := ExtendLaw extend
 theorem extendLawHere : ExtendLawHere := extendLaw_proven
 end PyLean.TextLibs.Em.Dx

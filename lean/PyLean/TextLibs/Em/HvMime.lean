@@ -333,11 +333,33 @@ def CteHeaderLaw (f : Cfg → Nat → Str → List Defect → Kw) : Prop := ∀ 
   (∀ e is, imText is ≠ [] → getToken n (imText is) = .error e → e.isHpe = true → IMOk cfg (fun _ => false) is [] → imFuel is n → ∃ ts, IMIs cfg is [] ts ∧
     let ds := invalidHeader (S "Expected content transfer encoding but found " ++ unicodeRepr (imText is)) :: List.replicate is.length extraCte
     f cfg n (imText is) d0 = ([("defects", .defs (d0 ++ (ds ++ allDefectsL ts))), ("parse_tree", .tree (.node .cte "content-transfer-encoding" ts ds [])), ("decoded", .text (strs ts))], Option.none)) ∧
-  (∀ v e, v ≠ [] → getToken n v = .error e → e.isHpe = false → f cfg n v d0 = ([("defects", .defs d0)], some e))
+  (∀ v e, v ≠ [] → getToken n v = .error e → e.isHpe = false → f cfg n v d0 = ([("defects", .defs d0)], some e)) ∧
+  -- every text: the tree or the exception of parse_content_transfer_encoding_header
+  (∀ v e, parseCteHeader cfg n v = .error e → f cfg n v d0 = ([("defects", .defs d0)], some e)) ∧
+  (∀ v t, parseCteHeader cfg n v = .ok t → f cfg n v d0 = (treeKw d0 t, Option.none) ∧
+    -- and that tree has one defect for each element behind the token
+    (∀ tok r nm, v ≠ [] → getToken n v = .ok (tok, r) → tokenName tok = .ok nm → ∃ ts, t = .node .cte "content-transfer-encoding" (tok :: ts) (List.replicate ts.length extraCte) [("cte", .s nm)]) ∧
+    (∀ e, v ≠ [] → getToken n v = .error e → ∃ ts, t = .node .cte "content-transfer-encoding" ts (invalidHeader (S "Expected content transfer encoding but found " ++ unicodeRepr v) :: List.replicate ts.length extraCte) []))
+theorem cteLoop_shape (cfg : Cfg) (c : LC) (ty : String) (a : List (String × AV)) : ∀ (n : Nat) (v : Str) (K : List Tok) (ds : List Defect) (t : Tok), cteLoop cfg n v (.node c ty K ds a) = .ok t →
+    ∃ ts, t = .node c ty (K ++ ts) (ds ++ List.replicate ts.length extraCte) a
+  | 0, _, _, _, _, h => by cases h
+  | n + 1, [], K, ds, t, h => ⟨[], by cases h; simp⟩
+  | n + 1, x :: r, K, ds, t, h => by
+    have key : ∀ (k : Tok) (w : Str), cteLoop cfg n w (.node c ty (K ++ [k]) (ds ++ [extraCte]) a) = .ok t → ∃ ts, t = .node c ty (K ++ ts) (ds ++ List.replicate ts.length extraCte) a := fun k w h => by
+      obtain ⟨ts, e⟩ := cteLoop_shape cfg c ty a n w _ _ t h
+      exact ⟨k :: ts, by rw [e]; simp [List.replicate_succ]⟩
+    unfold cteLoop at h
+    dsimp only at h
+    split at h
+    · exact key _ _ h
+    · cases hp : getPhrase cfg n (x :: r) with
+      | error e => rw [hp] at h; cases h
+      | ok y => rw [hp] at h; exact key _ _ h
 theorem cteHeaderLaw_proven : CteHeaderLaw cteParse := by
   intro cfg n d0
   obtain ⟨c1, c2, c3, c4, _⟩ := cteSpec_proven
-  refine ⟨?_, fun v tok is nm hv h1 h2 h3 h4 => ?_, fun e is h1 h2 h3 h4 h5 => ?_, fun v e h1 h2 h3 => ?_⟩
+  refine ⟨?_, fun v tok is nm hv h1 h2 h3 h4 => ?_, fun e is h1 h2 h3 h4 h5 => ?_, fun v e h1 h2 h3 => ?_, fun v e h => by unfold cteParse; rw [h],
+    fun v t h => ⟨by unfold cteParse; rw [h], fun tok r nm hv h1 h2 => ?_, fun e hv h1 => ?_⟩⟩
   · unfold cteParse; rw [c1]; rfl
   · obtain ⟨ts, a, b⟩ := c2 cfg n v tok is hv h1 h2 h3
     rw [h4] at a
@@ -347,6 +369,19 @@ theorem cteHeaderLaw_proven : CteHeaderLaw cteParse := by
     refine ⟨ts, b, ?_⟩
     unfold cteParse; rw [a]; rfl
   · unfold cteParse; rw [c4 cfg n v e h1 h2 h3]
+  · have hv' : v.isEmpty = false := by cases v <;> simp_all
+    unfold parseCteHeader at h
+    simp only [hv', Bool.false_eq_true, if_false, h1, h2, bind, Except.bind, pure, Except.pure] at h
+    obtain ⟨ts, e⟩ := cteLoop_shape cfg .cte "content-transfer-encoding" _ n r [tok] [] t h
+    exact ⟨ts, by simpa using e⟩
+  · have hv' : v.isEmpty = false := by cases v <;> simp_all
+    unfold parseCteHeader at h
+    cases he : e.isHpe with
+    | false => simp only [hv', Bool.false_eq_true, if_false, h1, he, bind, Except.bind, pure, Except.pure, Bool.not_false, if_true, throw, throwThe, MonadExceptOf.throw] at h; cases h
+    | true =>
+      simp only [hv', Bool.false_eq_true, if_false, h1, he, bind, Except.bind, pure, Except.pure, Bool.not_true] at h
+      obtain ⟨ts, e⟩ := cteLoop_shape cfg .cte "content-transfer-encoding" _ n v [] _ t h
+      exact ⟨ts, by simpa using e⟩
 
 /-! ### Wrong functions for the `parse` methods -/
 def kvView : KV → List Defect × Str
@@ -413,6 +448,25 @@ theorem ch_wrong4 : ¬ CteHeaderLaw (fun cfg n v d0 => match getToken n v with |
   obtain ⟨ts', rfl, a⟩ := a
   cases a
   exact absurd (congrArg kwView b) (by decide +kernel)
+/-- A quoted string behind the token: the earlier defects are lost (the function of the note) -/
+theorem ch_wrong5 : ¬ CteHeaderLaw (fun cfg n v d0 => if 34 ∈ v then cteParse cfg n v [] else cteParse cfg n v d0) := by
+  intro h
+  obtain ⟨t, ht⟩ : ∃ t, parseCteHeader cfgCaught 30 (S "a \"x\"") = .ok t := ⟨_, by rfl⟩
+  have := congrArg (fun k => (defsOf k).length) ((h cfgCaught 30 [excess]).2.2.2.2.2 _ t ht).1
+  dsimp only at this
+  rw [if_pos (by decide)] at this
+  unfold cteParse at this
+  rw [ht] at this
+  simp only [treeKw, defsOf, List.length_append, List.length_cons, List.length_nil] at this
+  omega
+/-- The same text raises (the function of the note) -/
+theorem ch_wrong6 : ¬ CteHeaderLaw (fun cfg n v d0 => if 34 ∈ v then ([("defects", .defs d0)], some listIndexError) else cteParse cfg n v d0) := by
+  intro h
+  obtain ⟨t, ht⟩ : ∃ t, parseCteHeader cfgCaught 30 (S "a \"x\"") = .ok t := ⟨_, by rfl⟩
+  have := congrArg Prod.snd ((h cfgCaught 30 []).2.2.2.2.2 _ t ht).1
+  dsimp only at this
+  rw [if_pos (by decide)] at this
+  cases this
 
 def MimeVersionLawHere : Prop := MimeVersionLaw parseMimeVersion
 def MvHeaderLawHere : Prop := MvHeaderLaw mvParse

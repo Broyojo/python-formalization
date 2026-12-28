@@ -45,7 +45,7 @@ Lib/email/headerregistry.py	480	481	ContentTypeHeader.subtype	subtype(self)	mode
 Lib/email/headerregistry.py	484	485	ContentTypeHeader.content_type	content_type(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	492	495	ContentDispositionHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	498	499	ContentDispositionHeader.content_disposition	content_disposition(self)	modelled	email-header-classes	
-Lib/email/headerregistry.py	509	512	ContentTransferEncodingHeader.parse	parse(cls, value, kwds)	todo		withdrawn: INPUT LEFT OUT WITHOUT A WORD: needs a reading by IMOk, which base64 "x", base64 . and the value "x" do not have, and no clause for an exception behind the token; a function that loses the earlier defects or raises for these texts passes, while the English speaks of every v; say treeKw for every tree that parse_content_transfer_encoding_header gives and the exception for each that it raises, as textlibs-email-mime-version-header-parse does. Otherwise good; entries were textlibs-email-cte-header-parse
+Lib/email/headerregistry.py	509	512	ContentTransferEncodingHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: textlibs-email-cte-header-parse
 Lib/email/headerregistry.py	514	516	ContentTransferEncodingHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	519	520	ContentTransferEncodingHeader.cte	cte(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	529	532	MessageIDHeader.parse	parse(cls, value, kwds)	modelled	textlibs-email-message-id-header-parse	

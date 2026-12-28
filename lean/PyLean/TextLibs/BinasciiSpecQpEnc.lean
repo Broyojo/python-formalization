@@ -101,7 +101,7 @@ def QpEncodeLaw (f : Data → Py Bool → Py Bool → Py Bool → Py (List Nat))
   (∀ q h d, ∃ rows : List (List QpItem), QpRows rows ∧ rows.flatten = qpItems ⟨q, false, h⟩ none false true d) ∧
   -- refusals, in the order of the arguments
   (∀ s q t h, f (.str s) q t h = .error (.typeError "a bytes-like object is required, not 'str'")) ∧
-  (∀ x q t h, f (.notBuffer x) q t h = .error (.typeError s!"a bytes-like object is required, not '{x}'")) ∧
+  (∀ x q t h, f (.notBuffer x) q t h = .error (.typeError s!"a bytes-like object is required, not '{cut100 x}'")) ∧
   (∀ x e q t h, f (.raises x e) q t h = .error e) ∧
   (∀ d e t h, f (.bytes d) (.error e) t h = .error e) ∧
   (∀ d q e h, f (.bytes d) (.ok q) (.error e) h = .error e) ∧

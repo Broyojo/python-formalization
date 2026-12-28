@@ -149,7 +149,7 @@ def EncodeBase64Spec : Prop :=
   (∀ (s : List Nat) (w : Int), encodeBase64 (.str s) w =
     .error (.typeError "a bytes-like object is required, not 'str'")) ∧
   (∀ (t : String) (w : Int), encodeBase64 (.notBuffer t) w =
-    .error (.typeError s!"a bytes-like object is required, not '{t}'")) ∧
+    .error (.typeError s!"a bytes-like object is required, not '{Binascii.cut100 t}'")) ∧
   (∀ (t : String) (e : PyExc) (w : Int), encodeBase64 (.raises t e) w = .error e) ∧
   (∀ (d : List Nat) (w : Int), w < 0 → encodeBase64 (.bytes d) w =
     .error (.valueError "Cannot convert negative int")) ∧
@@ -201,9 +201,9 @@ def DecodeBase64Spec : Prop :=
     | .ok b => Binascii.a2bBase64Bytes false b
     | .error e => .error e) ∧
   (∀ t, decodeBase64 (.notBuffer t) =
-    .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'")) ∧
+    .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{Binascii.cut100 t}'")) ∧
   (∀ t e, decodeBase64 (.raises t e) =
-    .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'"))
+    .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{Binascii.cut100 t}'"))
 
 theorem decodeBase64Spec_proven : DecodeBase64Spec := by
   refine ⟨fun b => ?_, fun s hs => ?_, fun s => ?_, fun t => ?_, fun t e => ?_⟩

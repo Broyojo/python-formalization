@@ -21,6 +21,7 @@ CF = [" ", "\t", "(c)", " (a\\)b) ", "(", "(x(y)) ", "  ", " \x0b", " \n"]
 LEX = ["a", "b", "\\", "\\\\", '\\"', "\\ ", '"', "[", "]", "\\]", " ", "\t", "\x00", "\x7f", "\n", "\udc80", "é", "@", "z."]
 NUM = ["1", "0", "10", "01", "007", "²", "٣", "1²", "x", "-1", "", "", "12a", "9" * 20, "1", "0"]
 MSG = ["<", ">", "@", "a", "b.c", "[1.2]", "[", "]", "(c)", " ", ",", "a@b", "<a@b>", "<a.b@[x]>", '"q"', "a .b", "=?utf-8?q?b?=", "<a@b", "<a>", "x"]
+REST = [' filename="x.pdf"', ' "x"', " .", " .a", " @ (c)", " (c)", ' "a" "b', " (c).", '"x"; a="b"', " . ; a=b", " , ;", ' =?utf-8?q?b?= "c"']
 CTE = ["7bit", "base64", "Quoted-Printable", ";", " ", "(c)", "x y", "a;b", "=", "é", "\x00", ",", '"q"', "="]
 
 QUO = ["a", " ", "  ", "\t \x0b", "=?utf-8?q?b?=", "=?utf-8?q?b?=", "=?utf-8?b?YQ==?=", "=?u", "=?x?q?a?=", '\\"', "=?utf-8?q?c d?=", "\\"]
@@ -48,12 +49,12 @@ def text(r, fn):
         return cf(r) + number(r) + cf(r) + ("." if r.random() < 0.8 else "") + cf(r) + number(r) + cf(r) + r.choice(["", "", "", ".1", "x", " y"])
     if fn in ("parse_content_type_header", "parse_content_disposition_header"):
         good = ["text", "Plain", " a ", "(c)b", "x-Y"]
-        v = r.choice(good) + ("/" + r.choice(good) if r.random() < 0.8 else "")
+        v = r.choice(good) + ("/" + r.choice(good) if r.random() < 0.8 else "") + (r.choice(REST) if r.random() < 0.3 else "")
         for _ in range(r.randint(0, 3)):
             v += r.choice(["; a=b", ";a*=u''b", ';c="d e"', ";", "@", " x", "/", "=?utf-8?q?b?=", ",y", "; q", ";a*1=b;a*0=c", "\"", "\udc80"])
         return v if r.random() < 0.8 else "".join(r.choice(CTE + ["/", "a"]) for _ in range(r.randint(0, 6)))
     if fn == "emh.cte":
-        return cf(r) + "".join(r.choice(CTE if r.random() < 0.6 else CTE[:3]) for _ in range(r.randint(0, 3))) + cf(r)
+        return cf(r) + "".join(r.choice(CTE if r.random() < 0.6 else CTE[:3]) for _ in range(r.randint(0, 3))) + (r.choice(REST) if r.random() < 0.3 else cf(r))
     if fn == "emh.un":
         return "".join(r.choice(LEX + MSG) for _ in range(r.randint(0, 8)))
     if r.random() < 0.4:

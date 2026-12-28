@@ -107,8 +107,11 @@ def docs(rng):
         d = {n: function(rng, p) if rng.random() < 0.85 else 5 for n in ("f", "g", "__init__") if rng.random() < 0.8}
         d["__doc__"] = rng.choice(DOCS if rng.random() < 0.6 else DOCS[:7])
         return type(name, bases, d)
-    roots = [make(n, (), 0.1) for n in "PQ"]
-    mids = [make(n, rng.choice([(), (roots[0],), (roots[1],), tuple(roots)]), 0.1) for n in "RST"]
+    def name(n):
+        k = rng.choice([99, 100, 101, 300])
+        return rng.choice([n, n + "a" * (k - 1), n + "\u00e9" * k, "a" * rng.randrange(3) + n + "\u4e2d" * k, n + "a" * (k - 3) + "\U00020000"])
+    roots = [make(name(n), (), 0.1) for n in "PQ"]
+    mids = [make(name(n), rng.choice([(), (roots[0],), (roots[1],), tuple(roots)]), 0.1) for n in "RST"]
     cls = make("K", tuple(rng.sample(mids, rng.randint(1, 3))), 0.7)
     pt = lambda t: None if t is None else list(map(ord, t))
 

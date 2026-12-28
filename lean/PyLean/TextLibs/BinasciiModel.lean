@@ -1,4 +1,4 @@
-import PyLean.Core
+import PyLean.UnicodeObj.CodecsPyModel
 
 /-!
 Model of the base64, base32, base16 and hex paths of `Modules/binascii.c` and
@@ -9,6 +9,11 @@ Model of the base64, base32, base16 and hex paths of `Modules/binascii.c` and
 namespace PyLean.TextLibs.Binascii
 
 open PyLean
+export PyLean.UnicodeObj.CodecsPy (cutUtf8 cut100)
+
+/-- `%.50s` and `%.200s` of a type's `tp_name`, as `cut100` is `%.100s`: whole characters, counted in bytes of UTF-8. -/
+def cut50 (s : String) : String := String.ofList (cutUtf8 50 s.toList)
+def cut200 (s : String) : String := String.ofList (cutUtf8 200 s.toList)
 
 /-- `binascii.Error`. -/
 def err (m : String) : PyExc := .named "Error" m
@@ -29,13 +34,13 @@ def asciiBuffer : Data → Py (List Nat)
     if s.all (· < 128) then .ok s
     else .error (.valueError "string argument should contain only ASCII characters")
   | .notBuffer t | .raises t _ =>
-    .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{t}'")
+    .error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{cut100 t}'")
 
 /-- The `y*` of the encoding functions: a failing `__buffer__` passes through. -/
 def bufData : Data → Py (List Nat)
   | .bytes b => .ok b
   | .str _ => .error (.typeError "a bytes-like object is required, not 'str'")
-  | .notBuffer t => .error (.typeError s!"a bytes-like object is required, not '{t}'")
+  | .notBuffer t => .error (.typeError s!"a bytes-like object is required, not '{cut100 t}'")
   | .raises _ e => .error e
 
 /-- `table_b2a_base64`, `Modules/binascii.c:113-114`. -/
@@ -165,13 +170,15 @@ def b2aHex : List Nat → List Nat
   | b :: r => hexDigit (b / 16) :: hexDigit (b % 16) :: b2aHex r
 
 /-- The `sep` argument of `_Py_strhex_impl`. `seqlen` is an object with a length that is neither
-`str` nor `bytes`, and `lenRaises` one whose `__len__` raises. -/
+`str` nor `bytes`, `lenRaises` one whose `__len__` raises, and `sub` an instance of a subclass of `str` or `bytes` that
+holds `v` and whose `__len__` gives `n`. -/
 inductive SepArg where
   | absent
   | str (cps : List Nat)
   | bytes (b : List Nat)
   | seqlen (n : Nat)
   | lenRaises (e : PyExc)
+  | sub (isStr : Bool) (v : List Nat) (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- The checks of `_Py_strhex_impl`, `Python/pystrhex.c:122-152`, with `return_bytes` set: the separator
@@ -183,6 +190,8 @@ def strhexSep : SepArg → Py (Option Nat)
     if c < 256 then .ok (some c) else .error (.valueError "sep must be ASCII.")
   | .bytes [c] => .ok (some c)
   | .seqlen 1 => .error (.typeError "sep must be str or bytes.")
+  -- `PyUnicode_READ_CHAR(sep, 0)` and `PyBytes_AS_STRING(sep)[0]` of what it holds, which end with a NUL
+  | .sub isStr v 1 => if isStr && v.any (256 ≤ ·) then .error (.valueError "sep must be ASCII.") else .ok (some (v.getD 0 0))
   | _ => .error (.valueError "sep must be length 1.")
 
 /-- The negative `bytes_per_sep_group` loop, `Python/pystrhex.c:210-226`: groups count from the left. -/
@@ -226,7 +235,7 @@ def bytesFromDecodeData : Data → Py (List Nat)
 def toBytesView : Data → Py (List Nat)
   | .bytes b => .ok b
   | .str _ => .error (.typeError "memoryview: a bytes-like object is required, not 'str'")
-  | .notBuffer t => .error (.typeError s!"memoryview: a bytes-like object is required, not '{t}'")
+  | .notBuffer t => .error (.typeError s!"memoryview: a bytes-like object is required, not '{cut200 t}'")
   | .raises _ e => .error e
 
 /-- `bytes.translate` with the table `bytes.maketrans(frm, to)`; the last equal
