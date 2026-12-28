@@ -40,6 +40,8 @@ structure Shell (σ E : Type) where
   printError : Parser (CObj E) → PStr → σ → Except E Unit × σ
   /-- The help on `sys.stdout`. -/
   printHelp : Parser (CObj E) → σ → Except E Unit × σ
+  /-- The text of a `version` action on `sys.stdout`; for a parser without one it plays no part. -/
+  printText : PStr → σ → Except E Unit × σ := fun _ s => (.ok (), s)
 
 variable {σ E : Type}
 
@@ -77,7 +79,7 @@ def Shell.world (S : Shell σ E) (P : Parser (CObj E)) : World σ (CObj E) where
   warning _ _ := no
   printHelp _ := ext (S.printHelp P)
   exit _ := fun w => (.error (.exit 0), w)
-  printText _ _ := no
+  printText _ t := ext (S.printText t)
   convert _ _ := no
   version _ := no
   argv := ext S.argv

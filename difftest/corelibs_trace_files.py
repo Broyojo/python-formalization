@@ -1,5 +1,6 @@
 """Difftest of Lib/trace.py against lean/PyLean/CoreLibs/TraceMod/{Names,Init,Hooks,Source,Write}.lean: _modname, _fullmodname, the constructors,
-Trace.results, the functions that sys.settrace calls, _find_strings, _find_executable_linenos, write_results_file and write_results.
+Trace.results, the functions that sys.settrace calls, _find_strings, _find_executable_linenos, write_results_file, write_results and main (with
+the real argparse on a command line).
 
 The real functions run. What they call outside (files, tokenize, compile, pickle, linecache, gc.get_referrers, os.makedirs, the clock, the
 streams, bool() and repr() of objects made up here) is scripted: each call is logged with its arguments, and each may raise the next exception
@@ -8,6 +9,7 @@ of the script. Compared: the answer or the exception, the objects afterwards, an
 Run: python3 difftest/corelibs_trace_files.py --cases 20000 --seed 1
 """
 
+import argparse
 import dis
 import inspect
 import json
@@ -23,11 +25,11 @@ from corelibs_pstats import N, T, fix, wide
 
 
 class Told:
-    """Exceptions of the script, by number: 10-19 OSError, 20 EOFError, 21 ValueError, 5 no Exception at all"""
+    """Exceptions of the script, by number: 10-19 OSError, 20 EOFError, 21 ValueError, 6 SystemExit, 5 no Exception at all"""
 
 
 def exc(w, n):
-    base = OSError if 10 <= n < 20 else {20: EOFError, 21: ValueError, 5: BaseException}.get(n, Exception)
+    base = OSError if 10 <= n < 20 else {20: EOFError, 21: ValueError, 5: BaseException, 6: SystemExit}.get(n, Exception)
     c = type("Told", (Told, base), {"__str__": lambda self: w.val(["str", n], f"boom{n}")})
     e = c()
     e.eid = n
@@ -88,6 +90,8 @@ def res(thunk, f=lambda x: x):
     except BaseException as e:
         if isinstance(e, Told):
             return ["ext", e.eid]
+        if type(e) is SystemExit:
+            return ["SystemExit", T(str(e.code))]
         if type(e) not in (TypeError, ValueError, IndexError, AttributeError, OverflowError, UnicodeEncodeError):
             raise
         return [type(e).__name__, T(str(e))]
@@ -739,11 +743,129 @@ def write_case(rng):
     return c, go
 
 
-KINDS = [modname_case, full_case, ignoreinit_case, covinit_case, results_case, init_case, init_case, function_case, track_case, countfuncs_case, hook_case, hook_case, hook_case, strings_case, exec_case, file_case, write_case, write_case, write_case]
+FLAGS = ["-c", "--count", "-t", "--trace", "-l", "--listfuncs", "-T", "--trackcalls", "-r", "--report", "-R", "--no-report", "-m", "--missing", "-s", "--summary", "-g", "--timing", "--module"]
+VALUED = ["-f", "--file", "-C", "--coverdir", "--ignore-module", "--ignore-dir"]
+VALUES = ["a", "", "a,b", " a , b,,c.d ", "/x//y:$prefix/lib:~/z", "$exec_prefix/$prefix$prefix", "~", "$HOME:.", "a:b:", "\u2003m\x1f", "counts", "--", "-x", "-1", "a b", "é", "..", "$prefi$prefix"]
+
+
+def command(rng):
+    args = []
+    if rng.random() < 0.6:  # one that is accepted
+        args = rng.choice([["-c"], ["-t"], ["-ct"], ["-l"], ["-T"], ["--count", "-s"], ["-r", "-f", "counts"], ["-rsm", "--file=x"], ["-lT"]]) + rng.choice([[], [], ["-R"] if rng.random() < 0.3 else [], ["-m"], ["-g"], ["--module"], ["-C", "dir"], ["-f", "a"]])
+        for _ in range(rng.choice([0, 0, 1, 2])):
+            args += [rng.choice(["--ignore-module", "--ignore-dir"]), rng.choice([v for v in VALUES if v[:1] != "-"])]
+        return args + ["-", "p.py", "d/p.py", "/d/e/p.py", "", "m.n", "é.py"][rng.randint(0, 6):][:1] + [rng.choice(["x", "-c", "--report", "-z", "--", "-f", "", "--re", "-1"]) for _ in range(rng.choice([0, 0, 1, 2, 3]))]
+    for _ in range(rng.choice([1, 1, 2, 2, 3, 4])):
+        r = rng.random()
+        if r < 0.55:
+            args.append(rng.choice(["-c", "-t", "-l", "-T"] * 3 + FLAGS))
+        elif r < 0.6:
+            args.append(rng.choice(["--cou", "--re", "--no", "--t", "--ignore", "--mod", "--file", "-ct", "-cts", "-cR", "-lTfx", "-fx", "-f", "-C", "--version", "-h", "--help", "-V", "--nope", "--count=1", "-", "--sum", "-5"]))
+        else:
+            o, v = rng.choice(VALUED), rng.choice(VALUES)
+            args += [f"{o}={v}"] if rng.random() < 0.4 and o.startswith("--") else [o + v] if rng.random() < 0.2 and v else [o, v]
+    if rng.random() < 0.8:
+        args.append(rng.choice(["p.py", "d/p.py", "/d/e/p.py", "", "m.n", "--", "é.py"]))
+        args += [rng.choice(["x", "-c", "--report", "-z", "--", "-f", "", "--re", "-1"]) for _ in range(rng.choice([0, 0, 1, 2, 3]))]
+    return args
+
+
+def main_case(rng):
+    args = command(rng)
+    zero = rng.choice(["p.py", "é'", ""])
+    pick = lambda: [[T(v), T(rng.choice(["/home/u", "", "q$prefix", "$exec_prefixx"]))] for v in rng.sample(["~", "$HOME", "a", ".", "~/z"], 2)]
+    c = script(rng, {"fn": "main", "args": [T(a) for a in args], "vars": pick(), "user": pick(), "lib": T(rng.choice(["/usr/lib", "$exec_prefix", ""])), "exec": T(rng.choice(["/usr/lib64", "$prefix", ""])),
+                     "zero": T(repr(zero)), "filename": T(rng.choice(["/m.py", ""])), "parent": T(rng.choice(["", "pkg"]))}, 12)
+
+    def go():
+        w = World(c)
+
+        class Parser:
+            def error(self, m):
+                w.val(["error", T(m)])
+                raise SystemExit(2)
+
+            def print_help(self, file=None):
+                w.val(["help"])
+
+            def _print_message(self, m, file=None):
+                assert file is sys.stdout and m.endswith("\n")
+                w.val(["text", T(m[:-1])])
+
+        class Results:
+            def __init__(self, n):
+                self.n = n
+
+            def write_results(self, *a):
+                m, s, d = a
+                w.val(["write", self.n, m, s, None if d is None else T(d)])
+
+        def coverage(infile, outfile):
+            return w.val(["coverage", T(infile), T(outfile)], Results(1))
+        opt = lambda t: None if t is None else T(t)
+
+        def tracer(a, b, countfuncs, countcallers, ignoremods, ignoredirs, infile, outfile, timing):
+            return w.val(["tracer", a, b, countfuncs, countcallers, [T(m) for m in ignoremods], [T(d) for d in ignoredirs], opt(infile), opt(outfile), timing],
+                         NS(runctx=runctx, results=lambda: w.val(["results", 2], Results(3))))
+        code, loader = NS(co_filename=text(c["filename"]), n=7), NS(n=8)
+        spec = NS(parent=text(c["parent"]), loader=loader, n=9)
+
+        def runctx(k, g, l):
+            assert g is l
+            w.val(["runctx", 2, k.n, [[T(a), ["t", T(b)] if isinstance(b, str) else ["o", b.n] if b is not None else None] for a, b in g.items()]])
+
+        class First:
+            def __getitem__(self, i):
+                assert i == 0
+                return w.val(["argv0"], zero)
+
+        class Path:
+            def __setitem__(self, i, d):
+                assert i == 0
+                w.val(["path0", T(d)])
+
+        class Sys:
+            path = Path()
+
+            @property
+            def argv(self):
+                return First()
+
+            @argv.setter
+            def argv(self, l):
+                assert type(l) is list
+                w.log.append(["argv", [T(a) for a in l]])
+
+            def exit(self, t):
+                raise SystemExit(t)
+        path = NS(**vars(posixpath))
+        table = lambda k: {text(a): text(b) for a, b in c[k]}
+        path.expandvars = lambda t: w.val(["vars", T(t)], table("vars").get(t, t))
+        path.expanduser = lambda t: w.val(["user", T(t)], table("user").get(t, t))
+
+        def compiled(s, n, mode):
+            assert s == "source" and mode == "exec"
+            return w.val(["compile", T(n)], NS(n=6))
+        import runpy
+        P = argparse.ArgumentParser
+        old = [vars(P)[k] for k in ("error", "print_help", "_print_message")], sys.argv, runpy._get_module_details
+        P.error, P.print_help, P._print_message = Parser.error, Parser.print_help, Parser._print_message
+        sys.argv = ["trace.py", *args]
+        runpy._get_module_details = lambda n: w.val(["details", T(n)], (n, spec, code))
+        run = trace.main
+        try:
+            with Patched(w, os=NS(path=path, pathsep=":", sep="/"), sys=Sys(), sysconfig=NS(get_path=lambda n: w.val(["path", T(n)], text(c["lib" if n == "stdlib" else "exec"]))), CoverageResults=coverage, Trace=tracer,
+                         io=NS(open_code=lambda n: w.val(["open_code", T(n)], File(w, text="source"))), compile=compiled):
+                return [res(run), w.log]
+        finally:
+            (P.error, P.print_help, P._print_message), sys.argv, runpy._get_module_details = old
+    return c, go
+
+
+KINDS = [modname_case, full_case, ignoreinit_case, covinit_case, results_case, init_case, init_case, function_case, track_case, countfuncs_case, hook_case, hook_case, hook_case, strings_case, exec_case, file_case, write_case, write_case, write_case] + [main_case] * 4
 
 
 def main():
-    import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=20000)
     ap.add_argument("--seed", type=int, default=0)

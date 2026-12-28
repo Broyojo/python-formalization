@@ -1,5 +1,5 @@
 import PyLean.CoreLibs.PstatsMod.LoadDiff
-import PyLean.CoreLibs.TraceMod.Write
+import PyLean.CoreLibs.TraceMod.Cmd
 
 /-! `trace2.*` cases, see difftest/corelibs_trace_files.py. -/
 
@@ -118,6 +118,36 @@ def jdisk (j : Json) : J (Disk Wd) := do
     writeFile := fun p s l h e w => w.val #["file", pt p, .arr (s.map pt).toArray, plines l, pdict pint pint h, pt e] ((h.length : Int), (extra.getD (p.length % (extra.length + 1)) (h.length : Int)))
     openWrite := fun o w => w.val #["openWrite", pob o] 4, dump := fun _ s w => w.val #["dump", pdict pkey pint s.counts, pdict pfn pint s.called, pdict ppair pint s.callers] ()
     isOS := isOSn, str := strOf }
+def pgval : GVal → Json | .none => .null | .txt t => .arr #["t", pt t] | .obj n => .arr #["o", toJson n]
+def ptexts (l : List Txt) : Json := .arr (l.map pt).toArray
+def jshell (argv : List Txt) : ArgMod.Cmd.Shell Wd Exc where
+  toInt _ := none
+  digit c := 48 ≤ c && c ≤ 57
+  closest _ _ := none
+  newParser w := (.ok (), w)
+  argv w := (.ok argv, w)
+  printError _ m w := w.val #["error", pt m] ()
+  printHelp _ w := w.val #["help"] ()
+  printText t w := w.val #["text", pt t] ()
+def jprog (j : Json) : J (Prog Wd) := do
+  let vars ← jdict jt jt (← field j "vars")
+  let user ← jdict jt jt (← field j "user")
+  let lib ← jt (← field j "lib")
+  let exec ← jt (← field j "exec")
+  let zero ← jt (← field j "zero")
+  let file ← jt (← field j "filename")
+  let parent ← jt (← field j "parent")
+  let quiet (e : Array Json) (w : Wd) : Wd := { w with log := w.log.push (.arr e) }
+  return {
+    refuse := fun _ w => (.ext 0, w), getPath := fun n w => w.val #["path", pt n] (if n = tx "stdlib" then lib else exec)
+    expandvars := fun t w => w.val #["vars", pt t] ((vars.get t).getD t), expanduser := fun t w => w.val #["user", pt t] ((user.get t).getD t)
+    coverage := fun f w => w.val #["coverage", pt f, pt f] 1
+    tracer := fun t w => w.val #["tracer", .bool t.count, .bool t.trace, .bool t.countfuncs, .bool t.countcallers, ptexts t.ignoremods, ptexts t.ignoredirs, penc t.file, penc t.file, .bool t.timing] 2
+    results := fun t w => w.val #["results", toJson t] 3, runctx := fun t c g w => w.val #["runctx", toJson t, toJson c, pdict pt pgval g] ()
+    write := fun r m s d w => w.val #["write", toJson r, .bool m, .bool s, penc d] (), details := fun n w => w.val #["details", pt n] ⟨7, file, parent, 8, 9⟩
+    setArgv := fun l w => quiet #["argv", ptexts l] w, setPath0 := fun d w => w.val #["path0", pt d] (), argv0 := fun w => w.val #["argv0"] zero
+    openCode := fun n w => w.val #["open_code", pt n] 4, read := fun _ w => w.val #["read"] 5, close := fun _ w => w.op #["close"], compile := fun _ n w => w.val #["compile", pt n] 6
+    isOS := isOSn, isExit := fun e => match e with | .ext 6 => true | _ => false, str := strOf }
 def runFiles (fn : String) (j : Json) : J Json := do
   let g := field j
   let ok (l : List Json) : J Json := return Json.mkObj [("ok", .arr l.toArray)]
@@ -172,6 +202,7 @@ def runFiles (fn : String) (j : Json) : J Json := do
   | "file" =>
     let r := writeFile (← jfiles j) (← jt (← g "name")) (← (← jl (← g "lines")).mapM jt) (← jdict (jopt jint) jint (← g "lnotab")) (← jdict jint jint (← g "hit")) (← jopt jt (← g "encoding")) w
     ok [pres (fun p : Int × Int => .arr #[toJson p.1, toJson p.2]) r.1, .arr r.2.log]
+  | "main" => let r := TraceArgs.main (jshell (← (← jl (← g "args")).mapM jt)) (← jprog j) w; ok [pres unit r.1, .arr r.2.log]
   | "write" =>
     let has (k : String) := (j.getObjVal? k).toOption
     let ob (k : String) (d : Ob) : J Ob := match has k with | some v => job v | none => pure d

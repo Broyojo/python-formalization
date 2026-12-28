@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.CoreLibs.TraceMod.SourceWrong
 import PyLean.CoreLibs.TraceMod.WriteLaw
+import PyLean.CoreLibs.TraceMod.Cmd
 
 /-! Lib/trace.py, CPython 3.15.2: the entries for names, constructors, hooks and files. -/
 
@@ -39,6 +40,14 @@ def WriteAll : Prop := WriteLaw @writeResults
 theorem writeAll_proven : WriteAll := write_law
 def WriteWrong : Prop := ¬WriteLaw @wWr1 ∧ ¬WriteLaw @wWr2 ∧ ¬WriteLaw @wWr3 ∧ ¬WriteLaw @wWr4 ∧ ¬WriteLaw @wWr5 ∧ ¬WriteLaw @wWr6 ∧ ¬WriteLaw @wWr7 ∧ ¬WriteLaw @wWr8 ∧ ¬WriteLaw @wWr9
 theorem writeWrong_proven : WriteWrong := ⟨wWr1_no, wWr2_no, wWr3_no, wWr4_no, wWr5_no, wWr6_no, wWr7_no, wWr8_no, wWr9_no⟩
+
+def MainAll : Prop := TraceArgs.CmdLaw @TraceArgs.main ∧ MainLaw @mainBody ∧ TraceArgs.TableLaw @traceParser
+theorem mainAll_proven : MainAll := ⟨TraceArgs.cmd_law, main_law, TraceArgs.tableLaw_proven⟩
+def MainWrong : Prop := ¬MainLaw @wMa1 ∧ ¬MainLaw @wMa2 ∧ ¬MainLaw @wMa3 ∧ ¬MainLaw @wMa4 ∧ ¬MainLaw @wMa5 ∧ ¬MainLaw @wMa6 ∧ ¬MainLaw @wMa7 ∧ ¬MainLaw @wMa8 ∧ ¬MainLaw @wMa9 ∧ ¬MainLaw @wMa10 ∧ ¬MainLaw @wMa11 ∧
+  ¬TraceArgs.TableLaw @TraceArgs.wP1 ∧ ¬TraceArgs.TableLaw @TraceArgs.wP2 ∧ ¬TraceArgs.TableLaw @TraceArgs.wP3 ∧ ¬TraceArgs.TableLaw @TraceArgs.wP4 ∧ ¬TraceArgs.TableLaw @TraceArgs.wP5 ∧
+  ¬TraceArgs.CmdLaw @TraceArgs.wCm1 ∧ ¬TraceArgs.CmdLaw @TraceArgs.wCm2 ∧ ¬TraceArgs.CmdLaw @TraceArgs.wCm3
+theorem mainWrong_proven : MainWrong := ⟨wMa1_no, wMa2_no, wMa3_no, wMa4_no, wMa5_no, wMa6_no, wMa7_no, wMa8_no, wMa9_no, wMa10_no, wMa11_no, TraceArgs.wP1_no, TraceArgs.wP2_no, TraceArgs.wP3_no, TraceArgs.wP4_no, TraceArgs.wP5_no,
+  TraceArgs.wCm1_no, TraceArgs.wCm2_no, TraceArgs.wCm3_no⟩
 
 def test : String := "Direct test: difftest/corelibs_trace_files.py --cases 20000, seeds 1 to 4: the real functions, with the outside scripted; the answer or the exception, the objects afterwards and the log of calls in order compared."
 
@@ -98,5 +107,13 @@ def moreEntries : List PyLean.Registry.Entry := [
   { id := "trace-write-wrong", pyFile := "Lib/trace.py", pyFns := ["CoverageResults.write_results"]
     statement := "Nine wrong functions do not have the law of trace-write: the functions not sorted; the arrow left out; '.pyc' kept; missing files always passed over; coverdir not made; an exception of closing the source lost; the heading of the summary without a module; an OSError at the end going out; the counts of all files given for each."
     source := "Lib/trace.py:203-297", status := .proven, prop := ``WriteWrong, thm := some ``writeWrong_proven
-    notes := "WriteLaw.lean." }]
+    notes := "WriteLaw.lean." },
+  { id := "trace-main", pyFile := "Lib/trace.py", pyFns := ["main"]
+    statement := "main(): the parser reads sys.argv[1:]; its exits go out. Nothing given sets nothing; each of -c, -t, -l, -T, -r, -R, -m, -s, -g, their long names and --module sets its one value; -f and -C (and long names), --ignore-module and --ignore-dir take a text; the first word is the program, and a word or option after it is an argument of the program; -r and -R together are refused in either order; --version prints 'trace 2.0' and exits with 0. Then, only if there is an --ignore-dir: sysconfig.get_path('stdlib') and ('platstdlib'); the texts are split at ':', and for each part in turn expandvars, expanduser, '$prefix' and then '$exec_prefix' replaced, normpath. The modules are split at ',' and stripped. Then parser.error with the first text that applies: --report without a file (or an empty one); none of the four main options; --listfuncs with --trace or --count; --summary without --count; no program. --report: CoverageResults with the file as infile and outfile, and its write_results(missing, summary, coverdir). Else Trace gets the options, modules, directories, the file twice and timing. For --module: runpy's details, sys.argv = [file of the code, *arguments], and the five globals; else sys.argv = [program, *arguments], sys.path[0] = its directory, the file opened, read, compiled and closed in any case (an exception of closing wins), and three globals. runctx runs the code with that one dict twice. An OSError of all this, the program's own too, is SystemExit('Cannot run file %r because: %s') with sys.argv[0] as it is then; a SystemExit is passed over; any other exception goes out. After the end or a SystemExit: t.results(), and without --no-report its write_results(missing, summary, coverdir)."
+    source := "Lib/trace.py:604-746", status := .proven, prop := ``MainAll, thm := some ``mainAll_proven
+    notes := s!"The three parts are the command line (CmdLaw), the body (MainLaw) and the table of the options (TableLaw). Limits: POSIX. The parser is the model of argparse of this registry (argparse-* entries) with the 17 actions of main without their help texts; the table says single options with values that are no options themselves and are not '==SUPPRESS=='; combined, shortened and repeated ones are tested only. Outside of main, and any functions of the world: Trace, CoverageResults, their methods, runpy, sysconfig, expandvars, expanduser, files, compile. That runctx gets one dict for globals and locals is asserted by the test. {test}" },
+  { id := "trace-main-wrong", pyFile := "Lib/trace.py", pyFns := ["main"]
+    statement := "Nineteen wrong functions do not have the laws of trace-main. The body: refused before the directories are looked at; modules not stripped; count and trace exchanged; an OSError going out; SystemExit going out; reported in spite of --no-report; --listfuncs with --count allowed; --summary alone allowed; the arguments left out; a module run as a file; an empty --file taken. The options: -l sets another one; -r with -R allowed; options behind the program taken for trace's own; the last --ignore-module alone; --missing on from the start. The command line: an exit of the parser ends well; parser.error not used; the arguments dropped."
+    source := "Lib/trace.py:604-746", status := .proven, prop := ``MainWrong, thm := some ``mainWrong_proven
+    notes := "MainWrong.lean, Cmd.lean." }]
 end PyLean.CoreLibs.TraceMod
