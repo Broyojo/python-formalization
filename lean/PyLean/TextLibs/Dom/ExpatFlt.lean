@@ -341,17 +341,17 @@ theorem Moved.good {h g : H} {n p : Nat} (M : Moved h g n p) (G : Good h) (hn : 
 /-- The element e is taken out of the children of c (heap k), and then `unlink` runs on it. -/
 def Out (h : H) (c e : Nat) (r : H → S) (res : S) : Prop := ∃ k k', Removed h k c e ∧ unlink (k.top + 1) e k = k' ∧ res = match k' with | (.ok (), k'') => r k'' | (.error x, k'') => ((.error x, (r k'').2))
 /-- `_finish_start_element` with a filter, for the element e that is new below the element c. The document element is not asked for. Else the filter is asked. Keep: nothing. Leave out or skip: c is the current node again, a Rejecter or a Skipper takes the calls for what is in the element, and e is taken out and unlinked. Raise: that, and nothing changes. -/
-def ElemStartLaw (p : Opt → Nat → B → S) : Prop := ∀ (o : Opt) (f : Flt) (s : B) (e c : Nat), o.flt = some f → Good s.h → (s.h.nd e).parent = some c → (s.h.nd c).ty = 1 → c ∉ (s.h.nd c).kids →
+def ElemStartLaw (p : Opt → Nat → B → S) : Prop := ∀ (o : Opt) (f : Flt) (s : B) (e : Nat), o.flt = some f →
   (docElem s.h s.doc = some e → p o e s = (.ok (), s)) ∧
-  (docElem s.h s.doc ≠ some e → ∃ v, Judged f "startContainer" f.start s.h e v ∧ match v with
+  (docElem s.h s.doc ≠ some e → ∀ c, Good s.h → (s.h.nd e).parent = some c → (s.h.nd c).ty = 1 → c ∉ (s.h.nd c).kids → ∃ v, Judged f "startContainer" f.start s.h e v ∧ match v with
     | .keep => p o e s = (.ok (), s)
     | .drop => Out s.h c e (fun k => (.ok (), { s with h := k, cur := some c, crut := (false, 0) :: s.crut, pi := false, com := false, chars := false, cds := false })) (p o e s)
     | .skip => Out s.h c e (fun k => (.ok (), { s with h := k, cur := some c, crut := (true, 0) :: s.crut })) (p o e s)
     | .stop x => p o e s = (.error x, s))
 theorem elemStartLaw_proven : ElemStartLaw finStart := by
-  intro o f s e c hf G pe tc cc
+  intro o f s e hf
+  refine ⟨fun h => by unfold finStart; rw [hf]; dsimp only; rw [if_pos h]; rfl, fun h c G pe tc cc => ?_⟩
   have he : e ∈ (s.h.nd c).kids := G.par.up c e pe
-  refine ⟨fun h => by unfold finStart; rw [hf]; dsimp only; rw [if_pos h]; rfl, fun h => ?_⟩
   obtain ⟨v, h1, h2⟩ := startLaw_proven f e s.h
   obtain ⟨k, r1, R⟩ := remove_good G tc he cc
   refine ⟨v, h1, ?_⟩
@@ -385,17 +385,18 @@ structure Whites (o : Opt) (I : List (T × Info)) (h g : H) (e : Nat) : Prop whe
   far : ∀ y, y ≠ e → y ∉ (h.nd e).kids → norm (g.nd y) = norm (h.nd y)
   self : norm { g.nd e with kids := [] } = norm { h.nd e with kids := [] }
 /-- `_finish_end_element` with a filter, for the element e below the element c, when c is the current node again. First the white text goes (heap g), then the filter is asked, but not for the document element. Keep: nothing more. Leave out: e is taken out of c and unlinked. Skip: the children of e go to the end of c (heap m), and then e, which has none now, is taken out and unlinked. Raise: that, after the white text. -/
-def ElemEndLaw (p : Opt → Nat → B → S) : Prop := ∀ (o : Opt) (f : Flt) (s : B) (e c : Nat), o.flt = some f → s.finE = false → s.cur = some c → Good s.h → (s.h.nd e).ty = 1 → (s.h.nd e).parent = some c → (s.h.nd c).ty = 1 → c ∉ (s.h.nd c).kids → e ∉ (s.h.nd e).kids → e ≠ c → c ∉ (s.h.nd e).kids →
-  (∀ k ∈ (s.h.nd e).kids, (s.h.nd k).ty ∈ childTypes 1 ∧ (s.h.nd k).ty ≠ 11) → docElem s.h s.doc ≠ some e →
-  ∃ g v, Whites o s.info s.h g e ∧ Judged f "acceptNode" f.acc g e v ∧ match v with
+def ElemEndLaw (p : Opt → Nat → B → S) : Prop := ∀ (o : Opt) (f : Flt) (s : B) (e : Nat), o.flt = some f → s.finE = false → Good s.h → (s.h.nd e).ty = 1 → e ∉ (s.h.nd e).kids →
+  ∃ g, Whites o s.info s.h g e ∧ (docElem s.h s.doc = some e → s.doc ≠ e → p o e s = (.ok (), { s with h := g })) ∧
+  (docElem s.h s.doc ≠ some e → ∀ c, s.cur = some c → (s.h.nd e).parent = some c → (s.h.nd c).ty = 1 → c ∉ (s.h.nd c).kids → e ≠ c → c ∉ (s.h.nd e).kids → (∀ k ∈ (s.h.nd e).kids, (s.h.nd k).ty ∈ childTypes 1 ∧ (s.h.nd k).ty ≠ 11) →
+  ∃ v, Judged f "acceptNode" f.acc g e v ∧ match v with
     | .keep => p o e s = (.ok (), { s with h := g })
     | .drop => Out g c e (fun k => (.ok (), { s with h := k })) (p o e s)
     | .skip => ∃ m, Moved g m e c ∧ Out m c e (fun k => (.ok (), { s with h := k })) (p o e s)
-    | .stop x => p o e s = (.error x, { s with h := g })
+    | .stop x => p o e s = (.error x, { s with h := g }))
 theorem docElem_far {h g : H} {d : Nat} (hd : (g.nd d).kids = (h.nd d).kids) (ht : ∀ k, (g.nd k).ty = (h.nd k).ty) : docElem g d = docElem h d := by
   unfold docElem; rw [hd]; congr 1; funext k; rw [ht]
 theorem elemEndLaw_proven : ElemEndLaw finEnd := by
-  intro o f s e c hf hE hc G te pe tc cc ee ec ce ht hde
+  intro o f s e hf hE G te ee
   obtain ⟨g, w1, W⟩ : ∃ g, (match getInfo (s.h.nd e).name s.info with | some i => lift (dropWhite o e i s.h) s | none => Xb.ok s) = Xb.ok { s with h := g } ∧ Whites o s.info s.h g e := by
     have keep : ¬(o.white = false ∧ ElemOnly s.info (s.h.nd e).name) → Whites o s.info s.h s.h e := fun h => ⟨G, rfl, .inl ⟨rfl, h⟩, fun _ _ => rfl, fun _ _ _ => rfl, rfl⟩
     cases hi : getInfo (s.h.nd e).name s.info with
@@ -423,11 +424,16 @@ theorem elemEndLaw_proven : ElemEndLaw finEnd := by
           cases hm : i.model with
           | none => rw [hm] at h2; simp at h2
           | some m => rw [hm] at h2; simp at h2; exact ⟨m, hi, rfl, h2⟩
-  have fe := norm_f W.self
   have tg : ∀ k, (g.nd k).ty = (s.h.nd k).ty := fun k => by
     by_cases h : k = e
     · subst h; exact (lk_f (lk_norm W.self)).1
     · exact (lk_f (W.lk_ k h)).1
+  refine ⟨g, W, fun hde hdoc => ?_, fun hde c hc pe tc cc ec ce ht => ?_⟩
+  · unfold finEnd; rw [if_neg (by rw [hE]; decide)]
+    show andThen (match getInfo (s.h.nd e).name s.info with | some i => lift (dropWhite o e i s.h) s | none => Xb.ok s) _ = _
+    rw [w1, andThen_ok, hf]; dsimp only
+    rw [if_pos (by rw [docElem_far (lk_f (W.lk_ s.doc hdoc)).2.2.2.2.2.2.2.1 tg]; exact hde)]; rfl
+  have fe := norm_f W.self
   have kc : (g.nd c).kids = (s.h.nd c).kids := (lk_f (W.lk_ c (Ne.symm ec))).2.2.2.2.2.2.2.1
   have sub : ∀ k ∈ (g.nd e).kids, k ∈ (s.h.nd e).kids := fun k hk => by
     rcases W.kids with ⟨h, _⟩ | ⟨h, _⟩
@@ -453,7 +459,7 @@ theorem elemEndLaw_proven : ElemEndLaw finEnd := by
     | error x => rfl
     | ok v => dsimp only; rw [hc]
   obtain ⟨v, h1, h2⟩ := acceptLaw_proven f e c g W.good.par W.good.links (by rw [tg]; exact te) (by rw [tg]; exact tc) pg ec (fun h => ce (sub _ h)) (fun k hk => by rw [tg]; exact ht k (sub k hk))
-  refine ⟨g, v, W, h1, ?_⟩
+  refine ⟨v, h1, ?_⟩
   have out : ∀ m : H, Good m → (m.nd c).ty = 1 → e ∈ (m.nd c).kids → c ∉ (m.nd c).kids → ctlAccept f e g = (.ok 2, m) → Out m c e (fun k => (.ok (), { s with h := k })) (finEnd o e s) := by
     intro m Gm t1 t2 t3 t4
     obtain ⟨k, r1, R⟩ := remove_good Gm t1 t2 t3

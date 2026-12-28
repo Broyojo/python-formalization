@@ -1,0 +1,46 @@
+id: textlibs-expatbuilder-filter-skip-entity
+title: "xml.dom.expatbuilder: FILTER_SKIP for an internal entity raises AttributeError"
+priority: P4
+kind: internal-error
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["ExpatBuilder.entity_decl_handler", "FilterVisibilityController.acceptNode"]
+summary: |
+  An Entity node has no parent. When acceptNode of a filter answers FILTER_SKIP for an entity with a value, the controller moves its text to the parent, which is None: AttributeError, out of the parse.
+likelihood: |
+  Low: a filter has to answer skip for an entity. One that answers skip for all it does not know does.
+maybe_intended: |
+  Unlikely: skip works for an external entity, which has no child, and removes it.
+reproducer: |
+  from xml.dom import expatbuilder, minidom, xmlbuilder
+  class F(xmlbuilder.DOMBuilderFilter):
+      def acceptNode(self, node): return self.FILTER_SKIP if node.nodeType == node.ENTITY_NODE else self.FILTER_ACCEPT
+  def parse(src, ns=False):
+      o = xmlbuilder.Options()
+      o.namespaces = ns
+      o.filter = F()
+      return expatbuilder.makeBuilder(o).parseString(src)
+  print(len(parse('<!DOCTYPE a [<!ENTITY e SYSTEM "s">]><a/>').doctype.entities._seq))
+  try:
+      parse('<!DOCTYPE a [<!ENTITY e "v">]><a/>')
+  except AttributeError as e:
+      print(repr(e))
+      print('REPRODUCED textlibs-expatbuilder-filter-skip-entity')
+expected: |
+  The entity is left out, as the external one is
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): 0, then AttributeError("'NoneType' object has no attribute 'appendChild'"). REPRODUCED (twice each).
+promised_by: |
+  Lib/xml/dom/xmlbuilder.py, DOMBuilderFilter: FILTER_SKIP is one of the four answers.
+cause: |
+  Lib/xml/dom/expatbuilder.py:477-495: `parent = node.parentNode; for child in node.childNodes[:]: parent.appendChild(child)`, called from :317 with a node without a parent.
+possible_fix: |
+  Take the children over only when parent is not None.
+duplicates:
+  issues: []
+  related: [152142]
+  queries: ["expatbuilder FILTER_SKIP", "DOMBuilderFilter entity", "expatbuilder filter acceptNode", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.SkipHere
+  theorem: PyLean.TextLibs.Dom.Xb.skipHere_refuted

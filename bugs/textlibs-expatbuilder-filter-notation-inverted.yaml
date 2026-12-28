@@ -1,0 +1,45 @@
+id: textlibs-expatbuilder-filter-notation-inverted
+title: "xml.dom.expatbuilder: notations that a DOMBuilderFilter accepts are removed, and rejected ones are kept"
+priority: P4
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["ExpatBuilder.notation_decl_handler"]
+summary: |
+  With a filter, notation_decl_handler deletes the notation from doctype.notations when acceptNode answers FILTER_ACCEPT, and keeps it otherwise. The handler of entities next to it does the opposite, which is right.
+likelihood: |
+  Low: filters are used through xml.dom.xmlbuilder or the builder directly, and few documents have notations.
+maybe_intended: |
+  No. The code for entities a few lines above compares with FILTER_REJECT.
+reproducer: |
+  from xml.dom import expatbuilder, minidom, xmlbuilder
+  class F(xmlbuilder.DOMBuilderFilter):
+      def acceptNode(self, node): return self.FILTER_REJECT if node.nodeName == 'bad' else self.FILTER_ACCEPT
+  def parse(src, ns=False):
+      o = xmlbuilder.Options()
+      o.namespaces = ns
+      o.filter = F()
+      return expatbuilder.makeBuilder(o).parseString(src)
+  d = parse('<!DOCTYPE a [<!NOTATION good SYSTEM "s"><!NOTATION bad SYSTEM "s">]><a/>')
+  names = [n.nodeName for n in d.doctype.notations._seq]
+  print(names)
+  if names == ['bad']:
+      print('REPRODUCED textlibs-expatbuilder-filter-notation-inverted')
+expected: |
+  ['good']
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): ['bad']. REPRODUCED (twice each).
+promised_by: |
+  Doc comment of DOMBuilderFilter in Lib/xml/dom/xmlbuilder.py, and DOM Level 3 Load and Save: FILTER_ACCEPT accepts the node.
+cause: |
+  Lib/xml/dom/expatbuilder.py:321-325: `if self._filter and self._filter.acceptNode(node) == FILTER_ACCEPT: del self.document.doctype.notations._seq[-1]`.
+possible_fix: |
+  Compare with FILTER_REJECT, as entity_decl_handler does (:317).
+duplicates:
+  issues: [152142]
+  related: [152143]
+  queries: ["minidom notation filter", "expatbuilder notation_decl_handler", "expatbuilder filter acceptNode", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.NotationsHere
+  theorem: PyLean.TextLibs.Dom.Xb.notationsHere_refuted

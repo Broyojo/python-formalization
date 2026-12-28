@@ -1,0 +1,40 @@
+id: textlibs-minidom-notation-attribute-type
+title: "minidom: schemaType of an attribute declared as NOTATION raises KeyError"
+priority: P3
+kind: internal-error
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["ElementInfo.getAttributeType"]
+summary: |
+  ElementInfo.getAttributeType looks the type that expat reports up in a table. For an attribute of a notation type that is a text like 'NOTATION(n)', which is not there. So Attr.schemaType raises KeyError('NOTATION(n)').
+likelihood: |
+  Low: notation types are rare, and so is schemaType.
+maybe_intended: |
+  No. An enumeration, the other type with a list, has its own branch for just this.
+reproducer: |
+  from xml.dom import minidom
+  d = minidom.parseString('<!DOCTYPE a [<!NOTATION n SYSTEM "s"><!ATTLIST a x NOTATION (n) #IMPLIED y (p|q) #IMPLIED>]><a x="n" y="p"/>')
+  print(d.documentElement.getAttributeNode('y').schemaType)
+  try:
+      print(d.documentElement.getAttributeNode('x').schemaType)
+  except KeyError as e:
+      print(repr(e))
+      print('REPRODUCED textlibs-minidom-notation-attribute-type')
+expected: |
+  A TypeInfo with the name 'notation'
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): KeyError('NOTATION(n)'). REPRODUCED (twice each).
+promised_by: |
+  Lib/xml/dom/minidom.py, Attr.schemaType; DOM Level 3 Core, TypeInfo: the declared types of a DTD are CDATA, ID, IDREF, IDREFS, ENTITY, ENTITIES, NMTOKEN, NMTOKENS, NOTATION and ENUMERATION.
+cause: |
+  Lib/xml/dom/expatbuilder.py:75-83 with the table _typeinfo_map (:48-58), which has no NOTATION.
+possible_fix: |
+  Add "NOTATION" to the table and a branch for a type that starts with it.
+duplicates:
+  issues: []
+  related: []
+  queries: ["minidom schemaType", "minidom schemaType KeyError NOTATION", "expatbuilder getAttributeType", "minidom notation attribute type KeyError", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.TypeHere
+  theorem: PyLean.TextLibs.Dom.Xb.typeHere_refuted

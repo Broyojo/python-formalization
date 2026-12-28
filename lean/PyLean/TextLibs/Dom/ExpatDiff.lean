@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.Dom.Diff
 import PyLean.TextLibs.Dom.Expat
+import PyLean.TextLibs.Dom.ExpatInfo
 
 /-! `xb.*` difftest cases, see difftest/textlibs_expatbuilder.py -/
 
@@ -61,5 +62,29 @@ def runP (j : Json) : Except String Json := do
   let dt := match d.doctype with | some n => jp [toJson (d.kids.contains n), jp (s.ents.map jdecl), jp (s.nots.map jdecl)] | none => .null
   let infos := jp (s.info.map fun p => jp [jt p.1, jo jn p.2.model, jp (p.2.attrs.map fun a => jp [jt a.1, jt a.2.1, jo jt a.2.2.1, toJson a.2.2.2])])
   return Json.mkObj [("ok", jp [match r with | .ok _ => toJson "ok" | .error e => je e, dump s.h s.doc [] none 60 s.doc, dt, infos, jo jt d.ver, jo jt d.enc, jo toJson d.alone])]
-def run' (fn : String) (j : Json) : Except String Json := if fn = "xb.parse" then runP j else throw s!"unknown {fn}"
+def jx (f : α → Json) : Except E α → Json | .ok a => f a | .error e => je e
+def rdecl (j : Json) : Except String Decl := do
+  let ot (i : Nat) := do ro rt (← ix j i)
+  return { name := ← rt (← ix j 0), pub := ← ot 1, sys := ← ot 2, nota := ← ot 3, value := ← ot 4 }
+def runI (j : Json) : Except String Json := do
+  let ats ← rl (fun p => do return ((← rt (← ix p 0)), (← rt (← ix p 1)), (← ro rt (← ix p 2)), (← rb (← ix p 3)))) (← field j "attrs")
+  let i0 := EI.init (← rt (← field j "tag")) (← ro rn (← field j "model"))
+  let i := EI.setstate (EI.init (cs "other") none) (EI.getstate { i0 with info := { i0.info with attrs := ats } })
+  let a ← rt (← field j "name"); let u ← ro rt (← field j "uri")
+  let jb (b : Bool) := toJson b
+  return Json.mkObj [("ok", jp [jt i.tag, jo jn i.info.model, jn i.info.attrs.length, jx (jo jt) (i.getAttributeType a), jo jt (i.getAttributeTypeNS u a), jb i.isElementContent, jb i.isEmpty, jb (i.isId (.name a)), jb (i.isIdNS u a u a)])]
+def runN (j : Json) : Except String Json := do
+  return Json.mkObj [("ok", jx (fun (u, l, p, q) => jp [jt u, jt l, jo jt p, jt q]) (nsName (← rt (← field j "name"))))]
+def runD (j : Json) : Except String Json := do
+  let c ← match ← (← field j "ctx").getStr? with
+    | "document" => pure Ctx.document
+    | "none" => pure (Ctx.node none)
+    | _ => pure (Ctx.node (some (← rl rdecl (← field j "ents"), ← rl rdecl (← field j "nots"))))
+  return Json.mkObj [("ok", jx jt (getDeclarations c))]
+def run' (fn : String) (j : Json) : Except String Json := match fn with
+  | "xb.parse" => runP j
+  | "xb.info" => runI j
+  | "xb.nsname" => runN j
+  | "xb.decls" => runD j
+  | _ => throw s!"unknown {fn}"
 end PyLean.TextLibs.Dom.Xb

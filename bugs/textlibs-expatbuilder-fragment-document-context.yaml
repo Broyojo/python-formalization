@@ -1,0 +1,41 @@
+id: textlibs-expatbuilder-fragment-document-context
+title: "xml.dom.expatbuilder.parseFragmentString fails with the Document as context when the DOCTYPE has no internal subset"
+priority: P3
+kind: internal-error
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["FragmentBuilder._getDeclarations", "FragmentBuilder.parseString"]
+summary: |
+  FragmentBuilder takes a Document as context. When the document has a DOCTYPE without an internal subset, parseString calls _getDeclarations, which reads self.context.ownerDocument.doctype; ownerDocument of a Document is None: AttributeError.
+likelihood: |
+  Low: the functions for fragments have few users, but <!DOCTYPE a> with a Document as context is the simplest call.
+maybe_intended: |
+  No. __init__ has a branch for a Document as context, and keeps it in originalDocument.
+reproducer: |
+  from xml.dom import expatbuilder, minidom
+  print(expatbuilder.parseFragmentString('<b/>', minidom.parseString('<a/>')).firstChild.toxml())
+  d = minidom.parseString('<!DOCTYPE a><a/>')
+  print(expatbuilder.parseFragmentString('<b/>', d.documentElement).firstChild.toxml())
+  try:
+      expatbuilder.parseFragmentString('<b/>', d)
+  except AttributeError as e:
+      print(repr(e))
+      print('REPRODUCED textlibs-expatbuilder-fragment-document-context')
+expected: |
+  The fragment, as with the document element as context
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): <b/>, <b/>, then AttributeError("'NoneType' object has no attribute 'doctype'"). REPRODUCED (twice each).
+promised_by: |
+  Docstring of parseFragmentString: 'context should be the parent of the node(s) which are in the fragment', and the branch for DOCUMENT_NODE in FragmentBuilder.__init__.
+cause: |
+  Lib/xml/dom/expatbuilder.py:648-682: `doctype = self.context.ownerDocument.doctype`.
+possible_fix: |
+  doctype = self.originalDocument.doctype, as parseString has it.
+duplicates:
+  issues: []
+  related: []
+  queries: ["parseFragmentString", "expatbuilder _getDeclarations", "FragmentBuilder ownerDocument doctype", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.ContextHere
+  theorem: PyLean.TextLibs.Dom.Xb.contextHere_refuted

@@ -1,0 +1,44 @@
+id: textlibs-expatbuilder-ns-no-startcontainer
+title: "xml.dom.expatbuilder: with namespaces the filter's startContainer is never called"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["Namespaces.start_element_handler", "ExpatBuilder._finish_start_element"]
+summary: |
+  Namespaces.start_element_handler does not call _finish_start_element, as ExpatBuilder.start_element_handler does. So with namespaces, the default, startContainer of a DOMBuilderFilter is never asked, and an element that it rejects or skips is in the document.
+likelihood: |
+  Medium for users of a filter: namespaces are on by default, and the filter does nothing without a message.
+maybe_intended: |
+  Unlikely. acceptNode is called with namespaces, and DOM Level 3 Load and Save calls startElement (startContainer here) for each element.
+reproducer: |
+  from xml.dom import expatbuilder, minidom, xmlbuilder
+  class F(xmlbuilder.DOMBuilderFilter):
+      def startContainer(self, node): return self.FILTER_REJECT
+  def parse(src, ns=False):
+      o = xmlbuilder.Options()
+      o.namespaces = ns
+      o.filter = F()
+      return expatbuilder.makeBuilder(o).parseString(src)
+  got = [parse('<a><b/></a>', ns).documentElement.toxml() for ns in (False, True)]
+  print(got)
+  if got == ['<a/>', '<a><b/></a>']:
+      print('REPRODUCED textlibs-expatbuilder-ns-no-startcontainer')
+expected: |
+  <a/> in both cases
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): ['<a/>', '<a><b/></a>']. REPRODUCED (twice each).
+promised_by: |
+  Lib/xml/dom/xmlbuilder.py, DOMBuilderFilter: 'Element filter which can be used to tailor construction of a DOM instance.'
+cause: |
+  Lib/xml/dom/expatbuilder.py:735-780: the body ends with the attributes; ExpatBuilder.start_element_handler ends with self._finish_start_element(node) (:365).
+possible_fix: |
+  Call self._finish_start_element(node) at the end of Namespaces.start_element_handler; both early paths have to reach it.
+duplicates:
+  issues: []
+  related: [152142]
+  queries: ["expatbuilder startContainer", "DOMBuilderFilter namespaces", "expatbuilder filter acceptNode", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.StartAskedHere
+  theorem: PyLean.TextLibs.Dom.Xb.startAskedHere_refuted

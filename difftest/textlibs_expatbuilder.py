@@ -3,7 +3,7 @@
     python3 difftest/textlibs_expatbuilder.py --cases 20000 --seed 1
 
 The calls are recorded with a parser of its own that has all handlers set. The model gets them, the options and the table of the filter, and the internal subset as the extractor of the module gives it. Compared are the outcome with
-the arguments of an exception, the whole tree with attributes, documents, parents and siblings, the doctype with its declarations, and the ElementInfos."""
+the arguments of an exception, the whole tree with attributes, documents, parents and siblings, the doctype with its declarations, and the ElementInfos. One case in five asks an ElementInfo, _parse_ns_name or FragmentBuilder._getDeclarations directly."""
 
 import collections
 
@@ -65,9 +65,8 @@ def element(rng, depth, ents, root=False):
     used, attrs = set(), []
     for _ in range(rng.choice([0, 0, 0, 1, 2, 3])):
         a = rng.choice(["i", "j", "p:i", "xml:lang", "q:k", "id"])
-        local = a.split(":")[-1]
-        if local not in used:  # without namespaces p:i and i would share the key (None, 'i')
-            used.add(local)
+        if a not in used:  # p:i and i share a key of _attrsNS when namespaces are off
+            used.add(a)
             attrs.append((a, rng.choice(["", "1", "a b", "&lt;", "\u00e9"])))
     attrs += decl.items()
     rng.shuffle(attrs)
@@ -163,7 +162,7 @@ def real(src, opts, flt):
         b.reset = reset
         d = b.parseString(src)
     except Exception as e:
-        d, r, info = b.document, ["exc", type(e).__name__, [str(a) for a in e.args]], b._elem_info
+        d, r, info = b.document, ["exc", type(e).__name__, [list(a) if type(a) is tuple else str(a) for a in e.args]], b._elem_info
     SEEN[r if r == "ok" else r[1]] += 1
     dt = d.doctype
     t = None
@@ -174,7 +173,73 @@ def real(src, opts, flt):
     return {"ok": [r, dump(d, d, [], None), t, infos, d.version, d.encoding, d.standalone]}
 
 
+def outcome(f, *a):
+    try:
+        return f(*a)
+    except Exception as e:
+        SEEN["direct " + type(e).__name__] += 1
+        return ["exc", type(e).__name__, [str(x) for x in e.args]]
+
+
+def small(rng):
+    """The ElementInfo as the parser fills it from a DTD; names of 1 to 5 parts; declarations in a real DocumentType"""
+    k = rng.randrange(3)
+    if k == 0:
+        types = ["CDATA", "ENTITY", "ENTITIES", "ID", "IDREF", "IDREFS", "NMTOKEN", "NMTOKENS", "(a|b)", "(z)", "NOTATION (n)", "NOTATION (n|m)"]
+        names = ["x", "y", "p:x", "id"]
+        dtd = "".join("<!ATTLIST a %s %s %s>" % (rng.choice(names), rng.choice(types), rng.choice(["#IMPLIED", "#REQUIRED"])) for _ in range(rng.randrange(6)))
+        model = rng.choice(["", "EMPTY", "ANY", "(#PCDATA)", "(#PCDATA|b)*", "(b)", "(b,c)", "(b|c)+"])
+        if model:
+            dtd = rng.choice([dtd + "<!ELEMENT a %s>" % model, "<!ELEMENT a %s>" % model + dtd])
+        b = expatbuilder.ExpatBuilder()
+        keep, got = b.reset, []
+        b.reset = lambda: (got.append(b._elem_info), keep())
+        try:
+            b.parseString("<!DOCTYPE a [%s]><a/>" % dtd)
+        except expat.ExpatError:
+            return None
+        i = got[-1].get("a") or expatbuilder.ElementInfo("a")
+        attrs, model = [[a[1], a[6], a[4], bool(a[7])] for a in i._attr_info], i._model[0] if i._model else None
+        j = expatbuilder.ElementInfo("other")
+        j.__setstate__(i.__getstate__())
+        n, u = rng.choice(names + ["none"]), rng.choice([None, "u"])
+        t = lambda r: r if type(r) is list else r.name if r.namespace is None else "namespace"
+        py = [j.tagName, j._model[0] if j._model else None, len(j._attr_info), t(outcome(j.getAttributeType, n)), j.getAttributeTypeNS(u, n).name, j.isElementContent(), j.isEmpty(), j.isId(n), j.isIdNS(u, n, u, n)]
+        return {"mod": "textlibs", "fn": "xb.info", "tag": "a", "attrs": attrs, "model": model, "name": n, "uri": u, "_py": {"ok": py}}
+    if k == 1:
+        name = " ".join(rng.choice(["", "u", "http://x/", "n", "p", "\u00e9", "'", "a:b"]) for _ in range(rng.randrange(2, 6)))
+        b = expatbuilder.ExpatBuilderNS()
+        b.getParser()
+        r = outcome(expatbuilder._parse_ns_name, b, name)
+        return {"mod": "textlibs", "fn": "xb.nsname", "name": name, "_py": {"ok": list(r)}}
+    c = rng.choice(["document", "none"] + ["dt"] * 6)
+    doc = minidom.Document()
+    e = doc.appendChild(doc.createElement("e"))
+    ents, nots = [], []
+    if c == "dt":
+        dt = minidom.getDOMImplementation().createDocumentType("e", None, None)
+        doc.insertBefore(dt, e)
+        doc.doctype = dt
+        dt.entities._seq, dt.notations._seq = [], []
+        o = lambda *l: rng.choice([None, "", "s", "x y"] + list(l))
+        for _ in range(rng.randrange(4)):
+            d = [rng.choice(["a", "b"]) + str(len(ents)), o(), o(), o("n"), rng.choice(["v", "", "&", None])]
+            ents.append(d)
+            x = doc._create_entity(d[0], d[1], d[2], d[3])
+            if d[4] is not None:
+                x.childNodes.append(doc.createTextNode(d[4]))
+            dt.entities._seq.append(x)
+        for _ in range(rng.randrange(4)):
+            d = ["n%d" % len(nots), o(), o(), None, None]
+            nots.append(d)
+            dt.notations._seq.append(doc._create_notation(*d[:3]))
+    b = expatbuilder.FragmentBuilder(doc if c == "document" else e)
+    return {"mod": "textlibs", "fn": "xb.decls", "ctx": c, "ents": ents, "nots": nots, "_py": {"ok": outcome(b._getDeclarations)}}
+
+
 def gen_case(rng):
+    if rng.random() < .2:
+        return small(rng)
     src = document(rng).encode()
     opts = [rng.random() < .5, rng.random() < .8, rng.random() < .8, rng.random() < .5, rng.random() < .8, rng.random() < .8]
     flt = None

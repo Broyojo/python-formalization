@@ -1,0 +1,42 @@
+id: textlibs-minidom-two-element-declarations
+title: "minidom.parseString raises a bare AssertionError for two ELEMENT declarations of one name"
+priority: P3
+kind: internal-error
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["ExpatBuilder.element_decl_handler"]
+summary: |
+  A document whose DTD declares an element type twice ends in AssertionError without a text, out of minidom.parseString. The document is well-formed: that a type is declared once is a validity constraint. With python -O the second declaration replaces the first.
+likelihood: |
+  Low: such a DTD is an error for a validating parser. But the exception is not one that a caller expects from bad XML (ExpatError), and says nothing.
+maybe_intended: |
+  The assert was meant for an impossible case; expat reports each declaration.
+reproducer: |
+  from xml.dom import minidom
+  import xml.etree.ElementTree as ET
+  s = '<!DOCTYPE a [<!ELEMENT a ANY><!ELEMENT a ANY>]><a/>'
+  ET.fromstring(s)
+  try:
+      minidom.parseString(s)
+  except AssertionError as e:
+      print(repr(e))
+      if e.args == ():
+          print('REPRODUCED textlibs-minidom-two-element-declarations')
+expected: |
+  A document, as from ElementTree, or an ExpatError that says what is wrong
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): AssertionError(). REPRODUCED (twice each).
+promised_by: |
+  XML 1.0, 3.2, Validity constraint: Unique Element Type Declaration (a validity constraint, so not an error for a parser that does not validate); Doc/library/xml.dom.minidom.rst, parseString.
+cause: |
+  Lib/xml/dom/expatbuilder.py:424-430: `assert info._model is None`.
+possible_fix: |
+  Keep the first model, as XML does for attributes, and drop the assert.
+duplicates:
+  issues: []
+  related: []
+  queries: ["minidom duplicate ELEMENT AssertionError", "expatbuilder element_decl_handler", "minidom AssertionError parseString doctype", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.AllBuiltHere
+  theorem: PyLean.TextLibs.Dom.Xb.allBuiltHere_refuted
