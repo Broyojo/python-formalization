@@ -133,6 +133,8 @@ def obj(rng, mix=0.0, close=0.4):
     o.fcn_list = rng.choice([None, 0, 1])
     if o.fcn_list == 1:
         rng.shuffle(ks)
+        if rng.random() < 0.1:  # a function that is not in the table
+            ks.insert(rng.randint(0, len(ks)), func(rng))
         o.fcn_list = ks
     o.all_callees = None
     o.sort_type = rng.choice(["", "call count, function name"])
@@ -196,7 +198,7 @@ def res(thunk):
         return ["ext", e.args[0]]
     except KeyError as e:
         a = e.args[0]
-        return ["KeyError", T(a) if isinstance(a, str) else int(a)] if not isinstance(a, tuple) else ["KeyError"]
+        return ["KeyError", T(a) if isinstance(a, str) else int(a)] if not isinstance(a, tuple) else ["KeyError", F(a)]
     except TypeError as e:
         return ["TypeError", T(str(e))]
 

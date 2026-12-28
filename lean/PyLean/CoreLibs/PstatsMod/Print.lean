@@ -31,7 +31,7 @@ def each {α : Type} (l : List α) (f : α → P σ Unit) : P σ Unit := match l
   | a :: l => do f a; each l f
 def spaces (n : Nat) : Txt := List.replicate n 32
 /-- `self.stats[func]` -/
-def entryOf (f : Func) : P σ Entry := do match (← self).stats.get f with | some e => pure e | none => raise (.keyObj 0)
+def entryOf (f : Func) : P σ Entry := do match (← self).stats.get f with | some e => pure e | none => raise (.keyFunc f.file f.line f.name)
 
 /-- `get_print_list`, :392-414 -/
 def getPrintList (X : Outside) (sel : List Sel) : P σ (Nat × List Func) := do
@@ -102,7 +102,7 @@ def sortedKeys (d : Callers) : List Func := d.keys.mergeSort fun a b => !b.lt a
 def callRow (n : Nat) (d : Callers) (first : Bool) (f : Func) : P σ Unit := do
   let ind := if first then 0 else 1
   match d.get f with
-  | none => raise (.keyObj 0)
+  | none => raise (.keyFunc f.file f.line f.name)
   | some (.prof nc cc tt ct) =>
     let s := if nc ≠ cc then dec nc ++ [47] ++ dec cc else dec nc
     let s := rjust (7 + 2 * ind) s ++ [32] ++ f8 tt ++ [32] ++ f8 ct ++ [32, 32] ++ stdString f

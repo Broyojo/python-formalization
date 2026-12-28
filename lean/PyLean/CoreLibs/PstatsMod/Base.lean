@@ -15,7 +15,7 @@ def tx (s : String) : Txt := s.toList.map Char.toNat
 
 /-- An exception: the class and its arguments as texts, or one that came from outside. -/
 inductive Exc where
-  | typeError (t : Txt) | keyError (k : Txt ⊕ Int) | keyObj (id : Nat) | indexError (t : Txt) | ext (id : Nat)
+  | typeError (t : Txt) | keyError (k : Txt ⊕ Int) | keyObj (id : Nat) | keyFunc (file : Txt) (line : Int) (name : Txt) | indexError (t : Txt) | ext (id : Nat)
   deriving DecidableEq, Repr
 abbrev R (α : Type) := Except Exc α
 
@@ -370,7 +370,7 @@ def getStatsProfile (o : Obj) : R StatsProfile :=
   let rec go : List Func → Dict Txt FuncProfile → R (Dict Txt FuncProfile)
     | [], d => .ok d
     | f :: l, d => match o.stats.get f with
-      | none => .error (.keyObj 0)
+      | none => .error (.keyFunc f.file f.line f.name)
       | some e => go l (d.set f.name (funcProfile f e))
   match go l [] with
   | .error e => .error e
