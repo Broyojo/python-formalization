@@ -174,4 +174,222 @@ theorem parentsReal_proven : ParentsReal := by
         run [this]; rfl)]
       rfl
     · rw [List.getElem?_map, List.getElem?_map, range_get _ _ _ hc]; split <;> rfl
+
+/-! ### `absolute` and `expanduser` -/
+
+def plainPart (x : T) : Bool := decide (x ≠ [] ∧ x ≠ [46])
+/-- `sep` and `altsep` of the module `posixpath` -/
+def attrP (n : String) (v : V) : Mv V := match v with
+  | .name "posixpath" => (match n with | "sep" => pure (.str [47]) | "altsep" => pure .none | n => attrV n v)
+  | v => attrV n v
+/-- `posixpath.expanduser(t)` for a text without `/`: `home u` is the home directory of the user `u`, and for `[]` that of `HOME` or of the running user; none if it is not known. -/
+def userDir (home : T → Option T) (t : T) : T := match t with
+  | 126 :: u => match home u with | some h => (let b := (h.reverse.dropWhile (· == 47)).reverse; if b = [] then [47] else b) | none => t
+  | t => t
+/-- A step of the module `posixpath` and of `os`; `_from_parsed_string(t)` gives the path that is read from the text. -/
+def absT2 (w : T) (home : T → Option T) (n : String) (a : List V) : Option (Mv V) := match n, a with
+  | "_.is_absolute()", [x] => some (Pl.isAbsolute (u1 id) x)
+  | "os.getcwd()", [] => some (pure (.str w))
+  | "os.path.splitroot(_)", [.str t] => some (pure (match purT.Os.splitroot t with | (r, t) => .tup [.str [], .str r, .str t]))
+  | "_._from_parsed_string(_)", [x, .str t] => some (pure (match purT.Os.splitroot t with | (r, t) => pathV x [] r ((cut 47 t).filter plainPart)))
+  | "_._from_parsed_parts(_, _, _)", [p, d, r, t] => some (pure (.clo "path" [p, d, r, t]))
+  | "os.path.expanduser(_)", [.str t] => some (pure (.str (userDir home t)))
+  | _, _ => none
+rtable absT2
+abbrev Wa0 (w : T) (home : T → Option T) : World St V := vX (also (absT2 w home) (also (purT id) base)) cmps [] numV attrP
+def parseT (w : T) (home : T → Option T) (n : String) (a : List V) : Option (Mv V) := match n, a with
+  | "_._parse_path(_)", [c, t] => some (Pl.parsePath (Wa0 w home) (c, t))
+  | _, _ => none
+rtable parseT
+/-- In a directory `w`, with these home directories; `_parse_path` is its mirrored body. -/
+abbrev Wa (w : T) (home : T → Option T) : World St V := vX (also (parseT w home) (also (absT2 w home) (also (purT id) base))) cmps [] numV attrP
+@[rrun] theorem attrP_sep (s : St) : attrP "sep" (.name "posixpath") s = (.ok (.str [47]), s) := rfl
+@[rrun] theorem attrP_alt (s : St) : attrP "altsep" (.name "posixpath") s = (.ok .none, s) := rfl
+@[rrun] theorem attrP_obj (n : String) (k : Nat) (s : St) : attrP n (.obj k) s = match s.heap k n with | some v => (.ok v, s) | none => (.error (bad "AttributeError" (cs n)), s) := rfl
+
+/-- Behind the slashes `R` the text goes on with these pieces, and `R` is all of the root: nothing, one slash (or three and more, of which the others are empty pieces), or exactly two. -/
+def Rooted (R first : T) (l : List T) : Prop := (R = [] ∧ (first ≠ [] ∨ l = [])) ∨ (R = [47] ∧ (first ≠ [] ∨ l = [] ∨ ∃ x l', l = [] :: x :: l')) ∨ (R = [47, 47] ∧ (first ≠ [] ∨ l = []))
+theorem root_run {R first : T} {l : List T} (h : 47 ∉ first) (hr : Rooted R first l) : purT.Os.splitroot (R ++ glued 47 first l) = (R, glued 47 first l) := by
+  rcases hr with ⟨rfl, hr⟩ | ⟨rfl, hr⟩ | ⟨rfl, hr⟩
+  · rcases first with _ | ⟨c, t⟩
+    · rcases hr with hr | rfl
+      · exact absurd rfl hr
+      · rfl
+    · simp at h; simp only [glued, List.cons_append, List.nil_append]; rw [purT.Os.splitroot.eq_def]; split
+      all_goals first | (simp_all; done) | (rename_i h2 h3; exact absurd h3.symm (h2 _)) | (rename_i h2 h3; injection h3 with _ h3; exact absurd h3.symm (h2 _)) | (rename_i h2 h3 h4; simp at h4; subst h4; exact absurd rfl (h3 _))
+  · rcases first with _ | ⟨c, t⟩
+    · rcases hr with hr | rfl | ⟨x, l', rfl⟩
+      · exact absurd rfl hr
+      · rfl
+      · simp [glued, purT.Os.splitroot]
+    · simp at h; simp only [glued, List.cons_append, List.nil_append]; rw [purT.Os.splitroot.eq_def]; split
+      all_goals first | (simp_all; done) | (rename_i h2 h3; exact absurd h3.symm (h2 _)) | (rename_i h2 h3; injection h3 with _ h3; exact absurd h3.symm (h2 _)) | (rename_i h2 h3 h4; simp at h4; subst h4; exact absurd rfl (h3 _)) | (rename_i h2; exact absurd rfl (h2 _))
+  · rcases first with _ | ⟨c, t⟩
+    · rcases hr with hr | rfl
+      · exact absurd rfl hr
+      · rfl
+    · simp at h; simp only [glued, List.cons_append, List.nil_append]; rw [purT.Os.splitroot.eq_def]; split
+      all_goals first | (simp_all; done) | (rename_i h2 h3; exact absurd h3.symm (h2 _)) | (rename_i h2 h3; injection h3 with _ h3; exact absurd h3.symm (h2 _)) | (rename_i h2 h3 h4; simp at h4; subst h4; exact absurd rfl (h3 _))
+/-- The names of a path with a slash between two -/
+def joined : List T → T | [] => [] | n :: l => glued 47 n l
+/-- `path.absolute()` in the directory `w`, which os.getcwd gives as a root of one or two slashes and names with a slash between two. A path whose text begins with `/` is given back itself. For any other one it is a path with the root of `w` and the names of `w`, and behind them the parts of the path, as they are: a part `..` stays. Nothing changes. -/
+def AbsoluteLaw (f : T → V → Mv V) : Prop := ∀ (s : St) (k : Nat) (raw : List T) (r : T) (tail : List T) (R : T) (names : List T), s.heap k "parser" = some (.name "posixpath") → s.heap k "_raw_paths" = some (.lst (raw.map .str)) →
+  s.heap k "drive" = some (.str []) → s.heap k "root" = some (.str r) → s.heap k "_tail" = some (.lst (tail.map .str)) → (r ≠ [] ↔ ∃ x ∈ raw, x.head? = some 47) → (R = [47] ∨ R = [47, 47]) → (∀ x ∈ names, x ≠ [] ∧ x ≠ [46] ∧ 47 ∉ x) →
+  f (R ++ joined names) (.obj k) s = (.ok (if r ≠ [] then .obj k else pathV (.obj k) [] R (names ++ tail)), s)
+def AbsoluteReal : Prop := ∀ home, AbsoluteLaw fun w => Pl.absolute (Wa w home)
+theorem plain_names {names : List T} (h : ∀ x ∈ names, x ≠ [] ∧ x ≠ [46] ∧ 47 ∉ x) : (cut 47 (joined names)).filter plainPart = names ∧ (names ≠ [] → cut 47 (joined names) = names) := by
+  cases names with
+  | nil => simp [joined, cut, plainPart]
+  | cons n l =>
+    have := cut_glued 47 l n (h n (by simp)).2.2 fun x hx => (h x (by simp [hx])).2.2
+    refine ⟨?_, fun _ => this⟩
+    rw [joined, this, List.filter_eq_self]; intro x hx; simp only [plainPart, decide_eq_true_eq]; exact ⟨(h x hx).1, (h x hx).2.1⟩
+theorem absoluteReal_proven : AbsoluteReal := by
+  intro home s k raw r tail R names h1 h2 h3 h4 h5 hr hR hn
+  have ab := absolute_run id s k raw h1 h2
+  have rt : purT.Os.splitroot (R ++ joined names) = (R, joined names) := by
+    cases names with
+    | nil => rcases hR with rfl | rfl <;> rfl
+    | cons n l => exact root_run (hn n (by simp)).2.2 (by rcases hR with rfl | rfl; exact .inr (.inl ⟨rfl, .inl (hn n (by simp)).1⟩); exact .inr (.inr ⟨rfl, .inl (hn n (by simp)).1⟩))
+  have ⟨p1, p2⟩ := plain_names hn
+  unfold Pl.absolute
+  by_cases c : r = []
+  · have hx : ¬∃ x ∈ raw, x.head? = some 47 := fun h => hr.2 h c
+    subst c
+    run [ab, hx, decide_false, h4, h3, h5, List.isEmpty_nil, rt, ne_eq, not_true_eq_false, h1, if_false]
+    cases tail with
+    | nil => run [List.map_nil, List.isEmpty_nil, rt, p1, List.append_nil]
+    | cons t tail =>
+      run [List.map_cons, List.isEmpty_cons, rt]
+      cases names with
+      | nil => run [joined, List.isEmpty_nil, List.nil_append]; rfl
+      | cons n l =>
+        have e : (joined (n :: l)).isEmpty = false := by have := (hn n (by simp)).1; cases n <;> simp_all [joined, glued]
+        run [e, p2 (by simp), h1, h5, List.map_cons]; simp [pathV]
+  · have hx : ∃ x ∈ raw, x.head? = some 47 := hr.1 c
+    run [ab, hx, decide_true, ne_eq, c, not_false_eq_true]
+
+theorem segments_wa (w : T) (home : T → Option T) (s : St) (first : T) (l : List T) (h1 : 47 ∉ first) (h2 : ∀ x ∈ l, 47 ∉ x) :
+    Pl.segments (Wa0 w home) (.str (glued 47 first l)) (.str [47]) s = (.ok (((first :: l).filter plainPart).map .str), s) := by
+  unfold Pl.segments; run [cut_glued 47 l first h1 h2]
+  rw [each_map (G := fun x => if x ≠ [] ∧ x ≠ [46] then [V.str x] else []) (fun b t s => by
+    run []
+    cases t with
+    | nil => simp
+    | cons c t => by_cases h : c :: t = [46] <;> simp [h])]
+  congr 2; rw [List.nil_append]
+  generalize first :: l = m
+  induction m with
+  | nil => rfl
+  | cons x m ih => rw [List.flatMap_cons, ih, List.filter_cons]; by_cases h : x ≠ [] ∧ x ≠ [46] <;> simp [h, plainPart]
+/-- `_parse_path` for a text with these pieces -/
+theorem parse_run (w : T) (home : T → Option T) (s : St) (k : Nat) (hk : s.heap k "parser" = some (.name "posixpath")) {R first : T} {l : List T} (h1 : 47 ∉ first) (h2 : ∀ x ∈ l, 47 ∉ x) (hr : Rooted R first l) (hn : R ++ glued 47 first l ≠ []) :
+    Pl.parsePath (Wa0 w home) (.obj k, .str (R ++ glued 47 first l)) s = (.ok (.tup [.str [], .str R, .lst (((first :: l).filter plainPart).map .str)]), s) := by
+  have e : (R ++ glued 47 first l).isEmpty = false := by simpa using hn
+  have sr := root_run h1 hr
+  have seg := segments_wa w home s first l h1 h2
+  have un : Pl.uncRoot (Wa0 w home) (.str []) (.str R) (.str [47]) s = (.ok (.str R), s) := by
+    unfold Pl.uncRoot
+    cases R with
+    | nil => run [List.isEmpty_nil, show ([47] : T).isPrefixOf [] = false from rfl]
+    | cons c R => run [List.isEmpty_cons]
+  unfold Pl.parsePath
+  run [e, hk, sr, un, seg]
+theorem last_piece : ∀ (l : List T) (first y : T), (first :: l).getLast? = some y → ∃ q, glued 47 first l = q ++ y
+  | [], first, y, h => ⟨[], by simp at h; simp [glued, h]⟩
+  | x :: l, first, y, h => by
+    obtain ⟨q, e⟩ := last_piece l x y (by simpa using h)
+    exact ⟨first ++ 47 :: q, by simp only [glued, List.flatMap_cons, List.append_assoc, List.cons_append] at e ⊢; rw [e]⟩
+theorem strip_slashes (x : T) (n : Nat) (h : x.getLast? ≠ some 47) : ((x ++ List.replicate n 47).reverse.dropWhile (· == 47)).reverse = x := by
+  have : ∀ n, (List.replicate n 47 ++ x.reverse).dropWhile (· == 47) = x.reverse := by
+    intro n; induction n with
+    | zero =>
+      rw [← List.head?_reverse] at h
+      rcases hx : x.reverse with _ | ⟨c, t⟩
+      · rfl
+      · rw [hx] at h; simp at h; simp [h]
+    | succ n ih => rw [List.replicate_succ, List.cons_append, List.dropWhile_cons, if_pos (by rfl), ih]
+  rw [List.reverse_append, List.reverse_replicate, this, List.reverse_reverse]
+/-- `path.expanduser()`, where `home u` is the home directory of the user `u`, and `home []` that of `HOME` or of the running user. A path that begins with `/` or whose first part does not begin with `~` is given back itself. For the first part `~u`: if the directory is not known, or its text begins with `~`, it is a RuntimeError. Else it is the path of the directory, with its root and its parts (without empty ones and `.`), and behind them the other parts of the path; a directory of slashes only, or an empty one, counts as `/`. Slashes at the end of the directory make no difference. Nothing changes. -/
+def UserLaw (f : (T → Option T) → V → Mv V) : Prop := ∀ (home : T → Option T) (s : St) (k : Nat) (r : T) (tail : List T), s.heap k "parser" = some (.name "posixpath") → s.heap k "drive" = some (.str []) → s.heap k "root" = some (.str r) → s.heap k "_tail" = some (.lst (tail.map .str)) →
+  (r ≠ [] ∨ (∀ x ∈ tail.head?, x.head? ≠ some 126) → f home (.obj k) s = (.ok (.obj k), s)) ∧
+  ∀ u rest, r = [] → tail = (126 :: u) :: rest →
+    (home u = none ∨ (∃ t, home u = some (126 :: t)) → f home (.obj k) s = (.error (bad "RuntimeError" (cs "Could not determine home directory.")), s)) ∧
+    (∀ n, home u = some (List.replicate n 47) → f home (.obj k) s = (.ok (pathV (.obj k) [] [47] rest), s)) ∧
+    ∀ R first l n, home u = some (R ++ glued 47 first l ++ List.replicate n 47) → 47 ∉ first → (∀ x ∈ l, 47 ∉ x) → Rooted R first l → (first :: l).getLast? ≠ some [] → (R ++ first).head? ≠ some 126 →
+      f home (.obj k) s = (.ok (pathV (.obj k) [] R ((first :: l).filter plainPart ++ rest)), s)
+def UserReal : Prop := ∀ w, UserLaw fun home => Pl.expanduser (Wa w home)
+theorem user_run (w : T) (home : T → Option T) (s : St) (k : Nat) (u : T) (rest : List T) (h1 : s.heap k "drive" = some (.str [])) (h2 : s.heap k "root" = some (.str [])) (h3 : s.heap k "_tail" = some (.lst (((126 :: u) :: rest).map .str))) :
+    Pl.hasHome (Wa w home) (.obj k) s = (.ok true, s) := by
+  unfold Pl.hasHome; run [h1, h2, h3, List.isEmpty_nil, List.map_cons, List.isEmpty_cons]
+  simp [bound, cs]
+theorem userReal_proven : UserReal := by
+  intro w home s k r tail h1 h2 h3 h4
+  have big : ∀ (u : T) (rest : List T), ((List.map V.str ((126 :: u) :: rest)).drop (bound (List.map V.str ((126 :: u) :: rest)).length 1)) = rest.map .str := by
+    intro u rest; rw [show bound (List.map V.str ((126 :: u) :: rest)).length 1 = 1 by unfold bound; simp]; rfl
+  have one : ∀ (c : Nat) (t : T), (c :: t).take (bound (c :: t).length 1) = [c] := by intro c t; rw [show bound (c :: t).length 1 = 1 by unfold bound; simp]; rfl
+  refine ⟨fun h => ?_, fun u rest hr ht => ?_⟩
+  · have : Pl.hasHome (Wa w home) (.obj k) s = (.ok false, s) := by
+      unfold Pl.hasHome
+      cases r with
+      | cons c r => run [h2, h3, List.isEmpty_nil, List.isEmpty_cons]
+      | nil =>
+        rcases h with h | h
+        · exact absurd rfl h
+        · cases tail with
+          | nil => run [h2, h3, h4, List.isEmpty_nil, List.map_nil]
+          | cons t tail =>
+            have h := h t (by simp)
+            run [h2, h3, h4, List.isEmpty_nil, List.map_cons, List.isEmpty_cons]
+            cases t with
+            | nil => rfl
+            | cons c t => rw [one]; simp at h; simp [cs, h]
+    unfold Pl.expanduser; run [this]
+  · subst hr; subst ht
+    have hh := user_run w home s k u rest h2 h3 h4
+    have fin : ∀ (R first : T) (l : List T), userDir home (126 :: u) = R ++ glued 47 first l → 47 ∉ first → (∀ x ∈ l, 47 ∉ x) → Rooted R first l → (R ++ first).head? ≠ some 126 → R ++ glued 47 first l ≠ [] →
+        Pl.expanduser (Wa w home) (.obj k) s = (.ok (pathV (.obj k) [] R ((first :: l).filter plainPart ++ rest)), s) := by
+      intro R first l e p1 p2 p3 p4 p5
+      have pr := parse_run w home s k h1 p1 p2 p3 p5
+      have hd : (R ++ glued 47 first l).head? ≠ some 126 := by
+        cases R with
+        | cons a R => simpa using p4
+        | nil => cases first with
+          | cons a t' => simpa [glued] using p4
+          | nil => cases l <;> simp [glued]
+      have ne : (((R ++ glued 47 first l).take (bound (R ++ glued 47 first l).length 1)) == cs "~") = false := by
+        revert hd; generalize R ++ glued 47 first l = x; intro hd
+        cases x with
+        | nil => rfl
+        | cons c t => rw [one]; simp at hd; simp [cs, hd]
+      unfold Pl.expanduser; run [hh, h4, List.map_cons, e, ne, pr]
+      rw [← List.map_cons, big]; simp [pathV]
+    have err : ∀ t, userDir home (126 :: u) = 126 :: t → Pl.expanduser (Wa w home) (.obj k) s = (.error (bad "RuntimeError" (cs "Could not determine home directory.")), s) := by
+      intro t e
+      unfold Pl.expanduser; run [hh, h4, List.map_cons, e, one, show ([126] == cs "~") = true from rfl]; rfl
+    refine ⟨?_, fun n h => ?_, fun R first l n h p1 p2 p3 p4 p5 => ?_⟩
+    · rintro (h | ⟨t, h⟩)
+      · exact err u (by simp only [userDir, h])
+      · have : ∃ t', userDir home (126 :: u) = 126 :: t' := by
+          have hr : ((126 :: t).reverse.dropWhile (· == 47)).reverse = 126 :: ((t.reverse).dropWhile (· == 47)).reverse := by
+            rw [List.reverse_cons, List.dropWhile_append]; split
+            · rename_i hx; rw [List.isEmpty_iff.1 hx]; rfl
+            · simp
+          exact ⟨_, by simp only [userDir, h]; rw [hr]; rfl⟩
+        obtain ⟨t', e⟩ := this; exact err t' e
+    · have := fin [47] [] [] (by
+        have := strip_slashes [] n (by simp)
+        simp only [userDir, h]; rw [List.nil_append] at this; rw [this]; rfl) (by simp) (by simp) (.inr (.inl ⟨rfl, .inr (.inl rfl)⟩)) (by simp) (by simp)
+      exact this
+    · obtain ⟨y, hy⟩ : ∃ y, (first :: l).getLast? = some y := ⟨_, List.getLast?_cons⟩
+      have hy0 : y ≠ [] := fun e => p4 (by rw [hy, e])
+      have hy1 : 47 ∉ y := by have := List.mem_of_getLast? hy; rcases List.mem_cons.1 this with rfl | m; exact p1; exact p2 y m
+      obtain ⟨q, hq⟩ := last_piece l first y hy
+      have hl : (R ++ glued 47 first l).getLast? ≠ some 47 := by
+        rw [hq, ← List.append_assoc, List.getLast?_append]
+        rcases hz : y.getLast? with _ | z
+        · simp at hz; exact absurd hz hy0
+        · simp; rintro rfl; exact hy1 (List.mem_of_getLast? hz)
+      have hne : R ++ glued 47 first l ≠ [] := by rw [hq]; simp [hy0]
+      exact fin R first l (by simp only [userDir, h]; rw [strip_slashes _ n hl, if_neg hne]) p1 p2 p3 p5 hne
 end PyLean.TextLibs.Rt

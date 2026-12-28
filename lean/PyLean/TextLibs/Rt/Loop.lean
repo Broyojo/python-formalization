@@ -50,6 +50,9 @@ theorem over_map {β : Type} {W : World St V} (hW : W.next = nextV) {body : List
   have : e1 = [] := by cases e1 with | nil => rfl | cons a b => simp at e3
   subst this; simp at e2; subst e2
   exact ⟨s', by rw [e, e4], e5, q⟩
+/-- `run` under a name that no other module has -/
+macro "vrun" "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
+  `(tactic| simp only [rrun, ↓bind_run, ↓pure_run, ↓raise_run, ↓ite_run, ↓PyLean.TextLibs.Sh.do_, PyLean.TextLibs.Sh.asks, PyLean.TextLibs.Sh.fail, PyLean.TextLibs.Sh.World.s, look, also, alsoT, Option.getD_some, Option.getD_none, String.reduceEq, reduceCtorEq, false_implies, implies_true, forall_const, List.cons.injEq, and_false, false_and, and_true, true_and, reduceIte, Bool.not_true, Bool.not_false, Bool.true_eq_false, Bool.false_eq_true, Nat.reduceAdd, Nat.reduceEqDiff, Nat.zero_add, $l,*])
 /-- The world of values with other `len` and other attributes: those of objects with a `__len__`, and those of modules -/
 def vX (l : Tbl) (t : TTbl) (g : List (String × V)) (nu : String → List V → Mv Int) (at_ : String → V → Mv V) : World St V := { vW l t g with num := nu, attr := at_ }
 section
