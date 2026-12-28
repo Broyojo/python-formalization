@@ -5,7 +5,7 @@ Lib/email/header.py	185	230	Header.__init__	__init__(self, s=None, charset=None,
 Lib/email/header.py	232	260	Header.__str__	__str__(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for actual chunks and charsets, with the blanks between
 Lib/email/header.py	264	268	Header.__eq__	__eq__(self, other)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual Header and text (__str__ decides it, which is only a call)
 Lib/email/header.py	270	311	Header.append	append(self, s, charset=None, errors='strict')	modelled	email-header	
-Lib/email/header.py	313	316	Header._nonctext	_nonctext(self, s)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual character: white space, ( ) and backslash
+Lib/email/header.py	313	316	Header._nonctext	_nonctext(self, s)	todo		awaiting re-review: email-header,values-email-header-parts
 Lib/email/header.py	318	396	Header.encode	encode(self, splitchars=';, \\t', maxlinelen=None, linesep='\\n')	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for actual chunks, for example that decode_header reads it back
 Lib/email/header.py	398	414	Header._normalize	_normalize(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the chunks for actual ones: neighbours of the same charset joined with a blank
 Lib/email/header.py	418	424	_ValueFormatter.__init__	__init__(self, headerlen, maxlen, continuation_ws, splitchars)	modelled	email-header	
@@ -21,8 +21,8 @@ Lib/email/header.py	547	549	_Accumulator.__init__	__init__(self, initial_size=0)
 Lib/email/header.py	551	552	_Accumulator.push	push(self, fws, string)	modelled	email-header	
 Lib/email/header.py	554	557	_Accumulator.pop_from	pop_from(self, i=0)	modelled	email-header	
 Lib/email/header.py	559	562	_Accumulator.pop	pop(self)	modelled	email-header	
-Lib/email/header.py	564	566	_Accumulator.__len__	__len__(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the number for actual parts: that of str(self) and the initial size
-Lib/email/header.py	568	570	_Accumulator.__str__	__str__(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for actual parts, joined in order
+Lib/email/header.py	564	566	_Accumulator.__len__	__len__(self)	todo		awaiting re-review: email-header,values-email-header-parts
+Lib/email/header.py	568	570	_Accumulator.__str__	__str__(self)	todo		awaiting re-review: email-header,values-email-header-parts
 Lib/email/header.py	572	576	_Accumulator.reset	reset(self, startval=None)	modelled	email-header	
-Lib/email/header.py	578	579	_Accumulator.is_onlyws	is_onlyws(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for actual parts and initial size
+Lib/email/header.py	578	579	_Accumulator.is_onlyws	is_onlyws(self)	todo		awaiting re-review: email-header,values-email-header-parts
 Lib/email/header.py	581	582	_Accumulator.part_count	part_count(self)	modelled	email-header	

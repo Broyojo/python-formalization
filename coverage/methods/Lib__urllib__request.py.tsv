@@ -11,17 +11,17 @@ Lib/urllib/request.py	319	322	Request.full_url	full_url(self)	modelled	urlreques
 Lib/urllib/request.py	325	326	Request.data	data(self)	modelled	urlrequest-request	
 Lib/urllib/request.py	329	336	Request.data	data(self, data)	modelled	urlrequest-request	
 Lib/urllib/request.py	339	340	Request.data	data(self)	modelled	urlrequest-request	
-Lib/urllib/request.py	342	348	Request._parse	_parse(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the type, the host and the selector for an actual URL
+Lib/urllib/request.py	342	348	Request._parse	_parse(self)	todo		awaiting re-review: urlrequest-request,values-urlrequest-parse
 Lib/urllib/request.py	350	353	Request.get_method	get_method(self)	modelled	urlrequest-request	
 Lib/urllib/request.py	355	356	Request.get_full_url	get_full_url(self)	modelled	urlrequest-request	
 Lib/urllib/request.py	358	364	Request.set_proxy	set_proxy(self, host, type)	modelled	urlrequest-request	
 Lib/urllib/request.py	366	367	Request.has_proxy	has_proxy(self)	modelled	urlrequest-request	
 Lib/urllib/request.py	369	371	Request.add_header	add_header(self, key, val)	modelled	urlrequest-request	
 Lib/urllib/request.py	373	375	Request.add_unredirected_header	add_unredirected_header(self, key, val)	modelled	urlrequest-request	
-Lib/urllib/request.py	377	379	Request.has_header	has_header(self, header_name)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual name and the two dicts
-Lib/urllib/request.py	381	384	Request.get_header	get_header(self, header_name, default=None)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the value for an actual name: the normal header before the unredirected one, else the default
+Lib/urllib/request.py	377	379	Request.has_header	has_header(self, header_name)	todo		awaiting re-review: urlrequest-request,values-urlrequest-headers
+Lib/urllib/request.py	381	384	Request.get_header	get_header(self, header_name, default=None)	todo		awaiting re-review: urlrequest-request,values-urlrequest-headers
 Lib/urllib/request.py	386	388	Request.remove_header	remove_header(self, header_name)	modelled	urlrequest-request	
-Lib/urllib/request.py	390	392	Request.header_items	header_items(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the pairs for the two actual dicts, where a normal header replaces an unredirected one
+Lib/urllib/request.py	390	392	Request.header_items	header_items(self)	todo		awaiting re-review: urlrequest-request,values-urlrequest-headers
 Lib/urllib/request.py	395	404	OpenerDirector.__init__	__init__(self)	modelled	urlrequest-opener	
 Lib/urllib/request.py	406	453	OpenerDirector.add_handler	add_handler(self, handler)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say under which protocol, condition and code a handler with actual method names is filed
 Lib/urllib/request.py	455	457	OpenerDirector.close	close(self)	modelled	urlrequest-opener	
@@ -43,10 +43,10 @@ Lib/urllib/request.py	777	803	ProxyHandler.proxy_open	proxy_open(self, req, prox
 Lib/urllib/request.py	807	808	HTTPPasswordMgr.__init__	__init__(self)	modelled	urlrequest-auth	
 Lib/urllib/request.py	810	819	HTTPPasswordMgr.add_password	add_password(self, realm, uri, user, passwd)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the keys for actual URIs, with and without the default port
 Lib/urllib/request.py	821	830	HTTPPasswordMgr.find_user_password	find_user_password(self, realm, authuri)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the pair for an actual realm, URI and store
-Lib/urllib/request.py	832	853	HTTPPasswordMgr.reduce_uri	reduce_uri(self, uri, default_port=True)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the authority and the path for an actual URI, with the default port
-Lib/urllib/request.py	855	858	HTTPPasswordMgr._reduce_uri_with_scheme	_reduce_uri_with_scheme(self, uri, default_port=True)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the scheme, the authority and the path for an actual URI, with the default port
-Lib/urllib/request.py	860	864	HTTPPasswordMgr._is_suburi_with_scheme	_is_suburi_with_scheme(self, base, test)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for two actual reduced URIs
-Lib/urllib/request.py	866	878	HTTPPasswordMgr.is_suburi	is_suburi(self, base, test)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for two actual reduced URIs: equal, or a prefix at a slash
+Lib/urllib/request.py	832	853	HTTPPasswordMgr.reduce_uri	reduce_uri(self, uri, default_port=True)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-passwords
+Lib/urllib/request.py	855	858	HTTPPasswordMgr._reduce_uri_with_scheme	_reduce_uri_with_scheme(self, uri, default_port=True)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-passwords
+Lib/urllib/request.py	860	864	HTTPPasswordMgr._is_suburi_with_scheme	_is_suburi_with_scheme(self, base, test)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-passwords
+Lib/urllib/request.py	866	878	HTTPPasswordMgr.is_suburi	is_suburi(self, base, test)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-passwords
 Lib/urllib/request.py	883	888	HTTPPasswordMgrWithDefaultRealm.find_user_password	find_user_password(self, realm, authuri)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the pair for an actual realm and URI, else that of the realm None (the lookup of the base class decides it, which is only a call)
 Lib/urllib/request.py	893	895	HTTPPasswordMgrWithPriorAuth.__init__	__init__(self)	modelled	urlrequest-auth	
 Lib/urllib/request.py	897	902	HTTPPasswordMgrWithPriorAuth.add_password	add_password(self, realm, uri, user, passwd, is_authenticated=False)	modelled	urlrequest-auth	
@@ -83,7 +83,7 @@ Lib/urllib/request.py	1397	1399	HTTPCookieProcessor.http_request	http_request(se
 Lib/urllib/request.py	1401	1403	HTTPCookieProcessor.http_response	http_response(self, request, response)	modelled	urlrequest-http	
 Lib/urllib/request.py	1409	1411	UnknownHandler.unknown_open	unknown_open(self, req)	modelled	urlrequest-http	
 Lib/urllib/request.py	1413	1421	parse_keqv_list	parse_keqv_list(l)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the dict for actual texts, with the quotation marks taken off
-Lib/urllib/request.py	1423	1464	parse_http_list	parse_http_list(s)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the list for an actual text: commas in quotation marks and escapes do not divide it
+Lib/urllib/request.py	1423	1464	parse_http_list	parse_http_list(s)	todo		awaiting re-review: urlrequest-http,values-urlrequest-http-list
 Lib/urllib/request.py	1469	1477	FileHandler.get_names	get_names(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1480	1495	FileHandler.open_local_file	open_local_file(self, req)	modelled	urlrequest-file	
 Lib/urllib/request.py	1499	1517	_is_local_authority	_is_local_authority(authority, resolve)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual authority and actual addresses of the host

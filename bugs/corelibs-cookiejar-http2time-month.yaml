@@ -1,0 +1,40 @@
+id: corelibs-cookiejar-http2time-month
+title: "http.cookiejar: http2time raises ValueError for a strict date with a month that is none (duplicate of gh-153677)"
+priority: P4
+kind: wrong-exception
+module: corelibs
+files: [Lib/http/cookiejar.py]
+functions: [http2time]
+summary: |
+  http2time('Wed, 09 Jaz 1994 22:23:32 GMT') raises ValueError; the docstring says None. Already reported: gh-153677, with the open
+  pull request gh-153678.
+likelihood: |
+  Low: a server has to send such a date in the Expires attribute of a cookie.
+maybe_intended: |
+  No: the same month in the other forms gives None.
+reproducer: |
+  from http.cookiejar import http2time
+  try:
+      r = http2time('Wed, 09 Jaz 1994 22:23:32 GMT')
+  except ValueError as e:
+      r = e
+  print(repr(r), http2time('09 Jaz 1994 22:23:32 GMT'))
+  if isinstance(r, ValueError) and http2time('09 Jaz 1994 22:23:32 GMT') is None:
+      print("REPRODUCED corelibs-cookiejar-http2time-month")
+expected: |
+  None, as without the day of the week.
+observed: |
+  ValueError from list.index.
+promised_by: |
+  The docstring of http2time: None for an unrecognized format.
+cause: |
+  Lib/http/cookiejar.py:266: MONTHS_LOWER.index without the try that _str2time has at Lib/http/cookiejar.py:158-160.
+possible_fix: |
+  Return None if the month is not in the list, as gh-153678 proposes.
+duplicates:
+  issues: ["gh-153677 (open): the same defect", "gh-153678 (open pull request)"]
+  queries: ["gh search issues --include-prs --repo python/cpython cookiejar _str2time",
+    "gh search issues --include-prs --repo python/cpython cookiejar iso2time"]
+lean:
+  property: PyLean.CoreLibs.ValMod.HttpNoError
+  theorem: PyLean.CoreLibs.ValMod.httpNoError_refuted

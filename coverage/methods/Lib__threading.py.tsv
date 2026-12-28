@@ -73,7 +73,7 @@ Lib/threading.py	976	984	_concurrent_tee.__next__	__next__(self)	modelled	thread
 Lib/threading.py	991	992	_newname	_newname(name_template)	modelled	threading-thread-start	
 Lib/threading.py	1017	1083	Thread.__init__	__init__(self, group=None, target=None, name=None, args=(), kwargs=None, *, daemon=None, context=None)	modelled	threading-thread-start	
 Lib/threading.py	1085	1097	Thread._after_fork	_after_fork(self, new_ident=None)	modelled	threading-thread-start	
-Lib/threading.py	1099	1110	Thread.__repr__	__repr__(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for an actual name, state, daemon flag and ident, whose status is put together in pieces
+Lib/threading.py	1099	1110	Thread.__repr__	__repr__(self)	todo		awaiting re-review: threading-thread-properties,values-thread-repr
 Lib/threading.py	1112	1148	Thread.start	start(self)	modelled	threading-thread-start,threading-start-race	
 Lib/threading.py	1150	1165	Thread.run	run(self)	modelled	threading-thread-start	
 Lib/threading.py	1167	1185	Thread._bootstrap	_bootstrap(self)	modelled	threading-thread-start	
@@ -107,10 +107,10 @@ Lib/threading.py	1594	1595	_DummyThread.join	join(self, timeout=None)	modelled	t
 Lib/threading.py	1597	1602	_DummyThread._after_fork	_after_fork(self, new_ident=None)	modelled	threading-other-threads	
 Lib/threading.py	1607	1617	current_thread	current_thread()	modelled	threading-module	
 Lib/threading.py	1619	1628	currentThread	currentThread()	modelled	threading-module	
-Lib/threading.py	1630	1640	active_count	active_count()	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for two actual dicts the number of entries of both
+Lib/threading.py	1630	1640	active_count	active_count()	todo		awaiting re-review: threading-module,values-threading
 Lib/threading.py	1642	1651	activeCount	activeCount()	modelled	threading-module	
-Lib/threading.py	1653	1655	_enumerate	_enumerate()	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for two actual dicts the list of the values of the first and then of the second
-Lib/threading.py	1657	1666	enumerate	enumerate()	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for two actual dicts the list of the values of the first and then of the second
+Lib/threading.py	1653	1655	_enumerate	_enumerate()	todo		awaiting re-review: threading-module,values-threading
+Lib/threading.py	1657	1666	enumerate	enumerate()	todo		awaiting re-review: threading-module,values-threading
 Lib/threading.py	1672	1685	_register_atexit	_register_atexit(func, *arg, **kwargs)	modelled	threading-module	
 Lib/threading.py	1696	1721	_shutdown	_shutdown()	modelled	threading-module	
 Lib/threading.py	1724	1731	main_thread	main_thread()	modelled	threading-module	

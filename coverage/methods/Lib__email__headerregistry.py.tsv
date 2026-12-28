@@ -3,16 +3,16 @@ Lib/email/headerregistry.py	12	52	Address.__init__	__init__(self, display_name='
 Lib/email/headerregistry.py	55	56	Address.display_name	display_name(self)	modelled	email-address-group	
 Lib/email/headerregistry.py	59	60	Address.username	username(self)	modelled	email-address-group	
 Lib/email/headerregistry.py	63	64	Address.domain	domain(self)	modelled	email-address-group	
-Lib/email/headerregistry.py	67	78	Address.addr_spec	addr_spec(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for an actual username and domain: when it is quoted, and the forms without a domain
+Lib/email/headerregistry.py	67	78	Address.addr_spec	addr_spec(self)	todo		awaiting re-review: email-address-group,values-email-addresses
 Lib/email/headerregistry.py	80	83	Address.__repr__	__repr__(self)	modelled	email-address-group	
-Lib/email/headerregistry.py	85	92	Address.__str__	__str__(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for an actual display name and address: when it is quoted, and < >
-Lib/email/headerregistry.py	94	99	Address.__eq__	__eq__(self, other)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for two actual addresses: that all three parts are equal
+Lib/email/headerregistry.py	85	92	Address.__str__	__str__(self)	todo		awaiting re-review: email-address-group,values-email-addresses
+Lib/email/headerregistry.py	94	99	Address.__eq__	__eq__(self, other)	todo		awaiting re-review: email-address-group,values-email-addresses
 Lib/email/headerregistry.py	104	120	Group.__init__	__init__(self, display_name=None, addresses=None)	modelled	email-address-group	
 Lib/email/headerregistry.py	123	124	Group.display_name	display_name(self)	modelled	email-address-group	
 Lib/email/headerregistry.py	127	128	Group.addresses	addresses(self)	modelled	email-address-group	
 Lib/email/headerregistry.py	130	133	Group.__repr__	__repr__(self)	modelled	email-address-group,email-group-repr	
-Lib/email/headerregistry.py	135	143	Group.__str__	__str__(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for an actual display name and actual addresses, with the quoting, the commas and the one address without a group
-Lib/email/headerregistry.py	145	149	Group.__eq__	__eq__(self, other)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for two actual groups: that both parts are equal
+Lib/email/headerregistry.py	135	143	Group.__str__	__str__(self)	todo		awaiting re-review: email-address-group,values-email-addresses
+Lib/email/headerregistry.py	145	149	Group.__eq__	__eq__(self, other)	todo		awaiting re-review: email-address-group,values-email-addresses
 Lib/email/headerregistry.py	188	196	BaseHeader.__new__	__new__(cls, name, value)	modelled	email-base-header	
 Lib/email/headerregistry.py	198	201	BaseHeader.init	init(self, name, *, parse_tree, defects)	modelled	email-base-header	
 Lib/email/headerregistry.py	204	205	BaseHeader.name	name(self)	modelled	email-base-header	
@@ -29,7 +29,7 @@ Lib/email/headerregistry.py	330	333	AddressHeader.value_parser	value_parser(valu
 Lib/email/headerregistry.py	336	361	AddressHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the groups, addresses, decoded text and defects for an actual text or actual Address and Group objects
 Lib/email/headerregistry.py	363	366	AddressHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	369	370	AddressHeader.groups	groups(self)	modelled	email-header-classes	
-Lib/email/headerregistry.py	373	377	AddressHeader.addresses	addresses(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the addresses of actual groups put together in order
+Lib/email/headerregistry.py	373	377	AddressHeader.addresses	addresses(self)	todo		awaiting re-review: email-header-classes,values-email-header-addresses
 Lib/email/headerregistry.py	388	392	SingleAddressHeader.address	address(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	407	416	MIMEVersionHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the entries of kwds for an actual text of this header (the parser decides them, which is only a call)
 Lib/email/headerregistry.py	418	422	MIMEVersionHeader.init	init(self, *args, **kw)	modelled	email-header-classes	

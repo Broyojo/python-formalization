@@ -9,7 +9,7 @@ Lib/concurrent/futures/thread.py	77	79	_WorkItem.__init__	__init__(self, future,
 Lib/concurrent/futures/thread.py	81	92	_WorkItem.run	run(self, ctx)	modelled	futures-thread-context	
 Lib/concurrent/futures/thread.py	97	141	_worker	_worker(executor_reference, ctx, work_queue)	modelled	futures-thread-worker	
 Lib/concurrent/futures/thread.py	158	159	ThreadPoolExecutor.prepare_context	prepare_context(cls, initializer, initargs)	modelled	futures-thread-pool	
-Lib/concurrent/futures/thread.py	161	197	ThreadPoolExecutor.__init__	__init__(self, max_workers=None, thread_name_prefix='', initializer=None, initargs=(), **ctxkwargs)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the number of workers for an actual number of CPUs: min(32, (n or 1) + 4)
+Lib/concurrent/futures/thread.py	161	197	ThreadPoolExecutor.__init__	__init__(self, max_workers=None, thread_name_prefix='', initializer=None, initargs=(), **ctxkwargs)	todo		awaiting re-review: futures-thread-pool,values-thread-pool
 Lib/concurrent/futures/thread.py	199	216	ThreadPoolExecutor.submit	submit(self, fn, /, *args, **kwargs)	modelled	futures-thread-pool	
 Lib/concurrent/futures/thread.py	219	239	ThreadPoolExecutor._adjust_thread_count	_adjust_thread_count(self)	modelled	futures-thread-pool	
 Lib/concurrent/futures/thread.py	241	252	ThreadPoolExecutor._initializer_failed	_initializer_failed(self)	modelled	futures-thread-pool,futures-init-failed	

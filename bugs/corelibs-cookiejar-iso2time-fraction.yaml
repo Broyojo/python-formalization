@@ -1,0 +1,49 @@
+id: corelibs-cookiejar-iso2time-fraction
+title: "http.cookiejar: iso2time raises ValueError for seconds with a fraction, which its regular expression accepts"
+priority: P4
+kind: wrong-exception
+module: corelibs
+files: [Lib/http/cookiejar.py]
+functions: [iso2time, _str2time]
+summary: |
+  iso2time('1994-02-03 14:15:29.5') raises ValueError. ISO_DATE_RE takes seconds with a fraction, on purpose by its comment, but
+  _str2time calls int() on the text '29.5'.
+likelihood: |
+  Low. iso2time is not documented. The standard library calls it only for the expires values of an LWP cookie file, and LWPCookieJar writes
+  these without a fraction. A user meets it with a file of another program, where _really_load turns the ValueError into a LoadError, or
+  by a direct call.
+maybe_intended: |
+  Unlikely: the comment in the pattern says "optional seconds (and fractional)".
+reproducer: |
+  from http.cookiejar import iso2time
+  whole = iso2time('1994-02-03 14:15:29')
+  try:
+      r = iso2time('1994-02-03 14:15:29.5')
+  except ValueError as e:
+      r = e
+  print(whole, repr(r))
+  if whole == 760284929 and isinstance(r, ValueError):
+      print("REPRODUCED corelibs-cookiejar-iso2time-fraction")
+expected: |
+  A number, 760284929 or 760284929.5, or None for a format that is not recognized.
+observed: |
+  ValueError("invalid literal for int() with base 10: '29.5'").
+promised_by: |
+  The comment of ISO_DATE_RE, Lib/http/cookiejar.py:299, and the docstring of http2time, whose rules iso2time says that it follows: None
+  for a format that is not recognized.
+cause: |
+  Lib/http/cookiejar.py:179: `sec = int(sec)` for a text that Lib/http/cookiejar.py:299 allows to have a fraction.
+possible_fix: |
+  `sec = int(float(sec))`, or no fraction in the group of the pattern.
+duplicates:
+  issues: ["none found for a fraction; other reports on these functions: gh-153677 (open), gh-162596 (open), gh-62684 (closed), gh-49787"]
+  queries: ["gh search issues --include-prs --repo python/cpython cookiejar iso2time",
+    "gh search issues --include-prs --repo python/cpython iso2time",
+    "gh search issues --include-prs --repo python/cpython iso2time fractional seconds",
+    "gh search issues --include-prs --repo python/cpython iso2time ValueError",
+    "gh search issues --include-prs --repo python/cpython cookiejar fractional seconds",
+    "gh search issues --include-prs --repo python/cpython LWPCookieJar expires ValueError",
+    "gh search issues --include-prs --repo python/cpython cookiejar _str2time"]
+lean:
+  property: PyLean.CoreLibs.ValMod.IsoNoError
+  theorem: PyLean.CoreLibs.ValMod.isoNoError_refuted

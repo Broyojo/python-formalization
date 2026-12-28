@@ -5,7 +5,7 @@ Lib/email/charset.py	176	183	add_codec	add_codec(charset, codecname)	modelled	em
 Lib/email/charset.py	188	192	_encode	_encode(string, codec)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the bytes for an actual text and codec, with surrogates for unknown-8bit
 Lib/email/charset.py	239	281	Charset.__init__	__init__(self, input_charset=DEFAULT_CHARSET)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the attributes for an actual name: lower case, aliases, and the entries of the tables
 Lib/email/charset.py	283	284	Charset.__repr__	__repr__(self)	modelled	email-charset	
-Lib/email/charset.py	286	287	Charset.__eq__	__eq__(self, other)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for two actual names, also in another case
+Lib/email/charset.py	286	287	Charset.__eq__	__eq__(self, other)	todo		awaiting re-review: email-charset,values-email-charset-eq
 Lib/email/charset.py	289	308	Charset.get_body_encoding	get_body_encoding(self)	modelled	email-charset	
 Lib/email/charset.py	310	316	Charset.get_output_charset	get_output_charset(self)	modelled	email-charset	
 Lib/email/charset.py	318	335	Charset.header_encode	header_encode(self, string)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the encoded word for an actual text and charset (the encoder decides it, which is only a call)
