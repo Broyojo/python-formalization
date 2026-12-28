@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.CoreLibs.CalStat.CalObj
+import PyLean.CoreLibs.CalStat.CalCmd
 
 /-! Differential-test dispatch for the `calendar` half of the area. -/
 
@@ -682,6 +683,23 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
     return Json.mkObj [("ok", encMainLog (mainBody cenv ⟨true, false⟩
       (testStdout (← getBool j "nobuf") (← getBool j "nowrite") (← getBool j "wfail")) mainEnv testLocName
       codecLookup (t[0]!, t[1]!, t[2]!) (← getOptions j)))]
+  -- `main(args)`: the ints and the hints of difflib are tables of the case
+  | "cmd" => some do
+    let t ← getIL j "today"
+    let gt ← getBool j "gtfail"
+    let W : CalArgs.Env Bool := {
+      cenv := ⟨fun _ => if gt then .error (.valueError "I/O operation on closed file.") else .ok true, testAnsi⟩, sys := ⟨true, false⟩,
+      out := testStdout (← getBool j "nobuf") (← getBool j "nowrite") (← getBool j "wfail"), locale := mainEnv, locName := testLocName, lookup := codecLookup,
+      today := (t[0]!, t[1]!, t[2]!) }
+    let words (k : String) : Except String (List (List Nat)) := do (← (← field j k).getArr?).toList.mapM fun a => do (← a.getArr?).toList.mapM fun c => c.getNat?
+    let argv ← words "argv"
+    let intv ← getIL j "intv"
+    let ints := (← words "intk").zip intv
+    let hints := (← words "hintk").zip (← words "hintv")
+    let sys ← getBool j "none"
+    let r := CalArgs.main (CalArgs.shell (if sys then argv else []) (fun s => ints.lookup s) (fun s _ => hints.lookup s)) W (if sys then none else some argv) []
+    let enc := encMainLog (r.1, match r.2.1 with | .ok _ => .ok () | .error (.user (.exn e)) => .error e | .error (.exit n) => .error (.named "SystemExit" (toString n)) | .error _ => .error (.typeError "bad"))
+    return Json.mkObj [("ok", Json.arr #[enc, Json.arr (r.2.2.map fun m => Json.arr (m.map fun c => toJson c).toArray).toArray])]
   | _ => if fn.startsWith "o." then some (runObj ((fn.drop 2).toString) j) else none
 
 end PyLean.CoreLibs.CalStat

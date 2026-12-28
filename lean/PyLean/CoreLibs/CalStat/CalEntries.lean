@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.CoreLibs.CalStat.CalHtmlProps
 import PyLean.CoreLibs.CalStat.CalMain
+import PyLean.CoreLibs.CalStat.CalCmd
 import PyLean.CoreLibs.CalStat.CalCalls
 import PyLean.CoreLibs.CalStat.CalLog
 import PyLean.CoreLibs.CalStat.CalObjWrong
@@ -281,7 +282,13 @@ def calendarEntries : List Entry := [
     "calendar.py:945-982" ``MainChecks ``mainChecks_proven,
   cal "main-month-output" ["main"]
     "python -m calendar YEAR MONTH prints _CLIDemoCalendar.formatmonth; for another month than today's, that is TextCalendar.formatmonth."
-    "calendar.py:983-993" ``MainMonthOutput ``mainMonthOutput_proven
+    "calendar.py:983-993" ``MainMonthOutput ``mainMonthOutput_proven,
+  cal "main-cmd" ["main"]
+    "main(args), the whole body, for any args (None is sys.argv[1:]), terminal, sys.stdout, locales, codecs and day: the parser reads the words; a line that it refuses prints the usage and 'prog: error: ' with the message to stderr and exits with 2, -h or --help prints the help and exits with 0, and nothing goes to sys.stdout by main. A locale without an encoding, or with an empty one, is refused in the same way with 'if --locale is specified --encoding is required'. Else what is written and the outcome are those of the body with the options read (calstat-calendar-main-exact says them). No other function has these outcomes. The options: without words this year as text, 2 columns for a day, 1 line for a week, 6 spaces between months, 3 months in a row, weeks from Monday, css calendar.css, no locale, no encoding. The first word is the year and the second the month, as int() reads them, else 'argument year: invalid int value: ' and the repr; a third is refused as 'unrecognized arguments: '. -w -l -s -m -f (--width --lines --spacing --months --first-weekday) set int(N), -c -L -e (--css --locale --encoding) set the text, each also as --name=N, and nothing else. -t or --type is text or html; another word is refused with 'invalid choice', the near match if difflib has one, and the two choices. Scope: strings hold no lone surrogates."
+    "Lib/calendar.py:879-993; Lib/argparse.py:2148-2504" ``CalArgs.CalCmdLaw ``CalArgs.calCmdLaw_proven,
+  cal "main-cmd-wrong" ["main"]
+    "Not main(args): 4 months in a row by default, the words read as the month first, a locale without an encoding accepted, args not used, any --type accepted, exit status 1 for an exception of the body."
+    "Lib/calendar.py:879-948" ``CalArgs.CalCmdWrong ``CalArgs.calCmdWrong_proven
 ]
 
 end PyLean.CoreLibs.CalStat
