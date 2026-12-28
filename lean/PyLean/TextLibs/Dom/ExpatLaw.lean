@@ -21,17 +21,17 @@ theorem run_append (o : Opt) : ∀ (a b : List Ev) {s s1 : B}, run o a s = Xb.ok
     | ok x => exact run_append o a b h
 
 /-- The nodes that a pending text has are the tree already. -/
-theorem Seg.nil {o : Opt} {s : B} {c lo : Nat} {k0 : List Nat} {p : Option T} (K : Ok o s c) (P : Pend s c lo k0 p) : Seg o s s c lo k0 (pendTr p) := by
+theorem Seg.nil {lw : Nat} {o : Opt} {s : B} {c lo : Nat} {k0 : List Nat} {p : Option T} (K : Ok lw o s c) (P : Pend s c lo k0 p) : Seg lw o s s c lo k0 (pendTr p) := by
   obtain ⟨l, h1, h2, _⟩ := P
   exact ⟨K, ⟨.refl s, Nat.le_refl _, rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ h _ => h, fun _ h _ => h⟩, l, h1, h2⟩
 
 /-- An element, once its content is known to be done right -/
-theorem elem_step {o : Opt} (hf : o.flt = none) {s : B} {c : Nat} (K : Ok o s c) (n : Nm) (ds : List (Option T × T)) (as : List (Nm × T)) (k : Ct) (r : List Ev) (h1 : n.Ok o.ns) (h2 : ∀ a ∈ as, a.1.Ok o.ns) (h3 : ∀ d ∈ ds, ∀ p, d.1 = some p → 58 ∉ p)
+theorem elem_step {lw : Nat} {o : Opt} (hf : o.flt = none) {s : B} {c : Nat} (K : Ok lw o s c) (n : Nm) (ds : List (Option T × Option T)) (as : List (Nm × T)) (k : Ct) (r : List Ev) (h1 : n.Ok o.ns) (h2 : ∀ a ∈ as, a.1.Ok o.ns) (h3 : ∀ d ∈ ds, ∀ p, d.1 = some p → 58 ∉ p) (h6 : ∀ d ∈ ds, d.2 ≠ some []) (h7 : ∀ a ∈ as, a.1.ns ≠ some xmlnsURI)
     (h4 : ((atsOf o ds as).map (·.1)).Nodup) (h5 : ((atsOf o ds as).map fun a => (a.2.2.1, afterColon a.1)).Nodup)
-    (ih : ∀ (s : B) (c lo : Nat) (k0 : List Nat) (p : Option T), Ok o s c → c < lo → lo ≤ s.h.top → Pend s c lo k0 p → ∃ s', run o (events k) s = Xb.ok s' ∧ Seg o s s' c lo k0 (treeOf o s.info p k)) :
+    (ih : ∀ (s : B) (c lo : Nat) (k0 : List Nat) (p : Option T), Ok lw o s c → c < lo → lo ≤ s.h.top → Pend s c lo k0 p → ∃ s', run o (events k) s = Xb.ok s' ∧ Seg lw o s s' c lo k0 (treeOf o s.info p k)) :
     ∃ s1, run o (ds.map (fun p => .nsDecl p.1 p.2) ++ .start n.raw (as.map fun a => (a.1.raw, a.2)) :: (events k ++ .stop n.raw :: r)) s = run o r s1 ∧
-      Seg o s s1 c s.h.top (s.h.nd c).kids (.el n.q n.ns n.pre (atsOf o ds as) (kidsOf o s.info n.q (treeOf o s.info none k)) .nil) ∧ (∀ x, (s1.h.nd c).kids.getLast? = some x → (s1.h.nd x).ty ≠ 3) := by
-  obtain ⟨a, a1, E⟩ := start_ok hf K n ds as h1 h2 h3 h4 h5 (events k ++ .stop n.raw :: r)
+      Seg lw o s s1 c s.h.top (s.h.nd c).kids (.el n.q n.ns n.pre (atsOf o ds as) (kidsOf o s.info n.q (treeOf o s.info none k)) .nil) ∧ (∀ x, (s1.h.nd c).kids.getLast? = some x → (s1.h.nd x).ty ≠ 3) := by
+  obtain ⟨a, a1, E⟩ := start_ok hf K n ds as h1 h2 h3 h6 h7 h4 h5 (events k ++ .stop n.raw :: r)
   have lt := K.lt
   have t1 : s.h.top + 1 ≤ a.h.top := E.ok.lt
   obtain ⟨b, b1, S⟩ := ih a s.h.top a.h.top [] none E.ok (by omega) (Nat.le_refl _) ⟨[], by rw [E.kids]; rfl, .nil, fun _ x hx => by cases hx⟩
@@ -83,11 +83,21 @@ theorem elem_step {o : Opt} (hf : o.flt = none) {s : B} {c : Nat} (K : Ok o s c)
     have h1 := congrArg (fun u : Nd => norm { u with kids := [] }) cn
     exact Eq.trans h1 E.pre.self
   have tc : (d.h.nd c).ty = (s.h.nd c).ty := (lk_f (lk_norm sf)).1
-  refine ⟨d, ?_, ⟨⟨by rw [d2], ?_, d3, by rw [tc]; exact K.cl, by rw [tc]; exact K.c2, ?_, by rw [d2]; exact S.ok.crut, by rw [d2]; exact S.ok.chars, by rw [d2]; exact S.ok.pi, by rw [d2]; exact S.ok.com, by rw [d2]; exact S.ok.cds, by rw [d2]; exact S.ok.cd, by rw [d2]; exact S.ok.nsq, by rw [d2]; exact S.ok.fin⟩,
+  refine ⟨d, ?_, ⟨⟨by rw [d2], ?_, d3, by rw [tc]; exact K.cl, by rw [tc]; exact K.c2, ?_, by rw [d2]; exact S.ok.crut, by rw [d2]; exact S.ok.chars, by rw [d2]; exact S.ok.pi, by rw [d2]; exact S.ok.com, by rw [d2]; exact S.ok.cds, by rw [d2]; exact S.ok.cd, by rw [d2]; exact S.ok.nsq, by rw [d2]; exact S.ok.fin, ?_⟩,
     ⟨(E.pre.same.trans S.pre.same).trans (by rw [d2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩), ?_, sf, fE, fun y hy yc yk => (fr y (by omega) (by omega)).trans (E.pre.far y hy yc yk), fun y hy _ => by rw [kc]; exact List.mem_append_left _ hy, fun y hy yl => ?_⟩, [s.h.top], kc, ?_⟩, fun x hx => ?_⟩
   · rw [a1, run_append o _ _ b1, run_cons o _ _ d1]
   · rw [top]; omega
   · rw [kc]; intro hm; rcases List.mem_append.1 hm with h | h; exact K.cc h; exact hc (List.mem_singleton.1 h)
+  · have dd : d.doc = s.doc := by rw [d2]; exact db
+    rw [dd]
+    have A0 : AttsOk lw s.doc b.h := by have := S.ok.atts; rwa [db] at this
+    have ek : ∀ y, y ∈ (b.h.nd s.h.top).kids → (b.h.nd y).parent = some s.h.top := fun y hy => S.ok.good.par.down _ y (by rw [ty]; decide) hy
+    refine A0.keep (c := s.h.top) (by omega) (by rw [ty]; decide) (by rw [ty]; decide) (ty'.trans ty.symm) (fun y hy yc hp => ?_) (fun y hy yc => (lk_f (d6 y yc)).1) fun y y1 y2 _ => by omega
+    by_cases yk : y ∈ (b.h.nd s.h.top).kids
+    · rcases hp with hp | hp
+      · exact .inr ⟨d6 y yc, .inl hp⟩
+      · rw [ek y yk] at hp; cases hp
+    · exact .inl (d7 y yc yk)
   · rw [top]; omega
   · rw [kc] at hy; rcases List.mem_append.1 hy with h | h; exact h; have := List.mem_singleton.1 h; omega
   · have := Desc.el (h := d.h) (dc := IsD s.doc) (lo := s.h.top) (hi := d.h.top) s.h.top [] la _ .nil (Nat.le_refl _) (by omega) ty' dc' A' (by rw [db, ib] at d5; exact d5.frame (by omega) (Nat.le_refl _) fun _ _ _ => rfl) .nil
@@ -99,8 +109,8 @@ theorem Pre.re {s s' a b : B} {c lo : Nat} (q : Pre s s' c lo) (h1 : a.h = s.h) 
   obtain ⟨_, q1, q2, q3, q4, q5, q6⟩ := q
   rw [← h1, ← h2] at q1 q2 q3 q4 q5 q6
   exact ⟨m, q1, q2, q3, q4, q5, q6⟩
-theorem chunks_off {o : Opt} (hc : o.cdata = false) : ∀ (ds : List T) (r : List Ev) (s : B) (c lo : Nat) (k0 : List Nat) (p : Option T), Ok o s c → c < lo → lo ≤ s.h.top → Pend s c lo k0 p →
-    ∃ s1, run o (ds.map .text ++ r) s = run o r s1 ∧ Ok o s1 c ∧ Pre s s1 c lo ∧ Pend s1 c lo k0 (if ds = [] then p else joinT p ds.flatten)
+theorem chunks_off {lw : Nat} {o : Opt} (hc : o.cdata = false) : ∀ (ds : List T) (r : List Ev) (s : B) (c lo : Nat) (k0 : List Nat) (p : Option T), Ok lw o s c → c < lo → lo ≤ s.h.top → Pend s c lo k0 p →
+    ∃ s1, run o (ds.map .text ++ r) s = run o r s1 ∧ Ok lw o s1 c ∧ Pre s s1 c lo ∧ Pend s1 c lo k0 (if ds = [] then p else joinT p ds.flatten)
   | [], r, s, c, lo, k0, p, K, _, _, P => ⟨s, rfl, K, ⟨.refl s, Nat.le_refl _, rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ h _ => h, fun _ h _ => h⟩, P⟩
   | d :: ds, r, s, c, lo, k0, p, K, h1, h2, P => by
     obtain ⟨a, a1, a2, a3, a4⟩ := text_step K h1 h2 P d
@@ -111,11 +121,11 @@ theorem chunks_off {o : Opt} (hc : o.cdata = false) : ∀ (ds : List T) (r : Lis
     · subst h; simpa using b4
     · rw [if_neg h] at b4; unfold joinT at b4 ⊢; simpa using b4
 /-- The second and later texts of a CDATA section -/
-theorem chunks_on {o : Opt} (hc : o.cdata = true) (x c : Nat) (l : List Nat) : ∀ (ds : List T) (s : B), Ok o { s with cd := false } c → s.cd = true → s.cont = true → (s.h.nd c).kids = l ++ [x] → x ≠ c → (s.h.nd x).ty = 4 →
-    ∃ s1, run o (ds.map .text) s = Xb.ok s1 ∧ s1 = { s with h := s1.h } ∧ Ok o { s1 with cd := false } c ∧ Pre s s1 c x ∧ s1.h.top = s.h.top ∧ s1.h.nd x = { s.h.nd x with data := (s.h.nd x).data ++ ds.flatten } ∧ (s1.h.nd c).kids = l ++ [x]
+theorem chunks_on {lw : Nat} {o : Opt} (hc : o.cdata = true) (x c : Nat) (l : List Nat) : ∀ (ds : List T) (s : B), Ok lw o { s with cd := false } c → s.cd = true → s.cont = true → (s.h.nd c).kids = l ++ [x] → x ≠ c → (s.h.nd x).ty = 4 →
+    ∃ s1, run o (ds.map .text) s = Xb.ok s1 ∧ s1 = { s with h := s1.h } ∧ Ok lw o { s1 with cd := false } c ∧ Pre s s1 c x ∧ s1.h.top = s.h.top ∧ s1.h.nd x = { s.h.nd x with data := (s.h.nd x).data ++ ds.flatten } ∧ (s1.h.nd c).kids = l ++ [x]
   | [], s, K, _, _, h1, _, _ => ⟨s, rfl, rfl, K, ⟨.refl s, Nat.le_refl _, rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ h _ => h, fun _ h _ => h⟩, rfl, by simp, h1⟩
   | d :: ds, s, K, h1, h2, h3, h4, h5 => by
-    have S := sData_ok K x ((s.h.nd x).data ++ d) h4 x (Nat.le_refl _)
+    have S := sData_ok K x ((s.h.nd x).data ++ d) h4 (by show x ∈ (s.h.nd c).kids; rw [h3]; simp) (by show (s.h.nd x).ty ≠ 2; rw [h5]; decide) x (Nat.le_refl _)
     have xx : (s.h.sData x ((s.h.nd x).data ++ d)).nd x = { s.h.nd x with data := (s.h.nd x).data ++ d } := if_pos rfl
     have cc : (s.h.sData x ((s.h.nd x).data ++ d)).nd c = s.h.nd c := if_neg (Ne.symm h4)
     have e1 : on o (.text d) s = Xb.ok { s with h := s.h.sData x ((s.h.nd x).data ++ d) } := by
@@ -127,8 +137,8 @@ theorem chunks_on {o : Opt} (hc : o.cdata = true) (x c : Nat) (l : List Nat) : �
     have q := S.2
     refine ⟨b, by rw [List.map_cons, run_cons o _ _ e1, b1], by rw [b2], b3, Pre.trans (b := { s with h := s.h.sData x ((s.h.nd x).data ++ d) }) (q.re rfl rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) b4 (Nat.le_refl _), b5, ?_, b7⟩
     rw [b6, xx]; simp
-theorem cdata_step {o : Opt} (hc : o.cdata = true) {s : B} {c : Nat} (K : Ok o s c) (ds : List T) (hd : ds ≠ []) (r : List Ev) :
-    ∃ s1, run o (.cdOn :: (ds.map .text ++ .cdOff :: r)) s = run o r s1 ∧ Seg o s s1 c s.h.top (s.h.nd c).kids (.leaf 4 (cs "#cdata-section") ds.flatten .nil) ∧ (∀ x, (s1.h.nd c).kids.getLast? = some x → (s1.h.nd x).ty ≠ 3) := by
+theorem cdata_step {lw : Nat} {o : Opt} (hc : o.cdata = true) {s : B} {c : Nat} (K : Ok lw o s c) (ds : List T) (hd : ds ≠ []) (r : List Ev) :
+    ∃ s1, run o (.cdOn :: (ds.map .text ++ .cdOff :: r)) s = run o r s1 ∧ Seg lw o s s1 c s.h.top (s.h.nd c).kids (.leaf 4 (cs "#cdata-section") ds.flatten .nil) ∧ (∀ x, (s1.h.nd c).kids.getLast? = some x → (s1.h.nd x).ty ≠ 3) := by
   obtain ⟨d, ds, rfl⟩ := List.exists_cons_of_ne_nil hd
   have e0 : on o .cdOn s = Xb.ok { s with cd := true, cont := false } := by show (if s.cds = true then _ else _) = _; rw [if_pos (by rw [K.cds, hc])]
   let g := appendRaw c s.h.top (alloc { ty := 4, name := cs "#cdata-section", data := d, doc := some s.doc } s.h).2
@@ -148,13 +158,13 @@ theorem cdata_step {o : Opt} (hc : o.cdata = true) {s : B} {c : Nat} (K : Ok o s
   obtain ⟨x, hx, x1, x2, x3, x4, x5, x6, x7⟩ := D.one
   subst hx
   have lt := K.lt
-  obtain ⟨b, b1, b2, b3, b4, b5, b6, b7⟩ := chunks_on hc x c (s.h.nd c).kids ds { s with h := g, cd := true, cont := true } ⟨K1.cur, K1.lt, K1.good, K1.cl, K1.c2, K1.cc, K1.crut, K1.chars, K1.pi, K1.com, K1.cds, rfl, K1.nsq, K1.fin⟩ rfl rfl k1 (by omega) x3
+  obtain ⟨b, b1, b2, b3, b4, b5, b6, b7⟩ := chunks_on hc x c (s.h.nd c).kids ds { s with h := g, cd := true, cont := true } ⟨K1.cur, K1.lt, K1.good, K1.cl, K1.c2, K1.cc, K1.crut, K1.chars, K1.pi, K1.com, K1.cds, rfl, K1.nsq, K1.fin, K1.atts⟩ rfl rfl k1 (by omega) x3
   have e2 : on o .cdOff b = Xb.ok { b with cd := false, cont := false } := by
     show (if b.cds = true then _ else _) = _; rw [if_pos (by rw [b2]; show s.cds = true; rw [K.cds, hc])]
   have q := L.pre
   have b6 : b.h.nd x = { g.nd x with data := (g.nd x).data ++ ds.flatten } := b6
   have b5 : b.h.top = g.top := b5
-  refine ⟨{ b with cd := false, cont := false }, ?_, ⟨⟨b3.cur, b3.lt, b3.good, b3.cl, b3.c2, b3.cc, b3.crut, b3.chars, b3.pi, b3.com, b3.cds, rfl, b3.nsq, b3.fin⟩, ?_, [x], b7, ?_⟩, fun y hy => ?_⟩
+  refine ⟨{ b with cd := false, cont := false }, ?_, ⟨⟨b3.cur, b3.lt, b3.good, b3.cl, b3.c2, b3.cc, b3.crut, b3.chars, b3.pi, b3.com, b3.cds, rfl, b3.nsq, b3.fin, b3.atts⟩, ?_, [x], b7, ?_⟩, fun y hy => ?_⟩
   · rw [run_cons o _ _ e0, List.map_cons, List.cons_append, run_cons o _ _ e1, run_append o _ _ b1, run_cons o _ _ e2]
   · have t := Pre.trans (a := s) (b := { s with h := g, cd := true, cont := true }) (q.re rfl rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) b4 x1
     exact t.re rfl rfl ⟨t.same.doc, t.same.info, t.same.ents⟩
@@ -168,19 +178,19 @@ theorem cdata_step {o : Opt} (hc : o.cdata = true) {s : B} {c : Nat} (K : Ok o s
     show (b.h.nd x).ty ≠ 3; rw [b6]; show (g.nd x).ty ≠ 3; rw [x3]; decide
 
 /-! ### All of it -/
-theorem content_ok {o : Opt} (hf : o.flt = none) : ∀ (t : Ct) (s : B) (c lo : Nat) (k0 : List Nat) (p : Option T), CtOk o t → Ok o s c → c < lo → lo ≤ s.h.top → Pend s c lo k0 p →
-    ∃ s', run o (events t) s = Xb.ok s' ∧ Seg o s s' c lo k0 (treeOf o s.info p t) := by
+theorem content_ok {lw : Nat} {o : Opt} (hf : o.flt = none) : ∀ (t : Ct) (s : B) (c lo : Nat) (k0 : List Nat) (p : Option T), CtOk o t → Ok lw o s c → c < lo → lo ≤ s.h.top → Pend s c lo k0 p →
+    ∃ s', run o (events t) s = Xb.ok s' ∧ Seg lw o s s' c lo k0 (treeOf o s.info p t) := by
   intro t
   -- one node with its tree u, then the rest
-  have next : ∀ (r : Ct), (∀ (s : B) (c lo : Nat) (k0 : List Nat) (p : Option T), CtOk o r → Ok o s c → c < lo → lo ≤ s.h.top → Pend s c lo k0 p → ∃ s', run o (events r) s = Xb.ok s' ∧ Seg o s s' c lo k0 (treeOf o s.info p r)) →
-      ∀ (s s1 : B) (c lo : Nat) (k0 : List Nat) (p : Option T) (u : Tr), CtOk o r → c < lo → lo ≤ s.h.top → Pend s c lo k0 p → Seg o s s1 c s.h.top (s.h.nd c).kids u → (∀ x, (s1.h.nd c).kids.getLast? = some x → (s1.h.nd x).ty ≠ 3) →
-        ∃ s', run o (events r) s1 = Xb.ok s' ∧ Seg o s s' c lo k0 (Tr.app (pendTr p) (u.app (treeOf o s.info none r))) := by
+  have next : ∀ (r : Ct), (∀ (s : B) (c lo : Nat) (k0 : List Nat) (p : Option T), CtOk o r → Ok lw o s c → c < lo → lo ≤ s.h.top → Pend s c lo k0 p → ∃ s', run o (events r) s = Xb.ok s' ∧ Seg lw o s s' c lo k0 (treeOf o s.info p r)) →
+      ∀ (s s1 : B) (c lo : Nat) (k0 : List Nat) (p : Option T) (u : Tr), CtOk o r → c < lo → lo ≤ s.h.top → Pend s c lo k0 p → Seg lw o s s1 c s.h.top (s.h.nd c).kids u → (∀ x, (s1.h.nd c).kids.getLast? = some x → (s1.h.nd x).ty ≠ 3) →
+        ∃ s', run o (events r) s1 = Xb.ok s' ∧ Seg lw o s s' c lo k0 (Tr.app (pendTr p) (u.app (treeOf o s.info none r))) := by
     intro r ih s s1 c lo k0 p u h1 h2 h3 P A nl
     have := A.pre.top
     obtain ⟨s', e, R⟩ := ih s1 c s1.h.top _ none h1 A.ok (by omega) (Nat.le_refl _) (A.pend nl)
     rw [A.pre.same.info] at R
     exact ⟨s', e, Seg.cons h3 h2 P A R⟩
-  have lastLeaf : ∀ {s : B} {c : Nat} {n d : T} (ty : Nat), ty ≠ 3 → ∀ {s1 : B}, Seg o s s1 c s.h.top (s.h.nd c).kids (.leaf ty n d .nil) → ∀ x, (s1.h.nd c).kids.getLast? = some x → (s1.h.nd x).ty ≠ 3 := by
+  have lastLeaf : ∀ {s : B} {c : Nat} {n d : T} (ty : Nat), ty ≠ 3 → ∀ {s1 : B}, Seg lw o s s1 c s.h.top (s.h.nd c).kids (.leaf ty n d .nil) → ∀ x, (s1.h.nd c).kids.getLast? = some x → (s1.h.nd x).ty ≠ 3 := by
     intro s c n d ty h s1 A x hx
     obtain ⟨l, l1, D⟩ := A.kids
     obtain ⟨y, hy, _, _, y3, _⟩ := D.one
@@ -200,7 +210,7 @@ theorem content_ok {o : Opt} (hf : o.flt = none) : ∀ (t : Ct) (s : B) (c lo : 
       · subst hd
         have e0 : on o .cdOn s = Xb.ok { s with cd := true, cont := false } := by show (if s.cds = true then _ else _) = _; rw [if_pos (by rw [K.cds, hc])]
         have e1 : on o .cdOff { s with cd := true, cont := false } = Xb.ok { s with cd := false, cont := false } := by show (if s.cds = true then _ else _) = _; rw [if_pos (by rw [K.cds, hc])]
-        obtain ⟨b, b1, b2⟩ := ih { s with cd := false, cont := false } c lo k0 p h ⟨K.cur, K.lt, K.good, K.cl, K.c2, K.cc, K.crut, K.chars, K.pi, K.com, K.cds, rfl, K.nsq, K.fin⟩ h1 h2 P
+        obtain ⟨b, b1, b2⟩ := ih { s with cd := false, cont := false } c lo k0 p h ⟨K.cur, K.lt, K.good, K.cl, K.c2, K.cc, K.crut, K.chars, K.pi, K.com, K.cds, rfl, K.nsq, K.fin, K.atts⟩ h1 h2 P
         refine ⟨b, by show run o (_ :: _ :: _) _ = _; rw [run_cons o _ _ e0, run_cons o _ _ e1, b1], ?_⟩
         unfold treeOf; rw [if_pos rfl]
         exact Seg.before (s1 := { s with cd := false, cont := false }) (t := treeOf o s.info p r) ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, Nat.le_refl _, rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ h _ => h, fun _ h _ => h⟩ b2
@@ -250,8 +260,8 @@ theorem content_ok {o : Opt} (hf : o.flt = none) : ∀ (t : Ct) (s : B) (c lo : 
     exact ⟨b, by show run o (.pi t d :: _) _ = _; rw [run_cons o _ _ e1, b1], R⟩
   | el n ds as k r ik ih =>
     intro s c lo k0 p h K h1 h2 P
-    obtain ⟨g1, g2, g3, g4, g5, g6, g7⟩ := h
-    obtain ⟨a, a1, A, nl⟩ := elem_step hf K n ds as k (events r) g1 g2 g3 g4 g5 fun s c lo k0 p => ik s c lo k0 p g6
+    obtain ⟨g1, g2, g3, g8, g9, g4, g5, g6, g7⟩ := h
+    obtain ⟨a, a1, A, nl⟩ := elem_step hf K n ds as k (events r) g1 g2 g3 g8 g9 g4 g5 fun s c lo k0 p => ik s c lo k0 p g6
     obtain ⟨b, b1, R⟩ := next r ih s a c lo k0 p _ g7 h1 h2 P A nl
     exact ⟨b, by show run o (_ ++ _) _ = _; rw [a1, b1], R⟩
 end PyLean.TextLibs.Dom.Xb

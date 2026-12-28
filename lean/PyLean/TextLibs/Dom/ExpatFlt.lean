@@ -23,7 +23,8 @@ inductive Says (w : String) : Act → Verdict → Prop
   | reject : Says w (.ret 2) .drop
   | skip : Says w (.ret 3) .skip
   | interrupt : Says w (.ret 4) (.stop escape)
-  | other (v : Int) : v < 1 ∨ 4 < v → Says w (.ret v) (.stop ⟨"ValueError", [.s (cs (w ++ "() returned illegal value: " ++ toString v))]⟩)
+  | long (v : Int) : v < 1 ∨ 4 < v → Long v → Says w (.ret v) (.stop ⟨"ValueError", [.s (cs limitMsg)]⟩)
+  | other (v : Int) : v < 1 ∨ 4 < v → ¬Long v → Says w (.ret v) (.stop ⟨"ValueError", [.s (cs (w ++ "() returned illegal value: " ++ toString v))]⟩)
   | raises (e : E) : Says w (.exc e) (.stop e)
 /-- The verdict on n: a node that is not to be shown is kept, and the method is not asked. -/
 def Judged (f : Flt) (w : String) (m : H → Nat → Act) (h : H) (n : Nat) (v : Verdict) : Prop := if Shown f (h.nd n).ty then Says w (m h n) v else v = .keep
@@ -42,6 +43,8 @@ theorem mask_iff (f : Flt) (ty : Nat) : f.show_ &&& mask ty ≠ 0 ↔ Shown f ty
     by_cases hj : i = j
     · subst hj; simp [h]
     · simp [hj]
+theorem illegal_long {w : String} {v : Int} (h : Long v) : illegal w v = ⟨"ValueError", [.s (cs limitMsg)]⟩ := if_pos h
+theorem illegal_short {w : String} {v : Int} (h : ¬Long v) : illegal w v = ⟨"ValueError", [.s (cs (w ++ "() returned illegal value: " ++ toString v))]⟩ := if_neg h
 theorem says_total (w : String) : ∀ a, ∃ v, Says w a v
   | .exc e => ⟨_, .raises e⟩
   | .ret v => by
@@ -49,7 +52,9 @@ theorem says_total (w : String) : ∀ a, ∃ v, Says w a v
     by_cases h2 : v = 2; · subst h2; exact ⟨_, .reject⟩
     by_cases h3 : v = 3; · subst h3; exact ⟨_, .skip⟩
     by_cases h4 : v = 4; · subst h4; exact ⟨_, .interrupt⟩
-    exact ⟨_, .other v (by omega)⟩
+    by_cases h5 : Long v
+    · exact ⟨_, .long v (by omega) h5⟩
+    · exact ⟨_, .other v (by omega) h5⟩
 /-- `startContainer` of the controller gives 1, 2 or 3 for the three verdicts, or raises. -/
 def Verdict.code : Verdict → Except E Int | .keep => .ok 1 | .drop => .ok 2 | .skip => .ok 3 | .stop e => .error e
 def StartLaw (p : Flt → Nat → H → Except E Int) : Prop := ∀ (f : Flt) (n : Nat) (h : H), ∃ v, Judged f "startContainer" f.start h n v ∧ p f n h = v.code
@@ -62,9 +67,12 @@ theorem startLaw_proven : StartLaw ctlStart := by
     obtain ⟨v, hv⟩ := says_total "startContainer" a
     refine ⟨v, hv, ?_⟩
     cases hv with
-    | other v h1 =>
+    | long v h1 h2 =>
       dsimp only
-      rw [if_neg (by omega), if_pos (by omega)]; rfl
+      rw [if_neg (by omega), if_pos (by omega), illegal_long h2]; try rfl
+    | other v h1 h2 =>
+      dsimp only
+      rw [if_neg (by omega), if_pos (by omega), illegal_short h2]; try rfl
     | _ => first | rfl | simp [Verdict.code]
   · simp only [if_neg hs, if_neg fun h1 => hs ((mask_iff f _).1 h1)]
     exact ⟨.keep, by trivial, by first | rfl | trivial⟩
@@ -120,9 +128,12 @@ theorem acceptLaw_proven : AcceptLaw ctlAccept := by
     obtain ⟨v, hv⟩ := says_total "acceptNode" a
     refine ⟨v, hv, ?_⟩
     cases hv with
-    | other v h1 =>
+    | long v h1 h2 =>
       dsimp only
-      rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]; rfl
+      rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), illegal_long h2]; try rfl
+    | other v h1 h2 =>
+      dsimp only
+      rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), illegal_short h2]; try rfl
     | skip =>
       dsimp only
       rw [if_neg (by decide), if_pos rfl]
@@ -146,9 +157,12 @@ theorem accept_leaf (f : Flt) (n : Nat) (h : H) (hk : (h.nd n).kids = []) : ∃ 
     obtain ⟨v, hv⟩ := says_total "acceptNode" a
     refine ⟨v, hv, ?_⟩
     cases hv with
-    | other v h1 =>
+    | long v h1 h2 =>
       dsimp only
-      rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]; rfl
+      rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), illegal_long h2]; try rfl
+    | other v h1 h2 =>
+      dsimp only
+      rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), illegal_short h2]; try rfl
     | skip => dsimp only; rw [if_neg (by decide), if_pos rfl, hk]
     | _ => first | rfl | simp
   · simp only [if_neg hs, if_neg fun h1 => hs ((mask_iff f _).1 h1)]
@@ -281,9 +295,12 @@ theorem accept_any (f : Flt) (n : Nat) (h : H) (hp : (h.nd n).parent = none) : �
       obtain ⟨v, hv⟩ := says_total "acceptNode" a
       refine ⟨v, hv, ?_⟩
       cases hv with
-      | other v h1 =>
+      | long v h1 h2 =>
         dsimp only
-        rw [if_neg (by omega), if_neg (by omega), if_pos (by omega)]; rfl
+        rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), illegal_long h2]; try rfl
+      | other v h1 h2 =>
+        dsimp only
+        rw [if_neg (by omega), if_neg (by omega), if_pos (by omega), illegal_short h2]; try rfl
       | skip =>
         dsimp only; rw [if_neg (by decide), if_pos rfl, hp, if_neg hk]
         cases q : (h.nd n).kids with

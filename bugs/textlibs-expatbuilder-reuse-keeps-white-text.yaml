@@ -1,0 +1,43 @@
+id: textlibs-expatbuilder-reuse-keeps-white-text
+title: "xml.dom.expatbuilder: a builder used twice ignores whitespace_in_element_content=False after a document without a DTD"
+priority: P4
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py]
+functions: ["ExpatBuilder.reset", "ExpatBuilder.first_element_handler"]
+summary: |
+  When a document declares no element type, ExpatBuilder sets self._finish_end_element = id, to save time. reset(), which parseString calls at its end, does not take this back. So the next document that the same builder parses keeps the white text in elements with element content, although the option is off.
+likelihood: |
+  Low: xmlbuilder.DOMBuilder makes a new builder for each parse; only code that uses the undocumented expatbuilder and keeps a builder is hit.
+maybe_intended: |
+  Unlikely that it is intended, but the module is not documented. parseString resets the builder so that it can be used again.
+reproducer: |
+  from xml.dom import expatbuilder, xmlbuilder
+  o = xmlbuilder.Options()
+  o.whitespace_in_element_content = False
+  src = '<!DOCTYPE r [<!ELEMENT r EMPTY>]><r> </r>'
+  new = expatbuilder.makeBuilder(o).parseString(src).documentElement.toxml()
+  b = expatbuilder.makeBuilder(o)
+  b.parseString('<r/>')
+  got = [new, b.parseString(src).documentElement.toxml()]
+  print(got)
+  if got == ['<r/>', '<r> </r>']:
+      print('REPRODUCED textlibs-expatbuilder-reuse-keeps-white-text')
+expected: |
+  <r/> twice
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): ['<r/>', '<r> </r>']. REPRODUCED (twice each).
+promised_by: |
+  Lib/xml/dom/expatbuilder.py:168, reset: 'Free all data structures used during DOM construction.'
+cause: |
+  Lib/xml/dom/expatbuilder.py:263-264 and 344-346 set the attribute on the builder; reset (:167-173) does not delete it.
+possible_fix: |
+  In reset(): self.__dict__.pop('_finish_end_element', None).
+duplicates:
+  issues: []
+  related: []
+  queries: ["expatbuilder reuse builder whitespace_in_element_content", "ExpatBuilder parseString twice _finish_end_element", "expatbuilder _finish_end_element id reset", "xmlbuilder DOMBuilder whitespace in element content second document", "expatbuilder reuse builder", "expatbuilder reset", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Dom.Xb.ReusedHere
+  theorem: PyLean.TextLibs.Dom.Xb.reusedHere_refuted

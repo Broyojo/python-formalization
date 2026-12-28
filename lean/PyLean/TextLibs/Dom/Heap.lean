@@ -58,6 +58,8 @@ structure Nd where
   ver : Option T := none
   alone : Option Bool := none
   noName : Bool := false
+  /-- The value of an Attr, or the data of the Text below it, is None (`data` is empty then); only expatbuilder makes such a node -/
+  nul : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
 /-- The heap: the nodes, and the number that the next new node gets -/

@@ -167,12 +167,12 @@ theorem remove_good {h : H} (G : Good h) {c e : Nat} (hc : (h.nd c).ty = 1) (he 
     rw [(T.rest.2 c).1, pq c (fun hh => cc (hh ▸ he)), v.1, v.2]; rfl
 
 /-! ### An attribute is added -/
-structure Added (h g : H) (d e : Nat) (q : T) (ns loc pre : Option T) (v : T) : Prop where
+structure Added (h g : H) (d e : Nat) (q : T) (ns loc pre : Option T) (v : Option T) : Prop where
   top : g.top = h.top + 2
   far : ∀ x, x ≠ e → x ≠ h.top → x ≠ h.top + 1 → norm (g.nd x) = norm (h.nd x)
   el : norm (g.nd e) = norm { h.nd e with attrs := some (attrsOf h e ++ [(q, h.top)]), attrsNS := some (attrsNSOf h e ++ [((ns, some (loc.getD (afterColon q))), h.top)]) }
-  at_ : norm (g.nd h.top) = norm { ty := 2, name := q, ns := ns, pre := pre, loc := loc.map some, data := v, kids := [h.top + 1], owner := some e, doc := some d }
-  tx : norm (g.nd (h.top + 1)) = norm { ty := 3, name := cs "#text", data := v }
+  at_ : norm (g.nd h.top) = norm { ty := 2, name := q, ns := ns, pre := pre, loc := loc.map some, data := v.getD [], nul := v.isNone, kids := [h.top + 1], owner := some e, doc := some d }
+  tx : norm (g.nd (h.top + 1)) = norm { ty := 3, name := cs "#text", data := v.getD [], nul := v.isNone }
 def Emp (h : H) (e : Nat) : Prop := (h.nd e).attrs = none → (h.nd e).attrsNS = none ∨ (h.nd e).attrsNS = some []
 theorem ensure_same (e : Nat) (m : H) (x : Nat) : ((ensure e m).nd x).ty = (m.nd x).ty ∧ ((ensure e m).nd x).doc = (m.nd x).doc := by
   rw [ensure_nd]; split
@@ -211,7 +211,7 @@ theorem putAttr_ensure (e a : Nat) (m : H) : putAttr e a m = putAttr e a (ensure
   unfold putAttr
   rw [this]
 theorem addAttr_ok {h : H} {d e : Nat} (he : e < h.top) (hd : (h.nd e).doc = some d) (q : T) (ns loc pre : Option T) (v : T) (N : Emp h e) (n1 : dget q (attrsOf h e) = none)
-    (n2 : dget (ns, some (loc.getD (afterColon q))) (attrsNSOf h e) = none) : ∃ g, addAttr d e q ns loc pre v h = (.ok (), g) ∧ Added h g d e q ns loc pre v := by
+    (n2 : dget (ns, some (loc.getD (afterColon q))) (attrsNSOf h e) = none) : ∃ g, addAttr d e q ns loc pre v h = (.ok (), g) ∧ Added h g d e q ns loc pre (some v) := by
   let m := made h e q ns loc pre v
   have c1 : e ≠ h.top := by omega
   have c2 : e ≠ h.top + 1 := by omega
@@ -265,10 +265,28 @@ theorem addAttr_ok {h : H} {d e : Nat} (he : e < h.top) (hd : (h.nd e).doc = som
   · rw [p3.norm, a0, t0, k0, d1, d2, dput_none _ _ _ n1, dput_none _ _ _ n2]
     have h1 := congrArg (fun u : Nd => norm { u with attrs := some (attrsOf h e ++ [(q, h.top)]), attrsNS := some (attrsNSOf h e ++ [((ns, some (loc.getD (afterColon q))), h.top)]) }) ec
     exact h1
-  · rw [p2.norm, a0, t0]
-  · rw [(p1 _ (Ne.symm c2) (by omega)).norm, en _ (Ne.symm c2), t1]
+  · rw [p2.norm, a0, t0]; rfl
+  · rw [(p1 _ (Ne.symm c2) (by omega)).norm, en _ (Ne.symm c2), t1]; rfl
+theorem addAttrU_ok {h : H} {d e : Nat} (he : e < h.top) (hd : (h.nd e).doc = some d) (q : T) (ns loc pre : Option T) (v : Option T) (N : Emp h e) (n1 : dget q (attrsOf h e) = none)
+    (n2 : dget (ns, some (loc.getD (afterColon q))) (attrsNSOf h e) = none) : ∃ g, addAttrU d e q ns loc pre v h = (.ok (), g) ∧ Added h g d e q ns loc pre v := by
+  cases v with
+  | some v => exact addAttr_ok he hd q ns loc pre v N n1 n2
+  | none =>
+    obtain ⟨g, e1, A⟩ := addAttr_ok he hd q ns loc pre [] N n1 n2
+    have c1 : e ≠ h.top := by omega
+    have c2 : e ≠ h.top + 1 := by omega
+    have o : ∀ x, x ≠ h.top → x ≠ h.top + 1 → (noteNone h.top g).nd x = g.nd x := fun x h1 h2 => by unfold noteNone; rw [upd_nd, if_neg h2, upd_nd, if_neg h1]
+    refine ⟨noteNone h.top g, by unfold addAttrU; dsimp only; rw [e1, bnd_ok], A.top, fun x x1 x2 x3 => by rw [o x x2 x3]; exact A.far x x1 x2 x3, by rw [o e c1 c2]; exact A.el, ?_, ?_⟩
+    · have : (noteNone h.top g).nd h.top = { g.nd h.top with nul := true } := by unfold noteNone; rw [upd_nd, if_neg (by omega), upd_nd, if_pos rfl]
+      rw [this]
+      have h1 := congrArg (fun u : Nd => { u with nul := true }) A.at_
+      exact h1
+    · have : (noteNone h.top g).nd (h.top + 1) = { g.nd (h.top + 1) with nul := true } := by unfold noteNone; rw [upd_nd, if_pos rfl, upd_nd, if_neg (by omega)]
+      rw [this]
+      have h1 := congrArg (fun u : Nd => { u with nul := true }) A.tx
+      exact h1
 theorem addAttrN_ok {h : H} {d e : Nat} (he : e < h.top) (q : T) (ns : Option T) (l : T) (pre : Option T) (v : T) (n1 : dget q (attrsOf h e) = none)
-    (n2 : dget (ns, some l) (attrsNSOf h e) = none) : ∃ g, addAttrN d e q ns (some l) pre v h = (.ok (), g) ∧ Added h g d e q ns (some l) pre v := by
+    (n2 : dget (ns, some l) (attrsNSOf h e) = none) : ∃ g, addAttrN d e q ns (some l) pre v h = (.ok (), g) ∧ Added h g d e q ns (some l) pre (some v) := by
   have c1 : e ≠ h.top := by omega
   have c2 : e ≠ h.top + 1 := by omega
   have c3 : h.top + 1 ≠ h.top := by omega
@@ -279,4 +297,43 @@ theorem addAttrN_ok {h : H} {d e : Nat} (he : e < h.top) (q : T) (ns : Option T)
     simp [upd_nd, c1, c2, attrsOf, attrsNSOf, dput_none _ _ _ n1, dput_none _ _ _ n2]
   · simp [upd_nd, Ne.symm c1, c4]
   · simp [upd_nd, Ne.symm c2, c3]
+
+/-! ### The Attrs that the builder makes -/
+/-- The Attr x: its ownerDocument is d; below it is one new Text with the same data, which has no parent (`Attr.__init__` puts it into the list by hand); the value of the Attr and the data of the Text are None just for a namespace declaration that is empty. -/
+structure AttOk (d : Nat) (h : H) (x : Nat) : Prop where
+  doc : (h.nd x).doc = some d
+  text : ∃ t, (h.nd x).kids = [t] ∧ x < t ∧ t < h.top ∧ (h.nd t).ty = 3 ∧ (h.nd t).name = cs "#text" ∧ (h.nd t).data = (h.nd x).data ∧ (h.nd t).nul = (h.nd x).nul ∧ (h.nd t).parent = none
+  nul : (h.nd x).nul = true ↔ (h.nd x).ns = some xmlnsURI ∧ (h.nd x).data = []
+/-- Each Attr with a number from lw on is such a one. -/
+def AttsOk (lw d : Nat) (h : H) : Prop := ∀ x, lw ≤ x → x < h.top → (h.nd x).ty = 2 → AttOk d h x
+theorem lk_nul {u v : Nd} (e : lk u = lk v) : u.nul = v.nul := by have h := congrArg Nd.nul e; exact h
+/-- They stay so when only the children of c and nodes that are no Attr and stand below something change. -/
+theorem AttsOk.keep {lw d c : Nat} {h g : H} (A : AttsOk lw d h) (tp : h.top ≤ g.top) (c2 : (h.nd c).ty ≠ 2) (c3 : (h.nd c).ty ≠ 3) (tc : (g.nd c).ty = (h.nd c).ty)
+    (l1 : ∀ y < h.top, y ≠ c → (h.nd y).ty = 2 ∨ (h.nd y).parent = none → norm (g.nd y) = norm (h.nd y) ∨ (lk (g.nd y) = lk (h.nd y) ∧ ((h.nd y).ty = 2 ∨ (g.nd y).parent = none)))
+    (l2 : ∀ y < h.top, y ≠ c → (g.nd y).ty = (h.nd y).ty)
+    (new : ∀ x, h.top ≤ x → x < g.top → (g.nd x).ty = 2 → AttOk d g x) : AttsOk lw d g := by
+  intro x x0 x1 x2
+  by_cases hx : x < h.top
+  · have xc : x ≠ c := by rintro rfl; rw [tc] at x2; exact c2 x2
+    rw [l2 x hx xc] at x2
+    obtain ⟨a1, ⟨t, t1, t2, t3, t4, t5, t6, t7, t8⟩, a3⟩ := A x x0 hx x2
+    have tcn : t ≠ c := by rintro rfl; exact c3 t4
+    have e1 : lk (g.nd x) = lk (h.nd x) := (l1 x hx xc (.inl x2)).elim lk_norm (·.1)
+    have e2 : lk (g.nd t) = lk (h.nd t) ∧ (g.nd t).parent = none := (l1 t t3 tcn (.inr t8)).elim (fun e => ⟨lk_norm e, (norm_f e).1.trans t8⟩) (fun e => ⟨e.1, e.2.elim (fun h2 => by rw [t4] at h2; cases h2) id⟩)
+    have f := lk_f e1; have k := lk_f e2.1
+    refine ⟨f.2.2.2.2.2.2.1.trans a1, ⟨t, f.2.2.2.2.2.2.2.1.trans t1, t2, by omega, k.1.trans t4, k.2.1.trans t5, k.2.2.1.trans (t6.trans f.2.2.1.symm), (lk_nul e2.1).trans (t7.trans (lk_nul e1).symm), e2.2⟩, ?_⟩
+    rw [lk_nul e1, f.2.2.2.1, f.2.2.1]; exact a3
+  · exact new x (by omega) x1 x2
+/-- One more attribute, with a value that is None just for an empty namespace declaration -/
+theorem AttsOk.added {lw d e : Nat} {h g : H} {q : T} {ns loc pre v : Option T} (A : AttsOk lw d h) (M : Added h g d e q ns loc pre v) (te : (h.nd e).ty = 1) (hv : v = none ↔ ns = some xmlnsURI ∧ v.getD [] = []) : AttsOk lw d g := by
+  have tp := M.top
+  have f := lk_f (lk_norm M.at_); have k := lk_f (lk_norm M.tx)
+  refine A.keep (c := e) (by omega) (by rw [te]; decide) (by rw [te]; decide) (lk_f (lk_norm M.el)).1 (fun y hy yc _ => .inl (M.far y yc (by omega) (by omega))) (fun y hy yc => (lk_f (lk_norm (M.far y yc (by omega) (by omega)))).1) fun x h1 h2 h3 => ?_
+  have : x = h.top ∨ x = h.top + 1 := by omega
+  rcases this with rfl | rfl
+  · refine ⟨f.2.2.2.2.2.2.1, ⟨h.top + 1, f.2.2.2.2.2.2.2.1, by omega, by omega, k.1, k.2.1, k.2.2.1.trans f.2.2.1.symm, (lk_nul (lk_norm M.tx)).trans (lk_nul (lk_norm M.at_)).symm, (norm_f M.tx).1⟩, ?_⟩
+    rw [lk_nul (lk_norm M.at_), f.2.2.2.1, f.2.2.1]
+    show v.isNone = true ↔ _
+    rw [Option.isNone_iff_eq_none]; exact hv
+  · rw [k.1] at h3; cases h3
 end PyLean.TextLibs.Dom.Xb

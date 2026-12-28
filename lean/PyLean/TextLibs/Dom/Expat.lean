@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Dom.Node
+import PyLean.TextLibs.Digits
 
 /-!
 Lib/xml/dom/expatbuilder.py: the callbacks of `ExpatBuilder` and `ExpatBuilderNS`, which build a document in the heap of nodes from what expat reports.
@@ -42,7 +43,7 @@ structure Decl where
   value : Option T := none
   deriving DecidableEq, Repr
 
-/-- The builder. `crut`: the Rejecters (false) and Skippers (true) in place with their `_level`, the last one first; `first`: StartElementHandler below them is still first_element_handler; `finE`: `_finish_end_element` is `id`. The other flags: the handler is set. -/
+/-- The builder. `crut`: the Rejecters (false) and Skippers (true) in place with their `_level`, the last one first; `first`: StartElementHandler below them is still first_element_handler; `finE`: `_finish_end_element` is `id`. `live`: `_parser` is a parser and not None. `ents`, `nots`: the entities and notations of the DocumentType of the document. The other flags: the handler is set. -/
 structure B where
   h : H
   doc : Nat
@@ -50,7 +51,7 @@ structure B where
   info : List (T × Info) := []
   cd : Bool := false
   cont : Bool := false
-  nsq : List (Option T × T) := []
+  nsq : List (Option T × Option T) := []
   ents : List Decl := []
   nots : List Decl := []
   first : Bool := true
@@ -63,6 +64,7 @@ structure B where
   ent : Bool := true
   nota : Bool := true
   endDt : Bool := false
+  live : Bool := false
 
 inductive Ev
   | xmlDecl (ver enc : Option T) (alone : Int)
@@ -72,7 +74,7 @@ inductive Ev
   | notation (name : T) (sys pub : Option T)
   | elDecl (name : T) (ctype : Nat)
   | attDecl (elem name type : T) (dflt : Option T) (req : Bool)
-  | nsDecl (pre : Option T) (uri : T)
+  | nsDecl (pre uri : Option T)
   | start (name : T) (attrs : List (T × T))
   | stop (name : T)
   | text (d : T)
@@ -80,6 +82,8 @@ inductive Ev
   | cdOff
   | com (d : T)
   | pi (target data : T)
+  /-- expat ends the parse with an error -/
+  | bad (e : E)
 
 abbrev S := Except E Unit × B
 def ok (s : B) : S := (.ok (), s)
@@ -93,7 +97,8 @@ def escape : E := ⟨"ParseEscape", []⟩
 /-! ### The filter (:454-512) -/
 /-- `_nodetype_mask[node.nodeType]`: SHOW_ELEMENT is 1, and so on. -/
 def mask (ty : Nat) : Nat := 2 ^ (ty - 1)
-def illegal (which : String) (v : Int) : E := err "ValueError" (which ++ "() returned illegal value: " ++ toString v)
+/-- `ValueError("...() returned illegal value: " + repr(val))`; for a long int it is `repr` that raises. -/
+def illegal (which : String) (v : Int) : E := if Long v then ⟨"ValueError", [.s (cs limitMsg)]⟩ else err "ValueError" (which ++ "() returned illegal value: " ++ toString v)
 /-- `FilterVisibilityController.startContainer` (:464-475) -/
 def ctlStart (f : Flt) (n : Nat) (h : H) : Except E Int :=
   if f.show_ &&& mask (h.nd n).ty ≠ 0 then match f.start h n with
@@ -177,17 +182,23 @@ def nsName (name : T) : Except E (T × T × Option T × T) := match splitSp name
 def addAttr (d e : Nat) (q : T) (ns loc pre : Option T) (v : T) (h : H) : R Unit :=
   let (a, h) := newAttr q ns loc pre h
   bnd (setValue a v h) fun _ h => (.ok (), putAttr e a (h.upd a fun x => { x with doc := some d }))
+/-- `a.value = None` for the Attr a, whose Text has the next number -/
+def noteNone (a : Nat) (h : H) : H := (h.upd a fun x => { x with nul := true }).upd (a + 1) fun x => { x with nul := true }
+/-- The same for the URI of a namespace declaration, which is None for `xmlns=""`. That the value is None is noted last; nothing in between looks at it. -/
+def addAttrU (d e : Nat) (q : T) (ns loc pre : Option T) (v : Option T) (h : H) : R Unit := match v with
+  | some v => addAttr d e q ns loc pre v h
+  | none => bnd (addAttr d e q ns loc pre [] h) fun _ g => (.ok (), noteNone h.top g)
 /-- `for i in range(0, len(attributes), 2)` of ExpatBuilder.start_element_handler (:355-363) -/
 def attrs0 (d e : Nat) : List (T × T) → H → R Unit
   | [], h => (.ok (), h)
   | (n, v) :: r, h => bnd (addAttr d e n none none none v h) fun _ h => attrs0 d e r h
 /-- The namespace declarations as attributes (:749-761) -/
-def attrsD (d e : Nat) : List (Option T × T) → H → R Unit
+def attrsD (d e : Nat) : List (Option T × Option T) → H → R Unit
   | [], h => (.ok (), h)
   | (p, u) :: r, h =>
     bnd (match p with
-      | some (c :: p) => addAttr d e (cs "xmlns:" ++ c :: p) (some xmlnsURI) (some (c :: p)) (some (cs "xmlns")) u h
-      | _ => addAttr d e (cs "xmlns") (some xmlnsURI) (some (cs "xmlns")) none u h) fun _ h => attrsD d e r h
+      | some (c :: p) => addAttrU d e (cs "xmlns:" ++ c :: p) (some xmlnsURI) (some (c :: p)) (some (cs "xmlns")) u h
+      | _ => addAttrU d e (cs "xmlns") (some xmlnsURI) (some (cs "xmlns")) none u h) fun _ h => attrsD d e r h
 /-- `a.ownerDocument = ..; a.value = value; a.ownerElement = node`, after the two dicts have it (:767-780) -/
 def addAttrN (d e : Nat) (q : T) (ns loc pre : Option T) (v : T) (h : H) : R Unit :=
   let (a, h) := newAttr q ns loc pre h
@@ -381,18 +392,83 @@ def on (o : Opt) (ev : Ev) (s : B) : S := match ev with
   | .cdOff => if s.cds = true then ok { s with cd := false, cont := false } else ok s
   | .com d => if s.com = true then onCom o d s else ok s
   | .pi t d => if s.pi = true then onPi o t d s else ok s
+  | .bad e => fail e s
 /-- `parser.Parse(...)`: the calls one after another, up to one that raises -/
 def run (o : Opt) : List Ev → B → S
   | [], s => ok s
   | e :: r, s => andThen (on o e s) (run o r)
-/-- `reset()` and `getParser()` (:156-196), for a document that is new in h -/
-def init (o : Opt) (h : H) : B :=
-  let (d, h) := newDocument h
-  { h := h, doc := d, cur := some d, com := o.comments, cds := o.cdata, ent := o.entities }
-/-- `parseString` (:217-228), after which the document is the result: all calls, and then the internal subset (`_setup_subset`, :230-236), whose text is `sub`. A ParseEscape stops both, and the document is as it is then. -/
-def parse (o : Opt) (evs : List Ev) (sub : Option T) (h : H) : Except E Nat × B :=
-  match run o evs (init o h) with
-  | (.ok (), s) => (.ok s.doc, match (s.h.nd s.doc).doctype with | some d => { s with h := s.h.upd d fun x => { x with sub := sub } } | none => s)
-  | (.error e, s) => if e = escape then (.ok s.doc, s) else (.error e, s)
+/-! ### The life of a builder (:138-196, :217-236) -/
+/-- `Namespaces._initNamespaces` (:713-716) -/
+def initNs (s : B) : B := { s with nsq := [] }
+/-- `ExpatBuilder.reset` (:167-173). The table `_elem_info` and the entities and notations are those of the new Document. -/
+def reset0 (s : B) : B :=
+  let (d, h) := newDocument s.h
+  { s with h := h, doc := d, cur := some d, info := [], ents := [], nots := [], cd := false }
+/-- `reset` of the class: `ExpatBuilderNS.reset` (:808-810) calls `_initNamespaces` too. -/
+def reset (o : Opt) (s : B) : B := if o.ns = true then initNs (reset0 s) else reset0 s
+/-- `install` (:175-196, :724-729): each handler is set, or left as it is; those of a new parser are None. -/
+def install (o : Opt) (s : B) : B :=
+  { s with first := true, crut := [], pi := true, ent := if o.entities = true then true else s.ent, nota := true, com := if o.comments = true then true else s.com, cds := if o.cdata = true then true else s.cds, chars := true }
+/-- `getParser` (:156-165) -/
+def getParser (o : Opt) (s : B) : B :=
+  if s.live = true then s else install o { s with live := true, crut := [], pi := false, com := false, chars := false, cds := false, ent := false, nota := false, endDt := false }
+/-- `ExpatBuilder(options)` and `ExpatBuilderNS(options)` (:138-150). Without a filter `_finish_start_element` is `id`: that is `finStart`. -/
+def new (o : Opt) (h : H) : B := reset o { h := h, doc := 0, cur := none }
+
+/-! ### `InternalSubsetExtractor` (:853-895) -/
+/-- The calls of its parser: it has handlers for the start of the DOCTYPE and of an element, and from a DOCTYPE with brackets on for all other text and for the end of the DOCTYPE. -/
+inductive XEv
+  | startDt (sub : Bool)
+  | default (t : T)
+  | endDt
+  | start
+  | bad (e : E)
+/-- The field `subset`: None, a list of texts, or the text -/
+inductive Sub | none | parts (l : List T) | text (t : T)
+  deriving DecidableEq
+/-- `s.replace('\r\n', '\n')` -/
+def crlf : T → T
+  | 13 :: 10 :: r => 10 :: crlf r
+  | c :: r => c :: crlf r
+  | [] => []
+/-- One call; the Bool says that the two handlers which `start_doctype_decl_handler` sets are there. -/
+def onX (e : XEv) (x : Bool × Sub) : Except E Unit × (Bool × Sub) := match e with
+  | .startDt true => (.ok (), (true, .parts []))
+  | .startDt false => (.error escape, x)
+  | .default t => if x.1 = true then match x.2 with | .parts l => (.ok (), (true, .parts (l ++ [t]))) | _ => (.ok (), x) else (.ok (), x)
+  | .endDt => if x.1 = true then match x.2 with | .parts l => (.error escape, (true, .text ((crlf l.flatten).map fun c => if c = 13 then 10 else c))) | _ => (.error escape, x) else (.ok (), x)
+  | .start => (.error escape, x)
+  | .bad e => (.error e, x)
+def runX : List XEv → Bool × Sub → Except E Unit × (Bool × Sub)
+  | [], x => (.ok (), x)
+  | e :: r, x => match onX e x with | (.ok (), x) => runX r x | (.error e, x) => (.error e, x)
+/-- `parseString` (:869-873): `ExpatBuilder.parseString` with its own `except ParseEscape`; there is no document type in its document, so its `_setup_subset` does nothing. -/
+def extract (evs : List XEv) (sub : Sub) : Except E Unit × Sub := match runX evs (false, sub) with
+  | (.ok (), x) => (.ok (), x.2)
+  | (.error e, x) => (if e = escape then .ok () else .error e, x.2)
+
+/-! ### `parseString` (:217-236) -/
+/-- `_setup_subset`: a new extractor gets the same text; `xs` are the calls that its parser makes. A list of texts in place of a text would need a DOCTYPE without an end, where expat has raised. -/
+def setupSubset (xs : List XEv) (s : B) : S := match (s.h.nd s.doc).doctype with
+  | none => ok s
+  | some d => match extract xs .none with
+    | (.error e, _) => fail e s
+    | (.ok (), .parts _) => fail outOfFuel s
+    | (.ok (), .none) => ok { s with h := s.h.upd d fun x => { x with sub := none } }
+    | (.ok (), .text t) => ok { s with h := s.h.upd d fun x => { x with sub := some t } }
+/-- What the caller gets: the Document, with its table of the DTD, its entities and its notations -/
+structure Got where
+  doc : Nat
+  info : List (T × Info)
+  ents : List Decl
+  nots : List Decl
+def got (s : B) : Got := ⟨s.doc, s.info, s.ents, s.nots⟩
+/-- `doc = self.document; self.reset(); self._parser = None; return doc` -/
+def finish (o : Opt) (s : B) : Except E Got × B := (.ok (got s), { reset o s with live := false })
+/-- `ExpatBuilder.parseString` of any builder; `evs` are the calls of its parser, `xs` those of the extractor's. A ParseEscape stops both the parse and `_setup_subset`. -/
+def parseString (o : Opt) (evs : List Ev) (xs : List XEv) (s : B) : Except E Got × B :=
+  match andThen (run o evs (getParser o s)) (setupSubset xs) with
+  | (.ok (), s) => finish o s
+  | (.error e, s) => if e = escape then finish o s else (.error e, s)
 
 end PyLean.TextLibs.Dom.Xb

@@ -54,8 +54,10 @@ structure Rc where
   ns : Option T
   loc : Option T
   pre : Option T
-  v : T
-def Rc.atr (r : Rc) : Atr := (r.q, r.v, r.ns, r.pre, false)
+  v : Option T
+def Rc.atr (r : Rc) : Atr := (r.q, r.v.getD [], r.ns, r.pre, false)
+/-- The value is None just for an empty namespace declaration. -/
+def Rc.Fair (r : Rc) : Prop := r.v = none ↔ r.ns = some xmlnsURI ∧ r.v.getD [] = []
 def Rc.key (r : Rc) : Key := (r.ns, some (afterColon r.q))
 def adds (F : Rc → H → R Unit) : List Rc → H → R Unit
   | [], h => (.ok (), h)
@@ -63,17 +65,17 @@ def adds (F : Rc → H → R Unit) : List Rc → H → R Unit
 /-- F adds one attribute when the element has none of the name and none of the pair. -/
 def Adds (F : Rc → H → R Unit) (d e : Nat) (r : Rc) : Prop := ∀ h : H, e < h.top → (h.nd e).doc = some d → Emp h e → dget r.q (attrsOf h e) = none → dget (r.ns, some (r.loc.getD (afterColon r.q))) (attrsNSOf h e) = none →
   ∃ g, F r h = (.ok (), g) ∧ Added h g d e r.q r.ns r.loc r.pre r.v
-theorem adds_ok (F : Rc → H → R Unit) (d e : Nat) : ∀ (rs : List Rc) (lb : List Nat) (h : H), (∀ r ∈ rs, Adds F d e r ∧ r.loc.getD (afterColon r.q) = afterColon r.q) → Good h → e < h.top → (h.nd e).ty = 1 → (h.nd e).doc = some d → Emp h e →
+theorem adds_ok (lw : Nat) (F : Rc → H → R Unit) (d e : Nat) : ∀ (rs : List Rc) (lb : List Nat) (h : H), (∀ r ∈ rs, (Adds F d e r ∧ r.Fair) ∧ r.loc.getD (afterColon r.q) = afterColon r.q) → Good h → e < h.top → (h.nd e).ty = 1 → (h.nd e).doc = some d → Emp h e →
     Att h (e + 1) h.top e lb → (rs.map Rc.q).Nodup → (rs.map Rc.key).Nodup → (∀ r ∈ rs, ∀ b ∈ lb, r.q ≠ (h.nd b).name ∧ r.key ≠ keyOf h b) →
     ∃ g lb', adds F rs h = (.ok (), g) ∧ Good g ∧ Still h g e ∧ Emp g e ∧ Att g (e + 1) g.top e (lb ++ lb') ∧ (lb ++ lb').map (atOf g) = lb.map (atOf h) ++ rs.map Rc.atr ∧
-      norm { g.nd e with attrs := none, attrsNS := none } = norm { h.nd e with attrs := none, attrsNS := none } := by
+      norm { g.nd e with attrs := none, attrsNS := none } = norm { h.nd e with attrs := none, attrsNS := none } ∧ (AttsOk lw d h → AttsOk lw d g) := by
   intro rs
   induction rs with
-  | nil => intro lb h _ G _ _ _ em A _ _ _; exact ⟨h, [], rfl, G, ⟨Nat.le_refl _, fun _ _ _ => rfl⟩, em, by simpa using A, by simp, rfl⟩
+  | nil => intro lb h _ G _ _ _ em A _ _ _; exact ⟨h, [], rfl, G, ⟨Nat.le_refl _, fun _ _ _ => rfl⟩, em, by simpa using A, by simp, rfl, id⟩
   | cons r rs ih =>
     intro lb h hF G ct ty dc an A Sn Sk dis
     have da := dis r (.head _)
-    obtain ⟨F1, lo⟩ := hF r (.head _)
+    obtain ⟨⟨F1, fair⟩, lo⟩ := hF r (.head _)
     have n1 : dget r.q (attrsOf h e) = none := by
       rw [A.names_]; refine dget_none (f := fun a => (h.nd a).name) (l := lb) (k := r.q) fun hm => ?_
       obtain ⟨b, b1, b2⟩ := List.mem_map.1 hm; exact (da b b1).1 b2.symm
@@ -144,14 +146,14 @@ theorem adds_ok (F : Rc → H → R Unit) (d e : Nat) : ∀ (rs : List Rc) (lb :
       intro h0
       have : (g.nd e).attrs.getD [] = attrsOf h e ++ [(r.q, h.top)] := fc.2.2.2.2.2.2.2.2.2.2.1
       rw [h0] at this; simp at this
-    obtain ⟨g', lb', r1, r2, r3, r8, r4, r5, r7⟩ := ih (lb ++ [h.top]) g (fun r hr => hF r (.tail _ hr)) Gk (by omega) (fc.1.trans ty) (fc.2.2.2.2.2.2.1.trans dc) (fun hh => absurd hh ck) Ak Sn.2 Sk.2
+    obtain ⟨g', lb', r1, r2, r3, r8, r4, r5, r7, r9⟩ := ih (lb ++ [h.top]) g (fun r hr => hF r (.tail _ hr)) Gk (by omega) (fc.1.trans ty) (fc.2.2.2.2.2.2.1.trans dc) (fun hh => absurd hh ck) Ak Sn.2 Sk.2
       (fun x hx b hb => by
         rcases List.mem_append.1 hb with hb | hb
         · rw [mn b hb, mk b hb]; exact dis x (.tail _ hx) b hb
         · have := List.mem_singleton.1 hb; subst this
           rw [nameT, keyT]
           exact ⟨fun h => Sn.1 (List.mem_map.2 ⟨x, hx, h⟩), fun h => Sk.1 (List.mem_map.2 ⟨x, hx, h⟩)⟩)
-    refine ⟨g', h.top :: lb', ?_, r2, ⟨by have := r3.1; omega, fun x hx xc => (r3.2 x (by omega) xc).trans (oldn x hx xc)⟩, r8, by simpa using r4, ?_, ?_⟩
+    refine ⟨g', h.top :: lb', ?_, r2, ⟨by have := r3.1; omega, fun x hx xc => (r3.2 x (by omega) xc).trans (oldn x hx xc)⟩, r8, by simpa using r4, ?_, ?_, fun A0 => r9 (A0.added M ty fair)⟩
     · unfold adds; rw [e1, bnd_ok]; exact r1
     · have : lb ++ h.top :: lb' = lb ++ [h.top] ++ lb' := by simp
       rw [this, r5, List.map_append, List.map_cons, List.map_cons, List.map_nil, List.append_assoc]
@@ -167,14 +169,14 @@ theorem adds_ok (F : Rc → H → R Unit) (d e : Nat) : ∀ (rs : List Rc) (lb :
       exact h1
 
 /-! ### The three loops are such loops -/
-def rcD : Option T × T → Rc
+def rcD : Option T × Option T → Rc
   | (some (c :: p), u) => ⟨cs "xmlns:" ++ c :: p, some xmlnsURI, some (c :: p), some (cs "xmlns"), u⟩
   | (_, u) => ⟨cs "xmlns", some xmlnsURI, some (cs "xmlns"), none, u⟩
-def rcN (a : Nm × T) : Rc := ⟨a.1.q, a.1.ns, some (afterColon a.1.q), a.1.pre, a.2⟩
-def rc0 (a : Nm × T) : Rc := ⟨a.1.q, none, none, none, a.2⟩
-def F0 (d e : Nat) (r : Rc) : H → R Unit := addAttr d e r.q r.ns r.loc r.pre r.v
-def FN (d e : Nat) (r : Rc) : H → R Unit := addAttrN d e r.q r.ns r.loc r.pre r.v
-theorem attrsD_eq (d e : Nat) : ∀ (l : List (Option T × T)) (h : H), attrsD d e l h = adds (F0 d e) (l.map rcD) h
+def rcN (a : Nm × T) : Rc := ⟨a.1.q, a.1.ns, some (afterColon a.1.q), a.1.pre, some a.2⟩
+def rc0 (a : Nm × T) : Rc := ⟨a.1.q, none, none, none, some a.2⟩
+def F0 (d e : Nat) (r : Rc) : H → R Unit := addAttrU d e r.q r.ns r.loc r.pre r.v
+def FN (d e : Nat) (r : Rc) : H → R Unit := addAttrN d e r.q r.ns r.loc r.pre (r.v.getD [])
+theorem attrsD_eq (d e : Nat) : ∀ (l : List (Option T × Option T)) (h : H), attrsD d e l h = adds (F0 d e) (l.map rcD) h
   | [], _ => rfl
   | (p, u) :: r, h => by
     unfold attrsD; rw [List.map_cons, adds]
@@ -192,8 +194,8 @@ theorem attrsN_eq (d e : Nat) : ∀ (l : List (Nm × T)) (h : H), (∀ a ∈ l, 
     rw [this]
     have k := K _ (.head _)
     cases n with
-    | plain n => dsimp only at k ⊢; rw [if_neg (by unfold Nm.raw; exact (k rfl).1)]; unfold FN rcN; simp only [Nm.raw, Nm.q, Nm.ns, Nm.pre]; rw [after_plain (k rfl).2]
-    | qual u l p => dsimp only at k ⊢; rw [if_pos ((raw_space k rfl).2 ⟨u, l, p, rfl⟩), nsName_raw k]; unfold FN rcN; simp only [Nm.ns, Nm.pre]; rw [Nm.local k]
+    | plain n => dsimp only at k ⊢; rw [if_neg (by unfold Nm.raw; exact (k rfl).1)]; unfold FN rcN; simp only [Nm.raw, Nm.q, Nm.ns, Nm.pre]; rw [after_plain (k rfl).2]; rfl
+    | qual u l p => dsimp only at k ⊢; rw [if_pos ((raw_space k rfl).2 ⟨u, l, p, rfl⟩), nsName_raw k]; unfold FN rcN; simp only [Nm.ns, Nm.pre]; rw [Nm.local k]; rfl
 theorem attrs0_eq (d e : Nat) : ∀ (l : List (Nm × T)) (h : H), (∀ a ∈ l, a.1.Ok false) → attrs0 d e (l.map fun a => (a.1.raw, a.2)) h = adds (F0 d e) (l.map rc0) h
   | [], _, _ => rfl
   | (n, v) :: r, h, K => by
@@ -204,12 +206,24 @@ theorem attrs0_eq (d e : Nat) : ∀ (l : List (Nm × T)) (h : H), (∀ a ∈ l, 
     cases n with
     | plain n => rfl
     | qual u l p => exact absurd k.1 (by simp)
-theorem F0_adds (d e : Nat) (r : Rc) : Adds (F0 d e) d e r := fun h h1 h2 h3 h4 h5 => addAttr_ok h1 h2 _ _ _ _ _ h3 h4 h5
+theorem F0_adds (d e : Nat) (r : Rc) : Adds (F0 d e) d e r := fun h h1 h2 h3 h4 h5 => addAttrU_ok h1 h2 _ _ _ _ _ h3 h4 h5
 theorem FN_adds (d e : Nat) (a : Nm × T) : Adds (FN d e) d e (rcN a) := fun h h1 h2 h3 h4 h5 => addAttrN_ok h1 _ _ _ _ _ h4 h5
 
+theorem fair_some {r : Rc} {v : T} (h : r.ns ≠ some xmlnsURI) (hv : r.v = some v := by rfl) : r.Fair := by
+  unfold Rc.Fair; rw [hv]; exact ⟨fun e => (by cases e), fun h1 => absurd h1.1 h⟩
+theorem fairD (d : Option T × Option T) (h : d.2 ≠ some []) : (rcD d).Fair := by
+  obtain ⟨p, u⟩ := d
+  have hn : (rcD (p, u)).ns = some xmlnsURI ∧ (rcD (p, u)).v = u := by rcases p with _ | _ | _ <;> exact ⟨rfl, rfl⟩
+  unfold Rc.Fair; rw [hn.1, hn.2]
+  cases u with
+  | none => simp
+  | some u => cases u with
+    | nil => exact absurd rfl h
+    | cons a b => simp
+
 /-! ### The start tag -/
-structure Enter (o : Opt) (s s1 : B) (c : Nat) (n : Nm) (l : List Atr) : Prop where
-  ok : Ok o s1 s.h.top
+structure Enter (lw : Nat) (o : Opt) (s s1 : B) (c : Nat) (n : Nm) (l : List Atr) : Prop where
+  ok : Ok lw o s1 s.h.top
   pre : Pre s s1 c s.h.top
   kc : (s1.h.nd c).kids = (s.h.nd c).kids ++ [s.h.top]
   ty : (s1.h.nd s.h.top).ty = 1
@@ -222,14 +236,14 @@ structure Enter (o : Opt) (s s1 : B) (c : Nat) (n : Nm) (l : List Atr) : Prop wh
   kids : (s1.h.nd s.h.top).kids = []
   att : ∃ la, Att s1.h (s.h.top + 1) s1.h.top s.h.top la ∧ la.map (atOf s1.h) = l
 /-- The attributes of a new element, with either loop -/
-theorem enter_ok {o : Opt} {s : B} {c : Nat} (K : Ok o s c) (n : Nm) (rs : List Rc) (A : H → R Unit) (l : List Atr) (hl : rs.map Rc.atr = l) (N1 : (l.map (·.1)).Nodup) (N2 : (l.map fun a => (a.2.2.1, afterColon a.1)).Nodup)
-    (fi : Bool) (nq : List (Option T × T)) (fE : Bool) (hE : fE = true → s.info = [])
+theorem enter_ok {lw : Nat} {o : Opt} {s : B} {c : Nat} (K : Ok lw o s c) (n : Nm) (rs : List Rc) (A : H → R Unit) (l : List Atr) (hl : rs.map Rc.atr = l) (N1 : (l.map (·.1)).Nodup) (N2 : (l.map fun a => (a.2.2.1, afterColon a.1)).Nodup)
+    (fi : Bool) (nq : List (Option T × Option T)) (fE : Bool) (hE : fE = true → s.info = [] ∨ o.white = true)
     (hA : ∀ h : H, Good h → s.h.top < h.top → (h.nd s.h.top).ty = 1 → (h.nd s.h.top).doc = some s.doc → Emp h s.h.top → Att h (s.h.top + 1) h.top s.h.top [] →
-      ∃ g la, A h = (.ok (), g) ∧ Good g ∧ Still h g s.h.top ∧ Emp g s.h.top ∧ Att g (s.h.top + 1) g.top s.h.top la ∧ la.map (atOf g) = l ∧ norm { g.nd s.h.top with attrs := none, attrsNS := none } = norm { h.nd s.h.top with attrs := none, attrsNS := none }) :
+      ∃ g la, A h = (.ok (), g) ∧ Good g ∧ Still h g s.h.top ∧ Emp g s.h.top ∧ Att g (s.h.top + 1) g.top s.h.top la ∧ la.map (atOf g) = l ∧ norm { g.nd s.h.top with attrs := none, attrsNS := none } = norm { h.nd s.h.top with attrs := none, attrsNS := none } ∧ (AttsOk lw s.doc h → AttsOk lw s.doc g)) :
     let X : Nd := { ty := 1, name := n.q, ns := n.ns, pre := n.pre, doc := some s.doc }
-    ∃ g, A (appendRaw c s.h.top (alloc X s.h).2) = (.ok (), g) ∧ Enter o s { s with h := g, cur := some s.h.top, first := fi, nsq := [], finE := fE } c n l := by
+    ∃ g, A (appendRaw c s.h.top (alloc X s.h).2) = (.ok (), g) ∧ Enter lw o s { s with h := g, cur := some s.h.top, first := fi, nsq := [], finE := fE } c n l := by
   intro X
-  obtain ⟨_, K1, P, ks, tp, lx, pa⟩ := node_step K X rfl ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, K1, P, ks, tp, lx, pa⟩ := node_step K X rfl (by show (1 : Nat) ≠ 2; decide) ⟨rfl, rfl, rfl⟩
   generalize appendRaw c s.h.top (alloc X s.h).2 = h at K1 P ks tp lx pa ⊢
   have f := lk_f lx
   have lt := K.lt
@@ -243,14 +257,14 @@ theorem enter_ok {o : Opt} {s : B} {c : Nat} (K : Ok o s c) (n : Nm) (rs : List 
     cases q : (h.nd s.h.top).attrsNS with
     | none => exact .inl rfl
     | some m => rw [q] at e1; exact .inr (congrArg some e1)
-  obtain ⟨g, la, a1, a2, a3, a4, a5, a6, a7⟩ := hA h K1.good (by omega) f.1 f.2.2.2.2.2.2.1 em ⟨f.2.2.2.2.2.2.2.2.2.2.1, e1, .nil, .nil, fun _ h => by cases h⟩
+  obtain ⟨g, la, a1, a2, a3, a4, a5, a6, a7, a8⟩ := hA h K1.good (by omega) f.1 f.2.2.2.2.2.2.1 em ⟨f.2.2.2.2.2.2.2.2.2.2.1, e1, .nil, .nil, fun _ h => by cases h⟩
   have q := lk_f (lk_norm a7)
   have q3 := norm_f a7
   have t1 := a3.1
   have lE : (g.nd s.h.top).loc = none := q.2.2.2.2.2.1.trans f.2.2.2.2.2.1
   have old : ∀ y < s.h.top, norm (g.nd y) = norm (h.nd y) := fun y hy => a3.2 y (by omega) (by omega)
   have kc : (g.nd c).kids = (h.nd c).kids := (norm5 (old c lt)).2.1
-  refine ⟨g, a1, ⟨⟨rfl, ?_, a2, ?_, ?_, ?_, K.crut, K.chars, K.pi, K.com, K.cds, K.cd, rfl, hE⟩, ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_, fun y hy yc => ?_, fun y hy yc yk => ?_, fun y hy yl => ?_, fun y hy yl => ?_⟩, kc.trans ks, q.1.trans f.1, q.2.1.trans f.2.1, q.2.2.2.1.trans f.2.2.2.1, q.2.2.2.2.1.trans f.2.2.2.2.1, ?_, q.2.2.2.2.2.2.1.trans f.2.2.2.2.2.2.1, q3.1.trans pa, q.2.2.2.2.2.2.2.1.trans f.2.2.2.2.2.2.2.1, la, a5, a6⟩⟩
+  refine ⟨g, a1, ⟨⟨rfl, ?_, a2, ?_, ?_, ?_, K.crut, K.chars, K.pi, K.com, K.cds, K.cd, rfl, hE, a8 K1.atts⟩, ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_, fun y hy yc => ?_, fun y hy yc yk => ?_, fun y hy yl => ?_, fun y hy yl => ?_⟩, kc.trans ks, q.1.trans f.1, q.2.1.trans f.2.1, q.2.2.2.1.trans f.2.2.2.1, q.2.2.2.2.1.trans f.2.2.2.2.1, ?_, q.2.2.2.2.2.2.1.trans f.2.2.2.2.2.2.1, q3.1.trans pa, q.2.2.2.2.2.2.2.1.trans f.2.2.2.2.2.2.2.1, la, a5, a6⟩⟩
   · show s.h.top < g.top; omega
   · show childTypes (g.nd s.h.top).ty ≠ []; rw [show (g.nd s.h.top).ty = 1 from q.1.trans f.1]; decide
   · show (g.nd s.h.top).ty ≠ 2; rw [show (g.nd s.h.top).ty = 1 from q.1.trans f.1]; decide
@@ -263,7 +277,7 @@ theorem enter_ok {o : Opt} {s : B} {c : Nat} (K : Ok o s c) (n : Nm) (rs : List 
   · show y ∈ (g.nd c).kids; rw [kc]; exact P.mem y hy yl
   · refine P.mem' y ?_ yl; show y ∈ (h.nd c).kids; rw [← kc]; exact hy
   · show localName g s.h.top = _; unfold localName; simp only []; rw [if_pos (.inl (q.1.trans f.1)), lE, q.2.1.trans f.2.1]
-theorem run_decls (o : Opt) : ∀ (ds : List (Option T × T)) (s : B) (r : List Ev), run o (ds.map (fun p => .nsDecl p.1 p.2) ++ r) s = run o r (if o.ns = true ∧ o.nsDecls = true then { s with nsq := s.nsq ++ ds } else s)
+theorem run_decls (o : Opt) : ∀ (ds : List (Option T × Option T)) (s : B) (r : List Ev), run o (ds.map (fun p => .nsDecl p.1 p.2) ++ r) s = run o r (if o.ns = true ∧ o.nsDecls = true then { s with nsq := s.nsq ++ ds } else s)
   | [], s, r => by simp
   | (p, u) :: ds, s, r => by
     rw [List.map_cons, List.cons_append, run]
@@ -280,18 +294,18 @@ theorem bnd_inv {α β : Type} {r : R α} {f : α → H → R β} {y : β} {g : 
   | ok x => exact ⟨x, g1, rfl, h⟩
 theorem andThen_ok (s : B) (f : B → S) : andThen (Xb.ok s) f = f s := rfl
 theorem lift_ok {r : R α} {x : α} {g : H} (h : r = (.ok x, g)) (s : B) : lift r s = Xb.ok { s with h := g } := by rw [h]; rfl
-theorem start_ok {o : Opt} (hf : o.flt = none) {s : B} {c : Nat} (K : Ok o s c) (n : Nm) (ds : List (Option T × T)) (as : List (Nm × T)) (hn : n.Ok o.ns) (ha : ∀ a ∈ as, a.1.Ok o.ns)
-    (hd : ∀ d ∈ ds, ∀ p, d.1 = some p → 58 ∉ p) (N1 : ((atsOf o ds as).map (·.1)).Nodup) (N2 : ((atsOf o ds as).map fun a => (a.2.2.1, afterColon a.1)).Nodup) (r : List Ev) :
-    ∃ s1, run o (ds.map (fun p => .nsDecl p.1 p.2) ++ .start n.raw (as.map fun a => (a.1.raw, a.2)) :: r) s = run o r s1 ∧ Enter o s s1 c n (atsOf o ds as) := by
+theorem start_ok {lw : Nat} {o : Opt} (hf : o.flt = none) {s : B} {c : Nat} (K : Ok lw o s c) (n : Nm) (ds : List (Option T × Option T)) (as : List (Nm × T)) (hn : n.Ok o.ns) (ha : ∀ a ∈ as, a.1.Ok o.ns)
+    (hd : ∀ d ∈ ds, ∀ p, d.1 = some p → 58 ∉ p) (hu : ∀ d ∈ ds, d.2 ≠ some []) (hx : ∀ a ∈ as, a.1.ns ≠ some xmlnsURI) (N1 : ((atsOf o ds as).map (·.1)).Nodup) (N2 : ((atsOf o ds as).map fun a => (a.2.2.1, afterColon a.1)).Nodup) (r : List Ev) :
+    ∃ s1, run o (ds.map (fun p => .nsDecl p.1 p.2) ++ .start n.raw (as.map fun a => (a.1.raw, a.2)) :: r) s = run o r s1 ∧ Enter lw o s s1 c n (atsOf o ds as) := by
   rw [run_decls]
   have k2 : (atsOf o ds as).map (fun a => ((a.2.2.1, some (afterColon a.1)) : Key)) = ((atsOf o ds as).map fun a => (a.2.2.1, afterColon a.1)).map fun k => (k.1, some k.2) := by rw [List.map_map]; rfl
   have N3 : ((atsOf o ds as).map (fun a => ((a.2.2.1, some (afterColon a.1)) : Key))).Nodup := by
     rw [k2]; exact List.Pairwise.map _ (fun a b h e => h (by injection e with e1 e2; injection e2 with e2; exact Prod.ext e1 e2)) N2
   -- the flag that is set at the first element
-  have fin' : ∀ b : Bool, (b = true → s.finE = true ∨ s.info = []) → (b = true → s.info = []) := fun b h e => (h e).elim K.fin id
+  have fin' : ∀ b : Bool, (b = true → s.finE = true ∨ s.info = []) → (b = true → s.info = [] ∨ o.white = true) := fun b h e => (h e).elim K.fin .inl
   by_cases hns : o.ns = true
   · -- with namespaces
-    have hatr : ∀ d : Option T × T, (rcD d).atr = declAtr d := by rintro ⟨_ | _ | _, _⟩ <;> rfl
+    have hatr : ∀ d : Option T × Option T, (rcD d).atr = declAtr d := by rintro ⟨_ | _ | _, _⟩ <;> rfl
     let q := if o.ns = true ∧ o.nsDecls = true then ds else []
     have eA : atsOf o ds as = (q.map rcD ++ as.map rcN).map Rc.atr := by
       unfold atsOf; simp only [q, List.map_append, List.map_map]
@@ -317,7 +331,8 @@ theorem start_ok {o : Opt} (hf : o.flt = none) {s : B} {c : Nat} (K : Ok o s c) 
         · exact .inl)
       (by
         intro h G lt ty dc em At
-        obtain ⟨h1, l1, a1, a2, a3, a4, a5, a6, a7⟩ := adds_ok (F0 s.doc s.h.top) s.doc s.h.top (q.map rcD) [] h (fun r hr => ⟨F0_adds _ _ _, by
+        obtain ⟨h1, l1, a1, a2, a3, a4, a5, a6, a7, a8⟩ := adds_ok lw (F0 s.doc s.h.top) s.doc s.h.top (q.map rcD) [] h (fun r hr => ⟨⟨F0_adds _ _ _, by
+          obtain ⟨d, d1, d2⟩ := List.mem_map.1 hr; subst d2; exact fairD d (hu d (hq d d1))⟩, by
           obtain ⟨d, d1, d2⟩ := List.mem_map.1 hr; subst d2
           obtain ⟨p, u⟩ := d
           match p with
@@ -331,14 +346,14 @@ theorem start_ok {o : Opt} (hf : o.flt = none) {s : B} {c : Nat} (K : Ok o s c) 
         simp only [A]; rw [attrsD_eq, a1, bnd_ok]
         by_cases has : as = []
         · subst has; rw [if_pos rfl]
-          exact ⟨h1, _, rfl, a2, a3, a4, by simpa using a5, by rw [eA]; simpa using a6, a7⟩
+          exact ⟨h1, _, rfl, a2, a3, a4, by simpa using a5, by rw [eA]; simpa using a6, a7, a8⟩
         · rw [if_neg has, attrsN_eq _ _ _ _ (fun a ha' => by have := ha a ha'; rwa [hns] at this)]
           have en := ens_norm (h := h1) (c := s.h.top) a4
           have lt1 := a3.1
           have fr : ∀ y, lk ((ensure s.h.top h1).nd y) = lk (h1.nd y) := fun y => lk_norm (en y)
           have wt := lk_f (fr s.h.top)
-          obtain ⟨h2, l2, b1, b2, b3, b4, b5, b6, b7⟩ := adds_ok (FN s.doc s.h.top) s.doc s.h.top (as.map rcN) l1 (ensure s.h.top h1) (fun r hr => by
-              obtain ⟨d, d1, d2⟩ := List.mem_map.1 hr; subst d2; exact ⟨FN_adds _ _ _, rfl⟩) (a2.congr (ensure_top _ _) en) (by rw [ensure_top]; omega) (wt.1.trans (w.1.trans ty)) (wt.2.2.2.2.2.2.1.trans (w.2.2.2.2.2.2.1.trans dc))
+          obtain ⟨h2, l2, b1, b2, b3, b4, b5, b6, b7, b8⟩ := adds_ok lw (FN s.doc s.h.top) s.doc s.h.top (as.map rcN) l1 (ensure s.h.top h1) (fun r hr => by
+              obtain ⟨d, d1, d2⟩ := List.mem_map.1 hr; subst d2; exact ⟨⟨FN_adds _ _ _, fair_some (hx d d1)⟩, rfl⟩) (a2.congr (ensure_top _ _) en) (by rw [ensure_top]; omega) (wt.1.trans (w.1.trans ty)) (wt.2.2.2.2.2.2.1.trans (w.2.2.2.2.2.2.1.trans dc))
             (fun hh => by
               rw [ensure_nd] at hh ⊢
               split
@@ -364,7 +379,8 @@ theorem start_ok {o : Opt} (hf : o.flt = none) {s : B} {c : Nat} (K : Ok o s c) 
             have : l1.map (atOf (ensure s.h.top h1)) = l1.map (atOf h1) := List.map_congr_left fun x _ => by
               have f := lk_f (fr x); unfold atOf; rw [f.2.1, f.2.2.1, f.2.2.2.1, f.2.2.2.2.1, f.2.2.2.2.2.2.2.2.2.1]
             rw [this]; simpa using a6
-          · rw [b7]
+          · refine ⟨?_, fun A0 => b8 ((a8 A0).keep (c := s.h.top) (by rw [ensure_top]; omega) (by rw [w.1, ty]; decide) (by rw [w.1, ty]; decide) (lk_f (fr _)).1 (fun y _ _ _ => .inl (en y)) (fun y _ _ => (lk_f (fr y)).1) fun y y1 y2 _ => by rw [ensure_top] at y2; omega)⟩
+            rw [b7]
             have h3 := congrArg (fun u : Nd => norm { u with attrs := none, attrsNS := none }) (en s.h.top)
             exact Eq.trans h3 a7)
     refine ⟨_, ?_, En⟩
@@ -424,10 +440,11 @@ theorem start_ok {o : Opt} (hf : o.flt = none) {s : B} {c : Nat} (K : Ok o s c) 
         · exact .inl)
       (by
         intro h G lt ty dc em At
-        obtain ⟨h1, l1, a1, a2, a3, a4, a5, a6, a7⟩ := adds_ok (F0 s.doc s.h.top) s.doc s.h.top (as.map rc0) [] h (fun r hr => ⟨F0_adds _ _ _, by
+        obtain ⟨h1, l1, a1, a2, a3, a4, a5, a6, a7, a8⟩ := adds_ok lw (F0 s.doc s.h.top) s.doc s.h.top (as.map rc0) [] h (fun r hr => ⟨⟨F0_adds _ _ _, by
+          obtain ⟨d, d1, d2⟩ := List.mem_map.1 hr; subst d2; exact fair_some (r := rc0 d) (by show (none : Option T) ≠ _; simp)⟩, by
           obtain ⟨d, d1, d2⟩ := List.mem_map.1 hr; subst d2; rfl⟩) G lt ty dc em At names keys (fun _ _ _ hb => by cases hb)
         rw [attrs0_eq _ _ _ _ (fun a ha' => by have := ha a ha'; rwa [hns'] at this), a1]
-        exact ⟨h1, _, rfl, a2, a3, a4, by simpa using a5, by rw [eA]; simpa using a6, a7⟩)
+        exact ⟨h1, _, rfl, a2, a3, a4, by simpa using a5, by rw [eA]; simpa using a6, a7, a8⟩)
     refine ⟨_, ?_, En⟩
     rw [run]
     have hp : n.raw = n.q ∧ n.ns = none ∧ n.pre = none := by
@@ -498,7 +515,7 @@ theorem Desc_drop {h : H} {dc : Option Nat → Prop} {lo hi : Nat} {l : List Nat
           | true => exact absurd (by unfold white at q; simpa using q) w
         rw [this]; rfl
 /-- The end tag of e, whose parent is c -/
-theorem stop_ok {o : Opt} (hf : o.flt = none) {s : B} {c e : Nat} {n : Nm} {t : Tr} {lo : Nat} (hn : n.Ok o.ns) (K : Ok o s e) (ty : (s.h.nd e).ty = 1) (nm : (s.h.nd e).name = n.q) (ns : (s.h.nd e).ns = n.ns) (pr : (s.h.nd e).pre = n.pre)
+theorem stop_ok {lw : Nat} {o : Opt} (hf : o.flt = none) {s : B} {c e : Nat} {n : Nm} {t : Tr} {lo : Nat} (hn : n.Ok o.ns) (K : Ok lw o s e) (ty : (s.h.nd e).ty = 1) (nm : (s.h.nd e).name = n.q) (ns : (s.h.nd e).ns = n.ns) (pr : (s.h.nd e).pre = n.pre)
     (lc : localName s.h e = some (afterColon n.q)) (pa : (s.h.nd e).parent = some c) (el : e < lo) (D : Desc s.h (IsD s.doc) lo s.h.top (s.h.nd e).kids t) :
     ∃ s1, on o (.stop n.raw) s = Xb.ok s1 ∧ s1 = { s with h := s1.h, cur := some c } ∧ Good s1.h ∧ s1.h.top = s.h.top ∧ Desc s1.h (IsD s.doc) lo s1.h.top (s1.h.nd e).kids (kidsOf o s.info n.q t) ∧
       (∀ y, y ≠ e → lk (s1.h.nd y) = lk (s.h.nd y)) ∧ (∀ y, y ≠ e → y ∉ (s.h.nd e).kids → norm (s1.h.nd y) = norm (s.h.nd y)) ∧ norm { s1.h.nd e with kids := [] } = norm { s.h.nd e with kids := [] } := by
@@ -521,7 +538,7 @@ theorem stop_ok {o : Opt} (hf : o.flt = none) {s : B} {c e : Nat} {n : Nm} {t : 
     ⟨_, h1, rfl, K.good, rfl, by rw [h2]; exact D, fun _ _ => rfl, fun _ _ _ => rfl, rfl⟩
   by_cases hE : s.finE = true
   · refine keep s (by rw [e1]; unfold finEnd; rw [if_pos hE]) ?_
-    unfold kidsOf; rw [if_neg]; rintro ⟨_, i, m, h1, _⟩; rw [K.fin hE] at h1; cases h1
+    unfold kidsOf; rw [if_neg]; rintro ⟨h0, i, m, h1, _⟩; rcases K.fin hE with h2 | h2; rw [h2] at h1; cases h1; rw [h2] at h0; cases h0
   · have e2 : finEnd o e { s with cur := some c } = match getInfo n.q s.info with | some i => lift (dropWhite o e i s.h) { s with cur := some c } | none => Xb.ok { s with cur := some c } := by
       unfold finEnd; rw [if_neg hE, hf]; dsimp only; rw [nm]
       cases getInfo n.q s.info with

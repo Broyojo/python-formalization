@@ -23,7 +23,8 @@ def verdictOf (w : String) : Act → Verdict
   | .ret v => if v = 1 then .keep else if v = 2 then .drop else if v = 3 then .skip else if v = 4 then .stop escape else .stop (illegal w v)
 theorem says_eq {w : String} {a : Act} {v : Verdict} (h : Says w a v) : verdictOf w a = v := by
   cases h with
-  | other v h => unfold verdictOf; dsimp only; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]; rfl
+  | long v h h2 => unfold verdictOf; dsimp only; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), illegal_long h2]
+  | other v h h2 => unfold verdictOf; dsimp only; rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega), illegal_short h2]
   | _ => rfl
 def judge1 (f : Flt) (w : String) (m : H → Nat → Act) (h : H) (n : Nat) : Verdict := if f.show_.testBit ((h.nd n).ty - 1) = true then verdictOf w (m h n) else .keep
 theorem judged_eq {f : Flt} {w : String} {m : H → Nat → Act} {h : H} {n : Nat} {v : Verdict} (j : Judged f w m h n v) : judge1 f w m h n = v := by
@@ -48,6 +49,21 @@ theorem start_wrong1 : ¬StartLaw fun f => ctlStart { f with show_ := all } := s
 theorem start_wrong2 : ¬StartLaw fun f n h => match f.start h n with | .ret v => if v = 4 then .error escape else if f.show_ &&& mask (h.nd n).ty ≠ 0 then .ok v else .ok 1 | .exc e => .error e := startT_ok (always 7) 2 (by decide +kernel)
 /-- interrupt is an illegal answer as well -/
 theorem start_wrong3 : ¬StartLaw fun f n h => if f.show_ &&& mask (h.nd n).ty ≠ 0 then match f.start h n with | .ret v => if v ≠ 1 ∧ v ≠ 2 ∧ v ≠ 3 then .error (illegal "startContainer" v) else .ok v | .exc e => .error e else .ok 1 := startT_ok (always 4) 2 (by decide +kernel)
+
+def huge : Int := 10 ^ 4300
+theorem huge_long : Long huge := by unfold huge; decide +kernel
+theorem huge_says {w : String} {v : Verdict} (h : Says w (.ret huge) v) : v = .stop ⟨"ValueError", [.s (cs limitMsg)]⟩ := by
+  rw [← says_eq h]; unfold verdictOf; dsimp only
+  rw [if_neg (by unfold huge; decide +kernel), if_neg (by unfold huge; decide +kernel), if_neg (by unfold huge; decide +kernel), if_neg (by unfold huge; decide +kernel), illegal_long huge_long]
+theorem huge_text (t : String) : err "ValueError" ("startContainer() returned illegal value: " ++ t) ≠ ⟨"ValueError", [.s (cs limitMsg)]⟩ ∧ err "ValueError" ("acceptNode() returned illegal value: " ++ t) ≠ ⟨"ValueError", [.s (cs limitMsg)]⟩ := by
+  constructor <;> (intro h; have h := congrArg E.args h; simp [err, cs, limitMsg] at h)
+/-- a number of any length is written into the text -/
+theorem start_wrong4 : ¬StartLaw fun f n h => match f.start h n with | .ret v => if v ≠ 1 ∧ v ≠ 2 ∧ v ≠ 3 ∧ v ≠ 4 ∧ f.show_ = all then .error (err "ValueError" ("startContainer() returned illegal value: " ++ toString v)) else ctlStart f n h | _ => ctlStart f n h := fun L => by
+  obtain ⟨v, j, e⟩ := L (always huge) 2 (heap hL)
+  have j : Says "startContainer" (.ret huge) v := by unfold Judged at j; rw [if_pos (by decide +kernel)] at j; exact j
+  rw [huge_says j] at e; dsimp only [always] at e
+  rw [if_pos (by unfold huge; decide +kernel)] at e
+  exact (huge_text _).1 (Except.error.inj e)
 
 /-! ### acceptNode -/
 def acceptT (p : Flt → Nat → H → R Int) (f : Flt) : Bool :=
@@ -86,6 +102,14 @@ theorem accept_wrong2 : ¬AcceptLaw fun f n h => match f.acc h n with
 theorem accept_wrong3 : ¬AcceptLaw fun f n h => match ctlAccept f n h, f.acc h n with | (.ok _, g), .ret 3 => (.ok 3, g) | r, _ => r := acceptT_ok (always 3) (by decide +kernel)
 /-- interrupt is taken for reject -/
 theorem accept_wrong4 : ¬AcceptLaw fun f n h => match ctlAccept f n h, f.acc h n with | (.error _, g), .ret 4 => (.ok 2, g) | r, _ => r := acceptT_ok (always 4) (by decide +kernel)
+
+/-- a number of any length is written into the text -/
+theorem accept_wrong5 : ¬AcceptLaw fun f n h => match f.acc h n with | .ret v => if v ≠ 1 ∧ v ≠ 2 ∧ v ≠ 3 ∧ v ≠ 4 ∧ f.show_ = all then (.error (err "ValueError" ("acceptNode() returned illegal value: " ++ toString v)), h) else ctlAccept f n h | _ => ctlAccept f n h := fun L => by
+  obtain ⟨v, j, e⟩ := L (always huge) 2 1 (heap hL) goodL.par goodL.links rfl rfl rfl (by decide) (by decide +kernel) (by decide +kernel)
+  have j : Says "acceptNode" (.ret huge) v := by unfold Judged at j; rw [if_pos (by decide +kernel)] at j; exact j
+  rw [huge_says j] at e; dsimp only [always] at e
+  rw [if_pos (by unfold huge; decide +kernel)] at e
+  exact (huge_text _).2 (Except.error.inj (Prod.mk.inj e).1)
 
 /-! ### Comments and processing instructions -/
 def leafT (p : Opt → Ev → B → S) (f : Flt) (v : Verdict) : Bool :=
@@ -200,12 +224,14 @@ theorem nota_wrong2 : ¬NotaFltLaw fun o => on { o with flt := none } := fun L =
 
 /-! ### Elements, and the Rejecter -/
 /-- With a filter that rejects every start, an element inside the document element is not in the tree. With namespaces it is: `Namespaces.start_element_handler` does not call `_finish_start_element`. -/
-def StartAsked (p : Opt → List Ev → Option T → H → Except E Nat × B) : Prop := ∀ (b : Bool) (n : T), 32 ∉ n → 58 ∉ n → ((p { ns := b, flt := some ⟨all, fun _ _ => .ret 2, fun _ _ => .ret 1⟩ } [.start (cs "r") [], .start n [], .stop n, .stop (cs "r")] none h0).2.h.nd 1).kids = []
-theorem startAsked_refuted : ¬StartAsked parse := fun L => by
+def StartAsked (p : Opt → List Ev → List XEv → B → Except E Got × B) : Prop := ∀ (b : Bool) (n : T), 32 ∉ n → 58 ∉ n → let o : Opt := { ns := b, flt := some ⟨all, fun _ _ => .ret 2, fun _ _ => .ret 1⟩ }
+  ((p o [.start (cs "r") [], .start n [], .stop n, .stop (cs "r")] [.start] (new o h0)).2.h.nd 1).kids = []
+theorem startAsked_refuted : ¬StartAsked parseString := fun L => by
   have := L true (cs "a") (by decide) (by decide)
   revert this; decide +kernel
 /-- Without namespaces it is so for this name. -/
-theorem startAsked_plain : ((parse { ns := false, flt := some ⟨all, fun _ _ => .ret 2, fun _ _ => .ret 1⟩ } [.start (cs "r") [], .start (cs "a") [], .stop (cs "a"), .stop (cs "r")] none h0).2.h.nd 1).kids = [] := by decide +kernel
+theorem startAsked_plain : let o : Opt := { ns := false, flt := some ⟨all, fun _ _ => .ret 2, fun _ _ => .ret 1⟩ }
+  ((parseString o [.start (cs "r") [], .start (cs "a") [], .stop (cs "a"), .stop (cs "r")] [.start] (new o h0)).2.h.nd 1).kids = [] := by decide +kernel
 def rejT (p : Opt → List Ev → B → S) (o : Opt) (t : Ct) : Bool := match p o (events t ++ [.stop (cs "a")]) (rejecting sL 0) with
   | (.ok (), s) => s.crut == [] && s.pi && (s.com == o.comments) && s.chars && (s.cds == o.cdata) && (s.h.nd 1).kids == [2] && s.h.top == 5
   | _ => false
@@ -309,7 +335,7 @@ theorem endEl_wrong4 : ¬ElemEndLaw fun o e s => match o.flt with
     | none => finEnd o e s := endEl_ok (by decide +kernel)
 
 /-! ### The DOCTYPE -/
-def dX : Dtd := ⟨cs "r", none, none, some []⟩
+def dX : Dtd := ⟨cs "r", none, none, some [], []⟩
 def s9 : B := { h := heap [{ ty := 9, name := cs "#document" }], doc := 0, cur := some 0 }
 def dtT (p : Opt → Ev → B → S) (v : Int) (dt : Option Nat) (ent : Bool) (out : Option E) : Bool :=
   let (r, s) := p (oF (always v)) (.startDt (cs "r") none none true) s9
@@ -426,10 +452,10 @@ theorem decl_wrong3 : ¬DeclTextLaw fun c => match c with | .node (some (e, _)) 
 
 /-! ### What is not so -/
 /-- Every document is built. Not with two ELEMENT declarations for one name. -/
-def AllBuilt (p : Opt → List Ev → Option T → H → Except E Nat × B) : Prop := ∀ (o : Opt) (D : Dc) (sub : Option T), o.flt = none → Misc D.before → CtOk o D.after → ∃ n, (p o D.evs sub h0).1 = .ok n
-theorem allBuilt_refuted : ¬AllBuilt parse := fun L => by
-  obtain ⟨n, h⟩ := L {} docT none rfl trivial (docT_ok _)
-  obtain ⟨s, e, _⟩ := (docLaw_proven {} docT none h0 rfl good_h0 trivial (docT_ok _)).2 ⟨cs "a", by decide +kernel⟩
+def AllBuilt (p : Opt → List Ev → List XEv → B → Except E Got × B) : Prop := ∀ (o : Opt) (D : Dc), o.flt = none → Misc D.before → CtOk o D.after → ∃ r, (p o D.evs D.xevs (new o h0)).1 = .ok r
+theorem allBuilt_refuted : ¬AllBuilt parseString := fun L => by
+  obtain ⟨n, h⟩ := L {} docT rfl trivial (docT_ok _)
+  obtain ⟨s, e, _⟩ := (docLaw_proven {} docT (new {} h0) rfl (newLaw_proven {} h0 good_h0).1 trivial (docT_ok _)).2 ⟨cs "a", by decide +kernel⟩
   rw [e] at h; cases h
 /-- A filter may answer skip for any node: the builder goes on. Not for an entity with a value. -/
 def SkipWorks (p : Opt → Ev → B → S) : Prop := ∀ (s : B) (d : Decl), s.ent = true → hasDt s = true → (p (oF (always 3)) (.entity d.name false d.value d.sys d.pub d.nota) s).1 = .ok ()
@@ -443,14 +469,81 @@ theorem anyContext_refuted : ¬AnyContext getDeclarations := fun L => by
   obtain ⟨t, h⟩ := L .document fun _ _ h => by cases h
   cases h
 
+/-- A builder that has been used gives what a new one gives. Not with whitespace_in_element_content off, after a document without a DTD: the white text stays. -/
+def ReusedSame (p : Opt → List Ev → List XEv → B → Except E Got × B) : Prop := ∀ (o : Opt) (D₁ D : Dc), o.flt = none → Misc D₁.before → CtOk o D₁.after → ¬Twice D₁.decls → Misc D.before → CtOk o D.after → ¬Twice D.decls →
+  let s := (p o D₁.evs D₁.xevs (new o h0)).2
+  ∃ r t, p o D.evs D.xevs s = (.ok r, t) ∧ DocBuilt o D s t r
+/-- `<r/>`, and `<!DOCTYPE r [<!ELEMENT r EMPTY>]><r> </r>` -/
+def docP : Dc := { decl := none, before := .nil, dt := none, after := .el (nm "r") [] [] .nil .nil }
+def docW : Dc := { decl := none, before := .nil, dt := some ⟨cs "r", none, none, some [.elem (cs "r") 1], [cs "<!ELEMENT r EMPTY>"]⟩, after := .el (nm "r") [] [] (.text (cs " ") .nil) .nil }
+theorem reusedSame_refuted : ¬ReusedSame parseString := fun L => by
+  have k1 : CtOk optX docP.after := ⟨fun _ => by decide, (fun _ h => by cases h), (fun _ h => by cases h), (fun _ h => by cases h), (fun _ h => by cases h), by decide +kernel, by decide +kernel, trivial, trivial⟩
+  have k2 : CtOk optX docW.after := ⟨fun _ => by decide, (fun _ h => by cases h), (fun _ h => by cases h), (fun _ h => by cases h), (fun _ h => by cases h), by decide +kernel, by decide +kernel, trivial, trivial⟩
+  have n1 : ¬Twice docP.decls := fun ⟨q, h⟩ => by simp [docP, Dc.decls, modelsFor] at h
+  have n2 : ¬Twice docW.decls := fun ⟨q, h⟩ => by by_cases e : cs "r" = q <;> simp [docW, Dc.decls, modelsFor, e] at h
+  obtain ⟨r, t, e, Q⟩ := L optX docP docW rfl trivial k1 n1 trivial k2 n2
+  obtain ⟨l1, l2, dn, q1, q2, q3, _, q5⟩ := Q.tree
+  have q2 : Desc _ _ _ _ l1 .nil := q2
+  cases q2
+  cases dn with
+  | none => exact q5.elim
+  | some n =>
+    rw [treeC_eq (onlyE_ok Q.info), show treeC optX (onlyE docW.decls) none docW.after = .el (cs "r") none none [] .nil .nil by decide +kernel] at q3
+    have h1 := read_ok q3 3 (by decide)
+    have h2 : l2 = (t.h.nd (parseString optX docP.evs docP.xevs (new optX h0)).2.doc).kids.drop 1 := by rw [q1]; rfl
+    have h3 : t = (parseString optX docW.evs docW.xevs (parseString optX docP.evs docP.xevs (new optX h0)).2).2 := (congrArg Prod.snd e).symm
+    rw [h2, h3] at h1
+    revert h1; decide +kernel
+
 /-! ### `parseString` of the module (:916-924) -/
-def parseStringM (ns : Bool) (evs : List Ev) (sub : Option T) (h : H) : Except E Nat × B := if ns = true then parse { ns := true } evs sub h else parse { ns := false } evs sub h
-/-- With `namespaces` the builder is ExpatBuilderNS, else ExpatBuilder, each with the default options: the document of the law. -/
-def ParseStringLaw (p : Bool → List Ev → Option T → H → Except E Nat × B) : Prop := ∀ (b : Bool) (D : Dc) (sub : Option T) (h : H), Good h → Misc D.before → CtOk { ns := b } D.after →
-  (¬Twice D.decls → ∃ s, p b D.evs sub h = (.ok h.top, s) ∧ DocBuilt { ns := b } D sub h s) ∧ (Twice D.decls → ∃ s, p b D.evs sub h = (.error ⟨"AssertionError", []⟩, s) ∧ ∀ y < h.top, norm (s.h.nd y) = norm (h.nd y))
-theorem parseStringLaw_proven : ParseStringLaw parseStringM := fun b D sub h g m k => by
-  have := docLaw_proven { ns := b } D sub h rfl g m k
-  cases b <;> exact this
+/-- The heap is what is left; the builder goes. -/
+def parseStringM (ns : Bool) (evs : List Ev) (xs : List XEv) (h : H) : Except E Got × H :=
+  let (r, s) := if ns = true then parseString { ns := true } evs xs (new { ns := true } h) else parseString { ns := false } evs xs (new { ns := false } h)
+  (r, s.h)
+/-- With `namespaces` the builder is ExpatBuilderNS, else ExpatBuilder, each new and with the default options: the document of the law, and it is new. -/
+def ParseStringLaw (p : Bool → List Ev → List XEv → H → Except E Got × H) : Prop := ∀ (b : Bool) (D : Dc) (h : H), Good h → Misc D.before → CtOk { ns := b } D.after →
+  (¬Twice D.decls → ∃ r s t, p b D.evs D.xevs h = (.ok r, t.h) ∧ r.doc = h.top ∧ s.doc = h.top ∧ s.h.top = h.top + 1 ∧ (∀ y < h.top, s.h.nd y = h.nd y) ∧ DocBuilt { ns := b } D s t r) ∧
+  (Twice D.decls → ∃ g, p b D.evs D.xevs h = (.error ⟨"AssertionError", []⟩, g) ∧ ∀ y < h.top, norm (g.nd y) = norm (h.nd y))
+theorem parseStringLaw_proven : ParseStringLaw parseStringM := fun b D h g m k => by
+  obtain ⟨N1, N2, N3, N4, N5⟩ := newLaw_proven { ns := b } h g
+  have := docLaw_proven { ns := b } D (new { ns := b } h) rfl N1 m k
+  rw [show ({ ns := b } : Opt).used (new { ns := b } h) = { ns := b } by unfold Opt.used; rw [if_neg (by rw [N5]; decide)]] at this
+  have e : ∀ x, parseString { ns := b } D.evs D.xevs (new { ns := b } h) = x → parseStringM b D.evs D.xevs h = (x.1, x.2.h) := fun x hx => by rw [← hx]; cases b <;> rfl
+  refine ⟨fun nt => ?_, fun tw => ?_⟩
+  · obtain ⟨r, t, q1, q2, q3⟩ := this.1 nt
+    exact ⟨r, _, t, e _ q1, q2.doc.trans N2, N2, N3, N4, q2⟩
+  · obtain ⟨t, q1, _, _, q4⟩ := this.2 tw
+    exact ⟨t.h, e _ q1, fun y hy => (q4 y (by omega) (by omega)).trans (by rw [N4 y hy])⟩
+
+/-! ### A URI with a space -/
+/-- With namespaces, a start tag in a state without crutches whose name has a URI with a space (four parts or more): ValueError with the name in it. No node is made, and the declarations wait on; only the first start tag still counts as seen. -/
+def SpaceLaw (p : Opt → Ev → B → S) : Prop := ∀ (o : Opt) (l : List T) (a : List (T × T)) (s : B), o.ns = true → s.crut = [] → (∀ x ∈ l, 32 ∉ x) → 4 ≤ l.length →
+  ∃ t, p o (.start (spaced l) a) s = (.error ⟨"ValueError", [.s (cs "Unsupported syntax: spaces in URIs not supported: " ++ UnicodeObj.unicodeRepr (spaced l))]⟩, t) ∧ t = { s with first := false, finE := t.finE }
+theorem spaceLaw_proven : SpaceLaw on := by
+  intro o l a s ho hc hl h4
+  have m : 32 ∈ spaced l := by
+    match l, h4 with
+    | x :: y :: r, _ => exact List.mem_append_right _ (.head _)
+  have e := (nsNameLaw_proven l hl (by omega)).2.2 h4
+  show ∃ t, onStart o (spaced l) a s.crut s = _ ∧ _
+  rw [hc]; unfold onStart elBase; dsimp only
+  rw [if_pos ho]; unfold elN; rw [if_pos m, e]
+  refine ⟨_, rfl, ?_⟩
+  cases s with | mk => simp only at hc; subst hc; rename_i f _ _ _ _ _ _ _ _ _ _; dsimp only; split
+                       · rfl
+                       · rename_i h; simp only [Bool.not_eq_true] at h; subst h; rfl
+/-- the name is taken as it is -/
+theorem space_wrong1 : ¬SpaceLaw fun o e s => match e with | .start n a => if (nsName n).toOption.isNone then on { o with ns := false } (.start n a) s else on o e s | _ => on o e s := fun L => by
+  obtain ⟨t, h, _⟩ := L {} [cs "u", cs "v", cs "w", cs "x"] [] (new {} h0) rfl rfl (by decide) (by decide)
+  have := congrArg (fun r : S => r.1.toOption.isNone) h
+  revert this; dsimp only; decide +kernel
+/-- the element is in the tree before the error -/
+theorem space_wrong2 : ¬SpaceLaw fun o e s => match on o e s with | (.error x, t) => (.error x, (onCom o (cs "x") t).2) | r => r := fun L => by
+  obtain ⟨t, h, h'⟩ := L {} [cs "u", cs "v", cs "w", cs "x"] [] (new {} h0) rfl rfl (by decide) (by decide)
+  have h1 := congrArg (fun r : S => r.2.h.top) h
+  have h2 := congrArg (fun r : B => r.h.top) h'
+  dsimp only at h1 h2; rw [h2] at h1
+  revert h1; decide +kernel
 
 /-! ### Together -/
 def FilterHere : Prop := StartLaw ctlStart ∧ AcceptLaw ctlAccept
@@ -461,17 +554,23 @@ def NodeFltHere : Prop := LeafLaw on ∧ DtFltLaw on ∧ EntFltLaw on ∧ NotaFl
 theorem nodeFltHere : NodeFltHere := ⟨leafLaw_proven, dtFltLaw_proven, entFltLaw_proven, notaFltLaw_proven⟩
 def InfoHere : Prop := AttrTypeLaw EI.getAttributeType EI.getAttributeTypeNS EI.isId EI.isIdNS ∧ InfoLaw EI.isElementContent EI.isEmpty EI.init EI.getstate EI.setstate
 theorem infoHere : InfoHere := ⟨attrTypeLaw_proven, infoLaw_proven⟩
-def DocHere : Prop := DocLaw parse ∧ ParseStringLaw parseStringM
-theorem docHere : DocHere := ⟨docLaw_proven, parseStringLaw_proven⟩
+def DocHere : Prop := DocLaw parseString ∧ ParseStringLaw parseStringM ∧ SpaceLaw on
+theorem docHere : DocHere := ⟨docLaw_proven, parseStringLaw_proven, spaceLaw_proven⟩
+def SubsetHere : Prop := ExtractLaw extract
+theorem subsetHere : SubsetHere := extractLaw_proven
+def LifeHere : Prop := NewLaw new ∧ ResetLaw reset initNs ∧ StopLaw parseString
+theorem lifeHere : LifeHere := ⟨newLaw_proven, resetLaw_proven, stopLaw_proven⟩
+def ReusedHere : Prop := ReusedSame parseString
+theorem reusedHere_refuted : ¬ReusedHere := reusedSame_refuted
 def NsNameHere : Prop := NsNameLaw nsName
 theorem nsNameHere : NsNameHere := nsNameLaw_proven
 def DeclsHere : Prop := DeclTextLaw getDeclarations
 theorem declsHere : DeclsHere := declTextLaw_proven
 def NotationsHere : Prop := NotationsKept on
 theorem notationsHere_refuted : ¬NotationsHere := notationsKept_refuted
-def StartAskedHere : Prop := StartAsked parse
+def StartAskedHere : Prop := StartAsked parseString
 theorem startAskedHere_refuted : ¬StartAskedHere := startAsked_refuted
-def AllBuiltHere : Prop := AllBuilt parse
+def AllBuiltHere : Prop := AllBuilt parseString
 theorem allBuiltHere_refuted : ¬AllBuiltHere := allBuilt_refuted
 def SkipHere : Prop := SkipWorks on
 theorem skipHere_refuted : ¬SkipHere := skipWorks_refuted
