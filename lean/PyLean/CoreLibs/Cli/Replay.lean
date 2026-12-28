@@ -67,6 +67,7 @@ def bases (c : String) : List String :=
   | "IndentationError" => [c, "SyntaxError"] ++ ex
   | "TabError" => [c, "IndentationError", "SyntaxError"] ++ ex
   | "FileNotFoundError" | "PermissionError" | "IsADirectoryError" => [c, "OSError"] ++ ex
+  | "UnicodeDecodeError" => [c, "UnicodeError", "ValueError"] ++ ex
   | _ => c :: ex
 
 def isA (c : String) : PyExc → Bool

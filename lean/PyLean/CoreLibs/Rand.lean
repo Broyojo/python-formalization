@@ -15,6 +15,7 @@ import PyLean.CoreLibs.Rand.DistSupport
 import PyLean.CoreLibs.Rand.MtEntries
 import PyLean.CoreLibs.Rand.ParseArgs
 import PyLean.CoreLibs.Rand.Mend
+import PyLean.CoreLibs.Rand.MainCli
 
 /-! Registry for the `Rand` area of CoreLibs: Lib/random.py, Modules/_randommodule.c, CPython 3.15.2. -/
 
@@ -516,6 +517,11 @@ def entries : List Entry := mtEntries ++ [
     source := "Lib/random.py:1020-1044; Lib/argparse.py:2148-2504, :2536-2958", status := .proven
     prop := ``Cli.ParseArgsLaw, thm := some ``Cli.parseArgsLaw_proven
     notes := "argparse is the mirror of CoreLibs/Cli/Argparse.lean for this parser (abbreviations, -xyz chains, '=' arguments, --, negative numbers, mutual exclusion, conversions and their messages); int(), float(), \\d, difflib's suggestion and the layout of usage and help stay parameters. No other function satisfies the first statement. Difftest difftest/climain_diff.py replays recorded runs in which any operation may raise. Limits: import argparse does not fail, gettext gives the English messages, arg_list is None or a list of exact str. The data of the parser is compared with the real one (rand.parser)." },
+  { id := "rand-main-cli", pyFile := "Lib/random.py", pyFns := ["main"]
+    statement := "main(arg_list), whole body from the command line to the result, for every list of arguments (sys.argv[1:] for None) and every world: the arguments go through the parser of _parse_args (-h: help and SystemExit(0); an error: its message and SystemExit(2)), format_help() runs, and then the first that is given decides. -c with a list: choice(list). -i N, 0 and negative too: randint(1, N). -f X, 0.0 too: uniform(0, X). --test N with N not 0 (10000 without a value): _test(N), and '' is returned. Otherwise, and for --test 0, the arguments without an option: none gives the help text, two or more choice(them), and one: if int() takes it, randint(1, N), whose ValueError (N < 1) leads to uniform(0, float(N)), or to the OverflowError of float(N); if only float() takes it, uniform(0, X); if neither does, choice(its words by split()). A ValueError of uniform for the one argument becomes AttributeError(\"'float' object has no attribute 'split'\"). Every other exception of a call is passed on, and a value is returned as it is. No other function meets this."
+    source := "Lib/random.py:1047-1083, :1020-1044; Doc/library/random.rst, command-line usage", status := .proven
+    prop := ``Cli.MainLaw, thm := some ``Cli.mainLaw_proven
+    notes := "choice, randint, uniform, _test, int() and float() of a text, float() of an int and split() are operations of the world, any functions; what the first three do is in their own entries. Limits: those of rand-parse-args. Wrong functions refuted: intOne_wrong (-i N gives 1), noFloat_wrong (-f not looked at), intTruth_wrong (-i 0 as not given), oneIsChoice_wrong, noFallback_wrong, testHelp_wrong, splitAfter_wrong. Test: difftest/mend3_randmain_diff.py, the real main with scripted functions and with the real ones." },
   { id := "rand-parse-args-wrong", pyFile := "Lib/random.py", pyFns := ["_parse_args"]
     statement := "Not _parse_args: no mutual exclusion for -f, --test without a value 1000, -i read by float(), input of one argument, -c of one argument, another formatter, the help made first, sys.argv used for an empty list too."
     source := "Lib/random.py:1020-1044", status := .proven
