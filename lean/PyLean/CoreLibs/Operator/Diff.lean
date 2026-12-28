@@ -4,6 +4,7 @@ import PyLean.CoreLibs.Operator.Copy
 import PyLean.CoreLibs.Operator.Abc
 import PyLean.CoreLibs.Operator.AbcDiff
 import PyLean.CoreLibs.Operator.AbcObjDiff
+import PyLean.CoreLibs.Operator.TableDiff
 
 /-! Differential-testing handler for `corelibs` cases with `"fn": "operator.<name>"`. The dispatcher in
 `CoreLibs/Diff.lean` strips the `operator.` prefix. `"twin"` selects C or Python. -/
@@ -759,6 +760,6 @@ def run (fn : String) (j : Json) : Except String Json := do
     pure (okJ (toJson out))
   | _ => throw s!"unknown fn operator.{fn}"
 
-def handler : Handler := fun fn j => some (run fn j)
+def handler : Handler := fun fn j => some (if fn = "table" then Table.runTable j else run fn j)
 
 end PyLean.CoreLibs.Operator
