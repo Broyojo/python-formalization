@@ -1,4 +1,5 @@
 import PyLean.Registry
+import PyLean.CoreLibs.Functools.CReprEff
 import PyLean.CoreLibs.Functools.Strength
 import PyLean.CoreLibs.Functools.Diff
 import PyLean.CoreLibs.Functools.Props
@@ -1590,7 +1591,25 @@ def entries : List Entry := [
     prop := ``Eff.Tape.DispatchCacheTransparent
     thm := some ``Eff.Tape.dispatchCacheTransparent_refuted
     bug := some "corelibs-singledispatch-register-during-dispatch"
-    notes := "Counterexample: a __subclasshook__ that registers its class while _find_impl runs. dispatch then stores the implementation it found before, after register emptied the cache, and it stays." }
+    notes := "Counterexample: a __subclasshook__ that registers its class while _find_impl runs. dispatch then stores the implementation it found before, after register emptied the cache, and it stays." },
+  { id := "corelibs-functools-partial-repr-c-law"
+    pyFile := cfile
+    pyFns := ["partial_repr"]
+    statement := "The repr of a C partial object, for any code that runs on the way and any changes that it makes to the object and to the dictionary of keywords. If Py_ReprEnter raises, its exception goes out; if the repr of this object runs already in this thread, the text is '...' and nothing else is asked. Else the function, the tuple and the dictionary of the start are used to the end. The reprs of the positional arguments come first, in order. Then the keywords by PyDict_Next on the dictionary as it is at each moment: from the place behind the last entry the next entry of the table, whose key is asked for str and then whose value, the one read before the key was asked, for repr; so an entry deleted before its turn is not shown, a changed value is shown new, an added keyword is shown, and it ends if and only if there is a place with no entry behind it. Then the module name and the qualified name of the type are read, then str of the module name and repr of the function. The first exception ends it. The text is module.qualname(function, a, ..., k=v, ...), and the mark of Py_ReprEnter is taken away at the end, after an exception too. There is one outcome at most. If nothing raises and nothing changes, the text shows all arguments and all keywords in the order of the dictionary."
+    source := "Modules/_functoolsmodule.c:704-782"
+    status := .proven
+    prop := ``CReprEff.Law
+    thm := some ``CReprEff.law_proven
+    notes := "The law is a big step relation; the function ends with an outcome exactly if the relation has it, so where code adds a keyword in every round neither has one. PyDict_Next is any function of the dictionary, the place and the world, so a dictionary made anew while it is shown is in the law. Assumed: no MemoryError, and str of the qualified name, an exact str, runs no code. Tested against CPython 3.15.2 (difftest/partial_repr_diff.py --cases 20000, seeds 1 to 4) with a model of the table (holes, and the resize that closes them), str keys and keys with code, code that deletes, sets and adds keywords, calls __setstate__, asks the repr again or raises, a module name that is any object, and the mark after the call. Not tested: a type without __module__ and an exception of Py_ReprEnter. Lean: CoreLibs/Functools/CReprEff.lean." },
+  { id := "corelibs-functools-partial-repr-c-law-wrong"
+    pyFile := cfile
+    pyFns := ["partial_repr"]
+    statement := "Eight wrong functions do not have the law of corelibs-functools-partial-repr-c-law: the keywords are those of the start, so an entry deleted by the text of a key is still shown; the dictionary is that of the moment and not that of the start; the mark of Py_ReprEnter stays; it stays after an exception; a repr inside the repr of the same object goes on; the keys are shown with repr; an exception of a key is passed over; two entries at most are shown."
+    source := "Modules/_functoolsmodule.c:704-782"
+    status := .proven
+    prop := ``CReprEff.ReprWrong
+    thm := some ``CReprEff.reprWrong_proven
+    notes := "Lean: CoreLibs/Functools/CReprEff.lean." }
 ]
 
 end PyLean.CoreLibs.Functools
