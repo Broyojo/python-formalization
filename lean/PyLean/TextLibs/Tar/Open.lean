@@ -103,18 +103,18 @@ def initGuard (n : Nat) : AM U F Unit := catch_ (fun _ => true) (initRead W n) f
 def absName (name : Option T) : M U (Option T) := match name with
   | some t => if t = [] then return none else do return some (← W.abspath t)
   | none => return none
-/-- From :1846 on, with the file and the values of name, mode, _mode and _extfileobj -/
+/-- From :1848 on, with the file and the values of name, mode, _mode and _extfileobj -/
 def build (C : Cls) (n : Nat) (a : Args) (f : F) (name : Option T) (mode raw : T) (ext : Bool) : M U (TF F) := do
   let name ← absName W name
   let offset ← W.tell f
   onNew { fresh C a f name mode raw ext with offset := offset } (initGuard W n) fun _ s => s
-/-- :1831-1837 -/
+/-- :1834-1840 -/
 def openOwn (C : Cls) (n : Nat) (a : Args) (name : Option T) (mode raw : T) : M U (TF F) :=
   if mode = cs "a" then do
     if ← W.exists_ name then build W C n a (← W.openF name raw) name mode raw false
     else build W C n a (← W.openF name (cs "wb")) name (cs "w") (cs "wb") false
   else do build W C n a (← W.openF name raw) name mode raw false
-/-- :1830-1845, with the `_mode` of the mode -/
+/-- :1834-1847, with the `_mode` of the mode -/
 def initWith (C : Cls) (n : Nat) (a : Args) (name : Option T) (mode raw : T) : Option F → M U (TF F)
   | none => openOwn W C n a name mode raw
   | some f => do
@@ -206,7 +206,7 @@ def methodOf (comptype : T) : Option T → T → Option F → Kw → M U (TF F) 
   if comptype = cs "gz" then gzopen W C n else if comptype = cs "bz2" then bz2open W C n else if comptype = cs "xz" then xzopen W C n else if comptype = cs "zst" then zstopen W C n else taropen W C n
 /-- `e!r` of an exception with one text -/
 def excRepr (e : PyExc) : T := cs e.className ++ cs "(" ++ UnicodeObj.unicodeRepr (cs e.message) ++ cs ")"
-/-- `for comptype in sorted(cls.OPEN_METH, key=not_compressed)` (:1977-1990) with `error_msgs` -/
+/-- `for comptype in sorted(cls.OPEN_METH, key=not_compressed)` (:1977-1994) with `error_msgs` -/
 def tryAll (name : Option T) (fileobj : Option F) (k : Kw) : List T → List T → M U (TF F)
   | [], msgs => raise (readErr (Zf.str (cs "file could not be opened successfully:\n" ++ List.intercalate [10] msgs)))
   | c :: r, msgs => do
@@ -221,7 +221,7 @@ def orT (a b : T) : T := if a = [] then b else a
 /-- The two parts of `mode.split(c, 1)`, for a `mode` with `c`, `or "r"` and `or "tar"` -/
 def front (c : Nat) (m : T) : T := orT (m.takeWhile (· ≠ c)) (cs "r")
 def back (c : Nat) (m : T) : T := orT ((m.dropWhile (· ≠ c)).drop 1) (cs "tar")
-/-- The branch for a stream (:2006-2034) -/
+/-- The branch for a stream (:2009-2034) -/
 def openStream (name : Option T) (filemode comptype : T) (fileobj : Option F) (bufsize : Int) (k : Kw) : M U (TF F) :=
   if filemode ∉ ([cs "r", cs "w"] : List T) then raise (.valueError "mode must be 'r' or 'w'")
   else if k.compresslevel.isSome = true ∧ comptype ∉ ([cs "gz", cs "bz2"] : List T) then raise (.valueError "compresslevel is only valid for w|gz and w|bz2 modes")
@@ -247,7 +247,7 @@ def openTar (name : Option T) (mode : T) (fileobj : Option F) (bufsize : Int) (k
   if ← nothing W name fileobj then raise (.valueError "nothing to open") else byMode W C n name mode fileobj bufsize k
 /-- The subclasses of TarError, and itself -/
 def tarErrs : List String := ["TarError", "ExtractError", "ReadError", "CompressionError", "StreamError", "FilterError", "AbsolutePathError", "OutsideDestinationError", "SpecialFileError", "AbsoluteLinkError", "LinkOutsideDestinationError", "LinkFallbackError"] ++ headerErrs
-/-- :3137-3142 -/
+/-- :3136-3141 -/
 def firstOpen (src : F ⊕ T) : M U (TF F) := match src with
   | .inl f => do
     let pos ← W.tell f

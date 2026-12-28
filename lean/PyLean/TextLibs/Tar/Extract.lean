@@ -170,7 +170,7 @@ def utime (t : TI Nat) (target : T) : M U Unit :=
 
 /-- `except symlink_exception` -/
 def linkE (e : PyExc) : Bool := W.isA "AttributeError" e || W.isA "NotImplementedError" e || W.isA "OSError" e
-/-- The first `try` of `makelink_with_filter` (:2814-2842): true if the link is made -/
+/-- The first `try` of `makelink_with_filter` (:2814-2840): true if the link is made -/
 def tryLink (t : TI Nat) (target : T) : M U Bool :=
   if issym t = true then do
     if (← W.lexists target) = true then W.unlink target
@@ -204,12 +204,12 @@ def makelinkWith (n : Nat) (again : Mem → AM U F Unit) (m0 : Mem) (target : T)
   if r.1 = true then return () else do
     let m ← catch_ (W.isA "KeyError") (linkTarget W.toWalkW n m0) fun e => raise (if r.2 = true then exErr "unable to resolve link inside archive" else e)
     fallback W again m0.ti m filter root
-/-- :2693-2696 -/
+/-- :2696-2700 -/
 def makeUpper (target : T) : M U Unit := do
   let upper ← W.paths.dirname target
   if upper ≠ [] then do
     if (← W.exists_ upper) = false then W.makedirs upper
-/-- :2703-2718 -/
+/-- :2707-2723 -/
 def makeOne (n : Nat) (again : Mem → AM U F Unit) (m0 : Mem) (target : T) (filter : Option (Flt G)) (root : Option T) : AM U F Unit :=
   let t := m0.ti
   if isreg t = true then makefile W t target
@@ -219,13 +219,13 @@ def makeOne (n : Nat) (again : Mem → AM U F Unit) (m0 : Mem) (target : T) (fil
   else if islnk t = true ∨ issym t = true then makelinkWith W n again m0 target filter root
   else if t.type ∉ supported then makeunknown W t target
   else makefile W t target
-/-- :2720-2724 -/
+/-- :2725-2729 -/
 def setAll (t : TI Nat) (target : T) (numeric : Bool) : M U Unit := do
   chown W t target numeric
   if issym t = false then do
     chmod W t target
     utime W t target
-/-- The `_extract_member` of one member (:2680-2724); `again` are the calls inside it. -/
+/-- The `_extract_member` of one member (:2680-2729); `again` are the calls inside it. -/
 def memberOnce (n : Nat) (again : Mem → T → Option (Flt G) → Option T → AM U F Unit) (m0 : Mem) (target : T) (setAttrs numeric : Bool) (filter : Option (Flt G)) (root : Option T) : AM U F Unit := do
   let t := m0.ti
   let target := (rstrip [47] target).map fun c => if c = 47 then W.paths.sep else c
@@ -241,7 +241,7 @@ def extractMember (n : Nat) : Nat → Mem → T → Bool → Bool → Option (Fl
 def makelink (n k : Nat) (t : Mem) (target : T) : AM U F Unit := makelinkWith W n (fun m => extractMember W n k m target true false none none) t target none none
 /-- A name is looked up; a member is taken as it is. -/
 def memberOf (n : Nat) (member : T ⊕ Mem) : AM U F Mem := match member with | .inl name => getmember W.toWalkW n name | .inr m => pure m
-/-- :2590-2596 -/
+/-- :2592-2598 -/
 def tryFilter (f : Flt G) (m : Mem) (path : T) : AM U F (Option Mem) := tryX (runFilter W f m path) fun e =>
   if (W.isA "OSError" e || W.isA "UnicodeEncodeError" e || isFilterE e) = true then some (do fatal W e; return none)
   else if isExtractE e = true then some (do nonfatal W e; return none) else none
@@ -366,14 +366,14 @@ def withTar (name mode : T) (body : H → M U Unit) : M U Unit := do
   | none => V.leave h true
   | some e => do V.leave h false; raise e
 def isNot (src : T) : T := UnicodeObj.unicodeRepr src ++ cs " is not a tar archive.\n"
-/-- The keys and values of `compressions` (:3218-3235) -/
+/-- The keys and values of `compressions` (:3222-3237) -/
 def compressions : List (T × T) := [(cs ".gz", cs "gz"), (cs ".tgz", cs "gz"), (cs ".xz", cs "xz"), (cs ".txz", cs "xz"), (cs ".bz2", cs "bz2"), (cs ".tbz", cs "bz2"), (cs ".tbz2", cs "bz2"), (cs ".tb2", cs "bz2"), (cs ".zst", cs "zst"), (cs ".tzst", cs "zst")]
-/-- :3236-3240 -/
+/-- :3238 -/
 def modeOf (ext : T) : T := match get compressions ext with | some c => cs "w:" ++ c | none => cs "w"
 def addAll (h : H) : List T → M U Unit
   | [] => return ()
   | f :: l => do V.add h f; addAll h l
-/-- :3196-3211 for a source and a directory -/
+/-- :3206-3217 for a source and a directory -/
 def unpack (verbose : Bool) (filter : Option T) (src dir : T) : M U Unit := do
   if (← V.isTar src) = true then do
     withTar V src (cs "r:*") fun h => V.extractall h dir filter

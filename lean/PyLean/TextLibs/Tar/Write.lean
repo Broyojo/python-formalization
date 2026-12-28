@@ -69,7 +69,7 @@ def fileType (mode : Int) : Int := mode / 4096 % 16
 
 section
 variable {U F E : Type} (W : AddW U F E)
-/-- :2283-2297: the type REGTYPE or LNKTYPE, and the linkname -/
+/-- :2277-2290: the type REGTYPE or LNKTYPE, and the linkname -/
 def regular (st : Stat) (arc : T) : AM U F (B × T) := do
   let s ← self_
   match (if s.dereference = false ∧ 1 < st.nlink then get s.inodes (st.ino, st.dev) else none) with
@@ -78,7 +78,7 @@ def regular (st : Stat) (arc : T) : AM U F (B × T) := do
 where keep : AM U F (B × T) := do
   if st.ino ≠ 0 then set_ fun s => { s with inodes := put s.inodes (st.ino, st.dev) arc }
   return ([48], [])
-/-- :2280-2311, `none` for a type that is not known -/
+/-- :2277-2303, `none` for a type that is not known -/
 def kindOf (name : T) (st : Stat) (arc : T) : AM U F (Option (B × T)) :=
   let k := fileType st.mode
   if k = 8 then do return some (← regular st arc)
@@ -88,7 +88,7 @@ def kindOf (name : T) (st : Stat) (arc : T) : AM U F (Option (B × T)) :=
   else if k = 2 then return some ([51], [])
   else if k = 6 then return some ([52], [])
   else return none
-/-- :2327-2333 and :2334-2340: a name for a number, from the dictionary, which gets it if it is not there -/
+/-- :2321-2327 and :2328-2334: a name for a number, from the dictionary, which gets it if it is not there -/
 def cached (ask : Int → M U T) (dict : TF F → List (Int × T)) (upd : TF F → List (Int × T) → TF F) (n : Int) : AM U F T := do
   match get (dict (← self_)) n with
   | some t => return t
@@ -104,7 +104,7 @@ def devsOf (type : B) (rdev : Int) : M U (Int × Int) :=
     let a ← W.major rdev
     return (a, ← W.minor rdev)
   else return (0, 0)
-/-- :2313-2340: the member `id`, of a type and with a linkname -/
+/-- :2307-2340: the member `id`, of a type and with a linkname -/
 def filled (st : Stat) (arc : T) (id : Nat) (type : B) (link : T) : AM U F Mem := do
   let uname ← nameFor W W.hasPwd W.pwuid (·.unames) (fun s d => { s with unames := d }) st.uid
   let gname ← nameFor W W.hasGrp W.grgid (·.gnames) (fun s d => { s with gnames := d }) st.gid
@@ -144,7 +144,7 @@ def modeType (t : B) : Int := if t = [48] then 0o100000 else if t = [50] then 0o
 def owner (name : Option T) (n : Option Int) : T := match name with
   | some (c :: r) => c :: r
   | _ => match n with | some n => Zf.dec n | none => cs "None"
-/-- :2358-2374 -/
+/-- :2358-2375 -/
 def frontOne (t : TI Nat) : M U Unit := do
   match t.mode with
   | none => safePrint W.out (cs "??????????")
