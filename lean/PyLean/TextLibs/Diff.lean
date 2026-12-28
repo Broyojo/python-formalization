@@ -82,6 +82,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "rt." then Rt.run fn j
   else if fn.startsWith "rtv." then Rt.runV fn j
   else if fn.startsWith "rtw." then Rt.runWeak fn j
+  else if fn.startsWith "rta." then Rt.runAddr fn j
   else if fn.startsWith "sh." then Sh.run fn j
   else if fn == "fs.run" then Fs.run j
   else if fn.startsWith "pl." then Pl.run fn j

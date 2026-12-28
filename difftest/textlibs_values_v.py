@@ -14,6 +14,7 @@ import linecache
 import logging
 import logging.config
 import logging.handlers
+import operator
 import optparse
 import os
 import pathlib
@@ -26,6 +27,7 @@ import warnings
 import weakref
 
 import common
+from email._parseaddr import AddressList
 
 S = lambda t: {"s": [ord(c) for c in t]}
 
@@ -500,7 +502,29 @@ GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": f
        "suffixes": suffixes, "pattern": pattern, "uri": uri}
 
 
+ADDR = {"add": operator.add, "sub": operator.sub, "iadd": operator.iadd, "isub": operator.isub}
+
+
+def addr(rng, op):
+    """AddressLists 0 to 2; two of them may share a list object, and the operands may be one object."""
+    key = lambda n: ("n%d" % (n // 2), "x%d@y" % (n % 2))
+    lists = [[rng.randrange(5) for _ in range(rng.randrange(7))] for _ in range(3)]
+    dat = rng.choice([[0, 1, 2], [0, 1, 2], [0, 1, 2], [0, 0, 2]])
+    b = rng.choice([1, 1, 1, 2, 0])
+    objs = [[key(n) for n in l] for l in lists]
+    als = [AddressList(None) for _ in range(3)]
+    for a, d in zip(als, dat):
+        a.addresslist = objs[d]
+    num = lambda l: [2 * int(x[0][1:]) + int(x[1][1]) for x in l]
+    r = ADDR[op](als[0], als[b])
+    k = [i for i in range(3) if r is als[i]]
+    return {"lists": lists, "dat": dat, "b": b, "_py": {"ok": [["old", k[0]] if k else ["new", num(r.addresslist)], [num(o) for o in objs]]}}
+
+
 def gen_case(rng):
+    if rng.random() < 0.08:
+        op = rng.choice(list(ADDR))
+        return {"mod": "textlibs", "fn": "rta." + op, **addr(rng, op)}
     if rng.random() < 0.3:
         op = rng.choice(list(OPS))
         return {"mod": "textlibs", "fn": "rtw." + op, **weak(rng, op)}

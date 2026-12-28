@@ -5,6 +5,7 @@ import PyLean.TextLibs.Rt.WeakWrong
 import PyLean.TextLibs.Rt.FrameWrong
 import PyLean.TextLibs.Rt.SameWrong
 import PyLean.TextLibs.Rt.PathWrong
+import PyLean.TextLibs.Rt.AddrWrong
 
 /-! `rtv.*` difftest cases, see difftest/textlibs_values_v.py: a body is run in the world of `Val.lean` on the values and objects of the case. -/
 
@@ -95,6 +96,16 @@ def runWeak (fn : String) (j : Json) : Except String Json := do
   let sorted (l : List Nat) := l.mergeSort (· ≤ ·)
   let now := (List.range sets.length).map fun k => sorted (Wk.members r.2 k)
   let a : List Json := match r.1 with | .ok (.bool b) => ["bool", toJson b] | .ok (.ws k) => if k < s.top then ["old", toJson k] else ["new", toJson (sorted (Wk.members r.2 k))] | .ok .notImplemented => ["notimpl"] | .ok _ => ["?"] | .error e => ["raise", toJson e.className]
+  return Json.mkObj [("ok", .arr #[toJson a, toJson now])]
+/-- `rta.*`: the list objects of the case and the one of each of its AddressLists; the operands are the first and the one that it names. -/
+def runAddr (fn : String) (j : Json) : Except String Json := do
+  let some f := (match fn with | "rta.add" => some (Em.alAddP 999 Ad.world) | "rta.sub" => some (Em.alSubP 999 Ad.world) | "rta.iadd" => some (Em.alIaddP 999 Ad.world) | "rta.isub" => some (Em.alIsubP 999 Ad.world) | _ => none) | throw s!"unknown fn {fn}"
+  let lists := (jList (fld j "lists")).map jT
+  let dat := jT (fld j "dat")
+  let s : Ad.St := { lists := fun k => (lists.getD k []).map Ad.a1, dat := fun k => dat.getD k 0, top := 10 }
+  let r := f (.al 0, .al (jInt (fld j "b")).toNat) s
+  let now := (List.range lists.length).map fun k => (r.2.lists k).map fun p => p.1.headD 0
+  let a : List Json := match r.1 with | .ok (.al k) => if k < s.top then ["old", toJson k] else ["new", toJson ((r.2.of k).map fun p => p.1.headD 0)] | .ok _ => ["?"] | .error _ => ["raise"]
   return Json.mkObj [("ok", .arr #[toJson a, toJson now])]
 /-- The outcome, and after it the attributes that the case asks for -/
 def runV (fn : String) (j : Json) : Except String Json := do
