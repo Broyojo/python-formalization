@@ -153,7 +153,8 @@ theorem iterModulesRules_proven : IterModulesRules := by
 propagates (3), false yields nothing (4), true calls `importer.iter_modules(prefix)` (its
 exception propagating, 5) and iterates the result (6), each value unpacked into `name, ispkg`
 (the unpacking's exception propagating, 7) and given to `k` (8). -/
-def IterImporterModulesRules : Prop :=
+def IterImporterModulesRulesOf (iterImporterModules : ∀ {U σ : Type}, Ops U → Nat → Obj → String → (σ → NP → RM U σ) → σ → RM U σ) :
+    Prop :=
   ∀ (U σ : Type) (O : Ops U) (fuel : Nat) (imp : Obj) (pre : String) (k : σ → NP → RM U σ) (acc : σ) (s : St U),
     (O.kindOf imp = .fileFinder → iterImporterModules O fuel imp pre k acc s = iterFileFinder O imp pre k acc s) ∧
     (O.kindOf imp = .zip → iterImporterModules O fuel imp pre k acc s = iterZip O imp pre k acc s) ∧
@@ -179,6 +180,9 @@ def IterImporterModulesRules : Prop :=
       match n with
       | .str n => k a (n, ispkg)
       | _ => raise (scopeE "module name not a str") : RM U σ) s = k a (n, ispkg) s1)
+
+/-- `IterImporterModulesRulesOf` of the mirrored body. -/
+def IterImporterModulesRules : Prop := IterImporterModulesRulesOf @iterImporterModules
 
 theorem iterImporterModulesRules_proven : IterImporterModulesRules := by
   intro U σ O fuel imp pre k acc s
@@ -370,7 +374,8 @@ theorem zipModulesRules_proven : ZipModulesRules := by
 /-- `[p for p in path if not seen(p)]`, `:92` (`unseen`), from item `n` with this call's `seen`
 items: fuel out is not Python (1); `next()` raising propagates (2); exhaustion returns `seen` and
 the kept items (3); an item already seen is dropped (4); a new one is marked seen and kept (5). -/
-def UnseenRules : Prop :=
+def UnseenRulesOf (unseen : ∀ {U : Type}, Ops U → Src → Nat → Nat → List Obj → List Obj → RM U (List Obj × List Obj)) :
+    Prop :=
   ∀ (U : Type) (O : Ops U) (src : Src) (f n : Nat) (seen out : List Obj) (s : St U),
     unseen O src 0 n seen out s = (s, .error fuelE) ∧
     (∀ s1 e, srcItem O src n s = (s1, .error e) → unseen O src (f + 1) n seen out s = (s1, .error e)) ∧
@@ -379,6 +384,9 @@ def UnseenRules : Prop :=
       unseen O src (f + 1) n seen out s = unseen O src f (n + 1) seen out s1) ∧
     (∀ s1 p, srcItem O src n s = (s1, .ok (some p)) → p ∉ seen →
       unseen O src (f + 1) n seen out s = unseen O src f (n + 1) (seen ++ [p]) (out ++ [p]) s1)
+
+/-- `UnseenRulesOf` of the mirrored body. -/
+def UnseenRules : Prop := UnseenRulesOf @unseen
 
 theorem unseenRules_proven : UnseenRules := by
   intro U O src f n seen out s
@@ -394,7 +402,8 @@ success is `True` (1); an `ImportError` without `onerror` is `False` (2), with `
 propagates without `onerror` (4), and with it calls `onerror(info.name)` and is `False` (5); an
 exception that is not an `Exception` (`KeyboardInterrupt`, `SystemExit`) propagates, `onerror`
 not called (6). -/
-def WalkImportRules : Prop :=
+def WalkImportRulesOf (walkImport : ∀ {U : Type}, Ops U → Obj → String → RM U Bool) :
+    Prop :=
   ∀ (U : Type) (O : Ops U) (onerror : Obj) (name : String) (s : St U),
     (∀ s1, O.import_ name s = (s1, .ok ()) → walkImport O onerror name s = (s1, .ok true)) ∧
     (∀ s1 e, O.import_ name s = (s1, .error e) → e.isA "ImportError" = true →
@@ -409,6 +418,9 @@ def WalkImportRules : Prop :=
         | (s2, .error x) => (s2, .error x))) ∧
     (∀ s1 e, O.import_ name s = (s1, .error e) → e.isA "ImportError" = false → e.isA "Exception" = false →
       walkImport O onerror name s = (s1, .error e))
+
+/-- `WalkImportRulesOf` of the mirrored body. -/
+def WalkImportRules : Prop := WalkImportRulesOf @walkImport
 
 theorem walkImportRules_proven : WalkImportRules := by
   intro U O onerror name s

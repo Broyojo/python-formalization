@@ -3,6 +3,7 @@ import PyLean.PyGrammar.RowNames
 import PyLean.PyGrammar.Lexer.Props
 import PyLean.PyGrammar.Lexer.Stacks
 import PyLean.PyGrammar.Lexer.TokPyProps
+import PyLean.PyGrammar.Lexer.TokPyMend
 import PyLean.PyGrammar.Lexer.TokPyGen
 import PyLean.PyGrammar.Lexer.TokPyRepr
 import PyLean.PyGrammar.Lexer.TokPyOpen
@@ -196,6 +197,12 @@ def entries : List Entry := [
     prop := ``TokPy.DetectEncodingSpec
     thm := some ``TokPy.detectEncodingSpec_proven
     notes := "Also proves CheckSpec and FindCookieSpec. The codec registry is a parameter (lookup and decode results); regex semantics are in TokPyRe." },
+  { id := "pygrammar-tok-detect-whole", pyFile := "Lib/tokenize.py"
+    pyFns := ["detect_encoding"]
+    statement := "detect_encoding(readline) whole: the body as in pygrammar-tok-detect, and its two nested functions. find_cookie(line): no match of cookie_re is None; otherwise the name is normalized and looked up: a LookupError becomes SyntaxError('unknown encoding: ' + name), raised in the handler, any other exception propagates; with no BOM the normalized name is returned; after a BOM 'utf-8' gives 'utf-8-sig' and any other name is SyntaxError('encoding problem: utf-8'). check(line, encoding): a NUL byte is SyntaxError('source code cannot contain null bytes') before anything is decoded; a UnicodeDecodeError of line.decode(encoding) becomes a SyntaxError 'invalid or missing encoding declaration' whose __context__ is the UnicodeDecodeError; any other exception propagates. With a file name each message but the first has its repr, whose own exception propagates."
+    source := "Lib/tokenize.py:359-455 (check :389-399, find_cookie :401-426)"
+    status := .proven, prop := ``TokPy.DetectWhole, thm := some ``TokPy.detectWhole_proven
+    notes := "The codec registry is a parameter (the results of lookup and of decode). Wrong functions proven to fail (TokPyMend.lean): no cookie ever found, the name not normalized, a cookie that is not UTF-8 taken after a BOM, an unknown encoding taken for None; nothing checked, the NUL byte let through, the UnicodeDecodeError propagating." },
   { id := "pygrammar-tok-detect-noncodec"
     pyFile := "Lib/tokenize.py"
     pyFns := ["detect_encoding"]

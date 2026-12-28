@@ -24,7 +24,8 @@ decoding), then `line.decode(encoding)`; only `UnicodeDecodeError` (or a subclas
 `SyntaxError`, raised inside the handler (so the decode error is its context), with
 `repr(filename)` when there is a filename (an exception from `repr` propagates instead, with the
 same context); any other exception of `decode` propagates. -/
-def CheckSpec : Prop :=
+def CheckSpecOf (check : Codecs → Option FObj → List Nat → List Nat → Except Exn Unit) :
+    Prop :=
   ∀ (C : Codecs) (fn : Option FObj) (line enc : List Nat),
     (0 ∈ line → check C fn line enc = .error (synErr "source code cannot contain null bytes")) ∧
     (0 ∉ line → C.decode enc line = none → check C fn line enc = .ok ()) ∧
@@ -37,6 +38,9 @@ def CheckSpec : Prop :=
         .error { synErr ("invalid or missing encoding declaration for " ++ r) with ctx := some e.cls }) ∧
       (∀ f x, fn = some f → f.repr = .error x → check C fn line enc =
         .error { x with ctx := some e.cls }))
+
+/-- `CheckSpecOf` of the mirrored body. -/
+def CheckSpec : Prop := CheckSpecOf check
 
 theorem checkSpec_proven : CheckSpec := by
   intro C fn line enc
@@ -58,7 +62,8 @@ match gives `None`; otherwise the group is normalized by `_get_normal_name`, the
 `codecs.lookup` runs: a `LookupError` (or subclass) becomes `SyntaxError` inside the handler, with
 the filename when there is one; any other exception propagates; and after a BOM only `utf-8` is
 allowed, and becomes `utf-8-sig`. -/
-def FindCookieSpec : Prop :=
+def FindCookieSpecOf (findCookie : Codecs → Option FObj → Bool → List Nat → Except Exn (Option (List Nat))) :
+    Prop :=
   ∀ (C : Codecs) (fn : Option FObj) (bom : Bool) (line : List Nat),
     ((∀ g, ¬ CookieRe line g) → findCookie C fn bom line = .ok none) ∧
     ∀ g, CookieRe line g →
@@ -78,6 +83,9 @@ def FindCookieSpec : Prop :=
               (fun r => "encoding problem for " ++ r ++ ": utf-8") with
             | .ok m => synErr m
             | .error x => x))
+
+/-- `FindCookieSpecOf` of the mirrored body. -/
+def FindCookieSpec : Prop := FindCookieSpecOf findCookie
 
 theorem findCookieSpec_proven : FindCookieSpec := by
   intro C fn bom line

@@ -1,4 +1,5 @@
 import PyLean.Registry
+import PyLean.PyIO.BufMendWrong
 import PyLean.PyIO.BufSpec4
 import PyLean.PyIO.BufWriteEnd
 import PyLean.PyIO.DecodedChars
@@ -88,7 +89,43 @@ def bufferedEntries2 : List Entry := [
     statement := "For every TextIOWrapper state: _get_decoded_chars(n) returns the next n characters after _decoded_chars_used (all for None, fewer at the end) and advances _decoded_chars_used by what it returned, nothing else; two calls in a row return and leave what one call with the sum does; _rewind_decoded_chars(k) after a call that returned k characters restores the state exactly; a rewind past the start raises AssertionError('rewind decoded_chars out of bounds') with no change, any other moves _decoded_chars_used back by k; after _set_decoded_chars(chars), _get_decoded_chars() returns exactly chars."
     source := "the docstrings _pyio.py:2321 ('Set the _decoded_chars buffer'), :2326 ('Advance into the _decoded_chars buffer'), :2345 ('Rewind the _decoded_chars buffer'); the bodies :2320-2333, :2344-2348"
     status := .proven, prop := ``DecodedCharsSpec, thm := some ``decodedCharsSpec_proven
-    notes := "These touch only _decoded_chars and _decoded_chars_used and make no call, so the statement holds whatever the buffer and decoder (TP.TState is the StringIO configuration, but no field besides those two is read). n is a non-negative int, as every caller passes. _rewind_decoded_chars is now its own function (TP.rewindDecoded), which readline's end (TP.finishLine) calls. Wrong functions that fail: a get that does not advance (the sum law), a rewind to 0 (the round trip from a nonzero position), a set that keeps the old _decoded_chars_used. Difftest pyio_diff.py and pyio_text_diff.py exercise them through read/readline/tell of StringIO. The statement now has the frame of _set_decoded_chars: _decoded_chars := chars, _decoded_chars_used := 0, and every other TState field (buffer, _snapshot, _telling, decoder, _b2cratio, newline settings) unchanged, so a set that also clears _snapshot or the decoder fails." }
+    notes := "These touch only _decoded_chars and _decoded_chars_used and make no call, so the statement holds whatever the buffer and decoder (TP.TState is the StringIO configuration, but no field besides those two is read). n is a non-negative int, as every caller passes. _rewind_decoded_chars is now its own function (TP.rewindDecoded), which readline's end (TP.finishLine) calls. Wrong functions that fail: a get that does not advance (the sum law), a rewind to 0 (the round trip from a nonzero position), a set that keeps the old _decoded_chars_used. Difftest pyio_diff.py and pyio_text_diff.py exercise them through read/readline/tell of StringIO. The statement now has the frame of _set_decoded_chars: _decoded_chars := chars, _decoded_chars_used := 0, and every other TState field (buffer, _snapshot, _telling, decoder, _b2cratio, newline settings) unchanged, so a set that also clears _snapshot or the decoder fails." },
+  { id := "pyio-read-unlocked-loop", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedReader._read_unlocked"]
+    statement := "The loop `while avail < n` of BufferedReader._read_unlocked(n), one pass from any gathered chunks, count, state and raw stream: with avail >= n it ends with nothing changed; otherwise one self.raw.read(max(buffer_size, n)): an exception propagates; None or b'' ends it and becomes nodata_val, what was gathered kept; any other bytes are appended to the chunks, their length added to avail, and the loop goes on."
+    source := "Lib/_pyio.py:1119-1125"
+    status := .proven, prop := ``ReadMoreSpec, thm := some ``readMoreSpec_proven
+    notes := "With pyio-bufferedreader-read-unlocked, whose statement names this loop. Wrong functions proven to fail (BufMendWrong.lean): reading nothing more, None taken for the end of the file, a short last chunk dropped. " ++ bufDiffNote },
+  { id := "pyio-flush-unlocked-loop", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedWriter._flush_unlocked"]
+    statement := "The loop `while self._write_buf` of BufferedWriter._flush_unlocked, one pass from any state and raw stream: an empty buffer ends it with no call; otherwise one self.raw.write(self._write_buf): BlockingIOError becomes RuntimeError('self.raw should implement RawIOBase: it should not raise BlockingIOError') and any other exception propagates, the buffer kept; None is BlockingIOError(EAGAIN, 'write could not complete without blocking', 0), the buffer kept; a count above len(buffer) or below 0 is OSError('write() returned incorrect number of bytes'), the buffer kept; any other count n removes the first n bytes and the loop goes on."
+    source := "Lib/_pyio.py:1303-1315"
+    status := .proven, prop := ``FlushLoopSpec, thm := some ``flushLoopSpec_proven
+    notes := "With pyio-bufferedwriter-flush-unlocked, whose statement names this loop. Wrong functions proven to fail (BufMendWrong.lean): never writing, one write whatever its count, trying a failed pass again. " ++ bufDiffNote },
+  { id := "pyio-buffered-mixin-seek", pyFile := "Lib/_pyio.py"
+    pyFns := ["_BufferedIOMixin.seek"]
+    statement := "_BufferedIOMixin.seek(pos, whence), for every argument, state and raw stream: one self.raw.seek(pos, whence), whose exception propagates; a str answer is the TypeError of `new_position < 0`; a negative one OSError('seek() returned an invalid position'); any other int is returned. Nothing else of the object changes."
+    source := "Lib/_pyio.py:779-783"
+    status := .proven, prop := ``MixSeekSpec, thm := some ``mixSeekSpec_proven
+    notes := "Wrong functions proven to fail (BufMendWrong.lean): returning 0, returning the position asked for, returning a negative answer. " ++ bufDiffNote },
+  { id := "pyio-buffered-writer-truncate", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedWriter.truncate"]
+    statement := "BufferedWriter.truncate(pos), for every pos, state and raw stream, under the write lock (already held: the thread hangs): _flush_unlocked, whose exception propagates; then, for None, one self.raw.tell() (after the flush), whose exception propagates; then one self.raw.truncate(pos), whose answer or exception is the result."
+    source := "Lib/_pyio.py:1289-1294"
+    status := .proven, prop := ``TruncateWSpec, thm := some ``truncateWSpec_proven
+    notes := "Wrong functions proven to fail (BufMendWrong.lean): no flush, returning the size asked for, asking the position before the flush. " ++ bufDiffNote },
+  { id := "pyio-buffered-readinto-loop", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedReader._readinto"]
+    statement := "The loop `while written < len(buf)` of BufferedReader._readinto(buf, read1), one pass from any number of bytes written, state and raw stream, and what a buffer that is full enough gives. avail = min(len(read_buf) - read_pos, len(buf)): when it is not 0, a slice longer than the space left is the ValueError of memoryview assignment (avail is bounded by len(buf), not by the space left), otherwise the bytes are stored, read_pos moves by avail, and a full buf ends the loop. Then, with more than buffer_size bytes left, one self.raw.readinto(buf[written:]): its exception propagates, None or 0 ends the loop, any other count is added to written, and readinto1 then ends. Otherwise, unless this is readinto1 with something written, one _peek_unlocked(1), whose exception propagates and whose b'' ends the loop; readinto1 with something written ends; the loop goes on in every other case. In particular, len(buf) <= unread bytes: exactly the first len(buf) unread bytes, no call."
+    source := "Lib/_pyio.py:1191-1219"
+    status := .proven, prop := ``ReadintoLoopSpec, thm := some ``readintoLoopSpec_proven
+    notes := "The locks and the conversions of buf around the loop are in BufReadintoSpec and _peek_unlocked in PeekUnlockedSpec. Wrong functions proven to fail (BufMendWrong.lean): always the ValueError, avail bounded by the space left, bytes stored and not consumed, readinto1 that goes on. " ++ bufDiffNote },
+  { id := "pyio-bufferedrandom-seek-whole", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedRandom.seek"]
+    statement := "BufferedRandom.seek(pos, whence), for every argument, state and raw stream: a whence outside valid_seek_flags is ValueError('invalid whence value') with no call; self.flush(), whose exception propagates; when the read buffer is not empty, under the read lock (already held: the thread hangs) one self.raw.seek(read_pos - len(read_buf), 1), whose exception propagates with the buffer kept and the lock released, and whose answer is not looked at; one self.raw.seek(pos, whence), whose exception propagates with the read buffer kept; the read buffer is then emptied under the lock; after that a str answer is a TypeError, a negative one OSError('seek() returned invalid position'), and any other int is returned."
+    source := "Lib/_pyio.py:1430-1445"
+    status := .proven, prop := ``RandomSeekSpec, thm := some ``randomSeekSpec_proven
+    notes := "Wrong functions proven to fail (BufMendWrong.lean): undoing the read-ahead and always raising, not undoing it, emptying the buffer when the seek fails, returning the position asked for. " ++ bufDiffNote }
 ]
 
 end PyLean.PyIO

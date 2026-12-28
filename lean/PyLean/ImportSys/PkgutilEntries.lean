@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.ImportSys.PkgutilWalk
+import PyLean.ImportSys.PkgutilMend
 
 /-!
 Registry entries for `pkgutil.read_code`, `get_importer`, `iter_importers`, `iter_modules`,
@@ -94,7 +95,19 @@ def pkgutilEntries : List Entry := [
     statement := "get_data(package, resource): find_spec None, loader None, no get_data, a None module or one without __file__ give None; each lookup's exception propagates; the module is sys.modules[package] when present and true, else importlib._bootstrap._load(spec); the result is loader.get_data(os.path.join(os.path.dirname(mod.__file__), *resource.split('/'))), a non-str __file__ the TypeError of dirname."
     source := "Lib/pkgutil.py:361-401"
     status := .proven, prop := ``GetDataRules, thm := some ``getDataRules_proven
-    notes := "Wrong-function test: using a present but falsy sys.modules entry instead of calling _load fails clause 9; using the module's dict instead of loader.get_data fails getDataRest; swallowing an exception of hasattr(loader, 'get_data') fails clause 5. Difftest pdata at 100%." }
+    notes := "Wrong-function test: using a present but falsy sys.modules entry instead of calling _load fails clause 9; using the module's dict instead of loader.get_data fails getDataRest; swallowing an exception of hasattr(loader, 'get_data') fails clause 5. Difftest pdata at 100%." },
+  { id := "importsys-pkgutil-walk-whole", pyFile := "Lib/pkgutil.py"
+    pyFns := ["walk_packages"]
+    statement := "walk_packages(path, prefix, onerror), the whole body: the loop, one step and the recursion as in importsys-pkgutil-walk-packages; the import: __import__(name), after which the package is descended into; ImportError calls onerror(name) when it is not None and is passed over otherwise, another Exception calls onerror(name) when it is not None and propagates otherwise, any other BaseException propagates, and an exception of onerror propagates; and the filter `[p for p in path if not seen(p)]`: the iterator's exception propagates, an item already in seen is dropped, any other is marked and kept, in order."
+    source := "Lib/pkgutil.py:40-94"
+    status := .proven, prop := ``WalkPackagesWhole, thm := some ``walkPackagesWhole_proven
+    notes := "Wrong functions proven to fail (PkgutilMend.lean): never importing, onerror not called for ImportError, every exception passed over without onerror, onerror called for KeyboardInterrupt; no item ever seen, items not marked, the filter ending at the first item seen. Difftest pwalk." },
+  { id := "importsys-pkgutil-iter-importer-modules", pyFile := "Lib/pkgutil.py"
+    pyFns := ["iter_importer_modules"]
+    statement := "iter_importer_modules(importer, prefix) by the type of importer (singledispatch): a FileFinder goes to _iter_file_finder_modules and a zipimporter to iter_zipimport_modules, both stated whole; any other: hasattr(importer, 'iter_modules'), whose exception propagates and whose False yields nothing; importer.iter_modules(prefix), whose exception propagates; each item of its iteration, in order, unpacked and yielded, each exception propagating where it is raised."
+    source := "Lib/pkgutil.py:123-127, 171-172, 207"
+    status := .proven, prop := ``IterImporterWhole, thm := some ``iterImporterWhole_proven
+    notes := "Wrong functions proven to fail (PkgutilMend.lean): yielding nothing, the prefix not passed on, the zipimporter registration missing. Difftest pimods." }
 ]
 
 end PyLean.ImportSys.Run

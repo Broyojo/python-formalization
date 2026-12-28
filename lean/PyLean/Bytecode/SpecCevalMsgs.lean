@@ -190,12 +190,16 @@ theorem checkExcClasses_eq (p : Val → Bool) (rt : Rt) : ∀ (l : List Val),
     · simp [checkExceptTypeValid.checkExcClasses, bind, EStateM.bind, hx, hp, ht]
     · simp [checkExceptTypeValid.checkExcClasses, bind, EStateM.bind, hx, hp, catchMsg, catchMsgSpec]
 
-def CheckExceptTypeValidRules : Prop := ∀ (right : Val) (rt : Rt) (p : Val → Bool),
+def CheckExceptTypeValidRulesOf (checkExceptTypeValid : Val → RM Unit) :
+    Prop := ∀ (right : Val) (rt : Rt) (p : Val → Bool),
   (∀ items, tupleCheckItems? right rt = .ok (some items) rt →
     (∀ x ∈ items.toList, isExcClass x rt = .ok (p x) rt) →
     checkExceptTypeValid right rt = if items.toList.all p then .ok () rt else typeError catchMsgSpec rt) ∧
   (tupleCheckItems? right rt = .ok none rt → isExcClass right rt = .ok (p right) rt →
     checkExceptTypeValid right rt = if p right then .ok () rt else typeError catchMsgSpec rt)
+
+/-- `CheckExceptTypeValidRulesOf` of the mirrored body. -/
+def CheckExceptTypeValidRules : Prop := CheckExceptTypeValidRulesOf checkExceptTypeValid
 
 theorem checkExceptTypeValidRules_proven : CheckExceptTypeValidRules := by
   intro right rt p

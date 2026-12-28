@@ -120,14 +120,18 @@ exactly one call `self.raw.seek(pos, whence)` (`AttributeError` after `detach`),
 exception propagates; a `str` answer raises the `TypeError` of `new_position < 0`; a
 negative int raises `OSError('seek() returned an invalid position')`; another int is
 returned. -/
-def MixSeekSpec : Prop := ∀ (p w : Int) (R : PH) (s : BufP),
-  BP2.mixSeek p w R s =
+def MixSeekSpecOf (mixSeek : Int → Int → PM Int) :
+    Prop := ∀ (p w : Int) (R : PH) (s : BufP),
+  mixSeek p w R s =
     match BP2.onRaw "seek" (.seek p w) (fun r => r.seek p w) R s with
     | (s1, .error e) => (s1, .error e)
     | (s1, .ok (.error e)) => (s1, .error e)
     | (s1, .ok (.ok .wrong)) => (s1, .error (strLtErr "<"))
     | (s1, .ok (.ok (.int n))) =>
       if n < 0 then (s1, .error (osError "seek() returned an invalid position")) else (s1, .ok n)
+
+/-- `MixSeekSpecOf` of the mirrored body. -/
+def MixSeekSpec : Prop := MixSeekSpecOf BP2.mixSeek
 
 theorem mixSeekSpec_proven : MixSeekSpec := by
   intro p w R s
@@ -277,8 +281,9 @@ truncate); `pos=None` becomes `self.raw.tell()` as the raw answers it, unchecked
 exception propagates); then one call `self.raw.truncate(pos)`, whose exception propagates
 and whose answer (not `pos`) is returned (a `str` from `raw.tell()` reaches the harness
 raw's `truncate`, which refuses it). The lock is released whatever happened. -/
-def TruncateWSpec : Prop := ∀ (q : Option Int) (R : PH) (s0 : BufP),
-  BP2.truncateW q R s0 =
+def TruncateWSpecOf (truncateW : Option Int → PM Val) :
+    Prop := ∀ (q : Option Int) (R : PH) (s0 : BufP),
+  truncateW q R s0 =
     (if s0.wl then ({ s0 with hung := true }, .error hangErr) else
       relock true <|
       match BP2.flushUnlocked (BP2.fuelOf s0) R { s0 with wl := true } with
@@ -296,6 +301,9 @@ def TruncateWSpec : Prop := ∀ (q : Option Int) (R : PH) (s0 : BufP),
             | (s3, .error e) => (s3, .error e)
             | (s3, .ok (.error e)) => (s3, .error e)
             | (s3, .ok (.ok ())) => (s3, .ok .none))
+
+/-- `TruncateWSpecOf` of the mirrored body. -/
+def TruncateWSpec : Prop := TruncateWSpecOf BP2.truncateW
 
 theorem truncateWSpec_proven : TruncateWSpec := by
   intro q R s0

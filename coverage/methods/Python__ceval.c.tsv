@@ -96,7 +96,7 @@ Python/ceval.c	3051	3086	check_lazy_import_compatibility	check_lazy_import_compa
 Python/ceval.c	3089	3093	is_lazy_import_module_level	is_lazy_import_module_level(void)	todo		changed-in-3.15: new function
 Python/ceval.c	3096	3164	_PyEval_LazyImportName	_PyEval_LazyImportName(PyThreadState *tstate, PyObject *builtins, PyObject *globals, PyObject *locals, PyObject *name, PyObject *fromlist, PyObject *level, int lazy)	todo		changed-in-3.15: new function
 Python/ceval.c	3167	3332	_PyEval_ImportFrom	_PyEval_ImportFrom(PyThreadState *tstate, PyObject *v, PyObject *name)	todo		changed-in-3.15:
-Python/ceval.c	3341	3363	_PyEval_CheckExceptTypeValid	_PyEval_CheckExceptTypeValid(PyThreadState *tstate, PyObject* right)	todo		withdrawn: the entry has only what the star check does with its outcome: accepting everything passes; CheckExceptTypeValidRules (Bytecode/SpecCevalMsgs.lean) is proven and has no entry; entries were bytecode-check-except-type
+Python/ceval.c	3341	3363	_PyEval_CheckExceptTypeValid	_PyEval_CheckExceptTypeValid(PyThreadState *tstate, PyObject* right)	todo		awaiting re-review: bytecode-check-except-type,bytecode-check-except-type-valid
 Python/ceval.c	3366	3400	_PyEval_CheckExceptStarTypeValid	_PyEval_CheckExceptStarTypeValid(PyThreadState *tstate, PyObject* right)	modelled	bytecode-check-except-type	
 Python/ceval.c	3403	3412	_Py_Check_ArgsIterable	_Py_Check_ArgsIterable(PyThreadState *tstate, PyObject *func, PyObject *args)	modelled	bytecode-call-generic	
 Python/ceval.c	3415	3446	_PyEval_FormatKwargsError	_PyEval_FormatKwargsError(PyThreadState *tstate, PyObject *func, PyObject *kwargs, PyObject *dupkey)	modelled	bytecode-builders	

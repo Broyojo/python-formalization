@@ -65,17 +65,21 @@ call `self.raw.read(wanted)`, whose exception propagates; `None` stops with
 `nodata_val = None`, `b''` stops with `nodata_val = b''`, and other bytes are appended to
 the chunks, `avail` grows by their length, and the loop goes on from the state after the
 call. -/
-def ReadMoreSpec : Prop := ∀ (n : Int) (wanted fuel : Nat) (chunks : List Nat) (avail : Int)
+def ReadMoreSpecOf (readMore : Int → Nat → Nat → List Nat → Int → PM (List Nat × Int × Option (List Nat))) :
+    Prop := ∀ (n : Int) (wanted fuel : Nat) (chunks : List Nat) (avail : Int)
     (R : PH) (s : BufP),
-  BP2.readMore n wanted (fuel + 1) chunks avail R s =
+  readMore n wanted (fuel + 1) chunks avail R s =
     if avail < n then
       match BP2.rawRead wanted true R s with
       | (s1, .error e) => (s1, .error e)
       | (s1, .ok none) => (s1, .ok (chunks, avail, none))
       | (s1, .ok (some d)) =>
         if d = [] then (s1, .ok (chunks, avail, some []))
-        else BP2.readMore n wanted fuel (chunks ++ d) (avail + d.length) R s1
+        else readMore n wanted fuel (chunks ++ d) (avail + d.length) R s1
     else (s, .ok (chunks, avail, some []))
+
+/-- `ReadMoreSpecOf` of the mirrored body. -/
+def ReadMoreSpec : Prop := ReadMoreSpecOf BP2.readMore
 
 theorem readMoreSpec_proven : ReadMoreSpec := by
   intro n wanted fuel chunks avail R s
@@ -303,8 +307,9 @@ RawIOBase: it should not raise BlockingIOError')`, any other propagates; `None` 
 the `TypeError` of `n > len(...)`; an int above the length of the write buffer (as it is
 after the call) or below 0 raises `OSError('write() returned incorrect number of
 bytes')`; otherwise that many bytes are dropped from the front and the loop goes on. -/
-def FlushLoopSpec : Prop := ∀ (fuel : Nat) (R : PH) (s : BufP),
-  BP2.flushLoop (fuel + 1) R s =
+def FlushLoopSpecOf (flushLoop : Nat → PM Unit) :
+    Prop := ∀ (fuel : Nat) (R : PH) (s : BufP),
+  flushLoop (fuel + 1) R s =
     if s.writeBuf = [] then (s, .ok ()) else
     match BP2.onRaw "write" (.write s.writeBuf) (fun r => r.write s.writeBuf) R s with
     | (s1, .error e) => (s1, .error e)
@@ -314,14 +319,17 @@ def FlushLoopSpec : Prop := ∀ (fuel : Nat) (R : PH) (s : BufP),
         else e))
     | (s1, .ok .none) =>
       (s1, .error (.named "BlockingIOError" "EAGAIN|write could not complete without blocking|0"))
-    | (s1, .ok (.data _)) => BP2.flushLoop fuel R s1
+    | (s1, .ok (.data _)) => flushLoop fuel R s1
     | (s1, .ok .wrong) => (s1, .error (strLtErr ">"))
     | (s1, .ok (.bad v)) =>
       if v > s1.writeBuf.length ∨ v < 0 then (s1, .error (osError "write() returned incorrect number of bytes"))
-      else BP2.flushLoop fuel R { s1 with writeBuf := s1.writeBuf.drop v.toNat }
+      else flushLoop fuel R { s1 with writeBuf := s1.writeBuf.drop v.toNat }
     | (s1, .ok (.count k)) =>
       if k > s1.writeBuf.length then (s1, .error (osError "write() returned incorrect number of bytes"))
-      else BP2.flushLoop fuel R { s1 with writeBuf := s1.writeBuf.drop k }
+      else flushLoop fuel R { s1 with writeBuf := s1.writeBuf.drop k }
+
+/-- `FlushLoopSpecOf` of the mirrored body. -/
+def FlushLoopSpec : Prop := FlushLoopSpecOf BP2.flushLoop
 
 theorem flushLoopSpec_proven : FlushLoopSpec := by
   intro fuel R s

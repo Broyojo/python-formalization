@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.Bytecode.Diff
+import PyLean.Bytecode.CevalMend
 import PyLean.Bytecode.Props
 import PyLean.Bytecode.Frames
 import PyLean.Bytecode.FrameProps
@@ -1215,6 +1216,12 @@ def entries : List Entry := GenObj.entries ++ [
     source := "Python/ceval.c:3341-3400"
     status := .proven, prop := ``CevalMsgs.CheckExceptStarRules, thm := some ``CevalMsgs.checkExceptStarRules_proven
     notes := "The plain check alone is CevalMsgs.checkExceptTypeValidRules_proven (CheckExceptTypeValidRules), stated for any classifier p that isExcClass computes, so 'always accept' or 'check only the first item' fail it. Difftest family p_ceval." },
+  { id := "bytecode-check-except-type-valid", pyFile := "Python/ceval.c"
+    pyFns := ["_PyEval_CheckExceptTypeValid"]
+    statement := "_PyEval_CheckExceptTypeValid(right), for every value and state: right is a tuple (PyTuple_Check, subclasses included): accepted when every item is an exception class, and TypeError 'catching classes that do not inherit from BaseException is not allowed' at the first item that is not (a nested tuple is not); right is not a tuple: accepted when it is an exception class and the same TypeError otherwise. The state does not change apart from the exception."
+    source := "Python/ceval.c:3341-3363"
+    status := .proven, prop := ``CevalMsgs.CheckExceptTypeValidRules, thm := some ``CevalMsgs.checkExceptTypeValidRules_proven
+    notes := "Wrong functions proven to fail (CevalMend.lean): accepting everything, looking only at the first item, one exception class in the tuple being enough, refusing every tuple. Difftest family p_ceval." },
   { id := "bytecode-match-class", pyFile := "Python/ceval.c"
     pyFns := ["_PyEval_MatchClass", "match_class_attr"]
     statement := "For every object model, subject, type, keyword names and count: a non-type is TypeError 'class pattern must refer to a class'; an isinstance error propagates and false is no match; with no positional sub-pattern the keyword attributes are looked up in order with no duplicate check (3.15: seen is NULL); with positional ones __match_args__ that is not an exact tuple is 'T.__match_args__ must be a tuple (got U)', a tuple of L < nargs items is 'T() accepts L positional sub-pattern[s] (nargs given)', and otherwise the names M[:nargs] ++ K are looked up in order: distinct names give the attributes, and the first name seen before is 'T() got multiple sub-patterns for attribute 'n'' after the lookups before it; with no __match_args__ only a _Py_TPFLAGS_MATCH_SELF type (bool, bytearray, bytes, dict, float, frozendict, frozenset, int, list, set, str, tuple or a subclass) accepts one positional sub-pattern, the subject itself."
