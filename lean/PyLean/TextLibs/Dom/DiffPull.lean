@@ -22,7 +22,7 @@ def jcall (c : Call) : List Json := if seen c then [match c with
   | .meth o n a => jp [toJson "meth", jv o, toJson n, jvs a] | .get o n => jp [toJson "get", jv o, toJson n] | .put o n v => jp [toJson "put", jv o, toJson n, jv v] | .fn n a => jp [toJson "fn", toJson n, jvs a]] else []
 def jlog (l : Log) : Json := jp (l.flatMap jcall)
 def jev (e : Ev) : Json := jp [toJson e.1, jvs e.2]
-def keys : List T := [xmlNS, xmlnsNS, cs "u", cs "v", []]
+def keys : List (Option T) := [some xmlNS, some xmlnsNS, some (cs "u"), some (cs "v"), some [], none]
 def jdict (d : Dict) : Json := jp (keys.map fun k => match d k with | none => jp [] | some x => jp [jo jt x])
 def jpd (pend : Bool) (p : PD) : Json := jp ([jv p.factory, jv p.document, jv p.locator, jp (p.q.map jev), jo jn p.last, jo jev p.lastEv, jvs p.stack, jp (p.ctxs.map jdict), jdict p.cur, toJson p.shared,
   jo (fun l => jp (l.map fun x => jp [jt x.1, jv x.2])) p.xmlns, jp (p.given.map fun x => jp [jo jt x.1.1, jt x.1.2, jv x.2])] ++ if pend then [jo (fun l => jp (l.map jev)) p.pending] else [])
@@ -41,7 +41,7 @@ def runSeq (sax : Bool) (w : World) (last : Bool) : List Json → PD → Log →
         let as ← rl (fun p => do return ((← ot (← ix p 0), ← rt (← ix p 1)), ← rv (← ix p 2))) (← a 4)
         let (u, n, t) := (← ot (← a 1), ← rt (← a 2), ← ot (← a 3))
         return (if sax then sStartElementNS w u n t else startElementNS w u n t, { p with given := as })
-      | "end" => return (endElement, p)
+      | "end" => return (if (match a 1 with | .ok (.bool true) => true | _ => false) then endElementNS else endElement, p)
       | "comment" => return (comment w (← rv (← a 1)), p)
       | "pi" => do let (t, d) := (← rv (← a 1), ← rv (← a 2)); return (if sax then sProcInst w t d else procInst w t d, p)
       | "chars" => do let t ← rv (← a 1); return (if sax then sCharacters w t else characters w t, p)
@@ -51,7 +51,7 @@ def runSeq (sax : Bool) (w : World) (last : Bool) : List Json → PD → Log →
       | "clear" => return (clear, p)
       | "pop" => return (popC, p)
       | "locator" => return (setLocator (← rv (← a 1)), p)
-      | "map" => return (startPrefixMapping (← ot (← a 1)) (← rt (← a 2)), p)
+      | "map" => return (startPrefixMapping (← ot (← a 1)) (← ot (← a 2)), p)
       | "unmap" => return (endPrefixMapping none, p)
       | x => throw x : Except String (M PD V × PD))
     let (z, p, l) := f p l

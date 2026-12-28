@@ -41,12 +41,12 @@ def opened (p : PD) (node : V) : PD := { p.emit ("START_ELEMENT", [node]) with s
 inductive QName (cur : Dict) : T → T → T → Prop
   | dflt : QName cur xmlnsNS (cs "xmlns") (cs "xmlns")
   | decl (n : T) (h : n ≠ cs "xmlns") : QName cur xmlnsNS n (cs "xmlns:" ++ n)
-  | bare (u n : T) (h : u ≠ xmlnsNS) (hc : cur u = some none ∨ cur u = some (some [])) : QName cur u n n
-  | pre (u n : T) (c : Nat) (r : T) (h : u ≠ xmlnsNS) (hc : cur u = some (some (c :: r))) : QName cur u n (c :: r ++ cs ":" ++ n)
+  | bare (u n : T) (h : u ≠ xmlnsNS) (hc : cur (some u) = some none ∨ cur (some u) = some (some [])) : QName cur u n n
+  | pre (u n : T) (c : Nat) (r : T) (h : u ≠ xmlnsNS) (hc : cur (some u) = some (some (c :: r))) : QName cur u n (c :: r ++ cs ":" ++ n)
 /-- The qualified name of an element: also a uri of the declarations is looked for in the context -/
 inductive EName (cur : Dict) (u n : T) : T → Prop
-  | bare (hc : cur u = some none ∨ cur u = some (some [])) : EName cur u n n
-  | pre (c : Nat) (r : T) (hc : cur u = some (some (c :: r))) : EName cur u n (c :: r ++ cs ":" ++ n)
+  | bare (hc : cur (some u) = some none ∨ cur (some u) = some (some [])) : EName cur u n n
+  | pre (c : Nat) (r : T) (hc : cur (some u) = some (some (c :: r))) : EName cur u n (c :: r ++ cs ":" ++ n)
 /-- An attribute with or without namespace, the name that the document gets for it, and the answers -/
 structure AtN where
   uri : Option T
@@ -70,6 +70,7 @@ structure Sax where
   start : World → T → List (T × V) → M PD V
   startNS : World → Option T → T → Option T → M PD V
   end_ : M PD V
+  endNS : M PD V
   comment : World → V → M PD V
   pi : World → V → V → M PD V
   chars : World → V → M PD V
@@ -77,7 +78,7 @@ structure Sax where
   startDoc : World → M PD V
   endDoc : M PD V
   build : World → Option T → Option T → M PD V
-def pullDOM : Sax := ⟨startElement, startElementNS, endElement, comment, procInst, characters, ignorableWhitespace, startDocument, endDocument, buildDocument⟩
+def pullDOM : Sax := ⟨startElement, startElementNS, endElement, endElementNS, comment, procInst, characters, ignorableWhitespace, startDocument, endDocument, buildDocument⟩
 
 /-- `emit`: with lastEvent at the end of the queue, as it is but after endDocument and for an event read already, the new event comes last and lastEvent stands on it; before endDocument's event it takes its place; behind an event that was read already nothing can be reached. -/
 def QueueLaw : Prop := ∀ (p : PD) (e : Ev),
@@ -102,17 +103,19 @@ inductive Tag (cur : Dict) (uri : Option T) (n : T) (tagName : Option T) (doc : 
   | given (c : Nat) (r t : T) (h : uri = some (c :: r)) (ht : tagName = some t) : Tag cur uri n tagName doc (.meth doc "createElementNS" [.str (c :: r), .str t]) uri t
   | made (c : Nat) (r t : T) (h : uri = some (c :: r)) (ht : tagName = none) (hq : EName cur (c :: r) n t) : Tag cur uri n tagName doc (.meth doc "createElementNS" [.str (c :: r), .str t]) uri t
 def StartNSLaw (f : Sax) : Prop := ∀ (w : World) (p : PD) (uri : Option T) (n : T) (tagName : Option T),
-  (∀ c r, uri = some (c :: r) → tagName = none → p.cur (c :: r) = none → Follows w (f.startNS w uri n tagName) p [] (.error ⟨"KeyError", [.s (c :: r)]⟩) (merged p)) ∧
+  (∀ c r, uri = some (c :: r) → tagName = none → p.cur (some (c :: r)) = none → Follows w (f.startNS w uri n tagName) p [] (.error ⟨"KeyError", [.s (c :: r)]⟩) (merged p)) ∧
+  (∀ make u t d, Tag p.cur uri n tagName p.document make u t → truth p.document = false → p.pending = none →
+    Follows w (f.startNS w uri n tagName) p [(.meth p.factory "createDocument" [vo u, .str t, .none], d, merged p)] (.error (tyErr "'NoneType' object is not iterable")) (withDoc (merged p) d)) ∧
   ∀ make u t S node p', Tag p.cur uri n tagName p.document make u t → Made (merged p) make u (some t) S node p' → ∀ as : List AtN, (∀ a ∈ as, a.ok p.cur) →
     ((merged p).given = as.map AtN.key → Follows w (f.startNS w uri n tagName) p (S ++ as.flatMap (AtN.script p' node)) (.ok .none) (opened p' node)) ∧
-    ∀ c r m v rest, p.cur (c :: r) = none → c :: r ≠ xmlnsNS → (merged p).given = as.map AtN.key ++ ((some (c :: r), m), v) :: rest →
+    ∀ c r m v rest, p.cur (some (c :: r)) = none → c :: r ≠ xmlnsNS → (merged p).given = as.map AtN.key ++ ((some (c :: r), m), v) :: rest →
       Follows w (f.startNS w uri n tagName) p (S ++ as.flatMap (AtN.script p' node)) (.error ⟨"KeyError", [.s (c :: r)]⟩) p'
 /-- Every start tag and every attribute has a reading: a name, or a uri that is not in the context. -/
-def Readings : Prop := ∀ (cur : Dict) (u : T) (n : T), (cur u = none ∨ ∃ t, EName cur u n t) ∧ (u ≠ xmlnsNS ∧ cur u = none ∨ ∃ t, QName cur u n t)
+def Readings : Prop := ∀ (cur : Dict) (u : T) (n : T), (cur (some u) = none ∨ ∃ t, EName cur u n t) ∧ (u ≠ xmlnsNS ∧ cur (some u) = none ∨ ∃ t, QName cur u n t)
 theorem readings_proven : Readings := by
   intro cur u n
   constructor
-  · rcases h : cur u with _ | _ | _ | ⟨c, r⟩
+  · rcases h : cur (some u) with _ | _ | _ | ⟨c, r⟩
     · exact .inl rfl
     · exact .inr ⟨_, .bare (.inl h)⟩
     · exact .inr ⟨_, .bare (.inr h)⟩
@@ -122,14 +125,14 @@ theorem readings_proven : Readings := by
       by_cases y : n = cs "xmlns"
       · subst y; exact .inr ⟨_, .dflt⟩
       · exact .inr ⟨_, .decl n y⟩
-    · rcases h : cur u with _ | _ | _ | ⟨c, r⟩
+    · rcases h : cur (some u) with _ | _ | _ | ⟨c, r⟩
       · exact .inl ⟨x, rfl⟩
       · exact .inr ⟨_, .bare u n x (.inl h)⟩
       · exact .inr ⟨_, .bare u n x (.inr h)⟩
       · exact .inr ⟨_, .pre u n c r x h⟩
 def EventLaw (f : Sax) : Prop := ∀ (w : World) (p : PD),
-  (∀ s v, p.stack = s ++ [v] → Follows w f.end_ p [] (.ok .none) { p.emit ("END_ELEMENT", [v]) with stack := s }) ∧
-  (p.stack = [] → Follows w f.end_ p [] (.error (err "IndexError" "pop from empty list")) p) ∧
+  (∀ s v, p.stack = s ++ [v] → Follows w f.end_ p [] (.ok .none) { p.emit ("END_ELEMENT", [v]) with stack := s } ∧ Follows w f.endNS p [] (.ok .none) { p.emit ("END_ELEMENT", [v]) with stack := s }) ∧
+  (p.stack = [] → Follows w f.end_ p [] (.error (err "IndexError" "pop from empty list")) p ∧ Follows w f.endNS p [] (.error (err "IndexError" "pop from empty list")) p) ∧
   (truth p.document = true → (∀ s n, Follows w (f.comment w s) p [(.meth p.document "createComment" [s], n, p)] (.ok .none) (p.emit ("COMMENT", [n]))) ∧
     ∀ t d n, Follows w (f.pi w t d) p [(.meth p.document "createProcessingInstruction" [t, d], n, p)] (.ok .none) (p.emit ("PROCESSING_INSTRUCTION", [n]))) ∧
   (truth p.document = false → (∀ l, p.pending = some l → (∀ s, Follows w (f.comment w s) p [] (.ok .none) { p with pending := some (l ++ [("COMMENT", [s])]) }) ∧
@@ -209,13 +212,13 @@ theorem startLaw_proven : StartLaw pullDOM := by
 
 theorem orNone_some {c : Nat} {r : T} : orNone (some (c :: r)) = some (c :: r) := by unfold orNone; rw [if_neg (by simp)]
 theorem orNone_no {u : Option T} (h : NoUri u) : orNone u = none := by rcases h with rfl | rfl <;> rfl
-theorem ctx_ok {p : PD} {u : T} {x : Option T} (h : p.cur u = some x) (l : Log) : ctx u p l = (.ok x, p, l) := by
-  show (match p.cur u with | some x => pure x | none => raise ⟨"KeyError", [.s u]⟩ : M PD (Option T)) p l = _; rw [h]; rfl
-theorem ctx_no {p : PD} {u : T} (h : p.cur u = none) (l : Log) : ctx u p l = (.error ⟨"KeyError", [.s u]⟩, p, l) := by
-  show (match p.cur u with | some x => pure x | none => raise ⟨"KeyError", [.s u]⟩ : M PD (Option T)) p l = _; rw [h]; rfl
-theorem ctx_seq {w : World} {p : PD} {u t : T} {n : T} {x : Option T} (h : p.cur u = some x) (ht : qual x n = t) : Follows w (do let x ← ctx u; return qual x n : M PD T) p [] (.ok t) p := f_end fun l => by
+theorem ctx_ok {p : PD} {u : T} {x : Option T} (h : p.cur (some u) = some x) (l : Log) : ctx u p l = (.ok x, p, l) := by
+  show (match p.cur (some u) with | some x => pure x | none => raise ⟨"KeyError", [.s u]⟩ : M PD (Option T)) p l = _; rw [h]; rfl
+theorem ctx_no {p : PD} {u : T} (h : p.cur (some u) = none) (l : Log) : ctx u p l = (.error ⟨"KeyError", [.s u]⟩, p, l) := by
+  show (match p.cur (some u) with | some x => pure x | none => raise ⟨"KeyError", [.s u]⟩ : M PD (Option T)) p l = _; rw [h]; rfl
+theorem ctx_seq {w : World} {p : PD} {u t : T} {n : T} {x : Option T} (h : p.cur (some u) = some x) (ht : qual x n = t) : Follows w (do let x ← ctx u; return qual x n : M PD T) p [] (.ok t) p := f_end fun l => by
   show bndM (ctx u) _ p l = _; unfold bndM; rw [ctx_ok h, ← ht]; rfl
-theorem ctx_none {w : World} {p : PD} {u : T} (h : p.cur u = none) (g : Option T → M PD α) : Follows w (ctx u >>= g) p [] (.error ⟨"KeyError", [.s u]⟩) p := f_end fun l => by
+theorem ctx_none {w : World} {p : PD} {u : T} (h : p.cur (some u) = none) (g : Option T → M PD α) : Follows w (ctx u >>= g) p [] (.error ⟨"KeyError", [.s u]⟩) p := f_end fun l => by
   show bndM (ctx u) _ p l = _; unfold bndM; rw [ctx_no h]
 theorem qname_follows {w : World} {p : PD} {u n t : T} (h : QName p.cur u n t) : Follows w (attrName u n) p [] (.ok t) p := by
   unfold attrName
@@ -259,31 +262,43 @@ theorem merge_follows (w : World) (p : PD) : Follows w mergeXmlns p [] (.ok ()) 
   unfold mergeXmlns merged
   show (match p.xmlns with | some l => _ | none => _ : M PD Unit) p l = _
   cases p.xmlns <;> rfl
+/-- What `nodeNS` calls for a tag that has a reading -/
+theorem tag_follows {w : World} {p p' : PD} {uri : Option T} {n : T} {tagName : Option T} {make : Call} {u : Option T} {t : T} {S : Script} {r : Except E V} (tg : Tag p.cur uri n tagName p.document make u t)
+    (mf : Follows w (nodeBy w (merged p).document make u (some t)) (merged p) S r p') : Follows w (nodeNS w uri n tagName) (merged p) S r p' := by
+  obtain ⟨mc, md⟩ := merged_cur p
+  unfold nodeNS
+  cases tg with
+  | plain h => rw [if_neg (by rw [orNone_no h]; simp)]; refine f_self ?_; rw [← md] at mf; exact mf
+  | given c r _ h ht =>
+    subst h; subst ht; rw [if_pos (by rw [orNone_some]; simp)]
+    refine f_seq (S := []) (f_pure w t _) (f_self ?_); rw [← md] at mf; exact mf
+  | made c r _ h ht hq =>
+    subst h; subst ht; rw [if_pos (by rw [orNone_some]; simp)]
+    have q : Follows w (tagFor (c :: r) n none) (merged p) [] (.ok t) (merged p) := by
+      cases hq with
+      | bare hc => rcases hc with hc | hc <;> exact ctx_seq (by rw [mc]; exact hc) rfl
+      | pre _ _ hc => exact ctx_seq (by rw [mc]; exact hc) rfl
+    refine f_seq (S := []) q (f_self ?_); rw [← md] at mf; exact mf
 theorem startNSLaw_proven : StartNSLaw pullDOM := by
   intro w p uri n tagName
   obtain ⟨mc, md⟩ := merged_cur p
-  refine ⟨fun c r hu ht hc => ?_, fun make u t S node p' tg m as ha => ?_⟩
+  refine ⟨fun c r hu ht hc => ?_, fun make u t d tg hd hp => ?_, fun make u t S node p' tg m as ha => ?_⟩
   · subst hu; subst ht
     show Follows w (startElementNS w _ _ _) p _ _ _
     unfold startElementNS
     refine f_seq (S := []) (merge_follows w p) (f_fail ?_)
     unfold nodeNS; rw [if_pos (by rw [orNone_some]; simp)]
     exact f_fail (ctx_none (by rw [mc]; exact hc) _)
+  · show Follows w (startElementNS w _ _ _) p _ _ _
+    unfold startElementNS
+    refine f_seq (S := []) (merge_follows w p) (f_fail (tag_follows tg ?_))
+    unfold nodeBy; rw [if_neg (by rw [md, hd]; decide)]
+    have mp : (merged p).pending = none := by unfold merged; cases p.xmlns <;> exact hp
+    have mw : (merged p).factory = p.factory := by unfold merged; cases p.xmlns <;> rfl
+    rw [← mw]; exact build_none w (merged p) u (some t) d mp
   · have head : Follows w (nodeNS w uri n tagName) (merged p) S (.ok node) p' := by
-      unfold nodeNS
       have mf := made_follows (w := w) m
-      cases tg with
-      | plain h => rw [if_neg (by rw [orNone_no h]; simp)]; refine f_self ?_; rw [← md] at mf; exact mf
-      | given c r _ h ht =>
-        subst h; subst ht; rw [if_pos (by rw [orNone_some]; simp)]
-        refine f_seq (S := []) (f_pure w t _) (f_self ?_); rw [← md] at mf; exact mf
-      | made c r _ h ht hq =>
-        subst h; subst ht; rw [if_pos (by rw [orNone_some]; simp)]
-        have q : Follows w (tagFor (c :: r) n none) (merged p) [] (.ok t) (merged p) := by
-          cases hq with
-          | bare hc => rcases hc with hc | hc <;> exact ctx_seq (by rw [mc]; exact hc) rfl
-          | pre _ _ hc => exact ctx_seq (by rw [mc]; exact hc) rfl
-        refine f_seq (S := []) q (f_self ?_); rw [← md] at mf; exact mf
+      exact tag_follows tg mf
     obtain ⟨mc', mg'⟩ := made_fields m
     have ha' : ∀ a ∈ as, a.ok p'.cur := by rw [mc', mc]; exact ha
     refine ⟨fun hg => ?_, fun c r m' v rest hc hx hg => ?_⟩
@@ -312,8 +327,8 @@ theorem eventLaw_proven : EventLaw pullDOM := by
   have no : ∀ {b : Bool}, b = false → ¬ b = true := fun h => by rw [h]; decide
   refine ⟨fun s v h => ?_, fun h => ?_, fun h => ⟨fun s n => ?_, fun t d n => ?_⟩, fun h => ⟨fun l hl => ⟨fun s => ?_, fun t d => ?_⟩, fun hl => ⟨fun s => ?_, fun t d => ?_⟩⟩, fun s n => ⟨?_, ?_⟩, fun i h => ?_, fun h => ?_, fun s v h => ?_, fun h => ?_⟩
   · have := f_seq (S := []) (g := fun v => (do upd fun p => p.emit ("END_ELEMENT", [v]); return V.none : M PD V)) (pop_ok (w := w) h) (f_upd (f_pure w V.none _) : Follows w (do upd fun p => p.emit ("END_ELEMENT", [v]); return V.none : M PD V) _ _ _ _)
-    rw [emit_stack] at this; exact this
-  · exact f_fail (pop_no h)
+    rw [emit_stack] at this; exact ⟨this, this⟩
+  · exact ⟨f_fail (pop_no h), f_fail (pop_no h)⟩
   · show Follows w (comment w s) p _ _ _; unfold comment; refine f_self ?_; rw [if_pos h]; exact f_call (f_upd (f_pure w _ _))
   · show Follows w (procInst w t d) p _ _ _; unfold procInst; refine f_self ?_; rw [if_pos h]; exact f_call (f_upd (f_pure w _ _))
   · show Follows w (comment w s) p _ _ _; unfold comment pend; refine f_self ?_; rw [if_neg (no h)]; refine f_self ?_; rw [hl]; exact f_upd (f_pure w _ _)

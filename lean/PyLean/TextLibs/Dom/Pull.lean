@@ -111,8 +111,9 @@ theorem f_fail {w : World} {f : M σ α} {g : α → M σ β} {p p' : σ} {S : L
 /-! ### PullDOM -/
 /-- `(token, node)`; a pending processing instruction has target and data, a pending comment its text -/
 abbrev Ev := String × List V
-abbrev Dict := T → Option (Option T)
-def Dict.set (d : Dict) (k : T) (v : Option T) : Dict := fun x => if x = k then some v else d x
+/-- A dict from uris (None among them: the parser gives it for `xmlns=""`) to prefixes or None -/
+abbrev Dict := Option T → Option (Option T)
+def Dict.set (d : Dict) (k : Option T) (v : Option T) : Dict := fun x => if x = k then some v else d x
 /-- The attributes of a PullDOM. The events are linked lists `[event, next]`: `q` are those that can be reached from `firstEvent`; `last` is the place of `lastEvent`, `some 0` for `firstEvent` itself, `some k` for the k-th of q, none for one that was read already; `lastEv` is the event in it. `ctxs` is `_ns_contexts` with the newest first, `cur` is `_current_context`; `shared`: cur is the oldest one of ctxs, the same dict. `xmlns` is `_xmlns_attrs`, none if there is no such attribute. `given` is the dict in the AttributesNSImpl that startElementNS gets. -/
 structure PD where
   factory : V := .none
@@ -135,7 +136,7 @@ def PD.emit (p : PD) (e : Ev) : PD := { p.link e with last := p.last.map (· + 1
 def PD.push (p : PD) (v : V) : PD := { p with stack := p.stack ++ [v] }
 def xmlNS : T := cs "http://www.w3.org/XML/1998/namespace"
 def xmlnsNS : T := cs "http://www.w3.org/2000/xmlns/"
-def d0 : Dict := fun u => if u = xmlNS then some (some (cs "xml")) else none
+def d0 : Dict := fun u => if u = some xmlNS then some (some (cs "xml")) else none
 /-- `PullDOM(documentFactory)` -/
 def pdInit (factory : V) : PD := { factory := factory, ctxs := [d0], cur := d0 }
 /-- `self.pop()`, the pop of the list -/
@@ -145,16 +146,16 @@ def popC : M PD V := fun p l => match p.stack.getLast? with | some v => (.ok v, 
 def setLocator (v : V) : M PD V := do upd fun p => { p with locator := v }; return .none
 /-- `prefix or None` -/
 def orNone (t : Option T) : Option T := if t = some [] then none else t
-def startPrefixMapping (pre : Option T) (uri : T) : M PD V := do
+def vo : Option T → V | some t => .str t | none => .none
+def startPrefixMapping (pre uri : Option T) : M PD V := do
   upd fun p => if p.xmlns.isNone then { p with xmlns := some [] } else p
-  upd fun p => { p with xmlns := p.xmlns.map (· ++ [((orNone pre).getD (cs "xmlns"), V.str uri)]) }
+  upd fun p => { p with xmlns := p.xmlns.map (· ++ [((orNone pre).getD (cs "xmlns"), vo uri)]) }
   upd fun p => { p with ctxs := p.cur :: p.ctxs }
   upd fun p => let c := p.cur.set uri (orNone pre); { p with cur := c, ctxs := if p.shared then p.ctxs.dropLast ++ [c] else p.ctxs }
   return .none
 def endPrefixMapping (_pre : Option T) : M PD V := fun p l => match p.ctxs with
   | c :: r => (.ok .none, { p with cur := c, ctxs := r, shared := false }, l)
   | [] => (.error (err "IndexError" "pop from empty list"), p, l)
-def vo : Option T → V | some t => .str t | none => .none
 def tyErr (t : String) : E := err "TypeError" t
 /-- The loop over the pending events -/
 def pendLoop (w : World) : List Ev → M PD Unit
@@ -209,6 +210,10 @@ def endElement : M PD V := do
   let v ← popM
   upd fun p => p.emit ("END_ELEMENT", [v])
   return .none
+def endElementNS : M PD V := do
+  let v ← popM
+  upd fun p => p.emit ("END_ELEMENT", [v])
+  return .none
 /-- `d[k] = v` -/
 def dictSet (d : List ((Option T × T) × V)) (k : Option T × T) (v : V) : List ((Option T × T) × V) :=
   if d.any (·.1 = k) then d.map fun p => if p.1 = k then (k, v) else p else d ++ [(k, v)]
@@ -217,7 +222,7 @@ def qual (pre : Option T) (n : T) : T := match pre with | some (c :: r) => (c ::
 /-- `self._current_context[uri]` -/
 def ctx (uri : T) : M PD (Option T) := do
   let p ← self
-  match p.cur uri with | some x => return x | none => raise ⟨"KeyError", [.s uri]⟩
+  match p.cur (some uri) with | some x => return x | none => raise ⟨"KeyError", [.s uri]⟩
 /-- `qname` for an attribute with the uri u (:90-102) -/
 def attrName (u : T) (n : T) : M PD T := if u = xmlnsNS then pure (if n = cs "xmlns" then n else cs "xmlns:" ++ n) else do let x ← ctx u; return qual x n
 def attrLoopNS (w : World) (node : V) : List ((Option T × T) × V) → M PD Unit

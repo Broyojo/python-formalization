@@ -13,7 +13,7 @@ structure Small where
   init : V → PD
   pop : M PD V
   locator : V → M PD V
-  startMap : Option T → T → M PD V
+  startMap : Option T → Option T → M PD V
   endMap : Option T → M PD V
   clear : M PD V
   warning : World → V → M Unit V
@@ -22,11 +22,11 @@ structure Small where
 def small : Small := ⟨pdInit, popC, setLocator, startPrefixMapping, endPrefixMapping, clear, ehWarning, ehError, ehFatal⟩
 /-- `startPrefixMapping(prefix, uri)` puts the mapping in the context and `(prefix or 'xmlns', uri)` in the list of declarations, and keeps the context as it was; `endPrefixMapping` takes back the one that was kept last. When the context is the oldest dict itself, that one changes too. -/
 def SmallLaw (f : Small) : Prop :=
-  (∀ v, f.init v = { factory := v, document := .none, locator := .none, q := [], last := some 0, lastEv := none, stack := [], ctxs := [fun u => if u = xmlNS then some (some (cs "xml")) else none], cur := fun u => if u = xmlNS then some (some (cs "xml")) else none, shared := true, xmlns := none, pending := some [], given := [] }) ∧
+  (∀ v, f.init v = { factory := v, document := .none, locator := .none, q := [], last := some 0, lastEv := none, stack := [], ctxs := [fun u => if u = some xmlNS then some (some (cs "xml")) else none], cur := fun u => if u = some xmlNS then some (some (cs "xml")) else none, shared := true, xmlns := none, pending := some [], given := [] }) ∧
   (∀ (p : PD) l, (∀ s v, p.stack = s ++ [v] → f.pop p l = (.ok v, { p with stack := s }, l)) ∧ (p.stack = [] → f.pop p l = (.error (err "IndexError" "list index out of range"), p, l))) ∧
   (∀ (p : PD) v l, f.locator v p l = (.ok .none, { p with locator := v }, l)) ∧ (∀ (p : PD) l, f.clear p l = (.ok .none, { p with document := .none }, l)) ∧
   (∀ (p : PD) pre uri l, ∃ p', f.startMap pre uri p l = (.ok .none, p', l) ∧ (∀ x, x ≠ uri → p'.cur x = p.cur x) ∧ p'.cur uri = some (if pre = some [] then none else pre) ∧
-    p'.xmlns = some (p.xmlns.getD [] ++ [(match pre with | some (c :: r) => c :: r | _ => cs "xmlns", .str uri)]) ∧ p' = { p with cur := p'.cur, xmlns := p'.xmlns, ctxs := p'.ctxs } ∧
+    p'.xmlns = some (p.xmlns.getD [] ++ [(match pre with | some (c :: r) => c :: r | _ => cs "xmlns", match uri with | some u => .str u | none => .none)]) ∧ p' = { p with cur := p'.cur, xmlns := p'.xmlns, ctxs := p'.ctxs } ∧
     (p.shared = false → p'.ctxs = p.cur :: p.ctxs) ∧ (∀ r b, p.shared = true → p.ctxs = r ++ [b] → p'.ctxs = p.cur :: r ++ [p'.cur])) ∧
   (∀ (p : PD) pre l, (∀ c r, p.ctxs = c :: r → f.endMap pre p l = (.ok .none, { p with cur := c, ctxs := r, shared := false }, l)) ∧ (p.ctxs = [] → f.endMap pre p l = (.error (err "IndexError" "pop from empty list"), p, l))) ∧
   (∀ w x r, Follows w (f.warning w x) () [(.fn "print" [x], r, ())] (.ok .none) ()) ∧
@@ -38,7 +38,7 @@ theorem smallLaw_proven : SmallLaw small := by
   · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := p
     have hd : (orNone pre).getD (cs "xmlns") = (match pre with | some (c :: r) => c :: r | _ => cs "xmlns") := by rcases pre with _ | _ | ⟨c, r⟩ <;> first | rfl | (rw [orNone_some]; rfl)
     refine ⟨_, rfl, ?_⟩
-    rw [← hd]
+    rw [← hd, show (match uri with | some u => V.str u | none => V.none) = vo uri from by cases uri <;> rfl]
     refine ⟨fun x h => ?_, ?_, ?_, ?_, fun h => ?_, fun r b h e => ?_⟩
     · cases a11 <;> exact if_neg h
     · cases a11 <;> exact if_pos rfl

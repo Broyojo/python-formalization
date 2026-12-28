@@ -100,11 +100,11 @@ def run (fn : String) (j : Json) : Except String Json := do
     let nf ← rl (fun j => do return (← rt (← ix j 0), ← rt (← ix j 1))) (← ix a 7)
     -- a call changes the builder where the case says so
     let w : World Builder := {
-      ans := fun b l c => (
+      ans := fun b0 l c => (
         let b := (hits.filter fun h => h.1 = l.length).foldl (fun b h => match h.2.1 with
-          | "filter" => { b with filter := h.2.2 } | "errorHandler" => { b with errorHandler := h.2.2 } | "entityResolver" => { b with entityResolver := h.2.2 } | n => { b with options := b.options.set (cs n) h.2.2 }) b
+          | "filter" => { b with filter := h.2.2 } | "errorHandler" => { b with errorHandler := h.2.2 } | "entityResolver" => { b with entityResolver := h.2.2 } | n => { b with options := b.options.set (cs n) h.2.2 }) b0
         match c with
-        | .lower (.str t) => (.ok (.str (lower t)), b) | _ => (answers.getD l.length (.ok .none), b)),
+        | .lower (.str t) => (.ok (.str (lower t)), b0) | _ => (answers.getD l.length (.ok .none), b)),
       nfkc := fun t => ((nf.find? fun p => p.1 = t).map (·.2)).getD t,
       ipk := fun t => if t = cs "::1" then some false else if t = cs "1.2.3.4" then some true else none }
     let fin {α : Type} (f : α → Json) (r : Except E α × Builder × Log) : Except String Json :=

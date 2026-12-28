@@ -24,7 +24,7 @@ import common
 
 EXC = {c.__name__: c for c in (AttributeError, KeyError, ValueError, OSError, TypeError, IndexError)}
 XML, XMLNS = "http://www.w3.org/XML/1998/namespace", "http://www.w3.org/2000/xmlns/"
-KEYS = [XML, XMLNS, "u", "v", ""]
+KEYS = [XML, XMLNS, "u", "v", "", None]
 METHODS = {"createDocument", "createElement", "createElementNS", "createAttribute", "createAttributeNS", "createComment", "createProcessingInstruction", "createTextNode", "setAttributeNode",
            "setAttributeNodeNS", "appendChild", "read", "close", "parse", "setFeature", "setContentHandler", "getEvent"}
 
@@ -176,9 +176,11 @@ def handler_call(rng):
     if k == "pi":
         return [k, text(rng), text(rng)]
     if k == "map":
-        return [k, rng.choice(PRES), rng.choice([x for x in URIS if x is not None])]
+        return [k, rng.choice(PRES), rng.choice(URIS)]
     if k == "locator":
         return [k, rand_v(rng)]
+    if k == "end":
+        return [k, rng.random() < 0.5]
     return [k]
 
 
@@ -204,7 +206,7 @@ def run_pull(c):
                 M.Document, real = Doc(), M.Document
                 go = h.startDocument
             else:
-                go = {"end": lambda: h.endElement("a") if i % 2 else h.endElementNS((None, "a"), "a"), "comment": lambda: h.comment(*v), "pi": lambda: h.processingInstruction(*v), "chars": lambda: h.characters(*v),
+                go = {"end": lambda: h.endElementNS((None, "a"), "a") if x[0] else h.endElement("a"), "comment": lambda: h.comment(*v), "pi": lambda: h.processingInstruction(*v), "chars": lambda: h.characters(*v),
                       "white": lambda: h.ignorableWhitespace(*v), "endDoc": h.endDocument, "clear": h.clear, "pop": lambda: P.PullDOM.pop(h), "locator": lambda: h.setDocumentLocator(*v),
                       "map": lambda: h.startPrefixMapping(*x), "unmap": lambda: h.endPrefixMapping("p")}[k]
             r = outcome(go)

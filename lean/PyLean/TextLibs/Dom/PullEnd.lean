@@ -213,7 +213,7 @@ def nsAttr : PD := { pd1 with given := [((some xmlnsNS, cs "p"), .str (cs "u"))]
 theorem ns_run {f : Sax} (H : StartNSLaw f) : f.startNS (one o1) none (cs "a") none nsAttr [] = (.ok .none, opened nsAttr o1,
     [.meth (.obj 5 true) "createElement" [.str (cs "a")], .meth (.obj 5 true) "createAttributeNS" [.str xmlnsNS, .str (cs "xmlns:p")], .meth o1 "setAttributeNodeNS" [o1], .put o1 "value" (.str (cs "u"))]) := by
   obtain ⟨c, r, e⟩ : ∃ c r, xmlnsNS = c :: r := ⟨_, _, rfl⟩
-  have F := ((H (one o1) nsAttr none (cs "a") none).2 _ _ _ _ _ _ (.plain (.inl rfl)) (.old o1 rfl) [⟨some xmlnsNS, cs "p", .str (cs "u"), cs "xmlns:p", o1, o1, o1⟩]
+  have F := ((H (one o1) nsAttr none (cs "a") none).2.2 _ _ _ _ _ _ (.plain (.inl rfl)) (.old o1 rfl) [⟨some xmlnsNS, cs "p", .str (cs "u"), cs "xmlns:p", o1, o1, o1⟩]
     (by intro a ha; rw [List.mem_singleton] at ha; subst ha; exact .inr ⟨c, r, by rw [e], by rw [← e]; exact .decl (cs "p") (by decide)⟩)).1 rfl
   exact run_one F (by
     intro x hx; simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.singleton_append, List.mem_cons] at hx
@@ -221,7 +221,7 @@ theorem ns_run {f : Sax} (H : StartNSLaw f) : f.startNS (one o1) none (cs "a") n
     · rfl
     · have : (AtN.script nsAttr o1 ⟨some xmlnsNS, cs "p", .str (cs "u"), cs "xmlns:p", o1, o1, o1⟩).all (fun x => decide (x.2.1 = o1)) = true := by decide +kernel
       rw [List.all_eq_true] at this; exact of_decide_eq_true (this x hx))
-/-- the value is set before the attribute is given to the element -/
+/-- the element and the attributes are made without their namespaces -/
 theorem startNS_wrong1 : ¬ StartNSLaw { pullDOM with startNS := fun w u n t => do
     let p ← self
     startElement w n (p.given.map fun a => (a.1.2, a.2)) } := fun H => by
@@ -241,13 +241,23 @@ theorem event_wrong2 : ¬ EventLaw { pullDOM with comment := fun w s => do let p
 /-- white space gives CHARACTERS -/
 theorem event_wrong3 : ¬ EventLaw { pullDOM with white := characters } := fun H => by
   have := congrArg qOf (run_one ((H (one o1) pd1).2.2.2.2.1 (.int 3) o1).2 (by simp)); revert this; decide +kernel
+/-- endElementNS leaves the node on the stack -/
+theorem event_wrong4 : ¬ EventLaw { pullDOM with endNS := do let p ← self; let _ ← endElementNS; upd fun q => { q with stack := p.stack }; return .none } := fun H => by
+  have := congrArg (fun r => r.2.1.stack) (run_one ((H (one o1) pd1).1 [.obj 5 true] (.obj 6 true) rfl).2 (by simp)); revert this; decide +kernel
+/-- without pending events a new document is made as usual -/
+theorem startNS_wrong4 : ¬ StartNSLaw { pullDOM with startNS := fun w u n t => do upd fun p => { p with pending := some (p.pending.getD []) }; startElementNS w u n t } := fun H => by
+  have := congrArg errOf (run_one ((H (one o1) { pdInit .none with pending := none } none (cs "a") none).2.1 _ _ _ o1 (.plain (.inl rfl)) rfl rfl) (by simp)); revert this; decide +kernel
+/-- the uri None is taken for an empty text -/
+theorem small_wrong4 : ¬ SmallLaw { small with startMap := fun p u => startPrefixMapping p (some (u.getD [])) } := fun H => by
+  obtain ⟨p', e, _, _, h, _⟩ := H.2.2.2.2.1 (pdInit .none) none none []
+  have := congrArg (fun r => r.2.1.xmlns) e; dsimp only at this; rw [h] at this; revert this; decide +kernel
 /-- endPrefixMapping takes the oldest context -/
 theorem small_wrong1 : ¬ SmallLaw { small with endMap := fun _ => do upd fun p => { p with cur := (p.ctxs.getLast?).getD p.cur, ctxs := p.ctxs.tail, shared := false }; return .none } := fun H => by
-  have := congrArg (fun r => r.2.1.cur []) ((H.2.2.2.2.2.1 { pdInit .none with ctxs := [fun _ => some none, fun _ => none] } none []).1 _ _ rfl); revert this; decide +kernel
+  have := congrArg (fun r => r.2.1.cur none) ((H.2.2.2.2.2.1 { pdInit .none with ctxs := [fun _ => some none, fun _ => none] } none []).1 _ _ rfl); revert this; decide +kernel
 /-- the empty prefix is kept as it is -/
 theorem small_wrong2 : ¬ SmallLaw { small with startMap := fun p u => do let v ← startPrefixMapping p u; upd fun d => { d with cur := d.cur.set u p }; return v } := fun H => by
-  obtain ⟨p', e, _, h, _⟩ := H.2.2.2.2.1 (pdInit .none) (some []) (cs "u") []
-  have := congrArg (fun r => r.2.1.cur (cs "u")) e; dsimp only at this; rw [h] at this; revert this; decide +kernel
+  obtain ⟨p', e, _, h, _⟩ := H.2.2.2.2.1 (pdInit .none) (some []) (some (cs "u")) []
+  have := congrArg (fun r => r.2.1.cur (some (cs "u"))) e; dsimp only at this; rw [h] at this; revert this; decide +kernel
 /-- error prints and passes -/
 theorem small_wrong3 : ¬ SmallLaw { small with error := fun _ => .ok .none } := fun H => by have := (H.2.2.2.2.2.2.2.1 (err "a" "b")).1; cases this
 /-- the new element is given to the document -/
