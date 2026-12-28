@@ -476,7 +476,7 @@ def entries : List Entry := [
     pyFns := ["CookieJar._normalized_cookie_tuples"]
     statement := "Claim: a cookie that is made when its header stands alone is also made when there is another header, whatever this says. False: a max-age without a value in the other header raises TypeError, and make_cookies then has no cookie of the response."
     source := "Lib/http/cookiejar.py:1468-1476, 1640-1646"
-    status := .refuted, prop := ``Jt.OthersKeptBody, thm := some ``Jt.othersKept_refuted
+    status := .refuted, prop := ``Jt.OthersKeptBody, thm := some ``Jt.othersKept_refuted, bug := some "corelibs-cookiejar-max-age-bare"
     notes := "Bug corelibs-cookiejar-max-age-bare. The debug message of the except clause speaks of a missing value, but int(None) is a TypeError, and only ValueError is caught. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area jartuple). Lean: ValMod/JarTuple.lean, JarCookie.lean, JarTupleWrong.lean." },
   { id := "values-cookiejar-set-ok-domain", pyFile := "Lib/http/cookiejar.py"
     pyFns := ["DefaultCookiePolicy.set_ok_domain"]
