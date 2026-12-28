@@ -27,6 +27,7 @@ import queue
 import random
 import re
 import shutil
+import stat
 import string
 import struct
 import sys
@@ -3220,7 +3221,128 @@ def law_tarf_last(rng):
     assert got is (want[-1] if want else None) and t.members == l
 
 
-LAWS = {"tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+def tarf_members(rng):
+    """Members with their data, of all types and formats that come back by themselves"""
+    fmt, l = rng.choice([0, 1, 2]), []
+    for _ in range(rng.choice([0, 1, 2, 3, 6])):
+        m = tarfile.TarInfo(rng.choice(["a", "b", "a/b", "d", "d/", "/", "x" * 100, "y" * 90 + "/z", "\xe9"] + ["n" * 101, "q" * 600] * (fmt > 0)))
+        m.type = rng.choice([b"0", b"0", b"0", b"5", b"1", b"2", b"7", b"3", b"4", b"6", b"Z", b"\0"])
+        m.linkname, m.uname, m.gname = rng.choice(["", "a", "b", "l" * 100]), rng.choice(["", "u"]), rng.choice(["", "g" * 32])
+        m.uid, m.gid, m.mtime, m.mode = rng.randrange(8 ** 7), rng.randrange(8 ** 7), rng.randrange(8 ** 11), rng.choice([0, 0o644, 0o7777])
+        known = m.type in tarfile.SUPPORTED_TYPES and m.type not in tarfile.REGULAR_TYPES
+        data = b"" if known else rng.randbytes(rng.choice([0, 1, 511, 512, 513, 1024, 9000]))
+        m.size = rng.choice([0, 5]) if known else len(data)
+        if m.type != b"\0" or not m.name.endswith("/"):  # that is read as a directory, without its data
+            l.append((m, data))
+    return fmt, l
+
+
+def law_tarf_records(rng):
+    """Every header stands at a multiple of 512 where the file ended, and a closed archive has the length of whole records, with 1024 to 1024 + 10239 bytes behind the members; also behind other blocks, with any copybufsize and in each mode"""
+    fmt, l = tarf_members(rng)
+    old = rng.choice([b"", b"", bytes(tarfile.TarInfo("old").tobuf())])
+    f = io.BytesIO(old)
+    f.seek(0, 2)
+    t = tarfile.TarFile(fileobj=f, mode="w", format=fmt, copybufsize=rng.choice([None, 0, 1, 7, 512, 10 ** 6]))
+    t.mode = rng.choice("wax")
+    for m, d in l:
+        n = len(f.getvalue())
+        assert t.offset == n and n % 512 == 0
+        if m.isreg() and not d and rng.random() < .5:
+            t.addfile(m)
+        else:
+            m.size = len(d) if m.isreg() else rng.choice([m.size, len(d)])
+            t.addfile(m, io.BytesIO(d.ljust(m.size, b"y") + b"more"))
+    n = len(f.getvalue())
+    assert t.offset == n and n % 512 == 0
+    t.close()
+    b = f.getvalue()
+    assert len(b) % 10240 == 0 and n + 1024 <= len(b) < n + 1024 + 10240 and not any(b[n:])
+
+
+def law_tarf_back(rng):
+    """The members that addfile writes are read back in the same order, each as it is read by itself but for its offsets, and with the same data"""
+    fmt, l = tarf_members(rng)
+    f = io.BytesIO()
+    t = tarfile.TarFile(fileobj=f, mode="w", format=fmt)
+    want, o = [], 0
+    for m, d in l:
+        t.addfile(m, io.BytesIO(d) if d else None)
+        b = m.tobuf(fmt, t.encoding, t.errors)
+        one = tarfile.TarFile.__new__(tarfile.TarFile)
+        one.fileobj, one.offset, one.pax_headers, one.encoding, one.errors = io.BytesIO(b), 0, {}, t.encoding, t.errors
+        n = tarfile.TarInfo.fromtarfile(one)
+        assert one.offset == len(b) + (len(d) + 511) // 512 * 512 and one.pax_headers == {}
+        n.offset, n.offset_data = o, o + n.offset_data
+        o += one.offset
+        want.append((n, d))
+    t.close()
+    b = f.getvalue()
+    r = tarfile.TarFile(fileobj=io.BytesIO(b))
+    got = r.getmembers()
+    names = ("name", "mode", "uid", "gid", "size", "mtime", "chksum", "type", "linkname", "uname", "gname", "devmajor", "devminor", "offset", "offset_data", "pax_headers", "sparse")
+    assert len(got) == len(want)
+    for g, (n, d), (m, _) in zip(got, want, l):
+        assert all(getattr(g, k) == getattr(n, k) for k in names), (g.get_info(), n.get_info())
+        assert b[g.offset_data:g.offset_data + len(d)] == d
+        assert (g.name, g.linkname, g.size, g.mtime) == (m.name.rstrip("/") or m.name, m.linkname, m.size, m.mtime) or g.name.rstrip("/") == m.name.rstrip("/")
+        if g.isreg() or g.type not in tarfile.SUPPORTED_TYPES:
+            assert r.extractfile(g).read() == d
+
+
+def law_tarf_tree(rng):
+    """add of a tree of plain files and directories and then extractall into an empty directory give the same tree: names, data, times and, if the mode lets it, modes; data_filter takes some bits of the mode away"""
+    names = ["a", "b.txt", "\xe9", " ", "x" * 60, "-", "n\nl", ".h"]
+    with tempfile.TemporaryDirectory() as top:
+        src, dst, arc = (os.path.join(top, x) for x in ("src", "dst", "arc"))
+
+        def make(p, deep):
+            os.mkdir(p)
+            for n in rng.sample(names, rng.choice([0, 1, 2, 3])):
+                q = os.path.join(p, n)
+                if deep and rng.random() < .5:
+                    make(q, deep - 1)
+                else:
+                    with open(q, "wb") as f:
+                        f.write(rng.randbytes(rng.choice([0, 1, 511, 512, 513, 20000])))
+                    os.chmod(q, rng.choice([0o644, 0o600, 0o755, 0o400, 0o444]))
+                    os.utime(q, (rng.randrange(2 ** 31),) * 2)
+            os.chmod(p, rng.choice([0o755, 0o700, 0o555]))
+            os.utime(p, (rng.randrange(2 ** 31),) * 2)
+
+        def tree(p, data):
+            st = os.lstat(p)
+            r = {"": (stat.S_IFMT(st.st_mode), None if data and stat.S_ISDIR(st.st_mode) else st.st_mode, int(st.st_mtime), None if os.path.isdir(p) else open(p, "rb").read())}
+            if os.path.isdir(p):
+                for n in os.listdir(p):
+                    r |= {n + "/" + k: v for k, v in tree(os.path.join(p, n), data).items()}
+            return r
+
+        def loose(p):
+            os.chmod(p, 0o700)
+            for n in os.listdir(p):
+                if os.path.isdir(os.path.join(p, n)):
+                    loose(os.path.join(p, n))
+        make(src, 3)
+        try:
+            data = rng.random() < .5
+            with tarfile.open(arc, "w", format=rng.choice([0, 1, 2])) as t:
+                t.add(src, "t")
+            os.mkdir(dst)
+            with tarfile.open(arc) as t:
+                t.extractall(dst, filter="data" if data else "fully_trusted")
+            assert os.listdir(dst) == ["t"]
+            want, got = tree(src, data), tree(os.path.join(dst, "t"), data)
+            if data:  # data_filter: no write for others, u+rw, and no x for anybody unless the owner has it; None for a directory
+                want = {k: v if v[1] is None else (v[0], v[1] & ~0o022 | 0o600 if v[1] & 0o100 else (v[1] & ~0o133 | 0o600), *v[2:]) for k, v in want.items()}
+            assert got == want, (got, want)
+        finally:
+            loose(src)
+            if os.path.isdir(os.path.join(dst, "t")):
+                loose(os.path.join(dst, "t"))
+
+
+LAWS = {"tarf-records": (law_tarf_records, 1), "tarf-back": (law_tarf_back, 1), "tarf-tree": (law_tarf_tree, .5), "tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
         "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
