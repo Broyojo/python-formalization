@@ -15,7 +15,7 @@ Lib/xml/dom/expatbuilder.py	152	154	ExpatBuilder.createParser	createParser(self)
 Lib/xml/dom/expatbuilder.py	156	165	ExpatBuilder.getParser	getParser(self)	modelled	xb-parser	
 Lib/xml/dom/expatbuilder.py	167	173	ExpatBuilder.reset	reset(self)	modelled	xb-builder,xb-reused,xb-document	
 Lib/xml/dom/expatbuilder.py	175	196	ExpatBuilder.install	install(self, parser)	modelled	xb-document,xb-filter-elements	
-Lib/xml/dom/expatbuilder.py	198	215	ExpatBuilder.parseFile	parseFile(self, file)	todo	xb-file,xb-file-subset	awaiting re-review: FileStopLaw for exceptions, ParseEscape and the state after them; read(16*1024) is stated
+Lib/xml/dom/expatbuilder.py	198	215	ExpatBuilder.parseFile	parseFile(self, file)	modelled	xb-file,xb-file-subset	
 Lib/xml/dom/expatbuilder.py	217	228	ExpatBuilder.parseString	parseString(self, string)	modelled	xb-document,xb-builder	
 Lib/xml/dom/expatbuilder.py	230	236	ExpatBuilder._setup_subset	_setup_subset(self, buffer)	modelled	xb-document,xb-subset	
 Lib/xml/dom/expatbuilder.py	238	257	ExpatBuilder.start_doctype_decl_handler	start_doctype_decl_handler(self, doctypeName, systemId, publicId, has_internal_subset)	modelled	xb-document,xb-filter-nodes	
@@ -30,7 +30,7 @@ Lib/xml/dom/expatbuilder.py	333	335	ExpatBuilder.start_cdata_section_handler	sta
 Lib/xml/dom/expatbuilder.py	337	339	ExpatBuilder.end_cdata_section_handler	end_cdata_section_handler(self)	modelled	xb-document	
 Lib/xml/dom/expatbuilder.py	341	342	ExpatBuilder.external_entity_ref_handler	external_entity_ref_handler(self, context, base, systemId, publicId)	modelled	xb-reference	
 Lib/xml/dom/expatbuilder.py	344	348	ExpatBuilder.first_element_handler	first_element_handler(self, name, attributes)	modelled	xb-document	
-Lib/xml/dom/expatbuilder.py	350	365	ExpatBuilder.start_element_handler	start_element_handler(self, name, attributes)	todo	xb-document	awaiting re-review: ElStartLaw: the start tag with a filter; the English has the filter and the default of namespaces
+Lib/xml/dom/expatbuilder.py	350	365	ExpatBuilder.start_element_handler	start_element_handler(self, name, attributes)	modelled	xb-document	
 Lib/xml/dom/expatbuilder.py	367	385	ExpatBuilder._finish_start_element	_finish_start_element(self, node)	modelled	xb-filter-elements	
 Lib/xml/dom/expatbuilder.py	390	393	ExpatBuilder.end_element_handler	end_element_handler(self, name)	modelled	xb-document	
 Lib/xml/dom/expatbuilder.py	395	404	ExpatBuilder._finish_end_element	_finish_end_element(self, curNode)	modelled	xb-document,xb-filter-elements	
@@ -47,13 +47,13 @@ Lib/xml/dom/expatbuilder.py	540	541	Rejecter.start_element_handler	start_element
 Lib/xml/dom/expatbuilder.py	543	551	Rejecter.end_element_handler	end_element_handler(self, *args)	modelled	xb-filter-elements	
 Lib/xml/dom/expatbuilder.py	556	560	Skipper.start_element_handler	start_element_handler(self, *args)	modelled	xb-skipper	
 Lib/xml/dom/expatbuilder.py	562	571	Skipper.end_element_handler	end_element_handler(self, *args)	modelled	xb-skipper	
-Lib/xml/dom/expatbuilder.py	602	609	FragmentBuilder.__init__	__init__(self, context, options=None)	todo	xb-fragment	awaiting re-review: FragNewLaw takes the options, their default, the controller and the class
+Lib/xml/dom/expatbuilder.py	602	609	FragmentBuilder.__init__	__init__(self, context, options=None)	modelled	xb-fragment	
 Lib/xml/dom/expatbuilder.py	611	613	FragmentBuilder.reset	reset(self)	modelled	xb-fragment	
-Lib/xml/dom/expatbuilder.py	615	618	FragmentBuilder.parseFile	parseFile(self, file)	todo	xb-fragment	awaiting re-review: read is a function of its argument; one call without an argument
+Lib/xml/dom/expatbuilder.py	615	618	FragmentBuilder.parseFile	parseFile(self, file)	modelled	xb-fragment	
 Lib/xml/dom/expatbuilder.py	620	646	FragmentBuilder.parseString	parseString(self, string)	modelled	xb-fragment	
 Lib/xml/dom/expatbuilder.py	648	682	FragmentBuilder._getDeclarations	_getDeclarations(self)	modelled	xb-declarations,xb-fragment-document	
 Lib/xml/dom/expatbuilder.py	684	685	FragmentBuilder._getNSattrs	_getNSattrs(self)	modelled	xb-reference	
-Lib/xml/dom/expatbuilder.py	687	707	FragmentBuilder.external_entity_ref_handler	external_entity_ref_handler(self, context, base, systemId, publicId)	todo	xb-reference,xb-fragment-filter,xb-fragment-encoding	awaiting re-review: the parser of the entity is a function of the context
+Lib/xml/dom/expatbuilder.py	687	707	FragmentBuilder.external_entity_ref_handler	external_entity_ref_handler(self, context, base, systemId, publicId)	modelled	xb-reference,xb-fragment-filter,xb-fragment-encoding	
 Lib/xml/dom/expatbuilder.py	713	716	Namespaces._initNamespaces	_initNamespaces(self)	modelled	xb-builder,xb-document	
 Lib/xml/dom/expatbuilder.py	718	722	Namespaces.createParser	createParser(self)	modelled	xb-parser	
 Lib/xml/dom/expatbuilder.py	724	729	Namespaces.install	install(self, parser)	modelled	xb-document	
@@ -70,8 +70,8 @@ Lib/xml/dom/expatbuilder.py	875	877	InternalSubsetExtractor.install	install(self
 Lib/xml/dom/expatbuilder.py	879	887	InternalSubsetExtractor.start_doctype_decl_handler	start_doctype_decl_handler(self, name, publicId, systemId, has_internal_subset)	modelled	xb-subset	
 Lib/xml/dom/expatbuilder.py	889	892	InternalSubsetExtractor.end_doctype_decl_handler	end_doctype_decl_handler(self)	modelled	xb-subset	
 Lib/xml/dom/expatbuilder.py	894	895	InternalSubsetExtractor.start_element_handler	start_element_handler(self, name, attrs)	modelled	xb-subset	
-Lib/xml/dom/expatbuilder.py	898	913	parse	parse(file, namespaces=True)	todo	xb-file	awaiting re-review: open(name, rb) is stated, and namespaces is True when it is left out
+Lib/xml/dom/expatbuilder.py	898	913	parse	parse(file, namespaces=True)	modelled	xb-file	
 Lib/xml/dom/expatbuilder.py	916	924	parseString	parseString(string, namespaces=True)	modelled	xb-document	
-Lib/xml/dom/expatbuilder.py	927	944	parseFragment	parseFragment(file, context, namespaces=True)	todo	xb-fragment	awaiting re-review: open(name, rb) is stated, and namespaces is True when it is left out
-Lib/xml/dom/expatbuilder.py	947	956	parseFragmentString	parseFragmentString(string, context, namespaces=True)	todo	xb-fragment	awaiting re-review: namespaces is True when it is left out
+Lib/xml/dom/expatbuilder.py	927	944	parseFragment	parseFragment(file, context, namespaces=True)	modelled	xb-fragment	
+Lib/xml/dom/expatbuilder.py	947	956	parseFragmentString	parseFragmentString(string, context, namespaces=True)	modelled	xb-fragment	
 Lib/xml/dom/expatbuilder.py	959	964	makeBuilder	makeBuilder(options)	modelled	xb-make	

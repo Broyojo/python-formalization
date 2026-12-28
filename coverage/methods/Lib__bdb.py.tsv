@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Lib/bdb.py	40	46	_MonitoringTracer.__init__	__init__(self)	todo	bdb-tracer-switch	awaiting re-review: all six fields, with the tool id and the name, which the other methods use
-Lib/bdb.py	48	67	_MonitoringTracer.start_trace	start_trace(self, tracefunc)	todo	bdb-tracer-switch	awaiting re-review: each event has its own callback, and the wrapper knows the event (Routed)
+Lib/bdb.py	40	46	_MonitoringTracer.__init__	__init__(self)	modelled	bdb-tracer-switch	
+Lib/bdb.py	48	67	_MonitoringTracer.start_trace	start_trace(self, tracefunc)	modelled	bdb-tracer-switch	
 Lib/bdb.py	69	76	_MonitoringTracer.stop_trace	stop_trace(self)	modelled	bdb-tracer-switch	
 Lib/bdb.py	78	79	_MonitoringTracer.disable_current_event	disable_current_event(self)	modelled	bdb-tracer-switch	
 Lib/bdb.py	81	83	_MonitoringTracer.restart_events	restart_events(self)	modelled	bdb-tracer-switch	
@@ -10,9 +10,9 @@ Lib/bdb.py	120	122	_MonitoringTracer.return_callback	return_callback(self, frame
 Lib/bdb.py	124	126	_MonitoringTracer.unwind_callback	unwind_callback(self, frame, code, *args)	modelled	bdb-tracer-events	
 Lib/bdb.py	128	130	_MonitoringTracer.line_callback	line_callback(self, frame, code, *args)	modelled	bdb-tracer-events	
 Lib/bdb.py	132	140	_MonitoringTracer.jump_callback	jump_callback(self, frame, code, inst_offset, dest_offset)	modelled	bdb-tracer-events	
-Lib/bdb.py	142	150	_MonitoringTracer.exception_callback	exception_callback(self, frame, code, offset, exc)	todo	bdb-tracer-events	awaiting re-review: the class, the exception and the traceback of that moment are three parts
+Lib/bdb.py	142	150	_MonitoringTracer.exception_callback	exception_callback(self, frame, code, offset, exc)	modelled	bdb-tracer-events	
 Lib/bdb.py	152	154	_MonitoringTracer.opcode_callback	opcode_callback(self, frame, code, offset)	modelled	bdb-tracer-events	
-Lib/bdb.py	156	168	_MonitoringTracer.update_local_events	update_local_events(self, frame=None)	todo	bdb-tracer-switch	awaiting re-review: without a frame it begins at the caller
+Lib/bdb.py	156	168	_MonitoringTracer.update_local_events	update_local_events(self, frame=None)	modelled	bdb-tracer-switch	
 Lib/bdb.py	170	177	_MonitoringTracer._get_lineno	_get_lineno(self, code, offset)	modelled	bdb-tracer-events	
 Lib/bdb.py	194	213	Bdb.__init__	__init__(self, skip=None, backend='settrace')	modelled	bdb-run	
 Lib/bdb.py	215	230	Bdb.canonic	canonic(self, filename)	modelled	bdb-set-break	
@@ -84,6 +84,6 @@ Lib/bdb.py	1177	1180	Tdb.user_call	user_call(self, frame, args)	modelled	bdb-dem
 Lib/bdb.py	1181	1187	Tdb.user_line	user_line(self, frame)	modelled	bdb-demo	
 Lib/bdb.py	1188	1189	Tdb.user_return	user_return(self, frame, retval)	modelled	bdb-demo	
 Lib/bdb.py	1190	1192	Tdb.user_exception	user_exception(self, frame, exc_stuff)	modelled	bdb-demo	
-Lib/bdb.py	1194	1197	foo	foo(n)	todo	bdb-demo	awaiting re-review: the operator * with the int 10
-Lib/bdb.py	1199	1201	bar	bar(a)	todo	bdb-demo	awaiting re-review: the operator / with the int 2
-Lib/bdb.py	1203	1205	test	test()	todo	bdb-demo	awaiting re-review: the program runs under the user methods of Tdb
+Lib/bdb.py	1194	1197	foo	foo(n)	modelled	bdb-demo	
+Lib/bdb.py	1199	1201	bar	bar(a)	modelled	bdb-demo	
+Lib/bdb.py	1203	1205	test	test()	modelled	bdb-demo	

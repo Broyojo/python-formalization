@@ -1,7 +1,89 @@
 file	line	name	verdict	mirror	property	settled	reason
 Lib/pdb.py	119	find_first_executable_line	FAITHFUL	yes	yes	yes	FirstLaw: one answer for each list of instructions, by the first RESUME that is followed by one; without a line co_firstlineno and no further search
-Lib/pdb.py	136	find_function	HOLLOW	yes	no	yes	After an OSError the source reads io.StringIO(''.join(lines)), the model takes the entries of linecache as the lines. For entries that do not end in a line end they differ: ['def f(): return 1', 'x = ('] gives None in CPython and line 1 in the model; timeit's cache entry is of this kind. The difftest feeds the model list(io.StringIO(''.join(cache))), the source's own expression. Mirror join and split, or give the range. Pattern, order of tries, StopIteration and exceptions are fixed.
+Lib/pdb.py	136	find_function	FAITHFUL	yes	yes	yes	FindLaw: the entries of linecache are joined and split by IsLines (one list for a text), the answer has name, file, line, and compile gets the file and 'exec'; entries as lines, another mode, name and file exchanged, or the last def fail. isDef_iff is the pattern. The refuted entry has the generic def.
 Lib/pdb.py	167	lasti2lineno	FAITHFUL	yes	yes	yes	LastiLaw: the line, None too, of the last entry not behind the offset, 0 without one
 Lib/pdb.py	178	_rstr.__repr__	FAITHFUL	yes	yes	yes	easy body: the object itself
 Lib/pdb.py	364	set_default_backend	FAITHFUL	yes	yes	yes	BackendLaw: the two names are set, another text is the exact ValueError and the old one stays
 Lib/pdb.py	372	get_default_backend	FAITHFUL	yes	yes	yes	easy body: the current value and no change; the first default for each call is refuted
+Lib/pdb.py	1240	Pdb.handle_command_def	FAITHFUL	yes	yes	yes	DefLaw: what the line stands for, the first word by identchars, and for each kind the answer and what is stored; the blank that is put in and the dropped '!' are said as 3.15.2 does them (run); KeyError without a list. Storing the line as it is, or False for an alias such as c, fails. Refuted entry with its bug.
+Lib/pdb.py	1277	Pdb.message	FAITHFUL	yes	yes	yes	MessageLaw: text and end behind the output, a line end when it is left out, nothing else changed; a dropped end fails. Easy body.
+Lib/pdb.py	1280	Pdb.error	FAITHFUL	yes	yes	yes	ErrorLaw: '*** ', the text and a line end behind the output, nothing else changed; what message does fails. Easy body.
+Lib/pdb.py	1443	Pdb._pdbcmd_silence_frame_status	FAITHFUL	yes	yes	yes	SilenceLaw: only the last entry goes, and only when it is the print of the frame; removing the first, any or all fails; an empty queue stays.
+Lib/pdb.py	1447	Pdb._pdbcmd_restore_lastcmd	FAITHFUL	yes	yes	yes	RestoreLaw: lastcmd is the argument, an empty one too, nothing else changes. Easy body.
+Lib/pdb.py	1454	Pdb.do_commands	HOLLOW	yes	no	yes	Reads is for any loop, and the model's ddel never raises, but `del self.commands[bnum]` does. For a loop that has taken the entry out and then raises KeyboardInterrupt, 3.15.2 raises KeyError (run: KeyError 1, flag False, prompt back, no 'aborted' line); the proposition says that the message is written and None returned. `self.commands.pop(bnum, None)` passes. No limit says so. Say: without the entry in s'.cmds a KeyError with flag and prompt put back; or give as limit that the loop only calls handle_command_def. All else (last breakpoint, usage, ValueError, prompt, old commands, other exceptions) is fixed.
+Lib/pdb.py	1538	Pdb.do_break	FAITHFUL	yes	yes	yes	BreakLaw, SpotLaw, PlaceLaw, SetLaw: first comma but not at 0, condition before the place, last colon, int, value of eval or its __func__, lineinfo, then checkline, set_break, last breakpoint, all texts with *** or not, and the state for each exception. First colon, a first breakpoint told, globals dropped, or temporary lost fail. About 25 forms were run on 3.15.2 and read against the laws: they agree.
+Lib/pdb.py	1638	Pdb.defaultFile	FAITHFUL	yes	yes	yes	DefaultLaw: '<string>' with a mainpyfile that is not empty, any other file, AttributeError without a frame; mainpyfile always, or None without a frame, fails.
+Lib/pdb.py	1650	Pdb.do_tbreak	FAITHFUL	yes	yes	yes	TbreakLaw: do_break with temporary True, for any argument, also the empty one, which lists; without the True it fails. Easy body.
+Lib/pdb.py	1660	Pdb.lineinfo	FAITHFUL	yes	yes	yes	LineinfoLaw: number of quotes, strip, 'self' dropped, one part in the default file, more parts by lookupmodule and the second one; AttributeError before the module is looked for; the canonic name is kept. The last part, or the default file for a module, fails.
+Lib/pdb.py	1695	Pdb.checkline	FAITHFUL	yes	yes	yes	ChecklineLaw: the globals given, of the frame, or None; 'End of file' by message, 'Blank or comment' by error, 0 or the line; Blank says the four forms. Counting from 0, error for the end, or # only fail.
+Lib/pdb.py	1718	Pdb.do_enable	FAITHFUL	yes	yes	yes	EnableLaw: the usage of do_enable, then for each word the error or the flag True and 'Enabled '; stop at the first bad number, flag False, or no message fails.
+Lib/pdb.py	1739	Pdb.do_disable	FAITHFUL	yes	yes	yes	DisableLaw, its own conjunct: flag False, 'Disabled ', the usage of do_disable; what do_enable does fails, and so does the first number alone.
+Lib/pdb.py	1763	Pdb.do_condition	FAITHFUL	yes	yes	yes	ConditionLaw: the first blank, the condition compiled before the number, the ValueError as a text, cond None or the text as it stands, the two messages; a stripped condition, or the number first, fails. '1 ' is an invalid condition on 3.15.2 too.
+Lib/pdb.py	1797	Pdb.do_ignore	FAITHFUL	yes	yes	yes	IgnoreLaw: no word, one, two, more; a bad count is the usage; ValueError as a text; the count kept as it is, negative too; three messages, and the ValueError of the digits after the count is set. 1 as default, or 0 for a negative count, fails.
+Lib/pdb.py	1844	Pdb._prompt_for_confirmation	FAITHFUL	yes	yes	yes	ConfirmLaw: the reply to this question, or the default at an EOFError, stripped and in lower case; another exception goes on; no strip, or a default as it is, fails.
+Lib/pdb.py	1851	Pdb.do_clear	FAITHFUL	yes	yes	yes	ClearLaw: the question and its default, 'y' and 'yes', breakpoints taken before they are cleared, last colon, 'Invalid line number', the error of clear_break or each breakpoint of the line, each word with its error; no question, the first colon, or untold breakpoints fail.
+Lib/pdb.py	2718	Pdb.lookupmodule	FAITHFUL	yes	yes	yes	LookupLaw: the '.py', '/' for each dot, an absolute name, the first directory at the end of its links that has the file, or None; the first directory only, or one link only, fails. Refuted entry with its bug.
+Lib/pdb.py	2772	Pdb._format_exc	FAITHFUL	yes	yes	yes	FormatLaw: the last line, stripped; the first line, or no strip, fails. One expression.
+Lib/pdb.py	2775	Pdb._compile_error_message	HOLLOW	yes	no	yes	The answer for an Exception is an _rstr, whose repr is its text; the proposition has only a text. `return self._format_exc(exc)`, a plain str, passes CompileLaw, and break and condition would then write the error in quotes, because they use %r (run on 3.15.2: the type is pdb._rstr, and '' is a str). Neither English nor limits name it, and the difftest op compares the text only. Say which of the two is given (Val.failed is there for _getval_except); the texts of do_break and do_condition fix it only in entries that this row does not name. File name, mode, Exception or not are fixed.
+Lib/pdb.py	2793	Pdb._help_message_from_doc	FAITHFUL	yes	yes	yes	HelpLaw by cases on the lines: no line, an empty line behind the first, and none or the first empty; the length of the prompt, both prefixes, usage_only left out or given. No strip, or the usage to the end of the doc, fails (help_only).
+Lib/pdb.py	2815	Pdb._print_invalid_arg	FAITHFUL	yes	yes	yes	InvalidLaw: the two error lines, then the usage (True) of the doc of the calling method, or nothing without a doc; the whole doc, or the usage first, fails.
+Lib/pdb.py	573	Pdb.set_trace	FAITHFUL	yes	yes	yes	SetTraceLaw: last instance, commands behind rc, nothing more within an event, else Bdb.set_trace of the frame or the caller, and forget; setTrace_only
+Lib/pdb.py	634	Pdb.sigint_handler	FAITHFUL	yes	yes	yes	SigintLaw: KeyboardInterrupt at the prompt, else message, set_step, set_trace with the frame; a real SIGINT agrees
+Lib/pdb.py	641	Pdb.reset	FAITHFUL	yes	yes	yes	ResetLaw: Bdb.reset, then forget, whose law is ForgetLaw; easy body
+Lib/pdb.py	645	Pdb.forget	FAITHFUL	yes	yes	yes	ForgetLaw gives every field, with and without a current frame, and the dict that is taken out of the globals
+Lib/pdb.py	654	Pdb.setup	FAITHFUL	yes	yes	yes	SetupLaw: stack and index of get_stack, tb_lineno, frame, variables, times, rcLines, IndexError; the stack of a frame without a line number is under the limit of bdb-stack
+Lib/pdb.py	696	Pdb.user_call	FAITHFUL	yes	yes	yes	CallLaw: no stop, or --Call-- and interaction with the frame and None
+Lib/pdb.py	705	Pdb.user_line	FAITHFUL	yes	yes	yes	UserLineLaw and LineStop: the waiting by the canonic file, set_stepinstr without a line, else commands and interaction
+Lib/pdb.py	723	Pdb.bp_commands	FAITHFUL	yes	yes	yes	HitsLaw: currentbp 0, the commands and the restore of lastcmd behind the queue, else nothing; 0, None and no entry said
+Lib/pdb.py	738	Pdb.user_return	FAITHFUL	yes	yes	yes	UserReturnLaw: __return__, $_retval, --Return--, interaction
+Lib/pdb.py	747	Pdb.user_exception	FAITHFUL	yes	yes	yes	ExceptionLaw: pair, $_exception, Internal only for StopIteration without a traceback, the traceback handed on, both kept when the text raises
+Lib/pdb.py	805	Pdb._save_initial_file_mtime	FAITHFUL	yes	yes	yes	SaveLaw over Backs: each file once, Exception passed over, BaseException goes on
+Lib/pdb.py	817	Pdb._validate_file_mtime	FAITHFUL	yes	yes	yes	ValidateLaw: no frame, Exception, BaseException, no or same time, another time with warning and new entry
+Lib/pdb.py	833	Pdb._show_display	FAITHFUL	yes	yes	yes	ShowLaw, OneLaw, DiffersLaw: identity first, then !=, kept before both reprs, the order; real session agrees
+Lib/pdb.py	847	Pdb._get_tb_and_exceptions	FAITHFUL	yes	yes	yes	TbLaw with Climbs, Looks, Behind: cause, context, suppression, equality, circle, depth with its message, order; four real chains agree, the equal cause too
+Lib/pdb.py	884	Pdb._hold_exceptions	FAITHFUL	yes	yes	yes	HoldLaw: what the body sees, and the clearing also when it raises
+Lib/pdb.py	904	Pdb._get_asyncio_task	FAITHFUL	yes	yes	yes	TaskLaw: task, None for RuntimeError, another exception goes on
+Lib/pdb.py	911	Pdb.interaction	FAITHFUL	yes	yes	yes	InteractionLaw with Given and During: handler, task, chain, assertion, setup, queue, loop, forget; no forget after an exception
+Lib/pdb.py	940	Pdb.displayhook	FAITHFUL	yes	yes	yes	HookLaw: None, repr, exception goes on
+Lib/pdb.py	1153	Pdb._replace_convenience_variables	HOLLOW	yes	no	yes	VarsLaw gives the result as `pieces line 0 v`, the function of the mirror itself, which has no law, and Names repeats dollars clause by clause: a mirror whose pieces drops the text behind the last name satisfies the same statement; say the result by the line: line = g0 $n1 g1 ... with the places of the tokens, result = the same g with the entries between
+Lib/pdb.py	1186	Pdb.precmd	FAITHFUL	yes	yes	yes	PrecmdLaw with Fills and Expands: rest of the line, too few, too many, %*, no word is IndexError, alias, first ;;, queue; the IndexError seen in a real session
+Lib/pdb.py	1224	Pdb.onecmd	FAITHFUL	yes	yes	yes	OnecmdLaw: definition of commands, _pdbcmd with and without a method, other lines; answer and exception kept
+Lib/pdb.py	1285	Pdb.set_convenience_variable	FAITHFUL	yes	yes	yes	ConvLaw: dict made or extended, by the globals of the frame
+Lib/pdb.py	1438	Pdb._pdbcmd_print_frame_status	FAITHFUL	yes	yes	yes	StatusLaw: print_stack_trace(0), then the file, then the expressions, each with its own law, up to the first that raises
+Lib/pdb.py	1902	Pdb.do_where	FAITHFUL	yes	yes	yes	WhereLaw: no count, int, message; 0, 1, -1, 99, x and 4301 digits agree in a real session
+Lib/pdb.py	1924	Pdb._select_frame	FAITHFUL	yes	yes	yes	SelectLaw: AssertionError, index, frame, $_frame, entry, lineno None only when printing succeeds
+Lib/pdb.py	1932	Pdb.do_exceptions	FAITHFUL	yes	yes	yes	ExceptionsLaw and chainText: list with mark, number, stroke, cut repr; the three messages; setup and entry; real session agrees
+Lib/pdb.py	1979	Pdb.do_up	FAITHFUL	yes	yes	yes	UpLaw: end before argument, message, count, negative to the oldest frame; real session agrees
+Lib/pdb.py	2000	Pdb.do_down	FAITHFUL	yes	yes	yes	DownLaw: end before argument, message, count, negative to the newest frame; real session agrees
+Lib/pdb.py	2021	Pdb.do_until	HOLLOW	yes	no	yes	f_lineno of a frame is an int in the model, None in CPython after an exception that except* hands on, and neither the entry nor its notes say so (only the bdb entries do); post_mortem of such a frame: 'until' and 'until 3' are a TypeError that leaves the debugger, UntilLaw says set_until or the message; wrong function that passes: one that reads None as a number; make the line an Option and state the TypeError, or write the limit
+Lib/pdb.py	2046	Pdb.do_step	FAITHFUL	yes	yes	yes	StepLaw: usage and None, or set_step and 1
+Lib/pdb.py	2060	Pdb.do_next	FAITHFUL	yes	yes	yes	NextLaw: usage, AttributeError without a frame, set_next of the current frame and 1; cmdlineno is under the limit of the bdb entries
+Lib/pdb.py	2073	Pdb.do_run	FAITHFUL	yes	yes	yes	RunLaw: inline message, Restart, argv[0:1] and words, Cannot run with argv kept
+Lib/pdb.py	2100	Pdb.do_return	FAITHFUL	yes	yes	yes	ReturnLaw: usage, AttributeError without a frame, set_return of the current frame and 1
+Lib/pdb.py	2112	Pdb.do_continue	FAITHFUL	yes	yes	yes	ContinueLaw: usage, nosigint, handler and the one before, ValueError passed over, set_continue; real SIGINT agrees
+Lib/pdb.py	2134	Pdb.do_jump	FAITHFUL	yes	yes	yes	JumpLaw: usage, not the last frame, no int, f_lineno, entry with the number that was asked for, Jump failed with state kept; real session shows the same
+Lib/pdb.py	2196	Pdb.do_quit	FAITHFUL	yes	yes	yes	QuitLaw and Asked: replies, end of input, SystemExit(1), n, else quit flag, set_quit and 1
+Lib/pdb.py	2224	Pdb.do_EOF	FAITHFUL	yes	yes	yes	EofLaw: line end, then do_quit with the argument; easy body
+Lib/pdb.py	2232	Pdb.do_args	FAITHFUL	yes	yes	yes	ArgsLaw and ParamLaw: number and order of the names, undefined, _safe_repr, IndexError, usage
+Lib/pdb.py	2253	Pdb.do_retval	FAITHFUL	yes	yes	yes	RetvalLaw: usage, __return__ of f_locals, Not yet returned!
+Lib/pdb.py	2267	Pdb._getval	FAITHFUL	yes	yes	yes	GetvalLaw: value, or told and raised again, any BaseException
+Lib/pdb.py	2274	Pdb._getval_except	FAITHFUL	yes	yes	yes	ExceptLaw: frame left out or given, value or _rstr text
+Lib/pdb.py	2283	Pdb._error_exc	FAITHFUL	yes	yes	yes	ExcLaw: last line of the exception, and None; easy body
+Lib/pdb.py	2287	Pdb._msg_val_func	FAITHFUL	yes	yes	yes	MsgLaw: both exceptions told, nothing raised
+Lib/pdb.py	2297	Pdb._safe_repr	FAITHFUL	yes	yes	yes	ReprLaw: repr, text for an Exception, BaseException goes on, _rstr
+Lib/pdb.py	2303	Pdb.do_p	FAITHFUL	yes	yes	yes	PLaw with do_p and repr; easy body
+Lib/pdb.py	2313	Pdb.do_pp	FAITHFUL	yes	yes	yes	PLaw with do_pp and pprint.pformat; easy body
+Lib/pdb.py	2327	Pdb.do_list	HOLLOW	yes	no	yes	f_lineno of a frame is an int in the model, None in CPython after an exception that except* hands on, and neither the entry nor its notes say so (only the bdb entries do); 'list' and 'list .' are then a TypeError that leaves the debugger (seen in a real session), ListLaw says eleven lines round an int; state the TypeError for a frame without a line, or write the limit
+Lib/pdb.py	2379	Pdb.do_longlist	HOLLOW	yes	no	yes	f_lineno of a frame is an int in the model, None in CPython after an exception that except* hands on, and neither the entry nor its notes say so (only the bdb entries do); the law prints through linesO with that int, so it says '->' at some line where the real session shows only '>>'; repaired with _print_lines
+Lib/pdb.py	2398	Pdb.do_source	FAITHFUL	yes	yes	yes	SourceLaw: usage, value, OSError and TypeError told, another (TokenError) goes on, lines without marks
+Lib/pdb.py	2419	Pdb._print_lines	HOLLOW	yes	no	yes	f_lineno of a frame is an int in the model, None in CPython after an exception that except* hands on, and neither the entry nor its notes say so (only the bdb entries do); no line gets '->' then and the one of tb_lineno gets '>>'; PrintedLaw puts '->' at an int always; wrong function that passes: one that marks a line for a frame that has none; let current be None in Mark, or write the limit
+Lib/pdb.py	2446	Pdb.do_whatis	FAITHFUL	yes	yes	yes	WhatisLaw and Named: order of the looks, which exceptions go on, the four texts; real session agrees
+Lib/pdb.py	2485	Pdb.do_display	FAITHFUL	yes	yes	yes	DisplayLaw: both empty cases, error of compile, value kept before its repr; real session agrees
+Lib/pdb.py	2510	Pdb.do_undisplay	FAITHFUL	yes	yes	yes	UndisplayLaw: all, one, message; an empty dict stays as in CPython
+Lib/pdb.py	2525	Pdb.complete_undisplay	FAITHFUL	yes	yes	yes	CompleteLaw over the names of the current frame, in order; easy body
+Lib/pdb.py	2552	Pdb.do_alias	FAITHFUL	yes	yes	yes	AliasLaw with Skipping and Ordered: list, one, unknown, set, skipped parameter
+Lib/pdb.py	2602	Pdb.do_unalias	FAITHFUL	yes	yes	yes	UnaliasLaw: usage without a word, first word taken out
+Lib/pdb.py	2614	Pdb.complete_unalias	FAITHFUL	yes	yes	yes	CompleteLaw over the aliases, in order; easy body
+Lib/pdb.py	2633	Pdb.print_stack_trace	FAITHFUL	yes	yes	yes	TraceLaw and Chosen: 0, n, -n, all; IndexError; KeyboardInterrupt ends it
+Lib/pdb.py	2648	Pdb.print_stack_entry	FAITHFUL	yes	yes	yes	EntryLaw and TextLaw: mark, prefix, colors behind the first prefix, exceptions
+Lib/pdb.py	2783	Pdb._getsourcelines	FAITHFUL	yes	yes	yes	SourcelinesLaw: 1 for a number under 1, exceptions go on
