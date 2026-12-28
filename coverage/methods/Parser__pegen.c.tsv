@@ -20,7 +20,7 @@ Parser/pegen.c	405	419	_PyPegen_expect_token	_PyPegen_expect_token(Parser *p, in
 Parser/pegen.c	422	432	_PyPegen_expect_forced_result	_PyPegen_expect_forced_result(Parser *p, void* result, const char* expected) {	modelled	pygrammar-sup-expect-forced	
 Parser/pegen.c	435	454	_PyPegen_expect_forced_token	_PyPegen_expect_forced_token(Parser *p, int type, const char* expected) {	modelled	pygrammar-peg-token-readers-exact,pygrammar-peg-token-readers-frontier	
 Parser/pegen.c	457	478	_PyPegen_expect_soft_keyword	_PyPegen_expect_soft_keyword(Parser *p, const char *keyword)	modelled	pygrammar-peg-token-readers-exact,pygrammar-peg-token-readers-frontier	
-Parser/pegen.c	481	492	_PyPegen_get_last_nonnwhitespace_token	_PyPegen_get_last_nonnwhitespace_token(Parser *p)	todo		withdrawn: assumes 0 < mark: a crash or a token at mark 0 passes; needs NULL for mark = 0; entries were pygrammar-peg-last-token
+Parser/pegen.c	481	492	_PyPegen_get_last_nonnwhitespace_token	_PyPegen_get_last_nonnwhitespace_token(Parser *p)	todo		awaiting re-review: pygrammar-peg-last-token,pygrammar-peg-last-token-null
 Parser/pegen.c	495	562	_PyPegen_new_identifier	_PyPegen_new_identifier(Parser *p, const char *n)	modelled	pygrammar-sup-identifier	
 Parser/pegen.c	565	582	_PyPegen_name_from_token	_PyPegen_name_from_token(Parser *p, Token* t)	modelled	pygrammar-peg-name-from-token	
 Parser/pegen.c	585	589	_PyPegen_name_token	_PyPegen_name_token(Parser *p)	modelled	pygrammar-peg-token-readers-exact,pygrammar-peg-token-readers-frontier	

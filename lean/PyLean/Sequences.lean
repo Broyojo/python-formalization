@@ -21,6 +21,7 @@ import PyLean.Sequences.ArrayFloatProps
 import PyLean.Sequences.ArrayCmp
 import PyLean.Sequences.ArrayFile
 import PyLean.Sequences.ArrayRepr
+import PyLean.Sequences.ReprMend
 import PyLean.Sequences.ArrayReentrant
 import PyLean.Sequences.ArrayLimits
 import PyLean.Sequences.ArraySubscr
@@ -352,6 +353,12 @@ def entries : List Entry := [
     prop := ``ArrayReprNames, thm := some ``arrayReprNames_refuted
     bug := some "sequences-array-repr-complex-names"
     notes := "array('Zd', [complex(0, inf)]) prints as array('Zd', [infj]). The model prints floats and complex numbers with Binary64.float_repr and complex_repr and strs with UnicodeObj.unicodeRepr." },
+  { id := "sequences-array-repr-text", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array_repr"]
+    statement := "repr(a), with T the type's name and c the typecode: T('c') for an empty array; for a numeric typecode T('c', [r1, r2, ...]), the repr of each item in order, or the exception of the first item that does not decode; for u and w T('c', s) with s the repr of the string that tounicode() gives, or its exception."
+    source := "arraymodule.c:2702-2727", status := .proven
+    prop := ``ReprMend.ArrayReprText, thm := some ``ReprMend.arrayReprText_proven
+    notes := "Sequences/ReprMend.lean. Wrong functions refuted there: always array(x), the empty form for every array, [] for an empty one, a w array as a list of numbers. Limits: what an item decodes to and what tounicode() gives are their own rows; the repr of a float or complex is Binary64.float_repr and complex_repr." },
   { id := "sequences-array-repr-w-injective", pyFile := "Modules/arraymodule.c"
     pyFns := ["array_repr"]
     statement := "Two w arrays of the same type whose items decode and whose reprs are equal hold the same characters."

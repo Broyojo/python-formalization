@@ -320,4 +320,61 @@ theorem lastNonWhitespace_proven : LastNonWhitespace := by
   rw [hm]
   exact h2
 
+/-- `_PyPegen_get_last_nonnwhitespace_token`, Parser/pegen.c:481-492, with its NULL: `token` starts as NULL
+and `m` goes down from the mark. The nodes' actions call it with a token behind the mark, where it is
+`lastNonWhitespaceToken`. -/
+def lastTokenOrNull (p : PS) : Option Token := go p.mark none
+where
+  go : Nat → Option Token → Option Token
+    | 0, tok => tok
+    | m + 1, _ =>
+      let t := p.tokenAt m
+      if t.type != TokKind.ENDMARKER.num
+          && (t.type < TokKind.NEWLINE.num || t.type > TokKind.DEDENT.num) then some t
+      else go m (some t)
+
+/-- With the mark at 0 the answer is NULL; else the last token behind the mark that is not NEWLINE,
+INDENT, DEDENT or ENDMARKER, and the very first token if all are. The rest of the model uses the
+answer without the NULL, which is the same when the mark is not 0. -/
+def LastTokenOf (last : PS → Option Token) : Prop := ∀ p : PS,
+  (p.mark = 0 → last p = none) ∧
+  (0 < p.mark → ∃ i, i < p.mark ∧ last p = some (p.tokenAt i) ∧
+    (isWhitespaceToken (p.tokenAt i) = true → i = 0) ∧
+    ∀ j, i < j → j < p.mark → isWhitespaceToken (p.tokenAt j) = true) ∧
+  (0 < p.mark → last p = some (lastNonWhitespaceToken p))
+
+def LastToken : Prop := LastTokenOf lastTokenOrNull
+
+theorem lastToken_go (p : PS) : ∀ (m : Nat) (t : Token),
+    lastTokenOrNull.go p m (some t) = some (lastNonWhitespaceToken.go p m t)
+  | 0, _ => rfl
+  | m + 1, t => by
+    simp only [lastTokenOrNull.go, lastNonWhitespaceToken.go]
+    split
+    · rfl
+    · exact lastToken_go p m _
+
+theorem lastToken_proven : LastToken := by
+  intro p
+  have h2 : 0 < p.mark → lastTokenOrNull p = some (lastNonWhitespaceToken p) := by
+    intro h
+    obtain ⟨m, hm⟩ : ∃ m, p.mark = m + 1 := ⟨p.mark - 1, by omega⟩
+    unfold lastTokenOrNull lastNonWhitespaceToken
+    rw [hm]
+    exact (show lastTokenOrNull.go p (m + 1) none = lastTokenOrNull.go p (m + 1) (some default) from rfl).trans
+      (lastToken_go p (m + 1) default)
+  refine ⟨fun h => ?_, fun h => ?_, h2⟩
+  · unfold lastTokenOrNull; rw [h]; rfl
+  · obtain ⟨i, a, b, c, d⟩ := lastNonWhitespace_proven p h
+    exact ⟨i, a, by rw [h2 h, b], c, d⟩
+
+/-- A token at mark 0 (the review's). -/
+theorem neverNull_wrong : ¬ LastTokenOf (fun p => some (lastNonWhitespaceToken p)) := fun h => by
+  have := (h { (default : PS) with mark := 0 }).1 rfl
+  cases this
+/-- Always NULL. -/
+theorem null_wrong : ¬ LastTokenOf (fun _ => none) := fun h => by
+  have := (h { (default : PS) with mark := 1 }).2.2 (by decide)
+  cases this
+
 end PyLean.PyGrammar.Peg

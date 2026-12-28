@@ -448,6 +448,17 @@ def entries : List Entry := [
     status := .proven
     prop := ``LastNonWhitespace
     thm := some ``lastNonWhitespace_proven },
+  { id := "pygrammar-peg-last-token-null"
+    pyFile := "Parser/pegen.c"
+    pyFns := Rows.peg_last_token
+    statement := "_PyPegen_get_last_nonnwhitespace_token gives NULL with the mark at 0, else the last " ++
+      "token behind the mark that is not NEWLINE, INDENT, DEDENT or ENDMARKER, and the very first " ++
+      "token if all of them are."
+    source := "Parser/pegen.c:481-492"
+    status := .proven
+    prop := ``LastToken
+    thm := some ``lastToken_proven
+    notes := "PyGrammar/Peg/TokenProps.lean. Wrong functions refuted there: a token at mark 0, always NULL. The difftest compares the end of every node that the real parser builds, for which the mark is never 0; the NULL is from the C text only." },
   { id := "pygrammar-peg-strip-interpolation"
     pyFile := "Parser/action_helpers.c"
     pyFns := Rows.peg_strip_interpolation
