@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/asyncio/queues.py	45	56	Queue.__init__	__init__(self, maxsize=0)	modelled	asynciolocks-queue-init	
 Lib/asyncio/queues.py	60	61	Queue._init	_init(self, maxsize)	modelled	asynciolocks-queue-init	
-Lib/asyncio/queues.py	63	64	Queue._get	_get(self)	modelled	asynciolocks-queue-count	
+Lib/asyncio/queues.py	63	64	Queue._get	_get(self)	modelled	asynciolocks-queue-count,asynciolocks-queue-fifo-lifo	
 Lib/asyncio/queues.py	66	67	Queue._put	_put(self, item)	modelled	asynciolocks-queue-fifo-lifo	
 Lib/asyncio/queues.py	71	77	Queue._wakeup_next	_wakeup_next(self, waiters)	modelled	asynciolocks-queue-wakeup-next	
 Lib/asyncio/queues.py	79	80	Queue.__repr__	__repr__(self)	modelled	asynciolocks-queue-format	
@@ -11,12 +11,12 @@ Lib/asyncio/queues.py	101	103	Queue.qsize	qsize(self)	modelled	asynciolocks-queu
 Lib/asyncio/queues.py	106	108	Queue.maxsize	maxsize(self)	modelled	easy-aio-queues	
 Lib/asyncio/queues.py	110	112	Queue.empty	empty(self)	modelled	asynciolocks-queue-size	
 Lib/asyncio/queues.py	114	123	Queue.full	full(self)	modelled	asynciolocks-queue-count,asynciolocks-queue-full-shutdown	review: QSt.full mirrors :119-123, but every clause is conditioned on the model's own full() and the size invariant only forces True at maxsize; `full = fun _ => true` passes, so the documented 'maxsize <= 0: never True' / below-maxsize False side is unpinned.
-Lib/asyncio/queues.py	125	154	Queue.put	put(self, item)	modelled	asynciolocks-queue-count	
-Lib/asyncio/queues.py	156	170	Queue.put_nowait	put_nowait(self, item)	modelled	asynciolocks-queue-count	
-Lib/asyncio/queues.py	172	201	Queue.get	get(self)	modelled	asynciolocks-queue-count	
-Lib/asyncio/queues.py	203	218	Queue.get_nowait	get_nowait(self)	modelled	asynciolocks-queue-count	
+Lib/asyncio/queues.py	125	154	Queue.put	put(self, item)	todo		withdrawn: asynciolocks-queue-count fixes one test of the loop, but nothing says what happens after the await: a put() whose except clause does not cancel and remove its putter, or does not pass the wake-up on to the next putter when there is room, meets every clause. A statement has to give the exact state and exception for a resumption with an exception (putter.cancel(), remove, _wakeup_next(_putters) exactly if not full and the putter is not cancelled, re-raise), and that a normal one runs the loop again; entries were asynciolocks-queue-count
+Lib/asyncio/queues.py	156	170	Queue.put_nowait	put_nowait(self, item)	todo		withdrawn: asynciolocks-queue-count fixes the count, _unfinished_tasks and _finished, but no clause speaks of _getters: a put_nowait() without _wakeup_next(self._getters) meets the entry, and a waiting get() sleeps for ever. A statement has to give the whole new state for a queue with waiting getters: the first pending one gets None and leaves the deque, the item is the one put, for a PriorityQueue too; entries were asynciolocks-queue-count
+Lib/asyncio/queues.py	172	201	Queue.get	get(self)	todo		withdrawn: asynciolocks-queue-count fixes one test of the loop, but nothing after the await: a get() whose except clause leaves its getter in the deque, or does not wake the next getter when the queue is not empty, meets every clause. A statement has to give the exact state and exception for a resumption with an exception, and that a normal one runs the loop again; entries were asynciolocks-queue-count
+Lib/asyncio/queues.py	203	218	Queue.get_nowait	get_nowait(self)	todo		withdrawn: asynciolocks-queue-count fixes that one item goes (and which for Queue), but no clause speaks of _putters: a get_nowait() without _wakeup_next(self._putters) meets the entry, and a put() that waits for room sleeps for ever. A statement has to give the whole new state for a queue with waiting putters, and the value returned for LifoQueue and PriorityQueue; entries were asynciolocks-queue-count
 Lib/asyncio/queues.py	220	238	Queue.task_done	task_done(self)	modelled	asynciolocks-queue-count	
-Lib/asyncio/queues.py	240	250	Queue.join	join(self)	modelled	asynciolocks-queue-count	
+Lib/asyncio/queues.py	240	250	Queue.join	join(self)	todo		withdrawn: asynciolocks-queue-count says only when join() returns without waiting: a join() that waits on a future which nobody completes, instead of self._finished, meets it. A statement has to say that it waits on _finished (a fresh future at the end of its waiters), returns None when that is set, and gives an exception on; entries were asynciolocks-queue-count
 Lib/asyncio/queues.py	252	280	Queue.shutdown	shutdown(self, immediate=False)	modelled	asynciolocks-queue-shutdown	
 Lib/asyncio/queues.py	289	290	PriorityQueue._init	_init(self, maxsize)	modelled	asynciolocks-queue-init	
 Lib/asyncio/queues.py	292	293	PriorityQueue._put	_put(self, item, heappush=heapq.heappush)	modelled	asynciolocks-priorityqueue-heap	

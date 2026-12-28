@@ -25,7 +25,7 @@ Lib/selectors.py	284	287	SelectSelector.__init__	__init__(self)	modelled	selecto
 Lib/selectors.py	289	295	SelectSelector.register	register(self, fileobj, events, data=None)	modelled	selectors-select,selectors-sets-law	
 Lib/selectors.py	297	301	SelectSelector.unregister	unregister(self, fileobj)	modelled	selectors-select,selectors-sets-law	
 Lib/selectors.py	304	306	SelectSelector._select	_select(self, r, w, _, timeout=None)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/selectors.py; never defined on the Linux build this project models
-Lib/selectors.py	310	327	SelectSelector.select	select(self, timeout=None)	todo		awaiting re-review: selectors-select,values-select-selector-select
+Lib/selectors.py	310	327	SelectSelector.select	select(self, timeout=None)	modelled	selectors-select,values-select-selector-select	
 Lib/selectors.py	336	338	_PollLikeSelector.__init__	__init__(self)	modelled	selectors-poll	
 Lib/selectors.py	340	349	_PollLikeSelector.register	register(self, fileobj, events, data=None)	modelled	selectors-poll,selectors-map-law	
 Lib/selectors.py	351	359	_PollLikeSelector.unregister	unregister(self, fileobj)	modelled	selectors-poll,selectors-map-law	

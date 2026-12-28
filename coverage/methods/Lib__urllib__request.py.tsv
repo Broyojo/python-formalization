@@ -82,7 +82,7 @@ Lib/urllib/request.py	1391	1395	HTTPCookieProcessor.__init__	__init__(self, cook
 Lib/urllib/request.py	1397	1399	HTTPCookieProcessor.http_request	http_request(self, request)	modelled	urlrequest-http	
 Lib/urllib/request.py	1401	1403	HTTPCookieProcessor.http_response	http_response(self, request, response)	modelled	urlrequest-http	
 Lib/urllib/request.py	1409	1411	UnknownHandler.unknown_open	unknown_open(self, req)	modelled	urlrequest-http	
-Lib/urllib/request.py	1413	1421	parse_keqv_list	parse_keqv_list(l)	todo		awaiting re-review: urlrequest-http,values-parse-keqv-list
+Lib/urllib/request.py	1413	1421	parse_keqv_list	parse_keqv_list(l)	modelled	urlrequest-http,values-parse-keqv-list	
 Lib/urllib/request.py	1423	1464	parse_http_list	parse_http_list(s)	modelled	urlrequest-http,values-urlrequest-http-list	
 Lib/urllib/request.py	1469	1477	FileHandler.get_names	get_names(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1480	1495	FileHandler.open_local_file	open_local_file(self, req)	modelled	urlrequest-file	
@@ -93,7 +93,7 @@ Lib/urllib/request.py	1584	1589	CacheFTPHandler.__init__	__init__(self)	modelled
 Lib/urllib/request.py	1591	1592	CacheFTPHandler.setTimeout	setTimeout(self, t)	modelled	urlrequest-file	
 Lib/urllib/request.py	1594	1595	CacheFTPHandler.setMaxConns	setMaxConns(self, m)	modelled	urlrequest-file	
 Lib/urllib/request.py	1597	1607	CacheFTPHandler.connect_ftp	connect_ftp(self, user, passwd, host, port, dirs, timeout)	modelled	urlrequest-file	
-Lib/urllib/request.py	1609	1627	CacheFTPHandler.check_cache	check_cache(self)	todo		awaiting re-review: urlrequest-file,values-cacheftp-check-cache,values-cacheftp-one-connection
+Lib/urllib/request.py	1609	1627	CacheFTPHandler.check_cache	check_cache(self)	modelled	urlrequest-file,values-cacheftp-check-cache,values-cacheftp-one-connection	
 Lib/urllib/request.py	1629	1633	CacheFTPHandler.clear_cache	clear_cache(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1636	1668	DataHandler.data_open	data_open(self, req)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the media type and the bytes for an actual data URL
 Lib/urllib/request.py	1673	1709	url2pathname	url2pathname(url, *, require_scheme=False, resolve_host=False)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the path for an actual URL on POSIX, and which authorities are refused
@@ -109,7 +109,7 @@ Lib/urllib/request.py	1860	1867	ftpwrapper.endtransfer	endtransfer(self)	todo
 Lib/urllib/request.py	1869	1872	ftpwrapper.close	close(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1874	1878	ftpwrapper.file_close	file_close(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1880	1885	ftpwrapper.real_close	real_close(self)	todo		
-Lib/urllib/request.py	1888	1921	getproxies_environment	getproxies_environment()	todo		awaiting re-review: urlrequest-proxy,values-getproxies-environment
+Lib/urllib/request.py	1888	1921	getproxies_environment	getproxies_environment()	modelled	urlrequest-proxy,values-getproxies-environment	
 Lib/urllib/request.py	1923	1955	proxy_bypass_environment	proxy_bypass_environment(host, proxies=None)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual host and no_proxy: *, a leading dot, suffixes and ports
 Lib/urllib/request.py	1960	2020	_proxy_bypass_macosx_sysconf	_proxy_bypass_macosx_sysconf(host, proxy_settings)	todo		
 Lib/urllib/request.py	2024	2045	_proxy_bypass_winreg_override	_proxy_bypass_winreg_override(host, override)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual host and override text: <local> and patterns

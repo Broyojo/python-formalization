@@ -2,13 +2,13 @@ file	line	endline	name	signature	status	entry	note
 Lib/email/charset.py	139	164	add_charset	add_charset(charset, header_enc=None, body_enc=None, output_charset=None)	modelled	email-charset	
 Lib/email/charset.py	167	173	add_alias	add_alias(alias, canonical)	modelled	email-charset	
 Lib/email/charset.py	176	183	add_codec	add_codec(charset, codecname)	modelled	email-charset	
-Lib/email/charset.py	188	192	_encode	_encode(string, codec)	todo		awaiting re-review: email-charset,values-charset
-Lib/email/charset.py	239	281	Charset.__init__	__init__(self, input_charset=DEFAULT_CHARSET)	todo		awaiting re-review: email-charset,values-charset
+Lib/email/charset.py	188	192	_encode	_encode(string, codec)	modelled	email-charset,values-charset	
+Lib/email/charset.py	239	281	Charset.__init__	__init__(self, input_charset=DEFAULT_CHARSET)	modelled	email-charset,values-charset	
 Lib/email/charset.py	283	284	Charset.__repr__	__repr__(self)	modelled	email-charset	
 Lib/email/charset.py	286	287	Charset.__eq__	__eq__(self, other)	modelled	email-charset,values-email-charset-eq	
 Lib/email/charset.py	289	308	Charset.get_body_encoding	get_body_encoding(self)	modelled	email-charset	
 Lib/email/charset.py	310	316	Charset.get_output_charset	get_output_charset(self)	modelled	email-charset	
-Lib/email/charset.py	318	335	Charset.header_encode	header_encode(self, string)	todo		awaiting re-review: email-charset,values-charset
+Lib/email/charset.py	318	335	Charset.header_encode	header_encode(self, string)	modelled	email-charset,values-charset	
 Lib/email/charset.py	337	396	Charset.header_encode_lines	header_encode_lines(self, string, maxlengths)	modelled	email-charset,email-charset-lines-law	
-Lib/email/charset.py	398	411	Charset._get_encoder	_get_encoder(self, header_bytes)	todo		awaiting re-review: email-charset,values-charset
-Lib/email/charset.py	413	442	Charset.body_encode	body_encode(self, string)	todo		awaiting re-review: email-charset,values-charset
+Lib/email/charset.py	398	411	Charset._get_encoder	_get_encoder(self, header_bytes)	modelled	email-charset,values-charset	
+Lib/email/charset.py	413	442	Charset.body_encode	body_encode(self, string)	modelled	email-charset,values-charset	

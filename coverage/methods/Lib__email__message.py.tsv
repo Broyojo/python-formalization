@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/message.py	29	37	_splitparam	_splitparam(param)	todo		awaiting re-review: email-message-parse,values-message-type
-Lib/email/message.py	39	71	_formatparam	_formatparam(param, value=None, quote=True)	todo		awaiting re-review: email-message-parse,values-message-formatparam
+Lib/email/message.py	29	37	_splitparam	_splitparam(param)	modelled	email-message-parse,values-message-type	
+Lib/email/message.py	39	71	_formatparam	_formatparam(param, value=None, quote=True)	modelled	email-message-parse,values-message-formatparam	
 Lib/email/message.py	73	96	_parseparam	_parseparam(s)	modelled	email-message-parse,email-param-backslash,email-quoted-law	
 Lib/email/message.py	99	107	_unquotevalue	_unquotevalue(value)	modelled	email-message-parse	
-Lib/email/message.py	110	138	_decode_uu	_decode_uu(encoded)	todo		awaiting re-review: email-message-parse,values-message-decode-uu
+Lib/email/message.py	110	138	_decode_uu	_decode_uu(encoded)	modelled	email-message-parse,values-message-decode-uu	
 Lib/email/message.py	156	166	Message.__init__	__init__(self, policy=compat32)	modelled	email-message-payload	
 Lib/email/message.py	168	171	Message.__str__	__str__(self)	modelled	email-message-payload	
 Lib/email/message.py	173	195	Message.as_string	as_string(self, unixfrom=False, maxheaderlen=0, policy=None)	modelled	email-message-payload	
@@ -13,7 +13,7 @@ Lib/email/message.py	217	219	Message.is_multipart	is_multipart(self)	modelled	em
 Lib/email/message.py	224	225	Message.set_unixfrom	set_unixfrom(self, unixfrom)	modelled	email-message-payload	
 Lib/email/message.py	227	228	Message.get_unixfrom	get_unixfrom(self)	modelled	email-message-payload	
 Lib/email/message.py	233	247	Message.attach	attach(self, payload)	modelled	email-message-payload	
-Lib/email/message.py	249	341	Message.get_payload	get_payload(self, i=None, decode=False)	todo		awaiting re-review: email-message-payload,values-message-get-payload
+Lib/email/message.py	249	341	Message.get_payload	get_payload(self, i=None, decode=False)	modelled	email-message-payload,values-message-get-payload	
 Lib/email/message.py	343	361	Message.set_payload	set_payload(self, payload, charset=None)	modelled	email-message-payload	
 Lib/email/message.py	363	408	Message.set_charset	set_charset(self, charset)	todo		withdrawn: only opaque steps (effects with a few tests of texts); the result for actual arguments is not stated; entries were email-message-payload
 Lib/email/message.py	410	413	Message.get_charset	get_charset(self)	modelled	email-message-payload	
@@ -32,23 +32,23 @@ Lib/email/message.py	530	535	Message.raw_items	raw_items(self)	modelled	email-me
 Lib/email/message.py	541	557	Message.get_all	get_all(self, name, failobj=None)	modelled	email-message-headers,email-headers-compute-law,email-headers-multimap-law	
 Lib/email/message.py	559	587	Message.add_header	add_header(self, _name, _value, **_params)	modelled	email-message-headers	
 Lib/email/message.py	589	602	Message.replace_header	replace_header(self, _name, _value)	modelled	email-message-headers,email-headers-compute-law,email-headers-multimap-law	
-Lib/email/message.py	608	630	Message.get_content_type	get_content_type(self)	todo		awaiting re-review: email-message-params,values-message-type
-Lib/email/message.py	632	639	Message.get_content_maintype	get_content_maintype(self)	todo		awaiting re-review: email-message-params,values-message-type
-Lib/email/message.py	641	648	Message.get_content_subtype	get_content_subtype(self)	todo		awaiting re-review: email-message-params,values-message-type
+Lib/email/message.py	608	630	Message.get_content_type	get_content_type(self)	modelled	email-message-params,values-message-type	
+Lib/email/message.py	632	639	Message.get_content_maintype	get_content_maintype(self)	modelled	email-message-params,values-message-type	
+Lib/email/message.py	641	648	Message.get_content_subtype	get_content_subtype(self)	modelled	email-message-params,values-message-type	
 Lib/email/message.py	650	657	Message.get_default_type	get_default_type(self)	modelled	email-message-params	
 Lib/email/message.py	659	666	Message.set_default_type	set_default_type(self, ctype)	modelled	email-message-params	
-Lib/email/message.py	668	687	Message._get_params_preserve	_get_params_preserve(self, failobj, header)	todo		awaiting re-review: email-message-params,values-message-params
+Lib/email/message.py	668	687	Message._get_params_preserve	_get_params_preserve(self, failobj, header)	modelled	email-message-params,values-message-params	
 Lib/email/message.py	689	709	Message.get_params	get_params(self, failobj=None, header='content-type', unquote=True)	modelled	email-message-params	
 Lib/email/message.py	711	743	Message.get_param	get_param(self, param, failobj=None, header='content-type', unquote=True)	modelled	email-message-params	
-Lib/email/message.py	745	794	Message.set_param	set_param(self, param, value, header='Content-Type', requote=True, charset=None, language='', replace=False)	todo		awaiting re-review: email-message-params,values-message-params
-Lib/email/message.py	796	816	Message.del_param	del_param(self, param, header='content-type', requote=True)	todo		awaiting re-review: email-message-params,values-message-params
+Lib/email/message.py	745	794	Message.set_param	set_param(self, param, value, header='Content-Type', requote=True, charset=None, language='', replace=False)	modelled	email-message-params,values-message-params	
+Lib/email/message.py	796	816	Message.del_param	del_param(self, param, header='content-type', requote=True)	modelled	email-message-params,values-message-params	
 Lib/email/message.py	818	848	Message.set_type	set_type(self, type, header='Content-Type', requote=True)	modelled	email-message-params	
 Lib/email/message.py	850	864	Message.get_filename	get_filename(self, failobj=None)	modelled	email-message-params	
 Lib/email/message.py	866	877	Message.get_boundary	get_boundary(self, failobj=None)	modelled	email-message-params	
-Lib/email/message.py	879	923	Message.set_boundary	set_boundary(self, boundary)	todo		awaiting re-review: email-message-params,values-message-params
-Lib/email/message.py	925	953	Message.get_content_charset	get_content_charset(self, failobj=None)	todo		awaiting re-review: email-message-params,values-message-charset
+Lib/email/message.py	879	923	Message.set_boundary	set_boundary(self, boundary)	modelled	email-message-params,values-message-params	
+Lib/email/message.py	925	953	Message.get_content_charset	get_content_charset(self, failobj=None)	modelled	email-message-params,values-message-charset	
 Lib/email/message.py	955	971	Message.get_charsets	get_charsets(self, failobj=None)	modelled	email-message-params	
-Lib/email/message.py	973	983	Message.get_content_disposition	get_content_disposition(self)	todo		awaiting re-review: email-message-params,values-message-type
+Lib/email/message.py	973	983	Message.get_content_disposition	get_content_disposition(self)	modelled	email-message-params,values-message-type	
 Lib/email/message.py	991	995	MIMEPart.__init__	__init__(self, policy=None)	modelled	email-message-part	
 Lib/email/message.py	998	1012	MIMEPart.as_string	as_string(self, unixfrom=False, maxheaderlen=None, policy=None)	modelled	email-message-part	
 Lib/email/message.py	1014	1015	MIMEPart.__str__	__str__(self)	modelled	email-message-part	
