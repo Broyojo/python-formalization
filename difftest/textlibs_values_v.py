@@ -299,6 +299,29 @@ def excinfo(rng):
     return c
 
 
+def fmt(rng):
+    f = logging.Formatter(rng.choice(["%(message)s", "%(message)s\n", "%(asctime)s %(message)s", "%(levelname)s", "%(message)s %(name)s"]), rng.choice([None, "%Y"]))
+    r = logging.LogRecord("n", rng.choice([10, 40]), "p", 1, text(rng, 5) + rng.choice(["", "\n", "%s"]), None, rng.choice([None, None, (None, None, None), ()]))
+    if rng.random() < 0.5:
+        try:
+            raise Odd(rng.choice(["x", "a\nb", "y\n"]))
+        except Odd:
+            r.exc_info = sys.exc_info()
+    r.exc_text = rng.choice([None, None, None, "", "old", "old\n"])
+    r.stack_info = rng.choice([None, None, "", "Stack", "\n", "S\n"])
+    if rng.random() < 0.2:
+        f.formatException = lambda ei: ""
+    info = None if r.exc_info is None else (1,) if r.exc_info else ()
+    e, st = r.exc_text, r.stack_info
+    g = logging.makeLogRecord(r.__dict__)
+    g.message = g.getMessage()
+    if f.usesTime():
+        g.asctime = f.formatTime(g, f.datefmt)
+    x = [g.message, f.usesTime(), f.formatTime(g, f.datefmt), f.formatMessage(g), f.formatException(r.exc_info) if r.exc_info else ""]
+    see = [(1, a, lambda a=a: getattr(r, a)) for a in ["message", "exc_text"] + (["asctime"] if f.usesTime() else [])]
+    return case([K(0), K(1)], lambda: f.format(r), [(0, "datefmt", f.datefmt), (1, "exc_info", info), (1, "exc_text", e), (1, "stack_info", st)], see, x=x)
+
+
 def some_path(rng):
     return "".join(rng.choice(["/", "/", "//", "a", "bc", "b", ".", "..", "é", " "]) for _ in range(rng.randrange(8)))
 
@@ -499,7 +522,7 @@ def weak(rng, op):
 
 GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption, "internal": internal, "percent": percent, "ident": ident, "priority": priority, "buffer": buffer, "excinfo": excinfo, "basename": basename, "destinsrc": destinsrc,
        "typestr": typestr, "position": position, "lines": lambda r: frame(r, lambda s: s._set_lines()), "line": lambda r: frame(r, lambda s: s.line), "emit": emit, "docmp": lambda r: files(r, filecmp._do_cmp), "cmp": lambda r: files(r, filecmp.cmp, True),
-       "suffixes": suffixes, "pattern": pattern, "uri": uri}
+       "format": fmt, "suffixes": suffixes, "pattern": pattern, "uri": uri}
 
 
 ADDR = {"add": operator.add, "sub": operator.sub, "iadd": operator.iadd, "isub": operator.isub}

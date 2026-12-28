@@ -19,8 +19,8 @@ Lib/email/_parseaddr.py	475	493	AddrlistClass.getatom	getatom(self, atomends=Non
 Lib/email/_parseaddr.py	495	516	AddrlistClass.getphraselist	getphraselist(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-atom-any,emailaddr-forward-law
 Lib/email/_parseaddr.py	520	525	AddressList.__init__	__init__(self, field)	modelled	emailaddr-list-any,emailaddr-total-law	
 Lib/email/_parseaddr.py	527	528	AddressList.__len__	__len__(self)	modelled	emailaddr-list-any	
-Lib/email/_parseaddr.py	530	537	AddressList.__add__	__add__(self, other)	todo		withdrawn: only opaque steps (exact loop, but nothing says which items the resulting list has); the result for actual arguments is not stated; entries were emailaddr-set-any
-Lib/email/_parseaddr.py	539	544	AddressList.__iadd__	__iadd__(self, other)	todo		withdrawn: only opaque steps (exact loop, but nothing says which items the resulting list has); the result for actual arguments is not stated; entries were emailaddr-set-any
-Lib/email/_parseaddr.py	546	552	AddressList.__sub__	__sub__(self, other)	todo		withdrawn: only opaque steps (exact loop, but nothing says which items the resulting list has); the result for actual arguments is not stated; entries were emailaddr-set-any
-Lib/email/_parseaddr.py	554	559	AddressList.__isub__	__isub__(self, other)	todo		withdrawn: only opaque steps (exact loop, but nothing says which items the resulting list has); the result for actual arguments is not stated; entries were emailaddr-set-any
+Lib/email/_parseaddr.py	530	537	AddressList.__add__	__add__(self, other)	todo		awaiting re-review: emailaddr-set-any,rt-addresslist-operators
+Lib/email/_parseaddr.py	539	544	AddressList.__iadd__	__iadd__(self, other)	todo		awaiting re-review: emailaddr-set-any,rt-addresslist-operators
+Lib/email/_parseaddr.py	546	552	AddressList.__sub__	__sub__(self, other)	todo		awaiting re-review: emailaddr-set-any,rt-addresslist-operators
+Lib/email/_parseaddr.py	554	559	AddressList.__isub__	__isub__(self, other)	todo		awaiting re-review: emailaddr-set-any,rt-addresslist-operators
 Lib/email/_parseaddr.py	561	563	AddressList.__getitem__	__getitem__(self, index)	modelled	emailaddr-list-any	

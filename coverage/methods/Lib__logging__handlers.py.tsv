@@ -29,7 +29,7 @@ Lib/logging/handlers.py	746	756	DatagramHandler.send	send(self, s)	modelled	lh-s
 Lib/logging/handlers.py	866	890	SysLogHandler.__init__	__init__(self, address=('localhost', SYSLOG_UDP_PORT), facility=LOG_USER, socktype=None, timeout=None)	modelled	lh-syslog	
 Lib/logging/handlers.py	892	914	SysLogHandler._connect_unixsocket	_connect_unixsocket(self, address)	modelled	lh-syslog	
 Lib/logging/handlers.py	916	962	SysLogHandler.createSocket	createSocket(self)	modelled	lh-syslog	
-Lib/logging/handlers.py	964	975	SysLogHandler.encodePriority	encodePriority(self, facility, priority)	todo		withdrawn: only opaque steps ((facility << 3) or priority: an opaque number; any arithmetic of the steps satisfies it); the result for actual arguments is not stated; entries were lh-syslog
+Lib/logging/handlers.py	964	975	SysLogHandler.encodePriority	encodePriority(self, facility, priority)	todo		awaiting re-review: lh-syslog,rt-logging-priority
 Lib/logging/handlers.py	977	986	SysLogHandler.close	close(self)	modelled	lh-syslog	
 Lib/logging/handlers.py	988	996	SysLogHandler.mapPriority	mapPriority(self, levelName)	modelled	lh-syslog	
 Lib/logging/handlers.py	1001	1039	SysLogHandler.emit	emit(self, record)	todo		withdrawn: only opaque steps (the message (prio, ident, text, NUL) is assembled of opaque texts); the result for actual arguments is not stated; entries were lh-syslog

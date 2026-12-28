@@ -24,9 +24,9 @@ Lib/shutil.py	669	711	_rmtree_unsafe	_rmtree_unsafe(path, dir_fd, onexc)	modelle
 Lib/shutil.py	714	731	_rmtree_safe_fd	_rmtree_safe_fd(path, dir_fd, onexc)	modelled	sh-rmtree,sh-law-rmtree	
 Lib/shutil.py	733	803	_rmtree_safe_fd_step	_rmtree_safe_fd_step(stack, onexc)	modelled	sh-rmtree,sh-law-rmtree	
 Lib/shutil.py	811	859	rmtree	rmtree(path, ignore_errors=False, onerror=None, *, onexc=None, dir_fd=None, _onexc_kwargs=False)	modelled	sh-rmtree	
-Lib/shutil.py	865	881	_basename	_basename(path)	todo		withdrawn: only opaque steps (rstrip of separators and basename); the result for actual arguments is not stated; entries were sh-move
+Lib/shutil.py	865	881	_basename	_basename(path)	todo		awaiting re-review: sh-move,rt-shutil-basename
 Lib/shutil.py	883	951	move	move(src, dst, copy_function=copy2)	modelled	sh-move,sh-law-move	
-Lib/shutil.py	953	960	_destinsrc	_destinsrc(src, dst)	todo		withdrawn: only opaque steps (two realpaths, separator added by an opaque + and an opaque prefix test: the answer is the purpose); the result for actual arguments is not stated; entries were sh-move
+Lib/shutil.py	953	960	_destinsrc	_destinsrc(src, dst)	todo		awaiting re-review: sh-move,rt-shutil-destinsrc
 Lib/shutil.py	962	965	_is_immutable	_is_immutable(src)	modelled	sh-move	
 Lib/shutil.py	967	983	_get_gid	_get_gid(name)	modelled	sh-make-archive	
 Lib/shutil.py	985	1001	_get_uid	_get_uid(name)	modelled	sh-make-archive	
