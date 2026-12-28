@@ -46,7 +46,7 @@ def attempt (V : Env W C X O T) (c : C) (val : Val X O) (w : W) : Except X (C ×
     | (.ok true, w) => (.ok (V.clsOf x, x), w)
     | (.ok false, w) => new w
   | _ => new w
-/-- `PyErr_NormalizeException(&type, &val, &tb)` (`Python/errors.c:398-499`) for a class. What a round raised is normalized in its turn; `left` more times, then it is a RecursionError. -/
+/-- `PyErr_NormalizeException(&type, &val, &tb)` (`Python/errors.c:398-498`) for a class. What a round raised is normalized in its turn; `left` more times, then it is a RecursionError. -/
 def normalize (V : Env W C X O T) : Nat → C → Val X O → Option T → W → (C × X × Option T) × W
   | 0, c, val, tb, w => match attempt V c val w with
     | (.ok (c, x), w) => ((c, x, tb), w)
@@ -63,7 +63,7 @@ def restore [DecidableEq C] (V : Env W C X O T) (c : C) (x : X) (tb : Option T) 
   if c = V.clsOf x then putTb V x tb w else match V.create c (.exn x) w with
     | (.error e, w) => (.exn e, w)
     | (.ok y, w) => putTb V y tb w
-/-- `:1926-1981`, after the warning -/
+/-- `:1924-1981`, after the warning -/
 def body [DecidableEq C] (V : Env W C X O T) (a : Args C X O T) (w : W) : Out X × W :=
   let go := fun (tb : Option T) => match a.typ with
     | .cls c => let r := normalize V 31 c a.value tb w; restore V r.1.1 r.1.2.1 r.1.2.2 (V.clear r.2)

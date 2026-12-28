@@ -1,3 +1,4 @@
+import PyLean.CoreLibs.Functools.CCallDiff
 import PyLean.CoreLibs.Functools.CReprDiff
 import PyLean.CoreLibs.Functools.EffDiff
 import PyLean.DiffCore
@@ -961,6 +962,6 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "lru_misc" => pure (okJ (toJson [lruReduce (← getStr j "q")]))
   | _ => throw s!"unknown fn functools.{fn}"
 
-def handler : Handler := fun fn j => if fn = "reprC" then some (CReprEff.Diff.reprCase j) else ((CRow.runCRow fn j).orElse (fun _ => Eff.Tape.runEffRow fn j)).getD (run fn j)
+def handler : Handler := fun fn j => if fn = "reprC" then some (CReprEff.Diff.reprCase j) else if fn = "callC" then some (CCallEff.Diff.callCase j) else ((CRow.runCRow fn j).orElse (fun _ => Eff.Tape.runEffRow fn j)).getD (run fn j)
 
 end PyLean.CoreLibs.Functools

@@ -23,11 +23,11 @@ variable {W E O D : Type}
 
 /-! ## The body -/
 
-/-- `:733-742` -/
+/-- `:734-742` -/
 def packArgs (V : Env W E O D) : List O → String → W → Except E String × W
   | [], s, w => (.ok s, w)
   | a :: l, s, w => match V.repr a w with | (.error e, w) => (.error e, w) | (.ok t, w) => packArgs V l (s ++ ", " ++ t) w
-/-- `:743-761`; none if `n` rounds were not enough: code that adds a keyword in every round makes it go on for ever. -/
+/-- `:743-760`; none if `n` rounds were not enough: code that adds a keyword in every round makes it go on for ever. -/
 def packKw (V : Env W E O D) (d : D) : Nat → Nat → String → W → Option (Except E String × W)
   | 0, _, _, _ => none
   | n + 1, i, s, w => match V.next d i w with
@@ -37,7 +37,7 @@ def packKw (V : Env W E O D) (d : D) : Nat → Nat → String → W → Option (
       | (.ok ks, w) => match V.repr v w with
         | (.error e, w) => some (.error e, w)
         | (.ok vs, w) => packKw V d n i (s ++ ", " ++ ks ++ "=" ++ vs) w
-/-- `:763-773` -/
+/-- `:762-772` -/
 def finish (V : Env W E O D) (fn : O) (s : String) (w : W) : Except E String × W :=
   match V.mod w with
   | (.error e, w) => (.error e, w)

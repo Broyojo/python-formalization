@@ -2,7 +2,7 @@ import PyLean.DiffCore
 import PyLean.CoreLibs.Functools.CReprEff
 
 /-! Handler for `"mod": "corelibs", "fn": "functools.reprC"`: the repr of a C partial object whose keys, values and arguments run code. See `difftest/partial_repr_diff.py`.
-The world has the table of the dictionary: its entries, with holes, and how many more go into it before it is made anew (`Objects/dictobject.c:581-628, 1862-1912`). -/
+The world has the table of the dictionary: its entries, with holes, and how many more go into it before it is made anew (`Objects/dictobject.c:581-628, 1862-1909`). -/
 
 namespace PyLean.CoreLibs.Functools.CReprEff.Diff
 

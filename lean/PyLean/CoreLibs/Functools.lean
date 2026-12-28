@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.CoreLibs.Functools.CReprEff
+import PyLean.CoreLibs.Functools.CCallEff
 import PyLean.CoreLibs.Functools.Strength
 import PyLean.CoreLibs.Functools.Diff
 import PyLean.CoreLibs.Functools.Props
@@ -1609,7 +1610,25 @@ def entries : List Entry := [
     status := .proven
     prop := ``CReprEff.ReprWrong
     thm := some ``CReprEff.reprWrong_proven
-    notes := "Lean: CoreLibs/Functools/CReprEff.lean." }
+    notes := "Lean: CoreLibs/Functools/CReprEff.lean." },
+  { id := "corelibs-functools-partial-vectorcall-law"
+    pyFile := cfile
+    pyFns := ["partial_vectorcall"]
+    statement := "The call of a C partial object, for any stored arguments, placeholders and keywords, any arguments of the call, and any code in __hash__ and __eq__ of the keys, which may change the stored dictionary. Fewer positional arguments than placeholders: TypeError with both numbers, and nothing else is done. The positional arguments are the stored ones, each placeholder taking the next argument of the call, and the rest behind; so on the fast paths too (no argument at all, one stored argument with the offset flag). No stored keyword at the start: the function is called with the keywords of the call as they are. Else each keyword of the call, in order, is looked up in the stored dictionary as it is then: one that is there is set in a copy, which is made when the first one is found; one that is not goes to the tail; the first exception of a look-up or of a set goes out and the function is not called. Then with n stored keywords counted at the start and the items S of the copy, or of the stored dictionary if there is no copy: if there are n, the names are those of S and the tail; if code made more of them, they take the first cells of the tail; if there are fewer than n, or more than n and the tail, the C code reads or writes cells that it does not have, and the outcome is undefined. The function is called once. No other function has this law. If no key runs code, the keywords are the stored ones in their order, each with the value of the call if the call has one, then the others of the call in their order, and the outcome is never undefined."
+    source := "Modules/_functoolsmodule.c:369-571"
+    status := .proven
+    prop := ``CCallEff.Law
+    thm := some ``CCallEff.law_proven
+    notes := "Hypotheses, which partial_new and __setstate__ see to (:187-191, :820-832): the count of placeholders is right and the last stored argument is none. Assumed: no MemoryError, so the choice between the small stack and one from the heap, and the realloc at :518-529, do not show. The names and the stack are one row of cells of a name with its value. That the offset path writes its argument into the cell before the arguments of the caller for the time of the call (:405-415) is not in the model. The undefined outcome is the finding of corelibs-functools-partial-vectorcall-kw-writes and corelibs-functools-partial-vectorcall-kw-names. Tested against CPython 3.15.2 (difftest/partial_call_diff.py --cases 20000, seeds 1 to 4): placeholders, up to eight keywords, calls as a method, keys of a subclass of str whose __hash__ raises, deletes or sets stored keywords; compared are the hashes in their order, the arguments, names and values that the function gets, the exception, and the stored keywords after it. The cases with an undefined outcome are found by a simulation of the sizes in the test and are not run in CPython; only that the model finds the same ones is compared. __eq__ of a key runs no code in the test. Lean: CoreLibs/Functools/CCallEff.lean." },
+  { id := "corelibs-functools-partial-vectorcall-law-wrong"
+    pyFile := cfile
+    pyFns := ["partial_vectorcall"]
+    statement := "Nine wrong functions do not have the law of corelibs-functools-partial-vectorcall-law: the stored value wins; a keyword that the call has too moves to the end; the merged values go into the stored dictionary; placeholders are arguments like others; too few arguments are no error; an exception of a look-up means that the key is not there; an exception of a set is passed over; the look-ups and the items are those of the start, whatever the keys do; the function is called twice."
+    source := "Modules/_functoolsmodule.c:369-571"
+    status := .proven
+    prop := ``CCallEff.CallWrong
+    thm := some ``CCallEff.callWrong_proven
+    notes := "Lean: CoreLibs/Functools/CCallEff.lean." }
 ]
 
 end PyLean.CoreLibs.Functools

@@ -27,7 +27,7 @@ variable {X C : Type}
 def callFinalizer (V : Env X C) (s : St X C) : St X C × Bool :=
   let s := if s.finalized then s else { V.finalize s with finalized := true }
   (s, s.strong ≠ 0)
-/-- `PyObject_ClearWeakRefs` (`Objects/weakrefobject.c:1036-1115`): all references are cleared, then the callbacks are called -/
+/-- `PyObject_ClearWeakRefs` (`Objects/weakrefobject.c:1036-1117`): all references are cleared, then the callbacks are called -/
 def clearWeak (V : Env X C) (s : St X C) : St X C :=
   let cbs := s.weak
   let s := { s with weak := [] }
@@ -115,7 +115,7 @@ theorem dealloc_det {task : Bool} {F G : Env X C → St X C → St X C} (hF : De
 
 /-! ## The module: `module_clear` (`:4237-4270`), `module_free` (`:4273-4276`) -/
 
-/-- What the C code reaches: the references of the state of one module, in the order of `:4241-4262` (none for NULL), its counter of names, and the running loop and task of each thread -/
+/-- What the C code reaches: the references of the state of one module, in the order of `:4241-4261` (none for NULL), its counter of names, and the running loop and task of each thread -/
 structure Mod where
   refs : List (Option Nat)
   counter : Nat
