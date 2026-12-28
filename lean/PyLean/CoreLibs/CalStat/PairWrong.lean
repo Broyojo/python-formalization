@@ -194,15 +194,15 @@ theorem corr_at {f : List PyN → List PyN → String → Py Val} (h : Correlati
     (fit3 1 2 3 2 (by decide +kernel) (by decide +kernel)) (fit3 6 4 2 4 (by decide +kernel) (by decide +kernel)) ⟨by omega, by omega, by decide +kernel⟩
     ⟨by omega, by omega, by decide +kernel⟩ ⟨by omega, by omega, by decide +kernel⟩).1
   exact coef_one this 4 (by decide +kernel) (by decide) (by decide +kernel) (-4) (by decide +kernel) (.inr rfl) q hq
-theorem corr_ranked {f : List PyN → List PyN → String → Py Val} (h : CorrelationLawOf f) (q : Rat) (hq : f (ints [1, 2, 3]) (ints [1, 2, 9]) "ranked" = .ok (.flt (.fin q))) :
-    99 / 100 * (9 / 10) ≤ Rat.abs q ∧ Rat.abs q ≤ 11 / 10 := by
-  have := (h.2.2.2.2 (ints [1, 2, 3]) (ints [1, 2, 9]) (by unfold Real; decide +kernel) (by unfold Real; decide +kernel) rfl (by decide) (by decide)).1
-  have := coef_one this 2 (by decide +kernel) (by decide) (by decide +kernel) 2 (by decide +kernel) (.inl rfl) q hq
-  grind
+theorem corr_ranked {f : List PyN → List PyN → String → Py Val} (h : CorrelationLawOf f) (q : Rat) (hq : f (ints [1, 2, 3]) (ints [1, 2, 100]) "ranked" = .ok (.flt (.fin q))) :
+    9 / 10 ≤ Rat.abs q ∧ Rat.abs q ≤ 11 / 10 := by
+  have := (h.2.2.2.2 (ints [1, 2, 3]) (ints [1, 2, 100]) (by unfold Real; decide +kernel) (by unfold Real; decide +kernel) rfl (by decide) (by decide)).1
+  exact coef_one this 2 (by decide +kernel) (by decide) (by decide +kernel) 2 (by decide +kernel) (.inl rfl) q hq
 def valV (r : Py Val) : Rat := match r with | .ok (.flt (.fin q)) => q | _ => 0
 theorem rHalf_no : ¬CorrelationLawOf rHalf := fun h => absurd (corr_at h (valV (rHalf (ints [1, 2, 3]) (ints [6, 4, 2]) "linear")) (by decide +kernel)) (by decide +kernel)
 theorem rRaw_no : ¬CorrelationLawOf rRaw := fun h => absurd (corr_at h (valV (rRaw (ints [1, 2, 3]) (ints [6, 4, 2]) "linear")) (by decide +kernel)) (by decide +kernel)
 theorem rSlope_no : ¬CorrelationLawOf rSlope := fun h => absurd (corr_at h (valV (rSlope (ints [1, 2, 3]) (ints [6, 4, 2]) "linear")) (by decide +kernel)) (by decide +kernel)
+theorem rLinear_no : ¬CorrelationLawOf rLinear := fun h => absurd (corr_ranked h (valV (rLinear (ints [1, 2, 3]) (ints [1, 2, 100]) "ranked")) (by decide +kernel)) (by decide +kernel)
 theorem rZero_no : ¬CorrelationLawOf rZero := fun h => by
   have := ((h.2.2.2.2 (ints [1, 1, 1]) (ints [1, 2, 9]) (by unfold Real; decide +kernel) (by unfold Real; decide +kernel) rfl (by decide) (by decide)).1.1 (.inl (by decide +kernel)))
   exact absurd this (by decide +kernel)

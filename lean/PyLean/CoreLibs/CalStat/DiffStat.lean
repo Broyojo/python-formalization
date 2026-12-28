@@ -372,6 +372,8 @@ def runStat (I : DecImpl) (fn : String) (j : Json) : Option (Except String Json)
   | "s.covariance" => some do
     return encPyD I encV (covarianceG (fun a => asDouble a.v) (fun a c => Val.toN <$> vsub a.v (.flt c))
       (← iterOf j "x" "xsrc" "exc").toG (← iterOf j "y" "ysrc" "exc").toG)
+  | "s.covariance_l" => some do
+    return encPyD I encV (covariance (← getL j "x") (← getL j "y"))
   | "s.correlation" => some do
     return encPyD I encV (correlation (← getL j "x") (← getL j "y") (← getStr j "method"))
   | "s.linear_regression" => some do

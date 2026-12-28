@@ -7,6 +7,7 @@ import PyLean.CoreLibs.CalStat.StatKde
 import PyLean.CoreLibs.CalStat.DistHollow
 import PyLean.CoreLibs.CalStat.DecSqrtNearest
 import PyLean.CoreLibs.CalStat.Overlap
+import PyLean.CoreLibs.CalStat.PairWrong
 
 /-! Registry entries for `Lib/statistics.py`. -/
 
@@ -426,7 +427,40 @@ def statisticsEntries : List Entry := [
     "Lib/statistics.py:297-314" ``HarmonicRefusals ``harmonicRefusals_proven,
   st "state-round-trip" ["NormalDist.__getstate__", "NormalDist.__setstate__"]
     "__getstate__ is the tuple of the two slots and __setstate__ of it restores them exactly; a 2-item state is stored unconverted; any other length raises the unpacking ValueError."
-    "Lib/statistics.py:1445-1449" ``StateRoundTrip ``stateRoundTrip_proven
+    "Lib/statistics.py:1445-1449" ``StateRoundTrip ``stateRoundTrip_proven,
+  st "sqrtprod-law" ["_sqrtprod"]
+    ("_sqrtprod(x, y) for floats that are not negative, with the product p = x*y taken exactly. p in the range of the floats: the float nearest to a t " ++
+      "with |t*t - p| <= 2**-97*p + 2**-1072. p overflows: 2**512 times the float nearest to such a t for p * 2**-1024 (the scaling by 2**-512). p rounds to zero: " ++
+      "the t for p * 2**1074, rounded, over 2**537, rounded again. A zero factor gives a zero with the product of the signs, inf with a positive " ++
+      "number or inf gives inf, inf with a zero and NaN give NaN. For p >= 2**-900 the result v is positive and |v*v - p| <= (1 + 2**-40) * 2**-52 * p. " ++
+      "Limits: negative finite arguments (math.sqrt refuses them; correlation passes sums of squares) are not stated; below 2**-900 only the first form is.")
+    "Lib/statistics.py:1772-1795" ``SqrtP.SqrtprodLaw ``SqrtP.sqrtprodLaw_proven,
+  st "covariance-law" ["covariance"]
+    ("covariance(x, y): different lengths, then fewer than two points, raise the two StatisticsErrors before an item is looked at. For ints, Fractions and floats " ++
+      "that are values of floats: where the items of an input and its mean are multiples of a 2**k and their absolute values add up to less than 2**(52+k), and the products of " ++
+      "the deviations to less than 2**53 times their unit (small ints with an int mean, say), the result is the sum of (xi - xbar)*(yi - ybar) over n - 1, rounded once. " ++
+      "Limit: two sequences of known length; other means are in calstat-statistics-covariance-any.")
+    "Lib/statistics.py:658-684" ``PairP.CovarianceLaw ``PairP.covarianceLaw_proven,
+  st "covariance-any" ["covariance"]
+    ("covariance(x, y) for any ints, Fractions and floats that are values of floats, 2 to 2**20 pairs. Let m = fsum(x)/n and p = fsum(y)/n as floats. The result times n - 1 is " ++
+      "the sum of the products of the deviations from the exact means, plus n*(m - xbar)*(p - ybar), up to 2**-50 of the sum of |xi - m|*|yi - p|, and 2**-900. " ++
+      "And m is the exact mean rounded once if the items are multiples of a 2**k with absolute values that add up to less than 2**(53+k). " ++
+      "Limits: the sum of |xi - m|*|yi - p| at most 2**980, no deviation overflows; ints and Fractions that are no floats, Decimals, inf and NaN are not in it.")
+    "Lib/statistics.py:675-684" ``PairP.CovarianceAny ``PairP.covarianceAny_proven,
+  st "correlation-law" ["correlation"]
+    ("correlation(x, y, method=m): the errors for different lengths, for fewer than two points and for a method other than 'linear' and 'ranked', in this order, before an item is " ++
+      "looked at. 'ranked', for ints, Fractions, finite floats and Decimals, 2 to 100000 pairs: each item becomes its rank less the middle one, equal items sharing the mean of their " ++
+      "places; 'linear', under the conditions of calstat-statistics-covariance-law: its deviation from the mean. The result is sum(a*b) / v, rounded once, for a float v > 0 " ++
+      "with |v*v - s| <= (1 + 2**-40) * 2**-52 * s, s = sum(a*a) * sum(b*b); if a sum of squares is 0, which is so exactly if all items of that input are equal, " ++
+      "StatisticsError('at least one of the inputs is constant'). Limits: s >= 2**-900 for the value (below it calstat-statistics-correlation-proportional is refuted); the text of the " ++
+      "unknown-method error is compared only by its type where repr(method) is not the plain quoted text.")
+    "Lib/statistics.py:687-739" ``PairP.CorrelationLaw ``PairP.correlationLaw_proven,
+  st "correlation-any" ["correlation"]
+    ("correlation(x, y), linear, for any ints, Fractions and floats that are values of floats, 2 to 2**20 pairs. With m = fsum(x)/n and p = fsum(y)/n there are three floats sxy, sxx, syy, " ++
+      "each the sum of the products of the deviations from the exact means (x with y, x with x, y with y) plus n times the product of the errors of the two means used, up to 2**-51 of the sum of the absolute " ++
+      "products and 2**-950. The result is sxy / v, rounded once, with |v*v - sxx*syy| <= (1 + 2**-40) * 2**-52 * sxx*syy; if sxx or syy is 0 the input is refused as constant. " ++
+      "So a constant input whose mean is rounded away from it is not refused (calstat-statistics-correlation-constant). Limits: the three sums of absolute products at most 2**980; sxx*syy >= 2**-900 for the value.")
+    "Lib/statistics.py:711-739" ``PairP.CorrelationAny ``PairP.correlationAny_proven
 ]
 
 end PyLean.CoreLibs.CalStat
