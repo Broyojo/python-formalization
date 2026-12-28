@@ -1,0 +1,37 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/xml/dom/pulldom.py	23	PullDOM.__init__	FAITHFUL	yes	yes	yes	The factory, no document and locator, empty queue, stack and pending events, a context with just the prefix xml
+Lib/xml/dom/pulldom.py	39	PullDOM.pop	FAITHFUL	yes	yes	yes	Returns the last element and shortens the stack by it, and IndexError for an empty one; the first element fails
+Lib/xml/dom/pulldom.py	44	PullDOM.setDocumentLocator	FAITHFUL	yes	yes	yes	Easy body: _locator is the argument and nothing else changes
+Lib/xml/dom/pulldom.py	47	PullDOM.startPrefixMapping	FAITHFUL	yes	yes	yes	The context gets uri to prefix or None, the pair goes to the end of the declarations, and the context as it was before is kept for endPrefixMapping; the limit to a uri that is a text leaves out xmlns=""
+Lib/xml/dom/pulldom.py	54	PullDOM.endPrefixMapping	FAITHFUL	yes	yes	yes	The context kept last comes back, IndexError for none; the oldest context is a refuted wrong function
+Lib/xml/dom/pulldom.py	57	PullDOM.startElementNS	FAITHFUL	yes	yes	yes	The name in all prefix cases, the attributes with xmlns ones first, the order and state at each call of the factory, and the result of a failure at each; the limit after clear() should be said
+Lib/xml/dom/pulldom.py	114	PullDOM.endElementNS	FAITHFUL	yes	yes	yes	The event (END_ELEMENT, popped node) goes to the end of the queue, and the error of an empty stack; same body as endElement and one conjunct for both
+Lib/xml/dom/pulldom.py	118	PullDOM.startElement	FAITHFUL	yes	yes	yes	The script of createElement, attributes in order, append, push, with the first document made when there is none, and the state at each failure
+Lib/xml/dom/pulldom.py	133	PullDOM.endElement	FAITHFUL	yes	yes	yes	The event (END_ELEMENT, popped node) goes to the end of the queue, and the error of an empty stack
+Lib/xml/dom/pulldom.py	137	PullDOM.comment	FAITHFUL	yes	yes	yes	With a document the node and event are queued; without one the data are kept in pending_events in order; both cases with failures of the factory
+Lib/xml/dom/pulldom.py	146	PullDOM.processingInstruction	FAITHFUL	yes	yes	yes	With a document the node and event are queued; without one target and data are kept in pending_events; both cases with failures of the factory
+Lib/xml/dom/pulldom.py	155	PullDOM.ignorableWhitespace	FAITHFUL	yes	yes	yes	createTextNode of the characters, then the IGNORABLE_WHITESPACE event at the end; CHARACTERS as the kind fails; failure stated
+Lib/xml/dom/pulldom.py	160	PullDOM.characters	FAITHFUL	yes	yes	yes	createTextNode of the characters, then the CHARACTERS event at the end; the other kind fails; failure stated
+Lib/xml/dom/pulldom.py	165	PullDOM.startDocument	FAITHFUL	yes	yes	yes	A factory of None becomes the implementation of minidom, another one stays; no event and no other change
+Lib/xml/dom/pulldom.py	170	PullDOM.buildDocument	FAITHFUL	yes	yes	yes	createDocument with uri, name and None, the START_DOCUMENT event, then the pending comments and instructions in their order, the root pushed and returned; failure at each call
+Lib/xml/dom/pulldom.py	194	PullDOM.endDocument	FAITHFUL	yes	yes	yes	END_DOCUMENT with the document behind lastEvent, which does not move, then the pop with its IndexError; moving lastEvent is a refuted wrong function
+Lib/xml/dom/pulldom.py	198	PullDOM.clear	FAITHFUL	yes	yes	yes	Easy body: document is None after it, stated on the state
+Lib/xml/dom/pulldom.py	203	ErrorHandler.warning	FAITHFUL	yes	yes	yes	Easy body: the exception is printed and None returned, not raised
+Lib/xml/dom/pulldom.py	205	ErrorHandler.error	FAITHFUL	yes	yes	yes	Easy body: raises the exception, TypeError for an object that is none; own conjunct
+Lib/xml/dom/pulldom.py	207	ErrorHandler.fatalError	FAITHFUL	yes	yes	yes	Easy body: raises the exception, TypeError for an object that is none; own conjunct
+Lib/xml/dom/pulldom.py	213	DOMEventStream.__init__	FAITHFUL	yes	yes	yes	stream, parser, bufsize; the parser without feed gets _slurp as getEvent; then reset; failures stated
+Lib/xml/dom/pulldom.py	221	DOMEventStream.reset	FAITHFUL	yes	yes	yes	A new PullDOM, the namespaces feature set to 1, then the content handler, in this order with failures
+Lib/xml/dom/pulldom.py	228	DOMEventStream.__next__	FAITHFUL	yes	yes	yes	The event of getEvent, StopIteration for None, and its exception passed on
+Lib/xml/dom/pulldom.py	234	DOMEventStream.__iter__	FAITHFUL	yes	yes	yes	Easy body: the object itself, unchanged
+Lib/xml/dom/pulldom.py	237	DOMEventStream.expandNode	FAITHFUL	yes	yes	yes	Each node goes to appendChild of its own parent over whole and cut trees of events, the end is the node itself or no event; an END_ELEMENT without its start is a stated limit
+Lib/xml/dom/pulldom.py	253	DOMEventStream.getEvent	FAITHFUL	yes	yes	yes	Rounds: the first event of the queue without a call, else reads of bufsize and feeds until there is one, close and None at an empty read; failures stated
+Lib/xml/dom/pulldom.py	269	DOMEventStream._slurp	FAITHFUL	yes	yes	yes	parser.parse(stream), then getEvent is _emit and its result is given; failure of the parse stated
+Lib/xml/dom/pulldom.py	279	DOMEventStream._emit	FAITHFUL	yes	yes	yes	The first event leaves the queue, TypeError for an empty queue; the last event fails
+Lib/xml/dom/pulldom.py	287	DOMEventStream.clear	FAITHFUL	yes	yes	yes	Document of the PullDOM dropped with it, parser and stream None, AttributeError for a second call; state stated
+Lib/xml/dom/pulldom.py	297	SAX2DOM.startElementNS	FAITHFUL	yes	yes	yes	The base call first, then the new node appended to its parent, with failures of both
+Lib/xml/dom/pulldom.py	303	SAX2DOM.startElement	FAITHFUL	yes	yes	yes	The base call first, then the new node appended to its parent, with failures of both
+Lib/xml/dom/pulldom.py	309	SAX2DOM.processingInstruction	FAITHFUL	yes	yes	yes	The base call, then the node of the last event appended to the top of the stack, with failures
+Lib/xml/dom/pulldom.py	315	SAX2DOM.ignorableWhitespace	FAITHFUL	yes	yes	yes	The base call, then the node of the last event appended to the top of the stack, with failures
+Lib/xml/dom/pulldom.py	321	SAX2DOM.characters	FAITHFUL	yes	yes	yes	The base call, then the node of the last event appended to the top of the stack, with failures
+Lib/xml/dom/pulldom.py	330	parse	FAITHFUL	yes	yes	yes	A name is opened in rb and a stream is taken as it is; bufsize None is the default 16364 and parser None makes one; failures of both
+Lib/xml/dom/pulldom.py	342	parseString	FAITHFUL	yes	yes	yes	A StringIO of the text, a bufsize of its length, a new parser when none is given; failures stated

@@ -1,0 +1,48 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/xml/dom/xmlbuilder.py	57	DOMBuilder.__init__	FAITHFUL	yes	yes	yes	Easy body: the options are fresh with each default value, and filter, errorHandler and entityResolver are not touched
+Lib/xml/dom/xmlbuilder.py	60	DOMBuilder._get_entityResolver	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns entityResolver of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	62	DOMBuilder._set_entityResolver	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: entityResolver is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	65	DOMBuilder._get_errorHandler	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns errorHandler of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	67	DOMBuilder._set_errorHandler	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: errorHandler is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	70	DOMBuilder._get_filter	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns filter of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	72	DOMBuilder._set_filter	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: filter is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	75	DOMBuilder.setFeature	FAITHFUL	yes	yes	yes	Every name and state of the table: the settings that follow, NotSupportedErr and NotFoundErr with their texts, no change on an error
+Lib/xml/dom/xmlbuilder.py	89	DOMBuilder.supportsFeature	FAITHFUL	yes	yes	yes	True exactly for a transformed name that Options has, over all names; the state is not looked at
+Lib/xml/dom/xmlbuilder.py	92	DOMBuilder.canSetFeature	FAITHFUL	yes	yes	yes	True exactly for the pairs of the table, over all names and states, with the state taken by its truth
+Lib/xml/dom/xmlbuilder.py	162	DOMBuilder.getFeature	FAITHFUL	yes	yes	yes	The option, the computed infoset, and NotFoundErr with its text; the infoset answer after setFeature is on record as a refutation
+Lib/xml/dom/xmlbuilder.py	180	DOMBuilder.parseURI	FAITHFUL	yes	yes	yes	The resolver is the one set or a new DOMEntityResolver, called with (None, uri), and parse gets its result; failures stated
+Lib/xml/dom/xmlbuilder.py	187	DOMBuilder.parse	HOLLOW	yes	no	yes	The law gives only the content of the options handed on: a function without copy.copy, which writes filter and errorHandler into self._options (getFeature('filter') shows it), passes. State the builder's own options after the call as unchanged
+Lib/xml/dom/xmlbuilder.py	197	DOMBuilder.parseWithContext	FAITHFUL	yes	yes	yes	ValueError with its text for an action outside the legal ones and NotImplementedError for one inside; the set 1-4 is only in the English; 5 and 1.0 checked on 3.15.2
+Lib/xml/dom/xmlbuilder.py	202	DOMBuilder._parse_bytestream	FAITHFUL	yes	yes	yes	makeBuilder of the options, then its parseFile on the stream; the exact call script with failures
+Lib/xml/dom/xmlbuilder.py	208	_name_xform	FAITHFUL	yes	yes	yes	The text lower-cased with - as _, fixed over all names and used by the four feature rows; AttributeError for a value that is no text
+Lib/xml/dom/xmlbuilder.py	215	DOMEntityResolver.resolveEntity	HOLLOW	yes	no	yes	urlparse and urlunparse are one opaque pair in World: a function that drops params, query and fragment from baseURI passes (3.15.2 gives http://h/a/?q=1#f for http://h/a/b?q=1#f). State the six parts, or the baseURI text for actual URIs
+Lib/xml/dom/xmlbuilder.py	237	DOMEntityResolver._get_opener	FAITHFUL	yes	yes	yes	The kept opener, or a new one that is kept; a second creation fails; failure of the creation stated
+Lib/xml/dom/xmlbuilder.py	244	DOMEntityResolver._create_opener	FAITHFUL	yes	yes	yes	Easy body: the answer of urllib.request.build_opener without arguments, or its error
+Lib/xml/dom/xmlbuilder.py	248	DOMEntityResolver._guess_media_encoding	FAITHFUL	yes	yes	yes	The charset parameter lower-cased for a Content-Type header, None without one; the calls and failures in order
+Lib/xml/dom/xmlbuilder.py	262	DOMInputSource.__init__	FAITHFUL	yes	yes	yes	Easy body: the seven slots are None after it and nothing else is set
+Lib/xml/dom/xmlbuilder.py	271	DOMInputSource._get_byteStream	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns byteStream of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	273	DOMInputSource._set_byteStream	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: byteStream is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	276	DOMInputSource._get_characterStream	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns characterStream of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	278	DOMInputSource._set_characterStream	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: characterStream is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	281	DOMInputSource._get_stringData	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns stringData of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	283	DOMInputSource._set_stringData	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: stringData is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	286	DOMInputSource._get_encoding	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns encoding of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	288	DOMInputSource._set_encoding	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: encoding is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	291	DOMInputSource._get_publicId	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns publicId of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	293	DOMInputSource._set_publicId	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: publicId is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	296	DOMInputSource._get_systemId	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns systemId of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	298	DOMInputSource._set_systemId	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: systemId is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	301	DOMInputSource._get_baseURI	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: returns baseURI of the object for every value, AttributeError for a deleted slot, object unchanged
+Lib/xml/dom/xmlbuilder.py	303	DOMInputSource._set_baseURI	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: baseURI is the argument after the call, every other attribute unchanged, None returned
+Lib/xml/dom/xmlbuilder.py	324	DOMBuilderFilter._get_whatToShow	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: whatToShow of the object for every value, AttributeError without one, object unchanged
+Lib/xml/dom/xmlbuilder.py	327	DOMBuilderFilter.acceptNode	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: FILTER_ACCEPT of the object for every argument, object unchanged
+Lib/xml/dom/xmlbuilder.py	330	DOMBuilderFilter.startContainer	FAITHFUL	yes	yes	yes	Easy body with its own conjunct: FILTER_ACCEPT of the object for every argument, object unchanged
+Lib/xml/dom/xmlbuilder.py	341	DocumentLS._get_async	HOLLOW	yes	no	yes	getAsync has no object: "return self.async_" passes (False by default, 7 after d.async_=7, where 3.15.2 gives False). State it over the object: False whatever async_ is, object unchanged
+Lib/xml/dom/xmlbuilder.py	344	DocumentLS._set_async	HOLLOW	yes	no	yes	The law has no state: "self.async_ = flag" for a false flag passes (3.15.2 leaves async_ at 7). State the object after the call as unchanged for a false flag and for the NotSupportedErr of a true one
+Lib/xml/dom/xmlbuilder.py	349	DocumentLS.abort	FAITHFUL	yes	yes	yes	Easy body: NotImplementedError with its exact text
+Lib/xml/dom/xmlbuilder.py	355	DocumentLS.load	FAITHFUL	yes	yes	yes	Easy body: NotImplementedError with its exact text for all arguments
+Lib/xml/dom/xmlbuilder.py	358	DocumentLS.loadXML	FAITHFUL	yes	yes	yes	Easy body: NotImplementedError with its exact text for all arguments
+Lib/xml/dom/xmlbuilder.py	361	DocumentLS.saveXML	FAITHFUL	yes	yes	yes	The text of the document for None, of the tree for a node of it, WrongDocumentErr for a node of another one and for the document itself, nothing changed; checked on 3.15.2
+Lib/xml/dom/xmlbuilder.py	373	DOMImplementationLS.createDOMBuilder	FAITHFUL	yes	yes	yes	NotSupportedErr for a schemaType first, then a new builder, NotSupportedErr or ValueError with their texts by the two comparisons of mode; checked on 3.15.2
+Lib/xml/dom/xmlbuilder.py	384	DOMImplementationLS.createDOMWriter	FAITHFUL	yes	yes	yes	Easy body: NotImplementedError with its exact text
+Lib/xml/dom/xmlbuilder.py	388	DOMImplementationLS.createDOMInputSource	FAITHFUL	yes	yes	yes	Easy body: a new DOMInputSource with all fields None

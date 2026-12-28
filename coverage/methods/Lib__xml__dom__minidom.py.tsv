@@ -206,7 +206,7 @@ Lib/xml/dom/minidom.py	1813	1814	Document.getElementsByTagName	getElementsByTagN
 Lib/xml/dom/minidom.py	1816	1818	Document.getElementsByTagNameNS	getElementsByTagNameNS(self, namespaceURI, localName)	modelled	dom-elements-by-name	
 Lib/xml/dom/minidom.py	1820	1821	Document.isSupported	isSupported(self, feature, version)	modelled	dom-features,dom-document-supported	
 Lib/xml/dom/minidom.py	1823	1828	Document.importNode	importNode(self, node, deep)	modelled	dom-clone,dom-copy-refused	
-Lib/xml/dom/minidom.py	1830	1842	Document.writexml	writexml(self, writer, indent='', addindent='', newl='', encoding=None, standalone=None)	todo		awaiting re-review: dom-to-xml,dom-document-write
+Lib/xml/dom/minidom.py	1830	1842	Document.writexml	writexml(self, writer, indent='', addindent='', newl='', encoding=None, standalone=None)	modelled	dom-to-xml,dom-document-write	
 Lib/xml/dom/minidom.py	1846	1897	Document.renameNode	renameNode(self, n, namespaceURI, name)	modelled	dom-rename-node,dom-rename-keeps	
 Lib/xml/dom/minidom.py	1903	1982	_clone_node	_clone_node(node, deep, newOwnerDocument)	modelled	dom-clone,dom-clone-node	
 Lib/xml/dom/minidom.py	1985	1990	_nssplit	_nssplit(qualifiedName)	modelled	dom-split-name	
