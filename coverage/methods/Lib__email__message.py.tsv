@@ -53,9 +53,9 @@ Lib/email/message.py	991	995	MIMEPart.__init__	__init__(self, policy=None)	model
 Lib/email/message.py	998	1012	MIMEPart.as_string	as_string(self, unixfrom=False, maxheaderlen=None, policy=None)	modelled	email-message-part	
 Lib/email/message.py	1014	1015	MIMEPart.__str__	__str__(self)	modelled	email-message-part	
 Lib/email/message.py	1017	1019	MIMEPart.is_attachment	is_attachment(self)	modelled	email-message-part	
-Lib/email/message.py	1021	1048	MIMEPart._find_body	_find_body(self, part, preferencelist)	todo		withdrawn: only opaque steps (exact search order; the priority is an opaque index); the result for actual arguments is not stated; entries were email-message-part
+Lib/email/message.py	1021	1048	MIMEPart._find_body	_find_body(self, part, preferencelist)	todo		awaiting re-review: email-message-part,textlibs-email-find-body-law
 Lib/email/message.py	1050	1068	MIMEPart.get_body	get_body(self, preferencelist=('related', 'html', 'plain'))	modelled	email-message-part	
-Lib/email/message.py	1074	1127	MIMEPart.iter_attachments	iter_attachments(self)	todo		withdrawn: only opaque steps (only entry on actual values is a refutation); the result for actual arguments is not stated; entries were email-message-part,email-related-empty
+Lib/email/message.py	1074	1127	MIMEPart.iter_attachments	iter_attachments(self)	todo		awaiting re-review: email-message-part,email-related-empty,textlibs-email-iter-attachments-law
 Lib/email/message.py	1129	1135	MIMEPart.iter_parts	iter_parts(self)	modelled	email-message-part	
 Lib/email/message.py	1137	1140	MIMEPart.get_content	get_content(self, *args, content_manager=None, **kw)	modelled	email-message-part	
 Lib/email/message.py	1142	1145	MIMEPart.set_content	set_content(self, *args, content_manager=None, **kw)	modelled	email-message-part	

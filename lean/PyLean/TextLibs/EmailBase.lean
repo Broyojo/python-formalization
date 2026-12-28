@@ -164,18 +164,19 @@ def isdigitStr (s : Str) : Bool := !s.isEmpty && s.all isDigit
 
 /-- `int(s)` (base 10) for a string of `str.isdigit()` characters,
 Objects/longobject.c:3186-3212 (`PyLong_FromUnicodeObject`): non-ASCII decimal digits become
-ASCII ones, any other non-ASCII character becomes `?`; `PyLong_FromString` reads the digits
-and raises `ValueError` past `sys.get_int_max_str_digits()` (`maxd`, 0 = no limit) when they
-are more than 640; trailing junk gives "invalid literal", with the repr cut to 200 characters
-(`%.200R`). -/
+ASCII ones, any other non-ASCII character becomes `?`; `PyLong_FromString` reads the digits;
+anything after them gives "invalid literal", with the repr cut to 200 characters (`%.200R`), and
+this is tested first (`long_from_string_base`, :3011-3013); then it raises `ValueError` past
+`sys.get_int_max_str_digits()` (`maxd`, 0 = no limit) when the digits are more than 640
+(:3026-3035). -/
 def pyInt (maxd : Nat) (s : Str) : EPy Nat :=
   let ascii := s.map (fun c => if c < 128 then c
     else if toDecimalDigit c ≥ 0 then 48 + (toDecimalDigit c).toNat else 63)
   let ds := ascii.takeWhile (fun c => 48 ≤ c && c ≤ 57)
-  if maxd > 0 && ds.length > 640 && ds.length > maxd then
-    .error (.valueError (S s!"Exceeds the limit ({maxd} digits) for integer string conversion: value has {ds.length} digits; use sys.set_int_max_str_digits() to increase the limit"))
-  else if ds.length == s.length && !s.isEmpty then
-    .ok (ds.foldl (fun a c => 10 * a + (c - 48)) 0)
+  if ds.length == s.length && !s.isEmpty then
+    if maxd > 0 && ds.length > 640 && ds.length > maxd then
+      .error (.valueError (S s!"Exceeds the limit ({maxd} digits) for integer string conversion: value has {ds.length} digits; use sys.set_int_max_str_digits() to increase the limit"))
+    else .ok (ds.foldl (fun a c => 10 * a + (c - 48)) 0)
   else .error (.valueError (S "invalid literal for int() with base 10: " ++ (unicodeRepr s).take 200))
 
 /-! ## Defects (Lib/email/errors.py) -/
