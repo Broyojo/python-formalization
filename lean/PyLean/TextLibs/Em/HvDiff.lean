@@ -10,6 +10,7 @@ import PyLean.TextLibs.Em.DecHead
 import PyLean.TextLibs.Em.HdrEnc
 import PyLean.TextLibs.Em.CompatFold
 import PyLean.TextLibs.Em.SetCs
+import PyLean.TextLibs.Em.ParseFeed
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -148,6 +149,30 @@ def scJ (j : Json) : Except String Json := do
     | .error (.params _) => toJson "params"
   let p := match r.2.pay with | .none => Json.null | .text t => strJ t | .parts n => toJson n
   return Json.mkObj [("ok", Json.arr #[e, Json.arr (r.2.heads.map fun h => Json.arr #[strJ h.1, strJ h.2]).toArray, p, match r.2.charset with | some c => strJ c.inp | none => Json.null])]
+/-- FeedParser on the lines of a text; `info` says what the message asks of its headers -/
+def pgEv : Em.Hd.Ev → Json
+  | .raw n v => Json.arr #[toJson "raw", strJ n, strJ v] | .defect c l => Json.arr #[toJson "defect", toJson c, strJ l]
+  | .unix l => Json.arr #[toJson "unix", strJ l] | .unread _ => Json.null
+partial def pgMsg : Em.Pg.Msg → Json
+  | .mk evs dig _ ds t ps p q =>
+    let o := fun (x : Option (List Nat)) => match x with | none => Json.null | some t => strJ t
+    let raws := evs.filter fun e => match e with | .raw .. => true | _ => false
+    let unix := evs.filter fun e => match e with | .unix .. => true | _ => false
+    let dfs := evs.filterMap fun e => match e with | .defect c _ => some (toJson c) | _ => none
+    let d2 := ds.map fun d => toJson (match d with | .missingSeparator => "MissingHeaderBodySeparatorDefect" | .noBoundary => "NoBoundaryInMultipartDefect" | .badCte => "InvalidMultipartContentTransferEncodingDefect" | .noStart => "StartBoundaryNotFoundDefect" | .noClose => "CloseBoundaryNotFoundDefect")
+    let (d0, d2) := if ds.head? = some .missingSeparator then (d2.take 1, d2.drop 1) else ([], d2)
+    Json.arr #[Json.arr (raws.map pgEv).toArray, Json.arr (unix.map pgEv).toArray, toJson dig, Json.arr (d0 ++ dfs ++ d2).toArray, if ps.isEmpty then o t else Json.arr (ps.map pgMsg).toArray, o p, o q]
+def pgJ (j : Json) : Except String Json := do
+  let lines ← (← (← field j "lines").getArr?).toList.mapM fun f => do (← f.getArr?).toList.mapM natsJ
+  let tab ← (← (← field j "info").getArr?).toList.mapM fun x => do
+    let a ← x.getArr?
+    let k : Em.Pg.Kind := match a.getD 1 .null with | .str "d" => .delivery | .str "m" => .message | .str "x" => .multi | _ => .other
+    let b ← match a.getD 3 .null with | .null => pure none | b => do pure (some (← natsJ b))
+    pure ((a.getD 0 .null).compress, (⟨k, a.getD 2 .null == Json.bool true, b, a.getD 4 .null == Json.bool true⟩ : Em.Pg.Info))
+  let I := fun dig (evs : List Em.Hd.Ev) =>
+    let key := (Json.arr #[toJson dig, Json.arr ((evs.filter fun e => match e with | .raw .. => true | _ => false).map pgEv).toArray]).compress
+    ((tab.find? (·.1 == key)).map (·.2)).getD ⟨.other, false, none, false⟩
+  match Em.Pg.feedParse I ((← field j "only") == Json.bool true) lines with | some m => return Json.mkObj [("ok", pgMsg m)] | none => return toJson "none"
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
@@ -158,6 +183,7 @@ def runHv (fn : String) (j : Json) : Except String Json := do
   | "emh.he" => heJ j
   | "emh.cf" => cfJ j
   | "emh.sc" => scJ j
+  | "emh.pg" => pgJ j
   | "emh.addr" =>
     let a := ← (← field j "args").getArr?
     match addrInit cfg n (← optS (a.getD 0 .null)) (← optS (a.getD 1 .null)) (← optS (a.getD 2 .null)) (← optS (a.getD 3 .null)) with

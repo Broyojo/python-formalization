@@ -1,6 +1,6 @@
 """Differential test: get_parameter, get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, ContentTypeHeader, ContentDispositionHeader, MessageIDHeader and ReferencesHeader,
-decode_header on texts and on Header objects, Header.encode, Compat32._fold, Message.set_charset, Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
+decode_header on texts and on Header objects, Header.encode, Compat32._fold, Message.set_charset, FeedParser._parsegen, Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
 with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean, Em/HvParam.lean, Em/HvAddrHd.lean and Em/HvDate.lean.
@@ -10,12 +10,13 @@ so is the outcome of decode_header for encoded words with ReadBack of Em/DecHead
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
 
+import io
 import ast
 import datetime
 import sys
 
 import common
-from email import _policybase, base64mime, charset, errors, header, headerregistry, message, quoprimime, utils
+from email import _policybase, base64mime, charset, errors, feedparser, header, headerregistry, message, quoprimime, utils
 
 import textlibs_diff as T
 
@@ -536,6 +537,82 @@ def set_charset(r):
     return c
 
 
+PH = ["Content-Type: multipart/mixed; boundary=a", "Content-Type: multipart/mixed; boundary=\"b c\"", "Content-Type: multipart/digest; boundary=ab", "content-type: multipart/x", "Content-Type: message/rfc822", "Content-Type: message/delivery-status", "Content-Type: message/partial", "Content-Type: text/plain", "Content-Type: x", "Subject: hi", "Content-Transfer-Encoding: base64", "Content-Transfer-Encoding: 8BIT", " more", "\tc: d", "From x y", ": z", "A:", "Content-Type: multipart/mixed; boundary=\"\""]
+PB = ["--a", "--a--", "--b c", "--b c--", "--ab", "--ab--", "--a \t", "--a-- ", "--a-", "--", "----", "--a x", "text", "", "", "", " ", "From z", "no head", "a b: c", "\xe9: x"]
+
+
+def parse_text(r):
+    """FeedParser on any text, in any feeds, against the tree that _parsegen makes of its lines"""
+    end = r.choice(["\n", "\r\n", "\n", "\r"])
+    nl = lambda: end if r.random() < 0.9 else r.choice(["\n", "\r", "\r\n"])
+    out = []
+
+    def head():
+        for _ in range(r.choice([0, 1, 1, 2, 3])):
+            out.append(r.choice(PH))
+        if r.random() < 0.9:
+            out.append("")
+
+    def entity(depth):
+        kind = r.random()
+        if kind < 0.5 and depth:
+            b, h = r.choice([("a", PH[0]), ("b c", PH[1]), ("ab", PH[2])])
+            out.append(h)
+            if r.random() < 0.2:
+                out.append(r.choice(PH))
+            out.append("")
+            for _ in range(r.choice([0, 0, 1, 2])):
+                out.append(r.choice(PB))
+            for _ in range(r.choice([1, 2, 2, 3])):
+                out.append("--" + b)
+                entity(depth - 1)
+            if r.random() < 0.8:
+                out.append("--" + b + "--")
+            for _ in range(r.choice([0, 0, 1, 2])):
+                out.append(r.choice(PB))
+        elif kind < 0.65 and depth:
+            out.extend([r.choice(PH[4:7]), ""])
+            entity(depth - 1)
+        else:
+            head()
+            for _ in range(r.choice([0, 1, 2, 3])):
+                out.append(r.choice(PB))
+    entity(r.choice([0, 1, 2, 3]))
+    if r.random() < 0.2:
+        r.shuffle(out)
+    text = "".join(x + nl() for x in out)
+    if r.random() < 0.4:
+        text = text.rstrip("\r\n")
+    p = feedparser.FeedParser()
+    only = r.random() < 0.1
+    if only:
+        p._set_headersonly()
+    fed, real = [], p._input.pushlines
+    p._input.pushlines = lambda ls: (fed.append(list(ls)), real(ls))
+    i = 0
+    while i < len(text):
+        n = r.choice([1, 2, 5, 20, len(text)])
+        p.feed(text[i:i + n])
+        i += n
+    root = p.close()
+    assert [x for f in fed for x in f] == list(io.StringIO(text, newline=""))
+    if root.defects and type(root.defects[-1]).__name__ == "MultipartInvariantViolationDefect":
+        root.defects.pop()
+    info = []
+
+    def tree(m):
+        dig = m.get_default_type() == "message/rfc822"
+        raws = [["raw", T.cps(a), T.cps(b)] for a, b in m._headers]
+        ct = m.get_content_type()
+        info.append([[dig, raws], "d" if ct == "message/delivery-status" else "m" if m.get_content_maintype() == "message" else "x" if m.get_content_maintype() == "multipart" else "o", ct == "multipart/digest",
+                     None if m.get_boundary() is None else T.cps(m.get_boundary()), str(m.get("content-transfer-encoding", "8bit")).lower() not in ("7bit", "8bit", "binary")])
+        o = lambda t: None if t is None else T.cps(t)
+        u = m.get_unixfrom()
+        return [raws, [] if u is None else [["unix", T.cps(u)]], dig, [type(d).__name__ for d in m.defects], [tree(x) for x in m._payload] if type(m._payload) is list else o(m._payload), o(m.preamble), o(m.epilogue)]
+    t = tree(root)
+    return {"mod": "textlibs", "fn": "emh.pg", "v": [], "maxd": 4300, "d0": [], "dec": [], "lines": [[T.cps(x) for x in f] for f in fed], "info": info, "only": only, "_py": {"ok": t}}
+
+
 def step(r):
     x = r.random()
     if x < 0.1:
@@ -546,6 +623,8 @@ def step(r):
         return compat_fold(r)
     if x < 0.5:
         return set_charset(r)
+    if x < 0.65:
+        return parse_text(r)
     if r.random() < 0.2:
         forms(r)
     if r.random() < 0.06:
