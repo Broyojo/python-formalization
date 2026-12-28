@@ -8,6 +8,7 @@ case says that only the class is compared.
 Usage: python3 difftest/textlibs_values_v.py --cases 20000 --seed 1
 """
 
+import filecmp
 import io
 import linecache
 import logging
@@ -17,6 +18,7 @@ import optparse
 import os
 import shutil
 import sys
+import tempfile
 import traceback
 import types
 import weakref
@@ -358,6 +360,52 @@ def emit(rng):
     return case([K(0), t], lambda: out.extend(c.emit(t if isinstance(t, str) else iter(t), *x)), [(0, "exception_group_depth", d), (1, "out", [])], [(1, "out", lambda: out)], x=x)
 
 
+# filecmp
+
+DIR = tempfile.TemporaryDirectory()
+
+
+def files(rng, go, more=False):
+    names = ["a", "b"]
+    n = rng.choice([0, 1, 2, 5, 9]) if rng.random() < 0.93 else rng.choice([8191, 8192, 8193, 16384, 16385])
+    one = bytes(rng.randrange(256) for _ in range(min(n, 9))).ljust(n, b"x")
+    two = rng.choice([one, one, one[:-1] + b"?", one[:-1], one + b"\n", b"?" + one[1:], one[:8192] + b"y" * (n - 8192)])
+    t = rng.choice([0, 5, 10**9])
+    x = []
+    for name, data, when in zip(names, [one, two], [t, rng.choice([t, t, t + 1])]):
+        p = os.path.join(DIR.name, name)
+        if os.path.isdir(p):
+            os.rmdir(p)
+        elif os.path.exists(p):
+            os.remove(p)
+        kind = rng.choice(["file"] * 12 + ["dir", "none"])
+        if kind == "file":
+            with open(p, "wb") as f:
+                f.write(data)
+        elif kind == "dir" and more:
+            os.mkdir(p)
+        else:
+            continue
+        os.chmod(p, rng.choice([0o644, 0o600, 0o755]) if kind == "file" else 0o700)
+        os.utime(p, (when, when))
+        st = os.stat(p)
+        assert st.st_mtime == when
+        x.append((p, st.st_mode, when, data if kind == "file" else b""))
+    p, q = [os.path.join(DIR.name, rng.choice([a, a, a, b])) for a, b in [("a", "b"), ("b", "a")]]
+    if not more:
+        return case([p, q], lambda: go(p, q), x=x, only_class=True)
+    c = filecmp._cache
+    c.clear()
+    for i in range(rng.choice([0, 0, 0, 1, 3, 99, 100, 101, 102])):
+        c[("f%d" % i, "g", (1, 2, 3), (4, 5, 6))] = i % 2 == 0
+    if rng.random() < 0.3 and all(os.path.exists(f) for f in (p, q)):
+        c[(p, q, filecmp._sig(os.stat(p)), filecmp._sig(os.stat(q)))] = rng.random() < 0.5
+    ints = lambda v: {ints_of(a): b for a, b in v.items()}
+    ints_of = lambda v: tuple(ints_of(y) for y in v) if isinstance(v, tuple) else int(v) if isinstance(v, float) else v
+    sh = rng.choice([[], [], [True], [False], [False], [0], [None], ["x"]])
+    return case([p, q, *sh], lambda: go(p, q, *sh), [(0, "[]", ints(c))], [(0, "[]", lambda: ints(c))], x=x, only_class=True)
+
+
 # _weakrefset
 
 
@@ -419,7 +467,7 @@ def weak(rng, op):
 
 
 GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption, "internal": internal, "percent": percent, "ident": ident, "priority": priority, "buffer": buffer, "excinfo": excinfo, "basename": basename, "destinsrc": destinsrc,
-       "typestr": typestr, "position": position, "lines": lambda r: frame(r, lambda s: s._set_lines()), "line": lambda r: frame(r, lambda s: s.line), "emit": emit}
+       "typestr": typestr, "position": position, "lines": lambda r: frame(r, lambda s: s._set_lines()), "line": lambda r: frame(r, lambda s: s.line), "emit": emit, "docmp": lambda r: files(r, filecmp._do_cmp), "cmp": lambda r: files(r, filecmp.cmp, True)}
 
 
 def gen_case(rng):
