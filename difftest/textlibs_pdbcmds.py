@@ -157,7 +157,7 @@ def op(rng):
     if k < .75:
         return ["clear", rng.choice(["", bp(rng), bp(rng) + " " + bp(rng), file_of(rng) + ":" + number(rng), D + "/a.py:" + number(rng), D + "/pkg/b.py:" + rng.choice("37"), " "])]
     if k < .85:
-        return ["commands", rng.choice(["", "", bp(rng), bp(rng), " 1", "1 2"]), [line(rng) for _ in range(rng.randrange(5))], rng.choice([None, None, None, "KeyboardInterrupt", "SystemExit"])]
+        return ["commands", rng.choice(["", "", bp(rng), bp(rng), " 1", "1 2"]), [line(rng) if rng.random() < .93 else "\0del" for _ in range(rng.randrange(5))], rng.choice([None, None, "KeyboardInterrupt", "KeyboardInterrupt", "SystemExit"])]
     return rng.choice([
         lambda: ["line", line(rng)],
         lambda: ["silence", "x"],
@@ -278,6 +278,9 @@ def cmds(rng, seen):
     def loop(lines, exc):
         out.write(p.prompt + ("+" if p.commands_defining else "-"))
         for l in lines:
+            if l == "\0del":  # a loop that takes the entry out
+                p.commands.pop(p.commands_bnum, None)
+                continue
             if p.handle_command_def(l):
                 return
         if exc:
@@ -319,7 +322,9 @@ def cmds(rng, seen):
         elif k == "error":
             p.error(a)
         elif k == "compile":
-            return p._compile_error_message(a)
+            r = p._compile_error_message(a)
+            assert repr(r) == (str(r) if type(r) is pdb._rstr else "''")
+            return [type(r).__name__, str(r)]
     res = []
     old_path, cwd = sys.path, os.getcwd()
     pdb.compile, pdb.eval, pdb.input = spy_compile, spy_eval, spy_input

@@ -49,7 +49,7 @@ def rop (env : Env) (j : Json) : Except String Op := do
     let lines ← rl rt (← Dom.ix j 2); let e ← ro (fun j => do return (⟨← j.getStr?, []⟩ : E)) (← Dom.ix j 3)
     let rec loop : List T → C Unit
       | [] => match e with | some e => raise e | none => pure ()
-      | l :: r => do if (← defLine env l) = true then pure () else loop r
+      | l :: r => if l = 0 :: cs "del" then (do modify fun p => { p with cmds := match p.bnum with | some b => Bd.ddel b p.cmds | none => p.cmds }; loop r) else do if (← defLine env l) = true then pure () else loop r
     let seen : C Unit := do modify fun p => { p with out := p.out ++ p.prompt ++ (if p.defining = true then cs "+" else cs "-") }; loop lines
     return unit (doCommands env seen (← t 1))
   | "line" => let l ← t 1; return do return toJson (← defLine env l)
@@ -64,7 +64,7 @@ def rop (env : Env) (j : Json) : Except String Op := do
   | "doc" => let a ← t 1; let u ← rb (← Dom.ix j 2); return do return jt (helpDoc a u (← get))
   | "message" => let a ← t 1; let e ← ro rt (← Dom.ix j 2); return unit (match e with | none => message a | some e => message a e)
   | "error" => return unit (error (← t 1))
-  | "compile" => let a ← t 1; return do return jt (← compileMsg env a)
+  | "compile" => let a ← t 1; return do return (match ← compileO env a with | .str t => jl [toJson "str", jt t] | .rstr t => jl [toJson "_rstr", jt t])
   | x => throw s!"pdb op {x}"
 def dumpP (p : P) : Json := jl [jl (p.w.bynum.map (jo jn)), jl ((List.range p.w.top).map fun i => Bd.dumpBp (p.w.bp i)), jl (p.w.breaks.map fun x => jl [jt x.1, jl (x.2.map ji)]),
   jl (p.cmds.map fun x => jl [ji x.1, jl (x.2.map jt)]), toJson p.defining, jo ji p.bnum, jt p.prompt, jl (p.queue.map jt), jt p.lastcmd]
@@ -149,6 +149,7 @@ def runSteps (j : Json) : Except String Json := do
   let jumps ← rl (rpair ri (rtry ri)) (← field j "jumps")
   let docs ← rl (rpair rt (ro rt)) (← field j "docs")
   let meths ← rl (rpair rt rt) (← field j "methods")
+  let noLines ← rl rn (← field j "noLines")
   let caller ← ro rn (← field j "caller"); let sigErr ← ro rerr (← field j "sigErr"); let ps1 ← rb (← field j "ps1"); let pre ← rt (← field j "prefix")
   let env : Env := { io := ⟨fun _ => .os, fun _ => [], fun _ _ _ => .exc⟩
                      doc := fun t => (docs.lookup t).join
@@ -157,7 +158,8 @@ def runSteps (j : Json) : Except String Json := do
                      rv := fun f => rvs.getD f (.ok none)
                      color := fun t => cs "<" ++ t ++ cs ">"
                      linePrefix := pre, caller := caller, sigErr := sigErr, ps1 := ps1
-                     setline := fun _ n => (jumps.lookup n).getD (.error (err "NOT IN THE TABLE" [])) }
+                     noLine := fun f => noLines.contains f
+                     setline := fun f n => if noLines.contains f then .error (err "ValueError" (cs "can only jump from a 'line' trace event")) else (jumps.lookup n).getD (.error (err "NOT IN THE TABLE" [])) }
   let b ← field j "bdb"
   let w : W := { fr := fr, cwd := ← rt (← field j "cwd"), files := fun f => (files.lookup f).getD [cs "NOT IN THE TABLE"], on := some .dispatch,
                  bot := ← ro rn (← Dom.ix b 0), enter := ← ro rn (← Dom.ix b 1), opcodes := ← rb (← Dom.ix b 2), current := ← ro rn (← Dom.ix b 3),
@@ -236,6 +238,7 @@ def runShow (j : Json) : Except String Json := do
     return (← ri (← Dom.ix f 0), ← rt (← Dom.ix f 1), c, ← rl (rpair rt rn) (← Dom.ix f 3))) (← field j "frames")
   let docs ← rl (rpair rt (ro rt)) (← field j "docs")
   let conds ← rl (rpair rt (ro rraised)) (← field j "conds")
+  let noLines ← rl rn (← field j "noLines")
   let look {α : Type} (kind : String) (f : Json → Except String α) (i : Nat) (a : List Json) : Except Raised α := lookR log kind f i (jl a)
   let text (kind : String) (i v : Nat) : Except Raised T := look kind rt i [jn v]
   let env : Env := {
@@ -259,6 +262,7 @@ def runShow (j : Json) : Except String Json := do
       match entry log i "source" (jl a) >>= ranswer (rpair (rl rt) ri) with
       | .ok (r, _) => r
       | .error m => .error ⟨notAsked m, false, false, []⟩
+    noLine := fun f => noLines.contains f
     getlines := fun i f g => match look "lines" (rl rt) i [jt f, jn g] with | .ok l => .ok l | .error r => .error r.e
     mtime := fun i f => look "mtime" ri i [jt f]
     params := fun f => (frames[f]?.map (·.2.2.1)).getD {}

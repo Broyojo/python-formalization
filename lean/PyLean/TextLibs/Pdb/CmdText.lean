@@ -216,19 +216,35 @@ theorem error_only {p : T → C Unit} (L : ErrorLaw p) : p = error := by funext 
 /-- `_format_exc`: the last of the lines, without the white space at its ends. There is always a line. -/
 def FormatLaw (p : List T → T) : Prop := ∀ i l, p (i ++ [l]) = strip l
 theorem format_proven : FormatLaw formatExc := fun i l => by simp [formatExc]
-/-- `_compile_error_message` -/
-def CompileLaw (p : Env → T → C T) : Prop := ∀ env x s,
-  (env.compile x (cs "<stdin>") (cs "eval") = none → p env x s = (.ok [], s)) ∧
-  ∀ r, env.compile x (cs "<stdin>") (cs "eval") = some r → (r.exc = true → p env x s = (.ok (formatExc r.lines), s)) ∧ (r.exc = false → p env x s = (.error r.e, s))
-theorem compile_proven : CompileLaw compileMsg := fun env x s =>
-  ⟨fun h => by simp only [compileMsg, compileE, h]; rfl, fun r h => ⟨fun h' => by simp only [compileMsg, compileE, h, h']; rfl, fun h' => by simp only [compileMsg, compileE, h, h']; rfl⟩⟩
-theorem compile_only {p : Env → T → C T} (L : CompileLaw p) : p = compileMsg := by
+/-- `_compile_error_message`: an _rstr for an Exception, and the str '' when nothing is raised -/
+def CompileLaw (p : Env → T → C Str) : Prop := ∀ env x s,
+  (env.compile x (cs "<stdin>") (cs "eval") = none → p env x s = (.ok (.str []), s)) ∧
+  ∀ r, env.compile x (cs "<stdin>") (cs "eval") = some r → (r.exc = true → p env x s = (.ok (.rstr (formatExc r.lines)), s)) ∧ (r.exc = false → p env x s = (.error r.e, s))
+theorem compile_proven : CompileLaw compileO := fun env x s =>
+  ⟨fun h => by simp only [compileO, h]; rfl, fun r h => ⟨fun h' => by simp only [compileO, h, h']; rfl, fun h' => by simp only [compileO, h, h']; rfl⟩⟩
+theorem compile_only {p : Env → T → C Str} (L : CompileLaw p) : p = compileO := by
   funext env x s
   cases h : env.compile x (cs "<stdin>") (cs "eval") with
   | none => rw [(L env x s).1 h, (compile_proven env x s).1 h]
   | some r => cases h' : r.exc with
     | true => rw [((L env x s).2 r h).1 h', ((compile_proven env x s).2 r h).1 h']
     | false => rw [((L env x s).2 r h).2 h', ((compile_proven env x s).2 r h).2 h']
+
+/-- The text that do_break, do_condition and do_display write with `%r`, and that they ask for being empty, is that of the answer, without quotes. -/
+def CompileUsed (p : Env → T → C Str) : Prop := ∀ env x s, compileMsg env x s = match p env x s with
+  | (.ok m, s) => (.ok (if m.text = [] then [] else m.repr), s)
+  | (.error e, s) => (.error e, s)
+theorem compile_used : CompileUsed compileO := fun env x s => by
+  cases h : env.compile x (cs "<stdin>") (cs "eval") with
+  | none => simp only [compileMsg, compileE, compileO, h]; rfl
+  | some r => cases h' : r.exc with
+    | false => simp only [compileMsg, compileE, compileO, h, h']; rfl
+    | true =>
+      simp only [compileMsg, compileE, compileO, h, h']
+      show (Except.ok (formatExc r.lines), s) = (Except.ok (if formatExc r.lines = [] then [] else formatExc r.lines), s)
+      split
+      · rename_i h2; rw [h2]
+      · rfl
 
 /-- `_help_message_from_doc`. The lines are those of the text without the white space behind it, each stripped. The usage is the first line and those up to the first empty one; without an empty one, or when the first is empty, the first line alone. -/
 def docLines (doc : T) : List T := (Tb.lines (rstrip doc)).map strip

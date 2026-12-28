@@ -23,27 +23,33 @@ theorem saying_usage (env : Env) (name arg : T) (s : P) : saying (invalidArg env
   | (.ok (), _) => rfl
   | (.error _, _) => rfl
 
-/-- `do_until`. Without a frame each way that needs one is an AttributeError. -/
+/-- `do_until`. Without a frame each way that needs one is an AttributeError, and with a frame whose f_lineno is None a TypeError. -/
 def UntilLaw (p : Env → T → C Answer) : Prop := ∀ env arg s,
-  (arg = [] → (s.cur = none → p env arg s = (.error (noneAttr "f_lineno"), s)) ∧ ∀ f, s.cur = some f → p env arg s = go (Bd.setUntil f none) s) ∧
+  (arg = [] → (s.cur = none → p env arg s = (.error (noneAttr "f_lineno"), s)) ∧ ∀ f, s.cur = some f →
+    (lineOf env f s = none → p env arg s = (.error (err "TypeError" (cs "unsupported operand type(s) for +: 'NoneType' and 'int'")), s)) ∧ ∀ n, lineOf env f s = some n → p env arg s = go (Bd.setUntil f none) s) ∧
   (arg ≠ [] → (int arg = none → p env arg s = no (cs "Error in argument: " ++ quoted arg) s) ∧
     ∀ l, int arg = some l → (s.cur = none → p env arg s = (.error (noneAttr "f_lineno"), s)) ∧
-      ∀ f, s.cur = some f → (l ≤ (s.w.fr f).line → p env arg s = no (cs "\"until\" line number is smaller than current line number") s) ∧ ((s.w.fr f).line < l → p env arg s = go (Bd.setUntil f (some l)) s))
+      ∀ f, s.cur = some f → (lineOf env f s = none → p env arg s = (.error (err "TypeError" (cs "'<=' not supported between instances of 'int' and 'NoneType'")), s)) ∧
+        ∀ n, lineOf env f s = some n → (l ≤ n → p env arg s = no (cs "\"until\" line number is smaller than current line number") s) ∧ (n < l → p env arg s = go (Bd.setUntil f (some l)) s))
 theorem until_proven : UntilLaw doUntil := fun env arg s => by
-  refine ⟨fun h => ⟨fun h1 => ?_, fun f h1 => ?_⟩, fun h => ⟨fun h1 => ?_, fun l h1 => ⟨fun h2 => ?_, fun f h2 => ⟨fun h3 => ?_, fun h3 => ?_⟩⟩⟩⟩
+  refine ⟨fun h => ⟨fun h1 => ?_, fun f h1 => ⟨fun h2 => ?_, fun n h2 => ?_⟩⟩, fun h => ⟨fun h1 => ?_, fun l h1 => ⟨fun h2 => ?_, fun f h2 => ⟨fun h4 => ?_, fun n h4 => ⟨fun h3 => ?_, fun h3 => ?_⟩⟩⟩⟩⟩
   · simp only [doUntil, if_pos h, h1]; rfl
-  · simp only [doUntil, if_pos h, h1]; rfl
+  · simp only [doUntil, if_pos h, h1, h2]
+  · simp only [doUntil, if_pos h, h1, h2]; rfl
   · simp only [doUntil, if_neg h, h1, saying_error]
   · simp only [doUntil, if_neg h, h1, h2]; rfl
-  · simp only [doUntil, if_neg h, h1, h2, if_pos h3, saying_error]
-  · simp only [doUntil, if_neg h, h1, h2]; rw [if_neg (by omega)]; rfl
+  · simp only [doUntil, if_neg h, h1, h2, h4]
+  · simp only [doUntil, if_neg h, h1, h2, h4, if_pos h3, saying_error]
+  · simp only [doUntil, if_neg h, h1, h2, h4]; rw [if_neg (by omega)]; rfl
 theorem until_only {p : Env → T → C Answer} (L : UntilLaw p) : p = doUntil := by
   funext env arg s
   have l := L env arg s; have m := until_proven env arg s
   by_cases h : arg = []
   · cases hc : s.cur with
     | none => rw [(l.1 h).1 hc, (m.1 h).1 hc]
-    | some f => rw [(l.1 h).2 f hc, (m.1 h).2 f hc]
+    | some f => cases hl : lineOf env f s with
+      | none => rw [((l.1 h).2 f hc).1 hl, ((m.1 h).2 f hc).1 hl]
+      | some n => rw [((l.1 h).2 f hc).2 n hl, ((m.1 h).2 f hc).2 n hl]
   · cases hi : int arg with
     | none => rw [(l.2 h).1 hi, (m.2 h).1 hi]
     | some k =>
@@ -51,9 +57,12 @@ theorem until_only {p : Env → T → C Answer} (L : UntilLaw p) : p = doUntil :
       cases hc : s.cur with
       | none => rw [l.1 hc, m.1 hc]
       | some f =>
-        by_cases hk : k ≤ (s.w.fr f).line
-        · rw [(l.2 f hc).1 hk, (m.2 f hc).1 hk]
-        · rw [(l.2 f hc).2 (by omega), (m.2 f hc).2 (by omega)]
+        cases hl : lineOf env f s with
+        | none => rw [(l.2 f hc).1 hl, (m.2 f hc).1 hl]
+        | some n =>
+          by_cases hk : k ≤ n
+          · rw [((l.2 f hc).2 n hl).1 hk, ((m.2 f hc).2 n hl).1 hk]
+          · rw [((l.2 f hc).2 n hl).2 (by omega), ((m.2 f hc).2 n hl).2 (by omega)]
 
 /-- `do_step`, `do_next`, `do_return`: the usage for any argument, else the method of the Bdb -/
 def StepLaw (p : Env → T → C Answer) : Prop := ∀ env arg s, (arg ≠ [] → p env arg s = usage env (cs "do_step") arg s) ∧ (arg = [] → p env arg s = go Bd.setStep s)

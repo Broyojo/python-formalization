@@ -131,7 +131,7 @@ theorem def_only {p : Env → T → C Bool} (L : DefLaw p) : p = defLine := by
 /-! ### do_commands -/
 /-- The last breakpoint that was not deleted -/
 def LastBp (s : P) (i : Nat) : Prop := ∃ as bs, s.w.bynum = as ++ some i :: bs ∧ ∀ b ∈ bs, b = none
-/-- do_commands once the number k is known. The commands are set to an empty list and read by `loop`, which is self.cmdloop(); then the flag and the prompt are as they have to be, whatever ended the loop. A KeyboardInterrupt gives the old commands back, and drops the entry when there were none or an empty list. -/
+/-- do_commands once the number k is known. The commands are set to an empty list and read by `loop`, which is self.cmdloop(); then the flag and the prompt are as they have to be, whatever ended the loop. A KeyboardInterrupt gives the old commands back, and drops the entry when there were none or an empty list; when the loop has taken the entry out already, that is a KeyError, and nothing is written. -/
 def Reads (loop : C Unit) (k : Int) (s : P) (x : Res) : Prop :=
   (∀ m, getByNumber (.int k) s.w = .error m → x = (.ok (), complain (cs "cannot set commands: " ++ m) s)) ∧
   ∀ b, getByNumber (.int k) s.w = .ok b → ∀ r s', loop { s with bnum := some k, cmds := dset k [] s.cmds, prompt := cs "(com) ", defining := true } = (r, s') →
@@ -141,7 +141,9 @@ def Reads (loop : C Unit) (k : Int) (s : P) (x : Res) : Prop :=
       (e.cls = "KeyboardInterrupt" →
         let told (s : P) := complain (cs "command definition aborted, old commands restored") s
         (∀ old, dget k s.cmds = some old → old ≠ [] → x = (.ok (), back (told { s' with cmds := dset k old s'.cmds }))) ∧
-        (dget k s.cmds = none ∨ dget k s.cmds = some [] → x = (.ok (), back (told { s' with cmds := ddel k s'.cmds }))))
+        (dget k s.cmds = none ∨ dget k s.cmds = some [] →
+          (dget k s'.cmds ≠ none → x = (.ok (), back (told { s' with cmds := ddel k s'.cmds }))) ∧
+          (dget k s'.cmds = none → x = (.error ⟨"KeyError", []⟩, back s'))))
 def CommandsLaw (p : Env → C Unit → T → C Unit) : Prop := ∀ env loop arg s,
   (arg = [] → ((∀ b ∈ s.w.bynum, b = none) → p env loop arg s = (.ok (), complain (cs "cannot set commands: no existing breakpoint") s)) ∧
     ∀ i, LastBp s i → Reads loop (s.w.bp i).number s (p env loop arg s)) ∧
@@ -158,9 +160,13 @@ theorem reads_only {loop k s x y} (h : Reads loop k s x) (h' : Reads loop k s y)
       have h := h.2 e rfl; have h' := h'.2 e rfl
       by_cases hk : e.cls = "KeyboardInterrupt"
       · have h := h.2 hk; have h' := h'.2 hk
+        have key : dget k s.cmds = none ∨ dget k s.cmds = some [] → x = y := fun hd => by
+          by_cases hn : dget k s'.cmds = none
+          · rw [(h.2 hd).2 hn, (h'.2 hd).2 hn]
+          · rw [(h.2 hd).1 hn, (h'.2 hd).1 hn]
         match hd : dget k s.cmds with
-        | none => rw [h.2 (.inl hd), h'.2 (.inl hd)]
-        | some [] => rw [h.2 (.inr hd), h'.2 (.inr hd)]
+        | none => exact key (.inl hd)
+        | some [] => exact key (.inr hd)
         | some (a :: b) => rw [h.1 _ hd (by simp), h'.1 _ hd (by simp)]
       · rw [h.1 hk, h'.1 hk]
 /-- The part of doCommands behind the number (:1504-1532) -/
@@ -173,8 +179,7 @@ def readIn (loop : C Unit) (bnum : Int) : C Unit := do
       modify fun p => { p with bnum := some bnum, cmds := dset bnum [] p.cmds, prompt := cs "(com) ", defining := true }
       fun p => match (match loop p with
         | (.error e, p) => if e.cls = "KeyboardInterrupt" then
-            (do modify (fun p => { p with cmds := match old with | some (c :: r) => dset bnum (c :: r) p.cmds | _ => ddel bnum p.cmds })
-                error (cs "command definition aborted, old commands restored") : C Unit) p
+            restoreCmds old bnum p
           else (.error e, p)
         | r => r) with
         | (r, p) => (r, { p with defining := false, prompt := back })
@@ -183,11 +188,16 @@ theorem reads_model (loop : C Unit) (k : Int) (s : P) : Reads loop k s (readIn l
   simp only [readIn, bind_eq, get_eq, h, modify_eq, hl]
   refine ⟨fun h => by rw [h], fun e h => ⟨fun hk => ?_, fun hk => ⟨fun old ho hn => ?_, fun ho => ?_⟩⟩⟩
   · rw [h]; simp only [if_neg hk]
-  · rw [h]; simp only [if_pos hk, error_eq, ho]
+  · rw [h]; simp only [if_pos hk, ho]
     cases old with
     | nil => exact absurd rfl hn
-    | cons a b => rfl
-  · rw [h]; rcases ho with ho | ho <;> simp only [if_pos hk, error_eq, ho]
+    | cons a b => simp only [restoreCmds, error_eq]
+  · rw [h]
+    refine ⟨fun hn => ?_, fun hn => ?_⟩
+    · obtain ⟨l, hl⟩ : ∃ l, dget k s'.cmds = some l := by
+        cases hd : dget k s'.cmds with | none => exact absurd hd hn | some l => exact ⟨l, rfl⟩
+      rcases ho with ho | ho <;> simp only [if_pos hk, restoreCmds, ho, hl, error_eq]
+    · rcases ho with ho | ho <;> simp only [if_pos hk, restoreCmds, ho, hn]
 theorem commands_arg {env : Env} {loop : C Unit} {arg : T} {s : P} (h : arg ≠ []) : doCommands env loop arg s = match int arg with
     | some n => readIn loop n s
     | none => invalidArg env (cs "do_commands") arg s := by

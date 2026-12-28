@@ -227,13 +227,25 @@ def invalidArg (env : Env) (caller arg : T) : C Unit := do
   | none => pure ()
 /-- `_format_exc` (:2772-2773), for the lines of traceback.format_exception_only -/
 def formatExc (lines : List T) : T := strip (lines.getLast?.getD [])
+/-- A str or an _rstr -/
+inductive Str | str (t : T) | rstr (t : T)
+  deriving DecidableEq
+def Str.text : Str → T | .str t | .rstr t => t
+/-- What `%r` writes for it -/
+def Str.repr : Str → T | .str t => quoted t | .rstr t => t
 /-- `_compile_error_message` (:2775-2781) -/
+def compileO (env : Env) (expr : T) : C Str := match env.compile expr (cs "<stdin>") (cs "eval") with
+  | some r => if r.exc = true then pure (.rstr (formatExc r.lines)) else raise r.e
+  | none => pure (.str [])
+/-- What do_break, do_condition and do_display do with the answer: its `%r` when it is true, and an empty text when it is not (compile_used) -/
 def compileE (env : Env) (expr : T) : Except E T := match env.compile expr (cs "<stdin>") (cs "eval") with
   | some r => if r.exc = true then .ok (formatExc r.lines) else .error r.e
   | none => .ok []
 def compileMsg (env : Env) (expr : T) : C T := lift (compileE env expr)
 
 /-! ### Places -/
+/-- `f.f_lineno`. When env.noLine says that it is None, the number that the frame has in the model is not read. -/
+def lineOf (env : Env) (f : Nat) (s : P) : Option Int := if env.noLine f = true then none else some (s.w.fr f).line
 def noneAttr (a : String) : E := err "AttributeError" (cs ("'NoneType' object has no attribute '" ++ a ++ "'"))
 /-- `while os.path.islink(dirname): dirname = os.readlink(dirname)`, at most n times -/
 def follow (link : T → Option T) : Nat → T → T
@@ -442,6 +454,14 @@ def doClear (env : Env) (arg : T) : C Unit := do
   | none => eachNum (fun i b => do let _ ← bd (Bd.clearByNumber (.text i)); onBp "Deleted " b) (words arg)
 
 /-! ### commands -/
+/-- The `except KeyboardInterrupt` of do_commands (:1524-1530): `del self.commands[bnum]` is a KeyError without an entry. -/
+def restoreCmds (old : Option (List T)) (bnum : Int) : C Unit := fun p =>
+  let told (p : P) : Except E Unit × P := error (cs "command definition aborted, old commands restored") p
+  match old with
+  | some (c :: r) => told { p with cmds := dset bnum (c :: r) p.cmds }
+  | _ => match dget bnum p.cmds with
+    | some _ => told { p with cmds := ddel bnum p.cmds }
+    | none => (.error ⟨"KeyError", []⟩, p)
 /-- `do_commands` (:1454-1534). `loop` is `self.cmdloop()`, which reads the lines and gives each to `handle_command_def`: any function. -/
 def doCommands (env : Env) (loop : C Unit) (arg : T) : C Unit := do
   let bnum : Option Int ← if arg = [] then
@@ -462,8 +482,7 @@ def doCommands (env : Env) (loop : C Unit) (arg : T) : C Unit := do
       modify fun p => { p with bnum := some bnum, cmds := dset bnum [] p.cmds, prompt := cs "(com) ", defining := true }
       fun p => match (match loop p with
         | (.error e, p) => if e.cls = "KeyboardInterrupt" then
-            (do modify (fun p => { p with cmds := match old with | some (c :: r) => dset bnum (c :: r) p.cmds | _ => ddel bnum p.cmds })
-                error (cs "command definition aborted, old commands restored") : C Unit) p
+            restoreCmds old bnum p
           else (.error e, p)
         | r => r) with
         | (r, p) => (r, { p with defining := false, prompt := back })

@@ -1,0 +1,62 @@
+id: textlibs-pdb-except-star-no-line
+title: "pdb: next past an except* that matches nothing ends the session with TypeError, because f_lineno is None"
+priority: P2
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/bdb.py, Lib/pdb.py]
+functions: [Bdb.stop_here, Pdb.do_list, Pdb.do_until]
+summary: |
+  When no except* clause matches, the exception is raised again by an instruction that has no line, and f_lineno of the frame is None. Bdb.stop_here compares it with the line at which next, until or return is to stop (`frame.f_lineno >= self.stoplineno`), so `next` on the except* line raises TypeError in the program that is debugged, and the session is over. In post mortem of such an exception, `list`, `list .`, `until` and `until N` raise TypeError out of the command loop; longlist works.
+likelihood: |
+  Medium-high for users of except*: `next` over a try statement whose except* does not match is enough.
+maybe_intended: |
+  No. pdb and bdb accept a line that is None in two other places: user_line passes over an opcode without a line (gh-127321, pdb.py:712-717), and format_stack_entry writes 'Warning: lineno is None' (gh-101517, bdb.py:875-880).
+reproducer: |
+  import io, os, pdb, tempfile
+  source = "def f():\n    try:\n        raise ValueError(1)\n    except* TypeError:\n        pass\n\nf()\n"
+  fd, name = tempfile.mkstemp('.py')
+  os.write(fd, source.encode())
+  os.close(fd)
+  code = compile(source, name, 'exec')
+  got = {}
+  p = pdb.Pdb(stdin=io.StringIO('b 3\nc\nn\nn\nn\nq\n'), stdout=io.StringIO(), readrc=False, nosigint=True)
+  try:
+      p.run(code, {})
+      got['next'] = None
+  except Exception as e:
+      got['next'] = type(e).__name__
+  try:
+      exec(code, {})
+  except ValueError as e:
+      error = e
+  for command in ('list', 'list .', 'until', 'until 9', 'longlist'):
+      p = pdb.Pdb(stdin=io.StringIO(command + '\nq\n'), stdout=io.StringIO(), readrc=False, nosigint=True)
+      p.reset()
+      try:
+          p.interaction(None, error)
+          got[command] = None
+      except Exception as e:
+          got[command] = type(e).__name__
+  os.remove(name)
+  print(got)
+  T = 'TypeError'
+  if got == {'next': T, 'list': T, 'list .': T, 'until': T, 'until 9': T, 'longlist': None}:
+      print('REPRODUCED textlibs-pdb-except-star-no-line')
+expected: |
+  next stops at the exception or at the return of the frame; list and until answer, or write a line with '***'.
+observed: |
+  TypeError for next, list, "list .", until and "until 9" on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  Library reference, pdb, next: "Continue execution until the next line in the current function is reached or it returns."
+cause: |
+  Lib/bdb.py:441: `return frame.f_lineno >= self.stoplineno`; Lib/pdb.py:2360 `self.curframe.f_lineno - 5`, 2036 `lineno <= self.curframe.f_lineno`; Lib/bdb.py:573 `frame.f_lineno + 1`. The compiler gives the RERAISE behind except* no location (Python/codegen.c:2832, NO_LOCATION).
+possible_fix: |
+  In stop_here take None as a line that is not reached (`frame.f_lineno is not None and ...`); in list and until use the line of the stack entry (self.stack[self.curindex][1]) when f_lineno is None. Or give the RERAISE of except* the location of the try statement.
+duplicates:
+  issues: []
+  related: [101517, 89726, 127321, 139535]
+  queries: ["pdb except* f_lineno", "pdb f_lineno None", "bdb stop_here TypeError", "stop_here", "'>=' not supported NoneType int pdb", "pdb exception group", "pdb except star", "except* pdb next", "pdb TypeError NoneType int next", "post_mortem list TypeError", "f_lineno None except*", "pdb until TypeError", "except* line number None", "bdb f_lineno None", "pdb lineno None", "PREP_RERAISE_STAR line number", "all unquoted, with --include-prs, open and closed; the titles of the first 10 to 12 answers of each were read"]
+lean:
+  property: PyLean.TextLibs.Pdb.UntilGoes
+  theorem: PyLean.TextLibs.Pdb.untilGoes_refuted

@@ -55,6 +55,11 @@ theorem vars_wrong2 : ¬VarsLaw (fun env l s => match env.tokens l with | (t, no
 theorem vars_wrong3 : ¬VarsLaw (fun env l s => match env.tokens l with | (_, some e) => (.error e, s) | _ => convVars env l s) := vars_wrong (cs "($a") (by decide +kernel)
 /-- Another exception is passed over -/
 theorem vars_wrong4 : ¬VarsLaw (fun env l s => match env.tokens l with | (_, some _) => (.ok l, s) | _ => convVars env l s) := vars_wrong (cs "$?") (by decide +kernel)
+/-- What stands behind the last name is dropped -/
+theorem vars_wrong5 : ¬VarsLaw (fun env l s => match env.tokens l with | (t, none) => (.ok ((pieces l 0 (dollars none t)).take ((pieces l 0 (dollars none t)).length - (l.length - ((dollars none t).getLast?.map (·.2.1)).getD l.length))), s) | _ => convVars env l s) :=
+  vars_wrong (cs "$a + $ b") (by decide +kernel)
+/-- The '$' stays in front of the entry -/
+theorem vars_wrong6 : ¬VarsLaw (fun env l s => match env.tokens l with | (t, none) => (.ok (pieces l 0 ((dollars none t).map fun x => (x.1 + 1, x.2))), s) | _ => convVars env l s) := vars_wrong (cs "$a$b") (by decide +kernel)
 theorem precmd_wrong {p : Env → Nat → T → C T} (a) (h : heldS (p V2 3 a Z3) ≠ heldS (precmd V2 3 a Z3)) : ¬PrecmdLaw p := fun L => h (by rw [precmd_only L])
 /-- One alias, not one after the other -/
 theorem precmd_wrong1 : ¬PrecmdLaw (fun env n l s => match precmd env n l s with | (.ok t, s') => if (words l).head? = some (cs "t") then (.ok (cs "a" ++ (t.drop 1)), s') else (.ok t, s') | r => r) := precmd_wrong (cs "t 1") (by decide +kernel)
@@ -148,8 +153,8 @@ theorem save_wrong2 : ¬SaveLaw (fun env => saveMtimes { env with mtime := fun i
 theorem save_wrong3 : ¬SaveLaw (fun env => saveMtimes { env with mtime := fun i f => match env.mtime i f with | .error r => .error { r with exc := true } | r => r }) := save_wrong (.error RK) (by decide +kernel)
 
 /-! ### The statements of the entries -/
-def PrecmdHere : Prop := VarsLaw convVars ∧ PrecmdLaw precmd
-theorem precmdHere : PrecmdHere := ⟨vars_proven, precmd_proven⟩
+def PrecmdHere : Prop := VarsLaw convVars ∧ VarsWoven convVars ∧ PrecmdLaw precmd
+theorem precmdHere : PrecmdHere := ⟨vars_proven, vars_woven, precmd_proven⟩
 def ChainHere : Prop := TbLaw tbAndExceptions ∧ HoldLaw hold ∧ ExceptionsLaw doExceptions
 theorem chainHere : ChainHere := ⟨tb_proven, hold_proven, exceptions_proven⟩
 def StopHere : Prop := ForgetLaw forget ∧ ResetLaw reset ∧ SaveLaw saveMtimes ∧ SetupLaw setup

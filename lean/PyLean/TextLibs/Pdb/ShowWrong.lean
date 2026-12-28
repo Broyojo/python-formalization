@@ -155,13 +155,18 @@ theorem printed_wrong3 : ¬PrintedLaw (fun env l n b f s => match linesO env l n
 /-- The number that cannot be written is passed over -/
 theorem printed_wrong4 : ¬PrintedLaw (fun env l n b f s => match linesO env l n b f s with | (_, s) => (.ok (), s)) := fun L => by
   obtain ⟨n, e, hl⟩ : ∃ n e, numE n = .error e := ⟨(10 : Int) ^ 4300, Bd.limitE, if_pos (by decide +kernel)⟩
-  have g : Goes (printLine V1 [] (-1) (some (-1))) (enum n [[]]) Z0 (.error e, Z0) := .stop (by rw [line_eq, hl])
+  have g : Goes (printLine V1 [] (some (-1)) (some (-1))) (enum n [[]]) Z0 (.error e, Z0) := .stop (by rw [line_eq, hl])
   have h := (L V1 [[]] n none none Z0 _ _ (enum_numbered [[]] _)).1 rfl g
   have m := (printed_proven V1 [[]] n none none Z0 _ _ (enum_numbered [[]] _)).1 rfl g
   simp only [m] at h
   cases congrArg (fun x : Res => match x.1 with | .ok _ => true | .error _ => false) h
 /-- Without colors -/
 theorem printed_wrong5 : ¬PrintedLaw (fun env => linesO { env with color := id }) := printed_wrong [cs "a\n"] 3 none none { Z0 with colorize := true } (by decide +kernel)
+/-- The frame 1 has no line -/
+def V0 : Env := { V1 with noLine := fun f => f = 1 }
+/-- '->' for a frame without a line -/
+theorem printed_wrong6 : ¬PrintedLaw (fun env => linesO { env with noLine := fun _ => false }) := fun L =>
+  absurd (congrArg (fun p => seen (p V0 [cs "a\n"] 2 none (some 1) Z0)) (printed_only L)) (by decide +kernel)
 theorem list_wrong {p : Env → T → C Unit} (a s) (h : seen (p V1 a s) ≠ seen (doList V1 a s)) : ¬ListLaw p := fun L => h (by rw [list_only L])
 /-- A second number that is less is no count -/
 theorem list_wrong1 : ¬ListLaw (fun env a => if a = cs "4,2" then (fun s => listFrom env 4 2 (listed s)) else doList env a) := list_wrong (cs "4,2") Z0 (by decide +kernel)
@@ -173,6 +178,10 @@ theorem list_wrong3 : ¬ListLaw (fun env a s => match doList env a s with | (r, 
 theorem list_wrong4 : ¬ListLaw (fun env a => doList env (if a = cs "." then [] else a)) := list_wrong (cs ".") { Z0 with lineno := some 11 } (by decide +kernel)
 /-- No '[EOF]', and self.lineno is last -/
 theorem list_wrong5 : ¬ListLaw (fun env a s => match doList env a s with | (r, s') => (r, { s' with lineno := s'.lineno.map fun n => if n = 12 then 20 else n })) := list_wrong (cs "10,20") Z0 (by decide +kernel)
+/-- None is read as a number -/
+theorem list_wrong6 : ¬ListLaw (fun env => doList { env with noLine := fun _ => false }) := fun L => absurd (congrArg (fun p => seen (p V0 [] Z0)) (list_only L)) (by decide +kernel)
+/-- The TypeError of a frame without a line is told -/
+theorem list_wrong7 : ¬ListLaw (fun env a s => match doList env a s with | (.error e, s) => if e.cls = "TypeError" then (.ok (), complain (E.str e) s) else (.error e, s) | r => r) := fun L => absurd (congrArg (fun p => seen (p V0 (cs ".") Z0)) (list_only L)) (by decide +kernel)
 theorem from_wrong {p : Env → Int → Int → C Unit} (a b s) (h : seen (p V1 a b s) ≠ seen (listFrom V1 a b s)) : ¬FromLaw p := fun L => h (by rw [from_only L])
 /-- A KeyboardInterrupt goes on -/
 theorem from_wrong1 : ¬FromLaw (fun env a b s => if s.cur = some 2 then (.error RK.e, tock s) else listFrom env a b s) := from_wrong 1 2 Z2 (by decide +kernel)
@@ -189,6 +198,8 @@ theorem longlist_wrong2 : ¬LonglistLaw (fun env => doLonglist { env with source
 theorem longlist_wrong3 : ¬LonglistLaw (fun env => doLonglist { env with source := fun i x => match env.source i x with | .error e => .error { e with os := true } | r => r }) := longlist_wrong { V1 with source := fun _ _ => .error ⟨⟨"SyntaxError", []⟩, false, false, cs "s"⟩ } [] Z0 (by decide +kernel)
 /-- The file is not looked at -/
 theorem longlist_wrong4 : ¬LonglistLaw (fun env => doLonglist { env with mtime := fun _ _ => .error RV }) := longlist_wrong V1 [] Z0 (by decide +kernel)
+/-- '->' for a frame without a line -/
+theorem longlist_wrong5 : ¬LonglistLaw (fun env => doLonglist { env with noLine := fun _ => false }) := longlist_wrong { V0 with source := fun _ _ => .ok ([cs "a", cs "b"], 1) } [] Z0 (by decide +kernel)
 theorem source_wrong {p : Env → T → C Unit} (a s) (h : seen (p V1 a s) ≠ seen (doSource V1 a s)) : ¬SourceLaw p := fun L => h (by rw [source_only L])
 /-- A TypeError goes on -/
 theorem source_wrong1 : ¬SourceLaw (fun env => doSource { env with source := fun i x => match env.source i x with | .error e => .error { e with type_ := false } | r => r }) := source_wrong (cs "y") Z0 (by decide +kernel)

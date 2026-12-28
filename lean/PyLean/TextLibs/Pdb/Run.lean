@@ -80,16 +80,19 @@ abbrev Answer := Option Int
 def step (f : W → W) : C Answer := do modify fun s => { s with w := f s.w }; return some 1
 /-- `do_until` (:2021-2043) -/
 def saying (c : C Unit) : C Answer := do c; return none
-def doUntil (_env : Env) (arg : T) : C Answer := fun s =>
+def doUntil (env : Env) (arg : T) : C Answer := fun s =>
   if arg = [] then match s.cur with
     | none => raise (noneAttr "f_lineno") s
-    | some f => step (Bd.setUntil f none) s
+    | some f => match lineOf env f s with
+      | none => (.error (err "TypeError" (cs "unsupported operand type(s) for +: 'NoneType' and 'int'")), s)
+      | some _ => step (Bd.setUntil f none) s
   else match int arg with
     | none => saying (error (cs "Error in argument: " ++ quoted arg)) s
     | some l => match s.cur with
       | none => raise (noneAttr "f_lineno") s
-      | some f => if l ≤ (s.w.fr f).line then saying (error (cs "\"until\" line number is smaller than current line number")) s
-        else step (Bd.setUntil f (some l)) s
+      | some f => match lineOf env f s with
+        | none => (.error (err "TypeError" (cs "'<=' not supported between instances of 'int' and 'NoneType'")), s)
+        | some line => if l ≤ line then saying (error (cs "\"until\" line number is smaller than current line number")) s else step (Bd.setUntil f (some l)) s
 /-- `do_step` (:2046-2057), `do_next` (:2060-2070), `do_return` (:2100-2109) -/
 def doStep (env : Env) (arg : T) : C Answer :=
   if arg ≠ [] then saying (invalidArg env (cs "do_step") arg) else step Bd.setStep

@@ -69,15 +69,19 @@ theorem format_wrong1 : ¬FormatLaw (fun l => strip (l.head?.getD [])) := format
 theorem format_wrong2 : ¬FormatLaw (fun l => l.getLast?.getD []) := format_wrong [] (cs "b\n") (by decide +kernel)
 /-- Stripped at its end only -/
 theorem format_wrong3 : ¬FormatLaw (fun l => rstrip (l.getLast?.getD [])) := format_wrong [] (cs " b\n") (by decide +kernel)
-theorem compile_wrong {p : Env → T → C T} (x s) (h : (value (p E0 x s), view (p E0 x s)) ≠ (value (compileMsg E0 x s), view (compileMsg E0 x s))) : ¬CompileLaw p := fun L => h (by rw [compile_only L])
+theorem compile_wrong {p : Env → T → C Str} (x s) (h : (value (p E0 x s), view (p E0 x s)) ≠ (value (compileO E0 x s), view (compileO E0 x s))) : ¬CompileLaw p := fun L => h (by rw [compile_only L])
 /-- An exception that is no Exception becomes a text -/
-theorem compile_wrong1 : ¬CompileLaw (fun env x => match env.compile x (cs "<stdin>") (cs "eval") with | some r => pure (formatExc r.lines) | none => pure []) := compile_wrong (cs "stop") S0 (by decide +kernel)
+theorem compile_wrong1 : ¬CompileLaw (fun env x => match env.compile x (cs "<stdin>") (cs "eval") with | some r => pure (.rstr (formatExc r.lines)) | none => pure (.str [])) := compile_wrong (cs "stop") S0 (by decide +kernel)
 /-- The mode is 'exec' -/
-theorem compile_wrong2 : ¬CompileLaw (fun env x => match env.compile x (cs "<stdin>") (cs "exec") with | some r => if r.exc = true then pure (formatExc r.lines) else raise r.e | none => pure []) := compile_wrong (cs "bad") S0 (by decide +kernel)
+theorem compile_wrong2 : ¬CompileLaw (fun env x => match env.compile x (cs "<stdin>") (cs "exec") with | some r => if r.exc = true then pure (.rstr (formatExc r.lines)) else raise r.e | none => pure (.str [])) := compile_wrong (cs "bad") S0 (by decide +kernel)
 /-- Another file name -/
-theorem compile_wrong3 : ¬CompileLaw (fun env x => match env.compile x (cs "<string>") (cs "eval") with | some r => if r.exc = true then pure (formatExc r.lines) else raise r.e | none => pure []) := compile_wrong (cs "bad") S0 (by decide +kernel)
+theorem compile_wrong3 : ¬CompileLaw (fun env x => match env.compile x (cs "<string>") (cs "eval") with | some r => if r.exc = true then pure (.rstr (formatExc r.lines)) else raise r.e | none => pure (.str [])) := compile_wrong (cs "bad") S0 (by decide +kernel)
 /-- The failure goes on -/
-theorem compile_wrong4 : ¬CompileLaw (fun env x => match env.compile x (cs "<stdin>") (cs "eval") with | some r => raise r.e | none => pure []) := compile_wrong (cs "bad") S0 (by decide +kernel)
+theorem compile_wrong4 : ¬CompileLaw (fun env x => match env.compile x (cs "<stdin>") (cs "eval") with | some r => raise r.e | none => pure (.str [])) := compile_wrong (cs "bad") S0 (by decide +kernel)
+/-- A plain str for an Exception: break and condition would write it in quotes -/
+def plainStr (env : Env) (x : T) : C Str := match env.compile x (cs "<stdin>") (cs "eval") with | some r => if r.exc = true then pure (.str (formatExc r.lines)) else raise r.e | none => pure (.str [])
+theorem compile_wrong5 : ¬CompileLaw plainStr := compile_wrong (cs "bad") S0 (by decide +kernel)
+theorem used_wrong1 : ¬CompileUsed plainStr := fun L => absurd (congrArg (fun x : Except E T × P => value x) (L E0 (cs "bad") S0)) (by decide +kernel)
 theorem help_wrong {p : T → Option Bool → P → T} (d o s) (h : p d o s ≠ helpO d o s) : ¬HelpLaw p := fun L => h (by rw [help_only L])
 def doc0 : T := cs "u a\n b\n\nmore"
 /-- usage_only is True when it is left out -/
@@ -318,12 +322,17 @@ theorem commands_wrong3 : ¬CommandsLaw (fun env loop a s => match doCommands en
 theorem commands_wrong4 : ¬CommandsLaw (fun env loop a s => doCommands env (do modify (fun q => { q with cmds := s.cmds }); loop) a s) := commands_wrong one (cs "1") S1 (by decide +kernel)
 /-- A number without a breakpoint gets its commands -/
 theorem commands_wrong5 : ¬CommandsLaw (fun env loop a s => match int a with | some 9 => (do modify (fun q => { q with bnum := some 9, cmds := dset 9 [] q.cmds }); loop) s | _ => doCommands env loop a s) := commands_wrong one (cs "9") S1 (by decide +kernel)
+/-- An entry that the loop has taken out already does not matter -/
+def outBy : C Unit := do modify fun q => { q with cmds := ddel 1 q.cmds }; raise ⟨"KeyboardInterrupt", []⟩
+theorem commands_wrong6 : ¬CommandsLaw (fun env loop a s => match doCommands env loop a s with
+    | (.error e, s) => if e.cls = "KeyError" then (.ok (), complain (cs "command definition aborted, old commands restored") s) else (.error e, s)
+    | r => r) := commands_wrong outBy (cs "1") { S1 with cmds := [] } (by decide +kernel)
 
 /-! ### The statements of the entries -/
 def SayHere : Prop := MessageLaw messageO ∧ ErrorLaw error
 theorem sayHere : SayHere := ⟨message_proven, error_proven⟩
-def UsageHere : Prop := FormatLaw formatExc ∧ CompileLaw compileMsg ∧ HelpLaw helpO ∧ InvalidLaw invalidArg
-theorem usageHere : UsageHere := ⟨format_proven, compile_proven, help_proven, invalid_proven⟩
+def UsageHere : Prop := FormatLaw formatExc ∧ CompileLaw compileO ∧ CompileUsed compileO ∧ HelpLaw helpO ∧ InvalidLaw invalidArg
+theorem usageHere : UsageHere := ⟨format_proven, compile_proven, compile_used, help_proven, invalid_proven⟩
 def QueueHere : Prop := SilenceLaw silence ∧ RestoreLaw restoreLast
 theorem queueHere : QueueHere := ⟨silence_proven, restore_proven⟩
 def FileHere : Prop := LookupLaw lookup ∧ DefaultLaw defaultFile

@@ -10,63 +10,220 @@ open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T E err W numE dget dset ddel strip)
 
 /-! ### Convenience variables -/
-/-- The names behind a '$' among the tokens, each with the place of its '$' and its own end; d is the last '$'. A name has to start where the '$' ends. -/
-inductive Names : Option ((Nat × Nat) × (Nat × Nat)) → List Tok → List (Nat × Nat × T) → Prop
-  | done {d} : Names d [] []
-  | dollar {d t r l} : t.op = true → t.text = cs "$" → Names (some (t.start, t.stop)) r l → Names d (t :: r) l
-  | name {a b t r l} : ¬(t.op = true ∧ t.text = cs "$") → t.start = b → t.name = true → Names (some (a, b)) r l → Names (some (a, b)) (t :: r) ((a.2, t.stop.2, t.text) :: l)
-  | other {d t r l} : ¬(t.op = true ∧ t.text = cs "$") → (∀ a b, d = some (a, b) → ¬(t.start = b ∧ t.name = true)) → Names d r l → Names d (t :: r) l
-theorem names_ok : ∀ l d, Names d l (dollars d l)
-  | [], d => by cases d <;> exact .done
-  | t :: r, d => by
-    unfold dollars
-    by_cases h : t.op = true ∧ t.text = cs "$"
-    · rw [if_pos h]; exact .dollar h.1 h.2 (names_ok r _)
-    · rw [if_neg h]
+def Dollar (t : Tok) : Prop := t.op = true ∧ t.text = cs "$"
+/-- The token at the place j is a name that starts where the last '$' before it ends. x is the column at which this '$' starts, the column at which the name ends, and the name. -/
+def NameAt (l : List Tok) (j : Nat) (x : Nat × Nat × T) : Prop := ∃ q D m t r, l = q ++ D :: (m ++ t :: r) ∧ j = q.length + 1 + m.length ∧
+  Dollar D ∧ (∀ y ∈ m, ¬Dollar y) ∧ ¬Dollar t ∧ t.name = true ∧ t.start = D.stop ∧ x = (D.start.2, t.stop.2, t.text)
+/-- v is what NameAt says of all places, in their order. -/
+def Listed (l : List Tok) (v : List (Nat × Nat × T)) : Prop := ∃ u : List (Nat × (Nat × Nat × T)), v = u.map Prod.snd ∧ u.Pairwise (·.1 < ·.1) ∧ ∀ j x, (j, x) ∈ u ↔ NameAt l j x
+/-- d is the last '$' of q. -/
+def Pend (q : List Tok) : Option ((Nat × Nat) × (Nat × Nat)) → Prop
+  | none => ∀ y ∈ q, ¬Dollar y
+  | some (a, b) => ∃ q1 D m, q = q1 ++ D :: m ∧ Dollar D ∧ (∀ y ∈ m, ¬Dollar y) ∧ D.start = a ∧ D.stop = b
+theorem last_unique {q1 q2 m1 m2 : List Tok} {D1 D2 : Tok} (e : q1 ++ D1 :: m1 = q2 ++ D2 :: m2) (h1 : Dollar D1) (h2 : Dollar D2) (n1 : ∀ y ∈ m1, ¬Dollar y) (n2 : ∀ y ∈ m2, ¬Dollar y) : D1 = D2 := by
+  rcases List.append_eq_append_iff.1 e with ⟨a, _, e⟩ | ⟨a, _, e⟩
+  · cases a with
+    | nil => cases e; rfl
+    | cons c a => cases e; exact absurd h2 (n1 _ (by simp))
+  · cases a with
+    | nil => cases e; rfl
+    | cons c a => cases e; exact absurd h1 (n2 _ (by simp))
+theorem nameAt_iff {q r : List Tok} {t : Tok} {d x} (P : Pend q d) : NameAt (q ++ t :: r) q.length x ↔ ∃ a b, d = some (a, b) ∧ ¬Dollar t ∧ t.start = b ∧ t.name = true ∧ x = (a.2, t.stop.2, t.text) := by
+  constructor
+  · rintro ⟨q1, D, m, t', r', e, hj, hD, hm, ht, hn, hs, hx⟩
+    have e' : q ++ t :: r = (q1 ++ D :: m) ++ t' :: r' := by rw [e]; simp
+    obtain ⟨e1, e2⟩ := List.append_inj e' (by simp [hj]; omega)
+    cases e2
+    cases d with
+    | none => exact absurd hD (P D (by rw [e1]; simp))
+    | some d =>
+      obtain ⟨a, b⟩ := d
+      obtain ⟨q2, D2, m2, e3, hD2, hm2, ha, hb⟩ := P
+      have := last_unique (e1.symm.trans e3) hD hD2 hm hm2
+      subst this
+      exact ⟨a, b, rfl, ht, by rw [hs, hb], hn, by rw [hx, ha]⟩
+  · rintro ⟨a, b, hd, ht, hs, hn, hx⟩
+    subst hd
+    obtain ⟨q2, D, m, e, hD, hm, ha, hb⟩ := P
+    exact ⟨q2, D, m, t, r, by rw [e]; simp, by rw [e]; simp; omega, hD, hm, ht, hn, by rw [hs, hb], by rw [hx, ha]⟩
+theorem nameAt_lt {l j x} (h : NameAt l j x) : j < l.length := by
+  obtain ⟨q, D, m, t, r, e, hj, _⟩ := h
+  rw [e, hj]; simp; omega
+theorem listed_from : ∀ (r q : List Tok) d, Pend q d → ∃ u : List (Nat × (Nat × Nat × T)), dollars d r = u.map Prod.snd ∧ u.Pairwise (·.1 < ·.1) ∧ ∀ j x, (j, x) ∈ u ↔ q.length ≤ j ∧ NameAt (q ++ r) j x
+  | [], q, d, _ => ⟨[], by cases d <;> rfl, .nil, fun j x => ⟨fun h => by simp at h, fun ⟨h, k⟩ => by have := nameAt_lt k; simp at this; omega⟩⟩
+  | t :: r, q, d, P => by
+    have eq : (q ++ [t]) ++ r = q ++ t :: r := by simp
+    have here := fun x => nameAt_iff (r := r) (t := t) (x := x) P
+    -- what is said of the later places, when this one is no name
+    have on : ∀ d', Pend (q ++ [t]) d' → dollars d (t :: r) = dollars d' r → (∀ x, ¬NameAt (q ++ t :: r) q.length x) → ∃ u : List (Nat × (Nat × Nat × T)), dollars d (t :: r) = u.map Prod.snd ∧ u.Pairwise (·.1 < ·.1) ∧ ∀ j x, (j, x) ∈ u ↔ q.length ≤ j ∧ NameAt (q ++ t :: r) j x := by
+      intro d' P' e no
+      obtain ⟨u, h1, h2, h3⟩ := listed_from r (q ++ [t]) d' P'
+      refine ⟨u, e.trans h1, h2, fun j x => ?_⟩
+      rw [h3, eq, List.length_append, List.length_singleton]
+      refine ⟨fun ⟨a, b⟩ => ⟨by omega, b⟩, fun ⟨a, b⟩ => ⟨?_, b⟩⟩
+      rcases Nat.lt_or_ge q.length j with c | c
+      · exact c
+      · have : j = q.length := by omega
+        subst this; exact absurd b (no x)
+    by_cases h : Dollar t
+    · refine on (some (t.start, t.stop)) ⟨q, t, [], rfl, h, by simp, rfl, rfl⟩ ?_ fun x k => ?_
+      · conv => lhs; unfold dollars
+        rw [if_pos (show t.op = true ∧ t.text = cs "$" from h)]
+      · obtain ⟨_, _, _, k, _⟩ := (here x).1 k; exact k h
+    · have keep : Pend (q ++ [t]) d := by
+        cases d with
+        | none => intro y hy; rcases List.mem_append.1 hy with hy | hy; exact P y hy; rw [List.mem_singleton.1 hy]; exact h
+        | some d =>
+          obtain ⟨q2, D, m, e, hD, hm, ha, hb⟩ := P
+          exact ⟨q2, D, m ++ [t], by rw [e]; simp, hD, fun y hy => by rcases List.mem_append.1 hy with hy | hy; exact hm y hy; rw [List.mem_singleton.1 hy]; exact h, ha, hb⟩
       cases d with
-      | none => exact .other h (fun _ _ h => by cases h) (names_ok r _)
-      | some x =>
-        obtain ⟨a, b⟩ := x
+      | none =>
+        refine on none keep ?_ fun x k => ?_
+        · conv => lhs; unfold dollars
+          rw [if_neg (show ¬(t.op = true ∧ t.text = cs "$") from h)]
+        · obtain ⟨_, _, k, _⟩ := (here x).1 k; cases k
+      | some d =>
+        obtain ⟨a, b⟩ := d
         by_cases k : t.start = b ∧ t.name = true
-        · simp only [if_pos k]; exact .name h k.1 k.2 (names_ok r _)
-        · simp only [if_neg k]; exact .other h (fun _ _ e => by cases e; exact k) (names_ok r _)
-theorem names_unique {d l a} (h : Names d l a) : ∀ {b}, Names d l b → a = b := by
+        · obtain ⟨u, h1, h2, h3⟩ := listed_from r (q ++ [t]) (some (a, b)) keep
+          rw [List.length_append, List.length_singleton] at h3
+          refine ⟨(q.length, (a.2, t.stop.2, t.text)) :: u, ?_, List.pairwise_cons.2 ⟨fun y hy => ((h3 y.1 y.2).1 hy).1, h2⟩, fun j x => ?_⟩
+          · unfold dollars; rw [if_neg (show ¬(t.op = true ∧ t.text = cs "$") from h)]; simp only [if_pos k]; rw [h1]; rfl
+          · rw [List.mem_cons, h3, eq]
+            constructor
+            · rintro (e | ⟨c, c'⟩)
+              · cases e; exact ⟨Nat.le_refl _, (here _).2 ⟨a, b, rfl, h, k.1, k.2, rfl⟩⟩
+              · exact ⟨by omega, c'⟩
+            · rintro ⟨c, c'⟩
+              rcases Nat.lt_or_ge q.length j with o | o
+              · exact .inr ⟨o, c'⟩
+              · have : j = q.length := by omega
+                subst this
+                obtain ⟨a', b', e, _, _, _, hx⟩ := (here x).1 c'
+                cases e; exact .inl (by rw [hx])
+        · refine on (some (a, b)) keep ?_ fun x k' => ?_
+          · conv => lhs; unfold dollars
+            rw [if_neg (show ¬(t.op = true ∧ t.text = cs "$") from h)]; simp only [if_neg k]
+          · obtain ⟨_, _, e, _, k1, k2, _⟩ := (here x).1 k'; cases e; exact k ⟨k1, k2⟩
+theorem listed_ok (l : List Tok) : Listed l (dollars none l) := by
+  obtain ⟨u, h1, h2, h3⟩ := listed_from l [] none (fun _ h => by simp at h)
+  exact ⟨u, h1, h2, fun j x => by rw [h3]; simp⟩
+theorem sorted_ext {α : Type} : ∀ {a b : List (Nat × α)}, a.Pairwise (·.1 < ·.1) → b.Pairwise (·.1 < ·.1) → (∀ y, y ∈ a ↔ y ∈ b) → a = b
+  | [], [], _, _, _ => rfl
+  | [], y :: b, _, _, h => by have := (h y).2 (by simp); simp at this
+  | x :: a, [], _, _, h => by have := (h x).1 (by simp); simp at this
+  | x :: a, y :: b, h1, h2, h => by
+    obtain ⟨k1, i1⟩ := List.pairwise_cons.1 h1; obtain ⟨k2, i2⟩ := List.pairwise_cons.1 h2
+    have e : x = y := by
+      rcases List.mem_cons.1 ((h x).1 (by simp)) with e | m
+      · exact e
+      · rcases List.mem_cons.1 ((h y).2 (by simp)) with e | m'
+        · exact e.symm
+        · have := k1 y m'; have := k2 x m; omega
+    subst e
+    have key : ∀ z, z ∈ a ↔ z ∈ b := fun z => by
+      constructor <;> intro m
+      · rcases List.mem_cons.1 ((h z).1 (List.mem_cons_of_mem _ m)) with e | m'
+        · subst e; exact absurd (k1 z m) (Nat.lt_irrefl _)
+        · exact m'
+      · rcases List.mem_cons.1 ((h z).2 (List.mem_cons_of_mem _ m)) with e | m'
+        · subst e; exact absurd (k2 z m) (Nat.lt_irrefl _)
+        · exact m'
+    rw [sorted_ext i1 i2 key]
+theorem listed_eq {l v} (h : Listed l v) : dollars none l = v := by
+  obtain ⟨u, h1, h2, h3⟩ := listed_ok l; obtain ⟨u', k1, k2, k3⟩ := h
+  rw [h1, k1, sorted_ext h2 k2 fun y => (h3 y.1 y.2).trans (k3 y.1 y.2).symm]
+def entryFor (name : T) : T := cs "__pdb_convenience_variables[\"" ++ name ++ cs "\"]"
+/-- `line[a:b]`: what is before the column b without what is before a, nothing when b is before a; columns behind the end are the end. -/
+inductive Part (line : T) (a b : Nat) : T → Prop
+  | text {u g v} : line = u ++ g ++ v → a ≤ b → u.length = min a line.length → (u ++ g).length = min b line.length → Part line a b g
+  | none : b < a → Part line a b []
+theorem part_iff {line : T} {a b : Nat} {g} : Part line a b g ↔ (line.take b).drop a = g := by
+  constructor
+  · intro h
+    cases h with
+    | none h => exact List.drop_of_length_le (by rw [List.length_take]; omega)
+    | @text u _ v e h h1 h2 =>
+      have e1 : line.take b = u ++ g := by
+        by_cases k : b ≤ line.length
+        · rw [show b = (u ++ g).length by omega]; conv => lhs; rw [e]
+          exact List.take_left ..
+        · rw [List.take_of_length_le (by omega)]
+          have hv : v = [] := List.eq_nil_of_length_eq_zero (by have := congrArg List.length e; simp at this h2; omega)
+          rw [e, hv, List.append_nil]
+      rw [e1]
+      by_cases k : a ≤ line.length
+      · rw [show a = u.length by omega, List.drop_left]
+      · have : (u ++ g).length ≤ a := by omega
+        rw [List.drop_of_length_le this]
+        simp only [List.length_append] at h2
+        exact (List.eq_nil_of_length_eq_zero (by omega)).symm
+  · intro h
+    by_cases k : a ≤ b
+    · refine .text (u := line.take a) (v := line.drop b) ?_ k (List.length_take ..) ?_ <;>
+        have e : line.take a ++ g = line.take b := by
+          have := List.take_append_drop a (line.take b)
+          rwa [List.take_take, Nat.min_eq_left k, h] at this
+      · rw [e, List.take_append_drop]
+      · rw [e, List.length_take]
+    · rw [List.drop_of_length_le (by rw [List.length_take]; omega)] at h
+      subst h; exact .none (by omega)
+/-- The result from the column n on, for the names that are left: up to the next '$' the line as it is, then the entry of the name; behind the last name the rest of the line. -/
+inductive Filled (line : T) : Nat → List (Nat × Nat × T) → T → Prop
+  | rest {n u g} : line = u ++ g → u.length = min n line.length → Filled line n [] g
+  | name {n a b x l g out} : Part line n a g → Filled line b l out → Filled line n ((a, b, x) :: l) (g ++ entryFor x ++ out)
+theorem filled_ok (line : T) : ∀ l n, Filled line n l (pieces line n l)
+  | [], n => .rest (List.take_append_drop n line).symm (List.length_take ..)
+  | (a, b, x) :: l, n => by
+    have := Filled.name (x := x) (part_iff.2 rfl : Part line n a _) (filled_ok line l b)
+    simpa only [pieces, entryFor, List.append_assoc] using this
+theorem filled_eq {line n l out} (h : Filled line n l out) : pieces line n l = out := by
   induction h with
-  | done => intro b h; cases h; rfl
-  | dollar h1 h2 _ ih => intro b h; cases h with
-    | dollar _ _ k => exact ih k
-    | name k => exact absurd ⟨h1, h2⟩ k
-    | other k => exact absurd ⟨h1, h2⟩ k
-  | name h1 h2 h3 _ ih => intro b h; cases h with
-    | dollar k k' => exact absurd ⟨k, k'⟩ h1
-    | name _ _ _ k => rw [ih k]
-    | other _ k => exact absurd ⟨h2, h3⟩ (k _ _ rfl)
-  | other h1 h2 _ ih => intro b h; cases h with
-    | dollar k k' => exact absurd ⟨k, k'⟩ h1
-    | name _ k k' => exact absurd ⟨k, k'⟩ (h2 _ _ rfl)
-    | other _ _ k => exact ih k
+  | @rest n u g e h =>
+    show line.drop n = g
+    by_cases k : n ≤ line.length
+    · rw [show n = u.length by omega]; conv => lhs; rw [e]
+      exact List.drop_left ..
+    · rw [List.drop_of_length_le (by omega)]
+      have := congrArg List.length e; simp at this
+      exact (List.eq_nil_of_length_eq_zero (by omega)).symm
+  | @name n a b x l g out h _ ih => unfold pieces; rw [part_iff.1 h, ih]; simp only [entryFor, List.append_assoc]
 /-- `_replace_convenience_variables`: from each '$' to the end of its name stands the entry of the dict instead; the rest of the line stays as it is. -/
 def VarsLaw (p : Env → T → C T) : Prop := ∀ env line s,
   (36 ∉ line → p env line s = (.ok line, s)) ∧
   (36 ∈ line → (∀ l e, env.tokens line = (l, some e) → (e.cls = "TokenError" → p env line s = (.ok line, s)) ∧ (e.cls ≠ "TokenError" → p env line s = (.error e, s))) ∧
-    ∀ l v, env.tokens line = (l, none) → Names none l v → p env line s = (.ok (pieces line 0 v), s))
+    ∀ l v out, env.tokens line = (l, none) → Listed l v → Filled line 0 v out → p env line s = (.ok out, s))
 theorem vars_proven : VarsLaw convVars := fun env line s => by
-  refine ⟨fun h => ?_, fun h => ⟨fun l e h1 => ⟨fun h2 => ?_, fun h2 => ?_⟩, fun l v h1 h2 => ?_⟩⟩ <;> unfold convVars
+  refine ⟨fun h => ?_, fun h => ⟨fun l e h1 => ⟨fun h2 => ?_, fun h2 => ?_⟩, fun l v out h1 h2 h3 => ?_⟩⟩ <;> unfold convVars
   · rw [if_pos h]
   · rw [if_neg (by simpa using h), h1]; simp only [if_pos h2]
   · rw [if_neg (by simpa using h), h1]; simp only [if_neg h2]
-  · rw [if_neg (by simpa using h), h1, names_unique h2 (names_ok _ _)]; simp only
+  · rw [if_neg (by simpa using h), h1, ← filled_eq h3, ← listed_eq h2]; simp only
     cases dollars none l <;> rfl
 theorem vars_only {p : Env → T → C T} (L : VarsLaw p) : p = convVars := by
   funext env line s
   have l := L env line s; have m := vars_proven env line s
   by_cases h : 36 ∈ line
   · rcases h1 : env.tokens line with ⟨a, _ | e⟩
-    · rw [(l.2 h).2 a _ h1 (names_ok _ _), (m.2 h).2 a _ h1 (names_ok _ _)]
+    · rw [(l.2 h).2 a _ _ h1 (listed_ok _) (filled_ok ..), (m.2 h).2 a _ _ h1 (listed_ok _) (filled_ok ..)]
     · by_cases h2 : e.cls = "TokenError"
       · rw [((l.2 h).1 a e h1).1 h2, ((m.2 h).1 a e h1).1 h2]
       · rw [((l.2 h).1 a e h1).2 h2, ((m.2 h).1 a e h1).2 h2]
   · rw [l.1 h, m.1 h]
+/-- The line is g0 m1 g1 m2 ..., where m1, m2 ... are the pieces from a '$' to the end of its name, at the columns that the tokens say: the result is g0, the entry of the first name, g1, and so on. -/
+inductive Woven : Nat → List (Nat × Nat × T) → T → T → Prop
+  | rest {n g} : Woven n [] g g
+  | name {n g m r x l out} : Woven (n + g.length + m.length) l r out → Woven n ((n + g.length, n + g.length + m.length, x) :: l) (g ++ m ++ r) (g ++ entryFor x ++ out)
+def VarsWoven (p : Env → T → C T) : Prop := ∀ env line s l v out, 36 ∈ line → env.tokens line = (l, none) → Listed l v → Woven 0 v line out → p env line s = (.ok out, s)
+theorem woven_filled {n l r out} (h : Woven n l r out) : ∀ {u : T}, u.length = n → Filled (u ++ r) n l out := by
+  induction h with
+  | rest => intro u e; exact .rest rfl (by simp; omega)
+  | @name n g m r x l out _ ih =>
+    intro u e
+    refine .name (.text (u := u) (v := m ++ r) (by simp) (by omega) (by simp; omega) (by simp; omega)) ?_
+    have := ih (u := u ++ g ++ m) (by simp; omega)
+    simpa only [List.append_assoc] using this
+theorem vars_woven : VarsWoven convVars := fun env line s l v out h h1 h2 h3 => ((vars_proven env line s).2 h).2 l v out h1 h2 (by simpa using woven_filled h3 (u := []) rfl)
 
 /-! ### precmd -/
 /-- The parameters in a body, one number after the other; args begins with the name of the alias. What one number puts in is looked through for the next ones. -/

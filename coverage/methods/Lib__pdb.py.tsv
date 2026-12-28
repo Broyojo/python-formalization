@@ -60,7 +60,7 @@ Lib/pdb.py	980	1062	Pdb._exec_in_closure	_exec_in_closure(self, source, globals,
 Lib/pdb.py	1064	1076	Pdb._exec_await	_exec_await(self, source, globals, locals)	todo		
 Lib/pdb.py	1078	1123	Pdb._read_code	_read_code(self, line)	todo		
 Lib/pdb.py	1125	1151	Pdb.default	default(self, line)	todo		
-Lib/pdb.py	1153	1184	Pdb._replace_convenience_variables	_replace_convenience_variables(self, line)	todo		withdrawn: VarsLaw gives the result as `pieces line 0 v`, the function of the mirror itself, which has no law, and Names repeats dollars clause by clause: a mirror whose pieces drops the text behind the last name satisfies the same statement; say the result by the line: line = g0 $n1 g1 ... with the places of the tokens, result = the same g with the entries between; entries were pdb-precmd
+Lib/pdb.py	1153	1184	Pdb._replace_convenience_variables	_replace_convenience_variables(self, line)	todo	pdb-precmd	awaiting re-review: a frame without a line, the KeyError of the entry that is gone, str or _rstr, and the line put together from its own pieces
 Lib/pdb.py	1186	1222	Pdb.precmd	precmd(self, line)	modelled	pdb-precmd,pdb-precmd-told	
 Lib/pdb.py	1224	1238	Pdb.onecmd	onecmd(self, line)	modelled	pdb-onecmd	
 Lib/pdb.py	1240	1266	Pdb.handle_command_def	handle_command_def(self, line)	modelled	pdb-commands,pdb-commands-text	
@@ -80,7 +80,7 @@ Lib/pdb.py	1421	1434	Pdb._enable_rlcompleter	_enable_rlcompleter(self, ns)	todo
 Lib/pdb.py	1438	1441	Pdb._pdbcmd_print_frame_status	_pdbcmd_print_frame_status(self, arg)	modelled	pdb-display	
 Lib/pdb.py	1443	1445	Pdb._pdbcmd_silence_frame_status	_pdbcmd_silence_frame_status(self, arg)	modelled	pdb-queue	
 Lib/pdb.py	1447	1448	Pdb._pdbcmd_restore_lastcmd	_pdbcmd_restore_lastcmd(self, arg)	modelled	pdb-queue	
-Lib/pdb.py	1454	1534	Pdb.do_commands	do_commands(self, arg)	todo		withdrawn: Reads is for any loop, and the model's ddel never raises, but `del self.commands[bnum]` does. For a loop that has taken the entry out and then raises KeyboardInterrupt, 3.15.2 raises KeyError (run: KeyError 1, flag False, prompt back, no 'aborted' line); the proposition says that the message is written and None returned. `self.commands.pop(bnum, None)` passes. No limit says so. Say: without the entry in s'.cmds a KeyError with flag and prompt put back; or give as limit that the loop only calls handle_command_def. All else (last breakpoint, usage, ValueError, prompt, old commands, other exceptions) is fixed.; entries were pdb-commands
+Lib/pdb.py	1454	1534	Pdb.do_commands	do_commands(self, arg)	todo	pdb-commands	awaiting re-review: a frame without a line, the KeyError of the entry that is gone, str or _rstr, and the line put together from its own pieces
 Lib/pdb.py	1538	1635	Pdb.do_break	do_break(self, arg, temporary=False)	modelled	pdb-break	
 Lib/pdb.py	1638	1643	Pdb.defaultFile	defaultFile(self)	modelled	pdb-lookupmodule	
 Lib/pdb.py	1650	1656	Pdb.do_tbreak	do_tbreak(self, arg)	modelled	pdb-break	
@@ -97,7 +97,7 @@ Lib/pdb.py	1924	1930	Pdb._select_frame	_select_frame(self, number)	modelled	pdb-
 Lib/pdb.py	1932	1977	Pdb.do_exceptions	do_exceptions(self, arg)	modelled	pdb-chain	
 Lib/pdb.py	1979	1997	Pdb.do_up	do_up(self, arg)	modelled	pdb-move	
 Lib/pdb.py	2000	2018	Pdb.do_down	do_down(self, arg)	modelled	pdb-move	
-Lib/pdb.py	2021	2043	Pdb.do_until	do_until(self, arg)	todo		withdrawn: f_lineno of a frame is an int in the model, None in CPython after an exception that except* hands on, and neither the entry nor its notes say so (only the bdb entries do); post_mortem of such a frame: 'until' and 'until 3' are a TypeError that leaves the debugger, UntilLaw says set_until or the message; wrong function that passes: one that reads None as a number; make the line an Option and state the TypeError, or write the limit; entries were pdb-go
+Lib/pdb.py	2021	2043	Pdb.do_until	do_until(self, arg)	todo	pdb-go	awaiting re-review: a frame without a line, the KeyError of the entry that is gone, str or _rstr, and the line put together from its own pieces
 Lib/pdb.py	2046	2057	Pdb.do_step	do_step(self, arg)	modelled	pdb-go	
 Lib/pdb.py	2060	2070	Pdb.do_next	do_next(self, arg)	modelled	pdb-go	
 Lib/pdb.py	2073	2096	Pdb.do_run	do_run(self, arg)	modelled	pdb-run-quit	
@@ -117,10 +117,10 @@ Lib/pdb.py	2287	2295	Pdb._msg_val_func	_msg_val_func(self, arg, func)	modelled	p
 Lib/pdb.py	2297	2301	Pdb._safe_repr	_safe_repr(self, obj, expr)	modelled	pdb-values	
 Lib/pdb.py	2303	2311	Pdb.do_p	do_p(self, arg)	modelled	pdb-print	
 Lib/pdb.py	2313	2321	Pdb.do_pp	do_pp(self, arg)	modelled	pdb-print	
-Lib/pdb.py	2327	2376	Pdb.do_list	do_list(self, arg)	todo		withdrawn: f_lineno of a frame is an int in the model, None in CPython after an exception that except* hands on, and neither the entry nor its notes say so (only the bdb entries do); 'list' and 'list .' are then a TypeError that leaves the debugger (seen in a real session), ListLaw says eleven lines round an int; state the TypeError for a frame without a line, or write the limit; entries were pdb-list,pdb-list-numbers
-Lib/pdb.py	2379	2395	Pdb.do_longlist	do_longlist(self, arg)	todo		withdrawn: f_lineno of a frame is an int in the model, None in CPython after an exception that except* hands on, and neither the entry nor its notes say so (only the bdb entries do); the law prints through linesO with that int, so it says '->' at some line where the real session shows only '>>'; repaired with _print_lines; entries were pdb-list
+Lib/pdb.py	2327	2376	Pdb.do_list	do_list(self, arg)	todo	pdb-list	awaiting re-review: a frame without a line, the KeyError of the entry that is gone, str or _rstr, and the line put together from its own pieces
+Lib/pdb.py	2379	2395	Pdb.do_longlist	do_longlist(self, arg)	todo	pdb-list	awaiting re-review: a frame without a line, the KeyError of the entry that is gone, str or _rstr, and the line put together from its own pieces
 Lib/pdb.py	2398	2415	Pdb.do_source	do_source(self, arg)	modelled	pdb-list,pdb-source-told	
-Lib/pdb.py	2419	2444	Pdb._print_lines	_print_lines(self, lines, start, breaks=(), frame=None)	todo		withdrawn: f_lineno of a frame is an int in the model, None in CPython after an exception that except* hands on, and neither the entry nor its notes say so (only the bdb entries do); no line gets '->' then and the one of tb_lineno gets '>>'; PrintedLaw puts '->' at an int always; wrong function that passes: one that marks a line for a frame that has none; let current be None in Mark, or write the limit; entries were pdb-list
+Lib/pdb.py	2419	2444	Pdb._print_lines	_print_lines(self, lines, start, breaks=(), frame=None)	todo	pdb-list	awaiting re-review: a frame without a line, the KeyError of the entry that is gone, str or _rstr, and the line put together from its own pieces
 Lib/pdb.py	2446	2481	Pdb.do_whatis	do_whatis(self, arg)	modelled	pdb-print	
 Lib/pdb.py	2485	2506	Pdb.do_display	do_display(self, arg)	modelled	pdb-display	
 Lib/pdb.py	2510	2523	Pdb.do_undisplay	do_undisplay(self, arg)	modelled	pdb-display	
@@ -137,7 +137,7 @@ Lib/pdb.py	2713	2714	Pdb.help_pdb	help_pdb(self)	todo
 Lib/pdb.py	2718	2746	Pdb.lookupmodule	lookupmodule(self, filename)	modelled	pdb-lookupmodule,pdb-relative-link	
 Lib/pdb.py	2748	2770	Pdb._run	_run(self, target: _ExecutableTarget)	todo		
 Lib/pdb.py	2772	2773	Pdb._format_exc	_format_exc(self, exc: BaseException)	modelled	pdb-usage	
-Lib/pdb.py	2775	2781	Pdb._compile_error_message	_compile_error_message(self, expr)	todo		withdrawn: The answer for an Exception is an _rstr, whose repr is its text; the proposition has only a text. `return self._format_exc(exc)`, a plain str, passes CompileLaw, and break and condition would then write the error in quotes, because they use %r (run on 3.15.2: the type is pdb._rstr, and '' is a str). Neither English nor limits name it, and the difftest op compares the text only. Say which of the two is given (Val.failed is there for _getval_except); the texts of do_break and do_condition fix it only in entries that this row does not name. File name, mode, Exception or not are fixed.; entries were pdb-usage
+Lib/pdb.py	2775	2781	Pdb._compile_error_message	_compile_error_message(self, expr)	todo	pdb-usage	awaiting re-review: a frame without a line, the KeyError of the entry that is gone, str or _rstr, and the line put together from its own pieces
 Lib/pdb.py	2783	2791	Pdb._getsourcelines	_getsourcelines(self, obj)	modelled	pdb-list	
 Lib/pdb.py	2793	2813	Pdb._help_message_from_doc	_help_message_from_doc(self, doc, usage_only=False)	modelled	pdb-usage	
 Lib/pdb.py	2815	2828	Pdb._print_invalid_arg	_print_invalid_arg(self, arg)	modelled	pdb-usage	

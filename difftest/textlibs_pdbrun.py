@@ -16,6 +16,10 @@ import types
 from textlibs_pdbcmds import D, FILES, METHODS, big, codes, doc, line
 
 
+# The bdb model has an int for each line; this one stands for None, and is only compared where bdb keeps it.
+NOLINE = -777
+
+
 class Frame:
     def __init__(self, i, back, lineno, code, ops, lns, trace, globals_, rv, jumps):
         self.i, self.f_back, self.l, self.f_code, self.f_trace_opcodes, self.f_trace_lines, self.t = i, back, lineno, code, ops, lns, trace
@@ -27,6 +31,8 @@ class Frame:
 
     @f_lineno.setter
     def f_lineno(self, n):
+        if self.l is None:  # frame_lineno_set: only a 'line' event lets it, and a line event has a line
+            raise ValueError("can only jump from a 'line' trace event")
         r = self.jumps[n] if n in self.jumps else n
         if isinstance(r, BaseException):
             raise r
@@ -102,10 +108,11 @@ def steps(rng, seen):
         code = types.SimpleNamespace(co_filename=c[0], co_name=c[1], co_firstlineno=1, co_flags=rng.choice([0x20, 0x80, 0x200]) if c[3] else 3, co_lines=lambda: [])
         back = None if i == 0 or rng.random() < .1 else i - 1
         l, tr, ops, lns = rng.choice([1, 2, 3, 6, 9]), rng.random() < .5, rng.random() < .3, rng.random() < .7
+        l = None if rng.random() < .15 else l
         rv = rng.choice([None, None, None, "None", "'r'", "é", "x" * 25, KeyboardInterrupt(), KeyboardInterrupt()])
         g = rng.randrange(3)
         frames.append(Frame(i, None if back is None else frames[back], l, code, ops, lns, tr, globals_[g], None if rv is None else Value(rv), jumps))
-        raw.append(([back, l, *c, globals_[g]["__name__"], tr, ops, lns], g, exc(rv) if isinstance(rv, BaseException) else rv))
+        raw.append(([back, NOLINE if l is None else l, *c, globals_[g]["__name__"], tr, ops, lns], g, exc(rv) if isinstance(rv, BaseException) else rv))
     pick = lambda: rng.choice([None] + list(range(n)))
     bot, enter, caller, opcodes, current, breaks = pick(), pick(), pick(), rng.random() < .3, rng.choice([None, 0, 1, 1, 2]), rng.random() < .5
     saved = [[i, rng.random() < .5, rng.random() < .5] for i in range(n) if rng.random() < .3]
@@ -123,6 +130,7 @@ def steps(rng, seen):
     out = io.StringIO()
     p = pdb.Pdb(stdin=io.StringIO(), stdout=out, readrc=False, nosigint=nosigint, mode=mode, backend="settrace")
     ix = lambda f: None if f is None else f.i
+    ln = lambda f: NOLINE if f is not None and f.l is None else None
     fr = lambda i: None if i is None else frames[i]
     p.botframe, p.enterframe, p.trace_opcodes, p.currentbp, p.breaks = fr(bot), fr(enter), opcodes, current, {"f": [1]} if breaks else {}
     p.frame_trace_lines_opcodes = {frames[i]: (a, b) for i, a, b in saved}
@@ -199,8 +207,8 @@ def steps(rng, seen):
         return f("do_" + k, a[0])
 
     def look():
-        return [[ix(p.stopframe), ix(p.returnframe), big(p.stoplineno), p.quitting, ix(p.cmdframe), big(p.cmdlineno), p.trace_opcodes, p.currentbp, state["on"]],
-                [[big(f.l), f.t, f.f_trace_opcodes, f.f_trace_lines] for f in frames], [f.i for f in p.frame_trace_lines_opcodes],
+        return [[ix(p.stopframe), ix(p.returnframe), big(p.stoplineno), p.quitting, ix(p.cmdframe), big(p.cmdlineno) if ln(p.cmdframe) is None else NOLINE if p.cmdlineno is None else ["a line"], p.trace_opcodes, p.currentbp, state["on"]],
+                [[big(NOLINE if f.l is None else f.l), f.t, f.f_trace_opcodes, f.f_trace_lines] for f in frames], [f.i for f in p.frame_trace_lines_opcodes],
                 [[[f.i, big(l)] for f, l in p.stack], p.curindex, ix(p.curframe), p.lineno, p._user_requested_quit, list(p.cmdqueue), p.lastcmd],
                 [[k, list(v)] for k, v in p.commands.items()], [[i, [[k, v.i] for k, v in globals_[i]["__pdb_convenience_variables"].items()]] for i in ORDER],
                 list(sys.argv), state["handler"], pdb.Pdb._previous_sigint_handler, len(state["replies"])]
@@ -252,4 +260,4 @@ def steps(rng, seen):
     return codes({"mod": "textlibs", "fn": "pdb.steps", "ops": ops_, "frames": [r[0] for r in raw], "globals": [r[1] for r in raw], "rvs": [r[2] for r in raw], "files": list(files.items()),
                   "jumps": [[big(k), exc(v) if isinstance(v, BaseException) else big(v)] for k, v in every.items()], "docs": list(docs.items()), "methods": list(METHODS.items()), "caller": caller, "sigErr": None if sig is None else exc(sig)[1], "ps1": ps1, "prefix": prefix,
                   "cwd": D, "bdb": [bot, enter, opcodes, current, breaks, saved],
-                  "pdb": [[[i, big(l)] for i, l in stack], index, cur, 5, mode, nosigint, colorize, queue, lastcmd, cmds, argv, [exc(r) if isinstance(r, BaseException) else r for r in replies], prompt, defining, bnum], "_py": res})
+                  "pdb": [[[i, big(l)] for i, l in stack], index, cur, 5, mode, nosigint, colorize, queue, lastcmd, cmds, argv, [exc(r) if isinstance(r, BaseException) else r for r in replies], prompt, defining, bnum], "noLines": [f.i for f in frames if f.l is None], "_py": res})

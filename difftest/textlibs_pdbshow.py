@@ -171,9 +171,9 @@ def show(rng, seen):
         if rng.random() < .5:
             l["__return__"] = V(rng.randrange(5))
         code = types.SimpleNamespace(co_argcount=q[0], co_kwonlyargcount=q[1], co_flags=3 | 4 * q[2] | 8 * q[3], co_varnames=tuple(names), co_filename=rng.choice(FILES))
-        line = rng.choice([1, 2, 3, 4, 7, 9, 12, 100])
+        line = rng.choice([1, 2, 3, 4, 7, 9, 12, 100, None])
         frames.append(Frame(i=i, f_code=code, f_locals=l, f_globals={"i": i}, f_lineno=line, f_back=None))
-        raw.append([line, code.co_filename, [*q, names], [[k, v.i] for k, v in l.items()]])
+        raw.append([-777 if line is None else line, code.co_filename, [*q, names], [[k, v.i] for k, v in l.items()]])
     out = io.StringIO()
     p = pdb.Pdb(stdin=io.StringIO(), stdout=out, readrc=False, nosigint=True, backend="settrace")
     fr = lambda i: None if i is None else frames[i]
@@ -302,4 +302,4 @@ def show(rng, seen):
         del pdb.eval, pdb.repr
     wire = lambda o: [o[0], None if o[1] is None else raised(o[1])] if o[0] == "excepthook" else [o[0], o[1], big(o[2]), *o[3:]] if o[0] == "lines" else o
     return codes({"mod": "textlibs", "fn": "pdb.show", "ops": [wire(o) for o in ops], "log": w.log, "frames": raw, "docs": list(docs.items()), "conds": list(conds.items()), "cwd": os.getcwd(),
-                  "pdb": [cur, lineno, colorize, prompt, [[k, v] for k, v in breaks.items()], tbs, mtimes], "_py": res})
+                  "pdb": [cur, lineno, colorize, prompt, [[k, v] for k, v in breaks.items()], tbs, mtimes], "noLines": [f.i for f in frames if f.f_lineno is None], "_py": res})

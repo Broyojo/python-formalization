@@ -51,20 +51,20 @@ theorem validate_only {p : Env → C Unit} (L : ValidateLaw p) : p = validate :=
         · rw [((l.2 f h).2 a h1).2 o h2 h3, ((m.2 f h).2 a h1).2 o h2 h3]
 
 /-! ### _print_lines -/
-/-- What stands before the tab: the number, at the right of three places, and a blank when there are not four; B for a breakpoint, else a blank; '->' for the current line, '>>' for the line of the exception, if it is another -/
-def Mark (breaks : List Int) (current : Int) (exc : Option Int) (n : Int) (d m : T) : Prop := ∃ a b c, m = a ++ b ++ c ∧
+/-- What stands before the tab: the number, at the right of three places, and a blank when there are not four; B for a breakpoint, else a blank; '->' for the current line, '>>' for the line of the exception, if it is another. No line is None. -/
+def Mark (breaks : List Int) (current exc : Option Int) (n : Int) (d m : T) : Prop := ∃ a b c, m = a ++ b ++ c ∧
   (d.length ≤ 3 → a = List.replicate (3 - d.length) 32 ++ d ++ cs " ") ∧ (4 ≤ d.length → a = d) ∧
-  (n ∈ breaks → b = cs "B") ∧ (n ∉ breaks → b = cs " ") ∧ (n = current → c = cs "->") ∧ (n ≠ current → some n = exc → c = cs ">>") ∧ (n ≠ current → some n ≠ exc → c = [])
-def LineLaw (p : Env → List Int → Int → Option Int → Int × T → C Unit) : Prop := ∀ env breaks current exc n line s,
+  (n ∈ breaks → b = cs "B") ∧ (n ∉ breaks → b = cs " ") ∧ (some n = current → c = cs "->") ∧ (some n ≠ current → some n = exc → c = cs ">>") ∧ (some n ≠ current → some n ≠ exc → c = [])
+def LineLaw (p : Env → List Int → Option Int → Option Int → Int × T → C Unit) : Prop := ∀ env breaks current exc n line s,
   (∀ e, numE n = .error e → p env breaks current exc (n, line) s = (.error e, s)) ∧
   ∀ d m, numE n = .ok d → Mark breaks current exc n d m →
     (s.colorize = false → p env breaks current exc (n, line) s = (.ok (), say (m ++ [9] ++ rstrip line) s)) ∧ (s.colorize = true → p env breaks current exc (n, line) s = (.ok (), say (m ++ [9] ++ env.color (rstrip line)) s))
-def markOf (breaks : List Int) (current : Int) (exc : Option Int) (n : Int) (d : T) : T := margin d ++ (if n ∈ breaks then cs "B" else cs " ") ++ if n = current then cs "->" else if some n = exc then cs ">>" else []
+def markOf (breaks : List Int) (current exc : Option Int) (n : Int) (d : T) : T := margin d ++ (if n ∈ breaks then cs "B" else cs " ") ++ if some n = current then cs "->" else if some n = exc then cs ">>" else []
 theorem margin_eq (d : T) : (d.length ≤ 3 → margin d = List.replicate (3 - d.length) 32 ++ d ++ cs " ") ∧ (4 ≤ d.length → margin d = d) := by
   constructor <;> intro h <;> unfold margin <;> simp only [List.length_append, List.length_replicate]
   · rw [if_pos (by omega)]; rfl
   · rw [if_neg (by omega), show 3 - d.length = 0 by omega]; rfl
-theorem mark_iff {breaks : List Int} {current : Int} {exc : Option Int} {n : Int} {d m : T} : Mark breaks current exc n d m ↔ m = markOf breaks current exc n d := by
+theorem mark_iff {breaks : List Int} {current exc : Option Int} {n : Int} {d m : T} : Mark breaks current exc n d m ↔ m = markOf breaks current exc n d := by
   constructor
   · rintro ⟨a, b, c, h, h1, h2, h3, h4, h5, h6, h7⟩
     rw [h, markOf]
@@ -76,14 +76,14 @@ theorem mark_iff {breaks : List Int} {current : Int} {exc : Option Int} {n : Int
       · by_cases k : n ∈ breaks
         · rw [h3 k, if_pos k]
         · rw [h4 k, if_neg k]
-    · by_cases k : n = current
+    · by_cases k : some n = current
       · rw [h5 k, if_pos k]
       · by_cases k' : some n = exc
         · rw [h6 k k', if_neg k, if_pos k']
         · rw [h7 k k', if_neg k, if_neg k']
   · intro h
     exact ⟨_, _, _, h, (margin_eq d).1, (margin_eq d).2, fun k => if_pos k, fun k => if_neg k, fun k => if_pos k, fun k k' => by rw [if_neg k, if_pos k'], fun k k' => by rw [if_neg k, if_neg k']⟩
-theorem line_eq (env : Env) (breaks : List Int) (current : Int) (exc : Option Int) (n : Int) (line : T) (s : P) : printLine env breaks current exc (n, line) s = match numE n with
+theorem line_eq (env : Env) (breaks : List Int) (current exc : Option Int) (n : Int) (line : T) (s : P) : printLine env breaks current exc (n, line) s = match numE n with
     | .error e => (.error e, s)
     | .ok d => (.ok (), say (markOf breaks current exc n d ++ [9] ++ if s.colorize = true then env.color (rstrip line) else rstrip line) s) := by
   unfold printLine
@@ -95,7 +95,7 @@ theorem line_proven : LineLaw printLine := fun env breaks current exc n line s =
   refine ⟨fun e h => by rw [line_eq, h], fun d m h h1 => ⟨fun h2 => ?_, fun h2 => ?_⟩⟩ <;> rw [line_eq, h, mark_iff.1 h1, h2]
   · rfl
   · rfl
-theorem line_only {p : Env → List Int → Int → Option Int → Int × T → C Unit} (L : LineLaw p) : p = printLine := by
+theorem line_only {p : Env → List Int → Option Int → Option Int → Int × T → C Unit} (L : LineLaw p) : p = printLine := by
   funext env breaks current exc x s
   have l := L env breaks current exc x.1 x.2 s; have m := line_proven env breaks current exc x.1 x.2 s
   show p env breaks current exc (x.1, x.2) s = printLine env breaks current exc (x.1, x.2) s
@@ -125,12 +125,12 @@ theorem numbered_eq {start : Int} {l r} (h : Numbered start l r) : r = enum star
   | none =>
     have := List.getElem?_eq_none_iff.1 hx
     rw [List.getElem?_eq_none (by rw [h.1]; exact this), List.getElem?_eq_none (by rw [(enum_numbered l start).1]; exact this)]
-/-- `_print_lines`, with breaks and frame left out (none, () and None) or given: with a frame its line, and the line that tb_lineno has for it or -1; without one -1 for both. The lines go out one by one, up to the first number that cannot be written. -/
+/-- `_print_lines`, with breaks and frame left out (none, () and None) or given: with a frame its line, which may be None, and the line that tb_lineno has for it or -1; without one -1 for both. The lines go out one by one, up to the first number that cannot be written. -/
 def PrintedLaw (p : Env → List T → Int → Option (List Int) → Option Nat → C Unit) : Prop := ∀ env lines start breaks frame s numbered y, Numbered start lines numbered →
-  (frame = none → Goes (printLine env (breaks.getD []) (-1) (some (-1))) numbered s y → p env lines start breaks frame s = y) ∧
+  (frame = none → Goes (printLine env (breaks.getD []) (some (-1)) (some (-1))) numbered s y → p env lines start breaks frame s = y) ∧
   ∀ f, frame = some f →
-    (∀ exc, dget f s.tbLines = some exc → Goes (printLine env (breaks.getD []) (s.w.fr f).line exc) numbered s y → p env lines start breaks frame s = y) ∧
-    (dget f s.tbLines = none → Goes (printLine env (breaks.getD []) (s.w.fr f).line (some (-1))) numbered s y → p env lines start breaks frame s = y)
+    (∀ exc, dget f s.tbLines = some exc → Goes (printLine env (breaks.getD []) (lineOf env f s) exc) numbered s y → p env lines start breaks frame s = y) ∧
+    (dget f s.tbLines = none → Goes (printLine env (breaks.getD []) (lineOf env f s) (some (-1))) numbered s y → p env lines start breaks frame s = y)
 def linesO (env : Env) (lines : List T) (start : Int) (breaks : Option (List Int)) (frame : Option Nat) : C Unit := match breaks with
   | none => (match frame with | none => printLines env lines start | some f => printLines env lines start (frame := some f))
   | some b => printLines env lines start b frame
@@ -282,32 +282,36 @@ theorem from_only {p : Env → Int → Int → C Unit} (L : FromLaw p) : p = lis
         by_cases h5 : last ≤ lines.length
         · rw [(l.2 rfl).1 h5, (m.2 rfl).1 h5]
         · rw [(l.2 rfl).2 (by omega), (m.2 rfl).2 (by omega)]
-/-- `do_list`: lastcmd is 'list' first. Without an argument it goes on behind self.lineno, or, like '.', begins five lines before the current one. -/
+/-- `do_list`: lastcmd is 'list' first. Without an argument it goes on behind self.lineno, or, like '.', begins five lines before the current one, which is a TypeError when f_lineno is None. -/
 def ListLaw (p : Env → T → C Unit) : Prop := ∀ env arg s, let s1 := { s with lastcmd := cs "list" }
   (arg ≠ [] → arg ≠ cs "." → ∀ r, FirstLast arg r →
     (r = none → p env arg s = (.ok (), complain (cs "Error in argument: " ++ quoted arg) s1)) ∧
     (∀ first, r = some (first, none) → p env arg s = listFrom env first (first + 10) s1) ∧ ∀ first last, r = some (first, some last) → p env arg s = listFrom env first last s1) ∧
   (arg = cs "." ∨ (arg = [] ∧ s.lineno = none) → (s.cur = none → p env arg s = (.error (noneAttr "f_lineno"), s1)) ∧
-    ∀ f, s.cur = some f → ((s.w.fr f).line < 6 → p env arg s = listFrom env 1 11 s1) ∧ (6 ≤ (s.w.fr f).line → p env arg s = listFrom env ((s.w.fr f).line - 5) ((s.w.fr f).line + 5) s1)) ∧
+    ∀ f, s.cur = some f → (lineOf env f s = none → p env arg s = (.error (err "TypeError" (cs "unsupported operand type(s) for -: 'NoneType' and 'int'")), s1)) ∧
+      ∀ l, lineOf env f s = some l → (l < 6 → p env arg s = listFrom env 1 11 s1) ∧ (6 ≤ l → p env arg s = listFrom env (l - 5) (l + 5) s1)) ∧
   ∀ n, arg = [] → s.lineno = some n → p env arg s = listFrom env (n + 1) (n + 11) s1
 theorem dot_ne : cs "." ≠ [] := by decide +kernel
 def listed (s : P) : P := { s with lastcmd := cs "list" }
 theorem list_here {env : Env} {arg s} (h : arg = cs "." ∨ (arg = [] ∧ s.lineno = none)) : doList env arg s = match s.cur with
     | none => (.error (noneAttr "f_lineno"), listed s)
-    | some f => listFrom env (max 1 ((s.w.fr f).line - 5)) (max 1 ((s.w.fr f).line - 5) + 10) (listed s) := by
+    | some f => match lineOf env f s with
+      | none => (.error (err "TypeError" (cs "unsupported operand type(s) for -: 'NoneType' and 'int'")), listed s)
+      | some l => listFrom env (max 1 (l - 5)) (max 1 (l - 5) + 10) (listed s) := by
   have c1 : ¬(arg ≠ [] ∧ arg ≠ cs ".") := by rcases h with h | h; exact fun k => k.2 h; exact fun k => k.1 h.1
   have c2 : s.lineno = none ∨ arg = cs "." := h.elim .inr fun h => .inl h.2
   simp only [doList, if_neg c1, if_pos c2]; rfl
 theorem list_proven : ListLaw doList := fun env arg s => by
-  refine ⟨fun h h1 r hr => ?_, fun h => ⟨fun h1 => ?_, fun f h1 => ⟨fun h2 => ?_, fun h2 => ?_⟩⟩, fun n h h1 => ?_⟩
+  refine ⟨fun h h1 r hr => ?_, fun h => ⟨fun h1 => ?_, fun f h1 => ⟨fun h2 => ?_, fun l h2 => ⟨fun h3 => ?_, fun h3 => ?_⟩⟩⟩, fun n h h1 => ?_⟩
   · have hr := firstLast_iff.1 hr
     refine ⟨fun h2 => ?_, fun a h2 => ?_, fun a b h2 => ?_⟩ <;> subst h2 <;> simp only [doList, if_pos (And.intro h h1), hr]
     · exact error_eq _ _
     · rfl
     · rfl
   · have e := list_here (env := env) h; rw [h1] at e; exact e
-  · have e := list_here (env := env) h; rw [h1] at e; simp only at e; rw [show max 1 ((s.w.fr f).line - 5) = 1 by omega] at e; exact e
-  · have e := list_here (env := env) h; rw [h1] at e; simp only at e; rw [show max 1 ((s.w.fr f).line - 5) = (s.w.fr f).line - 5 by omega, show (s.w.fr f).line - 5 + 10 = (s.w.fr f).line + 5 by omega] at e; exact e
+  · have e := list_here (env := env) h; rw [h1] at e; simp only [h2] at e; exact e
+  · have e := list_here (env := env) h; rw [h1] at e; simp only [h2] at e; rw [show max 1 (l - 5) = 1 by omega] at e; exact e
+  · have e := list_here (env := env) h; rw [h1] at e; simp only [h2] at e; rw [show max 1 (l - 5) = l - 5 by omega, show l - 5 + 10 = l + 5 by omega] at e; exact e
   · have c1 : ¬(arg ≠ [] ∧ arg ≠ cs ".") := fun k => k.1 h
     have c2 : ¬(s.lineno = none ∨ arg = cs ".") := by rw [h1, h]; rintro (k | k); cases k; exact dot_ne k.symm
     have : doList env arg s = listFrom env (s.lineno.getD 0 + 1) (s.lineno.getD 0 + 1 + 10) (listed s) := by simp only [doList, if_neg c1, if_neg c2]; rfl
@@ -320,9 +324,12 @@ theorem list_only {p : Env → T → C Unit} (L : ListLaw p) : p = doList := by
     cases h1 : s.cur with
     | none => rw [l.1 h1, m.1 h1]
     | some f =>
-      by_cases h2 : (s.w.fr f).line < 6
-      · rw [(l.2 f h1).1 h2, (m.2 f h1).1 h2]
-      · rw [(l.2 f h1).2 (by omega), (m.2 f h1).2 (by omega)]
+      cases h2 : lineOf env f s with
+      | none => rw [(l.2 f h1).1 h2, (m.2 f h1).1 h2]
+      | some n =>
+        by_cases h3 : n < 6
+        · rw [((l.2 f h1).2 n h2).1 h3, ((m.2 f h1).2 n h2).1 h3]
+        · rw [((l.2 f h1).2 n h2).2 (by omega), ((m.2 f h1).2 n h2).2 (by omega)]
   by_cases h : arg = cs "."
   · exact key (.inl h)
   · by_cases h' : arg = []

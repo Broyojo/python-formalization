@@ -149,6 +149,9 @@ theorem until_wrong2 : ¬UntilLaw (fun env a s => match int a, s.cur with | some
 theorem until_wrong3 : ¬UntilLaw (fun env a s => match doUntil env a s with | (.ok _, s) => (.ok none, s) | r => r) := until_wrong [] Q0 (by decide +kernel)
 /-- '%s' for the bad argument -/
 theorem until_wrong4 : ¬UntilLaw (fun env a s => if a ≠ [] ∧ int a = none then no (cs "Error in argument: " ++ a) s else doUntil env a s) := until_wrong (cs "x") Q0 (by decide +kernel)
+/-- None is read as a number -/
+theorem until_wrong5 : ¬UntilLaw (fun env => doUntil { env with noLine := fun _ => false }) := fun L => absurd (congrArg (fun p => shown (p { R1 with noLine := fun _ => true } [] Q0)) (until_only L)) (by decide +kernel)
+theorem until_wrong6 : ¬UntilLaw (fun env a => if a = [] then doUntil env a else doUntil { env with noLine := fun _ => false } a) := fun L => absurd (congrArg (fun p => shown (p { R1 with noLine := fun _ => true } (cs "9") Q0)) (until_only L)) (by decide +kernel)
 theorem step_wrong {p : Env → T → C Answer} (a s) (h : shown (p R1 a s) ≠ shown (doStep R1 a s)) : ¬StepLaw p := fun L => h (by rw [step_only L])
 /-- next -/
 theorem step_wrong1 : ¬StepLaw doNext := step_wrong [] Q0 (by decide +kernel)
@@ -238,6 +241,12 @@ theorem onecmd_wrong2 : ¬OnecmdLaw Nat (fun env b _ l => onecmd env b (fun _ =>
 theorem onecmd_wrong3 : ¬OnecmdLaw Nat (fun env b a l => onecmd env b (fun n => (a n).map fun f _ => f []) l) := onecmd_wrong (cs "_pdbcmd_x a") Q0 (by decide +kernel)
 /-- The answer is dropped -/
 theorem onecmd_wrong4 : ¬OnecmdLaw Nat (fun env b a l => do let _ ← onecmd env b a l; return .inr false) := onecmd_wrong (cs "p x") Q0 (by decide +kernel)
+
+/-- until without an argument is carried out in every frame. -/
+def UntilGoes : Prop := ∀ env s f, s.cur = some f → ∃ a s2, doUntil env [] s = (.ok a, s2)
+theorem untilGoes_refuted : ¬UntilGoes := fun h => by
+  obtain ⟨a, s2, k⟩ := h { R1 with noLine := fun _ => true } { Q0 with cur := some 1 } 1 rfl
+  cases k
 
 /-! ### The statements of the entries -/
 def StackHere : Prop := EntryLaw entryO ∧ TextLaw entryText ∧ TraceLaw traceO ∧ WhereLaw doWhere

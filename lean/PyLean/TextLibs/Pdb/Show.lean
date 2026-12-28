@@ -126,10 +126,10 @@ def margin (d : T) : T :=
   let s := List.replicate (3 - d.length) 32 ++ d
   if s.length < 4 then s ++ [32] else s
 /-- One line of `_print_lines` (:2426-2444) -/
-def printLine (env : Env) (breaks : List Int) (current : Int) (exc : Option Int) (x : Int × T) : C Unit := do
+def printLine (env : Env) (breaks : List Int) (current exc : Option Int) (x : Int × T) : C Unit := do
   let s := margin (← lift (numE x.1))
   let s := s ++ if x.1 ∈ breaks then cs "B" else cs " "
-  let s := s ++ if x.1 = current then cs "->" else if some x.1 = exc then cs ">>" else []
+  let s := s ++ if some x.1 = current then cs "->" else if some x.1 = exc then cs ">>" else []
   let line := rstrip x.2
   let line := if (← get).colorize = true then env.color line else line
   message (s ++ [9] ++ line)
@@ -137,8 +137,8 @@ def enum : Int → List T → List (Int × T) | _, [] => [] | n, l :: r => (n, l
 /-- `_print_lines` (:2419-2444) -/
 def printLines (env : Env) (lines : List T) (start : Int) (breaks : List Int := []) (frame : Option Nat := none) : C Unit := fun s =>
   let (current, exc) := match frame with
-    | some f => ((s.w.fr f).line, (dget f s.tbLines).getD (some (-1)))
-    | none => (-1, some (-1))
+    | some f => (lineOf env f s, (dget f s.tbLines).getD (some (-1)))
+    | none => (some (-1), some (-1))
   each (printLine env breaks current exc) (enum start lines) s
 /-- `l[a:b]` -/
 def cutAt (n : Nat) (i : Int) : Nat := if i < 0 then (i + n).toNat else min i.toNat n
@@ -179,7 +179,9 @@ def doList (env : Env) (arg : T) : C Unit := fun s =>
     | some (first, last) => listFrom env first (last.getD (first + 10)) s
   else if s.lineno = none ∨ arg = cs "." then match s.cur with
     | none => (.error (noneAttr "f_lineno"), s)
-    | some f => let first := max 1 ((s.w.fr f).line - 5); listFrom env first (first + 10) s
+    | some f => match lineOf env f s with
+      | none => (.error (err "TypeError" (cs "unsupported operand type(s) for -: 'NoneType' and 'int'")), s)
+      | some line => let first := max 1 (line - 5); listFrom env first (first + 10) s
   else let first := s.lineno.getD 0 + 1; listFrom env first (first + 10) s
 /-- `do_longlist` (:2379-2395) -/
 def doLonglist (env : Env) (arg : T) : C Unit := fun s =>
