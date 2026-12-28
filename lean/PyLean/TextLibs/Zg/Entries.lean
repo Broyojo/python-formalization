@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.TextLibs.Zg.Law
+import PyLean.TextLibs.Zg.Sets
 
 /-! Registry entries of Lib/zipfile/_path/glob.py. -/
 
@@ -58,10 +58,10 @@ def zgEntries : List Entry := [
     prop := ``Zg.StarBody, thm := some ``Zg.starBody_proven
     notes := zgScope },
   { id := "zipglob-text-law", pyFile := "Lib/zipfile/_path/glob.py", pyFns := ["Translator.translate", "Translator.extend", "Translator.match_dirs", "Translator.translate_core", "Translator.replace", "Translator.restrict_rglob", "Translator.star_not_empty", "separate"]
-    statement := "For a str pattern without '[', Translator('/').translate(pattern) raises ValueError('** must appear alone in a path segment') exactly if one of the segments pattern.split('/') contains '**' and is not '**'. Else it is '(?s:' + '/'.join(texts) + '[/]?)\\z' with one text for each segment: '*' alone is '[^/][^/]*', '**' alone is '.*', and in any other segment '*' is '[^/]*', '?' is '[^/]', and another character is re.escape of it."
+    statement := "Translator('/').translate(pattern), for a str pattern, raises ValueError('** must appear alone in a path segment') exactly if one of the segments pattern.split('/') contains '**' and is not '**'. Else it is '(?s:' + '/'.join(texts) + '[/]?)\\z' with one text for each segment: '*' alone is '[^/][^/]*', '**' alone is '.*', and in any other segment '*' is '[^/]*', '?' is '[^/]', a '[' with a ']' behind it is copied as it stands, up to the first ']' (so the '!' of '[!a]' too), and another character is re.escape of it, a '[' with no ']' behind it too."
     source := "docstrings at Lib/zipfile/_path/glob.py:27-62, 78-94", status := .proven
-    prop := ``Zg.GlobText, thm := some ``Zg.globText_proven
-    notes := "The bodies of the methods run, one in the other (separate and handle_segment do not: they are the functions findT and handleT on texts, their bodies are in zipglob-core and zipglob-star), in the worlds w0, w1, w2 of Zg/Law.lean, where re.escape, re.split, re.sub, re.finditer (for the patterns of this module and the separator '/', the one zipfile.Path.glob uses) and str.replace are functions on texts written in Zg/Text.lean. The difftest compares them, also for patterns with '[', with the module as it is. Open: which names the regular expression matches, for which there is no semantics of its text here, and patterns with sets." }
+    prop := ``Zg.GlobTextS, thm := some ``Zg.globTextS_proven
+    notes := "The bodies of the methods run, one in the other (separate and handle_segment do not: they are the functions findT and handleT on texts, their bodies are in zipglob-core and zipglob-star), in the worlds w0, w1, w2 of Zg/Law.lean, where re.escape, re.split, re.sub, re.finditer (for the patterns of this module and the separator '/', the one zipfile.Path.glob uses) and str.replace are functions on texts written in Zg/Text.lean. The difftest compares them, also for patterns with '[', with the module as it is. Which names the expression matches is in rt-zippath-glob. Limit (SetsOk): no set is empty or only '^', and none has a slash, a line feed or a backslash in it; '**' in a set counts as '**' in the segment." }
 ]
 
 end PyLean.TextLibs

@@ -16,6 +16,7 @@ import io
 import importlib.machinery
 import importlib.resources.readers
 import os
+import re
 import sys
 import logging
 import mailbox
@@ -403,8 +404,13 @@ def brace(rng):
 def zipglob(rng):
     parts = ["a", "b", "ab", "a.txt", "b.txt", "", "a\nb", "*", "a?", "[x]", "\u00e9", ".", "(", "a b", "+", "**", "z"]
     names = list(dict.fromkeys("/".join(rng.choice(parts) for _ in range(rng.choice([1, 1, 2, 2, 3, 4]))) + rng.choice(["", "", "", "/"]) for _ in range(rng.randrange(7))))
-    segments = ["*", "**", "*", "**", "?", "a", "b", "*.txt", "a*", "*b", "a?", "?*", "", "a**", "***", "(", ".", "a.txt", "*a*", "+", "\\", "\u00e9", "?\n?", "]", "z", "**b"]
-    pat = "/".join(rng.choice(segments) for _ in range(rng.choice([1, 1, 1, 2, 2, 3])))
+    segments = ["*", "**", "*", "**", "?", "a", "b", "*.txt", "a*", "*b", "a?", "?*", "", "a**", "***", "(", ".", "a.txt", "*a*", "+", "\\", "\u00e9", "?\n?", "]", "z", "**b",
+                "[ab]", "[!a]", "[^a]", "[a-z]", "*[.]txt", "[*]", "[**]", "[?]", "a[^/b", "[", "[[]", "[a-]", "[-a]", "[!]", "[z-a]", "a[b-a]", "[a^]", "[ab]*", "[ab]?", "[ab]+", "[ab]{", "[ab][!z]", "[%-0]", "[--z]", "[a-c-e]", "\u00e9[\u00e0-\u00ff]", "[^^]", "[ab"]
+    while True:
+        pat = "/".join(rng.choice(segments) for _ in range(rng.choice([1, 1, 1, 2, 2, 3])))
+        # sets that the law leaves out: with a slash, a line feed or a backslash, and [] and [^]
+        if not any(b in ("", "^") or set(b) & set("/\n\\") for b in re.findall(r"\[([^\]]*)\]", pat)):
+            break
     if rng.random() < 0.03:
         pat = ""
     with warnings.catch_warnings():
@@ -415,7 +421,16 @@ def zipglob(rng):
     names = [i.filename for i in z.filelist]
     at = rng.choice(["", "", "a", "a/", "b/", "ab/", "a", "[x]/", "a?/", "+/", "a.", "/", *(n + "/" for n in names[:1]), *(n[: n.rfind("/") + 1] for n in names)])
     path = zipfile.Path(z, at)
-    return case([names, at, pat], lambda: [p.at for p in path.glob(pat)])
+
+
+    def go():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                return [p.at for p in path.glob(pat)]
+            except re.PatternError as e:  # which range it is, and where, is not said
+                raise re.PatternError(e.args[0][:len("bad character range")])
+    return case([names, at, pat], go)
 
 
 def bits(x):

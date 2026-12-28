@@ -1,0 +1,46 @@
+id: textlibs-zip-glob-set-not
+title: "zipfile.Path.glob: [!a] matches ! and a, not all but a"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: known
+files: [Lib/zipfile/_path/glob.py]
+functions: ["Translator.replace", "separate", "Path.glob"]
+summary: |
+  A set in the pattern is copied into the regular expression as it stands. In a glob pattern [!a] means one character
+  but a (fnmatch, glob, pathlib); in a regular expression it is a set of ! and a. So zipfile.Path(z).glob('[!a]') gives
+  the name a and leaves b out, the opposite of pathlib.Path.glob('[!a]'). Two more results of the copy: [^a]
+  turns the set around, and then matches a slash too, so that a[^b]c gives a/c.
+likelihood: |
+  Medium for who uses [!...] with zipfile.Path or importlib.resources in a zip: the wrong names are given without an error.
+maybe_intended: |
+  Unlikely. zipfile.Path is to be compatible with pathlib.Path, and the tests have sets, but none with !.
+  Path.glob of zipfile is not in the documentation (python/cpython#133360).
+reproducer: |
+  import io, zipfile
+  z = zipfile.ZipFile(io.BytesIO(), 'w')
+  for n in 'ab':
+      z.writestr(n, b'')
+  got = [p.at for p in zipfile.Path(z).glob('[!a]')]
+  print(got)
+  if got == ['a']:
+      print('REPRODUCED textlibs-zip-glob-set-not')
+expected: |
+  ['b']
+observed: |
+  python3 3.15.2 and /usr/bin/python3.14 (3.14.4): ['a'], REPRODUCED (twice each).
+  main (cpython-main/python.exe, 3.16.0a2+dev): ['b'], NOT REPRODUCED (twice): fixed on main by python/cpython#160105.
+promised_by: |
+  Doc/library/zipfile.rst: "Path objects expose the following features of pathlib.Path objects"; Doc/library/pathlib.rst,
+  Pattern language: "[!seq]: Matches one character not in seq".
+cause: |
+  Lib/zipfile/_path/glob.py: Translator.replace gives match.group('set') back as it is.
+possible_fix: |
+  Main has it: Translator._replace_set gives the set to fnmatch and keeps the slash out.
+duplicates:
+  issues: [160104, 160105]
+  related: [133360, 130942]
+  queries: ["zipfile Path glob negated set", "zipfile Path.glob exclamation", "zipfile Path.glob character class", "importlib zipp glob negation", "zipfile glob", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Rt.Zgl.SetNot
+  theorem: PyLean.TextLibs.Rt.Zgl.setNot_refuted
