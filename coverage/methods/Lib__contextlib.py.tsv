@@ -12,7 +12,7 @@ Lib/contextlib.py	129	164	AsyncContextDecorator.__call__	__call__(self, func)	mo
 Lib/contextlib.py	170	177	_GeneratorContextManagerBase.__init__	__init__(self, func, args, kwds)	modelled	misc-ctx-async-try-finally,misc-ctx-gcm-init,misc-ctx-try-finally	
 Lib/contextlib.py	184	188	_GeneratorContextManagerBase._recreate_cm	_recreate_cm(self)	modelled	misc-ctx-recreate	
 Lib/contextlib.py	198	205	_GeneratorContextManager.__enter__	__enter__(self)	modelled	misc-ctx-enter,misc-ctx-try-finally	
-Lib/contextlib.py	207	262	_GeneratorContextManager.__exit__	__exit__(self, typ, value, traceback)	todo		withdrawn: raiseThenClose stands on the right side only: no RuntimeError, or no gen.close(), passes; needs its two outcomes (as try: raise finally: gen.close()); entries were misc-ctx-async-twin,misc-ctx-exit-never-raises-value,misc-ctx-exit-no-exception,misc-ctx-exit-throw-cases,misc-ctx-exit-value-none,misc-ctx-try-finally
+Lib/contextlib.py	207	262	_GeneratorContextManager.__exit__	__exit__(self, typ, value, traceback)	todo		awaiting re-review: misc-ctx-async-twin,misc-ctx-exit-never-raises-value,misc-ctx-exit-no-exception,misc-ctx-exit-throw-cases,misc-ctx-exit-value-none,misc-ctx-try-finally,misc-ctx-exit-no-stop
 Lib/contextlib.py	271	278	_AsyncGeneratorContextManager.__aenter__	__aenter__(self)	modelled	misc-ctx-aenter,misc-ctx-async-try-finally	
 Lib/contextlib.py	280	335	_AsyncGeneratorContextManager.__aexit__	__aexit__(self, typ, value, traceback)	modelled	misc-ctx-aexit-no-exception,misc-ctx-aexit-throw-cases,misc-ctx-aexit-value-none,misc-ctx-async-try-finally,misc-ctx-async-twin	
 Lib/contextlib.py	338	368	contextmanager	contextmanager(func)	modelled	misc-ctx-try-finally,misc-ctx-wraps	

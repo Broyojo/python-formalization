@@ -77,6 +77,9 @@ import PyLean.Datetime.T13A
 import PyLean.Datetime.T13B
 import PyLean.Datetime.T13C
 import PyLean.Datetime.TzNewObj
+import PyLean.Datetime.IsoMend
+import PyLean.Datetime.ZoneMend
+import PyLean.Datetime.HashMend
 /-!
 `Lib/_pydatetime.py`, `Modules/_datetimemodule.c` and `Lib/_strptime.py`, CPython 3.15.2.
 
@@ -2416,7 +2419,31 @@ def entries : List Entry := [
     statement := "_strptime(data_string, format) as a whole, in every world: a TypeError with its text for an argument that is no str, the first one first; then the cached TimeRE is replaced, and the cache of regular expressions emptied, when the language, the time zone names or the daylight flag changed, with nothing changed if TimeRE() raises; a cache of more than five is emptied; the regular expression comes from the cache or from compile(), and then goes into it. A KeyError of compile() is the ValueError 'stray % in format ...' or '... is a bad directive in format ...', any other exception is the outcome as it is, so also re.PatternError. No match is the ValueError 'time data %r does not match format %r'. A match that ends early is 'unconverted data remains: ...', or 'Missing colon in %:z before ...'. Otherwise the result is that of strptime-core-exact with the time zone names of now."
     source := "_strptime.py:534-807; time.strptime docs", status := .proven
     prop := ``StrptimeBody, thm := some ``strptimeBody_proven
-    notes := "StrptimeWhole.lean, StrptimePatSpec.lean, StrptimeCoreSpec.lean, StrptimeWrong.lean. What leaves the file (_getlang, time.tzname and time.daylight, LocaleTime(), the truth of the argument, warnings.warn, re.compile, the match) is any function of the state that can raise and change anything. strptime_unique; the part after the match is strptimeCore, for which strptime-core-exact leaves one function. Limits: the re engine is a parameter: which texts a pattern matches and what the groups are is stated nowhere; no lone surrogates and no subclass of str; the lock is taken to be free; a KeyError that a hook raises has one str argument. re.PatternError for '%d %d %Y' is gh-48680 (closed), so it has no bug record here. Wrong functions refuted: a change of the locale not seen, the cache never used, a full cache loses one entry only, PatternError made a ValueError, the format checked first, the rest of the text ignored. difftest datetime_strptime_diff.py slt_whole." }
+    notes := "StrptimeWhole.lean, StrptimePatSpec.lean, StrptimeCoreSpec.lean, StrptimeWrong.lean. What leaves the file (_getlang, time.tzname and time.daylight, LocaleTime(), the truth of the argument, warnings.warn, re.compile, the match) is any function of the state that can raise and change anything. strptime_unique; the part after the match is strptimeCore, for which strptime-core-exact leaves one function. Limits: the re engine is a parameter: which texts a pattern matches and what the groups are is stated nowhere; no lone surrogates and no subclass of str; the lock is taken to be free; a KeyError that a hook raises has one str argument. re.PatternError for '%d %d %Y' is gh-48680 (closed), so it has no bug record here. Wrong functions refuted: a change of the locale not seen, the cache never used, a full cache loses one entry only, PatternError made a ValueError, the format checked first, the rest of the text ignored. difftest datetime_strptime_diff.py slt_whole." },
+  { id := "datetime-iso-week1-monday", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C iso_week1_monday"]
+    statement := "iso_week1_monday(year), for every year from 1 on, is the ordinal of a Monday, and the week that begins there has January 4 in it."
+    source := "_datetimemodule.c:587-598; ISO 8601", status := .proven
+    prop := ``IsoMend.Week1, thm := some ``IsoMend.week1_proven
+    notes := "Datetime/IsoMend.lean. Wrong functions refuted there: the Sunday before, the Monday on or before January 1, the first Monday of the year, Thursday counted to the next week." },
+  { id := "datetime-zoneinfo-tzif-header", pyFile := "Lib/zoneinfo/_common.py"
+    pyFns := ["_TZifHeader.from_file", "_TZifHeader.__init__"]
+    statement := "_TZifHeader.from_file on every header of 44 bytes: version (1 for NUL, else the digit) and the six counts, big-endian and signed, each in its slot, with the stream left after them; ValueError for another magic or less than 4 bytes; struct.error for a header cut after the version byte."
+    source := "Lib/zoneinfo/_common.py:146-148, :151-168; RFC 8536, 3.1", status := .proven
+    prop := ``Zone.Mend.HeaderRead, thm := some ``Zone.Mend.headerRead_proven
+    notes := "Datetime/ZoneMend.lean. Wrong functions refuted there: always struct.error, two counts exchanged, version 0, no test of the magic. Limit: the stream is an io.BytesIO." },
+  { id := "datetime-zoneinfo-load-data-values", pyFile := "Lib/zoneinfo/_common.py"
+    pyFns := ["load_data"]
+    statement := "load_data on every well-formed file written by an encoder that follows RFC 8536: version 1 gives the 4-byte transition times, their type indices, each type's offset, DST byte and designation, and None; version 2 or later skips the first block, gives these from the second block with 8-byte times, and the TZ string between the last two newlines."
+    source := "Lib/zoneinfo/_common.py:32-132; RFC 8536, 3", status := .proven
+    prop := ``Zone.Mend.Load, thm := some ``Zone.Mend.load_proven
+    notes := "Datetime/ZoneMend.lean. Wrong functions refuted there: always a failure, times off by one, the first block of a version 2 file, no TZ string, offsets of the wrong types. Limits: the stream is an io.BytesIO; no type index of a designation above 127; malformed files are in the difftest (zi_data) and in datetime-zoneinfo-load-data-valueerror." },
+  { id := "datetime-time-hash-key", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C time_hash"]
+    statement := "hash(t) of a valid time in C: an exception of utcoffset() passes; without an offset the 6 bytes hour, minute, second and microsecond are hashed; with an offset the timedelta local time - offset, normalized, is hashed, so two times with offsets hash the same key exactly when they are the same moment; fold never counts."
+    source := "_datetimemodule.c:5098-5154", status := .proven
+    prop := ``HashMend.TimeHash, thm := some ``HashMend.timeHash_proven
+    notes := "Datetime/HashMend.lean. Equal times with whole-second offsets are the same moment, so they hash alike; datetime-time-eq-hash has the case of offsets with microseconds, where == drops them. Wrong functions refuted there: the packed fields with the offset ignored, the offset added, one key for all, fold counted. Limits: the hash of the bytes and of the timedelta's three ints is the key itself; the cache in hashcode only saves the work." }
 ]
 
 end PyLean.Datetime

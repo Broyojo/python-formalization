@@ -10320,6 +10320,9 @@ class TomlArea:
 
     @classmethod
     def gen(cls, r):
+        if r.random() < 0.04:
+            lo = r.choice([0, 0xd700, 0xd800, 0xdf00, 0xe000, 0xff00, 0x10ff00, 0x110000, r.randrange(0x1200) * 256])
+            return {"mod": "textlibs", "fn": "toml.scalar", "lo": lo}
         fn = r.choice(["loads"] * 12 + ["load", "err"])
         c = {"mod": "textlibs", "fn": "toml." + fn}
         if fn == "err":
@@ -10388,6 +10391,8 @@ class TomlArea:
     @classmethod
     def run(cls, c):
         fn = c["fn"][5:]
+        if fn == "scalar":
+            return {"ok": [TP.is_unicode_scalar_value(c["lo"] + i) for i in range(256)]}
         if fn == "err":
             args = [cls._earg_obj(a) for a in (c["msg"], c["doc"], c["pos"])] + [cls._earg_obj(a) for a in c["args"]]
             with warnings.catch_warnings(record=True) as w:

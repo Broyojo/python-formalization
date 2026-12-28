@@ -18,6 +18,8 @@ import PyLean.CoreLibs.Misc.Weakref.PropsWkd2
 import PyLean.CoreLibs.Misc.Weakref.PropsDeep
 import PyLean.CoreLibs.Misc.Weakref.PropsFin
 import PyLean.CoreLibs.Misc.Queue.Mend
+import PyLean.CoreLibs.Misc.Contextlib.Mend
+import PyLean.CoreLibs.Misc.Weakref.Mend
 
 /-! Registry for the `Misc` area of CoreLibs: Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py, CPython 3.15.2. -/
 
@@ -695,7 +697,13 @@ def contextlibEntries : List Entry := [
     pyFns := ["AsyncExitStack.aclose"]
     statement := "aclose() raises what nested async with statements with no exception raise, after the coroutine boundary, and otherwise returns None."
     source := "docstring of aclose"
-    status := .proven, prop := ``Contextlib.ACloseMatchesNested, thm := some ``Contextlib.aCloseMatchesNested_proven }
+    status := .proven, prop := ``Contextlib.ACloseMatchesNested, thm := some ``Contextlib.aCloseMatchesNested_proven },
+  { id := "misc-ctx-exit-no-stop", pyFile := "Lib/contextlib.py"
+    pyFns := ["_GeneratorContextManager.__exit__"]
+    statement := "__exit__ of a generator that yields once more, after next (no exception in the with block) or after throw(value): a new RuntimeError, \"generator didn't stop\" or \"generator didn't stop after throw()\", gen.close() called while it is being raised, and __exit__ raises it, unless close() raises, whose exception then takes its place."
+    source := "Lib/contextlib.py:207-262"
+    status := .proven, prop := ``Contextlib.Mend.NoStop, thm := some ``Contextlib.Mend.noStop_proven
+    notes := "Contextlib/Mend.lean, beside misc-ctx-exit-no-exception and misc-ctx-exit-throw-cases (the other ends of the generator). Wrong functions refuted there: no close(), no RuntimeError, the exception of close() lost." }
 ]
 
 def weakrefEntries : List Entry := [
@@ -866,7 +874,13 @@ def weakrefEntries : List Entry := [
     pyFns := ["finalize._exitfunc"]
     statement := "An Exception goes to the hook and the loop goes on; a raising hook or a BaseException ends it; re-registering fails the assert; a dirty registry re-selects; _shutdown and gc are restored on every path."
     source := "Lib/weakref.py:543-576"
-    status := .proven, prop := ``Weakref.Fin.ExitfuncPaths, thm := some ``Weakref.Fin.exitfuncPaths_proven }
+    status := .proven, prop := ``Weakref.Fin.ExitfuncPaths, thm := some ``Weakref.Fin.exitfuncPaths_proven },
+  { id := "misc-wvd-delitem", pyFile := "Lib/weakref.py"
+    pyFns := ["WeakValueDictionary.__delitem__"]
+    statement := "del d[k] succeeds when the lookup finds an entry, live or dead, and exactly this entry goes; KeyError(k) when it finds none; an exception of __hash__ or __eq__ passes and nothing changes. For keys compared by identity success depends on the key being present alone."
+    source := "Lib/weakref.py:122-123"
+    status := .proven, prop := ``Weakref.WVD.Mend.Del, thm := some ``Weakref.WVD.Mend.del_proven
+    notes := "Weakref/Mend.lean. Wrong functions refuted there: KeyError for every key, the entry left, all entries gone, no error for a missing key." }
 ]
 
 def entries : List Entry :=

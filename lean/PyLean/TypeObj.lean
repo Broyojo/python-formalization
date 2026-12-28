@@ -24,6 +24,7 @@ import PyLean.TypeObj.PropsAbstractBufC
 import PyLean.TypeObj.ObjProtoEntries
 import PyLean.TypeObj.DescrObjEntries
 import PyLean.TypeObj.MethObjEntries
+import PyLean.TypeObj.Mend
 
 /-!
 The data model: `Objects/typeobject.c`, `Objects/object.c`, `Objects/abstract.c`,
@@ -456,6 +457,18 @@ def abstractEntries : List Entry := [
     "Wrong functions rejected on 3.15.2 (ctypes): NULL o refused or stored (SetSlice with NULL o calls __delitem__ with slice(-1, 5, None)); the indices adjusted (-1 stays -1, -100 and 2**63-1 reach __delitem__ as they are); a fallback to __setitem__ for deletion (a class with only __setitem__ gives AttributeError '__delitem__' from slot_mp_ass_subscript); the wrong message ('tuple' object doesn't support slice assignment, 'str' object doesn't support slice deletion)." ]
 
 def entries : List Entry := [
+  { id := "abstract-inplace-multiply-exact", pyFile := "Objects/abstract.c"
+    pyFns := ["PyNumber_InPlaceMultiply"]
+    statement := "PyNumber_InPlaceMultiply(v, w): nb_inplace_multiply of v, then the nb_multiply slots in the order of *; if all decline and the type of v has sequence slots: v repeated by w with sq_inplace_repeat, else with sq_repeat, else TypeError; if it has none: w repeated by v with the sq_repeat of w, never its in-place slot; else the TypeError for *=. Each through sequence_repeat (the count from __index__, OverflowError, TypeError for a count that is no int)."
+    source := "abstract.c:1330-1356"
+    status := .proven, prop := ``Mend.InPlaceMultiply, thm := some ``Mend.inPlaceMultiply_proven
+    notes := "TypeObj/Mend.lean, the twin of abstract-multiply-exact; typeobj-imul-matches-mul has the difference from *. Wrong functions refuted there: TypeError for every pair, *, the repeat of w whatever v has." },
+  { id := "typeobj-super-get", pyFile := "Objects/typeobject.c"
+    pyFns := ["super_descr_get"]
+    statement := "super.__get__ of a super object: itself for no object, for None and when it is bound; for an unbound one with a type: a new super object with the type, the object and the class that supercheck answers, or supercheck's exception; for an instance of a subclass of super, what a call of that class with the type and the object gives."
+    source := "typeobject.c:12886-12916"
+    status := .proven, prop := ``Mend.SuperGet, thm := some ``Mend.superGet_proven
+    notes := "TypeObj/Mend.lean. Wrong functions refuted there: the object itself in every case, no test for None. Limit: a super object without a type (super.__new__(super)) is left to typeobj-super-bind-null-type." },
   -- C3
   p "typeobj-c3-local-precedence" ty
     ["tail_contains", "pmerge", "mro_implementation_unlocked"]

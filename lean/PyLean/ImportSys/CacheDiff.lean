@@ -1,3 +1,4 @@
+import PyLean.ImportSys.Bootstrap
 import PyLean.DiffCore
 import PyLean.ImportSys.CachePath
 
@@ -61,6 +62,28 @@ def encS {β : Type} (enc : β → Json) : PyE β → Json
 def encOptU : Option UStr → Json
   | none => .null
   | some s => toJson (ofU s)
+
+/-- A `name` or `package` of `_sanity_check`: a string, an int, `null`, or `{}` for a SimpleNamespace(). -/
+def getAny (j : Json) : Val :=
+  match j with
+  | .null => .none
+  | .str s => .str s
+  | .num n => .int n.mantissa
+  | _ => .ns0
+
+/-- `_path_join`, `_path_split` and `_sanity_check`, called by themselves (difftest/mend_boot_diff.py). -/
+def runSmall (fn : String) (j : Json) : Except String Json := do
+  let f k := j.getObjVal? k
+  match fn with
+  | "mb_join" =>
+    let ps ← (← (← f "parts").getArr?).toList.mapM fun x => do pure (u (← x.getStr?))
+    return Json.mkObj [("ok", toJson (ofU (pathJoin ps)))]
+  | "mb_split" =>
+    let r := pathSplit (u (← (← f "path").getStr?))
+    return Json.mkObj [("ok", toJson [ofU r.1, ofU r.2])]
+  | _ =>
+    let r := sanityCheck (getAny (← f "name")) (getAny (← f "package")) (← (← f "level").getInt?) default
+    return encS (fun _ => Json.null) r.val
 
 def runCache (fn : String) (j : Json) : Except String Json := do
   let E ← getEnv j

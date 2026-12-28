@@ -14,6 +14,7 @@ import PyLean.CoreLibs.Rand.SeedExact
 import PyLean.CoreLibs.Rand.DistSupport
 import PyLean.CoreLibs.Rand.MtEntries
 import PyLean.CoreLibs.Rand.ParseArgs
+import PyLean.CoreLibs.Rand.Mend
 
 /-! Registry for the `Rand` area of CoreLibs: Lib/random.py, Modules/_randommodule.c, CPython 3.15.2. -/
 
@@ -519,7 +520,13 @@ def entries : List Entry := mtEntries ++ [
     statement := "Not _parse_args: no mutual exclusion for -f, --test without a value 1000, -i read by float(), input of one argument, -c of one argument, another formatter, the help made first, sys.argv used for an empty list too."
     source := "Lib/random.py:1020-1044", status := .proven
     prop := ``Cli.ParseArgsWrong, thm := some ``Cli.parseArgsWrong_proven
-    notes := "Each is refuted on one command line." }
+    notes := "Each is refuted on one command line." },
+  { id := "rand-sample-threshold", pyFile := "Lib/random.py"
+    pyFns := ["Random.sample"]
+    statement := "Random.sample from the check of k on: ValueError before any draw for k < 0 or k > n; for k <= 5 the pool loop exactly when n <= 21; for k > 5 the pool loop exactly when n <= 21 + 4**m, m the least with 4**m >= 3k; the set loop else."
+    source := "Lib/random.py:434-458", status := .proven
+    prop := ``Mend.Sample, thm := some ``Mend.sample_proven
+    notes := "CoreLibs/Rand/Mend.lean, beside rand-sample-exact (the loops and the counts). Wrong functions refuted there by the arguments that randbelow gets: 21 for every k, 20, the floor of the logarithm, always the pool. Limit: ceil(log(3k, 4)) is taken as exact, which the difftest checks up to k = 2**40." }
 ]
 
 end PyLean.CoreLibs.Rand

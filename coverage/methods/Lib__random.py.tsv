@@ -14,7 +14,7 @@ Lib/random.py	294	333	Random.randrange	randrange(self, start, stop=None, step=_O
 Lib/random.py	335	342	Random.randint	randint(self, a, b)	modelled	rand-randint-spec	
 Lib/random.py	347	354	Random.choice	choice(self, seq)	modelled	rand-choice-exact,rand-choice-spec	
 Lib/random.py	356	363	Random.shuffle	shuffle(self, x)	modelled	rand-shuffle-exact,rand-shuffle-permutation,rand-shuffle-immutable	
-Lib/random.py	365	458	Random.sample	sample(self, population, k, *, counts=None)	todo		withdrawn: setsize decides between pool and set and stands on the right side only: another threshold (other draws for one seed) passes; needs 21 + 4 ** ceil(log(3k, 4)) for k > 5; entries were rand-sample-exact,rand-sample-distinct-positions,rand-sample-arg-errors,rand-sample-counts-equivalent,rand-sample-rejects-negative-counts
+Lib/random.py	365	458	Random.sample	sample(self, population, k, *, counts=None)	todo		awaiting re-review: rand-sample-exact,rand-sample-distinct-positions,rand-sample-arg-errors,rand-sample-counts-equivalent,rand-sample-rejects-negative-counts,rand-sample-threshold
 Lib/random.py	460	495	Random.choices	choices(self, population, weights=None, *, cum_weights=None, k=1)	modelled	rand-choices-exact,rand-choices-spec	
 Lib/random.py	500	509	Random.uniform	uniform(self, a, b)	modelled	rand-uniform-f64	
 Lib/random.py	511	534	Random.triangular	triangular(self, low=0.0, high=1.0, mode=None)	modelled	rand-triangular-f64	

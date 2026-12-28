@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.CodecsErrNames
 import PyLean.UnicodeObj.CodecsRegProps2
+import PyLean.UnicodeObj.CodecsMend
 
 /-! Registry entries for `Python/codecs.c` and `Modules/_codecsmodule.c`. -/
 
@@ -191,7 +192,25 @@ def codecsEntries : List Entry := [
     source := "codecs.rst, encodings.normalize_encoding"
     status := .refuted, prop := ``NormalizeEncodingDoc, thm := some ``normalizeEncodingDoc_refuted
     bug := some "unicodeobj-codecs-normalize-encoding-nul"
-    notes := "The C string handed to _Py_normalize_encoding ends at an embedded NUL: 'a\\x00b' gives 'a'; 3.14's Python version gave 'a_b'." }
+    notes := "The C string handed to _Py_normalize_encoding ends at an embedded NUL: 'a\\x00b' gives 'a'; 3.14's Python version gave 'a_b'." },
+  { id := "unicodeobj-codecs-escape-encode-bytes", pyFile := "Modules/_codecsmodule.c"
+    pyFns := ["_codecs_escape_encode_impl"]
+    statement := "codecs.escape_encode(data): a backslash before a quote and a backslash, \\t, \\n, \\r, \\x with two lowercase digits for any other byte below 32 or from 127 on, every other byte itself, and the length of data; OverflowError for more than PY_SSIZE_T_MAX / 4 bytes."
+    source := "_codecsmodule.c:202-250", status := .proven
+    prop := ``Codecs.Mend.Escape, thm := some ``Codecs.Mend.escape_proven
+    notes := "UnicodeObj/CodecsMend.lean. Wrong functions refuted there: every byte as \\xNN, the quote left alone, 127 left alone, the length of the result. The errors argument is not looked at, as in the C code. Limit: allocation succeeds." },
+  { id := "unicodeobj-codecs-escape-decode-value", pyFile := "Modules/_codecsmodule.c"
+    pyFns := ["_codecs_escape_decode_impl"]
+    statement := "codecs.escape_decode(data, errors) is what PyBytes_DecodeEscape gives for data and errors, its exception included, with the length of data; ValueError 'Trailing \\ in string' for a last backslash; \\x1 is a ValueError under strict and '?' under replace."
+    source := "_codecsmodule.c:185-192", status := .proven
+    prop := ``Codecs.Mend.Decode, thm := some ``Codecs.Mend.decode_proven
+    notes := "UnicodeObj/CodecsMend.lean. The body is one expression. Wrong functions refuted there: errors ignored, the length of the result. Limit: the DeprecationWarning for an unknown escape is left out." },
+  { id := "unicodeobj-codecs-normalize-encoding-value", pyFile := "Modules/_codecsmodule.c"
+    pyFns := ["_codecs__normalize_encoding_impl"]
+    statement := "_codecs._normalize_encoding(s) for every ASCII str: the longest runs of letters, digits and dots before the first NUL, joined by one '_', case kept; for a str with a lone surrogate the UnicodeEncodeError of UTF-8."
+    source := "_codecsmodule.c:1035-1062", status := .proven
+    prop := ``Codecs.Mend.Norm, thm := some ``Codecs.Mend.norm_proven
+    notes := "UnicodeObj/CodecsMend.lean. Wrong functions refuted there: '' for every name, lower case, a NUL read as a separator, a '_' at the end. Limits: the value for a non-ASCII name is left to the difftest; allocation succeeds." }
 ]
 
 end PyLean.UnicodeObj

@@ -76,6 +76,9 @@ def encInit : TdeInit → Json
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
+  | "toml.scalar" =>
+    let lo ← getNat j "lo"
+    return Json.mkObj [("ok", toJson ((List.range 256).map fun i => isScalar (lo + i)))]
   | "toml.loads" =>
     let pf ← pfJ (← getStr j "pf")
     let s ← match j.getObjVal? "doc" with

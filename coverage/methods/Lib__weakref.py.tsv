@@ -5,7 +5,7 @@ Lib/weakref.py	75	80	WeakMethod.__eq__	__eq__(self, other)	modelled	misc-weakmet
 Lib/weakref.py	82	87	WeakMethod.__ne__	__ne__(self, other)	modelled	misc-weakmethod-compare	
 Lib/weakref.py	104	113	WeakValueDictionary.__init__	__init__(self, other=(), /, **kw)	modelled	misc-wvd-death,misc-wvd-init	
 Lib/weakref.py	115	120	WeakValueDictionary.__getitem__	__getitem__(self, key)	modelled	misc-wvd-lookup	
-Lib/weakref.py	122	123	WeakValueDictionary.__delitem__	__delitem__(self, key)	todo		withdrawn: the result is only told if it is .ok: a __delitem__ that raises for a present key passes; needs success for a present live key (Plain); entries were misc-wvd-writes
+Lib/weakref.py	122	123	WeakValueDictionary.__delitem__	__delitem__(self, key)	todo		awaiting re-review: misc-wvd-writes,misc-wvd-delitem
 Lib/weakref.py	125	126	WeakValueDictionary.__len__	__len__(self)	modelled	easy-weakref	
 Lib/weakref.py	128	133	WeakValueDictionary.__contains__	__contains__(self, key)	modelled	misc-wvd-lookup	
 Lib/weakref.py	135	136	WeakValueDictionary.__repr__	__repr__(self)	modelled	easy-weakref	

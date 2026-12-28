@@ -341,6 +341,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   if ["msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname", "verbose", "sfl", "isinit", "newmod", "resolvefn", "frozmeth", "lockrepr", "initattrs", "exec"].contains fn then return ← Spec.runSpec fn j
   if ["pack", "unpack", "classify", "vts", "vhash", "tspyc", "hashpyc", "compile"].contains fn then
     return ← Pyc.runPyc fn j
+  if ["mb_join", "mb_split", "mb_sanity"].contains fn then return ← CachePath.runSmall fn j
   if ["cfs", "sfc", "getsrc", "getcached", "speccached"].contains fn then
     return ← CachePath.runCache fn j
   let init ← (← (← j.getObjVal? "init").getArr?).toList.mapM fun kv => do
