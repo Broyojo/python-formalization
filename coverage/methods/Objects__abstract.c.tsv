@@ -47,7 +47,7 @@ Objects/abstract.c	1206	1209	_PyNumber_PowerNoMod	_PyNumber_PowerNoMod(PyObject 
 Objects/abstract.c	1260	1269	binary_iop	binary_iop(PyObject *v, PyObject *w, const int iop_slot, const int op_slot, const char *op_name)	modelled	abstract-binary-iop-exact	
 Objects/abstract.c	1272	1287	ternary_iop	ternary_iop(PyObject *v, PyObject *w, PyObject *z, const int iop_slot, const int op_slot, const char *op_name)	modelled	abstract-ternary-iop-exact	
 Objects/abstract.c	1307	1327	PyNumber_InPlaceAdd	PyNumber_InPlaceAdd(PyObject *v, PyObject *w)	modelled	abstract-inplace-add-exact	
-Objects/abstract.c	1330	1356	PyNumber_InPlaceMultiply	PyNumber_InPlaceMultiply(PyObject *v, PyObject *w)	todo		awaiting re-review: typeobj-imul-matches-mul,abstract-inplace-multiply-exact
+Objects/abstract.c	1330	1356	PyNumber_InPlaceMultiply	PyNumber_InPlaceMultiply(PyObject *v, PyObject *w)	modelled	typeobj-imul-matches-mul,abstract-inplace-multiply-exact	
 Objects/abstract.c	1359	1363	PyNumber_InPlacePower	PyNumber_InPlacePower(PyObject *v, PyObject *w, PyObject *z)	modelled	abstract-inplace-power-exact	
 Objects/abstract.c	1366	1369	_PyNumber_InPlacePowerNoMod	_PyNumber_InPlacePowerNoMod(PyObject *lhs, PyObject *rhs)	modelled	abstract-inplace-power-exact	
 Objects/abstract.c	1398	1401	PyIndex_Check	PyIndex_Check(PyObject *obj)	modelled	abstract-index-exact	

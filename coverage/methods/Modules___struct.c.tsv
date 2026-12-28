@@ -27,10 +27,10 @@ Modules/_struct.c	449	454	nu_longlong	nu_longlong(_structmodulestate *state, con
 Modules/_struct.c	457	462	nu_ulonglong	nu_ulonglong(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-int-round-trip	
 Modules/_struct.c	465	469	nu_bool	nu_bool(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-bool-code,textlibs-struct-bool-nonzero	
 Modules/_struct.c	473	480	nu_halffloat	nu_halffloat(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-half-unpack	
-Modules/_struct.c	483	488	nu_float	nu_float(_structmodulestate *state, const char *p, const formatdef *f)	todo		awaiting re-review: textlibs-struct-native-float-snan,textlibs-struct-unpack-parts
+Modules/_struct.c	483	488	nu_float	nu_float(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-native-float-snan,textlibs-struct-unpack-parts	
 Modules/_struct.c	491	496	nu_double	nu_double(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-double-bytes	
-Modules/_struct.c	499	505	nu_float_complex	nu_float_complex(_structmodulestate *state, const char *p, const formatdef *f)	todo		awaiting re-review: textlibs-struct-native-complex-snan,textlibs-struct-unpack-parts
-Modules/_struct.c	508	514	nu_double_complex	nu_double_complex(_structmodulestate *state, const char *p, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts
+Modules/_struct.c	499	505	nu_float_complex	nu_float_complex(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-native-complex-snan,textlibs-struct-unpack-parts	
+Modules/_struct.c	508	514	nu_double_complex	nu_double_complex(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts	
 Modules/_struct.c	517	522	nu_void_p	nu_void_p(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-int-round-trip	
 Modules/_struct.c	525	539	np_byte	np_byte(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-int-round-trip,textlibs-struct-native-int-range	
 Modules/_struct.c	542	556	np_ubyte	np_ubyte(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-int-round-trip,textlibs-struct-native-int-range	
@@ -50,8 +50,8 @@ Modules/_struct.c	754	761	np_halffloat	np_halffloat(_structmodulestate *state, c
 Modules/_struct.c	764	773	np_float	np_float(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-float-order,textlibs-struct-float-replaced,textlibs-struct-native-float-pack	
 Modules/_struct.c	776	786	np_double	np_double(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-float-order,textlibs-struct-float-replaced,textlibs-struct-scalar-byte-order,textlibs-struct-double-bytes	
 Modules/_struct.c	789	802	np_float_complex	np_float_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-complex-order,textlibs-struct-le-complex-float-overflow	
-Modules/_struct.c	805	818	np_double_complex	np_double_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-pack-parts
-Modules/_struct.c	821	835	np_void_p	np_void_p(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	todo		awaiting re-review: textlibs-struct-int-round-trip,textlibs-struct-void-p-index-overflow,textlibs-struct-pack-pointer
+Modules/_struct.c	805	818	np_double_complex	np_double_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-pack-parts	
+Modules/_struct.c	821	835	np_void_p	np_void_p(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-int-round-trip,textlibs-struct-void-p-index-overflow,textlibs-struct-pack-pointer	
 Modules/_struct.c	869	883	bu_short	bu_short(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-int-round-trip	
 Modules/_struct.c	886	900	bu_int	bu_int(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-int-round-trip	
 Modules/_struct.c	903	912	bu_uint	bu_uint(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-int-round-trip	
@@ -60,8 +60,8 @@ Modules/_struct.c	933	942	bu_ulonglong	bu_ulonglong(_structmodulestate *state, c
 Modules/_struct.c	945	948	bu_halffloat	bu_halffloat(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-half-unpack	
 Modules/_struct.c	951	954	bu_float	bu_float(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-float-unpack	
 Modules/_struct.c	957	960	bu_double	bu_double(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-double-bytes	
-Modules/_struct.c	963	974	bu_float_complex	bu_float_complex(_structmodulestate *state, const char *p, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts
-Modules/_struct.c	977	990	bu_double_complex	bu_double_complex(_structmodulestate *state, const char *p, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts
+Modules/_struct.c	963	974	bu_float_complex	bu_float_complex(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts	
+Modules/_struct.c	977	990	bu_double_complex	bu_double_complex(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts	
 Modules/_struct.c	993	996	bu_bool	bu_bool(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-bool-code,textlibs-struct-bool-nonzero	
 Modules/_struct.c	999	1024	bp_int	bp_int(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-int-round-trip,textlibs-struct-std-int-range	
 Modules/_struct.c	1027	1050	bp_uint	bp_uint(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-int-round-trip,textlibs-struct-std-int-range	
@@ -70,8 +70,8 @@ Modules/_struct.c	1078	1099	bp_ulonglong	bp_ulonglong(_structmodulestate *state,
 Modules/_struct.c	1102	1105	bp_halffloat	bp_halffloat(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-half-overflow	
 Modules/_struct.c	1108	1117	bp_float	bp_float(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-float-replaced,textlibs-struct-scalar-byte-order	
 Modules/_struct.c	1120	1129	bp_double	bp_double(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-float-replaced,textlibs-struct-scalar-byte-order,textlibs-struct-double-bytes	
-Modules/_struct.c	1132	1144	bp_float_complex	bp_float_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-le-complex-float-overflow,textlibs-struct-pack-parts
-Modules/_struct.c	1147	1159	bp_double_complex	bp_double_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-pack-parts
+Modules/_struct.c	1132	1144	bp_float_complex	bp_float_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-le-complex-float-overflow,textlibs-struct-pack-parts	
+Modules/_struct.c	1147	1159	bp_double_complex	bp_double_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-pack-parts	
 Modules/_struct.c	1162	1170	bp_bool	bp_bool(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-bool-code,textlibs-struct-bool-raises	
 Modules/_struct.c	1201	1215	lu_short	lu_short(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-int-round-trip	
 Modules/_struct.c	1218	1232	lu_int	lu_int(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-int-round-trip	
@@ -81,8 +81,8 @@ Modules/_struct.c	1265	1274	lu_ulonglong	lu_ulonglong(_structmodulestate *state,
 Modules/_struct.c	1277	1280	lu_halffloat	lu_halffloat(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-half-unpack	
 Modules/_struct.c	1283	1286	lu_float	lu_float(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-float-unpack	
 Modules/_struct.c	1289	1292	lu_double	lu_double(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-double-bytes	
-Modules/_struct.c	1295	1306	lu_float_complex	lu_float_complex(_structmodulestate *state, const char *p, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts
-Modules/_struct.c	1309	1322	lu_double_complex	lu_double_complex(_structmodulestate *state, const char *p, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts
+Modules/_struct.c	1295	1306	lu_float_complex	lu_float_complex(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts	
+Modules/_struct.c	1309	1322	lu_double_complex	lu_double_complex(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-unpack-parts	
 Modules/_struct.c	1325	1350	lp_int	lp_int(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-int-round-trip,textlibs-struct-std-int-range	
 Modules/_struct.c	1353	1376	lp_uint	lp_uint(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-int-round-trip,textlibs-struct-std-int-range	
 Modules/_struct.c	1379	1401	lp_longlong	lp_longlong(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-int-round-trip,textlibs-struct-std-int-range	
@@ -90,8 +90,8 @@ Modules/_struct.c	1404	1425	lp_ulonglong	lp_ulonglong(_structmodulestate *state,
 Modules/_struct.c	1428	1431	lp_halffloat	lp_halffloat(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order,textlibs-struct-half-overflow	
 Modules/_struct.c	1434	1443	lp_float	lp_float(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-float-replaced,textlibs-struct-scalar-byte-order	
 Modules/_struct.c	1446	1455	lp_double	lp_double(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-float-replaced,textlibs-struct-scalar-byte-order,textlibs-struct-double-bytes	
-Modules/_struct.c	1458	1471	lp_float_complex	lp_float_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-pack-parts
-Modules/_struct.c	1474	1486	lp_double_complex	lp_double_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	todo		awaiting re-review: textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-pack-parts
+Modules/_struct.c	1458	1471	lp_float_complex	lp_float_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-pack-parts	
+Modules/_struct.c	1474	1486	lp_double_complex	lp_double_complex(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-complex-byte-order,textlibs-struct-complex-order,textlibs-struct-pack-parts	
 Modules/_struct.c	1519	1557	init_endian_tables	init_endian_tables(void *Py_UNUSED(arg))	modelled	textlibs-struct-endian-tables,textlibs-struct-little-is-native	
 Modules/_struct.c	1561	1583	whichtable	whichtable(const char **pfmt)	modelled	textlibs-struct-one-item-size,textlibs-struct-prefix-tables,textlibs-struct-prepare-two-passes	
 Modules/_struct.c	1587	1598	format_equal	format_equal(const formatdef *e, const char *s)	modelled	textlibs-struct-z-codes	
@@ -112,7 +112,7 @@ Modules/_struct.c	2135	2173	Struct_unpack_from_impl	Struct_unpack_from_impl(PySt
 Modules/_struct.c	2189	2199	unpackiter_dealloc	unpackiter_dealloc(PyObject *op)	modelled	textlibs-struct-unpackiter-dealloc	
 Modules/_struct.c	2202	2209	unpackiter_traverse	unpackiter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC tp_traverse slot
 Modules/_struct.c	2212	2223	unpackiter_len	unpackiter_len(PyObject *op, PyObject *Py_UNUSED(dummy))	modelled	textlibs-struct-iter-len,textlibs-struct-iter-len-laws,textlibs-struct-iter-length,textlibs-struct-reinit-iter-len	
-Modules/_struct.c	2231	2251	unpackiter_iternext	unpackiter_iternext(PyObject *op)	todo		awaiting re-review: textlibs-struct-iter-drive,textlibs-struct-iter-length,textlibs-struct-reinit-iter,textlibs-struct-iter-items
+Modules/_struct.c	2231	2251	unpackiter_iternext	unpackiter_iternext(PyObject *op)	modelled	textlibs-struct-iter-drive,textlibs-struct-iter-length,textlibs-struct-reinit-iter,textlibs-struct-iter-items	
 Modules/_struct.c	2286	2318	Struct_iter_unpack_impl	Struct_iter_unpack_impl(PyStructObject *self, PyObject *buffer) /*[clinic end generated code: output=818f89ad4afa8d64 input=9555d2d29d1d9cd2]*/	modelled	textlibs-struct-iter-order,textlibs-struct-iter-unpack-buffer-reinit,textlibs-struct-iter-zero-size	
 Modules/_struct.c	2332	2415	s_pack_internal	s_pack_internal(PyStructObject *soself, PyObject *const *args, char* buf, _structmodulestate *state)	modelled	textlibs-struct-pack-into-0p-outside-field,textlibs-struct-pack-into-alias,textlibs-struct-pack-items,textlibs-struct-pack-length,textlibs-struct-pack-p-field,textlibs-struct-reinit-pack,textlibs-struct-reinit-pack-into,textlibs-struct-s-pads,textlibs-struct-void-p-index-overflow	
 Modules/_struct.c	2431	2459	Struct_pack_impl	Struct_pack_impl(PyStructObject *self, PyObject * const *values, Py_ssize_t values_length) /*[clinic end generated code: output=5766e18f596cae9e input=295f4b1a97747458]*/	modelled	textlibs-struct-le-complex-float-overflow,textlibs-struct-pack-count,textlibs-struct-pack-length,textlibs-struct-pack-values,textlibs-struct-reinit-pack	

@@ -96,7 +96,7 @@ Objects/listobject.c	2965	3227	list_sort_impl	list_sort_impl(PyListObject *self,
 Objects/listobject.c	3232	3245	PyList_Sort	PyList_Sort(PyObject *v)	modelled	bytesobj-sort-compare-agree,listsort-fails	
 Objects/listobject.c	3255	3261	list_reverse_impl	list_reverse_impl(PyListObject *self) /*[clinic end generated code: output=482544fc451abea9 input=04ac8e0c6a66e4d9]*/	modelled	bytesobj-list-contents,bytesobj-list-ops-wf	
 Objects/listobject.c	3264	3278	PyList_Reverse	PyList_Reverse(PyObject *v)	modelled	bytesobj-capi-agree,bytesobj-list-contents	
-Objects/listobject.c	3281	3293	PyList_AsTuple	PyList_AsTuple(PyObject *v)	todo		awaiting re-review: bytesobj-capi-agree,bytesobj-tuple-from-items
+Objects/listobject.c	3281	3293	PyList_AsTuple	PyList_AsTuple(PyObject *v)	modelled	bytesobj-capi-agree,bytesobj-tuple-from-items	
 Objects/listobject.c	3296	3310	_PyList_AsTupleAndClear	_PyList_AsTupleAndClear(PyListObject *self)	modelled	bytesobj-capi-construct	
 Objects/listobject.c	3313	3330	_PyList_FromStackRefStealOnSuccess	_PyList_FromStackRefStealOnSuccess(const _PyStackRef *src, Py_ssize_t n)	modelled	bytesobj-capi-construct	
 Objects/listobject.c	3346	3375	list_index_impl	list_index_impl(PyListObject *self, PyObject *value, Py_ssize_t start, Py_ssize_t stop) /*[clinic end generated code: output=ec51b88787e4e481 input=40ec5826303a0eb1]*/	modelled	bytesobj-index-agree,bytesobj-list-index-call,bytesobj-list-index-step,bytesobj-list-search-reentrant,sequences-index-agree	
@@ -110,8 +110,8 @@ Objects/listobject.c	3568	3590	list_vectorcall	list_vectorcall(PyObject *type, P
 Objects/listobject.c	3600	3615	list___sizeof___impl	list___sizeof___impl(PyListObject *self) /*[clinic end generated code: output=3417541f95f9a53e input=b8030a5d5ce8a187]*/	modelled	bytesobj-list-sizeof-during-sort,bytesobj-list-sizeof-exact	
 Objects/listobject.c	3655	3672	list_slice_step_lock_held	list_slice_step_lock_held(PyListObject *a, Py_ssize_t start, Py_ssize_t step, Py_ssize_t len)	modelled	rangeslice-list-slice-indices	
 Objects/listobject.c	3675	3691	list_slice_wrap	list_slice_wrap(PyListObject *aa, Py_ssize_t start, Py_ssize_t stop, Py_ssize_t step)	modelled	rangeslice-list-slice-indices	
-Objects/listobject.c	3694	3703	list_slice_subscript	list_slice_subscript(PyObject* self, PyObject* item)	todo		awaiting re-review: bytesobj-slice-reads,bytesobj-list-slice-subscript
-Objects/listobject.c	3706	3709	_PyList_SliceSubscript	_PyList_SliceSubscript(PyObject* _self, PyObject* item)	todo		awaiting re-review: bytesobj-slice-reads,bytesobj-list-slice-subscript
+Objects/listobject.c	3694	3703	list_slice_subscript	list_slice_subscript(PyObject* self, PyObject* item)	modelled	bytesobj-slice-reads,bytesobj-list-slice-subscript	
+Objects/listobject.c	3706	3709	_PyList_SliceSubscript	_PyList_SliceSubscript(PyObject* _self, PyObject* item)	modelled	bytesobj-slice-reads,bytesobj-list-slice-subscript	
 Objects/listobject.c	3712	3733	list_subscript	list_subscript(PyObject* _self, PyObject* item)	modelled	bytesobj-list-subscript-dispatch,sequences-subscript-agree	
 Objects/listobject.c	3736	3750	adjust_slice_indexes	adjust_slice_indexes(PyListObject *lst, Py_ssize_t *start, Py_ssize_t *stop, Py_ssize_t step)	modelled	sequences-list-slice-assign	
 Objects/listobject.c	3753	3916	list_ass_subscript_lock_held	list_ass_subscript_lock_held(PyObject *_self, PyObject *item, PyObject *value)	modelled	bytesobj-list-ass-slice-errors,bytesobj-list-ass-slice-iter,bytesobj-list-ass-subscript-arms,bytesobj-list-ass-subscript-obj,bytesobj-list-del-slice,sequences-insert-is-slice-assign,sequences-insert-is-slice-assign-ssize,sequences-list-slice-assign	

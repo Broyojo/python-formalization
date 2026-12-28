@@ -21,7 +21,7 @@ Lib/concurrent/futures/_base.py	145	147	_AcquireFutures.__exit__	__exit__(self, 
 Lib/concurrent/futures/_base.py	149	168	_create_and_install_waiters	_create_and_install_waiters(fs, return_when)	modelled	futures-install,values-futures-install-waiters	
 Lib/concurrent/futures/_base.py	171	190	_yield_finished_futures	_yield_finished_futures(fs, waiter, ref_collect)	modelled	futures-install	
 Lib/concurrent/futures/_base.py	193	253	as_completed	as_completed(fs, timeout=None)	modelled	futures-as-completed,values-futures-wait	
-Lib/concurrent/futures/_base.py	257	306	wait	wait(fs, timeout=None, return_when=ALL_COMPLETED)	todo		awaiting re-review: futures-wait,values-futures-wait
+Lib/concurrent/futures/_base.py	257	306	wait	wait(fs, timeout=None, return_when=ALL_COMPLETED)	modelled	futures-wait,values-futures-wait	
 Lib/concurrent/futures/_base.py	309	317	_result_or_cancel	_result_or_cancel(fut, timeout=None)	modelled	futures-result	
 Lib/concurrent/futures/_base.py	323	330	Future.__init__	__init__(self)	modelled	futures-state	
 Lib/concurrent/futures/_base.py	332	337	Future._invoke_callbacks	_invoke_callbacks(self)	modelled	futures-callbacks	

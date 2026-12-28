@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
 Lib/zoneinfo/_common.py	4	29	load_tzdata	load_tzdata(key)	modelled	datetime-zoneinfo-load-tzdata-exact	
-Lib/zoneinfo/_common.py	32	132	load_data	load_data(fobj)	todo		awaiting re-review: datetime-zoneinfo-load-data-no-assertion,datetime-zoneinfo-load-data-shape,datetime-zoneinfo-load-data-valueerror,datetime-zoneinfo-load-data-values
-Lib/zoneinfo/_common.py	146	148	_TZifHeader.__init__	__init__(self, *args)	todo		awaiting re-review: datetime-zoneinfo-load-data-shape,datetime-zoneinfo-tzif-header
-Lib/zoneinfo/_common.py	151	168	_TZifHeader.from_file	from_file(cls, stream)	todo		awaiting re-review: datetime-zoneinfo-load-data-valueerror,datetime-zoneinfo-tzif-header
+Lib/zoneinfo/_common.py	32	132	load_data	load_data(fobj)	todo		withdrawn: Values are stated for well-formed files only: a loader without the check of the newline before the TZ line, or with another exception for a transition index that is out of range, passes. Needs the two ValueErrors of the body with the inputs that raise them, and the assert.; entries were datetime-zoneinfo-load-data-no-assertion,datetime-zoneinfo-load-data-shape,datetime-zoneinfo-load-data-valueerror,datetime-zoneinfo-load-data-values
+Lib/zoneinfo/_common.py	146	148	_TZifHeader.__init__	__init__(self, *args)	modelled	datetime-zoneinfo-load-data-shape,datetime-zoneinfo-tzif-header	
+Lib/zoneinfo/_common.py	151	168	_TZifHeader.from_file	from_file(cls, stream)	modelled	datetime-zoneinfo-load-data-valueerror,datetime-zoneinfo-tzif-header	

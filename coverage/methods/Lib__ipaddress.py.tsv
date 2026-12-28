@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/ipaddress.py	25	51	ip_address	ip_address(address)	todo		awaiting re-review: ipaddress-ip-address,ipaddress-ip-address-catches
+Lib/ipaddress.py	25	51	ip_address	ip_address(address)	modelled	ipaddress-ip-address,ipaddress-ip-address-catches	
 Lib/ipaddress.py	54	80	ip_network	ip_network(address, strict=True)	modelled	ipaddress-ip-network	
 Lib/ipaddress.py	83	114	ip_interface	ip_interface(address)	modelled	ipaddress-ip-interface	
 Lib/ipaddress.py	117	134	v4_int_to_packed	v4_int_to_packed(address)	modelled	ipaddress-int-to-packed	
@@ -33,14 +33,14 @@ Lib/ipaddress.py	601	602	_BaseAddress.__str__	__str__(self)	modelled	ipaddress-v
 Lib/ipaddress.py	604	605	_BaseAddress.__hash__	__hash__(self)	modelled	ipaddress-hash	
 Lib/ipaddress.py	607	608	_BaseAddress._get_address_key	_get_address_key(self)	modelled	ipaddress-mixed-type-key	
 Lib/ipaddress.py	610	611	_BaseAddress.__reduce__	__reduce__(self)	modelled	ipaddress-reduce	
-Lib/ipaddress.py	613	660	_BaseAddress.__format__	__format__(self, fmt)	todo		awaiting re-review: ipaddress-format,ipaddress-format-specs
+Lib/ipaddress.py	613	660	_BaseAddress.__format__	__format__(self, fmt)	modelled	ipaddress-format,ipaddress-format-specs	
 Lib/ipaddress.py	671	672	_BaseNetwork.__repr__	__repr__(self)	modelled	ipaddress-repr	
 Lib/ipaddress.py	674	675	_BaseNetwork.__str__	__str__(self)	modelled	ipaddress-net-text	
 Lib/ipaddress.py	677	687	_BaseNetwork.hosts	hosts(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	689	693	_BaseNetwork.__iter__	__iter__(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	695	706	_BaseNetwork.__getitem__	__getitem__(self, n)	modelled	ipaddress-getitem-sequence	
-Lib/ipaddress.py	708	718	_BaseNetwork.__lt__	__lt__(self, other)	todo		awaiting re-review: ipaddress-net-compare,ipaddress-net-order
-Lib/ipaddress.py	720	726	_BaseNetwork.__eq__	__eq__(self, other)	todo		awaiting re-review: ipaddress-net-compare,ipaddress-net-order
+Lib/ipaddress.py	708	718	_BaseNetwork.__lt__	__lt__(self, other)	modelled	ipaddress-net-compare,ipaddress-net-order	
+Lib/ipaddress.py	720	726	_BaseNetwork.__eq__	__eq__(self, other)	modelled	ipaddress-net-compare,ipaddress-net-order	
 Lib/ipaddress.py	728	729	_BaseNetwork.__hash__	__hash__(self)	modelled	ipaddress-hash	
 Lib/ipaddress.py	731	741	_BaseNetwork.__contains__	__contains__(self, other)	modelled	ipaddress-contains-mem,ipaddress-overlaps-share	
 Lib/ipaddress.py	743	748	_BaseNetwork.overlaps	overlaps(self, other)	modelled	ipaddress-overlaps-share	
@@ -53,7 +53,7 @@ Lib/ipaddress.py	772	774	_BaseNetwork.num_addresses	num_addresses(self)	modelled
 Lib/ipaddress.py	777	782	_BaseNetwork._address_class	_address_class(self)	modelled	ipaddress-address-class	
 Lib/ipaddress.py	785	786	_BaseNetwork.prefixlen	prefixlen(self)	modelled	easy-ipaddress	
 Lib/ipaddress.py	788	861	_BaseNetwork.address_exclude	address_exclude(self, other)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total	
-Lib/ipaddress.py	863	909	_BaseNetwork.compare_networks	compare_networks(self, other)	todo		awaiting re-review: ipaddress-net-compare,ipaddress-net-order
+Lib/ipaddress.py	863	909	_BaseNetwork.compare_networks	compare_networks(self, other)	modelled	ipaddress-net-compare,ipaddress-net-order	
 Lib/ipaddress.py	911	919	_BaseNetwork._get_networks_key	_get_networks_key(self)	modelled	ipaddress-mixed-type-key	
 Lib/ipaddress.py	921	972	_BaseNetwork.subnets	subnets(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total,ipaddress-subnets-args,ipaddress-subnets-partition,ipaddress-subnets-validation	
 Lib/ipaddress.py	974	1013	_BaseNetwork.supernet	supernet(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-supernet-args,ipaddress-supernet-contains,ipaddress-supernet-validation	

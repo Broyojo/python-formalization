@@ -14,7 +14,7 @@ Lib/tokenize.py	226	271	Untokenizer.untokenize	untokenize(self, iterable)	modell
 Lib/tokenize.py	273	324	Untokenizer.compat	compat(self, token, iterable)	modelled	pygrammar-tok-compat	
 Lib/tokenize.py	327	345	untokenize	untokenize(iterable)	modelled	pygrammar-tok-untokenize	
 Lib/tokenize.py	348	357	_get_normal_name	_get_normal_name(orig_enc)	modelled	pygrammar-tok-detect,pygrammar-tok-normal-name	
-Lib/tokenize.py	359	455	detect_encoding	detect_encoding(readline)	todo		awaiting re-review: pygrammar-tok-detect,pygrammar-tok-detect-noncodec,pygrammar-tok-open,pygrammar-tok-tokenize,pygrammar-tok-detect-whole
+Lib/tokenize.py	359	455	detect_encoding	detect_encoding(readline)	modelled	pygrammar-tok-detect,pygrammar-tok-detect-noncodec,pygrammar-tok-open,pygrammar-tok-tokenize,pygrammar-tok-detect-whole	
 Lib/tokenize.py	458	471	open	open(filename)	modelled	pygrammar-tok-open	
 Lib/tokenize.py	473	499	tokenize	tokenize(readline)	modelled	pygrammar-tok-rlgen,pygrammar-tok-tokenize	
 Lib/tokenize.py	501	507	generate_tokens	generate_tokens(readline)	modelled	pygrammar-tok-generate	

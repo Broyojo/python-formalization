@@ -3,8 +3,8 @@ Modules/_codecsmodule.c	65	_codecs_register	FAITHFUL	yes	yes	yes	codecsRegister 
 Modules/_codecsmodule.c	85	_codecs_unregister	FAITHFUL	yes	yes	yes	codecsUnregister is PyCodec_Unregister then None (:88-92); RegisterDoc pins the identity removal and the cache clear.
 Modules/_codecsmodule.c	105	_codecs_lookup_impl	FAITHFUL	yes	yes	yes	codecsLookup is the clinic str converter (embedded NUL refused, measured) then _PyCodec_Lookup; CApiMatchesLib ties it to PyCodec_KnownEncoding and the C getters.
 Modules/_codecsmodule.c	168	codec_tuple	FAITHFUL	yes	yes	yes	codecTuple mirrors :170-173; EscapeRoundTrip pins the length component on both escape functions.
-Modules/_codecsmodule.c	185	_codecs_escape_decode_impl	HOLLOW	yes	no	yes	output of escape_encode only: errors= ignored, and any result for '\x1' or a last backslash, passes; needs it equal to PyBytes_DecodeEscape with the length
-Modules/_codecsmodule.c	202	_codecs_escape_encode_impl	HOLLOW	yes	no	yes	round trip only: a version that writes every byte as \xNN passes; needs the escape of each byte
+Modules/_codecsmodule.c	185	_codecs_escape_decode_impl	FAITHFUL	yes	yes	yes	Bytes and consumed length for each escape, with errors= strict, ignore, replace and the ValueErrors (run on 3.15.2: a\x1 and a trailing backslash agree).
+Modules/_codecsmodule.c	202	_codecs_escape_encode_impl	FAITHFUL	yes	yes	yes	Text of each byte value, the length of the input, OverflowError past the size limit; hex in capitals or a quote without backslash fails.
 Modules/_codecsmodule.c	592	_codecs_mbcs_decode_impl	FAITHFUL	-	-	-	platform applies: inside the #ifdef MS_WINDOWS block of Modules/_codecsmodule.c:581-643, not in the Linux build.
 Modules/_codecsmodule.c	611	_codecs_oem_decode_impl	FAITHFUL	-	-	-	platform applies: inside the #ifdef MS_WINDOWS block of Modules/_codecsmodule.c:581-643, not in the Linux build.
 Modules/_codecsmodule.c	631	_codecs_code_page_decode_impl	FAITHFUL	-	-	-	platform applies: inside the #ifdef MS_WINDOWS block of Modules/_codecsmodule.c:581-643, not in the Linux build.
@@ -14,5 +14,5 @@ Modules/_codecsmodule.c	945	_codecs_code_page_encode_impl	FAITHFUL	-	-	-	platfor
 Modules/_codecsmodule.c	972	_codecs_register_error_impl	FAITHFUL	yes	yes	yes	PyCodec_RegisterError then None (:975-978); ErrorRegistryDoc pins refusal and registration.
 Modules/_codecsmodule.c	999	_codecs__unregister_error_impl	FAITHFUL	yes	yes	yes	_PyCodec_UnregisterError's -1/0/1 as error/False/True (:1002); ErrorRegistryDoc pins each.
 Modules/_codecsmodule.c	1017	_codecs_lookup_error_impl	FAITHFUL	yes	yes	yes	PyCodec_LookupError (:1020); ErrorRegistryDoc pins found, unknown and strict.
-Modules/_codecsmodule.c	1035	_codecs__normalize_encoding_impl	HOLLOW	yes	no	yes	only a refuted entry speaks of this function: wrong function: '' for every name that is no built-in codec's (unicodeobj-enc-fast-is-registry only asks for those); needed: the text that unicodeobj-enc-normalize proves for _Py_normalize_encoding, up to the first NUL, returned as str, and a failed UTF-8 conversion
+Modules/_codecsmodule.c	1035	_codecs__normalize_encoding_impl	FAITHFUL	yes	yes	yes	The text for every ASCII name: runs of punctuation give one underscore, the dot stays, the case is kept (run on 3.15.2); lower case or doubled underscores fails.
 Modules/_codecsmodule.c	1137	PyInit__codecs	FAITHFUL	-	-	-	internal-bootstrap applies: returns PyModuleDef_Init(&codecsmodule) with no branch.
