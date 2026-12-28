@@ -124,6 +124,6 @@ Modules/_asynciomodule.c	4189	4204	_asyncio_future_discard_from_awaited_by_impl	
 Modules/_asynciomodule.c	4207	4234	module_traverse	module_traverse(PyObject *mod, visitproc visit, void *arg)	excluded		no-behaviour: GC slot; nothing Python-visible
 Modules/_asynciomodule.c	4237	4270	module_clear	module_clear(PyObject *mod)	todo		awaiting re-review: asynciofut-cend,asynciofut-cend-wrong
 Modules/_asynciomodule.c	4273	4276	module_free	module_free(void *mod)	todo		awaiting re-review: asynciofut-cend,asynciofut-cend-wrong
-Modules/_asynciomodule.c	4279	4357	module_init	module_init(asyncio_state *state)	todo		changed-in-3.15:
-Modules/_asynciomodule.c	4381	4415	module_exec	module_exec(PyObject *mod)	todo		
-Modules/_asynciomodule.c	4438	4441	PyInit__asyncio	PyInit__asyncio(void)	todo		
+Modules/_asynciomodule.c	4279	4357	module_init	module_init(asyncio_state *state)	todo		awaiting re-review: asynciofut-cinit,asynciofut-cinit-wrong
+Modules/_asynciomodule.c	4381	4415	module_exec	module_exec(PyObject *mod)	todo		awaiting re-review: asynciofut-cinit,asynciofut-cinit-wrong
+Modules/_asynciomodule.c	4438	4441	PyInit__asyncio	PyInit__asyncio(void)	todo		awaiting re-review: asynciofut-cinit

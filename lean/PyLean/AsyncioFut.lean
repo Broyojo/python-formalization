@@ -27,6 +27,7 @@ import PyLean.AsyncioFut.CAwait
 import PyLean.AsyncioFut.CTaskAll
 import PyLean.AsyncioFut.CAll
 import PyLean.AsyncioFut.CEnd
+import PyLean.AsyncioFut.CInit
 
 /-!
 asyncio's `Future` and `Task`, both twins (`Modules/_asynciomodule.c`, `Lib/asyncio/futures.py`,
@@ -724,7 +725,19 @@ def entries : List Entry := [
     statement := "Ten wrong functions do not have the law of asynciofut-cend. For a task or a future: it leaves the register before the finalizer; after the callbacks; the finalizer runs each time; weak references are cleared before the finalizer; an object that is kept leaves the register; the fields are released before the callbacks; an object that is kept is freed. For the module: the running loop stays; those of all threads go; one reference stays."
     source := "Modules/_asynciomodule.c:1782-1797, :2986-3007, :4237-4276"
     status := .proven, prop := ``CEnd.EndWrong, thm := some ``CEnd.endWrong_proven
-    notes := "Lean: AsyncioFut/CEnd.lean." }
+    notes := "Lean: AsyncioFut/CEnd.lean." },
+  { id := "asynciofut-cinit", pyFile := "Modules/_asynciomodule.c"
+    pyFns := ["PyInit__asyncio", "module_exec", "module_init"]
+    statement := "Constant body: PyInit__asyncio returns the definition of the module, with the name _asyncio, its fifteen functions in their order, and module_exec as what runs when a module is executed; it runs and raises nothing itself. For a new module and any answers of the modules that are imported: first the types TaskStepMethWrapper, FutureIter, Future and Task are made, and Future and Task, in this order, are put into the module; then asyncio is imported; then asyncio.events, asyncio.base_futures, asyncio.exceptions, asyncio.base_tasks, asyncio.coroutines and traceback, each followed by the reads of its attributes (_get_event_loop_policy; _future_repr; InvalidStateError, CancelledError; _task_repr, _task_get_stack, _task_print_stack; iscoroutine; extract_stack), which go into the members of the state with their names; then weakref is imported and its WeakSet is read and called. The register of tasks is the new WeakSet, that of eager tasks and the cache of types are new empty sets. The first exception of any of these steps goes out, no step is made after it, and what was set before it stays in the state. No other function has this law."
+    source := "Modules/_asynciomodule.c:4279-4441"
+    status := .proven, prop := ``CInit.Init, thm := some ``CInit.init_proven
+    notes := "Assumed: no MemoryError, so making the types, the sets and the tuple ('context',) does not fail, nor does putting a type into the module. An import, a read of an attribute and the call of WeakSet are any functions of the world that may raise. The import is PyImport_ImportModule: that it calls builtins.__import__ and then takes the module of sys.modules is not said here. Not in the model: the other parts of the definition (doc, size, slots for the GIL and for interpreters) and the pointer debug_offsets, which only a debugger reads. Tested against CPython 3.15.2 (difftest/asyncio_init_diff.py --cases 20000, seeds 1 to 4) with second instances of _asyncio, fakes for the imported modules that raise at any step, and gc.get_referents for the members of the state. Lean: AsyncioFut/CInit.lean." },
+  { id := "asynciofut-cinit-wrong", pyFile := "Modules/_asynciomodule.c"
+    pyFns := ["module_exec", "module_init"]
+    statement := "Six wrong functions do not have the law of asynciofut-cinit: the imports before the types; the class WeakSet in the place of a new one; a missing attribute passed over; what was set dropped after an exception; asyncio not imported first; Future not put into the module."
+    source := "Modules/_asynciomodule.c:4279-4415"
+    status := .proven, prop := ``CInit.InitWrong, thm := some ``CInit.initWrong_proven
+    notes := "Lean: AsyncioFut/CInit.lean." }
 ]
 
 end PyLean.AsyncioFut
