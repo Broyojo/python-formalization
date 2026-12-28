@@ -18,7 +18,7 @@ import common
 
 NAMES = ["a", "b", "a.b", "a.b.c", "a-b", "a.c", "ab", "a.bc", "b.a", "a..b", "\u00e9", "a.b.c.d", "a!x"]
 LEVELS = ["DEBUG", "INFO", "WARN", "NOTSET", "CRITICAL", "debug", "5", ""]
-INTS = ["0", "1", " 7 ", "-1", "x", "1_0", ""]
+INTS = ["0", "1", " 7 ", "-1", "x", "1_0", "", "x" * 300, "\u00e9" * 250, "1" * 4300, "1" * 4301, "1" * 4301 + "x", "'" * 199, "a\"'" * 80, "\u0661\u0662", "1.0", "\U0001f600" * 220]
 
 
 def commas(rng, names):
@@ -44,8 +44,8 @@ def common_part(cp):
     for t in {v for _, s in sects for k, v in s if k == "propagate"}:
         try:
             ints.append([t, int(t)])
-        except ValueError:
-            pass
+        except ValueError as e:
+            ints.append([t, exc(e)])
     return {"sects": sects, "levels": [[k, v] for k, v in logging._nameToLevel.items()], "ints": ints}
 
 
@@ -114,7 +114,7 @@ def loggers(rng):
                 if rng.random() < 0.99:
                     d["qualname"] = rng.choice(NAMES) if rng.random() < 0.97 else rng.choice(["", "root"])
                 if rng.random() < 0.5:
-                    d["propagate"] = rng.choice(INTS[:4]) if rng.random() < 0.95 else rng.choice(INTS)
+                    d["propagate"] = rng.choice(INTS[:4]) if rng.random() < 0.85 else rng.choice(INTS)
                 sects["logger_" + n] = d
         if rng.random() < 0.98:
             sects["logger_root"] = section()

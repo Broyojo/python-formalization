@@ -155,7 +155,7 @@ theorem handlersLaw_proven : HandlersLaw installHandlers := by
   | none => rw [q] at h; obtain ⟨a, h⟩ := h; rw [h]; simp
 
 /-! ### Wrong functions -/
-def oneCfg (sects : List (T × List (T × T))) : Cfg := ⟨fun n => get n sects, fun t => if t = cs "INFO" then some 20 else none, fun _ => none⟩
+def oneCfg (sects : List (T × List (T × T))) : Cfg := ⟨fun n => get n sects, fun t => if t = cs "INFO" then some 20 else none, fun _ => .error ⟨"ValueError", cs "no int"⟩⟩
 /-- Class k is a MemoryHandler; everything has the value 0. -/
 def outAll (m : Bool) : Out := ⟨fun _ => .ok 0, fun _ => .ok 0, fun _ _ _ => .ok (), fun _ => m⟩
 /-- keys=x,y; x has the target y and an empty formatter -/

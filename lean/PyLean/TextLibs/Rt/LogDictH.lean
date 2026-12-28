@@ -40,6 +40,8 @@ structure W where
   /-- bool(v) -/
   truth : V → Bool
   repr : V → T
+  /-- The members of a tuple, also of a subclass; none for what is no tuple -/
+  tup : V → Option (List V)
   /-- `self.config['formatters'][v]`, `self.config['handlers'][v]` -/
   fmtAt : V → Except E V
   handAt : V → Except E V
@@ -59,8 +61,8 @@ structure W where
   /-- `'()' in v` -/
   parens : V → Bool
   queueLike : V → Bool
-  /-- The members of an iterable, or what `iter` raises, and a list as a value -/
-  items : V → Except E (List V)
+  /-- The members that an iterable gives, and what it, or `iter`, raises after them; and a list as a value -/
+  items : V → List V × Option E
   list : List V → V
   /-- `v.items()` for the value of '.' -/
   props : V → List (T × V)
@@ -78,11 +80,17 @@ abbrev R (α : Type) := Except E α × D
 def bnd (r : R α) (f : α → D → R β) : R β := match r with | (.ok a, d) => f a d | (.error e, d) => (.error e, d)
 @[simp] theorem bnd_ok (a : α) (d : D) (f : α → D → R β) : bnd (.ok a, d) f = f a d := rfl
 @[simp] theorem bnd_err (e : E) (d : D) (f : α → D → R β) : bnd (.error e, d) f = (.error e, d) := rfl
-def badF (w : W) (v : V) : E := err "ValueError" (cs "Unable to set formatter " ++ w.repr v)
-def badT (w : W) (v : V) : E := err "ValueError" (cs "Unable to set target handler " ++ w.repr v)
-def badQ (w : W) (v : V) : E := err "TypeError" (cs "Invalid queue specifier " ++ w.repr v)
-def badL (w : W) (v : V) : E := err "TypeError" (cs "Invalid listener specifier " ++ w.repr v)
-def badH (w : W) (v : V) : E := err "ValueError" (cs "Unable to set required handler " ++ w.repr v)
+/-- `raise c('p%r' % v)`: a tuple v is the row of the operands, so that one with one member shows the member, and any other is a TypeError of its own (Objects/unicode_format.c:105-114, 1089-1099) -/
+def pct (w : W) (c : String) (p : T) (v : V) : E := match w.tup v with
+  | none => err c (p ++ w.repr v)
+  | some [x] => err c (p ++ w.repr x)
+  | some [] => err "TypeError" (cs "not enough arguments for format string (got 0)")
+  | some l => err "TypeError" (cs "not all arguments converted during string formatting (required 1, got " ++ cs (toString l.length) ++ cs ")")
+def badF (w : W) (v : V) : E := pct w "ValueError" (cs "Unable to set formatter ") v
+def badT (w : W) (v : V) : E := pct w "ValueError" (cs "Unable to set target handler ") v
+def badQ (w : W) (v : V) : E := pct w "TypeError" (cs "Invalid queue specifier ") v
+def badL (w : W) (v : V) : E := pct w "TypeError" (cs "Invalid listener specifier ") v
+def badH (w : W) (v : V) : E := pct w "ValueError" (cs "Unable to set required handler ") v
 /-- `valid_ident(k)` (:298-302) -/
 def badI (w : W) (k : T) : E := err "ValueError" (cs "Not a valid Python identifier: " ++ w.repr (.s k))
 def unbound : E := err "UnboundLocalError" (cs "cannot access local variable 'hn' where it is not associated with a value")
@@ -128,9 +136,9 @@ def queueB (w : W) (d : D) : R Unit := match get (cs "listener") d with
 /-- `handlers` (:855-866) -/
 def queueC (w : W) (copy d : D) : R Unit := match get (cs "handlers") d with
   | none => (.ok (), d)
-  | some v => match w.items v with
-    | .error _ => (.error unbound, d)
-    | .ok l => bnd (reqLoop w copy d l []) fun hl d => (.ok (), dput (cs "handlers") (w.list hl) d)
+  | some v => bnd (reqLoop w copy d (w.items v).1 []) fun hl d => match (w.items v).2 with
+    | some _ => (.error (match (w.items v).1.getLast? with | none => unbound | some hn => badH w hn), d)
+    | none => (.ok (), dput (cs "handlers") (w.list hl) d)
 def queuePart (w : W) (copy d : D) : R Unit := bnd (queueA w d) fun _ d => bnd (queueB w d) fun _ d => queueC w copy d
 /-- `config.pop('class')`: its value, or none for the KeyError -/
 def clsOf (w : W) (d : D) : Option V := match get (cs "class") d with | some v => some v | none => if w.conv = true then some .none else none
@@ -207,9 +215,12 @@ def convListener (w : W) (v : V) : Except E V :=
     | .s _ => w.resolve v
     | _ => if w.isDict v = true ∧ w.parens v = true then w.custom v else .error (badL w v)) >>= fun c =>
   if w.callable c = true ∧ (isText v && w.isType c && !w.isListener c) = false then .ok c else .error (badL w v)
-def convHands (w : W) (v : V) : Except E V := match w.items v with
-  | .error _ => .error unbound
-  | .ok l => match l.find? fun h => ready w h = none with | some h => .error (badH w h) | none => .ok (w.list (l.filterMap (ready w)))
+def convHands (w : W) (v : V) : Except E V := match (w.items v).1.find? fun h => ready w h = none with
+  | some h => .error (badH w h)
+  | none => match (w.items v).2, (w.items v).1.getLast? with
+    | none, _ => .ok (w.list ((w.items v).1.filterMap (ready w)))
+    | some _, none => .error unbound
+    | some _, some h => .error (badH w h)
 /-- The arguments that are looked at for a kind of class, in their order, with what the class gets for them -/
 def special (w : W) : Kind → List (T × (V → Except E V))
   | .mem => [(cs "flushLevel", w.level), (cs "target", fun v => match ready w v with | some h => .ok h | none => .error (badT w v))]
@@ -244,7 +255,7 @@ abbrev Fn := W → D → R Nat
 def ConfigureHandlerLaw (f : Fn) : Prop := ∀ (w : W) (c : D), (c.map (·.1)).Nodup →
   (f w c).1 = first (fmE w c) (factoryOf w c >>= fun p => first (convE (special w p.2) c ++ idE w c) (build w p.1 (kwOf (special w p.2) c) >>= fun n => first (actE w n c) (.ok n))) ∧
   (fmE w c = [] → ∀ fac, factoryOf w c = .ok (fac, .mem) → (∀ v, get (cs "flushLevel") c = some v → bad (w.level v) = []) → ∀ v h, get (cs "target") c = some v → w.handAt v = .ok h → w.isHandler h = false → ∀ k, get k (f w c).2 = get k c) ∧
-  (fmE w c = [] → ∀ fac, factoryOf w c = .ok (fac, .queue) → convE [(cs "queue", convQueue w), (cs "listener", convListener w)] c = [] → ∀ v l x h, get (cs "handlers") c = some v → w.items v = .ok l → (l.find? fun h => ready w h = none) = some x → w.handAt x = .ok h → ∀ k, get k (f w c).2 = get k c)
+  (fmE w c = [] → ∀ fac, factoryOf w c = .ok (fac, .queue) → convE [(cs "queue", convQueue w), (cs "listener", convListener w)] c = [] → ∀ v x h, get (cs "handlers") c = some v → ((w.items v).1.find? fun h => ready w h = none) = some x → w.handAt x = .ok h → ∀ k, get k (f w c).2 = get k c)
 
 /-! ### Proof -/
 def step (p : T × (V → Except E V)) (d : D) : R Unit := match get p.1 d with
@@ -438,12 +449,17 @@ theorem queue_same (w : W) (copy d : D) : Same (queuePart w copy d) (steps (spec
     | none => exact Same.rfl' _
     | some v =>
       unfold convHands; dsimp only
-      cases w.items v with
-      | error e => exact Same.rfl' _
-      | ok l =>
+      generalize w.items v = l
+      obtain ⟨l, e⟩ := l
+      cases e with
+      | none =>
         dsimp only
         have := Same.bnd (req_eq w copy d l []) (f := fun hl d => ((.ok (), dput (cs "handlers") (w.list hl) d) : R Unit)) (g := fun hl d => (.ok (), dput (cs "handlers") (w.list hl) d)) fun _ _ => Same.rfl' _
         refine ⟨this.1.trans ?_, fun x hx => (this.2 x hx).trans ?_⟩ <;> cases (l.find? fun h => ready w h = none) <;> rfl
+      | some e =>
+        dsimp only
+        have := Same.bnd (req_eq w copy d l []) (f := fun hl d => ((.error (match l.getLast? with | none => unbound | some hn => badH w hn), d) : R Unit)) (g := fun hl d => (.error (match l.getLast? with | none => unbound | some hn => badH w hn), d)) fun _ _ => Same.rfl' _
+        refine ⟨this.1.trans ?_, fun x hx => (this.2 x hx).trans ?_⟩ <;> cases (l.find? fun h => ready w h = none) <;> cases l.getLast? <;> rfl
 theorem get_filter (k : T) (p : T → Bool) (l : D) : get k (l.filter fun x => p x.1) = if p k = true then get k l else none := by
   induction l with
   | nil => simp [get, Li.get]
@@ -794,7 +810,7 @@ theorem configureHandlerLaw_proven : ConfigureHandlerLaw configureHandler := by
           exact ⟨_, _, rfl, fun k hk => dput_none _ _ _ _ (by rw [base_get c _ (by decide), q]; simp) (base_none k c hk)⟩
     obtain ⟨d, e, m, dn⟩ := this
     rw [body_ok w c hf, fe, m]; exact update_same k d c nd dn
-  · intro hf fac ho hc v l x h gv hi hx hh k
+  · intro hf fac ho hc v x h gv hx hh k
     obtain ⟨g, fe⟩ := fac_queue w c fac ho
     have : ∃ d e, queuePart w c (base c) = (.error e, update d c) ∧ ∀ k, get k c = none → get k d = none := by
       let sp : List (T × (V → Except E V)) := [(cs "queue", convQueue w), (cs "listener", convListener w)]
@@ -810,8 +826,8 @@ theorem configureHandlerLaw_proven : ConfigureHandlerLaw configureHandler := by
       have e3 : (bnd (queueA w (base c)) fun _ d => queueB w d) = (.ok u, (base c).map (conv sp)) := Prod.ext h1 h2
       have gh : get (cs "handlers") ((base c).map (conv sp)) = some v := by
         rw [get_conv sp _ _ (show ∀ q ∈ sp, q.1 ≠ _ by intro q hq; simp only [sp, List.mem_cons, List.not_mem_nil, or_false] at hq; rcases hq with r | r <;> rw [r] <;> (dsimp only; decide)), base_get c _ (by decide), gv]
-      rw [ab, e3, bnd_ok]; unfold queueC; rw [gh]; dsimp only; rw [hi]; dsimp only
-      rw [req_restores w c _ l [] x h hx hh]
+      rw [ab, e3, bnd_ok]; unfold queueC; rw [gh]; dsimp only
+      rw [req_restores w c _ _ [] x h hx hh]
       refine ⟨_, _, rfl, fun k hk => ?_⟩
       rw [get_keys, List.map_map, show ((fun x => x.1) ∘ conv sp : T × V → T) = fun x => x.1 from funext fun p => conv_key sp p, ← get_keys]
       exact base_none k c hk

@@ -33,11 +33,11 @@ structure Reg where
   dict : List (T × Option Lgr)
   deriving DecidableEq, Repr
 
-/-- What is outside: the sections of the parser with the texts of their options (the defaults and the interpolation done), the numbers of the names of levels, and `int(text)`. -/
+/-- What is outside: the sections of the parser with the texts of their options (the defaults and the interpolation done), the numbers of the names of levels, and `int(text)` with what it raises (its text has the repr cut to 200 characters, and beyond 4300 digits it is another one). -/
 structure Cfg where
   sect : T → Option (List (T × T))
   lvl : T → Option Int
-  int : T → Option Int
+  int : T → Except E Int
 
 def get (k : T) : List (T × α) → Option α
   | [] => none
@@ -122,7 +122,7 @@ def one (c : Cfg) (hs : List (T × Nat)) (log : T) (ex ch : List T) (s : Reg) : 
   bnd (lft (key (cs "qualname") (get (cs "qualname") sec)) s) fun qn s =>
   bnd (lft (match get (cs "propagate") sec with
     | none => .ok 1
-    | some t => match c.int t with | some n => .ok n | none => .error ⟨"ValueError", cs "invalid literal for int() with base 10: " ++ UnicodeObj.unicodeRepr t⟩) s) fun propagate s =>
+    | some t => c.int t) s) fun propagate s =>
   let s := getLogger qn s
   let ch := if qn ∈ ex then ch ++ kidsFrom (qn ++ [46]) (ex.drop (ex.idxOf qn + 1)) else ch
   let ex := if qn ∈ ex then ex.erase qn else ex
@@ -174,7 +174,7 @@ structure Sec where
 def Reads (c : Cfg) (hs : List (T × Nat)) (n : T) (x : Sec) : Prop :=
   ∃ sec h, c.sect (cs "logger_" ++ n) = some sec ∧ get (cs "qualname") sec = some x.qual ∧
     (match get (cs "level") sec with | none => x.level = none | some t => x.level = c.lvl t ∧ x.level ≠ none) ∧
-    (match get (cs "propagate") sec with | none => x.prop = 1 | some t => c.int t = some x.prop) ∧
+    (match get (cs "propagate") sec with | none => x.prop = 1 | some t => c.int t = .ok x.prop) ∧
     get (cs "handlers") sec = some h ∧ (if h = [] then x.hands = [] else (names h).map (get · hs) = x.hands.map some)
 /-- Each handler once, where it comes first -/
 def once (l : List Nat) : List Nat := l.foldl (fun a h => if h ∈ a then a else a ++ [h]) []
@@ -347,15 +347,15 @@ theorem one_ok (c : Cfg) (hs : List (T × Nat)) (log : T) (ex ch : List T) (s s'
   | none => simp [e2, key, lft] at h
   | some qn =>
   simp only [e2, key, lft, bnd_ok] at h
-  have h3 : ∃ pr, (match get (cs "propagate") sec with | none => pr = 1 | some t => c.int t = some pr) ∧
+  have h3 : ∃ pr, (match get (cs "propagate") sec with | none => pr = 1 | some t => c.int t = .ok pr) ∧
       (match get (cs "propagate") sec with
         | none => Except.ok 1
-        | some t => match c.int t with | some n => .ok n | none => .error ⟨"ValueError", cs "invalid literal for int() with base 10: " ++ UnicodeObj.unicodeRepr t⟩ : Except E Int) = .ok pr := by
+        | some t => c.int t : Except E Int) = .ok pr := by
     cases e3 : get (cs "propagate") sec with
     | none => exact ⟨1, rfl, rfl⟩
     | some t => cases e4 : c.int t with
-      | none => simp [e3, e4] at h
-      | some n => exact ⟨n, e4, by simp [e4]⟩
+      | error x => simp [e3, e4] at h
+      | ok n => exact ⟨n, e4, by simp [e4]⟩
   obtain ⟨pr, hp1, hp2⟩ := h3
   simp only [hp2, bnd_ok] at h
   cases e5 : setLvl c (who qn) sec (getLogger qn s) with

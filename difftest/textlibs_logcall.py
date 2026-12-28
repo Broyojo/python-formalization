@@ -11,6 +11,7 @@ The bodies are in lean/PyLean/TextLibs/Rt/LogBasic.lean and LogDictH.lean.
 Usage: python3 difftest/textlibs_logcall.py --cases 20000 --seed 1
 """
 
+import collections
 import io
 import logging
 import logging.config
@@ -228,6 +229,20 @@ M.QUEUE = queue.Queue()
 M.TWO = ("h", 1)
 
 
+class Part:
+    """gives some names, and then raises"""
+    def __init__(self, *names):
+        self.names = names
+
+    def __iter__(self):
+        yield from self.names
+        raise KeyError("stop")
+
+
+Pair = collections.namedtuple("Pair", "a b")
+TUPLES = [(), ("f",), ("h1",), ("none",), ("f", 1), (("a", 2),), Pair("h1", 3), (None,), ("later", "x"), ("mendpool.give_queue",)]
+
+
 def give_queue():
     return M.QUEUE
 
@@ -252,8 +267,9 @@ M.give_queue, M.give_lis, M.boom, M.fac = give_queue, give_lis, boom, fac
 sys.modules["mendpool"] = M
 POOL = [M.Mem, M.Q, M.Smtp, M.Sys, M.Plain, M.New, M.Picky, M.Always, M.Lis, M.NoLis, M.READY1, M.READY2, M.LATER, M.QUEUE, M.TWO,
         give_queue, give_lis, boom, fac, ["h", 1], {"()": give_queue}, {"()": give_lis}, {"()": boom}, {"x": 1}, {}, [], ["h1", "h2"], ["h1", "later", "h2"],
-        ("h2", "none"), ["h1"], ["h2", "h1", "h1"], 0, 5, 10, 20, 13, {"p": 1, "bad": 2, "r": 5}, {"p": 5, "r": 20}, "badfmt!", object(), LH.QueueListener, logging.Handler, ["later", "none"], 1, 2, True]
-HANDS = {"h1": M.READY1, "h2": M.READY2, "later": M.LATER}
+        ("h2", "none"), ["h1"], ["h2", "h1", "h1"], 0, 5, 10, 20, 13, {"p": 1, "bad": 2, "r": 5}, {"p": 5, "r": 20}, "badfmt!", object(), LH.QueueListener, logging.Handler, ["later", "none"], 1, 2, True,
+        Part(), Part("h1"), Part("h1", "none"), Part("h2", "later"), Part("h1", "h2"), [("h1", 2)], ["h1", ()], [("h1",)], [("h2", "h2")], *TUPLES]
+HANDS = {"h1": M.READY1, "h2": M.READY2, "later": M.LATER, ("later", "x"): M.LATER, ("h2", "h2"): M.READY2}
 FORMATTERS = {"f": POOL[39], "g": "badfmt", "e": ""}
 ITEMS = ("target", "handlers")
 
@@ -277,6 +293,7 @@ def num(x):
 
 
 SIZE = len(POOL)
+PARTS = [x for x in POOL if isinstance(x, Part)] + [x for x in POOL if type(x) is list and x and any(type(y) is tuple for y in x)]
 
 
 class Conf(logging.config.DictConfigurator):
@@ -301,6 +318,9 @@ def desc(cf, x, deep):
     if isinstance(x, type):
         d["kind"] = {"v": next((n for n, k in (("mem", LH.MemoryHandler), ("queue", LH.QueueHandler), ("smtp", LH.SMTPHandler), ("syslog", LH.SysLogHandler)) if issubclass(x, k)), "other")}
     todo = []
+    if isinstance(x, tuple):
+        d["tup"] = {"v": [num(y) for y in x]}
+        todo.extend(x)
 
     def res(name, thunk, show=num):
         def go():
@@ -326,9 +346,16 @@ def desc(cf, x, deep):
     res("level", lambda: logging._checkLevel(x))
 
     def items():
-        l = list(x)
+        l, it, ends = [], iter(x), False
+        while not ends:
+            try:
+                l.append(next(it))
+            except StopIteration:
+                break
+            except KeyError:
+                ends = True
         todo.extend(l if deep else [])
-        return [num(y) for y in l]
+        return [[num(y) for y in l], ends]
     if not isinstance(x, (dict, queue.Queue)):
         res("items", items, lambda v: v)
     if isinstance(x, dict) and all(isinstance(k, str) for k in x):
@@ -351,10 +378,10 @@ def conf(rng):
         c["()"] = rng.choice([fac, "mendpool.fac", M.Plain, "mendpool.zz", M.New, "mendpool.Q"])
     special = {
         "flushLevel": lambda: rng.choice([10, 20, "INFO", "DEBUG", "bad", None]),
-        "target": lambda: rng.choice(["h1", "h1", "h2", "later", "none", None, P[19]]),
-        "queue": lambda: rng.choice([M.QUEUE, "mendpool.give_queue", "mendpool.QUEUE", "mendpool.boom", P[20], P[22], P[23], 5, None, "mendpool.zz"]),
-        "listener": lambda: rng.choice([M.Lis, M.NoLis, "mendpool.Lis", "mendpool.NoLis", "mendpool.give_lis", "mendpool.QUEUE", P[21], P[20], P[23], P[24], 5, None, LH.QueueListener]),
-        "handlers": lambda: rng.choice([P[26], P[27], P[28], P[29], P[30], P[25], P[42], P[26], None, 5, "h1", ""]),
+        "target": lambda: rng.choice(["h1", "h1", "h2", "later", "none", None, P[19], rng.choice(TUPLES)]),
+        "queue": lambda: rng.choice([M.QUEUE, "mendpool.give_queue", "mendpool.QUEUE", "mendpool.boom", P[20], P[22], P[23], 5, None, "mendpool.zz", rng.choice(TUPLES)]),
+        "listener": lambda: rng.choice([M.Lis, M.NoLis, "mendpool.Lis", "mendpool.NoLis", "mendpool.give_lis", "mendpool.QUEUE", P[21], P[20], P[23], P[24], 5, None, LH.QueueListener, rng.choice(TUPLES)]),
+        "handlers": lambda: rng.choice([P[26], P[27], P[28], P[29], P[30], P[25], P[42], P[26], None, 5, "h1", "", rng.choice(TUPLES), rng.choice(PARTS), rng.choice(PARTS)]),
         "mailhost": lambda: rng.choice([P[19], M.TWO, "host", None]),
         "address": lambda: rng.choice([P[19], M.TWO, "/dev/log", None]),
     }
@@ -363,7 +390,7 @@ def conf(rng):
         if rng.random() < (0.6 if k in mine else 0.04):
             c[k] = f()
     if rng.random() < 0.3:
-        c["formatter"] = rng.choice(["f", "f", "g", "e", "none", None, "", P[19]])
+        c["formatter"] = rng.choice(["f", "f", "g", "e", "none", None, "", P[19], rng.choice(TUPLES)])
     if rng.random() < 0.3:
         c["level"] = rng.choice([10, 20, "INFO", "DEBUG", "bad", 13, None, 0, ""])
     if rng.random() < 0.3:

@@ -21,7 +21,7 @@ def lErrs (c : Cfg) (hs : List (T × Nat)) (n : T) : List E := match c.sect (cs 
     | none => [keyE (cs "qualname")]
     | some _ => (match get (cs "propagate") sec with
         | none => []
-        | some t => match c.int t with | none => [⟨"ValueError", cs "invalid literal for int() with base 10: " ++ UnicodeObj.unicodeRepr t⟩] | some _ => []) ++ badLevel c sec ++ hsErrs hs sec
+        | some t => bad (c.int t)) ++ badLevel c sec ++ hsErrs hs sec
 /-- What comes before the first change: the section loggers, its keys, root among them, the section logger_root, its level -/
 def headErrs (c : Cfg) : List E := match c.sect (cs "loggers") with
   | none => [keyE (cs "loggers")]
@@ -97,7 +97,7 @@ theorem out_one (c : Cfg) (hs : List (T × Nat)) (log : T) (ex ch : List T) (s :
   · generalize get (cs "propagate") sec = g
     cases g with
     | none => exact ⟨_, rfl⟩
-    | some t => dsimp only; cases c.int t; exact rfl; exact ⟨_, rfl⟩
+    | some t => exact out_bad _
   · have := out_bnd (out_setHs hs (who qn) sec (upd (who qn) (fun l => { l with disabled := 0 }) (upd (who qn) (fun l => { l with propagate := pr }) (clear (who qn) s2)))) (m := []) (f := fun _ s => ((.ok (if qn ∈ ex then ex.erase qn else ex, if qn ∈ ex then ch ++ kidsFrom (qn ++ [46]) (ex.drop (ex.idxOf qn + 1)) else ch), s) : Rn (List T × List T))) fun _ _ _ => ⟨_, rfl⟩
     rw [List.append_nil] at this; exact this
 theorem out_each (c : Cfg) (hs : List (T × Nat)) (l : List T) (ex ch : List T) (s : Reg) : Out1 (each c hs l ex ch s).1 (l.flatMap (lErrs c hs)) := by
@@ -233,4 +233,12 @@ theorem instL_wrong4 : ¬ LoggersLaw fun c hs de s => installLoggers c hs de (cl
 /-- a handler that is not known is passed over -/
 theorem instL_wrong5 : ¬ LoggersLaw fun c hs de s => match installLoggers c hs de s with | (.error e, s) => if e.cls = "KeyError" then (.ok (), s) else (.error e, s) | r => r := fun H => by
   have := congrArg (·.toOption) ((H.1 plainCfg [] 1 ⟨{}, []⟩ (keyE (cs "x"))).2 (by decide)); revert this; decide
+/-- int() refuses the text q with e -/
+def intCfg (q : T) (e : E) : Cfg := { oneCfg [(cs "loggers", [(cs "keys", cs "root, a")]), (cs "logger_root", [(cs "handlers", [])]), (cs "logger_a", [(cs "qualname", cs "p"), (cs "propagate", q), (cs "handlers", [])])] with int := fun _ => .error e }
+/-- the whole repr of a propagate that is no number, for every text (the function of the note) -/
+theorem instL_wrong6 : ¬ LoggersLaw fun c hs de s => match installLoggers c hs de s, (c.sect (cs "logger_a")).bind (get (cs "propagate")) with
+    | (.error e, s), some t => if e.cls = "ValueError" then (.error ⟨"ValueError", cs "invalid literal for int() with base 10: " ++ UnicodeObj.unicodeRepr t⟩, s) else (.error e, s)
+    | r, _ => r := fun H => by
+  have := congrArg (fun x => match x with | .error e => e.arg | .ok _ => []) ((H.1 (intCfg (cs "11") ⟨"ValueError", cs "Exceeds the limit"⟩) [] 1 ⟨{}, []⟩ ⟨"ValueError", cs "Exceeds the limit"⟩).2 (by decide))
+  revert this; decide
 end PyLean.TextLibs.Rt.Li

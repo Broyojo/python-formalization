@@ -90,7 +90,12 @@ def go (j : Json) : Except String Json := do
     tuple := fun x => (val "tuple" x).toOption.getD (.o 999), level := val "level", callable := is "callable"
     kind := fun x => match at' "kind" x with | .ok (.str "mem") => some .mem | .ok (.str "queue") => some .queue | .ok (.str "smtp") => some .smtp | .ok (.str "syslog") => some .syslog | .ok (.str "other") => some .other | _ => none
     isType := is "isType", isListener := is "isListener", isDict := is "isDict", parens := is "parens", queueLike := is "queueLike"
-    items := fun x => at' "items" x >>= fun r => match arr r >>= fun l => l.mapM v with | .ok r => .ok r | .error _ => unm
+    items := fun x => match at' "items" x with
+      | .error e => ([], some e)
+      | .ok r => ((match r.getArrVal? 0 >>= arr >>= fun l => l.mapM v with | .ok l => l | .error _ => [.o 998]), if (r.getArrVal? 1 >>= Json.getBool?).toOption = some true then some ⟨"x", []⟩ else none)
+    tup := fun x => match at' "tup" x with
+      | .ok (.arr l) => (l.toList.mapM v).toOption
+      | _ => none
     list := code, props := fun x => match at' "props" x with | .ok r => (match pairsOf v r with | .ok r => r | .error _ => []) | .error _ => []
     ident := fun t => t ∉ bads
     make := fun f kw => (look makes (toJson [jfac f, jd kw])).map fun _ => 0

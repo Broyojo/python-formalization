@@ -19,8 +19,10 @@ def outOf (j : Json) : Except String (Except E Nat) := do
 def cfgOf (j : Json) : Except String Cfg := do
   let s ← pairsOf (pairsOf txt) (← field j "sects")
   let l ← pairsOf Json.getInt? (← field j "levels")
-  let i ← pairsOf Json.getInt? (← field j "ints")
-  return ⟨fun n => get n s, fun n => get n l, fun n => get n i⟩
+  let i ← pairsOf (fun x => match x.getInt? with
+    | .ok n => pure (.ok n)
+    | .error _ => return .error ⟨← (← x.getArrVal? 0).getStr?, ← txt (← x.getArrVal? 1)⟩) (← field j "ints")
+  return ⟨fun n => get n s, fun n => get n l, fun n => (get n i).getD (.error ⟨"not given", []⟩)⟩
 def ofT (t : T) : String := String.ofList (t.map Char.ofNat)
 def jT (t : T) : Json := toJson (ofT t)
 def jE (e : E) : Json := toJson [toJson e.cls, jT e.arg]

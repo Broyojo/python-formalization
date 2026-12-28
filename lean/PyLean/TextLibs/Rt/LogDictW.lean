@@ -14,7 +14,8 @@ def errOf (x : Except E α) : Option (String × T) := match x with | .error e =>
 def w1 : W where
   conv := false
   truth := fun v => v ≠ .none
-  repr := fun v => match v with | .s t => cs "'" ++ t ++ cs "'" | _ => cs "o"
+  repr := fun v => match v with | .s t => cs "'" ++ t ++ cs "'" | .o 8 => cs "('f', 1)" | .o 9 => cs "('f',)" | _ => cs "o"
+  tup := fun v => if v = .o 8 then some [.s (cs "f"), .o 1] else if v = .o 9 then some [.s (cs "f")] else none
   fmtAt := fun v => if v = .s (cs "f") then .ok (.o 3) else .error ⟨"KeyError", []⟩
   handAt := fun v => if v = .s (cs "h") then .ok (.o 1) else if v = .s (cs "later") then .ok (.o 2) else .error ⟨"KeyError", []⟩
   isHandler := fun v => v = .o 1
@@ -30,7 +31,7 @@ def w1 : W where
   isDict := fun _ => false
   parens := fun _ => false
   queueLike := fun _ => false
-  items := fun v => if v = .none then .error ⟨"TypeError", cs "'NoneType' object is not iterable"⟩ else .ok [v]
+  items := fun v => if v = .none then ([], some ⟨"TypeError", cs "'NoneType' object is not iterable"⟩) else ([v], none)
   list := fun _ => .o 7
   props := fun _ => []
   ident := fun t => t.all fun c => c ≠ 45
@@ -70,9 +71,19 @@ theorem confH_wrong7 : ¬ ConfigureHandlerLaw fun w c => configureHandler { w wi
 theorem confH_wrong8 : ¬ ConfigureHandlerLaw fun w c => configureHandler { w with kind := fun v => match w.kind v with | some .queue => some .other | x => x } c := fun H => by
   have := congrArg errOf (out H w2 [(cs "class", .o 11), (cs "handlers", .s (cs "x"))] (by decide)); revert this; decide
 
+/-- the repr of the value is in every message, also for a tuple (the function of the note) -/
+theorem confH_wrong9 : ¬ ConfigureHandlerLaw fun w c => configureHandler { w with tup := fun _ => none } c := fun H => by
+  have := congrArg errOf (out H w2 [(cs "class", .o 12), (cs "formatter", .o 8)] (by decide)); revert this; decide
+/-- a tuple with one member is shown as a tuple -/
+theorem confH_wrong10 : ¬ ConfigureHandlerLaw fun w c => configureHandler { w with tup := fun v => match w.tup v with | some [_] => none | x => x } c := fun H => by
+  have := congrArg errOf (out H w2 [(cs "class", .o 11), (cs "queue", .o 9)] (by decide)); revert this; decide
+/-- the handlers before the point where the iterable raises are taken -/
+theorem confH_wrong11 : ¬ ConfigureHandlerLaw fun w c => configureHandler { w with items := fun v => ((w.items v).1, none) } c := fun H => by
+  have := congrArg (·.toOption) (out H w2 [(cs "class", .o 11), (cs "handlers", .none)] (by decide)); revert this; decide
+
 /-- If the value of handlers for a QueueHandler cannot be iterated over (None, a number), the error is the ValueError of the code: Unable to set required handler. -/
 def HandlersErrorIsValueError : Prop := ∀ (w : W) (c : D) (fac : Fac) (v : V) (e : E), (c.map (·.1)).Nodup → fmE w c = [] → factoryOf w c = .ok (fac, .queue) → convE [(cs "queue", convQueue w), (cs "listener", convListener w)] c = [] →
-  get (cs "handlers") c = some v → w.items v = .error e → ∃ e', (configureHandler w c).1 = .error e' ∧ e'.cls = "ValueError"
+  get (cs "handlers") c = some v → w.items v = ([], some e) → ∃ e', (configureHandler w c).1 = .error e' ∧ e'.cls = "ValueError"
 theorem handlersErrorIsValueError_refuted : ¬ HandlersErrorIsValueError := fun H => by
   obtain ⟨e, h, k⟩ := H w2 [(cs "class", .o 11), (cs "handlers", .none)] (.queueH (.o 11)) .none _ (by decide) (by decide) rfl (by decide) rfl rfl
   have g := congrArg errOf h
