@@ -2027,6 +2027,48 @@ def b_run_writer(c):
     return {"ok": out}
 
 
+def b_gen_presize(rng):
+    """`_PyBytes_Resize` itself, called through ctypes on an object that nothing else refers to."""
+    s = [rng.randrange(256) for _ in range(rng.choice([0, 1, 2, 3, 5, 8, 20, 300]))]
+    n, m = len(s), sys.maxsize
+    size = rng.choice([n, n - 1, n + 1, n + 7, 0, 1, 2, rng.randint(0, n), rng.randint(0, 400), -1, -n, -m - 1,
+                       m, m - 32, m - 33, m - 34, 2 ** 47, 2 ** 47 - 33])
+    return {"mod": "bytesobj", "fn": "bytes.presize", "s": s, "hashed": rng.random() < 0.5, "size": size}
+
+
+def b_run_presize(c):
+    import ctypes
+    api, P = ctypes.pythonapi, ctypes.c_void_p
+
+    def fn(name, res, *args):
+        # a prototype of its own: the attributes of `pythonapi` are shared
+        return ctypes.PYFUNCTYPE(res, *args)((name, api))
+    s = bytes(c["s"])
+    pv = P(fn("PyBytes_FromStringAndSize", P, ctypes.c_char_p, ctypes.c_ssize_t)(s, len(s)))
+    # PyBytesObject: ob_refcnt, ob_type, ob_size, ob_shash, ob_sval
+    if len(s) >= 2:
+        assert ctypes.c_ssize_t.from_address(pv.value + 24).value == -1
+        if c["hashed"]:
+            fn("PyObject_Hash", ctypes.c_ssize_t, P)(pv)
+    old = pv.value
+    exc = None
+    try:
+        ret = fn("_PyBytes_Resize", ctypes.c_int, ctypes.POINTER(P), ctypes.c_ssize_t)(ctypes.byref(pv), c["size"])
+        assert ret == 0
+    except Exception as e:
+        exc = [type(e).__name__, str(e)]
+    if pv.value is None:
+        return {"ok": [None, exc]}
+    size = ctypes.c_ssize_t.from_address(pv.value + 16).value
+    kept = list(ctypes.string_at(pv.value + 32, min(size, len(s))))
+    same = pv.value == old
+    # the hash of a shared empty or one-byte object is not this call's
+    cached = ctypes.c_ssize_t.from_address(pv.value + 24).value != -1 if len(s) >= 2 and size >= 2 else None
+    assert size != len(s) or same
+    fn("Py_DecRef", None, P)(pv)
+    return {"ok": [[size, kept, cached], exc]}
+
+
 def b_gen_315(rng):
     """Cases that reach what changed in 3.15: the messages of the format loop, `Py_ssize_t`
     separators, the common repr, and what follows a `fromhex` view."""
@@ -2096,6 +2138,8 @@ def gen_bytes(rng):
         return b_gen_315(rng)
     if rng.random() < 0.04:
         return b_gen_writer(rng)
+    if rng.random() < 0.05:
+        return b_gen_presize(rng)
     ty = rng.choice(["bytes", "bytes", "bytearray"])
     s = b_rbytes(rng)
     r = rng.random()
@@ -2632,6 +2676,8 @@ def run_bytes(case):
     ty, m = c["fn"].split(".")
     if m == "writer":
         return b_run_writer(c)
+    if m == "presize":
+        return b_run_presize(c)
     mk = bytes if ty == "bytes" else bytearray
 
     def go():
@@ -4364,7 +4410,7 @@ def bare_op(c, ba):
     if op == "take":
         return ba.take_bytes(*([] if c.get("n") is None else [bare_build(c["n"])]))
     if op == "iadd":
-        ba.__iadd__(bare_build(c["other"]))
+        assert ba.__iadd__(bare_build(c["other"])) is ba
         return None
     if op == "add":
         return ba + bare_build(c["other"])

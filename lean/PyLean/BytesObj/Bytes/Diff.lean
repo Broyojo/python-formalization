@@ -526,7 +526,24 @@ def runBA (m : String) (j : Json) : Except String Json := do
     | .error e => return encPy (fun (_ : Unit) => Json.null) (.error e)
   | other => throw s!"unknown bytearray method {other}"
 
+/-- `_PyBytes_Resize` on a new object: its size, the bytes kept, whether a hash is cached, and the
+exception. -/
+def runPresize (j : Json) : Except String Json := do
+  let s ← getSeqK j "s"
+  let n ← getInt j "size"
+  let hashed ← (← j.getObjVal? "hashed").getBool?
+  let (o, e) := pyBytesResize { data := s, shash := if hashed then 1 else -1 } n
+  let ej : Json := match e with
+    | none => Json.null
+    | some e => Json.arr #[toJson e.className, toJson e.message]
+  let oj : Json := match o with
+    | none => Json.null
+    | some o => Json.arr #[toJson o.data.length, toJson (o.data.take s.length),
+        if s.length ≥ 2 ∧ o.data.length ≥ 2 then toJson (o.shash != -1) else Json.null]
+  return Json.mkObj [("ok", Json.arr #[oj, ej])]
+
 def handler : Handler := fun fn j =>
+  if fn == "bytes.presize" then some (runPresize j) else
   if fn == "bytes.writer" then some (runWriter j)
   else if fn.startsWith "bytes." then some (runBytes (fn.drop 6).toString j)
   else if fn.startsWith "bytearray." then some (runBA (fn.drop 10).toString j)
