@@ -3,7 +3,7 @@ import PyLean.TextLibs.Em.UtilLaw
 import PyLean.Datetime.Ordinal
 
 /-!
-`email.utils.format_datetime` and `formatdate` (Lib/email/utils.py:268-284 and :241-266) on actual dates.
+`email.utils.format_datetime` and `formatdate` (Lib/email/utils.py:268-284 and :239-266) on actual dates.
 A datetime is its class with the seconds from the start of 1970 to what its fields say, and its tzinfo: None, `timezone.utc`, or another one with an offset
 in minutes.
 -/
