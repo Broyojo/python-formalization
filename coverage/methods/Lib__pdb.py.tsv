@@ -34,9 +34,9 @@ Lib/pdb.py	499	571	Pdb.__init__	__init__(self, completekey='tab', stdin=None, st
 Lib/pdb.py	573	581	Pdb.set_trace	set_trace(self, frame=None, *, commands=None)	todo		
 Lib/pdb.py	583	632	Pdb.set_trace_async	set_trace_async(self, frame=None, *, commands=None)	todo		
 Lib/pdb.py	634	639	Pdb.sigint_handler	sigint_handler(self, signum, frame)	todo		
-Lib/pdb.py	641	643	Pdb.reset	reset(self)	todo		
-Lib/pdb.py	645	652	Pdb.forget	forget(self)	todo		changed-in-3.15:
-Lib/pdb.py	654	682	Pdb.setup	setup(self, f, tb)	todo		
+Lib/pdb.py	641	643	Pdb.reset	reset(self)	todo	pdb-setup	awaiting re-review: the state of a stop
+Lib/pdb.py	645	652	Pdb.forget	forget(self)	todo	pdb-setup	awaiting re-review: the state of a stop
+Lib/pdb.py	654	682	Pdb.setup	setup(self, f, tb)	todo	pdb-setup	awaiting re-review: the state of a stop
 Lib/pdb.py	686	687	Pdb.curframe_locals	curframe_locals(self)	todo		
 Lib/pdb.py	691	692	Pdb.curframe_locals	curframe_locals(self, value)	todo		
 Lib/pdb.py	696	703	Pdb.user_call	user_call(self, frame, argument_list)	todo		
@@ -47,11 +47,11 @@ Lib/pdb.py	747	764	Pdb.user_exception	user_exception(self, frame, exc_info)	todo
 Lib/pdb.py	767	776	Pdb._replace_attribute	_replace_attribute(self, attrs)	todo		changed-in-3.15: new function
 Lib/pdb.py	779	789	Pdb._maybe_use_pyrepl_as_stdin	_maybe_use_pyrepl_as_stdin(self)	todo		changed-in-3.15: new function
 Lib/pdb.py	792	803	Pdb._cmdloop	_cmdloop(self)	todo		changed-in-3.15:
-Lib/pdb.py	805	815	Pdb._save_initial_file_mtime	_save_initial_file_mtime(self, frame)	todo		
+Lib/pdb.py	805	815	Pdb._save_initial_file_mtime	_save_initial_file_mtime(self, frame)	todo	pdb-setup	awaiting re-review: the state of a stop
 Lib/pdb.py	817	829	Pdb._validate_file_mtime	_validate_file_mtime(self)	todo	pdb-list	awaiting re-review: lines, numbers, marks and exceptions
 Lib/pdb.py	833	845	Pdb._show_display	_show_display(self)	todo	pdb-display	awaiting re-review: the expressions by frame, the values kept and shown
-Lib/pdb.py	847	881	Pdb._get_tb_and_exceptions	_get_tb_and_exceptions(self, tb_or_exc)	todo		
-Lib/pdb.py	884	902	Pdb._hold_exceptions	_hold_exceptions(self, exceptions)	todo		
+Lib/pdb.py	847	881	Pdb._get_tb_and_exceptions	_get_tb_and_exceptions(self, tb_or_exc)	todo	pdb-chain,pdb-chain-cause	awaiting re-review: the order, the circle, the depth; an equal cause is refuted
+Lib/pdb.py	884	902	Pdb._hold_exceptions	_hold_exceptions(self, exceptions)	todo	pdb-chain	awaiting re-review: the exceptions held and shown
 Lib/pdb.py	904	909	Pdb._get_asyncio_task	_get_asyncio_task(self)	todo		
 Lib/pdb.py	911	938	Pdb.interaction	interaction(self, frame, tb_or_exc)	todo		
 Lib/pdb.py	940	946	Pdb.displayhook	displayhook(self, obj)	todo	pdb-values	awaiting re-review: values, their exceptions and texts
@@ -60,8 +60,8 @@ Lib/pdb.py	980	1062	Pdb._exec_in_closure	_exec_in_closure(self, source, globals,
 Lib/pdb.py	1064	1076	Pdb._exec_await	_exec_await(self, source, globals, locals)	todo		
 Lib/pdb.py	1078	1123	Pdb._read_code	_read_code(self, line)	todo		
 Lib/pdb.py	1125	1151	Pdb.default	default(self, line)	todo		
-Lib/pdb.py	1153	1184	Pdb._replace_convenience_variables	_replace_convenience_variables(self, line)	todo		
-Lib/pdb.py	1186	1222	Pdb.precmd	precmd(self, line)	todo		
+Lib/pdb.py	1153	1184	Pdb._replace_convenience_variables	_replace_convenience_variables(self, line)	todo	pdb-precmd	awaiting re-review: the tokens, the place of each name, the exceptions
+Lib/pdb.py	1186	1222	Pdb.precmd	precmd(self, line)	todo	pdb-precmd,pdb-precmd-told	awaiting re-review: aliases, parameters, ';;'; the IndexError is refuted as a promise
 Lib/pdb.py	1224	1238	Pdb.onecmd	onecmd(self, line)	todo	pdb-onecmd	awaiting re-review: where a line goes, the queue and currentbp
 Lib/pdb.py	1240	1266	Pdb.handle_command_def	handle_command_def(self, line)	todo	pdb-commands,pdb-commands-text	awaiting re-review: the line and what is stored; that the text is kept is refuted
 Lib/pdb.py	1268	1273	Pdb._colorize_code	_colorize_code(self, code)	todo		changed-in-3.15:
@@ -94,7 +94,7 @@ Lib/pdb.py	1844	1849	Pdb._prompt_for_confirmation	_prompt_for_confirmation(self,
 Lib/pdb.py	1851	1896	Pdb.do_clear	do_clear(self, arg)	todo	pdb-clear	awaiting re-review: each of the two has its own law
 Lib/pdb.py	1902	1920	Pdb.do_where	do_where(self, arg)	todo	pdb-stack	awaiting re-review: the entries that a count stands for, the mark, the prefix, the colors, the exceptions
 Lib/pdb.py	1924	1930	Pdb._select_frame	_select_frame(self, number)	todo	pdb-move	awaiting re-review: the frame, the convenience variable, the entry that is printed, the counts and messages
-Lib/pdb.py	1932	1977	Pdb.do_exceptions	do_exceptions(self, arg)	todo		
+Lib/pdb.py	1932	1977	Pdb.do_exceptions	do_exceptions(self, arg)	todo	pdb-chain	awaiting re-review: the exceptions held and shown
 Lib/pdb.py	1979	1997	Pdb.do_up	do_up(self, arg)	todo	pdb-move	awaiting re-review: the frame, the convenience variable, the entry that is printed, the counts and messages
 Lib/pdb.py	2000	2018	Pdb.do_down	do_down(self, arg)	todo	pdb-move	awaiting re-review: the frame, the convenience variable, the entry that is printed, the counts and messages
 Lib/pdb.py	2021	2043	Pdb.do_until	do_until(self, arg)	todo	pdb-go	awaiting re-review: the method of the Bdb with its frame and line, the usage, the messages, the handler of SIGINT

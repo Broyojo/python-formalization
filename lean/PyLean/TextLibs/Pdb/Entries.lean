@@ -3,6 +3,7 @@ import PyLean.TextLibs.Pdb.FindWrong
 import PyLean.TextLibs.Pdb.CmdWrong
 import PyLean.TextLibs.Pdb.RunWrong
 import PyLean.TextLibs.Pdb.ShowWrong
+import PyLean.TextLibs.Pdb.ChainWrong
 
 /-! The registry entries of Lib/pdb.py -/
 
@@ -160,7 +161,32 @@ def pdbEntries : List Entry := [
     statement := "do_alias, by the words of any argument: without one all aliases, in the order of their names; for one the alias, or 'Unknown alias'; for more the alias becomes the other words with one blank between them, unless it has no %* and there are i < j up to 9 with %j in it and %i not, which is told. do_unalias: the usage without a word; else the first word is taken out, if it is there. complete_unalias: the names that begin with the text, in the order in which they were set."
     source := "Lib/pdb.py:2552-2615", status := .proven
     prop := ``Pdb.AliasHere, thm := some ``Pdb.aliasHere
-    notes := "AliasLaw, Skipping, Has, Ordered, UnaliasLaw, CompleteLaw (Pdb/KeepLaw.lean); skipping_iff proves that the loop over %1 to %9 finds what Skipping says. Wrong functions refuted in Lean: alias_wrong1 to 4, unalias_wrong1 to 3, cunalias_wrong1 to 3 (Pdb/ShowWrong.lean). Difftest: difftest/textlibs_pdbshow.py (run by textlibs_pdb.py), commands one after the other on a real Pdb; each call of the outside gets a random answer or exception, and the model must make the same calls in the same order." }
+    notes := "AliasLaw, Skipping, Has, Ordered, UnaliasLaw, CompleteLaw (Pdb/KeepLaw.lean); skipping_iff proves that the loop over %1 to %9 finds what Skipping says. Wrong functions refuted in Lean: alias_wrong1 to 4, unalias_wrong1 to 3, cunalias_wrong1 to 3 (Pdb/ShowWrong.lean). Difftest: difftest/textlibs_pdbshow.py (run by textlibs_pdb.py), commands one after the other on a real Pdb; each call of the outside gets a random answer or exception, and the model must make the same calls in the same order." },
+  { id := "pdb-precmd", pyFile := "Lib/pdb.py", pyFns := ["Pdb._replace_convenience_variables", "Pdb.precmd"]
+    statement := "_replace_convenience_variables, for any line and any answer of the tokenizer: a line without '$' stays; else each '$' whose end is the start of a name stands, up to the end of that name, for the entry of __pdb_convenience_variables, and the rest stays; a TokenError leaves the line as it is, another exception goes on. precmd, for any line, aliases and queue: a line of blanks stays; as long as the first word is an alias its body takes the place of the line, with %1 to %9 one after the other and then %* filled in; a parameter too few or too many is told and gives '!'; a new line without a word gives an IndexError; but for the command alias what stands behind the first ';;' comes to the head of the queue; then the convenience variables."
+    source := "Lib/pdb.py:1153-1222", status := .proven
+    prop := ``Pdb.PrecmdHere, thm := some ``Pdb.precmdHere
+    notes := "VarsLaw, Names, PrecmdLaw, Fills, Expands (Pdb/ChainLaw.lean). Limits: the tokens are given; the line is one line, as pdb says. The number of aliases one after the other is bounded by n: where the model answers modelFuel for every n, pdb goes on for ever ('alias l l'). str.replace is replaceN, str.find is cutSub. Wrong functions refuted in Lean: vars_wrong1 to 4, precmd_wrong1 to 6 (Pdb/ChainWrong.lean). Difftest: difftest/textlibs_pdbchain.py (run by textlibs_pdb.py), calls one after the other on a real Pdb with made frames, tracebacks and exceptions, circles among them; ==, repr and os.path.getmtime answer at random or raise." },
+  { id := "pdb-precmd-told", pyFile := "Lib/pdb.py", pyFns := ["Pdb.precmd"]
+    statement := "Refuted: when the tokenizer raises nothing, precmd raises nothing. For 'alias a %*' and the command 'a' there is an IndexError, which leaves the debugger."
+    source := "Lib/pdb.py:1190-1208", status := .refuted, bug := some "textlibs-pdb-alias-indexerror"
+    prop := ``Pdb.PrecmdTold, thm := some ``Pdb.precmdTold_refuted
+    notes := "True instead: pdb-precmd, which says when it is raised." },
+  { id := "pdb-chain", pyFile := "Lib/pdb.py", pyFns := ["Pdb._get_tb_and_exceptions", "Pdb._hold_exceptions", "Pdb.do_exceptions"]
+    statement := "_get_tb_and_exceptions: a traceback, or None, stays, without exceptions; for an exception its own traceback, and from the oldest on the exceptions that one comes to by __cause__, else by a __context__ that is not suppressed, up to one that is there already, by identity or by ==, whose exception goes on, or up to MAX_CHAINED_EXCEPTION_DEPTH, which is told. _hold_exceptions: around any body the last one is the current one; behind it, also when it raises, there is none. do_exceptions, for any argument: the message without exceptions; for an empty argument a line for each, with '>', the number or a stroke, and the repr cut to 77 code points and '...' when it has more than 80; else a number from 0 on: it becomes the current one, setup is called for its traceback and the entry of the current frame is printed; three other texts for no int, no such number and no traceback."
+    source := "Lib/pdb.py:847-902, 1932-1977", status := .proven
+    prop := ``Pdb.ChainHere, thm := some ``Pdb.chainHere
+    notes := "TbLaw, Climbs, Looks, Behind, HoldLaw, ExceptionsLaw, chainText (Pdb/ChainLaw.lean); climbs_ok proves that the loop ends. The answers of == and of repr depend on the number of calls before. Limit: the body of _hold_exceptions raises or not; a second yield is not looked at. Wrong functions refuted in Lean: tb_wrong1 to 7, hold_wrong1 to 3, exceptions_wrong1 to 5 (Pdb/ChainWrong.lean). Difftest: difftest/textlibs_pdbchain.py (run by textlibs_pdb.py), calls one after the other on a real Pdb with made frames, tracebacks and exceptions, circles among them; ==, repr and os.path.getmtime answer at random or raise." },
+  { id := "pdb-chain-cause", pyFile := "Lib/pdb.py", pyFns := ["Pdb._get_tb_and_exceptions"]
+    statement := "Refuted: the cause of an exception, when it is another object and there is room, is in the chain. One that is equal to the exception is left out."
+    source := "Lib/pdb.py:861-864", status := .refuted, bug := some "textlibs-pdb-equal-exceptions"
+    prop := ``Pdb.CauseShown, thm := some ``Pdb.causeShown_refuted
+    notes := "The counterexample has two exceptions that are equal. True instead: pdb-chain." },
+  { id := "pdb-setup", pyFile := "Lib/pdb.py", pyFns := ["Pdb.reset", "Pdb.forget", "Pdb.setup", "Pdb._save_initial_file_mtime"]
+    statement := "forget: no line, stack, current frame and traceback lines, and __pdb_convenience_variables is taken out of the globals of the frame that was the current one. reset: that of the Bdb, then forget. _save_initial_file_mtime: for each frame from the given one on along f_back, the time of its file, when the table has none; an Exception is passed over, another one goes on. setup, for any frame or None and any traceback or None: forget; stack and index of get_stack; for each frame of the traceback the line that dis has for tb_lasti; the current frame, or IndexError when there is no frame at all; the variables _frame, _asynctask when there is a task, and _exception when there are exceptions; the times of the files; and the lines of the .pdbrc files, once, in place of the queue, without blank ones and comments."
+    source := "Lib/pdb.py:641-682, 805-815", status := .proven
+    prop := ``Pdb.StopHere, thm := some ``Pdb.stopHere
+    notes := "ForgetLaw, ResetLaw, SaveLaw, Backs, SetupLaw (Pdb/ChainLaw.lean). get_stack is that of bdb-stack, the line of tb_lasti that of pdb-lines. SaveLaw is about frames of which the older ones have smaller numbers (Older), which only numbers them. Limit: what dis.findlinestarts and os.path.getmtime give is given. Wrong functions refuted in Lean: forget_wrong1 to 3, reset_wrong1 to 3, save_wrong1 to 3, setup_wrong1 to 5 (Pdb/ChainWrong.lean). Difftest: difftest/textlibs_pdbchain.py (run by textlibs_pdb.py), calls one after the other on a real Pdb with made frames, tracebacks and exceptions, circles among them; ==, repr and os.path.getmtime answer at random or raise." }
 ]
 
 end PyLean.TextLibs

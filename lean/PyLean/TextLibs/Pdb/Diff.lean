@@ -3,6 +3,7 @@ import PyLean.TextLibs.Pdb.FindWrong
 import PyLean.TextLibs.Pdb.Cmd
 import PyLean.TextLibs.Pdb.Run
 import PyLean.TextLibs.Pdb.Show
+import PyLean.TextLibs.Pdb.Chain
 
 /-! `pdb.*` difftest cases, see difftest/textlibs_pdb.py -/
 
@@ -272,11 +273,65 @@ def runShow (j : Json) : Except String Json := do
     | (.ok v, s) => (out ++ [jl [v, jt s.out, dump s]], s)
     | (.error e, s) => (out ++ [jl [jerr e, jt s.out, dump s]], s)) (([] : List Json), s)
   return jl out
+/-! ### Lines before they run, the chain of exceptions, the state of a stop -/
+def rtok (j : Json) : Except String Tok := do
+  let two (j : Json) := rpair rn rn j
+  return ⟨← rb (← Dom.ix j 0), ← rb (← Dom.ix j 1), ← rt (← Dom.ix j 2), ← two (← Dom.ix j 3), ← two (← Dom.ix j 4)⟩
+def rtbe (j : Json) : Except String TbE := do return ⟨← rn (← Dom.ix j 0), ← ri (← Dom.ix j 1), ← rl (rpair ri (ro ri)) (← Dom.ix j 2), ← ri (← Dom.ix j 3)⟩
+def rchain (env : Env) (o : Json) : Except String Op := do
+  let t (i : Nat) := do rt (← Dom.ix o i)
+  match ← (← Dom.ix o 0).getStr? with
+  | "vars" => let a ← t 1; return do return jt (← convVars env a)
+  | "precmd" => let a ← t 1; return do return jt (← precmd env 8 a)
+  | "chain" =>
+    let x ← Dom.ix o 1; let k ← (← Dom.ix x 0).getStr?; let v ← Dom.ix x 1
+    let x ← (if k = "x" then .inr <$> rn v else .inl <$> ro (rl rtbe) v : Except String (Option (List TbE) ⊕ Nat))
+    return do let (l, t) ← tbAndExceptions env x; return jl [jl (l.map jn), jo (fun t => jl (t.map fun (e : TbE) => jl [jn e.frame, ji e.line])) t]
+  | "hold" =>
+    let l ← rl rn (← Dom.ix o 1); let e ← ro rerr (← Dom.ix o 2)
+    return hold l do let s ← get; message (Bd.num s.chainIx ++ cs " " ++ Bd.num s.chained.length); match e with | some e => raise e | none => return .null
+  | "forget" => return unit (forget env)
+  | "reset" => return unit (reset env)
+  | "save" => let f ← ro rn (← Dom.ix o 1); return unit (saveMtimes env (Bd.fuel f) f)
+  | "setup" => return unit (setup env (← ro rn (← Dom.ix o 1)) (← ro (rl rtbe) (← Dom.ix o 2)))
+  | "exceptions" => return unit (doExceptions env (← t 1))
+  | x => throw s!"pdb chain {x}"
+def runChain (j : Json) : Except String Json := do
+  let log ← rl (fun p => do return (← (← Dom.ix p 0).getStr?, ← Dom.ix p 1, ← Dom.ix p 2)) (← field j "log")
+  let log := log.toArray
+  let frames ← rl (fun f => do return (← ro rn (← Dom.ix f 0), ← ri (← Dom.ix f 1), ← rt (← Dom.ix f 2), ← rn (← Dom.ix f 3))) (← field j "frames")
+  let xs ← rl (fun x => do return (← ro rn (← Dom.ix x 0), ← ro rn (← Dom.ix x 1), ← rb (← Dom.ix x 2), ← ro (rl rtbe) (← Dom.ix x 3))) (← field j "excs")
+  let toks ← rl (rpair rt (rpair (rl rtok) (ro rerr))) (← field j "tokens")
+  let files ← rl (rpair rt (rl rt)) (← field j "files")
+  let look {α : Type} (kind : String) (f : Json → Except String α) (i : Nat) (a : List Json) : Except Raised α := lookR log kind f i (jl a)
+  let x (n : Nat) := xs.getD n (none, none, false, none)
+  let env : Env := {
+    io := ⟨fun _ => .os, fun _ => [], fun _ _ _ => .exc⟩
+    globals := fun f => (frames.getD f (none, 0, [], 0)).2.2.2
+    reprV := fun i v => look "repr" rt i [jn v]
+    mtime := fun i f => look "mtime" ri i [jt f]
+    cause := fun n => (x n).1, context := fun n => (x n).2.1, suppress := fun n => (x n).2.2.1, tb := fun n => (x n).2.2.2
+    sameX := fun i a b => look "same" rb i [jn a, jn b]
+    maxDepth := ← rn (← field j "max")
+    tokens := fun t => (toks.lookup t).getD ([], some (notAsked "tokens")) }
+  let q ← field j "pdb"
+  let w : W := { cwd := ← rt (← field j "cwd"), files := fun f => (files.lookup f).getD [], bot := ← ro rn (← Dom.ix q 0)
+                 fr := fun i => let f := frames.getD i (none, 0, [], 0); { back := f.1, line := f.2.1, code := ⟨f.2.2.1, cs "f", 1, false, []⟩ } }
+  let s : P := { w := w, cur := ← ro rn (← Dom.ix q 1), aliases := ← rl (rpair rt rt) (← Dom.ix q 2), queue := ← rl rt (← Dom.ix q 3), rc := ← rl rt (← Dom.ix q 4), task := ← ro rn (← Dom.ix q 5),
+                 chained := ← rl rn (← Dom.ix q 6), chainIx := ← ri (← Dom.ix q 7), mtimes := ← rl (rpair rt ri) (← Dom.ix q 8), lineno := some 5, conv := ← rl (rpair rn (rl (rpair rt rn))) (← Dom.ix q 9) }
+  let ops ← rl (rchain env) (← field j "ops")
+  let dump (s : P) : Json := jl [jl (s.queue.map jt), jl (s.rc.map jt), jl (s.chained.map jn), ji s.chainIx, jo ji s.lineno, jl (s.stack.map fun x => jl [jn x.1, jo ji x.2]), jn s.index, jo jn s.cur,
+    jl (s.tbLines.map fun x => jl [jn x.1, jo ji x.2]), jl ([0, 1, 2].filterMap fun g => (Bd.dget g s.conv).map fun l => jl [jn g, jl (l.map fun y => jl [jt y.1, jn y.2])]), jl (s.mtimes.map fun x => jl [jt x.1, ji x.2]), jo jn s.w.bot, jo jn s.w.stopf, ji s.w.stopl, jn s.tick]
+  let (out, _) := ops.foldl (fun (out, s) o => match o { s with out := [] } with
+    | (.ok v, s) => (out ++ [jl [v, jt s.out, dump s]], s)
+    | (.error e, s) => (out ++ [jl [jerr e, jt s.out, dump s]], s)) (([] : List Json), s)
+  return jl out
 def run (fn : String) (j : Json) : Except String Json := do
   let ok (v : Json) : Json := Json.mkObj [("ok", v)]
   match fn with
   | "pdb.cmds" => return ok (← runCmds j)
   | "pdb.show" => return ok (← runShow j)
+  | "pdb.chain" => return ok (← runChain j)
   | "pdb.steps" => return ok (← runSteps j)
   | "pdb.first" => return ok (ji (ffel (← rcode (← field j "code"))))
   | "pdb.lasti" =>

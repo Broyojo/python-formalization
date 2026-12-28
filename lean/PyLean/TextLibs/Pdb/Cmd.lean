@@ -50,6 +50,7 @@ structure TbE where
   line : Int
   starts : List (Int × Option Int) := []
   lasti : Int := 0
+  deriving DecidableEq
 /-- A token, as _replace_convenience_variables reads it: whether its type is OP, whether it is NAME, its text, where it starts and ends -/
 structure Tok where
   op : Bool

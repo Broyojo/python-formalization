@@ -1,0 +1,50 @@
+id: textlibs-pdb-equal-exceptions
+title: "pdb: exceptions leaves out the cause of an exception when the two are equal"
+priority: P4
+kind: wrong-output
+module: textlibs
+status: new
+files: [Lib/pdb.py]
+functions: [Pdb._get_tb_and_exceptions]
+summary: |
+  The test for a circle in the chain is `current in _exceptions`, which asks ==. Exception classes with __eq__ (a dataclass, for example) can have a cause that is equal but another object, with its own traceback; the chain ends before it, and the command exceptions cannot reach it. An __eq__ that raises ends the post mortem session.
+likelihood: |
+  Low: it needs an exception class with __eq__ and two equal exceptions in one chain, as when an exception is raised again as a new one.
+maybe_intended: |
+  No. The test is there for circles ("as well as handling cycles"); traceback uses id() for the same.
+reproducer: |
+  import io, pdb
+  from dataclasses import dataclass
+  @dataclass
+  class Fault(Exception):
+      code: int
+  def f():
+      try:
+          raise Fault(1)
+      except Fault as e:
+          raise Fault(1) from e
+  try:
+      f()
+  except Fault as e:
+      p = pdb.Pdb(stdin=io.StringIO(), stdout=io.StringIO(), readrc=False, nosigint=True)
+      chain, tb = p._get_tb_and_exceptions(e)
+      print(len(chain), e.__cause__ is not None)
+      if len(chain) == 1 and e.__cause__ is not None:
+          print('REPRODUCED textlibs-pdb-equal-exceptions')
+expected: |
+  Two exceptions, as in the traceback that Python prints.
+observed: |
+  1 True on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  Library reference, pdb, exceptions: "List or jump between chained exceptions."
+cause: |
+  Lib/pdb.py:862 `if current in _exceptions: break`.
+possible_fix: |
+  `if any(current is e for e in _exceptions)`.
+duplicates:
+  issues: []
+  related: [106670, 108865]
+  queries: ["pdb exceptions command equal", "pdb chained exceptions missing", "pdb chained exceptions eq", "pdb _get_tb_and_exceptions", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.CauseShown
+  theorem: PyLean.TextLibs.Pdb.causeShown_refuted

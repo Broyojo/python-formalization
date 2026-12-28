@@ -4,7 +4,7 @@
 
 The code objects are compiled from random sources by the real compile; dis reads them. For find_function the bytes of a file are given to the real tokenize.open in place of the file (tokenize._builtin_open is replaced), or it raises OSError, and linecache has entries, which need not be lines; the model joins and splits them itself.
 The model is given the lines as tokenize.open reads them and what compile gives for each run of successive lines; which runs are tried, and which lines are a def, it has to find.
-Most cases are commands: for breakpoints (textlibs_pdbcmds.py), those that move in the stack or run the program (textlibs_pdbrun.py), and those that print values and lines, display and alias (textlibs_pdbshow.py)."""
+Most cases are commands: for breakpoints (textlibs_pdbcmds.py), those that move in the stack or run the program (textlibs_pdbrun.py), those that print values and lines, display and alias (textlibs_pdbshow.py), and what is done with a line, with exceptions and at a stop (textlibs_pdbchain.py)."""
 
 import collections
 import dis
@@ -17,6 +17,7 @@ import types
 import common
 import pdb
 
+import textlibs_pdbchain
 import textlibs_pdbcmds
 import textlibs_pdbrun
 import textlibs_pdbshow
@@ -65,7 +66,7 @@ def answer(f, args=True):
 
 def gen_case(rng):
     if rng.random() < .8:
-        return rng.choice([textlibs_pdbcmds.cmds, textlibs_pdbrun.steps, textlibs_pdbshow.show])(rng, SEEN)
+        return rng.choice([textlibs_pdbcmds.cmds, textlibs_pdbrun.steps, textlibs_pdbshow.show, textlibs_pdbchain.chain])(rng, SEEN)
     k = rng.random()
     case = {"mod": "textlibs"}
     if k < .1:

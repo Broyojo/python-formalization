@@ -1,0 +1,44 @@
+id: textlibs-pdb-alias-indexerror
+title: "pdb: an alias that comes out empty raises IndexError in the program that is debugged"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/pdb.py]
+functions: [Pdb.precmd]
+summary: |
+  precmd puts the parameters into the text of the alias, splits the new line into words, and looks at args[0] in the head of the while loop. When the new line has no word, as for `alias a %*` and the command `a` without parameters, that is an IndexError. precmd runs outside of the try of onecmd and default, so the exception leaves the command loop, is raised in the program at the line where it stopped, and the session is over.
+likelihood: |
+  Low to medium: it needs an alias of which nothing but %* is left, used without parameters. The cost is the whole session.
+maybe_intended: |
+  No. Other faults of an alias are told with '***', and an empty line is accepted by precmd itself.
+reproducer: |
+  import io, linecache, pdb
+  source = 'x = 1\ny = 2\n'
+  linecache.cache['<j>'] = (len(source), None, source.splitlines(True), '<j>')
+  p = pdb.Pdb(stdin=io.StringIO('alias a %*\na\nq\n'), stdout=io.StringIO(), readrc=False, nosigint=True)
+  try:
+      p.run(compile(source, '<j>', 'exec'), {})
+      got = None
+  except Exception as e:
+      got = e
+  print(repr(got))
+  if type(got) is IndexError:
+      print('REPRODUCED textlibs-pdb-alias-indexerror')
+expected: |
+  The same as an empty line, or a message with '***', and the next prompt.
+observed: |
+  IndexError('list index out of range') on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  Library reference, pdb, alias: %* "is replaced by all the parameters".
+cause: |
+  Lib/pdb.py:1191 `while args[0] in self.aliases`, looked at again behind 1208, where args = line.split() can be empty.
+possible_fix: |
+  `while args and args[0] in self.aliases`, and return the line when args is empty.
+duplicates:
+  issues: []
+  related: [109375]
+  queries: ["pdb alias IndexError", "pdb precmd IndexError", "pdb alias list index out of range", "pdb alias empty", "pdb alias crash", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.PrecmdTold
+  theorem: PyLean.TextLibs.Pdb.precmdTold_refuted
