@@ -34,7 +34,7 @@ Lib/inspect.py	548	660	classify_class_attrs	classify_class_attrs(cls)	modelled	i
 Lib/inspect.py	664	666	getmro	getmro(cls)	modelled	inspect-attributes	
 Lib/inspect.py	670	699	unwrap	unwrap(func, *, stop=None)	modelled	inspect-unwrap	
 Lib/inspect.py	702	705	indentsize	indentsize(line)	modelled	inspect-indentsize	
-Lib/inspect.py	707	715	_findclass	_findclass(func)	modelled	inspect-findclass	
+Lib/inspect.py	707	715	_findclass	_findclass(func)	todo		withdrawn: qualname.split(".")[:-1] is one opaque question; a function that follows the last part too, or splits elsewhere, satisfies inspect-findclass; a statement would have to fix the parts that are followed for an actual __qualname__, as inspect does for the object text of _main
 Lib/inspect.py	717	782	_finddoc	_finddoc(obj, *, search_in_class=True)	modelled	inspect-finddoc	
 Lib/inspect.py	784	797	_getowndoc	_getowndoc(obj)	modelled	inspect-getowndoc	
 Lib/inspect.py	799	819	getdoc	getdoc(object, *, fallback_to_class_doc=True, inherit_class_doc=True)	modelled	inspect-getdoc	
@@ -44,7 +44,7 @@ Lib/inspect.py	877	887	getmodulename	getmodulename(path)	modelled	inspect-getmod
 Lib/inspect.py	889	915	getsourcefile	getsourcefile(object)	modelled	inspect-getfile	
 Lib/inspect.py	917	924	getabsfile	getabsfile(object, _filename=None)	modelled	inspect-getfile	
 Lib/inspect.py	929	974	getmodule	getmodule(object, _filename=None)	modelled	inspect-getmodule	
-Lib/inspect.py	981	1038	findsource	findsource(object)	modelled	inspect-findsource	
+Lib/inspect.py	981	1038	findsource	findsource(object)	todo		withdrawn: the first line of a class (vars(object)["__firstlineno__"] - 1) is one opaque question and so is the subtraction for a code object; a function that gives __firstlineno__ itself, or reads another key, satisfies inspect-findsource; a statement would have to look the key up in an actual dict and give n - 1 for the int n, of a class and of co_firstlineno, with the exceptions of the lookup
 Lib/inspect.py	1040	1083	getcomments	getcomments(object)	modelled	inspect-getcomments	
 Lib/inspect.py	1089	1096	BlockFinder.__init__	__init__(self)	modelled	inspect-getblock	
 Lib/inspect.py	1098	1144	BlockFinder.tokeneater	tokeneater(self, type, token, srowcol, erowcol, line)	modelled	inspect-getblock	
@@ -56,7 +56,7 @@ Lib/inspect.py	1206	1230	getclasstree	getclasstree(classes, unique=False)	modell
 Lib/inspect.py	1235	1259	getargs	getargs(co)	modelled	inspect-getargs	
 Lib/inspect.py	1265	1358	getfullargspec	getfullargspec(func, *, annotation_format=Format.VALUE)	modelled	inspect-getfullargspec	
 Lib/inspect.py	1363	1371	getargvalues	getargvalues(frame)	modelled	inspect-getargvalues	
-Lib/inspect.py	1373	1389	formatannotation	formatannotation(annotation, base_module=None, *, quote_annotation_strings=True)	modelled	inspect-formatannotation	
+Lib/inspect.py	1373	1389	formatannotation	formatannotation(annotation, base_module=None, *, quote_annotation_strings=True)	todo		withdrawn: module + "." + qualname is one opaque question, which decides the text of most classes; a function that joins without the dot, or in the other order, satisfies inspect-formatannotation; a statement would have to give the module, the dot and the qualname for actual texts, and the exception for a module that is no text
 Lib/inspect.py	1391	1395	formatannotationrelativeto	formatannotationrelativeto(object)	modelled	inspect-formatannotationrelativeto	
 Lib/inspect.py	1398	1419	formatargvalues	formatargvalues(args, varargs, varkw, locals, formatarg=str, formatvarargs=lambda name: '*' + name, formatvarkw=lambda name: '**' + name, formatvalue=lambda value: '=' + repr(value))	modelled	inspect-formatargvalues	
 Lib/inspect.py	1421	1435	_missing_arguments	_missing_arguments(f_name, argnames, pos, values)	modelled	inspect-callargs-errors	
@@ -94,7 +94,7 @@ Lib/inspect.py	2073	2084	_signature_is_builtin	_signature_is_builtin(obj)	modell
 Lib/inspect.py	2087	2107	_signature_is_functionlike	_signature_is_functionlike(obj)	modelled	inspect-signature-tests	
 Lib/inspect.py	2110	2156	_signature_strip_non_python_syntax	_signature_strip_non_python_syntax(signature)	modelled	inspect-strip-non-python-syntax	
 Lib/inspect.py	2159	2304	_signature_fromstr	_signature_fromstr(cls, obj, s, skip_bound_arg=True)	modelled	inspect-fromstr	
-Lib/inspect.py	2307	2320	_signature_from_builtin	_signature_from_builtin(cls, func, skip_bound_arg=True)	modelled	inspect-from-builtin	
+Lib/inspect.py	2307	2320	_signature_from_builtin	_signature_from_builtin(cls, func, skip_bound_arg=True)	todo		withdrawn: cls and skip_bound_arg are not in the proposition (it calls the question fromStr of the object and the text); a function that calls _signature_fromstr(cls, func, s) without skip_bound_arg, or with another class, satisfies inspect-from-builtin; a statement would have to have both arguments and pass them on, as inspect-from-function does
 Lib/inspect.py	2323	2417	_signature_from_function	_signature_from_function(cls, func, skip_bound_arg=True, globals=None, locals=None, eval_str=False, *, annotation_format=Format.VALUE)	modelled	inspect-from-function	
 Lib/inspect.py	2420	2426	_descriptor_get	_descriptor_get(descriptor, obj)	modelled	inspect-descriptor-get	
 Lib/inspect.py	2429	2629	_signature_from_callable	_signature_from_callable(obj, *, follow_wrapper_chains=True, skip_bound_arg=True, globals=None, locals=None, eval_str=False, sigcls, annotation_format=Format.VALUE)	modelled	inspect-from-callable-helper	

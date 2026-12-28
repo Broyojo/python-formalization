@@ -104,9 +104,9 @@ Lib/xml/etree/ElementTree.py	1751	1779	canonicalize	canonicalize(xml_data=None, 
 Lib/xml/etree/ElementTree.py	1810	1845	C14NWriterTarget.__init__	__init__(self, write, *, with_comments=False, strip_text=False, rewrite_prefixes=False, qname_aware_tags=None, qname_aware_attrs=None, exclude_attrs=None, exclude_tags=None)	modelled	et-c14n	
 Lib/xml/etree/ElementTree.py	1847	1850	C14NWriterTarget._iter_namespaces	_iter_namespaces(self, ns_stack, _reversed=reversed)	modelled	et-c14n	
 Lib/xml/etree/ElementTree.py	1852	1857	C14NWriterTarget._resolve_prefix_name	_resolve_prefix_name(self, prefixed_name)	modelled	et-c14n	
-Lib/xml/etree/ElementTree.py	1859	1894	C14NWriterTarget._qname	_qname(self, qname, uri=None)	todo		awaiting re-review: et-c14n,rt-etree-c14n-qname
+Lib/xml/etree/ElementTree.py	1859	1894	C14NWriterTarget._qname	_qname(self, qname, uri=None)	modelled	et-c14n,rt-etree-c14n-qname	
 Lib/xml/etree/ElementTree.py	1896	1898	C14NWriterTarget.data	data(self, data)	modelled	et-c14n	
-Lib/xml/etree/ElementTree.py	1900	1912	C14NWriterTarget._flush	_flush(self, _join_text=''.join)	todo		awaiting re-review: et-c14n,rt-etree-c14n-flush
+Lib/xml/etree/ElementTree.py	1900	1912	C14NWriterTarget._flush	_flush(self, _join_text=''.join)	modelled	et-c14n,rt-etree-c14n-flush	
 Lib/xml/etree/ElementTree.py	1914	1920	C14NWriterTarget.start_ns	start_ns(self, prefix, uri)	modelled	et-c14n	
 Lib/xml/etree/ElementTree.py	1922	1937	C14NWriterTarget.start	start(self, tag, attrs)	modelled	et-c14n	
 Lib/xml/etree/ElementTree.py	1939	2006	C14NWriterTarget._start	_start(self, tag, attrs, new_namespaces, qname_text=None)	modelled	et-c14n,et-law-canon	

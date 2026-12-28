@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Lib/email/_parseaddr.py	45	55	parsedate_tz	parsedate_tz(data)	modelled	emaildate-tuple-any,emaildate-total-law	
 Lib/email/_parseaddr.py	57	180	_parsedate_tz	_parsedate_tz(data)	modelled	emaildate-parse-any,emaildate-total-law,emaildate-format-law	
 Lib/email/_parseaddr.py	183	189	parsedate	parsedate(data)	modelled	emaildate-tuple-any,emaildate-total-law	
-Lib/email/_parseaddr.py	192	202	mktime_tz	mktime_tz(data)	todo		awaiting re-review: emaildate-tuple-any,rt-email-mktime-tz
+Lib/email/_parseaddr.py	192	202	mktime_tz	mktime_tz(data)	modelled	emaildate-tuple-any,rt-email-mktime-tz	
 Lib/email/_parseaddr.py	205	212	quote	quote(str)	modelled	emaildate-tuple-any,emailaddr-quote-law	
 Lib/email/_parseaddr.py	225	244	AddrlistClass.__init__	__init__(self, field)	modelled	emailaddr-init-any	
 Lib/email/_parseaddr.py	246	258	AddrlistClass.gotonext	gotonext(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the text); the result for actual arguments is not stated; entries were emailaddr-gotonext-any,emailaddr-forward-law

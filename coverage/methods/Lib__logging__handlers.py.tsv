@@ -6,11 +6,11 @@ Lib/logging/handlers.py	104	123	BaseRotatingHandler.rotate	rotate(self, source, 
 Lib/logging/handlers.py	130	164	RotatingFileHandler.__init__	__init__(self, filename, mode='a', maxBytes=0, backupCount=0, encoding=None, delay=False, errors=None)	modelled	lh-size	
 Lib/logging/handlers.py	166	187	RotatingFileHandler.doRollover	doRollover(self)	modelled	lh-size,lh-law-rotation,lh-law-size,lh-law-size-bytes	
 Lib/logging/handlers.py	189	213	RotatingFileHandler.shouldRollover	shouldRollover(self, record)	modelled	lh-size,lh-law-rotation,lh-law-size,lh-law-size-bytes	
-Lib/logging/handlers.py	223	288	TimedRotatingFileHandler.__init__	__init__(self, filename, when='h', interval=1, backupCount=0, encoding=None, delay=False, utc=False, atTime=None, errors=None)	todo		awaiting re-review: lh-timed,rt-logging-timed-init
+Lib/logging/handlers.py	223	288	TimedRotatingFileHandler.__init__	__init__(self, filename, when='h', interval=1, backupCount=0, encoding=None, delay=False, utc=False, atTime=None, errors=None)	modelled	lh-timed,rt-logging-timed-init	
 Lib/logging/handlers.py	290	365	TimedRotatingFileHandler.computeRollover	computeRollover(self, currentTime)	modelled	lh-timed,lh-law-interval,lh-law-midnight,lh-law-week,lh-law-local,lh-law-local-any	
 Lib/logging/handlers.py	367	384	TimedRotatingFileHandler.shouldRollover	shouldRollover(self, record)	modelled	lh-timed	
 Lib/logging/handlers.py	386	422	TimedRotatingFileHandler.getFilesToDelete	getFilesToDelete(self)	modelled	lh-timed,lh-law-delete	
-Lib/logging/handlers.py	424	462	TimedRotatingFileHandler.doRollover	doRollover(self)	todo		awaiting re-review: lh-timed,rt-logging-timed-rollover
+Lib/logging/handlers.py	424	462	TimedRotatingFileHandler.doRollover	doRollover(self)	modelled	lh-timed,rt-logging-timed-rollover	
 Lib/logging/handlers.py	483	491	WatchedFileHandler.__init__	__init__(self, filename, mode='a', encoding=None, delay=False, errors=None)	modelled	lh-watched	
 Lib/logging/handlers.py	493	498	WatchedFileHandler._statstream	_statstream(self)	modelled	lh-watched	
 Lib/logging/handlers.py	500	534	WatchedFileHandler.reopenIfNeeded	reopenIfNeeded(self)	modelled	lh-watched	
@@ -32,10 +32,10 @@ Lib/logging/handlers.py	916	962	SysLogHandler.createSocket	createSocket(self)	mo
 Lib/logging/handlers.py	964	975	SysLogHandler.encodePriority	encodePriority(self, facility, priority)	modelled	lh-syslog,rt-logging-priority	
 Lib/logging/handlers.py	977	986	SysLogHandler.close	close(self)	modelled	lh-syslog	
 Lib/logging/handlers.py	988	996	SysLogHandler.mapPriority	mapPriority(self, levelName)	modelled	lh-syslog	
-Lib/logging/handlers.py	1001	1039	SysLogHandler.emit	emit(self, record)	todo		awaiting re-review: lh-syslog,rt-logging-syslog-emit
+Lib/logging/handlers.py	1001	1039	SysLogHandler.emit	emit(self, record)	modelled	lh-syslog,rt-logging-syslog-emit	
 Lib/logging/handlers.py	1045	1079	SMTPHandler.__init__	__init__(self, mailhost, fromaddr, toaddrs, subject, credentials=None, secure=None, timeout=5.0)	modelled	lh-mail	
 Lib/logging/handlers.py	1081	1088	SMTPHandler.getSubject	getSubject(self, record)	modelled	lh-mail	
-Lib/logging/handlers.py	1090	1135	SMTPHandler.emit	emit(self, record)	todo		awaiting re-review: lh-mail,rt-logging-smtp-emit
+Lib/logging/handlers.py	1090	1135	SMTPHandler.emit	emit(self, record)	modelled	lh-mail,rt-logging-smtp-emit	
 Lib/logging/handlers.py	1147	1177	NTEventLogHandler.__init__	__init__(self, appname, dllname=None, logtype='Application')	modelled	lh-nt	
 Lib/logging/handlers.py	1180	1188	NTEventLogHandler._add_source_to_registry	_add_source_to_registry(appname, dllname, logtype)	modelled	lh-nt	
 Lib/logging/handlers.py	1190	1198	NTEventLogHandler.getMessageID	getMessageID(self, record)	modelled	lh-nt	
@@ -46,7 +46,7 @@ Lib/logging/handlers.py	1244	1255	NTEventLogHandler.close	close(self)	modelled	l
 Lib/logging/handlers.py	1262	1280	HTTPHandler.__init__	__init__(self, host, url, method='GET', secure=False, credentials=None, context=None)	modelled	lh-http	
 Lib/logging/handlers.py	1282	1288	HTTPHandler.mapLogRecord	mapLogRecord(self, record)	modelled	lh-http	
 Lib/logging/handlers.py	1290	1302	HTTPHandler.getConnection	getConnection(self, host, secure)	modelled	lh-http	
-Lib/logging/handlers.py	1304	1345	HTTPHandler.emit	emit(self, record)	todo		awaiting re-review: lh-http,rt-logging-http-emit
+Lib/logging/handlers.py	1304	1345	HTTPHandler.emit	emit(self, record)	modelled	lh-http,rt-logging-http-emit	
 Lib/logging/handlers.py	1353	1359	BufferingHandler.__init__	__init__(self, capacity)	modelled	lh-buffer	
 Lib/logging/handlers.py	1361	1368	BufferingHandler.shouldFlush	shouldFlush(self, record)	modelled	lh-buffer	
 Lib/logging/handlers.py	1370	1379	BufferingHandler.emit	emit(self, record)	modelled	lh-buffer,lh-law-memory,lh-law-memory-any	

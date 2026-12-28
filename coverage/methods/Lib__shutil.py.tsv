@@ -30,7 +30,7 @@ Lib/shutil.py	953	960	_destinsrc	_destinsrc(src, dst)	modelled	sh-move,rt-shutil
 Lib/shutil.py	962	965	_is_immutable	_is_immutable(src)	modelled	sh-move	
 Lib/shutil.py	967	983	_get_gid	_get_gid(name)	modelled	sh-make-archive	
 Lib/shutil.py	985	1001	_get_uid	_get_uid(name)	modelled	sh-make-archive	
-Lib/shutil.py	1003	1073	_make_tarball	_make_tarball(base_name, base_dir, compress='gzip', verbose=0, dry_run=0, owner=None, group=None, logger=None, root_dir=None)	todo		awaiting re-review: sh-make-archive,rt-shutil-make-tarball
+Lib/shutil.py	1003	1073	_make_tarball	_make_tarball(base_name, base_dir, compress='gzip', verbose=0, dry_run=0, owner=None, group=None, logger=None, root_dir=None)	modelled	sh-make-archive,rt-shutil-make-tarball	
 Lib/shutil.py	1075	1130	_make_zipfile	_make_zipfile(base_name, base_dir, verbose=0, dry_run=0, logger=None, owner=None, group=None, root_dir=None)	modelled	sh-make-archive	
 Lib/shutil.py	1161	1169	get_archive_formats	get_archive_formats()	modelled	sh-make-archive,sh-law-formats	
 Lib/shutil.py	1171	1190	register_archive_format	register_archive_format(name, function, extra_args=None, description='')	modelled	sh-make-archive	

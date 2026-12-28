@@ -9,13 +9,13 @@ Lib/email/utils.py	193	_check_parenthesis	FAITHFUL	yes	yes	yes	Exact on :195-205
 Lib/email/utils.py	208	_pre_parse_validation	FAITHFUL	yes	yes	yes	Exact on :209-215. Each fail: the value left out, '' for it, the str and the pair exchanged.
 Lib/email/utils.py	218	_post_parse_validation	FAITHFUL	yes	yes	yes	Exact on :219-227. Each fail: v[0] tested, the pair left out, ']' for '['.
 Lib/email/utils.py	230	_format_timetuple_and_zone	FAITHFUL	yes	yes	yes	Exact on :231-237, the order of the reads. Each fail: the month without - 1, %d for %02d, day and month exchanged. The date law: _parsedate_tz gives the numbers and the offset back.
-Lib/email/utils.py	239	formatdate	HOLLOW	yes	no	yes	rule A/B/C, class C: choice of time and one text
-Lib/email/utils.py	268	format_datetime	HOLLOW	yes	no	yes	rule A/B/C, class C: two tests and one text
+Lib/email/utils.py	239	formatdate	FAITHFUL	yes	yes	yes	The text is fixed by calendar relations; None as 0, the offset the other way, usegmt before localtime each fail.
+Lib/email/utils.py	268	format_datetime	FAITHFUL	yes	yes	yes	The text is fixed for actual dates with the zone; GMT for every tzinfo, +0000 without one, the sign of the offset lost each fail.
 Lib/email/utils.py	287	make_msgid	FAITHFUL	yes	yes	yes	Exact on :302-312, the calls in their order. Each fail: getfqdn called for a given domain, no '.' before idstring, pid and time exchanged.
 Lib/email/utils.py	315	parsedate_to_datetime	HOLLOW	yes	no	yes	rule A/B/C, class C: tuple cut and timezone built
 Lib/email/utils.py	329	parseaddr	FAITHFUL	yes	yes	yes	Exact on :338-356, both modes. Each fail: the first of several addresses when strict, a list not opened, TypeError for what is no str. The pair law gives the pair for ASCII names, in both modes.
 Lib/email/utils.py	360	unquote	FAITHFUL	yes	yes	yes	Exact on :362-367. Each fail: the two replacements exchanged, '<' without '>', a text of one quote emptied. The unquote law undoes quote for every text.
-Lib/email/utils.py	372	decode_rfc2231	HOLLOW	yes	no	yes	rule A/B/C, class B: one opaque split, count test
+Lib/email/utils.py	372	decode_rfc2231	FAITHFUL	yes	yes	yes	The parts are fixed for actual texts; a split at every apostrophe, from the right, None for an empty charset each fail.
 Lib/email/utils.py	380	encode_rfc2231	FAITHFUL	yes	yes	yes	Exact on :387-392. Each fail: s with quotes for no charset and no language, utf-8 for ascii, language None written out. A charset None beside a language is written 'None', as in the code.
 Lib/email/utils.py	398	decode_params	HOLLOW	yes	no	yes	rule A/B/C, class B: continuations grouped by regex, sorted, joined and unquoted: nothing on actual values
 Lib/email/utils.py	452	collapse_rfc2231_value	HOLLOW	yes	no	yes	rule A/B/C, class B: exact cases; the decode is opaque

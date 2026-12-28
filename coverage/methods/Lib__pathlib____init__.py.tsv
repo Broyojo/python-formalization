@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/pathlib/__init__.py	57	61	_PathParents.__init__	__init__(self, path)	modelled	pl-parents	
 Lib/pathlib/__init__.py	63	64	_PathParents.__len__	__len__(self)	modelled	pl-parents	
-Lib/pathlib/__init__.py	66	75	_PathParents.__getitem__	__getitem__(self, idx)	todo		awaiting re-review: pl-parents,rt-pathlib-parents-item
+Lib/pathlib/__init__.py	66	75	_PathParents.__getitem__	__getitem__(self, idx)	modelled	pl-parents,rt-pathlib-parents-item	
 Lib/pathlib/__init__.py	77	78	_PathParents.__repr__	__repr__(self)	modelled	pl-parents	
 Lib/pathlib/__init__.py	128	136	PurePath.__new__	__new__(cls, *args, **kwargs)	modelled	pl-make	
 Lib/pathlib/__init__.py	138	158	PurePath.__init__	__init__(self, *args)	modelled	pl-make	
@@ -88,7 +88,7 @@ Lib/pathlib/__init__.py	1028	1040	Path.iterdir	iterdir(self)	modelled	pl-iterate
 Lib/pathlib/__init__.py	1042	1070	Path.glob	glob(self, pattern, *, case_sensitive=None, recurse_symlinks=False)	todo		withdrawn: only opaque steps (parts and select flags are opaque, the rest is delegation); the result for actual arguments is not stated; entries were pl-iterate
 Lib/pathlib/__init__.py	1072	1079	Path.rglob	rglob(self, pattern, *, case_sensitive=None, recurse_symlinks=False)	modelled	pl-iterate	
 Lib/pathlib/__init__.py	1081	1091	Path.walk	walk(self, top_down=True, on_error=None, follow_symlinks=False)	modelled	pl-iterate	
-Lib/pathlib/__init__.py	1093	1121	Path.absolute	absolute(self)	todo		awaiting re-review: pl-place,rt-pathlib-absolute
+Lib/pathlib/__init__.py	1093	1121	Path.absolute	absolute(self)	modelled	pl-place,rt-pathlib-absolute	
 Lib/pathlib/__init__.py	1124	1129	Path.cwd	cwd(cls)	modelled	pl-place	
 Lib/pathlib/__init__.py	1131	1137	Path.resolve	resolve(self, strict=False)	modelled	pl-place	
 Lib/pathlib/__init__.py	1140	1145	Path.owner	owner(self, *, follow_symlinks=True)	modelled	pl-ask	
@@ -119,7 +119,7 @@ Lib/pathlib/__init__.py	1409	1414	Path.symlink_to	symlink_to(self, target, targe
 Lib/pathlib/__init__.py	1416	1422	Path.symlink_to	symlink_to(self, target, target_is_directory=False)	modelled	pl-other-system	
 Lib/pathlib/__init__.py	1425	1431	Path.hardlink_to	hardlink_to(self, target)	modelled	pl-change	
 Lib/pathlib/__init__.py	1433	1440	Path.hardlink_to	hardlink_to(self, target)	modelled	pl-other-system	
-Lib/pathlib/__init__.py	1442	1454	Path.expanduser	expanduser(self)	todo		awaiting re-review: pl-place,rt-pathlib-expanduser
+Lib/pathlib/__init__.py	1442	1454	Path.expanduser	expanduser(self)	modelled	pl-place,rt-pathlib-expanduser	
 Lib/pathlib/__init__.py	1457	1463	Path.home	home(cls)	modelled	pl-place	
 Lib/pathlib/__init__.py	1465	1470	Path.as_uri	as_uri(self)	modelled	pl-place	
 Lib/pathlib/__init__.py	1473	1483	Path.from_uri	from_uri(cls, uri)	modelled	pl-place	

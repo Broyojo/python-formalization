@@ -10,7 +10,7 @@ Lib/logging/__init__.py	242	248	_afterFork	_afterFork()	modelled	lg-fork,lg-law-
 Lib/logging/__init__.py	254	255	_register_at_fork_reinit_lock	_register_at_fork_reinit_lock(instance)	modelled	lg-fork	
 Lib/logging/__init__.py	262	264	_register_at_fork_reinit_lock	_register_at_fork_reinit_lock(instance)	modelled	lg-fork,lg-law-locks	
 Lib/logging/__init__.py	266	272	_after_at_fork_child_reinit_locks	_after_at_fork_child_reinit_locks()	modelled	lg-fork	
-Lib/logging/__init__.py	295	382	LogRecord.__init__	__init__(self, name, level, pathname, lineno, msg, args, exc_info, func=None, sinfo=None, **kwargs)	todo		awaiting re-review: lg-record,rt-logging-record-init
+Lib/logging/__init__.py	295	382	LogRecord.__init__	__init__(self, name, level, pathname, lineno, msg, args, exc_info, func=None, sinfo=None, **kwargs)	modelled	lg-record,rt-logging-record-init	
 Lib/logging/__init__.py	384	386	LogRecord.__repr__	__repr__(self)	modelled	lg-record	
 Lib/logging/__init__.py	388	398	LogRecord.getMessage	getMessage(self)	modelled	lg-record	
 Lib/logging/__init__.py	405	413	setLogRecordFactory	setLogRecordFactory(factory)	modelled	lg-record	
@@ -29,7 +29,7 @@ Lib/logging/__init__.py	521	533	StringTemplateStyle.validate	validate(self)	mode
 Lib/logging/__init__.py	535	540	StringTemplateStyle._format	_format(self, record)	modelled	lg-styles,lg-law-dollar-valid	
 Lib/logging/__init__.py	598	623	Formatter.__init__	__init__(self, fmt=None, datefmt=None, style='%', validate=True, *, defaults=None)	modelled	lg-formatter	
 Lib/logging/__init__.py	625	626	Formatter.__repr__	__repr__(self)	modelled	lg-formatter	
-Lib/logging/__init__.py	631	656	Formatter.formatTime	formatTime(self, record, datefmt=None)	todo		awaiting re-review: lg-formatter,rt-logging-format-time
+Lib/logging/__init__.py	631	656	Formatter.formatTime	formatTime(self, record, datefmt=None)	modelled	lg-formatter,rt-logging-format-time	
 Lib/logging/__init__.py	658	675	Formatter.formatException	formatException(self, ei)	modelled	lg-formatter,rt-logging-exception-text	
 Lib/logging/__init__.py	677	681	Formatter.usesTime	usesTime(self)	modelled	lg-formatter	
 Lib/logging/__init__.py	683	684	Formatter.formatMessage	formatMessage(self, record)	modelled	lg-formatter	
