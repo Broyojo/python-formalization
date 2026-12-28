@@ -66,9 +66,9 @@ Lib/http/cookiejar.py	1286	1302	CookieJar._cookies_for_domain	_cookies_for_domai
 Lib/http/cookiejar.py	1304	1309	CookieJar._cookies_for_request	_cookies_for_request(self, request)	modelled	cookiejar-jar,values-cookiejar-jar	
 Lib/http/cookiejar.py	1311	1368	CookieJar._cookie_attrs	_cookie_attrs(self, cookies)	modelled	cookiejar-jar,values-cookiejar-files	
 Lib/http/cookiejar.py	1370	1401	CookieJar.add_cookie_header	add_cookie_header(self, request)	modelled	cookiejar-jar	
-Lib/http/cookiejar.py	1403	1498	CookieJar._normalized_cookie_tuples	_normalized_cookie_tuples(self, attrs_set)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the tuples for actual pairs: names in lower case, max-age to expires, which are dropped
-Lib/http/cookiejar.py	1500	1592	CookieJar._cookie_from_cookie_tuple	_cookie_from_cookie_tuple(self, tup, request)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the attributes of the Cookie for an actual tuple and request: domain, path, port, version and expiry
-Lib/http/cookiejar.py	1594	1601	CookieJar._cookies_from_attrs_set	_cookies_from_attrs_set(self, attrs_set, request)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the list of cookies for actual sets of pairs
+Lib/http/cookiejar.py	1403	1498	CookieJar._normalized_cookie_tuples	_normalized_cookie_tuples(self, attrs_set)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-tuples
+Lib/http/cookiejar.py	1500	1592	CookieJar._cookie_from_cookie_tuple	_cookie_from_cookie_tuple(self, tup, request)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-tuples
+Lib/http/cookiejar.py	1594	1601	CookieJar._cookies_from_attrs_set	_cookies_from_attrs_set(self, attrs_set, request)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-tuples
 Lib/http/cookiejar.py	1603	1613	CookieJar._process_rfc2109_cookies	_process_rfc2109_cookies(self, cookies)	modelled	cookiejar-jar	
 Lib/http/cookiejar.py	1615	1668	CookieJar.make_cookies	make_cookies(self, response, request)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the cookies for actual headers: which of the Netscape ones are left out beside those of RFC 2965, and what the two parsers give
 Lib/http/cookiejar.py	1670	1681	CookieJar.set_cookie_if_ok	set_cookie_if_ok(self, cookie, request)	modelled	cookiejar-jar	

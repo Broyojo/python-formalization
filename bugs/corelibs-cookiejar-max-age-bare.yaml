@@ -1,0 +1,54 @@
+id: corelibs-cookiejar-max-age-bare
+title: "http.cookiejar: a Max-Age attribute without a value makes CookieJar lose all cookies of the response"
+priority: P3
+kind: internal-error
+module: corelibs
+files: [Lib/http/cookiejar.py]
+functions: ["CookieJar._normalized_cookie_tuples", "CookieJar.make_cookies"]
+summary: |
+  With the headers `Set-Cookie: a=1` and `Set-Cookie: b=2; Max-Age` (no equals sign), int(None) raises TypeError. make_cookies catches it, warns
+  "http.cookiejar bug!" with a traceback, and returns no cookie at all, so that a=1 is lost too.
+likelihood: |
+  Low to medium: a server has to send Max-Age without an equals sign. One such cookie, for example of a proxy in front of the server, takes the
+  session cookie of the same response with it.
+maybe_intended: |
+  No: the message of the except clause is "missing or invalid (non-numeric) value for max-age attribute", and the module calls the result a bug of
+  its own. `Max-Age=` and `Max-Age=x` drop only the one cookie, as do Domain and Path without a value.
+reproducer: |
+  import http.cookiejar as c, urllib.request as u, email, warnings
+  def got(*h):
+      class R:
+          def info(self): return email.message_from_string(''.join('Set-Cookie: %s\n' % x for x in h))
+      with warnings.catch_warnings(record=True) as w:
+          warnings.simplefilter('always')
+          r = [x.name for x in c.CookieJar().make_cookies(R(), u.Request('http://a.example/'))]
+      return r, [str(x.message).splitlines()[0] for x in w]
+  good, empty, bare = got('a=1', 'b=2; Max-Age=x'), got('a=1', 'b=2; Max-Age='), got('a=1', 'b=2; Max-Age')
+  print(good, empty, bare, sep='\n')
+  if good == (['a'], []) and empty == (['a'], []) and bare == ([], ['http.cookiejar bug!']):
+      print('REPRODUCED corelibs-cookiejar-max-age-bare')
+expected: |
+  (['a'], []) three times: the cookie b is ignored, a is kept.
+observed: |
+  ([], ['http.cookiejar bug!']) for the third. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  The implementation against itself: the debug message for a missing value, and the other attributes without a value.
+cause: |
+  Lib/http/cookiejar.py:1468-1476: `int(v)` for v None is a TypeError, and only ValueError is caught. make_cookies catches every exception
+  (Lib/http/cookiejar.py:1640-1646) and puts [] in the place of the cookies.
+possible_fix: |
+  `except (TypeError, ValueError)`, or a test for None as for the domain.
+duplicates:
+  issues: ["none found for a missing value; related: gh-77198 (open) asks that a cookie with max-age=a be kept, gh-48174 (closed) fixed the same loss for a version that is no number"]
+  queries: ["gh search issues --include-prs --repo python/cpython cookiejar max-age",
+    "gh search issues --include-prs --repo python/cpython cookiejar TypeError",
+    "gh search issues --include-prs --repo python/cpython _normalized_cookie_tuples",
+    "gh search issues --include-prs --repo python/cpython _cookies_from_attrs_set",
+    "gh search issues --include-prs --repo python/cpython cookiejar missing attribute value int None",
+    "gh search issues --include-prs --repo python/cpython cookiejar unhandled exception make_cookies",
+    "gh search issues --include-prs --repo python/cpython cookielib max-age",
+    "gh search issues --include-prs --repo python/cpython cookie max-age None int",
+    "gh search issues --include-prs --repo python/cpython cookielib bug warning UserWarning"]
+lean:
+  property: PyLean.CoreLibs.ValMod.Jt.OthersKeptBody
+  theorem: PyLean.CoreLibs.ValMod.Jt.othersKept_refuted
