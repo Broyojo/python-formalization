@@ -1,0 +1,132 @@
+diff --git a/Lib/bdb.py b/Lib/bdb.py
+index f6f2452..4c17d41 100644
+--- a/Lib/bdb.py
++++ b/Lib/bdb.py
+@@ -460,7 +460,9 @@ class Bdb:
+         if frame is self.stopframe:
+             if self.stoplineno == -1:
+                 return False
+-            return frame.f_lineno >= self.stoplineno
++            # f_lineno can be None, for example when a frame is left by an
++            # exception that no except* clause of the frame has matched.
++            return (frame.f_lineno or 0) >= self.stoplineno
+         if not self.stopframe:
+             return True
+         return False
+@@ -593,7 +595,7 @@ class Bdb:
+         reached or when returning from current frame."""
+         # the name "until" is borrowed from gdb
+         if lineno is None:
+-            lineno = frame.f_lineno + 1
++            lineno = (frame.f_lineno or 0) + 1
+         self._set_stopinfo(frame, frame, lineno,
+                            cmdframe=frame, cmdlineno=frame.f_lineno)
+ 
+diff --git a/Lib/pdb.py b/Lib/pdb.py
+index c9edc1e..2e2a91f 100644
+--- a/Lib/pdb.py
++++ b/Lib/pdb.py
+@@ -2119,7 +2119,7 @@ class Pdb(bdb.Bdb, cmd.Cmd):
+             except ValueError:
+                 self.error('Error in argument: %r' % arg)
+                 return
+-            if lineno <= self.curframe.f_lineno:
++            if lineno <= (self.curframe.f_lineno or 0):
+                 self.error('"until" line number is smaller than current '
+                            'line number')
+                 return
+@@ -2444,7 +2444,11 @@ class Pdb(bdb.Bdb, cmd.Cmd):
+                 self.error('Error in argument: %r' % arg)
+                 return
+         elif self.lineno is None or arg == '.':
+-            first = max(1, self.curframe.f_lineno - 5)
++            lineno = self.curframe.f_lineno
++            if lineno is None:
++                lineno = self.tb_lineno.get(self.curframe,
++                                            self.curframe.f_code.co_firstlineno)
++            first = max(1, lineno - 5)
+         else:
+             first = self.lineno + 1
+         if last is None:
+diff --git a/Lib/test/test_pdb.py b/Lib/test/test_pdb.py
+index 8d89191..9276428 100644
+--- a/Lib/test/test_pdb.py
++++ b/Lib/test/test_pdb.py
+@@ -3570,6 +3570,68 @@ def test_pdb_issue_gh_101517():
+     (Pdb) continue
+     """
+ 
++def test_pdb_except_star_not_matched():
++    """A frame has no line number when it is left by an exception that none of
++    its except* clauses has matched.
++
++    >>> def inner():
++    ...     import pdb; pdb.Pdb(nosigint=True, readrc=False).set_trace()
++    ...     try:
++    ...         raise ExceptionGroup('eg', [ValueError()])
++    ...     except* TypeError:
++    ...         pass
++
++    >>> def test_function():
++    ...     try:
++    ...         inner()
++    ...     except* ValueError:
++    ...         pass
++
++    >>> with PdbTestInput([  # doctest: +ELLIPSIS, +NORMALIZE_WHITESPACE
++    ...     'next',
++    ...     'next',
++    ...     'next',
++    ...     'next',
++    ...     'next',
++    ...     'list',
++    ...     'until',
++    ...     'continue',
++    ... ]):
++    ...     test_function()
++    > <doctest test.test_pdb.test_pdb_except_star_not_matched[0]>(2)inner()
++    -> import pdb; pdb.Pdb(nosigint=True, readrc=False).set_trace()
++    (Pdb) next
++    > <doctest test.test_pdb.test_pdb_except_star_not_matched[0]>(3)inner()
++    -> try:
++    (Pdb) next
++    > <doctest test.test_pdb.test_pdb_except_star_not_matched[0]>(4)inner()
++    -> raise ExceptionGroup('eg', [ValueError()])
++    (Pdb) next
++    ExceptionGroup: eg (1 sub-exception)
++    > <doctest test.test_pdb.test_pdb_except_star_not_matched[0]>(4)inner()
++    -> raise ExceptionGroup('eg', [ValueError()])
++    (Pdb) next
++    > <doctest test.test_pdb.test_pdb_except_star_not_matched[0]>(5)inner()
++    -> except* TypeError:
++    (Pdb) next
++    --Return--
++    > <doctest test.test_pdb.test_pdb_except_star_not_matched[0]>(None)inner()->None
++    -> Warning: lineno is None
++    (Pdb) list
++      1  	def inner():
++      2  	    import pdb; pdb.Pdb(nosigint=True, readrc=False).set_trace()
++      3  	    try:
++      4  	        raise ExceptionGroup('eg', [ValueError()])
++      5  	    except* TypeError:
++      6  	        pass
++    [EOF]
++    (Pdb) until
++    ExceptionGroup: eg (1 sub-exception)
++    > <doctest test.test_pdb.test_pdb_except_star_not_matched[1]>(3)test_function()
++    -> inner()
++    (Pdb) continue
++    """
++
+ def test_pdb_issue_gh_108976():
+     """See GH-108976
+     Make sure setting f_trace_opcodes = True won't crash pdb
+diff --git a/Misc/NEWS.d/next/Library/2026-12-28-20-00-00.gh-issue-XXXXXX.eX5tAr.rst b/Misc/NEWS.d/next/Library/2026-12-28-20-00-00.gh-issue-XXXXXX.eX5tAr.rst
+new file mode 100644
+index 0000000..ef955ef
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-28-20-00-00.gh-issue-XXXXXX.eX5tAr.rst
+@@ -0,0 +1,3 @@
++Fix :mod:`pdb` commands ``next``, ``until`` and ``list`` in a frame that is
++left by an exception that no ``except*`` clause has matched. They raised
++:exc:`TypeError`, because such a frame has no line number.
