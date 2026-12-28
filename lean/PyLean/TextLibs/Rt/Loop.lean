@@ -84,4 +84,9 @@ variable (l : Tbl) (t : TTbl) (g : List (String × V)) (nu : String → List V �
 @[rrun] theorem x_triple : (vX l t g nu at_).triple = tripleV := rfl
 @[rrun] theorem x_next : (vX l t g nu at_).next = nextV := rfl
 end
+theorem set_same (h : Heap) (k : Nat) (a : String) (v : V) (e : h k a = some v) : h.set k a v = h := by funext j b; unfold Heap.set; split; (rename_i c; rw [c.1, c.2, e]); rfl
+theorem set_set (h : Heap) (k : Nat) (a : String) (v w : V) : (h.set k a v).set k a w = h.set k a w := by funext j b; unfold Heap.set; split <;> rfl
+/-- `m` after the objects have been changed by `H` -/
+def afterH {α : Type} (H : Heap → Heap) (m : Mv α) : Mv α := fun s => m { s with heap := H s.heap }
+@[rrun] theorem afterH_run {α : Type} (H : Heap → Heap) (m : Mv α) (s : St) : afterH H m s = m { s with heap := H s.heap } := rfl
 end PyLean.TextLibs.Rt

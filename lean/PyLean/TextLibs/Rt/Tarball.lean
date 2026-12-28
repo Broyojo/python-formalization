@@ -77,8 +77,6 @@ theorem dir_run {base D : T} (h : Dir base D) (e : T) (he : 47 ∉ e) : (psplit 
     have e1 : ((q ++ [c]) ++ 47 :: (n ++ e)).take (((q ++ [c]) ++ 47 :: (n ++ e)).length - (n ++ e).length) = q ++ [c] ++ [47] := by
       rw [show (q ++ [c]) ++ 47 :: (n ++ e) = (q ++ [c] ++ [47]) ++ (n ++ e) by simp, List.length_append, Nat.add_sub_cancel, List.take_left]
     rw [e1]; simp [hc]
-theorem set_same (h : Heap) (k : Nat) (a : String) (v : V) (e : h k a = some v) : h.set k a v = h := by funext j b; unfold Heap.set; split; (rename_i c; rw [c.1, c.2, e]); rfl
-theorem set_set (h : Heap) (k : Nat) (a : String) (v w : V) : (h.set k a v).set k a w = h.set k a w := by funext j b; unfold Heap.set; split <;> rfl
 theorem logs_run (n : String) (a : List V) (r : V) (s : St) (l : List V) (h : s.heap 7 "log" = some (.lst l)) : logs n a r s = (.ok r, { s with heap := s.heap.set 7 "log" (.lst (l ++ [.tup (.str (cs n) :: a)])) }) := by unfold logs; rw [h]
 theorem tarballReal_proven : TarballReal := by
   intro w s base dir D compress root dry owner group l hl hd hD
