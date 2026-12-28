@@ -222,7 +222,7 @@ variable {l : Tbl U} {t : TTbl} {g : List (String × V)} (s : U)
 @[vrun] theorem r_lst (b : List V) : (vW l t g).lst b = .lst b := rfl
 @[vrun] theorem r_clo (n : String) (b : List V) : (vW l t g).clo n b = .clo n b := rfl
 @[vrun] theorem r_exc (n : String) (b : List V) : (vW l t g).exc n b = .exc n b := rfl
-@[vrun] theorem r_isNone (v : V) : (vW l t g).isNone v = isNoneV v := rfl
+@[vrun] theorem r_isNone (v : V) : (vW l t g).isNone v = isNoneV v := id rfl
 @[vrun] theorem r_isExc (n : String) (v : V) : (vW l t g).isExc n v = isExcV n v := rfl
 theorem ite_run {α : Type} {c : Prop} [Decidable c] {a b : M U V α} : (if c then a else b) s = if c then a s else b s := by split <;> rfl
 theorem catchX_run {α : Type} (m : M U V α) (h : V → M U V α) : NetMod.catchX m h s = match m s with | (.ok a, s) => (.ok a, s) | (.error e, s) => h e s := by unfold NetMod.catchX; rcases m s with ⟨_ | _, _⟩ <;> rfl

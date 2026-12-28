@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.CoreLibs.ValMod.Request
+import PyLean.CoreLibs.ValMod.DateParse
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -80,7 +81,17 @@ def hostRun : Fns := fun c fn a => match fn, a with
   | "request_port", [r] => some (requestPort (W2 c.nf c.ip) r)
   | "is_third_party", [r] => some (isThirdParty (W3 c.nf c.ip) r)
   | _, _ => none
-def runs : List Fns := [hostRun]
+/-- The first argument is what the clock says: the seconds, or the year. -/
+def dateRun : Fns := fun _ fn a => match fn, a with
+  | "_timegm", [t] => some (cjTimegm Wd t)
+  | "time2isoz", [.int now, t] => some (time2isoz (Wn now) (some t))
+  | "time2netscape", [.int now, t] => some (time2netscape (Wn now) (some t))
+  | "offset_from_tz_string", [t] => some (offsetFromTz Wz t)
+  | "_str2time", [.int cy, d, m, y, h, i, s, z] => some (str2time (Wp0 cy) (d, m, y, h, i, s, z))
+  | "http2time", [.int cy, t] => some (http2time (Wpt cy) t)
+  | "iso2time", [.int cy, t] => some (iso2time (Wpt cy) t)
+  | _, _ => none
+def runs : List Fns := [hostRun, dateRun]
 def handler : Handler := fun fn j => some do
   let a ← (← (← field j "a").getArr?).toList.mapM vIn
   let c ← ctxIn j

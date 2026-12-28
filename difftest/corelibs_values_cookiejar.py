@@ -1,6 +1,8 @@
 """Cases of Lib/http/cookiejar.py on actual values, see corelibs_values.py"""
 
+import datetime
 import re
+import time
 from http import cookiejar as C
 
 from valueslib import Obj, mutate, word
@@ -89,6 +91,90 @@ class Request(Obj):
         return default if h is None else h
 
 
+MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec Jaz jan FEB 1 02 12 13 0 +3 1_1 é ３ Januar".split()
+DAY = "Mon Tue Wed Thu Fri Sat Sun Wednesday sunday SAT Wdy Wen".split()
+ZONES = ["GMT", "UTC", "UT", "Z", "z", "gmt", "", "+0100", "-0800", "-1", "123", "1:", "12:", "+12:30", "1:2", "AM", "pm", "EST", "+12345", "(EST)", "GMT (x_1)", "-", "-0:30", "١"]
+T0 = "0123456789:+- \n\tTZz/,.()aPmMé"
+
+
+def two_digits(rng, *odd):
+    return str(rng.choice(odd)) if rng.random() < .25 else "%02d" % rng.randrange(1, 29)
+
+
+def clock(rng):
+    h, m, s = rng.choice([0, 23, 24, 25, rng.randrange(24)]), rng.choice([0, 59, 60, rng.randrange(60)]), rng.choice([0, 59, 61, 62, rng.randrange(60)])
+    return rng.choice(["%02d:%02d:%02d" % (h, m, s), "%d:%02d:%02d" % (h, m, s), "%02d%02d%02d" % (h, m, s), "%02d:%02d" % (h, m), "%d%02d" % (h, m), "%02d:%02d:%02d" % (h, m, s)])
+
+
+def year(rng):
+    return rng.choice(["1970", "1994", "1969", "9999", "10000", "0", "94", "70", "26", "76", "77", "99", "500", "999", "1000", str(rng.randrange(1960, 2100)), "%02d" % rng.randrange(100), "2024", "1900"])
+
+
+def good(rng):
+    """A date and a time in their ranges"""
+    return "%02d" % rng.randrange(1, 32), rng.choice(MON[:12]), rng.choice([str(rng.randrange(1970, 2100)), "%02d" % rng.randrange(100)]), "%02d:%02d:%02d" % (rng.randrange(25), rng.randrange(60), rng.randrange(62))
+
+
+def http_date(rng):
+    if rng.random() < .5:
+        d, m, y, c = good(rng)
+        s = rng.choice("- ")
+        return mutate(rng, rng.choice(DAY[:7]) + ", " + d + s + m + s + y + " " + c + " " + rng.choice(["GMT", "GMT", "GMT", rng.choice(ZONES)]), T0, .05)
+    sep = rng.choice(" --/ ")
+    t = rng.choice([rng.choice(DAY) + rng.choice([", ", ", ", ",", " ", ""]), ""]) + two_digits(rng, 0, 1, 31, 32, 123) + sep + rng.choice(MON) + sep + year(rng) + rng.choice([" ", " ", ":", "  ", ""]) + rng.choice([clock(rng), clock(rng), clock(rng), ""]) + rng.choice([" ", " ", ""]) + rng.choice(["GMT", "GMT", rng.choice(ZONES)])
+    return mutate(rng, rng.choice(["", "", "", " ", "\u3000"]) + t + rng.choice(["", "", "", " ", "\n"]), T0, .12)
+
+
+def iso_date(rng):
+    if rng.random() < .5:
+        d, _, _, c = good(rng)
+        s = rng.choice(["-", ""])
+        return mutate(rng, str(rng.randrange(1970, 2100)) + s + "%02d" % rng.randrange(1, 13) + s + d + rng.choice([" ", "T"]) + (c if s else c.replace(":", "")) + rng.choice(["Z", "", " " + rng.choice(ZONES)]), T0, .05)
+    sep = rng.choice(["-", "-", "/", ""])
+    t = year(rng) + sep + rng.choice(["%02d" % rng.randrange(1, 13), "1", "13", "0"]) + sep + two_digits(rng, 0, 1, 31, 32) + rng.choice([" ", "T", "t", "-", ":", "  ", ""]) + rng.choice([clock(rng), clock(rng), ""]) + rng.choice(["", "", "", ".", ".5", ".25"]) + rng.choice([" ", ""]) + rng.choice(["Z", "", rng.choice(ZONES)])
+    return mutate(rng, rng.choice(["", "", "", " ", "\u3000"]) + t + rng.choice(["", "", "", " ", "\n"]), T0, .12)
+
+
+def stamp(rng):
+    return rng.choice([0, 1, -1, 86399, 86400, 951782399, 951782400, 253402300799, -62135596800, rng.randrange(0, 4 * 10**9), rng.randrange(-62135596800, 253402300800)])
+
+
+def timetuple(rng):
+    r = rng.choice
+    if rng.random() < .5:
+        return ((rng.randrange(1970, 10000), rng.randrange(1, 13), rng.randrange(1, 32), rng.randrange(25), rng.randrange(60), r([int, float])(rng.randrange(62))),)
+    t = (r([1970, 1969, 9999, 2000, 1900, 2100, rng.randrange(1960, 2500), -5, 10000]), r([1, 12, 0, 13, 2, 3, rng.randrange(1, 13)]), r([1, 31, 0, 32, 28, 29, 30, rng.randrange(1, 32)]), r([0, 24, 25, -1, rng.randrange(24)]), r([0, 59, 60, -1, rng.randrange(60)]), r([0, 61, 62, -1, rng.randrange(60)]))
+    if rng.random() < .3:
+        t = (*t[:5], float(t[5]))
+    return (t + r([(), (), (None,), ("UTC", 1)]),)
+
+
+def str_parts(rng):
+    if rng.random() < .5:
+        d, m, y, c = good(rng)
+        return (time.localtime()[0], d, m, y, *c.split(":"), rng.choice([None, *ZONES]))
+    d = lambda *odd: two_digits(rng, *odd)
+    o = lambda *odd: None if rng.random() < .2 else d(*odd)
+    return (time.localtime()[0], d(0, 32, 31), rng.choice(MON), year(rng), o(0, 24, 25), o(0, 59, 60), o(0, 61, 62), rng.choice([None, *ZONES]))
+
+
+def at_now(f):
+    """Runs `f` with a clock that stands still"""
+    class Clock(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(at_now.t, tz=tz)
+
+    def g(now, t):
+        real, at_now.t = datetime.datetime, now
+        C.datetime.datetime = Clock
+        try:
+            return f(t) if t is not None or now % 2 else f()
+        finally:
+            C.datetime.datetime = real
+    return g
+
+
 one = lambda g: lambda rng: (g(rng),)
 FNS = {
     "is_HDN": (one(host), C.is_HDN),
@@ -105,4 +191,11 @@ FNS = {
     "request_path": (request, C.request_path),
     "request_port": (request, C.request_port),
     "is_third_party": (request, C.is_third_party),
+    "_timegm": (timetuple, C._timegm),
+    "time2isoz": (lambda rng: (stamp(rng), rng.choice([None, stamp(rng), stamp(rng), float(stamp(rng))])), at_now(C.time2isoz)),
+    "time2netscape": (lambda rng: (stamp(rng), rng.choice([None, stamp(rng), stamp(rng), float(stamp(rng))])), at_now(C.time2netscape)),
+    "offset_from_tz_string": (lambda rng: (mutate(rng, rng.choice(ZONES) if rng.random() < .4 else word(rng, "+-:0123456789", 6) + rng.choice(["", "\n"]), "+-:09\nZ", .2),), C.offset_from_tz_string),
+    "_str2time": (str_parts, lambda _, *a: C._str2time(*a)),
+    "http2time": (lambda rng: (time.localtime()[0], http_date(rng)), lambda _, t: C.http2time(t)),
+    "iso2time": (lambda rng: (time.localtime()[0], iso_date(rng)), lambda _, t: C.iso2time(t)),
 }
