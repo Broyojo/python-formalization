@@ -59,7 +59,7 @@ theorem dataLaw_proven : DataLaw := by
       unfold upto
       rcases c3 with c3 | ⟨c3, rfl⟩
       · have : (off + count).toNat = (a ++ m).length := by simp; omega
-        rw [this, c1]; simp
+        rw [this, c1]; exact List.take_left' rfl
       · rw [c1, List.append_nil]; apply List.take_of_length_le; simp; omega
     have z : count = 0 → m = [] := fun h0 => by
       rcases c3 with c3 | ⟨c3, _⟩

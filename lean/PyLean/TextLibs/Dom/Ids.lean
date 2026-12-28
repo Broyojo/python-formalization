@@ -142,13 +142,13 @@ def ReplaceWholeLaw : Prop := ∀ (h : H) (n p : Nat) (a u v b : List Nat) (t : 
   ∃ h', replaceWholeText f n t h = (.ok (if t = [] then none else some n), h') ∧ Par h' ∧ Links h' ∧ (h'.nd p).kids = (if t = [] then a ++ b else a ++ n :: b) ∧ (∀ q, q ≠ p → (h'.nd q).kids = (h.nd q).kids) ∧
     (∀ x, (h'.nd x).parent = if x ∈ u ++ v ∨ (x = n ∧ t = []) then none else (h.nd x).parent) ∧ ∀ x, (h'.nd x).data = if x = n ∧ t ≠ [] then t else (h.nd x).data
 /-- Many removals: the children of p go from a ++ w ++ b to a ++ b. -/
-structure Cut (h h' : H) (p : Nat) (w l : List Nat) : Prop where
+structure CutOut (h h' : H) (p : Nat) (w l : List Nat) : Prop where
   par : Par h'
   links : Links h'
   lists : ∀ q, (h'.nd q).kids = if q = p then l else (h.nd q).kids
   parent : ∀ x, (h'.nd x).parent = if x ∈ w then none else (h.nd x).parent
   rest : Rest h h'
-theorem cut_one {h : H} {p c : Nat} {a b : List Nat} (w : Par h) (lk : Links h) (tp : (h.nd p).ty = 1 ∨ (h.nd p).ty = 11) (hk : (h.nd p).kids = a ++ c :: b) : ∃ h', parentRemove (some p) c h = (.ok (), h') ∧ Cut h h' p [c] (a ++ b) := by
+theorem cut_one {h : H} {p c : Nat} {a b : List Nat} (w : Par h) (lk : Links h) (tp : (h.nd p).ty = 1 ∨ (h.nd p).ty = 11) (hk : (h.nd p).kids = a ++ c :: b) : ∃ h', parentRemove (some p) c h = (.ok (), h') ∧ CutOut h h' p [c] (a ++ b) := by
   have p2 : (h.nd p).ty ≠ 2 := by rcases tp with e | e <;> rw [e] <;> decide
   have p9 : (h.nd p).ty ≠ 9 := by rcases tp with e | e <;> rw [e] <;> decide
   have mc : c ∈ (h.nd p).kids := by rw [hk]; simp
@@ -163,12 +163,12 @@ theorem cut_one {h : H} {p c : Nat} {a b : List Nat} (w : Par h) (lk : Links h) 
       rw [List.erase_append_right _ this]; simp
     · rw [if_neg e, if_neg (by rw [pc]; exact fun h => e (Option.some.inj h).symm)]
   · rw [T.parent]; simp
-theorem Cut.trans {h g k : H} {p : Nat} {w1 w2 l1 l2 : List Nat} (c1 : Cut h g p w1 l1) (c2 : Cut g k p w2 l2) : Cut h k p (w1 ++ w2) l2 :=
+theorem CutOut.trans {h g k : H} {p : Nat} {w1 w2 l1 l2 : List Nat} (c1 : CutOut h g p w1 l1) (c2 : CutOut g k p w2 l2) : CutOut h k p (w1 ++ w2) l2 :=
   ⟨c2.par, c2.links, fun q => by rw [c2.lists, c1.lists]; split <;> rfl, fun x => by
     rw [c2.parent, c1.parent]; by_cases e1 : x ∈ w1 <;> by_cases e2 : x ∈ w2 <;> simp [e1, e2], c1.rest.trans c2.rest⟩
-theorem Cut.refl {h : H} {p : Nat} (w : Par h) (lk : Links h) : Cut h h p [] (h.nd p).kids := ⟨w, lk, fun q => by split <;> simp_all, fun x => by simp, Rest.refl _⟩
+theorem CutOut.refl {h : H} {p : Nat} (w : Par h) (lk : Links h) : CutOut h h p [] (h.nd p).kids := ⟨w, lk, fun q => by split <;> simp_all, fun x => by simp, Rest.refl _⟩
 theorem back_cut (p : Nat) : ∀ (k : Nat) (h : H) (a u r : List Nat) (f : Nat), u.length = k → Par h → Links h → (h.nd p).ty = 1 ∨ (h.nd p).ty = 11 → (h.nd p).kids = a ++ u ++ r → (∀ x ∈ u, isText (h.nd x).ty = true) →
-    (∀ x, a.getLast? = some x → isText (h.nd x).ty = false) → k < f → ∃ h' w, dropBack (some p) f (a ++ u).getLast? h = (.ok (), h') ∧ Cut h h' p w (a ++ r) ∧ ∀ x, x ∈ w ↔ x ∈ u := by
+    (∀ x, a.getLast? = some x → isText (h.nd x).ty = false) → k < f → ∃ h' w, dropBack (some p) f (a ++ u).getLast? h = (.ok (), h') ∧ CutOut h h' p w (a ++ r) ∧ ∀ x, x ∈ w ↔ x ∈ u := by
   intro k
   induction k with
   | zero =>
@@ -180,7 +180,7 @@ theorem back_cut (p : Nat) : ∀ (k : Nat) (h : H) (a u r : List Nat) (f : Nat),
     · rw [List.append_nil]; cases hl : a.getLast? with
       | none => rfl
       | some x => unfold dropBack; rw [if_neg (by rw [ha x hl]; simp)]
-    · have := Cut.refl (p := p) w lk; rw [hk] at this; simpa using this
+    · have := CutOut.refl (p := p) w lk; rw [hk] at this; simpa using this
   | succ k ih =>
     intro h a u r f hu w lk tp hk ht ha hf
     obtain ⟨u', x, rfl⟩ : ∃ u' x, u = u' ++ [x] := ⟨u.dropLast, u.getLast (by rintro rfl; cases hu), (List.dropLast_concat_getLast _).symm⟩
@@ -198,7 +198,7 @@ theorem back_cut (p : Nat) : ∀ (k : Nat) (h : H) (a u r : List Nat) (f : Nat),
     rw [← List.append_assoc, List.getLast?_concat]
     unfold dropBack; rw [if_pos (ht x (by simp)), pv]; simp only [q1, bnd_ok]; exact q2
 theorem on_cut (p : Nat) : ∀ (v : List Nat) (h : H) (a b : List Nat) (f : Nat), Par h → Links h → (h.nd p).ty = 1 ∨ (h.nd p).ty = 11 → (h.nd p).kids = a ++ (v ++ b) → (∀ x ∈ v, isText (h.nd x).ty = true) →
-    (∀ x, b.head? = some x → isText (h.nd x).ty = false) → v.length < f → ∃ h' w, dropOn (some p) f (v ++ b).head? h = (.ok (), h') ∧ Cut h h' p w (a ++ b) ∧ ∀ x, x ∈ w ↔ x ∈ v := by
+    (∀ x, b.head? = some x → isText (h.nd x).ty = false) → v.length < f → ∃ h' w, dropOn (some p) f (v ++ b).head? h = (.ok (), h') ∧ CutOut h h' p w (a ++ b) ∧ ∀ x, x ∈ w ↔ x ∈ v := by
   intro v
   induction v with
   | nil =>
@@ -208,7 +208,7 @@ theorem on_cut (p : Nat) : ∀ (v : List Nat) (h : H) (a b : List Nat) (f : Nat)
     · cases b with
       | nil => rfl
       | cons x b => simp only [List.nil_append, List.head?_cons]; unfold dropOn; rw [if_neg (by rw [hb x rfl]; simp)]
-    · have := Cut.refl (p := p) w lk; rw [hk] at this; simpa using this
+    · have := CutOut.refl (p := p) w lk; rw [hk] at this; simpa using this
   | cons x v ih =>
     intro h a b f w lk tp hk ht hb hf
     obtain ⟨g, rfl⟩ : ∃ g, f = g + 1 := ⟨f - 1, by omega⟩

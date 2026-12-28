@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Dom.Diff
-import PyLean.TextLibs.Dom.Misc
+import PyLean.TextLibs.Dom.Round
 
 /-! `dom.obj` difftest cases, see difftest/textlibs_domobj.py -/
 
@@ -103,14 +103,18 @@ def runObj (j : Json) : Except String Json := do
     let im (x : Except E Bool) : Json := match x with | .ok b => jp [toJson "ok", toJson b] | .error e => je e
     ok (jp [match parseFeatures q ws with | .ok l => jp [toJson "ok", jp (l.map fun p => jp [jt p.1, jo jt p.2])] | .error e => je e,
       im (getImpl q lowerA (.text ws)), im (getImpl q lowerA (.pairs l)), im (getImpl q lowerA .none), match goodEnough hasF l with | .ok n => jp [toJson "ok", jn n] | .error e => je e])
+  | "raises" =>
+    let l ← rl rn (← ix a 0)
+    let r (x : Except E Json) : Json := match x with | .ok v => jp [toJson "ok", v] | .error e => je e
+    ok (jp [r ((domExceptionInit true l).map fun _ => .null), r ((domExceptionInit false l).map fun x => toJson (x == l)), r ((acceptNode 1).map jn)])
   | "typeinfo" => ok (jt (typeInfoRepr UnicodeObj.unicodeRepr (← ro rt (← ix a 0)) (← rt (← ix a 1))))
   | "node" =>
     let nodes := (← (← ls (← ix a 0)).mapM rnd).toArray
     let h : H := ⟨fun i => nodes[i]?.getD {}, nodes.size⟩
     let q ← rt (← ix a 1); let k : Key := (← ro rt (← ix a 2), ← ro rt (← ix a 3))
     ok (jp ((List.range nodes.size).map fun n => match (h.nd n).ty with
-      | 1 => jp [toJson (mapContains n (.inl q) h), toJson (mapContains n (.inr k) h), on (mapGetD n q (some 77) h)]
-      | 3 | 4 | 8 => jp [jn (cdLength h n), jt (rep h n)]
+      | 1 => let g := (getAttributes n h).1; jp [toJson (n == g.2.2), jp ((g.1.getD []).map fun p => jp [jt p.1, jn p.2]), jn (g.2.1.getD []).length, toJson (mapContains n (.inl q) h), toJson (mapContains n (.inr k) h), on (mapGetD n q (some 77) h), on (getNamedItem n q h), on (getNamedItemNS n k h)]
+      | 3 | 4 | 8 => jp [jn (cdLength h n), jt (rep h n), toJson (isSameNode n n), toJson (isSameNode n 0)]
       | _ => .null))
   | _ => throw s!"unknown {op}"
 end PyLean.TextLibs.Dom.Easy

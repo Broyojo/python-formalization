@@ -12,6 +12,7 @@ import xml.dom
 import xml.dom.domreg as domreg
 import xml.dom.minicompat as C
 import xml.dom.minidom as M
+from xml.dom.NodeFilter import NodeFilter
 
 import common
 import textlibs_dom as D
@@ -310,6 +311,18 @@ def typeinfo(rng):
     return a, lambda: repr(M.TypeInfo(*a))
 
 
+def raises(rng):
+    """What raises for any argument, and the errors of the exceptions (compared with the constants of the model)"""
+    a = [Token(rng.randrange(9)) for _ in range(rng.randrange(3))]
+
+    def go():
+        out = []
+        for f in (lambda: xml.dom.DOMException(*a), lambda: xml.dom.NotFoundErr(*a).args == tuple(a), lambda: NodeFilter.acceptNode(NodeFilter(), Token(1))):
+            out.append(outcome(f))
+        return out
+    return [[x.n for x in a]], go
+
+
 def node(rng):
     w = D.build(rng)
     q, u, l = rng.choice(D.NAMES), rng.choice(D.URIS), rng.choice(["a", "b", "c", None])
@@ -326,17 +339,17 @@ def node(rng):
                 assert m._attrs is n._attrs and m._attrsNS is n._attrsNS and m._ownerElement is n and type(m) is M.NamedNodeMap and m is not n.attributes
                 g = m.get(q, x)
                 assert m.get("nothing") is None
-                out.append([q in m, (u, l) in m, 77 if g is x else w.of(g)])
+                out.append([m._ownerElement is n, [[k, w.of(v)] for k, v in m._attrs.items()], len(m._attrsNS), q in m, (u, l) in m, 77 if g is x else w.of(g), w.of(m.getNamedItem(q)), w.of(m.getNamedItemNS(u, l))])
             elif n.nodeType in (3, 4, 8):
                 assert n.length == len(n)
-                out.append([n.length, repr(n)])
+                out.append([n.length, repr(n), n.isSameNode(n), n.isSameNode(w.nodes[0])])
             else:
                 out.append(None)
         return out
     return [D.shows(w), q, u, l], go
 
 
-KINDS = {"words": (words, 2), "typeinfo": (typeinfo, 1), "node": (node, 2), "method": (method, 6), "list": (a_list, 1), "feature": (feature, 1), "split": (split, 1), "cmp": (compare, 1), "ro": (ro, 2), "user": (user, 3), "info": (info, 3)}
+KINDS = {"raises": (raises, 1), "words": (words, 2), "typeinfo": (typeinfo, 1), "node": (node, 2), "method": (method, 6), "list": (a_list, 1), "feature": (feature, 1), "split": (split, 1), "cmp": (compare, 1), "ro": (ro, 2), "user": (user, 3), "info": (info, 3)}
 
 
 def gen_case(rng):
