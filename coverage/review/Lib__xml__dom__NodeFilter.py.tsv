@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/xml/dom/NodeFilter.py	26	NodeFilter.acceptNode	FAITHFUL	yes	yes	yes	dom-accept-node: mirrors :26-27; easy body, the body is constant: NotImplementedError without arguments. A default answer and an error with a text fail.

@@ -36,7 +36,7 @@ Lib/mailbox.py	279	297	Maildir.__init__	__init__(self, dirname, factory=None, cr
 Lib/mailbox.py	299	339	Maildir.add	add(self, message)	modelled	mb-maildir,rt-maildir-add	
 Lib/mailbox.py	341	343	Maildir.remove	remove(self, key)	modelled	mb-maildir	
 Lib/mailbox.py	345	351	Maildir.discard	discard(self, key)	modelled	mb-maildir	
-Lib/mailbox.py	353	378	Maildir.__setitem__	__setitem__(self, key, message)	todo		awaiting re-review: mb-maildir,rt-maildir-setitem,rt-maildir-setitem-open
+Lib/mailbox.py	353	378	Maildir.__setitem__	__setitem__(self, key, message)	modelled	mb-maildir,rt-maildir-setitem,rt-maildir-setitem-open	
 Lib/mailbox.py	380	393	Maildir.get_message	get_message(self, key)	modelled	mb-maildir	
 Lib/mailbox.py	395	398	Maildir.get_bytes	get_bytes(self, key)	modelled	mb-maildir,mb-maildir-keys	
 Lib/mailbox.py	400	403	Maildir.get_file	get_file(self, key)	modelled	mb-maildir	

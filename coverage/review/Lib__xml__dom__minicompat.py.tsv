@@ -1,0 +1,11 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/xml/dom/minicompat.py	53	NodeList.item	FAITHFUL	yes	yes	yes	dom-node-list: mirrors :53-55; its own conjunct for any list. The last node for item(-1) and adding in __setstate__ fail.
+Lib/xml/dom/minicompat.py	57	NodeList._get_length	FAITHFUL	yes	yes	yes	dom-node-list: mirrors :57-58; its own conjunct for any list. The last node for item(-1) and adding in __setstate__ fail.
+Lib/xml/dom/minicompat.py	60	NodeList._set_length	FAITHFUL	yes	yes	yes	dom-node-list-constant: mirrors :60-62; easy body, the body is constant: its own conjunct, the arguments not looked at, nothing changed. Another value or error fails.
+Lib/xml/dom/minicompat.py	68	NodeList.__setstate__	FAITHFUL	yes	yes	yes	dom-node-list: mirrors :68-71; its own conjunct for any list. The last node for item(-1) and adding in __setstate__ fail.
+Lib/xml/dom/minicompat.py	77	EmptyNodeList.__add__	FAITHFUL	yes	yes	yes	dom-node-list: mirrors :77-80; its own conjunct for any list. The last node for item(-1) and adding in __setstate__ fail.
+Lib/xml/dom/minicompat.py	82	EmptyNodeList.__radd__	FAITHFUL	yes	yes	yes	dom-node-list: mirrors :82-85; its own conjunct for any list. The last node for item(-1) and adding in __setstate__ fail.
+Lib/xml/dom/minicompat.py	87	EmptyNodeList.item	FAITHFUL	yes	yes	yes	dom-node-list-constant: mirrors :87-88; easy body, the body is constant: its own conjunct, the arguments not looked at, nothing changed. Another value or error fails.
+Lib/xml/dom/minicompat.py	90	EmptyNodeList._get_length	FAITHFUL	yes	yes	yes	dom-node-list-constant: mirrors :90-91; easy body, the body is constant: its own conjunct, the arguments not looked at, nothing changed. Another value or error fails.
+Lib/xml/dom/minicompat.py	93	EmptyNodeList._set_length	FAITHFUL	yes	yes	yes	dom-node-list-constant: mirrors :93-95; easy body, the body is constant: its own conjunct, the arguments not looked at, nothing changed. Another value or error fails.
+Lib/xml/dom/minicompat.py	101	defproperty	FAITHFUL	yes	yes	yes	dom-defproperty: mirrors :101-109; both refusals and the property that is left. A setter that stores and a missing test of _set_ fail.

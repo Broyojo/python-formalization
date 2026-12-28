@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/xml/dom/domreg.py	21	30	registerDOMImplementation	registerDOMImplementation(name, factory)	todo		awaiting re-review: dom-register
-Lib/xml/dom/domreg.py	32	37	_good_enough	_good_enough(dom, features)	todo		awaiting re-review: dom-good-enough
-Lib/xml/dom/domreg.py	39	80	getDOMImplementation	getDOMImplementation(name=None, features=())	todo		awaiting re-review: dom-get-implementation,dom-get-implementation-ends
-Lib/xml/dom/domreg.py	82	99	_parse_feature_string	_parse_feature_string(s)	todo		awaiting re-review: dom-parse-features
+Lib/xml/dom/domreg.py	21	30	registerDOMImplementation	registerDOMImplementation(name, factory)	modelled	dom-register	
+Lib/xml/dom/domreg.py	32	37	_good_enough	_good_enough(dom, features)	modelled	dom-good-enough	
+Lib/xml/dom/domreg.py	39	80	getDOMImplementation	getDOMImplementation(name=None, features=())	modelled	dom-get-implementation,dom-get-implementation-ends	
+Lib/xml/dom/domreg.py	82	99	_parse_feature_string	_parse_feature_string(s)	modelled	dom-parse-features	

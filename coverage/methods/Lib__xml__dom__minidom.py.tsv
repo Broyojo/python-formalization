@@ -1,216 +1,216 @@
 file	line	endline	name	signature	status	entry	note
-Lib/xml/dom/minidom.py	46	47	Node.__bool__	__bool__(self)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	49	50	Node.toxml	toxml(self, encoding=None, standalone=None)	todo		awaiting re-review: dom-to-xml,dom-round-trip
-Lib/xml/dom/minidom.py	52	69	Node.toprettyxml	toprettyxml(self, indent='\\t', newl='\\n', encoding=None, standalone=None)	todo		awaiting re-review: dom-to-xml
-Lib/xml/dom/minidom.py	71	72	Node.hasChildNodes	hasChildNodes(self)	todo		awaiting re-review: dom-first-last-child
-Lib/xml/dom/minidom.py	74	75	Node._get_childNodes	_get_childNodes(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	77	79	Node._get_firstChild	_get_firstChild(self)	todo		awaiting re-review: dom-first-last-child
-Lib/xml/dom/minidom.py	81	83	Node._get_lastChild	_get_lastChild(self)	todo		awaiting re-review: dom-first-last-child
-Lib/xml/dom/minidom.py	85	115	Node.insertBefore	insertBefore(self, newChild, refChild)	todo		awaiting re-review: dom-insert-before,dom-insert-fragment,dom-failed-insert-keeps
-Lib/xml/dom/minidom.py	117	132	Node.appendChild	appendChild(self, node)	todo		awaiting re-review: dom-append-child,dom-insert-fragment
-Lib/xml/dom/minidom.py	134	164	Node.replaceChild	replaceChild(self, newChild, oldChild)	todo		awaiting re-review: dom-replace-child,dom-replace-fragment
-Lib/xml/dom/minidom.py	166	180	Node.removeChild	removeChild(self, oldChild)	todo		awaiting re-review: dom-remove-child
-Lib/xml/dom/minidom.py	182	207	Node.normalize	normalize(self)	todo		awaiting re-review: dom-normalize
-Lib/xml/dom/minidom.py	209	210	Node.cloneNode	cloneNode(self, deep)	todo		awaiting re-review: dom-clone
-Lib/xml/dom/minidom.py	212	213	Node.isSupported	isSupported(self, feature, version)	todo		awaiting re-review: dom-features
-Lib/xml/dom/minidom.py	215	217	Node._get_localName	_get_localName(self)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	221	222	Node.isSameNode	isSameNode(self, other)	todo		awaiting re-review: dom-repr
-Lib/xml/dom/minidom.py	224	228	Node.getInterface	getInterface(self, feature)	todo		awaiting re-review: dom-features
-Lib/xml/dom/minidom.py	234	238	Node.getUserData	getUserData(self, key)	todo		awaiting re-review: dom-user-data
-Lib/xml/dom/minidom.py	240	256	Node.setUserData	setUserData(self, key, data, handler)	todo		awaiting re-review: dom-user-data
-Lib/xml/dom/minidom.py	258	262	Node._call_user_data_handler	_call_user_data_handler(self, operation, src, dst)	todo		awaiting re-review: dom-user-data
-Lib/xml/dom/minidom.py	266	273	Node.unlink	unlink(self)	todo		awaiting re-review: dom-unlink
-Lib/xml/dom/minidom.py	277	278	Node.__enter__	__enter__(self)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	280	281	Node.__exit__	__exit__(self, et, ev, tb)	todo		awaiting re-review: dom-unlink
-Lib/xml/dom/minidom.py	288	296	_append_child	_append_child(self, node)	todo		awaiting re-review: dom-append-child
-Lib/xml/dom/minidom.py	299	320	_write_data	_write_data(writer, text, attr)	todo		awaiting re-review: dom-write-data
-Lib/xml/dom/minidom.py	322	328	_get_elements_by_tagName_helper	_get_elements_by_tagName_helper(parent, name, rc)	todo		awaiting re-review: dom-elements-by-name
-Lib/xml/dom/minidom.py	330	337	_get_elements_by_tagName_ns_helper	_get_elements_by_tagName_ns_helper(parent, nsURI, localName, rc)	todo		awaiting re-review: dom-elements-by-name
-Lib/xml/dom/minidom.py	353	354	DocumentFragment.__init__	__init__(self)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	367	379	Attr.__init__	__init__(self, qName, namespaceURI=EMPTY_NAMESPACE, localName=None, prefix=None)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	383	387	Attr._get_localName	_get_localName(self)	todo		awaiting re-review: dom-names
-Lib/xml/dom/minidom.py	389	390	Attr._get_specified	_get_specified(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	392	393	Attr._get_name	_get_name(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	395	398	Attr._set_name	_set_name(self, value)	todo		awaiting re-review: dom-attr-name
-Lib/xml/dom/minidom.py	402	403	Attr._get_value	_get_value(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	405	410	Attr._set_value	_set_value(self, value)	todo		awaiting re-review: dom-attr-value
-Lib/xml/dom/minidom.py	414	415	Attr._get_prefix	_get_prefix(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	417	430	Attr._set_prefix	_set_prefix(self, prefix)	todo		awaiting re-review: dom-attr-name
-Lib/xml/dom/minidom.py	434	449	Attr.unlink	unlink(self)	todo		awaiting re-review: dom-attr-unlink
-Lib/xml/dom/minidom.py	451	465	Attr._get_isId	_get_isId(self)	todo		awaiting re-review: dom-element-info
-Lib/xml/dom/minidom.py	467	479	Attr._get_schemaType	_get_schemaType(self)	todo		awaiting re-review: dom-element-info
-Lib/xml/dom/minidom.py	497	500	NamedNodeMap.__init__	__init__(self, attrs, attrsNS, ownerElement)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	502	503	NamedNodeMap._get_length	_get_length(self)	todo		awaiting re-review: dom-map-read
-Lib/xml/dom/minidom.py	505	509	NamedNodeMap.item	item(self, index)	todo		awaiting re-review: dom-map-read
-Lib/xml/dom/minidom.py	511	515	NamedNodeMap.items	items(self)	todo		awaiting re-review: dom-map-read
-Lib/xml/dom/minidom.py	517	521	NamedNodeMap.itemsNS	itemsNS(self)	todo		awaiting re-review: dom-map-read
-Lib/xml/dom/minidom.py	523	527	NamedNodeMap.__contains__	__contains__(self, key)	todo		awaiting re-review: dom-names
-Lib/xml/dom/minidom.py	529	530	NamedNodeMap.keys	keys(self)	todo		awaiting re-review: dom-map-read
-Lib/xml/dom/minidom.py	532	533	NamedNodeMap.keysNS	keysNS(self)	todo		awaiting re-review: dom-map-read
-Lib/xml/dom/minidom.py	535	536	NamedNodeMap.values	values(self)	todo		awaiting re-review: dom-map-read
-Lib/xml/dom/minidom.py	538	539	NamedNodeMap.get	get(self, name, value=None)	todo		awaiting re-review: dom-names
-Lib/xml/dom/minidom.py	543	547	NamedNodeMap._cmp	_cmp(self, other)	todo		awaiting re-review: dom-map-compare
-Lib/xml/dom/minidom.py	549	550	NamedNodeMap.__eq__	__eq__(self, other)	todo		awaiting re-review: dom-map-compare
-Lib/xml/dom/minidom.py	552	553	NamedNodeMap.__ge__	__ge__(self, other)	todo		awaiting re-review: dom-map-compare
-Lib/xml/dom/minidom.py	555	556	NamedNodeMap.__gt__	__gt__(self, other)	todo		awaiting re-review: dom-map-compare
-Lib/xml/dom/minidom.py	558	559	NamedNodeMap.__le__	__le__(self, other)	todo		awaiting re-review: dom-map-compare
-Lib/xml/dom/minidom.py	561	562	NamedNodeMap.__lt__	__lt__(self, other)	todo		awaiting re-review: dom-map-compare
-Lib/xml/dom/minidom.py	564	568	NamedNodeMap.__getitem__	__getitem__(self, attname_or_tuple)	todo		awaiting re-review: dom-map-read
-Lib/xml/dom/minidom.py	571	584	NamedNodeMap.__setitem__	__setitem__(self, attname, value)	todo		awaiting re-review: dom-map-set-text
-Lib/xml/dom/minidom.py	586	590	NamedNodeMap.getNamedItem	getNamedItem(self, name)	todo		awaiting re-review: dom-map-get-named
-Lib/xml/dom/minidom.py	592	596	NamedNodeMap.getNamedItemNS	getNamedItemNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-map-get-named
-Lib/xml/dom/minidom.py	598	608	NamedNodeMap.removeNamedItem	removeNamedItem(self, name)	todo		awaiting re-review: dom-map-delete
-Lib/xml/dom/minidom.py	610	620	NamedNodeMap.removeNamedItemNS	removeNamedItemNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-map-delete
-Lib/xml/dom/minidom.py	622	633	NamedNodeMap.setNamedItem	setNamedItem(self, node)	todo		awaiting re-review: dom-map-set
-Lib/xml/dom/minidom.py	635	636	NamedNodeMap.setNamedItemNS	setNamedItemNS(self, node)	todo		awaiting re-review: dom-map-set
-Lib/xml/dom/minidom.py	638	641	NamedNodeMap.__delitem__	__delitem__(self, attname_or_tuple)	todo		awaiting re-review: dom-map-delete
-Lib/xml/dom/minidom.py	643	644	NamedNodeMap.__getstate__	__getstate__(self)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	646	647	NamedNodeMap.__setstate__	__setstate__(self, state)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	658	660	TypeInfo.__init__	__init__(self, namespace, name)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	662	667	TypeInfo.__repr__	__repr__(self)	todo		awaiting re-review: dom-type-info-repr
-Lib/xml/dom/minidom.py	669	670	TypeInfo._get_name	_get_name(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	672	673	TypeInfo._get_namespace	_get_namespace(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	694	713	Element.__init__	__init__(self, tagName, namespaceURI=EMPTY_NAMESPACE, prefix=None, localName=None)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	715	718	Element._ensure_attributes	_ensure_attributes(self)	todo		awaiting re-review: dom-set-attribute-node
-Lib/xml/dom/minidom.py	720	724	Element._get_localName	_get_localName(self)	todo		awaiting re-review: dom-names
-Lib/xml/dom/minidom.py	726	727	Element._get_tagName	_get_tagName(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	729	735	Element.unlink	unlink(self)	todo		awaiting re-review: dom-unlink
-Lib/xml/dom/minidom.py	737	751	Element.getAttribute	getAttribute(self, attname)	todo		awaiting re-review: dom-get-attribute
-Lib/xml/dom/minidom.py	753	759	Element.getAttributeNS	getAttributeNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-get-attribute
-Lib/xml/dom/minidom.py	761	771	Element.setAttribute	setAttribute(self, attname, value)	todo		awaiting re-review: dom-set-attribute,dom-change-attribute,dom-other-name-stays
-Lib/xml/dom/minidom.py	773	788	Element.setAttributeNS	setAttributeNS(self, namespaceURI, qualifiedName, value)	todo		awaiting re-review: dom-set-attribute,dom-change-attribute,dom-last-name-wins
-Lib/xml/dom/minidom.py	790	793	Element.getAttributeNode	getAttributeNode(self, attrname)	todo		awaiting re-review: dom-get-attribute
-Lib/xml/dom/minidom.py	795	798	Element.getAttributeNodeNS	getAttributeNodeNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-get-attribute
-Lib/xml/dom/minidom.py	800	817	Element.setAttributeNode	setAttributeNode(self, attr)	todo		awaiting re-review: dom-set-attribute-node
-Lib/xml/dom/minidom.py	821	828	Element.removeAttribute	removeAttribute(self, name)	todo		awaiting re-review: dom-remove-attribute
-Lib/xml/dom/minidom.py	830	837	Element.removeAttributeNS	removeAttributeNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-remove-attribute
-Lib/xml/dom/minidom.py	839	851	Element.removeAttributeNode	removeAttributeNode(self, node)	todo		awaiting re-review: dom-remove-attribute,dom-foreign-refused,dom-removed-is-free
-Lib/xml/dom/minidom.py	855	863	Element.hasAttribute	hasAttribute(self, name)	todo		awaiting re-review: dom-get-attribute
-Lib/xml/dom/minidom.py	865	868	Element.hasAttributeNS	hasAttributeNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-get-attribute
-Lib/xml/dom/minidom.py	870	876	Element.getElementsByTagName	getElementsByTagName(self, name)	todo		awaiting re-review: dom-elements-by-name
-Lib/xml/dom/minidom.py	878	880	Element.getElementsByTagNameNS	getElementsByTagNameNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-elements-by-name
-Lib/xml/dom/minidom.py	882	883	Element.__repr__	__repr__(self)	todo		awaiting re-review: dom-repr
-Lib/xml/dom/minidom.py	885	915	Element.writexml	writexml(self, writer, indent='', addindent='', newl='')	todo		awaiting re-review: dom-write-tree,dom-round-trip
-Lib/xml/dom/minidom.py	917	919	Element._get_attributes	_get_attributes(self)	todo		awaiting re-review: dom-repr
-Lib/xml/dom/minidom.py	921	925	Element.hasAttributes	hasAttributes(self)	todo		awaiting re-review: dom-get-attribute
-Lib/xml/dom/minidom.py	929	931	Element.setIdAttribute	setIdAttribute(self, name)	todo		awaiting re-review: dom-id-attribute
-Lib/xml/dom/minidom.py	933	935	Element.setIdAttributeNS	setIdAttributeNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-id-attribute
-Lib/xml/dom/minidom.py	937	946	Element.setIdAttributeNode	setIdAttributeNode(self, idAttr)	todo		awaiting re-review: dom-id-attribute
-Lib/xml/dom/minidom.py	954	963	_set_attribute_node	_set_attribute_node(element, attr)	todo		awaiting re-review: dom-set-attribute-node
-Lib/xml/dom/minidom.py	976	977	Childless._get_firstChild	_get_firstChild(self)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	979	980	Childless._get_lastChild	_get_lastChild(self)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	982	984	Childless.appendChild	appendChild(self, node)	todo		awaiting re-review: dom-refuse
-Lib/xml/dom/minidom.py	986	987	Childless.hasChildNodes	hasChildNodes(self)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	989	991	Childless.insertBefore	insertBefore(self, newChild, refChild)	todo		awaiting re-review: dom-refuse
-Lib/xml/dom/minidom.py	993	995	Childless.removeChild	removeChild(self, oldChild)	todo		awaiting re-review: dom-refuse
-Lib/xml/dom/minidom.py	997	999	Childless.normalize	normalize(self)	todo		awaiting re-review: dom-refuse
-Lib/xml/dom/minidom.py	1001	1003	Childless.replaceChild	replaceChild(self, newChild, oldChild)	todo		awaiting re-review: dom-refuse
-Lib/xml/dom/minidom.py	1010	1012	ProcessingInstruction.__init__	__init__(self, target, data)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1015	1016	ProcessingInstruction._get_nodeValue	_get_nodeValue(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1017	1018	ProcessingInstruction._set_nodeValue	_set_nodeValue(self, value)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1022	1023	ProcessingInstruction._get_nodeName	_get_nodeName(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1024	1025	ProcessingInstruction._set_nodeName	_set_nodeName(self, value)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1028	1029	ProcessingInstruction.writexml	writexml(self, writer, indent='', addindent='', newl='')	todo		awaiting re-review: dom-write-leaf,dom-round-trip
-Lib/xml/dom/minidom.py	1035	1039	CharacterData.__init__	__init__(self)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1041	1042	CharacterData._get_length	_get_length(self)	todo		awaiting re-review: dom-names
-Lib/xml/dom/minidom.py	1045	1046	CharacterData._get_data	_get_data(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1047	1048	CharacterData._set_data	_set_data(self, data)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1052	1059	CharacterData.__repr__	__repr__(self)	todo		awaiting re-review: dom-repr
-Lib/xml/dom/minidom.py	1061	1068	CharacterData.substringData	substringData(self, offset, count)	todo		awaiting re-review: dom-character-data
-Lib/xml/dom/minidom.py	1070	1071	CharacterData.appendData	appendData(self, arg)	todo		awaiting re-review: dom-character-data
-Lib/xml/dom/minidom.py	1073	1080	CharacterData.insertData	insertData(self, offset, arg)	todo		awaiting re-review: dom-character-data
-Lib/xml/dom/minidom.py	1082	1090	CharacterData.deleteData	deleteData(self, offset, count)	todo		awaiting re-review: dom-character-data
-Lib/xml/dom/minidom.py	1092	1101	CharacterData.replaceData	replaceData(self, offset, count, arg)	todo		awaiting re-review: dom-character-data
-Lib/xml/dom/minidom.py	1113	1126	Text.splitText	splitText(self, offset)	todo		awaiting re-review: dom-split-text
-Lib/xml/dom/minidom.py	1128	1129	Text.writexml	writexml(self, writer, indent='', addindent='', newl='')	todo		awaiting re-review: dom-write-leaf,dom-round-trip
-Lib/xml/dom/minidom.py	1133	1149	Text._get_wholeText	_get_wholeText(self)	todo		awaiting re-review: dom-whole-text
-Lib/xml/dom/minidom.py	1151	1177	Text.replaceWholeText	replaceWholeText(self, content)	todo		awaiting re-review: dom-replace-whole-text
-Lib/xml/dom/minidom.py	1179	1189	Text._get_isWhitespaceInElementContent	_get_isWhitespaceInElementContent(self)	todo		awaiting re-review: dom-element-info
-Lib/xml/dom/minidom.py	1198	1204	_get_containing_element	_get_containing_element(node)	todo		awaiting re-review: dom-element-info
-Lib/xml/dom/minidom.py	1206	1212	_get_containing_entref	_get_containing_entref(node)	todo		awaiting re-review: dom-element-info
-Lib/xml/dom/minidom.py	1219	1221	Comment.__init__	__init__(self, data)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1223	1226	Comment.writexml	writexml(self, writer, indent='', addindent='', newl='')	todo		awaiting re-review: dom-write-leaf,dom-round-trip
-Lib/xml/dom/minidom.py	1235	1238	CDATASection.writexml	writexml(self, writer, indent='', addindent='', newl='')	todo		awaiting re-review: dom-write-leaf,dom-round-trip
-Lib/xml/dom/minidom.py	1244	1246	ReadOnlySequentialNamedNodeMap.__init__	__init__(self, seq=())	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1248	1249	ReadOnlySequentialNamedNodeMap.__len__	__len__(self)	todo		awaiting re-review: dom-read-only-map
-Lib/xml/dom/minidom.py	1251	1252	ReadOnlySequentialNamedNodeMap._get_length	_get_length(self)	todo		awaiting re-review: dom-read-only-map
-Lib/xml/dom/minidom.py	1254	1257	ReadOnlySequentialNamedNodeMap.getNamedItem	getNamedItem(self, name)	todo		awaiting re-review: dom-read-only-map
-Lib/xml/dom/minidom.py	1259	1262	ReadOnlySequentialNamedNodeMap.getNamedItemNS	getNamedItemNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-read-only-map
-Lib/xml/dom/minidom.py	1264	1271	ReadOnlySequentialNamedNodeMap.__getitem__	__getitem__(self, name_or_tuple)	todo		awaiting re-review: dom-read-only-map
-Lib/xml/dom/minidom.py	1273	1279	ReadOnlySequentialNamedNodeMap.item	item(self, index)	todo		awaiting re-review: dom-read-only-map
-Lib/xml/dom/minidom.py	1281	1283	ReadOnlySequentialNamedNodeMap.removeNamedItem	removeNamedItem(self, name)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1285	1287	ReadOnlySequentialNamedNodeMap.removeNamedItemNS	removeNamedItemNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1289	1291	ReadOnlySequentialNamedNodeMap.setNamedItem	setNamedItem(self, node)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1293	1295	ReadOnlySequentialNamedNodeMap.setNamedItemNS	setNamedItemNS(self, node)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1297	1298	ReadOnlySequentialNamedNodeMap.__getstate__	__getstate__(self)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1300	1301	ReadOnlySequentialNamedNodeMap.__setstate__	__setstate__(self, state)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1312	1314	Identified._identified_mixin_init	_identified_mixin_init(self, publicId, systemId)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1316	1317	Identified._get_publicId	_get_publicId(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1319	1320	Identified._get_systemId	_get_systemId(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1330	1336	DocumentType.__init__	__init__(self, qualifiedName)	todo		awaiting re-review: dom-make-nodes
-Lib/xml/dom/minidom.py	1338	1339	DocumentType._get_internalSubset	_get_internalSubset(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1341	1366	DocumentType.cloneNode	cloneNode(self, deep)	todo		awaiting re-review: dom-copy-refused
-Lib/xml/dom/minidom.py	1368	1380	DocumentType.writexml	writexml(self, writer, indent='', addindent='', newl='')	todo		awaiting re-review: dom-write-leaf
-Lib/xml/dom/minidom.py	1391	1395	Entity.__init__	__init__(self, name, publicId, systemId, notation)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1397	1398	Entity._get_actualEncoding	_get_actualEncoding(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1400	1401	Entity._get_encoding	_get_encoding(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1403	1404	Entity._get_version	_get_version(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1406	1408	Entity.appendChild	appendChild(self, newChild)	todo		awaiting re-review: dom-refuse
-Lib/xml/dom/minidom.py	1410	1412	Entity.insertBefore	insertBefore(self, newChild, refChild)	todo		awaiting re-review: dom-refuse
-Lib/xml/dom/minidom.py	1414	1416	Entity.removeChild	removeChild(self, oldChild)	todo		awaiting re-review: dom-refuse
-Lib/xml/dom/minidom.py	1418	1420	Entity.replaceChild	replaceChild(self, newChild, oldChild)	todo		awaiting re-review: dom-refuse
-Lib/xml/dom/minidom.py	1426	1428	Notation.__init__	__init__(self, name, publicId, systemId)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1442	1445	DOMImplementation.hasFeature	hasFeature(self, feature, version)	todo		awaiting re-review: dom-features
-Lib/xml/dom/minidom.py	1447	1490	DOMImplementation.createDocument	createDocument(self, namespaceURI, qualifiedName, doctype)	todo		awaiting re-review: dom-create-document
-Lib/xml/dom/minidom.py	1492	1496	DOMImplementation.createDocumentType	createDocumentType(self, qualifiedName, publicId, systemId)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1500	1504	DOMImplementation.getInterface	getInterface(self, feature)	todo		awaiting re-review: dom-features
-Lib/xml/dom/minidom.py	1507	1508	DOMImplementation._create_document	_create_document(self)	todo		awaiting re-review: dom-create-document
-Lib/xml/dom/minidom.py	1521	1522	ElementInfo.__init__	__init__(self, name)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1524	1525	ElementInfo.getAttributeType	getAttributeType(self, aname)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1527	1528	ElementInfo.getAttributeTypeNS	getAttributeTypeNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1530	1531	ElementInfo.isElementContent	isElementContent(self)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1533	1536	ElementInfo.isEmpty	isEmpty(self)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1538	1540	ElementInfo.isId	isId(self, aname)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1542	1544	ElementInfo.isIdNS	isIdNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-constant-bodies
-Lib/xml/dom/minidom.py	1546	1547	ElementInfo.__getstate__	__getstate__(self)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1549	1550	ElementInfo.__setstate__	__setstate__(self, state)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1552	1558	_clear_id_cache	_clear_id_cache(node)	todo		awaiting re-review: dom-document-element
-Lib/xml/dom/minidom.py	1587	1594	Document.__init__	__init__(self)	todo		awaiting re-review: dom-init
-Lib/xml/dom/minidom.py	1596	1601	Document._get_elem_info	_get_elem_info(self, element)	todo		awaiting re-review: dom-element-info
-Lib/xml/dom/minidom.py	1603	1604	Document._get_actualEncoding	_get_actualEncoding(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1606	1607	Document._get_doctype	_get_doctype(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1609	1610	Document._get_documentURI	_get_documentURI(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1612	1613	Document._get_encoding	_get_encoding(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1615	1616	Document._get_errorHandler	_get_errorHandler(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1618	1619	Document._get_standalone	_get_standalone(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1621	1622	Document._get_strictErrorChecking	_get_strictErrorChecking(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1624	1625	Document._get_version	_get_version(self)	todo		awaiting re-review: dom-getters
-Lib/xml/dom/minidom.py	1627	1641	Document.appendChild	appendChild(self, node)	todo		awaiting re-review: dom-append-child
-Lib/xml/dom/minidom.py	1643	1653	Document.removeChild	removeChild(self, oldChild)	todo		awaiting re-review: dom-remove-child,dom-document-links-stay
-Lib/xml/dom/minidom.py	1655	1658	Document._get_documentElement	_get_documentElement(self)	todo		awaiting re-review: dom-document-element
-Lib/xml/dom/minidom.py	1660	1664	Document.unlink	unlink(self)	todo		awaiting re-review: dom-unlink
+Lib/xml/dom/minidom.py	46	47	Node.__bool__	__bool__(self)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	49	50	Node.toxml	toxml(self, encoding=None, standalone=None)	modelled	dom-to-xml,dom-round-trip	
+Lib/xml/dom/minidom.py	52	69	Node.toprettyxml	toprettyxml(self, indent='\\t', newl='\\n', encoding=None, standalone=None)	modelled	dom-to-xml	
+Lib/xml/dom/minidom.py	71	72	Node.hasChildNodes	hasChildNodes(self)	modelled	dom-first-last-child	
+Lib/xml/dom/minidom.py	74	75	Node._get_childNodes	_get_childNodes(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	77	79	Node._get_firstChild	_get_firstChild(self)	modelled	dom-first-last-child	
+Lib/xml/dom/minidom.py	81	83	Node._get_lastChild	_get_lastChild(self)	modelled	dom-first-last-child	
+Lib/xml/dom/minidom.py	85	115	Node.insertBefore	insertBefore(self, newChild, refChild)	modelled	dom-insert-before,dom-insert-fragment,dom-failed-insert-keeps	
+Lib/xml/dom/minidom.py	117	132	Node.appendChild	appendChild(self, node)	modelled	dom-append-child,dom-insert-fragment	
+Lib/xml/dom/minidom.py	134	164	Node.replaceChild	replaceChild(self, newChild, oldChild)	modelled	dom-replace-child,dom-replace-fragment	
+Lib/xml/dom/minidom.py	166	180	Node.removeChild	removeChild(self, oldChild)	modelled	dom-remove-child	
+Lib/xml/dom/minidom.py	182	207	Node.normalize	normalize(self)	modelled	dom-normalize	
+Lib/xml/dom/minidom.py	209	210	Node.cloneNode	cloneNode(self, deep)	modelled	dom-clone	
+Lib/xml/dom/minidom.py	212	213	Node.isSupported	isSupported(self, feature, version)	modelled	dom-features	
+Lib/xml/dom/minidom.py	215	217	Node._get_localName	_get_localName(self)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	221	222	Node.isSameNode	isSameNode(self, other)	modelled	dom-repr	
+Lib/xml/dom/minidom.py	224	228	Node.getInterface	getInterface(self, feature)	modelled	dom-features	
+Lib/xml/dom/minidom.py	234	238	Node.getUserData	getUserData(self, key)	modelled	dom-user-data	
+Lib/xml/dom/minidom.py	240	256	Node.setUserData	setUserData(self, key, data, handler)	modelled	dom-user-data	
+Lib/xml/dom/minidom.py	258	262	Node._call_user_data_handler	_call_user_data_handler(self, operation, src, dst)	todo		withdrawn: the model leaves out three of the five arguments of handle(operation, key, data, src, dst); a function that exchanges src and dst satisfies the entry; a statement would have to have all five arguments in the calls; entries were dom-user-data
+Lib/xml/dom/minidom.py	266	273	Node.unlink	unlink(self)	modelled	dom-unlink	
+Lib/xml/dom/minidom.py	277	278	Node.__enter__	__enter__(self)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	280	281	Node.__exit__	__exit__(self, et, ev, tb)	modelled	dom-unlink	
+Lib/xml/dom/minidom.py	288	296	_append_child	_append_child(self, node)	modelled	dom-append-child	
+Lib/xml/dom/minidom.py	299	320	_write_data	_write_data(writer, text, attr)	modelled	dom-write-data	
+Lib/xml/dom/minidom.py	322	328	_get_elements_by_tagName_helper	_get_elements_by_tagName_helper(parent, name, rc)	modelled	dom-elements-by-name	
+Lib/xml/dom/minidom.py	330	337	_get_elements_by_tagName_ns_helper	_get_elements_by_tagName_ns_helper(parent, nsURI, localName, rc)	modelled	dom-elements-by-name	
+Lib/xml/dom/minidom.py	353	354	DocumentFragment.__init__	__init__(self)	modelled	dom-init	
+Lib/xml/dom/minidom.py	367	379	Attr.__init__	__init__(self, qName, namespaceURI=EMPTY_NAMESPACE, localName=None, prefix=None)	modelled	dom-init	
+Lib/xml/dom/minidom.py	383	387	Attr._get_localName	_get_localName(self)	modelled	dom-names	
+Lib/xml/dom/minidom.py	389	390	Attr._get_specified	_get_specified(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	392	393	Attr._get_name	_get_name(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	395	398	Attr._set_name	_set_name(self, value)	modelled	dom-attr-name	
+Lib/xml/dom/minidom.py	402	403	Attr._get_value	_get_value(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	405	410	Attr._set_value	_set_value(self, value)	modelled	dom-attr-value	
+Lib/xml/dom/minidom.py	414	415	Attr._get_prefix	_get_prefix(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	417	430	Attr._set_prefix	_set_prefix(self, prefix)	modelled	dom-attr-name	
+Lib/xml/dom/minidom.py	434	449	Attr.unlink	unlink(self)	modelled	dom-attr-unlink	
+Lib/xml/dom/minidom.py	451	465	Attr._get_isId	_get_isId(self)	modelled	dom-element-info	
+Lib/xml/dom/minidom.py	467	479	Attr._get_schemaType	_get_schemaType(self)	modelled	dom-element-info	
+Lib/xml/dom/minidom.py	497	500	NamedNodeMap.__init__	__init__(self, attrs, attrsNS, ownerElement)	modelled	dom-init	
+Lib/xml/dom/minidom.py	502	503	NamedNodeMap._get_length	_get_length(self)	modelled	dom-map-read	
+Lib/xml/dom/minidom.py	505	509	NamedNodeMap.item	item(self, index)	modelled	dom-map-read	
+Lib/xml/dom/minidom.py	511	515	NamedNodeMap.items	items(self)	modelled	dom-map-read	
+Lib/xml/dom/minidom.py	517	521	NamedNodeMap.itemsNS	itemsNS(self)	modelled	dom-map-read	
+Lib/xml/dom/minidom.py	523	527	NamedNodeMap.__contains__	__contains__(self, key)	modelled	dom-names	
+Lib/xml/dom/minidom.py	529	530	NamedNodeMap.keys	keys(self)	modelled	dom-map-read	
+Lib/xml/dom/minidom.py	532	533	NamedNodeMap.keysNS	keysNS(self)	modelled	dom-map-read	
+Lib/xml/dom/minidom.py	535	536	NamedNodeMap.values	values(self)	modelled	dom-map-read	
+Lib/xml/dom/minidom.py	538	539	NamedNodeMap.get	get(self, name, value=None)	modelled	dom-names	
+Lib/xml/dom/minidom.py	543	547	NamedNodeMap._cmp	_cmp(self, other)	modelled	dom-map-compare	
+Lib/xml/dom/minidom.py	549	550	NamedNodeMap.__eq__	__eq__(self, other)	modelled	dom-map-compare	
+Lib/xml/dom/minidom.py	552	553	NamedNodeMap.__ge__	__ge__(self, other)	modelled	dom-map-compare	
+Lib/xml/dom/minidom.py	555	556	NamedNodeMap.__gt__	__gt__(self, other)	modelled	dom-map-compare	
+Lib/xml/dom/minidom.py	558	559	NamedNodeMap.__le__	__le__(self, other)	modelled	dom-map-compare	
+Lib/xml/dom/minidom.py	561	562	NamedNodeMap.__lt__	__lt__(self, other)	modelled	dom-map-compare	
+Lib/xml/dom/minidom.py	564	568	NamedNodeMap.__getitem__	__getitem__(self, attname_or_tuple)	modelled	dom-map-read	
+Lib/xml/dom/minidom.py	571	584	NamedNodeMap.__setitem__	__setitem__(self, attname, value)	modelled	dom-map-set-text	
+Lib/xml/dom/minidom.py	586	590	NamedNodeMap.getNamedItem	getNamedItem(self, name)	modelled	dom-map-get-named	
+Lib/xml/dom/minidom.py	592	596	NamedNodeMap.getNamedItemNS	getNamedItemNS(self, namespaceURI, localName)	modelled	dom-map-get-named	
+Lib/xml/dom/minidom.py	598	608	NamedNodeMap.removeNamedItem	removeNamedItem(self, name)	modelled	dom-map-delete	
+Lib/xml/dom/minidom.py	610	620	NamedNodeMap.removeNamedItemNS	removeNamedItemNS(self, namespaceURI, localName)	modelled	dom-map-delete	
+Lib/xml/dom/minidom.py	622	633	NamedNodeMap.setNamedItem	setNamedItem(self, node)	modelled	dom-map-set	
+Lib/xml/dom/minidom.py	635	636	NamedNodeMap.setNamedItemNS	setNamedItemNS(self, node)	todo		withdrawn: no definition and no conjunct is its own, only a comment says that it calls setNamedItem; one that replaces by the pair instead of the name satisfies the entry; a statement would have to mirror :635-636 and state its result in a conjunct; entries were dom-map-set
+Lib/xml/dom/minidom.py	638	641	NamedNodeMap.__delitem__	__delitem__(self, attname_or_tuple)	modelled	dom-map-delete	
+Lib/xml/dom/minidom.py	643	644	NamedNodeMap.__getstate__	__getstate__(self)	modelled	dom-init	
+Lib/xml/dom/minidom.py	646	647	NamedNodeMap.__setstate__	__setstate__(self, state)	modelled	dom-init	
+Lib/xml/dom/minidom.py	658	660	TypeInfo.__init__	__init__(self, namespace, name)	modelled	dom-init	
+Lib/xml/dom/minidom.py	662	667	TypeInfo.__repr__	__repr__(self)	todo		withdrawn: the name None is out, but _no_type, the schemaType of every Element of minidom, has it (<TypeInfo None>); a function that raises for None or writes quotes around it satisfies the entry; a statement would have to let the name be a text or None; entries were dom-type-info-repr
+Lib/xml/dom/minidom.py	669	670	TypeInfo._get_name	_get_name(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	672	673	TypeInfo._get_namespace	_get_namespace(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	694	713	Element.__init__	__init__(self, tagName, namespaceURI=EMPTY_NAMESPACE, prefix=None, localName=None)	modelled	dom-init	
+Lib/xml/dom/minidom.py	715	718	Element._ensure_attributes	_ensure_attributes(self)	modelled	dom-set-attribute-node	
+Lib/xml/dom/minidom.py	720	724	Element._get_localName	_get_localName(self)	modelled	dom-names	
+Lib/xml/dom/minidom.py	726	727	Element._get_tagName	_get_tagName(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	729	735	Element.unlink	unlink(self)	modelled	dom-unlink	
+Lib/xml/dom/minidom.py	737	751	Element.getAttribute	getAttribute(self, attname)	modelled	dom-get-attribute	
+Lib/xml/dom/minidom.py	753	759	Element.getAttributeNS	getAttributeNS(self, namespaceURI, localName)	modelled	dom-get-attribute	
+Lib/xml/dom/minidom.py	761	771	Element.setAttribute	setAttribute(self, attname, value)	modelled	dom-set-attribute,dom-change-attribute,dom-other-name-stays	
+Lib/xml/dom/minidom.py	773	788	Element.setAttributeNS	setAttributeNS(self, namespaceURI, qualifiedName, value)	todo		withdrawn: the branch for another prefix (:786-788) has only the counterexample of the refuted dom-last-name-wins, which a function that leaves name and prefix as they were satisfies too; a statement would have to say for every attribute with the pair and another prefix which name, prefix and value the node gets, and under which keys the dicts keep it; entries were dom-set-attribute,dom-change-attribute,dom-last-name-wins
+Lib/xml/dom/minidom.py	790	793	Element.getAttributeNode	getAttributeNode(self, attrname)	modelled	dom-get-attribute	
+Lib/xml/dom/minidom.py	795	798	Element.getAttributeNodeNS	getAttributeNodeNS(self, namespaceURI, localName)	modelled	dom-get-attribute	
+Lib/xml/dom/minidom.py	800	817	Element.setAttributeNode	setAttributeNode(self, attr)	modelled	dom-set-attribute-node	
+Lib/xml/dom/minidom.py	821	828	Element.removeAttribute	removeAttribute(self, name)	todo		withdrawn: the statement says nothing for a name that no attribute has, though the documentation promises NotFoundErr; a function that does nothing then satisfies it; a statement would have to say that removeAttribute(name) raises NotFoundErr and changes nothing, with and without dicts; entries were dom-remove-attribute
+Lib/xml/dom/minidom.py	830	837	Element.removeAttributeNS	removeAttributeNS(self, namespaceURI, localName)	todo		withdrawn: the statement says nothing for a pair that no attribute has; a function that does nothing then satisfies it; a statement would have to say that removeAttributeNS(uri, local) raises NotFoundErr and changes nothing, with and without dicts; entries were dom-remove-attribute
+Lib/xml/dom/minidom.py	839	851	Element.removeAttributeNode	removeAttributeNode(self, node)	modelled	dom-remove-attribute,dom-foreign-refused,dom-removed-is-free	
+Lib/xml/dom/minidom.py	855	863	Element.hasAttribute	hasAttribute(self, name)	modelled	dom-get-attribute	
+Lib/xml/dom/minidom.py	865	868	Element.hasAttributeNS	hasAttributeNS(self, namespaceURI, localName)	modelled	dom-get-attribute	
+Lib/xml/dom/minidom.py	870	876	Element.getElementsByTagName	getElementsByTagName(self, name)	modelled	dom-elements-by-name	
+Lib/xml/dom/minidom.py	878	880	Element.getElementsByTagNameNS	getElementsByTagNameNS(self, namespaceURI, localName)	modelled	dom-elements-by-name	
+Lib/xml/dom/minidom.py	882	883	Element.__repr__	__repr__(self)	modelled	dom-repr	
+Lib/xml/dom/minidom.py	885	915	Element.writexml	writexml(self, writer, indent='', addindent='', newl='')	modelled	dom-write-tree,dom-round-trip	
+Lib/xml/dom/minidom.py	917	919	Element._get_attributes	_get_attributes(self)	modelled	dom-repr	
+Lib/xml/dom/minidom.py	921	925	Element.hasAttributes	hasAttributes(self)	modelled	dom-get-attribute	
+Lib/xml/dom/minidom.py	929	931	Element.setIdAttribute	setIdAttribute(self, name)	modelled	dom-id-attribute	
+Lib/xml/dom/minidom.py	933	935	Element.setIdAttributeNS	setIdAttributeNS(self, namespaceURI, localName)	modelled	dom-id-attribute	
+Lib/xml/dom/minidom.py	937	946	Element.setIdAttributeNode	setIdAttributeNode(self, idAttr)	modelled	dom-id-attribute	
+Lib/xml/dom/minidom.py	954	963	_set_attribute_node	_set_attribute_node(element, attr)	todo		withdrawn: the statement leaves out the id cache; a function without _clear_id_cache(element) satisfies it, and getElementById then misses an id that comes in; a statement would have to say that the id cache of the document of the element is empty afterwards; entries were dom-set-attribute-node
+Lib/xml/dom/minidom.py	976	977	Childless._get_firstChild	_get_firstChild(self)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	979	980	Childless._get_lastChild	_get_lastChild(self)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	982	984	Childless.appendChild	appendChild(self, node)	modelled	dom-refuse	
+Lib/xml/dom/minidom.py	986	987	Childless.hasChildNodes	hasChildNodes(self)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	989	991	Childless.insertBefore	insertBefore(self, newChild, refChild)	modelled	dom-refuse	
+Lib/xml/dom/minidom.py	993	995	Childless.removeChild	removeChild(self, oldChild)	modelled	dom-refuse	
+Lib/xml/dom/minidom.py	997	999	Childless.normalize	normalize(self)	modelled	dom-refuse	
+Lib/xml/dom/minidom.py	1001	1003	Childless.replaceChild	replaceChild(self, newChild, oldChild)	modelled	dom-refuse	
+Lib/xml/dom/minidom.py	1010	1012	ProcessingInstruction.__init__	__init__(self, target, data)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1015	1016	ProcessingInstruction._get_nodeValue	_get_nodeValue(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1017	1018	ProcessingInstruction._set_nodeValue	_set_nodeValue(self, value)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1022	1023	ProcessingInstruction._get_nodeName	_get_nodeName(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1024	1025	ProcessingInstruction._set_nodeName	_set_nodeName(self, value)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1028	1029	ProcessingInstruction.writexml	writexml(self, writer, indent='', addindent='', newl='')	modelled	dom-write-leaf,dom-round-trip	
+Lib/xml/dom/minidom.py	1035	1039	CharacterData.__init__	__init__(self)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1041	1042	CharacterData._get_length	_get_length(self)	modelled	dom-names	
+Lib/xml/dom/minidom.py	1045	1046	CharacterData._get_data	_get_data(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1047	1048	CharacterData._set_data	_set_data(self, data)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1052	1059	CharacterData.__repr__	__repr__(self)	modelled	dom-repr	
+Lib/xml/dom/minidom.py	1061	1068	CharacterData.substringData	substringData(self, offset, count)	modelled	dom-character-data	
+Lib/xml/dom/minidom.py	1070	1071	CharacterData.appendData	appendData(self, arg)	modelled	dom-character-data	
+Lib/xml/dom/minidom.py	1073	1080	CharacterData.insertData	insertData(self, offset, arg)	modelled	dom-character-data	
+Lib/xml/dom/minidom.py	1082	1090	CharacterData.deleteData	deleteData(self, offset, count)	modelled	dom-character-data	
+Lib/xml/dom/minidom.py	1092	1101	CharacterData.replaceData	replaceData(self, offset, count, arg)	modelled	dom-character-data	
+Lib/xml/dom/minidom.py	1113	1126	Text.splitText	splitText(self, offset)	modelled	dom-split-text	
+Lib/xml/dom/minidom.py	1128	1129	Text.writexml	writexml(self, writer, indent='', addindent='', newl='')	modelled	dom-write-leaf,dom-round-trip	
+Lib/xml/dom/minidom.py	1133	1149	Text._get_wholeText	_get_wholeText(self)	modelled	dom-whole-text	
+Lib/xml/dom/minidom.py	1151	1177	Text.replaceWholeText	replaceWholeText(self, content)	modelled	dom-replace-whole-text	
+Lib/xml/dom/minidom.py	1179	1189	Text._get_isWhitespaceInElementContent	_get_isWhitespaceInElementContent(self)	modelled	dom-element-info	
+Lib/xml/dom/minidom.py	1198	1204	_get_containing_element	_get_containing_element(node)	modelled	dom-element-info	
+Lib/xml/dom/minidom.py	1206	1212	_get_containing_entref	_get_containing_entref(node)	modelled	dom-element-info	
+Lib/xml/dom/minidom.py	1219	1221	Comment.__init__	__init__(self, data)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1223	1226	Comment.writexml	writexml(self, writer, indent='', addindent='', newl='')	modelled	dom-write-leaf,dom-round-trip	
+Lib/xml/dom/minidom.py	1235	1238	CDATASection.writexml	writexml(self, writer, indent='', addindent='', newl='')	modelled	dom-write-leaf,dom-round-trip	
+Lib/xml/dom/minidom.py	1244	1246	ReadOnlySequentialNamedNodeMap.__init__	__init__(self, seq=())	modelled	dom-init	
+Lib/xml/dom/minidom.py	1248	1249	ReadOnlySequentialNamedNodeMap.__len__	__len__(self)	modelled	dom-read-only-map	
+Lib/xml/dom/minidom.py	1251	1252	ReadOnlySequentialNamedNodeMap._get_length	_get_length(self)	modelled	dom-read-only-map	
+Lib/xml/dom/minidom.py	1254	1257	ReadOnlySequentialNamedNodeMap.getNamedItem	getNamedItem(self, name)	modelled	dom-read-only-map	
+Lib/xml/dom/minidom.py	1259	1262	ReadOnlySequentialNamedNodeMap.getNamedItemNS	getNamedItemNS(self, namespaceURI, localName)	modelled	dom-read-only-map	
+Lib/xml/dom/minidom.py	1264	1271	ReadOnlySequentialNamedNodeMap.__getitem__	__getitem__(self, name_or_tuple)	modelled	dom-read-only-map	
+Lib/xml/dom/minidom.py	1273	1279	ReadOnlySequentialNamedNodeMap.item	item(self, index)	modelled	dom-read-only-map	
+Lib/xml/dom/minidom.py	1281	1283	ReadOnlySequentialNamedNodeMap.removeNamedItem	removeNamedItem(self, name)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1285	1287	ReadOnlySequentialNamedNodeMap.removeNamedItemNS	removeNamedItemNS(self, namespaceURI, localName)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1289	1291	ReadOnlySequentialNamedNodeMap.setNamedItem	setNamedItem(self, node)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1293	1295	ReadOnlySequentialNamedNodeMap.setNamedItemNS	setNamedItemNS(self, node)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1297	1298	ReadOnlySequentialNamedNodeMap.__getstate__	__getstate__(self)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1300	1301	ReadOnlySequentialNamedNodeMap.__setstate__	__setstate__(self, state)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1312	1314	Identified._identified_mixin_init	_identified_mixin_init(self, publicId, systemId)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1316	1317	Identified._get_publicId	_get_publicId(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1319	1320	Identified._get_systemId	_get_systemId(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1330	1336	DocumentType.__init__	__init__(self, qualifiedName)	modelled	dom-make-nodes	
+Lib/xml/dom/minidom.py	1338	1339	DocumentType._get_internalSubset	_get_internalSubset(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1341	1366	DocumentType.cloneNode	cloneNode(self, deep)	todo		withdrawn: the branch `if deep` (:1348-1362) and the handler are not in the model; "for any deep" is false for a DocumentType with entities whose ownerDocument is None (after unlink), and a copy without entities satisfies the entry; a statement would have to mirror the two loops and state the copies of entities and notations; entries were dom-copy-refused
+Lib/xml/dom/minidom.py	1368	1380	DocumentType.writexml	writexml(self, writer, indent='', addindent='', newl='')	modelled	dom-write-leaf	
+Lib/xml/dom/minidom.py	1391	1395	Entity.__init__	__init__(self, name, publicId, systemId, notation)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1397	1398	Entity._get_actualEncoding	_get_actualEncoding(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1400	1401	Entity._get_encoding	_get_encoding(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1403	1404	Entity._get_version	_get_version(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1406	1408	Entity.appendChild	appendChild(self, newChild)	modelled	dom-refuse	
+Lib/xml/dom/minidom.py	1410	1412	Entity.insertBefore	insertBefore(self, newChild, refChild)	modelled	dom-refuse	
+Lib/xml/dom/minidom.py	1414	1416	Entity.removeChild	removeChild(self, oldChild)	modelled	dom-refuse	
+Lib/xml/dom/minidom.py	1418	1420	Entity.replaceChild	replaceChild(self, newChild, oldChild)	modelled	dom-refuse	
+Lib/xml/dom/minidom.py	1426	1428	Notation.__init__	__init__(self, name, publicId, systemId)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1442	1445	DOMImplementation.hasFeature	hasFeature(self, feature, version)	modelled	dom-features	
+Lib/xml/dom/minidom.py	1447	1490	DOMImplementation.createDocument	createDocument(self, namespaceURI, qualifiedName, doctype)	modelled	dom-create-document	
+Lib/xml/dom/minidom.py	1492	1496	DOMImplementation.createDocumentType	createDocumentType(self, qualifiedName, publicId, systemId)	todo		withdrawn: for an empty name CPython gives name and nodeName None, the statement, for every text, gives the empty text; the difftest writes None as the empty text and uses no empty name; a statement would have to give the name None for the empty text, as dom-make-nodes does; entries were dom-create
+Lib/xml/dom/minidom.py	1500	1504	DOMImplementation.getInterface	getInterface(self, feature)	modelled	dom-features	
+Lib/xml/dom/minidom.py	1507	1508	DOMImplementation._create_document	_create_document(self)	modelled	dom-create-document	
+Lib/xml/dom/minidom.py	1521	1522	ElementInfo.__init__	__init__(self, name)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1524	1525	ElementInfo.getAttributeType	getAttributeType(self, aname)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1527	1528	ElementInfo.getAttributeTypeNS	getAttributeTypeNS(self, namespaceURI, localName)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1530	1531	ElementInfo.isElementContent	isElementContent(self)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1533	1536	ElementInfo.isEmpty	isEmpty(self)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1538	1540	ElementInfo.isId	isId(self, aname)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1542	1544	ElementInfo.isIdNS	isIdNS(self, namespaceURI, localName)	modelled	dom-constant-bodies	
+Lib/xml/dom/minidom.py	1546	1547	ElementInfo.__getstate__	__getstate__(self)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1549	1550	ElementInfo.__setstate__	__setstate__(self, state)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1552	1558	_clear_id_cache	_clear_id_cache(node)	modelled	dom-document-element	
+Lib/xml/dom/minidom.py	1587	1594	Document.__init__	__init__(self)	modelled	dom-init	
+Lib/xml/dom/minidom.py	1596	1601	Document._get_elem_info	_get_elem_info(self, element)	modelled	dom-element-info	
+Lib/xml/dom/minidom.py	1603	1604	Document._get_actualEncoding	_get_actualEncoding(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1606	1607	Document._get_doctype	_get_doctype(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1609	1610	Document._get_documentURI	_get_documentURI(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1612	1613	Document._get_encoding	_get_encoding(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1615	1616	Document._get_errorHandler	_get_errorHandler(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1618	1619	Document._get_standalone	_get_standalone(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1621	1622	Document._get_strictErrorChecking	_get_strictErrorChecking(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1624	1625	Document._get_version	_get_version(self)	modelled	dom-getters	
+Lib/xml/dom/minidom.py	1627	1641	Document.appendChild	appendChild(self, node)	modelled	dom-append-child	
+Lib/xml/dom/minidom.py	1643	1653	Document.removeChild	removeChild(self, oldChild)	modelled	dom-remove-child,dom-document-links-stay	
+Lib/xml/dom/minidom.py	1655	1658	Document._get_documentElement	_get_documentElement(self)	modelled	dom-document-element	
+Lib/xml/dom/minidom.py	1660	1664	Document.unlink	unlink(self)	modelled	dom-unlink	
 Lib/xml/dom/minidom.py	1666	1685	Document.cloneNode	cloneNode(self, deep)	todo		
-Lib/xml/dom/minidom.py	1687	1690	Document.createDocumentFragment	createDocumentFragment(self)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1692	1695	Document.createElement	createElement(self, tagName)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1697	1703	Document.createTextNode	createTextNode(self, data)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1705	1711	Document.createCDATASection	createCDATASection(self, data)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1713	1716	Document.createComment	createComment(self, data)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1718	1721	Document.createProcessingInstruction	createProcessingInstruction(self, target, data)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1723	1727	Document.createAttribute	createAttribute(self, qName)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1729	1733	Document.createElementNS	createElementNS(self, namespaceURI, qualifiedName)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1735	1740	Document.createAttributeNS	createAttributeNS(self, namespaceURI, qualifiedName)	todo		awaiting re-review: dom-create
-Lib/xml/dom/minidom.py	1745	1748	Document._create_entity	_create_entity(self, name, publicId, systemId, notationName)	todo		awaiting re-review: dom-make-nodes
-Lib/xml/dom/minidom.py	1750	1753	Document._create_notation	_create_notation(self, name, publicId, systemId)	todo		awaiting re-review: dom-make-nodes
+Lib/xml/dom/minidom.py	1687	1690	Document.createDocumentFragment	createDocumentFragment(self)	modelled	dom-create	
+Lib/xml/dom/minidom.py	1692	1695	Document.createElement	createElement(self, tagName)	modelled	dom-create	
+Lib/xml/dom/minidom.py	1697	1703	Document.createTextNode	createTextNode(self, data)	todo		withdrawn: the first branch (TypeError "node contents must be a string") is not in the model; a function without the test satisfies the entry; a statement would have to take any object and state the TypeError with nothing changed; entries were dom-create
+Lib/xml/dom/minidom.py	1705	1711	Document.createCDATASection	createCDATASection(self, data)	todo		withdrawn: the first branch (TypeError "node contents must be a string") is not in the model; a function without the test satisfies the entry; a statement would have to take any object and state the TypeError with nothing changed; entries were dom-create
+Lib/xml/dom/minidom.py	1713	1716	Document.createComment	createComment(self, data)	modelled	dom-create	
+Lib/xml/dom/minidom.py	1718	1721	Document.createProcessingInstruction	createProcessingInstruction(self, target, data)	modelled	dom-create	
+Lib/xml/dom/minidom.py	1723	1727	Document.createAttribute	createAttribute(self, qName)	modelled	dom-create	
+Lib/xml/dom/minidom.py	1729	1733	Document.createElementNS	createElementNS(self, namespaceURI, qualifiedName)	modelled	dom-create	
+Lib/xml/dom/minidom.py	1735	1740	Document.createAttributeNS	createAttributeNS(self, namespaceURI, qualifiedName)	modelled	dom-create	
+Lib/xml/dom/minidom.py	1745	1748	Document._create_entity	_create_entity(self, name, publicId, systemId, notationName)	modelled	dom-make-nodes	
+Lib/xml/dom/minidom.py	1750	1753	Document._create_notation	_create_notation(self, name, publicId, systemId)	modelled	dom-make-nodes	
 Lib/xml/dom/minidom.py	1755	1811	Document.getElementById	getElementById(self, id)	todo		
-Lib/xml/dom/minidom.py	1813	1814	Document.getElementsByTagName	getElementsByTagName(self, name)	todo		awaiting re-review: dom-elements-by-name
-Lib/xml/dom/minidom.py	1816	1818	Document.getElementsByTagNameNS	getElementsByTagNameNS(self, namespaceURI, localName)	todo		awaiting re-review: dom-elements-by-name
-Lib/xml/dom/minidom.py	1820	1821	Document.isSupported	isSupported(self, feature, version)	todo		awaiting re-review: dom-features
-Lib/xml/dom/minidom.py	1823	1828	Document.importNode	importNode(self, node, deep)	todo		awaiting re-review: dom-clone,dom-copy-refused
-Lib/xml/dom/minidom.py	1830	1842	Document.writexml	writexml(self, writer, indent='', addindent='', newl='', encoding=None, standalone=None)	todo		awaiting re-review: dom-to-xml
-Lib/xml/dom/minidom.py	1846	1897	Document.renameNode	renameNode(self, n, namespaceURI, name)	todo		awaiting re-review: dom-rename-node,dom-rename-keeps
-Lib/xml/dom/minidom.py	1903	1982	_clone_node	_clone_node(node, deep, newOwnerDocument)	todo		awaiting re-review: dom-clone
-Lib/xml/dom/minidom.py	1985	1990	_nssplit	_nssplit(qualifiedName)	todo		awaiting re-review: dom-split-name
-Lib/xml/dom/minidom.py	1993	1998	_do_pulldom_parse	_do_pulldom_parse(func, args, kwargs)	todo		awaiting re-review: dom-parse
-Lib/xml/dom/minidom.py	2000	2008	parse	parse(file, parser=None, bufsize=None)	todo		awaiting re-review: dom-parse
-Lib/xml/dom/minidom.py	2010	2018	parseString	parseString(string, parser=None)	todo		awaiting re-review: dom-parse
-Lib/xml/dom/minidom.py	2020	2027	getDOMImplementation	getDOMImplementation(features=None)	todo		awaiting re-review: dom-implementation
+Lib/xml/dom/minidom.py	1813	1814	Document.getElementsByTagName	getElementsByTagName(self, name)	modelled	dom-elements-by-name	
+Lib/xml/dom/minidom.py	1816	1818	Document.getElementsByTagNameNS	getElementsByTagNameNS(self, namespaceURI, localName)	modelled	dom-elements-by-name	
+Lib/xml/dom/minidom.py	1820	1821	Document.isSupported	isSupported(self, feature, version)	todo		withdrawn: no definition and no conjunct is its own; the inherited Node.isSupported, which raises AttributeError for a Document, satisfies the entry; a statement would have to mirror :1820-1821 and state its result for a Document, whose ownerDocument is None; entries were dom-features
+Lib/xml/dom/minidom.py	1823	1828	Document.importNode	importNode(self, node, deep)	modelled	dom-clone,dom-copy-refused	
+Lib/xml/dom/minidom.py	1830	1842	Document.writexml	writexml(self, writer, indent='', addindent='', newl='', encoding=None, standalone=None)	todo		withdrawn: the statement has the parameter indent only as the empty text that toprettyxml gives, and no DocumentType among the children; a function that writes the children without indent satisfies it; a statement would have to state writexml(writer, indent, addindent, newl, encoding, standalone) of a Document for every indent, with a DocumentType too; entries were dom-to-xml
+Lib/xml/dom/minidom.py	1846	1897	Document.renameNode	renameNode(self, n, namespaceURI, name)	modelled	dom-rename-node,dom-rename-keeps	
+Lib/xml/dom/minidom.py	1903	1982	_clone_node	_clone_node(node, deep, newOwnerDocument)	todo		withdrawn: the operation and the call of the user data handler, and the entities and notations of a DocumentType, are not in the model, and a DocumentFragment and an Attr are in no statement; a copy of a fragment without its children, or no call of the handler, satisfies the entry; a statement would have to mirror :1908-1911, :1952-1970 and :1980-1981, and state the copy of a fragment, an Attr and a DocumentType; entries were dom-clone
+Lib/xml/dom/minidom.py	1985	1990	_nssplit	_nssplit(qualifiedName)	modelled	dom-split-name	
+Lib/xml/dom/minidom.py	1993	1998	_do_pulldom_parse	_do_pulldom_parse(func, args, kwargs)	modelled	dom-parse	
+Lib/xml/dom/minidom.py	2000	2008	parse	parse(file, parser=None, bufsize=None)	modelled	dom-parse	
+Lib/xml/dom/minidom.py	2010	2018	parseString	parseString(string, parser=None)	modelled	dom-parse	
+Lib/xml/dom/minidom.py	2020	2027	getDOMImplementation	getDOMImplementation(features=None)	modelled	dom-implementation	

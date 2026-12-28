@@ -3,9 +3,9 @@ Lib/logging/config.py	54	92	fileConfig	fileConfig(fname, defaults=None, disable_
 Lib/logging/config.py	95	107	_resolve	_resolve(name)	modelled	lf-file,rt-logging-resolve-name	
 Lib/logging/config.py	109	110	_strip_spaces	_strip_spaces(alist)	modelled	lf-file	
 Lib/logging/config.py	112	138	_create_formatters	_create_formatters(cp)	modelled	lf-file,rt-logging-create-formatters	
-Lib/logging/config.py	141	177	_install_handlers	_install_handlers(cp, formatters)	todo		awaiting re-review: rt-logging-install-handlers
+Lib/logging/config.py	141	177	_install_handlers	_install_handlers(cp, formatters)	todo		withdrawn: the statement holds only when the call returns; a function that always raises, or a KeyError for a target that comes later or for an empty formatter, satisfies it; a statement would have to say also when the call returns (all sections read) and what is raised else; entries were rt-logging-install-handlers
 Lib/logging/config.py	179	199	_handle_existing_loggers	_handle_existing_loggers(existing, child_loggers, disable_existing)	modelled	lf-file,lf-law-full,lf-law-enabled,lf-law-enabled-any	
-Lib/logging/config.py	201	285	_install_loggers	_install_loggers(cp, handlers, disable_existing)	todo		awaiting re-review: rt-logging-install-loggers
+Lib/logging/config.py	201	285	_install_loggers	_install_loggers(cp, handlers, disable_existing)	todo		withdrawn: the statement holds only when the call returns; a function that always raises, or one that raises for an option level or propagate that is missing, satisfies it; a statement would have to say also when the call returns (all sections read) and what is raised else; entries were rt-logging-install-loggers
 Lib/logging/config.py	288	292	_clearExistingHandlers	_clearExistingHandlers()	modelled	lf-file	
 Lib/logging/config.py	298	302	valid_ident	valid_ident(s)	modelled	lf-file,rt-logging-valid-ident	
 Lib/logging/config.py	308	318	ConvertingMixin.convert_with_key	convert_with_key(self, key, value, replace=True)	modelled	lf-convert	

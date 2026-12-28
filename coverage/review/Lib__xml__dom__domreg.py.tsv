@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/xml/dom/domreg.py	21	registerDOMImplementation	FAITHFUL	yes	yes	yes	dom-register: mirrors :21-30; easy body, one assignment to a dict: the name has the factory, others and the order stay. setdefault and moving the name to the end fail.
+Lib/xml/dom/domreg.py	32	_good_enough	FAITHFUL	yes	yes	yes	dom-good-enough: mirrors :32-37; 1, 0 or the exception by the first pair that is not true. One good pair and 0 for an exception fail.
+Lib/xml/dom/domreg.py	39	getDOMImplementation	FAITHFUL	yes	yes	yes	dom-get-implementation,dom-get-implementation-ends: mirrors :39-80; name, environment, registered ones in order, minidom, ImportError. Registered before well-known names and going on after an exception of a factory fail.
+Lib/xml/dom/domreg.py	82	_parse_feature_string	FAITHFUL	yes	yes	yes	dom-parse-features: mirrors :82-99; an equivalence: the pairs give back the words. A version for the next feature and the last bad word in the error fail.
