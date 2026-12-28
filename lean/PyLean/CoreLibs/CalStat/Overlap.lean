@@ -272,6 +272,10 @@ theorem overlap_spec : OverlapOf overlapG := by
     · rw [if_pos c, if_pos this.symm]
     · rw [if_neg c, if_pos this]
 
+/-- `OverlapOf` of the body. -/
+def OverlapCrossing : Prop := OverlapOf overlapG
+theorem overlapCrossing_proven : OverlapCrossing := overlap_spec
+
 /-! ## Wrong functions -/
 
 /-- The body with its parts as parameters: the sort, `a` from `X.1 * yv` and `Y.1 * xv`, `dv` in the root, the two points from

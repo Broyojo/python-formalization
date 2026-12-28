@@ -359,6 +359,10 @@ theorem decimalSqrtOfFrac_spec : DecimalSqrtOf decimalSqrtOfFrac := by
     rw [if_neg (by omega), if_neg (by omega)]
     simp only [Dec.div, show ((0 : Int) : Rat) = 0 by rfl, hN, if_true, if_false]
 
+/-- `DecimalSqrtOf` of the model of the function. -/
+def DecimalSqrtFrac : Prop := DecimalSqrtOf decimalSqrtOfFrac
+theorem decimalSqrtFrac_proven : DecimalSqrtFrac := decimalSqrtOfFrac_spec
+
 /-! ## Wrong functions -/
 
 /-- The body with the two tests, the turn of the signs and the zero as parameters. -/

@@ -408,6 +408,10 @@ theorem formatConst_spec : FormatConstOf formatConst := by
       rcases decodeString raw m.bytes (some m) p with ⟨_ | v, q⟩ <;> rfl
   · rw [formatConst_eq, hm, decode_text _ l hs hb]
 
+/-- `FormatConstOf` of the function that the parser runs. -/
+def FormatConst : Prop := FormatConstOf formatConst
+theorem formatConst_proven : FormatConst := formatConst_spec
+
 /-! ### Wrong functions -/
 
 /-- The text as it stands, escapes and all: `_PyPegen_constant_from_token`. -/

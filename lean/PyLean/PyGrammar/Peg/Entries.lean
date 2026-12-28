@@ -944,8 +944,8 @@ def entries : List Entry := [
       "text without a backslash, or a raw one, gives its characters (every character but a surrogate) and changes nothing."
     source := "Parser/action_helpers.c:1457-1482; Parser/string_parser.c:242-248; the implementation agreeing with itself (f-string vs plain string)"
     status := .proven
-    prop := ``FormatConstOf
-    thm := some ``formatConst_spec
+    prop := ``FormatConst
+    thm := some ``formatConst_proven
     notes := "Outside an f-string raw is false. The token type matters for \\{ and \\} only, of which an f-string does not warn. " ++
       "Limits: warnings are not turned into errors; allocation does not fail. Wrong functions refuted in Lean: always fails " ++
       "(not_fails), the text undecoded (not_verbatim), never raw (not_noRaw), always raw (not_raw), a decode error made a SyntaxError " ++

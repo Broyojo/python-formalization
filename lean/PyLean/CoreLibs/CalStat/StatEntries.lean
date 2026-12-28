@@ -85,8 +85,8 @@ def statisticsEntries : List Entry := [
       "erfc(|m2-m1|/(2*s1*sqrt(2))); (3) overlap(X, Y) = overlap(Y, X); (4) a zero deviation raises StatisticsError."
     source := "Lib/statistics.py:1298-1330 (docstring: the overlapping area; the comment on commutativity at 1318)"
     status := .proven
-    prop := ``OverlapOf
-    thm := some ``overlap_spec
+    prop := ``OverlapCrossing
+    thm := some ``overlapCrossing_proven
     notes := "The hypotheses on log and sqrt are properties of the real functions. With calstat-statistics-nd-overlap-exact, which " ++
       "has the TypeError and what a subclass changes. Limit: no bound on the error of the binary64 result. Wrong functions refuted " ++
       "in Lean: a with the wrong sign (not_a) or a sum (not_aSum), dv*log subtracted in the root (not_dv), one point twice " ++
@@ -327,8 +327,8 @@ def statisticsEntries : List Entry := [
       "raises InvalidOperation from Decimal.sqrt, and with m = 0 DivisionByZero."
     source := "Lib/statistics.py:1731-1756; the docstring's 'correctly rounded', up to the choice at a tie"
     status := .proven
-    prop := ``DecimalSqrtOf
-    thm := some ``decimalSqrtOfFrac_spec
+    prop := ``DecimalSqrtFrac
+    thm := some ``decimalSqrtFrac_proven
     notes := "At an exact tie the value that Decimal.sqrt gave stays, which is not always the half-even one " ++
       "(calstat-statistics-decimal-sqrt-half-even, refuted). The proof bounds the quotient's half unit and shows that one step to a " ++
       "neighbour is enough, powers of ten included. Limits: the default context (28 digits, half-even); quotients outside the " ++
