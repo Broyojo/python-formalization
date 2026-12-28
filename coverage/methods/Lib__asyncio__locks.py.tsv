@@ -4,7 +4,7 @@ Lib/asyncio/locks.py	19	20	_ContextManagerMixin.__aexit__	__aexit__(self, exc_ty
 Lib/asyncio/locks.py	75	77	Lock.__init__	__init__(self)	modelled	asynciolocks-lock-init	
 Lib/asyncio/locks.py	79	84	Lock.__repr__	__repr__(self)	modelled	asynciolocks-lock-repr	
 Lib/asyncio/locks.py	86	88	Lock.locked	locked(self)	modelled	easy-aio-locks	
-Lib/asyncio/locks.py	90	125	Lock.acquire	acquire(self)	todo		withdrawn: asynciolocks-lock-mutex: a wrong acquire() that removes its future from _waiters only after a normal await (no finally) meets every clause: the cancelled future stays at the head, is not pending, and release() then wakes nobody, so the tasks behind it sleep for ever. A statement has to give the resumption exactly: the future removed on every outcome, _wake_up_first() for a CancelledError if the lock is free, the exception raised again, else locked and True; entries were asynciolocks-lock-mutex
+Lib/asyncio/locks.py	90	125	Lock.acquire	acquire(self)	todo		awaiting re-review: asynciolocks-lock-mutex,asynciolocks-step-lock-acquire
 Lib/asyncio/locks.py	127	142	Lock.release	release(self)	modelled	asynciolocks-lock-mutex	
 Lib/asyncio/locks.py	144	155	Lock._wake_up_first	_wake_up_first(self)	modelled	asynciolocks-lock-mutex	
 Lib/asyncio/locks.py	167	169	Event.__init__	__init__(self)	modelled	asynciolocks-event-init	
@@ -12,7 +12,7 @@ Lib/asyncio/locks.py	171	176	Event.__repr__	__repr__(self)	modelled	asynciolocks
 Lib/asyncio/locks.py	178	180	Event.is_set	is_set(self)	modelled	easy-aio-locks	
 Lib/asyncio/locks.py	182	192	Event.set	set(self)	modelled	asynciolocks-event-no-lost-wakeup	
 Lib/asyncio/locks.py	194	198	Event.clear	clear(self)	modelled	asynciolocks-event-no-lost-wakeup	
-Lib/asyncio/locks.py	200	216	Event.wait	wait(self)	todo		withdrawn: asynciolocks-event-no-lost-wakeup stops at the await: a wait() that removes its future only on success (no finally), or returns None after it was woken, meets every clause. A statement has to say that after the await the future is removed on every outcome, True is returned and an exception goes on; entries were asynciolocks-event-no-lost-wakeup
+Lib/asyncio/locks.py	200	216	Event.wait	wait(self)	todo		awaiting re-review: asynciolocks-event-no-lost-wakeup,asynciolocks-step-event-wait
 Lib/asyncio/locks.py	229	239	Condition.__init__	__init__(self, lock=None)	modelled	asynciolocks-condition-init	
 Lib/asyncio/locks.py	241	246	Condition.__repr__	__repr__(self)	modelled	asynciolocks-condition-repr	
 Lib/asyncio/locks.py	248	301	Condition.wait	wait(self)	modelled	asynciolocks-condition-wait	
@@ -23,11 +23,11 @@ Lib/asyncio/locks.py	343	349	Condition.notify_all	notify_all(self)	modelled	asyn
 Lib/asyncio/locks.py	367	371	Semaphore.__init__	__init__(self, value=1)	modelled	asynciolocks-semaphore-init	
 Lib/asyncio/locks.py	373	378	Semaphore.__repr__	__repr__(self)	modelled	asynciolocks-semaphore-repr	
 Lib/asyncio/locks.py	380	384	Semaphore.locked	locked(self)	modelled	asynciolocks-semaphore-conserve	
-Lib/asyncio/locks.py	386	426	Semaphore.acquire	acquire(self)	todo		withdrawn: asynciolocks-semaphore-conserve: a wrong acquire() that, cancelled after it was handed a permit, adds it back but does not wake the next waiter (the while loop in the finally left out) meets every clause: _value is 1 and a waiter sleeps for ever; permits are conserved. A statement has to give the resumption exactly, with that loop, or say that no waiter is pending while _value > 0 and none is about to run; entries were asynciolocks-semaphore-conserve
+Lib/asyncio/locks.py	386	426	Semaphore.acquire	acquire(self)	todo		awaiting re-review: asynciolocks-semaphore-conserve,asynciolocks-step-semaphore-acquire
 Lib/asyncio/locks.py	428	435	Semaphore.release	release(self)	modelled	asynciolocks-semaphore-conserve	
-Lib/asyncio/locks.py	437	448	Semaphore._wake_up_next	_wake_up_next(self)	todo		withdrawn: asynciolocks-semaphore-conserve fixes its effect through release(), but not its result, on which the loop of acquire() depends: one that forgets `return True` (None after a wake-up) meets the entry. A statement has to give the result with the state: True exactly if a pending waiter was given True and _value went down by one, else False with nothing changed; entries were asynciolocks-semaphore-conserve
-Lib/asyncio/locks.py	458	460	BoundedSemaphore.__init__	__init__(self, value=1)	todo		withdrawn: its only entry is the refutation asynciolocks-boundedsemaphore-bound, which a wrong function meets as well: with _bound_value = value + 1 the value goes above the initial value all the more. A proven statement has to say that _bound_value and _value are the value given, no waiter, and the ValueError below 0; entries were asynciolocks-boundedsemaphore-bound
-Lib/asyncio/locks.py	462	465	BoundedSemaphore.release	release(self)	todo		withdrawn: its only entry is the refutation asynciolocks-boundedsemaphore-bound, which a release() without any check meets as well. A proven statement has to say: ValueError `BoundedSemaphore released too many times` with nothing changed if _value >= _bound_value, else exactly Semaphore.release(); entries were asynciolocks-boundedsemaphore-bound
+Lib/asyncio/locks.py	437	448	Semaphore._wake_up_next	_wake_up_next(self)	todo		awaiting re-review: asynciolocks-semaphore-conserve,asynciolocks-step-semaphore-acquire
+Lib/asyncio/locks.py	458	460	BoundedSemaphore.__init__	__init__(self, value=1)	todo		awaiting re-review: asynciolocks-step-bounded
+Lib/asyncio/locks.py	462	465	BoundedSemaphore.release	release(self)	todo		awaiting re-review: asynciolocks-step-bounded
 Lib/asyncio/locks.py	485	494	Barrier.__init__	__init__(self, parties)	modelled	asynciolocks-barrier-init	
 Lib/asyncio/locks.py	496	501	Barrier.__repr__	__repr__(self)	modelled	asynciolocks-barrier-repr	
 Lib/asyncio/locks.py	503	506	Barrier.__aenter__	__aenter__(self)	modelled	asynciolocks-barrier-aenter	

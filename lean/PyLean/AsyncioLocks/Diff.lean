@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.AsyncioLocks.Mixin
 import PyLean.AsyncioLocks.QueueItems
+import PyLean.AsyncioLocks.StepDiff
 
 /-!
 Differential-testing handler for `"mod": "asynciolocks"`. A case lists the primitives (`locks`
@@ -506,6 +507,7 @@ def handler : Handler := fun fn j =>
   | "barrier" => some (barrierCase j)
   | "mixin" => some (mixinCase j)
   | "qobj" => some (qobjCase j)
+  | "step" => some (StepDiff.stepCase j)
   | _ => none
 
 end PyLean.AsyncioLocks
