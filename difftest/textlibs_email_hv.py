@@ -1,6 +1,6 @@
 """Differential test: get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, ContentTypeHeader, ContentDispositionHeader, MessageIDHeader and ReferencesHeader,
-Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, TokenList.startswith_fws, and display_name and value of DisplayName.
+Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
 with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean, Em/HvParam.lean, Em/HvAddrHd.lean and Em/HvDate.lean.
@@ -48,6 +48,8 @@ def text(r, fn):
         return ("*" if r.random() < 0.9 else "") + "".join(number(r) for _ in range(r.randint(1, 2))) + r.choice(["", "=x", "*=x", " "])
     if fn in ("parse_mime_version", "emh.mv"):
         return cf(r) + number(r) + cf(r) + ("." if r.random() < 0.8 else "") + cf(r) + number(r) + cf(r) + r.choice(["", "", "", ".1", "x", " y"])
+    if fn == "parse_mime_parameters":
+        return "".join((r.choice([T.emp_param(r), T.emp_param(r), "", " ", "(c) ", "@x", " x y", "a=b c", "a=b (c)", "(", '"q;r"', "a=\"b;c\"", "=?utf-8?q?b?=", ".a", "\udc80", "a*=b'c"]) + r.choice([";", ";", "; ", "", " ;"])) for _ in range(r.randint(0, 5)))
     if fn in ("emh.ct", "emh.cd") and r.random() < 0.8:
         v = cf(r) + r.choice(["text/plain", "Attachment", "a/b", "x"]) + cf(r) + ";" + r.choice(["; ", ";", " ; "]).join(T.emp_param(r) for _ in range(r.randint(1, 4)))
         x = r.random()
@@ -67,7 +69,7 @@ def text(r, fn):
     return "".join(r.choice(MSG) for _ in range(r.randint(0, 6)))
 
 
-LEXERS = ["get_qcontent", "get_bare_quoted_string", "get_bare_quoted_string", "get_dtext", "get_no_fold_literal", "get_section", "parse_mime_version", "get_msg_id", "parse_message_id", "parse_message_ids", "parse_content_type_header", "parse_content_disposition_header"]
+LEXERS = ["get_qcontent", "get_bare_quoted_string", "get_bare_quoted_string", "get_dtext", "get_no_fold_literal", "get_section", "parse_mime_version", "get_msg_id", "parse_message_id", "parse_message_ids", "parse_content_type_header", "parse_content_disposition_header", "parse_mime_parameters", "parse_mime_parameters"]
 CLS = {"emh.mv": headerregistry.MIMEVersionHeader, "emh.un": headerregistry.UnstructuredHeader, "emh.cte": headerregistry.ContentTransferEncodingHeader,
        "emh.mid": headerregistry.MessageIDHeader, "emh.ct": headerregistry.ContentTypeHeader, "emh.cd": headerregistry.ContentDispositionHeader, "emh.ref": headerregistry.ReferencesHeader}
 
