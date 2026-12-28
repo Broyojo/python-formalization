@@ -324,7 +324,7 @@ def onStartDt (o : Opt) (name : T) (sys pub : Option T) (sub : Bool) (s : B) : S
   if sub = true then ok { s with com := false, pi := false, endDt := true, ents := [], nots := [] } else ok s
 /-- `end_doctype_decl_handler` (:259-264) -/
 def onEndDt (o : Opt) (s : B) : S := ok { s with com := s.com || o.comments, pi := true, finE := s.finE || (s.info.isEmpty && o.flt.isNone) }
-/-- The Entity or Notation as a node that the filter is shown -/
+/-- The Entity or Notation as a node that the filter is shown. Without a filter nobody sees it before it is in its list, and the model makes no node. -/
 def declNode (ty : Nat) (d : Decl) (doc : Nat) (h : H) : Nat × H :=
   let (n, h) := alloc { ty := ty, name := d.name, pub := d.pub, sys := d.sys, doc := some doc } h
   match d.value with
@@ -334,26 +334,24 @@ def hasDt (s : B) : Bool := (s.h.nd s.doc).doctype.isSome
 /-- `entity_decl_handler` (:303-319) -/
 def onEntity (o : Opt) (d : Decl) (param : Bool) (s : B) : S :=
   if param = true ∨ o.entities = false then ok s else
-  let (n, h) := declNode 6 d s.doc s.h
-  let s := { s with h := h }
   if hasDt s = false then fail (noneHas "entities") s else
-  let s' := { s with ents := s.ents ++ [d] }
   match o.flt with
-  | none => ok s'
-  | some f => match ctlAccept f n s.h with
-    | (.error x, h) => fail x { s' with h := h }
-    | (.ok v, h) => if v = 2 then ok { s with h := h } else ok { s' with h := h }
+  | none => ok { s with ents := s.ents ++ [d] }
+  | some f =>
+    let (n, h) := declNode 6 d s.doc s.h
+    match ctlAccept f n h with
+    | (.error x, h) => fail x { s with h := h, ents := s.ents ++ [d] }
+    | (.ok v, h) => if v = 2 then ok { s with h := h } else ok { s with h := h, ents := s.ents ++ [d] }
 /-- `notation_decl_handler` (:321-325): the test is for FILTER_ACCEPT. -/
 def onNotation (o : Opt) (d : Decl) (s : B) : S :=
-  let (n, h) := declNode 12 d s.doc s.h
-  let s := { s with h := h }
   if hasDt s = false then fail (noneHas "notations") s else
-  let s' := { s with nots := s.nots ++ [d] }
   match o.flt with
-  | none => ok s'
-  | some f => match ctlAccept f n s.h with
-    | (.error x, h) => fail x { s' with h := h }
-    | (.ok v, h) => if v = 1 then ok { s with h := h } else ok { s' with h := h }
+  | none => ok { s with nots := s.nots ++ [d] }
+  | some f =>
+    let (n, h) := declNode 12 d s.doc s.h
+    match ctlAccept f n h with
+    | (.error x, h) => fail x { s with h := h, nots := s.nots ++ [d] }
+    | (.ok v, h) => if v = 1 then ok { s with h := h } else ok { s with h := h, nots := s.nots ++ [d] }
 /-- `element_decl_handler` (:424-430) -/
 def onElDecl (name : T) (ctype : Nat) (s : B) : S := match getInfo name s.info with
   | none => ok { s with info := setInfo name { model := some ctype } s.info }
