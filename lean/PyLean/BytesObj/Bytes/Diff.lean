@@ -532,14 +532,14 @@ def runPresize (j : Json) : Except String Json := do
   let s ← getSeqK j "s"
   let n ← getInt j "size"
   let hashed ← (← j.getObjVal? "hashed").getBool?
-  let (o, e) := pyBytesResize { data := s, shash := if hashed then 1 else -1 } n
+  let (o, e) := pyBytesResize { data := s, shash := if hashed then 1 else -1 } n 1
   let ej : Json := match e with
     | none => Json.null
     | some e => Json.arr #[toJson e.className, toJson e.message]
   let oj : Json := match o with
     | none => Json.null
     | some o => Json.arr #[toJson o.data.length, toJson (o.data.take s.length),
-        if s.length ≥ 2 ∧ o.data.length ≥ 2 then toJson (o.shash != -1) else Json.null]
+        if s.length ≥ 2 ∧ o.data.length ≠ 1 then toJson (o.shash != -1) else Json.null]
   return Json.mkObj [("ok", Json.arr #[oj, ej])]
 
 def handler : Handler := fun fn j =>

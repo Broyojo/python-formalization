@@ -746,7 +746,7 @@ def entries : List Entry := [
     statement := "d.rotate(n) for every deque and every n that fits a Py_ssize_t: it succeeds, with the same length and maxlen, and the item at place j is the one that was at place (j - n) mod len; an empty deque stays as it is, without an error."
     source := "_collectionsmodule.c:955-1076, :1091-1097", status := .proven
     prop := ``Mend.Rotate, thm := some ``Mend.rotate_proven
-    notes := "Sequences/Mend.lean. Wrong functions refuted there: IndexError for an empty deque, rotation to the left, no reduction modulo the length. Limit: allocation of a block succeeds. Difftest: sequences_diff.py, rotate, empty deques included." }
+    notes := "Sequences/Mend.lean. Wrong functions refuted there: IndexError for an empty deque, rotation to the left, no reduction modulo the length. Limits: allocation of a block succeeds; the default n = 1 and __index__ arguments belong to the clinic wrapper. Difftest: sequences_diff.py, rotate, empty deques included." }
 ]
 
 end PyLean.Sequences

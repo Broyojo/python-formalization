@@ -211,8 +211,9 @@ theorem bytesResize_grow (v : Seq) (n : Nat) (hn : v.length ≤ n) (hs : (n : In
   simp only [bind, Except.bind, bytesResizeCheck_ok _ _ hs, pure, Except.pure]
   by_cases he : (n : Int) = v.length
   · refine ⟨{ data := v }, by simp [he], by simp⟩
-  · refine ⟨{ data := v.take (n : Int).toNat ++ List.replicate ((n : Int).toNat - v.length) 0 }, ?_, ?_⟩
-    · simp [he]
+  · have h0 : ¬ (n : Int) = 0 := by omega
+    refine ⟨{ data := v.take (n : Int).toNat ++ List.replicate ((n : Int).toNat - v.length) 0 }, ?_, ?_⟩
+    · simp only [he, h0, ite_false]
     · have e : (n : Int).toNat = n := by omega
       simp [e, hn, List.take_of_length_le]
 

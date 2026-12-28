@@ -462,7 +462,7 @@ def entries : List Entry := [
     statement := "PyNumber_InPlaceMultiply(v, w): nb_inplace_multiply of v, then the nb_multiply slots in the order of *; if all decline and the type of v has sequence slots: v repeated by w with sq_inplace_repeat, else with sq_repeat, else TypeError; if it has none: w repeated by v with the sq_repeat of w, never its in-place slot; else the TypeError for *=. Each through sequence_repeat (the count from __index__, OverflowError, TypeError for a count that is no int)."
     source := "abstract.c:1330-1356"
     status := .proven, prop := ``Mend.InPlaceMultiply, thm := some ``Mend.inPlaceMultiply_proven
-    notes := "TypeObj/Mend.lean, the twin of abstract-multiply-exact; typeobj-imul-matches-mul has the difference from *. Wrong functions refuted there: TypeError for every pair, *, the repeat of w whatever v has." },
+    notes := "TypeObj/Mend.lean, the twin of abstract-multiply-exact; typeobj-imul-matches-mul has the difference from *. Wrong functions refuted there: TypeError for every pair, *, the repeat of w whatever v has. The binary slots (binary_iop1, binary_op1, sequence_repeat) are helpers with entries of their own." },
   { id := "typeobj-super-get", pyFile := "Objects/typeobject.c"
     pyFns := ["super_descr_get"]
     statement := "super.__get__ of a super object: itself for no object, for None and when it is bound; for an unbound one with a type: a new super object with the type, the object and the class that supercheck answers, or supercheck's exception; for an instance of a subclass of super, what a call of that class with the type and the object gives."

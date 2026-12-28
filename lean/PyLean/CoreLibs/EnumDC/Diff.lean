@@ -3,6 +3,7 @@ import PyLean.CoreLibs.EnumDC.EnumObj
 import PyLean.CoreLibs.EnumDC.Dataclass
 import PyLean.CoreLibs.EnumDC.DcAnnot
 import PyLean.CoreLibs.EnumDC.EnumMemberDiff
+import PyLean.CoreLibs.EnumDC.EnumMendDiff
 import PyLean.CoreLibs.EnumDC.EnumG2Diff
 import PyLean.CoreLibs.EnumDC.EnumG3Diff
 import PyLean.CoreLibs.EnumDC.EnumTypeNewDiff
@@ -889,6 +890,6 @@ def run (fn : String) (j : Json) : Except String Json := do
           (enumCallG evOps c none value more kw .none))
   | _ => if fn.startsWith "e2_" then runE2 fn j else if fn.startsWith "e3_" then runE3 fn j else if fn == "e4_new" then runE4 j else if fn == "e5_simple" then runE5 j else if fn.startsWith "d1_" then runD1 fn j else if fn == "dp_class" then runDP j else if fn == "dm_make" then runDM j else if fn.startsWith "dz_" then runDZ fn j else if fn.startsWith "df_" then Eff.Tape.run fn j else runEm fn j
 
-def handler : Handler := fun fn j => some (run fn j)
+def handler : Handler := fun fn j => some (if fn == "mend_names" then Mend.runNames j else run fn j)
 
 end PyLean.CoreLibs.EnumDC

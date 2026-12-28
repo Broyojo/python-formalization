@@ -27,7 +27,7 @@ def SetIterOf (new : {K : Type} → SetObj K → SetIter)
       (si.alive = true → si.used ≠ so.used →
         len so si = 0 ∧ ∃ si', next so si = (.error changed, si') ∧ si'.alive = true ∧
           ∀ so2 : SetObj K, 0 ≤ so2.used → next so2 si' = (.error changed, si') ∧ len so2 si' = 0) ∧
-      (si.alive = true → si.used = so.used → si.pos ≤ so.mask + 1 →
+      (si.alive = true → si.used = so.used →
         len so si = si.len ∧
         -- the first key in the table from the position on, one less to come
         (∀ p k h, si.pos ≤ p → so.table[p]? = some (.active k h) →
@@ -85,7 +85,7 @@ theorem setNext_none {K : Type} (t : List (Slot K)) (mask : Nat) : ∀ (f i : Na
 
 theorem setIteration_proven : SetIteration := by
   intro K so ht
-  refine ⟨⟨rfl, rfl, rfl, rfl, by simp [setiterLen, setIterNew]⟩, fun si => ⟨fun ha => ?_, fun ha hu => ?_, fun ha hu hp => ⟨?_, ?_, ?_⟩⟩⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, by simp [setiterLen, setIterNew]⟩, fun si => ⟨fun ha => ?_, fun ha hu => ?_, fun ha hu => ⟨?_, ?_, ?_⟩⟩⟩
   · simp [setiterNext, setiterLen, ha]
   · refine ⟨by simp [setiterLen, hu], { si with used := -1 }, by simp [setiterNext, ha, hu, changed], ha, fun so2 h2 => ?_⟩
     have : (-1 : Int) ≠ so2.used := by omega
@@ -106,7 +106,7 @@ theorem hintZero_wrong (n x) : ¬ SetIterOf n x (fun _ _ => 0) := fun h => by
   have : (0 : Int) = 1 := (h Nat one rfl).1.2.2.2.2
   exact absurd this (by decide)
 theorem hintSize_wrong (n x) : ¬ SetIterOf n x (fun so si => if si.alive && decide (si.used = so.used) then so.used else 0) :=
-  fun h => absurd (((h Nat one rfl).2 { used := 1, len := 0, pos := 2 }).2.2 rfl rfl (by decide)).1 (by decide)
+  fun h => absurd (((h Nat one rfl).2 { used := 1, len := 0, pos := 2 }).2.2 rfl rfl).1 (by decide)
 /-- An iterator that starts with `len` 0 (the review's). -/
 theorem startsZero_wrong (x l) : ¬ SetIterOf (fun so => { setIterNew so with len := 0 }) x l := fun h =>
   absurd (h Nat one rfl).1.2.2.2.1 (by decide)
@@ -121,7 +121,7 @@ theorem notSticky_wrong (n l) : ¬ SetIterOf n (fun so si => match setiterNext s
 /-- `si_set` kept at the end (the review's). -/
 theorem keepsSet_wrong (n l) : ¬ SetIterOf n (fun so si => match setiterNext so si with
     | (.ok none, si') => (.ok none, { si' with alive := true }) | r => r) l := fun h => by
-  obtain ⟨si', h1, h2⟩ := (((h Nat one rfl).2 { used := 1, len := 0, pos := 2 }).2.2 rfl rfl (by decide)).2.2 (by
+  obtain ⟨si', h1, h2⟩ := (((h Nat one rfl).2 { used := 1, len := 0, pos := 2 }).2.2 rfl rfl).2.2 (by
     intro q hq k hh; rw [List.getElem?_eq_none (by exact hq)]; simp)
   have := congrArg (fun r => r.2.alive) h1
   rw [h2] at this
@@ -129,7 +129,7 @@ theorem keepsSet_wrong (n l) : ¬ SetIterOf n (fun so si => match setiterNext so
 /-- `len` not counted down. -/
 theorem noCount_wrong (n l) : ¬ SetIterOf n (fun so si => match setiterNext so si with
     | (.ok (some k), si') => (.ok (some k), { si' with len := si.len }) | r => r) l := fun h => by
-  have := (((h Nat one rfl).2 { used := 1, len := 1 }).2.2 rfl rfl (by decide)).2.1 1 7 7 (by decide) rfl (by
+  have := (((h Nat one rfl).2 { used := 1, len := 1 }).2.2 rfl rfl).2.1 1 7 7 (by decide) rfl (by
     intro q _ hq k hh; have : q = 0 := by omega
     subst this; simp [one])
   exact absurd (congrArg (fun r => r.2.len) this) (by decide)

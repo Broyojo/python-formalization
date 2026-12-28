@@ -386,8 +386,7 @@ propagates); then `self.closed` once (its exception propagates; true raises
 `ValueError('readinto of closed file')`); an empty buffer gives 0 with no lock and no
 call; otherwise, under the read lock (held: the thread hangs), the loop of `_readinto`
 (`BP2.readintoLoop`, :1191-1219) from `written = 0`; its exception propagates; the
-answer is `written` and the buffer's new contents (bytes it did not store stay as they
-were, here `0xff`). The lock is released whatever happened. -/
+answer is `written`, which can be negative, and the buffer's new contents (it held `0xff` everywhere). The lock is released whatever happened. -/
 def BufReadintoSpec : Prop := ∀ (len : Nat) (one : Bool) (R : PH) (s : BufP),
   BP2.readinto len one R s =
     match randPre R s with
@@ -400,25 +399,25 @@ def BufReadintoSpec : Prop := ∀ (len : Nat) (one : Bool) (R : PH) (s : BufP),
         if len = 0 then (s1, .ok (.list [.int 0, .bytes []])) else
         if s1.rl then ({ s1 with hung := true }, .error hangErr) else
         relock false <|
-        match BP2.readintoLoop len one (BP2.fuelOf s1 + len) 0 [] R { s1 with rl := true } with
+        match BP2.readintoLoop len one (BP2.fuelOf s1 + len) 0 (List.replicate len 255) R { s1 with rl := true } with
         | (s2, .error e) => (s2, .error e)
         | (s2, .ok (w, out)) =>
-          (s2, .ok (.list [.int w, .bytes (out ++ List.replicate (len - out.length) 255)]))
+          (s2, .ok (.list [.int w, .bytes out]))
 
 theorem bufReadintoSpec_proven : BufReadintoSpec := by
   intro len one R s
   have core : ∀ s1 : BufP,
       (if len = 0 then (pure (Val.list [.int 0, .bytes []]) : PM Val) else do
         let s ← BP2.get
-        let (w, out) ← BP2.withLock false (BP2.readintoLoop len one (BP2.fuelOf s + len) 0 [])
-        pure (Val.list [.int w, .bytes (out ++ List.replicate (len - out.length) 255)])) R s1 =
+        let (w, out) ← BP2.withLock false (BP2.readintoLoop len one (BP2.fuelOf s + len) 0 (List.replicate len 255))
+        pure (Val.list [.int w, .bytes out])) R s1 =
       (if len = 0 then (s1, .ok (.list [.int 0, .bytes []])) else
         if s1.rl then ({ s1 with hung := true }, .error hangErr) else
         relock false <|
-        match BP2.readintoLoop len one (BP2.fuelOf s1 + len) 0 [] R { s1 with rl := true } with
+        match BP2.readintoLoop len one (BP2.fuelOf s1 + len) 0 (List.replicate len 255) R { s1 with rl := true } with
         | (s2, .error e) => (s2, .error e)
         | (s2, .ok (w, out)) =>
-          (s2, .ok (.list [.int w, .bytes (out ++ List.replicate (len - out.length) 255)]))) := by
+          (s2, .ok (.list [.int w, .bytes out]))) := by
     intro s1
     by_cases hl : len = 0
     · simp [hl, BP2.pure_def]
@@ -426,14 +425,14 @@ theorem bufReadintoSpec_proven : BufReadintoSpec := by
       by_cases hr : s1.rl = true
       · simp [hr]
       · simp only [hr, Bool.false_eq_true, ite_false]
-        rcases BP2.readintoLoop len one (BP2.fuelOf s1 + len) 0 [] R { s1 with rl := true } with
+        rcases BP2.readintoLoop len one (BP2.fuelOf s1 + len) 0 (List.replicate len 255) R { s1 with rl := true } with
           ⟨s2, e | ⟨w, out⟩⟩ <;> rfl
   have cc : ∀ s0 : BufP, (do
         BP2.checkClosed "readinto of closed file"
         if len = 0 then (pure (Val.list [.int 0, .bytes []]) : PM Val) else do
           let s ← BP2.get
-          let (w, out) ← BP2.withLock false (BP2.readintoLoop len one (BP2.fuelOf s + len) 0 [])
-          pure (Val.list [.int w, .bytes (out ++ List.replicate (len - out.length) 255)])) R s0 =
+          let (w, out) ← BP2.withLock false (BP2.readintoLoop len one (BP2.fuelOf s + len) 0 (List.replicate len 255))
+          pure (Val.list [.int w, .bytes out])) R s0 =
       (match BP2.closed R s0 with
       | (s1, .error e) => (s1, .error e)
       | (s1, .ok true) => (s1, .error (.valueError "readinto of closed file"))
@@ -441,10 +440,10 @@ theorem bufReadintoSpec_proven : BufReadintoSpec := by
         if len = 0 then (s1, .ok (.list [.int 0, .bytes []])) else
         if s1.rl then ({ s1 with hung := true }, .error hangErr) else
         relock false <|
-        match BP2.readintoLoop len one (BP2.fuelOf s1 + len) 0 [] R { s1 with rl := true } with
+        match BP2.readintoLoop len one (BP2.fuelOf s1 + len) 0 (List.replicate len 255) R { s1 with rl := true } with
         | (s2, .error e) => (s2, .error e)
         | (s2, .ok (w, out)) =>
-          (s2, .ok (.list [.int w, .bytes (out ++ List.replicate (len - out.length) 255)]))) := by
+          (s2, .ok (.list [.int w, .bytes out]))) := by
     intro s0
     simp only [BP2.checkClosed, BP2.bind_def]
     rcases BP2.closed R s0 with ⟨s1, e | (_ | _)⟩

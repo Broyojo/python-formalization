@@ -56,6 +56,9 @@ mutual
     if let .ok s := j.getObjVal? "s" then return .str (← nats s)
     if let .ok n := j.getObjVal? "i" then return .int (← n.getInt?)
     if (j.getObjVal? "big").toOption.isSome then return .int (10 ^ 4400)
+    if let .ok (.str t) := j.getObjVal? "fl" then
+      return .other (builtinTy "float") (.ok true) .noMatch [] true ([], .ok (strToList t))
+        (.error (.typeError "'float' object is not iterable"))
     if let .ok b := j.getObjVal? "b" then return .bool (← b.getBool?)
     if let .ok s := j.getObjVal? "sub" then
       return .strSub ⟨"m.Sub", "Sub", "Sub"⟩ (← nats s) (← decKey (← field j "key"))
@@ -89,7 +92,10 @@ mutual
           return ((← a[0]!.getStr?), (← decRes decObj a[1]!))
         let st ← field spec "str"
         let effs ← (← (← field st "effs").getArr?).toList.mapM decEff
-        return .other otherTy (← decRes Json.getBool? (← field spec "truth")) (← decKey (← field spec "key"))
+        let ty : TyName := match spec.getObjVal? "tn" with
+          | .ok (.str n) => ⟨"m." ++ n, n, n⟩
+          | _ => otherTy
+        return .other ty (← decRes Json.getBool? (← field spec "truth")) (← decKey (← field spec "key"))
           attrs (← getBool spec "num") (effs, ← decRes nats (← field st "res"))
           (← decRes (fun x => do (← x.getArr?).toList.mapM decStep) (← field spec "iter"))
       return builtinOther (← o.getStr?) (← getBool j "t")

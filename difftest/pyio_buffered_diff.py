@@ -733,8 +733,11 @@ def gen_readinto_loop(rng):
         r = rng.random()
         if r < 0.6:
             rs.append({"short": rng.choice([0, 1, 1, 2, 3, 5, 8, 100])})
-        elif r < 0.85:
+        elif r < 0.75:
             rs.append(None)
+        elif r < 0.88 and fn == "buf_py":
+            # an int of either sign with nothing stored: `written` can go below 0, and past len(b)
+            rs.append({"bad": rng.choice([-1, -1, -2, -3, -7, 1, 2, 50])})
         else:
             cl, m, e = rng.choice(EXC[:4])
             rs.append({"raise": cl, "msg": m, "errno": e, "mro": [x.__name__ for x in CLASSES[cl].__mro__]})

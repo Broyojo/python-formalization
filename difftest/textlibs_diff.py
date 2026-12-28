@@ -1771,6 +1771,7 @@ def _main_probe(flags):
 import csv
 import _csv
 import json
+from mend_operator_diff import class_name
 import textlibs_csv_obj as csv_objs
 import textlibs_csv_dia as csv_dia
 
@@ -1965,7 +1966,12 @@ def csv_obj(j, ctx=None):
     if "func" in j:
         return WriteFn(j["func"], ctx)
     if "spec" in j:
-        return (OtherNum if j["spec"]["num"] else Other)(j["spec"], ctx)
+        cls = OtherNum if j["spec"]["num"] else Other
+        if "tn" in j["spec"]:
+            cls = type(j["spec"]["tn"], (cls,), {"__module__": "m"})
+        return cls(j["spec"], ctx)
+    if "fl" in j:
+        return float(j["fl"])
     return {"list": [], "float": 1.5, "bytes": b"x"}.get(j["o"], [])
 
 
@@ -2119,6 +2125,18 @@ def spec_obj(r, depth=0):
         "attrs": attrs, "num": r.random() < 0.3,
         "str": {"effs": [], "res": res(cps(r.choice(["", "s", "a,b", '"', "12"])))},
         "iter": res([], 0.5)}}
+
+
+def csv_names(r, j):
+    """Class names of 98 to 300 bytes for some of the objects in a case: the messages cut them."""
+    if isinstance(j, dict):
+        if j.get("o") == "Other" and "spec" in j and r.random() < 0.3:
+            j["spec"]["tn"] = class_name(r)
+        for v in j.values():
+            csv_names(r, v)
+    elif isinstance(j, list):
+        for v in j:
+            csv_names(r, v)
 
 
 @area("csv", 6)
@@ -2409,7 +2427,7 @@ class CsvArea:
                     return {"k": "raise", "x": [r.choice(["ValueError", "TypeError", "OSError"]), "boom"]}
                 if roll < 0.96:
                     return {"k": "stop"}
-                return {"o": "int"}
+                return {"o": "int"} if r.random() < 0.3 else {"k": "ret", "o": spec_obj(r)}
 
             c["lines"] = [step() for _ in range(r.choice([1, 2, 3, 4, 6, 8]))]
             c["limit"] = r.choice([131072, 131072, 3])
@@ -2426,9 +2444,12 @@ class CsvArea:
                     return {"s": cps(cls.text(r, False))}
                 if roll < 0.68:
                     return None
-                if roll < 0.78:
-                    return r.choice([{"i": 0}, {"i": -5}, {"i": 123}, {"big": 1}, {"b": True}])
-                if roll < 0.84:
+                if roll < 0.73:
+                    x = r.choice([0.0, -0.0, 1.5, -2.25, 1e300, 1e16, 5e-324, 0.1, float("inf"), float("-inf"), float("nan"), r.uniform(-9, 9)])
+                    return {"fl": repr(x)}
+                if roll < 0.8:
+                    return r.choice([{"i": 0}, {"i": -5}, {"i": 123}, {"i": 10 ** 40}, {"big": 1}, {"b": True}, {"b": False}])
+                if roll < 0.85:
                     return {"sub": cps(cls.text(r, False)), "key": None}
                 o = spec_obj(r)
                 if r.random() < 0.3 and depth < 1:
@@ -2533,6 +2554,8 @@ class CsvArea:
             c["names"] = r.choice([[cps("a"), cps("b")], [cps("x,y")], [], [cps("a"), cps("a")]])
         else:
             c["s"] = cps(r.choice(["raise", "RAISE", "ignore", "Ignore", "other", ""]))
+        if c["fn"] in ("csv.reader", "csv.writer"):
+            csv_names(r, c)
         return c
 
     @classmethod

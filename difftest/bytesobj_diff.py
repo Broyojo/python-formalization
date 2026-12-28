@@ -2043,6 +2043,7 @@ def b_run_presize(c):
     def fn(name, res, *args):
         # a prototype of its own: the attributes of `pythonapi` are shared
         return ctypes.PYFUNCTYPE(res, *args)((name, api))
+    hash(b"")
     s = bytes(c["s"])
     pv = P(fn("PyBytes_FromStringAndSize", P, ctypes.c_char_p, ctypes.c_ssize_t)(s, len(s)))
     # PyBytesObject: ob_refcnt, ob_type, ob_size, ob_shash, ob_sval
@@ -2062,8 +2063,9 @@ def b_run_presize(c):
     size = ctypes.c_ssize_t.from_address(pv.value + 16).value
     kept = list(ctypes.string_at(pv.value + 32, min(size, len(s))))
     same = pv.value == old
-    # the hash of a shared empty or one-byte object is not this call's
-    cached = ctypes.c_ssize_t.from_address(pv.value + 24).value != -1 if len(s) >= 2 and size >= 2 else None
+    # size 0 gives the one empty object, with its own hash (computed above); that of a shared one-byte object is not looked at
+    assert size != 0 or pv.value == id(b"")
+    cached = ctypes.c_ssize_t.from_address(pv.value + 24).value != -1 if len(s) >= 2 and size != 1 else None
     assert size != len(s) or same
     fn("Py_DecRef", None, P)(pv)
     return {"ok": [[size, kept, cached], exc]}

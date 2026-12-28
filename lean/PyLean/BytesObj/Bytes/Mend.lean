@@ -15,36 +15,43 @@ open PyLean PyLean.StrSearch PyLean.BytesObj.Bytes
 
 /-- `_PyBytes_Resize(pv, n)` for every object `o` at `*pv` and every `n`: what `*pv` is afterwards
 (`none`: NULL) and the exception. The first `n` bytes are kept; bytes past the old end are for the
-caller to fill, read as 0 here. -/
-def ResizeOf (f : BytesSt → Int → Option BytesSt × Option PyExc) : Prop :=
-  ∀ (o : BytesSt) (n : Int),
-    (n = o.data.length → f o n = (some o, none)) ∧
-    (0 ≤ n → n < o.data.length → n + 33 < 2 ^ 47 →
-      f o n = (some { data := o.data.take n.toNat, shash := -1 }, none)) ∧
+caller to fill, read as 0 here. `eh` is the cached hash of the one shared empty bytes object, which is what size 0 gives. -/
+def ResizeOf (f : BytesSt → Int → Int → Option BytesSt × Option PyExc) : Prop :=
+  ∀ (o : BytesSt) (n eh : Int),
+    (n = o.data.length → f o n eh = (some o, none)) ∧
+    (n = 0 → o.data ≠ [] → f o n eh = (some { data := [], shash := eh }, none)) ∧
+    (0 < n → n < o.data.length → n + 33 < 2 ^ 47 →
+      f o n eh = (some { data := o.data.take n.toNat, shash := -1 }, none)) ∧
     (o.data.length < n → n + 33 < 2 ^ 47 →
-      f o n = (some { data := o.data ++ List.replicate (n.toNat - o.data.length) 0, shash := -1 }, none)) ∧
-    (n < 0 → f o n = (none, some (badInternalCall "Objects/bytesobject.c" 3424))) ∧
-    (n ≠ o.data.length → n > baSizeMax → f o n = (none, some (.overflowError "byte string is too large"))) ∧
-    (n ≠ o.data.length → n ≤ baSizeMax → 2 ^ 47 ≤ n + 33 → f o n = (none, some memoryError))
+      f o n eh = (some { data := o.data ++ List.replicate (n.toNat - o.data.length) 0, shash := -1 }, none)) ∧
+    (n < 0 → f o n eh = (none, some (badInternalCall "Objects/bytesobject.c" 3424))) ∧
+    (n ≠ o.data.length → n > baSizeMax → f o n eh = (none, some (.overflowError "byte string is too large"))) ∧
+    (n ≠ o.data.length → n ≤ baSizeMax → 2 ^ 47 ≤ n + 33 → f o n eh = (none, some memoryError))
 
-def Resize : Prop := ResizeOf pyBytesResize
+def Resize : Prop := ResizeOf fun o n eh => pyBytesResize o n eh
 
 theorem resize_proven : Resize := by
-  intro o n
+  intro o n eh
   obtain ⟨_, r2, _, r4, r5, r6⟩ := bytesResizeRules_proven
-  have ok : bytesResizeCheck o.data.length n = .ok () → n ≠ o.data.length →
-      pyBytesResize o n = (some { data := o.data.take n.toNat ++ List.replicate (n.toNat - o.data.length) 0 }, none) := by
-    intro h hne
-    simp [pyBytesResize, bytesResize, h, hne, bind, Except.bind, pure, Except.pure]
-  have bad : ∀ e, bytesResizeCheck o.data.length n = .error e → pyBytesResize o n = (none, some e) := by
+  have ok : bytesResizeCheck o.data.length n = .ok () → n ≠ o.data.length → n ≠ 0 →
+      pyBytesResize o n eh = (some { data := o.data.take n.toNat ++ List.replicate (n.toNat - o.data.length) 0 }, none) := by
+    intro h hne h0
+    simp [pyBytesResize, bytesResize, h, hne, h0, bind, Except.bind, pure, Except.pure]
+  have bad : ∀ e, bytesResizeCheck o.data.length n = .error e → pyBytesResize o n eh = (none, some e) := by
     intro e h
     simp [pyBytesResize, bytesResize, h, bind, Except.bind]
-  refine ⟨fun h => ?_, fun h0 h1 h2 => ?_, fun h1 h2 => ?_, fun h => ?_, fun h1 h2 => ?_, fun h1 h2 h3 => ?_⟩
+  refine ⟨fun h => ?_, fun h h1 => ?_, fun h0 h1 h2 => ?_, fun h1 h2 => ?_, fun h => ?_, fun h1 h2 => ?_, fun h1 h2 h3 => ?_⟩
   · subst h
     simp [pyBytesResize, bytesResize, r2 _ (Int.natCast_nonneg _), bind, Except.bind, pure, Except.pure]
-  · rw [ok (r6 _ _ h0 h2) (by omega), show n.toNat - o.data.length = 0 by omega]
+  · subst h
+    have h3 : (0 : Int) ≠ o.data.length := by
+      have := List.length_pos_iff.2 h1; omega
+    simp [pyBytesResize, bytesResize, r6 _ _ (Int.le_refl 0) (by decide), h3, bind, Except.bind, pure, Except.pure]
+  · show pyBytesResize o n eh = _
+    rw [ok (r6 _ _ (by omega) h2) (by omega) (by omega), show n.toNat - o.data.length = 0 by omega]
     simp
-  · rw [ok (r6 _ _ (by omega) h2) (by omega), List.take_of_length_le (by omega)]
+  · show pyBytesResize o n eh = _
+    rw [ok (r6 _ _ (by omega) h2) (by omega) (by omega), List.take_of_length_le (by omega)]
   · exact bad _ (by simp [bytesResizeCheck, h])
   · exact bad _ (r4 _ _ (Ne.symm h1) h2)
   · exact bad _ (r5 _ _ (Ne.symm h1) h2 h3)
@@ -52,48 +59,62 @@ theorem resize_proven : Resize := by
 def abc : BytesSt := { data := [97, 98, 99], shash := 5 }
 
 /-- The data zeroed (the review's). -/
-theorem zeroes_wrong : ¬ ResizeOf (fun o n => match pyBytesResize o n with
+theorem zeroes_wrong : ¬ ResizeOf (fun o n eh => match pyBytesResize o n eh with
     | (some r, e) => (some { r with data := r.data.map fun _ => 0 }, e) | r => r) :=
-  fun h => absurd ((h abc 2).2.1 (by decide) (by decide) (by decide)) (by decide)
+  fun h => absurd ((h abc 2 0).2.2.1 (by decide) (by decide) (by decide)) (by decide)
 /-- The last bytes kept instead of the first. -/
-theorem keepsLast_wrong : ¬ ResizeOf (fun o n =>
+theorem keepsLast_wrong : ¬ ResizeOf (fun o n eh =>
     if 0 ≤ n ∧ n < o.data.length then (some { data := o.data.drop (o.data.length - n.toNat) }, none)
-    else pyBytesResize o n) :=
-  fun h => absurd ((h abc 2).2.1 (by decide) (by decide) (by decide)) (by decide)
+    else pyBytesResize o n eh) :=
+  fun h => absurd ((h abc 2 0).2.2.1 (by decide) (by decide) (by decide)) (by decide)
 /-- The cached hash kept. -/
-theorem keepsHash_wrong : ¬ ResizeOf (fun o n => match pyBytesResize o n with
+theorem keepsHash_wrong : ¬ ResizeOf (fun o n eh => match pyBytesResize o n eh with
     | (some r, e) => (some { r with shash := o.shash }, e) | r => r) :=
-  fun h => absurd ((h abc 2).2.1 (by decide) (by decide) (by decide)) (by decide)
+  fun h => absurd ((h abc 2 0).2.2.1 (by decide) (by decide) (by decide)) (by decide)
 /-- The object left in `*pv` after a failure. -/
-theorem keepsOld_wrong : ¬ ResizeOf (fun o n => match pyBytesResize o n with
+theorem keepsOld_wrong : ¬ ResizeOf (fun o n eh => match pyBytesResize o n eh with
     | (none, e) => (some o, e) | r => r) :=
-  fun h => absurd ((h abc (-1)).2.2.2.1 (by decide)) (by decide)
+  fun h => absurd ((h abc (-1) 0).2.2.2.2.1 (by decide)) (by decide)
+
+/-- Size 0 gives an object without a cached hash (the statement until 2026-12-28). -/
+theorem emptyFresh_wrong : ¬ ResizeOf (fun o n _ => pyBytesResize o n) :=
+  fun h => absurd ((h abc 0 7).2.1 rfl (by decide)) (by decide)
 
 /-! ## The bytes writer -/
 
+/-- `_PyBytesWriter_ResizeToAllocated` (:4092-4099): the writer it leaves and the number it returns. -/
+def writerToAllocated (w : Writer) : Writer × Int :=
+  let allocated := writerAllocated w
+  ({ w with size := allocated }, allocated)
+
+/-- `writerResizeToAllocated`, which `bytes(list)` is modelled with, is the writer of this one. -/
+theorem writerToAllocated_fst (w : Writer) : (writerToAllocated w).1 = writerResizeToAllocated w := rfl
+
 /-- `byteswriter_allocated` (:3681-3692) and `_PyBytesWriter_ResizeToAllocated` (:4092-4099): 256
 while the writer has no object, the size of its object once it has one; and the writer whose size is
-that number, with nothing else changed. -/
-def AllocatedOf (alloc : Writer → Int) (toAlloc : Writer → Writer) : Prop :=
-  (∀ w : Writer, w.obj = none → alloc w = 256 ∧ toAlloc w = { w with size := 256 }) ∧
-  (∀ (w : Writer) (n a : Int), w.obj = some (n, a) → alloc w = n ∧ toAlloc w = { w with size := n })
+that number, with nothing else changed, and the same number returned. -/
+def AllocatedOf (alloc : Writer → Int) (toAlloc : Writer → Writer × Int) : Prop :=
+  (∀ w : Writer, w.obj = none → alloc w = 256 ∧ toAlloc w = ({ w with size := 256 }, 256)) ∧
+  (∀ (w : Writer) (n a : Int), w.obj = some (n, a) → alloc w = n ∧ toAlloc w = ({ w with size := n }, n))
 
-def Allocated : Prop := AllocatedOf writerAllocated writerResizeToAllocated
+def Allocated : Prop := AllocatedOf writerAllocated writerToAllocated
 
 theorem allocated_proven : Allocated := by
-  refine ⟨fun w h => ?_, fun w n a h => ?_⟩ <;> simp [writerResizeToAllocated, writerAllocated, h, smallBufferSize]
+  refine ⟨fun w h => ?_, fun w n a h => ?_⟩ <;> simp [writerToAllocated, writerAllocated, h, smallBufferSize]
 
 /-- A larger number for the small buffer (the review's). -/
-theorem alloc512_wrong : ¬ AllocatedOf (fun w => if w.obj = none then 512 else writerAllocated w)
-    writerResizeToAllocated :=
+theorem alloc512_wrong (t) : ¬ AllocatedOf (fun w => if w.obj = none then 512 else writerAllocated w) t :=
   fun h => absurd (h.1 {} rfl).1 (by decide)
 /-- The storage of a `bytearray` instead of its size. -/
-theorem allocStorage_wrong : ¬ AllocatedOf
-    (fun w => match w.obj with | none => 256 | some (_, a) => a) writerResizeToAllocated :=
+theorem allocStorage_wrong (t) : ¬ AllocatedOf
+    (fun w => match w.obj with | none => 256 | some (_, a) => a) t :=
   fun h => absurd (h.2 { obj := some (300, 400) } 300 400 rfl).1 (by decide)
 /-- The size left alone. -/
-theorem toAllocIdle_wrong : ¬ AllocatedOf writerAllocated id :=
-  fun h => absurd (h.1 {} rfl).2 (by decide)
+theorem toAllocIdle_wrong : ¬ AllocatedOf writerAllocated (fun w => (w, writerAllocated w)) :=
+  fun h => absurd (congrArg (·.1.size) (h.1 {} rfl).2) (by decide)
+/-- The old size returned (the review's: the number was not looked at). -/
+theorem toAllocOld_wrong : ¬ AllocatedOf writerAllocated (fun w => ((writerToAllocated w).1, w.size)) :=
+  fun h => absurd (congrArg (·.2) (h.1 {} rfl).2) (by decide)
 
 /-- `_PyBytesWriter_ResizeAndUpdatePointer(writer, size, data)` (:3982-3990),
 `PyBytesWriter_GrowAndUpdatePointer(writer, size, buf)` (:4027-4035) and

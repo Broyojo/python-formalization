@@ -396,50 +396,55 @@ def peek (n : Int) : PM Val := do
   let r ← withLock false (peekUnlocked n.toNat)
   pure (.bytes r)
 
-/-- The loop of `_readinto`, _pyio.py:1191-1219, over `written` and `out`. -/
+/-- Where the slice bound `i` falls in a buffer of `len` bytes (`PySlice_AdjustIndices`): a negative one counts from the end. -/
+def sliceAt (len : Nat) (i : Int) : Nat := if i < 0 then (len + i).toNat else min i.toNat len
+
+/-- `buf[lo:lo+len(d)] = d`. -/
+def storeAt (buf : List Nat) (lo : Nat) (d : List Nat) : List Nat := buf.take lo ++ d ++ buf.drop (lo + d.length)
+
+/-- The `while written < len(buf)` loop of `_readinto`, _pyio.py:1191-1219: `written`, which a raw stream that
+answers a negative number makes negative, and the contents of the buffer of `len` bytes. -/
 def readintoLoop (len : Nat) (one : Bool) : Nat → Int → List Nat → PM (Int × List Nat)
   | 0, _, _ => thr .modelFuel
-  | fuel + 1, written, out => do
+  | fuel + 1, written, buf => do
     if written < len then
       let s ← get
       -- `avail` is bounded by `len(buf)`, not by the space left, so the slice
       -- `buf[written:written+avail]` can be shorter than the bytes assigned to it
       let avail := min (tail s).length len
-      if avail > len - written.toNat then
+      if avail > 0 ∧ sliceAt len (written + avail) - sliceAt len written ≠ avail then
         thr (.valueError "memoryview assignment: lvalue and rvalue have different structures")
-      let cp := (tail s).take avail
-      let (written, out) := if avail > 0 then (written + cp.length, out ++ cp) else (written, out)
+      let (written, buf) := if avail > 0 then
+          (written + avail, storeAt buf (sliceAt len written) ((tail s).take avail)) else (written, buf)
       if avail > 0 then mod fun s => { s with readPos := s.readPos + avail }
-      if avail > 0 ∧ written = len then pure (written, out) else
+      if avail > 0 ∧ written = len then pure (written, buf) else
       let s ← get
       if (len : Int) - written > s.size then
-        let k := len - written.toNat
+        let k := len - sliceAt len written
         let res ← onRaw "readinto" (.readinto k) (fun r => r.readinto k)
         match res with
         | .exc e _ _ => thr e
-        | .none | .count 0 | .data [] => pure (written, out)
-        | .count _ => pure (written, out)
+        | .none | .count 0 | .data [] => pure (written, buf)
+        | .count _ => pure (written, buf)
         | .wrong => thr (.typeError "unsupported operand type(s) for +=: 'int' and 'str'")
         | .bad v =>
-          -- an int answer that stored nothing: those bytes of `buf` stay `0xff`
-          -- (the harness never answers a negative int here, see the difftest)
-          if v = 0 then pure (written, out) else
-          let out := if v > 0 ∧ written + v ≤ len then out ++ List.replicate v.toNat 255 else out
+          -- an int answer, of either sign, that stored nothing
+          if v = 0 then pure (written, buf) else
           let written := written + v
-          if one ∧ written ≠ 0 then pure (written, out) else readintoLoop len one fuel written out
+          if one ∧ written ≠ 0 then pure (written, buf) else readintoLoop len one fuel written buf
         | .data d =>
+          let buf := storeAt buf (sliceAt len written) d
           let written := written + d.length
-          let out := out ++ d
-          if one ∧ written ≠ 0 then pure (written, out) else readintoLoop len one fuel written out
+          if one ∧ written ≠ 0 then pure (written, buf) else readintoLoop len one fuel written buf
       else
         if !(one && decide (written ≠ 0)) then
           let p ← peekUnlocked 1
-          if p = [] then pure (written, out)
-          else if one ∧ written ≠ 0 then pure (written, out)
-          else readintoLoop len one fuel written out
-        else if one ∧ written ≠ 0 then pure (written, out)
-        else readintoLoop len one fuel written out
-    else pure (written, out)
+          if p = [] then pure (written, buf)
+          else if one ∧ written ≠ 0 then pure (written, buf)
+          else readintoLoop len one fuel written buf
+        else if one ∧ written ≠ 0 then pure (written, buf)
+        else readintoLoop len one fuel written buf
+    else pure (written, buf)
 
 /-- `_readinto`, _pyio.py:1175-1221, with a buffer of `len` bytes `0xff`;
 `BufferedRandom.readinto(1)` flushes first (:1465-1467, :1477-1479). -/
@@ -448,8 +453,8 @@ def readinto (len : Nat) (one : Bool) : PM Val := do
   checkClosed "readinto of closed file"
   if len = 0 then pure (.list [.int 0, .bytes []]) else
   let s ← get
-  let (w, out) ← withLock false (readintoLoop len one (fuelOf s + len) 0 [])
-  pure (.list [.int w, .bytes (out ++ List.replicate (len - out.length) 255)])
+  let (w, buf) ← withLock false (readintoLoop len one (fuelOf s + len) 0 (List.replicate len 255))
+  pure (.list [.int w, .bytes buf])
 
 /-- `memoryview(a)`'s refusal (Objects/memoryobject.c, `PyMemoryView_FromObject`). -/
 def memoryviewErr (a : Atom) : PyExc :=

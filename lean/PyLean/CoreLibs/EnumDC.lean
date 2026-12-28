@@ -821,12 +821,12 @@ def entries : List Entry := [
   { id := "corelibs-enum-round-trip"
     pyFile := "Lib/enum.py"
     pyFns := ["EnumType.__getitem__", "EnumType.__iter__", "EnumType.__reversed__"]
-    statement := "For every body, each name goes to the first name with its value, Cls(value) and Cls[name] find it, value in Cls is exact, and iteration has no repeats."
+    statement := "For every body of lines that make members, each name goes to the first name with its value, Cls(value) and Cls[name] find it, value in Cls is exact, and iteration has no repeats."
     source := "enum docs on aliases; the round trip of __reduce_ex__"
     status := .proven
     prop := ``MemberRoundTrip
     thm := some ``memberRoundTrip_proven
-    notes := "On the EV model, whose values cannot raise; __set_name__ and __contains__ are covered by the generic mirror." },
+    notes := "On the EV model, whose values cannot raise; __set_name__ and __contains__ are covered by the generic mirror. A body holds only the lines that make members: names that are no _sunder_, no __dunder__, no private name _E__x, not mro and not empty, and values that are neither descriptors nor nonmember() (corelibs-enum-getitem-len has this as a hypothesis)." },
   { id := "corelibs-enum-unique-distinct"
     pyFile := "Lib/enum.py"
     pyFns := ["unique"]
@@ -1402,10 +1402,10 @@ def entries : List Entry := [
     bug := some "corelibs-enum-simple-flag-auto" },
   { id := "corelibs-enum-getitem-len", pyFile := "Lib/enum.py"
     pyFns := ["EnumType.__getitem__", "EnumType.__len__"]
-    statement := "For the Enum class of a body of name = value lines with distinct names: E[name] is the member that the first line with that value defines, KeyError for a name that is not in the body; len(E) is the number of lines whose value is in no earlier line, so aliases do not count."
+    statement := "For the class statement of a plain Enum (no mixin, no Flag) with a body of name = value lines with distinct plain names and plain values: E[name] is the member that the first line with that value defines, KeyError for a name that is not in the body; len(E) is the number of lines whose value is in no earlier line, so aliases do not count."
     source := "Lib/enum.py:800-804, :812-816; Doc/howto/enum.rst (aliases)", status := .proven
     prop := ``Mend.Names, thm := some ``Mend.names_proven
-    notes := "CoreLibs/EnumDC/EnumMend.lean. Wrong functions refuted there: a value in place of KeyError, the number of names plus one, the number of lines. Limits: those of corelibs-enum-round-trip (values as EV models them, no auto, no _missing_)." }
+    notes := "CoreLibs/EnumDC/EnumMend.lean. Wrong functions refuted there: a value in place of KeyError, the number of names plus one, the number of lines, an alias that gives itself. A plain name is no _sunder_, no __dunder__, no private name _E__x, not mro and not empty: _x_ and mro are a ValueError of the class statement, and __a__ and _E__p make no member (Mend.notPlain). A plain value is no descriptor, nonmember(), member(), auto() or class defined in the body. Limits: values as EV models them (int, str, tuples of these, hashable and unhashable objects compared by identity; 1, 1.0 and True, which are equal, are not modelled as one); an unhashable key of E[key], which is the TypeError of the dict, is not covered. Difftest: mend3_enum_diff.py." }
 ]
 
 end PyLean.CoreLibs.EnumDC

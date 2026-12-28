@@ -97,7 +97,7 @@ def NotStrLine : Prop :=
   ∀ (d : Dialect) (fuel : Nat) (c : RCtx) (o : Obj) (rest : List Step),
     c.acts = .ret o :: rest → o.asStr = Option.none →
     readerLoop d (fuel + 2) c = ({ c with acts := rest }, .error (csvErr
-      s!"iterator should return strings, not {o.ty.tp} (the file should be opened in text mode)"))
+      s!"iterator should return strings, not {NameCut.cut200 o.ty.tp} (the file should be opened in text mode)"))
 
 theorem notStrLine_proven : NotStrLine := by
   intro d fuel c o rest h1 h2
@@ -385,7 +385,7 @@ def WriterIterFails : Prop :=
   ∀ (d : Dialect) (fuel : Nat) (c : WCtx) (seq : Obj) (e : PyExc),
     seq.getIter = .error e →
     writerowM d (fuel + 1) c seq =
-      (c, .error (if isTypeError e then csvErr s!"iterable expected, not {seq.ty.tp}" else e)) ∧
+      (c, .error (if isTypeError e then csvErr s!"iterable expected, not {NameCut.cut200 seq.ty.tp}" else e)) ∧
     writerowsM d fuel c seq = (c, .error e)
 
 theorem writerIterFails_proven : WriterIterFails := by

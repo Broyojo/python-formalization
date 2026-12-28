@@ -436,7 +436,7 @@ def entries : List Entry := [
     statement := "l[start:stop:step] of a list: ValueError 'slice step cannot be zero' for step 0, else a new list whose item k is l[start + k * step] with the indices that slice.indices gives; _PyList_SliceSubscript is the same function under the lock."
     source := "listobject.c:3694-3703, :3706-3709", status := .proven
     prop := ``Mend.ListSlice, thm := some ``Mend.listSlice_proven
-    notes := "BytesObj/Seq/Mend.lean. Wrong functions refuted there: an empty list for step 0, step 0 read as 1, always the error. Limits: bounds are ints or None; allocation succeeds. _PyList_SliceSubscript calls list_slice_subscript between Py_BEGIN_CRITICAL_SECTION and its end, which do nothing in the GIL build." },
+    notes := "BytesObj/Seq/Mend.lean. Wrong functions refuted there: an empty list for step 0, step 0 read as 1, always the error. The positions are those of RangeSlice.listSlicePositions, a mirror of the C steps, which RangeSlice proves equal to the range. Limits: bounds are ints or None; allocation succeeds. _PyList_SliceSubscript calls list_slice_subscript between Py_BEGIN_CRITICAL_SECTION and its end, which do nothing in the GIL build." },
   { id := "bytesobj-tuple-from-items", pyFile := "Objects/listobject.c"
     pyFns := ["PyList_AsTuple", "_PyTuple_FromStackRefStealOnSuccess", "_PyTuple_FromArraySteal"]
     statement := "PyList_AsTuple, _PyTuple_FromStackRefStealOnSuccess and _PyTuple_FromArraySteal: no items give the empty tuple singleton (an empty list too, though its item array is NULL), else a new tuple with the items in order; PyList_AsTuple of NULL or of an object that is no list is a SystemError (bad internal call)."

@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Bits
+import PyLean.CoreLibs.Operator.NameCut
 import PyLean.Binary64.Dtoa
 
 /-!
@@ -208,7 +209,7 @@ def Obj.isNumber : Obj → Bool
 
 /-- `PyObject_GetIter`. -/
 def Obj.getIter (o : Obj) : Py (List Step) :=
-  let notIter : Py (List Step) := .error (.typeError s!"'{o.ty.tp}' object is not iterable")
+  let notIter : Py (List Step) := .error (.typeError s!"'{NameCut.cut200 o.ty.tp}' object is not iterable")
   match o with
   | .str s => .ok (s.map fun c => .ret (.str [c]))
   | .strSub _ s _ => .ok (s.map fun c => .ret (.str [c]))
@@ -221,7 +222,7 @@ def iterObj (steps : List Step) : Obj :=
 
 /-- `AttributeError`. -/
 def attrErr (t : TyName) (n : String) : PyExc :=
-  .named "AttributeError" s!"'{t.tp}' object has no attribute '{n}'"
+  .named "AttributeError" s!"'{NameCut.cut100 t.tp}' object has no attribute '{n}'"
 
 /-- `_set_bool`, `Modules/_csv.c:217-229`. -/
 def setBool (src : Option Obj) (dflt : Bool) : Py Bool :=
@@ -946,7 +947,7 @@ mutual
       | (c, .ok (some o)) =>
         match o.asStr with
         | Option.none =>
-          (c, .error (csvErr s!"iterator should return strings, not {o.ty.tp} (the file should be opened in text mode)"))
+          (c, .error (csvErr s!"iterator should return strings, not {NameCut.cut200 o.ty.tp} (the file should be opened in text mode)"))
         | some l =>
           if c.s.nullFields then (c, .error (csvErr "iterator has already advanced the reader"))
           else
@@ -1074,7 +1075,7 @@ mutual
     | fuel + 1, c, seq =>
       match seq.getIter with
       | .error e =>
-        (c, .error (if isTypeError e then csvErr s!"iterable expected, not {seq.ty.tp}" else e))
+        (c, .error (if isTypeError e then csvErr s!"iterable expected, not {NameCut.cut200 seq.ty.tp}" else e))
       | .ok steps =>
         match fieldLoop d fuel { c with buf := [], numFields := 0 } steps false with
         | (c, .error e) => (c, .error e)

@@ -703,7 +703,7 @@ def contextlibEntries : List Entry := [
     statement := "__exit__ of a generator that yields once more, after next (no exception in the with block) or after throw(value): a new RuntimeError, \"generator didn't stop\" or \"generator didn't stop after throw()\", gen.close() called while it is being raised, and __exit__ raises it, unless close() raises, whose exception then takes its place."
     source := "Lib/contextlib.py:207-262"
     status := .proven, prop := ``Contextlib.Mend.NoStop, thm := some ``Contextlib.Mend.noStop_proven
-    notes := "Contextlib/Mend.lean, beside misc-ctx-exit-no-exception and misc-ctx-exit-throw-cases (the other ends of the generator). Wrong functions refuted there: no close(), no RuntimeError, the exception of close() lost." }
+    notes := "Contextlib/Mend.lean, beside misc-ctx-exit-no-exception and misc-ctx-exit-throw-cases (the other ends of the generator). Wrong functions refuted there: no close(), no RuntimeError, the exception of close() lost. Limit: the text after throw is taken from the model's configuration." }
 ]
 
 def weakrefEntries : List Entry := [

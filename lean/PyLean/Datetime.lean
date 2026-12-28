@@ -79,6 +79,7 @@ import PyLean.Datetime.T13C
 import PyLean.Datetime.TzNewObj
 import PyLean.Datetime.IsoMend
 import PyLean.Datetime.ZoneMend
+import PyLean.Datetime.ZoneLoadErr
 import PyLean.Datetime.HashMend
 /-!
 `Lib/_pydatetime.py`, `Modules/_datetimemodule.c` and `Lib/_strptime.py`, CPython 3.15.2.
@@ -2431,13 +2432,19 @@ def entries : List Entry := [
     statement := "_TZifHeader.from_file on every header of 44 bytes: version (1 for NUL, else the digit) and the six counts, big-endian and signed, each in its slot, with the stream left after them; ValueError for another magic or less than 4 bytes; struct.error for a header cut after the version byte."
     source := "Lib/zoneinfo/_common.py:146-148, :151-168; RFC 8536, 3.1", status := .proven
     prop := ``Zone.Mend.HeaderRead, thm := some ``Zone.Mend.headerRead_proven
-    notes := "Datetime/ZoneMend.lean. Wrong functions refuted there: always struct.error, two counts exchanged, version 0, no test of the magic. Limit: the stream is an io.BytesIO." },
+    notes := "Datetime/ZoneMend.lean. Wrong functions refuted there: always struct.error, two counts exchanged, version 0, no test of the magic. Limits: the stream is an io.BytesIO; the version byte is NUL or a digit (any other is the ValueError of int()); __init__ with its seven values only." },
   { id := "datetime-zoneinfo-load-data-values", pyFile := "Lib/zoneinfo/_common.py"
     pyFns := ["load_data"]
     statement := "load_data on every well-formed file written by an encoder that follows RFC 8536: version 1 gives the 4-byte transition times, their type indices, each type's offset, DST byte and designation, and None; version 2 or later skips the first block, gives these from the second block with 8-byte times, and the TZ string between the last two newlines."
     source := "Lib/zoneinfo/_common.py:32-132; RFC 8536, 3", status := .proven
     prop := ``Zone.Mend.Load, thm := some ``Zone.Mend.load_proven
     notes := "Datetime/ZoneMend.lean. Wrong functions refuted there: always a failure, times off by one, the first block of a version 2 file, no TZ string, offsets of the wrong types. Limits: the stream is an io.BytesIO; no type index of a designation above 127; malformed files are in the difftest (zi_data) and in datetime-zoneinfo-load-data-valueerror." },
+  { id := "datetime-zoneinfo-load-data-errors", pyFile := "Lib/zoneinfo/_common.py"
+    pyFns := ["load_data"]
+    statement := "load_data on a file that is well formed up to one place, of version 1 or, with any first block, of version 2 to 9: a transition index m, the largest, that is not below the number of types gives ValueError('Invalid transition index found while reading TZif: m'), whatever follows; fewer bytes than the transition times need give struct.error('unpack requires a buffer of n bytes'); from version 2 on, a byte other than a newline after the leap seconds and the indicators, or the end of the file there, gives AssertionError with this byte (b'' at the end), and a TZ line without a newline up to the end of the file gives ValueError('Invalid TZif file: unexpected end of file')."
+    source := "Lib/zoneinfo/_common.py:32-132", status := .proven
+    prop := ``Zone.Mend.LoadErr, thm := some ``Zone.Mend.loadErr_proven
+    notes := "Datetime/ZoneLoadErr.lean. Wrong functions refuted there: no check of the newline (noAssert_wrong), IndexError for the index (indexError_wrong), another number in the message (wrongIndex_wrong), a TZ line taken without its newline (noEof_wrong), every failure a ValueError (allValue_wrong). Limits: the stream is an io.BytesIO; asserts are on: with python -O the byte is not looked at. A file cut inside the indices, the types or the designations is in the difftest only (zi_data)." },
   { id := "datetime-time-hash-key", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C time_hash"]
     statement := "hash(t) of a valid time in C: an exception of utcoffset() passes; without an offset the 6 bytes hour, minute, second and microsecond are hashed; with an offset the timedelta local time - offset, normalized, is hashed, so two times with offsets hash the same key exactly when they are the same moment; fold never counts."

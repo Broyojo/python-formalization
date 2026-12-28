@@ -134,7 +134,7 @@ def riBounded : Nat → Bool → Nat → Int → List Nat → PM (Int × List Na
   if (BP2.tail s).length > len - w.toNat ∧ w < len then
     let k := len - w.toNat
     BP2.mod fun s => { s with readPos := s.readPos + k }
-    pure (len, out ++ (BP2.tail s).take k)
+    pure (len, BP2.storeAt out w.toNat ((BP2.tail s).take k))
   else BP2.readintoLoop len one f w out
 /-- The bytes are stored but not consumed. -/
 def riPeek : Nat → Bool → Nat → Int → List Nat → PM (Int × List Nat) := fun len one f w out => do
@@ -147,14 +147,14 @@ def riMany : Nat → Bool → Nat → Int → List Nat → PM (Int × List Nat) 
   BP2.readintoLoop len false
 
 theorem riRaise_wrong : ¬ ReadintoLoopSpec riRaise := fun h =>
-  absurd (congrArg isErr (h.2 1 false 0 R0 (st 0 [] 0 [7] 0 []) (by decide) (by decide))) (by decide)
+  absurd (congrArg isErr (h.2 1 false 0 [255] R0 (st 0 [] 0 [7] 0 []) rfl (by decide) (by decide))) (by decide)
 theorem riBounded_wrong : ¬ ReadintoLoopSpec riBounded := fun h =>
-  absurd (congrArg isErr (h.1 3 false 0 2 [1, 2] R0 (st 0 [] 0 [7, 8] 0 []))) (by decide)
+  absurd (congrArg isErr (h.1 3 false 0 2 [1, 2, 255] R0 (st 0 [] 0 [7, 8] 0 []))) (by decide)
 theorem riPeek_wrong : ¬ ReadintoLoopSpec riPeek := fun h =>
-  absurd (congrArg (·.1.readPos) (h.2 1 false 0 R0 (st 0 [] 0 [7] 0 []) (by decide) (by decide)))
+  absurd (congrArg (·.1.readPos) (h.2 1 false 0 [255] R0 (st 0 [] 0 [7] 0 []) rfl (by decide) (by decide)))
     (by decide)
 theorem riMany_wrong : ¬ ReadintoLoopSpec riMany := fun h =>
-  absurd (congrArg okv (h.1 2 true 3 0 [] R0 (st 0 [9] 0 [7] 0 []))) (by decide)
+  absurd (congrArg okv (h.1 2 true 3 0 [255, 255] R0 (st 0 [9] 0 [7] 0 []))) (by decide)
 
 /-! ### `BufferedRandom.seek` -/
 

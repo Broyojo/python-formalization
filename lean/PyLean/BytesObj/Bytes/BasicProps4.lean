@@ -295,15 +295,15 @@ theorem bytesIterSpec_proven : BytesIterSpec := by
 
 /-- The cached hash, for any `Py_HashBuffer` that never returns the marker `-1` (its
 documented contract): `hash(b)` is the hash of the contents, whether or not the cache was
-filled, the second call hits the cache, a subclass copy keeps the cache, and a resize that
-changes the size invalidates it. -/
+filled, the second call hits the cache, a subclass copy keeps the cache, and a resize to
+another size that is not 0 invalidates it. -/
 def BytesHashCache : Prop :=
   ∀ (hb : Seq → Int) (o : BytesSt), (∀ s, hb s ≠ -1) → (o.shash = -1 ∨ o.shash = hb o.data) →
     (bytesHash hb o).1 = hb o.data ∧
     (bytesHash hb (bytesHash hb o).2).1 = hb o.data ∧
     (bytesHash hb o).2.data = o.data ∧
     (bytesHash hb (bytesSubtypeNew o)).1 = hb o.data ∧
-    ∀ (n : Nat) (o' : BytesSt), (n : Int) ≠ o.data.length → bytesResize o n = .ok o' →
+    ∀ (n : Nat) (o' : BytesSt), (n : Int) ≠ o.data.length → n ≠ 0 → bytesResize o n = .ok o' →
       o'.shash = -1
 
 theorem bytesHashCache_proven : BytesHashCache := by
@@ -321,12 +321,12 @@ theorem bytesHashCache_proven : BytesHashCache := by
   · rcases hc with h | h
     · simp [bytesHash, bytesSubtypeNew, h]
     · simp [bytesHash, bytesSubtypeNew, h, hne]
-  · intro n o' hn h
+  · intro n o' hn hz h
     unfold bytesResize at h
     simp only [bind, Except.bind] at h
     split at h
     · simp at h
-    · simp only [hn, if_false, pure, Except.pure, Except.ok.injEq] at h
+    · simp only [hn, show ¬ (n : Int) = 0 by omega, if_false, pure, Except.pure, Except.ok.injEq] at h
       subst h
       rfl
 

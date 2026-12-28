@@ -210,10 +210,12 @@ def bytesHash (hb : Seq → Int) (o : BytesSt) : Int × BytesSt :=
 /-- `_PyBytes_Resize` on an object, bytesobject.c:3417-3484: failures are
 `bytesResizeCheck`; the kept bytes are the first `newsize`, new ones are left for
 the caller (read as zero), and the cached hash is invalidated. `newsize = oldsize`
-returns early and keeps the hash. -/
-def bytesResize (o : BytesSt) (newsize : Int) : Py BytesSt := do
+returns early and keeps the hash. Size 0 gives the one shared empty object (`bytes_get_empty`, :3448-3452), whose
+own cached hash is `emptyHash`. -/
+def bytesResize (o : BytesSt) (newsize : Int) (emptyHash : Int := -1) : Py BytesSt := do
   bytesResizeCheck o.data.length newsize
   if newsize = o.data.length then return o
+  if newsize = 0 then return { data := [], shash := emptyHash }
   return { data := o.data.take newsize.toNat ++ List.replicate (newsize.toNat - o.data.length) 0 }
 
 /-- `bytes_alloc(type, nitems)`, bytesobject.c:3171-3180: `PyType_GenericAlloc` (zeroed memory,
@@ -230,8 +232,8 @@ def bytesSubtypeNew (tmp : BytesSt) : BytesSt :=
 
 /-- `_PyBytes_Resize(pv, newsize)`, bytesobject.c:3474-3484: `_PyBytes_ResizeKeepOnError`, and on
 failure `*pv = NULL` with the object released (:3478-3482). `(new *pv, exception)`. -/
-def pyBytesResize (o : BytesSt) (newsize : Int) : Option BytesSt × Option PyExc :=
-  match bytesResize o newsize with
+def pyBytesResize (o : BytesSt) (newsize : Int) (emptyHash : Int := -1) : Option BytesSt × Option PyExc :=
+  match bytesResize o newsize emptyHash with
   | .ok o' => (some o', none)
   | .error e => (none, some e)
 

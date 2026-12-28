@@ -73,7 +73,7 @@ def entries : List Entry := [
     notes := "The difftest calls the real functions through ctypes.pythonapi, including conversions in PyBytes_FromFormat." },
   { id := "bytesobj-bytes-hash-cache", pyFile := "Objects/bytesobject.c"
     pyFns := ["set_ob_shash", "bytes_hash", "bytes_subtype_new", "bytes_alloc", "_PyBytes_Resize"]
-    statement := "For any Py_HashBuffer that never returns -1: hash(b) is the hash of the contents whether or not the cache was filled, a second call hits the cache, a subclass copy keeps the cache, and a resize that changes the size invalidates it."
+    statement := "For any Py_HashBuffer that never returns -1: hash(b) is the hash of the contents whether or not the cache was filled, a second call hits the cache, a subclass copy keeps the cache, and a resize to another size, not 0, invalidates it (size 0 gives the shared empty object, with its own cache: bytesobj-bytes-resize-value)."
     source := "invariant of ob_shash, Include/cpython/bytesobject.h; bytesobject.c:3404-3414", status := .proven
     prop := ``BytesHashCache, thm := some ``bytesHashCache_proven
     notes := "Generic over the hash function: Py_HashBuffer lives in Python/pyhash.c and has a random seed." },
@@ -1147,19 +1147,19 @@ def entries : List Entry := [
     notes := "Excluded: arguments whose Python methods change the bytearray while the function runs. Compares results, not the order of requests, which the bytes-search entries state." },
   { id := "bytesobj-bytes-resize-value", pyFile := "Objects/bytesobject.c"
     pyFns := ["_PyBytes_Resize"]
-    statement := "_PyBytes_Resize(pv, n) for every object and every n: the same size leaves the object as it is, its cached hash too; a smaller one gives the first n bytes and a larger one all the bytes with the new places after them, without a cached hash, for every n below 2^47 - 33; a negative n gives NULL and the SystemError of a bad internal call, an n past PY_SSIZE_T_MAX - 33 NULL and OverflowError('byte string is too large'), and one from 2^47 - 33 NULL and MemoryError."
+    statement := "_PyBytes_Resize(pv, n) for every object and every n: the same size leaves the object as it is, its cached hash too; n = 0 gives the one shared empty bytes object with the hash that is cached in it; a smaller n > 0 gives the first n bytes and a larger one all the bytes with the new places after them, without a cached hash, for every n below 2^47 - 33; a negative n gives NULL and the SystemError of a bad internal call, an n past PY_SSIZE_T_MAX - 33 NULL and OverflowError('byte string is too large'), and one from 2^47 - 33 NULL and MemoryError."
     source := "Doc/c-api/bytes.rst _PyBytes_Resize; bytesobject.c:3417-3484", status := .proven
     prop := ``Mend.Resize, thm := some ``Mend.resize_proven
-    notes := "The new places are uninitialised in C and read as 0 here; the test does not compare them. Allocation fails from 2^47 on (the address space) and is assumed to work below it. That *pv is a bytes object is assumed. Wrong functions: zeroes_wrong, keepsLast_wrong, keepsHash_wrong, keepsOld_wrong." },
+    notes := "The new places are uninitialised in C and read as 0 here; the test does not compare them. Allocation fails from 2^47 on (the address space) and is assumed to work below it. That *pv is a bytes object is assumed. Wrong functions: zeroes_wrong, keepsLast_wrong, keepsHash_wrong, keepsOld_wrong, emptyFresh_wrong." },
   { id := "bytesobj-bytes-writer-allocated", pyFile := "Objects/bytesobject.c"
     pyFns := ["byteswriter_allocated", "_PyBytesWriter_ResizeToAllocated"]
-    statement := "byteswriter_allocated is 256 while the writer has no object and the size of its object (bytes or bytearray) once it has one; _PyBytesWriter_ResizeToAllocated sets the writer's size to that number and changes nothing else."
+    statement := "byteswriter_allocated is 256 while the writer has no object and the size of its object (bytes or bytearray) once it has one; _PyBytesWriter_ResizeToAllocated sets the writer's size to that number, returns the same number and changes nothing else."
     source := "bytesobject.c:3681-3692, :4092-4099", status := .proven
     prop := ``Mend.Allocated, thm := some ``Mend.allocated_proven
-    notes := "256 is sizeof(small_buffer) in a release build. Wrong functions: alloc512_wrong, allocStorage_wrong, toAllocIdle_wrong." },
+    notes := "256 is sizeof(small_buffer) in a release build. Wrong functions: alloc512_wrong, allocStorage_wrong, toAllocIdle_wrong, toAllocOld_wrong." },
   { id := "bytesobj-bytes-writer-steps", pyFile := "Objects/bytesobject.c"
     pyFns := ["_PyBytesWriter_ResizeAndUpdatePointer", "PyBytesWriter_GrowAndUpdatePointer", "PyBytesWriter_WriteBytes"]
-    statement := "For every writer: ResizeAndUpdatePointer succeeds exactly when PyBytesWriter_Resize does, and GrowAndUpdatePointer when PyBytesWriter_Grow does, with the same writer after it, the pointer at the same distance from the start of the data, and otherwise the same exception; WriteBytes takes the first size bytes, or those before the first NUL for a negative size, grows by their number and puts them after what was written, or has Grow's exception. Each does succeed, with the size asked for, whenever that size is from 0 to 2^46."
+    statement := "For every writer: ResizeAndUpdatePointer succeeds exactly when PyBytesWriter_Resize does, and GrowAndUpdatePointer when PyBytesWriter_Grow does, with the same writer after it, the pointer at the same distance from the start of the data, and otherwise the same exception; WriteBytes takes the first size bytes, or those before the first NUL for a negative size, grows by their number and puts them after what was written, or has Grow's exception. What a failed call leaves in the writer is not stated. Each does succeed, with the size asked for, whenever that size is from 0 to 2^46."
     source := "Doc/c-api/bytes.rst PyBytesWriter; bytesobject.c:3982-3990, :4027-4035, :4039-4060", status := .proven
     prop := ``Mend.WriterSteps, thm := some ``Mend.writerSteps_proven
     notes := "Allocation is assumed to work below 2^47. The pointer passed in points into the writer's data and the size does not exceed the bytes given, as the functions require. Wrong functions: resizeFails_wrong, growFails_wrong, writeFails_wrong, pointerLost_wrong, growSets_wrong, noStrlen_wrong." },
