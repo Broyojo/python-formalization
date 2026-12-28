@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.ValMod.UqProxy
 import PyLean.CoreLibs.ValMod.UqReq
+import PyLean.CoreLibs.ValMod.UqOpen3
 import PyLean.CoreLibs.ValMod.DiffIn
 
 /-! `valmod.*` cases of urllib.request, see difftest/corelibs_values_url.py -/
@@ -82,6 +83,55 @@ def uqRun3 (fn : String) (a : List V) : Option (Except V V) := match fn, a with
     let W := hashI m s x
     let r := getAuthorization W (fun k a => cnonce W k a ct r) ⟨dicI ch, optT u, p, me, se⟩ (n.toNat, optT l)
     some (.ok (whole (fun q => .tup [.int q.1, optO q.2.1, optO q.2.2]) ((r.1.1, r.1.2, match r.2 with | .ok t => t | _ => none), r.2.map fun _ => ())))
+  | _, _ => none
+
+/-! Openers, `do_request_`, `do_open`, proxies, redirections; `add_handler` is run for several handlers in turn -/
+
+def txtO (t : T → V) (x : T) : T := match t x with | .str s => s | _ => cs "not asked"
+def bodyI : V → Body
+  | .tup [.str t] => if t = cs "file" then .file else .other
+  | .tup [.str t, .int n] => if t = cs "str" then .str n.toNat else .buffer n.toNat
+  | _ => .none
+def placeKey : Place → T
+  | .openP p => cs "open " ++ p | .response p => cs "response " ++ p | .request p => cs "request " ++ p
+  | .error p (.inl n) => cs "error " ++ p ++ cs (" i" ++ toString n) | .error p (.inr k) => cs "error " ++ p ++ cs " s" ++ k
+def evO : Ev → V
+  | .connect h => .tup [.str (cs "connect"), .str h] | .debuglevel => .tup [.str (cs "debuglevel")]
+  | .tunnel h d => .tup [.str (cs "tunnel"), .str h, dicO d]
+  | .request m s h c => .tup [.str (cs "request"), .str m, .str s, dicO h, .bool c]
+  | .getresponse => .tup [.str (cs "getresponse")] | .close => .tup [.str (cs "close")] | .sockClose => .tup [.str (cs "sock.close")]
+def endO : End → V
+  | .response u => .tup [.str (cs "response"), .str u] | .urlError k => .tup [.str (cs "URLError"), .int k]
+  | .raises k => .tup [.str (cs "raises"), .int k] | .noHost => .tup [.str (cs "no host given")]
+
+def uqRun4 (fn : String) (a : List V) : Option (Except V V) := match fn, a with
+  | "build_opener", [.lst sub, .lst ds, .lst hs] =>
+    let sb (x y : Int) := sub.any fun v => match v with | .tup [.int a, .int b] => a == x && b == y | _ => false
+    let hs : List (Hn (Int × Int)) := hs.filterMap fun v => match v with | .tup [.bool t, .int c, .int i] => some ⟨t, (c, i)⟩ | _ => none
+    let ds := ds.filterMap fun v => match v with | .int n => some (n, (-1 : Int)) | _ => none
+    some (.ok (.lst ((buildOpener (fun x y => sb x.1 y.1) ds hs).map fun x => match x with
+      | .inl k => .tup [.int k.1, .int (-1)] | .inr h => .tup [.int h.cls.1, .int (if h.isType then -1 else h.cls.2)])))
+  | "OpenerDirector.add_handler", [.lst ints, .lst hs] =>
+    let int (t : T) : Option Int := match tabI ints t with | .int n => some n | _ => none
+    let r := hs.foldl (fun (st : Od (Int × Int) × List V) v => match v with
+      | .tup [.int i, .int ord, .lst ms] =>
+        let r := addHandler int (fun x y => x.2 < y.2) st.1 (i, ord) (ms.map textI)
+        (r.1, st.2 ++ [.bool r.2])
+      | _ => st) (⟨[], []⟩, [])
+    let ids (l : List (Int × Int)) : V := .lst (l.map fun h => .int h.1)
+    some (.ok (.tup [ids r.1.handlers, .lst (((r.1.filed.map fun p => (placeKey p.1, p.2)).mergeSort fun a b => decide (a.1 ≤ b.1)).map fun p => .tup [.str p.1, ids p.2]), .lst r.2]))
+  | "AbstractHTTPHandler._get_content_length", [b, .str m] => some (.ok (match contentLength upper (bodyI b) m with | some n => .int n | none => .none))
+  | "AbstractHTTPHandler.do_request_", [h, b, .str s, .str f, .str m, .str auth, .lst add, hd, un] =>
+    some ((doRequest capI upper (dicI add) (fun _ => auth) { rqI hd un with host := optT h, data := bodyI b, selector := s, fullUrl := f, method := m }).map rqO)
+  | "AbstractHTTPHandler.do_open", [.lst title, h, .str m, .str s, .str f, t, hd, un, q, g, .bool sock] =>
+    let N : Net := ⟨match q with | .tup [.bool o, .int k] => some (o, k.toNat) | _ => none, match g with | .int k => some k.toNat | _ => none, sock⟩
+    let r := doOpen (txtO (tabI title)) N { rqI hd un with host := optT h, method := m, selector := s, fullUrl := f, tunnelHost := optT t }
+    some (.ok (.tup [.lst (r.1.map evO), endO r.2]))
+  | "ProxyHandler.proxy_open", [.lst b, .lst unq, .bool by_, .tup [.str t, .str h, tu, .str s, .str f, .lst hd], .str p] =>
+    some ((proxyOpen capI (txtO (tabI unq)) utf8I (tableI b) (fun _ => by_) ⟨t, h, optT tu, s, f, dicI hd⟩ p).map fun r =>
+      .tup [.str r.1.type, .str r.1.host, optO r.1.tunnel, .str r.1.selector, .str r.1.full, dicO r.1.headers, .bool r.2])
+  | "HTTPRedirectHandler.redirect_request", [.int c, .str m, .lst h, .str u] =>
+    some (.ok (match redirect lower c m (dicI h) u with | some r => .tup [.str r.1, .str r.2.1, dicO r.2.2] | none => .str (cs "HTTPError")))
   | _, _ => none
 
 end PyLean.CoreLibs.ValMod.Uq

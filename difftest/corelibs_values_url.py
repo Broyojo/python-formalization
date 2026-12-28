@@ -1,14 +1,17 @@
 """Cases of urllib.request (proxies, authorities, passwords, handlers) for corelibs_values.py. Nothing asks a host: socket, the settings of macOS and the environment are replaced by the case."""
 
+import array
 import ast
 import base64
 import hashlib
+import io
 import os
 import socket
 import sys
 import time
 import types
 import urllib.error
+import urllib.parse
 import urllib.request as R
 from fnmatch import fnmatch
 
@@ -419,6 +422,231 @@ def auth_call(m, s, x, chal, user, pw, method, selector, count, last, ctime, ran
     return (h.nonce_count, h.last_nonce, t), e
 
 
+# Openers and requests
+
+class Late(R.HTTPHandler):
+    pass
+
+
+class Both(R.FTPHandler, R.DataHandler):
+    pass
+
+
+class Own(R.BaseHandler):
+    pass
+
+
+CLASSES = [R.ProxyHandler, R.UnknownHandler, R.HTTPHandler, R.HTTPDefaultErrorHandler, R.HTTPRedirectHandler, R.FTPHandler, R.FileHandler, R.HTTPErrorProcessor,
+           R.DataHandler, R.HTTPSHandler, Late, Both, Own, R.CacheFTPHandler, R.BaseHandler, R.AbstractHTTPHandler, R.HTTPCookieProcessor, object]
+SUB = [(i, j) for i, a in enumerate(CLASSES) for j, b in enumerate(CLASSES) if issubclass(a, b)]
+
+
+def build_gen(rng):
+    return [SUB, list(range(10)), [(rng.random() < .5, rng.randrange(len(CLASSES)), i) for i in range(rng.choice([0, 1, 1, 2, 3, 5]))]]
+
+
+def build_call(sub, defaults, hs):
+    class Opener:
+        def __init__(self):
+            self.got = []
+
+        def add_handler(self, h):
+            self.got.append(h)
+    args = [CLASSES[c] if t else CLASSES[c]() for t, c, _ in hs]
+    with patched(R, OpenerDirector=Opener):
+        got = R.build_opener(*args).got
+    return [(CLASSES.index(type(h)), next((i for i, a in enumerate(args) if a is h), -1)) for h in got]
+
+
+METHODS = ["http_open", "http_open", "https_open", "http_request", "http_response", "https_request", "http_error_404", "http_error_404", "http_error_302", "http_error_30x", "http_error_auth_x",
+           "http_error", "http_errors", "http_error_", "http_error_-1", "http_error_٤", "http_error_ 4", "ftp_error_1_0", "a_errors_7", "default_open", "unknown_open", "redirect_request", "do_open", "proxy_open", "do_request_", "do_request",
+           "x_openx", "x_y_open", "open", "x", "_open", "__open", "x_", "x_Open", "x__open", "é_open", "proxy_response"]
+BASE = set(dir(R.BaseHandler)) | {"__firstlineno__", "__static_attributes__"}
+
+
+def as_int(t):
+    try:
+        return int(t)
+    except ValueError:
+        return None
+
+
+def add_handler_gen(rng):
+    hs = [(i, rng.choice([100, 500, 500, 500, 501, 900]), sorted(BASE | set(rng.sample(METHODS, rng.choice([0, 1, 2, 3, 6]))))) for i in range(rng.choice([1, 2, 3, 5]))]
+    texts = {m[k:] for _, _, ms in hs for m in ms for k in range(len(m) + 1)}
+    return [[(t, as_int(t)) for t in sorted(texts) if as_int(t) is not None], hs]
+
+
+def add_handler_call(ints, hs):
+    o, r = R.OpenerDirector(), []
+    for i, order, ms in hs:
+        d = {m: lambda self: 1 / 0 for m in ms if m not in BASE}
+        h = type("H", (R.BaseHandler,), {**d, "handler_order": order})()
+        assert dir(h) == ms, set(dir(h)) ^ set(ms)
+        h.__dict__["#"] = i
+        o.add_handler(h)
+        r.append(getattr(h, "parent", None) is o)
+    def ids(l):
+        return [h.__dict__["#"] for h in l]
+    d = {f"{n} {p}": ids(l) for n, t in (("open", o.handle_open), ("response", o.process_response), ("request", o.process_request)) for p, l in t.items()}
+    d |= {f"error {p} {'i' if isinstance(k, int) else 's'}{k}": ids(l) for p, t in o.handle_error.items() for k, l in t.items()}
+    return ids(o.handlers), sorted(d.items()), r
+
+
+def data_gen(rng):
+    return rng.choice([None, None, ("file",), ("other",), ("str", rng.randrange(3)), ("buffer", rng.choice([0, 1, 7, 100])), ("buffer", 12)])
+
+
+def data_of(d):
+    if d is None:
+        return None
+    if d[0] == "file":
+        return io.BytesIO(b"abc")
+    if d[0] == "other":
+        return iter([b"a"])
+    if d[0] == "str":
+        return "é" * d[1]
+    return array.array("I", [1, 2, 3]) if d[1] == 12 else bytes(d[1])
+
+
+VERBS = ["GET", "POST", "PUT", "PATCH", "put", "HEAD", "DELETE", "Post", ""]
+HDRS = ["Content-type", "Content-length", "Transfer-encoding", "Host", "User-agent"]
+
+
+def do_request_gen(rng):
+    host = rng.choice([None, "", "h", "h", "h", "h:80"])
+    full = rng.choice(["http://h/", "http://g:8/x?y", "ftp://u@é/", "http://h", "http:///x"])
+    sel = full if rng.random() < .5 else rng.choice(["/", "/x", ""])
+    a = R._splithost(R._splittype(full)[1])[0]
+    add = [(rng.choice(["User-agent", "user-AGENT", "X", "host", "content-length", "é"]), rng.choice(["a", "b"])) for _ in range(rng.randrange(4))]
+    return [host, data_gen(rng), sel, full, rng.choice(VERBS), a, add, headers(rng, HDRS)[:rng.randrange(4)], headers(rng, HDRS)[:rng.randrange(4)]]
+
+
+def plain(h, u, host, method, sel, full, data=None):
+    r = request(h, u)
+    r.host, r.method, r.selector, r._full_url, r.fragment = host, method, sel, full, None
+    r._data = data
+    return r
+
+
+def do_request_call(host, data, sel, full, method, auth, add, h, u):
+    r = plain(h, u, host, method, sel, full, data_of(data))
+    m = R.AbstractHTTPHandler()
+    m.parent = types.SimpleNamespace(addheaders=add)
+    try:
+        assert m.do_request_(r) is r
+    except urllib.error.URLError as e:
+        raise type("URLError", (Exception,), {})(*e.args)
+    return list(r.headers.items()), list(r.unredirected_hdrs.items())
+
+
+NETH = ["Host", "Connection", "connection", "Proxy-authorization", "Proxy-Authorization", "X-a", "X-A", "Transfer-encoding", "a1b", "User-agent"]
+
+
+def do_open_gen(rng):
+    h, u = headers(rng, NETH), headers(rng, NETH)
+    q = (rng.random() < .5, rng.randrange(9)) if rng.random() < .25 else None
+    return [[(n, n.title()) for n in [*NETH, "Connection"]], rng.choice([None, "", *["h", "h:80"] * 4]), rng.choice(VERBS[:-1]), rng.choice(["/", "http://h/"]), "http://h/x",
+            rng.choice([None, None, "", "t", "t:443"]), h, u, q, rng.randrange(9) if rng.random() < .2 else None, rng.random() < .5]
+
+
+def do_open_call(title, host, method, sel, full, tunnel, h, u, q, g, sock):
+    log, data = [], object()
+    r = plain(h, u, host, method, sel, full, data)
+    r._tunnel_host = tunnel
+    errs = [ConnectionResetError, TimeoutError, OSError, socket.gaierror] if q and q[0] else [ValueError, KeyboardInterrupt, TypeError, RuntimeError]
+    response = types.SimpleNamespace(reason="why", msg="headers")
+
+    class Http:
+        def __init__(self, x, timeout, **k):
+            assert (timeout, k) == (5, {"context": 1})
+            log.append(("connect", x))
+            self.sock = types.SimpleNamespace(close=lambda: log.append(("sock.close",))) if sock else None
+            conns.append(self)
+
+        def set_debuglevel(self, n):
+            assert n == 3
+            log.append(("debuglevel",))
+
+        def set_tunnel(self, x, headers):
+            log.append(("tunnel", x, list(headers.items())))
+
+        def request(self, m, s, d, hs, *, encode_chunked):
+            assert d is data
+            log.append(("request", m, s, list(hs.items()), encode_chunked))
+            if q:
+                raise errs[q[1] % 4](q[1])
+
+        def getresponse(self):
+            log.append(("getresponse",))
+            if g is not None:
+                raise [OSError, ValueError, KeyboardInterrupt][g % 3](g)
+            return response
+
+        def close(self):
+            log.append(("close",))
+    conns = []
+    try:
+        x = R.AbstractHTTPHandler(3).do_open(Http, r, context=1)
+        assert x is response and x.msg == "why" and conns[0].sock is None
+        end = "response", x.url
+    except urllib.error.URLError as e:
+        end = ("no host given",) if e.reason == "no host given" else ("URLError", e.reason.args[0])
+    except BaseException as e:
+        if isinstance(e, AssertionError):
+            raise
+        end = "raises", e.args[0]
+    assert (r.headers, r.unredirected_hdrs) == (dict(h), dict(u))
+    return log, end
+
+
+def proxy_open_gen(rng):
+    t = proxy_gen(rng)[0] if rng.random() < .3 else rng.choice(["", "http://", "ftp://", "https://", "//"]) + rng.choice(["", "", "u:p@", "u%40:%C3%A9@", "u:@", ":p@", "u@"]) + rng.choice(["p", "p:80", "%70", "p%3A8"]) + rng.choice(["", "/"])
+    try:
+        _, u, p, h = R._parse_proxy(t)
+    except ValueError:
+        u = p = h = None
+    unq = [(x, urllib.parse.unquote(x)) for x in (u, p, h) if x is not None]
+    b = basic(*(urllib.parse.unquote(x) for x in (u, p))) if u and p else []
+    r = rng.choice(["http", "http", "https", "https", "ftp"]), rng.choice(["h", "h", "h:80", ""]), rng.choice([None, None, "", "t"]), rng.choice(["/", "http://h/"]), "http://h/", headers(rng, AUTH)
+    return [b, unq, rng.random() < .2, r, t]
+
+
+def proxy_open_call(b, unq, bypass, req, proxy):
+    t, host, tunnel, sel, full, h = req
+    r = plain(h, [], host, "GET", sel, full)
+    r.type, r._tunnel_host = t, tunnel
+    m = R.ProxyHandler({})
+    m.parent = Parent()
+
+    def pb(x):
+        assert x == host and x
+        return bypass
+    with patched(R, proxy_bypass=pb):
+        x = m.proxy_open(r, proxy, "any")
+    assert m.parent.calls == ([] if x is None else [((r,), {"timeout": 5})]) and x in (None, "opened") and not r.unredirected_hdrs
+    return r.type, r.host, r._tunnel_host, r.selector, r.full_url, list(r.headers.items()), x is not None
+
+
+def redirect_gen(rng):
+    names = ["Content-length", "Content-type", "CONTENT-TYPE", "Content-types", "X", "Authorization", "content-length"]
+    return [rng.choice([301, 302, 303, 307, 308, 300, 304, 306, 309, 200]), rng.choice(["GET", "HEAD", "POST", "PUT", "get", "DELETE", ""]), headers(rng, names),
+            rng.choice(["http://h/", "", " ", "http://h/a b", "a  b ", "é %20", "+ +"]) + rng.choice(["", "", " ", "?x y"])]
+
+
+def redirect_call(code, method, h, url):
+    r = plain(h, [("Host", "h")], "h", method, "/", "http://h/")
+    r.origin_req_host = "origin"
+    with patched(R, Request=lambda u, **k: (u, k)):
+        try:
+            u, k = R.HTTPRedirectHandler().redirect_request(r, None, code, "msg", "hdrs", url)
+        except urllib.error.HTTPError as e:
+            assert (e.url, e.code, e.msg, e.hdrs) == ("http://h/", code, "msg", "hdrs")
+            return "HTTPError"
+    assert (k.pop("origin_req_host"), k.pop("unverifiable")) == ("origin", True) and set(k) == {"method", "headers"}
+    return u, k["method"], list(k["headers"].items())
+
+
 FNS = {
     "proxy_bypass_environment": (lambda rng: [proxies(rng), host(rng), None if rng.random() < .3 else proxies(rng)],
                                  lambda env, h, p: with_env([(k + "_proxy", v) for k, v in env if k.islower() and v], R.proxy_bypass_environment, h, *([] if p is None else [dict(p)]))),
@@ -437,4 +665,12 @@ FNS = {
     "AbstractDigestAuthHandler.get_algorithm_impls": (impls_gen, impls_call),
     "AbstractDigestAuthHandler.get_cnonce": (cnonce_gen, cnonce_call),
     "AbstractDigestAuthHandler.get_authorization": (auth_gen, auth_call),
+    "build_opener": (build_gen, build_call),
+    "OpenerDirector.add_handler": (add_handler_gen, add_handler_call),
+    "AbstractHTTPHandler._get_content_length": (lambda rng: [data_gen(rng), rng.choice(VERBS)],
+                                                lambda d, m: R.AbstractHTTPHandler()._get_content_length(types.SimpleNamespace(data=data_of(d), get_method=lambda: m))),
+    "AbstractHTTPHandler.do_request_": (do_request_gen, do_request_call),
+    "AbstractHTTPHandler.do_open": (do_open_gen, do_open_call),
+    "ProxyHandler.proxy_open": (proxy_open_gen, proxy_open_call),
+    "HTTPRedirectHandler.redirect_request": (redirect_gen, redirect_call),
 }
