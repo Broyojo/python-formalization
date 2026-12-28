@@ -13,7 +13,7 @@ open PyLean.CoreLibs.Cli (raise cs)
 def parents : List (String × String) := [
   ("BaseException", ""), ("Exception", "BaseException"), ("KeyboardInterrupt", "BaseException"), ("GeneratorExit", "BaseException"), ("SystemExit", "BaseException"), ("OSError", "Exception"), ("LoadError", "OSError"), ("URLError", "OSError"),
   ("HTTPError", "URLError"), ("urllib.error.HTTPError", "OSError"), ("urllib.error.URLError", "OSError"), ("ContentTooShortError", "URLError"), ("TimeoutError", "OSError"), ("socket.timeout", "OSError"), ("socket.gaierror", "OSError"), ("LookupError", "Exception"), ("KeyError", "LookupError"), ("IndexError", "LookupError"), ("ValueError", "Exception"),
-  ("UnicodeError", "ValueError"), ("TypeError", "Exception"), ("AttributeError", "Exception"), ("AssertionError", "Exception"), ("ImportError", "Exception"), ("RuntimeError", "Exception"), ("NotImplementedError", "RuntimeError"),
+  ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError"), ("TypeError", "Exception"), ("AttributeError", "Exception"), ("AssertionError", "Exception"), ("ImportError", "Exception"), ("RuntimeError", "Exception"), ("NotImplementedError", "RuntimeError"),
   ("ArithmeticError", "Exception"), ("OverflowError", "ArithmeticError"), ("StopIteration", "Exception"), ("UnboundLocalError", "Exception")]
 def below : Nat → String → String → Bool
   | 0, _, _ => false

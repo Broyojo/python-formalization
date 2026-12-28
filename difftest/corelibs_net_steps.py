@@ -6,7 +6,7 @@ give or raise something that is chosen when the case is made. So the control flo
 * The name of a step is the source text with `_` for each operand: `_.find(_)`, `_ + _`, `domain_match(_, _)`, `STRICT_DATE_RE.search(_)`. A comparison of which only the truth is used gives a bool.
 * None, bools, ints, texts and tuples that the body writes are values; their truth is known. A name of the module is itself; one that the module sets again (`volatile`) is a step each time that it is read.
 * A method is looked up after the arguments are known. `'...' % (a, b)` and an f-string are one step with all their values. `a, b = v` asks for all items of `v`, whose number can be wrong. A function that the body makes is a value: its source text with what it takes from the body.
-* What `__exit__` of a `with` gives is taken to be false.
+* What `__exit__` of a `with` gives is taken to be false. A generator expression is run to its end before the call that takes it. A dict comprehension is a value: its pairs.
 """
 
 import ast
@@ -73,7 +73,7 @@ class Names:
     def free(self, f):
         """What an inner function takes from this one, in the order of the names"""
         own = {a.arg for a in ast.walk(f.args) if isinstance(a, ast.arg)} | {y.id for y in ast.walk(f) if isinstance(y, ast.Name) and isinstance(y.ctx, ast.Store)}
-        deft = [d.id for d in f.args.defaults if isinstance(d, ast.Name)]
+        deft = [d.id for d in f.args.defaults if isinstance(d, ast.Name)] if isinstance(f, ast.FunctionDef) else []
         r = []
         for y in ast.walk(f):
             if isinstance(y, ast.Name) and y.id in self.local and (y.id not in own or y.id in deft) and y.id not in r:
@@ -105,6 +105,22 @@ class Names:
 
     def is_text(self, n):
         return isinstance(n, ast.JoinedStr) or isinstance(n, ast.BinOp) and isinstance(n.op, ast.Mod) and isinstance(n.left, ast.Constant) and isinstance(n.left.value, str)
+
+
+def dict_name(n):
+    return "{" + ", ".join("_: _" if k else "**_" for k in n.keys) + "}", [y for x in zip(n.keys, n.values) for y in x if y]
+
+
+def list_name(n):
+    return ", ".join("*_" if isinstance(x, ast.Starred) else "_" for x in n.elts), [x.value if isinstance(x, ast.Starred) else x for x in n.elts]
+
+
+def asks(names, n):
+    """`isinstance(x, C)` and so on, of which only the truth is used: a class that the module names is part of the name of the step"""
+    p, k = names.path(n.func), n.args[0]
+    if any(isinstance(y, ast.Name) and y.id in names.local for x in n.args[1:] for y in ast.walk(x)):
+        return f"{p}(_, _)", n.args
+    return f"{p}({', '.join(['_'] + [ast.unparse(x) for x in n.args[1:]])})", [k]
 
 
 def cut(s, o="_"):
@@ -205,10 +221,16 @@ class Steps(ast.NodeTransformer):
         return self.step("[" + ", ".join("*_" if isinstance(x, ast.Starred) else "_" for x in n.elts) + "]", [x.value if isinstance(x, ast.Starred) else x for x in n.elts])
 
     def visit_Dict(self, n):
-        return self.step("{" + ", ".join("_: _" for _ in n.keys) + "}", [y for x in zip(n.keys, n.values) for y in x])
+        return self.step(*dict_name(n))
+
+    def visit_Tuple(self, n):
+        if any(isinstance(x, ast.Starred) for x in n.elts):
+            t, v = list_name(n)
+            return self.step(f"({t})", v)
+        return self.generic_visit(n)
 
     def visit_Lambda(self, n):
-        return call("_clo", const(ast.unparse(n)), *[ast.Name(x, ast.Load()) for x in self.n.free(n)])
+        return call("_clo", const(ast.unparse(n)), *map(self.visit, n.args.defaults), *[ast.Name(x, ast.Load()) for x in self.n.free(n)])
 
     def visit_FunctionDef(self, n):
         if n is not self.n.fn:
@@ -227,7 +249,8 @@ class Steps(ast.NodeTransformer):
         if p == "bool" and len(n.args) == 1:
             return ast.Call(n.func, [self.visit(n.args[0])], [])
         if p in ("isinstance", "issubclass", "callable") or p == "hasattr" and isinstance(n.args[1], ast.Constant):
-            return call("_t", const(f"{p}({', '.join(['_'] + [ast.unparse(x) for x in n.args[1:]])})"), self.visit(n.args[0]))
+            t, v = asks(self.n, n)
+            return call("_t", const(t), *map(self.visit, v))
         return self.step(*self.n.op_name(n))
 
     def visit_Yield(self, n):
@@ -295,10 +318,17 @@ class Steps(ast.NodeTransformer):
         g, = n.generators
         for x in g.ifs:
             self.asked(x)
-        if isinstance(g.target, ast.Name):
-            g.iter, g.ifs, n.elt = call("_it", self.visit(g.iter)), [self.visit(x) for x in g.ifs], self.visit(n.elt)
-            return call("_l", n)
-        raise NotImplementedError
+        g.iter = call("_it", self.visit(g.iter))
+        if isinstance(g.target, ast.Tuple):
+            g.iter = call("map", ast.Lambda(ast.arguments([], [ast.arg("v")], None, [], [], None, []), call("_unp", const(len(g.target.elts)), ast.Name("v", ast.Load()))), g.iter)
+        g.ifs, n.elt = [self.visit(x) for x in g.ifs], self.visit(n.elt)
+        return n
+
+    def visit_GeneratorExp(self, n):
+        return self.visit_ListComp(ast.ListComp(n.elt, n.generators))
+
+    def visit_DictComp(self, n):
+        return call("_dct", self.visit_ListComp(ast.ListComp(ast.Tuple([n.key, n.value], ast.Load()), n.generators)))
 
     def visit_With(self, n):
         i, = n.items
@@ -367,13 +397,14 @@ def put(f, v, o):
     L.step(f".{f}=", [o, v], val)
 
 
-HELP = dict(_s=step, _t=lambda n, *a: L.step(n, a, "b"), _g=Mod, _x=lambda c, *a: X[c](*a), _c=X.__getitem__, _it=items, _unp=unpack, _put=put, _seti=lambda v, n, *a: step(n, *a, v), _with=Q.With, _clo=T.Clo, _raising=raising, _from=Q.E.frm, _l=lambda x: x, bool=bool)
+HELP = dict(_s=step, _t=lambda n, *a: L.step(n, a, "b"), _g=Mod, _x=lambda c, *a: X[c](*a), _c=X.__getitem__, _it=items, _unp=unpack, _put=put, _seti=lambda v, n, *a: step(n, *a, v), _with=Q.With, _clo=T.Clo, _raising=raising, _from=Q.E.frm, _dct=lambda l: T.Clo("dict", *l), bool=bool)
 
 
 class Module:
     """The functions of a module, also those that a function makes, as `outer.inner`"""
 
-    def __init__(self, module, volatile=(), edit={}):
+    def __init__(self, module, volatile=(), edit={}, skip=()):
+        self.skip = skip
         self.module, self.volatile, self.trees, self.fns, self.main, self.lines = module, volatile, {}, {}, {}, {}
         self.src = open(module.__file__).read()
         self.collect(ast.parse(self.src).body)
@@ -387,6 +418,8 @@ class Module:
                 self.collect(x.orelse, prefix)
             elif isinstance(x, ast.FunctionDef):
                 name = prefix + x.name + ("=" if any(ast.unparse(d).endswith(".setter") for d in x.decorator_list) else "$" if any(ast.unparse(d).endswith(".deleter") for d in x.decorator_list) else "")
+                if name in self.trees or name in self.skip:  # of two functions in branches of an `if` the first counts
+                    continue
                 self.lines[name] = min([d.lineno for d in x.decorator_list] + [x.lineno]), x.end_lineno
                 self.add(name, ast.get_source_segment(self.src, x))
 

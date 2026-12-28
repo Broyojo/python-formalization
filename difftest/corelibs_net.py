@@ -15,10 +15,10 @@ from steplib import LEFT, S
 MORE = {"SystemExit": SystemExit, "GeneratorExit": GeneratorExit, "KeyError": KeyError, "AttributeError": AttributeError, "TypeError": TypeError, "urllib.error.HTTPError": urllib.error.HTTPError, "urllib.error.URLError": urllib.error.URLError}
 
 
-def module(module, volatile=(), **c):
+def module(module, volatile=(), skip=(), **c):
     """All functions of the file; an argument with a default is left out in two cases of five."""
     N.xclasses(module, *MORE.items())
-    m = N.Module(module, volatile)
+    m = N.Module(module, volatile, skip=skip)
     for k, f in m.fns.items():
         args = lambda f=f: [LEFT if i in f.left and S.rng.random() < .4 else N.val() for i in range(len(f.names))]
         m.case(k, args, weight=1 + len(m.trees[k]) // 800, **{"raises": ["OSError", "ValueError", "KeyboardInterrupt", "AttributeError", "KeyError", "TypeError"], **c.get(k, {})})
