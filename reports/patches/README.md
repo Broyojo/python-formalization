@@ -42,13 +42,14 @@ In this order:
 6. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
 7. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
 8. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
-9. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
-10. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-11. `email-param-backslash`: parameters after a value that ends in a backslash are lost
-12. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-13. `configparser-unnamed-defaults`: AttributeError in the constructor
-14. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-15. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-16. `argparse-version-deprecated`: small
+9. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
+10. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
+11. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+12. `email-param-backslash`: parameters after a value that ends in a backslash are lost
+13. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+14. `configparser-unnamed-defaults`: AttributeError in the constructor
+15. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+16. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+17. `argparse-version-deprecated`: small
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).

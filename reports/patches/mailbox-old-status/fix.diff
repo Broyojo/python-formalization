@@ -1,0 +1,71 @@
+diff --git a/Lib/mailbox.py b/Lib/mailbox.py
+index 5bb9843..b8cae1e 100644
+--- a/Lib/mailbox.py
++++ b/Lib/mailbox.py
+@@ -1678,6 +1678,9 @@ class MaildirMessage(Message):
+             message.set_subdir(self.get_subdir())
+             message.set_date(self.get_date())
+         elif isinstance(message, _mboxMMDFMessage):
++            # Old headers of the message do not describe its current state.
++            del message['status']
++            del message['x-status']
+             flags = set(self.get_flags())
+             if 'S' in flags:
+                 message.add_flag('R')
+@@ -1879,6 +1882,9 @@ class MHMessage(Message):
+             if 'replied' in sequences:
+                 message.add_flag('R')
+         elif isinstance(message, _mboxMMDFMessage):
++            # Old headers of the message do not describe its current state.
++            del message['status']
++            del message['x-status']
+             sequences = set(self.get_sequences())
+             if 'unseen' not in sequences:
+                 message.add_flag('RO')
+@@ -1973,6 +1979,9 @@ class BabylMessage(Message):
+             if 'deleted' in labels:
+                 message.add_flag('T')
+         elif isinstance(message, _mboxMMDFMessage):
++            # Old headers of the message do not describe its current state.
++            del message['status']
++            del message['x-status']
+             labels = set(self.get_labels())
+             if 'unseen' not in labels:
+                 message.add_flag('RO')
+diff --git a/Lib/test/test_mailbox.py b/Lib/test/test_mailbox.py
+index f1100f9..449d4f9 100644
+--- a/Lib/test/test_mailbox.py
++++ b/Lib/test/test_mailbox.py
+@@ -1981,6 +1981,24 @@ class TestMessageConversion(TestBase, unittest.TestCase):
+             self.assertEqual(mailbox.BabylMessage(msg_maildir).get_labels(),
+                              result)
+ 
++    def test_x_to_mboxmmdf_old_status(self):
++        # The flags come from the state of the message, not from
++        # "Status" and "X-Status" headers left in it.
++        text = 'Status: RO\nX-Status: DFA\n' + _sample_message
++        maildir = mailbox.MaildirMessage(text)
++        maildir.set_subdir('cur')
++        mh = mailbox.MHMessage(text)
++        mh.add_sequence('unseen')
++        babyl = mailbox.BabylMessage(text)
++        babyl.add_label('unseen')
++        for msg in maildir, mh, babyl:
++            for class_ in mailbox.mboxMessage, mailbox.MMDFMessage:
++                with self.subTest(from_=type(msg), to=class_):
++                    result = class_(msg)
++                    self.assertEqual(result.get_flags(), 'O')
++                    self.assertEqual(result.get_all('Status'), ['O'])
++                    self.assertEqual(msg['Status'], 'RO')
++
+     def test_mboxmmdf_to_maildir(self):
+         # Convert mboxMessage and MMDFMessage to MaildirMessage
+         for class_ in (mailbox.mboxMessage, mailbox.MMDFMessage):
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-02.gh-issue-XXXXXX.Mb4sTs.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-02.gh-issue-XXXXXX.Mb4sTs.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-02.gh-issue-XXXXXX.Mb4sTs.rst
+@@ -0,0 +1,3 @@
++Fix conversion of Maildir, MH and Babyl messages to :class:`mailbox.mboxMessage`
++and :class:`mailbox.MMDFMessage`: leftover ``Status`` and ``X-Status`` headers
++no longer add flags that the message does not have.
