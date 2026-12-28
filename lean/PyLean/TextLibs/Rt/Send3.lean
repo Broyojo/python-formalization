@@ -175,14 +175,14 @@ theorem httpReal_proven : HttpReal := by
     show (tryX _ _ s).2.heap j a = _
     unfold tryX; rw [a1]
     split
-    · rename_i x y z e1; cases h : (upto _ _ _).2 <;> rw [h] at e1 <;> simp at e1
+    · rename_i x y z e1; cases h : (callsOf _ _ _).2 <;> rw [h] at e1 <;> simp at e1
       obtain ⟨rfl, rfl⟩ := e1
       unfold on; split
       · rename_i q; split at q <;> simp at q; subst q; vrun [hb]; rw [noted_other _ _ _ _ c]; exact a3 j a c d
       · exact a3 j a c d
     · exact a3 j a c d
   rcases ht : w.form dict with e | t
-  · refine fin_ (ran_eq (m' := out w.bad conn.1 conn.2 (.name "connection") >>= fun _ => raise e) (ran_out hl fun _ => ⟨_, rfl, by simpa [upto] using noted_log hl _, fun _ _ _ _ => rfl⟩) ?_)
+  · refine fin_ (ran_eq (m' := out w.bad conn.1 conn.2 (.name "connection") >>= fun _ => raise e) (ran_out hl fun _ => ⟨_, rfl, by simpa [callsOf] using noted_log hl _, fun _ _ _ _ => rfl⟩) ?_)
     unfold Lh.httpSend; vrun [h1, h4, h2, cn]
     rcases w.bad conn.1 conn.2 with _ | e' <;> vrun [h2, Lh.mapRecord, h6, ht]
   · dsimp only

@@ -6,14 +6,23 @@ the same values. An exception is compared with its class and its arguments.
 Usage: python3 difftest/textlibs_values_x.py --cases 20000 --seed 1
 """
 
+import email.message
+import email.utils
+import http.client
 import io
+import logging
+import logging.handlers
 import optparse
 import os
 import pathlib
 import shutil
+import smtplib
+import socket
+import ssl
 import sys
 import tarfile
 import types
+import urllib.parse
 
 import common
 import textlibs_values_v as V
@@ -45,6 +54,16 @@ def enc(v, ids={}):
 
 
 V.enc = enc
+
+
+def outcome(go, ids={}, only_class=False, _old=V.outcome):
+    try:
+        return _old(go, ids, only_class)
+    except KeyboardInterrupt as e:
+        return ["raise", enc(e, ids)]
+
+
+V.outcome = outcome
 
 
 class patched:
@@ -218,7 +237,154 @@ def tarball(rng):
     return case([base, top, comp, dry, owner, group, root], go, [(7, "log", [])], [(7, "log", lambda: log)], x=[cwd, sup, there, uid, gid])
 
 
-GEN = {"titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball}
+# logging.handlers
+
+ERRORS = [OSError("e"), ValueError("v", 1), KeyboardInterrupt(), OSError(), FileNotFoundError("f")]
+UNI = "aZ<%\n\u00e9\u07ff\u0800\u20ac\uffff\U00010000\U0001f600\0"
+
+
+def failing(rng, names):
+    return [(n, rng.choice(ERRORS)) for n in names if rng.random() < 0.12]
+
+
+class Outside:
+    """Writes down the calls; one that is in the table raises."""
+
+    def __init__(self, bad):
+        self.bad, self.log = dict(bad), []
+
+    def call(self, name, *a, value=None):
+        self.log.append((name,) + a)
+        if name in self.bad:
+            raise self.bad[name]
+        return value
+
+
+def message(rng):
+    if rng.random() < 0.1:
+        return rng.choice(ERRORS)
+    return text(rng, 8, UNI + ("\ud800" if rng.random() < 0.1 else ""))
+
+
+def formats(t):
+    def f(record):
+        if isinstance(t, BaseException):
+            raise t
+        return t
+    return f
+
+
+class Thing(Name):
+    """A constant that has methods"""
+
+
+def syslog(rng):
+    H = logging.handlers.SysLogHandler
+    t, bad = message(rng), failing(rng, ["createSocket", "send", "sendto", "sendall", "close", "connect"])
+    out = Outside(bad)
+
+    class Sock(Name):
+        send = lambda self, m: out.call("send", self, m)
+        sendto = lambda self, m, a: out.call("sendto", self, m, a)
+        sendall = lambda self, m: out.call("sendall", self, m)
+        close = lambda self: out.call("close", self)
+    h = H.__new__(H)
+    kinds = {"socket.SOCK_DGRAM": socket.SOCK_DGRAM, "socket.SOCK_STREAM": socket.SOCK_STREAM}
+    kind, kind2 = rng.choice(list(kinds)), rng.choice(list(kinds))
+    h.ident, h.append_nul = rng.choice(["", "prog: ", None, "\u00e9"]), rng.choice([True, True, False, 1, 0, None])
+    h.facility, h.address = rng.choice([1, 0, 23, "user", "kern", "local7", "nope"]), ("host", rng.choice([514, 0]))
+    h.socket, h.unixsocket, h.socktype = rng.choice([None, Sock("s"), Sock("s")]), rng.random() < 0.4, kinds[kind]
+    made = (Sock("new"), rng.random() < 0.4, Name(kind2))
+    h.format, h.handleError = formats(t), lambda r: out.call("handleError", K(1))
+
+    def create():
+        out.call("createSocket")
+        h.socket, h.unixsocket, h.socktype = made[0], made[1], kinds[kind2]
+
+    def connect(a):
+        out.call("connect", a)
+        h.socket = Sock("again")
+    h.createSocket, h._connect_unixsocket = create, connect
+    r = types.SimpleNamespace(levelname=rng.choice(["INFO", "DEBUG", "WARNING", "ERROR", "CRITICAL", "Level 5", "", "info"]))
+    heap = [(7, "log", []), (0, "ident", h.ident), (0, "append_nul", h.append_nul), (0, "facility", h.facility), (0, "address", h.address), (0, "socket", h.socket), (0, "unixsocket", h.unixsocket), (0, "socktype", Name(kind)),
+            (1, "levelname", r.levelname), (0, "priority_map", H.priority_map), (0, "facility_names", H.facility_names), (0, "priority_names", H.priority_names)]
+    return case([K(0), K(1)], lambda: h.emit(r), heap, [(7, "log", lambda: out.log)], x=[t, made, Name("again"), bad])
+
+
+def smtp(rng):
+    H = logging.handlers.SMTPHandler
+    t, bad = message(rng), failing(rng, ["SMTP", "context", "ehlo", "starttls", "login", "send_message", "quit"])
+    out = Outside(bad)
+
+    class Mail:
+        def __init__(self):
+            self.headers = []
+
+        def __setitem__(self, k, v):
+            self.headers.append((k, v))
+
+        def set_content(self, c):
+            self.content = c
+
+    class Smtp:
+        def __init__(self, host, port, timeout):
+            out.call("SMTP", host, port, timeout)
+
+        ehlo = lambda self: out.call("ehlo")
+        starttls = lambda self, context: out.call("starttls", context)
+        login = lambda self, u, p: out.call("login", u, p)
+        send_message = lambda self, m: out.call("send_message", m.headers, m.content)
+        quit = lambda self: out.call("quit")
+    now = Name("now")
+    h = H.__new__(H)
+    h.mailhost, h.mailport, h.timeout = "mail", rng.choice([None, 0, 25, 587]), rng.choice([5, None])
+    h.fromaddr, h.toaddrs, h.subject = "me@x", [rng.choice(["a@x", "b@y", ""]) for _ in range(rng.randrange(4))], text(rng)
+    h.username, h.password = rng.choice([None, "", "u", "u"]), rng.choice(["p", ""])
+    h.secure = rng.choice([None, (), ("key",), ("key", "cert"), (None, "cert")])
+    h.format, h.handleError = formats(t), lambda r: out.call("handleError", K(1))
+
+    def go():
+        with patched((smtplib, "SMTP", Smtp), (email.message, "EmailMessage", Mail), (email.utils, "localtime", lambda: now), (ssl, "_create_stdlib_context", lambda certfile, keyfile: out.call("context", certfile, keyfile, value=Name("context")))):
+            return h.emit(None)
+    heap = [(7, "log", [])] + [(0, a, getattr(h, a)) for a in ("mailhost", "mailport", "timeout", "fromaddr", "toaddrs", "subject", "username", "password", "secure")]
+    return case([K(0), K(1)], go, heap, [(7, "log", lambda: out.log)], x=[t, now, bad])
+
+
+def http_(rng):
+    H = logging.handlers.HTTPHandler
+    bad = failing(rng, ["HTTPConnection", "HTTPSConnection", "putrequest", "putheader", "endheaders", "send", "getresponse"])
+    out = Outside(bad)
+    d = {rng.choice(["name", "msg", "a b", "\u00e9"]): rng.choice([1, None, "x y", "&=\u20ac", ""]) for _ in range(rng.randrange(4))}
+    form = rng.choice(ERRORS) if rng.random() < 0.1 else urllib.parse.urlencode(d)
+
+    class Connection:
+        def __init__(self, host, *, context=None):
+            out.call("HTTPConnection" if self.plain else "HTTPSConnection", *((host,) if self.plain else (host, context)))
+
+        putrequest = lambda self, m, u: out.call("putrequest", m, u)
+        putheader = lambda self, a, b: out.call("putheader", a, b)
+        endheaders = lambda self: out.call("endheaders")
+        send = lambda self, b: out.call("send", b)
+        getresponse = lambda self: out.call("getresponse")
+    h = H.__new__(H)
+    h.host, h.url = rng.choice(["h", "h:80", "[::1]:8", ""]), rng.choice(["/a", "/a?", "/?b=1", "", "/a?b?c", "/%3f"])
+    h.method, h.secure, h.context = rng.choice(["GET", "POST"]), rng.choice([True, False, None, 1]), rng.choice([None, Name("ctx")])
+    h.credentials = rng.choice([None, (), (text(rng, 6, UNI), text(rng, 6, UNI)), ("user", "pass"), ("u", ""), ("a:b", "c")])
+    h.handleError = lambda r: out.call("handleError", K(1))
+    r = types.SimpleNamespace(**{"__dict__": d}) if False else type("R", (), {})()
+    r.__dict__.update(d)
+
+    def go():
+        what = [(http.client, "HTTPConnection", type("C", (Connection,), {"plain": True})), (http.client, "HTTPSConnection", type("C", (Connection,), {"plain": False}))]
+        if isinstance(form, BaseException):
+            what.append((urllib.parse, "urlencode", lambda _: formats(form)(None)))
+        with patched(*what):
+            return h.emit(r)
+    heap = [(7, "log", []), (1, "__dict__", Name("d"))] + [(0, a, getattr(h, a)) for a in ("host", "url", "method", "secure", "context", "credentials")]
+    return case([K(0), K(1)], go, heap, [(7, "log", lambda: out.log)], x=[form, bad])
+
+
+GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball}
 ONLY = [a[7:] for a in sys.argv if a.startswith("--only=")]
 sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
 

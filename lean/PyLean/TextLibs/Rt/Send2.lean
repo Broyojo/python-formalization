@@ -12,8 +12,8 @@ open PyLean PyLean.TextLibs.Sh PyLean.TextLibs.Op
 open PyLean.CoreLibs.Cli (raise tryX cs bind_run pure_run raise_run)
 
 theorem ends_out {W : World St V} {bad : String → List V → Option V} (hb : ∀ x, bad "handleError" x = none) (hi : W.isExc = isExcV) (hc : ∀ k r, W.call "_.handleError(_)" [k, r] = out bad "handleError" [r] .none) {m : Mv Unit} {s s' : St} {k r : V} {l : List V} {x : List V × Option V}
-    (e : m s = (match x.2 with | none => .ok () | some e => .error e, s')) (hl : s'.heap 7 "log" = some (.lst (l ++ x.1))) : Ends x r l (tryX m (on W "Exception" fun _ => do_ W "_.handleError(_)" [k, r]) s) := by
-  unfold Ends tryX; rw [e]
+    (e : m s = (match x.2 with | none => .ok () | some e => .error e, s')) (hl : s'.heap 7 "log" = some (.lst (l ++ x.1))) : Ended x r l (tryX m (on W "Exception" fun _ => do_ W "_.handleError(_)" [k, r]) s) := by
+  unfold Ended tryX; rw [e]
   rcases x.2 with _ | e
   · exact ⟨rfl, hl⟩
   · dsimp only
@@ -72,24 +72,24 @@ def MailReal : Prop := MailLaw fun w => Lh.mailEmit (Wmail w)
 
 /-- The calls of a body and its exception, and that nothing but the log and the message changes -/
 def Ran (bad : String → List V → Option V) (last : Option V) (calls : List (String × List V)) (m : Mv Unit) (s : St) (l : List V) : Prop :=
-  ∃ s', m s = (match (upto bad last calls).2 with | none => .ok () | some e => .error e, s') ∧ s'.heap 7 "log" = some (.lst (l ++ (upto bad last calls).1)) ∧ ∀ j a, ¬(j = 7 ∧ a = "log") → j ≠ 8 → s'.heap j a = s.heap j a
+  ∃ s', m s = (match (callsOf bad last calls).2 with | none => .ok () | some e => .error e, s') ∧ s'.heap 7 "log" = some (.lst (l ++ (callsOf bad last calls).1)) ∧ ∀ j a, ¬(j = 7 ∧ a = "log") → j ≠ 8 → s'.heap j a = s.heap j a
 theorem noted_other (s : St) (x : V) (j : Nat) (a : String) (h : ¬(j = 7 ∧ a = "log")) : (noted s x).heap j a = s.heap j a := by unfold noted; split <;> simp [Heap.set, h]
-theorem upto_app (bad : String → List V → Option V) (last : Option V) : ∀ a b : List (String × List V), upto bad last (a ++ b) = match upto bad none a with | (x, none) => (x ++ (upto bad last b).1, (upto bad last b).2) | (x, some e) => (x, some e)
+theorem calls_app (bad : String → List V → Option V) (last : Option V) : ∀ a b : List (String × List V), callsOf bad last (a ++ b) = match callsOf bad none a with | (x, none) => (x ++ (callsOf bad last b).1, (callsOf bad last b).2) | (x, some e) => (x, some e)
   | [], b => rfl
   | (n, y) :: a, b => by
-    simp only [List.cons_append, upto]
+    simp only [List.cons_append, callsOf]
     cases bad n y with
     | some e => rfl
-    | none => dsimp only; rw [upto_app bad last a b]; rcases upto bad none a with ⟨x, _ | e⟩ <;> rfl
+    | none => dsimp only; rw [calls_app bad last a b]; rcases callsOf bad none a with ⟨x, _ | e⟩ <;> rfl
 /-- One call and then the rest -/
 theorem ran_out {bad last n a r c} {f : V → Mv Unit} {s : St} {l : List V} (hl : s.heap 7 "log" = some (.lst l)) (h : bad n a = none → Ran bad last c (f r) (noted s (.tup (.str (cs n) :: a))) (l ++ [.tup (.str (cs n) :: a)])) : Ran bad last ((n, a) :: c) (out bad n a r >>= f) s l := by
-  unfold Ran; rw [bind_run, out_run]; simp only [upto]
+  unfold Ran; rw [bind_run, out_run]; simp only [callsOf]
   rcases b : bad n a with _ | e
   · obtain ⟨s', h1, h2, h3⟩ := h b
     exact ⟨s', h1, by rw [h2]; simp, fun j a c d => by rw [h3 j a c d, noted_other s _ j a c]⟩
   · exact ⟨_, rfl, noted_log hl _, fun j a c _ => noted_other s _ j a c⟩
 theorem ran_eq {bad last c m m' s l} (h : Ran bad last c m' s l) (e : m s = m' s) : Ran bad last c m s l := by obtain ⟨s', h1, h2⟩ := h; exact ⟨s', by rw [e, h1], h2⟩
-theorem ran_done {bad s l} (hl : s.heap 7 "log" = some (.lst l)) : Ran bad none [] (pure ()) s l := ⟨s, rfl, by simpa [upto] using hl, fun _ _ _ _ => rfl⟩
+theorem ran_done {bad s l} (hl : s.heap 7 "log" = some (.lst l)) : Ran bad none [] (pure ()) s l := ⟨s, rfl, by simpa [callsOf] using hl, fun _ _ _ _ => rfl⟩
 /-- A step that only changes the message -/
 theorem ran_after {bad last c m s l} {H : Heap → Heap} (hs : ∀ h j a, j ≠ 8 → H h j a = h j a) (h : Ran bad last c m { s with heap := H s.heap } l) : Ran bad last c (afterH H m) s l := by
   obtain ⟨t, h1, h2, h3⟩ := h; exact ⟨t, h1, h2, fun j a x y => by rw [h3 j a x y]; exact hs _ j a y⟩
@@ -148,7 +148,7 @@ theorem mailReal_proven : MailReal := by
     · dsimp only
       refine ran_eq (m' := out w.bad "SMTP" [host, if truthV port = true then port else .int 25, timeout] (.name "smtp") >>= fun _ => afterH (fun h => h.set 8 "[]" (.lst [.tup [.str (cs "From"), sender], .tup [.str (cs "To"), .str ((cs ",").intercalate to)], .tup [.str (cs "Subject"), subject], .tup [.str (cs "Date"), w.time]])) (raise e)) ?_ ?_
       · refine ran_out hl fun _ => ⟨_, rfl, ?_, fun j a _ c => ?_⟩
-        · simp only [set_get]; rw [if_neg (by simp), noted_log hl]; simp [upto]
+        · simp only [set_get]; rw [if_neg (by simp), noted_log hl]; simp [callsOf]
         · simp only [set_get]; rw [if_neg (by simp [c])]
       · unfold Lh.mailSend join
         cases c : truthV port <;> vrun [h1, h2, h3, tp, c] <;> rcases w.bad "SMTP" _ with _ | e' <;> vrun [setV_run, h4, h5, h6, jn, ht, Lh.attrOf, set_set, List.nil_append, List.cons_append]
@@ -174,7 +174,7 @@ theorem mailReal_proven : MailReal := by
     show (tryX _ _ s).2.heap j a = _
     unfold tryX; rw [a1]
     split
-    · rename_i x y z e1; cases h : (upto _ _ _).2 <;> rw [h] at e1 <;> simp at e1
+    · rename_i x y z e1; cases h : (callsOf _ _ _).2 <;> rw [h] at e1 <;> simp at e1
       obtain ⟨rfl, rfl⟩ := e1
       unfold on; split
       · rename_i q; split at q <;> simp at q; subst q; vrun [hb]; rw [noted_other _ _ _ _ c]; exact a3 j a c d

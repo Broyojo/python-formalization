@@ -113,16 +113,16 @@ theorem noted_log {s : St} {l : List V} (h : s.heap 7 "log" = some (.lst l)) (x 
 def out (bad : String → List V → Option V) (n : String) (a : List V) (r : V) : Mv V := fun s => (match bad n a with | some e => .error e | none => .ok r, noted s (.tup (.str (cs n) :: a)))
 @[rrun] theorem out_run (bad : String → List V → Option V) (n : String) (a : List V) (r : V) (s : St) : out bad n a r s = match bad n a with | some e => (.error e, noted s (.tup (.str (cs n) :: a))) | none => (.ok r, noted s (.tup (.str (cs n) :: a))) := by unfold out; cases bad n a <;> rfl
 /-- These calls one after the other, until one raises; `last`: the exception that comes after them, if there is one. What was called, and the exception -/
-def upto (bad : String → List V → Option V) (last : Option V) : List (String × List V) → List V × Option V
+def callsOf (bad : String → List V → Option V) (last : Option V) : List (String × List V) → List V × Option V
   | [] => ([], last)
-  | (n, a) :: r => match bad n a with | some e => ([.tup (.str (cs n) :: a)], some e) | none => (.tup (.str (cs n) :: a) :: (upto bad last r).1, (upto bad last r).2)
+  | (n, a) :: r => match bad n a with | some e => ([.tup (.str (cs n) :: a)], some e) | none => (.tup (.str (cs n) :: a) :: (callsOf bad last r).1, (callsOf bad last r).2)
 /-- An `emit` made the calls `x.1` and then met the exception `x.2`, if there is one: an Exception is given to `handleError` with the record; another one goes on. -/
-def Ends (x : List V × Option V) (record : V) (l : List V) (r : Except V Unit × St) : Prop := match x.2 with
+def Ended (x : List V × Option V) (record : V) (l : List V) (r : Except V Unit × St) : Prop := match x.2 with
   | none => r.1 = .ok () ∧ r.2.heap 7 "log" = some (.lst (l ++ x.1))
   | some e => if isExcV "Exception" e = true then r.1 = .ok () ∧ r.2.heap 7 "log" = some (.lst (l ++ x.1 ++ [.tup [.str (cs "handleError"), record]])) else r.1 = .error e ∧ r.2.heap 7 "log" = some (.lst (l ++ x.1))
 /-- An `emit` made these calls: an exception ends them, and an Exception is given to `handleError` with the record; another one goes on. -/
 def Emits (bad : String → List V → Option V) (last : Option V) (calls : List (String × List V)) (record : V) (l : List V) (r : Except V Unit × St) : Prop :=
-  Ends (upto bad last calls) record l r
+  Ended (callsOf bad last calls) record l r
 
 /-! ### `SysLogHandler.emit` -/
 
@@ -165,10 +165,10 @@ def sending (w : SysW) (address : V) (bytes : List Nat) (sock unix : V) (type : 
     | some e => if isExcV "OSError" e = true then [("close", [sock]), ("connect", [address]), ("send", [w.again, .byt bytes])] else []
     | none => [])
   else if type = "socket.SOCK_DGRAM" then [("sendto", [sock, .byt bytes, address])] else [("sendall", [sock, .byt bytes])]
-/-- `upto`, but an OSError of the first `send` does not end the calls. -/
+/-- `callsOf`, but an OSError of the first `send` does not end the calls. -/
 def tried (w : SysW) (l : List (String × List V)) : List V × Option V := match l with
-  | ("send", a) :: x :: r => (.tup (.str (cs "send") :: a) :: (upto w.bad none (x :: r)).1, (upto w.bad none (x :: r)).2)
-  | l => upto w.bad none l
+  | ("send", a) :: x :: r => (.tup (.str (cs "send") :: a) :: (callsOf w.bad none (x :: r)).1, (callsOf w.bad none (x :: r)).2)
+  | l => callsOf w.bad none l
 /-- `emit(record)`: with a true socket, or after `createSocket()`, the bytes `<p>message` are sent, where `p` is 8 * facility + priority in decimal digits, and the message is the text that `format` gives, with a true `ident` before it and, for a true `append_nul`, one NUL behind it, in UTF-8. The priority is that of the name that `priority_map` has for the level, else that of `warning`. An error of `format`, or a surrogate in the message, comes before anything is sent. Each Exception goes to `handleError` with the record, which is the last thing done; another exception goes on. -/
 def SysLaw (f : SysW → V × V → Mv Unit) : Prop := ∀ (w : SysW) (s : St) (k r : Nat) (ident : Option T) (nul fac address sock unix : V) (type : String) (level : T) (map : List (T × T)) (tf tp : List (T × Int)) (F P : Nat) (l : List V),
   let get := s.heap k
@@ -183,7 +183,7 @@ def SysLaw (f : SysW → V × V → Mv Unit) : Prop := ∀ (w : SysW) (s : St) (
   ∀ t, w.text = .ok t → (∀ c ∈ whole t, c < 1114112 ∧ ¬(55296 ≤ c ∧ c ≤ 57343)) → ∃ b, Is8 (whole t) b ∧
     let bytes := cs "<" ++ dec (8 * F + P) ++ cs ">" ++ b
     let send (sock unix : V) (type : String) := tried w (sending w address bytes sock unix type)
-    Ends (if truthV sock = true then send sock unix type else match w.bad "createSocket" [] with
+    Ended (if truthV sock = true then send sock unix type else match w.bad "createSocket" [] with
       | some e => ([.tup [.str (cs "createSocket")]], some e)
       | none => let x := send w.made.1 w.made.2.1 w.made.2.2; (.tup [.str (cs "createSocket")] :: x.1, x.2)) (.obj r) l done
 def SysReal : Prop := SysLaw fun w => Lh.sysEmit (Wsys w)
@@ -221,8 +221,8 @@ theorem dec_low (n : Nat) : ∀ c ∈ dec n, c < 128 := by
   simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at this
   exact Nat.lt_of_le_of_lt (UInt32.le_iff_toNat_le.1 this.2) (by decide)
 theorem ends_run {w : SysW} (hb : ∀ x, w.bad "handleError" x = none) {m : Mv Unit} {s s' : St} {k r : Nat} {l : List V} {x : List V × Option V} (e : m s = (match x.2 with | none => .ok () | some e => .error e, s')) (hl : s'.heap 7 "log" = some (.lst (l ++ x.1))) :
-    Ends x (.obj r) l (tryX m (on (Wsys w) "Exception" fun _ => do_ (Wsys w) "_.handleError(_)" [.obj k, .obj r]) s) := by
-  unfold Ends tryX; rw [e]
+    Ended x (.obj r) l (tryX m (on (Wsys w) "Exception" fun _ => do_ (Wsys w) "_.handleError(_)" [.obj k, .obj r]) s) := by
+  unfold Ended tryX; rw [e]
   rcases x.2 with _ | e
   · exact ⟨rfl, hl⟩
   · dsimp only
@@ -252,34 +252,34 @@ theorem send_run (w : SysW) (s : St) (k : Nat) (address sock unix : V) (type : S
     simp only [if_true]
     rcases b : w.bad "send" [sock, .byt bytes] with _ | e
     · refine ⟨noted s (.tup [.str (cs "send"), sock, .byt bytes]), ?_, ?_⟩
-      · unfold tryX; vrun [h3, tu, ht, h2, b]; simp [tried, upto, b]
-      · rw [noted_log hl]; simp [tried, upto, b]
+      · unfold tryX; vrun [h3, tu, ht, h2, b]; simp [tried, callsOf, b]
+      · rw [noted_log hl]; simp [tried, callsOf, b]
     · by_cases c : isExcV "OSError" e = true
       · have l1 := noted_log (noted_log hl (.tup [.str (cs "send"), sock, .byt bytes])) (.tup [.str (cs "close"), sock])
         rcases b1 : w.bad "close" [sock] with _ | e1
         · rcases b2 : w.bad "connect" [address] with _ | e2
           · refine ⟨_, by
               unfold tryX on; vrun [h3, tu, ht, h2, b, c, b1, h1, b2]
-              rcases b3 : w.bad "send" [w.again, .byt bytes] with _ | e3 <;> simp only [tried, upto, c, b1, b2, b3, if_true] <;> rfl, ?_⟩
+              rcases b3 : w.bad "send" [w.again, .byt bytes] with _ | e3 <;> simp only [tried, callsOf, c, b1, b2, b3, if_true] <;> rfl, ?_⟩
             rw [noted_log (l := l ++ [.tup [.str (cs "send"), sock, .byt bytes], .tup [.str (cs "close"), sock], .tup [.str (cs "connect"), address]]) (by
               simp only [set_get]; rw [if_neg (by simp), noted_log l1]; simp)]
-            rcases b3 : w.bad "send" [w.again, .byt bytes] with _ | e3 <;> simp [tried, upto, c, b1, b2, b3]
-          · refine ⟨_, by unfold tryX on; vrun [h3, tu, ht, h2, b, c, b1, h1, b2]; simp only [tried, upto, c, b1, b2, if_true]; rfl, ?_⟩
-            rw [noted_log l1]; simp [tried, upto, c, b1, b2]
-        · refine ⟨_, by unfold tryX on; vrun [h3, tu, ht, h2, b, c, b1]; simp only [tried, upto, c, b1, if_true]; rfl, ?_⟩
-          rw [l1]; simp [tried, upto, c, b1]
+            rcases b3 : w.bad "send" [w.again, .byt bytes] with _ | e3 <;> simp [tried, callsOf, c, b1, b2, b3]
+          · refine ⟨_, by unfold tryX on; vrun [h3, tu, ht, h2, b, c, b1, h1, b2]; simp only [tried, callsOf, c, b1, b2, if_true]; rfl, ?_⟩
+            rw [noted_log l1]; simp [tried, callsOf, c, b1, b2]
+        · refine ⟨_, by unfold tryX on; vrun [h3, tu, ht, h2, b, c, b1]; simp only [tried, callsOf, c, b1, if_true]; rfl, ?_⟩
+          rw [l1]; simp [tried, callsOf, c, b1]
       · refine ⟨noted s (.tup [.str (cs "send"), sock, .byt bytes]), ?_, ?_⟩
-        · unfold tryX on; vrun [h3, tu, ht, h2, b, c]; simp [tried, upto, b, c]
-        · rw [noted_log hl]; simp [tried, upto, b, c]
+        · unfold tryX on; vrun [h3, tu, ht, h2, b, c]; simp [tried, callsOf, b, c]
+        · rw [noted_log hl]; simp [tried, callsOf, b, c]
   | false =>
     simp only [Bool.false_eq_true, if_false]
     by_cases q : type = "socket.SOCK_DGRAM"
     · subst q
       rcases b : w.bad "sendto" [sock, .byt bytes, address] with _ | e <;>
-      exact ⟨noted s (.tup [.str (cs "sendto"), sock, .byt bytes, address]), by vrun [h3, tu, ht, h4, beq_self_eq_true, h2, h1, b]; simp [tried, upto, b], by rw [noted_log hl]; simp [tried, upto, b]⟩
+      exact ⟨noted s (.tup [.str (cs "sendto"), sock, .byt bytes, address]), by vrun [h3, tu, ht, h4, beq_self_eq_true, h2, h1, b]; simp [tried, callsOf, b], by rw [noted_log hl]; simp [tried, callsOf, b]⟩
     · have q' : (type == "socket.SOCK_DGRAM") = false := by simpa using q
       rcases b : w.bad "sendall" [sock, .byt bytes] with _ | e <;>
-      exact ⟨noted s (.tup [.str (cs "sendall"), sock, .byt bytes]), by vrun [h3, tu, ht, h4, q', h2, h1, b]; simp [tried, upto, b, q], by rw [noted_log hl]; simp [tried, upto, b, q]⟩
+      exact ⟨noted s (.tup [.str (cs "sendall"), sock, .byt bytes]), by vrun [h3, tu, ht, h4, q', h2, h1, b]; simp [tried, callsOf, b, q], by rw [noted_log hl]; simp [tried, callsOf, b, q]⟩
 local macro "done_" : tactic => `(tactic| (simp only [if_true, if_false, Bool.false_eq_true, Option.getD_some, Option.getD_none, List.nil_append, List.append_nil, List.append_assoc]; generalize enc8 _ = q; cases q <;> vrun [List.append_assoc]))
 theorem sysReal_proven : SysReal := by
   intro w s k r ident nul fac address sock unix type level map tf tp F P l
@@ -322,7 +322,7 @@ theorem sysReal_proven : SysReal := by
     unfold Lh.sysBytes; vrun [he]
   · have hn := (enc8_none _).2 hc
     have := ends_run (k := k) (r := r) hb (x := ([], some (.exc "UnicodeEncodeError" []))) (s' := s) (m := do Lh.sysSend (Wsys w) (.obj k) (← Lh.sysBytes (Wsys w) (.obj k) (.obj r))) (by rw [bind_run, by_ t ht, hn]) (l := l) (by simpa using hl)
-    unfold Ends at this; dsimp only at this; rw [if_pos (by decide)] at this; simp only [List.append_nil] at this; exact this
+    unfold Ended at this; dsimp only at this; rw [if_pos (by decide)] at this; simp only [List.append_nil] at this; exact this
   · rcases hn : enc8 (ident.getD [] ++ t ++ if truthV nul = true then [0] else []) with _ | b
     · obtain ⟨c, m, q⟩ := (enc8_none _).1 hn; exact absurd q (hc c m).2
     refine ⟨b, enc8_is _ _ (fun c m => (hc c m).1) hn, ?_⟩
