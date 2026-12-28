@@ -15,7 +15,7 @@ Lib/email/utils.py	287	312	make_msgid	make_msgid(idstring=None, domain=None)	mod
 Lib/email/utils.py	315	326	parsedate_to_datetime	parsedate_to_datetime(data)	todo		withdrawn: only opaque steps (tuple cut and timezone built); the result for actual arguments is not stated; entries were emailutils-todatetime-any
 Lib/email/utils.py	329	356	parseaddr	parseaddr(addr, *, strict=True)	modelled	emailutils-parseaddr-any,emailutils-pair-law	
 Lib/email/utils.py	360	367	unquote	unquote(str)	modelled	emailutils-unquote-any,emailutils-unquote-law	
-Lib/email/utils.py	372	377	decode_rfc2231	decode_rfc2231(s)	todo		withdrawn: only opaque steps (one opaque split, count test); the result for actual arguments is not stated; entries were emailutils-rfc2231-any
+Lib/email/utils.py	372	377	decode_rfc2231	decode_rfc2231(s)	todo		awaiting re-review: emailutils-rfc2231-any,rt-email-decode-rfc2231
 Lib/email/utils.py	380	392	encode_rfc2231	encode_rfc2231(s, charset=None, language=None)	modelled	emailutils-rfc2231-any	
 Lib/email/utils.py	398	450	decode_params	decode_params(params)	todo		withdrawn: only opaque steps (continuations grouped by regex, sorted, joined and unquoted: nothing on actual values); the result for actual arguments is not stated; entries were emailutils-params-any
 Lib/email/utils.py	452	473	collapse_rfc2231_value	collapse_rfc2231_value(value, errors='replace', fallback_charset='us-ascii')	todo		withdrawn: only opaque steps (exact cases; the decode is opaque); the result for actual arguments is not stated; entries were emailutils-rfc2231-any

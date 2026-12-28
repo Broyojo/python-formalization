@@ -8,6 +8,8 @@ import PyLean.TextLibs.Rt.LogRecWrong
 import PyLean.TextLibs.Rt.QnameWrong
 import PyLean.TextLibs.Rt.FlushWrong
 import PyLean.TextLibs.Rt.FormattersWrong
+import PyLean.TextLibs.Rt.MailWrong
+import PyLean.TextLibs.Rt.MailTimeWrong
 
 /-! `rtx.*` difftest cases, see difftest/textlibs_values_x.py: as `rtv.*` in DiffV.lean, for the later bodies -/
 
@@ -16,6 +18,18 @@ namespace PyLean.TextLibs.Rt
 
 open Lean PyLean PyLean.Diff
 
+/-- A value of the world of the email modules, and back -/
+partial def ofMail : JsonMod.Any.V → V
+  | .none => .none | .bool b => .bool b | .int i => .int i | .str t => .str t | .bytes t => .byt t
+  | .tup t => .tup (t.items.map ofMail) | .list t => .lst (t.items.map ofMail) | _ => .exc "unmodelled" []
+partial def toMail : V → JsonMod.Any.V
+  | .none => .none | .bool b => .bool b | .int i => .int i | .str t => .str t | .byt t => .bytes t
+  | .tup l => .tup (.chain (l.map toMail)) | .lst l => .list (.chain (l.map toMail)) | _ => .glob "unmodelled"
+def runMail (m : JsonMod.DecObj.JM JsonMod.Any.St JsonMod.Any.V JsonMod.Any.V) (its : List (List JsonMod.Any.V)) (f : V → List V → V) : Mv V := fun s =>
+  match m { tape := [], its } with
+  | (.ok v, s') => (.ok (f (ofMail v) ((s'.its.getD 0 []).map ofMail)), s)
+  | (.error (.py e), _) => (.error (.exc e.className [.str (CoreLibs.Cli.cs e.message)]), s)
+  | (.error _, _) => (.error (.exc "unmodelled" []), s)
 /-- `x` as a table from texts to values -/
 def tableOf (x : List V) (t : Sh.T) : Option V := x.findSome? fun | .tup [.str a, v] => if a = t then some v else none | _ => none
 def homeOf (x : List V) (u : Sh.T) : Option Sh.T := match tableOf x u with | some (.str h) => some h | _ => none
@@ -75,6 +89,13 @@ def bodiesX (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
       some (do
         let r ← Lf.createFormatters (Wcp w) 99 (.name "cp")
         match r with | .obj k => attrV "[]" (.obj k) | v => pure v)
+    | _ => none
+  | "rtx.decode2231", [t] => some (runMail (Em.dec2231P Mail.mW (toMail t)) [] fun v _ => v)
+  | "rtx.maxappend", [.lst l, p, m, e] => some (runMail (Em.maxAppendP Mail.mW (.it 0, toMail p, toMail m, toMail e)) [l.map toMail] fun v l => .tup [v, .lst l])
+  | "rtx.mktimetz", [.tup l] => match x with
+    | [r] =>
+      let mk (a : List JsonMod.Any.V) : Except PyExc Int := if a = (l.take 8).map toMail ++ [.int (-1)] then (match r with | .int n => .ok n | _ => .error (.overflowError "mktime argument out of range")) else .error (.valueError "other tuple")
+      some (runMail (Em.mktimeTzP (Mail.dW mk) (toMail (.tup l))) [] fun v _ => v)
     | _ => none
   | _, _ => none
 def runX := runWith bodiesX

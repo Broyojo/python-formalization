@@ -3,6 +3,8 @@ import PyLean.TextLibs.Rt.ConfigWrong
 import PyLean.TextLibs.Rt.FlushWrong
 import PyLean.TextLibs.Rt.FormattersWrong
 import PyLean.TextLibs.Rt.LogRecWrong
+import PyLean.TextLibs.Rt.MailTimeWrong
+import PyLean.TextLibs.Rt.MailWrong
 import PyLean.TextLibs.Rt.Opt2Wrong
 import PyLean.TextLibs.Rt.Path3Wrong
 import PyLean.TextLibs.Rt.QnameWrong
@@ -128,5 +130,20 @@ def rtEntries2 : List Entry := [
     statement := "_create_formatters(cp): the option keys of the section formatters has names with commas between them, whose white space at the ends does not count. The result is a new dict that has for each of the names, and for nothing else, the formatter that is made from the section formatter_<name>: the class of the option class, or logging.Formatter without one or for an empty one, called with the options format and datefmt, None without them, and style, '%' without it, and with defaults=, the evaluated option defaults, if it is there. For empty keys the dict is empty. Without the section formatters, or the option keys, or the section of a name it is a KeyError with that name. If a formatter cannot be made, the exception of the first such name in the list is raised. Nothing that was there changes."
     source := "Lib/logging/config.py:112-138", status := .proven
     prop := ``Rt.FormattersReal, thm := some ``Rt.formattersReal_proven
-    notes := "The configuration is any set of sections and any function from section and option to a text, so with DEFAULT and interpolation left to the parser. What a text evaluates to, which object a dotted name is, and what a class gives or raises are parameters, functions of their arguments: the calls are not written down. str.strip is the project's model with the white space of Unicode. The order of the dict is not said. Wrong functions that give another result, each refuted on actual values: cp_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." }]
+    notes := "The configuration is any set of sections and any function from section and option to a text, so with DEFAULT and interpolation left to the parser. What a text evaluates to, which object a dotted name is, and what a class gives or raises are parameters, functions of their arguments: the calls are not written down. str.strip is the project's model with the white space of Unicode. The order of the dict is not said. Wrong functions that give another result, each refuted on actual values: cp_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." },
+  { id := "rt-email-decode-rfc2231", pyFile := "Lib/email/utils.py", pyFns := ["decode_rfc2231"]
+    statement := "decode_rfc2231(t) for every str t: with fewer than two apostrophes it is the tuple (None, None, t). Else it is a list, not a tuple, of three texts: that before the first apostrophe, that between the first and the second, and all the rest, in which further apostrophes stay. Nothing is unquoted or decoded, and empty parts stay empty texts."
+    source := "Lib/email/utils.py:372-377", status := .proven
+    prop := ``Rt.Mail.Decode2231Real, thm := some ``Rt.Mail.decode2231Real_proven
+    notes := "The argument is a str. str.split with a character and a number is that of Em/Str.lean, proven here to cut at the first two. The parts are fixed by the statement: no apostrophe in the first two (parts_only). Wrong functions that give another result, each refuted on actual values: Mail.decode_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." },
+  { id := "rt-email-max-append", pyFile := "Lib/email/quoprimime.py", pyFns := ["_max_append"]
+    statement := "_max_append(L, s, maxlen, extra) gives None and changes only L. If L has a last line and this line and s have together at most maxlen characters, the last line gets extra and s at its end; the characters of extra are not counted, so the line can be longer than maxlen. Else L gets a new last line, s without the white space at its beginning, which can be empty. An int below 0x110000 for s stands for its character."
+    source := "Lib/email/quoprimime.py:107-115", status := .proven
+    prop := ``Rt.Mail.MaxAppendReal, thm := some ``Rt.Mail.maxAppendReal_proven
+    notes := "L is a list of str, maxlen any int, extra a str; the default '' of extra is an argument here. White space is that of Unicode (str.isspace). The new list is fixed by the relation Appended (lines_only). Wrong functions that give another result, each refuted on actual values: Mail.max_wrong (5). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." },
+  { id := "rt-email-mktime-tz", pyFile := "Lib/email/_parseaddr.py", pyFns := ["mktime_tz"]
+    statement := "mktime_tz(data) for a tuple of ten: with an offset z it is the number t for which t + z seconds after the start of 1970 is the date and time of the first six; the days are counted by whole years and months with the leap years of the Gregorian calendar. Weekday, day of the year and the flag do not count. For the offset None it is what time.mktime gives, value or exception, for the first eight and -1 as the flag. Nothing changes."
+    source := "Lib/email/_parseaddr.py:192-202", status := .proven
+    prop := ``Rt.Mail.MktimeTzReal, thm := some ``Rt.Mail.mktimeTzReal_proven
+    notes := "The year is from 1 to 9999 and the month from 1 to 12 (outside it is a ValueError of datetime.date); day, hour, minute, second and offset are any ints, and count on, so 24:00 is 0:00 of the next day. calendar.timegm is the project's model of its body; time.mktime, which depends on the zone of the machine, is a parameter. Wrong functions that give another result, each refuted on actual values: Mail.mk_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." }]
 end PyLean.TextLibs

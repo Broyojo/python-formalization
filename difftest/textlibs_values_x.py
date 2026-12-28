@@ -733,7 +733,47 @@ def formatters(rng):
     return case([], go, [], [], x=[[(n, [(k, v) for k, v in o.items()]) for n, o in sect.items()], [(k, v) for k, v in evs.items()], [(k, v) for k, v in res.items()]])
 
 
-GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname, "flush": flush, "formatters": formatters}
+def decode2231(rng):
+    from email.utils import decode_rfc2231
+    t = rng.choice([text(rng, 9, "'''ab%\n\u00e9"), "us-ascii'en'it%27s", "''", "'", "", "a'b", "a''b", "'" * 3, "x'y'z'w'"])
+    return case([t], lambda: decode_rfc2231(t))
+
+
+def maxappend(rng):
+    from email.quoprimime import _max_append
+    lines = [text(rng, 6, "ab \t") for _ in range(rng.randrange(4))]
+    s = rng.choice([text(rng, 7, " \t\n\x1c\u00a0\u2003ab"), rng.choice([32, 97, 10, 0, 0x10FFFF, 0xD800, 0xA0])])
+    n = len(s) if isinstance(s, str) else 1
+    most = rng.choice([rng.randrange(-1, 14), (len(lines[-1]) if lines else 0) + n + rng.randrange(-1, 2)])
+    extra = rng.choice(["", "", "\r\n", "--", " "])
+    before = list(lines)
+
+    def go():
+        return (_max_append(lines, s, most, extra), lines)
+    return case([before, s, most, extra], go)
+
+
+def mktimetz(rng):
+    import email._parseaddr as P
+    y, m = rng.choice([1, 2, 4, 100, 400, 1900, 1968, 1969, 1970, 1971, 1999, 2000, 2001, 2100, 9999, rng.randrange(1, 10000)]), rng.randrange(1, 13)
+    data = (y, m, rng.choice([1, 28, 31, rng.randrange(-3, 40)]), rng.choice([0, 23, rng.randrange(-30, 60)]), rng.randrange(-5, 70), rng.randrange(-5, 70),
+            rng.randrange(7), rng.randrange(367), rng.randrange(-1, 2), rng.choice([None, 0, 3600, -18000, 45296, -1, rng.randrange(-90000, 90000)]))
+    got = rng.choice([0, 1234567890, -1, OverflowError("mktime argument out of range")])
+
+    def mk(t):
+        if isinstance(got, BaseException):
+            raise got
+        return got if t == data[:8] + (-1,) else "other tuple"
+    fake = type(P.time)("time")
+    fake.mktime = mk
+
+    def go():
+        with patched((P, "time", fake)):
+            return P.mktime_tz(data)
+    return case([data], go, x=[got])
+
+
+GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname, "flush": flush, "formatters": formatters, "decode2231": decode2231, "maxappend": maxappend, "mktimetz": mktimetz}
 ONLY = [a[7:] for a in sys.argv if a.startswith("--only=")]
 sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
 
