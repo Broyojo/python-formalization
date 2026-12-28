@@ -1,0 +1,44 @@
+id: textlibs-minidom-declared-id-missed
+title: "minidom getElementById() does not find an element by its DTD-declared ID when setIdAttribute() was used on an earlier attribute of the same element"
+priority: P4
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/minidom.py]
+functions: ["Document.getElementById"]
+summary: |
+  For an element that the DTD speaks of, the loop over the attributes stops at an attribute that setIdAttribute has made an ID,
+  if its value is not the one that is asked for and _magic_id_nodes is 1. A declared ID attribute behind it is not looked at and does not get
+  into the id cache. The element is off the search stack then, so later calls do not find it either.
+likelihood: |
+  Very low: a DTD with an ID attribute and setIdAttribute for another attribute of the same element.
+maybe_intended: |
+  No. The comment in the loop says "We have to process all ID attributes before returning in order to get all the
+  attributes set to be IDs".
+reproducer: |
+  from xml.dom.minidom import parseString
+  DTD = '<!DOCTYPE a [<!ATTLIST a id ID #IMPLIED>]>'
+  d = parseString(DTD + '<a x="j" id="i"/>')
+  d.documentElement.setIdAttribute('x')
+  e = parseString(DTD + '<a id="i" x="j"/>')
+  e.documentElement.setIdAttribute('x')
+  print(d.getElementById('i'), d.getElementById('i'), e.getElementById('i') is e.documentElement)
+  if d.getElementById('i') is None and e.getElementById('i') is e.documentElement:
+      print('REPRODUCED textlibs-minidom-declared-id-missed')
+expected: |
+  The element a in both documents.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): None None True. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, Document.getElementById.
+cause: |
+  Lib/xml/dom/minidom.py:1797-1802: `elif node._magic_id_nodes == 1: break`. The count does not include the declared ID.
+possible_fix: |
+  Remove the two early exits (:1794-1795 and :1801-1802), or leave the second one out if the node has an info.
+duplicates:
+  issues: []
+  related: [161110, 161111]
+  queries: ["minidom getElementById", "getElementById AttributeError childNodes", "minidom getElementById documentElement None", "minidom isId TypeError", "minidom id attribute", "minidom setIdAttribute", "getElementById DTD", "minidom DTD ATTLIST ID namespace", "all unquoted, with --include-prs, open and closed", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.Mend.DeclaredFound
+  theorem: PyLean.TextLibs.Dom.Mend.declaredFound_refuted

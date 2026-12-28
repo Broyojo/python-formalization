@@ -1,0 +1,47 @@
+id: textlibs-minidom-isidns-arguments
+title: "minidom getElementById(), Attr.isId and setAttributeNS() raise TypeError for an element with a DTD ATTLIST and a namespaced attribute: ElementInfo.isIdNS() wants four arguments"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/expatbuilder.py, Lib/xml/dom/minidom.py]
+functions: ["ElementInfo.isIdNS", "Document.getElementById", "Attr._get_isId", "Element.setAttributeNS", "Element.setAttribute"]
+summary: |
+  minidom calls info.isIdNS(namespaceURI, localName). The ElementInfo that the parser makes for an ATTLIST declaration
+  defines isIdNS(self, euri, ename, auri, aname). So if a document has an internal DTD subset with an ATTLIST for an
+  element, and the element has an attribute in a namespace (a declaration xmlns:p="..." is one), getElementById
+  raises TypeError as soon as it looks at the element, also when another attribute is the one that is asked for.
+  Attr.isId raises it too, and setAttribute and setAttributeNS raise it for a new value of such an attribute, after
+  the value was set.
+likelihood: |
+  Low. It needs an internal DTD subset, but then an xmlns:prefix attribute on a declared element is enough.
+maybe_intended: |
+  No. No caller passes four arguments. The comment in ElementInfo.isIdNS says "not sure this is meaningful".
+reproducer: |
+  from xml.dom.minidom import parseString
+  d = parseString('<!DOCTYPE a [<!ATTLIST a id ID #IMPLIED>]><a xmlns:p="u" id="i"/>')
+  try:
+      print(d.getElementById('i'))
+  except TypeError as e:
+      print('TypeError:', e)
+      print('REPRODUCED textlibs-minidom-isidns-arguments')
+expected: |
+  The element a, as without xmlns:p="u".
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): TypeError: ElementInfo.isIdNS()
+  missing 2 required positional arguments: 'auri' and 'aname'. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, Document.getElementById.
+cause: |
+  Lib/xml/dom/minidom.py:463 and :1785 call isIdNS with two arguments, like minidom.ElementInfo.isIdNS (:1542).
+  Lib/xml/dom/expatbuilder.py:108-110 has two more parameters.
+possible_fix: |
+  In expatbuilder give isIdNS the parameters (namespaceURI, localName) and return False, as a DTD declares names
+  without namespaces, or look for the qualified name.
+duplicates:
+  issues: []
+  related: [161110]
+  queries: ["isIdNS", "auri aname", "minidom getElementById", "ElementInfo minidom", "minidom isId TypeError", "minidom ElementInfo", "minidom DTD ATTLIST ID namespace", "getElementById TypeError", "expatbuilder isIdNS", "expatbuilder ElementInfo TypeError", "minidom setAttributeNS TypeError", "minidom id attribute", "all unquoted, with --include-prs, open and closed", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.Mend.NoIdError
+  theorem: PyLean.TextLibs.Dom.Mend.noIdError_refuted
