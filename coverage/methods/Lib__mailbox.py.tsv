@@ -1,37 +1,37 @@
 file	line	endline	name	signature	status	entry	note
-Lib/mailbox.py	37	40	Mailbox.__init__	__init__(self, path, factory=None, create=True)	todo		
-Lib/mailbox.py	42	44	Mailbox.__enter__	__enter__(self)	todo		changed-in-3.15: new function
-Lib/mailbox.py	46	47	Mailbox.__exit__	__exit__(self, type, value, traceback)	todo		changed-in-3.15: new function
-Lib/mailbox.py	49	51	Mailbox.add	add(self, message)	todo		
-Lib/mailbox.py	53	55	Mailbox.remove	remove(self, key)	todo		
-Lib/mailbox.py	57	58	Mailbox.__delitem__	__delitem__(self, key)	todo		
-Lib/mailbox.py	60	65	Mailbox.discard	discard(self, key)	todo		
-Lib/mailbox.py	67	69	Mailbox.__setitem__	__setitem__(self, key, message)	todo		
-Lib/mailbox.py	71	76	Mailbox.get	get(self, key, default=None)	todo		
-Lib/mailbox.py	78	84	Mailbox.__getitem__	__getitem__(self, key)	todo		
-Lib/mailbox.py	86	88	Mailbox.get_message	get_message(self, key)	todo		
-Lib/mailbox.py	90	95	Mailbox.get_string	get_string(self, key)	todo		
-Lib/mailbox.py	97	99	Mailbox.get_bytes	get_bytes(self, key)	todo		
-Lib/mailbox.py	101	103	Mailbox.get_file	get_file(self, key)	todo		
-Lib/mailbox.py	105	107	Mailbox.iterkeys	iterkeys(self)	todo		
-Lib/mailbox.py	109	111	Mailbox.keys	keys(self)	todo		
-Lib/mailbox.py	113	120	Mailbox.itervalues	itervalues(self)	todo		
-Lib/mailbox.py	122	123	Mailbox.__iter__	__iter__(self)	todo		
-Lib/mailbox.py	125	127	Mailbox.values	values(self)	todo		
-Lib/mailbox.py	129	136	Mailbox.iteritems	iteritems(self)	todo		
-Lib/mailbox.py	138	140	Mailbox.items	items(self)	todo		
-Lib/mailbox.py	142	144	Mailbox.__contains__	__contains__(self, key)	todo		
-Lib/mailbox.py	146	148	Mailbox.__len__	__len__(self)	todo		
-Lib/mailbox.py	150	153	Mailbox.clear	clear(self)	todo		
-Lib/mailbox.py	155	162	Mailbox.pop	pop(self, key, default=None)	todo		
-Lib/mailbox.py	164	169	Mailbox.popitem	popitem(self)	todo		
-Lib/mailbox.py	171	186	Mailbox.update	update(self, arg=None)	todo		
-Lib/mailbox.py	188	190	Mailbox.flush	flush(self)	todo		
-Lib/mailbox.py	192	194	Mailbox.lock	lock(self)	todo		
-Lib/mailbox.py	196	198	Mailbox.unlock	unlock(self)	todo		
-Lib/mailbox.py	200	202	Mailbox.close	close(self)	todo		
-Lib/mailbox.py	204	212	Mailbox._string_to_bytes	_string_to_bytes(self, message)	todo		
-Lib/mailbox.py	217	269	Mailbox._dump_message	_dump_message(self, message, target, mangle_from_=False)	todo		
+Lib/mailbox.py	37	40	Mailbox.__init__	__init__(self, path, factory=None, create=True)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	42	44	Mailbox.__enter__	__enter__(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	46	47	Mailbox.__exit__	__exit__(self, type, value, traceback)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	49	51	Mailbox.add	add(self, message)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	53	55	Mailbox.remove	remove(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	57	58	Mailbox.__delitem__	__delitem__(self, key)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	60	65	Mailbox.discard	discard(self, key)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	67	69	Mailbox.__setitem__	__setitem__(self, key, message)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	71	76	Mailbox.get	get(self, key, default=None)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	78	84	Mailbox.__getitem__	__getitem__(self, key)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	86	88	Mailbox.get_message	get_message(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	90	95	Mailbox.get_string	get_string(self, key)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	97	99	Mailbox.get_bytes	get_bytes(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	101	103	Mailbox.get_file	get_file(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	105	107	Mailbox.iterkeys	iterkeys(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	109	111	Mailbox.keys	keys(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	113	120	Mailbox.itervalues	itervalues(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	122	123	Mailbox.__iter__	__iter__(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	125	127	Mailbox.values	values(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	129	136	Mailbox.iteritems	iteritems(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	138	140	Mailbox.items	items(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	142	144	Mailbox.__contains__	__contains__(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	146	148	Mailbox.__len__	__len__(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	150	153	Mailbox.clear	clear(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	155	162	Mailbox.pop	pop(self, key, default=None)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	164	169	Mailbox.popitem	popitem(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	171	186	Mailbox.update	update(self, arg=None)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	188	190	Mailbox.flush	flush(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	192	194	Mailbox.lock	lock(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	196	198	Mailbox.unlock	unlock(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	200	202	Mailbox.close	close(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	204	212	Mailbox._string_to_bytes	_string_to_bytes(self, message)	todo		awaiting re-review: mb-dump
+Lib/mailbox.py	217	269	Mailbox._dump_message	_dump_message(self, message, target, mangle_from_=False)	todo		awaiting re-review: mb-dump
 Lib/mailbox.py	279	297	Maildir.__init__	__init__(self, dirname, factory=None, create=True)	todo		
 Lib/mailbox.py	299	339	Maildir.add	add(self, message)	todo		
 Lib/mailbox.py	341	343	Maildir.remove	remove(self, key)	todo		

@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Mb.ToSpec
+import PyLean.TextLibs.Mb.Box
 import PyLean.UnicodeObj.TextCase
 import PyLean.StrSearch.Model
 import PyLean.TextLibs.Tar.PutDiff
@@ -171,6 +172,88 @@ def runMsg (j : Json) : Except String Json := do
     let s ← make msgD (jKindM (g "kind")) (jSrc (g "src"))
     let r ← msgRun (jList (g "ops")) s
     return toJson (msgJ s :: r)
+  let r := m { tape := jList (g "tape") }
+  return Json.mkObj [("ok", toJson [outE id r.1, toJson (r.2.log.map fun x => toJson [toJson x.1, toJson x.2.1, toJson x.2.2])])]
+end PyLean.TextLibs.Mb
+namespace PyLean.TextLibs.Mb
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli PyLean.TextLibs.Tb PyLean.TextLibs.Zf PyLean.TextLibs.Ta
+open PyLean.TextLibs.Wv (B outE nul mp inJ ot oi lift)
+open PyLean.TextLibs.Gz (nat)
+def jONat (j : Json) : Option Nat := match j with | .null => none | j => some (nat j)
+def jPair (j : Json) : Option (Nat × Nat) := match jList j with | [a, b] => some (nat a, nat b) | _ => none
+def boxD (ls : B) (ap : Bool) : BoxW DS Nat Nat where
+  isA c e := e.className == c
+  expanduser p := ask "expanduser" [p] [] jT
+  abspath p := ask "abspath" [p] [] jT
+  lock := ask "lock" [] [] jU
+  close := ask "close" [] [] jU
+  remove k := ask "remove" [] [k] jU
+  discard k := ask "discard" [] [k] jU
+  setitem k v := ask "setitem" [] [k, v] jU
+  getitem k := ask "getitem" [] [k] nat
+  getMessage k := ask "get_message" [] [k] nat
+  getBytes k := ask "get_bytes" [] [k] jT
+  getFile k := ask "get_file" [] [k] nat
+  pop k := ask "pop" [] [k] nat
+  keys := ask "keys" [] [] fun j => (jList j).map nat
+  iterkeys := ask "iterkeys" [] [] nat
+  itervalues := ask "itervalues" [] [] nat
+  iteritems := ask "iteritems" [] [] nat
+  nextKey i := ask "next" [] [i] jONat
+  nextVal i := ask "next" [] [i] jONat
+  nextPair i := ask "next" [] [i] jPair
+  truth f := ask "truth" [] [f] jB
+  build f x := ask "build" [] [f, x] nat
+  closeF x := ask "closeF" [] [x] jU
+  parse b := ask "parse" [b] [] nat
+  asString n := ask "as_string" [] [n] jT
+  has a n := ask "has" [n] [a] jB
+  ask a n := ask "ask" [n] [a] nat
+  iter a := ask "iter" [] [a] nat
+  flatten n mg := ask "flatten" [] [n, if mg then 1 else 0] jT
+  warn t := ask "warn" [t] [] jU
+  getvalue n := ask "getvalue" [] [n] jT
+  readline n := ask "readline" [] [n] jT
+  write b := ask "write" [b] [] jU
+  linesep := ls
+  append := ap
+def jSrc2 (j : Json) : Src2 := let l := jList j; let a := l.getD 1 .null; match (l.getD 0 .null).getStr?.toOption.getD "" with
+  | "email" => .email (nat a) | "str" => .str (jT a) | "bytes" => .bytes (jT a) | "sio" => .sio (nat a) | "file" => .file (nat a) | _ => .other (jT a)
+def boxSteps (W : BoxW DS Nat Nat) (vals : Bool) : Nat → Option Nat → Ta.M DS (List Json)
+  | 0, _ => return []
+  | n + 1, g => do
+    let r ← (if vals then do let r ← stepValues W 300 g; return (r.1.map fun v => toJson v, r.2) else do let r ← stepItems W 300 g; return (r.1.map fun p => toJson [p.1, p.2], r.2))
+    match r.1 with | none => return [.null] | some j => return j :: (← boxSteps W vals n (some r.2))
+def runBox (j : Json) : Except String Json := do
+  let g (k : String) := fld j k
+  let W := boxD (jT (g "linesep")) (jB (g "append"))
+  let a := jList (g "args"); let n (k : Nat) := nat (a.getD k .null)
+  let u : Ta.M DS Unit → Ta.M DS Json := fun m => do m; return .null
+  let l : Ta.M DS (List Nat) → Ta.M DS Json := fun m => do return toJson (← m)
+  let v : Ta.M DS Nat → Ta.M DS Json := fun m => do return toJson (← m)
+  let m : Ta.M DS Json ← match (g "op").getStr?.toOption.getD "" with
+    | "abstract" => pure (abstract_ ())
+    | "init" => pure (do let r ← boxInit W (jT (a.getD 0 .null)) (jONat (a.getD 1 .null)); return toJson [toJson r.1, match r.2 with | none => .null | some n => toJson n])
+    | "__enter__" => pure (u (boxEnter W))
+    | "__exit__" => pure (u (boxExit W))
+    | "__delitem__" => pure (u (delitem W (n 0)))
+    | "discard" => pure (u (discard W (n 0)))
+    | "get" => pure (v (get W (n 0) (n 1)))
+    | "__getitem__" => pure (v (getitem W (jONat (a.getD 1 .null)) (n 0)))
+    | "get_string" => pure (do return toJson (← getString W (n 0)))
+    | "keys" => pure (l (keys W 300))
+    | "values" => pure (l (values W 300))
+    | "items" => pure (do return toJson ((← items W 300).map fun p => [p.1, p.2]))
+    | "itervalues" => pure (do return toJson (← boxSteps W true 300 none))
+    | "iteritems" => pure (do return toJson (← boxSteps W false 300 none))
+    | "__iter__" => pure (v (boxIter W))
+    | "clear" => pure (u (clear W))
+    | "pop" => pure (v (pop W (n 0) (n 1)))
+    | "popitem" => pure (do let r ← popitem W; return toJson [r.1, r.2])
+    | "update" => pure (u (update W 300 (n 0)))
+    | "_string_to_bytes" => pure (do return toJson (← lift (toBytes (jT (a.getD 0 .null)))))
+    | "_dump_message" => pure (u (dump W 300 (jSrc2 (a.getD 0 .null)) (jB (a.getD 1 .null))))
+    | s => throw s!"unknown {s}"
   let r := m { tape := jList (g "tape") }
   return Json.mkObj [("ok", toJson [outE id r.1, toJson (r.2.log.map fun x => toJson [toJson x.1, toJson x.2.1, toJson x.2.2])])]
 end PyLean.TextLibs.Mb
