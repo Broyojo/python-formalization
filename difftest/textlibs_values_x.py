@@ -25,6 +25,7 @@ import tarfile
 import time
 import types
 import urllib.parse
+import xml.etree.ElementTree as ET
 
 import common
 import textlibs_values_v as V
@@ -636,7 +637,22 @@ def record(rng):
     return case([K(0), tuple(a)], go, [], see, x=[ct, start, flags, 5, "main", pname, getpid, 77, task])
 
 
-GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record}
+def qname(rng):
+    uris, pres = ["", "u1", "u2", "u}3"], ["", "x", "y", "n0", "n1"]
+    frames = lambda n: [[(rng.choice(uris), rng.choice(pres)) for _ in range(rng.choice([0, 0, 1, 1, 2, 3]))] for _ in range(n)]
+    c = ET.C14NWriterTarget(None)
+    c._declared_ns_stack = frames(rng.randrange(1, 5))
+    c._ns_stack = frames(rng.randrange(0, 5))
+    c._rewrite_prefixes = rng.random() < 0.4
+    c._prefix_map = {u: f"n{i}" for i, u in enumerate(rng.sample(uris, rng.randrange(0, 4)))}
+    q = rng.choice(["{" + rng.choice(uris) + "}" + rng.choice(["t", "", "a:b"]), "{" + rng.choice(uris) + "}t", "t", "", "{t", "{", "{}", "{}}t", "x}t", text(rng, 5, "{}ut")])
+    uri = rng.choice([ABSENT, ABSENT, None, "", "u1", "u2", "{u1}"])
+    heap = [(0, "_declared_ns_stack", K(1)), (0, "_ns_stack", K(2)), (0, "_prefix_map", K(3)), (0, "_rewrite_prefixes", c._rewrite_prefixes), (1, "[]", [list(f) for f in c._declared_ns_stack]), (2, "[]", [list(f) for f in c._ns_stack]), (3, "[]", dict(c._prefix_map))]
+    see = [(1, "[]", lambda: c._declared_ns_stack), (2, "[]", lambda: c._ns_stack), (3, "[]", lambda: c._prefix_map)]
+    return case([K(0), q, uri], lambda: c._qname(q, *([] if uri is ABSENT else [uri])), heap, see)
+
+
+GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname}
 ONLY = [a[7:] for a in sys.argv if a.startswith("--only=")]
 sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
 
