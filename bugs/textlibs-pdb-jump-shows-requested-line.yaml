@@ -1,0 +1,46 @@
+id: textlibs-pdb-jump-shows-requested-line
+title: "pdb: jump to a blank or comment line shows that line, not the one at which the frame is"
+priority: P4
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/pdb.py]
+functions: [Pdb.do_jump]
+summary: |
+  `jump N` sets frame.f_lineno, which moves to the first line from N on that has code. do_jump then stores N in the stack, and prints the entry for N. For an N that is blank or a comment it shows "> file(3)f()", while the program goes on at line 5; `where` shows line 3 too, until the next stop.
+likelihood: |
+  Medium for one who jumps to a comment above a statement. Only the text is wrong: the program goes on at the right line.
+maybe_intended: |
+  No. The comment above the assignment says "display the new position".
+reproducer: |
+  import io, linecache, pdb
+  source = 'def f():\n    a = 1\n\n    # note\n    b = 2\n    c = 3\n    return 4\nf()\n'
+  linecache.cache['<j>'] = (len(source), None, source.splitlines(True), '<j>')
+  seen = []
+  class P(pdb.Pdb):
+      def do_jump(self, arg):
+          super().do_jump(arg)
+          seen.append((self.stack[self.curindex][1], self.curframe.f_lineno))
+  out = io.StringIO()
+  p = P(stdin=io.StringIO('s\ns\nn\njump 3\nc\n'), stdout=out, readrc=False, nosigint=True)
+  p.run(compile(source, '<j>', 'exec'), {})
+  print(seen, '<j>(3)f()' in out.getvalue())
+  if seen == [(3, 5)] and '<j>(3)f()' in out.getvalue():
+      print('REPRODUCED textlibs-pdb-jump-shows-requested-line')
+expected: |
+  "> <j>(5)f()", and 5 in the stack.
+observed: |
+  The stack has 3 and f_lineno is 5; "<j>(3)f()" is shown, on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  The comment in do_jump: "Do the jump, fix up our copy of the stack, and display the new position". Library reference, pdb, jump: "Set the next line that will be executed."
+cause: |
+  Lib/pdb.py:2160-2162: the stack gets arg, not self.curframe.f_lineno, after the assignment to f_lineno.
+possible_fix: |
+  self.stack[self.curindex] = self.curframe, self.curframe.f_lineno
+duplicates:
+  issues: []
+  related: []
+  queries: ["pdb jump wrong line", "pdb jump blank line", "pdb jump displays line", "pdb jump comment line", "pdb do_jump f_lineno", "pdb jump current line shown", "f_lineno assignment moves next line", "pdb jump command position", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.JumpShows
+  theorem: PyLean.TextLibs.Pdb.jumpShows_refuted

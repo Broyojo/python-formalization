@@ -190,7 +190,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let table ← rl (fun p => do return (← rt (← Dom.ix p 0), ← rcomp (← Dom.ix p 1))) (← field j "table")
     let src ← field j "src"
     let lines ← rl rt (← Dom.ix src 1)
-    let last ← ro rerr (← Dom.ix src 2)
+    let last ← ro rexc (← Dom.ix src 2)
     let s : Src := match ← (← Dom.ix src 0).getStr? with
       | "os" => .os
       | "bad" => .bad (last.getD (err "" []))

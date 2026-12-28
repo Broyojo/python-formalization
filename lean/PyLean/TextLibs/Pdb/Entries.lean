@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.TextLibs.Pdb.FindWrong
 import PyLean.TextLibs.Pdb.CmdWrong
+import PyLean.TextLibs.Pdb.RunWrong
 
 /-! The registry entries of Lib/pdb.py -/
 
@@ -88,7 +89,42 @@ def pdbEntries : List Entry := [
     statement := "Refuted: a line given to commands is stored as it is, when nothing stands between its first word and the rest, and when it begins with '!'. print(f'{x}') is stored as print(f' {x}'), which writes another text, and a line with '!' is dropped without a word."
     source := "Lib/pdb.py:1242-1255", status := .refuted, bug := some "textlibs-pdb-commands-change-text"
     prop := ``Pdb.TextKept, thm := some ``Pdb.textKept_refuted
-    notes := "kept_blank and kept_bang are the two lines, textKept_refuted' refutes the first half alone. True instead: DefLaw in pdb-commands." }
+    notes := "kept_blank and kept_bang are the two lines, textKept_refuted' refutes the first half alone. True instead: DefLaw in pdb-commands." },
+  { id := "pdb-stack", pyFile := "Lib/pdb.py", pyFns := ["Pdb.print_stack_entry", "Pdb.print_stack_trace", "Pdb.do_where"]
+    statement := "print_stack_entry, for any entry, with prompt_prefix left out or None, or given: '> ' for the frame that is the current one and two blanks for another, then format_stack_entry with the prefix ('\\n-> ' of the module when there is none). With colors the text behind the first prefix goes through _colorize_code, an entry without the prefix stays, and an empty prefix is a ValueError. What the repr of the return value raises goes on, behind the ValueError for a line number of more than 4300 digits. print_stack_trace, with count left out, None or an int: all entries, for 0 the current one (IndexError when there is none), for n the last n, for -n the first n, all when there are fewer, in order up to the first that raises; a KeyboardInterrupt ends it without a word, another exception goes on. do_where, for any argument: no count for an empty one, the int, or 'Invalid count (...)'."
+    source := "Lib/pdb.py:356, 1902-1920, 2633-2663", status := .proven
+    prop := ``Pdb.StackHere, thm := some ``Pdb.stackHere
+    notes := "EntryLaw, TextLaw, First, TraceLaw, Chosen, WhereLaw (Pdb/RunLaw.lean); format_stack_entry is that of the bdb entries. Limits: what reprlib gives for a return value and what _colorize_code gives are given; linecache gives the lines of W.files whatever the globals of the frame. Wrong functions refuted in Lean: entry_wrong1 to 5, text_wrong1 to 3, trace_wrong1 to 5, where_wrong1 to 3 (Pdb/RunWrong.lean). Difftest: difftest/textlibs_pdbrun.py (run by textlibs_pdb.py), commands one after the other on a real Pdb with real frames." },
+  { id := "pdb-move", pyFile := "Lib/pdb.py", pyFns := ["Pdb.set_convenience_variable", "Pdb._select_frame", "Pdb.do_up", "Pdb.do_down"]
+    statement := "set_convenience_variable, for any frame, name and value: the name is set in __pdb_convenience_variables of the globals of the frame, which is made when it is not there; other names stay. _select_frame: AssertionError for a number outside the stack; else the index, the current frame and $_frame are set, the entry is printed, and self.lineno becomes None; when printing raises, the first three are set and self.lineno stays. do_up and do_down, for any argument: 'Oldest frame' and 'Newest frame' at the end, before the argument is looked at; 'Invalid frame count (...)' for one that is no int; else as many frames as it says, one for an empty argument, at most to the end; a negative count goes to the end."
+    source := "Lib/pdb.py:1285-1288, 1924-1930, 1979-2018", status := .proven
+    prop := ``Pdb.MoveHere, thm := some ``Pdb.moveHere
+    notes := "ConvLaw, SelectLaw, UpLaw, DownLaw, Count (Pdb/RunLaw.lean). Limits: dicts of globals are numbers, and values of $_frame are frames; python -O, which drops the assert, is not meant. Wrong functions refuted in Lean: conv_wrong1 to 3, select_wrong1 to 4, up_wrong1 to 4, down_wrong1 to 4 (Pdb/RunWrong.lean). Difftest: difftest/textlibs_pdbrun.py (run by textlibs_pdb.py), commands one after the other on a real Pdb with real frames." },
+  { id := "pdb-go", pyFile := "Lib/pdb.py", pyFns := ["Pdb.do_until", "Pdb.do_step", "Pdb.do_next", "Pdb.do_return", "Pdb.do_continue"]
+    statement := "For any argument and state. do_until: set_until of the current frame for an empty argument; 'Error in argument: ' with the repr of one that is no int; a message for a line that is not above that of the frame; else set_until with the line. do_step, do_next, do_return: the usage for any argument; else set_step, and set_next and set_return of the current frame. do_continue: the usage for any argument; else, with nosigint false, the handler of SIGINT becomes that of the debugger and the one before is kept, where a ValueError of signal.signal is passed over and another exception goes on; then set_continue. The answer is 1 when the program goes on and None behind a message. Without a frame the AttributeError of each command."
+    source := "Lib/pdb.py:2021-2070, 2100-2131", status := .proven
+    prop := ``Pdb.GoHere, thm := some ``Pdb.goHere
+    notes := "UntilLaw, StepLaw, NextLaw, ReturnLaw, ContinueLaw (Pdb/RunCmd.lean); the set_ methods are those of the bdb entries. Limit: what signal.signal raises is given. Wrong functions refuted in Lean: until_wrong1 to 4, step_wrong1 to 3, next_wrong1 to 3, return_wrong1 to 3, continue_wrong1 to 4 (Pdb/RunWrong.lean). Difftest: difftest/textlibs_pdbrun.py (run by textlibs_pdb.py), commands one after the other on a real Pdb with real frames." },
+  { id := "pdb-run-quit", pyFile := "Lib/pdb.py", pyFns := ["Pdb.do_run", "Pdb.do_quit", "Pdb.do_EOF"]
+    statement := "do_run, for any argument: a message in the mode 'inline'; else Restart is raised, for an argument with sys.argv set to its first entry, if there is one, and the words of shlex.split; when that is a ValueError, 'Cannot run ' with its text is written and sys.argv stays. do_quit, for any argument: in the mode 'inline' without sys.ps1 the question is put until the reply, in lower case and stripped, is 'y' or empty, or the input ends, with a line end, which is SystemExit(1), or 'n', which is None; any other exception goes on; else _user_requested_quit is set, set_quit called and 1 given. do_EOF: a line end, and do_quit with the argument."
+    source := "Lib/pdb.py:2073-2096, 2196-2230", status := .proven
+    prop := ``Pdb.QuitHere, thm := some ``Pdb.quitHere
+    notes := "RunLaw, QuitLaw, Asked, EofLaw (Pdb/RunCmd.lean); asked_unique proves that Asked has one outcome; shlex.split is that of the shlex entries. Limits: the replies of input are given, and an input that is used up is an EOFError; the message of the question, which input writes, is not in the output. Wrong functions refuted in Lean: run_wrong1 to 5, quit_wrong1 to 4, eof_wrong1 to 3 (Pdb/RunWrong.lean). Difftest: difftest/textlibs_pdbrun.py (run by textlibs_pdb.py), commands one after the other on a real Pdb with real frames." },
+  { id := "pdb-jump", pyFile := "Lib/pdb.py", pyFns := ["Pdb.do_jump"]
+    statement := "For any argument: the usage for an empty one; a message when the current frame is not the last of the stack; a message for one that is no int. Else f_lineno of the frame is set to the number, the last entry of the stack becomes the frame with this number, and it is printed. A ValueError of either is 'Jump failed: ' with its text, and what was done before it stays; another exception goes on; without a frame it is the AttributeError."
+    source := "Lib/pdb.py:2134-2164", status := .proven
+    prop := ``Pdb.JumpHere, thm := some ``Pdb.jumpHere
+    notes := "JumpLaw (Pdb/RunCmd.lean). Limit: whether the interpreter accepts the line, the line at which the frame then is, and its exception are given; its RuntimeWarning for unbound locals is not modelled. Wrong functions refuted in Lean: jump_wrong1 to 5 (Pdb/RunWrong.lean). Difftest: difftest/textlibs_pdbrun.py (run by textlibs_pdb.py), commands one after the other on a real Pdb with real frames." },
+  { id := "pdb-jump-shows", pyFile := "Lib/pdb.py", pyFns := ["Pdb.do_jump"]
+    statement := "Refuted: after a jump that succeeds, the entry that is kept in the stack and shown has the line at which the frame is. For a blank line or a comment the frame goes to the next line with code, and the entry has the line that was asked for."
+    source := "Lib/pdb.py:2160-2162", status := .refuted, bug := some "textlibs-pdb-jump-shows-requested-line"
+    prop := ``Pdb.JumpShows, thm := some ``Pdb.jumpShows_refuted
+    notes := "jump_told: jump 3, the frame is at line 5 and the entry has 3. True instead: pdb-jump, which says that the entry has the number of the argument." },
+  { id := "pdb-onecmd", pyFile := "Lib/pdb.py", pyFns := ["Pdb.bp_commands", "Pdb.onecmd"]
+    statement := "bp_commands: when the breakpoint of currentbp has an entry in commands, currentbp becomes 0, and its commands go behind the queue, and behind them _pdbcmd_restore_lastcmd with lastcmd of that moment; else nothing changes; the answer is None. onecmd, for any line and any methods: while commands are defined, handle_command_def; else a line that begins with '_pdbcmd' is read by parseline, and the method of the word, when there is one, is called with the rest; without one cmd.Cmd.onecmd gets the stripped line, and for any other line the line as it is. What they give or raise is given or goes on."
+    source := "Lib/pdb.py:723-736, 1224-1238", status := .proven
+    prop := ``Pdb.LinesRun, thm := some ``Pdb.linesRun
+    notes := "HitsLaw, OnecmdLaw (Pdb/RunCmd.lean). Limits: the methods and cmd.Cmd.onecmd are given, as commands that may raise and give any object; currentbp is a number, None when it is not set. Wrong functions refuted in Lean: hits_wrong1 to 4, onecmd_wrong1 to 4 (Pdb/RunWrong.lean). Difftest: difftest/textlibs_pdbrun.py (run by textlibs_pdb.py), commands one after the other on a real Pdb with real frames." }
 ]
 
 end PyLean.TextLibs
