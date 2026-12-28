@@ -16,6 +16,8 @@ def tx (s : String) : Txt := s.toList.map Char.toNat
 /-- An exception: the class and its arguments as texts, or one that came from outside. -/
 inductive Exc where
   | typeError (t : Txt) | keyError (k : Txt ⊕ Int) | keyObj (id : Nat) | keyFunc (file : Txt) (line : Int) (name : Txt) | indexError (t : Txt) | ext (id : Nat)
+  /-- another class with one text; an AssertionError of Lib/profile.py: its text, the function, the frames -/
+  | raised (cls t : Txt) | assertion (t : Txt) (file : Txt) (line : Int) (name : Txt) (frames : List Nat)
   deriving DecidableEq, Repr
 abbrev R (α : Type) := Except Exc α
 
@@ -34,6 +36,10 @@ def add : Num → Num → Num
 def div (a : Num) (n : Int) : F64 := match a with
   | i m => F64.ofRat ((m : Rat) / (n : Rat))
   | f x => F64.div x (F64.ofInt n)
+/-- `a - b` -/
+def sub : Num → Num → Num
+  | i a, i b => i (a - b)
+  | a, b => f (F64.sub a.toF b.toF)
 def isNaN : Num → Bool | i _ => false | f x => x.isNaN
 /-- The value: a rational, or below or above all of them -/
 def val : Num → Int × Rat

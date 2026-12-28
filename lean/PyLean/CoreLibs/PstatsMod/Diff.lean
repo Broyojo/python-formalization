@@ -47,6 +47,7 @@ def pobj (o : Obj) : Json := .arr #[.arr (o.stats.map fun p => .arr #[pfun p.1, 
 def pexc : Exc → Json
   | .typeError t => .arr #["TypeError", pt t] | .keyError (.inl t) => .arr #["KeyError", pt t] | .keyError (.inr n) => .arr #["KeyError", toJson n]
   | .keyObj _ => .arr #["KeyError"] | .keyFunc a b c => .arr #["KeyError", pfun ⟨a, b, c⟩] | .indexError t => .arr #["IndexError", pt t] | .ext n => .arr #["ext", n]
+  | .raised c t => .arr #[String.ofList (c.map Char.ofNat), pt t] | .assertion t a b c l => .arr #["AssertionError", pt t, pfun ⟨a, b, c⟩, toJson l]
 def pres {α : Type} (f : α → Json) : R α → Json | .ok a => .arr #["ok", f a] | .error e => pexc e
 def unit : Unit → Json := fun _ => .null
 def jsel (j : Json) : J Sel := do
