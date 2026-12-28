@@ -31,19 +31,19 @@ Lib/pdb.py	407	436	PdbPyReplInput.readline	readline(self)	todo		changed-in-3.15:
 Lib/pdb.py	438	465	PdbPyReplInput.complete	complete(self, text, state)	todo		changed-in-3.15: new function
 Lib/pdb.py	467	485	PdbPyReplInput.gen_colors	gen_colors(self, buffer)	todo		changed-in-3.15: new function
 Lib/pdb.py	499	571	Pdb.__init__	__init__(self, completekey='tab', stdin=None, stdout=None, skip=None, nosigint=False, readrc=True, mode=None, backend=None, colorize=False)	todo		changed-in-3.15:
-Lib/pdb.py	573	581	Pdb.set_trace	set_trace(self, frame=None, *, commands=None)	todo		
+Lib/pdb.py	573	581	Pdb.set_trace	set_trace(self, frame=None, *, commands=None)	todo	pdb-events	awaiting re-review: what is kept, said and handed to interaction
 Lib/pdb.py	583	632	Pdb.set_trace_async	set_trace_async(self, frame=None, *, commands=None)	todo		
-Lib/pdb.py	634	639	Pdb.sigint_handler	sigint_handler(self, signum, frame)	todo		
+Lib/pdb.py	634	639	Pdb.sigint_handler	sigint_handler(self, signum, frame)	todo	pdb-events	awaiting re-review: what is kept, said and handed to interaction
 Lib/pdb.py	641	643	Pdb.reset	reset(self)	todo	pdb-setup	awaiting re-review: the state of a stop
 Lib/pdb.py	645	652	Pdb.forget	forget(self)	todo	pdb-setup	awaiting re-review: the state of a stop
 Lib/pdb.py	654	682	Pdb.setup	setup(self, f, tb)	todo	pdb-setup	awaiting re-review: the state of a stop
 Lib/pdb.py	686	687	Pdb.curframe_locals	curframe_locals(self)	todo		
 Lib/pdb.py	691	692	Pdb.curframe_locals	curframe_locals(self, value)	todo		
-Lib/pdb.py	696	703	Pdb.user_call	user_call(self, frame, argument_list)	todo		
-Lib/pdb.py	705	719	Pdb.user_line	user_line(self, frame)	todo		
+Lib/pdb.py	696	703	Pdb.user_call	user_call(self, frame, argument_list)	todo	pdb-events	awaiting re-review: what is kept, said and handed to interaction
+Lib/pdb.py	705	719	Pdb.user_line	user_line(self, frame)	todo	pdb-events	awaiting re-review: what is kept, said and handed to interaction
 Lib/pdb.py	723	736	Pdb.bp_commands	bp_commands(self, frame)	todo	pdb-onecmd	awaiting re-review: where a line goes, the queue and currentbp
-Lib/pdb.py	738	745	Pdb.user_return	user_return(self, frame, return_value)	todo		
-Lib/pdb.py	747	764	Pdb.user_exception	user_exception(self, frame, exc_info)	todo		
+Lib/pdb.py	738	745	Pdb.user_return	user_return(self, frame, return_value)	todo	pdb-events	awaiting re-review: what is kept, said and handed to interaction
+Lib/pdb.py	747	764	Pdb.user_exception	user_exception(self, frame, exc_info)	todo	pdb-events	awaiting re-review: what is kept, said and handed to interaction
 Lib/pdb.py	767	776	Pdb._replace_attribute	_replace_attribute(self, attrs)	todo		changed-in-3.15: new function
 Lib/pdb.py	779	789	Pdb._maybe_use_pyrepl_as_stdin	_maybe_use_pyrepl_as_stdin(self)	todo		changed-in-3.15: new function
 Lib/pdb.py	792	803	Pdb._cmdloop	_cmdloop(self)	todo		changed-in-3.15:
@@ -52,8 +52,8 @@ Lib/pdb.py	817	829	Pdb._validate_file_mtime	_validate_file_mtime(self)	todo	pdb-
 Lib/pdb.py	833	845	Pdb._show_display	_show_display(self)	todo	pdb-display	awaiting re-review: the expressions by frame, the values kept and shown
 Lib/pdb.py	847	881	Pdb._get_tb_and_exceptions	_get_tb_and_exceptions(self, tb_or_exc)	todo	pdb-chain,pdb-chain-cause	awaiting re-review: the order, the circle, the depth; an equal cause is refuted
 Lib/pdb.py	884	902	Pdb._hold_exceptions	_hold_exceptions(self, exceptions)	todo	pdb-chain	awaiting re-review: the exceptions held and shown
-Lib/pdb.py	904	909	Pdb._get_asyncio_task	_get_asyncio_task(self)	todo		
-Lib/pdb.py	911	938	Pdb.interaction	interaction(self, frame, tb_or_exc)	todo		
+Lib/pdb.py	904	909	Pdb._get_asyncio_task	_get_asyncio_task(self)	todo	pdb-interaction	awaiting re-review: the handler, the task, the stop
+Lib/pdb.py	911	938	Pdb.interaction	interaction(self, frame, tb_or_exc)	todo	pdb-interaction	awaiting re-review: the handler, the task, the stop
 Lib/pdb.py	940	946	Pdb.displayhook	displayhook(self, obj)	todo	pdb-values	awaiting re-review: values, their exceptions and texts
 Lib/pdb.py	949	978	Pdb._enable_multiline_input	_enable_multiline_input(self)	todo		
 Lib/pdb.py	980	1062	Pdb._exec_in_closure	_exec_in_closure(self, source, globals, locals)	todo		

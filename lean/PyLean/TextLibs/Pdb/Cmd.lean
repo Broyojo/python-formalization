@@ -119,6 +119,11 @@ structure Env where
   maxDepth : Nat := 999
   /-- tokenize.generate_tokens of a text: the tokens, and what ends them early -/
   tokens : T → List Tok × Option E := fun _ => ([], none)
+  /-- asyncio.current_task(): a task or None, or what is raised and whether that is a RuntimeError; `not h` for a handler of signals (SIG_DFL is 0); traceback.format_exception_only of an exception; `f.f_lineno is None` -/
+  taskNow : Except (E × Bool) (Option Nat) := .ok none
+  falsy : Nat → Bool := fun _ => false
+  excLines : Nat → Nat → Except Raised (List T) := fun _ _ => .error outside
+  noLine : Nat → Bool := fun _ => false
 /-- The debugger: the breakpoints and the frames (bdb), what was written to stdout, curframe, mainpyfile, commands, commands_defining, commands_bnum, prompt, cmdqueue, lastcmd; then stack, curindex, lineno, mode, nosigint, colorize, _user_requested_quit; the convenience variables of each dict of globals; and of the process: sys.argv, the handler of SIGINT (0 is that of the debugger), Pdb._previous_sigint_handler, and what input will give, after which it is at the end -/
 structure P where
   w : W := {}
@@ -154,6 +159,11 @@ structure P where
   chainIx : Int := 0
   task : Option Nat := none
   rc : List T := []
+  /-- _wait_for_mainpyfile, allow_kbdint; whether this is Pdb._last_pdb_instance; what pdb wrote into f_locals of a frame: a value, or a pair of type and value -/
+  waitMain : Bool := false
+  allowInt : Bool := false
+  last : Bool := false
+  locs : List (Nat × List (T × List Nat)) := []
 abbrev C (α : Type) := P → Except E α × P
 def C.bind {α β : Type} (m : C α) (k : α → C β) : C β := fun p => match m p with | (.ok a, p) => k a p | (.error e, p) => (.error e, p)
 instance : Monad C where

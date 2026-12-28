@@ -3,7 +3,7 @@ import PyLean.TextLibs.Pdb.FindWrong
 import PyLean.TextLibs.Pdb.Cmd
 import PyLean.TextLibs.Pdb.Run
 import PyLean.TextLibs.Pdb.Show
-import PyLean.TextLibs.Pdb.Chain
+import PyLean.TextLibs.Pdb.Stop
 
 /-! `pdb.*` difftest cases, see difftest/textlibs_pdb.py -/
 
@@ -294,7 +294,41 @@ def rchain (env : Env) (o : Json) : Except String Op := do
   | "reset" => return unit (reset env)
   | "save" => let f ← ro rn (← Dom.ix o 1); return unit (saveMtimes env (Bd.fuel f) f)
   | "setup" => return unit (setup env (← ro rn (← Dom.ix o 1)) (← ro (rl rtbe) (← Dom.ix o 2)))
-  | "exceptions" => return unit (doExceptions env (← t 1))
+  | "exceptions" => let a ← t 1; return unit fun s => doExceptions { env with rv := fun f => .ok ((((Bd.dget f s.locs).getD []).lookup (cs "__return__")).map fun l => cs "v" ++ Bd.num (l.headD 0)) } a s
+  | "interaction" =>
+    let f ← ro rn (← Dom.ix o 1); let x ← Dom.ix o 2; let k ← (← Dom.ix x 0).getStr?; let v ← Dom.ix x 1
+    let x ← (if k = "x" then .inr <$> rn v else .inl <$> ro (rl rtbe) v : Except String (Option (List TbE) ⊕ Nat))
+    let act ← (← Dom.ix o 3).getStr?; let e ← ro rerr (← Dom.ix o 4); let t ← Dom.ix o 5
+    let sig ← ro rerr (← Dom.ix o 6)
+    let task ← (do match t with
+      | .arr _ => return Except.error (← rerr (← Dom.ix t 0), ← rb (← Dom.ix t 1))
+      | _ => return .ok (← ro rn t) : Except String (Except (E × Bool) (Option Nat)))
+    let loop : C Unit := do
+      let s ← get
+      message (Bd.num s.chainIx ++ cs " " ++ Bd.num s.chained.length ++ cs " " ++ Bd.num s.queue.length)
+      modify fun s => if act = "empty" then { s with queue := [] } else if act = "more" then { s with queue := s.queue ++ [cs "x"] } else if act = "first" then { s with queue := s.queue.drop 1 } else s
+      match e with | some e => raise e | none => pure ()
+    return unit (interaction { env with taskNow := task, sigErr := sig, falsy := fun h => h = 7 } loop f x)
+  | "task" =>
+    let t ← Dom.ix o 1
+    let task ← (do match t with
+      | .arr _ => return Except.error (← rerr (← Dom.ix t 0), ← rb (← Dom.ix t 1))
+      | _ => return .ok (← ro rn t) : Except String (Except (E × Bool) (Option Nat)))
+    return do return jo jn (← asyncTask { env with taskNow := task })
+  | "sigint" => return unit (sigint env (← rn (← Dom.ix o 2)) (← ro rn (← Dom.ix o 1)))
+  | "set_trace" => return unit (setTraceP env (← rn (← Dom.ix o 3)) (← ro rn (← Dom.ix o 1)) (← ro (rl rt) (← Dom.ix o 2)))
+  | "user" =>
+    let k ← (← Dom.ix o 1).getStr?; let f ← rn (← Dom.ix o 2); let v ← rn (← Dom.ix o 3); let ty ← rn (← Dom.ix o 4); let tb ← ro (rl rtbe) (← Dom.ix o 5); let nl ← rb (← Dom.ix o 6); let e ← ro rerr (← Dom.ix o 7)
+    let env := { env with noLine := fun _ => nl }
+    let inter : Option Nat → Option (List TbE) ⊕ Nat → C Unit := fun g x => do
+      message (cs "interaction " ++ (match g with | some g => Bd.num g | none => cs "None") ++ (match x with | .inl none => cs " None" | .inl (some t) => (t.map fun e => cs " " ++ Bd.num e.frame).flatten | .inr n => cs " x" ++ Bd.num n))
+      match e with | some e => raise e | none => pure ()
+    let d : Bd.Dbg := { fnm := fun a b => a = b, ev := fun _ _ => .raises, doClear := fun _ w => (.ok (), w), user := fun _ w => (.ok (), w) }
+    match k with
+    | "call" => return unit (userCall d inter f)
+    | "line" => return unit (userLine env inter f)
+    | "return" => return unit (userReturn env inter f v)
+    | _ => return unit (userException env inter f (ty = 1) ty v tb)
   | x => throw s!"pdb chain {x}"
 def runChain (j : Json) : Except String Json := do
   let log ← rl (fun p => do return (← (← Dom.ix p 0).getStr?, ← Dom.ix p 1, ← Dom.ix p 2)) (← field j "log")
@@ -312,16 +346,22 @@ def runChain (j : Json) : Except String Json := do
     mtime := fun i f => look "mtime" ri i [jt f]
     cause := fun n => (x n).1, context := fun n => (x n).2.1, suppress := fun n => (x n).2.2.1, tb := fun n => (x n).2.2.2
     sameX := fun i a b => look "same" rb i [jn a, jn b]
+    excLines := fun i v => look "lines" (rl rt) i [jn v]
     maxDepth := ← rn (← field j "max")
     tokens := fun t => (toks.lookup t).getD ([], some (notAsked "tokens")) }
   let q ← field j "pdb"
+  let u ← field j "bdb"
   let w : W := { cwd := ← rt (← field j "cwd"), files := fun f => (files.lookup f).getD [], bot := ← ro rn (← Dom.ix q 0)
-                 fr := fun i => let f := frames.getD i (none, 0, [], 0); { back := f.1, line := f.2.1, code := ⟨f.2.2.1, cs "f", 1, false, []⟩ } }
+                 stopf := ← ro rn (← Dom.ix u 0), stopl := ← ri (← Dom.ix u 1), enter := ← ro rn (← Dom.ix u 2), opcodes := ← rb (← Dom.ix u 3), current := ← ro rn (← Dom.ix u 4), skip := ← rl rt (← Dom.ix u 5)
+                 fr := fun i => let f := frames.getD i (none, 0, [], 0); { back := f.1, line := f.2.1, code := ⟨f.2.2.1, cs "f", 1, false, []⟩, mod := some (if f.2.2.2 = 0 then cs "m" else cs "k") } }
   let s : P := { w := w, cur := ← ro rn (← Dom.ix q 1), aliases := ← rl (rpair rt rt) (← Dom.ix q 2), queue := ← rl rt (← Dom.ix q 3), rc := ← rl rt (← Dom.ix q 4), task := ← ro rn (← Dom.ix q 5),
-                 chained := ← rl rn (← Dom.ix q 6), chainIx := ← ri (← Dom.ix q 7), mtimes := ← rl (rpair rt ri) (← Dom.ix q 8), lineno := some 5, conv := ← rl (rpair rn (rl (rpair rt rn))) (← Dom.ix q 9) }
+                 chained := ← rl rn (← Dom.ix q 6), chainIx := ← ri (← Dom.ix q 7), mtimes := ← rl (rpair rt ri) (← Dom.ix q 8), lineno := some 5, conv := ← rl (rpair rn (rl (rpair rt rn))) (← Dom.ix q 9)
+                 waitMain := ← rb (← Dom.ix u 6), main := ← rt (← Dom.ix u 7), allowInt := ← rb (← Dom.ix u 8), previous := ← ro rn (← Dom.ix u 9), cmds := ← rl (rpair ri (rl rt)) (← Dom.ix u 10), lastcmd := cs "z" }
   let ops ← rl (rchain env) (← field j "ops")
   let dump (s : P) : Json := jl [jl (s.queue.map jt), jl (s.rc.map jt), jl (s.chained.map jn), ji s.chainIx, jo ji s.lineno, jl (s.stack.map fun x => jl [jn x.1, jo ji x.2]), jn s.index, jo jn s.cur,
-    jl (s.tbLines.map fun x => jl [jn x.1, jo ji x.2]), jl ([0, 1, 2].filterMap fun g => (Bd.dget g s.conv).map fun l => jl [jn g, jl (l.map fun y => jl [jt y.1, jn y.2])]), jl (s.mtimes.map fun x => jl [jt x.1, ji x.2]), jo jn s.w.bot, jo jn s.w.stopf, ji s.w.stopl, jn s.tick]
+    jl (s.tbLines.map fun x => jl [jn x.1, jo ji x.2]), jl ([0, 1, 2].filterMap fun g => (Bd.dget g s.conv).map fun l => jl [jn g, jl (l.map fun y => jl [jt y.1, jn y.2])]), jl (s.mtimes.map fun x => jl [jt x.1, ji x.2]), jo jn s.w.bot, jo jn s.w.stopf, ji s.w.stopl, jn s.tick,
+    jl [jo jn s.w.retf, jo jn s.w.enter, .bool s.w.quitting, jo jn s.w.cmdf, jo ji s.w.cmdl, .bool s.w.opcodes, .bool s.w.on.isSome, jo jn s.w.current, .bool s.waitMain, .bool s.last, jo jn s.task, jn s.handler, jo jn s.previous],
+    jl ((List.range frames.length).map fun i => let f := s.w.fr i; jl [.bool f.trace, .bool f.ops, .bool f.lns, jl (((Bd.dget i s.locs).getD []).map fun x => jl [jt x.1, jl (x.2.map jn)])]), jl (s.w.saved.map fun x => jn x.1)]
   let (out, _) := ops.foldl (fun (out, s) o => match o { s with out := [] } with
     | (.ok v, s) => (out ++ [jl [v, jt s.out, dump s]], s)
     | (.error e, s) => (out ++ [jl [jerr e, jt s.out, dump s]], s)) (([] : List Json), s)
