@@ -1,3 +1,4 @@
+import PyLean.TextLibs.Em.FoldMp
 import PyLean.TextLibs.EmailDiff
 import PyLean.TextLibs.EmailFold
 
@@ -155,7 +156,7 @@ def runRefoldAny (fn : String) (j : Json) : Except String Json := do
     | .error e => Json.mkObj [("err", excJ e)]
     | .ok t =>
       let t := path.foldl (fun t i => t.kids.getD i default) t
-      match (if fn == "emr.header" then headerFold cfg pol fuel name t else refoldParseTree cfg pol fuel t) with
+      match (if fn == "emr.header" then Fd.headerFoldP cfg pol fuel name t else Fd.foldP cfg pol fuel t) with
       | .ok s => Json.mkObj [("f", strJ s)]
       | .error (.base .fuel) => Json.mkObj [("hang", toJson true)]
       | .error e => Json.mkObj [("err", Json.arr #[toJson e.cls, strJ e.msg])]
