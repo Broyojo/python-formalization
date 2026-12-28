@@ -10,6 +10,7 @@ import PyLean.CoreLibs.ValMod.Web2Laws
 import PyLean.CoreLibs.ValMod.More
 import PyLean.CoreLibs.ValMod.RobotsLaws
 import PyLean.CoreLibs.ValMod.CkLaws3
+import PyLean.CoreLibs.ValMod.LinesLaws
 
 /-! Registry entries of the statements about actual values -/
 
@@ -53,6 +54,27 @@ def entries : List Entry := [
     source := "Lib/http/cookiejar.py:1311-1368, 1847-1873, 1888-1902, 2099-2138"
     status := .proven, prop := ``Ja.FileValues, thm := some ``Ja.fileValues_proven
     notes := "Texts are lists of code points of any length. Assumed of a cookie: version is an int, expires None or an int, the flags True or False, name, domain and path texts, the others a text or None, as Cookie() makes them; the names in rest are different, and for the LWP lines the expiry is in the years 1 to 9999. The present time is a whole number of seconds. The file is its name and what was written to it; opening and writing do not fail; that os.open is asked for O_CREAT, O_WRONLY, O_TRUNC and the mode 0600 is part of the model. A cookie with expiry 0 is written by lwp_cookie_str without one. That a Mozilla file saved and loaded gives equal cookies (version 0, no port, comment or path_specified, discard exactly without an expiry, expiry not 0, no tab or line end, domain_specified and domain_initial_dot as the domain says) is only tested, as _really_load is not described here. Tested against CPython 3.15.2 on real cookies, jars and files (difftest/corelibs_values.py --area jar). At least four wrong functions for each are refuted. Lean: ValMod/CkLine.lean, CkLwp.lean, CkSave.lean, CkLaws3.lean." },
+  { id := "values-email-names"
+    pyFile := "Lib/email/_policybase.py"
+    pyFns := ["validate_header_name", "Compat32.header_source_parse"]
+    statement := "validate_header_name accepts exactly the texts that are at least one character from ! to ~, none of them a colon, and the same with one LF at the end; every other text is a ValueError with its repr. header_source_parse, for all first lines and all lists of further lines: The name is the text before the first colon of the first line, unchanged. The value is the one text that is left of the rest of all lines, joined, without the blanks, tabs, CR and LF before it and the CR and LF after it. A first line without a colon is the ValueError of an unpacking of one item."
+    source := "Lib/email/_policybase.py:21-25, 310-320"
+    status := .proven, prop := ``Hl.LineValues, thm := some ``Hl.lineValues_proven
+    notes := "Texts are lists of code points of any length. The regular expression is a direct matcher, compared with re by the test. One proposition (Hl.LineValues) holds the statements for the five functions of the entries values-email-names, values-email-policy and values-email-lines. repr is any function. That a name with a LF at its end is accepted comes from the $ of the expression, _policybase.py:19. For no line at all the function raises IndexError, which is only tested. Tested against CPython 3.15.2 on real arguments (difftest/corelibs_values.py --area email). Four wrong functions for each are refuted. Lean: ValMod/Lines.lean, LinesLaws.lean." },
+  { id := "values-email-policy"
+    pyFile := "Lib/email/policy.py"
+    pyFns := ["EmailPolicy.header_source_parse", "EmailPolicy.header_fetch_parse"]
+    statement := "header_source_parse, for all first lines and all lists of further lines: The name is the text before the first colon of the first line, unchanged. The value is the one text that is left of the rest of all lines, joined, without the blanks, tabs, CR and LF before it and the CR and LF after it. A first line without a colon is the ValueError of an unpacking of one item. header_fetch_parse gives for every text what the header factory gives for the name and the text without any CR or LF, and an object with an attribute name as it is."
+    source := "Lib/email/policy.py:124-135, 157-170"
+    status := .proven, prop := ``Hl.LineValues, thm := some ``Hl.lineValues_proven
+    notes := "Texts are lists of code points of any length. The regular expression is a direct matcher, compared with re by the test. One proposition (Hl.LineValues) holds the statements for the five functions of the entries values-email-names, values-email-policy and values-email-lines. The factory is any function of the name and the text, which may raise. The bodies of the two header_source_parse are the same statements, so they have one model. Tested against CPython 3.15.2 on real arguments (difftest/corelibs_values.py --area email). Four wrong functions for each are refuted. Lean: ValMod/Lines.lean, LinesLaws.lean." },
+  { id := "values-email-lines"
+    pyFile := "Lib/email/generator.py"
+    pyFns := ["Generator._write_lines"]
+    statement := "For all texts: after what the file has, the text is written with the separator of the generator in the place of each of its line ends (CR LF, CR or LF) and nothing else changed; there is only one such text."
+    source := "Lib/email/generator.py:151-160"
+    status := .proven, prop := ``Hl.LineValues, thm := some ``Hl.lineValues_proven
+    notes := "Texts are lists of code points of any length. The regular expression is a direct matcher, compared with re by the test. One proposition (Hl.LineValues) holds the statements for the five functions of the entries values-email-names, values-email-policy and values-email-lines. The file is its text and write does not fail; write is that of Generator, which adds a text. The separator _NL is any text. Tested against CPython 3.15.2 on real arguments (difftest/corelibs_values.py --area email). Four wrong functions for each are refuted. Lean: ValMod/Lines.lean, LinesLaws.lean." },
   { id := "values-cookiejar-dates"
     pyFile := "Lib/http/cookiejar.py"
     pyFns := ["_timegm", "time2isoz", "time2netscape", "offset_from_tz_string", "_str2time", "http2time", "iso2time"]

@@ -5,7 +5,7 @@ Lib/email/generator.py	74	121	Generator.flatten	flatten(self, msg, unixfrom=Fals
 Lib/email/generator.py	123	128	Generator.clone	clone(self, fp)	modelled	email-generator-frame	
 Lib/email/generator.py	143	145	Generator._new_buffer	_new_buffer(self)	modelled	email-generator-frame	
 Lib/email/generator.py	147	149	Generator._encode	_encode(self, s)	modelled	email-generator-frame	
-Lib/email/generator.py	151	160	Generator._write_lines	_write_lines(self, lines)	todo		withdrawn: only opaque steps (effects per line; the split and the last line are opaque); the result for actual arguments is not stated; entries were email-generator-frame
+Lib/email/generator.py	151	160	Generator._write_lines	_write_lines(self, lines)	todo		awaiting re-review: email-generator-frame,values-email-lines
 Lib/email/generator.py	167	204	Generator._write	_write(self, msg)	modelled	email-generator-frame	
 Lib/email/generator.py	206	220	Generator._dispatch	_dispatch(self, msg)	todo		withdrawn: only opaque steps (method name built of the types by replace); the result for actual arguments is not stated; entries were email-generator-frame
 Lib/email/generator.py	226	239	Generator._write_headers	_write_headers(self, msg)	todo		withdrawn: only opaque steps (folded lines checked by regex); the result for actual arguments is not stated; entries were email-generator-frame

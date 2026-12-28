@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/_policybase.py	21	25	validate_header_name	validate_header_name(name)	todo		withdrawn: only opaque steps (one opaque regex test decides, then one text); the result for actual arguments is not stated; entries were email-policybase
+Lib/email/_policybase.py	21	25	validate_header_name	validate_header_name(name)	todo		awaiting re-review: email-policybase,values-email-names
 Lib/email/_policybase.py	50	62	_PolicyBase.__init__	__init__(self, **kw)	modelled	email-policybase	
 Lib/email/_policybase.py	64	67	_PolicyBase.__repr__	__repr__(self)	modelled	email-policybase	
 Lib/email/_policybase.py	69	85	_PolicyBase.clone	clone(self, **kw)	modelled	email-policybase	
@@ -16,7 +16,7 @@ Lib/email/_policybase.py	255	263	Policy.header_fetch_parse	header_fetch_parse(se
 Lib/email/_policybase.py	266	275	Policy.fold	fold(self, name, value)	modelled	email-policy-methods	
 Lib/email/_policybase.py	278	285	Policy.fold_binary	fold_binary(self, name, value)	modelled	email-policy-methods	
 Lib/email/_policybase.py	298	308	Compat32._sanitize_header	_sanitize_header(self, name, value)	modelled	email-policy-methods	
-Lib/email/_policybase.py	310	320	Compat32.header_source_parse	header_source_parse(self, sourcelines)	todo		withdrawn: only opaque steps (name and value cut out of the lines); the result for actual arguments is not stated; entries were email-policy-methods
+Lib/email/_policybase.py	310	320	Compat32.header_source_parse	header_source_parse(self, sourcelines)	todo		awaiting re-review: email-policy-methods,values-email-names
 Lib/email/_policybase.py	322	327	Compat32.header_store_parse	header_store_parse(self, name, value)	modelled	email-policy-methods	
 Lib/email/_policybase.py	329	334	Compat32.header_fetch_parse	header_fetch_parse(self, name, value)	modelled	email-policy-methods	
 Lib/email/_policybase.py	336	344	Compat32.fold	fold(self, name, value)	modelled	email-policy-methods	
