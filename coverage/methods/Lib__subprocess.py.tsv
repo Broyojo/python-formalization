@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/subprocess.py	139	143	CalledProcessError.__init__	__init__(self, returncode, cmd, output=None, stderr=None)	modelled	subprocess-errors	
-Lib/subprocess.py	145	155	CalledProcessError.__str__	__str__(self)	todo		awaiting re-review: subprocess-errors,values-subprocess
+Lib/subprocess.py	145	155	CalledProcessError.__str__	__str__(self)	modelled	subprocess-errors,values-subprocess	
 Lib/subprocess.py	158	160	CalledProcessError.stdout	stdout(self)	modelled	subprocess-errors	
 Lib/subprocess.py	163	166	CalledProcessError.stdout	stdout(self, value)	modelled	subprocess-errors	
 Lib/subprocess.py	176	180	TimeoutExpired.__init__	__init__(self, cmd, timeout, output=None, stderr=None)	modelled	subprocess-errors	
@@ -18,28 +18,28 @@ Lib/subprocess.py	350	361	_cleanup	_cleanup()	modelled	subprocess-helpers
 Lib/subprocess.py	368	372	_deadline_remaining	_deadline_remaining(endtime)	modelled	subprocess-helpers	
 Lib/subprocess.py	375	384	_flush_stdin	_flush_stdin(stdin)	modelled	subprocess-helpers	
 Lib/subprocess.py	387	398	_make_input_view	_make_input_view(input_data)	modelled	subprocess-helpers	
-Lib/subprocess.py	401	404	_translate_newlines	_translate_newlines(data, encoding, errors)	todo		awaiting re-review: subprocess-helpers,values-subprocess
-Lib/subprocess.py	411	418	_optim_args_from_interpreter_flags	_optim_args_from_interpreter_flags()	todo		awaiting re-review: subprocess-flags,values-subprocess
+Lib/subprocess.py	401	404	_translate_newlines	_translate_newlines(data, encoding, errors)	modelled	subprocess-helpers,values-subprocess	
+Lib/subprocess.py	411	418	_optim_args_from_interpreter_flags	_optim_args_from_interpreter_flags()	modelled	subprocess-flags,values-subprocess	
 Lib/subprocess.py	421	480	_args_from_interpreter_flags	_args_from_interpreter_flags()	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the list for actual flags, warning options and -X options
 Lib/subprocess.py	483	499	_text_encoding	_text_encoding()	modelled	subprocess-flags	
 Lib/subprocess.py	502	516	call	call(*popenargs, timeout=None, **kwargs)	modelled	subprocess-call	
 Lib/subprocess.py	519	535	check_call	check_call(*popenargs, **kwargs)	modelled	subprocess-call	
 Lib/subprocess.py	538	588	check_output	check_output(*popenargs, timeout=None, **kwargs)	modelled	subprocess-call	
 Lib/subprocess.py	602	606	CompletedProcess.__init__	__init__(self, args, returncode, stdout=None, stderr=None)	modelled	subprocess-run	
-Lib/subprocess.py	608	615	CompletedProcess.__repr__	__repr__(self)	todo		awaiting re-review: subprocess-run,values-subprocess
+Lib/subprocess.py	608	615	CompletedProcess.__repr__	__repr__(self)	modelled	subprocess-run,values-subprocess	
 Lib/subprocess.py	620	624	CompletedProcess.check_returncode	check_returncode(self)	modelled	subprocess-run	
 Lib/subprocess.py	627	694	run	run(*popenargs, input=None, capture_output=False, timeout=None, check=False, **kwargs)	modelled	subprocess-run,subprocess-run-output-law	
 Lib/subprocess.py	697	764	list2cmdline	list2cmdline(seq)	modelled	subprocess-list2cmdline,subprocess-cmdline-law	
-Lib/subprocess.py	770	800	getstatusoutput	getstatusoutput(cmd, *, encoding=None, errors=None)	todo		awaiting re-review: subprocess-call,values-subprocess
-Lib/subprocess.py	802	812	getoutput	getoutput(cmd, *, encoding=None, errors=None)	todo		awaiting re-review: subprocess-call,values-subprocess
+Lib/subprocess.py	770	800	getstatusoutput	getstatusoutput(cmd, *, encoding=None, errors=None)	modelled	subprocess-call,values-subprocess	
+Lib/subprocess.py	802	812	getoutput	getoutput(cmd, *, encoding=None, errors=None)	modelled	subprocess-call,values-subprocess	
 Lib/subprocess.py	816	864	_use_posix_spawn	_use_posix_spawn()	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual platform and an actual text of the libc version, compared by numbers
 Lib/subprocess.py	867	882	_can_use_pidfd_open	_can_use_pidfd_open()	modelled	subprocess-platform	
 Lib/subprocess.py	885	914	_can_use_kqueue	_can_use_kqueue()	modelled	subprocess-platform	
 Lib/subprocess.py	991	1249	Popen.__init__	__init__(self, args, bufsize=-1, executable=None, stdin=None, stdout=None, stderr=None, preexec_fn=None, close_fds=True, shell=False, cwd=None, env=None, universal_newlines=None, startupinfo=None, creationflags=0, restore_signals=True, start_new_session=False, pass_fds=(), *, user=None, group=None, extra_groups=None, encoding=None, errors=None, text=None, umask=-1, pipesize=-1, process_group=None)	modelled	subprocess-popen-init,subprocess-init-closes-law	
-Lib/subprocess.py	1251	1258	Popen.__repr__	__repr__(self)	todo		awaiting re-review: subprocess-popen-small,values-subprocess
+Lib/subprocess.py	1251	1258	Popen.__repr__	__repr__(self)	modelled	subprocess-popen-small,values-subprocess	
 Lib/subprocess.py	1263	1266	Popen.universal_newlines	universal_newlines(self)	modelled	subprocess-popen-small	
 Lib/subprocess.py	1269	1270	Popen.universal_newlines	universal_newlines(self, universal_newlines)	modelled	subprocess-popen-small	
-Lib/subprocess.py	1272	1274	Popen._translate_newlines	_translate_newlines(self, data, encoding, errors)	todo		awaiting re-review: subprocess-popen-small,values-subprocess
+Lib/subprocess.py	1272	1274	Popen._translate_newlines	_translate_newlines(self, data, encoding, errors)	modelled	subprocess-popen-small,values-subprocess	
 Lib/subprocess.py	1276	1277	Popen.__enter__	__enter__(self)	modelled	subprocess-popen-small	
 Lib/subprocess.py	1279	1304	Popen.__exit__	__exit__(self, exc_type, value, traceback)	modelled	subprocess-popen-small	
 Lib/subprocess.py	1306	1319	Popen.__del__	__del__(self, _maxsize=sys.maxsize, _warn=warnings.warn)	modelled	subprocess-popen-small	
