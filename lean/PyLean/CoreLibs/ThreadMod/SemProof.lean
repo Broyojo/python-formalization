@@ -388,9 +388,9 @@ theorem step_all {q : Req} {o : Option Ans} {s' : SS} (G : Glb bd v0 s i) (L : L
       exact step_exit G h (fun f => ⟨f, by simp [Gives, Int.not_lt.2 n1, hb]⟩) rfl
 end
 
-theorem sinv {bd : Bool} {v : Int} {times : Nat → Int} {g : G SS SCall} (h0 : 0 ≤ v) (hr : Reach (ssys (fun k W => semaphoreAcquire W k) (srel bd)) { value := .int v, init := .int v, times := times } g) :
-    ∃ f, SInv bd v g.s f g.log ∧ ∀ t, (f t).map (·.1) = (g.run t).map (·.1) := by
-  refine reach_inv (slink bd) (SInv bd v) ?_ ?_ ?_ ?_ hr
+theorem sinv' {bd : Bool} {v : Int} {times : Nat → Int} {g : G SS SCall} (h0 : 0 ≤ v) (hr : Reach (ssys (fun k W => semaphoreAcquire W k) (srel bd)) { value := .int v, init := .int v, times := times } g) :
+    ∃ f, SInv bd v g.s f g.log ∧ Runs (smach bd) g f := by
+  refine reach_inv' (slink bd) (SInv bd v) ?_ ?_ ?_ ?_ hr
   · refine ⟨v, ⟨rfl, rfl, h0, fun _ => Int.le_refl _, by simp, by simp [Asleep]⟩, fun t => by simp [LocS, Free, Mem], ⟨[], by simp, by simp [under], by simp [balance, tot]⟩, by simp⟩
   · rintro s f l t c ⟨i, G, L, S, O⟩ ft
     have me := L t; rw [ft] at me
@@ -438,6 +438,10 @@ theorem sinv {bd : Bool} {v : Int} {times : Nat → Int} {g : G SS SCall} (h0 : 
     · rcases List.mem_cons.1 hx with rfl | hx
       · exact me'.2
       · exact O x hx
+theorem sinv {bd : Bool} {v : Int} {times : Nat → Int} {g : G SS SCall} (h0 : 0 ≤ v) (hr : Reach (ssys (fun k W => semaphoreAcquire W k) (srel bd)) { value := .int v, init := .int v, times := times } g) :
+    ∃ f, SInv bd v g.s f g.log ∧ ∀ t, (f t).map (·.1) = (g.run t).map (·.1) := by
+  obtain ⟨f, i, r⟩ := sinv' h0 hr
+  exact ⟨f, i, r.weak⟩
 theorem semLaw (bd : Bool) : SemLawOf bd (fun k W => semaphoreAcquire W k) (srel bd) := by
   intro v times g h0 hr
   obtain ⟨f, ⟨i, G, L, S, O⟩, fg⟩ := sinv h0 hr

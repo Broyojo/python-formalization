@@ -275,9 +275,9 @@ theorem stepE_all {q : Req} {o : Option Ans} {s' : SS} (G : GlE S s) (L : LocE S
     obtain ⟨rfl, rfl⟩ := one (by simpa [eexec, sexec] using hx); obtain ⟨l, m, a, ok, hS⟩ := L
     exact ⟨_, .inr ⟨_, rfl, rfl⟩, ⟨nd, ⟨b0, bv, bS⟩, fun _ => a⟩, ⟨⟨by simp, m⟩, ok, fun m h e => hS m h (by cases e; rfl)⟩, fun u hu => frameE_lock hu (.inr l) (.inl rfl) (fun _ => Iff.rfl) .inl⟩
 end
-theorem einv {times : Nat → Int} {g : G SS ECall} (hr : Reach (esys (fun W => eventSet W) fun W => eventWait W) { value := boolV false, init := noneV, times := times } g) :
-    ∃ f, EInv g.s f g.log ∧ ∀ t, (f t).map (·.1) = (g.run t).map (·.1) := by
-  refine reach_inv elink EInv ?_ ?_ ?_ ?_ hr
+theorem einv' {times : Nat → Int} {g : G SS ECall} (hr : Reach (esys (fun W => eventSet W) fun W => eventWait W) { value := boolV false, init := noneV, times := times } g) :
+    ∃ f, EInv g.s f g.log ∧ Runs emach g f := by
+  refine reach_inv' elink EInv ?_ ?_ ?_ ?_ hr
   · exact ⟨False, False.elim, ⟨by simp, ⟨false, rfl, by simp⟩, by simp [Asleep]⟩, fun t => by simp [LocE, Free, Mem], by simp⟩
   · rintro s f l t c ⟨S, B, G, L, O⟩ ft
     have me := L t; rw [ft] at me
@@ -327,6 +327,10 @@ theorem einv {times : Nat → Int} {g : G SS ECall} (hr : Reach (esys (fun W => 
     · rcases List.mem_cons.1 hx with rfl | hx
       · exact me.2
       · exact O x hx
+theorem einv {times : Nat → Int} {g : G SS ECall} (hr : Reach (esys (fun W => eventSet W) fun W => eventWait W) { value := boolV false, init := noneV, times := times } g) :
+    ∃ f, EInv g.s f g.log ∧ ∀ t, (f t).map (·.1) = (g.run t).map (·.1) := by
+  obtain ⟨f, i, r⟩ := einv' hr
+  exact ⟨f, i, r.weak⟩
 theorem eventLaw_proven : EventLaw := by
   intro times g hr
   obtain ⟨f, ⟨S, B, G, L, O⟩, fg⟩ := einv hr

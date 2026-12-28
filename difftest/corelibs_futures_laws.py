@@ -43,7 +43,7 @@ def fits(out, call, a, r):
     return kind == "error" and (v is out[1] if isinstance(out[1], BaseException) else type(v) is TypeError)
 
 
-def law_future(rng):
+def law_future(rng, deep=False):
     s, log = Sched(rng), []
     with world(s), mock.patch.object(threading, "RLock", lambda: threading._RLock()):
         f = watched(_base.Future, s, ("_state", "_result", "_exception"))()
@@ -69,13 +69,20 @@ def law_future(rng):
             seen[0] = out
             for c, a, r in log:
                 assert fits(out, c, a, r), (out, c, a, r)
+            if deep:        # a waiter that sleeps is in the deque with its lock held
+                c = raw(f, "_condition")
+                assert c._lock._block.held or out is None or not [w for w in c._waiters if w.held], log
             assert sum(c in ("set_result", "set_exception") and r[0] == "ok" for c, _, r in log) <= 1, log
         waiting = s.run(look)
         assert not waiting or outcome(f) is None, (log, outcome(f))
 
 
+def law_future_condition(rng):
+    law_future(rng, True)
+
+
 logging.getLogger("concurrent.futures").disabled = True
-LAWS = {"futures-future-law": (law_future, 1)}
+LAWS = {"futures-future-law": (law_future, 1), "futures-future-condition": (law_future_condition, 1)}
 if __name__ == "__main__":
     import lawtest
     lawtest.main(LAWS)

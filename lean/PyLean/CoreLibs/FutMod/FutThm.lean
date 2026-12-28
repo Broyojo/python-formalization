@@ -25,8 +25,8 @@ theorem fits_step {s s' : FS} {t : Nat} {c : FCall} {p : FPc} {o : Option Ans} (
   rcases F (t + 1) (by omega) with rfl | ⟨_, _, _, f⟩
   · exact fun _ h => h
   · exact f
-theorem finv {g : G FS FCall} (hr : Reach (fsys {}) {} g) : ∃ f, FInv g.s f g.log ∧ ∀ t, (f t).map (·.1) = (g.run t).map (·.1) := by
-  refine reach_inv flink FInv ?_ ?_ ?_ ?_ hr
+theorem finv' {g : G FS FCall} (hr : Reach (fsys {}) {} g) : ∃ f, FInv g.s f g.log ∧ Runs fmach g f := by
+  refine reach_inv' flink FInv ?_ ?_ ?_ ?_ hr
   · refine ⟨⟨fun _ => ⟨fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩, by simp, by simp⟩, fun t => by simp [LocF, Away], by simp, by simp, by simp, by simp [wins], by simp [wins]⟩
   · rintro s f l t c ⟨G, L, O, U⟩ ft
     have me := L t; rw [ft] at me
@@ -101,6 +101,9 @@ theorem finv {g : G FS FCall} (hr : Reach (fsys {}) {} g) : ∃ f, FInv g.s f g.
     · rw [wins_cons] at h; split at h
       · rename_i p; exact (U.2.1 t _ ft p).2
       · exact U.2.2.2 h
+theorem finv {g : G FS FCall} (hr : Reach (fsys {}) {} g) : ∃ f, FInv g.s f g.log ∧ ∀ t, (f t).map (·.1) = (g.run t).map (·.1) := by
+  obtain ⟨f, i, r⟩ := finv' hr
+  exact ⟨f, i, r.weak⟩
 theorem futureLaw_proven : FutureLaw := by
   intro g hr
   obtain ⟨f, ⟨G, L, O, U⟩, _⟩ := finv hr

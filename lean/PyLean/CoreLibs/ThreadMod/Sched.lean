@@ -163,22 +163,20 @@ structure Mach (C P : Type) where
 def Mach.at (X : Mach C P) (t : Nat) (c : C) (h : List V) : P := h.foldl (X.next t) (X.init t c)
 /-- The machine is the body: after all answers that are no exceptions it asks for the same or has the same outcome. -/
 def Mach.Is (X : Mach C P) (Y : Sys S C) : Prop := ∀ t c h, replay (Y.body (h.length + 1) t c) (h.map .ok) = X.view (X.at t c h)
+/-- The machines of the threads are where the answers have brought them. -/
+def Runs (X : Mach C P) (g : G S C) (f : Nat → Option (C × P)) : Prop := ∀ t, match g.run t with | none => f t = none | some (c, h) => ∃ h' : List V, h = h'.map .ok ∧ f t = some (c, X.at t c h')
 /-- An invariant of all schedules, `I s pc log`, which shows too that no answer is an exception -/
-theorem reach_inv {Y : Sys S C} {X : Mach C P} (L : X.Is Y) {s0 : S} (I : S → (Nat → Option (C × P)) → List (Nat × C × Ans) → Prop)
+theorem reach_inv' {Y : Sys S C} {X : Mach C P} (L : X.Is Y) {s0 : S} (I : S → (Nat → Option (C × P)) → List (Nat × C × Ans) → Prop)
     (h0 : I s0 (fun _ => none) [])
     (hs : ∀ s f l t c, I s f l → f t = none → I s (upd f t (some (c, X.init t c))) l)
     (ha : ∀ s f l t c p q o s', I s f l → f t = some (c, p) → X.view p = .inl q → (o, s') ∈ Y.exec t q s → match o with | none => I s' f l | some (.ok v) => I s' (upd f t (some (c, X.next t p v))) l | some (.error _) => False)
     (hf : ∀ s f l t c p o, I s f l → f t = some (c, p) → X.view p = .inr o → I s (upd f t none) ((t, c, o) :: l))
-    {g : G S C} (hr : Reach Y s0 g) : ∃ f, I g.s f g.log ∧ ∀ t, (f t).map (·.1) = (g.run t).map (·.1) := by
+    {g : G S C} (hr : Reach Y s0 g) : ∃ f, I g.s f g.log ∧ Runs X g f := by
   obtain ⟨l, hl⟩ := hr
-  let R := fun (g : G S C) (f : Nat → Option (C × P)) => ∀ t, match g.run t with | none => f t = none | some (c, h) => ∃ h' : List V, h = h'.map .ok ∧ f t = some (c, X.at t c h')
+  let R := Runs (S := S) X
   suffices ∀ (l) (g0 g : G S C) f, runG Y l g0 = some g → R g0 f → I g0.s f g0.log → ∃ f, I g.s f g.log ∧ R g f by
     obtain ⟨f, i, r⟩ := this l _ g (fun _ => none) hl (fun _ => rfl) h0
-    refine ⟨f, i, fun t => ?_⟩
-    have := r t
-    cases h : g.run t with
-    | none => rw [h] at this; simpa using this
-    | some x => rw [h] at this; obtain ⟨_, _, e⟩ := this; simp [e]
+    exact ⟨f, i, r⟩
   intro l; induction l with
   | nil => intro g0 g f h r i; cases h; exact ⟨f, i, r⟩
   | cons x l ih =>
@@ -224,6 +222,20 @@ theorem reach_inv {Y : Sys S C} {X : Mach C P} (L : X.Is Y) {s0 : S} (I : S → 
           exact ih _ g _ h2 r (ha _ _ _ _ _ _ _ _ _ i hp hq (List.mem_of_getElem? hx))
         · cases h1
     · cases h1
+
+theorem Runs.weak {X : Mach C P} {g : G S C} {f : Nat → Option (C × P)} (r : Runs X g f) (t : Nat) : (f t).map (·.1) = (g.run t).map (·.1) := by
+  have := r t
+  cases h : g.run t with
+  | none => rw [h] at this; simpa using this
+  | some x => rw [h] at this; obtain ⟨_, _, e⟩ := this; simp [e]
+
+theorem reach_inv {Y : Sys S C} {X : Mach C P} (L : X.Is Y) {s0 : S} (I : S → (Nat → Option (C × P)) → List (Nat × C × Ans) → Prop)
+    (h0 : I s0 (fun _ => none) [])
+    (hs : ∀ s f l t c, I s f l → f t = none → I s (upd f t (some (c, X.init t c))) l)
+    (ha : ∀ s f l t c p q o s', I s f l → f t = some (c, p) → X.view p = .inl q → (o, s') ∈ Y.exec t q s → match o with | none => I s' f l | some (.ok v) => I s' (upd f t (some (c, X.next t p v))) l | some (.error _) => False)
+    (hf : ∀ s f l t c p o, I s f l → f t = some (c, p) → X.view p = .inr o → I s (upd f t none) ((t, c, o) :: l))
+    {g : G S C} (hr : Reach Y s0 g) : ∃ f, I g.s f g.log ∧ ∀ t, (f t).map (·.1) = (g.run t).map (·.1) := by
+  obtain ⟨f, i, r⟩ := reach_inv' L I h0 hs ha hf hr; exact ⟨f, i, r.weak⟩
 
 /-! ### The machine of a body -/
 

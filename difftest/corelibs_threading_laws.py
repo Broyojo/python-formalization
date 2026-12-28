@@ -331,6 +331,7 @@ def law_barrier(rng):
 
 
 LAWS = {"threading-rlock-law": (law_rlock, 1), "threading-semaphore-law": (law_semaphore, 1), "threading-bounded-semaphore-law": (law_bounded, 1), "threading-event-law": (law_event, 1),
+        "threading-semaphore-condition": (law_semaphore, 1), "threading-bounded-semaphore-condition": (law_bounded, 1), "threading-event-condition": (law_event, 1),
         "threading-condition-unproved": (law_notify, 1), "threading-barrier-unproved": (law_barrier, 1)}
 if __name__ == "__main__":
     import lawtest
