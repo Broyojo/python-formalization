@@ -773,7 +773,55 @@ def mktimetz(rng):
     return case([data], go, x=[got])
 
 
-GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname, "flush": flush, "formatters": formatters, "decode2231": decode2231, "maxappend": maxappend, "mktimetz": mktimetz}
+FROM, TO = -62135596800, 253402300799
+
+
+def seconds(rng, edge=0):
+    lo, hi = FROM + edge, TO - edge
+    return rng.choice([lo, hi, 0, -1, 1, 951782400, 951868799, 1005268127, rng.randrange(lo, hi + 1), rng.randrange(lo, hi + 1), rng.randrange(-10**9, 2 * 10**9), 86400 * rng.randrange(-30000, 60000) + rng.randrange(-1, 2)])
+
+
+def formatdt(rng):
+    import datetime as DT
+    from email.utils import format_datetime
+    t, off = seconds(rng), rng.choice([0, 1, -1, 60, -300, 330, -210, 1439, -1439, rng.randrange(-1439, 1440)])
+    kind = rng.choice(["none", "utc", "fixed"])
+    wall = DT.datetime(1970, 1, 1) + DT.timedelta(seconds=t)
+
+    class Other(DT.tzinfo):
+        def utcoffset(self, dt):
+            return DT.timedelta(minutes=off)
+
+        def dst(self, dt):
+            return None
+    tz = {"none": None, "utc": DT.timezone.utc, "fixed": Other() if off == 0 or rng.random() < 0.3 else DT.timezone(DT.timedelta(minutes=off))}[kind]
+    gmt = rng.random() < 0.4
+    return case([t, {"none": None, "utc": "utc", "fixed": off}[kind], gmt], lambda: format_datetime(wall.replace(tzinfo=tz), gmt))
+
+
+def formatdate(rng):
+    import datetime as DT
+    import os
+    import time
+    import email.utils as U
+    now, t = rng.randrange(0, 2 * 10**9), rng.choice([None, seconds(rng, 200000)])
+    zone = rng.choice(["UTC0", "EST5EDT,M3.2.0,M11.1.0", "IST-5:30", "NST3:30", "XXX-14", "CET-1CEST,M3.5.0,M10.5.0/3"])
+    os.environ["TZ"] = zone
+    time.tzset()
+    real = now if t is None else t
+    off = time.localtime(real).tm_gmtoff
+    assert off % 60 == 0
+    loc, gmt = rng.random() < 0.5, rng.random() < 0.5
+    fake = type(time)("time")
+    fake.time = lambda: now
+
+    def go():
+        with patched((U, "time", fake)):
+            return U.formatdate(t, loc, gmt)
+    return case([t, loc, gmt], go, x=[now, off // 60])
+
+
+GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname, "flush": flush, "formatters": formatters, "decode2231": decode2231, "maxappend": maxappend, "mktimetz": mktimetz, "formatdt": formatdt, "formatdate": formatdate}
 ONLY = [a[7:] for a in sys.argv if a.startswith("--only=")]
 sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
 

@@ -10,6 +10,7 @@ import PyLean.TextLibs.Rt.FlushWrong
 import PyLean.TextLibs.Rt.FormattersWrong
 import PyLean.TextLibs.Rt.MailWrong
 import PyLean.TextLibs.Rt.MailTimeWrong
+import PyLean.TextLibs.Rt.MailDateWrong
 
 /-! `rtx.*` difftest cases, see difftest/textlibs_values_x.py: as `rtv.*` in DiffV.lean, for the later bodies -/
 
@@ -96,6 +97,12 @@ def bodiesX (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
     | [r] =>
       let mk (a : List JsonMod.Any.V) : Except PyExc Int := if a = (l.take 8).map toMail ++ [.int (-1)] then (match r with | .int n => .ok n | _ => .error (.overflowError "mktime argument out of range")) else .error (.valueError "other tuple")
       some (runMail (Em.mktimeTzP (Mail.dW mk) (toMail (.tup l))) [] fun v _ => v)
+    | _ => none
+  | "rtx.formatdt", [.int t, z, g] =>
+    let tz := match z with | .none => .none | .int m => Mail.zoneV m | _ => Mail.utcV
+    some (runMail (Em.formatDtP (Mail.sW (fun _ => 0) Mail.sCall0) (Mail.stampV t tz, toMail g)) [] fun v _ => v)
+  | "rtx.formatdate", [t, l, g] => match x with
+    | [.int now, .int off] => some (runMail (Em.formatdateP (Mail.sW (fun _ => off) (Mail.sCall (fun _ => off) now)) (toMail t, toMail l, toMail g)) [] fun v _ => v)
     | _ => none
   | _, _ => none
 def runX := runWith bodiesX

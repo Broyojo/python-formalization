@@ -9,8 +9,8 @@ Lib/email/utils.py	193	205	_check_parenthesis	_check_parenthesis(addr)	modelled	
 Lib/email/utils.py	208	215	_pre_parse_validation	_pre_parse_validation(email_header_fields)	modelled	emailutils-check-any,emailutils-pair-law	
 Lib/email/utils.py	218	227	_post_parse_validation	_post_parse_validation(parsed_email_header_tuples)	modelled	emailutils-check-any,emailutils-pair-law	
 Lib/email/utils.py	230	237	_format_timetuple_and_zone	_format_timetuple_and_zone(timetuple, zone)	modelled	emailutils-date-any,emailutils-date-law	
-Lib/email/utils.py	239	266	formatdate	formatdate(timeval=None, localtime=False, usegmt=False)	todo		withdrawn: only opaque steps (choice of time and one text); the result for actual arguments is not stated; entries were emailutils-date-any
-Lib/email/utils.py	268	284	format_datetime	format_datetime(dt, usegmt=False)	todo		withdrawn: only opaque steps (two tests and one text); the result for actual arguments is not stated; entries were emailutils-date-any
+Lib/email/utils.py	239	266	formatdate	formatdate(timeval=None, localtime=False, usegmt=False)	todo		awaiting re-review: emailutils-date-any,rt-email-formatdate
+Lib/email/utils.py	268	284	format_datetime	format_datetime(dt, usegmt=False)	todo		awaiting re-review: emailutils-date-any,rt-email-format-datetime
 Lib/email/utils.py	287	312	make_msgid	make_msgid(idstring=None, domain=None)	modelled	emailutils-msgid-any	
 Lib/email/utils.py	315	326	parsedate_to_datetime	parsedate_to_datetime(data)	todo		withdrawn: only opaque steps (tuple cut and timezone built); the result for actual arguments is not stated; entries were emailutils-todatetime-any
 Lib/email/utils.py	329	356	parseaddr	parseaddr(addr, *, strict=True)	modelled	emailutils-parseaddr-any,emailutils-pair-law	

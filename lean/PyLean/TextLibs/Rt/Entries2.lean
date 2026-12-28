@@ -3,6 +3,7 @@ import PyLean.TextLibs.Rt.ConfigWrong
 import PyLean.TextLibs.Rt.FlushWrong
 import PyLean.TextLibs.Rt.FormattersWrong
 import PyLean.TextLibs.Rt.LogRecWrong
+import PyLean.TextLibs.Rt.MailDateWrong
 import PyLean.TextLibs.Rt.MailTimeWrong
 import PyLean.TextLibs.Rt.MailWrong
 import PyLean.TextLibs.Rt.Opt2Wrong
@@ -145,5 +146,15 @@ def rtEntries2 : List Entry := [
     statement := "mktime_tz(data) for a tuple of ten: with an offset z it is the number t for which t + z seconds after the start of 1970 is the date and time of the first six; the days are counted by whole years and months with the leap years of the Gregorian calendar. Weekday, day of the year and the flag do not count. For the offset None it is what time.mktime gives, value or exception, for the first eight and -1 as the flag. Nothing changes."
     source := "Lib/email/_parseaddr.py:192-202", status := .proven
     prop := ``Rt.Mail.MktimeTzReal, thm := some ``Rt.Mail.mktimeTzReal_proven
-    notes := "The year is from 1 to 9999 and the month from 1 to 12 (outside it is a ValueError of datetime.date); day, hour, minute, second and offset are any ints, and count on, so 24:00 is 0:00 of the next day. calendar.timegm is the project's model of its body; time.mktime, which depends on the zone of the machine, is a parameter. Wrong functions that give another result, each refuted on actual values: Mail.mk_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." }]
+    notes := "The year is from 1 to 9999 and the month from 1 to 12 (outside it is a ValueError of datetime.date); day, hour, minute, second and offset are any ints, and count on, so 24:00 is 0:00 of the next day. calendar.timegm is the project's model of its body; time.mktime, which depends on the zone of the machine, is a parameter. Wrong functions that give another result, each refuted on actual values: Mail.mk_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." },
+  { id := "rt-email-format-datetime", pyFile := "Lib/email/utils.py", pyFns := ["format_datetime"]
+    statement := "format_datetime(dt, usegmt) for a datetime whose fields say a date of the years 1 to 9999 and a time: the text 'Fri, 09 Nov 2001 01:08:47 zone' of these fields, with the English day of the week counted from the days since Thursday, 1 January 1970, two digits for day, hour, minute and second and four for the year. The zone is -0000 without a tzinfo, else the sign and hhmm of the offset of the tzinfo; with a true usegmt it is GMT if the tzinfo is timezone.utc, and for any other tzinfo, or none, ValueError('usegmt option requires a UTC datetime') comes, also for one with the offset 0."
+    source := "Lib/email/utils.py:268-284; RFC 5322, section 3.3", status := .proven
+    prop := ``Rt.Mail.FormatDtReal, thm := some ``Rt.Mail.formatDtReal_proven
+    notes := "usegmt is a bool. The offset is a whole number of minutes, or the tzinfo is None or timezone.utc; an offset with seconds, or a utcoffset() that is None, is out, and microseconds are not in the text. The call _format_timetuple_and_zone is its mirrored body. timetuple() and strftime('%z') are the model's: the fields by the project's _ord2ymd, the offset by offText. The date is described by the relation Falls, which counts the days by years and months. Wrong functions that give another result, each refuted on actual values: Mail.fdt_wrong (5). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." },
+  { id := "rt-email-formatdate", pyFile := "Lib/email/utils.py", pyFns := ["formatdate"]
+    statement := "formatdate(timeval, localtime, usegmt): the text of format_datetime for the date and time in UTC that is timeval seconds after the start of 1970, or that is now for None, with GMT for a true usegmt and else with -0000. For a true localtime it is the date and time of the zone of the machine at that moment, with its offset, whatever usegmt is."
+    source := "Lib/email/utils.py:241-266", status := .proven
+    prop := ``Rt.Mail.FormatdateReal, thm := some ``Rt.Mail.formatdateReal_proven
+    notes := "timeval is None or an int whose date, in the zone asked for, is in the years 1 to 9999; a float is out (its rounding is that of datetime.fromtimestamp), and time.time() is taken as a whole number. The offset of the machine is any function from the moment to whole minutes. localtime and usegmt are bools. The call format_datetime is its mirrored body. Wrong functions that give another result, each refuted on actual values: Mail.fdate_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." }]
 end PyLean.TextLibs
