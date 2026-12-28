@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/header.py	59	156	decode_header	decode_header(header)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the pairs for an actual header, for example that what Header.encode gives is read back
+Lib/email/header.py	59	156	decode_header	decode_header(header)	todo		awaiting re-review: textlibs-email-decode-header
 Lib/email/header.py	159	181	make_header	make_header(decoded_seq, maxlinelen=None, header_name=None, continuation_ws=' ')	modelled	email-header	
 Lib/email/header.py	185	230	Header.__init__	__init__(self, s=None, charset=None, maxlinelen=None, header_name=None, continuation_ws=' ', errors='strict')	modelled	email-header	
 Lib/email/header.py	232	260	Header.__str__	__str__(self)	modelled	email-header,values-header-text	

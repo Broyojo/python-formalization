@@ -6,6 +6,7 @@ import PyLean.TextLibs.Em.HvDisp
 import PyLean.TextLibs.Em.HvParam
 import PyLean.TextLibs.Em.HvAddrHd
 import PyLean.TextLibs.Em.HvDate
+import PyLean.TextLibs.Em.DecHead
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -60,12 +61,35 @@ def dtJ (t : Dh.Dt) : Json := Json.arr #[toJson t.y, toJson t.mo, toJson t.d, to
 def dhJ : Dh.DKV → Json
   | .kv x => kvJ x
   | .dt t => dtJ t
+/-- decode_header: the pairs, a str as `["s", text]`; `codec` holds what `_encode` gave for a text and a charset -/
+def dhPairs (j : Json) : Except String Json := do
+  let l ← (← (← field j "codec").getArr?).toList.mapM fun x => do
+    let a ← x.getArr?
+    let k := (← natsJ (a.getD 0 .null), ← natsJ (a.getD 1 .null))
+    let o := a.getD 2 .null
+    match o with
+    | .str m => pure (k, (Except.error (PyExc.valueError m) : Except PyExc (List Nat)))
+    | o => pure (k, .ok (← natsJ o))
+  let codec := fun s c => ((l.find? (·.1 = (s, c))).map (·.2)).getD (.error (.valueError "no codec"))
+  let a ← match field j "chunks" with
+    | .ok (.arr cs) => return ← (do
+        let cs ← cs.toList.mapM fun x => do let a ← x.getArr?; pure ((← natsJ (a.getD 0 .null)), (← natsJ (a.getD 1 .null)))
+        pure (out (Em.Dec.decodeHeader codec (.header cs))))
+    | _ => pure (Em.Dec.Arg.text (← natsJ (← field j "v")))
+  return out (Em.Dec.decodeHeader codec a)
+where
+  out : Except Em.Dec.Err (List (Em.Dec.Word × Option Str)) → Json
+    | .ok l => Json.mkObj [("ok", Json.arr (l.map fun q => Json.arr #[(match q.1 with | .str t => Json.arr #[toJson "s", strJ t] | .bytes (some d) => Json.arr #[toJson "b", strJ d] | .bytes none => Json.null), optJ q.2]).toArray)]
+    | .error (.parse m) => Json.mkObj [("ok", Json.arr #[toJson "HeaderParseError", toJson m])]
+    | .error (.other (.valueError m)) => Json.mkObj [("ok", toJson m)]
+    | .error _ => Json.mkObj [("ok", toJson "other")]
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
   let n := 8 * v.length + 64
   let d0 := (← (← (← field j "d0").getArr?).toList.mapM natsJ).map fun m => (⟨"HeaderDefect", m⟩ : Defect)
   match fn with
+  | "emh.dh" => dhPairs j
   | "emh.addr" =>
     let a := ← (← field j "args").getArr?
     match addrInit cfg n (← optS (a.getD 0 .null)) (← optS (a.getD 1 .null)) (← optS (a.getD 2 .null)) (← optS (a.getD 3 .null)) with

@@ -1,10 +1,11 @@
 """Differential test: get_parameter, get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, ContentTypeHeader, ContentDispositionHeader, MessageIDHeader and ReferencesHeader,
-Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
+decode_header on texts and on Header objects, Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
 with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean, Em/HvParam.lean, Em/HvAddrHd.lean and Em/HvDate.lean.
-The outcome of get_parameter for the forms of RFC 2045 and 2231 is also compared with FormLaw of Em/GetParW.lean, here on the interpreter.
+The outcome of get_parameter for the forms of RFC 2045 and 2231 is also compared with FormLaw of Em/GetParW.lean, here on the interpreter;
+so is the outcome of decode_header for encoded words with ReadBack of Em/DecHeadW.lean.
 
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
@@ -13,7 +14,7 @@ import datetime
 import sys
 
 import common
-from email import errors, headerregistry
+from email import base64mime, charset, errors, header, headerregistry, quoprimime
 
 import textlibs_diff as T
 
@@ -292,7 +293,67 @@ def date_kwds(value, d0):
     return {"ok": [[[k, enc[k](x)] for k, x in kw.items()], exc]}
 
 
+DH = ["=?", "?=", "?", "=", "=?utf-8?q?", "=?UTF-8?Q?", "=?utf-8?b?", "=?iso-8859-1?B?", "=?x?z?", "a", "_", "=C3=A9", "=4", "YQ", "YWI=", "YQ==", "YWJj", " ", "  ", "\t", "\n", "\n ", "\r\n ", "\r", "\x0b", "\x1c", "\x85", "\u2028", "\xa0", "\u3000", "\xe9", "\u20ac", "\U0001f600", "\udc80", "b c", "!"]
+WORDS = ["=?utf-8?q?a?=", "=?utf-8?b?YWI=?=", "=?Utf-8?Q?=C3=A9_x?=", "=?iso-8859-1?q?=E9?=", "=?u?b?YQ?=", "=?u?q??=", "=?u?b??=", "=?u?q? ?=", "=?u?b?Y?=", "=?\u0130\u212a?q?x?=", "=?a\nb?q?x?=", "=??q?a??="]
+CHARSETS = ["utf-8", "iso-8859-1", "us-ascii", "koi8-r", "euc-jp", "unknown-8bit", "utf-16"]
+
+
+def read_back(r):
+    """ReadBack on the interpreter"""
+    items, runs = [], []
+    t = ""
+    for k in range(r.randint(1, 5)):
+        cs, d = r.choice(["utf-8", "u", "", "x\xe9 y", "iso-8859-1"]), bytes(r.randrange(256) for _ in range(r.randint(0, 5)))
+        if k:
+            t += r.choice([" ", "\t ", "\xa0", "\n", "\n ", "\n\t \u3000"])
+        if r.random() < 0.5:
+            w = quoprimime.header_encode(d, "@@") if d else "=?@@?q??="
+        else:
+            w = base64mime.header_encode(d, "@@") if d else "=?@@?b??="
+        t += w.replace("@@", cs)
+        if runs and runs[-1][1] == cs:
+            runs[-1] = (runs[-1][0] + d, cs)
+        else:
+            runs.append((d, cs))
+    assert header.decode_header(t) == runs, (t, runs, header.decode_header(t))
+
+
+def decode(r):
+    c = {"mod": "textlibs", "fn": "emh.dh", "v": [], "maxd": 4300, "d0": [], "dec": [], "codec": []}
+    if r.random() < 0.3:
+        read_back(r)
+    if r.random() < 0.25:
+        h = header.Header()
+        for _ in range(r.randint(0, 4)):
+            try:
+                h.append("".join(r.choice(["a", "\xe9", " ", "\u20ac", "\udc80", "\u0416", "b"]) for _ in range(r.randint(0, 3))), r.choice(CHARSETS))
+            except UnicodeError:
+                pass
+        if r.random() < 0.3:
+            h._chunks.append((r.choice(["\u20ac", "\udc80", "z"]), charset.Charset(r.choice(CHARSETS))))
+        c["chunks"] = [[T.cps(s), T.cps(str(k))] for s, k in h._chunks]
+        for s, k in h._chunks:
+            try:
+                o = list(charset._encode(s, str(k)))
+            except Exception as e:
+                o = repr(e)
+            c["codec"].append([T.cps(s), T.cps(str(k)), o])
+    else:
+        x = r.random()
+        h = "".join(r.choice(DH) for _ in range(r.randint(0, 9))) if x < 0.4 else "".join(r.choice(WORDS if r.random() < 0.6 else DH) for _ in range(r.randint(0, 7)))
+        c["v"] = T.cps(h)
+    try:
+        c["_py"] = {"ok": [[["s", T.cps(a)] if type(a) is str else ["b", list(a)], None if b is None else T.cps(b)] for a, b in header.decode_header(h)]}
+    except errors.HeaderParseError as e:
+        c["_py"] = {"ok": ["HeaderParseError", *e.args]}
+    except Exception as e:
+        c["_py"] = {"ok": repr(e)}
+    return c
+
+
 def step(r):
+    if r.random() < 0.1:
+        return decode(r)
     if r.random() < 0.2:
         forms(r)
     if r.random() < 0.06:
