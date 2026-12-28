@@ -21,7 +21,7 @@ open PyLean.TextLibs.Wv (low)
 section
 open PyLean.TextLibs.Zf
 variable {U P Mt : Type}
-/-- The outside, with the functions of posixpath: `splitdrive(p)[1]` is `p` (Lib/posixpath.py:130-133), `normpath` that of :345-371 -/
+/-- The outside, with the functions of posixpath: `splitdrive(p)[1]` is `p` (Lib/posixpath.py:132-136), `normpath` that of :345-371 -/
 def realNames (W : FromW U P Mt) : FromW U P Mt := { W with dropDrive := fun p => pure p, normpath := fun p => pure (normpathPy p) }
 /-- The parts of the entry for the path `a` -/
 def entryParts (a : T) : List T := normParts a

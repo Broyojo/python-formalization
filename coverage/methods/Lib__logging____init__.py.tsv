@@ -3,7 +3,7 @@ Lib/logging/__init__.py	123	124	getLevelNamesMapping	getLevelNamesMapping()	mode
 Lib/logging/__init__.py	126	151	getLevelName	getLevelName(level)	modelled	lg-levels,lg-law-level-names	
 Lib/logging/__init__.py	153	161	addLevelName	addLevelName(level, levelName)	modelled	lg-levels,lg-law-locks,lg-law-level-names	
 Lib/logging/__init__.py	166	171	currentframe	currentframe()	modelled	lg-levels	
-Lib/logging/__init__.py	194	199	_is_internal_frame	_is_internal_frame(frame)	todo		awaiting re-review: lg-levels,rt-logging-internal-frame
+Lib/logging/__init__.py	194	199	_is_internal_frame	_is_internal_frame(frame)	modelled	lg-levels,rt-logging-internal-frame	
 Lib/logging/__init__.py	202	212	_checkLevel	_checkLevel(level)	modelled	lg-levels	
 Lib/logging/__init__.py	228	240	_prepareFork	_prepareFork()	modelled	lg-fork,lg-law-locks	
 Lib/logging/__init__.py	242	248	_afterFork	_afterFork()	modelled	lg-fork,lg-law-locks	
@@ -18,7 +18,7 @@ Lib/logging/__init__.py	415	420	getLogRecordFactory	getLogRecordFactory()	modell
 Lib/logging/__init__.py	422	431	makeLogRecord	makeLogRecord(dict)	modelled	lg-record	
 Lib/logging/__init__.py	448	450	PercentStyle.__init__	__init__(self, fmt, *, defaults=None)	modelled	lg-styles	
 Lib/logging/__init__.py	452	453	PercentStyle.usesTime	usesTime(self)	modelled	lg-styles	
-Lib/logging/__init__.py	455	458	PercentStyle.validate	validate(self)	todo		awaiting re-review: lg-styles,lg-law-percent-valid,rt-logging-percent-valid
+Lib/logging/__init__.py	455	458	PercentStyle.validate	validate(self)	modelled	lg-styles,lg-law-percent-valid,rt-logging-percent-valid	
 Lib/logging/__init__.py	460	465	PercentStyle._format	_format(self, record)	modelled	lg-styles,lg-law-percent-valid	
 Lib/logging/__init__.py	467	471	PercentStyle.format	format(self, record)	modelled	lg-styles	
 Lib/logging/__init__.py	482	487	StrFormatStyle._format	_format(self, record)	modelled	lg-styles,lg-law-brace-valid	
@@ -30,15 +30,15 @@ Lib/logging/__init__.py	535	540	StringTemplateStyle._format	_format(self, record
 Lib/logging/__init__.py	598	623	Formatter.__init__	__init__(self, fmt=None, datefmt=None, style='%', validate=True, *, defaults=None)	modelled	lg-formatter	
 Lib/logging/__init__.py	625	626	Formatter.__repr__	__repr__(self)	modelled	lg-formatter	
 Lib/logging/__init__.py	631	656	Formatter.formatTime	formatTime(self, record, datefmt=None)	todo		withdrawn: only opaque steps (strftime and one %; both opaque); the result for actual arguments is not stated; entries were lg-formatter
-Lib/logging/__init__.py	658	675	Formatter.formatException	formatException(self, ei)	todo		awaiting re-review: lg-formatter,rt-logging-exception-text
+Lib/logging/__init__.py	658	675	Formatter.formatException	formatException(self, ei)	modelled	lg-formatter,rt-logging-exception-text	
 Lib/logging/__init__.py	677	681	Formatter.usesTime	usesTime(self)	modelled	lg-formatter	
 Lib/logging/__init__.py	683	684	Formatter.formatMessage	formatMessage(self, record)	modelled	lg-formatter	
 Lib/logging/__init__.py	686	697	Formatter.formatStack	formatStack(self, stack_info)	modelled	lg-formatter	
-Lib/logging/__init__.py	699	729	Formatter.format	format(self, record)	todo		awaiting re-review: lg-formatter,rt-logging-format
+Lib/logging/__init__.py	699	729	Formatter.format	format(self, record)	modelled	lg-formatter,rt-logging-format	
 Lib/logging/__init__.py	740	748	BufferingFormatter.__init__	__init__(self, linefmt=None)	modelled	lg-formatter	
 Lib/logging/__init__.py	750	754	BufferingFormatter.formatHeader	formatHeader(self, records)	modelled	lg-formatter	
 Lib/logging/__init__.py	756	760	BufferingFormatter.formatFooter	formatFooter(self, records)	modelled	lg-formatter	
-Lib/logging/__init__.py	762	772	BufferingFormatter.format	format(self, records)	todo		awaiting re-review: lg-formatter,rt-logging-buffering
+Lib/logging/__init__.py	762	772	BufferingFormatter.format	format(self, records)	modelled	lg-formatter,rt-logging-buffering	
 Lib/logging/__init__.py	789	798	Filter.__init__	__init__(self, name='')	modelled	lg-filter	
 Lib/logging/__init__.py	800	801	Filter.__repr__	__repr__(self)	modelled	lg-filter	
 Lib/logging/__init__.py	803	816	Filter.filter	filter(self, record)	modelled	lg-filter,lg-law-subtree	

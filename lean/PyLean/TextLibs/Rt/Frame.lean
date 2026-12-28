@@ -77,7 +77,7 @@ def keep : T → List T
   | c :: t => if isLinebreak c then [c] :: keep t else match keep t with
     | [] => [[c]]
     | l :: r => (c :: l) :: r
-/-- `textwrap.indent(t, p, lambda line: True)`, Lib/textwrap.py:447-466 -/
+/-- `textwrap.indent(t, p, lambda line: True)`, Lib/textwrap.py:447-469 -/
 def indentAll (p t : T) : T := (keep t).flatMap (p ++ ·)
 def itemT (l : List V) (i : Int) : Mt V := match at_ l i with | some v => pure v | none => raise (.indexError "tuple index out of range")
 section
@@ -178,7 +178,7 @@ def see {α : Type} (r : Out PyExc St α) : Except PyExc α × Heap := (r.1, r.2
 
 /-! ### `TracebackException.exc_type_str` -/
 
-/-- `exc_type_str`: None if there is no exception type; the qualified name for a type of `__main__` or `builtins`; else the module, a dot and the qualified name, where a module that is no text (None, an int, a list) is written `<unknown>`. Nothing changes. -/
+/-- `exc_type_str`: None if there is no exception type; the qualified name for a type of `__main__` or `builtins`; else the module, a dot and the qualified name, where a module that is no text (None, an int) is written `<unknown>`. Nothing changes. -/
 def TypeLaw (f : V → Mt V) : Prop := ∀ (s : St) (k : Nat) (q : T), s.heap k "exc_type_qualname" = some (.str q) →
   (s.heap k "_have_exc_type" = some (.bool false) → f (.obj k) s = (.ok .none, s)) ∧
   (s.heap k "_have_exc_type" = some (.bool true) →

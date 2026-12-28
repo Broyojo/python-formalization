@@ -19,7 +19,7 @@ Lib/logging/handlers.py	565	588	SocketHandler.__init__	__init__(self, host, port
 Lib/logging/handlers.py	590	605	SocketHandler.makeSocket	makeSocket(self, timeout=1)	modelled	lh-socket	
 Lib/logging/handlers.py	607	633	SocketHandler.createSocket	createSocket(self)	modelled	lh-socket,lh-law-retry	
 Lib/logging/handlers.py	635	652	SocketHandler.send	send(self, s)	modelled	lh-socket	
-Lib/logging/handlers.py	654	674	SocketHandler.makePickle	makePickle(self, record)	todo		awaiting re-review: lh-socket,rt-logging-make-pickle
+Lib/logging/handlers.py	654	674	SocketHandler.makePickle	makePickle(self, record)	modelled	lh-socket,rt-logging-make-pickle	
 Lib/logging/handlers.py	676	688	SocketHandler.handleError	handleError(self, record)	modelled	lh-socket	
 Lib/logging/handlers.py	690	703	SocketHandler.emit	emit(self, record)	modelled	lh-socket	
 Lib/logging/handlers.py	705	714	SocketHandler.close	close(self)	modelled	lh-socket	
@@ -29,7 +29,7 @@ Lib/logging/handlers.py	746	756	DatagramHandler.send	send(self, s)	modelled	lh-s
 Lib/logging/handlers.py	866	890	SysLogHandler.__init__	__init__(self, address=('localhost', SYSLOG_UDP_PORT), facility=LOG_USER, socktype=None, timeout=None)	modelled	lh-syslog	
 Lib/logging/handlers.py	892	914	SysLogHandler._connect_unixsocket	_connect_unixsocket(self, address)	modelled	lh-syslog	
 Lib/logging/handlers.py	916	962	SysLogHandler.createSocket	createSocket(self)	modelled	lh-syslog	
-Lib/logging/handlers.py	964	975	SysLogHandler.encodePriority	encodePriority(self, facility, priority)	todo		awaiting re-review: lh-syslog,rt-logging-priority
+Lib/logging/handlers.py	964	975	SysLogHandler.encodePriority	encodePriority(self, facility, priority)	modelled	lh-syslog,rt-logging-priority	
 Lib/logging/handlers.py	977	986	SysLogHandler.close	close(self)	modelled	lh-syslog	
 Lib/logging/handlers.py	988	996	SysLogHandler.mapPriority	mapPriority(self, levelName)	modelled	lh-syslog	
 Lib/logging/handlers.py	1001	1039	SysLogHandler.emit	emit(self, record)	todo		withdrawn: only opaque steps (the message (prio, ident, text, NUL) is assembled of opaque texts); the result for actual arguments is not stated; entries were lh-syslog

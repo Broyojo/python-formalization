@@ -53,7 +53,7 @@ Lib/mailbox.py	475	479	Maildir.flush	flush(self)	modelled	mb-maildir
 Lib/mailbox.py	481	483	Maildir.lock	lock(self)	modelled	mb-maildir	
 Lib/mailbox.py	485	487	Maildir.unlock	unlock(self)	modelled	mb-maildir	
 Lib/mailbox.py	489	491	Maildir.close	close(self)	modelled	mb-maildir	
-Lib/mailbox.py	493	500	Maildir.list_folders	list_folders(self)	todo		awaiting re-review: mb-maildir,rt-mailbox-folders
+Lib/mailbox.py	493	500	Maildir.list_folders	list_folders(self)	modelled	mb-maildir,rt-mailbox-folders	
 Lib/mailbox.py	502	506	Maildir.get_folder	get_folder(self, folder)	modelled	mb-maildir	
 Lib/mailbox.py	508	516	Maildir.add_folder	add_folder(self, folder)	modelled	mb-maildir	
 Lib/mailbox.py	518	535	Maildir.remove_folder	remove_folder(self, folder)	modelled	mb-maildir	
@@ -105,7 +105,7 @@ Lib/mailbox.py	1170	1175	MH.lock	lock(self)	modelled	mb-mh
 Lib/mailbox.py	1177	1183	MH.unlock	unlock(self)	modelled	mb-mh	
 Lib/mailbox.py	1185	1187	MH.flush	flush(self)	modelled	mb-mh	
 Lib/mailbox.py	1189	1192	MH.close	close(self)	modelled	mb-mh	
-Lib/mailbox.py	1194	1200	MH.list_folders	list_folders(self)	todo		awaiting re-review: mb-mh,rt-mailbox-folders
+Lib/mailbox.py	1194	1200	MH.list_folders	list_folders(self)	modelled	mb-mh,rt-mailbox-folders	
 Lib/mailbox.py	1202	1205	MH.get_folder	get_folder(self, folder)	modelled	mb-mh	
 Lib/mailbox.py	1207	1210	MH.add_folder	add_folder(self, folder)	modelled	mb-mh	
 Lib/mailbox.py	1212	1222	MH.remove_folder	remove_folder(self, folder)	modelled	mb-mh	
@@ -120,9 +120,9 @@ Lib/mailbox.py	1346	1350	Babyl.__setitem__	__setitem__(self, key, message)	model
 Lib/mailbox.py	1352	1378	Babyl.get_message	get_message(self, key)	modelled	mb-babyl,mb-babyl-read	
 Lib/mailbox.py	1380	1400	Babyl.get_bytes	get_bytes(self, key)	modelled	mb-babyl,mb-babyl-read	
 Lib/mailbox.py	1402	1404	Babyl.get_file	get_file(self, key)	modelled	mb-babyl,mb-babyl-read	
-Lib/mailbox.py	1406	1413	Babyl.get_labels	get_labels(self)	todo		awaiting re-review: mb-babyl,rt-babyl-labels
+Lib/mailbox.py	1406	1413	Babyl.get_labels	get_labels(self)	modelled	mb-babyl,rt-babyl-labels	
 Lib/mailbox.py	1415	1443	Babyl._generate_toc	_generate_toc(self)	modelled	mb-babyl,mb-babyl-read,mb-babyl-label-line	
-Lib/mailbox.py	1445	1453	Babyl._pre_mailbox_hook	_pre_mailbox_hook(self, f)	todo		awaiting re-review: mb-babyl,rt-babyl-header
+Lib/mailbox.py	1445	1453	Babyl._pre_mailbox_hook	_pre_mailbox_hook(self, f)	modelled	mb-babyl,rt-babyl-header	
 Lib/mailbox.py	1455	1457	Babyl._pre_message_hook	_pre_message_hook(self, f)	modelled	mb-babyl,mb-babyl-read	
 Lib/mailbox.py	1459	1461	Babyl._post_message_hook	_post_message_hook(self, f)	modelled	mb-babyl,mb-babyl-read	
 Lib/mailbox.py	1463	1569	Babyl._install_message	_install_message(self, message)	modelled	mb-babyl,mb-babyl-read,mb-babyl-label-line	

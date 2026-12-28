@@ -8,7 +8,7 @@ Lib/optparse.py	121	122	BadOptionError.__init__	__init__(self, opt_str)	modelled
 Lib/optparse.py	124	125	BadOptionError.__str__	__str__(self)	modelled	op-errors	
 Lib/optparse.py	131	133	AmbiguousOptionError.__init__	__init__(self, opt_str, possibilities)	modelled	op-errors	
 Lib/optparse.py	135	137	AmbiguousOptionError.__str__	__str__(self)	modelled	op-errors	
-Lib/optparse.py	185	208	HelpFormatter.__init__	__init__(self, indent_increment, max_help_position, width, short_first)	todo		awaiting re-review: op-formatter,rt-optparse-formatter-init
+Lib/optparse.py	185	208	HelpFormatter.__init__	__init__(self, indent_increment, max_help_position, width, short_first)	modelled	op-formatter,rt-optparse-formatter-init	
 Lib/optparse.py	210	211	HelpFormatter.set_parser	set_parser(self, parser)	modelled	op-formatter	
 Lib/optparse.py	213	217	HelpFormatter.set_short_opt_delimiter	set_short_opt_delimiter(self, delim)	modelled	op-formatter	
 Lib/optparse.py	219	223	HelpFormatter.set_long_opt_delimiter	set_long_opt_delimiter(self, delim)	modelled	op-formatter	
@@ -16,31 +16,31 @@ Lib/optparse.py	225	227	HelpFormatter.indent	indent(self)	modelled	op-formatter
 Lib/optparse.py	229	232	HelpFormatter.dedent	dedent(self)	modelled	op-formatter	
 Lib/optparse.py	234	235	HelpFormatter.format_usage	format_usage(self, usage)	modelled	op-formatter	
 Lib/optparse.py	237	238	HelpFormatter.format_heading	format_heading(self, heading)	modelled	op-formatter	
-Lib/optparse.py	240	251	HelpFormatter._format_text	_format_text(self, text)	todo		awaiting re-review: op-formatter,rt-optparse-text
+Lib/optparse.py	240	251	HelpFormatter._format_text	_format_text(self, text)	modelled	op-formatter,rt-optparse-text	
 Lib/optparse.py	253	257	HelpFormatter.format_description	format_description(self, description)	modelled	op-formatter	
 Lib/optparse.py	259	263	HelpFormatter.format_epilog	format_epilog(self, epilog)	modelled	op-formatter	
 Lib/optparse.py	266	274	HelpFormatter.expand_default	expand_default(self, option)	modelled	op-formatter	
-Lib/optparse.py	276	310	HelpFormatter.format_option	format_option(self, option)	todo		awaiting re-review: op-formatter,op-law-help-shown,rt-optparse-format-option
+Lib/optparse.py	276	310	HelpFormatter.format_option	format_option(self, option)	modelled	op-formatter,op-law-help-shown,rt-optparse-format-option	
 Lib/optparse.py	312	328	HelpFormatter.store_option_strings	store_option_strings(self, parser)	todo		withdrawn: only opaque steps (max_len and help_position by arithmetic over all options); the result for actual arguments is not stated; entries were op-formatter
-Lib/optparse.py	330	347	HelpFormatter.format_option_strings	format_option_strings(self, option)	todo		awaiting re-review: op-formatter,rt-optparse-option-strings
+Lib/optparse.py	330	347	HelpFormatter.format_option_strings	format_option_strings(self, option)	todo		withdrawn: rt-optparse-option-strings: (1) short_first must be a bool, but the defaults are the ints 1 (Lib/optparse.py:357) and 0 (:376), so the formatters that every parser makes are out, and a function that tests `is True` fulfils the law; (2) dest must be a text also for an option without a type, but -h/--help has type None and dest None, so the option that every parser has is out; neither is said, and the difftest has neither case. A statement would have to take any short_first by its truth, and ask for dest only if there is a type and no metavar; entries were op-formatter,rt-optparse-option-strings
 Lib/optparse.py	353	359	IndentedHelpFormatter.__init__	__init__(self, indent_increment=2, max_help_position=24, width=None, short_first=1)	modelled	op-formatter	
 Lib/optparse.py	361	362	IndentedHelpFormatter.format_usage	format_usage(self, usage)	modelled	op-formatter	
 Lib/optparse.py	364	365	IndentedHelpFormatter.format_heading	format_heading(self, heading)	modelled	op-formatter	
 Lib/optparse.py	372	378	TitledHelpFormatter.__init__	__init__(self, indent_increment=0, max_help_position=24, width=None, short_first=0)	modelled	op-formatter	
 Lib/optparse.py	380	381	TitledHelpFormatter.format_usage	format_usage(self, usage)	modelled	op-formatter	
-Lib/optparse.py	383	384	TitledHelpFormatter.format_heading	format_heading(self, heading)	todo		awaiting re-review: op-formatter,rt-optparse-heading
-Lib/optparse.py	387	398	_parse_num	_parse_num(val, type)	todo		awaiting re-review: op-types,rt-optparse-num
+Lib/optparse.py	383	384	TitledHelpFormatter.format_heading	format_heading(self, heading)	modelled	op-formatter,rt-optparse-heading	
+Lib/optparse.py	387	398	_parse_num	_parse_num(val, type)	modelled	op-types,rt-optparse-num	
 Lib/optparse.py	400	401	_parse_int	_parse_int(val)	modelled	op-types	
 Lib/optparse.py	410	416	check_builtin	check_builtin(option, opt, value)	modelled	op-types	
 Lib/optparse.py	418	425	check_choice	check_choice(option, opt, value)	modelled	op-types	
 Lib/optparse.py	547	564	Option.__init__	__init__(self, *opts, **attrs)	modelled	op-option-checks	
 Lib/optparse.py	566	573	Option._check_opt_strings	_check_opt_strings(self, opts)	modelled	op-option-checks	
-Lib/optparse.py	575	594	Option._set_opt_strings	_set_opt_strings(self, opts)	todo		awaiting re-review: op-option-checks,rt-optparse-set-opt-strings
+Lib/optparse.py	575	594	Option._set_opt_strings	_set_opt_strings(self, opts)	modelled	op-option-checks,rt-optparse-set-opt-strings	
 Lib/optparse.py	596	610	Option._set_attrs	_set_attrs(self, attrs)	modelled	op-option-checks	
 Lib/optparse.py	615	619	Option._check_action	_check_action(self)	modelled	op-option-checks	
 Lib/optparse.py	621	643	Option._check_type	_check_type(self)	modelled	op-option-checks	
 Lib/optparse.py	645	656	Option._check_choice	_check_choice(self)	modelled	op-option-checks	
-Lib/optparse.py	658	671	Option._check_dest	_check_dest(self)	todo		awaiting re-review: op-option-checks,rt-optparse-dest
+Lib/optparse.py	658	671	Option._check_dest	_check_dest(self)	modelled	op-option-checks,rt-optparse-dest	
 Lib/optparse.py	673	677	Option._check_const	_check_const(self)	modelled	op-option-checks	
 Lib/optparse.py	679	686	Option._check_nargs	_check_nargs(self)	modelled	op-option-checks	
 Lib/optparse.py	688	713	Option._check_callback	_check_callback(self)	modelled	op-option-checks	
@@ -88,7 +88,7 @@ Lib/optparse.py	1218	1221	OptionParser._add_help_option	_add_help_option(self)	m
 Lib/optparse.py	1223	1226	OptionParser._add_version_option	_add_version_option(self)	modelled	op-parser-make	
 Lib/optparse.py	1228	1236	OptionParser._populate_option_list	_populate_option_list(self, option_list, add_help=True)	modelled	op-parser-make	
 Lib/optparse.py	1238	1242	OptionParser._init_parsing_state	_init_parsing_state(self)	modelled	op-parser-make	
-Lib/optparse.py	1247	1256	OptionParser.set_usage	set_usage(self, usage)	todo		awaiting re-review: op-parser-make,rt-optparse-usage
+Lib/optparse.py	1247	1256	OptionParser.set_usage	set_usage(self, usage)	modelled	op-parser-make,rt-optparse-usage	
 Lib/optparse.py	1258	1264	OptionParser.enable_interspersed_args	enable_interspersed_args(self)	modelled	op-parser-make	
 Lib/optparse.py	1266	1272	OptionParser.disable_interspersed_args	disable_interspersed_args(self)	modelled	op-parser-make	
 Lib/optparse.py	1274	1275	OptionParser.set_process_default_values	set_process_default_values(self, process)	modelled	op-parser-make	

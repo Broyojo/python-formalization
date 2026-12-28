@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
 Lib/filecmp.py	26	28	clear_cache	clear_cache()	modelled	fc-files	
-Lib/filecmp.py	30	68	cmp	cmp(f1, f2, shallow=True)	todo		awaiting re-review: fc-files,rt-filecmp-cmp
+Lib/filecmp.py	30	68	cmp	cmp(f1, f2, shallow=True)	modelled	fc-files,rt-filecmp-cmp	
 Lib/filecmp.py	70	73	_sig	_sig(st)	modelled	fc-files	
-Lib/filecmp.py	75	84	_do_cmp	_do_cmp(f1, f2)	todo		awaiting re-review: fc-files,rt-filecmp-bytes
+Lib/filecmp.py	75	84	_do_cmp	_do_cmp(f1, f2)	modelled	fc-files,rt-filecmp-bytes	
 Lib/filecmp.py	127	138	dircmp.__init__	__init__(self, a, b, ignore=None, hide=None, *, shallow=True)	modelled	fc-dircmp-phases	
 Lib/filecmp.py	140	146	dircmp.phase0	phase0(self)	modelled	fc-dircmp-phases	
 Lib/filecmp.py	148	153	dircmp.phase1	phase1(self)	modelled	fc-phase1	
