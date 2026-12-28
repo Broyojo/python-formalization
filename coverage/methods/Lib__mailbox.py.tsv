@@ -32,36 +32,36 @@ Lib/mailbox.py	196	198	Mailbox.unlock	unlock(self)	todo		awaiting re-review: mb-
 Lib/mailbox.py	200	202	Mailbox.close	close(self)	todo		awaiting re-review: mb-box-abstract
 Lib/mailbox.py	204	212	Mailbox._string_to_bytes	_string_to_bytes(self, message)	modelled	mb-dump	
 Lib/mailbox.py	217	269	Mailbox._dump_message	_dump_message(self, message, target, mangle_from_=False)	modelled	mb-dump	
-Lib/mailbox.py	279	297	Maildir.__init__	__init__(self, dirname, factory=None, create=True)	todo		
-Lib/mailbox.py	299	339	Maildir.add	add(self, message)	todo		
-Lib/mailbox.py	341	343	Maildir.remove	remove(self, key)	todo		
-Lib/mailbox.py	345	351	Maildir.discard	discard(self, key)	todo		
-Lib/mailbox.py	353	378	Maildir.__setitem__	__setitem__(self, key, message)	todo		
-Lib/mailbox.py	380	393	Maildir.get_message	get_message(self, key)	todo		
-Lib/mailbox.py	395	398	Maildir.get_bytes	get_bytes(self, key)	todo		
-Lib/mailbox.py	400	403	Maildir.get_file	get_file(self, key)	todo		
-Lib/mailbox.py	405	410	Maildir.get_info	get_info(self, key)	todo		
-Lib/mailbox.py	412	425	Maildir.set_info	set_info(self, key, info: str)	todo		
-Lib/mailbox.py	427	432	Maildir.get_flags	get_flags(self, key)	todo		
-Lib/mailbox.py	434	439	Maildir.set_flags	set_flags(self, key, flags: str)	todo		
-Lib/mailbox.py	441	446	Maildir.add_flag	add_flag(self, key, flag: str)	todo		
-Lib/mailbox.py	448	453	Maildir.remove_flag	remove_flag(self, key, flag: str)	todo		
-Lib/mailbox.py	455	463	Maildir.iterkeys	iterkeys(self)	todo		
-Lib/mailbox.py	465	468	Maildir.__contains__	__contains__(self, key)	todo		
-Lib/mailbox.py	470	473	Maildir.__len__	__len__(self)	todo		
-Lib/mailbox.py	475	479	Maildir.flush	flush(self)	todo		
-Lib/mailbox.py	481	483	Maildir.lock	lock(self)	todo		
-Lib/mailbox.py	485	487	Maildir.unlock	unlock(self)	todo		
-Lib/mailbox.py	489	491	Maildir.close	close(self)	todo		
-Lib/mailbox.py	493	500	Maildir.list_folders	list_folders(self)	todo		
-Lib/mailbox.py	502	506	Maildir.get_folder	get_folder(self, folder)	todo		
-Lib/mailbox.py	508	516	Maildir.add_folder	add_folder(self, folder)	todo		
-Lib/mailbox.py	518	535	Maildir.remove_folder	remove_folder(self, folder)	todo		
-Lib/mailbox.py	537	543	Maildir.clean	clean(self)	todo		
-Lib/mailbox.py	547	569	Maildir._create_tmp	_create_tmp(self)	todo		
-Lib/mailbox.py	571	607	Maildir._refresh	_refresh(self)	todo		
-Lib/mailbox.py	609	620	Maildir._lookup	_lookup(self, key)	todo		
-Lib/mailbox.py	623	633	Maildir.next	next(self)	todo		
+Lib/mailbox.py	279	297	Maildir.__init__	__init__(self, dirname, factory=None, create=True)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	299	339	Maildir.add	add(self, message)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	341	343	Maildir.remove	remove(self, key)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	345	351	Maildir.discard	discard(self, key)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	353	378	Maildir.__setitem__	__setitem__(self, key, message)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	380	393	Maildir.get_message	get_message(self, key)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	395	398	Maildir.get_bytes	get_bytes(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
+Lib/mailbox.py	400	403	Maildir.get_file	get_file(self, key)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	405	410	Maildir.get_info	get_info(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-info
+Lib/mailbox.py	412	425	Maildir.set_info	set_info(self, key, info: str)	todo		awaiting re-review: mb-maildir,mb-maildir-info
+Lib/mailbox.py	427	432	Maildir.get_flags	get_flags(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-info
+Lib/mailbox.py	434	439	Maildir.set_flags	set_flags(self, key, flags: str)	todo		awaiting re-review: mb-maildir,mb-maildir-info
+Lib/mailbox.py	441	446	Maildir.add_flag	add_flag(self, key, flag: str)	todo		awaiting re-review: mb-maildir,mb-maildir-info
+Lib/mailbox.py	448	453	Maildir.remove_flag	remove_flag(self, key, flag: str)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	455	463	Maildir.iterkeys	iterkeys(self)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
+Lib/mailbox.py	465	468	Maildir.__contains__	__contains__(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
+Lib/mailbox.py	470	473	Maildir.__len__	__len__(self)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
+Lib/mailbox.py	475	479	Maildir.flush	flush(self)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	481	483	Maildir.lock	lock(self)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	485	487	Maildir.unlock	unlock(self)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	489	491	Maildir.close	close(self)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	493	500	Maildir.list_folders	list_folders(self)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	502	506	Maildir.get_folder	get_folder(self, folder)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	508	516	Maildir.add_folder	add_folder(self, folder)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	518	535	Maildir.remove_folder	remove_folder(self, folder)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	537	543	Maildir.clean	clean(self)	todo		awaiting re-review: mb-maildir,mb-maildir-clean
+Lib/mailbox.py	547	569	Maildir._create_tmp	_create_tmp(self)	todo		awaiting re-review: mb-maildir
+Lib/mailbox.py	571	607	Maildir._refresh	_refresh(self)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
+Lib/mailbox.py	609	620	Maildir._lookup	_lookup(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
+Lib/mailbox.py	623	633	Maildir.next	next(self)	todo		awaiting re-review: mb-maildir
 Lib/mailbox.py	639	660	_singlefileMailbox.__init__	__init__(self, path, factory=None, create=True)	todo		awaiting re-review: mb-single,mb-keep
 Lib/mailbox.py	662	670	_singlefileMailbox.add	add(self, message)	todo		awaiting re-review: mb-single,mb-keep
 Lib/mailbox.py	672	676	_singlefileMailbox.remove	remove(self, key)	todo		awaiting re-review: mb-single,mb-keep

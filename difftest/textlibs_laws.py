@@ -3660,7 +3660,109 @@ def law_mb_babyl_label(rng):
         shutil.rmtree(d)
 
 
-LAWS = {"mb-mangle": (law_mb_mangle, 1), "mb-babyl-keep": (law_mb_babyl_keep, .5), "mb-babyl-label": (law_mb_babyl_label, .5), "mb-keep": (law_mb_keep, .5), "mb-atom": (law_mb_atom, .3), "mb-partial": (law_mb_partial, 1), "mb-convert": (law_mb_convert, 1), "tarf-records": (law_tarf_records, 1), "tarf-back": (law_tarf_back, 1), "tarf-tree": (law_tarf_tree, .5), "tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+def md_name(rng):
+    return "".join(rng.choice("ab.:,2S\n\u00e9 \\") for _ in range(rng.randrange(1, 5)))
+def md_fill(rng, d, n=5):
+    """Files, hidden files and directories in new and cur, made by hand."""
+    for sub in ("new", "cur"):
+        for _ in range(rng.randrange(n)):
+            p = os.path.join(d, sub, md_name(rng))
+            if os.path.lexists(p) or os.path.basename(p) in (".", ".."):
+                continue
+            if rng.random() < .2:
+                os.mkdir(p)
+            else:
+                with open(p, "wb") as f:
+                    f.write(bytes(rng.choice(b"a\r\n:") for _ in range(rng.randrange(6))))
+def law_md_keys(rng):
+    """The keys of a Maildir are the names in cur and new, without those with a dot in front and directories, up to the first colon; get_bytes gives the bytes of the file, of several the last one listed, new after cur."""
+    d = mb_dir()
+    try:
+        path = os.path.join(d, "box")
+        box = mailbox.Maildir(path)
+        for turn in range(rng.randrange(1, 4)):
+            md_fill(rng, path)
+            want = {}
+            for sub in ("cur", "new"):
+                for e in os.listdir(os.path.join(path, sub)):
+                    p = os.path.join(path, sub, e)
+                    if e[0] != "." and not os.path.isdir(p):
+                        want[e.partition(":")[0]] = open(p, "rb").read().replace(os.linesep.encode(), b"\n")
+            if rng.random() < .5:
+                box = mailbox.Maildir(path)
+            assert len(box) == len(want)
+            keys = list(box.iterkeys())
+            assert len(keys) == len(want) and set(keys) == set(want), (keys, want)
+            for k in list(want) + [md_name(rng)]:
+                assert (k in box) == (k in want)
+                if k in want:
+                    assert box.get_bytes(k) == want[k], k
+                else:
+                    try:
+                        box.get_bytes(k)
+                    except KeyError as e:
+                        assert e.args == ("No message with key: " + k,)
+                    else:
+                        assert False
+            if want and rng.random() < .5:
+                box.remove(rng.choice(list(want)))
+    finally:
+        shutil.rmtree(d)
+def law_md_clean(rng):
+    """clean removes the files of tmp that were last read more than 36 hours ago, and nothing else."""
+    d = mb_dir()
+    try:
+        path = os.path.join(d, "box")
+        box = mailbox.Maildir(path)
+        md_fill(rng, path)
+        now = time.time()
+        old = set()
+        for i in range(rng.randrange(5)):
+            sub = rng.choice(["tmp", "tmp", "tmp", "new", "cur"])
+            p = os.path.join(path, sub, "." * rng.randrange(2) + "x%d" % i)
+            open(p, "wb").close()
+            age = rng.choice([0, 3600, 129600 - 60, 129600 + 60, 10**6, -10**6])
+            os.utime(p, (now - age, now - rng.choice([0, 10**6])))
+            if sub == "tmp" and age > 129600:
+                old.add(p)
+        def all_():
+            return {os.path.join(r, x) for r, ds, fs in os.walk(path) for x in ds + fs}
+        before = all_()
+        assert box.clean() is None
+        assert all_() == before - old
+    finally:
+        shutil.rmtree(d)
+def law_md_info(rng):
+    """get_info after set_info, get_flags after set_flags and add_flag"""
+    d = mb_dir()
+    try:
+        path = os.path.join(d, "box")
+        box = mailbox.Maildir(path)
+        md_fill(rng, path)
+        box.add(b"a\n")
+        for _ in range(6):
+            k = rng.choice(list(box.keys()))
+            t = "".join(rng.choice("SFTab2,:.\u00e9") for _ in range(rng.randrange(4)))
+            how = rng.randrange(3)
+            if how == 0:
+                try:
+                    box.set_info(k, t)
+                except OSError:  # the law is for a call that returns: a file ":x" cannot become ""
+                    continue
+                assert box.get_info(k) == t.split(":")[-1]
+            else:
+                t = t.replace(":", "")
+                was = box.get_flags(k) if how == 2 else ""
+                try:
+                    (box.set_flags if how == 1 else box.add_flag)(k, t)
+                except OSError:
+                    continue
+                assert box.get_flags(k) == "".join(sorted(set(was + t)))
+            if rng.random() < .3:
+                box = mailbox.Maildir(path)
+    finally:
+        shutil.rmtree(d)
+LAWS = {"md-keys": (law_md_keys, .5), "md-clean": (law_md_clean, .5), "md-info": (law_md_info, .5), "mb-mangle": (law_mb_mangle, 1), "mb-babyl-keep": (law_mb_babyl_keep, .5), "mb-babyl-label": (law_mb_babyl_label, .5), "mb-keep": (law_mb_keep, .5), "mb-atom": (law_mb_atom, .3), "mb-partial": (law_mb_partial, 1), "mb-convert": (law_mb_convert, 1), "tarf-records": (law_tarf_records, 1), "tarf-back": (law_tarf_back, 1), "tarf-tree": (law_tarf_tree, .5), "tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
         "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
