@@ -74,23 +74,25 @@ def lift : PstatsMod.World (Prof × ω) where
 inductive SortArg where
   | tuple (l : List Field) | one (f : Field)
   deriving DecidableEq, Repr
+/-- `if not isinstance(sort, tuple): sort = (sort,)` -/
+def SortArg.fields : SortArg → List Field | .tuple l => l | .one f => [f]
 /-- `Profile.print_stats`, :396-400: `pstats.Stats(self).strip_dirs().sort_stats(*sort).print_stats()`; no pattern is searched. -/
 def printStats (X : Outside) (sort : SortArg) (s : Prof) (w : ω) : R Unit × (Prof × ω) :=
-  let sort := match sort with | .tuple l => l | .one f => [f]
   match newStats (lift W) false [.arg (.profile 0)] none (s, w) with
   | (.error e, s) => (.error e, s)
   | (.ok (o, st), s) => match stripDirs o with
     | (_, .error e) => (.error e, s)
-    | (o, .ok _) => match sortStats sortDefault o sort with
+    | (o, .ok _) => match sortStats sortDefault o sort.fields with
       | (_, .error e) => (.error e, s)
       | (o, .ok _) =>
         let r := PstatsMod.printStats ((lift W).write st) X [] (o, s)
         (r.1, r.2.2)
+/-- `self.create_stats(); marshal.dump(self.stats, f)` -/
+def body (f : Nat) (s : Prof × ω) : R Unit × (Prof × ω) := match createStats W.T s.1 s.2 with
+  | (.error e, s) => (.error e, s)
+  | (.ok _, s) => (lift W).dump f (s.1.stats.getD []) s
 /-- `Profile.dump_stats`, :402-405 -/
-def dumpStats (file : Txt) (s : Prof) (w : ω) : R Unit × (Prof × ω) :=
-  withFile (lift W) file true (fun f s => match createStats W.T s.1 s.2 with
-    | (.error e, s) => (.error e, s)
-    | (.ok _, s) => (lift W).dump f (s.1.stats.getD []) s) (s, w)
+def dumpStats (file : Txt) (s : Prof) (w : ω) : R Unit × (Prof × ω) := withFile (lift W) file true (body W) (s, w)
 
 /-! ### `_Utils`, and the functions of the module -/
 

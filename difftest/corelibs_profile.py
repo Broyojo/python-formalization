@@ -427,7 +427,9 @@ def real_case(rng):
     readings = clock(rng, timer, 4000)
     readings = [r for r in readings if r[0] != "x"]
     if timer == "parts":
-        readings = [r for r in readings if len(r[1]) == len(readings[0][1])]
+        sizes = [len(r[1]) for r in readings]
+        size = max(sorted({*sizes}), key=sizes.count)
+        readings = [r for r in readings if len(r[1]) == size]
     script = Script(c, readings)
     KEYS.clear()
     COUNT[0] = 0
