@@ -31,6 +31,7 @@ import PyLean.Sequences.ArrayPickle
 import PyLean.Sequences.ArrayDelSlice
 import PyLean.Sequences.ArrayCtor
 import PyLean.Sequences.ArrayCtorPaths
+import PyLean.Sequences.Mend
 
 /-!
 `collections.deque`, `collections.defaultdict`, `_count_elements`, `_tuplegetter`
@@ -726,7 +727,19 @@ def entries : List Entry := [
     pyFns := ["deque_reverse_impl"]
     statement := "For every deque with the layout invariant, reverse() swaps through the left and right block cursors len // 2 times, touching only used slots, and leaves exactly the reversed items with the layout and maxlen unchanged."
     source := "Doc/library/collections.rst:571-575", status := .proven
-    prop := ``DequeReverse, thm := some ``dequeReverse_proven }
+    prop := ``DequeReverse, thm := some ``dequeReverse_proven },
+  { id := "sequences-array-byteswap-bytes", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array_array_byteswap_impl"]
+    statement := "a.byteswap() on every array: as many items, and byte j of each item is what was byte size-1-j of that item; for the complex typecodes Zf and Zd the two halves are swapped each by itself. Nothing else of the array changes."
+    source := "arraymodule.c:1602-1697", status := .proven
+    prop := ``Mend.Byteswap, thm := some ``Mend.byteswap_proven
+    notes := "Sequences/Mend.lean. Wrong functions refuted there: nothing done, all bytes of a complex item reversed, the items reversed in place of their bytes. Difftest: sequences_diff.py, byteswap on all typecodes." },
+  { id := "sequences-deque-rotate-items", pyFile := "Modules/_collectionsmodule.c"
+    pyFns := ["_deque_rotate", "deque_rotate_impl"]
+    statement := "d.rotate(n) for every deque and every n that fits a Py_ssize_t: it succeeds, with the same length and maxlen, and the item at place j is the one that was at place (j - n) mod len; an empty deque stays as it is, without an error."
+    source := "_collectionsmodule.c:955-1076, :1091-1097", status := .proven
+    prop := ``Mend.Rotate, thm := some ``Mend.rotate_proven
+    notes := "Sequences/Mend.lean. Wrong functions refuted there: IndexError for an empty deque, rotation to the left, no reduction modulo the length. Limit: allocation of a block succeeds. Difftest: sequences_diff.py, rotate, empty deques included." }
 ]
 
 end PyLean.Sequences

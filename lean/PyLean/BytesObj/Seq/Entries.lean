@@ -24,6 +24,7 @@ import PyLean.BytesObj.Seq.ListRows9
 import PyLean.BytesObj.Seq.ListRows10
 import PyLean.BytesObj.Seq.ListRows11
 import PyLean.BytesObj.Seq.TupleRows2
+import PyLean.BytesObj.Seq.Mend
 
 /-! Registry entries for tuple (Objects/tupleobject.c) and list (Objects/listobject.c). -/
 
@@ -429,7 +430,19 @@ def entries : List Entry := [
     pyFns := ["listiter_reduce", "listreviter_reduce", "listiter_reduce_general"]
     statement := "For every builtins lookup, including one whose key __eq__ exhausts the iterator or changes the list (gh-101765) or one that fails: list_iterator.__reduce__ looks up iter and list_reverseiterator.__reduce__ looks up reversed, the result names what the lookup returned, the index and the list are read after the lookup ((callable, (seq,), index) for a live index, (callable, ([],)) otherwise), and a failed lookup's exception is the result."
     source := "listobject.c:4126-4130, :4278-4282, :4303-4335; Python/ceval.c:2651-2658", status := .proven
-    prop := ``ReduceOrder, thm := some ``reduceOrder_proven }
+    prop := ``ReduceOrder, thm := some ``reduceOrder_proven },
+  { id := "bytesobj-list-slice-subscript", pyFile := "Objects/listobject.c"
+    pyFns := ["list_slice_subscript", "_PyList_SliceSubscript"]
+    statement := "l[start:stop:step] of a list: ValueError 'slice step cannot be zero' for step 0, else a new list whose item k is l[start + k * step] with the indices that slice.indices gives; _PyList_SliceSubscript is the same function under the lock."
+    source := "listobject.c:3694-3703, :3706-3709", status := .proven
+    prop := ``Mend.ListSlice, thm := some ``Mend.listSlice_proven
+    notes := "BytesObj/Seq/Mend.lean. Wrong functions refuted there: an empty list for step 0, step 0 read as 1, always the error. Limits: bounds are ints or None; allocation succeeds. _PyList_SliceSubscript calls list_slice_subscript between Py_BEGIN_CRITICAL_SECTION and its end, which do nothing in the GIL build." },
+  { id := "bytesobj-tuple-from-items", pyFile := "Objects/listobject.c"
+    pyFns := ["PyList_AsTuple", "_PyTuple_FromStackRefStealOnSuccess", "_PyTuple_FromArraySteal"]
+    statement := "PyList_AsTuple, _PyTuple_FromStackRefStealOnSuccess and _PyTuple_FromArraySteal: no items give the empty tuple singleton (an empty list too, though its item array is NULL), else a new tuple with the items in order; PyList_AsTuple of NULL or of an object that is no list is a SystemError (bad internal call)."
+    source := "listobject.c:3281-3293; tupleobject.c:472-494, :497-516", status := .proven
+    prop := ``Mend.ToTuple, thm := some ``Mend.toTuple_proven
+    notes := "BytesObj/Seq/Mend.lean. Wrong functions refuted there: SystemError for an empty list, a new empty tuple in each of the two constructors, the items in reverse. Limits: allocation succeeds; reference counts are not modelled." }
 ]
 
 end PyLean.BytesObj.Seq

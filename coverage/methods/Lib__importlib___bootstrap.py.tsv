@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/importlib/_bootstrap.py	23	27	_object_name	_object_name(obj)	modelled	importsys-object-name	
-Lib/importlib/_bootstrap.py	40	45	_wrap	_wrap(new, old)	todo		withdrawn: wrapKeys stands only as an argument of the loop: copying no attribute passes; needs the four names __module__, __name__, __qualname__, __doc__; entries were importsys-wrap
+Lib/importlib/_bootstrap.py	40	45	_wrap	_wrap(new, old)	todo		awaiting re-review: importsys-wrap,importsys-wrap-names
 Lib/importlib/_bootstrap.py	48	49	_new_module	_new_module(name)	modelled	importsys-new-module	
 Lib/importlib/_bootstrap.py	64	94	_WeakValueDictionary.__init__	__init__(self)	modelled	importsys-keyedref-remove,importsys-weak-value-dict	
 Lib/importlib/_bootstrap.py	96	99	_WeakValueDictionary.clear	clear(self)	modelled	importsys-weak-value-dict	
@@ -65,7 +65,7 @@ Lib/importlib/_bootstrap.py	1122	1124	_ImportLockContext.__enter__	__enter__(sel
 Lib/importlib/_bootstrap.py	1126	1128	_ImportLockContext.__exit__	__exit__(self, exc_type, exc_value, exc_traceback)	modelled	importsys-dummy-import-lock	
 Lib/importlib/_bootstrap.py	1131	1137	_resolve_name	_resolve_name(name, package, level)	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args,importsys-resolve-name-twins	
 Lib/importlib/_bootstrap.py	1140	1184	_find_spec	_find_spec(name, path, target=None)	modelled	importsys-find-spec-order	
-Lib/importlib/_bootstrap.py	1187	1200	_sanity_check	_sanity_check(name, package, level)	todo		withdrawn: the twin entry assumes name a str, 0 <= level and str package: without the TypeError for a non-str name and the ValueError 'level must be >= 0' it passes; entries were importsys-import-twins-except-tail,importsys-import-twins-valid-args
+Lib/importlib/_bootstrap.py	1187	1200	_sanity_check	_sanity_check(name, package, level)	todo		awaiting re-review: importsys-import-twins-except-tail,importsys-import-twins-valid-args,importsys-sanity-check
 Lib/importlib/_bootstrap.py	1205	1267	_find_and_load_unlocked	_find_and_load_unlocked(name, import_, *, lazy_submodule=False)	modelled	importsys-find-and-load-rules,importsys-parent-binding	
 Lib/importlib/_bootstrap.py	1274	1275	_is_initializing	_is_initializing(module)	modelled	importsys-is-initializing	
 Lib/importlib/_bootstrap.py	1283	1299	_resolve_parents	_resolve_parents(name, import_)	modelled	importsys-find-and-load-rules	

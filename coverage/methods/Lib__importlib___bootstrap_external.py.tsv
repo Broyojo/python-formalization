@@ -5,8 +5,8 @@ Lib/importlib/_bootstrap_external.py	84	87	_unpack_uint64	_unpack_uint64(data)	m
 Lib/importlib/_bootstrap_external.py	89	92	_unpack_uint32	_unpack_uint32(data)	modelled	importsys-pyc-uint	
 Lib/importlib/_bootstrap_external.py	94	97	_unpack_uint16	_unpack_uint16(data)	modelled	importsys-pyc-uint	
 Lib/importlib/_bootstrap_external.py	101	128	_path_join	_path_join(*path_parts)	excluded		platform: the _MS_WINDOWS definition (`:99-128`); the POSIX build defines `_path_join` at `:130-134` instead (see the cachepath entries).
-Lib/importlib/_bootstrap_external.py	131	134	_path_join	_path_join(*path_parts)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always returns ''; the proven entries (importsys-cache-from-source, importsys-path-abspath and others) only state results through pathJoin; needed: the joined text for any list of parts, empty parts and trailing separators included; entries were importsys-cache-roundtrip
-Lib/importlib/_bootstrap_external.py	137	142	_path_split	_path_split(path)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always returns ('', path); the proven entries (importsys-cache-from-source, importsys-source-from-cache, importsys-sffl and others) only state results through pathSplit; needed: the cut at the last '/' and ('', path) without one; entries were importsys-cache-roundtrip
+Lib/importlib/_bootstrap_external.py	131	134	_path_join	_path_join(*path_parts)	todo		awaiting re-review: importsys-cache-roundtrip,importsys-path-join-split
+Lib/importlib/_bootstrap_external.py	137	142	_path_split	_path_split(path)	todo		awaiting re-review: importsys-cache-roundtrip,importsys-path-join-split
 Lib/importlib/_bootstrap_external.py	145	152	_path_stat	_path_stat(path)	modelled	importsys-calc-mode,importsys-path-mode-type,importsys-path-stats	
 Lib/importlib/_bootstrap_external.py	155	161	_path_is_mode_type	_path_is_mode_type(path, mode)	modelled	importsys-path-mode-type	
 Lib/importlib/_bootstrap_external.py	164	166	_path_isfile	_path_isfile(path)	modelled	importsys-path-mode-type	
@@ -15,7 +15,7 @@ Lib/importlib/_bootstrap_external.py	177	182	_path_isabs	_path_isabs(path)	exclu
 Lib/importlib/_bootstrap_external.py	185	187	_path_isabs	_path_isabs(path)	modelled	importsys-path-abspath	
 Lib/importlib/_bootstrap_external.py	190	197	_path_abspath	_path_abspath(path)	modelled	importsys-path-abspath	
 Lib/importlib/_bootstrap_external.py	200	219	_write_atomic	_write_atomic(path, data, mode=438)	modelled	importsys-set-data,importsys-write-atomic	
-Lib/importlib/_bootstrap_external.py	239	296	cache_from_source	cache_from_source(path, *, optimization=None)	todo		withdrawn: with pycache_prefix the path goes through driveStrip, right side only: dropping more than a drive letter passes; needs its two cases; entries were importsys-cache-from-source,importsys-cache-fspath-pathlike,importsys-cache-roundtrip,importsys-cache-roundtrip-dotted
+Lib/importlib/_bootstrap_external.py	239	296	cache_from_source	cache_from_source(path, *, optimization=None)	todo		awaiting re-review: importsys-cache-from-source,importsys-cache-fspath-pathlike,importsys-cache-roundtrip,importsys-cache-roundtrip-dotted,importsys-cache-from-source-prefix
 Lib/importlib/_bootstrap_external.py	299	336	source_from_cache	source_from_cache(path)	modelled	importsys-cache-fspath-pathlike,importsys-cache-roundtrip,importsys-cache-roundtrip-dotted,importsys-source-from-cache	review: Same os.fspath gap as cache_from_source: a raising or ill-typed __fspath__ is not representable in PathArg, so that failure path is not mirrored.
 Lib/importlib/_bootstrap_external.py	339	355	_get_sourcefile	_get_sourcefile(bytecode_path)	modelled	importsys-get-sourcefile	
 Lib/importlib/_bootstrap_external.py	358	367	_get_cached	_get_cached(filename)	modelled	importsys-get-cached	
@@ -99,6 +99,6 @@ Lib/importlib/_bootstrap_external.py	1478	1485	FileFinder.discover	discover(self
 Lib/importlib/_bootstrap_external.py	1487	1488	FileFinder.__repr__	__repr__(self)	modelled	importsys-ff-repr	
 Lib/importlib/_bootstrap_external.py	1495	1535	AppleFrameworkLoader.create_module	create_module(self, spec)	excluded		platform: AppleFrameworkLoader is used only on iOS/tvOS/watchOS (`_get_supported_file_loaders`, `:1568-1573`), resolving .fwork files into an app bundle's Frameworks folder.
 Lib/importlib/_bootstrap_external.py	1539	1560	_fix_up_module	_fix_up_module(ns, name, pathname, cpathname=None)	modelled	importsys-ext-fix-up-module	
-Lib/importlib/_bootstrap_external.py	1563	1578	_get_supported_file_loaders	_get_supported_file_loaders()	todo		withdrawn: isAppleMobile stands in hypotheses only: never true passes; needs ios, tvos, watchos; entries were importsys-get-supported-file-loaders
+Lib/importlib/_bootstrap_external.py	1563	1578	_get_supported_file_loaders	_get_supported_file_loaders()	todo		awaiting re-review: importsys-get-supported-file-loaders,importsys-file-loaders-platforms
 Lib/importlib/_bootstrap_external.py	1581	1583	_set_bootstrap_module	_set_bootstrap_module(_bootstrap_module)	excluded		internal-bootstrap: rebinds the module global _bootstrap once during interpreter start-up (`_install`, importlib/__init__.py).
 Lib/importlib/_bootstrap_external.py	1586	1591	_install	_install(_bootstrap_module)	excluded		internal-bootstrap: run once by the interpreter at start-up to append FileFinder.path_hook and PathFinder to sys.path_hooks/sys.meta_path.

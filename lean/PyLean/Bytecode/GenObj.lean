@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.Bytecode.StopIterErr
 import PyLean.Bytecode.GenObj.Attrs
+import PyLean.Bytecode.GenObj.Mend
 
 /-!
 `Objects/genobject.c`, CPython 3.15.2: generators, coroutines, async generators.
@@ -361,7 +362,19 @@ def entries : List Entry := [
     statement := "coro.__await__() and its send, __next__, throw and close on a coroutine, for every state, argument and frame outcome, with the coroutine's messages: send refuses a non-None value to a just-started coroutine (TypeError), a running one (ValueError) and a finished one ('cannot reuse already awaited coroutine'), and otherwise runs the frame with the value, a yield the value, a return StopIteration(value), an exception propagated; __next__ the same with None, a None return NULL with nothing set; throw refuses 0 or more than 3 arguments and a running or finished coroutine; close clears a created one, gives None for a finished one, refuses a running one, and a yield after GeneratorExit is 'coroutine ignored GeneratorExit'."
     source := "genobject.c:1295-1304, :1455-1480", status := .proven
     prop := ``CoroWrapperOutcomes, thm := some ``coroWrapperOutcomes_proven
-    notes := "CoroWrapper is a separate object holding the coroutine's reference; allocation failure of coro_await is not modelled. Wrong functions rejected on 3.15.2: send through gen_iternext, dropping the argument (cw.send(1) on a created coroutine: TypeError \"can't send non-None value to a just-started coroutine\"); close as throw(GeneratorExit) (cw.close() on a created coroutine returns None, cr_state 'CORO_CLOSED'); the generator messages (from inside the coroutine, cw.send(None): 'coroutine already executing'); throw without the arity check (cw.throw(): 'throw expected at least 1 argument, got 0'); a close that never resumes (a body that awaits again after GeneratorExit: 'coroutine ignored GeneratorExit')." }
+    notes := "CoroWrapper is a separate object holding the coroutine's reference; allocation failure of coro_await is not modelled. Wrong functions rejected on 3.15.2: send through gen_iternext, dropping the argument (cw.send(1) on a created coroutine: TypeError \"can't send non-None value to a just-started coroutine\"); close as throw(GeneratorExit) (cw.close() on a created coroutine returns None, cr_state 'CORO_CLOSED'); the generator messages (from inside the coroutine, cw.send(None): 'coroutine already executing'); throw without the arity check (cw.throw(): 'throw expected at least 1 argument, got 0'); a close that never resumes (a body that awaits again after GeneratorExit: 'coroutine ignored GeneratorExit')." },
+  { id := "gen-already-executing-text", pyFile := "Objects/genobject.c"
+    pyFns := ["gen_raise_already_executing_error"]
+    statement := "A send to a running object raises ValueError with 'generator already executing', 'coroutine already executing' or 'async generator already executing', by its kind, and changes nothing."
+    source := "genobject.c:242-252", status := .proven
+    prop := ``Mend.Executing, thm := some ``Mend.executing_proven
+    notes := "Bytecode/GenObj/Mend.lean, through gen_send_ex, which calls it. Wrong function refuted there: one text for two kinds, whatever the text." },
+  { id := "gen-set-stop-iteration-value", pyFile := "Objects/genobject.c"
+    pyFns := ["gen_set_stop_iteration"]
+    statement := "What return v in the body becomes for the caller of send: StopAsyncIteration without a value for an async generator, else StopIteration with .value v (None for a bare return), v a tuple or an exception included, as one argument."
+    source := "genobject.c:385-399", status := .proven
+    prop := ``Mend.Stop, thm := some ``Mend.stop_proven
+    notes := "Bytecode/GenObj/Mend.lean, through gen_send. Wrong functions refuted there: StopIteration without the value, StopIteration for an async generator." }
 ]
 
 end PyLean.Bytecode.GenObj

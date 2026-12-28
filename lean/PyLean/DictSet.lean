@@ -47,6 +47,7 @@ import PyLean.DictSet.OdObjWrong
 import PyLean.DictSet.OdTableWrong
 import PyLean.DictSet.OdRestWrong
 import PyLean.DictSet.OdOrder.Wrong
+import PyLean.DictSet.MendSet
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -1730,7 +1731,13 @@ def entries : List Entry := [
     statement := "For every key protocol, argument and script: a set (or subclass) is set_merge_lock_held over its table, set_update_internal's own Py_Is test giving what the merge's does; an exact dict or frozendict gets one resize to (used + len) * 2 when (fill + len) * 5 >= mask * 3, its failure the result, then set_add_entry of each stored (key, hash) of its walk with no __hash__ call, the first failure the result; anything else set_update_iterable_lock_held; set.update(*others) each in order, the first failure the result."
     source := "setobject.c:1186-1340; dictset_diff.py (supd), difftest dictset_set315_diff.py (c_supd, s5_init, fz ops for frozendict operands)", status := .proven
     prop := ``SetUpdateBody, thm := some ``setUpdateBody_proven
-    notes := "Wrong functions rejected on 3.15.2: (1) calling __hash__ on dict keys: set().update({H(1): 1, H(2): 2}) makes no __hash__ call (probe, a counting __hash__); (2) refusing a frozendict or taking its values: {3}.union(frozendict({1: 2})) is {1, 3} (probe); (3) no up-front resize: the digest's __sizeof__ after s.update(dict) agrees only with the one resize." }
+    notes := "Wrong functions rejected on 3.15.2: (1) calling __hash__ on dict keys: set().update({H(1): 1, H(2): 2}) makes no __hash__ call (probe, a counting __hash__); (2) refusing a frozendict or taking its values: {3}.union(frozendict({1: 2})) is {1, 3} (probe); (3) no up-front resize: the digest's __sizeof__ after s.update(dict) agrees only with the one resize." },
+  { id := "dictset-set-iteration", pyFile := "Objects/setobject.c"
+    pyFns := ["setiter_len", "setiter_iternext", "set_iter"]
+    statement := "iter(s) gives an iterator at position 0 with the set's size as length hint; next gives the first active entry at or after the position, moves past it and counts the hint down; at the end it lets the set go, and gives nothing from then on; if the size of the set is no longer that at the start: RuntimeError 'Set changed size during iteration' at this and every later call, even when the size is the old one again. The hint is 0 when the set was let go or its size changed."
+    source := "setobject.c:1058-1065, :1095-1136, :1172-1184", status := .proven
+    prop := ``Mend.SetIteration, thm := some ``Mend.setIteration_proven
+    notes := "DictSet/MendSet.lean. Wrong functions refuted there: a hint of 0, a hint that stays the whole size, an iterator that starts with hint 0, a RuntimeError that does not stick, the set kept at the end, no count. Limit: one thread." }
 ]
 
 end PyLean.DictSet

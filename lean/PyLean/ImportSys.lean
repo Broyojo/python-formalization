@@ -30,6 +30,7 @@ import PyLean.ImportSys.ResEntries
 import PyLean.ImportSys.MetaEntries
 import PyLean.ImportSys.MetaEntries2
 import PyLean.ImportSys.MetaEntries3
+import PyLean.ImportSys.BootMend
 
 /-!
 The import system, CPython 3.15.2: `Lib/importlib/_bootstrap.py` (name resolution, `_find_spec`,
@@ -434,7 +435,37 @@ def entries : List Entry := [
     statement := "For any spec.name read, any lookup of it in _module_locks and any _load_unlocked: spec.name or the lookup (TypeError for an unhashable name) raising propagates with nothing changed and _load_unlocked not called; otherwise _load is with _ModuleLockManager(name): _load_unlocked(spec): a free or own lock is acquired by this thread, _load_unlocked runs holding it and its value or exception is _load's, with the lock as release() leaves it (or release()'s exception); another thread's lock whose wait would deadlock raises _DeadlockError without running _load_unlocked."
     source := "Lib/importlib/_bootstrap.py:413-424, 429-463, 877-887"
     status := .proven, prop := ``Spec.LoadRules, thm := some ``Spec.loadRules_proven
-    notes := "The lock is Locks.withModuleLock (importsys-module-lock-manager); _load_unlocked is a parameter (its model, importsys-load-unlocked-cleanup, is over the heap model). Names are compared as their keys. Wrong-function test: calling _load_unlocked without the lock fails the held-lock and deadlock clauses; skipping the spec.name read fails the first clause. Difftest load on 3.15.2 with _bootstrap._load_unlocked replaced by a function that checks the lock is owned once by this thread and returns or raises: str, int, unhashable and missing names; the _module_locks entry is gone afterwards." }
+    notes := "The lock is Locks.withModuleLock (importsys-module-lock-manager); _load_unlocked is a parameter (its model, importsys-load-unlocked-cleanup, is over the heap model). Names are compared as their keys. Wrong-function test: calling _load_unlocked without the lock fails the held-lock and deadlock clauses; skipping the spec.name read fails the first clause. Difftest load on 3.15.2 with _bootstrap._load_unlocked replaced by a function that checks the lock is owned once by this thread and returns or raises: str, int, unhashable and missing names; the _module_locks entry is gone afterwards." },
+  { id := "importsys-path-join-split", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["_path_join", "_path_split"]
+    statement := "_path_join leaves empty parts out, takes the slashes off the end of each part and puts one slash between parts; _path_split cuts at the last slash, which is in neither half, and gives ('', path) without one."
+    source := "Lib/importlib/_bootstrap_external.py:131-134, :137-142", status := .proven
+    prop := ``Mend.Paths, thm := some ``Mend.paths_proven
+    notes := "ImportSys/BootMend.lean. Wrong functions refuted there: '' for every list, end slashes kept, empty parts kept; ('', path) for every path, the cut at the first slash. Limit: POSIX (one separator)." },
+  { id := "importsys-cache-from-source-prefix", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["cache_from_source"]
+    statement := "cache_from_source under sys.pycache_prefix: /head/stem.ext goes to prefix/head/stem.tag.pyc; stem.ext alone goes below the working directory, joined to the prefix, of which 'x:' at the start is dropped (x no slash) and nothing else."
+    source := "Lib/importlib/_bootstrap_external.py:239-296", status := .proven
+    prop := ``Mend.Prefix, thm := some ``Mend.prefix_proven
+    notes := "ImportSys/BootMend.lean, beside importsys-cache-from-source. Wrong functions refuted there: a drive never dropped, two characters always dropped, the prefix ignored. Limits: POSIX; optimization level 0; the working directory exists." },
+  { id := "importsys-file-loaders-platforms", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["_get_supported_file_loaders"]
+    statement := "_get_supported_file_loaders gives AppleFrameworkLoader first exactly when sys.platform is ios, tvos or watchos, else ExtensionFileLoader first, then the source and the sourceless loader; without _imp only the last two."
+    source := "Lib/importlib/_bootstrap_external.py:1563-1578", status := .proven
+    prop := ``Mend.Loaders, thm := some ``Mend.loaders_proven
+    notes := "ImportSys/BootMend.lean, beside importsys-get-supported-file-loaders (failures, and the .fwork suffixes). Wrong functions refuted there: no Apple platform, darwin among them, tvos forgotten." },
+  { id := "importsys-wrap-names", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_wrap"]
+    statement := "_wrap(new, old) sets on new those of __module__, __name__, __qualname__ and __doc__ that old has, in this order, and no other, then updates new.__dict__ and returns None."
+    source := "Lib/importlib/_bootstrap.py:40-45", status := .proven
+    prop := ``Mend.Wrap, thm := some ``Mend.wrap_proven
+    notes := "ImportSys/BootMend.lean, beside importsys-wrap (failures). Wrong functions refuted there: no attribute, __qualname__ forgotten, one name more, another order. Limit: here setattr, the lookups and update succeed; importsys-wrap has the failures." },
+  { id := "importsys-sanity-check", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_sanity_check"]
+    statement := "_sanity_check(name, package, level) for every object as name and package and every int level, in this order: TypeError 'module name must be str, not ...' ; ValueError 'level must be >= 0'; for level > 0 TypeError '__package__ not set to a string' or ImportError 'attempted relative import with no known parent package' for ''; ValueError 'Empty module name' for '' at level 0; else nothing."
+    source := "Lib/importlib/_bootstrap.py:1187-1200", status := .proven
+    prop := ``Mend.Sanity, thm := some ``Mend.sanity_proven
+    notes := "ImportSys/BootMend.lean. Wrong functions refuted there: no check of the type of name, none of the level, '' refused at every level. Limit: name and package are None, str, int or a SimpleNamespace; a level that is no int is not modelled." }
 ] ++ extEntries ++ utilEntries ++ Zip.zipEntries ++ Run.runpyEntries ++ Run.pkgutilEntries ++
   Rsrc.resEntries ++ Meta.metaEntries ++ Meta.metaEntries2 ++ Meta.metaEntries3
 

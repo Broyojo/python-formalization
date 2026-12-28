@@ -7,11 +7,11 @@ Objects/genobject.c	108	164	gen_finalize	gen_finalize(PyObject *self)	modelled	g
 Objects/genobject.c	167	175	gen_clear_frame	gen_clear_frame(PyGenObject *gen)	modelled	gen-close-fast-slow-agree,gen-close-idempotent	
 Objects/genobject.c	178	203	_PyGen_ClearFrame	_PyGen_ClearFrame(PyGenObject *gen)	modelled	gen-clear-frame-outcomes	
 Objects/genobject.c	206	239	gen_dealloc	gen_dealloc(PyObject *self)	modelled	gen-dealloc-finalizers	
-Objects/genobject.c	242	252	gen_raise_already_executing_error	gen_raise_already_executing_error(PyGenObject *gen)	todo		withdrawn: the message function alreadyExecutingMsg is the right side of every entry: any text passes; needs the three texts by kind; entries were gen-already-executing
+Objects/genobject.c	242	252	gen_raise_already_executing_error	gen_raise_already_executing_error(PyGenObject *gen)	todo		awaiting re-review: gen-already-executing,gen-already-executing-text
 Objects/genobject.c	260	325	gen_send_ex2	gen_send_ex2(PyGenObject *gen, PyObject *arg, PyObject **presult, int exc)	modelled	gen-send-ex-outcomes,gen-close-outcomes	
 Objects/genobject.c	330	375	gen_send_ex	gen_send_ex(PyGenObject *gen, PyObject *arg, PyObject **presult)	modelled	gen-send-ex-outcomes,gen-already-executing	
 Objects/genobject.c	378	382	PyGen_am_send	PyGen_am_send(PyObject *self, PyObject *arg, PyObject **result)	modelled	gen-send-rejected-no-effect,gen-send-vs-am-send	
-Objects/genobject.c	385	399	gen_set_stop_iteration	gen_set_stop_iteration(PyGenObject *gen, PyObject *result)	todo		withdrawn: stopIterationOf stands on the right side only: a wrong exception (StopIteration without the value) passes; needs value None -> bare StopIteration, else StopIteration(value); entries were gen-send-stop-iteration,gen-throw-current-outcomes
+Objects/genobject.c	385	399	gen_set_stop_iteration	gen_set_stop_iteration(PyGenObject *gen, PyObject *result)	todo		awaiting re-review: gen-send-stop-iteration,gen-throw-current-outcomes,gen-set-stop-iteration-value
 Objects/genobject.c	406	414	gen_send	gen_send(PyObject *op, PyObject *arg)	modelled	gen-iternext-vs-send-none,gen-send-vs-am-send	
 Objects/genobject.c	425	449	gen_close_iter	gen_close_iter(PyObject *yf)	modelled	gen-close-iter-outcomes	
 Objects/genobject.c	452	461	is_resume	is_resume(_Py_CODEUNIT *instr)	modelled	gen-close-outcomes	

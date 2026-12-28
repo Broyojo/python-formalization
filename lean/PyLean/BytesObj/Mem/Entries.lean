@@ -8,6 +8,7 @@ import PyLean.BytesObj.Mem.Contig
 import PyLean.BytesObj.Mem.Refuse
 import PyLean.BytesObj.Mem.Complex
 import PyLean.BytesObj.Mem.Spec
+import PyLean.BytesObj.Mem.Mend
 
 /-! Registry entries for memoryview (Objects/memoryobject.c). -/
 
@@ -697,7 +698,13 @@ def entries : List Entry := [
     statement := "tobytes('F') of a 2-D view lists the items column by column."
     source := "Doc/library/stdtypes.rst memoryview.tobytes", status := .open
     prop := ``TobytesFortran2D
-    notes := "copy_rec into Fortran strides interleaves the writes, so the concatenation argument of TobytesC does not apply; agreement with CPython is on the difftest." }
+    notes := "copy_rec into Fortran strides interleaves the writes, so the concatenation argument of TobytesC does not apply; agreement with CPython is on the difftest." },
+  { id := "bytesobj-memoryview-init-len", pyFile := "Objects/memoryobject.c"
+    pyFns := ["init_len"]
+    statement := "init_len gives the number of bytes of all items: itemsize for each index tuple of the shape, for any number of dimensions (no dimension: one item; a dimension 0: none)."
+    source := "memoryobject.c:597-607", status := .proven
+    prop := ``Mend.InitLen, thm := some ``Mend.initLen_proven
+    notes := "BytesObj/Mem/Mend.lean. Wrong functions refuted there: the items counted without itemsize, the first dimension only, the dimensions added, a constant. Limit: the product is an integer without the bound of Py_ssize_t (shapes come from a buffer that exists). Difftest: bytesobj_diff.py compares nbytes of every memoryview." }
 ]
 
 end PyLean.BytesObj.Mem

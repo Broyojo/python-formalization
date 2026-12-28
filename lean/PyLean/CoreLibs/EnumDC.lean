@@ -17,6 +17,7 @@ import PyLean.CoreLibs.EnumDC.DcProcessProps
 import PyLean.CoreLibs.EnumDC.DcIterWitness
 import PyLean.CoreLibs.EnumDC.DcMakeWitness
 import PyLean.CoreLibs.EnumDC.DcEffWrong
+import PyLean.CoreLibs.EnumDC.EnumMend
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -1398,7 +1399,13 @@ def entries : List Entry := [
     status := .refuted
     prop := ``FlagAutoUsesGnvAll
     thm := some ``flagAutoUses_refuted
-    bug := some "corelibs-enum-simple-flag-auto" }
+    bug := some "corelibs-enum-simple-flag-auto" },
+  { id := "corelibs-enum-getitem-len", pyFile := "Lib/enum.py"
+    pyFns := ["EnumType.__getitem__", "EnumType.__len__"]
+    statement := "For the Enum class of a body of name = value lines with distinct names: E[name] is the member that the first line with that value defines, KeyError for a name that is not in the body; len(E) is the number of lines whose value is in no earlier line, so aliases do not count."
+    source := "Lib/enum.py:800-804, :812-816; Doc/howto/enum.rst (aliases)", status := .proven
+    prop := ``Mend.Names, thm := some ``Mend.names_proven
+    notes := "CoreLibs/EnumDC/EnumMend.lean. Wrong functions refuted there: a value in place of KeyError, the number of names plus one, the number of lines. Limits: those of corelibs-enum-round-trip (values as EV models them, no auto, no _missing_)." }
 ]
 
 end PyLean.CoreLibs.EnumDC

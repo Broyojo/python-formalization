@@ -6,6 +6,7 @@ import PyLean.UnicodeObj.TextTranslateX
 import PyLean.UnicodeObj.DedentTwin
 import PyLean.UnicodeObj.CleanDoc
 import PyLean.UnicodeObj.CtypeWrong
+import PyLean.UnicodeObj.MendCase
 
 /-! Registry entries of the text slice. -/
 
@@ -245,7 +246,13 @@ def textEntries : List Entry := [
     statement := "gettyperecord on every Py_UCS4: record 0, every field 0, from 0x110000 on; on Latin-1 every flag that unicodectype.c reads, the digit fields and (but for the extended records of U+00B5 and U+00DF, given whole) the case fields, against an independent definition; on every code point the DECIMAL, DIGIT, NUMERIC, XID_Start and XID_Continue flags and the digit fields by the explicit lists; and whole records at U+0661, U+2160, U+4E00, U+FFFF, U+10000, U+10400, U+1D7FF, U+1E943, U+20001, U+E0100 and U+10FFFF."
     source := "unicodectype.c:44-58 against explicit lists read from 3.15.2 through str and unicodedata (Unicode 17.0.0), and an independent definition on Latin-1"
     status := .proven, prop := ``Cty.RecordExact, thm := some ``Cty.recordExact_proven
-    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: record 0 always, record 0 above the BMP, no low bits of the code point, a record other than 0 from 0x110000 on, a wrong digit field above ASCII, case fields 0 above Latin-1." }
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: record 0 always, record 0 above the BMP, no low bits of the code point, a record other than 0 from 0x110000 on, a wrong digit field above ASCII, case fields 0 above Latin-1." },
+  { id := "unicodeobj-text-ctype-case", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_IsLowercase", "_PyUnicode_IsUppercase"]
+    statement := "For every code point: lowercase is bit 0x08 and uppercase bit 0x80 of the type record; each implies cased, and no code point is two of lowercase, uppercase and titlecase; on Latin-1 exactly the letters of the charts (U+00AA, U+00B5 and U+00BA are lowercase); false above U+10FFFF."
+    source := "unicodectype.c:161-166, :171-176", status := .proven
+    prop := ``Mend.Case, thm := some ``Mend.case_proven
+    notes := "UnicodeObj/MendCase.lean. Wrong functions refuted there: the titlecase flag, the cased flag, the two exchanged, ASCII only. Difftest: text_sweep of unicodeobj_diff.py runs every code point." }
 ]
 
 end PyLean.UnicodeObj
