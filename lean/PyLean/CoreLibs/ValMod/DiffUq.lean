@@ -2,6 +2,7 @@ import PyLean.CoreLibs.ValMod.UqProxy
 import PyLean.CoreLibs.ValMod.UqReq
 import PyLean.CoreLibs.ValMod.UqOpen3
 import PyLean.CoreLibs.ValMod.UqPath
+import PyLean.CoreLibs.ValMod.UqRedir
 import PyLean.CoreLibs.ValMod.DiffIn
 
 /-! `valmod.*` cases of urllib.request, see difftest/corelibs_values_url.py -/
@@ -157,6 +158,30 @@ def uqRun5 (nf : T → T) (ip : T → Option Bool) (fn : String) (a : List V) : 
   | "urlretrieve", [t, .str p, .str tmp, f, .bool h, c, .lst b] =>
     let r := urlretrieve (optT t) p tmp (optT f) h (match c with | .int n => some (.ok n) | .none => none | e => some (.error (.exc "ValueError" [e]))) (b.map textI)
     some (.ok (whole (fun (l : List Rev × Option T) => .tup [.lst (l.1.map revO), optO l.2]) ((r.1, r.2.toOption), r.2.map fun _ => ())))
+  | _, _ => none
+
+/-! Redirections with the functions of urllib.parse as they are modelled, and realms -/
+
+def upI (nf : T → T) (ip : T → Option Bool) : Up where
+  urlparse v := match TextLibs.Url.urlparse nf ip (.str v) (.str []) true false with
+    | .ok r => match r.fields.map (·.getD []) with | [a, b, c, d, e, f] => .ok (a, b, c, d, e, f) | _ => .error .none
+    | .error e => .error (excOf e)
+  urlunparse x := match TextLibs.Url.urlparse nf ip (.str []) (.str []) true false with
+    | .ok r => match TextLibs.Url.parseGeturl { r with fields := [some x.1, some x.2.1, some x.2.2.1, some x.2.2.2.1, some x.2.2.2.2.1, some x.2.2.2.2.2] } with | .ok (.str t) => t | _ => cs "refused"
+    | .error _ => cs "refused"
+  urljoin b u := match TextLibs.Url.urljoin nf ip (.str b) (.str u) true with | .ok (.str t) => .ok t | .ok _ => .error .none | .error e => .error (excOf e)
+  lw := lower
+def visI (l : List V) : List (T × Nat) := l.filterMap fun v => match v with | .tup [.str a, .int n] => some (a, n.toNat) | _ => none
+
+def uqRun6 (nf : T → T) (ip : T → Option Bool) (fn : String) (a : List V) : Option (Except V V) := match fn, a with
+  | "HTTPRedirectHandler.http_error_302", [.str f, .str m, .lst h, d, .int c, .str msg, l, u] =>
+    some ((http302 (upI nf ip) ⟨f, m, dicI h, match d with | .lst d => some (visI d) | _ => none⟩ c msg (optT l) (optT u)).map fun r => match r with
+      | .nothing => .none
+      | .httpError u m => .tup [.str (cs "HTTPError"), .str u, .str m]
+      | .opens u m h d => .tup [.str (cs "open"), .str u, .str m, dicO h, .lst (d.map fun p => .tup [.str p.1, .int p.2])])
+  | "AbstractBasicAuthHandler._parse_realm", [.lst w, .str h] =>
+    let r := parseRealm (fun _ => w.map textI) h
+    some (.ok (.tup [.lst (r.1.map fun p => .tup [.str p.1, optO p.2]), .int r.2.1, .bool r.2.2]))
   | _, _ => none
 
 end PyLean.CoreLibs.ValMod.Uq

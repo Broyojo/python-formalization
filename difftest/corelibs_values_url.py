@@ -8,6 +8,7 @@ import hashlib
 import io
 import os
 import socket
+import string
 import sys
 import tempfile
 import time
@@ -15,6 +16,7 @@ import types
 import urllib.error
 import urllib.parse
 import urllib.request as R
+import warnings
 from fnmatch import fnmatch
 
 from corelibs_values_ins import ERR, answer, patched
@@ -817,6 +819,82 @@ def retrieve_call(t, normed, tmp, name, hook, size, blocks):
     return (log, result), e
 
 
+# Redirections and realms
+
+def location(rng):
+    return url_text(rng) if rng.random() < .3 else rng.choice(["http:", "https:", "HTTP:", "ftp:", "file:", "javascript:", "", ""]) + rng.choice(["//", "//", "", "/"]) + rng.choice(["h", "g:80", "[::1]", "É", ""]) + \
+        rng.choice(["", "", "/", "/a b", "/%41%", "../c", "/\xe9\x80", "/\u20ac" if rng.random() < .2 else "/~", "/a;p", ";p"]) + rng.choice(["", "", "?q r", "#f\"", "?"])
+
+
+def visits(rng, full, loc):
+    d = {}
+    try:
+        u = urllib.parse.urljoin(full, urllib.parse.quote(loc or "", encoding="iso-8859-1", safe=string.punctuation))
+    except (ValueError, UnicodeError):
+        u = "x"
+    if rng.random() < .6:
+        d[u] = d[u + "/"] = rng.choice([1, 2, 3, 3, 4, 5])
+    for i in range(rng.choice([0, 1, 7, 8, 9, 10])):
+        d[f"http://x/{i}"] = rng.randrange(1, 5)
+    return list(d.items())
+
+
+def e302_gen(rng):
+    full = rng.choice(["http://h/a/b?q", "http://h/a/b?q", "https://h", "ftp://u@h/x", "http://[y/", ""])
+    l, u = rng.choice([None, *[location(rng)] * 4]), rng.choice([None, location(rng)])
+    return [full, rng.choice(["GET", "GET", "HEAD", "POST", "PUT"]), headers(rng, ["Content-length", "X", "Content-type"]), None if rng.random() < .3 else visits(rng, full, l if l is not None else u),
+            rng.choice([301, 302, 303, 307, 308]), rng.choice(["Found", "", "é"]), l, u]
+
+
+def e302_call(full, method, h, d, code, msg, loc, uri):
+    r = plain(h, [], "h", method, "/", full)
+    r.origin_req_host = "o"
+    if d is not None:
+        r.redirect_dict = old = dict(d)
+    log, hd = [], {}
+    if loc is not None:
+        hd["location"] = loc
+    if uri is not None:
+        hd["uri"] = uri
+    fp = types.SimpleNamespace(read=lambda: log.append("read"), close=lambda: log.append("close"))
+    m = R.HTTPRedirectHandler()
+    m.parent = types.SimpleNamespace(open=lambda new, timeout: (log.append("open"), new, timeout)[1:])
+    with patched(R, Request=lambda u, **k: types.SimpleNamespace(url=u, **k)):
+        try:
+            x = m.http_error_302(r, fp, code, msg, hd)
+        except urllib.error.HTTPError as e:
+            assert (e.code, e.hdrs, log) == (code, hd, []) and (d is None or r.redirect_dict == dict(d))
+            return "HTTPError", e.url, e.msg
+    if x is None:
+        assert not log and not hd
+        return None
+    new, timeout = x
+    assert timeout == 5 and log == ["read", "close", "open"] and new.redirect_dict is r.redirect_dict and (d is None or r.redirect_dict is old)
+    return "open", new.url, new.method, list(new.headers.items()), list(new.redirect_dict.items())
+
+
+def realm_gen(rng):
+    if rng.random() < .1:
+        h = "".join(rng.choice([" ", "\t", "\xa0", "\x0c", ",", "a"]) for _ in range(rng.randrange(4)))
+    else:
+        h = rng.choice(["", ",", " ", "Basic"]) + ",".join(rng.choice(["", " ", "\t"]) + rng.choice(["Basic", "Digest", "a=b", "", "é"]) + rng.choice([" ", " ", "\t ", "", "\xa0"]) + rng.choice(["realm=", "realm=", "REALM=", "Realm=", "realm =", "nonce=1", "realm"]) +
+                                                       rng.choice(['"r"', "'r'", '"r\'', '"r', "r", "", '""', "\"a,b\"", "a, Basic realm=x", '"a" x']) + rng.choice(["", "", " ", ', x="y"']) for _ in range(rng.randrange(4)))
+    return [h.split(), h]
+
+
+def realm_call(words, h):
+    out, end = [], False
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            for x in R.AbstractBasicAuthHandler(Passwords())._parse_realm(h):
+                out.append(x)
+        except IndexError:
+            end = True
+    assert all(x.category is UserWarning and str(x.message) == "Basic Auth Realm was unquoted" for x in w)
+    return out, len(w), end
+
+
 FNS = {
     "proxy_bypass_environment": (lambda rng: [proxies(rng), host(rng), None if rng.random() < .3 else proxies(rng)],
                                  lambda env, h, p: with_env([(k + "_proxy", v) for k, v in env if k.islower() and v], R.proxy_bypass_environment, h, *([] if p is None else [dict(p)]))),
@@ -849,4 +927,6 @@ FNS = {
     "pathname2url": (path_gen, path_call),
     "url2pathname": (back_gen, back_call),
     "urlretrieve": (retrieve_gen, retrieve_call),
+    "HTTPRedirectHandler.http_error_302": (e302_gen, e302_call),
+    "AbstractBasicAuthHandler._parse_realm": (realm_gen, realm_call),
 }
