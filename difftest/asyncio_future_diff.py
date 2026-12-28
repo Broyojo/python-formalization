@@ -3,7 +3,7 @@
     python3 difftest/asyncio_future_diff.py --cases 20000 --seed 1
 
 A case is a future made by `__new__` and a list of calls of `__init__`, `set_result`,
-`set_exception` (an exception, a class, another object), `cancel`, `result`, `add_done_callback`,
+`set_exception` (an exception, a class, None, another object), `cancel`, `result`, `add_done_callback`,
 `remove_done_callback`, `__await__` and its resumption. Everything that a method calls
 (`get_event_loop`, `get_debug`, `call_soon`, the `!=` of a callback, the exception class, the repr of
 the future) takes the next script: it makes the calls in it, on the same future, and then returns
@@ -36,7 +36,7 @@ def script(rng, depth=0):
         j["raise"] = rng.randrange(4)
     j["l"] = rng.randrange(3)
     j["b"] = rng.choice([True, False, None])
-    j["o"] = rng.choice([0, 1, 2, 3, 2, 1, "int", "str"])
+    j["o"] = rng.choice([0, 1, 2, 3, 2, 1, "int", "str", None])
     j["t"] = rng.choice(["<F>", "", "é x"])
     return j
 
@@ -49,7 +49,7 @@ def call(rng, inner=0):
     if r < 0.12:
         return ["set_result", rng.choice([None, 0, 1, -5, 2**70])]
     if r < 0.22:
-        return ["set_exception", rng.choice([0, 1, 2, 3, "int", "str"] if rng.random() < 0.3 else [0, 1, 2, 3])]
+        return ["set_exception", rng.choice([0, 1, 2, 3, "int", "str", None, None] if rng.random() < 0.3 else [0, 1, 2, 3])]
     if r < 0.28:
         return ["set_class", rng.randrange(3)]
     if r < 0.33:
@@ -145,7 +145,7 @@ class World:
         self.gen = None
 
     def obj(self, o):
-        return self.exns[o] if isinstance(o, int) else {"int": 0, "str": "s"}[o]
+        return self.exns[o] if isinstance(o, int) else {"int": 0, "str": "s", None: None}[o]
 
     def ctx(self, c):
         if c is None:

@@ -21,11 +21,11 @@ def wtNew : WtF := fun s g m l r => (waitF s g m l r).map fun x => (x.1.filter f
 /-- FIRST_COMPLETED waits for all. -/
 def wtAll : WtF := fun s g m l r => waitF s g (if m = .one ∧ g.any s.done = false then .all else m) l r
 /-- Another `return_when` is ALL_COMPLETED. -/
-def wtOther : WtF := fun s g m l r => match m with | .other _ => waitF s g .all l r | m => waitF s g m l r
+def wtOther : WtF := fun s g m l r => match m with | .other _ | .tuple _ => waitF s g .all l r | m => waitF s g m l r
 def okW (r : Except V (List Nat × List Nat)) : Option (List Nat × List Nat) := r.toOption
 def st (d : List Nat) : St := ⟨fun f => d.contains f, fun _ => false⟩
 /-- `m` is the first number of completions that is enough. -/
-theorem wt_no (F : WtF) (d g : List Nat) (mode : Mode) (l : List (Nat × Kind)) (m : Nat) (h1 : (l.map Prod.fst).Nodup) (h2 : ∀ p ∈ l, p.1 ∈ g ∧ (st d).done p.1 = false) (h3 : ∀ r, mode ≠ .other r)
+theorem wt_no (F : WtF) (d g : List Nat) (mode : Mode) (l : List (Nat × Kind)) (m : Nat) (h1 : (l.map Prod.fst).Nodup) (h2 : ∀ p ∈ l, p.1 ∈ g ∧ (st d).done p.1 = false) (h3 : mode ∈ [.one, .failure, .all, .priv])
     (hm : 0 < m ∧ m ≤ l.length ∧ Enough (st d) g mode (l.take m) ∧ ∀ k, k < m → ¬Enough (st d) g mode (l.take k)) (f : Nat)
     (hd : ∀ x, okW (F (st d) g mode l 0) = some x → ¬(f ∈ x.1 ↔ f ∈ g ∧ Complete (st d) (l.take m) f)) : ¬WaitSpec F := fun hF => by
   obtain ⟨n, D, N, e, _, _, h4, _, _, h5, _⟩ := (hF (st d) g mode l 0 h1 h2).2 (.inl h3)
@@ -41,8 +41,24 @@ theorem not_wtAll : ¬WaitSpec wtAll := wt_no _ [] [0, 1] .one [(0, .result), (1
 theorem not_wtNew : ¬WaitSpec wtNew := wt_no _ [0] [0, 1] .all [(1, .result)] 1 (by decide) (by decide) (by simp) (by decide) 0 (by
   intro x h; have : some x = some ([1], []) := h.symm.trans (by decide +kernel)
   injection this with this; subst this; decide)
+/-- `_AS_COMPLETED` is an unknown `return_when` (the model until 2026-12-28). -/
+def wtPriv : WtF := fun s g m l r => if m = .priv then waitF s g (.other (.text (cs "'_AS_COMPLETED'"))) l r else waitF s g m l r
+/-- `_AS_COMPLETED` is FIRST_COMPLETED: with one future done it returns at once. -/
+def wtPrivFirst : WtF := fun s g m l r => waitF s g (if m = .priv then .one else m) l r
+/-- A tuple is put into the message as it is. -/
+def wtTuple : WtF := fun s g m l r => match m with | .tuple _ => waitF s g (.other (.text (cs "()"))) l r | m => waitF s g m l r
+theorem not_wtPriv : ¬WaitSpec wtPriv := wt_no _ [] [0, 1] .priv [(0, .result), (1, .result)] 1 (by decide) (by decide) (by simp) (by decide) 1 (by
+  intro x h; have : some x = none := h.symm.trans (by decide +kernel)
+  cases this)
+theorem not_wtPrivFirst : ¬WaitSpec wtPrivFirst := wt_no _ [0] [0, 1] .priv [(1, .result)] 1 (by decide) (by decide) (by simp) (by decide) 1 (by
+  intro x h; have : some x = some ([0], [1]) := h.symm.trans (by decide +kernel)
+  injection this with this; subst this; decide)
+theorem not_wtTuple : ¬WaitSpec wtTuple := fun hF => by
+  have := ((hF (st []) [0] (.tuple []) [] 0 (by decide) (by simp)).1 ⟨0, by simp, rfl⟩).2.2.1 rfl
+  have h2 := congrArg (fun r => match r with | .error (.exc c _) => some c | _ => none) this
+  exact absurd h2 (by decide +kernel)
 theorem not_wtOther : ¬WaitSpec wtOther := fun hF => by
-  have := (hF (st []) [0] (.other []) [] 0 (by decide) (by simp)).1 [] rfl ⟨0, by simp, rfl⟩
+  have := ((hF (st []) [0] (.other (.text [])) [] 0 (by decide) (by simp)).1 ⟨0, by simp, rfl⟩).1 [] (.inl rfl)
   exact absurd (congrArg okW this) (by decide +kernel)
 
 /-! `as_completed` -/

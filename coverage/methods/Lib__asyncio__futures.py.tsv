@@ -16,7 +16,7 @@ Lib/asyncio/futures.py	215	228	Future.exception	exception(self)	modelled	asyncio
 Lib/asyncio/futures.py	230	242	Future.add_done_callback	add_done_callback(self, fn, *, context=None)	modelled	asynciofut-val-callbacks,asynciofut-val-done-stays	
 Lib/asyncio/futures.py	246	257	Future.remove_done_callback	remove_done_callback(self, fn)	modelled	asynciofut-val-callbacks,asynciofut-val-done-stays	
 Lib/asyncio/futures.py	261	271	Future.set_result	set_result(self, result)	modelled	asynciofut-val-set,asynciofut-val-done-stays	
-Lib/asyncio/futures.py	273	294	Future.set_exception	set_exception(self, exception)	todo		withdrawn: set_exception(None) is an AttributeError at exception.__traceback__ (a TypeError in C) that leaves the future pending with _exception None; the model differs there. A statement has to follow this path or to exclude it in its hypothesis; entries were asynciofut-val-set,asynciofut-val-done-stays
+Lib/asyncio/futures.py	273	294	Future.set_exception	set_exception(self, exception)	todo		awaiting re-review: asynciofut-val-set,asynciofut-val-done-stays
 Lib/asyncio/futures.py	296	302	Future.__await__	__await__(self)	modelled	asynciofut-val-await,asynciofut-val-done-stays	
 Lib/asyncio/futures.py	311	320	_get_loop	_get_loop(fut)	modelled	asynciofut-h-get-loop-helper	
 Lib/asyncio/futures.py	323	327	_set_result_unless_cancelled	_set_result_unless_cancelled(fut, result)	modelled	asynciofut-h-set-result-unless-cancelled	

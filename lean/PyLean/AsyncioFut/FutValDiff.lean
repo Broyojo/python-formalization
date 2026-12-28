@@ -37,10 +37,11 @@ def encCtx : Ctx → Json
   | .copy v => Json.arr #["copy", toJson v]
 def encObj : Obj → Json
   | .exn i => toJson i
+  | .none => .null
   | .other t => toJson t
 def objOf (j : Json) : Obj := match natO j with
   | some i => .exn i
-  | none => .other (strO j)
+  | none => if j.isNull then .none else .other (strO j)
 def ctxOf (j : Json) : Ctx := match natO j with
   | some i => .obj i
   | none => .none

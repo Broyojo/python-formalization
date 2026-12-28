@@ -5,6 +5,7 @@ the order of the case, until the event is set. The clock and the kqueue are fake
 KqueueSelector is run from its source, because the system of the tests has no kqueue.
 """
 import ast
+import builtins
 import inspect
 import random
 import selectors
@@ -62,8 +63,22 @@ def wait_gen(rng):
     done, given, later = split(rng)
     failed = [i for i in done if rng.random() < .3]
     later = later[:rng.randrange(len(later) + 1)] if rng.random() < .4 else later
-    mode = rng.choice([_base.FIRST_COMPLETED, _base.FIRST_EXCEPTION, _base.FIRST_EXCEPTION, _base.ALL_COMPLETED]) if rng.random() < .9 else rng.choice(["", "first", "_AS", "é"])
+    mode = rng.choice([_base.FIRST_COMPLETED, _base.FIRST_EXCEPTION, _base.FIRST_EXCEPTION, _base.ALL_COMPLETED]) if rng.random() < .9 else rng.choice(["", "first", "_AS", "é", *["_AS_COMPLETED"] * 6])
+    if rng.random() < .1:
+        reprs = [rng.choice(["x", "", "é%r", ["ValueError", "S"], ["KeyError", ""]]) for _ in range(rng.choice([0, 1, 1, 1, 2, 3]))]
+        mode = reprs if rng.random() < .6 or not reprs else tuple(reprs[:1])
     return [done, failed, given, mode, [(i, rng.choice([RESULT, RESULT, EXCEPTION, CANCELLED])) for i in later], rng.choice([0, 0, 1, 2]), repr(mode)]
+
+
+class Shown:
+    """An object whose repr is a text or raises"""
+    def __init__(self, r):
+        self.r = r
+
+    def __repr__(self):
+        if type(self.r) is str:
+            return self.r
+        raise getattr(builtins, self.r[0])(self.r[1])
 
 
 def wait_call(done, failed, given, mode, later, race, _):
@@ -83,6 +98,10 @@ def wait_call(done, failed, given, mode, later, race, _):
         for i, k in todo[:race]:
             finish(fs[i], k)
         return event.is_set()
+    if type(mode) is list:  # a tuple of objects with these reprs
+        mode = tuple(map(Shown, mode))
+    elif type(mode) is tuple:  # one such object
+        mode, = map(Shown, mode)
     with outside(wait):
         r = _base.wait([fs[i] for i in given], rng.choice([None, 5]), mode)
     assert type(r) is _base.DoneAndNotDoneFutures and all(not f._waiters for f in fs.values())

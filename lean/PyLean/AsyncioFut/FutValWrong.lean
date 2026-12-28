@@ -185,8 +185,9 @@ def seWith (change : Obj → M0 Obj) (fin : M0 Unit) (P : Out Nat Int Nat Nat R)
     | .cls c => P.make c
     | .inst o => (pure o : M0 Obj)
   let o ← change o
-  modFut fun f => { f with exception := some o }
+  modFut fun f => { f with exception := o.slot }
   match o with
+  | .none => raiseNew "AttributeError" "'NoneType' object has no attribute '__traceback__'"
   | .other tn => raiseNew "AttributeError" ("'" ++ tn ++ "' object has no attribute '__traceback__'")
   | .exn e => do
     let tb := ((← get).exns[e]?.map (·.tb)).getD none
@@ -208,6 +209,24 @@ abbrev seNoCause := seWith (fun o => do
     | _ => pure ()
   return o') setLog
 
+/-- `None` is stored like another object, so that `result()` would not find the later result (the model until 2026-12-28). -/
+def seNoneStored (P : Out Nat Int Nat Nat R) (a : EArg Nat) : M0 Unit := match a with
+  | .inst .none => do
+    if (← get).fut.state ≠ .pending then raiseState P
+    modFut fun f => { f with exception := some .none }
+    raiseNew "AttributeError" "'NoneType' object has no attribute '__traceback__'"
+  | a => setException P a
+/-- `None` finishes the future without an exception, as if it were `set_result(None)`. -/
+def seNoneDone (P : Out Nat Int Nat Nat R) (a : EArg Nat) : M0 Unit := match a with
+  | .inst .none => setResult P none
+  | a => setException P a
+/-- `None` is refused before anything is stored: an earlier object stays in `_exception`. -/
+def seNoneRefused (P : Out Nat Int Nat Nat R) (a : EArg Nat) : M0 Unit := match a with
+  | .inst .none => do
+    if (← get).fut.state ≠ .pending then raiseState P
+    raiseNew "AttributeError" "'NoneType' object has no attribute '__traceback__'"
+  | a => setException P a
+
 /-- What `Stored` says for the instance. -/
 theorem se_ex {F : Out Nat Int Nat Nat R → EArg Nat → S → S × Except Nat Unit}
     (h : SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) F) (e : Nat) (x : Exn)
@@ -221,6 +240,21 @@ theorem se_ex {F : Out Nat Int Nat Nat R → EArg Nat → S → S × Except Nat 
   rw [h2 rfl]
   exact ⟨rfl, rfl, rfl⟩
 
+/-- What `Stored` says of `None`, for a future whose earlier `set_exception(0)` failed. -/
+theorem se_none {F : Out Nat Int Nat Nat R → EArg Nat → S → S × Except Nat Unit}
+    (h : SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) F) :
+    let r := F P (.inst .none) (st { callbacks := some [], exception := some (.other "int") })
+    r.1.fut.exception = none ∧ r.1.fut.state = .pending := by
+  have := (((h P (st { callbacks := some [], exception := some (.other "int") }) (.inst .none)).2 rfl).1 _ rfl).2.2 rfl
+  dsimp only
+  rw [this]
+  exact ⟨rfl, rfl⟩
+theorem not_seNoneStored : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) seNoneStored := fun h =>
+  absurd (se_none h).1 (by decide)
+theorem not_seNoneDone : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) seNoneDone := fun h =>
+  absurd (se_none h).2 (by decide)
+theorem not_seNoneRefused : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) seNoneRefused := fun h =>
+  absurd (se_none h).1 (by decide)
 theorem not_seStop : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) seStop := fun h =>
   absurd (se_ex h 1 _ rfl).2.1 (by decide)
 theorem not_seNoLog : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) seNoLog := fun h =>

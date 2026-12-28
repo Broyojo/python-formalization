@@ -12,9 +12,24 @@ open PyLean.CoreLibs.Cli (cs)
 
 inductive Kind | result | exception | cancelled
 deriving DecidableEq
-/-- `return_when`; `other r` is any other object, with the text of its repr -/
-inductive Mode | one | failure | all | other (r : T)
+/-- What `repr` of an object gives: a text, or an exception with its text. -/
+inductive Rep | text (r : T) | raises (cls : String) (msg : T)
 deriving DecidableEq
+/-- `return_when`: FIRST_COMPLETED, FIRST_EXCEPTION, ALL_COMPLETED, the private `_AS_COMPLETED` of `as_completed`; `other r` is any object
+that is none of these texts and no tuple, `tuple rs` a tuple with these reprs of its items. -/
+inductive Mode | one | failure | all | priv | other (r : Rep) | tuple (rs : List Rep)
+deriving DecidableEq
+def Mode.known : Mode → Bool | .other _ | .tuple _ => false | _ => true
+/-- `raise ValueError("Invalid return condition: %r" % return_when)` (`:167`): `%` takes a tuple as its arguments. -/
+def invalid : Mode → V
+  | .other (.text r) => .exc "ValueError" [.str (cs "Invalid return condition: " ++ r)]
+  | .other (.raises c m) => .exc c [.str m]
+  | .tuple [] => .exc "TypeError" [.str (cs "not enough arguments for format string (got 0)")]
+  | .tuple (.raises c m :: _) => .exc c [.str m]
+  | .tuple [.text r] => .exc "ValueError" [.str (cs "Invalid return condition: " ++ r)]
+  | .tuple (.text _ :: _ :: rs) => .exc "TypeError"
+    [.str (cs ("not all arguments converted during string formatting (required 1, got " ++ toString (rs.length + 2) ++ ")"))]
+  | _ => .none
 /-- The state when the call begins: `done f` for CANCELLED_AND_NOTIFIED and FINISHED, `failed f` if
 `not f.cancelled() and f.exception() is not None` -/
 structure St where
@@ -26,7 +41,7 @@ structure St where
 def consume (mode : Mode) : (pending : Int) → List (Nat × Kind) → List (Nat × Kind) × List (Nat × Kind)
   | _, [] => ([], [])
   | pending, (f, k) :: r =>
-    if mode = .one then ([(f, k)], r)
+    if mode = .one ∨ mode = .priv then ([(f, k)], r)
     else if mode = .failure ∧ k = .exception then ([(f, k)], r)
     else if pending - 1 = 0 then ([(f, k)], r)
     else let x := consume mode (pending - 1) r; ((f, k) :: x.1, x.2)
@@ -41,9 +56,8 @@ def waitF (s : St) (fs0 : List Nat) (mode : Mode) (later : List (Nat × Kind)) (
   if mode = .one ∧ done ≠ [] then .ok (done, notDone)
   else if mode = .failure ∧ done ≠ [] ∧ done.any s.failed = true then .ok (done, notDone)
   else if done.length = fs.length then .ok (done, notDone)
-  else match mode with
-    | .other r => .error (.exc "ValueError" [.str (cs "Invalid return condition: " ++ r)])
-    | _ =>
+  else if mode.known = false then .error (invalid mode)
+  else
       let x := consume mode (fs.countP fun f => !s.done f) later
       let finished := (x.1 ++ x.2.take race).map Prod.fst
       let done := done ++ finished.filter fun f => !done.contains f
@@ -51,18 +65,27 @@ def waitF (s : St) (fs0 : List Nat) (mode : Mode) (later : List (Nat × Kind)) (
 
 /-- `f` is complete when the futures `l` have completed. -/
 def Complete (s : St) (l : List (Nat × Kind)) (f : Nat) : Prop := s.done f = true ∨ f ∈ l.map Prod.fst
-/-- What `return_when` asks for: all futures are complete, or one is, or one is with an exception. -/
+/-- What `return_when` asks for: all futures are complete, or one is, or one is with an exception; `_AS_COMPLETED` asks for one that
+completes during the call. -/
 def Enough (s : St) (fs0 : List Nat) (mode : Mode) (l : List (Nat × Kind)) : Prop :=
   (∀ f ∈ fs0, Complete s l f) ∨ (mode = .one ∧ ∃ f ∈ fs0, Complete s l f) ∨
-  (mode = .failure ∧ ∃ f ∈ fs0, (s.done f = true ∧ s.failed f = true) ∨ (f, Kind.exception) ∈ l)
+  (mode = .failure ∧ ∃ f ∈ fs0, (s.done f = true ∧ s.failed f = true) ∨ (f, Kind.exception) ∈ l) ∨
+  (mode = .priv ∧ ∃ f ∈ fs0, f ∈ l.map Prod.fst)
 /-- **`wait(fs, timeout, return_when)`**, if each future completes once: `done` has the futures that are
 complete when it returns, `not_done` the others, each once. It returns at once if there is enough; else when
 there is enough for the first time, with those that complete until the waiter is gone; else, at the timeout,
-with all that did. ValueError for another `return_when`, unless all futures are complete. -/
+with all that did. Another `return_when` is an error, unless all futures are complete: ValueError with its repr, or the exception of the repr;
+for a tuple this holds of its one item, and TypeError if it has none or more than one. -/
 def WaitSpec (F : St → List Nat → Mode → List (Nat × Kind) → Nat → Except V (List Nat × List Nat)) : Prop :=
   ∀ s fs0 mode later race, (later.map Prod.fst).Nodup → (∀ p ∈ later, p.1 ∈ fs0 ∧ s.done p.1 = false) →
-    (∀ r, mode = .other r → (∃ f ∈ fs0, s.done f = false) → F s fs0 mode later race = .error (.exc "ValueError" [.str (cs "Invalid return condition: " ++ r)])) ∧
-    ((∀ r, mode ≠ .other r) ∨ (∀ f ∈ fs0, s.done f = true) → ∃ n D N, F s fs0 mode later race = .ok (D, N) ∧ D.Nodup ∧ N.Nodup ∧
+    ((∃ f ∈ fs0, s.done f = false) →
+      (∀ r, mode = .other (.text r) ∨ mode = .tuple [.text r] → F s fs0 mode later race = .error (.exc "ValueError" [.str (cs "Invalid return condition: " ++ r)])) ∧
+      (∀ c m, mode = .other (.raises c m) ∨ (∃ rs, mode = .tuple (.raises c m :: rs)) → F s fs0 mode later race = .error (.exc c [.str m])) ∧
+      (mode = .tuple [] → F s fs0 mode later race = .error (.exc "TypeError" [.str (cs "not enough arguments for format string (got 0)")])) ∧
+      (∀ r x rs, mode = .tuple (.text r :: x :: rs) →
+        F s fs0 mode later race = .error (.exc "TypeError"
+          [.str (cs ("not all arguments converted during string formatting (required 1, got " ++ toString (rs.length + 2) ++ ")"))]))) ∧
+    (mode ∈ [.one, .failure, .all, .priv] ∨ (∀ f ∈ fs0, s.done f = true) → ∃ n D N, F s fs0 mode later race = .ok (D, N) ∧ D.Nodup ∧ N.Nodup ∧
       (∀ f, f ∈ D ↔ f ∈ fs0 ∧ Complete s (later.take n) f) ∧ (∀ f, f ∈ N ↔ f ∈ fs0 ∧ ¬Complete s (later.take n) f) ∧
       (Enough s fs0 mode [] → n = 0) ∧
       (∀ m, 0 < m → m ≤ later.length → Enough s fs0 mode (later.take m) → (∀ k, k < m → ¬Enough s fs0 mode (later.take k)) → n = min (m + race) later.length) ∧
@@ -116,23 +139,25 @@ theorem consume_spec (s : St) (fs0 : List Nat) (mode : Mode) : ∀ (later pre : 
     have ho : f ∈ openF s fs0 (pre.map Prod.fst) := mem_openF.2 ⟨hg, hd, hf⟩
     have hstep := openF_step ho
     have hmap : (pre ++ [(f, k)]).map Prod.fst = pre.map Prod.fst ++ [f] := by simp
-    have hset : Enough s fs0 mode (pre ++ [(f, k)]) ↔ mode = .one ∨ (mode = .failure ∧ k = .exception) ∨ p - 1 = 0 := by
+    have hset : Enough s fs0 mode (pre ++ [(f, k)]) ↔ (mode = .one ∨ mode = .priv) ∨ (mode = .failure ∧ k = .exception) ∨ p - 1 = 0 := by
       have h0 : (p - 1 = 0) ↔ ∀ f' ∈ fs0, Complete s (pre ++ [(f, k)]) f' := by rw [all_complete, hmap]; omega
       rw [h0]; unfold Enough
       constructor
-      · rintro (h | ⟨h, _⟩ | ⟨h, g, hg2, h2⟩)
+      · rintro (h | ⟨h, _⟩ | ⟨h, g, hg2, h2⟩ | ⟨h, _⟩)
         · exact .inr (.inr h)
-        · exact .inl h
+        · exact .inl (.inl h)
         · rcases h2 with h2 | h2
-          · exact absurd (.inr (.inr ⟨h, g, hg2, .inl h2⟩)) hE
+          · exact absurd (.inr (.inr (.inl ⟨h, g, hg2, .inl h2⟩))) hE
           · rcases List.mem_append.1 h2 with h2 | h2
-            · exact absurd (.inr (.inr ⟨h, g, hg2, .inr h2⟩)) hE
+            · exact absurd (.inr (.inr (.inl ⟨h, g, hg2, .inr h2⟩))) hE
             · simp at h2; exact .inr (.inl ⟨h, h2.2.symm⟩)
-      · rintro (h | ⟨h, rfl⟩ | h)
+        · exact .inl (.inr h)
+      · rintro ((h | h) | ⟨h, rfl⟩ | h)
         · exact .inr (.inl ⟨h, f, hg, .inr (by simp)⟩)
-        · exact .inr (.inr ⟨h, f, hg, .inr (by simp)⟩)
+        · exact .inr (.inr (.inr ⟨h, f, hg, by simp⟩))
+        · exact .inr (.inr (.inl ⟨h, f, hg, .inr (by simp)⟩))
         · exact .inl h
-    by_cases hs : mode = .one ∨ (mode = .failure ∧ k = .exception) ∨ p - 1 = 0
+    by_cases hs : (mode = .one ∨ mode = .priv) ∨ (mode = .failure ∧ k = .exception) ∨ p - 1 = 0
     · refine .inl ⟨1, by omega, by simp, by simpa using hset.2 hs, fun j hj => ?_, ?_⟩
       · obtain rfl : j = 0 := by omega
         simpa using hE
@@ -149,7 +174,7 @@ theorem consume_spec (s : St) (fs0 : List Nat) (mode : Mode) : ∀ (later pre : 
       have hc : consume mode p ((f, k) :: r) = ((f, k) :: (consume mode (p - 1) r).1, (consume mode (p - 1) r).2) := by
         simp only [not_or] at hs
         conv => lhs; unfold consume
-        rw [if_neg hs.1, if_neg hs.2.1, if_neg hs.2.2]
+        rw [if_neg (not_or.2 hs.1), if_neg hs.2.1, if_neg hs.2.2]
       have ih := consume_spec s fs0 mode r (pre ++ [(f, k)]) (p - 1) (by rw [hmap]; omega) (by simpa using hn) (fun x hx => hl x (by simp [hx])) hE2
       simp only [List.append_assoc, List.singleton_append] at ih
       rw [hc]
@@ -181,7 +206,7 @@ theorem wait_spec : WaitSpec waitF := by
   -- a return before the waiter
   have early : (∀ f, Complete s ([] : List (Nat × Kind)) f ↔ s.done f = true) := fun f => by simp [Complete]
   have hE0 : Enough s fs0 mode [] ↔ (∀ f ∈ fs0, s.done f = true) ∨ (mode = .one ∧ ∃ f ∈ fs0, s.done f = true) ∨ (mode = .failure ∧ ∃ f ∈ fs0, s.done f = true ∧ s.failed f = true) := by
-    unfold Enough; simp only [early, List.not_mem_nil, or_false]
+    unfold Enough; simp only [early, List.not_mem_nil, or_false, List.map_nil, and_false, exists_false]
   have now : Enough s fs0 mode [] → ∃ n D N, (Except.ok (fs0.eraseDups.filter s.done, fs0.eraseDups.filter fun f => !(fs0.eraseDups.filter s.done).contains f) : Except V (List Nat × List Nat)) = .ok (D, N) ∧ D.Nodup ∧ N.Nodup ∧
       (∀ f, f ∈ D ↔ f ∈ fs0 ∧ Complete s (later.take n) f) ∧ (∀ f, f ∈ N ↔ f ∈ fs0 ∧ ¬Complete s (later.take n) f) ∧
       (Enough s fs0 mode [] → n = 0) ∧
@@ -196,9 +221,14 @@ theorem wait_spec : WaitSpec waitF := by
   unfold waitF
   dsimp only
   constructor
-  · rintro r rfl ⟨f, h1, h2⟩
-    rw [if_neg (by simp), if_neg (by simp), if_neg]
-    rw [hall]; intro h; rw [h f h1] at h2; cases h2
+  · rintro ⟨f, h1, h2⟩
+    have hn : ¬(fs0.eraseDups.filter s.done).length = fs0.eraseDups.length := by
+      rw [hall]; intro h; rw [h f h1] at h2; cases h2
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rintro r (rfl | rfl) <;> rw [if_neg (by simp), if_neg (by simp), if_neg hn] <;> rfl
+    · rintro c m (rfl | ⟨rs, rfl⟩) <;> rw [if_neg (by simp), if_neg (by simp), if_neg hn] <;> rfl
+    · rintro rfl; rw [if_neg (by simp), if_neg (by simp), if_neg hn]; rfl
+    · rintro r x rs rfl; rw [if_neg (by simp), if_neg (by simp), if_neg hn]; rfl
   · intro hm
     by_cases c1 : mode = .one ∧ fs0.eraseDups.filter s.done ≠ []
     · rw [if_pos c1]; exact now (hE0.2 (.inr (.inl ⟨c1.1, hne.1 c1.2⟩)))
@@ -214,9 +244,10 @@ theorem wait_spec : WaitSpec waitF := by
       · exact c3 (hall.2 h)
       · exact c1 ⟨h1, hne.2 h2⟩
       · exact c2 ⟨h1, hne.2 (by obtain ⟨f, a, b, _⟩ := h2; exact ⟨f, a, b⟩), hany.2 h2⟩
-    have hm : ∀ r, mode ≠ .other r := by
+    have hm : mode.known = true := by
       rcases hm with h | h
-      · exact h
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+        rcases h with rfl | rfl | rfl | rfl <;> rfl
       · exact absurd (hall.2 h) c3
     have hp : ((fs0.eraseDups.countP fun f => !s.done f : Nat) : Int) = (openF s fs0 (([] : List (Nat × Kind)).map Prod.fst)).length := by
       rw [List.countP_eq_length_filter]; unfold openF; simp
@@ -247,29 +278,14 @@ theorem wait_spec : WaitSpec waitF := by
         rw [List.mem_filter] at h2; simp only [Bool.not_eq_true', ← Bool.not_eq_true, List.contains_iff_mem] at h2; exact h2.2 h1
       · rw [List.mem_filter, hmem]; simp only [Bool.not_eq_true', ← Bool.not_eq_true, List.contains_iff_mem, hd]
         exact ⟨fun ⟨h1, h2⟩ => ⟨h1, fun h3 => h2 ⟨h1, h3⟩⟩, fun ⟨h1, h2⟩ => ⟨h1, fun h3 => h2 h3.2⟩⟩
-    have body : (match mode with
-        | .other r => (.error (.exc "ValueError" [.str (cs "Invalid return condition: " ++ r)]) : Except V (List Nat × List Nat))
-        | _ =>
-          let x := consume mode (fs0.eraseDups.countP fun f => !s.done f : Nat) later
-          let finished := (x.1 ++ x.2.take race).map Prod.fst
-          let done := fs0.eraseDups.filter s.done ++ finished.filter fun f => !(fs0.eraseDups.filter s.done).contains f
-          .ok (done, fs0.eraseDups.filter fun f => !done.contains f)) =
-          (let x := consume mode (fs0.eraseDups.countP fun f => !s.done f : Nat) later
-          let finished := (x.1 ++ x.2.take race).map Prod.fst
-          let done := fs0.eraseDups.filter s.done ++ finished.filter fun f => !(fs0.eraseDups.filter s.done).contains f
-          .ok (done, fs0.eraseDups.filter fun f => !done.contains f)) := by
-      cases mode with
-      | other r => exact absurd rfl (hm r)
-      | _ => rfl
-    rw [body]
+    rw [if_neg (by rw [hm]; simp)]
     rcases key with ⟨m, h1, h2, h3, h4, h5⟩ | ⟨h4, h5⟩
     · have ht : later.take m ++ (later.drop m).take race = later.take (min (m + race) later.length) := by
         rw [← List.take_add]
         rcases Nat.le_total (m + race) later.length with h | h
         · rw [Nat.min_eq_left h]
         · rw [Nat.min_eq_right h, List.take_of_length_le h, List.take_length]
-      dsimp only
-      rw [h5, ht]
+      rw [h5]; dsimp only; rw [ht]
       obtain ⟨f1, f2, f3, f4⟩ := fin (min (m + race) later.length)
       refine ⟨_, _, _, rfl, f1, f2, f3, f4, fun h => absurd h nE, fun m' h1' h2' h3' h4' => ?_, fun h => absurd h3 (h m h2)⟩
       have : m' = m := by
@@ -278,8 +294,7 @@ theorem wait_spec : WaitSpec waitF := by
         · exact h
         · exact absurd h3 (h4' m h)
       rw [this]
-    · dsimp only
-      rw [h5, List.take_nil, List.append_nil]
+    · rw [h5]; dsimp only; rw [List.take_nil, List.append_nil]
       obtain ⟨f1, f2, f3, f4⟩ := fin later.length
       rw [List.take_length] at f1 f2 f3 f4
       exact ⟨later.length, _, _, rfl, f1, f2, by rw [List.take_length]; exact f3, by rw [List.take_length]; exact f4, fun h => absurd h nE, fun m _ h2 h3 _ => absurd h3 (h4 m h2), fun _ => rfl⟩

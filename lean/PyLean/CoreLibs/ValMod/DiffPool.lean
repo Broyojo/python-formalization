@@ -15,11 +15,18 @@ def textO : V → T | .str t => t | _ => []
 def setO (l : List Nat) : V := .lst ((l.mergeSort fun a b => decide (a ≤ b)).map fun n => .int (Int.ofNat n))
 def kindI : V → Kind | .int 1 => .exception | .int 2 => .cancelled | _ => .result
 def flagI : V → Bool | .bool b => b | _ => false
+/-- The repr of an object: a text, or `[class, text]` of its exception -/
+def repI : V → Rep | .str r => .text r | .lst [.str c, .str m] => .raises (String.ofList (c.map Char.ofNat)) m | _ => .text []
 def filterI : V → Filter | .int (-1) => .read | .int (-2) => .write | _ => .other
 
 def poolRun (fn : String) (a : List V) : Option (Except V V) := match fn, a with
-  | "futures.wait", [d, e, g, .str m, .lst l, r, .str q] =>
-    let mode := if m = cs "FIRST_COMPLETED" then Mode.one else if m = cs "FIRST_EXCEPTION" then .failure else if m = cs "ALL_COMPLETED" then .all else .other q
+  | "futures.wait", [d, e, g, m, .lst l, r, .str q] =>
+    let mode := match m with
+      | .str m => if m = cs "FIRST_COMPLETED" then Mode.one else if m = cs "FIRST_EXCEPTION" then .failure else if m = cs "ALL_COMPLETED" then .all
+        else if m = cs "_AS_COMPLETED" then .priv else .other (.text q)
+      | .lst rs => .tuple (rs.map repI)
+      | .tup [o] => .other (repI o)
+      | _ => .other (.text [])
     some ((waitF ⟨fun f => (natsI d).contains f, fun f => (natsI e).contains f⟩ (natsI g) mode
       (l.map fun p => match p with | .tup [f, k] => (natI f, kindI k) | _ => (0, .result)) (natI r)).map fun x => .tup [setO x.1, setO x.2])
   | "futures.as_completed", [d, g, .bool t, .lst ts] =>
