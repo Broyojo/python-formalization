@@ -39,12 +39,15 @@ def replaceData (n : Nat) (off count : Int) (arg : T) (h : H) : R Unit := match 
   | none => if count < 0 then (.error (indexErr "count cannot be negative"), h)
     else if count ≠ 0 then (.ok (), h.sData n (upto (h.nd n).data off ++ arg ++ from_ (h.nd n).data (off + count))) else (.ok (), h)
 
+/-- `newText = self.__class__(); newText.data = self.data[offset:]; newText.ownerDocument = self.ownerDocument` (:1116-1118) -/
+def splitNew (n : Nat) (off : Int) (h : H) : Nat × H :=
+  let (t, h) := newText (h.nd n).ty h
+  let h := h.sData t (from_ (h.nd n).data off)
+  (t, h.upd t fun x => { x with doc := (h.nd n).doc })
 /-- `Text.splitText` (:1113-1126) -/
 def splitText (n : Nat) (off : Int) (h : H) : R Nat :=
   if off < 0 ∨ off > (h.nd n).data.length then (.error (indexErr "illegal offset value"), h) else
-  let (t, h) := newText (h.nd n).ty h
-  let h := h.sData t (from_ (h.nd n).data off)
-  let h := h.upd t fun x => { x with doc := (h.nd n).doc }
+  let (t, h) := splitNew n off h
   let next := (h.nd n).next
   bnd (match (h.nd n).parent with
     | none => (.ok (), h)
