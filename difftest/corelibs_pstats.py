@@ -59,7 +59,7 @@ def O(o):
     return [ST(o.stats), sorted(F(f) for f in o.top_level), o.total_calls, o.prim_calls, N(o.total_tt), o.max_name_len, [T(f) for f in o.files],
             None if o.fcn_list is None else 0 if o.fcn_list == 0 and type(o.fcn_list) is int else [F(f) for f in o.fcn_list],
             None if o.all_callees is None else [[F(k), CS(v)] for k, v in o.all_callees.items()],
-            [[T(k), [list(p) for p in v[0]], T(v[1])] for k, v in o.sort_arg_dict.items()], T(o.sort_type)]
+            [[T(k), [list(p) for p in v[0]], T(v[1])] for k, v in o.sort_arg_dict.items()], T(o.sort_type) if hasattr(o, "sort_type") else None]
 
 
 def J(o):
