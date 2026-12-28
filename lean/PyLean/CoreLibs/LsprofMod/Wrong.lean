@@ -19,12 +19,12 @@ structure Lg where
   deriving DecidableEq, Repr
 def Lg.say (n : Int) (t : Txt) (w : Lg) : Lg := { w with log := w.log ++ [(n, t)] }
 def Lg.next (w : Lg) : Int × Lg := match w.times with | n :: l => (n, { w with times := l }) | [] => (0, w)
-/-- Timer 1 counts; 2 raises; 3 switches subcalls off; 4 gives a float. sys.monitoring does what it is told; with `bad` it raises at the call of that number. -/
+/-- Timer 1 counts; 2 raises; 3 switches subcalls off; 4 gives a float; 5 gives the number of running timers, which the hook writes down too. sys.monitoring does what it is told; with `bad` it raises at the call of that number. -/
 def WL (bad : Option Nat := none) : World Lg where
   clock w := (w.next.1, w.next.2.say 0 (tx "clock"))
-  timer id fl w := let r := w.next; let v := r.2.say id (tx "timer")
-    if id = 2 then (.raised (.ext 5), fl, v) else if id = 3 then (.int r.1, { fl with subcalls := false }, v) else if id = 4 then (.float (F64.ofInt r.1), fl, v) else (.int r.1, fl, v)
-  unraisable id _ fl w := (fl, w.say id (tx "unraisable"))
+  timer id p w := let fl := p.flags; let r := w.next; let v := r.2.say id (tx "timer")
+    if id = 2 then (.raised (.ext 5), fl, v) else if id = 3 then (.int r.1, { fl with subcalls := false }, v) else if id = 4 then (.float (F64.ofInt r.1), fl, v) else if id = 5 then (.int p.active, fl, v) else (.int r.1, fl, v)
+  unraisable id _ p w := (p.flags, w.say (id + 10 * p.active) (tx "unraisable"))
   monitoring w := if bad = some w.log.length then (some (.ext 9), w) else (none, w.say 0 (tx "monitoring"))
   mon m w := if bad = some w.log.length then (some (.ext 9), w) else (none, match m with | .use t n => w.say t n | .attr n => w.say 1 n | .register t e c => w.say (t + 100 * e) (c.getD []) | .set t e => w.say (t + 100 * e) (tx "set") | .free t => w.say t (tx "free"))
   missing w := (.ok 77, w.say 0 (tx "MISSING"))
@@ -38,14 +38,14 @@ theorem timer_no {f : TimerFn} (h : TimerLaw @f) (p : Prof) (w : Lg) : f (WL) p 
   obtain ⟨o, c⟩ : ∃ o, p.timer = o := ⟨_, rfl⟩
   rcases o with _ | id
   · rw [(h Lg (WL) p w).1 c _ _ rfl, (timer_law Lg (WL) p w).1 c _ _ rfl]
-  · obtain ⟨r, hr⟩ := readsAll p.unit ((WL).timer id p.flags w).1
+  · obtain ⟨r, hr⟩ := readsAll p.unit ((WL).timer id { p with active := p.active + 1 } w).1
     have a := (h Lg (WL) p w).2 id c _ _ _ rfl r hr
     have b := (timer_law Lg (WL) p w).2 id c _ _ _ rfl r hr
     rcases r with e | n
     · rw [a.2 e rfl _ _ rfl, b.2 e rfl _ _ rfl]
     · rw [a.1 n rfl, b.1 n rfl]
 /-- An exception without a report -/
-def wTi1 : TimerFn := fun W p w => callTimer { W with unraisable := fun _ _ fl w => (fl, w) } p w
+def wTi1 : TimerFn := fun W p w => callTimer { W with unraisable := fun _ _ p w => (p.flags, w) } p w
 /-- The clock in place of the timer -/
 def wTi2 : TimerFn := fun W p w => callTimer W { p with timer := none } w
 /-- Seconds in spite of a unit -/
@@ -53,13 +53,19 @@ def wTi3 : TimerFn := fun W p w => let r := callTimer W { p with unit := F64.zer
 /-- The timer counts as active for good. -/
 def wTi4 : TimerFn := fun W p w => let r := callTimer W p w; (r.1, { r.2.1 with active := p.active + 1 }, r.2.2)
 /-- An exception gives the clock's time. -/
-def wTi5 : TimerFn := fun W p w => callTimer { W with timer := fun id fl w => match W.timer id fl w with | (.raised _, fl, w) => (.int (W.clock w).1, fl, (W.clock w).2) | r => r } p w
+def wTi5 : TimerFn := fun W p w => callTimer { W with timer := fun id p w => match W.timer id p w with | (.raised _, fl, w) => (.int (W.clock w).1, fl, (W.clock w).2) | r => r } p w
+/-- The guard `activeTimers` left out: timer and hook find the number as it was. -/
+def wTi6 : TimerFn := fun W p w => callTimer { W with timer := fun id p => W.timer id { p with active := p.active - 1 }, unraisable := fun id e p => W.unraisable id e { p with active := p.active - 1 } } p w
+/-- The guard taken away before the hook runs -/
+def wTi7 : TimerFn := fun W p w => callTimer { W with unraisable := fun id e p => W.unraisable id e { p with active := p.active - 1 } } p w
 def tw : Lg := { times := [7, 9] }
 theorem wTi1_no : ¬TimerLaw @wTi1 := fun h => absurd (timer_no h { pr 1 1 with timer := some 2 } tw) (by decide +kernel)
 theorem wTi2_no : ¬TimerLaw @wTi2 := fun h => absurd (timer_no h (pr 1 1) tw) (by decide +kernel)
 theorem wTi3_no : ¬TimerLaw @wTi3 := fun h => absurd (timer_no h (pr 1 1) tw) (by decide +kernel)
 theorem wTi4_no : ¬TimerLaw @wTi4 := fun h => absurd (timer_no h (pr 1 1) tw) (by decide +kernel)
 theorem wTi5_no : ¬TimerLaw @wTi5 := fun h => absurd (timer_no h { pr 1 1 with timer := some 2 } tw) (by decide +kernel)
+theorem wTi6_no : ¬TimerLaw @wTi6 := fun h => absurd (timer_no h { pr 1 1 with timer := some 5 } tw) (by decide +kernel)
+theorem wTi7_no : ¬TimerLaw @wTi7 := fun h => absurd (timer_no h { pr 1 1 with timer := some 2 } tw) (by decide +kernel)
 
 /-! ### Entering -/
 
@@ -227,21 +233,21 @@ theorem wFl1_no : ¬FlushLaw @wFl1 := fun h => by
         have next (w : Lg) : w.next.2.log = w.log := by unfold Lg.next; split <;> rfl
         split
         · rename_i id _
-          have tl (fl : Flags) (w : Lg) : ((WL).timer id fl w).2.2.log = w.log ++ [((id : Int), tx "timer")] := by
+          have tl (fl : Prof) (w : Lg) : ((WL).timer id fl w).2.2.log = w.log ++ [((id : Int), tx "timer")] := by
             simp only [WL]; (repeat' split) <;> simp only [Lg.say, next]
-          have sl (e : Exc) (fl : Flags) (w : Lg) : ((WL).unraisable id e fl w).2.log = w.log ++ [((id : Int), tx "unraisable")] := rfl
+          have sl (e : Exc) (fl : Prof) (w : Lg) : ((WL).unraisable id e fl w).2.log = w.log ++ [((id : Int) + 10 * fl.active, tx "unraisable")] := rfl
           dsimp only
           generalize ({ p with active := p.active + 1 } : Prof) = p1
-          have h := tl p1.flags w
-          rcases a : (WL).timer id p1.flags w with ⟨x, fl, u⟩
+          have h := tl p1 w
+          rcases a : (WL).timer id p1 w with ⟨x, fl, u⟩
           rw [a] at h
           have h : u.log = _ := h
           have h1 : w.log.length ≤ u.log.length := by rw [h, List.length_append]; omega
           have h2 (e fl) : w.log.length ≤ ((WL).unraisable id e fl u).2.log.length := by rw [sl, List.length_append]; omega
           unfold callExternal; rw [a]
           cases x with
-          | raised e => exact h2 e fl
-          | _ => dsimp only; split <;> first | exact h1 | exact h2 (by assumption) fl
+          | raised e => exact h2 e { p1 with flags := fl }
+          | _ => dsimp only; split <;> first | exact h1 | exact h2 (by assumption) { p1 with flags := fl }
         · show _ ≤ (Lg.say 0 (tx "clock") w.next.2).log.length
           simp only [Lg.say, next, List.length_append]; omega
       omega

@@ -231,7 +231,7 @@ theorem wMk2_no : ¬MakeLaw @wMk2 := fun h => by
   revert b; decide
 theorem wMk3_no : ¬MakeLaw @wMk3 := fun h => absurd (congrArg Prod.fst (((h Nat nmE k2 0 h0).1 _ rfl).2 (fun _ c => by cases c))) (by decide)
 theorem wMk4_no : ¬MakeLaw @wMk4 := fun h => by
-  obtain ⟨u, a, -, -, b⟩ := ((h Nat nm k2 0 h0).2 rfl).2 (by decide)
+  obtain ⟨u, a, -, -, -, b⟩ := ((h Nat nm k2 0 h0).2 rfl).2 (by decide)
   have c := b (2, 0); have d : (wMk4 nm k2 0 h0).2 = u := congrArg Prod.snd a
   rw [← d] at c; revert c; decide
 /-- A class is made a Function. -/
@@ -242,7 +242,10 @@ theorem wNe1_no : ¬NewLaw @wNe1 := fun h => absurd (congrArg Tab.cls ((h Nat k2
 theorem wNe2_no : ¬NewLaw @wNe2 := fun h => absurd (congrArg Tab.cls ((h Nat k1 0).1 rfl)) (by decide)
 /-- The memo is left as it is. -/
 def wFa1 : ∀ {F : Type}, Heap F → Heap F := fun h => h
-theorem wFa1_no : ¬FactoryLaw @wFa1 := fun h => (h Nat h1).2.2 (2, 1) (by decide)
+theorem wFa1_no : ¬FactoryLaw @wFa1 := fun h => (h Nat h1).2.2.1 (2, 1) (by decide)
+/-- The memo is a dict, which keeps every table alive. -/
+def wFa2 : ∀ {F : Type}, Heap F → Heap F := fun h => { h with memo := [], weak := false }
+theorem wFa2_no : ¬FactoryLaw @wFa2 := fun h => absurd ((h Nat h0).2.2.2 nm k2 0 _ _ rfl).2.1 (by decide)
 /-- The last child first -/
 def wKi1 : KidsFn := fun N t h => makeAll N t.file t.raw.children.reverse h
 /-- Functions only -/
@@ -297,6 +300,17 @@ theorem wSt1_no : ¬SymtableLaw (fun N c a f b d s => wSt1 N c a f b d s) := fun
   revert this; decide
 theorem wSt2_no : ¬SymtableLaw (fun N c a f b d s => wSt2 N c a f b d s) := fun h =>
   absurd (congrArg Prod.fst ((h Nat Unit Unit Unit Unit nm (fun _ _ _ _ _ => (.error (.ext 1), ())) () 0 () none h0 ()).1 _ _ rfl)) (by decide)
+/-- '__main__' as the module of a call without one -/
+def wSt3 : SymtableDefaultFn := fun N c a f b s => symtable N c a f b (some (tx "__main__")) s
+/-- The empty text as the module of a call without one -/
+def wSt4 : SymtableDefaultFn := fun N c a f b s => symtable N c a f b (some []) s
+def tells : Unit → Nat → Unit → Option Txt → Option Txt → R Raw × Option Txt := fun _ _ _ d _ => (.ok k1, d)
+theorem wSt3_no : ¬SymtableDefaultLaw @wSt3 := fun h => by
+  have := congrArg (fun r => r.2.2) ((h Nat Unit Unit (Option Txt) nm tells () 0 () h0 none).2 k1 none rfl _ _ rfl)
+  revert this; decide
+theorem wSt4_no : ¬SymtableDefaultLaw @wSt4 := fun h => by
+  have := congrArg (fun r => r.2.2) ((h Nat Unit Unit (Option Txt) nm tells () 0 () h0 none).2 k1 none rfl _ _ rfl)
+  revert this; decide
 /-- No mask -/
 def wGe1 (n : Nat) : Nat := n >>> 12
 theorem wGe1_no : ¬ScopeLaw wGe1 := fun h => absurd (h 65536) (by decide)

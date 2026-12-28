@@ -50,17 +50,18 @@ theorem cfunc_law : CfuncLaw getCfunc := by
   unfold getCfunc; dsimp only; rw [if_neg (Ne.symm h)]
 structure Callbacks where
   start : ∀ {ω : Type}, World ω → Prof → Nat → ω → R Unit × Prof × ω := @pyStart
+  throw : ∀ {ω : Type}, World ω → Prof → Nat → ω → R Unit × Prof × ω := @pyThrow
   ret : ∀ {ω : Type}, World ω → Prof → Nat → ω → R Unit × Prof × ω := @pyReturn
   ccall : ∀ {ω : Type}, World ω → Prof → Callable → Nat → ω → R Unit × Prof × ω := @cCall
   creturn : ∀ {ω : Type}, World ω → Prof → Callable → Nat → ω → R Unit × Prof × ω := @cReturn
 /-- All callbacks give None. A builtin is recorded under its method definition with its text, and only if builtins are recorded and the call is of a builtin. -/
 def CallbacksLaw (C : Callbacks) : Prop := ∀ (ω : Type) (W : World ω) (p : Prof) (w : ω),
-  (∀ k q v, enter W p k (.code k) w = (q, v) → C.start W p k w = (.ok (), q, v)) ∧ (∀ k q v, leave W p k w = (q, v) → C.ret W p k w = (.ok (), q, v)) ∧
+  (∀ k q v, enter W p k (.code k) w = (q, v) → C.start W p k w = (.ok (), q, v)) ∧ (∀ k q v, enter W p k (.code k) w = (q, v) → C.throw W p k w = (.ok (), q, v)) ∧ (∀ k q v, leave W p k w = (q, v) → C.ret W p k w = (.ok (), q, v)) ∧
   ∀ c a, (p.flags.builtins = false ∨ getCfunc c a p.missing = none → C.ccall W p c a w = (.ok (), p, w) ∧ C.creturn W p c a w = (.ok (), p, w)) ∧
     ∀ f, p.flags.builtins = true → getCfunc c a p.missing = some f → (∀ q v, enter W p f.ml (.text (describe f)) w = (q, v) → C.ccall W p c a w = (.ok (), q, v)) ∧ (∀ q v, leave W p f.ml w = (q, v) → C.creturn W p c a w = (.ok (), q, v))
 theorem callbacks_law : CallbacksLaw {} := by
   intro ω W p w
-  refine ⟨fun k q v h => by simp only [pyStart, h], fun k q v h => by simp only [pyReturn, h], fun c a => ⟨fun h => ?_, fun f hb hf => ⟨fun q v h => by simp only [cCall, hb, hf, h, if_true], fun q v h => by simp only [cReturn, hb, hf, h, if_true]⟩⟩⟩
+  refine ⟨fun k q v h => by simp only [pyStart, h], fun k q v h => by simp only [pyThrow, h], fun k q v h => by simp only [pyReturn, h], fun c a => ⟨fun h => ?_, fun f hb hf => ⟨fun q v h => by simp only [cCall, hb, hf, h, if_true], fun q v h => by simp only [cReturn, hb, hf, h, if_true]⟩⟩⟩
   rcases h with h | h
   · constructor
     · show cCall W p c a w = _; unfold cCall; rw [h]; rfl

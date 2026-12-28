@@ -286,9 +286,9 @@ def reprs(*texts):
     return [[T(t), T(repr(t))] for t in dict.fromkeys(texts)]
 
 
-def cov(s, ks, given):
+def cov(s, ks, given, others):
     d = lambda x, f: [[f(k), v] for k, v in x.items()]
-    return [d(s.counts, ks[0]), d(s.calledfuncs, ks[1]), d(s.callers, ks[2]), d(s.counter, ks[0]), shown(s.infile), shown(s.outfile), s.counts is given]
+    return [d(s.counts, ks[0]), d(s.calledfuncs, ks[1]), d(s.callers, ks[2]), d(s.counter, ks[0]), shown(s.infile), shown(s.outfile), s.counts is given, *others]
 
 
 def word(rng):
@@ -309,7 +309,7 @@ def covinit_case(rng):
         a, b, d = [None if x is None else {text(k): v for k, v in x} for x in ds]
         kw = {k: v for k, v in dict(counts=a, calledfuncs=b, infile=real(w, i), callers=d, outfile=real(w, o)).items() if v is not None}
         with Patched(w, **reader(w, value)):
-            r = res(lambda: trace.CoverageResults(**kw), lambda s: cov(s, [T] * 3, a if a is not None else 0))
+            r = res(lambda: trace.CoverageResults(**kw), lambda s: cov(s, [T] * 3, a if a is not None else 0, [s.calledfuncs is b, s.callers is d]))
         assert b is None or [[T(k), v] for k, v in b.items()] == ds[1]
         assert d is None or [[T(k), v] for k, v in d.items()] == ds[2]
         return [r, w.log]
@@ -414,7 +414,7 @@ def results_case(rng):
         x = tracer_real(w, t)
         before = dict(vars(x))
         with Patched(w, **reader(w, value)):
-            r = res(x.results, lambda s: cov(s, [pkey, pfn, ppair], x.counts))
+            r = res(x.results, lambda s: cov(s, [pkey, pfn, ppair], x.counts, [s.calledfuncs is x._calledfuncs, s.callers is x._callers]))
         assert all(vars(x)[k] is v for k, v in before.items()) and vars(x).keys() == before.keys()
         return [r, undic(x.counts, pkey), undic(x._calledfuncs, pfn), undic(x._callers, ppair), w.log]
     return c, go
@@ -726,8 +726,7 @@ def write_case(rng):
             w.val(["dump", undic(x[0], pkey), undic(x[1], pfn), undic(x[2], ppair)])
 
         def makedirs(d, exist_ok=False):
-            assert exist_ok is True
-            w.val(["makedirs", T(d)])
+            w.val(["makedirs", T(d), exist_ok])
         path = NS(**vars(posixpath))
         path.isfile = lambda n: w.bool(["isfile", T(n)])
         path.abspath = lambda n: w.val(["abspath", T(n)], n if n.startswith("/") else "/cwd/" + n)

@@ -4,8 +4,11 @@ A case is a sequence of calls on one real _lsprof.Profiler: the constructor (aga
 with code objects of our own and real builtins and method descriptors, enable, disable, clear, getstats. The timer is an object of ours: each call of
 it answers an int, a float, an object with __index__ or __float__, another object or raises, and may call the profiler itself; so may
 sys.unraisablehook. sys.monitoring is an object that writes down its calls and may raise, or is gone. Compared: each answer or exception (getstats sorted,
-floats by their bits) and the log of all that was called; of a getstats() inside a timer only that it answers. Without a timer the times are the clock's and are left out. "nomem" is a call of the
+floats by their bits) and the log of all that was called; a getstats() inside a timer too, without its times. Without a timer the times are the clock's and are left out. "nomem" is a call of the
 profiler during which the first allocation fails (_testcapi.set_nomemory); it is left out where _testcapi is missing.
+
+In half of the cases the profiler is destroyed at the end, often while it is enabled: what sys.setprofile had is gone then, which an audit hook writes down
+and may refuse, and no timer is called. The names, fields and docs of the three types, of the module and its attributes are compared once.
 
 Run: python3 difftest/corelibs_lsprof.py --cases 20000 --seed 1
 """
@@ -13,6 +16,8 @@ Run: python3 difftest/corelibs_lsprof.py --cases 20000 --seed 1
 import _lsprof
 import argparse
 import codecs
+import gc
+import weakref
 import json
 import math
 import random
@@ -205,7 +210,11 @@ def case(rng):
             ops.append({**o, "op": "creturn"})
         if rng.random() < 0.1:
             ops.append({"op": "getstats"})
-    ops += [{"op": "find"}, {"op": "disable"}, {"op": "getstats"}]
+    ends = rng.random() < 0.5
+    if ends and rng.random() < 0.8:
+        ops += [{"op": "find"}, {"op": "enable", "args": []}] * (rng.random() < 0.7) + [{"op": "start", "code": rng.randrange(3)} for _ in range(rng.choice([0, 0, 1, 3]))]
+    else:
+        ops += [{"op": "find"}, {"op": "disable"}, {"op": "getstats"}]
     ints = rng.random() < 0.5
     answers = []
     t = 0
@@ -220,7 +229,10 @@ def case(rng):
     script = [None] * (rng.choice([0, 5, 14, 20, 40]) if rng.random() < 0.6 else rng.randint(20, 40))
     if rng.random() < 0.4:
         script += [rng.randint(1, 9)] + [None] * rng.randint(0, 20) + [rng.choice([None, 3])]
-    return {"times": times, "ops": ops, "answers": answers, "script": script}
+    c = {"times": times, "ops": ops, "answers": answers, "script": script}
+    if ends:
+        c["end"] = rng.choice([None, None, 4])
+    return c
 
 
 # ---- CPython
@@ -316,6 +328,18 @@ def rows(times, l):
     return sorted((row(times, e) for e in l), key=lambda j: json.dumps(j, separators=(",", ":")))
 
 
+ARMED = []  # the run whose profiler is being destroyed
+
+
+def audit(event, args):
+    if ARMED and event == "sys.setprofile":
+        ARMED[0].refuse()
+
+
+def noprofile(*a):
+    pass
+
+
 class Run:
     def __init__(self, c):
         self.c, self.log, self.script, self.answers, self.hook = c, [], list(c["script"]), list(c["answers"]), []
@@ -340,9 +364,35 @@ class Run:
     def inner(self, ops):
         for o in ops:
             r = self.call(o, False)
-            self.log.append(["inner", ["ok", []] if o["op"] == "getstats" and r[0] == "ok" else r])  # the list is not compared here
+            self.log.append(["inner", r])
+
+    def refuse(self):
+        self.log.append(["setprofile"])
+        self.said += 1
+        if self.c["end"] is not None:
+            raise told(self.c["end"])
+
+    def end(self):
+        """Destroys the profiler; the thread has a profile function."""
+        n, enabled = weakref.ref(self.p), None
+        gc.collect(0)
+        self.said = 0
+        sys.setprofile(noprofile)
+        ARMED.append(self)
+        try:
+            self.p = None
+        finally:
+            ARMED.clear()
+            left = sys.getprofile()
+            sys.setprofile(None)
+        assert n() is None
+        assert self.said <= 1 and left is (None if self.said and self.c["end"] is None else noprofile), (left, self.said)
 
     def unraisable(self, u):
+        if u.err_msg == "Exception ignored while destroying _lsprof profiler":
+            assert u.object is None
+            self.log.append(["destroying", pexc(u.exc_value)])
+            return
         t = [t for t in self.timers.values() if u.err_msg == f"Exception ignored while calling _lsprof timer {t!r}"]
         assert len(t) == 1 and u.object is None, u
         self.log.append(["unraisable", t[0].n, pexc(u.exc_value)])
@@ -413,9 +463,27 @@ class Run:
         real, hook = sys.monitoring, sys.unraisablehook
         sys.monitoring, sys.unraisablehook = self.mon, self.unraisable
         try:
-            return [[self.call(o, self.c["times"]) for o in self.c["ops"]], self.log]
+            r = [self.call(o, self.c["times"]) for o in self.c["ops"]]
+            if "end" in self.c:
+                self.end()
+            return [r, self.log]
         finally:
             sys.monitoring, sys.unraisablehook = real, hook
+
+
+def module():
+    P, E, S = _lsprof.Profiler, _lsprof.profiler_entry, _lsprof.profiler_subentry
+    names = [n for n in vars(_lsprof) if not n.startswith("__")]
+    assert names == ["Profiler", "profiler_entry", "profiler_subentry"], names  # in the order in which they were added
+    assert (P.__module__, E.__module__, S.__module__) == ("_lsprof",) * 3
+    full = lambda t: T(f"{t.__module__}.{t.__qualname__}")
+    methods = [n for n, v in vars(P).items() if type(v) is type(P.clear)]
+    fields = lambda t: [[T(n), T(vars(t)[n].__doc__)] for n in t.__match_args__]
+    assert E.n_fields == 6 and S.n_fields == 5 and E.n_unnamed_fields == S.n_unnamed_fields == 0
+    flags = P.__flags__
+    doc = f"Profiler{P.__text_signature__}\n--\n\n{P.__doc__}"
+    seq = lambda t: [full(t), t.__doc__ and T(t.__doc__), fields(t), t.n_sequence_fields]
+    return [[[full(P), T(doc), [T(n) for n in methods], bool(flags >> 10 & 1), bool(flags >> 14 & 1), bool(flags >> 8 & 1)], seq(E), seq(S)], [0, 1, 2], T(_lsprof.__name__), T(_lsprof.__doc__), [T(n) for n, v in vars(_lsprof).items() if isinstance(v, types.BuiltinFunctionType)]]
 
 
 def strip(l):
@@ -429,6 +497,10 @@ def main():
     a = ap.parse_args()
     rng = random.Random(a.seed)
     bad, left, seen = 0, a.cases, {}
+    sys.addaudithook(audit)
+    want = module()
+    got = list(common.run_lean([{"mod": "corelibs", "fn": "lsprof.module"}]))[0].get("ok")
+    assert want == got, (want, got)
     while left > 0:
         n = min(left, 2000)
         left -= n

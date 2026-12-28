@@ -30,10 +30,20 @@ structure Host (A B C ω : Type) where
   isA : Exc → Kind → Bool
   str : Exc → ω → R Txt × ω
   stderr : Txt → ω → Option Exc × ω
-/-- A `CoverageResults`; `given`: `self.counts` is the very dict that was the argument. -/
+/-- A dict object: what is in it, and whether it is the very dict that was the argument -/
+structure Held (A : Type) where
+  dict : Dict A Int
+  given : Bool
+/-- `x` if it is a dict, `{}` if it is None -/
+def heldOr {A : Type} : Option (Dict A Int) → Held A | some d => ⟨d, true⟩ | none => ⟨[], false⟩
+/-- `d.copy()`: another dict -/
+def Held.copy {A : Type} (d : Held A) : Held A := { d with given := false }
+/-- A `CoverageResults`; `given`, `givenCalled`, `givenCallers`: `self.counts`, `self.calledfuncs`, `self.callers` is the very dict that was the argument, so that what `update` puts into it is in the argument too. -/
 structure Cov (A B C : Type) where
   res : Results A B C
   given : Bool
+  givenCalled : Bool
+  givenCallers : Bool
   counter : Dict A Int
   infile : Ob
   outfile : Ob
@@ -67,8 +77,11 @@ def warn (t : Txt) (w : ω) : R Unit × ω := match W.stderr t w with
 variable [DecidableEq A] [DecidableEq B] [DecidableEq C]
 /-- `CoverageResults.__init__`, :153-177 -/
 def covInit (counts : Option (Dict A Int)) (called : Option (Dict B Int)) (infile : Ob) (callers : Option (Dict C Int)) (outfile : Ob) (w : ω) : R (Cov A B C) × ω :=
-  let c := counts.getD []
-  let s : Cov A B C := ⟨⟨c, called.getD [], callers.getD []⟩, counts.isSome, c, infile, outfile⟩
+  let c := heldOr counts
+  let counter := c.copy
+  let f := (heldOr called).copy
+  let g := (heldOr callers).copy
+  let s : Cov A B C := ⟨⟨c.dict, f.dict, g.dict⟩, c.given, f.given, g.given, counter.dict, infile, outfile⟩
   match truthOf W infile w with
   | (.error e, w) => (.error e, w)
   | (.ok false, w) => (.ok s, w)
@@ -100,10 +113,10 @@ inductive Reads (infile : Ob) (w : ω) : R (Results A B C) → ω → Prop
   | noClose (f v e z) : W.opens infile w = (.ok f, v) → W.close f (W.load f v).2 = (some e, z) → Reads infile w (.error e) z
 /-- An exception that is skipped: one of the three classes -/
 def Skipped (e : Exc) : Prop := ∃ k, W.isA e k = true
-/-- The object without the file: the dicts given, or empty ones; `counter` is as `counts`. -/
+/-- The object without the file: the dicts given, or empty ones; `counts` is the argument itself, but the functions and callers are other dicts, so that the arguments stay as they are; `counter` is as `counts`. -/
 def Plain (counts : Option (Dict A Int)) (called : Option (Dict B Int)) (infile : Ob) (callers : Option (Dict C Int)) (outfile : Ob) (s : Cov A B C) : Prop :=
   (counts = some s.res.counts ∧ s.given = true ∨ counts = none ∧ s.res.counts = [] ∧ s.given = false) ∧ (called = some s.res.called ∨ called = none ∧ s.res.called = []) ∧
-  (callers = some s.res.callers ∨ callers = none ∧ s.res.callers = []) ∧ s.counter = s.res.counts ∧ s.infile = infile ∧ s.outfile = outfile
+  (callers = some s.res.callers ∨ callers = none ∧ s.res.callers = []) ∧ (s.givenCalled = false ∧ s.givenCallers = false) ∧ s.counter = s.res.counts ∧ s.infile = infile ∧ s.outfile = outfile
 abbrev CovFn := ∀ {A B C ω : Type}, Host A B C ω → ∀ [DecidableEq A] [DecidableEq B] [DecidableEq C], Option (Dict A Int) → Option (Dict B Int) → Ob → Option (Dict C Int) → Ob → ω → R (Cov A B C) × ω
 end
 def CovLaw (f : CovFn) : Prop := ∀ (A B C ω : Type) (W : Host A B C ω) [DecidableEq A] [DecidableEq B] [DecidableEq C] counts called infile callers outfile w,
@@ -161,40 +174,44 @@ theorem steps_all (ω : Type) (l : List (ω → Option Exc × ω)) (w : ω) : �
     rcases h : a w with ⟨_ | e, v⟩
     · obtain ⟨x, u, hu⟩ := ih v; exact ⟨x, u, .next a l w v x u h hu⟩
     · exact ⟨_, _, .stop a l w e v h⟩
+theorem heldOr_dict {A : Type} (o : Option (Dict A Int)) : (heldOr o).dict = o.getD [] := by cases o <;> rfl
+theorem heldOr_given {A : Type} (o : Option (Dict A Int)) : (heldOr o).given = o.isSome := by cases o <;> rfl
+theorem copy_dict {A : Type} (d : Held A) : d.copy.dict = d.dict := rfl
+theorem copy_given {A : Type} (d : Held A) : d.copy.given = false := rfl
 theorem cov_law : CovLaw @covInit := by
   intro A B C ω W _ _ _ counts called infile callers outfile w
-  refine ⟨⟨⟨counts.getD [], called.getD [], callers.getD []⟩, counts.isSome, counts.getD [], infile, outfile⟩, ⟨by cases counts <;> simp, by cases called <;> simp, by cases callers <;> simp, rfl, rfl, rfl⟩, ?_, ?_, ?_⟩
-  · intro e v h; simp only [covInit, h]
-  · intro v h; simp only [covInit, h]
+  refine ⟨⟨⟨counts.getD [], called.getD [], callers.getD []⟩, counts.isSome, false, false, counts.getD [], infile, outfile⟩, ⟨by cases counts <;> simp, by cases called <;> simp, by cases callers <;> simp, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩, ?_, ?_, ?_⟩
+  · intro e v h; simp only [covInit, heldOr_dict, heldOr_given, copy_dict, copy_given, h]
+  · intro v h; simp only [covInit, heldOr_dict, heldOr_given, copy_dict, copy_given, h]
   · intro v h r u hr
     have hr := reads_eq W hr
     refine ⟨?_, ?_, ?_⟩
-    · rintro o rfl; simp only [covInit, h, hr]
+    · rintro o rfl; simp only [covInit, heldOr_dict, heldOr_given, copy_dict, copy_given, h, hr]
     · rintro e rfl hs
       have : (W.isA e .os || W.isA e .eof || W.isA e .value) = false := by
         cases h1 : (W.isA e .os || W.isA e .eof || W.isA e .value) with
         | false => rfl
         | true => simp only [Bool.or_eq_true] at h1; rcases h1 with (h1 | h1) | h1 <;> exact absurd ⟨_, h1⟩ hs
-      simp only [covInit, h, hr, this, Bool.false_eq_true, ite_false]
+      simp only [covInit, heldOr_dict, heldOr_given, copy_dict, copy_given, h, hr, this, Bool.false_eq_true, ite_false]
     · rintro e rfl ⟨k, hk⟩
       have hb : (W.isA e .os || W.isA e .eof || W.isA e .value) = true := by cases k <;> simp [hk]
       refine ⟨?_, ?_⟩
-      · intro x z h1; simp only [covInit, h, hr, hb, ite_true, h1]
+      · intro x z h1; simp only [covInit, heldOr_dict, heldOr_given, copy_dict, copy_given, h, hr, hb, ite_true, h1]
       · intro q z h1
         refine ⟨?_, ?_⟩
-        · intro x y h2; simp only [covInit, h, hr, hb, ite_true, h1, h2]
+        · intro x y h2; simp only [covInit, heldOr_dict, heldOr_given, copy_dict, copy_given, h, hr, hb, ite_true, h1, h2]
         · intro t y h2 x n hs
           cases hs with
-          | stop _ _ _ e' _ g => simp only [covInit, h, hr, hb, ite_true, h1, h2, warn, g]
+          | stop _ _ _ e' _ g => simp only [covInit, heldOr_dict, heldOr_given, copy_dict, copy_given, h, hr, hb, ite_true, h1, h2, warn, g]
           | next _ _ _ v' _ _ g g' =>
             cases g' with
-            | stop _ _ _ e' _ g2 => simp only [covInit, h, hr, hb, ite_true, h1, h2, warn, g, g2]
-            | next _ _ _ v2 _ _ g2 g3 => cases g3; simp only [covInit, h, hr, hb, ite_true, h1, h2, warn, g, g2]
+            | stop _ _ _ e' _ g2 => simp only [covInit, heldOr_dict, heldOr_given, copy_dict, copy_given, h, hr, hb, ite_true, h1, h2, warn, g, g2]
+            | next _ _ _ v2 _ _ g2 g3 => cases g3; simp only [covInit, heldOr_dict, heldOr_given, copy_dict, copy_given, h, hr, hb, ite_true, h1, h2, warn, g, g2]
 theorem plain_one {A B C : Type} {counts : Option (Dict A Int)} {called : Option (Dict B Int)} {i} {callers : Option (Dict C Int)} {o} {s t : Cov A B C} (h : Plain counts called i callers o s) (g : Plain counts called i callers o t) : s = t := by
-  obtain ⟨⟨a1, a2, a3⟩, b, c, _, _⟩ := s; obtain ⟨⟨a1', a2', a3'⟩, b', c', _, _⟩ := t
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h; obtain ⟨g1, g2, g3, g4, g5, g6⟩ := g
-  dsimp only at h1 h2 h3 h4 h5 h6 g1 g2 g3 g4 g5 g6
-  subst h5 h6 g5 g6 h4 g4
+  obtain ⟨⟨a1, a2, a3⟩, b, x, y, c, _, _⟩ := s; obtain ⟨⟨a1', a2', a3'⟩, b', x', y', c', _, _⟩ := t
+  obtain ⟨h1, h2, h3, ⟨h7, h8⟩, h4, h5, h6⟩ := h; obtain ⟨g1, g2, g3, ⟨g7, g8⟩, g4, g5, g6⟩ := g
+  dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 g1 g2 g3 g4 g5 g6 g7 g8
+  subst h5 h6 g5 g6 h4 g4 h7 h8 g7 g8
   rcases h1 with ⟨h1, rfl⟩ | ⟨h1, rfl, rfl⟩ <;> rcases g1 with ⟨g1, rfl⟩ | ⟨g1, rfl, rfl⟩ <;> rw [h1] at g1 <;> cases g1 <;>
   rcases h2 with h2 | ⟨h2, rfl⟩ <;> rcases g2 with g2 | ⟨g2, rfl⟩ <;> rw [h2] at g2 <;> cases g2 <;>
   rcases h3 with h3 | ⟨h3, rfl⟩ <;> rcases g3 with g3 | ⟨g3, rfl⟩ <;> rw [h3] at g3 <;> cases g3 <;> rfl
@@ -362,17 +379,17 @@ theorem traceInit_law : TraceInitLaw @traceInit := by
 def results {ω : Type} (W : Host Key Fn (Fn × Fn) ω) (t : Tracer) (w : ω) : R (Cov Key Fn (Fn × Fn)) × (Tracer × ω) :=
   match covInit W (some t.counts) (some t.called) t.infile (some t.callers) t.outfile w with
   | (.error e, w) => (.error e, (t, w))
-  | (.ok s, w) => (.ok s, ({ t with counts := if s.given then s.res.counts else t.counts }, w))
+  | (.ok s, w) => (.ok s, ({ t with counts := if s.given then s.res.counts else t.counts, called := if s.givenCalled then s.res.called else t.called, callers := if s.givenCallers then s.res.callers else t.callers }, w))
 abbrev ResultsFn := ∀ {ω : Type}, Host Key Fn (Fn × Fn) ω → Tracer → ω → R (Cov Key Fn (Fn × Fn)) × (Tracer × ω)
 /-- It is the constructor (`CovLaw`) with the counts, functions, callers and both files of the tracer, whose counts are those of the result afterwards; nothing else of it changes. -/
 def ResultsLaw (f : ResultsFn) : Prop := ∀ (init : CovFn), CovLaw @init → ∀ (ω : Type) (W : Host Key Fn (Fn × Fn) ω) t w,
   (f W t w).1 = (init W (some t.counts) (some t.called) t.infile (some t.callers) t.outfile w).1 ∧ (f W t w).2.2 = (init W (some t.counts) (some t.called) t.infile (some t.callers) t.outfile w).2 ∧
   (∀ e, (f W t w).1 = .error e → (f W t w).2.1 = t) ∧ ∀ s, (f W t w).1 = .ok s → (f W t w).2.1 = { t with counts := s.res.counts }
-theorem cov_given {A B C ω : Type} (W : Host A B C ω) [DecidableEq A] [DecidableEq B] [DecidableEq C] (c b i a o w s v) (h : covInit W (some c) b i a o w = (.ok s, v)) : s.given = true := by
+theorem cov_given {A B C ω : Type} (W : Host A B C ω) [DecidableEq A] [DecidableEq B] [DecidableEq C] (c b i a o w s v) (h : covInit W (some c) b i a o w = (.ok s, v)) : s.given = true ∧ s.givenCalled = false ∧ s.givenCallers = false := by
   unfold covInit at h
   dsimp only at h
   repeat' split at h
-  all_goals first | (cases h; done) | (cases h; rfl)
+  all_goals first | (cases h; done) | (cases h; exact ⟨rfl, rfl, rfl⟩)
 theorem results_law : ResultsLaw @results := by
   intro init hi ω W t w
   rw [cov_one hi cov_law]
@@ -381,7 +398,8 @@ theorem results_law : ResultsLaw @results := by
   · exact ⟨rfl, rfl, fun _ _ => rfl, fun _ h => by cases h⟩
   · refine ⟨rfl, rfl, (fun _ h => by cases h), fun s' hs => ?_⟩
     cases hs
-    dsimp only; rw [if_pos (cov_given W _ _ _ _ _ _ _ _ h)]
+    obtain ⟨a, b, c⟩ := cov_given W _ _ _ _ _ _ _ _ h
+    simp only [a, b, c]; rfl
 /-- What the plain call `Trace()` makes: it traces and counts. -/
 def DefaultLaw (f : InitFn) : Prop := ∀ (A B C ω : Type) (W : Host A B C ω) w, f W {} w = (.ok ⟨.none, .none, ⟨[], [], [(tx "<string>", 1)]⟩, [], 0, .num 1, [], [], none, some .lt, some .traceAndCount⟩, w)
 theorem default_law : DefaultLaw @traceInit := fun _ _ _ _ _ _ => rfl
@@ -405,12 +423,15 @@ variable {A B C ω : Type} (W : Host A B C ω) [DecidableEq A] [DecidableEq B] [
 /-- `counter` after the merge; the file replaces the counts; every exception skipped; a ValueError not skipped; the file never read; not closed after an exception of `pickle.load` -/
 def wCv1 (c : Option (Dict A Int)) (b : Option (Dict B Int)) (i : Ob) (a : Option (Dict C Int)) (o : Ob) (w : ω) : R (Cov A B C) × ω := ((covInit W c b i a o w).1.map fun s => { s with counter := s.res.counts }, (covInit W c b i a o w).2)
 def wCv2 (c : Option (Dict A Int)) (b : Option (Dict B Int)) (i : Ob) (a : Option (Dict C Int)) (o : Ob) (w : ω) : R (Cov A B C) × ω := match truthOf W i w with
-  | (.ok true, v) => match readCounts W i v with | (.ok r, u) => (.ok ⟨r, c.isSome, c.getD [], i, o⟩, u) | _ => covInit W c b i a o w
+  | (.ok true, v) => match readCounts W i v with | (.ok r, u) => (.ok ⟨r, c.isSome, false, false, c.getD [], i, o⟩, u) | _ => covInit W c b i a o w
   | _ => covInit W c b i a o w
 def wCv3 (c : Option (Dict A Int)) (b : Option (Dict B Int)) (i : Ob) (a : Option (Dict C Int)) (o : Ob) (w : ω) : R (Cov A B C) × ω := covInit { W with isA := fun _ _ => true } c b i a o w
 def wCv4 (c : Option (Dict A Int)) (b : Option (Dict B Int)) (i : Ob) (a : Option (Dict C Int)) (o : Ob) (w : ω) : R (Cov A B C) × ω := covInit { W with isA := fun e k => decide (k ≠ .value) && W.isA e k } c b i a o w
 def wCv5 (c : Option (Dict A Int)) (b : Option (Dict B Int)) (i : Ob) (a : Option (Dict C Int)) (o : Ob) (w : ω) : R (Cov A B C) × ω := ((covInit W c b .none a o w).1.map fun s => { s with infile := i }, w)
 def wCv6 (c : Option (Dict A Int)) (b : Option (Dict B Int)) (i : Ob) (a : Option (Dict C Int)) (o : Ob) (w : ω) : R (Cov A B C) × ω := covInit { W with load := fun f w => match W.load f w with | (.error e, v) => (.error e, v) | r => r, close := fun f w => if (match W.load f w with | (.error _, _) => true | _ => false) then (none, w) else W.close f w } c b i a o w
+/-- The functions, and the callers, without `.copy()`: a file that is merged goes into the argument. -/
+def wCv8 (c : Option (Dict A Int)) (b : Option (Dict B Int)) (i : Ob) (a : Option (Dict C Int)) (o : Ob) (w : ω) : R (Cov A B C) × ω := ((covInit W c b i a o w).1.map fun s => { s with givenCalled := b.isSome }, (covInit W c b i a o w).2)
+def wCv9 (c : Option (Dict A Int)) (b : Option (Dict B Int)) (i : Ob) (a : Option (Dict C Int)) (o : Ob) (w : ω) : R (Cov A B C) × ω := ((covInit W c b i a o w).1.map fun s => { s with givenCallers := a.isSome }, (covInit W c b i a o w).2)
 /-- `given` left out: a copy of the counts -/
 def wCv7 (c : Option (Dict A Int)) (b : Option (Dict B Int)) (i : Ob) (a : Option (Dict C Int)) (o : Ob) (w : ω) : R (Cov A B C) × ω := ((covInit W c b i a o w).1.map fun s => { s with given := false }, (covInit W c b i a o w).2)
 /-- `count` first; the count of functions first; `donothing` never set; no second question; the time always taken -/
@@ -448,6 +469,8 @@ theorem wCv3_no : ¬CovLaw @wCv3 := fun h => absurd (cov_one h cov_law (host (.e
 theorem wCv4_no : ¬CovLaw @wCv4 := fun h => absurd (cov_one h cov_law (host (.ok (.items 2))) none none (.txt [1]) none .none []) (by decide +kernel)
 theorem wCv5_no : ¬CovLaw @wCv5 := fun h => absurd (cov_one h cov_law (host three) none none (.txt [1]) none .none []) (by decide +kernel)
 theorem wCv6_no : ¬CovLaw @wCv6 := fun h => absurd (cov_one h cov_law (host (.error (.ext 11))) none none (.txt [1]) none .none []) (by decide +kernel)
+theorem wCv8_no : ¬CovLaw @wCv8 := fun h => absurd (cov_one h cov_law (host three) none (some []) .none none .none []) (by decide +kernel)
+theorem wCv9_no : ¬CovLaw @wCv9 := fun h => absurd (cov_one h cov_law (host three) none none .none (some []) .none []) (by decide +kernel)
 theorem wCv7_no : ¬CovLaw @wCv7 := fun h => absurd (cov_one h cov_law (host three) (some []) none .none none .none []) (by decide +kernel)
 theorem wTi1_no : ¬TraceInitLaw @wTi1 := fun h => absurd (ti_one h { trace := .obj 2, count := .obj 1 } 6 rfl rfl rfl rfl) (by decide +kernel)
 theorem wTi2_no : ¬TraceInitLaw @wTi2 := fun h => absurd (ti_one h { countcallers := .obj 1 } 0 rfl rfl rfl rfl) (by decide +kernel)

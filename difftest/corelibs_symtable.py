@@ -194,6 +194,8 @@ def calls_case(rng):
             ops.append({"op": "look", "i": i, "name": rng.choice([["t", T(rng.choice(names))]] * 8 + [["o", 3], ["b", [T("TypeError"), T("unhashable type: 'Unhashable'")]]])})
         elif k < 0.5:
             ops.append({"op": "symtable", "raw": rng.randrange(len(pool)), "file": rng.choice([0, 1, 9]), "code": rng.randint(0, 5), "mode": rng.randint(0, 3), "module": rng.choice([None, None, 4])})
+            if ops[-1]["module"] is None and rng.random() < 0.7:
+                ops[-1]["short"] = 1  # the call without module
         elif k < 0.53:
             ops.append({"op": "drop"})
         elif k < 0.58:
@@ -269,7 +271,7 @@ def calls_case(rng):
                     assert name is file
                     return w.val(["csym", code, name.n, mode, module], pool[op["raw"]])
                 symtable._symtable = NS(**{**vars(_symtable), "symtable": csym})
-                kw = {} if op["module"] is None else {"module": op["module"]}
+                kw = {} if "short" in op else {"module": op["module"]}
                 try:
                     return res(lambda: symtable.symtable(op["code"], file, op["mode"], **kw), tab)
                 finally:
@@ -337,8 +339,7 @@ def main_case(rng):
                 return w.val(["read"], 1)
 
         def opened(n, mode):
-            assert mode == "rb"
-            return w.val(["open", T(n)], F())
+            return w.val(["open", T(n), T(mode)], F())
 
         def csym(code, name, mode, *, module):
             t = next(left)

@@ -1,5 +1,5 @@
 import PyLean.CoreLibs.PstatsMod.LoadDiff
-import PyLean.CoreLibs.LsprofMod.Model
+import PyLean.CoreLibs.LsprofMod.Module
 
 /-! `lsprof.*` cases, see difftest/corelibs_lsprof.py. -/
 
@@ -36,8 +36,8 @@ def jcallable (j : Json) : J Callable := do match ← jl j with
   | _ => return .other
 def world0 : World Wo where
   clock w := (0, w)
-  timer _ fl w := (.int 0, fl, w)
-  unraisable _ _ fl w := (fl, w)
+  timer _ p w := (.int 0, p.flags, w)
+  unraisable _ _ p w := (p.flags, w)
   monitoring w := if w.lost then (some (runtime "lost sys.monitoring"), w) else (none, w)
   mon m w := match m with
     | .use t n => w.op #["use", toJson t, pt n] | .attr n => w.op #["attr", pt n] | .set t e => w.op #["set", toJson t, toJson e] | .free t => w.op #["free", toJson t]
@@ -55,7 +55,8 @@ def call (W : World Wo) (times : Bool) (op : Json) (p : Prof) (w : Wo) : J (Json
   let f ← getStr op "op"
   let done (r : R Unit × Prof × Wo) : J (Json × Prof × Wo) := return (pres unit r.1, r.2)
   match f with
-  | "start" | "throw" => done (pyStart W p (← getNat op "code") w)
+  | "start" => done (pyStart W p (← getNat op "code") w)
+  | "throw" => done (pyThrow W p (← getNat op "code") w)
   | "return" => done (pyReturn W p (← getNat op "code") w)
   | "ccall" => done (cCall W p (← jcallable (← field op "f")) (← getNat op "arg") w)
   | "creturn" => done (cReturn W p (← jcallable (← field op "f")) (← getNat op "arg") w)
@@ -72,19 +73,27 @@ def call (W : World Wo) (times : Bool) (op : Json) (p : Prof) (w : Wo) : J (Json
   | "find" => return (.null, p, { w with lost := false })
   | "nomem" => return (.null, { p with flags := { p.flags with nomem := true } }, w)
   | _ => throw f
-/-- The calls that a timer or the hook makes, while the timer counts as active -/
-def inner (ops : List Json) (fl : Flags) (w : Wo) : Flags × Wo := ops.foldl (fun (fl, w) op => match call world0 false op { flags := fl, active := 1, tool := 2, missing := some 0 } w with
+/-- The calls that a timer or the hook makes on the profiler `p` that they find -/
+def inner (ops : List Json) (p : Prof) (w : Wo) : Flags × Wo := ops.foldl (fun (fl, w) op => match call world0 false op { p with flags := fl } w with
   | .ok (a, p, w) => (p.flags, { w with log := w.log.push (.arr #["inner", a]) })
-  | .error e => (fl, { w with log := w.log.push (.str e) })) (fl, w)
+  | .error e => (fl, { w with log := w.log.push (.str e) })) (p.flags, w)
 def world : World Wo := { world0 with
-  timer := fun id fl w =>
+  timer := fun id p w =>
     let w := { w with log := w.log.push (.arr #["timer", toJson id]) }
     match w.answers with
-    | (a, ops, hook) :: l => let r := inner ops fl { w with answers := l, hook := hook }; (a, r.1, r.2)
-    | [] => (.int 0, fl, { w with hook := [] })
-  unraisable := fun id e fl w => inner w.hook fl { w with log := w.log.push (.arr #["unraisable", toJson id, pexc e]) } }
+    | (a, ops, hook) :: l => let r := inner ops p { w with answers := l, hook := hook }; (a, r.1, r.2)
+    | [] => (.int 0, p.flags, { w with hook := [] })
+  unraisable := fun id e p w => inner w.hook p { w with log := w.log.push (.arr #["unraisable", toJson id, pexc e]) } }
 def handler : Handler := fun fn j => some do
   match fn with
+  | "module" =>
+    let T : Types (List TypeSpec) := ⟨fun s w => (.ok w.length, w ++ [s]), fun _ w => (none, w)⟩
+    let r := exec T {} []
+    let show' : TypeSpec → Json
+      | .spec n d ms b g i => .arr #[pt n, pt d, .arr (ms.map pt).toArray, .bool b, .bool g, .bool i]
+      | .seq n d fs k => .arr #[pt n, (match d with | some d => pt d | none => .null), .arr (fs.map fun x => .arr #[pt x.1, pt x.2]).toArray, toJson k]
+    let st := (getState r.2.1).1
+    return Json.mkObj [("ok", .arr #[.arr (r.2.2.map show').toArray, toJson [st.profiler, st.entry, st.subentry], pt pyInit.name, pt pyInit.doc, .arr (pyInit.methods.map pt).toArray])]
   | "calls" =>
     let answers ← (← jl (← field j "answers")).mapM fun a => do match ← jl a with | [a, b, c] => return (← jans a, ← jl b, ← jl c) | _ => throw "answers"
     let times ← getBool j "times"
@@ -94,6 +103,10 @@ def handler : Handler := fun fn j => some do
     for op in ← jl (← field j "ops") do
       let (a, p', w') ← call world times op p w
       out := out.push a; p := p'; w := w'
+    if let .ok e := j.getObjVal? "end" then
+      let bad ← jopt (·.getNat?) e
+      let G : Gone Wo := ⟨fun w => (bad.map .ext, { w with log := w.log.push (.arr #["setprofile"]) }), fun e w => { w with log := w.log.push (.arr #["destroying", pexc e]) }⟩
+      w := dealloc world G p w
     return Json.mkObj [("ok", .arr #[.arr out, .arr w.log])]
   | _ => throw fn
 end PyLean.CoreLibs.LsprofMod

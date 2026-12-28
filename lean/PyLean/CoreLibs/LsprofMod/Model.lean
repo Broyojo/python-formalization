@@ -69,10 +69,10 @@ inductive Mon where
   deriving DecidableEq, Repr
 structure World (ω : Type) where
   clock : ω → Int × ω
-  /-- The timer with its conversion. While it runs, code can change only the flags of the profiler: see `Quiet`. -/
-  timer : Nat → Flags → ω → Ans × Flags × ω
-  /-- `sys.unraisablehook` with 'Exception ignored while calling _lsprof timer REPR', the exception and the timer -/
-  unraisable : Nat → Exc → Flags → ω → Flags × ω
+  /-- The timer with its conversion, and the profiler as the code in it finds it. That code can change only the flags: see `Quiet`. -/
+  timer : Nat → Prof → ω → Ans × Flags × ω
+  /-- `sys.unraisablehook` with 'Exception ignored while calling _lsprof timer REPR', the exception and the timer, and the profiler as the hook finds it -/
+  unraisable : Nat → Exc → Prof → ω → Flags × ω
   /-- `sys.monitoring` -/
   monitoring : ω → Option Exc × ω
   mon : Mon → ω → Option Exc × ω
@@ -118,11 +118,11 @@ def positive (x : F64) : Bool := !x.isNaN && !x.isZero && !x.sign
 section
 variable {ω : Type} (W : World ω)
 /-- `CallExternalTimer`, :93-123 -/
-def callExternal (id : Nat) (p : Prof) (w : ω) : Int × Prof × ω := match W.timer id p.flags w with
-  | (.raised e, fl, w) => let r := W.unraisable id e fl w; (0, { p with flags := r.1 }, r.2)
+def callExternal (id : Nat) (p : Prof) (w : ω) : Int × Prof × ω := match W.timer id p w with
+  | (.raised e, fl, w) => let r := W.unraisable id e { p with flags := fl } w; (0, { p with flags := r.1 }, r.2)
   | (a, fl, w) => match if positive p.unit then asInt64 a else fromSeconds a with
     | .ok n => (n, { p with flags := fl }, w)
-    | .error e => let r := W.unraisable id e fl w; (0, { p with flags := r.1 }, r.2)
+    | .error e => let r := W.unraisable id e { p with flags := fl } w; (0, { p with flags := r.1 }, r.2)
 /-- `call_timer`, :126-141 -/
 def callTimer (p : Prof) (w : ω) : Int × Prof × ω := match p.timer with
   | some id => let r := callExternal W id { p with active := p.active + 1 } w; (r.1, { r.2.1 with active := r.2.1.active - 1 }, r.2.2)
@@ -217,8 +217,9 @@ def leave (p : Prof) (k : Nat) (w : ω) : Prof × ω :=
     | c :: rest => match p.entries.get k with
       | some _ => stop W p c rest k w
       | none => ({ p with stack := rest }, w)
-/-- `_pystart_callback` and `_pythrow_callback`, :637-644, :658-666; `_pyreturn_callback`, :680-689; all give None. -/
+/-- `_pystart_callback`, :637-644; `_pythrow_callback`, :658-666; `_pyreturn_callback`, :680-689; all give None. -/
 def pyStart (p : Prof) (code : Nat) (w : ω) : R Unit × Prof × ω := (.ok (), enter W p code (.code code) w)
+def pyThrow (p : Prof) (code : Nat) (w : ω) : R Unit × Prof × ω := (.ok (), enter W p code (.code code) w)
 def pyReturn (p : Prof) (code : Nat) (w : ω) : R Unit × Prof × ω := (.ok (), leave W p code w)
 /-- `_ccall_callback`, :733-749 -/
 def cCall (p : Prof) (c : Callable) (selfArg : Nat) (w : ω) : R Unit × Prof × ω :=

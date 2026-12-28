@@ -155,6 +155,8 @@ structure Heap (F : Type) where
   tabs : List (Tab F) := []
   syms : List Sym := []
   memo : Dict (Nat × F) Nat := []
+  /-- Whether the memo holds its objects weakly (`weakref.WeakValueDictionary`) and not as a dict does -/
+  weak : Bool := true
 /-- An exception of the `hash()` of a key of the type `ty`: a dict puts a TypeError into its own words, Objects/dictobject.c:2441-2460. -/
 def asKey (ty : Txt) : Exc → Exc
   | .typeError t => .typeError (tx "cannot use '" ++ ty ++ tx "' as a dict key (" ++ t ++ tx ")")
@@ -260,7 +262,7 @@ def getMethods {ω : Type} (warn : Txt → Txt → Nat → ω → R Unit × ω) 
 /-! ### The memo, children and symbols -/
 
 /-- `SymbolTableFactory.__init__`, :30-31 -/
-def factoryInit (h : Heap F) : Heap F := { h with memo := [] }
+def factoryInit (h : Heap F) : Heap F := { h with memo := [], weak := true }
 /-- `new`, :33-38 -/
 def new (raw : Raw) (file : F) : Tab F := if raw.type = 0 then tabInit cFunction raw file else if raw.type = 1 then tabInit cClass raw file else tabInit cTable raw file
 variable [DecidableEq F] (N : Names F)
@@ -305,6 +307,8 @@ where go : List Txt → Tab F → Heap F → R (List Nat) × Tab F × Heap F
     | (.ok s, t, h) => match go l t h with
       | (.error e, t, h) => (.error e, t, h)
       | (.ok r, t, h) => (.ok (s :: r), t, h)
+/-- The last reference to the object `i` that is not the memo's goes. A memo that holds it weakly loses the entry; one that does not keeps it, and so the object lives on. -/
+def release (h : Heap F) (i : Nat) : Heap F := if h.weak then { h with memo := h.memo.filter fun p => p.2 ≠ i } else h
 /-- `symtable()`, :20-27; `csym` is `_symtable.symtable`, with any objects for the code, the mode and the module. -/
 def symtable {A B D ω : Type} (csym : A → F → B → Option D → ω → R Raw × ω) (code : A) (file : F) (mode : B) (module : Option D := none) (s : Heap F × ω) : R Nat × Heap F × ω :=
   match csym code file mode module s.2 with
@@ -318,7 +322,7 @@ def txtNames : Names Txt := ⟨fun _ => none, .ok⟩
 /-- What `main` uses: `sys.stdin.read()`, `open(name, 'rb')`, the methods of the file, `_symtable.symtable`, and `print` of one line -/
 structure Prog (ω : Type) where
   stdin : ω → R Nat × ω
-  openF : Txt → ω → R Nat × ω
+  openF : Txt → Txt → ω → R Nat × ω
   read : Nat → ω → R Nat × ω
   close : Nat → ω → R Unit × ω
   csym : Nat → Txt → Txt → Option Unit → ω → R Raw × ω
@@ -356,7 +360,7 @@ def printTables : List Raw → List Nat → Nat → M (Heap Txt × ω) Unit
   | _, _, _ => pure ()
 end
 /-- `with open(filename, 'rb') as f: src = f.read()` -/
-def readFile (name : Txt) (w : ω) : R Nat × ω := match P.openF name w with
+def readFile (name : Txt) (w : ω) : R Nat × ω := match P.openF name (tx "rb") w with
   | (.error e, w) => (.error e, w)
   | (.ok f, w) => match P.read f w with
     | (.ok s, w) => (match P.close f w with | (.ok _, w) => (.ok s, w) | (.error e, w) => (.error e, w))

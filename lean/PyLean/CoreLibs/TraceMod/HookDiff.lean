@@ -46,7 +46,7 @@ def jarg (j : Json) : J Arg := do match j with
   | _ => throw "arg"
 def pig (s : Ignore) : Json := .arr #[.arr ((sortKey (fun t : Txt => [t]) s.mods).map pt).toArray, .arr (s.dirs.map pt).toArray, pdict pt pint s.known]
 def pcov {A B C : Type} (f : A → Json) (g : B → Json) (h : C → Json) (s : Cov A B C) : Json :=
-  .arr #[pdict f pint s.res.counts, pdict g pint s.res.called, pdict h pint s.res.callers, pdict f pint s.counter, pob s.infile, pob s.outfile, .bool s.given]
+  .arr #[pdict f pint s.res.counts, pdict g pint s.res.called, pdict h pint s.res.callers, pdict f pint s.counter, pob s.infile, pob s.outfile, .bool s.given, .bool s.givenCalled, .bool s.givenCallers]
 def jloaded {A B C : Type} (f : Json → J A) (g : Json → J B) (h : Json → J C) (j : Json) : J (Loaded A B C) := do match ← jl j with
   | [a, b, c] => return .three (← jopt (jdict f jint) a) (← jopt (jdict g jint) b) (← jopt (jdict h jint) c)
   | [n] => return .items (← n.getNat?)
@@ -112,7 +112,7 @@ def jdisk (j : Json) : J (Disk Wd) := do
   let extra ← (← jl (← field j "extra")).mapM (·.getInt?)
   return {
     out := fun t w => w.op #["out", pt t], err := fun t w => w.op #["err", pt t], truth := fun n w => w.bool #["bool", toJson n], isfile := fun n w => w.bool #["isfile", pt n]
-    abspath := fun n w => w.val #["abspath", pt n] (if starts [47] n then n else tx "/cwd/" ++ n), makedirs := fun n w => w.val #["makedirs", pt n] (), path := fun _ => path
+    abspath := fun n w => w.val #["abspath", pt n] (if starts [47] n then n else tx "/cwd/" ++ n), makedirs := fun n b w => w.val #["makedirs", pt n, .bool b] (), path := fun _ => path
     lnotab := fun n w => w.val #["lnotab", pt n] [(some (n.length : Int), 1)], getlines := fun n w => w.val #["getlines", pt n] [n, tx "x"]
     openRead := fun n w => w.val #["openRead", pt n] 1, detect := fun _ w => w.val #["detect"] (tx "utf-9"), close := fun _ w => w.op #["close"]
     writeFile := fun p s l h e w => w.val #["file", pt p, .arr (s.map pt).toArray, plines l, pdict pint pint h, pt e] ((h.length : Int), (extra.getD (p.length % (extra.length + 1)) (h.length : Int)))

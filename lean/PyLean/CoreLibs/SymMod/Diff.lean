@@ -29,7 +29,9 @@ def call (N : Names Nat) (raws : List Raw) (base : Nat) (op : Json) (h : Heap Na
   if f == "symtable" then
     let some r := raws[← (← field op "raw").getNat?]? | throw "raw"
     let csym (code : Nat) (file : Nat) (mode : Nat) (m : Option Nat) (w : Wd) := w.val #["csym", toJson code, toJson file, toJson mode, toJson m] r
-    let r := symtable N csym (← (← field op "code").getNat?) (← (← field op "file").getNat?) (← (← field op "mode").getNat?) (← jopt (·.getNat?) (← field op "module")) (h, w)
+    let (code, file, mode) := (← (← field op "code").getNat?, ← (← field op "file").getNat?, ← (← field op "mode").getNat?)
+    let module ← jopt (·.getNat?) (← field op "module")
+    let r := if (op.getObjVal? "short").toOption.isSome then symtable N csym code file mode (s := (h, w)) else symtable N csym code file mode module (h, w)
     return (pres (fun i : Nat => toJson i) r.1, r.2.1, r.2.2)
   let i ← (← field op "i").getNat?
   if i < base then return ("none", h, w)
@@ -75,13 +77,13 @@ def handler : Handler := fun fn j => some do
     let mut base := 0
     for op in ← jl (← field j "ops") do
       if (← getStr op "op") == "drop" then
-        base := h.tabs.length; h := { h with memo := [] }; out := out.push .null; continue
+        base := h.tabs.length; h := (List.range h.tabs.length).foldl release h; out := out.push .null; continue
       let (a, h', w') ← call N raws base op h w
       out := out.push a; h := h'; w := w'
     ok [.arr out, pheap h, .arr w.log]
   | "main" =>
     let tables ← (← jl (← field j "tables")).mapM jraw
-    let P : Prog Wd := ⟨fun w => w.val #["stdin"] 0, fun n w => w.val #["open", pt n] 1, fun _ w => w.val #["read"] 1, fun _ w => w.val #["close"] (),
+    let P : Prog Wd := ⟨fun w => w.val #["stdin"] 0, fun n m w => w.val #["open", pt n, pt m] 1, fun _ w => w.val #["read"] 1, fun _ w => w.val #["close"] (),
       fun s n m o w =>
         let k := (w.log.filter fun e => match e with | .arr a => a.toList.head? == some (Json.str "csym") | _ => false).size
         match tables[k]? with

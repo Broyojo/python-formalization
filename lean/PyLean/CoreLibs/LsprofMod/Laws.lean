@@ -44,11 +44,11 @@ inductive Nanos : Ans → R Int → Prop where
 /-- An exception, or the number of the answer -/
 def Reads (unit : F64) (a : Ans) (r : R Int) : Prop := match a with | .raised e => r = .error e | _ => if positive unit = true then Units a r else Nanos a r
 abbrev TimerFn := ∀ {ω : Type}, World ω → Prof → ω → Int × Prof × ω
-/-- Without a timer the clock. With one: its answer is the time; an exception goes to `sys.unraisablehook` and the time is 0. Only the flags can have changed. -/
+/-- Without a timer the clock. With one: it runs, and so does the hook, in a profiler whose number of running timers is one higher, so that `Quiet` holds for what they do. Its answer is the time; an exception goes to `sys.unraisablehook` and the time is 0. Afterwards the number is what it was, and only the flags can have changed. -/
 def TimerLaw (f : TimerFn) : Prop := ∀ (ω : Type) (W : World ω) (p : Prof) (w : ω),
   (p.timer = none → ∀ t v, W.clock w = (t, v) → f W p w = (t, p, v)) ∧
-  ∀ id, p.timer = some id → ∀ a fl v, W.timer id p.flags w = (a, fl, v) → ∀ r, Reads p.unit a r →
-    (∀ n, r = .ok n → f W p w = (n, { p with flags := fl }, v)) ∧ (∀ e, r = .error e → ∀ fl' v', W.unraisable id e fl v = (fl', v') → f W p w = (0, { p with flags := fl' }, v'))
+  ∀ id, p.timer = some id → ∀ a fl v, W.timer id { p with active := p.active + 1 } w = (a, fl, v) → ∀ r, Reads p.unit a r →
+    (∀ n, r = .ok n → f W p w = (n, { p with flags := fl }, v)) ∧ (∀ e, r = .error e → ∀ fl' v', W.unraisable id e { p with active := p.active + 1, flags := fl } v = (fl', v') → f W p w = (0, { p with flags := fl' }, v'))
 /-- Every answer has a reading. -/
 def ReadsAll : Prop := ∀ u a, ∃ r, Reads u a r
 
@@ -138,15 +138,19 @@ theorem readsAll : ReadsAll := by
 theorem timer_law : TimerLaw @callTimer := by
   intro ω W p w
   refine ⟨fun h t v c => by simp only [callTimer, h, c], fun id h a fl v c r hr => ?_⟩
-  have key : callTimer W p w = match r with | .ok n => (n, { p with flags := fl }, v) | .error e => (0, { p with flags := (W.unraisable id e fl v).1 }, (W.unraisable id e fl v).2) := by
-    simp only [callTimer, h, callExternal, c]
+  have key : callTimer W p w = match r with | .ok n => (n, { p with flags := fl }, v) | .error e => (0, { p with flags := (W.unraisable id e { p with active := p.active + 1, flags := fl } v).1 }, (W.unraisable id e { p with active := p.active + 1, flags := fl } v).2) := by
+    have e1 : callTimer W p w = ((callExternal W id { p with active := p.active + 1 } w).1, { (callExternal W id { p with active := p.active + 1 } w).2.1 with active := (callExternal W id { p with active := p.active + 1 } w).2.1.active - 1 }, (callExternal W id { p with active := p.active + 1 } w).2.2) := by
+      unfold callTimer; split
+      · rename_i i hi; rw [h] at hi; cases hi; rfl
+      · rename_i hi; rw [h] at hi; cases hi
+    rw [e1]; unfold callExternal; rw [c]
     cases a with
-    | raised e => cases hr; simp [Prof.mk.injEq, h]
+    | raised e => cases hr; rfl
     | _ =>
       unfold Reads at hr; dsimp only at hr ⊢
       by_cases u : positive p.unit = true
-      · rw [if_pos u] at hr ⊢; rw [units_eq hr]; rcases r with e | n <;> simp [h]
-      · rw [if_neg u] at hr ⊢; rw [nanos_eq hr]; rcases r with e | n <;> simp [h]
+      · rw [if_pos u] at hr ⊢; rw [units_eq hr]; rcases r with e | n <;> rfl
+      · rw [if_neg u] at hr ⊢; rw [nanos_eq hr]; rcases r with e | n <;> rfl
   exact ⟨fun n hn => by subst hn; exact key, fun e he fl' v' hu => by subst he; rw [key]; simp only [hu]⟩
 
 /-! ### Entering and leaving -/
@@ -201,10 +205,10 @@ theorem timer_keeps {ω : Type} (W : World ω) (p : Prof) (w : ω) : ∃ fl, (ca
   obtain ⟨o, h⟩ : ∃ o, p.timer = o := ⟨_, rfl⟩
   rcases o with _ | id
   · exact ⟨p.flags, congrArg (fun x => x.2.1) ((timer_law ω W p w).1 h _ _ rfl)⟩
-  · obtain ⟨r, hr⟩ := readsAll p.unit (W.timer id p.flags w).1
+  · obtain ⟨r, hr⟩ := readsAll p.unit (W.timer id { p with active := p.active + 1 } w).1
     have := (timer_law ω W p w).2 id h _ _ _ rfl r hr
     rcases r with e | n
-    · exact ⟨(W.unraisable id e (W.timer id p.flags w).2.1 (W.timer id p.flags w).2.2).1, congrArg (fun x => x.2.1) (this.2 e rfl _ _ rfl)⟩
+    · exact ⟨_, congrArg (fun x => x.2.1) (this.2 e rfl _ _ rfl)⟩
     · exact ⟨_, congrArg (fun x => x.2.1) (this.1 n rfl)⟩
 theorem init_law {ω : Type} (W : World ω) (p p0 : Prof) (k : Nat) (u : User) (w : ω) (hs : SameElse p0 p) (hst : p.stack = p0.stack)
     (he : ∀ j, p.entries.get j = if j = k then some ((p0.entries.get k).getD ⟨u, 0, 0, 0, 0, 0, []⟩) else p0.entries.get j) :

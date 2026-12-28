@@ -136,13 +136,15 @@ def fresh (c : Cls) (raw : Raw) (file : F) : Tab F := ⟨c, raw, file, [], none,
 end
 def NewLaw (f : ∀ {F : Type}, Raw → F → Tab F) : Prop := ∀ (F : Type) (raw : Raw) (file : F), (raw.type = 0 → f raw file = fresh ⟨tx "symtable", tx "Function", false⟩ raw file) ∧
   (raw.type = 1 → f raw file = fresh ⟨tx "symtable", tx "Class", false⟩ raw file) ∧ (raw.type ≠ 0 → raw.type ≠ 1 → f raw file = fresh ⟨tx "symtable", tx "SymbolTable", true⟩ raw file)
-def FactoryLaw (f : ∀ {F : Type}, Heap F → Heap F) : Prop := ∀ (F : Type) (h : Heap F), (f h).tabs = h.tabs ∧ (f h).syms = h.syms ∧ ∀ k, k ∉ (f h).memo.keys
+/-- The memo of a new factory is empty and holds its objects weakly: an object that it was asked for goes when nobody else has it (`release`), and the next call for the same table and file name makes another one. -/
+def FactoryLaw (f : ∀ {F : Type}, Heap F → Heap F) : Prop := ∀ (F : Type) (h : Heap F), (f h).tabs = h.tabs ∧ (f h).syms = h.syms ∧ (∀ k, k ∉ (f h).memo.keys) ∧
+  ∀ [DecidableEq F] (N : Names F) raw file i v, make N raw file (f h) = (.ok i, v) → (make N raw file v).1 = .ok i ∧ (release v i).memo.get (raw.key, file) = none ∧ ∃ j u, make N raw file (release v i) = (.ok j, u) ∧ j ≠ i
 abbrev MakeFn := ∀ {F : Type} [DecidableEq F], Names F → Raw → F → Heap F → R Nat × Heap F
 /-- The object that the memo has, or a new one that goes into it. -/
 def MakeLaw (f : MakeFn) : Prop := ∀ (F : Type) [DecidableEq F] (N : Names F) (raw : Raw) (file : F) (h : Heap F),
   (∀ e, N.hash file = some e → (∀ s, e = .typeError s → f N raw file h = (.error (.typeError (tx "cannot use 'tuple' as a dict key (" ++ s ++ tx ")")), h)) ∧ ((∀ s, e ≠ .typeError s) → f N raw file h = (.error e, h))) ∧
   (N.hash file = none → (∀ i, h.memo.get (raw.key, file) = some i → f N raw file h = (.ok i, h)) ∧
-    (h.memo.get (raw.key, file) = none → ∃ h', f N raw file h = (.ok h.tabs.length, h') ∧ h'.tabs = h.tabs ++ [new raw file] ∧ h'.syms = h.syms ∧
+    (h.memo.get (raw.key, file) = none → ∃ h', f N raw file h = (.ok h.tabs.length, h') ∧ h'.tabs = h.tabs ++ [new raw file] ∧ h'.syms = h.syms ∧ h'.weak = h.weak ∧
       ∀ k, h'.memo.get k = if k = (raw.key, file) then some h.tabs.length else h.memo.get k))
 /-- One after the other, up to the first exception -/
 inductive Made {F : Type} [DecidableEq F] (N : Names F) (file : F) : List Raw → Heap F → R (List Nat) → Heap F → Prop where
@@ -173,6 +175,11 @@ inductive Looked {F : Type} [DecidableEq F] (N : Names F) : List Txt → Tab F �
 abbrev SymbolsFn := ∀ {F : Type} [DecidableEq F], Names F → Tab F → Heap F → R (List Nat) × Tab F × Heap F
 def SymbolsLaw (f : SymbolsFn) : Prop := ∀ (F : Type) [DecidableEq F] (N : Names F) (t : Tab F) h r t' v, Looked N (t.raw.symbols.map Prod.fst) t h r t' v → f N t h = (r, t', v)
 abbrev SymtableFn := ∀ {F A B D ω : Type} [DecidableEq F], Names F → (A → F → B → Option D → ω → R Raw × ω) → A → F → B → Option D → Heap F × ω → R Nat × Heap F × ω
+abbrev SymtableDefaultFn := ∀ {F A B ω : Type} [DecidableEq F], Names F → (A → F → B → Option Txt → ω → R Raw × ω) → A → F → B → Heap F × ω → R Nat × Heap F × ω
+/-- `symtable(code, filename, compile_type)`: the call without module hands on None. -/
+def SymtableDefaultLaw (f : SymtableDefaultFn) : Prop := ∀ (F A B ω : Type) [DecidableEq F] (N : Names F) (csym : A → F → B → Option Txt → ω → R Raw × ω) code file mode h w,
+  (∀ e v, csym code file mode none w = (.error e, v) → f N csym code file mode (h, w) = (.error e, h, v)) ∧
+  (∀ top v, csym code file mode none w = (.ok top, v) → ∀ r h', make N top file h = (r, h') → f N csym code file mode (h, w) = (r, h', v))
 /-- The compiler gets the four arguments as they are; its exception goes out; its table becomes the object of `_newSymbolTable`. -/
 def SymtableLaw (f : SymtableFn) : Prop := ∀ (F A B D ω : Type) [DecidableEq F] (N : Names F) (csym : A → F → B → Option D → ω → R Raw × ω) code file mode module h w,
   (∀ e v, csym code file mode module w = (.error e, v) → f N csym code file mode module (h, w) = (.error e, h, v)) ∧
@@ -184,18 +191,32 @@ theorem new_law : NewLaw @new := by
   · unfold new; rw [if_pos h]; rfl
   · unfold new; rw [if_neg (by omega), if_pos h]; rfl
   · unfold new; rw [if_neg h, if_neg h']; rfl
-theorem factory_law : FactoryLaw @factoryInit := fun _ _ => ⟨rfl, rfl, fun _ h => by cases h⟩
 theorem asKey_other {ty : Txt} {e : Exc} (h : ∀ s, e ≠ .typeError s) : asKey ty e = e := by
   cases e <;> first | rfl | exact absurd rfl (h _)
 theorem make_law : MakeLaw @make := by
   intro F _ N raw file h
   refine ⟨fun e he => ⟨fun s hs => by subst hs; simp only [make, he, asKey]; rfl, fun hs => by simp only [make, he, asKey_other hs]⟩, fun hn => ⟨fun i hi => by simp only [make, hn, hi], fun hi =>
-    ⟨{ h with tabs := h.tabs ++ [new raw file], memo := h.memo.set (raw.key, file) h.tabs.length }, by simp only [make, hn, hi], rfl, rfl, fun k => ?_⟩⟩⟩
+    ⟨{ h with tabs := h.tabs ++ [new raw file], memo := h.memo.set (raw.key, file) h.tabs.length }, by simp only [make, hn, hi], rfl, rfl, rfl, fun k => ?_⟩⟩⟩
   show Dict.get (Dict.set _ _ _) k = _
   rw [PstatsMod.get_set]
   by_cases c : k = (raw.key, file)
   · rw [if_pos c, if_pos c.symm]
   · rw [if_neg c, if_neg (Ne.symm c)]
+theorem factory_law : FactoryLaw @factoryInit := by
+  intro F h
+  refine ⟨rfl, rfl, (fun k (hk : k ∈ ([] : List (Nat × F))) => by cases hk), ?_⟩
+  intro _ N raw file i v m
+  have hn : N.hash file = none := by
+    rcases c : N.hash file with _ | e
+    · rfl
+    · simp only [make, c] at m; cases m
+  have e : make N raw file (factoryInit h) = (.ok h.tabs.length, { tabs := h.tabs ++ [new raw file], syms := h.syms, memo := [((raw.key, file), h.tabs.length)], weak := true }) := by simp only [make, hn]; rfl
+  rw [e] at m; cases m
+  refine ⟨?_, ?_, h.tabs.length + 1, ?_⟩
+  · simp [make, hn, Dict.get]
+  · simp [release, Dict.get]
+  · refine ⟨{ tabs := h.tabs ++ [new raw file] ++ [new raw file], syms := h.syms, memo := [((raw.key, file), h.tabs.length + 1)], weak := true }, ?_, by omega⟩
+    simp [make, hn, release, Dict.get, Dict.set]
 theorem made_eq {F : Type} [DecidableEq F] {N : Names F} {file l h r v} (m : Made N file l h r v) : makeAll N file l h = (r, v) := by
   induction m with
   | done => rfl
@@ -238,4 +259,5 @@ theorem symbols_law : SymbolsLaw @getSymbols := fun _ _ _ _ _ _ _ _ m => looked_
 theorem symtable_law : SymtableLaw (fun N c a f b d s => symtable N c a f b d s) := by
   intro F A B D ω _ N csym code file mode module h w
   refine ⟨fun e v c => by simp only [symtable, c], fun top v c r h' m => by simp only [symtable, c, m]⟩
+theorem symtable_default_law : SymtableDefaultLaw (fun N c a f b s => symtable N c a f b (s := s)) := fun F A B ω _ N csym code file mode h w => symtable_law F A B Txt ω N csym code file mode none h w
 end PyLean.CoreLibs.SymMod

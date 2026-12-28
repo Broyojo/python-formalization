@@ -40,7 +40,7 @@ def kid1 : Raw := .mk 1 (tx "f") 0 0 2 0 [(tx "a", 4100), (tx "g", 3 * 4096 + 16
 def modR : Raw := .mk 0 (tx "top") 2 0 0 0 [(tx "f", 4098)] [kid1]
 def ids : Nat → Raw | 0 => modR | 1 => kid1 | _ => kid2
 def wr {α : Type} (a : String) (b : Txt) (v : α) (w : Lg) : R α × Lg := (.ok v, w ++ [(tx a, b)])
-def PW : Prog Lg := ⟨wr "stdin" [] 1, fun n => wr "open" n 2, fun _ => wr "read" [] 3, fun _ => wr "close" [] (), fun s n m _ => wr "table" (n ++ [32] ++ m) modR, fun t => wr "out" t ()⟩
+def PW : Prog Lg := ⟨wr "stdin" [] 1, fun n m => wr "open" (n ++ [32] ++ m) 2, fun _ => wr "read" [] 3, fun _ => wr "close" [] (), fun s n m _ => wr "table" (n ++ [32] ++ m) modR, fun t => wr "out" t ()⟩
 /-- The same with files that cannot be read -/
 def PE : Prog Lg := { PW with read := fun _ w => (.error (.ext 1), w) }
 theorem real_mod : Real ids modR := ⟨rfl, by decide, by decide, ⟨rfl, by decide, by decide, ⟨rfl, by decide, by decide, trivial⟩, trivial⟩, trivial⟩
@@ -64,11 +64,14 @@ def wMn4 : MainFn := fun P args => main { P with out := fun t w => if t = [] the
 /-- Compiled as an expression -/
 def wMn5 : MainFn := fun P args => main { P with csym := fun s n _ o w => P.csym s n (tx "eval") o w } args
 /-- The file is not closed if reading fails. -/
-def wMn6 : MainFn := fun P args => main { P with openF := fun n w => match P.openF n w with | (.ok f, w) => (match P.read f w with | (.error e, w) => (.error e, w) | (.ok _, _) => (.ok f, w)) | x => x } args
+def wMn6 : MainFn := fun P args => main { P with openF := fun n m w => match P.openF n m w with | (.ok f, w) => (match P.read f w with | (.error e, w) => (.error e, w) | (.ok _, _) => (.ok f, w)) | x => x } args
 /-- The first argument only -/
 def wMn7 : MainFn := fun P args => main P (args.take 1)
 /-- Nested tables are not marked. -/
 def wMn8 : MainFn := fun P args => main { P with out := fun t => P.out (if t = titleLine (tx "a") kid2 2 then titleLine (tx "a") (.mk 2 (tx "K") 1 0 3 0 [] []) 2 else t) } args
+/-- The file opened as text -/
+def wMn9 : MainFn := fun P args => main { P with openF := fun n _ => P.openF n (tx "r") } args
+theorem wMn9_no : ¬MainLaw @wMn9 := fun h => absurd (main_same h pw_real [tx "a"]) (by decide +kernel)
 theorem wMn1_no : ¬MainLaw @wMn1 := fun h => absurd (main_same h pw_real []) (by decide +kernel)
 theorem wMn2_no : ¬MainLaw @wMn2 := fun h => absurd (main_same h pw_real [tx "-"]) (by decide +kernel)
 theorem wMn3_no : ¬MainLaw @wMn3 := fun h => absurd (main_same h pw_real [tx "a"]) (by decide +kernel)

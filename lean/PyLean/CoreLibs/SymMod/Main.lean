@@ -49,7 +49,7 @@ theorem make_sound {N : Names F} {raw : Raw} {file : F} {h : Heap F} (hn : N.has
   obtain ⟨-, m⟩ := make_law F N raw file h
   obtain ⟨m1, m2⟩ := m hn
   rcases a : h.memo.get (raw.key, file) with _ | i
-  · obtain ⟨h', e, e1, e2, e3⟩ := m2 a
+  · obtain ⟨h', e, e1, e2, -, e3⟩ := m2 a
     have new1 : h'.tabs[h.tabs.length]? = some (new raw file) := by rw [e1, List.getElem?_append_right (Nat.le_refl _)]; simp
     have nr : (new raw file).raw = raw ∧ (new raw file).file = file ∧ (new raw file).symbols = [] := by
       obtain ⟨n1, n2, n3⟩ := new_law F raw file
@@ -299,9 +299,9 @@ def Prog.step (t : Txt) (w : ω) : Option Exc × ω := match P.out t w with | (.
 inductive Source : Txt → ω → R (Nat × Txt) → ω → Prop where
   | stdin (w s v) : P.stdin w = (.ok s, v) → Source (tx "-") w (.ok (s, tx "<stdin>")) v
   | noStdin (w e v) : P.stdin w = (.error e, v) → Source (tx "-") w (.error e) v
-  | noFile (a w e v) : a ≠ tx "-" → P.openF a w = (.error e, v) → Source a w (.error e) v
-  | file (a w f v r u x) : a ≠ tx "-" → P.openF a w = (.ok f, v) → P.read f v = (r, u) → P.close f u = (.ok (), x) → Source a w (r.map fun s => (s, a)) x
-  | noClose (a w f v r u e x) : a ≠ tx "-" → P.openF a w = (.ok f, v) → P.read f v = (r, u) → P.close f u = (.error e, x) → Source a w (.error e) x
+  | noFile (a w e v) : a ≠ tx "-" → P.openF a (tx "rb") w = (.error e, v) → Source a w (.error e) v
+  | file (a w f v r u x) : a ≠ tx "-" → P.openF a (tx "rb") w = (.ok f, v) → P.read f v = (r, u) → P.close f u = (.ok (), x) → Source a w (r.map fun s => (s, a)) x
+  | noClose (a w f v r u e x) : a ≠ tx "-" → P.openF a (tx "rb") w = (.ok f, v) → P.read f v = (r, u) → P.close f u = (.error e, x) → Source a w (.error e) x
 /-- For one argument after the other: the source, the compiler's table for it in the mode 'exec', and its lines. The first exception ends all. -/
 inductive Prints : List Txt → ω → R Unit → ω → Prop where
   | done (w) : Prints [] w (.ok ()) w
@@ -331,7 +331,7 @@ theorem source_ex {ω : Type} (P : Prog ω) (a : Txt) (w : ω) : ∃ r v, Source
     · exact ⟨.error e, v, .noStdin w e v b, rfl⟩
     · exact ⟨.ok s, v, .stdin w s v b, rfl⟩
   · rw [if_neg c, if_neg c]
-    rcases b : P.openF a w with ⟨e | f, v⟩
+    rcases b : P.openF a (tx "rb") w with ⟨e | f, v⟩
     · exact ⟨.error e, v, .noFile a w e v c b, by simp only [readFile, b]⟩
     · rcases d : P.read f v with ⟨e | s, u⟩ <;> rcases g : P.close f u with ⟨e' | _, x⟩
       · exact ⟨.error e', x, .noClose a w f v _ u e' x c b d g, by simp only [readFile, b, d, g]⟩

@@ -53,7 +53,7 @@ theorem file_conv (a : WArgs) (raw : Txt) (hit : Dict Int Int) (sums : Sums) (x 
       rw [hb] at h; rw [List.append_cancel_right h]) (fun hh => absurd hb (hh b)))) (fun hb => source_is (fun b h => absurd h (hb b)) (fun _ => rfl))
     rw [one_is W a raw hit sums w hi]
     have go : ∀ v, ((a.coverdir = none → Then x (W.abspath (sourceName raw)) v fun p w => ∀ m, Stem (sourceName raw) m → Finish W a (sourceName raw) hit sums (dirnameT p) m x w) ∧
-      ∀ d, a.coverdir = some d → Then x (W.makedirs d) v fun _ w => Then x (fun w => (fullmodname (sourceName raw) (W.path w), w)) w fun m w => Finish W a (sourceName raw) hit sums d m x w) →
+      ∀ d, a.coverdir = some d → Then x (W.makedirs d true) v fun _ w => Then x (fun w => (fullmodname (sourceName raw) (W.path w), w)) w fun m w => Finish W a (sourceName raw) hit sums d m x w) →
         x = (place W a (sourceName raw) >>= finish W a (sourceName raw) hit sums) v := by
       intro v h
       rcases hc : a.coverdir with _ | d
@@ -64,10 +64,10 @@ theorem file_conv (a : WArgs) (raw : Txt) (hit : Dict Int Int) (sums : Sums) (x 
         · exact (h.1 _ _ hp).trans (bind_err _ _ (bind_err _ _ hp)).symm
         · have e1 : (of (W.abspath (sourceName raw)) >>= fun p => pure (dirnameT p, modnameT (sourceName raw)) : M ω (Txt × Txt)) v = (.ok (dirnameT p, modnameT (sourceName raw)), u) := bind_ok (of _) _ hp
           exact (finish_conv W a _ hit sums _ _ x u (h.2 _ _ hp _ (stem_text _))).trans (bind_ok _ _ e1).symm
-      · have hp : place W a (sourceName raw) = (of (W.makedirs d) >>= fun _ => (fun w => (fullmodname (sourceName raw) (W.path w), w) : M ω Txt) >>= fun m => pure (d, m)) := by unfold place; rw [hc]
+      · have hp : place W a (sourceName raw) = (of (W.makedirs d true) >>= fun _ => (fun w => (fullmodname (sourceName raw) (W.path w), w) : M ω Txt) >>= fun m => pure (d, m)) := by unfold place; rw [hc]
         rw [hp]
         have h := h.2 d hc
-        rcases hp : W.makedirs d v with ⟨e | p, u⟩
+        rcases hp : W.makedirs d true v with ⟨e | p, u⟩
         · exact (h.1 _ _ hp).trans (bind_err _ _ (bind_err _ _ hp)).symm
         · have h := h.2 _ _ hp
           rcases hm : fullmodname (sourceName raw) (W.path u) with e | m
@@ -291,7 +291,7 @@ def DW : Disk (List Nat) where
   truth n w := (.ok (n = 1), w ++ [n])
   isfile n w := (.ok (n ≠ tx "/m"), w)
   abspath n w := (.ok n, w)
-  makedirs d w := (.ok (), w ++ 3 :: d)
+  makedirs d b w := (if b then .ok () else .error (.ext 12), w ++ 3 :: d)
   path _ := [.txt (tx "/a")]
   lnotab n w := (.ok [], w ++ 4 :: n)
   getlines n w := (.ok [], w ++ 5 :: n)
@@ -312,7 +312,9 @@ def wWr1 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit 
 def wWr2 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit × ω := writeResults { W with out := fun t w => if t = tx "  -->" then (none, w) else W.out t w } s o a w
 def wWr3 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit × ω := writeResults W { s with counts := s.counts.map fun p => ((p.1.1 ++ (if (tx ".pyc").isSuffixOf p.1.1 then [99] else []), p.1.2), p.2) } o a w
 def wWr4 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit × ω := writeResults W s o { a with ignoreMissing := .num 1 } w
-def wWr5 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit × ω := writeResults { W with makedirs := fun _ w => (.ok (), w) } s o a w
+def wWr5 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit × ω := writeResults { W with makedirs := fun _ _ w => (.ok (), w) } s o a w
+/-- `os.makedirs(dir)`, which raises for a directory that is there -/
+def wWr10 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit × ω := writeResults { W with makedirs := fun d _ => W.makedirs d false } s o a w
 def wWr6 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit × ω := writeResults { W with close := fun _ w => (none, w) } s o a w
 def wWr7 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit × ω := (writeResults W s .none a >>= fun _ => truthD W a.summary >>= fun b => (if b = true ∧ s.counts = [] then outs W (sumTexts []) else pure ()) >>= fun _ => save W s o) w
 def wWr8 (s : Results Key Fn (Fn × Fn)) (o : Ob) (a : WArgs) (w : ω) : R Unit × ω := writeResults { W with isOS := fun _ => false } s o a w
@@ -332,6 +334,7 @@ theorem wWr2_no : ¬WriteLaw @wWr2 := fun h => absurd (write_one DW2 h ⟨[], []
 theorem wWr3_no : ¬WriteLaw @wWr3 := fun h => absurd (cnt_one h DW2 [(tx "/a.pyc", 1)] .none {} (by decide +kernel)) (by decide +kernel)
 theorem wWr4_no : ¬WriteLaw @wWr4 := fun h => absurd (cnt_one h DW2 [(tx "/m", 1)] .none {} (by decide +kernel)) (by decide +kernel)
 theorem wWr5_no : ¬WriteLaw @wWr5 := fun h => absurd (cnt_one h DW2 [(tx "/b", 1)] .none { coverdir := some [100] } (by decide +kernel)) (by decide +kernel)
+theorem wWr10_no : ¬WriteLaw @wWr10 := fun h => absurd (cnt_one h DW2 [(tx "/b", 1)] .none { coverdir := some [100] } (by decide +kernel)) (by decide +kernel)
 theorem wWr6_no : ¬WriteLaw @wWr6 := fun h => absurd (cnt_one h DW [(tx "/b", 1)] .none {} (by decide +kernel)) (by decide +kernel)
 theorem wWr7_no : ¬WriteLaw @wWr7 := fun h => absurd (cnt_one h DW2 [] .none { summary := .num 1 } (by decide +kernel)) (by decide +kernel)
 theorem wWr8_no : ¬WriteLaw @wWr8 := fun h => absurd (cnt_one h DW2 [] (.num 1) {} (by decide +kernel)) (by decide +kernel)

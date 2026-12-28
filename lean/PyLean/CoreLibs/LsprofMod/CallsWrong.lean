@@ -59,12 +59,21 @@ def wCb4 : Callbacks := { start := fun W p k w => if p.stack = [] then pyStart W
 def wCb5 : Callbacks := { ret := fun W p k w => match p.stack with | c :: _ => pyReturn W p c.entry w | [] => (.ok (), p, w) }
 /-- The return of a builtin with the switch off -/
 def wCb6 : Callbacks := { creturn := fun W p c a w => let r := cReturn W { p with flags := { p.flags with builtins := true } } c a w; (r.1, { r.2.1 with flags := p.flags }, r.2.2) }
-theorem wCb1_no : ¬CallbacksLaw wCb1 := fun h => absurd (congrArg seen ((((h Lg (WL) (pr 1 1) cw).2.2 (.cfunc len) 0).1 (.inl rfl)).1)) (by decide +kernel)
-theorem wCb2_no : ¬CallbacksLaw wCb2 := fun h => absurd (congrArg seen ((((h Lg (WL) pb cw).2.2 (.cfunc { len with ml := 2 }) 0).2 _ rfl rfl).2 _ _ rfl)) (by decide +kernel)
-theorem wCb3_no : ¬CallbacksLaw wCb3 := fun h => absurd (congrArg seen ((((h Lg (WL) pb cw).2.2 (.cfunc { len with ml := 3 }) 0).2 _ rfl rfl).1 _ _ rfl)) (by decide +kernel)
+/-- An exception thrown into a function ends it, as its neighbour `_pyreturn_callback` does. -/
+def wCb7 : Callbacks := { throw := @pyReturn }
+/-- `_pythrow_callback` does nothing. -/
+def wCb8 : Callbacks := { throw := fun _ p _ w => (.ok (), p, w) }
+/-- `_pythrow_callback` describes the function by a text. -/
+def wCb9 : Callbacks := { throw := fun W p k w => (.ok (), enter W p k (.text []) w) }
+theorem wCb1_no : ¬CallbacksLaw wCb1 := fun h => absurd (congrArg seen ((((h Lg (WL) (pr 1 1) cw).2.2.2 (.cfunc len) 0).1 (.inl rfl)).1)) (by decide +kernel)
+theorem wCb2_no : ¬CallbacksLaw wCb2 := fun h => absurd (congrArg seen ((((h Lg (WL) pb cw).2.2.2 (.cfunc { len with ml := 2 }) 0).2 _ rfl rfl).2 _ _ rfl)) (by decide +kernel)
+theorem wCb3_no : ¬CallbacksLaw wCb3 := fun h => absurd (congrArg seen ((((h Lg (WL) pb cw).2.2.2 (.cfunc { len with ml := 3 }) 0).2 _ rfl rfl).1 _ _ rfl)) (by decide +kernel)
 theorem wCb4_no : ¬CallbacksLaw wCb4 := fun h => absurd (congrArg seen ((h Lg (WL) pb cw).1 3 _ _ rfl)) (by decide +kernel)
-theorem wCb5_no : ¬CallbacksLaw wCb5 := fun h => absurd (congrArg seen ((h Lg (WL) pb cw).2.1 3 _ _ rfl)) (by decide +kernel)
-theorem wCb6_no : ¬CallbacksLaw wCb6 := fun h => absurd (congrArg seen ((((h Lg (WL) (pr 1 1) cw).2.2 (.cfunc { len with ml := 2 }) 0).1 (.inl rfl)).2)) (by decide +kernel)
+theorem wCb5_no : ¬CallbacksLaw wCb5 := fun h => absurd (congrArg seen ((h Lg (WL) pb cw).2.2.1 3 _ _ rfl)) (by decide +kernel)
+theorem wCb6_no : ¬CallbacksLaw wCb6 := fun h => absurd (congrArg seen ((((h Lg (WL) (pr 1 1) cw).2.2.2 (.cfunc { len with ml := 2 }) 0).1 (.inl rfl)).2)) (by decide +kernel)
+theorem wCb7_no : ¬CallbacksLaw wCb7 := fun h => absurd (congrArg seen ((h Lg (WL) pb cw).2.1 3 _ _ rfl)) (by decide +kernel)
+theorem wCb8_no : ¬CallbacksLaw wCb8 := fun h => absurd (congrArg seen ((h Lg (WL) pb cw).2.1 3 _ _ rfl)) (by decide +kernel)
+theorem wCb9_no : ¬CallbacksLaw wCb9 := fun h => absurd (congrArg seen ((h Lg (WL) pb cw).2.1 3 _ _ rfl)) (by decide +kernel)
 
 /-! ### getstats -/
 

@@ -149,7 +149,8 @@ structure Disk (ω : Type) where
   truth : Nat → ω → R Bool × ω
   isfile : Txt → ω → R Bool × ω
   abspath : Txt → ω → R Txt × ω
-  makedirs : Txt → ω → R Unit × ω
+  /-- `os.makedirs(name, exist_ok=...)` -/
+  makedirs : Txt → Bool → ω → R Unit × ω
   path : ω → List Item
   lnotab : Txt → ω → R Lines × ω
   getlines : Txt → ω → R (List Txt) × ω
@@ -196,7 +197,7 @@ def encodingOf (name : Txt) : M ω Txt := do
 def place (a : WArgs) (name : Txt) : M ω (Txt × Txt) := match a.coverdir with
   | none => do let p ← of (W.abspath name); return (dirnameT p, modnameT name)
   | some d => do
-    of (W.makedirs d)
+    of (W.makedirs d true)
     let m ← fun w => (fullmodname name (W.path w), w)
     return (d, m)
 /-- The body of the loop, :255-281 -/
@@ -288,7 +289,7 @@ def FileSteps (a : WArgs) (raw : Txt) (hit : Dict Int Int) (sums : Sums) (x : R 
   (¬((∃ m, raw = 60 :: m ++ [62]) ∨ raw = [60, 62]) → ∀ name, (∀ b, raw = b ++ tx ".pyc" → name = b ++ tx ".py") → ((∀ b, raw ≠ b ++ tx ".pyc") → name = raw) →
     let go (w : ω) : Prop :=
       (a.coverdir = none → Then x (W.abspath name) w fun p w => ∀ m, Stem name m → Finish W a name hit sums (dirnameT p) m x w) ∧
-      ∀ d, a.coverdir = some d → Then x (W.makedirs d) w fun _ w => Then x (fun w => (fullmodname name (W.path w), w)) w fun m w => Finish W a name hit sums d m x w
+      ∀ d, a.coverdir = some d → Then x (W.makedirs d true) w fun _ w => Then x (fun w => (fullmodname name (W.path w), w)) w fun m w => Finish W a name hit sums d m x w
     Then x (truthD W a.ignoreMissing) w fun i w => (i = false → go w) ∧ (i = true → Then x (W.isfile name) w fun there w => (there = false → x = (.ok sums, w)) ∧ (there = true → go w)))
 /-- One file after another; an exception ends it. -/
 inductive FilesRun (a : WArgs) : Dict Txt (Dict Int Int) → Sums → ω → R Sums → ω → Prop
@@ -579,7 +580,7 @@ theorem file_steps (a : WArgs) (raw : Txt) (hit : Dict Int Int) (sums : Sums) (w
       refine ⟨fun e v' he => hx.trans (bind_err _ _ (bind_err _ _ he)), fun p v' hv m hm => ?_⟩
       obtain rfl := stem_unique hm (stem_text name)
       exact hf _ _ _ (hx.trans (bind_ok _ _ (bind_ok _ _ hv)))
-    · have hp : place W a name = (of (W.makedirs d) >>= fun _ => (fun w => (fullmodname name (W.path w), w) : M ω Txt) >>= fun m => pure (d, m)) := by unfold place; rw [hc]
+    · have hp : place W a name = (of (W.makedirs d true) >>= fun _ => (fun w => (fullmodname name (W.path w), w) : M ω Txt) >>= fun m => pure (d, m)) := by unfold place; rw [hc]
       rw [hp] at hx
       refine ⟨fun e v' he => hx.trans (bind_err _ _ (bind_err _ _ he)), fun _ v' hv => ⟨fun e v'' he => hx.trans (bind_err _ _ ((bind_ok _ _ hv).trans (bind_err _ _ he))), fun m v'' hm => ?_⟩⟩
       exact hf _ _ _ (hx.trans (bind_ok _ _ ((bind_ok _ _ hv).trans (bind_ok _ _ hm))))
