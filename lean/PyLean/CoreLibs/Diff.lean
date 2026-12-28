@@ -42,6 +42,7 @@ import PyLean.CoreLibs.PstatsMod.LoadDiff
 import PyLean.CoreLibs.ProfMod.Diff
 import PyLean.CoreLibs.TraceMod.Diff
 import PyLean.CoreLibs.SymMod.Diff
+import PyLean.CoreLibs.LsprofMod.Diff
 
 /-! Differential-testing handler for `corelibs` cases (`"mod": "corelibs"`).
 `fn` is `<area>.<name>`; the area's handler gets `<name>`. -/
@@ -70,7 +71,7 @@ def areas : List (String × Handler) := [
   ("linecache", LineMod.handler), ("netrc", NetrcMod.handler), ("uuid", UuidMod.handler), ("configparser", ConfigMod.Tape.handler),
   ("easy", Easy.handler), ("argparse", ArgMod.handler),
   ("httpclient", HttpMod.handler), ("dis", DisMod.Diff.handler), ("typing", TypingMod.Diff.handler), ("typingb", TypingMod.Diff.handlerB), ("annot", AnnotLib.Diff.handler), ("emailmod", EmailMod.handler), ("emailrest", EmailRest.handler), ("subproc", SubprocMod.handler), ("selectmod", SelectMod.handler), ("sockserv", SockServMod.handler), ("threadmod", ThreadMod.handler), ("futmod", FutMod.handler), ("netmod", NetMod.handler), ("valmod", ValMod.handler), ("pstats", PstatsMod.handler), ("pstats_load", PstatsMod.loadHandler), ("prof", ProfMod.handler), ("trace", TraceMod.handler),
-  ("sym", SymMod.handler), ("inspect", fun fn j => InspectMod.handler fn j <|> InspectMod.docHandler fn j <|> InspectMod.srcHandler fn j <|> InspectMod.sigHandler fn j <|> InspectMod.fmtHandler fn j <|> InspectMod.objHandler fn j <|> InspectMod.typedHandler fn j <|> InspectMod.wholeHandler fn j <|> InspectMod.ModDiff.handler fn j <|> InspectMod.StrDiff.handler fn j)
+  ("sym", SymMod.handler), ("lsprof", LsprofMod.handler), ("inspect", fun fn j => InspectMod.handler fn j <|> InspectMod.docHandler fn j <|> InspectMod.srcHandler fn j <|> InspectMod.sigHandler fn j <|> InspectMod.fmtHandler fn j <|> InspectMod.objHandler fn j <|> InspectMod.typedHandler fn j <|> InspectMod.wholeHandler fn j <|> InspectMod.ModDiff.handler fn j <|> InspectMod.StrDiff.handler fn j)
 ]
 
 def handler : Handler := fun fn j =>
