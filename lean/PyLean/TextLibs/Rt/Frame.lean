@@ -144,9 +144,10 @@ def world (call : String → List V → Mt V) : World St V where
   isExc _ _ := false
 /-- In `w1` the steps run no code of the file; in `w2` `self._set_lines()` is the mirrored body. -/
 def w1 : World St V := world (callT src code)
-def w2 (n : Nat) : World St V := world fun m a => match m, a with
+def call2 (n : Nat) (m : String) (a : List V) : Mt V := match m, a with
   | "_._set_lines()", [k] => do setLines (w1 src code) n k; return .none
   | m, a => callT src code m a
+def w2 (n : Nat) : World St V := world (call2 src code n)
 end
 rtable callT
 rtable testT
@@ -172,7 +173,7 @@ end
 @[rrun] theorem nextT_run (k : Nat) (s : St) : nextT (.it k) s = match s.its k with | [] => (.ok none, s) | v :: r => (.ok (some v), { s with its := fun j => if j = k then r else s.its j }) := rfl
 theorem iteT {α : Type} (c : Prop) [Decidable c] (a b : Mt α) (s : St) : (if c then a else b) s = if c then a s else b s := by split <;> rfl
 macro "go" "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp only [rrun, ↓bind_run, ↓pure_run, ↓raise_run, ↓iteT, reduceCtorEq, false_implies, implies_true, List.cons.injEq, and_false, false_and, and_true, true_and, reduceIte, Bool.not_true, Bool.not_false, Bool.true_eq_false, Bool.false_eq_true, Nat.reduceAdd, Nat.reduceEqDiff, $l,*])
+  `(tactic| simp only [rrun, ↓bind_run, ↓pure_run, ↓raise_run, ↓iteT, reduceCtorEq, String.reduceEq, false_implies, implies_true, List.cons.injEq, and_false, false_and, and_true, true_and, reduceIte, Bool.not_true, Bool.not_false, Bool.true_eq_false, Bool.false_eq_true, Nat.reduceAdd, Nat.reduceEqDiff, $l,*])
 def see {α : Type} (r : Out PyExc St α) : Except PyExc α × Heap := (r.1, r.2.heap)
 
 /-! ### `TracebackException.exc_type_str` -/

@@ -2,6 +2,7 @@ import PyLean.TextLibs.Tb.Diff
 import PyLean.TextLibs.Rt.OptWrong
 import PyLean.TextLibs.Rt.LogWrong
 import PyLean.TextLibs.Rt.WeakWrong
+import PyLean.TextLibs.Rt.FrameWrong
 
 /-! `rtv.*` difftest cases, see difftest/textlibs_values_v.py: a body is run in the world of `Val.lean` on the values and objects of the case. -/
 
@@ -35,6 +36,10 @@ partial def toJ : V → Json
   | .name s => Json.mkObj [("n", toJson s)]
   | .clo s l => Json.mkObj [("n", toJson s), ("a", .arr (l.map toJ).toArray)]
   | .it n => Json.mkObj [("it", toJson n)]
+/-- A body of the world of Frame.lean; of an exception the class is left. -/
+def byClass (m : Fr.Mt V) : Mv V := fun s => match m s with | (.ok v, s) => (.ok v, s) | (.error e, s) => (.error (.exc e.className []), s)
+/-- `x` has for each line its number, the line of the file and that of the code object. -/
+def lineIn (x : List V) (j : Nat) (i : Int) : T := (x.findSome? fun | .tup [.int m, .str a, .str b] => if m = i then some (if j = 0 then a else b) else none | _ => none).getD []
 def unitV (m : Mv Unit) : Mv V := do m; return .none
 /-- The bodies, on a list of arguments; `x` is what the case says of the world. -/
 def bodies (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
@@ -58,6 +63,11 @@ def bodies (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   | "rtv.excinfo", [k, l] => some (Lg.formatException (Wq (fun _ _ _ => match x with | [.str t] => t | _ => [])) (k, l))
   | "rtv.basename", [t] => some (Sh.basename (Wz id) t)
   | "rtv.destinsrc", [a, b] => some (Sh.destinsrc (Wz fun t => match x with | [.str a, .str ra, .str b, .str rb] => if t = a then ra else if t = b then rb else [] | _ => []) a b)
+  | "rtv.typestr", [k] => some (byClass (excTypeStr (Fr.w1 (fun _ _ => []) fun _ _ => []) k))
+  | "rtv.position", [k, i] => some (byClass (codePosition (Fr.w1 (fun _ _ => []) fun _ _ => []) k i))
+  | "rtv.lines", [k] => some (byClass do setLines (Fr.w1 (fun _ => lineIn x 0) fun _ => lineIn x 1) 99 k; return .none)
+  | "rtv.line", [k] => some (byClass (frameLine (Fr.w2 (fun _ => lineIn x 0) (fun _ => lineIn x 1) 99) k))
+  | "rtv.emit", [k, t] => some (byClass do ctxEmit (Fr.w1 (fun _ _ => []) fun _ _ => []) 99 (Fr.putO 1) k t x.head?; return .none)
   | _, _ => none
 /-- `rtw.*`: the WeakSets of the case, the one on the left, and the other operand; the items from 100 on have no weak reference. -/
 def weakOp (fn : String) : Option Wk.FO :=

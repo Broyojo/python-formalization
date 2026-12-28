@@ -9,6 +9,7 @@ Usage: python3 difftest/textlibs_values_v.py --cases 20000 --seed 1
 """
 
 import io
+import linecache
 import logging
 import logging.config
 import logging.handlers
@@ -307,6 +308,56 @@ def destinsrc(rng):
     return case([a, b], lambda: shutil._destinsrc(a, b), x=[a, os.path.realpath(a), b, os.path.realpath(b)])
 
 
+# traceback
+
+
+def typestr(rng):
+    t = traceback.TracebackException(ValueError, ValueError("x"), None)
+    t._have_exc_type = h = rng.random() < 0.9
+    t.exc_type_module = m = rng.choice(["__main__", "builtins", "", "a.b", "__main__ ", "main", None, 5, "\u00e9"])
+    t.exc_type_qualname = q = text(rng, 5)
+    return case([K(0)], lambda: t.exc_type_str, [(0, "_have_exc_type", h), (0, "exc_type_module", m), (0, "exc_type_qualname", q)])
+
+
+CODES = [compile(s, "f", "exec") for s in ["pass", "x = 1\ny = [a for a in b if c(a,\n 2)]\n", "def f():\n  return 1 + g(2)\ntry:\n  f()\nexcept E as e:\n  raise\n"]]
+
+
+def position(rng):
+    c = rng.choice(CODES)
+    l = list(c.co_positions())
+    i = rng.choice([0, 1, -1, -2, -100, 2 * len(l) - 1, 2 * len(l) - 2, 2 * len(l), 2 * len(l) + 1, 2**62, rng.randrange(2 * len(l) + 2)])
+    return case([K(0), i], lambda: traceback._get_code_position(c, i), [(0, "positions", l)], only_class=True)
+
+
+def frame(rng, go):
+    f = rng.choice(["f.py", "<stdin>", "<", "", "a<b>", "<x>"])
+    one = lambda: rng.choice(["", "  ", "\t", " a ", "b c", "x\x0c", "\u00a0z\u2003", "#", "\x1c"]) + rng.choice(["\n", "\n", "\n", " \n"])
+    n, m = rng.randrange(5), rng.randrange(5)
+    co = compile("pass\n" * rng.randrange(1, 3), f, "exec")
+    linecache.cache.clear()
+    linecache._interactive_cache.clear()
+    linecache.cache[f] = (0, None, [one() for _ in range(n)], f)
+    if rng.random() < 0.8:
+        linecache._interactive_cache[linecache._make_key(co)] = (0, None, [one() for _ in range(m)], f)
+    a, b = rng.choice([None, 0, 1, 1, 1, 2, 3, -1, 6]), rng.choice([None, 0, 1, 2, 3, 4, 5, -1])
+    old = rng.choice([None, None, None, "", "\n", " x \n y", "a", text(rng, 9)])
+    s = traceback.FrameSummary(f, a, "n", lookup_line=False)
+    s.end_lineno, s._lines = b, old
+    s._code = c = rng.choice([None, co, co])
+    x = [(i, linecache.getline(f, i), linecache._getline_from_code(co, i)) for i in range(-1, 8)]
+    return case([K(0)], lambda: go(s), [(0, "filename", f), (0, "_code", None if c is None else Name("code")), (0, "_lines", old), (0, "lineno", a), (0, "end_lineno", b)], [(0, "_lines", lambda: s._lines)], x=x)
+
+
+def emit(rng):
+    c = traceback._ExceptionPrintContext()
+    c.exception_group_depth = d = rng.choice([0, 0, 1, 2, 3])
+    one = lambda: "".join(rng.choice(["a", " ", "\n", "\n", "\r", "\r\n", "\x0b", "\u2028", "\x85", "b c", "\t"]) for _ in range(rng.randrange(8)))
+    t = one() if rng.random() < 0.5 else [one() for _ in range(rng.randrange(4))]
+    x = rng.choice([[], [None], ["+"], [""], ["|"], ["ab"]])
+    out = []
+    return case([K(0), t], lambda: out.extend(c.emit(t if isinstance(t, str) else iter(t), *x)), [(0, "exception_group_depth", d), (1, "out", [])], [(1, "out", lambda: out)], x=x)
+
+
 # _weakrefset
 
 
@@ -367,7 +418,8 @@ def weak(rng, op):
     return {"sets": sets, "x": x, **c, "_py": {"ok": [a, [num(w) for w in ws]]}}
 
 
-GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption, "internal": internal, "percent": percent, "ident": ident, "priority": priority, "buffer": buffer, "excinfo": excinfo, "basename": basename, "destinsrc": destinsrc}
+GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption, "internal": internal, "percent": percent, "ident": ident, "priority": priority, "buffer": buffer, "excinfo": excinfo, "basename": basename, "destinsrc": destinsrc,
+       "typestr": typestr, "position": position, "lines": lambda r: frame(r, lambda s: s._set_lines()), "line": lambda r: frame(r, lambda s: s.line), "emit": emit}
 
 
 def gen_case(rng):
