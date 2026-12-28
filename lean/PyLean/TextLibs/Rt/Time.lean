@@ -86,6 +86,29 @@ theorem strf_is {t : Stamp} (h : t.ok) : ∀ (l : List Piece), (∀ p ∈ l, p.p
     | M => exact go (digs 2 t.mi) (digs_is 2 _ (by omega)) (by show strf t (37 :: 77 :: l.flatMap (·.src)) = _; simp only [strf, e]; rfl)
     | S => exact go (digs 2 t.s) (digs_is 2 _ (by omega)) (by show strf t (37 :: 83 :: l.flatMap (·.src)) = _; simp only [strf, e]; rfl)
 
+theorem digs_one : ∀ {w n : Nat} {t : T}, Digits w n t → t = digs w n
+  | 0, _, _, h => h.1
+  | w + 1, n, _, ⟨t', m, d, h1, h2, h3, h4⟩ => by
+    subst h1; rw [digs, digs_one h4, show n / 10 = m by omega, show n % 10 = d by omega]
+/-- There is only one text for a format. -/
+theorem strf_of {t : Stamp} {f r : T} (h : Written t f r) : strf t f = some r := by
+  obtain ⟨m, h1, rfl, rfl⟩ := h
+  induction m with
+  | nil => rfl
+  | cons q m ih =>
+    obtain ⟨p, x⟩ := q
+    have e := ih fun a ha => h1 a (by simp [ha])
+    obtain ⟨hp, hx⟩ := h1 (p, x) (by simp)
+    rw [List.flatMap_cons, List.flatMap_cons]
+    cases p with
+    | lit y => obtain rfl : x = y := hx; show strf t (x ++ _) = _; rw [strf_lit t x _ hp, e]; rfl
+    | Y => rw [digs_one hx]; show strf t (37 :: 89 :: m.flatMap (·.1.src)) = _; simp only [strf, e]; rfl
+    | m => rw [digs_one hx]; show strf t (37 :: 109 :: m.flatMap (·.1.src)) = _; simp only [strf, e]; rfl
+    | d => rw [digs_one hx]; show strf t (37 :: 100 :: m.flatMap (·.1.src)) = _; simp only [strf, e]; rfl
+    | H => rw [digs_one hx]; show strf t (37 :: 72 :: m.flatMap (·.1.src)) = _; simp only [strf, e]; rfl
+    | M => rw [digs_one hx]; show strf t (37 :: 77 :: m.flatMap (·.1.src)) = _; simp only [strf, e]; rfl
+    | S => rw [digs_one hx]; show strf t (37 :: 83 :: m.flatMap (·.1.src)) = _; simp only [strf, e]; rfl
+
 /-! ### `Formatter.formatTime` -/
 
 /-- `f % (s, x)` for a float `x`, with the places %s and %03d; the second takes the whole number of the float, which has here at most three digits. -/
