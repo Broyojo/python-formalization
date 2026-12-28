@@ -30,26 +30,27 @@ Each folder is one issue plus its PR: `fix.diff` (fix, regression test, NEWS ent
 5. After filing: add a line to `filed.tsv`, remove it from the queue. Answer reviews soon, never force-push, and ping once at most after about a month
    without a review.
 
-## Queue (2026-12-27)
+## Queue (2026-12-28)
 
 In this order:
 
 1. `email-bytes-no-limit`: no file can be attached with `email.policy.HTTP`; known issue gh-78981, look at the stale PR 123581 first; one line
 2. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
 3. `zipfile-append-truncates`: `ZipFile(path, 'a')` empties an existing archive that it cannot read; silent data loss, but rare
-4. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
-5. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
-6. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
-7. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
-8. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
-9. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
-10. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
-11. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-12. `email-param-backslash`: parameters after a value that ends in a backslash are lost
-13. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-14. `configparser-unnamed-defaults`: AttributeError in the constructor
-15. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-16. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-17. `argparse-version-deprecated`: small
+4. `etree-c14n-prefix`: `canonicalize()` drops the namespace of an attribute or writes XML that does not parse; not small, output changes for some right documents
+5. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
+6. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
+7. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
+8. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
+9. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
+10. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
+11. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
+12. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+13. `email-param-backslash`: parameters after a value that ends in a backslash are lost
+14. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+15. `configparser-unnamed-defaults`: AttributeError in the constructor
+16. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+17. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+18. `argparse-version-deprecated`: small
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).
