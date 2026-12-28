@@ -101,7 +101,13 @@ theorem sortN_sorted : ∀ l : T, Sorted l (sortN l)
   | [] => ⟨.refl _, .nil⟩
   | x :: r => let ih := sortN_sorted r; ⟨(insertN_perm x _).trans (ih.1.cons x), insertN_sorted x _ ih.2⟩
 theorem uniq_mem {f : T} {c : Nat} : c ∈ uniq f ↔ c ∈ f := by unfold uniq; exact List.mem_eraseDups
-theorem uniq_nodup (f : T) : (uniq f).Nodup := by unfold uniq; exact List.nodup_eraseDups
+theorem dedup_nodup : ∀ (n : Nat) (f : T), f.length ≤ n → (List.eraseDups f).Nodup
+  | _, [], _ => by simp
+  | n + 1, x :: r, h => by
+    rw [List.eraseDups_cons]
+    refine List.nodup_cons.2 ⟨fun c => ?_, dedup_nodup n _ (Nat.le_trans (List.length_filter_le _ _) (Nat.le_of_succ_le_succ h))⟩
+    have := List.mem_filter.1 (List.mem_eraseDups.1 c); simp at this
+theorem uniq_nodup (f : T) : (uniq f).Nodup := dedup_nodup _ f (Nat.le_refl _)
 /-- set_flags: `_info` is "2," with the flags sorted, also those that come more than once. add_flag: with all flags that are there or in the text, each once. remove_flag: nothing if there are none; else with those that are there and not in the text, each once. Nothing else changes. -/
 def MdFlagsSpec (set add remove : ∀ {U D R : Type}, T → MM U D R Unit) : Prop :=
   (∀ (U D R : Type) (f : T) (m : Msg D R) (u : U), ∃ r, Sorted f r ∧ set f (m, u) = (.ok (), { m with info := cs "2," ++ r }, u)) ∧
@@ -112,13 +118,13 @@ theorem mdFlags_spec : MdFlagsSpec mdSet mdAdd mdRemove := by
   · have g := sortN_sorted (uniq (mdFlags m ++ f))
     exact ⟨_, g.1.nodup_iff.2 (uniq_nodup _), g.2, fun c => by rw [g.1.mem_iff, uniq_mem, List.mem_append], rfl⟩
   · split
-    · rename_i c; unfold mdRemove; rw [bind_run]; show (if mdFlags m ≠ [] then _ else _ : MM U D R Unit) (m, u) = _; rw [ite_eq_right (by simp [c])]; rfl
+    · rename_i c; show mdRemove f (m, u) = _; unfold mdRemove; rw [bind_run]; show (if mdFlags m ≠ [] then _ else _ : MM U D R Unit) (m, u) = _; rw [ite_eq_right (by simp [c])]; rfl
     · rename_i c
       have g := sortN_sorted ((uniq (mdFlags m)).filter fun c => c ∉ f)
       refine ⟨_, g.1.nodup_iff.2 ((uniq_nodup _).filter _), g.2, fun x => by rw [g.1.mem_iff, List.mem_filter, uniq_mem]; simp, ?_⟩
-      unfold mdRemove; rw [bind_run]; show (if mdFlags m ≠ [] then _ else _ : MM U D R Unit) (m, u) = _; rw [ite_eq_left c]; rfl
+      show mdRemove f (m, u) = _; unfold mdRemove; rw [bind_run]; show (if mdFlags m ≠ [] then _ else _ : MM U D R Unit) (m, u) = _; rw [ite_eq_left c]; rfl
 def SubdirSpec (g : ∀ {U D R : Type}, T → MM U D R Unit) : Prop := Plain g fun t m => if t = cs "new" ∨ t = cs "cur" then .ok { m with subdir := t } else .error (.valueError (Zf.str (cs "subdir must be 'new' or 'cur': " ++ t)))
-theorem subdir_spec : SubdirSpec setSubdir := by intro U D R a m u; unfold setSubdir; split <;> rfl
+theorem subdir_spec : SubdirSpec setSubdir := by intro U D R a m u; show setSubdir a (m, u) = _; unfold setSubdir; dsimp only; split <;> rfl
 def InfoSpec (g : ∀ {U D R : Type}, T ⊕ T → MM U D R Unit) : Prop := Plain g fun i m => match i with | .inl t => .ok { m with info := t } | .inr ty => .error (.typeError (Zf.str (cs "info must be a string: " ++ ty)))
 theorem info_spec : InfoSpec setInfo := by intro U D R a m u; cases a <;> rfl
 def DateSpec (g : ∀ {U D C R : Type}, MsgW U D C R → D → MM U D R Unit) : Prop := ∀ (U D C R : Type) (W : MsgW U D C R), Only (fun a s X => DateIs W a (Err X) s (Ret X)) (g W)
@@ -132,7 +138,7 @@ def MbGetSpec (g : ∀ {U D C R : Type}, MsgW U D C R → Msg D R → Py T) : Pr
     | .s _, .h _ _ => .error (.typeError "can only concatenate str (not \"Header\") to str")
     | .h _ _, .s _ => .error (.typeError "unsupported operand type(s) for +: 'Header' and 'str'")
     | .h _ _, .h _ _ => .error (.typeError "unsupported operand type(s) for +: 'Header' and 'Header'")
-theorem mbGet_spec : MbGetSpec mbFlags := by intro U D C R W m; unfold mbFlags; cases (getB W m.base (cs "Status")).getD (.s []) <;> cases (getB W m.base (cs "X-Status")).getD (.s []) <;> rfl
+theorem mbGet_spec : MbGetSpec mbFlags := by intro U D C R W m; show mbFlags W m = _; unfold mbFlags; cases (getB W m.base (cs "Status")).getD (.s []) <;> cases (getB W m.base (cs "X-Status")).getD (.s []) <;> rfl
 def MbSpec (Steps : ∀ {U D C R : Type}, MsgW U D C R → T → (PyExc → Msg D R × U → Prop) → Msg D R × U → (Unit → Msg D R × U → Prop) → Prop) (g : ∀ {U D C R : Type}, MsgW U D C R → T → MM U D R Unit) : Prop := ∀ (U D C R : Type) (W : MsgW U D C R), Only (fun a s X => Steps W a (Err X) s (Ret X)) (g W)
 def MbFlagsSpec (set add remove : ∀ {U D C R : Type}, MsgW U D C R → T → MM U D R Unit) : Prop := MbSpec (fun W => MbSetIs W) set ∧ MbSpec (fun W => MbAddIs W) add ∧ MbSpec (fun W => MbRemoveIs W) remove
 theorem mbFlags_spec : MbFlagsSpec mbSet mbAdd mbRemove := by
@@ -157,13 +163,13 @@ theorem erase_take (x : Item) : ∀ l : List Item, l.erase x = match l.findIdx? 
 theorem seqs_spec : ListSpec (·.seqs) (fun m l => { m with seqs := l }) (cs "sequence type must be str: ") addSeq removeSeq setSeqs := by
   refine ⟨fun U D R x m u => ?_, fun U D R x m u => ?_, fun U D R l m u => by cases l <;> rfl⟩
   · cases x with
-    | s t => show (Except.ok (), { m with seqs := if Item.s t ∈ m.seqs then m.seqs else m.seqs ++ [.s t] }, u) = _; dsimp only; split <;> rfl
+    | s t => show (Except.ok (), { m with seqs := if Item.s t ∈ m.seqs then m.seqs else m.seqs ++ [Item.s t] }, u) = _; dsimp only; split <;> rfl
     | o => rfl
   · show (Except.ok (), { m with seqs := m.seqs.erase x }, u) = _; rw [erase_take]; dsimp only; cases m.seqs.findIdx? (· = x) <;> rfl
 theorem labels_spec : ListSpec (·.labels) (fun m l => { m with labels := l }) (cs "label must be a string: ") addLabel removeLabel setLabels := by
   refine ⟨fun U D R x m u => ?_, fun U D R x m u => ?_, fun U D R l m u => by cases l <;> rfl⟩
   · cases x with
-    | s t => show (Except.ok (), { m with labels := if Item.s t ∈ m.labels then m.labels else m.labels ++ [.s t] }, u) = _; dsimp only; split <;> rfl
+    | s t => show (Except.ok (), { m with labels := if Item.s t ∈ m.labels then m.labels else m.labels ++ [Item.s t] }, u) = _; dsimp only; split <;> rfl
     | o => rfl
   · show (Except.ok (), { m with labels := m.labels.erase x }, u) = _; rw [erase_take]; dsimp only; cases m.labels.findIdx? (· = x) <;> rfl
 /-- The getters give the attribute; the lists and `_visible` as new objects -/

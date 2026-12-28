@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Mb.Msg
+import PyLean.TextLibs.Mb.ToSpec
 import PyLean.UnicodeObj.TextCase
 import PyLean.StrSearch.Model
 import PyLean.TextLibs.Tar.PutDiff
@@ -149,7 +149,7 @@ def msgOp (j : Json) : MM DS Int Int Json := do
   | "add_label" => nul (addLabel (jItemM (g 1)))
   | "remove_label" => nul (removeLabel (jItemM (g 1)))
   | "set_labels" => nul (setLabels (items (g 1)))
-  | "set_visible" => nul (do let v ← low (make W .plain (jSrc (g 1))); set_ fun s => { s with visible := v.base })
+  | "set_visible" => nul (setVisible W (jSrc (g 1)))
   | "update_visible" => nul (updateVisible W)
   | "get_subdir" => return toJson s.subdir
   | "get_info" => return toJson s.info

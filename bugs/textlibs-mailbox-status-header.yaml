@@ -1,0 +1,61 @@
+id: textlibs-mailbox-status-header
+title: "mailbox: an unread Maildir, MH or Babyl message with an old Status header becomes a read (or deleted) mboxMessage"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/mailbox.py]
+functions: ["MaildirMessage._explain_to", "MHMessage._explain_to", "BabylMessage._explain_to", "Message.__init__", "_mboxMMDFMessage.add_flag"]
+summary: |
+  mboxMessage(m) and MMDFMessage(m) copy all headers of m and then add the flags that m has with
+  add_flag(). add_flag() starts from the headers Status and X-Status that are there. A Maildir, MH or
+  Babyl message can have such headers from a former life in an mbox file: programs that move mail
+  often leave them. They mean nothing in its own format, but the new message takes them for its flags.
+  So a message that is not seen (no "S" flag, sequence or label "unseen") becomes one that is read
+  ("R"), and with "X-Status: D" one that is marked for deletion.
+  The other direction takes care of this: _mboxMMDFMessage._explain_to deletes both headers.
+likelihood: |
+  Moderate for who converts a Maildir or MH folder to mbox with this module; it needs messages with
+  left headers. Messages that went through the module itself have none, except those that were read
+  from bytes.
+maybe_intended: |
+  Not likely. The documentation gives a table of flags for the conversion and says nothing of headers;
+  but nothing in the code says that somebody thought of the case.
+reproducer: |
+  import mailbox
+  text = b"Subject: x\nStatus: RO\nX-Status: D\n\nbody\n"
+  a = mailbox.MaildirMessage(text)
+  b = mailbox.MHMessage(text)
+  b.add_sequence("unseen")
+  c = mailbox.BabylMessage(text)
+  c.add_label("unseen")
+  r = [mailbox.mboxMessage(m).get_flags() for m in (a, b, c)]
+  print(repr(a.get_flags()), a.get_subdir(), r)
+  if all("R" in f and "D" in f for f in r):
+      print("REPRODUCED textlibs-mailbox-status-header")
+expected: |
+  '' for the Maildir message (it is in "new" and has no flags) and 'O' for the other two.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and 3.14 (/usr/bin/python3.14): 'ROD' for all three.
+  REPRODUCED, twice on each.
+promised_by: |
+  Doc/library/mailbox.rst, mboxMessage and MMDFMessage: "When an mboxMessage instance is created based
+  upon a MaildirMessage instance, ... the following conversions take place", with the table "R flag:
+  S flag", "D flag: T flag"; for MH "R flag and O flag: no 'unseen' sequence".
+cause: |
+  Lib/mailbox.py:1578 copies all headers; _explain_to at 1680-1692, 1881-1890 and 1975-1984 calls
+  add_flag(), which starts from get_flags() (1770-1772), that is from the copied Status and X-Status.
+possible_fix: |
+  del message['status'] and del message['x-status'] at the start of the mbox branch of the three
+  methods, as _mboxMMDFMessage._explain_to does for the other direction.
+duplicates:
+  issues: []
+  queries: ["mailbox Status header", "mailbox mboxMessage flags MaildirMessage", "mailbox convert flags",
+            "mailbox X-Status", "mailbox _explain_to", "mailbox get_flags", "_explain_to", "mboxMessage add_flag",
+            "mailbox maildir to mbox", "bugforge README: only email.utils entries name a mailbox"]
+  note: |
+    Queries run as separate unquoted terms with --include-prs, open and closed. Near, but another
+    defect: gh-56746 (closed, _become_message copies attributes of the other class), gh-160598 (open,
+    Babyl labels are bytes).
+lean:
+  property: PyLean.TextLibs.Mb.ConvertAll
+  theorem: PyLean.TextLibs.Mb.convertAll_refuted

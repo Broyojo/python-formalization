@@ -27,6 +27,7 @@ import queue
 import random
 import re
 import shutil
+import mailbox
 import stat
 import string
 import struct
@@ -3357,7 +3358,79 @@ def law_tarf_tree(rng):
                 loose(os.path.join(dst, "t"))
 
 
-LAWS = {"tarf-records": (law_tarf_records, 1), "tarf-back": (law_tarf_back, 1), "tarf-tree": (law_tarf_tree, .5), "tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+def law_mb_partial(rng):
+    """A _PartialFile of the bytes a to e of a file is like a BytesIO of them, whatever else moves the file in between."""
+    d = bytes(rng.choice(b"ab\n\n\r\x00\xff") for _ in range(rng.choice([0, 1, 5, 20])))
+    a = rng.randint(0, len(d))
+    e = rng.randint(a, len(d))
+    f = io.BytesIO(d)
+    p, b = mailbox._PartialFile(f, a, e), io.BytesIO(d[a:e])
+    for _ in range(rng.randint(1, 8)):
+        f.seek(rng.randint(0, len(d) + 2))
+        k = rng.choice(["read", "read1", "readline", "tell", "seek", "readlines", "iter"])
+        n = rng.choice([None, -1, 0, 1, 2, 5, 30])
+        if k in ("read", "read1", "readline"):
+            x, y = getattr(p, k)(n), getattr(b, k)(-1 if n is None else n)
+        elif k == "tell":
+            x, y = p.tell(), b.tell()
+        elif k == "seek":
+            w = rng.choice([0, 1, 2])
+            to = rng.choice([0, 1, 3, e - a, e - a + 2])
+            o = to - [0, b.tell(), e - a][w]
+            p.seek(o, w)
+            b.seek(o, w)
+            x, y = p.tell(), b.tell()
+        elif k == "readlines":
+            h = rng.choice([None, 1, 2, 5, 30])
+            x, y = p.readlines(h), b.readlines(h)
+        else:
+            x, y = list(p), list(b)
+        assert x == y, (d, a, e, k, n, x, y)
+        assert p.tell() == b.tell(), (d, a, e, k, n)
+
+
+MB_KINDS = [mailbox.MaildirMessage, mailbox.mboxMessage, mailbox.MMDFMessage, mailbox.MHMessage, mailbox.BabylMessage]
+
+
+def mb_says(m):
+    """What a message says about the flags that its format has"""
+    if isinstance(m, mailbox.MaildirMessage):
+        f = m.get_flags()
+        return {"seen": "S" in f, "old": m.get_subdir() == "cur", "answered": "R" in f, "flagged": "F" in f, "deleted": "T" in f, "passed": "P" in f}
+    if isinstance(m, mailbox._mboxMMDFMessage):
+        f = m.get_flags()
+        return {"seen": "R" in f, "old": "O" in f, "answered": "A" in f, "flagged": "F" in f, "deleted": "D" in f}
+    if isinstance(m, mailbox.MHMessage):
+        s = m.get_sequences()
+        return {"seen": "unseen" not in s, "answered": "replied" in s, "flagged": "flagged" in s}
+    s = m.get_labels()
+    return {"seen": "unseen" not in s, "answered": "answered" in s, "deleted": "deleted" in s, "passed": "forwarded" in s or "resent" in s}
+
+
+def law_mb_convert(rng):
+    """A message made from a message of another class says the same about each flag that both formats have. A new mbox or MMDF message of one that is none: only if that has no header Status or X-Status."""
+    c, k = rng.choice(MB_KINDS), rng.choice(MB_KINDS)
+    names = ["Subject", "To"] + ["Status", "x-status", "STATUS", "X-Status"] * (not issubclass(k, mailbox._mboxMMDFMessage) or issubclass(c, mailbox._mboxMMDFMessage))
+    text = lambda: "".join(rng.choice("RODFASTPxZ") for _ in range(rng.choice([0, 1, 3, 6])))
+    m = c("".join("%s: %s\n" % (rng.choice(names), text()) for _ in range(rng.randrange(4))) + "\nbody\n")
+    if c is mailbox.MaildirMessage:
+        m.set_subdir(rng.choice(["new", "cur"]))
+        m.set_info(rng.choice(["", "2,", "2," + text(), "2," + text(), "1,FS"]))
+        m.set_date(rng.choice([0, 1.5, 10 ** 9]))
+    elif issubclass(c, mailbox._mboxMMDFMessage):
+        if rng.random() < .8:
+            m.set_flags(text())
+        m.set_from(rng.choice(["me", "", "me Thu Jan  1 00:00:05 1970"]), rng.choice([None, True]))
+    else:
+        l = [rng.choice(["unseen", "replied", "flagged", "answered", "deleted", "forwarded", "resent", "x"]) for _ in range(rng.randrange(5))]
+        m.set_sequences(l) if c is mailbox.MHMessage else m.set_labels(l)
+    before = mb_says(m)
+    after = mb_says(k(m))
+    assert mb_says(m) == before
+    assert all(before[f] == after[f] for f in before.keys() & after.keys()), (c, k, m.as_string(), before, after)
+
+
+LAWS = {"mb-partial": (law_mb_partial, 1), "mb-convert": (law_mb_convert, 1), "tarf-records": (law_tarf_records, 1), "tarf-back": (law_tarf_back, 1), "tarf-tree": (law_tarf_tree, .5), "tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
         "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
