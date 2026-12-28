@@ -381,4 +381,34 @@ theorem pct_lit : ∀ (d f : T) (a : List V), 37 ∉ d → pct (d ++ f) a = (pct
       have hc : c ≠ 37 := Ne.symm h.1
       rw [pct.eq_def]; split <;> simp_all
     rw [List.cons_append, this, pct_lit d f a h.2]; cases pct f a <;> rfl
+
+/-! ### For the tests and the wrong functions -/
+
+mutual
+/-- A value as numbers -/
+def enc : V → List Nat
+  | .none => [0]
+  | .bool b => [1, if b then 1 else 0]
+  | .int n => [2, if n < 0 then 1 else 0, n.natAbs]
+  | .str t => 3 :: t.length :: t
+  | .byt t => 4 :: t.length :: t
+  | .tup l => 5 :: l.length :: encs l
+  | .lst l => 6 :: l.length :: encs l
+  | .dct l => [7, l.length]
+  | .obj n => [8, n]
+  | .exc c l => 9 :: (cs c ++ encs l)
+  | .name s => 10 :: cs s
+  | .clo s l => 11 :: (cs s ++ encs l)
+  | .it n => [12, n]
+def encs : List V → List Nat
+  | [] => []
+  | v :: l => enc v ++ encs l
+end
+/-- What a function gives or raises, and an attribute after it -/
+def gave (r : Except V V × Heap) : List Nat := match r.1 with | .ok v => 0 :: enc v | .error e => 1 :: enc e
+def left (k : Nat) (a : String) {α : Type} (r : Except V α × Heap) : Option (List Nat) := (r.2 k a).map enc
+def errOf {α : Type} (r : Except V α × Heap) : Option (List Nat) := match r.1 with | .ok _ => none | .error e => some (enc e)
+/-- Objects from a list of their attributes -/
+def heapOf (l : List (Nat × String × V)) : Heap := fun n a => (l.find? fun x => x.1 = n ∧ x.2.1 = a).map (·.2.2)
+def stOf (l : List (Nat × String × V)) (top : Nat := 100) : St := { heap := heapOf l, top := top }
 end PyLean.TextLibs.Rt

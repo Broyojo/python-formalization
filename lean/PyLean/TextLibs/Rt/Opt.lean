@@ -550,4 +550,137 @@ theorem stringsReal_proven : StringsReal := by
     · obtain ⟨s1, s2, e1, e2, hs⟩ := go (c :: m)
       run [Option.isSome_some, a4, a5, upper_ascii hd, Option.map_some, List.isEmpty_cons, e1, e2, hs, b3, join, ← List.map_append, jo]
       cases first <;> simp [see, hs]
+
+/-! ### `HelpFormatter.format_option` -/
+
+/-- `t.replace(a, b)` for a text `a` that is not empty: from the left, each place where `a` stands -/
+def replaceT (a b : T) : Nat → T → T
+  | 0, t => t
+  | _, [] => []
+  | n + 1, c :: t => if a.isPrefixOf (c :: t) = true then b ++ replaceT a b n ((c :: t).drop a.length) else c :: replaceT a b n t
+def dictGet (k : Nat) : List (V × V) → Option V
+  | [] => none
+  | (.obj j, v) :: l => if j = k then some v else dictGet k l
+  | _ :: l => dictGet k l
+def dictGetT (t : T) : List (V × V) → Option V
+  | [] => none
+  | (.str j, v) :: l => if j = t then some v else dictGetT t l
+  | _ :: l => dictGetT t l
+/-- `d[o]` for an option `o`, and `d.get(t)` for a text or None -/
+def atObj (d o : Nat) : Mv V := fun s => match s.heap d "[]" with | some (.dct l) => (match dictGet o l with | some v => (.ok v, s) | none => (.error (.exc "KeyError" [.obj o]), s)) | _ => (.error (.exc "unmodelled" []), s)
+def helpT (n : String) (a : List V) : Option (Mv V) := match n, a with
+  | "_[_]", [.obj d, .obj o] => some (atObj d o)
+  | "_.get(_)", [.dct l, .str t] => some (pure ((dictGetT t l).getD .none))
+  | "_.get(_)", [.dct _, .none] => some (pure .none)
+  | "str(_)", [v] => some (match strV v with | some t => pure (.str t) | none => unmodelled)
+  | "_.replace(_, _)", [.str t, .str (c :: a), .str b] => some (pure (.str (replaceT (c :: a) b t.length t)))
+  | _, _ => none
+rtable helpT
+abbrev Wx : World St V := vW (also helpT (also wrapT base)) (alsoT optT cmps)
+/-- `expand_default` of the formatter is its mirrored body. -/
+def expT (n : String) (a : List V) : Option (Mv V) := match n, a with
+  | "_.expand_default(_)", [f, o] => some (expandDefault Wx (f, o))
+  | _, _ => none
+rtable expT
+abbrev Wf : World St V := vW (also expT (also helpT (also wrapT base))) (alsoT optT cmps)
+/-- The lines `L`, each at the column `p` -/
+def column (p : Nat) (L : List T) : T := L.flatMap fun l => spaces p ++ l ++ [10]
+/-- `format_option(option)` for option strings `opts` that `store_option_strings` has stored, with the help at the column `p` and an indent of `c`: the option strings begin at the column `c`. If at least two columns are left before `p`, the help begins on the same line at `p`, else it begins on the next line; every further line of it begins at `p`. The help is what `expand_default` makes of the option's help, wrapped by `textwrap.wrap` to `help_width`; if that has no line (a help of white space only) it is an IndexError. Without a help the line with the option strings is all, with the spaces up to `p` if there is room for them. Nothing changes. -/
+def OptionLaw (f : Nat → G2) : Prop := ∀ (s : St) (k o d n p c : Nat) (hw : Int) (opts : T) (l : List (V × V)) (help : Option T), opts ≠ [] → opts.getLast? ≠ some 10 →
+  s.heap k "option_strings" = some (.obj d) → s.heap d "[]" = some (.dct l) → dictGet o l = some (.str opts) → s.heap k "help_position" = some (.int p) → s.heap k "current_indent" = some (.int c) → s.heap k "help_width" = some (.int hw) →
+  s.heap o "help" = some ((help.map V.str).getD .none) →
+  let room := c + opts.length + 2 ≤ p
+  (help.getD [] = [] → see (f n (.obj k, .obj o) s) = (.ok (.str (if room then spaces c ++ opts ++ spaces (p - c - opts.length) ++ [10] else spaces c ++ opts ++ [10])), s.heap)) ∧
+  (help.getD [] ≠ [] → ∀ t, expandDefault Wx (.obj k, .obj o) s = (.ok (.str t), s) → ∀ L, wrapM { width := hw } t = .ok L → L.length < n →
+    see (f n (.obj k, .obj o) s) = match L with
+      | [] => (.error (bad "IndexError" (cs "list index out of range")), s.heap)
+      | x :: L => (.ok (.str (if room then spaces c ++ opts ++ spaces (p - c - opts.length) ++ x ++ [10] ++ column p L else spaces c ++ opts ++ [10] ++ column p (x :: L))), s.heap))
+def OptionReal : Prop := OptionLaw (formatOption Wf)
+theorem join0 (l : List T) (s : St) : joinM (cs "") (l.map .str) s = (.ok (.str l.flatten), s) := by
+  have : List.intercalate (cs "") l = l.flatten := by
+    rw [List.intercalate]; induction l with
+    | nil => rfl
+    | cons a l ih => cases l with
+      | nil => rfl
+      | cons b l => rw [List.intersperse_cons₂, List.flatten_cons, List.flatten_cons, ih]; rfl
+  unfold joinM; rw [strs_map]; exact congrArg (fun t => ((.ok (.str t), s) : Rv V)) this
+theorem pct_help (p : Nat) (x : T) : pct (cs "%*s%s\n") [.int p, .str (cs ""), .str x] = some (spaces p ++ x ++ [10]) := by
+  simp [cs, pct, strV, spaces]
+theorem line_run {s : St} {k o d p c : Nat} {opts : T} {l : List (V × V)} (h1 : s.heap k "option_strings" = some (.obj d)) (h2 : s.heap d "[]" = some (.dct l)) (h3 : dictGet o l = some (.str opts)) (h4 : s.heap k "help_position" = some (.int p)) (h5 : s.heap k "current_indent" = some (.int c)) :
+    optLine Wf (.obj k) (.obj o) s = (.ok (if c + opts.length + 2 ≤ p then (.str (spaces c ++ opts ++ spaces (p - c - opts.length)), .int 0) else (.str (spaces c ++ opts ++ [10]), .int p)), s) := by
+  have ha : atObj d o s = (.ok (.str opts), s) := by unfold atObj; rw [h2]; dsimp only; rw [h3]
+  have hl : numV "len(_)" [.str opts] s = (.ok (opts.length : Int), s) := rfl
+  unfold optLine fmt; run [h1, ha, h4, h5, hl, decide_eq_true_eq]
+  by_cases h : c + opts.length + 2 ≤ p
+  · rw [if_neg (by omega), if_pos h]
+    have : pctM (cs "%*s%-*s  ") [.int c, .str (cs ""), .int ((p : Int) - c - 2), .str opts] s = (.ok (.str (spaces c ++ opts ++ spaces (p - c - opts.length))), s) := by
+      have e : pct (cs "%*s%-*s  ") [.int c, .str (cs ""), .int ((p : Int) - c - 2), .str opts] = some (spaces c ++ opts ++ spaces (p - c - opts.length)) := by
+        have e1 : spaces (p - c - opts.length) = spaces (((p : Int) - c - 2).natAbs - opts.length) ++ [32, 32] := by
+          unfold spaces; rw [show ([32, 32] : T) = List.replicate 2 32 from rfl, List.replicate_append_replicate]; congr 1; omega
+        rw [e1]; simp [cs, pct, spaces]
+      unfold pctM; rw [e]; rfl
+    rw [this]
+  · rw [if_pos (by omega), if_neg h]
+    have : pctM (cs "%*s%s\n") [.int c, .str (cs ""), .str opts] s = (.ok (.str (spaces c ++ opts ++ [10])), s) := by unfold pctM; rw [pct_help]; rfl
+    rw [this]; dsimp only; rw [h4]
+theorem at_last (q : T) (c : Nat) : at_ (q ++ [c]) (-1) = some c := by
+  unfold at_; rw [if_neg (by omega), if_pos (by simp; omega), show ((((q ++ [c]).length : Nat) : Int) + -1).toNat = q.length by simp; omega]; simp
+theorem optionReal_proven : OptionReal := by
+  intro s k o d n p c hw opts l help ho ho2 h1 h2 h3 h4 h5 h6 h7
+  dsimp only
+  have ln := line_run h1 h2 h3 h4 h5
+  have p1 : ∀ (s : St) (p : Nat) (x : T), pctM (cs "%*s%s\n") [.int p, .str (cs ""), .str x] s = (.ok (.str (spaces p ++ x ++ [10])), s) := by intro s p x; unfold pctM; rw [pct_help]; rfl
+  constructor
+  · intro hh
+    have j2 : ∀ a b s, joinM (cs "") [.str a, .str b] s = (.ok (.str (a ++ b)), s) := by intro a b s; have := join0 [a, b] s; simpa using this
+    have j1 : ∀ a s, joinM (cs "") [.str a] s = (.ok (.str a), s) := by intro a s; have := join0 [a] s; simpa using this
+    have room : c + opts.length + 2 ≤ p → ∃ q, spaces c ++ opts ++ spaces (p - c - opts.length) = q ++ [32] := fun h => ⟨spaces c ++ opts ++ spaces (p - c - opts.length - 1), by
+      rw [List.append_assoc _ _ [32]]; congr 1; unfold spaces; rw [show ([32] : T) = List.replicate 1 32 from rfl, List.replicate_append_replicate]; congr 1; omega⟩
+    have fin : ∀ hv, s.heap o "help" = some hv → truthM hv s = (.ok false, s) → see (formatOption Wf n (.obj k, .obj o) s) = (.ok (.str (if c + opts.length + 2 ≤ p then spaces c ++ opts ++ spaces (p - c - opts.length) ++ [10] else spaces c ++ opts ++ [10])), s.heap) := by
+      intro hv e1 e2
+      unfold formatOption; simp only [bind_run, ln]
+      by_cases h : c + opts.length + 2 ≤ p
+      · simp only [if_pos h]; obtain ⟨q, hq⟩ := room h; rw [hq]
+        run [e1, e2, at_last, join, j2]; rfl
+      · simp only [if_neg h]
+        run [e1, e2, at_last, join, j1]; rfl
+    rcases help with _ | _ | ⟨x, t⟩
+    · exact fin _ h7 rfl
+    · exact fin _ h7 rfl
+    · simp at hh
+  · intro hh t ht L hL hn
+    rcases help with _ | _ | ⟨x0, t0⟩
+    · simp at hh
+    · simp at hh
+    have wr : (wrapT "textwrap.wrap(_, _)" [.str t, .int hw]) = some (pure (.lst (L.map .str))) := by
+      show some (match wrapM { width := hw } t with | .ok r => pure (V.lst (r.map .str)) | .error e => raise (excV e) : Mv V) = _; rw [hL]
+    have h7 : s.heap o "help" = some (.str (x0 :: t0)) := h7
+    unfold formatOption; simp only [bind_run, ln]
+    cases L with
+    | nil =>
+      have ia : at_ ([] : List V) 0 = none := rfl
+      by_cases h : c + opts.length + 2 ≤ p
+      · simp only [if_pos h]; run [h7, List.isEmpty_cons, ht, h6, wr, List.map_nil, ia]; rfl
+      · simp only [if_neg h]; run [h7, List.isEmpty_cons, ht, h6, wr, List.map_nil, ia]; rfl
+    | cons x L =>
+      have hd : (List.map V.str (x :: L)).drop (bound (List.map V.str (x :: L)).length 1) = L.map .str := by
+        rw [show bound (List.map V.str (x :: L)).length 1 = 1 by unfold bound; simp]; rfl
+      obtain ⟨s', e, e2⟩ := for_map (W := Wf) rfl (body := fun r x => do return r ++ [← pctM (cs "%*s%s\n") [← attrV "help_position" (.obj k), V.str (cs ""), x]]) (G := fun x => V.str (spaces p ++ x ++ [10])) s.heap
+        (fun b t s1 hs => by run [hs, h4, p1]) s.top L n [] (begun s (L.map .str)) (by simp at hn; omega) rfl (by simp)
+      have ho : ∀ body : List V → V → Mv (List V), over Wf n (.lst (L.map .str)) [] body s = forX Wf body (.it s.top) n [] (begun s (L.map .str)) := fun _ => rfl
+      have col : ∀ (a b : T) (s : St), joinM (cs "") (V.str a :: V.str b :: ([] ++ L.map fun x => V.str (spaces p ++ x ++ [10]))) s = (.ok (.str (a ++ b ++ column p L)), s) := by
+        intro a b s
+        have := join0 (a :: b :: L.map fun x => spaces p ++ x ++ [10]) s
+        have e : (L.map fun x => V.str (spaces p ++ x ++ [10])) = (L.map fun x => spaces p ++ x ++ [10]).map .str := by rw [List.map_map]; rfl
+        rw [List.nil_append, e]
+        refine Eq.trans this ?_
+        rw [List.flatten_cons, List.flatten_cons, ← List.append_assoc]; rfl
+      have p0 : pctM (cs "%*s%s\n") [.int 0, .str (cs ""), .str x] s = (.ok (.str (x ++ [10])), s) := p1 s 0 x
+      by_cases h : c + opts.length + 2 ≤ p
+      · simp only [if_pos h]
+        run [h7, List.isEmpty_cons, ht, h6, wr, List.map_cons, fmt, p0]
+        rw [← List.map_cons, hd, ho, e]; run [join]; refine Eq.trans (congrArg see (col _ _ s')) ?_; simp [see, e2]
+      · simp only [if_neg h]
+        run [h7, List.isEmpty_cons, ht, h6, wr, List.map_cons, fmt, p1]
+        rw [← List.map_cons, hd, ho, e]; run [join]; refine Eq.trans (congrArg see (col _ _ s')) ?_; simp [see, e2, column]
 end PyLean.TextLibs.Rt
