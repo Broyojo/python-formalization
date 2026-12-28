@@ -45,7 +45,19 @@ structure Env where
   doc : T → Option T := fun _ => none
   /-- `getattr(self, name).__name__`, none for AttributeError -/
   method : T → Option T := fun _ => none
-/-- The debugger: the breakpoints and the frames (bdb), what was written to stdout, curframe, mainpyfile, commands, commands_defining, commands_bnum, prompt, cmdqueue, lastcmd -/
+  /-- reprlib.repr of `__return__` in the locals of a frame: none without it; the repr can raise -/
+  rv : Nat → Except E (Option T) := fun _ => .ok none
+  /-- `line_prefix`, a name of the module that may be set -/
+  linePrefix : T := cs "\n-> "
+  /-- `_colorize_code` -/
+  color : T → T := fun t => t
+  /-- The frame that called the debugger; what signal.signal raises, if it does; `hasattr(sys, 'ps1')` -/
+  caller : Option Nat := none
+  sigErr : Option E := none
+  ps1 : Bool := false
+  /-- `frame.f_lineno = n`: the line at which the frame is then, or what is raised -/
+  setline : Nat → Int → Except E Int := fun _ n => .ok n
+/-- The debugger: the breakpoints and the frames (bdb), what was written to stdout, curframe, mainpyfile, commands, commands_defining, commands_bnum, prompt, cmdqueue, lastcmd; then stack, curindex, lineno, mode, nosigint, colorize, _user_requested_quit; the convenience variables of each dict of globals; and of the process: sys.argv, the handler of SIGINT (0 is that of the debugger), Pdb._previous_sigint_handler, and what input will give, after which it is at the end -/
 structure P where
   w : W := {}
   out : T := []
@@ -57,6 +69,18 @@ structure P where
   prompt : T := cs "(Pdb) "
   queue : List T := []
   lastcmd : T := []
+  stack : List (Nat × Option Int) := []
+  index : Nat := 0
+  lineno : Option Int := none
+  mode : Option T := none
+  nosigint : Bool := true
+  colorize : Bool := false
+  userQuit : Bool := false
+  conv : List (Nat × List (T × Nat)) := []
+  argv : List T := []
+  handler : Nat := 1
+  previous : Option Nat := none
+  replies : List (Except E T) := []
 abbrev C (α : Type) := P → Except E α × P
 def C.bind {α β : Type} (m : C α) (k : α → C β) : C β := fun p => match m p with | (.ok a, p) => k a p | (.error e, p) => (.error e, p)
 instance : Monad C where

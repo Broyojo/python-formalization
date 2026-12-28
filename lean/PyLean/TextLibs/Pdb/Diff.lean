@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Bd.Diff
 import PyLean.TextLibs.Pdb.FindWrong
 import PyLean.TextLibs.Pdb.Cmd
+import PyLean.TextLibs.Pdb.Run
 
 /-! `pdb.*` difftest cases, see difftest/textlibs_pdb.py -/
 
@@ -99,10 +100,80 @@ def runCmds (j : Json) : Except String Json := do
     | (.ok v, p) => (out ++ [jl [v, jt p.out, dumpP p]], p)
     | (.error e, p) => (out ++ [jl [jl [toJson "exc", toJson e.cls], jt p.out, dumpP p]], p)) (([] : List Json), p)
   return jl out
+/-! ### Moving in the stack, and running -/
+def jerr (e : E) : Json := jl [toJson "exc", toJson e.cls, jl (e.args.map fun a => match a with | .s t => jt t | _ => .null)]
+def rerr (j : Json) : Except String E := do return ⟨← (← Dom.ix j 0).getStr?, ← rl (fun j => do return .s (← rt j)) (← Dom.ix j 1)⟩
+def rtry (f : Json → Except String α) (j : Json) : Except String (Except E α) := do
+  match j with | .arr #[.str "exc", e] => .error <$> rerr e | j => .ok <$> f j
+def rstep (env : Env) (o : Json) : Except String Op := do
+  let t (i : Nat) := do rt (← Dom.ix o i)
+  let ans (c : C Answer) : Op := do return jo ji (← c)
+  match ← (← Dom.ix o 0).getStr? with
+  | "where" => return unit (doWhere env (← t 1))
+  | "trace" => let n ← ro ri (← Dom.ix o 1); let given ← rb (← Dom.ix o 2); return unit (if given = true then printTrace env n else printTrace env)
+  | "entry" => let f ← rn (← Dom.ix o 1); let l ← ro ri (← Dom.ix o 2); let q ← ro rt (← Dom.ix o 3); return unit (printEntry env (f, l) q)
+  | "select" => return unit (selectFrame env (← ri (← Dom.ix o 1)))
+  | "up" => return unit (doUp env (← t 1))
+  | "down" => return unit (doDown env (← t 1))
+  | "until" => return ans (doUntil env (← t 1))
+  | "step" => return ans (doStep env (← t 1))
+  | "next" => return ans (doNext env (← t 1))
+  | "return" => return ans (doReturn env (← t 1))
+  | "continue" => return ans (doContinue env (← t 1))
+  | "run" => return ans (doRun (← t 1))
+  | "jump" => return ans (doJump env (← t 1))
+  | "quit" => return ans (doQuit env (← t 1))
+  | "EOF" => return ans (doEOF env (← t 1))
+  | "conv" => let f ← rn (← Dom.ix o 1); let v ← rn (← Dom.ix o 3); return unit (setConv env f (← t 2) v)
+  | "hits" => return unit bpCommands
+  | "onecmd" =>
+    let l ← t 1; let e ← ro rerr (← Dom.ix o 2)
+    let say (a b : T) (n : Int) : C Json := do message (a ++ b); match e with | some e => raise e | none => return ji n
+    return do match ← onecmd env (fun t => say (cs "base:") t 7) (fun n => if n = cs "_pdbcmd_x" then some fun t => say (cs "x:") t 8 else none) l with | .inl j => return j | .inr b => return toJson b
+  | x => throw s!"pdb step {x}"
+def dumpS (n : Nat) (s : P) : Json :=
+  let w := s.w
+  jl [jl [jo jn w.stopf, jo jn w.retf, ji w.stopl, toJson w.quitting, jo jn w.cmdf, jo ji w.cmdl, toJson w.opcodes, jo jn w.current, toJson w.on.isSome],
+    jl ((List.range n).map fun i => jl [ji (w.fr i).line, toJson (w.fr i).trace, toJson (w.fr i).ops, toJson (w.fr i).lns]), jl (w.saved.map fun p => jn p.1),
+    jl [jl (s.stack.map fun x => jl [jn x.1, jo ji x.2]), jn s.index, jo jn s.cur, jo ji s.lineno, toJson s.userQuit, jl (s.queue.map jt), jt s.lastcmd],
+    jl (s.cmds.map fun x => jl [ji x.1, jl (x.2.map jt)]), jl (s.conv.map fun x => jl [jn x.1, jl (x.2.map fun y => jl [jt y.1, jn y.2])]),
+    jl (s.argv.map jt), jn s.handler, jo jn s.previous, jn s.replies.length]
+def runSteps (j : Json) : Except String Json := do
+  let frames ← rl Bd.rframe (← field j "frames")
+  let fr := fun i => frames.getD i { line := 0, code := ⟨[], [], 0, false, []⟩ }
+  let globals ← rl rn (← field j "globals")
+  let rvs ← rl (rtry (ro rt)) (← field j "rvs")
+  let files ← rl (rpair rt (rl rt)) (← field j "files")
+  let jumps ← rl (rpair ri (rtry ri)) (← field j "jumps")
+  let docs ← rl (rpair rt (ro rt)) (← field j "docs")
+  let meths ← rl (rpair rt rt) (← field j "methods")
+  let caller ← ro rn (← field j "caller"); let sigErr ← ro rerr (← field j "sigErr"); let ps1 ← rb (← field j "ps1"); let pre ← rt (← field j "prefix")
+  let env : Env := { io := ⟨fun _ => .os, fun _ => [], fun _ _ _ => .exc⟩
+                     doc := fun t => (docs.lookup t).join
+                     method := fun t => meths.lookup t
+                     globals := fun f => globals.getD f 0
+                     rv := fun f => rvs.getD f (.ok none)
+                     color := fun t => cs "<" ++ t ++ cs ">"
+                     linePrefix := pre, caller := caller, sigErr := sigErr, ps1 := ps1
+                     setline := fun _ n => (jumps.lookup n).getD (.error (err "NOT IN THE TABLE" [])) }
+  let b ← field j "bdb"
+  let w : W := { fr := fr, cwd := ← rt (← field j "cwd"), files := fun f => (files.lookup f).getD [cs "NOT IN THE TABLE"], on := some .dispatch,
+                 bot := ← ro rn (← Dom.ix b 0), enter := ← ro rn (← Dom.ix b 1), opcodes := ← rb (← Dom.ix b 2), current := ← ro rn (← Dom.ix b 3),
+                 breaks := if ← rb (← Dom.ix b 4) then [(cs "f", [1])] else [], saved := ← rl (fun p => do return (← rn (← Dom.ix p 0), ← rb (← Dom.ix p 1), ← rb (← Dom.ix p 2))) (← Dom.ix b 5) }
+  let q ← field j "pdb"
+  let s : P := { w := w, stack := ← rl (rpair rn (ro ri)) (← Dom.ix q 0), index := ← rn (← Dom.ix q 1), cur := ← ro rn (← Dom.ix q 2), lineno := ← ro ri (← Dom.ix q 3), mode := ← ro rt (← Dom.ix q 4),
+                 nosigint := ← rb (← Dom.ix q 5), colorize := ← rb (← Dom.ix q 6), queue := ← rl rt (← Dom.ix q 7), lastcmd := ← rt (← Dom.ix q 8), cmds := ← rl (rpair ri (rl rt)) (← Dom.ix q 9),
+                 argv := ← rl rt (← Dom.ix q 10), replies := ← rl (rtry rt) (← Dom.ix q 11), prompt := ← rt (← Dom.ix q 12), defining := ← rb (← Dom.ix q 13), bnum := ← ro ri (← Dom.ix q 14) }
+  let ops ← rl (rstep env) (← field j "ops")
+  let (out, _) := ops.foldl (fun (out, s) o => match o { s with out := [] } with
+    | (.ok v, s) => (out ++ [jl [v, jt s.out, dumpS frames.length s]], s)
+    | (.error e, s) => (out ++ [jl [jerr e, jt s.out, dumpS frames.length s]], s)) (([] : List Json), s)
+  return jl out
 def run (fn : String) (j : Json) : Except String Json := do
   let ok (v : Json) : Json := Json.mkObj [("ok", v)]
   match fn with
   | "pdb.cmds" => return ok (← runCmds j)
+  | "pdb.steps" => return ok (← runSteps j)
   | "pdb.first" => return ok (ji (ffel (← rcode (← field j "code"))))
   | "pdb.lasti" =>
     let l ← rl (fun p => do return (← ri (← Dom.ix p 0), ← ro ri (← Dom.ix p 1))) (← field j "starts")
@@ -119,7 +190,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let table ← rl (fun p => do return (← rt (← Dom.ix p 0), ← rcomp (← Dom.ix p 1))) (← field j "table")
     let src ← field j "src"
     let lines ← rl rt (← Dom.ix src 1)
-    let last ← ro rexc (← Dom.ix src 2)
+    let last ← ro rerr (← Dom.ix src 2)
     let s : Src := match ← (← Dom.ix src 0).getStr? with
       | "os" => .os
       | "bad" => .bad (last.getD (err "" []))
