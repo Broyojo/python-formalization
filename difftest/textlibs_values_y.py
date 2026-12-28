@@ -11,11 +11,13 @@ import codecs
 import datetime as DT
 import email._parseaddr as P
 import email.utils as U
+import io
 import sys
+import xml.etree.ElementTree as ET
 
 import common
 import textlibs_values_x as X
-from textlibs_values_v import case, text
+from textlibs_values_v import Name, case, text
 
 # email._parseaddr
 
@@ -141,7 +143,110 @@ def collapse(rng):
     return case([v, errors, fallback], plain(use), x=[look, raw, c, errors, dec])
 
 
-GEN = {"addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse}
+# xml.etree.ElementTree
+
+HTML = ["p", "b", "br", "BR", "img", "script", "Script", "style", "plaintext", "div", "x:y", "{u}t", "{u}script", "\u00e9", "xmp", "col", "a"]
+
+
+def tree(rng, names, depth=3):
+    """A tree of ElementTree, and the same as a value for the model"""
+    some = lambda: rng.choice([None, None, "", "a<b", "x & y > \"z\"", "\n", "a\r\n", "</script>", "\u00e9", text(rng, 6, "<>&\"\n a")])
+    t, tail = some(), some()
+    r = rng.random()
+    if r < 0.12:
+        e = ET.Comment(t) if r < 0.06 else ET.ProcessingInstruction("pi")
+        e.text, e.tail = t, tail
+        return e, (r < 0.06, t, tail, [], [])
+
+    def key(l):
+        k = rng.choice(l)
+        names.add(k)
+        return (ET.QName(k), (k,)) if rng.random() < 0.15 else (k, k)
+    tag = (None, None) if rng.random() < 0.08 else key(HTML)
+    e = ET.Element("x")
+    e.tag, e.text, e.tail = tag[0], t, tail
+    attrs = []
+    if tag[0] is not None:
+        for _ in range(rng.choice([0, 0, 1, 1, 2, 3])):
+            k = key(["class", "id", "checked", "{u}k", "href", "\u00e9"])
+            v = rng.choice([(None, None), key(HTML), ("a\"b<c>&\n", "a\"b<c>&\n"), ("", ""), ("v", "v")])
+            if k[0] not in e.attrib:
+                e.attrib[k[0]] = v[0]
+                attrs.append((k[1], v[1]))
+    kids = [tree(rng, names, depth - 1) for _ in range(rng.choice([0, 0, 1, 2, 3]) if depth else 0)]
+    for k, _ in kids:
+        e.append(k)
+    return e, (tag[1], t, tail, attrs, [k for _, k in kids])
+
+
+def html(rng):
+    names = set()
+    e, m = tree(rng, names)
+    q = {n: n if n[:1] != "{" and rng.random() < 0.9 else rng.choice(["ns0:t", "p", "script", "br", "x:BR"]) for n in sorted(names)}
+    ns = rng.choice([None, None, {}, {u: p for u, p in zip(rng.sample(["u", "v&\"\n", "w<", "z"], 4), rng.sample(["", "a", "ab", "ns0", "ns10", "b", "\u00e9"], rng.randrange(5)))}])
+
+    def go():
+        out = []
+        ET._serialize_html(out.append, e, {None: None, **q}, ns)
+        return "".join(out)
+    return case([m, None if ns is None else list(ns.items())], go, x=list(q.items()))
+
+
+class After(Exception):
+    pass
+
+
+After.__name__ = "after"
+
+
+def twrite(rng):
+    e, _ = tree(rng, set(), 1)
+    if rng.random() < 0.15:
+        e = ET.Element("{u}a", {"k": "v"})
+    absent = Name("absent")
+    enc = rng.choice([absent, absent, None, "", "utf-8", "UTF-8", "us-ascii", "US-ASCII", "unicode", "Unicode", "latin-1", "utf-16", "utf8", "iso-8859-1"])
+    decl, dflt = rng.choice([absent, absent, None, True, False]), rng.choice([absent, absent, None, "", "u"])
+    method = rng.choice([absent, absent, None, "", "xml", "html", "text", "c14n", "XML", "it's"])
+    short = rng.choice([True, True, False])
+    for x in e.iter():
+        for a in ("text", "tail"):
+            if getattr(x, a) and "\u00e9" in getattr(x, a):
+                setattr(x, a, "e")
+    if not isinstance(e.tag, (str, type(None))) or "\u00e9" in repr([(x.tag, x.items()) for x in e.iter()]) or rng.random() < 0.02:
+        e = ET.Element("a")
+        e.text = "t"
+    root = rng.random() > 0.05
+    used = method if method and method is not absent else "xml"
+    encoding = enc if enc and enc is not absent else "us-ascii"
+    as_text = encoding.lower() == "unicode"
+    d = None if dflt is absent else dflt
+    shown = lambda x: type(type(x).__name__, (Exception,), {})(str(x))
+    fail, end, out, plain = None, None, [], []
+    try:
+        q, ns = ET._namespaces(e, d)
+    except Exception as x:
+        fail = shown(x)
+    if fail is None and used in ("xml", "html"):
+        try:
+            ET._serialize[used](out.append, e, q, ns, short_empty_elements=short)
+        except Exception as x:
+            end = shown(x)
+    ET._serialize_text(plain.append, e)
+    kw = {k: v for k, v in (("encoding", enc), ("xml_declaration", decl), ("default_namespace", dflt), ("method", method)) if v is not absent}
+    f = io.StringIO() if as_text else io.BytesIO()
+
+    def go():
+        t = ET.ElementTree(e if root else None)
+        read = lambda: f.getvalue() if as_text else f.getvalue().decode(encoding)
+        try:
+            t.write(f, short_empty_elements=short, **kw)
+        except Exception as x:
+            raise After(read(), shown(x)) from None
+        return read()
+    return case([enc, decl, dflt, method, short], go, x=["utf-8" if as_text else encoding, fail, "".join(out), end, "".join(plain), root])
+
+
+GEN = {"addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite}
 
 
 def gen_case(rng):

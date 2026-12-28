@@ -5,13 +5,17 @@ kind: wrong-output
 module: textlibs
 status: new
 files: [Lib/xml/etree/ElementTree.py]
-functions: ["C14NWriterTarget._qname"]
+functions: ["C14NWriterTarget._qname", "C14NWriterTarget.start", "C14NWriterTarget.start_ns", "C14NWriterTarget.end"]
 summary: |
   C14NWriterTarget._qname takes for a namespace that has no prefix yet the first declaration of it in the input,
   innermost first. It does not look whether this prefix is hidden there by a declaration further in, nor whether
   the element that is written has the prefix already, nor whether the name is that of an attribute, for which the
   empty prefix does not work. So canonicalize gives text that is not XML ('duplicate attribute'), or text in which
   an attribute is in no namespace any more.
+  Two more defects of the class. (a) An element of qname_aware_tags without text gets no start tag, or gets it
+  behind its end tag: canonicalize('<r><a/>t</r>', qname_aware_tags=['a']) is '<r></a><a>t</r>'. (b) The namespace
+  declarations of an element stay in force for its later siblings, so a prefix in a text of qname_aware_attrs or
+  qname_aware_tags that is not declared there is resolved with that of a sibling instead of the ValueError.
 likelihood: |
   Low to medium. The document must declare one namespace with two prefixes. A default namespace together with
   a prefix for the same namespace, and an attribute with that prefix, is enough: <a xmlns="u" xmlns:p="u" p:k="1"/>.
@@ -32,15 +36,25 @@ reproducer: |
   lost = '<a xmlns="u" xmlns:p="u" p:k="1"/>'
   out = ET.canonicalize(lost)
   print(out, ET.fromstring(lost).attrib, ET.fromstring(out).attrib)
-  if not parses and ET.fromstring(lost).attrib != ET.fromstring(out).attrib:
+  wrong = ET.fromstring(lost).attrib != ET.fromstring(out).attrib
+  tag = ET.canonicalize('<r><a/>t</r>', qname_aware_tags=['a'])
+  print(tag)
+  try:
+      sibling = ET.canonicalize('<r><a xmlns:p="u"/><b t="p:x"/></r>', qname_aware_attrs=['t'])
+  except ValueError as e:
+      sibling = None
+  print(sibling)
+  if not parses and wrong and tag == '<r></a><a>t</r>' and sibling is not None:
       print('REPRODUCED textlibs-c14n-prefix-twice')
 expected: |
   Two documents with the elements and attributes of the input; the prefixes as the input has them:
-  ...<y:c xmlns:x="u2" xmlns:y="u1" x:k="1"></y:c>... and <a xmlns="u" xmlns:p="u" p:k="1"></a>.
+  ...<y:c xmlns:x="u2" xmlns:y="u1" x:k="1"></y:c>... and <a xmlns="u" xmlns:p="u" p:k="1"></a>. For the others <r><a></a>t</r>, and
+  ValueError: Prefix p of QName "p:x" is not declared in scope.
 observed: |
   python3 3.15.2: <a><r><x:b xmlns:x="u2"><x:c xmlns:x="u1" xmlns:x="u2" x:k="1"></x:c></x:b></r></a> with
   ParseError: duplicate attribute: line 1, column 42; and <a xmlns="u" k="1"></a>, whose attribute is 'k' and no
   longer '{u}k'. REPRODUCED (twice).
+  <r></a><a>t</r> (mismatched tag), and <r><a></a><b xmlns:p="u" t="p:x"></b></r>.
   main (cpython-main/python.exe, 3.16.0a2+dev): the same. REPRODUCED (twice).
   /usr/bin/python3.14 (3.14.4): the same. REPRODUCED (twice).
 promised_by: |
@@ -50,14 +64,19 @@ cause: |
   Lib/xml/etree/ElementTree.py:1884-1887: the loop over _ns_stack ends with the first pair whose uri is the one
   that is looked for, and appends it to the declarations of the element without a look at the prefixes that are
   there. The empty prefix is taken for an attribute too (:1984-1986 test only that it has a namespace).
+  (a) :1932-1935: start keeps the tag of an element of qname_aware_tags in _pending_start until there is text; end
+  (:2016-2018) and start call _flush, which writes it, only if text has been collected. (b) :1920 start_ns, which comes before
+  start, puts the declarations in the frame of the parent; :2010 adds the frame of the element after that, and :2023 takes
+  only that one away.
 possible_fix: |
   Skip a prefix that is hidden further in, or that the new declarations of the element have already, and for an
   attribute the empty prefix. The writer would do best to use the prefix of the input, which the parser does not
-  give to it.
+  give to it. (a) Call _flush also if _pending_start is set. (b) Collect the declarations until the start of the element, and
+  put them in its own frame. reports/patches/etree-c14n-prefix has a fix for all of them.
 duplicates:
   issues: []
   related: []
-  queries: ["canonicalize namespace", "C14N prefix", "canonicalize duplicate attribute", "C14NWriterTarget", "canonicalize attribute default namespace", "c14n shadowed prefix", "c14n xmlns", "ElementTree canonicalize", "_qname", "canonicalize", "all with --include-prs, open and closed", "bugforge README: no entry"]
+  queries: ["canonicalize namespace", "C14N prefix", "canonicalize duplicate attribute", "C14NWriterTarget", "canonicalize attribute default namespace", "c14n shadowed prefix", "c14n xmlns", "ElementTree canonicalize", "_qname", "canonicalize", "canonicalize qname_aware_tags", "C14N start tag missing", "canonicalize empty element", "_pending_start", "_ns_stack", "start_ns namespace sibling", "canonicalize namespace scope", "qname_aware_attrs", "canonicalize mismatched tag", "canonicalize undeclared prefix", "all with --include-prs, open and closed", "bugforge README: no entry"]
 lean:
   property: PyLean.TextLibs.Rt.QnameOnce
   theorem: PyLean.TextLibs.Rt.qnameOnce_refuted

@@ -22,7 +22,8 @@ abbrev Out := T × List (Option T)
 def zo : Option T → Z | none => .none | some t => .str t
 def oz : Z → Option T | .str t => some t | _ => none
 def say (r : T × Option Z) : M (Q Out) Z Z := fun s => (match r.2 with | some e => .error e | none => .ok .none, ((s.1.1 ++ r.1, s.1.2), s.2))
-def methods : List T := ["xml", "html", "text", "c14n"].map cs
+/-- The keys of `_serialize`: `c14n`, which the docstring of `write` names too, is not there. -/
+def methods : List T := ["xml", "html", "text"].map cs
 def twW (P : Parts) (root : Z) : World (Q Out) Z := { Et.base Out with
   attr := fun m o => match m, o with | "_root", .self => give root | m, _ => no m
   repr := fun o => match o with | .str t => give (UnicodeObj.unicodeRepr t) | _ => no "repr"
@@ -54,14 +55,14 @@ def Args.z (a : Args) : WriteArgs Z := ⟨a.encoding.map zo, a.decl.map bz, a.df
 /-- An argument that is absent, None or an empty text says nothing. -/
 def said : Option (Option T) → Option T | some (some (c :: t)) => some (c :: t) | _ => none
 def usedMethod (a : Args) : T := (said a.method).getD (cs "xml")
-def usedEncoding (a : Args) : T := (said a.encoding).getD (cs (if usedMethod a = cs "c14n" then "utf-8" else "us-ascii"))
+def usedEncoding (a : Args) : T := (said a.encoding).getD (cs "us-ascii")
 /-- Whether the text begins with a declaration: only for XML; if it was asked for; or if nothing was said and the bytes are not those of ASCII or UTF-8, and it is not a text that is wanted -/
 def Declares (P : Parts) (a : Args) : Prop := usedMethod a = cs "xml" ∧ (a.decl = some (some true) ∨ a.decl.getD none = none ∧ lower (usedEncoding a) ≠ cs "unicode" ∧ lower (P.declared (usedEncoding a)) ∉ [cs "utf-8", cs "us-ascii"])
 /-- What the serializer writes -/
 def content (P : Parts) (a : Args) : T × Option Z :=
   if usedMethod a = cs "text" then P.text else match P.names (a.dflt.getD none) with | some e => ([], some e) | none => P.ser (usedMethod a) (a.dflt.getD none) (a.short.getD true)
 abbrev TwFn := Parts → Z → Z × Z × WriteArgs Z → M (Q Out) Z Unit
-/-- `f(self, file, args)`: without a root a TypeError, for a method that is none of the four a ValueError, and nothing is opened. Else the file is opened once with the encoding, the declaration (if there is one) and the content are written, and it is closed,
+/-- `f(self, file, args)`: without a root a TypeError, for a method that is none of the three a ValueError, and nothing is opened. Else the file is opened once with the encoding, the declaration (if there is one) and the content are written, and it is closed,
 also after an exception of the serializer, which goes out. -/
 def WriteLaw (f : TwFn) : Prop := ∀ (P : Parts) (a : Args) (s : Out) (r : List (List Z)),
   f P .none (.self, .the "file", a.z) (s, r) = (.error (.exc "TypeError" [.str (cs "ElementTree not initialized")]), (s, r)) ∧
@@ -91,7 +92,7 @@ theorem method_ok (P : Parts) (a : Args) (s : Q Out) : methodOf (twW P (.the "ro
       rw [show cs "unknown method %r" = cs "unknown method " ++ [37, 114] by decide, pct_lit _ _ _ (by decide)]
       have : pct [37, 114] [.str (c :: t)] = some (UnicodeObj.unicodeRepr (c :: t)) := by simp [pct, reprV]
       rw [this]; rfl
-theorem encoding_ok (P : Parts) (a : Args) (s : Q Out) : encodingOf (twW P (.the "root")) (.str (usedMethod a)) ((a.encoding.map zo).getD .none) s = (.ok (.str (usedEncoding a)), s) := by
+theorem encoding_ok (P : Parts) (a : Args) (s : Q Out) (hm : usedMethod a ∈ methods) : encodingOf (twW P (.the "root")) (.str (usedMethod a)) ((a.encoding.map zo).getD .none) s = (.ok (.str (usedEncoding a)), s) := by
   have d : ∀ o : Z, o.truth = false → said a.encoding = none → encodingOf (twW P (.the "root")) (.str (usedMethod a)) o s = (.ok (.str (usedEncoding a)), s) := by
     intro o ho hs
     unfold encodingOf usedEncoding
@@ -99,9 +100,8 @@ theorem encoding_ok (P : Parts) (a : Args) (s : Q Out) : encodingOf (twW P (.the
     refine (bind_ok (s' := s) (a := false) (by show (Except.ok o.truth, s) = _; rw [ho])).trans ?_
     rw [if_neg (by simp)]
     refine (bind_ok (s' := s) (a := decide (usedMethod a = cs "c14n")) rfl).trans ?_
-    by_cases h : usedMethod a = cs "c14n"
-    · rw [if_pos (by simpa using h)]; simp [h]; rfl
-    · rw [if_neg (by simpa using h)]; simp [h]; rfl
+    have h : usedMethod a ≠ cs "c14n" := fun e => by rw [e] at hm; exact absurd hm (by decide)
+    rw [if_neg (by simpa using h)]; rfl
   rcases he : a.encoding with _ | _ | _ | ⟨c, t⟩
   · exact d .none rfl (by rw [he]; rfl)
   · exact d .none rfl (by rw [he]; rfl)
@@ -165,7 +165,7 @@ theorem writeReal_proven : WriteReal := by
     refine (bind_ok (s' := (s, r)) (a := Z.the "root") rfl).trans ?_
     rw [if_neg (show ¬(twW P (.the "root")).isNone (.the "root") = true from Bool.false_ne_true)]
     refine (bind_ok ((method_ok P a (s, r)).trans (if_pos h))).trans ?_
-    refine (bind_ok (encoding_ok P a (s, r))).trans ?_
+    refine (bind_ok (encoding_ok P a (s, r) h)).trans ?_
     refine (bind_ok (s' := (s, r)) (a := Z.tup [.the "writer", .str (usedEncoding a)]) rfl).trans ?_
     unfold withX
     have en : (twW P (.the "root")).call "_.__enter__()" [.tup [.the "writer", .str (usedEncoding a)]] (s, r) = (.ok (Z.tup [.the "write", .str (P.declared (usedEncoding a))]), ((s.1, s.2 ++ [some (usedEncoding a)]), r)) := rfl
@@ -236,16 +236,16 @@ def P0 : Parts := ⟨fun e => if e = cs "unicode" then cs "utf-8" else e, fun _ 
 def wrote (r : Res (Q Out) Z Unit) : T × List (Option T) := r.2.1
 theorem write_at {f : TwFn} (h : WriteLaw f) (a : Args) (m : usedMethod a ∈ methods) : wrote (f P0 (.the "root") (.self, .the "file", a.z) (([], []), [])) = wrote (twReal P0 (.the "root") (.self, .the "file", a.z) (([], []), [])) :=
   congrArg wrote (write_one h writeReal_proven P0 a _ _ m)
-/-- UTF-8 in capitals gets a declaration; C14N is written in US-ASCII; `xml_declaration=False` counts as None; the declaration names `unicode`; empty elements are long by default; the default namespace is forgotten; HTML gets a declaration too -/
+/-- UTF-8 in capitals gets a declaration; the encoding is UTF-8 by default; `xml_declaration=False` counts as None; the declaration names `unicode`; empty elements are long by default; the default namespace is forgotten; HTML gets a declaration too -/
 theorem write_wrong :
     ¬WriteLaw (fun P r => treeWrite { twW P r with call := fun m a => match m, a with | "_.lower()", [x] => give x | m, a => (twW P r).call m a }) ∧
-    ¬WriteLaw (fun P r a => treeWrite (twW P r) (a.1, a.2.1, { a.2.2 with encoding := some (match a.2.2.encoding.getD .none with | .str (c :: t) => .str (c :: t) | _ => .str (cs "us-ascii")) })) ∧
+    ¬WriteLaw (fun P r a => treeWrite (twW P r) (a.1, a.2.1, { a.2.2 with encoding := some (match a.2.2.encoding.getD .none with | .str (c :: t) => .str (c :: t) | _ => .str (cs "utf-8")) })) ∧
     ¬WriteLaw (fun P r a => treeWrite (twW P r) (a.1, a.2.1, { a.2.2 with decl := match a.2.2.decl with | some (.bo false) => none | d => d })) ∧
     ¬WriteLaw (fun P => twReal { P with declared := id }) ∧
     ¬WriteLaw (fun P r a => treeWrite (twW P r) (a.1, a.2.1, { a.2.2 with short := some (a.2.2.short.getD (.bo false)) })) ∧
     ¬WriteLaw (fun P r a => treeWrite (twW P r) (a.1, a.2.1, { a.2.2 with dflt := none })) ∧
     ¬WriteLaw (fun P r => treeWrite { twW P r with test := fun m a => match m, a with | "_ == _", [.str t, .str u] => give (decide (t = u ∨ (t = cs "html" ∧ u = cs "xml"))) | m, a => (twW P r).test m a }) :=
-  ⟨fun h => no (write_at h { encoding := some (some (cs "UTF-8")) } (by decide)), fun h => no (write_at h { method := some (some (cs "c14n")) } (by decide)),
+  ⟨fun h => no (write_at h { encoding := some (some (cs "UTF-8")) } (by decide)), fun h => no (write_at h {} (by decide)),
    fun h => no (write_at h { encoding := some (some (cs "latin-1")), decl := some (some false) } (by decide)), fun h => no (write_at h { encoding := some (some (cs "unicode")), decl := some (some true) } (by decide)),
    fun h => no (write_at h {} (by decide)), fun h => no (write_at h { dflt := some (some (cs "u")) } (by decide)), fun h => no (write_at h { method := some (some (cs "html")), encoding := some (some (cs "latin-1")) } (by decide))⟩
 end PyLean.TextLibs.Rt.Tw
