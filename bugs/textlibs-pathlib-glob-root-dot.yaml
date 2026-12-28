@@ -1,0 +1,44 @@
+id: textlibs-pathlib-glob-root-dot
+title: "pathlib: Path('/').glob('**/') gives Path('.') for the root itself"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/pathlib/__init__.py]
+functions: ["Path.glob"]
+summary: |
+  For a pattern that ends in a slash, Path.glob takes the last character of each path away. For the path '/' and a
+  pattern of ** only, the directory itself is found, its text is '/', and nothing is left of it: the path given is
+  Path('.'), the working directory. Path('/').rglob('') does the same. For a pattern that ends
+  in ** the code takes care of it (_filter_trailing_slash compares with the anchor): Path('/').glob('**') gives '/'.
+likelihood: |
+  Low. It needs a search from the root with **/ , the usual way to list directories. The first path is then a
+  relative one that exists, so nothing fails, but the wrong directory is worked on.
+maybe_intended: |
+  No. All other paths that the call gives are absolute, and the two spellings differ.
+reproducer: |
+  from pathlib import PosixPath
+  a = next(iter(PosixPath('/').glob('**/')))
+  b = next(iter(PosixPath('/').glob('**')))
+  print(repr(a), repr(b))
+  if str(a) == '.' and str(b) == '/':
+      print('REPRODUCED textlibs-pathlib-glob-root-dot')
+expected: |
+  PosixPath('/') PosixPath('/')
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): PosixPath('.') PosixPath('/'). REPRODUCED (twice each).
+promised_by: |
+  Doc/library/pathlib.rst, Path.glob: "Glob the given relative pattern in the directory represented by this path,
+  yielding all matching files (of any kind)".
+cause: |
+  Lib/pathlib/__init__.py:1065-1066 maps _remove_trailing_slash (:1012, slice(-1)) over the paths without a look at the
+  anchor, as _filter_trailing_slash (:1014-1020) has it; '' then becomes '.' in _from_parsed_string (:281).
+possible_fix: |
+  Use _filter_trailing_slash for parts[-1] == '' too.
+duplicates:
+  issues: []
+  related: [65238]
+  queries: ["pathlib glob root dot", "pathlib glob trailing slash root", "pathlib rglob root directory", "pathlib remove trailing slash glob", "pathlib glob absolute root returns relative", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.PlGlob.RootStays
+  theorem: PyLean.TextLibs.PlGlob.rootStays_refuted

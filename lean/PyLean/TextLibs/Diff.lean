@@ -41,6 +41,7 @@ import PyLean.TextLibs.Mb.Diff
 import PyLean.TextLibs.Zp.Diff
 import PyLean.TextLibs.Sh.Diff
 import PyLean.TextLibs.Pl.Diff
+import PyLean.TextLibs.Pl.GlobDiff
 import PyLean.TextLibs.Op.Diff
 import PyLean.TextLibs.Lg.Diff
 import PyLean.TextLibs.Lh.Diff
@@ -103,6 +104,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "rta." then Rt.runAddr fn j
   else if fn.startsWith "sh." then Sh.run fn j
   else if fn == "fs.run" then Fs.run j
+  else if fn.startsWith "plg." then PlGlob.runG j
   else if fn.startsWith "pl." then Pl.run fn j
   else if fn.startsWith "op." then Op.run fn j
   else if fn.startsWith "lg." then Lg.run fn j

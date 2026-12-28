@@ -1,0 +1,45 @@
+id: textlibs-glob-set-matches-separator
+title: "pathlib: with recurse_symlinks=True, [!b] in a pattern matches a slash"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: duplicate
+files: [Lib/pathlib/__init__.py, Lib/glob.py]
+functions: ["Path.glob", "translate"]
+summary: |
+  With recurse_symlinks=True, Path.glob joins the parts behind ** to one regular expression for the rest of the path.
+  A set in it, like [!b] or [+-a], may match the slash. So Path('.').glob('**/a[!b]c', recurse_symlinks=True) gives a/c.
+  Without recurse_symlinks each part is matched against one name, and a/c is not found.
+likelihood: |
+  Low. It needs a negated set, or a range over the slash, and recurse_symlinks=True.
+maybe_intended: |
+  No. It is the defect of glob.translate that python/cpython#130942 reports for ranges; here through Path.glob, where an
+  option about links changes which names match, and for negated sets too.
+reproducer: |
+  import os, tempfile
+  from pathlib import Path
+  with tempfile.TemporaryDirectory() as d:
+      os.mkdir(os.path.join(d, 'a'))
+      open(os.path.join(d, 'a', 'c'), 'w').close()
+      x = [p.relative_to(d).as_posix() for p in Path(d).glob('**/a[!b]c')]
+      y = [p.relative_to(d).as_posix() for p in Path(d).glob('**/a[!b]c', recurse_symlinks=True)]
+  print(x, y)
+  if x == [] and y == ['a/c']:
+      print('REPRODUCED textlibs-glob-set-matches-separator')
+expected: |
+  [] []
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): [] ['a/c']. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/pathlib.rst, Pattern language: "[!seq]: Matches one character not in seq", for "patterns ... in path segments"; recurse_symlinks is about links only.
+cause: |
+  Lib/glob.py:327 puts the set of fnmatch._translate into the expression as it is, while ? becomes [^/].
+possible_fix: |
+  In glob.translate, put (?!sep) in front of a set.
+duplicates:
+  issues: [130942]
+  related: [130989]
+  queries: ["glob negated character class slash", "pathlib recurse_symlinks character class", "glob.translate separator set", "full_match character class", "pathlib match bracket slash", "glob.translate negation", "pathlib full_match brackets separator", "fnmatch bracket slash glob.translate", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.PlGlob.LinksOnly
+  theorem: PyLean.TextLibs.PlGlob.linksOnly_refuted
