@@ -1,0 +1,295 @@
+"""Differential test: the small bodies of xml.dom.minidom and xml.dom.minicompat.
+
+Getters, setters, constructors, methods with a constant body, NodeList, hasFeature, _nssplit, the
+comparisons of NamedNodeMap, ReadOnlySequentialNamedNodeMap, user data with handlers that may raise,
+and the element infos, each on real objects, against lean/PyLean/TextLibs/Dom/Easy.lean. A method
+is compared with its result and with the attributes of the object after it.
+
+Usage: python3 difftest/textlibs_domobj.py --cases 20000 --seed 1
+"""
+
+import xml.dom
+import xml.dom.minicompat as C
+import xml.dom.minidom as M
+
+import common
+import textlibs_dom as D
+
+
+class Token:
+    """An object that is only itself"""
+
+    def __init__(self, n):
+        self.n = n
+
+
+# For each class, how to make an object without __init__, and the attributes to look at
+SHAPES = {
+    "Node": (M.Node, ["childNodes", "x"]), "Attr": (M.Attr, ["ownerElement", "ownerDocument", "_name", "_value", "namespaceURI", "_prefix", "childNodes", "_localName", "specified"]),
+    "TypeInfo": (M.TypeInfo, ["namespace", "name"]), "Element": (M.Element, ["ownerDocument", "parentNode", "tagName", "nodeName", "prefix", "namespaceURI", "childNodes", "nextSibling", "previousSibling", "_attrs", "_attrsNS", "_localName"]),
+    "ProcessingInstruction": (M.ProcessingInstruction, ["target", "data"]), "CharacterData": (M.Text, ["_data", "ownerDocument", "parentNode", "previousSibling", "nextSibling"]),
+    "Comment": (M.Comment, ["_data", "ownerDocument", "parentNode", "previousSibling", "nextSibling"]), "Identified": (M.Notation, ["publicId", "systemId", "nodeName"]),
+    "DocumentType": (M.DocumentType, ["internalSubset", "publicId"]), "Entity": (M.Entity, ["actualEncoding", "encoding", "version", "nodeName", "notationName", "publicId", "systemId", "childNodes"]),
+    "Notation": (M.Notation, ["publicId", "systemId", "nodeName"]), "DocumentFragment": (M.DocumentFragment, ["childNodes", "x"]),
+    "Document": (M.Document, ["actualEncoding", "doctype", "documentURI", "encoding", "errorHandler", "standalone", "strictErrorChecking", "version", "childNodes", "_elem_info", "_id_cache", "_id_search_stack"]),
+    "ReadOnlySequentialNamedNodeMap": (M.ReadOnlySequentialNamedNodeMap, ["_seq"]), "ElementInfo": (M.ElementInfo, ["tagName"]), "NamedNodeMap": (M.NamedNodeMap, ["_attrs", "_attrsNS", "_ownerElement"]),
+    "Childless": (M.Text, ["_data"]), "NodeList": (C.NodeList, []), "EmptyNodeList": (C.EmptyNodeList, []),
+}
+# How many arguments each method gets
+METHODS = {
+    **{m: 0 for m in "Node._get_childNodes Attr._get_specified Attr._get_name Attr._get_value Attr._get_prefix TypeInfo._get_name TypeInfo._get_namespace Element._get_tagName ProcessingInstruction._get_nodeValue "
+       "ProcessingInstruction._get_nodeName CharacterData._get_data Identified._get_publicId Identified._get_systemId DocumentType._get_internalSubset Entity._get_actualEncoding Entity._get_encoding Entity._get_version "
+       "Document._get_actualEncoding Document._get_doctype Document._get_documentURI Document._get_encoding Document._get_errorHandler Document._get_standalone Document._get_strictErrorChecking Document._get_version "
+       "DocumentFragment.__init__ CharacterData.__init__ Document.__init__ NamedNodeMap.__getstate__ ReadOnlySequentialNamedNodeMap.__getstate__ ElementInfo.__getstate__ Node.__bool__ Node._get_localName "
+       "Childless._get_firstChild Childless._get_lastChild Childless.hasChildNodes ElementInfo.isElementContent ElementInfo.isEmpty EmptyNodeList._get_length Node.__enter__".split()},
+    **{m: 1 for m in "ProcessingInstruction._set_nodeValue ProcessingInstruction._set_nodeName CharacterData._set_data ReadOnlySequentialNamedNodeMap.__init__ ElementInfo.__init__ Comment.__init__ "
+       "ReadOnlySequentialNamedNodeMap.__setstate__ ElementInfo.__setstate__ ElementInfo.getAttributeType ElementInfo.isId ReadOnlySequentialNamedNodeMap.removeNamedItem ReadOnlySequentialNamedNodeMap.setNamedItem "
+       "ReadOnlySequentialNamedNodeMap.setNamedItemNS NodeList._set_length EmptyNodeList._set_length EmptyNodeList.item".split()},
+    **{m: 2 for m in "TypeInfo.__init__ ProcessingInstruction.__init__ Identified._identified_mixin_init ElementInfo.getAttributeTypeNS ElementInfo.isIdNS ReadOnlySequentialNamedNodeMap.removeNamedItemNS".split()},
+    **{m: 3 for m in "Notation.__init__ NamedNodeMap.__init__ NamedNodeMap.__setstate__ Element.__init__".split()},
+    **{m: 4 for m in "Entity.__init__ Attr.__init__".split()},
+}
+
+
+def value(v, me):
+    if v is None or v is True or v is False:
+        return v
+    if v is me:
+        return ["obj", 7]
+    if v is M._no_type:
+        return ["obj", 0]
+    if isinstance(v, Token):
+        return ["obj", v.n]
+    if type(v) is int:
+        return ["int", v]
+    if isinstance(v, str):
+        return ["str", v]
+    if isinstance(v, dict) and not v:
+        return ["dict"]
+    if isinstance(v, (list, tuple)):
+        return ["list" if isinstance(v, list) else "tuple", *(value(x, me) for x in v)]
+    return ["new", type(v).__name__]
+
+
+def get(o, n):
+    try:
+        return getattr(o, n)
+    except AttributeError:
+        return None
+
+
+def token(rng):
+    return None if rng.random() < 0.25 else Token(rng.randrange(10, 99))
+
+
+def method(rng):
+    name = rng.choice(list(METHODS))
+    cls, meth = name.split(".")
+    klass, names = SHAPES[cls]
+    o = klass.__new__(klass)
+    vals = [token(rng) for _ in names]
+    for n, v in zip(names, vals):
+        # "nodeName" of these classes and "data" are properties over attributes that are in the list
+        setattr(o, n, v)
+    args = [token(rng) for _ in range(METHODS[name])]
+    f = M.Childless.__dict__[meth] if cls == "Childless" else M.Node.__dict__[meth] if cls == "Node" else getattr(klass, meth)
+    call = [tuple(args)] if name == "NamedNodeMap.__setstate__" else [[args[0]]] if name == "ReadOnlySequentialNamedNodeMap.__setstate__" else args
+
+    def go():
+        try:
+            r = ["ok", value(f(o, *call), o)]
+        except Exception as e:
+            r = ["exc", type(e).__name__, list(e.args)]
+        return [r, [value(get(o, n), o) for n in names]]
+    j = lambda v: None if v is None else ["obj", v.n]
+    return [name, names, [j(v) for v in vals], [j(v) for v in args]], go
+
+
+def a_list(rng):
+    l = [rng.randrange(5) for _ in range(rng.choice([0, 0, 1, 2, 3, 5]))]
+    i, s = rng.randrange(-6, 7), rng.choice([None, [], [1], [3, 4]])
+
+    def go():
+        n, nl, z = M.DocumentFragment(), C.NodeList(l), C.NodeList(l)
+        n.childNodes = nl
+        z.__setstate__(s)
+        e = C.EmptyNodeList()
+        assert e + l == e.__radd__(l) == l and type(e + l) is type(l + e) is C.NodeList
+        return [n.hasChildNodes(), n.firstChild, n.lastChild, nl.item(i), nl.length, list(z), list(e + l)]
+    return [l, i, s], go
+
+
+def outcome(f):
+    try:
+        return ["ok", f()]
+    except Exception as e:
+        return ["exc", type(e).__name__, list(e.args)]
+
+
+def feature(rng):
+    f = rng.choice(["core", "Core", "XML", "xml", "LS-Load", "ls-load", "ls", "", "html"])
+    v, d = rng.choice([None, "", "1.0", "2.0", "3.0", "1"]), rng.random() < 0.8
+
+    def go():
+        doc = M.Document()
+        n = doc.createElement("a")
+        if not d:
+            n.ownerDocument = None
+        i = M.Document.implementation
+        assert doc.isSupported(f, v) == i.hasFeature(f, v)
+        return [i.hasFeature(f, v), 1 if i.getInterface(f) is i else i.getInterface(f), outcome(lambda: n.isSupported(f, v)), outcome(lambda: 2 if n.getInterface(f) is n else n.getInterface(f))]
+    return [f, v, d], go
+
+
+def split(rng):
+    q = "".join(rng.choice("ab::") for _ in range(rng.randrange(6)))
+    return [q], lambda: list(M._nssplit(q))
+
+
+def compare(rng):
+    es = [M.Element("a"), M.Element("b")]
+    maps = [e.attributes for e in es for _ in range(2)]
+    a, b = rng.choice(maps), rng.choice([*maps, *es, Token(3)])
+    ids = sorted({id(x) for x in (a, b)})
+    ds = [id(e._attrs) for e in es]
+    x = getattr(b, "_attrs", None)
+    return [ids.index(id(a)), ds.index(id(a._attrs)), ids.index(id(b)), None if x is None else ds.index(id(x))], lambda: [a == b, a < b, a > b, a <= b, a >= b]
+
+
+def ro(rng):
+    d = M.Document()
+    s = []
+    for _ in range(rng.randrange(5)):
+        k = rng.random()
+        s.append(d.createElementNS(rng.choice(D.URIS), rng.choice(D.NAMES)) if k < 0.6 else M.Notation(rng.choice(D.NAMES), None, None) if k < 0.8 else M.Entity(rng.choice(D.NAMES), None, None, None))
+    n, u, l, i = rng.choice(D.NAMES), rng.choice(D.URIS), rng.choice(["a", "b", None]), rng.randrange(-3, 6)
+
+    def go():
+        m = M.ReadOnlySequentialNamedNodeMap(s)
+        w = lambda x: None if x is None else [y is x for y in s].index(True)
+        assert len(m) == m.length
+        return [w(m.getNamedItem(n)), w(m.getNamedItemNS(u, l)), D_out(lambda: w(m[n])), D_out(lambda: w(m[u, l])), len(m), w(m.item(i))]
+    return [[[x.nodeName, x.namespaceURI, x.localName] for x in s], n, u, l, i], go
+
+
+def D_out(f):
+    try:
+        return ["ok", f()]
+    except Exception as e:
+        return ["exc", type(e).__name__, [list(a) if isinstance(a, tuple) else a for a in e.args]]
+
+
+class Handler:
+    def __init__(self, n):
+        self.n = n
+
+    def handle(self, operation, key, data, src, dst):
+        assert (operation, src, dst) == (1, "src", "dst")
+        CALLS.append([self.n, key, data])
+        if self.n == BAD[0]:
+            raise ZeroDivisionError(self.n)
+
+
+CALLS, BAD = [], [None]
+
+
+def user(rng):
+    ops = []
+    for _ in range(rng.randrange(1, 9)):
+        k = rng.choice("abc")
+        r = rng.random()
+        ops.append(["set", k, rng.choice([None, 0, 5, 6]), rng.choice([None, 1, 2, 3])] if r < 0.6 else ["get", k] if r < 0.8 else ["call", k, rng.choice([None, 1, 2])])
+
+    def go():
+        n, out = M.Element("a"), []
+        for o in ops:
+            if o[0] == "set":
+                out.append(n.setUserData(o[1], o[2], None if o[3] is None else Handler(o[3])))
+            elif o[0] == "get":
+                out.append(n.getUserData(o[1]))
+            else:
+                CALLS.clear()
+                BAD[0] = o[2]
+                try:
+                    n._call_user_data_handler(1, "src", "dst")
+                    r = None
+                except ZeroDivisionError as e:
+                    r = e.args[0]
+                out.append([r, list(CALLS)])
+            d = getattr(n, "_user_data", None)
+            out.append(None if d is None else [[k, v[0], None if v[1] is None else v[1].n] for k, v in d.items()])
+        return out
+    return [ops], go
+
+
+class Info:
+    def __init__(self, n):
+        self.n = n
+
+    def isId(self, name):
+        return (len(name) + self.n) % 2 == 0
+
+    def isIdNS(self, uri, local):
+        return (len(uri) + len(local or "") + self.n) % 3 == 0
+
+    def getAttributeType(self, name):
+        return 100 * self.n + len(name)
+
+    def getAttributeTypeNS(self, uri, local):
+        return 100 * self.n + 10 * len(uri) + len(local or "")
+
+    def isElementContent(self):
+        return self.n % 2 == 1
+
+
+def info(rng):
+    w = D.build(rng)
+    D.CUR = None
+    for n in w.nodes:
+        if n.nodeType in (3, 4):
+            n.data = rng.choice([" ", "\n\t", "", "x", " x", "\u00a0", "\x0b"])
+            if rng.random() < 0.1:
+                n.ownerDocument = None
+    tab = {}
+    for e in w.nodes:
+        if e.nodeType == 1 and rng.random() < 0.7:
+            tab[(e.namespaceURI, e.localName) if e.namespaceURI else e.tagName] = Info(rng.randrange(6))
+    for d in w.nodes:
+        if d.nodeType == 9:
+            d._elem_info = tab
+    before = D.shows(w)
+
+    def go():
+        out = []
+        for n in w.nodes:
+            if n.nodeType == 2:
+                out.append([n.isId, None if n.schemaType is M._no_type else n.schemaType])
+            elif n.nodeType == 1:
+                i = next(d for d in w.nodes if d.nodeType == 9)._get_elem_info(n)
+                out.append(None if i is None else i.getAttributeType(""))
+            elif n.nodeType in (3, 4):
+                out.append([white(n), w.of(M._get_containing_element(n)), w.of(M._get_containing_entref(n))])
+            else:
+                out.append(None)
+        return out
+    return [before, [[list(k) if isinstance(k, tuple) else k, v.n] for k, v in tab.items()]], go
+
+
+def white(n):
+    try:
+        return n.isWhitespaceInElementContent
+    except AttributeError as e:
+        return ["exc", "AttributeError", list(e.args)]
+
+
+KINDS = {"method": (method, 6), "list": (a_list, 1), "feature": (feature, 1), "split": (split, 1), "cmp": (compare, 1), "ro": (ro, 2), "user": (user, 3), "info": (info, 3)}
+
+
+def gen_case(rng):
+    k = rng.choices(list(KINDS), [v[1] for v in KINDS.values()])[0]
+    a, go = KINDS[k][0](rng)
+    return {"mod": "textlibs", "fn": "dom.obj", "op": k, "a": a, "_py": {"ok": go()}}
+
+
+if __name__ == "__main__":
+    common.main(gen_case, lambda c: c["_py"])

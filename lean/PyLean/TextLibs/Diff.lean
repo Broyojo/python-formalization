@@ -18,7 +18,7 @@ import PyLean.TextLibs.Rt.DiffV
 import PyLean.TextLibs.Rt.DiffX
 import PyLean.TextLibs.Rt.DiffY
 import PyLean.TextLibs.Rt.DiffL
-import PyLean.TextLibs.Dom.Diff
+import PyLean.TextLibs.Dom.DiffObj
 import PyLean.TextLibs.Wv.Diff
 import PyLean.TextLibs.Lc.Diff
 import PyLean.TextLibs.Cm.Diff
@@ -87,6 +87,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "rtv." then Rt.runV fn j
   else if fn.startsWith "rtx." then Rt.runX fn j
   else if fn.startsWith "rty." then Rt.runY fn j
+  else if fn.startsWith "dom.obj" then Dom.Easy.runObj j
   else if fn.startsWith "dom." then Dom.run fn j
   else if fn.startsWith "li." then Rt.Li.run fn j
   else if fn.startsWith "rtw." then Rt.runWeak fn j

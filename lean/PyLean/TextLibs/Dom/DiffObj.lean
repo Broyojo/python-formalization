@@ -1,0 +1,99 @@
+import PyLean.TextLibs.Dom.Diff
+import PyLean.TextLibs.Dom.Easy
+
+/-! `dom.obj` difftest cases, see difftest/textlibs_domobj.py -/
+
+namespace PyLean.TextLibs.Dom.Easy
+
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli PyLean.TextLibs.Dom
+
+partial def jv : V → Json
+  | .none => .null | .bool b => toJson b | .int n => jp [toJson "int", toJson n] | .str t => jp [toJson "str", jt t] | .list l => jp (toJson "list" :: l.map jv) | .tuple l => jp (toJson "tuple" :: l.map jv)
+  | .dict => jp [toJson "dict"] | .new c => jp [toJson "new", toJson c] | .obj n => jp [toJson "obj", jn n]
+def rv (j : Json) : Except String V := if j == .null then .ok .none else do return .obj (← rn (← ix j 1))
+/-- The outcome and the attributes `names` of the object after it -/
+def jm (names : List String) (r : M) : Json := jp [match r.1 with | .ok v => jp [toJson "ok", jv v] | .error e => je e, jp (names.map fun n => jv (r.2 n))]
+def inits : List (String × (V → V → V → V → O → M)) := [
+  ("TypeInfo.__init__", fun a b _ _ => TypeInfo_init a b), ("ProcessingInstruction.__init__", fun a b _ _ => PI_init a b), ("ReadOnlySequentialNamedNodeMap.__init__", fun a _ _ _ => RO_init a),
+  ("ElementInfo.__init__", fun a _ _ _ => ElementInfo_init a), ("Identified._identified_mixin_init", fun a b _ _ => Identified_init a b), ("Notation.__init__", fun a b c _ => Notation_init a b c),
+  ("Entity.__init__", Entity_init), ("DocumentFragment.__init__", fun _ _ _ _ => Fragment_init), ("CharacterData.__init__", fun _ _ _ _ => CharacterData_init), ("Comment.__init__", fun a _ _ _ => Comment_init a),
+  ("NamedNodeMap.__init__", fun a b c _ => Map_init a b c), ("Document.__init__", fun _ _ _ _ => Document_init), ("Element.__init__", fun a b c _ => Element_init a b c), ("Attr.__init__", Attr_init),
+  ("NamedNodeMap.__getstate__", fun _ _ _ _ => Map_getstate), ("NamedNodeMap.__setstate__", fun a b c _ => Map_setstate a b c), ("ReadOnlySequentialNamedNodeMap.__getstate__", fun _ _ _ _ => RO_getstate),
+  ("ReadOnlySequentialNamedNodeMap.__setstate__", fun a _ _ _ => RO_setstate a), ("ElementInfo.__getstate__", fun _ _ _ _ => ElementInfo_getstate), ("ElementInfo.__setstate__", fun a _ _ _ => ElementInfo_setstate a),
+  ("Node.__bool__", fun _ _ _ _ => Node_bool), ("Node._get_localName", fun _ _ _ _ => Node_get_localName), ("Childless._get_firstChild", fun _ _ _ _ => Childless_get_firstChild), ("Childless._get_lastChild", fun _ _ _ _ => Childless_get_lastChild),
+  ("Childless.hasChildNodes", fun _ _ _ _ => Childless_hasChildNodes), ("ElementInfo.getAttributeType", fun a _ _ _ => ElementInfo_getAttributeType a), ("ElementInfo.getAttributeTypeNS", fun a b _ _ => ElementInfo_getAttributeTypeNS a b),
+  ("ElementInfo.isElementContent", fun _ _ _ _ => ElementInfo_isElementContent), ("ElementInfo.isEmpty", fun _ _ _ _ => ElementInfo_isEmpty), ("ElementInfo.isId", fun a _ _ _ => ElementInfo_isId a), ("ElementInfo.isIdNS", fun a b _ _ => ElementInfo_isIdNS a b),
+  ("ReadOnlySequentialNamedNodeMap.removeNamedItem", fun a _ _ _ => RO_removeNamedItem a), ("ReadOnlySequentialNamedNodeMap.removeNamedItemNS", fun a b _ _ => RO_removeNamedItemNS a b),
+  ("ReadOnlySequentialNamedNodeMap.setNamedItem", fun a _ _ _ => RO_setNamedItem a), ("ReadOnlySequentialNamedNodeMap.setNamedItemNS", fun a _ _ _ => RO_setNamedItemNS a),
+  ("NodeList._set_length", fun a _ _ _ => NodeList_set_length a), ("EmptyNodeList._set_length", fun a _ _ _ => EmptyNodeList_set_length a), ("EmptyNodeList.item", fun a _ _ _ => EmptyNodeList_item a),
+  ("EmptyNodeList._get_length", fun _ _ _ _ => EmptyNodeList_get_length), ("Node.__enter__", fun _ _ _ _ => Node_enter 7)]
+def lowerA (t : T) : T := t.map fun c => if 65 ≤ c ∧ c ≤ 90 then c + 32 else c
+def ent (j : Json) : Except String Ent := do return (← rt (← ix j 0), ← ro rt (← ix j 1), ← ro rt (← ix j 2))
+def infos (j : Json) : Except String Infos := do
+  let l ← rl (fun p => do
+    let k ← ix p 0
+    let key : T ⊕ (T × Option T) ← (match k with | .str _ => do return .inl (← rt k) | _ => do return .inr (← rt (← ix k 0), ← ro rt (← ix k 1)))
+    return (key, ← rn (← ix p 1))) j
+  return fun k => (l.find? fun p => p.1 = k).map fun p =>
+    let n := p.2
+    { isId := fun t => (t.length + n) % 2 = 0, isIdNS := fun u t => (u.length + (t.getD []).length + n) % 3 = 0, attrType := fun t => 100 * n + t.length, attrTypeNS := fun u t => 100 * n + 10 * u.length + (t.getD []).length, content := n % 2 = 1 }
+def runObj (j : Json) : Except String Json := do
+  let op ← (← field j "op").getStr?
+  let a ← field j "a"
+  let ok (v : Json) : Except String Json := .ok (Json.mkObj [("ok", v)])
+  let on := jo jn
+  match op with
+  | "method" =>
+    let name ← (← ix a 0).getStr?
+    let names ← rl (fun j => j.getStr?) (← ix a 1)
+    let vals ← rl rv (← ix a 2)
+    let args ← rl rv (← ix a 3)
+    let o : O := fun m => ((names.zip vals).find? fun p => p.1 = m).elim .none (·.2)
+    let g (i : Nat) : V := args.getD i .none
+    match getters.find? (·.1 = name), setters.find? (·.1 = name), inits.find? (·.1 = name) with
+    | some f, _, _ => ok (jm names (f.2.1 o))
+    | _, some f, _ => ok (jm names (f.2.1 (g 0) o))
+    | _, _, some f => ok (jm names (f.2 (g 0) (g 1) (g 2) (g 3) o))
+    | _, _, _ => throw s!"unknown {name}"
+  | "list" =>
+    let l ← rl rn (← ix a 0)
+    let i ← (← ix a 1).getInt?
+    ok (jp [toJson (hasChildNodes l), on (firstChild l), on (lastChild l), on (listItem l i), jn (listLength l), jp ((listSetstate l (← ro (rl rn) (← ix a 2))).map jn), jp ((emptyAdd l).map jn)])
+  | "feature" =>
+    let f ← rt (← ix a 0)
+    let v ← ro rt (← ix a 1)
+    let d ← (← ix a 2).getBool?
+    let r {α : Type} (g : α → Json) (x : Except E α) : Json := match x with | .ok v => jp [toJson "ok", g v] | .error e => je e
+    ok (jp [toJson (hasFeature lowerA f v), on (implInterface lowerA 1 f), r toJson (nodeSupported lowerA d f v), r on (nodeInterface lowerA 2 d f)])
+  | "split" => let r := nssplit (← rt (← ix a 0)); ok (jp [jo jt r.1, jt r.2])
+  | "cmp" =>
+    let i ← rn (← ix a 0); let x ← rn (← ix a 1); let i' ← rn (← ix a 2); let y ← ro rn (← ix a 3)
+    ok (jp [toJson (mapEq i x i' y), toJson (mapLt i x i' y), toJson (mapGt i x i' y), toJson (mapLe i x i' y), toJson (mapGe i x i' y)])
+  | "ro" =>
+    let s ← rl ent (← ix a 0); let n ← rt (← ix a 1); let k := (← ro rt (← ix a 2), ← ro rt (← ix a 3)); let i ← (← ix a 4).getInt?
+    let r (x : Except E Nat) : Json := match x with | .ok v => jp [toJson "ok", jn v] | .error e => je e
+    ok (jp [on (roGet n s 0), on (roGetNS k.1 k.2 s 0), r (roIndex s (.inl n)), r (roIndex s (.inr k)), jn (roLen s), on (roItem s i)])
+  | "user" =>
+    let mut u : UD := none
+    let mut out : List Json := []
+    for x in ← ls (← ix a 0) do
+      let k ← rt (← ix x 1)
+      match ← (← ix x 0).getStr? with
+      | "set" => let r := setUserData k (← ro rn (← ix x 2)) (← ro rn (← ix x 3)) u; u := r.2; out := out ++ [on r.1]
+      | "get" => out := out ++ [on (getUserData k u)]
+      | _ => let bad ← ro rn (← ix x 2)
+             let r := callUserData (fun h => some h = bad) u
+             out := out ++ [jp [on r.1, jp (r.2.map fun c => jp [jn c.1, jt c.2.1, jn c.2.2])]]
+      out := out ++ [jo (fun d => jp (d.map fun e => jp [jt e.1, jn e.2.1, on e.2.2])) u]
+    ok (jp out)
+  | "info" =>
+    let nodes := (← (← ls (← ix a 0)).mapM rnd).toArray
+    let h : H := ⟨fun i => nodes[i]?.getD {}, nodes.size⟩
+    let i ← infos (← ix a 1)
+    ok (jp ((List.range nodes.size).map fun n => match (h.nd n).ty with
+      | 2 => jp [toJson (getIsId h i n), on (getSchemaType h i n)]
+      | 1 => on ((elemInfo h i n).map fun x => x.attrType [])
+      | 3 | 4 => jp [match isWhitespace 60 h i n with | .ok b => toJson b | .error e => je e, on (above 1 h 60 n), on (above 5 h 60 n)]
+      | _ => .null))
+  | _ => throw s!"unknown {op}"
+end PyLean.TextLibs.Dom.Easy
