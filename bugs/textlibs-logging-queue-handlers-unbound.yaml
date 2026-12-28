@@ -1,0 +1,41 @@
+id: textlibs-logging-queue-handlers-unbound
+title: "logging.config: a QueueHandler whose 'handlers' is None or a number fails with UnboundLocalError for 'hn'"
+priority: P4
+kind: wrong-error
+module: textlibs
+status: new
+files: [Lib/logging/config.py]
+functions: ["DictConfigurator.configure_handler"]
+summary: |
+  configure_handler() catches every exception of the loop over config['handlers'] and raises
+  ValueError('Unable to set required handler %r' % hn). If the value cannot be iterated over, hn has no value yet, and the
+  message itself raises UnboundLocalError. dictConfig reports "Unable to configure handler 'q'" with that error as its cause.
+likelihood: |
+  Low: a dictConfig (from YAML, for example) with an empty handlers for a QueueHandler, which gives None.
+maybe_intended: |
+  No.
+reproducer: |
+  import logging.config, queue
+  try:
+      logging.config.dictConfig({'version': 1, 'handlers': {'q': {'class': 'logging.handlers.QueueHandler', 'queue': queue.Queue(), 'handlers': None}}})
+  except ValueError as e:
+      print(repr(e.__cause__))
+      if isinstance(e.__cause__, UnboundLocalError):
+          print('REPRODUCED textlibs-logging-queue-handlers-unbound')
+expected: |
+  A cause that names the value, for example ValueError: Unable to set required handlers None.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): UnboundLocalError("cannot access local variable 'hn' where it is not associated with a value"). REPRODUCED (twice each).
+promised_by: |
+  The code itself: the except clause is there to say which handler could not be set.
+cause: |
+  Lib/logging/config.py:855-865: hn is used in the except clause, but it is only bound by the for loop inside the try.
+possible_fix: |
+  Check that the value is a list or tuple before the loop, or set hn before the try.
+duplicates:
+  issues: []
+  related: []
+  queries: ["dictConfig QueueHandler handlers UnboundLocalError", "logging config UnboundLocalError", "configure_handler hn", "Unable to set required handler", "dictConfig QueueHandler None handlers", "all unquoted, with --include-prs, open and closed", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Rt.Dh.HandlersErrorIsValueError
+  theorem: PyLean.TextLibs.Rt.Dh.handlersErrorIsValueError_refuted
