@@ -9,6 +9,7 @@ Usage: python3 difftest/textlibs_domobj.py --cases 20000 --seed 1
 """
 
 import xml.dom
+import xml.dom.domreg as domreg
 import xml.dom.minicompat as C
 import xml.dom.minidom as M
 
@@ -282,7 +283,60 @@ def white(n):
         return ["exc", "AttributeError", list(e.args)]
 
 
-KINDS = {"method": (method, 6), "list": (a_list, 1), "feature": (feature, 1), "split": (split, 1), "cmp": (compare, 1), "ro": (ro, 2), "user": (user, 3), "info": (info, 3)}
+def words(rng):
+    ws = [rng.choice(["core", "XML", "xml", "Ls-Load", "1.0", "2.0", "3.0", "9", "x'", "x9"]) for _ in range(rng.randrange(6))]
+    ps = [[rng.choice(["core", "XML", "xml", "ls-load", "x"][:3 + 2 * (rng.random() < 0.3)]), rng.choice([None, "", "1.0", "2.0", "9"][:4 + (rng.random() < 0.3)])] for _ in range(rng.randrange(5))]
+    sep = rng.choice([" ", "\n ", "\t"])
+
+    class Dom:
+        def hasFeature(self, f, v):
+            if v == "9":
+                raise ZeroDivisionError
+            return M.Document.implementation.hasFeature(f, v)
+
+    def impl(x):
+        r = M.getDOMImplementation(x)
+        assert r is None or r is M.Document.implementation
+        return r is not None
+
+    def go():
+        t = sep.join(ws)
+        return [outcome(lambda: [list(p) for p in domreg._parse_feature_string(t)]), outcome(lambda: impl(t)), outcome(lambda: impl(rng.choice([list, tuple])(map(tuple, ps)))), outcome(lambda: impl(None)), outcome(lambda: domreg._good_enough(Dom(), ps))]
+    return [ws, ps], go
+
+
+def typeinfo(rng):
+    a = [rng.choice([None, "", "u", "u'v"]), rng.choice(["", "CDATA", "a\nb", "é"])]
+    return a, lambda: repr(M.TypeInfo(*a))
+
+
+def node(rng):
+    w = D.build(rng)
+    q, u, l = rng.choice(D.NAMES), rng.choice(D.URIS), rng.choice(["a", "b", "c", None])
+    for n in w.nodes:
+        if n.nodeType in (3, 4, 8) and rng.random() < 0.3:
+            n.data = rng.choice(["0123456789", "0123456789a", "a'\"\n", "\u20ac" * 11])
+
+    def go():
+        out = []
+        for n in w.nodes:
+            assert n.isSameNode(n) is True and n.isSameNode(w.nodes[0]) is (n is w.nodes[0])
+            if n.nodeType == 1:
+                m, x = n.attributes, Token(77)
+                assert m._attrs is n._attrs and m._attrsNS is n._attrsNS and m._ownerElement is n and type(m) is M.NamedNodeMap and m is not n.attributes
+                g = m.get(q, x)
+                assert m.get("nothing") is None
+                out.append([q in m, (u, l) in m, 77 if g is x else w.of(g)])
+            elif n.nodeType in (3, 4, 8):
+                assert n.length == len(n)
+                out.append([n.length, repr(n)])
+            else:
+                out.append(None)
+        return out
+    return [D.shows(w), q, u, l], go
+
+
+KINDS = {"words": (words, 2), "typeinfo": (typeinfo, 1), "node": (node, 2), "method": (method, 6), "list": (a_list, 1), "feature": (feature, 1), "split": (split, 1), "cmp": (compare, 1), "ro": (ro, 2), "user": (user, 3), "info": (info, 3)}
 
 
 def gen_case(rng):
