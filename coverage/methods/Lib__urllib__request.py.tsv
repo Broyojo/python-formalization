@@ -1,12 +1,12 @@
 file	line	endline	name	signature	status	entry	note
 Lib/urllib/request.py	137	187	urlopen	urlopen(url, data=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, *, context=None)	modelled	urlrequest-request	
 Lib/urllib/request.py	189	191	install_opener	install_opener(opener)	modelled	urlrequest-request	
-Lib/urllib/request.py	194	252	urlretrieve	urlretrieve(url, filename=None, reporthook=None, data=None)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for actual blocks that all of them are written in order, the report hook gets the count, and ContentTooShortError comes if their lengths together are below Content-Length
+Lib/urllib/request.py	194	252	urlretrieve	urlretrieve(url, filename=None, reporthook=None, data=None)	todo		awaiting re-review: urlrequest-request,values-urlrequest-retrieve
 Lib/urllib/request.py	254	265	urlcleanup	urlcleanup()	modelled	urlrequest-request	
-Lib/urllib/request.py	269	283	request_host	request_host(request)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the host for an actual URL and Host header, in lower case and without a port
+Lib/urllib/request.py	269	283	request_host	request_host(request)	todo		awaiting re-review: urlrequest-request,values-urlrequest-url-texts
 Lib/urllib/request.py	287	303	Request.__init__	__init__(self, url, data=None, headers={}, origin_req_host=None, unverifiable=False, method=None)	modelled	urlrequest-request	
 Lib/urllib/request.py	306	309	Request.full_url	full_url(self)	modelled	urlrequest-request	
-Lib/urllib/request.py	312	316	Request.full_url	full_url(self, url)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the URL and the fragment for an actual text, without < >, URL: and the part after #
+Lib/urllib/request.py	312	316	Request.full_url	full_url(self, url)	todo		awaiting re-review: urlrequest-request,values-urlrequest-url-texts
 Lib/urllib/request.py	319	322	Request.full_url	full_url(self)	modelled	urlrequest-request	
 Lib/urllib/request.py	325	326	Request.data	data(self)	modelled	urlrequest-request	
 Lib/urllib/request.py	329	336	Request.data	data(self, data)	modelled	urlrequest-request	
@@ -95,9 +95,9 @@ Lib/urllib/request.py	1594	1595	CacheFTPHandler.setMaxConns	setMaxConns(self, m)
 Lib/urllib/request.py	1597	1607	CacheFTPHandler.connect_ftp	connect_ftp(self, user, passwd, host, port, dirs, timeout)	modelled	urlrequest-file	
 Lib/urllib/request.py	1609	1627	CacheFTPHandler.check_cache	check_cache(self)	modelled	urlrequest-file,values-cacheftp-check-cache,values-cacheftp-one-connection	
 Lib/urllib/request.py	1629	1633	CacheFTPHandler.clear_cache	clear_cache(self)	modelled	urlrequest-file	
-Lib/urllib/request.py	1636	1668	DataHandler.data_open	data_open(self, req)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the media type and the bytes for an actual data URL
-Lib/urllib/request.py	1673	1709	url2pathname	url2pathname(url, *, require_scheme=False, resolve_host=False)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the path for an actual URL on POSIX, and which authorities are refused
-Lib/urllib/request.py	1712	1744	pathname2url	pathname2url(pathname, *, add_scheme=False)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the URL for an actual path, for example that url2pathname reads it back
+Lib/urllib/request.py	1636	1668	DataHandler.data_open	data_open(self, req)	todo		awaiting re-review: urlrequest-file,values-urlrequest-data-open
+Lib/urllib/request.py	1673	1709	url2pathname	url2pathname(url, *, require_scheme=False, resolve_host=False)	todo		awaiting re-review: urlrequest-file,values-urlrequest-paths
+Lib/urllib/request.py	1712	1744	pathname2url	pathname2url(pathname, *, add_scheme=False)	todo		awaiting re-review: urlrequest-file,values-urlrequest-paths
 Lib/urllib/request.py	1750	1755	localhost	localhost()	modelled	urlrequest-file	
 Lib/urllib/request.py	1758	1766	thishost	thishost()	modelled	urlrequest-file	
 Lib/urllib/request.py	1769	1775	ftperrors	ftperrors()	modelled	urlrequest-file	

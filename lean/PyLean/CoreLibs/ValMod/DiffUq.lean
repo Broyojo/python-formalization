@@ -1,6 +1,7 @@
 import PyLean.CoreLibs.ValMod.UqProxy
 import PyLean.CoreLibs.ValMod.UqReq
 import PyLean.CoreLibs.ValMod.UqOpen3
+import PyLean.CoreLibs.ValMod.UqPath
 import PyLean.CoreLibs.ValMod.DiffIn
 
 /-! `valmod.*` cases of urllib.request, see difftest/corelibs_values_url.py -/
@@ -132,6 +133,30 @@ def uqRun4 (fn : String) (a : List V) : Option (Except V V) := match fn, a with
       .tup [.str r.1.type, .str r.1.host, optO r.1.tunnel, .str r.1.selector, .str r.1.full, dicO r.1.headers, .bool r.2])
   | "HTTPRedirectHandler.redirect_request", [.int c, .str m, .lst h, .str u] =>
     some (.ok (match redirect lower c m (dicI h) u with | some r => .tup [.str r.1, .str r.2.1, dicO r.2.2] | none => .str (cs "HTTPError")))
+  | _, _ => none
+
+/-! Texts of URLs, paths, `data:` and `urlretrieve`; bytes are texts of the characters 0-255 -/
+
+/-- `t.encode("utf-8", "surrogateescape")` -/
+def encFs (t : T) : Except V (List Nat) := match UnicodeObj.utf8Encode t .surrogateescape with
+  | .ok b => .ok b
+  | .error _ =>
+    let a := (t.takeWhile fun c => !(UnicodeObj.isSurrogate c && !(0xDC80 ≤ c && c ≤ 0xDCFF))).length
+    .error (.exc "UnicodeEncodeError" [.str (cs "utf-8"), .str t, .int a, .int (a + ((t.drop a).takeWhile UnicodeObj.isSurrogate).length : Nat), .str (cs "surrogates not allowed")])
+def unqFs (t : T) : T := (TextLibs.Url.unquote (.str t) (some .utf8) (some .surrogateescape)).toOption.getD (cs "refused")
+def revO : Rev → V
+  | .openFile n => .tup [.str (cs "open"), optO n] | .hook n b s => .tup [.str (cs "hook"), .int n, .int b, .int s] | .write b => .tup [.str (cs "write"), .str b]
+  | .closeFile => .tup [.str (cs "close file")] | .closeResponse => .tup [.str (cs "close")]
+
+def uqRun5 (nf : T → T) (ip : T → Option Bool) (fn : String) (a : List V) : Option (Except V V) := match fn, a with
+  | "urllib.request_host", [.str u, h] => some ((requestHostU nf ip u (optT h)).map .str)
+  | "Request.full_url", [.str u] => some (.ok (let r := fullUrl u; .tup [.str r.1, optO r.2]))
+  | "DataHandler.data_open", [.str u] => some ((dataOpen b64D u).map fun r => .tup [.str r.1, .str r.2])
+  | "pathname2url", [.str p, .bool add] => some ((pathToUrl encFs p add).map .str)
+  | "url2pathname", [.lst loc, .str u, .bool n] => some ((urlToPath nf ip (fun a => match tabI loc a with | .bool b => b | _ => false) unqFs u n).map .str)
+  | "urlretrieve", [t, .str p, .str tmp, f, .bool h, c, .lst b] =>
+    let r := urlretrieve (optT t) p tmp (optT f) h (match c with | .int n => some (.ok n) | .none => none | e => some (.error (.exc "ValueError" [e]))) (b.map textI)
+    some (.ok (whole (fun (l : List Rev × Option T) => .tup [.lst (l.1.map revO), optO l.2]) ((r.1, r.2.toOption), r.2.map fun _ => ())))
   | _, _ => none
 
 end PyLean.CoreLibs.ValMod.Uq

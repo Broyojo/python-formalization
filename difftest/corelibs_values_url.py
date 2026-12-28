@@ -3,11 +3,13 @@
 import array
 import ast
 import base64
+import email
 import hashlib
 import io
 import os
 import socket
 import sys
+import tempfile
 import time
 import types
 import urllib.error
@@ -647,6 +649,174 @@ def redirect_call(code, method, h, url):
     return u, k["method"], list(k["headers"].items())
 
 
+# Texts of URLs, paths, data: and urlretrieve
+
+def url_text(rng):
+    r = rng.random()
+    if r < .6:
+        return rng.choice(["http:", "HTTP:", "file:", "File:", "", "x:"]) + rng.choice(["//", "//", "//", "", "/"]) + \
+            rng.choice(["h", "H.Example", "h:80", "h:8a", "h:", ":80", "", "[::1]:80", "[x]", "É", "h:80:90", "u@h:1", "h]", "℀"]) + rng.choice(["", "/", "/a%41", "/%C3%A9%ff", "//b", "\t/a", "/a;b"]) + rng.choice(["", "", "?q", "#f", "#f#g", "?a#b", "#"])
+    return "".join(rng.choice("::///?##a%4é \t[]@") for _ in range(rng.randrange(12)))
+
+
+def host_gen(rng):
+    return [url_text(rng), rng.choice([None, "", host(rng), host(rng)])]
+
+
+def host_call(url, h):
+    r = plain([] if h is None else [("Host", h)], [], "x", "GET", "/", url)
+    if h is not None and len(h) % 2:
+        r.headers, r.unredirected_hdrs = r.unredirected_hdrs, r.headers
+    return R.request_host(r)
+
+
+def full_gen(rng):
+    t = rng.choice(["a", "http://h/", "", "URL:x", "<x>", "url:x", "<", "a b"]) + rng.choice(["", "", "#", "#f", "#f#g", " #f "])
+    ws = ["", "", " ", "\n", "\u3000", "\x1f\t"]
+    for _ in range(rng.randrange(4)):
+        t = rng.choice(["%s", " %s", "%s\t", "URL:%s", "<%s>", "<%s", "%s>", "<URL:%s>"]) % (rng.choice(ws) + t + rng.choice(ws))
+    return [t]
+
+
+class NoParse(R.Request):
+    def _parse(self):
+        self.parsed = True
+
+
+def full_call(t):
+    r = NoParse.__new__(NoParse)
+    r.full_url = t
+    assert r.parsed
+    return r._full_url, r.fragment
+
+
+def data_url_gen(rng):
+    if rng.random() < .15:
+        return ["".join(rng.choice(":,;a%") for _ in range(rng.randrange(6)))]
+    media = rng.choice(["", "", "text/plain", "text/plain;charset=x", "a:b", "é/x", ";", "image/png "]) + rng.choice(["", "", "", "\x7f", "\n", "\x1f", "\x85", " "])
+    body = bytes(rng.randrange(256) for _ in range(rng.randrange(8)))
+    k = rng.random()
+    if k < .5:
+        media += rng.choice([";base64", ";base64", ";base64", ";BASE64", "base64", ";base64;", ";base64 "])
+        d = base64.b64encode(body).decode()
+        if rng.random() < .3:
+            d = d.replace("=", "%3D")
+        if rng.random() < .3:
+            j = rng.randrange(len(d) + 1)
+            d = d[:j] + rng.choice(["=", "\n", "%0A", "a", "-", "%2B", "é", ""]) + d[j + rng.randrange(2):]
+    else:
+        d = rng.choice([urllib.parse.quote(body), "a,b", "%", "%4", "%zz%41", "é%C3", "\ud800", "%25%34%31", "a#b"])
+    return [rng.choice(["data:", "data:", "DATA:", ":"]) + media + "," + d]
+
+
+def data_url_call(u):
+    r, texts = plain([], [], None, "GET", "/", u), []
+    old = R.email.message_from_string
+    with patched(R.email, message_from_string=lambda t: (texts.append(t), old(t))[1]):
+        x = R.DataHandler().data_open(r)
+    assert x.url == u and x.headers["Content-length"] == str(len(x.file.getvalue()))
+    return texts[0], x.read().decode("latin-1")
+
+
+def path_gen(rng):
+    p = rng.choice(["", "/", "//", "///", "a", "/a"]) + "".join(rng.choice(["a", "/", "%", "%41", "?", "#", ":", " ", "é", "\udcff", "\n", "~", ".", "|", "\U0001f600", ";"]) for _ in range(rng.randrange(6)))
+    if rng.random() < .08:
+        j = rng.randrange(len(p) + 1)
+        p = p[:j] + rng.choice(["\ud800", "\udc80\ud800\udc80", "\udc7f"]) + p[j:]
+    return [p, rng.random() < .5]
+
+
+def path_call(p, add):
+    u = R.pathname2url(p, add_scheme=add)
+    if os.fsdecode(os.fsencode(p)) == p:
+        assert R.url2pathname(u, require_scheme=add) == p
+    return u
+
+
+def back_gen(rng):
+    need = rng.random() < .5
+    u = url_text(rng) if rng.random() < .5 else rng.choice(["file:", "FILE:", "", "http:"] if need else ["", "", "a:"]) + rng.choice(["", "//", "//h", "//localhost", "/", "///"]) + rng.choice(["/a%2Fb", "/%C3%A9", "/%ff%41", "", "/a?b", "/é%C3é", "//x/y", "/a\tb#c", "/%"])
+    try:
+        a = urllib.parse.urlsplit(u if need else "file:" + u)[1]
+    except ValueError:
+        a = ""
+    return [[(a, rng.random() < (.5 if a else .9))], u, need]
+
+
+def back_call(loc, u, need):
+    resolve = len(u) % 2 == 0
+
+    def local(a, r):
+        assert a == loc[0][0] and r is resolve
+        return loc[0][1]
+    with patched(R, _is_local_authority=local):
+        return R.url2pathname(u, require_scheme=need, resolve_host=resolve)
+
+
+RETRIEVE = [("http://h/a", "http", "//h/a"), ("file:/a/../b", "file", "/a/../b"), ("FILE:///x//y", "file", "///x//y"), ("nothing", None, "nothing")]
+
+
+def retrieve_gen(rng):
+    _, t, p = rng.choice(RETRIEVE)
+    bs = ["".join(chr(rng.randrange(256)) for _ in range(rng.choice([1, 1, 2, 5]))) * rng.choice([1, 1, 1, 1638]) for _ in range(rng.randrange(5))]
+    if rng.random() < .2:
+        bs.insert(rng.randrange(len(bs) + 1), "")
+    n = sum(map(len, bs[:bs.index("")] if "" in bs else bs))
+    return [t, os.path.normpath(p), "/tmp/t1", rng.choice([None, "", "out", "out"]), rng.random() < .6, rng.choice([None, 0, n, n, n + 1, max(n - 1, 0), -1, -5, "x"]), bs]
+
+
+def retrieve_call(t, normed, tmp, name, hook, size, blocks):
+    log, left = [], [b.encode("latin-1") for b in blocks]
+    url = next(u for u, x, p in RETRIEVE if x == t and os.path.normpath(p) == normed)
+
+    class Out:
+        name = tmp
+
+        def __init__(self, n):
+            log.append(("open", n))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            log.append(("close file",))
+
+        def write(self, b):
+            log.append(("write", b.decode("latin-1")))
+
+    def opened(n, mode):
+        assert mode == "wb"
+        return Out(n)
+
+    def temp(delete):
+        assert delete is False
+        return Out(None)
+
+    def read(n):
+        assert n == 8192
+        return left.pop(0) if left else b""
+    headers = email.message_from_string("" if size is None else f"Content-Length: {size}\n")
+    fp = types.SimpleNamespace(info=lambda: headers, read=read, close=lambda: log.append(("close",)))
+    data = object()
+    temps, result, e = [], None, None
+    R.open = opened
+    try:
+        with patched(R, urlopen=lambda u, d: fp if (u, d) == (url, data) else 1 / 0, _url_tempfiles=temps), patched(tempfile, NamedTemporaryFile=temp):
+            try:
+                result, h = R.urlretrieve(url, name, (lambda *a: log.append(("hook", *a))) if hook else None, data)
+                assert h is headers
+            except urllib.error.ContentTooShortError as x:
+                assert x.content[1] is headers and str(x) == f"<urlopen error {x.reason}>"
+                e = "ContentTooShortError", (x.reason, x.content[0])
+            except ValueError as x:
+                assert size == "x"
+                e = "ValueError", ("x",)
+    finally:
+        del R.open
+    assert temps == ([tmp] if ("open", None) in log else [])
+    return (log, result), e
+
+
 FNS = {
     "proxy_bypass_environment": (lambda rng: [proxies(rng), host(rng), None if rng.random() < .3 else proxies(rng)],
                                  lambda env, h, p: with_env([(k + "_proxy", v) for k, v in env if k.islower() and v], R.proxy_bypass_environment, h, *([] if p is None else [dict(p)]))),
@@ -673,4 +843,10 @@ FNS = {
     "AbstractHTTPHandler.do_open": (do_open_gen, do_open_call),
     "ProxyHandler.proxy_open": (proxy_open_gen, proxy_open_call),
     "HTTPRedirectHandler.redirect_request": (redirect_gen, redirect_call),
+    "urllib.request_host": (host_gen, host_call),
+    "Request.full_url": (full_gen, full_call),
+    "DataHandler.data_open": (data_url_gen, data_url_call),
+    "pathname2url": (path_gen, path_call),
+    "url2pathname": (back_gen, back_call),
+    "urlretrieve": (retrieve_gen, retrieve_call),
 }

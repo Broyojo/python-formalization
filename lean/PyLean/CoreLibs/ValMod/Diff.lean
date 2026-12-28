@@ -280,7 +280,7 @@ def lineRun : FnsS := fun _ fn a => match fn, a with
   | "Generator._write_lines", [.str nl, .str b, t] => some (liftE (match EmailMod.writeLines Hl.Wwl 1000 (Hl.genV nl, t) ⟨[], b⟩ with | (.ok _, s) => .ok (.str s.out) | (.error e, _) => .error e))
   | _, _ => none
 def runs : List Fns := [hostRun, dateRun, markRun]
-def msgRun : FnsS := fun c fn a => (Mg.mgRun fn a <|> Pm.pmRun fn a <|> St.stRun fn a <|> Rq.rqRun fn a <|> Ins.inRun fn a <|> Uq.uqRun fn a <|> Uq.uqRun2 c.nf c.ip fn a <|> Uq.uqRun3 fn a <|> Uq.uqRun4 fn a).map fun r => liftE (r.mapError Mg.bareExc)
+def msgRun : FnsS := fun c fn a => (Mg.mgRun fn a <|> Pm.pmRun fn a <|> St.stRun fn a <|> Rq.rqRun fn a <|> Ins.inRun fn a <|> Uq.uqRun fn a <|> Uq.uqRun2 c.nf c.ip fn a <|> Uq.uqRun3 fn a <|> Uq.uqRun4 fn a <|> Uq.uqRun5 c.nf c.ip fn a).map fun r => liftE (r.mapError Mg.bareExc)
 def runsS : List FnsS := [polRun, smallRun, mailRun, webRun, robotRun, jarRun, lineRun, msgRun]
 def handler : Handler := fun fn j => some do
   let a ← (← (← field j "a").getArr?).toList.mapM vIn
