@@ -41,22 +41,22 @@ Lib/urllib/request.py	729	760	_parse_proxy	_parse_proxy(proxy)	todo		awaiting re
 Lib/urllib/request.py	766	775	ProxyHandler.__init__	__init__(self, proxies=None)	modelled	urlrequest-opener	
 Lib/urllib/request.py	777	803	ProxyHandler.proxy_open	proxy_open(self, req, proxy, type)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for an actual proxy URL and type whether the request is changed, and the Proxy-authorization header
 Lib/urllib/request.py	807	808	HTTPPasswordMgr.__init__	__init__(self)	modelled	urlrequest-auth	
-Lib/urllib/request.py	810	819	HTTPPasswordMgr.add_password	add_password(self, realm, uri, user, passwd)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the keys for actual URIs, with and without the default port
-Lib/urllib/request.py	821	830	HTTPPasswordMgr.find_user_password	find_user_password(self, realm, authuri)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the pair for an actual realm, URI and store
+Lib/urllib/request.py	810	819	HTTPPasswordMgr.add_password	add_password(self, realm, uri, user, passwd)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
+Lib/urllib/request.py	821	830	HTTPPasswordMgr.find_user_password	find_user_password(self, realm, authuri)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
 Lib/urllib/request.py	832	853	HTTPPasswordMgr.reduce_uri	reduce_uri(self, uri, default_port=True)	modelled	urlrequest-auth,values-urlrequest-passwords	
 Lib/urllib/request.py	855	858	HTTPPasswordMgr._reduce_uri_with_scheme	_reduce_uri_with_scheme(self, uri, default_port=True)	modelled	urlrequest-auth,values-urlrequest-passwords	
 Lib/urllib/request.py	860	864	HTTPPasswordMgr._is_suburi_with_scheme	_is_suburi_with_scheme(self, base, test)	modelled	urlrequest-auth,values-urlrequest-passwords	
 Lib/urllib/request.py	866	878	HTTPPasswordMgr.is_suburi	is_suburi(self, base, test)	modelled	urlrequest-auth,values-urlrequest-passwords	
-Lib/urllib/request.py	883	888	HTTPPasswordMgrWithDefaultRealm.find_user_password	find_user_password(self, realm, authuri)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the pair for an actual realm and URI, else that of the realm None (the lookup of the base class decides it, which is only a call)
+Lib/urllib/request.py	883	888	HTTPPasswordMgrWithDefaultRealm.find_user_password	find_user_password(self, realm, authuri)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
 Lib/urllib/request.py	893	895	HTTPPasswordMgrWithPriorAuth.__init__	__init__(self)	modelled	urlrequest-auth	
 Lib/urllib/request.py	897	902	HTTPPasswordMgrWithPriorAuth.add_password	add_password(self, realm, uri, user, passwd, is_authenticated=False)	modelled	urlrequest-auth	
-Lib/urllib/request.py	904	912	HTTPPasswordMgrWithPriorAuth.update_authenticated	update_authenticated(self, uri, is_authenticated=False)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the keys for actual URIs, with and without the default port
-Lib/urllib/request.py	914	920	HTTPPasswordMgrWithPriorAuth.is_authenticated	is_authenticated(self, authuri)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual URI and store
+Lib/urllib/request.py	904	912	HTTPPasswordMgrWithPriorAuth.update_authenticated	update_authenticated(self, uri, is_authenticated=False)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
+Lib/urllib/request.py	914	920	HTTPPasswordMgrWithPriorAuth.is_authenticated	is_authenticated(self, authuri)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
 Lib/urllib/request.py	944	948	AbstractBasicAuthHandler.__init__	__init__(self, password_mgr=None)	modelled	urlrequest-auth	
 Lib/urllib/request.py	950	969	AbstractBasicAuthHandler._parse_realm	_parse_realm(self, header)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the pairs of scheme and realm for an actual header
 Lib/urllib/request.py	971	995	AbstractBasicAuthHandler.http_error_auth_reqed	http_error_auth_reqed(self, authreq, host, req, headers)	modelled	urlrequest-auth	
-Lib/urllib/request.py	997	1007	AbstractBasicAuthHandler.retry_http_basic_auth	retry_http_basic_auth(self, host, req, realm)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say that the header is Basic and the base64 of user:password for actual texts
-Lib/urllib/request.py	1009	1020	AbstractBasicAuthHandler.http_request	http_request(self, req)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say that the header is Basic and the base64 of user:password for actual texts, and when it is added
+Lib/urllib/request.py	997	1007	AbstractBasicAuthHandler.retry_http_basic_auth	retry_http_basic_auth(self, host, req, realm)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-basic-auth
+Lib/urllib/request.py	1009	1020	AbstractBasicAuthHandler.http_request	http_request(self, req)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-basic-auth
 Lib/urllib/request.py	1022	1028	AbstractBasicAuthHandler.http_response	http_response(self, req, response)	modelled	urlrequest-auth	
 Lib/urllib/request.py	1039	1043	HTTPBasicAuthHandler.http_error_401	http_error_401(self, req, fp, code, msg, headers)	modelled	urlrequest-auth	
 Lib/urllib/request.py	1050	1058	ProxyBasicAuthHandler.http_error_407	http_error_407(self, req, fp, code, msg, headers)	modelled	urlrequest-auth	
@@ -64,9 +64,9 @@ Lib/urllib/request.py	1076	1083	AbstractDigestAuthHandler.__init__	__init__(self
 Lib/urllib/request.py	1085	1086	AbstractDigestAuthHandler.reset_retry_count	reset_retry_count(self)	modelled	urlrequest-digest	
 Lib/urllib/request.py	1088	1106	AbstractDigestAuthHandler.http_error_auth_reqed	http_error_auth_reqed(self, auth_header, host, req, headers)	modelled	urlrequest-digest	
 Lib/urllib/request.py	1108	1118	AbstractDigestAuthHandler.retry_http_digest_auth	retry_http_digest_auth(self, req, auth)	modelled	urlrequest-digest	
-Lib/urllib/request.py	1120	1129	AbstractDigestAuthHandler.get_cnonce	get_cnonce(self, nonce)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the text for actual parts: 16 digits of the SHA-1 of nonce, count, time and random bytes
-Lib/urllib/request.py	1131	1191	AbstractDigestAuthHandler.get_authorization	get_authorization(self, req, chal)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the header for an actual challenge, user, password and request, as in RFC 7616
-Lib/urllib/request.py	1193	1207	AbstractDigestAuthHandler.get_algorithm_impls	get_algorithm_impls(self, algorithm)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the functions H and KD for an actual algorithm name, and their digests of actual texts
+Lib/urllib/request.py	1120	1129	AbstractDigestAuthHandler.get_cnonce	get_cnonce(self, nonce)	todo		awaiting re-review: urlrequest-digest,values-urlrequest-digest
+Lib/urllib/request.py	1131	1191	AbstractDigestAuthHandler.get_authorization	get_authorization(self, req, chal)	todo		awaiting re-review: urlrequest-digest,values-urlrequest-digest
+Lib/urllib/request.py	1193	1207	AbstractDigestAuthHandler.get_algorithm_impls	get_algorithm_impls(self, algorithm)	todo		awaiting re-review: urlrequest-digest,values-urlrequest-digest
 Lib/urllib/request.py	1209	1211	AbstractDigestAuthHandler.get_entity_digest	get_entity_digest(self, data, chal)	modelled	urlrequest-digest	
 Lib/urllib/request.py	1224	1229	HTTPDigestAuthHandler.http_error_401	http_error_401(self, req, fp, code, msg, headers)	modelled	urlrequest-digest	
 Lib/urllib/request.py	1237	1242	ProxyDigestAuthHandler.http_error_407	http_error_407(self, req, fp, code, msg, headers)	modelled	urlrequest-digest	
