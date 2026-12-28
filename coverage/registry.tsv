@@ -9286,3 +9286,11 @@ bytecode-call-alloc-init	proven	Python/bytecodes.c	opcode:CALL_ALLOC_AND_ENTER_I
 pygrammar-peg-format-spec-constant	proven	Parser/action_helpers.c	_PyPegen_decoded_constant_from_token
 calstat-statistics-nd-overlap-crossing	proven	statistics.py	NormalDist.overlap
 calstat-statistics-decimal-sqrt-nearest	proven	statistics.py	_decimal_sqrt_of_frac
+dom-clone-document	proven	Lib/xml/dom/minidom.py	Document.cloneNode
+textlibs-email-get-parameter	proven	Lib/email/_header_value_parser.py	get_parameter
+textlibs-email-decode-header	proven	Lib/email/header.py	decode_header
+textlibs-email-header-encode	proven	Lib/email/header.py	Header.encode,Header._normalize,_ValueFormatter.feed,_ValueFormatter._ascii_split,_ValueFormatter._append_chunk
+textlibs-email-compat32-fold	proven	Lib/email/_policybase.py	Compat32._fold
+textlibs-email-set-charset	proven	Lib/email/message.py	Message.set_charset
+textlibs-email-parsegen	proven	Lib/email/feedparser.py	FeedParser._parsegen
+dom-builder-base	proven	Lib/xml/dom/xmlbuilder.py	DOMEntityResolver.resolveEntity
