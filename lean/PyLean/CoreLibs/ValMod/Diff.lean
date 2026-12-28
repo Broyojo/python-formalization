@@ -8,6 +8,7 @@ import PyLean.CoreLibs.ValMod.Mail
 import PyLean.CoreLibs.ValMod.Web2
 import PyLean.CoreLibs.ValMod.HttpList
 import PyLean.CoreLibs.ValMod.More
+import PyLean.CoreLibs.ValMod.Robots7
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -200,8 +201,40 @@ def webRun : FnsS := fun c fn a => match fn, a with
       return .tup [← attrI "type" (.name "self"), ← attrI "host" (.name "self"), ← attrI "selector" (.name "self")])
   | "Entry.applies_to", [e, u] => some (entryAppliesTo Web.Wen 1000 (e, u))
   | _, _ => none
+/-- An object as the tuple of its attributes; a matcher as True -/
+partial def flat : V → V
+  | .obj _ l => .tup (l.map fun p => flat p.2)
+  | .lst l => .lst (l.map flat)
+  | .tup l => .tup (l.map flat)
+  | .dct l => .lst (l.map fun p => .tup [p.1, flat p.2])
+  | .name _ => .bool true
+  | v => v
+/-- `_add_entry` for all entries in turn -/
+def addAll (l : List V) : Except V (Except V V × (List V × Web.Book)) :=
+  l.foldlM (fun q e => match rpAddEntry Web.Wbo 1000 (.name "self", e) q.2 with | (.ok v, s) => .ok (.ok v, s) | (.error e, _) => .error e) (.ok .none, ([], ⟨[], []⟩))
+def textsOf (v : V) : List V := match v with | .lst l => l | _ => []
+/-- `parse`, with `_add_entry` of its entries: the entries, the groups, and the site maps -/
+def readAll (lines : V) : Except V (List V × List (V × V) × List T × Bool) := match rpParse Web.Wps 10000 (.name "self", lines) {} with
+  | (.error e, _) => .error e
+  | (.ok _, s) => match addAll (s.added.map Web.Ent.v) with | .error e => .error e | .ok (_, _, b) => .ok (b.entries, b.groups, s.maps, s.stamped)
+def liftE (r : Except V V) : M St V V := fun s => (r, s)
+def robotRun : FnsS := fun c fn a => match fn, a with
+  | "normalize", [t] => some (rpNormalize Web.Wnm t)
+  | "normalize_uri", [t] => some (rpNormalizeUri Web.Wnu t)
+  | "normalize_pattern", [t] => some (rpNormalizePattern Web.Wnu t)
+  | "translate_pattern", [t] => some (rpTranslate Web.Wtr 1000 t)
+  | "RuleLine.__init__", [.str t, .bool b] => some (liftE (flat <$> Web.newRule t b))
+  | "merge_entries", [a, b] => some (liftE (flat <$> Web.mergeV a b))
+  | "RobotFileParser._add_entry", [.lst l] => some (liftE do let r ← addAll l; return flat (.tup [.lst r.2.2.entries, .dct r.2.2.groups]))
+  | "RobotFileParser.parse", [l] => some (liftE do let r ← readAll l; return flat (.tup [.lst r.1, .dct r.2.1, .lst (r.2.2.1.map .str), .bool r.2.2.2]))
+  | "Entry.__str__", [e] => some (liftE (entryStr Web.Wes 1000 e ([], [])).1)
+  | "RobotFileParser.__str__", [l, d] => some (do let r ← liftE (do return .lst (← readAll l).1); rpStr Web.Wfs (.obj "RobotFileParser" [("entries", r), ("default_entry", d)]))
+  | "RobotFileParser.can_fetch", [l, u, t, no, al, tm] => some (do
+      let g ← liftE (do return .dct (← readAll l).2.1)
+      rpCanFetch (Web.Wcf c.nf c.ip 1000) (.obj "RobotFileParser" [("groups", g), ("last_checked", tm), ("disallow_all", no), ("allow_all", al)], u, t))
+  | _, _ => none
 def runs : List Fns := [hostRun, dateRun, markRun]
-def runsS : List FnsS := [polRun, smallRun, mailRun, webRun]
+def runsS : List FnsS := [polRun, smallRun, mailRun, webRun, robotRun]
 def handler : Handler := fun fn j => some do
   let a ← (← (← field j "a").getArr?).toList.mapM vIn
   let c ← ctxIn j

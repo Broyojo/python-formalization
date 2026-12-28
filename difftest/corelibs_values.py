@@ -14,12 +14,13 @@ import unicodedata
 
 import corelibs_values_cookiejar
 import corelibs_values_email
+import corelibs_values_robots
 import corelibs_values_small
 import corelibs_values_web
 from common import run_lean
 from valueslib import Float, Obj, enc
 
-AREAS = {"cookiejar": corelibs_values_cookiejar.FNS, "email": corelibs_values_email.FNS | corelibs_values_small.MAIL, "small": corelibs_values_small.FNS, "web": corelibs_values_web.FNS}
+AREAS = {"cookiejar": corelibs_values_cookiejar.FNS, "email": corelibs_values_email.FNS | corelibs_values_small.MAIL, "robots": corelibs_values_robots.FNS, "small": corelibs_values_small.FNS, "web": corelibs_values_web.FNS}
 
 
 def texts(x):
@@ -53,12 +54,14 @@ def oracles(a):
 
 
 def agrees(py, lean):
-    """Equal values, or exceptions of one type with equal arguments. The project's model of urllib.parse writes `~` where a message starts with the repr of a host ("'x' does not appear to be an IPv4 or IPv6 address"): there the repr is not compared, and the case is counted as `open text`."""
+    """Equal values, or exceptions of one type with equal arguments. The project's model of urllib.parse writes `~` where a message starts with the repr of a host ("'x' does not appear to be an IPv4 or IPv6 address"): there the repr is not compared, and the case is counted as `open text`. So is the message of a refusal by NFKC for a host with surrogates, for which the model has only `~netloc`."""
     if py == lean:
         return "value" if "ok" in py else "exc"
     if "exc" in py and py["exc"] == lean.get("exc") == "ValueError" and len(py["args"]) == len(lean["args"]) == 1:
         a, b = py["args"][0].get("s", []), lean["args"][0].get("s", [])
         if b[:1] == [126] and a[:1] in ([39], [34]) and "".join(map(chr, b[1:])) == "does not appear to be an IPv4 or IPv6 address" and "".join(map(chr, a)).endswith(" does not appear to be an IPv4 or IPv6 address"):
+            return "open text"
+        if "".join(map(chr, b)) == "~netloc" and "".join(map(chr, a)).startswith("netloc ") and any(0xD800 <= c < 0xE000 for c in a) and "".join(map(chr, a)).endswith(" contains invalid characters under NFKC normalization"):
             return "open text"
     return None
 
