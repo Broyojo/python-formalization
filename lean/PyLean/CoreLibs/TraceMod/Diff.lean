@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.ProfMod.Diff
 import PyLean.CoreLibs.TraceMod.Model
+import PyLean.CoreLibs.TraceMod.HookDiff
 
 /-! `trace.*` cases, see difftest/corelibs_trace.py. -/
 
@@ -58,6 +59,6 @@ def runTrace (fn : String) (j : Json) : J Json := do
     | "run" => let r := run W n cmd []; ok [pres ProfMod.pref r.1, .arr r.2.toArray]
     | "runctx" => let r := runctx W n cmd (← jopt (·.getNat?) (← g "g")) (← jopt (·.getNat?) (← g "l")) []; ok [pres ProfMod.pref r.1, .arr r.2.toArray]
     | _ => let (a, k) ← ProfMod.jargs j; let r := runfunc W n 3 a k []; ok [pres ProfMod.pref r.1, .arr r.2.toArray]
-  | _ => throw fn
+  | _ => runFiles fn j
 def handler : Handler := fun fn j => some (runTrace fn j)
 end PyLean.CoreLibs.TraceMod

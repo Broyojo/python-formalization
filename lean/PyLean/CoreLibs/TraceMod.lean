@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.CoreLibs.TraceMod.Laws
+import PyLean.CoreLibs.TraceMod.Entries
 
 /-! Lib/trace.py, CPython 3.15.2 -/
 
@@ -67,5 +68,5 @@ def entries : List PyLean.Registry.Entry := [
   { id := "trace-runs-wrong", pyFile := "Lib/trace.py", pyFns := ["Trace.run", "Trace.runctx", "Trace.runfunc"]
     statement := "Eighteen wrong functions do not have the laws of trace-runs. runctx: no end after an exception; traced though donothing is set; the hook of threading left; one new dict for both; globaltrace_lt for sys, or for both, whatever self.globaltrace is; an answer that is not None. run: new dicts; no end after an exception; donothing not looked at; always globaltrace_lt; an answer. runfunc: no end after an exception; threading too; the value dropped; no keywords; no arguments; always globaltrace_lt."
     source := "Lib/trace.py:441-468", status := .proven, prop := ``RunsWrong, thm := some ``runsWrong_proven
-    notes := "Laws.lean." }]
+    notes := "Laws.lean." }] ++ moreEntries
 end PyLean.CoreLibs.TraceMod
