@@ -1,0 +1,41 @@
+id: textlibs-pdb-commands-change-text
+title: "pdb: commands stores another text than the one typed: a blank is put into a statement, and a line with '!' is dropped"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/pdb.py]
+functions: [Pdb.handle_command_def]
+summary: |
+  A line in the list of `commands` is parsed into a command and an argument and put together again with a blank between them. The command ends at the first character that is not in identchars, so for a Python statement the blank falls into the middle of it. `print(f'{x}')` is stored as `print(f' {x}')`, and `print('a;b')` as `print('a ;b')`: the breakpoint then prints another text than the statement would. A line that begins with '!', the documented way to run a statement that looks like a command, is dropped without a message.
+likelihood: |
+  Moderate. print with an f-string is a usual thing to put in a command list; the added blank is easy to miss, and hurts when the text is compared or written to a file. '!' is less usual there.
+maybe_intended: |
+  No. The blank is meant to stand between a command and its argument, and at the (Pdb) prompt the same lines are run as they are.
+reproducer: |
+  import pdb, io
+  p = pdb.Pdb(stdin=io.StringIO(), stdout=io.StringIO(), readrc=False, nosigint=True)
+  p.commands_bnum = 1
+  p.commands[1] = []
+  for line in ("print(f'{x}')", "!c = 1", "end"):
+      p.handle_command_def(line)
+  print(p.commands[1])
+  if p.commands[1] == ["print(f' {x}')"]:
+      print('REPRODUCED textlibs-pdb-commands-change-text')
+expected: |
+  ["print(f'{x}')", '!c = 1']
+observed: |
+  ["print(f' {x}')"] on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each). In a whole session on the three, `b 3`, `commands`, `print(f'{x}')`, `end`, `c` with x = 1 prints ' 1'.
+promised_by: |
+  Library reference, pdb, commands: "Specify a list of commands for breakpoint number bpnumber. The commands themselves appear on the following lines." And above: commands that the debugger does not recognize are assumed to be Python statements, and can also be prefixed with an exclamation point.
+cause: |
+  Lib/pdb.py:1242-1244 (parseline gives no command for a line with '!', and `if not cmd: return False`) and 1254-1255 (`cmdlist.append(cmd+' '+arg)`).
+possible_fix: |
+  Keep the stripped line, and use the parsed command only to recognize 'end', 'EOF', 'silent' and the commands that resume.
+duplicates:
+  issues: []
+  related: [52263]
+  queries: ["pdb commands exclamation", "pdb breakpoint commands space inserted", "pdb commands parseline", "pdb commands f-string", "pdb handle_command_def", "pdb commands bang ignored", "pdb commands statement dropped", "pdb commands list identchars", "pdb commands print whitespace", "pdb commands python statement", "pdb commands arbitrary expression string changed", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.TextKept
+  theorem: PyLean.TextLibs.Pdb.textKept_refuted

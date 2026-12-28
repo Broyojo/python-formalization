@@ -63,10 +63,10 @@ Lib/pdb.py	1125	1151	Pdb.default	default(self, line)	todo
 Lib/pdb.py	1153	1184	Pdb._replace_convenience_variables	_replace_convenience_variables(self, line)	todo		
 Lib/pdb.py	1186	1222	Pdb.precmd	precmd(self, line)	todo		
 Lib/pdb.py	1224	1238	Pdb.onecmd	onecmd(self, line)	todo		
-Lib/pdb.py	1240	1266	Pdb.handle_command_def	handle_command_def(self, line)	todo		
+Lib/pdb.py	1240	1266	Pdb.handle_command_def	handle_command_def(self, line)	todo	pdb-commands,pdb-commands-text	awaiting re-review: the line and what is stored; that the text is kept is refuted
 Lib/pdb.py	1268	1273	Pdb._colorize_code	_colorize_code(self, code)	todo		changed-in-3.15:
-Lib/pdb.py	1277	1278	Pdb.message	message(self, msg, end='\\n')	todo		
-Lib/pdb.py	1280	1281	Pdb.error	error(self, msg)	todo		
+Lib/pdb.py	1277	1278	Pdb.message	message(self, msg, end='\\n')	todo	pdb-message	awaiting re-review: text and end, written behind the output
+Lib/pdb.py	1280	1281	Pdb.error	error(self, msg)	todo	pdb-message	awaiting re-review: text and end, written behind the output
 Lib/pdb.py	1285	1288	Pdb.set_convenience_variable	set_convenience_variable(self, frame, name, value)	todo		
 Lib/pdb.py	1294	1316	Pdb.rlcompleter	rlcompleter(self)	todo		
 Lib/pdb.py	1318	1331	Pdb.completenames	completenames(self, text, line, begidx, endidx)	todo		
@@ -78,20 +78,20 @@ Lib/pdb.py	1399	1404	Pdb.complete_multiline_names	complete_multiline_names(self,
 Lib/pdb.py	1406	1418	Pdb.completedefault	completedefault(self, text, line, begidx, endidx)	todo		
 Lib/pdb.py	1421	1434	Pdb._enable_rlcompleter	_enable_rlcompleter(self, ns)	todo		
 Lib/pdb.py	1438	1441	Pdb._pdbcmd_print_frame_status	_pdbcmd_print_frame_status(self, arg)	todo		
-Lib/pdb.py	1443	1445	Pdb._pdbcmd_silence_frame_status	_pdbcmd_silence_frame_status(self, arg)	todo		
-Lib/pdb.py	1447	1448	Pdb._pdbcmd_restore_lastcmd	_pdbcmd_restore_lastcmd(self, arg)	todo		
-Lib/pdb.py	1454	1534	Pdb.do_commands	do_commands(self, arg)	todo		changed-in-3.15:
-Lib/pdb.py	1538	1635	Pdb.do_break	do_break(self, arg, temporary=False)	todo		
-Lib/pdb.py	1638	1643	Pdb.defaultFile	defaultFile(self)	todo		
-Lib/pdb.py	1650	1656	Pdb.do_tbreak	do_tbreak(self, arg)	todo		
-Lib/pdb.py	1660	1693	Pdb.lineinfo	lineinfo(self, identifier)	todo		
-Lib/pdb.py	1695	1716	Pdb.checkline	checkline(self, filename, lineno, module_globals=None)	todo		changed-in-3.15:
-Lib/pdb.py	1718	1735	Pdb.do_enable	do_enable(self, arg)	todo		
-Lib/pdb.py	1739	1759	Pdb.do_disable	do_disable(self, arg)	todo		
-Lib/pdb.py	1763	1793	Pdb.do_condition	do_condition(self, arg)	todo		
-Lib/pdb.py	1797	1840	Pdb.do_ignore	do_ignore(self, arg)	todo		
-Lib/pdb.py	1844	1849	Pdb._prompt_for_confirmation	_prompt_for_confirmation(self, prompt, default)	todo		
-Lib/pdb.py	1851	1896	Pdb.do_clear	do_clear(self, arg)	todo		
+Lib/pdb.py	1443	1445	Pdb._pdbcmd_silence_frame_status	_pdbcmd_silence_frame_status(self, arg)	todo	pdb-queue	awaiting re-review: each of the two has its own law
+Lib/pdb.py	1447	1448	Pdb._pdbcmd_restore_lastcmd	_pdbcmd_restore_lastcmd(self, arg)	todo	pdb-queue	awaiting re-review: each of the two has its own law
+Lib/pdb.py	1454	1534	Pdb.do_commands	do_commands(self, arg)	todo	pdb-commands	awaiting re-review: the number, the loop and what is given back after it
+Lib/pdb.py	1538	1635	Pdb.do_break	do_break(self, arg, temporary=False)	todo	pdb-break	awaiting re-review: the argument, the place, the breakpoint and all messages
+Lib/pdb.py	1638	1643	Pdb.defaultFile	defaultFile(self)	todo	pdb-lookupmodule	awaiting re-review: the default file, and the AttributeError
+Lib/pdb.py	1650	1656	Pdb.do_tbreak	do_tbreak(self, arg)	todo	pdb-break	awaiting re-review: the argument, the place, the breakpoint and all messages
+Lib/pdb.py	1660	1693	Pdb.lineinfo	lineinfo(self, identifier)	todo	pdb-lineinfo	awaiting re-review: each of the two has its own law
+Lib/pdb.py	1695	1716	Pdb.checkline	checkline(self, filename, lineno, module_globals=None)	todo	pdb-lineinfo	awaiting re-review: each of the two has its own law
+Lib/pdb.py	1718	1735	Pdb.do_enable	do_enable(self, arg)	todo	pdb-enable-disable	awaiting re-review: each of the two has its own law
+Lib/pdb.py	1739	1759	Pdb.do_disable	do_disable(self, arg)	todo	pdb-enable-disable	awaiting re-review: each of the two has its own law
+Lib/pdb.py	1763	1793	Pdb.do_condition	do_condition(self, arg)	todo	pdb-condition-ignore	awaiting re-review: each of the two has its own law
+Lib/pdb.py	1797	1840	Pdb.do_ignore	do_ignore(self, arg)	todo	pdb-condition-ignore	awaiting re-review: each of the two has its own law
+Lib/pdb.py	1844	1849	Pdb._prompt_for_confirmation	_prompt_for_confirmation(self, prompt, default)	todo	pdb-clear	awaiting re-review: each of the two has its own law
+Lib/pdb.py	1851	1896	Pdb.do_clear	do_clear(self, arg)	todo	pdb-clear	awaiting re-review: each of the two has its own law
 Lib/pdb.py	1902	1920	Pdb.do_where	do_where(self, arg)	todo		
 Lib/pdb.py	1924	1930	Pdb._select_frame	_select_frame(self, number)	todo		
 Lib/pdb.py	1932	1977	Pdb.do_exceptions	do_exceptions(self, arg)	todo		
@@ -134,13 +134,13 @@ Lib/pdb.py	2648	2663	Pdb.print_stack_entry	print_stack_entry(self, frame_lineno,
 Lib/pdb.py	2667	2693	Pdb.do_help	do_help(self, arg)	todo		
 Lib/pdb.py	2697	2711	Pdb.help_exec	help_exec(self)	todo		
 Lib/pdb.py	2713	2714	Pdb.help_pdb	help_pdb(self)	todo		
-Lib/pdb.py	2718	2746	Pdb.lookupmodule	lookupmodule(self, filename)	todo		
+Lib/pdb.py	2718	2746	Pdb.lookupmodule	lookupmodule(self, filename)	todo	pdb-lookupmodule,pdb-relative-link	awaiting re-review: the first directory that has the file; a relative link is refuted
 Lib/pdb.py	2748	2770	Pdb._run	_run(self, target: _ExecutableTarget)	todo		
-Lib/pdb.py	2772	2773	Pdb._format_exc	_format_exc(self, exc: BaseException)	todo		
-Lib/pdb.py	2775	2781	Pdb._compile_error_message	_compile_error_message(self, expr)	todo		changed-in-3.15:
+Lib/pdb.py	2772	2773	Pdb._format_exc	_format_exc(self, exc: BaseException)	todo	pdb-usage	awaiting re-review: each of the four has its own law
+Lib/pdb.py	2775	2781	Pdb._compile_error_message	_compile_error_message(self, expr)	todo	pdb-usage	awaiting re-review: each of the four has its own law
 Lib/pdb.py	2783	2791	Pdb._getsourcelines	_getsourcelines(self, obj)	todo		
-Lib/pdb.py	2793	2813	Pdb._help_message_from_doc	_help_message_from_doc(self, doc, usage_only=False)	todo		
-Lib/pdb.py	2815	2828	Pdb._print_invalid_arg	_print_invalid_arg(self, arg)	todo		
+Lib/pdb.py	2793	2813	Pdb._help_message_from_doc	_help_message_from_doc(self, doc, usage_only=False)	todo	pdb-usage	awaiting re-review: each of the four has its own law
+Lib/pdb.py	2815	2828	Pdb._print_invalid_arg	_print_invalid_arg(self, arg)	todo	pdb-usage	awaiting re-review: each of the four has its own law
 Lib/pdb.py	2851	2864	run	run(statement, globals=None, locals=None)	todo		
 Lib/pdb.py	2866	2873	runeval	runeval(expression, globals=None, locals=None)	todo		
 Lib/pdb.py	2875	2877	runctx	runctx(statement, globals, locals)	todo		

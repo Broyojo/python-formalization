@@ -1,0 +1,50 @@
+id: textlibs-pdb-relative-link-in-path
+title: "pdb: break file:line does not find a module in a sys.path directory that is a relative symbolic link"
+priority: P4
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/pdb.py]
+functions: [Pdb.lookupmodule]
+summary: |
+  lookupmodule follows a link in sys.path with `dirname = os.readlink(dirname)`. For a link with a relative text, as `ln -s pkg rel` makes it, that text is a path from the directory of the link, but it is then used as one from the current directory. `break b:1` says "'b' not found from sys.path" for a module that import finds; when the current directory has a directory of the same name, a file of that one is taken. (The loop also does not end for links in a circle.)
+likelihood: |
+  Low: sys.path must hold the link itself, and pdb must run in another directory than that of the link.
+maybe_intended: |
+  No. The link is followed so that the file is found.
+reproducer: |
+  import os, pdb, shutil, sys, tempfile
+  d = os.path.realpath(tempfile.mkdtemp())
+  try:
+      os.mkdir(d + '/pkg')
+      open(d + '/pkg/b.py', 'w').close()
+      os.symlink(d + '/pkg', d + '/abs')
+      os.symlink('pkg', d + '/rel')
+      p = pdb.Pdb(nosigint=True, readrc=False)
+      found = {}
+      for link in ('abs', 'rel'):
+          sys.path.insert(0, d + '/' + link)
+          found[link] = p.lookupmodule('b')
+          del sys.path[0]
+      print(found['abs'] == d + '/pkg/b.py', found['rel'], os.path.exists(d + '/rel/b.py'))
+      if found['abs'] and not found['rel']:
+          print('REPRODUCED textlibs-pdb-relative-link-in-path')
+  finally:
+      shutil.rmtree(d)
+expected: |
+  The path of b.py for both links.
+observed: |
+  True None True on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  The docstring of lookupmodule: "files and modules will be searched in sys.path". Library reference, pdb, break: "The file is searched on sys.path."
+cause: |
+  Lib/pdb.py:2741-2742: `while os.path.islink(dirname): dirname = os.readlink(dirname)`.
+possible_fix: |
+  dirname = os.path.realpath(dirname), without the loop.
+duplicates:
+  issues: []
+  related: [141949, 142371]
+  queries: ["pdb lookupmodule symlink", "pdb lookupmodule", "pdb sys.path symlink breakpoint", "pdb readlink", "pdb relative symlink", "pdb islink sys.path", "pdb not found from sys.path", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.LinkFollowed
+  theorem: PyLean.TextLibs.Pdb.linkFollowed_refuted
