@@ -1,16 +1,16 @@
 file	line	endline	name	signature	status	entry	note
 Grammar/python.gram	89	89	rule:file	file[mod_ty]: a=[statements] ENDMARKER { _PyPegen_make_module(p, a) }	modelled	pygrammar-rule-file	
 Grammar/python.gram	90	90	rule:interactive	interactive[mod_ty]: a=statement_newline { _PyAST_Interactive(a, p->arena) }	modelled	pygrammar-rule-interactive	
-Grammar/python.gram	91	91	rule:eval	eval[mod_ty]: a=expressions NEWLINE* ENDMARKER { _PyAST_Expression(a, p->arena) }	todo		withdrawn: nothing is stated for helper _loop0_1 (NEWLINE*) nor for expressions = NULL: a rule that skips other tokens before ENDMARKER passes; needs Loop0Over 278 and the NULL case; entries were pygrammar-rule-eval
-Grammar/python.gram	92	92	rule:func_type	func_type[mod_ty]: '(' a=[type_expressions] ')' '->' b=expression NEWLINE* ENDMARKER { _PyAST_FunctionType(a, b, p->arena) }	todo		withdrawn: no clause for a missing ')', '->', expression: a rule in which that part is optional passes; helper _loop0_1 is not stated either; needs NULL with the mark back; entries were pygrammar-rule-func-type
+Grammar/python.gram	91	91	rule:eval	eval[mod_ty]: a=expressions NEWLINE* ENDMARKER { _PyAST_Expression(a, p->arena) }	todo		awaiting re-review: pygrammar-rule-eval,pygrammar-whole-eval
+Grammar/python.gram	92	92	rule:func_type	func_type[mod_ty]: '(' a=[type_expressions] ')' '->' b=expression NEWLINE* ENDMARKER { _PyAST_FunctionType(a, b, p->arena) }	todo		awaiting re-review: pygrammar-rule-func-type,pygrammar-whole-func-type
 Grammar/python.gram	97	97	rule:statements	statements[asdl_stmt_seq*]: a=statement+ { (asdl_stmt_seq*)_PyPegen_seq_flatten(p, a) }	modelled	pygrammar-rule-statements	
-Grammar/python.gram	99	99	rule:statement	statement[asdl_stmt_seq*]:	todo		withdrawn: no clause for the case that simple_stmts fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-statement
+Grammar/python.gram	99	99	rule:statement	statement[asdl_stmt_seq*]:	todo		awaiting re-review: pygrammar-rule-statement,pygrammar-whole-statement
 Grammar/python.gram	105	105	rule:single_compound_stmt	single_compound_stmt[asdl_stmt_seq*]:	modelled	pygrammar-rule-single-compound-stmt	
 Grammar/python.gram	109	109	rule:statement_newline	statement_newline[asdl_stmt_seq*]:	modelled	pygrammar-rule-statement-newline	
 Grammar/python.gram	115	115	rule:simple_stmts	simple_stmts[asdl_stmt_seq*]:	modelled	pygrammar-rule-simple-stmts	
-Grammar/python.gram	121	121	rule:simple_stmt	simple_stmt[stmt_ty] (memo):	todo		withdrawn: no clause for the case that type_alias, import_stmt, return_stmt, pass_stmt fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-simple-stmt-more,pygrammar-rule-simple-stmt
-Grammar/python.gram	137	137	rule:compound_stmt	compound_stmt[stmt_ty]:	todo		withdrawn: no clause for the case that if_stmt, class_def, for_stmt, try_stmt, while_stmt, match_stmt fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-compound-stmt-more,pygrammar-rule-compound-stmt
-Grammar/python.gram	151	151	rule:assignment	assignment[stmt_ty]:	todo		withdrawn: no clause for a missing expression: a rule in which that part is optional passes; helper _loop1_12 is not stated either; needs NULL with the mark back; entries were pygrammar-rule-assignment-more,pygrammar-rule-assignment-aug,pygrammar-rule-assignment-ann-plain,pygrammar-rule-assignment-invalid
+Grammar/python.gram	121	121	rule:simple_stmt	simple_stmt[stmt_ty] (memo):	todo		awaiting re-review: pygrammar-rule-simple-stmt-more,pygrammar-rule-simple-stmt,pygrammar-whole-simple-stmt
+Grammar/python.gram	137	137	rule:compound_stmt	compound_stmt[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-compound-stmt-more,pygrammar-rule-compound-stmt,pygrammar-whole-compound-stmt
+Grammar/python.gram	151	151	rule:assignment	assignment[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-assignment-more,pygrammar-rule-assignment-aug,pygrammar-rule-assignment-ann-plain,pygrammar-rule-assignment-invalid,pygrammar-whole-assignment
 Grammar/python.gram	168	168	rule:annotated_rhs	annotated_rhs[expr_ty]: yield_expr | star_expressions	modelled	pygrammar-rule-annotated-rhs	
 Grammar/python.gram	170	170	rule:augassign	augassign[AugOperator*]:	modelled	pygrammar-rule-augassign	
 Grammar/python.gram	185	185	rule:return_stmt	return_stmt[stmt_ty]:	modelled	pygrammar-rule-return-stmt	
@@ -18,31 +18,31 @@ Grammar/python.gram	188	188	rule:raise_stmt	raise_stmt[stmt_ty]:	modelled	pygram
 Grammar/python.gram	194	194	rule:pass_stmt	pass_stmt[stmt_ty]:	modelled	pygrammar-rule-keyword-stmts	
 Grammar/python.gram	197	197	rule:break_stmt	break_stmt[stmt_ty]:	modelled	pygrammar-rule-keyword-stmts	
 Grammar/python.gram	200	200	rule:continue_stmt	continue_stmt[stmt_ty]:	modelled	pygrammar-rule-keyword-stmts	
-Grammar/python.gram	203	203	rule:global_stmt	global_stmt[stmt_ty]: 'global' a[asdl_expr_seq*]=','.NAME+ {	todo		withdrawn: equal to the result of helper _gather_14, for which nothing is stated: a helper with another separator or token, or that stops after one item, passes; needs GatherSep / Loop1Over / Loop0Over for it; entries were pygrammar-rule-global-nonlocal
-Grammar/python.gram	206	206	rule:nonlocal_stmt	nonlocal_stmt[stmt_ty]: 'nonlocal' a[asdl_expr_seq*]=','.NAME+ {	todo		withdrawn: equal to the result of helper _gather_14, for which nothing is stated: a helper with another separator or token, or that stops after one item, passes; needs GatherSep / Loop1Over / Loop0Over for it; entries were pygrammar-rule-global-nonlocal
+Grammar/python.gram	203	203	rule:global_stmt	global_stmt[stmt_ty]: 'global' a[asdl_expr_seq*]=','.NAME+ {	todo		awaiting re-review: pygrammar-rule-global-nonlocal,pygrammar-whole-global-stmt
+Grammar/python.gram	206	206	rule:nonlocal_stmt	nonlocal_stmt[stmt_ty]: 'nonlocal' a[asdl_expr_seq*]=','.NAME+ {	todo		awaiting re-review: pygrammar-rule-global-nonlocal,pygrammar-whole-nonlocal-stmt
 Grammar/python.gram	209	209	rule:del_stmt	del_stmt[stmt_ty]:	modelled	pygrammar-rule-del-stmt,pygrammar-rule-del-stmt-invalid,pygrammar-rule-del-stmt-targets	
 Grammar/python.gram	213	213	rule:yield_stmt	yield_stmt[stmt_ty]: y=yield_expr { _PyAST_Expr(y, EXTRA) }	modelled	pygrammar-rule-yield-stmt	
-Grammar/python.gram	215	215	rule:assert_stmt	assert_stmt[stmt_ty]:	todo		withdrawn: no clause for a missing expression: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-assert-stmt,pygrammar-rule-assert-stmt-invalid
-Grammar/python.gram	219	219	rule:import_stmt	import_stmt[stmt_ty](memo):	todo		withdrawn: no clause for the case that import_from fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-import-stmt
+Grammar/python.gram	215	215	rule:assert_stmt	assert_stmt[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-assert-stmt,pygrammar-rule-assert-stmt-invalid,pygrammar-whole-assert-stmt
+Grammar/python.gram	219	219	rule:import_stmt	import_stmt[stmt_ty](memo):	todo		awaiting re-review: pygrammar-rule-import-stmt,pygrammar-whole-import-stmt
 Grammar/python.gram	227	227	rule:import_name	import_name[stmt_ty]:	modelled	pygrammar-rule-import-name	
-Grammar/python.gram	231	231	rule:import_from	import_from[stmt_ty]:	todo		withdrawn: no clause for a missing 'import', import_from_targets, _loop1_18: a rule in which that part is optional passes; helper _loop0_17, _loop1_18 is not stated either; needs NULL with the mark back; entries were pygrammar-rule-import-from
-Grammar/python.gram	237	237	rule:import_from_targets	import_from_targets[asdl_alias_seq*]:	todo		withdrawn: no clause for a missing ')': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-import-from-targets
-Grammar/python.gram	242	242	rule:import_from_as_names	import_from_as_names[asdl_alias_seq*]:	todo		withdrawn: equal to the result of helper _gather_20, for which nothing is stated: a helper with another separator or token, or that stops after one item, passes; needs GatherSep / Loop1Over / Loop0Over for it; entries were pygrammar-rule-as-names
+Grammar/python.gram	231	231	rule:import_from	import_from[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-import-from,pygrammar-whole-import-from
+Grammar/python.gram	237	237	rule:import_from_targets	import_from_targets[asdl_alias_seq*]:	todo		awaiting re-review: pygrammar-rule-import-from-targets,pygrammar-whole-import-from-targets
+Grammar/python.gram	242	242	rule:import_from_as_names	import_from_as_names[asdl_alias_seq*]:	todo		awaiting re-review: pygrammar-rule-as-names,pygrammar-whole-import-from-as-names
 Grammar/python.gram	244	244	rule:import_from_as_name	import_from_as_name[alias_ty]:	modelled	pygrammar-rule-import-from-as-name	
-Grammar/python.gram	249	249	rule:dotted_as_names	dotted_as_names[asdl_alias_seq*]:	todo		withdrawn: callRule 30 is stated equal to the result of helper rule 300 (_gather_23) and no GatherSep statement exists for 300, so a rule with ';' as separator, or one that reads a single dotted_as_name, passes; needs GatherSep 300 _ _ as maybe_sequence_pattern has; entries were pygrammar-rule-as-names
+Grammar/python.gram	249	249	rule:dotted_as_names	dotted_as_names[asdl_alias_seq*]:	todo		awaiting re-review: pygrammar-rule-as-names,pygrammar-whole-dotted-as-names
 Grammar/python.gram	251	251	rule:dotted_as_name	dotted_as_name[alias_ty]:	modelled	pygrammar-rule-dotted-as-name	
 Grammar/python.gram	256	256	rule:dotted_name	dotted_name[expr_ty]:	modelled	pygrammar-rule-dotted-name	
-Grammar/python.gram	266	266	rule:block	block[asdl_stmt_seq*] (memo):	todo		withdrawn: no clause for a missing statements or DEDENT, nor for simple_stmts = NULL: a block without DEDENT passes; needs NULL with the mark back; entries were pygrammar-rule-block
+Grammar/python.gram	266	266	rule:block	block[asdl_stmt_seq*] (memo):	todo		awaiting re-review: pygrammar-rule-block,pygrammar-whole-block
 Grammar/python.gram	271	271	rule:decorators	decorators[asdl_expr_seq*]: a[asdl_expr_seq*]=('@' f=named_expression NEWLINE { f })+ { a }	modelled	pygrammar-rule-decorators	
 Grammar/python.gram	276	276	rule:class_def	class_def[stmt_ty]:	modelled	pygrammar-rule-class-def	
-Grammar/python.gram	280	280	rule:class_def_raw	class_def_raw[stmt_ty]:	todo		withdrawn: no clause for a missing NAME, ':', block: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-class-def-raw
+Grammar/python.gram	280	280	rule:class_def_raw	class_def_raw[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-class-def-raw,pygrammar-whole-class-def-raw
 Grammar/python.gram	291	291	rule:function_def	function_def[stmt_ty]:	modelled	pygrammar-rule-function-def	
-Grammar/python.gram	295	295	rule:function_def_raw	function_def_raw[stmt_ty]:	todo		withdrawn: no clause for a missing NAME, '(', ')', ':', block, 'def': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-function-def-raw
+Grammar/python.gram	295	295	rule:function_def_raw	function_def_raw[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-function-def-raw,pygrammar-whole-function-def-raw
 Grammar/python.gram	314	314	rule:params	params[arguments_ty]:	modelled	pygrammar-rule-params	
 Grammar/python.gram	318	318	rule:parameters	parameters[arguments_ty]:	modelled	pygrammar-rule-parameters	
 Grammar/python.gram	331	331	rule:slash_no_default	slash_no_default[asdl_arg_seq*]:	modelled	pygrammar-rule-slash-no-default	
 Grammar/python.gram	334	334	rule:slash_with_default	slash_with_default[SlashWithDefault*]:	modelled	pygrammar-rule-slash-with-default	
-Grammar/python.gram	338	338	rule:star_etc	star_etc[StarEtc*]:	todo		withdrawn: no clause for a missing param_no_default, param_no_default_star_annotation, _loop1_32: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-star-etc
+Grammar/python.gram	338	338	rule:star_etc	star_etc[StarEtc*]:	todo		awaiting re-review: pygrammar-rule-star-etc,pygrammar-whole-star-etc
 Grammar/python.gram	348	348	rule:kwds	kwds[arg_ty]:	modelled	pygrammar-rule-kwds	
 Grammar/python.gram	365	365	rule:param_no_default	param_no_default[arg_ty]:	modelled	pygrammar-rule-param-no-default	
 Grammar/python.gram	368	368	rule:param_no_default_star_annotation	param_no_default_star_annotation[arg_ty]:	modelled	pygrammar-rule-param-no-default-star-annotation	
@@ -50,28 +50,28 @@ Grammar/python.gram	371	371	rule:param_with_default	param_with_default[NameDefau
 Grammar/python.gram	374	374	rule:param_maybe_default	param_maybe_default[NameDefaultPair*]:	modelled	pygrammar-rule-param-maybe-default	
 Grammar/python.gram	377	377	rule:param	param[arg_ty]: a=NAME b=annotation? { _PyAST_arg(a->v.Name.id, b, NULL, EXTRA) }	modelled	pygrammar-rule-param	
 Grammar/python.gram	378	378	rule:param_star_annotation	param_star_annotation[arg_ty]: a=NAME b=star_annotation { _PyAST_arg(a->v.Name.id, b, NULL, EXTRA) }	modelled	pygrammar-rule-param-star-annotation	
-Grammar/python.gram	379	379	rule:annotation	annotation[expr_ty]: ':' a=expression { a }	todo		withdrawn: no clause for a missing expression after ':' (only default has it): 'x:' accepted as an annotation passes; needs NULL with the mark back; entries were pygrammar-rule-annotation-default
-Grammar/python.gram	380	380	rule:star_annotation	star_annotation[expr_ty]: ':' a=star_expression { a }	todo		withdrawn: no clause for a missing star_expression: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-annotation-default
+Grammar/python.gram	379	379	rule:annotation	annotation[expr_ty]: ':' a=expression { a }	todo		awaiting re-review: pygrammar-rule-annotation-default,pygrammar-whole-annotation
+Grammar/python.gram	380	380	rule:star_annotation	star_annotation[expr_ty]: ':' a=star_expression { a }	todo		awaiting re-review: pygrammar-rule-annotation-default,pygrammar-whole-star-annotation
 Grammar/python.gram	381	381	rule:default	default[expr_ty]: '=' a=expression { a } | invalid_default	modelled	pygrammar-rule-annotation-default	
-Grammar/python.gram	386	386	rule:if_stmt	if_stmt[stmt_ty]:	todo		withdrawn: no clause for a missing named_expression, ':', block: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-if-stmt
-Grammar/python.gram	391	391	rule:elif_stmt	elif_stmt[stmt_ty]:	todo		withdrawn: no clause for a missing named_expression, ':', block: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-elif-stmt
-Grammar/python.gram	396	396	rule:else_block	else_block[asdl_stmt_seq*]:	todo		withdrawn: no clause for a missing block: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-else-block
-Grammar/python.gram	403	403	rule:while_stmt	while_stmt[stmt_ty]:	todo		withdrawn: no clause for a missing named_expression, ':', block: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-while-stmt
-Grammar/python.gram	410	410	rule:for_stmt	for_stmt[stmt_ty]:	todo		withdrawn: success and a failure of star_expressions after 'in' are stated; no clause says what happens when 'in', ':' or the block is missing in the first pass, so a rule with an optional ':' (accepts `for x in y NEWLINE block`) passes; needs NULL with the mark back for each missing part; entries were pygrammar-rule-for-stmt
-Grammar/python.gram	421	421	rule:with_stmt	with_stmt[stmt_ty]:	todo		withdrawn: no clause for a missing ')', 'with': a rule in which that part is optional passes; helper _gather_34 is not stated either; needs NULL with the mark back; entries were pygrammar-rule-with-stmt,pygrammar-rule-async-with-type-comment
-Grammar/python.gram	433	433	rule:with_item	with_item[withitem_ty]:	todo		withdrawn: no clause for a missing star_target: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-with-item
-Grammar/python.gram	441	441	rule:try_stmt	try_stmt[stmt_ty]:	todo		withdrawn: no clause for a missing block, _loop1_37: a rule in which that part is optional passes; helper _loop1_36, _loop1_37 is not stated either; needs NULL with the mark back; entries were pygrammar-rule-try-stmt
-Grammar/python.gram	453	453	rule:except_block	except_block[excepthandler_ty]:	todo		withdrawn: no clause for a missing block, NAME: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-except-block
-Grammar/python.gram	467	467	rule:except_star_block	except_star_block[excepthandler_ty]:	todo		withdrawn: no clause for a missing expression, block, NAME, expressions: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-except-star-block
-Grammar/python.gram	480	480	rule:finally_block	finally_block[asdl_stmt_seq*]:	todo		withdrawn: no clause for a missing block: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-finally-block
-Grammar/python.gram	487	487	rule:match_stmt	match_stmt[stmt_ty]:	todo		withdrawn: no clause for a missing subject_expr, NEWLINE, INDENT, _loop1_38, DEDENT: a rule in which that part is optional passes; helper _loop1_38 is not stated either; needs NULL with the mark back; entries were pygrammar-rule-match-stmt
-Grammar/python.gram	492	492	rule:subject_expr	subject_expr[expr_ty]:	todo		withdrawn: no clause for the case that named_expression fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-subject-expr
-Grammar/python.gram	497	497	rule:case_block	case_block[match_case_ty]:	todo		withdrawn: no clause for a missing patterns, ':', block: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-case-block
+Grammar/python.gram	386	386	rule:if_stmt	if_stmt[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-if-stmt,pygrammar-whole-if-stmt
+Grammar/python.gram	391	391	rule:elif_stmt	elif_stmt[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-elif-stmt,pygrammar-whole-elif-stmt
+Grammar/python.gram	396	396	rule:else_block	else_block[asdl_stmt_seq*]:	todo		awaiting re-review: pygrammar-rule-else-block,pygrammar-whole-else-block
+Grammar/python.gram	403	403	rule:while_stmt	while_stmt[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-while-stmt,pygrammar-whole-while-stmt
+Grammar/python.gram	410	410	rule:for_stmt	for_stmt[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-for-stmt,pygrammar-whole-for-stmt
+Grammar/python.gram	421	421	rule:with_stmt	with_stmt[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-with-stmt,pygrammar-rule-async-with-type-comment,pygrammar-whole-with-stmt
+Grammar/python.gram	433	433	rule:with_item	with_item[withitem_ty]:	todo		awaiting re-review: pygrammar-rule-with-item,pygrammar-whole-with-item
+Grammar/python.gram	441	441	rule:try_stmt	try_stmt[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-try-stmt,pygrammar-whole-try-stmt
+Grammar/python.gram	453	453	rule:except_block	except_block[excepthandler_ty]:	todo		awaiting re-review: pygrammar-rule-except-block,pygrammar-whole-except-block
+Grammar/python.gram	467	467	rule:except_star_block	except_star_block[excepthandler_ty]:	todo		awaiting re-review: pygrammar-rule-except-star-block,pygrammar-whole-except-star-block
+Grammar/python.gram	480	480	rule:finally_block	finally_block[asdl_stmt_seq*]:	todo		awaiting re-review: pygrammar-rule-finally-block,pygrammar-whole-finally-block
+Grammar/python.gram	487	487	rule:match_stmt	match_stmt[stmt_ty]:	todo		awaiting re-review: pygrammar-rule-match-stmt,pygrammar-whole-match-stmt
+Grammar/python.gram	492	492	rule:subject_expr	subject_expr[expr_ty]:	todo		awaiting re-review: pygrammar-rule-subject-expr,pygrammar-whole-subject-expr
+Grammar/python.gram	497	497	rule:case_block	case_block[match_case_ty]:	todo		awaiting re-review: pygrammar-rule-case-block,pygrammar-whole-case-block
 Grammar/python.gram	502	502	rule:guard	guard[expr_ty]: 'if' guard=named_expression { guard }	modelled	pygrammar-rule-guard	
-Grammar/python.gram	504	504	rule:patterns	patterns[pattern_ty]:	todo		withdrawn: no clause for the case that pattern fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-patterns
+Grammar/python.gram	504	504	rule:patterns	patterns[pattern_ty]:	todo		awaiting re-review: pygrammar-rule-patterns,pygrammar-whole-patterns
 Grammar/python.gram	509	509	rule:pattern	pattern[pattern_ty]:	modelled	pygrammar-rule-pattern	
 Grammar/python.gram	513	513	rule:as_pattern	as_pattern[pattern_ty]:	modelled	pygrammar-rule-as-pattern	
-Grammar/python.gram	518	518	rule:or_pattern	or_pattern[pattern_ty]:	todo		withdrawn: equal to the result of helper _gather_40, for which nothing is stated: a helper with another separator or token, or that stops after one item, passes; needs GatherSep / Loop1Over / Loop0Over for it; entries were pygrammar-rule-or-pattern
+Grammar/python.gram	518	518	rule:or_pattern	or_pattern[pattern_ty]:	todo		awaiting re-review: pygrammar-rule-or-pattern,pygrammar-whole-or-pattern
 Grammar/python.gram	522	522	rule:closed_pattern	closed_pattern[pattern_ty] (memo):	modelled	pygrammar-rule-closed-pattern	
 Grammar/python.gram	533	533	rule:literal_pattern	literal_pattern[pattern_ty]:	modelled	pygrammar-rule-literal-pattern	
 Grammar/python.gram	542	542	rule:literal_expr	literal_expr[expr_ty]:	modelled	pygrammar-rule-literal-expr	
@@ -86,8 +86,8 @@ Grammar/python.gram	579	579	rule:wildcard_pattern	wildcard_pattern[pattern_ty]:	
 Grammar/python.gram	582	582	rule:value_pattern	value_pattern[pattern_ty]:	modelled	pygrammar-rule-value-pattern	
 Grammar/python.gram	585	585	rule:attr	attr[expr_ty]:	modelled	pygrammar-rule-attr	
 Grammar/python.gram	589	589	rule:name_or_attr	name_or_attr[expr_ty]:	modelled	pygrammar-rule-name-or-attr	
-Grammar/python.gram	593	593	rule:group_pattern	group_pattern[pattern_ty]:	todo		withdrawn: no clause for a missing ')': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-group-pattern
-Grammar/python.gram	596	596	rule:sequence_pattern	sequence_pattern[pattern_ty]:	todo		withdrawn: no clause for a missing ']', ')': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-sequence-pattern
+Grammar/python.gram	593	593	rule:group_pattern	group_pattern[pattern_ty]:	todo		awaiting re-review: pygrammar-rule-group-pattern,pygrammar-whole-group-pattern
+Grammar/python.gram	596	596	rule:sequence_pattern	sequence_pattern[pattern_ty]:	todo		awaiting re-review: pygrammar-rule-sequence-pattern,pygrammar-whole-sequence-pattern
 Grammar/python.gram	600	600	rule:open_sequence_pattern	open_sequence_pattern[asdl_seq*]:	modelled	pygrammar-rule-open-sequence-pattern	
 Grammar/python.gram	604	604	rule:maybe_sequence_pattern	maybe_sequence_pattern[asdl_seq*]:	modelled	pygrammar-rule-maybe-sequence-pattern	
 Grammar/python.gram	607	607	rule:maybe_star_pattern	maybe_star_pattern[pattern_ty]:	modelled	pygrammar-rule-maybe-star-pattern	
@@ -108,21 +108,21 @@ Grammar/python.gram	701	701	rule:type_param_bound	type_param_bound[expr_ty]: ':'
 Grammar/python.gram	702	702	rule:type_param_default	type_param_default[expr_ty]: '=' e=expression {	modelled	pygrammar-rule-type-param-default	
 Grammar/python.gram	704	704	rule:type_param_starred_default	type_param_starred_default[expr_ty]: '=' e=star_expression {	modelled	pygrammar-rule-type-param-starred-default	
 Grammar/python.gram	710	710	rule:expressions	expressions[expr_ty]:	modelled	pygrammar-rule-expressions	
-Grammar/python.gram	716	716	rule:expression	expression[expr_ty] (memo):	todo		withdrawn: no clause for the case that lambdef fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-expression
-Grammar/python.gram	724	724	rule:if_expression	if_expression[expr_ty]:	todo		withdrawn: no clause for a missing expression: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-if-expression
-Grammar/python.gram	727	727	rule:yield_expr	yield_expr[expr_ty]:	todo		withdrawn: no clause for a missing expression: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-yield-expr
-Grammar/python.gram	731	731	rule:star_expressions	star_expressions[expr_ty]:	todo		withdrawn: no clause for the case that star_expression fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-star-expressions
+Grammar/python.gram	716	716	rule:expression	expression[expr_ty] (memo):	todo		awaiting re-review: pygrammar-rule-expression,pygrammar-whole-expression
+Grammar/python.gram	724	724	rule:if_expression	if_expression[expr_ty]:	todo		awaiting re-review: pygrammar-rule-if-expression,pygrammar-whole-if-expression
+Grammar/python.gram	727	727	rule:yield_expr	yield_expr[expr_ty]:	todo		awaiting re-review: pygrammar-rule-yield-expr,pygrammar-whole-yield-expr
+Grammar/python.gram	731	731	rule:star_expressions	star_expressions[expr_ty]:	todo		awaiting re-review: pygrammar-rule-star-expressions,pygrammar-whole-star-expressions
 Grammar/python.gram	737	737	rule:star_expression	star_expression[expr_ty] (memo):	modelled	pygrammar-rule-star-expression	
 Grammar/python.gram	741	741	rule:star_named_expressions	star_named_expressions[asdl_expr_seq*]: a[asdl_expr_seq*]=','.star_named_expression+ [','] { a }	modelled	pygrammar-rule-star-named-expressions	
 Grammar/python.gram	743	743	rule:star_named_expressions_sequence	star_named_expressions_sequence[asdl_expr_seq*]: a[asdl_expr_seq*]=','.star_named_expression_sequence+ [','] { a }	modelled	pygrammar-rule-star-named-expressions-sequence	
 Grammar/python.gram	745	745	rule:star_named_expression	star_named_expression[expr_ty]:	modelled	pygrammar-rule-star-named-expression	
 Grammar/python.gram	749	749	rule:star_named_expression_sequence	star_named_expression_sequence[expr_ty]:	modelled	pygrammar-rule-star-named-expression-sequence	
 Grammar/python.gram	753	753	rule:assignment_expression	assignment_expression[expr_ty]:	modelled	pygrammar-rule-assignment-expression	
-Grammar/python.gram	758	758	rule:named_expression	named_expression[expr_ty]:	todo		withdrawn: no clause for the case that expression fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-named-expression
+Grammar/python.gram	758	758	rule:named_expression	named_expression[expr_ty]:	todo		awaiting re-review: pygrammar-rule-named-expression,pygrammar-whole-named-expression
 Grammar/python.gram	763	763	rule:disjunction	disjunction[expr_ty] (memo):	modelled	pygrammar-rule-disjunction	
 Grammar/python.gram	770	770	rule:conjunction	conjunction[expr_ty] (memo):	modelled	pygrammar-rule-conjunction	
-Grammar/python.gram	777	777	rule:inversion	inversion[expr_ty] (memo):	todo		withdrawn: no clause for the case that comparison fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-inversion
-Grammar/python.gram	784	784	rule:comparison	comparison[expr_ty]:	todo		withdrawn: no clause for the case that bitwise_or fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-comparison
+Grammar/python.gram	777	777	rule:inversion	inversion[expr_ty] (memo):	todo		awaiting re-review: pygrammar-rule-inversion,pygrammar-whole-inversion
+Grammar/python.gram	784	784	rule:comparison	comparison[expr_ty]:	todo		awaiting re-review: pygrammar-rule-comparison,pygrammar-whole-comparison
 Grammar/python.gram	793	793	rule:compare_op_bitwise_or_pair	compare_op_bitwise_or_pair[CmpopExprPair*]:	modelled	pygrammar-rule-compare-op-bitwise-or-pair	
 Grammar/python.gram	806	806	rule:eq_bitwise_or	eq_bitwise_or[CmpopExprPair*]: '==' a=bitwise_or { _PyPegen_cmpop_expr_pair(p, Eq, a) }	modelled	pygrammar-rule-eq-bitwise-or	
 Grammar/python.gram	807	807	rule:noteq_bitwise_or	noteq_bitwise_or[CmpopExprPair*]:	modelled	pygrammar-rule-noteq-bitwise-or	
@@ -134,26 +134,26 @@ Grammar/python.gram	813	813	rule:notin_bitwise_or	notin_bitwise_or[CmpopExprPair
 Grammar/python.gram	814	814	rule:in_bitwise_or	in_bitwise_or[CmpopExprPair*]: 'in' a=bitwise_or { _PyPegen_cmpop_expr_pair(p, In, a) }	modelled	pygrammar-rule-in-bitwise-or	
 Grammar/python.gram	815	815	rule:isnot_bitwise_or	isnot_bitwise_or[CmpopExprPair*]: 'is' 'not' a=bitwise_or { _PyPegen_cmpop_expr_pair(p, IsNot, a) }	modelled	pygrammar-rule-isnot-bitwise-or	
 Grammar/python.gram	816	816	rule:is_bitwise_or	is_bitwise_or[CmpopExprPair*]: 'is' a=bitwise_or { _PyPegen_cmpop_expr_pair(p, Is, a) }	modelled	pygrammar-rule-is-bitwise-or	
-Grammar/python.gram	821	821	rule:bitwise_or	bitwise_or[expr_ty]:	todo		withdrawn: no clause for a missing bitwise_xor: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-bitwise-or
-Grammar/python.gram	825	825	rule:bitwise_xor	bitwise_xor[expr_ty]:	todo		withdrawn: no clause for a missing bitwise_and: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-bitwise-xor
-Grammar/python.gram	829	829	rule:bitwise_and	bitwise_and[expr_ty]:	todo		withdrawn: no clause for a missing shift_expr: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-bitwise-and
-Grammar/python.gram	833	833	rule:shift_expr	shift_expr[expr_ty]:	todo		withdrawn: no clause for a missing sum: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-shift-expr
-Grammar/python.gram	842	842	rule:sum	sum[expr_ty]:	todo		withdrawn: no clause for a missing term: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-sum,pygrammar-rule-sum-sub-sub
-Grammar/python.gram	847	847	rule:term	term[expr_ty]:	todo		withdrawn: no clause for a missing factor: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-term
-Grammar/python.gram	856	856	rule:factor	factor[expr_ty] (memo):	todo		withdrawn: no clause for the case that power fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-factor
-Grammar/python.gram	862	862	rule:power	power[expr_ty]:	todo		withdrawn: no clause for a missing factor: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-power
-Grammar/python.gram	871	871	rule:await_primary	await_primary[expr_ty] (memo):	todo		withdrawn: no clause for a missing primary: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-await-primary
-Grammar/python.gram	875	875	rule:primary	primary[expr_ty]:	todo		withdrawn: no clause for a missing NAME, ')', slices, ']': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-primary
-Grammar/python.gram	886	886	rule:slices	slices[expr_ty]:	todo		withdrawn: no clause for the case that _gather_66 fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-slices
-Grammar/python.gram	890	890	rule:slice	slice[expr_ty]:	todo		withdrawn: no clause for the case that named_expression fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-slice
-Grammar/python.gram	894	894	rule:atom	atom[expr_ty]:	todo		withdrawn: no clause for the case that NAME, strings, _tmp_68, _tmp_69, _tmp_70 fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-atom
+Grammar/python.gram	821	821	rule:bitwise_or	bitwise_or[expr_ty]:	todo		awaiting re-review: pygrammar-rule-bitwise-or,pygrammar-whole-bitwise-or
+Grammar/python.gram	825	825	rule:bitwise_xor	bitwise_xor[expr_ty]:	todo		awaiting re-review: pygrammar-rule-bitwise-xor,pygrammar-whole-bitwise-xor
+Grammar/python.gram	829	829	rule:bitwise_and	bitwise_and[expr_ty]:	todo		awaiting re-review: pygrammar-rule-bitwise-and,pygrammar-whole-bitwise-and
+Grammar/python.gram	833	833	rule:shift_expr	shift_expr[expr_ty]:	todo		awaiting re-review: pygrammar-rule-shift-expr,pygrammar-whole-shift-expr
+Grammar/python.gram	842	842	rule:sum	sum[expr_ty]:	todo		awaiting re-review: pygrammar-rule-sum,pygrammar-rule-sum-sub-sub,pygrammar-whole-sum
+Grammar/python.gram	847	847	rule:term	term[expr_ty]:	todo		awaiting re-review: pygrammar-rule-term,pygrammar-whole-term
+Grammar/python.gram	856	856	rule:factor	factor[expr_ty] (memo):	todo		awaiting re-review: pygrammar-rule-factor,pygrammar-whole-factor
+Grammar/python.gram	862	862	rule:power	power[expr_ty]:	todo		awaiting re-review: pygrammar-rule-power,pygrammar-whole-power
+Grammar/python.gram	871	871	rule:await_primary	await_primary[expr_ty] (memo):	todo		awaiting re-review: pygrammar-rule-await-primary,pygrammar-whole-await-primary
+Grammar/python.gram	875	875	rule:primary	primary[expr_ty]:	todo		awaiting re-review: pygrammar-rule-primary,pygrammar-whole-primary
+Grammar/python.gram	886	886	rule:slices	slices[expr_ty]:	todo		awaiting re-review: pygrammar-rule-slices,pygrammar-whole-slices
+Grammar/python.gram	890	890	rule:slice	slice[expr_ty]:	todo		awaiting re-review: pygrammar-rule-slice,pygrammar-whole-slice
+Grammar/python.gram	894	894	rule:atom	atom[expr_ty]:	todo		awaiting re-review: pygrammar-rule-atom,pygrammar-whole-atom
 Grammar/python.gram	906	906	rule:group	group[expr_ty]:	modelled	pygrammar-rule-group	
-Grammar/python.gram	913	913	rule:lambdef	lambdef[expr_ty]:	todo		withdrawn: no clause for a missing expression: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-lambdef
+Grammar/python.gram	913	913	rule:lambdef	lambdef[expr_ty]:	todo		awaiting re-review: pygrammar-rule-lambdef,pygrammar-whole-lambdef
 Grammar/python.gram	917	917	rule:lambda_params	lambda_params[arguments_ty]:	modelled	pygrammar-rule-lambda-params	
 Grammar/python.gram	925	925	rule:lambda_parameters	lambda_parameters[arguments_ty]:	modelled	pygrammar-rule-lambda-parameters	
 Grammar/python.gram	935	935	rule:lambda_slash_no_default	lambda_slash_no_default[asdl_arg_seq*]:	modelled	pygrammar-rule-lambda-slash-no-default	
 Grammar/python.gram	939	939	rule:lambda_slash_with_default	lambda_slash_with_default[SlashWithDefault*]:	modelled	pygrammar-rule-lambda-slash-with-default	
-Grammar/python.gram	943	943	rule:lambda_star_etc	lambda_star_etc[StarEtc*]:	todo		withdrawn: no clause for a missing lambda_param_no_default, _loop1_77: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-lambda-star-etc
+Grammar/python.gram	943	943	rule:lambda_star_etc	lambda_star_etc[StarEtc*]:	todo		awaiting re-review: pygrammar-rule-lambda-star-etc,pygrammar-whole-lambda-star-etc
 Grammar/python.gram	951	951	rule:lambda_kwds	lambda_kwds[arg_ty]:	modelled	pygrammar-rule-lambda-kwds	
 Grammar/python.gram	955	955	rule:lambda_param_no_default	lambda_param_no_default[arg_ty]:	modelled	pygrammar-rule-lambda-param-no-default	
 Grammar/python.gram	958	958	rule:lambda_param_with_default	lambda_param_with_default[NameDefaultPair*]:	modelled	pygrammar-rule-lambda-param-with-default	
@@ -175,7 +175,7 @@ Grammar/python.gram	1010	1010	rule:string	string[expr_ty]: s[Token*]=STRING { _P
 Grammar/python.gram	1011	1011	rule:strings	strings[expr_ty] (memo):	modelled	pygrammar-rule-strings	
 Grammar/python.gram	1016	1016	rule:list	list[expr_ty]:	modelled	pygrammar-rule-list	
 Grammar/python.gram	1019	1019	rule:tuple	tuple[expr_ty]:	modelled	pygrammar-rule-tuple	
-Grammar/python.gram	1023	1023	rule:set	set[expr_ty]: '{' a=star_named_expressions_sequence '}' { _PyAST_Set(a, EXTRA) }	todo		withdrawn: no clause for a missing '}': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-set
+Grammar/python.gram	1023	1023	rule:set	set[expr_ty]: '{' a=star_named_expressions_sequence '}' { _PyAST_Set(a, EXTRA) }	todo		awaiting re-review: pygrammar-rule-set,pygrammar-whole-set
 Grammar/python.gram	1028	1028	rule:dict	dict[expr_ty]:	modelled	pygrammar-rule-dict	
 Grammar/python.gram	1036	1036	rule:double_starred_kvpairs	double_starred_kvpairs[asdl_seq*]: a=','.double_starred_kvpair+ [','] { a }	modelled	pygrammar-rule-double-starred-kvpairs	
 Grammar/python.gram	1038	1038	rule:double_starred_kvpair	double_starred_kvpair[KeyValuePair*]:	modelled	pygrammar-rule-double-starred-kvpair	
@@ -192,18 +192,18 @@ Grammar/python.gram	1089	1089	rule:kwargs	kwargs[asdl_seq*]:	modelled	pygrammar-
 Grammar/python.gram	1094	1094	rule:starred_expression	starred_expression[expr_ty]:	modelled	pygrammar-rule-starred-expression	
 Grammar/python.gram	1099	1099	rule:kwarg_or_starred	kwarg_or_starred[KeywordOrStarred*]:	modelled	pygrammar-rule-kwarg-or-starred	
 Grammar/python.gram	1105	1105	rule:kwarg_or_double_starred	kwarg_or_double_starred[KeywordOrStarred*]:	modelled	pygrammar-rule-kwarg-or-double-starred	
-Grammar/python.gram	1118	1118	rule:star_targets	star_targets[expr_ty]:	todo		withdrawn: equal to the result of helper _loop0_97, for which nothing is stated: a helper with another separator or token, or that stops after one item, passes; needs GatherSep / Loop1Over / Loop0Over for it; entries were pygrammar-rule-star-targets
+Grammar/python.gram	1118	1118	rule:star_targets	star_targets[expr_ty]:	todo		awaiting re-review: pygrammar-rule-star-targets,pygrammar-whole-star-targets
 Grammar/python.gram	1123	1123	rule:star_targets_list_seq	star_targets_list_seq[asdl_expr_seq*]: a[asdl_expr_seq*]=','.star_target+ [','] { a }	modelled	pygrammar-rule-star-targets-list-seq	
 Grammar/python.gram	1125	1125	rule:star_targets_tuple_seq	star_targets_tuple_seq[asdl_expr_seq*]:	modelled	pygrammar-rule-star-targets-tuple-seq	
-Grammar/python.gram	1129	1129	rule:star_target	star_target[expr_ty] (memo):	todo		withdrawn: no clause for the case that target_with_star_atom fails too: a rule that accepts something else there passes; needs NULL with the mark back (weaker fault: all alternatives that succeed are fixed); entries were pygrammar-rule-star-target
-Grammar/python.gram	1134	1134	rule:target_with_star_atom	target_with_star_atom[expr_ty] (memo):	todo		withdrawn: no clause for a missing NAME, slices, ']': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-target-with-star-atom
+Grammar/python.gram	1129	1129	rule:star_target	star_target[expr_ty] (memo):	todo		awaiting re-review: pygrammar-rule-star-target,pygrammar-whole-star-target
+Grammar/python.gram	1134	1134	rule:target_with_star_atom	target_with_star_atom[expr_ty] (memo):	todo		awaiting re-review: pygrammar-rule-target-with-star-atom,pygrammar-whole-target-with-star-atom
 Grammar/python.gram	1139	1139	rule:star_atom	star_atom[expr_ty]:	modelled	pygrammar-rule-star-atom	
-Grammar/python.gram	1145	1145	rule:single_target	single_target[expr_ty]:	todo		withdrawn: no clause for a missing ')': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-single-target
+Grammar/python.gram	1145	1145	rule:single_target	single_target[expr_ty]:	todo		awaiting re-review: pygrammar-rule-single-target,pygrammar-whole-single-target
 Grammar/python.gram	1150	1150	rule:single_subscript_attribute_target	single_subscript_attribute_target[expr_ty]:	modelled	pygrammar-rule-single-subscript-attribute-target	
-Grammar/python.gram	1154	1154	rule:t_primary	t_primary[expr_ty]:	todo		withdrawn: no clause for a missing NAME, slices, ']': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-t-primary
+Grammar/python.gram	1154	1154	rule:t_primary	t_primary[expr_ty]:	todo		awaiting re-review: pygrammar-rule-t-primary,pygrammar-whole-t-primary
 Grammar/python.gram	1166	1166	rule:t_lookahead	t_lookahead: '(' | '[' | '.'	modelled	pygrammar-rule-t-lookahead	
-Grammar/python.gram	1171	1171	rule:del_targets	del_targets[asdl_expr_seq*]: a[asdl_expr_seq*]=','.del_target+ [','] { a }	todo		withdrawn: equal to the result of helper _gather_103, for which nothing is stated: a helper with another separator or token, or that stops after one item, passes; needs GatherSep / Loop1Over / Loop0Over for it; entries were pygrammar-rule-del-targets
-Grammar/python.gram	1173	1173	rule:del_target	del_target[expr_ty] (memo):	todo		withdrawn: no clause for a missing NAME, slices, ']': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-del-target
+Grammar/python.gram	1171	1171	rule:del_targets	del_targets[asdl_expr_seq*]: a[asdl_expr_seq*]=','.del_target+ [','] { a }	todo		awaiting re-review: pygrammar-rule-del-targets,pygrammar-whole-del-targets
+Grammar/python.gram	1173	1173	rule:del_target	del_target[expr_ty] (memo):	todo		awaiting re-review: pygrammar-rule-del-target,pygrammar-whole-del-target
 Grammar/python.gram	1178	1178	rule:del_t_atom	del_t_atom[expr_ty]:	modelled	pygrammar-rule-del-t-atom	
 Grammar/python.gram	1188	1188	rule:type_expressions	type_expressions[asdl_expr_seq*]:	modelled	pygrammar-rule-type-expressions	
 Grammar/python.gram	1205	1205	rule:func_type_comment	func_type_comment[Token*]:	modelled	pygrammar-rule-func-type-comment	
@@ -215,11 +215,11 @@ Grammar/python.gram	1251	1251	rule:invalid_type_param	invalid_type_param:	modell
 Grammar/python.gram	1263	1263	rule:invalid_expression	invalid_expression:	modelled	pygrammar-rule-invalid-expression	
 Grammar/python.gram	1281	1281	rule:invalid_if_expression	invalid_if_expression:	modelled	pygrammar-rule-invalid-if-expression	
 Grammar/python.gram	1287	1287	rule:invalid_named_expression	invalid_named_expression(memo):	modelled	pygrammar-rule-invalid-named-expression	
-Grammar/python.gram	1297	1297	rule:invalid_assignment	invalid_assignment:	todo		withdrawn: no clause for a missing augassign, annotated_rhs: a rule in which that part is optional passes; helper _loop0_121, _loop0_122 is not stated either; needs NULL with the mark back; entries were pygrammar-rule-invalid-assignment
-Grammar/python.gram	1317	1317	rule:invalid_ann_assign_target	invalid_ann_assign_target[expr_ty]:	todo		withdrawn: no clause for a missing ')': a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-invalid-ann-assign-target
-Grammar/python.gram	1321	1321	rule:invalid_raise_stmt	invalid_raise_stmt:	todo		withdrawn: no clause for a missing expression: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-invalid-raise-stmt
+Grammar/python.gram	1297	1297	rule:invalid_assignment	invalid_assignment:	todo		awaiting re-review: pygrammar-rule-invalid-assignment,pygrammar-whole-invalid-assignment
+Grammar/python.gram	1317	1317	rule:invalid_ann_assign_target	invalid_ann_assign_target[expr_ty]:	todo		awaiting re-review: pygrammar-rule-invalid-ann-assign-target,pygrammar-whole-invalid-ann-assign-target
+Grammar/python.gram	1321	1321	rule:invalid_raise_stmt	invalid_raise_stmt:	todo		awaiting re-review: pygrammar-rule-invalid-raise-stmt,pygrammar-whole-invalid-raise-stmt
 Grammar/python.gram	1326	1326	rule:invalid_del_stmt	invalid_del_stmt:	modelled	pygrammar-rule-invalid-del-stmt	
-Grammar/python.gram	1329	1329	rule:invalid_assert_stmt	invalid_assert_stmt:	todo		withdrawn: no clause for a missing expression: a rule in which that part is optional passes; needs NULL with the mark back; entries were pygrammar-rule-invalid-assert-stmt
+Grammar/python.gram	1329	1329	rule:invalid_assert_stmt	invalid_assert_stmt:	todo		awaiting re-review: pygrammar-rule-invalid-assert-stmt,pygrammar-whole-invalid-assert-stmt
 Grammar/python.gram	1348	1348	rule:invalid_block	invalid_block:	modelled	pygrammar-rule-invalid-block	
 Grammar/python.gram	1350	1350	rule:invalid_comprehension	invalid_comprehension:	modelled	pygrammar-rule-invalid-comprehension	
 Grammar/python.gram	1360	1360	rule:invalid_parameters	invalid_parameters:	modelled	pygrammar-rule-invalid-parameters	
@@ -236,7 +236,7 @@ Grammar/python.gram	1416	1416	rule:invalid_with_item	invalid_with_item:	modelled
 Grammar/python.gram	1420	1420	rule:invalid_for_if_clause	invalid_for_if_clause:	modelled	pygrammar-rule-invalid-for-if-clause	
 Grammar/python.gram	1424	1424	rule:invalid_for_target	invalid_for_target:	modelled	pygrammar-rule-invalid-for-target	
 Grammar/python.gram	1428	1428	rule:invalid_group	invalid_group:	modelled	pygrammar-rule-invalid-group	
-Grammar/python.gram	1433	1433	rule:invalid_import	invalid_import:	todo		withdrawn: no clause for a missing 'from', dotted_name, NEWLINE: a rule in which that part is optional passes; helper _gather_138 is not stated either; needs NULL with the mark back; entries were pygrammar-rule-invalid-import,pygrammar-rule-lazy-import-diagnosed
+Grammar/python.gram	1433	1433	rule:invalid_import	invalid_import:	todo		awaiting re-review: pygrammar-rule-invalid-import,pygrammar-rule-lazy-import-diagnosed,pygrammar-whole-invalid-import
 Grammar/python.gram	1438	1438	rule:invalid_dotted_as_name	invalid_dotted_as_name:	modelled	pygrammar-rule-dotted-as-name-name-target,pygrammar-rule-paren-name-target,pygrammar-rule-invalid-dotted-as-name	
 Grammar/python.gram	1442	1442	rule:invalid_import_from_as_name	invalid_import_from_as_name:	modelled	pygrammar-rule-import-from-as-name-name-target,pygrammar-rule-invalid-import-from-as-name	
 Grammar/python.gram	1447	1447	rule:invalid_import_from	invalid_import_from:	modelled	pygrammar-rule-invalid-import-from	
