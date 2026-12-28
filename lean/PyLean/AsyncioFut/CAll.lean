@@ -14,7 +14,7 @@ structure Env (W E : Type) where
   loopOf : W → Nat → Nat
   /-- `task.done()`, the read of the attribute included -/
   done : Nat → W → Except E Ans × W
-  /-- `get_loop()`, or `_loop` for an object without `get_loop` (`get_future_loop`, `:264-287`) -/
+  /-- `get_loop()`, or `_loop` for an object without `get_loop` (`get_future_loop`, `:319-340`) -/
   getLoop : Nat → W → Except E Nat × W
   /-- `hash(task)`, that `PySet_Add` calls -/
   hash : Nat → W → Except E Unit × W

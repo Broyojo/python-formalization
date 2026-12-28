@@ -445,21 +445,21 @@ def statisticsEntries : List Entry := [
     ("covariance(x, y) for any ints, Fractions and floats that are values of floats, 2 to 2**20 pairs. Let m = fsum(x)/n and p = fsum(y)/n as floats. The result times n - 1 is " ++
       "the sum of the products of the deviations from the exact means, plus n*(m - xbar)*(p - ybar), up to 2**-50 of the sum of |xi - m|*|yi - p|, and 2**-900. " ++
       "And m is the exact mean rounded once if the items are multiples of a 2**k with absolute values that add up to less than 2**(53+k). " ++
-      "Limits: the sum of |xi - m|*|yi - p| at most 2**980, no deviation overflows; ints and Fractions that are no floats, Decimals, inf and NaN are not in it.")
+      "Limits: the sum of |xi - m|*|yi - p| at most 2**980, no deviation overflows; ints and Fractions that are no floats, Decimals, inf and NaN are not in it; fsum(x)/n is what the model's fsum gives, and only for items on one such grid is it pinned to the rounded mean here (fsum itself: mathint-fsum-whole, mathint-fsum-paths).")
     "Lib/statistics.py:675-684" ``PairP.CovarianceAny ``PairP.covarianceAny_proven,
   st "correlation-law" ["correlation"]
     ("correlation(x, y, method=m): the errors for different lengths, for fewer than two points and for a method other than 'linear' and 'ranked', in this order, before an item is " ++
       "looked at. 'ranked', for ints, Fractions, finite floats and Decimals, 2 to 100000 pairs: each item becomes its rank less the middle one, equal items sharing the mean of their " ++
       "places; 'linear', under the conditions of calstat-statistics-covariance-law: its deviation from the mean. The result is sum(a*b) / v, rounded once, for a float v > 0 " ++
       "with |v*v - s| <= (1 + 2**-40) * 2**-52 * s, s = sum(a*a) * sum(b*b); if a sum of squares is 0, which is so exactly if all items of that input are equal, " ++
-      "StatisticsError('at least one of the inputs is constant'). Limits: s >= 2**-900 for the value (below it calstat-statistics-correlation-proportional is refuted); the text of the " ++
+      "StatisticsError('at least one of the inputs is constant'). Limits: method is always given, so its default, 'linear', is not in the statement; s >= 2**-900 for the value (below it calstat-statistics-correlation-proportional is refuted); the text of the " ++
       "unknown-method error is compared only by its type where repr(method) is not the plain quoted text.")
     "Lib/statistics.py:687-739" ``PairP.CorrelationLaw ``PairP.correlationLaw_proven,
   st "correlation-any" ["correlation"]
     ("correlation(x, y), linear, for any ints, Fractions and floats that are values of floats, 2 to 2**20 pairs. With m = fsum(x)/n and p = fsum(y)/n there are three floats sxy, sxx, syy, " ++
       "each the sum of the products of the deviations from the exact means (x with y, x with x, y with y) plus n times the product of the errors of the two means used, up to 2**-51 of the sum of the absolute " ++
       "products and 2**-950. The result is sxy / v, rounded once, with |v*v - sxx*syy| <= (1 + 2**-40) * 2**-52 * sxx*syy; if sxx or syy is 0 the input is refused as constant. " ++
-      "So a constant input whose mean is rounded away from it is not refused (calstat-statistics-correlation-constant). Limits: the three sums of absolute products at most 2**980; sxx*syy >= 2**-900 for the value.")
+      "So a constant input whose mean is rounded away from it is not refused (calstat-statistics-correlation-constant). Limits: the three sums of absolute products at most 2**980; sxx*syy >= 2**-900 for the value; fsum(x)/n is what the model's fsum gives, and only for items on one grid (calstat-statistics-covariance-any) is it pinned to the rounded mean (fsum itself: mathint-fsum-whole, mathint-fsum-paths).")
     "Lib/statistics.py:711-739" ``PairP.CorrelationAny ``PairP.correlationAny_proven
 ]
 
