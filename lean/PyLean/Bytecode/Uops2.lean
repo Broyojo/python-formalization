@@ -640,11 +640,8 @@ def LOAD_ATTR_PROPERTY (e : Env) : M Unit := do
   BM.lift (_SAVE_RETURN_OFFSET e)
   _PUSH_FRAME nf
 
-/-- `:3098`. On 3.15 this ends in `_SAVE_RETURN_OFFSET + _PUSH_FRAME`, where 3.14 went through
-`DISPATCH_INLINED` and its `start_frame` recursion check. -/
-def LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN (e : Env) : M Unit := do
-  _GUARD_TYPE_VERSION e
-  _CHECK_PEP_523
+/-- `:3079`: `(owner -- new_frame)`. The cache holds `[type version, func version, getattribute]`. -/
+def _LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN_FRAME (e : Env) : M Frame := do
   let f := (e.cache[2]?).getD .null
   let (func, co) ← BM.lift do
     let func ← cachedFunc f (cacheNat e 1)
@@ -654,7 +651,14 @@ def LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN (e : Env) : M Unit := do
   let name ← BM.lift (getName e (e.oparg >>> 1))
   let ins ← popN 1
   let nf := frameInitialize co func.code func f .null
-  let nf := { nf with fast := (nf.fast.setIfInBounds 0 (ins.headD .null)).setIfInBounds 1 (.str name) }
+  pure { nf with fast := (nf.fast.setIfInBounds 0 (ins.headD .null)).setIfInBounds 1 (.str name) }
+
+/-- `:3098`. On 3.15 this ends in `_SAVE_RETURN_OFFSET + _PUSH_FRAME`, where 3.14 went through
+`DISPATCH_INLINED` and its `start_frame` recursion check. -/
+def LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN (e : Env) : M Unit := do
+  _GUARD_TYPE_VERSION e
+  _CHECK_PEP_523
+  let nf ← _LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN_FRAME e
   BM.lift (_SAVE_RETURN_OFFSET e)
   _PUSH_FRAME nf
 

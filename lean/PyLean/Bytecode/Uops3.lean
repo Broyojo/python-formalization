@@ -586,7 +586,7 @@ version (`Objects/typeobject.c`), so under that version it is the `__init__` tha
 finds. The model reads it that way rather than from the instruction's cache, whose object
 reference would belong to the profiling run of the `quick` difftest. Note that nothing here looks
 at `Py_TPFLAGS_IS_ABSTRACT`: `bytecode-call-alloc-abstract`. -/
-def _ALLOCATE_OBJECT (e : Env) : M Unit := stk (e.oparg + 2) (e.oparg + 2) fun
+def _ALLOCATE_OBJECT (e : Env) : M Unit := stkK (e.oparg + 2) (e.oparg + 2) fun
   | c :: _ :: args => do
     let some init ← (e.om.typeLookup c "__init__" : RM _) | fault "_spec_cache.init is NULL"
     deoptIf !(← hasStackSpace)

@@ -49,6 +49,7 @@ import PyLean.Bytecode.SpecDictSet
 import PyLean.Bytecode.SpecIterTier2
 import PyLean.Bytecode.SpecTraceUops
 import PyLean.Bytecode.SpecInlineValues
+import PyLean.Bytecode.SpecFramePushWrong
 
 /-!
 The bytecode virtual machine: `Python/bytecodes.c`, `Python/ceval.c`, `Python/intrinsics.c`,
@@ -62,6 +63,10 @@ open PyLean.Registry
 
 /-- Opcode names in the `opcode:NAME` form of `coverage/methods/Python__bytecodes.c.tsv`. -/
 def op (n : String) : String := "opcode:" ++ n
+
+/-- The difftest of the instructions that push a frame without a call. -/
+def framePushNote : String :=
+  "Difftest: python3 difftest/bytecode_pushframe_diff.py --cases 20000, seeds 1, 2, 3, 4 (whole programs, three quarters of them on the specialized forms): 100%. A generator that is dropped while suspended in a finally that prints is not generated there, because the machine runs no finalizer."
 
 def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-load-name", pyFile := "Python/bytecodes.c"
@@ -1620,7 +1625,37 @@ def entries : List Entry := GenObj.entries ++ [
     statement := "enumerate.__reduce__() is (type(en), (the wrapped iterator, index)), where the index is en_longindex when there is one and else en_index, or the exception of a failed allocation; nothing changes."
     source := "enum_reduce, Objects/enumobject.c:275-289"
     status := .proven, prop := ``IterObj.EnumAny.ReduceAny, thm := some ``IterObj.EnumAny.reduceAny_proven
-    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. reduce_unique: the statement fixes the function. Wrong functions refuted: en_index only, the index of the last pair, always 0. Allocations can fail in the model, and the difftest does not reach that. " }
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. reduce_unique: the statement fixes the function. Wrong functions refuted: en_index only, the index of the last pair, always 0. Allocations can fail in the model, and the difftest does not reach that. " },
+  { id := "bytecode-send-gen", pyFile := "Python/bytecodes.c"
+    pyFns := [op "SEND_GEN", op "_SEND_GEN_FRAME"]
+    statement := "For every state and object model, on (receiver, null, v): _SEND_GEN_FRAME exits with nothing changed unless the receiver is exactly a generator or a coroutine whose gi_frame_state is below FRAME_EXECUTING (so not running and not finished); else v is taken off the stack and put on the generator's own, the generator is marked FRAME_EXECUTING, its gi_exc_state goes on top of tstate->exc_info, return_offset becomes INSTRUCTION_SIZE + oparg, and its frame comes back. SEND_GEN then makes that frame current: the caller is saved with receiver and null on its stack, py_recursion_remaining is one less, the next instruction is the generator's own. With the exits going to SEND, and while py_recursion_remaining is above 0, the state left is the one that the generic SEND leaves, for every live receiver and every v."
+    source := "Python/bytecodes.c:1724-1745, SEND at :1676-1722, _PUSH_FRAME at :4628-4642; specialized opcode refines its generic form"
+    status := .proven, prop := ``SendGenSpec, thm := some ``sendGenSpec_proven
+    notes := "Without recursion budget SEND raises RecursionError and SEND_GEN goes on: bytecode-send-gen-recursion. Refuted in Lean: None sent for v, return_offset 0, no exc_info link, v left on the caller's stack, an instruction that does nothing, one that always exits, one with a recursion check. " ++ framePushNote },
+  { id := "bytecode-for-iter-gen", pyFile := "Python/bytecodes.c"
+    pyFns := [op "FOR_ITER_GEN", op "_FOR_ITER_GEN_FRAME"]
+    statement := "For every state and object model, on (iter, null): _FOR_ITER_GEN_FRAME exits with nothing changed unless iter is exactly a generator (a coroutine exits) whose gi_frame_state is below FRAME_EXECUTING; else None goes on the generator's stack, the generator is marked FRAME_EXECUTING, its gi_exc_state goes on top of tstate->exc_info, return_offset becomes INSTRUCTION_SIZE + oparg, and iter and null stay. FOR_ITER_GEN then makes the frame current as SEND_GEN does. While py_recursion_remaining is above 0 this is the state in which the generic SEND of None to that generator, on (iter, null, None), leaves the machine."
+    source := "Python/bytecodes.c:4103-4123, SEND at :1676-1722, _PUSH_FRAME at :4628-4642"
+    status := .proven, prop := ``ForIterGenSpec, thm := some ``forIterGenSpec_proven
+    notes := "The generic FOR_ITER runs the generator inside tp_iternext (gen_iternext, a call that returns after the yield), which the object model leaves open, so the comparison is with the generic SEND, which enters the frame in the same way; FOR_ITER itself is compared by the difftest only. Without recursion budget: bytecode-for-iter-gen-recursion. Refuted in Lean: accepting a coroutine, no None on the generator's stack, return_offset without the instruction's size, an instruction that does nothing, one that pops the iterator, one that does not count the frame. " ++ framePushNote },
+  { id := "bytecode-load-attr-property", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_ATTR_PROPERTY", op "_LOAD_ATTR_PROPERTY_FRAME"]
+    statement := "For every state and object model, on (owner), with the cached getter a function whose code is in the program: LOAD_ATTR_PROPERTY exits with nothing changed when the tp_version_tag of the owner's type is not the cached one, then when the getter's func_version is not the cached one, then when the data stack has no room; else the owner is taken off the stack and the getter's frame is entered with the owner in its first local, all other locals NULL, f_locals NULL, the function's globals and builtins, return_offset the size of the instruction, and one frame counted. When the getter is a simple function of one parameter, as the specializer demands, that frame is the one _PyEvalFramePushAndInit builds for the call fget(owner)."
+    source := "Python/bytecodes.c:3056-3077, _GUARD_TYPE_VERSION at :2862-2866, _PUSH_FRAME at :4628-4642; the specializer's demand, Python/specialize.c:834, :1484-1506"
+    status := .proven, prop := ``LoadAttrPropertySpec, thm := some ``loadAttrPropertySpec_proven
+    notes := "The generic LOAD_ATTR calls the getter inside property.__get__, which the object model leaves open: the statement compares the frame with the one of the generic call, and the difftest compares the values. Without recursion budget: bytecode-property-frame-recursion. Refuted in Lean: no owner in the frame, the owner left on the stack, no look at the function's version, an instruction that does nothing, no return offset, no guard of the type. " ++ framePushNote },
+  { id := "bytecode-load-attr-getattribute", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN", op "_LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN_FRAME"]
+    statement := "For every state, object model and name, on (owner), with the cached __getattribute__ a function whose code is in the program and co_names[oparg >> 1] the name: LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN exits with nothing changed when the tp_version_tag of the owner's type is not the cached one, then when the function's func_version is not the cached one, then when the data stack has no room; else the owner is taken off the stack and the function's frame is entered with the owner in the first local and the name in the second, all others NULL, return_offset the size of the instruction, and one frame counted. When it is a simple function of two parameters that frame is the one _PyEvalFramePushAndInit builds for the call __getattribute__(owner, name)."
+    source := "Python/bytecodes.c:3079-3105, _GUARD_TYPE_VERSION at :2862-2866, _PUSH_FRAME at :4628-4642"
+    status := .proven, prop := ``LoadAttrGetattributeSpec, thm := some ``loadAttrGetattributeSpec_proven
+    notes := "The generic LOAD_ATTR calls it inside slot_tp_getattr_hook, which the object model leaves open: as for bytecode-load-attr-property. The specializer installs the instruction only for a function of two parameters (Python/specialize.c:914). Without recursion budget: bytecode-getattribute-frame-recursion. Refuted in Lean: name and owner exchanged, no name, no look at the function's version, an instruction that does nothing, no return offset, no guard of the type. " ++ framePushNote },
+  { id := "bytecode-call-alloc-init", pyFile := "Python/bytecodes.c"
+    pyFns := [op "CALL_ALLOC_AND_ENTER_INIT", op "_CHECK_OBJECT", op "_ALLOCATE_OBJECT", op "_CREATE_INIT_FRAME"]
+    statement := "For every state and object model, on (callable, self_or_null, args[oparg]): _CHECK_OBJECT exits, with nothing changed, exactly when self_or_null is not NULL, the callable is no class, or its tp_version_tag is not the cached one. _ALLOCATE_OBJECT exits with nothing changed when the data stack has no room; else it puts the class's cached __init__ in the callable's place and a new instance of the class, its slots NULL and its inline values valid and empty, in the place of NULL, the arguments staying. CALL_ALLOC_AND_ENTER_INIT takes these exits in the order class, recursion budget (py_recursion_remaining <= 1), stack space, always before anything is allocated; else _PyEvalFramePushAndInit binds (self, *args) to __init__: its exception goes out with the operands consumed and no frame left, and otherwise __init__'s frame is current, below it the frame of _Py_InitCleanup with the new object on its stack, below that the caller without the operands and with return_offset 4, and two frames are counted. For a simple __init__ of oparg + 1 parameters the frame has self and the arguments in its first locals."
+    source := "Python/bytecodes.c:4758-4823, _CHECK_RECURSION_REMAINING at :4611-4613, _PUSH_FRAME at :4628-4642"
+    status := .proven, prop := ``AllocInitSpec, thm := some ``allocInitSpec_proven
+    notes := "The generic CALL makes the instance inside type_call, which the object model leaves open; the difftest compares the results. A class with abstract methods is instantiated here and not by CALL: bytecode-call-alloc-abstract. Not modelled: a failed allocation (MemoryError, ERROR_NO_POP), as everywhere in this machine. _spec_cache.init is read as the __init__ that the type lookup finds under the same version. Refuted in Lean: a check that never exits, one that ignores the version, one that ignores self_or_null, one that always exits; an allocation that leaves the class on the stack, makes an instance of another class, or ignores the stack space; a call that does nothing, leaves out the cleanup frame, counts one frame, or allocates before the recursion check. " ++ framePushNote }
 ]
 
 end PyLean.Bytecode
