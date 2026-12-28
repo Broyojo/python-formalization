@@ -126,7 +126,8 @@ theorem unmarshalRules_proven : UnmarshalRules := by
 * an entry: `time.mktime` of the DOS date/time fields (`toc_entry[6]`, `toc_entry[5]`), its
   exception caught the same way (clauses 6-7), else `(mtime, file_size)` with `file_size` the
   uncompressed size `toc_entry[3]` (clause 8). -/
-def MtimeAndSizeRules : Prop :=
+def MtimeAndSizeSpec (getMtimeAndSize : ∀ {S R : Type}, ZImpEnv S R → Zimp → UStr → ZM (Int × Nat)) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (z : Zimp) (path : UStr) (s : ZState),
     let caught := fun (e : Exc) => e.cls = "KeyError" ∨ e.cls = "IndexError" ∨ e.cls = "TypeError"
     (endsCO path = false → getMtimeAndSize E z path s = (s, .error assertErr)) ∧
@@ -143,6 +144,9 @@ def MtimeAndSizeRules : Prop :=
           getMtimeAndSize E z path s = (s', .error e)) ∧
         (∀ m, E.mktime (dostimeTuple t.date t.time) = .ok m →
           getMtimeAndSize E z path s = (s', .ok (m, t.fileSize))))
+
+/-- `MtimeAndSizeSpec` of the mirrored body. -/
+def MtimeAndSizeRules : Prop := MtimeAndSizeSpec @getMtimeAndSize
 
 theorem mtimeAndSizeRules_proven : MtimeAndSizeRules := by
   intro S R E z path s
@@ -162,11 +166,15 @@ theorem mtimeAndSizeRules_proven : MtimeAndSizeRules := by
 /-- `_parse_dostime(d, t)`, `:769-777`: `time.mktime` is called with exactly (bits 9-15 of the
 date + 1980, bits 5-8, bits 0-4, bits 11-15 of the time, bits 5-10, 2 * bits 0-4), and its
 outcome is the result. For instance date `0x5A21`, time `0x6C2F` is 2025-01-01 13:33:30. -/
-def ParseDostimeRules : Prop :=
+def ParseDostimeSpec (parseDostime : ∀ {S R : Type}, ZImpEnv S R → Nat → Nat → PyE Int) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (d t : Nat),
     parseDostime E d t = E.mktime ((d / 512 : Nat) + 1980, ((d / 32) % 16 : Nat), (d % 32 : Nat),
       (t / 2048 : Nat), ((t / 32) % 64 : Nat), ((t % 32) * 2 : Nat)) ∧
     dostimeTuple 0x5A21 0x6C2F = (2025, 1, 1, 13, 33, 30)
+
+/-- `ParseDostimeSpec` of the mirrored body. -/
+def ParseDostimeRules : Prop := ParseDostimeSpec @parseDostime
 
 theorem parseDostimeRules_proven : ParseDostimeRules := by
   intro S R E d t
@@ -181,7 +189,8 @@ theorem parseDostimeRules_proven : ParseDostimeRules := by
 `_get_files()` raising `KeyError`: `None` (clause 2), another exception propagates (clause 3);
 `path[:-1]` not a key: `None` (clause 4); its entry: `_get_data(self.archive, entry)`, outcome
 and state as they are (clause 5). -/
-def PycSourceRules : Prop :=
+def PycSourceSpec (getPycSource : ∀ {S R : Type}, ZImpEnv S R → Zimp → UStr → ZM (Option Bytes)) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (z : Zimp) (path : UStr) (s : ZState),
     (endsCO path = false → getPycSource E z path s = (s, .error assertErr)) ∧
     (endsCO path = true → ∀ s' e, getFiles E z s = (s', .error e) →
@@ -193,6 +202,9 @@ def PycSourceRules : Prop :=
         getPycSource E z path s = (match getDataZ E z.archive t s' with
           | (s2, .ok b) => (s2, .ok (some b))
           | (s2, .error e) => (s2, .error e)))
+
+/-- `PycSourceSpec` of the mirrored body. -/
+def PycSourceRules : Prop := PycSourceSpec @getPycSource
 
 theorem pycSourceRules_proven : PycSourceRules := by
   intro S R E z path s
@@ -268,12 +280,16 @@ source, module)`, `:763-765`, compiles exactly the normalized bytes, with `pathn
 (clause 5). Wrong functions: replacing `\r` before `\r\n` fails clause 2 (it gives two `\n`);
 replacing only the first `\r\n` fails clause 2 on `\r\n\r\n`; keeping a lone `\r` fails
 clause 3. -/
-def LineEndingRules : Prop :=
+def LineEndingSpec (normalizeLineEndings : Bytes → Bytes) (compileSource : ∀ {S R : Type}, ZImpEnv S R → UStr → Bytes → UStr → PyE Nat) :
+    Prop :=
   normalizeLineEndings [] = [] ∧
   (∀ r, normalizeLineEndings (13 :: 10 :: r) = 10 :: normalizeLineEndings r) ∧
   (∀ r, r.head? ≠ some 10 → normalizeLineEndings (13 :: r) = 10 :: normalizeLineEndings r) ∧
   (∀ x r, x ≠ 13 → normalizeLineEndings (x :: r) = x :: normalizeLineEndings r) ∧
   (∀ {S R : Type} (E : ZImpEnv S R) p src m, compileSource E p src m = E.compile (normalizeLineEndings src) p m)
+
+/-- `LineEndingSpec` of the mirrored bodies. -/
+def LineEndingRules : Prop := LineEndingSpec normalizeLineEndings @compileSource
 
 theorem lineEndingRules_proven : LineEndingRules := by
   refine ⟨by decide, fun r => ?_, fun r h => ?_, fun x r h => ?_, fun _ _ _ _ => rfl⟩
@@ -395,7 +411,8 @@ theorem moduleCodeStepRules_proven : ModuleCodeStepRules := by
 `:125-132`, is its code with `compile_source` true (clause 2); `get_filename(fullname)`,
 `:158-168`, its `modpath` with `compile_source` false, so a `.py` entry is never read or compiled
 (clause 3); both propagate its exception (clause 4). -/
-def GetCodeRules : Prop :=
+def GetCodeSpec (getModuleCode : ∀ {S R : Type}, ZImpEnv S R → Zimp → UStr → Bool → ZM (Option ZCode × Bool × UStr)) (getCode : ∀ {S R : Type}, ZImpEnv S R → Zimp → UStr → ZM (Option ZCode)) (getFilename : ∀ {S R : Type}, ZImpEnv S R → Zimp → UStr → ZM UStr) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (z : Zimp) (fn : UStr) (s : ZState) (c : Bool),
     getModuleCode E z fn c = moduleCodeLoop E z fn (getModulePath z fn) c searchOrder none ∧
     (∀ s' code ip mp, getModuleCode E z fn true s = (s', .ok (code, ip, mp)) →
@@ -404,6 +421,9 @@ def GetCodeRules : Prop :=
       getFilename E z fn s = (s', .ok mp)) ∧
     (∀ s' e, getModuleCode E z fn true s = (s', .error e) → getCode E z fn s = (s', .error e)) ∧
     (∀ s' e, getModuleCode E z fn false s = (s', .error e) → getFilename E z fn s = (s', .error e))
+
+/-- `GetCodeSpec` of the mirrored bodies. -/
+def GetCodeRules : Prop := GetCodeSpec @getModuleCode @getCode @getFilename
 
 theorem getCodeRules_proven : GetCodeRules := by
   intro S R E z fn s c
@@ -492,7 +512,8 @@ theorem getDataRules_proven : GetDataRules := by
 * another exception propagates (clause 3);
 * not a regular file (`st_mode & 0o170000 != 0o100000`): `ZipImportError('not a Zip file',
   path=p)` (clause 4); a regular file: done (clause 5). -/
-def BackUpRules : Prop :=
+def BackUpSpec (backUp : ∀ {S R : Type}, ZImpEnv S R → Nat → UStr → List UStr → PyE (UStr × List UStr)) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (fuel : Nat) (p : UStr) (pre : List UStr),
     (∀ e, E.stat p = .error e → (Ext.isOSError e ∨ e.cls = "ValueError") → (pathSplit p).1 = p →
       backUp E (fuel + 1) p pre = .error (zie "not a Zip file" (some p))) ∧
@@ -504,6 +525,9 @@ def BackUpRules : Prop :=
       backUp E (fuel + 1) p pre = .error (zie "not a Zip file" (some p))) ∧
     (∀ st, E.stat p = .ok st → st.mode &&& 0o170000 = 0o100000 →
       backUp E (fuel + 1) p pre = .ok (p, pre))
+
+/-- `BackUpSpec` of the mirrored body. -/
+def BackUpRules : Prop := BackUpSpec @backUp
 
 theorem backUpRules_proven : BackUpRules := by
   intro S R E fuel p pre

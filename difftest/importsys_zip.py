@@ -190,9 +190,9 @@ def damage(rng, b):
     if r < 0.7 or not b:
         return b
     b = bytearray(b)
-    if r < 0.65:
+    if r < 0.75:
         return bytes(rng.randrange(256) for _ in range(rng.randint(1, 30))) + bytes(b)
-    if r < 0.72:
+    if r < 0.8:
         return bytes(b) + bytes(rng.randrange(256) for _ in range(rng.randint(1, 30)))
     if r < 0.9:
         for _ in range(rng.randint(1, 3)):

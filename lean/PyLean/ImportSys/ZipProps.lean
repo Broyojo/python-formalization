@@ -57,7 +57,8 @@ END_CENTRAL_DIR_SIZE + END_CENTRAL_DIR_SIZE_64 + END_CENTRAL_DIR_LOCATOR_SIZE_64
 * `fp.seek(header_position - central_directory_size)` raises: wrapped (clause 8);
 * otherwise the central-directory loop from there, with `count = 0` and `arc_offset =
   header_position - size - position` (clause 9). -/
-def ReadBodyRules : Prop :=
+def ReadBodySpec (readBody : ZFile → UStr → Nat → PyE Files) :
+    Prop :=
   ∀ (fp : ZFile) (a : UStr) (fuel : Nat),
     (∀ e, fp.seekEnd = .error e →
       readBody fp a fuel = .error (if Ext.isOSError e then canRead a else e)) ∧
@@ -81,6 +82,9 @@ def ReadBodyRules : Prop :=
       (cds ≤ hp → cdp ≤ hp → 0 ≤ hp - cds - cdp → fp.seek (hp - cds).toNat = .ok () →
         readBody fp a fuel = (cdLoop fp ⟨a, num, cdp, (hp - cds - cdp).toNat⟩ fuel
           (hp - cds).toNat 0 []).map (·.2)))
+
+/-- `ReadBodySpec` of the mirrored body. -/
+def ReadBodyRules : Prop := ReadBodySpec readBody
 
 theorem readBodyRules_proven : ReadBodyRules := by
   intro fp a fuel
@@ -126,8 +130,9 @@ theorem readBodyRules_proven : ReadBodyRules := by
   22 bytes is `corrupt Zip file` (clause 4), else `header_position = file_size - len(data) +
   pos`, size from bytes 12-16, position from 16-20, count from 8-10 (clause 5).
 `rfindSub` is `bytes.rfind`: the last occurrence (clause 6 pins it: an occurrence at `i` and none
-after it). -/
-def EndRecordRules : Prop :=
+after it; clause 7: `none` only when there is no occurrence at all). -/
+def EndRecordSpec (endRecord : UStr → Nat → Bytes → PyE (Int × Nat × Nat × Nat)) (rfindSub : Bytes → Bytes → Option Nat) :
+    Prop :=
   ∀ (a : UStr) (n : Nat) (data : Bytes),
     (rfindSub STRING_END_ARCHIVE data = none →
       endRecord a n data = .error (zie s!"not a Zip file: {reprS a}" (some a))) ∧
@@ -147,7 +152,11 @@ def EndRecordRules : Prop :=
         .ok ((n : Int) - data.length + p, Pyc.fromLE (slice data (p + 12) (p + 16)),
           Pyc.fromLE (slice data (p + 16) (p + 20)), Pyc.fromLE (slice data (p + 8) (p + 10))))) ∧
     (∀ pat i, pat ≠ [] → rfindSub pat data = some i →
-      pat.isPrefixOf (data.drop i) ∧ ∀ j, i < j → j < data.length → ¬ pat.isPrefixOf (data.drop j))
+      pat.isPrefixOf (data.drop i) ∧ ∀ j, i < j → j < data.length → ¬ pat.isPrefixOf (data.drop j)) ∧
+    (∀ pat, pat ≠ [] → rfindSub pat data = none → ∀ j, j < data.length → ¬ pat.isPrefixOf (data.drop j))
+
+/-- `EndRecordSpec` of the mirrored bodies. -/
+def EndRecordRules : Prop := EndRecordSpec endRecord rfindSub
 
 /-- `slice (slice d p q) i j` for `j ≤ q - p`. -/
 theorem slice_slice (d : Bytes) (p q i j : Nat) (h : i ≤ j) (hj : j ≤ q - p) :
@@ -210,7 +219,8 @@ theorem rfindSub_spec (pat : Bytes) : ∀ (data : Bytes) (i : Nat),
 theorem endRecordRules_proven : EndRecordRules := by
   intro a n data
   refine ⟨fun h => ?_, fun p64 p h64 h he => ⟨fun hl => ?_, fun hl => ?_⟩,
-    fun p h hn => ⟨fun hl => ?_, fun hl => ?_⟩, fun pat i _ h => rfindSub_spec pat data i h⟩
+    fun p h hn => ⟨fun hl => ?_, fun hl => ?_⟩, fun pat i _ h => rfindSub_spec pat data i h,
+    fun pat _ h j hj hp => by simpa [h] using rfindSub_isSome pat data j hj hp⟩
   · unfold endRecord; cases rfindSub STRING_END_ZIP_64 data <;> simp [h]
   · unfold endRecord; rw [h64, h]
     simp only [he, ite_true, endRecord.zip64Record, END_CENTRAL_DIR_SIZE_64,
@@ -272,7 +282,8 @@ theorem endRecordRules_proven : EndRecordRules := by
 * the record (`cdEntry`) fails: its exception (clause 6); else the entry is stored under its name
   (`files[name] = t`, a repeated name keeps its first place) and the loop goes on after the name,
   extra and comment with `count + 1` (clause 7). -/
-def CdLoopRules : Prop :=
+def CdLoopSpec (cdLoop : ZFile → CD → Nat → Nat → Nat → Files → PyE (Nat × Files)) :
+    Prop :=
   ∀ (fp : ZFile) (c : CD) (fuel pos count : Nat) (files : Files),
     (∀ e, fp.read pos 46 = .error e → cdLoop fp c (fuel + 1) pos count files = .error e) ∧
     (∀ b, fp.read pos 46 = .ok b → b.length < 4 →
@@ -289,6 +300,9 @@ def CdLoopRules : Prop :=
     (∀ b pos' nm t, fp.read pos 46 = .ok b → b.take 4 = CENTRAL_SIG → b.length = 46 →
       cdEntry fp c b (pos + 46) = .ok (pos', nm, t) →
       cdLoop fp c (fuel + 1) pos count files = cdLoop fp c fuel pos' (count + 1) (dset nm (some t) files))
+
+/-- `CdLoopSpec` of the mirrored body. -/
+def CdLoopRules : Prop := CdLoopSpec cdLoop
 
 theorem cdLoopRules_proven : CdLoopRules := by
   intro fp c fuel pos count files
@@ -335,7 +349,8 @@ length 28-30, extra length 30-32, comment length 32-34, local header offset 42-4
   comment (clause 7);
 * some field is `0xffffffff`: the zip64 lookup over the extra data fails (clause 8) or gives the
   three fields, which then go through the same offset check and entry (clause 9). -/
-def CdEntryRules : Prop :=
+def CdEntrySpec (cdEntry : ZFile → CD → Bytes → Nat → PyE (Nat × UStr × Toc)) :
+    Prop :=
   ∀ (fp : ZFile) (c : CD) (b : Bytes) (pos : Nat), b.length = 46 →
     let ns := fld b 28 2
     let xl := fld b 30 2 + fld b 32 2
@@ -369,6 +384,9 @@ def CdEntryRules : Prop :=
         (fo' > c.cdp → cdEntry fp c b pos =
           .error (zie s!"bad local header offset: {reprS c.archive}" (some c.archive))) ∧
         (fo' ≤ c.cdp → cdEntry fp c b pos = .ok (pos + ns + xl, s, entry s fs' ds' fo'))))
+
+/-- `CdEntrySpec` of the mirrored body. -/
+def CdEntryRules : Prop := CdEntrySpec cdEntry
 
 theorem cdEntryRules_proven : CdEntryRules := by
   intro fp c b pos hb
@@ -422,7 +440,8 @@ theorem cdEntryRules_proven : CdEntryRules := by
   (clause 3) or holds more than 3 values (clause 4): `can't read header extra`; else the values
   are unpacked from offset 4 and assigned (clause 5);
 * another tag: skip `4 + size` bytes (clause 6). -/
-def Zip64ExtraRules : Prop :=
+def Zip64ExtraSpec (zip64Extra : UStr → Nat → Nat → Nat → Nat → Bytes → PyE (Nat × Nat × Nat)) :
+    Prop :=
   ∀ (a : UStr) (fs ds fo fuel : Nat) (ex : Bytes), ex ≠ [] →
     let tag := Pyc.fromLE (ex.take 2)
     let size := Pyc.fromLE (slice ex 2 4)
@@ -437,12 +456,16 @@ def Zip64ExtraRules : Prop :=
     (4 + size ≤ ex.length → tag ≠ 1 →
       zip64Extra a fs ds fo (fuel + 1) ex = zip64Extra a fs ds fo fuel (ex.drop (4 + size)))
 
+/-- `Zip64ExtraSpec` of the mirrored body. -/
+def Zip64ExtraRules : Prop := Zip64ExtraSpec zip64Extra
+
 /-- The end of the zip64 lookup: the data runs out without the tag, the fields are unchanged
 (clause 1, the `while ... else`). The assignment (`take64`, `:475-480`): each field equal to
 `0xffffffff`, in the order file size, compressed size, offset, takes the next value (clause 2);
 with fewer values than such fields `values.pop(0)` raises `IndexError('pop from empty list')`
 (clause 3). -/
-def Take64Rules : Prop :=
+def Take64Spec (zip64Extra : UStr → Nat → Nat → Nat → Nat → Bytes → PyE (Nat × Nat × Nat)) (take64 : Nat → Nat → Nat → List Nat → PyE (Nat × Nat × Nat)) :
+    Prop :=
   ∀ (a : UStr) (fs ds fo fuel : Nat) (vs : List Nat),
     zip64Extra a fs ds fo fuel [] = .ok (fs, ds, fo) ∧
     let k := (if fs = MAX_UINT32 then 1 else 0) + (if ds = MAX_UINT32 then 1 else 0) +
@@ -452,6 +475,9 @@ def Take64Rules : Prop :=
     (k ≤ vs.length → take64 fs ds fo vs = .ok (if fs = MAX_UINT32 then vs.getD 0 0 else fs,
       if ds = MAX_UINT32 then vs.getD i1 0 else ds, if fo = MAX_UINT32 then vs.getD i2 0 else fo)) ∧
     (vs.length < k → take64 fs ds fo vs = .error IndexErr)
+
+/-- `Take64Spec` of the mirrored bodies. -/
+def Take64Rules : Prop := Take64Spec zip64Extra take64
 
 theorem zip64ExtraRules_proven : Zip64ExtraRules := by
   intro a fs ds fo fuel ex hne
@@ -507,7 +533,8 @@ theorem take64Rules_proven : Take64Rules := by
 byte by byte through `cp437_table` (clause 4). The decoder agrees with UTF-8 on ASCII
 (clause 5), rejects a lone continuation byte, an overlong two-byte form and a surrogate, and
 decodes `é` (clause 6). -/
-def DecodeNameRules : Prop :=
+def DecodeNameSpec (decodeName : UStr → Nat → Bytes → PyE UStr) :
+    Prop :=
   ∀ (a : UStr) (flags : Nat) (nm : Bytes),
     (∀ s, (flags / 0x800) % 2 = 1 → utf8Decode nm = some s → decodeName a flags nm = .ok s) ∧
     ((flags / 0x800) % 2 = 1 → utf8Decode nm = none →
@@ -517,6 +544,9 @@ def DecodeNameRules : Prop :=
     ((∀ b ∈ nm, b < 128) → utf8Decode nm = some nm) ∧
     (utf8Decode [0x80] = none ∧ utf8Decode [0xC0, 0x80] = none ∧ utf8Decode [0xED, 0xA0, 0x80] = none
       ∧ utf8Decode [0xC3, 0xA9] = some [0xE9])
+
+/-- `DecodeNameSpec` of the mirrored body. -/
+def DecodeNameRules : Prop := DecodeNameSpec decodeName
 
 theorem decodeNameRules_proven : DecodeNameRules := by
   intro a flags nm
@@ -811,7 +841,8 @@ loop stops early at a key already present. The loop body for one name: no parent
 parent already present (5), or the parent added as `None` and the loop going on from it (6).
 Wrong functions: adding no parent directories, or only the immediate parent, fails clause 3
 for `a/b/c`; adding `a/b` without the slash fails clause 3; adding a `Toc` fails clause 2. -/
-def ImplicitDirsRules : Prop :=
+def ImplicitDirsSpec (implicitDirs : Files → Files) (addParents : Nat → UStr → Files → Files) :
+    Prop :=
   (∀ (f : Files) (k : UStr) (v : Option Toc), dget k f = some v → dget k (implicitDirs f) = some v) ∧
   (∀ (f : Files) (k : UStr) (t : Toc), dget k (implicitDirs f) = some (some t) → dget k f = some (some t)) ∧
   (∀ (f : Files) (k : UStr), mem k (implicitDirs f) = true ↔
@@ -821,6 +852,9 @@ def ImplicitDirsRules : Prop :=
     addParents (fuel + 1) name f = f) ∧
   (∀ fuel name f i, parentCut name = some i → dget (name.take (i + 1)) f = none →
     addParents (fuel + 1) name f = addParents fuel (name.take (i + 1)) (dset (name.take (i + 1)) none f))
+
+/-- `ImplicitDirsSpec` of the mirrored bodies. -/
+def ImplicitDirsRules : Prop := ImplicitDirsSpec implicitDirs addParents
 
 theorem implicitDirs_keys (f : Files) (k : UStr) : mem k (implicitDirs f) = true ↔
     (mem k f = true ∨ ∃ n, mem n f = true ∧ IsAnc k n) := by

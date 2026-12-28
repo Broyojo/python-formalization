@@ -100,12 +100,16 @@ theorem getFilesRules_proven : GetFilesRules := by
 /-- `zipimporter.invalidate_caches()`, `:229-231`: it returns `None`, drops this archive's
 cache entry, keeps every other archive's entry and the other globals (clause 1), so the next
 `_get_files` reads the archive again: its dict when `_read_directory` succeeds (clause 2). -/
-def InvalidateCachesRules : Prop :=
+def InvalidateCachesSpec (invalidateCaches : Zimp → ZM Unit) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (z : Zimp) (s : ZState),
     ((invalidateCaches z s).2 = .ok () ∧ (invalidateCaches z s).1.cache.lookup z.archive = none ∧
       (∀ k, k ≠ z.archive → (invalidateCaches z s).1.cache.lookup k = s.cache.lookup k) ∧
       { (invalidateCaches z s).1 with cache := s.cache } = s) ∧
     (∀ f, readDirectory E.toZEnv z.archive = .ok f → (getFiles E z (invalidateCaches z s).1).2 = .ok f)
+
+/-- `InvalidateCachesSpec` of the mirrored body. -/
+def InvalidateCachesRules : Prop := InvalidateCachesSpec invalidateCaches
 
 theorem clookup_cons (x k : UStr) (v : Files) (r : List (UStr × Files)) :
     List.lookup x ((k, v) :: r) = if x = k then some v else List.lookup x r := by
@@ -231,12 +235,16 @@ theorem moduleInfoRules_proven : ModuleInfoRules := by
 from `_get_module_info` is `ZipImportError(f"can't find module {fullname!r}",
 name=fullname)` (clause 1); otherwise its flag (clause 2). An exception of `_get_module_info`
 propagates (clause 3). -/
-def IsPackageRules : Prop :=
+def IsPackageSpec (isPackage : ∀ {S R : Type}, ZImpEnv S R → Zimp → UStr → ZM Bool) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (z : Zimp) (s : ZState) (fn : UStr),
     (∀ s', getModuleInfo E z fn s = (s', .ok none) →
       isPackage E z fn s = (s', .error (zie s!"can't find module {reprS fn}" (name := some fn)))) ∧
     (∀ s' b, getModuleInfo E z fn s = (s', .ok (some b)) → isPackage E z fn s = (s', .ok b)) ∧
     (∀ s' e, getModuleInfo E z fn s = (s', .error e) → isPackage E z fn s = (s', .error e))
+
+/-- `IsPackageSpec` of the mirrored body. -/
+def IsPackageRules : Prop := IsPackageSpec @isPackage
 
 theorem isPackageRules_proven : IsPackageRules := by
   intro S R E z s fn
@@ -305,10 +313,14 @@ theorem findSpecRules_proven : FindSpecRules := by
 /-- `zipimporter.get_resource_reader(fullname)`, `:209-213`: the `from importlib.readers import
 ZipReader` failing propagates and no reader is made (clause 1); otherwise `ZipReader(self,
 fullname)` with exactly these arguments (clause 2). -/
-def ResourceReaderRules : Prop :=
+def ResourceReaderSpec (getResourceReader : ∀ {S R : Type}, ZImpEnv S R → Zimp → UStr → PyE R) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (z : Zimp) (fn : UStr),
     (∀ e, E.importReaders = .error e → getResourceReader E z fn = .error e) ∧
     (E.importReaders = .ok () → getResourceReader E z fn = E.zipReader z fn)
+
+/-- `ResourceReaderSpec` of the mirrored body. -/
+def ResourceReaderRules : Prop := ResourceReaderSpec @getResourceReader
 
 theorem resourceReaderRules_proven : ResourceReaderRules := by
   intro S R E z fn
@@ -326,7 +338,8 @@ theorem resourceReaderRules_proven : ResourceReaderRules := by
 * `fp.seek(file_offset + 30 + name_size + extra_size)` raises: wrapped (clause 6);
 * `fp.read(data_size)` raises: propagates (clause 7); short: `OSError("zipimport: can't read
   data")` (clause 8); else the bytes (clause 9). -/
-def ReadLocalRules : Prop :=
+def ReadLocalSpec (readLocal : ∀ {S R : Type}, ZImpEnv S R → UStr → Toc → PyE Bytes) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (a : UStr) (t : Toc),
     (∀ e, E.openCode a = .error e → readLocal E a t = .error e) ∧
     (∀ fp e, E.openCode a = .ok fp → fp.seek t.fileOffset = .error e →
@@ -347,6 +360,9 @@ def ReadLocalRules : Prop :=
         readLocal E a t = .error { cls := "OSError", msg := "zipimport: can't read data" }) ∧
       (∀ raw, fp.seek off = .ok () → fp.read off t.dataSize = .ok raw → raw.length = t.dataSize →
         readLocal E a t = .ok raw))
+
+/-- `ReadLocalSpec` of the mirrored body. -/
+def ReadLocalRules : Prop := ReadLocalSpec @readLocal
 
 theorem readLocalRules_proven : ReadLocalRules := by
   intro S R E a t
@@ -383,7 +399,8 @@ data; zlib not available")`, the import not run again (clause 2); otherwise the 
 becomes that `ZipImportError` (clause 3) while a `BaseException` such as `KeyboardInterrupt`
 propagates (clause 4). The `_zstd` loader `_get_zstd_decompressor_class()`, `:597-622`, is the
 same with both globals required (clauses 5-8). -/
-def DecompressorRules : Prop :=
+def DecompressorSpec (getZlibDecompressFunc : ∀ {S R : Type}, ZImpEnv S R → ZM Unit) (getZstdDecompressorClass : ∀ {S R : Type}, ZImpEnv S R → ZM Unit) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (s : ZState),
     (s.zlibFn = true → getZlibDecompressFunc E s = (s, .ok ())) ∧
     (s.zlibFn = false → s.importingZlib = true →
@@ -407,6 +424,9 @@ def DecompressorRules : Prop :=
         | .ok () => .ok ()
         | .error e => if isException e then .error (zie "can't decompress data; zstd not available")
           else .error e))
+
+/-- `DecompressorSpec` of the mirrored bodies. -/
+def DecompressorRules : Prop := DecompressorSpec @getZlibDecompressFunc @getZstdDecompressorClass
 
 theorem decompressorRules_proven : DecompressorRules := by
   intro S R E s
@@ -437,7 +457,8 @@ the frames joined (clause 4); `get_frame_size`'s `Exception` is that `ZipImportE
 a `BaseException` propagates (clause 6); the decompressor's exception propagates (clause 7); a
 frame that does not reach its end (`not decomp.eof`) is that `ZipImportError` (clause 8); else
 the next frame starts `frame_size` bytes on (clause 9). -/
-def ZstdRules : Prop :=
+def ZstdSpec (zstdDecompress : ∀ {S R : Type}, ZImpEnv S R → Bytes → ZM Bytes) (zstdLoop : ∀ {S R : Type}, ZImpEnv S R → Nat → Bytes → List Bytes → PyE Bytes) :
+    Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (s : ZState) (data : Bytes),
     (∀ s' e, getZstdDecompressorClass E s = (s', .error e) → zstdDecompress E data s = (s', .error e)) ∧
     (∀ s', getZstdDecompressorClass E s = (s', .ok ()) → data = [] →
@@ -456,6 +477,9 @@ def ZstdRules : Prop :=
     (∀ fuel acc n out, data ≠ [] → E.frameSize data = .ok n →
       E.zstdFrame (data.take n) = .ok (out, true) →
       zstdLoop E (fuel + 1) data acc = zstdLoop E fuel (data.drop n) (acc ++ [out]))
+
+/-- `ZstdSpec` of the mirrored bodies. -/
+def ZstdRules : Prop := ZstdSpec @zstdDecompress @zstdLoop
 
 theorem zstdRules_proven : ZstdRules := by
   intro S R E s data

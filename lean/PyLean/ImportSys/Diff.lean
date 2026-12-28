@@ -12,6 +12,7 @@ import PyLean.ImportSys.ExtRestDiff
 import PyLean.ImportSys.Util
 import PyLean.ImportSys.UtilDiff
 import PyLean.ImportSys.ZipDiff
+import PyLean.ImportSys.ZipMendDiff
 import PyLean.ImportSys.RunpyDiff
 import PyLean.ImportSys.ResDiff
 import PyLean.ImportSys.MetaDiff
@@ -325,6 +326,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   if fn == "deadlock" then return ← runDeadlock j
   if Run.Diff.runpyFns.contains fn then return ← Run.Diff.runCase fn j
   if Zip.zipFns.contains fn then return ← Zip.runZip fn j
+  if Zip.Mend.zmFns.contains fn then return ← Zip.Mend.runMend fn j
   if Rsrc.resFns.contains fn then return ← Rsrc.runRes fn j
   if Meta.metaFns.contains fn then return ← Meta.runMeta fn j
   if Meta.mdsFns.contains fn then return ← Meta.runMds j
