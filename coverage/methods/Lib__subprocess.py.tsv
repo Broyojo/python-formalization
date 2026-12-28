@@ -20,7 +20,7 @@ Lib/subprocess.py	375	384	_flush_stdin	_flush_stdin(stdin)	modelled	subprocess-h
 Lib/subprocess.py	387	398	_make_input_view	_make_input_view(input_data)	modelled	subprocess-helpers	
 Lib/subprocess.py	401	404	_translate_newlines	_translate_newlines(data, encoding, errors)	modelled	subprocess-helpers,values-subprocess	
 Lib/subprocess.py	411	418	_optim_args_from_interpreter_flags	_optim_args_from_interpreter_flags()	modelled	subprocess-flags,values-subprocess	
-Lib/subprocess.py	421	480	_args_from_interpreter_flags	_args_from_interpreter_flags()	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the list for actual flags, warning options and -X options
+Lib/subprocess.py	421	480	_args_from_interpreter_flags	_args_from_interpreter_flags()	todo		awaiting re-review: subprocess-flags,values-subprocess-interpreter-flags
 Lib/subprocess.py	483	499	_text_encoding	_text_encoding()	modelled	subprocess-flags	
 Lib/subprocess.py	502	516	call	call(*popenargs, timeout=None, **kwargs)	modelled	subprocess-call	
 Lib/subprocess.py	519	535	check_call	check_call(*popenargs, **kwargs)	modelled	subprocess-call	

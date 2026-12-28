@@ -40,6 +40,6 @@ Lib/selectors.py	491	494	KqueueSelector.__init__	__init__(self)	modelled	selecto
 Lib/selectors.py	496	497	KqueueSelector.fileno	fileno(self)	modelled	selectors-kqueue	
 Lib/selectors.py	499	515	KqueueSelector.register	register(self, fileobj, events, data=None)	modelled	selectors-kqueue	
 Lib/selectors.py	517	538	KqueueSelector.unregister	unregister(self, fileobj)	modelled	selectors-kqueue	
-Lib/selectors.py	540	561	KqueueSelector.select	select(self, timeout=None)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the list for an actual map and actual events, as selectors-select-law does for the poll-like ones
+Lib/selectors.py	540	561	KqueueSelector.select	select(self, timeout=None)	todo		awaiting re-review: selectors-kqueue,values-selectors-kqueue
 Lib/selectors.py	563	565	KqueueSelector.close	close(self)	modelled	selectors-kqueue	
 Lib/selectors.py	568	588	_can_use	_can_use(method)	modelled	selectors-choice	

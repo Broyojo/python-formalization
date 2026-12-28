@@ -146,7 +146,7 @@ theorem http302_spec : Http302Spec http302 := by
             · have := h3 n h5; omega
             · omega
 
-/-! ## `AbstractBasicAuthHandler._parse_realm` (`:950-969`, with the expression of `:930-940`) -/
+/-! ## `AbstractBasicAuthHandler._parse_realm` (`:950-969`, with the expression of `:930-938`) -/
 
 def blank (c : Nat) : Bool := c == 32 || c == 9
 def isQuote (c : Nat) : Bool := c == 34 || c == 39
