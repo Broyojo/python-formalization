@@ -43,7 +43,7 @@ def domBuilderEntries : List Entry := [
   { id := "dom-builder-fixed", pyFile := "Lib/xml/dom/xmlbuilder.py"
     pyFns := ["DocumentLS._get_async", "DocumentLS._set_async", "DocumentLS.abort", "DocumentLS.load", "DocumentLS.loadXML", "DOMImplementationLS.createDOMWriter", "DOMBuilder.parseWithContext"]
     statement := "_get_async() is False. _set_async(flag) raises NotSupportedErr for a true flag, gives None for a false one, and raises what bool(flag) raises. abort, load, loadXML and createDOMWriter raise NotImplementedError with their texts for all arguments. parseWithContext raises ValueError(\"not a legal action\") for an action not in (1, 2, 3, 4), NotImplementedError for one in it, and what the comparison raises."
-    source := "Lib/xml/dom/xmlbuilder.py:51-55, 197-200, 341-359, 384-386", status := .proven
+    source := "Lib/xml/dom/xmlbuilder.py:54-55, 197-200, 341-359, 384-386", status := .proven
     prop := ``Dom.Bld.FixedLawHere, thm := some ``Dom.Bld.fixedLawHere
     notes := "Constant bodies, but for _set_async and parseWithContext, which have one test each. Nothing is changed by any of them. Wrong functions refuted: fixed_wrong1-3 (_set_async(True) passes, the action is not looked at, load gives None)." },
   { id := "dom-builder-features", pyFile := "Lib/xml/dom/xmlbuilder.py", pyFns := ["DOMBuilder.setFeature", "DOMBuilder.supportsFeature", "DOMBuilder.canSetFeature", "DOMBuilder.getFeature", "_name_xform"]
