@@ -1,9 +1,10 @@
-"""Differential test: get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
+"""Differential test: get_parameter, get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, ContentTypeHeader, ContentDispositionHeader, MessageIDHeader and ReferencesHeader,
 Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
 with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean, Em/HvParam.lean, Em/HvAddrHd.lean and Em/HvDate.lean.
+The outcome of get_parameter for the forms of RFC 2045 and 2231 is also compared with FormLaw of Em/GetParW.lean, here on the interpreter.
 
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
@@ -37,6 +38,50 @@ def number(r):
     return "1" * r.choice([640, 4300, 4301]) if x < 0.01 else r.choice(NUM)
 
 
+PART = ["utf-8", "x", "a b", "", "'", "''", "utf-8''b", "us'en'c d", "'en'e", "%41", "u'", "a%20'x'", "(c)", " ", "\\\"", "\\", "@", ";", "é", "\udc80", "\t", "=", "*", "u'(c)'b", "a (c)'d'e", '"', "=?utf-8?q?b?="]
+
+
+def parameter(r):
+    """name, section, `*`, `=`, and a value of any kind; each may be missing"""
+    v = cf(r) + r.choice(["a", "name", "a%", "é", "\udc80", "", "a"]) + cf(r)
+    if r.random() < 0.6:
+        v += "*" + r.choice(["", "", "0", "0", "1", "2", number(r)]) + r.choice(["", "*", "*", "*"])
+    v += r.choice(["=", "=", "=", "=", "=", "=", "", "x"]) + cf(r)
+    body = "".join(r.choice(PART) for _ in range(r.randint(0, 3)))
+    x = r.random()
+    v += f'"{body}"' if x < 0.4 else f'"{body}' if x < 0.45 else body
+    return v + r.choice(["", "", cf(r), ";", "; b=c", " x", "'", "'l'z", '"q"'])
+
+
+NAMES, VALS = "abz-_.!#$&+^`{|}~09", "abz-_.!#$&+^`{|}~09%"
+
+
+def forms(r):
+    """FormLaw of Em/GetParW.lean, on the interpreter: the texts, and what each must give"""
+    P = T.HVP
+    m = "".join(r.choice(NAMES) for _ in range(r.randint(1, 4)))
+    x = "".join(r.choice(VALS) for _ in range(r.randint(1, 5)))
+    cs, lg = ("".join(r.choice(NAMES) for _ in range(r.choice([0, 0, 1, 3]))) for _ in range(2))
+    d = r.choice(["0", "00", "1", "7", "10", "01", "9" * 50])
+    end = r.choice(["", ";", "; b=c", ";;"])
+    q = '"' + r.choice(["", "a b", "x;y", 'c\\"d', "é"]) + '"'
+    first = int(d) == 0
+    delims = ["RFC2231-delimiter"] + ["attrtext"] * bool(lg) + ["RFC2231-delimiter"]
+    ini = ["attribute"] * bool(cs) + delims + ["value"]
+    want = [(f"{m}={x}", ["value"], x, None, None, 0, False), (f"{m}={q}", ["value"], q, None, None, 0, False), (f"{m}*={cs}'{lg}'{x}", ["star"] + ini, x, cs, lg, 0, True),
+            (f"{m}*{d}={x}", ["section", "value"], x, None, None, int(d), False),
+            (f"{m}*{d}*={cs}'{lg}'{x}" if first else f"{m}*{d}*={x}", ["section", "star"] + (ini if first else ["value"]), x, cs if first else None, lg if first else None, int(d), True)]
+    for v, tys, val, c, l, num, ext in want:
+        p, rest = P.get_parameter(v + end)
+        sec = [t for t in tys if t == "section"]
+        marks = sec + ["extended-parameter-marker"] * ("star" in tys)
+        assert [t.token_type for t in p] == ["attribute"] + marks + ["parameter-separator"] + [t for t in tys if t not in ("section", "star")], v
+        assert rest == end and str(p) == v and str(p[-1]) == val and not p.defects, v
+        assert (p.section_number, p.extended, p.sectioned, p.charset, getattr(p, "lang", None)) == (num, ext, bool(sec), c or "us-ascii", l or None), v
+    p, rest = P.get_parameter(m + end)
+    assert [t.token_type for t in p] == ["attribute"] and rest == end and [str(e) for e in p.defects] == [f"Parameter contains name ({m}) but no value"]
+
+
 def text(r, fn):
     if r.random() < 0.15:
         return T.email_text(r, r.choice([3, 6, 10]))
@@ -48,6 +93,8 @@ def text(r, fn):
         return ("*" if r.random() < 0.9 else "") + "".join(number(r) for _ in range(r.randint(1, 2))) + r.choice(["", "=x", "*=x", " "])
     if fn in ("parse_mime_version", "emh.mv"):
         return cf(r) + number(r) + cf(r) + ("." if r.random() < 0.8 else "") + cf(r) + number(r) + cf(r) + r.choice(["", "", "", ".1", "x", " y"])
+    if fn == "get_parameter":
+        return parameter(r)
     if fn == "parse_mime_parameters":
         return "".join((r.choice([T.emp_param(r), T.emp_param(r), "", " ", "(c) ", "@x", " x y", "a=b c", "a=b (c)", "(", '"q;r"', "a=\"b;c\"", "=?utf-8?q?b?=", ".a", "\udc80", "a*=b'c"]) + r.choice([";", ";", "; ", "", " ;"])) for _ in range(r.randint(0, 5)))
     if fn in ("emh.ct", "emh.cd") and r.random() < 0.8:
@@ -69,7 +116,7 @@ def text(r, fn):
     return "".join(r.choice(MSG) for _ in range(r.randint(0, 6)))
 
 
-LEXERS = ["get_qcontent", "get_bare_quoted_string", "get_bare_quoted_string", "get_dtext", "get_no_fold_literal", "get_section", "parse_mime_version", "get_msg_id", "parse_message_id", "parse_message_ids", "parse_content_type_header", "parse_content_disposition_header", "parse_mime_parameters", "parse_mime_parameters"]
+LEXERS = ["get_parameter", "get_parameter", "get_parameter", "get_qcontent", "get_bare_quoted_string", "get_bare_quoted_string", "get_dtext", "get_no_fold_literal", "get_section", "parse_mime_version", "get_msg_id", "parse_message_id", "parse_message_ids", "parse_content_type_header", "parse_content_disposition_header", "parse_mime_parameters", "parse_mime_parameters"]
 CLS = {"emh.mv": headerregistry.MIMEVersionHeader, "emh.un": headerregistry.UnstructuredHeader, "emh.cte": headerregistry.ContentTransferEncodingHeader,
        "emh.mid": headerregistry.MessageIDHeader, "emh.ct": headerregistry.ContentTypeHeader, "emh.cd": headerregistry.ContentDispositionHeader, "emh.ref": headerregistry.ReferencesHeader}
 
@@ -246,6 +293,8 @@ def date_kwds(value, d0):
 
 
 def step(r):
+    if r.random() < 0.2:
+        forms(r)
     if r.random() < 0.06:
         return starts(r)
     fn = r.choice(LEXERS + list(CLS) * 2 + ["emh.addr", "emh.addr", "emh.addr", "emh.vp", "emh.vp", "emh.ah", "emh.ah", "emh.ah", "emh.date", "emh.date", "emh.date", "emh.dn", "emh.dn", "emh.dn"])

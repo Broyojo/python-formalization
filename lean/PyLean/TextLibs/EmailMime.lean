@@ -285,14 +285,105 @@ def remainderLoop : Nat → Str → Tok → EPy (Tok × Str)
         let (tok, value) ← getQcontent value
         remainderLoop n value (v.push tok)
 
-/-- `get_parameter`, :2494-2633. -/
-def getParameter (cfg : Cfg) (n : Nat) (value : Str) : EPy (Tok × Str) := do
-  let (tok, value) ← getAttribute n value
-  let param := (mkL .parameter).push tok
-  if value.isEmpty || headIs (· == 59) value then
-    return (param.addDefect (invalidHeader
-      (S "Parameter contains name (" ++ tok.str ++ S ") but no value")), value)
-  let (param, value) ← if headIs (· == 42) value then do
+namespace Gp
+def quotedInv : Defect := invalidHeader (S "Quoted string value for extended parameter is invalid")
+def nonEnc : Defect := invalidHeader (S "Parameter marked as extended but appears to have a quoted string value that is non-encoded")
+def apparent : Defect := invalidHeader (S "Apparent initial-extended-value but attribute was not marked as extended or was not initial section")
+def missing : Defect := invalidHeader (S "Missing required charset/lang delimiters")
+def noValue (a : Tok) : Defect := invalidHeader (S "Parameter contains name (" ++ a.str ++ S ") but no value")
+/-- The language, from the first apostrophe on, :2600-2613 -/
+def langPart (b : Bool) (p : Tok) (value : Str) : EPy (Tok × Str) := do
+  if !headIs (· == 39) value then
+    throw (.hpe (S "Expected RFC2231 char/lang encoding delimiter, but found " ++ unicodeRepr value))
+  let param := appendTo b (VT [39] "RFC2231-delimiter") p
+  let value := value.drop 1
+  let (param, value) ← if headIs (· != 39) value then do
+      let (t, v) ← getAttrtext value
+      let lang ← t.value
+      let param := (appendTo b t param).setAttr "lang" (.s lang)
+      if !headIs (· == 39) v then
+        throw (.hpe (S "Expected RFC2231 char/lang encoding delimiter, but found " ++ v))
+      pure (param, v)
+    else pure (param, value)
+  pure (appendTo b (VT [39] "RFC2231-delimiter") param, value.drop 1)
+/-- The charset, :2593-2599 -/
+def csPart (b : Bool) (tok : Option Tok) (param : Tok) : EPy Tok :=
+  match tok with
+  | some t =>
+    match t.kids.find? (·.ty == "extended-attrtext") with
+    | some x => do
+      let cs ← x.value
+      pure ((appendTo b x param).setAttr "charset" (.s cs))
+    | none =>
+      match t.kids.getLast? with
+      | some x => do
+        let cs ← x.value
+        pure ((appendTo b x param).setAttr "charset" (.s cs))
+      | none => throw (.unboundLocal "cannot access local variable 't' where it is not associated with a value")
+  | none => pure param
+/-- `if remainder is not None: assert not value; value = remainder`, :2578-2580 and :2630-2632 -/
+def fin (rm : Option Str) (p : Tok) (v : Str) : EPy (Tok × Str) :=
+  match rm with
+  | some r => if v.isEmpty then pure (p, r) else throw (.assertionError v)
+  | none => pure (p, v)
+def tokPart (cfg : Cfg) (n : Nat) (value : Str) : EPy (Option Tok × Str) :=
+  if headIs (· == 39) value then pure (none, value) else do
+    let (t, v) ← getValue cfg n value
+    pure (some t, v)
+def addT (b : Bool) (tok : Option Tok) (p : Tok) : Tok := match tok with
+  | some t => appendTo b t p
+  | none => p
+/-- From the value on: b says that the elements go into the bare quoted string, rm is the text behind the quoted string , :2571-2633 -/
+def tail (cfg : Cfg) (n : Nat) (notInitial : Bool) (b : Bool) (rm : Option Str) (param : Tok) (value : Str) : EPy (Tok × Str) := do
+  let (tok, value) ← tokPart cfg n value
+  if notInitial && (value.isEmpty || !headIs (· == 39) value) then
+    return (← fin rm (addT b tok param) value)
+  let param := if notInitial then param.addDefect apparent else param
+  if value.isEmpty then
+    let param := addT b tok (param.addDefect missing)
+    if rm.isNone then return (param, value)
+    let (t, value) ← match rm with
+      | some _ => remainderLoop n value (mkL .value)
+      | none => getValue cfg n value
+    fin rm (appendTo b t param) value
+  else do
+    let param ← csPart b tok param
+    let (param, value) ← langPart b param value
+    let (t, value) ← match rm with
+      | some _ => remainderLoop n value (mkL .value)
+      | none => getValue cfg n value
+    fin rm (appendTo b t param) value
+/-- `semi_valid`, :2540-2555 -/
+def semiPart (num : Nat) (inner : Str) : EPy Bool :=
+  if num == 0 then
+      if headIs (· == 39) inner then pure true
+      else do
+        let (_, rest) ← getAttrtext inner
+        pure (headIs (· == 39) rest)
+  else match getExtendedAttrtext inner with
+    | .ok (_, rest) => pure rest.isEmpty
+    | .error _ => pure false
+/-- `qstring.stripped_value`, the value of its first bare quoted string -/
+def bareText (q : Tok) : Str := match q.kids.find? (·.ty == "bare-quoted-string") with
+  | some b => strs b.kids
+  | none => []
+/-- From the text behind `=` and the CFWS on -/
+def valPart (cfg : Cfg) (n : Nat) (param : Tok) (value : Str) : EPy (Tok × Str) :=
+  let extended := param.getAttr "extended" == some (.b true)
+  if extended && headIs (· == 34) value then do
+    let (qstring, rem) ← getQuotedString cfg n value
+    let inner := bareText qstring
+    let semi ← semiPart (sectionNumber param) inner
+    if semi then
+      let p := (param.addDefect quotedInv).push qstring
+      let hasB := qstring.kids.any (·.ty == "bare-quoted-string")
+      let p := if hasB then p.setKids (p.kids.dropLast ++ [modBqs (·.setKids []) qstring]) else p
+      tail cfg n (!extended || decide (sectionNumber p > 0)) hasB (some rem) p inner
+    else tail cfg n (!extended || decide (sectionNumber (param.addDefect nonEnc) > 0)) false none (param.addDefect nonEnc) value
+  else tail cfg n (!extended || decide (sectionNumber param > 0)) false none param value
+/-- Section and `*`, :2512-2524 -/
+def marksPart (cfg : Cfg) (param : Tok) (value : Str) : EPy (Tok × Str) :=
+  if headIs (· == 42) value then do
       let (param, value) ← match getSection cfg value with
         | .ok (sec, v) => pure ((param.setAttr "sectioned" (.b true)).push sec, v)
         | .error e => if e.isHpe then pure (param, value) else throw e
@@ -302,87 +393,20 @@ def getParameter (cfg : Cfg) (n : Nat) (value : Str) : EPy (Tok × Str) := do
         pure ((param.push (VT [42] "extended-parameter-marker")).setAttr "extended" (.b true), v)
       | _ => pure (param, value)
     else pure (param, value)
+end Gp
+open Gp in
+/-- `get_parameter`, :2494-2633, in the pieces above. -/
+def getParameter (cfg : Cfg) (n : Nat) (value : Str) : EPy (Tok × Str) := do
+  let (tok, value) ← getAttribute n value
+  let param := (mkL .parameter).push tok
+  if value.isEmpty || headIs (· == 59) value then
+    return (param.addDefect (noValue tok), value)
+  let (param, value) ← marksPart cfg param value
   let c ← match value with
     | c :: _ => pure c
     | [] => throw strIndexError
   if c != 61 then throw (.hpe (S "Parameter not followed by '='"))
   let (param, value) ← optCfws n (param.push (VT [61] "parameter-separator")) (value.drop 1)
-  let extended := param.getAttr "extended" == some (.b true)
-  let (param, value, remainder, useBqs) ←
-    if extended && headIs (· == 34) value then do
-      let (qstring, rem) ← getQuotedString cfg n value
-      let inner := match qstring.kids.find? (·.ty == "bare-quoted-string") with
-        | some b => strs b.kids
-        | none => []
-      let semi ← if sectionNumber param == 0 then
-          if headIs (· == 39) inner then pure true
-          else do
-            let (_, rest) ← getAttrtext inner
-            pure (headIs (· == 39) rest)
-        else match getExtendedAttrtext inner with
-          | .ok (_, rest) => pure rest.isEmpty
-          | .error _ => pure false
-      if semi then
-        let param := (param.addDefect (invalidHeader
-          (S "Quoted string value for extended parameter is invalid"))).push qstring
-        let hasB := qstring.kids.any (·.ty == "bare-quoted-string")
-        let param := if hasB then
-            param.setKids (param.kids.dropLast ++ [modBqs (·.setKids []) qstring]) else param
-        pure (param, inner, some rem, hasB)
-      else
-        pure (param.addDefect (invalidHeader (S "Parameter marked as extended but appears to have a quoted string value that is non-encoded")),
-          value, none, false)
-    else pure (param, value, none, false)
-  let (tok, value) ← if headIs (· == 39) value then pure (none, value)
-    else do
-      let (t, v) ← getValue cfg n value
-      pure (some t, v)
-  let addTok (p : Tok) : Tok := match tok with
-    | some t => appendTo useBqs t p
-    | none => p
-  let finish (p : Tok) (v : Str) : EPy (Tok × Str) :=
-    match remainder with
-    | some r => if v.isEmpty then pure (p, r) else throw (.assertionError v)
-    | none => pure (p, v)
-  let notInitial := !extended || decide (sectionNumber param > 0)
-  if notInitial && (value.isEmpty || !headIs (· == 39) value) then
-    return (← finish (addTok param) value)
-  let param := if notInitial then param.addDefect (invalidHeader (S "Apparent initial-extended-value but attribute was not marked as extended or was not initial section")) else param
-  let (param, value, done) ←
-    if value.isEmpty then do
-      let param := addTok (param.addDefect (invalidHeader (S "Missing required charset/lang delimiters")))
-      pure (param, value, remainder.isNone)
-    else do
-      let param ← match tok with
-        | some t =>
-          match t.kids.find? (·.ty == "extended-attrtext") with
-          | some x => do
-            let cs ← x.value
-            pure ((appendTo useBqs x param).setAttr "charset" (.s cs))
-          | none =>
-            match t.kids.getLast? with
-            | some x => do
-              let cs ← x.value
-              pure ((appendTo useBqs x param).setAttr "charset" (.s cs))
-            | none => throw (.unboundLocal "cannot access local variable 't' where it is not associated with a value")
-        | none => pure param
-      if !headIs (· == 39) value then
-        throw (.hpe (S "Expected RFC2231 char/lang encoding delimiter, but found " ++ unicodeRepr value))
-      let param := appendTo useBqs (VT [39] "RFC2231-delimiter") param
-      let value := value.drop 1
-      let (param, value) ← if headIs (· != 39) value then do
-          let (t, v) ← getAttrtext value
-          let lang ← t.value
-          let param := (appendTo useBqs t param).setAttr "lang" (.s lang)
-          if !headIs (· == 39) v then
-            throw (.hpe (S "Expected RFC2231 char/lang encoding delimiter, but found " ++ v))
-          pure (param, v)
-        else pure (param, value)
-      pure (appendTo useBqs (VT [39] "RFC2231-delimiter") param, value.drop 1, false)
-  if done then return (param, value)
-  let (tok, value) ← match remainder with
-    | some _ => remainderLoop n value (mkL .value)
-    | none => getValue cfg n value
-  finish (appendTo useBqs tok param) value
+  valPart cfg n param value
 
 end PyLean.TextLibs.Email
