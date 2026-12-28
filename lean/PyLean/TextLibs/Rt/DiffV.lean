@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Tb.Diff
-import PyLean.TextLibs.Rt.Opt
+import PyLean.TextLibs.Rt.OptWrong
+import PyLean.TextLibs.Rt.LogWrong
 import PyLean.TextLibs.Rt.WeakWrong
 
 /-! `rtv.*` difftest cases, see difftest/textlibs_values_v.py: a body is run in the world of `Val.lean` on the values and objects of the case. -/
@@ -47,6 +48,16 @@ def bodies (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   | "rtv.setopt", [k, l] => some (unitV (setOptStrings Wo 999 (k, l)))
   | "rtv.strings", [k, o] => some (optionStrings Ws 999 (k, o))
   | "rtv.option", [k, o] => some (formatOption Wf 999 (k, o))
+  | "rtv.internal", [k] => some (Lg.isInternal (Wi (match x with | [.str t] => t | _ => [])) k)
+  | "rtv.percent", [k] => some (unitV (Lg.percentValidate Wp k))
+  | "rtv.ident", [t] => some (Lf.validIdent Wp t)
+  | "rtv.priority", [k, f, p] => some (Lh.encodePriority Wy (k, f, p))
+  | "rtv.buffer", [k, l] =>
+    let (hd, ft) : (V × V → Mv V) × (V × V → Mv V) := match x with | [a, b] => (fun _ => pure a, fun _ => pure b) | _ => (Lg.noText (vW base cmps), Lg.noText (vW base cmps))
+    some (Lg.buffFormat (Wb (fun | .str t => t ++ [10] | _ => []) hd ft) 999 (k, l))
+  | "rtv.excinfo", [k, l] => some (Lg.formatException (Wq (fun _ _ _ => match x with | [.str t] => t | _ => [])) (k, l))
+  | "rtv.basename", [t] => some (Sh.basename (Wz id) t)
+  | "rtv.destinsrc", [a, b] => some (Sh.destinsrc (Wz fun t => match x with | [.str a, .str ra, .str b, .str rb] => if t = a then ra else if t = b then rb else [] | _ => []) a b)
   | _, _ => none
 /-- `rtw.*`: the WeakSets of the case, the one on the left, and the other operand; the items from 100 on have no weak reference. -/
 def weakOp (fn : String) : Option Wk.FO :=

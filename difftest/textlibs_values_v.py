@@ -8,9 +8,15 @@ case says that only the class is compared.
 Usage: python3 difftest/textlibs_values_v.py --cases 20000 --seed 1
 """
 
+import io
+import logging
+import logging.config
+import logging.handlers
 import optparse
 import os
+import shutil
 import sys
+import traceback
 import types
 import weakref
 
@@ -211,6 +217,96 @@ def foption(rng):
     return c
 
 
+# logging and shutil
+
+
+def internal(rng):
+    f = rng.choice([logging._srcfile, logging._srcfile + "x", "x" + logging._srcfile, "<frozen importlib._bootstrap>", "<frozen importlib._bootstrap_external>", "importlib", "_bootstrap", "", "/a/importlib/_bootstrap.py", "_bootstrap importlib", "_bootstrapimportlib", "importli_bootstrap", "importlib_bootstra", "a//b/../c.py"])
+    if rng.random() < 0.3:
+        f = "".join(rng.choice(["importlib", "_bootstrap", "a", "/", "import", "_boot", "strap"]) for _ in range(rng.randrange(5)))
+    fr = types.SimpleNamespace(f_code=types.SimpleNamespace(co_filename=f))
+    return case([K(0)], lambda: logging._is_internal_frame(fr), [(0, "f_code", K(1)), (1, "co_filename", f)], x=[logging._srcfile])
+
+
+def percent(rng):
+    t = "".join(rng.choice(["%", "%(", "(", ")", "name", "a_1", "#", "0", "+", " ", "-", "*", "12", ".", ".3", "s", "d", "D", "X", "q", "%%", "a", "\n"]) for _ in range(rng.randrange(8)))
+    if rng.random() < 0.6:
+        t += "%(" + rng.choice(["m", "a b", "", "9_", "m)"]) + ")" + rng.choice(["", "-", "0", "+ #", "00"]) + rng.choice(["", "*", "5", "12", "05", "**"]) + rng.choice(["", ".", ".*", ".3", ".12", ".*3", "..1"]) + rng.choice(list("diouxefgcrsa%DSXqyn .")) + rng.choice(["", "x", "%"])
+    s = logging.PercentStyle("x")
+    s._fmt = t
+    return case([K(0)], s.validate, [(0, "_fmt", t), (0, "validation_pattern", Name("validation_pattern")), (0, "default_format", s.default_format)])
+
+
+def ident(rng):
+    t = "".join(rng.choice(["a", "Z", "_", "0", "9", "-", " ", "\n", ".", "z1", "A_"]) for _ in range(rng.randrange(5))) + rng.choice(["", "", "", "\n", "\n\n"])
+    return case([t], lambda: logging.config.valid_ident(t))
+
+
+SYS = logging.handlers.SysLogHandler
+
+
+def priority(rng):
+    h = SYS.__new__(SYS)
+    n = lambda names: rng.choice(names + ["zz", ""]) if rng.random() < 0.4 else rng.choice([0, 1, 3, 7, 8, 9, 23, 24, 184, -1, -8, -9, 255, 2**31, 2**64 + 5, -2**65 - 3, rng.randrange(-300, 300)])
+    f, p = n(list(SYS.facility_names)), n(list(SYS.priority_names))
+    return case([K(0), f, p], lambda: h.encodePriority(f, p), [(0, "facility_names", SYS.facility_names), (0, "priority_names", SYS.priority_names)])
+
+
+class Lines:
+    def format(self, r):
+        return r + "\n"
+
+
+def buffer(rng):
+    l = [text(rng, 5) for _ in range(rng.choice([0, 0, 1, 2, 3, 5]))]
+    if rng.random() < 0.4:
+        b, x = logging.BufferingFormatter(Lines()), []
+    else:
+        x = [text(rng, 4), text(rng, 4)]
+        b = type("B", (logging.BufferingFormatter,), {"formatHeader": lambda self, r: x[0], "formatFooter": lambda self, r: x[1]})(Lines())
+    return case([K(0), l], lambda: b.format(l), [(0, "linefmt", Name("linefmt"))], x=x)
+
+
+class Odd(Exception):
+    def __str__(self):
+        return self.args[0]
+
+
+def excinfo(rng):
+    c = rng.choice([ValueError, KeyError, Odd, SyntaxError, Odd])
+    try:
+        try:
+            if rng.random() < 0.3:
+                raise OSError("x\n")
+        except OSError:
+            raise c("y\n")
+        raise c(rng.choice(["", "m", "m\n", "m\n\n", "\n", "a\nb", " ", "é\r"]))
+    except Exception:
+        ei = sys.exc_info()
+    if rng.random() < 0.1:
+        ei = (None, None, None)
+    f = io.StringIO()
+    traceback.print_exception(*ei, file=f)
+    c = case([K(0)], lambda: logging.Formatter().formatException(ei), x=[f.getvalue()])
+    c["args"].append({"t": [None, None, None]})
+    return c
+
+
+def some_path(rng):
+    return "".join(rng.choice(["/", "/", "//", "a", "bc", "b", ".", "..", "é", " "]) for _ in range(rng.randrange(8)))
+
+
+def basename(rng):
+    p = some_path(rng)
+    return case([p], lambda: shutil._basename(p))
+
+
+def destinsrc(rng):
+    a = rng.choice(["", "/", "/var/run", "/var/run/", "/proc/self/cwd"]) + some_path(rng)
+    b = rng.choice([a, a + rng.choice(["/x", "x", "/", "/..", "/../"]), "/run/q", some_path(rng), "/" + some_path(rng), a[:-1]])
+    return case([a, b], lambda: shutil._destinsrc(a, b), x=[a, os.path.realpath(a), b, os.path.realpath(b)])
+
+
 # _weakrefset
 
 
@@ -271,7 +367,7 @@ def weak(rng, op):
     return {"sets": sets, "x": x, **c, "_py": {"ok": [a, [num(w) for w in ws]]}}
 
 
-GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption}
+GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption, "internal": internal, "percent": percent, "ident": ident, "priority": priority, "buffer": buffer, "excinfo": excinfo, "basename": basename, "destinsrc": destinsrc}
 
 
 def gen_case(rng):
