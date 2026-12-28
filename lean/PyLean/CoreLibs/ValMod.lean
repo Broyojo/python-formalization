@@ -14,6 +14,7 @@ import PyLean.CoreLibs.ValMod.LinesLaws
 import PyLean.CoreLibs.ValMod.SetHandler
 import PyLean.CoreLibs.ValMod.MgEntries
 import PyLean.CoreLibs.ValMod.InWrong
+import PyLean.CoreLibs.ValMod.UqProxyWrong
 
 /-! Registry entries of the statements about actual values -/
 
@@ -323,7 +324,37 @@ def entries : List Entry := [
     statement := "_signature_from_builtin(cls, func, skip_bound_arg) for a function that _signature_is_builtin lets through and whose __text_signature__ is a text that is not empty: what _signature_fromstr gives or raises for cls, func, this text and skip_bound_arg, in this order. If it does not let it through: TypeError with the repr of the function and ' is not a Python builtin function'. If the text is missing, None or empty: ValueError('no signature found for builtin ' and the repr). An exception of the test, of the attribute or of the repr goes on."
     source := "Lib/inspect.py:2307-2320"
     status := .proven, prop := ``Ins.FromBuiltinValues, thm := some ``Ins.fromBuiltinValues
-    notes := "Texts are lists of code points of any length. _signature_fromstr, which has rows of its own, is any function of its four arguments. The default True of skip_bound_arg is tested. Wrong functions refuted: skip_bound_arg not passed on; cls and func in the other order; an empty text parsed. Tested against CPython 3.15.2 on real modules, classes, functions, frames and annotations (difftest/corelibs_values.py --area inspect). Lean: ValMod/InVal.lean, InWrong.lean." }
+    notes := "Texts are lists of code points of any length. _signature_fromstr, which has rows of its own, is any function of its four arguments. The default True of skip_bound_arg is tested. Wrong functions refuted: skip_bound_arg not passed on; cls and func in the other order; an empty text parsed. Tested against CPython 3.15.2 on real modules, classes, functions, frames and annotations (difftest/corelibs_values.py --area inspect). Lean: ValMod/InVal.lean, InWrong.lean." },
+  { id := "values-urlrequest-bypass-environment", pyFile := "Lib/urllib/request.py"
+    pyFns := ["proxy_bypass_environment"]
+    statement := "True exactly if the value of 'no' in proxies (in the environment's proxies if proxies is None or not given) is '*' or has, between its commas and without the white space around it, an item that is not empty and that the host is below: with n the item without the dots at its start, the host or the host without its port is n or ends with a dot and n, all in lower case."
+    source := "Lib/urllib/request.py:1923-1955"
+    status := .proven, prop := ``Uq.BypassEnvValues, thm := some ``Uq.bypassEnvValues
+    notes := "For all texts; proxies is a dict of texts. A port is a colon and ASCII digits, or none, at the end. lower() is any function in the proof and the project's one in the test. An item of dots only has the empty name: a host that ends with a dot is below it. Wrong functions refuted: a suffix without a dot before it; the items not stripped; the port not cut off; only the first item. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area urllib2); no host is asked. Lean: ValMod/UqProxy.lean, UqProxyWrong.lean." },
+  { id := "values-urlrequest-bypass-winreg", pyFile := "Lib/urllib/request.py"
+    pyFns := ["_proxy_bypass_winreg_override"]
+    statement := "True exactly if one of the items between the semicolons, without the white space around it, is '<local>' while the host without its port has no dot, or is another text that fnmatch takes for the host without its port."
+    source := "Lib/urllib/request.py:2024-2045"
+    status := .proven, prop := ``Uq.WinregValues, thm := some ``Uq.winregValues
+    notes := "For all texts. fnmatch, which has rows of its own, is any function that does not raise; the test gives the real one's answers. Wrong functions refuted: the port not cut off; '<local>' for every host; the items not stripped; a stop at a '<local>' that does not hold. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area urllib2); no host is asked. Lean: ValMod/UqProxy.lean, UqProxyWrong.lean." },
+  { id := "values-urlrequest-bypass-macos", pyFile := "Lib/urllib/request.py"
+    pyFns := ["proxy_bypass", "getproxies"]
+    statement := "On macOS, for an actual environment: if it has a proxy (for some k the last variable <k>_proxy in lower case, or without such a one the last in any case that is not empty, but not for http in a CGI script; no_proxy counts too), then getproxies() is the dict of exactly these, and proxy_bypass(host) is the answer of the no_proxy rule (values-urlrequest-bypass-environment) for its no, False without one. If it has none, both are what the settings of the system give, or raise."
+    source := "Lib/urllib/request.py:2065-2076, 2078-2079"
+    status := .proven, prop := ``Uq.MacValues, thm := some ``Uq.macValues
+    notes := "The names of the environment are different, and lower() leaves 'proxy' as it is. proxy_bypass_macosx_sysconf and getproxies_macosx_sysconf are any functions that give an answer or raise. The two functions exist only on macOS: the test runs their source from Lib/urllib/request.py with a _scproxy of its own. Wrong functions refuted, for proxy_bypass: the system asked too after a no; the system asked without a no_proxy; the system never asked; for getproxies: both dicts together; the system first; the system never asked. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area urllib2); no host is asked. Lean: ValMod/UqProxy.lean, UqProxyWrong.lean." },
+  { id := "values-urlrequest-is-local-authority", pyFile := "Lib/urllib/request.py"
+    pyFns := ["_is_local_authority"]
+    statement := "True exactly for the empty authority, 'localhost', the name that socket.gethostname gives, and, if resolve is true, a name for which socket.gethostbyname gives one of the addresses of FileHandler.get_names. An exception of the two that is caught counts as no name and no address."
+    source := "Lib/urllib/request.py:1499-1517"
+    status := .proven, prop := ``Uq.IsLocalValues, thm := some ``Uq.isLocalValues
+    notes := "The exceptions are gaierror and AttributeError, for gethostbyname also UnicodeEncodeError; another one, or one of get_names, is outside. The case of the letters counts. Wrong functions refuted: resolve not looked at; the empty authority refused; the name itself looked for among the addresses. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area urllib2); no host is asked. Lean: ValMod/UqProxy.lean, UqProxyWrong.lean." },
+  { id := "values-urlrequest-parse-proxy", pyFile := "Lib/urllib/request.py"
+    pyFns := ["_parse_proxy"]
+    statement := "By a grammar that covers every text: a proxy s:r (s not empty, without slash and colon, cut at the first colon) with r beginning with // has the scheme s in lower case and the parts of its authority, which ends at the first slash after the first @, or at the first slash if there is no @, or with the text; if r, or a text that is no such URL, begins with one slash only: ValueError with the repr; else there is no scheme and the parts are those of the whole text. The parts: the host begins after the last @, the password after the first colon before it; without an @ or a colon they are None."
+    source := "Lib/urllib/request.py:729-760"
+    status := .proven, prop := ``Uq.ParseProxyValues, thm := some ``Uq.parseProxyValues
+    notes := "For all texts. _splittype, _splituser and _splitpasswd are the project's matchers for them (TextLibs/UrlModel.lean). Wrong functions refuted: the authority ends at the first slash, also inside of the password; the scheme kept for host:port; the user ends at the last colon; the user cut at the first @. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area urllib2); no host is asked. Lean: ValMod/UqProxy.lean, UqProxyWrong.lean." }
 ] ++ Mg.entries
 
 end PyLean.CoreLibs.ValMod

@@ -37,7 +37,7 @@ Lib/urllib/request.py	598	607	HTTPErrorProcessor.http_response	http_response(sel
 Lib/urllib/request.py	612	613	HTTPDefaultErrorHandler.http_error_default	http_error_default(self, req, fp, code, msg, hdrs)	modelled	urlrequest-opener	
 Lib/urllib/request.py	623	656	HTTPRedirectHandler.redirect_request	redirect_request(self, req, fp, code, msg, headers, newurl)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for an actual code and method whether there is a new request, its URL with %20 and which headers it keeps
 Lib/urllib/request.py	662	720	HTTPRedirectHandler.http_error_302	http_error_302(self, req, fp, code, msg, headers)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the new URL for an actual Location or URI header, which schemes are refused, and when a loop is found
-Lib/urllib/request.py	729	760	_parse_proxy	_parse_proxy(proxy)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the four parts for an actual proxy text, as in the examples of its docstring
+Lib/urllib/request.py	729	760	_parse_proxy	_parse_proxy(proxy)	todo		awaiting re-review: urlrequest-opener,values-urlrequest-parse-proxy
 Lib/urllib/request.py	766	775	ProxyHandler.__init__	__init__(self, proxies=None)	modelled	urlrequest-opener	
 Lib/urllib/request.py	777	803	ProxyHandler.proxy_open	proxy_open(self, req, proxy, type)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say for an actual proxy URL and type whether the request is changed, and the Proxy-authorization header
 Lib/urllib/request.py	807	808	HTTPPasswordMgr.__init__	__init__(self)	modelled	urlrequest-auth	
@@ -86,7 +86,7 @@ Lib/urllib/request.py	1413	1421	parse_keqv_list	parse_keqv_list(l)	modelled	urlr
 Lib/urllib/request.py	1423	1464	parse_http_list	parse_http_list(s)	modelled	urlrequest-http,values-urlrequest-http-list	
 Lib/urllib/request.py	1469	1477	FileHandler.get_names	get_names(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1480	1495	FileHandler.open_local_file	open_local_file(self, req)	modelled	urlrequest-file	
-Lib/urllib/request.py	1499	1517	_is_local_authority	_is_local_authority(authority, resolve)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual authority and actual addresses of the host
+Lib/urllib/request.py	1499	1517	_is_local_authority	_is_local_authority(authority, resolve)	todo		awaiting re-review: urlrequest-file,values-urlrequest-is-local-authority
 Lib/urllib/request.py	1520	1575	FTPHandler.ftp_open	ftp_open(self, req)	todo		
 Lib/urllib/request.py	1577	1579	FTPHandler.connect_ftp	connect_ftp(self, user, passwd, host, port, dirs, timeout)	modelled	urlrequest-file	
 Lib/urllib/request.py	1584	1589	CacheFTPHandler.__init__	__init__(self)	modelled	urlrequest-file	
@@ -110,13 +110,13 @@ Lib/urllib/request.py	1869	1872	ftpwrapper.close	close(self)	modelled	urlrequest
 Lib/urllib/request.py	1874	1878	ftpwrapper.file_close	file_close(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1880	1885	ftpwrapper.real_close	real_close(self)	todo		
 Lib/urllib/request.py	1888	1921	getproxies_environment	getproxies_environment()	modelled	urlrequest-proxy,values-getproxies-environment	
-Lib/urllib/request.py	1923	1955	proxy_bypass_environment	proxy_bypass_environment(host, proxies=None)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual host and no_proxy: *, a leading dot, suffixes and ports
+Lib/urllib/request.py	1923	1955	proxy_bypass_environment	proxy_bypass_environment(host, proxies=None)	todo		awaiting re-review: urlrequest-proxy,values-urlrequest-bypass-environment
 Lib/urllib/request.py	1960	2020	_proxy_bypass_macosx_sysconf	_proxy_bypass_macosx_sysconf(host, proxy_settings)	todo		
-Lib/urllib/request.py	2024	2045	_proxy_bypass_winreg_override	_proxy_bypass_winreg_override(host, override)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual host and override text: <local> and patterns
+Lib/urllib/request.py	2024	2045	_proxy_bypass_winreg_override	_proxy_bypass_winreg_override(host, override)	todo		awaiting re-review: urlrequest-proxy,values-urlrequest-bypass-winreg
 Lib/urllib/request.py	2051	2053	proxy_bypass_macosx_sysconf	proxy_bypass_macosx_sysconf(host)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual host and settings (another function decides it, which is only a call)
 Lib/urllib/request.py	2055	2061	getproxies_macosx_sysconf	getproxies_macosx_sysconf()	modelled	urlrequest-proxy	
-Lib/urllib/request.py	2065	2076	proxy_bypass	proxy_bypass(host)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual host (one of two other functions decides it, which is only a call)
-Lib/urllib/request.py	2078	2079	getproxies	getproxies()	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the dict for an actual environment and settings (one of two other functions decides it, which is only a call)
+Lib/urllib/request.py	2065	2076	proxy_bypass	proxy_bypass(host)	todo		awaiting re-review: urlrequest-proxy,values-urlrequest-bypass-macos
+Lib/urllib/request.py	2078	2079	getproxies	getproxies()	todo		awaiting re-review: urlrequest-proxy,values-urlrequest-bypass-macos
 Lib/urllib/request.py	2083	2130	getproxies_registry	getproxies_registry()	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/urllib/request.py; never defined on the Linux build this project models
 Lib/urllib/request.py	2132	2139	getproxies	getproxies()	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/urllib/request.py; never defined on the Linux build this project models
 Lib/urllib/request.py	2141	2159	proxy_bypass_registry	proxy_bypass_registry(host)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/urllib/request.py; never defined on the Linux build this project models
