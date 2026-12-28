@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.PstatsMod.LoadDiff
 import PyLean.CoreLibs.ProfMod.Run
+import PyLean.CoreLibs.ProfMod.Main
 
 /-! `prof.*` cases, see difftest/corelibs_profile.py. -/
 
@@ -153,5 +154,94 @@ def runProf (fn : String) (j : Json) : J Json := do
     let reprs ← table j "reprs" jt
     return Json.mkObj [("ok", .arr #[pt (reprFakeCode (fun t => (reprs.lookup t).getD []) c), pt c.file, toJson c.line, pt c.name, toJson c.first])]
   | _ => throw fn
-def handler : Handler := fun fn j => some (runProf fn j)
+/-! ### `cProfile` and the two `main`s -/
+
+def jcode (j : Json) : J CP.Code := do match ← jl j with
+  | [i, t] => return .text (← i.getNat?) (← jt t)
+  | [i, f, l, n] => return .code (← i.getNat?) (← jt f) (← l.getInt?) (← jt n)
+  | _ => throw "code"
+def jsub (j : Json) : J CP.Sub := do match ← jl j with
+  | [c, a, b, t, i] => return ⟨← jcode c, ← a.getInt?, ← b.getInt?, ← jnum t, ← jnum i⟩
+  | _ => throw "sub"
+def jcentry (j : Json) : J CP.CEntry := do match ← jl j with
+  | [c, a, b, t, i, l] => return ⟨← jcode c, ← a.getInt?, ← b.getInt?, ← jnum t, ← jnum i, ← jopt (fun l => do (← jl l).mapM jsub) l⟩
+  | _ => throw "entry"
+def runC (j : Json) : J Json := do
+  let g := field j
+  let opt (k : String) : J (Option Exc) := do match ← g k with | .null => return none | n => return some (.ext (← n.getNat?))
+  let on ← opt "on"; let off ← opt "off"; let getx ← opt "getx"; let progx ← opt "progx"; let openx ← opt "openx"; let dumpx ← opt "dumpx"; let closex ← opt "closex"
+  let l ← (← jl (← g "entries")).mapM jcentry
+  let fail := (← g "fail").getNat?.toOption
+  let res (x : Option Exc) : R Unit := match x with | none => .ok () | some e => .error e
+  let W : CP.World Wd := {
+    ps := { dummy with
+      write := fun _ t w => if some w.writes = fail then (some 7, { w with writes := w.writes + 1 }) else (none, { w.add (.arr #["write", pt t]) with writes := w.writes + 1 })
+      opens := fun t _ w => (match openx with | some e => .error e | none => .ok 0, w.add (.arr #["open", pt t]))
+      dump := fun _ s w => (res dumpx, w.add (.arr #["dump", pst s])), close := fun _ w => (closex, w.add "close") }
+    enable := fun w => (on, w.add "on"), disable := fun w => (off, w.add "off")
+    getstats := fun w => (match getx with | some e => .error e | none => .ok l, w.add "get")
+    exec := fun c a b s w => (res progx, (s, w.add (.arr #["exec", pt c, toJson a, toJson b])))
+    call := fun n s w => ((res progx).map fun _ => n + 100, (s, w.add (.arr #["call", toJson n])))
+    main := 0 }
+  let mut s : CP.Obj := none
+  let mut w : Wd := {}
+  let mut out : Array Json := #[]
+  for o in ← jl (← g "ops") do
+    let cmd ← jt (← field o "cmd")
+    let fin (r : R Unit × (CP.Obj × Wd)) : Json × CP.Obj × Wd := (pres unit r.1, r.2)
+    let (r, s', w') ← (do match ← getStr o "op" with
+      | "snapshot" => return fin (CP.snapshotStats W s w)
+      | "create" => return fin (CP.createStats W s w)
+      | "enter" => return fin (CP.enter W s w)
+      | "exit" => return fin (CP.exit W [1, 2, 3] s w)
+      | "run" => return fin (CP.run W cmd s w)
+      | "runctx" => return fin (CP.runctx W cmd 5 6 s w)
+      | "runcall" => let r := CP.runcall W 3 s w; return (pres toJson r.1, r.2)
+      | "print" => return fin (CP.printStats W ⟨fun _ => none, fun _ => []⟩ (← jsort (← field o "sort")) s w)
+      | "dump" => return fin (CP.dumpStats W cmd s w)
+      | o => throw o : J (Json × CP.Obj × Wd))
+    s := s'; w := w'
+    out := out.push (.arr #[r, match s with | none => .null | some st => pst st])
+  return Json.mkObj [("ok", .arr #[.arr out, plog w, .arr (l.map fun e => pfun (CP.label e.code)).toArray])]
+
+def pval : M.Val → Json | .none => .null | .false => .bool false | .int n => toJson n | .text t => .arr #["t", pt t]
+def jval (j : Json) : J M.Val := do match j with
+  | .null => return .none | .bool _ => return .false | .num _ => return .int (← j.getInt?) | j => return .text (← jt (← j.getArrVal? 1))
+def pparser (p : M.Parser) : Json := .arr #[pt p.usage, .bool p.interspersed, .arr (p.options.map fun o =>
+  .arr #[.arr (o.names.map pt).toArray, pt o.dest, pt o.help, pval o.default, .bool o.storeTrue, .arr (o.choices.map pt).toArray]).toArray]
+def pgv : M.GV → Json
+  | .none => .null | .text t => .arr #["t", pt t] | .runModule => "run_module" | .spec a b => .arr #["spec", pt a, pt b] | .other n => toJson n
+def jgv (j : Json) : J M.GV := do match j with
+  | .null => return .none | .num _ => return .other (← j.getNat?)
+  | j => match ← jl j with | [_, t] => return .text (← jt t) | [_, a, b] => return .spec (← jt a) (← jt b) | _ => throw "gv"
+def runMain (j : Json) : J Json := do
+  let g := field j
+  let opt (k : String) : J (Option Exc) := do match ← g k with | .null => return none | n => return some (.ext (← n.getNat?))
+  let usagex ← opt "usagex"; let absx ← opt "absx"; let openx ← opt "openx"; let readx ← opt "readx"; let compx ← opt "compx"; let closex ← opt "closex"; let runx ← opt "runx"
+  let new ← (← jl (← g "new")).mapM fun p => do return (← jt (← p.getArrVal? 0), ← jgv (← p.getArrVal? 1))
+  let abs ← jt (← g "abs")
+  let add ← (← jl (← g "addpath")).mapM jt
+  let code ← jt (← g "code")
+  let errno ← jopt (·.getInt?) (← g "errno")
+  let parsed : Option (M.Opts × List Txt) ← (do match ← g "parsed" with
+    | .null => return none
+    | p => match ← jl p with
+      | [o, m, s, l] => return some (⟨← jopt jt o, ← m.getBool?, ← jval s⟩, ← (← jl l).mapM jt)
+      | _ => throw "parsed")
+  let W : M.World Wd := {
+    usage := fun p w => (usagex, w.add (.arr #["usage", pparser p]))
+    parse := fun p l w => (match parsed with | some r => .ok r | none => .error (.raised (tx "SystemExit") code), w.add (.arr #["parse", pparser p, .arr (l.map pt).toArray]))
+    abspath := fun f w => (match absx with | some e => .error e | none => .ok abs, w.add (.arr #["abspath", pt f]))
+    opens := fun f w => (match openx with | some e => .error e | none => .ok 0, w.add (.arr #["open", pt f]))
+    read := fun f w => (match readx with | some e => .error e | none => .ok 11, w.add "read")
+    compile := fun s n c w => (match compx with | some e => .error e | none => .ok 12, w.add (.arr #["compile", toJson s, pt n, .bool c]))
+    close := fun _ w => (closex, w.add "close")
+    fromSpec := fun _ _ => new
+    runctx := fun p g o s y w => (match runx with | some e => .error e | none => .ok (), ({ y with path := add ++ y.path },
+      w.add (.arr #["runctx", (match p with | .text t => .arr #["t", pt t] | .code n => toJson n), .arr (g.map fun p => .arr #[pt p.1, pgv p.2]).toArray, (match o with | none => .null | some o => pt o), pval s])))
+    broken := fun e => if e = .ext 9 then some errno else none }
+  let s : M.Sys := { argv := ← (← jl (← g "argv")).mapM jt, path := ← (← jl (← g "path")).mapM jt }
+  let (r, s, w) := M.main W (← getBool j "c") s {}
+  return Json.mkObj [("ok", .arr #[pres pparser r, .arr #[.arr (s.argv.map pt).toArray, .arr (s.path.map pt).toArray, .bool s.stdout, .bool s.newMain], plog w])]
+def handler : Handler := fun fn j => some (match fn with | "cprofile" => runC j | "main" => runMain j | _ => runProf fn j)
 end PyLean.CoreLibs.ProfMod

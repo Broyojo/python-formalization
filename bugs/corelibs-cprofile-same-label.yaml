@@ -1,0 +1,51 @@
+id: corelibs-cprofile-same-label
+title: "cProfile: of several functions with the same file, line and name only the last one is in the stats"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/profiling/tracing/__init__.py]
+functions: ["Profile.snapshot_stats"]
+summary: |
+  Two lambdas on one line, or generated methods of two classes ('<string>', 1, '__init__'), are different code objects with one label. The numbers
+  of the one overwrite those of the other in Profile.stats, so calls and times are missing from every report. profile.Profile adds them up.
+likelihood: |
+  Medium to high. Functions with one label are common (lambdas, dataclass and namedtuple methods), and the loss is silent.
+maybe_intended: |
+  Hardly: for the callers the same method adds up the numbers of functions with one label (the branch `if func in callers`).
+reproducer: |
+  import cProfile, warnings
+  warnings.simplefilter('ignore')
+  import profile
+  a, b = (lambda: 1), (lambda: 2)
+  def go():
+      a(); b(); b()
+  def calls(prof):
+      prof.runcall(go)
+      prof.create_stats()
+      return [v[1] for k, v in prof.stats.items() if k[2] == '<lambda>']
+  c, py = calls(cProfile.Profile()), calls(profile.Profile())
+  print(c, py)
+  if py == [3] and c in ([1], [2]):
+      print("REPRODUCED corelibs-cprofile-same-label")
+expected: |
+  [3] [3]
+observed: |
+  [1] [3] or [2] [3]
+promised_by: |
+  The two implementations against each other; and Doc/library/pstats.rst:156-158, where functions that are the same for a report are combined.
+cause: |
+  Lib/profiling/tracing/__init__.py:84: self.stats[func] = cc, nc, tt, ct, callers replaces the entry that is there.
+possible_fix: |
+  Add the numbers to the entry that is there, and let both code objects share its dict of callers.
+duplicates:
+  issues: ["none found"]
+  queries: ["gh search issues --include-prs --repo python/cpython cProfile lambda same line",
+    "gh search issues --include-prs --repo python/cpython cProfile lambdas counts wrong",
+    "gh search issues --include-prs --repo python/cpython cProfile snapshot_stats",
+    "gh search issues --include-prs --repo python/cpython cProfile label code object",
+    "gh search issues --include-prs --repo python/cpython cProfile duplicate functions overwritten",
+    "gh search issues --include-prs --repo python/cpython cProfile loses calls",
+    "gh search issues --include-prs --repo python/cpython profile cProfile different results same name"]
+lean:
+  property: PyLean.CoreLibs.ProfMod.CP.KeepsCalls
+  theorem: PyLean.CoreLibs.ProfMod.CP.keepsCalls_refuted
