@@ -32,14 +32,14 @@ Lib/traceback.py	378	379	FrameSummary.__getitem__	__getitem__(self, pos)	modelle
 Lib/traceback.py	381	382	FrameSummary.__iter__	__iter__(self)	modelled	tb-frame-summary	
 Lib/traceback.py	384	386	FrameSummary.__repr__	__repr__(self)	modelled	tb-frame-summary	
 Lib/traceback.py	388	389	FrameSummary.__len__	__len__(self)	modelled	tb-frame-summary	
-Lib/traceback.py	391	404	FrameSummary._set_lines	_set_lines(self)	modelled	tb-frame-lines	
+Lib/traceback.py	391	404	FrameSummary._set_lines	_set_lines(self)	todo		withdrawn: only opaque steps (lines rstripped, joined and dedented in a loop); the result for actual arguments is not stated; entries were tb-frame-lines
 Lib/traceback.py	407	410	FrameSummary._original_lines	_original_lines(self)	modelled	tb-frame-lines	
 Lib/traceback.py	413	418	FrameSummary._dedented_lines	_dedented_lines(self)	modelled	tb-frame-lines	
-Lib/traceback.py	421	426	FrameSummary.line	line(self)	modelled	tb-frame-lines	
+Lib/traceback.py	421	426	FrameSummary.line	line(self)	todo		withdrawn: only opaque steps (first line stripped, cached); the result for actual arguments is not stated; entries were tb-frame-lines
 Lib/traceback.py	429	443	walk_stack	walk_stack(f)	modelled	tb-walkers	
 Lib/traceback.py	446	454	walk_tb	walk_tb(tb)	modelled	tb-walkers	
 Lib/traceback.py	457	468	_walk_tb_with_full_positions	_walk_tb_with_full_positions(tb)	modelled	tb-walkers	
-Lib/traceback.py	471	475	_get_code_position	_get_code_position(code, instruction_index)	modelled	tb-walkers	
+Lib/traceback.py	471	475	_get_code_position	_get_code_position(code, instruction_index)	todo		withdrawn: only opaque steps (nth item of positions); the result for actual arguments is not stated; entries were tb-walkers
 Lib/traceback.py	485	504	StackSummary.extract	extract(klass, frame_gen, *, limit=None, lookup_lines=True, capture_locals=False)	modelled	tb-stack-summary	
 Lib/traceback.py	507	554	StackSummary._extract_from_extended_frame_gen	_extract_from_extended_frame_gen(klass, frame_gen, *, limit=None, lookup_lines=True, capture_locals=False)	modelled	tb-stack-summary,tb-limit,tb-limit-uncaught	
 Lib/traceback.py	557	573	StackSummary.from_list	from_list(klass, a_list)	modelled	tb-stack-summary	
@@ -55,15 +55,15 @@ Lib/traceback.py	1054	1062	_display_width	_display_width(line, offset=None)	mode
 Lib/traceback.py	1065	1067	_format_note	_format_note(note, indent, theme)	modelled	tb-print-context	
 Lib/traceback.py	1071	1074	_ExceptionPrintContext.__init__	__init__(self)	modelled	tb-print-context	
 Lib/traceback.py	1076	1077	_ExceptionPrintContext.indent	indent(self)	modelled	tb-print-context	
-Lib/traceback.py	1079	1090	_ExceptionPrintContext.emit	emit(self, text_gen, margin_char=None)	modelled	tb-print-context	
+Lib/traceback.py	1079	1090	_ExceptionPrintContext.emit	emit(self, text_gen, margin_char=None)	todo		withdrawn: only opaque steps (one indent of each text); the result for actual arguments is not stated; entries were tb-print-context
 Lib/traceback.py	1133	1319	TracebackException.__init__	__init__(self, exc_type, exc_value, exc_traceback, *, limit=None, lookup_lines=True, capture_locals=False, compact=False, max_group_width=15, max_group_depth=10, save_exc_type=True, _seen=None)	modelled	tb-init,tb-chain-once	
 Lib/traceback.py	1322	1324	TracebackException.from_exception	from_exception(cls, exc, *args, **kwargs)	modelled	tb-exceptions	
 Lib/traceback.py	1327	1330	TracebackException.exc_type	exc_type(self)	modelled	tb-exception-methods	
-Lib/traceback.py	1333	1342	TracebackException.exc_type_str	exc_type_str(self)	modelled	tb-exception-methods	
+Lib/traceback.py	1333	1342	TracebackException.exc_type_str	exc_type_str(self)	todo		withdrawn: only opaque steps (module and qualname joined); the result for actual arguments is not stated; entries were tb-exception-methods
 Lib/traceback.py	1344	1347	TracebackException._load_lines	_load_lines(self)	modelled	tb-exception-methods	
 Lib/traceback.py	1349	1352	TracebackException.__eq__	__eq__(self, other)	modelled	tb-exception-methods	
 Lib/traceback.py	1354	1355	TracebackException.__str__	__str__(self)	modelled	tb-exception-methods	
-Lib/traceback.py	1357	1414	TracebackException.format_exception_only	format_exception_only(self, *, show_group=False, _depth=0, **kwargs)	modelled	tb-format	
+Lib/traceback.py	1357	1414	TracebackException.format_exception_only	format_exception_only(self, *, show_group=False, _depth=0, **kwargs)	todo		withdrawn: only opaque steps (order exact, some texts joined by an opaque +); the result for actual arguments is not stated; entries were tb-format
 Lib/traceback.py	1416	1518	TracebackException._find_keyword_typos	_find_keyword_typos(self)	modelled	tb-typos	
 Lib/traceback.py	1521	1616	TracebackException._format_syntax_error	_format_syntax_error(self, stype, **kwargs)	modelled	tb-syntax-error	
 Lib/traceback.py	1618	1716	TracebackException.format	format(self, *, chain=True, _ctx=None, **kwargs)	modelled	tb-format	
@@ -75,4 +75,4 @@ Lib/traceback.py	1851	1866	_get_cross_language_hint	_get_cross_language_hint(obj
 Lib/traceback.py	1869	1879	_get_safe___dir__	_get_safe___dir__(obj)	modelled	tb-suggestions	
 Lib/traceback.py	1882	2000	_compute_suggestion_error	_compute_suggestion_error(exc_value, tb, wrong_name)	modelled	tb-suggestions,tb-closest-name	
 Lib/traceback.py	2003	2061	_levenshtein_distance	_levenshtein_distance(a, b, max_cost)	modelled	tb-levenshtein	
-Lib/traceback.py	2064	2090	_find_incompatible_extension_module	_find_incompatible_extension_module(module_name)	modelled	tb-suggestions	
+Lib/traceback.py	2064	2090	_find_incompatible_extension_module	_find_incompatible_extension_module(module_name)	todo		withdrawn: only opaque steps (file name search with opaque name tests); the result for actual arguments is not stated; entries were tb-suggestions

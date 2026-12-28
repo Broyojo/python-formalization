@@ -3,7 +3,7 @@ Lib/email/quoprimime.py	74	76	header_check	header_check(octet)	modelled	emailquo
 Lib/email/quoprimime.py	79	81	body_check	body_check(octet)	modelled	emailquo-check-any,emailquo-octet-law	
 Lib/email/quoprimime.py	84	94	header_length	header_length(bytearray)	modelled	emailquo-length-any,emailquo-header-law	
 Lib/email/quoprimime.py	97	104	body_length	body_length(bytearray)	modelled	emailquo-length-any,emailquo-header-law	
-Lib/email/quoprimime.py	107	115	_max_append	_max_append(L, s, maxlen, extra='')	modelled	emailquo-append-any	
+Lib/email/quoprimime.py	107	115	_max_append	_max_append(L, s, maxlen, extra='')	todo		withdrawn: only opaque steps (length test of the last item and append or +=); the result for actual arguments is not stated; entries were emailquo-append-any
 Lib/email/quoprimime.py	118	120	unquote	unquote(s)	modelled	emailquo-quote-any,emailquo-octet-law	
 Lib/email/quoprimime.py	123	124	quote	quote(c)	modelled	emailquo-quote-any,emailquo-octet-law	
 Lib/email/quoprimime.py	127	145	header_encode	header_encode(header_bytes, charset='iso-8859-1')	modelled	emailquo-header-any,emailquo-header-law	

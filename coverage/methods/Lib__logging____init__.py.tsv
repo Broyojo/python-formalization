@@ -3,14 +3,14 @@ Lib/logging/__init__.py	123	124	getLevelNamesMapping	getLevelNamesMapping()	mode
 Lib/logging/__init__.py	126	151	getLevelName	getLevelName(level)	modelled	lg-levels,lg-law-level-names	
 Lib/logging/__init__.py	153	161	addLevelName	addLevelName(level, levelName)	modelled	lg-levels,lg-law-locks,lg-law-level-names	
 Lib/logging/__init__.py	166	171	currentframe	currentframe()	modelled	lg-levels	
-Lib/logging/__init__.py	194	199	_is_internal_frame	_is_internal_frame(frame)	modelled	lg-levels	
+Lib/logging/__init__.py	194	199	_is_internal_frame	_is_internal_frame(frame)	todo		withdrawn: only opaque steps (two opaque tests on the file name (== _srcfile, or 'importlib' and '_bootstrap' in it) decide the answer); the result for actual arguments is not stated; entries were lg-levels
 Lib/logging/__init__.py	202	212	_checkLevel	_checkLevel(level)	modelled	lg-levels	
 Lib/logging/__init__.py	228	240	_prepareFork	_prepareFork()	modelled	lg-fork,lg-law-locks	
 Lib/logging/__init__.py	242	248	_afterFork	_afterFork()	modelled	lg-fork,lg-law-locks	
 Lib/logging/__init__.py	254	255	_register_at_fork_reinit_lock	_register_at_fork_reinit_lock(instance)	modelled	lg-fork	
 Lib/logging/__init__.py	262	264	_register_at_fork_reinit_lock	_register_at_fork_reinit_lock(instance)	modelled	lg-fork,lg-law-locks	
 Lib/logging/__init__.py	266	272	_after_at_fork_child_reinit_locks	_after_at_fork_child_reinit_locks()	modelled	lg-fork	
-Lib/logging/__init__.py	295	382	LogRecord.__init__	__init__(self, name, level, pathname, lineno, msg, args, exc_info, func=None, sinfo=None, **kwargs)	modelled	lg-record	
+Lib/logging/__init__.py	295	382	LogRecord.__init__	__init__(self, name, level, pathname, lineno, msg, args, exc_info, func=None, sinfo=None, **kwargs)	todo		withdrawn: only opaque steps (msecs, created and relativeCreated are opaque arithmetic on ct (%, //, +, /, -); no law on their values); the result for actual arguments is not stated; entries were lg-record
 Lib/logging/__init__.py	384	386	LogRecord.__repr__	__repr__(self)	modelled	lg-record	
 Lib/logging/__init__.py	388	398	LogRecord.getMessage	getMessage(self)	modelled	lg-record	
 Lib/logging/__init__.py	405	413	setLogRecordFactory	setLogRecordFactory(factory)	modelled	lg-record	
@@ -18,27 +18,27 @@ Lib/logging/__init__.py	415	420	getLogRecordFactory	getLogRecordFactory()	modell
 Lib/logging/__init__.py	422	431	makeLogRecord	makeLogRecord(dict)	modelled	lg-record	
 Lib/logging/__init__.py	448	450	PercentStyle.__init__	__init__(self, fmt, *, defaults=None)	modelled	lg-styles	
 Lib/logging/__init__.py	452	453	PercentStyle.usesTime	usesTime(self)	modelled	lg-styles	
-Lib/logging/__init__.py	455	458	PercentStyle.validate	validate(self)	modelled	lg-styles,lg-law-percent-valid	
+Lib/logging/__init__.py	455	458	PercentStyle.validate	validate(self)	todo		withdrawn: only opaque steps (regex search decides; the only interpreting entry is a refutation by one example); the result for actual arguments is not stated; entries were lg-styles,lg-law-percent-valid
 Lib/logging/__init__.py	460	465	PercentStyle._format	_format(self, record)	modelled	lg-styles,lg-law-percent-valid	
 Lib/logging/__init__.py	467	471	PercentStyle.format	format(self, record)	modelled	lg-styles	
 Lib/logging/__init__.py	482	487	StrFormatStyle._format	_format(self, record)	modelled	lg-styles,lg-law-brace-valid	
-Lib/logging/__init__.py	489	505	StrFormatStyle.validate	validate(self)	modelled	lg-styles,lg-law-brace-valid	
+Lib/logging/__init__.py	489	505	StrFormatStyle.validate	validate(self)	todo		withdrawn: only opaque steps (field and spec tests; the only interpreting entry is a refutation by one example); the result for actual arguments is not stated; entries were lg-styles,lg-law-brace-valid
 Lib/logging/__init__.py	513	515	StringTemplateStyle.__init__	__init__(self, *args, **kwargs)	modelled	lg-styles	
 Lib/logging/__init__.py	517	519	StringTemplateStyle.usesTime	usesTime(self)	modelled	lg-styles	
 Lib/logging/__init__.py	521	533	StringTemplateStyle.validate	validate(self)	modelled	lg-styles,lg-law-dollar-valid	
 Lib/logging/__init__.py	535	540	StringTemplateStyle._format	_format(self, record)	modelled	lg-styles,lg-law-dollar-valid	
 Lib/logging/__init__.py	598	623	Formatter.__init__	__init__(self, fmt=None, datefmt=None, style='%', validate=True, *, defaults=None)	modelled	lg-formatter	
 Lib/logging/__init__.py	625	626	Formatter.__repr__	__repr__(self)	modelled	lg-formatter	
-Lib/logging/__init__.py	631	656	Formatter.formatTime	formatTime(self, record, datefmt=None)	modelled	lg-formatter	
-Lib/logging/__init__.py	658	675	Formatter.formatException	formatException(self, ei)	modelled	lg-formatter	
+Lib/logging/__init__.py	631	656	Formatter.formatTime	formatTime(self, record, datefmt=None)	todo		withdrawn: only opaque steps (strftime and one %; both opaque); the result for actual arguments is not stated; entries were lg-formatter
+Lib/logging/__init__.py	658	675	Formatter.formatException	formatException(self, ei)	todo		withdrawn: only opaque steps (StringIO text with the last newline cut); the result for actual arguments is not stated; entries were lg-formatter
 Lib/logging/__init__.py	677	681	Formatter.usesTime	usesTime(self)	modelled	lg-formatter	
 Lib/logging/__init__.py	683	684	Formatter.formatMessage	formatMessage(self, record)	modelled	lg-formatter	
 Lib/logging/__init__.py	686	697	Formatter.formatStack	formatStack(self, stack_info)	modelled	lg-formatter	
-Lib/logging/__init__.py	699	729	Formatter.format	format(self, record)	modelled	lg-formatter	
+Lib/logging/__init__.py	699	729	Formatter.format	format(self, record)	todo		withdrawn: only opaque steps (the text is built of message, exc_text and stack_info with newlines between; all opaque); the result for actual arguments is not stated; entries were lg-formatter
 Lib/logging/__init__.py	740	748	BufferingFormatter.__init__	__init__(self, linefmt=None)	modelled	lg-formatter	
 Lib/logging/__init__.py	750	754	BufferingFormatter.formatHeader	formatHeader(self, records)	modelled	lg-formatter	
 Lib/logging/__init__.py	756	760	BufferingFormatter.formatFooter	formatFooter(self, records)	modelled	lg-formatter	
-Lib/logging/__init__.py	762	772	BufferingFormatter.format	format(self, records)	modelled	lg-formatter	
+Lib/logging/__init__.py	762	772	BufferingFormatter.format	format(self, records)	todo		withdrawn: only opaque steps (header, all formatted records and footer joined in a loop); the result for actual arguments is not stated; entries were lg-formatter
 Lib/logging/__init__.py	789	798	Filter.__init__	__init__(self, name='')	modelled	lg-filter	
 Lib/logging/__init__.py	800	801	Filter.__repr__	__repr__(self)	modelled	lg-filter	
 Lib/logging/__init__.py	803	816	Filter.filter	filter(self, record)	modelled	lg-filter,lg-law-subtree	
@@ -137,7 +137,7 @@ Lib/logging/__init__.py	1991	1992	LoggerAdapter.manager	manager(self)	modelled	l
 Lib/logging/__init__.py	1995	1996	LoggerAdapter.manager	manager(self, value)	modelled	lg-adapter	
 Lib/logging/__init__.py	1999	2000	LoggerAdapter.name	name(self)	modelled	lg-adapter	
 Lib/logging/__init__.py	2002	2005	LoggerAdapter.__repr__	__repr__(self)	modelled	lg-adapter	
-Lib/logging/__init__.py	2017	2153	basicConfig	basicConfig(**kwargs)	modelled	lg-config,lg-law-locks	
+Lib/logging/__init__.py	2017	2153	basicConfig	basicConfig(**kwargs)	todo		withdrawn: only opaque steps (long order of effects; the choice of format and style is opaque); the result for actual arguments is not stated; entries were lg-config,lg-law-locks
 Lib/logging/__init__.py	2160	2168	getLogger	getLogger(name=None)	modelled	lg-module	
 Lib/logging/__init__.py	2170	2178	critical	critical(msg, *args, **kwargs)	modelled	lg-module	
 Lib/logging/__init__.py	2180	2184	fatal	fatal(msg, *args, **kwargs)	modelled	lg-module	

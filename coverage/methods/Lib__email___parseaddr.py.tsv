@@ -2,25 +2,25 @@ file	line	endline	name	signature	status	entry	note
 Lib/email/_parseaddr.py	45	55	parsedate_tz	parsedate_tz(data)	modelled	emaildate-tuple-any,emaildate-total-law	
 Lib/email/_parseaddr.py	57	180	_parsedate_tz	_parsedate_tz(data)	modelled	emaildate-parse-any,emaildate-total-law,emaildate-format-law	
 Lib/email/_parseaddr.py	183	189	parsedate	parsedate(data)	modelled	emaildate-tuple-any,emaildate-total-law	
-Lib/email/_parseaddr.py	192	202	mktime_tz	mktime_tz(data)	modelled	emaildate-tuple-any	
+Lib/email/_parseaddr.py	192	202	mktime_tz	mktime_tz(data)	todo		withdrawn: only opaque steps (the difference of an opaque time and offset); the result for actual arguments is not stated; entries were emaildate-tuple-any
 Lib/email/_parseaddr.py	205	212	quote	quote(str)	modelled	emaildate-tuple-any,emailaddr-quote-law	
 Lib/email/_parseaddr.py	225	244	AddrlistClass.__init__	__init__(self, field)	modelled	emailaddr-init-any	
-Lib/email/_parseaddr.py	246	258	AddrlistClass.gotonext	gotonext(self)	modelled	emailaddr-gotonext-any,emailaddr-forward-law	
-Lib/email/_parseaddr.py	260	272	AddrlistClass.getaddrlist	getaddrlist(self)	modelled	emailaddr-address-any,emailaddr-total-law	
-Lib/email/_parseaddr.py	274	331	AddrlistClass.getaddress	getaddress(self)	modelled	emailaddr-address-any,emailaddr-forward-law,emailaddr-comment-twice	
-Lib/email/_parseaddr.py	333	363	AddrlistClass.getrouteaddr	getrouteaddr(self)	modelled	emailaddr-spec-any,emailaddr-forward-law	
-Lib/email/_parseaddr.py	365	401	AddrlistClass.getaddrspec	getaddrspec(self)	modelled	emailaddr-spec-any,emailaddr-forward-law	
-Lib/email/_parseaddr.py	403	424	AddrlistClass.getdomain	getdomain(self)	modelled	emailaddr-spec-any,emailaddr-forward-law	
-Lib/email/_parseaddr.py	426	461	AddrlistClass.getdelimited	getdelimited(self, beginchar, endchars, allowcomments=True)	modelled	emailaddr-delimited-any	
-Lib/email/_parseaddr.py	463	465	AddrlistClass.getquote	getquote(self)	modelled	emailaddr-delimited-any,emailaddr-forward-law	
-Lib/email/_parseaddr.py	467	469	AddrlistClass.getcomment	getcomment(self)	modelled	emailaddr-delimited-any,emailaddr-forward-law	
-Lib/email/_parseaddr.py	471	473	AddrlistClass.getdomainliteral	getdomainliteral(self)	modelled	emailaddr-delimited-any,emailaddr-forward-law	
-Lib/email/_parseaddr.py	475	493	AddrlistClass.getatom	getatom(self, atomends=None)	modelled	emailaddr-atom-any,emailaddr-forward-law	
-Lib/email/_parseaddr.py	495	516	AddrlistClass.getphraselist	getphraselist(self)	modelled	emailaddr-atom-any,emailaddr-forward-law	
+Lib/email/_parseaddr.py	246	258	AddrlistClass.gotonext	gotonext(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the text); the result for actual arguments is not stated; entries were emailaddr-gotonext-any,emailaddr-forward-law
+Lib/email/_parseaddr.py	260	272	AddrlistClass.getaddrlist	getaddrlist(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and length); the result for actual arguments is not stated; entries were emailaddr-address-any,emailaddr-total-law
+Lib/email/_parseaddr.py	274	331	AddrlistClass.getaddress	getaddress(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-address-any,emailaddr-forward-law,emailaddr-comment-twice
+Lib/email/_parseaddr.py	333	363	AddrlistClass.getrouteaddr	getrouteaddr(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-spec-any,emailaddr-forward-law
+Lib/email/_parseaddr.py	365	401	AddrlistClass.getaddrspec	getaddrspec(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-spec-any,emailaddr-forward-law
+Lib/email/_parseaddr.py	403	424	AddrlistClass.getdomain	getdomain(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-spec-any,emailaddr-forward-law
+Lib/email/_parseaddr.py	426	461	AddrlistClass.getdelimited	getdelimited(self, beginchar, endchars, allowcomments=True)	todo		withdrawn: only opaque steps (no law of its own; reached only through its callers); the result for actual arguments is not stated; entries were emailaddr-delimited-any
+Lib/email/_parseaddr.py	463	465	AddrlistClass.getquote	getquote(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-delimited-any,emailaddr-forward-law
+Lib/email/_parseaddr.py	467	469	AddrlistClass.getcomment	getcomment(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-delimited-any,emailaddr-forward-law
+Lib/email/_parseaddr.py	471	473	AddrlistClass.getdomainliteral	getdomainliteral(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-delimited-any,emailaddr-forward-law
+Lib/email/_parseaddr.py	475	493	AddrlistClass.getatom	getatom(self, atomends=None)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-atom-any,emailaddr-forward-law
+Lib/email/_parseaddr.py	495	516	AddrlistClass.getphraselist	getphraselist(self)	todo		withdrawn: only opaque steps (the law fixes only termination, type and position, not the value); the result for actual arguments is not stated; entries were emailaddr-atom-any,emailaddr-forward-law
 Lib/email/_parseaddr.py	520	525	AddressList.__init__	__init__(self, field)	modelled	emailaddr-list-any,emailaddr-total-law	
 Lib/email/_parseaddr.py	527	528	AddressList.__len__	__len__(self)	modelled	emailaddr-list-any	
-Lib/email/_parseaddr.py	530	537	AddressList.__add__	__add__(self, other)	modelled	emailaddr-set-any	
-Lib/email/_parseaddr.py	539	544	AddressList.__iadd__	__iadd__(self, other)	modelled	emailaddr-set-any	
-Lib/email/_parseaddr.py	546	552	AddressList.__sub__	__sub__(self, other)	modelled	emailaddr-set-any	
-Lib/email/_parseaddr.py	554	559	AddressList.__isub__	__isub__(self, other)	modelled	emailaddr-set-any	
+Lib/email/_parseaddr.py	530	537	AddressList.__add__	__add__(self, other)	todo		withdrawn: only opaque steps (exact loop, but nothing says which items the resulting list has); the result for actual arguments is not stated; entries were emailaddr-set-any
+Lib/email/_parseaddr.py	539	544	AddressList.__iadd__	__iadd__(self, other)	todo		withdrawn: only opaque steps (exact loop, but nothing says which items the resulting list has); the result for actual arguments is not stated; entries were emailaddr-set-any
+Lib/email/_parseaddr.py	546	552	AddressList.__sub__	__sub__(self, other)	todo		withdrawn: only opaque steps (exact loop, but nothing says which items the resulting list has); the result for actual arguments is not stated; entries were emailaddr-set-any
+Lib/email/_parseaddr.py	554	559	AddressList.__isub__	__isub__(self, other)	todo		withdrawn: only opaque steps (exact loop, but nothing says which items the resulting list has); the result for actual arguments is not stated; entries were emailaddr-set-any
 Lib/email/_parseaddr.py	561	563	AddressList.__getitem__	__getitem__(self, index)	modelled	emailaddr-list-any	

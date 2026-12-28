@@ -1,0 +1,264 @@
+# Groups looked at
+
+Snapshot: main b494de02, 11635 modelled rows. Class and verdict of `fail` and `unsure` rows were set by hand. For `pass` rows of suspicious files the source and the entry were read, but class and reason in survey.tsv come from a script rule (law or real-value entry: B; at most 4 lines: C; else A) or, for re-checked rows, from hand.
+Rule for B/C: fail if the result is built of two or more combined opaque data operations (+, slice, split, arithmetic) and no proven law fixes it; pass if loop, list, Bool and number are real and only reads or single named tests are arbitrary; unsure in between. This line is a judgement; a stricter reading moves the unsure rows to fail.
+
+## Suspicious files (rows are in survey.tsv)
+
+- Lib/_weakrefset.py: Tb.World: texts, lists and ints mostly real; +, join, split, strip and set operations opaque. 30 of 30 rows listed, all 30 read. pass 19, fail 0, unsure 11
+- Lib/codecs.py: CodecsPy.Hooks: codec functions and streams arbitrary. 77 of 84 rows listed, all 77 read; the other 7 have an entry on real values or a world not taken as opaque, not listed. pass 77, fail 0, unsure 0
+- Lib/csv.py: object world: arbitrary callables and attributes. 11 of 17 rows listed, all 11 read; the other 6 have an entry on real values or a world not taken as opaque, not listed. pass 10, fail 0, unsure 1
+- Lib/email/_encoded_words.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 9 of 9 rows listed, all 9 read. pass 9, fail 0, unsure 0
+- Lib/email/_parseaddr.py: Gp.XWorld / OWorld: str() texts and concatenation real, method and function calls opaque. 25 of 25 rows listed, all 25 read. pass 8, fail 1, unsure 16
+- Lib/email/_policybase.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 23 of 23 rows listed, all 23 read. pass 18, fail 2, unsure 3
+- Lib/email/base64mime.py: Gp.XWorld / OWorld: str() texts and concatenation real, method and function calls opaque. 4 of 4 rows listed, all 4 read. pass 4, fail 0, unsure 0
+- Lib/email/feedparser.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 20 of 20 rows listed, all 20 read. pass 18, fail 1, unsure 1
+- Lib/email/generator.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 25 of 25 rows listed, all 25 read. pass 17, fail 2, unsure 6
+- Lib/email/message.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 71 of 71 rows listed, all 71 read. pass 55, fail 8, unsure 8
+- Lib/email/policy.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 8 of 8 rows listed, all 8 read. pass 5, fail 1, unsure 2
+- Lib/email/quoprimime.py: Gp.XWorld / OWorld: str() texts and concatenation real, method and function calls opaque. 12 of 12 rows listed, all 12 read. pass 11, fail 1, unsure 0
+- Lib/email/utils.py: Gp.XWorld / OWorld: str() texts and concatenation real, method and function calls opaque. 21 of 21 rows listed, all 21 read. pass 14, fail 2, unsure 5
+- Lib/filecmp.py: Tb.World: texts, lists and ints mostly real; +, join, split, strip and set operations opaque. 19 of 19 rows listed, all 19 read. pass 17, fail 0, unsure 2
+- Lib/functools.py: object world: arbitrary callables and attributes. 14 of 57 rows listed, all 14 read; the other 43 have an entry on real values or a world not taken as opaque, not listed. pass 14, fail 0, unsure 0
+- Lib/genericpath.py: Gp.XWorld / OWorld: str() texts and concatenation real, method and function calls opaque. 22 of 22 rows listed, all 22 read. pass 22, fail 0, unsure 0
+- Lib/http/cookies.py: Gp.XWorld / OWorld: str() texts and concatenation real, method and function calls opaque. 36 of 36 rows listed, all 36 read. pass 36, fail 0, unsure 0
+- Lib/json/__init__.py: object world: arbitrary callables and attributes. 5 of 6 rows listed, all 5 read; the other 1 have an entry on real values or a world not taken as opaque, not listed. pass 5, fail 0, unsure 0
+- Lib/json/decoder.py: object world: arbitrary callables and attributes. 6 of 9 rows listed, all 6 read; the other 3 have an entry on real values or a world not taken as opaque, not listed. pass 6, fail 0, unsure 0
+- Lib/json/scanner.py: object world: arbitrary callables and attributes. 1 of 1 rows listed, all 1 read. pass 1, fail 0, unsure 0
+- Lib/json/tool.py: object world: arbitrary callables and attributes. 1 of 2 rows listed, all 1 read; the other 1 have an entry on real values or a world not taken as opaque, not listed. pass 1, fail 0, unsure 0
+- Lib/logging/__init__.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 158 of 158 rows listed, all 158 read. pass 149, fail 5, unsure 4
+- Lib/logging/config.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 38 of 38 rows listed, all 38 read. pass 30, fail 3, unsure 5
+- Lib/logging/handlers.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 72 of 72 rows listed, all 72 read. pass 65, fail 5, unsure 2
+- Lib/mailbox.py: Tb.World: texts, lists and ints mostly real; +, join, split, strip and set operations opaque. 18 of 82 rows listed, all 18 read; the other 64 have an entry on real values or a world not taken as opaque, not listed. pass 18, fail 0, unsure 0
+- Lib/optparse.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 121 of 121 rows listed, all 121 read. pass 111, fail 8, unsure 2
+- Lib/pathlib/__init__.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 126 of 126 rows listed, all 126 read. pass 119, fail 4, unsure 3
+- Lib/re/_constants.py: object world: arbitrary callables and attributes. 1 of 1 rows listed, all 1 read. pass 1, fail 0, unsure 0
+- Lib/shutil.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 53 of 53 rows listed, all 53 read. pass 50, fail 2, unsure 1
+- Lib/tempfile.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 75 of 75 rows listed, all 75 read. pass 75, fail 0, unsure 0
+- Lib/traceback.py: Tb.World: texts, lists and ints mostly real; +, join, split, strip and set operations opaque. 58 of 77 rows listed, all 58 read; the other 19 have an entry on real values or a world not taken as opaque, not listed. pass 51, fail 2, unsure 5
+- Lib/types.py: object world: arbitrary callables and attributes. 16 of 26 rows listed, all 16 read; the other 10 have an entry on real values or a world not taken as opaque, not listed. pass 16, fail 0, unsure 0
+- Lib/xml/etree/ElementTree.py: Sh.World: calls, attributes, +, %, slices, join are opaque steps; lists, Bool, some ints and texts are real. 117 of 117 rows listed, all 117 read. pass 113, fail 0, unsure 4
+- Lib/zipfile/_path/glob.py: Gp.XWorld / OWorld: str() texts and concatenation real, method and function calls opaque. 1 of 9 rows listed, all 1 read; the other 8 have an entry on real values or a world not taken as opaque, not listed. pass 1, fail 0, unsure 0
+
+## Not suspicious, statements read
+(world exists, but texts, numbers and lists are real or the element type is abstract with stated assumptions; every row of the object-world entries was read as source plus registry statement, not every Lean proposition)
+
+- Lib/_collections_abc.py: 111 rows, not suspicious
+- Lib/_pydatetime.py: 183 rows, not suspicious
+- Lib/_pyio.py: 195 rows, not suspicious
+- Lib/abc.py: 9 rows, not suspicious
+- Lib/annotationlib.py: 48 rows, not suspicious
+- Lib/contextlib.py: 56 rows, not suspicious
+- Lib/dataclasses.py: 51 rows, not suspicious
+- Lib/enum.py: 94 rows, not suspicious
+- Lib/fractions.py: 47 rows, not suspicious
+- Lib/gettext.py: 35 rows, not suspicious
+- Lib/glob.py: 32 rows, not suspicious
+- Lib/http/client.py: 70 rows, not suspicious
+- Lib/importlib/_bootstrap.py: 76 rows, not suspicious
+- Lib/importlib/metadata/__init__.py: 92 rows, not suspicious
+- Lib/importlib/metadata/_adapters.py: 8 rows, not suspicious
+- Lib/importlib/metadata/_collections.py: 3 rows, not suspicious
+- Lib/importlib/metadata/_context.py: 9 rows, not suspicious
+- Lib/importlib/metadata/_functools.py: 4 rows, not suspicious
+- Lib/importlib/metadata/_itertools.py: 7 rows, not suspicious
+- Lib/importlib/metadata/_text.py: 10 rows, not suspicious
+- Lib/importlib/metadata/diagnose.py: 2 rows, not suspicious
+- Lib/importlib/resources/_adapters.py: 30 rows, not suspicious
+- Lib/importlib/resources/_common.py: 16 rows, not suspicious
+- Lib/importlib/resources/_functional.py: 9 rows, not suspicious
+- Lib/importlib/resources/_itertools.py: 1 rows, not suspicious
+- Lib/importlib/resources/abc.py: 12 rows, not suspicious
+- Lib/importlib/resources/readers.py: 26 rows, not suspicious
+- Lib/importlib/resources/simple.py: 12 rows, not suspicious
+- Lib/importlib/util.py: 15 rows, not suspicious
+- Lib/json/encoder.py: 7 rows, not suspicious
+- Lib/pkgutil.py: 11 rows, not suspicious
+- Lib/py_compile.py: 5 rows, not suspicious
+- Lib/reprlib.py: 17 rows, not suspicious
+- Lib/runpy.py: 14 rows, not suspicious
+- Lib/sched.py: 7 rows, not suspicious
+- Lib/zipapp.py: 6 rows, not suspicious
+
+## Sampled: the world definition and a few propositions only (values are real there); other rows not read
+
+- Lib/_ast_unparse.py: 113 rows, not suspicious by the world definition
+- Lib/argparse.py: 145 rows, not suspicious by the world definition
+- Lib/base64.py: 25 rows, not suspicious by the world definition
+- Lib/collections/__init__.py: 192 rows, not suspicious by the world definition
+- Lib/colorsys.py: 7 rows, not suspicious by the world definition
+- Lib/configparser.py: 99 rows, not suspicious by the world definition
+- Lib/graphlib.py: 11 rows, not suspicious by the world definition
+- Lib/gzip.py: 49 rows, not suspicious by the world definition
+- Lib/importlib/_bootstrap_external.py: 93 rows, not suspicious by the world definition
+- Lib/inspect.py: 143 rows, not suspicious by the world definition
+- Lib/linecache.py: 14 rows, not suspicious by the world definition
+- Lib/locale.py: 27 rows, not suspicious by the world definition
+- Lib/netrc.py: 13 rows, not suspicious by the world definition
+- Lib/pprint.py: 51 rows, not suspicious by the world definition
+- Lib/queue.py: 30 rows, not suspicious by the world definition
+- Lib/quopri.py: 9 rows, not suspicious by the world definition
+- Lib/statistics.py: 73 rows, not suspicious by the world definition
+- Lib/tarfile.py: 141 rows, not suspicious by the world definition
+- Lib/uuid.py: 52 rows, not suspicious by the world definition
+- Lib/zipfile/__init__.py: 97 rows, not suspicious by the world definition
+- Lib/zipfile/_path/__init__.py: 45 rows, not suspicious by the world definition
+- Lib/zipimport.py: 27 rows, not suspicious by the world definition
+- Python/ast_unparse.c: 47 rows, not suspicious by the world definition
+- Lib/asyncio/futures.py: 28 rows, concrete loop state (H.CW); only the constant/one-attribute rows were read
+- Lib/asyncio/locks.py: 42 rows, concrete loop state (H.CW); only the constant/one-attribute rows were read
+- Lib/asyncio/queues.py: 25 rows, concrete loop state (H.CW); only the constant/one-attribute rows were read
+- Lib/asyncio/tasks.py: 52 rows, concrete loop state (H.CW); only the constant/one-attribute rows were read
+
+## Not looked at in detail
+No entry of these files was found resting only on an opaque object world, or (C groups) the world is an arbitrary element type or callback. Taken as concrete values from the entry closure only. Hidden problems of other kinds would not show here.
+
+### Lib
+
+- Lib/_markupbase.py: 14 rows
+- Lib/_py_warnings.py: 44 rows
+- Lib/_pydecimal.py: 243 rows
+- Lib/_pylong.py: 13 rows
+- Lib/_strptime.py: 22 rows
+- Lib/ast.py: 21 rows
+- Lib/bisect.py: 4 rows
+- Lib/calendar.py: 78 rows
+- Lib/cmd.py: 18 rows
+- Lib/copy.py: 10 rows
+- Lib/difflib.py: 41 rows
+- Lib/dis.py: 58 rows
+- Lib/email/_header_value_parser.py: 151 rows
+- Lib/fnmatch.py: 8 rows
+- Lib/getopt.py: 8 rows
+- Lib/heapq.py: 17 rows
+- Lib/html/__init__.py: 3 rows
+- Lib/html/parser.py: 28 rows
+- Lib/importlib/__init__.py: 3 rows
+- Lib/importlib/_abc.py: 1 rows
+- Lib/importlib/abc.py: 12 rows
+- Lib/importlib/machinery.py: 2 rows
+- Lib/ipaddress.py: 142 rows
+- Lib/mimetypes.py: 19 rows
+- Lib/ntpath.py: 15 rows
+- Lib/numbers.py: 56 rows
+- Lib/operator.py: 65 rows
+- Lib/pickle.py: 129 rows
+- Lib/pickletools.py: 30 rows
+- Lib/plistlib.py: 64 rows
+- Lib/posixpath.py: 16 rows
+- Lib/random.py: 36 rows
+- Lib/re/__init__.py: 16 rows
+- Lib/re/_compiler.py: 17 rows
+- Lib/re/_parser.py: 30 rows
+- Lib/secrets.py: 4 rows
+- Lib/shlex.py: 15 rows
+- Lib/stat.py: 13 rows
+- Lib/string/__init__.py: 18 rows
+- Lib/textwrap.py: 14 rows
+- Lib/tokenize.py: 24 rows
+- Lib/tomllib/_parser.py: 35 rows
+- Lib/tomllib/_re.py: 4 rows
+- Lib/typing.py: 204 rows
+- Lib/urllib/parse.py: 63 rows
+- Lib/wave.py: 57 rows
+- Lib/weakref.py: 58 rows
+- Lib/xml/etree/ElementPath.py: 15 rows
+- Lib/zoneinfo/__init__.py: 2 rows
+- Lib/zoneinfo/_common.py: 4 rows
+- Lib/zoneinfo/_tzpath.py: 7 rows
+- Lib/zoneinfo/_zoneinfo.py: 40 rows
+
+### C and grammar
+
+- Grammar/python.gram: 278 rows
+- Modules/_asynciomodule.c: 23 rows
+- Modules/_bisectmodule.c: 7 rows
+- Modules/_codecsmodule.c: 10 rows
+- Modules/_collectionsmodule.c: 68 rows
+- Modules/_csv.c: 38 rows
+- Modules/_datetimemodule.c: 218 rows
+- Modules/_decimal/_decimal.c: 152 rows
+- Modules/_elementtree.c: 9 rows
+- Modules/_functoolsmodule.c: 34 rows
+- Modules/_heapqmodule.c: 19 rows
+- Modules/_io/bufferedio.c: 74 rows
+- Modules/_io/bytesio.c: 40 rows
+- Modules/_io/iobase.c: 36 rows
+- Modules/_io/stringio.c: 25 rows
+- Modules/_io/textio.c: 6 rows
+- Modules/_json.c: 37 rows
+- Modules/_operator.c: 78 rows
+- Modules/_pickle.c: 53 rows
+- Modules/_randommodule.c: 12 rows
+- Modules/_sre/sre.c: 66 rows
+- Modules/_struct.c: 124 rows
+- Modules/_zoneinfo.c: 52 rows
+- Modules/arraymodule.c: 94 rows
+- Modules/binascii.c: 34 rows
+- Modules/cmathmodule.c: 8 rows
+- Modules/itertoolsmodule.c: 72 rows
+- Modules/mathintegermodule.c: 14 rows
+- Modules/mathmodule.c: 54 rows
+- Objects/abstract.c: 99 rows
+- Objects/boolobject.c: 8 rows
+- Objects/bytearrayobject.c: 94 rows
+- Objects/bytes_methods.c: 26 rows
+- Objects/bytesobject.c: 102 rows
+- Objects/call.c: 1 rows
+- Objects/cellobject.c: 2 rows
+- Objects/classobject.c: 4 rows
+- Objects/complexobject.c: 40 rows
+- Objects/descrobject.c: 9 rows
+- Objects/dictobject.c: 248 rows
+- Objects/enumobject.c: 7 rows
+- Objects/exceptions.c: 124 rows
+- Objects/floatobject.c: 50 rows
+- Objects/frameobject.c: 12 rows
+- Objects/funcobject.c: 3 rows
+- Objects/genobject.c: 81 rows
+- Objects/iterobject.c: 15 rows
+- Objects/listobject.c: 118 rows
+- Objects/longobject.c: 163 rows
+- Objects/memoryobject.c: 107 rows
+- Objects/methodobject.c: 5 rows
+- Objects/object.c: 15 rows
+- Objects/odictobject.c: 56 rows
+- Objects/rangeobject.c: 35 rows
+- Objects/setobject.c: 100 rows
+- Objects/sliceobject.c: 19 rows
+- Objects/stringlib/codecs.h: 1 rows
+- Objects/stringlib/unicode_format.h: 27 rows
+- Objects/structseq.c: 16 rows
+- Objects/tupleobject.c: 40 rows
+- Objects/typeobject.c: 57 rows
+- Objects/unicode_format.c: 10 rows
+- Objects/unicode_formatter.c: 26 rows
+- Objects/unicode_writer.c: 20 rows
+- Objects/unicodectype.c: 22 rows
+- Objects/unicodeobject.c: 299 rows
+- Parser/action_helpers.c: 77 rows
+- Parser/lexer/lexer.c: 7 rows
+- Parser/lexer/state.c: 4 rows
+- Parser/pegen.c: 27 rows
+- Parser/pegen_errors.c: 7 rows
+- Parser/string_parser.c: 3 rows
+- Parser/token.c: 3 rows
+- Parser/tokenizer/helpers.c: 10 rows
+- Parser/tokenizer/readline_tokenizer.c: 3 rows
+- Parser/tokenizer/utf8_tokenizer.c: 1 rows
+- Python/Python-tokenize.c: 5 rows
+- Python/_warnings.c: 46 rows
+- Python/ast.c: 26 rows
+- Python/ast_preprocess.c: 30 rows
+- Python/bltinmodule.c: 1 rows
+- Python/bytecodes.c: 457 rows
+- Python/ceval.c: 25 rows
+- Python/codecs.c: 66 rows
+- Python/dtoa.c: 21 rows
+- Python/import.c: 4 rows
+- Python/intrinsics.c: 1 rows
+- Python/pystrtod.c: 7 rows
+
+## Skipped: already reviewed (561 rows)
+
+- Lib/concurrent/futures/_base.py, Lib/concurrent/futures/thread.py, Lib/email/__init__.py, Lib/email/charset.py, Lib/email/contentmanager.py, Lib/email/encoders.py, Lib/email/errors.py, Lib/email/header.py, Lib/email/headerregistry.py, Lib/email/iterators.py, Lib/email/mime/application.py, Lib/email/mime/audio.py, Lib/email/mime/base.py, Lib/email/mime/image.py, Lib/email/mime/message.py, Lib/email/mime/multipart.py, Lib/email/mime/nonmultipart.py, Lib/email/mime/text.py, Lib/email/parser.py, Lib/http/cookiejar.py, Lib/selectors.py, Lib/socketserver.py, Lib/subprocess.py, Lib/threading.py, Lib/urllib/error.py, Lib/urllib/request.py, Lib/urllib/response.py, Lib/urllib/robotparser.py

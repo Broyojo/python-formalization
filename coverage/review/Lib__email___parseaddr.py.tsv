@@ -2,25 +2,25 @@ file	line	name	verdict	mirror	property	settled	reason
 Lib/email/_parseaddr.py	45	parsedate_tz	FAITHFUL	yes	yes	yes	Exact on :50-55. Each fail: None kept in the last place, a list for the tuple, 0 for a None result. The total law relates it to the other two for every text.
 Lib/email/_parseaddr.py	57	_parsedate_tz	FAITHFUL	yes	yes	yes	Exact on :67-180, every branch and early return, ValueError of the five ints caught in turn, the zone's own try. Each fail: the century from 68, '-0000' as 0, hhmm % 60, a zone in the place of the year not exchanged. Nothing is raised for any text: digits that isdigit() takes and int() does not, and more than 4300 digits, are ValueErrors that are caught. The format law gives the numbers of every RFC 5322 date with single blanks.
 Lib/email/_parseaddr.py	183	parsedate	FAITHFUL	yes	yes	yes	Exact on :185-189. Each fail: ten items, None for something that is no tuple, _parsedate_tz called. The total law gives the first nine numbers.
-Lib/email/_parseaddr.py	192	mktime_tz	FAITHFUL	yes	yes	yes	Exact on :194-202, data[9] read again after timegm. Each fail: timegm for None, + for -, -1 left out of the tuple for mktime.
+Lib/email/_parseaddr.py	192	mktime_tz	HOLLOW	yes	no	yes	rule A/B/C, class B: the difference of an opaque time and offset
 Lib/email/_parseaddr.py	205	quote	FAITHFUL	yes	yes	yes	Exact: backslashes before quotes (:212). Each fail: the other order, quotes only, backslashes only. The quote law: a reader of quoted strings gives t back.
 Lib/email/_parseaddr.py	225	AddrlistClass.__init__	FAITHFUL	yes	yes	yes	Exact on :231-244, the order of the stores and each attribute read again. Each fail: '.' left in phraseends, no CR in atomends, pos 1, the list of comments kept.
-Lib/email/_parseaddr.py	246	AddrlistClass.gotonext	FAITHFUL	yes	yes	yes	Exact on :248-258, append looked up before getcomment. Each fail: line ends gathered, the comment dropped, a stop at '('. The forward law: from any place it ends and never goes back.
-Lib/email/_parseaddr.py	260	AddrlistClass.getaddrlist	FAITHFUL	yes	yes	yes	Exact on :265-272. Each fail: nothing for a failed address, the list appended whole, the first address only. The total law: at most len(t) pairs, and all of t is read.
-Lib/email/_parseaddr.py	274	AddrlistClass.getaddress	FAITHFUL	yes	yes	yes	Exact on :276-331: oldcl is the list itself, as in the code, so the doubled comment is a result of the exact statement; the refutation is on record beside it. Each fail: a copy of the list, ';' not passed, ',' not passed, comments before the name at '<'.
-Lib/email/_parseaddr.py	333	AddrlistClass.getrouteaddr	FAITHFUL	yes	yes	yes	Exact on :338-363, None where there is no '<', one character passed after the address. Each fail: the route returned, '' for no '<', '>' not passed.
-Lib/email/_parseaddr.py	365	AddrlistClass.getaddrspec	FAITHFUL	yes	yes	yes	Exact on :367-401, blanks dropped before '.' and a special only. Each fail: the local part for an empty domain, quotes left out, the blank kept before '@'.
-Lib/email/_parseaddr.py	403	AddrlistClass.getdomain	FAITHFUL	yes	yes	yes	Exact on :405-424, the tests in their order. Each fail: a second '@' ending the loop, the comment gathered in the domain, '.' dropped.
-Lib/email/_parseaddr.py	426	AddrlistClass.getdelimited	FAITHFUL	yes	yes	yes	Exact on :439-461 for any endchars and allowcomments. Each fail: the backslash kept, a quoted end character ending it, the end character not passed, comments read when not allowed.
-Lib/email/_parseaddr.py	463	AddrlistClass.getquote	FAITHFUL	yes	yes	yes	Exact: the one call with its three constants (:465). Each fail: comments allowed, no CR among the ends, the quotes kept.
-Lib/email/_parseaddr.py	467	AddrlistClass.getcomment	FAITHFUL	yes	yes	yes	Exact: the one call with its three constants (:469). Each fail: comments not allowed, no CR among the ends, '[' for '('.
-Lib/email/_parseaddr.py	471	AddrlistClass.getdomainliteral	FAITHFUL	yes	yes	yes	Exact: the call with its three constants, then '[%s]' % of it (:473). Each fail: the brackets left out, comments allowed, no CR among the ends.
-Lib/email/_parseaddr.py	475	AddrlistClass.getatom	FAITHFUL	yes	yes	yes	Exact on :482-493. Each fail: the end character gathered or passed, atomends not used, phraseends for None.
-Lib/email/_parseaddr.py	495	AddrlistClass.getphraselist	FAITHFUL	yes	yes	yes	Exact on :502-516, the tests in their order, getatom looked up before its argument. Each fail: atomends for phraseends, the comment in the list, quoted strings joined to the word before.
+Lib/email/_parseaddr.py	246	AddrlistClass.gotonext	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the text
+Lib/email/_parseaddr.py	260	AddrlistClass.getaddrlist	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and length
+Lib/email/_parseaddr.py	274	AddrlistClass.getaddress	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the value
+Lib/email/_parseaddr.py	333	AddrlistClass.getrouteaddr	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the value
+Lib/email/_parseaddr.py	365	AddrlistClass.getaddrspec	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the value
+Lib/email/_parseaddr.py	403	AddrlistClass.getdomain	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the value
+Lib/email/_parseaddr.py	426	AddrlistClass.getdelimited	HOLLOW	yes	no	yes	rule A/B/C, class B: no law of its own; reached only through its callers
+Lib/email/_parseaddr.py	463	AddrlistClass.getquote	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the value
+Lib/email/_parseaddr.py	467	AddrlistClass.getcomment	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the value
+Lib/email/_parseaddr.py	471	AddrlistClass.getdomainliteral	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the value
+Lib/email/_parseaddr.py	475	AddrlistClass.getatom	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the value
+Lib/email/_parseaddr.py	495	AddrlistClass.getphraselist	HOLLOW	yes	no	yes	rule A/B/C, class B: the law fixes only termination, type and position, not the value
 Lib/email/_parseaddr.py	520	AddressList.__init__	FAITHFUL	yes	yes	yes	Exact on :521-525. Each fail: no call of the base class, the parser called for a false field, None for []. The total law gives the list for every text.
 Lib/email/_parseaddr.py	527	AddressList.__len__	FAITHFUL	yes	yes	yes	Exact: len of self.addresslist (:528). Each fail: len of the field, the number of comments, a constant.
-Lib/email/_parseaddr.py	530	AddressList.__add__	FAITHFUL	yes	yes	yes	Exact on :532-537, self.addresslist read for each x. Each fail: self changed, the double items kept, x looked for in newaddr.
-Lib/email/_parseaddr.py	539	AddressList.__iadd__	FAITHFUL	yes	yes	yes	Exact on :541-544, the list read again after each append. Each fail: a new object returned, the double items kept, membership in the list as it was at first.
-Lib/email/_parseaddr.py	546	AddressList.__sub__	FAITHFUL	yes	yes	yes	Exact on :548-552. Each fail: the items of other, those that are in both, self changed.
-Lib/email/_parseaddr.py	554	AddressList.__isub__	FAITHFUL	yes	yes	yes	Exact on :556-559, one remove for each x of other that is there. Each fail: every equal item removed, a ValueError for one that is not there, a new object returned.
+Lib/email/_parseaddr.py	530	AddressList.__add__	HOLLOW	yes	no	yes	rule A/B/C, class B: exact loop, but nothing says which items the resulting list has
+Lib/email/_parseaddr.py	539	AddressList.__iadd__	HOLLOW	yes	no	yes	rule A/B/C, class B: exact loop, but nothing says which items the resulting list has
+Lib/email/_parseaddr.py	546	AddressList.__sub__	HOLLOW	yes	no	yes	rule A/B/C, class B: exact loop, but nothing says which items the resulting list has
+Lib/email/_parseaddr.py	554	AddressList.__isub__	HOLLOW	yes	no	yes	rule A/B/C, class B: exact loop, but nothing says which items the resulting list has
 Lib/email/_parseaddr.py	561	AddressList.__getitem__	FAITHFUL	yes	yes	yes	Exact: self.addresslist[index] for any index, slices included (:563). Each fail: index + 1, an AddressList for a slice, None for an index out of range.
