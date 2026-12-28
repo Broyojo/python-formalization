@@ -14,7 +14,7 @@ namespace PyLean.AsyncioLocks
 
 /-! ## A queue neither loses nor doubles an item, and a `Queue` keeps the order -/
 
-inductive QAct where
+inductive StepAct where
   | putStart (x : Int)
   | putResume (f : Nat) (x : Int) (exc : Option Exc)
   | getStart
@@ -25,7 +25,7 @@ inductive QAct where
   | other (g : World → World)
 
 /-- The result that a step gives its caller. -/
-def QAct.run (q : Nat) : QAct → M Susp
+def StepAct.run (q : Nat) : StepAct → M Susp
   | .putStart x => opStart 0 (.qPut q x)
   | .putResume f x exc => resumeFrame (.qPut q f x) exc
   | .getStart => opStart 0 (.qGet q)
@@ -35,25 +35,25 @@ def QAct.run (q : Nat) : QAct → M Susp
   | .other g => fun w => (g w, .ok .bare)
 
 /-- The item that a step put: that of a `put` or `put_nowait` that has returned. -/
-def QAct.put? : QAct → Except Exc Susp → Option Int
+def StepAct.put? : StepAct → Except Exc Susp → Option Int
   | .putStart x, .ok (.ret _) => some x
   | .putResume _ x _, .ok (.ret _) => some x
   | .putNw x, .ok (.ret _) => some x
   | _, _ => none
 
 /-- The item that a step got: that which a `get` or `get_nowait` has returned. -/
-def QAct.got? : QAct → Except Exc Susp → Option Int
+def StepAct.got? : StepAct → Except Exc Susp → Option Int
   | .getStart, .ok (.ret (.int x)) => some x
   | .getResume _ _, .ok (.ret (.int x)) => some x
   | .getNw, .ok (.ret (.int x)) => some x
   | _, _ => none
 
 /-- The world after a run, the items put and the items got, each in the order of the run. -/
-def runActs (q : Nat) : List QAct → World → World × List Int × List Int
+def runSteps (q : Nat) : List StepAct → World → World × List Int × List Int
   | [], w => (w, [], [])
   | a :: as, w =>
     let r := a.run q w
-    let (w', ps, gs) := runActs q as r.1
+    let (w', ps, gs) := runSteps q as r.1
     (w', (a.put? r.2).toList ++ ps, (a.got? r.2).toList ++ gs)
 
 /-- What an `other` step has to keep. -/
@@ -61,7 +61,7 @@ def KeepsItems (q : Nat) (g : World → World) : Prop :=
   ∀ w, (g w).queues.length = w.queues.length ∧ ((g w).queue q).items = (w.queue q).items ∧
     ((g w).queue q).kind = (w.queue q).kind
 
-def QAct.fair (q : Nat) : QAct → Prop
+def StepAct.fair (q : Nat) : StepAct → Prop
   | .other g => KeepsItems q g
   | _ => True
 
@@ -69,15 +69,15 @@ def QAct.fair (q : Nat) : QAct → Prop
 order, and then those that are there now, for a `Queue`; for a `LifoQueue` and (from a heap) a
 `PriorityQueue` they are the same items, each as often. So no item is lost and none is given
 twice, also if tasks are cancelled at any moment, before or after they were woken. -/
-def QueueConserves (run : Nat → List QAct → World → World × List Int × List Int) : Prop :=
-  ∀ (w : World) (q : Nat) (as : List QAct), q < w.queues.length → (∀ a ∈ as, a.fair q) →
+def QueueConserves (run : Nat → List StepAct → World → World × List Int × List Int) : Prop :=
+  ∀ (w : World) (q : Nat) (as : List StepAct), q < w.queues.length → (∀ a ∈ as, a.fair q) →
     let r := run q as w
     ((w.queue q).kind = .fifo → (w.queue q).items ++ r.2.1 = r.2.2 ++ (r.1.queue q).items) ∧
     ((w.queue q).kind = .lifo ∨ (w.queue q).kind = .prio ∧ Accel.IsHeap ltB (w.queue q).items →
       ((w.queue q).items ++ r.2.1).Perm (r.2.2 ++ (r.1.queue q).items))
 
 /-- What one step does to the items. -/
-theorem step_items (w : World) (q : Nat) (hl : q < w.queues.length) (a : QAct) (ha : a.fair q) :
+theorem step_items (w : World) (q : Nat) (hl : q < w.queues.length) (a : StepAct) (ha : a.fair q) :
     let r := a.run q w
     r.1.queues.length = w.queues.length ∧ (r.1.queue q).kind = (w.queue q).kind ∧
     ((a.put? r.2 = none ∧ a.got? r.2 = none ∧ (r.1.queue q).items = (w.queue q).items) ∨
@@ -134,9 +134,9 @@ theorem step_items (w : World) (q : Nat) (hl : q < w.queues.length) (a : QAct) (
     refine ⟨h1, h2, ?_⟩
     rcases h3 with ⟨h3, h4⟩ | ⟨h3, h4⟩
     · refine .inl ⟨?_, rfl, h3⟩
-      show QAct.put? _ (opStart 0 (.qPut q x) w).2 = none
-      unfold QAct.put?; split <;> simp_all
-    · exact .inr (.inl ⟨x, by show QAct.put? _ (opStart 0 (.qPut q x) w).2 = _; rw [h4]; rfl, rfl, h3⟩)
+      show StepAct.put? _ (opStart 0 (.qPut q x) w).2 = none
+      unfold StepAct.put?; split <;> simp_all
+    · exact .inr (.inl ⟨x, by show StepAct.put? _ (opStart 0 (.qPut q x) w).2 = _; rw [h4]; rfl, rfl, h3⟩)
   | putNw x =>
     obtain ⟨h1, h2, h3⟩ := putNowait_spec w q x hl
     have hr : r = match qPutNowait q x w with
@@ -177,9 +177,9 @@ theorem step_items (w : World) (q : Nat) (hl : q < w.queues.length) (a : QAct) (
     refine ⟨h1, h2, ?_⟩
     rcases h3 with ⟨h3, h4⟩ | ⟨x, h3, h4⟩
     · refine .inl ⟨rfl, ?_, h3⟩
-      show QAct.got? _ (opStart 0 (.qGet q) w).2 = none
-      unfold QAct.got?; split <;> simp_all
-    · exact .inr (.inr ⟨x, rfl, by show QAct.got? _ (opStart 0 (.qGet q) w).2 = _; rw [h4]; rfl, h3⟩)
+      show StepAct.got? _ (opStart 0 (.qGet q) w).2 = none
+      unfold StepAct.got?; split <;> simp_all
+    · exact .inr (.inr ⟨x, rfl, by show StepAct.got? _ (opStart 0 (.qGet q) w).2 = _; rw [h4]; rfl, h3⟩)
   | putResume f x ex =>
     have hs := (put_spec w q x hl).2 f ex
     cases hv : awaited w f ex with
@@ -188,9 +188,9 @@ theorem step_items (w : World) (q : Nat) (hl : q < w.queues.length) (a : QAct) (
       refine ⟨h1, h2, ?_⟩
       rcases h3 with ⟨h3, h4⟩ | ⟨h3, h4⟩
       · refine .inl ⟨?_, rfl, h3⟩
-        show QAct.put? _ (resumeFrame (.qPut q f x) ex w).2 = none
-        unfold QAct.put?; split <;> simp_all
-      · exact .inr (.inl ⟨x, by show QAct.put? _ (resumeFrame (.qPut q f x) ex w).2 = _; rw [h4]; rfl, rfl, h3⟩)
+        show StepAct.put? _ (resumeFrame (.qPut q f x) ex w).2 = none
+        unfold StepAct.put?; split <;> simp_all
+      · exact .inr (.inl ⟨x, by show StepAct.put? _ (resumeFrame (.qPut q f x) ex w).2 = _; rw [h4]; rfl, rfl, h3⟩)
     | error e =>
       obtain ⟨W, X, h1, h2, h3, h⟩ : ∃ W X, W.queues = w.queues ∧ X.kind = (w.queue q).kind ∧
           X.items = (w.queue q).items ∧ resumeFrame (.qPut q f x) ex w = (setQW W q X, .error e) := by
@@ -216,9 +216,9 @@ theorem step_items (w : World) (q : Nat) (hl : q < w.queues.length) (a : QAct) (
       refine ⟨h1, h2, ?_⟩
       rcases h3 with ⟨h3, h4⟩ | ⟨x, h3, h4⟩
       · refine .inl ⟨rfl, ?_, h3⟩
-        show QAct.got? _ (resumeFrame (.qGet q f) ex w).2 = none
-        unfold QAct.got?; split <;> simp_all
-      · exact .inr (.inr ⟨x, rfl, by show QAct.got? _ (resumeFrame (.qGet q f) ex w).2 = _; rw [h4]; rfl, h3⟩)
+        show StepAct.got? _ (resumeFrame (.qGet q f) ex w).2 = none
+        unfold StepAct.got?; split <;> simp_all
+      · exact .inr (.inr ⟨x, rfl, by show StepAct.got? _ (resumeFrame (.qGet q f) ex w).2 = _; rw [h4]; rfl, h3⟩)
     | error e =>
       obtain ⟨W, X, h1, h2, h3, h⟩ : ∃ W X, W.queues = w.queues ∧ X.kind = (w.queue q).kind ∧
           X.items = (w.queue q).items ∧ resumeFrame (.qGet q f) ex w = (setQW W q X, .error e) := by
@@ -240,19 +240,19 @@ theorem step_items (w : World) (q : Nat) (hl : q < w.queues.length) (a : QAct) (
     obtain ⟨h1, h2, h3⟩ := ha w
     exact ⟨h1, h3, .inl ⟨rfl, rfl, h2⟩⟩
 
-theorem queueConserves : QueueConserves runActs := by
+theorem queueConserves : QueueConserves runSteps := by
   intro w q as
   induction as generalizing w with
   | nil =>
     intro _ _
-    exact ⟨fun _ => by simp [runActs], fun _ => by simp [runActs]⟩
+    exact ⟨fun _ => by simp [runSteps], fun _ => by simp [runSteps]⟩
   | cons a as ih =>
     intro hl hfair
     obtain ⟨h1, h2, h3⟩ := step_items w q hl a (hfair a List.mem_cons_self)
     obtain ⟨i1, i2⟩ := ih (a.run q w).1 (by rw [h1]; exact hl) fun b hb => hfair b (List.mem_cons_of_mem _ hb)
-    simp only [runActs]
+    simp only [runSteps]
     generalize hr : a.run q w = r at *
-    generalize runActs q as r.1 = R at *
+    generalize runSteps q as r.1 = R at *
     rw [h2] at i1 i2
     refine ⟨fun hk => ?_, fun hk => ?_⟩
     · have i := i1 hk

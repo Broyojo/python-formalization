@@ -18,7 +18,7 @@ def StepJoin : Prop := JoinSpec (fun q => opStart 0 (.qJoin q))
   (fun q f exc => resumeFrame (.evWait (.qfin q) f) exc)
 theorem stepJoin : StepJoin := join_spec
 
-def QueueLaw : Prop := QueueConserves runActs
+def QueueLaw : Prop := QueueConserves runSteps
 theorem queueLaw : QueueLaw := queueConserves
 
 def StepLock : Prop := LockAcquireSpec (fun l => opStart 0 (.lAcq l))
