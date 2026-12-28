@@ -1,0 +1,55 @@
+id: textlibs-bdb-enterframe-after-quit
+title: "bdb: enterframe stays set when a user method raises or BdbQuit comes, and later set_trace() calls do nothing"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: duplicate
+files: [Lib/bdb.py]
+functions: ["Bdb.set_enterframe", "Bdb.trace_dispatch", "Bdb.set_trace"]
+summary: |
+  set_enterframe sets enterframe before the event is handled and clears it after the yield, without try/finally. When the handler raises (BdbQuit after set_quit, or an exception of a user method), the attribute keeps the frame. set_trace returns early while enterframe is set, so from then on it does nothing for this Bdb.
+likelihood: |
+  High in an interactive session: quit from pdb, then run a function with breakpoint() again.
+maybe_intended: |
+  No.
+reproducer: |
+  import bdb, sys
+  class D(bdb.Bdb):
+      n = 0
+      def user_line(self, frame):
+          self.n += 1
+          if self.n == 1:
+              self.set_quit()
+  def f():
+      x = 1
+      return x
+  def g(d):
+      d.set_trace()
+      y = 2
+      return y
+  d = D()
+  d.runcall(f)
+  left = d.enterframe is not None
+  before = d.n
+  g(d)
+  sys.settrace(None)
+  print('enterframe is set after the run:', left, '; lines after set_trace():', d.n - before)
+  if left:
+      print('REPRODUCED textlibs-bdb-enterframe-after-quit')
+expected: |
+  enterframe is None after the run, and set_trace() stops at the next line.
+observed: |
+  python3 3.15.2 and main of 2026-12-06 (cpython-main/python.exe, 3.16.0a2+dev): enterframe is set, 0 lines after set_trace(). /usr/bin/python3.14 (3.14.4): enterframe is set, but set_trace() works (3 lines), since the early return of set_trace is newer. REPRODUCED (twice each). Later builds of main and 3.15 have the repair, merged 2026-12-22.
+promised_by: |
+  The name set_enterframe and its use as a context manager; the documentation of Bdb.set_trace: "Start debugging from frame. If frame is not specified, debugging starts from caller's frame."
+cause: |
+  Lib/bdb.py:251-255 (no try/finally around the yield), with the early return of set_trace at Lib/bdb.py:599-608.
+possible_fix: |
+  try: yield finally: self.enterframe = None. This is what python/cpython#160644 does, merged after 3.15.2.
+duplicates:
+  issues: [160643]
+  related: [160644, 164268, 164269]
+  queries: ["bdb enterframe", "bdb set_enterframe", "pdb set_trace ignored after quit", "bdb set_trace BdbQuit", "pdb set_trace does nothing second", "bdb set_trace enterframe exception", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Bd.FrameLeftHere
+  theorem: PyLean.TextLibs.Bd.frameLeftHere_refuted
