@@ -1,0 +1,58 @@
+id: corelibs-symtable-private-method
+title: "symtable: a method with a private name is no namespace, and get_methods() leaves it out"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/symtable.py]
+functions: ["SymbolTable.__check_children", "SymbolTable.lookup", "Symbol.is_namespace", "Symbol.get_namespace", "Class.get_methods"]
+summary: |
+  In "class C: def __m(self): pass" the class has the symbol _C__m, and the table of the method has the name __m. lookup('_C__m').is_namespace() is False and
+  get_namespace() raises ValueError "name is not bound to any namespaces", though the name is bound by a def; get_methods() (deprecated, not on main any more) does not
+  have the method under either name. The same for a private class in a class.
+likelihood: |
+  High that the answers are wrong by the documentation; medium that it is worth a change, since a caller can find the table with get_children().
+maybe_intended: |
+  Not that we know. test_symtable has no case with a private name.
+reproducer: |
+  import symtable, warnings
+  warnings.simplefilter("ignore")
+  def look(name, sym):
+      c, = [t for t in symtable.symtable(f"class C:\n    def {name}(self): pass\n", "f.py", "exec").get_children() if t.get_name() == "C"]
+      s = c.lookup(sym)
+      try:
+          n = s.get_namespace().get_name()
+      except ValueError as e:
+          n = str(e)
+      r = s.is_namespace(), n, c.get_methods() if hasattr(c, "get_methods") else None, [t.get_name() for t in c.get_children()]
+      print(name, sym, r)
+      return r
+  bad, good = look("__m", "_C__m"), look("m", "m")
+  if (bad[:2] == (False, "name is not bound to any namespaces") and good[:2] == (True, "m") and (bad[2], good[2]) in [((), ("m",)), (None, None)]
+          and "__m" in bad[3]):
+      print("REPRODUCED corelibs-symtable-private-method")
+expected: |
+  is_namespace() True and the table of the method from get_namespace(); get_methods() with _C__m (or __m).
+observed: |
+  False, ValueError, and (). REPRODUCED, twice on each of python3 3.15.2, main (python.exe; without get_methods) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/symtable.rst:342-343, is_namespace(): "If the name is used as the target of a function or class statement, this will be true." :192-196, get_methods():
+  "Return a tuple containing the names of method-like functions declared in the class. Here, the term 'method' designates any function defined in the class body
+  via def or async def."
+cause: |
+  Python/symtable.c stores the symbol under the mangled name (_Py_Mangle, :3332) and gives the block of the function its name as written. Lib/symtable.py:163-166
+  (__check_children) and :262-265 (get_methods) compare the two as they are.
+possible_fix: |
+  Compare with the name mangled for the class of the table, or let the block keep the mangled name.
+duplicates:
+  issues: []
+  related: ["gh-119698 (closed): get_methods() returned what is no method"]
+  queries: ["gh search issues --include-prs --repo python/cpython symtable", "gh search issues --include-prs --repo python/cpython symtable get_methods",
+    "gh search issues --include-prs --repo python/cpython symtable mangled", "gh search issues --include-prs --repo python/cpython symtable name mangling methods",
+    "gh search issues --include-prs --repo python/cpython symtable get_methods private name mangling", "gh search issues --include-prs --repo python/cpython symtable is_namespace",
+    "gh search issues --include-prs --repo python/cpython symtable is_namespace private", "gh search issues --include-prs --repo python/cpython is_namespace mangled name",
+    "gh search issues --include-prs --repo python/cpython symtable private method namespace", "gh search issues --include-prs --repo python/cpython symtable get_namespaces",
+    "gh search issues --include-prs --repo python/cpython symtable __check_children", "gh search issues --include-prs --repo python/cpython symtable lookup mangling class",
+    "gh search issues --include-prs --repo python/cpython symtable private name", "gh search issues --include-prs --repo python/cpython symtable double underscore method"]
+lean:
+  property: PyLean.CoreLibs.SymMod.PrivateMethods
+  theorem: PyLean.CoreLibs.SymMod.privateMethods_refuted

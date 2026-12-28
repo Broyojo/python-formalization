@@ -1,0 +1,53 @@
+id: corelibs-symtable-top-name
+title: "symtable: in a function or class named top, local names are reported as global, and the repr says module"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/symtable.py]
+functions: ["SymbolTable.lookup", "SymbolTable.__repr__", "Symbol.is_global", "Symbol.is_local"]
+summary: |
+  For the source "def top(): x = 1", the symbol x of the function's table answers True to is_global(), and the table prints as
+  <Function SymbolTable for module f.py>. With any other function name is_global() is False and the repr has the function's name. The same for a class
+  named top. get_globals() of the same table does not have the name, so the methods disagree with each other.
+likelihood: |
+  High as a defect: the table of the module is found by its name 'top', which is also a legal name of a function. Low impact.
+maybe_intended: |
+  No. get_type() tells the module's table from others without doubt, and gh-121914 names 'top' among the names that are ambiguous.
+reproducer: |
+  import symtable
+  def look(name, kind):
+      src = f"{kind} {name}{'()' if kind == 'def' else ''}:\n    x = 1\n"
+      t, = [t for t in symtable.symtable(src, "f.py", "exec").get_children() if t.get_name() == name]
+      s = t.lookup("x")
+      r = str(t.get_type()), repr(t), s.is_global(), s.is_local(), t.get_globals() if kind == "def" else ()
+      print(name, r)
+      return r
+  bad, good = look("top", "def"), look("other", "def")
+  cls = look("top", "class")
+  if (bad[1:] == ("<Function SymbolTable for module f.py>", True, True, ()) and good[1:] == ("<Function SymbolTable for other in f.py>", False, True, ())
+          and cls[1:4] == ("<Class SymbolTable for module f.py>", True, True)):
+      print("REPRODUCED corelibs-symtable-top-name")
+expected: |
+  is_global() False, and <Function SymbolTable for top in f.py>.
+observed: |
+  is_global() True, and <Function SymbolTable for module f.py>. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/symtable.rst:269-271: "is_global(): Return True if the symbol is global."
+cause: |
+  Lib/symtable.py:152 (lookup) sets module_scope = (self._table.name == "top"), and :326 and :341 count a bound name of such a table as global and as local.
+  :73 (__repr__) tests the same name.
+possible_fix: |
+  Test self._table.type == _symtable.TYPE_MODULE in both places.
+duplicates:
+  issues: []
+  related: ["gh-121914 (closed): ambiguous names of symbol tables; about genexpr and lambda, names 'top' in passing, and nothing about these answers", "gh-84377 (closed): is_local() for global names"]
+  queries: ["gh search issues --include-prs --repo python/cpython symtable", "gh search issues --include-prs --repo python/cpython symtable is_global",
+    "gh search issues --include-prs --repo python/cpython symtable top function name", "gh search issues --include-prs --repo python/cpython symtable is_global function named top",
+    "gh search issues --include-prs --repo python/cpython symtable module_scope top", "gh search issues --include-prs --repo python/cpython symtable module_scope",
+    "gh search issues --include-prs --repo python/cpython symtable module scope is_global wrong", "gh search issues --include-prs --repo python/cpython symtable repr module top",
+    "gh search issues --include-prs --repo python/cpython symtable function called top", "gh search issues --include-prs --repo python/cpython symtable class named top",
+    "gh search issues --include-prs --repo python/cpython Symbol.is_global function top", "gh search issues --include-prs --repo python/cpython symtable Symbol is_global local variable",
+    "gh search issues --include-prs --repo python/cpython is_global is_local top function symtable"]
+lean:
+  property: PyLean.CoreLibs.SymMod.GlobalByScope
+  theorem: PyLean.CoreLibs.SymMod.globalByScope_refuted
