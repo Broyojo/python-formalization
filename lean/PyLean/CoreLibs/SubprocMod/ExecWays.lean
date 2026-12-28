@@ -28,7 +28,7 @@ structure ChildLaw (f : (Txt → Builtin) → (Int → R Txt) → Bs → Obj →
   noText : ∀ b st d name hex m u cwd exe n e, Says d name hex m → decode m = some u → Ascii name → b name = .cls true → hexInt hex = some n → n ≠ 0 →
     st n = .error e → f b st d cwd exe = e
   noInt : ∀ b st d name hex m u cwd exe, Says d name hex m → decode m = some u → Ascii name → b name = .cls true → hex ≠ [] → hexInt hex = none →
-    f b st d cwd exe = .py (tx "ValueError") [.text (tx "invalid literal for int() with base 16: " ++ (reprB hex).take 200)]
+    f b st d cwd exe = .py (tx "ValueError") [.text (tx "invalid literal for int() with base 16: " ++ (reprB (hex.take 200)).take 200)]
   /-- No errno, or a class that is not under OSError: the text of the child -/
   plain : ∀ b st d name hex m u cwd exe, Says d name hex m → decode m = some u → Ascii name → (b name = .cls false ∨ b name = .cls true ∧ hex = []) →
     f b st d cwd exe = .py name [.text u]

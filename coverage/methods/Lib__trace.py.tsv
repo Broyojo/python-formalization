@@ -13,9 +13,9 @@ Lib/trace.py	341	351	_find_lines	_find_lines(code, strs)	modelled	trace-lines,tr
 Lib/trace.py	353	374	_find_strings	_find_strings(filename, encoding=None)	todo		
 Lib/trace.py	376	388	_find_executable_linenos	_find_executable_linenos(filename)	todo		
 Lib/trace.py	391	439	Trace.__init__	__init__(self, count=1, trace=1, countfuncs=0, countcallers=0, ignoremods=(), ignoredirs=(), infile=None, outfile=None, timing=False)	todo		
-Lib/trace.py	441	444	Trace.run	run(self, cmd)	todo		withdrawn: wrong function that passes: sys.settrace(self.localtrace) or any other hook in place of self.globaltrace, since thread and sys get only True/False though the English names globaltrace; give settrace the hook as a value; entries were trace-runs,trace-runs-wrong
-Lib/trace.py	446	457	Trace.runctx	runctx(self, cmd, globals=None, locals=None)	todo		withdrawn: wrong function that passes: sys.settrace(self.localtrace) in place of self.globaltrace (or another hook for threading than for sys), since both get a Bool; give settrace the hook; a code object as cmd, which trace's main passes, is outside without a written limit; entries were trace-runs,trace-runs-wrong
-Lib/trace.py	459	468	Trace.runfunc	runfunc(self, func, /, *args, **kw)	todo		withdrawn: wrong functions that pass: func(*args) without **kw, or func(), since the call is one number and the arguments are not in the statement or its limits; and any other hook than self.globaltrace; give the call its arguments and settrace its hook; entries were trace-runs,trace-runs-wrong
+Lib/trace.py	441	444	Trace.run	run(self, cmd)	todo		awaiting re-review: trace-runs,trace-runs-wrong
+Lib/trace.py	446	457	Trace.runctx	runctx(self, cmd, globals=None, locals=None)	todo		awaiting re-review: trace-runs,trace-runs-wrong
+Lib/trace.py	459	468	Trace.runfunc	runfunc(self, func, /, *args, **kw)	todo		awaiting re-review: trace-runs,trace-runs-wrong
 Lib/trace.py	470	509	Trace.file_module_function_of	file_module_function_of(self, frame)	todo		
 Lib/trace.py	511	520	Trace.globaltrace_trackcallers	globaltrace_trackcallers(self, frame, why, arg)	todo		
 Lib/trace.py	522	529	Trace.globaltrace_countfuncs	globaltrace_countfuncs(self, frame, why, arg)	todo		

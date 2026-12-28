@@ -16,11 +16,15 @@ inductive PathAns where
   | text (t : Txt) | bytes (b : Bs) | bad (ty : Txt) | raises (e : Nat)
   deriving DecidableEq, Repr
 
-/-- An object that a program hands in: `path` has a type with `__fspath__`, `other` is any object of any other type, with its truth. -/
+/-- What `o < 0` does for an object of another type: the two types have no such comparison (a TypeError), or an answer with this truth (a float has one), or an exception -/
+inductive LtAns where
+  | none | answer (b : Bool) | raises (e : Nat)
+  deriving DecidableEq, Repr
+/-- An object that a program hands in: `path` has a type with `__fspath__`, `other` is any object of any other type, with its truth and its `< 0`. -/
 inductive Obj where
   | none | bool (b : Bool) | int (i : Int) | text (t : Txt) | bytes (b : Bs)
   | path (id : Nat) (ty : Txt) (ans : PathAns)
-  | other (id : Nat) (ty : Txt) (truth : Bool)
+  | other (id : Nat) (ty : Txt) (truth : Bool) (lt : LtAns)
   deriving DecidableEq, Repr
 
 /-- `py c l` is what `raise c(*l)` raises; `ext` is an exception of the kernel or of a method of the program, and whether it is a ChildProcessError; `fuel` is no outcome of Python. -/
@@ -34,17 +38,19 @@ abbrev R (α : Type) := Except Exc α
 
 def Obj.ty : Obj → Txt
   | .none => tx "NoneType" | .bool _ => tx "bool" | .int _ => tx "int" | .text _ => tx "str" | .bytes _ => tx "bytes"
-  | .path _ t _ | .other _ t _ => t
+  | .path _ t _ | .other _ t _ _ => t
 /-- `bool(o)` -/
 def Obj.truth : Obj → Bool
   | .none => false | .bool b => b | .int i => decide (i ≠ 0) | .text t => !t.isEmpty | .bytes b => !b.isEmpty
-  | .path .. => true | .other _ _ t => t
+  | .path .. => true | .other _ _ t _ => t
 /-- `o == -1` -/
 def Obj.isMinus1 : Obj → Bool
   | .int i => decide (i = -1) | _ => false
-/-- `o < 0` -/
+/-- `o < 0`, with the truth of the answer -/
 def Obj.neg : Obj → R Bool
   | .int i => .ok (decide (i < 0)) | .bool _ => .ok false
+  | .other _ _ _ (.answer b) => .ok b
+  | .other _ _ _ (.raises e) => .error (.ext e false)
   | o => .error (.py (tx "TypeError") [.text (tx "'<' not supported between instances of '" ++ o.ty ++ tx "' and 'int'")])
 
 /-- `os.fspath(o)` -/
@@ -356,7 +362,7 @@ def childExc (builtin : Txt → Builtin) (strerror : Int → R Txt) (d : Bs) (cw
     | .cls true =>
       if hex.isEmpty then .py name [.text msg] else
       match hexInt hex with
-      | none => .py (tx "ValueError") [.text (tx "invalid literal for int() with base 16: " ++ (reprB hex).take 200)]
+      | none => .py (tx "ValueError") [.text (tx "invalid literal for int() with base 16: " ++ (reprB (hex.take 200)).take 200)]
       | some n =>
         let (msg, file) : Txt × Obj :=
           if msg = tx "noexec:chdir" then ([], cwd) else if msg = tx "noexec" then ([], .none) else (msg, exe)

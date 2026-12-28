@@ -97,8 +97,13 @@ def wExit : CmdFn := fun S W args s => match main S W args s with
   | (w, .error (.user _), s) => (w, .error (.exit 1), s)
   | r => r
 
+/-- The OverflowError of a year page that is too wide does not come out. -/
+def wWide : CmdFn := fun S W args s => match main S W args s with
+  | (w, .error (.user (.exn (.overflowError _))), s) => (w, .ok (), s)
+  | r => r
+
 /-- The words that `int()` takes in the small world. -/
-def small (s : PStr) : Option Int := if s = cs "3" then some 3 else if s = cs "13" then some 13 else none
+def small (s : PStr) : Option Int := if s = cs "3" then some 3 else if s = cs "13" then some 13 else if s = cs "-99999999999999999999" then some (-99999999999999999999) else none
 /-- A world for them: the log has the messages of `error`. -/
 def shell (argv : List PStr) (toInt : PStr → Option Int) (hint : PStr → List PStr → Option PStr) : Shell (List PStr) PyExc where
   toInt := toInt
@@ -141,7 +146,13 @@ theorem wLocale_no : ¬MainCmdIs wLocale := wrong_of ["-L", "x"] (by decide +ker
 theorem wArgv_no : ¬MainCmdIs wArgv := wrong_of ["x"] (by decide +kernel)
 theorem wType_no : ¬MainCmdIs wType := wrong_of ["-t", "x"] (by decide +kernel)
 theorem wExit_no : ¬MainCmdIs wExit := wrong_of ["3", "13"] (by decide +kernel)
+/-- A world where nothing fails -/
+def loud : Env Unit := { mute with cenv := ⟨fun _ => .ok false, noColorAnsi⟩, out := ⟨none, none, none, fun _ => none, fun _ => none⟩ }
+theorem wWide_no : ¬MainCmdIs wWide := fun hf => by
+  have h : seen wWide loud ["-m", "-99999999999999999999", "3"] = seen main loud ["-m", "-99999999999999999999", "3"] :=
+    congrArg (fun r : Ran (List PStr) => (code r.2.1, r.2.2)) (main_unique hf _ _ _ _)
+  exact absurd h (by decide +kernel)
 def CalCmdWrong : Prop := (¬∀ (σ : Type) (S : Shell σ PyExc), Gives S wMonths optionsOf [] {}) ∧
-  (¬∀ (σ : Type) (S : Shell σ PyExc) (v : PStr) (n : Int), S.toInt v = some n → Dashless v → Gives S wOrder optionsOf [v] { year := some n }) ∧ ¬MainCmdIs wLocale ∧ ¬MainCmdIs wArgv ∧ ¬MainCmdIs wType ∧ ¬MainCmdIs wExit
-theorem calCmdWrong_proven : CalCmdWrong := ⟨wMonths_no, wOrder_no, wLocale_no, wArgv_no, wType_no, wExit_no⟩
+  (¬∀ (σ : Type) (S : Shell σ PyExc) (v : PStr) (n : Int), S.toInt v = some n → Dashless v → Gives S wOrder optionsOf [v] { year := some n }) ∧ ¬MainCmdIs wLocale ∧ ¬MainCmdIs wArgv ∧ ¬MainCmdIs wType ∧ ¬MainCmdIs wExit ∧ ¬MainCmdIs wWide
+theorem calCmdWrong_proven : CalCmdWrong := ⟨wMonths_no, wOrder_no, wLocale_no, wArgv_no, wType_no, wExit_no, wWide_no⟩
 end PyLean.CoreLibs.CalStat.CalArgs

@@ -49,6 +49,20 @@ def StdoutOps.bufferWriteLookup (so : StdoutOps) : Py Unit := do
   raiseOpt so.buffer
   raiseOpt so.bufferWrite
 
+/-- The width `colwidth*m+c*(m-1)` of the line with the year (Lib/calendar.py:779) is no `Py_ssize_t`. -/
+def YearWide (w c m : Int) : Prop :=
+  let k := ((max 2 w + 1) * 7 - 1) * m + max 2 c * (m - 1)
+  k < -2 ^ 63 ∨ 2 ^ 63 ≤ k
+instance (w c m : Int) : Decidable (YearWide w c m) := by unfold YearWide; infer_instance
+def tooWide : PyExc := .overflowError "Python int too large to convert to C ssize_t"
+/-- `formatyear` as `main` calls it, with the C type of `str.center`: after `_get_theme()` and `repr(theyear)`, a width that is no `Py_ssize_t` is an OverflowError; it is negative for a very negative -m. (`DC.formatyear` alone has unbounded widths.) -/
+def yearText (S : DemoM) (y w l c m : Int) : Py Str :=
+  if YearWide w c m then do
+    let _ ← S.getTheme
+    let _ ← reprInt y
+    throw tooWide
+  else DC.formatyear S y w l c m
+
 /-- `main` from Lib/calendar.py:945 on, given the parsed options `o` and `today = date.today()`:
 the writes it makes to `sys.stdout` (each with its argument; `.text s` is `sys.stdout.write(s)`,
 `.bytes b` is `sys.stdout.buffer.write(b)`) and its outcome, `None` (it has no `return`) or the
@@ -80,9 +94,9 @@ def mainBody {F : Type} (cenv : ColorEnv F) (sys : SysFiles F) (so : StdoutOps) 
     | some mo => Logged.lift (validateMonth mo)
     | none => pure ()
     let result ← Logged.lift (match o.year, o.month with
-      | none, some _ => DC.formatyear D today.1 o.width o.lines 6 3
-      | none, none => DC.formatyear D today.1 o.width o.lines o.spacing o.months
-      | some y, none => DC.formatyear D y o.width o.lines o.spacing o.months
+      | none, some _ => yearText D today.1 o.width o.lines 6 3
+      | none, none => yearText D today.1 o.width o.lines o.spacing o.months
+      | some y, none => yearText D y o.width o.lines o.spacing o.months
       | some y, some mo => DC.formatmonth D y mo o.width o.lines)
     Logged.lift (raiseOpt so.write)
     if strTruthy o.encoding then
@@ -208,7 +222,7 @@ month, with UTF-8 when no encoding is given, on an `HTMLCalendar` whose first we
 (`IllegalMonthError`), then it is `_CLIDemoCalendar(highlight_day=today)` (or
 `_CLIDemoLocaleCalendar` of `(locale, encoding)` with `--locale`) with first weekday `-f` and the
 theme `_get_theme()`: `formatmonth(year, month, w, l)` for a month, `formatyear(year or today's
-year, w, l, c=-s, m=-m)` without one; then `sys.stdout.write` is looked up, and the text is written
+year, w, l, c=-s, m=-m)` without one, an OverflowError if the width of its first line is no `Py_ssize_t`; then `sys.stdout.write` is looked up, and the text is written
 once with it, or, with `--encoding`, encoded strictly, `sys.stdout.buffer.write` looked up, and the
 bytes written once with that. Each lookup's or write's exception is the outcome; otherwise `main`
 returns `None` (it has no `return`). Nothing else is written.
@@ -218,6 +232,15 @@ set to it, `main` does exactly what it does without `--locale` with `LC_TIME` al
 locale; when it cannot, the outcome is `locale.Error` with nothing written (for a valid month and a
 year below the 4300-digit limit), after the `sys.stdout.buffer.write` lookup for `-t html` and the
 `_get_theme()` call of `formatyear`. -/
+theorem yearText_err (A : Py Ansi) (e : LocaleEnv) (t : String) (cal : Calendar) (hl : Highlight) (ht : t ≠ "") (hs : e.supported t = false) (y w l c m : Int) (hy : ReprOk y) :
+    yearText (locDemoCal A e t cal hl) y w l c m = (match A with | .error x => .error x | .ok _ => .error (if YearWide w c m then tooWide else localeErr)) := by
+  unfold yearText
+  split
+  · obtain ⟨s, h, _⟩ := reprInt_ok y hy
+    rw [h]
+    cases A <;> rfl
+  · rw [(locDemo_err A e t cal hl ht hs).2 _ _ _ _ _ hy]
+
 def MainExact : Prop :=
   ∀ (F : Type) (cenv : ColorEnv F) (sys : SysFiles F) (so : StdoutOps) (e : LocaleEnv)
     (locName : Str → Str → String) (lookup : Str → Py (Char → Option (List Nat))) (today : Date) (o : Options),
@@ -242,9 +265,9 @@ def MainExact : Prop :=
       (∀ mo, o.month = some mo → ¬(1 ≤ mo ∧ mo ≤ 12) → run o = ([], .error (illegalMonth mo))) ∧
       ((∀ mo, o.month = some mo → 1 ≤ mo ∧ mo ≤ 12) →
         run o = thenL (match o.year, o.month with
-            | none, some _ => DC.formatyear D today.1 o.width o.lines 6 3
-            | none, none => DC.formatyear D today.1 o.width o.lines o.spacing o.months
-            | some y, none => DC.formatyear D y o.width o.lines o.spacing o.months
+            | none, some _ => yearText D today.1 o.width o.lines 6 3
+            | none, none => yearText D today.1 o.width o.lines o.spacing o.months
+            | some y, none => yearText D y o.width o.lines o.spacing o.months
             | some y, some mo => DC.formatmonth D y mo o.width o.lines) (fun s =>
           thenL (raiseOpt so.write) (fun _ =>
             if strTruthy o.encoding then
@@ -259,7 +282,12 @@ def MainExact : Prop :=
         (o.type ≠ lit "html" → (∀ mo, o.month = some mo → 1 ≤ mo ∧ mo ≤ 12) →
           run o = (match o.year, o.month with
             | some _, some _ => ([], .error localeErr)
-            | _, _ => thenL (DC.getTheme cenv sys) (fun _ => ([], .error localeErr))))))
+            | none, some _ => thenL (DC.getTheme cenv sys) (fun _ => ([], .error (if YearWide o.width 6 3 then tooWide else localeErr)))
+            | _, none => thenL (DC.getTheme cenv sys) (fun _ => ([], .error (if YearWide o.width o.spacing o.months then tooWide else localeErr))))))) ∧
+    -- the year page: an OverflowError if its first line is too wide for `str.center`, either way, else the text of `formatyear`
+    (∀ y w l c m, (¬YearWide w c m → yearText D y w l c m = DC.formatyear D y w l c m) ∧
+      (YearWide w c m → (∀ x, DC.getTheme cenv sys = .error x → yearText D y w l c m = .error x) ∧
+        (∀ t, DC.getTheme cenv sys = .ok t → (ReprOk y → yearText D y w l c m = .error tooWide) ∧ (¬ReprOk y → yearText D y w l c m = .error (.valueError Fractions.limitToStrMsg)))))
 
 theorem strTruthy_some (L : Str) (h : L ≠ []) : strTruthy (some L) = true := by
   cases L with
@@ -269,7 +297,7 @@ theorem strTruthy_some (L : Str) (h : L ≠ []) : strTruthy (some L) = true := b
 theorem mainExact_proven : MainExact := by
   intro F cenv sys so e locName lookup today o
   simp only
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro h1 h2
     simp only [mainBody, h1, h2, Bool.not_false, Bool.and_self, ite_true, Logged.lift_bind]
     rfl
@@ -348,6 +376,7 @@ theorem mainExact_proven : MainExact := by
               not_false_eq_true, h2 y mo, Logged.pure_bind, Logged.lift_bind]
             cases so.bufferWriteLookup <;> rfl
     · obtain ⟨h1, h2⟩ := locDemo_err (DC.getTheme cenv sys) e (locName L E) ⟨o.firstWeekday⟩ (some today) hn hs
+      have h2 := yearText_err (DC.getTheme cenv sys) e (locName L E) ⟨o.firstWeekday⟩ (some today) hn hs
       cases hm : o.month with
       | none =>
         cases hy' : o.year with
@@ -376,5 +405,15 @@ theorem mainExact_proven : MainExact := by
           simp only [mainBody, hL, hE, tL, tE, hh, hy', hm, hv', Option.getD_some, Bool.not_true, Bool.and_false,
             Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h1, Logged.pure_bind, Logged.lift_bind, thenL]
           rfl
+  · intro y w l c m
+    refine ⟨fun h => if_neg h, fun h => ?_⟩
+    have hg : ∀ x, DC.getTheme cenv sys = x → (if strTruthy o.locale = true then locDemoCal (DC.getTheme cenv sys) e (locName (o.locale.getD []) (o.encoding.getD [])) ⟨o.firstWeekday⟩ (some today)
+      else demoCalT (DC.getTheme cenv sys) (e.names e.current) ⟨o.firstWeekday⟩ (some today)).getTheme = x := by
+      intro x hx; split <;> exact hx
+    unfold yearText; rw [if_pos h]
+    refine ⟨fun x hx => by rw [hg _ hx]; rfl, fun t ht => ⟨fun hy => ?_, fun hy => ?_⟩⟩
+    · obtain ⟨s, h, _⟩ := reprInt_ok y hy
+      rw [hg _ ht, h]; rfl
+    · rw [hg _ ht, reprInt_err y hy]; rfl
 
 end PyLean.CoreLibs.CalStat

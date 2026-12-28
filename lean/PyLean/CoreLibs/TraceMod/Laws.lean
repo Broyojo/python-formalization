@@ -8,6 +8,7 @@ set_option linter.unusedVariables false
 
 namespace PyLean.CoreLibs.TraceMod
 open PyLean.CoreLibs.PstatsMod
+open PyLean.CoreLibs.ProfMod (Ref)
 
 /-! ### The ignore list -/
 
@@ -205,58 +206,54 @@ inductive Between {α : Type} (on off : List (ω → Option Exc × ω)) (m : ω 
   | noStart (e v) : Steps on w (some e) v → Between on off m w (.error e) v
   | ran (v r u x) : Steps on w none v → m v = (r, u) → Steps off u none x → Between on off m w r x
   | noEnd (v r u e x) : Steps on w none v → m v = (r, u) → Steps off u (some e) x → Between on off m w (.error e) x
-def onOf (nothing : Bool) (l : List (ω → Option Exc × ω)) : List (ω → Option Exc × ω) := if nothing then [] else l
-def RunctxLaw (f : ∀ {ω : Type}, World ω → Bool → Txt → Option Nat → Option Nat → ω → R Unit × ω) : Prop := ∀ (ω : Type) (W : World ω) nothing cmd g l w,
-  Between (onOf nothing [W.thread true, W.sys true]) (onOf nothing [W.sys false, W.thread false]) (W.exec cmd ((g.map .given).getD .newGlobals) ((l.map .given).getD .newLocals)) w (f W nothing cmd g l w).1 (f W nothing cmd g l w).2
-def RunLaw (f : ∀ {ω : Type}, World ω → Bool → Txt → ω → R Unit × ω) : Prop := ∀ (ω : Type) (W : World ω) nothing cmd w,
-  Between (onOf nothing [W.thread true, W.sys true]) (onOf nothing [W.sys false, W.thread false]) (W.exec cmd (.given W.main) (.given W.main)) w (f W nothing cmd w).1 (f W nothing cmd w).2
-def RunfuncLaw (f : ∀ {ω : Type}, World ω → Bool → Nat → ω → R Nat × ω) : Prop := ∀ (ω : Type) (W : World ω) nothing n w,
-  Between (onOf nothing [W.sys true]) (onOf nothing [W.sys false]) (W.call n) w (f W nothing n w).1 (f W nothing n w).2
-theorem runctx_core (nothing : Bool) (m : ω → R Unit × ω) (w : ω) (r : R Unit × ω) (hr : r = if nothing then m w
-  else match W.thread true w with
-    | (some e, w) => (.error e, w)
-    | (none, w) => match W.sys true w with
-      | (some e, w) => (.error e, w)
-      | (none, w) =>
-        match W.sys false (m w).2 with
-        | (some e, w) => (.error e, w)
-        | (none, w') => match W.thread false w' with
-          | (some e, w) => (.error e, w)
-          | (none, w') => ((m w).1, w')) :
-    Between (if nothing then [] else [W.thread true, W.sys true]) (if nothing then [] else [W.sys false, W.thread false]) m w r.1 r.2 := by
-  subst hr
-  cases nothing
-  · rw [if_neg (by simp), if_neg (by simp), if_neg (by simp)]
-    rcases h1 : W.thread true w with ⟨_ | e, v⟩ <;> dsimp only
-    · rcases h2 : W.sys true v with ⟨_ | e, u⟩ <;> dsimp only
+/-- The hooks before and after: `self.globaltrace` for each of these, then None for each of those; nothing at all without one -/
+def onOf (t : Option Global) (l : List (Option Global → ω → Option Exc × ω)) : List (ω → Option Exc × ω) := match t with | none => [] | some t => l.map fun f => f (some t)
+def offOf (t : Option Global) (l : List (Option Global → ω → Option Exc × ω)) : List (ω → Option Exc × ω) := match t with | none => [] | some _ => l.map fun f => f none
+/-- `exec`, whose value is None -/
+def execOf (cmd : Txt) (g l : Names) (w : ω) : R Ref × ω := ((W.exec cmd g l w).1.map fun _ => .none, (W.exec cmd g l w).2)
+def RunctxLaw (f : ∀ {ω : Type}, World ω → Option Global → Txt → Option Nat → Option Nat → ω → R Ref × ω) : Prop := ∀ (ω : Type) (W : World ω) t cmd g l w,
+  Between (onOf t [W.thread, W.sys]) (offOf t [W.sys, W.thread]) (execOf W cmd ((g.map .given).getD .newGlobals) ((l.map .given).getD .newLocals)) w (f W t cmd g l w).1 (f W t cmd g l w).2
+def RunLaw (f : ∀ {ω : Type}, World ω → Option Global → Txt → ω → R Ref × ω) : Prop := ∀ (ω : Type) (W : World ω) t cmd w,
+  Between (onOf t [W.thread, W.sys]) (offOf t [W.sys, W.thread]) (execOf W cmd (.given W.main) (.given W.main)) w (f W t cmd w).1 (f W t cmd w).2
+/-- The function gets all its arguments, and its answer comes back. -/
+def RunfuncLaw (f : ∀ {ω : Type}, World ω → Option Global → Nat → List Ref → List (Txt × Ref) → ω → R Ref × ω) : Prop := ∀ (ω : Type) (W : World ω) t n args kw w,
+  Between (onOf t [W.sys]) (offOf t [W.sys]) (W.call n args kw) w (f W t n args kw w).1 (f W t n args kw w).2
+theorem runctx_core (t : Option Global) (cmd : Txt) (g l : Option Nat) (w : ω) :
+    Between (onOf t [W.thread, W.sys]) (offOf t [W.sys, W.thread]) (execOf W cmd ((g.map .given).getD .newGlobals) ((l.map .given).getD .newLocals)) w (runctx W t cmd g l w).1 (runctx W t cmd g l w).2 := by
+  unfold runctx; dsimp only
+  generalize (g.map Names.given).getD .newGlobals = g
+  generalize (l.map Names.given).getD .newLocals = l
+  cases t with
+  | none => exact .ran _ _ _ _ (.done w) rfl (.done _)
+  | some t =>
+    dsimp only [onOf, offOf, List.map]
+    rcases h1 : W.thread (some t) w with ⟨_ | e, v⟩ <;> dsimp only
+    · rcases h2 : W.sys (some t) v with ⟨_ | e, u⟩ <;> dsimp only
       · have on := Steps.next _ _ _ _ _ _ h1 (.next _ _ _ _ _ _ h2 (.done u))
-        rcases h3 : m u with ⟨r, x⟩; dsimp only
-        rcases h4 : W.sys false x with ⟨_ | e, y⟩ <;> dsimp only
-        · rcases h5 : W.thread false y with ⟨_ | e, z⟩ <;> dsimp only
+        rcases h3 : W.exec cmd g l u with ⟨r, x⟩; dsimp only
+        have h3 : execOf W cmd g l u = (r.map fun _ => .none, x) := by unfold execOf; rw [h3]
+        rcases h4 : W.sys none x with ⟨_ | e, y⟩ <;> dsimp only
+        · rcases h5 : W.thread none y with ⟨_ | e, z⟩ <;> dsimp only
           · exact .ran _ _ _ _ on h3 (.next _ _ _ _ _ _ h4 (.next _ _ _ _ _ _ h5 (.done z)))
           · exact .noEnd _ _ _ _ _ on h3 (.next _ _ _ _ _ _ h4 (.stop _ _ _ _ _ h5))
         · exact .noEnd _ _ _ _ _ on h3 (.stop _ _ _ _ _ h4)
       · exact .noStart _ _ (.next _ _ _ _ _ _ h1 (.stop _ _ _ _ _ h2))
     · exact .noStart _ _ (.stop _ _ _ _ _ h1)
-  · rw [if_pos rfl, if_pos rfl, if_pos rfl]; exact .ran _ _ _ _ (.done w) rfl (.done _)
-theorem runctx_law : RunctxLaw @runctx := by
-  intro ω W nothing cmd g l w
-  unfold onOf
-  cases g <;> cases l <;> exact runctx_core W nothing _ w _ rfl
-theorem run_law : RunLaw @run := fun ω W nothing cmd w => runctx_law ω W nothing cmd (some W.main) (some W.main) w
+theorem runctx_law : RunctxLaw @runctx := fun ω W t cmd g l w => runctx_core W t cmd g l w
 theorem runfunc_law : RunfuncLaw @runfunc := by
-  intro ω W nothing n w
-  unfold runfunc onOf
-  cases nothing
-  · rw [if_neg (by simp), if_neg (by simp), if_neg (by simp)]
-    rcases h1 : W.sys true w with ⟨_ | e, v⟩ <;> dsimp only
+  intro ω W t n args kw w
+  unfold runfunc
+  cases t with
+  | none => exact .ran _ _ _ _ (.done w) rfl (.done _)
+  | some t =>
+    dsimp only [onOf, offOf, List.map]
+    rcases h1 : W.sys (some t) w with ⟨_ | e, v⟩ <;> dsimp only
     · have on := Steps.next _ _ _ _ _ _ h1 (.done v)
-      rcases h2 : W.call n v with ⟨r, u⟩; dsimp only
-      rcases h3 : W.sys false u with ⟨_ | e, x⟩ <;> dsimp only
+      rcases h2 : W.call n args kw v with ⟨r, u⟩; dsimp only
+      rcases h3 : W.sys none u with ⟨_ | e, x⟩ <;> dsimp only
       · exact .ran _ _ _ _ on h2 (.next _ _ _ _ _ _ h3 (.done x))
       · exact .noEnd _ _ _ _ _ on h2 (.stop _ _ _ _ _ h3)
     · exact .noStart _ _ (.stop _ _ _ _ _ h1)
-  · rw [if_pos rfl, if_pos rfl, if_pos rfl]; exact .ran _ _ _ _ (.done w) rfl (.done _)
 theorem steps_fun {l : List (ω → Option Exc × ω)} {w x v x' v'} (h : Steps l w x v) (h' : Steps l w x' v') : x = x' ∧ v = v' := by
   induction h with
   | done w => cases h'; exact ⟨rfl, rfl⟩
@@ -286,6 +283,26 @@ theorem between_fun {α : Type} {on off : List (ω → Option Exc × ω)} {m : �
     | noStart e' _ g => cases (steps_fun h g).1
     | ran v₂ _ u₂ _ g g1 g2 => obtain ⟨_, b⟩ := steps_fun h g; subst b; rw [h1] at g1; cases g1; cases (steps_fun h2 g2).1
     | noEnd v₂ _ u₂ _ _ g g1 g2 => obtain ⟨_, b⟩ := steps_fun h g; subst b; rw [h1] at g1; cases g1; obtain ⟨a, b⟩ := steps_fun h2 g2; cases a; rw [b]
+
+/-- What `exec` gives is None, so `run` passes on what `runctx` gives. -/
+theorem runctx_none (t cmd g l w) {a : Ref} (h : (runctx W t cmd g l w).1 = .ok a) : a = .none := by
+  have key : ∀ r v, Between (onOf t [W.thread, W.sys]) (offOf t [W.sys, W.thread]) (execOf W cmd ((g.map .given).getD .newGlobals) ((l.map .given).getD .newLocals)) w r v → r = .ok a → a = .none := by
+    intro r v hb hr
+    cases hb with
+    | noStart => cases hr
+    | ran v r u x _ h2 _ =>
+      subst hr; unfold execOf at h2; have := (Prod.mk.inj h2).1
+      rcases hh : (W.exec cmd ((g.map .given).getD .newGlobals) ((l.map .given).getD .newLocals) v).1 with e | _ <;> rw [hh] at this <;> cases this; rfl
+    | noEnd => cases hr
+  exact key _ _ (runctx_core W t cmd g l w) h
+theorem run_law : RunLaw @run := by
+  intro ω W t cmd w
+  have h := runctx_core W t cmd (some W.main) (some W.main) w
+  have hn := fun a => runctx_none W t cmd (some W.main) (some W.main) w (a := a)
+  unfold run
+  rcases hr : runctx W t cmd (some W.main) (some W.main) w with ⟨e | a, v⟩ <;> rw [hr] at h hn
+  · exact h
+  · cases hn a rfl; exact h
 
 /-! ### Wrong functions -/
 
@@ -354,41 +371,64 @@ def wCo3 (loc : Nat) (d : Dict (Txt × Int) Int) (why file : Txt) (line : Int) :
 theorem wCo1_no : ¬CountLaw wCo1 := fun h => absurd ((h 0 [] [] [] 1).2.1 (by decide)) (by decide)
 theorem wCo2_no : ¬CountLaw wCo2 := fun h => absurd ((h 0 [(([], 1), 1)] (tx "line") [] 1).2.2 rfl).2.1 (by decide)
 theorem wCo3_no : ¬CountLaw wCo3 := fun h => absurd ((h 0 [] (tx "line") (tx "a") 1).2.2 rfl).1 (by decide)
+def mark : Option Global → Nat | none => 0 | some .lt => 1 | some .countfuncs => 2 | some .trackcallers => 3
 /-- A world that keeps a log; the program without text and the function 0 raise. -/
 def WL : World (List Nat) where
-  thread b w := (none, w ++ [if b then 1 else 2])
-  sys b w := (none, w ++ [if b then 3 else 4])
+  thread b w := (none, w ++ [20 + mark b])
+  sys b w := (none, w ++ [30 + mark b])
   exec c g l w := (if c = [] then .error (.ext 5) else .ok (), w ++ [match g with | .given n => 10 + n | .newGlobals => 8 | .newLocals => 9, match l with | .given n => 10 + n | .newGlobals => 8 | .newLocals => 9])
-  call n w := (if n = 0 then .error (.ext 5) else .ok n, w ++ [6])
+  call n a k w := (if n = 0 then .error (.ext 5) else .ok (.obj n), w ++ [6, a.length, k.length])
   main := 7
 section
-/-- `off` only after a success; the program traced though there is nothing to do; the thread hook left set; the same new dict for both -/
-def after {α : Type} (nothing : Bool) (on off : List (ω → Option Exc × ω)) (m : ω → R α × ω) (w : ω) : R α × ω :=
-  if nothing then m w else
-  let r := m (on.foldl (fun w a => (a w).2) w)
-  match r.1 with | .error _ => r | .ok _ => (r.1, off.foldl (fun w a => (a w).2) r.2)
-def wRx1 (nothing : Bool) (cmd : Txt) (g l : Option Nat) (w : ω) : R Unit × ω := after nothing [W.thread true, W.sys true] [W.sys false, W.thread false] (W.exec cmd ((g.map .given).getD .newGlobals) ((l.map .given).getD .newLocals)) w
-def wRx2 (nothing : Bool) (cmd : Txt) (g l : Option Nat) (w : ω) : R Unit × ω := runctx W false cmd g l w
-def wRx3 (nothing : Bool) (cmd : Txt) (g l : Option Nat) (w : ω) : R Unit × ω := runctx { W with thread := fun b w => if b then W.thread b w else (none, w) } nothing cmd g l w
-def wRx4 (nothing : Bool) (cmd : Txt) (g l : Option Nat) (w : ω) : R Unit × ω := runctx { W with exec := fun c g l w => W.exec c g (if l = .newLocals then g else l) w } nothing cmd g l w
-def wRu1 (nothing : Bool) (cmd : Txt) (w : ω) : R Unit × ω := runctx W nothing cmd none none w
-def wRu2 (nothing : Bool) (cmd : Txt) (w : ω) : R Unit × ω := wRx1 W nothing cmd (some W.main) (some W.main) w
-def wRu3 (nothing : Bool) (cmd : Txt) (w : ω) : R Unit × ω := runctx W false cmd (some W.main) (some W.main) w
-def wRf1 (nothing : Bool) (n : Nat) (w : ω) : R Nat × ω := after nothing [W.sys true] [W.sys false] (W.call n) w
-def wRf2 (nothing : Bool) (n : Nat) (w : ω) : R Nat × ω := after nothing [W.thread true, W.sys true] [W.sys false, W.thread false] (W.call n) w
-def wRf3 (nothing : Bool) (n : Nat) (w : ω) : R Nat × ω := ((runfunc W nothing n w).1.map fun _ => 0, (runfunc W nothing n w).2)
+/-- `off` only after a success -/
+def after {α : Type} (t : Option Global) (on off : List (Option Global → ω → Option Exc × ω)) (m : ω → R α × ω) (w : ω) : R α × ω :=
+  match t with
+  | none => m w
+  | some t =>
+    let r := m (on.foldl (fun w a => (a (some t) w).2) w)
+    match r.1 with
+    | .error _ => r
+    | .ok _ => (r.1, off.foldl (fun w a => (a none w).2) r.2)
+/-- `off` only after a success; traced though there is nothing to do; the hook of threading left set; the same new dict for both; another hook for `sys`; the same other hook for both; an answer -/
+def wRx1 (t : Option Global) (cmd : Txt) (g l : Option Nat) (w : ω) : R Ref × ω := after t [W.thread, W.sys] [W.sys, W.thread] (execOf W cmd ((g.map .given).getD .newGlobals) ((l.map .given).getD .newLocals)) w
+def wRx2 (t : Option Global) (cmd : Txt) (g l : Option Nat) (w : ω) : R Ref × ω := runctx W (some (t.getD .lt)) cmd g l w
+def wRx3 (t : Option Global) (cmd : Txt) (g l : Option Nat) (w : ω) : R Ref × ω := runctx { W with thread := fun b w => if b.isSome then W.thread b w else (none, w) } t cmd g l w
+def wRx4 (t : Option Global) (cmd : Txt) (g l : Option Nat) (w : ω) : R Ref × ω := runctx { W with exec := fun c g l w => W.exec c g (if l = .newLocals then g else l) w } t cmd g l w
+def wRx5 (t : Option Global) (cmd : Txt) (g l : Option Nat) (w : ω) : R Ref × ω := runctx { W with sys := fun b w => W.sys (b.map fun _ => .lt) w } t cmd g l w
+def wRx6 (t : Option Global) (cmd : Txt) (g l : Option Nat) (w : ω) : R Ref × ω := runctx W (t.map fun _ => .lt) cmd g l w
+def wRx7 (t : Option Global) (cmd : Txt) (g l : Option Nat) (w : ω) : R Ref × ω := ((runctx W t cmd g l w).1.map fun _ => .self, (runctx W t cmd g l w).2)
+def wRu1 (t : Option Global) (cmd : Txt) (w : ω) : R Ref × ω := runctx W t cmd none none w
+def wRu2 (t : Option Global) (cmd : Txt) (w : ω) : R Ref × ω := wRx1 W t cmd (some W.main) (some W.main) w
+def wRu3 (t : Option Global) (cmd : Txt) (w : ω) : R Ref × ω := wRx2 W t cmd (some W.main) (some W.main) w
+def wRu4 (t : Option Global) (cmd : Txt) (w : ω) : R Ref × ω := wRx6 W t cmd (some W.main) (some W.main) w
+def wRu5 (t : Option Global) (cmd : Txt) (w : ω) : R Ref × ω := wRx7 W t cmd (some W.main) (some W.main) w
+def wRf1 (t : Option Global) (n : Nat) (a : List Ref) (k : List (Txt × Ref)) (w : ω) : R Ref × ω := after t [W.sys] [W.sys] (W.call n a k) w
+def wRf2 (t : Option Global) (n : Nat) (a : List Ref) (k : List (Txt × Ref)) (w : ω) : R Ref × ω := after t [W.thread, W.sys] [W.sys, W.thread] (W.call n a k) w
+def wRf3 (t : Option Global) (n : Nat) (a : List Ref) (k : List (Txt × Ref)) (w : ω) : R Ref × ω := ((runfunc W t n a k w).1.map fun _ => .none, (runfunc W t n a k w).2)
+/-- Without the keywords; without any argument; always the same hook -/
+def wRf4 (t : Option Global) (n : Nat) (a : List Ref) (_ : List (Txt × Ref)) (w : ω) : R Ref × ω := runfunc W t n a [] w
+def wRf5 (t : Option Global) (n : Nat) (_ : List Ref) (_ : List (Txt × Ref)) (w : ω) : R Ref × ω := runfunc W t n [] [] w
+def wRf6 (t : Option Global) (n : Nat) (a : List Ref) (k : List (Txt × Ref)) (w : ω) : R Ref × ω := runfunc W (t.map fun _ => .lt) n a k w
 end
-theorem runctx_one {f} (h : RunctxLaw @f) (n c g l w) : f WL n c g l w = runctx WL n c g l w := between_fun (h _ WL n c g l w) (runctx_law _ WL n c g l w)
-theorem run_one {f} (h : RunLaw @f) (n c w) : f WL n c w = run WL n c w := between_fun (h _ WL n c w) (run_law _ WL n c w)
-theorem runfunc_one {f} (h : RunfuncLaw @f) (n k w) : f WL n k w = runfunc WL n k w := between_fun (h _ WL n k w) (runfunc_law _ WL n k w)
-theorem wRx1_no : ¬RunctxLaw @wRx1 := fun h => absurd (runctx_one h false [] none none []) (by decide +kernel)
-theorem wRx2_no : ¬RunctxLaw @wRx2 := fun h => absurd (runctx_one h true [] none none []) (by decide +kernel)
-theorem wRx3_no : ¬RunctxLaw @wRx3 := fun h => absurd (runctx_one h false [] none none []) (by decide +kernel)
-theorem wRx4_no : ¬RunctxLaw @wRx4 := fun h => absurd (runctx_one h false [] none none []) (by decide +kernel)
-theorem wRu1_no : ¬RunLaw @wRu1 := fun h => absurd (run_one h false [] []) (by decide +kernel)
-theorem wRu2_no : ¬RunLaw @wRu2 := fun h => absurd (run_one h false [] []) (by decide +kernel)
-theorem wRu3_no : ¬RunLaw @wRu3 := fun h => absurd (run_one h true [] []) (by decide +kernel)
-theorem wRf1_no : ¬RunfuncLaw @wRf1 := fun h => absurd (runfunc_one h false 0 []) (by decide +kernel)
-theorem wRf2_no : ¬RunfuncLaw @wRf2 := fun h => absurd (runfunc_one h false 1 []) (by decide +kernel)
-theorem wRf3_no : ¬RunfuncLaw @wRf3 := fun h => absurd (runfunc_one h false 1 []) (by decide +kernel)
+theorem runctx_one {f} (h : RunctxLaw @f) (t c g l w) : f WL t c g l w = runctx WL t c g l w := between_fun (h _ WL t c g l w) (runctx_law _ WL t c g l w)
+theorem run_one {f} (h : RunLaw @f) (t c w) : f WL t c w = run WL t c w := between_fun (h _ WL t c w) (run_law _ WL t c w)
+theorem runfunc_one {f} (h : RunfuncLaw @f) (t n a k w) : f WL t n a k w = runfunc WL t n a k w := between_fun (h _ WL t n a k w) (runfunc_law _ WL t n a k w)
+theorem wRx1_no : ¬RunctxLaw @wRx1 := fun h => absurd (runctx_one h (some .lt) [] none none []) (by decide +kernel)
+theorem wRx2_no : ¬RunctxLaw @wRx2 := fun h => absurd (runctx_one h none [] none none []) (by decide +kernel)
+theorem wRx3_no : ¬RunctxLaw @wRx3 := fun h => absurd (runctx_one h (some .lt) [] none none []) (by decide +kernel)
+theorem wRx4_no : ¬RunctxLaw @wRx4 := fun h => absurd (runctx_one h (some .lt) [] none none []) (by decide +kernel)
+theorem wRx5_no : ¬RunctxLaw @wRx5 := fun h => absurd (runctx_one h (some .countfuncs) [1] none none []) (by decide +kernel)
+theorem wRx6_no : ¬RunctxLaw @wRx6 := fun h => absurd (runctx_one h (some .countfuncs) [1] none none []) (by decide +kernel)
+theorem wRx7_no : ¬RunctxLaw @wRx7 := fun h => absurd (runctx_one h (some .lt) [1] none none []) (by decide +kernel)
+theorem wRu1_no : ¬RunLaw @wRu1 := fun h => absurd (run_one h (some .lt) [] []) (by decide +kernel)
+theorem wRu2_no : ¬RunLaw @wRu2 := fun h => absurd (run_one h (some .lt) [] []) (by decide +kernel)
+theorem wRu3_no : ¬RunLaw @wRu3 := fun h => absurd (run_one h none [] []) (by decide +kernel)
+theorem wRu4_no : ¬RunLaw @wRu4 := fun h => absurd (run_one h (some .countfuncs) [1] []) (by decide +kernel)
+theorem wRu5_no : ¬RunLaw @wRu5 := fun h => absurd (run_one h (some .lt) [1] []) (by decide +kernel)
+theorem wRf1_no : ¬RunfuncLaw @wRf1 := fun h => absurd (runfunc_one h (some .lt) 0 [] [] []) (by decide +kernel)
+theorem wRf2_no : ¬RunfuncLaw @wRf2 := fun h => absurd (runfunc_one h (some .lt) 1 [] [] []) (by decide +kernel)
+theorem wRf3_no : ¬RunfuncLaw @wRf3 := fun h => absurd (runfunc_one h (some .lt) 1 [] [] []) (by decide +kernel)
+theorem wRf4_no : ¬RunfuncLaw @wRf4 := fun h => absurd (runfunc_one h (some .lt) 1 [.none] [(tx "x", .self)] []) (by decide +kernel)
+theorem wRf5_no : ¬RunfuncLaw @wRf5 := fun h => absurd (runfunc_one h (some .lt) 1 [.none] [] []) (by decide +kernel)
+theorem wRf6_no : ¬RunfuncLaw @wRf6 := fun h => absurd (runfunc_one h (some .countfuncs) 1 [] [] []) (by decide +kernel)
 end PyLean.CoreLibs.TraceMod

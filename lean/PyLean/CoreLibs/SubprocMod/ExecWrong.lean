@@ -65,6 +65,13 @@ theorem wBare_no : ¬SpawnLaw wBare := fun h => by
   rcases h1 with h1 | h1 <;> cases h1
   exact absurd h2 (by decide)
 
+/-- Only an int or a bool can be under 0: `umask=-1.0` is refused. -/
+def wInt (p q : Bool) (c : In) (x : Obj) : R Bool := canSpawn p q { c with umask := match c.umask with | .other i t b _ => .other i t b .none | o => o } x
+theorem wInt_no : ¬SpawnLaw wInt := fun h => by
+  have := (h.yes true true { args := .seq [] none, umask := .other 1 (tx "float") true (.answer true) } (.text [47])).2
+    ⟨rfl, ((spawn_law.yes true true { args := .seq [] none } (.text [47])).1 (by decide +kernel)).2.1, ⟨rfl, fun _ => rfl, rfl, rfl, .inl rfl, .inl rfl, .inl rfl, rfl, rfl, rfl, rfl, rfl⟩, .inr ⟨_, _, _, rfl⟩⟩
+  exact absurd this (by decide +kernel)
+
 abbrev PlanFn := Option Txt → In → List Obj → Obj → Int → Int → R Fork
 /-- The search path is that of the parent, also with `env`. -/
 def wEnviron : PlanFn := fun p c l x r w => match plan p c l x r w, plan p { c with env := none } l x r w with
@@ -161,7 +168,14 @@ theorem wNoWait_no : ¬WaysLaw @wNoWait := fun h => absurd (law_seen (f := @wNoW
 theorem wOpen_no : ¬WaysLaw @wOpen := fun h => absurd (law_seen (f := @wOpen) h) (by decide +kernel)
 theorem wEarly_no : ¬WaysLaw @wEarly := fun h => absurd (law_seen (f := @wEarly) h) (by decide +kernel)
 
-def ExecWrong : Prop := ¬ArgsLaw wShell ∧ ¬ArgsLaw wExe ∧ ¬SpawnLaw wPass ∧ ¬SpawnLaw wBare ∧ ¬PlanLaw wEnviron ∧ ¬PlanLaw wKeep ∧ ¬PlanLaw wEq ∧
-  ¬ChildLaw wChdir ∧ ¬ChildLaw wDec ∧ ¬ChildLaw wText ∧ ¬WaysLaw @wNoWait ∧ ¬WaysLaw @wOpen ∧ ¬WaysLaw @wEarly
-theorem execWrong_proven : ExecWrong := ⟨wShell_no, wExe_no, wPass_no, wBare_no, wEnviron_no, wKeep_no, wEq_no, wChdir_no, wDec_no, wText_no, wNoWait_no, wOpen_no, wEarly_no⟩
+/-- The repr of all the bytes is made, then cut. -/
+def wRepr (b : Txt → Builtin) (st : Int → R Txt) (d : Bs) (cwd exe : Obj) : Exc := match childExc b st d cwd exe with
+  | .py c [.text t] => if (tx "invalid literal for int()").isPrefixOf t then .py c [.text (tx "invalid literal for int() with base 16: " ++ (reprB ((d.drop 8).takeWhile (· ≠ 58))).take 200)] else .py c [.text t]
+  | e => e
+theorem wRepr_no : ¬ChildLaw wRepr := fun h => absurd (h.noInt cls0 err0 (tx "OSError:" ++ (List.replicate 200 122 ++ [39] ++ tx ":")) (tx "OSError") (List.replicate 200 122 ++ [39]) [] [] .none .none
+  (by unfold Says; decide +kernel) (by decide +kernel) (by unfold Ascii; decide +kernel) rfl (by decide +kernel) (by decide +kernel)) (by decide +kernel)
+
+def ExecWrong : Prop := ¬ArgsLaw wShell ∧ ¬ArgsLaw wExe ∧ ¬SpawnLaw wPass ∧ ¬SpawnLaw wBare ∧ ¬SpawnLaw wInt ∧ ¬PlanLaw wEnviron ∧ ¬PlanLaw wKeep ∧ ¬PlanLaw wEq ∧
+  ¬ChildLaw wChdir ∧ ¬ChildLaw wDec ∧ ¬ChildLaw wText ∧ ¬ChildLaw wRepr ∧ ¬WaysLaw @wNoWait ∧ ¬WaysLaw @wOpen ∧ ¬WaysLaw @wEarly
+theorem execWrong_proven : ExecWrong := ⟨wShell_no, wExe_no, wPass_no, wBare_no, wInt_no, wEnviron_no, wKeep_no, wEq_no, wChdir_no, wDec_no, wText_no, wRepr_no, wNoWait_no, wOpen_no, wEarly_no⟩
 end PyLean.CoreLibs.SubprocMod.Exec

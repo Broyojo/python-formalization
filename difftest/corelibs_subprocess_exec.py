@@ -70,8 +70,18 @@ class Objects:
                 return self.make(a)
             x = type(name, (), {"__fspath__": fspath})()
         else:
-            truth = j[3]
-            x = type(name, (), {"__bool__": lambda self_: truth})()
+            truth, lt = j[3], j[4] if len(j) > 4 else None
+
+            def less(self_, o):
+                assert o == 0 and type(o) is int
+                if type(lt) is int:
+                    raise Ext(lt)
+                return "yes" if lt else []
+            if name == "float":
+                x = {(True, True): -1.0, (True, False): 1.5, (False, False): 0.0}[truth, lt] + 0.0
+                x = float(repr(x))  # an object of its own
+            else:
+                x = type(name, (), {"__bool__": lambda self_: truth, **({} if lt is None else {"__lt__": less})})()
         self.ids[id(x)] = j[1]
         self.keep.append(x)
         return x
@@ -278,7 +288,7 @@ def gen_case(rng):
     c["group"] = rare(q, ["i", -1], ["i", 0], ["i", 5], ["b", True], ["n"])
     c["gid"], c["uid"] = rare(q, ["n"], ["i", 0], ["i", 5]), rare(q, ["n"], ["i", 0], ["i", 1000])
     c["gids"] = rare(q, ["n"], other(True), other(False))
-    c["umask"] = rare(q, ["i", -1], ["i", 0], ["i", 18], ["i", -5], ["b", False], ["n"], T("x"), other())
+    c["umask"] = rare(q, ["i", -1], ["i", 0], ["i", 18], ["i", -5], ["b", False], ["n"], T("x"), other(), other() + [True], other() + [False], other() + [120], ["o", oid(), cps("float"), True, True], ["o", oid(), cps("float"), True, False], ["o", oid(), cps("float"), False, False])
     c["env"] = None
     paths = ["/bin:/usr/bin", "", ":", "/a/:b", "x", "/a//::c", "é:\udcff/", "/usr/local/bin:/usr/bin:/bin"]
     if rng.random() < 0.4:
@@ -301,7 +311,7 @@ def gen_case(rng):
     msg = rng.choice(["", "", "", "noexec", "noexec:chdir", "Exception occurred in preexec_fn.", "x:y", "é", "noexec:"]).encode()
     nm = rng.choice([b"OSError"] * 6 + [b"SubprocessError"] * 3 + [b"FileNotFoundError", b"PermissionError", b"IOError", b"BlockingIOError", b"ValueError", b"MemoryError", b"RuntimeError", b"int", b"print",
                      b"True", b"len", b"UnicodeDecodeError", b"", b"Foo", b"OS\xffError", b"oserror"])
-    hx = rng.choice([b"2", b"d", b"0", b"", b"14", b"1F", b"0x10", b"0x", b"0x_1", b"1_0", b"1__0", b" 7 ", b"-3", b"+a", b"zz", b"ffffffffff", b"-", b"\xff", b"0X1g", b"_1", b"7_", b"z" * 210])
+    hx = rng.choice([b"2", b"d", b"0", b"", b"14", b"1F", b"0x10", b"0x", b"0x_1", b"1_0", b"1__0", b" 7 ", b"-3", b"+a", b"zz", b"ffffffffff", b"-", b"\xff", b"0X1g", b"_1", b"7_", b"z" * 210, b"z" * 200 + b"'", b"z" * 199 + b"'", b"'" + b"z" * 200 + b'"', b"\xff" * 60, b"1" * 201])
     data = nm + b":" + hx + b":" + msg
     r = rng.random()
     if r < 0.3:

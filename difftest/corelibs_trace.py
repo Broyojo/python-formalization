@@ -14,7 +14,7 @@ import trace
 from types import SimpleNamespace as NS
 
 import common
-from corelibs_profile import Ext, ext, first, program, res
+from corelibs_profile import Ext, answer, call_args, ext, first, given, program, res
 from corelibs_pstats import T, fix
 
 
@@ -86,8 +86,11 @@ def count_case(rng):
 
 
 def run_case(rng):
-    c = {"mod": "corelibs", "fn": "trace.run", "which": rng.choice(["run", "runctx", "runctx", "runfunc"]), "nothing": rng.random() < 0.2, "cmd": T("x = 1"),
+    c = {"mod": "corelibs", "fn": "trace.run", "which": rng.choice(["run", "runctx", "runctx", "runfunc"]), "cmd": T("x = 1"),
          "g": rng.choice([None, 5]), "l": rng.choice([None, 5, 6])}
+    opts = {k: rng.random() < 0.4 for k in ("count", "trace", "countfuncs", "countcallers")}
+    c["hook"] = "globaltrace_trackcallers" if opts["countcallers"] else "globaltrace_countfuncs" if opts["countfuncs"] else "globaltrace_lt" if opts["count"] or opts["trace"] else None
+    c["args"], c["kw"] = call_args(rng)
     for k, p in {"t1": 0.1, "t0": 0.1, "s1": 0.1, "s0": 0.1, "x": 0.4}.items():
         c[k] = rng.choice([5, 6, 7]) if rng.random() < p else None
 
@@ -98,13 +101,13 @@ def run_case(rng):
             log.append([*a])
             if c[x] is not None:
                 raise ext(c[x])
-        t = trace.Trace(count=not c["nothing"], trace=0)
+        t = trace.Trace(**opts)
         dicts = {5: {"id": 5}, 6: {"id": 6}}
 
         def settrace(k):
             def f(h):
-                assert h is None or h == t.globaltrace
-                say(k[0] + "01"[h is not None], k, h is not None)
+                assert h is None or h.__self__ is t and h.__func__ is vars(trace.Trace)[h.__name__]
+                say(k[0] + "01"[h is not None], k, h and h.__name__)
             return f
 
         def execute(cmd, g, l):
@@ -117,19 +120,20 @@ def run_case(rng):
             say("x", "exec", T(cmd), which(g, "g"), which(l, "l"))
 
         def func(*a, **k):
-            assert (a, k) == ((1,), {"b": 2})
-            say("x", "call", 3)
+            ref = lambda x: "self" if x is t else x
+            say("x", "call", 3, [ref(x) for x in a], [[T(n), ref(x)] for n, x in k.items()])
             return 103
         m = trace.__dict__
         saved = m["sys"], m["threading"]
         m.update(sys=NS(settrace=settrace("sys")), threading=NS(settrace=settrace("thread")), exec=execute)
         try:
             if c["which"] == "runfunc":
-                r = res(lambda: t.runfunc(func, 1, b=2))
+                a, k = given(c, t)
+                r = res(lambda: answer(t.runfunc(func, *a, **k), t))
             elif c["which"] == "run":
-                r = res(lambda: t.run("x = 1"))
+                r = res(lambda: answer(t.run("x = 1"), t))
             else:
-                r = res(lambda: t.runctx("x = 1", *([] if c["g"] is c["l"] is None else [dicts.get(c["g"]), dicts.get(c["l"])])))
+                r = res(lambda: answer(t.runctx("x = 1", *([] if c["g"] is c["l"] is None else [dicts.get(c["g"]), dicts.get(c["l"])])), t))
         finally:
             m["sys"], m["threading"] = saved
             del m["exec"]

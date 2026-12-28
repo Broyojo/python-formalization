@@ -1,9 +1,10 @@
-import PyLean.CoreLibs.PstatsMod.Laws
+import PyLean.CoreLibs.ProfMod.Run
 
 /-! Lib/trace.py, CPython 3.15.2: the ignore list, merging of counts, the lines of code objects, and the runs. -/
 
 namespace PyLean.CoreLibs.TraceMod
 open PyLean.CoreLibs.PstatsMod
+open PyLean.CoreLibs.ProfMod (Ref)
 
 /-- `_Ignore`: a set, by the order in which it is walked; the directories; and what is known by now -/
 structure Ignore where
@@ -61,40 +62,48 @@ def localCount (loc : Nat) (counts : Dict (Txt × Int) Int) (why file : Txt) (li
 inductive Names where
   | given (n : Nat) | newGlobals | newLocals
   deriving DecidableEq, Repr
-/-- `threading.settrace`, `sys.settrace` (the tracer or None), `exec` and the function: any functions -/
+/-- `self.globaltrace`: one of these bound methods, :425-436 -/
+inductive Global where
+  | trackcallers | countfuncs | lt
+  deriving DecidableEq, Repr
+/-- `threading.settrace` and `sys.settrace` with a function or None, `exec`, and the call of a function (by its number) with its arguments and keywords: any functions. The dict of `__main__` is `main`. -/
 structure World (ω : Type) where
-  thread : Bool → ω → Option Exc × ω
-  sys : Bool → ω → Option Exc × ω
+  thread : Option Global → ω → Option Exc × ω
+  sys : Option Global → ω → Option Exc × ω
   exec : Txt → Names → Names → ω → R Unit × ω
-  call : Nat → ω → R Nat × ω
+  call : Nat → List Ref → List (Txt × Ref) → ω → R Ref × ω
   main : Nat
 variable {ω : Type} (W : World ω)
-/-- `Trace.runctx`, :446-457 -/
-def runctx (nothing : Bool) (cmd : Txt) (g l : Option Nat) (w : ω) : R Unit × ω :=
-  let g := match g with | none => .newGlobals | some n => .given n
-  let l := match l with | none => .newLocals | some n => .given n
-  if nothing then W.exec cmd g l w
-  else match W.thread true w with
+/-- `Trace.runctx`, :446-457; `t` is `self.globaltrace`, none if there is none and `donothing` is 1, as `__init__` leaves it -/
+def runctx (t : Option Global) (cmd : Txt) (g l : Option Nat) (w : ω) : R Ref × ω :=
+  let g := (g.map Names.given).getD .newGlobals
+  let l := (l.map Names.given).getD .newLocals
+  match t with
+  | none => let r := W.exec cmd g l w; (r.1.map fun _ => .none, r.2)
+  | some t => match W.thread (some t) w with
     | (some e, w) => (.error e, w)
-    | (none, w) => match W.sys true w with
+    | (none, w) => match W.sys (some t) w with
       | (some e, w) => (.error e, w)
       | (none, w) =>
         let r := W.exec cmd g l w
-        match W.sys false r.2 with
+        match W.sys none r.2 with
         | (some e, w) => (.error e, w)
-        | (none, w) => match W.thread false w with
+        | (none, w) => match W.thread none w with
           | (some e, w) => (.error e, w)
-          | (none, w) => (r.1, w)
-/-- `Trace.run`, :441-444 -/
-def run (nothing : Bool) (cmd : Txt) (w : ω) : R Unit × ω := runctx W nothing cmd (some W.main) (some W.main) w
+          | (none, w) => (r.1.map fun _ => .none, w)
+/-- `Trace.run`, :441-444, which has no `return` -/
+def run (t : Option Global) (cmd : Txt) (w : ω) : R Ref × ω := match runctx W t cmd (some W.main) (some W.main) w with
+  | (.error e, w) => (.error e, w)
+  | (.ok _, w) => (.ok .none, w)
 /-- `Trace.runfunc`, :459-468 -/
-def runfunc (nothing : Bool) (f : Nat) (w : ω) : R Nat × ω :=
-  if nothing then W.call f w
-  else match W.sys true w with
+def runfunc (t : Option Global) (f : Nat) (args : List Ref) (kw : List (Txt × Ref)) (w : ω) : R Ref × ω :=
+  match t with
+  | none => W.call f args kw w
+  | some t => match W.sys (some t) w with
     | (some e, w) => (.error e, w)
     | (none, w) =>
-      let r := W.call f w
-      match W.sys false r.2 with
+      let r := W.call f args kw w
+      match W.sys none r.2 with
       | (some e, w) => (.error e, w)
       | (none, w) => (r.1, w)
 end PyLean.CoreLibs.TraceMod

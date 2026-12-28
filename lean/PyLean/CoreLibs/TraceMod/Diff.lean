@@ -1,4 +1,4 @@
-import PyLean.CoreLibs.PstatsMod.LoadDiff
+import PyLean.CoreLibs.ProfMod.Diff
 import PyLean.CoreLibs.TraceMod.Model
 
 /-! `trace.*` cases, see difftest/corelibs_trace.py. -/
@@ -16,6 +16,9 @@ partial def jconst (j : Json) : J Const := do match j with
   | .null => return .other
   | j => return .code (← (← jl (← j.getArrVal? 0)).mapM jint?) (← (← jl (← j.getArrVal? 1)).mapM jconst)
 def pnames : Names → Json | .given n => toJson n | .newGlobals => "g" | .newLocals => "l"
+def phook : Option Global → Json | none => .null | some .lt => "globaltrace_lt" | some .countfuncs => "globaltrace_countfuncs" | some .trackcallers => "globaltrace_trackcallers"
+def jhook (j : Json) : J (Option Global) := do match j with
+  | .null => return none | j => match ← j.getStr? with | "globaltrace_lt" => return some .lt | "globaltrace_countfuncs" => return some .countfuncs | _ => return some .trackcallers
 def runTrace (fn : String) (j : Json) : J Json := do
   let g := field j
   let ok (l : List Json) : J Json := return Json.mkObj [("ok", .arr l.toArray)]
@@ -46,15 +49,15 @@ def runTrace (fn : String) (j : Json) : J Json := do
     let opt (k : String) : J (Option Exc) := do match ← g k with | .null => return none | n => return some (.ext (← n.getNat?))
     let t1 ← opt "t1"; let t0 ← opt "t0"; let s1 ← opt "s1"; let s0 ← opt "s0"; let x ← opt "x"
     let W : World (List Json) := {
-      thread := fun b w => (if b then t1 else t0, w ++ [.arr #["thread", .bool b]]), sys := fun b w => (if b then s1 else s0, w ++ [.arr #["sys", .bool b]])
+      thread := fun b w => (if b.isSome then t1 else t0, w ++ [.arr #["thread", phook b]]), sys := fun b w => (if b.isSome then s1 else s0, w ++ [.arr #["sys", phook b]])
       exec := fun c g l w => (match x with | some e => .error e | none => .ok (), w ++ [.arr #["exec", pt c, pnames g, pnames l]])
-      call := fun n w => (match x with | some e => .error e | none => .ok (n + 100), w ++ [.arr #["call", toJson n]]), main := 0 }
-    let n ← getBool j "nothing"
+      call := fun n a k w => (match x with | some e => .error e | none => .ok (.obj (n + 100)), w ++ [ProfMod.pargs n a k]), main := 0 }
+    let n ← jhook (← g "hook")
     let cmd ← jt (← g "cmd")
     match ← getStr j "which" with
-    | "run" => let r := run W n cmd []; ok [pres (fun _ => .null) r.1, .arr r.2.toArray]
-    | "runctx" => let r := runctx W n cmd (← jopt (·.getNat?) (← g "g")) (← jopt (·.getNat?) (← g "l")) []; ok [pres (fun _ => .null) r.1, .arr r.2.toArray]
-    | _ => let r := runfunc W n 3 []; ok [pres toJson r.1, .arr r.2.toArray]
+    | "run" => let r := run W n cmd []; ok [pres ProfMod.pref r.1, .arr r.2.toArray]
+    | "runctx" => let r := runctx W n cmd (← jopt (·.getNat?) (← g "g")) (← jopt (·.getNat?) (← g "l")) []; ok [pres ProfMod.pref r.1, .arr r.2.toArray]
+    | _ => let (a, k) ← ProfMod.jargs j; let r := runfunc W n 3 a k []; ok [pres ProfMod.pref r.1, .arr r.2.toArray]
   | _ => throw fn
 def handler : Handler := fun fn j => some (runTrace fn j)
 end PyLean.CoreLibs.TraceMod

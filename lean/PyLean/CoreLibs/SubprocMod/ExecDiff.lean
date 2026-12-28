@@ -23,7 +23,9 @@ def getObj (j : Json) : J Obj := do
   | "t" => return .text (← nats (← j.getArrVal? 1))
   | "y" => return .bytes (← nats (← j.getArrVal? 1))
   | "p" => return .path (← (← j.getArrVal? 1).getNat?) (← nats (← j.getArrVal? 2)) (← getAns (← j.getArrVal? 3))
-  | _ => return .other (← (← j.getArrVal? 1).getNat?) (← nats (← j.getArrVal? 2)) (← (← j.getArrVal? 3).getBool?)
+  | _ =>
+    let lt : LtAns := match j.getArrVal? 4 with | .ok (.bool b) => .answer b | .ok (.num n) => .raises n.mantissa.toNat | _ => .none
+    return .other (← (← j.getArrVal? 1).getNat?) (← nats (← j.getArrVal? 2)) (← (← j.getArrVal? 3).getBool?) lt
 def putObj : Obj → Json
   | .none => .arr #["n"] | .bool b => .arr #["b", b] | .int i => .arr #["i", toJson i] | .text t => .arr #["t", toJson t] | .bytes b => .arr #["y", toJson b]
   | .path i .. => .arr #["#", i] | .other i .. => .arr #["#", i]

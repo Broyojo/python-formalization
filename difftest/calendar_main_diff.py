@@ -21,6 +21,7 @@ import corelibs_diff as cd
 INTS = [("w", "width"), ("l", "lines"), ("s", "spacing"), ("m", "months"), ("f", "first-weekday")]
 STRS = [("c", "css"), ("L", "locale"), ("e", "encoding"), ("t", "type")]
 NUMS = ["0", "1", "2", "3", "4", "6", "7", "12", "-1", "-3", "+3", " 7 ", "1_0", "x", "", "1.5", "\u0661", "0x10", "-", "--", "13"]
+WIDE = ["-99999999999999999999", "99999999999999999999", "-999999999999999999", "-419244183493398901", "-419244183493398900", "-1" + "0" * 30, "-9" * 1 + "9" * 4300, "-400000000000000000"]
 YEARS = ["2024", "2023", "1", "0", "-1", "9999", "10000", "1900", "2000", "x", "", "12", "20 24", "9" * 4301, "1_999", "+2000"]
 MONTHS = ["1", "2", "7", "12", "0", "13", "-1", "x", "", "02", " 3"]
 TEXTS = {"c": ["a.css", "", "x&y.css", "-", "a b", "é.css", "--"], "L": ["C", "C", "xx", "", "nope"], "e": ["utf-8", "ascii", "latin-1", "nope", ""],
@@ -36,6 +37,8 @@ def gen_case(rng):
     for _ in range(rng.choice([0, 0, 1, 1, 1, 2, 2, 3, 4])):
         s, l = rng.choice(INTS + STRS + STRS)
         v = rng.choice(TEXTS[s] if s in TEXTS else NUMS[:8] if rng.random() < 0.7 else NUMS)
+        if s == "m" and rng.random() < 0.3 or s == "s" and rng.random() < 0.1:
+            v = rng.choice(WIDE) if s == "m" else rng.choice(WIDE[:1])
         if rng.random() < 0.15:
             l = l[:rng.randint(1, len(l))]
         words += rng.choice([["-" + s, v], ["--" + l, v], ["--" + l + "=" + v], ["-" + s + v], ["-" + s + "=" + v]])

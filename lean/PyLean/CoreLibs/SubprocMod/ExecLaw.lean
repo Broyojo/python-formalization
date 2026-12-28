@@ -75,9 +75,15 @@ structure Simple (closeFrom : Bool) (c : In) : Prop where
   gid : c.gid = .none
   gids : c.gids = .none
   uid : c.uid = .none
+/-- `umask < 0`: an int under 0, or an object that says so, as -1.0 -/
+def BelowZero (o : Obj) : Prop := (∃ i, o = .int i ∧ i < 0) ∨ ∃ id ty t, o = .other id ty t (.answer true)
+/-- `umask < 0` raises: the exception of the object's own comparison; for an object without one, that is no int or bool, the TypeError with its type. -/
+def NoOrder (o : Obj) (e : Exc) : Prop := (∃ id ty t n, o = .other id ty t (.raises n) ∧ e = .ext n false) ∨
+  ((∀ i, o ≠ .int i) ∧ (∀ b, o ≠ .bool b) ∧ (∀ id ty t b, o ≠ .other id ty t (.answer b)) ∧ (∀ id ty t n, o ≠ .other id ty t (.raises n)) ∧
+    e = .py (tx "TypeError") [.text (tx "'<' not supported between instances of '" ++ o.ty ++ tx "' and 'int'")])
 structure SpawnLaw (f : Bool → Bool → In → Obj → R Bool) : Prop where
-  yes : ∀ p q c x, f p q c x = .ok true ↔ p = true ∧ Slash x ∧ Simple q c ∧ ∃ i, c.umask = .int i ∧ i < 0
-  bad : ∀ p q c x e, f p q c x = .error e ↔ p = true ∧ (fspath x = .error e ∨ Slash x ∧ Simple q c ∧ c.umask.neg = .error e)
+  yes : ∀ p q c x, f p q c x = .ok true ↔ p = true ∧ Slash x ∧ Simple q c ∧ BelowZero c.umask
+  bad : ∀ p q c x e, f p q c x = .error e ↔ p = true ∧ (fspath x = .error e ∨ Slash x ∧ Simple q c ∧ NoOrder c.umask e)
 
 theorem dropWhile_nil {p : Nat → Bool} {l : List Nat} : l.dropWhile p = [] ↔ ∀ x ∈ l, p x = true := by
   induction l with
@@ -146,7 +152,33 @@ theorem simple_iff (q : Bool) (c : In) : simpleB q c = true ↔ Simple q c := by
     rcases hh : c.closeFds.truth
     · exact .inl rfl
     · exact .inr (h.2 hh)
-theorem neg_true (o : Obj) : o.neg = .ok true ↔ ∃ i, o = .int i ∧ i < 0 := by cases o <;> simp [Obj.neg]
+theorem neg_true (o : Obj) : o.neg = .ok true ↔ BelowZero o := by
+  cases o with
+  | other id ty t lt => cases lt <;> simp [Obj.neg, BelowZero]
+  | _ => simp [Obj.neg, BelowZero]
+theorem neg_error (o : Obj) (e : Exc) : o.neg = .error e ↔ NoOrder o e := by
+  cases o with
+  | other id ty t lt =>
+    cases lt with
+    | none =>
+      constructor
+      · intro h; cases h; exact .inr ⟨by simp, by simp, by simp, by simp, rfl⟩
+      · rintro (⟨_, _, _, _, h, _⟩ | ⟨_, _, _, _, rfl⟩)
+        · cases h
+        · rfl
+    | answer b =>
+      constructor
+      · intro h; cases h
+      · rintro (⟨_, _, _, _, h, _⟩ | ⟨_, _, h, _⟩)
+        · cases h
+        · exact absurd rfl (h _ _ _ _)
+    | raises n =>
+      constructor
+      · intro h; cases h; exact .inl ⟨_, _, _, _, rfl, rfl⟩
+      · rintro (⟨_, _, _, _, h, rfl⟩ | ⟨_, _, _, h, _⟩)
+        · cases h; rfl
+        · exact absurd rfl (h _ _ _ _)
+  | _ => simp [Obj.neg, NoOrder, eq_comm]
 
 theorem canSpawn_eq (p q : Bool) (c : In) (x : Obj) : canSpawn p q c x = if p = false then .ok false else match hasDir x with
     | .error e => .error e | .ok d => if (d && simpleB q c) = true then c.umask.neg else .ok false := by
@@ -178,7 +210,7 @@ theorem spawn_law : SpawnLaw canSpawn := by
         simp [h1, this]
       · simp only [reduceCtorEq, ite_false]
         by_cases hs : Simple q c
-        · rw [if_pos (by rw [(simple_iff q c).2 hs]; rfl)]; simp [h1, hs, h3]
+        · rw [if_pos (by rw [(simple_iff q c).2 hs]; rfl), neg_error]; simp [h1, hs, h3]
         · rw [if_neg (fun h => hs ((simple_iff q c).1 (by simpa using h)))]; simp [hs, h3]
       · simp [h1, h3]
 end PyLean.CoreLibs.SubprocMod.Exec
