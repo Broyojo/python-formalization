@@ -1,0 +1,70 @@
+id: textlibs-tar-absolute-link-target
+title: "tarfile: extractfile() of a symbolic link with an absolute target raises KeyError though the archive has the target"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/tarfile.py]
+functions: ["TarFile._find_link_target"]
+summary: |
+  _find_link_target joins the directory of the link and its target with "/".join (Lib/tarfile.py:3061),
+  not with os.path.join. For an absolute target that is a place that nobody means: the link
+  /usr/bin/vi to /etc/alternatives/vi is looked up as /usr/bin//etc/alternatives/vi. An archive that
+  has both members (tar -P) then gives KeyError "linkname '/usr/bin//etc/alternatives/vi' not found"
+  from extractfile(). The same line gives '//a' for the link /l to a, because the directory is '/',
+  and normpath keeps two slashes at the start, so the member /a is not found either.
+likelihood: |
+  Low. Names with a leading slash need tar -P or a TarInfo made by hand, since add() and GNU tar drop
+  the slash; links with absolute targets in such archives are common then.
+maybe_intended: |
+  Not for these names. For an archive whose names have no leading slash, what an absolute target
+  means is open, and this report does not speak of it.
+reproducer: |
+  import io, tarfile
+  def read(link, target):
+      f = io.BytesIO()
+      with tarfile.open(fileobj=f, mode="w") as t:
+          i = tarfile.TarInfo(target); i.size = 2
+          t.addfile(i, io.BytesIO(b"hi"))
+          i = tarfile.TarInfo(link[0]); i.type = tarfile.SYMTYPE; i.linkname = link[1]
+          t.addfile(i)
+      f.seek(0)
+      with tarfile.open(fileobj=f) as t:
+          assert t.getnames() == [target, link[0]]
+          try:
+              return t.extractfile(link[0]).read()
+          except KeyError as e:
+              return str(e)
+  a = read(("/usr/bin/vi", "/etc/alternatives/vi"), "/etc/alternatives/vi")
+  b = read(("/l", "a"), "/a")
+  c = read(("/usr/bin/vi", "vim"), "/usr/bin/vim")
+  print(a, "|", b, "|", c)
+  if "not found" in str(a) and "not found" in str(b) and c == b"hi":
+      print("REPRODUCED textlibs-tar-absolute-link-target")
+expected: |
+  b'hi' for all three, as for the third.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and 3.14.4 (/usr/bin/python3.14):
+  "linkname '/usr/bin//etc/alternatives/vi' not found" | "linkname '//a' not found" | b'hi'.
+  REPRODUCED, twice on each.
+promised_by: |
+  Doc/library/tarfile.rst, TarFile.extractfile: "If member is a regular file or a link, an
+  io.BufferedReader object is returned."
+cause: |
+  Lib/tarfile.py:3061, "/".join(filter(None, (os.path.dirname(tarinfo.name), tarinfo.linkname))).
+possible_fix: |
+  posixpath.join(os.path.dirname(tarinfo.name), tarinfo.linkname)
+duplicates:
+  issues: [122736, 163725, 58368]
+  queries: ["tarfile _find_link_target", "tarfile symlink absolute linkname not found",
+            "tarfile extractfile symlink absolute", "tarfile symlink KeyError linkname",
+            "tarfile extractfile link target", "tarfile absolute symlink member",
+            "bugforge README: no tarfile entry"]
+  note: |
+    Queries run as separate unquoted terms with --include-prs, open and closed. Near: gh-122736
+    (open), whose link to /usr/bin/env has no target in the archive, shows the same odd name
+    'test//usr/bin/env' but asks only for the KeyError; its PR gh-163725 makes extractfile() return
+    None then, which would hide this defect behind None. gh-58368 (closed 2012) mended the top-level
+    relative link with the filter(None, ...) of this line.
+lean:
+  property: PyLean.TextLibs.Rt.TargetEvery
+  theorem: PyLean.TextLibs.Rt.targetEvery_refuted
