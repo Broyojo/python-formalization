@@ -38,6 +38,7 @@ import PyLean.CoreLibs.ValMod
 import PyLean.CoreLibs.SubprocMod
 import PyLean.CoreLibs.PstatsMod
 import PyLean.CoreLibs.ProfMod
+import PyLean.CoreLibs.TraceMod
 import PyLean.CoreLibs.Easy
 
 /-!
@@ -74,6 +75,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `SubprocMod`: Lib/subprocess.py on POSIX
 * `PstatsMod`: Lib/pstats.py
 * `ProfMod`: Lib/profile.py, Lib/profiling/tracing/__init__.py and _utils.py
+* `TraceMod`: Lib/trace.py
 * `SelectMod`: Lib/selectors.py
 * `Easy`: functions with a small body, of 49 files of Lib/ and 24 C files
 -/
@@ -112,7 +114,7 @@ def entries : List Entry :=
   AnnotLib.entries ++
   EmailMod.entries ++
   EmailRest.entries ++
-  SubprocMod.entries ++ PstatsMod.entries ++ ProfMod.entries ++ SelectMod.entries ++ SockServMod.entries ++ ThreadMod.entries ++ FutMod.entries ++ NetMod.entries ++ ValMod.entries ++
+  SubprocMod.entries ++ PstatsMod.entries ++ ProfMod.entries ++ TraceMod.entries ++ SelectMod.entries ++ SockServMod.entries ++ ThreadMod.entries ++ FutMod.entries ++ NetMod.entries ++ ValMod.entries ++
   Easy.entries
 
 end PyLean.CoreLibs
