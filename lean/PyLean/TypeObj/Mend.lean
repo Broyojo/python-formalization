@@ -162,4 +162,13 @@ theorem noNone_wrong : ¬ SuperGetOf (fun rt self o => superDescrGet rt self (o.
   have h1 := (h fiveRt (.obj 27) (some B.object) none none superW rfl).2.1
   exact absurd (congrArg isInt5 h1) (by decide +kernel)
 
+/-- A bound super bound again to the new object, by the call of its class. -/
+theorem rebind_wrong : ¬ SuperGetOf (fun rt self o w => match payloadOf w self, o with
+    | some (.super (some t) (some _) _), some x => rt.call (.obj (typeOf w self)) [.obj t, x] [] w
+    | _, _ => superDescrGet rt self o w) := fun h => by
+  have h1 := ((h fiveRt (.obj 28) (some B.object) (some B.object) (some (.int 2))
+    { superW with heap := superW.heap.push (.val { cls := 26, body := .super (some B.object) (some (.int 2)) (some B.object) }) }
+    rfl).2.2 (.int 1) (by simp)).1 (by simp)
+  exact absurd (congrArg isInt5 h1) (by decide +kernel)
+
 end PyLean.TypeObj.Mend

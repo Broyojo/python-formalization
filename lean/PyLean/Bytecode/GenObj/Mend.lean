@@ -1,4 +1,5 @@
 import PyLean.Bytecode.GenObj.Exact
+import PyLean.Bytecode.GenObj.Props
 
 /-! The two raising helpers of Objects/genobject.c (CPython 3.15.2), through the functions that end in
 them, with the exceptions written out. -/
@@ -55,5 +56,38 @@ theorem oneText_wrong (m : String) (hw : ∃ (w : World Unit Unit) (r1 r2 : Ref)
   simp only [Prod.mk.injEq, SendResult.err.injEq, Option.some.injEq, Exc.mk.injEq, true_and, and_true] at b1 b2
   rw [b1] at b2
   exact absurd b2 (by decide)
+
+/-- Every body returns the string `v`; every object is a new one of the kind `k`. -/
+def retHooks : Hooks Unit Unit := { noopHooks with resume := fun w _ _ _ => (w, .returned (.str "v")) }
+def newWorld (k : GenKind) : World Unit Unit :=
+  { gens := fun _ => { kind := k, state := .created }, asends := fun _ => {}, athrows := fun _ => {}, ext := () }
+
+theorem runs (k : GenKind) : ∃ w', genSendEx retHooks (newWorld k) 0 none = (w', .ret (.str "v")) := by
+  cases k <;> exact ⟨_, rfl⟩
+
+/-- The value of the exception, if it is a StopIteration. -/
+def stopValue : Ret Unit → Option (Option String)
+  | .err (some ⟨.stopIteration, _, _, .str s⟩) => some (some s)
+  | .err (some ⟨.stopIteration, _, _, _⟩) => some none
+  | _ => none
+
+/-- `StopIteration` without the value. -/
+theorem noValue_wrong : ¬ StopOf (fun h w r a => match genSend h w r a with
+    | (w', .err (some ⟨.stopIteration, n, m, _⟩)) => (w', .err (some ⟨.stopIteration, n, m, .none⟩))
+    | x => x) := fun h => by
+  obtain ⟨w', hw⟩ := runs .gen
+  have h1 := (h Unit Unit retHooks (newWorld .gen) w' 0 none _ hw).2 (by decide)
+  have h2 := congrArg (fun x => stopValue x.2) h1
+  change _ = some (some "v") at h2
+  exact absurd h2 (by decide)
+/-- `StopIteration` with the value for an async generator too. -/
+theorem asyncStop_wrong : ¬ StopOf (fun h w r a => match genSendEx h w r a with
+    | (w', .ret v) => (w', .err (some ⟨.stopIteration, "StopIteration", "", v⟩))
+    | (w', _) => (w', (genSend h w r a).2)) := fun h => by
+  obtain ⟨w', hw⟩ := runs .asyncGen
+  have h1 := (h Unit Unit retHooks (newWorld .asyncGen) w' 0 none _ hw).1 rfl
+  have h2 := congrArg (fun x => stopValue x.2) h1
+  change _ = none at h2
+  exact absurd h2 (by decide)
 
 end PyLean.Bytecode.GenObj.Mend

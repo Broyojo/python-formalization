@@ -468,7 +468,7 @@ def entries : List Entry := [
     statement := "super.__get__ of a super object: itself for no object, for None and when it is bound; for an unbound one with a type: a new super object with the type, the object and the class that supercheck answers, or supercheck's exception; for an instance of a subclass of super, what a call of that class with the type and the object gives."
     source := "typeobject.c:12886-12916"
     status := .proven, prop := ``Mend.SuperGet, thm := some ``Mend.superGet_proven
-    notes := "TypeObj/Mend.lean. Wrong functions refuted there: the object itself in every case, no test for None. Limit: a super object without a type (super.__new__(super)) is left to typeobj-super-bind-null-type." },
+    notes := "TypeObj/Mend.lean. Wrong functions refuted there: the object itself in every case, no test for None, a bound one bound again. Limits: an instance of a subclass of super is not in the random test (checked by hand on 3.15.2: S(int).__get__(3) calls S(int, 3)); a super object without a type (super.__new__(super)) is left to typeobj-super-bind-null-type." },
   -- C3
   p "typeobj-c3-local-precedence" ty
     ["tail_contains", "pmerge", "mro_implementation_unlocked"]

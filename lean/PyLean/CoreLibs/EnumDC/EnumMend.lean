@@ -46,10 +46,20 @@ theorem names_proven : Names := by
 theorem noKeyError_wrong (l) : ¬ NamesOf (fun c n => .ok ((c.memberMap.lookup n).getD default)) l := fun h => by
   obtain ⟨c, _, _, h2, _⟩ := h [] .nil
   exact absurd (h2 default (by simp)) (by simp [Py.raises])
-/-- The number of names (the review's): aliases counted. -/
+/-- The number of members plus one. -/
 theorem plusOne_wrong (g) : ¬ NamesOf g (fun c => c.memberNames.length + 1) := fun h => by
   obtain ⟨c, h1, _, _, h3⟩ := h [] .nil
   have : c.memberNames.length + 1 = 0 := h3
   omega
+
+/-- `len(_member_map_)`, the number of lines: aliases counted. -/
+theorem lines_wrong (g) : ¬ NamesOf g (fun c => c.memberMap.length) := fun h => by
+  obtain ⟨c, h1, _, _, h3⟩ := h [(['A'], .atom (.int 1)), (['B'], .atom (.int 1))] (by decide)
+  have e : (({} : EClass).build [(['A'], .atom (.int 1)), (['B'], .atom (.int 1))]).toOption.map (fun c => c.memberMap.length) = some 2 := by
+    decide +kernel
+  rw [h1] at e
+  have e2 : c.memberMap.length = 2 := by simpa [Except.toOption] using e
+  rw [show (fun c : EClass => c.memberMap.length) c = c.memberMap.length from rfl, e2] at h3
+  exact absurd h3 (by decide +kernel)
 
 end PyLean.CoreLibs.EnumDC.Mend
