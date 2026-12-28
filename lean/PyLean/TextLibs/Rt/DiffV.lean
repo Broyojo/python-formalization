@@ -26,7 +26,8 @@ partial def ofJ (j : Json) : V :=
     if let some x := f "b" then .bool (x == .bool true) else if let some x := f "i" then .int (jInt x) else if let some x := f "s" then .str (jT x) else
     if let some x := f "y" then .byt (jT x) else if let some x := f "t" then .tup ((l x).map ofJ) else if let some x := f "l" then .lst ((l x).map ofJ) else
     if let some x := f "d" then .dct ((l x).map fun p => (ofJ ((l p).getD 0 .null), ofJ ((l p).getD 1 .null))) else if let some x := f "o" then .obj (jInt x).toNat else
-    if let some x := f "n" then .name (x.getStr?.toOption.getD "") else .name "?"
+    if let some x := f "n" then (match f "a" with | some a => .clo (x.getStr?.toOption.getD "") ((l a).map ofJ) | none => .name (x.getStr?.toOption.getD "")) else
+    if let some x := f "e" then .exc (x.getStr?.toOption.getD "") ((l ((f "a").getD .null)).map ofJ) else .name "?"
 partial def toJ : V → Json
   | .none => .null
   | .bool b => Json.mkObj [("b", .bool b)]
@@ -117,7 +118,7 @@ def runAddr (fn : String) (j : Json) : Except String Json := do
   let a : List Json := match r.1 with | .ok (.al k) => if k < s.top then ["old", toJson k] else ["new", toJson ((r.2.of k).map fun p => p.1.headD 0)] | .ok _ => ["?"] | .error _ => ["raise"]
   return Json.mkObj [("ok", .arr #[toJson a, toJson now])]
 /-- The outcome, and after it the attributes that the case asks for -/
-def runV (fn : String) (j : Json) : Except String Json := do
+def runWith (bodies : String → List V → List V → Option (Mv V)) (fn : String) (j : Json) : Except String Json := do
   let get (k : String) : List Json := jList (fld j k)
   let hp : List (Nat × String × V) := (get "heap").map fun e => ((jInt ((jList e).getD 0 .null)).toNat, (((jList e).getD 1 .null).getStr?).toOption.getD "", ofJ ((jList e).getD 2 .null))
   let some m := bodies fn ((get "x").map ofJ) ((get "args").map ofJ) | throw s!"unknown fn {fn}"
@@ -125,4 +126,5 @@ def runV (fn : String) (j : Json) : Except String Json := do
   let out := match r.1 with | .ok v => Json.arr #["ok", toJ v] | .error e => Json.arr #["raise", toJ e]
   let seen := (get "see").map fun e => match r.2 (jInt ((jList e).getD 0 .null)).toNat ((((jList e).getD 1 .null).getStr?).toOption.getD "") with | some v => toJ v | none => .str "missing"
   return Json.mkObj [("ok", .arr (out :: seen).toArray)]
+def runV := runWith bodies
 end PyLean.TextLibs.Rt

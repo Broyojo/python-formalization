@@ -21,8 +21,8 @@ Lib/optparse.py	253	257	HelpFormatter.format_description	format_description(self
 Lib/optparse.py	259	263	HelpFormatter.format_epilog	format_epilog(self, epilog)	modelled	op-formatter	
 Lib/optparse.py	266	274	HelpFormatter.expand_default	expand_default(self, option)	modelled	op-formatter	
 Lib/optparse.py	276	310	HelpFormatter.format_option	format_option(self, option)	modelled	op-formatter,op-law-help-shown,rt-optparse-format-option	
-Lib/optparse.py	312	328	HelpFormatter.store_option_strings	store_option_strings(self, parser)	todo		withdrawn: only opaque steps (max_len and help_position by arithmetic over all options); the result for actual arguments is not stated; entries were op-formatter
-Lib/optparse.py	330	347	HelpFormatter.format_option_strings	format_option_strings(self, option)	todo		withdrawn: rt-optparse-option-strings: (1) short_first must be a bool, but the defaults are the ints 1 (Lib/optparse.py:357) and 0 (:376), so the formatters that every parser makes are out, and a function that tests `is True` fulfils the law; (2) dest must be a text also for an option without a type, but -h/--help has type None and dest None, so the option that every parser has is out; neither is said, and the difftest has neither case. A statement would have to take any short_first by its truth, and ask for dest only if there is a type and no metavar; entries were op-formatter,rt-optparse-option-strings
+Lib/optparse.py	312	328	HelpFormatter.store_option_strings	store_option_strings(self, parser)	todo		awaiting re-review: op-formatter,rt-optparse-store-strings
+Lib/optparse.py	330	347	HelpFormatter.format_option_strings	format_option_strings(self, option)	todo		awaiting re-review: op-formatter,rt-optparse-option-strings,rt-optparse-option-titles
 Lib/optparse.py	353	359	IndentedHelpFormatter.__init__	__init__(self, indent_increment=2, max_help_position=24, width=None, short_first=1)	modelled	op-formatter	
 Lib/optparse.py	361	362	IndentedHelpFormatter.format_usage	format_usage(self, usage)	modelled	op-formatter	
 Lib/optparse.py	364	365	IndentedHelpFormatter.format_heading	format_heading(self, heading)	modelled	op-formatter	

@@ -300,7 +300,7 @@ theorem last_piece : ∀ (l : List T) (first y : T), (first :: l).getLast? = som
   | x :: l, first, y, h => by
     obtain ⟨q, e⟩ := last_piece l x y (by simpa using h)
     exact ⟨first ++ 47 :: q, by simp only [glued, List.flatMap_cons, List.append_assoc, List.cons_append] at e ⊢; rw [e]⟩
-theorem strip_slashes (x : T) (n : Nat) (h : x.getLast? ≠ some 47) : ((x ++ List.replicate n 47).reverse.dropWhile (· == 47)).reverse = x := by
+theorem strip_home (x : T) (n : Nat) (h : x.getLast? ≠ some 47) : ((x ++ List.replicate n 47).reverse.dropWhile (· == 47)).reverse = x := by
   have : ∀ n, (List.replicate n 47 ++ x.reverse).dropWhile (· == 47) = x.reverse := by
     intro n; induction n with
     | zero =>
@@ -378,7 +378,7 @@ theorem userReal_proven : UserReal := by
           exact ⟨_, by simp only [userDir, h]; rw [hr]; rfl⟩
         obtain ⟨t', e⟩ := this; exact err t' e
     · have := fin [47] [] [] (by
-        have := strip_slashes [] n (by simp)
+        have := strip_home [] n (by simp)
         simp only [userDir, h]; rw [List.nil_append] at this; rw [this]; rfl) (by simp) (by simp) (.inr (.inl ⟨rfl, .inr (.inl rfl)⟩)) (by simp) (by simp)
       exact this
     · obtain ⟨y, hy⟩ : ∃ y, (first :: l).getLast? = some y := ⟨_, List.getLast?_cons⟩
@@ -391,5 +391,5 @@ theorem userReal_proven : UserReal := by
         · simp at hz; exact absurd hz hy0
         · simp; rintro rfl; exact hy1 (List.mem_of_getLast? hz)
       have hne : R ++ glued 47 first l ≠ [] := by rw [hq]; simp [hy0]
-      exact fin R first l (by simp only [userDir, h]; rw [strip_slashes _ n hl, if_neg hne]) p1 p2 p3 p5 hne
+      exact fin R first l (by simp only [userDir, h]; rw [strip_home _ n hl, if_neg hne]) p1 p2 p3 p5 hne
 end PyLean.TextLibs.Rt
