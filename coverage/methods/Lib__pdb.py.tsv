@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
-Lib/pdb.py	119	134	find_first_executable_line	find_first_executable_line(code)	todo		awaiting re-review: pdb-lines
-Lib/pdb.py	136	165	find_function	find_function(funcname, filename)	todo		awaiting re-review: pdb-find-function,pdb-find-generic
-Lib/pdb.py	167	173	lasti2lineno	lasti2lineno(code, lasti)	todo		awaiting re-review: pdb-lines
-Lib/pdb.py	178	179	_rstr.__repr__	__repr__(self)	todo		awaiting re-review: pdb-backend
+Lib/pdb.py	119	134	find_first_executable_line	find_first_executable_line(code)	modelled	pdb-lines	
+Lib/pdb.py	136	165	find_function	find_function(funcname, filename)	todo		withdrawn: After an OSError the source reads io.StringIO(''.join(lines)), the model takes the entries of linecache as the lines. For entries that do not end in a line end they differ: ['def f(): return 1', 'x = ('] gives None in CPython and line 1 in the model; timeit's cache entry is of this kind. The difftest feeds the model list(io.StringIO(''.join(cache))), the source's own expression. Mirror join and split, or give the range. Pattern, order of tries, StopIteration and exceptions are fixed.; entries were pdb-find-function,pdb-find-generic
+Lib/pdb.py	167	173	lasti2lineno	lasti2lineno(code, lasti)	modelled	pdb-lines	
+Lib/pdb.py	178	179	_rstr.__repr__	__repr__(self)	modelled	pdb-backend	
 Lib/pdb.py	189	196	_ScriptTarget.__init__	__init__(self, target)	todo		
 Lib/pdb.py	199	208	_ScriptTarget._check	_check(target)	todo		
 Lib/pdb.py	211	220	_ScriptTarget._safe_realpath	_safe_realpath(path)	todo		
@@ -23,8 +23,8 @@ Lib/pdb.py	309	317	_ZipTarget.namespace	namespace(self)	todo
 Lib/pdb.py	321	323	_PdbInteractiveConsole.__init__	__init__(self, ns=None, message=None)	todo		changed-in-3.15:
 Lib/pdb.py	325	329	_PdbInteractiveConsole.write	write(self, data)	todo		changed-in-3.15: candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/pdb.py	331	348	_PdbInteractiveConsole.more_lines	more_lines(self, text)	todo		changed-in-3.15: new function
-Lib/pdb.py	364	369	set_default_backend	set_default_backend(backend)	todo		awaiting re-review: pdb-backend
-Lib/pdb.py	372	374	get_default_backend	get_default_backend()	todo		awaiting re-review: pdb-backend
+Lib/pdb.py	364	369	set_default_backend	set_default_backend(backend)	modelled	pdb-backend	
+Lib/pdb.py	372	374	get_default_backend	get_default_backend()	modelled	pdb-backend	
 Lib/pdb.py	377	386	_pyrepl_available	_pyrepl_available()	todo		changed-in-3.15: new function
 Lib/pdb.py	390	405	PdbPyReplInput.__init__	__init__(self, pdb_instance, stdin, stdout, prompt)	todo		changed-in-3.15: new function
 Lib/pdb.py	407	436	PdbPyReplInput.readline	readline(self)	todo		changed-in-3.15: new function

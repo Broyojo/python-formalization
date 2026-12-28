@@ -1,23 +1,23 @@
 file	line	endline	name	signature	status	entry	note
-Lib/bdb.py	40	46	_MonitoringTracer.__init__	__init__(self)	todo		awaiting re-review: bdb-tracer-switch
-Lib/bdb.py	48	67	_MonitoringTracer.start_trace	start_trace(self, tracefunc)	todo		awaiting re-review: bdb-tracer-switch
-Lib/bdb.py	69	76	_MonitoringTracer.stop_trace	stop_trace(self)	todo		awaiting re-review: bdb-tracer-switch
-Lib/bdb.py	78	79	_MonitoringTracer.disable_current_event	disable_current_event(self)	todo		awaiting re-review: bdb-tracer-switch
-Lib/bdb.py	81	83	_MonitoringTracer.restart_events	restart_events(self)	todo		awaiting re-review: bdb-tracer-switch
-Lib/bdb.py	85	111	_MonitoringTracer.callback_wrapper	callback_wrapper(self, func, event)	todo		awaiting re-review: bdb-tracer-events
-Lib/bdb.py	113	118	_MonitoringTracer.call_callback	call_callback(self, frame, code, *args)	todo		awaiting re-review: bdb-tracer-events
-Lib/bdb.py	120	122	_MonitoringTracer.return_callback	return_callback(self, frame, code, offset, retval)	todo		awaiting re-review: bdb-tracer-events
-Lib/bdb.py	124	126	_MonitoringTracer.unwind_callback	unwind_callback(self, frame, code, *args)	todo		awaiting re-review: bdb-tracer-events
-Lib/bdb.py	128	130	_MonitoringTracer.line_callback	line_callback(self, frame, code, *args)	todo		awaiting re-review: bdb-tracer-events
-Lib/bdb.py	132	140	_MonitoringTracer.jump_callback	jump_callback(self, frame, code, inst_offset, dest_offset)	todo		awaiting re-review: bdb-tracer-events
-Lib/bdb.py	142	150	_MonitoringTracer.exception_callback	exception_callback(self, frame, code, offset, exc)	todo		awaiting re-review: bdb-tracer-events
-Lib/bdb.py	152	154	_MonitoringTracer.opcode_callback	opcode_callback(self, frame, code, offset)	todo		awaiting re-review: bdb-tracer-events
-Lib/bdb.py	156	168	_MonitoringTracer.update_local_events	update_local_events(self, frame=None)	todo		awaiting re-review: bdb-tracer-switch
-Lib/bdb.py	170	177	_MonitoringTracer._get_lineno	_get_lineno(self, code, offset)	todo		awaiting re-review: bdb-tracer-events
+Lib/bdb.py	40	46	_MonitoringTracer.__init__	__init__(self)	todo		withdrawn: FlagLaw has four of the six fields; _tool_id = sys.monitoring.DEBUGGER_ID and _name = 'bdbtracer' are missing, and M has no place for them. An __init__ with PROFILER_ID, or with another name, passes. Say all six fields; the other methods should use the id and the name of the tracer.; entries were bdb-tracer-switch
+Lib/bdb.py	48	67	_MonitoringTracer.start_trace	start_trace(self, tracefunc)	todo		withdrawn: register_callback is reduced to the number of the tracer (cb ev = some me). A start_trace that registers line_callback for each event, or gives each wrapper the event LINE (then DISABLE for raise), passes. Which callback belongs to which event is only in route/fire, which start_trace does not use; the difftest has it as a Python assert. Let cb ev hold the callback and the event of the wrapper, and state both. The rest (ValueError, clear or use, global and local events, on) is fixed.; entries were bdb-tracer-switch
+Lib/bdb.py	69	76	_MonitoringTracer.stop_trace	stop_trace(self)	modelled	bdb-tracer-switch	
+Lib/bdb.py	78	79	_MonitoringTracer.disable_current_event	disable_current_event(self)	modelled	bdb-tracer-switch	
+Lib/bdb.py	81	83	_MonitoringTracer.restart_events	restart_events(self)	modelled	bdb-tracer-switch	
+Lib/bdb.py	85	111	_MonitoringTracer.callback_wrapper	callback_wrapper(self, func, event)	modelled	bdb-tracer-events	
+Lib/bdb.py	113	118	_MonitoringTracer.call_callback	call_callback(self, frame, code, *args)	modelled	bdb-tracer-events	
+Lib/bdb.py	120	122	_MonitoringTracer.return_callback	return_callback(self, frame, code, offset, retval)	modelled	bdb-tracer-events	
+Lib/bdb.py	124	126	_MonitoringTracer.unwind_callback	unwind_callback(self, frame, code, *args)	modelled	bdb-tracer-events	
+Lib/bdb.py	128	130	_MonitoringTracer.line_callback	line_callback(self, frame, code, *args)	modelled	bdb-tracer-events	
+Lib/bdb.py	132	140	_MonitoringTracer.jump_callback	jump_callback(self, frame, code, inst_offset, dest_offset)	modelled	bdb-tracer-events	
+Lib/bdb.py	142	150	_MonitoringTracer.exception_callback	exception_callback(self, frame, code, offset, exc)	todo		withdrawn: The third argument (type(exc), exc, exc.__traceback__) is one number (TArg.exc x). A callback that gives (type(exc), exc, None), or the exception alone, passes, though dispatch_exception reads arg[0] and arg[2]. State the three parts, the traceback as it is when the event comes. When it is told, and not for the tracer's own frames, is fixed.; entries were bdb-tracer-events
+Lib/bdb.py	152	154	_MonitoringTracer.opcode_callback	opcode_callback(self, frame, code, offset)	modelled	bdb-tracer-events	
+Lib/bdb.py	156	168	_MonitoringTracer.update_local_events	update_local_events(self, frame=None)	todo		withdrawn: The default frame=None, which every call in bdb.py uses, is not in UpdateLaw (only 'some c'), and the model does nothing for it (walk _ none m = m), but CPython takes the caller's frame (run on 3.15.2: set_local_events for the caller's code). 'None: return' passes. State the default with the frame of the caller. The walk itself is fixed.; entries were bdb-tracer-switch
+Lib/bdb.py	170	177	_MonitoringTracer._get_lineno	_get_lineno(self, code, offset)	modelled	bdb-tracer-events	
 Lib/bdb.py	194	213	Bdb.__init__	__init__(self, skip=None, backend='settrace')	modelled	bdb-run	
 Lib/bdb.py	215	230	Bdb.canonic	canonic(self, filename)	modelled	bdb-set-break	
-Lib/bdb.py	232	236	Bdb.start_trace	start_trace(self)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	238	242	Bdb.stop_trace	stop_trace(self)	todo		awaiting re-review: bdb-run
+Lib/bdb.py	232	236	Bdb.start_trace	start_trace(self)	modelled	bdb-run	
+Lib/bdb.py	238	242	Bdb.stop_trace	stop_trace(self)	modelled	bdb-run	
 Lib/bdb.py	244	249	Bdb.reset	reset(self)	modelled	bdb-run	
 Lib/bdb.py	252	255	Bdb.set_enterframe	set_enterframe(self, frame)	modelled	bdb-events,bdb-enterframe	
 Lib/bdb.py	257	293	Bdb.trace_dispatch	trace_dispatch(self, frame, event, arg)	modelled	bdb-events,bdb-enterframe	
@@ -49,41 +49,41 @@ Lib/bdb.py	599	625	Bdb.set_trace	set_trace(self, frame=None)	modelled	bdb-run
 Lib/bdb.py	627	645	Bdb.set_continue	set_continue(self)	modelled	bdb-commands	
 Lib/bdb.py	647	655	Bdb.set_quit	set_quit(self)	modelled	bdb-commands	
 Lib/bdb.py	664	668	Bdb._add_to_breaks	_add_to_breaks(self, filename, lineno)	modelled	bdb-set-break	
-Lib/bdb.py	670	692	Bdb.set_break	set_break(self, filename, lineno, temporary=False, cond=None, funcname=None)	todo		awaiting re-review: bdb-set-break
+Lib/bdb.py	670	692	Bdb.set_break	set_break(self, filename, lineno, temporary=False, cond=None, funcname=None)	modelled	bdb-set-break	
 Lib/bdb.py	694	703	Bdb._load_breaks	_load_breaks(self)	modelled	bdb-set-break	
 Lib/bdb.py	705	716	Bdb._prune_breaks	_prune_breaks(self, filename, lineno)	modelled	bdb-clear	
-Lib/bdb.py	718	733	Bdb.clear_break	clear_break(self, filename, lineno)	todo		awaiting re-review: bdb-clear
-Lib/bdb.py	735	746	Bdb.clear_bpbynumber	clear_bpbynumber(self, arg)	todo		awaiting re-review: bdb-clear
+Lib/bdb.py	718	733	Bdb.clear_break	clear_break(self, filename, lineno)	modelled	bdb-clear	
+Lib/bdb.py	735	746	Bdb.clear_bpbynumber	clear_bpbynumber(self, arg)	modelled	bdb-clear	
 Lib/bdb.py	748	761	Bdb.clear_all_file_breaks	clear_all_file_breaks(self, filename)	modelled	bdb-clear	
 Lib/bdb.py	763	774	Bdb.clear_all_breaks	clear_all_breaks(self)	modelled	bdb-clear	
-Lib/bdb.py	776	794	Bdb.get_bpbynumber	get_bpbynumber(self, arg)	todo		awaiting re-review: bdb-clear
+Lib/bdb.py	776	794	Bdb.get_bpbynumber	get_bpbynumber(self, arg)	modelled	bdb-clear	
 Lib/bdb.py	796	800	Bdb.get_break	get_break(self, filename, lineno)	modelled	bdb-questions	
 Lib/bdb.py	802	810	Bdb.get_breaks	get_breaks(self, filename, lineno)	modelled	bdb-questions	
 Lib/bdb.py	812	821	Bdb.get_file_breaks	get_file_breaks(self, filename)	modelled	bdb-questions	
 Lib/bdb.py	823	825	Bdb.get_all_breaks	get_all_breaks(self)	modelled	bdb-questions	
 Lib/bdb.py	830	851	Bdb.get_stack	get_stack(self, f, t)	modelled	bdb-stack	
-Lib/bdb.py	853	881	Bdb.format_stack_entry	format_stack_entry(self, frame_lineno, lprefix=': ')	todo		awaiting re-review: bdb-stack
+Lib/bdb.py	853	881	Bdb.format_stack_entry	format_stack_entry(self, frame_lineno, lprefix=': ')	modelled	bdb-stack	
 Lib/bdb.py	883	886	Bdb.disable_current_event	disable_current_event(self)	modelled	bdb-events	
 Lib/bdb.py	888	891	Bdb.restart_events	restart_events(self)	modelled	bdb-events	
 Lib/bdb.py	897	917	Bdb.run	run(self, cmd, globals=None, locals=None)	modelled	bdb-run	
 Lib/bdb.py	919	937	Bdb.runeval	runeval(self, expr, globals=None, locals=None)	modelled	bdb-run	
 Lib/bdb.py	939	942	Bdb.runctx	runctx(self, cmd, globals, locals)	modelled	bdb-run	
-Lib/bdb.py	946	961	Bdb.runcall	runcall(self, func, /, *args, **kwds)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	964	966	set_trace	set_trace()	todo		awaiting re-review: bdb-demo
+Lib/bdb.py	946	961	Bdb.runcall	runcall(self, func, /, *args, **kwds)	modelled	bdb-run	
+Lib/bdb.py	964	966	set_trace	set_trace()	modelled	bdb-demo	
 Lib/bdb.py	996	1014	Breakpoint.__init__	__init__(self, file, line, temporary=False, cond=None, funcname=None)	modelled	bdb-breakpoint	
 Lib/bdb.py	1017	1020	Breakpoint.clearBreakpoints	clearBreakpoints()	modelled	bdb-breakpoint	
 Lib/bdb.py	1022	1034	Breakpoint.deleteMe	deleteMe(self)	modelled	bdb-breakpoint	
 Lib/bdb.py	1036	1038	Breakpoint.enable	enable(self)	modelled	bdb-breakpoint	
 Lib/bdb.py	1040	1042	Breakpoint.disable	disable(self)	modelled	bdb-breakpoint	
-Lib/bdb.py	1044	1052	Breakpoint.bpprint	bpprint(self, out=None)	todo		awaiting re-review: bdb-print
-Lib/bdb.py	1054	1082	Breakpoint.bpformat	bpformat(self)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	1084	1086	Breakpoint.__str__	__str__(self)	todo		awaiting re-review: bdb-breakpoint
+Lib/bdb.py	1044	1052	Breakpoint.bpprint	bpprint(self, out=None)	modelled	bdb-print	
+Lib/bdb.py	1054	1082	Breakpoint.bpformat	bpformat(self)	modelled	bdb-breakpoint	
+Lib/bdb.py	1084	1086	Breakpoint.__str__	__str__(self)	modelled	bdb-breakpoint	
 Lib/bdb.py	1091	1120	checkfuncname	checkfuncname(b, frame)	modelled	bdb-effective	
 Lib/bdb.py	1123	1171	effective	effective(file, line, frame)	modelled	bdb-effective	
-Lib/bdb.py	1177	1180	Tdb.user_call	user_call(self, frame, args)	todo		awaiting re-review: bdb-demo
-Lib/bdb.py	1181	1187	Tdb.user_line	user_line(self, frame)	todo		awaiting re-review: bdb-demo
-Lib/bdb.py	1188	1189	Tdb.user_return	user_return(self, frame, retval)	todo		awaiting re-review: bdb-demo
-Lib/bdb.py	1190	1192	Tdb.user_exception	user_exception(self, frame, exc_stuff)	todo		awaiting re-review: bdb-demo
-Lib/bdb.py	1194	1197	foo	foo(n)	todo		awaiting re-review: bdb-demo
-Lib/bdb.py	1199	1201	bar	bar(a)	todo		awaiting re-review: bdb-demo
-Lib/bdb.py	1203	1205	test	test()	todo		awaiting re-review: bdb-demo
+Lib/bdb.py	1177	1180	Tdb.user_call	user_call(self, frame, args)	modelled	bdb-demo	
+Lib/bdb.py	1181	1187	Tdb.user_line	user_line(self, frame)	modelled	bdb-demo	
+Lib/bdb.py	1188	1189	Tdb.user_return	user_return(self, frame, retval)	modelled	bdb-demo	
+Lib/bdb.py	1190	1192	Tdb.user_exception	user_exception(self, frame, exc_stuff)	modelled	bdb-demo	
+Lib/bdb.py	1194	1197	foo	foo(n)	todo		withdrawn: n*10 is a parameter of the law (Ops.mul10), not computed or called with 10: a foo with n*11 has the same proposition, only read with another mul10. No proven statement fixes a result; that foo(10) calls bar with 100 is in the difftest only. State the operator with its operand 10 (mul n 10), or the result for ints. The order of the writes and the exceptions are fixed.; entries were bdb-demo
+Lib/bdb.py	1199	1201	bar	bar(a)	todo		withdrawn: a/2 is a parameter of the law (Ops.half): a//2 or a/3 has the same proposition. State the operator with its operand 2 (truediv a 2), or the result for ints. The line that is printed first is fixed.; entries were bdb-demo
+Lib/bdb.py	1203	1205	test	test()	todo		withdrawn: That the debugger is a Tdb is not in TestLaw: the state has no class or user methods, and mkBdb is Bdb(). test with t = Bdb(), which prints no '+++' line at all, passes, though the English says 'a new Tdb'. Give the program the user methods of the debugger, and say that they are Tdb's.; entries were bdb-demo

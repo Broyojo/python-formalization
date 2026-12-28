@@ -1,0 +1,7 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/pdb.py	119	find_first_executable_line	FAITHFUL	yes	yes	yes	FirstLaw: one answer for each list of instructions, by the first RESUME that is followed by one; without a line co_firstlineno and no further search
+Lib/pdb.py	136	find_function	HOLLOW	yes	no	yes	After an OSError the source reads io.StringIO(''.join(lines)), the model takes the entries of linecache as the lines. For entries that do not end in a line end they differ: ['def f(): return 1', 'x = ('] gives None in CPython and line 1 in the model; timeit's cache entry is of this kind. The difftest feeds the model list(io.StringIO(''.join(cache))), the source's own expression. Mirror join and split, or give the range. Pattern, order of tries, StopIteration and exceptions are fixed.
+Lib/pdb.py	167	lasti2lineno	FAITHFUL	yes	yes	yes	LastiLaw: the line, None too, of the last entry not behind the offset, 0 without one
+Lib/pdb.py	178	_rstr.__repr__	FAITHFUL	yes	yes	yes	easy body: the object itself
+Lib/pdb.py	364	set_default_backend	FAITHFUL	yes	yes	yes	BackendLaw: the two names are set, another text is the exact ValueError and the old one stays
+Lib/pdb.py	372	get_default_backend	FAITHFUL	yes	yes	yes	easy body: the current value and no change; the first default for each call is refuted
