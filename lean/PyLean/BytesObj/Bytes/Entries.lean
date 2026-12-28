@@ -8,6 +8,7 @@ import PyLean.BytesObj.Bytes.SlotsProps
 import PyLean.BytesObj.Bytes.TailProps
 import PyLean.BytesObj.Bytes.SearchHeap
 import PyLean.BytesObj.Bytes.Mend
+import PyLean.BytesObj.Bytes.AsString
 
 /-! Registry entries for bytes (Objects/bytesobject.c, Objects/bytes_methods.c) and
 bytearray (Objects/bytearrayobject.c). -/
@@ -1175,7 +1176,13 @@ def entries : List Entry := [
     statement := "b += x for every object x other than b and views of it: b becomes its old bytes followed by those of x and keeps its export count; an x without the buffer interface is TypeError(\"can't concat T to bytearray\"); while a buffer of b is exported a non-empty x is BufferError and leaves b unchanged, and an empty one is accepted; a total past PyByteArray_SIZE_MAX is MemoryError."
     source := "Doc/library/stdtypes.rst mutable sequence types; bytearrayobject.c:401-437", status := .proven
     prop := ``Mend.IConcat, thm := some ``Mend.iconcat_proven
-    notes := "x runs no Python code (a __buffer__ method is not modelled in this entry). Success is stated for a total below 2^46. That the object returned is b is the test's, the model has no other object to return. b += b is bytesobj-bytearray-iadd-self. Wrong functions: alwaysPinned_wrong, inFront_wrong, emptyPinned_wrong, intZeros_wrong." }
+    notes := "x runs no Python code (a __buffer__ method is not modelled in this entry). Success is stated for a total below 2^46. That the object returned is b is the test's, the model has no other object to return. b += b is bytesobj-bytearray-iadd-self. Wrong functions: alwaysPinned_wrong, inFront_wrong, emptyPinned_wrong, intZeros_wrong." },
+  { id := "bytesobj-bytearray-asstring", pyFile := "Objects/bytearrayobject.c"
+    pyFns := ["PyByteArray_AsString"]
+    statement := "After any series of operations (a new bytearray from bytes; PyByteArray_Resize, whether it succeeds, is refused or runs out of memory; del b[:k]; take_bytes of a short front, which moves ob_start; writes; exports), the bytes at the pointer that PyByteArray_AsString returns are the contents of the object, item i at pointer + i, the byte behind the last one is NUL, also for an empty object, and a byte written at pointer + i becomes item i."
+    source := "Doc/c-api/bytearray.rst, PyByteArray_AsString: the returned array always has an extra null byte appended; bytearrayobject.c:218-224, :226-341, :600-645, :1660-1668", status := .proven
+    prop := ``AsStr.AsStringExact, thm := some ``AsStr.asStringExact_proven
+    notes := "The body is one read of ob_start; the statement is about what lies there, over the storage (the bytes object with its terminator, ob_start inside it). Limits: the argument is a bytearray, as the assert says; bytes that a growing resize adds have no stated value until they are written; a del b[:k] that runs out of memory is left out (bytearrayobject.c:226-258 has set ob_start to ob_bytes by then, and :649 moves it back by k all the same); other operations are not in the series. Wrong functions refuted: obBytes_wrong (the start of the storage), past_wrong, fromEnd_wrong, nul_wrong. Test: difftest/mend3_asstring_diff.py." }
 ]
 
 end PyLean.BytesObj.Bytes

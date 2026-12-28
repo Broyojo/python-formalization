@@ -13,7 +13,7 @@ namespace PyLean.AsyncioFut.CVal
 
 open PyLean.AsyncioFut.Val (Status Ctx Exn Other Obj M pure_run bind_run modify_last)
 
-/-- `FutureObj` (`:35-66`). `V` are the results; the result `None` and no result, `NULL`, are both `none`: every reader of `fut_result` gives
+/-- `FutureObj` (`:33-57`). `V` are the results; the result `None` and no result, `NULL`, are both `none`: every reader of `fut_result` gives
 `None` for `NULL`, or runs only in the state FINISHED. The `None` of `fut_cancel_msg` is `none` too (`:733`). -/
 structure Fut (L V Fn : Type) where
   loop : Option L := none
@@ -85,14 +85,14 @@ def init (P : Out L V Fn K R) (loop : Option L) : C L V Fn R Unit := do
     P.extractStack
     modFut fun f => { f with srcTb := true }
 
-/-- The loop of `future_schedule_callbacks` (`:479-491`) over the list that it took out of the future. -/
+/-- The loop of `future_schedule_callbacks` (`:475-494`) over the list that it took out of the future. -/
 def callAll (P : Out L V Fn K R) : List (Fn × Ctx) → C L V Fn R Unit
   | [] => pure ()
   | (fn, ctx) :: cbs => do
     P.callSoon (← get).fut.loop fn ctx
     callAll P cbs
 
-/-- `fut_callback0` is called with the slot already empty; if the call raises, the list is dropped (`:446-464`). -/
+/-- `fut_callback0` is called with the slot already empty; if the call raises, the list is dropped (`:446-468`). -/
 def callFirst (P : Out L V Fn K R) (fn : Fn) (ctx : Ctx) : C L V Fn R Unit := fun s =>
   match P.callSoon s.fut.loop fn ctx s with
   | (s1, .ok _) => (s1, .ok ())
@@ -206,7 +206,7 @@ def addDone (P : Out L V Fn K R) (fn : Fn) (ctx : Option Ctx) : C L V Fn R Unit 
 def same [DecidableEq Fn] (P : Out L V Fn K R) (f fn : Fn) : C L V Fn R Bool :=
   if f = fn then pure true else P.eq f fn
 
-/-- The loop of `remove_done_callback` (`:1199-1220`): `fut_callbacks` is read again each time; the result is `newlist`. `none`: the fuel is
+/-- The loop of `remove_done_callback` (`:1200-1219`): `fut_callbacks` is read again each time; the result is `newlist`. `none`: the fuel is
 used up. -/
 def scan [DecidableEq Fn] (P : Out L V Fn K R) (fn : Fn) : Nat → Nat → List (Fn × Ctx) → C L V Fn R (Option (List (Fn × Ctx)))
   | 0, _, _ => pure none
@@ -217,7 +217,7 @@ def scan [DecidableEq Fn] (P : Out L V Fn K R) (fn : Fn) : Nat → Nat → List 
       if ← same P f fn then scan P fn n (i + 1) acc
       else scan P fn n (i + 1) (acc ++ [(f, ctx)])
 
-/-- The end of `remove_done_callback` (`:1222-1239`); `len` is the length before the loop, `c0` is 1 if the first callback went. -/
+/-- The end of `remove_done_callback` (`:1221-1239`); `len` is the length before the loop, `c0` is 1 if the first callback went. -/
 def finishRemove (len : Nat) (c0 : Int) (kept : List (Fn × Ctx)) : C L V Fn R (Option Int) := do
   let now := (← get).fut.cbs
   if kept = [] ∨ now.isNone then

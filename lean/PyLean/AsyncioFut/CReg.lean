@@ -121,7 +121,7 @@ def getEventLoop (P : Ops O R) : M O R O := do
     let p ← P.policy
     P.policyLoop p
 
-/-- The walk over the threads in `current_task` (`:3937-3946`). -/
+/-- The walk over the threads in `current_task` (`:3935-3945`). -/
 def walk (loop : O) : List (Th O) → Option O
   | [] => none
   | t :: ts => if t.loop = some loop then t.task else walk loop ts

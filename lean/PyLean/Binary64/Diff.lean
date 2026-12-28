@@ -99,6 +99,7 @@ def runFloat (fn : String) (j : Json) : Except String Json := do
   | "f_round0" => return encPy toJson (float_round_int (← x))
   | "f_round" => return encPy encF (float_round_ndigits (← x) (← getInt j "n"))
   | "f_hex" => return Json.mkObj [("ok", toJson (float_hex (← x)))]
+  | "f_fromhex_bits" => return encPy (fun (x : F64) => toJson x.bits) (float_fromhex (← getNats j "b"))
   | "f_fromhex" => return encPy encF (float_fromhex (← getNats j "b"))
   | "f_ratio" =>
     return encPy (fun p => Json.arr #[toJson p.1, toJson p.2]) (float_as_integer_ratio (← x))

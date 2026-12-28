@@ -10,8 +10,10 @@ WeakSet, the plain set, and the dict of the Python twins.
 """
 
 import asyncio
+import gc
 import queue
 import threading
+import weakref
 from asyncio import events, tasks
 
 import _asyncio
@@ -63,6 +65,21 @@ CORO = [nothing() for _ in range(3)]
 OBJS = [None] + [T(c, loop=LOOP) for c in CORO] + [Plain(i) for i in (4, 5, 6)] + [NoHash(7), []]
 for i in (1, 2, 3):
     OBJS[i].i = i
+
+
+
+def private_sets():
+    """The WeakSet and the set of the C module: only the garbage collector shows them."""
+    probe = Plain(9)
+    _asyncio._register_task(probe)
+    _asyncio._register_eager_task(probe)
+    both = [next(x for x in gc.get_referents(_asyncio) if type(x) is t and probe in x) for t in (weakref.WeakSet, set)]
+    _asyncio._unregister_task(probe)
+    _asyncio._unregister_eager_task(probe)
+    return both
+
+
+WEAK, EAGER = private_sets()
 
 
 def index(o):
@@ -184,17 +201,18 @@ class World:
                 task = 0
         else:
             task = index(task)
-        weak, eager = list(tasks._scheduled_tasks), list(tasks._eager_tasks)
-        tasks._scheduled_tasks.clear()  # all_tasks() would ask the plain objects for done()
-        tasks._eager_tasks.clear()
+        weak, eager = list(WEAK), list(EAGER)
+        WEAK.clear()  # all_tasks() would ask the plain objects for done()
+        EAGER.clear()
+        _asyncio._set_running_loop(None)  # with LOOP running all_tasks() looks at the list of this thread only
         linked = sorted(index(t) for t in _asyncio.all_tasks(LOOP))
         for t in weak:
-            tasks._scheduled_tasks.add(t)
-        tasks._eager_tasks.update(eager)
+            WEAK.add(t)
+        EAGER.update(eager)
         _asyncio._set_running_loop(loop)
         log, self.log = self.log, []
-        return [None if loop is None else index(loop), task, linked, sorted(index(t) for t in tasks._scheduled_tasks),
-                sorted(index(t) for t in tasks._eager_tasks), sorted([index(l), index(t)] for l, t in tasks._current_tasks.items()), log]
+        return [None if loop is None else index(loop), task, linked, sorted(index(t) for t in WEAK),
+                sorted(index(t) for t in EAGER), sorted([index(l), index(t)] for l, t in tasks._current_tasks.items()), log]
 
 
 def run_python(c):
@@ -216,8 +234,8 @@ def run_python(c):
         def get_event_loop(self):
             return w.callout(["policy"], OBJS[4], lambda j: OBJS[j["l"]])
     events._event_loop_policy = Policy()
-    tasks._scheduled_tasks.clear()
-    tasks._eager_tasks.clear()
+    WEAK.clear()
+    EAGER.clear()
     tasks._current_tasks.clear()
     try:
         out = []

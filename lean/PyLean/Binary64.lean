@@ -36,6 +36,7 @@ import PyLean.Binary64.ComplexFormat
 import PyLean.Binary64.Exact
 import PyLean.Binary64.HashProps
 import PyLean.Binary64.HexProps
+import PyLean.Binary64.HexParse
 import PyLean.Binary64.Pack2Props
 import PyLean.Binary64.DtoaKernel
 import PyLean.Binary64.DtoaKeeps
@@ -459,6 +460,11 @@ def entries : List Entry := [
     source := "float.hex docs; floatobject.c:1154-1205"
     status := .proven, prop := ``FloatHexExact, thm := some ``floatHexExact_proven
     notes := "Spec read off the bit fields, independent of the frexp/ldexp digit loop. Wrong functions rejected on 3.15.2: C %a ((1.0).hex() == '0x1.0000000000000p+0', not '0x1p+0'), normalising subnormals ((5e-324).hex() == '0x0.0000000000001p-1022'), dropping the zero's sign ((-0.0).hex() == '-0x0.0p+0'), wrong digits ((0.1).hex() == '0x1.999999999999ap-4'). Checked against the spec on 200000 doubles per seed: 0 mismatches." },
+  { id := "float-fromhex-parses", pyFile := floatFile, pyFns := ["float_fromhex_impl"]
+    statement := "float.fromhex on the UTF-8 bytes of any str. A string that starts, after white space, with a number, that is a sign or none, 0x or 0X or neither, hex digits with at most one point among them and at least one digit, and optionally p or P with a sign or none and decimal digits, each part taken as far as it goes: ValueError('hexadecimal string too long to convert') for more than 1152921504606846707 digits; else OverflowError('hexadecimal value too large to represent as a float') if the exact number digits * 2**exponent is 2**1024 - 2**970 or more, whatever follows the number; else, if only white space follows, the float next to that exact number, on a tie the one with the even mantissa, subnormal results and zeros included, with the sign, for zero too; else ValueError('invalid hexadecimal floating-point string'). One that starts, after white space and a sign or none, with inf, infinity or nan in any case: that float, with the sign, if only white space follows, else the same ValueError. Every other string is that ValueError."
+    source := "float.fromhex docs (stdtypes.rst: the grammar and the note on the exponent); floatobject.c:1225-1463; pystrtod.c:27-58"
+    status := .proven, prop := ``HexF.FromhexParses, thm := some ``HexF.fromhexParses_proven
+    notes := "White space is the six ASCII characters. The exact number is a rational, and the rounding is F64.ofRat, which binary64-round-nearest-even characterises without an algorithm; the C code works digit by digit in floats (hexValue_rounded). For strings that are neither a number nor a word the length is taken to be at most 1152921504606846707 bytes; no memory holds a longer one. fromhexOf_unique: the three clauses are met by one function only. Wrong functions refuted (HexParse.lean): the sign lost, infinity for the OverflowError, text after the number ignored, rounding towards zero, a tie rounded up, the point ignored, 0X refused. The argument check and the class are in float-fromhex-object. Difftest: mend3_fromhex_diff.py, the bits compared, NaN included." },
   { id := "float-hex-roundtrip", pyFile := floatFile, pyFns := ["float_hex_impl", "float_fromhex_impl"]
     statement := "float.fromhex(x.hex()) == x for every finite x."
     source := "float.hex docs"

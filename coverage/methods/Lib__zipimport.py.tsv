@@ -14,8 +14,8 @@ Lib/zipimport.py	252	253	_get_module_path	_get_module_path(self, fullname)	model
 Lib/zipimport.py	256	262	_is_dir	_is_dir(self, path)	modelled	importsys-zip-module-info	
 Lib/zipimport.py	265	271	_get_module_info	_get_module_info(self, fullname)	modelled	importsys-zip-module-info	
 Lib/zipimport.py	296	523	_read_directory	_read_directory(archive)	modelled	importsys-zip-read-directory,importsys-zip-read-directory-errors,importsys-zip64-extra-local,importsys-zip-read-directory-whole	
-Lib/zipimport.py	566	588	_get_zlib_decompress_func	_get_zlib_decompress_func()	todo		withdrawn: the model returns Unit: a loader that returns None instead of zlib.decompress, or never stores the global, passes; say which object is returned, both cached and freshly imported, and that _zlib_decompress holds it afterwards; entries were importsys-zip-get-data-internal,importsys-zip-get-data-whole
-Lib/zipimport.py	597	622	_get_zstd_decompressor_class	_get_zstd_decompressor_class()	todo		withdrawn: the model returns Unit: a loader that returns get_frame_size or None instead of the class passes; say that the class is returned, both cached and freshly imported, and that both globals are set afterwards; entries were importsys-zip-get-data-internal,importsys-zip-get-data-whole
+Lib/zipimport.py	566	588	_get_zlib_decompress_func	_get_zlib_decompress_func()	todo		awaiting re-review: importsys-zip-get-data-internal,importsys-zip-get-data-whole,importsys-zip-loaders-objects
+Lib/zipimport.py	597	622	_get_zstd_decompressor_class	_get_zstd_decompressor_class()	todo		awaiting re-review: importsys-zip-get-data-internal,importsys-zip-get-data-whole,importsys-zip-loaders-objects
 Lib/zipimport.py	625	646	_zstd_decompress	_zstd_decompress(data)	modelled	importsys-zip-get-data-internal,importsys-zip-get-data-whole	
 Lib/zipimport.py	650	697	_get_data	_get_data(archive, toc_entry)	modelled	importsys-zip-get-data-internal,importsys-zip-get-data-whole	
 Lib/zipimport.py	703	705	_eq_mtime	_eq_mtime(t1, t2)	modelled	importsys-zip-unmarshal-code	

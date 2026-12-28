@@ -4,6 +4,7 @@ import PyLean.TypeObj.StructSeqDiff
 import PyLean.TypeObj.FromSpec
 import PyLean.TypeObj.Buffer
 import PyLean.TypeObj.AbstractBufCDiff
+import PyLean.TypeObj.CopyDataDiff
 import PyLean.TypeObj.ObjProtoDiff
 import PyLean.TypeObj.DescrObjDiff
 import PyLean.TypeObj.MethObjDiff
@@ -182,6 +183,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let v : BufView := BufView.mk len itemsize ndim shape strides sub
     let o ← getStr j "order"
     pure (Json.mkObj [("ok", toJson (isContiguous v (o.toList.headD ' ')))])
+  | "bufc_copydata" => return Json.mkObj [("ok", ← BufC.Diff.runCopyData j)]
   | "bufc_fill" | "bufc_get" | "bufc_write" | "bufc_release" | "bufc_ptr" | "bufc_fromc"
   | "bufc_size" | "bufc_slice" =>
     -- The Py_buffer C API and the sequence slice functions, `AbstractBufCDiff.lean`.

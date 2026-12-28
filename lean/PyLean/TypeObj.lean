@@ -25,6 +25,7 @@ import PyLean.TypeObj.ObjProtoEntries
 import PyLean.TypeObj.DescrObjEntries
 import PyLean.TypeObj.MethObjEntries
 import PyLean.TypeObj.Mend
+import PyLean.TypeObj.CopyData
 
 /-!
 The data model: `Objects/typeobject.c`, `Objects/object.c`, `Objects/abstract.c`,
@@ -1240,6 +1241,11 @@ def entries : List Entry := [
     "From all-maximal indices the odometer wraps to zero."
     "abstract.c:554-562"
     ``AddOneWraps ``addOneWraps_proven,
+  { id := "typeobj-copydata-exact", pyFile := ab, pyFns := ["PyObject_CopyData"]
+    statement := "PyObject_CopyData(dest, src): without a buffer on either side, TypeError('both destination and source must be bytes-like objects') and nothing is called. Else dest is asked for PyBUF_FULL (its error is passed on), then src for PyBUF_FULL_RO (its error is passed on, after dest is released). With both: dest.len < src.len is BufferError('destination is too small to receive data from source') with no byte changed; two buffers contiguous in the same order get src.len bytes copied from start to start and no other byte changes; else, if the index array cannot be allocated, MemoryError with no byte changed; else, for views of equal ndim, the item at each index of src's shape is afterwards at the same index of dest, by the strides of each, and every byte outside those items is unchanged. In each of these cases dest is released first, then src."
+    source := "Doc/c-api/buffer.rst, PyObject_CopyData; abstract.c:679-747", status := .proven
+    prop := ``BufC.CopyDataExact, thm := some ``BufC.copyDataExact_proven
+    notes := "Specification by outcome and order of calls, not by the loop. Limits: the sentence on the items is for two views with shape and strides, no suboffsets, no negative dimension, whose items do not overlap (neither those of dest among themselves nor with those of src); for a dest of another shape the walk by src's shape can leave dest, which is typeobj-copydata-bounds; dest and src are not NULL. Wrong functions refuted: behind_wrong (one item just behind dest), flat_wrong (memcpy whatever the strides), short_wrong (one item too few), nothing_wrong, release_wrong (src released first), noCheck_wrong. Test: difftest/mend3_copydata_diff.py." },
   { id := "typeobj-copydata-bounds", pyFile := ab, pyFns := ["PyObject_CopyData"]
     statement := "With dest.len >= src.len, every element copied by PyObject_CopyData lands inside dest."
     source := "invariant: no out-of-bounds write; docs: PyObject_CopyData", status := .refuted,
