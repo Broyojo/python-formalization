@@ -5,6 +5,7 @@ import PyLean.CoreLibs.ValMod.Policy
 import PyLean.CoreLibs.ValMod.Marks
 import PyLean.CoreLibs.ValMod.Small
 import PyLean.CoreLibs.ValMod.Mail
+import PyLean.CoreLibs.ValMod.Web
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -178,8 +179,20 @@ def mailRun : FnsS := fun _ fn a => match fn, a with
   | "_Accumulator.is_onlyws", [.int k, l] => some (accOnlyws (vX (also mailT txt) cmps [] (accE k 1000)) l)
   | "Charset.__eq__", [a, b] => some (charsetEq Wch (a, b))
   | _, _ => none
+def webRun : FnsS := fun c fn a => match fn, a with
+  | "HTTPPasswordMgr.is_suburi", [b, t] => some (NetMod.pmIsSub Web.Wis (.name "self", b, t))
+  | "HTTPPasswordMgr._is_suburi_with_scheme", [b, t] => some (NetMod.pmIsSubScheme Web.Wis2 (.name "self", b, t))
+  | "HTTPPasswordMgr.reduce_uri", [u, d] => some (NetMod.pmReduce (Web.Wrd c.nf c.ip) (.name "self", u, some d))
+  | "HTTPPasswordMgr._reduce_uri_with_scheme", [u, d] => some (NetMod.pmReduceScheme (Web.Wrd2 c.nf c.ip) (.name "self", u, some d))
+  | "Request.has_header", [r, k] => some (rqHasHeader Web.Whd (r, k))
+  | "Request.get_header", [r, k, d] => some (rqGetHeader Web.Whd (r, k, some d))
+  | "Request.header_items", [r] => some (rqHeaderItems Web.Whd r)
+  | "RuleLine.applies_to", [r, t] => some (ruleAppliesTo Web.Wru (r, t))
+  | "RuleLine.__str__", [r] => some (ruleStr Web.Whd r)
+  | "Entry.applies_to", [e, u] => some (entryAppliesTo Web.Wen 1000 (e, u))
+  | _, _ => none
 def runs : List Fns := [hostRun, dateRun, markRun]
-def runsS : List FnsS := [polRun, smallRun, mailRun]
+def runsS : List FnsS := [polRun, smallRun, mailRun, webRun]
 def handler : Handler := fun fn j => some do
   let a ← (← (← field j "a").getArr?).toList.mapM vIn
   let c ← ctxIn j
