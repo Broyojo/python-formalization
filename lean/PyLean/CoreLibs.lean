@@ -34,6 +34,7 @@ import PyLean.CoreLibs.SockServMod
 import PyLean.CoreLibs.ThreadMod
 import PyLean.CoreLibs.FutMod
 import PyLean.CoreLibs.NetMod
+import PyLean.CoreLibs.ValMod
 import PyLean.CoreLibs.SubprocMod
 import PyLean.CoreLibs.Easy
 
@@ -107,7 +108,7 @@ def entries : List Entry :=
   AnnotLib.entries ++
   EmailMod.entries ++
   EmailRest.entries ++
-  SubprocMod.entries ++ SelectMod.entries ++ SockServMod.entries ++ ThreadMod.entries ++ FutMod.entries ++ NetMod.entries ++
+  SubprocMod.entries ++ SelectMod.entries ++ SockServMod.entries ++ ThreadMod.entries ++ FutMod.entries ++ NetMod.entries ++ ValMod.entries ++
   Easy.entries
 
 end PyLean.CoreLibs
