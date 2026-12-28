@@ -1,6 +1,7 @@
 import PyLean.CoreLibs.ValMod.JarCookie
 import PyLean.CoreLibs.ValMod.DiffPool
 import PyLean.CoreLibs.ValMod.JarDomain
+import PyLean.CoreLibs.ValMod.PolFold
 
 /-! # Differential tests of `JarTuple.lean` and `JarCookie.lean` -/
 
@@ -37,6 +38,10 @@ def jtRun (fn : String) (a : List V) : Option (Except V V) := match fn, a with
     some ((cookiesFrom (wtI lo i now) (rqI q) (l.map setI)).map fun r => .tup [.lst (r.1.map ckO), .lst (r.2.map clO)])
   | "set_ok_domain", [.tup [.bool b, .bool n, .bool sp, .bool st], .int fl, .str d, .int v, .str h, .str e, .bool m, .bool ip, lo, _] =>
     some (.ok (.bool (Jd.setOkDomain ⟨b, n, fun _ _ => m, fun _ => ip, (wtI lo (.lst []) (.int 0)).lower, h, e, st, fl.toNat, sp, d, v⟩)))
+  | "EmailPolicy._fold", [.str src, m, .str sep, .bool u, .str n, hd, v, .bool b] =>
+    let err : V := .exc "LookupError" [.str (cs "factory")]
+    let p : Pf.Pol := ⟨src, match m with | .int k => some k.toNat | _ => none, sep, u, fun n t => if n = cs "bad" then .error err else .ok (n ++ [0] ++ t)⟩
+    some ((Pf.fold p n (match hd with | .bool true => .header (if txtI v = cs "bad" then .error err else .ok (txtI v)) | _ => .text (txtI v)) b).map .str)
   | _, _ => none
 
 end PyLean.CoreLibs.ValMod.Jt

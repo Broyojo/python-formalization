@@ -5,6 +5,7 @@ the host and the port come from a real request. The arguments of Cookie are reco
 """
 import re
 import urllib.request
+from email import policy
 from http import cookiejar
 
 from corelibs_values_url import patched
@@ -171,3 +172,41 @@ def ok_call(q, flags, d, version, host, erhn, m, ip, lo, url):
 
 
 FNS["set_ok_domain"] = (ok_gen, ok_call)
+
+
+# EmailPolicy._fold: the header factory makes a recorder of the name and the text
+
+class Folded:
+    def __init__(self, text, policy=None):
+        self.name, self.text, self.policy = "x", text, policy
+
+    def fold(self, *, policy):
+        assert self.policy in (None, policy)
+        if self.text == "bad":
+            raise LookupError("factory")
+        return self.text
+
+
+def factory(name, text):
+    return Folded("bad" if name == "bad" else name + "\0" + text)
+
+
+def fold_gen(rng):
+    name = rng.choice(["Subject", "a", "", "bad", "é"])
+    k = rng.choice([None, 0, 1, 5, 10, 78])
+    chars = rng.choice(["ab ", "ab \n\r", "a\r\n\u2028\x0b\x85", "aé\n", "a\udc80\r\n", "a\ud800\ue000\n"])
+    n = rng.choice([0, 1, 3, 8, k or 4, max(0, (k or 9) - len(name) - 2), max(0, (k or 9) - len(name) - 1)])
+    text = "".join(rng.choice(chars) for _ in range(n))
+    if rng.random() < .5:
+        text += rng.choice(["\n", "\r", "\r\n", "\n\r"]) + rng.choice([" ", ""]) + "x" * max(0, (k or 5) + rng.choice([-2, -1, 0, 1])) + rng.choice(["", "\n", "\r\n", "é", "\udcff"])
+    head = rng.random() < .1
+    return [rng.choice(["long", "long", "long", "all", "none", "none"]), k, rng.choice(["\n", "\r\n", ""]), rng.random() < .5, name, head, rng.choice([text, "bad"]) if head else text, rng.random() < .5]
+
+
+def fold_call(src, k, sep, utf8, name, head, text, binary):
+    p = policy.EmailPolicy(refold_source=src, max_line_length=k, linesep=sep, utf8=utf8, header_factory=factory)
+    v = Folded(text, p) if head else text
+    return p._fold(name, v, binary) if binary or len(text) % 2 else p._fold(name, v)
+
+
+FNS["EmailPolicy._fold"] = (fold_gen, fold_call)
