@@ -172,21 +172,21 @@ def entries : List Entry := [
     pyFns := ["merge_entries", "RobotFileParser._add_entry"]
     statement := "For two groups whose one name is that of the agent but for the case of its letters, the entry that is found for the agent has a name, that is, it still is for somebody."
     source := "RFC 9309, 2.2.1, named in Lib/urllib/robotparser.py:1-11; Lib/urllib/robotparser.py:84-91, 357-363"
-    status := .refuted, prop := ``Web.CaseCombined, thm := some ``Web.caseCombined_refuted
+    status := .refuted, prop := ``Web.CaseCombined, thm := some ``Web.caseCombined_refuted, bug := some "corelibs-robotparser-case-merge"
     notes := "False: bugs/corelibs-robotparser-case-merge.yaml. The groups are those of _add_entry, by addEntry_v and find_v. Lean: ValMod/RobotsLaws.lean." },
   { id := "robots-two-slashes"
     pyFile := "Lib/urllib/robotparser.py"
     pyFns := ["RobotFileParser.can_fetch"]
     statement := "What can_fetch looks up is the normal form of the text after the authority of the URL, or / for nothing."
     source := "RFC 9309, 2.2.2, named in Lib/urllib/robotparser.py:1-11; Lib/urllib/robotparser.py:188-193"
-    status := .refuted, prop := ``Web.PathAsked, thm := some ``Web.pathAsked_refuted
+    status := .refuted, prop := ``Web.PathAsked, thm := some ``Web.pathAsked_refuted, bug := some "corelibs-robotparser-two-slashes"
     notes := "False for http://h//a: bugs/corelibs-robotparser-two-slashes.yaml. Asked is the relation of canFetch_v. Lean: ValMod/RobotsLaws.lean." },
   { id := "robots-long-number"
     pyFile := "Lib/urllib/robotparser.py"
     pyFns := ["RobotFileParser.parse"]
     statement := "Every value that passes the check with isdecimal() is a number for int()."
     source := "The comment at Lib/urllib/robotparser.py:143-145"
-    status := .refuted, prop := ``Web.DecimalTaken, thm := some ``Web.decimalTaken_refuted
+    status := .refuted, prop := ``Web.DecimalTaken, thm := some ``Web.decimalTaken_refuted, bug := some "corelibs-robotparser-long-number"
     notes := "False for 4301 digits, so that parse raises: bugs/corelibs-robotparser-long-number.yaml. The refutation is of the check that the comment relies on, not of a run of parse. Lean: ValMod/RobotsLaws.lean." },
   { id := "values-urlrequest-passwords"
     pyFile := "Lib/urllib/request.py"
