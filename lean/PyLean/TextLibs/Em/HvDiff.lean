@@ -4,6 +4,7 @@ import PyLean.TextLibs.Em.HvAddr
 import PyLean.TextLibs.Em.HvQuo
 import PyLean.TextLibs.Em.HvDisp
 import PyLean.TextLibs.Em.HvParam
+import PyLean.TextLibs.Em.HvAddrHd
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -43,6 +44,17 @@ def elOkB (k : Tok) : Bool := cfOkB k && k.kids.all cfOkB && (k.ty == "cfws" || 
   | .node .cfws .. | .node .comment .. | .node .bareQuotedString .. | .node .localPart .. | .node .addrSpec .. | .node .displayName .. => false
   | _ => true))
 def resJ : EPy Str → Json | .ok s => strJ s | .error e => Json.arr #[excJ e]
+def ahJ : Ah.AKV → Json
+  | .kv x => kvJ x
+  | .groups l => Json.arr (l.map fun g => Json.arr #[optJ g.name, Json.arr (g.addrs.map fun a => Json.arr #[strJ a.name, strJ a.user, strJ a.domain]).toArray]).toArray
+def ahAddr (j : Json) : Except String Ah.Addr := do
+  let a ← j.getArr?
+  return ⟨← natsJ (a.getD 0 .null), ← natsJ (a.getD 1 .null), ← natsJ (a.getD 2 .null)⟩
+/-- `["addr", a]` or `["group", name, addresses]` -/
+def ahItem (j : Json) : Except String Ah.Item := do
+  let a ← j.getArr?
+  if a.getD 0 .null == toJson "addr" then return .addr (← ahAddr (a.getD 1 .null)) else
+  return .group ⟨← optS (a.getD 1 .null), ← (← (a.getD 2 .null).getArr?).toList.mapM ahAddr⟩
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
@@ -78,6 +90,12 @@ def runHv (fn : String) (j : Json) : Except String Json := do
   | "emh.cte" => return kwJ (cteParse cfg n v d0)
   | "emh.ct" => return kwJ (paramParse parseContentTypeHeader cfg n v d0)
   | "emh.cd" => return kwJ (paramParse parseContentDispositionHeader cfg n v d0)
+  | "emh.ah" =>
+    let h ← (← field j "how").getStr?
+    let l ← (← (← field j "items").getArr?).toList.mapM ahItem
+    let a ← match h, l with | "text", _ => pure (Ah.AVal.text v) | "one", [i] => pure (Ah.AVal.one i) | "many", l => pure (Ah.AVal.many l) | _, _ => throw "how"
+    let k := Ah.ahParse cfg (n + 40 * l.length + 200) a d0
+    return Json.mkObj [("ok", Json.arr #[Json.arr (k.1.map fun x => Json.arr #[toJson x.1, ahJ x.2]).toArray, match k.2 with | some e => aexcJ e | none => Json.null])]
   | "emh.mid" => return kwJ (midParse cfg n v d0)
   | "emh.ref" => return kwJ (refParse cfg n v d0)
   | _ => throw "unknown"

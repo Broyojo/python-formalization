@@ -26,7 +26,7 @@ Lib/email/headerregistry.py	291	309	DateHeader.parse	parse(cls, value, kwds)	tod
 Lib/email/headerregistry.py	311	313	DateHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	316	317	DateHeader.datetime	datetime(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	330	333	AddressHeader.value_parser	value_parser(value)	modelled	textlibs-email-address-value-parser-law	
-Lib/email/headerregistry.py	336	361	AddressHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the groups, addresses, decoded text and defects for an actual text or actual Address and Group objects
+Lib/email/headerregistry.py	336	361	AddressHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: textlibs-email-address-header-parse
 Lib/email/headerregistry.py	363	366	AddressHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	369	370	AddressHeader.groups	groups(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	373	377	AddressHeader.addresses	addresses(self)	modelled	email-header-classes,values-email-header-addresses	

@@ -1,9 +1,9 @@
 """Differential test: get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, ContentTypeHeader, ContentDispositionHeader, MessageIDHeader and ReferencesHeader,
-Address(), AddressHeader.value_parser, parse_content_type_header, parse_content_disposition_header, TokenList.startswith_fws, and display_name and value of DisplayName.
+Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, parse_content_type_header, parse_content_disposition_header, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
-with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean and Em/HvParam.lean.
+with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean, Em/HvParam.lean and Em/HvAddrHd.lean.
 
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
@@ -146,10 +146,49 @@ def display(v, name_addr, clear, cut):
     return {"ok": [outcome(lambda: t.display_name), outcome(lambda: t.value), True]}
 
 
+PART = ["", "a", "b.c", "J. X", 'q"r', "x y", "é", ",", "@", "(c)", "\\", "d", "a\udc80", "=?utf-8?q?b?="]
+
+
+def group_j(g):
+    return [None if g.display_name is None else T.cps(g.display_name), [[T.cps(x) for x in (a.display_name, a.username, a.domain)] for a in g.addresses]]
+
+
+def heads(r):
+    """What AddressHeader.parse gets: a text, one object, or an iterable of objects; as JSON and as it is"""
+    how = r.choice(["text", "text", "text", "one", "many", "many"])
+    if how == "text":
+        x = r.random()
+        v = "".join(r.choice(A.FRAGS + SPEC) for _ in range(r.randint(0, 8))) if x < 0.5 else r.choice([", ", ",", " , "]).join(r.choice(["a@b", "Foo <a@b>", '"J. X" <a.b@c>', "g: a@b, X <c@d>;", "g:;", "x y", '"a b"@c', "<a@b>", "", "(c) a@[1.2]", "é <a@b>", '"q\\"r": e@f;', "=?utf-8?q?b=0A?= <a@b>", "=?utf-8?q?b?= c: a@b;", "a@b x"]) for _ in range(r.randint(1, 4)))
+        return how, [], v, v
+    items, objs = [], []
+    for _ in range(1 if how == "one" else r.randint(0, 3)):
+        parts = [[r.choice(PART if r.random() < 0.6 else PART[:3]) for _ in range(3)] for _ in range(1 if r.random() < 0.5 else r.randint(0, 3))]
+        ad = [headerregistry.Address(*p) for p in parts]
+        if len(ad) == 1 and r.random() < 0.7:
+            items.append(["addr", [T.cps(x) for x in parts[0]]])
+            objs.append(ad[0])
+        else:
+            name = r.choice([None, "g", "", "J. X", "x y", ":"])
+            items.append(["group", None if name is None else T.cps(name), [[T.cps(x) for x in p] for p in parts]])
+            objs.append(headerregistry.Group(name, r.choice([list, tuple, iter])(ad)) if parts else headerregistry.Group(name))
+    return how, items, "", objs[0] if how == "one" else r.choice([list, tuple, iter])(objs)
+
+
+def head_kwds(value, d0):
+    kw = {"defects": [errors.HeaderDefect(m) for m in d0]}
+    exc = None
+    try:
+        headerregistry.AddressHeader.parse(value, kw)
+    except Exception as e:
+        exc = T.email_exc_j(e)
+    enc = {"defects": lambda x: [T.email_defect_j(d) for d in x], "parse_tree": T.email_tok_j, "decoded": T.cps, "groups": lambda x: [group_j(g) for g in x]}
+    return {"ok": [[[k, enc[k](x)] for k, x in kw.items()], exc]}
+
+
 def step(r):
     if r.random() < 0.06:
         return starts(r)
-    fn = r.choice(LEXERS + list(CLS) * 2 + ["emh.addr", "emh.addr", "emh.addr", "emh.vp", "emh.vp", "emh.dn", "emh.dn", "emh.dn"])
+    fn = r.choice(LEXERS + list(CLS) * 2 + ["emh.addr", "emh.addr", "emh.addr", "emh.vp", "emh.vp", "emh.ah", "emh.ah", "emh.ah", "emh.dn", "emh.dn", "emh.dn"])
     args = None
     if fn == "emh.addr":
         v = "".join(r.choice(SPEC if r.random() < 0.6 else ["a", "@", "x.y@z.w", "a@b"]) for _ in range(r.randint(0, 5)))
@@ -159,6 +198,8 @@ def step(r):
     elif fn == "emh.dn":
         args = [r.random() < 0.4, r.random() < 0.4, r.choice([0, 0, 0, 1])]
         v = "".join(r.choice(NAME if r.random() < 0.7 else NAME[:4]) for _ in range(r.randint(1, 6))) + ("<a@b>" if args[0] or r.random() < 0.2 else "")
+    elif fn == "emh.ah":
+        how, items, v, value = heads(r)
     elif fn == "emh.vp":
         v = "".join(r.choice(A.FRAGS + SPEC) for _ in range(r.randint(0, 8)))
     else:
@@ -199,6 +240,9 @@ def step(r):
             c["fn"] = fn
             c["how"] = args
             c["_py"] = display(v, *args)
+        elif fn == "emh.ah":
+            c["fn"], c["how"], c["items"] = fn, how, items
+            c["_py"] = head_kwds(value, d0)
         elif fn == "emh.vp":
             c["fn"] = fn
             try:
