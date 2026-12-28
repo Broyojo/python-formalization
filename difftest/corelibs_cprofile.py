@@ -23,8 +23,8 @@ import textwrap  # noqa: F401 (optparse needs it while sys.path is replaced)
 from types import SimpleNamespace as NS
 
 import common
-from corelibs_profile import Ext, first, decode, number, profile, program, sort_arg, tracing
-from corelibs_pstats import F, N, ST, T, fix
+from corelibs_profile import Ext, answer, call_args, first, given, decode, number, profile, program, sort_arg, tracing
+from corelibs_pstats import BIG, LONG, F, N, ST, T, fix, wide
 
 
 def ext(n):
@@ -45,7 +45,7 @@ def res(thunk):
     except KeyError as e:
         a = e.args[0]
         return ["KeyError", F(a) if isinstance(a, tuple) else T(a) if isinstance(a, str) else int(a)]
-    except (TypeError, IndexError, ValueError, ZeroDivisionError) as e:
+    except (TypeError, IndexError, ValueError, ZeroDivisionError, OverflowError) as e:
         return [type(e).__name__, T(str(e))]
 
 
@@ -86,7 +86,7 @@ def methods_case(rng):
     for _ in range(rng.choice([0, 1, 2, 4, 7])):
         codes.append("".join(list(rng.choice(NAMES))) if rng.random() < 0.3 else NS(**dict(zip(("co_filename", "co_firstlineno", "co_name"), rng.choice(LABELS)))))
     ints = rng.random() < 0.4
-    cnt = lambda: rng.choice([0, 1, 1, 2, 3, 10])
+    cnt = lambda: rng.choice([0, 1, 1, 2, 3, 10]) if rng.random() < 0.99 else rng.choice(BIG[-2:] + LONG[:2])
 
     def one(c, **k):
         return NS(code=c, callcount=cnt() + 1, reccallcount=cnt(), totaltime=number(rng, ints), inlinetime=number(rng, ints), **k)
@@ -100,6 +100,7 @@ def methods_case(rng):
     ops = []
     for _ in range(rng.choice([1, 2, 4])):
         o = {"op": rng.choice(["snapshot", "create", "enter", "exit", "run", "runctx", "runcall", "print", "print", "dump"]), "cmd": T(rng.choice(["f()", "out.prof", ""]))}
+        o["args"], o["kw"] = call_args(rng) if o["op"] == "runcall" else (rng.choice([[None, None, None], [1, 2, 9]]), [])
         if o["op"] == "print":
             o["_sort"], o["sort"] = sort_arg(rng) if rng.random() < 0.8 else (None, None)
         ops.append(o)
@@ -141,8 +142,8 @@ def methods_case(rng):
             return Fd()
 
         def func(*a, **k):
-            assert (a, k) == ((1,), {"b": 2})
-            say("progx", "call", 3)
+            ref = lambda x: "self" if x is p else x
+            say("progx", "call", 3, [ref(x) for x in a], [[T(n), ref(x)] for n, x in k.items()])
             return 103
 
         class Out:
@@ -160,10 +161,11 @@ def methods_case(rng):
                 def run():
                     op = o["op"]
                     if op == "runcall":
-                        return p.runcall(func, 1, b=2)
-                    r = {"snapshot": p.snapshot_stats, "create": p.create_stats, "enter": p.__enter__, "exit": lambda: p.__exit__(1, 2, 3), "run": lambda: p.run(cmd),
+                        a, k = given(o, p)
+                        return answer(p.runcall(func, *a, **k), p)
+                    r = {"snapshot": p.snapshot_stats, "create": p.create_stats, "enter": p.__enter__, "exit": lambda: p.__exit__(*o["args"]), "run": lambda: p.run(cmd),
                          "runctx": lambda: p.runctx(cmd, {"id": 5}, {"id": 6}), "print": lambda: p.print_stats(*[o["_sort"]] * (o["sort"] is not None)), "dump": lambda: p.dump_stats(cmd)}[op]()
-                    assert r is (p if op in ("enter", "run", "runctx") else None)
+                    return answer(r, p)
                 r = res(run)
                 out.append([r, ST(p.stats) if "stats" in p.__dict__ else None])
         return [out, log, [F(tracing.label(e.code)) for e in entries]]
@@ -279,10 +281,9 @@ def main_case(rng):
 
     def runctx(code, globs, loc, outfile, sort):
         assert loc is None
-        if c["c"] and code == 12:
-            assert globs is sys.modules["__main__"].__dict__
+        assert c["parsed"][1] == isinstance(code, str)
         sys.path[:0] = add
-        log.append(["runctx", val(code), [[T(k), gval(v)] for k, v in globs.items()], None if outfile is None else T(outfile), val(sort)])
+        log.append(["runctx", val(code), "module" if globs is sys.modules["__main__"].__dict__ else "own", [[T(k), gval(v)] for k, v in globs.items()], None if outfile is None else T(outfile), val(sort)])
         if c["runx"] == 9:
             raise BrokenPipeError() if errno is None else BrokenPipeError(errno, "pipe")
         if c["runx"] is not None:
@@ -310,7 +311,9 @@ def main():
     kinds = [rng.choice([methods_case] * 4 + [real_case] + [main_case] * 4) for _ in range(a.cases)]
     cases = [k(rng) for k in kinds]
     bad, by = 0, {}
-    for k, (c, go), lo in zip(kinds, cases, common.run_lean([c for c, _ in cases])):
+    with wide():
+        answers = common.run_lean([c for c, _ in cases])
+    for k, (c, go), lo in zip(kinds, cases, answers):
         py = fix(go())
         le = decode(lo["ok"]) if "ok" in lo else lo
         t = by.setdefault(k.__name__, [0, 0])
@@ -319,7 +322,8 @@ def main():
         if py != le:
             bad += 1
             if bad <= 4:
-                print("MISMATCH", json.dumps(c)[:3000], "\n ", first(py, le), file=sys.stderr)
+                with wide():
+                    print("MISMATCH", json.dumps(c)[:3000], "\n ", first(py, le), file=sys.stderr)
     print(", ".join(f"{k} {v[1]}/{v[0]}" for k, v in sorted(by.items())))
     print(f"python {sys.version.split()[0]}: {a.cases - bad}/{a.cases} agree")
     return 1 if bad else 0

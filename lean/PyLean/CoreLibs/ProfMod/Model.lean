@@ -196,7 +196,7 @@ def traceDispatchL (c : Clock) := traceWith (getTime T c)
 inductive Hook where
   | dispatch | i | mac | l
   deriving DecidableEq, Repr
-/-- `self.dispatcher` as `__init__` sets it, :160, :166, :175, :185 -/
+/-- `self.dispatcher` as `__init__` sets it, :165, :173, :176, :178 -/
 def Clock.hook : Clock → Hook | .cpu | .scalar => .i | .two => .dispatch | .many => .l
 def Hook.run : Hook → Env → Frame → Event → Prof → ω → R Unit × (Prof × ω)
   | .dispatch, E, frame, ev, s, w => traceDispatch T E frame ev s w

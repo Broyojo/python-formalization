@@ -1,6 +1,7 @@
 import PyLean.CoreLibs.PstatsMod.LoadDiff
 import PyLean.CoreLibs.ProfMod.Run
 import PyLean.CoreLibs.ProfMod.Main
+import PyLean.CoreLibs.ProfMod.Copy
 
 /-! `prof.*` cases, see difftest/corelibs_profile.py. -/
 
@@ -57,6 +58,12 @@ def pprof (s : Prof) : Json := .arr #[
   (match s.stats with | none => .null | some st => pst st), (match s.clock with | .cpu | .scalar => "i" | .two => "two" | .many => "l")]
 def numText : Num → Txt | .i n => 1 :: 105 :: dec n | .f x => 1 :: 102 :: (if x.isNaN then tx "nan" else digits x.bits)
 
+def pref : Ref → Json | .none => .null | .self => "self" | .obj n => toJson n
+def jref (j : Json) : J Ref := do match j with | .null => return .none | .str _ => return .self | n => return .obj (← n.getNat?)
+def jargs (j : Json) : J (List Ref × List (Txt × Ref)) := do
+  return (← (← jl (← field j "args")).mapM jref, ← (← jl (← field j "kw")).mapM fun p => do return (← jt (← p.getArrVal? 0), ← jref (← p.getArrVal? 1)))
+def pargs (n : Nat) (a : List Ref) (k : List (Txt × Ref)) : Json := .arr #["call", toJson n, .arr (a.map pref).toArray, .arr (k.map fun p => .arr #[pt p.1, pref p.2]).toArray]
+def phook : Option Hook → Json | none => "off" | some .dispatch => .arr #["hook", "two"] | some .i => .arr #["hook", "i"] | some .mac => .arr #["hook", "mac"] | some .l => .arr #["hook", "l"]
 def jworld (j : Json) : J (World Wd × List Func × Wd) := do
   let g := field j
   let opt (k : String) : J (Option Exc) := do match ← g k with | .null => return none | n => return some (.ext (← n.getNat?))
@@ -78,9 +85,9 @@ def jworld (j : Json) : J (World Wd × List Func × Wd) := do
       write := fun _ t w => if some w.writes = fail then (some 7, { w with writes := w.writes + 1 }) else (none, { w.add (.arr #["write", pt t]) with writes := w.writes + 1 })
       opens := fun t _ w => (match openx with | some e => .error e | none => .ok 0, w.add (.arr #["open", pt t]))
       dump := fun _ s w => (res dumpx, w.add (.arr #["dump", pst s])), close := fun _ w => (closex, w.add "close") }
-    setprofile := fun b w => (if b then on else off, w.add (if b then "on" else "off"))
+    setprofile := fun h w => (if h.isSome then on else off, w.add (phook h))
     exec := fun c a b s w => play s (w.add (.arr #["exec", pt c, toJson a, toJson b]))
-    call := fun n s w => match play s (w.add (.arr #["call", toJson n])) with | (.ok _, r) => (.ok (n + 100), r) | (.error e, r) => (.error e, r)
+    call := fun n a k s w => match play s (w.add (pargs n a k)) with | (.ok _, r) => (.ok (.obj (n + 100)), r) | (.error e, r) => (.error e, r)
     reprFunc := fun n w => (match reprx with | some e => .error e | none => .ok (tx "<func " ++ digits n ++ tx ">"), w)
     main := 0, work := fun _ w => (.ok (), w), globals := 1, locals := 2, num := numText }, codes, { clock := ← (← jl (← g "clock")).mapM jreading })
 def plog (w : Wd) : Json := .arr w.log.reverse.toArray
@@ -107,10 +114,10 @@ def step (W : World Wd) (codes : List Func) (j : Json) (s : Prof) (w : Wd) : J (
   | "complete" => fin (cmdComplete W.T s w)
   | "snapshot" => fin (.ok (), (snapshot s, w))
   | "create" => fin (createStats W.T s w)
-  | "run" => fin (run W (← jt (← g "cmd")) s w)
-  | "runctx" => fin (runctx W (← jt (← g "cmd")) 5 6 s w)
-  | "runcall" => do let r := runcall W 3 s w; return (pres toJson r.1, r.2)
-  | "print" => match ← g "sort" with | .null => fin (printPlain W ⟨fun _ => none, fun _ => []⟩ s w) | j => fin (printStats W ⟨fun _ => none, fun _ => []⟩ (← jsort j) s w)
+  | "run" => do let r := run W (← jt (← g "cmd")) s w; return (pres pref r.1, r.2)
+  | "runctx" => do let r := runctx W (← jt (← g "cmd")) 5 6 s w; return (pres pref r.1, r.2)
+  | "runcall" => do let (a, k) ← jargs j; let r := runcall W 3 a k s w; return (pres pref r.1, r.2)
+  | "print" => match ← g "sort" with | .null => fin (printPlain W ⟨fun _ => .ok none, fun _ => []⟩ s w) | j => fin (printStats W ⟨fun _ => .ok none, fun _ => []⟩ (← jsort j) s w)
   | "dump" => fin (dumpStats W (← jt (← g "cmd")) s w)
   | "calibrate" => do let r := calibrate W (← getBool j "exact") (← jnum (← g "cls")) (← getInt j "m") (← getBool j "verbose") s w; return (pres pnum r.1, r.2)
   | o => throw o
@@ -152,7 +159,24 @@ def runProf (fn : String) (j : Json) : J Json := do
   | "code" =>
     let c := newFakeCode (← jt (← g "file")) (← getInt j "line") (← jt (← g "name"))
     let reprs ← table j "reprs" jt
-    return Json.mkObj [("ok", .arr #[pt (reprFakeCode (fun t => (reprs.lookup t).getD []) c), pt c.file, toJson c.line, pt c.name, toJson c.first])]
+    return Json.mkObj [("ok", .arr #[pres pt (reprFakeCode (fun t => (reprs.lookup t).getD []) c), pt c.file, toJson c.line, pt c.name, toJson c.first])]
+  | "copy" =>
+    let mem ← (← jl (← g "mem")).mapM fun d => do (← jl d).mapM fun p => do return (← jfun (← p.getArrVal? 0), ← (← p.getArrVal? 1).getInt?)
+    let tim ← (← jl (← g "timings")).mapM fun p => do match ← jl p with
+      | [k, a, b, c, d, e] => return (← jfun k, (⟨← a.getInt?, ← b.getInt?, ← jnum c, ← jnum d, ← e.getNat?⟩ : Tuple))
+      | _ => throw "timings"
+    let r := snapshotHeld ⟨tim, none, fun a => mem.getD a [], mem.length⟩
+    let ptuple (p : Func × Tuple) : Json := .arr #[pfun p.1, toJson p.2.cc, toJson p.2.n, pnum p.2.tt, pnum p.2.ct, toJson p.2.callers]
+    return Json.mkObj [("ok", .arr #[.arr (r.timings.map ptuple).toArray, .arr ((r.stats.getD []).map ptuple).toArray,
+      .arr ((List.range r.next).map fun a => .arr ((r.mem a).map fun q => .arr #[pfun q.1, toJson q.2]).toArray).toArray])]
+  | "script" =>
+    let entry (k : String) : J Entry := do jentry (← g k)
+    let rest ← (← jl (← g "rest")).mapM fun p => do let f ← jfun (← p.getArrVal? 0); return (⟨f.file, f.line, .text f.name, ← jentry (← p.getArrVal? 1)⟩ : ProfMod.Item)
+    let word ← jt (← g "word")
+    match sortDefault.find? fun p => decide (p.1 = word) with
+    | none => throw "word"
+    | some (_, sel, _) => return Json.mkObj [("ok", pres (fun l => .arr (l.map fun (p : ProfMod.Item) => .arr #[pt p.file, toJson p.line, match p.name with | .text t => pt t | .code n _ => toJson n]).toArray)
+        (sortItems sel [] (scriptStats 77 (← jt (← g "repr")) (← entry "e") (← entry "f") rest)))]
   | _ => throw fn
 /-! ### `cProfile` and the two `main`s -/
 
@@ -181,7 +205,7 @@ def runC (j : Json) : J Json := do
     enable := fun w => (on, w.add "on"), disable := fun w => (off, w.add "off")
     getstats := fun w => (match getx with | some e => .error e | none => .ok l, w.add "get")
     exec := fun c a b s w => (res progx, (s, w.add (.arr #["exec", pt c, toJson a, toJson b])))
-    call := fun n s w => ((res progx).map fun _ => n + 100, (s, w.add (.arr #["call", toJson n])))
+    call := fun n a k s w => ((res progx).map fun _ => .obj (n + 100), (s, w.add (pargs n a k)))
     main := 0 }
   let mut s : CP.Obj := none
   let mut w : Wd := {}
@@ -189,15 +213,16 @@ def runC (j : Json) : J Json := do
   for o in ← jl (← g "ops") do
     let cmd ← jt (← field o "cmd")
     let fin (r : R Unit × (CP.Obj × Wd)) : Json × CP.Obj × Wd := (pres unit r.1, r.2)
+    let ans (r : R Ref × (CP.Obj × Wd)) : Json × CP.Obj × Wd := (pres pref r.1, r.2)
     let (r, s', w') ← (do match ← getStr o "op" with
       | "snapshot" => return fin (CP.snapshotStats W s w)
       | "create" => return fin (CP.createStats W s w)
-      | "enter" => return fin (CP.enter W s w)
-      | "exit" => return fin (CP.exit W [1, 2, 3] s w)
-      | "run" => return fin (CP.run W cmd s w)
-      | "runctx" => return fin (CP.runctx W cmd 5 6 s w)
-      | "runcall" => let r := CP.runcall W 3 s w; return (pres toJson r.1, r.2)
-      | "print" => match ← field o "sort" with | .null => return fin (CP.printPlain W ⟨fun _ => none, fun _ => []⟩ s w) | j => return fin (CP.printStats W ⟨fun _ => none, fun _ => []⟩ (← jsort j) s w)
+      | "enter" => return ans (CP.enter W s w)
+      | "exit" => return ans (CP.exit W (← jargs o).1 s w)
+      | "run" => return ans (CP.run W cmd s w)
+      | "runctx" => return ans (CP.runctx W cmd 5 6 s w)
+      | "runcall" => let (a, k) ← jargs o; return ans (CP.runcall W 3 a k s w)
+      | "print" => match ← field o "sort" with | .null => return fin (CP.printPlain W ⟨fun _ => .ok none, fun _ => []⟩ s w) | j => return fin (CP.printStats W ⟨fun _ => .ok none, fun _ => []⟩ (← jsort j) s w)
       | "dump" => return fin (CP.dumpStats W cmd s w)
       | o => throw o : J (Json × CP.Obj × Wd))
     s := s'; w := w'
@@ -238,7 +263,7 @@ def runMain (j : Json) : J Json := do
     close := fun _ w => (closex, w.add "close")
     fromSpec := fun _ _ => new
     runctx := fun p g o s y w => (match runx with | some e => .error e | none => .ok (), ({ y with path := add ++ y.path },
-      w.add (.arr #["runctx", (match p with | .text t => .arr #["t", pt t] | .code n => toJson n), .arr (g.map fun p => .arr #[pt p.1, pgv p.2]).toArray, (match o with | none => .null | some o => pt o), pval s])))
+      w.add (.arr #["runctx", (match p with | .text t => .arr #["t", pt t] | .code n => toJson n), .str (if g.which = .module then "module" else "own"), .arr (g.names.map fun p => .arr #[pt p.1, pgv p.2]).toArray, (match o with | none => .null | some o => pt o), pval s])))
     broken := fun e => if e = .ext 9 then some errno else none }
   let s : M.Sys := { argv := ← (← jl (← g "argv")).mapM jt, path := ← (← jl (← g "path")).mapM jt }
   let (r, s, w) := M.main W (← getBool j "c") s {}

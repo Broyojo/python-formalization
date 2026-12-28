@@ -1,9 +1,11 @@
 """Difftest of Lib/profile.py (and of Lib/profiling/tracing/_utils.py, whose body is the same) against lean/PyLean/CoreLibs/ProfMod/.
 
 The real Profile objects and methods run. The clock is a script of ints, floats or tuples, and some readings raise. Events come from frames
-made up here (also ones that do not fit the stack), and, for `real` cases, from `sys.setprofile` while generated Python functions run. For
+made up here (also ones that do not fit the stack; now and then a line of more than 4300 digits), and, for `real` cases, from `sys.setprofile` while generated Python functions run. For
 run, runctx, runcall, calibrate, print_stats and dump_stats the module's `exec`, `sys.setprofile`, `open` and `marshal` are scripted and log
-each call. Compared after every call: the result, the exception with its arguments, every attribute, and the log in order.
+each call: which hook is set, the arguments of the function, what comes back (the object itself by identity). `copy` gives dicts of callers
+that are objects to snapshot_stats, and compares which object is where. `script` runs a code object, as `python -m profile -s word file` does, and
+sorts its stats. Compared after every call: the result, the exception with its arguments, every attribute, and the log in order.
 
 Run: python3 difftest/corelibs_profile.py --cases 20000 --seed 1
 """
@@ -15,11 +17,12 @@ import warnings
 from types import SimpleNamespace as NS
 
 import common
-from corelibs_pstats import E, F, N, ST, T, fix
+from corelibs_pstats import BIG, LONG, E, F, N, ST, T, fix, wide
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
     import profile
+import pstats
 import profiling.tracing as tracing
 import profiling.tracing._utils as tutils
 
@@ -49,7 +52,7 @@ def res(thunk):
     except AssertionError as e:
         a = e.args[0]
         return ["AssertionError", T(a[0]), F(a[1]), [key(f) for f in a[2:]]]
-    except (TypeError, IndexError, ValueError, ZeroDivisionError) as e:
+    except (TypeError, IndexError, ValueError, ZeroDivisionError, OverflowError) as e:
         return [type(e).__name__, T(str(e))]
 
 
@@ -113,11 +116,15 @@ def clock(rng, timer, n):
     return l
 
 
+HOOKS = {"trace_dispatch_i": "i", "trace_dispatch": "two", "trace_dispatch_l": "l", "trace_dispatch_mac": "mac"}
+
+
 class Script:
     """The clock, and the outside of the object"""
 
     def __init__(self, c, readings):
         self.c, self.readings, self.i, self.log, self.writes, self.p = c, readings, 0, [], 0, None
+        self.inner = False
 
     def tick(self, name):
         self.log.append(name)
@@ -135,12 +142,17 @@ class Script:
     def cpu(self):
         return self.tick("cpu")
 
+    def ref(self, x):
+        return "self" if x is self.p else x
+
     def raises(self, k):
         if self.c[k] is not None:
             raise ext(self.c[k])
 
     def setprofile(self, f):
-        self.log.append("off" if f is None else "on")
+        # calibrate makes a profiler of its own
+        assert f is None or (f.__self__ is self.p) != self.inner and f.__func__ is vars(profile.Profile)[f.__name__]
+        self.log.append("off" if f is None else ["hook", HOOKS[f.__name__]])
         self.fn = f
         self.raises("off" if f is None else "on")
 
@@ -206,11 +218,26 @@ class Func:
         self.world.raises("reprx")
         return "<func 3>"
 
-    def __call__(self, a, *, b):
-        assert (a, b) == (1, 2)
-        self.world.log.append(["call", 3])
+    def __call__(self, /, *a, **k):
+        self.world.log.append(["call", 3, [self.world.ref(x) for x in a], [[T(n), self.world.ref(x)] for n, x in k.items()]])
         self.world.play()
         return 103
+
+
+def call_args(rng):
+    """Arguments by identity: None, the profiler itself, other objects"""
+    one = lambda: rng.choice([None, "self", 1, 2, 9])
+    return [one() for _ in range(rng.choice([0, 1, 1, 2, 3]))], [[T(k), one()] for k in rng.sample(["b", "func", "self", "args", "é"], rng.choice([0, 1, 1, 2]))]
+
+
+def answer(r, p):
+    assert r is None or r is p or type(r) is int
+    return "self" if r is p else r
+
+
+def given(o, p):
+    real = lambda x: p if x == "self" else x
+    return [real(x) for x in o["args"]], {"".join(map(chr, k)): real(x) for k, x in o["kw"]}
 
 
 CODES = [("a.py", 1, "f"), ("a.py", 5, "g"), ("b/c.py", 1, "f"), ("a.py", 9, "f1"), ("x", 2, "h"), ("", 0, "len"), ("profile", 0, "profiler")]
@@ -289,6 +316,8 @@ def outside(rng, c):
 def object_case(rng):
     timer = rng.choice(["off", "scalar", "scalar", "parts", "parts"])
     codes = [rng.choice(CODES) for _ in range(rng.choice([2, 4, 6]))]
+    if rng.random() < 0.03:
+        codes[0] = ("a.py", rng.choice(LONG), "f")
     walk = Walk(rng, len(codes), rng.choice([0, 0, 0.05, 0.4]))
     c = {"mod": "corelibs", "fn": "prof.object", "timer": timer, "codes": [F(f) for f in codes]}
     cls = 0 if rng.random() < 0.8 else number(rng, False)
@@ -330,6 +359,8 @@ def object_case(rng):
     elif rng.random() < 0.7:
         for _ in range(rng.choice([1, 1, 2])):
             o = {"op": rng.choice(["run", "runctx", "runcall", "print", "print", "dump"]), "cmd": T(rng.choice(["f()", "out.prof"]))}
+            if o["op"] == "runcall":
+                o["args"], o["kw"] = call_args(rng)
             if o["op"] == "print":
                 o["_sort"], o["sort"] = sort_arg(rng) if rng.random() < 0.8 else (None, None)
             ops.append(o)
@@ -359,7 +390,7 @@ def object_case(rng):
             r = res(lambda: box.append(profile.Profile({"off": falsy, "scalar": world.timer, "parts": world.timer}[timer], bias)))
             if r[0] != "ok":
                 return [r, [], world.log]
-            p = box[0]
+            p = world.p = box[0]
             out = [dump(p)]
             for o in ops:
                 def run():
@@ -372,18 +403,21 @@ def object_case(rng):
                             f.f_back = None if b is None else world.frames[b]
                         return p.dispatch[o["ev"]](p, world.frames[o["frame"]], o["_t"])
                     elif op == "runcall":
-                        return p.runcall(Func(world), 1, b=2)
+                        a, k = given(o, p)
+                        return answer(p.runcall(Func(world), *a, **k), p)
                     elif op == "run":
-                        assert p.run(cmd) is p
+                        return answer(p.run(cmd), p)
                     elif op == "runctx":
-                        assert p.runctx(cmd, {"id": 5}, {"id": 6}) is p
+                        return answer(p.runctx(cmd, {"id": 5}, {"id": 6}), p)
                     elif op == "calibrate":
                         if not o["exact"]:
                             p.__class__ = sub
+                        world.inner = True
                         try:
                             return N(p.calibrate(o["m"], *[True] * o["verbose"]))
                         finally:
                             p.__class__ = profile.Profile
+                            world.inner = False
                     else:
                         r = {"set_cmd": lambda: p.set_cmd(cmd), "simulate": lambda: p.simulate_call(cmd), "complete": p.simulate_cmd_complete, "snapshot": p.snapshot_stats, "create": p.create_stats,
                              "print": lambda: p.print_stats(*[o["_sort"]] * (o["sort"] is not None)), "dump": lambda: p.dump_stats(cmd)}[op]()
@@ -474,7 +508,7 @@ def real_case(rng):
     name = repr(fn)
     c.update(codes=[F((f.f_code.co_filename, f.f_code.co_firstlineno, f.f_code.co_name)) for f in frames], prog=evs, clock=cj(readings[:script.i + 1]),
              sums=[[[N(x) for x in v], N(sum(v))] for k, v in readings[:script.i + 1] if k == "l"], clsbias=N(0), bias=None,
-             ops=[{"op": "set_cmd", "cmd": T(name)}, {"op": "runcall"}, {"op": "create"}])
+             ops=[{"op": "set_cmd", "cmd": T(name)}, {"op": "runcall", "args": [depth], "kw": []}, {"op": "create"}])
     out = [None, [first, None, [r, middle], [s, last]], None]
     return c, lambda: out
 
@@ -534,7 +568,7 @@ def utils_case(rng):
 
 
 def code_case(rng):
-    a, n, b = rng.choice(["profile", "a'b", "", "\n"]), rng.choice([0, 7, -1, 10 ** 20]), rng.choice(["f", "<x>", "\\"])
+    a, n, b = rng.choice(["profile", "a'b", "", "\n"]), rng.choice([0, 7, -1, 10 ** 20, *LONG]), rng.choice(["f", "<x>", "\\"])
     c = {"mod": "corelibs", "fn": "prof.code", "file": T(a), "line": n, "name": T(b), "reprs": [[T(x), T(repr(x))] for x in (a, b)]}
 
     def go():
@@ -542,8 +576,58 @@ def code_case(rng):
         f = profile.Profile.fake_frame(x, c)
         assert f.__dict__ == {"f_code": x, "f_back": c} and f.f_code is x and f.f_back is c
         assert len(x.__dict__) == 4
-        return [T(repr(x)), T(x.co_filename), x.co_line, T(x.co_name), x.co_firstlineno]
+        return [res(lambda: T(repr(x))), T(x.co_filename), x.co_line, T(x.co_name), x.co_firstlineno]
     return c, go
+
+
+def copy_case(rng):
+    """snapshot_stats with dicts of callers that are objects, one of them for two functions now and then"""
+    funcs = rng.sample([*{*CODES}, ("z", 3, "z")], rng.choice([0, 1, 2, 4]))
+    mem = [{rng.choice(CODES): rng.choice([1, 2, 3, 0, -1, 10 ** 20]) for _ in range(rng.choice([0, 1, 2]))} for _ in funcs] + [{}]
+    addr = [i if rng.random() < 0.9 else rng.randrange(len(mem)) for i in range(len(funcs))]
+    timings = {f: (rng.choice([1, 2, 5]), rng.choice([0, 1]), number(rng, True), number(rng, False), mem[a]) for f, a in zip(funcs, addr)}
+    items = lambda d: [[F(k), n] for k, n in d.items()]
+    c = {"mod": "corelibs", "fn": "prof.copy", "mem": [items(d) for d in mem], "timings": [[F(f), v[0], v[1], N(v[2]), N(v[3]), a] for (f, v), a in zip(timings.items(), addr)]}
+
+    def go():
+        p = profile.Profile()
+        p.timings = timings
+        assert p.snapshot_stats() is None and p.timings is timings
+        objs = list(mem)
+
+        def at(d):
+            for i, x in enumerate(objs):
+                if x is d:
+                    return i
+            objs.append(d)
+            return len(objs) - 1
+        table = lambda t: [[F(k), v[0], v[1], N(v[2]), N(v[3]), at(v[4])] for k, v in t.items()]
+        return [table(timings), table(p.stats), [items(d) for d in objs]]
+    return c, go
+
+
+def script_case(rng):
+    """The stats of a code object, sorted with a word, as `python -m profile -s word script.py` does"""
+    code = compile(program(rng) + f"\nf0({rng.randint(0, 2)})", "s.py", "exec")
+    readings = [r for r in clock(rng, "scalar", 5000) if r[0] != "x"]
+    script = Script(None, readings)
+    p = profile.Profile(script.timer)
+    try:
+        p.runctx(code, {}, {})
+    except (KeyError, RecursionError, NameError):
+        pass
+    finally:
+        sys.setprofile(None)
+    s = pstats.Stats(p)
+    word = rng.choice([*pstats.Stats.sort_arg_dict_default])
+    if rng.random() < 0.5:
+        s.strip_dirs()
+    items = list(s.stats.items())
+    assert items[0][0] == ("profile", 0, "profiler") and items[1][0] == ("profile", 0, code) and items[1][0][2] is code
+    # callers with the code object play no part in sorting
+    clean = lambda e: E((*e[:4], {}))
+    c = {"mod": "corelibs", "fn": "prof.script", "word": T(word), "repr": T(repr(code)), "e": clean(items[0][1]), "f": clean(items[1][1]), "rest": [[F(k), clean(v)] for k, v in items[2:]]}
+    return c, lambda: res(lambda: [[T(a), b, 77 if n is code else T(n)] for a, b, n in s.sort_stats(word).fcn_list])
 
 
 def decode(x):
@@ -573,9 +657,11 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
     rng = random.Random(a.seed)
-    cases = [rng.choice([object_case] * 6 + [real_case, utils_case, utils_case, code_case])(rng) for _ in range(a.cases)]
+    cases = [rng.choice([object_case] * 6 + [real_case, utils_case, utils_case, code_case, copy_case, script_case])(rng) for _ in range(a.cases)]
     bad, by = 0, {}
-    for (c, go), lo in zip(cases, common.run_lean([c for c, _ in cases])):
+    with wide():
+        answers = common.run_lean([c for c, _ in cases])
+    for (c, go), lo in zip(cases, answers):
         py = fix(go())
         le = decode(lo["ok"]) if "ok" in lo else lo
         real = c["fn"] == "prof.object" and py[2] is None
@@ -590,7 +676,8 @@ def main():
         if py != le:
             bad += 1
             if bad <= 4:
-                print("MISMATCH", json.dumps(c)[:3000], "\n ", first(py, le), file=sys.stderr)
+                with wide():
+                    print("MISMATCH", json.dumps(c)[:3000], "\n ", first(py, le), file=sys.stderr)
     print(", ".join(f"{k} {v[1]}/{v[0]}" for k, v in sorted(by.items())))
     print(f"python {sys.version.split()[0]}: {a.cases - bad}/{a.cases} agree")
     return 1 if bad else 0
