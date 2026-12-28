@@ -1,6 +1,9 @@
 """`py_make_scanner` (Lib/json/scanner.py), `_colorize_json` and `main` (Lib/json/tool.py) on scripted objects and streams
-(scripted.py), against ScanObj.lean, ToolObj.lean and ToolMain.lean."""
+(scripted.py), against ScanObj.lean, ToolObj.lean and ToolMain.lean. `any.cmd` is `main` with any command line, on the real argparse,
+against ToolCmd.lean: options in any order, abbreviated, with '=' and without, twice, unknown, '--', -h, and words that int() takes or not; the
+message on stderr and the exit status are compared, and the usage and the help are compared with format_usage() and format_help()."""
 
+import argparse
 import json
 import json.scanner
 import json.tool
@@ -102,8 +105,8 @@ def shown(tape):
             for a in tape]
 
 
-def gen_main(rng, c):
-    lines = rng.random() < 0.45
+def gen_main(rng, c, opts=None):
+    lines = rng.random() < 0.45 if opts is None else opts.json_lines
     if lines:
         docs = [rng.choice([json.dumps(rand_val_json(rng, 1), ensure_ascii=rng.random() < 0.5)] * 6 + [gen_doc(rng), "", "nul"])
                 for _ in range(rng.randint(0, 3))]
@@ -116,6 +119,8 @@ def gen_main(rng, c):
     outfile = rng.choice([None, None, "out", "-", "in"])
     if outfile is not None and infile == "" or infile.startswith("--"):
         infile = "in"
+    if opts is not None:
+        infile, outfile = opts.infile, opts.outfile
     color = rng.random() < 0.4
     p = 1 if rng.random() < 0.6 else 0.93
     ok = lambda v: {"ret": v} if rng.random() < p else g_raise(rng)
@@ -140,8 +145,86 @@ def gen_main(rng, c):
              lim=4300, indent=rng.choice([4, 4, 0, 2, -1, "\t", None]), floats=floats, color=0, strict_out=False)
 
 
+FLAGS = ["--sort-keys", "--no-ensure-ascii", "--json-lines", "--tab", "--no-indent", "--compact"]
+INTS = ["4", "0", "2", "-1", "+3", " 7 ", "1_0", "x", "", "1.5", "\u0661", "0x10", "-", "--", "9" * 4301, "- 1"]  # an indent whose spaces do not fit in memory, such as 10**25, is a limit of the model
+
+
+class Got(Exception):
+    pass
+
+
+def real_options(words):
+    """What the real parser of json.tool makes of the words, or None."""
+    P = argparse.ArgumentParser
+    old = P.parse_args, P._print_message, sys.argv
+
+    def parse(self):
+        raise Got(old[0](self))
+    P.parse_args, P._print_message, sys.argv = parse, lambda *a: None, ["json.tool"] + words
+    try:
+        json.tool.main()
+    except Got as e:
+        return e.args[0]
+    except SystemExit:
+        return None
+    finally:
+        P.parse_args, P._print_message, sys.argv = old
+
+
+def gen_cmd(rng, c):
+    words = rng.choice([[], [], ["in"], ["in", "out"], ["-"], ["-", "out"], ["a b", "-"], [""], ["in", "in"]])[:]
+    for _ in range(rng.choice([0, 0, 1, 1, 2, 3])):
+        r = rng.random()
+        if r < 0.55:
+            w = [rng.choice(FLAGS)]
+            if rng.random() < 0.15:
+                w = [w[0][:rng.randint(3, len(w[0]))]]
+        elif r < 0.7:
+            w = [rng.choice(["--indent", "--indent", "--ind", "--i"]), rng.choice(INTS)]
+        elif r < 0.85:
+            w = [rng.choice(["--indent=", "--indent=", "--inde="]) + rng.choice(INTS)]
+        else:
+            w = [rng.choice(["-h", "--help", "--he", "--", "-x", "--foo", "--tab=1", "--compact=", "-1", "-hx", "third", "--no", "--indent", "-", "a b", "-a b", "--sort-keys=x", ""])]
+        i = rng.randint(0, len(words))
+        words[i:i] = w
+    ints = []
+    for w in {x for w in words for x in (w, w.partition("=")[2])}:
+        try:
+            ints.append([cps(w), str(int(w))])
+        except ValueError:
+            pass
+    gen_main(rng, c, real_options(words))
+    c.update(argv=[cps(w) for w in words], ints=ints)
+
+
+def run_cmd(c):
+    """`main` on the real parser. What it prints is taken off, and `sys.exit(2)` and `exit(0)` are its exit status."""
+    said, P = [], argparse.ArgumentParser
+
+    def say(self, message, file=None):
+        said.append((self, message, file))
+    old, P._print_message = P._print_message, say
+    c = dict(c, sys_argv=["json.tool"] + ["".join(map(chr, w)) for w in c["argv"]])
+    try:
+        r = run_main(c)
+    finally:
+        P._print_message = old
+    if said:
+        parser, last, file = said[-1]
+        if len(said) == 1:
+            assert last == parser.format_help() and file is sys.stdout
+            r["ok"][1].append([{"g": "help"}])
+        else:
+            assert [m for _, m, _ in said[:-1]] == [parser.format_usage()] and file is sys.stderr
+            assert last.startswith(parser.prog + ": error: ") and last.endswith("\n")
+            r["ok"][1].append([{"g": "usage"}, T(last[len(parser.prog) + 9:-1])])
+        assert len(r["ok"][1]) == 1
+        r["ok"][0] = {"status": CODE[0]}
+    return r
+
+
 def gen_case(rng):
-    fn = rng.choice(["scan", "scan", "scan", "colorize", "main", "main"])
+    fn = rng.choice(["scan", "scan", "scan", "colorize", "main", "main", "cmd", "cmd", "cmd"])
     c = {"mod": "json", "fn": "any." + fn, "lim": rng.choice([0, 640, 4300, 4300])}
     if fn == "scan":
         gen_scan(rng, c)
@@ -150,6 +233,8 @@ def gen_case(rng):
         tape = []
         g_theme(rng, tape, 8)
         c.update(s=cps(s), theme={"e": 9} if rng.random() < 0.95 else g_val(rng), tape=shown(tape))
+    elif fn == "cmd":
+        gen_cmd(rng, c)
     else:
         gen_main(rng, c)
     return c
@@ -172,16 +257,27 @@ def argv(c):
     return out + ([] if s("infile") == "-" else [s("infile")])
 
 
+CODE = [None]
+
+
 def run_main(c):
     t = json.tool
     old = sys.argv, t.sys, t.can_colorize, t.get_theme
-    sys.argv = argv(c)
+    sys.argv = c.get("sys_argv") or argv(c)
     t.sys = types.SimpleNamespace(stdin=F(1), stdout=F(2))
     t.open = scripted_open
     t.can_colorize = lambda file: step("can_colorize", file)
     t.get_theme = lambda tty_file: types.SimpleNamespace(syntax=step("theme", tty_file))
     try:
-        return X.run(c, t.main)
+        def main():
+            try:
+                t.main()
+            except SystemExit as e:
+                if type(e.code) is int:  # argparse
+                    CODE[0] = e.code
+                    return
+                raise
+        return X.run(c, main)
     finally:
         sys.argv, t.sys, t.can_colorize, t.get_theme = old
         del t.open
@@ -192,7 +288,7 @@ def run_python(c):
         return X.run(c, lambda: json.scanner.py_make_scanner(X.Ext(0))(dec(c["s"]), dec(c["idx"])))
     if c["fn"] == "any.colorize":
         return X.run(c, lambda: json.tool._colorize_json("".join(map(chr, c["s"])), dec(c["theme"])), cps)
-    return run_main(c)
+    return run_cmd(c) if c["fn"] == "any.cmd" else run_main(c)
 
 
 if __name__ == "__main__":

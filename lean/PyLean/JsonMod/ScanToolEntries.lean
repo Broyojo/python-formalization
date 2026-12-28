@@ -1,3 +1,4 @@
+import PyLean.JsonMod.ToolCmd
 import PyLean.Registry
 import PyLean.JsonMod.ScanToolWrong
 import PyLean.JsonMod.ToolLaw
@@ -46,7 +47,17 @@ def scanToolEntries : List Entry := [
     statement := "When the input can be read, there is no outfile, the theme is one of strings and write appends its text or raises: the text written and the way main ends are those of the closed form toolMain, for every option, input text, theme and write."
     source := "Lib/json/tool.py:76-116", status := .proven
     prop := ``Any.MainQuiet, thm := some ``Any.mainQuiet_proven
-    notes := "ToolLaw.lean. It connects json-tool-main-any with Tool.lean, so json-tool-invalid and json-tool-lines are about the same body." }
+    notes := "ToolLaw.lean. It connects json-tool-main-any with Tool.lean, so json-tool-invalid and json-tool-lines are about the same body." },
+  { id := "json-tool-main-cmd", pyFile := "Lib/json/tool.py", pyFns := ["main"]
+    statement := "main(), the whole body, for any sys.argv, input, terminal and output: the parser reads sys.argv[1:]; a line that it refuses prints the usage and 'prog: error: ' with the message and exits with 2, -h or --help prints the help and exits with 0; else the body of json-tool-main-any follows with the options read. No other function has these outcomes. The options: without arguments the input is '-', there is no outfile, keys are not sorted, characters outside ASCII are escaped, one document is read, the indent is 4 and --compact is off. The first word is infile, the second outfile, a third is refused as 'unrecognized arguments: ' and the word. --sort-keys, --no-ensure-ascii, --json-lines, --tab, --no-indent and --compact each change their one option, before or after the file. --indent N and --indent=N set int(N), or are refused with 'argument --indent: invalid int value: ' and the repr of N. --indent, --tab, --no-indent and --compact exclude each other: 'argument B: not allowed with argument A'."
+    source := "Lib/json/tool.py:44-116; Lib/argparse.py:2148-2504", status := .proven
+    prop := ``ToolArgs.ToolCmdLaw, thm := some ``ToolArgs.toolCmdLaw_proven
+    notes := "ToolArgs.lean, ToolCmd.lean. parse_args is the mirror of CoreLibs/ArgMod (argparse-parse, argparse-methods) on the parser of :45-74, so abbreviations, '--', an option twice and any mixture are in the first part of the statement; the second part spells the common lines out. Limits: the layout of the usage and the help, and what ArgumentParser() reads for the program name, are operations of the outside; gettext gives the English messages; a word with the text '==SUPPRESS==' is taken for argparse.SUPPRESS; an indent whose spaces do not fit in memory (--indent=9999999999999999999999999 is an OverflowError or MemoryError) is not modelled. Those of json-tool-main-any too. Difftest difftest/json_any_diff.py (any.cmd) runs main on the real argparse." },
+  { id := "json-tool-main-cmd-wrong", pyFile := "Lib/json/tool.py", pyFns := ["main"]
+    statement := "Not main(): an indent of 2 by default, infile 'in' by default, --json-lines that means --compact, indent options that do not exclude each other, a second file refused, the arguments not read."
+    source := "Lib/json/tool.py:45-74", status := .proven
+    prop := ``ToolArgs.ToolCmdWrong, thm := some ``ToolArgs.toolCmdWrong_proven
+    notes := "Each is refuted on one command line." }
 ]
 
 end PyLean.JsonMod

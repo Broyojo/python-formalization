@@ -1,5 +1,6 @@
 import PyLean.JsonMod.AnyDiff
 import PyLean.JsonMod.ScanToolTape
+import PyLean.JsonMod.ToolCmd
 
 /-! The cases `any.` of difftest/json_any_diff.py. -/
 
@@ -32,6 +33,19 @@ def runAny (opts : Except String (ToolOpts × (PStr → EVal))) (fn : String) (j
     let v := match r.1 with
       | .ok _ => Json.mkObj [("ret", Json.null)]
       | .error e => encEnded e
+    return Json.mkObj [("ok", Json.arr #[v, encLog r.2])]
+  | "any.cmd" =>
+    let (_, fl) ← opts
+    let argv ← (← (← field j "argv").getArr?).toList.mapM decS
+    let ints ← (← (← field j "ints").getArr?).toList.mapM fun p => do
+      let p ← p.getArr?
+      return (← decS (p.getD 0 .null), ← (← (p.getD 1 .null).getStr?).toInt?.elim (throw "int") pure)
+    let r := ToolArgs.main (ToolArgs.shell argv ints) (toolTape lim fl) st
+    let v := match r.1 with
+      | .ok _ => Json.mkObj [("ret", Json.null)]
+      | .error (.user (.exn e)) => encEnded e
+      | .error (.exit n) => Json.mkObj [("status", toJson n)]
+      | .error _ => Json.mkObj [("bad", Json.null)]
     return Json.mkObj [("ok", Json.arr #[v, encLog r.2])]
   | _ => throw s!"unknown fn {fn}"
 
