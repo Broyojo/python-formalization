@@ -225,8 +225,9 @@ theorem cachedFunc_eval (f : Val) (ver : Nat) (regs : Regs) (a : Addr) (fo : Fun
     (ho : regs.rt.heap[a]? = some (.func fo)) :
     cachedFunc f ver regs = if fo.version = ver then .ok fo regs else .error .deopt regs := by
   subst hf
+  obtain ⟨hl, hv⟩ := Array.getElem?_eq_some_iff.1 ho
   by_cases h : fo.version = ver <;>
-    simp [cachedFunc, isFunction, getFunc, getObj, ho, h, deoptIf, RM.lift, bind, EStateM.bind, pure, EStateM.pure, liftM, monadLift,
+    simp [cachedFunc, onHeap, hl, hv, isFunction, getFunc, getObj, ho, h, deoptIf, RM.lift, bind, EStateM.bind, pure, EStateM.pure, liftM, monadLift,
       MonadLift.monadLift, throw, throwThe, MonadExcept.throw, EStateM.throw, MonadExceptOf.throw]
 
 theorem getCodeR_eval (P : Program) (i : Nat) (rt : Rt) (co : Code) (h : P[i]? = some co) : getCodeR P i rt = .ok co rt := by

@@ -608,11 +608,16 @@ itself; the cache is `[metaclass version, class version, descr]`. -/
 def LOAD_ATTR_CLASS_WITH_METACLASS_CHECK (e : Env) : M Unit := do
   _GUARD_TYPE_VERSION e; checkAttrClassAt e 1; loadAttrClassAt e 2; _PUSH_NULL_CONDITIONAL e
 
+/-- Whether an address is on the heap. -/
+def onHeap (v : Val) : RM Bool := fun rt =>
+  .ok (match v with | .ref a => decide (a < rt.heap.size) | _ => true) rt
+
 /-- The function in a `descr/4` cache entry, under its version guard. In C the entry cannot
 dangle while the type version holds. The model's `quick` difftest rewrites a program from an
 earlier run, and the two runs allocate differently once they diverge, so the entry can
-name another object there: that reads as a failed version guard, not a model fault. -/
+name another object there, or none yet: that reads as a failed version guard, not a model fault. -/
 def cachedFunc (f : Val) (version : Nat) : BM FuncObj := do
+  deoptIf !(← (onHeap f : RM Bool))
   deoptIf !(← (isFunction f : RM Bool))
   let func ← (getFunc f : RM _)
   deoptIf (func.version != version)

@@ -8,6 +8,7 @@ import PyLean.PyGrammar.Peg.ErrorArms
 import PyLean.PyGrammar.Peg.HelperProps
 import PyLean.PyGrammar.Peg.SeqHelperProps
 import PyLean.PyGrammar.Peg.RuleFacts
+import PyLean.PyGrammar.Peg.SpecConst
 import PyLean.PyGrammar.Peg.Rules.Entries
 
 /-! Registry entries for the `Peg` part of `PyGrammar`. -/
@@ -932,7 +933,24 @@ def entries : List Entry := [
     status := .proven
     prop := ``MakeModule
     thm := some ``makeModule_proven
-    notes := "Wrong functions that fail: type_ignores reversed or missing the first, a tag left as bytes, a non-empty body for NULL. Checked: 'x = 1  # type: ignore[a]' then '# type: ignore' gives [(1, '[a]'), (2, '')]." }
+    notes := "Wrong functions that fail: type_ignores reversed or missing the first, a tag left as bytes, a non-empty body for NULL. Checked: 'x = 1  # type: ignore[a]' then '# type: ignore' gives [(1, '[a]'), (2, '')]." },
+  { id := "pygrammar-peg-format-spec-constant"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := ["_PyPegen_decoded_constant_from_token"]
+    statement := "The literal text of a format spec, for every token and parser state: with raw = the innermost f-string or t-string is " ++
+      "raw, (1) if raw or the text has a backslash, the result is Constant(value, kind NULL) at the token's place, where value is what " ++
+      "the plain literal '''text''' (r'''text''' if raw) parses to, and NULL exactly when that literal does not decode; (2) the state " ++
+      "left, with the warning given and the exception set, is that literal's if it is on the same line and of the same token type; (3) a " ++
+      "text without a backslash, or a raw one, gives its characters (every character but a surrogate) and changes nothing."
+    source := "Parser/action_helpers.c:1457-1482; Parser/string_parser.c:242-248; the implementation agreeing with itself (f-string vs plain string)"
+    status := .proven
+    prop := ``FormatConstOf
+    thm := some ``formatConst_spec
+    notes := "Outside an f-string raw is false. The token type matters for \\{ and \\} only, of which an f-string does not warn. " ++
+      "Limits: warnings are not turned into errors; allocation does not fail. Wrong functions refuted in Lean: always fails " ++
+      "(not_fails), the text undecoded (not_verbatim), never raw (not_noRaw), always raw (not_raw), a decode error made a SyntaxError " ++
+      "(not_syntax), a fixed place (not_place). Checked: python3 difftest/pygrammar_fspec_diff.py --cases 20000, seeds 1-4: the tree with " ++
+      "every location, the exception with its text, or the warnings." }
 ] ++ ruleEntries
 
 end PyLean.PyGrammar.Peg
