@@ -21,4 +21,4 @@ Lib/email/_policybase.py	322	327	Compat32.header_store_parse	header_store_parse(
 Lib/email/_policybase.py	329	334	Compat32.header_fetch_parse	header_fetch_parse(self, name, value)	modelled	email-policy-methods	
 Lib/email/_policybase.py	336	344	Compat32.fold	fold(self, name, value)	modelled	email-policy-methods	
 Lib/email/_policybase.py	346	356	Compat32.fold_binary	fold_binary(self, name, value)	modelled	email-policy-methods	
-Lib/email/_policybase.py	358	389	Compat32._fold	_fold(self, name, value, sanitize)	todo		awaiting re-review: textlibs-email-compat32-fold,email-policy-methods
+Lib/email/_policybase.py	358	389	Compat32._fold	_fold(self, name, value, sanitize)	modelled	textlibs-email-compat32-fold,email-policy-methods	

@@ -15,7 +15,7 @@ Lib/email/message.py	227	228	Message.get_unixfrom	get_unixfrom(self)	modelled	em
 Lib/email/message.py	233	247	Message.attach	attach(self, payload)	modelled	email-message-payload	
 Lib/email/message.py	249	341	Message.get_payload	get_payload(self, i=None, decode=False)	modelled	email-message-payload,values-message-get-payload	
 Lib/email/message.py	343	361	Message.set_payload	set_payload(self, payload, charset=None)	modelled	email-message-payload	
-Lib/email/message.py	363	408	Message.set_charset	set_charset(self, charset)	todo		awaiting re-review: textlibs-email-set-charset,email-message-payload
+Lib/email/message.py	363	408	Message.set_charset	set_charset(self, charset)	modelled	textlibs-email-set-charset,email-message-payload	
 Lib/email/message.py	410	413	Message.get_charset	get_charset(self)	modelled	email-message-payload	
 Lib/email/message.py	418	420	Message.__len__	__len__(self)	modelled	email-message-headers	
 Lib/email/message.py	422	431	Message.__getitem__	__getitem__(self, name)	modelled	email-message-headers	

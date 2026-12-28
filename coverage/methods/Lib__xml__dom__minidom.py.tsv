@@ -189,7 +189,7 @@ Lib/xml/dom/minidom.py	1627	1641	Document.appendChild	appendChild(self, node)	mo
 Lib/xml/dom/minidom.py	1643	1653	Document.removeChild	removeChild(self, oldChild)	modelled	dom-remove-child,dom-document-links-stay	
 Lib/xml/dom/minidom.py	1655	1658	Document._get_documentElement	_get_documentElement(self)	modelled	dom-document-element	
 Lib/xml/dom/minidom.py	1660	1664	Document.unlink	unlink(self)	modelled	dom-unlink	
-Lib/xml/dom/minidom.py	1666	1685	Document.cloneNode	cloneNode(self, deep)	todo		awaiting re-review: dom-clone-document,dom-copy-refused,dom-copy-linked
+Lib/xml/dom/minidom.py	1666	1685	Document.cloneNode	cloneNode(self, deep)	todo		withdrawn: an included, common input <!DOCTYPE r [<!ELEMENT r (#PCDATA)>]>: 3.15.2 gives a copy whose doctype.internalSubset is None (the declarations are gone from copy.toxml()); DocKids.type names only name, publicId, systemId and ownerDocument, so a function that copies internalSubset passes and neither statement nor notes mention it. Say in DocKids.type (or DocCopied.child) that the copy has internalSubset None whatever d has, and in the English that the internal subset is lost; entries were dom-clone-document,dom-copy-linked
 Lib/xml/dom/minidom.py	1687	1690	Document.createDocumentFragment	createDocumentFragment(self)	modelled	dom-create	
 Lib/xml/dom/minidom.py	1692	1695	Document.createElement	createElement(self, tagName)	modelled	dom-create	
 Lib/xml/dom/minidom.py	1697	1703	Document.createTextNode	createTextNode(self, data)	modelled	dom-create,dom-create-text	

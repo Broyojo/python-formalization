@@ -11,11 +11,11 @@ Lib/xml/dom/xmlbuilder.py	89	90	DOMBuilder.supportsFeature	supportsFeature(self,
 Lib/xml/dom/xmlbuilder.py	92	94	DOMBuilder.canSetFeature	canSetFeature(self, name, state)	modelled	dom-builder-features	
 Lib/xml/dom/xmlbuilder.py	162	178	DOMBuilder.getFeature	getFeature(self, name)	modelled	dom-builder-features,dom-builder-set-then-get	
 Lib/xml/dom/xmlbuilder.py	180	185	DOMBuilder.parseURI	parseURI(self, uri)	modelled	dom-builder-parse	
-Lib/xml/dom/xmlbuilder.py	187	195	DOMBuilder.parse	parse(self, input)	todo		awaiting re-review: dom-builder-parse
+Lib/xml/dom/xmlbuilder.py	187	195	DOMBuilder.parse	parse(self, input)	modelled	dom-builder-parse	
 Lib/xml/dom/xmlbuilder.py	197	200	DOMBuilder.parseWithContext	parseWithContext(self, input, cnode, action)	modelled	dom-builder-fixed	
 Lib/xml/dom/xmlbuilder.py	202	205	DOMBuilder._parse_bytestream	_parse_bytestream(self, stream, options)	modelled	dom-builder-parse	
 Lib/xml/dom/xmlbuilder.py	208	209	_name_xform	_name_xform(name)	modelled	dom-builder-features	
-Lib/xml/dom/xmlbuilder.py	215	235	DOMEntityResolver.resolveEntity	resolveEntity(self, publicId, systemId)	todo		awaiting re-review: dom-builder-resolve,dom-builder-base,dom-builder-root-base
+Lib/xml/dom/xmlbuilder.py	215	235	DOMEntityResolver.resolveEntity	resolveEntity(self, publicId, systemId)	modelled	dom-builder-resolve,dom-builder-base,dom-builder-root-base	
 Lib/xml/dom/xmlbuilder.py	237	242	DOMEntityResolver._get_opener	_get_opener(self)	modelled	dom-builder-resolve	
 Lib/xml/dom/xmlbuilder.py	244	246	DOMEntityResolver._create_opener	_create_opener(self)	modelled	dom-builder-resolve	
 Lib/xml/dom/xmlbuilder.py	248	255	DOMEntityResolver._guess_media_encoding	_guess_media_encoding(self, source)	modelled	dom-builder-resolve	
@@ -37,8 +37,8 @@ Lib/xml/dom/xmlbuilder.py	303	304	DOMInputSource._set_baseURI	_set_baseURI(self,
 Lib/xml/dom/xmlbuilder.py	324	325	DOMBuilderFilter._get_whatToShow	_get_whatToShow(self)	modelled	dom-builder-access	
 Lib/xml/dom/xmlbuilder.py	327	328	DOMBuilderFilter.acceptNode	acceptNode(self, element)	modelled	dom-builder-access	
 Lib/xml/dom/xmlbuilder.py	330	331	DOMBuilderFilter.startContainer	startContainer(self, element)	modelled	dom-builder-access	
-Lib/xml/dom/xmlbuilder.py	341	342	DocumentLS._get_async	_get_async(self)	todo		awaiting re-review: dom-builder-fixed
-Lib/xml/dom/xmlbuilder.py	344	347	DocumentLS._set_async	_set_async(self, flag)	todo		awaiting re-review: dom-builder-fixed
+Lib/xml/dom/xmlbuilder.py	341	342	DocumentLS._get_async	_get_async(self)	modelled	dom-builder-fixed	
+Lib/xml/dom/xmlbuilder.py	344	347	DocumentLS._set_async	_set_async(self, flag)	modelled	dom-builder-fixed	
 Lib/xml/dom/xmlbuilder.py	349	353	DocumentLS.abort	abort(self)	modelled	dom-builder-fixed	
 Lib/xml/dom/xmlbuilder.py	355	356	DocumentLS.load	load(self, uri)	modelled	dom-builder-fixed	
 Lib/xml/dom/xmlbuilder.py	358	359	DocumentLS.loadXML	loadXML(self, source)	modelled	dom-builder-fixed	
