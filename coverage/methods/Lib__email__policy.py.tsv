@@ -6,4 +6,4 @@ Lib/email/policy.py	137	155	EmailPolicy.header_store_parse	header_store_parse(se
 Lib/email/policy.py	157	170	EmailPolicy.header_fetch_parse	header_fetch_parse(self, name, value)	modelled	email-policy-new,values-email-policy	
 Lib/email/policy.py	172	191	EmailPolicy.fold	fold(self, name, value)	modelled	email-policy-new	
 Lib/email/policy.py	193	209	EmailPolicy.fold_binary	fold_binary(self, name, value)	modelled	email-policy-new	
-Lib/email/policy.py	211	230	EmailPolicy._fold	_fold(self, name, value, refold_binary=False)	todo		awaiting re-review: email-policy-new,values-emailpolicy-fold
+Lib/email/policy.py	211	230	EmailPolicy._fold	_fold(self, name, value, refold_binary=False)	modelled	email-policy-new,values-emailpolicy-fold	

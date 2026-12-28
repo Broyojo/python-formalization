@@ -4,7 +4,7 @@ Lib/asyncio/locks.py	19	20	_ContextManagerMixin.__aexit__	__aexit__(self, exc_ty
 Lib/asyncio/locks.py	75	77	Lock.__init__	__init__(self)	modelled	asynciolocks-lock-init	
 Lib/asyncio/locks.py	79	84	Lock.__repr__	__repr__(self)	modelled	asynciolocks-lock-repr	
 Lib/asyncio/locks.py	86	88	Lock.locked	locked(self)	modelled	easy-aio-locks	
-Lib/asyncio/locks.py	90	125	Lock.acquire	acquire(self)	todo		awaiting re-review: asynciolocks-lock-mutex,asynciolocks-step-lock-acquire
+Lib/asyncio/locks.py	90	125	Lock.acquire	acquire(self)	modelled	asynciolocks-lock-mutex,asynciolocks-step-lock-acquire	
 Lib/asyncio/locks.py	127	142	Lock.release	release(self)	modelled	asynciolocks-lock-mutex	
 Lib/asyncio/locks.py	144	155	Lock._wake_up_first	_wake_up_first(self)	modelled	asynciolocks-lock-mutex	
 Lib/asyncio/locks.py	167	169	Event.__init__	__init__(self)	modelled	asynciolocks-event-init	
@@ -12,7 +12,7 @@ Lib/asyncio/locks.py	171	176	Event.__repr__	__repr__(self)	modelled	asynciolocks
 Lib/asyncio/locks.py	178	180	Event.is_set	is_set(self)	modelled	easy-aio-locks	
 Lib/asyncio/locks.py	182	192	Event.set	set(self)	modelled	asynciolocks-event-no-lost-wakeup	
 Lib/asyncio/locks.py	194	198	Event.clear	clear(self)	modelled	asynciolocks-event-no-lost-wakeup	
-Lib/asyncio/locks.py	200	216	Event.wait	wait(self)	todo		awaiting re-review: asynciolocks-event-no-lost-wakeup,asynciolocks-step-event-wait
+Lib/asyncio/locks.py	200	216	Event.wait	wait(self)	modelled	asynciolocks-event-no-lost-wakeup,asynciolocks-step-event-wait	
 Lib/asyncio/locks.py	229	239	Condition.__init__	__init__(self, lock=None)	modelled	asynciolocks-condition-init	
 Lib/asyncio/locks.py	241	246	Condition.__repr__	__repr__(self)	modelled	asynciolocks-condition-repr	
 Lib/asyncio/locks.py	248	301	Condition.wait	wait(self)	modelled	asynciolocks-condition-wait	
@@ -23,11 +23,11 @@ Lib/asyncio/locks.py	343	349	Condition.notify_all	notify_all(self)	modelled	asyn
 Lib/asyncio/locks.py	367	371	Semaphore.__init__	__init__(self, value=1)	modelled	asynciolocks-semaphore-init	
 Lib/asyncio/locks.py	373	378	Semaphore.__repr__	__repr__(self)	modelled	asynciolocks-semaphore-repr	
 Lib/asyncio/locks.py	380	384	Semaphore.locked	locked(self)	modelled	asynciolocks-semaphore-conserve	
-Lib/asyncio/locks.py	386	426	Semaphore.acquire	acquire(self)	todo		awaiting re-review: asynciolocks-semaphore-conserve,asynciolocks-step-semaphore-acquire
+Lib/asyncio/locks.py	386	426	Semaphore.acquire	acquire(self)	modelled	asynciolocks-semaphore-conserve,asynciolocks-step-semaphore-acquire	
 Lib/asyncio/locks.py	428	435	Semaphore.release	release(self)	modelled	asynciolocks-semaphore-conserve	
-Lib/asyncio/locks.py	437	448	Semaphore._wake_up_next	_wake_up_next(self)	todo		awaiting re-review: asynciolocks-semaphore-conserve,asynciolocks-step-semaphore-acquire
-Lib/asyncio/locks.py	458	460	BoundedSemaphore.__init__	__init__(self, value=1)	todo		awaiting re-review: asynciolocks-step-bounded
-Lib/asyncio/locks.py	462	465	BoundedSemaphore.release	release(self)	todo		awaiting re-review: asynciolocks-step-bounded
+Lib/asyncio/locks.py	437	448	Semaphore._wake_up_next	_wake_up_next(self)	modelled	asynciolocks-semaphore-conserve,asynciolocks-step-semaphore-acquire	
+Lib/asyncio/locks.py	458	460	BoundedSemaphore.__init__	__init__(self, value=1)	modelled	asynciolocks-step-bounded	
+Lib/asyncio/locks.py	462	465	BoundedSemaphore.release	release(self)	modelled	asynciolocks-step-bounded	
 Lib/asyncio/locks.py	485	494	Barrier.__init__	__init__(self, parties)	modelled	asynciolocks-barrier-init	
 Lib/asyncio/locks.py	496	501	Barrier.__repr__	__repr__(self)	modelled	asynciolocks-barrier-repr	
 Lib/asyncio/locks.py	503	506	Barrier.__aenter__	__aenter__(self)	modelled	asynciolocks-barrier-aenter	

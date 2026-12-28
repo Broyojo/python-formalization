@@ -48,7 +48,7 @@ Lib/http/cookiejar.py	970	989	DefaultCookiePolicy.set_ok_version	set_ok_version(
 Lib/http/cookiejar.py	991	1001	DefaultCookiePolicy.set_ok_verifiability	set_ok_verifiability(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1003	1010	DefaultCookiePolicy.set_ok_name	set_ok_name(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1012	1021	DefaultCookiePolicy.set_ok_path	set_ok_path(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
-Lib/http/cookiejar.py	1023	1084	DefaultCookiePolicy.set_ok_domain	set_ok_domain(self, cookie, request)	todo		awaiting re-review: cookiejar-policy,values-cookiejar-set-ok-domain
+Lib/http/cookiejar.py	1023	1084	DefaultCookiePolicy.set_ok_domain	set_ok_domain(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-set-ok-domain	
 Lib/http/cookiejar.py	1086	1105	DefaultCookiePolicy.set_ok_port	set_ok_port(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
 Lib/http/cookiejar.py	1107	1123	DefaultCookiePolicy.return_ok	return_ok(self, cookie, request)	modelled	cookiejar-policy	
 Lib/http/cookiejar.py	1125	1135	DefaultCookiePolicy.return_ok_version	return_ok_version(self, cookie, request)	modelled	cookiejar-policy,values-cookiejar-policy	
@@ -66,9 +66,9 @@ Lib/http/cookiejar.py	1286	1302	CookieJar._cookies_for_domain	_cookies_for_domai
 Lib/http/cookiejar.py	1304	1309	CookieJar._cookies_for_request	_cookies_for_request(self, request)	modelled	cookiejar-jar,values-cookiejar-jar	
 Lib/http/cookiejar.py	1311	1368	CookieJar._cookie_attrs	_cookie_attrs(self, cookies)	modelled	cookiejar-jar,values-cookiejar-files	
 Lib/http/cookiejar.py	1370	1401	CookieJar.add_cookie_header	add_cookie_header(self, request)	modelled	cookiejar-jar	
-Lib/http/cookiejar.py	1403	1498	CookieJar._normalized_cookie_tuples	_normalized_cookie_tuples(self, attrs_set)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-tuples
-Lib/http/cookiejar.py	1500	1592	CookieJar._cookie_from_cookie_tuple	_cookie_from_cookie_tuple(self, tup, request)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-tuples
-Lib/http/cookiejar.py	1594	1601	CookieJar._cookies_from_attrs_set	_cookies_from_attrs_set(self, attrs_set, request)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-tuples
+Lib/http/cookiejar.py	1403	1498	CookieJar._normalized_cookie_tuples	_normalized_cookie_tuples(self, attrs_set)	modelled	cookiejar-jar,values-cookiejar-tuples	
+Lib/http/cookiejar.py	1500	1592	CookieJar._cookie_from_cookie_tuple	_cookie_from_cookie_tuple(self, tup, request)	modelled	cookiejar-jar,values-cookiejar-tuples	
+Lib/http/cookiejar.py	1594	1601	CookieJar._cookies_from_attrs_set	_cookies_from_attrs_set(self, attrs_set, request)	modelled	cookiejar-jar,values-cookiejar-tuples	
 Lib/http/cookiejar.py	1603	1613	CookieJar._process_rfc2109_cookies	_process_rfc2109_cookies(self, cookies)	modelled	cookiejar-jar	
 Lib/http/cookiejar.py	1615	1668	CookieJar.make_cookies	make_cookies(self, response, request)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the cookies for actual headers: which of the Netscape ones are left out beside those of RFC 2965, and what the two parsers give
 Lib/http/cookiejar.py	1670	1681	CookieJar.set_cookie_if_ok	set_cookie_if_ok(self, cookie, request)	modelled	cookiejar-jar	

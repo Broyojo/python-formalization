@@ -1,12 +1,12 @@
 file	line	endline	name	signature	status	entry	note
 Lib/urllib/request.py	137	187	urlopen	urlopen(url, data=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, *, context=None)	modelled	urlrequest-request	
 Lib/urllib/request.py	189	191	install_opener	install_opener(opener)	modelled	urlrequest-request	
-Lib/urllib/request.py	194	252	urlretrieve	urlretrieve(url, filename=None, reporthook=None, data=None)	todo		awaiting re-review: urlrequest-request,values-urlrequest-retrieve
+Lib/urllib/request.py	194	252	urlretrieve	urlretrieve(url, filename=None, reporthook=None, data=None)	modelled	urlrequest-request,values-urlrequest-retrieve	
 Lib/urllib/request.py	254	265	urlcleanup	urlcleanup()	modelled	urlrequest-request	
-Lib/urllib/request.py	269	283	request_host	request_host(request)	todo		awaiting re-review: urlrequest-request,values-urlrequest-url-texts
+Lib/urllib/request.py	269	283	request_host	request_host(request)	modelled	urlrequest-request,values-urlrequest-url-texts	
 Lib/urllib/request.py	287	303	Request.__init__	__init__(self, url, data=None, headers={}, origin_req_host=None, unverifiable=False, method=None)	modelled	urlrequest-request	
 Lib/urllib/request.py	306	309	Request.full_url	full_url(self)	modelled	urlrequest-request	
-Lib/urllib/request.py	312	316	Request.full_url	full_url(self, url)	todo		awaiting re-review: urlrequest-request,values-urlrequest-url-texts
+Lib/urllib/request.py	312	316	Request.full_url	full_url(self, url)	modelled	urlrequest-request,values-urlrequest-url-texts	
 Lib/urllib/request.py	319	322	Request.full_url	full_url(self)	modelled	urlrequest-request	
 Lib/urllib/request.py	325	326	Request.data	data(self)	modelled	urlrequest-request	
 Lib/urllib/request.py	329	336	Request.data	data(self, data)	modelled	urlrequest-request	
@@ -23,40 +23,40 @@ Lib/urllib/request.py	381	384	Request.get_header	get_header(self, header_name, d
 Lib/urllib/request.py	386	388	Request.remove_header	remove_header(self, header_name)	modelled	urlrequest-request	
 Lib/urllib/request.py	390	392	Request.header_items	header_items(self)	modelled	urlrequest-request,values-urlrequest-headers	
 Lib/urllib/request.py	395	404	OpenerDirector.__init__	__init__(self)	modelled	urlrequest-opener	
-Lib/urllib/request.py	406	453	OpenerDirector.add_handler	add_handler(self, handler)	todo		awaiting re-review: urlrequest-opener,values-urlrequest-openers
+Lib/urllib/request.py	406	453	OpenerDirector.add_handler	add_handler(self, handler)	modelled	urlrequest-opener,values-urlrequest-openers	
 Lib/urllib/request.py	455	457	OpenerDirector.close	close(self)	modelled	urlrequest-opener	
 Lib/urllib/request.py	459	468	OpenerDirector._call_chain	_call_chain(self, chain, kind, meth_name, *args)	modelled	urlrequest-opener	
 Lib/urllib/request.py	470	497	OpenerDirector.open	open(self, fullurl, data=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT)	modelled	urlrequest-opener	
 Lib/urllib/request.py	499	512	OpenerDirector._open	_open(self, req, data=None)	modelled	urlrequest-opener	
 Lib/urllib/request.py	514	533	OpenerDirector.error	error(self, proto, *args)	modelled	urlrequest-opener	
-Lib/urllib/request.py	539	573	build_opener	build_opener(*handlers)	todo		awaiting re-review: urlrequest-opener,values-urlrequest-openers
+Lib/urllib/request.py	539	573	build_opener	build_opener(*handlers)	modelled	urlrequest-opener,values-urlrequest-openers	
 Lib/urllib/request.py	578	579	BaseHandler.add_parent	add_parent(self, parent)	modelled	urlrequest-opener	
 Lib/urllib/request.py	581	583	BaseHandler.close	close(self)	modelled	urlrequest-opener	
 Lib/urllib/request.py	585	591	BaseHandler.__lt__	__lt__(self, other)	modelled	urlrequest-opener	
 Lib/urllib/request.py	598	607	HTTPErrorProcessor.http_response	http_response(self, request, response)	modelled	urlrequest-opener	
 Lib/urllib/request.py	612	613	HTTPDefaultErrorHandler.http_error_default	http_error_default(self, req, fp, code, msg, hdrs)	modelled	urlrequest-opener	
-Lib/urllib/request.py	623	656	HTTPRedirectHandler.redirect_request	redirect_request(self, req, fp, code, msg, headers, newurl)	todo		awaiting re-review: urlrequest-opener,values-urlrequest-redirect-request
-Lib/urllib/request.py	662	720	HTTPRedirectHandler.http_error_302	http_error_302(self, req, fp, code, msg, headers)	todo		awaiting re-review: urlrequest-opener,values-urlrequest-redirect
-Lib/urllib/request.py	729	760	_parse_proxy	_parse_proxy(proxy)	todo		awaiting re-review: urlrequest-opener,values-urlrequest-parse-proxy
+Lib/urllib/request.py	623	656	HTTPRedirectHandler.redirect_request	redirect_request(self, req, fp, code, msg, headers, newurl)	modelled	urlrequest-opener,values-urlrequest-redirect-request	
+Lib/urllib/request.py	662	720	HTTPRedirectHandler.http_error_302	http_error_302(self, req, fp, code, msg, headers)	modelled	urlrequest-opener,values-urlrequest-redirect	
+Lib/urllib/request.py	729	760	_parse_proxy	_parse_proxy(proxy)	modelled	urlrequest-opener,values-urlrequest-parse-proxy	
 Lib/urllib/request.py	766	775	ProxyHandler.__init__	__init__(self, proxies=None)	modelled	urlrequest-opener	
-Lib/urllib/request.py	777	803	ProxyHandler.proxy_open	proxy_open(self, req, proxy, type)	todo		awaiting re-review: urlrequest-opener,values-urlrequest-proxy-open
+Lib/urllib/request.py	777	803	ProxyHandler.proxy_open	proxy_open(self, req, proxy, type)	modelled	urlrequest-opener,values-urlrequest-proxy-open	
 Lib/urllib/request.py	807	808	HTTPPasswordMgr.__init__	__init__(self)	modelled	urlrequest-auth	
-Lib/urllib/request.py	810	819	HTTPPasswordMgr.add_password	add_password(self, realm, uri, user, passwd)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
-Lib/urllib/request.py	821	830	HTTPPasswordMgr.find_user_password	find_user_password(self, realm, authuri)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
+Lib/urllib/request.py	810	819	HTTPPasswordMgr.add_password	add_password(self, realm, uri, user, passwd)	modelled	urlrequest-auth,values-urlrequest-password-stores	
+Lib/urllib/request.py	821	830	HTTPPasswordMgr.find_user_password	find_user_password(self, realm, authuri)	modelled	urlrequest-auth,values-urlrequest-password-stores	
 Lib/urllib/request.py	832	853	HTTPPasswordMgr.reduce_uri	reduce_uri(self, uri, default_port=True)	modelled	urlrequest-auth,values-urlrequest-passwords	
 Lib/urllib/request.py	855	858	HTTPPasswordMgr._reduce_uri_with_scheme	_reduce_uri_with_scheme(self, uri, default_port=True)	modelled	urlrequest-auth,values-urlrequest-passwords	
 Lib/urllib/request.py	860	864	HTTPPasswordMgr._is_suburi_with_scheme	_is_suburi_with_scheme(self, base, test)	modelled	urlrequest-auth,values-urlrequest-passwords	
 Lib/urllib/request.py	866	878	HTTPPasswordMgr.is_suburi	is_suburi(self, base, test)	modelled	urlrequest-auth,values-urlrequest-passwords	
-Lib/urllib/request.py	883	888	HTTPPasswordMgrWithDefaultRealm.find_user_password	find_user_password(self, realm, authuri)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
+Lib/urllib/request.py	883	888	HTTPPasswordMgrWithDefaultRealm.find_user_password	find_user_password(self, realm, authuri)	modelled	urlrequest-auth,values-urlrequest-password-stores	
 Lib/urllib/request.py	893	895	HTTPPasswordMgrWithPriorAuth.__init__	__init__(self)	modelled	urlrequest-auth	
 Lib/urllib/request.py	897	902	HTTPPasswordMgrWithPriorAuth.add_password	add_password(self, realm, uri, user, passwd, is_authenticated=False)	modelled	urlrequest-auth	
-Lib/urllib/request.py	904	912	HTTPPasswordMgrWithPriorAuth.update_authenticated	update_authenticated(self, uri, is_authenticated=False)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
-Lib/urllib/request.py	914	920	HTTPPasswordMgrWithPriorAuth.is_authenticated	is_authenticated(self, authuri)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-password-stores
+Lib/urllib/request.py	904	912	HTTPPasswordMgrWithPriorAuth.update_authenticated	update_authenticated(self, uri, is_authenticated=False)	modelled	urlrequest-auth,values-urlrequest-password-stores	
+Lib/urllib/request.py	914	920	HTTPPasswordMgrWithPriorAuth.is_authenticated	is_authenticated(self, authuri)	modelled	urlrequest-auth,values-urlrequest-password-stores	
 Lib/urllib/request.py	944	948	AbstractBasicAuthHandler.__init__	__init__(self, password_mgr=None)	modelled	urlrequest-auth	
-Lib/urllib/request.py	950	969	AbstractBasicAuthHandler._parse_realm	_parse_realm(self, header)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-parse-realm
+Lib/urllib/request.py	950	969	AbstractBasicAuthHandler._parse_realm	_parse_realm(self, header)	modelled	urlrequest-auth,values-urlrequest-parse-realm	
 Lib/urllib/request.py	971	995	AbstractBasicAuthHandler.http_error_auth_reqed	http_error_auth_reqed(self, authreq, host, req, headers)	modelled	urlrequest-auth	
-Lib/urllib/request.py	997	1007	AbstractBasicAuthHandler.retry_http_basic_auth	retry_http_basic_auth(self, host, req, realm)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-basic-auth
-Lib/urllib/request.py	1009	1020	AbstractBasicAuthHandler.http_request	http_request(self, req)	todo		awaiting re-review: urlrequest-auth,values-urlrequest-basic-auth
+Lib/urllib/request.py	997	1007	AbstractBasicAuthHandler.retry_http_basic_auth	retry_http_basic_auth(self, host, req, realm)	modelled	urlrequest-auth,values-urlrequest-basic-auth	
+Lib/urllib/request.py	1009	1020	AbstractBasicAuthHandler.http_request	http_request(self, req)	modelled	urlrequest-auth,values-urlrequest-basic-auth	
 Lib/urllib/request.py	1022	1028	AbstractBasicAuthHandler.http_response	http_response(self, req, response)	modelled	urlrequest-auth	
 Lib/urllib/request.py	1039	1043	HTTPBasicAuthHandler.http_error_401	http_error_401(self, req, fp, code, msg, headers)	modelled	urlrequest-auth	
 Lib/urllib/request.py	1050	1058	ProxyBasicAuthHandler.http_error_407	http_error_407(self, req, fp, code, msg, headers)	modelled	urlrequest-auth	
@@ -64,17 +64,17 @@ Lib/urllib/request.py	1076	1083	AbstractDigestAuthHandler.__init__	__init__(self
 Lib/urllib/request.py	1085	1086	AbstractDigestAuthHandler.reset_retry_count	reset_retry_count(self)	modelled	urlrequest-digest	
 Lib/urllib/request.py	1088	1106	AbstractDigestAuthHandler.http_error_auth_reqed	http_error_auth_reqed(self, auth_header, host, req, headers)	modelled	urlrequest-digest	
 Lib/urllib/request.py	1108	1118	AbstractDigestAuthHandler.retry_http_digest_auth	retry_http_digest_auth(self, req, auth)	modelled	urlrequest-digest	
-Lib/urllib/request.py	1120	1129	AbstractDigestAuthHandler.get_cnonce	get_cnonce(self, nonce)	todo		awaiting re-review: urlrequest-digest,values-urlrequest-digest
-Lib/urllib/request.py	1131	1191	AbstractDigestAuthHandler.get_authorization	get_authorization(self, req, chal)	todo		awaiting re-review: urlrequest-digest,values-urlrequest-digest
-Lib/urllib/request.py	1193	1207	AbstractDigestAuthHandler.get_algorithm_impls	get_algorithm_impls(self, algorithm)	todo		awaiting re-review: urlrequest-digest,values-urlrequest-digest
+Lib/urllib/request.py	1120	1129	AbstractDigestAuthHandler.get_cnonce	get_cnonce(self, nonce)	modelled	urlrequest-digest,values-urlrequest-digest	
+Lib/urllib/request.py	1131	1191	AbstractDigestAuthHandler.get_authorization	get_authorization(self, req, chal)	modelled	urlrequest-digest,values-urlrequest-digest	
+Lib/urllib/request.py	1193	1207	AbstractDigestAuthHandler.get_algorithm_impls	get_algorithm_impls(self, algorithm)	modelled	urlrequest-digest,values-urlrequest-digest	
 Lib/urllib/request.py	1209	1211	AbstractDigestAuthHandler.get_entity_digest	get_entity_digest(self, data, chal)	modelled	urlrequest-digest	
 Lib/urllib/request.py	1224	1229	HTTPDigestAuthHandler.http_error_401	http_error_401(self, req, fp, code, msg, headers)	modelled	urlrequest-digest	
 Lib/urllib/request.py	1237	1242	ProxyDigestAuthHandler.http_error_407	http_error_407(self, req, fp, code, msg, headers)	modelled	urlrequest-digest	
 Lib/urllib/request.py	1246	1247	AbstractHTTPHandler.__init__	__init__(self, debuglevel=None)	modelled	urlrequest-http	
 Lib/urllib/request.py	1249	1250	AbstractHTTPHandler.set_http_debuglevel	set_http_debuglevel(self, level)	modelled	urlrequest-http	
-Lib/urllib/request.py	1252	1255	AbstractHTTPHandler._get_content_length	_get_content_length(self, request)	todo		awaiting re-review: urlrequest-http,values-urlrequest-http-request
-Lib/urllib/request.py	1257	1293	AbstractHTTPHandler.do_request_	do_request_(self, request)	todo		awaiting re-review: urlrequest-http,values-urlrequest-http-request
-Lib/urllib/request.py	1295	1358	AbstractHTTPHandler.do_open	do_open(self, http_class, req, **http_conn_args)	todo		awaiting re-review: urlrequest-http,values-urlrequest-do-open
+Lib/urllib/request.py	1252	1255	AbstractHTTPHandler._get_content_length	_get_content_length(self, request)	modelled	urlrequest-http,values-urlrequest-http-request	
+Lib/urllib/request.py	1257	1293	AbstractHTTPHandler.do_request_	do_request_(self, request)	modelled	urlrequest-http,values-urlrequest-http-request	
+Lib/urllib/request.py	1295	1358	AbstractHTTPHandler.do_open	do_open(self, http_class, req, **http_conn_args)	modelled	urlrequest-http,values-urlrequest-do-open	
 Lib/urllib/request.py	1363	1364	HTTPHandler.http_open	http_open(self, req)	modelled	urlrequest-http	
 Lib/urllib/request.py	1372	1380	HTTPSHandler.__init__	__init__(self, debuglevel=None, context=None, check_hostname=None)	modelled	urlrequest-http	
 Lib/urllib/request.py	1382	1384	HTTPSHandler.https_open	https_open(self, req)	modelled	urlrequest-http	
@@ -86,7 +86,7 @@ Lib/urllib/request.py	1413	1421	parse_keqv_list	parse_keqv_list(l)	modelled	urlr
 Lib/urllib/request.py	1423	1464	parse_http_list	parse_http_list(s)	modelled	urlrequest-http,values-urlrequest-http-list	
 Lib/urllib/request.py	1469	1477	FileHandler.get_names	get_names(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1480	1495	FileHandler.open_local_file	open_local_file(self, req)	modelled	urlrequest-file	
-Lib/urllib/request.py	1499	1517	_is_local_authority	_is_local_authority(authority, resolve)	todo		awaiting re-review: urlrequest-file,values-urlrequest-is-local-authority
+Lib/urllib/request.py	1499	1517	_is_local_authority	_is_local_authority(authority, resolve)	modelled	urlrequest-file,values-urlrequest-is-local-authority	
 Lib/urllib/request.py	1520	1575	FTPHandler.ftp_open	ftp_open(self, req)	todo		
 Lib/urllib/request.py	1577	1579	FTPHandler.connect_ftp	connect_ftp(self, user, passwd, host, port, dirs, timeout)	modelled	urlrequest-file	
 Lib/urllib/request.py	1584	1589	CacheFTPHandler.__init__	__init__(self)	modelled	urlrequest-file	
@@ -95,9 +95,9 @@ Lib/urllib/request.py	1594	1595	CacheFTPHandler.setMaxConns	setMaxConns(self, m)
 Lib/urllib/request.py	1597	1607	CacheFTPHandler.connect_ftp	connect_ftp(self, user, passwd, host, port, dirs, timeout)	modelled	urlrequest-file	
 Lib/urllib/request.py	1609	1627	CacheFTPHandler.check_cache	check_cache(self)	modelled	urlrequest-file,values-cacheftp-check-cache,values-cacheftp-one-connection	
 Lib/urllib/request.py	1629	1633	CacheFTPHandler.clear_cache	clear_cache(self)	modelled	urlrequest-file	
-Lib/urllib/request.py	1636	1668	DataHandler.data_open	data_open(self, req)	todo		awaiting re-review: urlrequest-file,values-urlrequest-data-open
-Lib/urllib/request.py	1673	1709	url2pathname	url2pathname(url, *, require_scheme=False, resolve_host=False)	todo		awaiting re-review: urlrequest-file,values-urlrequest-paths
-Lib/urllib/request.py	1712	1744	pathname2url	pathname2url(pathname, *, add_scheme=False)	todo		awaiting re-review: urlrequest-file,values-urlrequest-paths
+Lib/urllib/request.py	1636	1668	DataHandler.data_open	data_open(self, req)	modelled	urlrequest-file,values-urlrequest-data-open	
+Lib/urllib/request.py	1673	1709	url2pathname	url2pathname(url, *, require_scheme=False, resolve_host=False)	modelled	urlrequest-file,values-urlrequest-paths	
+Lib/urllib/request.py	1712	1744	pathname2url	pathname2url(pathname, *, add_scheme=False)	modelled	urlrequest-file,values-urlrequest-paths	
 Lib/urllib/request.py	1750	1755	localhost	localhost()	modelled	urlrequest-file	
 Lib/urllib/request.py	1758	1766	thishost	thishost()	modelled	urlrequest-file	
 Lib/urllib/request.py	1769	1775	ftperrors	ftperrors()	modelled	urlrequest-file	
@@ -110,13 +110,13 @@ Lib/urllib/request.py	1869	1872	ftpwrapper.close	close(self)	modelled	urlrequest
 Lib/urllib/request.py	1874	1878	ftpwrapper.file_close	file_close(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1880	1885	ftpwrapper.real_close	real_close(self)	todo		
 Lib/urllib/request.py	1888	1921	getproxies_environment	getproxies_environment()	modelled	urlrequest-proxy,values-getproxies-environment	
-Lib/urllib/request.py	1923	1955	proxy_bypass_environment	proxy_bypass_environment(host, proxies=None)	todo		awaiting re-review: urlrequest-proxy,values-urlrequest-bypass-environment
+Lib/urllib/request.py	1923	1955	proxy_bypass_environment	proxy_bypass_environment(host, proxies=None)	modelled	urlrequest-proxy,values-urlrequest-bypass-environment	
 Lib/urllib/request.py	1960	2020	_proxy_bypass_macosx_sysconf	_proxy_bypass_macosx_sysconf(host, proxy_settings)	todo		
-Lib/urllib/request.py	2024	2045	_proxy_bypass_winreg_override	_proxy_bypass_winreg_override(host, override)	todo		awaiting re-review: urlrequest-proxy,values-urlrequest-bypass-winreg
+Lib/urllib/request.py	2024	2045	_proxy_bypass_winreg_override	_proxy_bypass_winreg_override(host, override)	modelled	urlrequest-proxy,values-urlrequest-bypass-winreg	
 Lib/urllib/request.py	2051	2053	proxy_bypass_macosx_sysconf	proxy_bypass_macosx_sysconf(host)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the answer for an actual host and settings (another function decides it, which is only a call)
 Lib/urllib/request.py	2055	2061	getproxies_macosx_sysconf	getproxies_macosx_sysconf()	modelled	urlrequest-proxy	
-Lib/urllib/request.py	2065	2076	proxy_bypass	proxy_bypass(host)	todo		awaiting re-review: urlrequest-proxy,values-urlrequest-bypass-macos
-Lib/urllib/request.py	2078	2079	getproxies	getproxies()	todo		awaiting re-review: urlrequest-proxy,values-urlrequest-bypass-macos
+Lib/urllib/request.py	2065	2076	proxy_bypass	proxy_bypass(host)	modelled	urlrequest-proxy,values-urlrequest-bypass-macos	
+Lib/urllib/request.py	2078	2079	getproxies	getproxies()	modelled	urlrequest-proxy,values-urlrequest-bypass-macos	
 Lib/urllib/request.py	2083	2130	getproxies_registry	getproxies_registry()	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/urllib/request.py; never defined on the Linux build this project models
 Lib/urllib/request.py	2132	2139	getproxies	getproxies()	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/urllib/request.py; never defined on the Linux build this project models
 Lib/urllib/request.py	2141	2159	proxy_bypass_registry	proxy_bypass_registry(host)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/urllib/request.py; never defined on the Linux build this project models
