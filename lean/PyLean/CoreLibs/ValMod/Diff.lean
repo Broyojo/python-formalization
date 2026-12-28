@@ -3,6 +3,8 @@ import PyLean.CoreLibs.ValMod.Request
 import PyLean.CoreLibs.ValMod.DateParse
 import PyLean.CoreLibs.ValMod.Policy
 import PyLean.CoreLibs.ValMod.Marks
+import PyLean.CoreLibs.ValMod.Small
+import PyLean.CoreLibs.ValMod.Mail
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -12,6 +14,11 @@ open Lean PyLean PyLean.Diff
 open PyLean.TextLibs.Sh
 open PyLean.CoreLibs.NetMod
 open PyLean.CoreLibs.EmailRest
+open PyLean.CoreLibs.Cli (cs)
+open Sm
+open PyLean.CoreLibs.SubprocMod
+open PyLean.CoreLibs.ThreadMod
+open PyLean.CoreLibs.FutMod
 
 def natsIn (j : Json) : Except String (List Nat) := do (← j.getArr?).toList.mapM Json.getNat?
 partial def vIn (j : Json) : Except String V := match j with
@@ -132,8 +139,47 @@ def polRun : FnsS := fun c fn a =>
   | "return_ok_domain", [p, k, r] => some (dpReturnOkDomain W (p, k, r))
   | "domain_return_ok", [p, k, r] => some (dpDomainReturnOk W' (p, k, r))
   | _, _ => none
+/-- What the outsides say for this case, written by the test as an object -/
+def envIn (l : List (String × V)) : Env where
+  opt := match look "opt" l with | some (.int n) => n | _ => 0
+  cpus := match look "cpus" l with | some (.int n) => some n | _ => none
+  counter := match look "counter" l with | some (.int n) => n | _ => 0
+  out := match look "out" l with | some (.str t) => .ok t | some (.tup [.str t, .int k]) => .error (t, k) | _ => .ok []
+  dec := fun _ _ _ => match look "dec" l with | some (.tup [.str c, .str m]) => .error (.exc (UnicodeObj.toLeanString c) [.str m]) | some (.str t) => .ok t | _ => .ok []
+  sig := fun n => match look "sig" l with | some (.dct d) => (d.findSome? fun p => match p with | (.int k, .str t) => if k = n then some (UnicodeObj.toLeanString t) else none | _ => none) | _ => none
+  rp := fun v => match look "rp" l with | some (.lst d) => (d.findSome? fun p => match p with | .tup [x, .str t] => if (vOut x).compress = (vOut v).compress then some t else none | _ => none).getD (cs "?") | _ => cs "?"
+/-- The two attributes that the statement speaks of -/
+def poolOut (m : M1) : M1 := do
+  let _ ← m
+  return .tup [← attrI "_max_workers" (.name "self"), ← attrI "_thread_name_prefix" (.name "self")]
+def smallRun : FnsS := fun _ fn a => match fn, a with
+  | "_translate_newlines", [.obj _ e, d, c, r] => some (translate (Wsm (envIn e)) (d, c, r))
+  | "Popen._translate_newlines", [.obj _ e, d, c, r] => some (popenTranslate (Wsm2 (envIn e)) (.name "self", d, c, r))
+  | "_optim_args_from_interpreter_flags", [.obj _ e] => some (optimArgs (Wsm (envIn e)) ())
+  | "getstatusoutput", [.obj _ e, c] => some (getStatusOutput (Wsm (envIn e)) (c, none, none))
+  | "getoutput", [.obj _ e, c] => some (getOutput (Wsm2 (envIn e)) (c, none, none))
+  | "CalledProcessError.__str__", [.obj _ e, x] => some (errStr (Wsm (envIn e)) x)
+  | "CompletedProcess.__repr__", [.obj _ e, x] => some (doneRepr (Wsm (envIn e)) x)
+  | "Popen.__repr__", [.obj _ e, .obj c l] => some (do return .str (← popenRepr (Wsm (envIn e)) (.obj c (("__class__", .obj "type" [("__name__", .str (cs c))]) :: l))))
+  | "active_count", [.dct a, .dct l] => some fun s => activeCount (Wsm {}) () (threads a l s.cells)
+  | "_enumerate", [.dct a, .dct l] => some fun s => enumerateInner (Wsm {}) () (threads a l s.cells)
+  | "enumerate", [.dct a, .dct l] => some fun s => enumerateAll (Wsm {}) () (threads a l s.cells)
+  | "ThreadPoolExecutor.__init__", [.obj _ e, w, p] => some (poolOut (poolInit (Wsm (envIn e)) (.name "self", some w, (match p with | .none => none | p => some p), none, none, none)))
+  | _, _ => none
+def mailRun : FnsS := fun _ fn a => match fn, a with
+  | "Address.addr_spec", [a] => some (addrSpec Wma a)
+  | "Address.__str__", [a] => some (addressStr Wmb a)
+  | "Address.__eq__", [a, b] => some (addressEq Wma (a, b))
+  | "Group.__str__", [g] => some (groupStr Wmc 1000 g)
+  | "Group.__eq__", [a, b] => some (groupEq Wmc (a, b))
+  | "Header._nonctext", [c] => some (nonctext Wma (.none, c))
+  | "_Accumulator.__str__", [.int k, l] => some (accStr (Wac k) 1000 l)
+  | "_Accumulator.__len__", [.int k, l] => some (accLen (Wac k) 1000 l)
+  | "_Accumulator.is_onlyws", [.int k, l] => some (accOnlyws (vX (also mailT txt) cmps [] (accE k 1000)) l)
+  | "Charset.__eq__", [a, b] => some (charsetEq Wch (a, b))
+  | _, _ => none
 def runs : List Fns := [hostRun, dateRun, markRun]
-def runsS : List FnsS := [polRun]
+def runsS : List FnsS := [polRun, smallRun, mailRun]
 def handler : Handler := fun fn j => some do
   let a ← (← (← field j "a").getArr?).toList.mapM vIn
   let c ← ctxIn j

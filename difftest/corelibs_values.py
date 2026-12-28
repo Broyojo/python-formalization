@@ -14,10 +14,11 @@ import unicodedata
 
 import corelibs_values_cookiejar
 import corelibs_values_email
+import corelibs_values_small
 from common import agree, run_lean
 from valueslib import Float, Obj, enc
 
-AREAS = {"cookiejar": corelibs_values_cookiejar.FNS, "email": corelibs_values_email.FNS}
+AREAS = {"cookiejar": corelibs_values_cookiejar.FNS, "email": corelibs_values_email.FNS | corelibs_values_small.MAIL, "small": corelibs_values_small.FNS}
 
 
 def texts(x):

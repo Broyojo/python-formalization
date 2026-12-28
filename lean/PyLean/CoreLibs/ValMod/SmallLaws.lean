@@ -3,7 +3,7 @@ import PyLean.CoreLibs.ValMod.Mail
 
 /-! Statements about the small functions of subprocess, threading, concurrent.futures and email, and wrong functions -/
 
-namespace PyLean.CoreLibs.ValMod
+namespace PyLean.CoreLibs.ValMod.Sm
 
 open PyLean
 open PyLean.TextLibs.Sh
@@ -174,8 +174,8 @@ def MailValues : Prop :=
   (∀ t q, Shows dotEnds t q ↔ q = userQ t) ∧ (∀ t q, Shows specials t q ↔ q = nameQ t) ∧
   SpecLaw (fun a => addrSpec Wma a.v) ∧ AddrTextLaw (fun a => addressStr Wmb a.v) ∧ EqLaw "Address" (fun p => addressEq Wma (eqOf "Address" Addr.v p.1 p.2)) ∧
   GroupTextLaw (fun g => groupStr Wmc (g.addrs.length + 1) g.v) ∧ EqLaw "Group" (fun p => groupEq Wmc (eqOf "Group" Grp.v p.1 p.2)) ∧
-  NonctextLaw (fun c => nonctext Wma (.none, .str [c])) ∧ AccText (fun p => accStr (Wac p.1) (p.2.length + 1) (Parts p.2)) ∧ AccLen (fun p => accLen (Wac p.1) (p.2.length + 1) (Parts p.2)) ∧
-  AccBlank (fun p => accOnlyws (vX (also mailT txt) cmps [] (accE p.1 (p.2.length + 1))) (Parts p.2)) ∧ CharsetLaw (fun p => charsetEq Wch (Cset p.1, match p.2 with | .inl b => .str b | .inr b => Cset b))
+  NonctextLaw (fun c => nonctext Wma (.none, .str [c])) ∧ AccText (fun p => accStr (Wac p.1) (p.2.length + 1) (PartList p.2)) ∧ AccLen (fun p => accLen (Wac p.1) (p.2.length + 1) (PartList p.2)) ∧
+  AccBlank (fun p => accOnlyws (vX (also mailT txt) cmps [] (accE p.1 (p.2.length + 1))) (PartList p.2)) ∧ CharsetLaw (fun p => charsetEq Wch (Cset p.1, match p.2 with | .inl b => .str b | .inr b => Cset b))
 theorem mailValues_proven : MailValues :=
   ⟨quote_shows dot_ends, quote_shows special_ends, law_of fun a s => addrSpec_v s a, law_of fun a s => addressStr_v s a,
    law_of fun p s => match p with | (a, .inl b) => addressEq_v s a b | (a, .inr v) => addressEq_other s a v.1 v.2,
@@ -229,4 +229,4 @@ def otherName : T ⊕ T → T | .inl b => b | .inr b => b
 theorem charset_w1 : ¬CharsetLaw fun p => ofE (.ok (.bool (p.1 == otherName p.2))) := law_no _ (cs "UTF-8", .inl (cs "utf-8")) (by decide)
 theorem charset_w2 : ¬CharsetLaw fun p => ofE (.ok (.bool (lower p.1 == otherName p.2))) := law_no _ (cs "utf-8", .inl (cs "UTF-8")) (by decide)
 theorem charset_w3 : ¬CharsetLaw fun p => ofE (.ok (.bool ((lower p.1).isPrefixOf (lower (otherName p.2))))) := law_no _ (cs "utf-8", .inl (cs "utf-8-sig")) (by decide)
-end PyLean.CoreLibs.ValMod
+end PyLean.CoreLibs.ValMod.Sm

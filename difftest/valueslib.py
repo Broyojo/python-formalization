@@ -36,6 +36,8 @@ def enc(x):
         return {"m": [[ord(c) for c in x.string], x.start(), x.end(), [enc(g) for g in x.groups()]]}
     if isinstance(x, Obj):
         return {"c": x.cls, "o": [[k, enc(v)] for k, v in x.fields.items()]}
+    if x is NotImplemented:
+        return {"name": "NotImplemented"}
     raise TypeError(type(x))
 
 

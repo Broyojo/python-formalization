@@ -6,7 +6,7 @@ import PyLean.TextLibs.EmailBase
 
 /-! Small functions of email.headerregistry, email.header and email.charset on actual values -/
 
-namespace PyLean.CoreLibs.ValMod
+namespace PyLean.CoreLibs.ValMod.Sm
 
 open PyLean
 open PyLean.TextLibs.Sh
@@ -298,7 +298,7 @@ theorem nonctext_v (s : St) (p : V) (c : Nat) : nonctext Wma (p, .str [c]) s = (
   run2 [allBlank, List.isEmpty_cons, List.all_cons, List.all_nil, Bool.and_true, Bool.true_and, show cs "(" = [40] from rfl, show cs ")" = [41] from rfl, show cs "\\" = [92] from rfl]
   cases h : isSpace c <;> by_cases h1 : c = 40 <;> by_cases h2 : c = 41 <;> by_cases h3 : c = 92 <;> simp [h1, h2, h3, pure_run, bind_run]
 def partV (p : T × T) : V := .tup [.str p.1, .str p.2]
-def Parts (l : List (T × T)) : V := .lst (l.map partV)
+def PartList (l : List (T × T)) : V := .lst (l.map partV)
 def sizeN (k : Int) (n : String) (a : List V) : Option (M St V Int) := match n, a with | "._initial_size", [_] => some (pure k) | _, _ => none
 table sizeN
 def accE0 (k : Int) : Ext := { nm := sizeN k }
@@ -315,9 +315,9 @@ theorem joined_v (l : List (T × T)) : joinV [] ((l.map fun p => p.1 ++ p.2).map
   | cons a l ih => cases l with
     | nil => simp [joinV]
     | cons b l => simp only [List.map_cons] at ih ⊢; simp only [joinV, ih, Option.map_some, List.flatMap_cons, List.append_nil]
-theorem accStr_v {t : TTbl} (e : Ext) (n : Nat) (l : List (T × T)) (hn : l.length < n) : Gives (accStr (vX (also mailT txt) t [] e) n (Parts l)) (.str (written l)) := fun s => by
+theorem accStr_v {t : TTbl} (e : Ext) (n : Nat) (l : List (T × T)) (hn : l.length < n) : Gives (accStr (vX (also mailT txt) t [] e) n (PartList l)) (.str (written l)) := fun s => by
   refine ⟨[[]], ?_⟩
-  unfold accStr overP join Parts
+  unfold accStr overP join PartList
   run []
   rw [over_x (step := fun l x => l ++ [.str (bothOf x)]) n _ (l.map partV) rfl (by simpa using hn) _ _ (by
     intro b x hx s
@@ -336,9 +336,9 @@ theorem written_len (l : List (T × T)) : ∀ k : Int, l.foldl (fun k p => k + (
   induction l with
   | nil => simp
   | cons a l ih => intro k; rw [List.foldl_cons, ih]; simp; omega
-theorem accLen_v (k : Int) (n : Nat) (l : List (T × T)) (hn : l.length < n) : Gives (accLen (Wac k) n (Parts l)) (.int (k + (written l).length)) := fun s => by
+theorem accLen_v (k : Int) (n : Nat) (l : List (T × T)) (hn : l.length < n) : Gives (accLen (Wac k) n (PartList l)) (.int (k + (written l).length)) := fun s => by
   refine ⟨[[]], ?_⟩
-  have h := over_x (l := also mailT txt) (t := cmps) (g := []) (e := accE0 k) (step := fun k x => k + ((match x with | .tup [.str a, .str b] => (a.length : Int) + b.length | _ => 0) : Int)) n (Parts l) (l.map partV) rfl (by simpa using hn) k (fun k p => do
+  have h := over_x (l := also mailT txt) (t := cmps) (g := []) (e := accE0 k) (step := fun k x => k + ((match x with | .tup [.str a, .str b] => (a.length : Int) + b.length | _ => 0) : Int)) n (PartList l) (l.map partV) rfl (by simpa using hn) k (fun k p => do
       let (fws, part) ← (Wac k).pair p
       let a ← (Wac k).num "len(_)" [fws]
       return k + (a + (← (Wac k).num "len(_)" [part]))) (by
@@ -348,8 +348,8 @@ theorem accLen_v (k : Int) (n : Nat) (l : List (T × T)) (hn : l.length < n) : G
   rw [List.foldl_map] at h
   simp only [partV] at h
   rw [written_len] at h
-  unfold accLen Parts
-  unfold over Parts at h
+  unfold accLen PartList
+  unfold over PartList at h
   have h0 : newCell (l.map partV) s = (.ok (cellV s.cells.length), { s with cells := s.cells ++ [l.map partV] }) := rfl
   run [elems, Option.map_some, h0] at h
   run [elems, Option.map_some, h0]
@@ -358,17 +358,17 @@ theorem accLen_v (k : Int) (n : Nat) (l : List (T × T)) (hn : l.length < n) : G
 def accE (k : Int) (n : Nat) : Ext := { accE0 k with tr := fun v => some (do match ← accLen (Wac k) n v with | .int i => pure (i != 0) | _ => unmodelled), tx := fun v => do match ← accStr (Wac k) n v with | .str t => pure t | _ => unmodelled }
 @[vrun] theorem accE_nm (k : Int) (m : Nat) (n : String) (a : List V) : (accE k m).nm n a = sizeN k n a := rfl
 /-- No initial size, and nothing but white space or nothing at all -/
-theorem accOnlyws_v (k : Int) (n : Nat) (l : List (T × T)) (hn : l.length < n) : Gives (accOnlyws (vX (also mailT txt) cmps [] (accE k n)) (Parts l)) (.bool (decide (k = 0 ∧ ∀ c ∈ written l, isSpace c = true))) := fun s => by
+theorem accOnlyws_v (k : Int) (n : Nat) (l : List (T × T)) (hn : l.length < n) : Gives (accOnlyws (vX (also mailT txt) cmps [] (accE k n)) (PartList l)) (.bool (decide (k = 0 ∧ ∀ c ∈ written l, isSpace c = true))) := fun s => by
   unfold accOnlyws
   by_cases hk : k = 0
   · subst hk
     obtain ⟨c, h1⟩ := accLen_v 0 n l hn s
     obtain ⟨d, h2⟩ := accStr_v (t := cmps) (accE0 0) n l hn { s with cells := s.cells ++ c }
-    have h3 : ((accE 0 n).tr (Parts l)).getD (pure (truthV (Parts l))) s = (.ok (((0 : Int) + (written l).length) != 0), { s with cells := s.cells ++ c }) := by
-      show (do match ← accLen (Wac 0) n (Parts l) with | .int i => pure (i != 0) | _ => unmodelled : M St V Bool) s = _
+    have h3 : ((accE 0 n).tr (PartList l)).getD (pure (truthV (PartList l))) s = (.ok (((0 : Int) + (written l).length) != 0), { s with cells := s.cells ++ c }) := by
+      show (do match ← accLen (Wac 0) n (PartList l) with | .int i => pure (i != 0) | _ => unmodelled : M St V Bool) s = _
       rw [bind_run, h1]; rfl
-    have h4 : (accE 0 n).tx (Parts l) { s with cells := s.cells ++ c } = (.ok (written l), { s with cells := s.cells ++ c ++ d }) := by
-      show (do match ← accStr (Wac 0) n (Parts l) with | .str t => pure t | _ => unmodelled : M St V T) _ = _
+    have h4 : (accE 0 n).tx (PartList l) { s with cells := s.cells ++ c } = (.ok (written l), { s with cells := s.cells ++ c ++ d }) := by
+      show (do match ← accStr (Wac 0) n (PartList l) with | .str t => pure t | _ => unmodelled : M St V T) _ = _
       rw [bind_run, h2]; rfl
     by_cases hw : written l = []
     · refine ⟨c, ?_⟩
@@ -402,4 +402,4 @@ abbrev Wch : World St V := vX (also mailT txt) cmps [] charE
 theorem charsetEq_v (s : St) (a b : T) : charsetEq Wch (Cset a, .str b) s = (.ok (.bool (decide (lower a = lower b))), s) ∧ charsetEq Wch (Cset a, Cset b) s = (.ok (.bool (decide (lower a = lower (lower b)))), s) := by
   unfold charsetEq
   constructor <;> run2 [charE_set, beq_dec]
-end PyLean.CoreLibs.ValMod
+end PyLean.CoreLibs.ValMod.Sm
