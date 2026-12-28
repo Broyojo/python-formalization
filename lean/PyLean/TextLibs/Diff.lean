@@ -20,6 +20,7 @@ import PyLean.TextLibs.Rt.DiffV
 import PyLean.TextLibs.Rt.DiffX
 import PyLean.TextLibs.Rt.DiffY
 import PyLean.TextLibs.Rt.DiffL
+import PyLean.TextLibs.Dom.DiffBuilder
 import PyLean.TextLibs.Dom.DiffObj
 import PyLean.TextLibs.Dom.MendDiff
 import PyLean.TextLibs.Rt.DiffM
@@ -116,6 +117,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "zm." then Zm.run fn j
   else if fn.startsWith "gz." then Gz.run fn j
   else if fn.startsWith "dommend." then Dom.Mend.run fn j
+  else if fn.startsWith "domb." then Dom.Bld.run fn j
   else if fn.startsWith "lm." then Rt.Lm.run fn j
   else if fn.startsWith "tar." then Ta.run fn j
   else if fn.startsWith "tarf." then Taf.run fn j

@@ -1,0 +1,47 @@
+id: textlibs-xmlbuilder-baseuri-slash
+title: "xmlbuilder: DOMEntityResolver.resolveEntity gives a baseURI with two slashes for a document at the root"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/xmlbuilder.py]
+functions: ["DOMEntityResolver.resolveEntity"]
+summary: |
+  For the systemId http://h/x.xml the DOMInputSource gets the baseURI http://h// and not http://h/.
+likelihood: |
+  Low. Only documents at the root of a server or file system are concerned, and nothing in the standard library reads
+  baseURI.
+maybe_intended: |
+  No. For http://h/a/x.xml the baseURI is http://h/a/.
+reproducer: |
+  import email.message
+  from xml.dom.xmlbuilder import DOMEntityResolver
+  class Stream:
+      def info(self):
+          return email.message.Message()
+  class Opener:
+      def open(self, uri):
+          return Stream()
+  r = DOMEntityResolver()
+  r._opener = Opener()
+  root = r.resolveEntity(None, 'http://h/x.xml').baseURI
+  print(root, r.resolveEntity(None, 'http://h/a/x.xml').baseURI)
+  if root == 'http://h//':
+      print('REPRODUCED textlibs-xmlbuilder-baseuri-slash')
+expected: |
+  http://h/ http://h/a/
+observed: |
+  http://h// http://h/a/ on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  RFC 3986, 5.2.3 and 5.2.4: the base for relative references is the path up to and with its last slash.
+cause: |
+  Lib/xml/dom/xmlbuilder.py:231 adds "/" to posixpath.dirname(path), which is already "/" for a path at the root.
+possible_fix: |
+  path = path[:path.rindex("/") + 1], or add the slash only if dirname does not end with one.
+duplicates:
+  issues: []
+  related: [156668]
+  queries: ["xmlbuilder", "DOMEntityResolver", "xmlbuilder baseURI", "resolveEntity baseURI", "xmlbuilder resolveEntity slash", "xml.dom.xmlbuilder", "DOMInputSource", "all unquoted, open and closed, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.Bld.RootBase
+  theorem: PyLean.TextLibs.Dom.Bld.rootBase_refuted

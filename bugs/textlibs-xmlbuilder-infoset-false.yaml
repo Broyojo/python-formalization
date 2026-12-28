@@ -1,0 +1,43 @@
+id: textlibs-xmlbuilder-infoset-false
+title: "xmlbuilder: DOMBuilder.getFeature('infoset') is False after setFeature('infoset', True)"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/xmlbuilder.py]
+functions: ["DOMBuilder.getFeature", "DOMBuilder.setFeature"]
+summary: |
+  setFeature('infoset', True) sets the nine options that make up the feature, but getFeature('infoset') then still
+  gives False. The lines of getFeature that work the value out from those options never run.
+likelihood: |
+  Low. xmlbuilder is hardly documented and little used.
+maybe_intended: |
+  No. getFeature has a branch for exactly this name, and it is dead code.
+reproducer: |
+  from xml.dom.xmlbuilder import DOMBuilder
+  b = DOMBuilder()
+  b.setFeature('infoset', True)
+  got = b.getFeature('infoset')
+  del type(b._options).infoset
+  print(got, b.getFeature('infoset'))
+  if got is False and b.getFeature('infoset') is True:
+      print('REPRODUCED textlibs-xmlbuilder-infoset-false')
+expected: |
+  True True
+observed: |
+  False True on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  DOM Level 3 Load and Save (2002 draft, DOMBuilder features), "infoset": getFeature returns true if the features that it
+  stands for are set so. The branch in the source does this.
+cause: |
+  Lib/xml/dom/xmlbuilder.py:37 gives the class Options an attribute infoset = False, so the getattr at :165 finds it and
+  the except branch at :167-177 is not reached. The settings for ('infoset', 1) at :144-153 do not set that attribute.
+possible_fix: |
+  Remove infoset from Options and let supportsFeature know the name, or test for the name before the getattr.
+duplicates:
+  issues: []
+  related: [156668, 128302]
+  queries: ["xmlbuilder", "xmlbuilder getFeature", "DOMBuilder infoset", "DOMBuilder", "xmlbuilder setFeature", "xml.dom.xmlbuilder", "DOMInputSource", "all unquoted, open and closed, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.Bld.SetThenGet
+  theorem: PyLean.TextLibs.Dom.Bld.setThenGet_refuted

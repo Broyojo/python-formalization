@@ -11,8 +11,8 @@ namespace PyLean.TextLibs.Dom.Bld
 open PyLean PyLean.CoreLibs.Cli PyLean.TextLibs.Dom PyLean.UnicodeObj
 
 
-/-- A value: None, a bool, an int, a text, or any other object by its identity -/
-inductive V | none | bool (b : Bool) | int (n : Int) | str (t : T) | obj (n : Nat)
+/-- A value: None, a bool, an int, a text, or any other object by its identity and its truth value -/
+inductive V | none | bool (b : Bool) | int (n : Int) | str (t : T) | obj (n : Nat) (t : Bool)
   deriving DecidableEq, Repr, Inhabited
 /-- What `getattr(o, name)` finds: an attribute of the object or of its class; none if there is no such attribute -/
 abbrev Ob := T → Option V
@@ -102,12 +102,14 @@ theorem access_wrong3 : ¬ AccessLaw { access with accept := fun x o => (.ok x, 
   have := congrArg (·.1.toOption) ((H.2.2.2.2.2.1 (.int 7) fun _ => some (.int 1)).1 _ rfl); revert this; decide
 
 /-! ### New objects -/
-/-- The attributes of `Options()`, all from the class (:21-46) -/
+/-- The attributes of `Options()`, all from the class (:22-41) -/
 def defaults : List (T × V) := [(cs "namespaces", .int 1), (cs "namespace_declarations", .bool true), (cs "validation", .bool false), (cs "external_parameter_entities", .bool true), (cs "external_general_entities", .bool true),
   (cs "external_dtd_subset", .bool true), (cs "validate_if_schema", .bool false), (cs "validate", .bool false), (cs "datatype_normalization", .bool false), (cs "create_entity_ref_nodes", .bool true), (cs "entities", .bool true),
   (cs "whitespace_in_element_content", .bool true), (cs "cdata_sections", .bool true), (cs "comments", .bool true), (cs "charset_overrides_xml_encoding", .bool true), (cs "infoset", .bool false), (cs "supported_mediatypes_only", .bool false),
   (cs "errorHandler", .none), (cs "filter", .none)]
 def look (l : List (T × V)) : Ob := fun n => (l.find? fun p => p.1 = n).map (·.2)
+/-- `Options()`; `base` is what an attribute lookup finds on any object of a class without attributes of its own, such as `__class__` -/
+def newOptions (base : Ob) : Ob := fun n => match look defaults n with | some v => some v | none => base n
 /-- A DOMBuilder: its `_options`, and the three attributes, which are None in the class -/
 structure Builder where
   options : Ob
@@ -115,43 +117,50 @@ structure Builder where
   errorHandler : V := .none
   entityResolver : V := .none
 /-- `DOMBuilder.__init__` -/
-def builderInit (b : Builder) : Builder := { b with options := look defaults }
+def builderInit (base : Ob) (b : Builder) : Builder := { b with options := newOptions base }
 /-- `DOMInputSource.__init__`: seven assignments of None -/
 def sourceInit (o : Ob) : Ob := ((((((o.set (cs "byteStream") .none).set (cs "characterStream") .none).set (cs "stringData") .none).set (cs "encoding") .none).set (cs "publicId") .none).set (cs "systemId") .none).set (cs "baseURI") .none
 abbrev Made := Builder ⊕ Ob
-/-- `createDOMBuilder(mode, schemaType)`; `is1` and `is2` are what `mode == 1` and `mode == 2` give -/
-def createBuilder (is1 is2 : Bool) (schemaType : V) : Except E Builder :=
-  if schemaType ≠ .none then .error (err "NotSupportedErr" "schemaType not yet supported")
-  else if is1 = true then .ok (builderInit { options := fun _ => none })
-  else if is2 = true then .error (err "NotSupportedErr" "asynchronous builders are not supported")
-  else .error (err "ValueError" "unknown value for mode")
+/-- `createDOMBuilder(mode, schemaType)`; `is1` and `is2` are the truth of `mode == 1` and of `mode == 2`, or what they raise -/
+def createBuilder (base : Ob) (is1 is2 : Except E Bool) (schemaType : V) : Except E Builder := do
+  if schemaType ≠ .none then throw (err "NotSupportedErr" "schemaType not yet supported")
+  if ← is1 then return builderInit base { options := fun _ => none }
+  if ← is2 then throw (err "NotSupportedErr" "asynchronous builders are not supported")
+  throw (err "ValueError" "unknown value for mode")
 def createSource : Ob := sourceInit fun _ => none
 def onOpts : List String := ["namespace_declarations", "external_parameter_entities", "external_general_entities", "external_dtd_subset", "create_entity_ref_nodes", "entities", "whitespace_in_element_content", "cdata_sections", "comments", "charset_overrides_xml_encoding"]
 def offOpts : List String := ["validation", "validate_if_schema", "validate", "datatype_normalization", "infoset", "supported_mediatypes_only"]
-/-- The options of a new builder: namespaces is 1, ten options are True, six are False, errorHandler and filter are None, and there are no others. -/
-def Fresh (o : Ob) : Prop := o (cs "namespaces") = some (.int 1) ∧ (∀ n ∈ onOpts, o (cs n) = some (.bool true)) ∧ (∀ n ∈ offOpts, o (cs n) = some (.bool false)) ∧ o (cs "errorHandler") = some .none ∧ o (cs "filter") = some .none ∧
-  ∀ n, n ≠ cs "namespaces" → n ∉ onOpts.map cs → n ∉ offOpts.map cs → n ≠ cs "errorHandler" → n ≠ cs "filter" → o n = none
+/-- The options of a new builder: namespaces is 1, ten options are True, six are False, errorHandler and filter are None, and all other names are those that every object has. -/
+def Fresh (base o : Ob) : Prop := o (cs "namespaces") = some (.int 1) ∧ (∀ n ∈ onOpts, o (cs n) = some (.bool true)) ∧ (∀ n ∈ offOpts, o (cs n) = some (.bool false)) ∧ o (cs "errorHandler") = some .none ∧ o (cs "filter") = some .none ∧
+  ∀ n, n ≠ cs "namespaces" → n ∉ onOpts.map cs → n ∉ offOpts.map cs → n ≠ cs "errorHandler" → n ≠ cs "filter" → o n = base n
 def slots : List String := ["byteStream", "characterStream", "stringData", "encoding", "publicId", "systemId", "baseURI"]
 structure New where
-  binit : Builder → Builder
+  binit : Ob → Builder → Builder
   sinit : Ob → Ob
-  make : Bool → Bool → V → Except E Builder
+  make : Ob → Except E Bool → Except E Bool → V → Except E Builder
   source : Ob
 def news : New := ⟨builderInit, sourceInit, createBuilder, createSource⟩
-/-- `DOMBuilder()` has new options and nothing else of its own; `DOMInputSource()` has None in each of its seven slots; `createDOMBuilder` refuses every schemaType but None before it looks at the mode, and makes a new builder for the mode 1 alone. -/
+/-- `DOMBuilder()` has new options and nothing else of its own; `DOMInputSource()` has None in each of its seven slots; `createDOMBuilder` refuses every schemaType but None before it looks at the mode, and makes a new builder for the mode 1 alone; a comparison of the mode that raises comes out. -/
 def NewLaw (f : New) : Prop :=
-  (∀ b, Fresh (f.binit b).options ∧ (f.binit b).filter = b.filter ∧ (f.binit b).errorHandler = b.errorHandler ∧ (f.binit b).entityResolver = b.entityResolver) ∧
+  (∀ s b, Fresh s (f.binit s b).options ∧ (f.binit s b).filter = b.filter ∧ (f.binit s b).errorHandler = b.errorHandler ∧ (f.binit s b).entityResolver = b.entityResolver) ∧
   (∀ o, (∀ n ∈ slots, f.sinit o (cs n) = some .none) ∧ ∀ n, n ∉ slots.map cs → f.sinit o n = o n) ∧
   ((∀ n ∈ slots, f.source (cs n) = some .none) ∧ ∀ n, n ∉ slots.map cs → f.source n = none) ∧
-  (∀ a b s, s ≠ .none → f.make a b s = .error (err "NotSupportedErr" "schemaType not yet supported")) ∧
-  (∀ b, ∃ x, f.make true b .none = .ok x ∧ Fresh x.options ∧ x.filter = .none ∧ x.errorHandler = .none ∧ x.entityResolver = .none) ∧
-  f.make false true .none = .error (err "NotSupportedErr" "asynchronous builders are not supported") ∧ f.make false false .none = .error (err "ValueError" "unknown value for mode")
-theorem fresh : Fresh (look defaults) := by
-  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, fun n h1 h2 h3 h4 h5 => ?_⟩
-  unfold look; rw [Option.map_eq_none_iff, List.find?_eq_none]
-  intro p hp e; simp only [decide_eq_true_eq] at e
-  have : ∀ p ∈ defaults, p.1 = cs "namespaces" ∨ p.1 ∈ onOpts.map cs ∨ p.1 ∈ offOpts.map cs ∨ p.1 = cs "errorHandler" ∨ p.1 = cs "filter" := by decide +kernel
-  rcases this p hp with q | q | q | q | q <;> rw [e] at q <;> contradiction
+  (∀ o a b s, s ≠ .none → f.make o a b s = .error (err "NotSupportedErr" "schemaType not yet supported")) ∧
+  (∀ o b, ∃ x, f.make o (.ok true) b .none = .ok x ∧ Fresh o x.options ∧ x.filter = .none ∧ x.errorHandler = .none ∧ x.entityResolver = .none) ∧
+  (∀ o e b, f.make o (.error e) b .none = .error e) ∧ (∀ o e, f.make o (.ok false) (.error e) .none = .error e) ∧
+  ∀ o, f.make o (.ok false) (.ok true) .none = .error (err "NotSupportedErr" "asynchronous builders are not supported") ∧ f.make o (.ok false) (.ok false) .none = .error (err "ValueError" "unknown value for mode")
+theorem fresh (base : Ob) : Fresh base (newOptions base) := by
+  have A : look defaults (cs "namespaces") = some (.int 1) ∧ (∀ n ∈ onOpts, look defaults (cs n) = some (.bool true)) ∧ (∀ n ∈ offOpts, look defaults (cs n) = some (.bool false)) ∧
+      look defaults (cs "errorHandler") = some .none ∧ look defaults (cs "filter") = some .none := by decide +kernel
+  obtain ⟨a, b, c, d, e⟩ := A
+  have up : ∀ {n v}, look defaults n = some v → newOptions base n = some v := fun h => by unfold newOptions; rw [h]
+  refine ⟨up a, fun n h => up (b n h), fun n h => up (c n h), up d, up e, fun n h1 h2 h3 h4 h5 => ?_⟩
+  have : look defaults n = none := by
+    unfold look; rw [Option.map_eq_none_iff, List.find?_eq_none]
+    intro p hp e; simp only [decide_eq_true_eq] at e
+    have : ∀ p ∈ defaults, p.1 = cs "namespaces" ∨ p.1 ∈ onOpts.map cs ∨ p.1 ∈ offOpts.map cs ∨ p.1 = cs "errorHandler" ∨ p.1 = cs "filter" := by decide +kernel
+    rcases this p hp with q | q | q | q | q <;> rw [e] at q <;> contradiction
+  unfold newOptions; rw [this]
 theorem slots_none (o : Ob) : (∀ n ∈ slots, sourceInit o (cs n) = some .none) ∧ ∀ n, n ∉ slots.map cs → sourceInit o n = o n := by
   constructor
   · intro n hn; simp only [slots, List.mem_cons, List.not_mem_nil, or_false] at hn
@@ -160,16 +169,16 @@ theorem slots_none (o : Ob) : (∀ n ∈ slots, sourceInit o (cs n) = some .none
   · intro n hn; simp only [slots, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false, not_or] at hn
     unfold sourceInit Ob.set; simp [hn]
 theorem newLaw_proven : NewLaw news :=
-  ⟨fun b => ⟨fresh, rfl, rfl, rfl⟩, slots_none, slots_none _, fun a b s h => if_pos h, fun b => ⟨_, rfl, fresh, rfl, rfl, rfl⟩, rfl, rfl⟩
+  ⟨fun s b => ⟨fresh s, rfl, rfl, rfl⟩, slots_none, slots_none _, fun o a b s h => by show createBuilder o a b s = _; unfold createBuilder; rw [if_pos h]; rfl, fun o b => ⟨_, rfl, fresh o, rfl, rfl, rfl⟩, fun _ _ _ => rfl, fun _ _ => rfl, fun _ => ⟨rfl, rfl⟩⟩
 /-- a new builder has validation on -/
-theorem new_wrong1 : ¬ NewLaw { news with binit := fun b => { b with options := (look defaults).set (cs "validation") (.bool true) } } := fun H => by
-  have := (H.1 ⟨fun _ => none, .none, .none, .none⟩).1.2.2.1 "validation" (by decide); revert this; decide +kernel
+theorem new_wrong1 : ¬ NewLaw { news with binit := fun s b => { b with options := (newOptions s).set (cs "validation") (.bool true) } } := fun H => by
+  have := (H.1 (fun _ => none) ⟨fun _ => none, .none, .none, .none⟩).1.2.2.1 "validation" (by decide); revert this; decide +kernel
 /-- the baseURI has no value in a new source -/
 theorem new_wrong2 : ¬ NewLaw { news with sinit := fun o n => if n = cs "baseURI" then none else sourceInit o n } := fun H => by
   have := (H.2.1 fun _ => none).1 "baseURI" (by decide); revert this; decide +kernel
 /-- the mode is looked at before the schemaType -/
-theorem new_wrong3 : ¬ NewLaw { news with make := fun a b s => if a = false ∧ b = false then .error (err "ValueError" "unknown value for mode") else createBuilder a b s } := fun H => by
-  have := congrArg (fun x : Except E Builder => match x with | .error e => some e | .ok _ => none) (H.2.2.2.1 false false (.int 1) (by decide)); revert this; decide
+theorem new_wrong3 : ¬ NewLaw { news with make := fun o a b s => match a, b with | .ok false, .ok false => .error (err "ValueError" "unknown value for mode") | a, b => createBuilder o a b s } := fun H => by
+  have := congrArg (fun x : Except E Builder => match x with | .error e => some e | .ok _ => none) (H.2.2.2.1 (fun _ => none) (.ok false) (.ok false) (.int 1) (by decide)); revert this; decide
 
 /-! ### Bodies that only raise, `_get_async`, `_set_async` and `parseWithContext` -/
 /-- The error with a fixed text, or a value -/
@@ -180,12 +189,13 @@ structure Fixed where
   load : V → Except E V
   loadXML : V → Except E V
   writer : Except E V
-  context : V → V → Bool → Except E V
+  context : V → V → Except E Bool → Except E V
 /-- `if flag: raise NotSupportedErr(...)`; `flag` is given by its truth value, or what `bool(flag)` raises -/
 def setAsync (flag : Except E Bool) : Except E V := do if ← flag then throw (err "NotSupportedErr" "asynchronous document loading is not supported") else return .none
-/-- `parseWithContext(input, cnode, action)`; `legal`: action is in `(1, 2, 3, 4)` -/
-def parseWithContext (_input _cnode : V) (legal : Bool) : Except E V :=
-  if legal = false then .error (err "ValueError" "not a legal action") else .error (err "NotImplementedError" "Haven't written this yet...")
+/-- `parseWithContext(input, cnode, action)`; `legal`: the truth of `action in (1, 2, 3, 4)`, or what it raises -/
+def parseWithContext (_input _cnode : V) (legal : Except E Bool) : Except E V := do
+  if !(← legal) then throw (err "ValueError" "not a legal action")
+  throw (err "NotImplementedError" "Haven't written this yet...")
 def fixed : Fixed where
   getAsync := .bool false
   setAsync := setAsync
@@ -197,13 +207,13 @@ def fixed : Fixed where
 def FixedLaw (f : Fixed) : Prop := f.getAsync = .bool false ∧ f.setAsync (.ok true) = .error (err "NotSupportedErr" "asynchronous document loading is not supported") ∧ f.setAsync (.ok false) = .ok .none ∧ (∀ e, f.setAsync (.error e) = .error e) ∧
   f.abort = .error (err "NotImplementedError" "haven't figured out what this means yet") ∧ (∀ u, f.load u = .error (err "NotImplementedError" "haven't written this yet")) ∧ (∀ s, f.loadXML s = .error (err "NotImplementedError" "haven't written this yet")) ∧
   f.writer = .error (err "NotImplementedError" "the writer interface hasn't been written yet!") ∧
-  ∀ i c, f.context i c false = .error (err "ValueError" "not a legal action") ∧ f.context i c true = .error (err "NotImplementedError" "Haven't written this yet...")
-theorem fixedLaw_proven : FixedLaw fixed := ⟨rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, fun _ => rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩
+  ∀ i c, (∀ e, f.context i c (.error e) = .error e) ∧ f.context i c (.ok false) = .error (err "ValueError" "not a legal action") ∧ f.context i c (.ok true) = .error (err "NotImplementedError" "Haven't written this yet...")
+theorem fixedLaw_proven : FixedLaw fixed := ⟨rfl, rfl, rfl, fun _ => rfl, rfl, fun _ => rfl, fun _ => rfl, rfl, fun _ _ => ⟨fun _ => rfl, rfl, rfl⟩⟩
 def errOf (r : Except E V) : Option E := match r with | .error e => some e | .ok _ => none
 /-- `_set_async(True)` passes -/
 theorem fixed_wrong1 : ¬ FixedLaw { fixed with setAsync := fun _ => .ok .none } := fun H => absurd (congrArg errOf H.2.1) (by decide)
 /-- the action is not looked at -/
-theorem fixed_wrong2 : ¬ FixedLaw { fixed with context := fun i c _ => parseWithContext i c true } := fun H => absurd (congrArg errOf (H.2.2.2.2.2.2.2.2 .none .none).1) (by decide)
+theorem fixed_wrong2 : ¬ FixedLaw { fixed with context := fun i c _ => parseWithContext i c (.ok true) } := fun H => absurd (congrArg errOf (H.2.2.2.2.2.2.2.2 .none .none).2.1) (by decide)
 /-- load gives None -/
 theorem fixed_wrong3 : ¬ FixedLaw { fixed with load := fun _ => .ok .none } := fun H => absurd (congrArg errOf (H.2.2.2.2.2.1 .none)) (by decide)
 
@@ -247,7 +257,7 @@ def canSetFeature (name : Nm) (state : Except E Bool) : Except E Bool := do
   let k ← xform name
   let b ← state
   return (setting k b).isSome
-def truth : V → Bool | .none => false | .bool b => b | .int n => n ≠ 0 | .str t => t ≠ [] | .obj _ => true
+def truth : V → Bool | .none => false | .bool b => b | .int n => n ≠ 0 | .str t => t ≠ [] | .obj _ t => t
 /-- `options.n` in the branch for "infoset" -/
 def opt (o : Ob) (n : String) : Except E V := match o (cs n) with | some v => .ok v | none => .error (noAttr (cs "Options") (cs n))
 /-- `a and rest` -/
