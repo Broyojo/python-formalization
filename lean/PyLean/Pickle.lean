@@ -28,6 +28,7 @@ import PyLean.Pickle.PWhichProps
 import PyLean.Pickle.PGlobalProps
 import PyLean.Pickle.PGlobalTwins
 import PyLean.Pickle.PutMend
+import PyLean.CoreLibs.Cli.Files
 
 /-!
 `Lib/pickle.py` vs `Modules/_pickle.c`, CPython 3.15.2, on plain data: None,
@@ -492,6 +493,11 @@ def entries : List Entry := [
     source := "Lib/pickletools.py:2888-2930 (after parse_args :2911-2930); Doc/library/pickletools.rst:27-80", status := .proven
     prop := ``MainWhole, thm := some ``mainWhole_proven
     notes := "Scope: argparse is not modelled (the Namespace is the input; usage errors and --help are out); str.format of the preamble is an explicit function; reads do not raise; stdin starts at offset 0. Wrong functions rejected on 3.15.2: a preamble for a single file, a memo never kept, annotate 1, the name - instead of <stdin>, -o ignored." },
+  { id := "pickletools-main-cli", pyFile := "Lib/pickletools.py", pyFns := ["_main"]
+    statement := "pickletools._main(args), whole body from the command line on (sys.argv[1:] for None), for every world: argparse with one or more pickle_file, -o/--output FILE, -m/--memo, -l/--indentlevel int (4), -a/--annotate, -p/--preamble TEXT ('==> {name} <=='), -h (help and SystemExit(0); an error: its message and SystemExit(2)). With -m one new dict is the memo of every call, else None; annotate is 30 with -a, else 0. The output is open(FILE, 'w') for -o, else sys.stdout. For each file in order: if there are several, preamble.format(name=file, or '<stdin>' for '-') and a newline are written to the output; then dis(file, output, memo, indentlevel, annotate) runs on sys.stdin.buffer for '-', else on open(file, 'rb'), which is closed however dis ends. At the end, also after an exception, the output is closed unless it is what sys.stdout is then. An exception ends the run at once and is passed on; one of a close replaces it. No other function meets this."
+    source := "Lib/pickletools.py:2888-2930; Lib/argparse.py:2148-2504, :2942-2958; Doc/library/pickletools.rst, command-line usage", status := .proven
+    prop := ``PyLean.CoreLibs.Cli.Files.PtLaw, thm := some ``PyLean.CoreLibs.Cli.Files.ptLaw_proven
+    notes := "What dis writes is in its own entries. argparse is the mirror in CoreLibs/Cli/Argparse.lean, with nargs='+' as '*' plus the error for an empty list (Files.lean). Limits: gettext gives the English messages, the texts of usage and help are operations of the world, the arguments are exact str, and __exit__ of a file gives a false value. Wrong functions refuted: ptNoAnnotate_wrong (no -a), ptOutFlag_wrong (-o without a value), ptIndent_wrong (default 0), ptNoClose_wrong (output left open after an exception), ptAlways_wrong (the line for one file too). Test: difftest/mend3_files_diff.py." },
   { id := "pickletools-main-stdin-pipe", pyFile := "Lib/pickletools.py"
     pyFns := ["_main", "_genops"]
     statement := "python -m pickletools - disassembles a pickle on standard input, whatever kind of file stdin is."

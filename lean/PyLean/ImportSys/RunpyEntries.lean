@@ -3,6 +3,7 @@ import PyLean.ImportSys.ResolveNameProps
 import PyLean.ImportSys.PyCompileProps
 import PyLean.ImportSys.RunpyMore
 import PyLean.ImportSys.RunpyPath
+import PyLean.CoreLibs.Cli.Files
 
 /-!
 Registry entries for `Lib/runpy.py`, `Lib/pkgutil.py` and `Lib/py_compile.py` (CPython 3.15.2).
@@ -105,7 +106,12 @@ def runpyEntries : List Entry := [
     statement := "py_compile.main(): ['-'] reads the file names from stdin with the newline stripped; for each name compile(name, cfile, doraise=True) with cfile None when sys.implementation.cache_tag is true and rpartition('.')[0] + '.pyc' otherwise; the first PyCompileError or OSError ends the run with SystemExit(1), its message written to stderr unless --quiet (or empty); other exceptions propagate; parse_args(), sys.stdin.readlines(), sys.implementation.cache_tag and its truth test raising propagate with nothing more compiled."
     source := "Lib/py_compile.py:176-210; Lib/argparse.py (ArgumentParser.exit)"
     status := .proven, prop := ``MainRules, thm := some ``mainRules_proven
-    notes := "Wrong-function test: continuing after a failing file fails clause 8; writing the message under --quiet fails clause 8; using rpartition when cache_tag is set fails clause 8; treating a failing readlines() as an empty list fails clause 4; treating a raising cache_tag truth test as false fails clause 7; a main that ignores a parse_args failure fails clause 1. Difftest cmain at 100% (stdin lists, missing files, syntax errors, cache_tag None)." }
+    notes := "Wrong-function test: continuing after a failing file fails clause 8; writing the message under --quiet fails clause 8; using rpartition when cache_tag is set fails clause 8; treating a failing readlines() as an empty list fails clause 4; treating a raising cache_tag truth test as false fails clause 7; a main that ignores a parse_args failure fails clause 1. Difftest cmain at 100% (stdin lists, missing files, syntax errors, cache_tag None)." },
+  { id := "importsys-pycompile-main-cli", pyFile := "Lib/py_compile.py", pyFns := ["main"]
+    statement := "py_compile.main(), whole body from sys.argv[1:] on, for every world: argparse with -h/--help, -q/--quiet and one or more filenames (-h: help and SystemExit(0); an error, among them 'the following arguments are required: filenames': its message and SystemExit(2)). The names are those, or for the single name '-' the lines of sys.stdin.readlines() without their final newlines. For each in order: sys.implementation.cache_tag is read and tested, compile(name, cfile, doraise=True) runs with cfile None for a true tag and else the name up to its last dot (nothing without a dot) plus '.pyc'. A PyCompileError ends the program with SystemExit(1) after its msg, an OSError after str(error), on sys.stderr unless the text is empty or --quiet is given; every other exception is passed on, also from the steps in between; if all compile, the result is None. No other function meets this."
+    source := "Lib/py_compile.py:176-210; Lib/argparse.py:2148-2504, :2936-2958", status := .proven
+    prop := ``PyLean.CoreLibs.Cli.Files.PycLaw, thm := some ``PyLean.CoreLibs.Cli.Files.pycLaw_proven
+    notes := "argparse is the mirror in CoreLibs/Cli/Argparse.lean, with nargs='+' as '*' plus the error for an empty list (Files.lean). Limits: gettext gives the English messages, the texts of usage and help are operations of the world, sys.argv holds exact str and error.msg is a str. Wrong functions refuted: pycSilent_wrong (--silent for --quiet), pycNoStdin_wrong, pycGoOn_wrong (goes on after a failure), pycNamed_wrong (a cfile whatever the tag), pycNewline_wrong, pycLoud_wrong. Test: difftest/mend3_files_diff.py." }
 ]
 
 end PyLean.ImportSys.Run

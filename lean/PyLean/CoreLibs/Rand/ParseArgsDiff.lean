@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.Cli.Replay
 import PyLean.CoreLibs.Rand.MainCli
+import PyLean.CoreLibs.Cli.FilesDiff
 
 /-! Difftest of `_parse_args` and `main` of Lib/random.py: `rand.parse_args` and `rand.main` replay a run (Cli/Replay.lean), `rand.parser` gives the data of
 the parser. -/
@@ -29,6 +30,6 @@ def runCli (fn : String) (j : Json) : Option (Except String Json) :=
   | "parse_args" => some (result (fun p : _ × _ => Json.arr #[nsJ p.1, toJson p.2]) j (parseArgsR (cliR j) (argsOf j)))
   | "main" => some (result valJ j (mainR (randR j) (argsOf j)))
   | "parser" => some (.ok (parserJ randParser))
-  | _ => none
+  | _ => PyLean.CoreLibs.Cli.Files.runFiles fn j
 
 end PyLean.CoreLibs.Rand.Cli
