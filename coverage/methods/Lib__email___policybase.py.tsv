@@ -6,7 +6,7 @@ Lib/email/_policybase.py	69	85	_PolicyBase.clone	clone(self, **kw)	modelled	emai
 Lib/email/_policybase.py	87	92	_PolicyBase.__setattr__	__setattr__(self, name, value)	modelled	email-policybase	
 Lib/email/_policybase.py	94	100	_PolicyBase.__add__	__add__(self, other)	modelled	email-policybase	
 Lib/email/_policybase.py	103	106	_append_doc	_append_doc(doc, added_doc)	modelled	email-policybase,values-email-append-doc	
-Lib/email/_policybase.py	108	118	_extend_docstrings	_extend_docstrings(cls)	todo		awaiting re-review: email-policybase,textlibs-email-extend-docstrings-law
+Lib/email/_policybase.py	108	118	_extend_docstrings	_extend_docstrings(cls)	todo		withdrawn: NAME-CUT ONLY: noAttr has the whole class name for every class; type.__getattribute__ prints %.100s (typeobject.c:6726, seen with a class name of 150 characters); say that names are at most 100 characters or cut them. Otherwise good: Joined, New and Many fix all docstrings and the exception, email-policybase says that the class is returned; entries were email-policybase,textlibs-email-extend-docstrings-law
 Lib/email/_policybase.py	186	203	Policy.handle_defect	handle_defect(self, obj, defect)	modelled	email-policy-methods	
 Lib/email/_policybase.py	205	216	Policy.register_defect	register_defect(self, obj, defect)	modelled	email-policy-methods	
 Lib/email/_policybase.py	218	235	Policy.header_max_count	header_max_count(self, name)	modelled	email-policy-methods	

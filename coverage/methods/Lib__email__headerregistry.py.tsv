@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/headerregistry.py	12	52	Address.__init__	__init__(self, display_name='', username='', domain='', addr_spec=None)	todo		awaiting re-review: textlibs-email-address-init-law
+Lib/email/headerregistry.py	12	52	Address.__init__	__init__(self, display_name='', username='', domain='', addr_spec=None)	modelled	textlibs-email-address-init-law	
 Lib/email/headerregistry.py	55	56	Address.display_name	display_name(self)	modelled	email-address-group	
 Lib/email/headerregistry.py	59	60	Address.username	username(self)	modelled	email-address-group	
 Lib/email/headerregistry.py	63	64	Address.domain	domain(self)	modelled	email-address-group	
@@ -21,17 +21,17 @@ Lib/email/headerregistry.py	211	219	BaseHeader.__reduce__	__reduce__(self)	model
 Lib/email/headerregistry.py	222	223	BaseHeader._reconstruct	_reconstruct(cls, value)	modelled	email-base-header	
 Lib/email/headerregistry.py	225	251	BaseHeader.fold	fold(self, *, policy)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the folded text for an actual name, value and policy
 Lib/email/headerregistry.py	254	255	_reconstruct_header	_reconstruct_header(cls_name, bases, value)	modelled	email-base-header	
-Lib/email/headerregistry.py	264	266	UnstructuredHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: textlibs-email-unstructured-header-parse
+Lib/email/headerregistry.py	264	266	UnstructuredHeader.parse	parse(cls, value, kwds)	modelled	textlibs-email-unstructured-header-parse	
 Lib/email/headerregistry.py	291	309	DateHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say datetime, decoded and the defects for an actual text or datetime
 Lib/email/headerregistry.py	311	313	DateHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	316	317	DateHeader.datetime	datetime(self)	modelled	email-header-classes	
-Lib/email/headerregistry.py	330	333	AddressHeader.value_parser	value_parser(value)	todo		awaiting re-review: textlibs-email-address-value-parser-law
+Lib/email/headerregistry.py	330	333	AddressHeader.value_parser	value_parser(value)	modelled	textlibs-email-address-value-parser-law	
 Lib/email/headerregistry.py	336	361	AddressHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the groups, addresses, decoded text and defects for an actual text or actual Address and Group objects
 Lib/email/headerregistry.py	363	366	AddressHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	369	370	AddressHeader.groups	groups(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	373	377	AddressHeader.addresses	addresses(self)	modelled	email-header-classes,values-email-header-addresses	
 Lib/email/headerregistry.py	388	392	SingleAddressHeader.address	address(self)	modelled	email-header-classes	
-Lib/email/headerregistry.py	407	416	MIMEVersionHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: textlibs-email-mime-version-header-parse
+Lib/email/headerregistry.py	407	416	MIMEVersionHeader.parse	parse(cls, value, kwds)	modelled	textlibs-email-mime-version-header-parse	
 Lib/email/headerregistry.py	418	422	MIMEVersionHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	425	426	MIMEVersionHeader.major	major(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	429	430	MIMEVersionHeader.minor	minor(self)	modelled	email-header-classes	
@@ -45,11 +45,11 @@ Lib/email/headerregistry.py	480	481	ContentTypeHeader.subtype	subtype(self)	mode
 Lib/email/headerregistry.py	484	485	ContentTypeHeader.content_type	content_type(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	492	495	ContentDispositionHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	498	499	ContentDispositionHeader.content_disposition	content_disposition(self)	modelled	email-header-classes	
-Lib/email/headerregistry.py	509	512	ContentTransferEncodingHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: textlibs-email-cte-header-parse
+Lib/email/headerregistry.py	509	512	ContentTransferEncodingHeader.parse	parse(cls, value, kwds)	todo		withdrawn: INPUT LEFT OUT WITHOUT A WORD: needs a reading by IMOk, which base64 "x", base64 . and the value "x" do not have, and no clause for an exception behind the token; a function that loses the earlier defects or raises for these texts passes, while the English speaks of every v; say treeKw for every tree that parse_content_transfer_encoding_header gives and the exception for each that it raises, as textlibs-email-mime-version-header-parse does. Otherwise good; entries were textlibs-email-cte-header-parse
 Lib/email/headerregistry.py	514	516	ContentTransferEncodingHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	519	520	ContentTransferEncodingHeader.cte	cte(self)	modelled	email-header-classes	
-Lib/email/headerregistry.py	529	532	MessageIDHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: textlibs-email-message-id-header-parse
-Lib/email/headerregistry.py	541	544	ReferencesHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: textlibs-email-references-header-parse
+Lib/email/headerregistry.py	529	532	MessageIDHeader.parse	parse(cls, value, kwds)	modelled	textlibs-email-message-id-header-parse	
+Lib/email/headerregistry.py	541	544	ReferencesHeader.parse	parse(cls, value, kwds)	modelled	textlibs-email-references-header-parse	
 Lib/email/headerregistry.py	578	594	HeaderRegistry.__init__	__init__(self, base_class=BaseHeader, default_class=UnstructuredHeader, use_default_map=True)	modelled	email-header-registry,email-registry-law	
 Lib/email/headerregistry.py	596	600	HeaderRegistry.map_to_type	map_to_type(self, name, cls)	modelled	email-header-registry,email-registry-law	
 Lib/email/headerregistry.py	602	604	HeaderRegistry.__getitem__	__getitem__(self, name)	modelled	email-header-registry,email-registry-law	

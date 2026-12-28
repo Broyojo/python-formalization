@@ -137,7 +137,7 @@ Lib/logging/__init__.py	1991	1992	LoggerAdapter.manager	manager(self)	modelled	l
 Lib/logging/__init__.py	1995	1996	LoggerAdapter.manager	manager(self, value)	modelled	lg-adapter	
 Lib/logging/__init__.py	1999	2000	LoggerAdapter.name	name(self)	modelled	lg-adapter	
 Lib/logging/__init__.py	2002	2005	LoggerAdapter.__repr__	__repr__(self)	modelled	lg-adapter	
-Lib/logging/__init__.py	2017	2153	basicConfig	basicConfig(**kwargs)	todo		awaiting re-review: rt-logging-basic-config,lg-config,lg-law-locks
+Lib/logging/__init__.py	2017	2153	basicConfig	basicConfig(**kwargs)	modelled	rt-logging-basic-config,lg-config,lg-law-locks	
 Lib/logging/__init__.py	2160	2168	getLogger	getLogger(name=None)	modelled	lg-module	
 Lib/logging/__init__.py	2170	2178	critical	critical(msg, *args, **kwargs)	modelled	lg-module	
 Lib/logging/__init__.py	2180	2184	fatal	fatal(msg, *args, **kwargs)	modelled	lg-module	
