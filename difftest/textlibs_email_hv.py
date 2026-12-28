@@ -1,13 +1,14 @@
 """Differential test: get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, ContentTypeHeader, ContentDispositionHeader, MessageIDHeader and ReferencesHeader,
-Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, parse_content_type_header, parse_content_disposition_header, TokenList.startswith_fws, and display_name and value of DisplayName.
+Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
-with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean, Em/HvParam.lean and Em/HvAddrHd.lean.
+with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean, Em/HvParam.lean, Em/HvAddrHd.lean and Em/HvDate.lean.
 
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
 
+import datetime
 import sys
 
 import common
@@ -185,10 +186,67 @@ def head_kwds(value, d0):
     return {"ok": [[[k, enc[k](x)] for k, x in kw.items()], exc]}
 
 
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+ZONES = ["-0000", "+0000", "GMT", "UT", "EST", "PDT", "+0100", "-0530", "+2359", "-2359", "+2400", "-2400", "+0060", "+12345", "XYZ", "", "+99999999999999999999", "-0001", "+01:00", "gmt", "Z"]
+
+
+def date_text(r):
+    """A date text: mostly as RFC 5322 has it, with numbers in and out of their ranges, and now and then with a change"""
+    y = r.choice([1, 99, 100, 999, 1970, 2000, 2001, 2024, 9999, 10000, 0, 68, 69, r.randint(1, 9999)])
+    ys = r.choice(["%04d", "%04d", "%d"]) % y
+    d = r.choice([1, 9, 28, 29, 30, 31, 32, 0, r.randint(1, 28), r.randint(1, 28)])
+    t = "%02d:%02d" % (r.choice([0, 23, 24, r.randint(0, 23)]), r.choice([0, 59, 60, r.randint(0, 59)])) + (r.choice([":%02d", ":%02d", ".%02d"]) % r.choice([0, 59, 60, r.randint(0, 59)]) if r.random() < 0.7 else "")
+    w = [r.choice(["", r.choice(DAYS) + ", ", r.choice(DAYS) + " ", r.choice(DAYS).lower() + ","]) + r.choice(["%d", "%02d"]) % d, r.choice(MONTHS) if r.random() < 0.9 else r.choice(["january", "DEC", "Foo", "Sept"]), ys, t, r.choice(ZONES)]
+    if r.random() < 0.1:
+        r.shuffle(w)
+    if r.random() < 0.1:
+        del w[r.randrange(5)]
+    v = r.choice([" ", " ", " ", "  ", "-", "\t"]).join(w)
+    if r.random() < 0.15:
+        k = r.randint(0, len(v))
+        v = v[:k] + r.choice(["x", " ", ",", "+", "-", ":", "é", "\n", "(c)", "\u0663", "9" * 20, "\udc80"]) + v[k + r.randint(0, 2):]
+    return v
+
+
+def dates(r):
+    """What DateHeader.parse gets: a text, None, or a datetime; as JSON and as it is"""
+    x = r.random()
+    if x < 0.7:
+        v = date_text(r) if x < 0.66 else r.choice(["", " ", "x", "=?utf-8?q?b?="])
+        return None, v, v
+    if x < 0.72:
+        return "none", "", None
+    off = r.choice([None, None, 0, 60, -60, 3600, -18000, 19800, 86399, -86399, 1, -1, 3661, r.randint(-86399, 86399)])
+    y = r.choice([1, 999, 1970, 2000, 2024, 9999, r.randint(1, 9999)])
+    f = [y, r.randint(1, 12), r.randint(1, 28), r.randint(0, 23), r.randint(0, 59), r.randint(0, 59)]
+    if r.random() < 0.2:
+        f[1:3] = r.choice([[1, 31], [12, 31], [2, 28], [3, 1]])
+    tz = None if off is None else r.choice([datetime.timezone.utc, datetime.timezone(datetime.timedelta(0), "x")]) if off == 0 else datetime.timezone(datetime.timedelta(seconds=off))
+    return f + [off], "", datetime.datetime(*f, r.choice([0, 0, 5, 999999]), tzinfo=tz)
+
+
+def date_kwds(value, d0):
+    kw = {"defects": [errors.HeaderDefect(m) for m in d0]}
+    exc = None
+    try:
+        headerregistry.DateHeader.parse(value, kw)
+    except Exception as e:
+        exc = T.email_exc_j(e)
+
+    def when(t):
+        if t is None:
+            return None
+        o = t.utcoffset()
+        return [t.year, t.month, t.day, t.hour, t.minute, t.second, None if o is None else o.days * 86400 + o.seconds]
+    enc = {"defects": lambda x: [T.email_defect_j(d) for d in x], "parse_tree": T.email_tok_j, "decoded": T.cps, "datetime": when}
+    return {"ok": [[[k, enc[k](x)] for k, x in kw.items()], exc]}
+
+
 def step(r):
     if r.random() < 0.06:
         return starts(r)
-    fn = r.choice(LEXERS + list(CLS) * 2 + ["emh.addr", "emh.addr", "emh.addr", "emh.vp", "emh.vp", "emh.ah", "emh.ah", "emh.ah", "emh.dn", "emh.dn", "emh.dn"])
+    fn = r.choice(LEXERS + list(CLS) * 2 + ["emh.addr", "emh.addr", "emh.addr", "emh.vp", "emh.vp", "emh.ah", "emh.ah", "emh.ah", "emh.date", "emh.date", "emh.date", "emh.dn", "emh.dn", "emh.dn"])
     args = None
     if fn == "emh.addr":
         v = "".join(r.choice(SPEC if r.random() < 0.6 else ["a", "@", "x.y@z.w", "a@b"]) for _ in range(r.randint(0, 5)))
@@ -198,6 +256,8 @@ def step(r):
     elif fn == "emh.dn":
         args = [r.random() < 0.4, r.random() < 0.4, r.choice([0, 0, 0, 1])]
         v = "".join(r.choice(NAME if r.random() < 0.7 else NAME[:4]) for _ in range(r.randint(1, 6))) + ("<a@b>" if args[0] or r.random() < 0.2 else "")
+    elif fn == "emh.date":
+        date, v, value = dates(r)
     elif fn == "emh.ah":
         how, items, v, value = heads(r)
     elif fn == "emh.vp":
@@ -240,6 +300,9 @@ def step(r):
             c["fn"] = fn
             c["how"] = args
             c["_py"] = display(v, *args)
+        elif fn == "emh.date":
+            c["fn"], c["date"] = fn, date
+            c["_py"] = date_kwds(value, d0)
         elif fn == "emh.ah":
             c["fn"], c["how"], c["items"] = fn, how, items
             c["_py"] = head_kwds(value, d0)

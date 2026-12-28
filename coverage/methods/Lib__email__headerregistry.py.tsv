@@ -22,7 +22,7 @@ Lib/email/headerregistry.py	222	223	BaseHeader._reconstruct	_reconstruct(cls, va
 Lib/email/headerregistry.py	225	251	BaseHeader.fold	fold(self, *, policy)	todo		awaiting re-review: textlibs-email-header-fold
 Lib/email/headerregistry.py	254	255	_reconstruct_header	_reconstruct_header(cls_name, bases, value)	modelled	email-base-header	
 Lib/email/headerregistry.py	264	266	UnstructuredHeader.parse	parse(cls, value, kwds)	modelled	textlibs-email-unstructured-header-parse	
-Lib/email/headerregistry.py	291	309	DateHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say datetime, decoded and the defects for an actual text or datetime
+Lib/email/headerregistry.py	291	309	DateHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: textlibs-email-date-header-parse
 Lib/email/headerregistry.py	311	313	DateHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	316	317	DateHeader.datetime	datetime(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	330	333	AddressHeader.value_parser	value_parser(value)	modelled	textlibs-email-address-value-parser-law	

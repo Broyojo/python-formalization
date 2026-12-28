@@ -5,6 +5,7 @@ import PyLean.TextLibs.Em.HvQuo
 import PyLean.TextLibs.Em.HvDisp
 import PyLean.TextLibs.Em.HvParam
 import PyLean.TextLibs.Em.HvAddrHd
+import PyLean.TextLibs.Em.HvDate
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -55,6 +56,10 @@ def ahItem (j : Json) : Except String Ah.Item := do
   let a ← j.getArr?
   if a.getD 0 .null == toJson "addr" then return .addr (← ahAddr (a.getD 1 .null)) else
   return .group ⟨← optS (a.getD 1 .null), ← (← (a.getD 2 .null).getArr?).toList.mapM ahAddr⟩
+def dtJ (t : Dh.Dt) : Json := Json.arr #[toJson t.y, toJson t.mo, toJson t.d, toJson t.h, toJson t.mi, toJson t.s, match t.off with | some o => toJson o | none => Json.null]
+def dhJ : Dh.DKV → Json
+  | .kv x => kvJ x
+  | .dt t => dtJ t
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
@@ -96,6 +101,17 @@ def runHv (fn : String) (j : Json) : Except String Json := do
     let a ← match h, l with | "text", _ => pure (Ah.AVal.text v) | "one", [i] => pure (Ah.AVal.one i) | "many", l => pure (Ah.AVal.many l) | _, _ => throw "how"
     let k := Ah.ahParse cfg (n + 40 * l.length + 200) a d0
     return Json.mkObj [("ok", Json.arr #[Json.arr (k.1.map fun x => Json.arr #[toJson x.1, ahJ x.2]).toArray, match k.2 with | some e => aexcJ e | none => Json.null])]
+  | "emh.date" =>
+    let a := field j "date"
+    let v ← match a with
+      | .ok (.arr l) =>
+        let i (k : Nat) : Except String Int := (l.getD k .null).getInt?
+        let t : Dh.Dt := ⟨← i 0, ← i 1, ← i 2, ← i 3, ← i 4, ← i 5, (i 6).toOption⟩
+        if t.Ok then pure (Dh.DVal.dt t) else throw "no datetime"
+      | .ok (.str _) => pure Dh.DVal.none
+      | _ => pure (Dh.DVal.text v)
+    let k := Dh.dhParse cfg (n + 400) v d0
+    return Json.mkObj [("ok", Json.arr #[Json.arr (k.1.map fun x => Json.arr #[toJson x.1, dhJ x.2]).toArray, match k.2 with | some e => excJ e | none => Json.null])]
   | "emh.mid" => return kwJ (midParse cfg n v d0)
   | "emh.ref" => return kwJ (refParse cfg n v d0)
   | _ => throw "unknown"

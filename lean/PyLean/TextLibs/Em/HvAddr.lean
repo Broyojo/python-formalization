@@ -55,7 +55,8 @@ def AddrInitLaw (f : AInit) : Prop := ∀ cfg n dn us dm as_,
       (∀ e, getAddrSpec cfg n a = .error e → f cfg n dn us dm as_ = .error (.parser e)) ∧
       (∀ t rest, getAddrSpec cfg n a = .ok (t, rest) →
         (∀ e, (specErrs t rest a).head? = some e → f cfg n dn us dm as_ = .error e) ∧
-        (specErrs t rest a = [] → ∀ u d, t.localPart = .ok u → t.domain = .ok d → f cfg n dn us dm as_ = .ok (dn, u, d)))) ∧
+        (specErrs t rest a = [] → (∀ u d, t.localPart = .ok u → t.domain = .ok d → f cfg n dn us dm as_ = .ok (dn, u, d)) ∧
+          (∀ e, t.localPart = .error e → f cfg n dn us dm as_ = .error (.parser e)) ∧ (∀ u e, t.localPart = .ok u → t.domain = .error e → f cfg n dn us dm as_ = .error (.parser e))))) ∧
     (∀ w xs y ys, AtextRun w → (∀ x ∈ xs, AtextRun x) → AtextRun y → (∀ x ∈ ys, AtextRun x) → startsWith (joinDots w xs) (S "=?") = false → startsWith (joinDots y ys) (S "=?") = false →
       (∀ c ∈ joinDots w xs ++ joinDots y ys, isNonPrintable c = false ∧ isSurrogate c = false) → xs.length + ys.length + 2 < n → tr us = false → tr dm = false →
       as_ = some (joinDots w xs ++ 64 :: joinDots y ys) → f cfg n dn us dm as_ = .ok (dn, some (joinDots w xs), some (joinSplit (joinDots y ys)))))
@@ -152,9 +153,10 @@ theorem addrInitLaw_proven : AddrInitLaw addrInit := by
       (∀ e, getAddrSpec cfg n a = .error e → addrInit cfg n dn us dm as_ = .error (.parser e)) ∧
       (∀ t rest, getAddrSpec cfg n a = .ok (t, rest) →
         (∀ e, (specErrs t rest a).head? = some e → addrInit cfg n dn us dm as_ = .error e) ∧
-        (specErrs t rest a = [] → ∀ u d, t.localPart = .ok u → t.domain = .ok d → addrInit cfg n dn us dm as_ = .ok (dn, u, d))) := by
+        (specErrs t rest a = [] → (∀ u d, t.localPart = .ok u → t.domain = .ok d → addrInit cfg n dn us dm as_ = .ok (dn, u, d)) ∧
+          (∀ e, t.localPart = .error e → addrInit cfg n dn us dm as_ = .error (.parser e)) ∧ (∀ u e, t.localPart = .ok u → t.domain = .error e → addrInit cfg n dn us dm as_ = .error (.parser e)))) := by
       intro a ha h1 h2; subst ha
-      refine ⟨fun e he => by rw [st]; unfold addrRest; dsimp only; rw [h1, h2, he]; rfl, fun t rest ht => ⟨fun e he => ?_, fun he u d hu hd => ?_⟩⟩
+      refine ⟨fun e he => by rw [st]; unfold addrRest; dsimp only; rw [h1, h2, he]; rfl, fun t rest ht => ⟨fun e he => ?_, fun he => ?_⟩⟩
       · rw [st]; unfold addrRest; dsimp only; rw [h1, h2, ht]; unfold specErrs opt at he
         cases rest with
         | cons x r => simp at he; subst he; rfl
@@ -165,8 +167,9 @@ theorem addrInitLaw_proven : AddrInitLaw addrInit := by
       · rw [st]; unfold addrRest; dsimp only; rw [h1, h2, ht]; unfold specErrs opt at he
         cases rest with
         | cons x r => simp at he
-        | nil => have : t.allDefects = [] := by simpa using he
-                 simp [this, hu, hd]
+        | nil =>
+          have : t.allDefects = [] := by simpa using he
+          exact ⟨fun u d hu hd => by simp [this, hu, hd], fun e hu => by simp [this, hu], fun u e hu hd => by simp [this, hu, hd]⟩
     refine ⟨fun ha => by subst ha; rw [st]; rfl, fun a ha q => by subst ha; rw [st]; unfold addrRest; dsimp only; rw [if_pos (by simpa using q)], key, ?_⟩
     intro w xs y ys hw hx hy hz e1 e2 hc hn h1 h2 ha
     let A : Addr := ⟨.runs [] w xs [], .runs [] y ys []⟩
@@ -177,7 +180,7 @@ theorem addrInitLaw_proven : AddrInitLaw addrInit := by
     obtain ⟨tok, g, lt, dt, rfl, ⟨ks, kp, kq, rfl, k1, k2, k3⟩, ks', kp', kq', rfl, k1', k2', k3'⟩ := addrSpecSpec_proven.1 cfg n A [] ok (by simp [A, Addr.fuel, LP.fuel, Dom.fuel, segsText]; omega)
     cases k2; cases k3; cases k2'; cases k3'
     rw [tx, List.append_nil] at g
-    refine ((key _ ha h1 h2).2 _ _ g).2 ?_ _ _ ?_ ?_
+    refine (((key _ ha h1 h2).2 _ _ g).2 ?_).1 _ _ ?_ ?_
     · have a := datKids_def _ _ _ k1 fun c h => hc c (by simp [h])
       have b := datKids_def _ _ _ k1' fun c h => hc c (by simp [h])
       simp [specErrs, opt, Tok.allDefects, allDefectsL, a, b, VT]
