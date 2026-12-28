@@ -7,6 +7,7 @@ import PyLean.TextLibs.Em.HvQuo
 import PyLean.TextLibs.Em.HvDisp
 import PyLean.TextLibs.Em.HvType
 import PyLean.TextLibs.Em.DocExt
+import PyLean.TextLibs.Em.FoldTree
 
 /-! Registry entries for the parsers of single header values, the header classes that call them, the parts of a message and the header lines -/
 
@@ -18,6 +19,11 @@ open PyLean PyLean.Registry
 theorem Em.Pt.findBodyLawHere : Em.Pt.FindBodyLawHere := Em.Pt.findBodyLaw_proven
 theorem Em.Pt.attachmentsLawHere : Em.Pt.AttachmentsLawHere := Em.Pt.attachmentsLaw_proven
 theorem Em.Hd.headersLawHere : Em.Hd.HeadersLawHere := Em.Hd.headersLaw_proven
+
+abbrev Email.Fd.FoldLawHere : Prop := Email.Fd.FoldLaw Email.refoldParseTree
+theorem Email.Fd.foldLawHere : Email.Fd.FoldLawHere := Email.Fd.foldLaw_proven
+abbrev Email.Fd.HeaderFoldLawHere : Prop := Email.Fd.HeaderFoldLaw Email.headerFold
+theorem Email.Fd.headerFoldLawHere : Email.Fd.HeaderFoldLawHere := Email.Fd.headerFoldLaw_proven
 
 def emHvEntries : List Entry := [
   { id := "textlibs-email-qcontent-law", pyFile := "Lib/email/_header_value_parser.py", pyFns := ["get_qcontent"]
@@ -139,7 +145,17 @@ def emHvEntries : List Entry := [
     statement := "parse_content_type_header(v): an empty v gives no elements and a HeaderMissingRequiredValue; if get_token refuses v there is one InvalidHeaderDefect with v and the elements found in v. If no / follows the first token there is one defect, the elements found in the rest, and maintype is not set. Behind the /: if get_token refuses the rest, one defect with it, the elements found in it, and maintype alone is set. Else maintype and subtype are the values of the two tokens without white space at their ends and in lower case; nothing may follow, or ; and the tree of the parameters; for anything else there is one defect with the rest, the elements found in it, and neither of the two is set. What is not set is read from the class: text and plain. The elements found in a text are those that _find_mime_parameters gives to an empty token list, whatever the text is. An exception that is no HeaderParseError leaves the function."
     source := "Lib/email/_header_value_parser.py:2703-2757", status := .proven
     prop := ``Email.Ct.TypeHdrLawHere, thm := some ``Email.Ct.typeHdrLawHere
-    notes := "parse_mime_parameters, _find_mime_parameters and get_token are named by their results; they have rows of their own. The elements found in a wrong text are what _find_mime_parameters gives to an empty list, for every text; fmp_found proves that the list with the token, the defect and the attributes gets just these. Limits: v is a text; the model bounds the loops, and that a large enough bound exists for each text is tested, not proven. Wrong functions refuted in Lean: ct_wrong1 to 5 (maintype kept and no defect for a quoted string behind the subtype; text and plain without a defect for every value; maintype set although no / follows; maintype and subtype kept when other text follows; no defect for a missing subtype). Compared with CPython 3.15.2 by difftest/textlibs_email_hv.py." }
+    notes := "parse_mime_parameters, _find_mime_parameters and get_token are named by their results; they have rows of their own. The elements found in a wrong text are what _find_mime_parameters gives to an empty list, for every text; fmp_found proves that the list with the token, the defect and the attributes gets just these. Limits: v is a text; the model bounds the loops, and that a large enough bound exists for each text is tested, not proven. Wrong functions refuted in Lean: ct_wrong1 to 5 (maintype kept and no defect for a quoted string behind the subtype; text and plain without a defect for every value; maintype set although no / follows; maintype and subtype kept when other text follows; no defect for a missing subtype). Compared with CPython 3.15.2 by difftest/textlibs_email_hv.py." },
+  { id := "textlibs-email-fold-tree", pyFile := "Lib/email/_header_value_parser.py", pyFns := ["_refold_parse_tree", "TokenList.fold"]
+    statement := "t.fold(policy=policy) and _refold_parse_tree(t, policy=policy) for a token list t. If the class of t allows encoded words, its elements go to _refold_with_ew, else to _refold_without_ew, from one empty line on, with the encoding utf-8 for a policy with utf8 and us-ascii for another, and with the limit max_line_length, or sys.maxsize if that is 0 or None. Every line that comes back gets policy.linesep behind it, the last one too; an exception comes out as it is. If each element can be encoded and has no line break, a ptext or an element with a vtext in it has no special character, and all the texts fit on one line, the result is str() of the elements one after the other, and one linesep. In a class without encoded words the elements need only be encodable for this; if there the first element is not ASCII and the policy has no utf8, HeaderWriteError(\"Non-ASCII <token_type> '<text>' is invalid under current policy setting (utf8=False)\") is raised, unless the element has an UndecodableBytesDefect."
+    source := "Lib/email/_header_value_parser.py:177-178, 2847-2856", status := .proven
+    prop := ``Email.Fd.FoldLawHere, thm := some ``Email.Fd.foldLawHere
+    notes := "The two functions that make the lines are named by their results; they have rows and entries of their own (textlibs-email-refold-with, textlibs-email-fold-without). fold is the one call of _refold_parse_tree; MsgID and its subclasses have another fold. Limits: no MimeParameters in the tree, whose str() is not modelled; max_line_length is not negative; n bounds the loops, and for the case of one line a bound is given. Wrong functions refuted in Lean (Em/FoldTree.lean): one fixed text for every tree; no linesep at the end; a max_line_length of 0 as a small limit; _refold_with_ew for every class; utf-8 for every policy. Compared with CPython 3.15.2 by difftest/textlibs_email_fold.py, for the lists that the parsers make and the lists in them." },
+  { id := "textlibs-email-header-fold", pyFile := "Lib/email/headerregistry.py", pyFns := ["BaseHeader.fold"]
+    statement := "h.fold(policy=policy) of a header with the name m and the parse tree t: the fold of a list of the name with a colon, one blank if t has elements, and t as one element, each line with a linesep. If m and t can be encoded with the encoding of the policy and have no line break, t is no ptext and has no vtext with special characters in it, and the line is not longer than max_line_length (0 or None: no limit), the result is 'm: ' + str(t) + linesep, and 'm:' + str(t) + linesep for a t without elements."
+    source := "Lib/email/headerregistry.py:225-251", status := .proven
+    prop := ``Email.Fd.HeaderFoldLawHere, thm := some ``Email.Fd.headerFoldLawHere
+    notes := "The lines of the general case are those of _refold_with_ew, which has a row and an entry of its own. Limits as in textlibs-email-fold-tree: no MimeParameters in t, so Content-Type and Content-Disposition with parameters are outside. Wrong functions refuted in Lean (Em/FoldTree.lean): the value without the name; a blank behind the colon also for an empty value; no colon. Compared with CPython 3.15.2 by difftest/textlibs_email_fold.py, for headers of nine names that HeaderRegistry makes." }
 ]
 
 end PyLean.TextLibs

@@ -19,7 +19,7 @@ Lib/email/headerregistry.py	204	205	BaseHeader.name	name(self)	modelled	email-ba
 Lib/email/headerregistry.py	208	209	BaseHeader.defects	defects(self)	modelled	email-base-header	
 Lib/email/headerregistry.py	211	219	BaseHeader.__reduce__	__reduce__(self)	modelled	email-base-header	
 Lib/email/headerregistry.py	222	223	BaseHeader._reconstruct	_reconstruct(cls, value)	modelled	email-base-header	
-Lib/email/headerregistry.py	225	251	BaseHeader.fold	fold(self, *, policy)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the folded text for an actual name, value and policy
+Lib/email/headerregistry.py	225	251	BaseHeader.fold	fold(self, *, policy)	todo		awaiting re-review: textlibs-email-header-fold
 Lib/email/headerregistry.py	254	255	_reconstruct_header	_reconstruct_header(cls_name, bases, value)	modelled	email-base-header	
 Lib/email/headerregistry.py	264	266	UnstructuredHeader.parse	parse(cls, value, kwds)	modelled	textlibs-email-unstructured-header-parse	
 Lib/email/headerregistry.py	291	309	DateHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say datetime, decoded and the defects for an actual text or datetime

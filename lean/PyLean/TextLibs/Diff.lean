@@ -147,6 +147,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "emailfr." then Email.runFrames j
   else if fn.startsWith "emailmp." then Email.runMp j
   else if fn.startsWith "emailacc." then Email.runAcc fn j
+  else if fn.startsWith "emr." then Email.runRefoldAny fn j
   else if fn.startsWith "emailfold." then Email.runFold fn j
   else if fn.startsWith "plist." then Plist.run fn j
   else if fn.startsWith "sq." then SQ.run fn j

@@ -143,4 +143,22 @@ def runFold (fn : String) (j : Json) : Except String Json := do
       | .error e => Json.mkObj [("err", Json.arr #[toJson e.cls, strJ e.msg])]
   return Json.mkObj [("ok", out)]
 
+/-- `emr.*` cases, see difftest/textlibs_email_fold.py: `_refold_parse_tree` of the list at `path` in the tree that the parser `pfn` makes of `v`, or `BaseHeader.fold` of a header with this tree -/
+def runRefoldAny (fn : String) (j : Json) : Except String Json := do
+  let cfg ← cfgJ j
+  let v ← natsJ (← field j "v")
+  let name ← natsJ (← field j "name")
+  let pol : Pol := { mll := ← getNat j "mll", utf8 := ← getBool j "utf8", linesep := ← natsJ (← field j "ls") }
+  let path ← natsJ (← field j "path")
+  let fuel := 40 * (v.length + name.length) + 400
+  let out := match ← parseFor cfg (8 * v.length + 64) (← getStr j "pfn") v with
+    | .error e => Json.mkObj [("err", excJ e)]
+    | .ok t =>
+      let t := path.foldl (fun t i => t.kids.getD i default) t
+      match (if fn == "emr.header" then headerFold cfg pol fuel name t else refoldParseTree cfg pol fuel t) with
+      | .ok s => Json.mkObj [("f", strJ s)]
+      | .error (.base .fuel) => Json.mkObj [("hang", toJson true)]
+      | .error e => Json.mkObj [("err", Json.arr #[toJson e.cls, strJ e.msg])]
+  return Json.mkObj [("ok", out)]
+
 end PyLean.TextLibs.Email
