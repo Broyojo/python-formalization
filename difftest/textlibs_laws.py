@@ -3480,6 +3480,12 @@ def law_mb_keep(rng):
                 first, _, rest = x.partition(b"\n")
                 assert box.get_bytes(k, from_=True) == x, (box.get_bytes(k, from_=True), x)
                 assert box.get_bytes(k) == rest == box.get_file(k).read()
+                if not first.isascii():  # not part of the law: mb-mbox says that this line is decoded as ASCII
+                    try:
+                        box.get_message(k)
+                    except UnicodeDecodeError:
+                        continue
+                    assert False, first
                 m = box.get_message(k)
                 assert m.get_unixfrom() == first.decode() and m.get_from() == first.decode()[5:] and type(m) is (mailbox.mboxMessage if c is mailbox.mbox else mailbox.MMDFMessage)
                 assert m.items() == mailbox.mboxMessage(rest).items() and m.get_payload() == mailbox.mboxMessage(rest).get_payload()
