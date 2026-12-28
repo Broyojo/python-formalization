@@ -5,18 +5,18 @@ Lib/email/_parseaddr.py	183	189	parsedate	parsedate(data)	modelled	emaildate-tup
 Lib/email/_parseaddr.py	192	202	mktime_tz	mktime_tz(data)	modelled	emaildate-tuple-any,rt-email-mktime-tz	
 Lib/email/_parseaddr.py	205	212	quote	quote(str)	modelled	emaildate-tuple-any,emailaddr-quote-law	
 Lib/email/_parseaddr.py	225	244	AddrlistClass.__init__	__init__(self, field)	modelled	emailaddr-init-any	
-Lib/email/_parseaddr.py	246	258	AddrlistClass.gotonext	gotonext(self)	todo		awaiting re-review: rt-emailaddr-gotonext
-Lib/email/_parseaddr.py	260	272	AddrlistClass.getaddrlist	getaddrlist(self)	todo		awaiting re-review: rt-emailaddr-getaddrlist
-Lib/email/_parseaddr.py	274	331	AddrlistClass.getaddress	getaddress(self)	todo		awaiting re-review: rt-emailaddr-getaddress
-Lib/email/_parseaddr.py	333	363	AddrlistClass.getrouteaddr	getrouteaddr(self)	todo		awaiting re-review: rt-emailaddr-getrouteaddr
-Lib/email/_parseaddr.py	365	401	AddrlistClass.getaddrspec	getaddrspec(self)	todo		awaiting re-review: rt-emailaddr-getaddrspec
-Lib/email/_parseaddr.py	403	424	AddrlistClass.getdomain	getdomain(self)	todo		awaiting re-review: rt-emailaddr-getdomain
-Lib/email/_parseaddr.py	426	461	AddrlistClass.getdelimited	getdelimited(self, beginchar, endchars, allowcomments=True)	todo		awaiting re-review: rt-emailaddr-getdelimited
-Lib/email/_parseaddr.py	463	465	AddrlistClass.getquote	getquote(self)	todo		awaiting re-review: rt-emailaddr-getquote
-Lib/email/_parseaddr.py	467	469	AddrlistClass.getcomment	getcomment(self)	todo		awaiting re-review: rt-emailaddr-getcomment
-Lib/email/_parseaddr.py	471	473	AddrlistClass.getdomainliteral	getdomainliteral(self)	todo		awaiting re-review: rt-emailaddr-getdomainliteral
-Lib/email/_parseaddr.py	475	493	AddrlistClass.getatom	getatom(self, atomends=None)	todo		awaiting re-review: rt-emailaddr-getatom
-Lib/email/_parseaddr.py	495	516	AddrlistClass.getphraselist	getphraselist(self)	todo		awaiting re-review: rt-emailaddr-getphraselist
+Lib/email/_parseaddr.py	246	258	AddrlistClass.gotonext	gotonext(self)	modelled	rt-emailaddr-gotonext	
+Lib/email/_parseaddr.py	260	272	AddrlistClass.getaddrlist	getaddrlist(self)	modelled	rt-emailaddr-getaddrlist	
+Lib/email/_parseaddr.py	274	331	AddrlistClass.getaddress	getaddress(self)	modelled	rt-emailaddr-getaddress	
+Lib/email/_parseaddr.py	333	363	AddrlistClass.getrouteaddr	getrouteaddr(self)	modelled	rt-emailaddr-getrouteaddr	
+Lib/email/_parseaddr.py	365	401	AddrlistClass.getaddrspec	getaddrspec(self)	modelled	rt-emailaddr-getaddrspec	
+Lib/email/_parseaddr.py	403	424	AddrlistClass.getdomain	getdomain(self)	modelled	rt-emailaddr-getdomain	
+Lib/email/_parseaddr.py	426	461	AddrlistClass.getdelimited	getdelimited(self, beginchar, endchars, allowcomments=True)	modelled	rt-emailaddr-getdelimited	
+Lib/email/_parseaddr.py	463	465	AddrlistClass.getquote	getquote(self)	modelled	rt-emailaddr-getquote	
+Lib/email/_parseaddr.py	467	469	AddrlistClass.getcomment	getcomment(self)	modelled	rt-emailaddr-getcomment	
+Lib/email/_parseaddr.py	471	473	AddrlistClass.getdomainliteral	getdomainliteral(self)	modelled	rt-emailaddr-getdomainliteral	
+Lib/email/_parseaddr.py	475	493	AddrlistClass.getatom	getatom(self, atomends=None)	modelled	rt-emailaddr-getatom	
+Lib/email/_parseaddr.py	495	516	AddrlistClass.getphraselist	getphraselist(self)	modelled	rt-emailaddr-getphraselist	
 Lib/email/_parseaddr.py	520	525	AddressList.__init__	__init__(self, field)	modelled	emailaddr-list-any,emailaddr-total-law	
 Lib/email/_parseaddr.py	527	528	AddressList.__len__	__len__(self)	modelled	emailaddr-list-any	
 Lib/email/_parseaddr.py	530	537	AddressList.__add__	__add__(self, other)	modelled	emailaddr-set-any,rt-addresslist-operators	

@@ -4,7 +4,7 @@ Lib/email/utils.py	60	66	_sanitize	_sanitize(string)	modelled	emailutils-chars-a
 Lib/email/utils.py	72	104	formataddr	formataddr(pair, charset='utf-8')	modelled	emailutils-format-any,emailutils-pair-law	
 Lib/email/utils.py	107	119	_iter_escaped_chars	_iter_escaped_chars(addr)	modelled	emailutils-strip-any,emailutils-pair-law	
 Lib/email/utils.py	122	144	_strip_quoted_realnames	_strip_quoted_realnames(addr)	modelled	emailutils-strip-any,emailutils-pair-law	
-Lib/email/utils.py	149	190	getaddresses	getaddresses(fieldvalues, *, strict=True)	todo		awaiting re-review: rt-email-getaddresses
+Lib/email/utils.py	149	190	getaddresses	getaddresses(fieldvalues, *, strict=True)	modelled	rt-email-getaddresses	
 Lib/email/utils.py	193	205	_check_parenthesis	_check_parenthesis(addr)	modelled	emailutils-check-any,emailutils-pair-law	
 Lib/email/utils.py	208	215	_pre_parse_validation	_pre_parse_validation(email_header_fields)	modelled	emailutils-check-any,emailutils-pair-law	
 Lib/email/utils.py	218	227	_post_parse_validation	_post_parse_validation(parsed_email_header_tuples)	modelled	emailutils-check-any,emailutils-pair-law	
@@ -12,11 +12,11 @@ Lib/email/utils.py	230	237	_format_timetuple_and_zone	_format_timetuple_and_zone
 Lib/email/utils.py	239	266	formatdate	formatdate(timeval=None, localtime=False, usegmt=False)	modelled	emailutils-date-any,rt-email-formatdate	
 Lib/email/utils.py	268	284	format_datetime	format_datetime(dt, usegmt=False)	modelled	emailutils-date-any,rt-email-format-datetime	
 Lib/email/utils.py	287	312	make_msgid	make_msgid(idstring=None, domain=None)	modelled	emailutils-msgid-any	
-Lib/email/utils.py	315	326	parsedate_to_datetime	parsedate_to_datetime(data)	todo		awaiting re-review: rt-email-parsedate-to-datetime
+Lib/email/utils.py	315	326	parsedate_to_datetime	parsedate_to_datetime(data)	modelled	rt-email-parsedate-to-datetime	
 Lib/email/utils.py	329	356	parseaddr	parseaddr(addr, *, strict=True)	modelled	emailutils-parseaddr-any,emailutils-pair-law	
 Lib/email/utils.py	360	367	unquote	unquote(str)	modelled	emailutils-unquote-any,emailutils-unquote-law	
 Lib/email/utils.py	372	377	decode_rfc2231	decode_rfc2231(s)	modelled	emailutils-rfc2231-any,rt-email-decode-rfc2231	
 Lib/email/utils.py	380	392	encode_rfc2231	encode_rfc2231(s, charset=None, language=None)	modelled	emailutils-rfc2231-any	
-Lib/email/utils.py	398	450	decode_params	decode_params(params)	todo		awaiting re-review: rt-email-decode-params
-Lib/email/utils.py	452	473	collapse_rfc2231_value	collapse_rfc2231_value(value, errors='replace', fallback_charset='us-ascii')	todo		awaiting re-review: rt-email-collapse-rfc2231
+Lib/email/utils.py	398	450	decode_params	decode_params(params)	modelled	rt-email-decode-params	
+Lib/email/utils.py	452	473	collapse_rfc2231_value	collapse_rfc2231_value(value, errors='replace', fallback_charset='us-ascii')	modelled	rt-email-collapse-rfc2231	
 Lib/email/utils.py	482	493	localtime	localtime(dt=None)	modelled	emailutils-date-any	

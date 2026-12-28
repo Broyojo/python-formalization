@@ -4,7 +4,7 @@ Lib/email/utils.py	60	_sanitize	FAITHFUL	yes	yes	yes	Exact on :65-66. Each fail:
 Lib/email/utils.py	72	formataddr	FAITHFUL	yes	yes	yes	Exact on :85-104: the address encoded before the name is looked at, only UnicodeEncodeError of the name caught. Each fail: always quotes, no escapes, '<address>' for no name. The pair law gives parseaddr's answer for every ASCII name; what it leaves out is in its entry.
 Lib/email/utils.py	107	_iter_escaped_chars	FAITHFUL	yes	yes	yes	Exact on :108-119, with exceptions thrown in at a yield and StopIteration made RuntimeError. Each fail: the backslash dropped, the place of the backslash, nothing for a last one.
 Lib/email/utils.py	122	_strip_quoted_realnames	FAITHFUL	yes	yes	yes	Exact on :124-144. Each fail: the quotes kept, an open quote cut off, start = pos.
-Lib/email/utils.py	149	getaddresses	HOLLOW	yes	no	yes	rule A/B/C, class B: strict check by counts, then the parsed list
+Lib/email/utils.py	149	getaddresses	FAITHFUL	yes	yes	yes	rt-email-getaddresses: mirrors :149-190; Class B: both modes on actual values, strict as the default, with the counts that make [('', '')]. These fail: strict ignored; bad fields left out; the count taken with commas in quotes.
 Lib/email/utils.py	193	_check_parenthesis	FAITHFUL	yes	yes	yes	Exact on :195-205. Each fail: only the sum at the end, True for one left open, parentheses in quotes counted.
 Lib/email/utils.py	208	_pre_parse_validation	FAITHFUL	yes	yes	yes	Exact on :209-215. Each fail: the value left out, '' for it, the str and the pair exchanged.
 Lib/email/utils.py	218	_post_parse_validation	FAITHFUL	yes	yes	yes	Exact on :219-227. Each fail: v[0] tested, the pair left out, ']' for '['.
@@ -12,11 +12,11 @@ Lib/email/utils.py	230	_format_timetuple_and_zone	FAITHFUL	yes	yes	yes	Exact on 
 Lib/email/utils.py	239	formatdate	FAITHFUL	yes	yes	yes	The text is fixed by calendar relations; None as 0, the offset the other way, usegmt before localtime each fail.
 Lib/email/utils.py	268	format_datetime	FAITHFUL	yes	yes	yes	The text is fixed for actual dates with the zone; GMT for every tzinfo, +0000 without one, the sign of the offset lost each fail.
 Lib/email/utils.py	287	make_msgid	FAITHFUL	yes	yes	yes	Exact on :302-312, the calls in their order. Each fail: getfqdn called for a given domain, no '.' before idstring, pid and time exchanged.
-Lib/email/utils.py	315	parsedate_to_datetime	HOLLOW	yes	no	yes	rule A/B/C, class C: tuple cut and timezone built
+Lib/email/utils.py	315	parsedate_to_datetime	FAITHFUL	yes	yes	yes	rt-email-parsedate-to-datetime: mirrors :315-326; Class C: the datetime fixed by the inverse of format_datetime and by its fields, and the ValueErrors. These fail: the offset lost; -0000 as UTC; None given for a bad date.
 Lib/email/utils.py	329	parseaddr	FAITHFUL	yes	yes	yes	Exact on :338-356, both modes. Each fail: the first of several addresses when strict, a list not opened, TypeError for what is no str. The pair law gives the pair for ASCII names, in both modes.
 Lib/email/utils.py	360	unquote	FAITHFUL	yes	yes	yes	Exact on :362-367. Each fail: the two replacements exchanged, '<' without '>', a text of one quote emptied. The unquote law undoes quote for every text.
 Lib/email/utils.py	372	decode_rfc2231	FAITHFUL	yes	yes	yes	The parts are fixed for actual texts; a split at every apostrophe, from the right, None for an empty charset each fail.
 Lib/email/utils.py	380	encode_rfc2231	FAITHFUL	yes	yes	yes	Exact on :387-392. Each fail: s with quotes for no charset and no language, utf-8 for ascii, language None written out. A charset None beside a language is written 'None', as in the code.
-Lib/email/utils.py	398	decode_params	HOLLOW	yes	no	yes	rule A/B/C, class B: continuations grouped by regex, sorted, joined and unquoted: nothing on actual values
-Lib/email/utils.py	452	collapse_rfc2231_value	HOLLOW	yes	no	yes	rule A/B/C, class B: exact cases; the decode is opaque
+Lib/email/utils.py	398	decode_params	FAITHFUL	yes	yes	yes	rt-email-decode-params: mirrors :398-450; Class B: the parts of a name joined by number and unquoted, one result for each list. These fail: the order of the list instead of the numbers; 10 sorted before 2; %-escapes left in.
+Lib/email/utils.py	452	collapse_rfc2231_value	FAITHFUL	yes	yes	yes	rt-email-collapse-rfc2231: mirrors :452-473; Class B: the bytes of the text and the codec that reads them are fixed, with us-ascii for None and the fallback for a LookupError. These fail: utf-8 for None; the LookupError let out; a plain text not unquoted.
 Lib/email/utils.py	482	localtime	FAITHFUL	yes	yes	yes	Exact on :491-493; 3.15.2 has no isdst. Each fail: now() for a given dt, the dt itself, UTC for the local zone.

@@ -22,7 +22,7 @@ Lib/logging/__init__.py	455	458	PercentStyle.validate	validate(self)	modelled	lg
 Lib/logging/__init__.py	460	465	PercentStyle._format	_format(self, record)	modelled	lg-styles,lg-law-percent-valid	
 Lib/logging/__init__.py	467	471	PercentStyle.format	format(self, record)	modelled	lg-styles	
 Lib/logging/__init__.py	482	487	StrFormatStyle._format	_format(self, record)	modelled	lg-styles,lg-law-brace-valid	
-Lib/logging/__init__.py	489	505	StrFormatStyle.validate	validate(self)	todo		awaiting re-review: rt-logging-brace-validate
+Lib/logging/__init__.py	489	505	StrFormatStyle.validate	validate(self)	modelled	rt-logging-brace-validate	
 Lib/logging/__init__.py	513	515	StringTemplateStyle.__init__	__init__(self, *args, **kwargs)	modelled	lg-styles	
 Lib/logging/__init__.py	517	519	StringTemplateStyle.usesTime	usesTime(self)	modelled	lg-styles	
 Lib/logging/__init__.py	521	533	StringTemplateStyle.validate	validate(self)	modelled	lg-styles,lg-law-dollar-valid	

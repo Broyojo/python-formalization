@@ -46,12 +46,12 @@ Lib/xml/etree/ElementTree.py	600	621	ElementTree.find	find(self, path, namespace
 Lib/xml/etree/ElementTree.py	623	644	ElementTree.findtext	findtext(self, path, default=None, namespaces=None)	modelled	et-tree	
 Lib/xml/etree/ElementTree.py	646	667	ElementTree.findall	findall(self, path, namespaces=None)	modelled	et-tree	
 Lib/xml/etree/ElementTree.py	669	689	ElementTree.iterfind	iterfind(self, path, namespaces=None)	modelled	et-tree	
-Lib/xml/etree/ElementTree.py	691	746	ElementTree.write	write(self, file_or_filename, encoding=None, xml_declaration=None, default_namespace=None, method=None, *, short_empty_elements=True)	todo		awaiting re-review: rt-etree-write
+Lib/xml/etree/ElementTree.py	691	746	ElementTree.write	write(self, file_or_filename, encoding=None, xml_declaration=None, default_namespace=None, method=None, *, short_empty_elements=True)	modelled	rt-etree-write	
 Lib/xml/etree/ElementTree.py	748	750	ElementTree.write_c14n	write_c14n(self, file)	modelled	et-tree	
 Lib/xml/etree/ElementTree.py	756	803	_get_writer	_get_writer(file_or_filename, encoding)	modelled	et-serialize	
 Lib/xml/etree/ElementTree.py	805	864	_namespaces	_namespaces(elem, default_namespace=None)	modelled	et-serialize,et-law-round-trip,et-law-serialize-error	
 Lib/xml/etree/ElementTree.py	866	914	_serialize_xml	_serialize_xml(write, elem, qnames, namespaces, short_empty_elements, **kwargs)	modelled	et-serialize,et-law-round-trip,et-law-round-trip-cr	
-Lib/xml/etree/ElementTree.py	923	974	_serialize_html	_serialize_html(write, elem, qnames, namespaces, **kwargs)	todo		awaiting re-review: rt-etree-serialize-html
+Lib/xml/etree/ElementTree.py	923	974	_serialize_html	_serialize_html(write, elem, qnames, namespaces, **kwargs)	modelled	rt-etree-serialize-html	
 Lib/xml/etree/ElementTree.py	976	980	_serialize_text	_serialize_text(write, elem)	modelled	et-serialize	
 Lib/xml/etree/ElementTree.py	991	1008	register_namespace	register_namespace(prefix, uri)	modelled	et-serialize	
 Lib/xml/etree/ElementTree.py	1025	1028	_raise_serialization_error	_raise_serialization_error(text)	modelled	et-serialize	
