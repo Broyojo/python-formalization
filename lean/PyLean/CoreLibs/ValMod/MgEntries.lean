@@ -12,6 +12,7 @@ import PyLean.CoreLibs.ValMod.EnVal
 import PyLean.CoreLibs.ValMod.FwVal
 import PyLean.CoreLibs.ValMod.CkVal
 import PyLean.CoreLibs.ValMod.PsVal
+import PyLean.CoreLibs.ValMod.SeVal
 
 /-! Registry entries of the statements about actual messages, headers and charsets of the package email -/
 
@@ -188,5 +189,12 @@ def entries : List Entry := [
     statement := "For every sys.platform, value of the variable _PYTHON_SUBPROCESS_USE_POSIX_SPAWN and outcome of os.confstr. Without os.posix_spawn: False. Else the variable `0` or `1` decides; else True on darwin and sunos5; else os.confstr does. It raises an AttributeError, ValueError or OSError, or gives None: False; any other exception goes on. It gives a text: the result is always a bool. It is True only on linux and for a text of `glibc`, white space and a rest whose fields between dots are all ints. On linux, for `glibc` and decimal numbers with dots between them, it is True exactly if the first is above 2, or is 2 with a second of at least 24, compared as numbers: False for 2.4 and 2.17."
     source := "Lib/subprocess.py:816-864"
     status := .proven, prop := ``Psx.SpawnLaw, thm := some ``Psx.spawnLaw_proven
-    notes := "Assumed: the module is not on Windows (_mswindows is false); an exception is of one of the named classes itself, a subclass such as PermissionError is not described (UnicodeError classes aside); each number has at most 4300 digits, the limit of int(). `are ints` is HttpMod.intOfStr, the model of int(str), also with white space, signs, underscores and other decimal digits, which the test uses. The body is that of SubprocMod/Flags.lean. Tested against CPython 3.15.2 with given os and sys (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: versions compared as texts, the first number alone, the name of the library ignored, the platform ignored. Lean: ValMod/PsVal.lean." } ]
+    notes := "Assumed: the module is not on Windows (_mswindows is false); an exception is of one of the named classes itself, a subclass such as PermissionError is not described (UnicodeError classes aside); each number has at most 4300 digits, the limit of int(). `are ints` is HttpMod.intOfStr, the model of int(str), also with white space, signs, underscores and other decimal digits, which the test uses. The body is that of SubprocMod/Flags.lean. Tested against CPython 3.15.2 with given os and sys (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: versions compared as texts, the first number alone, the name of the library ignored, the platform ignored. Lean: ValMod/PsVal.lean." },
+  { id := "values-select-selector-select"
+    pyFile := "Lib/selectors.py"
+    pyFns := ["SelectSelector.select"]
+    statement := "For every map of registered numbers, each for reading, writing or both, and every pair of lists r and w that select.select gives: the result is a list in which no number is twice, and (key, m) is in it exactly if key is registered, its number is in r or w, and m has EVENT_READ exactly if the number is in r and registered for reading, and EVENT_WRITE exactly if it is in w and registered for writing. Numbers that are not registered are left out. If select.select raises InterruptedError the result is the empty list; any other exception goes on. select.select is called once, with None for None and else with the timeout, 0 for a negative one."
+    source := "Lib/selectors.py:310-327"
+    status := .proven, prop := ``Sel.SelLaw, thm := some ``Sel.selLaw_proven
+    notes := "Assumed: the timeout is None or an int; no number is registered twice, as register() sees to; a frozenset is iterated in some order with each number once, so the order of the result is open. m can be 0, for a number that the lower call reports without having been asked. That the sets of readers and writers are given to select.select is checked by the test, not stated. The branch of Windows (_select, 303-306) is not described. The body is that of SelectMod/Maps.lean. Tested against CPython 3.15.2 with a given answer of select.select (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: only the readers, the two lists exchanged, a file in both only for reading, a negative timeout given on. Lean: ValMod/SeVal.lean." } ]
 end PyLean.CoreLibs.ValMod.Mg

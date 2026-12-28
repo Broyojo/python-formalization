@@ -2,8 +2,9 @@ import PyLean.CoreLibs.ValMod.EnVal
 import PyLean.CoreLibs.ValMod.FwVal
 import PyLean.CoreLibs.ValMod.CkVal
 import PyLean.CoreLibs.ValMod.PsVal
+import PyLean.CoreLibs.ValMod.SeVal
 
-/-! `valmod.*` cases of parse_keqv_list, getproxies_environment, check_cache, _use_posix_spawn and _create_and_install_waiters, see difftest/corelibs_values_req.py -/
+/-! `valmod.*` cases of parse_keqv_list, getproxies_environment, check_cache, _use_posix_spawn, SelectSelector.select and _create_and_install_waiters, see difftest/corelibs_values_req.py -/
 
 namespace PyLean.CoreLibs.ValMod.Rq
 open PyLean
@@ -31,5 +32,11 @@ def rqRun (fn : String) (a : List V) : Option (Except V V) := match fn, a with
     some (.ok (.tup [o, .lst (r.2.cache.map fun p => .tup [.int p.1, .int p.2]), .lst (r.2.tmo.map fun p => .tup [.int p.1, .int p.2]), .int r.2.soon, .lst (r.2.closed.map fun (c : Nat) => .int c)]))
   | "_use_posix_spawn", [.bool h, env, .str p, conf] =>
     some (Psx.spawnF ⟨h, match env with | .str t => some t | _ => none, p, match conf with | .tup [.str c, .str m] => .error (.exc (String.ofList (c.map Char.ofNat)) [.str m]) | v => .ok v⟩)
+  | "SelectSelector.select", [.lst m, ans, t] =>
+    let ints := fun (l : List V) => l.filterMap fun v => match v with | .int i => some i | _ => none
+    let r := Sel.selF ⟨m.filterMap fun v => match v with | .tup [.int fd, .bool a, .bool b] => some ⟨fd, a, b⟩ | _ => none,
+      match ans with | .tup [.lst r, .lst w] => .ok (ints r, ints w) | .str c => .error (.exc (String.ofList (c.map Char.ofNat)) []) | _ => .error .none,
+      fun l => (l.mergeSort fun a b => decide (a ≤ b)).eraseDups⟩ (match t with | .int i => some i | _ => none)
+    some (r.1.map fun v => .tup [(match v with | .lst l => .lst (l.map fun v => match v with | .tup [.tup [_, fd, e], k] => .tup [fd, e, k] | v => v) | v => v), .lst r.2])
   | _, _ => none
 end PyLean.CoreLibs.ValMod.Rq

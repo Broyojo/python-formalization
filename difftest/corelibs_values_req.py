@@ -1,6 +1,7 @@
-"""Cases of urllib.request (parse_keqv_list, getproxies_environment, CacheFTPHandler.check_cache) subprocess._use_posix_spawn and concurrent.futures._base._create_and_install_waiters for corelibs_values.py."""
+"""Cases of urllib.request (parse_keqv_list, getproxies_environment, CacheFTPHandler.check_cache) subprocess._use_posix_spawn, selectors.SelectSelector.select and concurrent.futures._base._create_and_install_waiters for corelibs_values.py."""
 
 import os
+import selectors
 import subprocess
 import types
 import urllib.request
@@ -156,7 +157,37 @@ def call_spawn(has, env, platform, conf):
         subprocess.os, subprocess.sys = old
 
 
+def ready(rng):
+    m = [(fd, *rng.choice([(True, False), (False, True), (True, True)])) for fd in rng.sample(range(8), rng.randrange(6))]
+
+    def some():
+        return [rng.randrange(9) for _ in range(rng.choice([0, 1, 2, 3, 6]))]
+
+    return m, rng.choice(["InterruptedError", "OSError", "ValueError"]) if rng.random() < .1 else (some(), some()), rng.choice([None, 0, 1, 5, -1, -7])
+
+
+def call_ready(m, answer, timeout):
+    """The list is compared in the order of the numbers: the order of a frozenset is not described."""
+    s = selectors.SelectSelector()
+    for fd, r, w in m:
+        s.register(fd, r * selectors.EVENT_READ | w * selectors.EVENT_WRITE)
+    seen = []
+
+    def lower(r, w, x, t):
+        assert (r, w, x) == ({k[0] for k in m if k[1]}, {k[0] for k in m if k[2]}, [])
+        seen.append(t)
+        if isinstance(answer, str):
+            raise getattr(__import__("builtins"), answer)
+        return *answer, []
+
+    s._select = lower
+    out = s.select() if timeout is None else s.select(timeout)
+    assert all(k is s._fd_to_key[k.fd] for k, _ in out)
+    return sorted((k.fd, k.events, e) for k, e in out), seen
+
+
 FNS = {
+    "SelectSelector.select": (ready, call_ready),
     "_use_posix_spawn": (spawn, call_spawn),
     "CacheFTPHandler.check_cache": (cache, call_cache),
     "parse_keqv_list": (keqv, lambda l: sorted(urllib.request.parse_keqv_list(l).items())),
