@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.ValMod.CsVal
 import PyLean.CoreLibs.ValMod.QeVal
+import PyLean.CoreLibs.ValMod.DiffGn
 
 /-! `valmod.*` cases of the bodies of email.message and email.charset, see difftest/corelibs_values_msg.py -/
 
@@ -40,5 +41,5 @@ def mgRun (fn : String) (a : List V) : Option (Except V V) := match fn, a with
   | "Header.__eq__", [l, .str o] => some (Hd.eqF (headsIn l) o)
   | "_ValueFormatter._ascii_split", [.str a, .str b] => some ((Hd.splitF a b).map pairsOut)
   | "encoders._qencode", [.byt b] => some (Qe.qencodeF b)
-  | _, _ => none
+  | fn, a => Gn.gnRun fn a
 end PyLean.CoreLibs.ValMod.Mg

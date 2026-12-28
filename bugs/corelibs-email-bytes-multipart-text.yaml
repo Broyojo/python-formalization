@@ -1,0 +1,42 @@
+id: corelibs-email-bytes-multipart-text
+title: "as_bytes of a parsed multipart without its boundary raises UnicodeEncodeError if the body has a byte that is not ASCII"
+priority: P2
+kind: wrong-exception
+module: corelibs
+files: [Lib/email/generator.py]
+functions: ["Generator._handle_multipart", "BytesGenerator.write"]
+summary: |
+  A multipart message whose start boundary is not in its body is parsed with the body as a text, with escaped bytes.
+  BytesGenerator writes the result of get_payload(), in which each such byte is U+FFFD, and that has no ASCII encoding.
+  So such a message cannot be written back; as_string() gives U+FFFD for each byte. The same body in a text part is written back as it was.
+likelihood: |
+  Medium: spam and cut-off mail have such bodies, and gh-131655 and gh-136686 met it with real mailboxes.
+maybe_intended: |
+  No: the comment at Lib/email/generator.py:277 names this case, and an 8bit text part is written back unchanged.
+reproducer: |
+  import email
+  data = b'Content-Type: multipart/mixed; boundary="x"\n\ncaf\xe9\n'
+  try:
+      same = email.message_from_bytes(data).as_bytes() == data
+  except UnicodeEncodeError as e:
+      print(repr(e))
+      print('REPRODUCED corelibs-email-bytes-multipart-text')
+expected: |
+  The bytes that were parsed, as with Content-Type text/plain.
+observed: |
+  python3 3.15.2, main (3.16.0a2+dev) and 3.14.4: REPRODUCED, UnicodeEncodeError for position 3 of 'caf\ufffd\n'.
+promised_by: |
+  Doc/library/email.generator.rst:24-27: parsing with BytesParser and then writing with BytesGenerator "should produce output identical to the input".
+cause: |
+  Lib/email/generator.py:274 takes msg.get_payload(), which decodes the escaped bytes with errors='replace'
+  (Lib/email/message.py:303-309), and line 278 writes it; line 421 encodes with ascii and surrogateescape.
+possible_fix: |
+  Write msg._payload there in BytesGenerator, as its _handle_text does.
+duplicates:
+  issues: [136686, 131655]
+  queries:
+    - "gh search issues --include-prs (open and closed): email as_bytes multipart UnicodeEncodeError; BytesGenerator UnicodeEncodeError; _handle_multipart; BytesGenerator multipart non-ascii; StartBoundaryNotFoundDefect; as_bytes surrogate multipart boundary; message_from_bytes as_bytes UnicodeEncodeError; email generator multipart string payload. gh-136686 (open, PR 136848) has the same traceback, line 278 of generator.py; gh-131655 (closed) too"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.ValMod.Gn.BytesBack
+  theorem: PyLean.CoreLibs.ValMod.Gn.bytesBack_refuted

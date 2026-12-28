@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.CoreLibs.ValMod.MgFormat
 import PyLean.CoreLibs.ValMod.CsWrong
 import PyLean.CoreLibs.ValMod.QeVal
+import PyLean.CoreLibs.ValMod.GnMulti
 
 /-! Registry entries of the statements about actual messages, headers and charsets of the package email -/
 
@@ -45,5 +46,26 @@ def entries : List Entry := [
     statement := "For all bytes the result has no blank and no tab, and binascii.a2b_qp (which is also quopri.decodestring) gives the bytes back from it, if they have no \\r\\n."
     source := "Lib/email/encoders.py:19-22; Lib/quopri.py:101-103"
     status := .proven, prop := ``Qe.QencodeLaw, thm := some ``Qe.qencodeLaw_proven
-    notes := "quopri.encodestring is the body of binascii.b2a_qp in TextLibs/BinasciiRest.lean. For bytes with \\r\\n the encoder writes every line end in the form of the first one, so that a mixture does not come back (refuted in TextLibs, QpRoundTrip); there the statement says only that no blank and no tab is left. Four wrong functions are refuted. Lean: ValMod/QeVal.lean." ++ tested } ]
+    notes := "quopri.encodestring is the body of binascii.b2a_qp in TextLibs/BinasciiRest.lean. For bytes with \\r\\n the encoder writes every line end in the form of the first one, so that a mixture does not come back (refuted in TextLibs, QpRoundTrip); there the statement says only that no blank and no tab is left. Four wrong functions are refuted. Lean: ValMod/QeVal.lean." ++ tested },
+  { id := "values-generator-text"
+    pyFile := "Lib/email/generator.py"
+    pyFns := ["Generator._dispatch", "Generator._write_headers", "BytesGenerator._write_headers", "Generator._write_lines", "Generator._handle_text", "BytesGenerator._handle_text"]
+    statement := "_dispatch calls the method whose name is _handle_ with the main type and the subtype, joined by _ and with _ for each -, if the class has it, else the one of the main type, else _writeBody. _write_headers writes the folded headers in order and an empty line; before the first header whose folding fails, or that is refused, it stops and raises. With verify_generated_headers a header is refused if it does not end with linesep, or if before that a line end (\\r\\n, \\r or \\n) is followed by a sign that is no blank and no tab; the exception has the text of the source. _write_lines writes the text with the line end of the generator for each \\r\\n, \\r and \\n; a BytesGenerator writes ASCII and escaped bytes, and at the first line with another character raises UnicodeEncodeError for that line, after all before it is written. _handle_text writes nothing for None, raises for a payload that is no text, and else writes the payload in this way, with > before each line that begins with `From ` if mangle_from_ is true. If the payload has surrogates: a BytesGenerator whose cte_type is not 7bit writes the bytes, and keeps the text with the > as the payload of the message; else, without a charset, U+FFFD is written for each byte that is not ASCII, and with one, the payload that a copy of the message has after set_payload(payload, charset), whose two headers are kept in _munge_cte."
+    source := "Lib/email/generator.py:151-160, 206-220, 226-239, 245-264, 420-421, 429-444, 446-456; Lib/email/message.py:302-312"
+    status := .proven, prop := ``Gn.GeneratorValues, thm := some ``Gn.generatorValues_proven
+    notes := "What is written is given by relations (Wrote, Lines, Quoted, Ends); GnWrong.lean proves that they fix the output. Assumed: linesep is ASCII; the generator has the five _handle_ methods of the source, not those of a subclass. The folded text of a header is a function of its name and value (policy.fold), and what the copy has after set_payload is a function of payload and charset; the statement is for all such functions, exceptions included. A payload that is no text is a list or bytes. The two generators raise different exceptions for it: TypeError of the source, and in a BytesGenerator AttributeError, as _has_surrogates calls its encode. `^From ` with MULTILINE and the two searches are direct functions, compared with re by the test. Four wrong functions for headers and text, three for _dispatch are refuted. Lean: ValMod/GnVal.lean, GnText.lean, GnWrong.lean." ++ tested },
+  { id := "values-generator-parts"
+    pyFile := "Lib/email/generator.py"
+    pyFns := ["Generator._handle_multipart", "Generator._handle_message_delivery_status"]
+    statement := "_handle_multipart, for a payload that is None (no part), a list, or one part: if a part cannot be written, its exception is raised and nothing is written. Else the output is the preamble with a line end after it, if there is one; `--b` and a line end; the texts of the parts with a line end, `--b` and a line end between two; a line end, `--b--` and a line end; and the epilogue. b is the boundary of the message, or, if that is absent or empty, the one that _make_boundary gives for the texts joined by line ends, which is then set in the message. The preamble and the epilogue have the line ends of the generator, and > before `From ` if mangle_from_ is true. A text in the place of the parts is written as get_payload gives it, and nothing else is. _handle_message_delivery_status writes the texts of the parts, each without the line end at its end if it has one, with a line end between two."
+    source := "Lib/email/generator.py:269-325, 338-357"
+    status := .proven, prop := ``Gn.PartValues, thm := some ``Gn.partValues_proven
+    notes := "What a clone of the generator writes for a part is a function of the part, and the new boundary a function of the text; the statement is for all such functions. Assumed: linesep is ASCII, and for _handle_message_delivery_status it is \\n, \\r or \\r\\n; for a BytesGenerator the preamble, the epilogue and the boundary have only ASCII characters and escaped bytes (the test has others too); a text in the place of the parts is in a message without a charset. Four and three wrong functions are refuted. Lean: ValMod/GnMulti.lean." ++ tested },
+  { id := "values-generator-bytes-back"
+    pyFile := "Lib/email/generator.py"
+    pyFns := ["Generator._handle_multipart"]
+    statement := "A BytesGenerator writes a text in the place of the parts of a multipart as the bytes that it stands for."
+    source := "Lib/email/generator.py:274-279, 420-421; Doc/library/email.generator.rst:24-27"
+    status := .refuted, prop := ``Gn.BytesBack, thm := some ``Gn.bytesBack_refuted, bug := some "corelibs-email-bytes-multipart-text"
+    notes := "The parser makes such a payload of a multipart without its start boundary. get_payload has put U+FFFD for each byte that is not ASCII, and that cannot be encoded: UnicodeEncodeError. Known upstream (gh-136686)." } ]
 end PyLean.CoreLibs.ValMod.Mg
