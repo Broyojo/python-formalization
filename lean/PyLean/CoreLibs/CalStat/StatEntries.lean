@@ -6,6 +6,7 @@ import PyLean.CoreLibs.CalStat.DistExact
 import PyLean.CoreLibs.CalStat.StatKde
 import PyLean.CoreLibs.CalStat.DistHollow
 import PyLean.CoreLibs.CalStat.DecSqrtNearest
+import PyLean.CoreLibs.CalStat.Overlap
 
 /-! Registry entries for `Lib/statistics.py`. -/
 
@@ -74,6 +75,23 @@ def statisticsEntries : List Entry := [
   st "nd-overlap-exact" ["NormalDist.overlap"]
     "overlap(other) for every pair, with the variance and cdf of the instances' classes: the TypeError, the (sigma, mu) tuple ordering with its identity shortcut (a shared slot object, a shared NaN included, counts as equal), the zero-variance error, the equal-variance erfc branch, and 1 - (|F_Y(x1) - F_X(x1)| + |F_Y(x2) - F_X(x2)|) at the two crossing points, in binary64 in source order."
     "statistics.py:1314-1330" ``NDOverlapExact ``ndOverlapExact_proven,
+  { id := "calstat-statistics-nd-overlap-crossing"
+    pyFile := "statistics.py"
+    pyFns := ["NormalDist.overlap"]
+    statement := "NormalDist.overlap, the body once for any arithmetic: in binary64 it is the model of the method, and in every ordered " ++
+      "field (exact arithmetic, with any log, sqrt, erfc and cdf): (1) for 0 < s1 < s2, log(s2**2/s1**2) > 0 and an exact root of " ++
+      "(m2-m1)**2 + (s2**2-s1**2)*log(s2**2/s1**2), the result is 1 - (|F2(x1)-F1(x1)| + |F2(x2)-F1(x2)|) for two different points " ++
+      "x1, x2 at which the two densities agree, (x-m1)**2/s1**2 - (x-m2)**2/s2**2 = log(s2**2/s1**2); (2) for equal deviations it is " ++
+      "erfc(|m2-m1|/(2*s1*sqrt(2))); (3) overlap(X, Y) = overlap(Y, X); (4) a zero deviation raises StatisticsError."
+    source := "Lib/statistics.py:1298-1330 (docstring: the overlapping area; the comment on commutativity at 1318)"
+    status := .proven
+    prop := ``OverlapOf
+    thm := some ``overlap_spec
+    notes := "The hypotheses on log and sqrt are properties of the real functions. With calstat-statistics-nd-overlap-exact, which " ++
+      "has the TypeError and what a subclass changes. Limit: no bound on the error of the binary64 result. Wrong functions refuted " ++
+      "in Lean: a with the wrong sign (not_a) or a sum (not_aSum), dv*log subtracted in the root (not_dv), one point twice " ++
+      "(not_twice), the difference of the distances (not_diff), the area that does not overlap (not_rest), a constant (not_const). " ++
+      "Checked: python3 difftest/statistics_overlap_diff.py --cases 20000, seeds 1-4." },
   st "nd-variance-exact" ["NormalDist.variance"]
     "variance is the correctly rounded square of sigma (+0.0 for a zero, +inf for an infinity, NaN for NaN), never negative even for a negative sigma."
     "statistics.py:1370" ``NDVarianceExact ``ndVarianceExact_proven,
