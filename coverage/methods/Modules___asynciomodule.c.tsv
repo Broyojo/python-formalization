@@ -48,13 +48,13 @@ Modules/_asynciomodule.c	1608	1631	_asyncio_Future__state_get_impl	_asyncio_Futu
 Modules/_asynciomodule.c	1634	1640	FutureObj_repr	FutureObj_repr(PyObject *op)	modelled	asynciofut-ctask-const	
 Modules/_asynciomodule.c	1653	1658	_asyncio_Future__make_cancelled_error_impl	_asyncio_Future__make_cancelled_error_impl(FutureObj *self) /*[clinic end generated code: output=a5df276f6c1213de input=ccb90df8c3c18bcd]*/	modelled	asynciofut-ctask-fields	
 Modules/_asynciomodule.c	1661	1719	FutureObj_finalize	FutureObj_finalize(PyObject *op)	modelled	asynciofut-ctask-finalize	
-Modules/_asynciomodule.c	1782	1797	FutureObj_dealloc	FutureObj_dealloc(PyObject *self)	todo		awaiting re-review: asynciofut-cend,asynciofut-cend-wrong
+Modules/_asynciomodule.c	1782	1797	FutureObj_dealloc	FutureObj_dealloc(PyObject *self)	modelled	asynciofut-cend,asynciofut-cend-wrong	
 Modules/_asynciomodule.c	1809	1822	FutureIter_dealloc	FutureIter_dealloc(PyObject *it)	excluded		no-behaviour: tp_dealloc that untracks, clears and frees or returns to the freelist (policy: no finalization model)
 Modules/_asynciomodule.c	1825	1850	FutureIter_am_send_lock_held	FutureIter_am_send_lock_held(FutureObj *fut, PyObject **result)	modelled	asynciofut-cval-iter	
 Modules/_asynciomodule.c	1853	1877	FutureIter_am_send	FutureIter_am_send(PyObject *op, PyObject *Py_UNUSED(arg), PyObject **result)	modelled	asynciofut-cval-iter	
 Modules/_asynciomodule.c	1881	1896	FutureIter_iternext	FutureIter_iternext(PyObject *it)	modelled	asynciofut-cval-iter	
 Modules/_asynciomodule.c	1899	1905	FutureIter_send	FutureIter_send(PyObject *self, PyObject *unused)	modelled	asynciofut-cval-iter	
-Modules/_asynciomodule.c	1908	1982	FutureIter_throw	FutureIter_throw(PyObject *op, PyObject *const *args, Py_ssize_t nargs)	todo		awaiting re-review: asynciofut-citer-throw,asynciofut-citer-throw-wrong
+Modules/_asynciomodule.c	1908	1982	FutureIter_throw	FutureIter_throw(PyObject *op, PyObject *const *args, Py_ssize_t nargs)	modelled	asynciofut-citer-throw,asynciofut-citer-throw-wrong	
 Modules/_asynciomodule.c	1985	1992	FutureIter_close	FutureIter_close(PyObject *self, PyObject *arg)	modelled	asynciofut-cval-iter	
 Modules/_asynciomodule.c	1995	2000	FutureIter_clear	FutureIter_clear(PyObject *op)	excluded		no-behaviour: tp_clear dropping one reference (policy: no finalization model)
 Modules/_asynciomodule.c	2003	2009	FutureIter_traverse	FutureIter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC slot; nothing Python-visible
@@ -93,7 +93,7 @@ Modules/_asynciomodule.c	2803	2811	_asyncio_Task_get_context_impl	_asyncio_Task_
 Modules/_asynciomodule.c	2819	2834	_asyncio_Task_get_name_impl	_asyncio_Task_get_name_impl(TaskObj *self) /*[clinic end generated code: output=0ecf1570c3b37a8f input=92a8f30c85034249]*/	modelled	asynciofut-ctask-fields	
 Modules/_asynciomodule.c	2845	2859	_asyncio_Task_set_name_impl	_asyncio_Task_set_name_impl(TaskObj *self, PyObject *value) /*[clinic end generated code: output=f88ff4c0d64a9a6f input=e8d400ad64bad799]*/	modelled	asynciofut-ctask-fields	
 Modules/_asynciomodule.c	2862	2922	TaskObj_finalize	TaskObj_finalize(PyObject *op)	modelled	asynciofut-ctask-finalize	
-Modules/_asynciomodule.c	2986	3007	TaskObj_dealloc	TaskObj_dealloc(PyObject *self)	todo		awaiting re-review: asynciofut-cend,asynciofut-cend-wrong
+Modules/_asynciomodule.c	2986	3007	TaskObj_dealloc	TaskObj_dealloc(PyObject *self)	modelled	asynciofut-cend,asynciofut-cend-wrong	
 Modules/_asynciomodule.c	3010	3020	task_call_step_soon	task_call_step_soon(asyncio_state *state, TaskObj *task, PyObject *arg)	modelled	asynciofut-ctask-error-soon	
 Modules/_asynciomodule.c	3023	3050	task_set_error_soon	task_set_error_soon(asyncio_state *state, TaskObj *task, PyObject *et, const char *format, ...)	modelled	asynciofut-twins-task,asynciofut-ctask-error-soon	
 Modules/_asynciomodule.c	3053	3064	gen_status_from_result	gen_status_from_result(PyObject **result)	modelled	asynciofut-ctask-error-soon	
@@ -115,15 +115,15 @@ Modules/_asynciomodule.c	3837	3845	_asyncio__enter_task_impl	_asyncio__enter_tas
 Modules/_asynciomodule.c	3862	3870	_asyncio__leave_task_impl	_asyncio__leave_task_impl(PyObject *module, PyObject *loop, PyObject *task) /*[clinic end generated code: output=0ebf6db4b858fb41 input=51296a46313d1ad8]*/	modelled	asynciofut-creg-current	
 Modules/_asynciomodule.c	3887	3893	_asyncio__swap_current_task_impl	_asyncio__swap_current_task_impl(PyObject *module, PyObject *loop, PyObject *task) /*[clinic end generated code: output=9f88de958df74c7e input=ec14ed25855e3068]*/	modelled	asynciofut-creg-current	
 Modules/_asynciomodule.c	3906	3949	_asyncio_current_task_impl	_asyncio_current_task_impl(PyObject *module, PyObject *loop) /*[clinic end generated code: output=fe15ac331a7f981a input=58910f61a5627112]*/	modelled	asynciofut-creg-loops	
-Modules/_asynciomodule.c	3953	3989	add_one_task	add_one_task(asyncio_state *state, PyObject *tasks, PyObject *task, PyObject *loop)	todo		awaiting re-review: asynciofut-call-all,asynciofut-call-all-wrong
-Modules/_asynciomodule.c	3992	4013	add_tasks_llist	add_tasks_llist(struct llist_node *head, PyListObject *tasks)	todo		awaiting re-review: asynciofut-call-all,asynciofut-call-all-wrong
-Modules/_asynciomodule.c	4016	4041	add_tasks_interp	add_tasks_interp(PyInterpreterState *interp, PyListObject *tasks)	todo		awaiting re-review: asynciofut-call-all,asynciofut-call-all-wrong
-Modules/_asynciomodule.c	4055	4148	_asyncio_all_tasks_impl	_asyncio_all_tasks_impl(PyObject *module, PyObject *loop) /*[clinic end generated code: output=0e107cbb7f72aa7b input=43a1b423c2d95bfa]*/	todo		awaiting re-review: asynciofut-call-all,asynciofut-call-all-wrong
+Modules/_asynciomodule.c	3953	3989	add_one_task	add_one_task(asyncio_state *state, PyObject *tasks, PyObject *task, PyObject *loop)	modelled	asynciofut-call-all,asynciofut-call-all-wrong	
+Modules/_asynciomodule.c	3992	4013	add_tasks_llist	add_tasks_llist(struct llist_node *head, PyListObject *tasks)	modelled	asynciofut-call-all,asynciofut-call-all-wrong	
+Modules/_asynciomodule.c	4016	4041	add_tasks_interp	add_tasks_interp(PyInterpreterState *interp, PyListObject *tasks)	modelled	asynciofut-call-all,asynciofut-call-all-wrong	
+Modules/_asynciomodule.c	4055	4148	_asyncio_all_tasks_impl	_asyncio_all_tasks_impl(PyObject *module, PyObject *loop) /*[clinic end generated code: output=0e107cbb7f72aa7b input=43a1b423c2d95bfa]*/	modelled	asynciofut-call-all,asynciofut-call-all-wrong	
 Modules/_asynciomodule.c	4162	4177	_asyncio_future_add_to_awaited_by_impl	_asyncio_future_add_to_awaited_by_impl(PyObject *module, PyObject *fut, PyObject *waiter) /*[clinic end generated code: output=0ab9a1a63389e4df input=06e6eaac51f532b9]*/	modelled	asynciofut-cawait	
 Modules/_asynciomodule.c	4189	4204	_asyncio_future_discard_from_awaited_by_impl	_asyncio_future_discard_from_awaited_by_impl(PyObject *module, PyObject *fut, PyObject *waiter) /*[clinic end generated code: output=a03b0b4323b779de input=3833f7639e88e483]*/	modelled	asynciofut-cawait	
 Modules/_asynciomodule.c	4207	4234	module_traverse	module_traverse(PyObject *mod, visitproc visit, void *arg)	excluded		no-behaviour: GC slot; nothing Python-visible
-Modules/_asynciomodule.c	4237	4270	module_clear	module_clear(PyObject *mod)	todo		awaiting re-review: asynciofut-cend,asynciofut-cend-wrong
-Modules/_asynciomodule.c	4273	4276	module_free	module_free(void *mod)	todo		awaiting re-review: asynciofut-cend,asynciofut-cend-wrong
-Modules/_asynciomodule.c	4279	4357	module_init	module_init(asyncio_state *state)	todo		awaiting re-review: asynciofut-cinit,asynciofut-cinit-wrong
-Modules/_asynciomodule.c	4381	4415	module_exec	module_exec(PyObject *mod)	todo		awaiting re-review: asynciofut-cinit,asynciofut-cinit-wrong
-Modules/_asynciomodule.c	4438	4441	PyInit__asyncio	PyInit__asyncio(void)	todo		awaiting re-review: asynciofut-cinit
+Modules/_asynciomodule.c	4237	4270	module_clear	module_clear(PyObject *mod)	modelled	asynciofut-cend,asynciofut-cend-wrong	
+Modules/_asynciomodule.c	4273	4276	module_free	module_free(void *mod)	modelled	asynciofut-cend,asynciofut-cend-wrong	
+Modules/_asynciomodule.c	4279	4357	module_init	module_init(asyncio_state *state)	modelled	asynciofut-cinit,asynciofut-cinit-wrong	
+Modules/_asynciomodule.c	4381	4415	module_exec	module_exec(PyObject *mod)	modelled	asynciofut-cinit,asynciofut-cinit-wrong	
+Modules/_asynciomodule.c	4438	4441	PyInit__asyncio	PyInit__asyncio(void)	modelled	asynciofut-cinit	

@@ -115,3 +115,15 @@ Modules/_asynciomodule.c	3536	task_wakeup_lock_held	FAITHFUL	yes	yes	yes	result 
 Modules/_asynciomodule.c	3595	task_wakeup	FAITHFUL	yes	yes	yes	the locked function on the same task and argument
 Modules/_asynciomodule.c	4162	_asyncio_future_add_to_awaited_by_impl	FAITHFUL	yes	yes	yes	both real futures: awaited_by_add; any other object: nothing, None returned; adding to the waiter instead fails
 Modules/_asynciomodule.c	4189	_asyncio_future_discard_from_awaited_by_impl	FAITHFUL	yes	yes	yes	both real futures: awaited_by_discard; any other object: nothing, None returned
+Modules/_asynciomodule.c	1782	FutureObj_dealloc	FAITHFUL	yes	yes	yes	DeallocIs false fixes finalizer (once), kept object, weak references cleared before callbacks, callbacks in list order, fields, free; dealloc_det proves that nothing is open; explicit effects, so no exclusion
+Modules/_asynciomodule.c	1908	FutureIter_throw	FAITHFUL	yes	yes	yes	ThrowIs fixes count errors, warning, order of the TypeErrors, normalisation up to 32 failures, the end of the future between normalising and the second call of the class, and the traceback; throw_det: one function only
+Modules/_asynciomodule.c	2986	TaskObj_dealloc	FAITHFUL	yes	yes	yes	DeallocIs true: as for the future, and the task leaves the register after the finalizer and before the callbacks; a kept task stays registered; deterministic
+Modules/_asynciomodule.c	3953	add_one_task	FAITHFUL	yes	yes	yes	Look says for exact and other tasks what is called in which order (done, loop, hash), that only True itself ends early, and each failure; look_det
+Modules/_asynciomodule.c	3992	add_tasks_llist	FAITHFUL	yes	yes	yes	the list of the thread is looked at whole and in order inside Walk; dropped or doubled or reordered nodes change calls or elements
+Modules/_asynciomodule.c	4016	add_tasks_interp	FAITHFUL	yes	yes	yes	Walk goes over the list of ended threads, then over those of all threads, in this order
+Modules/_asynciomodule.c	4055	_asyncio_all_tasks_impl	FAITHFUL	yes	yes	yes	AllIs with all_det fixes error, elements and calls for every register; ExactLaw gives the plain set for exact C tasks; the citation :264-287 of get_future_loop must become :319-340
+Modules/_asynciomodule.c	4237	module_clear	FAITHFUL	yes	yes	yes	ClearIs: 0, every member NULL, counter kept, running loop and current task of this thread only; get_running_loop shows it, so no exclusion
+Modules/_asynciomodule.c	4273	module_free	FAITHFUL	yes	yes	yes	ClearIs says that it leaves the same state as module_clear
+Modules/_asynciomodule.c	4279	module_init	FAITHFUL	yes	yes	yes	ExecIs over the table of modules and attributes, each step with its exception and what stays set; last conjunct ties module_init to it; exec_det
+Modules/_asynciomodule.c	4381	module_exec	FAITHFUL	yes	yes	yes	types, then Future and Task in the module, then module_init; every import, attribute and call with its failure; exec_det
+Modules/_asynciomodule.c	4438	PyInit__asyncio	FAITHFUL	yes	yes	yes	constant body: the definition with name, fifteen functions in order and module_exec, nothing run; doc, size and slots are a limit that the notes give

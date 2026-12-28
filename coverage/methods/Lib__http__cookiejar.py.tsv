@@ -70,7 +70,7 @@ Lib/http/cookiejar.py	1403	1498	CookieJar._normalized_cookie_tuples	_normalized_
 Lib/http/cookiejar.py	1500	1592	CookieJar._cookie_from_cookie_tuple	_cookie_from_cookie_tuple(self, tup, request)	modelled	cookiejar-jar,values-cookiejar-tuples	
 Lib/http/cookiejar.py	1594	1601	CookieJar._cookies_from_attrs_set	_cookies_from_attrs_set(self, attrs_set, request)	modelled	cookiejar-jar,values-cookiejar-tuples	
 Lib/http/cookiejar.py	1603	1613	CookieJar._process_rfc2109_cookies	_process_rfc2109_cookies(self, cookies)	modelled	cookiejar-jar	
-Lib/http/cookiejar.py	1615	1668	CookieJar.make_cookies	make_cookies(self, response, request)	todo		awaiting re-review: cookiejar-jar,values-cookiejar-make-cookies,values-cookiejar-make-cookies-wrong
+Lib/http/cookiejar.py	1615	1668	CookieJar.make_cookies	make_cookies(self, response, request)	modelled	cookiejar-jar,values-cookiejar-make-cookies,values-cookiejar-make-cookies-wrong	
 Lib/http/cookiejar.py	1670	1681	CookieJar.set_cookie_if_ok	set_cookie_if_ok(self, cookie, request)	modelled	cookiejar-jar	
 Lib/http/cookiejar.py	1683	1694	CookieJar.set_cookie	set_cookie(self, cookie)	modelled	cookiejar-jar	
 Lib/http/cookiejar.py	1696	1706	CookieJar.extract_cookies	extract_cookies(self, response, request)	modelled	cookiejar-jar	
@@ -88,6 +88,6 @@ Lib/http/cookiejar.py	1820	1844	FileCookieJar.revert	revert(self, filename=None,
 Lib/http/cookiejar.py	1847	1873	lwp_cookie_str	lwp_cookie_str(cookie)	modelled	cookiejar-files,values-cookiejar-files	
 Lib/http/cookiejar.py	1888	1902	LWPCookieJar.as_lwp_str	as_lwp_str(self, ignore_discard=True, ignore_expires=True)	modelled	cookiejar-files,values-cookiejar-files	
 Lib/http/cookiejar.py	1904	1917	LWPCookieJar.save	save(self, filename=None, ignore_discard=False, ignore_expires=False)	modelled	cookiejar-files	
-Lib/http/cookiejar.py	1919	1993	LWPCookieJar._really_load	_really_load(self, f, filename, ignore_discard, ignore_expires)	todo		awaiting re-review: cookiejar-files,values-cookiejar-lwp-load,values-cookiejar-lwp-load-wrong
-Lib/http/cookiejar.py	2028	2097	MozillaCookieJar._really_load	_really_load(self, f, filename, ignore_discard, ignore_expires)	todo		awaiting re-review: cookiejar-files,values-cookiejar-moz-load,values-cookiejar-moz-load-wrong
+Lib/http/cookiejar.py	1919	1993	LWPCookieJar._really_load	_really_load(self, f, filename, ignore_discard, ignore_expires)	modelled	cookiejar-files,values-cookiejar-lwp-load,values-cookiejar-lwp-load-wrong	
+Lib/http/cookiejar.py	2028	2097	MozillaCookieJar._really_load	_really_load(self, f, filename, ignore_discard, ignore_expires)	modelled	cookiejar-files,values-cookiejar-moz-load,values-cookiejar-moz-load-wrong	
 Lib/http/cookiejar.py	2099	2138	MozillaCookieJar.save	save(self, filename=None, ignore_discard=False, ignore_expires=False)	modelled	cookiejar-files,values-cookiejar-files	

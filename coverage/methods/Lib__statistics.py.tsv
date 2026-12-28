@@ -13,8 +13,8 @@ Lib/statistics.py	521	564	variance	variance(data, xbar=None)	modelled	calstat-st
 Lib/statistics.py	567	607	pvariance	pvariance(data, mu=None)	modelled	calstat-statistics-decimal-paths,calstat-statistics-special-data,calstat-statistics-too-few-points,calstat-statistics-variance-fractions,calstat-statistics-variance-with-mean	
 Lib/statistics.py	610	630	stdev	stdev(data, xbar=None)	modelled	calstat-statistics-decimal-paths,calstat-statistics-special-data,calstat-statistics-stdev-of-variance,calstat-statistics-too-few-points	
 Lib/statistics.py	633	653	pstdev	pstdev(data, mu=None)	modelled	calstat-statistics-decimal-paths,calstat-statistics-special-data,calstat-statistics-stdev-of-variance,calstat-statistics-too-few-points	
-Lib/statistics.py	658	684	covariance	covariance(x, y, /)	todo		awaiting re-review: calstat-statistics-covariance-law,calstat-statistics-covariance-any,calstat-statistics-covariance-exact,calstat-statistics-two-input-checks
-Lib/statistics.py	687	739	correlation	correlation(x, y, /, *, method='linear')	todo		awaiting re-review: calstat-statistics-correlation-law,calstat-statistics-correlation-any,calstat-statistics-correlation-proportional,calstat-statistics-correlation-constant,calstat-statistics-correlation-bounded,calstat-statistics-two-input-checks
+Lib/statistics.py	658	684	covariance	covariance(x, y, /)	modelled	calstat-statistics-covariance-law,calstat-statistics-covariance-any,calstat-statistics-covariance-exact,calstat-statistics-two-input-checks	
+Lib/statistics.py	687	739	correlation	correlation(x, y, /, *, method='linear')	modelled	calstat-statistics-correlation-law,calstat-statistics-correlation-any,calstat-statistics-correlation-proportional,calstat-statistics-correlation-constant,calstat-statistics-correlation-bounded,calstat-statistics-two-input-checks	
 Lib/statistics.py	745	805	linear_regression	linear_regression(x, y, /, *, proportional=False)	modelled	calstat-statistics-linreg-centred,calstat-statistics-linreg-proportional,calstat-statistics-two-input-checks	
 Lib/statistics.py	812	819	register	register(*kernels)	modelled	calstat-statistics-normal-kernel-exact,calstat-statistics-register-table	
 Lib/statistics.py	822	829	normal_kernel	normal_kernel()	modelled	calstat-statistics-normal-kernel-exact	
@@ -70,5 +70,5 @@ Lib/statistics.py	1706	1710	_integer_sqrt_of_frac_rto	_integer_sqrt_of_frac_rto(
 Lib/statistics.py	1718	1728	_float_sqrt_of_frac	_float_sqrt_of_frac(n: int, m: int)	modelled	calstat-statistics-float-sqrt-of-frac-exact	
 Lib/statistics.py	1731	1756	_decimal_sqrt_of_frac	_decimal_sqrt_of_frac(n: int, m: int)	modelled	calstat-statistics-decimal-sqrt-nearest	
 Lib/statistics.py	1759	1769	_mean_stdev	_mean_stdev(data)	modelled	calstat-statistics-mean-stdev-exact,calstat-statistics-stdev-of-variance	
-Lib/statistics.py	1772	1795	_sqrtprod	_sqrtprod(x: float, y: float)	todo		awaiting re-review: calstat-statistics-sqrtprod-law,calstat-statistics-sqrtprod,calstat-statistics-sqrtprod-accurate,calstat-statistics-correlation-proportional
+Lib/statistics.py	1772	1795	_sqrtprod	_sqrtprod(x: float, y: float)	modelled	calstat-statistics-sqrtprod-law,calstat-statistics-sqrtprod,calstat-statistics-sqrtprod-accurate,calstat-statistics-correlation-proportional	
 Lib/statistics.py	1798	1873	_normal_dist_inv_cdf	_normal_dist_inv_cdf(p, mu, sigma)	modelled	calstat-statistics-inv-cdf-twins	
