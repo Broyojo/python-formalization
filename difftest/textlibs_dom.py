@@ -379,6 +379,7 @@ simple("splitText", [3, 4], lambda w, r, n: [off(r, n)], lambda n, a: n.splitTex
 simple("wholeText", [3, 4], lambda w, r, n: [], lambda n: n.wholeText)
 simple("replaceWholeText", [3, 4], lambda w, r, n: [r.choice(TEXTS)], lambda n, c: n.replaceWholeText(c), 2)
 simple("normalize", [1, 9, 11, 3, 2], lambda w, r, n: [], lambda n: n.normalize(), 3)
+simple("exit", [1, 1, 9, 11, 3, 10], lambda w, r, n: [], lambda n: n.__exit__(KeyError, None, 3))
 simple("unlink", [1, 1, 9, 11, 3, 2, 10], lambda w, r, n: [], lambda n: n.unlink())
 
 CREATE = {"Element": (lambda r: [r.choice(NAMES)], lambda d, a: d.createElement(a)), "ElementNS": (lambda r: [r.choice(NAMES), r.choice(URIS)], lambda d, a, u: d.createElementNS(u, a)),

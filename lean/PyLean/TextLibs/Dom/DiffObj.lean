@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Dom.Diff
 import PyLean.TextLibs.Dom.Round
+import PyLean.TextLibs.Dom.Make
 
 /-! `dom.obj` difftest cases, see difftest/textlibs_domobj.py -/
 
@@ -103,6 +104,15 @@ def runObj (j : Json) : Except String Json := do
     let im (x : Except E Bool) : Json := match x with | .ok b => jp [toJson "ok", toJson b] | .error e => je e
     ok (jp [match parseFeatures q ws with | .ok l => jp [toJson "ok", jp (l.map fun p => jp [jt p.1, jo jt p.2])] | .error e => je e,
       im (getImpl q lowerA (.text ws)), im (getImpl q lowerA (.pairs l)), im (getImpl q lowerA .none), match goodEnough hasF l with | .ok n => jp [toJson "ok", jn n] | .error e => je e])
+  | "make" =>
+    let v ← rl rv (← ix a 0)
+    let g (i : Nat) : V := v.getD i .none
+    let q ← ro rt (← ix a 1)
+    let cls ← (← ix a 2).getStr?
+    let own ← ro rn (← ix a 3)
+    let f := ["nodeName", "publicId", "systemId", "notationName", "ownerDocument", "childNodes", "nodeValue", "parentNode", "encoding", "version", "actualEncoding"]
+    let r (x : Except E Nat) : Json := match x with | .ok v => jp [toJson "ok", jn v] | .error e => je e
+    ok (jp [jm f (createEntity (.obj 7) (g 0) (g 1) (g 2) (g 3)), jm f (createNotation (.obj 7) (g 0) (g 1) (g 2)), jm ["name", "nodeName", "entities", "notations", "publicId", "systemId", "parentNode", "ownerDocument"] (DocumentType_init q), r (getCode cls own)])
   | "raises" =>
     let l ← rl rn (← ix a 0)
     let r (x : Except E Json) : Json := match x with | .ok v => jp [toJson "ok", v] | .error e => je e

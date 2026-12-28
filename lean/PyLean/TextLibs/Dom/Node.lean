@@ -40,12 +40,14 @@ def normalize : Nat → Nat → H → R Unit
 def each (f : Nat → H → R Unit) : List Nat → H → R Unit
   | [], h => (.ok (), h)
   | c :: r, h => bnd (f c h) fun _ h => each f r h
+/-- `if self._attrs is not None: for attr in list(self._attrs.values()): attr.unlink()` -/
+def unlinkAttrs (p : Nat) (h : H) : R Unit := match (h.nd p).attrs with | some l => each attrUnlink (l.map (·.2)) h | none => (.ok (), h)
 def unlink : Nat → Nat → H → R Unit
   | 0, _, h => (.error outOfFuel, h)
   | n + 1, p, h =>
     if (h.nd p).ty = 2 then attrUnlink p h else
     bnd (if (h.nd p).ty = 1 then
-        bnd (match (h.nd p).attrs with | some l => each attrUnlink (l.map (·.2)) h | none => (.ok (), h)) fun _ h => (.ok (), sAttrsNS p none (sAttrs p none h))
+        bnd (unlinkAttrs p h) fun _ h => (.ok (), sAttrsNS p none (sAttrs p none h))
       else if (h.nd p).ty = 9 then
         match (h.nd p).doctype with
         | some d => bnd (unlink n d h) fun _ h => (.ok (), h.upd p fun x => { x with doctype := none })
@@ -55,6 +57,9 @@ def unlink : Nat → Nat → H → R Unit
     bnd (each (unlink n) (h.nd p).kids h) fun _ h =>
     let h := h.sKids p []
     (.ok (), h.upd p fun x => { x with prev := none, next := none })
+
+/-- `Node.__exit__` (:280-281): the three arguments are not looked at, and the result is None, so an exception goes on. -/
+def nodeExit (n p : Nat) (_et _ev _tb : Option Nat) (h : H) : R Unit := bnd (unlink n p h) fun _ h => (.ok (), h)
 
 /-! ### The constructors and `Document.create*` (:1587-1594, :1687-1740) -/
 def withDoc (d : Nat) (r : Nat × H) : Nat × H := (r.1, r.2.upd r.1 fun x => { x with doc := some d })
@@ -229,9 +234,14 @@ def getElementById (n d : Nat) (id : T) (h : H) : R (Option Nat) :=
       | none => (.error (noneHas "childNodes"), h.upd d fun x => { x with stack := some [] })
 
 /-! ### `DOMImplementation.createDocument` (:1447-1490) -/
+/-- `if doctype and doctype.parentNode is not None` -/
+def taken (dt : Option Nat) (h : H) : Bool := match dt with | some t => (h.nd t).parent.isSome | none => false
+/-- `if doctype: doc.appendChild(doctype)` -/
+def addType (d : Nat) (dt : Option Nat) (h : H) : R Unit := match dt with | some t => bnd (appendChild 2 d t h) fun _ h => (.ok (), h) | none => (.ok (), h)
+/-- `if doctype: doctype.parentNode = doctype.ownerDocument = doc` -/
+def ownType (d : Nat) (dt : Option Nat) (h : H) : H := match dt with | some t => h.upd t fun x => { x with doc := some d, parent := some d } | none => h
 def createDocument (ns : Option T) (q : Option T) (doctype : Option Nat) (h : H) : R Nat :=
-  let taken := match doctype with | some t => (h.nd t).parent.isSome | none => false
-  if taken = true then (.error (err "WrongDocumentErr" "doctype object owned by another DOM tree"), h) else
+  if taken doctype h = true then (.error (err "WrongDocumentErr" "doctype object owned by another DOM tree"), h) else
   let (d, h) := newDocument h
   let add := ¬ (ns = none ∧ q = none ∧ doctype = none)
   if q.getD [] = [] ∧ add then (.error (err "InvalidCharacterErr" "Element with no name"), h) else
@@ -240,9 +250,9 @@ def createDocument (ns : Option T) (q : Option T) (doctype : Option Nat) (h : H)
       if pre = some (cs "xml") ∧ ns ≠ some (cs "http://www.w3.org/XML/1998/namespace") then (.error (err "NamespaceErr" "illegal use of 'xml' prefix"), h) else
       if full pre = true ∧ full ns = false then (.error (err "NamespaceErr" "illegal use of prefix without namespaces"), h) else
       let (e, h) := createElementNS d ns (q.getD []) h
-      bnd (match doctype with | some t => bnd (appendChild 2 d t h) fun _ h => (.ok (), h) | none => (.ok (), h)) fun _ h =>
+      bnd (addType d doctype h) fun _ h =>
       bnd (appendChild 2 d e h) fun _ h => (.ok (), h)
     else (.ok (), h)) fun _ h =>
-  let h := match doctype with | some t => h.upd t fun x => { x with doc := some d, parent := some d } | none => h
+  let h := ownType d doctype h
   (.ok d, h.upd d fun x => { x with doctype := doctype })
 end PyLean.TextLibs.Dom

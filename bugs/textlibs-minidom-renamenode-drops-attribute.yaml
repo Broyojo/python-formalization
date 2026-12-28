@@ -1,0 +1,45 @@
+id: textlibs-minidom-renamenode-drops-attribute
+title: "minidom: renaming a second attribute to a name without a namespace removes the attribute that was renamed before"
+priority: P2
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/minidom.py]
+functions: ["Document.renameNode"]
+summary: |
+  renameNode(attr, None, name) gives the attribute the local name None. The attributes of an element are also kept in a
+  dict under (namespaceURI, localName), so every attribute that was renamed this way has the key (None, None) there.
+  When a second attribute of the same element is renamed, setAttributeNode takes the first one for the same attribute and
+  removes it. The document loses it, and no exception is raised.
+likelihood: |
+  Medium for programs that use renameNode: it needs two attributes of one element, renamed without a namespace, which is
+  the plain use of the function.
+maybe_intended: |
+  No. The two attributes have different names.
+reproducer: |
+  from xml.dom.minidom import parseString
+  d = parseString('<r a="1" b="2"/>')
+  r = d.documentElement
+  d.renameNode(r.getAttributeNode('a'), None, 'x')
+  d.renameNode(r.getAttributeNode('b'), None, 'y')
+  print(r.toxml())
+  if r.toxml() == '<r y="2"/>':
+      print('REPRODUCED textlibs-minidom-renamenode-drops-attribute')
+expected: |
+  <r x="1" y="2"/>
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): <r y="2"/>. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst lists Document.renameNode, which renames one node; DOM Level 3 Core says the same.
+cause: |
+  Lib/xml/dom/minidom.py:1869-1871 set localName to None, :1880 stores it as _localName, and setAttributeNode (:811-814)
+  removes the attribute that has the same (namespaceURI, localName).
+possible_fix: |
+  Without a namespace, set _localName to the name, as Attr and setAttribute do.
+duplicates:
+  issues: []
+  related: [159637, 162371]
+  queries: ["minidom renameNode", "renameNode attribute IndexError", "minidom renameNode attribute lost", "renameNode None namespace", "minidom rename attribute", "renameNode localName None", "minidom renameNode xmlns", "minidom attributes lost", "all unquoted, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.RenameKeeps
+  theorem: PyLean.TextLibs.Dom.renameKeeps_refuted

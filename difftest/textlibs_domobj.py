@@ -311,6 +311,31 @@ def typeinfo(rng):
     return a, lambda: repr(M.TypeInfo(*a))
 
 
+def make(rng):
+    """The new Entity, Notation and DocumentType, and the codes of the exceptions"""
+    v = [token(rng) for _ in range(4)]
+    q = rng.choice([None, "", "a", "p:b", ":", "a:", "a:b:c", ":x"])
+    cls = rng.choice([c for c in vars(xml.dom).values() if isinstance(c, type) and issubclass(c, xml.dom.DOMException) and c is not xml.dom.DOMException] + [type("Mine", (xml.dom.DOMException,), {})])
+    own = rng.choice([None, None, 0, 5, 99])
+    f = ["nodeName", "publicId", "systemId", "notationName", "ownerDocument", "childNodes", "nodeValue", "parentNode", "encoding", "version", "actualEncoding"]
+
+    def go():
+        d = M.Document()
+        out = []
+        for n, fields in ((d._create_entity(*v), f), (d._create_notation(*v[:3]), [x for x in f])):
+            assert n.ownerDocument is d and len(n.childNodes) == 0
+            out.append([["ok", None], [["obj", 7] if x == "ownerDocument" else None if x == "childNodes" and n.nodeType == 12 else value(get(n, x), None) for x in fields]])
+        t = M.DocumentType(q)
+        assert len(t.entities) == len(t.notations) == 0 and t.entities is not t.notations
+        out.append([["ok", None], [value(get(t, x), None) if get(t, x) is not None else None for x in ("name", "nodeName", "entities", "notations", "publicId", "systemId", "parentNode", "ownerDocument")]])
+        e = cls("x")
+        if own is not None:
+            e.code = own
+        out.append(outcome(e._get_code))
+        return out
+    return [[None if x is None else ["obj", x.n] for x in v], q, cls.__name__, own], go
+
+
 def raises(rng):
     """What raises for any argument, and the errors of the exceptions (compared with the constants of the model)"""
     a = [Token(rng.randrange(9)) for _ in range(rng.randrange(3))]
@@ -349,7 +374,7 @@ def node(rng):
     return [D.shows(w), q, u, l], go
 
 
-KINDS = {"raises": (raises, 1), "words": (words, 2), "typeinfo": (typeinfo, 1), "node": (node, 2), "method": (method, 6), "list": (a_list, 1), "feature": (feature, 1), "split": (split, 1), "cmp": (compare, 1), "ro": (ro, 2), "user": (user, 3), "info": (info, 3)}
+KINDS = {"make": (make, 1), "raises": (raises, 1), "words": (words, 2), "typeinfo": (typeinfo, 1), "node": (node, 2), "method": (method, 6), "list": (a_list, 1), "feature": (feature, 1), "split": (split, 1), "cmp": (compare, 1), "ro": (ro, 2), "user": (user, 3), "info": (info, 3)}
 
 
 def gen_case(rng):

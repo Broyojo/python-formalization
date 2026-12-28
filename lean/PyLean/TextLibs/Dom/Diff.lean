@@ -96,6 +96,7 @@ def step (op : String) (a : Json) (h : H) : Except String (Except E Json × H) :
   | "replaceWholeText" => return ret (jo jn) (replaceWholeText fuelD (← n 1) (← t 2) h)
   | "repr" => return val (jt (rep h (← n 1)))
   | "normalize" => return ret ju (normalize fuelD (← n 1) h)
+  | "exit" => return ret ju (nodeExit fuelD (← n 1) none none none h)
   | "unlink" => return ret ju (unlink fuelD (← n 1) h)
   | "create" => match ← (← ix a 2).getStr? with
     | "Element" => return new (createElement (← n 1) (← t 3) h)

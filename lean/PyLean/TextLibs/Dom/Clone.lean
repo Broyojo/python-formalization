@@ -13,19 +13,19 @@ open PyLean PyLean.CoreLibs.Cli
 
 /-! ### Trees as values -/
 /-- An attribute: name, value, namespaceURI, prefix, specified -/
-abbrev At := T × T × Option T × Option T × Bool
+abbrev Atr := T × T × Option T × Option T × Bool
 inductive Tr
   | nil
-  | el (name : T) (ns pre : Option T) (attrs : List At) (kids next : Tr)
+  | el (name : T) (ns pre : Option T) (attrs : List Atr) (kids next : Tr)
   | leaf (ty : Nat) (name data : T) (next : Tr)
 def Tr.size : Tr → Nat | .nil => 0 | .el _ _ _ _ k n => k.size + n.size + 1 | .leaf _ _ _ n => n.size + 1
-def upAt (a : At) : At := (a.1, a.2.1, a.2.2.1, (nssplit a.1).1, a.2.2.2.2)
+def upAt (a : Atr) : Atr := (a.1, a.2.1, a.2.2.1, (nssplit a.1).1, a.2.2.2.2)
 /-- The tree with each prefix as it stands in the name -/
 def Tr.up : Tr → Tr
   | .nil => .nil
   | .el n ns _ l k r => .el n ns (nssplit n).1 (l.map upAt) k.up r.up
   | .leaf t n d r => .leaf t n d r.up
-def atOf (h : H) (a : Nat) : At := ((h.nd a).name, (h.nd a).data, (h.nd a).ns, (h.nd a).pre, (h.nd a).spec)
+def atOf (h : H) (a : Nat) : Atr := ((h.nd a).name, (h.nd a).data, (h.nd a).ns, (h.nd a).pre, (h.nd a).spec)
 /-- `l` are the attributes of c in both dicts, with different names and pairs, all in lo..hi; the local name of each is what stands behind the first colon of its name. -/
 structure Att (h : H) (lo hi c : Nat) (l : List Nat) : Prop where
   names_ : attrsOf h c = table (fun a => (h.nd a).name) l
@@ -364,12 +364,9 @@ theorem chain_eq {h g : H} : ∀ (l : List Nat) (q e : Option Nat), Chain h q l 
     · exact chain_eq r _ e A.2.2 B.2.2 x hx
 theorem without_free {h : H} (G : Good h) {e q : Nat} (he : (h.nd e).parent = none) (hq : (h.nd q).ty ≠ 2) : e ∉ (h.nd q).kids := fun hm => by
   have := G.par.down q e hq hm; rw [he] at this; cases this
-theorem app_step {h : H} (G : Good h) {cc e : Nat} (hc : cc < h.top) (he : e < h.top) (ne : e ≠ cc) (tc : (h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) (pc : (h.nd cc).parent = none) (pe : (h.nd e).parent = none)
-    (te : (h.nd e).ty ∈ childTypes (h.nd cc).ty) (t11 : (h.nd e).ty ≠ 11) :
-    ∃ g, appendChild 2 cc e h = (.ok e, g) ∧ Good g ∧ g.top = h.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ [e] ∧ (∀ y, y ≠ cc → lk (g.nd y) = lk (h.nd y)) ∧ (∀ y, y ≠ cc → y ≠ e → y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y)) ∧
+theorem placed_step {h g : H} (G : Good h) {cc e : Nat} (hc : cc < h.top) (he : e < h.top) (ne : e ≠ cc) (c2 : (h.nd cc).ty ≠ 2) (pc : (h.nd cc).parent = none) (pe : (h.nd e).parent = none) (P : Placed h g cc e (without h e cc) []) :
+    Good g ∧ g.top = h.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ [e] ∧ (∀ y, y ≠ cc → lk (g.nd y) = lk (h.nd y)) ∧ (∀ y, y ≠ cc → y ≠ e → y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y)) ∧
       norm { g.nd cc with kids := [] } = norm { h.nd cc with kids := [] } := by
-  have c2 : (h.nd cc).ty ≠ 2 := by rcases tc with t | t <;> rw [t] <;> decide
-  obtain ⟨g, e1, P⟩ := ((appendLaw_proven h 1 cc e G.par t11).2.1 (by unfold Parent; first | exact tc | (rcases tc with t | t <;> simp [t])) te).1
   have W : ∀ q, without h e q = (h.nd q).kids := fun q => by unfold without; simp [pe]
   have L : Links g := P.links G.links (fun ⟨q, hq, _⟩ => by rw [pe] at hq; cases hq) c2
   have ks : ∀ q, q ≠ cc → (g.nd q).kids = (h.nd q).kids := fun q hq => by rw [P.lists q, if_neg hq, W]
@@ -388,7 +385,7 @@ theorem app_step {h : H} (G : Good h) {cc e : Nat} (hc : cc < h.top) (he : e < h
       have b := L.chain q (by rw [P.rest.ty]; exact tq)
       rw [ks q qc] at b
       exact chain_eq _ _ _ a b y mq
-  refine ⟨g, e1, ⟨P.par, L, fun x => ⟨fun k hk => ?_, fun p hp => ?_⟩, fun x hx => ?_⟩, tp, kc, fun y hy => lkeq y (ks y hy), fun y y1 y2 y3 => ?_, ?_⟩
+  refine ⟨⟨P.par, L, fun x => ⟨fun k hk => ?_, fun p hp => ?_⟩, fun x hx => ?_⟩, tp, kc, fun y hy => lkeq y (ks y hy), fun y y1 y2 y3 => ?_, ?_⟩
   · rw [tp]
     by_cases xc : x = cc
     · subst xc; rw [kc] at hk
@@ -405,11 +402,18 @@ theorem app_step {h : H} (G : Good h) {cc e : Nat} (hc : cc < h.top) (he : e < h
     rw [(P.rest.2 y).1, ks y y1, pn y y2, v.1, v.2]; rfl
   · have v := pv cc (Ne.symm ne) (without_free G pc c2)
     rw [(P.rest.2 cc).1, pn cc (Ne.symm ne), v.1, v.2]; rfl
+theorem app_step {h : H} (G : Good h) {cc e : Nat} (hc : cc < h.top) (he : e < h.top) (ne : e ≠ cc) (tc : (h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) (pc : (h.nd cc).parent = none) (pe : (h.nd e).parent = none)
+    (te : (h.nd e).ty ∈ childTypes (h.nd cc).ty) (t11 : (h.nd e).ty ≠ 11) :
+    ∃ g, appendChild 2 cc e h = (.ok e, g) ∧ Good g ∧ g.top = h.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ [e] ∧ (∀ y, y ≠ cc → lk (g.nd y) = lk (h.nd y)) ∧ (∀ y, y ≠ cc → y ≠ e → y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y)) ∧
+      norm { g.nd cc with kids := [] } = norm { h.nd cc with kids := [] } := by
+  have c2 : (h.nd cc).ty ≠ 2 := by rcases tc with t | t <;> rw [t] <;> decide
+  obtain ⟨g, e1, P⟩ := ((appendLaw_proven h 1 cc e G.par t11).2.1 (by unfold Parent; first | exact tc | (rcases tc with t | t <;> simp [t])) te).1
+  exact ⟨g, e1, placed_step G hc he ne c2 pc pe P⟩
 
 /-! ### The copy -/
 def IsD (d : Nat) (o : Option Nat) : Prop := o = some d
 /-- What a copy with root e gives, in the heap g that comes from h -/
-structure Out (h g : H) (e d : Nat) (u : Tr) : Prop where
+structure Copied (h g : H) (e d : Nat) (u : Tr) : Prop where
   good : Good g
   lo : h.top ≤ e
   hi : e < g.top
@@ -436,7 +440,7 @@ theorem ens_norm {h : H} {c : Nat} (E : (h.nd c).attrs = none → (h.nd c).attrs
 def Tr.cut : Bool → Tr → Tr | true, t => t | false, _ => .nil
 theorem one_el {n N d : Nat} {deep : Bool} {h : H} {c : Nat} {la : List Nat} {k : Tr} (G : Good h) (cN : c < N) (Nt : N ≤ h.top) (ty : (h.nd c).ty = 1) (dc : (h.nd c).doc ≠ none) (A : Att h 0 N c la)
     (M : deep = true → Many n N d deep h (h.nd c).kids k) :
-    ∃ g, cloneNode_ (n + 1) c deep d h = (.ok h.top, g) ∧ Out h g h.top d (Tr.el (h.nd c).name (h.nd c).ns (h.nd c).pre (la.map (atOf h)) (k.cut deep) .nil).up := by
+    ∃ g, cloneNode_ (n + 1) c deep d h = (.ok h.top, g) ∧ Copied h g h.top d (Tr.el (h.nd c).name (h.nd c).ns (h.nd c).pre (la.map (atOf h)) (k.cut deep) .nil).up := by
   let u : Nd := { ty := 1, name := (h.nd c).name, ns := (h.nd c).ns, pre := (nssplit (h.nd c).name).1, doc := some d }
   let h1 := (alloc u h).2
   have a1 : createElementNS d (h.nd c).ns (h.nd c).name h = (h.top, h1) := by
@@ -514,7 +518,7 @@ theorem one_el {n N d : Nat} {deep : Bool} {h : H} {c : Nat} {la : List Nat} {k 
       have D := Desc.el (dc := IsD d) h.top [] lb k.up .nil (Nat.le_refl _) (show h.top < g2.top by omega) (q1.trans p1) (q5.trans p5) A2 (by rw [s4]; exact s7.frame (by omega) (Nat.le_refl _) (fun _ _ _ => rfl)) .nil
       rw [q2, q3, q4, p2, p3, p4, at', ats] at D; exact D
 theorem one_leaf {n d : Nat} {deep : Bool} {h : H} {c : Nat} (G : Good h) (dc : (h.nd c).doc ≠ none) (L : leafName (h.nd c).ty (h.nd c).name) :
-    ∃ g, cloneNode_ (n + 1) c deep d h = (.ok h.top, g) ∧ Out h g h.top d (.leaf (h.nd c).ty (h.nd c).name (h.nd c).data .nil) := by
+    ∃ g, cloneNode_ (n + 1) c deep d h = (.ok h.top, g) ∧ Copied h g h.top d (.leaf (h.nd c).ty (h.nd c).name (h.nd c).data .nil) := by
   let u : Nd := { ty := (h.nd c).ty, name := (h.nd c).name, data := (h.nd c).data, doc := some d }
   have e1 : cloneNode_ (n + 1) c deep d h = (.ok h.top, (alloc u h).2) := by
     have C := createLaw_proven
@@ -538,7 +542,7 @@ theorem Desc.leaf_ty {h : H} {dc : Option Nat → Prop} {lo hi e : Nat} {l : Lis
   cases D with | leaf _ _ _ _ _ h3 => exact h3
 /-- One copy, then the others -/
 theorem many_step {n N d : Nat} {h0 : H} {c : Nat} {r : List Nat} {u k : Tr} (M : Many n N d true h0 r k) (ty5 : ∀ g e, Desc g (IsD d) 0 g.top [e] u → (g.nd e).ty = 1 ∨ leafName (g.nd e).ty (g.nd e).name)
-    (O : ∀ h, Good h → N ≤ h.top → (∀ x < N, lk (h.nd x) = lk (h0.nd x)) → ∃ g, cloneNode_ n c true d h = (.ok h.top, g) ∧ Out h g h.top d u) :
+    (O : ∀ h, Good h → N ≤ h.top → (∀ x < N, lk (h.nd x) = lk (h0.nd x)) → ∃ g, cloneNode_ n c true d h = (.ok h.top, g) ∧ Copied h g h.top d u) :
     ∀ (h : H) (cc : Nat), Good h → N ≤ cc → cc < h.top → ((h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) → (h.nd cc).parent = none → (∀ x ∈ (h.nd cc).kids, N ≤ x) → (∀ x < N, lk (h.nd x) = lk (h0.nd x)) →
   ∃ g l', cloneKids (fun k h => cloneNode_ n k true d h) cc (c :: r) h = (.ok (), g) ∧ Good g ∧ h.top ≤ g.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ h.top :: l' ∧ (∀ y < h.top, y ≠ cc → lk (g.nd y) = lk (h.nd y) ∧ (y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y))) ∧
     norm { g.nd cc with kids := [] } = norm { h.nd cc with kids := [] } ∧ Desc g (IsD d) h.top g.top [h.top] u ∧ Desc g (IsD d) h.top g.top l' k.up := by
@@ -605,8 +609,8 @@ def Tr.Std : Tr → Prop
 def copyOf (deep : Bool) (t : Tr) : Tr := (if deep = true then t else t.flat).up
 /-- `_clone_node`, `Node.cloneNode` and `Document.importNode` on an Element, a Text, a CDATASection, a ProcessingInstruction or a Comment x, with the tree t at x: the result is a new node c with a tree of new nodes, equal to t, or to its root with the attributes if not deep, but each prefix is now what stands in the name; their ownerDocument is d (that of x for cloneNode); c has no parent; the links are consistent; and each old node has all it had, but the id caches may be empty and an Element may have two empty dicts in the place of none. -/
 def CloneLaw : Prop := ∀ (h : H) (x d n : Nat) (deep : Bool) (t : Tr), Good h → Desc h (· ≠ none) 0 h.top [x] t → t.size ≤ n →
-  (∃ g c, cloneNode_ n x deep d h = (.ok c, g) ∧ importNode n d x deep h = (.ok c, g) ∧ Out h g c d (copyOf deep t)) ∧
-  (∀ o, (h.nd x).doc = some o → ∃ g c, cloneNode n x deep h = (.ok (some c), g) ∧ Out h g c o (copyOf deep t)) ∧
+  (∃ g c, cloneNode_ n x deep d h = (.ok c, g) ∧ importNode n d x deep h = (.ok c, g) ∧ Copied h g c d (copyOf deep t)) ∧
+  (∀ o, (h.nd x).doc = some o → ∃ g c, cloneNode n x deep h = (.ok (some c), g) ∧ Copied h g c o (copyOf deep t)) ∧
   (t.Std → t.up = t)
 theorem up_std : ∀ t : Tr, t.Std → t.up = t
   | .nil, _ => rfl
@@ -618,7 +622,7 @@ theorem up_std : ∀ t : Tr, t.Std → t.up = t
   | .leaf _ _ _ r, h => by unfold Tr.up; rw [up_std r h]
 theorem cloneLaw_proven : CloneLaw := by
   intro h x d n deep t G D hn
-  have core : ∀ d, (h.nd x).ty ≠ 9 ∧ (h.nd x).ty ≠ 10 ∧ ∃ g, cloneNode_ n x deep d h = (.ok h.top, g) ∧ Out h g h.top d (copyOf deep t) := fun d => by
+  have core : ∀ d, (h.nd x).ty ≠ 9 ∧ (h.nd x).ty ≠ 10 ∧ ∃ g, cloneNode_ n x deep d h = (.ok h.top, g) ∧ Copied h g h.top d (copyOf deep t) := fun d => by
     cases D with
     | el _ _ la k _ c1 c2 c3 c4 A Dk Dr =>
       cases Dr

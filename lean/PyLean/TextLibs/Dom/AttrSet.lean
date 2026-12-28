@@ -126,7 +126,7 @@ def SetNodeLaw : Prop := ∀ (h : H) (e a : Nat) (l : List Nat), Has h e l → (
   ((h.nd a).owner ≠ none → (h.nd a).owner ≠ some e → setAttributeNode e a h = (.error (err "InuseAttributeErr" "attribute node already owned"), h)) ∧
   ((h.nd a).owner = none ∨ (h.nd a).owner = some e → ∃ h' r, setAttributeNode e a h = (.ok r, h') ∧ Has h' e (others h l a ++ [a]) ∧
     r = ((l.filter (· ≠ a)).find? fun b => (h.nd b).name = (h.nd a).name) ∧
-    (∀ x, (h'.nd x).name = (h.nd x).name ∧ keyOf h' x = keyOf h x ∧ (h'.nd x).data = (h.nd x).data ∧ (h'.nd x).owner = if x = a then some e else (h.nd x).owner) ∧
+    (∀ x, (h'.nd x).name = (h.nd x).name ∧ keyOf h' x = keyOf h x ∧ (h'.nd x).data = (h.nd x).data ∧ (h'.nd x).owner = (if x = a then some e else (h.nd x).owner) ∧ (h'.nd x).ty = (h.nd x).ty ∧ (x = e → (h'.nd x).doc = (h.nd x).doc)) ∧
     (∀ x, x ≠ e → x ≠ a → (∀ b ∈ l, b ∉ others h l a → x ≠ b ∧ x ∉ (h.nd b).kids) → But (h.nd x) (h'.nd x)) ∧
     (a ∉ l → a ≠ e → (∀ b ∈ l, a ∉ (h.nd b).kids) → But { h.nd a with owner := some e } (h'.nd a)))
 
@@ -192,7 +192,7 @@ theorem setNodeLaw_proven : SetNodeLaw := by
     rw [hb] at ho1; exact ⟨List.mem_of_find?_eq_some ho1, by simpa using List.find?_some ho1⟩
   have m1' : ∀ b ∈ l, (h.nd b).name = (h.nd a).name → o1 = some b := fun b hb he => by
     rw [← ho1, ← find_eq_dget (fun b => (h.nd b).name), ← he]; exact dget_mem (fun b => (h.nd b).name) w.names hb
-  obtain ⟨h2, e2, w2, K2, n2, _, q2, kk2, _, i2⟩ := drop_ok w1 (by rw [d1]; simp) o1 (fun b hb => (m1 b hb).1)
+  obtain ⟨h2, e2, w2, K2, n2, _, q2, kk2, dd2, i2⟩ := drop_ok w1 (by rw [d1]; simp) o1 (fun b hb => (m1 b hb).1)
   rw [e2, bnd_ok]
   have K12 := K1.trans K2
   have ke2 : keyOf h2 = keyOf h := funext K12.key
@@ -214,7 +214,7 @@ theorem setNodeLaw_proven : SetNodeLaw := by
     | none => rw [if_neg (by simp)]; rfl
     | some b => rw [if_pos ⟨by simp, ((hc b).1 (m2 b ho).1).2⟩]
   rw [same]
-  obtain ⟨h3, e3, w3, K3, n3, _, q3, kk3, _, i3⟩ := drop_ok w2 n2 o2 (fun b hb => (m2 b hb).1)
+  obtain ⟨h3, e3, w3, K3, n3, _, q3, kk3, dd3, i3⟩ := drop_ok w2 n2 o2 (fun b hb => (m2 b hb).1)
   rw [e3, bnd_ok]
   have K := K12.trans K3
   have ke3 : keyOf h3 = keyOf h := funext K.key
@@ -308,7 +308,10 @@ theorem setNodeLaw_proven : SetNodeLaw := by
       have h1a : o1 ≠ some a := fun hh => al (m1 a hh).1
       rw [if_pos h1a]
   rw [R]
-  refine ⟨_, _, rfl, W, rfl, fun x => ⟨by rw [(fin x).2.1, K.name], by rw [keF, K.key], by rw [(fin x).2.2.2.2.2.1, K.data], by rw [(fin x).2.2.2.2.1, K.owner]⟩, ?_, ?_⟩
+  refine ⟨_, _, rfl, W, rfl, fun x => ⟨by rw [(fin x).2.1, K.name], by rw [keF, K.key], by rw [(fin x).2.2.2.2.2.1, K.data], by rw [(fin x).2.2.2.2.1, K.owner], ty3 x, fun hx => by
+    subst hx; rw [(fin x).2.2.2.2.2.2.1, dd3, dd2, ensure_nd]; split
+    · rfl
+    · rfl⟩, ?_, ?_⟩
   · intro x x1 x2 hx
     refine .trans ?_ (p1 x x1 x2)
     have g1 : ∀ b, o1 = some b → x ≠ b ∧ x ∉ (h.nd b).kids := fun b hb => hx b (m1 b hb).1 (by simp [others, (m1 b hb).2])
