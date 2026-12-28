@@ -9,6 +9,7 @@ import PyLean.TextLibs.Em.HvDate
 import PyLean.TextLibs.Em.DecHead
 import PyLean.TextLibs.Em.HdrEnc
 import PyLean.TextLibs.Em.CompatFold
+import PyLean.TextLibs.Em.SetCs
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -118,6 +119,35 @@ def cfJ (j : Json) : Except String Json := do
     | .error (.codec (.valueError m)) => toJson m
     | .error (.codec e) => Json.arr #[toJson e.className, toJson e.message]
   return Json.mkObj [("ok", Json.arr #[l, x])]
+/-- Message.set_charset; `prm` is what get_params gives for the Content-Type, `enc` what the payload gives in the output charset -/
+def scV (j : Json) : Except String CoreLibs.ValMod.V := match j with
+  | .null => return .none
+  | .arr a => do
+    if a.size = 3 ∧ (a.getD 0 .null matches .arr _ | .null) then return .tup [← scO (a.getD 0 .null), ← scO (a.getD 1 .null), ← scO (a.getD 2 .null)] else return .str (← natsJ j)
+  | _ => throw "value"
+where scO (j : Json) : Except String CoreLibs.ValMod.V := do if j == .null then return .none else return .str (← natsJ j)
+def scJ (j : Json) : Except String Json := do
+  let pairs := fun (k : String) => do (← (← field j k).getArr?).toList.mapM fun x => do let a ← x.getArr?; pure (← natsJ (a.getD 0 .null), a.getD 1 .null)
+  let hs ← (← pairs "heads").mapM fun q => do pure (q.1, ← natsJ q.2)
+  let prm ← (← pairs "prm").mapM fun q => do pure (q.1, ← scV q.2)
+  let pay ← match ← field j "pay" with | .null => pure Em.Sc.Pay.none | .arr a => pure (Em.Sc.Pay.text (← natsJ (.arr a))) | x => pure (Em.Sc.Pay.parts (← x.getNat?))
+  let arg ← match ← field j "cs" with
+    | .null => pure none
+    | .str m => pure (some (Except.error (PyExc.named "CharsetError" m)))
+    | x => do
+      let a ← x.getArr?
+      let r ← match a.getD 3 .null with
+        | .arr b => if b.size = 2 ∧ (b.getD 0 .null matches .str _) then pure (Except.error (PyExc.named (← (b.getD 0 .null).getStr?) (← (b.getD 1 .null).getStr?))) else pure (Except.ok (← natsJ (.arr b)))
+        | _ => pure (.ok [])
+      pure (some (.ok (⟨← natsJ (a.getD 0 .null), ← natsJ (a.getD 1 .null), (a.getD 2 .null).getNat?.toOption, fun _ => r⟩ : Em.Sc.Ch)))
+  let r := Em.Sc.setCharset ⟨fun _ => [], fun _ => [], fun _ => [], fun _ _ => prm, fun _ => [], fun _ => none⟩ ⟨hs, pay, none⟩ arg
+  let e := match r.1 with
+    | .ok _ => Json.null
+    | .error (.py e) => Json.arr #[toJson e.className, toJson e.message]
+    | .error (.params (.exc n l)) => Json.arr #[toJson n, Json.arr (l.map fun v => match v with | .str t => strJ t | _ => Json.null).toArray]
+    | .error (.params _) => toJson "params"
+  let p := match r.2.pay with | .none => Json.null | .text t => strJ t | .parts n => toJson n
+  return Json.mkObj [("ok", Json.arr #[e, Json.arr (r.2.heads.map fun h => Json.arr #[strJ h.1, strJ h.2]).toArray, p, match r.2.charset with | some c => strJ c.inp | none => Json.null])]
 def runHv (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   let v ← natsJ (← field j "v")
@@ -127,6 +157,7 @@ def runHv (fn : String) (j : Json) : Except String Json := do
   | "emh.dh" => dhPairs j
   | "emh.he" => heJ j
   | "emh.cf" => cfJ j
+  | "emh.sc" => scJ j
   | "emh.addr" =>
     let a := ← (← field j "args").getArr?
     match addrInit cfg n (← optS (a.getD 0 .null)) (← optS (a.getD 1 .null)) (← optS (a.getD 2 .null)) (← optS (a.getD 3 .null)) with

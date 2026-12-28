@@ -1,6 +1,6 @@
 """Differential test: get_parameter, get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
 email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, ContentTypeHeader, ContentDispositionHeader, MessageIDHeader and ReferencesHeader,
-decode_header on texts and on Header objects, Header.encode, Compat32._fold, Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
+decode_header on texts and on Header objects, Header.encode, Compat32._fold, Message.set_charset, Address(), AddressHeader.value_parser, AddressHeader.parse on texts and on Address and Group objects, DateHeader.parse on texts, None and datetimes, parse_content_type_header, parse_content_disposition_header, parse_mime_parameters, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
 with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean, Em/HvParam.lean, Em/HvAddrHd.lean and Em/HvDate.lean.
@@ -15,7 +15,7 @@ import datetime
 import sys
 
 import common
-from email import _policybase, base64mime, charset, errors, header, headerregistry, quoprimime
+from email import _policybase, base64mime, charset, errors, header, headerregistry, message, quoprimime, utils
 
 import textlibs_diff as T
 
@@ -470,6 +470,72 @@ def compat_fold(r):
     return c
 
 
+CT = ["text/plain", "text/plain; charset=us-ascii", "text/plain; charset=\"x y\"; a=b", "TEXT/html; Charset=utf-8", "text/plain; charset=\"\"", "multipart/mixed; boundary=x", "", "text/plain; charset*=utf-8''%C3%A9; n=1", "a=b; charset=x; charset=y", "text/plain; a*=latin-1'en'%E9", "text/plain; charset=\"utf-8\"", "x; q=\"\\\"\\\\\""]
+KNOWN = {"", None, "ascii", "us-ascii", "utf-8", "iso-8859-1", "latin-1"}
+
+
+def set_charset(r):
+    """Message.set_charset; _payload is None, a text or a list of messages"""
+    m = message.Message()
+    for _ in range(r.choice([0, 0, 1, 2, 3])):
+        n = r.choice(["MIME-Version", "mime-version", "Content-Type", "Content-Type", "CONTENT-TYPE", "Content-Transfer-Encoding", "content-transfer-encoding", "Subject"])
+        m._headers.append((n, r.choice(CT) if n.lower() == "content-type" else r.choice(["1.0", "7bit", "base64", "x"])))
+    x = r.random()
+    chars = ["a", "b c", "=", "\n", "\r\n", "x" * 80, " ", "."] + ([] if x < 0.4 else ["\xe9", "\xff"] * 2 if x < 0.55 else ["\u3042", "\u0416", "\u20ac"] * 2 if x < 0.7 else ["\udc80", "\udcff"] * 2 if x < 0.85 else ["\udc80", "\xe9", "\ud800", "\u3042", "\U0001f600"])
+    m._payload = None if r.random() < 0.08 else [message.Message() for _ in range(r.randint(0, 2))] if r.random() < 0.1 else "".join(r.choice(chars) for _ in range(r.choice([0, 1, 3, 8, 20])))
+    pay = lambda p: None if p is None else len(p) if type(p) is list else T.cps(p)
+    prm = m.get_params([], unquote=True)
+    if any(type(v) is tuple and v[0] not in KNOWN for _, v in prm):
+        return None
+    c = {"mod": "textlibs", "fn": "emh.sc", "v": [], "maxd": 4300, "d0": [], "dec": [], "heads": [[T.cps(a), T.cps(b)] for a, b in m._headers], "pay": pay(m._payload)}
+    c["prm"] = [[T.cps(k), T.cps(v) if type(v) is str else [None if y is None else T.cps(y) for y in v]] for k, v in prm]
+    name = arg = r.choice([None, "us-ascii", "utf-8", "UTF-8", "latin-1", "iso-8859-2", "koi8-r", "euc-jp", "shift_jis", "utf-16", "gb2312", "no-such", 'a"b\\', "\xe9", "iso-2022-jp", "utf-8", "us-ascii"])
+    c["cs"] = None
+    if name is not None:
+        try:
+            k = charset.Charset(name)
+        except errors.CharsetError as e:
+            c["cs"] = str(e)
+        else:
+            if r.random() < 0.3:
+                k.body_encoding = r.choice([None, charset.QP, charset.BASE64])
+            if r.random() < 0.1:
+                k.output_charset = r.choice(["UTF-8", "latin-1", "us-ascii"])
+            if r.random() < 0.8 or k.body_encoding != charset.Charset(name).body_encoding or k.output_charset != charset.Charset(name).output_charset:
+                arg = k
+            try:
+                b = list(m._payload.encode(k.output_charset)) if type(m._payload) is str else None
+            except Exception as e:
+                b = [type(e).__name__, str(e)]
+            c["cs"] = [T.cps(k.input_charset), T.cps(k.get_output_charset()), k.body_encoding, b]
+    fresh = not {"mime-version", "content-type", "content-transfer-encoding"} & {a.lower() for a, _ in m._headers}
+    old, before = m._payload, list(m._headers)
+    try:
+        m.set_charset(arg)
+        e = None
+    except (errors.CharsetError, UnicodeError, LookupError) as x:
+        e = [type(x).__name__, str(x)]
+    except Exception as x:
+        e = [type(x).__name__, str(x)]
+    if fresh and e is None and type(old) is str and old and c["cs"] and str(m._charset) == m._charset.get_output_charset().lower():
+        try:
+            b = old.encode("ascii", "surrogateescape")
+        except UnicodeError:
+            b = old.encode(m._charset.output_charset) if m._charset.body_encoding else None
+        enc = m._charset.body_encoding
+        new = [("MIME-Version", "1.0"), ("Content-Type", 'text/plain; charset="%s"' % utils.quote(m._charset.get_output_charset()))]
+        assert m._headers[:-1] == before + new
+        if enc == charset.BASE64:
+            assert m["Content-Transfer-Encoding"] == "base64" and base64mime.decode(m._payload) == b
+        elif enc == charset.QP:
+            lines = b.decode("latin1").replace("\r\n", "\n").replace("\r", "\n")
+            assert m["Content-Transfer-Encoding"] == "quoted-printable" and quoprimime.decode(m._payload) == lines
+        else:
+            assert m._payload == old and (not old.isascii() or m["Content-Transfer-Encoding"] == "7bit")
+    c["_py"] = {"ok": [e, [[T.cps(a), T.cps(b)] for a, b in m._headers], pay(m._payload), None if m._charset is None else T.cps(m._charset.input_charset)]}
+    return c
+
+
 def step(r):
     x = r.random()
     if x < 0.1:
@@ -478,6 +544,8 @@ def step(r):
         return encode(r)
     if x < 0.4:
         return compat_fold(r)
+    if x < 0.5:
+        return set_charset(r)
     if r.random() < 0.2:
         forms(r)
     if r.random() < 0.06:
