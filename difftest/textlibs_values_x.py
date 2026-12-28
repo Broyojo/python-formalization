@@ -821,7 +821,21 @@ def formatdate(rng):
     return case([t, loc, gmt], go, x=[now, off // 60])
 
 
-GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname, "flush": flush, "formatters": formatters, "decode2231": decode2231, "maxappend": maxappend, "mktimetz": mktimetz, "formatdt": formatdt, "formatdate": formatdate}
+def dicttolist(rng):
+    import csv
+    import io
+    names = [rng.choice(["a", "b", "c", "", "it's", '"', "\u00e9\n"]) for _ in range(rng.randrange(5))]
+    keys = rng.sample(["a", "b", "c", "", "it's", '"', "\u00e9\n", "z"], rng.randrange(5))
+    if rng.random() < 0.6:
+        keys = [k for k in keys if k in names]
+    row = {k: rng.choice(["1", "", "x", "rest"]) for k in keys}
+    raises, rest = rng.random() < 0.6, rng.choice(["", "rest"])
+    w = csv.DictWriter(io.StringIO(), names, restval=rest, extrasaction="raise" if raises else "ignore")
+    order = list(row.keys() - names)
+    return case([names, list(row.items()), raises, rest], lambda: list(w._dict_to_list(row)), x=[order, [(k, repr(k)) for k in row]])
+
+
+GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert, "record": record, "qname": qname, "flush": flush, "formatters": formatters, "decode2231": decode2231, "maxappend": maxappend, "mktimetz": mktimetz, "formatdt": formatdt, "formatdate": formatdate, "dicttolist": dicttolist}
 ONLY = [a[7:] for a in sys.argv if a.startswith("--only=")]
 sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
 

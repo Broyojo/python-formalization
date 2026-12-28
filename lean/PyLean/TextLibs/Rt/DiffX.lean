@@ -11,6 +11,7 @@ import PyLean.TextLibs.Rt.FormattersWrong
 import PyLean.TextLibs.Rt.MailWrong
 import PyLean.TextLibs.Rt.MailTimeWrong
 import PyLean.TextLibs.Rt.MailDateWrong
+import PyLean.TextLibs.Rt.CsvRowWrong
 
 /-! `rtx.*` difftest cases, see difftest/textlibs_values_x.py: as `rtv.*` in DiffV.lean, for the later bodies -/
 
@@ -31,6 +32,13 @@ def runMail (m : JsonMod.DecObj.JM JsonMod.Any.St JsonMod.Any.V JsonMod.Any.V) (
   | (.ok v, s') => (.ok (f (ofMail v) ((s'.its.getD 0 []).map ofMail)), s)
   | (.error (.py e), _) => (.error (.exc e.className [.str (CoreLibs.Cli.cs e.message)]), s)
   | (.error _, _) => (.error (.exc "unmodelled" []), s)
+/-- The items of the generator of `_dict_to_list` -/
+def itemsOf (O : Csv.Obj.Real.KOps Sh.T) : Nat → Csv.Obj.Real.S Sh.T → List V → Except V V
+  | 0, _, _ => .error (.exc "unmodelled" [])
+  | n + 1, s, acc => match Csv.Obj.genStep (Csv.Obj.Real.W0 O) .self .dict .it s with
+    | (.ok none, _) => .ok (.lst acc)
+    | (.ok (some (Csv.Obj.Real.V.el t)), s) => itemsOf O n s (acc ++ [.str t])
+    | _ => .error (.exc "unmodelled" [])
 /-- `x` as a table from texts to values -/
 def tableOf (x : List V) (t : Sh.T) : Option V := x.findSome? fun | .tup [.str a, v] => if a = t then some v else none | _ => none
 def homeOf (x : List V) (u : Sh.T) : Option Sh.T := match tableOf x u with | some (.str h) => some h | _ => none
@@ -103,6 +111,16 @@ def bodiesX (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
     some (runMail (Em.formatDtP (Mail.sW (fun _ => 0) Mail.sCall0) (Mail.stampV t tz, toMail g)) [] fun v _ => v)
   | "rtx.formatdate", [t, l, g] => match x with
     | [.int now, .int off] => some (runMail (Em.formatdateP (Mail.sW (fun _ => off) (Mail.sCall (fun _ => off) now)) (toMail t, toMail l, toMail g)) [] fun v _ => v)
+    | _ => none
+  | "rtx.dicttolist", [.lst names, .lst row, .bool strict, .str rest] => match x with
+    | [.lst order, .lst reprs] =>
+      let t : V → Sh.T | .str t => t | _ => []
+      let O : Csv.Obj.Real.KOps Sh.T := ⟨fun a b => a == b, fun _ => none, fun _ => none, fun k => .ok (match tableOf reprs k with | some (.str r) => String.ofList (r.map Char.ofNat) | _ => "?"), fun _ => none,
+        fun l => (order.map t).filter l.contains⟩
+      let s : Csv.Obj.Real.S Sh.T := { names := some (names.map t), restkey := [], restval := rest, «raises» := strict, d := row.map fun | .tup [.str k, .str v] => (k, .el v) | _ => ([], .el []) }
+      some fun st => (match Csv.Obj.dictToList (Csv.Obj.Real.W0 O) 99 .self .dict s with
+        | (.ok _, s) => itemsOf O 99 s []
+        | (.error e, _) => .error (.exc e.className [.str (CoreLibs.Cli.cs e.message)]), st)
     | _ => none
   | _, _ => none
 def runX := runWith bodiesX

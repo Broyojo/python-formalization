@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.TextLibs.Rt.ConfigWrong
+import PyLean.TextLibs.Rt.CsvRowWrong
 import PyLean.TextLibs.Rt.FlushWrong
 import PyLean.TextLibs.Rt.FormattersWrong
 import PyLean.TextLibs.Rt.LogRecWrong
@@ -156,5 +157,10 @@ def rtEntries2 : List Entry := [
     statement := "formatdate(timeval, localtime, usegmt): the text of format_datetime for the date and time in UTC that is timeval seconds after the start of 1970, or that is now for None, with GMT for a true usegmt and else with -0000. For a true localtime it is the date and time of the zone of the machine at that moment, with its offset, whatever usegmt is."
     source := "Lib/email/utils.py:241-266", status := .proven
     prop := ``Rt.Mail.FormatdateReal, thm := some ``Rt.Mail.formatdateReal_proven
-    notes := "timeval is None or an int whose date, in the zone asked for, is in the years 1 to 9999; a float is out (its rounding is that of datetime.fromtimestamp), and time.time() is taken as a whole number. The offset of the machine is any function from the moment to whole minutes. localtime and usegmt are bools. The call format_datetime is its mirrored body. Wrong functions that give another result, each refuted on actual values: Mail.fdate_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." }]
+    notes := "timeval is None or an int whose date, in the zone asked for, is in the years 1 to 9999; a float is out (its rounding is that of datetime.fromtimestamp), and time.time() is taken as a whole number. The offset of the machine is any function from the moment to whole minutes. localtime and usegmt are bools. The call format_datetime is its mirrored body. Wrong functions that give another result, each refuted on actual values: Mail.fdate_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." },
+  { id := "rt-csv-dict-to-list", pyFile := "Lib/csv.py", pyFns := ["DictWriter._dict_to_list"]
+    statement := "_dict_to_list(rowdict): with extrasaction 'raise' and a key of the dict that is equal to no field name, ValueError('dict contains fields not in fieldnames: ' and the repr()s with ', ' between two) for just these keys, each once, in the order of the set. Else, so with 'ignore' for any keys, the result is a generator that gives for each field name, in the order of fieldnames and once for each place there, the value of the key equal to it, or restval if there is none. A name that the dict has not is no error."
+    source := "Lib/csv.py:214-220", status := .proven
+    prop := ``Rt.CsvRow.DictRowReal, thm := some ``Rt.CsvRow.dictRowReal_proven
+    notes := "Keys, names and values are of any type with an ==; the names are hashable, repr() does not raise, and the order in which a set iterates is any permutation. fieldnames is a list. The generator is run with the dict, fieldnames and restval unchanged since the call; they are read when it runs. Unhashable names and a repr() that raises are in textlibs-csv-dictwriter-rows, whose world this is (CsvObjWorld.lean). Wrong functions that give another result, each refuted on actual values: CsvRow.dr_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." }]
 end PyLean.TextLibs

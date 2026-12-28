@@ -8,7 +8,7 @@ Lib/csv.py	168	169	DictReader.fieldnames	fieldnames(self, value)	modelled	easy-c
 Lib/csv.py	171	191	DictReader.__next__	__next__(self)	modelled	textlibs-csv-dictreader-next-any,textlibs-csv-dictreader-rows	
 Lib/csv.py	197	208	DictWriter.__init__	__init__(self, f, fieldnames, restval='', extrasaction='raise', dialect='excel', *args, **kwds)	modelled	textlibs-csv-dictwriter-init-any	
 Lib/csv.py	210	212	DictWriter.writeheader	writeheader(self)	modelled	textlibs-csv-dictwriter-writeheader-any	
-Lib/csv.py	214	220	DictWriter._dict_to_list	_dict_to_list(self, rowdict)	todo		withdrawn: only opaque steps (set difference of the keys is an opaque step; the error text and get order are fixed); the result for actual arguments is not stated; entries were textlibs-csv-dictwriter-dict-to-list-any
+Lib/csv.py	214	220	DictWriter._dict_to_list	_dict_to_list(self, rowdict)	todo		awaiting re-review: textlibs-csv-dictwriter-dict-to-list-any,rt-csv-dict-to-list
 Lib/csv.py	222	223	DictWriter.writerow	writerow(self, rowdict)	modelled	textlibs-csv-dictwriter-writerow-any	
 Lib/csv.py	225	226	DictWriter.writerows	writerows(self, rowdicts)	modelled	textlibs-csv-dictwriter-writerows-any	
 Lib/csv.py	236	238	Sniffer.__init__	__init__(self)	modelled	easy-csv	
