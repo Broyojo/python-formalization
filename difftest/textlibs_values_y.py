@@ -19,6 +19,8 @@ import sys
 import logging
 import traceback
 import types
+import warnings
+import zipfile
 import xml.etree.ElementTree as ET
 
 import common
@@ -395,7 +397,25 @@ def brace(rng):
     return case([fmt], style.validate, x=[items, end])
 
 
-GEN = {"brace": brace, "addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
+def zipglob(rng):
+    parts = ["a", "b", "ab", "a.txt", "b.txt", "", "a\nb", "*", "a?", "[x]", "\u00e9", ".", "(", "a b", "+", "**", "z"]
+    names = list(dict.fromkeys("/".join(rng.choice(parts) for _ in range(rng.choice([1, 1, 2, 2, 3, 4]))) + rng.choice(["", "", "", "/"]) for _ in range(rng.randrange(7))))
+    segments = ["*", "**", "*", "**", "?", "a", "b", "*.txt", "a*", "*b", "a?", "?*", "", "a**", "***", "(", ".", "a.txt", "*a*", "+", "\\", "\u00e9", "?\n?", "]", "z", "**b"]
+    pat = "/".join(rng.choice(segments) for _ in range(rng.choice([1, 1, 1, 2, 2, 3])))
+    if rng.random() < 0.03:
+        pat = ""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        z = zipfile.ZipFile(io.BytesIO(), "w")
+        for n in names:
+            z.writestr(n, b"")
+    names = [i.filename for i in z.filelist]
+    at = rng.choice(["", "", "a", "a/", "b/", "ab/", "a", "[x]/", "a?/", "+/", "a.", "/", *(n + "/" for n in names[:1]), *(n[: n.rfind("/") + 1] for n in names)])
+    path = zipfile.Path(z, at)
+    return case([names, at, pat], lambda: [p.at for p in path.glob(pat)])
+
+
+GEN = {"zipglob": zipglob, "brace": brace, "addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
 
 
 def gen_case(rng):

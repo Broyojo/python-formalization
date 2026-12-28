@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Rt.Brace
+import PyLean.TextLibs.Rt.ZipGlob
 import PyLean.TextLibs.Rt.DiffX
 import PyLean.TextLibs.Rt.AddrsMailWrong
 import PyLean.TextLibs.Rt.UtilWrong
@@ -92,6 +93,9 @@ def bodiesY (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
       | (.ok _, _) => (.ok .none, s)
       | (.error e, _) => (.error e, s)
     | _ => none
+  | "rty.zipglob", [.lst names, .str at_, .str pat] => some (fun s => (match (Zgl.glReal Nat Zgl.wN ⟨0, at_⟩ pat (Zgl.zipOf (names.filterMap optS), [])).1 with
+      | .ok l => .ok (.lst (l.map fun p => .str p.at_))
+      | .error e => .error (.exc e.className [.str (CoreLibs.Cli.cs e.message)]), s))
   | "rty.findext", [name] => match x with
     | [.lst suf, .bool nt, .str parent, l] => some (byClass (Xm.xmReal ⟨suf.filterMap optS, nt, fun p => if p = parent then namesOf l else .error (.named "unmodelled" ""), if parent = [] then namesOf l else .error (.named "unmodelled" "")⟩ 999 name))
     | _ => none
