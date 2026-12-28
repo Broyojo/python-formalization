@@ -1,7 +1,9 @@
 import PyLean.Registry
 import PyLean.TextLibs.StructMend
+import PyLean.TextLibs.CsvMend
+import PyLean.TextLibs.TomlMend
 
-/-! Registry entries for the statements of `StructMend.lean`. -/
+/-! Registry entries for the statements of `StructMend.lean` and `CsvMend.lean`. -/
 
 namespace PyLean.TextLibs
 
@@ -29,7 +31,33 @@ def mendEntries : List Entry := [
     statement := "For it = s.iter_unpack(buf), for every Struct of size above 0 and every buffer whose length is a multiple of it: call k of next(it), from 0, below len(buf) / size gives what s.unpack_from(buf, k * size) gives, and moves the index to (k + 1) * size; every later call is StopIteration, and the first of them lets go of the Struct and the buffer."
     source := "docstring of iter_unpack; Modules/_struct.c:2231-2251"
     status := .proven, prop := ``Struct.Mend.IterItems, thm := some ``Struct.Mend.iterItems_proven
-    notes := "Limit: the Struct is not given another format while it is iterated (textlibs-struct-reinit-iter). Wrong functions refuted (4): the first item every time, the items from the end, one item short, starting again after the end. Difftest: textlibs_diff.py, struct area, fns iter_unpack, iter_hint, iter2 (next and __length_hint__ call by call)." }
+    notes := "Limit: the Struct is not given another format while it is iterated (textlibs-struct-reinit-iter). Wrong functions refuted (4): the first item every time, the items from the end, one item short, starting again after the end. Difftest: textlibs_diff.py, struct area, fns iter_unpack, iter_hint, iter2 (next and __length_hint__ call by call)." },
+  { id := "textlibs-csv-parser-steps", pyFile := "Modules/_csv.c", pyFns := ["parse_process_char"]
+    statement := "What the parser does with the next character in each of its nine states, for every accepted dialect. After an escape character any character is text, delimiter and quote too, and the end of the item is '\\n'. In quotes only the escape and the quote character are special. After a quote in quotes a second quote is one quote, the delimiter, a newline or the end closes the field, and anything else is text, or with strict csv.Error(\"'D' expected after 'Q'\"). At the start of a field a quote opens quotes, except under QUOTE_NONE where it is text, a space is dropped with skipinitialspace and text without, the delimiter and the end save an empty field. In an unquoted field quotes and spaces are text. After the newline that ended the record only newlines may follow, else csv.Error('new-line character seen in unquoted field ...'). Text beyond field_size_limit is csv.Error('field larger than field limit (N)')."
+    source := "Doc/library/csv.rst Dialects and Formatting Parameters; Modules/_csv.c:729-910", status := .proven
+    prop := ``Csv.Mend.Steps, thm := some ``Csv.Mend.steps_proven
+    notes := "Saving a field is parse_save_field, with entries of its own. The two states inside quotes are stated for dialects that quote; under QUOTE_NONE they are not reached. Characters are code points. Wrong functions refuted (6): keepsEscape, lax, alwaysStrict, noSkip, skipsAll, quoteNone. Difftest: textlibs_diff.py, csv area (every setting at random)." },
+  { id := "textlibs-csv-reader-spans", pyFile := "Modules/_csv.c", pyFns := ["Reader_iternext_lock_held", "Reader_iternext"]
+    statement := "A quoted field over several items of the iterator: when the next items are a quote and x, then any number of items m1 .. mk, then y, a quote and an optional newline (\\n, \\r or \\r\\n), next(reader) is the one row [x + m1 + .. + mk + y], with nothing put between the items; it has taken exactly these items and line_num has grown by their number. If the input ends before the closing quote, the row is [x + m1 + .. + mk], or with strict csv.Error('unexpected end of data'). The items may hold newlines and delimiters."
+    source := "Doc/library/csv.rst reader and line_num; Modules/_csv.c:925-996, :999-1006", status := .proven
+    prop := ``Csv.Mend.Spans, thm := some ``Csv.Mend.spans_proven
+    notes := "For every accepted dialect except QUOTE_NONE, text without the quote and escape characters, and a field within field_size_limit. line_num is modulo 2^64. Default build: the critical section does nothing. Wrong functions refuted (3): oneLine, addsNewline, dropsRest. Difftest: textlibs_diff.py, csv area (CSV_SPAN=1 for these only)." },
+  { id := "textlibs-csv-join-field", pyFile := "Modules/_csv.c", pyFns := ["join_append_data", "join_append"]
+    statement := "What is put after the record for a field, for every dialect and quoting style: the delimiter if it is not the first, then the text. The special characters are delimiter, escapechar, quotechar, \\n, \\r and those of lineterminator. Under QUOTE_NONE each gets escapechar before it; otherwise escapechar does, and quotechar with doublequote off, while with doublequote on quotechar is doubled. The field is in quotes if the caller asks for them or, except under QUOTE_NONE, if it holds a special character that is not escaped; so a field with no special character stands as it is. If an escape is needed and there is no escapechar, csv.Error('need to escape, but no escapechar set'). An empty field with a space as delimiter and skipinitialspace is written as two quotes, or is csv.Error under QUOTE_NONE and for None under QUOTE_STRINGS and QUOTE_NOTNULL."
+    source := "Doc/library/csv.rst QUOTE_* and Dialect; Modules/_csv.c:1147-1238, :1260-1300", status := .proven
+    prop := ``Csv.Mend.Join, thm := some ``Csv.Mend.join_proven
+    notes := "Fewer than 2^31 - 1 fields before it (textlibs-csv-num-fields has the rest). Memory errors are not modelled. Wrong functions refuted (4): quotesAll, noEscapeError, escapesQuote, noDelimiter. Difftest: textlibs_diff.py, csv area (writer)." },
+  { id := "textlibs-csv-writerow-text", pyFile := "Modules/_csv.c", pyFns := ["csv_writerow_lock_held", "csv_writerow"]
+    statement := "writerow(row) for a row of str, for every accepted dialect: write is called once, with the texts of the fields (textlibs-csv-join-field; quotes asked for under every style but QUOTE_MINIMAL and QUOTE_NONE), a delimiter between them, and lineterminator, and writerow returns what write returned. A row of one empty field is two quotes under QUOTE_MINIMAL and csv.Error('single empty field record must be quoted') under QUOTE_NONE. If some field needs an escape and there is no escapechar, csv.Error('need to escape, but no escapechar set'), and write is not called."
+    source := "Doc/library/csv.rst csvwriter.writerow; Modules/_csv.c:1327-1428, :1438-1445", status := .proven
+    prop := ``Csv.Mend.Writerow, thm := some ``Csv.Mend.writerow_proven
+    notes := "Limits: the write function returns None and calls nothing back; a space as delimiter together with skipinitialspace is left to textlibs-csv-join-field; fewer than 2^31 - 1 fields. Other results, callbacks and fields that are not str are in textlibs-csv-write-result, -field-raises, -str-raises and -writer-iter-fails. Wrong functions refuted (3): raises, emptyLine, noTerminator. Difftest: textlibs_diff.py, csv area (writer)." },
+  { id := "textlibs-toml-scalar-value", pyFile := "Lib/tomllib/_parser.py"
+    pyFns := ["is_unicode_scalar_value"]
+    statement := "is_unicode_scalar_value(c) holds exactly for 0 <= c < 0x110000 outside the surrogates U+D800..U+DFFF."
+    source := "Lib/tomllib/_parser.py:754-755", status := .proven
+    prop := ``Toml.Mend.Scalar, thm := some ``Toml.Mend.scalar_proven
+    notes := "TextLibs/TomlMend.lean. Wrong functions refuted there: always true, surrogates accepted, the BMP only, U+D7FF left out. The argument is a non-negative int (int(hex, 16) of the caller)." }
 ]
 
 end PyLean.TextLibs

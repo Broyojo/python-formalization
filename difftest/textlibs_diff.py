@@ -2310,6 +2310,21 @@ class CsvArea:
         return c
 
     @classmethod
+    def gen_span(cls, r):
+        """A quoted field over several items, closed or not, and what follows it."""
+        a = cls.valid_args(r)
+        q = a.get("quotechar", 0)
+        q = '"' if q == 0 else "" if q is None else "".join(map(chr, q["s"]))
+        t = lambda: "".join(r.choice(cls.TEXT) for _ in range(r.choice([0, 1, 2, 4])))
+        inner = lambda: t() if r.random() < 0.15 else t().replace(q, "") if q else t()
+        lines = [q + inner()] + [inner() for _ in range(r.choice([0, 0, 1, 2, 3]))]
+        if r.random() < 0.75:
+            lines.append(inner() + q + r.choice(["", "\n", "\r", "\r\n", "x", ",b\n"]))
+            lines += r.choice([[], ["a,b\n"], ["1"]])
+        return {"mod": "textlibs", "fn": "csv.reader", "args": a, "src": None, "lines": [{"s": cps(l)} for l in lines],
+                "limit": r.choice([131072, 131072, 131072, 5])}
+
+    @classmethod
     def gen(cls, r):
         if os.environ.get("CSV_DIA") == "1" or r.random() < 0.15:
             return csv_dia.gen(r)
@@ -2328,6 +2343,8 @@ class CsvArea:
             return cls.gen_has_header(r)
         if os.environ.get("CSV_DOBJ") == "1" or r.random() < 0.15:
             return cls.gen_dobj(r)
+        if os.environ.get("CSV_SPAN") == "1" or r.random() < 0.05:
+            return cls.gen_span(r)
         fn = r.choice(["dialect", "dialect", "reader", "reader", "reader", "reader", "script", "script", "script", "writer",
                        "writer", "writer", "roundtrip", "roundtrip", "field_size_limit", "registry", "get_dialect", "unpack",
                        "dictreader", "dictwriter", "dictwriterows", "writeheader", "extrasaction", "classvalidate"])
