@@ -67,6 +67,12 @@ Bug reports stay held to a high bar: fewer, better findings beat many weak ones.
   - Test a theorem by asking what wrong function would also satisfy it. If
     `fun _ => .error` or "always take the first" passes, it pins nothing, even
     when the mirror above it is exact. Rebuilt files mostly fail here now.
+  - C messages cut names (`%.100s`, `%.200s`, in bytes of UTF-8) and ints have the
+    4300-digit limit in `%d`, `%r` and `int()`. Use `cutUtf8` of
+    `UnicodeObj/CodecsPyModel.lean`. An uncut name made 67 good rows fail review.
+  - Run the exact statement on the odd arguments that it admits before you prove it:
+    None, 0, empty, a tuple (`'%r' % value` breaks), negative answers, dunder names,
+    long names, objects that only look like the right type.
   - Do not force `Bool` where Python returns an arbitrary object, do not use `=`
     on value structures to claim object identity, and do not merge a twin
     difference into one model (duck typing in Python, an exact type check in C).
