@@ -271,6 +271,7 @@ importsys-zip-get-data-whole	proven	Lib/zipimport.py	_get_data,_get_zlib_decompr
 importsys-zip-source-helpers	proven	Lib/zipimport.py	_get_mtime_and_size_of_source,_parse_dostime,_get_pyc_source,_normalize_line_endings,_compile_source
 importsys-zip-module-code-whole	proven	Lib/zipimport.py	_get_module_code,zipimporter.get_code,zipimporter.get_filename
 importsys-zip-init-whole	proven	Lib/zipimport.py	zipimporter.__init__
+importsys-zip-loaders-objects	proven	Lib/zipimport.py	_get_zlib_decompress_func,_get_zstd_decompressor_class
 importsys-runpy-tempmodule	proven	Lib/runpy.py	_TempModule.__init__,_TempModule.__enter__,_TempModule.__exit__
 importsys-runpy-modified-argv0	proven	Lib/runpy.py	_ModifiedArgv0.__init__,_ModifiedArgv0.__enter__,_ModifiedArgv0.__exit__
 importsys-runpy-with-temp-argv	proven	Lib/runpy.py	_TempModule.__enter__,_TempModule.__exit__,_ModifiedArgv0.__enter__,_ModifiedArgv0.__exit__
@@ -285,6 +286,7 @@ importsys-pkgutil-resolve-name-newline	refuted	Lib/pkgutil.py	resolve_name
 importsys-pycompile-error-init-mode	proven	Lib/py_compile.py	PyCompileError.__init__,_get_default_invalidation_mode
 importsys-pycompile-compile	proven	Lib/py_compile.py	compile
 importsys-pycompile-main	proven	Lib/py_compile.py	main
+importsys-pycompile-main-cli	proven	Lib/py_compile.py	main
 importsys-pkgutil-read-code	proven	Lib/pkgutil.py	read_code
 importsys-runpy-run-module-code	proven	Lib/runpy.py	_run_module_code
 importsys-runpy-get-code-from-file	proven	Lib/runpy.py	_get_code_from_file
@@ -498,6 +500,17 @@ asynciofut-val-callbacks	proven	Lib/asyncio/futures.py	Future.add_done_callback,
 asynciofut-val-set	proven	Lib/asyncio/futures.py	Future.set_result,Future.set_exception,Future.__schedule_callbacks
 asynciofut-val-await	proven	Lib/asyncio/futures.py	Future.__await__,Future.result
 asynciofut-val-done-stays	proven	Lib/asyncio/futures.py	Future.set_result,Future.set_exception,Future.cancel,Future.result,Future.add_done_callback,Future.remove_done_callback,Future.__await__
+asynciofut-cval-set	proven	Modules/_asynciomodule.c	future_set_result,_asyncio_Future_set_result_impl,future_set_exception,_asyncio_Future_set_exception_impl,future_cancel,_asyncio_Future_cancel_impl,future_schedule_callbacks,future_ensure_alive,future_is_alive
+asynciofut-cval-outcome	proven	Modules/_asynciomodule.c	future_get_result,_asyncio_Future_result_impl,_asyncio_Future_exception_impl,create_cancelled_error,future_set_cancelled_error
+asynciofut-cval-init-add	proven	Modules/_asynciomodule.c	future_init,future_add_done_callback,_asyncio_Future_add_done_callback_impl
+asynciofut-cval-remove	proven	Modules/_asynciomodule.c	_asyncio_Future_remove_done_callback_impl
+asynciofut-cval-iter	proven	Modules/_asynciomodule.c	future_new_iter,FutureIter_am_send_lock_held,FutureIter_am_send,FutureIter_iternext,FutureIter_send,FutureIter_close
+asynciofut-cval-attrs	proven	Modules/_asynciomodule.c	_asyncio_Future_cancelled_impl,_asyncio_Future_done_impl,_asyncio_Future_get_loop_impl,_asyncio_Future__asyncio_future_blocking_get_impl,_asyncio_Future__log_traceback_get_impl,_asyncio_Future__log_traceback_set_impl,_asyncio_Future__loop_get_impl,_asyncio_Future__callbacks_get_impl,_asyncio_Future__exception_get_impl,_asyncio_Future__source_traceback_get_impl,_asyncio_Future__cancel_message_get_impl,_asyncio_Future__cancel_message_set_impl,_asyncio_Future__state_get_impl
+asynciofut-cval-twins	proven	Modules/_asynciomodule.c	future_set_result,future_set_exception,future_cancel,future_add_done_callback,future_get_result
+asynciofut-creg-current	proven	Modules/_asynciomodule.c	enter_task,_asyncio__enter_task_impl,leave_task,_asyncio__leave_task_impl,swap_current_task,_asyncio__swap_current_task_impl
+asynciofut-creg-loops	proven	Modules/_asynciomodule.c	_asyncio__get_running_loop_impl,_asyncio__set_running_loop,get_event_loop,_asyncio_get_event_loop_impl,_asyncio_get_running_loop_impl,_asyncio_current_task_impl
+asynciofut-creg-register	proven	Modules/_asynciomodule.c	register_task,unregister_task,unregister_task_safe,_asyncio__register_task_impl,_asyncio__register_eager_task_impl,_asyncio__unregister_task_impl,_asyncio__unregister_eager_task_impl
+asynciofut-creg-twins	proven	Modules/_asynciomodule.c	enter_task,leave_task,swap_current_task
 threadingprims-semaphore-conserve	proven	Lib/threading.py	Semaphore.__init__,Semaphore.acquire,Semaphore.release
 threadingprims-boundedsemaphore-bound	proven	Lib/threading.py	BoundedSemaphore.__init__,BoundedSemaphore.release
 threadingprims-semaphore-init	proven	Lib/threading.py	Semaphore.__init__,BoundedSemaphore.__init__
@@ -913,6 +926,7 @@ strptime-whole	proven	Lib/_strptime.py	_strptime
 datetime-iso-week1-monday	proven	Modules/_datetimemodule.c	C iso_week1_monday
 datetime-zoneinfo-tzif-header	proven	Lib/zoneinfo/_common.py	_TZifHeader.from_file,_TZifHeader.__init__
 datetime-zoneinfo-load-data-values	proven	Lib/zoneinfo/_common.py	load_data
+datetime-zoneinfo-load-data-errors	proven	Lib/zoneinfo/_common.py	load_data
 datetime-time-hash-key	proven	Modules/_datetimemodule.c	C time_hash
 datetime-time-hash-python	proven	Lib/_pydatetime.py	time.__hash__
 fractions-ctor-normalizes	proven	Lib/fractions.py	Fraction.__new__
@@ -1852,6 +1866,7 @@ pickletools-dis-follows-genops	proven	Lib/pickletools.py	dis,_genops,genops
 pickletools-dis-checks	proven	Lib/pickletools.py	dis,_genops,genops
 pickletools-dis-exact	proven	Lib/pickletools.py	dis,_genops,genops
 pickletools-main-exact	proven	Lib/pickletools.py	_main,dis,_genops,genops
+pickletools-main-cli	proven	Lib/pickletools.py	_main
 pickletools-main-stdin-pipe	refuted	Lib/pickletools.py	_main,_genops
 pickletools-optimize-raw-copy	proven	Lib/pickletools.py	optimize,_genops
 pickletools-optimize-exact	proven	Lib/pickletools.py	optimize,_genops
@@ -2226,6 +2241,7 @@ dtoa-special-values	proven	Python/dtoa.c	_Py_dg_dtoa
 float-hash-numeric-tower	proven	Objects/floatobject.c	float_hash
 float-hash-exact	proven	Objects/floatobject.c	float_hash
 float-hex-exact	proven	Objects/floatobject.c	float_hex_impl
+float-fromhex-parses	proven	Objects/floatobject.c	float_fromhex_impl
 float-hex-roundtrip	open	Objects/floatobject.c	float_hex_impl,float_fromhex_impl
 float-repr-roundtrip	proven	Objects/floatobject.c	float_repr,float_from_string_inner,PyFloat_FromString
 float-repr-finite	proven	Objects/floatobject.c	float_repr
@@ -3080,6 +3096,7 @@ bytesobj-bytes-writer-allocated	proven	Objects/bytesobject.c	byteswriter_allocat
 bytesobj-bytes-writer-steps	proven	Objects/bytesobject.c	_PyBytesWriter_ResizeAndUpdatePointer,PyBytesWriter_GrowAndUpdatePointer,PyBytesWriter_WriteBytes
 bytesobj-bytearray-items	proven	Objects/bytearrayobject.c	bytearray_length,bytearray_setitem_lock_held,bytearray_setitem,bytearray_ass_subscript_lock_held,bytearray_ass_subscript
 bytesobj-bytearray-iconcat	proven	Objects/bytearrayobject.c	bytearray_iconcat_lock_held,bytearray_iconcat
+bytesobj-bytearray-asstring	proven	Objects/bytearrayobject.c	PyByteArray_AsString
 bytesobj-memoryview-struct-no-memory	proven	Objects/memoryobject.c	struct_get_unpacker,fix_struct_error_int
 bytesobj-memoryview-item-eq-view	proven	Objects/memoryobject.c	memoryview_count_impl,memoryview_index_impl
 bytesobj-memoryview-eq-truth	proven	Objects/memoryobject.c	memoryview_count_impl,memoryview_index_impl
@@ -3886,6 +3903,7 @@ typeobj-buffer-fill-strides	proven	Objects/abstract.c	PyBuffer_FillContiguousStr
 typeobj-buffer-is-contiguous	proven	Objects/abstract.c	PyBuffer_IsContiguous
 typeobj-buffer-odometer-range	proven	Objects/abstract.c	_Py_add_one_to_index_F,_Py_add_one_to_index_C
 typeobj-buffer-odometer-wrap	proven	Objects/abstract.c	_Py_add_one_to_index_F
+typeobj-copydata-exact	proven	Objects/abstract.c	PyObject_CopyData
 typeobj-copydata-bounds	refuted	Objects/abstract.c	PyObject_CopyData
 typeobj-repr-str-result	proven	Objects/object.c	PyObject_Repr
 typeobj-str-result	proven	Objects/object.c	PyObject_Str
@@ -5932,9 +5950,12 @@ textlibs-struct-pack-pointer	proven	Modules/_struct.c	np_void_p
 textlibs-struct-iter-items	proven	Modules/_struct.c	unpackiter_iternext
 textlibs-csv-parser-steps	proven	Modules/_csv.c	parse_process_char
 textlibs-csv-reader-spans	proven	Modules/_csv.c	Reader_iternext_lock_held,Reader_iternext
+textlibs-csv-reader-loop	proven	Modules/_csv.c	Reader_iternext_lock_held,Reader_iternext
 textlibs-csv-join-field	proven	Modules/_csv.c	join_append_data,join_append
 textlibs-csv-writerow-text	proven	Modules/_csv.c	csv_writerow_lock_held,csv_writerow
+textlibs-csv-writerow-mixed	proven	Modules/_csv.c	csv_writerow_lock_held,csv_writerow
 textlibs-toml-scalar-value	proven	Lib/tomllib/_parser.py	is_unicode_scalar_value
+textlibs-etree-setstate-exact	proven	Modules/_elementtree.c	element_setstate_from_Python,element_setstate_from_attributes
 tb-constants	proven	Lib/traceback.py	_ShutdownTheme.__getattr__,_ShutdownTheme.__getitem__,_ShutdownTheme.__format__,_ShutdownTheme.__str__,_ShutdownTheme.__add__,_Sentinel.__repr__
 tb-theme	proven	Lib/traceback.py	_safe_get_theme,_safe_can_colorize
 tb-lists	proven	Lib/traceback.py	print_list,format_list,print_tb,format_tb,extract_tb
@@ -8195,6 +8216,7 @@ rand-choices-index-in-range	open	Lib/random.py	Random.choices
 rand-uniform-range	open	Lib/random.py	Random.uniform
 rand-binomial-range	open	Lib/random.py	Random.binomialvariate
 rand-parse-args	proven	Lib/random.py	_parse_args
+rand-main-cli	proven	Lib/random.py	main
 rand-parse-args-wrong	proven	Lib/random.py	_parse_args
 rand-sample-threshold	proven	Lib/random.py	Random.sample
 warn-capi-fork	proven	Python/_warnings.c	_PyWarnings_BeforeFork,_PyWarnings_AfterFork
@@ -9041,6 +9063,7 @@ values-inspect-from-builtin	proven	Lib/inspect.py	_signature_from_builtin
 values-urlrequest-bypass-environment	proven	Lib/urllib/request.py	proxy_bypass_environment
 values-urlrequest-bypass-winreg	proven	Lib/urllib/request.py	_proxy_bypass_winreg_override
 values-urlrequest-bypass-macos	proven	Lib/urllib/request.py	proxy_bypass,getproxies
+values-urlrequest-bypass-macos-settings	proven	Lib/urllib/request.py	_proxy_bypass_macosx_sysconf,proxy_bypass_macosx_sysconf
 values-urlrequest-is-local-authority	proven	Lib/urllib/request.py	_is_local_authority
 values-urlrequest-parse-proxy	proven	Lib/urllib/request.py	_parse_proxy
 values-urlrequest-password-stores	proven	Lib/urllib/request.py	HTTPPasswordMgr.add_password,HTTPPasswordMgr.find_user_password,HTTPPasswordMgrWithDefaultRealm.find_user_password,HTTPPasswordMgrWithPriorAuth.update_authenticated,HTTPPasswordMgrWithPriorAuth.is_authenticated
