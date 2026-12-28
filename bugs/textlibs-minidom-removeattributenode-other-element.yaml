@@ -1,0 +1,45 @@
+id: textlibs-minidom-removeattributenode-other-element
+title: "minidom Element.removeAttributeNode removes an attribute from another element instead of raising NotFoundErr"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/minidom.py]
+functions: ["Element.removeAttributeNode"]
+summary: |
+  e.removeAttributeNode(a) looks only whether e has an attribute with the name of a. If a belongs to another element
+  that has the same name, a is taken out of that other element and returned, and e keeps its attribute.
+likelihood: |
+  Low. It needs the attribute node of the wrong element, which is a mistake of the caller that the method should report.
+maybe_intended: |
+  No. The documentation promises NotFoundErr.
+reproducer: |
+  import xml.dom
+  from xml.dom.minidom import parseString
+  r = parseString('<r><a k="1"/><b k="2"/></r>').documentElement
+  a, b = r.childNodes
+  try:
+      a.removeAttributeNode(b.getAttributeNode('k'))
+  except xml.dom.NotFoundErr:
+      print('NotFoundErr')
+  print(r.toxml())
+  if r.toxml() == '<r><a k="1"/><b/></r>':
+      print('REPRODUCED textlibs-minidom-removeattributenode-other-element')
+expected: |
+  NotFoundErr and the document as it was.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): <r><a k="1"/><b/></r>. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, Element.removeAttributeNode: "Remove and return oldAttr from the attribute list, if present.
+  If oldAttr is not present, NotFoundErr is raised."
+cause: |
+  Lib/xml/dom/minidom.py:842-845 test the name only; Attr.unlink (:439-442) then works on the ownerElement of the node.
+possible_fix: |
+  Raise NotFoundErr unless self._attrs.get(node.name) is node.
+duplicates:
+  issues: []
+  related: [77455]
+  queries: ["minidom setAttributeNS prefix", "minidom removeAttributeNode ownerElement", "minidom InuseAttributeErr", "minidom removeAttributeNode", "minidom Document removeChild sibling", "minidom nextSibling previousSibling", "minidom insertBefore NotFoundErr", "minidom insertBefore", "minidom cloneNode sibling", "minidom cloneNode", "minidom setAttribute colon namespace", "minidom setAttribute", "minidom removeChild", "minidom replaceChild", "minidom setAttribute localName", "minidom setAttributeNS", "minidom getAttributeNode", "minidom attributes lost", "minidom Attr removed", "minidom node lost", "minidom getAttribute prefix", "minidom getAttribute empty", "xml.dom Attr ownerElement", "minidom Document sibling", "minidom childNodes", "minidom IndexError", "minidom (all, open and closed)", "all unquoted, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.ForeignRefused
+  theorem: PyLean.TextLibs.Dom.foreignRefused_refuted

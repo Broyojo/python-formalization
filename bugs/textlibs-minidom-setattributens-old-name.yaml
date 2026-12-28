@@ -1,0 +1,46 @@
+id: textlibs-minidom-setattributens-old-name
+title: "minidom Element.setAttributeNS renames an attribute but keeps it under its old name: getAttribute(new name) is '' and removeAttribute fails"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/minidom.py]
+functions: ["Element.setAttributeNS", "Attr._set_prefix", "Attr._set_name", "Element.getAttribute", "Element.removeAttribute"]
+summary: |
+  When the element has an attribute with the given namespace and local name but another prefix, setAttributeNS
+  changes the prefix and the name of the attribute node. The dict of the element that has the attributes by name
+  is not changed. After it the element has no attribute of the new name for getAttribute, hasAttribute,
+  getAttributeNode and removeAttribute, and still one of the old name. In 3.15 toxml writes the old name too.
+likelihood: |
+  Low. Setting an attribute of a parsed document whose author used another prefix for the namespace is enough.
+maybe_intended: |
+  No. The code assigns the new name on purpose, and the attribute node has it.
+reproducer: |
+  from xml.dom.minidom import parseString
+  r = parseString('<r xmlns:p="u" xmlns:q="u" p:a="1"/>').documentElement
+  r.setAttributeNS('u', 'q:a', '2')
+  print(r.getAttributeNodeNS('u', 'a').name, repr(r.getAttribute('q:a')), repr(r.getAttribute('p:a')))
+  print(r.toxml())
+  if r.getAttributeNS('u', 'a') == '2' and r.getAttribute('q:a') == '' and r.getAttribute('p:a') == '2':
+      print('REPRODUCED textlibs-minidom-setattributens-old-name')
+expected: |
+  q:a '2' '' and an element with the attribute q:a="2".
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): q:a '' '2'. REPRODUCED (twice each). toxml writes p:a="2" in 3.14 and 3.15;
+  main writes the name of the node, q:a="2".
+promised_by: |
+  Doc/library/xml.dom.rst, Element.setAttributeNS: "Set an attribute value from a string, given a namespaceURI and a
+  qname. Note that a qname is the whole attribute name." and getAttribute: "Return the value of the attribute named by
+  name as a string."
+cause: |
+  Lib/xml/dom/minidom.py:786-788 assign prefix and nodeName; Attr._set_prefix (:417-430) and Attr._set_name (:395-398)
+  change only the node. The key in _attrs (written at :957) stays.
+possible_fix: |
+  In setAttributeNS take the entry out of _attrs before the change and put it back under the new name.
+duplicates:
+  issues: []
+  related: [159637, 57336]
+  queries: ["minidom setAttributeNS prefix", "minidom removeAttributeNode ownerElement", "minidom InuseAttributeErr", "minidom removeAttributeNode", "minidom Document removeChild sibling", "minidom nextSibling previousSibling", "minidom insertBefore NotFoundErr", "minidom insertBefore", "minidom cloneNode sibling", "minidom cloneNode", "minidom setAttribute colon namespace", "minidom setAttribute", "minidom removeChild", "minidom replaceChild", "minidom setAttribute localName", "minidom setAttributeNS", "minidom getAttributeNode", "minidom attributes lost", "minidom Attr removed", "minidom node lost", "minidom getAttribute prefix", "minidom getAttribute empty", "xml.dom Attr ownerElement", "minidom Document sibling", "minidom childNodes", "minidom IndexError", "minidom (all, open and closed)", "all unquoted, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.LastNameWins
+  theorem: PyLean.TextLibs.Dom.lastNameWins_refuted

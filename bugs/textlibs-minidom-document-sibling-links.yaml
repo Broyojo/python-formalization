@@ -1,0 +1,45 @@
+id: textlibs-minidom-document-sibling-links
+title: "minidom: Document.removeChild and Document.cloneNode leave wrong nextSibling and previousSibling"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/minidom.py]
+functions: ["Document.removeChild", "Document.cloneNode"]
+summary: |
+  Document.removeChild does not join the siblings of the removed child: the one before it still has the removed node as
+  its nextSibling, and the one behind it as its previousSibling. appendChild, insertBefore and replaceChild of a node
+  that stands in a Document go through it. In the copy that Document.cloneNode(True) makes, no child has siblings.
+likelihood: |
+  Medium to low. Only the children of a Document are concerned: comments, processing instructions, the doctype and the
+  root. A walk with nextSibling comes to a removed node, or ends too early.
+maybe_intended: |
+  No. Node.removeChild and _append_child keep the links.
+reproducer: |
+  from xml.dom.minidom import parseString
+  d = parseString('<!--1--><!--2--><!--3--><r/>')
+  d.removeChild(d.childNodes[1])
+  found = d.firstChild.nextSibling
+  print(found.data, found.parentNode)
+  c = parseString('<!--1--><r/>').cloneNode(True)
+  print(len(c.childNodes), c.firstChild.nextSibling)
+  if found.data == '2' and found not in d.childNodes and c.firstChild.nextSibling is None:
+      print('REPRODUCED textlibs-minidom-document-sibling-links')
+expected: |
+  3 and the Document; 2 and the element r.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): 2 None; 2 None. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, Node.nextSibling: "The node that immediately follows this one with the same parent."
+cause: |
+  Lib/xml/dom/minidom.py:1648 clears the links of the removed child only (compare :171-174 in Node.removeChild).
+  :1676 appends the copy of a child to childNodes without _append_child.
+possible_fix: |
+  Join the siblings in Document.removeChild as Node.removeChild does; call _append_child in Document.cloneNode.
+duplicates:
+  issues: []
+  related: [33336, 41659]
+  queries: ["minidom setAttributeNS prefix", "minidom removeAttributeNode ownerElement", "minidom InuseAttributeErr", "minidom removeAttributeNode", "minidom Document removeChild sibling", "minidom nextSibling previousSibling", "minidom insertBefore NotFoundErr", "minidom insertBefore", "minidom cloneNode sibling", "minidom cloneNode", "minidom setAttribute colon namespace", "minidom setAttribute", "minidom removeChild", "minidom replaceChild", "minidom setAttribute localName", "minidom setAttributeNS", "minidom getAttributeNode", "minidom attributes lost", "minidom Attr removed", "minidom node lost", "minidom getAttribute prefix", "minidom getAttribute empty", "xml.dom Attr ownerElement", "minidom Document sibling", "minidom childNodes", "minidom IndexError", "minidom (all, open and closed)", "all unquoted, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.DocLinksStay
+  theorem: PyLean.TextLibs.Dom.docLinksStay_refuted

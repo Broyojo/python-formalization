@@ -1,0 +1,45 @@
+id: textlibs-minidom-setattribute-same-local-name
+title: "minidom Element.setAttribute('b:x', ...) silently removes the attribute 'a:x'"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/minidom.py]
+functions: ["Element.setAttribute", "Element.setAttributeNode"]
+summary: |
+  setAttribute makes an attribute without a namespace. Its local name is taken from behind the colon, so 'a:x' and
+  'b:x' have the same key (None, 'x') in the second dict of the element, and setAttributeNode removes the attribute
+  that has the key already. An attribute with another name is lost without an error.
+likelihood: |
+  Medium to low. Code that builds documents with setAttribute and prefixed names, which works else, loses an attribute
+  when two prefixes have one local name, such as xlink:type and xsi:type.
+maybe_intended: |
+  Partly known: minidom mixes DOM Level 1 and Level 2. But DOM Level 1 attributes have no local name (null), so two of
+  them with different names never replace each other.
+reproducer: |
+  from xml.dom.minidom import Document
+  r = Document().createElement('r')
+  r.setAttribute('xsi:type', 'T')
+  r.setAttribute('xlink:type', 'simple')
+  print(r.toxml())
+  if not r.hasAttribute('xsi:type') and r.getAttribute('xlink:type') == 'simple':
+      print('REPRODUCED textlibs-minidom-setattribute-same-local-name')
+expected: |
+  An element with both attributes.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): only xlink:type is there. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, Element.setAttribute: "Set an attribute value from a string." DOM Level 2 Core, setAttribute:
+  "Adds a new attribute. If an attribute with that name is already present in the element, its value is changed".
+cause: |
+  Lib/xml/dom/minidom.py:807-809: setAttributeNode removes the attribute with the same (namespaceURI, localName);
+  Attr._get_localName (:383-387) gives the text behind the colon for an attribute that was made without a local name.
+possible_fix: |
+  Use the whole name in the key of an attribute without a namespace.
+duplicates:
+  issues: []
+  related: [158984, 158978]
+  queries: ["minidom setAttributeNS prefix", "minidom removeAttributeNode ownerElement", "minidom InuseAttributeErr", "minidom removeAttributeNode", "minidom Document removeChild sibling", "minidom nextSibling previousSibling", "minidom insertBefore NotFoundErr", "minidom insertBefore", "minidom cloneNode sibling", "minidom cloneNode", "minidom setAttribute colon namespace", "minidom setAttribute", "minidom removeChild", "minidom replaceChild", "minidom setAttribute localName", "minidom setAttributeNS", "minidom getAttributeNode", "minidom attributes lost", "minidom Attr removed", "minidom node lost", "minidom getAttribute prefix", "minidom getAttribute empty", "xml.dom Attr ownerElement", "minidom Document sibling", "minidom childNodes", "minidom IndexError", "minidom (all, open and closed)", "all unquoted, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.OtherNameStays
+  theorem: PyLean.TextLibs.Dom.otherNameStays_refuted

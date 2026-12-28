@@ -1,0 +1,45 @@
+id: textlibs-minidom-failed-insert-loses-node
+title: "minidom: insertBefore and replaceChild that raise NotFoundErr have already removed the new child from its old place"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/minidom.py]
+functions: ["Node.insertBefore", "Node.replaceChild", "Document.appendChild"]
+summary: |
+  insertBefore and replaceChild take the new child out of its parent before they look for the reference child. If that is
+  not a child, NotFoundErr is raised, and the new child is no longer in the document. Document.appendChild of an element
+  that stands elsewhere, when there is a document element already, raises HierarchyRequestErr and loses it the same way.
+likelihood: |
+  Low. The caller must pass a wrong reference child and go on after the exception.
+maybe_intended: |
+  The order of the tests is not documented, but an exception that has changed the document half is not useful.
+reproducer: |
+  import xml.dom
+  from xml.dom.minidom import parseString
+  r = parseString('<r><a/><b/></r>').documentElement
+  a, b = r.childNodes
+  try:
+      b.insertBefore(a, r)
+  except xml.dom.NotFoundErr:
+      print('NotFoundErr', r.toxml())
+  if r.toxml() == '<r><b/></r>':
+      print('REPRODUCED textlibs-minidom-failed-insert-loses-node')
+expected: |
+  NotFoundErr <r><a/><b/></r>
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): NotFoundErr <r><b/></r>. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, Node.insertBefore: "It must be the case that refChild is a child of this node; if not,
+  NotFoundErr is raised."
+cause: |
+  Lib/xml/dom/minidom.py:94-95 come before :99-102; :144-145 before :146-149; :1631-1635 before :1637-1640.
+possible_fix: |
+  Look for the reference child before the new child leaves its parent, and look again after it.
+duplicates:
+  issues: []
+  related: [159637]
+  queries: ["minidom setAttributeNS prefix", "minidom removeAttributeNode ownerElement", "minidom InuseAttributeErr", "minidom removeAttributeNode", "minidom Document removeChild sibling", "minidom nextSibling previousSibling", "minidom insertBefore NotFoundErr", "minidom insertBefore", "minidom cloneNode sibling", "minidom cloneNode", "minidom setAttribute colon namespace", "minidom setAttribute", "minidom removeChild", "minidom replaceChild", "minidom setAttribute localName", "minidom setAttributeNS", "minidom getAttributeNode", "minidom attributes lost", "minidom Attr removed", "minidom node lost", "minidom getAttribute prefix", "minidom getAttribute empty", "xml.dom Attr ownerElement", "minidom Document sibling", "minidom childNodes", "minidom IndexError", "minidom (all, open and closed)", "all unquoted, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.FailedInsertKeeps
+  theorem: PyLean.TextLibs.Dom.failedInsertKeeps_refuted

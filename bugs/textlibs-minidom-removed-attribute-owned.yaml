@@ -1,0 +1,55 @@
+id: textlibs-minidom-removed-attribute-owned
+title: "minidom: an attribute that removeAttributeNode returns cannot be used again (InuseAttributeErr, IndexError)"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/minidom.py]
+functions: ["Element.removeAttributeNode", "Attr.unlink", "Element.setAttributeNode"]
+summary: |
+  The attribute that removeAttributeNode takes out keeps its ownerElement and loses its Text child. So it cannot be put
+  into another element (InuseAttributeErr), and setting its value raises IndexError. setAttributeNode of an attribute
+  that the element has already, and renameNode of an attribute, remove and add it, so its value cannot be set after them either.
+likelihood: |
+  Low. Moving an attribute from one element to another with the two methods of the DOM always fails.
+maybe_intended: |
+  No. The comment in the code says that the node is still useful after it.
+reproducer: |
+  import xml.dom
+  from xml.dom.minidom import parseString
+  a, b = parseString('<r><a k="1"/><b/></r>').documentElement.childNodes
+  k = a.removeAttributeNode(a.getAttributeNode('k'))
+  moved = value = True
+  try:
+      b.setAttributeNode(k)
+  except xml.dom.InuseAttributeErr as e:
+      moved = False
+      print('InuseAttributeErr:', e)
+  try:
+      k.value = '2'
+  except IndexError as e:
+      value = False
+      print('IndexError:', e)
+  if not moved and not value:
+      print('REPRODUCED textlibs-minidom-removed-attribute-owned')
+expected: |
+  The attribute is in b and has the value 2.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): InuseAttributeErr: attribute node already owned;
+  IndexError: list index out of range. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, Element.setAttributeNode: "If newAttr is already in use, InuseAttributeErr will be raised.";
+  Lib/xml/dom/minidom.py:848-849: "Restore this since the node is still useful and otherwise unlinked". DOM Level 2 Core,
+  Attr.ownerElement: "The Element node this attribute is attached to or null if this attribute is not in use."
+cause: |
+  Lib/xml/dom/minidom.py:434-449: Attr.unlink does not set ownerElement to None and empties childNodes (:447-449);
+  removeAttributeNode (:847-851) gives back only the ownerDocument.
+possible_fix: |
+  In removeAttributeNode take the node out of the two dicts and set ownerElement to None, without unlink.
+duplicates:
+  issues: []
+  related: [77455]
+  queries: ["minidom setAttributeNS prefix", "minidom removeAttributeNode ownerElement", "minidom InuseAttributeErr", "minidom removeAttributeNode", "minidom Document removeChild sibling", "minidom nextSibling previousSibling", "minidom insertBefore NotFoundErr", "minidom insertBefore", "minidom cloneNode sibling", "minidom cloneNode", "minidom setAttribute colon namespace", "minidom setAttribute", "minidom removeChild", "minidom replaceChild", "minidom setAttribute localName", "minidom setAttributeNS", "minidom getAttributeNode", "minidom attributes lost", "minidom Attr removed", "minidom node lost", "minidom getAttribute prefix", "minidom getAttribute empty", "xml.dom Attr ownerElement", "minidom Document sibling", "minidom childNodes", "minidom IndexError", "minidom (all, open and closed)", "all unquoted, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.RemovedIsFree
+  theorem: PyLean.TextLibs.Dom.removedIsFree_refuted
