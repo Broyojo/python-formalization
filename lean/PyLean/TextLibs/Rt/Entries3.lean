@@ -1,6 +1,8 @@
 import PyLean.TextLibs.Rt.HtmlRead
 import PyLean.TextLibs.Rt.TreeWrite
 import PyLean.TextLibs.Rt.CanonEnd
+import PyLean.TextLibs.Rt.ExcOnly
+import PyLean.TextLibs.Rt.ExtMod
 import PyLean.Registry
 import PyLean.TextLibs.Rt.AddrsMailWrong
 import PyLean.TextLibs.Rt.UtilWrong
@@ -112,5 +114,15 @@ def rtEntries3 : List Entry := [
     statement := "Refuted: the declarations in force behind an element are those that were in force before it. start_ns puts the declaration of an element in the frame of its parent, and end takes away only the element's own frame, so a later sibling still sees it: canonicalize('<r><a xmlns:p=\"u\"/><b t=\"p:x\"/></r>', qname_aware_attrs=['t']) finds u for the prefix p, which is not declared at b, and raises no ValueError."
     source := "Lib/xml/etree/ElementTree.py:1914-1920, 2010, 2023", status := .refuted, bug := some "textlibs-c14n-prefix-twice"
     prop := ``Rt.ScopeEnds, thm := some ``Rt.scopeEnds_refuted
-    notes := "As for rt-etree-c14n-empty-element. The stack _ns_stack of the counterexample is [[]] before and [[('u', 'p')]] behind the element (canon_seen)." }]
+    notes := "As for rt-etree-c14n-empty-element. The stack _ns_stack of the counterexample is [[]] before and [[('u', 'p')]] behind the element (canon_seen)." },
+  { id := "rt-tb-format-exception-only", pyFile := "Lib/traceback.py", pyFns := ["TracebackException.format_exception_only", "_format_final_exc_line", "_format_note", "_safe_string"]
+    statement := "format_exception_only() yields texts that together are: the type, and ': ' and the message if that is not empty; for a SyntaxError what _format_syntax_error yields; then each note, line by line, where a note is str(note), or '<note str() failed>' if that raises, and __notes__ that is no list or tuple is one note with its repr, or '<__notes__ repr() failed>'; then, with show_group, the same text for each exception in the group with each line three blanks further in. Without an exception type it is None, ': ' and the message, alone. With _depth d all lines have 3 * d blanks in front; with colorize the colours of the theme stand around type, message and notes."
+    source := "Lib/traceback.py:1357-1414", status := .proven
+    prop := ``Rt.Eo.OnlyReal, thm := some ``Rt.Eo.onlyReal_proven
+    notes := "For each TracebackException, as a tree of groups of any depth: the type name exc_type_str, _str, __notes__ (None, a list or tuple of objects, or another object, with what str() and repr() give or that they raise) and exceptions. A Sequence of another class is out, as is one that raises. What _format_syntax_error yields is a parameter, with an entry of its own; each of its pieces is indented, which is each line as long as a message has no line feed (for such a message only its first line is). The colours are a parameter. Lines are cut at a line feed only, by LinesOk. The text is fixed, not where one piece ends: at depth 0 a message of several lines is one piece. Wrong functions that give another result, each refuted on actual values: only_wrong (7). Compared with CPython 3.15.2 on real exceptions, piece by piece, by difftest/textlibs_values_y.py." },
+  { id := "rt-tb-incompatible-extension", pyFile := "Lib/traceback.py", pyFns := ["_find_incompatible_extension_module"]
+    statement := "_find_incompatible_extension_module(name): None for an empty name or if there are no extension suffixes. Else let child be the part of the name behind its last dot, and the suffix the last of EXTENSION_SUFFIXES, on Windows without a leading _d: the result is the first file, in the package before the last dot, or on sys.path if there is none, whose name begins with child and a dot and ends with the suffix; None if there is no such file. An exception of importlib.resources.files goes out."
+    source := "Lib/traceback.py:2064-2090", status := .proven
+    prop := ``Rt.Xm.FindReal, thm := some ``Rt.Xm.findReal_proven
+    notes := "The name is a text. The file names in a package and those on sys.path, in the order of iterdir(), are parameters, as are the suffixes and os.name; that isdir filters sys.path is not said. The two conditions may overlap: a.so is a file for a. Nothing changes. Wrong functions that give another result, each refuted on actual values: find_wrong (5). Compared with CPython 3.15.2 on real names, with stand-ins for the directories, by difftest/textlibs_values_y.py." }]
 end PyLean.TextLibs

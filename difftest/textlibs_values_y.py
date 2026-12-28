@@ -12,7 +12,12 @@ import datetime as DT
 import email._parseaddr as P
 import email.utils as U
 import io
+import importlib.machinery
+import importlib.resources.readers
+import os
 import sys
+import traceback
+import types
 import xml.etree.ElementTree as ET
 
 import common
@@ -246,7 +251,124 @@ def twrite(rng):
     return case([enc, decl, dflt, method, short], go, x=["utf-8" if as_text else encoding, fail, "".join(out), end, "".join(plain), root])
 
 
-GEN = {"addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite}
+# traceback
+
+
+class Odd:
+    """An object whose str() or repr() may raise"""
+
+    def __init__(self, s, r):
+        self.s, self.r = s, r
+
+    def __str__(self):
+        if self.s is None:
+            raise ValueError("no")
+        return self.s
+
+    def __repr__(self):
+        if self.r is None:
+            raise ValueError("no")
+        return self.r
+
+
+def note(rng):
+    """An object for a note, and what str() and repr() give"""
+    some = lambda: rng.choice(["", "a", "a\nb", "\n", "x\r\ny\n", " \u00e9 ", text(rng, 5, "ab\n ")])
+    r = rng.random()
+    if r < 0.6:
+        v = some()
+        return v, (v, repr(v))
+    if r < 0.7:
+        return 7, ("7", "7")
+    v = Odd(rng.choice([None, some()]), rng.choice([None, some()]))
+    return v, (v.s, v.r)
+
+
+def exc(rng, depth=2):
+    r = rng.random()
+    msg = rng.choice(["", "m", "a\nb", "a\n", "\n", "two words", "\u00e9\r\nx", text(rng, 6, "ab\n :")])
+    if r < 0.25:
+        e = SyntaxError(msg, rng.choice([("f.py", 1, 2, "a b\n"), ("f.py", 2, 1, "x\n", 2, 3), (None, None, None, None), ("g", 1, None, " y")]))
+    elif r < 0.55 and depth:
+        e = ExceptionGroup(msg or "g", [exc(rng, depth - 1) for _ in range(rng.choice([1, 1, 2, 3]))])
+    else:
+        name = rng.choice(["ValueError", "KeyError", "Own", "OSError"])
+        e = type(name, (Exception,), {"__module__": rng.choice(["__main__", "m.n", "builtins"])})(Odd(None, "x") if rng.random() < 0.08 else msg)
+    r = rng.random()
+    if r < 0.4:
+        e.__notes__ = rng.choice([list, tuple])(note(rng)[0] for _ in range(rng.choice([0, 1, 2, 3])))
+    elif r < 0.55:
+        e.__notes__ = rng.choice([note(rng)[0], b"by", {"a"}])
+    return e
+
+
+def shown(te, color):
+    both = lambda o: tuple(call(o) for call in (lambda o: safe(str, o), lambda o: safe(repr, o)))
+    n = te.__notes__
+    if isinstance(n, (list, tuple)):
+        n = [both(o) for o in n]
+    elif n is not None:
+        n = both(n)
+    syn = list(te._format_syntax_error(te.exc_type_str, colorize=color)) if te._is_syntax_error else None
+    return te.exc_type_str, te._str, syn, n, [shown(x, color) for x in te.exceptions or []]
+
+
+def safe(f, o):
+    try:
+        return f(o)
+    except Exception:
+        return None
+
+
+def exconly(rng):
+    te = traceback.TracebackException(None, None, None) if rng.random() < 0.05 else traceback.TracebackException.from_exception(exc(rng))
+    group, color, depth = rng.choice([None, True, True, False]), rng.choice([None, None, False, True]), rng.choice([0, 0, 1, 2, 5])
+    kw = {k: v for k, v in (("show_group", group), ("colorize", color)) if v is not None}
+    themes = []
+    for t in (traceback._safe_get_theme(force_no_color=True).traceback, traceback._safe_get_theme(force_color=True).traceback):
+        themes.append((t.type, t.message, t.note, t.reset))
+    return case([shown(te, bool(color)), group, color, depth], lambda: list(te.format_exception_only(_depth=depth, **kw)), x=themes)
+
+
+class Folder:
+    def __init__(self, names):
+        self.names = names
+
+    def iterdir(self):
+        if isinstance(self.names, Exception):
+            raise self.names
+        return iter([types.SimpleNamespace(name=n) for n in self.names])
+
+
+def findext(rng):
+    """The directories are stand-ins; the rest is the real function."""
+    suffixes = rng.choice([[".cpython-315-x86_64-linux-gnu.so", ".abi3.so", ".so"], ["_d.cp315-win_amd64.pyd", "_d.pyd"], [".cp315-win_amd64.pyd", ".pyd"], [".so"], ["_d"], []])
+    nt = rng.random() < 0.4
+    parent = rng.choice(["", "", "p", "p.q", ".", "a."])
+    child = rng.choice(["a", "ab", "_a", "", "a_d", "\u00e9"])
+    name = parent + "." + child if parent or rng.random() < 0.2 else child
+    ends = suffixes + [".so", ".pyd", "_d.pyd", ".py", ".", "", ".so.1", ".abi4.so"]
+    names = [rng.choice(["a", "ab", "_a", "", "a_d", "b", "a.b", "\u00e9"]) + rng.choice([".", "", ".cp39", ".x."]) + rng.choice(ends) for _ in range(rng.choice([0, 1, 3, 6, 9]))]
+    if rng.random() < 0.08:
+        names = rng.choice([ModuleNotFoundError, TypeError, NotADirectoryError])()
+
+    def files(p):
+        assert p == parent and p
+        return Folder(names)
+
+    def go():
+        old = importlib.machinery.EXTENSION_SUFFIXES, importlib.resources.files, importlib.resources.readers.MultiplexedPath, traceback.os
+        importlib.machinery.EXTENSION_SUFFIXES, importlib.resources.files = suffixes, files
+        importlib.resources.readers.MultiplexedPath = lambda *a: Folder(names)
+        traceback.os = types.SimpleNamespace(name="nt" if nt else "posix", path=os.path)
+        try:
+            return traceback._find_incompatible_extension_module(name)
+        finally:
+            importlib.machinery.EXTENSION_SUFFIXES, importlib.resources.files, importlib.resources.readers.MultiplexedPath, traceback.os = old
+    return case([name], go, x=[suffixes, nt, parent, names])
+
+
+GEN = {"addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
 
 
 def gen_case(rng):

@@ -3,6 +3,8 @@ import PyLean.TextLibs.Rt.AddrsMailWrong
 import PyLean.TextLibs.Rt.UtilWrong
 import PyLean.TextLibs.Rt.HtmlRead
 import PyLean.TextLibs.Rt.TreeWrite
+import PyLean.TextLibs.Rt.ExcOnly
+import PyLean.TextLibs.Rt.ExtMod
 
 /-! `rty.*` difftest cases, see difftest/textlibs_values_y.py: as `rtx.*` in DiffX.lean, for the later bodies -/
 
@@ -39,6 +41,16 @@ partial def htmlTree : V → Ht.H
 def twArg {α : Type} (f : V → Option α) : V → Option (Option α) | .name "absent" => none | v => some (f v)
 def twOut (v : V) (e : V) : Sh.T × Option Et.Z := (match v with | .str t => t | _ => [], match e with | .exc c [.str m] => some (.exc c [.str m]) | _ => none)
 def excZ : Et.Z → V | .exc c l => .exc c (l.map fun | .str t => .str t | _ => .none) | _ => .exc "unmodelled" []
+def obOf : V → Eo.Ob | .tup [a, b] => ⟨optS a, optS b⟩ | _ => ⟨none, none⟩
+instance : Inhabited Eo.E := ⟨.mk none [] none .none []⟩
+/-- `(type, text, pieces of a SyntaxError, notes, nested exceptions)` -/
+partial def tbExcOf : V → Eo.E
+  | .tup [t, s, syn, notes, .lst l] => .mk (optS t) ((optS s).getD []) (match syn with | .lst l => some (l.filterMap optS) | _ => none) (match notes with | .lst l => .seq (l.map obOf) | .none => .none | o => .other (obOf o)) (l.map tbExcOf)
+  | _ => default
+def fOf : Eo.F → V | .str t => .str t | _ => .exc "unmodelled" []
+def themeOf : V → Eo.Theme | .tup [.str a, .str b, .str c, .str d] => ⟨a, b, c, d⟩ | _ => ⟨[], [], [], []⟩
+def namesOf : V → Except PyExc (List Sh.T) | .lst l => .ok (l.filterMap optS) | .exc c _ => .error (.named c "") | _ => .error (.named "unmodelled" "")
+def boOf : V → Option Bool | .bool b => some b | _ => none
 def bodiesY (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   match fn, a with
   | "rty.addr", .str f :: .int p :: .lst c :: args => match x with
@@ -67,6 +79,14 @@ def bodiesY (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
       some fun s => match Tw.twReal P (if root then .the "root" else .none) (.self, .the "file", Tw.Args.z ⟨twArg optS enc, twArg b decl, twArg optS dflt, twArg optS method, b short⟩) (([], []), []) with
         | (.ok _, r) => (.ok (.str r.1.1), s)
         | (.error e, r) => (.error (.exc "after" [.str r.1.1, excZ e]), s)
+    | _ => none
+  | "rty.exconly", [e, group, color, .int depth] => match x with
+    | [t0, t1] => some fun s => match Eo.onlyReal (fun b => themeOf (if b then t1 else t0)) 99999 99 (tbExcOf e) (boOf group) (boOf color) depth.toNat Eo.fs0 with
+      | (.ok _, r) => (.ok (.lst (r.out.map fOf)), s)
+      | (.error _, _) => (.error (.exc "unmodelled" []), s)
+    | _ => none
+  | "rty.findext", [name] => match x with
+    | [.lst suf, .bool nt, .str parent, l] => some (byClass (Xm.xmReal ⟨suf.filterMap optS, nt, fun p => if p = parent then namesOf l else .error (.named "unmodelled" ""), if parent = [] then namesOf l else .error (.named "unmodelled" "")⟩ 999 name))
     | _ => none
   | _, _ => none
 def runY := runWith bodiesY
