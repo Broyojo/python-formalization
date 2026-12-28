@@ -3762,7 +3762,66 @@ def law_md_info(rng):
                 box = mailbox.Maildir(path)
     finally:
         shutil.rmtree(d)
-LAWS = {"md-keys": (law_md_keys, .5), "md-clean": (law_md_clean, .5), "md-info": (law_md_info, .5), "mb-mangle": (law_mb_mangle, 1), "mb-babyl-keep": (law_mb_babyl_keep, .5), "mb-babyl-label": (law_mb_babyl_label, .5), "mb-keep": (law_mb_keep, .5), "mb-atom": (law_mb_atom, .3), "mb-partial": (law_mb_partial, 1), "mb-convert": (law_mb_convert, 1), "tarf-records": (law_tarf_records, 1), "tarf-back": (law_tarf_back, 1), "tarf-tree": (law_tarf_tree, .5), "tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+def mh_fill(rng, box):
+    """messages under random numbers, and other files; the bytes by key"""
+    keys = rng.sample([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 30, 99, 100, 1000, 2**31, 10**20], rng.randrange(8))
+    for k in keys:
+        with open(os.path.join(box._path, str(k)), "wb") as f:
+            f.write(b"n: %d\n\nb\n" % k)
+    for n in rng.sample([".x", "a1", "-1", "1.txt", " 2"], rng.randrange(3)):
+        with open(os.path.join(box._path, n), "wb") as f:
+            f.write(b"other")
+    return keys
+def mh_seqs(rng, keys):
+    """different names in ASCII without a colon and an end of a line; keys with and without a message, in any order, also twice"""
+    names = {"".join(rng.choice("ab -_1\t#\x0b\x0c\x1c") for _ in range(rng.randrange(4))) for _ in range(rng.randrange(5))} | set(rng.sample(["unseen", "cur"], rng.randrange(3)))
+    names = list(names)
+    rng.shuffle(names)
+    pool = keys + [0, 1, 2, 3, 4, 5, 13, 10**20 + 1]
+    return {n: [rng.choice(pool) for _ in range(rng.randrange(7))] for n in names}
+def mh_shown(d, keys):
+    r = {n: sorted(set(l) & set(keys)) for n, l in d.items()}
+    return [(n, l) for n, l in r.items() if l]
+def law_mh_seq(rng):
+    """get_sequences gives back what set_sequences was given: sorted, each key once, only keys with a message"""
+    d = mb_dir()
+    try:
+        box = mailbox.MH(os.path.join(d, "box"))
+        keys = mh_fill(rng, box)
+        if rng.random() < .3:
+            os.remove(os.path.join(box._path, ".mh_sequences"))
+        for _ in range(3):
+            q = mh_seqs(rng, keys)
+            box.set_sequences(q)
+            assert list(box.get_sequences().items()) == mh_shown(q, keys)
+            assert sorted(box.keys()) == sorted(keys)
+    finally:
+        shutil.rmtree(d)
+def law_mh_pack(rng):
+    """after pack the i-th message has the key i; the sequences name the same messages; the other files stay"""
+    d = mb_dir()
+    try:
+        box = mailbox.MH(os.path.join(d, "box"))
+        keys = mh_fill(rng, box)
+        q = mh_seqs(rng, keys)
+        if rng.random() < .2:
+            os.remove(os.path.join(box._path, ".mh_sequences"))
+            q = {}
+        else:
+            box.set_sequences(q)
+        def rest():
+            return {n: open(os.path.join(box._path, n), "rb").read() for n in os.listdir(box._path) if not n.isdigit() and n != ".mh_sequences"}
+        was = rest()
+        old = {k: box.get_bytes(k) for k in keys}
+        box.pack()
+        rank = {k: sum(j <= k for j in keys) for k in keys}
+        assert box.keys() == list(range(1, len(keys) + 1)) and box._next_key == len(keys) + 1
+        assert all(box.get_bytes(rank[k]) == old[k] for k in keys)
+        assert list(box.get_sequences().items()) == [(n, [rank[k] for k in l]) for n, l in mh_shown(q, keys)]
+        assert rest() == was
+    finally:
+        shutil.rmtree(d)
+LAWS = {"mh-seq": (law_mh_seq, .5), "mh-pack": (law_mh_pack, .5), "md-keys": (law_md_keys, .5), "md-clean": (law_md_clean, .5), "md-info": (law_md_info, .5), "mb-mangle": (law_mb_mangle, 1), "mb-babyl-keep": (law_mb_babyl_keep, .5), "mb-babyl-label": (law_mb_babyl_label, .5), "mb-keep": (law_mb_keep, .5), "mb-atom": (law_mb_atom, .3), "mb-partial": (law_mb_partial, 1), "mb-convert": (law_mb_convert, 1), "tarf-records": (law_tarf_records, 1), "tarf-back": (law_tarf_back, 1), "tarf-tree": (law_tarf_tree, .5), "tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
         "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),

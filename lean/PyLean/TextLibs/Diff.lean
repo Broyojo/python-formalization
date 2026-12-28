@@ -24,6 +24,7 @@ import PyLean.TextLibs.Ta.ProcDiff
 import PyLean.TextLibs.Tar.PutDiff
 import PyLean.TextLibs.Mb.SingleDiff
 import PyLean.TextLibs.Mb.MaildirDiff
+import PyLean.TextLibs.Mb.MhDiff
 import PyLean.TextLibs.Mb.Diff
 import PyLean.TextLibs.Zp.Diff
 import PyLean.TextLibs.Sh.Diff
@@ -98,6 +99,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn == "mb.box" then Mb.runBox j
   else if fn == "mb.sf" then Mb.runSf j
   else if fn == "mb.md" then Mb.Md.runMd j
+  else if fn == "mb.mh" then Mb.Mh.runMh j
   else if fn.startsWith "mb." then Mb.run fn j
   else if fn.startsWith "tarx." then Taf.runX fn j
   else if fn.startsWith "tari." then Ta.irun fn j

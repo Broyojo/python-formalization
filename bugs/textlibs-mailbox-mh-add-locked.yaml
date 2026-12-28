@@ -1,0 +1,60 @@
+id: textlibs-mailbox-mh-add-locked
+title: "mailbox: MH.add() on a locked mailbox raises ValueError (closed file) instead of the exception of the writing"
+priority: P4
+kind: wrong-exception
+module: textlibs
+files: [Lib/mailbox.py]
+functions: ["MH.add"]
+summary: |
+  If _dump_message() raises in MH.add(), the handler unlocks the new file, closes it and removes it, and
+  raises again. The finally clause around it then calls _unlock_file(f) a second time if the mailbox is
+  locked. The file is closed, so fcntl.lockf() raises ValueError "I/O operation on closed file". The
+  caller gets this ValueError; the real exception (TypeError for a message of a wrong type, OSError for a
+  full disk) is only its __context__. Without the lock the real exception comes out.
+likelihood: |
+  Low: a locked MH mailbox and a message that cannot be written. No message is lost, the new file is
+  removed and closed. Code that catches OSError or TypeError there does not catch the ValueError.
+maybe_intended: |
+  No; the handler was written to unlock and close early for Windows, and the variable closed guards only
+  the second close.
+reproducer: |
+  import mailbox, os, tempfile
+  got = []
+  for locked in (False, True):
+      with tempfile.TemporaryDirectory() as d:
+          box = mailbox.MH(os.path.join(d, "box"))
+          if locked:
+              box.lock()
+          try:
+              box.add(5)
+          except Exception as e:
+              got.append(type(e).__name__)
+          finally:
+              box.close()
+  print(got)
+  if got == ["TypeError", "ValueError"]:
+      print("REPRODUCED textlibs-mailbox-mh-add-locked")
+expected: |
+  ['TypeError', 'TypeError']
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and 3.14 (/usr/bin/python3.14): ['TypeError', 'ValueError'].
+  REPRODUCED, twice on each. Where fcntl is missing the second call has no lock to give back and nothing
+  is raised there.
+promised_by: |
+  No sentence of the documentation; the method disagrees with itself with and without the lock.
+cause: |
+  Lib/mailbox.py:1032-1034 unlock and close the file, 1040-1042 unlock it again.
+possible_fix: |
+  In the finally clause: if self._locked and not closed: _unlock_file(f).
+duplicates:
+  issues: []
+  queries: ["mailbox MH add locked", "MH add unlock closed file", "mailbox _unlock_file closed file",
+            "mailbox MH ValueError I/O operation on closed file", "MH.add _dump_message", "mailbox MH lock",
+            "mailbox.MH add exception", "bugforge README: only email.utils entries name a mailbox"]
+  note: |
+    Queries run as separate unquoted terms with --include-prs, open and closed. Near, but another
+    case: gh-51876 (closed, the lock handling of MH.remove), gh-156312 (open, MH.__setitem__ loses a
+    message when the writing fails).
+lean:
+  property: PyLean.TextLibs.Mb.Mh.AddRaises
+  theorem: PyLean.TextLibs.Mb.Mh.addRaises_refuted
