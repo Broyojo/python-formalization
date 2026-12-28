@@ -36,6 +36,7 @@ import PyLean.CoreLibs.FutMod
 import PyLean.CoreLibs.NetMod
 import PyLean.CoreLibs.ValMod
 import PyLean.CoreLibs.SubprocMod
+import PyLean.CoreLibs.PstatsMod
 import PyLean.CoreLibs.Easy
 
 /-!
@@ -70,6 +71,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `EmailMod`: Lib/email/_policybase.py, policy.py, message.py, feedparser.py, generator.py
 * `EmailRest`: the other files of Lib/email
 * `SubprocMod`: Lib/subprocess.py on POSIX
+* `PstatsMod`: Lib/pstats.py
 * `SelectMod`: Lib/selectors.py
 * `Easy`: functions with a small body, of 49 files of Lib/ and 24 C files
 -/
@@ -108,7 +110,7 @@ def entries : List Entry :=
   AnnotLib.entries ++
   EmailMod.entries ++
   EmailRest.entries ++
-  SubprocMod.entries ++ SelectMod.entries ++ SockServMod.entries ++ ThreadMod.entries ++ FutMod.entries ++ NetMod.entries ++ ValMod.entries ++
+  SubprocMod.entries ++ PstatsMod.entries ++ SelectMod.entries ++ SockServMod.entries ++ ThreadMod.entries ++ FutMod.entries ++ NetMod.entries ++ ValMod.entries ++
   Easy.entries
 
 end PyLean.CoreLibs

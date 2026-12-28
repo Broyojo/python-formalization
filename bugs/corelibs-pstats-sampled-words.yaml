@@ -1,0 +1,55 @@
+id: corelibs-pstats-sampled-words
+title: "pstats: Stats(file) of a sampling profile is a SampledStats whose sort_stats('samples') is a KeyError"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/pstats.py]
+functions: ["Stats.load_stats", "SampledStats.__init__"]
+summary: |
+  Stats(filename) of a file with the sampling marker turns the object into a SampledStats, but only SampledStats.__init__ sets the table of its
+  sort words. So sort_stats('samples'), 'nsamples' and 'psamples' raise KeyError, though they work for stats_factory() with the same data.
+likelihood: |
+  Medium. The report of such an object has the column nsamples, and its sort word is refused.
+maybe_intended: |
+  Hardly: the class is changed on purpose, and the class has the words.
+reproducer: |
+  import marshal, os, pstats, tempfile
+  data = {('__sampled__',): True, ('a.py', 1, 'f'): (2, 2, 0.5, 0.5, {})}
+  fd, name = tempfile.mkstemp()
+  with open(fd, 'wb') as f:
+      marshal.dump(data, f)
+  s = pstats.Stats(name)
+  os.unlink(name)
+  print(type(s))
+  try:
+      s.sort_stats('nsamples')
+      got = 'ok'
+  except KeyError as e:
+      got = repr(e)
+  print(got)
+  if type(s).__name__ == 'SampledStats' and got == "KeyError('nsamples')":
+      pstats.stats_factory(data).sort_stats('nsamples')
+      print("REPRODUCED corelibs-pstats-sampled-words")
+expected: |
+  The functions sorted by their sample count, as with stats_factory(data).
+observed: |
+  KeyError('nsamples'). REPRODUCED, twice on each of python3 3.15.2 and main (python.exe). /usr/bin/python3.14 has no SampledStats: there the marker
+  is a TypeError in Stats().
+promised_by: |
+  The implementation against itself: Stats(file) and stats_factory(data) give objects of the same class.
+cause: |
+  Lib/pstats.py:145 assigns __class__, but sort_arg_dict is set in SampledStats.__init__ (:532-546) alone; so get_sort_arg_defs (:222-237) fills in
+  the words of Stats.
+possible_fix: |
+  Make the table a class attribute sort_arg_dict_default of SampledStats. That also gives it the abbreviations.
+duplicates:
+  issues: ["none found; gh-163462 (open) is about dump_stats, which loses the marker"]
+  queries: ["gh search issues --include-prs --repo python/cpython pstats sampled sort_stats",
+    "gh search issues --include-prs --repo python/cpython SampledStats sort samples",
+    "gh search issues --include-prs --repo python/cpython SampledStats load_stats",
+    "gh search issues --include-prs --repo python/cpython sort_stats KeyError samples",
+    "gh search issues --include-prs --repo python/cpython pstats sort_stats nsamples",
+    "gh search issues --include-prs --repo python/cpython profiling sampling sort_stats KeyError"]
+lean:
+  property: PyLean.CoreLibs.PstatsMod.SampledWords
+  theorem: PyLean.CoreLibs.PstatsMod.sampledWords_refuted

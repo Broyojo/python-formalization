@@ -1,5 +1,5 @@
 import PyLean.CoreLibs.PstatsMod.Diff
-import PyLean.CoreLibs.PstatsMod.Load
+import PyLean.CoreLibs.PstatsMod.All
 
 /-! `pstats_load.*` cases, see difftest/corelibs_pstats_load.py: the calls of the world are logged, and their results come from the case. -/
 
@@ -108,6 +108,11 @@ def runLoad (fn : String) (j : Json) : J Json := do
       let mem (m : Member) : Json := .arr #[pt m.value, .arr (m.all.map pt).toArray]
       let r := sortKeyNew (← (← jl (← g "values")).mapM jt) (← table j "map" fun v => do return ⟨← jt v, []⟩)
       pure (.arr #[pres mem r.1, .arr (r.2.map fun p => .arr #[pt p.1, mem p.2]).toArray])
+    | "small" => do
+      let a ← table j "attrs" ji
+      let v ← getInt j "value"
+      let r := match ← getStr j "kind" with | "comp" => (none, tupleCompInit a v) | "shim" => (none, shimInit a v) | _ => shimCreate a
+      pure (.arr #[(match r.1 with | none => .null | some n => toJson n), .arr (r.2.map fun p => .arr #[pt p.1, toJson p.2]).toArray])
     | "complete" => do pure (.arr ((completeSort (← jt (← g "line"))).map pt).toArray)
     | "postcmd" => do let s ← getNat j "stop"; pure (match postcmd (· != 0) s [] with | none => .null | some n => toJson n)
     | "cmd" => do

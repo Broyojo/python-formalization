@@ -238,7 +238,7 @@ def norm(v):
 
 CMDS = ["do_add", "do_add", "do_read", "do_read", "do_read", "do_reverse", "do_strip", "do_sort", "do_sort", "do_EOF", "do_quit", "do_stats", "do_stats", "do_callees", "do_callers", "generic_help", "help_add", "help_callees",
         "help_callers", "help_EOF", "help_quit", "help_read", "help_reverse", "help_sort", "help_stats", "help_strip", "help_help"]
-FNS = ["load", "new", "new", "add", "add", "dump", "factory", "browser", "sortkey", "complete", "postcmd"] + ["cmd"] * 14
+FNS = ["load", "new", "new", "add", "add", "dump", "factory", "browser", "sortkey", "complete", "postcmd", "small"] + ["cmd"] * 14
 TERMS = ["1", "2", "0", "-1", "0.5", ".1", "1.5", "-.5", "1.0", "nan", "inf", "f", "(", "a.py", "1_0", "+3", "\u0663", "0.0", "-0.0", "1e-1", "g$", "**"]
 WORDS = ["calls", "cu", "time", "name", "c", "nfl", "samples", "x", "stdname", "ti", "p"]
 
@@ -392,6 +392,18 @@ def make(rng):
     if fn == "postcmd":
         c["stop"] = rng.choice([0, 1, 2])
         return c, lambda: b.postcmd(c["stop"], "x")
+    if fn == "small":
+        kind = rng.choice(["comp", "shim", "create"])
+        attrs = {k: rng.randint(0, 9) for k in rng.sample(["stats", "comp_select_list", "x"], rng.randint(0, 3))}
+        c["kind"], c["attrs"], c["value"] = kind, [[T(k), v] for k, v in attrs.items()], rng.randint(0, 9)
+
+        def go():
+            x = object.__new__(G["TupleComp" if kind == "comp" else "StatsLoaderShim"])
+            for k, v in attrs.items():
+                setattr(x, k, v)
+            r = x.create_stats() if kind == "create" else x.__init__(c["value"])
+            return [r, [[T(k), v] for k, v in x.__dict__.items()]]
+        return c, go
     if fn == "browser":
         p = rng.choice([None, "", *NAMES])
         c["profile"] = None if p is None else T(p)

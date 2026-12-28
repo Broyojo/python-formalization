@@ -1,0 +1,44 @@
+id: corelibs-pstats-strip-callers
+title: "pstats: Stats.strip_dirs() loses the numbers of callers that get the same name"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/pstats.py]
+functions: ["Stats.strip_dirs"]
+summary: |
+  Two callers of one function that are the same after stripping become one caller, but with the numbers of the last one only. The entries of the
+  functions themselves are added up.
+likelihood: |
+  High as a defect: already reported and open upstream as gh-163013 with gh-163015 as its pull request. Do not file.
+maybe_intended: |
+  No: add_callers exists to add such numbers up, and strip_dirs uses it for two entries.
+reproducer: |
+  import pstats
+  class P:
+      def create_stats(self): pass
+  p = P()
+  p.stats = {('t.py', 1, 't'): (3, 3, 0.0, 0.0, {('/x/a.py', 1, 'f'): (1, 1, 0.0, 0.0), ('/y/a.py', 1, 'f'): (2, 2, 0.0, 0.0)})}
+  s = pstats.Stats(p).strip_dirs()
+  got = s.stats[('t.py', 1, 't')][4]
+  print(got)
+  if got == {('a.py', 1, 'f'): (2, 2, 0.0, 0.0)}:
+      print("REPRODUCED corelibs-pstats-strip-callers")
+expected: |
+  {('a.py', 1, 'f'): (3, 3, 0.0, 0.0)}
+observed: |
+  {('a.py', 1, 'f'): (2, 2, 0.0, 0.0)}. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/pstats.rst:156-158: "If stripping causes two functions to become indistinguishable [...], their statistics are combined into a single entry."
+cause: |
+  Lib/pstats.py:292-294: newcallers[func_strip_path(func2)] = caller overwrites the numbers that are there.
+possible_fix: |
+  Add the numbers if the name is in newcallers already, as add_callers does.
+duplicates:
+  issues: ["gh-163013 (open, the same defect)", "gh-163015 (its pull request)"]
+  queries: ["gh search issues --include-prs --repo python/cpython pstats strip_dirs callers",
+    "gh search issues --include-prs --repo python/cpython strip_dirs callers merged",
+    "gh search issues --include-prs --repo python/cpython strip_dirs accumulate callers",
+    "gh search issues --include-prs --repo python/cpython pstats strip_dirs overwrite"]
+lean:
+  property: PyLean.CoreLibs.PstatsMod.StripKeepsCalls
+  theorem: PyLean.CoreLibs.PstatsMod.stripKeepsCalls_refuted

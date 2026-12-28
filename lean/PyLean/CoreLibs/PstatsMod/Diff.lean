@@ -69,7 +69,7 @@ def jout (j : Json) : J Outside := do
 /-- A stream that keeps what is written and fails at one of the writes -/
 def logger (fail : Option Nat) : Stream (List Txt) := fun t l => if some l.length = fail then (some 7, l) else (none, t :: l)
 
-def run (fn : String) (j : Json) : J Json := do
+def runCase (fn : String) (j : Json) : J Json := do
   let g := field j
   let stream (m : Stream (List Txt) → P (List Txt) Json) : J Json := do
     let r := m (logger ((← g "fail").getNat?.toOption)) (← jobj (← g "o"), [])
@@ -106,5 +106,5 @@ def run (fn : String) (j : Json) : J Json := do
     | "print_callers" => do let X ← jout j; let s ← (← jl (← g "amount")).mapM jsel; stream fun W => do printCallers W X s; pure .null
     | _ => throw s!"pstats.{fn}"
   return Json.mkObj [("ok", v)]
-def handler : Handler := fun fn j => some (run fn j)
+def handler : Handler := fun fn j => some (runCase fn j)
 end PyLean.CoreLibs.PstatsMod
