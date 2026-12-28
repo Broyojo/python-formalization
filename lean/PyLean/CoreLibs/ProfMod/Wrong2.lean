@@ -144,8 +144,8 @@ def WL : World Log where
 theorem runctx_one {f} (h : RunctxLaw @f) (W : World Log) {s} (hi : Inv s) (cmd g l w) : f W cmd g l s w = runctx W cmd g l s w := (runctx_eq W hi (h _ W cmd g l s w hi)).symm
 theorem run_one {f} (h : RunLaw @f) (W : World Log) {s} (hi : Inv s) (cmd w) : f W cmd s w = run W cmd s w := (runctx_eq W hi (h _ W cmd s w hi)).symm
 theorem runcall_one {f} (h : RuncallLaw @f) (W : World Log) {s} (hi : Inv s) (n w) : f W n s w = runcall W n s w := (runcall_eq W hi (h _ W n s w hi)).symm
-theorem report_one {f} (h : ReportLaw @f) (W : World Log) {s} (hi : Inv s) (X sort w) : f W X sort s w = printStats W X sort s w := (report_eq W hi (h _ W X sort s w hi)).symm
-theorem dumpStats_one {f} (h : DumpStatsLaw @f) (W : World Log) {s} (hi : Inv s) (file w) : f W file s w = dumpStats W file s w := (dump_eq W hi (h _ W file s w hi)).symm
+theorem report_one {f} (h : ReportLaw @f) (W : World Log) {s} (hi : Inv s) (X sort w) : f W X sort s w = printStats W X sort s w := (report_eq (makes W hi) (h _ W X sort s w hi)).symm
+theorem dumpStats_one {f} (h : DumpStatsLaw @f) (W : World Log) {s} (hi : Inv s) (file w) : f W file s w = dumpStats W file s w := (dump_eq (makes W hi) (h _ W file s w hi)).symm
 section
 variable {ω : Type} (W : World ω)
 /-- After an exception the profile function stays. -/

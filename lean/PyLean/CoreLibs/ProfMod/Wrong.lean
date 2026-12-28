@@ -33,8 +33,8 @@ def RunctxLaw (f : ∀ {ω : Type}, World ω → Txt → Nat → Nat → Prof �
 /-- `run`: `runctx` with the dict of `__main__` for both -/
 def RunLaw (f : ∀ {ω : Type}, World ω → Txt → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) cmd s w, Inv s → RunctxWay W cmd W.main W.main s w (f W cmd s w).1 (f W cmd s w).2.1 (f W cmd s w).2.2
 def RuncallLaw (f : ∀ {ω : Type}, World ω → Nat → Prof → ω → R Nat × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) func s w, Inv s → RuncallWay W func s w (f W func s w).1 (f W func s w).2.1 (f W func s w).2.2
-def ReportLaw (f : ∀ {ω : Type}, World ω → Outside → SortArg → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) X sort s w, Inv s → ReportWay W X sort s w (f W X sort s w).1 (f W X sort s w).2.1 (f W X sort s w).2.2
-def DumpStatsLaw (f : ∀ {ω : Type}, World ω → Txt → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) file s w, Inv s → DumpWay W file s w (f W file s w).1 (f W file s w).2.1 (f W file s w).2.2
+def ReportLaw (f : ∀ {ω : Type}, World ω → Outside → SortArg → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) X sort s w, Inv s → ReportWay (holder W) (CreateWay W.T) X sort s w (f W X sort s w).1 (f W X sort s w).2.1 (f W X sort s w).2.2
+def DumpStatsLaw (f : ∀ {ω : Type}, World ω → Txt → Prof → ω → R Unit × (Prof × ω)) : Prop := ∀ (ω : Type) (W : World ω) file s w, Inv s → DumpWay (holder W) (CreateWay W.T) file s w (f W file s w).1 (f W file s w).2.1 (f W file s w).2.2
 def ShowLaw (f : ∀ {ω : Type}, Cls ω → Nat → Option Txt → SortArg → ω → R Unit × ω) : Prop := ∀ (ω : Type) (C : Cls ω) p file sort w, Shown C p sort w file (f C p file sort w).1 (f C p file sort w).2
 def UtilsRunLaw (f : ∀ {ω : Type}, Cls ω → Txt → Option Txt → SortArg → ω → R Unit × ω) : Prop := ∀ (ω : Type) (C : Cls ω) t file sort w, UtilsWay C (fun p => C.run p t) file sort w (f C t file sort w).1 (f C t file sort w).2
 def UtilsRunctxLaw (f : ∀ {ω : Type}, Cls ω → Txt → Nat → Nat → Option Txt → SortArg → ω → R Unit × ω) : Prop := ∀ (ω : Type) (C : Cls ω) t g l file sort w,
@@ -69,8 +69,8 @@ theorem new_law : NewLaw @newProfile := fun ω T cls timer bias w => ⟨new_way 
 theorem runctx_law : RunctxLaw @runctx := fun ω W cmd g l s w hi => runctx_way W hi cmd g l w
 theorem run_law : RunLaw @run := fun ω W cmd s w hi => runctx_way W hi cmd _ _ w
 theorem runcall_law : RuncallLaw @runcall := fun ω W func s w hi => runcall_way W hi func w
-theorem report_law : ReportLaw @printStats := fun ω W X sort s w hi => report_way W hi X sort w
-theorem dump_law : DumpStatsLaw @dumpStats := fun ω W file s w hi => dump_way W hi file w
+theorem report_law : ReportLaw @printStats := fun ω W X sort s w hi => report_way (makes W hi) X sort w
+theorem dump_law : DumpStatsLaw @dumpStats := fun ω W file s w hi => dump_way (makes W hi) file w
 theorem show_law : ShowLaw @utilsShow := fun ω C p file sort w => shown_way C p sort file w
 theorem utilsRun_law : UtilsRunLaw @utilsRun := fun ω C t file sort w => utils_way C _ file sort w
 theorem utilsRunctx_law : UtilsRunctxLaw @utilsRunctx := fun ω C t g l file sort w => utils_way C _ file sort w

@@ -48,51 +48,64 @@ def runcall (func : Nat) (s : Prof) (w : ω) : R Nat × (Prof × ω) :=
     | (.error e, s) => (.error e, (s, w))
     | (.ok _, s) => profiled W (W.call func) s w
 
+/-- A profiler object as pstats sees it: `create_stats()`, and its attribute `stats`, which may be missing -/
+structure Holder (σ ω : Type) where
+  ps : PstatsMod.World ω
+  create : σ → ω → R Unit × (σ × ω)
+  get : σ → Option Stats
+  put : σ → Stats → σ
 /-- The world of pstats with this profiler as its only profile object -/
-def lift : PstatsMod.World (Prof × ω) where
-  write i t s := let r := W.ps.write i t s.2; (r.1, (s.1, r.2))
-  opens t wb s := let r := W.ps.opens t wb s.2; (r.1, (s.1, r.2))
-  load f s := let r := W.ps.load f s.2; (r.1, (s.1, r.2))
-  dump f st s := let r := W.ps.dump f st s.2; (r.1, (s.1, r.2))
-  close f s := let r := W.ps.close f s.2; (r.1, (s.1, r.2))
-  stamp t s := let r := W.ps.stamp t s.2; (r.1, (s.1, r.2))
-  create _ s := match createStats W.T s.1 s.2 with | (.ok _, s) => (none, s) | (.error e, s) => (some e, s)
-  getStats _ s := (match s.1.stats with | some st => .ok (st.map fun p => .entry p.1 p.2) | none => .error (.raised (tx "AttributeError") (tx "stats")), s)
-  clear _ s := (none, ({ s.1 with stats := some [] }, s.2))
-  repr := W.ps.repr
-  reprObj := W.ps.reprObj
-  reprCls := W.ps.reprCls
-  isOS := W.ps.isOS
-  isExc := W.ps.isExc
-  str := W.ps.str
-  cls := W.ps.cls
-  arg1 := W.ps.arg1
-  split := W.ps.split
-  toInt := W.ps.toInt
-  toFloat := W.ps.toFloat
+def liftG {σ : Type} (H : Holder σ ω) : PstatsMod.World (σ × ω) where
+  write i t s := let r := H.ps.write i t s.2; (r.1, (s.1, r.2))
+  opens t wb s := let r := H.ps.opens t wb s.2; (r.1, (s.1, r.2))
+  load f s := let r := H.ps.load f s.2; (r.1, (s.1, r.2))
+  dump f st s := let r := H.ps.dump f st s.2; (r.1, (s.1, r.2))
+  close f s := let r := H.ps.close f s.2; (r.1, (s.1, r.2))
+  stamp t s := let r := H.ps.stamp t s.2; (r.1, (s.1, r.2))
+  create _ s := match H.create s.1 s.2 with | (.ok _, s) => (none, s) | (.error e, s) => (some e, s)
+  getStats _ s := (match H.get s.1 with | some st => .ok (st.map fun p => .entry p.1 p.2) | none => .error (.raised (tx "AttributeError") (tx "stats")), s)
+  clear _ s := (none, (H.put s.1 [], s.2))
+  repr := H.ps.repr
+  reprObj := H.ps.reprObj
+  reprCls := H.ps.reprCls
+  isOS := H.ps.isOS
+  isExc := H.ps.isExc
+  str := H.ps.str
+  cls := H.ps.cls
+  arg1 := H.ps.arg1
+  split := H.ps.split
+  toInt := H.ps.toInt
+  toFloat := H.ps.toFloat
+abbrev holder : Holder Prof ω := ⟨W.ps, createStats W.T, Prof.stats, fun s st => { s with stats := some st }⟩
+abbrev lift : PstatsMod.World (Prof × ω) := liftG (holder W)
 /-- The argument `sort`: a tuple, or anything else -/
 inductive SortArg where
   | tuple (l : List Field) | one (f : Field)
   deriving DecidableEq, Repr
 /-- `if not isinstance(sort, tuple): sort = (sort,)` -/
 def SortArg.fields : SortArg → List Field | .tuple l => l | .one f => [f]
-/-- `Profile.print_stats`, :396-400: `pstats.Stats(self).strip_dirs().sort_stats(*sort).print_stats()`; no pattern is searched. -/
-def printStats (X : Outside) (sort : SortArg) (s : Prof) (w : ω) : R Unit × (Prof × ω) :=
-  match newStats (lift W) false [.arg (.profile 0)] none (s, w) with
+/-- `pstats.Stats(self).strip_dirs().sort_stats(*sort).print_stats()`; no pattern is searched. -/
+def printG {σ : Type} (H : Holder σ ω) (X : Outside) (sort : SortArg) (s : σ) (w : ω) : R Unit × (σ × ω) :=
+  match newStats (liftG H) false [.arg (.profile 0)] none (s, w) with
   | (.error e, s) => (.error e, s)
   | (.ok (o, st), s) => match stripDirs o with
     | (_, .error e) => (.error e, s)
     | (o, .ok _) => match sortStats sortDefault o sort.fields with
       | (_, .error e) => (.error e, s)
       | (o, .ok _) =>
-        let r := PstatsMod.printStats ((lift W).write st) X [] (o, s)
+        let r := PstatsMod.printStats ((liftG H).write st) X [] (o, s)
         (r.1, r.2.2)
 /-- `self.create_stats(); marshal.dump(self.stats, f)` -/
-def body (f : Nat) (s : Prof × ω) : R Unit × (Prof × ω) := match createStats W.T s.1 s.2 with
+def bodyG {σ : Type} (H : Holder σ ω) (f : Nat) (s : σ × ω) : R Unit × (σ × ω) := match H.create s.1 s.2 with
   | (.error e, s) => (.error e, s)
-  | (.ok _, s) => (lift W).dump f (s.1.stats.getD []) s
+  | (.ok _, s) => (liftG H).dump f ((H.get s.1).getD []) s
+/-- `with open(file, 'wb') as f: ...` -/
+def dumpG {σ : Type} (H : Holder σ ω) (file : Txt) (s : σ) (w : ω) : R Unit × (σ × ω) := withFile (liftG H) file true (bodyG H) (s, w)
+/-- `Profile.print_stats`, :396-400 -/
+def printStats (X : Outside) (sort : SortArg) (s : Prof) (w : ω) : R Unit × (Prof × ω) := printG (holder W) X sort s w
+abbrev body := bodyG (holder W)
 /-- `Profile.dump_stats`, :402-405 -/
-def dumpStats (file : Txt) (s : Prof) (w : ω) : R Unit × (Prof × ω) := withFile (lift W) file true (body W) (s, w)
+def dumpStats (file : Txt) (s : Prof) (w : ω) : R Unit × (Prof × ω) := dumpG (holder W) file s w
 
 /-! ### `_Utils`, and the functions of the module -/
 

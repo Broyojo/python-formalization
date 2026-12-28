@@ -13,63 +13,62 @@ variable {ω : Type} (W : World ω)
 /-! ### print_stats -/
 
 section
-variable {W}
-theorem b_match_entry (f : Func) : Beside (ω := ω) (entryOf f) (entryOf f) := by
+variable {σ : Type} {H : Holder σ ω} {C : σ → ω → R Unit → σ → ω → Prop}
+theorem b_match_entry (f : Func) : Beside (ω := ω) (σ := σ) (entryOf f) (entryOf f) := by
   refine b_bind b_self fun o => ?_
   cases o.stats.get f
   · exact b_raise _
   · exact b_pure _
-theorem b_list (X : Outside) (sel) : Beside (getPrintList ((lift W).write 0) X sel) (getPrintList (W.ps.write 0) X sel) := by
+theorem b_list (X : Outside) (sel) : Beside (getPrintList ((liftG H).write 0) X sel) (getPrintList (H.ps.write 0) X sel) := by
   refine b_bind b_self fun o => ?_
   dsimp only
   split
   · exact b_pure _
   · exact b_bind (b_pr _ _) fun _ => b_pure _
-theorem b_title : Beside (printTitle ((lift W).write 0)) (printTitle (W.ps.write 0)) := by
+theorem b_title : Beside (printTitle ((liftG H).write 0)) (printTitle (H.ps.write 0)) := by
   refine b_bind b_self fun o => ?_
   split <;> exact b_bind (b_pr _ _) fun _ => b_pr _ _
-theorem b_line (f : Func) : Beside (printLine ((lift W).write 0) f) (printLine (W.ps.write 0) f) := by
+theorem b_line (f : Func) : Beside (printLine ((liftG H).write 0) f) (printLine (H.ps.write 0) f) := by
   refine b_bind (b_match_entry f) fun e => ?_
   exact b_bind (b_pr _ _) fun _ => b_bind (b_pr _ _) fun _ => b_bind (b_ite (b_pr _ _) (b_pr _ _)) fun _ => b_bind (b_pr _ _) fun _ => b_bind (b_ite (b_pr _ _) (b_pr _ _)) fun _ => b_pr _ _
-theorem b_stats (X : Outside) (sel) : Beside (PstatsMod.printStats ((lift W).write 0) X sel) (PstatsMod.printStats (W.ps.write 0) X sel) := by
+theorem b_stats (X : Outside) (sel) : Beside (PstatsMod.printStats ((liftG H).write 0) X sel) (PstatsMod.printStats (H.ps.write 0) X sel) := by
   refine b_bind b_self fun o => b_bind (b_each _ fun t => b_pr _ _) fun _ => b_bind (b_ite (b_pr _ _) (b_pure _)) fun _ => b_bind (b_each _ fun t => b_pr _ _) fun _ => b_bind (b_pr _ _) fun _ =>
     b_bind (b_ite (b_pr _ _) (b_pure _)) fun _ => b_bind (b_pr _ _) fun _ => b_bind (b_pr _ _) fun _ => b_bind (b_list X sel) fun r => ?_
   split
   · exact b_pure _
   · exact b_bind b_title fun _ => b_bind (b_each _ fun f => b_line f) fun _ => b_bind (b_pr _ _) fun _ => b_pr _ _
-end
 /-- What `Stats(self)` does -/
-theorem new_stats (s : Prof) (w : ω) : newStats (lift W) false [.arg (.profile 0)] none (s, w) = match createStats W.T s w with
+theorem new_stats (H : Holder σ ω) (s : σ) (w : ω) : newStats (liftG H) false [.arg (.profile 0)] none (s, w) = match H.create s w with
     | (.error e, s) => (.error e, s)
-    | (.ok _, (s₁, v)) => match s₁.stats with
+    | (.ok _, (s₁, v)) => match H.get s₁ with
       | none => (.error (.raised (tx "AttributeError") (tx "stats")), (s₁, v))
-      | some st => (.ok (fresh st, 0), ({ s₁ with stats := some [] }, v)) := by
+      | some st => (.ok (fresh st, 0), (H.put s₁ [], v)) := by
   unfold newStats streamOf; dsimp only [Item.asArg]
   unfold init loadStats; dsimp only
-  rw [show (lift W).create 0 (s, w) = match createStats W.T s w with | (.ok _, s) => (none, s) | (.error e, s) => (some e, s) from rfl]
-  rcases createStats W.T s w with ⟨e | _, s₁, v⟩ <;> dsimp only
-  rw [show (lift W).getStats 0 (s₁, v) = (match s₁.stats with | some st => .ok (st.map fun p => .entry p.1 p.2) | none => .error (.raised (tx "AttributeError") (tx "stats")), (s₁, v)) from rfl]
-  rcases s₁.stats with _ | st <;> dsimp only
-  rw [show (lift W).clear 0 (s₁, v) = (none, ({ s₁ with stats := some [] }, v)) from rfl]; dsimp only
+  rw [show (liftG H).create 0 (s, w) = match H.create s w with | (.ok _, s) => (none, s) | (.error e, s) => (some e, s) from rfl]
+  rcases H.create s w with ⟨e | _, s₁, v⟩ <;> dsimp only
+  rw [show (liftG H).getStats 0 (s₁, v) = (match H.get s₁ with | some st => .ok (st.map fun p => .entry p.1 p.2) | none => .error (.raised (tx "AttributeError") (tx "stats")), (s₁, v)) from rfl]
+  rcases H.get s₁ with _ | st <;> dsimp only
+  rw [show (liftG H).clear 0 (s₁, v) = (none, (H.put s₁ [], v)) from rfl]; dsimp only
   unfold finish; dsimp only; rw [entries_good]; rfl
-theorem taken_way {s : Prof} (hi : Inv s) (w) : ∃ r s' v, Taken W s w r s' v ∧ newStats (lift W) false [.arg (.profile 0)] none (s, w) = (r.map fun st => (fresh st, 0), (s', v)) := by
+theorem taken_way {s : σ} (hi : Makes H C s) (w) : ∃ r s' v, Taken H C s w r s' v ∧ newStats (liftG H) false [.arg (.profile 0)] none (s, w) = (r.map fun st => (fresh st, 0), (s', v)) := by
   rw [new_stats]
-  have h := create_way W.T hi w
-  rcases h1 : createStats W.T s w with ⟨e | _, s₁, v⟩ <;> rw [h1] at h <;> dsimp only at h ⊢
+  have h := hi.way w
+  rcases h1 : H.create s w with ⟨e | _, s₁, v⟩ <;> rw [h1] at h <;> dsimp only at h ⊢
   · exact ⟨_, _, _, .raised _ _ _ h, rfl⟩
-  · obtain ⟨st, hs⟩ := created hi h
+  · obtain ⟨st, hs⟩ := hi.has h
     rw [hs]; exact ⟨_, _, _, .taken _ st _ h hs, rfl⟩
-theorem taken_fun {s : Prof} (hi : Inv s) {w r s' v r' s'' v'} (h : Taken W s w r s' v) (h' : Taken W s w r' s'' v') : r = r' ∧ s' = s'' ∧ v = v' := by
+theorem taken_fun {s : σ} (hi : Makes H C s) {w r s' v r' s'' v'} (h : Taken H C s w r s' v) (h' : Taken H C s w r' s'' v') : r = r' ∧ s' = s'' ∧ v = v' := by
   cases h with
   | raised _ _ _ a => cases h' with
-    | raised _ _ _ b => have := (create_eq W.T hi a).symm.trans (create_eq W.T hi b); cases this; exact ⟨rfl, rfl, rfl⟩
-    | taken _ _ _ b => have := (create_eq W.T hi a).symm.trans (create_eq W.T hi b); cases this
+    | raised _ _ _ b => have := (hi.eq a).symm.trans (hi.eq b); cases this; exact ⟨rfl, rfl, rfl⟩
+    | taken _ _ _ b => have := (hi.eq a).symm.trans (hi.eq b); cases this
   | taken _ _ _ a c => cases h' with
-    | raised _ _ _ b => have := (create_eq W.T hi a).symm.trans (create_eq W.T hi b); cases this
-    | taken _ _ _ b d => have := (create_eq W.T hi a).symm.trans (create_eq W.T hi b); cases this; rw [c] at d; cases d; exact ⟨rfl, rfl, rfl⟩
-theorem report_way {s : Prof} (hi : Inv s) (X sort w) : ReportWay W X sort s w (printStats W X sort s w).1 (printStats W X sort s w).2.1 (printStats W X sort s w).2.2 := by
-  obtain ⟨r, s', v, h1, h2⟩ := taken_way W hi w
-  unfold printStats; dsimp only
+    | raised _ _ _ b => have := (hi.eq a).symm.trans (hi.eq b); cases this
+    | taken _ _ _ b d => have := (hi.eq a).symm.trans (hi.eq b); cases this; rw [c] at d; cases d; exact ⟨rfl, rfl, rfl⟩
+theorem report_way {s : σ} (hi : Makes H C s) (X sort w) : ReportWay H C X sort s w (printG H X sort s w).1 (printG H X sort s w).2.1 (printG H X sort s w).2.2 := by
+  obtain ⟨r, s', v, h1, h2⟩ := taken_way hi w
+  unfold printG; dsimp only
   rw [h2]
   cases r with
   | error e => exact .raised _ _ _ h1
@@ -81,15 +80,17 @@ theorem report_way {s : Prof} (hi : Inv s) (X sort w) : ReportWay W X sort s w (
       · exact .noSort _ _ _ _ _ _ h1 h3 h4
       · rw [b_stats X [] o' s' v]
         exact .printed _ _ _ _ _ _ _ _ h1 h3 h4 rfl
-theorem report_eq {s : Prof} (hi : Inv s) {X sort w r s' v} (h : ReportWay W X sort s w r s' v) : printStats W X sort s w = (r, (s', v)) := by
-  obtain ⟨r₀, s₀, v₀, h1, h2⟩ := taken_way W hi w
-  unfold printStats; dsimp only
+theorem report_eq {s : σ} (hi : Makes H C s) {X sort w r s' v} (h : ReportWay H C X sort s w r s' v) : printG H X sort s w = (r, (s', v)) := by
+  obtain ⟨r₀, s₀, v₀, h1, h2⟩ := taken_way hi w
+  unfold printG; dsimp only
   rw [h2]
   cases h with
-  | raised _ _ _ g => obtain ⟨rfl, rfl, rfl⟩ := taken_fun W hi h1 g; rfl
-  | noStrip _ _ _ _ _ g g1 => obtain ⟨rfl, rfl, rfl⟩ := taken_fun W hi h1 g; dsimp only [Except.map]; rw [g1]
-  | noSort _ _ _ _ _ _ g g1 g2 => obtain ⟨rfl, rfl, rfl⟩ := taken_fun W hi h1 g; dsimp only [Except.map]; rw [g1]; dsimp only; rw [g2]
-  | printed _ _ _ _ _ _ _ _ g g1 g2 g3 => obtain ⟨rfl, rfl, rfl⟩ := taken_fun W hi h1 g; dsimp only [Except.map]; rw [g1]; dsimp only; rw [g2]; dsimp only; rw [b_stats X [], g3]
+  | raised _ _ _ g => obtain ⟨rfl, rfl, rfl⟩ := taken_fun hi h1 g; rfl
+  | noStrip _ _ _ _ _ g g1 => obtain ⟨rfl, rfl, rfl⟩ := taken_fun hi h1 g; dsimp only [Except.map]; rw [g1]
+  | noSort _ _ _ _ _ _ g g1 g2 => obtain ⟨rfl, rfl, rfl⟩ := taken_fun hi h1 g; dsimp only [Except.map]; rw [g1]; dsimp only; rw [g2]
+  | printed _ _ _ _ _ _ _ _ g g1 g2 g3 => obtain ⟨rfl, rfl, rfl⟩ := taken_fun hi h1 g; dsimp only [Except.map]; rw [g1]; dsimp only; rw [g2]; dsimp only; rw [b_stats X [], g3]
+
+end
 
 /-! ### `_Utils` -/
 
