@@ -529,7 +529,9 @@ theorem applies_v (s : St) (r : Rule) (t : T) : ruleAppliesTo Wru (r.v, .str t) 
 structure Ent where
   agents : List T
   rules : List V := []
-def Ent.v (e : Ent) : V := .obj "Entry" [("useragents", .lst (e.agents.map .str)), ("rulelines", .lst e.rules)]
+  delay : V := .none
+  rate : V := .none
+def Ent.v (e : Ent) : V := .obj "Entry" [("useragents", .lst (e.agents.map .str)), ("rulelines", .lst e.rules), ("delay", e.delay), ("req_rate", e.rate)]
 def enT (n : String) (a : List V) : Option M1 := match n, a with
   | "_.split(_)", [.str t, .str [d]] => some (pure (.lst ((fields d t).map .str)))
   | _, _ => none

@@ -5,7 +5,8 @@ import PyLean.CoreLibs.ValMod.Policy
 import PyLean.CoreLibs.ValMod.Marks
 import PyLean.CoreLibs.ValMod.Small
 import PyLean.CoreLibs.ValMod.Mail
-import PyLean.CoreLibs.ValMod.Web
+import PyLean.CoreLibs.ValMod.Web2
+import PyLean.CoreLibs.ValMod.HttpList
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -189,6 +190,11 @@ def webRun : FnsS := fun c fn a => match fn, a with
   | "Request.header_items", [r] => some (rqHeaderItems Web.Whd r)
   | "RuleLine.applies_to", [r, t] => some (ruleAppliesTo Web.Wru (r, t))
   | "RuleLine.__str__", [r] => some (ruleStr Web.Whd r)
+  | "RobotFileParser._find_entry", [f, u] => some (rpFindEntry (Web.Wfi 1000) 1000 (f, u))
+  | "RobotFileParser.crawl_delay", [f, u] => some (rpCrawlDelay (Web.Wfd 1000) (f, u))
+  | "RobotFileParser.request_rate", [f, u] => some (rpRequestRate (Web.Wfd 1000) (f, u))
+  | "Cookie.__str__", [c] => some (cookieStr Web.Wck c)
+  | "parse_http_list", [t] => some (rqHttpList Web.Whl 1000 t)
   | "Entry.applies_to", [e, u] => some (entryAppliesTo Web.Wen 1000 (e, u))
   | _, _ => none
 def runs : List Fns := [hostRun, dateRun, markRun]

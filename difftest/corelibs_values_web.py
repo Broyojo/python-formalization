@@ -1,5 +1,6 @@
 """Cases of urllib.request and urllib.robotparser on actual values, see corelibs_values.py"""
 
+import http.cookiejar
 import urllib.request
 import urllib.robotparser
 
@@ -61,10 +62,47 @@ def entry(rng):
     l = [rng.choice(names) for _ in range(rng.choice([0, 1, 1, 2, 4]))]
     e = urllib.robotparser.Entry()
     e.useragents = l
-    return Obj("Entry", {"useragents": l, "rulelines": []}, e), rng.choice([None, "x", "*", "Bot/1", "my-BOT", "a/b", "/a", "", "i\u0307", "x/bot", "CAB/2.0"])
+    return Obj("Entry", {"useragents": l, "rulelines": [], "delay": None, "req_rate": None}, e), rng.choice([None, "x", "*", "Bot/1", "my-BOT", "a/b", "/a", "", "i\u0307", "x/bot", "CAB/2.0"])
+
+
+def group_file(rng):
+    p, fields = urllib.robotparser.RobotFileParser(), {}
+    p.last_checked = rng.choice([0, 1, 9, 9])
+    for k in range(rng.choice([0, 1, 2, 4])):
+        o, _ = entry(rng)
+        name = rng.choice(["*", "bot", "bot/1", "a", "i\u0307"])
+        o.real.delay, o.real.req_rate = o.fields["delay"], o.fields["req_rate"] = rng.choice([(None, None), (k, None), (None, k), (k, k + 5)])
+        p.groups[name], fields[name] = o.real, o
+    names = {id(o.real): o for o in fields.values()}
+    f = Obj("RobotFileParser", {"groups": fields, "last_checked": p.last_checked}, p)
+    f.names = names
+    return f, rng.choice(["x", "*", "Bot/1", "BOT", "my-BOT", "a/b", "", "\u0130", "ab"])
+
+
+def find(f, u):
+    e = f.real._find_entry(u)
+    return e and f.names[id(e)]
+
+
+def cookie(rng):
+    text = lambda: word(rng, "ab%s=;\u00e9", 3)
+    c = {"name": text(), "value": rng.choice([None, "", text()]), "domain": text(), "path": text(), "port": rng.choice([None, "", "80", "80,81"])}
+    return (Obj("Cookie", c),)
+
+
+def real_cookie(c):
+    f = c.fields
+    r = http.cookiejar.Cookie(0, f["name"], f["value"], f["port"], f["port"] is not None, f["domain"], False, False, f["path"], True, False, None, True, None, None, {})
+    r.port, r.domain = f["port"], f["domain"]
+    return r
 
 
 FNS = {
+    "RobotFileParser._find_entry": (group_file, find),
+    "RobotFileParser.crawl_delay": (group_file, lambda f, u: f.real.crawl_delay(u)),
+    "RobotFileParser.request_rate": (group_file, lambda f, u: f.real.request_rate(u)),
+    "Cookie.__str__": (cookie, lambda c: str(real_cookie(c))),
+    "parse_http_list": (lambda rng: (word(rng, "ab \t,,\"\"\\\u00a0=", rng.choice([4, 12, 24])),), urllib.request.parse_http_list),
     "HTTPPasswordMgr.is_suburi": (below, MGR.is_suburi),
     "HTTPPasswordMgr._is_suburi_with_scheme": (lambda rng: below(rng, True), MGR._is_suburi_with_scheme),
     "HTTPPasswordMgr.reduce_uri": (url, MGR.reduce_uri),
