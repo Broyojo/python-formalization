@@ -1,6 +1,7 @@
 import PyLean.AsyncioFut.FutValDiff
 import PyLean.AsyncioFut.CValIter
 import PyLean.AsyncioFut.CValRemove
+import PyLean.AsyncioFut.CAwait
 
 /-!
 Handler for `"mod": "asynciofut", "fn": "cfutval"`: an `_asyncio.Future` made by `__new__`, and a list of calls; what a method calls takes the
@@ -12,6 +13,11 @@ namespace PyLean.AsyncioFut.CVal.Diff
 open Lean PyLean.Diff PyLean.AsyncioFut.CVal
 open PyLean.AsyncioFut.Val (Ctx Exn Obj M)
 open PyLean.AsyncioFut.Val.Diff (fld natO strO encO encArg encCtx objOf ctxOf)
+
+/-- The set of futures that await one, in the order of their numbers. -/
+def encAw : Option (List Nat) → Json
+  | none => .null
+  | some l => toJson (l.mergeSort (· ≤ ·))
 
 structure Rest where
   scripts : List Json
@@ -42,12 +48,15 @@ def truth (run : List Json → X Unit) : X Bool := callout run #["truth"] false 
 def mkOut (run : List Json → X Unit) : Out Nat Int Nat Nat Rest where
   getEventLoop := callout run #["loop"] 1 fun j => (natO (fld j "l")).getD 1
   getDebug l := callout run #["debug", toJson l] false fun j => (fld j "b") == .bool true
-  extractStack := pure ()
+  extractStack := callout run #["stack"] none fun j => (fld j "v").getInt?.toOption
   callSoon l fn ctx := callout run #["soon", encO l, toJson fn, encCtx ctx] () fun _ => ()
   eq f fn := callout run #["eq", toJson f, toJson fn] (f == fn) fun j => match fld j "b" with
     | .bool b => b
     | _ => f == fn
   make c := callout run #["make", toJson c] (.exn 0) fun j => objOf (fld j "o")
+
+/-- `hash()` of one of the futures that may await this one. -/
+def hash (run : List Json → X Unit) (i : Nat) : X Unit := callout run #["hash", toJson i] () fun _ => ()
 
 def logged {α : Type} (m : X α) (enc : α → Json) : X Unit := fun s =>
   match m s with
@@ -90,6 +99,9 @@ def runCall (run : List Json → X Unit) (j : Json) : X Unit := do
   | "set_blocking" => logged (blockingSet (truth run)) unit
   | "set_logtb" => logged (logTbSet (truth run)) unit
   | "set_msg" => logged (cancelMsgSet (match g 1 with | .null => none | t => some (.inl (strO t)))) unit
+  | "aw_add" => logged (addToAwaitedBy (hash run) true (natO (g 1))) unit
+  | "aw_dis" => logged (discardFromAwaitedBy (hash run) true (natO (g 1))) unit
+  | "aw_get" => logged (awaitedGet (hash run)) encAw
   | "cur" => fun s => ({ s with cur := (g 1).getInt?.toOption.getD 0 }, .ok ())
   | "tb" => modExn ((natO (g 1)).getD 0) fun x => { x with tb := natO (g 2) }
   | _ => log #["unknown"]
@@ -117,7 +129,7 @@ def dump (s : S) : Json :=
       attr s callbacksGet fun l => match l with
         | none => .null
         | some l => Json.arr (l.map fun c => Json.arr #[toJson c.1, encCtx c.2]).toArray,
-      attr s srcTbGet bool, attr s cancelMsgGet fun m => match m with | none => .null | some m => encArg m, attr s blockingGet bool, attr s logTbGet bool,
+      attr s srcTbGet encO, attr s (awaitedGet fun _ => pure ()) encAw, attr s cancelMsgGet fun m => match m with | none => .null | some m => encArg m, attr s blockingGet bool, attr s logTbGet bool,
       attr s done bool, attr s cancelled bool, attr s loopAttr encO],
     Json.arr (s.exns.map fun x => Json.arr #[toJson x.cls, Json.arr (x.args.map encArg).toArray, encO x.cause,
       encO x.ctx, toJson x.suppress, encO x.tb]).toArray,

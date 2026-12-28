@@ -63,7 +63,7 @@ theorem setCharOrNoneLaw_proven : SetCharOrNoneLaw := by
       | [] => simp
       | [c] => simp
       | a :: b :: t => simp
-    | strSub t s k =>
+    | strSub t s k n =>
       simp only [setCharOrNone, Obj.asStr, reduceCtorEq, false_and, false_or, Option.some.injEq,
         exists_eq_left']
       match s with
@@ -135,7 +135,7 @@ theorem setIntLaw_proven : SetIntLaw := by
               rw [this]
       | none => simp [setInt]
       | str s => simp [setInt]
-      | strSub t s k => simp [setInt]
+      | strSub t s k n => simp [setInt]
       | bool b => simp [setInt]
       | dialect t d => simp [setInt]
       | dialectX t d l a i => simp [setInt]
@@ -424,7 +424,7 @@ theorem new_other (r : Registry) (ty : TyName) (o : Obj) (h1 : o.asStr = Option.
     dialectNew r ty ⟨[o], []⟩ = freshAttrs ty o { dialect := some o } := by
   cases o with
   | str s => cases h1
-  | strSub t s k => cases h1
+  | strSub t s k n => cases h1
   | dialect t d => cases h2
   | dialectX t d l a i => cases h2
   | none => rfl
@@ -991,14 +991,14 @@ theorem registerSeesCallbacks_proven : RegisterSeesCallbacks := by
 /-- A `str` subclass stays the key, with its own `__hash__` and `__eq__`: `list_dialects` returns the
 object, and a key that compares unequal to everything is listed and cannot be found by its text. -/
 def SubclassKeyKept : Prop :=
-  ∀ (t : TyName) (s : List Nat) (r : Registry) (d : Obj),
-    regSet r (.strSub t s .noMatch) d = .ok (r ++ [(.strSub t s .noMatch, d)]) ∧
-    (∀ e, regSet r (.strSub t s (.hashRaises e)) d = .error (dictHashErr (.strSub t s (.hashRaises e)) e)) ∧
-    csvListDialects [(.strSub t s .noMatch, d)] = [.strSub t s .noMatch] ∧
-    csvGetDialect [(.strSub t s .noMatch, d)] (.str s) = .error (csvErr "unknown dialect")
+  ∀ (t : TyName) (s : List Nat) (n : Bool) (r : Registry) (d : Obj),
+    regSet r (.strSub t s .noMatch n) d = .ok (r ++ [(.strSub t s .noMatch n, d)]) ∧
+    (∀ e, regSet r (.strSub t s (.hashRaises e) n) d = .error (dictHashErr (.strSub t s (.hashRaises e) n) e)) ∧
+    csvListDialects [(.strSub t s .noMatch n, d)] = [.strSub t s .noMatch n] ∧
+    csvGetDialect [(.strSub t s .noMatch n, d)] (.str s) = .error (csvErr "unknown dialect")
 
 theorem subclassKeyKept_proven : SubclassKeyKept := by
-  intro t s r d
+  intro t s n r d
   refine ⟨rfl, fun e => rfl, rfl, ?_⟩
   simp [csvGetDialect, getDialectFromRegistry, regLookup, Obj.dictKey, regFind, keyAnswers]
 
@@ -1009,17 +1009,17 @@ def RegisterNameChecks : Prop :=
   (∀ (r : Registry) (during : Registry → Registry) (o : Obj) (kw : List (List Nat × Obj)),
     o.asStr = Option.none →
     csvRegisterDialect r during ⟨[o], kw⟩ = (r, .error (.typeError "dialect name must be a string"))) ∧
-  ∀ (r : Registry) (during : Registry → Registry) (t : TyName) (s : List Nat) (e : PyExc)
+  ∀ (r : Registry) (during : Registry → Registry) (t : TyName) (s : List Nat) (n : Bool) (e : PyExc)
     (kw : List (List Nat × Obj)) (d : DRes),
     callDialect r Option.none kw = .ok d →
-    csvRegisterDialect r during ⟨[.strSub t s (.hashRaises e)], kw⟩ =
-      (during r, .error (dictHashErr (.strSub t s (.hashRaises e)) e))
+    csvRegisterDialect r during ⟨[.strSub t s (.hashRaises e) n], kw⟩ =
+      (during r, .error (dictHashErr (.strSub t s (.hashRaises e) n) e))
 
 theorem registerNameChecks_proven : RegisterNameChecks := by
   constructor
   · intro r during o kw h
     simp [csvRegisterDialect, unpack12, h]
-  · intro r during t s e kw d h
+  · intro r during t s n e kw d h
     simp [csvRegisterDialect, unpack12, h, Obj.asStr, regSet, Obj.dictKey]
 
 /-- `get_dialect` on every kind of name: a `TypeError` from `__hash__` gains the key's type, any
@@ -1105,8 +1105,8 @@ theorem regDel_not_listed (k : List Nat) : ∀ (l l2 : Registry),
 /-- `list_dialects` is the keys in dict order: a new name comes last, a name set again keeps its
 place, and a name that is removed is gone. -/
 def ListDialectsLaw : Prop :=
-  (∀ (r : Registry) (t : TyName) (s : List Nat) (d : Obj) (r2 : Registry),
-    regSet r (.strSub t s .noMatch) d = .ok r2 → csvListDialects r2 = csvListDialects r ++ [.strSub t s .noMatch]) ∧
+  (∀ (r : Registry) (t : TyName) (s : List Nat) (n : Bool) (d : Obj) (r2 : Registry),
+    regSet r (.strSub t s .noMatch n) d = .ok r2 → csvListDialects r2 = csvListDialects r ++ [.strSub t s .noMatch n]) ∧
   (∀ (k : List Nat) (d : Obj), ∀ (l l2 : Registry), regPut (.str k) d l k = .ok l2 →
     (∃ e ∈ l, keyAnswers e.1 k = .ok true) → csvListDialects l2 = csvListDialects l) ∧
   (∀ (k : List Nat) (d : Obj), ∀ (l l2 : Registry), regPut (.str k) d l k = .ok l2 →
@@ -1180,7 +1180,7 @@ theorem put_old (k : List Nat) (d : Obj) : ∀ (l l2 : Registry), regPut (.str k
             rw [this]
 
 theorem listDialectsLaw_proven : ListDialectsLaw := by
-  refine ⟨fun r t s d r2 h => ?_, fun k d l l2 h h2 => put_old k d l l2 h h2,
+  refine ⟨fun r t s n d r2 h => ?_, fun k d l l2 h h2 => put_old k d l l2 h h2,
     fun k d l l2 h h2 => put_new k d l l2 h h2, fun k l l2 h1 h2 h3 => regDel_not_listed k l l2 h1 h2 h3⟩
   simp only [regSet, Obj.dictKey] at h
   cases h

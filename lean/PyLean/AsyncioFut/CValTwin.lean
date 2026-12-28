@@ -16,7 +16,7 @@ variable {L V Fn K R : Type}
 def cOut (l0 : L) (cs : Fn → Ctx → R → R × Except Nat Unit) : Out L V Fn K R where
   getEventLoop s := (s, .ok l0)
   getDebug _ s := (s, .ok false)
-  extractStack s := (s, .ok ())
+  extractStack s := (s, .ok none)
   callSoon _ fn ctx s := ({ s with rest := (cs fn ctx s.rest).1 }, (cs fn ctx s.rest).2)
   eq _ _ s := (s, .ok false)
   make _ s := (s, .ok .none)
@@ -30,11 +30,11 @@ def pOut (l0 : L) (cs : Fn → Ctx → R → R × Except Nat Unit) : Val.Out L V
   make _ s := (s, .ok .none)
   repr s := (s, .ok "")
 
-/-- Two futures in the same state in the same world: all attributes that both have are equal, `_callbacks` being the first callback and then the
+/-- Two futures in the same state in the same world (the register of tasks apart): all attributes that both have are equal, `_callbacks` being the first callback and then the
 list. -/
 def Same (c : St L V Fn R) (p : Val.St L V Fn R) : Prop :=
   p = { fut := { state := c.fut.state, result := c.fut.result, exception := c.fut.exception.map .exn, excTb := c.fut.excTb, loop := c.fut.loop,
-                 callbacks := some c.fut.all, srcTb := c.fut.srcTb, cancelMsg := c.fut.cancelMsg, cancelledExc := c.fut.cancelledExc,
+                 callbacks := some c.fut.all, srcTb := c.fut.srcTb.isSome, cancelMsg := c.fut.cancelMsg, cancelledExc := c.fut.cancelledExc,
                  blocking := c.fut.blocking, logTb := c.fut.logTb },
         exns := c.exns, cur := c.cur, rest := c.rest }
 
@@ -105,7 +105,15 @@ theorem p_callAll (l0 : L) (cs) : ∀ (l : List (Fn × Ctx)) (s : Val.St L V Fn 
 
 theorem c_schedule (l0 : L) (cs) (s : St L V Fn R) :
     schedule (cOut (K := K) l0 cs) s =
-      ({ s with fut := { s.fut with cb0 := none, cbs := none }, rest := (runAll cs s.fut.all s.rest).1 }, (runAll cs s.fut.all s.rest).2) := by
+      ({ s with fut := { s.fut with cb0 := none, cbs := none }, tasks := (left s).tasks, rest := (runAll cs s.fut.all s.rest).1 },
+        (runAll cs s.fut.all s.rest).2) := by
+  rw [schedule_left]
+  have e1 : (left s).fut = s.fut := by unfold left; split <;> rfl
+  have e2 : (left s).rest = s.rest := by unfold left; split <;> rfl
+  have e3 : (left s).exns = s.exns := by unfold left; split <;> rfl
+  have e4 : (left s).cur = s.cur := by unfold left; split <;> rfl
+  rw [← e1, ← e2, ← e3, ← e4]
+  generalize left s = s
   have list : ∀ s : St L V Fn R, scheduleList (cOut (K := K) l0 cs) s =
       ({ s with fut := { s.fut with cbs := none }, rest := (runAll cs (s.fut.cbs.getD []) s.rest).1 }, (runAll cs (s.fut.cbs.getD []) s.rest).2) := by
     intro s
@@ -118,17 +126,17 @@ theorem c_schedule (l0 : L) (cs) (s : St L V Fn R) :
       rw [c_callAll]
   cases h : s.fut.cb0 with
   | none =>
-    have : schedule (cOut (K := K) l0 cs) s = scheduleList (cOut (K := K) l0 cs) s := by simp only [schedule, bind_run, get_run, h, pure_run]; rfl
+    have : scheduleBoth (cOut (K := K) l0 cs) s = scheduleList (cOut (K := K) l0 cs) s := by simp only [scheduleBoth, bind_run, get_run, h, pure_run]
     rw [this, list]
     simp only [Fut.all, h, Option.toList_none, List.nil_append]
   | some p =>
     obtain ⟨fn, ctx⟩ := p
     simp only [Fut.all, h, Option.toList_some, List.cons_append, List.nil_append, runAll]
-    have step : schedule (cOut (K := K) l0 cs) s =
+    have step : scheduleBoth (cOut (K := K) l0 cs) s =
         match cs fn ctx s.rest with
         | (r, .ok _) => scheduleList (cOut (K := K) l0 cs) { s with fut := { s.fut with cb0 := none }, rest := r }
         | (r, .error e) => ({ s with fut := { s.fut with cb0 := none, cbs := none }, rest := r }, .error e) := by
-      simp only [schedule, bind_run, get_run, h, modFut_run, callFirst, cOut]
+      simp only [scheduleBoth, bind_run, get_run, h, modFut_run, callFirst, cOut]
       rcases cs fn ctx s.rest with ⟨r, _ | _⟩ <;> rfl
     rw [step]
     rcases cs fn ctx s.rest with ⟨r, _ | _⟩

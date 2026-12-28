@@ -61,7 +61,7 @@ mutual
         (.error (.typeError "'float' object is not iterable"))
     if let .ok b := j.getObjVal? "b" then return .bool (← b.getBool?)
     if let .ok s := j.getObjVal? "sub" then
-      return .strSub ⟨"m.Sub", "Sub", "Sub"⟩ (← nats s) (← decKey (← field j "key"))
+      return .strSub ⟨"m.Sub", "Sub", "Sub"⟩ (← nats s) (← decKey (← field j "key")) (j.getObjVal? "num").toOption.isSome
     if let .ok n := j.getObjVal? "d" then
       return (match regFind initialRegistry (← nats n) with
         | .ok (some (_, d)) => d
@@ -310,7 +310,7 @@ def run (fn : String) (j : Json) : Except String Json := do
         | .error e => out := out.push (encPy (fun (_ : Unit) => Json.null) (.error e))
     return Json.mkObj [("ok", Json.mkObj [("out", Json.arr out), ("keys", toJson (keysOf r)),
       ("sub", toJson ((csvListDialects r).map fun k => match k with
-        | .strSub _ _ _ => true
+        | .strSub _ _ _ _ => true
         | _ => false))])]
   | "csv.pickle" =>
     return encPy (fun (_ : Unit) => Json.null)
@@ -322,7 +322,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let o ← decObj (← field j "obj")
     return encPy (fun (x : Obj) => Json.arr #[toJson (x.asStr.getD []),
       toJson (match x with
-        | .strSub _ _ _ => true
+        | .strSub _ _ _ _ => true
         | _ => false)]) (o.getattr "lineterminator")
   | "csv.readerd" =>
     return encPy (fun (x : Dialect × RCtx) => encDialect x.1)

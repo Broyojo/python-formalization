@@ -22,18 +22,26 @@ structure Fut (L V Fn : Type) where
   exception : Option Nat := none
   excTb : Option Nat := none
   result : Option V := none
-  srcTb : Bool := false
+  /-- `fut_source_tb`: the object that `extract_stack()` returned; `NULL` is `none`, `None` is `some none`. -/
+  srcTb : Option (Option V) := none
   cancelMsg : Option (String ⊕ Nat) := none
   state : Status := .pending
   logTb : Bool := false
   blocking : Bool := false
   cancelledExc : Option Nat := none
+  /-- `Task_Check`: which task this future is, if it is one. -/
+  task : Option Nat := none
+  /-- `fut_awaited_by`: `NULL`, one future, or a set of futures; and the flag `fut_awaited_by_is_set`. -/
+  awBy : Option (Nat ⊕ List Nat) := none
+  awSet : Bool := false
 
 structure St (L V Fn R : Type) where
   fut : Fut L V Fn
   exns : List Exn
   /-- The value of the context variables now. -/
   cur : Int
+  /-- The registered tasks of all threads, in the order of the linked lists (`asyncio_tasks_head`): a task that is in one is in it once. -/
+  tasks : List Nat := []
   rest : R
 
 /-- What the C code calls. `K` are the classes that `set_exception` may be given. -/
@@ -43,7 +51,7 @@ structure Out (L V Fn K R : Type) where
   /-- `loop.get_debug()` and its truth. -/
   getDebug : L → M (St L V Fn R) Bool
   /-- `traceback.extract_stack()`. -/
-  extractStack : M (St L V Fn R) Unit
+  extractStack : M (St L V Fn R) (Option V)
   /-- `call_soon(state, fut->fut_loop, fn, fut, ctx)` (`:367-398`). -/
   callSoon : Option L → Fn → Ctx → M (St L V Fn R) Unit
   /-- `callback == fn` and its truth, for two that are not the same object. -/
@@ -76,14 +84,14 @@ def ensureAlive : C L V Fn R Unit := do
 /-- `future_init` (`:500-551`), for an object of the class `_asyncio.Future` itself (`%T`). `None` is `none`. -/
 def init (P : Out L V Fn K R) (loop : Option L) : C L V Fn R Unit := do
   if (← get).fut.loop.isSome then raiseNew "RuntimeError" "_asyncio.Future object is already initialized"
-  modFut fun f => { f with state := .pending, logTb := false, blocking := false }
+  modFut fun f => { f with state := .pending, logTb := false, blocking := false, awSet := false }
   let l ← match loop with
     | none => P.getEventLoop
     | some l => (pure l : C L V Fn R L)
   modFut fun f => { f with loop := some l }
   if ← P.getDebug l then
-    P.extractStack
-    modFut fun f => { f with srcTb := true }
+    let tb ← P.extractStack
+    modFut fun f => { f with srcTb := some tb }
 
 /-- The loop of `future_schedule_callbacks` (`:475-494`) over the list that it took out of the future. -/
 def callAll (P : Out L V Fn K R) : List (Fn × Ctx) → C L V Fn R Unit
@@ -98,8 +106,14 @@ def callFirst (P : Out L V Fn K R) (fn : Fn) (ctx : Ctx) : C L V Fn R Unit := fu
   | (s1, .ok _) => (s1, .ok ())
   | (s1, .error e) => ({ s1 with fut := { s1.fut with cbs := none } }, .error e)
 
-/-- `future_schedule_callbacks` (`:431-496`) of a `Future` that is no `Task`. -/
+/-- `unregister_task` (`:2214-2233`): the task goes out of the list that has it; for one that is in none nothing happens. It cannot fail. -/
+def unregister (t : Nat) : C L V Fn R Unit := fun s => ({ s with tasks := s.tasks.erase t }, .ok ())
+
+/-- `future_schedule_callbacks` (`:431-496`). -/
 def schedule (P : Out L V Fn K R) : C L V Fn R Unit := do
+  match (← get).fut.task with
+  | some t => unregister t
+  | none => pure ()
   match (← get).fut.cb0 with
   | none => pure ()
   | some (fn, ctx) => do
@@ -327,7 +341,11 @@ def loopAttr : C L V Fn R (Option L) := do
   return (← get).fut.loop
 def cancelMsgGet : C L V Fn R (Option (String ⊕ Nat)) := do return (← get).fut.cancelMsg
 def cancelMsgSet (v : Option (String ⊕ Nat)) : C L V Fn R Unit := modFut fun f => { f with cancelMsg := v }
-def srcTbGet : C L V Fn R Bool := do let f := (← get).fut; return f.loop.isSome && f.srcTb
+/-- `_source_traceback` (`:1561-1568`). -/
+def srcTbGet : C L V Fn R (Option V) := do
+  let f := (← get).fut
+  if f.loop.isNone || f.srcTb.isNone then return none
+  return f.srcTb.getD none
 
 end
 

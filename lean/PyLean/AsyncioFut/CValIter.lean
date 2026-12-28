@@ -90,10 +90,10 @@ theorem gives_callbacks : Gives (L := L) (V := V) (Fn := Fn) (R := R) callbacksG
 
 /-- **The attributes of an object that is not initialized have two ways**: `get_loop()`, `_state`, `_result`, `_exception`, `_callbacks` and
 `_log_traceback` raise; `done()`, `cancelled()`, `_asyncio_future_blocking` and `_source_traceback` answer. -/
-def GettersOf (cancelled done blocking srcTb : St L V Fn R → Res L V Fn R Bool) : Prop :=
+def GettersOf (cancelled done blocking : St L V Fn R → Res L V Fn R Bool) (srcTb : St L V Fn R → Res L V Fn R (Option V)) : Prop :=
   GivesOr cancelled false (fun f => decide (f.state = .cancelled)) ∧
   GivesOr done false (fun f => decide (f.state = .cancelled ∨ f.state = .finished)) ∧
-  GivesOr blocking false (·.blocking) ∧ GivesOr srcTb false (·.srcTb)
+  GivesOr blocking false (·.blocking) ∧ GivesOr srcTb none (·.srcTb.getD none)
 
 theorem getters_spec : GettersOf (L := L) (V := V) (Fn := Fn) (R := R) cancelled done blockingGet srcTbGet := by
   refine ⟨fun s => ⟨fun h => ?_, fun h => ?_⟩, fun s => ⟨fun h => ?_, fun h => ?_⟩, fun s => ⟨fun h => ?_, fun h => ?_⟩, fun s => ⟨fun h => ?_, fun h => ?_⟩⟩
@@ -105,7 +105,8 @@ theorem getters_spec : GettersOf (L := L) (V := V) (Fn := Fn) (R := R) cancelled
   · simp [blockingGet, bind_run, h]
   · simp [blockingGet, bind_run, h]
   · simp [srcTbGet, bind_run, h]
-  · simp [srcTbGet, bind_run, h]
+  · obtain ⟨l, h⟩ := some_of h
+    cases ht : s.fut.srcTb <;> simp [srcTbGet, bind_run, h, ht]
 
 /-- **`fut._asyncio_future_blocking = v`** and **`fut._log_traceback = v`**, `truth` being `bool(v)`. The first refuses an object that is not
 initialized before it asks for the truth; the second does not look, takes a false value only, and refuses a true one. -/

@@ -18,7 +18,7 @@ abbrev M0 := Val.M S
 def P : O0 where
   getEventLoop s := (s, .ok 5)
   getDebug l s := (s, .ok (l == 9))
-  extractStack s := (s, .ok ())
+  extractStack s := (s, .ok (some 77))
   callSoon _ fn ctx s := if fn = 99 then (s, .error 0) else ({ s with rest := s.rest ++ [(fn, ctx)] }, .ok ())
   eq f fn s := (s, .ok (f % 10 == fn % 10))
   make c s := (if c = 5 then { s with fut := { s.fut with state := .finished } } else s, .ok (.exn c))
@@ -54,6 +54,22 @@ def srKeeps (P : O0) (v : Option Int) : M0 Unit := fun s =>
   let r := setResult P v s
   ({ r.1 with fut := { r.1.fut with cbs := s.fut.cbs } }, r.2)
 
+/-- A finished `Task` stays among the registered ones. -/
+def srStays (P : O0) (v : Option Int) : M0 Unit := do
+  let t := (← get).fut.task
+  modFut fun f => { f with task := none }
+  setResult P v
+  modFut fun f => { f with task := t }
+/-- The `Task` goes out after the callbacks, so that the first `call_soon` still finds it. -/
+def srLate (P : O0) (v : Option Int) : M0 Unit := do
+  let t := (← get).fut.task
+  modFut fun f => { f with task := none }
+  setResult P v
+  modFut fun f => { f with task := t }
+  match t with
+  | some t => unregister t
+  | none => pure ()
+
 theorem two (F : O0 → Option Int → M0 Unit) (h : SetResultSpec F) :
     restOf (F P none (st { cb0 := some (1, .none), cbs := some [(2, .none)] })) = [(1, .none), (2, .none)] := by
   have := ((((h P none).2 (st { cb0 := some (1, .none), cbs := some [(2, .none)] }) rfl).2 rfl).2 1 .none rfl).2 _ rfl
@@ -65,6 +81,12 @@ theorem not_srListFirst : ¬ SetResultSpec srListFirst := fun h => absurd (two _
 theorem not_srTwice : ¬ SetResultSpec srTwice := fun h => by
   have := ((h P none).2 (st { state := .cancelled }) rfl).1 (by decide)
   exact absurd (congrArg exnsOf this) (by decide)
+theorem not_srStays : ¬ SetResultSpec srStays := fun h => by
+  have : _ = _ := (((h P none).2 { st { task := some 4 } with tasks := [3, 4, 5] } rfl).2 rfl).1 rfl |>.1 rfl
+  exact absurd (congrArg (fun r => r.1.tasks) this) (by decide)
+theorem not_srLate : ¬ SetResultSpec srLate := fun h => by
+  have := ((((h P none).2 { st { task := some 4, cb0 := some (99, .none) } with tasks := [3, 4, 5] } rfl).2 rfl).2 99 .none rfl).1 _ _ rfl
+  exact absurd (congrArg (fun r => r.1.tasks) this) (by decide)
 theorem not_srKeeps : ¬ SetResultSpec srKeeps := fun h => by
   have := ((((h P none).2 (st { cb0 := some (99, .none), cbs := some [(2, .none)] }) rfl).2 rfl).2 99 .none rfl).1 _ _ rfl
   exact absurd (congrArg (fun r => r.1.fut.cbs) this) (by decide)
@@ -171,10 +193,17 @@ theorem not_exCancelled : ¬ ExceptionSpec exCancelled := fun h => by
 /-- The loop is taken again. -/
 def inAgain (P : O0) (l : Option Nat) : M0 Unit := do modFut fun f => { f with loop := none }; init P l
 /-- The traceback is always taken. -/
-def inTb (P : O0) (l : Option Nat) : M0 Unit := do init P l; modFut fun f => { f with srcTb := true }
+def inTb (P : O0) (l : Option Nat) : M0 Unit := do init P l; modFut fun f => { f with srcTb := some (some 77) }
 /-- The loop given is not used. -/
 def inDefault (P : O0) (_ : Option Nat) : M0 Unit := init P none
 def fresh : S := { fut := {}, exns := [], cur := 0, rest := [] }
+/-- `True` is stored in place of the stack. -/
+def inTrue (P : O0) (l : Option Nat) : M0 Unit := do
+  init P l
+  if (← get).fut.srcTb.isSome then modFut fun f => { f with srcTb := some (some 1) }
+theorem not_inTrue : ¬ InitSpec inTrue := fun h => by
+  have := ((((h P fresh (some 9)).2 rfl).1 9 rfl).2.2 _ rfl).2 _ _ rfl
+  exact absurd (congrArg (fun r => r.1.fut.srcTb) this) (by decide)
 theorem not_inAgain : ¬ InitSpec inAgain := fun h => absurd (congrArg exnsOf ((h P (st {}) (some 2)).1 rfl)) (by decide)
 theorem not_inTb : ¬ InitSpec inTb := fun h => by
   have := (((h P fresh (some 1)).2 rfl).1 1 rfl).2.1 _ rfl
@@ -254,7 +283,10 @@ theorem not_seClosed : ¬ IterSpec newIter seClosed iternext iterClose := fun h 
   have := (h (st {})).2.2.2.1.1
   exact absurd (congrArg exnsOf this) (by decide)
 
-/-- `cancelled()` for one that is done. -/
+/-- Any other object in place of the stack. -/
+def srcTrue : M0 (Option Int) := do return (← srcTbGet).map fun _ => 1
+theorem not_srcTrue : ¬ GettersOf (L := Nat) (V := Int) (Fn := Nat) (R := R) cancelled done blockingGet srcTrue := fun h =>
+  absurd (congrArg (fun r => r.2.toOption) ((h.2.2.2 (st { srcTb := some (some 77) })).2 rfl)) (by decide)
 theorem not_cancelledDone : ¬ GettersOf (L := Nat) (V := Int) (Fn := Nat) (R := R) done done blockingGet srcTbGet := fun h => by
   have := (h.1 (st { state := .finished })).2 rfl
   exact absurd (congrArg (fun r => r.2.toOption) this) (by decide)

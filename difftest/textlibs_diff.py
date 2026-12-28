@@ -1927,6 +1927,14 @@ class Sub(str):
         return key_eq(self.key, other)
 
 
+def _no_call(self):
+    raise AssertionError("PyNumber_Check calls nothing")
+
+
+# str subclasses for which PyNumber_Check holds
+NumSub = [type("Sub", (Sub,), {"__module__": "m", n: _no_call}) for n in ("__float__", "__index__", "__int__")]
+
+
 class WriteFn:
     def __init__(self, calls, ctx):
         self.calls, self.ctx, self.i = calls, ctx, 0
@@ -1956,7 +1964,7 @@ def csv_obj(j, ctx=None):
     if "b" in j:
         return j["b"]
     if "sub" in j:
-        return Sub(txt(j["sub"]), j["key"])
+        return (NumSub[j["num"]] if "num" in j else Sub)(txt(j["sub"]), j["key"])
     if "dsub" in j:
         return mk_dsub(j["dsub"], ctx)
     if "d" in j:
@@ -2450,7 +2458,10 @@ class CsvArea:
                 if roll < 0.8:
                     return r.choice([{"i": 0}, {"i": -5}, {"i": 123}, {"i": 10 ** 40}, {"big": 1}, {"b": True}, {"b": False}])
                 if roll < 0.85:
-                    return {"sub": cps(cls.text(r, False)), "key": None}
+                    s = {"sub": cps(cls.text(r, False)), "key": None}
+                    if r.random() < .5:
+                        s["num"] = r.randrange(3)
+                    return s
                 o = spec_obj(r)
                 if r.random() < 0.3 and depth < 1:
                     o["spec"]["str"]["effs"] = [eff(depth)]

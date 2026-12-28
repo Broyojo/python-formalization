@@ -49,9 +49,17 @@ changes which are called. -/
 def ListScheduled (P : Out L V Fn K R) (s : St L V Fn R) (r : Res L V Fn R Unit) : Prop :=
   (s.fut.cbs = none → r = (s, .ok ())) ∧ ∀ l, s.fut.cbs = some l → Calls P l (s.to { s.fut with cbs := none }) r.1 r.2
 
-/-- All callbacks are scheduled in order: the first one with its slot already empty and the list still there; if its call raises, the list
+/-- `s` after a finished task was taken out of the registered ones; for a future that is no task it is `s`. -/
+def left (s : St L V Fn R) : St L V Fn R :=
+  match s.fut.task with
+  | none => s
+  | some t => { s with tasks := s.tasks.erase t }
+
+/-- A done future schedules its callbacks. First of all a `Task` is taken out of the register, which cannot fail. Then
+all callbacks are scheduled in order: the first one with its slot already empty and the list still there; if its call raises, the list
 is dropped and the exception goes on; else those that the list has then. -/
-def Scheduled (P : Out L V Fn K R) (s : St L V Fn R) (r : Res L V Fn R Unit) : Prop :=
+def Scheduled (P : Out L V Fn K R) (s0 : St L V Fn R) (r : Res L V Fn R Unit) : Prop :=
+  let s := left s0
   (s.fut.cb0 = none → ListScheduled P s r) ∧
   ∀ fn ctx, s.fut.cb0 = some (fn, ctx) →
     let call := P.callSoon s.fut.loop fn ctx (s.to { s.fut with cb0 := none })
@@ -91,16 +99,35 @@ theorem scheduleList_spec (P : Out L V Fn K R) (s : St L V Fn R) : ListScheduled
   · have : scheduleList P s = callAll P l (s.to { s.fut with cbs := none }) := by simp [scheduleList, bind_run, h, St.to]
     rw [this]; exact callAll_calls P l _
 
-theorem schedule_spec (P : Out L V Fn K R) (s : St L V Fn R) : Scheduled P s (schedule P s) := by
+/-- `future_schedule_callbacks` after its first branch. -/
+def scheduleBoth (P : Out L V Fn K R) : C L V Fn R Unit := do
+  match (← get).fut.cb0 with
+  | none => pure ()
+  | some (fn, ctx) => do
+    modFut fun f => { f with cb0 := none }
+    callFirst P fn ctx
+  scheduleList P
+
+theorem schedule_left (P : Out L V Fn K R) (s : St L V Fn R) : schedule P s = scheduleBoth P (left s) := by
+  cases h : s.fut.task with
+  | none => simp only [schedule, bind_run, get_run, h, pure_run, left]; rfl
+  | some t => simp only [schedule, bind_run, get_run, h, unregister, left]; rfl
+
+theorem scheduleBoth_spec (P : Out L V Fn K R) (s0 s : St L V Fn R) (hs : left s0 = s) : Scheduled P s0 (scheduleBoth P s) := by
+  unfold Scheduled
+  simp only [hs]
   refine ⟨fun h => ?_, fun fn ctx h => ⟨fun s1 e hc => ?_, fun s1 hc => ?_⟩⟩
-  · have : schedule P s = scheduleList P s := by simp only [schedule, bind_run, get_run, h, pure_run]; rfl
+  · have : scheduleBoth P s = scheduleList P s := by simp only [scheduleBoth, bind_run, get_run, h, pure_run]
     rw [this]; exact scheduleList_spec P s
   · have hc : P.callSoon s.fut.loop fn ctx { s with fut := { s.fut with cb0 := none } } = (s1, .error e) := hc
-    simp only [schedule, bind_run, get_run, h, modFut_run, callFirst, hc, St.to]
+    simp only [scheduleBoth, bind_run, get_run, h, modFut_run, callFirst, hc, St.to]
   · have hc : P.callSoon s.fut.loop fn ctx { s with fut := { s.fut with cb0 := none } } = (s1, .ok ()) := hc
-    have : schedule P s = scheduleList P s1 := by
-      simp only [schedule, bind_run, get_run, h, modFut_run, callFirst, hc]; rfl
+    have : scheduleBoth P s = scheduleList P s1 := by
+      simp only [scheduleBoth, bind_run, get_run, h, modFut_run, callFirst, hc]
     rw [this]; exact scheduleList_spec P s1
+
+theorem schedule_spec (P : Out L V Fn K R) (s : St L V Fn R) : Scheduled P s (schedule P s) := by
+  rw [schedule_left]; exact scheduleBoth_spec P s _ rfl
 
 /-! ### Statements -/
 
@@ -113,14 +140,14 @@ def InitSpec (F : Out L V Fn K R → Option L → St L V Fn R → Res L V Fn R U
   ∀ (P : Out L V Fn K R) (s : St L V Fn R) (loop : Option L),
     (s.fut.loop.isSome → F P loop s = raised s "RuntimeError" "_asyncio.Future object is already initialized") ∧
     (s.fut.loop = none →
-      let s0 := s.to { s.fut with state := .pending, logTb := false, blocking := false }
+      let s0 := s.to { s.fut with state := .pending, logTb := false, blocking := false, awSet := false }
       let rest (s1 : St L V Fn R) (l : L) (r : Res L V Fn R Unit) : Prop :=
         let s2 := s1.to { s1.fut with loop := some l }
         (∀ s3 e, P.getDebug l s2 = (s3, .error e) → r = (s3, .error e)) ∧
         (∀ s3, P.getDebug l s2 = (s3, .ok false) → r = (s3, .ok ())) ∧
         (∀ s3, P.getDebug l s2 = (s3, .ok true) →
           (∀ s4 e, P.extractStack s3 = (s4, .error e) → r = (s4, .error e)) ∧
-          (∀ s4, P.extractStack s3 = (s4, .ok ()) → r = (s4.to { s4.fut with srcTb := true }, .ok ())))
+          (∀ s4 tb, P.extractStack s3 = (s4, .ok tb) → r = (s4.to { s4.fut with srcTb := some tb }, .ok ())))
       (∀ l, loop = some l → rest s0 l (F P loop s)) ∧
       (loop = none → (∀ s1 e, P.getEventLoop s0 = (s1, .error e) → F P loop s = (s1, .error e)) ∧
         ∀ s1 l, P.getEventLoop s0 = (s1, .ok l) → rest s1 l (F P loop s)))
@@ -219,11 +246,11 @@ theorem init_spec : InitSpec (L := L) (V := V) (Fn := Fn) (K := K) (R := R) init
   refine ⟨fun h => ?_, fun h => ⟨fun l hl => ?_, fun hl => ⟨fun s1 e he => ?_, fun s1 l he => ?_⟩⟩⟩
   · simp [init, bind_run, h, raised]
   · subst hl
-    refine ⟨fun s3 e hd => ?_, fun s3 hd => ?_, fun s3 hd => ⟨fun s4 e hx => ?_, fun s4 hx => ?_⟩⟩ <;>
+    refine ⟨fun s3 e hd => ?_, fun s3 hd => ?_, fun s3 hd => ⟨fun s4 e hx => ?_, fun s4 tb hx => ?_⟩⟩ <;>
       simp only [St.to] at hd <;> simp [init, bind_run, h, hd, St.to, *]
   · subst hl; simp only [St.to, h] at he; simp [init, bind_run, h, he]
   · subst hl; simp only [St.to, h] at he
-    refine ⟨fun s3 e hd => ?_, fun s3 hd => ?_, fun s3 hd => ⟨fun s4 e hx => ?_, fun s4 hx => ?_⟩⟩ <;>
+    refine ⟨fun s3 e hd => ?_, fun s3 hd => ?_, fun s3 hd => ⟨fun s4 e hx => ?_, fun s4 tb hx => ?_⟩⟩ <;>
       simp only [St.to] at hd <;> simp [init, bind_run, h, he, hd, St.to, *]
 
 theorem some_of {α : Type} {o : Option α} (h : o.isSome) : ∃ a, o = some a := Option.isSome_iff_exists.1 h

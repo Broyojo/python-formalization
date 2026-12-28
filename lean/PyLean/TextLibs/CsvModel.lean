@@ -92,10 +92,11 @@ mutual
   inductive Obj where
     /-- An exact `str`. -/
     | str (cps : List Nat)
-    /-- A subclass of `str`: `PyUnicode_Check` holds, and hashing is its own. `__bool__` and
+    /-- A subclass of `str`: `PyUnicode_Check` holds, and hashing is its own. With `number` the class has `__float__`, `__index__` or
+    `__int__`, so that `PyNumber_Check` holds too. `__bool__` and
     `__iter__` of a subclass are not listed, because `other` already covers them wherever a string
     is not required. -/
-    | strSub (ty : TyName) (cps : List Nat) (key : KeyProbe)
+    | strSub (ty : TyName) (cps : List Nat) (key : KeyProbe) (number : Bool)
     | none
     /-- An exact `int`. -/
     | int (n : Int)
@@ -125,7 +126,7 @@ def dialectTy : TyName := ⟨"_csv.Dialect", "_csv.Dialect", "Dialect"⟩
 
 def Obj.ty : Obj → TyName
   | .str _ => builtinTy "str"
-  | .strSub t _ _ => t
+  | .strSub t _ _ _ => t
   | .none => builtinTy "NoneType"
   | .int _ => builtinTy "int"
   | .bool _ => builtinTy "bool"
@@ -143,13 +144,13 @@ def Obj.asDialect : Obj → Option Dialect
 /-- `PyUnicode_Check`, with the text. -/
 def Obj.asStr : Obj → Option (List Nat)
   | .str s => some s
-  | .strSub _ s _ => some s
+  | .strSub _ s _ _ => some s
   | _ => Option.none
 
 /-- `PyObject_IsTrue`. -/
 def Obj.isTrue : Obj → Py Bool
   | .str c => .ok !c.isEmpty
-  | .strSub _ c _ => .ok !c.isEmpty
+  | .strSub _ c _ _ => .ok !c.isEmpty
   | .none => .ok false
   | .int n => .ok (n != 0)
   | .bool b => .ok b
@@ -161,7 +162,7 @@ def Obj.isTrue : Obj → Py Bool
 /-- Looking the object up in a dict whose keys are exact strings. -/
 def Obj.dictKey : Obj → KeyProbe
   | .str s => .equals s
-  | .strSub _ _ k => k
+  | .strSub _ _ k _ => k
   | .other _ _ k _ _ _ _ => k
   | _ => .noMatch
 
@@ -192,7 +193,7 @@ def strToList (s : String) : List Nat := s.toList.map Char.toNat
 /-- `PyObject_Str`: what it does first, and the text. -/
 def Obj.pyStr : Obj → List Eff × Py (List Nat)
   | .str s => ([], .ok s)
-  | .strSub _ s _ => ([], .ok s)
+  | .strSub _ s _ _ => ([], .ok s)
   | .none => ([], .ok (strToList "None"))
   | .int n => ([], intText n)
   | .bool b => ([], .ok (strToList (if b then "True" else "False")))
@@ -204,6 +205,7 @@ def Obj.pyStr : Obj → List Eff × Py (List Nat)
 /-- `PyNumber_Check`. -/
 def Obj.isNumber : Obj → Bool
   | .int _ | .bool _ => true
+  | .strSub _ _ _ n => n
   | .other _ _ _ _ n _ _ => n
   | _ => false
 
@@ -212,7 +214,7 @@ def Obj.getIter (o : Obj) : Py (List Step) :=
   let notIter : Py (List Step) := .error (.typeError s!"'{NameCut.cut200 o.ty.tp}' object is not iterable")
   match o with
   | .str s => .ok (s.map fun c => .ret (.str [c]))
-  | .strSub _ s _ => .ok (s.map fun c => .ret (.str [c]))
+  | .strSub _ s _ _ => .ok (s.map fun c => .ret (.str [c]))
   | .other _ _ _ _ _ _ i => i
   | _ => notIter
 

@@ -186,17 +186,18 @@ theorem loop_proven : Loop := by
 
 /-- What `writerow` looks at in a field. -/
 inductive Kind where
-  | text | null | number | other
+  | text | numText | null | number | other
   deriving DecidableEq
 
-/-- `str` and its subclasses; `None`; what has `__index__`, `__int__` or `__float__` or is a complex (PyNumber_Check): int, bool, float,
+/-- `str` and its subclasses; those of them that have `__index__`, `__int__` or `__float__`; `None`; what has `__index__`, `__int__` or `__float__` or is a complex (PyNumber_Check): int, bool, float,
 Decimal; the rest. -/
 def kind (f : Obj) : Kind :=
-  if f.asStr.isSome then .text else if f.isNone then .null else if f.isNumber then .number else .other
+  if f.asStr.isSome then (if f.isNumber then .numText else .text) else if f.isNone then .null else if f.isNumber then .number else .other
 
 /-- The quoting styles that ask for quotes round a field of each kind, whatever is in it. -/
 def styles : Kind → List Int
   | .text => [QUOTE_ALL, QUOTE_NONNUMERIC, QUOTE_STRINGS, QUOTE_NOTNULL]
+  | .numText => [QUOTE_ALL, QUOTE_STRINGS, QUOTE_NOTNULL]
   | .null => [QUOTE_ALL, QUOTE_NONNUMERIC]
   | .number => [QUOTE_ALL, QUOTE_NOTNULL]
   | .other => [QUOTE_ALL, QUOTE_NONNUMERIC, QUOTE_NOTNULL]
@@ -204,7 +205,7 @@ def styles : Kind → List Int
 /-- `f` is written as the characters `t`: a `str` as it is, `None` as nothing, any other object as its `str()`. -/
 def Text (f : Obj) (t : List Nat) : Prop :=
   match kind f with
-  | .text => f.asStr = some t
+  | .text | .numText => f.asStr = some t
   | .null => t = []
   | _ => f.pyStr = ([], .ok t)
 
@@ -244,7 +245,7 @@ theorem style_eq {d : Dialect} (h : 0 ≤ d.quoting ∧ d.quoting ≤ 5) (f : Ob
     initialQuoted d f = (styles (kind f)).contains d.quoting := by
   have : d.quoting = 0 ∨ d.quoting = 1 ∨ d.quoting = 2 ∨ d.quoting = 3 ∨ d.quoting = 4 ∨ d.quoting = 5 := by omega
   cases f with
-  | other a b k e n g i => cases n <;> rcases this with h | h | h | h | h | h <;>
+  | other a b k e n g i | strSub _ _ _ n => cases n <;> rcases this with h | h | h | h | h | h <;>
       simp [initialQuoted, kind, styles, h, QUOTE_ALL, QUOTE_NONNUMERIC, QUOTE_STRINGS, QUOTE_NOTNULL, Obj.isNumber, Obj.asStr, Obj.isNone]
   | _ => rcases this with h | h | h | h | h | h <;>
       simp [initialQuoted, kind, styles, h, QUOTE_ALL, QUOTE_NONNUMERIC, QUOTE_STRINGS, QUOTE_NOTNULL, Obj.isNumber, Obj.asStr, Obj.isNone]
@@ -265,9 +266,8 @@ theorem field_step {d : Dialect} (hv : 0 ≤ d.quoting ∧ d.quoting ≤ 5) (f :
   conv => lhs; unfold fieldLoop
   by_cases hs : f.asStr.isSome = true
   · obtain ⟨s, hs⟩ := Option.isSome_iff_exists.1 hs
-    have hk : kind f = .text := by simp [kind, hs]
-    rw [hk] at ht
-    have ht : f.asStr = some t := ht
+    have ht : f.asStr = some t := by
+      cases hu : f.isNumber <;> simpa [kind, hs, hu] using ht
     have hn : f.isNone = false := by cases f <;> simp_all [Obj.asStr, Obj.isNone]
     simp only [ht, hn, Bool.false_eq_true, if_false]
     rfl
@@ -480,6 +480,17 @@ theorem noneText_wrong : ¬ MixedOf (fun d fuel c o => match o with
 /-- Numbers in quotes under QUOTE_NONNUMERIC (the review's). -/
 theorem quotesNumbers_wrong : ¬ MixedOf (fun d => writerowM (if d.quoting = 2 then { d with quoting := 1 } else d)) :=
   fun h => absurd (three_out h 2 (by decide) (by decide +kernel)) (by decide +kernel)
+/-- `str` asked before the number: a `str` subclass with `__float__` in quotes under QUOTE_NONNUMERIC (the review's). -/
+theorem strFirst_wrong : ¬ MixedOf (fun d fuel c o => match o with
+    | .other a b k e n s (.ok steps) => writerowM d fuel c (.other a b k e n s (.ok (steps.map fun x => match x with
+        | .ret (.strSub t s k _) => .ret (.strSub t s k false) | x => x)))
+    | o => writerowM d fuel c o) := fun h => by
+  let f : Obj := .strSub (builtinTy "S") [120] .noMatch true
+  obtain ⟨c', h1, h2⟩ := ((h (quoted 2) (iterObj [.ret f]) [(f, [120])] {} 9 (ok_quoted 2 (by decide)) rfl (by simp [quoted, excel])
+    (by decide) (by decide) rfl (by intro p hp; simp only [List.mem_singleton] at hp; subst hp; rfl)).2 (by decide +kernel)).1
+    (by rintro ⟨g, hg, _⟩; simp at hg)
+  have h3 := (congrArg (fun r => r.1.written) h1).trans h2
+  exact absurd h3 (by decide +kernel)
 /-- An int refused (the review's). -/
 theorem refusesInt_wrong : ¬ MixedOf (fun d fuel c o => match o with
     | .other _ _ _ _ _ _ (.ok steps) => if steps.any (fun x => match x with | .ret (.int _) => true | _ => false)
