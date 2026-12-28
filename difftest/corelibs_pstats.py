@@ -112,8 +112,8 @@ def callers(rng, kind, mix=0.0):
 
 
 def entry(rng, kind, mix=0.0):
-    nc = rng.choice([0, 1, 1, 2, 3, 7, 1000, 12345678901])
-    return (rng.choice([nc, nc, 1, 0]), nc, time_(rng), time_(rng), callers(rng, kind, mix))
+    nc = rng.choice([0, 1, 1, 2, 3, 7, 1000, 12345678901] * 4 + [-1, -7])
+    return (rng.choice([nc, nc, 1, 0] * 4 + [-2]), nc, time_(rng), time_(rng), callers(rng, kind, mix))
 
 
 def obj(rng, mix=0.0, close=0.4):

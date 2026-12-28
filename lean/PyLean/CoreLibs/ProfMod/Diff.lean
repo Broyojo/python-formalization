@@ -110,7 +110,7 @@ def step (W : World Wd) (codes : List Func) (j : Json) (s : Prof) (w : Wd) : J (
   | "run" => fin (run W (← jt (← g "cmd")) s w)
   | "runctx" => fin (runctx W (← jt (← g "cmd")) 5 6 s w)
   | "runcall" => do let r := runcall W 3 s w; return (pres toJson r.1, r.2)
-  | "print" => fin (printStats W ⟨fun _ => none, fun _ => []⟩ (← jsort (← g "sort")) s w)
+  | "print" => match ← g "sort" with | .null => fin (printPlain W ⟨fun _ => none, fun _ => []⟩ s w) | j => fin (printStats W ⟨fun _ => none, fun _ => []⟩ (← jsort j) s w)
   | "dump" => fin (dumpStats W (← jt (← g "cmd")) s w)
   | "calibrate" => do let r := calibrate W (← getBool j "exact") (← jnum (← g "cls")) (← getInt j "m") (← getBool j "verbose") s w; return (pres pnum r.1, r.2)
   | o => throw o
@@ -197,7 +197,7 @@ def runC (j : Json) : J Json := do
       | "run" => return fin (CP.run W cmd s w)
       | "runctx" => return fin (CP.runctx W cmd 5 6 s w)
       | "runcall" => let r := CP.runcall W 3 s w; return (pres toJson r.1, r.2)
-      | "print" => return fin (CP.printStats W ⟨fun _ => none, fun _ => []⟩ (← jsort (← field o "sort")) s w)
+      | "print" => match ← field o "sort" with | .null => return fin (CP.printPlain W ⟨fun _ => none, fun _ => []⟩ s w) | j => return fin (CP.printStats W ⟨fun _ => none, fun _ => []⟩ (← jsort j) s w)
       | "dump" => return fin (CP.dumpStats W cmd s w)
       | o => throw o : J (Json × CP.Obj × Wd))
     s := s'; w := w'

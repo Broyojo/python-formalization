@@ -32,9 +32,9 @@ def toF : Num → F64 | i n => F64.ofInt n | f x => x
 def add : Num → Num → Num
   | i a, i b => i (a + b)
   | a, b => f (F64.add a.toF b.toF)
-/-- `a / n` for an int `n` that is not 0; two ints give the float nearest to the quotient -/
+/-- `a / n` for an int `n` that is not 0; two ints give the float nearest to the quotient, and `0 / n` is `-0.0` for a negative `n` (Objects/longobject.c:4709, :4854) -/
 def div (a : Num) (n : Int) : F64 := match a with
-  | i m => F64.ofRat ((m : Rat) / (n : Rat))
+  | i m => if m = 0 then F64.zero (decide (n < 0)) else F64.ofRat ((m : Rat) / (n : Rat))
   | f x => F64.div x (F64.ofInt n)
 /-- `a - b` -/
 def sub : Num → Num → Num

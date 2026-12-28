@@ -331,7 +331,7 @@ def object_case(rng):
         for _ in range(rng.choice([1, 1, 2])):
             o = {"op": rng.choice(["run", "runctx", "runcall", "print", "print", "dump"]), "cmd": T(rng.choice(["f()", "out.prof"]))}
             if o["op"] == "print":
-                o["_sort"], o["sort"] = sort_arg(rng)
+                o["_sort"], o["sort"] = sort_arg(rng) if rng.random() < 0.8 else (None, None)
             ops.append(o)
     readings = clock(rng, timer, 2 * len(ops) + 4 * len(c["prog"]) + 12 if rng.random() < 0.97 else 5)
     if timer != "off" and kind == "calibrate":
@@ -381,12 +381,12 @@ def object_case(rng):
                         if not o["exact"]:
                             p.__class__ = sub
                         try:
-                            return N(p.calibrate(o["m"], o["verbose"]))
+                            return N(p.calibrate(o["m"], *[True] * o["verbose"]))
                         finally:
                             p.__class__ = profile.Profile
                     else:
                         r = {"set_cmd": lambda: p.set_cmd(cmd), "simulate": lambda: p.simulate_call(cmd), "complete": p.simulate_cmd_complete, "snapshot": p.snapshot_stats, "create": p.create_stats,
-                             "print": lambda: p.print_stats(o["_sort"]), "dump": lambda: p.dump_stats(cmd)}[op]()
+                             "print": lambda: p.print_stats(*[o["_sort"]] * (o["sort"] is not None)), "dump": lambda: p.dump_stats(cmd)}[op]()
                         assert r is None
                 r = res(run)
                 out.append([r, dump(p)])

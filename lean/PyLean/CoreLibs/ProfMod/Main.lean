@@ -34,7 +34,7 @@ def parserP : Parser := ⟨tx "profile.py [-o output_file_path] [-s sort] [-m mo
   ⟨[tx "-s", tx "--sort"], tx "sort", tx "Sort order when printing to stdout, based on pstats.Stats class", .int (-1), false, []⟩]⟩
 /-- `sorted` of texts -/
 def sorted (l : List Txt) : List Txt := l.foldr (fun a l => l.takeWhile (fun b => ltTxt b a) ++ a :: l.dropWhile fun b => ltTxt b a) []
-/-- profiling/tracing/__init__.py, :153-164 -/
+/-- profiling/tracing/__init__.py, :153-163 -/
 def parserC : Parser := ⟨tx "cProfile.py [-o output_file_path] [-s sort] [-m module | scriptfile] [arg] ...", false, [
   ⟨[tx "-o", tx "--outfile"], tx "outfile", tx "Save stats to <outfile>", .none, false, []⟩,
   ⟨[tx "-s", tx "--sort"], tx "sort", tx "Sort order when printing to stdout, based on pstats.Stats class", .int 2, false, sorted sortDefault.keys⟩,
@@ -96,7 +96,7 @@ def compiled (c : Bool) (prog : Txt) (w : ω) : R Nat × ω := match W.opens pro
 def globals (c : Bool) (prog : Txt) (new : Dict Txt GV) : Dict Txt GV :=
   if c then (((new.set (tx "__spec__") .none).set (tx "__file__") (.text prog)).set (tx "__name__") (.text (tx "__main__"))).set (tx "__package__") .none
   else [(tx "__spec__", .spec (tx "__main__") prog), (tx "__file__", .text prog), (tx "__name__", .text (tx "__main__")), (tx "__package__", .none)]
-/-- The code and the globals: profile.py, :590-611; tracing, :179-208 -/
+/-- The code and the globals: profile.py, :591-610; tracing, :178-206 -/
 def prepare (c module : Bool) (a : Txt) (s : Sys) (w : ω) : R (Prog × Dict Txt GV) × (Sys × ω) :=
   if module then (.ok (.text (tx "run_module(modname, run_name='__main__')"), [(tx "run_module", .runModule), (tx "modname", .text a)]), (s, w))
   else
@@ -121,7 +121,7 @@ def rest (c : Bool) (p : Parser) (o : Opts) (s : Sys) (w : ω) : R Parser × (Sy
         | (.error e, (s, w)) => match W.broken e with
           | some n => (.error (exited n), ({ s with stdout := false }, w))
           | none => (.error e, (s, w))
-/-- `main()`, profile.py, :563-615, and with `c` that of tracing, :147-214. It returns the parser. -/
+/-- `main()`, profile.py, :563-619, and with `c` that of tracing, :147-216. It returns the parser. -/
 def main (c : Bool) (s : Sys) (w : ω) : R Parser × (Sys × ω) :=
   let p := if c then parserC else parserP
   if s.argv.drop 1 = [] then match W.usage p w with

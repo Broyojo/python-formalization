@@ -19,6 +19,7 @@ import os
 import random
 import runpy
 import sys
+import textwrap  # noqa: F401 (optparse needs it while sys.path is replaced)
 from types import SimpleNamespace as NS
 
 import common
@@ -100,7 +101,7 @@ def methods_case(rng):
     for _ in range(rng.choice([1, 2, 4])):
         o = {"op": rng.choice(["snapshot", "create", "enter", "exit", "run", "runctx", "runcall", "print", "print", "dump"]), "cmd": T(rng.choice(["f()", "out.prof", ""]))}
         if o["op"] == "print":
-            o["_sort"], o["sort"] = sort_arg(rng)
+            o["_sort"], o["sort"] = sort_arg(rng) if rng.random() < 0.8 else (None, None)
         ops.append(o)
     c["ops"] = [{k: v for k, v in o.items() if k[0] != "_"} for o in ops]
 
@@ -161,7 +162,7 @@ def methods_case(rng):
                     if op == "runcall":
                         return p.runcall(func, 1, b=2)
                     r = {"snapshot": p.snapshot_stats, "create": p.create_stats, "enter": p.__enter__, "exit": lambda: p.__exit__(1, 2, 3), "run": lambda: p.run(cmd),
-                         "runctx": lambda: p.runctx(cmd, {"id": 5}, {"id": 6}), "print": lambda: p.print_stats(o["_sort"]), "dump": lambda: p.dump_stats(cmd)}[op]()
+                         "runctx": lambda: p.runctx(cmd, {"id": 5}, {"id": 6}), "print": lambda: p.print_stats(*[o["_sort"]] * (o["sort"] is not None)), "dump": lambda: p.dump_stats(cmd)}[op]()
                     assert r is (p if op in ("enter", "run", "runctx") else None)
                 r = res(run)
                 out.append([r, ST(p.stats) if "stats" in p.__dict__ else None])

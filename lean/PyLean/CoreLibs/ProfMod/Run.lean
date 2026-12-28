@@ -103,6 +103,8 @@ def bodyG {σ : Type} (H : Holder σ ω) (f : Nat) (s : σ × ω) : R Unit × (�
 def dumpG {σ : Type} (H : Holder σ ω) (file : Txt) (s : σ) (w : ω) : R Unit × (σ × ω) := withFile (liftG H) file true (bodyG H) (s, w)
 /-- `Profile.print_stats`, :396-400 -/
 def printStats (X : Outside) (sort : SortArg) (s : Prof) (w : ω) : R Unit × (Prof × ω) := printG (holder W) X sort s w
+/-- `print_stats()`: the sort is -1. -/
+def printPlain (X : Outside) (s : Prof) (w : ω) : R Unit × (Prof × ω) := printStats W X (.one (.int false (-1))) s w
 abbrev body := bodyG (holder W)
 /-- `Profile.dump_stats`, :402-405 -/
 def dumpStats (file : Txt) (s : Prof) (w : ω) : R Unit × (Prof × ω) := dumpG (holder W) file s w

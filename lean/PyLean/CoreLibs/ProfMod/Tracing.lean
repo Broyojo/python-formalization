@@ -220,6 +220,8 @@ def createStats (s : Obj) (w : ω) : R Unit × (Obj × ω) := match W.disable w 
 abbrev holder : Holder Obj ω := ⟨W.ps, createStats W, id, fun _ st => some st⟩
 /-- `print_stats`, :55-59, and `dump_stats`, :61-65 -/
 def printStats (X : Outside) (sort : SortArg) (s : Obj) (w : ω) : R Unit × (Obj × ω) := printG (holder W) X sort s w
+/-- `print_stats()`: the sort is -1. -/
+def printPlain (X : Outside) (s : Obj) (w : ω) : R Unit × (Obj × ω) := printStats W X (.one (.int false (-1))) s w
 def dumpStats (file : Txt) (s : Obj) (w : ω) : R Unit × (Obj × ω) := dumpG (holder W) file s w
 /-- `enable`; `m`; `disable` in any case -/
 def enabled {α : Type} (m : Obj → ω → R α × (Obj × ω)) (s : Obj) (w : ω) : R α × (Obj × ω) := match W.enable w with
