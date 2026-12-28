@@ -11,6 +11,7 @@ import email.utils
 import http.client
 import io
 import logging
+import logging.config
 import logging.handlers
 import optparse
 import os
@@ -21,6 +22,7 @@ import socket
 import ssl
 import sys
 import tarfile
+import time
 import types
 import urllib.parse
 
@@ -39,7 +41,12 @@ class Clo:
 _enc = V.enc
 
 
+MISSING = object()
+
+
 def enc(v, ids={}):
+    if v is MISSING:
+        return "missing"
     if isinstance(v, Clo):
         return {"n": v.name, "a": [enc(x, ids) for x in v.parts]}
     if isinstance(v, tuple):
@@ -384,7 +391,219 @@ def http_(rng):
     return case([K(0), K(1)], go, heap, [(7, "log", lambda: out.log)], x=[form, bad])
 
 
-GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball}
+# times in logging
+
+PIECES = ["%Y", "%m", "%d", "%H", "%M", "%S", "-", ":", " ", "T", "x", "\u00e9", "%Y-%m-%d"]
+
+
+def flo(x):
+    return Clo("float", *x.as_integer_ratio())
+
+
+def a_float(rng, top=4102444800):
+    return rng.choice([rng.randrange(top) + 0.0, rng.randrange(top * 4) / 4, rng.uniform(0, top), 0.0, 0.5, 86400.0, 3599.999])
+
+
+def stamp(t):
+    return tuple(t[:7]) + (None, t[8])
+
+
+def formattime(rng):
+    f, r = logging.Formatter(), types.SimpleNamespace(created=a_float(rng), msecs=float(rng.choice([0, 1, 9, 10, 45, 99, 100, 999, rng.randrange(1000)])))
+    y = rng.choice([1000, 1999, 2000, 2024, 9999])
+    t = (y, rng.randrange(1, 13), rng.randrange(1, 29), rng.randrange(24), rng.randrange(60), rng.randrange(62), rng.randrange(7), rng.randrange(1, 366), rng.choice([0, 1]))
+    f.converter = lambda s: time.struct_time(t)
+    form = lambda: "".join(rng.choice(PIECES) for _ in range(rng.randrange(5)))
+    if rng.random() < 0.5:
+        f.default_time_format = form()
+    f.default_msec_format = rng.choice(["%s,%03d", "%s,%03d", None, "", "%s.%03d", "%s%03d", "%s \u00e9%03d"])
+    d = rng.choice([Name("absent"), None, "", form(), form(), form()])
+    heap = [(1, "created", flo(r.created)), (1, "msecs", flo(r.msecs)), (0, "default_time_format", f.default_time_format), (0, "default_msec_format", f.default_msec_format)]
+    return case([K(0), K(1), d], lambda: f.formatTime(r) if isinstance(d, Name) else f.formatTime(r, d), heap, x=[stamp(t)])
+
+
+def roll(l, t):
+    w, i, u, a, d = l
+    return t + 3 * i + sum(map(ord, w)) + 1000 * u + (0 if a is None else 5000) + (0 if d is None else 10000 * (d + 1))
+
+
+ABSENT = Name("absent")
+
+
+def timedinit(rng):
+    H = logging.handlers.TimedRotatingFileHandler
+    when = rng.choice(["s", "S", "m", "M", "h", "H", "d", "D", "midnight", "MidNight", "w0", "W6", "w3", "W7", "w", "W", "W10", "w/", "x", "", "Wx", "day", ABSENT])
+    num = lambda *a: rng.choice([ABSENT, *a])
+    a = [when, num(1, 5, 0, -1, 1000), num(0, 3), num(None, "utf-8", "locale"), num(True, False), num(True, False), num(None, Name("at")), num(None, "strict")]
+    mtime, now, bad = rng.choice([None, a_float(rng), a_float(rng)]), a_float(rng), failing(rng, ["init"])
+    out = Outside(bad)
+    h = H.__new__(H)
+    old = rng.choice([None, 2])
+    if old is not None:
+        h.dayOfWeek = old
+
+    def init(self, filename, mode, encoding=None, delay=False, errors=None):
+        out.call("init", filename, mode, encoding, delay, errors)
+        self.baseFilename = "/w/" + filename
+
+    class Os:
+        path = types.SimpleNamespace(exists=lambda f: mtime is not None)
+        stat = staticmethod(lambda f: types.SimpleNamespace(st_mtime=mtime))
+    names = ["filename", "when", "interval", "backupCount", "encoding", "delay", "utc", "atTime", "errors"]
+    kw = {n: v for n, v in zip(names, ["f"] + a) if v is not ABSENT}
+
+    def go():
+        with patched((logging.handlers.BaseRotatingHandler, "__init__", init), (logging.handlers, "os", Os), (logging.handlers, "time", types.SimpleNamespace(time=lambda: now)),
+                     (H, "computeRollover", lambda self, t: roll((self.when, self.interval, self.utc, self.atTime, getattr(self, "dayOfWeek", None)), t))):
+            return h.__init__(**kw)
+    look = ["when", "backupCount", "utc", "atTime", "interval", "suffix", "rolloverAt", "baseFilename"]
+    see = [(7, "log", lambda: out.log)] + [(0, n, lambda n=n: getattr(h, n, MISSING)) for n in look + ["dayOfWeek"]] + [(0, "extMatch", lambda: Clo("pattern", h.extMatch.pattern) if hasattr(h, "extMatch") else MISSING)]
+    heap = [(7, "log", [])] + ([(0, "dayOfWeek", old)] if old is not None else [])
+    return case([K(0), "f"] + a, go, heap, see, x=[None if mtime is None else flo(mtime), flo(now), bad, bool(sys.flags.utf8_mode)])
+
+
+def dorollover(rng):
+    H = logging.handlers.TimedRotatingFileHandler
+    h = H.__new__(H)
+    now, z, bad = a_float(rng), rng.choice(["", ".z", ".gz"]), failing(rng, ["close", "rotate", "remove", "open"])
+    out = Outside(bad)
+
+    class Stream(Name):
+        close = lambda self: out.call("close", self)
+    h.baseFilename, h.suffix = rng.choice(["/w/f", "f.log", ""]), "".join(rng.choice(PIECES) for _ in range(rng.randrange(5)))
+    h.utc, h.delay, h.interval = rng.random() < 0.3, rng.random() < 0.3, rng.choice([1, 60, 3600, 86400, 604800])
+    h.rolloverAt, h.backupCount = max(h.interval + 3600, rng.choice([int(now), int(now) - 7, int(now) + 86400 * 90])), rng.choice([0, 1, 2, -1])
+    h.stream, h.when, h.atTime = rng.choice([None, Stream("stream")]), rng.choice(["S", "H", "W0"]), rng.choice([None, Name("at")])
+    if rng.random() < 0.3:
+        h.dayOfWeek = 0
+    t = h.rolloverAt - h.interval
+
+    def zone(s):
+        s = int(s)
+        summer = dst[s]
+        return time.struct_time(tuple(time.gmtime(s + 3600 * summer))[:8] + (int(summer),))
+    dst = {s: rng.random() < 0.5 for s in (t, int(now), t + 3600, t - 3600)}
+    old = ["o1", "o2", "o3"][:rng.randrange(4)]
+    kw = dict(rolloverAt=h.rolloverAt)
+    there = []
+    new = [h.baseFilename + "." + time.strftime(h.suffix, f(t + a)) + z for f, a in ((zone, 0), (zone, 3600), (zone, -3600), (time.gmtime, 0))]
+    if rng.random() < 0.25:
+        there = rng.sample(new, 2)
+    before = [(0, n, getattr(h, n)) for n in ["baseFilename", "suffix", "utc", "delay", "interval", "rolloverAt", "backupCount", "stream", "when", "atTime"] + ["dayOfWeek"] * hasattr(h, "dayOfWeek")]
+    h.rotation_filename = lambda n: n + z
+    h.computeRollover = lambda s: roll((h.when, h.interval, h.utc, h.atTime, getattr(h, "dayOfWeek", None)), s)
+    h.rotate = lambda a, b: out.call("rotate", a, b)
+    h.getFilesToDelete = lambda: old[:len(out.log)]
+    h._open = lambda: out.call("open", value=Name("opened"))
+
+    class Os:
+        path = types.SimpleNamespace(exists=lambda f: f in there)
+        remove = staticmethod(lambda f: out.call("remove", f))
+
+    def go():
+        with patched((logging.handlers, "os", Os), (logging.handlers, "time", types.SimpleNamespace(time=lambda: now, localtime=zone, gmtime=time.gmtime, strftime=time.strftime))):
+            return h.doRollover()
+    return case([K(0)], go, [(7, "log", [])] + before, [(7, "log", lambda: out.log), (0, "rolloverAt", lambda: h.rolloverAt), (0, "stream", lambda: h.stream)],
+                x=[flo(now), [(s, stamp(zone(s))) for s in dst], [(t, stamp(time.gmtime(t)))], there, old, bad, z])
+
+
+# logging.config
+
+IMPORT_ERRORS = [ImportError("no"), ModuleNotFoundError("No module named 'x'"), ImportError(), ValueError("v"), KeyboardInterrupt()]
+
+
+def importing(rng):
+    """Names, and modules whose attributes appear after an import"""
+    parts = [rng.choice(["a", "b", "c", "", "\u00e9"]) for _ in range(rng.randrange(1, 5))]
+    raises, attrs, obj = [], [], parts[0]
+    made = {}
+    used = parts[0]
+    if rng.random() < 0.1:
+        raises.append((used, rng.choice(IMPORT_ERRORS)))
+    for p in parts[1:]:
+        used += "." + p
+        new = Name("%s!%s" % (obj, p))
+        kind = rng.random()
+        if kind < 0.4:
+            attrs.append((Name(obj), p, None, new))
+        elif kind < 0.8:
+            attrs.append((Name(obj), p, used, new))
+        elif kind < 0.9:
+            attrs.append((Name(obj), p, rng.choice([None, used]), rng.choice([ValueError("p"), AttributeError("q", 1)])))
+        if rng.random() < 0.15:
+            raises.append((used, rng.choice(IMPORT_ERRORS)))
+        obj = str(new)
+    log = []
+
+    class Thing2(Name):
+        def __getattribute__(self, n):
+            if n.startswith("__"):
+                return str.__getattribute__(self, n)
+            for o, b, w, v in attrs:
+                if str.__eq__(o, self) and b == n and (w is None or w in log):
+                    if isinstance(v, BaseException):
+                        raise v
+                    return Thing2(v)
+            raise AttributeError(n)
+
+    def imp(u, *_):
+        log.append(u)
+        for a, e in raises:
+            if a == u:
+                raise e
+        return Thing2(u)
+    return ".".join(parts), raises, attrs, log, imp
+
+
+def resolvename(rng):
+    t, raises, attrs, log, imp = importing(rng)
+
+    def go():
+        with patched((logging.config, "__import__", imp)):
+            return logging.config._resolve(t)
+    logging.config.__dict__.setdefault("__import__", __import__)
+    return case([t], go, [(7, "log", [])], [(7, "log", lambda: log)], x=[raises, attrs])
+
+
+def resolve(rng):
+    t, raises, attrs, log, imp = importing(rng)
+    c = logging.config.BaseConfigurator({})
+    c.importer = imp
+    return case([K(0), t], lambda: c.resolve(t), [(7, "log", [])], [(7, "log", lambda: log)], x=[raises, attrs])
+
+
+def convert(rng):
+    C = logging.config
+    c = C.BaseConfigurator({})
+    c.value_converters = {"ext": "ext_convert", "cfg": "cfg_convert", "bad": "raise", "no": "", **({"http": "x"} if rng.random() < 0.3 else {})}
+    c.ext_convert, c.cfg_convert, c.x = [lambda s, n=n: (n, s) for n in ("ext_convert", "cfg_convert", "x")]
+
+    def raise_(s):
+        raise ValueError(s)
+    setattr(c, "raise", raise_)
+    pre = rng.choice(["ext", "cfg", "bad", "no", "http", "Ext", "", " ext", "ext1", "e\u00e9", "ex"])
+    s = pre + rng.choice(["://", "://", "://", ":/", ":///", "://ext://", ""]) + text(rng, 5, "ab.:/\n\r\u2028 ") + rng.choice(["", "", "\n", "\n\n"])
+    v = rng.choice([s, s, s, s, {}, {"a": 1}, [], [1, "ext://x"], (), (1, 2), None, 3, True, b"ext://a", Clo("ConvertingDict"), Clo("ConvertingList"), Clo("ConvertingTuple"), Clo("namedtuple")])
+    real = v
+    if isinstance(v, Clo):
+        real = {"ConvertingDict": C.ConvertingDict, "ConvertingList": C.ConvertingList, "ConvertingTuple": C.ConvertingTuple, "namedtuple": lambda: os.times()}[v.name]()
+        real = real if v.name != "namedtuple" else __import__("collections").namedtuple("N", "a b")(1, 2)
+    kinds = {C.ConvertingDict: dict, C.ConvertingList: list, C.ConvertingTuple: tuple}
+    got = []
+
+    def go():
+        r = c.convert(real)
+        if r is real:
+            return v
+        if type(r) in kinds:
+            got.append(r)
+            return K(8)
+        return r
+    see = [(8, "[]", lambda: kinds[type(got[0])](got[0])), (8, "kind", lambda: Name(type(got[0]).__name__)), (8, "configurator", lambda: K(0) if got[0].configurator is c else None)] if type(v) in (dict, list, tuple) else []
+    return case([K(0), v], go, [(0, "CONVERT_PATTERN", Name("CONVERT_PATTERN")), (0, "value_converters", dict(c.value_converters))], see)
+
+
+GEN = {"syslog": syslog, "smtp": smtp, "http": http_, "titles": titles, "store": store, "parents": parents, "absolute": absolute, "expanduser": expanduser, "tarball": tarball, "formattime": formattime, "timedinit": timedinit, "dorollover": dorollover, "resolvename": resolvename, "resolve": resolve, "convert": convert}
 ONLY = [a[7:] for a in sys.argv if a.startswith("--only=")]
 sys.argv = [a for a in sys.argv if not a.startswith("--only=")]
 

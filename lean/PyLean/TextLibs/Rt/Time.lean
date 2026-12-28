@@ -124,21 +124,21 @@ def timeOf : V → Option Stamp
 theorem timeOf_v (t : Stamp) : timeOf t.v = some t := by unfold timeOf Stamp.v; cases t with | mk y mo d h mi s wd dst => cases dst <;> rfl
 def strftimeM (f : T) (t : V) : Mv V := match timeOf t with | some t => (match strf t f with | some r => pure (.str r) | none => unmodelled) | none => unmodelled
 /-- `conv` is `self.converter`: a function from the time in seconds, a float, to the fields. -/
-def fmtT (conv : Int → Int → Stamp) (n : String) (a : List V) : Option (Mv V) := match n, a with
+def fmtTm (conv : Int → Int → Stamp) (n : String) (a : List V) : Option (Mv V) := match n, a with
   | "_.converter(_)", [_, .clo "float" [.int n, .int d]] => some (pure (conv n d).v)
   | "time.strftime(_, _)", [.str f, t] => some (strftimeM f t)
   | "_ % _", [.str f, .tup [.str s, .clo "float" [.int n, .int d]]] => some (if 0 ≤ n then (match msecF s (n.toNat / d.toNat) f with | some t => pure (.str t) | none => unmodelled) else unmodelled)
   | _, _ => none
-rtable fmtT
-abbrev Wfmt (conv : Int → Int → Stamp) : World St V := vW (also (fmtT conv) base) cmps
+rtable fmtTm
+abbrev Wfmt (conv : Int → Int → Stamp) : World St V := vW (also (fmtTm conv) base) cmps
 /-- `formatTime(record, datefmt)`: with a true `datefmt` it is this format with each piece written in its place for the fields that the converter gives for `record.created`. Without one it is `default_time_format` written so, and behind it, for a `default_msec_format` that is `%s`, a text and `%03d`, this text and the whole number of `record.msecs` in three digits, and nothing for None or an empty one. So with the defaults the time 2024-03-05 07:08:09 and 45.0 give `2024-03-05 07:08:09,045`. Nothing changes. -/
-def FormatLaw (f : (Int → Int → Stamp) → V × V × Option V → Mv V) : Prop := ∀ (conv : Int → Int → Stamp) (s : St) (k r : Nat) (n d : Int) (ms : Nat) (def_ : List Piece) (sep : Option T), (conv n d).ok → ms < 1000 → (∀ p ∈ def_, p.plain) → (∀ t ∈ sep, 37 ∉ t) →
+def TimeTextLaw (f : (Int → Int → Stamp) → V × V × Option V → Mv V) : Prop := ∀ (conv : Int → Int → Stamp) (s : St) (k r : Nat) (n d : Int) (ms : Nat) (def_ : List Piece) (sep : Option T), (conv n d).ok → ms < 1000 → (∀ p ∈ def_, p.plain) → (∀ t ∈ sep, 37 ∉ t) →
   s.heap r "created" = some (flo n d) → s.heap r "msecs" = some (flo ms 1) → s.heap k "default_time_format" = some (.str (def_.flatMap (·.src))) →
   (s.heap k "default_msec_format" = some (match sep with | some t => .str (cs "%s" ++ t ++ cs "%03d") | none => .none) ∨ sep = none ∧ s.heap k "default_msec_format" = some (.str [])) →
   (∀ l : List Piece, (∀ p ∈ l, p.plain) → l.flatMap (·.src) ≠ [] → ∃ t, f conv (.obj k, .obj r, some (.str (l.flatMap (·.src)))) s = (.ok (.str t), s) ∧ Written (conv n d) (l.flatMap (·.src)) t) ∧
   ∀ o : Option V, (o = none ∨ o = some .none ∨ o = some (.str [])) → ∃ t m, f conv (.obj k, .obj r, o) s = (.ok (.str (t ++ m)), s) ∧ Written (conv n d) (def_.flatMap (·.src)) t ∧
     match sep with | none => m = [] | some x => ∃ y, Digits 3 ms y ∧ m = x ++ y
-def FormatReal : Prop := FormatLaw fun conv => Lg.formatTime (Wfmt conv)
+def TimeTextReal : Prop := TimeTextLaw fun conv => Lg.formatTime (Wfmt conv)
 theorem msec_lit (s : T) (ms : Nat) : ∀ (x f : T), 37 ∉ x → msecF s ms (x ++ f) = (msecF s ms f).map (x ++ ·)
   | [], f, _ => by simp
   | c :: x, f, h => by
@@ -147,7 +147,7 @@ theorem msec_lit (s : T) (ms : Nat) : ∀ (x f : T), 37 ∉ x → msecF s ms (x 
       have hc : c ≠ 37 := Ne.symm h.1
       rw [msecF.eq_def]; split <;> simp_all
     rw [List.cons_append, this, msec_lit s ms x f h.2]; cases msecF s ms f <;> rfl
-theorem formatReal_proven : FormatReal := by
+theorem timeTextReal_proven : TimeTextReal := by
   intro conv s k r n d ms def_ sep ho hm hd hs h1 h2 h3 h4
   unfold flo at h1 h2
   refine ⟨fun l hl hne => ?_, fun o ho' => ?_⟩
@@ -180,6 +180,9 @@ structure RollW where
   base : T → T
   roll : List V → Int → Int
   bad : String → List V → Option V
+  utf8 : Bool
+/-- `io.text_encoding(None)`: the name for the UTF-8 mode, which is the default of 3.15, and the one without it -/
+def RollW.enc (w : RollW) : T := if w.utf8 = true then cs "utf-8" else cs "locale"
 /-- `dayOfWeek`, or None if it is not there -/
 def dayV : V → Mv V
   | .obj k => fun s => (.ok ((s.heap k "dayOfWeek").getD .none), s)
@@ -190,7 +193,7 @@ def rollArgs (k : V) : Mv (List V) := do
   let day ← dayV k
   return [← attrV "when" k, ← attrV "interval" k, ← attrV "utc" k, ← attrV "atTime" k, day]
 def initT (w : RollW) (n : String) (a : List V) : Option (Mv V) := match n, a with
-  | "io.text_encoding(_)", [.none] => some (pure (.str (cs "locale")))
+  | "io.text_encoding(_)", [.none] => some (pure (.str w.enc))
   | "io.text_encoding(_)", [.str t] => some (pure (.str t))
   | "BaseRotatingHandler.__init__(_, _, _, encoding=_, delay=_, errors=_)", [k, .str f, m, e, d, r] => some do let _ ← out w.bad "init" [.str f, m, e, d, r] .none; setV "baseFilename" k (.str (w.base f)); return .none
   | "re.compile(_, _)", [p, _] => some (pure (.clo "pattern" [p]))
@@ -224,7 +227,7 @@ def patternOf (n : Nat) : T := cs "(?<!\\d)" ++ (((["\\d{4}", "-\\d{2}", "-\\d{2
 def InitLaw2 (f : RollW → V × Lh.TimeArgs V → Mv Unit) : Prop := ∀ (w : RollW) (s : St) (k : Nat) (file : T) (whenO : Option T) (intervalO backupO : Option Int) (utcO : Option Bool) (at_ delayO : Option V) (l : List V), s.heap 7 "log" = some (.lst l) → (∀ t ∈ whenO, Ascii t) →
   let when_ := (whenO.getD (cs "h")).map upc
   let r := f w (.obj k, { filename := .str file, when_ := whenO.map .str, interval := intervalO.map .int, backupCount := backupO.map .int, encoding := none, delay := delayO, utc := utcO.map .bool, atTime := at_, errors := none }) s
-  let first : List V := [.str file, .str (cs "a"), .str (cs "locale"), delayO.getD (.bool false), .none]
+  let first : List V := [.str file, .str (cs "a"), .str w.enc, delayO.getD (.bool false), .none]
   let given (h : Heap) : Prop := h k "when" = some (.str when_) ∧ h k "backupCount" = some (.int (backupO.getD 0)) ∧ h k "utc" = some (.bool (utcO.getD false)) ∧ h k "atTime" = some (at_.getD .none) ∧ h k "baseFilename" = some (.str (w.base file))
   let keeps (l : List String) : Prop := ∀ j a, ¬(j = 7 ∧ a = "log") → ¬(j = k ∧ a ∈ l) → r.2.heap j a = s.heap j a
   (∀ e, w.bad "init" first = some e → r.1 = .error e ∧ keeps []) ∧
@@ -329,11 +332,11 @@ theorem initReal2_proven : InitReal2 := by
   generalize hW : (whenO.getD (cs "h")).map upc = W at up ⊢
   constructor
   · intro e he
-    have : Lh.timedInit (Winit w) (.obj k, { filename := .str file, when_ := whenO.map .str, interval := intervalO.map .int, backupCount := backupO.map .int, encoding := none, delay := delayO, utc := utcO.map .bool, atTime := at_, errors := none }) s = (.error e, noted s (.tup (.str (cs "init") :: [.str file, .str (cs "a"), .str (cs "locale"), delayO.getD (.bool false), .none]))) := by
+    have : Lh.timedInit (Winit w) (.obj k, { filename := .str file, when_ := whenO.map .str, interval := intervalO.map .int, backupCount := backupO.map .int, encoding := none, delay := delayO, utc := utcO.map .bool, atTime := at_, errors := none }) s = (.error e, noted s (.tup (.str (cs "init") :: [.str file, .str (cs "a"), .str w.enc, delayO.getD (.bool false), .none]))) := by
       unfold Lh.timedInit; vrun [he]
     rw [this]; exact ⟨rfl, fun j a h _ => noted_other _ _ _ _ h⟩
   · intro hb
-    let s0 := noted s (.tup (.str (cs "init") :: [.str file, .str (cs "a"), .str (cs "locale"), delayO.getD (.bool false), .none]))
+    let s0 := noted s (.tup (.str (cs "init") :: [.str file, .str (cs "a"), .str w.enc, delayO.getD (.bool false), .none]))
     let s1 : St := { s0 with heap := upHeap s0.heap w k file W (backupO.getD 0) (utcO.getD false) (at_.getD .none) }
     have h0 : ∀ j a, ¬(j = 7 ∧ a = "log") → s0.heap j a = s.heap j a := fun j a h => noted_other _ _ _ _ h
     have gv : ∀ H : Heap, (∀ a ∈ ["when", "backupCount", "utc", "atTime", "baseFilename"], H k a = s1.heap k a) → H k "when" = some (.str W) ∧ H k "backupCount" = some (.int (backupO.getD 0)) ∧ H k "utc" = some (.bool (utcO.getD false)) ∧ H k "atTime" = some (at_.getD .none) ∧ H k "baseFilename" = some (.str (w.base file)) := by

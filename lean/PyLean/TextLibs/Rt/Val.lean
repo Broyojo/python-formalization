@@ -64,6 +64,8 @@ def reprV : V → Option T
   | _ => none
 def strV : V → Option T
   | .str t => some t
+  | .exc _ [.str t] => some t
+  | .exc _ [] => some []
   | v => reprV v
 /-- `fmt % args` for the places %s, %r, %d, %%, %*s and %-*s; the last two take the width from the arguments, and a negative one puts the spaces behind. -/
 def pct : T → List V → Option T
@@ -98,6 +100,7 @@ def attrV (n : String) : V → Mv V
   | _ => unmodelled
 def setV (n : String) : V → V → Mv Unit
   | .obj k, v => fun s => (.ok (), { s with heap := s.heap.set k n v })
+  | .exc _ _, _ => if n = "__cause__" then pure () else unmodelled
   | _, _ => unmodelled
 def truthV : V → Bool
   | .none => false
@@ -114,7 +117,7 @@ def isNoneV : V → Bool | .none => true | _ => false
 def sameV : V → V → Bool | .name a, .name b => a == b | .none, .none => true | .bool a, .bool b => a == b | _, _ => false
 /-- The classes above an exception class, as far as the bodies ask for them -/
 def isExcV (c : String) : V → Bool
-  | .exc d _ => c == d || (c == "Exception" && d != "KeyboardInterrupt" && d != "unmodelled") || (c == "ValueError" && (d == "UnicodeEncodeError" || d == "UnicodeDecodeError")) || (c == "OSError" && d == "FileNotFoundError")
+  | .exc d _ => c == d || (c == "Exception" && d != "KeyboardInterrupt" && d != "unmodelled") || (c == "ValueError" && (d == "UnicodeEncodeError" || d == "UnicodeDecodeError")) || (c == "OSError" && d == "FileNotFoundError") || (c == "ImportError" && d == "ModuleNotFoundError")
   | _ => false
 def lenV : V → Option Int
   | .str t => some t.length
@@ -269,6 +272,8 @@ rtable reprV
 rtable textV
 @[rrun] theorem attrV_obj (n : String) (k : Nat) (s : St) : attrV n (.obj k) s = match s.heap k n with | some v => (.ok v, s) | none => (.error (bad "AttributeError" (cs n)), s) := rfl
 @[rrun] theorem setV_obj (n : String) (k : Nat) (v : V) (s : St) : setV n (.obj k) v s = (.ok (), { s with heap := s.heap.set k n v }) := rfl
+/-- The cause of an exception is not a part of its value: class and arguments. -/
+@[rrun] theorem setV_cause (c : String) (a : List V) (v : V) (s : St) : setV "__cause__" (.exc c a) v s = (.ok (), s) := rfl
 @[rrun] theorem set_get (h : Heap) (n m : Nat) (a b : String) (v : V) : h.set n a v m b = if m = n ∧ b = a then some v else h m b := rfl
 
 @[rrun] theorem truth_none (s : St) : truthM .none s = (.ok false, s) := rfl

@@ -3,6 +3,7 @@ import PyLean.TextLibs.Rt.Opt2Wrong
 import PyLean.TextLibs.Rt.Path3Wrong
 import PyLean.TextLibs.Rt.TarballWrong
 import PyLean.TextLibs.Rt.SendWrong
+import PyLean.TextLibs.Rt.ConfigWrong
 
 /-! `rtx.*` difftest cases, see difftest/textlibs_values_x.py: as `rtv.*` in DiffV.lean, for the later bodies -/
 
@@ -17,6 +18,19 @@ def homeOf (x : List V) (u : Sh.T) : Option Sh.T := match tableOf x u with | som
 /-- Which calls raise: `(name, exception)` -/
 def badOf (v : V) (n : String) (_ : List V) : Option V := match v with | .lst l => tableOf l (CoreLibs.Cli.cs n) | _ => none
 def orErr : V → Except V Sh.T | .str t => .ok t | e => .error e
+/-- The fields of a time by its whole seconds; `nope` for one that is not there -/
+def stampOf (v : V) : Stamp := match timeOf v with | some t => t | none => ⟨0, 0, 0, 0, 0, 0, 0, false⟩
+def timesOf (x : List V) (n : Int) : Stamp := (x.findSome? fun | .tup [.int a, v] => if a = n then some (stampOf v) else none | _ => none).getD (stampOf .none)
+def floOf : V → Option (Int × Int) | .clo "float" [.int n, .int d] => some (n, d) | _ => none
+/-- `computeRollover` in the test gives a sum that shows all its arguments. -/
+def rollX (l : List V) (t : Int) : Int := match l with
+  | [.str w, .int i, .bool u, a, d] => t + 3 * i + (w.sum : Int) + (if u = true then 1000 else 0) + (if isNoneV a = true then 0 else 5000) + (match d with | .int d => 10000 * (d + 1) | _ => 0)
+  | _ => -1
+def optV (v : V) : Option V := match v with | .name "absent" => none | v => some v
+/-- The import system of the test: the imports that fail, and the attributes `(object, name, after which import or None, value or exception)` -/
+def impOf (raising attrs : List V) : ImpW := ⟨tableOf raising, fun u => .name (String.ofList (u.map Char.ofNat)), fun l o n => (attrs.findSome? fun
+  | .tup [.name a, .str b, w, v] => if isN o a = true ∧ b = n ∧ (match w with | .str u => hasT l u | _ => true) = true then some (match v with | .exc c a => .error (.exc c a) | v => .ok v) else none
+  | _ => none).getD (.error (.exc "AttributeError" [.str n]))⟩
 def bodiesX (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   match fn, a with
   | "rtx.titles", [k, o] => some (Op.optionStrings Ws 999 (k, o))
@@ -32,6 +46,16 @@ def bodiesX (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
     | _ => none
   | "rtx.smtp", [k, r] => match x with | [t, d, e] => some (unitV (Lh.mailEmit (Wmail ⟨orErr t, d, badOf e⟩) (k, r))) | _ => none
   | "rtx.http", [k, r] => match x with | [t, e] => some (unitV (Lh.httpEmit (Whttp ⟨fun _ => orErr t, badOf e⟩) (k, r))) | _ => none
+  | "rtx.formattime", [k, r, d] => match x with | [t] => some (Lg.formatTime (Wfmt fun _ _ => stampOf t) (k, r, optV d)) | _ => none
+  | "rtx.timedinit", [k, f, w, i, b, e, d, u, a, r] => match x with
+    | [m, now, bad_, .bool u8] => (floOf now).map fun now => unitV (Lh.timedInit (Winit ⟨fun _ => floOf m, now, (CoreLibs.Cli.cs "/w/" ++ ·), rollX, badOf bad_, u8⟩) (k, { filename := f, when_ := optV w, interval := optV i, backupCount := optV b, encoding := optV e, delay := optV d, utc := optV u, atTime := optV a, errors := optV r }))
+    | _ => none
+  | "rtx.dorollover", [k] => match x with
+    | [now, .lst loc, .lst gm, .lst there, .lst old, bad_, .str z] => (floOf now).map fun now => unitV (Lh.timedRollover (Wdo ⟨now, timesOf loc, timesOf gm, rollX, (· ++ z), fun f => ((strs there).getD []).contains f, fun l => ((strs old).getD []).take l.length, badOf bad_⟩) 99 k)
+    | _ => none
+  | "rtx.resolvename", [t] => match x with | [.lst a, .lst b] => some (Lf.resolveName (Wimp (impOf a b)) 99 t) | _ => none
+  | "rtx.resolve", [k, t] => match x with | [.lst a, .lst b] => some (Lf.resolve (Wimp (impOf a b)) 99 (k, t)) | _ => none
+  | "rtx.convert", [k, v] => some (Lf.convert (Wconv fun c t => if c = CoreLibs.Cli.cs "raise" then .error (.exc "ValueError" [.str t]) else .ok (.tup [.str c, .str t])) (k, v))
   | _, _ => none
 def runX := runWith bodiesX
 end PyLean.TextLibs.Rt
