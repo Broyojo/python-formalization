@@ -1,0 +1,90 @@
+"""Differential tests of the bodies of CoreLibs in the world of actual values (lean/PyLean/CoreLibs/ValMod): the real functions of CPython on real arguments, no scripted steps.
+
+Each area has its cases in a file of its own (corelibs_values_*.py): a dict from the name of a function to a pair of a generator of arguments and the call of the real function.
+
+Usage: python3 difftest/corelibs_values.py --cases 20000 --seed 1 [--area cookiejar] [--fn NAME]
+Every function gets the same number of cases."""
+
+import argparse
+import ipaddress
+import random
+import re
+import sys
+import unicodedata
+
+import corelibs_values_cookiejar
+from common import agree, run_lean
+from valueslib import Float, Obj, enc
+
+AREAS = {"cookiejar": corelibs_values_cookiejar.FNS}
+
+
+def texts(x):
+    """All texts in the encoded arguments"""
+    if isinstance(x, dict):
+        if "s" in x:
+            yield "".join(map(chr, x["s"]))
+        else:
+            for v in x.values():
+                yield from texts(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from texts(v)
+
+
+def oracles(a):
+    """What unicodedata and ipaddress say of the characters and of the texts between brackets"""
+    nf, ip = {}, {}
+    for t in texts(a):
+        for c in t:
+            if ord(c) > 127 and unicodedata.normalize("NFKC", c) != c:
+                nf[ord(c)] = [ord(x) for x in unicodedata.normalize("NFKC", c)]
+        for i, _ in [(m.end(), 0) for m in re.finditer(r"\[", t)]:
+            u = re.sub("[\t\r\n]", "", t[i:])
+            for h in {u.partition("]")[0], u}:
+                try:
+                    ip[h] = ipaddress.ip_address(h).version == 4
+                except ValueError:
+                    pass
+    return {"nf": [[k, v] for k, v in nf.items()], "ip": [[[ord(c) for c in k], v] for k, v in ip.items()]}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cases", type=int, default=20000)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--area", action="append")
+    ap.add_argument("--fn", action="append")
+    args = ap.parse_args()
+    fns = {n: f for a, d in AREAS.items() if not args.area or a in args.area for n, f in d.items() if not args.fn or n in args.fn}
+    each, bad, total = -(-args.cases // len(fns)), 0, 0
+    for name, (gen, call) in sorted(fns.items()):
+        rng = random.Random(f"{args.seed}/{name}")
+        cases, reals = [], []
+        for _ in range(each):
+            a = gen(rng)
+            e = [enc(x) for x in a]
+            cases.append({"mod": "corelibs", "fn": "valmod." + name, "a": e, **oracles(e)})
+            try:
+                reals.append({"ok": enc(call(*a))})
+            except Exception as x:
+                reals.append({"exc": type(x).__name__, "msg": str(x)})
+        good = 0
+        kinds = {}
+        for c, py, lean in zip(cases, reals, run_lean(cases)):
+            kind = "exc" if "exc" in py else "None" if py["ok"] is None else "value"
+            kinds[kind] = kinds.get(kind, 0) + 1
+            if "harness_error" not in lean and agree(py, lean):
+                good += 1
+            else:
+                bad += 1
+                if bad <= 12:
+                    print(f"MISMATCH {name} {[''.join(map(chr, t)) for t in [x.encode('utf-32-le', 'surrogatepass') for x in texts(c['a'])]] and [t for t in texts(c['a'])]!r}\n  python: {py}\n  lean:   {lean}", file=sys.stderr)
+        total += each
+        print(f"{name:32s} {good}/{each}  {kinds}")
+    print(f"python {sys.version.split()[0]}: {total - bad}/{total} agree")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
