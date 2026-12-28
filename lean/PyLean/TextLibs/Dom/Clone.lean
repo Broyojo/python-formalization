@@ -80,17 +80,26 @@ theorem Desc.frame {h g : H} {dc : Option Nat → Prop} {lo hi lo' hi' : Nat} {l
     rw [← f.1, ← f.2.1, ← f.2.2.1]
     exact .leaf c r n (by omega) (by omega) (by rw [f.1, f.2.1]; exact c3) (f.2.2.2.2.2.2.1 ▸ c4) i2
 
-/-- Consistent links, and no node refers to a number that is free -/
-structure Good (h : H) : Prop where
+/-- As `Links`, but the children of the nodes in B need not be linked with each other (minidom leaves the children of a copied Document so) -/
+structure LinksB (B : Nat → Prop) (h : H) : Prop where
+  chain : ∀ p, ¬ B p → (h.nd p).ty ≠ 2 → Chain h none (h.nd p).kids none
+  free : ∀ c, (h.nd c).parent = none → (h.nd c).prev = none ∧ (h.nd c).next = none
+  noAttr : ∀ c p, (h.nd c).parent = some p → (h.nd p).ty ≠ 2
+/-- Consistent links but for B, and no node refers to a number that is free -/
+structure GoodB (B : Nat → Prop) (h : H) : Prop where
   par : Par h
-  links : Links h
+  links_ : LinksB B h
   low : ∀ n, (∀ k ∈ (h.nd n).kids, k < h.top) ∧ (∀ p, (h.nd n).parent = some p → p < h.top)
   free : ∀ n, h.top ≤ n → (h.nd n).parent = none ∧ (h.nd n).kids = []
+abbrev Good (h : H) : Prop := GoodB (fun _ => False) h
+theorem GoodB.links {h : H} (G : GoodB (fun _ => False) h) : Links h := ⟨fun p => G.links_.chain p id, G.links_.free, G.links_.noAttr⟩
+section
+variable {B : Nat → Prop}
 /-- New nodes that stand nowhere -/
-theorem Good.ext {h g : H} (G : Good h) (t : h.top ≤ g.top) (o : ∀ x < h.top, (g.nd x).ty = (h.nd x).ty ∧ (g.nd x).kids = (h.nd x).kids ∧ (g.nd x).parent = (h.nd x).parent ∧ (g.nd x).prev = (h.nd x).prev ∧ (g.nd x).next = (h.nd x).next)
-    (n : ∀ x, h.top ≤ x → (g.nd x).parent = none ∧ (g.nd x).prev = none ∧ (g.nd x).next = none ∧ ((g.nd x).kids = [] ∨ ((g.nd x).ty = 2 ∧ x < g.top ∧ ∀ k ∈ (g.nd x).kids, k < g.top))) : Good g := by
+theorem GoodB.ext {h g : H} (G : GoodB B h) (t : h.top ≤ g.top) (o : ∀ x < h.top, (g.nd x).ty = (h.nd x).ty ∧ (g.nd x).kids = (h.nd x).kids ∧ (g.nd x).parent = (h.nd x).parent ∧ (g.nd x).prev = (h.nd x).prev ∧ (g.nd x).next = (h.nd x).next)
+    (n : ∀ x, h.top ≤ x → (g.nd x).parent = none ∧ (g.nd x).prev = none ∧ (g.nd x).next = none ∧ ((g.nd x).kids = [] ∨ ((g.nd x).ty = 2 ∧ x < g.top ∧ ∀ k ∈ (g.nd x).kids, k < g.top))) : GoodB B g := by
   have lt : ∀ x, x < h.top ∨ h.top ≤ x := fun x => Nat.lt_or_ge x h.top
-  refine ⟨⟨fun p c hc => ?_, fun p c hp hc => ?_, fun p hp => ?_, fun p hp => ?_⟩, ⟨fun p hp => ?_, fun c hc => ?_, fun c p hc => ?_⟩, fun x => ⟨fun k hk => ?_, fun p hp => ?_⟩, fun x hx => ?_⟩
+  refine ⟨⟨fun p c hc => ?_, fun p c hp hc => ?_, fun p hp => ?_, fun p hp => ?_⟩, ⟨fun p nb hp => ?_, fun c hc => ?_, fun c p hc => ?_⟩, fun x => ⟨fun k hk => ?_, fun p hp => ?_⟩, fun x hx => ?_⟩
   · rcases lt c with l | l
     · rw [(o c l).2.2.1] at hc; have := (G.low c).2 p hc; rw [(o p this).2.1]; exact G.par.up p c hc
     · rw [(n c l).1] at hc; cases hc
@@ -111,15 +120,15 @@ theorem Good.ext {h g : H} (G : Good h) (t : h.top ≤ g.top) (o : ∀ x < h.top
       · rw [e.1] at hp; cases hp
   · rcases lt p with l | l
     · rw [(o p l).1] at hp; rw [(o p l).2.1]
-      exact chain_same h g _ _ _ (fun x hx => (o x ((G.low p).1 x hx)).2.2.2) (G.links.chain p hp)
+      exact chain_same h g _ _ _ (fun x hx => (o x ((G.low p).1 x hx)).2.2.2) (G.links_.chain p nb hp)
     · rcases (n p l).2.2.2 with e | e
       · rw [e]; trivial
       · exact absurd e.1 hp
   · rcases lt c with l | l
-    · rw [(o c l).2.2.1] at hc; rw [(o c l).2.2.2.1, (o c l).2.2.2.2]; exact G.links.free c hc
+    · rw [(o c l).2.2.1] at hc; rw [(o c l).2.2.2.1, (o c l).2.2.2.2]; exact G.links_.free c hc
     · exact ⟨(n c l).2.1, (n c l).2.2.1⟩
   · rcases lt c with l | l
-    · rw [(o c l).2.2.1] at hc; have := (G.low c).2 p hc; rw [(o p this).1]; exact G.links.noAttr c p hc
+    · rw [(o c l).2.2.1] at hc; have := (G.low c).2 p hc; rw [(o p this).1]; exact G.links_.noAttr c p hc
     · rw [(n c l).1] at hc; cases hc
   · rcases lt x with l | l
     · rw [(o x l).2.1] at hk; have := (G.low x).1 k hk; omega
@@ -136,11 +145,11 @@ theorem Good.ext {h g : H} (G : Good h) (t : h.top ≤ g.top) (o : ∀ x < h.top
     · omega
 theorem norm5 {u v : Nd} (e : norm u = norm v) : u.ty = v.ty ∧ u.kids = v.kids ∧ u.parent = v.parent ∧ u.prev = v.prev ∧ u.next = v.next :=
   ⟨(lk_f (lk_norm e)).1, (lk_f (lk_norm e)).2.2.2.2.2.2.2.1, norm_f e⟩
-theorem Good.congr {h g : H} (G : Good h) (t : g.top = h.top) (o : ∀ x, norm (g.nd x) = norm (h.nd x)) : Good g :=
+theorem GoodB.congr {h g : H} (G : GoodB B h) (t : g.top = h.top) (o : ∀ x, norm (g.nd x) = norm (h.nd x)) : GoodB B g :=
   G.ext (by omega) (fun x _ => norm5 (o x)) fun x hx => by
-    have f := norm5 (o x); have := G.free x hx; have l := G.links.free x this.1
+    have f := norm5 (o x); have := G.free x hx; have l := G.links_.free x this.1
     exact ⟨f.2.2.1.trans this.1, f.2.2.2.1.trans l.1, f.2.2.2.2.trans l.2, .inl (f.2.1.trans this.2)⟩
-theorem Good.alloc {h : H} (G : Good h) (x : Nd) (h1 : x.kids = []) (h2 : x.parent = none ∧ x.prev = none ∧ x.next = none) : Good (Dom.alloc x h).2 := by
+theorem GoodB.alloc {h : H} (G : GoodB B h) (x : Nd) (h1 : x.kids = []) (h2 : x.parent = none ∧ x.prev = none ∧ x.next = none) : GoodB B (Dom.alloc x h).2 := by
   refine G.ext (Nat.le_succ _) (fun y hy => ?_) (fun y hy => ?_)
   · have : (Dom.alloc x h).2.nd y = h.nd y := if_neg (by omega)
     rw [this]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -148,7 +157,7 @@ theorem Good.alloc {h : H} (G : Good h) (x : Nd) (h1 : x.kids = []) (h2 : x.pare
     · have : (Dom.alloc x h).2.nd y = x := if_pos e
       rw [this]; exact ⟨h2.1, h2.2.1, h2.2.2, .inl h1⟩
     · have : (Dom.alloc x h).2.nd y = h.nd y := if_neg e
-      rw [this]; have := G.free y hy; have l := G.links.free y this.1
+      rw [this]; have := G.free y hy; have l := G.links_.free y this.1
       exact ⟨this.1, l.1, l.2, .inl this.2⟩
 
 /-! ### The attributes -/
@@ -231,9 +240,9 @@ structure Src (h : H) (N : Nat) (la : List Nat) : Prop where
   names : (la.map fun a => (h.nd a).name).Nodup
   keys : (la.map (keyOf h)).Nodup
   each : ∀ a ∈ la, a < N ∧ localName h a = some (afterColon (h.nd a).name)
-theorem attrs_loop (N c : Nat) (d : Nat) : ∀ (la lb : List Nat) (h : H), Good h → N ≤ c → c < h.top → (h.nd c).ty = 1 → (h.nd c).doc = some d → ((h.nd c).attrs = none → (h.nd c).attrsNS = none ∨ (h.nd c).attrsNS = some []) → Att h (c + 1) h.top c lb → Src h N la →
+theorem attrs_loop (N c : Nat) (d : Nat) : ∀ (la lb : List Nat) (h : H), GoodB B h → N ≤ c → c < h.top → (h.nd c).ty = 1 → (h.nd c).doc = some d → ((h.nd c).attrs = none → (h.nd c).attrsNS = none ∨ (h.nd c).attrsNS = some []) → Att h (c + 1) h.top c lb → Src h N la →
     (∀ a ∈ la, ∀ b ∈ lb, (h.nd a).name ≠ (h.nd b).name ∧ keyOf h a ≠ keyOf h b) →
-    ∃ g lb', cloneAttrs c la h = (.ok (), g) ∧ Good g ∧ Still h g c ∧ Att g (c + 1) g.top c (lb ++ lb') ∧ lb'.map (atOf g) = la.map (fun a => upAt (atOf h a)) ∧ (∀ b ∈ lb', h.top ≤ b) ∧
+    ∃ g lb', cloneAttrs c la h = (.ok (), g) ∧ GoodB B g ∧ Still h g c ∧ Att g (c + 1) g.top c (lb ++ lb') ∧ lb'.map (atOf g) = la.map (fun a => upAt (atOf h a)) ∧ (∀ b ∈ lb', h.top ≤ b) ∧
       norm { g.nd c with attrs := none, attrsNS := none } = norm { h.nd c with attrs := none, attrsNS := none } := by
   intro la
   induction la with
@@ -276,7 +285,7 @@ theorem attrs_loop (N c : Nat) (d : Nat) : ∀ (la lb : List Nat) (h : H), Good 
     have nC := norm_f s2
     have keyT : keyOf k h.top = ((h.nd a).ns, some (nssplit (h.nd a).name).2) := by
       unfold keyOf localName; simp only [kt]; rw [ft.1, ft.2.2.2.1, ft.2.2.2.2.2.1]; simp
-    have Gk : Good k := by
+    have Gk : GoodB B k := by
       refine G.ext (by omega) (fun x hx => ?_) (fun x hx => ?_)
       · by_cases xc : x = c
         · subst xc; rw [ko x cT]; exact ⟨fc.1, fc.2.2.2.2.2.2.2.1, nC⟩
@@ -288,7 +297,7 @@ theorem attrs_loop (N c : Nat) (d : Nat) : ∀ (la lb : List Nat) (h : H), Good 
         · rw [ko x x1]
           by_cases x2 : x = h.top + 1
           · subst x2; exact ⟨nT.1, nT.2.1, nT.2.2, .inl fT.2.2.2.2.2.2.2.1⟩
-          · have f := norm5 (s1 x (by omega) x1 x2); have := G.free x hx; have l := G.links.free x this.1
+          · have f := norm5 (s1 x (by omega) x1 x2); have := G.free x hx; have l := G.links_.free x this.1
             exact ⟨f.2.2.1.trans this.1, f.2.2.2.1.trans l.1, f.2.2.2.2.trans l.2, .inl (f.2.1.trans this.2)⟩
     have lbk : ∀ b ∈ lb, norm (k.nd b) = norm (h.nd b) := fun b hb => by have := A.each b hb; exact oldk b (by omega) (by omega)
     have nameT : (k.nd h.top).name = (h.nd a).name := by rw [kt]; exact ft.2.1
@@ -362,7 +371,7 @@ theorem chain_eq {h g : H} : ∀ (l : List Nat) (q e : Option Nat), Chain h q l 
     rcases List.mem_cons.1 hx with rfl | hx
     · exact ⟨B.1.trans A.1.symm, B.2.1.trans A.2.1.symm⟩
     · exact chain_eq r _ e A.2.2 B.2.2 x hx
-theorem without_free {h : H} (G : Good h) {e q : Nat} (he : (h.nd e).parent = none) (hq : (h.nd q).ty ≠ 2) : e ∉ (h.nd q).kids := fun hm => by
+theorem without_free {h : H} (G : GoodB B h) {e q : Nat} (he : (h.nd e).parent = none) (hq : (h.nd q).ty ≠ 2) : e ∉ (h.nd q).kids := fun hm => by
   have := G.par.down q e hq hm; rw [he] at this; cases this
 theorem placed_step {h g : H} (G : Good h) {cc e : Nat} (hc : cc < h.top) (he : e < h.top) (ne : e ≠ cc) (c2 : (h.nd cc).ty ≠ 2) (pc : (h.nd cc).parent = none) (pe : (h.nd e).parent = none) (P : Placed h g cc e (without h e cc) []) :
     Good g ∧ g.top = h.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ [e] ∧ (∀ y, y ≠ cc → lk (g.nd y) = lk (h.nd y)) ∧ (∀ y, y ≠ cc → y ≠ e → y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y)) ∧
@@ -385,7 +394,7 @@ theorem placed_step {h g : H} (G : Good h) {cc e : Nat} (hc : cc < h.top) (he : 
       have b := L.chain q (by rw [P.rest.ty]; exact tq)
       rw [ks q qc] at b
       exact chain_eq _ _ _ a b y mq
-  refine ⟨⟨P.par, L, fun x => ⟨fun k hk => ?_, fun p hp => ?_⟩, fun x hx => ?_⟩, tp, kc, fun y hy => lkeq y (ks y hy), fun y y1 y2 y3 => ?_, ?_⟩
+  refine ⟨⟨P.par, ⟨fun p _ => L.chain p, L.free, L.noAttr⟩, fun x => ⟨fun k hk => ?_, fun p hp => ?_⟩, fun x hx => ?_⟩, tp, kc, fun y hy => lkeq y (ks y hy), fun y y1 y2 y3 => ?_, ?_⟩
   · rw [tp]
     by_cases xc : x = cc
     · subst xc; rw [kc] at hk
@@ -402,27 +411,101 @@ theorem placed_step {h g : H} (G : Good h) {cc e : Nat} (hc : cc < h.top) (he : 
     rw [(P.rest.2 y).1, ks y y1, pn y y2, v.1, v.2]; rfl
   · have v := pv cc (Ne.symm ne) (without_free G pc c2)
     rw [(P.rest.2 cc).1, pn cc (Ne.symm ne), v.1, v.2]; rfl
-theorem app_step {h : H} (G : Good h) {cc e : Nat} (hc : cc < h.top) (he : e < h.top) (ne : e ≠ cc) (tc : (h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) (pc : (h.nd cc).parent = none) (pe : (h.nd e).parent = none)
+theorem app_raw {h : H} {cc e : Nat} (tc : (h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) (pe : (h.nd e).parent = none) (te : (h.nd e).ty ∈ childTypes (h.nd cc).ty) (t11 : (h.nd e).ty ≠ 11) :
+    appendChild 2 cc e h = (.ok e, (appendRaw cc e (clearIf (withKids (h.nd e).ty) cc h)).sNext e none) := by
+  have k1 : childless (h.nd cc).ty = false := by rcases tc with t | t <;> rw [t] <;> decide
+  have s := same_clearIf (withKids (h.nd e).ty) cc h
+  unfold appendChild
+  rw [if_neg (by simp [k1]), if_neg (by rcases tc with t | t <;> rw [t] <;> decide), if_neg (by rcases tc with t | t <;> rw [t] <;> decide), if_neg t11]
+  unfold appendOne
+  rw [if_neg (by simpa using te)]; dsimp only
+  unfold leave; rw [s.parent, pe]; rfl
+theorem app_step {h : H} (G : GoodB B h) {cc e : Nat} (hc : cc < h.top) (he : e < h.top) (ne : e ≠ cc) (tc : (h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) (pc : (h.nd cc).parent = none) (pe : (h.nd e).parent = none)
     (te : (h.nd e).ty ∈ childTypes (h.nd cc).ty) (t11 : (h.nd e).ty ≠ 11) :
-    ∃ g, appendChild 2 cc e h = (.ok e, g) ∧ Good g ∧ g.top = h.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ [e] ∧ (∀ y, y ≠ cc → lk (g.nd y) = lk (h.nd y)) ∧ (∀ y, y ≠ cc → y ≠ e → y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y)) ∧
+    ∃ g, appendChild 2 cc e h = (.ok e, g) ∧ GoodB B g ∧ g.top = h.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ [e] ∧ (∀ y, y ≠ cc → lk (g.nd y) = lk (h.nd y)) ∧ (∀ y, y ≠ cc → y ≠ e → y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y)) ∧
       norm { g.nd cc with kids := [] } = norm { h.nd cc with kids := [] } := by
   have c2 : (h.nd cc).ty ≠ 2 := by rcases tc with t | t <;> rw [t] <;> decide
   obtain ⟨g, e1, P⟩ := ((appendLaw_proven h 1 cc e G.par t11).2.1 (by unfold Parent; first | exact tc | (rcases tc with t | t <;> simp [t])) te).1
-  exact ⟨g, e1, placed_step G hc he ne c2 pc pe P⟩
+  have eg : g = (appendRaw cc e (clearIf (withKids (h.nd e).ty) cc h)).sNext e none := (Prod.mk.inj (e1.symm.trans (app_raw tc pe te t11))).2
+  have s := same_clearIf (withKids (h.nd e).ty) cc h
+  have ek := without_free G pe c2
+  have SB : ∀ x, (g.nd x).prev = (if x = e then (h.nd cc).kids.getLast? else (h.nd x).prev) ∧ (g.nd x).next = (if x = e then none else if (h.nd cc).kids.getLast? = some x then some e else (h.nd x).next) := fun x => by
+    have := appendRaw_links cc e (clearIf (withKids (h.nd e).ty) cc h) (by rw [s.prev]; exact (G.links_.free e pe).1) (by rw [s.kids]; exact fun hh => ek (List.mem_of_getLast? hh)) x
+    rw [s.kids, s.prev, s.next] at this; rw [eg]; exact this
+  have W : ∀ q, without h e q = (h.nd q).kids := fun q => by unfold without; simp [pe]
+  have ks : ∀ q, q ≠ cc → (g.nd q).kids = (h.nd q).kids := fun q hq => by rw [P.lists q, if_neg hq, W]
+  have kc : (g.nd cc).kids = (h.nd cc).kids ++ [e] := by rw [P.lists cc, if_pos rfl, W]
+  have pn : ∀ y, y ≠ e → (g.nd y).parent = (h.nd y).parent := fun y hy => by rw [P.parent y, if_neg hy]
+  have tp : g.top = h.top := P.rest.1
+  have pv : ∀ y, y ≠ e → y ∉ (h.nd cc).kids → (g.nd y).prev = (h.nd y).prev ∧ (g.nd y).next = (h.nd y).next := fun y ye yk => by
+    rw [(SB y).1, (SB y).2, if_neg ye, if_neg ye, if_neg fun hh => yk (List.mem_of_getLast? hh)]; exact ⟨rfl, rfl⟩
+  have L : LinksB B g := ⟨fun q nb tq => by
+      rw [P.rest.ty] at tq
+      by_cases qc : q = cc
+      · subst qc; rw [kc]
+        have C := G.links_.chain q nb tq
+        have nd := G.par.nodup q tq
+        rcases List.eq_nil_or_concat (h.nd q).kids with e0 | ⟨l, a, e0⟩
+        · rw [e0]; have v := SB e; rw [if_pos rfl, if_pos rfl, e0] at v; exact ⟨v.1, v.2, trivial⟩
+        · rw [List.concat_eq_append] at e0
+          rw [e0] at C nd ek ⊢
+          have la : (h.nd q).kids.getLast? = some a := by rw [e0]; simp
+          have C1 := (chain_split h l [a] none none).1 C
+          have ae : a ≠ e := fun hh => ek (by simp [hh])
+          have va := SB a; have ve := SB e; rw [if_neg ae, if_neg ae, la, if_pos rfl] at va; rw [if_pos rfl, if_pos rfl, la] at ve
+          rw [List.append_assoc]
+          refine (chain_split g l ([a] ++ [e]) none none).2 ⟨chain_same h g l _ _ (fun x hx => ?_) (by simpa using C1.1), ⟨va.1.trans C1.2.1, va.2, ve.1, ve.2, trivial⟩⟩
+          have xe : x ≠ e := fun hh => ek (by simp [← hh, hx])
+          have xa : a ≠ x := fun hh => by
+            rw [List.nodup_append] at nd; exact nd.2.2 x hx a (by simp) hh.symm
+          rw [(SB x).1, (SB x).2, if_neg xe, if_neg xe, la, if_neg (fun hh => xa (Option.some.inj hh))]; exact ⟨rfl, rfl⟩
+      · rw [ks q qc]
+        refine chain_same h g _ _ _ (fun x hx => pv x ?_ ?_) (G.links_.chain q nb tq)
+        · rintro rfl; exact without_free G pe tq hx
+        · intro hk; have a := G.par.down cc x c2 hk; have b := G.par.down q x tq hx; rw [a] at b; exact qc (Option.some.inj b).symm,
+    fun y hy => by
+      have ye : y ≠ e := by rintro rfl; rw [P.parent y, if_pos rfl] at hy; cases hy
+      rw [pn y ye] at hy
+      have v := pv y ye (without_free G hy c2)
+      rw [v.1, v.2]; exact G.links_.free y hy,
+    fun y q hy => by
+      rw [P.rest.ty]
+      by_cases ye : y = e
+      · subst ye; rw [P.parent y, if_pos rfl] at hy; cases hy; exact c2
+      · rw [pn y ye] at hy; exact G.links_.noAttr y q hy⟩
+  have lkeq : ∀ y, (g.nd y).kids = (h.nd y).kids → lk (g.nd y) = lk (h.nd y) := fun y hy => by rw [(P.rest.2 y).1, hy]; rfl
+  refine ⟨g, e1, ⟨P.par, L, fun x => ⟨fun k hk => ?_, fun p hp => ?_⟩, fun x hx => ?_⟩, tp, kc, fun y hy => lkeq y (ks y hy), fun y y1 y2 y3 => ?_, ?_⟩
+  · rw [tp]
+    by_cases xc : x = cc
+    · subst xc; rw [kc] at hk
+      rcases List.mem_append.1 hk with hk | hk
+      · exact (G.low x).1 k hk
+      · rw [List.mem_singleton.1 hk]; exact he
+    · rw [ks x xc] at hk; exact (G.low x).1 k hk
+  · rw [tp]; rw [P.parent x] at hp
+    by_cases xe : x = e
+    · rw [if_pos xe] at hp; cases hp; exact hc
+    · rw [if_neg xe] at hp; exact (G.low x).2 p hp
+  · rw [tp] at hx; rw [pn x (by omega), ks x (by omega)]; exact G.free x hx
+  · have v := pv y y2 y3
+    rw [(P.rest.2 y).1, ks y y1, pn y y2, v.1, v.2]; rfl
+  · have v := pv cc (Ne.symm ne) (without_free G pc c2)
+    rw [(P.rest.2 cc).1, pn cc (Ne.symm ne), v.1, v.2]; rfl
 
 /-! ### The copy -/
 def IsD (d : Nat) (o : Option Nat) : Prop := o = some d
 /-- What a copy with root e gives, in the heap g that comes from h -/
-structure Copied (h g : H) (e d : Nat) (u : Tr) : Prop where
-  good : Good g
+structure CopiedB (B : Nat → Prop) (h g : H) (e d : Nat) (u : Tr) : Prop where
+  good : GoodB B g
   lo : h.top ≤ e
   hi : e < g.top
   old : ∀ y < h.top, norm (g.nd y) = norm (h.nd y)
   loose : (g.nd e).parent = none
   tree : Desc g (IsD d) h.top g.top [e] u
+abbrev Copied (h g : H) (e d : Nat) (u : Tr) : Prop := CopiedB (fun _ => False) h g e d u
 /-- The loop over the children: they are copied into cc one after the other. -/
-def Many (n N d : Nat) (deep : Bool) (h0 : H) (l : List Nat) (k : Tr) : Prop := ∀ (h : H) (cc : Nat), Good h → N ≤ cc → cc < h.top → ((h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) → (h.nd cc).parent = none → (∀ x ∈ (h.nd cc).kids, N ≤ x) → (∀ x < N, lk (h.nd x) = lk (h0.nd x)) →
-  ∃ g l', cloneKids (fun k h => cloneNode_ n k deep d h) cc l h = (.ok (), g) ∧ Good g ∧ h.top ≤ g.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ l' ∧ (∀ y < h.top, y ≠ cc → lk (g.nd y) = lk (h.nd y) ∧ (y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y))) ∧
+def Many (B : Nat → Prop) (n N d : Nat) (deep : Bool) (h0 : H) (l : List Nat) (k : Tr) : Prop := ∀ (h : H) (cc : Nat), GoodB B h → N ≤ cc → cc < h.top → ((h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) → (h.nd cc).parent = none → (∀ x ∈ (h.nd cc).kids, N ≤ x) → (∀ x < N, lk (h.nd x) = lk (h0.nd x)) →
+  ∃ g l', cloneKids (fun k h => cloneNode_ n k deep d h) cc l h = (.ok (), g) ∧ GoodB B g ∧ h.top ≤ g.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ l' ∧ (∀ y < h.top, y ≠ cc → lk (g.nd y) = lk (h.nd y) ∧ (y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y))) ∧
     norm { g.nd cc with kids := [] } = norm { h.nd cc with kids := [] } ∧ Desc g (IsD d) h.top g.top l' k.up
 theorem Att.empties {h : H} {lo hi c : Nat} {l : List Nat} (A : Att h lo hi c l) : (h.nd c).attrs = none → (h.nd c).attrsNS = none ∨ (h.nd c).attrsNS = some [] := fun h0 => by
   have h1 := A.names_; unfold attrsOf at h1; rw [h0] at h1
@@ -438,21 +521,21 @@ theorem ens_norm {h : H} {c : Nat} (E : (h.nd c).attrs = none → (h.nd c).attrs
     unfold norm; rcases h2 with h2 | h2 <;> simp [h1.2, h2]
   · rw [if_neg h1]
 def Tr.cut : Bool → Tr → Tr | true, t => t | false, _ => .nil
-theorem one_el {n N d : Nat} {deep : Bool} {h : H} {c : Nat} {la : List Nat} {k : Tr} (G : Good h) (cN : c < N) (Nt : N ≤ h.top) (ty : (h.nd c).ty = 1) (dc : (h.nd c).doc ≠ none) (A : Att h 0 N c la)
-    (M : deep = true → Many n N d deep h (h.nd c).kids k) :
-    ∃ g, cloneNode_ (n + 1) c deep d h = (.ok h.top, g) ∧ Copied h g h.top d (Tr.el (h.nd c).name (h.nd c).ns (h.nd c).pre (la.map (atOf h)) (k.cut deep) .nil).up := by
+theorem one_el {n N d : Nat} {deep : Bool} {h : H} {c : Nat} {la : List Nat} {k : Tr} (G : GoodB B h) (cN : c < N) (Nt : N ≤ h.top) (ty : (h.nd c).ty = 1) (dc : (h.nd c).doc ≠ none) (A : Att h 0 N c la)
+    (M : deep = true → Many B n N d deep h (h.nd c).kids k) :
+    ∃ g, cloneNode_ (n + 1) c deep d h = (.ok h.top, g) ∧ CopiedB B h g h.top d (Tr.el (h.nd c).name (h.nd c).ns (h.nd c).pre (la.map (atOf h)) (k.cut deep) .nil).up := by
   let u : Nd := { ty := 1, name := (h.nd c).name, ns := (h.nd c).ns, pre := (nssplit (h.nd c).name).1, doc := some d }
   let h1 := (alloc u h).2
   have a1 : createElementNS d (h.nd c).ns (h.nd c).name h = (h.top, h1) := by
     unfold createElementNS newElement withDoc alloc H.upd; simp only [h1, u, alloc, Prod.mk.injEq, H.mk.injEq, and_true, true_and]; funext j; by_cases e : j = h.top <;> simp [e]
   have n1 : ∀ y, y ≠ h.top → h1.nd y = h.nd y := fun y hy => if_neg hy
   have n0 : h1.nd h.top = u := if_pos rfl
-  have G1 : Good h1 := G.alloc u rfl ⟨rfl, rfl, rfl⟩
+  have G1 : GoodB B h1 := G.alloc u rfl ⟨rfl, rfl, rfl⟩
   have E1 : (h1.nd c).attrs = none → (h1.nd c).attrsNS = none ∨ (h1.nd c).attrsNS = some [] := by rw [n1 c (by omega)]; exact A.empties
   let h2 := ensure c h1
   have t2 : h2.top = h.top + 1 := ensure_top c h1
   have m2 : ∀ y, norm (h2.nd y) = norm (h1.nd y) := ens_norm E1
-  have G2 : Good h2 := G1.congr (ensure_top c h1) m2
+  have G2 : GoodB B h2 := G1.congr (ensure_top c h1) m2
   have e2 : h2.nd h.top = u := by show (ensure c h1).nd h.top = u; rw [ensure_nd, if_neg (fun hh => by omega), n0]
   have old2 : ∀ y < h.top, norm (h2.nd y) = norm (h.nd y) := fun y hy => by rw [m2, n1 y (by omega)]
   have fc := lk_f (lk_norm (old2 c (by omega)))
@@ -517,8 +600,8 @@ theorem one_el {n N d : Nat} {deep : Bool} {h : H} {c : Nat} {la : List Nat} {k 
         have f := lk_f (ol a ha); unfold atOf; rw [f.2.1, f.2.2.1, f.2.2.2.1, f.2.2.2.2.1, f.2.2.2.2.2.2.2.2.2.1]
       have D := Desc.el (dc := IsD d) h.top [] lb k.up .nil (Nat.le_refl _) (show h.top < g2.top by omega) (q1.trans p1) (q5.trans p5) A2 (by rw [s4]; exact s7.frame (by omega) (Nat.le_refl _) (fun _ _ _ => rfl)) .nil
       rw [q2, q3, q4, p2, p3, p4, at', ats] at D; exact D
-theorem one_leaf {n d : Nat} {deep : Bool} {h : H} {c : Nat} (G : Good h) (dc : (h.nd c).doc ≠ none) (L : leafName (h.nd c).ty (h.nd c).name) :
-    ∃ g, cloneNode_ (n + 1) c deep d h = (.ok h.top, g) ∧ Copied h g h.top d (.leaf (h.nd c).ty (h.nd c).name (h.nd c).data .nil) := by
+theorem one_leaf {n d : Nat} {deep : Bool} {h : H} {c : Nat} (G : GoodB B h) (dc : (h.nd c).doc ≠ none) (L : leafName (h.nd c).ty (h.nd c).name) :
+    ∃ g, cloneNode_ (n + 1) c deep d h = (.ok h.top, g) ∧ CopiedB B h g h.top d (.leaf (h.nd c).ty (h.nd c).name (h.nd c).data .nil) := by
   let u : Nd := { ty := (h.nd c).ty, name := (h.nd c).name, data := (h.nd c).data, doc := some d }
   have e1 : cloneNode_ (n + 1) c deep d h = (.ok h.top, (alloc u h).2) := by
     have C := createLaw_proven
@@ -541,10 +624,10 @@ theorem Desc.el_ty {h : H} {dc : Option Nat → Prop} {lo hi e : Nat} {l : List 
 theorem Desc.leaf_ty {h : H} {dc : Option Nat → Prop} {lo hi e : Nat} {l : List Nat} {a b c n : _} (D : Desc h dc lo hi (e :: l) (.leaf a b c n)) : leafName (h.nd e).ty (h.nd e).name := by
   cases D with | leaf _ _ _ _ _ h3 => exact h3
 /-- One copy, then the others -/
-theorem many_step {n N d : Nat} {h0 : H} {c : Nat} {r : List Nat} {u k : Tr} (M : Many n N d true h0 r k) (ty5 : ∀ g e, Desc g (IsD d) 0 g.top [e] u → (g.nd e).ty = 1 ∨ leafName (g.nd e).ty (g.nd e).name)
-    (O : ∀ h, Good h → N ≤ h.top → (∀ x < N, lk (h.nd x) = lk (h0.nd x)) → ∃ g, cloneNode_ n c true d h = (.ok h.top, g) ∧ Copied h g h.top d u) :
-    ∀ (h : H) (cc : Nat), Good h → N ≤ cc → cc < h.top → ((h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) → (h.nd cc).parent = none → (∀ x ∈ (h.nd cc).kids, N ≤ x) → (∀ x < N, lk (h.nd x) = lk (h0.nd x)) →
-  ∃ g l', cloneKids (fun k h => cloneNode_ n k true d h) cc (c :: r) h = (.ok (), g) ∧ Good g ∧ h.top ≤ g.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ h.top :: l' ∧ (∀ y < h.top, y ≠ cc → lk (g.nd y) = lk (h.nd y) ∧ (y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y))) ∧
+theorem many_step {n N d : Nat} {h0 : H} {c : Nat} {r : List Nat} {u k : Tr} (M : Many B n N d true h0 r k) (ty5 : ∀ g e, Desc g (IsD d) 0 g.top [e] u → (g.nd e).ty = 1 ∨ leafName (g.nd e).ty (g.nd e).name)
+    (O : ∀ h, GoodB B h → N ≤ h.top → (∀ x < N, lk (h.nd x) = lk (h0.nd x)) → ∃ g, cloneNode_ n c true d h = (.ok h.top, g) ∧ CopiedB B h g h.top d u) :
+    ∀ (h : H) (cc : Nat), GoodB B h → N ≤ cc → cc < h.top → ((h.nd cc).ty = 1 ∨ (h.nd cc).ty = 11) → (h.nd cc).parent = none → (∀ x ∈ (h.nd cc).kids, N ≤ x) → (∀ x < N, lk (h.nd x) = lk (h0.nd x)) →
+  ∃ g l', cloneKids (fun k h => cloneNode_ n k true d h) cc (c :: r) h = (.ok (), g) ∧ GoodB B g ∧ h.top ≤ g.top ∧ (g.nd cc).kids = (h.nd cc).kids ++ h.top :: l' ∧ (∀ y < h.top, y ≠ cc → lk (g.nd y) = lk (h.nd y) ∧ (y ∉ (h.nd cc).kids → norm (g.nd y) = norm (h.nd y))) ∧
     norm { g.nd cc with kids := [] } = norm { h.nd cc with kids := [] } ∧ Desc g (IsD d) h.top g.top [h.top] u ∧ Desc g (IsD d) h.top g.top l' k.up := by
   intro h cc G Nc ct tc pc kN s0
   obtain ⟨g1, e1, O1⟩ := O h G (by omega) s0
@@ -568,7 +651,7 @@ theorem many_step {n N d : Nat} {h0 : H} {c : Nat} {r : List Nat} {u k : Tr} (M 
   · rw [c3, c2]; have q := congrArg (fun u : Nd => norm { u with kids := [] }) (O1.old cc ct); exact q
 theorem Att.wide {h : H} {lo hi lo' hi' c : Nat} {l : List Nat} (A : Att h lo hi c l) (h1 : lo' ≤ lo) (h2 : hi ≤ hi') : Att h lo' hi' c l :=
   ⟨A.names_, A.keys_, A.names, A.keys, fun a ha => by have := A.each a ha; exact ⟨by omega, by omega, this.2.2⟩⟩
-theorem many {N d : Nat} {h0 : H} {l : List Nat} {t : Tr} (D : Desc h0 (· ≠ none) 0 N l t) : ∀ n, t.size ≤ n → Many n N d true h0 l t := by
+theorem many {N d : Nat} {h0 : H} {l : List Nat} {t : Tr} (D : Desc h0 (· ≠ none) 0 N l t) : ∀ n, t.size ≤ n → Many B n N d true h0 l t := by
   induction D with
   | nil => intro n _ h cc G _ _ _ _ _ _; exact ⟨h, [], rfl, G, Nat.le_refl _, by simp, fun _ _ _ => ⟨rfl, fun _ => rfl⟩, rfl, .nil⟩
   | el c r la k t' c1 c2 c3 c4 A Dk Dr ik ir =>
@@ -599,6 +682,7 @@ theorem many {N d : Nat} {h0 : H} {l : List Nat} {t : Tr} (D : Desc h0 (· ≠ n
         rw [f.1, f.2.1, f.2.2.1] at this; exact this) h cc G q1 q2 q3 q4 q5 q6
     exact ⟨g, h.top :: l', w1, w2, w3, w4, w5, w6, w7.cons_leaf w8⟩
 
+end
 /-- The tree without what is below its root -/
 def Tr.flat : Tr → Tr | .el a b c l _ n => .el a b c l .nil n | t => t
 /-- Each prefix is what stands before the first colon of the name. -/

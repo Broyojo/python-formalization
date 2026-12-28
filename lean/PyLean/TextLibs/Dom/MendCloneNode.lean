@@ -110,7 +110,7 @@ theorem frag1_good : Good frag1.h := by
   · rw [kid]; split
     · next h => subst h; rw [c0] at hp; exact absurd hp (by decide)
     · rfl
-  · rw [kid]; split
+  · intro _; rw [kid]; split
     · exact ⟨(sib 1).1, (sib 1).2, trivial⟩
     · trivial
   · rw [par] at hc; split at hc

@@ -189,7 +189,7 @@ Lib/xml/dom/minidom.py	1627	1641	Document.appendChild	appendChild(self, node)	mo
 Lib/xml/dom/minidom.py	1643	1653	Document.removeChild	removeChild(self, oldChild)	modelled	dom-remove-child,dom-document-links-stay	
 Lib/xml/dom/minidom.py	1655	1658	Document._get_documentElement	_get_documentElement(self)	modelled	dom-document-element	
 Lib/xml/dom/minidom.py	1660	1664	Document.unlink	unlink(self)	modelled	dom-unlink	
-Lib/xml/dom/minidom.py	1666	1685	Document.cloneNode	cloneNode(self, deep)	todo		
+Lib/xml/dom/minidom.py	1666	1685	Document.cloneNode	cloneNode(self, deep)	todo		awaiting re-review: dom-clone-document,dom-copy-refused,dom-copy-linked
 Lib/xml/dom/minidom.py	1687	1690	Document.createDocumentFragment	createDocumentFragment(self)	modelled	dom-create	
 Lib/xml/dom/minidom.py	1692	1695	Document.createElement	createElement(self, tagName)	modelled	dom-create	
 Lib/xml/dom/minidom.py	1697	1703	Document.createTextNode	createTextNode(self, data)	modelled	dom-create,dom-create-text	

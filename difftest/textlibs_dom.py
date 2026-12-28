@@ -172,6 +172,10 @@ def build(rng):
         d.encoding, d.version, d.standalone = rng.choice([(None, None, None), ("utf-8", "1.0", True)])
         docs.append(d)
     if rng.random() < 0.1:
+        t = I.createDocumentType("b", None, "sys2")
+        M.Node.appendChild(rng.choice(docs), t)
+        t.ownerDocument = rng.choice([docs[0], docs[0], None])
+    if rng.random() < 0.1:
         M.Notation("n", None, None) if rng.random() < 0.5 else M.Entity("e", None, None, None)
     for _ in range(rng.randrange(3, 13)):
         new_node(rng, rng.choice(docs))
@@ -399,7 +403,7 @@ def create(w, rng):
 
 @op(4)
 def cloneNode(w, rng):
-    n, deep = some(w, rng, 1, 1, 9, 11) if rng.random() < 0.7 else some(w, rng), rng.random() < 0.8
+    n, deep = some(w, rng, 1, 1, 9, 9, 11) if rng.random() < 0.7 else some(w, rng), rng.random() < 0.8
     return [w.of(n), deep], lambda: n.cloneNode(deep)
 
 
@@ -483,6 +487,9 @@ def text_of(t):
 ONLY = None
 
 
+DOCS = {}
+
+
 def gen_case(rng):
     global CUR
     w = build(rng)
@@ -499,6 +506,9 @@ def gen_case(rng):
             args, go = made
             c["ops"].append([name, *args])
             r = outcome(w, go)
+            if name == "cloneNode" and args[1] and w.nodes[args[0]].nodeType == 9:
+                k = (r[0] if r[0] == "ok" else r[1], min(2, sum(x.nodeType == 10 for x in w.nodes[args[0]].childNodes)))
+                DOCS[k] = DOCS.get(k, 0) + 1
             after = shows(w)
             py.append([r, [[i, x] for i, x in enumerate(after) if i >= len(before) or before[i] != x]])
             before = after
@@ -555,5 +565,5 @@ if __name__ == "__main__":
         return CASES[-1]
     if "--stats" in FLAGS:
         import atexit
-        atexit.register(lambda: print(*sorted(COUNT.items()), sep="\n"))
+        atexit.register(lambda: print(*sorted(COUNT.items()), DOCS, sep="\n"))
     common.main(gen, lambda c: c["_py"])

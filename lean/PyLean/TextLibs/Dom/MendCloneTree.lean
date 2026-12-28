@@ -79,7 +79,7 @@ def ManyX (n N d : Nat) (ud : Nat → UD) (h0 : H) (l : List Nat) : Prop := ∀ 
 def OneX (n N d : Nat) (ud : Nat → UD) (h0 : H) (c : Nat) : Prop := ∀ x : X, x.ud = ud → Good x.h → N ≤ x.h.top → (∀ k < N, lk (x.h.nd k) = lk (h0.nd k)) →
   ∃ g P u, cloneX quiet n c true d x = (.ok x.h.top, { x with h := g, log := x.log ++ treeCalls h0 d ud (P ++ [(c, x.h.top)]) }) ∧ cloneNode_ n c true d x.h = (.ok x.h.top, g) ∧
     Pairs h0 g x.h.top g.top (skids h0 c) (skids g x.h.top) P ∧ Copied x.h g x.h.top d u ∧ ((g.nd x.h.top).ty = 1 ∨ leafName (g.nd x.h.top).ty (g.nd x.h.top).name)
-theorem kidsX_step {n N d : Nat} {ud : Nat → UD} {h0 : H} {c : Nat} {r : List Nat} {k : Tr} (M : Many n N d true h0 r k) (MX : ManyX n N d ud h0 r) (O : OneX n N d ud h0 c) : ManyX n N d ud h0 (c :: r) := by
+theorem kidsX_step {n N d : Nat} {ud : Nat → UD} {h0 : H} {c : Nat} {r : List Nat} {k : Tr} (M : Many (fun _ => False) n N d true h0 r k) (MX : ManyX n N d ud h0 r) (O : OneX n N d ud h0 c) : ManyX n N d ud h0 (c :: r) := by
   intro x cc hu G Nc ct tc pc kN s0
   obtain ⟨g1, P, u, e1, e1', D1, O1, ty5'⟩ := O x hu G (by omega) s0
   have oc := norm5 (O1.old cc ct)
@@ -123,7 +123,7 @@ theorem oneX_leaf {n N d : Nat} {ud : Nat → UD} {h0 : H} {c : Nat} (cN : c < N
   simp only [onH, e, bndX_ok, hand_quiet]
   rw [List.nil_append, treeCalls_one, hu]; unfold opFor; rw [f.2.2.2.2.2.2.1]
 theorem oneX_el {n N d : Nat} {ud : Nat → UD} {h0 : H} {c : Nat} {la : List Nat} {k : Tr} (cN : c < N) (ty : (h0.nd c).ty = 1) (dc : (h0.nd c).doc ≠ none) (A : Att h0 0 N c la)
-    (M : Many n N d true h0 (h0.nd c).kids k) (MX : ManyX n N d ud h0 (h0.nd c).kids) : OneX (n + 1) N d ud h0 c := by
+    (M : Many (fun _ => False) n N d true h0 (h0.nd c).kids k) (MX : ManyX n N d ud h0 (h0.nd c).kids) : OneX (n + 1) N d ud h0 c := by
   intro x hu G Nt s0
   have f := lk_f (s0 c cN)
   have ty' : (x.h.nd c).ty = 1 := f.1.trans ty
