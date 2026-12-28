@@ -1,0 +1,40 @@
+id: textlibs-minidom-python-dom-empty
+title: "xml.dom.getDOMImplementation() recurses until RecursionError when PYTHON_DOM is set to an empty string"
+priority: P4
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/xml/dom/domreg.py]
+functions: ["getDOMImplementation"]
+summary: |
+  Without a name, getDOMImplementation looks whether PYTHON_DOM is in the environment and calls itself with its value as
+  the name. An empty value is no name, so the call does the same again, until RecursionError.
+likelihood: |
+  Low. PYTHON_DOM is hardly used, but setting a variable to nothing is the usual way to switch it off in a shell.
+maybe_intended: |
+  No.
+reproducer: |
+  import os, subprocess, sys
+  code = 'from xml.dom import getDOMImplementation; print(getDOMImplementation())'
+  r = subprocess.run([sys.executable, '-c', code], env={**os.environ, 'PYTHON_DOM': ''}, capture_output=True, text=True)
+  print((r.stdout + r.stderr).strip().splitlines()[-1])
+  if 'RecursionError' in r.stderr:
+      print('REPRODUCED textlibs-minidom-python-dom-empty')
+expected: |
+  An empty PYTHON_DOM counts as not set: the implementation of minidom.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): RecursionError. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/xml.dom.rst, getDOMImplementation: "If no implementation can be found, raise an ImportError." The text about
+  PYTHON_DOM says that the variable is used if it is set, and nothing about an empty value.
+cause: |
+  Lib/xml/dom/domreg.py:60-61 test only that the variable exists; :58 passes over the empty name.
+possible_fix: |
+  Use os.environ.get("PYTHON_DOM") and test that it is not empty.
+duplicates:
+  issues: []
+  related: [155944]
+  queries: ["PYTHON_DOM", "PYTHON_DOM empty", "getDOMImplementation RecursionError", "getDOMImplementation environment", "domreg", "all unquoted, open and closed, with --include-prs", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Dom.Reg.GetDomEnds
+  theorem: PyLean.TextLibs.Dom.Reg.getDomEnds_refuted

@@ -8,10 +8,13 @@ is compared with its result and with the attributes of the object after it.
 Usage: python3 difftest/textlibs_domobj.py --cases 20000 --seed 1
 """
 
+import os
 import xml.dom
+import xml.dom.expatbuilder as expatbuilder
 import xml.dom.domreg as domreg
 import xml.dom.minicompat as C
 import xml.dom.minidom as M
+import xml.dom.pulldom as pulldom
 from xml.dom.NodeFilter import NodeFilter
 
 import common
@@ -311,6 +314,130 @@ def typeinfo(rng):
     return a, lambda: repr(M.TypeInfo(*a))
 
 
+def pairs(rng):
+    return [[rng.choice(["core", "XML", "xml", "ls-load", "x"]), rng.choice([None, "", "1.0", "2.0", "9"][:4 + (rng.random() < 0.2)])] for _ in range(rng.choice([0, 0, 1, 1, 2, 3]))]
+
+
+class Impl:
+    def __init__(self, k):
+        self.k = k
+
+    def hasFeature(self, f, v):
+        if v == "9":
+            raise ZeroDivisionError
+        return self.k == 1 or (self.k % 3 != 0 and M.Document.implementation.hasFeature(f, v))
+
+
+def getdom(rng):
+    """The registry: some registrations, then a lookup by name, by PYTHON_DOM or by features"""
+    names = ["a", "b", "c", "minidom", "4DOM", ""]
+    regs = [[rng.choice(names[:4 + 2 * (rng.random() < 0.3)]), rng.choice([1, 2, 3, 3, 6, 6, 4, 99])] for _ in range(rng.randrange(5))]
+    env = rng.choice([None] * 8 + names)
+    name = rng.choice([None] * 6 + names)
+    f = ["text", [rng.choice(["core", "XML", "ls-load", "1.0", "3.0", "x"]) for _ in range(rng.randrange(4))]] if rng.random() < 0.3 else ["pairs", pairs(rng)]
+
+    def factory(k):
+        def g():
+            if k == 99:
+                raise ValueError("no")
+            return Impl(k)
+        return g
+
+    def go():
+        old, had = dict(domreg.registered), os.environ.pop("PYTHON_DOM", None)
+        try:
+            domreg.registered.clear()
+            for n, k in regs:
+                assert domreg.registerDOMImplementation(n, factory(k)) is None
+            keys = list(domreg.registered)
+            if env is not None:
+                os.environ["PYTHON_DOM"] = env
+            r = outcome(lambda: domreg.getDOMImplementation(name, " ".join(f[1]) if f[0] == "text" else [tuple(p) for p in f[1]]))
+            if r[0] == "ok":
+                r[1] = 0 if r[1] is M.Document.implementation else r[1].k
+            return [keys, "no end" if r[:2] == ["exc", "RecursionError"] else r]
+        finally:
+            domreg.registered.clear()
+            domreg.registered.update(old)
+            os.environ.pop("PYTHON_DOM", None)
+            if had is not None:
+                os.environ["PYTHON_DOM"] = had
+    return [regs, env, name, f], go
+
+
+def defprop(rng):
+    name = rng.choice(["a", "b", "a'"])
+    mem = [n for n in ("_get_a", "_get_b", "_get_a'", "_set_a", "_set_b", "b", "z") if rng.random() < (0.3 if n[:4] == "_set" else 0.7)]
+    bad = rng.random() < 0.2
+
+    def go():
+        class V:
+            def __index__(self):
+                return 5
+
+        def fn(n):
+            def g(self):
+                if bad:
+                    raise ZeroDivisionError
+                return 5 + len(n)
+            return g
+        fs = {n: fn(n) for n in mem}
+        K = type("K", (), dict(fs))
+        r = outcome(lambda: C.defproperty(K, name, "text"))
+        o = K()
+        if not isinstance(K.__dict__.get(name), property):
+            return [r, None, None, [K.__dict__[n] is fs[n] for n in mem if n != name]]
+        assert K.__dict__[name].__doc__ == "text"
+        return [r, outcome(lambda: getattr(o, name)), outcome(lambda: setattr(o, name, 6)), [K.__dict__[n] is fs[n] for n in mem if n != name]]
+    return [mem, name, bad], go
+
+
+def parse(rng):
+    """parse and parseString with the functions of expatbuilder and pulldom replaced by ones that note the call"""
+    bad = lambda: rng.random() < 0.12
+    script = [["exc", "0"] if bad() else ["obj", rng.randrange(9)], ["exc", "1"] if bad() else ["none"] if bad() else ["pair", rng.randrange(9), rng.randrange(9)], ["exc", "2"] if bad() else ["none"], ["exc", "3"] if bad() else ["obj", 4]]
+    x, p, b = rng.randrange(9), rng.choice([None, None, 3, 0]), rng.choice([None, None, 0, 1, 512])
+
+    def go():
+        log = []
+
+        def step(*ev):
+            log.append(list(ev))
+            r = script[len(log) - 1]
+            if r[0] == "exc":
+                raise ZeroDivisionError(r[1])
+            return None if r[0] == "none" else tuple(Token(i) for i in r[1:])
+
+        class Stream:
+            def __init__(self, n):
+                self.n = n
+
+            def getEvent(self):
+                return step("getEvent", self.n)
+
+            def expandNode(self, x):
+                return step("expandNode", self.n, x.n)
+
+            def clear(self):
+                return step("clear", self.n)
+        num = lambda v: v.n if isinstance(v, Token) else v
+        pull = lambda f: lambda *a, **kw: Stream(step("pull." + f, *(t.n for t in a), [[k, num(v)] for k, v in kw.items()])[0].n)
+        ex = lambda f: lambda *a: step("expat." + f, *(t.n for t in a))[0]
+        saved = expatbuilder.parse, expatbuilder.parseString, pulldom.parse, pulldom.parseString
+        out = []
+        try:
+            expatbuilder.parse, expatbuilder.parseString, pulldom.parse, pulldom.parseString = ex("parse"), ex("parseString"), pull("parse"), pull("parseString")
+            q = None if p is None else Token(p)
+            for f in (lambda: M.parse(Token(x), q, b), lambda: M.parseString(Token(x), q)):
+                log.clear()
+                r = outcome(f)
+                out.append([["ok", r[1].n] if r[0] == "ok" else r, list(log)])
+        finally:
+            expatbuilder.parse, expatbuilder.parseString, pulldom.parse, pulldom.parseString = saved
+        return out
+    return [script, x, p, b], go
+
+
 def make(rng):
     """The new Entity, Notation and DocumentType, and the codes of the exceptions"""
     v = [token(rng) for _ in range(4)]
@@ -374,7 +501,7 @@ def node(rng):
     return [D.shows(w), q, u, l], go
 
 
-KINDS = {"make": (make, 1), "raises": (raises, 1), "words": (words, 2), "typeinfo": (typeinfo, 1), "node": (node, 2), "method": (method, 6), "list": (a_list, 1), "feature": (feature, 1), "split": (split, 1), "cmp": (compare, 1), "ro": (ro, 2), "user": (user, 3), "info": (info, 3)}
+KINDS = {"getdom": (getdom, 2), "defprop": (defprop, 1), "parse": (parse, 1), "make": (make, 1), "raises": (raises, 1), "words": (words, 2), "typeinfo": (typeinfo, 1), "node": (node, 2), "method": (method, 6), "list": (a_list, 1), "feature": (feature, 1), "split": (split, 1), "cmp": (compare, 1), "ro": (ro, 2), "user": (user, 3), "info": (info, 3)}
 
 
 def gen_case(rng):

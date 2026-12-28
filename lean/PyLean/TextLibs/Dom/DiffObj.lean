@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Dom.Diff
 import PyLean.TextLibs.Dom.Round
 import PyLean.TextLibs.Dom.Make
+import PyLean.TextLibs.Dom.Reg
 
 /-! `dom.obj` difftest cases, see difftest/textlibs_domobj.py -/
 
@@ -38,6 +39,16 @@ def infos (j : Json) : Except String Infos := do
   return fun k => (l.find? fun p => p.1 = k).map fun p =>
     let n := p.2
     { isId := fun t => (t.length + n) % 2 = 0, isIdNS := fun u t => (u.length + (t.getD []).length + n) % 3 = 0, attrType := fun t => 100 * n + t.length, attrTypeNS := fun u t => 100 * n + 10 * u.length + (t.getD []).length, content := n % 2 = 1 }
+/-- The registered implementations of the test: number 1 has every feature, multiples of 3 none, the others those of minidom; the version 9 raises. -/
+def implN (k : Nat) : Reg.Impl := ⟨k, fun f v => if v = some (cs "9") then .error ⟨"ZeroDivisionError", []⟩ else .ok (k = 1 || (k % 3 ≠ 0 && hasFeature lowerA f v))⟩
+def miniI : Reg.Impl := ⟨0, fun f v => .ok (hasFeature lowerA f v)⟩
+def got (j : Json) : Except String (Except E Reg.Got) := do
+  match ← (← ix j 0).getStr? with
+  | "obj" => return .ok (.obj (← rn (← ix j 1))) | "pair" => return .ok (.pair (← rn (← ix j 1)) (← rn (← ix j 2))) | "none" => return .ok .none
+  | _ => return .error (err "ZeroDivisionError" (← (← ix j 1).getStr?))
+def jev : Reg.Ev → Json
+  | .expat f a => jp [toJson ("expat." ++ f), jn a] | .pull f a kw => jp [toJson ("pull." ++ f), jn a, jp (kw.map fun p => jp [toJson p.1, jo jn p.2])]
+  | .getEvent s => jp [toJson "getEvent", jn s] | .expandNode s x => jp [toJson "expandNode", jn s, jn x] | .clear s => jp [toJson "clear", jn s]
 def runObj (j : Json) : Except String Json := do
   let op ← (← field j "op").getStr?
   let a ← field j "a"
@@ -104,6 +115,31 @@ def runObj (j : Json) : Except String Json := do
     let im (x : Except E Bool) : Json := match x with | .ok b => jp [toJson "ok", toJson b] | .error e => je e
     ok (jp [match parseFeatures q ws with | .ok l => jp [toJson "ok", jp (l.map fun p => jp [jt p.1, jo jt p.2])] | .error e => je e,
       im (getImpl q lowerA (.text ws)), im (getImpl q lowerA (.pairs l)), im (getImpl q lowerA .none), match goodEnough hasF l with | .ok n => jp [toJson "ok", jn n] | .error e => je e])
+  | "getdom" =>
+    let regs ← rl (fun p => do
+      let k ← rn (← ix p 1)
+      return (← rt (← ix p 0), if k = 99 then (.error (err "ValueError" "no") : Except E Reg.Impl) else .ok (implN k))) (← ix a 0)
+    let t : Reg.Table := regs.foldl (fun t p => Reg.register p.1 p.2 t) []
+    let f ← ix a 3
+    let feat : Feat ← (match ← (← ix f 0).getStr? with
+      | "text" => do return .text (← rl rt (← ix f 1))
+      | _ => do return .pairs (← rl (fun p => do return (← rt (← ix p 0), ← ro rt (← ix p 1))) (← ix f 1)))
+    let r := Reg.getDom UnicodeObj.unicodeRepr miniI t (← ro rt (← ix a 1)) 9 (← ro rt (← ix a 2)) feat
+    ok (jp [jp (t.map fun p => jt p.1), match r with | .ok d => jp [toJson "ok", jn d.id] | .error e => if e.cls == "model fuel" then toJson "no end" else je e])
+  | "defprop" =>
+    let mem ← rl rt (← ix a 0); let name ← rt (← ix a 1); let bad ← (← ix a 2).getBool?
+    let k : Reg.Cls := fun n => if mem.contains n then some (.fn fun o => if bad then .error ⟨"ZeroDivisionError", []⟩ else .ok (o + n.length)) else none
+    let q : T → T := UnicodeObj.unicodeRepr
+    let r := Reg.defproperty q (cs "K") k name
+    let ju (x : Except E Unit) : Json := match x with | .ok _ => jp [toJson "ok", .null] | .error e => je e
+    ok (jp [ju r.1, jo (fun x => match x with | .ok v => jp [toJson "ok", jn v] | .error e => je e) (Reg.readProp r.2 5 name), jo ju (Reg.writeProp q r.2 5 6 name),
+      jp ((mem.filter (· ≠ name)).map fun n => toJson (match r.2 n with | some (.fn _) => true | _ => false))])
+  | "parse" =>
+    let script := (← rl got (← ix a 0)).toArray
+    let w : Reg.World := fun log _ => script.getD log.length (.ok .none)
+    let x ← rn (← ix a 1); let p ← ro rn (← ix a 2); let b ← ro rn (← ix a 3)
+    let r (o : Except E Reg.Got × List Reg.Ev) : Json := jp [match o.1 with | .error e => je e | .ok (.obj n) => jp [toJson "ok", jn n] | .ok _ => jp [toJson "ok", .null], jp (o.2.map jev)]
+    ok (jp [r (Reg.parse w x p b), r (Reg.parseString w x p)])
   | "make" =>
     let v ← rl rv (← ix a 0)
     let g (i : Nat) : V := v.getD i .none
