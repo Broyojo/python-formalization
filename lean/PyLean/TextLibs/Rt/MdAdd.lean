@@ -44,7 +44,8 @@ def dW (E : Env) (W : MdW Dk T) : MdW Dk T := { W with
   isA := fun n e => n = e.className || (n = "OSError" && (e.className = "FileNotFoundError" || e.className = "FileExistsError"))
   errno := fun n e => n = "EEXIST" && e.className = "FileExistsError"
   look := fun p u => if (u p).isSome = true then (.ok (), u) else (.error noFile, u)
-  openF := fun p m u => if (u p).isSome = true then (.error isFile, u) else (.ok p, upd u p (some ⟨[], E.now, E.now⟩))
+  read := fun p _ u => match u p with | some x => (.ok x.data, u) | none => (.error noFile, u)
+  openF := fun p m u => if m = cs "rb" then (if (u p).isSome = true then (.ok p, u) else (.error noFile, u)) else if (u p).isSome = true then (.error isFile, u) else (.ok p, upd u p (some ⟨[], E.now, E.now⟩))
   write := fun p b u => match u p with | some x => (.ok (), upd u p (some ⟨x.data ++ b, x.atime, E.now⟩)) | none => (.error noFile, u)
   flush := fun _ => pure ()
   fileno := fun _ => pure 3
@@ -84,8 +85,8 @@ def AddReal : Prop := AddLaw fun W n m => Md.add W n m
 
 /-! ### Names -/
 
-theorem dec_ok (n : Int) : ∀ c ∈ Zf.dec n, c ≠ 47 ∧ c ≠ 58 := by
-  have hn : ∀ k : Nat, ∀ c ∈ (toString k).toList.map Char.toNat, c ≠ 47 ∧ c ≠ 58 := by
+theorem dec_ok3 (n : Int) : ∀ c ∈ Zf.dec n, c ≠ 46 ∧ c ≠ 47 ∧ c ≠ 58 := by
+  have hn : ∀ k : Nat, ∀ c ∈ (toString k).toList.map Char.toNat, c ≠ 46 ∧ c ≠ 47 ∧ c ≠ 58 := by
     intro k c hc
     obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hc
     have : x.isDigit = true := Nat.isDigit_of_mem_toDigits (b := 10) (n := k) (by omega) (by omega) (by simpa [Nat.repr] using hx)
@@ -104,6 +105,15 @@ theorem dec_ok (n : Int) : ∀ c ∈ Zf.dec n, c ≠ 47 ∧ c ≠ 58 := by
     rcases List.mem_cons.1 hc with rfl | hc
     · omega
     · exact hn _ c hc
+theorem dec_ok (n : Int) : ∀ c ∈ Zf.dec n, c ≠ 47 ∧ c ≠ 58 := fun c h => (dec_ok3 n c h).2
+theorem dec_ne (n : Int) : Zf.dec n ≠ [] := by
+  have g : ∀ k : Nat, (toString k).toList ≠ [] := fun k => by simp [Nat.repr]
+  cases n with
+  | ofNat k => intro h; exact g k (List.map_eq_nil_iff.1 h)
+  | negSucc k =>
+    intro h
+    have h : ((("-" : String) ++ toString (k + 1)).toList.map Char.toNat) = [] := h
+    rw [String.toList_append] at h; simp at h
 theorem host_eq (h : T) : hostName h = h.flatMap fun c => if c = 47 then cs "\\057" else if c = 58 then cs "\\072" else [c] := by
   unfold hostName; rw [List.flatMap_assoc]; congr 1; funext c
   by_cases h1 : c = 47
@@ -193,7 +203,7 @@ theorem create_run (s : Mdir) (u : Dk) (hp : s.path ≠ []) : createTmp (dW E W)
   · rw [if_neg h]
     rw [if_neg h] at l
     have o : createCarefully (dW E W).toLkW p u = (.ok p, upd u p (some ⟨[], E.now, E.now⟩)) := by
-      show (if (u p).isSome = true then _ else _ : Py T × Dk) = _; rw [if_neg h]
+      show (if cs "xb+" = cs "rb" then (if (u p).isSome = true then (.ok p, u) else (.error noFile, u)) else if (u p).isSome = true then (.error isFile, u) else (.ok p, upd u p (some ⟨[], E.now, E.now⟩)) : Py T × Dk) = _; rw [if_neg (by decide), if_neg h]
     refine (bind_of (a := some p) (s' := ({ s with count := s.count + 1 }, upd u p (some ⟨[], E.now, E.now⟩))) ?_).trans rfl
     unfold catch_ tryX
     rw [show (do low ((dW E W).look p); return none : DM Dk (Option T)) (s, u) = (.error noFile, s, u) by rw [bind_run, low_of l]]

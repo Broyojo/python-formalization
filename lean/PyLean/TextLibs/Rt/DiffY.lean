@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Rt.Brace
-import PyLean.TextLibs.Rt.MdAdd
+import PyLean.TextLibs.Rt.MdSet
 import PyLean.TextLibs.Rt.ZipGlob
 import PyLean.TextLibs.Rt.DiffX
 import PyLean.TextLibs.Rt.AddrsMailWrong
@@ -110,6 +110,26 @@ def bodiesY (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
     let names := [Mda.inDir path "tmp" (Mda.keyOf E count), Mda.inDir path "new" (Mda.keyOf E count)] ++ (match md with | .tup [.str d, .str i, _] => [Mb.Md.pj (Mb.Md.pj path d) (Mda.keyOf E count ++ if i = [] then [] else 58 :: i)] | _ => [])
     some fun s => (.ok (.tup [match r with | .ok k => .str k | .error e => .tup [.str (CoreLibs.Cli.cs e.className), .str (CoreLibs.Cli.cs e.message)], .int s'.count,
       .lst ((old ++ names).map fun p => match v p with | some x => .tup [.str p, .byt x.data, .int x.atime.bits, .int x.mtime.bits] | none => .str p)]), s)
+  | "rty.mdset", [.int now, .str host, .int pid, .int count, .str path, .byt b, md, .lst names, .lst there, .str key, .tup [.int read, .int mc, .int mn, .int tc, .int tn]] =>
+    let f64 : Int → Binary64.F64 := fun n => Binary64.F64.ofBits n.toNat
+    let E : Mda.Env := ⟨f64 now, host, pid, fun _ => b⟩
+    let old := there.filterMap optS
+    let u : Mda.Dk := fun p => if p ∈ old then some ⟨[1], f64 0, f64 0⟩ else none
+    let cur := Mb.Md.pj path (CoreLibs.Cli.cs "cur"); let new := Mb.Md.pj path (CoreLibs.Cli.cs "new")
+    let C : Mda.Look := ⟨names.filterMap optS, fun p => if p = cur then f64 tc else f64 tn⟩
+    let m : Mb.Md.MIn := match md with
+      | .tup [.str d, .str i, .int t] => ⟨.email ⟨0, none, none, none⟩, some (d, i, f64 t)⟩
+      | .bool true => ⟨.email ⟨0, none, none, none⟩, none⟩
+      | _ => ⟨.bytes b, none⟩
+    let s1 : Mb.Md.Mdir := { Mda.s0 with path := path, cur := cur, new := new, count := count, read := f64 read, mcur := f64 mc, mnew := f64 mn }
+    let (r, _, v) := Mb.Md.setitem (Mda.dW E (Mda.lW C Mda.wZ)) 9 key m ({ s1 with toc := Mb.Md.table (Mda.vw C u) s1 }, u)
+    let seen := ["tmp", "new", "cur"].flatMap fun d => (C.names ++ [key] ++ C.names.map fun n => key ++ 58 :: Mb.Md.last 58 n).map (Mda.inDir path d)
+    let files := seen.filterMap fun p => (v p).map fun x => V.tup [.str p, .byt x.data, .int x.atime.bits, .int x.mtime.bits]
+    let left := (seen.filter fun p => (v p).isSome).map V.str
+    let res : Except V V := match r with
+      | .ok _ => .ok (.lst files)
+      | .error e => .error (.exc e.className [.str (CoreLibs.Cli.cs e.message), .lst left])
+    some fun s => (res, s)
   | "rty.findext", [name] => match x with
     | [.lst suf, .bool nt, .str parent, l] => some (byClass (Xm.xmReal ⟨suf.filterMap optS, nt, fun p => if p = parent then namesOf l else .error (.named "unmodelled" ""), if parent = [] then namesOf l else .error (.named "unmodelled" "")⟩ 999 name))
     | _ => none

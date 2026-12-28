@@ -429,7 +429,8 @@ class Disk:
     def __init__(self, now, host, pid, there):
         self.now, self.host, self.pid = now, host, pid
         self.files = {p: [b"\x01", 0.0, 0.0] for p in there}
-        self.path = types.SimpleNamespace(join=os.path.join, basename=os.path.basename, dirname=os.path.dirname, split=os.path.split, exists=self.files.__contains__, getatime=lambda p: self.at(p)[1], getmtime=lambda p: self.at(p)[2])
+        self.names, self.times = [], {}
+        self.path = types.SimpleNamespace(isdir=lambda p: False, join=os.path.join, basename=os.path.basename, dirname=os.path.dirname, split=os.path.split, exists=self.files.__contains__, getatime=lambda p: self.at(p)[1], getmtime=lambda p: self.times[p] if p in self.times else self.at(p)[2])
 
     def at(self, p):
         if p not in self.files:
@@ -437,6 +438,9 @@ class Disk:
         return self.files[p]
 
     stat = at
+
+    def listdir(self, d):
+        return [n for n in self.names if os.path.join(d, n) in self.files]
 
     def getpid(self):
         return self.pid
@@ -473,7 +477,7 @@ class Disk:
         return types.SimpleNamespace(name=p, write=write, flush=lambda: None, fileno=lambda: 3, close=lambda: None)
 
 
-def mdadd(rng):
+def mdmessage(rng):
     now = rng.choice([0.0, 0.5, 1.0, 1e9 + 0.1, 1735344000.999999, 1735344000.9999998, 86400.25, rng.random() * 2e9, rng.random() * 2e9, rng.random(), 4e9 + 1e-6, 0.000001, 2.0 ** 53])
     host = rng.choice(["h", "h.example.org", "a/b", "a:b", "/:/:", "", "\u00e9", "\\057", "a\\072:"])
     pid, count = rng.choice([1, 7, 4194304]), rng.choice([1, 1, 2, 10, 99999])
@@ -495,6 +499,11 @@ def mdadd(rng):
         buffer = io.BytesIO()
         email.generator.BytesGenerator(buffer, False, 0).flatten(message)
         raw = buffer.getvalue()
+    return now, host, pid, count, path, raw, kind, md, message
+
+
+def mdadd(rng):
+    now, host, pid, count, path, raw, kind, md, message = mdmessage(rng)
     # the names that the call will take, to put files there
     micro = int(now % 1 * 1e6)
     key = f"{int(now)}.M{micro}P{pid}Q{count}." + host.replace("/", "\\057").replace(":", "\\072")
@@ -526,7 +535,50 @@ def mdadd(rng):
     return case([bits(now), host, pid, count, path, raw, md, there], go)
 
 
-GEN = {"mdadd": mdadd, "zipglob": zipglob, "brace": brace, "addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
+def mdset(rng):
+    now, host, pid, count, path, raw, kind, md, message = mdmessage(rng)
+    key = f"{int(now)}.M{int(now % 1 * 1e6)}P{pid}Q{count}." + host.replace("/", "\\057").replace(":", "\\072")
+    names = [key + (":" + md[1] if kind == 2 and md[1] else "")]
+    names += [n for n in ["a", "a:2,S", "a:2,", "b:2,RS", "b", ".a", "c:1,x:y", "", ":2,S", "a.b:", key + ":2,T"] if rng.random() < (0.05 if n.startswith(key) else 0.5)]
+    rng.shuffle(names)
+    names = list(dict.fromkeys(names))
+    there = [os.path.join(path, d, n) for d in ("new", "cur", "tmp") for n in names if n and rng.random() < (0.02 if n.startswith(key) else 0.1 if d == "tmp" else 0.4)]
+    k = rng.choice(["a", "a", "b", "c", "a.b", "", key, "z", *(n.split(":")[0] for n in names if not n.startswith(key))])
+    # when the table was read, and the times of cur and new that it has noted, and that they have after `add`
+    read = rng.choice([now, now, now - 1, now - 2, now - 2.5, now - 100, 0.0, now + 5])
+    old = [rng.choice([0.0, 5.0, now]) for _ in range(2)]
+    times = [t + rng.choice([0.0, 1.0, 1.0]) for t in old]
+
+    def go():
+        disk = Disk(now, host, pid, there)
+        disk.names = names
+        cur, new = os.path.join(path, "cur"), os.path.join(path, "new")
+        disk.times = {cur: times[0], new: times[1]}
+        box = mailbox.Maildir.__new__(mailbox.Maildir)
+        box._path, box._paths = path, {"tmp": os.path.join(path, "tmp"), "new": new, "cur": cur}
+        box._toc, box._toc_mtimes, box._last_read, box._skewfactor = {}, {"cur": 0, "new": 0}, now, 0.1
+        keep = mailbox.os, mailbox.time, mailbox.socket
+        mailbox.os, mailbox.open = disk, disk.open
+        mailbox.time, mailbox.socket = types.SimpleNamespace(time=lambda: now), types.SimpleNamespace(gethostname=lambda: host)
+        mailbox.Maildir._count = count
+        try:
+            box.keys()
+            box._last_read, box._toc_mtimes = read, {"cur": old[0], "new": old[1]}
+            seen = [os.path.join(path, d, n) for d in ("tmp", "new", "cur") for n in [*names, k, *(k + ":" + n.split(":")[-1] for n in names)]]
+            try:
+                box[k] = message
+            except (mailbox.ExternalClashError, KeyError, FileNotFoundError) as e:
+                # the model's text of a FileNotFoundError has no path
+                raise type(e)(f"[Errno {e.errno}] {e.strerror}" if isinstance(e, OSError) else str(e), [p for p in seen if p in disk.files])  # str() of a KeyError is the repr of its text
+        finally:
+            mailbox.os, mailbox.time, mailbox.socket = keep
+            del mailbox.open
+        assert set(disk.files) <= set(seen)
+        return [(p, disk.files[p][0], bits(disk.files[p][1]), bits(disk.files[p][2])) for p in seen if p in disk.files]
+    return case([bits(now), host, pid, count, path, raw, md, names, there, k, (bits(read), *map(bits, old), *map(bits, times))], go)
+
+
+GEN = {"mdset": mdset, "mdadd": mdadd, "zipglob": zipglob, "brace": brace, "addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
 
 
 def gen_case(rng):
