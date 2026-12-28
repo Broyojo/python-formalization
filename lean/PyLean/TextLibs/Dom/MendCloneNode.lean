@@ -57,7 +57,7 @@ def CloneNodeLaw (f : CloneF) : Prop := (∀ n s deep d, Stops fun q => f q n s 
     ∃ g, f quiet (n + 1) s deep d x = (.ok x.h.top, { x with h := g, log := x.log ++ treeCalls x.h d x.ud [(s, x.h.top)] }) ∧ AttrCopy x.h g s d) ∧
   ((x.h.nd s).ty = 10 → (x.h.nd s).doc = some d → ∀ q, f q (n + 1) s deep d x = (.error ⟨"AssertionError", []⟩, x)) ∧
   ((x.h.nd s).ty = 10 → (x.h.nd s).doc ≠ none → (x.h.nd s).doc ≠ some d → Low x s →
-    ∃ y, f quiet (n + 1) s deep d x = (.ok x.h.top, y) ∧ TypeCopy x y s x.h.top 2 (some d) { ty := 10, name := afterColon (x.h.nd s).name, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d } deep)
+    ∃ y, f quiet (n + 1) s deep d x = (.ok x.h.top, y) ∧ TypeCopy x y s x.h.top 2 (some d) { ty := 10, name := afterColon (x.h.nd s).name, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d, noName := decide ((x.h.nd s).name = []) } deep)
 theorem cloneNodeLaw_proven : CloneNodeLaw cloneX := by
   refine ⟨cloneX_stops, fun x n s deep d => ⟨fun hd q => by unfold cloneX; rw [if_pos hd]; rfl, fun hd ht q => ?_, fun t G D hn => cloneX_tree G D hn, fun t G st ty dc D hn => cloneX_frag G st ty dc D hn, fun st ty dc => ?_, fun ty hd q => ?_, fun ty h1 h2 lo => ?_⟩⟩
   · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at ht
@@ -71,7 +71,7 @@ theorem cloneNodeLaw_proven : CloneNodeLaw cloneX := by
     rw [cloneX_plain quiet dc (by rw [ty]; decide) (by rw [ty]; decide) (by rw [ty]; decide)]
     simp only [onH, e, bndX_ok, hand_quiet]; rw [treeCalls_one]; rfl
   · unfold cloneX; rw [if_neg (by rw [hd]; simp)]; simp only [ty, if_pos hd]
-  · obtain ⟨y, e, C⟩ := typeSteps_ok 2 (some d) s deep { ty := 10, name := (nssplit (x.h.nd s).name).2, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d } x lo
+  · obtain ⟨y, e, C⟩ := typeSteps_ok 2 (some d) s deep { ty := 10, name := (nssplit (x.h.nd s).name).2, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d, noName := decide ((x.h.nd s).name = []) } x lo
     refine ⟨y, ?_, C⟩
     unfold cloneX; rw [if_neg h1]; simp only [ty, if_neg h2]; exact e
 
@@ -163,10 +163,10 @@ theorem cloneNode_wrong5 : ¬ CloneNodeLaw fun q n s deep d x => match cloneX q 
   have q := congrArg X.h (sndX_of e); simp only at q; rw [← q] at C
   have := congrArg Nd.spec C.attr; revert this; decide
 /-- a DocumentType of the same document is copied, as by its own cloneNode -/
-theorem cloneNode_wrong6 : ¬ CloneNodeLaw fun q n s deep d x => if (x.h.nd s).ty = 10 then typeSteps q 2 (some d) s deep { ty := 10, name := (x.h.nd s).name } x else cloneX q n s deep d x := fun H => by
+theorem cloneNode_wrong6 : ¬ CloneNodeLaw fun q n s deep d x => if (x.h.nd s).ty = 10 then typeSteps q 2 (some d) s deep { ty := 10, name := (x.h.nd s).name, noName := (x.h.nd s).noName } x else cloneX q n s deep d x := fun H => by
   have := congrArg (·.1.toOption) ((H.2 { h := heap [{ ty := 10, doc := some 1 }] } 0 0 false 1).2.2.2.2.2.1 rfl rfl quiet); revert this; decide
 /-- the entities and notations of the copy have no ownerDocument -/
-theorem cloneNode_wrong7 : ¬ CloneNodeLaw fun q n s deep d x => if (x.h.nd s).ty = 10 ∧ (x.h.nd s).doc ≠ some d ∧ (x.h.nd s).doc ≠ none then typeSteps q 2 none s deep { ty := 10, name := afterColon (x.h.nd s).name, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d } x else cloneX q n s deep d x := fun H => by
+theorem cloneNode_wrong7 : ¬ CloneNodeLaw fun q n s deep d x => if (x.h.nd s).ty = 10 ∧ (x.h.nd s).doc ≠ some d ∧ (x.h.nd s).doc ≠ none then typeSteps q 2 none s deep { ty := 10, name := afterColon (x.h.nd s).name, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d, noName := decide ((x.h.nd s).name = []) } x else cloneX q n s deep d x := fun H => by
   let x : X := { withSubs with h := withSubs.h.upd 0 fun u => { u with doc := some 7 } }
   have lo : Low x 0 := withSubs_low
   obtain ⟨y, e, C⟩ := (H.2 x 0 0 true 1).2.2.2.2.2.2 rfl (by decide) (by decide) lo

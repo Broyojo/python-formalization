@@ -30,7 +30,8 @@ def docRemove (p c : Nat) (h : H) : R Nat :=
 
 /-- The classes that are Childless -/
 def childless (t : Nat) : Bool := t == 3 || t == 4 || t == 7 || t == 8 || t == 10 || t == 12
-def noKids (h : H) (p : Nat) (cls m : String) : E := ⟨cls, [.s ((h.nd p).name ++ cs m)]⟩
+/-- `raise cls(self.nodeName + m)`; the nodeName None of a DocumentType without a name makes the sum fail -/
+def noKids (h : H) (p : Nat) (cls m : String) : E := if (h.nd p).noName = true then err "TypeError" "unsupported operand type(s) for +: 'NoneType' and 'str'" else ⟨cls, [.s ((h.nd p).name ++ cs m)]⟩
 
 /-- `p.removeChild(c)`: the method of the class of p; `Childless.removeChild` (:993-995), `Entity.removeChild` (:1414-1416) -/
 def removeChild (p c : Nat) (h : H) : R Nat :=

@@ -21,7 +21,7 @@ def CreateLaw : Prop := ∀ (h : H) (d : Nat) (q data : T) (ns : Option T), d < 
   createTextNode d data h = alloc { ty := 3, name := cs "#text", data := data, doc := some d } h ∧ createCDATASection d data h = alloc { ty := 4, name := cs "#cdata-section", data := data, doc := some d } h ∧
   createComment d data h = alloc { ty := 8, name := cs "#comment", data := data, doc := some d } h ∧ createProcessingInstruction d q data h = alloc { ty := 7, name := q, data := data, doc := some d } h ∧
   createDocumentFragment d h = alloc { ty := 11, name := cs "#document-fragment", doc := some d } h ∧
-  (∀ p s, createDocumentType q p s h = alloc { ty := 10, name := (nssplit q).2, pub := p, sys := s } h) ∧
+  (∀ p s, createDocumentType q p s h = alloc { ty := 10, name := (nssplit q).2, pub := p, sys := s, noName := decide (q = []) } h) ∧
   createAttribute d q h = (.ok h.top, (alloc { ty := 3, name := cs "#text" } (alloc { ty := 2, name := q, kids := [h.top + 1], doc := some d } h).2).2) ∧
   createAttributeNS d ns q h = (.ok h.top, (alloc { ty := 3, name := cs "#text" } (alloc { ty := 2, name := q, ns := ns, pre := (nssplit q).1, loc := some (some (nssplit q).2), kids := [h.top + 1], doc := some d } h).2).2)
 theorem newAttr_ok (d : Nat) (h : H) (q : T) (ns loc pre : Option T) : (match withDoc d (newAttr q ns loc pre h) with | (a, h) => bnd (setValue a [] h) fun _ h => ((.ok a, h) : R Nat)) =
@@ -47,10 +47,10 @@ theorem createLaw_proven : CreateLaw := by
 /-! ### The refusals: classes that take no children, and Entity -/
 def RefuseLaw : Prop := ∀ (h : H) (n p : Nat) (c o : Nat) (r : Option Nat),
   (childless (h.nd p).ty = true →
-    appendChild (n + 1) p c h = (.error ⟨"HierarchyRequestErr", [.s ((h.nd p).name ++ cs " nodes cannot have children")]⟩, h) ∧
-    insertBefore (n + 1) p c r h = (.error ⟨"HierarchyRequestErr", [.s ((h.nd p).name ++ cs " nodes do not have children")]⟩, h) ∧
-    replaceChild n p c o h = (.error ⟨"HierarchyRequestErr", [.s ((h.nd p).name ++ cs " nodes do not have children")]⟩, h) ∧
-    removeChild p o h = (.error ⟨"NotFoundErr", [.s ((h.nd p).name ++ cs " nodes do not have children")]⟩, h) ∧ normalize (n + 1) p h = (.ok (), h)) ∧
+    appendChild (n + 1) p c h = (.error (if (h.nd p).noName = true then err "TypeError" "unsupported operand type(s) for +: 'NoneType' and 'str'" else ⟨"HierarchyRequestErr", [.s ((h.nd p).name ++ cs " nodes cannot have children")]⟩), h) ∧
+    insertBefore (n + 1) p c r h = (.error (if (h.nd p).noName = true then err "TypeError" "unsupported operand type(s) for +: 'NoneType' and 'str'" else ⟨"HierarchyRequestErr", [.s ((h.nd p).name ++ cs " nodes do not have children")]⟩), h) ∧
+    replaceChild n p c o h = (.error (if (h.nd p).noName = true then err "TypeError" "unsupported operand type(s) for +: 'NoneType' and 'str'" else ⟨"HierarchyRequestErr", [.s ((h.nd p).name ++ cs " nodes do not have children")]⟩), h) ∧
+    removeChild p o h = (.error (if (h.nd p).noName = true then err "TypeError" "unsupported operand type(s) for +: 'NoneType' and 'str'" else ⟨"NotFoundErr", [.s ((h.nd p).name ++ cs " nodes do not have children")]⟩), h) ∧ normalize (n + 1) p h = (.ok (), h)) ∧
   ((h.nd p).ty = 6 →
     appendChild (n + 1) p c h = (.error (err "HierarchyRequestErr" "cannot append children to an entity node"), h) ∧ insertBefore (n + 1) p c r h = (.error (err "HierarchyRequestErr" "cannot insert children below an entity node"), h) ∧
     replaceChild n p c o h = (.error (err "HierarchyRequestErr" "cannot replace children of an entity node"), h) ∧ removeChild p o h = (.error (err "HierarchyRequestErr" "cannot remove children from an entity node"), h))

@@ -74,7 +74,7 @@ def show(w, n):
             [[k, w.of(v)] for k, v in n._id_cache.items()] if doc else [], None if not doc or n._id_search_stack is None else [w.of(x) for x in n._id_search_stack],
             n._magic_id_count if doc else 0, w.of(n.doctype) if doc else None,
             n.publicId if t == 10 else None, n.systemId if t == 10 else None, n.internalSubset if t == 10 else None,
-            n.encoding if doc else None, n.version if doc else None, n.standalone if doc else None]
+            n.encoding if doc else None, n.version if doc else None, n.standalone if doc else None, t == 10 and n.name is None]
 
 
 def shows(w):
@@ -163,7 +163,7 @@ def build(rng):
     for _ in range(rng.choice([1, 1, 2])):
         d = M.Document()
         if rng.random() < 0.3:
-            t = I.createDocumentType(rng.choice(["a", "p:b"]), rng.choice([None, "", "pub"]), rng.choice([None, "sys"]))
+            t = I.createDocumentType(rng.choice(["a", "p:b", "a", "p:b", "", None, "a:"]), rng.choice([None, "", "pub"]), rng.choice([None, "sys"]))
             t.internalSubset = rng.choice([None, "", "<!ELEMENT a ANY>"])
             if rng.random() < 0.7:
                 d.appendChild(t)

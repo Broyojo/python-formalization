@@ -231,7 +231,7 @@ theorem namesLaw_proven : NamesLaw := by
 def CopyLaw : Prop := ∀ (h : H) (n d x : Nat) (deep : Bool),
   ((h.nd x).ty = 9 → importNode n d x deep h = (.error (err "NotSupportedErr" "cannot import document nodes"), h) ∧ cloneNode n x false h = (.ok none, h)) ∧
   ((h.nd x).ty = 10 → importNode n d x deep h = (.error (err "NotSupportedErr" "cannot import document type nodes"), h) ∧
-    ((h.nd x).doc ≠ none → cloneNode n x deep h = (.ok none, h)) ∧ ((h.nd x).doc = none → cloneNode n x deep h = (.ok (some h.top), (alloc { ty := 10, name := (h.nd x).name } h).2)))
+    ((h.nd x).doc ≠ none → cloneNode n x deep h = (.ok none, h)) ∧ ((h.nd x).doc = none → cloneNode n x deep h = (.ok (some h.top), (alloc { ty := 10, name := (h.nd x).name, noName := (h.nd x).noName } h).2)))
 theorem copyLaw_proven : CopyLaw := by
   intro h n d x deep
   refine ⟨fun t => ⟨by unfold importNode; rw [if_pos t], by unfold cloneNode; rw [if_pos t, if_pos rfl]⟩, fun t => ?_⟩

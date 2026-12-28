@@ -79,7 +79,7 @@ def createAttributeNS (d : Nat) (ns : Option T) (q : T) (h : H) : R Nat :=
   let (a, h) := withDoc d (newAttr q ns (some (nssplit q).2) (nssplit q).1 h)
   bnd (setValue a [] h) fun _ h => (.ok a, h)
 /-- `DocumentType(name)` with the two ids (:1330-1336, :1492-1496) -/
-def createDocumentType (q : T) (pub sys : Option T) (h : H) : Nat × H := alloc { ty := 10, name := (nssplit q).2, pub := pub, sys := sys } h
+def createDocumentType (q : T) (pub sys : Option T) (h : H) : Nat × H := alloc { ty := 10, name := (nssplit q).2, pub := pub, sys := sys, noName := decide (q = []) } h
 
 /-! ### `_clone_node` (:1903-1982). The nodes have no user data, and a DocumentType no entities and notations. -/
 /-- `for attr in node.attributes.values(): ...` (:1915-1918) -/
@@ -138,7 +138,7 @@ def cloneNode (n x : Nat) (deep : Bool) (h : H) : R (Option Nat) :=
     bnd (cloneDocKids n c (h.nd x).kids h) fun _ h => (.ok (some c), h)
   else if (h.nd x).ty = 10 then
     if (h.nd x).doc ≠ none then (.ok none, h) else
-    let (c, h) := alloc { ty := 10, name := (h.nd x).name } h
+    let (c, h) := alloc { ty := 10, name := (h.nd x).name, noName := (h.nd x).noName } h
     (.ok (some c), h)
   else bnd (cloneNode_ n x deep ((h.nd x).doc.getD x) h) fun c h => (.ok (some c), h)
 /-- `Document.importNode` (:1823-1828) -/

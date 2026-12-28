@@ -14,7 +14,7 @@ def jp (l : List Json) : Json := .arr l.toArray
 def jnd (x : Nd) : Json := jp [jn x.ty, jt x.name, jt x.data, jo jt x.ns, jo jt x.pre, jo (fun o => jp [jo jt o]) x.loc,
   jo jn x.parent, jo jn x.prev, jo jn x.next, jo jn x.doc, jp (x.kids.map jn),
   jo (fun l => jp (l.map fun p => jp [jt p.1, jn p.2])) x.attrs, jo (fun l => jp (l.map fun p => jp [jo jt p.1.1, jo jt p.1.2, jn p.2])) x.attrsNS,
-  toJson x.magic, jo jn x.owner, toJson x.isId, toJson x.spec, jp (x.cache.map fun p => jp [jt p.1, jn p.2]), jo (fun l => jp (l.map jn)) x.stack, toJson x.count, jo jn x.doctype, jo jt x.pub, jo jt x.sys, jo jt x.sub, jo jt x.enc, jo jt x.ver, jo (toJson ·) x.alone]
+  toJson x.magic, jo jn x.owner, toJson x.isId, toJson x.spec, jp (x.cache.map fun p => jp [jt p.1, jn p.2]), jo (fun l => jp (l.map jn)) x.stack, toJson x.count, jo jn x.doctype, jo jt x.pub, jo jt x.sys, jo jt x.sub, jo jt x.enc, jo jt x.ver, jo (toJson ·) x.alone, toJson x.noName]
 def ls (j : Json) : Except String (List Json) := do return (← j.getArr?).toList
 def rt (j : Json) : Except String T := do return cs (← j.getStr?)
 def ro (f : Json → Except String α) (j : Json) : Except String (Option α) := if j == .null then .ok none else some <$> f j
@@ -27,7 +27,7 @@ def rnd (j : Json) : Except String Nd := do
   let ns ← ro (rl fun p => do return ((← ro rt (← ix p 0), ← ro rt (← ix p 1)), ← rn (← ix p 2))) (← ix j 12)
   let cache ← rl (fun p => do return (← rt (← ix p 0), ← rn (← ix p 1))) (← ix j 17)
   return ⟨← rn (← ix j 0), ← rt (← ix j 1), ← rt (← ix j 2), ← ro rt (← ix j 3), ← ro rt (← ix j 4), loc, ← ro rn (← ix j 6), ← ro rn (← ix j 7), ← ro rn (← ix j 8), ← ro rn (← ix j 9),
-    ← rl rn (← ix j 10), attrs, ns, ← (← ix j 13).getInt?, ← ro rn (← ix j 14), ← (← ix j 15).getBool?, ← (← ix j 16).getBool?, cache, ← ro (rl rn) (← ix j 18), ← (← ix j 19).getInt?, ← ro rn (← ix j 20), ← ro rt (← ix j 21), ← ro rt (← ix j 22), ← ro rt (← ix j 23), ← ro rt (← ix j 24), ← ro rt (← ix j 25), ← ro Json.getBool? (← ix j 26)⟩
+    ← rl rn (← ix j 10), attrs, ns, ← (← ix j 13).getInt?, ← ro rn (← ix j 14), ← (← ix j 15).getBool?, ← (← ix j 16).getBool?, cache, ← ro (rl rn) (← ix j 18), ← (← ix j 19).getInt?, ← ro rn (← ix j 20), ← ro rt (← ix j 21), ← ro rt (← ix j 22), ← ro rt (← ix j 23), ← ro rt (← ix j 24), ← ro rt (← ix j 25), ← ro Json.getBool? (← ix j 26), ← (← ix j 27).getBool?⟩
 def je (e : E) : Json := if e.cls = "model fuel" then jp [toJson "exc", toJson "outOfFuel", jp []] else jp [toJson "exc", toJson e.cls, jp (e.args.map fun | .s t => jt t | .p a b => jp [jo jt a, jo jt b])]
 def fuelD : Nat := 60
 /-- An operation by its name, with the arguments in JSON -/

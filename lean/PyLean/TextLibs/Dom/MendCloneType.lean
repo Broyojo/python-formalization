@@ -138,12 +138,12 @@ theorem bndX_assoc (r : RX α) (f : α → X → RX β) (g : β → X → RX γ)
 def TypeCloneLaw (f : Fl → Nat → Bool → X → RX (Option Nat)) : Prop :=
   (∀ s deep, Stops fun q => f q s deep) ∧ ∀ s deep x,
     ((x.h.nd s).doc ≠ none → ∀ q, f q s deep x = (.ok none, x)) ∧
-    ((x.h.nd s).doc = none → Low x s → ∃ y, f quiet s deep x = (.ok (some x.h.top), y) ∧ TypeCopy x y s x.h.top 1 none { ty := 10, name := (x.h.nd s).name } deep)
+    ((x.h.nd s).doc = none → Low x s → ∃ y, f quiet s deep x = (.ok (some x.h.top), y) ∧ TypeCopy x y s x.h.top 1 none { ty := 10, name := (x.h.nd s).name, noName := (x.h.nd s).noName } deep)
 theorem typeCloneLaw_proven : TypeCloneLaw cloneType := by
   refine ⟨cloneType_stops, fun s deep x => ⟨fun hd q => by unfold cloneType; rw [if_neg hd], fun hd lo => ?_⟩⟩
-  obtain ⟨y, e, C⟩ := typeSteps_ok 1 none s deep { ty := 10, name := (x.h.nd s).name } x lo
+  obtain ⟨y, e, C⟩ := typeSteps_ok 1 none s deep { ty := 10, name := (x.h.nd s).name, noName := (x.h.nd s).noName } x lo
   refine ⟨y, ?_, C⟩
-  have : cloneType quiet s deep x = bndX (typeSteps quiet 1 none s deep { ty := 10, name := (x.h.nd s).name } x) fun c x => (.ok (some c), x) := by
+  have : cloneType quiet s deep x = bndX (typeSteps quiet 1 none s deep { ty := 10, name := (x.h.nd s).name, noName := (x.h.nd s).noName } x) fun c x => (.ok (some c), x) := by
     unfold cloneType; rw [if_pos hd]
     unfold typeSteps
     simp only [bndX_assoc]; rfl

@@ -28,7 +28,7 @@ def err (c : String) (m : String) : E := ⟨c, [.s (cs m)]⟩
 /-- `(namespaceURI, localName)`, a key of `_attrsNS` -/
 abbrev Key := Option T × Option T
 
-/-- The attributes of a node. `loc` is `_localName`: `none` if it was never set. `cache`, `stack`, `count`, `doctype` are those of a Document (`_id_cache`, `_id_search_stack`, `_magic_id_count`), `owner`, `isId`, `spec` those of an Attr (`ownerElement`, `_is_id`, `specified`), `magic` is `_magic_id_nodes` of an Element; `pub`, `sys`, `sub` are publicId, systemId and internalSubset, `enc`, `ver`, `alone` are encoding, version and standalone of a Document. -/
+/-- The attributes of a node. `loc` is `_localName`: `none` if it was never set. `cache`, `stack`, `count`, `doctype` are those of a Document (`_id_cache`, `_id_search_stack`, `_magic_id_count`), `owner`, `isId`, `spec` those of an Attr (`ownerElement`, `_is_id`, `specified`), `magic` is `_magic_id_nodes` of an Element; `pub`, `sys`, `sub` are publicId, systemId and internalSubset, `enc`, `ver`, `alone` are encoding, version and standalone of a Document. `noName`: the name of a DocumentType is None (then `name` is empty). -/
 structure Nd where
   ty : Nat := 0
   name : T := []
@@ -57,6 +57,7 @@ structure Nd where
   enc : Option T := none
   ver : Option T := none
   alone : Option Bool := none
+  noName : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
 /-- The heap: the nodes, and the number that the next new node gets -/

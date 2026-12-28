@@ -41,6 +41,8 @@ def eachW (f : Nat → W → Wr) : List Nat → W → Wr
   | [], w => (.ok (), w)
   | c :: r, w => wbnd (f c w) (eachW f r)
 def quoted (l r : String) (t : T) : T := cs l ++ t ++ cs r
+/-- What `StringIO.write(None)` raises (Modules/_io/stringio.c) -/
+def noText : E := err "TypeError" "string argument expected, got 'NoneType'"
 /-- `node.writexml(writer, indent, addindent, newl)`: Element (:885-915), ProcessingInstruction (:1028-1029), Text (:1128-1129), Comment (:1223-1226), CDATASection (:1235-1238), DocumentType (:1368-1380), Document without encoding and standalone (:1830-1842). The other classes have no such method. -/
 def writexml : Nat → Nat → T → T → T → W → Wr
   | 0, _, _, _, _, w => (.error outOfFuel, w)
@@ -65,7 +67,9 @@ def writexml : Nat → Nat → T → T → T → W → Wr
     | 4 => if hasCdEnd N.data = true then (.error (err "ValueError" "']]>' not allowed in a CDATA section"), w)
       else (.ok (), put (quoted "<![CDATA[" "]]>" N.data) w)
     | 10 =>
-      let w := put (cs "<!DOCTYPE " ++ N.name) w
+      let w := put (cs "<!DOCTYPE ") w
+      if N.noName = true then (.error noText, w) else
+      let w := put N.name w
       let w := if full N.pub = true then put (nl ++ cs "  PUBLIC '" ++ N.pub.getD [] ++ cs "'" ++ nl ++ cs "  '" ++ N.sys.getD (cs "None") ++ cs "'") w
         else if full N.sys = true then put (nl ++ cs "  SYSTEM '" ++ N.sys.getD [] ++ cs "'") w else w
       let w := match N.sub with | some s => put (quoted " [" "]" s) w | none => w
@@ -78,7 +82,7 @@ def writeDoc (n x : Nat) (ind add nl : T) (enc : Option T) (alone : Option Bool)
     (match alone with | some b => [quoted "standalone=\"" "\"" (cs (if b then "yes" else "no"))] | none => [])
   let line := cs "<?xml version=\"1.0\" " ++ (cs " ").intercalate decl ++ cs "?>" ++ nl
   eachW (fun c w => writexml n c ind add nl w) (w.2.nd x).kids (put line w)
-/-- `toprettyxml(indent, newl, encoding, standalone)` (:52-69). `codec e` is what a TextIOWrapper with the encoding e makes of a text; none for an encoding that is not known: then the wrapper is not made and nothing is written. Without encoding the result is the text. `toxml(encoding, standalone)` (:49-50) is this with two empty texts. -/
+/-- `toprettyxml(indent, newl, encoding, standalone)` (:52-69). `codec e` is what a TextIOWrapper with the encoding e makes of a text; none for an encoding that is not known: then the wrapper is not made and nothing is written. Without encoding the writer is a StringIO, and the result is its text; None for a text is a TypeError of the writer. `toxml(encoding, standalone)` (:49-50) is this with two empty texts. -/
 def toprettyxml (codec : T → Option (T → T)) (n x : Nat) (indent newl : T) (enc : Option T) (alone : Option Bool) (h : H) : R T :=
   let code : Except E (T → T) := match enc with
     | none => .ok id
@@ -86,7 +90,7 @@ def toprettyxml (codec : T → Option (T → T)) (n x : Nat) (indent newl : T) (
   match code with
   | .error e => (.error e, h)
   | .ok f => match (if (h.nd x).ty = 9 then writeDoc n x [] indent newl enc alone ([], h) else writexml n x [] indent newl ([], h)) with
-    | (.error e, w) => (.error e, w.2)
+    | (.error e, w) => (.error (if enc ≠ none ∧ e = noText then err "TypeError" "write() argument must be str, not None" else e), w.2)
     | (.ok (), w) => (.ok (f w.1), w.2)
 def toxml (codec : T → Option (T → T)) (n x : Nat) (enc : Option T) (alone : Option Bool) (h : H) : R T := toprettyxml codec n x [] [] enc alone h
 end PyLean.TextLibs.Dom

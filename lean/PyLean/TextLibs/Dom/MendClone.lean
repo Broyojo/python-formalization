@@ -47,7 +47,7 @@ def newDt (u : Nd) (x : X) : Nat × X :=
 /-- `DocumentType.cloneNode` (:1341-1366) -/
 def cloneType (fails : Fl) (s : Nat) (deep : Bool) (x : X) : RX (Option Nat) :=
   if (x.h.nd s).doc = none then
-    let (c, x) := newDt { ty := 10, name := (x.h.nd s).name } x
+    let (c, x) := newDt { ty := 10, name := (x.h.nd s).name, noName := (x.h.nd s).noName } x
     bndX (if deep = true then bndX (subLoop fails 1 false none c (x.nots s) x) fun _ x => subLoop fails 1 true none c (x.ents s) x else (.ok (), x)) fun _ x =>
     bndX (handX fails 1 s c x) fun _ x => (.ok (some c), x)
   else (.ok none, x)
@@ -74,7 +74,7 @@ def cloneX (fails : Fl) : Nat → Nat → Bool → Nat → X → RX Nat
       bndX (handX fails op s c x) fun _ x => (.ok c, x)
     | 10 =>
       if (x.h.nd s).doc = some d then (.error ⟨"AssertionError", []⟩, x) else
-      let (c, x) := newDt { ty := 10, name := (nssplit (x.h.nd s).name).2, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d } x
+      let (c, x) := newDt { ty := 10, name := (nssplit (x.h.nd s).name).2, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d, noName := decide ((x.h.nd s).name = []) } x
       bndX (if deep = true then bndX (subLoop fails 2 false (some d) c (x.nots s) x) fun _ x => subLoop fails 2 true (some d) c (x.ents s) x else (.ok (), x)) fun _ x =>
       bndX (handX fails 2 s c x) fun _ x => (.ok c, x)
     | _ => bndX (onH (cloneNode_ (n + 1) s deep d) x) fun c x => bndX (handX fails op s c x) fun _ x => (.ok c, x)
@@ -168,7 +168,7 @@ theorem cloneType_stops (s : Nat) (deep : Bool) : Stops fun q => cloneType q s d
   refine stops_dep fun x => ?_
   by_cases hd : (x.h.nd s).doc = none
   · refine ⟨fun q y => (fun q x' => bndX (if deep = true then bndX (subLoop q 1 false none x.h.top (x'.nots s) x') fun _ z => subLoop q 1 true none x.h.top (z.ents s) z else (.ok (), x')) fun _ x' =>
-      bndX (handX q 1 s x.h.top x') fun _ x' => (.ok (some x.h.top), x')) q (newDt { ty := 10, name := (x.h.nd s).name } y).2, ?_, fun q => by unfold cloneType; rw [if_pos hd]; rfl⟩
+      bndX (handX q 1 s x.h.top x') fun _ x' => (.ok (some x.h.top), x')) q (newDt { ty := 10, name := (x.h.nd s).name, noName := (x.h.nd s).noName } y).2, ?_, fun q => by unfold cloneType; rw [if_pos hd]; rfl⟩
     exact stops_at (stops_last (stops_subs 1 none s x.h.top deep) 1 s x.h.top _) _ fun _ => rfl
   · exact ⟨fun _ x => (.ok none, x), stops_pure _ fun _ => rfl, fun q => by unfold cloneType; rw [if_neg hd]⟩
 theorem stops_kids {f : Fl → Nat → X → RX Nat} (F : ∀ k, Stops fun q => f q k) (c : Nat) : ∀ l, Stops fun q => kidsX (f q) c l
@@ -199,7 +199,7 @@ theorem cloneX_stops : ∀ (n s : Nat) (deep : Bool) (d : Nat), Stops fun q => c
     · by_cases h2 : (x.h.nd s).doc = some d
       · exact ⟨fun _ x => (.error ⟨"AssertionError", []⟩, x), stops_pure _ fun _ => rfl, fun q => by unfold cloneX; rw [if_neg hd]; simp only [t10, if_pos h2]⟩
       · refine ⟨fun q y => (fun q x' => bndX (if deep = true then bndX (subLoop q 2 false (some d) x.h.top (x'.nots s) x') fun _ z => subLoop q 2 true (some d) x.h.top (z.ents s) z else (.ok (), x')) fun _ x' =>
-          bndX (handX q 2 s x.h.top x') fun _ x' => (.ok x.h.top, x')) q (newDt { ty := 10, name := (nssplit (x.h.nd s).name).2, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d } y).2, ?_, fun q => by unfold cloneX; rw [if_neg hd]; simp only [t10, if_neg h2]; rfl⟩
+          bndX (handX q 2 s x.h.top x') fun _ x' => (.ok x.h.top, x')) q (newDt { ty := 10, name := (nssplit (x.h.nd s).name).2, pub := (x.h.nd s).pub, sys := (x.h.nd s).sys, doc := some d, noName := decide ((x.h.nd s).name = []) } y).2, ?_, fun q => by unfold cloneX; rw [if_neg hd]; simp only [t10, if_neg h2]; rfl⟩
         exact stops_at (stops_last (stops_subs 2 (some d) s x.h.top deep) 2 s x.h.top _) _ fun _ => rfl
     · refine ⟨fun q => fun y => bndX ((fun _ => onH (cloneNode_ (n + 1) s deep d)) q y) fun c y => bndX (handX q (if (x.h.nd s).doc = some d then 1 else 2) s c y) fun _ y => (.ok c, y), ?_, fun q => cloneX_plain q hd t1 t11 t10⟩
       exact stops_bnd (stops_pure _ fun _ => rfl) fun c => stops_bnd (g := fun _ (_ : Unit) x => ((.ok c, x) : RX Nat)) (stops_hand _ s c) fun _ => stops_pure _ fun _ => rfl

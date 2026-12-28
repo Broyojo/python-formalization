@@ -359,7 +359,7 @@ theorem toXmlLaw_proven : ToXmlLaw := by
     | none => simp only [if_neg t9, W, List.nil_append]; rfl
     | some e => cases hc : codec e <;> simp only [if_neg t9, W, hc, Option.map_some, List.nil_append]
 
-/-- One node of the classes without children, for all texts: a Text is written with `indent` and `newl` inside the escaping, a CDATA section without them; a comment with `--` and a CDATA section with `]]>` raise and nothing is written. A DocumentType has its ids and its internalSubset as they are. No attribute of the node plays a part but those named. -/
+/-- One node of the classes without children, for all texts: a Text is written with `indent` and `newl` inside the escaping, a CDATA section without them; a comment with `--` and a CDATA section with `]]>` raise and nothing is written. A DocumentType has its ids and its internalSubset as they are; if its name is None, a StringIO raises TypeError after '<!DOCTYPE '. No attribute of the node plays a part but those named. -/
 def LeafLaw : Prop := ∀ (h : H) (x n : Nat) (ind add nl t : T),
   ((h.nd x).ty = 3 → writexml (n + 1) x ind add nl (t, h) = (.ok (), (t ++ esc (ind ++ (h.nd x).data ++ nl), h))) ∧
   ((h.nd x).ty = 7 → writexml (n + 1) x ind add nl (t, h) = (.ok (), (t ++ ind ++ cs "<?" ++ (h.nd x).name ++ cs " " ++ (h.nd x).data ++ cs "?>" ++ nl, h))) ∧
@@ -367,7 +367,8 @@ def LeafLaw : Prop := ∀ (h : H) (x n : Nat) (ind add nl t : T),
     (¬ ∃ a b, (h.nd x).data = a ++ cs "--" ++ b) ∧ writexml (n + 1) x ind add nl (t, h) = (.ok (), (t ++ ind ++ cs "<!--" ++ (h.nd x).data ++ cs "-->" ++ nl, h))) ∧
   ((h.nd x).ty = 4 → writexml (n + 1) x ind add nl (t, h) = (.error (err "ValueError" "']]>' not allowed in a CDATA section"), (t, h)) ∧ (∃ a b, (h.nd x).data = a ++ cs "]]>" ++ b) ∨
     (¬ ∃ a b, (h.nd x).data = a ++ cs "]]>" ++ b) ∧ writexml (n + 1) x ind add nl (t, h) = (.ok (), (t ++ cs "<![CDATA[" ++ (h.nd x).data ++ cs "]]>", h))) ∧
-  ((h.nd x).ty = 10 → writexml (n + 1) x ind add nl (t, h) = (.ok (), (t ++ cs "<!DOCTYPE " ++ (h.nd x).name ++
+  ((h.nd x).ty = 10 → (h.nd x).noName = true → writexml (n + 1) x ind add nl (t, h) = (.error (err "TypeError" "string argument expected, got 'NoneType'"), (t ++ cs "<!DOCTYPE ", h))) ∧
+  ((h.nd x).ty = 10 → (h.nd x).noName = false → writexml (n + 1) x ind add nl (t, h) = (.ok (), (t ++ cs "<!DOCTYPE " ++ (h.nd x).name ++
       (match (h.nd x).pub, (h.nd x).sys with
         | some (p :: ps), s => nl ++ cs "  PUBLIC '" ++ p :: ps ++ cs "'" ++ nl ++ cs "  '" ++ s.getD (cs "None") ++ cs "'"
         | _, some (c :: r) => nl ++ cs "  SYSTEM '" ++ c :: r ++ cs "'"
@@ -411,7 +412,7 @@ theorem cd_iff (t : T) : hasCdEnd t = true ↔ ∃ p q, t = p ++ cs "]]>" ++ q :
     · next h => cases h
 theorem leafLaw_proven : LeafLaw := by
   intro h x n ind add nl t
-  refine ⟨fun hx => ?_, fun hx => ?_, fun hx => ?_, fun hx => ?_, fun hx => ?_⟩
+  refine ⟨fun hx => ?_, fun hx => ?_, fun hx => ?_, fun hx => ?_, fun hx nn => ?_, fun hx nn => ?_⟩
   · simp [writexml, hx, put, escLaw_proven _ _, esc]
   · simp [writexml, hx, put, quoted]
   · have := pair_iff 45 45 (h.nd x).data
@@ -425,7 +426,8 @@ theorem leafLaw_proven : LeafLaw := by
     by_cases hp : hasCdEnd (h.nd x).data = true
     · left; rw [if_pos hp]; exact ⟨rfl, this.1 hp⟩
     · right; rw [if_neg hp]; exact ⟨fun hh => hp (this.2 hh), by simp [put, quoted]⟩
-  · simp only [writexml, hx]
+  · simp only [writexml, hx, nn]; rfl
+  · simp only [writexml, hx, nn, Bool.false_eq_true, if_false]
     cases (h.nd x).pub with
     | none => cases (h.nd x).sys with
       | none => cases (h.nd x).sub <;> simp [put, full, quoted]

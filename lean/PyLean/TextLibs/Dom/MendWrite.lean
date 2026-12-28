@@ -18,7 +18,7 @@ inductive Ch
   | cdata (t : T) (next : Ch)
   | comment (t : T) (next : Ch)
   | pi (target data : T) (next : Ch)
-  | dt (name : T) (pub sys sub : Option T) (next : Ch)
+  | dt (name : Option T) (pub sys sub : Option T) (next : Ch)
   deriving DecidableEq, Repr
 /-- The nodes `l` of the heap are the trees `f`. An Element has the attributes that `_attrs` has, with the keys of that dict as their names. -/
 inductive Is (h : H) : List Nat → Ch → Prop
@@ -29,7 +29,7 @@ inductive Is (h : H) : List Nat → Ch → Prop
   | cdata (c : Nat) (r : List Nat) (next : Ch) : (h.nd c).ty = 4 → Is h r next → Is h (c :: r) (.cdata (h.nd c).data next)
   | comment (c : Nat) (r : List Nat) (next : Ch) : (h.nd c).ty = 8 → Is h r next → Is h (c :: r) (.comment (h.nd c).data next)
   | pi (c : Nat) (r : List Nat) (next : Ch) : (h.nd c).ty = 7 → Is h r next → Is h (c :: r) (.pi (h.nd c).name (h.nd c).data next)
-  | dt (c : Nat) (r : List Nat) (next : Ch) : (h.nd c).ty = 10 → Is h r next → Is h (c :: r) (.dt (h.nd c).name (h.nd c).pub (h.nd c).sys (h.nd c).sub next)
+  | dt (c : Nat) (r : List Nat) (next : Ch) : (h.nd c).ty = 10 → Is h r next → Is h (c :: r) (.dt (if (h.nd c).noName = true then none else some (h.nd c).name) (h.nd c).pub (h.nd c).sys (h.nd c).sub next)
 
 /-- What is written, and the exception that ends it, if one does -/
 abbrev Out := Option E × T
@@ -57,21 +57,21 @@ def out (add nl : T) : T → Ch → Out
   | ind, .cdata t next => (cdataOut t).next (out add nl ind next)
   | ind, .comment t next => Out.next (if hasPair 45 45 t = true then (some (err "ValueError" "'--' is not allowed in a comment node"), []) else say (ind ++ cs "<!--" ++ t ++ cs "-->" ++ nl)) (out add nl ind next)
   | ind, .pi a b next => (say (ind ++ cs "<?" ++ a ++ cs " " ++ b ++ cs "?>" ++ nl)).next (out add nl ind next)
-  | ind, .dt n p s u next => (say (dtOut n p s u nl)).next (out add nl ind next)
+  | ind, .dt n p s u next => (match n with | some n => say (dtOut n p s u nl) | none => (some (err "TypeError" "string argument expected, got 'NoneType'"), cs "<!DOCTYPE ")).next (out add nl ind next)
 
 /-- The writer had t before. -/
 def res (o : Out) (t : T) (h : H) : Wr := (match o.1 with | none => .ok () | some e => .error e, (t ++ o.2, h))
 theorem res_next (a b : Out) (t : T) (h : H) : res (a.next b) t h = match a.1 with | none => res b (t ++ a.2) h | some e => res a t h := by
   obtain ⟨x, y⟩ := a; cases x <;> simp [Out.next, res]
 abbrev Doc := Nat → Nat → T → T → T → Option T → Option Bool → W → Wr
-/-- `d.writexml(writer, indent, addindent, newl, encoding, standalone)` for any texts: the declaration with `newl`, without `indent`, and then the children, each with `indent`. The declaration has the encoding if it is neither None nor empty and standalone if it is not None. The first node with a forbidden text raises ValueError; what is before it is written. No node changes, but that an Element may get two empty dicts. (n bounds the depth.) -/
+/-- `d.writexml(writer, indent, addindent, newl, encoding, standalone)` for any texts: the declaration with `newl`, without `indent`, and then the children, each with `indent`. The declaration has the encoding if it is neither None nor empty and standalone if it is not None. The first node with a forbidden text raises ValueError; what is before it is written. A DocumentType with the name None (that of `createDocumentType('', …)`) raises the TypeError of a StringIO, after '<!DOCTYPE '. No node changes, but that an Element may get two empty dicts. (n bounds the depth.) -/
 def DocWriteLaw (f : Doc) : Prop := ∀ (h : H) (x : Nat) (ch : Ch), Is h (h.nd x).kids ch → ∃ n0, ∀ n, n0 ≤ n → ∀ ind add nl enc alone t, ∃ h', Ens h h' ∧
   f n x ind add nl enc alone (t, h) = res ((say (decl enc alone ++ nl)).next (out add nl ind ch)) t h'
 
-theorem same2 {h h' : H} (e : Ens h h') (x : Nat) : (h'.nd x).sys = (h.nd x).sys ∧ (h'.nd x).sub = (h.nd x).sub := by
+theorem same2 {h h' : H} (e : Ens h h') (x : Nat) : (h'.nd x).sys = (h.nd x).sys ∧ (h'.nd x).sub = (h.nd x).sub ∧ (h'.nd x).noName = (h.nd x).noName := by
   rcases e.2 x with p | ⟨p1, p2⟩
-  · rw [p]; exact ⟨rfl, rfl⟩
-  · rw [p2]; exact ⟨rfl, rfl⟩
+  · rw [p]; exact ⟨rfl, rfl, rfl⟩
+  · rw [p2]; exact ⟨rfl, rfl, rfl⟩
 theorem is_shape {h : H} {l : List Nat} {f : Ch} (r : Is h l f) : (f = .nil → l = []) ∧ (∀ x, single f = some x → ∃ k, l = [k] ∧ (((h.nd k).ty = 3 ∧ x = say (esc (h.nd k).data)) ∨ ((h.nd k).ty = 4 ∧ x = cdataOut (h.nd k).data))) ∧
     (f ≠ .nil → single f = none → ∃ k r, l = k :: r ∧ ¬(r = [] ∧ isText (h.nd k).ty = true)) := by
   cases r with
@@ -175,8 +175,12 @@ theorem write_all {h : H} {l : List Nat} {f : Ch} (r : Is h l f) : ∃ n0, ∀ n
     obtain ⟨n2, j2⟩ := i2
     refine go c r next (fun ind add nl => _) n2 j2 0 fun m _ ind add nl t g hg => ⟨g, .refl g, ?_⟩
     have := hg.same c
-    have L := (leafLaw_proven g c m ind add nl t).2.2.2.2 (this.1.trans hc)
-    rw [L, this.2.1, this.2.2.2.2.2, (same2 hg c).1, (same2 hg c).2]
+    have L0 := (leafLaw_proven g c m ind add nl t).2.2.2.2
+    rw [(same2 hg c).2.2] at L0
+    cases nn : (h.nd c).noName with
+    | true => rw [L0.1 (this.1.trans hc) nn]; rfl
+    | false =>
+    rw [L0.2 (this.1.trans hc) nn, this.2.1, this.2.2.2.2.2, (same2 hg c).1, (same2 hg c).2.1, if_neg (by decide)]
     simp only [res, say, dtOut]
     rcases (h.nd c).pub with _ | _ | ⟨p, ps⟩ <;> rcases (h.nd c).sys with _ | _ | ⟨q, qs⟩ <;> rcases (h.nd c).sub with _ | u <;> simp
 theorem docWriteLaw_proven : DocWriteLaw writeDoc := by
@@ -191,7 +195,7 @@ theorem docWriteLaw_proven : DocWriteLaw writeDoc := by
 /-! ### Wrong functions -/
 /-- A Document with a DocumentType a and a comment -/
 def small (c : T) : H := heap [{ ty := 9, name := cs "#document", kids := [1, 2] }, { ty := 10, name := cs "a" }, { ty := 8, name := cs "#comment", data := c }]
-theorem small_is (c : T) : Is (small c) ((small c).nd 0).kids (.dt (cs "a") none none none (.comment c .nil)) := .dt 1 [2] _ rfl (.comment 2 [] _ rfl .nil)
+theorem small_is (c : T) : Is (small c) ((small c).nd 0).kids (.dt (some (cs "a")) none none none (.comment c .nil)) := .dt 1 [2] _ rfl (.comment 2 [] _ rfl .nil)
 /-- the children are written without indentation -/
 theorem docWrite_wrong1 : ¬ DocWriteLaw fun n x _ add nl enc alone w => writeDoc n x [] add nl enc alone w := fun H => by
   obtain ⟨n0, i⟩ := H _ 0 _ (small_is [])
@@ -222,4 +226,21 @@ theorem docWrite_wrong5 : ¬ DocWriteLaw fun n x ind add nl enc alone w => (.ok 
   obtain ⟨h', _, q⟩ := i (n0 + 1) (by omega) [] [] [] none none []
   have : some () = none := congrArg (·.1.toOption) q
   cases this
+/-- A Document with a DocumentType that has no name, and a comment -/
+def nameless : H := heap [{ ty := 9, name := cs "#document", kids := [1, 2] }, { ty := 10, noName := true }, { ty := 8, name := cs "#comment" }]
+theorem nameless_is : Is nameless (nameless.nd 0).kids (.dt none none none none (.comment [] .nil)) := .dt 1 [2] _ rfl (.comment 2 [] _ rfl .nil)
+/-- the name None is written as an empty name -/
+theorem docWrite_wrong6 : ¬ DocWriteLaw fun n x ind add nl enc alone w => writeDoc n x ind add nl enc alone (w.1, { w.2 with nd := fun j => { w.2.nd j with noName := false } }) := fun H => by
+  obtain ⟨n0, i⟩ := H _ 0 _ nameless_is
+  obtain ⟨h', _, q⟩ := i (n0 + 1) (by omega) [] [] [] none none []
+  have : some () = none := congrArg (·.1.toOption) q
+  cases this
+/-- the name None raises before anything of the DocumentType is written -/
+theorem docWrite_wrong7 : ¬ DocWriteLaw fun n x ind add nl enc alone w => match writeDoc n x ind add nl enc alone w with
+    | (.error e, w) => (.error e, (if e = noText then w.1.take (w.1.length - 10) else w.1, w.2))
+    | r => r := fun H => by
+  obtain ⟨n0, i⟩ := H _ 0 _ nameless_is
+  obtain ⟨h', _, q⟩ := i (n0 + 1) (by omega) [] [] [] none none []
+  have : cs "<?xml version=\"1.0\" ?>" = cs "<?xml version=\"1.0\" ?><!DOCTYPE " := congrArg (·.2.1) q
+  revert this; decide
 end PyLean.TextLibs.Dom.Mend
