@@ -37,23 +37,24 @@ In this order:
 1. `email-bytes-no-limit`: no file can be attached with `email.policy.HTTP`; known issue gh-78981, look at the stale PR 123581 first; one line
 2. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
 3. `zipfile-append-truncates`: `ZipFile(path, 'a')` empties an existing archive that it cannot read; silent data loss, but rare
-4. `etree-c14n-prefix`: `canonicalize()` drops the namespace of an attribute or writes XML that does not parse; not small, output changes for some right documents
-5. `minidom-rename-attribute`: `renameNode()` silently removes an attribute that was renamed before; look at the open PR gh-162372 first
-6. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
-7. `email-rfc2231-params`: a non-ASCII filename is damaged when another parameter of the header is changed
-8. `email-set-param-empty`: `set_param()` adds a second `charset` if the old one is empty; one line
-9. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
-10. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
-11. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
-12. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
-13. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
-14. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
-15. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-16. `email-param-backslash`: parameters after a value that ends in a backslash are lost
-17. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-18. `configparser-unnamed-defaults`: AttributeError in the constructor
-19. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-20. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-21. `argparse-version-deprecated`: small
+4. `pathlib-glob-root`: `Path('/').glob('**/')` gives the current directory for the root; two lines, uses a function that is there
+5. `etree-c14n-prefix`: `canonicalize()` drops the namespace of an attribute or writes XML that does not parse; not small, output changes for some right documents
+6. `minidom-rename-attribute`: `renameNode()` silently removes an attribute that was renamed before; look at the open PR gh-162372 first
+7. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
+8. `email-rfc2231-params`: a non-ASCII filename is damaged when another parameter of the header is changed
+9. `email-set-param-empty`: `set_param()` adds a second `charset` if the old one is empty; one line
+10. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
+11. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
+12. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
+13. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
+14. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
+15. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
+16. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+17. `email-param-backslash`: parameters after a value that ends in a backslash are lost
+18. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+19. `configparser-unnamed-defaults`: AttributeError in the constructor
+20. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+21. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+22. `argparse-version-deprecated`: small
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).

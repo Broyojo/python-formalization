@@ -1,0 +1,52 @@
+diff --git a/Lib/pathlib/__init__.py b/Lib/pathlib/__init__.py
+index ffec9c5..81c61c4 100644
+--- a/Lib/pathlib/__init__.py
++++ b/Lib/pathlib/__init__.py
+@@ -1011,7 +1011,6 @@ class Path(PurePath):
+             return f.write(data)
+ 
+     _remove_leading_dot = operator.itemgetter(slice(2, None))
+-    _remove_trailing_slash = operator.itemgetter(slice(-1))
+ 
+     def _filter_trailing_slash(self, paths):
+         sep = self.parser.sep
+@@ -1064,9 +1063,7 @@ class Path(PurePath):
+         # Normalize results
+         if root == '.':
+             paths = map(self._remove_leading_dot, paths)
+-        if parts[-1] == '':
+-            paths = map(self._remove_trailing_slash, paths)
+-        elif parts[-1] == '**':
++        if parts[-1] == '' or parts[-1] == '**':
+             paths = self._filter_trailing_slash(paths)
+         paths = map(self._from_parsed_string, paths)
+         return paths
+diff --git a/Lib/test/test_pathlib/test_pathlib.py b/Lib/test/test_pathlib/test_pathlib.py
+index 9ca51ab..457d7e3 100644
+--- a/Lib/test/test_pathlib/test_pathlib.py
++++ b/Lib/test/test_pathlib/test_pathlib.py
+@@ -3075,6 +3075,15 @@ class PathTest(PurePathTest):
+         NDOTDOTS = 50
+         self.assertEqual(set(p.glob("/".join([".."] * NDOTDOTS))), { P(self.base, *[".."] * NDOTDOTS)})
+ 
++    def test_glob_root(self):
++        # The root itself is the first result.
++        P = self.cls
++        p = P(P(self.base).anchor)
++        for pattern in ('**', '**/'):
++            with self.subTest(pattern=pattern):
++                self.assertEqual(next(iter(p.glob(pattern))), p)
++        self.assertEqual(next(iter(p.rglob(''))), p)
++
+     def test_glob_inaccessible(self):
+         P = self.cls
+         p = P(self.base, "mydir1", "mydir2")
+diff --git a/Misc/NEWS.d/next/Library/2026-12-28-14-00-00.gh-issue-XXXXXX.pG1rTd.rst b/Misc/NEWS.d/next/Library/2026-12-28-14-00-00.gh-issue-XXXXXX.pG1rTd.rst
+new file mode 100644
+index 0000000..6ec803c
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-28-14-00-00.gh-issue-XXXXXX.pG1rTd.rst
+@@ -0,0 +1,3 @@
++Fix :meth:`pathlib.Path.glob` and :meth:`~pathlib.Path.rglob` for a pattern
++that ends in a slash: called on a root directory such as ``Path('/')``, they
++gave ``Path('.')`` instead of the root itself.
