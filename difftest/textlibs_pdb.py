@@ -3,7 +3,8 @@
     python3 difftest/textlibs_pdb.py --cases 20000 --seed 1
 
 The code objects are compiled from random sources by the real compile; dis reads them. For find_function the bytes of a file are given to the real tokenize.open in place of the file (tokenize._builtin_open is replaced), or it raises OSError, and linecache has entries, which need not be lines; the model joins and splits them itself.
-The model is given the lines as tokenize.open reads them and what compile gives for each run of successive lines; which runs are tried, and which lines are a def, it has to find."""
+The model is given the lines as tokenize.open reads them and what compile gives for each run of successive lines; which runs are tried, and which lines are a def, it has to find.
+Half of the cases are commands for breakpoints: textlibs_pdbcmds.py."""
 
 import collections
 import dis
@@ -15,6 +16,8 @@ import types
 
 import common
 import pdb
+
+import textlibs_pdbcmds
 
 SEEN = collections.Counter()
 NAMES = ["f", "f", "f", "g", "ff", "a.b", "f(", "", "fé", "class"]
@@ -59,6 +62,8 @@ def answer(f, args=True):
 
 
 def gen_case(rng):
+    if rng.random() < .5:
+        return textlibs_pdbcmds.cmds(rng, SEEN)
     k = rng.random()
     case = {"mod": "textlibs"}
     if k < .1:
