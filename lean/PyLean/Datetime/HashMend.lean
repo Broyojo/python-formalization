@@ -143,4 +143,96 @@ theorem oneKey_wrong : ¬ TimeHashOf (fun _ _ => .ok (.ints [0, 0, 0])) := fun h
 theorem fold_wrong : ¬ TimeHashOf (fun env t => tmHashKeyC env { t with s := t.s + t.fold }) := fun h =>
   absurd ((h emptyEnv noon emptyEnv_valid noon_valid).2.2.2.2 1 (.inr rfl)) (by decide)
 
+/-! ### `time.__hash__`, Lib/_pydatetime.py:1578-1597 -/
+
+/-- `hash(t)` of `_pydatetime`. An exception of `utcoffset()` passes. Without an offset, or with a zero one,
+the 6 bytes hour, minute, second and microsecond. With another offset `o` that is a whole number of
+minutes, let `m` be the minutes `hour:minute - o`: for a time of the same day the 6 bytes of the
+time `m // 60 : m % 60` with the seconds and microseconds, else the tuple
+`(m // 60, m % 60, second, microsecond)`. With an `o` that is not, the failed `assert`. `fold` never
+counts. -/
+def TimeHashPyOf (hash : TzEnv → TM → Py HashKey) : Prop :=
+  ∀ (env : TzEnv) (a : TM), a.Valid →
+    let bytes := fun h mi : Int => HashKey.bytes
+      [h.toNat, mi.toNat, a.s.toNat, a.us.toNat / 65536, a.us.toNat / 256 % 256, a.us.toNat % 256]
+    (∀ e, a.utcoffsetPy env = .error e → hash env a = .error e) ∧
+    (a.utcoffsetPy env = .ok none → hash env a = .ok (bytes a.h a.mi)) ∧
+    (∀ o, a.utcoffsetPy env = .ok (some o) → o.toUs = 0 → hash env a = .ok (bytes a.h a.mi)) ∧
+    (∀ (o : Delta) (k : Int), a.utcoffsetPy env = .ok (some o) → o.toUs = k * 60000000 → k ≠ 0 →
+      let m := a.h * 60 + a.mi - k
+      hash env a = .ok (if 0 ≤ m ∧ m < 1440 then bytes (m / 60) (m % 60) else .ints [m / 60, m % 60, a.s, a.us])) ∧
+    (∀ o, a.utcoffsetPy env = .ok (some o) → o.toUs % 60000000 ≠ 0 →
+      hash env a = .error (.assertionError "whole minute")) ∧
+    (∀ f, (f = 0 ∨ f = 1) → hash env { a with fold := f } = hash env a)
+
+def TimeHashPy : Prop := TimeHashPyOf tmHashKeyPy
+
+/-- The result written over `a`, whatever its fold. -/
+def pyKey (a : TM) : Py (Option Delta) → Py HashKey
+  | .error e => .error e
+  | .ok none => .ok (.bytes (timeData a))
+  | .ok (some o) =>
+    if o.toUs = 0 then .ok (.bytes (timeData a))
+    else
+      let x := (a.h * 3600 + a.mi * 60) * 1000000 - o.toUs
+      if x % 3600000000 % 60000000 ≠ 0 then .error (.assertionError "whole minute")
+      else if 0 ≤ x / 3600000000 ∧ x / 3600000000 < 24 then
+        .ok (.bytes (timeData ⟨x / 3600000000, x % 3600000000 / 60000000, a.s, a.us, 0, none⟩))
+      else .ok (.ints [x / 3600000000, x % 3600000000 / 60000000, a.s, a.us])
+
+theorem py_key (env : TzEnv) (a : TM) : tmHashKeyPy env a = pyKey a (a.utcoffsetPy env) := by
+  have h0 : (if a.fold ≠ 0 then a.fold0 else a).utcoffsetPy env = a.utcoffsetPy env := by split <;> rfl
+  have hd : timeData (if a.fold ≠ 0 then a.fold0 else a) = timeData a := by split <;> rfl
+  unfold tmHashKeyPy
+  simp only [h0, hd, bind, Except.bind]
+  cases a.utcoffsetPy env with
+  | error e => rfl
+  | ok o =>
+    cases o with
+    | none => rfl
+    | some o =>
+      simp only [pyKey, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+
+theorem timeHashPy_proven : TimeHashPy := by
+  intro env a ha bytes
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, _, _⟩ := ha
+  have x1 : (a.us / 65536).toNat = a.us.toNat / 65536 := by omega
+  have x2 : (a.us / 256 % 256).toNat = a.us.toNat / 256 % 256 := by omega
+  have x3 : (a.us % 256).toNat = a.us.toNat % 256 := by omega
+  have key : ∀ r, a.utcoffsetPy env = r → tmHashKeyPy env a = pyKey a r := fun r h => h ▸ py_key env a
+  refine ⟨fun e h => by rw [key _ h]; rfl, fun h => ?_, fun o h h0 => ?_, fun o k h h0 hk => ?_, fun o h h0 => ?_, fun f _ => ?_⟩
+  · rw [key _ h]; simp only [pyKey, timeData, x1, x2, x3, bytes]
+  · rw [key _ h]; simp only [pyKey, h0, ite_true, timeData, x1, x2, x3, bytes]
+  · rw [key _ h]
+    simp only [pyKey]
+    have e1 : ((a.h * 3600 + a.mi * 60) * 1000000 - o.toUs) / 3600000000 = (a.h * 60 + a.mi - k) / 60 := by omega
+    have e2 : ((a.h * 3600 + a.mi * 60) * 1000000 - o.toUs) % 3600000000 / 60000000 = (a.h * 60 + a.mi - k) % 60 := by omega
+    rw [if_neg (by omega), if_neg (by omega), e1, e2]
+    by_cases hm : 0 ≤ a.h * 60 + a.mi - k ∧ a.h * 60 + a.mi - k < 1440
+    · rw [if_pos hm, if_pos (by omega)]
+      simp only [timeData, x1, x2, x3, bytes]
+    · rw [if_neg hm, if_neg (by omega)]
+  · rw [key _ h]
+    simp only [pyKey]
+    rw [if_neg (by omega), if_pos (by omega)]
+  · rw [py_key, py_key env a]; rfl
+
+theorem noonPy {hash : TzEnv → TM → Py HashKey} (h : TimeHashPyOf hash) :
+    hash emptyEnv noon = .ok (.bytes [11, 0, 0, 0, 0, 0]) :=
+  (h emptyEnv noon noon_valid).2.2.2.1 ⟨0, 3600, 0⟩ 60 (by decide) (by decide) (by decide)
+
+/-- Always the failed `assert` (the review's), the local time with the offset ignored, the offset added. -/
+theorem assert_wrong : ¬ TimeHashPyOf (fun _ _ => .error (.assertionError "whole minute")) := fun h =>
+  absurd (noonPy h) (by decide)
+theorem local_wrong : ¬ TimeHashPyOf (fun _ t => .ok (.bytes (timeData t))) := fun h =>
+  absurd (noonPy h) (by decide)
+/-- The tuple also for a time of the same day. -/
+theorem tuple_wrong : ¬ TimeHashPyOf (fun env t => do
+    match ← t.utcoffsetPy env with
+    | none => return .bytes (timeData t)
+    | some o =>
+      let x := (t.h * 3600 + t.mi * 60) * 1000000 - o.toUs
+      return .ints [x / 3600000000, x % 3600000000 / 60000000, t.s, t.us]) := fun h =>
+  absurd (noonPy h) (by decide)
+
 end PyLean.Datetime.HashMend

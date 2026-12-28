@@ -118,13 +118,13 @@ def bufferedEntries2 : List Entry := [
     pyFns := ["BufferedReader._readinto"]
     statement := "The loop `while written < len(buf)` of BufferedReader._readinto(buf, read1), one pass from any number of bytes written, state and raw stream, and what a buffer that is full enough gives. avail = min(len(read_buf) - read_pos, len(buf)): when it is not 0, a slice longer than the space left is the ValueError of memoryview assignment (avail is bounded by len(buf), not by the space left), otherwise the bytes are stored, read_pos moves by avail, and a full buf ends the loop. Then, with more than buffer_size bytes left, one self.raw.readinto(buf[written:]): its exception propagates, None or 0 ends the loop, any other count is added to written, and readinto1 then ends. Otherwise, unless this is readinto1 with something written, one _peek_unlocked(1), whose exception propagates and whose b'' ends the loop; readinto1 with something written ends; the loop goes on in every other case. In particular, len(buf) <= unread bytes: exactly the first len(buf) unread bytes, no call."
     source := "Lib/_pyio.py:1191-1219"
-    status := .proven, prop := ``ReadintoLoopSpec, thm := some ``readintoLoopSpec_proven
+    status := .proven, prop := ``ReadintoLoopWhole, thm := some ``readintoLoopSpec_proven
     notes := "The locks and the conversions of buf around the loop are in BufReadintoSpec and _peek_unlocked in PeekUnlockedSpec. Wrong functions proven to fail (BufMendWrong.lean): always the ValueError, avail bounded by the space left, bytes stored and not consumed, readinto1 that goes on. " ++ bufDiffNote },
   { id := "pyio-bufferedrandom-seek-whole", pyFile := "Lib/_pyio.py"
     pyFns := ["BufferedRandom.seek"]
     statement := "BufferedRandom.seek(pos, whence), for every argument, state and raw stream: a whence outside valid_seek_flags is ValueError('invalid whence value') with no call; self.flush(), whose exception propagates; when the read buffer is not empty, under the read lock (already held: the thread hangs) one self.raw.seek(read_pos - len(read_buf), 1), whose exception propagates with the buffer kept and the lock released, and whose answer is not looked at; one self.raw.seek(pos, whence), whose exception propagates with the read buffer kept; the read buffer is then emptied under the lock; after that a str answer is a TypeError, a negative one OSError('seek() returned invalid position'), and any other int is returned."
     source := "Lib/_pyio.py:1430-1445"
-    status := .proven, prop := ``RandomSeekSpec, thm := some ``randomSeekSpec_proven
+    status := .proven, prop := ``RandomSeekWhole, thm := some ``randomSeekSpec_proven
     notes := "Wrong functions proven to fail (BufMendWrong.lean): undoing the read-ahead and always raising, not undoing it, emptying the buffer when the seek fails, returning the position asked for. " ++ bufDiffNote }
 ]
 

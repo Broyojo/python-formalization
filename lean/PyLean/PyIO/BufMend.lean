@@ -216,7 +216,10 @@ theorem readintoLoopSpec_step (len : Nat) (one : Bool) (fuel : Nat) (w : Int) (o
         exact into_rest len one fuel w out R s
   · rw [ite_eq_left hw, BP2.readintoLoop, ite_eq_right hw]; rfl
 
-theorem readintoLoopSpec_proven : ReadintoLoopSpec BP2.readintoLoop := by
+/-- The property of the mirrored loop. -/
+def ReadintoLoopWhole : Prop := ReadintoLoopSpec BP2.readintoLoop
+
+theorem readintoLoopSpec_proven : ReadintoLoopWhole := by
   refine ⟨readintoLoopSpec_step, fun len one fuel R s h0 h => ?_⟩
   have ha : min (BP2.tail s).length len = len := by omega
   have := readintoLoopSpec_step len one fuel 0 [] R s
@@ -258,7 +261,10 @@ def RandomSeekSpec (seek : Int → Int → PM Val) : Prop :=
         | (s2, .error e) => ({ s2 with rl := false }, .error e)
         | (s2, .ok _) => tail { s2 with rl := false })
 
-theorem randomSeekSpec_proven : RandomSeekSpec BP2.seek := by
+/-- The property of the mirrored method. -/
+def RandomSeekWhole : Prop := RandomSeekSpec BP2.seek
+
+theorem randomSeekSpec_proven : RandomSeekWhole := by
   intro p w R s hk tail
   have ht : ∀ s : BufP, (do
       let r ← BP2.rawSeekRaw p w

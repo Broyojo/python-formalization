@@ -112,7 +112,7 @@ Lib/_pydatetime.py	1532	1536	time.__lt__	__lt__(self, other)	modelled	datetime-t
 Lib/_pydatetime.py	1538	1542	time.__ge__	__ge__(self, other)	modelled	datetime-time-compare-base,datetime-time-compare-whole-minutes	
 Lib/_pydatetime.py	1544	1548	time.__gt__	__gt__(self, other)	modelled	datetime-time-compare-base,datetime-time-compare-whole-minutes	
 Lib/_pydatetime.py	1550	1576	time._cmp	_cmp(self, other, allow_mixed=False)	modelled	datetime-time-compare-base,datetime-time-compare-twins,datetime-time-compare-whole-minutes	after review 50b4b958: TimeCompareWholeMinutes (proven) covers equal offsets of different tzinfos, naive against aware (allow_mixed's 2 and the TypeError) and the offset arithmetic against C; sub-minute offsets stay refuted
-Lib/_pydatetime.py	1578	1597	time.__hash__	__hash__(self)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always raises AssertionError('whole minute'); needed: the hash key for every valid time (naive, zero offset, whole-minute offset, result outside the day), and equal times hash alike there; entries were datetime-time-hash-total
+Lib/_pydatetime.py	1578	1597	time.__hash__	__hash__(self)	todo		awaiting re-review: datetime-time-hash-total,datetime-time-hash-python
 Lib/_pydatetime.py	1601	1604	time._tzstr	_tzstr(self)	modelled	datetime-time-isoformat-twins	
 Lib/_pydatetime.py	1606	1623	time.__repr__	__repr__(self)	modelled	datetime-time-repr,datetime-time-repr-cls,datetime-time-repr-cls-twins,datetime-time-repr-fallible	after review 0506b7c0: the tzinfo repr is fallible (TzReprEnv: raises, non-str, str) in tmReprPyF/tmReprCF, TimeReprFallible
 Lib/_pydatetime.py	1625	1640	time.isoformat	isoformat(self, timespec='auto')	modelled	datetime-time-isoformat-twins	

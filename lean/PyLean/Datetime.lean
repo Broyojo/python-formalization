@@ -2443,7 +2443,13 @@ def entries : List Entry := [
     statement := "hash(t) of a valid time in C: an exception of utcoffset() passes; without an offset the 6 bytes hour, minute, second and microsecond are hashed; with an offset the timedelta local time - offset, normalized, is hashed, so two times with offsets hash the same key exactly when they are the same moment; fold never counts."
     source := "_datetimemodule.c:5098-5154", status := .proven
     prop := ``HashMend.TimeHash, thm := some ``HashMend.timeHash_proven
-    notes := "Datetime/HashMend.lean. Equal times with whole-second offsets are the same moment, so they hash alike; datetime-time-eq-hash has the case of offsets with microseconds, where == drops them. Wrong functions refuted there: the packed fields with the offset ignored, the offset added, one key for all, fold counted. Limits: the hash of the bytes and of the timedelta's three ints is the key itself; the cache in hashcode only saves the work." }
+    notes := "Datetime/HashMend.lean. Equal times with whole-second offsets are the same moment, so they hash alike; datetime-time-eq-hash has the case of offsets with microseconds, where == drops them. Wrong functions refuted there: the packed fields with the offset ignored, the offset added, one key for all, fold counted. Limits: the hash of the bytes and of the timedelta's three ints is the key itself; the cache in hashcode only saves the work." },
+  { id := "datetime-time-hash-python", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["time.__hash__"]
+    statement := "hash(t) of a valid _pydatetime.time: an exception of utcoffset() passes; without an offset, or with a zero one, the 6 bytes hour, minute, second and microsecond are hashed; with an offset of k minutes, k not 0, and m = hour * 60 + minute - k: the 6 bytes of m // 60, m % 60, second, microsecond when m is in the day, else the tuple of these four; with an offset that is no whole number of minutes the assert fails with AssertionError('whole minute'); fold never counts."
+    source := "Lib/_pydatetime.py:1578-1597", status := .proven
+    prop := ``HashMend.TimeHashPy, thm := some ``HashMend.timeHashPy_proven
+    notes := "Datetime/HashMend.lean. Wrong functions refuted there: always the AssertionError, the offset ignored, the tuple for a time of the same day too. Limits: what is hashed is the key, not the number; the cache in _hashcode only saves the work; asserts are on (no -O)." }
 ]
 
 end PyLean.Datetime

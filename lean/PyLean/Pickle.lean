@@ -27,6 +27,7 @@ import PyLean.Pickle.UBuildProps
 import PyLean.Pickle.PWhichProps
 import PyLean.Pickle.PGlobalProps
 import PyLean.Pickle.PGlobalTwins
+import PyLean.Pickle.PutMend
 
 /-!
 `Lib/pickle.py` vs `Modules/_pickle.c`, CPython 3.15.2, on plain data: None,
@@ -1017,7 +1018,13 @@ def entries : List Entry := [
     pyFns := ["_Pickler.save_global"]
     statement := "For every code from 0 to 0x7fffffff (every code copyreg.add_extension accepts, and 0) the Python and C extension steps of save_global write the same bytes or raise the same RuntimeError."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
-    prop := ``P.ExtCodeTwinsNarrow, thm := some ``P.extCodeTwinsNarrow_proven }
+    prop := ``P.ExtCodeTwinsNarrow, thm := some ``P.extCodeTwinsNarrow_proven },
+  { id := "pickle-put-stores", pyFile := "Modules/_pickle.c"
+    pyFns := ["load_put"]
+    statement := "PUT in C, with a line and its newline unread: an empty line is truncated data; then an empty stack (above the last mark) is the underflow error, whatever the line says; then a body that int() refuses raises that error, a number past sys.maxsize in size OverflowError, a negative one ValueError; for an index from 0 to sys.maxsize the item on top of the stack is what a GET of it finds, every other index finds what it found, and the stack and the marks stay."
+    source := "_pickle.c:6700-6729 (load_put), :1697-1736 (_Unpickler_MemoPut)", status := .proven
+    prop := ``PutMend.Put, thm := some ``PutMend.put_proven
+    notes := "Pickle/PutMend.lean. Wrong functions refuted there: always OverflowError, the item popped, the next free index used as MEMOIZE does, a negative index taken by its size. Limits: in-memory input; the number is written as str(x) writes it, up to 4300 digits; the array has no cell past its size, as in every unpickler; no allocation failure, so an index whose array would be too large is not covered." }
 ]
 
 end PyLean.Pickle
