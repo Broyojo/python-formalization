@@ -52,6 +52,19 @@ end Num
 /-- Decimal digits -/
 def digits (n : Nat) : Txt := (Nat.toDigits 10 n).map Char.toNat
 def dec (n : Int) : Txt := if n < 0 then 45 :: digits n.natAbs else digits n.natAbs
+/-- `sys.get_int_max_str_digits()` is 4300: an int from here on, or from the negative of it on, has no decimal text. -/
+def limit : Nat := 10 ^ 4300
+attribute [irreducible] limit
+def Long (n : Int) : Prop := limit ≤ n.natAbs
+instance (n : Int) : Decidable (Long n) := inferInstanceAs (Decidable (limit ≤ n.natAbs))
+def tooLong : Exc := .raised (tx "ValueError") (tx "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit")
+/-- `str(n)`, `'%d' % n`, `'%r' % n`, Objects/longobject.c (long_to_decimal_string_internal) -/
+def decR (n : Int) : R Txt := if Long n then .error tooLong else .ok (dec n)
+def noFloat : Exc := .raised (tx "OverflowError") (tx "int too large to convert to float")
+/-- `a / n` for `n` that is not 0: next to a float the int is converted first, and refused if the nearest float would be infinite. -/
+def divR (a : Num) (n : Int) : R F64 := match a with
+  | .i m => .ok (Num.div (.i m) n)
+  | .f x => if (F64.ofInt n).isInf then .error noFloat else .ok (Num.div (.f x) n)
 /-- The integer nearest to `q`, the even one if two are. -/
 def halfEven (q : Rat) : Nat :=
   let n := q.floor.toNat
@@ -110,11 +123,18 @@ structure Entry where
   deriving DecidableEq, Repr
 abbrev Stats := Dict Func Entry
 
-/-- `func_std_string`, :588-597 -/
+/-- The text of `func_std_string` -/
 def stdString (f : Func) : Txt :=
   if f.file = tx "~" ∧ f.line = 0 then
     if f.name.head? = some 60 ∧ f.name.getLast? = some 62 then 123 :: ((f.name.drop 1).dropLast ++ [125]) else f.name
   else f.file ++ 58 :: (dec f.line ++ 40 :: (f.name ++ [41]))
+/-- `func_std_string`, :588-597 -/
+def stdR (f : Func) : R Txt :=
+  if f.file = tx "~" ∧ f.line = 0 then
+    .ok (if f.name.head? = some 60 ∧ f.name.getLast? = some 62 then 123 :: ((f.name.drop 1).dropLast ++ [125]) else f.name)
+  else match decR f.line with
+    | .error e => .error e
+    | .ok d => .ok (f.file ++ 58 :: (d ++ 40 :: (f.name ++ [41])))
 /-- `os.path.basename`, Lib/posixpath.py -/
 def basename (p : Txt) : Txt := (p.reverse.takeWhile (· != 47)).reverse
 /-- `func_strip_path`, :581-583 -/
@@ -181,12 +201,20 @@ def Order.on : Order → Option (List Func)
   | .list (a :: l) => some (a :: l)
   | _ => .none
 
+/-- One round of the loop of `get_top_level_stats`, :164-171 -/
+def topStep (o : Obj) (p : Func × Entry) : Obj × R Unit :=
+  let o := { o with totalCalls := o.totalCalls + p.2.nc, primCalls := o.primCalls + p.2.cc, totalTt := o.totalTt.add p.2.tt
+                    topLevel := if (p.2.callers.get ⟨tx "jprofile", 0, tx "profiler"⟩).isSome then addTo o.topLevel p.1 else o.topLevel }
+  match stdR p.1 with
+  | .error e => (o, .error e)
+  | .ok s => ({ o with maxNameLen := if s.length > o.maxNameLen then s.length else o.maxNameLen }, .ok ())
+def topLoop : Obj → Stats → Obj × R Unit
+  | o, [] => (o, .ok ())
+  | o, p :: l => match topStep o p with
+    | (o, .error e) => (o, .error e)
+    | (o, .ok _) => topLoop o l
 /-- `get_top_level_stats`, :163-171 -/
-def topLevelStats (o : Obj) : Obj :=
-  o.stats.foldl (fun o p =>
-    { o with totalCalls := o.totalCalls + p.2.nc, primCalls := o.primCalls + p.2.cc, totalTt := o.totalTt.add p.2.tt
-             topLevel := if (p.2.callers.get ⟨tx "jprofile", 0, tx "profiler"⟩).isSome then addTo o.topLevel p.1 else o.topLevel
-             maxNameLen := if (stdString p.1).length > o.maxNameLen then (stdString p.1).length else o.maxNameLen }) o
+def topLevelStats (o : Obj) : Obj × R Unit := topLoop o o.stats
 
 /-- The loop over the items of the other object, :190-196: `stats` as it is at the end or at the exception -/
 def addLoop : Stats → Stats → Stats × R Unit
@@ -208,13 +236,16 @@ def stripLoop : Stats → Stats → Nat → (Stats × Nat) × R Unit
   | st, [], w => ((st, w), .ok ())
   | st, (f, s) :: l, w =>
     let g := stripPath f
-    let w := if (stdString g).length > w then (stdString g).length else w
-    let s := { s with callers := stripCallers s.callers }
-    match st.get g with
-    | some old => match addFuncStats old s with
-      | .ok v => stripLoop (st.set g v) l w
-      | .error e => ((st, w), .error e)
-    | none => stripLoop (st.set g s) l w
+    match stdR g with
+    | .error e => ((st, w), .error e)
+    | .ok t =>
+      let w := if t.length > w then t.length else w
+      let s := { s with callers := stripCallers s.callers }
+      match st.get g with
+      | some old => match addFuncStats old s with
+        | .ok v => stripLoop (st.set g v) l w
+        | .error e => ((st, w), .error e)
+      | none => stripLoop (st.set g s) l w
 /-- `strip_dirs`, :283-310 -/
 def stripDirs (o : Obj) : Obj × R Unit :=
   match stripLoop [] o.stats 0 with
@@ -261,13 +292,13 @@ def sortArgDefs (table : Dict Txt SortDef) (o : Obj) : Obj :=
     let r := table.foldl (fun s p => fragments p.1 p.2 p.1.length s) ([], [])
     { o with sortArg := r.1.filter fun p => decide (p.1 ∉ r.2) }
 
-/-- An argument of `sort_stats`: an int (or a bool), a text, a SortKey with its value, or any other object -/
+/-- An argument of `sort_stats`: an int (or a bool), a text, a SortKey with its value, or any other object, with the exception that it makes as a key of a dict, if it does: for a list the TypeError "cannot use 'list' as a dict key (unhashable type: 'list')" -/
 inductive Field where
-  | int (isBool : Bool) (n : Int) | text (t : Txt) | key (value : Txt) | other (ty id : Nat)
+  | int (isBool : Bool) (n : Int) | text (t : Txt) | key (value : Txt) | other (ty id : Nat) (unhashable : Option Exc)
   deriving DecidableEq, Repr
 /-- Which type -/
 def Field.ty : Field → Nat
-  | .int false _ => 0 | .int true _ => 1 | .text _ => 2 | .key _ => 3 | .other t _ => t + 4
+  | .int false _ => 0 | .int true _ => 1 | .text _ => 2 | .key _ => 3 | .other t _ _ => t + 4
 
 /-- What stands in a tuple that is compared -/
 inductive Cell where
@@ -304,7 +335,12 @@ def fieldLoop (defs : Dict Txt SortDef) : List Field → List (Nat × Int) → T
     match w with
     | .text t | .key t => get t
     | .int _ n => ((sel, ty), .error (.keyError (.inr n)))
-    | .other _ i => ((sel, ty), .error (.keyObj i))
+    | .other _ i none => ((sel, ty), .error (.keyObj i))
+    | .other _ _ (some e) => ((sel, ty), .error e)
+/-- `func_std_string(func)` for each item of the table, :262-266 -/
+def nameAll : Stats → R Unit
+  | [] => .ok ()
+  | (f, _) :: l => match stdR f with | .error e => .error e | .ok _ => nameAll l
 /-- `sort_stats`, :239-276 -/
 def sortStats (table : Dict Txt SortDef) (o : Obj) (field : List Field) : Obj × R Unit :=
   match field with
@@ -320,7 +356,9 @@ def sortStats (table : Dict Txt SortDef) (o : Obj) (field : List Field) : Obj ×
       let o := sortArgDefs table o
       match fieldLoop o.sortArg field [] [] [] with
       | ((_, ty), .error e) => ({ o with sortType := some ty }, .error e)
-      | ((sel, ty), .ok _) => ({ o with sortType := some ty, fcnList := .list (sortBy sel o.stats) }, .ok ())
+      | ((sel, ty), .ok _) => match nameAll o.stats with
+        | .error e => ({ o with sortType := some ty }, .error e)
+        | .ok _ => ({ o with sortType := some ty, fcnList := .list (sortBy sel o.stats) }, .ok ())
 
 /-! ### Selection and the profile -/
 
@@ -328,23 +366,34 @@ def sortStats (table : Dict Txt SortDef) (o : Obj) (field : List Field) : Obj ×
 inductive Sel where
   | text (t : Txt) | float (x : F64) | int (isBool : Bool) (n : Int) | other (id : Nat)
   deriving DecidableEq, Repr
-/-- `re.compile(t)`, none for a PatternError, and then `rex.search(s)`; `repr()`; and `float(text)` for a text of `f8` -/
+/-- `re.compile(t)`: none for a PatternError, else what `rex.search(s)` finds, or another exception (OverflowError, RecursionError); and `repr()` -/
 structure Outside where
-  search : Txt → Option (Txt → Bool)
+  search : Txt → R (Option (Txt → Bool))
   repr : Sel → Txt
 /-- `count * sel + .5`, `int()` of it -/
 def share (n : Nat) (x : F64) : Int := (F64.add (F64.mul (F64.ofInt n) x) (F64.ofRat (1 / 2))).truncInt
+/-- The loop :341-343 -/
+def matching (rex : Txt → Bool) : List Func → R (List Func)
+  | [] => .ok []
+  | f :: l => match stdR f with
+    | .error e => .error e
+    | .ok s => match matching rex l with
+      | .error e => .error e
+      | .ok r => .ok (if rex s then f :: r else r)
 /-- `eval_print_amount`, :331-355 -/
-def evalPrintAmount (W : Outside) (sel : Sel) (l : List Func) (msg : Txt) : List Func × Txt :=
+def evalPrintAmount (W : Outside) (sel : Sel) (l : List Func) (msg : Txt) : R (List Func × Txt) :=
   let done (new : List Func) : List Func × Txt :=
     if l.length ≠ new.length then (new, msg ++ tx "   List reduced from " ++ digits l.length ++ tx " to " ++ digits new.length ++ tx " due to restriction <" ++ W.repr sel ++ tx ">\n") else (new, msg)
   match sel with
   | .text t => match W.search t with
-    | none => (l, msg ++ tx "   <Invalid regular expression " ++ W.repr sel ++ tx ">\n")
-    | some rex => done (l.filter fun f => rex (stdString f))
-  | .float x => if F64.le (F64.zero false) x && F64.lt x F64.one then done (l.take (share l.length x).toNat) else done l
-  | .int _ n => if 0 ≤ n ∧ n < l.length then done (l.take n.toNat) else done l
-  | .other _ => done l
+    | .error e => .error e
+    | .ok none => .ok (l, msg ++ tx "   <Invalid regular expression " ++ W.repr sel ++ tx ">\n")
+    | .ok (some rex) => match matching rex l with
+      | .error e => .error e
+      | .ok new => .ok (done new)
+  | .float x => .ok (if F64.le (F64.zero false) x && F64.lt x F64.one then done (l.take (share l.length x).toNat) else done l)
+  | .int _ n => .ok (if 0 ≤ n ∧ n < l.length then done (l.take n.toNat) else done l)
+  | .other _ => .ok (done l)
 
 /-- `float(f8(x))`: the float nearest to the decimal text -/
 def round3 (a : Num) : F64 :=
@@ -363,10 +412,23 @@ structure StatsProfile where
   totalTt : Num
   funcProfiles : Dict Txt FuncProfile
   deriving DecidableEq, Repr
-/-- `ncalls`: the calls, and the primitive ones after a slash if they are others -/
+/-- `ncalls`: the calls, and the primitive ones after a slash if they are others, :371, :510-512, :492-495 -/
 def callsText (e : Entry) : Txt := if e.nc = e.cc then dec e.nc else dec e.nc ++ 47 :: dec e.cc
-def funcProfile (f : Func) (e : Entry) : FuncProfile :=
-  ⟨callsText e, round3 e.tt, if e.nc = 0 then .i (-1) else .f (round3 (.f (e.tt.div e.nc))), round3 e.ct, if e.cc = 0 then .i (-1) else .f (round3 (.f (e.ct.div e.cc))), f.file, f.line⟩
+def callsR (nc cc : Int) : R Txt := match decR nc with
+  | .error e => .error e
+  | .ok a => if nc = cc then .ok a else match decR cc with
+    | .error e => .error e
+    | .ok b => .ok (a ++ 47 :: b)
+/-- `-1 if n == 0 else float(f8(t/n))` -/
+def perR (t : Num) (n : Int) : R Num := if n = 0 then .ok (.i (-1)) else match divR t n with
+  | .error e => .error e
+  | .ok v => .ok (.f (round3 (.f v)))
+/-- One round of the loop, :369-388 -/
+def funcProfile (f : Func) (e : Entry) : R FuncProfile := do
+  let c ← callsR e.nc e.cc
+  let a ← perR e.tt e.nc
+  let b ← perR e.ct e.cc
+  return ⟨c, round3 e.tt, a, round3 e.ct, b, f.file, f.line⟩
 /-- The functions in the order of a report -/
 def listed (o : Obj) : List Func := match o.fcnList.on with | some l => l | none => o.stats.keys
 /-- `get_stats_profile`, :357-390 -/
@@ -377,7 +439,9 @@ def getStatsProfile (o : Obj) : R StatsProfile :=
     | [], d => .ok d
     | f :: l, d => match o.stats.get f with
       | none => .error (.keyFunc f.file f.line f.name)
-      | some e => go l (d.set f.name (funcProfile f e))
+      | some e => match funcProfile f e with
+        | .error e => .error e
+        | .ok p => go l (d.set f.name p)
   match go l [] with
   | .error e => .error e
   | .ok d => .ok ⟨.f (round3 o.totalTt), d⟩

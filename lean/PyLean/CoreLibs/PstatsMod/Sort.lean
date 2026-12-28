@@ -184,8 +184,8 @@ theorem sortBy_law {sel : List (Nat × Int)} (hd : Dirs sel) {st : Stats} (hr : 
 /-- What a word looks up -/
 def Field.word : Field → Option Txt | .text t => some t | .key t => some t | _ => none
 def Field.lookup (defs : Dict Txt SortDef) (w : Field) : Option SortDef := w.word.bind defs.get
-/-- The KeyError for an argument -/
-def Field.missing : Field → Exc | .text t => .keyError (.inl t) | .key t => .keyError (.inl t) | .int _ n => .keyError (.inr n) | .other _ i => .keyObj i
+/-- The exception for an argument that is not found: a KeyError with it, but that of its hash for an object that cannot be a key of a dict -/
+def Field.missing : Field → Exc | .text t => .keyError (.inl t) | .key t => .keyError (.inl t) | .int _ n => .keyError (.inr n) | .other _ i none => .keyObj i | .other _ _ (some e) => e
 /-- The descriptions with `, ` between -/
 def joined : List Txt → Txt
   | [] => []
@@ -204,8 +204,11 @@ structure SortLaw (f : Obj → List Field → Obj × R Unit) : Prop where
   oldBad : ∀ o b n, oldKey n = .none → f o [.int b n] = (o, .error (.keyError (.inr n)))
   mixed : ∀ o a l, (∃ b ∈ l, b.ty ≠ a.ty) → f o (a :: l) = (o, .error (.typeError (tx "Can't have mixed argument type")))
   /-- The table is sorted by the columns of all words, the first ones first. -/
-  sorts : ∀ o a l w d, Words a l w → Known (sortArgDefs sortDefault o).sortArg w d → Dirs (d.flatMap (·.1)) → (∀ p ∈ o.stats, Real p.2) →
+  sorts : ∀ o a l w d, (∀ p ∈ o.stats, ¬Long p.1.line) → Words a l w → Known (sortArgDefs sortDefault o).sortArg w d → Dirs (d.flatMap (·.1)) → (∀ p ∈ o.stats, Real p.2) →
     ∃ r, f o (a :: l) = ({ o with sortArg := (sortArgDefs sortDefault o).sortArg, sortType := some (joined (d.map (·.2))), fcnList := .list r }, .ok ()) ∧ Sorted (d.flatMap (·.1)) o.stats r
+  /-- A line of more than 4300 digits in the table: the ValueError comes when `sort_type` is set, and the order stays. -/
+  long : ∀ o a l w d, (∃ p ∈ o.stats, Long p.1.line) → Words a l w → Known (sortArgDefs sortDefault o).sortArg w d →
+    f o (a :: l) = ({ o with sortArg := (sortArgDefs sortDefault o).sortArg, sortType := some (joined (d.map (·.2))) }, .error tooLong)
   /-- The first unknown word: `sort_type` has the words before it, the order stays. -/
   unknown : ∀ o a l w x v y d, Words a l w → w = x ++ v :: y → Known (sortArgDefs sortDefault o).sortArg x d → v.lookup (sortArgDefs sortDefault o).sortArg = .none →
     f o (a :: l) = ({ o with sortArg := (sortArgDefs sortDefault o).sortArg, sortType := some (joined (d.map (·.2))) }, .error v.missing)
@@ -248,7 +251,23 @@ theorem loop_unknown {defs : Dict Txt SortDef} {v : Field} (h : v.lookup defs = 
   cases v with
   | text t => have : defs.get t = none := h; simp [fieldLoop, this, Field.missing]
   | key t => have : defs.get t = none := h; simp [fieldLoop, this, Field.missing]
-  | _ => rfl
+  | int => rfl
+  | other _ _ e => cases e <;> rfl
+theorem nameAll_ok {l : Stats} (h : ∀ p ∈ l, ¬Long p.1.line) : nameAll l = .ok () := by
+  induction l with
+  | nil => rfl
+  | cons p l ih => obtain ⟨f, e⟩ := p; unfold nameAll; rw [stdR_ok (h (f, e) (by simp))]; exact ih fun q hq => h q (by simp [hq])
+theorem nameAll_long {l : Stats} (h : ∃ p ∈ l, Long p.1.line) : nameAll l = .error tooLong := by
+  induction l with
+  | nil => obtain ⟨p, h, _⟩ := h; cases h
+  | cons p l ih =>
+    obtain ⟨f, e⟩ := p; unfold nameAll
+    by_cases hf : Long f.line
+    · rw [stdR_long hf]
+    · rw [stdR_ok hf]; dsimp only; apply ih
+      obtain ⟨q, hq, h⟩ := h; rcases List.mem_cons.1 hq with rfl | hq
+      · exact absurd h hf
+      · exact ⟨q, hq, h⟩
 theorem defs_stats (o : Obj) : sortArgDefs sortDefault o = { o with sortArg := (sortArgDefs sortDefault o).sortArg } := by unfold sortArgDefs; split <;> rfl
 
 /-- After the arguments are words -/
@@ -256,7 +275,9 @@ def run (o : Obj) (w : List Field) : Obj × R Unit :=
   let o := sortArgDefs sortDefault o
   match fieldLoop o.sortArg w [] [] [] with
   | ((_, ty), .error e) => ({ o with sortType := some ty }, .error e)
-  | ((sel, ty), .ok _) => ({ o with sortType := some ty, fcnList := .list (sortBy sel o.stats) }, .ok ())
+  | ((sel, ty), .ok _) => match nameAll o.stats with
+    | .error e => ({ o with sortType := some ty }, .error e)
+    | .ok _ => ({ o with sortType := some ty, fcnList := .list (sortBy sel o.stats) }, .ok ())
 theorem ty_all {a : Field} {l : List Field} (h : ∀ b ∈ l, b.ty = a.ty) : (l.all fun b => b.ty == a.ty) = true := by simpa using h
 theorem run_words {o : Obj} {a : Field} {l w : List Field} (h : Words a l w) : sortStats sortDefault o (a :: l) = run o w := by
   rcases h with ⟨b, n, s, rfl, rfl, hs, rfl⟩ | ⟨h1, h2, rfl⟩
@@ -300,14 +321,21 @@ theorem sort_law : SortLaw (sortStats sortDefault) where
     · rename_i h'; split at h'
       · exact absurd rfl hl
       · rw [if_neg (by simp [this])] at h'; cases h'
-  sorts o a l w d hw hk hd hr := by
+  long o a l w d hn hw hk := by
+    have h := loop_known hk [] [] [] []
+    rw [List.append_nil] at h
+    simp only [fieldLoop, joined_eq, List.nil_append] at h
+    rw [run_words hw, run]; simp only [h]
+    have hs : (sortArgDefs sortDefault o).stats = o.stats := by rw [defs_stats]
+    rw [hs, nameAll_long hn]; dsimp only; rw [defs_stats o]
+  sorts o a l w d hn hw hk hd hr := by
     have h := loop_known hk [] [] [] []
     rw [List.append_nil] at h
     simp only [fieldLoop, joined_eq, List.nil_append] at h
     rw [run_words hw, run]; simp only [h]
     have hs : (sortArgDefs sortDefault o).stats = o.stats := by rw [defs_stats]
     refine ⟨sortBy (d.flatMap (·.1)) o.stats, ?_, sortBy_law hd hr⟩
-    rw [hs]; rw [defs_stats o]
+    rw [hs, nameAll_ok hn]; dsimp only; rw [defs_stats o]
   unknown o a l w x v y d hw he hk hv := by
     have h := loop_known hk (v :: y) [] [] []
     rw [loop_unknown hv, joined_eq] at h

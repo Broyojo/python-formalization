@@ -37,12 +37,16 @@ theorem longest_cons {n : Nat} {f : Func} {l : List Func} {w : Nat} (h : Longest
 /-! ### get_top_level_stats -/
 
 def profiler : Func := ⟨tx "jprofile", 0, tx "profiler"⟩
-/-- The totals grow by the sums over the table, the times added in its order; the functions that the profiler itself has called are added to `top_level`; the length of the longest name is kept. Nothing else changes. -/
-def TopLaw (f : Obj → Obj) : Prop := ∀ o,
-  (f o).totalCalls = o.totalCalls + (o.stats.map (·.2.nc)).sum ∧ (f o).primCalls = o.primCalls + (o.stats.map (·.2.cc)).sum ∧
-  (f o).totalTt = (o.stats.map (·.2.tt)).foldl Num.add o.totalTt ∧ Longest o.maxNameLen o.stats.keys (f o).maxNameLen ∧
-  (∀ a, a ∈ (f o).topLevel ↔ a ∈ o.topLevel ∨ ∃ e, (a, e) ∈ o.stats ∧ profiler ∈ e.callers.keys) ∧
-  f o = { o with totalCalls := (f o).totalCalls, primCalls := (f o).primCalls, totalTt := (f o).totalTt, maxNameLen := (f o).maxNameLen, topLevel := (f o).topLevel }
+/-- The totals have grown by the sums over `l`, the times added in its order; the functions of `l` that the profiler itself has called are added to `top_level`; the length of the longest name of `m` is kept. Nothing else has changed. -/
+def Topped (o : Obj) (l m : Stats) (r : Obj) : Prop :=
+  r.totalCalls = o.totalCalls + (l.map (·.2.nc)).sum ∧ r.primCalls = o.primCalls + (l.map (·.2.cc)).sum ∧
+  r.totalTt = (l.map (·.2.tt)).foldl Num.add o.totalTt ∧ Longest o.maxNameLen m.keys r.maxNameLen ∧
+  (∀ a, a ∈ r.topLevel ↔ a ∈ o.topLevel ∨ ∃ e, (a, e) ∈ l ∧ profiler ∈ e.callers.keys) ∧
+  r = { o with totalCalls := r.totalCalls, primCalls := r.primCalls, totalTt := r.totalTt, maxNameLen := r.maxNameLen, topLevel := r.topLevel }
+/-- `get_top_level_stats` goes over the table. The first function whose line has more than 4300 digits ends it with the ValueError; its numbers are in the totals then, but not its name. -/
+def TopLaw (f : Obj → Obj × R Unit) : Prop := ∀ o,
+  ((∀ p ∈ o.stats, ¬Long p.1.line) → (f o).2 = .ok () ∧ Topped o o.stats o.stats (f o).1) ∧
+  ∀ a p b, o.stats = a ++ p :: b → (∀ q ∈ a, ¬Long q.1.line) → Long p.1.line → (f o).2 = .error tooLong ∧ Topped o (a ++ [p]) a (f o).1
 theorem isSome_keys {K V : Type} [DecidableEq K] {d : Dict K V} {k : K} : (d.get k).isSome = true ↔ k ∈ d.keys := by
   by_cases h : k ∈ d.keys
   · simp only [h, iff_true]
@@ -50,52 +54,62 @@ theorem isSome_keys {K V : Type} [DecidableEq K] {d : Dict K V} {k : K} : (d.get
     · exact absurd h (get_none.1 hg)
     · rfl
   · simp [h, get_none.2 h]
-theorem top_law : TopLaw topLevelStats := by
-  intro o
-  unfold topLevelStats
-  have key : ∀ (l : Stats) (o : Obj), let r := l.foldl (fun o p =>
-    { o with totalCalls := o.totalCalls + p.2.nc, primCalls := o.primCalls + p.2.cc, totalTt := o.totalTt.add p.2.tt
-             topLevel := if (p.2.callers.get ⟨tx "jprofile", 0, tx "profiler"⟩).isSome then addTo o.topLevel p.1 else o.topLevel
-             maxNameLen := if (stdString p.1).length > o.maxNameLen then (stdString p.1).length else o.maxNameLen }) o
-      r.totalCalls = o.totalCalls + (l.map (·.2.nc)).sum ∧ r.primCalls = o.primCalls + (l.map (·.2.cc)).sum ∧
-      r.totalTt = (l.map (·.2.tt)).foldl Num.add o.totalTt ∧ Longest o.maxNameLen (Dict.keys l) r.maxNameLen ∧
-      (∀ a, a ∈ r.topLevel ↔ a ∈ o.topLevel ∨ ∃ e, (a, e) ∈ l ∧ profiler ∈ e.callers.keys) ∧
-      r = { o with totalCalls := r.totalCalls, primCalls := r.primCalls, totalTt := r.totalTt, maxNameLen := r.maxNameLen, topLevel := r.topLevel } := by
-    intro l; induction l with
-    | nil => intro o; exact ⟨by simp, by simp, rfl, longest_nil _, by simp, rfl⟩
-    | cons p l ih =>
-      intro o
-      rw [List.foldl_cons]
-      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := ih { o with totalCalls := o.totalCalls + p.2.nc, primCalls := o.primCalls + p.2.cc, totalTt := o.totalTt.add p.2.tt
-                                                     topLevel := if (p.2.callers.get ⟨tx "jprofile", 0, tx "profiler"⟩).isSome then addTo o.topLevel p.1 else o.topLevel
-                                                     maxNameLen := if (stdString p.1).length > o.maxNameLen then (stdString p.1).length else o.maxNameLen }
-      refine ⟨by rw [h1]; simp [Int.add_assoc], by rw [h2]; simp [Int.add_assoc], by rw [h3]; rfl, longest_cons h4, fun a => ?_, ?_⟩
-      · rw [h5]
-        change (a ∈ (if (Dict.get p.2.callers profiler).isSome = true then addTo o.topLevel p.1 else o.topLevel) ∨ _) ↔ _
-        by_cases hp : profiler ∈ p.2.callers.keys
-        · rw [if_pos (isSome_keys.2 hp), mem_addTo]
-          constructor
-          · rintro ((rfl | h) | ⟨e, h, h'⟩)
-            · exact .inr ⟨p.2, by simp, hp⟩
-            · exact .inl h
-            · exact .inr ⟨e, by simp [h], h'⟩
-          · rintro (h | ⟨e, h, h'⟩)
-            · exact .inl (.inr h)
-            · rcases List.mem_cons.1 h with h | h
-              · exact .inl (.inl (by rw [← h]))
-              · exact .inr ⟨e, h, h'⟩
-        · rw [if_neg (fun h => hp (isSome_keys.1 h))]
-          constructor
-          · rintro (h | ⟨e, h, h'⟩)
-            · exact .inl h
-            · exact .inr ⟨e, by simp [h], h'⟩
-          · rintro (h | ⟨e, h, h'⟩)
-            · exact .inl h
-            · rcases List.mem_cons.1 h with h | h
-              · rw [← h] at hp; exact absurd h' hp
-              · exact .inr ⟨e, h, h'⟩
-      · exact h6
-  exact key o.stats o
+/-- The object after the four totals of one item -/
+def counted (o : Obj) (p : Func × Entry) : Obj :=
+  { o with totalCalls := o.totalCalls + p.2.nc, primCalls := o.primCalls + p.2.cc, totalTt := o.totalTt.add p.2.tt
+           topLevel := if (p.2.callers.get ⟨tx "jprofile", 0, tx "profiler"⟩).isSome then addTo o.topLevel p.1 else o.topLevel }
+theorem counted_top (o : Obj) (p : Func × Entry) (a : Func) : a ∈ (counted o p).topLevel ↔ a ∈ o.topLevel ∨ (a = p.1 ∧ profiler ∈ p.2.callers.keys) := by
+  change (a ∈ (if (Dict.get p.2.callers profiler).isSome = true then addTo o.topLevel p.1 else o.topLevel)) ↔ _
+  by_cases hp : profiler ∈ p.2.callers.keys
+  · rw [if_pos (isSome_keys.2 hp), mem_addTo]; simp [hp, or_comm]
+  · rw [if_neg (fun h => hp (isSome_keys.1 h))]; simp [hp]
+theorem topped_cons {o : Obj} {p : Func × Entry} {l m : Stats} {r : Obj}
+    (h : Topped { counted o p with maxNameLen := if (stdString p.1).length > o.maxNameLen then (stdString p.1).length else o.maxNameLen } l m r) : Topped o (p :: l) (p :: m) r := by
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
+  refine ⟨by rw [h1]; simp [counted, Int.add_assoc], by rw [h2]; simp [counted, Int.add_assoc], by rw [h3]; rfl, longest_cons h4, fun a => ?_, h6⟩
+  have := counted_top o p a
+  rw [h5]
+  change (a ∈ (counted o p).topLevel ∨ _) ↔ _
+  rw [this]
+  constructor
+  · rintro ((h | ⟨rfl, h⟩) | ⟨e, h, h'⟩)
+    · exact .inl h
+    · exact .inr ⟨p.2, by simp, h⟩
+    · exact .inr ⟨e, by simp [h], h'⟩
+  · rintro (h | ⟨e, h, h'⟩)
+    · exact .inl (.inl h)
+    · rcases List.mem_cons.1 h with h | h
+      · exact .inl (.inr ⟨by rw [← h], by rw [← h]; exact h'⟩)
+      · exact .inr ⟨e, h, h'⟩
+theorem topStep_ok {o : Obj} {p : Func × Entry} (h : ¬Long p.1.line) :
+    topStep o p = ({ counted o p with maxNameLen := if (stdString p.1).length > o.maxNameLen then (stdString p.1).length else o.maxNameLen }, .ok ()) := by unfold topStep; rw [stdR_ok h]; rfl
+theorem topStep_long {o : Obj} {p : Func × Entry} (h : Long p.1.line) : topStep o p = (counted o p, .error tooLong) := by unfold topStep; rw [stdR_long h]; rfl
+theorem topLoop_ok (l : Stats) : ∀ o, (∀ p ∈ l, ¬Long p.1.line) → (topLoop o l).2 = .ok () ∧ Topped o l l (topLoop o l).1 := by
+  induction l with
+  | nil => intro o _; exact ⟨rfl, by simp [topLoop], by simp [topLoop], rfl, longest_nil _, by simp [topLoop], rfl⟩
+  | cons p l ih =>
+    intro o h
+    unfold topLoop; rw [topStep_ok (h p (by simp))]; dsimp only
+    obtain ⟨h1, h2⟩ := ih _ (fun q hq => h q (by simp [hq]))
+    exact ⟨h1, topped_cons h2⟩
+theorem topLoop_long (a : Stats) (p : Func × Entry) (b : Stats) (hp : Long p.1.line) : ∀ o, (∀ q ∈ a, ¬Long q.1.line) → (topLoop o (a ++ p :: b)).2 = .error tooLong ∧ Topped o (a ++ [p]) a (topLoop o (a ++ p :: b)).1 := by
+  induction a with
+  | nil =>
+    intro o _
+    rw [List.nil_append]; unfold topLoop; rw [topStep_long hp]
+    exact ⟨rfl, by simp [counted], by simp [counted], rfl, longest_nil _, fun a => by rw [counted_top]; simp only [List.nil_append, List.mem_singleton]; constructor
+                                                                                      · rintro (h | ⟨rfl, h⟩)
+                                                                                        · exact .inl h
+                                                                                        · exact .inr ⟨p.2, rfl, h⟩
+                                                                                      · rintro (h | ⟨e, rfl, h⟩)
+                                                                                        · exact .inl h
+                                                                                        · exact .inr ⟨rfl, h⟩, rfl⟩
+  | cons q a ih =>
+    intro o h
+    rw [List.cons_append]; unfold topLoop; rw [topStep_ok (h q (by simp))]; dsimp only
+    obtain ⟨h1, h2⟩ := ih _ (fun q hq => h q (by simp [hq]))
+    exact ⟨h1, topped_cons h2⟩
+theorem top_law : TopLaw topLevelStats := fun o => ⟨topLoop_ok o.stats o, fun a p b h ha hp => by unfold topLevelStats; rw [h]; exact topLoop_long a p b hp o ha⟩
 
 /-! ### One table into another -/
 
@@ -224,41 +238,70 @@ theorem stripCallers_law : StripCallersLaw stripCallers := by
       · simp [hg, List.filter_cons]
   obtain ⟨h1, h2⟩ := key c []
   exact ⟨h1, fun g => (h2 g).trans (by rw [show Dict.get ([] : Callers) g = none from rfl, Option.or_none])⟩
-/-- `strip_dirs`: functions that get the same name become one, with the sum of their entries, in the order in which the names come up first. The top-level functions are stripped too, the longest name is measured anew, and the order of a sort and the callees are forgotten. If two entries cannot be added, the exception goes out, and only the table has changed: it has the functions before. -/
+/-- The first item that ends `strip_dirs`: its line has more than 4300 digits, or its entry cannot be added to the one that is there. -/
+def StripStops (l r : Stats) (e : Exc) : Prop := ∃ a p b, l = a ++ p :: b ∧ (∀ q ∈ a, ¬Long q.1.line) ∧ merge .ok [] a = (r, .ok ()) ∧
+  ((Long p.1.line ∧ e = tooLong) ∨ (¬Long p.1.line ∧ one .ok (r.get p.1) p.2 = .error e))
+/-- `strip_dirs`: functions that get the same name become one, with the sum of their entries, in the order in which the names come up first. The top-level functions are stripped too, the longest name is measured anew, and the order of a sort and the callees are forgotten. If two entries cannot be added, or a line has more than 4300 digits, the exception goes out, and only the table has changed: it has the functions before. -/
 def StripLaw (f : Obj → Obj × R Unit) : Prop := ∀ o,
   let r := (f o).1
-  ((f o).2 = .ok () ∧ r = { o with stats := r.stats, topLevel := r.topLevel, maxNameLen := r.maxNameLen, fcnList := .none, allCallees := none } ∧
+  ((f o).2 = .ok () ∧ (∀ p ∈ o.stats, ¬Long p.1.line) ∧ r = { o with stats := r.stats, topLevel := r.topLevel, maxNameLen := r.maxNameLen, fcnList := .none, allCallees := none } ∧
     r.stats.keys = (o.stats.keys.map stripPath).foldl addTo [] ∧ (∀ g, total .ok none (ofKey g (stripped o.stats)) = .ok (r.stats.get g)) ∧
     (∀ a, a ∈ r.topLevel ↔ ∃ b ∈ o.topLevel, stripPath b = a) ∧ Longest 0 (o.stats.keys.map stripPath) r.maxNameLen) ∨
-  ∃ e, (f o).2 = .error e ∧ r = { o with stats := r.stats } ∧ Stops .ok [] (stripped o.stats) r.stats e
-theorem stripLoop_eq (l st : Stats) (w : Nat) : ((stripLoop st l w).1.1, (stripLoop st l w).2) = merge .ok st (stripped l) ∧
-    ((stripLoop st l w).2 = .ok () → Longest w (l.keys.map stripPath) (stripLoop st l w).1.2) := by
+  ∃ e, (f o).2 = .error e ∧ r = { o with stats := r.stats } ∧ StripStops (stripped o.stats) r.stats e
+/-- From the table `st` -/
+def StopsFrom (st l r : Stats) (e : Exc) : Prop := ∃ a p b, l = a ++ p :: b ∧ (∀ q ∈ a, ¬Long q.1.line) ∧ merge .ok st a = (r, .ok ()) ∧
+  ((Long p.1.line ∧ e = tooLong) ∨ (¬Long p.1.line ∧ one .ok (r.get p.1) p.2 = .error e))
+theorem stripLoop_eq (l st : Stats) (w : Nat) :
+    ((stripLoop st l w).2 = .ok () ∧ (∀ p ∈ l, ¬Long p.1.line) ∧ merge .ok st (stripped l) = ((stripLoop st l w).1.1, .ok ()) ∧ Longest w (l.keys.map stripPath) (stripLoop st l w).1.2) ∨
+    ∃ e, (stripLoop st l w).2 = .error e ∧ StopsFrom st (stripped l) (stripLoop st l w).1.1 e := by
   induction l generalizing st w with
-  | nil => exact ⟨rfl, fun _ => longest_nil _⟩
+  | nil => exact .inl ⟨rfl, by simp, rfl, longest_nil _⟩
   | cons p l ih =>
     obtain ⟨f, s⟩ := p
-    unfold stripLoop
-    simp only [stripped, List.map_cons, merge]
-    rcases hg : st.get (stripPath f) with _ | old
-    · obtain ⟨h1, h2⟩ := ih (st.set (stripPath f) { s with callers := stripCallers s.callers }) (if (stdString (stripPath f)).length > w then (stdString (stripPath f)).length else w)
-      exact ⟨h1, fun h => longest_cons (h2 h)⟩
-    · dsimp only [one]
-      rcases ha : addFuncStats old { s with callers := stripCallers s.callers } with e | v
-      · exact ⟨rfl, fun h => by cases h⟩
-      · obtain ⟨h1, h2⟩ := ih (st.set (stripPath f) v) (if (stdString (stripPath f)).length > w then (stdString (stripPath f)).length else w)
-        exact ⟨h1, fun h => longest_cons (h2 h)⟩
+    by_cases hf : Long f.line
+    · right
+      have : stripLoop st ((f, s) :: l) w = ((st, w), .error tooLong) := by unfold stripLoop; dsimp only; rw [stdR_long (show Long (stripPath f).line from hf)]
+      rw [this]
+      exact ⟨_, rfl, [], _, _, rfl, by simp, rfl, .inl ⟨hf, rfl⟩⟩
+    · let s' : Entry := { s with callers := stripCallers s.callers }
+      let w' := if (stdString (stripPath f)).length > w then (stdString (stripPath f)).length else w
+      have step : stripLoop st ((f, s) :: l) w = match one .ok (st.get (stripPath f)) s' with
+          | .ok v => stripLoop (st.set (stripPath f) v) l w' | .error e => ((st, w'), .error e) := by
+        conv => lhs; unfold stripLoop
+        dsimp only; rw [stdR_ok (show ¬Long (stripPath f).line from hf)]; dsimp only
+        rcases st.get (stripPath f) with _ | old <;> dsimp only [one]
+        rcases addFuncStats old s' with e | v <;> rfl
+      rw [step]
+      rcases ha : one .ok (st.get (stripPath f)) s' with e | v <;> dsimp only
+      · exact .inr ⟨e, rfl, [], _, _, rfl, by simp, rfl, .inr ⟨hf, ha⟩⟩
+      · rcases ih (st.set (stripPath f) v) w' with ⟨h1, h2, h3, h4⟩ | ⟨e, h1, a, p, b, h2, h3, h4, h5⟩
+        · refine .inl ⟨h1, ?_, ?_, longest_cons h4⟩
+          · intro p hp; rcases List.mem_cons.1 hp with rfl | hp
+            · exact hf
+            · exact h2 p hp
+          · rw [← h3]; simp only [stripped, List.map_cons, merge]; rw [ha]
+        · refine .inr ⟨e, h1, (stripPath f, s') :: a, p, b, ?_, ?_, ?_, h5⟩
+          · rw [show stripped ((f, s) :: l) = (stripPath f, s') :: stripped l from rfl, h2]; rfl
+          · intro q hq; rcases List.mem_cons.1 hq with rfl | hq
+            · exact hf
+            · exact h3 q hq
+          · rw [← h4]; simp only [merge]; rw [ha]
 theorem mem_image (l s : List Func) (a : Func) : a ∈ l.foldl (fun s f => addTo s (stripPath f)) s ↔ a ∈ s ∨ ∃ b ∈ l, stripPath b = a := by
   have : l.foldl (fun s f => addTo s (stripPath f)) s = (l.map stripPath).foldl addTo s := by rw [List.foldl_map]
   rw [this, mem_union]; simp
 theorem stripDirs_law : StripLaw stripDirs := by
   intro o
-  obtain ⟨h1, h2⟩ := stripLoop_eq o.stats [] 0
+  have h := stripLoop_eq o.stats [] 0
   unfold stripDirs
-  rcases h : stripLoop [] o.stats 0 with ⟨⟨st, w⟩, e | u⟩ <;> rw [h] at h1 h2 <;> dsimp only at h1 h2 ⊢
-  · exact .inr ⟨e, rfl, rfl, merge_err h1.symm⟩
-  · obtain ⟨h3, h4⟩ := merge_ok h1.symm
-    refine .inl ⟨rfl, rfl, ?_, h4, fun a => by simp [mem_image], h2 rfl⟩
-    rw [h3]; congr 1; simp [stripped, Dict.keys, Function.comp_def]
+  rcases hs : stripLoop [] o.stats 0 with ⟨⟨st, w⟩, e | u⟩ <;> rw [hs] at h <;> dsimp only at h ⊢
+  · rcases h with ⟨h, _⟩ | ⟨e', h, h'⟩
+    · cases h
+    · cases h; exact .inr ⟨_, rfl, rfl, h'⟩
+  · rcases h with ⟨-, h1, h2, h3⟩ | ⟨e', h, _⟩
+    · obtain ⟨h4, h5⟩ := merge_ok h2
+      refine .inl ⟨rfl, h1, rfl, ?_, h5, fun a => by simp [mem_image], h3⟩
+      rw [h4]; congr 1; simp [stripped, Dict.keys, Function.comp_def]
+    · cases h
 
 /-! ### reverse_order -/
 

@@ -11,19 +11,34 @@ open PyLean.Binary64
 
 /-! ### Names -/
 
-/-- `func_std_string`: a built-in function has the file `~` and the line 0; its name shows `{x}` for `<x>`. -/
-structure StdStringLaw (f : Func → Txt) : Prop where
-  builtin : ∀ x, f ⟨tx "~", 0, 60 :: (x ++ [62])⟩ = 123 :: (x ++ [125])
-  builtinOther : ∀ n, (∀ x, n ≠ 60 :: (x ++ [62])) → f ⟨tx "~", 0, n⟩ = n
-  other : ∀ g, ¬(g.file = tx "~" ∧ g.line = 0) → f g = g.file ++ tx ":" ++ dec g.line ++ tx "(" ++ g.name ++ tx ")"
+/-- `func_std_string`: a built-in function has the file `~` and the line 0; its name shows `{x}` for `<x>`. A line of more than 4300 digits is a ValueError. -/
+structure StdStringLaw (f : Func → R Txt) : Prop where
+  builtin : ∀ x, f ⟨tx "~", 0, 60 :: (x ++ [62])⟩ = .ok (123 :: (x ++ [125]))
+  builtinOther : ∀ n, (∀ x, n ≠ 60 :: (x ++ [62])) → f ⟨tx "~", 0, n⟩ = .ok n
+  other : ∀ g, ¬(g.file = tx "~" ∧ g.line = 0) → ¬Long g.line → f g = .ok (g.file ++ tx ":" ++ dec g.line ++ tx "(" ++ g.name ++ tx ")")
+  long : ∀ g, Long g.line → f g = .error tooLong
 /-- `func_strip_path`: the file is what follows the last slash. -/
 def StripPathLaw (f : Func → Func) : Prop := ∀ g, (f g).line = g.line ∧ (f g).name = g.name ∧ 47 ∉ (f g).file ∧
   ((f g).file = g.file ∨ ∃ p, g.file = p ++ 47 :: (f g).file)
 
-theorem std_law : StdStringLaw stdString where
+/-- The text `t`, in which these ints stand: a ValueError if one of them has more than 4300 digits -/
+def shown (l : List Int) (t : Txt) : R Txt := if ∃ n ∈ l, Long n then .error tooLong else .ok t
+theorem not_long_zero : ¬Long 0 := by decide +kernel
+theorem decR_eq (n : Int) : decR n = shown [n] (dec n) := by simp [decR, shown]
+theorem stdR_eq (f : Func) : stdR f = shown [f.line] (stdString f) := by
+  unfold stdR shown stdString
+  by_cases h : f.file = tx "~" ∧ f.line = 0
+  · have := not_long_zero; simp [h, h.2, this]
+  · by_cases hl : Long f.line <;> simp [h, decR, hl]
+theorem stdR_long {f : Func} (h : Long f.line) : stdR f = .error tooLong := by rw [stdR_eq]; simp [shown, h]
+theorem stdR_ok {f : Func} (h : ¬Long f.line) : stdR f = .ok (stdString f) := by rw [stdR_eq]; simp [shown, h]
+theorem callsR_eq (nc cc : Int) : callsR nc cc = shown [nc, cc] (if nc = cc then dec nc else dec nc ++ tx "/" ++ dec cc) := by
+  unfold callsR shown decR
+  by_cases h1 : Long nc <;> by_cases h2 : nc = cc <;> by_cases h3 : Long cc <;> simp_all [tx]
+theorem std_law : StdStringLaw stdR where
   builtin x := by
     have h1 : (60 :: (x ++ [62])).getLast? = some 62 := by rw [← List.cons_append, List.getLast?_append]; rfl
-    simp [stdString, h1]
+    simp [stdR, h1]
   builtinOther n h := by
     have : ¬(n.head? = some 60 ∧ n.getLast? = some 62) := by
       rintro ⟨h1, h2⟩
@@ -34,8 +49,9 @@ theorem std_law : StdStringLaw stdString where
         rcases List.eq_nil_or_concat n with rfl | ⟨m, b, rfl⟩
         · cases h2
         · rw [List.concat_eq_append, ← List.cons_append, List.getLast?_append] at h2; cases h2; exact h m (by simp)
-    simp only [stdString]; simp [this]
-  other g h := by rw [stdString, if_neg h]; simp [tx]
+    simp only [stdR]; simp [this]
+  other g h hl := by rw [stdR_ok hl, stdString, if_neg h]; simp [tx]
+  long g h := stdR_long h
 theorem strip_law : StripPathLaw stripPath := by
   intro g
   refine ⟨rfl, rfl, ?_, ?_⟩

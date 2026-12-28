@@ -134,7 +134,7 @@ theorem share_law : ShareLaw share := by
 /-- What is left of a list under one restriction -/
 inductive Kept (W : Outside) (l : List Func) : Sel → List Func → Prop
   /-- a pattern: the functions in whose text it is found, in order -/
-  | found (t rex) : W.search t = some rex → Kept W l (.text t) (l.filter fun f => rex (stdString f))
+  | found (t rex) : W.search t = .ok (some rex) → (∀ f ∈ l, ¬Long f.line) → Kept W l (.text t) (l.filter fun f => rex (stdString f))
   /-- a fraction from 0 to below 1: the first ones -/
   | part (x p y) (k : Nat) : F64.le (F64.zero false) x = true → F64.lt x F64.one = true → Rounds (l.length * x.toRat) p → Rounds (p.toRat + 1 / 2) y → (k : Rat) ≤ y.toRat → y.toRat < k + 1 → Kept W l (.float x) (l.take k)
   | all (x) : ¬(F64.le (F64.zero false) x = true ∧ F64.lt x F64.one = true) → Kept W l (.float x) l
@@ -143,25 +143,48 @@ inductive Kept (W : Outside) (l : List Func) : Sel → List Func → Prop
   | allInt (b) (n : Int) : (n < 0 ∨ (l.length : Int) ≤ n) → Kept W l (.int b n) l
   | other (i) : Kept W l (.other i) l
 def reducedText (W : Outside) (n k : Nat) (s : Sel) : Txt := tx "   List reduced from " ++ digits n ++ tx " to " ++ digits k ++ tx " due to restriction <" ++ W.repr s ++ tx ">\n"
-/-- One restriction leaves `k` of `l` and adds this to the message: a line if the list is shorter; a pattern that `re` refuses keeps the list and is named. -/
-def Reduce (W : Outside) (s : Sel) (l k : List Func) (add : Txt) : Prop :=
-  (∃ t, s = .text t ∧ W.search t = none ∧ k = l ∧ add = tx "   <Invalid regular expression " ++ W.repr s ++ tx ">\n") ∨
-  ((∀ t, s = .text t → W.search t ≠ none) ∧ Kept W l s k ∧ add = if k.length = l.length then [] else reducedText W l.length k.length s)
-def AmountLaw (f : Outside → Sel → List Func → Txt → List Func × Txt) : Prop := ∀ W s l msg, l.length < 2 ^ 53 → ∃ k add, Reduce W s l k add ∧ f W s l msg = (k, msg ++ add)
+/-- One restriction leaves some of `l` and adds to the message: a line if the list is shorter; a pattern with a PatternError keeps the list and is named. Any other exception of `re.compile` goes out, and so does the ValueError for a function of the list whose line has more than 4300 digits, as its text is asked for. -/
+inductive Reduce (W : Outside) (s : Sel) (l : List Func) : R (List Func × Txt) → Prop
+  | refused (t) : s = .text t → W.search t = .ok none → Reduce W s l (.ok (l, tx "   <Invalid regular expression " ++ W.repr s ++ tx ">\n"))
+  | raised (t e) : s = .text t → W.search t = .error e → Reduce W s l (.error e)
+  | long (t rex) : s = .text t → W.search t = .ok (some rex) → (∃ f ∈ l, Long f.line) → Reduce W s l (.error tooLong)
+  | kept (k) : Kept W l s k → Reduce W s l (.ok (k, if k.length = l.length then [] else reducedText W l.length k.length s))
+/-- The message before what is added -/
+def after (msg : Txt) : R (List Func × Txt) → R (List Func × Txt) | .ok (k, a) => .ok (k, msg ++ a) | .error e => .error e
+def AmountLaw (f : Outside → Sel → List Func → Txt → R (List Func × Txt)) : Prop := ∀ W s l msg, l.length < 2 ^ 53 → ∃ q, Reduce W s l q ∧ f W s l msg = after msg q
+theorem matching_ok (rex : Txt → Bool) {l : List Func} (h : ∀ f ∈ l, ¬Long f.line) : matching rex l = .ok (l.filter fun f => rex (stdString f)) := by
+  induction l with
+  | nil => rfl
+  | cons f l ih => unfold matching; rw [stdR_ok (h f (by simp)), ih fun g hg => h g (by simp [hg])]; dsimp only; rw [List.filter_cons]
+theorem matching_long (rex : Txt → Bool) {l : List Func} (h : ∃ f ∈ l, Long f.line) : matching rex l = .error tooLong := by
+  induction l with
+  | nil => obtain ⟨f, h, _⟩ := h; cases h
+  | cons f l ih =>
+    unfold matching
+    by_cases hf : Long f.line
+    · rw [stdR_long hf]
+    · obtain ⟨g, hg, h⟩ := h
+      rcases List.mem_cons.1 hg with rfl | hg
+      · exact absurd h hf
+      · rw [stdR_ok hf, ih ⟨g, hg, h⟩]
 theorem amount_law : AmountLaw evalPrintAmount := by
   intro W s l msg hl
-  have fin : ∀ k : List Func, (∀ t, s = .text t → W.search t ≠ none) → Kept W l s k → (∃ k' add, Reduce W s l k' add ∧
-      (if l.length ≠ k.length then (k, msg ++ tx "   List reduced from " ++ digits l.length ++ tx " to " ++ digits k.length ++ tx " due to restriction <" ++ W.repr s ++ tx ">\n") else (k, msg)) = (k', msg ++ add)) := by
-    intro k h' hk
-    refine ⟨k, _, .inr ⟨h', hk, rfl⟩, ?_⟩
+  have fin : ∀ k : List Func, Kept W l s k → ∃ q, Reduce W s l q ∧
+      (Except.ok (if l.length ≠ k.length then (k, msg ++ tx "   List reduced from " ++ digits l.length ++ tx " to " ++ digits k.length ++ tx " due to restriction <" ++ W.repr s ++ tx ">\n") else (k, msg)) : R _) = after msg q := by
+    intro k hk
+    refine ⟨_, .kept k hk, ?_⟩
     by_cases h : k.length = l.length
-    · rw [if_neg (by simp [h]), if_pos h, List.append_nil]
-    · rw [if_pos (fun e => h e.symm), if_neg h]; simp [reducedText, List.append_assoc]
+    · rw [if_neg (by simp [h]), if_pos h]; simp [after]
+    · rw [if_pos (fun e => h e.symm), if_neg h]; simp [after, reducedText, List.append_assoc]
   cases s with
   | text t =>
-    rcases ht : W.search t with _ | rex
-    · exact ⟨l, _, .inl ⟨t, rfl, ht, rfl, rfl⟩, by simp [evalPrintAmount, ht, List.append_assoc]⟩
-    · have := fin _ (fun t' h => by cases h; rw [ht]; simp) (.found t rex ht); simpa only [evalPrintAmount, ht] using this
+    rcases ht : W.search t with e | _ | rex
+    · exact ⟨_, .raised t e rfl ht, by simp [evalPrintAmount, ht, after]⟩
+    · exact ⟨_, .refused t rfl ht, by simp [evalPrintAmount, ht, after, List.append_assoc]⟩
+    · by_cases hn : ∃ f ∈ l, Long f.line
+      · exact ⟨_, .long t rex rfl ht hn, by simp [evalPrintAmount, ht, matching_long rex hn, after]⟩
+      · have hn : ∀ f ∈ l, ¬Long f.line := fun f hf h => hn ⟨f, hf, h⟩
+        have := fin _ (.found t rex ht hn); simpa only [evalPrintAmount, ht, matching_ok rex hn] using this
   | float x =>
     unfold evalPrintAmount; dsimp only
     split
@@ -169,20 +192,23 @@ theorem amount_law : AmountLaw evalPrintAmount := by
       rw [Bool.and_eq_true] at hc
       obtain ⟨p, y, h1, h2, h3, h4, h5⟩ := share_law l.length x hl hc.1 hc.2
       have hk : (((share l.length x).toNat : Nat) : Rat) = share l.length x := by rw [← Rat.intCast_natCast, Int.toNat_of_nonneg h3]
-      exact fin _ (by simp) (.part x p y _ hc.1 hc.2 h1 h2 (by rw [hk]; exact h4) (by rw [hk]; exact h5))
-    · rename_i hc; exact fin _ (by simp) (.all x (by simpa using hc))
+      exact fin _ (.part x p y _ hc.1 hc.2 h1 h2 (by rw [hk]; exact h4) (by rw [hk]; exact h5))
+    · rename_i hc; exact fin _ (.all x (by simpa using hc))
   | int b n =>
     unfold evalPrintAmount; dsimp only
     split
     · rename_i hc
       obtain ⟨k, rfl⟩ := Int.eq_ofNat_of_zero_le hc.1
-      exact fin _ (by simp) (.first b _ k rfl (by simpa using hc.2))
-    · exact fin _ (by simp) (.allInt b n (by omega))
-  | other i => exact fin _ (by simp) (.other i)
-theorem reduce_le {W s l k add} (h : Reduce W s l k add) : k.length ≤ l.length := by
-  rcases h with ⟨t, _, _, rfl, _⟩ | ⟨_, h, _⟩
-  · exact Nat.le_refl _
-  · cases h <;> first | exact Nat.le_refl _ | exact List.length_filter_le _ _ | (rw [List.length_take]; omega)
+      exact fin _ (.first b _ k rfl (by simpa using hc.2))
+    · exact fin _ (.allInt b n (by omega))
+  | other i => exact fin _ (.other i)
+theorem reduce_le {W s l k add} (h : Reduce W s l (.ok (k, add))) : k.length ≤ l.length := by
+  generalize hq : (Except.ok (k, add) : R (List Func × Txt)) = q at h
+  cases h with
+  | refused => cases hq; exact Nat.le_refl _
+  | raised => cases hq
+  | long => cases hq
+  | kept k h => cases hq; cases h <;> first | exact Nat.le_refl _ | exact List.length_filter_le _ _ | (rw [List.length_take]; omega)
 
 /-! ### get_stats_profile -/
 
@@ -202,17 +228,48 @@ theorem round3_law (x : Num) : Rounded3 x (round3 x) := by
     exact .inl ⟨h, by simp [h, hf]⟩
 /-- The time for each of `n` calls, rounded; the int -1 without calls -/
 def PerCall (t : Num) (n : Int) (y : Num) : Prop := (n = 0 ∧ y = .i (-1)) ∨ (n ≠ 0 ∧ ∃ v, Rounded3 (.f (t.div n)) v ∧ y = .f v)
+/-- `float()` refuses the int: it is as near to 2^1024 as to the largest float, or beyond. -/
+def Refused (n : Int) : Prop := overflowLimit ≤ Rat.abs (n : Rat)
+/-- A division `t / n` that fails: `t` is a float, and `float()` refuses `n`. -/
+def NoQuotient (t : Num) (n : Int) : Prop := (∃ x, t = .f x) ∧ Refused n
+theorem refused_iff (n : Int) : (F64.ofInt n).isInf = true ↔ Refused n := by
+  have h := ofRat_isFinite (n : Rat)
+  have hn : (F64.ofInt n).isNaN = false := ofRat_isNaN _
+  unfold Refused
+  change (ofInt n).isFinite = true ↔ _ at h
+  rcases classify (F64.ofInt n) with c | c | c
+  · rw [isInf_false_of_finite c]; have := h.1 c; constructor
+    · intro h; cases h
+    · intro h'; exact absurd this (Rat.not_lt.2 h')
+  · have hf : (F64.ofInt n).isFinite = false := by cases hh : (F64.ofInt n).isFinite; rfl; rw [isInf_false_of_finite hh] at c; cases c
+    rw [hf] at h
+    exact ⟨fun _ => Rat.not_lt.1 fun h' => (by simpa using h.2 h'), fun _ => c⟩
+  · rw [hn] at c; cases c
+theorem divR_ok {t : Num} {n : Int} (h : ¬NoQuotient t n) : divR t n = .ok (t.div n) := by
+  cases t with
+  | i m => rfl
+  | f x => unfold divR; rw [if_neg (fun h' => h ⟨⟨x, rfl⟩, (refused_iff n).1 h'⟩)]
+theorem divR_no {t : Num} {n : Int} (h : NoQuotient t n) : divR t n = .error noFloat := by
+  obtain ⟨⟨x, rfl⟩, h⟩ := h; unfold divR; rw [if_pos ((refused_iff n).2 h)]
+theorem refused_ne {n : Int} (h : Refused n) : n ≠ 0 := by rintro rfl; revert h; decide +kernel
+/-- KeyError with the triple as its argument -/
+def noFunc (f : Func) : Exc := .keyFunc f.file f.line f.name
+/-- What a function of a report ends it with: a KeyError if it is not in the table; the ValueError if one of its counts has more than 4300 digits; else the OverflowError if a time cannot be divided by its count. -/
+inductive RowFails (o : Obj) (k : Func) : Exc → Prop
+  | missing : k ∉ o.stats.keys → RowFails o k (noFunc k)
+  | long (e) : o.stats.get k = some e → (Long e.nc ∨ Long e.cc) → RowFails o k tooLong
+  | quotient (e) : o.stats.get k = some e → ¬Long e.nc → ¬Long e.cc → (NoQuotient e.tt e.nc ∨ NoQuotient e.ct e.cc) → RowFails o k noFloat
 /-- The profile of a function from its entry -/
 def Profiles (f : Func) (e : Entry) (p : FuncProfile) : Prop :=
   (e.nc = e.cc → p.ncalls = dec e.nc) ∧ (e.nc ≠ e.cc → p.ncalls = dec e.nc ++ tx "/" ++ dec e.cc) ∧ Rounded3 e.tt p.tottime ∧ PerCall e.tt e.nc p.percallTottime ∧ Rounded3 e.ct p.cumtime ∧
   PerCall e.ct e.cc p.percallCumtime ∧ p.fileName = f.file ∧ p.lineNumber = f.line
 /-- The functions in the order of a sort, or of the table if none is there or its list is empty -/
 def InOrder (o : Obj) (l : List Func) : Prop := (∃ a m, o.fcnList = .list (a :: m) ∧ l = a :: m) ∨ ((∀ a m, o.fcnList ≠ .list (a :: m)) ∧ l = o.stats.keys)
-/-- One item for each function name, in the order in which the names come up; of several functions with the same name the last one counts. Without functions the total is 0. A listed function that the table does not have is a KeyError. -/
+/-- One item for each function name, in the order in which the names come up; of several functions with the same name the last one counts. Without functions the total is 0. The first function that fails ends it with its exception. -/
 def ProfileLaw (f : Obj → R StatsProfile) : Prop := ∀ o l, InOrder o l →
   (l = [] → f o = .ok ⟨.i 0, []⟩) ∧
-  (∀ a k b, l = a ++ k :: b → (∀ g ∈ a, g ∈ o.stats.keys) → k ∉ o.stats.keys → f o = .error (.keyFunc k.file k.line k.name)) ∧
-  (l ≠ [] → (∀ g ∈ l, g ∈ o.stats.keys) → ∃ t d, f o = .ok ⟨.f t, d⟩ ∧ Rounded3 o.totalTt t ∧ d.keys = (l.map (·.name)).foldl addTo [] ∧
+  (∀ a k b e, l = a ++ k :: b → (∀ g ∈ a, ∀ e, ¬RowFails o g e) → RowFails o k e → f o = .error e) ∧
+  (l ≠ [] → (∀ g ∈ l, ∀ e, ¬RowFails o g e) → ∃ t d, f o = .ok ⟨.f t, d⟩ ∧ Rounded3 o.totalTt t ∧ d.keys = (l.map (·.name)).foldl addTo [] ∧
     ∀ a k b, l = a ++ k :: b → (∀ g ∈ b, g.name ≠ k.name) → ∃ e p, o.stats.get k = some e ∧ d.get k.name = some p ∧ Profiles k e p)
 theorem listed_law (o : Obj) : InOrder o (listed o) := by
   unfold InOrder listed
@@ -227,46 +284,79 @@ theorem inOrder_fun {o : Obj} {l m : List Func} (h : InOrder o l) (h' : InOrder 
   · exact absurd h (h' _ _)
   · exact absurd h' (h _ _)
   · rfl
-theorem funcProfile_law (f : Func) (e : Entry) : Profiles f e (funcProfile f e) := by
-  refine ⟨fun h => by simp [funcProfile, callsText, h], fun h => by simp [funcProfile, callsText, h, tx], round3_law _, ?_, round3_law _, ?_, rfl, rfl⟩
-  · unfold funcProfile PerCall; dsimp only; split
-    · rename_i h; exact .inl ⟨h, rfl⟩
-    · rename_i h; exact .inr ⟨h, _, round3_law _, rfl⟩
-  · unfold funcProfile PerCall; dsimp only; split
-    · rename_i h; exact .inl ⟨h, rfl⟩
-    · rename_i h; exact .inr ⟨h, _, round3_law _, rfl⟩
+theorem perR_ok {t : Num} {n : Int} (h : ¬NoQuotient t n) : ∃ y, perR t n = .ok y ∧ PerCall t n y := by
+  unfold perR
+  by_cases hn : n = 0
+  · exact ⟨_, by rw [if_pos hn], .inl ⟨hn, rfl⟩⟩
+  · exact ⟨_, by rw [if_neg hn, divR_ok h], .inr ⟨hn, _, round3_law _, rfl⟩⟩
+theorem perR_no {t : Num} {n : Int} (h : NoQuotient t n) : perR t n = .error noFloat := by unfold perR; rw [if_neg (refused_ne h.2), divR_no h]
+theorem funcProfile_ok {o : Obj} {f : Func} {e : Entry} (he : o.stats.get f = some e) (h : ∀ x, ¬RowFails o f x) : ∃ p, funcProfile f e = .ok p ∧ Profiles f e p := by
+  have h1 : ¬Long e.nc := fun h' => h _ (.long e he (.inl h'))
+  have h2 : ¬Long e.cc := fun h' => h _ (.long e he (.inr h'))
+  obtain ⟨a, h3, h4⟩ := perR_ok (t := e.tt) (n := e.nc) fun h' => h _ (.quotient e he h1 h2 (.inl h'))
+  obtain ⟨b, h5, h6⟩ := perR_ok (t := e.ct) (n := e.cc) fun h' => h _ (.quotient e he h1 h2 (.inr h'))
+  have hc : callsR e.nc e.cc = .ok (if e.nc = e.cc then dec e.nc else dec e.nc ++ tx "/" ++ dec e.cc) := by rw [callsR_eq]; simp [shown, h1, h2]
+  refine ⟨_, by unfold funcProfile; rw [hc, h3, h5]; rfl, fun h => by simp [h], fun h => by simp [h], round3_law _, h4, round3_law _, h6, rfl, rfl⟩
+theorem funcProfile_no {o : Obj} {f : Func} {e : Entry} {x : Exc} (he : o.stats.get f = some e) (h : RowFails o f x) : funcProfile f e = .error x := by
+  cases h with
+  | missing h => exact absurd (get_some_mem he) h
+  | long e' h h1 =>
+    rw [he] at h; cases h
+    have hc : callsR e.nc e.cc = .error tooLong := by rw [callsR_eq]; simp [shown, h1]
+    unfold funcProfile; rw [hc]; rfl
+  | quotient e' h h1 h2 h3 =>
+    rw [he] at h; cases h
+    have hc : callsR e.nc e.cc = .ok (if e.nc = e.cc then dec e.nc else dec e.nc ++ tx "/" ++ dec e.cc) := by rw [callsR_eq]; simp [shown, h1, h2]
+    unfold funcProfile; rw [hc]
+    by_cases h4 : NoQuotient e.tt e.nc
+    · rw [perR_no h4]; rfl
+    · obtain ⟨a, h5, _⟩ := perR_ok h4
+      rw [h5, perR_no (h3.resolve_left h4)]; rfl
 theorem get_of_mem {K V : Type} [DecidableEq K] {d : Dict K V} {k : K} (h : k ∈ d.keys) : ∃ v, d.get k = some v := by
   rcases hd : d.get k with _ | v
   · exact absurd h (get_none.1 hd)
   · exact ⟨v, rfl⟩
-theorem go_err (o : Obj) (a : List Func) (k : Func) (b : List Func) (ha : ∀ g ∈ a, g ∈ o.stats.keys) (hk : k ∉ o.stats.keys) : ∀ d, getStatsProfile.go o (a ++ k :: b) d = .error (.keyFunc k.file k.line k.name) := by
+theorem there {o : Obj} {f : Func} (h : ∀ x, ¬RowFails o f x) : ∃ e, o.stats.get f = some e := by
+  by_cases hf : f ∈ o.stats.keys
+  · exact get_of_mem hf
+  · exact absurd (.missing hf) (h _)
+theorem go_err (o : Obj) (a : List Func) (k : Func) (b : List Func) (x : Exc) (ha : ∀ g ∈ a, ∀ x, ¬RowFails o g x) (hk : RowFails o k x) : ∀ d, getStatsProfile.go o (a ++ k :: b) d = .error x := by
   induction a with
-  | nil => intro d; simp [getStatsProfile.go, get_none.2 hk]
+  | nil =>
+    intro d; rw [List.nil_append, getStatsProfile.go]
+    rcases hg : o.stats.get k with _ | e
+    · cases hk with
+      | missing => rfl
+      | long e h => rw [hg] at h; cases h
+      | quotient e h => rw [hg] at h; cases h
+    · dsimp only; rw [funcProfile_no hg hk]
   | cons f a ih =>
     intro d
-    obtain ⟨e, he⟩ := get_of_mem (ha f (by simp))
-    simp only [List.cons_append, getStatsProfile.go, he]
+    obtain ⟨e, he⟩ := there (ha f (by simp))
+    obtain ⟨p, hp, _⟩ := funcProfile_ok he (ha f (by simp))
+    simp only [List.cons_append, getStatsProfile.go, he, hp]
     exact ih (fun g hg => ha g (by simp [hg])) _
-theorem go_ok (o : Obj) (l : List Func) (hl : ∀ g ∈ l, g ∈ o.stats.keys) : ∀ d, ∃ r, getStatsProfile.go o l d = .ok r ∧ r.keys = (l.map (·.name)).foldl addTo d.keys ∧
+theorem go_ok (o : Obj) (l : List Func) (hl : ∀ g ∈ l, ∀ x, ¬RowFails o g x) : ∀ d, ∃ r, getStatsProfile.go o l d = .ok r ∧ r.keys = (l.map (·.name)).foldl addTo d.keys ∧
     (∀ n, (∀ g ∈ l, g.name ≠ n) → r.get n = d.get n) ∧ ∀ a k b, l = a ++ k :: b → (∀ g ∈ b, g.name ≠ k.name) → ∃ e p, o.stats.get k = some e ∧ r.get k.name = some p ∧ Profiles k e p := by
   induction l with
   | nil => intro d; exact ⟨d, rfl, rfl, fun _ _ => rfl, fun a k b h => by simp at h⟩
   | cons f l ih =>
     intro d
-    obtain ⟨e, he⟩ := get_of_mem (hl f (by simp))
-    obtain ⟨r, h1, h2, h3, h4⟩ := ih (fun g hg => hl g (by simp [hg])) (d.set f.name (funcProfile f e))
-    refine ⟨r, by simp only [getStatsProfile.go, he]; exact h1, by rw [h2, keys_set]; rfl, fun n hn => ?_, fun a k b h hb => ?_⟩
+    obtain ⟨e, he⟩ := there (hl f (by simp))
+    obtain ⟨p, hp, hq⟩ := funcProfile_ok he (hl f (by simp))
+    obtain ⟨r, h1, h2, h3, h4⟩ := ih (fun g hg => hl g (by simp [hg])) (d.set f.name p)
+    refine ⟨r, by simp only [getStatsProfile.go, he, hp]; exact h1, by rw [h2, keys_set]; rfl, fun n hn => ?_, fun a k b h hb => ?_⟩
     · rw [h3 n (fun g hg => hn g (by simp [hg])), get_set, if_neg (hn f (by simp))]
     · cases a with
-      | nil => cases h; exact ⟨e, _, he, by rw [h3 _ hb, get_set, if_pos rfl], funcProfile_law f e⟩
+      | nil => cases h; exact ⟨e, _, he, by rw [h3 _ hb, get_set, if_pos rfl], hq⟩
       | cons c a => cases h; exact h4 a k b rfl hb
 theorem profile_law : ProfileLaw getStatsProfile := by
   intro o l hl
   have hl := inOrder_fun hl (listed_law o)
   subst hl
-  refine ⟨fun h => by simp [getStatsProfile, h], fun a k b h ha hk => ?_, fun h hm => ?_⟩
+  refine ⟨fun h => by simp [getStatsProfile, h], fun a k b e h ha hk => ?_, fun h hm => ?_⟩
   · unfold getStatsProfile; dsimp only
-    rw [if_neg (by rw [h]; simp), h, go_err o a k b ha hk]
+    rw [if_neg (by rw [h]; simp), h, go_err o a k b e ha hk]
   · obtain ⟨r, h1, h2, _, h4⟩ := go_ok o _ hm []
     refine ⟨_, r, ?_, round3_law _, h2, h4⟩
     unfold getStatsProfile; dsimp only
