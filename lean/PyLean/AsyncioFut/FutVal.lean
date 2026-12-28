@@ -1,3 +1,5 @@
+import PyLean.CoreLibs.Operator.NameCut
+
 /-!
 # `_PyFuture` on actual values (`Lib/asyncio/futures.py:59-304`)
 
@@ -41,13 +43,29 @@ structure Exn where
   isStop : Bool := false
   deriving DecidableEq, Repr
 
+/-- An object that is no exception and not `None`. -/
+structure Other where
+  /-- The `tp_name` of `type(x)`, or for a class its own: the `__name__` of a class made in Python, `types.SimpleNamespace` with its dot. -/
+  tn : String
+  isType : Bool := false
+  /-- Its `__traceback__`, if it has such an attribute: `types.SimpleNamespace(__traceback__=None)`, or an exception class, whose
+  attribute is the descriptor. -/
+  tb : Option (Option Nat) := none
+  deriving DecidableEq, Repr
+
+/-- The text of the `AttributeError` for `x.attr`: Objects/object.c:1874-1876, and Objects/typeobject.c:6725-6727 for a class. The name is
+cut after the last whole character within 100 bytes. -/
+def Other.noAttr (x : Other) (attr : String) : String :=
+  if x.isType then "type object '" ++ NameCut.cut100 x.tn ++ "' has no attribute '" ++ attr ++ "'"
+  else "'" ++ NameCut.cut100 x.tn ++ "' object has no attribute '" ++ attr ++ "'"
+
 /-- What `set_exception` is given or a class returns: an exception object by its number, or an
-object of another kind, whose type has the name `tn`; `None` is one of its own, because `_exception` is `None` for a
+object of another kind; `None` is one of its own, because `_exception` is `None` for a
 future without one. -/
 inductive Obj where
   | exn (i : Nat)
   | none
-  | other (tn : String)
+  | other (x : Other)
   deriving DecidableEq, Repr
 
 /-- What `_exception` has when this object is stored in it. -/
@@ -55,7 +73,12 @@ def Obj.slot : Obj → Option Obj
   | .none => Option.none
   | o => some o
 
-/-- The argument of `set_exception`: an object that is no class, or a class. -/
+/-- Not a class. -/
+def Obj.notClass : Obj → Prop
+  | .other x => x.isType = false
+  | _ => True
+
+/-- The argument of `set_exception`: an object that is no class (`Obj.notClass`), or a class. -/
 inductive EArg (C : Type) where
   | inst (o : Obj)
   | cls (c : C)
@@ -162,7 +185,7 @@ def result : F L V Fn R (Option V) := do
   modFut fun f => { f with logTb := false }
   match s.fut.exception with
   | some (.exn e) => do modExn e fun x => { x with tb := s.fut.excTb }; raise e
-  | some (.other tn) => raiseNew "AttributeError" ("'" ++ tn ++ "' object has no attribute 'with_traceback'")
+  | some (.other x) => raiseNew "AttributeError" (x.noAttr "with_traceback")
   | some .none | none => return s.fut.result
 
 /-- `add_done_callback` (`:230-242`). -/
@@ -216,7 +239,7 @@ def setResult (P : Out L V Fn C R) (v : Option V) : F L V Fn R Unit := do
 def noStop (o : Obj) : F L V Fn R Obj := do
   match o with
   | .none => return .none
-  | .other tn => return .other tn
+  | .other x => return .other x
   | .exn e =>
     if ((← get).exns[e]?.map (·.isStop)).getD false then
       let n ← new { cls := "RuntimeError",
@@ -225,6 +248,13 @@ def noStop (o : Obj) : F L V Fn R Obj := do
       modExn n fun x => { x with ctx := some e }
       return .exn n
     return .exn e
+
+/-- The last four lines of `set_exception` (`:291-294`), with `exception.__traceback__` read. -/
+def complete (P : Out L V Fn C R) (tb : Option Nat) : F L V Fn R Unit := do
+  modFut fun f => { f with excTb := tb }
+  modFut fun f => { f with state := .finished }
+  schedule P
+  modFut fun f => { f with logTb := true }
 
 /-- `set_exception` (`:273-294`). -/
 def setException (P : Out L V Fn C R) (a : EArg C) : F L V Fn R Unit := do
@@ -236,13 +266,13 @@ def setException (P : Out L V Fn C R) (a : EArg C) : F L V Fn R Unit := do
   modFut fun f => { f with exception := o.slot }
   match o with
   | .none => raiseNew "AttributeError" "'NoneType' object has no attribute '__traceback__'"
-  | .other tn => raiseNew "AttributeError" ("'" ++ tn ++ "' object has no attribute '__traceback__'")
+  | .other x =>
+    match x.tb with
+    | none => raiseNew "AttributeError" (x.noAttr "__traceback__")
+    | some tb => complete P tb
   | .exn e => do
     let tb := ((← get).exns[e]?.map (·.tb)).getD none
-    modFut fun f => { f with excTb := tb }
-    modFut fun f => { f with state := .finished }
-    schedule P
-    modFut fun f => { f with logTb := true }
+    complete P tb
 
 /-- What a step of the generator of `__await__` gives: it yields `self`, or ends with a value. -/
 inductive Step (V : Type) where
@@ -320,8 +350,7 @@ def ResultSpec (F : St L V Fn R → St L V Fn R × Except Nat (Option V)) : Prop
       (s.fut.exception = none → F s = (s', .ok s.fut.result)) ∧
       (∀ e, s.fut.exception = some (.exn e) →
         F s = ({ s' with exns := s.exns.modify e fun x => { x with tb := s.fut.excTb } }, .error e)) ∧
-      (∀ tn, s.fut.exception = some (.other tn) →
-        F s = raised s' "AttributeError" ("'" ++ tn ++ "' object has no attribute 'with_traceback'")))
+      (∀ x, s.fut.exception = some (.other x) → F s = raised s' "AttributeError" (x.noAttr "with_traceback")))
 
 /-- **`add_done_callback(fn, context=ctx)`** (`AttributeError` for a future
 that is done and has no loop): for one that is done, one `call_soon` at once, with
@@ -402,32 +431,37 @@ def stored (s : St L V Fn R) (e : Nat) (x : Exn) : St L V Fn R × Nat :=
     ({ s with exns := s.exns ++ [y] }, s.exns.length)
   else (s, e)
 
-/-- The end of `set_exception`, for the object `e` in the state `s`. -/
+/-- From the state `s`, whose `_exception` is set: the traceback is stored, the state is FINISHED, `_callbacks` is empty, the callbacks are
+scheduled, and only if all of them were the flag is set. -/
+def Completes (P : Out L V Fn C R) (s : St L V Fn R) (tb : Option Nat) (cbs : List (Fn × Ctx)) (r : St L V Fn R × Except Nat Unit) : Prop :=
+  ∃ s2 q, Calls P cbs { s with fut := { s.fut with state := .finished, excTb := tb, callbacks := some [] } } s2 q ∧
+    (q = .ok () → r = ({ s2 with fut := { s2.fut with logTb := true } }, .ok ())) ∧
+    (∀ e', q = .error e' → r = (s2, .error e'))
+
+/-- The end of `set_exception`, for the object `o` in the state `s`. -/
 def Stored (P : Out L V Fn C R) (s : St L V Fn R) (o : Obj) (r : St L V Fn R × Except Nat Unit) : Prop :=
+  let set (s : St L V Fn R) (o : Option Obj) := { s with fut := { s.fut with exception := o } }
   (∀ e x cbs, o = .exn e → s.exns[e]? = some x → s.fut.callbacks = some cbs →
     let (s', n) := stored s e x
-    let tb := if x.isStop then none else x.tb
-    let f := { s'.fut with exception := some (.exn n), state := .finished, excTb := tb, callbacks := some [] }
-    ∃ s2 q, Calls P cbs { s' with fut := f } s2 q ∧
-      (q = .ok () → r = ({ s2 with fut := { s2.fut with logTb := true } }, .ok ())) ∧
-      (∀ e', q = .error e' → r = (s2, .error e'))) ∧
-  (∀ tn, o = .other tn → r = raised { s with fut := { s.fut with exception := some o } } "AttributeError"
-    ("'" ++ tn ++ "' object has no attribute '__traceback__'")) ∧
-  (o = .none → r = raised { s with fut := { s.fut with exception := none } } "AttributeError"
-    "'NoneType' object has no attribute '__traceback__'")
+    Completes P (set s' (some (.exn n))) (if x.isStop then none else x.tb) cbs r) ∧
+  (∀ x, o = .other x →
+    (x.tb = none → r = raised (set s (some o)) "AttributeError" (x.noAttr "__traceback__")) ∧
+    (∀ tb cbs, x.tb = some tb → s.fut.callbacks = some cbs → Completes P (set s (some o)) tb cbs r)) ∧
+  (o = .none → r = raised (set s none) "AttributeError" "'NoneType' object has no attribute '__traceback__'")
 
 /-- **`set_exception(a)`**: refused if the future is done. A class is called first, and its exception
 goes on with nothing stored; the state is not looked at again after the call, so what the call
 did to the future (even finished it) is overwritten. Then `Stored`: the exception object, or the
 `RuntimeError` for a `StopIteration` (a subclass too), and its traceback are stored, the state is
 FINISHED, the callbacks are scheduled in their order, and only if all of them were, the flag is set
-that reports an exception which nobody asks for. Another object, `None` too, is stored and then has no
-`__traceback__`: the future stays pending. -/
+that reports an exception which nobody asks for. Another object is stored too, and then its `__traceback__` is read: `None` and an object
+without the attribute give `AttributeError` with the future still pending; one that has the attribute, such as
+`SimpleNamespace(__traceback__=None)` or an exception class that the class call returned, finishes the future like an exception. -/
 def SetExceptionSpec (F : Out L V Fn C R → EArg C → St L V Fn R → St L V Fn R × Except Nat Unit) : Prop :=
   ∀ (P : Out L V Fn C R) (s : St L V Fn R) (a : EArg C),
     (s.fut.state ≠ .pending → Refused P s (F P a s)) ∧
     (s.fut.state = .pending →
-      (∀ o, a = .inst o → Stored P s o (F P a s)) ∧
+      (∀ o, a = .inst o → o.notClass → Stored P s o (F P a s)) ∧
       (∀ c, a = .cls c →
         (∀ s1 e, P.make c s = (s1, .error e) → F P a s = (s1, .error e)) ∧
         (∀ s1 o, P.make c s = (s1, .ok o) → Stored P s1 o (F P a s))))
@@ -492,7 +526,7 @@ theorem init_spec : InitSpec (L := L) (V := V) (Fn := Fn) (C := C) (R := R) init
 
 theorem result_spec : ResultSpec (L := L) (V := V) (Fn := Fn) (R := R) result := by
   intro s
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ⟨fun h2 => ?_, fun e h2 => ?_, fun tn h2 => ?_⟩⟩
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ⟨fun h2 => ?_, fun e h2 => ?_, fun x h2 => ?_⟩⟩
   · unfold Cancelled
     cases hc : s.fut.cancelledExc with
     | some e => simp [result, makeCancelled, bind_run, h, hc]
@@ -578,13 +612,13 @@ def finish (P : Out L V Fn C R) (o : Obj) : F L V Fn R Unit := do
   modFut fun f => { f with exception := o.slot }
   match o with
   | .none => raiseNew "AttributeError" "'NoneType' object has no attribute '__traceback__'"
-  | .other tn => raiseNew "AttributeError" ("'" ++ tn ++ "' object has no attribute '__traceback__'")
+  | .other x =>
+    match x.tb with
+    | none => raiseNew "AttributeError" (x.noAttr "__traceback__")
+    | some tb => complete P tb
   | .exn e => do
     let tb := ((← get).exns[e]?.map (·.tb)).getD none
-    modFut fun f => { f with excTb := tb }
-    modFut fun f => { f with state := .finished }
-    schedule P
-    modFut fun f => { f with logTb := true }
+    complete P tb
 
 theorem modify_last {α : Type} (l : List α) (a : α) (f : α → α) : (l ++ [a]).modify l.length f = l ++ [f a] := by
   induction l with
@@ -610,8 +644,25 @@ theorem stored_tb (s : St L V Fn R) (e : Nat) (x : Exn) (hx : s.exns[e]? = some 
 theorem stored_cbs (s : St L V Fn R) (e : Nat) (x : Exn) : (stored s e x).1.fut = s.fut := by
   unfold stored; split <;> rfl
 
+theorem complete_completes (P : Out L V Fn C R) (s : St L V Fn R) (tb : Option Nat) (cbs : List (Fn × Ctx))
+    (hc : s.fut.callbacks = some cbs) : Completes P s tb cbs (complete P tb s) := by
+  have key : complete P tb s = (callAll P cbs { s with fut := { s.fut with state := .finished, excTb := tb, callbacks := some [] } }
+      |> fun r => match r with
+        | (s2, .ok _) => ({ s2 with fut := { s2.fut with logTb := true } }, .ok ())
+        | (s2, .error e) => (s2, .error e)) := by
+    simp only [complete, bind_run, modFut_run]
+    rw [schedule_run P _ cbs (by exact hc)]
+    dsimp only
+    generalize callAll P cbs _ = G
+    rcases G with ⟨_, _ | _⟩ <;> rfl
+  rw [key]
+  refine ⟨_, _, callAll_calls P cbs _, fun hq => ?_, fun e' hq => ?_⟩ <;>
+  · generalize callAll P cbs _ = G at hq ⊢
+    rcases G with ⟨g1, g2⟩
+    simp only at hq; subst hq; rfl
+
 theorem finish_stored (P : Out L V Fn C R) (s : St L V Fn R) (o : Obj) : Stored P s o (finish P o s) := by
-  refine ⟨fun e x cbs ho hx hc => ?_, fun tn ho => ?_, fun ho => ?_⟩
+  refine ⟨fun e x cbs ho hx hc => ?_, fun x ho => ⟨fun ht => ?_, fun tb cbs ht hc => ?_⟩, fun ho => ?_⟩
   · subst ho
     have h1 := noStop_run s e x hx
     have h2 := stored_tb s e x hx
@@ -619,29 +670,24 @@ theorem finish_stored (P : Out L V Fn C R) (s : St L V Fn R) (o : Obj) : Stored 
     generalize stored s e x = q at *
     rcases q with ⟨s', n⟩
     dsimp only at h1 h2 h3 ⊢
-    have key : finish P (.exn e) s = (callAll P cbs { s' with fut := { s'.fut with
-        exception := some (.exn n), state := .finished, excTb := if x.isStop then none else x.tb, callbacks := some [] } }
-        |> fun r => match r with
-          | (s2, .ok _) => ({ s2 with fut := { s2.fut with logTb := true } }, .ok ())
-          | (s2, .error e) => (s2, .error e)) := by
+    have key : finish P (.exn e) s = complete P (if x.isStop then none else x.tb)
+        { s' with fut := { s'.fut with exception := some (.exn n) } } := by
       simp only [finish, bind_run, h1, modFut_run, get_run, h2, Obj.slot]
-      rw [schedule_run P _ cbs (by show s'.fut.callbacks = _; rw [h3]; exact hc)]
-      dsimp only
-      generalize callAll P cbs _ = G
-      rcases G with ⟨_, _ | _⟩ <;> rfl
     rw [key]
-    refine ⟨_, _, callAll_calls P cbs _, fun hq => ?_, fun e' hq => ?_⟩ <;>
-    · generalize callAll P cbs _ = G at hq ⊢
-      rcases G with ⟨g1, g2⟩
-      simp only at hq; subst hq; rfl
+    exact complete_completes P _ _ cbs (by show s'.fut.callbacks = _; rw [h3]; exact hc)
   · subst ho
-    simp [finish, noStop, bind_run, Obj.slot]
+    simp [finish, noStop, bind_run, Obj.slot, ht]
+  · subst ho
+    have key : finish P (.other x) s = complete P tb { s with fut := { s.fut with exception := some (.other x) } } := by
+      simp [finish, noStop, bind_run, Obj.slot, ht]
+    rw [key]
+    exact complete_completes P _ _ cbs hc
   · subst ho
     simp [finish, noStop, bind_run, Obj.slot]
 
 theorem setException_spec : SetExceptionSpec (L := L) (V := V) (Fn := Fn) (C := C) (R := R) setException := by
   intro P s a
-  refine ⟨fun h => ?_, fun h => ⟨fun o ha => ?_, fun c ha => ⟨fun s1 e hm => ?_, fun s1 o hm => ?_⟩⟩⟩
+  refine ⟨fun h => ?_, fun h => ⟨fun o ha _ => ?_, fun c ha => ⟨fun s1 e hm => ?_, fun s1 o hm => ?_⟩⟩⟩
   · obtain ⟨p, q⟩ := raiseState_refused (α := Unit) P s
     refine ⟨fun s1 t hr => ?_, fun s1 e hr => ?_⟩
     · have := p s1 t hr

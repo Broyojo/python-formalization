@@ -38,10 +38,18 @@ def encCtx : Ctx → Json
 def encObj : Obj → Json
   | .exn i => toJson i
   | .none => .null
-  | .other t => toJson t
+  | .other x => Json.arr #[toJson x.tn, toJson x.isType, match x.tb with
+      | none => "no"
+      | some none => .null
+      | some (some n) => toJson n]
 def objOf (j : Json) : Obj := match natO j with
   | some i => .exn i
-  | none => if j.isNull then .none else .other (strO j)
+  | none => match j with
+    | .arr a =>
+      let isType := match a.getD 1 .null with | .bool b => b | _ => false
+      let tb := match a.getD 2 .null with | .str _ => none | t => some (natO t)
+      .other ⟨strO (a.getD 0 .null), isType, tb⟩
+    | _ => .none
 def ctxOf (j : Json) : Ctx := match natO j with
   | some i => .obj i
   | none => .none

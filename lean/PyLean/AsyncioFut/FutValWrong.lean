@@ -188,7 +188,7 @@ def seWith (change : Obj → M0 Obj) (fin : M0 Unit) (P : Out Nat Int Nat Nat R)
   modFut fun f => { f with exception := o.slot }
   match o with
   | .none => raiseNew "AttributeError" "'NoneType' object has no attribute '__traceback__'"
-  | .other tn => raiseNew "AttributeError" ("'" ++ tn ++ "' object has no attribute '__traceback__'")
+  | .other x => raiseNew "AttributeError" (x.noAttr "__traceback__")
   | .exn e => do
     let tb := ((← get).exns[e]?.map (·.tb)).getD none
     modFut fun f => { f with excTb := tb }
@@ -235,7 +235,7 @@ theorem se_ex {F : Out Nat Int Nat Nat R → EArg Nat → S → S × Except Nat 
     (F P (.inst (.exn e)) (st { callbacks := some [] })).1.fut.exception =
       some (.exn (stored (st { callbacks := some [] }) e x).2) ∧
     (F P (.inst (.exn e)) (st { callbacks := some [] })).1.fut.logTb = true := by
-  obtain ⟨s2, q, h1, h2, -⟩ := (((h P (st { callbacks := some [] }) (.inst (.exn e))).2 rfl).1 _ rfl).1 e x [] rfl hx rfl
+  obtain ⟨s2, q, h1, h2, -⟩ := (((h P (st { callbacks := some [] }) (.inst (.exn e))).2 rfl).1 _ rfl trivial).1 e x [] rfl hx rfl
   cases h1
   rw [h2 rfl]
   exact ⟨rfl, rfl, rfl⟩
@@ -243,9 +243,9 @@ theorem se_ex {F : Out Nat Int Nat Nat R → EArg Nat → S → S × Except Nat 
 /-- What `Stored` says of `None`, for a future whose earlier `set_exception(0)` failed. -/
 theorem se_none {F : Out Nat Int Nat Nat R → EArg Nat → S → S × Except Nat Unit}
     (h : SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) F) :
-    let r := F P (.inst .none) (st { callbacks := some [], exception := some (.other "int") })
+    let r := F P (.inst .none) (st { callbacks := some [], exception := some (.other { tn := "int" }) })
     r.1.fut.exception = none ∧ r.1.fut.state = .pending := by
-  have := (((h P (st { callbacks := some [], exception := some (.other "int") }) (.inst .none)).2 rfl).1 _ rfl).2.2 rfl
+  have := (((h P (st { callbacks := some [], exception := some (.other { tn := "int" }) }) (.inst .none)).2 rfl).1 _ rfl trivial).2.2 rfl
   dsimp only
   rw [this]
   exact ⟨rfl, rfl⟩
@@ -261,6 +261,35 @@ theorem not_seNoLog : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C :
   absurd (se_ex h 0 _ rfl).2.2 (by decide)
 theorem not_seNoCause : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) seNoCause := fun h =>
   absurd (se_ex h 1 _ rfl).1 (by decide)
+
+/-- Every object that is no exception is refused (the statement until 2026-12-28, and the review's). -/
+theorem not_seRefuses : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) (seWith noStop setLog) := fun h => by
+  obtain ⟨s2, q, h1, h2, -⟩ := ((((h P (st { callbacks := some [] }) (.inst (.other { tn := "types.SimpleNamespace", tb := some none }))).2 rfl).1 _ rfl
+    rfl).2.1 _ rfl).2 _ [] rfl rfl
+  cases h1
+  exact absurd (congrArg (fun r => r.1.fut.state) (h2 rfl)) (by decide)
+/-- The object that has a `__traceback__` finishes the future, but the flag stays: nobody is told of it. -/
+def seOtherQuiet (P : Out Nat Int Nat Nat R) (a : EArg Nat) : M0 Unit := match a with
+  | .inst (.other x) => do setException P (.inst (.other x)); modFut fun f => { f with logTb := false }
+  | a => setException P a
+theorem not_seOtherQuiet : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) seOtherQuiet := fun h => by
+  obtain ⟨s2, q, h1, h2, -⟩ := ((((h P (st { callbacks := some [] }) (.inst (.other { tn := "types.SimpleNamespace", tb := some none }))).2 rfl).1 _ rfl
+    rfl).2.1 _ rfl).2 _ [] rfl rfl
+  cases h1
+  exact absurd (congrArg (fun r => r.1.fut.logTb) (h2 rfl)) (by decide)
+/-- The name of the type is not cut. -/
+def seUncut (P : Out Nat Int Nat Nat R) (a : EArg Nat) : M0 Unit := match a with
+  | .inst (.other x) => do
+    if (← get).fut.state ≠ .pending then raiseState P
+    modFut fun f => { f with exception := some (.other x) }
+    match x.tb with
+    | none => raiseNew "AttributeError" ("'" ++ x.tn ++ "' object has no attribute '__traceback__'")
+    | some tb => complete P tb
+  | a => setException P a
+theorem not_seUncut : ¬ SetExceptionSpec (L := Nat) (V := Int) (Fn := Nat) (C := Nat) (R := R) seUncut := fun h => by
+  have := ((((h P (st { callbacks := some [] }) (.inst (.other { tn := String.ofList (List.replicate 101 'a') }))).2 rfl).1 _ rfl
+    rfl).2.1 _ rfl).1 rfl
+  exact absurd (congrArg errs this) (by decide +kernel)
 
 /-! `__await__` -/
 

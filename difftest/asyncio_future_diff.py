@@ -18,12 +18,24 @@ import types
 from asyncio import events, futures
 
 from common import main
+from mend_operator_diff import class_name
 
 CV = contextvars.ContextVar("cv", default=0)
 
 
 class MyStop(StopIteration):
     pass
+
+
+def other(rng):
+    """An object that is no exception: [type name, is it a class, its __traceback__ or "no"]."""
+    if rng.random() < .2:
+        return rng.choice([["int", False, "no"], ["str", False, "no"], ["types.SimpleNamespace", False, "no"]])
+    return [class_name(rng), False, rng.choice(["no", "no", None, 0, 1, 2])]
+
+
+def other_class(rng):
+    return [class_name(rng), True, rng.choice(["no", "no", None, 0, 1, 2])] if rng.random() < .5 else other(rng)
 
 
 CLS = {c.__name__: c for c in (ValueError, StopIteration, MyStop, TimeoutError, KeyboardInterrupt)}
@@ -36,7 +48,7 @@ def script(rng, depth=0):
         j["raise"] = rng.randrange(4)
     j["l"] = rng.randrange(3)
     j["b"] = rng.choice([True, False, None])
-    j["o"] = rng.choice([0, 1, 2, 3, 2, 1, "int", "str", None])
+    j["o"] = rng.choice([0, 1, 2, 3, 2, 1, other_class(rng), None])
     j["t"] = rng.choice(["<F>", "", "é x"])
     return j
 
@@ -49,7 +61,7 @@ def call(rng, inner=0):
     if r < 0.12:
         return ["set_result", rng.choice([None, 0, 1, -5, 2**70])]
     if r < 0.22:
-        return ["set_exception", rng.choice([0, 1, 2, 3, "int", "str", None, None] if rng.random() < 0.3 else [0, 1, 2, 3])]
+        return ["set_exception", rng.choice([0, 1, 2, 3, other(rng), other(rng), None, None] if rng.random() < 0.3 else [0, 1, 2, 3])]
     if r < 0.28:
         return ["set_class", rng.randrange(3)]
     if r < 0.33:
@@ -95,7 +107,7 @@ class World:
         self.scripts, self.log = list(c["scripts"]), []
         fr = frame()
         self.tbs = [types.TracebackType(None, fr, 0, i + 1) for i in range(3)]
-        self.exns = []
+        self.exns, self.others = [], []
         for cls, arg, tb in c["exns"]:
             e = CLS[cls](*([] if arg is None else [arg]))
             e.__traceback__ = None if tb is None else self.tbs[tb]
@@ -145,7 +157,19 @@ class World:
         self.gen = None
 
     def obj(self, o):
-        return self.exns[o] if isinstance(o, int) else {"int": 0, "str": "s", None: None}[o]
+        if o is None or isinstance(o, int):
+            return None if o is None else self.exns[o]
+        name, cls, tb = o
+        ns = {} if tb == "no" else {"__traceback__": None if tb is None else self.tbs[tb]}
+        if name in ("int", "str", "types.SimpleNamespace"):
+            x = {"int": 0, "str": "s", "types.SimpleNamespace": types.SimpleNamespace()}[name]
+        elif cls:
+            x = type(name, (), ns)
+        else:
+            x = type(name, (), {})()
+            x.__dict__.update(ns)
+        self.others.append((x, o))
+        return x
 
     def ctx(self, c):
         if c is None:
@@ -257,7 +281,7 @@ class World:
         f, ix = self.fut, lambda e: None if e is None else self.index(e)
         x = f._exception
         cbs = getattr(f, "_callbacks", None)
-        fut = [f._state, f._result, ix(x) if x is None or isinstance(x, BaseException) else type(x).__name__,
+        fut = [f._state, f._result, ix(x) if x is None or isinstance(x, BaseException) else next(o for y, o in self.others if y is x),
                self.tb(getattr(f, "_exception_tb", None)), None if f._loop is None else f._loop.i,
                None if cbs is None else [[cb.i, self.ctx(c)] for cb, c in cbs], f._source_traceback is not None,
                f._cancel_message, ix(f._cancelled_exc), f._asyncio_future_blocking, f._log_traceback]
