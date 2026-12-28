@@ -96,15 +96,6 @@ theorem decimalSqrtHalfEven_refuted : ¬DecimalSqrtHalfEven := by
   revert e
   decide +kernel
 
-/-- The narrowing of `DecimalSqrtHalfEven` that may hold: the result is one of the 28-digit values
-nearest to the root (ties either way). Stated without the root: a 28-digit value `y` other than
-the result `r` is never closer, i.e. the midpoint of `r` and `y` lies on `y`'s far side of the root. -/
-def DecimalSqrtNearest : Prop :=
-  ∀ (n m : Int) (r y : Rat), 0 < n → 0 < m → 0 < y → decRound y = y →
-    decimalSqrtOfFrac n m = .ok r →
-    (r < y → (n : Rat) ≤ ((r + y) / 2) * ((r + y) / 2) * (m : Rat)) ∧
-    (y < r → ((r + y) / 2) * ((r + y) / 2) * (m : Rat) ≤ (n : Rat))
-
 /-- `quantiles(..., method='inclusive')`, statistics.py:1176-1211: "If method is set to inclusive,
 data is treated as population data. The minimum value is treated as the 0th percentile and the
 maximum value is treated as the 100th percentile." Every cut point of finite float data lies between

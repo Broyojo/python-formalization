@@ -5,6 +5,7 @@ import PyLean.CoreLibs.CalStat.StatFix
 import PyLean.CoreLibs.CalStat.DistExact
 import PyLean.CoreLibs.CalStat.StatKde
 import PyLean.CoreLibs.CalStat.DistHollow
+import PyLean.CoreLibs.CalStat.DecSqrtNearest
 
 /-! Registry entries for `Lib/statistics.py`. -/
 
@@ -299,10 +300,25 @@ def statisticsEntries : List Entry := [
   re "decimal-sqrt-half-even" "calstat-statistics-decimal-sqrt-tie" ["_decimal_sqrt_of_frac"]
     "Whenever sqrt(n/m) is rational, _decimal_sqrt_of_frac(n, m) is its 28-digit half-even rounding."
     "Lib/statistics.py:1732 (docstring: correctly rounded)" ``DecimalSqrtHalfEven ``decimalSqrtHalfEven_refuted,
-  op "decimal-sqrt-nearest" ["_decimal_sqrt_of_frac"]
-    "_decimal_sqrt_of_frac(n, m) is a nearest 28-digit value to sqrt(n/m), ties either way."
-    "narrowing of decimal-sqrt-half-even"
-    "Needs: the sticky-digit argument that decSqrtFin is the 28-digit rounding of the root of the rounded quotient, the 0.5-ulp error of that quotient, and a 1.5-ulp bound so that one neighbour step suffices, including at powers of ten. Smoke-tested on 100000 random and tie cases." ``DecimalSqrtNearest,
+  { id := "calstat-statistics-decimal-sqrt-nearest"
+    pyFile := "statistics.py"
+    pyFns := ["_decimal_sqrt_of_frac"]
+    statement := "_decimal_sqrt_of_frac(n, m), default context: (1) for n, m > 0 with 10**-999999 <= n/m < 10**999999 it returns a value " ++
+      "r = j * 10**z, 0 < j < 10**28, and no other such value y is nearer to sqrt(n/m): n/m <= ((r+y)/2)**2 for y > r and " ++
+      "((r+y)/2)**2 <= n/m for y < r; (2) 0 for n = 0; (3) (-n, -m) gives the same as (n, m); (4) with one of them negative it " ++
+      "raises InvalidOperation from Decimal.sqrt, and with m = 0 DivisionByZero."
+    source := "Lib/statistics.py:1731-1756; the docstring's 'correctly rounded', up to the choice at a tie"
+    status := .proven
+    prop := ``DecimalSqrtOf
+    thm := some ``decimalSqrtOfFrac_spec
+    notes := "At an exact tie the value that Decimal.sqrt gave stays, which is not always the half-even one " ++
+      "(calstat-statistics-decimal-sqrt-half-even, refuted). The proof bounds the quotient's half unit and shows that one step to a " ++
+      "neighbour is enough, powers of ten included. Limits: the default context (28 digits, half-even); quotients outside the " ++
+      "exponent range, where Decimal overflows or underflows, are left out. The root of the model is the exact root rounded " ++
+      "half-even. Wrong functions refuted in Lean: the root of the rounded quotient as it is (not_rootOnly), no step up (not_noPlus), " ++
+      "no step down (not_noMinus), always a step up (not_always), the tests the wrong way round (not_swapped), the signs not turned " ++
+      "(not_noTurn), a zero that raises (not_zero). Checked: python3 difftest/statistics_dsqrt_diff.py --cases 20000, seeds 1-4, " ++
+      "which also checks (1) on CPython's results." },
   re "quantiles-inclusive-in-range" "calstat-statistics-quantiles-inclusive-outside-range" ["quantiles"]
     "With method='inclusive' every cut point of finite float data lies between the minimum and the maximum."
     "Lib/statistics.py:1188-1190" ``QuantilesInclusiveInRange ``quantilesInclusiveInRange_refuted,
