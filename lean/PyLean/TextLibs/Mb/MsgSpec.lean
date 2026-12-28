@@ -172,8 +172,8 @@ theorem labels_spec : ListSpec (·.labels) (fun m l => { m with labels := l }) (
     | s t => show (Except.ok (), { m with labels := if Item.s t ∈ m.labels then m.labels else m.labels ++ [Item.s t] }, u) = _; dsimp only; split <;> rfl
     | o => rfl
   · show (Except.ok (), { m with labels := m.labels.erase x }, u) = _; rw [erase_take]; dsimp only; cases m.labels.findIdx? (· = x) <;> rfl
-/-- The getters give the attribute; the lists and `_visible` as new objects -/
-def getters {D R : Type} (m : Msg D R) : T × T × Option D × T × List Item × List Item × Base R := (m.subdir, m.info, m.date, m.from_, m.seqs, m.labels, m.visible)
-def GetSpec (g : ∀ {D R : Type}, Msg D R → T × T × Option D × T × List Item × List Item × Base R) : Prop := ∀ (D R : Type) (m : Msg D R), g m = (m.subdir, m.info, m.date, m.from_, m.seqs, m.labels, m.visible)
+/-- The getters give the attribute; the lists as new objects -/
+def getters {D R : Type} (m : Msg D R) : T × T × Option D × T × List Item × List Item := (m.subdir, m.info, m.date, m.from_, m.seqs, m.labels)
+def GetSpec (g : ∀ {D R : Type}, Msg D R → T × T × Option D × T × List Item × List Item) : Prop := ∀ (D R : Type) (m : Msg D R), g m = (m.subdir, m.info, m.date, m.from_, m.seqs, m.labels)
 theorem get_spec : GetSpec getters := fun _ _ _ => rfl
 end PyLean.TextLibs.Mb

@@ -1,35 +1,35 @@
 file	line	endline	name	signature	status	entry	note
 Lib/mailbox.py	37	40	Mailbox.__init__	__init__(self, path, factory=None, create=True)	modelled	mb-box	
-Lib/mailbox.py	42	44	Mailbox.__enter__	__enter__(self)	todo		withdrawn: returns self (:44), but the model answers Unit, so a function that returns None after lock() satisfies BoxP; that the mailbox itself is given is only tested; the lock() step and its exception are right
+Lib/mailbox.py	42	44	Mailbox.__enter__	__enter__(self)	todo		awaiting re-review: mb-box
 Lib/mailbox.py	46	47	Mailbox.__exit__	__exit__(self, type, value, traceback)	modelled	mb-box	
-Lib/mailbox.py	49	51	Mailbox.add	add(self, message)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
-Lib/mailbox.py	53	55	Mailbox.remove	remove(self, key)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
+Lib/mailbox.py	49	51	Mailbox.add	add(self, message)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	53	55	Mailbox.remove	remove(self, key)	todo		awaiting re-review: mb-box-abstract
 Lib/mailbox.py	57	58	Mailbox.__delitem__	__delitem__(self, key)	modelled	mb-box	
 Lib/mailbox.py	60	65	Mailbox.discard	discard(self, key)	modelled	mb-box	
-Lib/mailbox.py	67	69	Mailbox.__setitem__	__setitem__(self, key, message)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
+Lib/mailbox.py	67	69	Mailbox.__setitem__	__setitem__(self, key, message)	todo		awaiting re-review: mb-box-abstract
 Lib/mailbox.py	71	76	Mailbox.get	get(self, key, default=None)	modelled	mb-box	
 Lib/mailbox.py	78	84	Mailbox.__getitem__	__getitem__(self, key)	modelled	mb-box	
-Lib/mailbox.py	86	88	Mailbox.get_message	get_message(self, key)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
+Lib/mailbox.py	86	88	Mailbox.get_message	get_message(self, key)	todo		awaiting re-review: mb-box-abstract
 Lib/mailbox.py	90	95	Mailbox.get_string	get_string(self, key)	modelled	mb-box	
-Lib/mailbox.py	97	99	Mailbox.get_bytes	get_bytes(self, key)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
-Lib/mailbox.py	101	103	Mailbox.get_file	get_file(self, key)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
-Lib/mailbox.py	105	107	Mailbox.iterkeys	iterkeys(self)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
+Lib/mailbox.py	97	99	Mailbox.get_bytes	get_bytes(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	101	103	Mailbox.get_file	get_file(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	105	107	Mailbox.iterkeys	iterkeys(self)	todo		awaiting re-review: mb-box-abstract
 Lib/mailbox.py	109	111	Mailbox.keys	keys(self)	modelled	mb-box	
 Lib/mailbox.py	113	120	Mailbox.itervalues	itervalues(self)	modelled	mb-box	
 Lib/mailbox.py	122	123	Mailbox.__iter__	__iter__(self)	modelled	mb-box	
 Lib/mailbox.py	125	127	Mailbox.values	values(self)	modelled	mb-box	
 Lib/mailbox.py	129	136	Mailbox.iteritems	iteritems(self)	modelled	mb-box	
 Lib/mailbox.py	138	140	Mailbox.items	items(self)	modelled	mb-box	
-Lib/mailbox.py	142	144	Mailbox.__contains__	__contains__(self, key)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
-Lib/mailbox.py	146	148	Mailbox.__len__	__len__(self)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
+Lib/mailbox.py	142	144	Mailbox.__contains__	__contains__(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	146	148	Mailbox.__len__	__len__(self)	todo		awaiting re-review: mb-box-abstract
 Lib/mailbox.py	150	153	Mailbox.clear	clear(self)	modelled	mb-box	
 Lib/mailbox.py	155	162	Mailbox.pop	pop(self, key, default=None)	modelled	mb-box	
 Lib/mailbox.py	164	169	Mailbox.popitem	popitem(self)	modelled	mb-box	
 Lib/mailbox.py	171	186	Mailbox.update	update(self, arg=None)	modelled	mb-box	
-Lib/mailbox.py	188	190	Mailbox.flush	flush(self)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
-Lib/mailbox.py	192	194	Mailbox.lock	lock(self)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
-Lib/mailbox.py	196	198	Mailbox.unlock	unlock(self)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
-Lib/mailbox.py	200	202	Mailbox.close	close(self)	todo		withdrawn: the body is constant, but AbstractSpec is about one unnamed function for all 13 abstract methods: there is no conjunct for this one, so a wrong body of this method alone cannot be said to fail, and that it has this body is only tested; give each of the 13 its own conjunct, as op-formatter does
+Lib/mailbox.py	188	190	Mailbox.flush	flush(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	192	194	Mailbox.lock	lock(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	196	198	Mailbox.unlock	unlock(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	200	202	Mailbox.close	close(self)	todo		awaiting re-review: mb-box-abstract
 Lib/mailbox.py	204	212	Mailbox._string_to_bytes	_string_to_bytes(self, message)	modelled	mb-dump	
 Lib/mailbox.py	217	269	Mailbox._dump_message	_dump_message(self, message, target, mangle_from_=False)	modelled	mb-dump	
 Lib/mailbox.py	279	297	Maildir.__init__	__init__(self, dirname, factory=None, create=True)	todo		
@@ -126,7 +126,7 @@ Lib/mailbox.py	1445	1453	Babyl._pre_mailbox_hook	_pre_mailbox_hook(self, f)	todo
 Lib/mailbox.py	1455	1457	Babyl._pre_message_hook	_pre_message_hook(self, f)	todo		
 Lib/mailbox.py	1459	1461	Babyl._post_message_hook	_post_message_hook(self, f)	todo		
 Lib/mailbox.py	1463	1569	Babyl._install_message	_install_message(self, message)	todo		changed-in-3.15:
-Lib/mailbox.py	1575	1592	Message.__init__	__init__(self, message=None)	todo		withdrawn: Src.read gets the name of the parser as input, so the dispatch of :1582-1589 (bytes to message_from_bytes, str to message_from_string, a TextIOWrapper to message_from_file, another object with read to message_from_binary_file) and its order are not in the model or in MakeP: exchanged parsers pass, and only the test sees them; needs one constructor of Src for each kind of object
+Lib/mailbox.py	1575	1592	Message.__init__	__init__(self, message=None)	todo		awaiting re-review: mb-make
 Lib/mailbox.py	1594	1599	Message._become_message	_become_message(self, message)	modelled	mb-make	
 Lib/mailbox.py	1601	1606	Message._explain_to	_explain_to(self, message)	modelled	mb-explain	
 Lib/mailbox.py	1614	1619	MaildirMessage.__init__	__init__(self, message=None)	modelled	mb-make	
@@ -148,7 +148,7 @@ Lib/mailbox.py	1744	1746	_mboxMMDFMessage.get_flags	get_flags(self)	modelled	mb-
 Lib/mailbox.py	1748	1768	_mboxMMDFMessage.set_flags	set_flags(self, flags)	modelled	mb-mbox-message	
 Lib/mailbox.py	1770	1772	_mboxMMDFMessage.add_flag	add_flag(self, flag)	modelled	mb-mbox-message	
 Lib/mailbox.py	1774	1777	_mboxMMDFMessage.remove_flag	remove_flag(self, flag)	modelled	mb-mbox-message	
-Lib/mailbox.py	1779	1828	_mboxMMDFMessage._explain_to	_explain_to(self, message)	todo		withdrawn: time.strptime is called with the format '%a %b %d %H:%M:%S %Y' (:1799-1800), but the step strptime of the model has only the text, and the fake of difftest/textlibs_mbmsg.py ignores the format, so another format passes the proposition and the test; give the step the format, state it and let the test compare it
+Lib/mailbox.py	1779	1828	_mboxMMDFMessage._explain_to	_explain_to(self, message)	todo		awaiting re-review: mb-explain,mb-convert,mb-convert-all
 Lib/mailbox.py	1840	1843	MHMessage.__init__	__init__(self, message=None)	modelled	mb-make	
 Lib/mailbox.py	1845	1847	MHMessage.get_sequences	get_sequences(self)	modelled	mb-getters	
 Lib/mailbox.py	1849	1851	MHMessage.set_sequences	set_sequences(self, sequences)	modelled	mb-lists	
@@ -160,7 +160,7 @@ Lib/mailbox.py	1918	1920	BabylMessage.get_labels	get_labels(self)	modelled	mb-ge
 Lib/mailbox.py	1922	1924	BabylMessage.set_labels	set_labels(self, labels)	modelled	mb-lists	
 Lib/mailbox.py	1926	1932	BabylMessage.add_label	add_label(self, label)	modelled	mb-lists	
 Lib/mailbox.py	1934	1939	BabylMessage.remove_label	remove_label(self, label)	modelled	mb-lists	
-Lib/mailbox.py	1941	1943	BabylMessage.get_visible	get_visible(self)	todo		withdrawn: the body is Message(self._visible) (:1943), a call of Message.__init__ that copies, but the model reads the field visible as if it were returned, so a function that returns self._visible itself passes, and the call and its exception are missing; state it through make, as set_visible does
+Lib/mailbox.py	1941	1943	BabylMessage.get_visible	get_visible(self)	todo		awaiting re-review: mb-getters,mb-explain
 Lib/mailbox.py	1945	1947	BabylMessage.set_visible	set_visible(self, visible)	modelled	mb-visible	
 Lib/mailbox.py	1949	1958	BabylMessage.update_visible	update_visible(self)	modelled	mb-visible	
 Lib/mailbox.py	1960	1999	BabylMessage._explain_to	_explain_to(self, message)	modelled	mb-explain,mb-convert	

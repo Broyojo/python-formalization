@@ -132,8 +132,8 @@ structure IsTree (l : List (T × Nd)) : Prop where
   root : ∃ n, get l (cs "src") = some n
   up : ∀ x ∈ l, x.1 = cs "src" ∨ (∃ n, get l (tail1 x.1) = some n ∧ n.data = none ∧ ∃ m : T, x.1 = tail1 x.1 ++ 47 :: m ∧ m ≠ [] ∧ 47 ∉ m ∧ m ≠ [46] ∧ m ≠ [46, 46])
   modes : ∀ x ∈ l, 0 ≤ x.2.mode ∧ x.2.mode < 4096
-/-- After the round the tree is under "dst/t" too, with the same names, bytes, modes and times, and nothing else is there. Assumed: what add makes of each file and directory comes back by itself with the same name, mode, size, time and type (see tar-header-back and tar-long-back). -/
-def TreeBack : Prop := ∀ (txt : Txt) (isA : String → PyExc → Bool) (fmt : Int) (e er : T) (now : Int) (dn : Nd) (l : List (T × Nd)), Encodes txt → IsTree l → dn.data = none →
+/-- After the round the tree is under "dst/t" too, with the same names, bytes, modes and times, and nothing else is there. Assumed: the codecs do what those of CPython do (`RealText`: among others, ASCII is encoded and decoded as itself), and what add makes of each file and directory comes back by itself with the same name, mode, size, time and type (see tar-header-back and tar-long-back). -/
+def TreeBack : Prop := ∀ (txt : Txt) (isA : String → PyExc → Bool) (fmt : Int) (e er : T) (now : Int) (dn : Nd) (l : List (T × Nd)), Encodes txt → RealText txt e er → IsTree l → dn.data = none →
   (∀ x ∈ l, let t : TI Nat := { (tiInit (cs "t" ++ x.1.drop 3) : TI Nat) with mode := some (x.2.mode + if x.2.data.isSome = true then 0o100000 else 0o040000), uid := some 0, gid := some 0, size := ((x.2.data.getD []).length : Int), mtime := .int x.2.mtime, type := if x.2.data.isSome = true then [48] else [53] }
     ∃ b n, Alone txt e er fmt t (x.2.data.getD []) b n ∧ n.name = t.name ∧ n.mode = some x.2.mode ∧ n.size = t.size ∧ n.mtime = t.mtime ∧ n.type = t.type) →
   ∃ n0 : Nat, ∀ n ≥ n0, ∃ s, round txt isA fmt e er now n { nodes := l ++ [(cs "dst", dn)] } = (.ok (), s) ∧

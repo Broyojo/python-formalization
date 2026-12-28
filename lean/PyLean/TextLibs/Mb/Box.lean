@@ -65,10 +65,9 @@ def keyErr (t : String) : PyExc := .named "KeyError" (Zf.str (UnicodeObj.unicode
 
 section
 variable {U K V : Type} (W : BoxW U K V)
-/-- The methods that a subclass has to give: `add`, `remove`, `__setitem__`, `get_message`, `get_bytes`, `get_file`, `iterkeys`, `__contains__`, `__len__`, `flush`, `lock`, `unlock`, `close` -/
-def abstract_ {α A : Type} (_ : A) : M U α := raise (.named "NotImplementedError" "Method must be implemented by subclass")
 def boxInit (path : T) (factory : Option Nat) : M U (T × Option Nat) := do return (← W.abspath (← W.expanduser path), factory)
-def boxEnter : M U Unit := W.lock
+/-- `me` is the mailbox itself by its identity, a number; 0 is None. -/
+def boxEnter (me : Nat) : M U Nat := do W.lock; return me
 def boxExit : M U Unit := do W.close; return ()
 def delitem (k : K) : M U Unit := W.remove k
 def discard (k : K) : M U Unit := catch_ (W.isA "KeyError") (W.remove k) fun _ => return ()
@@ -287,7 +286,7 @@ end
 /-- The functions of the class -/
 structure Fns where
   init : ∀ {U K V : Type}, BoxW U K V → T × Option Nat → M U (T × Option Nat) := fun W a => boxInit W a.1 a.2
-  enter : ∀ {U K V : Type}, BoxW U K V → Unit → M U Unit := fun W _ => boxEnter W
+  enter : ∀ {U K V : Type}, BoxW U K V → Nat → M U Nat := fun W => boxEnter W
   exit : ∀ {U K V : Type}, BoxW U K V → Unit → M U Unit := fun W _ => boxExit W
   delitem : ∀ {U K V : Type}, BoxW U K V → K → M U Unit := fun W => Mb.delitem W
   discard : ∀ {U K V : Type}, BoxW U K V → K → M U Unit := fun W => Mb.discard W
@@ -312,8 +311,8 @@ def BoxOnly {A α : Type → Type → Type} (Steps : ∀ {U K V : Type}, BoxW U 
 structure BoxSpec (F : Fns) : Prop where
   /-- `os.path.abspath(os.path.expanduser(path))` and the factory; `create` is not looked at -/
   init : BoxOnly (A := fun _ _ => T × Option Nat) (α := fun _ _ => T × Option Nat) (fun W a h u k => Go h (W.expanduser a.1) u fun p u => Go h (W.abspath p) u fun p u => k (p, a.2) u) F.init
-  /-- `lock()`; the answer is the mailbox itself -/
-  enter : BoxOnly (A := fun _ _ => Unit) (α := fun _ _ => Unit) (fun W _ h u k => Go h W.lock u k) F.enter
+  /-- `lock()`; then the answer is the mailbox `me` itself -/
+  enter : BoxOnly (A := fun _ _ => Nat) (α := fun _ _ => Nat) (fun W me h u k => Go h W.lock u fun _ u => k me u) F.enter
   /-- `close()`; the answer is None, so an exception goes on -/
   exit : BoxOnly (A := fun _ _ => Unit) (α := fun _ _ => Unit) (fun W _ h u k => Go h W.close u k) F.exit
   delitem : BoxOnly (A := fun K _ => K) (α := fun _ _ => Unit) (fun W a h u k => Go h (W.remove a) u k) F.delitem
@@ -336,7 +335,7 @@ structure BoxSpec (F : Fns) : Prop where
   dump : BoxOnly (A := fun _ _ => Nat × Src2 × Bool) (α := fun _ _ => Unit) (fun W => DumpIs W) F.dump
 theorem box_spec : BoxSpec {} where
   init := by intro _ _ _ _ _ _ _; rw [run_iff]; refine Iff.symm ?_; unfold boxInit; rw [tries_bind]; refine goC fun _ _ => ?_; rw [tries_bind]; exact goC fun _ _ => tries_pure
-  enter := by intro _ _ _ _ _ _ _; rw [run_iff]; exact Iff.rfl
+  enter := by intro _ _ _ _ _ _ _; rw [run_iff]; refine Iff.symm ?_; unfold boxEnter; rw [tries_bind]; exact goC fun _ _ => tries_pure
   exit := by intro _ _ _ _ _ _ _; rw [run_iff]; refine Iff.symm ?_; unfold boxExit; rw [tries_bind]; exact goC fun _ _ => tries_pure
   delitem := by intro _ _ _ _ _ _ _; rw [run_iff]; exact Iff.rfl
   discard := by intro _ _ _ _ _ _ _; rw [run_iff]; refine Iff.symm ?_; unfold Mb.discard; rw [tries_catch]; exact tries_congr (fun _ _ => Iff.rfl) fun _ _ => ite_iff tries_pure Iff.rfl
@@ -362,7 +361,40 @@ theorem box_spec : BoxSpec {} where
     · rw [ite_eq_left c, ite_eq_left (by simpa using c)]
     · rw [ite_eq_right c, ite_eq_right (by simpa using c)]
   dump := by intro _ _ _ _ _ _ _; rw [run_iff]; exact dump_iff.symm
-/-- Each of the 13 abstract methods raises this for any arguments, and nothing changes. -/
-def AbstractSpec (g : ∀ {U α A : Type}, A → M U α) : Prop := ∀ (U α A : Type) (a : A) (u : U), (g a : M U α) u = (.error (.named "NotImplementedError" "Method must be implemented by subclass"), u)
-theorem abstract_spec : AbstractSpec abstract_ := fun _ _ _ _ _ => rfl
+
+/-! ### The methods that a subclass has to give -/
+
+/-- The 13 bodies, each with its arguments as one value of any type -/
+structure Abs where
+  add : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  remove : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  setitem : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  getMessage : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  getBytes : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  getFile : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  iterkeys : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  contains : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  len : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  flush : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  lock : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  unlock : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+  close : ∀ {U α A : Type}, A → M U α := fun _ => raise (.named "NotImplementedError" "Method must be implemented by subclass")
+/-- For any arguments this exception, and nothing changes. -/
+def NotImpl (g : ∀ {U α A : Type}, A → M U α) : Prop := ∀ (U α A : Type) (a : A) (u : U), (g a : M U α) u = (.error (.named "NotImplementedError" "Method must be implemented by subclass"), u)
+/-- `add`, `remove`, `__setitem__`, `get_message`, `get_bytes`, `get_file`, `iterkeys`, `__contains__`, `__len__`, `flush`, `lock`, `unlock` and `close`, each by itself -/
+structure AbstractSpec (F : Abs) : Prop where
+  add : NotImpl F.add
+  remove : NotImpl F.remove
+  setitem : NotImpl F.setitem
+  getMessage : NotImpl F.getMessage
+  getBytes : NotImpl F.getBytes
+  getFile : NotImpl F.getFile
+  iterkeys : NotImpl F.iterkeys
+  contains : NotImpl F.contains
+  len : NotImpl F.len
+  flush : NotImpl F.flush
+  lock : NotImpl F.lock
+  unlock : NotImpl F.unlock
+  close : NotImpl F.close
+theorem abstract_spec : AbstractSpec {} := by constructor <;> exact fun _ _ _ _ _ => rfl
 end PyLean.TextLibs.Mb

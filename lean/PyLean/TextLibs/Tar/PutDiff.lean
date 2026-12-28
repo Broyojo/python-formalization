@@ -143,7 +143,7 @@ def mainD : MainW DS Nat where
   ext t := ask "splitext" [t] [] jT
   isTar t := ask "istar" [t] [] jB
   opened a b := ask "open" [a, b] [] nat
-  enter h := ask "enter" [] [h] jU
+  enter h := ask "enter" [] [h] nat
   leave h b := ask "exit" [] [h, if b = true then 1 else 0] jU
   members h := ask "members" [] [h] jT
   list h v := ask "list" [] [h, if v = true then 1 else 0] jU

@@ -136,8 +136,8 @@ Lib/tarfile.py	3046	3053	TarFile._check	_check(self, mode=None)	modelled	tarf-sm
 Lib/tarfile.py	3055	3072	TarFile._find_link_target	_find_link_target(self, tarinfo)	modelled	tarf-find	
 Lib/tarfile.py	3074	3103	TarFile.__iter__	__iter__(self)	modelled	tarf-iter,tarf-iter-once	
 Lib/tarfile.py	3105	3109	TarFile._dbg	_dbg(self, level, msg)	modelled	tarf-small	
-Lib/tarfile.py	3111	3113	TarFile.__enter__	__enter__(self)	todo		withdrawn: returns self (:3113), but enter answers Unit and EnterSpec says only what _check() does, so a function that returns None after the check passes, though the English says that it gives the archive itself; that is only tested; the check and its exception are right
+Lib/tarfile.py	3111	3113	TarFile.__enter__	__enter__(self)	todo		awaiting re-review: tarf-small
 Lib/tarfile.py	3115	3123	TarFile.__exit__	__exit__(self, type, value, traceback)	modelled	tarf-small	
 Lib/tarfile.py	3129	3145	is_tarfile	is_tarfile(name)	modelled	tarf-module	
-Lib/tarfile.py	3150	3246	main	main()	modelled	tarf-main	
+Lib/tarfile.py	3150	3246	main	main()	todo		awaiting re-review: tarf-main
 Lib/tarfile.py	3249	3255	__getattr__	__getattr__(name)	modelled	tarf-module	

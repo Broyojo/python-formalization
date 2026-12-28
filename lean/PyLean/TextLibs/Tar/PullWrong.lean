@@ -115,14 +115,14 @@ def mw (a : Args') (bad : List (String × PyExc) := []) : MainW Wd Nat where
   ext p := note bad "ext" [p] (p.dropWhile (· ≠ 46))
   isTar p := note bad "is" [p] (p ≠ cs "no")
   opened n m := note bad "open" [n, m] 1
-  enter h := note bad "enter" [[h]] ()
+  enter h := note bad "enter" [[h]] (h + 1)
   leave h b := note bad "leave" [[h], [if b = true then 1 else 0]] ()
   members h := note bad "members" [[h]] (cs "[]")
   list h v := note bad "list" [[h], [if v = true then 1 else 0]] ()
   extractall h p f := note bad "extractall" ([[h], p] ++ f.toList) ()
   add h n := note bad "add" [[h], n] ()
 macro "km" V:term : term => `(fun x => Only.wrong (main_spec Wd Nat $V) () ({} : Wd) (by decide +kernel) (x Wd Nat $V))
-/-- `main`: --filter always good; the filter not handed on; a file that is no archive opened; never verbose; the ending of the name not looked at; the archive left open after an exception; --list before --test; the directory not looked at -/
+/-- `main`: --filter always good; the filter not handed on; a file that is no archive opened; never verbose; the ending of the name not looked at; the archive left open after an exception; --list before --test; the directory not looked at; the object that is opened in the place of that of `__enter__` -/
 theorem main_wrong : (¬MainSpec fun V => main { V with parse := fun d l => (do let a ← V.parse d l; return if a.extract = none then { a with filter := none } else a) }) ∧
     (¬MainSpec fun V => main { V with extractall := fun h p _ => V.extractall h p none }) ∧
     (¬MainSpec fun V => main { V with isTar := fun p => (do let _ ← V.isTar p; return true) }) ∧
@@ -130,7 +130,8 @@ theorem main_wrong : (¬MainSpec fun V => main { V with parse := fun d l => (do 
     (¬MainSpec fun V => main { V with opened := fun n m => V.opened n (if m.head? = some 119 then cs "w" else m) }) ∧
     (¬MainSpec fun V => main { V with leave := fun h b => if b = true then V.leave h b else pure () }) ∧
     (¬MainSpec fun V => main { V with parse := fun d l => (do let a ← V.parse d l; return if a.list ≠ none then { a with test := none } else a) }) ∧
-    (¬MainSpec fun V => main { V with extractall := fun h _ f => V.extractall h (cs ".") f }) :=
+    (¬MainSpec fun V => main { V with extractall := fun h _ f => V.extractall h (cs ".") f }) ∧
+    (¬MainSpec fun V => main { V with enter := fun h => (do let _ ← V.enter h; return h) }) :=
   ⟨km (mw { filter := some (cs "tar"), list := some (cs "a") }),
    km (mw { filter := some (cs "tar"), extract := some [cs "a"] }),
    km (mw { test := some (cs "no") }),
@@ -138,5 +139,6 @@ theorem main_wrong : (¬MainSpec fun V => main { V with parse := fun d l => (do 
    km (mw { create := some [cs "a.tgz", cs "x"] }),
    km (mw { create := some [cs "a", cs "x"] } [("add", E1)]),
    km (mw { test := some (cs "a"), list := some (cs "b") }),
-   km (mw { extract := some [cs "a", cs "d"] })⟩
+   km (mw { extract := some [cs "a", cs "d"] }),
+   km (mw { test := some (cs "a") })⟩
 end PyLean.TextLibs.Taf.Rw

@@ -68,9 +68,10 @@ def st (t : TF Nat) (b : B := []) : TF Nat × Wd := (t, { data := b })
 theorem check_wrong : (¬CheckSpec fun m => (do set_ fun s => { s with closed := false }; check m : X Unit)) ∧ (¬CheckSpec fun m => (do let s ← self_; if m = some s.mode ∨ m = none then check none else check (some (cs "??")) : X Unit)) ∧
     (¬CheckSpec fun m => (do let s ← self_; if m.any (fun m => !inText s.mode m) then raise (osErr (cs "bad operation for mode " ++ UnicodeObj.unicodeRepr s.mode)) else check none : X Unit)) ∧ ¬CheckSpec fun m => (do let s ← self_; if s.closed = true then raise (osErr (cs "TarFile is closed")) else check m : X Unit) :=
   ⟨ko check_spec, none, st { ar "r" with closed := true }, ko check_spec, some (cs "ra"), st (ar "r"), ko check_spec, some (cs "awx"), st { ar "r" with closed := true }, ko check_spec, none, st { ar "r" with closed := true }⟩
-/-- `__enter__`: nothing looked at; only for reading; closed afterwards -/
-theorem enter_wrong : (¬EnterSpec fun _ => (pure () : X Unit)) ∧ (¬EnterSpec fun _ => (check (some (cs "r")) : X Unit)) ∧ ¬EnterSpec fun _ => (do check none; set_ fun s => { s with closed := true } : X Unit) :=
-  ⟨ko enter_spec, (), st { ar "r" with closed := true }, ko enter_spec, (), st (ar "w"), ko enter_spec, (), st (ar "w")⟩
+/-- `__enter__`: nothing looked at; only for reading; closed afterwards; None for the archive; another object -/
+theorem enter_wrong : (¬EnterSpec fun me => (pure me : X Nat)) ∧ (¬EnterSpec fun me => (do check (some (cs "r")); return me : X Nat)) ∧ (¬EnterSpec fun me => (do check none; set_ fun s => { s with closed := true }; return me : X Nat)) ∧
+    (¬EnterSpec fun _ => (do check none; return 0 : X Nat)) ∧ ¬EnterSpec fun me => (do check none; return me + 1 : X Nat) :=
+  ⟨ko enter_spec, 7, st { ar "r" with closed := true }, ko enter_spec, 7, st (ar "w"), ko enter_spec, 7, st (ar "w"), ko enter_spec, 7, st (ar "w"), ko enter_spec, 7, st (ar "w")⟩
 /-- `_dbg`: below the level only; always; the exception of print taken away -/
 theorem dbg_wrong : (¬DbgSpec tw.toFileW fun a => dbg tw.toFileW (a.1 + 1) a.2) ∧ (¬DbgSpec tw.toFileW fun a => (low (tw.err a.2) : X Unit)) ∧ ¬DbgSpec (tw [("err", E1)]).toFileW fun a => (catch_ (fun _ => true) (dbg (tw [("err", E1)]).toFileW a.1 a.2) fun _ => pure () : X Unit) :=
   ⟨ko dbg_spec, (2, cs "m"), st (ar "r"), ko dbg_spec, (3, cs "m"), st (ar "r"), ko dbg_spec, (1, cs "m"), st (ar "r")⟩

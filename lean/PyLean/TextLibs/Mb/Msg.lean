@@ -43,18 +43,25 @@ structure MsgW (U D C R : Type) where
   lower : T → T
   words : T → List T
   valid : T → Py Unit
-  /-- `email.message_from_bytes` and the others by their names, on what they are given -/
-  parse : String → Nat → M U (Base R)
+  /-- `email.message_from_bytes`, `message_from_string`, `message_from_file` and `message_from_binary_file`; files are numbers. `hasattr(message, "read")` -/
+  fromBytes : B → M U (Base R)
+  fromString : T → M U (Base R)
+  fromFile : Nat → M U (Base R)
+  fromBinary : Nat → M U (Base R)
+  hasRead : Nat → M U Bool
+  /-- The identity of an object that `Message(...)` makes -/
+  new : M U Nat
   now : M U D
   float : D → M U D
   dateText : D → T
   gmtime : Option D → M U C
   asctime : C → M U T
-  strptime : T → M U C
+  /-- `time.strptime(text, format)` -/
+  strptime : T → T → M U C
   timegm : C → M U D
   isA : String → PyExc → Bool
-/-- What a message is made of. `read`: bytes, a str or a file, with the function that parses it -/
-inductive Src (D R : Type) | email (b : Base R) | msg (m : Msg D R) | read (how : String) (x : Nat) | none_ | other (ty : T)
+/-- What a message is made of, by its type: a message of email that is none of this module, one of this module, bytes, a str, an `io.TextIOWrapper`, None, or an object of any other type, whose text `ty` is -/
+inductive Src (D R : Type) | email (b : Base R) | msg (m : Msg D R) | bytes (b : B) | str (t : T) | text (f : Nat) | none_ | obj (n : Nat) (ty : T)
   deriving DecidableEq
 
 def surr (t : T) : Bool := t.any fun c => 0xD800 ≤ c && c < 0xE000
@@ -201,7 +208,7 @@ def fromMbox (m : Msg D R) : Kind → MM U D R Unit
     when (82 ∈ f) (mdAdd (cs "S"))
     when (68 ∈ f) (mdAdd (cs "T"))
     dropStatus W
-    catch_ (fun e => W.isA "ValueError" e || W.isA "OverflowError" e) (do let c ← low (W.strptime (lastFive W m)); setDate W (← low (W.timegm c))) fun _ => return ()
+    catch_ (fun e => W.isA "ValueError" e || W.isA "OverflowError" e) (do let c ← low (W.strptime (lastFive W m) (cs "%a %b %d %H:%M:%S %Y")); setDate W (← low (W.timegm c))) fun _ => return ()
   | .mbox => do mbSet W (← lift (mbFlags W m)); setFrom W m.from_ .none_
   | .mh => do
     let f ← lift (mbFlags W m)
@@ -248,6 +255,7 @@ def fromBabyl (m : Msg D R) : Kind → MM U D R Unit
     when (item "unseen" ∈ m.labels) (addSeq (item "unseen"))
     when (item "answered" ∈ m.labels) (addSeq (item "replied"))
   | .babyl => do
+    -- `message.set_visible(self.get_visible())`: two calls of `Message` on a plain message; `told_visible` (ToSpec.lean) proves that this is what they do
     set_ fun s => { s with visible := m.visible }
     eachM addLabel m.labels
   | .plain => return ()
@@ -265,13 +273,17 @@ def explain (m : Msg D R) (other : Option T) : MM U D R Unit := do
     | .babyl => fromBabyl W m s.kind
 /-- `_become_message`, :1594-1599: the attributes of every message, and none of the class of the other one -/
 def become (b : Base R) : MM U D R Unit := set_ fun s => { s with base := b }
-/-- `Message.__init__`, :1575-1592 -/
+/-- `Message.__init__`, :1575-1592. That None has no `read` is known, so the order of the last two tests does not show. -/
 def fill (x : Src D R) : MM U D R Unit := match x with
   | .email b => become b
   | .msg m => do become m.base; explain W m none
-  | .read how n => do become (← low (W.parse how n))
+  | .bytes b => do become (← low (W.fromBytes b))
+  | .str t => do become (← low (W.fromString t))
+  | .text f => do become (← low (W.fromFile f))
   | .none_ => become W.fresh
-  | .other ty => raise (.typeError (Zf.str (cs "Invalid message type: " ++ ty)))
+  | .obj n ty => do
+    if (← low (W.hasRead n)) = true then become (← low (W.fromBinary n))
+    else raise (.typeError (Zf.str (cs "Invalid message type: " ++ ty)))
 def unixOf : Src D R → Option T | .email b => b.unixfrom | .msg m => m.base.unixfrom | _ => none
 def blank (k : Kind) : Msg D R := { kind := k, base := W.fresh, subdir := cs "new", info := [], date := none, from_ := [], seqs := [], labels := [], visible := W.fresh }
 /-- What `__init__` of each class does before that of `Message`, :1614-1619, 1723-1730, 1840-1843, 1912-1916 -/

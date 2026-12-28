@@ -26,13 +26,18 @@ def mw (bad : List (String × PyExc) := []) : MsgW Wd Int Int Nat where
   lower := low1
   words t := split1 t
   valid t := if t = [] then .error (.valueError "name") else .ok ()
-  parse how n := note bad "parse" [cs how, [n]] ⟨[(cs "To", .s (cs "you"))], some (cs "From x"), n⟩
+  fromBytes b := note bad "from_bytes" [b] ⟨[(cs "To", .s (cs "you"))], some (cs "From x"), 1⟩
+  fromString t := note bad "from_string" [t] ⟨[(cs "To", .s (cs "you"))], some (cs "From x"), 2⟩
+  fromFile n := note bad "from_file" [[n]] ⟨[(cs "To", .s (cs "you"))], some (cs "From x"), 3⟩
+  fromBinary n := note bad "from_binary_file" [[n]] ⟨[(cs "To", .s (cs "you"))], some (cs "From x"), 4⟩
+  hasRead n := note bad "read" [[n]] (n ≠ 0)
+  new := note bad "new" [] 1
   now := note bad "now" [] 5
   float d := note bad "float" [nn d] (d + 1)
   dateText d := nn d
   gmtime d := note bad "gmtime" [nn (d.getD (-1))] 7
   asctime c := note bad "asctime" [nn c] (cs "Thu")
-  strptime t := note bad "strptime" [t] 8
+  strptime t f := note bad "strptime" [t, f] 8
   timegm c := note bad "timegm" [nn c] 9
   isA c e := e.className == c
 def b0 (l : List (String × String) := []) (x : Option T := none) : Base Nat := ⟨l.map fun p => (cs p.1, .s (cs p.2)), x, 1⟩
@@ -111,12 +116,17 @@ theorem labels_wrong : (¬Labels (fun x => set_ fun s => { s with labels := s.la
   ⟨fun H => plain_wrong labels_spec.1 (item "a") (lb ["a"]) (by decide +kernel) H.1, fun H => plain_wrong labels_spec.1 (item "b") (lb ["a"]) (by decide +kernel) H.1, fun H => plain_wrong labels_spec.1 (.o (cs "int") 1) (lb ["a"]) (by decide +kernel) H.1,
    fun H => plain_wrong labels_spec.2.1 (item "a") (lb ["a", "a"]) (by decide +kernel) H.2.1, fun H => plain_wrong labels_spec.2.1 (item "b") (lb ["a", "b"]) (by decide +kernel) H.2.1, fun H => plain_wrong labels_spec.2.1 (item "a") (lb ["a"]) (by decide +kernel) H.2.1,
    fun H => plain_wrong labels_spec.2.2 (.ok [item "a", item "a"]) (lb []) (by decide +kernel) H.2.2, fun H => plain_wrong labels_spec.2.2 (.ok [item "a"]) (lb ["b"]) (by decide +kernel) H.2.2, fun H => plain_wrong labels_spec.2.2 (.ok [item "a"]) (lb ["b"]) (by decide +kernel) H.2.2⟩
-theorem get_no {g : ∀ {D R : Type}, Msg D R → T × T × Option D × T × List Item × List Item × Base R} (m : M0) (n : g m ≠ (m.subdir, m.info, m.date, m.from_, m.seqs, m.labels, m.visible)) : ¬GetSpec g := fun H => n (H Int Nat m)
+theorem get_no {g : ∀ {D R : Type}, Msg D R → T × T × Option D × T × List Item × List Item} (m : M0) (n : g m ≠ (m.subdir, m.info, m.date, m.from_, m.seqs, m.labels)) : ¬GetSpec g := fun H => n (H Int Nat m)
 /-- Each getter gives another field or a constant -/
-theorem get_wrong : (¬GetSpec fun m => (cs "new", (getters m).2)) ∧ (¬GetSpec fun m => (m.subdir, [], (getters m).2.2)) ∧ (¬GetSpec fun m => (m.subdir, m.info, none, (getters m).2.2.2)) ∧ (¬GetSpec fun m => (m.subdir, m.info, m.date, [], m.seqs, m.labels, m.visible)) ∧
-    (¬GetSpec fun m => (m.subdir, m.info, m.date, m.from_, m.labels, m.labels, m.visible)) ∧ (¬GetSpec fun m => (m.subdir, m.info, m.date, m.from_, m.seqs, m.seqs, m.visible)) ∧ ¬GetSpec fun m => (m.subdir, m.info, m.date, m.from_, m.seqs, m.labels, m.base) := by
+theorem get_wrong : (¬GetSpec fun m => (cs "new", (getters m).2)) ∧ (¬GetSpec fun m => (m.subdir, [], (getters m).2.2)) ∧ (¬GetSpec fun m => (m.subdir, m.info, none, (getters m).2.2.2)) ∧ (¬GetSpec fun m => (m.subdir, m.info, m.date, [], m.seqs, m.labels)) ∧
+    (¬GetSpec fun m => (m.subdir, m.info, m.date, m.from_, m.labels, m.labels)) ∧ ¬GetSpec fun m => (m.subdir, m.info, m.date, m.from_, m.seqs, m.seqs) := by
   exact ⟨get_no { m0 .maildir with subdir := cs "cur" } (fun e => absurd (congrArg (fun x => x.1) e) (by decide +kernel)), get_no (md "F") (fun e => absurd (congrArg (fun x => x.2.1) e) (by decide +kernel)), get_no (md "F") (fun e => absurd (congrArg (fun x => x.2.2.1) e) (by decide +kernel)), get_no (m0 .mbox) (fun e => absurd (congrArg (fun x => x.2.2.2.1) e) (by decide +kernel)),
-    get_no (sq ["a"]) (fun e => absurd (congrArg (fun x => x.2.2.2.2.1) e) (by decide +kernel)), get_no (lb ["a"]) (fun e => absurd (congrArg (fun x => x.2.2.2.2.2.1) e) (by decide +kernel)), get_no (mb "R" "D") (fun e => absurd (congrArg (fun x => x.2.2.2.2.2.2) e) (by decide +kernel))⟩
+    get_no (sq ["a"]) (fun e => absurd (congrArg (fun x => x.2.2.2.2.1) e) (by decide +kernel)), get_no (lb ["a"]) (fun e => absurd (congrArg (fun x => x.2.2.2.2.2) e) (by decide +kernel))⟩
+/-- `get_visible`: the object itself, without a call of `Message`; the headers of the message; an exception of the call as None's empty message; the visible headers forgotten afterwards -/
+theorem getVisible_wrong : (¬GetVisibleSpec fun W _ => (do return (0, plainOf W (← self_).visible))) ∧ (¬GetVisibleSpec fun W _ => (do let i ← low W.new; return (i, plainOf W (← self_).base))) ∧
+    (¬GetVisibleSpec fun W _ => catch_ (fun _ => true) (getVisible W) fun _ => return (0, plainOf W W.fresh)) ∧ ¬GetVisibleSpec fun W _ => (do let r ← getVisible W; set_ fun s => { s with visible := W.fresh }; return r) :=
+  ⟨fun H => (ko (getVisible_spec _ _ _ _ (mw)), (), (mb "R" "D", w0)) (H _ _ _ _ (mw)), fun H => (ko (getVisible_spec _ _ _ _ (mw)), (), (mb "R" "D", w0)) (H _ _ _ _ (mw)), fun H => (ko (getVisible_spec _ _ _ _ (mw [("new", E1)])), (), (m0 .babyl, w0)) (H _ _ _ _ (mw [("new", E1)])),
+   fun H => (ko (getVisible_spec _ _ _ _ (mw)), (), (m0 .babyl, w0)) (H _ _ _ _ (mw))⟩
 theorem become_no {g : ∀ {U D R : Type}, Base R → MM U D R Unit} (n : (g ⟨[], some (cs "x"), 9⟩ (mb "R" "D", w0) : Except PyExc Unit × M0 × Wd) ≠ (.ok (), { mb "R" "D" with base := ⟨[], some (cs "x"), 9⟩ }, w0)) : ¬BecomeSpec g := fun H => n (H Wd Int Nat _ _ _)
 /-- `_become_message`: only the headers; nothing; the visible headers too -/
 theorem become_wrong : (¬BecomeSpec fun b => set_ fun s => { s with base := { s.base with headers := b.headers } }) ∧ (¬BecomeSpec fun _ => return ()) ∧ ¬BecomeSpec fun b => set_ fun s => { s with base := b, visible := b } :=
@@ -134,13 +144,13 @@ theorem explainMaildir_wrong : (¬ExplainSpec fun W => swap W .maildir fun m => 
     ¬ExplainSpec fun W => swap W .maildir fun m => (do explain W m none; if (← self_).kind = .mh then addSeq (item "unseen") else return ()) :=
   ⟨fun H => (ko (explain_spec _ _ _ _ (mw)), (md "S", none), (m0 .mbox, w0)) (H _ _ _ _ (mw)), fun H => (ko (explain_spec _ _ _ _ (mw)), ({ md "S" with subdir := cs "cur" }, none), (m0 .maildir, w0)) (H _ _ _ _ (mw)),
    fun H => (ko (explain_spec _ _ _ _ (mw)), (md "S", none), (m0 .mbox, w0)) (H _ _ _ _ (mw)), fun H => (ko (explain_spec _ _ _ _ (mw)), (md "S", none), (m0 .mh, w0)) (H _ _ _ _ (mw))⟩
-/-- Of an mbox message: the headers stay; answered is lost; an OverflowError of the date goes out; the headers go from an mbox message too -/
+/-- Of an mbox message: the headers stay; answered is lost; an OverflowError of the date goes out; the headers go from an mbox message too; another format for strptime -/
 theorem explainMbox_wrong : (¬ExplainSpec fun W => swap W .mbox fun m => (do let b := (← self_).base; explain W m none; if (← self_).kind = .mh then set_ fun s => { s with base := b } else return ())) ∧
     (¬ExplainSpec fun W => swap W .mbox fun m => (do explain W m none; set_ fun s => { s with seqs := s.seqs.filter (· ≠ item "replied") })) ∧
     (¬ExplainSpec fun W => swap W .mbox fun m => explain { W with isA := fun c e => c != "OverflowError" && W.isA c e } m none) ∧
-    ¬ExplainSpec fun W => swap W .mbox fun m => (do explain W m none; dropStatus W) :=
+    (¬ExplainSpec fun W => swap W .mbox fun m => (do explain W m none; dropStatus W)) ∧ ¬ExplainSpec fun W => swap W .mbox fun m => explain { W with strptime := fun t _ => W.strptime t (cs "%a %b %d %H:%M:%S") } m none :=
   ⟨fun H => (ko (explain_spec _ _ _ _ (mw)), (mb "R" "", none), (mb "R" "" |> fun m => { m with kind := .mh }, w0)) (H _ _ _ _ (mw)), fun H => (ko (explain_spec _ _ _ _ (mw)), (mb "R" "A", none), (m0 .mh, w0)) (H _ _ _ _ (mw)),
-   fun H => (ko (explain_spec _ _ _ _ (mw [("timegm", .named "OverflowError" "o")])), (mb "R" "", none), (m0 .maildir, w0)) (H _ _ _ _ (mw [("timegm", .named "OverflowError" "o")])), fun H => (ko (explain_spec _ _ _ _ (mw)), (mb "R" "", none), (m0 .mbox, w0)) (H _ _ _ _ (mw))⟩
+   fun H => (ko (explain_spec _ _ _ _ (mw [("timegm", .named "OverflowError" "o")])), (mb "R" "", none), (m0 .maildir, w0)) (H _ _ _ _ (mw [("timegm", .named "OverflowError" "o")])), fun H => (ko (explain_spec _ _ _ _ (mw)), (mb "R" "", none), (m0 .mbox, w0)) (H _ _ _ _ (mw)), fun H => (ko (explain_spec _ _ _ _ (mw)), (mb "R" "", none), (m0 .maildir, w0)) (H _ _ _ _ (mw))⟩
 /-- Of an MH message: always read; new instead of cur; the sequences take the place of the old ones; replied is lost -/
 theorem explainMh_wrong : (¬ExplainSpec fun W => swap W .mh fun m => explain W { m with seqs := m.seqs.filter (· ≠ item "unseen") } none) ∧ (¬ExplainSpec fun W => swap W .mh fun m => (do let t := (← self_).subdir; explain W m none; set_ fun s => { s with subdir := t })) ∧
     (¬ExplainSpec fun W => swap W .mh fun m => (do explain W m none; if (← self_).kind = .mh then set_ fun s => { s with seqs := m.seqs } else return ())) ∧ ¬ExplainSpec fun W => swap W .mh fun m => explain W { m with seqs := m.seqs.filter (· ≠ item "replied") } none :=
@@ -156,14 +166,17 @@ theorem mk_wrong {g : ∀ {U D C R : Type}, MsgW U D C R → Kind × Src D R →
   fun H => n ((make_spec Wd Int Int Nat W a w0 _).1 ((H Wd Int Int Nat W a w0 _).2 rfl)).symm.symm
 /-- A new message, changed after it is made -/
 def after {U D C R : Type} (W : MsgW U D C R) (a : Kind × Src D R) (f : Msg D R → Msg D R) : M U (Msg D R) := do let m ← make W a.1 a.2; return f m
-/-- `Message`: another object gives an empty message; the message is not told; what is parsed is dropped. `MaildirMessage`: cur; info "2,"; no date. `_mboxMMDFMessage`: the line of the message is not taken; "From " stays in it; the time is not asked. `MHMessage`: unseen; `BabylMessage`: unseen; the headers visible; and for these two each time also that no message is told. -/
-theorem make_wrong : (¬MakeSpec fun W a => make W a.1 (match a.2 with | .other _ => .none_ | x => x)) ∧ (¬MakeSpec fun W a => make W a.1 (match a.2 with | .msg m => .email m.base | x => x)) ∧ (¬MakeSpec fun W a => after W a fun m => match a.2 with | .read _ _ => { m with base := W.fresh } | _ => m) ∧
+/-- `Message`: another object gives an empty message; the message is not told; what is parsed is dropped; the parser of a str for bytes, that of a text file for a binary one and the other way round, that of bytes for a str; `read` is not asked for; every object that has no `read` is parsed too. `MaildirMessage`: cur; info "2,"; no date. `_mboxMMDFMessage`: the line of the message is not taken; "From " stays in it; the time is not asked. `MHMessage`: unseen; `BabylMessage`: unseen; the headers visible; and for these two each time also that no message is told. -/
+theorem make_wrong : (¬MakeSpec fun W a => make W a.1 (match a.2 with | .obj _ _ => .none_ | x => x)) ∧ (¬MakeSpec fun W a => make W a.1 (match a.2 with | .msg m => .email m.base | x => x)) ∧ (¬MakeSpec fun W a => after W a fun m => match a.2 with | .bytes _ => { m with base := W.fresh } | _ => m) ∧
+    (¬MakeSpec fun W a => make { W with fromBytes := fun b => W.fromString b } a.1 a.2) ∧ (¬MakeSpec fun W a => make { W with fromBinary := fun n => W.fromFile n } a.1 a.2) ∧ (¬MakeSpec fun W a => make { W with fromFile := fun n => W.fromBinary n } a.1 a.2) ∧ (¬MakeSpec fun W a => make { W with fromString := fun t => W.fromBytes t } a.1 a.2) ∧
+    (¬MakeSpec fun W a => make { W with hasRead := fun _ => return true } a.1 a.2) ∧ (¬MakeSpec fun W a => make { W with hasRead := fun n => do let _ ← W.hasRead n; return true } a.1 a.2) ∧
     (¬MakeSpec fun W a => after W a fun m => if a.1 = .maildir then { m with subdir := cs "cur" } else m) ∧ (¬MakeSpec fun W a => after W a fun m => if a.1 = .maildir then { m with info := cs "2," } else m) ∧ (¬MakeSpec fun W a => after W a fun m => { m with date := none }) ∧
     (¬MakeSpec fun W a => make W a.1 (match a.2 with | .email b => .email { b with unixfrom := none } | x => x)) ∧ (¬MakeSpec fun W a => after W a fun m => if a.1 = .mbox then { m with from_ := cs "From " ++ m.from_ } else m) ∧
     (¬MakeSpec fun W a u => match make W a.1 a.2 u with | (r, _) => (r, u)) ∧
     (¬MakeSpec fun W a => after W a fun m => if a.1 = .mh then { m with seqs := m.seqs ++ [item "unseen"] } else m) ∧ (¬MakeSpec fun W a => after W a fun m => if a.1 = .mh then { m with seqs := [] } else m) ∧
     (¬MakeSpec fun W a => after W a fun m => if a.1 = .babyl then { m with labels := m.labels ++ [item "unseen"] } else m) ∧ (¬MakeSpec fun W a => after W a fun m => if a.1 = .babyl then { m with visible := m.base } else m) ∧ ¬MakeSpec fun W a => after W a fun m => if a.1 = .babyl then { m with labels := [] } else m :=
-  ⟨mk_wrong (mw) (.plain, .other (cs "int")) (by decide +kernel), mk_wrong (mw) (.mh, .msg (sq ["a"])) (by decide +kernel), mk_wrong (mw) (.plain, .read "message_from_bytes" 1) (by decide +kernel),
+  ⟨mk_wrong (mw) (.plain, .obj 0 (cs "int")) (by decide +kernel), mk_wrong (mw) (.mh, .msg (sq ["a"])) (by decide +kernel), mk_wrong (mw) (.plain, .bytes [1]) (by decide +kernel),
+   mk_wrong (mw) (.plain, .bytes [1]) (by decide +kernel), mk_wrong (mw) (.plain, .obj 1 (cs "f")) (by decide +kernel), mk_wrong (mw) (.plain, .text 1) (by decide +kernel), mk_wrong (mw) (.plain, .str [97]) (by decide +kernel), mk_wrong (mw) (.plain, .obj 1 (cs "f")) (by decide +kernel), mk_wrong (mw) (.plain, .obj 0 (cs "int")) (by decide +kernel),
    mk_wrong (mw) (.maildir, .none_) (by decide +kernel), mk_wrong (mw) (.maildir, .none_) (by decide +kernel), mk_wrong (mw) (.maildir, .none_) (by decide +kernel),
    mk_wrong (mw) (.mbox, .email (b0 [] (some (cs "From me")))) (by decide +kernel), mk_wrong (mw) (.mbox, .none_) (by decide +kernel), mk_wrong (mw) (.mbox, .none_) (by decide +kernel),
    mk_wrong (mw) (.mh, .none_) (by decide +kernel), mk_wrong (mw) (.mh, .msg (sq ["a"])) (by decide +kernel), mk_wrong (mw) (.babyl, .none_) (by decide +kernel), mk_wrong (mw) (.babyl, .email (b0 [("To", "x")])) (by decide +kernel), mk_wrong (mw) (.babyl, .msg (lb ["a"])) (by decide +kernel)⟩
@@ -178,7 +191,7 @@ theorem sv_wrong {g : ∀ {U D C R : Type}, MsgW U D C R → Src D R → MM U D 
 /-- The message itself; an exception leaves an empty one; None changes nothing -/
 theorem setVisible_wrong : (¬SetVisibleSpec fun W x => (do let v ← low (make W .plain x); set_ fun s => { s with visible := v.base, base := v.base })) ∧ (¬SetVisibleSpec fun W x => (do set_ fun s => { s with visible := W.fresh }; setVisible W x)) ∧
     ¬SetVisibleSpec fun W x => match x with | .none_ => return () | x => setVisible W x :=
-  ⟨sv_wrong (mw) (.email (b0 [("A", "x")])) (vis [] []) (by decide +kernel), sv_wrong (mw) (.other (cs "int")) (vis [("A", "x")] []) (by decide +kernel), sv_wrong (mw) .none_ (vis [("A", "x")] []) (by decide +kernel)⟩
+  ⟨sv_wrong (mw) (.email (b0 [("A", "x")])) (vis [] []) (by decide +kernel), sv_wrong (mw) (.obj 0 (cs "int")) (vis [("A", "x")] []) (by decide +kernel), sv_wrong (mw) .none_ (vis [("A", "x")] []) (by decide +kernel)⟩
 
 /-! ### The law of the conversions -/
 

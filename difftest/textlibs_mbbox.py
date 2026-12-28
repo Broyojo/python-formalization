@@ -150,8 +150,8 @@ def call(c):
 
     def go():
         if op == "__enter__":
-            assert b.__enter__() is b
-            return None
+            x = b.__enter__()
+            return 7 if x is b else 0 if x is None else 1
         if op == "__exit__":
             return b.__exit__(None, None, None)
         if op in ("itervalues", "iteritems"):

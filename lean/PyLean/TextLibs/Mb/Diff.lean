@@ -116,17 +116,22 @@ def msgD : MsgW DS Int Int Int where
   lower t := (UnicodeObj.unicodeLower t).toOption.getD t
   words t := (PyLean.StrSearch.strSplit t none (-1)).toOption.getD []
   valid t := if okName t = true then .ok () else .error (.valueError (Zf.str (cs "Header field name contains invalid characters: " ++ UnicodeObj.unicodeRepr t)))
-  parse how n := ask "parse" [cs how] [n] jBase
+  fromBytes b := ask "message_from_bytes" [b] [] jBase
+  fromString t := ask "message_from_string" [t] [] jBase
+  fromFile n := ask "message_from_file" [] [n] jBase
+  fromBinary n := ask "message_from_binary_file" [] [n] jBase
+  hasRead n := ask "hasread" [] [n] jB
+  new := ask "new" [] [] nat
   now := ask "now" [] [] inJ
   float d := ask "float" [] [d] inJ
   dateText d := cs (toString d)
   gmtime d := ask "gmtime" [] (Taf.oI d) inJ
   asctime c := ask "asctime" [] [c] jT
-  strptime t := ask "strptime" [t] [] inJ
+  strptime t f := ask "strptime" [t, f] [] inJ
   timegm c := ask "timegm" [] [c] inJ
   isA c e := e.className == c || (c == "ValueError" && e.className == "UnicodeError")
 def jSrc (j : Json) : Src Int Int := let l := jList j; let a := l.getD 1 .null; match (l.getD 0 .null).getStr?.toOption.getD "" with
-  | "email" => .email (jBase a) | "msg" => .msg (jMsg a) | "read" => .read (a.getStr?.toOption.getD "") (nat (l.getD 2 .null)) | "none" => .none_ | _ => .other (jT a)
+  | "email" => .email (jBase a) | "msg" => .msg (jMsg a) | "bytes" => .bytes (jT a) | "str" => .str (jT a) | "text" => .text (nat a) | "none" => .none_ | _ => .obj (nat (l.getD 2 .null)) (jT a)
 def msgOp (j : Json) : MM DS Int Int Json := do
   let l := jList j; let g (k : Nat) := l.getD k .null
   let W := msgD
@@ -158,7 +163,7 @@ def msgOp (j : Json) : MM DS Int Int Json := do
   | "get_from" => return toJson s.from_
   | "get_sequences" => return toJson (s.seqs.map itemJ)
   | "get_labels" => return toJson (s.labels.map itemJ)
-  | "get_visible" => return baseJ s.visible
+  | "get_visible" => mp (fun r => toJson [toJson r.1, msgJ r.2]) (getVisible W)
   | _ => raise .modelFuel
 def msgRun (ops : List Json) : MsgD → Ta.M DS (List Json) := fun s => match ops with
   | [] => return []
@@ -232,9 +237,12 @@ def runBox (j : Json) : Except String Json := do
   let l : Ta.M DS (List Nat) → Ta.M DS Json := fun m => do return toJson (← m)
   let v : Ta.M DS Nat → Ta.M DS Json := fun m => do return toJson (← m)
   let m : Ta.M DS Json ← match (g "op").getStr?.toOption.getD "" with
-    | "abstract" => pure (abstract_ ())
+    | "abstract" => match (g "name").getStr?.toOption.getD "" with
+      | "add" => pure (({} : Abs).add ()) | "remove" => pure (({} : Abs).remove ()) | "__setitem__" => pure (({} : Abs).setitem ()) | "get_message" => pure (({} : Abs).getMessage ()) | "get_bytes" => pure (({} : Abs).getBytes ())
+      | "get_file" => pure (({} : Abs).getFile ()) | "iterkeys" => pure (({} : Abs).iterkeys ()) | "__contains__" => pure (({} : Abs).contains ()) | "__len__" => pure (({} : Abs).len ()) | "flush" => pure (({} : Abs).flush ())
+      | "lock" => pure (({} : Abs).lock ()) | "unlock" => pure (({} : Abs).unlock ()) | "close" => pure (({} : Abs).close ()) | s => throw s!"unknown {s}"
     | "init" => pure (do let r ← boxInit W (jT (a.getD 0 .null)) (jONat (a.getD 1 .null)); return toJson [toJson r.1, match r.2 with | none => .null | some n => toJson n])
-    | "__enter__" => pure (u (boxEnter W))
+    | "__enter__" => pure (v (boxEnter W 7))
     | "__exit__" => pure (u (boxExit W))
     | "__delitem__" => pure (u (delitem W (n 0)))
     | "discard" => pure (u (discard W (n 0)))

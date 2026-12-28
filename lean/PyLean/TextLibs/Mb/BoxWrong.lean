@@ -37,10 +37,10 @@ def u0 : Wd := {}
 /-- The path as it is; without expanduser; the factory is lost -/
 theorem boxInit_wrong : (¬BoxSpec { init := fun W a => return a }) ∧ (¬BoxSpec { init := fun W a => do return (← W.abspath a.1, a.2) }) ∧ ¬BoxSpec { init := fun W a => do return ((← boxInit W a.1 a.2).1, none) } :=
   ⟨fun H => (ko (box_spec.init _ _ _ (bw)), (cs "x", some 1), u0) (H.init _ _ _ (bw)), fun H => (ko (box_spec.init _ _ _ (bw)), (cs "x", some 1), u0) (H.init _ _ _ (bw)), fun H => (ko (box_spec.init _ _ _ (bw)), (cs "x", some 1), u0) (H.init _ _ _ (bw))⟩
-/-- enter: nothing; closes; an exception of the lock is dropped. exit: nothing; unlocks and closes; an exception of the closing is dropped -/
-theorem boxWith_wrong : (¬BoxSpec { enter := fun _ _ => return () }) ∧ (¬BoxSpec { enter := fun W _ => W.close }) ∧ (¬BoxSpec { enter := fun W _ => catch_ (fun _ => true) W.lock fun _ => return () }) ∧
+/-- enter: nothing but the mailbox; closes; an exception of the lock is dropped; None after the lock; another object. exit: nothing; unlocks and closes; an exception of the closing is dropped -/
+theorem boxWith_wrong : (¬BoxSpec { enter := fun _ me => return me }) ∧ (¬BoxSpec { enter := fun W me => do W.close; return me }) ∧ (¬BoxSpec { enter := fun W me => do catch_ (fun _ => true) W.lock fun _ => return (); return me }) ∧ (¬BoxSpec { enter := fun W _ => do W.lock; return 0 }) ∧ (¬BoxSpec { enter := fun W me => do W.lock; return me + 1 }) ∧
     (¬BoxSpec { exit := fun _ _ => return () }) ∧ (¬BoxSpec { exit := fun W _ => do W.lock; W.close }) ∧ ¬BoxSpec { exit := fun W _ => catch_ (fun _ => true) W.close fun _ => return () } :=
-  ⟨fun H => (ko (box_spec.enter _ _ _ (bw)), (), u0) (H.enter _ _ _ (bw)), fun H => (ko (box_spec.enter _ _ _ (bw)), (), u0) (H.enter _ _ _ (bw)), fun H => (ko (box_spec.enter _ _ _ (bw [("lock", E1)])), (), u0) (H.enter _ _ _ (bw [("lock", E1)])),
+  ⟨fun H => (ko (box_spec.enter _ _ _ (bw)), 7, u0) (H.enter _ _ _ (bw)), fun H => (ko (box_spec.enter _ _ _ (bw)), 7, u0) (H.enter _ _ _ (bw)), fun H => (ko (box_spec.enter _ _ _ (bw [("lock", E1)])), 7, u0) (H.enter _ _ _ (bw [("lock", E1)])), fun H => (ko (box_spec.enter _ _ _ (bw)), 7, u0) (H.enter _ _ _ (bw)), fun H => (ko (box_spec.enter _ _ _ (bw)), 7, u0) (H.enter _ _ _ (bw)),
    fun H => (ko (box_spec.exit _ _ _ (bw)), (), u0) (H.exit _ _ _ (bw)), fun H => (ko (box_spec.exit _ _ _ (bw)), (), u0) (H.exit _ _ _ (bw)), fun H => (ko (box_spec.exit _ _ _ (bw [("close", E1)])), (), u0) (H.exit _ _ _ (bw [("close", E1)]))⟩
 /-- `del`: a missing key is nothing; `discard` is called; nothing. discard: the KeyError goes on; every exception is dropped; nothing -/
 theorem boxDel_wrong : (¬BoxSpec { delitem := fun W k => Mb.discard W k }) ∧ (¬BoxSpec { delitem := fun W k => W.discard k }) ∧ (¬BoxSpec { delitem := fun _ _ => return () }) ∧
@@ -106,8 +106,21 @@ theorem boxLines_wrong : (¬BoxSpec (dumps fun W n m mg => match m with | .file 
     ¬BoxSpec (dumps fun W n m mg => match m with | .file f => dump { W with append := false } n m mg | m => dump W n m mg) :=
   ⟨fun H => (ko (box_spec.dump _ _ _ (bw [] [cs "From x\n"])), (9, .file 1, true), u0) (H.dump _ _ _ (bw [] [cs "From x\n"])), fun H => (ko (box_spec.dump _ _ _ (bw [] [[97, 13, 10]])), (9, .file 1, true), u0) (H.dump _ _ _ (bw [] [[97, 13, 10]])),
    fun H => (ko (box_spec.dump _ _ _ (bw [] [[97]])), (9, .file 1, true), u0) (H.dump _ _ _ (bw [] [[97]]))⟩
-/-- The abstract methods: another exception; another text -/
-theorem abstract_wrong : (¬AbstractSpec fun _ => raise (.typeError "Method must be implemented by subclass")) ∧ ¬AbstractSpec fun _ => raise (.named "NotImplementedError" "") :=
-  ⟨fun H => absurd (congrArg (fun x : Except PyExc Unit × Unit => match x.1 with | .error e => e.className | .ok _ => "") (H Unit Unit Unit () ())) (by decide +kernel),
-   fun H => absurd (congrArg (fun x : Except PyExc Unit × Unit => match x.1 with | .error e => e.message | .ok _ => "") (H Unit Unit Unit () ())) (by decide +kernel)⟩
+theorem impl_no {g : ∀ {U α A : Type}, A → M U α} (n : ((g () : M Unit Unit) ()).1 ≠ .error (.named "NotImplementedError" "Method must be implemented by subclass")) : ¬NotImpl g := fun H => n (congrArg Prod.fst (H Unit Unit Unit () ()))
+/-- Each of the 13 with another exception, the others as they are; and `add` with another text -/
+theorem abstract_wrong : (¬AbstractSpec { add := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { remove := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { setitem := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { getMessage := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { getBytes := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { getFile := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { iterkeys := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { contains := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { len := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { flush := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { lock := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { unlock := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    (¬AbstractSpec { close := fun _ => raise (.typeError "Method must be implemented by subclass") }) ∧
+    ¬AbstractSpec { add := fun _ => raise (.named "NotImplementedError" "") } :=
+  ⟨fun H => impl_no (by decide +kernel) H.add, fun H => impl_no (by decide +kernel) H.remove, fun H => impl_no (by decide +kernel) H.setitem, fun H => impl_no (by decide +kernel) H.getMessage, fun H => impl_no (by decide +kernel) H.getBytes, fun H => impl_no (by decide +kernel) H.getFile, fun H => impl_no (by decide +kernel) H.iterkeys, fun H => impl_no (by decide +kernel) H.contains, fun H => impl_no (by decide +kernel) H.len, fun H => impl_no (by decide +kernel) H.flush, fun H => impl_no (by decide +kernel) H.lock, fun H => impl_no (by decide +kernel) H.unlock, fun H => impl_no (by decide +kernel) H.close, fun H => impl_no (by decide +kernel) H.add⟩
 end PyLean.TextLibs.Mb.BW

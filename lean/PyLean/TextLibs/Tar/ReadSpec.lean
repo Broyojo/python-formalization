@@ -19,7 +19,8 @@ def CheckSpec (f : Option T → AM U F Unit) : Prop := Only (fun m s R => CheckI
 def DbgSpec (W : FileW U F) (f : Int × T → AM U F Unit) : Prop := Only (fun a s R => DbgIs W a.1 a.2 (Err R) s (Ret R)) f
 def CloseSpec (W : FileW U F) (f : Unit → AM U F Unit) : Prop := Only (fun _ s R => CloseIs W (Err R) s (Ret R)) f
 def ExitSpec (W : FileW U F) (f : Bool → AM U F Unit) : Prop := Only (fun a s R => ExitIs W a (Err R) s (Ret R)) f
-def EnterSpec (f : Unit → AM U F Unit) : Prop := Only (fun _ s R => CheckIs none (Err R) s (Ret R)) f
+/-- After the check the answer is the object `me` whose method it is. -/
+def EnterSpec (f : Nat → AM U F Nat) : Prop := Only (fun me s R => CheckIs none (Err R) s fun _ s => Ret R me s) f
 def NextSpec (W : WalkW U F) (f : Nat → AM U F (Option Mem)) : Prop := Only (fun n s R => NextIs W n (Err R) s (Ret R)) f
 def LoadSpec (W : WalkW U F) (f : Nat → AM U F Unit) : Prop := Only (fun n s R => LoadIs W n (Err R) s (Ret R)) f
 def MembersSpec (W : WalkW U F) (f : Nat → AM U F (List Mem)) : Prop := Only (fun n s R => MembersIs W n (Err R) s (Ret R)) f
@@ -32,7 +33,7 @@ theorem check_spec : CheckSpec (U := U) (F := F) check := fun _ _ _ => by rw [ru
 theorem dbg_spec {W : FileW U F} : DbgSpec W fun a => dbg W a.1 a.2 := fun _ _ _ => by rw [run_iff]; exact dbg_iff.symm
 theorem close_spec {W : FileW U F} : CloseSpec W fun _ => close W := fun _ _ _ => by rw [run_iff]; exact close_iff.symm
 theorem exit_spec {W : FileW U F} : ExitSpec W (exit W) := fun _ _ _ => by rw [run_iff]; exact exit_iff.symm
-theorem enter_spec : EnterSpec (U := U) (F := F) fun _ => enter := fun _ _ _ => by rw [run_iff]; exact check_iff.symm
+theorem enter_spec : EnterSpec (U := U) (F := F) enter := fun _ _ _ => by rw [run_iff]; unfold enter; rw [Sh.tries_bind, check_iff]; exact check_congr fun _ _ => Sh.tries_pure.symm
 theorem next_spec {W : WalkW U F} : NextSpec W (next W) := fun _ _ _ => by rw [run_iff]; exact next_iff.symm
 theorem load_spec {W : WalkW U F} : LoadSpec W (load W) := fun _ _ _ => by rw [run_iff]; exact load_iff.symm
 theorem members_spec {W : WalkW U F} : MembersSpec W (getmembers W) := fun _ _ _ => by rw [run_iff]; exact members_iff.symm

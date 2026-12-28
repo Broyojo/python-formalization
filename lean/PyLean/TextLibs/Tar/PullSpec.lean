@@ -164,9 +164,9 @@ variable {U H : Type} {V : MainW U H} {h : PyExc → U → Prop} {u : U}
 /-- `parser.exit` prints the text; it is SystemExit with the status. -/
 def QuitIs (V : MainW U H) (status : Int) (t : T) (h : PyExc → U → Prop) (u : U) : Prop := Go h (V.bye status t) u fun _ u => h (.named "SystemExit" (toString status)) u
 theorem quit_iff {status : Int} {t : T} {k : Unit → U → Prop} : Tries (quit V status t u) k h ↔ QuitIs V status t h u := by unfold quit QuitIs; pushO []
-/-- The archive is opened under the name in the mode and entered; after what is done with it `__exit__` is called, also for an exception, which comes out after it unless `__exit__` raises another. -/
+/-- The archive is opened under the name in the mode and entered; after what is done with the object that `__enter__` gives `__exit__` of the archive is called, also for an exception, which comes out after it unless `__exit__` raises another. -/
 def WithIs (V : MainW U H) (name mode : T) (body : H → (PyExc → U → Prop) → U → (Unit → U → Prop) → Prop) (h : PyExc → U → Prop) (u : U) (k : Unit → U → Prop) : Prop :=
-  Go h (V.opened name mode) u fun x u => Go h (V.enter x) u fun _ u => body x (fun e u => Go h (V.leave x false) u fun _ u => h e u) u fun _ u => Go h (V.leave x true) u k
+  Go h (V.opened name mode) u fun x u => Go h (V.enter x) u fun y u => body y (fun e u => Go h (V.leave x false) u fun _ u => h e u) u fun _ u => Go h (V.leave x true) u k
 theorem with_iff {name mode : T} {body : H → M U Unit} {step : H → (PyExc → U → Prop) → U → (Unit → U → Prop) → Prop} (B : ∀ x h u k, Tries (body x u) k h ↔ step x h u k) {k : Unit → U → Prop} : Tries (withTar V name mode body u) k h ↔ WithIs V name mode step h u k := by
   unfold withTar WithIs; pushO []; simp only [← B]
 def SayIs (V : MainW U H) (verbose : Bool) (t : T) (h : PyExc → U → Prop) (u : U) (k : Unit → U → Prop) : Prop := if verbose = true then Go h (V.say t) u k else k () u

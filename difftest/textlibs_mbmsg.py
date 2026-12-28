@@ -27,6 +27,7 @@ class Header(RealHeader):
     """The class with what it was made of"""
 
     def __init__(self, value, charset=None, header_name=None):
+        assert charset == email.charset.UNKNOWN8BIT
         self.of = (header_name, value)
         super().__init__(value, charset=charset, header_name=header_name)
 
@@ -39,8 +40,9 @@ READ = ("ValueError", "OSError", "KeyboardInterrupt", "UnicodeError")
 
 def parse(how):
     def f(x):
-        n = x[0] if type(x) is bytes else int(x) if type(x) is str else x.n
-        return fill(E(), step("parse", [how], [n], make=lambda: base(S.rng), raises=READ))
+        a = {"message_from_bytes": lambda: ([x.decode("latin-1")], []), "message_from_string": lambda: ([x], []), "message_from_file": lambda: ([], [x.n]), "message_from_binary_file": lambda: ([], [x.n])}[how]()
+        assert type(x) is {"message_from_bytes": bytes, "message_from_string": str, "message_from_file": Text, "message_from_binary_file": Odd}[how]
+        return fill(E(), step(how, *a, make=lambda: base(S.rng), raises=READ))
     return f
 
 
@@ -52,18 +54,22 @@ class Text(io.TextIOWrapper):
 
 M.email = NS(message=email.message, **{n: parse(n) for n in ("message_from_bytes", "message_from_string", "message_from_file", "message_from_binary_file")})
 M.time = NS(time=lambda: step("now", make=lambda: S.rng.randrange(99), raises=READ), gmtime=lambda *a: step("gmtime", ints=[1, a[0]] if a else [0], make=lambda: S.rng.randrange(9), raises=("OverflowError", "ValueError")),
-            asctime=lambda c: U(step("asctime", ints=[c], make=lambda: T(S.rng.choice(["Thu Jan  1 00:00:05 1970", "x"])), raises=("ValueError",))), strptime=lambda t, f: step("strptime", [t], make=lambda: S.rng.randrange(9), raises=("ValueError", "ValueError", "OverflowError", "KeyboardInterrupt")))
+            asctime=lambda c: U(step("asctime", ints=[c], make=lambda: T(S.rng.choice(["Thu Jan  1 00:00:05 1970", "x"])), raises=("ValueError",))), strptime=lambda t, f: step("strptime", [t, f], make=lambda: S.rng.randrange(9), raises=("ValueError", "ValueError", "OverflowError", "KeyboardInterrupt")))
 M.calendar = NS(timegm=lambda c: step("timegm", ints=[c], make=lambda: S.rng.randrange(99), raises=("OverflowError", "TypeError")))
 M.float = lambda d: step("float", ints=[d], make=lambda: d + S.rng.randrange(2), raises=("ValueError", "UnicodeError", "OverflowError", "TypeError"))
 
 
 class Odd:
-    """An object that is no text; it is known by its number"""
+    """An object that is no text; it is known by its number. Whether it has `read` is a step."""
 
     def __init__(self, n):
         self.n = n
     __eq__ = lambda s, o: type(o) is Odd and s.n == o.n
     __hash__ = lambda s: s.n
+
+    def __getattr__(self, name):
+        if name != "read" or not step("hasread", ints=[self.n], make=lambda: S.rng.random() < .7, raises=("OSError", "KeyboardInterrupt")):
+            raise AttributeError(name)
 
 
 ODD = str(Odd)
@@ -124,9 +130,25 @@ def src(j):
         return fill(E(), j[1])
     if k == "msg":
         return build(j[1])
-    if k == "read":
-        return {"message_from_bytes": lambda: bytes([j[2]]), "message_from_string": lambda: str(j[2]), "message_from_file": lambda: Text(j[2]), "message_from_binary_file": lambda: NS(read=None, n=j[2])}[j[1]]()
-    return None if k == "none" else Odd(1)
+    return {"bytes": lambda: bytes(j[1]), "str": lambda: U(j[1]), "text": lambda: Text(j[1]), "none": lambda: None, "obj": lambda: Odd(j[2])}[k]()
+
+
+class New(list):
+    """The identities of the objects that `Message(...)` makes in `get_visible`"""
+    on = False
+
+
+NEW = New()
+
+
+def new(cls, *a):
+    if NEW.on:
+        NEW.on = False  # the next one is the copy that `Message.__init__` makes of its argument
+        NEW.append(step("new", make=lambda: S.rng.randrange(1, 9), raises=("OSError", "KeyboardInterrupt")))
+    return object.__new__(cls)
+
+
+M.Message.__new__ = new
 
 
 def op(m, o):
@@ -154,13 +176,17 @@ def op(m, o):
         return m.set_visible(src(a[0]))
     if n == "update_visible":
         return m.update_visible()
-    r = getattr(m, n)()
+    NEW.on = n == "get_visible"
+    try:
+        r = getattr(m, n)()
+    finally:
+        NEW.on = False
     if n in ("get_sequences", "get_labels"):
         assert r is not getattr(m, "_" + n[4:])
         return [itemj(x) for x in r]
     if n == "get_visible":
-        assert type(r) is M.Message and r is not m._visible
-        return basej(r)
+        assert type(r) is M.Message
+        return [0 if r is m._visible else NEW.pop(), msgj(r)]
     return T(r) if type(r) is str else r
 
 
@@ -197,7 +223,7 @@ def msg(r):
 
 
 def source(r):
-    return r.choice([lambda: ["msg", msg(r)]] * 5 + [lambda: ["email", base(r)]] * 2 + [lambda: ["read", r.choice(["message_from_bytes", "message_from_string", "message_from_file", "message_from_binary_file"]), r.randrange(9)], lambda: ["none"], lambda: ["other", T(ODD)] if r.random() < .5 else ["none"]])()
+    return r.choice([lambda: ["msg", msg(r)]] * 5 + [lambda: ["email", base(r)]] * 2 + [lambda: r.choice([["bytes", [r.randrange(256) for _ in range(r.randrange(3))]], ["str", T(r.choice(["", "a", "\u0416", "To: x\n"]))], ["text", r.randrange(9)], ["obj", T(ODD), r.randrange(9)], ["obj", T(ODD), r.randrange(9)]]), lambda: ["none"]])()
 
 
 def gen_case(r):

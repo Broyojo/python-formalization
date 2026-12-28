@@ -216,7 +216,8 @@ def call(c, data=b"", calls=None):
             return "stop"
 
     def enter():
-        assert held.tf.__enter__() is held.tf
+        x = held.tf.__enter__()
+        return 7 if x is held.tf else 0 if x is None else 1
 
     def members():
         l = held.tf.getmembers()

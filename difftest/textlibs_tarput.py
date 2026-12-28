@@ -352,8 +352,7 @@ class Handle:
         self.n = n
 
     def __enter__(self):
-        step("enter", ints=[self.n], raises=ANY)
-        return self
+        return Handle(step("enter", ints=[self.n], make=lambda: S.rng.choice([self.n, 4]), raises=ANY))
 
     def __exit__(self, t, v, b):
         step("exit", ints=[self.n, int(t is None)], raises=ANY)

@@ -115,8 +115,8 @@ def close : AM U F Unit := do
   else do
     set_ fun s => { s with closed := true }
     finallyX (finishFile W) (closeOwn W)
-/-- `__enter__()` (:3111-3113), which gives the object itself -/
-def enter : AM U F Unit := check none
+/-- `__enter__()` (:3111-3113). `me` is the object itself by its identity, a number; 0 is None. -/
+def enter (me : Nat) : AM U F Nat := do check none; return me
 /-- `__exit__(type, value, traceback)` (:3115-3123); `none_` is `type is None`. -/
 def exit (none_ : Bool) : AM U F Unit := do
   if none_ = true then close W

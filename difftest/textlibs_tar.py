@@ -58,7 +58,12 @@ class Cmp:
     decompress = lambda s, d, n: bytes(step("decompress", [s.n, d], [n], make=lambda: list(blob(S.rng, 7)), raises=ANY))
 
 
-def maker(cls, name, chk=lambda a, k: a):
+def plain(a, k):
+    assert not k
+    return a
+
+
+def maker(cls, name, chk=plain):
     def f(*a, **k):
         a = [x for n in chk(a, k) for x in ([0] if n is None else [1, n])]
         return cls(U(step("make", [name], a, make=lambda: T("c1"), raises=ANY)))

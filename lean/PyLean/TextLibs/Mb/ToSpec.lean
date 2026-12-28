@@ -73,10 +73,10 @@ def babylActs {D C R : Type} (m : Msg D R) : Kind → List (Act D C)
 
 /-- The told message loses all headers of the names status and x-status. -/
 def bare {U D C R : Type} (W : MsgW U D C R) (m : Msg D R) : Msg D R := { m with base := delB W (delB W m.base (cs "status")) (cs "x-status") }
-/-- The five last words of the "From " line are the date, if strptime and timegm take them; a ValueError or OverflowError of these or of the setting of the date is dropped, and then the date stays. -/
+/-- The five last words of the "From " line are the date, if strptime with the format "%a %b %d %H:%M:%S %Y" and timegm take them; a ValueError or OverflowError of these or of the setting of the date is dropped, and then the date stays. -/
 def DateOf {U D C R : Type} (W : MsgW U D C R) (m : Msg D R) (h : PyExc → Msg D R × U → Prop) (s : Msg D R × U) (k : Unit → Msg D R × U → Prop) : Prop :=
   let h' := fun e s => if (W.isA "ValueError" e || W.isA "OverflowError" e) = true then k () s else h e s
-  Ta.Out h' (W.strptime (lastFive W m)) s fun c s => Ta.Out h' (W.timegm c) s fun d s => DateIs W d h' s k
+  Ta.Out h' (W.strptime (lastFive W m) (cs "%a %b %d %H:%M:%S %Y")) s fun c s => Ta.Out h' (W.timegm c) s fun d s => DateIs W d h' s k
 /-- `_explain_to` of a message `m`, by the class of the told one. -/
 def ExplainIs {U D C R : Type} (W : MsgW U D C R) (m : Msg D R) (other : Option T) (h : PyExc → Msg D R × U → Prop) (s : Msg D R × U) (k : Unit → Msg D R × U → Prop) : Prop :=
   match other with
@@ -100,7 +100,7 @@ variable {U D C R : Type} {W : MsgW U D C R} {h : PyExc → Msg D R × U → Pro
 theorem kIff {α σ : Type} {k k' : α → σ → Prop} {r : Except PyExc α × σ} {h : PyExc → σ → Prop} (H : ∀ a s, k a s ↔ k' a s) : Tries r k h ↔ Tries r k' h := tries_congr H fun _ _ => Iff.rfl
 theorem drop_iff {k : Unit → Msg D R × U → Prop} : Tries (dropStatus W s) k h ↔ k () (bare W s.1, s.2) := tries_set
 theorem dateOf_iff {m : Msg D R} {k : Unit → Msg D R × U → Prop} :
-    Tries (catch_ (fun e => W.isA "ValueError" e || W.isA "OverflowError" e) (do let c ← low (W.strptime (lastFive W m)); setDate W (← low (W.timegm c)) : MM U D R Unit) (fun _ => return ()) s) k h ↔ DateOf W m h s k := by
+    Tries (catch_ (fun e => W.isA "ValueError" e || W.isA "OverflowError" e) (do let c ← low (W.strptime (lastFive W m) (cs "%a %b %d %H:%M:%S %Y")); setDate W (← low (W.timegm c)) : MM U D R Unit) (fun _ => return ()) s) k h ↔ DateOf W m h s k := by
   unfold DateOf; rw [tries_catch, tries_bind, tries_low]
   refine tries_congr (fun c u => ?_) fun e u => ite_iff tries_pure Iff.rfl
   dsimp only; rw [tries_bind, tries_low]; refine tries_congr (fun d u => ?_) fun e u => ite_iff tries_pure Iff.rfl
@@ -215,15 +215,17 @@ theorem explain_spec : ExplainSpec fun W a => explain W a.1 a.2 := by intro _ _ 
 /-- All attributes of an `email.message.Message` are those of the given one; those of the class stay. -/
 def BecomeSpec (g : ∀ {U D R : Type}, Base R → MM U D R Unit) : Prop := ∀ (U D R : Type) (b : Base R) (m : Msg D R) (u : U), g b (m, u) = (.ok (), { m with base := b }, u)
 theorem become_spec : BecomeSpec become := fun _ _ _ _ _ _ => rfl
-/-- What `Message.__init__` does with what it is given -/
+/-- What `Message.__init__` does with what it is given: bytes go to `message_from_bytes`, a str to `message_from_string`, a text file to `message_from_file`; None is an empty message; any other object is asked whether it has `read`, and goes to `message_from_binary_file` or is a TypeError. -/
 def FillIs {U D C R : Type} (W : MsgW U D C R) (x : Src D R) (h : PyExc → Msg D R × U → Prop) (s : Msg D R × U) (k : Unit → Msg D R × U → Prop) : Prop :=
   let to := fun b (s : Msg D R × U) => k () ({ s.1 with base := b }, s.2)
   match x with
   | .email b => to b s
   | .msg m => ExplainIs W m none h ({ s.1 with base := m.base }, s.2) k
-  | .read how n => Ta.Out h (W.parse how n) s to
+  | .bytes b => Ta.Out h (W.fromBytes b) s to
+  | .str t => Ta.Out h (W.fromString t) s to
+  | .text f => Ta.Out h (W.fromFile f) s to
   | .none_ => to W.fresh s
-  | .other ty => h (.typeError (Zf.str (cs "Invalid message type: " ++ ty))) s
+  | .obj n ty => Ta.Out h (W.hasRead n) s fun b s => if b = true then Ta.Out h (W.fromBinary n) s to else h (.typeError (Zf.str (cs "Invalid message type: " ++ ty))) s
 /-- First what the class does: `new`, "" and the time now; the line "MAILER-DAEMON" with the time now, and then what follows "From " in the line of a message that has one; no sequences; no labels and an empty message. -/
 def MakeIs {U D C R : Type} (W : MsgW U D C R) (kd : Kind) (x : Src D R) (h : PyExc → Msg D R × U → Prop) (u : U) (k : Unit → Msg D R × U → Prop) : Prop :=
   let s : Msg D R × U := (⟨kd, W.fresh, cs "new", [], none, [], [], [], W.fresh⟩, u)
@@ -240,9 +242,13 @@ theorem fill_iff {x : Src D R} {k : Unit → Msg D R × U → Prop} : Tries (fil
   unfold fill FillIs become; cases x with
   | email b => exact tries_set
   | msg m => dsimp only; rw [tries_bind, tries_set]; exact explain_iff
-  | read how n => dsimp only; rw [tries_bind, tries_low]; exact kIff fun _ _ => tries_set
+  | bytes b => dsimp only; rw [tries_bind, tries_low]; exact kIff fun _ _ => tries_set
+  | str t => dsimp only; rw [tries_bind, tries_low]; exact kIff fun _ _ => tries_set
+  | text f => dsimp only; rw [tries_bind, tries_low]; exact kIff fun _ _ => tries_set
   | none_ => exact tries_set
-  | other ty => exact tries_raise
+  | obj n ty =>
+    dsimp only; rw [tries_bind, tries_low]; refine kIff fun b _ => ?_; dsimp only; rw [tries_ite]; refine ite_iff ?_ tries_raise
+    rw [tries_bind, tries_low]; exact kIff fun _ _ => tries_set
 theorem outIff {α : Type} {m : M U α} {k k' : α → Msg D R × U → Prop} (H : ∀ a s, k a s ↔ k' a s) : Ta.Out h m s k ↔ Ta.Out h m s k' := tries_congr (fun _ _ => H _ _) fun _ _ => Iff.rfl
 theorem make_iff {kd : Kind} {x : Src D R} {u : U} {k : Unit → Msg D R × U → Prop} : Tries ((do begin_ W kd x; fill W x : MM U D R Unit) (blank W kd, u)) k h ↔ MakeIs W kd x h u k := by
   unfold MakeIs begin_ blank; rw [tries_bind]; cases kd with
@@ -318,4 +324,25 @@ theorem setVisible_spec : SetVisibleSpec setVisible := by
   rw [run_iff]; unfold setVisible; rw [tries_bind, tries_low]; unfold Ta.Out; rw [make_tries]
   have E : ∀ (v : Msg D R) (u : U), Tries (set_ (fun s => { s with visible := v.base }) (s.1, u)) (Ret X) (Err X) ↔ X = (.ok (), ({ s.1 with visible := v.base }, u)) := fun _ _ => tries_set
   simp only [E]; exact Iff.rfl
+/-- The object `_visible`, which is always a plain `Message` -/
+def plainOf {U D C R : Type} (W : MsgW U D C R) (v : Base R) : Msg D R := { blank W .plain with base := v }
+/-- `get_visible`, :1941-1943: `Message(self._visible)`, a new object `new` with what `Message.__init__` gives it -/
+def getVisible {U D C R : Type} (W : MsgW U D C R) : MM U D R (Nat × Msg D R) := do
+  let s ← self_
+  let i ← low W.new
+  return (i, ← low (make W .plain (.msg (plainOf W s.visible))))
+def GetVisibleSpec (g : ∀ {U D C R : Type}, MsgW U D C R → Unit → MM U D R (Nat × Msg D R)) : Prop := ∀ (U D C R : Type) (W : MsgW U D C R), Only (fun _ s X => Ta.Out (Err X) W.new s fun i s =>
+  Ret X (i, { kind := .plain, base := s.1.visible, subdir := cs "new", info := [], date := none, from_ := [], seqs := [], labels := [], visible := W.fresh }) s) (g W)
+/-- `Message(v)` of a plain message `v` is an equal one, and no step is made for it. -/
+theorem make_plain {U D C R : Type} (W : MsgW U D C R) (v : Base R) (u : U) : make (D := D) W .plain (.msg (plainOf W v)) u = (.ok (plainOf W v), u) := rfl
+theorem getVisible_spec : GetVisibleSpec fun W _ => getVisible W := by
+  intro U D C R W a s X; rw [run_iff]; unfold getVisible; rw [tries_bind, tries_self, tries_bind, tries_low]
+  refine tries_congr (fun i u => ?_) fun _ _ => Iff.rfl
+  dsimp only; rw [tries_bind, tries_low]; unfold Ta.Out; dsimp only; rw [make_plain, tries_ok]; exact tries_pure.symm
+/-- A Babyl message tells a Babyl message its visible headers by `message.set_visible(self.get_visible())` (:1994), two calls of `Message`; as the identity of the first is not kept, it is left out here. -/
+def Told : Prop := ∀ (U D C R : Type) (W : MsgW U D C R) (m : Msg D R) (s : Msg D R × U), m.kind = .babyl → s.1.kind = .babyl →
+  explain W m none s = (do let v ← low (make W .plain (.msg (plainOf W m.visible))); setVisible W (.msg v); eachM addLabel m.labels : MM U D R Unit) s
+theorem told_visible : Told := by
+  intro U D C R W m s h h'; unfold explain; rw [bind_run]; show (match m.kind with | .plain => _ | .maildir => _ | .mbox => _ | .mh => _ | .babyl => _ : MM U D R Unit) s = _
+  rw [h]; show fromBabyl W m s.1.kind s = _; rw [h']; rfl
 end PyLean.TextLibs.Mb

@@ -340,7 +340,8 @@ structure MainW (U H : Type) where
   ext : T → M U T
   isTar : T → M U Bool
   opened : T → T → M U H
-  enter : H → M U Unit
+  /-- `__enter__` gives an object, to which the name of `as` is bound; `__exit__` is that of the first one -/
+  enter : H → M U H
   leave : H → Bool → M U Unit
   members : H → M U T
   list : H → Bool → M U Unit
@@ -361,8 +362,8 @@ variable {U H : Type} (V : MainW U H)
 def quit (status : Int) (t : T) : M U Unit := do V.bye status t; raise (.named "SystemExit" (toString status))
 def withTar (name mode : T) (body : H → M U Unit) : M U Unit := do
   let h ← V.opened name mode
-  V.enter h
-  match ← tryX (do body h; return none) fun e => some (return some e) with
+  let x ← V.enter h
+  match ← tryX (do body x; return none) fun e => some (return some e) with
   | none => V.leave h true
   | some e => do V.leave h false; raise e
 def isNot (src : T) : T := UnicodeObj.unicodeRepr src ++ cs " is not a tar archive.\n"
