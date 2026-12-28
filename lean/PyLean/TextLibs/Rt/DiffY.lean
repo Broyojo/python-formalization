@@ -110,7 +110,7 @@ def bodiesY (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
     let names := [Mda.inDir path "tmp" (Mda.keyOf E count), Mda.inDir path "new" (Mda.keyOf E count)] ++ (match md with | .tup [.str d, .str i, _] => [Mb.Md.pj (Mb.Md.pj path d) (Mda.keyOf E count ++ if i = [] then [] else 58 :: i)] | _ => [])
     some fun s => (.ok (.tup [match r with | .ok k => .str k | .error e => .tup [.str (CoreLibs.Cli.cs e.className), .str (CoreLibs.Cli.cs e.message)], .int s'.count,
       .lst ((old ++ names).map fun p => match v p with | some x => .tup [.str p, .byt x.data, .int x.atime.bits, .int x.mtime.bits] | none => .str p)]), s)
-  | "rty.mdset", [.int now, .str host, .int pid, .int count, .str path, .byt b, md, .lst names, .lst there, .str key, .tup [.int read, .int mc, .int mn, .int tc, .int tn]] =>
+  | "rty.mdset", [.int now, .str host, .int pid, .int count, .str path, .byt b, md, .lst names, .lst there, .str key, .tup [.int read, .int mc, .int mn, .int tc, .int tn, .bool opened]] =>
     let f64 : Int → Binary64.F64 := fun n => Binary64.F64.ofBits n.toNat
     let E : Mda.Env := ⟨f64 now, host, pid, fun _ => b⟩
     let old := there.filterMap optS
@@ -122,7 +122,7 @@ def bodiesY (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
       | .bool true => ⟨.email ⟨0, none, none, none⟩, none⟩
       | _ => ⟨.bytes b, none⟩
     let s1 : Mb.Md.Mdir := { Mda.s0 with path := path, cur := cur, new := new, count := count, read := f64 read, mcur := f64 mc, mnew := f64 mn }
-    let (r, _, v) := Mb.Md.setitem (Mda.dW E (Mda.lW C Mda.wZ)) 9 key m ({ s1 with toc := Mb.Md.table (Mda.vw C u) s1 }, u)
+    let (r, _, v) := Mb.Md.setitem (Mda.dW E (Mda.lW C Mda.wZ)) 9 key m ({ s1 with toc := if opened then [] else Mb.Md.table (Mda.vw C u) s1 }, u)
     let seen := ["tmp", "new", "cur"].flatMap fun d => (C.names ++ [key] ++ C.names.map fun n => key ++ 58 :: Mb.Md.last 58 n).map (Mda.inDir path d)
     let files := seen.filterMap fun p => (v p).map fun x => V.tup [.str p, .byt x.data, .int x.atime.bits, .int x.mtime.bits]
     let left := (seen.filter fun p => (v p).isSome).map V.str

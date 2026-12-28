@@ -547,6 +547,10 @@ def mdset(rng):
     # when the table was read, and the times of cur and new that it has noted, and that they have after `add`
     read = rng.choice([now, now, now - 1, now - 2, now - 2.5, now - 100, 0.0, now + 5])
     old = [rng.choice([0.0, 5.0, now]) for _ in range(2)]
+    # a mailbox that was just opened: nothing read yet, and what __init__ notes
+    opened = rng.random() < 1 / 3
+    if opened:
+        read, old = 0.0, [0.0, 0.0]
     times = [t + rng.choice([0.0, 1.0, 1.0]) for t in old]
 
     def go():
@@ -562,7 +566,8 @@ def mdset(rng):
         mailbox.time, mailbox.socket = types.SimpleNamespace(time=lambda: now), types.SimpleNamespace(gethostname=lambda: host)
         mailbox.Maildir._count = count
         try:
-            box.keys()
+            if not opened:
+                box.keys()
             box._last_read, box._toc_mtimes = read, {"cur": old[0], "new": old[1]}
             seen = [os.path.join(path, d, n) for d in ("tmp", "new", "cur") for n in [*names, k, *(k + ":" + n.split(":")[-1] for n in names)]]
             try:
@@ -575,7 +580,7 @@ def mdset(rng):
             del mailbox.open
         assert set(disk.files) <= set(seen)
         return [(p, disk.files[p][0], bits(disk.files[p][1]), bits(disk.files[p][2])) for p in seen if p in disk.files]
-    return case([bits(now), host, pid, count, path, raw, md, names, there, k, (bits(read), *map(bits, old), *map(bits, times))], go)
+    return case([bits(now), host, pid, count, path, raw, md, names, there, k, (bits(read), *map(bits, old), *map(bits, times), opened)], go)
 
 
 GEN = {"mdset": mdset, "mdadd": mdadd, "zipglob": zipglob, "brace": brace, "addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
