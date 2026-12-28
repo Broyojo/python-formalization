@@ -16,6 +16,7 @@ import PyLean.UnicodeObj.RawDecDoc
 import PyLean.UnicodeObj.RawEncDoc
 import PyLean.UnicodeObj.NameCapi
 import PyLean.UnicodeObj.EscFail
+import PyLean.UnicodeObj.MendText
 
 /-! Registry entries of the object slice. -/
 
@@ -24,6 +25,18 @@ namespace PyLean.UnicodeObj
 open PyLean.Registry
 
 def objectEntries : List Entry := [
+  { id := "unicodeobj-text-digit-predicates", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["unicode_isdecimal_impl", "unicode_isdigit_impl", "unicode_isnumeric_impl"]
+    statement := "str.isdecimal, str.isdigit and str.isnumeric, one line each: True exactly for a string that is not empty and all of whose characters are decimal digits, digits, or numeric; '' is False. '0', '19' and U+0663 are all three; '²', '1²' and U+2460 are digits and numeric but not decimal; '½', '1½' and U+2160 are numeric only; 'a', '1a', 'a1', '1 ', '-1' and '1.5' are none."
+    source := "docstrings of str.isdecimal, isdigit, isnumeric; unicodeobject.c:12057-12082, :12094-12120, :12132-12157"
+    status := .proven, prop := ``MendText.DigitPredicates, thm := some ``MendText.digitPredicates_proven
+    notes := "The test of one character is the C function of unicodectype.c, which unicodeobj-ctype-isdecimaldigit and its neighbours state on every code point. Wrong functions refuted (8): all three always False, no empty case, any for all, only the first character, each function doing what its neighbour does (3), ASCII only. Difftest: UO_SLICE=text unicodeobj_diff.py, fn text_is." },
+  { id := "unicodeobj-intern-entries", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_InternMortal", "PyUnicode_InternInPlace", "_PyUnicode_InternImmortal", "PyUnicode_InternImmortal"]
+    statement := "What each of the four entry points leaves in *p and in the runtime, for every consistent runtime and every object of it. Not a str, or an instance of a subclass: nothing changes. Otherwise, if the runtime has a string of that text (the Latin-1 singleton of one character, a static string, the string in the interned dict; an interned string is its own): *p is that one, the dict is the same, and no object changes except that a mortal one is made immortal, by the two Immortal functions always and by the other two only for an s that is immortal and not interned. If it has none: *p stays s, s goes into the dict under its text, and becomes interned mortal, or immortal for the Immortal functions and for an s that is immortal; no other object or table changes."
+    source := "InternalDocs/string_interning.md; unicodeobject.c:14463-14467, :14470-14474, :14485-14489, :14494-14498 with intern_common :14290-14460"
+    status := .proven, prop := ``MendText.InternEntries, thm := some ``MendText.internEntries_proven
+    notes := "Consistent runtime: WOK, which holds at the start of a program and after every operation (unicodeobj-intern-start-world, unicodeobj-intern-scripts-keep-invariant). Limits: the default build (not Py_GIL_DISABLED); running out of memory in PyDict_SetDefaultRef and reference counts are not modelled. Wrong functions refuted (7): one that does nothing, interning an instance of a subclass, changing a string already interned, PyUnicode_InternImmortal with the mortal flag, PyUnicode_InternInPlace with the immortal flag, no promotion of a mortal string, no singleton for one character. Difftest: unicodeobj_misc_diff.py fn misc_intern and UO_SLICE=format unicodeobj_diff.py fn fmt_intern, scripts of calls through ctypes with the identity, interned state and immortality of every object." },
   { id := "unicodeobj-escape-warns", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_DecodeUnicodeEscapeInternal2", "_PyUnicode_DecodeUnicodeEscapeStateful", "PyUnicode_DecodeUnicodeEscape"]
     statement := "The first invalid escape after any encoder text is what the decoder reports, with its position, whatever follows and whatever a handler does; it is a DeprecationWarning, an exception only if warnings are errors, and it never changes the text or replaces a failure of the decode."

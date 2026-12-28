@@ -33,6 +33,7 @@ import PyLean.Ipaddress.CollapseProps
 import PyLean.Ipaddress.CollapseCover
 import PyLean.Ipaddress.CollapseMixedProofs
 import PyLean.Ipaddress.CollapseTotal
+import PyLean.Ipaddress.Mend
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -54,6 +55,24 @@ def IpIntFromPrefixSpec : Prop :=
 theorem ipIntFromPrefixSpec_proven : IpIntFromPrefixSpec := ipIntFromPrefix_eq
 
 def entries : List Entry := [
+  { id := "ipaddress-net-order", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.__lt__", "_BaseNetwork.__eq__", "_BaseNetwork.compare_networks"]
+    statement := "For every network s. Against a network n of its version: a lower network address gives s < n True, s == n False, compare_networks -1; a higher one False, False, 1; the same address with another scope id (IPv6) False, False, 1; the same address and scope id: a lower netmask True, False, -1, a higher one False, False, 1, the same False, True, 0. Against a network of the other version: < raises TypeError, == is False, compare_networks raises TypeError. Against an address or interface: < is NotImplemented; == is NotImplemented for its version and False for the other; compare_networks raises AttributeError for 'network_address' and TypeError. Against any other object: NotImplemented twice, and AttributeError for 'version'."
+    source := "docstring of compare_networks; Lib/ipaddress.py:708-718, :720-726, :863-909"
+    status := .proven, prop := ``Mend.NetOrder, thm := some ``Mend.netOrder_proven
+    notes := "Method level: NotImplemented is the value returned. The two TypeErrors embed str() of the operands and are compared by class. Wrong functions refuted (7): the higher address first, no netmask in <, the longer prefix first, == without the netmask, == without the scope id, compare_networks with the signs exchanged, 0 for another scope id. Difftest: ipaddress_diff.py fns net_lt, net_eq, compare_networks." },
+  { id := "ipaddress-format-specs", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseAddress.__format__"]
+    statement := "format(obj, spec) for every address and interface of either version: '' gives str(self); a spec that ends in 's' gives format(str(self), spec); the sixteen specs made of an optional '#', then an optional '_', then one of x, b, n, X give the zero-padded digits of int(self) (max_prefixlen binary digits for b and IPv4's n, max_prefixlen / 4 hexadecimal digits for x, X and IPv6's n), in groups of four with '_', after 0b or 0x with '#', in upper case with the prefix for X; every other spec raises TypeError('unsupported format string passed to <class name>.__format__')."
+    source := "docstring of __format__; Lib/ipaddress.py:613-660"
+    status := .proven, prop := ``Mend.Format, thm := some ``Mend.format_proven
+    notes := "Limit: specs without lone surrogates in the last clause. Wrong functions refuted (6): a pattern that never matches, X not read, '#' dropped, 'xx' read (no fullmatch), '_#x' read, 'd' read. Difftest: ipaddress_diff.py fn format." },
+  { id := "ipaddress-ip-address-catches", pyFile := "Lib/ipaddress.py"
+    pyFns := ["ip_address"]
+    statement := "ip_address(a) for every argument (int, str, bytes, an object whose str() returns or raises): IPv4Address(a) if that succeeds; if it raises anything but AddressValueError or NetmaskValueError, that exception; otherwise the same with IPv6Address(a); if both are caught, ValueError('<repr of a> does not appear to be an IPv4 or IPv6 address'), or what repr(a) raises."
+    source := "docstring of ip_address; Lib/ipaddress.py:25-51"
+    status := .proven, prop := ``Mend.IpAddress, thm := some ``Mend.ipAddress_proven
+    notes := "The two constructors have entries of their own; ipaddress-ip-address gives the results by kind of argument. The default repr of an object is not modelled: its text is compared by the rest of the message. Wrong functions refuted (4): every exception caught, none caught, IPv6 first, ip_network's text. Difftest: ipaddress_diff.py fn factory." },
   { id := "ipaddress-subnets-validation", pyFile := "Lib/ipaddress.py"
     pyFns := ["_BaseNetwork.subnets"]
     statement := "subnets raises ValueError for new_prefix shorter than the current prefix, for both arguments set, and for a negative or too-large prefixlen_diff."

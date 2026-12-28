@@ -17,6 +17,7 @@ import PyLean.CoreLibs.Misc.Contextlib.DecoProps
 import PyLean.CoreLibs.Misc.Weakref.PropsWkd2
 import PyLean.CoreLibs.Misc.Weakref.PropsDeep
 import PyLean.CoreLibs.Misc.Weakref.PropsFin
+import PyLean.CoreLibs.Misc.Queue.Mend
 
 /-! Registry for the `Misc` area of CoreLibs: Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py, CPython 3.15.2. -/
 
@@ -135,6 +136,12 @@ def schedEntries : List Entry := [
 ]
 
 def queueEntries : List Entry := [
+  { id := "misc-queue-qsize", pyFile := "Lib/queue.py"
+    pyFns := ["Queue.qsize", "Queue._qsize", "PriorityQueue._qsize", "LifoQueue._qsize"]
+    statement := "qsize() is what _qsize of the class gives, for every class and state. _qsize is the number of items held, for each of Queue, PriorityQueue and LifoQueue and every list of items. After put_nowait of any items that fit into a new queue (maxsize <= 0, or at least their number), which succeeds, qsize() is their number, and when that is maxsize one more put_nowait raises Full and changes nothing; for PriorityQueue this last part needs a < that is a strict weak order and raises nothing, since heappush compares."
+    source := "docstring of qsize; Lib/queue.py:107-110, :266-267, :289-290, :305-306"
+    status := .proven, prop := ``Queue.QueueSizes, thm := some ``Queue.queueSizes_proven
+    notes := "The bodies are one expression each. Limit: one thread. Wrong functions refuted (5): 2 * len in qsize, min(len, 1) in each _qsize, unfinished_tasks for qsize. Difftest: corelibs_diff.py fn misc.queue, the op qsize between puts and gets for the three classes." },
   { id := "misc-queue-fifo", pyFile := "Lib/queue.py"
     pyFns := ["Queue.__init__", "Queue._init", "Queue._qsize", "Queue._put", "Queue._get",
               "Queue.put", "Queue.get", "Queue.put_nowait", "Queue.get_nowait"]
