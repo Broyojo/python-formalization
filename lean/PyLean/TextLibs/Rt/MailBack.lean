@@ -77,12 +77,12 @@ def BackReal : Prop := BackLaw backP
 theorem read_is {t : PStr} {r : Option Date} (h : Reads t r) : ∃ s', parsedateTzP dtQ0 (.str t) { tape := [] } = (.ok (dateR r), s') := h
 theorem bad_ok (t : PStr) (s : St) : badDate (bW (parsedateTzP dtQ0)) (.str t) s = invalid t s := by
   unfold badDate
-  rw [bind_run, bind_run, show g (bW (parsedateTzP dtQ0)) "str" [.str t] s = (.ok (.str t), s) from rfl]
+  rw [bind_run, show g (bW (parsedateTzP dtQ0)) "str" [.str t] s = (.ok (.str t), s) from rfl]
   dsimp only
   have : (bW (parsedateTzP dtQ0)).text (.str t) s = (.ok t, s) := by
     show (do match ← pctOne (cs "%s") (.str t) with | .str t => return t | _ => outside : JM St V PStr) s = _
     rw [bind_run, show pctOne (cs "%s") (.str t) s = (.ok (.str ([] ++ t)), s) from rfl]; rfl
-  rw [this]; rfl
+  exact (b_ok _ this).trans rfl
 theorem back_none (t : PStr) (s : St) (h : Reads t none) : backP (.str t) s = invalid t s := by
   obtain ⟨s', e⟩ := h
   unfold backP toDatetimeP
@@ -91,8 +91,11 @@ theorem back_none (t : PStr) (s : St) (h : Reads t none) : backP (.str t) s = in
     rw [e]; rfl
   rw [bind_run, k]; exact bad_ok t s
 def after' (t : PStr) (s : St) (r : Except PyExc V) : Out St V V := match r with | .ok v => (.ok v, s) | .error e => if e.className = "OverflowError" then invalid t s else (.error (.py e), s)
+def build (y m d h mi sec : Int) : Option Int → Except PyExc V
+  | none => newStamp y m d h mi sec .none
+  | some i => match newDelta i with | .error e => .error e | .ok _ => match newZone i with | .error e => .error e | .ok z => newStamp y m d h mi sec z
 theorem back_some (t : PStr) (s : St) (y m d h mi sec : Int) (o : Option Int) (q : Reads t (some (y, m, d, h, mi, sec, o))) :
-    backP (.str t) s = after' t s (match o with | none => newStamp y m d h mi sec .none | some i => do let a ← newDelta i; let z ← newZone i; newStamp y m d h mi sec z) := by
+    backP (.str t) s = after' t s (build y m d h mi sec o) := by
   obtain ⟨s', e⟩ := q
   unfold backP toDatetimeP
   have k : g (bW (parsedateTzP dtQ0)) "_parsedate_tz" [.str t] s = (.ok (dateR (some (y, m, d, h, mi, sec, o))), s) := by
@@ -113,6 +116,8 @@ theorem back_some (t : PStr) (s : St) (y m d h mi sec : Int) (o : Option Int) (q
   | some i =>
     refine Eq.trans ?_ (cat _ s)
     show tryX (do let d ← give (newDelta i); let z ← g (bW (parsedateTzP dtQ0)) "datetime.timezone" [d]; (bW (parsedateTzP dtQ0)).prim "f(*args, tzinfo=)" [_, _, z]) _ _ s = _
+    have bd : build y m d h mi sec (some i) = match newDelta i with | .error e => .error e | .ok _ => match newZone i with | .error e => .error e | .ok z => newStamp y m d h mi sec z := rfl
+    rw [bd]
     cases h1 : newDelta i with
     | error e => rfl
     | ok dl =>
@@ -136,10 +141,10 @@ theorem back_good {t : PStr} {w : Int} {y m d h mi sec : Nat} {o : Option Int} (
     (f : Falls w y m d h mi sec) (ho : ∀ i, o = some i → -86400 < i ∧ i < 86400) : backP (.str t) s = (.ok (stampV w (tzV o)), s) := by
   rw [back_some t s _ _ _ _ _ _ o q]
   cases o with
-  | none => rw [show (match (none : Option Int) with | none => newStamp y m d h mi sec .none | some i => _) = _ from stamp_ok f .none]; rfl
+  | none => rw [show build y m d h mi sec none = _ from stamp_ok f .none]; rfl
   | some i =>
     obtain ⟨a, b⟩ := zone_in (ho i rfl)
-    dsimp only
+    unfold build; dsimp only
     rw [a, b]
     show after' t s (newStamp y m d h mi sec (fixedV i)) = _
     rw [stamp_ok f]; rfl
@@ -170,7 +175,7 @@ theorem backReal_proven : BackReal := by
   refine ⟨fun t h => back_none t s h, fun t w y m d h mi sec o q f ho => back_good s q f ho, fun t y m d h mi sec o q => ⟨fun i ho hi => ?_, fun ho big => ?_, fun ho small no => ?_⟩, fun w y m d h mi sec f hy => ?_⟩
   · subst ho
     rw [back_some t s _ _ _ _ _ _ _ q]
-    dsimp only
+    unfold build; dsimp only
     split
     · rename_i r
       have a : newDelta i = .ok (deltaV i) := by unfold newDelta; exact if_pos (by omega)
@@ -187,10 +192,10 @@ theorem backReal_proven : BackReal := by
       simp only [List.mem_cons, List.not_mem_nil, or_false, exists_eq_or_imp, exists_eq_left] at big
       omega
     cases o with
-    | none => dsimp only; rw [b]; rfl
+    | none => unfold build; dsimp only; rw [b]; rfl
     | some i =>
       obtain ⟨z1, z2⟩ := zone_in (ho i rfl)
-      dsimp only; rw [z1, z2]
+      unfold build; dsimp only; rw [z1, z2]
       show after' t s (newStamp y m d h mi sec (fixedV i)) = _
       rw [b]; rfl
   · have key : ∀ tz, ∃ e, newStamp y m d h mi sec tz = .error (.valueError e) := fun tz => by
@@ -211,10 +216,10 @@ theorem backReal_proven : BackReal := by
     refine ⟨e, he, ?_⟩
     rw [back_some t s _ _ _ _ _ _ _ q]
     cases o with
-    | none => dsimp only; rw [show newStamp y m d h mi sec .none = _ from he]; rfl
+    | none => unfold build; dsimp only; rw [show newStamp y m d h mi sec .none = _ from he]; rfl
     | some i =>
       obtain ⟨z1, z2⟩ := zone_in (ho i rfl)
-      dsimp only; rw [z1, z2]
+      unfold build; dsimp only; rw [z1, z2]
       show after' t s (newStamp y m d h mi sec (fixedV i)) = _
       rw [show newStamp y m d h mi sec (fixedV i) = _ from he]; rfl
   · have go : ∀ {z : PStr} {o : Option Int}, Zone z o → (∀ i, o = some i → -86400 < i ∧ i < 86400) → backP (.str (dateText w y m d h mi sec z)) s = (.ok (stampV w (tzV o)), s) :=
