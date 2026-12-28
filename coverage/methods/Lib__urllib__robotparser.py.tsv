@@ -18,7 +18,7 @@ Lib/urllib/robotparser.py	269	271	RuleLine.__str__	__str__(self)	todo		awaiting 
 Lib/urllib/robotparser.py	276	280	Entry.__init__	__init__(self)	todo		awaiting re-review: robotparser-rules
 Lib/urllib/robotparser.py	282	297	Entry.__str__	__str__(self)	todo		awaiting re-review: robotparser-rules
 Lib/urllib/robotparser.py	299	310	Entry.applies_to	applies_to(self, useragent)	todo		awaiting re-review: robotparser-rules
-Lib/urllib/robotparser.py	312	327	Entry.allowance	allowance(self, filename)	todo		awaiting re-review: robotparser-rules
+Lib/urllib/robotparser.py	312	327	Entry.allowance	allowance(self, filename)	todo		awaiting re-review: robotparser-rules,robotparser-allowance-law
 Lib/urllib/robotparser.py	330	332	normalize	normalize(path)	todo		awaiting re-review: robotparser-rules
 Lib/urllib/robotparser.py	334	340	normalize_uri	normalize_uri(path)	todo		awaiting re-review: robotparser-rules
 Lib/urllib/robotparser.py	342	348	normalize_pattern	normalize_pattern(path)	todo		awaiting re-review: robotparser-rules

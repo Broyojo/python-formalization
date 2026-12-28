@@ -1,0 +1,28 @@
+import PyLean.Registry
+import PyLean.CoreLibs.NetMod.LawWrong
+
+/-! Registry entries: laws of http.cookiejar and urllib.robotparser over the bodies of their functions -/
+
+namespace PyLean.CoreLibs.NetMod
+
+open PyLean PyLean.Registry
+
+def lawEntries : List Entry := [
+  { id := "cookiejar-host-law", pyFile := "Lib/http/cookiejar.py", pyFns := ["is_HDN", "domain_match", "reach"]
+    statement := "For all texts, with `lower()` as any function of texts and `IPV4_RE.search` as any yes or no for a text: is_HDN(t) is True just if IPV4_RE finds nothing in t, t is not empty and '.' is neither its first nor its last character. domain_match(A, B), with a and b for A and B in lower case, is True just if a = b, or a is such a host name, b is '.' and a host name, and b is found in a somewhere after its first character. reach(h) is '.b' if h is a host name, b is what follows its first '.', and b has a '.' in it or is 'local'; else it is h. And a host h whose reach is '.b' matches it, if h is in lower case and b is a host name. The calls change nothing and raise nothing."
+    source := "Lib/http/cookiejar.py:537-550, 552-589, 693-726, the docstrings", status := .proven, prop := ``HostLaw, thm := some ``hostLaw_proven
+    notes := "The bodies of CjWords.lean are run in a world in which `==`, `find`, `rfind`, `startswith`, `+`, a slice and an index of texts are what Python computes (NetMod/LawWorld.lean), and `is_HDN` in the other two is the body of `is_HDN`. The docstring of domain_match (552-589) says that A has the form NB, that is, B at the end of A. The body asks `A.rfind(B)` only for a place after the first character, so B need not be at the end: the law says what the body does, and that is weaker than the docstring. A host with an empty label after its first dot, as in 'a..b.c', does not match its own reach; the last part leaves it out. Two wrong bodies are refuted in LawWrong.lean. Direct test: corelibs_laws.py --law cookiejar-host-law." },
+  { id := "cookiejar-expiry-law", pyFile := "Lib/http/cookiejar.py", pyFns := ["Cookie.is_expired"]
+    statement := "For a cookie whose `expires` is None or an int, and every int clock: is_expired(now) is True just if `expires` is not None and is at most now; with now None or left out, the clock is asked once and is now. Nothing is changed."
+    source := "Lib/http/cookiejar.py:812-816; Doc/library/http.cookiejar.rst:746-750: True if cookie has passed the time at which the server requested it should expire", status := .proven, prop := ``ExpiredLaw, thm := some ``expiredLaw_proven
+    notes := "The body of CjCookie.lean is run in a world with the cookie, ints and the clock. The initializer makes `expires` an int; the clock gives a float in CPython, here an int. Two wrong bodies are refuted in LawWrong.lean. Direct test: corelibs_laws.py --law cookiejar-expiry-law." },
+  { id := "cookiejar-clear-expired-law", pyFile := "Lib/http/cookiejar.py", pyFns := ["CookieJar.clear_expired_cookies"]
+    statement := "For every jar in which no two cookies have the same domain, path and name, and every int clock: clear_expired_cookies() takes out exactly the cookies whose `expires` is not None and at most the clock, leaves the others in their order, raises nothing, returns None and holds the lock as often after it as before."
+    source := "Lib/http/cookiejar.py:1750-1767, the docstring: Discard all expired cookies", status := .proven, prop := ``ClearLaw, thm := some ``clearLaw_proven
+    notes := "The body of CjJar.lean is run in a world whose state is the list of the cookies, the iterator and the lock; `is_expired` is the body of `Cookie.is_expired`. That no two cookies have the same names is what the nested dicts give, if each cookie is stored under its own domain, path and name, as `set_cookie` does. Assumed of the outsides, and not proved from the bodies of `deepvalues`, `__iter__` and `clear`: `iter(self)` gives the cookies that are there when the loop begins, and `clear` with three names takes out that cookie, or is a KeyError without it. No other thread changes the jar meanwhile: the lock is the reason. The domain and path dicts that become empty stay in the jar; the list does not show them. Two wrong ones are refuted in LawWrong.lean. Direct test with the real class: corelibs_laws.py --law cookiejar-clear-expired-law." },
+  { id := "robotparser-allowance-law", pyFile := "Lib/urllib/robotparser.py", pyFns := ["Entry.allowance"]
+    statement := "For every list of rules, each with the number that `applies_to(filename)` gives for it, 0 if it does not apply, and its allowance: allowance(filename) is True just if no rule applies, or one that applies and allows has a number at least as great as each other rule. So the longest rule that applies decides, and Allow wins over a Disallow that is as long, wherever they stand in the list."
+    source := "RFC 9309, 2.2.2, which Lib/urllib/robotparser.py:1-11 names: the most specific match found must be used, and if an Allow rule and a Disallow rule are equivalent, the Allow rule should be used", status := .proven, prop := ``AllowanceLaw, thm := some ``allowanceLaw_proven
+    notes := "The body of RpRules.lean is run in a world whose state is the iterator over `rulelines`. The number of a rule is one more than the length of its match, by RuleLine.applies_to, which has a statement of its own; for a pattern with '*' it is the length of the part of the name that is matched, not that of the pattern. `allowance` of a rule is a bool, as the parser makes it. Two wrong bodies are refuted in LawWrong.lean. Direct test, with `can_fetch` too: corelibs_laws.py --law robotparser-allowance-law." }
+]
+end PyLean.CoreLibs.NetMod
