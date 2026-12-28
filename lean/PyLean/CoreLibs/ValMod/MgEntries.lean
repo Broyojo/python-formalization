@@ -8,6 +8,8 @@ import PyLean.CoreLibs.ValMod.CgVal
 import PyLean.CoreLibs.ValMod.GpVal
 import PyLean.CoreLibs.ValMod.KdVal
 import PyLean.CoreLibs.ValMod.NtVal
+import PyLean.CoreLibs.ValMod.EnVal
+import PyLean.CoreLibs.ValMod.FwVal
 
 /-! Registry entries of the statements about actual messages, headers and charsets of the package email -/
 
@@ -142,5 +144,26 @@ def entries : List Entry := [
     statement := "For a list of names. With rename=True and a type name that is allowed, the i-th field is `_i` exactly if the name is no identifier, a keyword, starts with an underscore or is one of the names before it, and else the name. With rename=False and allowed names without repetition the fields are the names. In both cases __new__ has the fields as parameters, and _field_defaults has as many pairs as there are defaults, the i-th of them the i-th of the last fields with the i-th default. The exceptions with their texts, in this order: the first of the type name and the names that is no identifier, or is a keyword; the first name that starts with an underscore or repeats one before it; more defaults than fields."
     source := "Lib/collections/__init__.py:361-533"
     status := .proven, prop := ``Nt.NtRow, thm := some ``Nt.ntRow_proven
-    notes := "Assumed for the two cases that succeed: NFKC leaves the names as they are (otherwise see coll-namedtuple-rename-total); `_i` is an identifier. isidentifier and NFKC are functions of the Unicode database, taken as any functions. A str for the names is split by the model of str.split, see coll-namedtuple-conversions; module= is not described. What the class does (_make, _replace, _asdict, fields by name) is in the older entries. The body is that of Coll/Namedtuple.lean. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area numbers). Four wrong functions are refuted: every field renamed, the defaults reversed, given to the first fields, the repetition looked for first. Lean: ValMod/NtVal.lean." } ]
+    notes := "Assumed for the two cases that succeed: NFKC leaves the names as they are (otherwise see coll-namedtuple-rename-total); `_i` is an identifier. isidentifier and NFKC are functions of the Unicode database, taken as any functions. A str for the names is split by the model of str.split, see coll-namedtuple-conversions; module= is not described. What the class does (_make, _replace, _asdict, fields by name) is in the older entries. The body is that of Coll/Namedtuple.lean. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area numbers). Four wrong functions are refuted: every field renamed, the defaults reversed, given to the first fields, the repetition looked for first. Lean: ValMod/NtVal.lean." },
+  { id := "values-parse-keqv-list"
+    pyFile := "Lib/urllib/request.py"
+    pyFns := ["parse_keqv_list"]
+    statement := "For every list of texts. If each is `k=v` with a value that is not empty, cut at the first `=`, the result is a dict without a repeated key; (k, v) is in it exactly if an item is the pair (k, v) and no later item has the key k. The value of `k=\"v\"` is v, that of `k=\"` is empty, any other is as written, a quotation mark at one end included. The first item that is no such pair decides the exception: without `=` ValueError `not enough values to unpack (expected 2, got 1)`, with nothing after the first `=` IndexError `string index out of range`."
+    source := "Lib/urllib/request.py:1413-1421"
+    status := .proven, prop := ``Rp.KeqvLaw, thm := some ``Rp.keqvLaw_proven
+    notes := "Assumed: the argument is a list of str. The order of the dict is not described. Tested against CPython 3.15.2 (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: the first of two equal keys kept, the cut at the last `=`, a quotation mark taken off at one end alone, the marks left on. Lean: ValMod/RpVal.lean." },
+  { id := "values-getproxies-environment"
+    pyFile := "Lib/urllib/request.py"
+    pyFns := ["getproxies_environment"]
+    statement := "For every environment, a list of variables with distinct names. The result is a dict, and it has v for the scheme k exactly if v is not empty and one of these holds: v is the value of the last variable `<p>_proxy`, these letters in lower case, with p.lower() = k; or there is no such variable, the last variable `<p>_<q>` with q.lower() = `proxy`, p.lower() = k and a value that is not empty has the value v, and not both k is `http` and a variable REQUEST_METHOD exists. So a lower-case variable that is empty removes the scheme."
+    source := "Lib/urllib/request.py:1888-1921"
+    status := .proven, prop := ``En.EnvLaw, thm := some ``En.envLaw_proven
+    notes := "Assumed: str.lower is any function that leaves `proxy` as it is; q has five characters. Only the suffix has to be in lower case: `HTTP_proxy` counts as a lower-case variable, also with REQUEST_METHOD. The order of the dict is compared by the test, not in the statement. Names on Windows, where os.environ has them in upper case, are inside as actual names. Tested against CPython 3.15.2 with the real os.environ (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: REQUEST_METHOD ignored, an empty lower-case variable ignored, the last variable of any case, http removed also when it is in lower case. Lean: ValMod/EnVal.lean." },
+  { id := "values-futures-install-waiters"
+    pyFile := "Lib/concurrent/futures/_base.py"
+    pyFns := ["_create_and_install_waiters"]
+    statement := "For every list of futures in any of the five states, with any waiters. `_AS_COMPLETED` gives an _AsCompletedWaiter, FIRST_COMPLETED a _FirstCompletedWaiter, FIRST_EXCEPTION and ALL_COMPLETED an _AllCompletedWaiter with stop_on_exception True and False, whose count is the number of futures of the list that are pending, running, or cancelled and not yet notified. The waiter is added at the end of the waiters of each future, as often as the future is in the list; other futures and the waiters from before stay. Any other text: ValueError `Invalid return condition: ` with its repr, and no future is changed."
+    source := "Lib/concurrent/futures/_base.py:149-168"
+    status := .proven, prop := ``Fw.InstLaw, thm := some ``Fw.instLaw_proven
+    notes := "Assumed: return_when is a str, whose repr is given; the callers hold the locks of the futures, so no state changes meanwhile. The callers pass a set, which has no repetition. The body is that of FutMod/Waiters.lean. Tested against CPython 3.15.2 with actual Future objects (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: all futures counted, a cancelled one not counted, the waiter given only to those that are not done, the waiter put first. Lean: ValMod/FwVal.lean." } ]
 end PyLean.CoreLibs.ValMod.Mg
