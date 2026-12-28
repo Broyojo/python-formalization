@@ -7,6 +7,7 @@ import configparser
 import contextlib
 import copy
 import datetime
+import email
 import errno
 import filecmp
 import gzip
@@ -3430,7 +3431,236 @@ def law_mb_convert(rng):
     assert all(before[f] == after[f] for f in before.keys() & after.keys()), (c, k, m.as_string(), before, after)
 
 
-LAWS = {"mb-partial": (law_mb_partial, 1), "mb-convert": (law_mb_convert, 1), "tarf-records": (law_tarf_records, 1), "tarf-back": (law_tarf_back, 1), "tarf-tree": (law_tarf_tree, .5), "tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+def mb_dir():
+    import os, tempfile
+    base = os.path.expanduser("~/pf/tmp/mbdom")
+    os.makedirs(base, exist_ok=True)
+    return tempfile.mkdtemp(dir=base)
+
+
+def mb_text(rng):
+    """Bytes with lines that begin with From, ^A lines, empty lines, CR and no line end at the end"""
+    return b"".join(rng.choice([b"From x\n", b"From \n", b"From:\n", b">From y\n", b"\n", b"\n\n", b"A: b\n", b"body", b"\r\n", b"\r", b"\xff\n", b"From", b" ", b"\x01\x01\x01\x01", b"\x1f"]) for _ in range(rng.randrange(7)))
+
+
+def law_mb_keep(rng):
+    """After any calls of add, []=, remove, discard and flush, an mbox or MMDF, and a new one for the same file, hold what a dict holds: keys, len, in, get_bytes with and without the From line, get_file, get_message. The From line is the first line of the bytes, or MAILER-DAEMON and the time; every other line that begins with "From " has a > in front. Hypotheses on a message: what follows a first line "From ..." does not begin with "From "; for MMDF no line is ^A^A^A^A."""
+    import os, shutil, time
+    d = mb_dir()
+    old = mailbox.time
+    class Clock:
+        def __getattr__(self, n): return getattr(old and time, n)
+        @staticmethod
+        def asctime(*a): return "now"
+    mailbox.time = Clock()
+    try:
+        path = os.path.join(d, "box")
+        c = rng.choice([mailbox.mbox, mailbox.MMDF])
+        def message():
+            while True:
+                b = mb_text(rng)
+                first, nl, rest = b.partition(b"\n") if b.startswith(b"From ") else (b"From MAILER-DAEMON now", b"\n", b)
+                if rest.startswith(b"From "):
+                    continue
+                rest = b"\n".join(l if i == 0 or not l.startswith(b"From ") else b">" + l for i, l in enumerate(rest.split(b"\n")))
+                if c is mailbox.mbox and not rest.endswith(b"\n"):
+                    rest += b"\n"
+                if c is mailbox.MMDF and b"\x01\x01\x01\x01\n" in [l + b"\n" for l in rest.split(b"\n")]:
+                    continue
+                give = b
+                if rng.random() < .3 and not any(x > 127 for x in b):
+                    give = b.decode()
+                return give, first + b"\n" + rest
+        box, want, nxt = c(path), {}, 0
+        def check(box, want):
+            assert list(box.keys()) == list(want) and len(box) == len(want)
+            for k in range(8):
+                assert (k in box) == (k in want)
+            for k, x in want.items():
+                first, _, rest = x.partition(b"\n")
+                assert box.get_bytes(k, from_=True) == x, (box.get_bytes(k, from_=True), x)
+                assert box.get_bytes(k) == rest == box.get_file(k).read()
+                m = box.get_message(k)
+                assert m.get_unixfrom() == first.decode() and m.get_from() == first.decode()[5:] and type(m) is (mailbox.mboxMessage if c is mailbox.mbox else mailbox.MMDFMessage)
+                assert m.items() == mailbox.mboxMessage(rest).items() and m.get_payload() == mailbox.mboxMessage(rest).get_payload()
+                assert box.get_string(k) == email.message_from_bytes(rest).as_string()
+        import email
+        for _ in range(rng.randrange(9)):
+            o, k = rng.choice(["add", "add", "add", "set", "remove", "discard", "flush", "check"]), rng.randrange(5)
+            if o == "add":
+                m, x = message()
+                assert box.add(m) == nxt
+                want[nxt] = x; nxt += 1
+            elif o == "discard":
+                box.discard(k); want.pop(k, None)
+            elif o == "flush":
+                box.flush()
+            elif o == "check":
+                check(box, want)
+            else:
+                m, x = message()
+                try:
+                    box.__setitem__(k, m) if o == "set" else box.remove(k)
+                except KeyError as e:
+                    assert k not in want and e.args == ("No message with key: %d" % k,)
+                else:
+                    assert k in want
+                    if o == "set": want[k] = x
+                    else: del want[k]
+        check(box, want)
+        box.flush()
+        new = c(path, create=False)
+        check(new, dict(enumerate(want.values())))
+        new.close(); box.close()
+    finally:
+        mailbox.time = old
+        shutil.rmtree(d)
+
+
+def law_mb_atom(rng):
+    """If a step of a flush raises, the file under the path is the old one as it was, or the complete new one; if none raises, it is the new one. The step is any call that flush makes of the file or of os."""
+    import os, shutil
+    d = mb_dir()
+    keep = mailbox.os, mailbox._create_temporary, mailbox._sync_flush
+    try:
+        path = os.path.join(d, "box")
+        c = rng.choice([mailbox.mbox, mailbox.MMDF, mailbox.Babyl])
+        box = c(path)
+        for _ in range(rng.randrange(1, 4)):
+            box.add(b"A: b\n\n" + b"x" * rng.choice([0, 1, 5000]) + b"\n")
+        box.flush()
+        old = open(path, "rb").read()
+        box.remove(0)
+        after = [box.get_bytes(k) for k in box.keys()]
+        left, err = [rng.randrange(60)], rng.choice([OSError(5, "x"), KeyboardInterrupt(), AttributeError("x")])
+        def step():
+            left[0] -= 1
+            if left[0] == -1:
+                raise err
+        class File:
+            def __init__(self, f): self.f = f
+            def __getattr__(self, n):
+                a = getattr(self.f, n)
+                if not callable(a): return a
+                def call(*args):
+                    step(); return a(*args)
+                return call
+        class Os:
+            def __getattr__(self, n):
+                a = getattr(os, n)
+                if not callable(a) or n in ("fspath",): return a
+                def call(*args):
+                    step(); return a(*args)
+                return call
+        box._file = File(box._file)
+        mailbox.os = Os()
+        make = keep[1]
+        mailbox._create_temporary = lambda p: (step(), File(make(p)))[1]
+        raised = False
+        try:
+            box.flush()
+        except type(err):
+            raised = True
+        finally:
+            mailbox.os, mailbox._create_temporary, _ = keep
+        now = open(path, "rb").read()
+        if now == old:
+            assert raised
+        else:
+            new = c(path)
+            assert [new.get_bytes(k) for k in new.keys()] == after
+            new.close()
+        try: box._file.close()
+        except BaseException: pass
+    finally:
+        mailbox.os, mailbox._create_temporary, _ = keep
+        shutil.rmtree(d)
+
+
+def law_mb_mangle(rng):
+    """_dump_message with mangling: the lines are the same, but each one after the first that begins with "From " has a > in front"""
+    b = mb_text(rng)
+    out = io.BytesIO()
+    mailbox.Mailbox("x")._dump_message(b, out, True)
+    a, r = out.getvalue().split(b"\n"), b.split(b"\n")
+    assert a == r[:1] + [b">" + l if l.startswith(b"From ") else l for l in r[1:]]
+
+
+def law_mb_babyl_keep(rng):
+    """After any calls of add, []=, remove, discard and flush with bytes, and a flush, a new Babyl mailbox shows the bytes that a dict holds, in their order, without labels. Hypotheses: no line ^_ or ^_^L; if there is an empty line behind another, the bytes do not begin with one and no line before it is *** EOOH ***."""
+    import os, shutil
+    d = mb_dir()
+    try:
+        path = os.path.join(d, "box")
+        box, want, nxt = mailbox.Babyl(path), {}, 0
+        def message():
+            while True:
+                b = b"".join(rng.choice([b"\n", b"\n\n", b"A: b\n", b"*** EOOH ***\n", b"\x1f\n", b"\x1f\x0c\n", b"\x1f", b"\x0c\n", b"x", b"\r\n", b"1,, a,\n", b"\xff"]) for _ in range(rng.randrange(8)))
+                ls = b.split(b"\n")
+                if b"\x1f" in ls or b"\x1f\x0c" in ls:
+                    continue
+                k = b.find(b"\n\n")
+                if k >= 0 and (b[:1] == b"\n" or b"*** EOOH ***" in b[:k].split(b"\n")):
+                    continue
+                return b
+        for _ in range(rng.randrange(9)):
+            o, k = rng.choice(["add", "add", "add", "set", "remove", "discard", "flush"]), rng.randrange(5)
+            if o == "add":
+                m = message()
+                assert box.add(m if m.isascii() is False or rng.random() < .7 else m.decode()) == nxt
+                want[nxt] = m; nxt += 1
+            elif o == "discard":
+                box.discard(k); want.pop(k, None)
+            elif o == "flush":
+                box.flush()
+            else:
+                m = message()
+                try:
+                    box.__setitem__(k, m) if o == "set" else box.remove(k)
+                except KeyError as e:
+                    assert k not in want and e.args == ("No message with key: %d" % k,)
+                else:
+                    assert k in want
+                    if o == "set": want[k] = m
+                    else: del want[k]
+            if rng.random() < .3:
+                assert [(k, box.get_bytes(k)) for k in box.keys()] == list(want.items())
+        box.flush(); box.close()
+        new = mailbox.Babyl(path, create=False)
+        assert new.keys() == list(range(len(want))) and len(new) == len(want) and not any(new._labels.values())
+        for k, b in enumerate(want.values()):
+            assert new.get_bytes(k) == new.get_file(k).read() == b, (new.get_bytes(k), b)
+            i = b.find(b"\n\n")
+            m, h = new.get_message(k), email.message_from_bytes(b)
+            assert m.items() == h.items() and m.get_payload() == h.get_payload() and m.get_visible().items() == (email.message_from_bytes(b[:i + 1]).items() if i >= 0 else [])
+        new.close()
+    finally:
+        shutil.rmtree(d)
+
+
+def law_mb_babyl_label(rng):
+    """The labels of a message are, after a new mailbox has read them, the same as bytes, the special ones first. Hypotheses: str, not empty, no comma, no white space at the ends"""
+    import os, shutil
+    d = mb_dir()
+    try:
+        path = os.path.join(d, "box")
+        box, want = mailbox.Babyl(path), []
+        for _ in range(rng.randrange(1, 4)):
+            m = mailbox.BabylMessage(b"A: b\n\nx\n")
+            l = [rng.choice(["unseen", "deleted", "filed", "answered", "forwarded", "edited", "resent", "a", "a b", "\xe9", "1", ";", "Unseen", "a\tb", "\x1f"]) for _ in range(rng.randrange(6))]
+            m.set_labels(l)
+            box.add(m)
+            sp = ["unseen", "deleted", "filed", "answered", "forwarded", "edited", "resent"]
+            want.append([x.encode() for x in l if x in sp] + [x.encode() for x in l if x not in sp])
+        box.flush(); box.close()
+        new = mailbox.Babyl(path)
+        assert [new[k].get_labels() for k in new.keys()] == want
+        new.close()
+    finally:
+        shutil.rmtree(d)
+
+
+LAWS = {"mb-mangle": (law_mb_mangle, 1), "mb-babyl-keep": (law_mb_babyl_keep, .5), "mb-babyl-label": (law_mb_babyl_label, .5), "mb-keep": (law_mb_keep, .5), "mb-atom": (law_mb_atom, .3), "mb-partial": (law_mb_partial, 1), "mb-convert": (law_mb_convert, 1), "tarf-records": (law_tarf_records, 1), "tarf-back": (law_tarf_back, 1), "tarf-tree": (law_tarf_tree, .5), "tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
         "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),

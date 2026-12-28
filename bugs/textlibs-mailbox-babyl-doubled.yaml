@@ -1,0 +1,57 @@
+id: textlibs-mailbox-babyl-doubled
+title: "mailbox: Babyl.add() of bytes or str without headers doubles the first paragraph of the body"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/mailbox.py]
+functions: ["Babyl._install_message", "Babyl.get_bytes", "Babyl.get_message"]
+summary: |
+  For bytes, str and StringIO, _install_message() takes everything up to the first b'\n\n' for the
+  headers and writes it twice, before and after "*** EOOH ***". A message without headers begins with an
+  empty line, so the first b'\n\n' is behind the first paragraph of the body. When the message is read,
+  get_bytes(), get_message() and get_file() take the lines up to the first empty line after EOOH for the
+  second copy of the headers; here this is the line end at the very beginning, and the rest, with the
+  second copy of the first paragraph, is the body. b"\nHello\n\nWorld\n" comes back as
+  b"\nHello\n\nHello\n\nWorld\n". It is so at once after add(), and in the file.
+  The same message as a Message or a BytesIO is stored well: these branches look for the first empty line.
+likelihood: |
+  Low. Babyl is an old format, and most mails have headers. Text without headers, with the empty line
+  that RFC 5322 asks for, and two paragraphs is enough.
+maybe_intended: |
+  No.
+reproducer: |
+  import io, mailbox, os, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      box = mailbox.Babyl(os.path.join(d, "box"))
+      data = b"\nHello\n\nWorld\n"
+      got = box.get_bytes(box.add(data))
+      as_file = box.get_bytes(box.add(io.BytesIO(data)))
+      box.close()
+  print(got, as_file)
+  if got == b"\nHello\n\nHello\n\nWorld\n" and as_file == data:
+      print("REPRODUCED textlibs-mailbox-babyl-doubled")
+expected: |
+  b'\nHello\n\nWorld\n' twice.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and 3.14 (/usr/bin/python3.14):
+  b'\nHello\n\nHello\n\nWorld\n' b'\nHello\n\nWorld\n'. REPRODUCED, twice on each.
+promised_by: |
+  The branches of _install_message() for Message and for files, which give the message back as it was.
+cause: |
+  Lib/mailbox.py:1518-1523: message.find(b'\n\n') also finds the end of the first paragraph if the
+  message begins with b'\n'.
+possible_fix: |
+  body_start = 1 if message.startswith(b'\n') else message.find(b'\n\n') + 2 (with the test for -1 as
+  now).
+duplicates:
+  issues: []
+  queries: ["Babyl get_bytes", "Babyl add bytes", "mailbox Babyl headers twice", "Babyl body duplicated",
+            "Babyl _install_message", "Babyl EOOH", "mailbox Babyl message no headers", "babyl body_start",
+            "mailbox Babyl", "bugforge README: only email.utils entries name a mailbox"]
+  note: |
+    Queries run as separate unquoted terms with --include-prs, open and closed. Near, but other cases:
+    gh-114579 and gh-114580 (open; reading files with empty headers or without a body), gh-55271
+    (closed; the round trip of a file object).
+lean:
+  property: PyLean.TextLibs.Mb.Law.BabBack
+  theorem: PyLean.TextLibs.Mb.Law.babBack_refuted

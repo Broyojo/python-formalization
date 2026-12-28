@@ -1,0 +1,56 @@
+id: textlibs-mailbox-second-from
+title: "mailbox: mbox.add() of bytes or str does not mangle a line \"From \" right after the From line, so one message is read back as two"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/mailbox.py]
+functions: ["_mboxMMDF._install_message", "Mailbox._dump_message"]
+summary: |
+  _dump_message() mangles bytes with message.replace(b'\nFrom ', b'\n>From '), which does not see the
+  first line. _install_message() cuts a first line "From ..." off as the envelope line and gives the
+  rest to _dump_message(). If the rest begins with "From " again, that line is written as it is, and a
+  new mailbox for the file finds a second message there. The branch for file objects in
+  _dump_message() looks at each line and mangles the first one too, so add(b) and add(BytesIO(b[k:]))
+  differ.
+likelihood: |
+  Low: the first line behind the envelope is a header line in a real message. It happens for a mail
+  that was stored twice with an envelope line, or for text that is no mail.
+maybe_intended: |
+  Not likely; the two branches of one function differ.
+reproducer: |
+  import mailbox, os, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      path = os.path.join(d, "box")
+      box = mailbox.mbox(path)
+      box.add(b"From a Thu Jan  1 00:00:00 1970\nFrom b Thu Jan  1 00:00:00 1970\nSubject: x\n\nbody\n")
+      before = len(box)
+      box.close()
+      box = mailbox.mbox(path)
+      after = len(box)
+      box.close()
+  print(before, after)
+  if (before, after) == (1, 2):
+      print("REPRODUCED textlibs-mailbox-second-from")
+expected: |
+  1 1, with ">From b ..." in the message.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and 3.14 (/usr/bin/python3.14): 1 2.
+  REPRODUCED, twice on each.
+promised_by: |
+  Doc/library/mailbox.rst, mbox: 'occurrences of "From " at the beginning of a line in a message body
+  are transformed to ">From " when storing the message'.
+cause: |
+  Lib/mailbox.py:879-885 and the replace in _dump_message (Lib/mailbox.py:239-240) against
+  the loop for files (255-256).
+possible_fix: |
+  In _dump_message, mangle a first line too: if message.startswith(b'From '): message = b'>' + message.
+duplicates:
+  issues: []
+  queries: ["mbox mangle From", "mangle_from_ mailbox", "mbox From bytes first line", "mbox message split From",
+            "_install_message", "bugforge README: only email.utils entries name a mailbox"]
+  note: |
+    Queries run as separate unquoted terms with --include-prs, open and closed. Near, but another
+    case: gh-73239 (open, >From is not undone), gh-93376 (open, what counts as a From line).
+lean:
+  property: PyLean.TextLibs.Mb.Law.AddOne
+  theorem: PyLean.TextLibs.Mb.Law.addOne_refuted

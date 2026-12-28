@@ -6,6 +6,8 @@ import PyLean.TextLibs.Mb.BoxWrong
 import PyLean.TextLibs.Mb.SingleWrong
 import PyLean.TextLibs.Mb.MboxWrong
 import PyLean.TextLibs.Mb.BabylWrong
+import PyLean.TextLibs.Mb.AtomLaw
+import PyLean.TextLibs.Mb.BabylBad
 
 /-! Registry entries of Lib/mailbox.py: the message classes, the proxies and the functions for files. -/
 
@@ -51,6 +53,16 @@ def MmdfP : Prop := MmSpec {}
 theorem mmdfP_proven : MmdfP := mm_spec
 def BabylP : Prop := BabSpec {}
 theorem babylP_proven : BabylP := bab_spec
+def KeepP : Prop := Law.KeepLaw Law.call
+theorem keepP_proven : KeepP := Law.keep_law
+def MangleP : Prop := Law.MangleLaw mangle
+theorem mangleP_proven : MangleP := Law.mangle_law
+def AtomP : Prop := Law.AtomLaw sfFlush
+theorem atomP_proven : AtomP := Law.atom_law
+def BabReadP : Prop := Law.BabylReadLaw (fun E X => babInstall (Law.memW E X)) fun E X => babToc (Law.memW E X)
+theorem babReadP_proven : BabReadP := Law.babyl_read
+def BabLabelP : Prop := Law.LabelLaw (fun E X => babLine (Law.memW E X)) labelsOf
+theorem babLabelP_proven : BabLabelP := Law.label_law
 end PyLean.TextLibs.Mb
 
 open PyLean PyLean.Registry
@@ -59,7 +71,58 @@ private def mbFileScope : String := "Scope: the file below is a step for each of
 private def mbMsgScope : String := "Scope: a message has the headers and the \"From \" line of email.message.Message with the policy compat32, and all its other attributes as one value that is copied; copy.deepcopy gives an equal value and does not raise; no attribute is changed from outside. Names of headers are compared by str.lower, which is any function in the statement; a value with surrogates is an email.header.Header when it is read. Flags and names are str; items of sequences and labels are str or other objects that can be hashed and are equal only to themselves. The parser of email, the clock, float, strptime and timegm are steps with any answer or exception. Difftest: difftest/textlibs_mbmsg.py. "
 private def mbBoxScope : String := "Scope: each method is stated with the methods of self that its body calls as steps, not as the bodies of the class Mailbox, because subclasses replace them; what holds for such a step holds for the mirrored body too. Iterators, files, factories and messages are objects whose methods are steps, which may give any answer or raise. That an iterator which is left is closed is not in the model; the loops have a bound there. Difftest: difftest/textlibs_mbbox.py. "
 private def mbSfScope : String := "Scope: a file is a step for each of its methods, and so are open, os, the clock, fcntl and the generator and parser of email: each may do anything to the world, give any answer or raise, and does not change the attributes of the mailbox. A key is an int, None, an object that equals no key, a tuple of any length but 1, or an object whose hash raises. Loops have a bound; when it is used up the statement gives the error of the bound, which is no outcome of Python. Difftest: difftest/textlibs_mbsf.py, with files in memory. "
+private def mbMemScope : String := "The outside is one in memory (memW, Mb/MemFile.lean): files are bytes with a place, names lead to files, no step fails but open of a name that is not there or, with x, is there, and rename of one that is not there; the mirrored bodies run on it. What happens if a step fails is in mb-single and mb-atom. Hypotheses: os.linesep is LF or CR LF; the time as text is ASCII; "
 def mbEntries : List Entry := [
+  { id := "mb-keep", pyFile := "Lib/mailbox.py", pyFns := ["_singlefileMailbox.__init__", "_singlefileMailbox.add", "_singlefileMailbox.remove", "_singlefileMailbox.__setitem__", "_singlefileMailbox.iterkeys", "_singlefileMailbox.__contains__", "_singlefileMailbox.__len__", "_singlefileMailbox.flush", "_singlefileMailbox._lookup", "_singlefileMailbox._append_message", "_mboxMMDF.get_message", "_mboxMMDF.get_string", "_mboxMMDF.get_bytes", "_mboxMMDF.get_file", "_mboxMMDF._install_message", "mbox.__init__", "mbox._post_message_hook", "mbox._generate_toc", "MMDF.__init__", "MMDF._pre_message_hook", "MMDF._post_message_hook", "MMDF._generate_toc", "Mailbox.discard"]
+    statement := "An mbox or MMDF mailbox is opened for a file that is a row of messages. Then come any calls of add, []=, remove, discard and flush. Each call ends as that of a dict with the numbers 0, 1, ... as keys, with a KeyError 'No message with key: k' for []= and remove of a key that is not there. After them the mailbox, and after a flush a new mailbox for the file, show what the dict holds: keys(), len, in; get_bytes with the From line and without it, get_file as the part of the file with just these bytes, get_string as as_string of them parsed, get_message as the message of the class of the mailbox that is made of them, with the From line. The new mailbox has the same texts in the same order, with the keys from 0 on. The text of a message is: its From line, which is the first line of bytes or a str if that begins with 'From ' and else that of the message, or 'From MAILER-DAEMON ' and the time; then the bytes with a '>' before each line that begins with 'From ' (see mb-mangle), and for mbox a line end if there is none; with os.linesep for each LF."
+    source := "Lib/mailbox.py:639-831, 838-899, 905-951, 957-996", status := .proven
+    prop := ``Mb.KeepP, thm := some ``Mb.keepP_proven
+    notes := mbMemScope ++ "the file at the start is a row of texts that the scan finds (for mbox: a first line 'From ...', no other line that begins with 'From ', a line end at the end; for MMDF: no line ^A^A^A^A), each between the separators of the class; there is no file with the temporary name; each message is bytes, a str or one of email (no StringIO, no open file), not refused, and its text is again such a text. fit_bytes (Mb/KeepWrong.lean) proves for mbox that all bytes are so but those that have a line 'From ' right behind a first line 'From '; see mb-add-one. The mailbox is not locked; keys are ints (None as a key is left out). What is said of get_bytes without the From line, get_file, get_string and get_message needs a line end in the text; of get_message also that the From line is ASCII without CR; parser and as_string are any functions. The loops are bounded by a number above all bytes. The dict of the statement is written in Lean (step). Direct test: textlibs_laws.py --law mb-keep. Wrong functions: keepLaw_wrong (10), Mb/KeepBad.lean." },
+  { id := "mb-mangle", pyFile := "Lib/mailbox.py", pyFns := ["Mailbox._dump_message"]
+    statement := "The bytes that _dump_message makes with mangle_from_ of bytes have the same lines, but each line that begins with 'From ', other than the first line, has a '>' in front."
+    source := "Lib/mailbox.py:238-239", status := .proven
+    prop := ``Mb.MangleP, thm := some ``Mb.mangleP_proven
+    notes := "For all bytes. mangle is the function that the mirrored body of _dump_message (mb-box) calls in its branch for bytes and str; a line ends with LF. In the branch for files each line is looked at, the first one too (mb-box). Direct test: textlibs_laws.py --law mb-mangle. Wrong functions: mangleLaw_wrong (3), Mb/BabylBad.lean." },
+  { id := "mb-add-any", pyFile := "Lib/mailbox.py", pyFns := ["_singlefileMailbox._append_message", "_mboxMMDF._install_message"]
+    statement := "add of a message to an mbox file, whatever bytes it has, gives a file with one message more. False: if the file does not end with a line end, the From line of the new message is written behind its last line."
+    source := "Lib/mailbox.py:814-831, 875-899", status := .refuted, bug := some "textlibs-mailbox-add-glued"
+    prop := ``Mb.Law.AddAny, thm := some ``Mb.Law.addAny_refuted
+    notes := "bugs/textlibs-mailbox-add-glued.yaml" },
+  { id := "mb-add-one", pyFile := "Lib/mailbox.py", pyFns := ["_mboxMMDF._install_message"]
+    statement := "Any bytes that are added to an empty mbox file are one message when the file is read. False: b'From a\\nFrom b\\nx' becomes two, because the line behind the From line is not mangled."
+    source := "Lib/mailbox.py:875-899, 238-239", status := .refuted, bug := some "textlibs-mailbox-second-from"
+    prop := ``Mb.Law.AddOne, thm := some ``Mb.Law.addOne_refuted
+    notes := "bugs/textlibs-mailbox-second-from.yaml. The statement is for bytes shorter than 100, which bounds the loops." },
+  { id := "mb-atom", pyFile := "Lib/mailbox.py", pyFns := ["_singlefileMailbox.flush"]
+    statement := "If flush of a mailbox with changes returns, the new file is under the path. If it raises, at whatever step, the file under the path is the old one as it was, or the new one. Without changes it is the old one."
+    source := "Lib/mailbox.py:699-774", status := .proven
+    prop := ``Mb.AtomP, thm := some ``Mb.atomP_proven
+    notes := "For any outside and any hooks with these properties, each of which is a field of Outside (Mb/AtomLaw.lean): no step but a write to the old file, a removal or a renaming of the path changes what is under the path; a rename that raises has done nothing, and its exception is no FileExistsError (after that one, as on Windows, the body removes the path first; see gh-156699); the file of open(..., 'xb+') has another name than the path. tw_outside proves them for a world in which any set of steps raises. The temporary file may stay behind, and the old file object is closed, if a step after the copying raises. Direct test: textlibs_laws.py --law mb-atom, which lets each step in turn raise. Wrong functions: atomLaw_wrong (3)." },
+  { id := "mb-babyl-read", pyFile := "Lib/mailbox.py", pyFns := ["Babyl.get_message", "Babyl.get_bytes", "Babyl.get_file", "Babyl._generate_toc", "Babyl._install_message", "Babyl._pre_message_hook", "Babyl._post_message_hook"]
+    statement := "_install_message of the bytes b at the end of the file writes '1,,', a line end and: if b has an empty line behind another line, the headers up to it, the line *** EOOH ***, the headers again and the rest; else that line, an empty line and b; with os.linesep for each LF. It returns the places before and after it. In a file that is a header, ^_ and such texts, each behind ^L and a line end and followed by a line end and ^_, _generate_toc finds just these messages, with the numbers from 0 on and no labels, and for each of them get_bytes gives b as it was, get_file b with os.linesep, and get_message reads the headers, the visible headers and the rest of b."
+    source := "Lib/mailbox.py:1352-1404, 1415-1443, 1455-1469, 1513-1531", status := .proven
+    prop := ``Mb.BabReadP, thm := some ``Mb.babReadP_proven
+    notes := mbMemScope ++ "b is bytes, or a str that is ASCII; the header is whole lines, none of them ^_^L; no line of b is ^_ or ^_^L; and if b has an empty line behind another one, b does not begin with a line end (without that it is false, see mb-babyl-doubled) and no line up to the empty one is *** EOOH ***; the loops are bounded by a number above all bytes. For a message of email or a file, only the steps are stated (mb-babyl). Direct test: textlibs_laws.py --law mb-babyl-keep. Wrong functions: babylRead_wrong (7), Mb/BabylBad.lean." },
+  { id := "mb-babyl-label-line", pyFile := "Lib/mailbox.py", pyFns := ["Babyl._install_message", "Babyl._generate_toc"]
+    statement := "The line that _install_message writes for the labels of a BabylMessage, read as _generate_toc does it, gives the same labels encoded as bytes: first those of the seven special ones, then the others, each in its order."
+    source := "Lib/mailbox.py:1466-1482, 1428-1432", status := .proven
+    prop := ``Mb.BabLabelP, thm := some ``Mb.babLabelP_proven
+    notes := mbMemScope ++ "each label is a str that can be encoded, not empty, without a comma, and without white space at its ends. Direct test: textlibs_laws.py --law mb-babyl-label. Wrong functions: label_wrong (4), Mb/BabylBad.lean." },
+  { id := "mb-babyl-doubled", pyFile := "Lib/mailbox.py", pyFns := ["Babyl._install_message", "Babyl.get_bytes"]
+    statement := "Babyl gives any bytes without the lines ^_ and ^_^L back as they were. False: b'\\na\\n\\nb\\n', a message without headers, comes back as b'\\na\\n\\na\\n\\nb\\n'."
+    source := "Lib/mailbox.py:1518-1528, 1380-1400", status := .refuted, bug := some "textlibs-mailbox-babyl-doubled"
+    prop := ``Mb.Law.BabBack, thm := some ``Mb.Law.babBack_refuted
+    notes := "bugs/textlibs-mailbox-babyl-doubled.yaml" },
+  { id := "mb-babyl-labels", pyFile := "Lib/mailbox.py", pyFns := ["Babyl._install_message", "Babyl._generate_toc"]
+    statement := "The labels that were read from a file can be written again. False: they are bytes, which have no encode."
+    source := "Lib/mailbox.py:1466-1482, 1428-1432, 1449-1451", status := .refuted, bug := some "textlibs-mailbox-babyl-labels"
+    prop := ``Mb.Law.LabelsAgain, thm := some ``Mb.Law.labelsAgain_refuted
+    notes := "bugs/textlibs-mailbox-babyl-labels.yaml; known as gh-160598." },
+  { id := "mb-babyl-keep", pyFile := "Lib/mailbox.py", pyFns := ["Babyl.add", "Babyl.remove", "Babyl.__setitem__"]
+    statement := "A new Babyl mailbox in an empty file, any calls of add, []=, remove, discard and flush with bytes, a flush, and a new mailbox for the file: each call ends as that of a dict, and the new mailbox shows the bytes of the dict in their order."
+    source := "Lib/mailbox.py:1333-1350, 699-774", status := .open
+    prop := ``Mb.Law.BabKeep, thm := none
+    notes := "No proof, only a test: textlibs_laws.py --law mb-babyl-keep. The hypotheses are those of mb-babyl-read for each message. Missing is the invariant of mb-keep (Mb/KeepFlush.lean) for the hooks of Babyl, which also keep the labels." },
   { id := "mb-single", pyFile := "Lib/mailbox.py", pyFns := ["_singlefileMailbox.__init__", "_singlefileMailbox.add", "_singlefileMailbox.remove", "_singlefileMailbox.__setitem__", "_singlefileMailbox.iterkeys", "_singlefileMailbox.__contains__", "_singlefileMailbox.__len__", "_singlefileMailbox.lock", "_singlefileMailbox.unlock", "_singlefileMailbox.flush", "_singlefileMailbox._pre_mailbox_hook", "_singlefileMailbox._pre_message_hook", "_singlefileMailbox._post_message_hook", "_singlefileMailbox.close", "_singlefileMailbox._lookup", "_singlefileMailbox._append_message"]
     statement := "For each method every step in its order, every exception with its text, and every attribute after it. __init__: rb+; wb+ for a file that is not there, or NoSuchMailboxError without create; rb after EACCES or EROFS. _lookup: makes the table if there is none; None gives nothing, a missing key is KeyError 'No message with key: <key>'. _append_message: at the end of the file, _pre_mailbox_hook if the table is empty and nothing is pending, then the message between its two hooks; any exception of these cuts the file back to its old length and goes on. add gives the next number and sets _pending_sync; remove and []= set _pending; None passes _lookup, so remove(None) is KeyError(None) and [None]= stores a message. iterkeys, in and len read the table. lock and unlock do nothing if it is done, else _lock_file and _unlock_file. flush: only a sync after add alone; else the length of the file must be _file_length (or ExternalClashError with both), the messages are copied in the order of the keys, at most 4096 bytes at a time, into a new file that is closed and removed after any exception, is synced, gets the mode and owner, is renamed to the path (after a FileExistsError once more, with the old one removed), is opened, and is locked if the mailbox is, without the dot lock. close: flush, unlock and close of the file, each also after an exception. The three hooks return None and change nothing."
     source := "Lib/mailbox.py:639-831", status := .proven

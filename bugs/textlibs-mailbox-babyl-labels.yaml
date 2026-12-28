@@ -1,0 +1,50 @@
+id: textlibs-mailbox-babyl-labels
+title: "mailbox: a Babyl file with labels cannot be changed after it was read: labels are bytes"
+priority: P3
+kind: crash-exception
+module: textlibs
+files: [Lib/mailbox.py]
+functions: ["Babyl._generate_toc", "Babyl._pre_mailbox_hook", "Babyl._install_message", "Babyl.get_labels"]
+summary: |
+  _generate_toc() keeps the labels of a file as bytes objects. A flush() after a removal or a
+  replacement calls label.encode() on them while a message with a label is left, and so does add() of such
+  a message to a Babyl mailbox: AttributeError, and the change is not saved. get_labels() gives bytes too, and the special labels with them.
+likelihood: |
+  High for anyone who changes a Babyl file that has labels; few people have such files.
+maybe_intended: |
+  No.
+reproducer: |
+  import mailbox, os, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      path = os.path.join(d, "box")
+      with open(path, "wb") as f:
+          f.write(b"BABYL OPTIONS:\nVersion: 5\nLabels:foo\n\x1f\x0c\n1,, foo,\nA: b\n\n*** EOOH ***\nA: b\n\nx\n\n\x1f")
+      box = mailbox.Babyl(path)
+      labels = box.get_labels()
+      box[0] = "A: b\n\ny\n"
+      try:
+          box.flush()
+      except AttributeError as e:
+          print(labels, e)
+          if labels == [b"foo"]:
+              print("REPRODUCED textlibs-mailbox-babyl-labels")
+expected: |
+  ['foo'], and the mailbox is written.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and 3.14 (/usr/bin/python3.14):
+  [b'foo'] 'bytes' object has no attribute 'encode'. REPRODUCED, twice on each.
+promised_by: |
+  Doc/library/mailbox.rst, Babyl.get_labels: "Return a list of the names of all user-defined labels used
+  in the mailbox."; set_labels() and add_label() take str.
+cause: |
+  Lib/mailbox.py:1415-1443 (bytes from the file) against label.encode() at 1450.
+possible_fix: |
+  Decode the labels in _generate_toc() and leave the special ones out of get_labels().
+duplicates:
+  issues: ["python/cpython#160598"]
+  queries: ["mailbox Babyl labels", "mailbox Babyl"]
+  note: |
+    DUPLICATE of gh-160598 (open, with PRs gh-160604 and gh-160613). Not to be filed.
+lean:
+  property: PyLean.TextLibs.Mb.Law.LabelsAgain
+  theorem: PyLean.TextLibs.Mb.Law.labelsAgain_refuted
