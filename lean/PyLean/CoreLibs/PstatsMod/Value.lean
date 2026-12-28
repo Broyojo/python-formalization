@@ -143,25 +143,25 @@ inductive Kept (W : Outside) (l : List Func) : Sel → List Func → Prop
   | allInt (b) (n : Int) : (n < 0 ∨ (l.length : Int) ≤ n) → Kept W l (.int b n) l
   | other (i) : Kept W l (.other i) l
 def reducedText (W : Outside) (n k : Nat) (s : Sel) : Txt := tx "   List reduced from " ++ digits n ++ tx " to " ++ digits k ++ tx " due to restriction <" ++ W.repr s ++ tx ">\n"
-/-- A line is added to the message if the list is shorter; a pattern that `re` refuses keeps the list and is named. -/
-def AmountLaw (f : Outside → Sel → List Func → Txt → List Func × Txt) : Prop := ∀ W s l msg, l.length < 2 ^ 53 →
-  (∀ t, s = .text t → W.search t = none → f W s l msg = (l, msg ++ (tx "   <Invalid regular expression " ++ W.repr s ++ tx ">\n"))) ∧
-  ((∀ t, s = .text t → W.search t ≠ none) → ∃ k, Kept W l s k ∧ f W s l msg = (k, msg ++ if k.length = l.length then [] else reducedText W l.length k.length s))
+/-- One restriction leaves `k` of `l` and adds this to the message: a line if the list is shorter; a pattern that `re` refuses keeps the list and is named. -/
+def Reduce (W : Outside) (s : Sel) (l k : List Func) (add : Txt) : Prop :=
+  (∃ t, s = .text t ∧ W.search t = none ∧ k = l ∧ add = tx "   <Invalid regular expression " ++ W.repr s ++ tx ">\n") ∨
+  ((∀ t, s = .text t → W.search t ≠ none) ∧ Kept W l s k ∧ add = if k.length = l.length then [] else reducedText W l.length k.length s)
+def AmountLaw (f : Outside → Sel → List Func → Txt → List Func × Txt) : Prop := ∀ W s l msg, l.length < 2 ^ 53 → ∃ k add, Reduce W s l k add ∧ f W s l msg = (k, msg ++ add)
 theorem amount_law : AmountLaw evalPrintAmount := by
   intro W s l msg hl
-  have fin : ∀ k : List Func, Kept W l s k → (∃ k', Kept W l s k' ∧ (if l.length ≠ k.length then (k, msg ++ tx "   List reduced from " ++ digits l.length ++ tx " to " ++ digits k.length ++ tx " due to restriction <" ++ W.repr s ++ tx ">\n") else (k, msg))
-      = (k', msg ++ if k'.length = l.length then [] else reducedText W l.length k'.length s)) := by
-    intro k hk
-    refine ⟨k, hk, ?_⟩
+  have fin : ∀ k : List Func, (∀ t, s = .text t → W.search t ≠ none) → Kept W l s k → (∃ k' add, Reduce W s l k' add ∧
+      (if l.length ≠ k.length then (k, msg ++ tx "   List reduced from " ++ digits l.length ++ tx " to " ++ digits k.length ++ tx " due to restriction <" ++ W.repr s ++ tx ">\n") else (k, msg)) = (k', msg ++ add)) := by
+    intro k h' hk
+    refine ⟨k, _, .inr ⟨h', hk, rfl⟩, ?_⟩
     by_cases h : k.length = l.length
     · rw [if_neg (by simp [h]), if_pos h, List.append_nil]
     · rw [if_pos (fun e => h e.symm), if_neg h]; simp [reducedText, List.append_assoc]
-  refine ⟨fun t hs h => by subst hs; simp [evalPrintAmount, h, List.append_assoc], fun h => ?_⟩
   cases s with
   | text t =>
     rcases ht : W.search t with _ | rex
-    · exact absurd ht (h t rfl)
-    · have := fin _ (.found t rex ht); simpa only [evalPrintAmount, ht] using this
+    · exact ⟨l, _, .inl ⟨t, rfl, ht, rfl, rfl⟩, by simp [evalPrintAmount, ht, List.append_assoc]⟩
+    · have := fin _ (fun t' h => by cases h; rw [ht]; simp) (.found t rex ht); simpa only [evalPrintAmount, ht] using this
   | float x =>
     unfold evalPrintAmount; dsimp only
     split
@@ -169,16 +169,20 @@ theorem amount_law : AmountLaw evalPrintAmount := by
       rw [Bool.and_eq_true] at hc
       obtain ⟨p, y, h1, h2, h3, h4, h5⟩ := share_law l.length x hl hc.1 hc.2
       have hk : (((share l.length x).toNat : Nat) : Rat) = share l.length x := by rw [← Rat.intCast_natCast, Int.toNat_of_nonneg h3]
-      exact fin _ (.part x p y _ hc.1 hc.2 h1 h2 (by rw [hk]; exact h4) (by rw [hk]; exact h5))
-    · rename_i hc; exact fin _ (.all x (by simpa using hc))
+      exact fin _ (by simp) (.part x p y _ hc.1 hc.2 h1 h2 (by rw [hk]; exact h4) (by rw [hk]; exact h5))
+    · rename_i hc; exact fin _ (by simp) (.all x (by simpa using hc))
   | int b n =>
     unfold evalPrintAmount; dsimp only
     split
     · rename_i hc
       obtain ⟨k, rfl⟩ := Int.eq_ofNat_of_zero_le hc.1
-      exact fin _ (.first b k (by simpa using hc.2))
-    · exact fin _ (.allInt b n (by omega))
-  | other i => exact fin _ (.other i)
+      exact fin _ (by simp) (.first b k (by simpa using hc.2))
+    · exact fin _ (by simp) (.allInt b n (by omega))
+  | other i => exact fin _ (by simp) (.other i)
+theorem reduce_le {W s l k add} (h : Reduce W s l k add) : k.length ≤ l.length := by
+  rcases h with ⟨t, _, _, rfl, _⟩ | ⟨_, h, _⟩
+  · exact Nat.le_refl _
+  · cases h <;> first | exact Nat.le_refl _ | exact List.length_filter_le _ _ | (rw [List.length_take]; omega)
 
 /-! ### get_stats_profile -/
 

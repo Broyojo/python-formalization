@@ -33,13 +33,14 @@ def spaces (n : Nat) : Txt := List.replicate n 32
 /-- `self.stats[func]` -/
 def entryOf (f : Func) : P σ Entry := do match (← self).stats.get f with | some e => pure e | none => raise (.keyFunc f.file f.line f.name)
 
+/-- The list and the message before the restrictions, :394-399 -/
+def startOf (o : Obj) : List Func × Txt := match o.fcnList.on with
+  | some l => (l, tx "   Ordered by: " ++ (o.sortType.getD []) ++ [10])
+  | none => (o.stats.keys, tx "   Random listing order was used\n")
 /-- `get_print_list`, :392-414 -/
 def getPrintList (X : Outside) (sel : List Sel) : P σ (Nat × List Func) := do
   let o ← self
-  let start := match o.fcnList.on with
-    | some l => (l, tx "   Ordered by: " ++ (o.sortType.getD []) ++ [10])
-    | none => (o.stats.keys, tx "   Random listing order was used\n")
-  let r := sel.foldl (fun r s => evalPrintAmount X s r.1 r.2) start
+  let r := sel.foldl (fun r s => evalPrintAmount X s r.1 r.2) (startOf o)
   if r.1.isEmpty then return (0, r.1)
   pr W [r.2]
   let width := if r.1.length < o.stats.length then r.1.foldl (fun w f => if (stdString f).length > w then (stdString f).length else w) 0 else o.maxNameLen
@@ -57,19 +58,19 @@ def printLine (f : Func) : P σ Unit := do
   let c := if e.nc ≠ e.cc then c ++ [47] ++ dec e.cc else c
   pr W [rjust 9 c] [32]
   pr W [f8 e.tt] [32]
-  if e.nc = 0 then pr W [spaces 8] [32] else pr W [f8 (.f (e.tt.div e.nc))] [32]
+  (if e.nc = 0 then pr W [spaces 8] [32] else pr W [f8 (.f (e.tt.div e.nc))] [32])
   pr W [f8 e.ct] [32]
-  if e.cc = 0 then pr W [spaces 8] [32] else pr W [f8 (.f (e.ct.div e.cc))] [32]
+  (if e.cc = 0 then pr W [spaces 8] [32] else pr W [f8 (.f (e.ct.div e.cc))] [32])
   pr W [stdString f]
 /-- `print_stats`, :416-437; `top` is the set in the order in which it is walked. -/
 def printStats (X : Outside) (amount : List Sel) : P σ Unit := do
   let o ← self
   each o.files fun t => pr W [t]
-  if o.files ≠ [] then pr W []
+  (if o.files ≠ [] then pr W [] else pure ())
   let indent := spaces 8
   each o.topLevel fun f => pr W [indent, functionName f]
   pr W [indent, dec o.totalCalls, tx "function calls"] [32]
-  if o.totalCalls ≠ o.primCalls then pr W [tx "(" ++ dec o.primCalls ++ tx " primitive calls)"] [32]
+  (if o.totalCalls ≠ o.primCalls then pr W [tx "(" ++ dec o.primCalls ++ tx " primitive calls)"] [32] else pure ())
   pr W [tx "in " ++ fix3 o.totalTt ++ tx " seconds"]
   pr W []
   let r ← getPrintList W X amount

@@ -311,7 +311,7 @@ def make(rng):
             return res(run)
         return c, go
     ss = [sel(rng, len(o.stats)) for _ in range(rng.choice([0, 0, 1, 1, 2]))]
-    c.update(outside(ss, [pstats.func_std_string(f) for f in o.stats]), amount=[j for _, j in ss], fail=rng.randint(0, 40) if rng.random() < 0.15 else None)
+    c.update(outside(ss, [pstats.func_std_string(f) for f in {*o.stats, *(o.fcn_list or [])}]), amount=[j for _, j in ss], fail=rng.randint(0, 40) if rng.random() < 0.15 else None)
 
     def go():
         o.stream = Log(c["fail"])
