@@ -163,8 +163,8 @@ Python/bytecodes.c	1651	1651	opcode:GET_AWAITABLE	inst(GET_AWAITABLE, (iterable 
 Python/bytecodes.c	1664	1664	opcode:_SPECIALIZE_SEND	specializing op(_SPECIALIZE_SEND, (counter/1, receiver, unused, unused -- receiver, unused, unused)) {	todo		changed-in-3.15:
 Python/bytecodes.c	1676	1676	opcode:_SEND	tier1 op(_SEND, (receiver, null_or_index, v -- receiver, null_or_index, retval)) {	modelled	bytecode-send	
 Python/bytecodes.c	1722	1722	opcode:SEND	macro(SEND) = _SPECIALIZE_SEND + _SEND;	modelled	bytecode-send	
-Python/bytecodes.c	1724	1724	opcode:_SEND_GEN_FRAME	op(_SEND_GEN_FRAME, (receiver, null, v -- receiver, null, gen_frame)) {	todo		awaiting re-review: bytecode-send-gen
-Python/bytecodes.c	1740	1740	opcode:SEND_GEN	macro(SEND_GEN) =	todo		awaiting re-review: bytecode-send-gen,bytecode-send-gen-recursion
+Python/bytecodes.c	1724	1724	opcode:_SEND_GEN_FRAME	op(_SEND_GEN_FRAME, (receiver, null, v -- receiver, null, gen_frame)) {	modelled	bytecode-send-gen	
+Python/bytecodes.c	1740	1740	opcode:SEND_GEN	macro(SEND_GEN) =	modelled	bytecode-send-gen,bytecode-send-gen-recursion	
 Python/bytecodes.c	1747	1747	opcode:_GUARD_TOS_IS_NONE	op(_GUARD_TOS_IS_NONE, (val -- val)) {	modelled	bytecode-send-virtual	
 Python/bytecodes.c	1751	1751	opcode:FOR_ITER	macro(FOR_ITER) = _SPECIALIZE_FOR_ITER + _FOR_ITER;	modelled	bytecode-for-iter	
 Python/bytecodes.c	1753	1753	opcode:_GUARD_NOS_NOT_NULL	op(_GUARD_NOS_NOT_NULL, (nos, unused -- nos, unused)) {	modelled	bytecode-null-guards	
@@ -274,10 +274,10 @@ Python/bytecodes.c	3025	3025	opcode:_CHECK_ATTR_CLASS	op(_CHECK_ATTR_CLASS, (typ
 Python/bytecodes.c	3033	3033	opcode:_LOAD_ATTR_CLASS	op(_LOAD_ATTR_CLASS, (descr/4, owner -- attr)) {	modelled	bytecode-attr-specialized	
 Python/bytecodes.c	3040	3040	opcode:LOAD_ATTR_CLASS	macro(LOAD_ATTR_CLASS) =	modelled	bytecode-attr-specialized	
 Python/bytecodes.c	3048	3048	opcode:LOAD_ATTR_CLASS_WITH_METACLASS_CHECK	macro(LOAD_ATTR_CLASS_WITH_METACLASS_CHECK) =	modelled	bytecode-attr-specialized	
-Python/bytecodes.c	3056	3056	opcode:_LOAD_ATTR_PROPERTY_FRAME	op(_LOAD_ATTR_PROPERTY_FRAME, (func_version/2, fget/4, owner -- new_frame)) {	todo		awaiting re-review: bytecode-load-attr-property
-Python/bytecodes.c	3070	3070	opcode:LOAD_ATTR_PROPERTY	macro(LOAD_ATTR_PROPERTY) =	todo		awaiting re-review: bytecode-load-attr-property,bytecode-property-frame-recursion
-Python/bytecodes.c	3079	3079	opcode:_LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN_FRAME	op(_LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN_FRAME, (func_version/2, getattribute/4, owner -- new_frame)) {	todo		awaiting re-review: bytecode-load-attr-getattribute
-Python/bytecodes.c	3098	3098	opcode:LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN	macro(LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN) =	todo		awaiting re-review: bytecode-load-attr-getattribute,bytecode-getattribute-frame-recursion
+Python/bytecodes.c	3056	3056	opcode:_LOAD_ATTR_PROPERTY_FRAME	op(_LOAD_ATTR_PROPERTY_FRAME, (func_version/2, fget/4, owner -- new_frame)) {	modelled	bytecode-load-attr-property	
+Python/bytecodes.c	3070	3070	opcode:LOAD_ATTR_PROPERTY	macro(LOAD_ATTR_PROPERTY) =	modelled	bytecode-load-attr-property,bytecode-property-frame-recursion	
+Python/bytecodes.c	3079	3079	opcode:_LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN_FRAME	op(_LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN_FRAME, (func_version/2, getattribute/4, owner -- new_frame)) {	modelled	bytecode-load-attr-getattribute	
+Python/bytecodes.c	3098	3098	opcode:LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN	macro(LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN) =	modelled	bytecode-load-attr-getattribute,bytecode-getattribute-frame-recursion	
 Python/bytecodes.c	3107	3107	opcode:_GUARD_DORV_NO_DICT	op(_GUARD_DORV_NO_DICT, (owner -- owner)) {	modelled	bytecode-store-attr-instance-value	
 Python/bytecodes.c	3119	3119	opcode:_STORE_ATTR_INSTANCE_VALUE	op(_STORE_ATTR_INSTANCE_VALUE, (offset/1, value, owner -- o)) {	modelled	bytecode-store-attr-instance-value	
 Python/bytecodes.c	3138	3138	opcode:_LOCK_OBJECT	op(_LOCK_OBJECT, (value -- value)) {	excluded		platform: the only branch is DEOPT_IF(!LOCK_OBJECT(value)), and LOCK_OBJECT can fail only under Py_GIL_DISABLED (PyMutex_LockFast, Python/ceval_macros.h:317-318); on the GIL build 3.15.2 formalizes LOCK_OBJECT(op) is (1) (:321), so the uop does nothing; the STORE_ATTR_INSTANCE_VALUE theorem runs it as a no-op
@@ -369,8 +369,8 @@ Python/bytecodes.c	4061	4061	opcode:_ITER_JUMP_RANGE	replaced op(_ITER_JUMP_RANG
 Python/bytecodes.c	4076	4076	opcode:_GUARD_NOT_EXHAUSTED_RANGE	op(_GUARD_NOT_EXHAUSTED_RANGE, (iter, null_or_index -- iter, null_or_index)) {	modelled	bytecode-not-exhausted	
 Python/bytecodes.c	4082	4082	opcode:_ITER_NEXT_RANGE	op(_ITER_NEXT_RANGE, (iter, null_or_index -- iter, null_or_index, next)) {	modelled	bytecode-for-iter-range	
 Python/bytecodes.c	4097	4097	opcode:FOR_ITER_RANGE	macro(FOR_ITER_RANGE) =	modelled	bytecode-for-iter-range	
-Python/bytecodes.c	4103	4103	opcode:_FOR_ITER_GEN_FRAME	op(_FOR_ITER_GEN_FRAME, (iter, null -- iter, null, gen_frame)) {	todo		awaiting re-review: bytecode-for-iter-gen
-Python/bytecodes.c	4118	4118	opcode:FOR_ITER_GEN	macro(FOR_ITER_GEN) =	todo		awaiting re-review: bytecode-for-iter-gen,bytecode-for-iter-gen-recursion
+Python/bytecodes.c	4103	4103	opcode:_FOR_ITER_GEN_FRAME	op(_FOR_ITER_GEN_FRAME, (iter, null -- iter, null, gen_frame)) {	modelled	bytecode-for-iter-gen	
+Python/bytecodes.c	4118	4118	opcode:FOR_ITER_GEN	macro(FOR_ITER_GEN) =	modelled	bytecode-for-iter-gen,bytecode-for-iter-gen-recursion	
 Python/bytecodes.c	4125	4125	opcode:_INSERT_NULL	op(_INSERT_NULL, (self -- method_and_self[2])) {	modelled	bytecode-load-special	
 Python/bytecodes.c	4131	4131	opcode:_LOAD_SPECIAL	op(_LOAD_SPECIAL, (method_and_self[2] -- method_and_self[2])) {	modelled	bytecode-load-special	
 Python/bytecodes.c	4148	4148	opcode:LOAD_SPECIAL	macro(LOAD_SPECIAL) =	modelled	bytecode-load-special	
@@ -426,10 +426,10 @@ Python/bytecodes.c	4721	4721	opcode:CALL_STR_1	macro(CALL_STR_1) =	modelled	byte
 Python/bytecodes.c	4730	4730	opcode:_GUARD_CALLABLE_TUPLE_1	op(_GUARD_CALLABLE_TUPLE_1, (callable, unused, unused -- callable, unused, unused)) {	modelled	bytecode-call-builtins	
 Python/bytecodes.c	4735	4735	opcode:_CALL_TUPLE_1	op(_CALL_TUPLE_1, (callable, null, arg -- res, a)) {	modelled	bytecode-call-builtins	
 Python/bytecodes.c	4749	4749	opcode:CALL_TUPLE_1	macro(CALL_TUPLE_1) =	modelled	bytecode-call-builtins	
-Python/bytecodes.c	4758	4758	opcode:_CHECK_OBJECT	op(_CHECK_OBJECT, (type_version/2, callable, self_or_null, unused[oparg] -- callable, self_or_null, unused[oparg])) {	todo		awaiting re-review: bytecode-call-alloc-init
-Python/bytecodes.c	4766	4766	opcode:_ALLOCATE_OBJECT	op(_ALLOCATE_OBJECT, (callable, self_or_null, unused[oparg] -- callable, self_or_null, unused[oparg])) {	todo		awaiting re-review: bytecode-call-alloc-init
+Python/bytecodes.c	4758	4758	opcode:_CHECK_OBJECT	op(_CHECK_OBJECT, (type_version/2, callable, self_or_null, unused[oparg] -- callable, self_or_null, unused[oparg])) {	modelled	bytecode-call-alloc-init	
+Python/bytecodes.c	4766	4766	opcode:_ALLOCATE_OBJECT	op(_ALLOCATE_OBJECT, (callable, self_or_null, unused[oparg] -- callable, self_or_null, unused[oparg])) {	modelled	bytecode-call-alloc-init	
 Python/bytecodes.c	4790	4790	opcode:_CREATE_INIT_FRAME	op(_CREATE_INIT_FRAME, (init, self, args[oparg] -- init_frame)) {	modelled	bytecode-create-init-frame,bytecode-call-alloc-abstract	
-Python/bytecodes.c	4815	4815	opcode:CALL_ALLOC_AND_ENTER_INIT	macro(CALL_ALLOC_AND_ENTER_INIT) =	todo		awaiting re-review: bytecode-call-alloc-init,bytecode-call-alloc-abstract
+Python/bytecodes.c	4815	4815	opcode:CALL_ALLOC_AND_ENTER_INIT	macro(CALL_ALLOC_AND_ENTER_INIT) =	modelled	bytecode-call-alloc-init,bytecode-call-alloc-abstract	
 Python/bytecodes.c	4825	4825	opcode:EXIT_INIT_CHECK	inst(EXIT_INIT_CHECK, (should_be_none -- )) {	modelled	bytecode-exit-init-check	
 Python/bytecodes.c	4835	4835	opcode:_GUARD_CALLABLE_BUILTIN_CLASS	op(_GUARD_CALLABLE_BUILTIN_CLASS, (callable, unused, unused[oparg] -- callable, unused, unused[oparg])) {	modelled	bytecode-call-builtin-fn	
 Python/bytecodes.c	4842	4842	opcode:_CALL_BUILTIN_CLASS	op(_CALL_BUILTIN_CLASS, (callable, self_or_null, args[oparg] -- callable, self_or_null, args[oparg])) {	modelled	bytecode-call-builtin-fn	
