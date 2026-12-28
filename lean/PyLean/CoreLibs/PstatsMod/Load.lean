@@ -266,9 +266,11 @@ def helpLines : String → Option (List String)
   | _ => none
 /-- `help_add`, `help_EOF`, `help_quit`, `help_read`, `help_reverse`, `help_sort`, `help_strip`, `help_help` -/
 def help (name : String) : B ω := say W (((helpLines name).getD []).map fun t => [tx t]) none
+def reportText : Report → String
+  | .stats => "Print statistics from the current stat object." | .callees => "Print callees statistics from the current stat object." | .callers => "Print callers statistics from the current stat object."
 /-- `help_callees`, :727-729, `help_callers`, :733-735, `help_stats`, :806-808: a line, and then `generic_help` -/
 def helpReport (r : Report) : B ω := fun s =>
-  match say W [[tx (match r with | .stats => "Print statistics from the current stat object." | .callees => "Print callees statistics from the current stat object." | .callers => "Print callers statistics from the current stat object.")]] none s with
+  match say W [[tx (reportText r)]] none s with
   | (.ok _, s) => genericHelp W s
   | r => r
 end
