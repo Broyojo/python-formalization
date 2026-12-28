@@ -2990,7 +2990,7 @@ def entries : List Entry := [
     source := "docs: strict", status := .proven
     prop := ``EofLaw, thm := some ``eofLaw_proven },
   { id := "textlibs-csv-not-str-line", pyFile := "Modules/_csv.c", pyFns := ["Reader_iternext_lock_held"]
-    statement := "An item that is not a string raises csv.Error naming its type, without counting a line."
+    statement := "An item that is not a string raises csv.Error naming its type, without counting a line. The name is cut after the last whole character within 200 bytes of UTF-8."
     source := "the error message at Modules/_csv.c:959-963", status := .proven
     prop := ``NotStrLine, thm := some ``notStrLine_proven },
   { id := "textlibs-csv-parse-failure", pyFile := "Modules/_csv.c", pyFns := ["Reader_iternext_lock_held"]
@@ -3017,7 +3017,7 @@ def entries : List Entry := [
     source := "Modules/_csv.c:716", status := .proven
     prop := ``LimitIsLive, thm := some ``limitIsLive_proven },
   { id := "textlibs-csv-writer-iter-fails", pyFile := "Modules/_csv.c", pyFns := ["csv_writerow_lock_held", "csv_writerow", "csv_writerows"]
-    statement := "writerow turns a TypeError from iter() into csv.Error and passes other exceptions; writerows passes all of them; the writer is untouched."
+    statement := "writerow turns a TypeError from iter() into csv.Error and passes other exceptions; writerows passes all of them; the writer is untouched. The csv.Error names the type, cut after the last whole character within 200 bytes of UTF-8."
     source := "Modules/_csv.c:1334-1342, 1459-1462", status := .proven
     prop := ``WriterIterFails, thm := some ``writerIterFails_proven },
   { id := "textlibs-csv-write-result", pyFile := "Modules/_csv.c", pyFns := ["csv_writerow_lock_held", "csv_writerow", "join_append_lineterminator"]
