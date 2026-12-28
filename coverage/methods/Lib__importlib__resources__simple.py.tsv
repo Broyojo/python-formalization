@@ -14,4 +14,4 @@ Lib/importlib/resources/simple.py	82	83	ResourceHandle.is_file	is_file(self)	mod
 Lib/importlib/resources/simple.py	85	86	ResourceHandle.is_dir	is_dir(self)	modelled	easy-res-simple	
 Lib/importlib/resources/simple.py	88	92	ResourceHandle.open	open(self, mode='r', *args, **kwargs)	modelled	importsys-res-simple	
 Lib/importlib/resources/simple.py	94	95	ResourceHandle.joinpath	joinpath(self, name)	modelled	easy-res-simple	
-Lib/importlib/resources/simple.py	105	106	TraversableReader.files	files(self)	modelled	importsys-res-simple-abstract	
+Lib/importlib/resources/simple.py	105	106	TraversableReader.files	files(self)	modelled	importsys-res-simple,importsys-res-simple-abstract	

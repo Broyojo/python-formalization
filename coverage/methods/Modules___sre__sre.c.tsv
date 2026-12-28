@@ -50,7 +50,7 @@ Modules/_sre/sre.c	1520	1598	pattern_repr	pattern_repr(PyObject *self)	modelled	
 Modules/_sre/sre.c	1604	1610	pattern_groupindex	pattern_groupindex(PyObject *op, void *Py_UNUSED(ignored))	modelled	textlibs-re-sre-compile	
 Modules/_sre/sre.c	1627	1710	_sre_compile_impl	_sre_compile_impl(PyObject *module, PyObject *pattern, int flags, PyObject *code, Py_ssize_t groups, PyObject *groupindex, PyObject *indexgroup) /*[clinic end generated code: output=ef9c2b3693776404 input=0a68476dbbe5db30]*/	modelled	textlibs-re-sre-compile	
 Modules/_sre/sre.c	1725	1774	_sre_template_impl	_sre_template_impl(PyObject *module, PyObject *pattern, PyObject *template) /*[clinic end generated code: output=d51290e596ebca86 input=af55380b27f02942]*/	modelled	textlibs-re-sre-template	
-Modules/_sre/sre.c	1843	1926	_validate_charset	_validate_charset(SRE_CODE *code, SRE_CODE *end)	modelled	textlibs-re-sre-bigcharset-wrap	
+Modules/_sre/sre.c	1843	1926	_validate_charset	_validate_charset(SRE_CODE *code, SRE_CODE *end)	modelled	textlibs-re-sre-validate,textlibs-re-sre-bigcharset-wrap	
 Modules/_sre/sre.c	1930	2243	_validate_inner	_validate_inner(SRE_CODE *code, SRE_CODE *end, Py_ssize_t groups)	modelled	textlibs-re-sre-validate	
 Modules/_sre/sre.c	2246	2252	_validate_outer	_validate_outer(SRE_CODE *code, SRE_CODE *end, Py_ssize_t groups)	modelled	textlibs-re-sre-validate	
 Modules/_sre/sre.c	2255	2265	_validate	_validate(PatternObject *self)	modelled	textlibs-re-sre-validate	

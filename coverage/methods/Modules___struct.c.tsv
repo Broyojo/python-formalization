@@ -27,9 +27,9 @@ Modules/_struct.c	449	454	nu_longlong	nu_longlong(_structmodulestate *state, con
 Modules/_struct.c	457	462	nu_ulonglong	nu_ulonglong(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-int-round-trip	
 Modules/_struct.c	465	469	nu_bool	nu_bool(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-bool-code,textlibs-struct-bool-nonzero	
 Modules/_struct.c	473	480	nu_halffloat	nu_halffloat(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order	
-Modules/_struct.c	483	488	nu_float	nu_float(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-native-float-snan	
+Modules/_struct.c	483	488	nu_float	nu_float(_structmodulestate *state, const char *p, const formatdef *f)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always returns 0.0; needed: the double for every 4-byte pattern, as textlibs-struct-float-unpack says of the standard routines, with the signalling NaN made quiet; entries were textlibs-struct-native-float-snan
 Modules/_struct.c	491	496	nu_double	nu_double(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-scalar-byte-order	
-Modules/_struct.c	499	505	nu_float_complex	nu_float_complex(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-native-complex-snan	
+Modules/_struct.c	499	505	nu_float_complex	nu_float_complex(_structmodulestate *state, const char *p, const formatdef *f)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always returns 0j; needed: both parts for every 8-byte pattern, a signalling NaN made quiet (textlibs-struct-complex-byte-order leaves this function out); entries were textlibs-struct-native-complex-snan
 Modules/_struct.c	508	514	nu_double_complex	nu_double_complex(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-complex-byte-order	
 Modules/_struct.c	517	522	nu_void_p	nu_void_p(_structmodulestate *state, const char *p, const formatdef *f)	modelled	textlibs-struct-int-round-trip	
 Modules/_struct.c	525	539	np_byte	np_byte(_structmodulestate *state, char *p, PyObject *v, const formatdef *f)	modelled	textlibs-struct-int-round-trip,textlibs-struct-native-int-range	

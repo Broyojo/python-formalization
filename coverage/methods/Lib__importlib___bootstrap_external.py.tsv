@@ -5,8 +5,8 @@ Lib/importlib/_bootstrap_external.py	84	87	_unpack_uint64	_unpack_uint64(data)	m
 Lib/importlib/_bootstrap_external.py	89	92	_unpack_uint32	_unpack_uint32(data)	modelled	importsys-pyc-uint	
 Lib/importlib/_bootstrap_external.py	94	97	_unpack_uint16	_unpack_uint16(data)	modelled	importsys-pyc-uint	
 Lib/importlib/_bootstrap_external.py	101	128	_path_join	_path_join(*path_parts)	excluded		platform: the _MS_WINDOWS definition (`:99-128`); the POSIX build defines `_path_join` at `:130-134` instead (see the cachepath entries).
-Lib/importlib/_bootstrap_external.py	131	134	_path_join	_path_join(*path_parts)	modelled	importsys-cache-roundtrip	
-Lib/importlib/_bootstrap_external.py	137	142	_path_split	_path_split(path)	modelled	importsys-cache-roundtrip	
+Lib/importlib/_bootstrap_external.py	131	134	_path_join	_path_join(*path_parts)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always returns ''; the proven entries (importsys-cache-from-source, importsys-path-abspath and others) only state results through pathJoin; needed: the joined text for any list of parts, empty parts and trailing separators included; entries were importsys-cache-roundtrip
+Lib/importlib/_bootstrap_external.py	137	142	_path_split	_path_split(path)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: always returns ('', path); the proven entries (importsys-cache-from-source, importsys-source-from-cache, importsys-sffl and others) only state results through pathSplit; needed: the cut at the last '/' and ('', path) without one; entries were importsys-cache-roundtrip
 Lib/importlib/_bootstrap_external.py	145	152	_path_stat	_path_stat(path)	modelled	importsys-calc-mode,importsys-path-mode-type,importsys-path-stats	
 Lib/importlib/_bootstrap_external.py	155	161	_path_is_mode_type	_path_is_mode_type(path, mode)	modelled	importsys-path-mode-type	
 Lib/importlib/_bootstrap_external.py	164	166	_path_isfile	_path_isfile(path)	modelled	importsys-path-mode-type	

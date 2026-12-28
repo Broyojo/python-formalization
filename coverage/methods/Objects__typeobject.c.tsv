@@ -420,7 +420,7 @@ Objects/typeobject.c	12742	12790	do_super_lookup	do_super_lookup(superobject *su
 Objects/typeobject.c	12793	12805	super_getattro	super_getattro(PyObject *self, PyObject *name)	modelled	typeobj-super-getattro-exact	
 Objects/typeobject.c	12808	12871	supercheck	supercheck(PyTypeObject *type, PyObject *obj)	modelled	typeobj-supercheck-exact	
 Objects/typeobject.c	12874	12883	_PySuper_Lookup	_PySuper_Lookup(PyTypeObject *su_type, PyObject *su_obj, PyObject *name, int *method)	modelled	typeobj-py-super-lookup-exact	
-Objects/typeobject.c	12886	12916	super_descr_get	super_descr_get(PyObject *self, PyObject *obj, PyObject *type)	modelled	typeobj-super-bind-null-type	
+Objects/typeobject.c	12886	12916	super_descr_get	super_descr_get(PyObject *self, PyObject *obj, PyObject *type)	todo		withdrawn: only a refuted entry speaks of this function: apart from typeobj-super-get-bound and typeobj-super-null-branch, which a function that returns self for every unbound super with a type also satisfies; needed: self for None, a new bound super with type and object from supercheck, the call of a subclass, the TypeError; entries were typeobj-super-bind-null-type
 Objects/typeobject.c	12919	12998	super_init_without_args	super_init_without_args(_PyInterpreterFrame *cframe, PyTypeObject **type_p, PyObject **obj_p)	todo		
 Objects/typeobject.c	13003	13016	super_init	super_init(PyObject *self, PyObject *args, PyObject *kwds)	todo		
 Objects/typeobject.c	13019	13059	super_init_impl	super_init_impl(PyObject *self, PyTypeObject *type, PyObject *obj) {	todo		

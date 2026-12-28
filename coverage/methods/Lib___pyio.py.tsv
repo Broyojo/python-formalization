@@ -72,12 +72,12 @@ Lib/_pyio.py	1032	1035	BytesIO.seekable	seekable(self)	modelled	pyio-bytesio-inq
 Lib/_pyio.py	1049	1060	BufferedReader.__init__	__init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-buffered-py-init-success,pyio-bufferedreader-init-inquiry-twins	
 Lib/_pyio.py	1062	1063	BufferedReader.readable	readable(self)	modelled	pyio-buffered-inquiries	
 Lib/_pyio.py	1065	1067	BufferedReader._reset_read_buf	_reset_read_buf(self)	modelled	pyio-bufferedreader-read-unlocked	
-Lib/_pyio.py	1069	1080	BufferedReader.read	read(self, size=None)	modelled	pyio-buffered-pyio-no-hang	candidates:pyio-bytesio-read-after-seek
+Lib/_pyio.py	1069	1080	BufferedReader.read	read(self, size=None)	modelled	pyio-buffered-read,pyio-bufferedreader-read-unlocked,pyio-buffered-pyio-no-hang	candidates:pyio-bytesio-read-after-seek
 Lib/_pyio.py	1082	1132	BufferedReader._read_unlocked	_read_unlocked(self, n=None)	modelled	pyio-bufferedreader-read-unlocked	
 Lib/_pyio.py	1134	1143	BufferedReader.peek	peek(self, size=0)	modelled	pyio-bufferedreader-peek	
 Lib/_pyio.py	1145	1154	BufferedReader._peek_unlocked	_peek_unlocked(self, n=0)	modelled	pyio-bufferedreader-peek-unlocked	
 Lib/_pyio.py	1156	1168	BufferedReader.read1	read1(self, size=-1)	modelled	pyio-bufferedreader-read1	
-Lib/_pyio.py	1175	1221	BufferedReader._readinto	_readinto(self, buf, read1)	modelled	pyio-bufferedreader-readinto-twins	
+Lib/_pyio.py	1175	1221	BufferedReader._readinto	_readinto(self, buf, read1)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: the copy loop always raises ValueError (pyio-bufferedrandom-readinto only passes on what readintoLoop gives); needed: the bytes stored and the count for every state, length and raw answer, with the one case that raises; entries were pyio-bufferedreader-readinto-twins
 Lib/_pyio.py	1223	1225	BufferedReader.tell	tell(self)	modelled	pyio-buffered-tell	
 Lib/_pyio.py	1227	1236	BufferedReader.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	1247	1256	BufferedWriter.__init__	__init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-buffered-py-init-success,pyio-bufferedwriter-init-inquiry-twins	
@@ -103,7 +103,7 @@ Lib/_pyio.py	1402	1406	BufferedRWPair.close	close(self)	modelled	pyio-bufferedrw
 Lib/_pyio.py	1408	1409	BufferedRWPair.isatty	isatty(self)	modelled	pyio-bufferedrwpair-isatty,pyio-bufferedrwpair-isatty-twins	
 Lib/_pyio.py	1412	1413	BufferedRWPair.closed	closed(self)	modelled	pyio-bufferedrwpair-forward	
 Lib/_pyio.py	1425	1428	BufferedRandom.__init__	__init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-buffered-py-init-success,pyio-bufferedrandom-init-inquiry-twins	
-Lib/_pyio.py	1430	1445	BufferedRandom.seek	seek(self, pos, whence=0)	modelled	pyio-bufferedrandom-failed-seek-twins	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
+Lib/_pyio.py	1430	1445	BufferedRandom.seek	seek(self, pos, whence=0)	todo		withdrawn: only a refuted entry speaks of this function: wrong function: undoes the read-ahead and then always raises (pyio-buffered-seek-reader-writer excludes kind 2); needed: position, buffers and calls for every whence, position and raw answer, failure of each step included; entries were pyio-bufferedrandom-failed-seek-twins
 Lib/_pyio.py	1447	1451	BufferedRandom.tell	tell(self)	modelled	pyio-buffered-tell	
 Lib/_pyio.py	1453	1457	BufferedRandom.truncate	truncate(self, pos=None)	modelled	pyio-buffered-truncate	candidates:pyio-truncate-keeps-position
 Lib/_pyio.py	1459	1463	BufferedRandom.read	read(self, size=None)	modelled	pyio-buffered-read	

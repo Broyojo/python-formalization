@@ -30,6 +30,9 @@ other modules. Then answer three questions:
    the computed part must be fixed as in (B), or be one attribute, comparison or text.
 3. SETTLED: Is the entry proven or refuted, and for a refuted entry, does
    `bugs/<id>.yaml` exist?
+   A row that names refuted entries only is HOLLOW: a counterexample fixes one
+   result. Exceptions: the refuted proposition says for all arguments when it
+   fails, or a proven statement about the mirrored body exists; name its id.
 
 For every row with status `excluded`, answer one question instead: does the
 note's reason truly apply to this function?

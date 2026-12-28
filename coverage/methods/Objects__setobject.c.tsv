@@ -34,10 +34,10 @@ Objects/setobject.c	973	1012	frozenset_hash_impl	frozenset_hash_impl(PyObject *s
 Objects/setobject.c	1015	1027	frozenset_hash	frozenset_hash(PyObject *self)	modelled	set-frozenset-hash-cached	
 Objects/setobject.c	1040	1047	setiter_dealloc	setiter_dealloc(PyObject *self)	excluded		no-behaviour: deallocation, runs when no reference remains
 Objects/setobject.c	1050	1055	setiter_traverse	setiter_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
-Objects/setobject.c	1058	1065	setiter_len	setiter_len(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	set-iter-len	
+Objects/setobject.c	1058	1065	setiter_len	setiter_len(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		withdrawn: only a refuted entry speaks of this function: wrong function: 0 in place of every positive count (setiter-reduce-body asks only whether the hint is negative); needed: len when the set is there and has its old size, else 0; entries were set-iter-len
 Objects/setobject.c	1070	1085	setiter_reduce	setiter_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	setiter-reduce-body	
-Objects/setobject.c	1095	1136	setiter_iternext	static PyObject *setiter_iternext(PyObject *self)	modelled	set-iter-len	
-Objects/setobject.c	1172	1184	set_iter	set_iter(PyObject *so)	modelled	set-iter-len	
+Objects/setobject.c	1095	1136	setiter_iternext	static PyObject *setiter_iternext(PyObject *self)	modelled	set-iter-order,setiter-reduce-body,set-iter-len	
+Objects/setobject.c	1172	1184	set_iter	set_iter(PyObject *so)	todo		withdrawn: only a refuted entry speaks of this function: apart from set-iter-order, which does not look at the count, so an iterator that starts with len 0 passes everything; needed: position 0, si_used and len both equal to the size, so that the length hint of a new iterator is len(set); entries were set-iter-len
 Objects/setobject.c	1187	1219	set_update_dict_lock_held	set_update_dict_lock_held(PySetObject *so, PyObject *other)	modelled	set-update-body	
 Objects/setobject.c	1222	1244	set_update_iterable_lock_held	set_update_iterable_lock_held(PySetObject *so, PyObject *other)	modelled	set-iter-routes,set-update-iterable-body,set-update-iterable-refines	
 Objects/setobject.c	1247	1256	set_update_lock_held	set_update_lock_held(PySetObject *so, PyObject *other)	modelled	set-update-body	

@@ -12,7 +12,7 @@ Lib/xml/etree/ElementTree.py	219	220	Element.__delitem__	__delitem__(self, index
 Lib/xml/etree/ElementTree.py	222	231	Element.append	append(self, subelement)	modelled	textlibs-etree-writers-refuse,textlibs-etree-writers-twins-py	
 Lib/xml/etree/ElementTree.py	233	241	Element.extend	extend(self, elements)	modelled	et-elem,et-law-list	
 Lib/xml/etree/ElementTree.py	243	246	Element.insert	insert(self, index, subelement)	modelled	et-elem,et-law-list	
-Lib/xml/etree/ElementTree.py	248	252	Element._assert_is_element	_assert_is_element(self, e)	modelled	textlibs-etree-item-store-order	
+Lib/xml/etree/ElementTree.py	248	252	Element._assert_is_element	_assert_is_element(self, e)	modelled	et-elem,et-law-list,textlibs-etree-writers-refuse,textlibs-etree-item-store-order	
 Lib/xml/etree/ElementTree.py	254	274	Element.remove	remove(self, subelement)	modelled	et-elem,et-law-list	
 Lib/xml/etree/ElementTree.py	276	286	Element.find	find(self, path, namespaces=None)	modelled	et-elem,et-law-find	
 Lib/xml/etree/ElementTree.py	288	301	Element.findtext	findtext(self, path, default=None, namespaces=None)	modelled	et-elem,et-law-find	
