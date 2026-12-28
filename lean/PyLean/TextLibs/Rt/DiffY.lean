@@ -1,3 +1,4 @@
+import PyLean.TextLibs.Rt.Brace
 import PyLean.TextLibs.Rt.DiffX
 import PyLean.TextLibs.Rt.AddrsMailWrong
 import PyLean.TextLibs.Rt.UtilWrong
@@ -51,6 +52,7 @@ def fOf : Eo.F → V | .str t => .str t | _ => .exc "unmodelled" []
 def themeOf : V → Eo.Theme | .tup [.str a, .str b, .str c, .str d] => ⟨a, b, c, d⟩ | _ => ⟨[], [], [], []⟩
 def namesOf : V → Except PyExc (List Sh.T) | .lst l => .ok (l.filterMap optS) | .exc c _ => .error (.named c "") | _ => .error (.named "unmodelled" "")
 def boOf : V → Option Bool | .bool b => some b | _ => none
+def partOf : V → Bv.Part | .tup [.str l, n, f, c] => ⟨l, optS n, optS f, optS c⟩ | _ => ⟨[], none, none, none⟩
 def bodiesY (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
   match fn, a with
   | "rty.addr", .str f :: .int p :: .lst c :: args => match x with
@@ -84,6 +86,11 @@ def bodiesY (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
     | [t0, t1] => some fun s => match Eo.onlyReal (fun b => themeOf (if b then t1 else t0)) 99999 99 (tbExcOf e) (boOf group) (boOf color) depth.toNat Eo.fs0 with
       | (.ok _, r) => (.ok (.lst (r.out.map fOf)), s)
       | (.error _, _) => (.error (.exc "unmodelled" []), s)
+    | _ => none
+  | "rty.brace", [t] => match x with
+    | [.lst l, e] => some fun s => match Bv.bvReal (fun _ => (l.map partOf, optS e)) (l.length + 9) (.obj 0) (stOf [(0, "_fmt", t), (0, "field_spec", .name "field_spec"), (0, "fmt_spec", .name "fmt_spec")]) with
+      | (.ok _, _) => (.ok .none, s)
+      | (.error e, _) => (.error e, s)
     | _ => none
   | "rty.findext", [name] => match x with
     | [.lst suf, .bool nt, .str parent, l] => some (byClass (Xm.xmReal ⟨suf.filterMap optS, nt, fun p => if p = parent then namesOf l else .error (.named "unmodelled" ""), if parent = [] then namesOf l else .error (.named "unmodelled" "")⟩ 999 name))

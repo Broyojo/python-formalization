@@ -16,6 +16,7 @@ import importlib.machinery
 import importlib.resources.readers
 import os
 import sys
+import logging
 import traceback
 import types
 import xml.etree.ElementTree as ET
@@ -368,7 +369,33 @@ def findext(rng):
     return case([name], go, x=[suffixes, nt, parent, names])
 
 
-GEN = {"addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
+def brace(rng):
+    names = ["", "a", "message", "0", "12", "a.b", "a[0]", "a[b c].d", "a.", "a[]", "a b", "\u00e9", "\u0663", "a-b", ".a", "[0]", "a[0]b", "1a", "a.b[1][2]", "a\n", "_", "a.b\n", "\u00b2", "a[[]", "'", "a[\n]"]
+    specs = ["", "", ">8", "*^10", "<", "=", "+08.3f", "#x", "08d", ",", "_d", ".3", ".", "{w}", "{w}.{p}", ">{w}.{p}f", "zz", "s", "S", "\u017f", "k", "10\n", "\n>3", "8,.2f", " d", "-", "%", "%Y-%m", "\u0663", "{}", "{w", "{a.b}", "00", "d3", ">>", ">>>", "\u00e9^5", "10s\n", "<\n"]
+    def spec():
+        if rng.random() < 0.6:
+            return rng.choice(specs)
+        return "".join(rng.choice(c) for c in (["", "", "*<", ">", "=", "\n^", "<<"], ["", "", "+", "-", " "], ["", "#"], ["", "0"], ["", "5", "{w}", "12"], ["", ",", "_", ",,"], ["", ".2", ".{p}", ".", ".x"], ["", "d", "F", "s", "y", "%", "\u017f"], ["", "", "", "\n", "\n\n"]))
+    def piece():
+        k = rng.random()
+        if k < 0.25:
+            return rng.choice(["", " ", "x", "{{", "}}", "\n", "%(a)s", "\u20ac"])
+        if k < 0.32:
+            return rng.choice(["{", "}", "{a", "{a!}", "{a!r", "{a!rs}", "{a:", "{!}", "{a!r:"])
+        return "{" + rng.choice(names if rng.random() < 0.5 else ["message", "a", ""]) + rng.choice(["", "", "", "!r", "!s", "!a", "!x", "!R", "!\u017f"]) + (":" + spec() if rng.random() < 0.6 else "") + "}"
+    fmt = "".join(piece() for _ in range(rng.choice([0, 1, 1, 1, 2, 3, 4])))
+    items, end = [], None
+    try:
+        for item in logging._str_formatter.parse(fmt):
+            items.append(tuple(item))
+    except ValueError as e:
+        end = str(e)
+    style = logging.StrFormatStyle(fmt)
+    style._fmt = fmt  # the constructor puts the default format in place of ''
+    return case([fmt], style.validate, x=[items, end])
+
+
+GEN = {"brace": brace, "addr": addr, "getaddresses": getaddresses, "todatetime": todatetime, "params": params, "collapse": collapse, "html": html, "twrite": twrite, "exconly": exconly, "findext": findext}
 
 
 def gen_case(rng):
