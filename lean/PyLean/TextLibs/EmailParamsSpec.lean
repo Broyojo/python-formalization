@@ -160,7 +160,7 @@ def MimeParametersSpec : Prop :=
       (name pv : Str),
     PView p name 0 false (some pv) →
     mimeParamsStr cfg (.node c0 ty0 [p] ds0 a0) =
-      .ok ([32] ++ (if pv.isEmpty then name else name ++ [61] ++ quoteString pv))) ∧
+      .ok (if name = [] ∧ pv = [] then [] else [32] ++ (if pv.isEmpty then name else name ++ [61] ++ quoteString pv))) ∧
   (∀ (cfg : Cfg) (c0 : LC) (ty0 : String) (ds0 : List Defect) (a0 : List (String × AV)) (p : Tok)
       (name pv : Str) (bs : List Nat) (c : String) (m : Str),
     PView p name 0 true (some pv) → utf8Enc pv = some bs →
@@ -257,6 +257,7 @@ theorem mimeParametersSpec_proven : MimeParametersSpec := by
     obtain ⟨he, hp⟩ := view_parts h
     simp [mimeParamsStr, mimeParams, Tok.kids, group_view h, groupLoop, namesLoop, nameValue,
       sortParts, insByKey, partsLoop, he, hp, joinParts, Tok.setKids, pure, Except.pure, Except.bind]
+    by_cases hpv : pv = [] <;> simp [hpv]
   · intro cfg c0 ty0 ds0 a0 p name pv bs c m h hb hc
     obtain ⟨he, hp⟩ := view_parts h
     simp [mimeParamsStr, mimeParams, Tok.kids, group_view h, groupLoop, namesLoop, nameValue,

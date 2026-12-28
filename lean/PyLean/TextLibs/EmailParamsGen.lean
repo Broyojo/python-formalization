@@ -744,7 +744,8 @@ def strOf (cfg : Cfg) (v : Str) : Option Str :=
 /-- `MimeParameters.__str__` (:829-837) for every parameter list of `MimeParamsAllLists`:
 the generator's exception propagates; otherwise each pair `(name, value)` `paramsRef` yields
 is written `name=quote_string(value)`, or `name` alone for `''` (:832-835), the pieces joined by
-`'; '` (:836), with one leading space, and `''` for no pairs (:837). On 3.15.2:
+`'; '` (:836), with one leading space, and `''` if that joined text is empty (:837): for no pairs, or for one empty
+name without a value, as in `str(parse_mime_parameters('\n \t'))`. On 3.15.2:
 `str(parse_mime_parameters('a=1; b=""; c="x y"'))` is ' a="1"; b; c="x y"' and of `''` is `''`. -/
 def MimeParamsStrAll : Prop :=
   (∀ (cfg : Cfg) (c0 : LC) (ty0 : String) (ks : List Tok) (ds0 : List Defect)
@@ -755,12 +756,12 @@ def MimeParamsStrAll : Prop :=
       | none =>
         let ps := (paramsRef cfg vs ks).1.map
           (fun p => if p.2 = [] then p.1 else p.1 ++ [61] ++ quoteString p.2)
-        .ok (if ps = [] then [] else [32] ++ (S "; ").intercalate ps)) ∧
+        .ok (if (S "; ").intercalate ps = [] then [] else [32] ++ (S "; ").intercalate ps)) ∧
   strOf cfgCaught (S "a=1; b=\"\"; c=\"x y\"") = some (S " a=\"1\"; b; c=\"x y\"") ∧
-  strOf cfgCaught [] = some []
+  strOf cfgCaught [] = some [] ∧ strOf cfgCaught [10, 32, 9] = some []
 
 theorem mimeParamsStrAll_proven : MimeParamsStrAll := by
-  refine ⟨?_, by decide +kernel, by decide +kernel⟩
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel⟩
   intro cfg c0 ty0 ks ds0 a0 vs h
   obtain ⟨h1, h2, -⟩ := mimeParamsAllLists_proven.1 cfg c0 ty0 ks ds0 a0 vs h
   unfold mimeParamsStr

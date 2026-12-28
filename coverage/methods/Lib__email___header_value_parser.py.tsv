@@ -70,7 +70,7 @@ Lib/email/_header_value_parser.py	700	711	Parameter.param_value	param_value(self
 Lib/email/_header_value_parser.py	724	727	Attribute.stripped_value	stripped_value(self)	modelled	textlibs-email-value-stripped	
 Lib/email/_header_value_parser.py	740	747	Value.stripped_value	stripped_value(self)	modelled	textlibs-email-params-empty-quoted-extended,textlibs-email-value-stripped	
 Lib/email/_header_value_parser.py	756	827	MimeParameters.params	params(self)	modelled	textlibs-email-mime-params,textlibs-email-mime-params-all-lists,textlibs-email-params-codec-decode-error,textlibs-email-params-empty-quoted-extended	
-Lib/email/_header_value_parser.py	829	837	MimeParameters.__str__	__str__(self)	modelled	textlibs-email-mime-params,textlibs-email-mime-params-str	
+Lib/email/_header_value_parser.py	829	837	MimeParameters.__str__	__str__(self)	todo		awaiting re-review: textlibs-email-mime-params,textlibs-email-mime-params-str
 Lib/email/_header_value_parser.py	847	851	ParameterizedHeaderValue.params	params(self)	modelled	textlibs-email-header-params	
 Lib/email/_header_value_parser.py	878	880	MsgID.fold	fold(self, policy)	modelled	textlibs-email-msgid-fold	
 Lib/email/_header_value_parser.py	894	895	MessageIDList.message_ids	message_ids(self)	modelled	textlibs-email-addresses-msgids	

@@ -36,7 +36,7 @@ Lib/email/headerregistry.py	418	422	MIMEVersionHeader.init	init(self, *args, **k
 Lib/email/headerregistry.py	425	426	MIMEVersionHeader.major	major(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	429	430	MIMEVersionHeader.minor	minor(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	433	434	MIMEVersionHeader.version	version(self)	modelled	email-header-classes	
-Lib/email/headerregistry.py	445	455	ParameterizedMIMEHeader.parse	parse(cls, value, kwds)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the entries of kwds for an actual text of this header (the parser decides them, which is only a call)
+Lib/email/headerregistry.py	445	455	ParameterizedMIMEHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: textlibs-email-param-header-parse
 Lib/email/headerregistry.py	457	459	ParameterizedMIMEHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
 Lib/email/headerregistry.py	462	463	ParameterizedMIMEHeader.params	params(self)	modelled	email-header-classes	
 Lib/email/headerregistry.py	470	473	ContentTypeHeader.init	init(self, *args, **kw)	modelled	email-header-classes	

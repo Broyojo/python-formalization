@@ -3,6 +3,7 @@ import PyLean.TextLibs.Em.HvMsg
 import PyLean.TextLibs.Em.HvAddr
 import PyLean.TextLibs.Em.HvQuo
 import PyLean.TextLibs.Em.HvDisp
+import PyLean.TextLibs.Em.HvParam
 
 /-! `emh.*` difftest cases, see difftest/textlibs_email_hv.py -/
 
@@ -15,6 +16,7 @@ def kvJ : KV → Json
   | .tree t => tokJ t
   | .text s => strJ s
   | .num (some a) => avJ a
+  | .pairs d => Json.arr (d.map fun x => Json.arr #[strJ x.1, strJ x.2]).toArray
   | _ => Json.null
 def kwJ (k : Kw) : Json := Json.mkObj [("ok", Json.arr #[Json.arr (k.1.map fun x => Json.arr #[toJson x.1, kvJ x.2]).toArray, match k.2 with | some e => excJ e | none => Json.null])]
 def optS (j : Json) : Except String (Option Str) := do if j == .null then return none else return some (← natsJ j)
@@ -74,6 +76,8 @@ def runHv (fn : String) (j : Json) : Except String Json := do
   | "emh.mv" => return kwJ (mvParse cfg n v d0)
   | "emh.un" => return kwJ (unstrParse cfg n v d0)
   | "emh.cte" => return kwJ (cteParse cfg n v d0)
+  | "emh.ct" => return kwJ (paramParse parseContentTypeHeader cfg n v d0)
+  | "emh.cd" => return kwJ (paramParse parseContentDispositionHeader cfg n v d0)
   | "emh.mid" => return kwJ (midParse cfg n v d0)
   | "emh.ref" => return kwJ (refParse cfg n v d0)
   | _ => throw "unknown"

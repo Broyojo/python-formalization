@@ -1,9 +1,9 @@
 """Differential test: get_qcontent, get_bare_quoted_string, get_dtext, get_no_fold_literal, get_section, parse_mime_version, get_msg_id, parse_message_id and parse_message_ids of
-email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, MessageIDHeader and ReferencesHeader,
+email._header_value_parser, and the parse methods of MIMEVersionHeader, UnstructuredHeader, ContentTransferEncodingHeader, ContentTypeHeader, ContentDispositionHeader, MessageIDHeader and ReferencesHeader,
 Address(), AddressHeader.value_parser, parse_content_type_header, parse_content_disposition_header, TokenList.startswith_fws, and display_name and value of DisplayName.
 
 Token, rest, defects, attributes and exceptions are compared, for texts made for each function. The kwds are compared in their order,
-with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean and Em/HvDisp.lean.
+with defects that were there before. The bodies are in lean/PyLean/TextLibs/EmailMime.lean, EmailLex.lean, Em/HvMime.lean, Em/HvMsg.lean, Em/HvAddr.lean, Em/HvQuo.lean, Em/HvDisp.lean and Em/HvParam.lean.
 
 Usage: python3 difftest/textlibs_email_hv.py --cases 20000 --seed 1
 """
@@ -47,7 +47,11 @@ def text(r, fn):
         return ("*" if r.random() < 0.9 else "") + "".join(number(r) for _ in range(r.randint(1, 2))) + r.choice(["", "=x", "*=x", " "])
     if fn in ("parse_mime_version", "emh.mv"):
         return cf(r) + number(r) + cf(r) + ("." if r.random() < 0.8 else "") + cf(r) + number(r) + cf(r) + r.choice(["", "", "", ".1", "x", " y"])
-    if fn in ("parse_content_type_header", "parse_content_disposition_header"):
+    if fn in ("emh.ct", "emh.cd") and r.random() < 0.8:
+        v = cf(r) + r.choice(["text/plain", "Attachment", "a/b", "x"]) + cf(r) + ";" + r.choice(["; ", ";", " ; "]).join(T.emp_param(r) for _ in range(r.randint(1, 4)))
+        x = r.random()
+        return v if x > 0.2 else v.replace(r.choice("abxyn1="), r.choice(["\udcc3\udca9", "\ud800", "\udc80", "\udfff\ud801", "A", "\u212a"]), r.choice([1, 9]))
+    if fn in ("emh.ct", "emh.cd", "parse_content_type_header", "parse_content_disposition_header"):
         good = ["text", "Plain", " a ", "(c)b", "x-Y"]
         v = r.choice(good) + ("/" + r.choice(good) if r.random() < 0.8 else "") + (r.choice(REST) if r.random() < 0.3 else "")
         for _ in range(r.randint(0, 3)):
@@ -64,7 +68,7 @@ def text(r, fn):
 
 LEXERS = ["get_qcontent", "get_bare_quoted_string", "get_bare_quoted_string", "get_dtext", "get_no_fold_literal", "get_section", "parse_mime_version", "get_msg_id", "parse_message_id", "parse_message_ids", "parse_content_type_header", "parse_content_disposition_header"]
 CLS = {"emh.mv": headerregistry.MIMEVersionHeader, "emh.un": headerregistry.UnstructuredHeader, "emh.cte": headerregistry.ContentTransferEncodingHeader,
-       "emh.mid": headerregistry.MessageIDHeader, "emh.ref": headerregistry.ReferencesHeader}
+       "emh.mid": headerregistry.MessageIDHeader, "emh.ct": headerregistry.ContentTypeHeader, "emh.cd": headerregistry.ContentDispositionHeader, "emh.ref": headerregistry.ReferencesHeader}
 
 
 def kwds(fn, v, d0):
@@ -76,6 +80,8 @@ def kwds(fn, v, d0):
         exc = T.email_exc_j(e)
 
     def enc(k, x):
+        if k == "params":
+            return [[T.cps(a), T.cps(b)] for a, b in x.items()]
         if k == "defects":
             return [T.email_defect_j(d) for d in x]
         if x is None:
@@ -158,7 +164,16 @@ def step(r):
     else:
         v = text(r, fn)
     d0 = r.choice([[], [], ["before"]])
-    table, orig = {}, T._EW.decode
+    table, orig, codec, lookup, unquote, last = {}, T._EW.decode, {}, T._codecs.lookup, T._uparse.unquote_to_bytes, [None]
+
+    def u2b(x):
+        last[0] = b = unquote(x)
+        return b
+
+    def look(cs):
+        if last[0] is not None:
+            codec[cs, last[0]] = None
+        return lookup(cs)
 
     def rec(s):
         try:
@@ -173,6 +188,8 @@ def step(r):
         return out
     c = {"mod": "textlibs", "fn": fn if fn in CLS else "email." + fn, "v": T.cps(v), "maxd": 4300, "d0": [T.cps(d) for d in d0]}
     T._EW.decode = rec
+    if fn in ("emh.ct", "emh.cd"):
+        T._codecs.lookup, T._uparse.unquote_to_bytes = look, u2b
     try:
         if fn == "emh.addr":
             c["fn"] = fn
@@ -191,7 +208,19 @@ def step(r):
         else:
             c["_py"] = kwds(fn, v, d0) if fn in CLS else A.run(c)
     finally:
-        T._EW.decode = orig
+        T._EW.decode, T._codecs.lookup, T._uparse.unquote_to_bytes = orig, lookup, unquote
+    rows = []
+    for cs, b in codec:
+        try:
+            lookup(cs)
+            o = {"ok": T.cps(b.decode(cs, "surrogateescape"))}
+        except (LookupError, UnicodeEncodeError):
+            o = {"caught": 0}
+        except Exception as e:
+            o = {"raise": [type(e).__name__, T.cps(str(e))]}
+        rows.append([T.cps(cs), list(b), o])
+    if rows:
+        c["codec"] = rows
     c["dec"] = [[T.cps(k), o] for k, o in table.items()]
     return c
 

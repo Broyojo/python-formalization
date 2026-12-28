@@ -236,7 +236,7 @@ theorem mv_wrong4 : ¬ MimeVersionLaw (fun cfg n v => if v = S "1.0.1" then .ok 
 /-! ### The `parse` methods -/
 /-- What the kwds hold -/
 inductive KV
-  | defs (l : List Defect) | tree (t : Tok) | text (s : Str) | num (m : Option AV) | none
+  | defs (l : List Defect) | tree (t : Tok) | text (s : Str) | num (m : Option AV) | pairs (d : List (Str × Str)) | none
 /-- The kwds in the order in which they were set, and what was raised -/
 abbrev Kw := List (String × KV) × Option EExc
 /-- `kwds['parse_tree'] = parse_tree = cls.value_parser(value)`, `kwds['decoded'] = str(parse_tree)`, `kwds['defects'].extend(parse_tree.all_defects)` -/
@@ -385,7 +385,7 @@ theorem cteHeaderLaw_proven : CteHeaderLaw cteParse := by
 
 /-! ### Wrong functions for the `parse` methods -/
 def kvView : KV → List Defect × Str
-  | .defs l => (l, []) | .tree _ => ([], []) | .text s => ([], s) | .num m => ([], fmt m) | .none => ([], [0])
+  | .defs l => (l, []) | .tree _ => ([], []) | .text s => ([], s) | .num m => ([], fmt m) | .pairs d => ([], d.flatMap fun x => x.1 ++ [61] ++ x.2 ++ [59]) | .none => ([], [0])
 def kwView (k : Kw) : List (String × List Defect × Str) × Option EExc := (k.1.map fun x => (x.1, kvView x.2), k.2)
 theorem dig1 : Ascii [49] := ⟨by decide, by decide⟩
 /-- The major number stands although there is no minor one -/

@@ -252,7 +252,7 @@ def mimeParams (cfg : Cfg) (mp : Tok) : List (Str × Str) × Option EExc × Tok 
     (out, err, mp.setKids ks)
 
 /-- `MimeParameters.__str__`, :829-837: `name=quote_string(value)`, or the bare name for an
-empty value, joined by `'; '`, with a leading space when there is any; the generator's
+empty value, joined by `'; '`, with a leading space unless the joined text is empty (no pairs, or one empty name without a value); the generator's
 exception propagates. -/
 def mimeParamsStr (cfg : Cfg) (mp : Tok) : EPy Str :=
   let (out, err, _) := mimeParams cfg mp
@@ -261,7 +261,7 @@ def mimeParamsStr (cfg : Cfg) (mp : Tok) : EPy Str :=
   | none =>
     let ps := out.map (fun (n, v) => if v.isEmpty then n else n ++ [61] ++ quoteString v)
     let j := (ps.intersperse (S "; ")).flatten
-    pure (if ps.isEmpty then [] else [32] ++ j)
+    pure (if j.isEmpty then [] else [32] ++ j)
 
 /-- `ParameterizedHeaderValue.params`, :846-851: the `params` of the last `mime-parameters`
 element, else `{}` (no pairs). -/
