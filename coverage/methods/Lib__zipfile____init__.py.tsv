@@ -17,7 +17,7 @@ Lib/zipfile/__init__.py	496	516	ZipInfo.__repr__	__repr__(self)	modelled	zf-info
 Lib/zipfile/__init__.py	518	566	ZipInfo.FileHeader	FileHeader(self, zip64=None)	modelled	zf-header,zf-header-back	
 Lib/zipfile/__init__.py	568	576	ZipInfo._encodeFilenameFlags	_encodeFilenameFlags(self)	modelled	zf-header,zf-header-back	
 Lib/zipfile/__init__.py	578	621	ZipInfo._decodeExtra	_decodeExtra(self, filename_crc)	modelled	zf-decode-extra	
-Lib/zipfile/__init__.py	624	660	ZipInfo.from_file	from_file(cls, filename, arcname=None, *, strict_timestamps=True)	modelled	zf-from-file-root,zf-from-file	
+Lib/zipfile/__init__.py	624	660	ZipInfo.from_file	from_file(cls, filename, arcname=None, *, strict_timestamps=True)	todo		withdrawn: class C; the name is made by splitdrive and normpath, two arbitrary steps one on the other; zf-from-file-root only refutes for one name; a statement would have to say for actual texts, with the functions of posixpath, the name of the entry; entries were zf-from-file-root,zf-from-file
 Lib/zipfile/__init__.py	662	685	ZipInfo._for_archive	_for_archive(self, archive)	modelled	zf-from-file	
 Lib/zipfile/__init__.py	687	697	ZipInfo.is_dir	is_dir(self)	modelled	zf-info	
 Lib/zipfile/__init__.py	705	711	_gen_crc	_gen_crc(crc)	modelled	zf-decrypter	
@@ -83,7 +83,7 @@ Lib/zipfile/__init__.py	1829	1869	ZipFile._open_to_write	_open_to_write(self, zi
 Lib/zipfile/__init__.py	1871	1883	ZipFile.extract	extract(self, member, path=None, pwd=None)	modelled	zm-extract	
 Lib/zipfile/__init__.py	1885	1901	ZipFile.extractall	extractall(self, path=None, members=None, pwd=None)	modelled	zm-extract	
 Lib/zipfile/__init__.py	1904	1916	ZipFile._sanitize_windows_name	_sanitize_windows_name(cls, arcname, pathsep)	modelled	zm-extract	
-Lib/zipfile/__init__.py	1918	1975	ZipFile._extract_member	_extract_member(self, member, targetpath, pwd)	modelled	zm-extract	
+Lib/zipfile/__init__.py	1918	1975	ZipFile._extract_member	_extract_member(self, member, targetpath, pwd)	todo		withdrawn: class C; the path is made by splitroot, join and normpath, all arbitrary functions, and the notes say that nothing is said about where it leads; a statement would have to say for actual names, with the functions of posixpath, the path: the target and the parts that are not empty, . or .., so that it is in the target; entries were zm-extract
 Lib/zipfile/__init__.py	1977	1998	ZipFile._writecheck	_writecheck(self, zinfo)	modelled	zm-writestr	
 Lib/zipfile/__init__.py	2000	2031	ZipFile.write	write(self, filename, arcname=None, compress_type=None, compresslevel=None)	modelled	zm-write,zm-law-one-writer	
 Lib/zipfile/__init__.py	2033	2064	ZipFile.writestr	writestr(self, zinfo_or_arcname, data, compress_type=None, compresslevel=None)	modelled	zm-writestr,zm-law-members,zm-law-one-writer	

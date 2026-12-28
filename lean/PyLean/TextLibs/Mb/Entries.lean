@@ -125,7 +125,7 @@ def mbEntries : List Entry := [
     statement := "The line that _install_message writes for the labels of a BabylMessage, read as _generate_toc does it, gives the same labels encoded as bytes: first those of the seven special ones, then the others, each in its order."
     source := "Lib/mailbox.py:1466-1482, 1428-1432", status := .proven
     prop := ``Mb.BabLabelP, thm := some ``Mb.babLabelP_proven
-    notes := mbMemScope ++ "each label is a str that can be encoded, not empty, without a comma, and without white space at its ends. Direct test: textlibs_laws.py --law mb-babyl-label. Wrong functions: label_wrong (4), Mb/BabylBad.lean." },
+    notes := mbMemScope ++ "each label is a str that can be encoded, not empty, without a comma, and without white space at its ends. The law reads the text that is written as a whole, and _generate_toc only its first line: for a label with a line end inside, which the statement does not exclude, the labels of the file are not these. Direct test, without such a label: textlibs_laws.py --law mb-babyl-label. Wrong functions: label_wrong (4), Mb/BabylBad.lean." },
   { id := "mb-babyl-doubled", pyFile := "Lib/mailbox.py", pyFns := ["Babyl._install_message", "Babyl.get_bytes"]
     statement := "Babyl gives any bytes without the lines ^_ and ^_^L back as they were. False: b'\\na\\n\\nb\\n', a message without headers, comes back as b'\\na\\n\\na\\n\\nb\\n'."
     source := "Lib/mailbox.py:1518-1528, 1380-1400", status := .refuted, bug := some "textlibs-mailbox-babyl-doubled"

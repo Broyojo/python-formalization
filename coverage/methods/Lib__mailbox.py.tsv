@@ -1,132 +1,132 @@
 file	line	endline	name	signature	status	entry	note
 Lib/mailbox.py	37	40	Mailbox.__init__	__init__(self, path, factory=None, create=True)	modelled	mb-box	
-Lib/mailbox.py	42	44	Mailbox.__enter__	__enter__(self)	todo		awaiting re-review: mb-box
+Lib/mailbox.py	42	44	Mailbox.__enter__	__enter__(self)	modelled	mb-box	
 Lib/mailbox.py	46	47	Mailbox.__exit__	__exit__(self, type, value, traceback)	modelled	mb-box	
-Lib/mailbox.py	49	51	Mailbox.add	add(self, message)	todo		awaiting re-review: mb-box-abstract
-Lib/mailbox.py	53	55	Mailbox.remove	remove(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	49	51	Mailbox.add	add(self, message)	modelled	mb-box-abstract	
+Lib/mailbox.py	53	55	Mailbox.remove	remove(self, key)	modelled	mb-box-abstract	
 Lib/mailbox.py	57	58	Mailbox.__delitem__	__delitem__(self, key)	modelled	mb-box	
 Lib/mailbox.py	60	65	Mailbox.discard	discard(self, key)	modelled	mb-box	
-Lib/mailbox.py	67	69	Mailbox.__setitem__	__setitem__(self, key, message)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	67	69	Mailbox.__setitem__	__setitem__(self, key, message)	modelled	mb-box-abstract	
 Lib/mailbox.py	71	76	Mailbox.get	get(self, key, default=None)	modelled	mb-box	
 Lib/mailbox.py	78	84	Mailbox.__getitem__	__getitem__(self, key)	modelled	mb-box	
-Lib/mailbox.py	86	88	Mailbox.get_message	get_message(self, key)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	86	88	Mailbox.get_message	get_message(self, key)	modelled	mb-box-abstract	
 Lib/mailbox.py	90	95	Mailbox.get_string	get_string(self, key)	modelled	mb-box	
-Lib/mailbox.py	97	99	Mailbox.get_bytes	get_bytes(self, key)	todo		awaiting re-review: mb-box-abstract
-Lib/mailbox.py	101	103	Mailbox.get_file	get_file(self, key)	todo		awaiting re-review: mb-box-abstract
-Lib/mailbox.py	105	107	Mailbox.iterkeys	iterkeys(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	97	99	Mailbox.get_bytes	get_bytes(self, key)	modelled	mb-box-abstract	
+Lib/mailbox.py	101	103	Mailbox.get_file	get_file(self, key)	modelled	mb-box-abstract	
+Lib/mailbox.py	105	107	Mailbox.iterkeys	iterkeys(self)	modelled	mb-box-abstract	
 Lib/mailbox.py	109	111	Mailbox.keys	keys(self)	modelled	mb-box	
 Lib/mailbox.py	113	120	Mailbox.itervalues	itervalues(self)	modelled	mb-box	
 Lib/mailbox.py	122	123	Mailbox.__iter__	__iter__(self)	modelled	mb-box	
 Lib/mailbox.py	125	127	Mailbox.values	values(self)	modelled	mb-box	
 Lib/mailbox.py	129	136	Mailbox.iteritems	iteritems(self)	modelled	mb-box	
 Lib/mailbox.py	138	140	Mailbox.items	items(self)	modelled	mb-box	
-Lib/mailbox.py	142	144	Mailbox.__contains__	__contains__(self, key)	todo		awaiting re-review: mb-box-abstract
-Lib/mailbox.py	146	148	Mailbox.__len__	__len__(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	142	144	Mailbox.__contains__	__contains__(self, key)	modelled	mb-box-abstract	
+Lib/mailbox.py	146	148	Mailbox.__len__	__len__(self)	modelled	mb-box-abstract	
 Lib/mailbox.py	150	153	Mailbox.clear	clear(self)	modelled	mb-box	
 Lib/mailbox.py	155	162	Mailbox.pop	pop(self, key, default=None)	modelled	mb-box	
 Lib/mailbox.py	164	169	Mailbox.popitem	popitem(self)	modelled	mb-box	
 Lib/mailbox.py	171	186	Mailbox.update	update(self, arg=None)	modelled	mb-box	
-Lib/mailbox.py	188	190	Mailbox.flush	flush(self)	todo		awaiting re-review: mb-box-abstract
-Lib/mailbox.py	192	194	Mailbox.lock	lock(self)	todo		awaiting re-review: mb-box-abstract
-Lib/mailbox.py	196	198	Mailbox.unlock	unlock(self)	todo		awaiting re-review: mb-box-abstract
-Lib/mailbox.py	200	202	Mailbox.close	close(self)	todo		awaiting re-review: mb-box-abstract
+Lib/mailbox.py	188	190	Mailbox.flush	flush(self)	modelled	mb-box-abstract	
+Lib/mailbox.py	192	194	Mailbox.lock	lock(self)	modelled	mb-box-abstract	
+Lib/mailbox.py	196	198	Mailbox.unlock	unlock(self)	modelled	mb-box-abstract	
+Lib/mailbox.py	200	202	Mailbox.close	close(self)	modelled	mb-box-abstract	
 Lib/mailbox.py	204	212	Mailbox._string_to_bytes	_string_to_bytes(self, message)	modelled	mb-dump	
 Lib/mailbox.py	217	269	Mailbox._dump_message	_dump_message(self, message, target, mangle_from_=False)	modelled	mb-dump	
-Lib/mailbox.py	279	297	Maildir.__init__	__init__(self, dirname, factory=None, create=True)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	299	339	Maildir.add	add(self, message)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	341	343	Maildir.remove	remove(self, key)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	345	351	Maildir.discard	discard(self, key)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	353	378	Maildir.__setitem__	__setitem__(self, key, message)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	380	393	Maildir.get_message	get_message(self, key)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	395	398	Maildir.get_bytes	get_bytes(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
-Lib/mailbox.py	400	403	Maildir.get_file	get_file(self, key)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	405	410	Maildir.get_info	get_info(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-info
-Lib/mailbox.py	412	425	Maildir.set_info	set_info(self, key, info: str)	todo		awaiting re-review: mb-maildir,mb-maildir-info
-Lib/mailbox.py	427	432	Maildir.get_flags	get_flags(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-info
-Lib/mailbox.py	434	439	Maildir.set_flags	set_flags(self, key, flags: str)	todo		awaiting re-review: mb-maildir,mb-maildir-info
-Lib/mailbox.py	441	446	Maildir.add_flag	add_flag(self, key, flag: str)	todo		awaiting re-review: mb-maildir,mb-maildir-info
-Lib/mailbox.py	448	453	Maildir.remove_flag	remove_flag(self, key, flag: str)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	455	463	Maildir.iterkeys	iterkeys(self)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
-Lib/mailbox.py	465	468	Maildir.__contains__	__contains__(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
-Lib/mailbox.py	470	473	Maildir.__len__	__len__(self)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
-Lib/mailbox.py	475	479	Maildir.flush	flush(self)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	481	483	Maildir.lock	lock(self)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	485	487	Maildir.unlock	unlock(self)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	489	491	Maildir.close	close(self)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	493	500	Maildir.list_folders	list_folders(self)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	502	506	Maildir.get_folder	get_folder(self, folder)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	508	516	Maildir.add_folder	add_folder(self, folder)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	518	535	Maildir.remove_folder	remove_folder(self, folder)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	537	543	Maildir.clean	clean(self)	todo		awaiting re-review: mb-maildir,mb-maildir-clean
-Lib/mailbox.py	547	569	Maildir._create_tmp	_create_tmp(self)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	571	607	Maildir._refresh	_refresh(self)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
-Lib/mailbox.py	609	620	Maildir._lookup	_lookup(self, key)	todo		awaiting re-review: mb-maildir,mb-maildir-keys
-Lib/mailbox.py	623	633	Maildir.next	next(self)	todo		awaiting re-review: mb-maildir
-Lib/mailbox.py	639	660	_singlefileMailbox.__init__	__init__(self, path, factory=None, create=True)	todo		awaiting re-review: mb-single,mb-keep
-Lib/mailbox.py	662	670	_singlefileMailbox.add	add(self, message)	todo		awaiting re-review: mb-single,mb-keep
-Lib/mailbox.py	672	676	_singlefileMailbox.remove	remove(self, key)	todo		awaiting re-review: mb-single,mb-keep
-Lib/mailbox.py	678	682	_singlefileMailbox.__setitem__	__setitem__(self, key, message)	todo		awaiting re-review: mb-single,mb-keep
-Lib/mailbox.py	684	687	_singlefileMailbox.iterkeys	iterkeys(self)	todo		awaiting re-review: mb-single,mb-keep
-Lib/mailbox.py	689	692	_singlefileMailbox.__contains__	__contains__(self, key)	todo		awaiting re-review: mb-single,mb-keep
-Lib/mailbox.py	694	697	_singlefileMailbox.__len__	__len__(self)	todo		awaiting re-review: mb-single,mb-keep
-Lib/mailbox.py	699	703	_singlefileMailbox.lock	lock(self)	todo		awaiting re-review: mb-single
-Lib/mailbox.py	705	709	_singlefileMailbox.unlock	unlock(self)	todo		awaiting re-review: mb-single
-Lib/mailbox.py	711	777	_singlefileMailbox.flush	flush(self)	todo		awaiting re-review: mb-single,mb-keep,mb-atom
-Lib/mailbox.py	779	781	_singlefileMailbox._pre_mailbox_hook	_pre_mailbox_hook(self, f)	todo		awaiting re-review: mb-single
-Lib/mailbox.py	783	785	_singlefileMailbox._pre_message_hook	_pre_message_hook(self, f)	todo		awaiting re-review: mb-single
-Lib/mailbox.py	787	789	_singlefileMailbox._post_message_hook	_post_message_hook(self, f)	todo		awaiting re-review: mb-single
-Lib/mailbox.py	791	800	_singlefileMailbox.close	close(self)	todo		awaiting re-review: mb-single
-Lib/mailbox.py	802	810	_singlefileMailbox._lookup	_lookup(self, key=None)	todo		awaiting re-review: mb-single,mb-keep
-Lib/mailbox.py	812	831	_singlefileMailbox._append_message	_append_message(self, message)	todo		awaiting re-review: mb-single,mb-keep
-Lib/mailbox.py	840	849	_mboxMMDF.get_message	get_message(self, key)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	851	854	_mboxMMDF.get_string	get_string(self, key, from_=False)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	856	863	_mboxMMDF.get_bytes	get_bytes(self, key, from_=False)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	865	871	_mboxMMDF.get_file	get_file(self, key, from_=False)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	873	899	_mboxMMDF._install_message	_install_message(self, message)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	911	914	mbox.__init__	__init__(self, path, factory=None, create=True)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	916	918	mbox._post_message_hook	_post_message_hook(self, f)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	920	951	mbox._generate_toc	_generate_toc(self)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	957	960	MMDF.__init__	__init__(self, path, factory=None, create=True)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	962	964	MMDF._pre_message_hook	_pre_message_hook(self, f)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	966	968	MMDF._post_message_hook	_post_message_hook(self, f)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	970	996	MMDF._generate_toc	_generate_toc(self)	todo		awaiting re-review: mb-mbox,mb-keep
-Lib/mailbox.py	1002	1012	MH.__init__	__init__(self, path, factory=None, create=True)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1014	1046	MH.add	add(self, message)	todo		awaiting re-review: mb-mh,mb-mh-add-raises
-Lib/mailbox.py	1048	1060	MH.remove	remove(self, key)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1062	1084	MH.__setitem__	__setitem__(self, key, message)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1086	1109	MH.get_message	get_message(self, key)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1111	1130	MH.get_bytes	get_bytes(self, key)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1132	1141	MH.get_file	get_file(self, key)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1143	1146	MH.iterkeys	iterkeys(self)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1148	1150	MH.__contains__	__contains__(self, key)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1152	1154	MH.__len__	__len__(self)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1156	1168	MH._open_mh_sequences_file	_open_mh_sequences_file(self, text)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1170	1175	MH.lock	lock(self)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1177	1183	MH.unlock	unlock(self)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1185	1187	MH.flush	flush(self)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1189	1192	MH.close	close(self)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1194	1200	MH.list_folders	list_folders(self)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1202	1205	MH.get_folder	get_folder(self, folder)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1207	1210	MH.add_folder	add_folder(self, folder)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1212	1222	MH.remove_folder	remove_folder(self, folder)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1224	1250	MH.get_sequences	get_sequences(self)	todo		awaiting re-review: mb-mh,mb-mh-sequences
-Lib/mailbox.py	1252	1279	MH.set_sequences	set_sequences(self, sequences)	todo		awaiting re-review: mb-mh,mb-mh-sequences
-Lib/mailbox.py	1281	1305	MH.pack	pack(self)	todo		awaiting re-review: mb-mh,mb-mh-pack
-Lib/mailbox.py	1307	1319	MH._dump_sequences	_dump_sequences(self, message, key)	todo		awaiting re-review: mb-mh
-Lib/mailbox.py	1328	1331	Babyl.__init__	__init__(self, path, factory=None, create=True)	todo		awaiting re-review: mb-babyl
-Lib/mailbox.py	1333	1338	Babyl.add	add(self, message)	todo		awaiting re-review: mb-babyl
-Lib/mailbox.py	1340	1344	Babyl.remove	remove(self, key)	todo		awaiting re-review: mb-babyl
-Lib/mailbox.py	1346	1350	Babyl.__setitem__	__setitem__(self, key, message)	todo		awaiting re-review: mb-babyl
-Lib/mailbox.py	1352	1378	Babyl.get_message	get_message(self, key)	todo		awaiting re-review: mb-babyl,mb-babyl-read
-Lib/mailbox.py	1380	1400	Babyl.get_bytes	get_bytes(self, key)	todo		awaiting re-review: mb-babyl,mb-babyl-read
-Lib/mailbox.py	1402	1404	Babyl.get_file	get_file(self, key)	todo		awaiting re-review: mb-babyl,mb-babyl-read
-Lib/mailbox.py	1406	1413	Babyl.get_labels	get_labels(self)	todo		awaiting re-review: mb-babyl
-Lib/mailbox.py	1415	1443	Babyl._generate_toc	_generate_toc(self)	todo		awaiting re-review: mb-babyl,mb-babyl-read,mb-babyl-label-line
-Lib/mailbox.py	1445	1453	Babyl._pre_mailbox_hook	_pre_mailbox_hook(self, f)	todo		awaiting re-review: mb-babyl
-Lib/mailbox.py	1455	1457	Babyl._pre_message_hook	_pre_message_hook(self, f)	todo		awaiting re-review: mb-babyl,mb-babyl-read
-Lib/mailbox.py	1459	1461	Babyl._post_message_hook	_post_message_hook(self, f)	todo		awaiting re-review: mb-babyl,mb-babyl-read
-Lib/mailbox.py	1463	1569	Babyl._install_message	_install_message(self, message)	todo		awaiting re-review: mb-babyl,mb-babyl-read,mb-babyl-label-line
-Lib/mailbox.py	1575	1592	Message.__init__	__init__(self, message=None)	todo		awaiting re-review: mb-make
+Lib/mailbox.py	279	297	Maildir.__init__	__init__(self, dirname, factory=None, create=True)	modelled	mb-maildir	
+Lib/mailbox.py	299	339	Maildir.add	add(self, message)	todo		withdrawn: class C; the key and the path of the new file are built by several cuts and joins as in the body, and no law fixes them; a statement would have to say that after add the key that is returned leads to a file in new, or in the subdir of the MaildirMessage with its info, that has the bytes of the message, and that the other messages stay; entries were mb-maildir
+Lib/mailbox.py	341	343	Maildir.remove	remove(self, key)	modelled	mb-maildir	
+Lib/mailbox.py	345	351	Maildir.discard	discard(self, key)	modelled	mb-maildir	
+Lib/mailbox.py	353	378	Maildir.__setitem__	__setitem__(self, key, message)	todo		withdrawn: class C; the new path is built of the directory of one path, the key and the info of one path as in the body, and no law fixes it; a statement would have to say that afterwards the key has the bytes of the new message, with the directory and info of the old one or of the MaildirMessage, that the name of the added file is gone, and that the other messages stay; entries were mb-maildir
+Lib/mailbox.py	380	393	Maildir.get_message	get_message(self, key)	modelled	mb-maildir	
+Lib/mailbox.py	395	398	Maildir.get_bytes	get_bytes(self, key)	modelled	mb-maildir,mb-maildir-keys	
+Lib/mailbox.py	400	403	Maildir.get_file	get_file(self, key)	modelled	mb-maildir	
+Lib/mailbox.py	405	410	Maildir.get_info	get_info(self, key)	modelled	mb-maildir,mb-maildir-info	
+Lib/mailbox.py	412	425	Maildir.set_info	set_info(self, key, info: str)	modelled	mb-maildir,mb-maildir-info	
+Lib/mailbox.py	427	432	Maildir.get_flags	get_flags(self, key)	modelled	mb-maildir,mb-maildir-info	
+Lib/mailbox.py	434	439	Maildir.set_flags	set_flags(self, key, flags: str)	modelled	mb-maildir,mb-maildir-info	
+Lib/mailbox.py	441	446	Maildir.add_flag	add_flag(self, key, flag: str)	modelled	mb-maildir,mb-maildir-info	
+Lib/mailbox.py	448	453	Maildir.remove_flag	remove_flag(self, key, flag: str)	modelled	mb-maildir	
+Lib/mailbox.py	455	463	Maildir.iterkeys	iterkeys(self)	modelled	mb-maildir,mb-maildir-keys	
+Lib/mailbox.py	465	468	Maildir.__contains__	__contains__(self, key)	modelled	mb-maildir,mb-maildir-keys	
+Lib/mailbox.py	470	473	Maildir.__len__	__len__(self)	modelled	mb-maildir,mb-maildir-keys	
+Lib/mailbox.py	475	479	Maildir.flush	flush(self)	modelled	mb-maildir	
+Lib/mailbox.py	481	483	Maildir.lock	lock(self)	modelled	mb-maildir	
+Lib/mailbox.py	485	487	Maildir.unlock	unlock(self)	modelled	mb-maildir	
+Lib/mailbox.py	489	491	Maildir.close	close(self)	modelled	mb-maildir	
+Lib/mailbox.py	493	500	Maildir.list_folders	list_folders(self)	todo		withdrawn: class B; the list is stated by the loop of the body over isdir steps; a statement would have to say which names the list has for an actual directory: x exactly if .x is a directory there and x is not empty, in the order of listdir; entries were mb-maildir
+Lib/mailbox.py	502	506	Maildir.get_folder	get_folder(self, folder)	modelled	mb-maildir	
+Lib/mailbox.py	508	516	Maildir.add_folder	add_folder(self, folder)	modelled	mb-maildir	
+Lib/mailbox.py	518	535	Maildir.remove_folder	remove_folder(self, folder)	modelled	mb-maildir	
+Lib/mailbox.py	537	543	Maildir.clean	clean(self)	modelled	mb-maildir,mb-maildir-clean	
+Lib/mailbox.py	547	569	Maildir._create_tmp	_create_tmp(self)	modelled	mb-maildir	
+Lib/mailbox.py	571	607	Maildir._refresh	_refresh(self)	modelled	mb-maildir,mb-maildir-keys	
+Lib/mailbox.py	609	620	Maildir._lookup	_lookup(self, key)	modelled	mb-maildir,mb-maildir-keys	
+Lib/mailbox.py	623	633	Maildir.next	next(self)	modelled	mb-maildir	
+Lib/mailbox.py	639	660	_singlefileMailbox.__init__	__init__(self, path, factory=None, create=True)	modelled	mb-single,mb-keep	
+Lib/mailbox.py	662	670	_singlefileMailbox.add	add(self, message)	modelled	mb-single,mb-keep	
+Lib/mailbox.py	672	676	_singlefileMailbox.remove	remove(self, key)	modelled	mb-single,mb-keep	
+Lib/mailbox.py	678	682	_singlefileMailbox.__setitem__	__setitem__(self, key, message)	modelled	mb-single,mb-keep	
+Lib/mailbox.py	684	687	_singlefileMailbox.iterkeys	iterkeys(self)	modelled	mb-single,mb-keep	
+Lib/mailbox.py	689	692	_singlefileMailbox.__contains__	__contains__(self, key)	modelled	mb-single,mb-keep	
+Lib/mailbox.py	694	697	_singlefileMailbox.__len__	__len__(self)	modelled	mb-single,mb-keep	
+Lib/mailbox.py	699	703	_singlefileMailbox.lock	lock(self)	modelled	mb-single	
+Lib/mailbox.py	705	709	_singlefileMailbox.unlock	unlock(self)	modelled	mb-single	
+Lib/mailbox.py	711	777	_singlefileMailbox.flush	flush(self)	modelled	mb-single,mb-keep,mb-atom	
+Lib/mailbox.py	779	781	_singlefileMailbox._pre_mailbox_hook	_pre_mailbox_hook(self, f)	modelled	mb-single	
+Lib/mailbox.py	783	785	_singlefileMailbox._pre_message_hook	_pre_message_hook(self, f)	modelled	mb-single	
+Lib/mailbox.py	787	789	_singlefileMailbox._post_message_hook	_post_message_hook(self, f)	modelled	mb-single	
+Lib/mailbox.py	791	800	_singlefileMailbox.close	close(self)	modelled	mb-single	
+Lib/mailbox.py	802	810	_singlefileMailbox._lookup	_lookup(self, key=None)	modelled	mb-single,mb-keep	
+Lib/mailbox.py	812	831	_singlefileMailbox._append_message	_append_message(self, message)	modelled	mb-single,mb-keep	
+Lib/mailbox.py	840	849	_mboxMMDF.get_message	get_message(self, key)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	851	854	_mboxMMDF.get_string	get_string(self, key, from_=False)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	856	863	_mboxMMDF.get_bytes	get_bytes(self, key, from_=False)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	865	871	_mboxMMDF.get_file	get_file(self, key, from_=False)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	873	899	_mboxMMDF._install_message	_install_message(self, message)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	911	914	mbox.__init__	__init__(self, path, factory=None, create=True)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	916	918	mbox._post_message_hook	_post_message_hook(self, f)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	920	951	mbox._generate_toc	_generate_toc(self)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	957	960	MMDF.__init__	__init__(self, path, factory=None, create=True)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	962	964	MMDF._pre_message_hook	_pre_message_hook(self, f)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	966	968	MMDF._post_message_hook	_post_message_hook(self, f)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	970	996	MMDF._generate_toc	_generate_toc(self)	modelled	mb-mbox,mb-keep	
+Lib/mailbox.py	1002	1012	MH.__init__	__init__(self, path, factory=None, create=True)	modelled	mb-mh	
+Lib/mailbox.py	1014	1046	MH.add	add(self, message)	modelled	mb-mh,mb-mh-add-raises	
+Lib/mailbox.py	1048	1060	MH.remove	remove(self, key)	modelled	mb-mh	
+Lib/mailbox.py	1062	1084	MH.__setitem__	__setitem__(self, key, message)	modelled	mb-mh	
+Lib/mailbox.py	1086	1109	MH.get_message	get_message(self, key)	modelled	mb-mh	
+Lib/mailbox.py	1111	1130	MH.get_bytes	get_bytes(self, key)	modelled	mb-mh	
+Lib/mailbox.py	1132	1141	MH.get_file	get_file(self, key)	modelled	mb-mh	
+Lib/mailbox.py	1143	1146	MH.iterkeys	iterkeys(self)	modelled	mb-mh	
+Lib/mailbox.py	1148	1150	MH.__contains__	__contains__(self, key)	modelled	mb-mh	
+Lib/mailbox.py	1152	1154	MH.__len__	__len__(self)	modelled	mb-mh	
+Lib/mailbox.py	1156	1168	MH._open_mh_sequences_file	_open_mh_sequences_file(self, text)	modelled	mb-mh	
+Lib/mailbox.py	1170	1175	MH.lock	lock(self)	modelled	mb-mh	
+Lib/mailbox.py	1177	1183	MH.unlock	unlock(self)	modelled	mb-mh	
+Lib/mailbox.py	1185	1187	MH.flush	flush(self)	modelled	mb-mh	
+Lib/mailbox.py	1189	1192	MH.close	close(self)	modelled	mb-mh	
+Lib/mailbox.py	1194	1200	MH.list_folders	list_folders(self)	todo		withdrawn: class B; the list is stated by the loop of the body over isdir steps; a statement would have to say which names the list has for an actual directory: exactly those that are directories, in the order of listdir; entries were mb-mh
+Lib/mailbox.py	1202	1205	MH.get_folder	get_folder(self, folder)	modelled	mb-mh	
+Lib/mailbox.py	1207	1210	MH.add_folder	add_folder(self, folder)	modelled	mb-mh	
+Lib/mailbox.py	1212	1222	MH.remove_folder	remove_folder(self, folder)	modelled	mb-mh	
+Lib/mailbox.py	1224	1250	MH.get_sequences	get_sequences(self)	modelled	mb-mh,mb-mh-sequences	
+Lib/mailbox.py	1252	1279	MH.set_sequences	set_sequences(self, sequences)	modelled	mb-mh,mb-mh-sequences	
+Lib/mailbox.py	1281	1305	MH.pack	pack(self)	modelled	mb-mh,mb-mh-pack	
+Lib/mailbox.py	1307	1319	MH._dump_sequences	_dump_sequences(self, message, key)	modelled	mb-mh	
+Lib/mailbox.py	1328	1331	Babyl.__init__	__init__(self, path, factory=None, create=True)	modelled	mb-babyl	
+Lib/mailbox.py	1333	1338	Babyl.add	add(self, message)	modelled	mb-babyl	
+Lib/mailbox.py	1340	1344	Babyl.remove	remove(self, key)	modelled	mb-babyl	
+Lib/mailbox.py	1346	1350	Babyl.__setitem__	__setitem__(self, key, message)	modelled	mb-babyl	
+Lib/mailbox.py	1352	1378	Babyl.get_message	get_message(self, key)	modelled	mb-babyl,mb-babyl-read	
+Lib/mailbox.py	1380	1400	Babyl.get_bytes	get_bytes(self, key)	modelled	mb-babyl,mb-babyl-read	
+Lib/mailbox.py	1402	1404	Babyl.get_file	get_file(self, key)	modelled	mb-babyl,mb-babyl-read	
+Lib/mailbox.py	1406	1413	Babyl.get_labels	get_labels(self)	todo		withdrawn: class B; the order of the set is an arbitrary function, and the rest of the statement is the expression of the body; a statement would have to say that a label is in the result exactly if a message has it and it is none of the seven special ones, and each once; entries were mb-babyl
+Lib/mailbox.py	1415	1443	Babyl._generate_toc	_generate_toc(self)	modelled	mb-babyl,mb-babyl-read,mb-babyl-label-line	
+Lib/mailbox.py	1445	1453	Babyl._pre_mailbox_hook	_pre_mailbox_hook(self, f)	todo		withdrawn: class B; the bytes depend on get_labels with its arbitrary order, and no law fixes them: mb-babyl-read takes any header; a statement would have to say the header for actual labels, and that _generate_toc passes over it and finds no message in it; entries were mb-babyl
+Lib/mailbox.py	1455	1457	Babyl._pre_message_hook	_pre_message_hook(self, f)	modelled	mb-babyl,mb-babyl-read	
+Lib/mailbox.py	1459	1461	Babyl._post_message_hook	_post_message_hook(self, f)	modelled	mb-babyl,mb-babyl-read	
+Lib/mailbox.py	1463	1569	Babyl._install_message	_install_message(self, message)	modelled	mb-babyl,mb-babyl-read,mb-babyl-label-line	
+Lib/mailbox.py	1575	1592	Message.__init__	__init__(self, message=None)	modelled	mb-make	
 Lib/mailbox.py	1594	1599	Message._become_message	_become_message(self, message)	modelled	mb-make	
 Lib/mailbox.py	1601	1606	Message._explain_to	_explain_to(self, message)	modelled	mb-explain	
 Lib/mailbox.py	1614	1619	MaildirMessage.__init__	__init__(self, message=None)	modelled	mb-make	
@@ -148,7 +148,7 @@ Lib/mailbox.py	1744	1746	_mboxMMDFMessage.get_flags	get_flags(self)	modelled	mb-
 Lib/mailbox.py	1748	1768	_mboxMMDFMessage.set_flags	set_flags(self, flags)	modelled	mb-mbox-message	
 Lib/mailbox.py	1770	1772	_mboxMMDFMessage.add_flag	add_flag(self, flag)	modelled	mb-mbox-message	
 Lib/mailbox.py	1774	1777	_mboxMMDFMessage.remove_flag	remove_flag(self, flag)	modelled	mb-mbox-message	
-Lib/mailbox.py	1779	1828	_mboxMMDFMessage._explain_to	_explain_to(self, message)	todo		awaiting re-review: mb-explain,mb-convert,mb-convert-all
+Lib/mailbox.py	1779	1828	_mboxMMDFMessage._explain_to	_explain_to(self, message)	modelled	mb-explain,mb-convert,mb-convert-all	
 Lib/mailbox.py	1840	1843	MHMessage.__init__	__init__(self, message=None)	modelled	mb-make	
 Lib/mailbox.py	1845	1847	MHMessage.get_sequences	get_sequences(self)	modelled	mb-getters	
 Lib/mailbox.py	1849	1851	MHMessage.set_sequences	set_sequences(self, sequences)	modelled	mb-lists	
@@ -160,7 +160,7 @@ Lib/mailbox.py	1918	1920	BabylMessage.get_labels	get_labels(self)	modelled	mb-ge
 Lib/mailbox.py	1922	1924	BabylMessage.set_labels	set_labels(self, labels)	modelled	mb-lists	
 Lib/mailbox.py	1926	1932	BabylMessage.add_label	add_label(self, label)	modelled	mb-lists	
 Lib/mailbox.py	1934	1939	BabylMessage.remove_label	remove_label(self, label)	modelled	mb-lists	
-Lib/mailbox.py	1941	1943	BabylMessage.get_visible	get_visible(self)	todo		awaiting re-review: mb-getters,mb-explain
+Lib/mailbox.py	1941	1943	BabylMessage.get_visible	get_visible(self)	modelled	mb-getters,mb-explain	
 Lib/mailbox.py	1945	1947	BabylMessage.set_visible	set_visible(self, visible)	modelled	mb-visible	
 Lib/mailbox.py	1949	1958	BabylMessage.update_visible	update_visible(self)	modelled	mb-visible	
 Lib/mailbox.py	1960	1999	BabylMessage._explain_to	_explain_to(self, message)	modelled	mb-explain,mb-convert	

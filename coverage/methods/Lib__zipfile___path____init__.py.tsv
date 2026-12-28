@@ -37,7 +37,7 @@ Lib/zipfile/_path/__init__.py	401	402	Path.exists	exists(self)	modelled	zp-path,
 Lib/zipfile/_path/__init__.py	404	408	Path.iterdir	iterdir(self)	modelled	zp-walk,zp-law-tree	
 Lib/zipfile/_path/__init__.py	410	411	Path.match	match(self, path_pattern)	modelled	zp-lib	
 Lib/zipfile/_path/__init__.py	413	419	Path.is_symlink	is_symlink(self)	modelled	zp-path	
-Lib/zipfile/_path/__init__.py	421	428	Path.glob	glob(self, pattern)	modelled	zp-lib	
+Lib/zipfile/_path/__init__.py	421	428	Path.glob	glob(self, pattern)	todo		withdrawn: class B; which names match is decided by escape, the Translator and compile, all arbitrary steps; a statement would have to say for actual names and patterns, with the Translator of TextLibs/Zg joined to the body, which names glob gives; entries were zp-lib
 Lib/zipfile/_path/__init__.py	430	431	Path.rglob	rglob(self, pattern)	modelled	zp-lib	
 Lib/zipfile/_path/__init__.py	433	434	Path.relative_to	relative_to(self, other, *extra)	modelled	zp-lib	
 Lib/zipfile/_path/__init__.py	436	438	Path.__str__	__str__(self)	modelled	zp-path	

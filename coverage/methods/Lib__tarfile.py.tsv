@@ -133,11 +133,11 @@ Lib/tarfile.py	2930	2992	TarFile.next	next(self)	modelled	tarf-next,tarf-next-ap
 Lib/tarfile.py	2997	3035	TarFile._getmember	_getmember(self, name, tarinfo=None, normalize=False)	modelled	tarf-find,tarf-last	
 Lib/tarfile.py	3037	3044	TarFile._load	_load(self)	modelled	tarf-next,tarf-iter-once	
 Lib/tarfile.py	3046	3053	TarFile._check	_check(self, mode=None)	modelled	tarf-small	
-Lib/tarfile.py	3055	3072	TarFile._find_link_target	_find_link_target(self, tarinfo)	modelled	tarf-find	
+Lib/tarfile.py	3055	3072	TarFile._find_link_target	_find_link_target(self, tarinfo)	todo		withdrawn: class B; which member is found is decided by normpath and dirname, two arbitrary steps one on the other; tarf-last is only about getmember without normalize; a statement would have to say for actual names, with the dirname and normpath of posixpath, which member a symbolic and a hard link lead to; entries were tarf-find
 Lib/tarfile.py	3074	3103	TarFile.__iter__	__iter__(self)	modelled	tarf-iter,tarf-iter-once	
 Lib/tarfile.py	3105	3109	TarFile._dbg	_dbg(self, level, msg)	modelled	tarf-small	
-Lib/tarfile.py	3111	3113	TarFile.__enter__	__enter__(self)	todo		awaiting re-review: tarf-small
+Lib/tarfile.py	3111	3113	TarFile.__enter__	__enter__(self)	modelled	tarf-small	
 Lib/tarfile.py	3115	3123	TarFile.__exit__	__exit__(self, type, value, traceback)	modelled	tarf-small	
 Lib/tarfile.py	3129	3145	is_tarfile	is_tarfile(name)	modelled	tarf-module	
-Lib/tarfile.py	3150	3246	main	main()	todo		awaiting re-review: tarf-main
+Lib/tarfile.py	3150	3246	main	main()	modelled	tarf-main	
 Lib/tarfile.py	3249	3255	__getattr__	__getattr__(name)	modelled	tarf-module	
