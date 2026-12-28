@@ -1,0 +1,47 @@
+id: corelibs-urllib-cacheftp-one-connection
+title: "urllib.request.CacheFTPHandler with setMaxConns(1) fails for every ftp URL with ValueError from min()"
+priority: P3
+kind: wrong-exception
+module: corelibs
+files: [Lib/urllib/request.py]
+functions: ["CacheFTPHandler.check_cache"]
+summary: |
+  connect_ftp() puts the new connection into the cache and calls check_cache(), which takes out one entry when the cache has max_conns of them.
+  With max_conns = 1 that is the new entry itself; min() of the empty rest then raises "ValueError: min() iterable argument is empty".
+  So after setMaxConns(1) no ftp URL can be opened. With larger limits one connection less than max_conns is kept.
+likelihood: |
+  Low: CacheFTPHandler has to be installed by hand, and a limit of 1 is rare.
+maybe_intended: |
+  No: the exception comes from an inner min() and says nothing of the limit.
+reproducer: |
+  import urllib.request
+  class Wrapper:  # stands for a connection to a server
+      keepalive = True
+      def __init__(self, *args): pass
+      def close(self): pass
+  urllib.request.ftpwrapper = Wrapper
+  h = urllib.request.CacheFTPHandler()
+  h.setMaxConns(1)
+  try:
+      h.connect_ftp('', '', '127.0.0.1', 21, [], None)
+      print('ok')
+  except ValueError as e:
+      print('REPRODUCED corelibs-urllib-cacheftp-one-connection:', e)
+expected: |
+  The connection, with at most one connection kept.
+observed: |
+  python3 3.15.2, main (3.16.0a2+dev) and 3.14.4: REPRODUCED, min() iterable argument is empty.
+promised_by: |
+  Doc/library/urllib.request.rst, CacheFTPHandler.setMaxConns(m): "Set maximum number of cached connections to *m*."
+cause: |
+  Lib/urllib/request.py:1621-1627: at len(self.cache) == self.max_conns an entry is deleted, and line 1627 takes the min() of what is left, which can be empty.
+possible_fix: |
+  Line 1621: `if len(self.cache) > self.max_conns:`, so that max_conns connections stay, or `min(self.timeout.values(), default=0)` in line 1627.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs (open and closed): CacheFTPHandler check_cache; check_cache; setMaxConns; CacheFTPHandler max_conns; CacheFTPHandler min empty; CacheFTPHandler. gh-81403, gh-86242, gh-140694 (closed) are about other defects of the handler"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.ValMod.Cft.CheckNoExc
+  theorem: PyLean.CoreLibs.ValMod.Cft.checkNoExc_refuted

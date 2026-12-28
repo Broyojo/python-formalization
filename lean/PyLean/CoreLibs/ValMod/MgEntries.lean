@@ -10,6 +10,8 @@ import PyLean.CoreLibs.ValMod.KdVal
 import PyLean.CoreLibs.ValMod.NtVal
 import PyLean.CoreLibs.ValMod.EnVal
 import PyLean.CoreLibs.ValMod.FwVal
+import PyLean.CoreLibs.ValMod.CkVal
+import PyLean.CoreLibs.ValMod.PsVal
 
 /-! Registry entries of the statements about actual messages, headers and charsets of the package email -/
 
@@ -165,5 +167,26 @@ def entries : List Entry := [
     statement := "For every list of futures in any of the five states, with any waiters. `_AS_COMPLETED` gives an _AsCompletedWaiter, FIRST_COMPLETED a _FirstCompletedWaiter, FIRST_EXCEPTION and ALL_COMPLETED an _AllCompletedWaiter with stop_on_exception True and False, whose count is the number of futures of the list that are pending, running, or cancelled and not yet notified. The waiter is added at the end of the waiters of each future, as often as the future is in the list; other futures and the waiters from before stay. Any other text: ValueError `Invalid return condition: ` with its repr, and no future is changed."
     source := "Lib/concurrent/futures/_base.py:149-168"
     status := .proven, prop := ``Fw.InstLaw, thm := some ``Fw.instLaw_proven
-    notes := "Assumed: return_when is a str, whose repr is given; the callers hold the locks of the futures, so no state changes meanwhile. The callers pass a set, which has no repetition. The body is that of FutMod/Waiters.lean. Tested against CPython 3.15.2 with actual Future objects (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: all futures counted, a cancelled one not counted, the waiter given only to those that are not done, the waiter put first. Lean: ValMod/FwVal.lean." } ]
+    notes := "Assumed: return_when is a str, whose repr is given; the callers hold the locks of the futures, so no state changes meanwhile. The callers pass a set, which has no repetition. The body is that of FutMod/Waiters.lean. Tested against CPython 3.15.2 with actual Future objects (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: all futures counted, a cancelled one not counted, the waiter given only to those that are not done, the waiter put first. Lean: ValMod/FwVal.lean." },
+  { id := "values-cacheftp-check-cache"
+    pyFile := "Lib/urllib/request.py"
+    pyFns := ["CacheFTPHandler.check_cache"]
+    statement := "For every time t, limit max_conns, cache with distinct keys (each with a connection and a time) and value of soonest. If soonest <= t the entries with a time before t are closed, in order, and taken out of both dicts, else none. If no entry is left: ValueError `min() iterable argument is empty`, and soonest stays. If the number of the entries left is not max_conns, soonest becomes the earliest of their times. If it is max_conns, the first entry with the earliest time is taken out as well, but not closed; soonest becomes the earliest time of the others, or, when there are no others, the same ValueError is raised."
+    source := "Lib/urllib/request.py:1609-1627"
+    status := .proven, prop := ``Cft.CheckLaw, thm := some ``Cft.checkLaw_proven
+    notes := "Assumed: `cache` and `timeout` have the same keys in the same order, as connect_ftp (1597-1607) leaves them; the times are ints (only their order counts; the test has floats); close() of a connection returns. The closed connections and the state after an exception are part of the result. So at most max_conns - 1 connections stay, see values-cacheftp-one-connection. Tested against CPython 3.15.2 with a given time (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: one entry more, an entry whose time is now closed, the last of equal times taken out, nothing closed. Lean: ValMod/CkVal.lean." },
+  { id := "values-cacheftp-one-connection"
+    pyFile := "Lib/urllib/request.py"
+    pyFns := ["CacheFTPHandler.check_cache"]
+    statement := "REFUTED: check_cache raises nothing when an entry has not run out yet, as is the case when connect_ftp has just put one in. With max_conns = 1 and one connection it takes this one out and raises ValueError `min() iterable argument is empty`."
+    source := "Lib/urllib/request.py:1621-1627"
+    status := .refuted, prop := ``Cft.CheckNoExc, thm := some ``Cft.checkNoExc_refuted, bug := some "corelibs-urllib-cacheftp-one-connection"
+    notes := "After setMaxConns(1) every ftp URL fails, before anything is fetched. Doc/library/urllib.request.rst: `Set maximum number of cached connections to *m*.`" },
+  { id := "values-use-posix-spawn"
+    pyFile := "Lib/subprocess.py"
+    pyFns := ["_use_posix_spawn"]
+    statement := "For every sys.platform, value of the variable _PYTHON_SUBPROCESS_USE_POSIX_SPAWN and outcome of os.confstr. Without os.posix_spawn: False. Else the variable `0` or `1` decides; else True on darwin and sunos5; else os.confstr does. It raises an AttributeError, ValueError or OSError, or gives None: False; any other exception goes on. It gives a text: the result is always a bool. It is True only on linux and for a text of `glibc`, white space and a rest whose fields between dots are all ints. On linux, for `glibc` and decimal numbers with dots between them, it is True exactly if the first is above 2, or is 2 with a second of at least 24, compared as numbers: False for 2.4 and 2.17."
+    source := "Lib/subprocess.py:816-864"
+    status := .proven, prop := ``Psx.SpawnLaw, thm := some ``Psx.spawnLaw_proven
+    notes := "Assumed: the module is not on Windows (_mswindows is false); an exception is of one of the named classes itself, a subclass such as PermissionError is not described (UnicodeError classes aside); each number has at most 4300 digits, the limit of int(). `are ints` is HttpMod.intOfStr, the model of int(str), also with white space, signs, underscores and other decimal digits, which the test uses. The body is that of SubprocMod/Flags.lean. Tested against CPython 3.15.2 with given os and sys (difftest/corelibs_values.py --area requests). Four wrong functions are refuted: versions compared as texts, the first number alone, the name of the library ignored, the platform ignored. Lean: ValMod/PsVal.lean." } ]
 end PyLean.CoreLibs.ValMod.Mg

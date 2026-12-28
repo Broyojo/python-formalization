@@ -93,7 +93,7 @@ Lib/urllib/request.py	1584	1589	CacheFTPHandler.__init__	__init__(self)	modelled
 Lib/urllib/request.py	1591	1592	CacheFTPHandler.setTimeout	setTimeout(self, t)	modelled	urlrequest-file	
 Lib/urllib/request.py	1594	1595	CacheFTPHandler.setMaxConns	setMaxConns(self, m)	modelled	urlrequest-file	
 Lib/urllib/request.py	1597	1607	CacheFTPHandler.connect_ftp	connect_ftp(self, user, passwd, host, port, dirs, timeout)	modelled	urlrequest-file	
-Lib/urllib/request.py	1609	1627	CacheFTPHandler.check_cache	check_cache(self)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say which entries of an actual cache are closed and taken out, and the new soonest time
+Lib/urllib/request.py	1609	1627	CacheFTPHandler.check_cache	check_cache(self)	todo		awaiting re-review: urlrequest-file,values-cacheftp-check-cache,values-cacheftp-one-connection
 Lib/urllib/request.py	1629	1633	CacheFTPHandler.clear_cache	clear_cache(self)	modelled	urlrequest-file	
 Lib/urllib/request.py	1636	1668	DataHandler.data_open	data_open(self, req)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the media type and the bytes for an actual data URL
 Lib/urllib/request.py	1673	1709	url2pathname	url2pathname(url, *, require_scheme=False, resolve_host=False)	todo		withdrawn: only opaque steps; the result for actual arguments is not stated: a statement would have to say the path for an actual URL on POSIX, and which authorities are refused

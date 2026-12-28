@@ -1,6 +1,8 @@
-"""Cases of urllib.request (parse_keqv_list, getproxies_environment) and concurrent.futures._base._create_and_install_waiters for corelibs_values.py."""
+"""Cases of urllib.request (parse_keqv_list, getproxies_environment, CacheFTPHandler.check_cache) subprocess._use_posix_spawn and concurrent.futures._base._create_and_install_waiters for corelibs_values.py."""
 
 import os
+import subprocess
+import types
 import urllib.request
 from concurrent.futures import _base
 
@@ -86,7 +88,77 @@ def call_install(states, _, how, fs, w0):
     return waiter(w), [[waiter(x) for x in f._waiters] for f in futures]
 
 
+def cache(rng):
+    n = rng.randrange(6)
+    t = rng.randrange(-3, 6)
+    keys = rng.sample(range(9), n)
+    return t, rng.choice([n, n, n - 1, 1, 0, 2, 16]), [(k, rng.randrange(9), t + rng.randrange(-3, 5)) for k in keys], t + rng.choice([-2, -1, 0, 0, 1, 2])
+
+
+class Connection:
+    def __init__(self, n, closed):
+        self.n, self.closed = n, closed
+
+    def close(self):
+        self.closed.append(self.n)
+
+
+def call_cache(t, mx, entries, soonest):
+    """The state after an exception is compared too. The times are quarters, as floats."""
+    closed = []
+    h = urllib.request.CacheFTPHandler()
+    h.setMaxConns(mx)
+    h.cache = {("u", "p", k): Connection(c, closed) for k, c, _ in entries}
+    h.timeout = {("u", "p", k): e / 4 for k, _, e in entries}
+    h.soonest = soonest / 4
+    real_time, urllib.request.time = urllib.request.time, types.SimpleNamespace(time=lambda: t / 4)
+    try:
+        out = h.check_cache()
+    except Exception as e:
+        out = (type(e).__name__, *e.args)
+    finally:
+        urllib.request.time = real_time
+    return out, [(k[2], c.n) for k, c in h.cache.items()], [(k[2], int(e * 4)) for k, e in h.timeout.items()], int(h.soonest * 4), closed
+
+
+def spawn(rng):
+    def number():
+        r = rng.random()
+        return rng.choice(["2", "2", "2", "24", "23", "25", "3", "1", "0", "30", "4", "02", "024"]) if r < .85 else rng.choice(["", "x", "2x", " 2", "24 ", "2_4", "+3", "-1", "\u0662\u0664", "rc1", "9" * 4301, "0" * 4300, "\n24"])
+
+    def version():
+        return ".".join([rng.choice(["2", "2", "2", number()])] + [number() for _ in range(rng.choice([0, 1, 1, 1, 2]))])
+
+    r = rng.random()
+    if r < .08:
+        conf = rng.choice(["AttributeError", "ValueError", "OSError", "RuntimeError", "KeyError", "TypeError"]), "m"
+    elif r < .12:
+        conf = None
+    else:
+        conf = rng.choice(["", "", "", " ", "\t"]) + rng.choice(["glibc", "glibc", "glibc", "glibc", "musl", "GLIBC", "glibc2", ""]) + rng.choice([" ", " ", " ", "  ", "\xa0", "\n", "", "-"]) + version() + rng.choice(["", "", "", " ", " 2"])
+    env = rng.choice([None] * 12 + ["0", "1", "", "2", "01", " 1"])
+    return rng.random() < .95, env, rng.choice(["linux"] * 9 + ["darwin", "sunos5", "gnu0", "freebsd15", "linux2"]), conf
+
+
+def call_spawn(has, env, platform, conf):
+    def confstr(name):
+        assert name == "CS_GNU_LIBC_VERSION"
+        if isinstance(conf, tuple):
+            raise getattr(__import__("builtins"), conf[0])(conf[1])
+        return conf
+
+    old = subprocess.os, subprocess.sys
+    subprocess.os = types.SimpleNamespace(environ={} if env is None else {"_PYTHON_SUBPROCESS_USE_POSIX_SPAWN": env}, confstr=confstr, **({"posix_spawn": None} if has else {}))
+    subprocess.sys = types.SimpleNamespace(platform=platform)
+    try:
+        return subprocess._use_posix_spawn()
+    finally:
+        subprocess.os, subprocess.sys = old
+
+
 FNS = {
+    "_use_posix_spawn": (spawn, call_spawn),
+    "CacheFTPHandler.check_cache": (cache, call_cache),
     "parse_keqv_list": (keqv, lambda l: sorted(urllib.request.parse_keqv_list(l).items())),
     "getproxies_environment": (environ, call_environ),
     "_create_and_install_waiters": (install, call_install),

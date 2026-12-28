@@ -1,7 +1,9 @@
 import PyLean.CoreLibs.ValMod.EnVal
 import PyLean.CoreLibs.ValMod.FwVal
+import PyLean.CoreLibs.ValMod.CkVal
+import PyLean.CoreLibs.ValMod.PsVal
 
-/-! `valmod.*` cases of parse_keqv_list, getproxies_environment and _create_and_install_waiters, see difftest/corelibs_values_req.py -/
+/-! `valmod.*` cases of parse_keqv_list, getproxies_environment, check_cache, _use_posix_spawn and _create_and_install_waiters, see difftest/corelibs_values_req.py -/
 
 namespace PyLean.CoreLibs.ValMod.Rq
 open PyLean
@@ -23,5 +25,11 @@ def rqRun (fn : String) (a : List V) : Option (Except V V) := match fn, a with
   | "_create_and_install_waiters", [.lst F, .str r, .str how, .lst fs, .lst w0] =>
     let p := Fw.installF ((strs F).map stIn) r how (nats fs) (w0.map fun v => match v with | .lst l => l | _ => [])
     some (p.1.map fun w => .tup [wtV w, .lst (p.2.map fun l => .lst (l.map wtV))])
+  | "CacheFTPHandler.check_cache", [.int t, .int mx, .lst L, .int s] =>
+    let r := Cft.checkF t mx (L.filterMap fun v => match v with | .tup [.int k, .int c, .int e] => some ⟨k.toNat, c.toNat, e⟩ | _ => none) s
+    let o := match r.1 with | .ok v => v | .error (.exc c a) => .tup (.str (cs c) :: a) | .error v => v
+    some (.ok (.tup [o, .lst (r.2.cache.map fun p => .tup [.int p.1, .int p.2]), .lst (r.2.tmo.map fun p => .tup [.int p.1, .int p.2]), .int r.2.soon, .lst (r.2.closed.map fun (c : Nat) => .int c)]))
+  | "_use_posix_spawn", [.bool h, env, .str p, conf] =>
+    some (Psx.spawnF ⟨h, match env with | .str t => some t | _ => none, p, match conf with | .tup [.str c, .str m] => .error (.exc (String.ofList (c.map Char.ofNat)) [.str m]) | v => .ok v⟩)
   | _, _ => none
 end PyLean.CoreLibs.ValMod.Rq
