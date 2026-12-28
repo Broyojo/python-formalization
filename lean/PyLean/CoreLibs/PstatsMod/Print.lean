@@ -124,7 +124,7 @@ def Func.lt (a b : Func) : Bool :=
   if a.file = b.file then (if a.line = b.line then ltTxt a.name b.name else decide (a.line < b.line)) else ltTxt a.file b.file
 /-- `sorted(d.keys())` -/
 def sortedKeys (d : Callers) : List Func := d.keys.mergeSort fun a b => !b.lt a
-/-- One round of the loop at :486-503; `first`: `indent` is still empty. -/
+/-- One round of the loop at :486-503; `first`: `indent` is still empty. The compiler makes `'%s(%r) %s' % (name, value, ...)` with a literal format into an f-string, so `value` becomes a text before the entry of `func` is looked up. -/
 def callRow (n : Nat) (d : Callers) (first : Bool) (f : Func) : P σ Unit := do
   let ind := if first then 0 else 1
   let name ← lift (stdR f)
@@ -135,8 +135,8 @@ def callRow (n : Nat) (d : Callers) (first : Bool) (f : Func) : P σ Unit := do
     let s := rjust (7 + 2 * ind) s ++ [32] ++ f8 tt ++ [32] ++ f8 ct ++ [32, 32] ++ name
     pr W [spaces (ind * (n + 1)) ++ s]
   | some (.calls c) => do
-    let e ← entryOf f
     let c ← lift (decR c)
+    let e ← entryOf f
     let s := name ++ [40] ++ c ++ [41, 32] ++ f8 e.ct
     pr W [spaces (ind * (n + 3)) ++ s]
 def callRows (n : Nat) (d : Callers) : Bool → List Func → P σ Unit

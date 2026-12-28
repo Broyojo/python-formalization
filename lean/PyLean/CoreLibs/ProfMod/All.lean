@@ -71,6 +71,8 @@ def StatsWrong : Prop :=
   ¬CreateLaw @wCr1 ∧ ¬CreateLaw @wCr2 ∧ ¬CreateLaw @wCr3 ∧ ¬SnapLaw wSn1 ∧ ¬SnapLaw wSn2 ∧ ¬SnapLaw wSn3 ∧ ¬ReportLaw @wPs1 ∧ ¬ReportLaw @wPs2 ∧ ¬ReportLaw @wPs3 ∧ ¬ReportLaw @wPs4 ∧ ¬DumpStatsLaw @wDm1 ∧ ¬DumpStatsLaw @wDm2 ∧ ¬DumpStatsLaw @wDm3
 theorem statsWrong_proven : StatsWrong := ⟨wCr1_no, wCr2_no, wCr3_no, wSn1_no, wSn2_no, wSn3_no, wPs1_no, wPs2_no, wPs3_no, wPs4_no, wDm1_no, wDm2_no, wDm3_no⟩
 /-- `snapshot_stats` once more, with dicts that are objects: its copies -/
+def CopyAll : Prop := CopyLaw snapshotHeld
+theorem copyAll_proven : CopyAll := copy_law
 def CopyWrong : Prop := ¬CopyLaw wHe1 ∧ ¬CopyLaw wHe2 ∧ ¬CopyLaw wHe3
 theorem copyWrong_proven : CopyWrong := ⟨wHe1_no, wHe2_no, wHe3_no⟩
 def RunsAll : Prop :=

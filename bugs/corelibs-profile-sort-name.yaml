@@ -1,0 +1,58 @@
+id: corelibs-profile-sort-name
+title: "profile: python -m profile -s name script.py ends in a TypeError instead of a report"
+priority: P3
+kind: internal-error
+module: corelibs
+files: [Lib/profile.py, Lib/pstats.py]
+functions: ["main", "Profile.runctx", "Profile.set_cmd", "Profile.print_stats", "Stats.sort_stats"]
+summary: |
+  `python -m profile -s name script.py` runs the script and then prints a traceback in place of the report. The same with -s nfl. It fails for
+  every script. With the other words of pstats (calls, ncalls, cumtime, cumulative, file, filename, line, module, pcalls, stdname, time, tottime)
+  and their abbreviations it works, as it does for `python -m cProfile -s name script.py` and for `python -m profile -s name -m module`.
+  From code: profile.runctx(compile(...), globals, locals, None, 'name'), or 'nfl'.
+likelihood: |
+  High as a defect: a documented command with a documented sort key fails for every script. Low impact: profile is deprecated since 3.15.
+maybe_intended: |
+  No. name is one of the keys of the table in Doc/library/pstats.rst, and cProfile sorts by it.
+reproducer: |
+  import os, subprocess, sys, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      script = os.path.join(d, "script.py")
+      with open(script, "w") as f:
+          f.write("x = 1\n")
+      bad = {}
+      for word in ("name", "nfl", "time", "stdname"):
+          r = subprocess.run([sys.executable, "-W", "ignore", "-m", "profile", "-s", word, script], capture_output=True, text=True)
+          bad[word] = (r.returncode, r.stderr.strip().split("\n")[-1])
+          print(word, *bad[word])
+  if [bad[w][0] for w in ("name", "nfl", "time", "stdname")] == [1, 1, 0, 0] and "'<' not supported between instances of 'code' and 'str'" in bad["name"][1]:
+      print("REPRODUCED corelibs-profile-sort-name")
+expected: |
+  A report sorted by the names of the functions.
+observed: |
+  TypeError: '<' not supported between instances of 'code' and 'str', for name and nfl. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and
+  /usr/bin/python3.14.
+promised_by: |
+  Doc/library/profiling.tracing.rst:97-101, of the same option of profiling.tracing (cProfile): "Sort the output by the specified key. This accepts any of the sort
+  keys recognized by pstats.Stats.sort_stats, such as cumulative, time, calls, or name." Doc/library/pstats.rst:210-212 has name and nfl among the keys.
+cause: |
+  Lib/profile.py:602 compiles the script, and :612 gives the code object to runctx. Profile.runctx calls set_cmd(cmd) (:430), which calls
+  simulate_call(cmd) (:356), so that the stats have the function ('profile', 0, <code object>). Lib/pstats.py:266-271 sorts tuples that hold the three parts
+  of the name, and TupleComp.compare (:571) compares the code object with 'profiler', the name of the first made-up function. The words name and nfl have
+  column 6 (the name) first. The words that sort by the text of the whole name (stdname) have a text there, and no other word uses the column.
+possible_fix: |
+  In runctx, set_cmd(cmd if isinstance(cmd, str) else repr(cmd)), as runcall does with the repr of its function; the reports print that text already.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs --repo python/cpython profile sort TypeError",
+    "gh search issues --include-prs --repo python/cpython python profile sort option",
+    "gh search issues --include-prs --repo python/cpython profile print_stats sort TypeError",
+    "gh search issues --include-prs --repo python/cpython profile sort name code object",
+    "gh search issues --include-prs --repo python/cpython profile not supported between instances code str",
+    "gh search issues --include-prs --repo python/cpython profile set_cmd code",
+    "gh search issues --include-prs --repo python/cpython profile nfl sort",
+    "gh search issues --include-prs --repo python/cpython pstats sort name TypeError",
+    "gh search issues --include-prs --repo python/cpython \"python -m profile\""]
+lean:
+  property: PyLean.CoreLibs.ProfMod.ScriptSorts
+  theorem: PyLean.CoreLibs.ProfMod.scriptSorts_refuted

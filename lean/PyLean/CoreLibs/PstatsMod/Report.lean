@@ -376,11 +376,11 @@ theorem heading_law : HeadingLaw @printCallHeading := by
 def Before (a b : Func) : Prop := ltTxt a.file b.file = true ∨ a.file = b.file ∧ (a.line < b.line ∨ a.line = b.line ∧ ltTxt a.name b.name = true)
 /-- The items of the dict, sorted by their functions -/
 def InKeyOrder (d l : Callers) : Prop := l.Perm d ∧ l.Pairwise fun p q => ¬Before q.1 p.1
-/-- The line of a caller; the first one comes behind the arrow, the others are moved below it. The number of an old profile stands behind the name, with the cumulative time of the caller itself, which has to be in the table. A number of more than 4300 digits is the ValueError, that of the caller's line before anything else. -/
+/-- The line of a caller; the first one comes behind the arrow, the others are moved below it. The number of an old profile stands behind the name, with the cumulative time of the caller itself, which has to be in the table. A line or number of more than 4300 digits is the ValueError; that comes before the KeyError. -/
 def CallRow (o : Obj) (n : Nat) (a : Bool × Func × Caller) (t : List Txt) (r : R Unit) : Prop := match a with
   | (first, f, .prof nc cc tt ct) => (t, r) = upTo [shown [f.line, nc, cc] ((if first then [] else blank (n + 1)) ++ right (if first then 7 else 9) (if nc = cc then dec nc else dec nc ++ tx "/" ++ dec cc) ++ sp ++ f8 tt ++ sp ++ f8 ct ++ tx "  " ++ stdString f), .ok nl]
-  | (first, f, .calls c) => (Long f.line ∧ t = [] ∧ r = .error tooLong) ∨ (¬Long f.line ∧ f ∉ o.stats.keys ∧ t = [] ∧ r = .error (noFunc f)) ∨
-      (¬Long f.line ∧ ∃ e, o.stats.get f = some e ∧ (t, r) = upTo [shown [c] ((if first then [] else blank (n + 3)) ++ stdString f ++ tx "(" ++ dec c ++ tx ") " ++ f8 e.ct), .ok nl])
+  | (first, f, .calls c) => ((Long f.line ∨ Long c) ∧ t = [] ∧ r = .error tooLong) ∨ (¬(Long f.line ∨ Long c) ∧ f ∉ o.stats.keys ∧ t = [] ∧ r = .error (noFunc f)) ∨
+      (¬(Long f.line ∨ Long c) ∧ ∃ e, o.stats.get f = some e ∧ (t, r) = upTo [.ok ((if first then [] else blank (n + 3)) ++ stdString f ++ tx "(" ++ dec c ++ tx ") " ++ f8 e.ct), .ok nl])
 def marked (l : Callers) : List (Bool × Func × Caller) := match l with | [] => [] | p :: l => (true, p) :: l.map fun q => (false, q)
 /-- `print_call_line` -/
 def CallLine (o : Obj) (n : Nat) (f : Func) (d : Callers) (arrow : Txt) (t : List Txt) (r : R Unit) : Prop :=
@@ -487,17 +487,22 @@ theorem row_law (W : Stream σ) (o : Obj) (n : Nat) (d : Callers) (first : Bool)
     refine writes_eq (writes_end (does_pr [_] _)) ?_
     cases first <;> simp [piece, List.intersperse, right, rjust, spaces, blank, sp, nl, tx, List.append_assoc]
   | calls m =>
+    dsimp only
+    rw [decR_eq]
     by_cases hf : Long f.line
-    · exact ⟨[], _, .inl ⟨hf, rfl, rfl⟩, does_lift_err (by simp [shown, hf])⟩
+    · exact ⟨[], _, .inl ⟨.inl hf, rfl, rfl⟩, does_lift_err (by simp [shown, hf])⟩
     · have hn : shown [f.line] (stdString f) = .ok (stdString f) := by simp [shown, hf]
-      rcases does_entry W o f with ⟨e, h, h'⟩ | ⟨h, h'⟩
-      · refine ⟨_, _, .inr (.inr ⟨hf, e, h, rfl⟩), does_lift_ok hn (does_bind (l := []) h' ?_)⟩
-        dsimp only
-        rw [decR_eq]
-        refine writes_lift (g := fun c => (if first then [] else blank (n + 3)) ++ stdString f ++ tx "(" ++ c ++ tx ") " ++ f8 e.ct) ?_
-        refine writes_eq (writes_end (does_pr [_] _)) ?_
-        cases first <;> simp [piece, List.intersperse, spaces, blank, sp, nl, tx, List.append_assoc]
-      · exact ⟨[], _, .inr (.inl ⟨hf, h, rfl, rfl⟩), does_lift_ok hn (does_stop h')⟩
+      by_cases hm : Long m
+      · exact ⟨[], _, .inl ⟨.inr hm, rfl, rfl⟩, does_lift_ok hn (does_lift_err (by simp [shown, hm]))⟩
+      · have hd : shown [m] (dec m) = .ok (dec m) := by simp [shown, hm]
+        have hh : ¬(Long f.line ∨ Long m) := fun h => h.elim hf hm
+        rcases does_entry W o f with ⟨e, h, h'⟩ | ⟨h, h'⟩
+        · refine ⟨_, _, .inr (.inr ⟨hh, e, h, rfl⟩), does_lift_ok hn (does_lift_ok hd (does_bind (l := []) h' ?_))⟩
+          have key : ∀ x : Txt, Does W (pr W [x]) o [x, nl] (.ok ()) := fun x => does_pr [x] _
+          have := key ((if first then [] else blank (n + 3)) ++ stdString f ++ tx "(" ++ dec m ++ tx ") " ++ f8 e.ct)
+          refine Eq.mp (congrArg (fun x => Does W (pr W [x]) o _ _) ?_) this
+          cases first <;> simp [spaces, blank, tx, List.append_assoc]
+        · exact ⟨[], _, .inr (.inl ⟨hh, h, rfl, rfl⟩), does_lift_ok hn (does_lift_ok hd (does_stop h'))⟩
 theorem rows_each (W : Stream σ) (o : Obj) (n : Nat) (d : Callers) (l : Callers) : callRows W n d false (l.map (·.1)) = each (l.map fun q => (false, q)) fun a : Bool × Func × Caller => callRow W n d a.1 a.2.1 := by
   induction l with
   | nil => rfl
