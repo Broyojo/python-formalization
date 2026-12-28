@@ -1,0 +1,40 @@
+id: textlibs-pdb-break-generic-function
+title: "pdb: break on a function with type parameters, before its def has run, ends in an uncaught StopIteration (gh-125885 is fixed only in part)"
+priority: P3
+kind: wrong-behaviour
+module: textlibs
+status: new
+files: [Lib/pdb.py]
+functions: [find_function]
+summary: |
+  `python -m pdb k.py` and then `break g`, where k.py has `def g[T](x):`, raises StopIteration out of find_function. pdb prints the traceback, says "Uncaught exception. Entering post mortem debugging" and stops inside itself. A breakpoint on a function without type parameters works. The code of a module has for such a def one code object among its constants, '<generic parameters of g>', and that of g is a constant of that one. find_function looks only at the constants of the module, with next() and no default. When the def has run already, `break g` uses the function object and works; that is what the test of gh-125892 does.
+likelihood: |
+  Moderate for code with PEP 695 syntax: to set a breakpoint on a function right after the start of pdb is the usual way.
+maybe_intended: |
+  No. The pattern allows for type parameters, and the comment says "We should always be able to find the code object here".
+reproducer: |
+  import pdb, linecache
+  source = 'def h(x):\n    return x\ndef g[T](x):\n    return x\n'
+  linecache.cache['<k>'] = (len(source), None, source.splitlines(True), '<k>')
+  print(pdb.find_function('h', '<k>'))
+  try:
+      print(pdb.find_function('g', '<k>'))
+  except StopIteration:
+      print('REPRODUCED textlibs-pdb-break-generic-function')
+expected: |
+  ('h', '<k>', 2) and ('g', '<k>', 4)
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): ('h', '<k>', 2), and then StopIteration. REPRODUCED (twice each). With `python -m pdb k.py` and `b g` on 3.15.2: the traceback, and post mortem debugging in find_function.
+promised_by: |
+  gh-125885, which asks for just this and was closed as completed. Library reference, pdb, break: "With a function argument, set a break at the first executable statement within that function. function can be any expression that evaluates to a function in the current namespace." That a name works before its def has run is not documented, but find_function is there for it, and no command should end in an uncaught exception.
+cause: |
+  Lib/pdb.py:160-161: next(c for c in code.co_consts if isinstance(c, CodeType) and c.co_name == funcname).
+possible_fix: |
+  Look for the code object in the constants of the code objects too, or at least in those of one whose name starts with '<generic parameters of'.
+duplicates:
+  issues: []
+  related: [125885, 125884, 125892, 141982, 141983]
+  queries: ["pdb find_function generic function", "pdb break generic function StopIteration", "pdb break type parameters", "find_function StopIteration", "pdb generic parameters breakpoint", "pdb PEP 695 function", "pdb break type parameter syntax", "pdb find_function type params", "pdb breakpoint generic", "pdb find_function co_consts next", "pdb cannot set breakpoint generic function PEP 695", "pdb break async def", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.GenericHere
+  theorem: PyLean.TextLibs.Pdb.genericHere_refuted
