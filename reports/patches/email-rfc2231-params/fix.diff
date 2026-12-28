@@ -1,0 +1,128 @@
+diff --git a/Lib/email/message.py b/Lib/email/message.py
+index 093b901..5ca6458 100644
+--- a/Lib/email/message.py
++++ b/Lib/email/message.py
+@@ -10,6 +10,7 @@ import binascii
+ import re
+ import quopri
+ from io import BytesIO, StringIO
++from urllib.parse import quote
+ 
+ # Intrapackage imports
+ from email import utils
+@@ -107,6 +108,19 @@ def _unquotevalue(value):
+         return utils.unquote(value)
+ 
+ 
++def _parsedvalue(value):
++    # In a parsed RFC 2231 value each character stands for one octet.
++    # _formatparam() needs the text, to encode it once and not twice.
++    if isinstance(value, tuple):
++        charset, language, text = value
++        try:
++            text = text.encode('latin-1').decode(charset or 'ascii')
++        except (LookupError, UnicodeError):
++            pass
++        return charset, language, text
++    return value
++
++
+ def _decode_uu(encoded):
+     """Decode uuencoded data."""
+     decoded_lines = []
+@@ -781,7 +795,8 @@ class Message:
+                 if old_param.lower() == param.lower():
+                     append_param = _formatparam(param, value, requote)
+                 else:
+-                    append_param = _formatparam(old_param, old_value, requote)
++                    append_param = _formatparam(
++                        old_param, _parsedvalue(old_value), requote)
+                 if not ctype:
+                     ctype = append_param
+                 else:
+@@ -806,6 +821,7 @@ class Message:
+         new_ctype = ''
+         for p, v in self.get_params(header=header, unquote=requote):
+             if p.lower() != param.lower():
++                v = _parsedvalue(v)
+                 if not new_ctype:
+                     new_ctype = _formatparam(p, v, requote)
+                 else:
+@@ -845,7 +861,7 @@ class Message:
+         self[header] = type
+         # Skip the first param; it's the old type.
+         for p, v in params[1:]:
+-            self.set_param(p, v, header, requote)
++            self.set_param(p, _parsedvalue(v), header, requote)
+ 
+     def get_filename(self, failobj=None):
+         """Return the filename associated with the payload if present.
+@@ -913,6 +929,13 @@ class Message:
+                 for k, v in newparams:
+                     if v == '':
+                         parts.append(k)
++                    elif isinstance(v, tuple):
++                        # Write the octets back as they were.
++                        charset, language, text = _unquotevalue(v)
++                        parts.append("%s*=%s'%s'%s" % (
++                            k, charset or '', language or '',
++                            quote(text, safe='', encoding='latin-1',
++                                  errors='replace')))
+                     else:
+                         parts.append('%s=%s' % (k, v))
+                 val = SEMISPACE.join(parts)
+diff --git a/Lib/test/test_email/test_email.py b/Lib/test/test_email/test_email.py
+index b526952..3de818f 100644
+--- a/Lib/test/test_email/test_email.py
++++ b/Lib/test/test_email/test_email.py
+@@ -5592,6 +5592,41 @@ Do you like this message?
+ -Me
+ """)
+ 
++    def test_other_params_are_kept(self):
++        # Changing the header must not change its RFC 2231 encoded parameters.
++        name = "name*=utf-8'en'%C3%A9%20%22x%22"
++        for header, change, expected in [
++            (f'text/plain; a=b; {name}',
++             lambda msg: msg.set_param('a', 'c'),
++             f'text/plain; a="c"; {name}'),
++            (f'text/plain; a=b; {name}',
++             lambda msg: msg.del_param('a'),
++             f'text/plain; {name}'),
++            (f'text/plain; {name}',
++             lambda msg: msg.set_type('text/html'),
++             f'text/html; {name}'),
++            (f'multipart/mixed; {name}',
++             lambda msg: msg.set_boundary('b'),
++             f'multipart/mixed; {name}; boundary="b"'),
++        ]:
++            with self.subTest(expected=expected):
++                msg = Message()
++                msg['Content-Type'] = header
++                change(msg)
++                self.assertEqual(msg['Content-Type'], expected)
++
++    def test_generator_keeps_rfc2231_param_without_boundary(self):
++        for charset in 'utf-8', 'unknown-8bit', '':
++            with self.subTest(charset=charset):
++                msg = Message()
++                msg['Content-Type'] = (
++                    f"multipart/mixed; name*={charset}''%C3%A9")
++                name = msg.get_param('name')
++                msg.attach(Message())
++                msg = email.message_from_string(msg.as_string())
++                self.assertTrue(msg.is_multipart())
++                self.assertEqual(msg.get_param('name'), name)
++
+     def test_set_param_requote(self):
+         msg = Message()
+         msg.set_param('title', 'foo')
+diff --git a/Misc/NEWS.d/next/Library/2026-12-28-03-10-00.gh-issue-XXXXXX.pArOct.rst b/Misc/NEWS.d/next/Library/2026-12-28-03-10-00.gh-issue-XXXXXX.pArOct.rst
+new file mode 100644
+index 0000000..dba203c
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-28-03-10-00.gh-issue-XXXXXX.pArOct.rst
+@@ -0,0 +1,3 @@
++Fix :class:`email.message.Message` methods that rewrite a header: ``set_param()``,
++``del_param()``, ``set_type()`` and ``set_boundary()`` no longer damage
++non-ASCII values of the other :rfc:`2231` encoded parameters.

@@ -1,0 +1,42 @@
+diff --git a/Lib/email/message.py b/Lib/email/message.py
+index 093b901..5b1417e 100644
+--- a/Lib/email/message.py
++++ b/Lib/email/message.py
+@@ -767,7 +767,7 @@ class Message:
+             ctype = 'text/plain'
+         else:
+             ctype = self.get(header)
+-        if not self.get_param(param, header=header):
++        if self.get_param(param, header=header) is None:
+             if not ctype:
+                 ctype = _formatparam(param, value, requote)
+             else:
+diff --git a/Lib/test/test_email/test_email.py b/Lib/test/test_email/test_email.py
+index b526952..132355f 100644
+--- a/Lib/test/test_email/test_email.py
++++ b/Lib/test/test_email/test_email.py
+@@ -527,6 +527,16 @@ class TestMessageAPI(TestEmailBase):
+         msg.set_param('charset', 'iso-9999-xx', header='X-Jimmy')
+         eq(msg.get_param('charset', header='X-Jimmy'), 'iso-9999-xx')
+ 
++    def test_set_param_replaces_empty_value(self):
++        for old in 'charset=""', 'charset=', 'charset':
++            with self.subTest(old=old):
++                msg = Message()
++                msg['Content-Type'] = f'text/plain; {old}; format=flowed'
++                msg.set_param('charset', 'utf-8')
++                self.assertEqual(msg.get_params(), [('text/plain', ''),
++                                                    ('charset', 'utf-8'),
++                                                    ('format', 'flowed')])
++
+     def test_del_param(self):
+         eq = self.assertEqual
+         msg = self._msgobj('msg_05.txt')
+diff --git a/Misc/NEWS.d/next/Library/2026-12-28-03-00-00.gh-issue-XXXXXX.sEtPar.rst b/Misc/NEWS.d/next/Library/2026-12-28-03-00-00.gh-issue-XXXXXX.sEtPar.rst
+new file mode 100644
+index 0000000..7be31f5
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-28-03-00-00.gh-issue-XXXXXX.sEtPar.rst
+@@ -0,0 +1,2 @@
++Fix :meth:`email.message.Message.set_param`: a parameter with an empty value is
++now replaced.  Previously, a second parameter with the same name was added.

@@ -9,6 +9,9 @@ summary: |
   If the Content-Type has an encoded parameter (name*=utf-8''%C3%A9), set_boundary writes name=('utf-8', '', '"\xc3\xa9"').
   If the value is not ASCII, as_string() then writes the whole Content-Type as an encoded word, so that a reader does not see a multipart.
   The generator calls set_boundary itself for a multipart without a boundary, so as_string() is enough to lose the parameter.
+  Found later, while a fix was tested (2026-12-28, 3.15.2, main and 3.14.4): set_param (when it replaces a parameter), del_param and
+  set_type encode such a parameter a second time, name*=utf-8''%C3%A9 becomes name*=utf-8''%C3%83%C2%A9, so get_filename() gives
+  another name. A parsed value has one character per octet, and _formatparam takes it for text. Not part of the Lean refutation.
 likelihood: |
   Low: it needs a multipart with an encoded parameter, such as name*, and no boundary, or a call of set_boundary.
 maybe_intended: |
