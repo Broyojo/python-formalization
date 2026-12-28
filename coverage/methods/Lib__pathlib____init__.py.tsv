@@ -85,7 +85,7 @@ Lib/pathlib/__init__.py	998	1009	Path.write_text	write_text(self, data, encoding
 Lib/pathlib/__init__.py	1014	1020	Path._filter_trailing_slash	_filter_trailing_slash(self, paths)	modelled	pl-iterate	
 Lib/pathlib/__init__.py	1022	1026	Path._from_dir_entry	_from_dir_entry(self, dir_entry, path_str)	modelled	pl-iterate	
 Lib/pathlib/__init__.py	1028	1040	Path.iterdir	iterdir(self)	modelled	pl-iterate	
-Lib/pathlib/__init__.py	1042	1070	Path.glob	glob(self, pattern, *, case_sensitive=None, recurse_symlinks=False)	todo		awaiting re-review: pl-iterate,pl-glob-tree,pl-glob-root-stays,pl-glob-links-only
+Lib/pathlib/__init__.py	1042	1070	Path.glob	glob(self, pattern, *, case_sensitive=None, recurse_symlinks=False)	modelled	pl-iterate,pl-glob-tree,pl-glob-root-stays,pl-glob-links-only	
 Lib/pathlib/__init__.py	1072	1079	Path.rglob	rglob(self, pattern, *, case_sensitive=None, recurse_symlinks=False)	modelled	pl-iterate	
 Lib/pathlib/__init__.py	1081	1091	Path.walk	walk(self, top_down=True, on_error=None, follow_symlinks=False)	modelled	pl-iterate	
 Lib/pathlib/__init__.py	1093	1121	Path.absolute	absolute(self)	modelled	pl-place,rt-pathlib-absolute	

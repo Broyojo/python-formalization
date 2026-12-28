@@ -14,72 +14,72 @@ Lib/bdb.py	142	150	_MonitoringTracer.exception_callback	exception_callback(self,
 Lib/bdb.py	152	154	_MonitoringTracer.opcode_callback	opcode_callback(self, frame, code, offset)	todo		
 Lib/bdb.py	156	168	_MonitoringTracer.update_local_events	update_local_events(self, frame=None)	todo		
 Lib/bdb.py	170	177	_MonitoringTracer._get_lineno	_get_lineno(self, code, offset)	todo		
-Lib/bdb.py	194	213	Bdb.__init__	__init__(self, skip=None, backend='settrace')	todo		awaiting re-review: bdb-run
-Lib/bdb.py	215	230	Bdb.canonic	canonic(self, filename)	todo		awaiting re-review: bdb-set-break
-Lib/bdb.py	232	236	Bdb.start_trace	start_trace(self)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	238	242	Bdb.stop_trace	stop_trace(self)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	244	249	Bdb.reset	reset(self)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	252	255	Bdb.set_enterframe	set_enterframe(self, frame)	todo		awaiting re-review: bdb-events,bdb-enterframe
-Lib/bdb.py	257	293	Bdb.trace_dispatch	trace_dispatch(self, frame, event, arg)	todo		awaiting re-review: bdb-events,bdb-enterframe
-Lib/bdb.py	295	313	Bdb.dispatch_line	dispatch_line(self, frame)	todo		awaiting re-review: bdb-events
-Lib/bdb.py	315	341	Bdb.dispatch_call	dispatch_call(self, frame, arg)	todo		awaiting re-review: bdb-events
-Lib/bdb.py	343	372	Bdb.dispatch_return	dispatch_return(self, frame, arg)	todo		awaiting re-review: bdb-events
-Lib/bdb.py	374	401	Bdb.dispatch_exception	dispatch_exception(self, frame, arg)	todo		awaiting re-review: bdb-events
-Lib/bdb.py	403	416	Bdb.dispatch_opcode	dispatch_opcode(self, frame, arg)	todo		awaiting re-review: bdb-events
-Lib/bdb.py	422	429	Bdb.is_skipped_module	is_skipped_module(self, module_name)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	431	444	Bdb.stop_here	stop_here(self, frame)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	446	471	Bdb.break_here	break_here(self, frame)	todo		awaiting re-review: bdb-effective
-Lib/bdb.py	473	478	Bdb.do_clear	do_clear(self, arg)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	480	489	Bdb.break_anywhere	break_anywhere(self, frame)	todo		awaiting re-review: bdb-set-break
-Lib/bdb.py	491	499	Bdb._lineno_in_frame	_lineno_in_frame(self, lineno, frame)	todo		awaiting re-review: bdb-set-break
-Lib/bdb.py	504	506	Bdb.user_call	user_call(self, frame, argument_list)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	508	510	Bdb.user_line	user_line(self, frame)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	512	514	Bdb.user_return	user_return(self, frame, return_value)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	516	518	Bdb.user_exception	user_exception(self, frame, exc_info)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	520	522	Bdb.user_opcode	user_opcode(self, frame)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	524	534	Bdb._set_trace_opcodes	_set_trace_opcodes(self, trace_opcodes)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	536	554	Bdb._set_stopinfo	_set_stopinfo(self, stopframe, returnframe, stoplineno=0, opcode=False, cmdframe=None, cmdlineno=None)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	556	564	Bdb._set_caller_tracefunc	_set_caller_tracefunc(self, current_frame)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	569	576	Bdb.set_until	set_until(self, frame, lineno=None)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	578	582	Bdb.set_step	set_step(self)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	584	586	Bdb.set_stepinstr	set_stepinstr(self)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	588	590	Bdb.set_next	set_next(self, frame)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	592	597	Bdb.set_return	set_return(self, frame)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	599	625	Bdb.set_trace	set_trace(self, frame=None)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	627	645	Bdb.set_continue	set_continue(self)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	647	655	Bdb.set_quit	set_quit(self)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	664	668	Bdb._add_to_breaks	_add_to_breaks(self, filename, lineno)	todo		awaiting re-review: bdb-set-break
-Lib/bdb.py	670	692	Bdb.set_break	set_break(self, filename, lineno, temporary=False, cond=None, funcname=None)	todo		awaiting re-review: bdb-set-break
-Lib/bdb.py	694	703	Bdb._load_breaks	_load_breaks(self)	todo		awaiting re-review: bdb-set-break
-Lib/bdb.py	705	716	Bdb._prune_breaks	_prune_breaks(self, filename, lineno)	todo		awaiting re-review: bdb-clear
-Lib/bdb.py	718	733	Bdb.clear_break	clear_break(self, filename, lineno)	todo		awaiting re-review: bdb-clear
-Lib/bdb.py	735	746	Bdb.clear_bpbynumber	clear_bpbynumber(self, arg)	todo		awaiting re-review: bdb-clear
-Lib/bdb.py	748	761	Bdb.clear_all_file_breaks	clear_all_file_breaks(self, filename)	todo		awaiting re-review: bdb-clear
-Lib/bdb.py	763	774	Bdb.clear_all_breaks	clear_all_breaks(self)	todo		awaiting re-review: bdb-clear
-Lib/bdb.py	776	794	Bdb.get_bpbynumber	get_bpbynumber(self, arg)	todo		awaiting re-review: bdb-clear
-Lib/bdb.py	796	800	Bdb.get_break	get_break(self, filename, lineno)	todo		awaiting re-review: bdb-questions
-Lib/bdb.py	802	810	Bdb.get_breaks	get_breaks(self, filename, lineno)	todo		awaiting re-review: bdb-questions
-Lib/bdb.py	812	821	Bdb.get_file_breaks	get_file_breaks(self, filename)	todo		awaiting re-review: bdb-questions
-Lib/bdb.py	823	825	Bdb.get_all_breaks	get_all_breaks(self)	todo		awaiting re-review: bdb-questions
-Lib/bdb.py	830	851	Bdb.get_stack	get_stack(self, f, t)	todo		awaiting re-review: bdb-stack
-Lib/bdb.py	853	881	Bdb.format_stack_entry	format_stack_entry(self, frame_lineno, lprefix=': ')	todo		awaiting re-review: bdb-stack
-Lib/bdb.py	883	886	Bdb.disable_current_event	disable_current_event(self)	todo		awaiting re-review: bdb-events
-Lib/bdb.py	888	891	Bdb.restart_events	restart_events(self)	todo		awaiting re-review: bdb-events
-Lib/bdb.py	897	917	Bdb.run	run(self, cmd, globals=None, locals=None)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	919	937	Bdb.runeval	runeval(self, expr, globals=None, locals=None)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	939	942	Bdb.runctx	runctx(self, cmd, globals, locals)	todo		awaiting re-review: bdb-run
-Lib/bdb.py	946	961	Bdb.runcall	runcall(self, func, /, *args, **kwds)	todo		awaiting re-review: bdb-run
+Lib/bdb.py	194	213	Bdb.__init__	__init__(self, skip=None, backend='settrace')	modelled	bdb-run	
+Lib/bdb.py	215	230	Bdb.canonic	canonic(self, filename)	modelled	bdb-set-break	
+Lib/bdb.py	232	236	Bdb.start_trace	start_trace(self)	todo		withdrawn: The body is one branch, tracer.start_trace(self.trace_dispatch) for monitoring and sys.settrace(self.trace_dispatch) else; the model has no branch, only on := true. sys.settrace for both backends passes (run: then the tool bdbtracer is never registered). State per backend which of the two is called, with trace_dispatch, as EvLaw does for restart_events.; entries were bdb-run
+Lib/bdb.py	238	242	Bdb.stop_trace	stop_trace(self)	todo		withdrawn: The body is one branch, tracer.stop_trace() for monitoring and sys.settrace(None) else; the model has no branch, only on := false. sys.settrace(None) for both backends passes, though it leaves the monitoring tool on. State per backend which of the two is called.; entries were bdb-run
+Lib/bdb.py	244	249	Bdb.reset	reset(self)	modelled	bdb-run	
+Lib/bdb.py	252	255	Bdb.set_enterframe	set_enterframe(self, frame)	modelled	bdb-events,bdb-enterframe	
+Lib/bdb.py	257	293	Bdb.trace_dispatch	trace_dispatch(self, frame, event, arg)	modelled	bdb-events,bdb-enterframe	
+Lib/bdb.py	295	313	Bdb.dispatch_line	dispatch_line(self, frame)	modelled	bdb-events	
+Lib/bdb.py	315	341	Bdb.dispatch_call	dispatch_call(self, frame, arg)	modelled	bdb-events	
+Lib/bdb.py	343	372	Bdb.dispatch_return	dispatch_return(self, frame, arg)	modelled	bdb-events	
+Lib/bdb.py	374	401	Bdb.dispatch_exception	dispatch_exception(self, frame, arg)	modelled	bdb-events	
+Lib/bdb.py	403	416	Bdb.dispatch_opcode	dispatch_opcode(self, frame, arg)	modelled	bdb-events	
+Lib/bdb.py	422	429	Bdb.is_skipped_module	is_skipped_module(self, module_name)	modelled	bdb-commands	
+Lib/bdb.py	431	444	Bdb.stop_here	stop_here(self, frame)	modelled	bdb-commands	
+Lib/bdb.py	446	471	Bdb.break_here	break_here(self, frame)	modelled	bdb-effective	
+Lib/bdb.py	473	478	Bdb.do_clear	do_clear(self, arg)	modelled	bdb-breakpoint	
+Lib/bdb.py	480	489	Bdb.break_anywhere	break_anywhere(self, frame)	modelled	bdb-set-break	
+Lib/bdb.py	491	499	Bdb._lineno_in_frame	_lineno_in_frame(self, lineno, frame)	modelled	bdb-set-break	
+Lib/bdb.py	504	506	Bdb.user_call	user_call(self, frame, argument_list)	modelled	bdb-breakpoint	
+Lib/bdb.py	508	510	Bdb.user_line	user_line(self, frame)	modelled	bdb-breakpoint	
+Lib/bdb.py	512	514	Bdb.user_return	user_return(self, frame, return_value)	modelled	bdb-breakpoint	
+Lib/bdb.py	516	518	Bdb.user_exception	user_exception(self, frame, exc_info)	modelled	bdb-breakpoint	
+Lib/bdb.py	520	522	Bdb.user_opcode	user_opcode(self, frame)	modelled	bdb-breakpoint	
+Lib/bdb.py	524	534	Bdb._set_trace_opcodes	_set_trace_opcodes(self, trace_opcodes)	modelled	bdb-commands	
+Lib/bdb.py	536	554	Bdb._set_stopinfo	_set_stopinfo(self, stopframe, returnframe, stoplineno=0, opcode=False, cmdframe=None, cmdlineno=None)	modelled	bdb-commands	
+Lib/bdb.py	556	564	Bdb._set_caller_tracefunc	_set_caller_tracefunc(self, current_frame)	modelled	bdb-commands	
+Lib/bdb.py	569	576	Bdb.set_until	set_until(self, frame, lineno=None)	modelled	bdb-commands	
+Lib/bdb.py	578	582	Bdb.set_step	set_step(self)	modelled	bdb-commands	
+Lib/bdb.py	584	586	Bdb.set_stepinstr	set_stepinstr(self)	modelled	bdb-commands	
+Lib/bdb.py	588	590	Bdb.set_next	set_next(self, frame)	modelled	bdb-commands	
+Lib/bdb.py	592	597	Bdb.set_return	set_return(self, frame)	modelled	bdb-commands	
+Lib/bdb.py	599	625	Bdb.set_trace	set_trace(self, frame=None)	modelled	bdb-run	
+Lib/bdb.py	627	645	Bdb.set_continue	set_continue(self)	modelled	bdb-commands	
+Lib/bdb.py	647	655	Bdb.set_quit	set_quit(self)	modelled	bdb-commands	
+Lib/bdb.py	664	668	Bdb._add_to_breaks	_add_to_breaks(self, filename, lineno)	modelled	bdb-set-break	
+Lib/bdb.py	670	692	Bdb.set_break	set_break(self, filename, lineno, temporary=False, cond=None, funcname=None)	todo		withdrawn: An int of more than 4300 digits (line asked for) is in the statement (any Int, printed by toString), but CPython raises ValueError 'Exceeds the limit (4300 digits)...' there; run on 3.15.2. set_break(f, 10**5000) raises and gives no text. All else is fixed. Mirror the limit, or bound the int / write the limit in the entry.; entries were bdb-set-break
+Lib/bdb.py	694	703	Bdb._load_breaks	_load_breaks(self)	modelled	bdb-set-break	
+Lib/bdb.py	705	716	Bdb._prune_breaks	_prune_breaks(self, filename, lineno)	modelled	bdb-clear	
+Lib/bdb.py	718	733	Bdb.clear_break	clear_break(self, filename, lineno)	todo		withdrawn: An int of more than 4300 digits (line asked for, in a file that has breakpoints) is in the statement (any Int, printed by toString), but CPython raises ValueError 'Exceeds the limit (4300 digits)...' there; run on 3.15.2. clear_break raises and gives no text. All else is fixed. Mirror the limit, or bound the int / write the limit in the entry.; entries were bdb-clear
+Lib/bdb.py	735	746	Bdb.clear_bpbynumber	clear_bpbynumber(self, arg)	todo		withdrawn: An int of more than 4300 digits (line or number as an int argument) is in the statement (any Int, printed by toString), but CPython raises ValueError 'Exceeds the limit (4300 digits)...' there; run on 3.15.2. clear_bpbynumber(10**5000) gives the text 'Exceeds the limit...' and not 'Breakpoint number n out of range'. All else is fixed. Mirror the limit, or bound the int / write the limit in the entry.; entries were bdb-clear
+Lib/bdb.py	748	761	Bdb.clear_all_file_breaks	clear_all_file_breaks(self, filename)	modelled	bdb-clear	
+Lib/bdb.py	763	774	Bdb.clear_all_breaks	clear_all_breaks(self)	modelled	bdb-clear	
+Lib/bdb.py	776	794	Bdb.get_bpbynumber	get_bpbynumber(self, arg)	todo		withdrawn: An int of more than 4300 digits (line or number as an int argument) is in the statement (any Int, printed by toString), but CPython raises ValueError 'Exceeds the limit (4300 digits)...' there; run on 3.15.2. The ValueError then has another text than 'Breakpoint number n out of range'. A text of 5000 digits is right (Non-numeric). All else is fixed. Mirror the limit, or bound the int / write the limit in the entry.; entries were bdb-clear
+Lib/bdb.py	796	800	Bdb.get_break	get_break(self, filename, lineno)	modelled	bdb-questions	
+Lib/bdb.py	802	810	Bdb.get_breaks	get_breaks(self, filename, lineno)	modelled	bdb-questions	
+Lib/bdb.py	812	821	Bdb.get_file_breaks	get_file_breaks(self, filename)	modelled	bdb-questions	
+Lib/bdb.py	823	825	Bdb.get_all_breaks	get_all_breaks(self)	modelled	bdb-questions	
+Lib/bdb.py	830	851	Bdb.get_stack	get_stack(self, f, t)	modelled	bdb-stack	
+Lib/bdb.py	853	881	Bdb.format_stack_entry	format_stack_entry(self, frame_lineno, lprefix=': ')	todo		withdrawn: An int of more than 4300 digits (line of the pair given) is in the statement (any Int, printed by toString), but CPython raises ValueError 'Exceeds the limit (4300 digits)...' there; run on 3.15.2. format_stack_entry((frame, 10**5000)) raises and gives no text. All else is fixed. Mirror the limit, or bound the int / write the limit in the entry.; entries were bdb-stack
+Lib/bdb.py	883	886	Bdb.disable_current_event	disable_current_event(self)	modelled	bdb-events	
+Lib/bdb.py	888	891	Bdb.restart_events	restart_events(self)	modelled	bdb-events	
+Lib/bdb.py	897	917	Bdb.run	run(self, cmd, globals=None, locals=None)	modelled	bdb-run	
+Lib/bdb.py	919	937	Bdb.runeval	runeval(self, expr, globals=None, locals=None)	modelled	bdb-run	
+Lib/bdb.py	939	942	Bdb.runctx	runctx(self, cmd, globals, locals)	modelled	bdb-run	
+Lib/bdb.py	946	961	Bdb.runcall	runcall(self, func, /, *args, **kwds)	todo		withdrawn: func(*args, **kwds) is a program without arguments in the model (p : W -> R a), and the entry does not say so: runcall that drops **kwds, or all arguments, passes. State that the function gets just the args and kwds given (a program as a function of them), as run does with its two namespaces.; entries were bdb-run
 Lib/bdb.py	964	966	set_trace	set_trace()	todo		
-Lib/bdb.py	996	1014	Breakpoint.__init__	__init__(self, file, line, temporary=False, cond=None, funcname=None)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	1017	1020	Breakpoint.clearBreakpoints	clearBreakpoints()	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	1022	1034	Breakpoint.deleteMe	deleteMe(self)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	1036	1038	Breakpoint.enable	enable(self)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	1040	1042	Breakpoint.disable	disable(self)	todo		awaiting re-review: bdb-breakpoint
+Lib/bdb.py	996	1014	Breakpoint.__init__	__init__(self, file, line, temporary=False, cond=None, funcname=None)	modelled	bdb-breakpoint	
+Lib/bdb.py	1017	1020	Breakpoint.clearBreakpoints	clearBreakpoints()	modelled	bdb-breakpoint	
+Lib/bdb.py	1022	1034	Breakpoint.deleteMe	deleteMe(self)	modelled	bdb-breakpoint	
+Lib/bdb.py	1036	1038	Breakpoint.enable	enable(self)	modelled	bdb-breakpoint	
+Lib/bdb.py	1040	1042	Breakpoint.disable	disable(self)	modelled	bdb-breakpoint	
 Lib/bdb.py	1044	1052	Breakpoint.bpprint	bpprint(self, out=None)	todo		
-Lib/bdb.py	1054	1082	Breakpoint.bpformat	bpformat(self)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	1084	1086	Breakpoint.__str__	__str__(self)	todo		awaiting re-review: bdb-breakpoint
-Lib/bdb.py	1091	1120	checkfuncname	checkfuncname(b, frame)	todo		awaiting re-review: bdb-effective
-Lib/bdb.py	1123	1171	effective	effective(file, line, frame)	todo		awaiting re-review: bdb-effective
+Lib/bdb.py	1054	1082	Breakpoint.bpformat	bpformat(self)	todo		withdrawn: An int of more than 4300 digits (line or ignore count) is in the statement (any Int, printed by toString), but CPython raises ValueError 'Exceeds the limit (4300 digits)...' there; run on 3.15.2. bpformat raises then. All else is fixed. Mirror the limit, or bound the int / write the limit in the entry.; entries were bdb-breakpoint
+Lib/bdb.py	1084	1086	Breakpoint.__str__	__str__(self)	todo		withdrawn: An int of more than 4300 digits (line of the breakpoint) is in the statement (any Int, printed by toString), but CPython raises ValueError 'Exceeds the limit (4300 digits)...' there; run on 3.15.2. str(bp) raises then. All else is fixed. Mirror the limit, or bound the int / write the limit in the entry.; entries were bdb-breakpoint
+Lib/bdb.py	1091	1120	checkfuncname	checkfuncname(b, frame)	modelled	bdb-effective	
+Lib/bdb.py	1123	1171	effective	effective(file, line, frame)	modelled	bdb-effective	
 Lib/bdb.py	1177	1180	Tdb.user_call	user_call(self, frame, args)	todo		
 Lib/bdb.py	1181	1187	Tdb.user_line	user_line(self, frame)	todo		
 Lib/bdb.py	1188	1189	Tdb.user_return	user_return(self, frame, retval)	todo		
