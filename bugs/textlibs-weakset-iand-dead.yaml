@@ -1,0 +1,56 @@
+id: textlibs-weakset-iand-dead
+title: "After WeakSet &= the references in data have no callback, so items that die later stay in data and count in len() for ever"
+priority: P4
+kind: wrong-result
+module: textlibs
+status: duplicate
+files: [Lib/_weakrefset.py]
+functions: ["WeakSet.__iand__", "WeakSet.intersection_update"]
+summary: |
+  `s &= other` gives ref(item) without the callback self._remove to set.intersection_update, which keeps the
+  references of the iterable, not those of the set. When such an item dies, nothing takes its reference out of
+  s.data. len(s) counts it for ever, while the iteration does not give it.
+  Not to be filed: known as gh-162618, fixed upstream by gh-163534 (merged 2026-12-16), after 3.15.2.
+likelihood: |
+  Medium for a program that uses &= on a WeakSet and then asks for its len, for instance to see if it is empty.
+maybe_intended: |
+  No; fixed upstream.
+reproducer: |
+  import gc
+  from weakref import WeakSet
+  class A: pass
+  def left(op):
+      items = [A() for _ in range(5)]
+      s = WeakSet(items)
+      op(s, items)
+      items.clear(); gc.collect()
+      return len(s), len(list(s))
+  def iand(s, items): s &= WeakSet(items)
+  def isub(s, items): s -= WeakSet(items[:2])
+  def ixor(s, items): s ^= WeakSet(items[:2])
+  def add(s, items): items.append(A()); s.add(items[-1])
+  print('-=', left(isub), '^=', left(ixor), 'add', left(add), '&=', left(iand))
+  if left(iand) == (5, 0):
+      print('REPRODUCED textlibs-weakset-iand-dead')
+expected: |
+  &= (0, 0), as for the others.
+observed: |
+  python3 3.15.2: len is 5 and the iteration gives none after &=; -=, ^= and add give (0, 0). REPRODUCED (twice).
+  main (cpython-main/python.exe, 3.16.0a2+dev, built before the fix): the same. REPRODUCED (twice).
+  /usr/bin/python3.14 (3.14.4): the same. REPRODUCED (twice).
+  Also on all three, ^= with temporaries: ws = WeakSet([item]); ws ^= map(UserString, 'b') gives len 2 and one item.
+promised_by: |
+  Doc/library/weakref.rst, WeakSet: "Set class that keeps weak references to its elements. An element will be
+  discarded when no strong reference to it exists any more."
+cause: |
+  Lib/_weakrefset.py:100: ref(item) without self._remove. Objects/setobject.c:1762-1785: the new set gets the keys
+  of the iterable.
+possible_fix: |
+  Upstream: keep the references of self that are in the other operand.
+duplicates:
+  issues: ["python/cpython#162618 (closed): WeakSet &= and ^= leave dead references behind", "python/cpython#163534 (merged pull request)"]
+  related: ["the issue says the same of ^= with temporary items: an item that dies during the call, before its reference is in data. 3.15.2 has this too: Lib/_weakrefset.py:131-135 is the body that the pull request changed. The model here has no death during a call."]
+  queries: ["gh issue view 162618", "gh pr view 163534"]
+lean:
+  property: PyLean.TextLibs.Rt.Wl.AndForgets
+  theorem: PyLean.TextLibs.Rt.Wl.andForgets_refuted

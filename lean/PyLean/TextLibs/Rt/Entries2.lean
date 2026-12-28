@@ -1,11 +1,14 @@
 import PyLean.Registry
 import PyLean.TextLibs.Rt.ConfigWrong
+import PyLean.TextLibs.Rt.FlushWrong
 import PyLean.TextLibs.Rt.LogRecWrong
 import PyLean.TextLibs.Rt.Opt2Wrong
 import PyLean.TextLibs.Rt.Path3Wrong
+import PyLean.TextLibs.Rt.QnameWrong
 import PyLean.TextLibs.Rt.SendWrong
 import PyLean.TextLibs.Rt.TarballWrong
 import PyLean.TextLibs.Rt.TimeWrong
+import PyLean.TextLibs.Rt.WeakLife
 
 /-! Entries of the later functions whose bodies run on actual values (world of Val.lean); the difftest is textlibs_values_x.py. -/
 
@@ -94,5 +97,30 @@ def rtEntries2 : List Entry := [
     statement := "BaseConfigurator.convert(value): a dict, a list or a tuple becomes a new ConvertingDict, ConvertingList or ConvertingTuple of the same content, whose configurator is this one; one that is such a container already, and a named tuple, is given back itself. For a text that is a prefix of one or more letters a to z, '://' and a rest without a line feed (one may stand behind it, which is dropped) the result is what the method that value_converters names for the prefix makes of the rest, or its exception. A text of another form or with a prefix without a method there, and every other value, is given back itself."
     source := "Lib/logging/config.py:453-479", status := .proven
     prop := ``Rt.ConvertReal, thm := some ``Rt.convertReal_proven
-    notes := "The regular expression ^(?P<prefix>[a-z]+)://(?P<suffix>.*)$ is a direct matcher, proved to be the relation of the statement (prefix_iff) and compared with the real one by the difftest. The converter methods are a parameter: any function of name and rest, which changes nothing here; those of the module are resolve and cfg_convert, with entries of their own. Wrong functions that give another result, each refuted on actual values: conv_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." }]
+    notes := "The regular expression ^(?P<prefix>[a-z]+)://(?P<suffix>.*)$ is a direct matcher, proved to be the relation of the statement (prefix_iff) and compared with the real one by the difftest. The converter methods are a parameter: any function of name and rest, which changes nothing here; those of the module are resolve and cfg_convert, with entries of their own. Wrong functions that give another result, each refuted on actual values: conv_wrong (4). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." },
+  { id := "rt-etree-c14n-qname", pyFile := "Lib/xml/etree/ElementTree.py", pyFns := ["C14NWriterTarget._qname"]
+    statement := "_qname(q, uri) gives the name as it is written, the local name and the namespace u: uri if it is given, else that of '{u}t' (the last brace ends it) or none for a name without a brace in front; '{...' without '}' is a ValueError about the unpacking. A prefix is visible for u in the declarations of the output if no declaration further in has it for something else, and it is the innermost such prefix. If there is one, the name is written with it and nothing changes. Else, with rewrite_prefixes, the prefix is that of the dict for u, or n and the number of the items of the dict, which is put in; without it, a name in no namespace stays as it is if the output declares no default namespace, and else the prefix is that of the first declaration of u in the input, innermost element first. In both cases the pair is added to the declarations of the innermost element. If the input declares none, a name in no namespace stays as it is and another one is ValueError('Namespace \"u\" is not declared in scope'). An empty prefix is written as no prefix."
+    source := "Lib/xml/etree/ElementTree.py:1859-1894", status := .proven
+    prop := ``Rt.QnameReal, thm := some ``Rt.qnameReal_proven
+    notes := "q is a text, uri a text, None or left out; the stacks are lists of lists of pairs of texts, that of the output not empty; the dict is any one with texts. The walk _iter_namespaces is a call here (its lists turned round and put together) and has an entry of its own. A prefix that the input gives may be hidden in it, or be in the element already: see rt-etree-c14n-prefix-once. Wrong functions that give another result, each refuted on actual values: qn_wrong (5). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." },
+  { id := "rt-etree-c14n-prefix-once", pyFile := "Lib/xml/etree/ElementTree.py", pyFns := ["C14NWriterTarget._qname"]
+    statement := "Refuted: if no element declares one prefix twice before the call, in the output or in the input, then none does after _qname, without rewrite_prefixes. In <a xmlns:y='u1'><r xmlns:x='u1'><x:b xmlns:x='u2'><y:c x:k='1'/></x:b></r></a> the tag y:c gets the prefix x, which is hidden there, and x:k then declares x once more: the text of canonicalize has xmlns:x twice in one tag and is no XML."
+    source := "Lib/xml/etree/ElementTree.py:1884-1887", status := .refuted, bug := some "textlibs-c14n-prefix-twice"
+    prop := ``Rt.QnameOnce, thm := some ``Rt.qnameOnce_refuted
+    notes := "The state of the counterexample is that of canonicalize when it writes the attribute x:k. The same choice of a prefix takes the namespace from an attribute if the empty prefix stands first: see the bug file." },
+  { id := "rt-etree-c14n-flush", pyFile := "Lib/xml/etree/ElementTree.py", pyFns := ["C14NWriterTarget._flush"]
+    statement := "_flush(): let t be the collected texts together, without blank, tab, CR and LF at both ends if strip_text is on and the innermost element does not preserve space. The list of texts is empty afterwards. If a start tag waits, _start gets its arguments and t, if t is two words with a colon between them (a line feed may be behind), or None, and no start tag waits then; with t that is all. Else t is written, with &amp;, &lt;, &gt; and &#xD; for these characters, if it is not empty and the root has been seen; a start tag that was written makes it seen. An exception of _start or _write ends it. No other attribute changes."
+    source := "Lib/xml/etree/ElementTree.py:1900-1912", status := .proven
+    prop := ``Rt.FlushReal, thm := some ``Rt.flushReal_proven
+    notes := "_join_text is left out, as in all calls of the module. _start and _write are calls to the outside that are written down and may raise; of _start only that it sets _root_seen at its end is used. What a word character is (\\w: a letter, digit or _ of Unicode) is a parameter for which only the colon and the line feed are none; the matcher for ^\\w+:\\w+$ is proved to be the relation of the statement (words_iff). Wrong functions that give another result, each refuted on actual values: fl_wrong (5). Compared with CPython 3.15.2 on real arguments by difftest/textlibs_values_x.py." },
+  { id := "rt-weakset-others-forget", pyFile := "Lib/_weakrefset.py", pyFns := ["WeakSet.__isub__", "WeakSet.__ixor__", "WeakSet.add"]
+    statement := "For self -= other, self ^= other and self.add(item), where all references of self have the callback _remove before: when items die afterwards, none of them is in data any more, and when all items of the set have died, len(self) is 0."
+    source := "Lib/_weakrefset.py:18-22, 45-46, 86-91, 130-135", status := .proven
+    prop := ``Rt.Wl.OthersForget, thm := some ``Rt.Wl.othersForget_proven
+    notes := "A reference is an item and whether it has the callback; two references of one item are equal, and a set keeps the one that it has. Which items the operators leave is in rt-weakset-operators and is not said here: a function that does nothing passes. Every item can be referred to; other is a WeakSet or a list; no item dies during a call. With temporaries, an item can die during ^= before its reference is in data and then stays there: gh-162618." },
+  { id := "rt-weakset-iand-forgets", pyFile := "Lib/_weakrefset.py", pyFns := ["WeakSet.__iand__"]
+    statement := "Refuted: after self &= other, when all items of the set have died, len(self) is 0. For five items and self &= WeakSet(of the same) it stays 5 for ever: intersection_update puts the references of the generator into data, which have no callback."
+    source := "Lib/_weakrefset.py:99-101", status := .refuted, bug := some "textlibs-weakset-iand-dead"
+    prop := ``Rt.Wl.AndForgets, thm := some ``Rt.Wl.andForgets_refuted
+    notes := "The model is that of rt-weakset-others-forget. Known upstream: gh-162618, fixed after 3.15.2 by gh-163534." }]
 end PyLean.TextLibs

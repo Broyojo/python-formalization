@@ -1,0 +1,63 @@
+id: textlibs-c14n-prefix-twice
+title: "ElementTree.canonicalize declares one prefix twice, or drops the namespace of an attribute, when a namespace has two prefixes in the input"
+priority: P3
+kind: wrong-output
+module: textlibs
+status: new
+files: [Lib/xml/etree/ElementTree.py]
+functions: ["C14NWriterTarget._qname"]
+summary: |
+  C14NWriterTarget._qname takes for a namespace that has no prefix yet the first declaration of it in the input,
+  innermost first. It does not look whether this prefix is hidden there by a declaration further in, nor whether
+  the element that is written has the prefix already, nor whether the name is that of an attribute, for which the
+  empty prefix does not work. So canonicalize gives text that is not XML ('duplicate attribute'), or text in which
+  an attribute is in no namespace any more.
+likelihood: |
+  Low to medium. The document must declare one namespace with two prefixes. A default namespace together with
+  a prefix for the same namespace, and an attribute with that prefix, is enough: <a xmlns="u" xmlns:p="u" p:k="1"/>.
+maybe_intended: |
+  No. C14N 2.0 without prefix rewriting keeps the prefixes of the input, and the output must be a document that
+  means the same. With rewrite_prefixes=True the output is right.
+reproducer: |
+  import xml.etree.ElementTree as ET
+  twice = '<a xmlns:y="u1"><r xmlns:x="u1"><x:b xmlns:x="u2"><y:c x:k="1"/></x:b></r></a>'
+  out = ET.canonicalize(twice)
+  print(out)
+  try:
+      ET.fromstring(out)
+      parses = True
+  except ET.ParseError as e:
+      print('ParseError:', e)
+      parses = False
+  lost = '<a xmlns="u" xmlns:p="u" p:k="1"/>'
+  out = ET.canonicalize(lost)
+  print(out, ET.fromstring(lost).attrib, ET.fromstring(out).attrib)
+  if not parses and ET.fromstring(lost).attrib != ET.fromstring(out).attrib:
+      print('REPRODUCED textlibs-c14n-prefix-twice')
+expected: |
+  Two documents with the elements and attributes of the input; the prefixes as the input has them:
+  ...<y:c xmlns:x="u2" xmlns:y="u1" x:k="1"></y:c>... and <a xmlns="u" xmlns:p="u" p:k="1"></a>.
+observed: |
+  python3 3.15.2: <a><r><x:b xmlns:x="u2"><x:c xmlns:x="u1" xmlns:x="u2" x:k="1"></x:c></x:b></r></a> with
+  ParseError: duplicate attribute: line 1, column 42; and <a xmlns="u" k="1"></a>, whose attribute is 'k' and no
+  longer '{u}k'. REPRODUCED (twice).
+  main (cpython-main/python.exe, 3.16.0a2+dev): the same. REPRODUCED (twice).
+  /usr/bin/python3.14 (3.14.4): the same. REPRODUCED (twice).
+promised_by: |
+  Doc/library/xml.etree.elementtree.rst, canonicalize: "Canonicalization is a way to normalise XML output in a way
+  that allows byte-by-byte comparisons and digital signatures."
+cause: |
+  Lib/xml/etree/ElementTree.py:1884-1887: the loop over _ns_stack ends with the first pair whose uri is the one
+  that is looked for, and appends it to the declarations of the element without a look at the prefixes that are
+  there. The empty prefix is taken for an attribute too (:1984-1986 test only that it has a namespace).
+possible_fix: |
+  Skip a prefix that is hidden further in, or that the new declarations of the element have already, and for an
+  attribute the empty prefix. The writer would do best to use the prefix of the input, which the parser does not
+  give to it.
+duplicates:
+  issues: []
+  related: []
+  queries: ["canonicalize namespace", "C14N prefix", "canonicalize duplicate attribute", "C14NWriterTarget", "canonicalize attribute default namespace", "c14n shadowed prefix", "c14n xmlns", "ElementTree canonicalize", "_qname", "canonicalize", "all with --include-prs, open and closed", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Rt.QnameOnce
+  theorem: PyLean.TextLibs.Rt.qnameOnce_refuted
