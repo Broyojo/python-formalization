@@ -14,11 +14,11 @@ Lib/bdb.py	142	150	_MonitoringTracer.exception_callback	exception_callback(self,
 Lib/bdb.py	152	154	_MonitoringTracer.opcode_callback	opcode_callback(self, frame, code, offset)	todo		
 Lib/bdb.py	156	168	_MonitoringTracer.update_local_events	update_local_events(self, frame=None)	todo		
 Lib/bdb.py	170	177	_MonitoringTracer._get_lineno	_get_lineno(self, code, offset)	todo		
-Lib/bdb.py	194	213	Bdb.__init__	__init__(self, skip=None, backend='settrace')	todo		
+Lib/bdb.py	194	213	Bdb.__init__	__init__(self, skip=None, backend='settrace')	todo		awaiting re-review: bdb-run
 Lib/bdb.py	215	230	Bdb.canonic	canonic(self, filename)	todo		awaiting re-review: bdb-set-break
-Lib/bdb.py	232	236	Bdb.start_trace	start_trace(self)	todo		
-Lib/bdb.py	238	242	Bdb.stop_trace	stop_trace(self)	todo		
-Lib/bdb.py	244	249	Bdb.reset	reset(self)	todo		
+Lib/bdb.py	232	236	Bdb.start_trace	start_trace(self)	todo		awaiting re-review: bdb-run
+Lib/bdb.py	238	242	Bdb.stop_trace	stop_trace(self)	todo		awaiting re-review: bdb-run
+Lib/bdb.py	244	249	Bdb.reset	reset(self)	todo		awaiting re-review: bdb-run
 Lib/bdb.py	252	255	Bdb.set_enterframe	set_enterframe(self, frame)	todo		awaiting re-review: bdb-events,bdb-enterframe
 Lib/bdb.py	257	293	Bdb.trace_dispatch	trace_dispatch(self, frame, event, arg)	todo		awaiting re-review: bdb-events,bdb-enterframe
 Lib/bdb.py	295	313	Bdb.dispatch_line	dispatch_line(self, frame)	todo		awaiting re-review: bdb-events
@@ -45,7 +45,7 @@ Lib/bdb.py	578	582	Bdb.set_step	set_step(self)	todo		awaiting re-review: bdb-com
 Lib/bdb.py	584	586	Bdb.set_stepinstr	set_stepinstr(self)	todo		awaiting re-review: bdb-commands
 Lib/bdb.py	588	590	Bdb.set_next	set_next(self, frame)	todo		awaiting re-review: bdb-commands
 Lib/bdb.py	592	597	Bdb.set_return	set_return(self, frame)	todo		awaiting re-review: bdb-commands
-Lib/bdb.py	599	625	Bdb.set_trace	set_trace(self, frame=None)	todo		changed-in-3.15:
+Lib/bdb.py	599	625	Bdb.set_trace	set_trace(self, frame=None)	todo		awaiting re-review: bdb-run
 Lib/bdb.py	627	645	Bdb.set_continue	set_continue(self)	todo		awaiting re-review: bdb-commands
 Lib/bdb.py	647	655	Bdb.set_quit	set_quit(self)	todo		awaiting re-review: bdb-commands
 Lib/bdb.py	664	668	Bdb._add_to_breaks	_add_to_breaks(self, filename, lineno)	todo		awaiting re-review: bdb-set-break
@@ -65,10 +65,10 @@ Lib/bdb.py	830	851	Bdb.get_stack	get_stack(self, f, t)	todo		awaiting re-review:
 Lib/bdb.py	853	881	Bdb.format_stack_entry	format_stack_entry(self, frame_lineno, lprefix=': ')	todo		awaiting re-review: bdb-stack
 Lib/bdb.py	883	886	Bdb.disable_current_event	disable_current_event(self)	todo		awaiting re-review: bdb-events
 Lib/bdb.py	888	891	Bdb.restart_events	restart_events(self)	todo		awaiting re-review: bdb-events
-Lib/bdb.py	897	917	Bdb.run	run(self, cmd, globals=None, locals=None)	todo		
-Lib/bdb.py	919	937	Bdb.runeval	runeval(self, expr, globals=None, locals=None)	todo		
-Lib/bdb.py	939	942	Bdb.runctx	runctx(self, cmd, globals, locals)	todo		
-Lib/bdb.py	946	961	Bdb.runcall	runcall(self, func, /, *args, **kwds)	todo		
+Lib/bdb.py	897	917	Bdb.run	run(self, cmd, globals=None, locals=None)	todo		awaiting re-review: bdb-run
+Lib/bdb.py	919	937	Bdb.runeval	runeval(self, expr, globals=None, locals=None)	todo		awaiting re-review: bdb-run
+Lib/bdb.py	939	942	Bdb.runctx	runctx(self, cmd, globals, locals)	todo		awaiting re-review: bdb-run
+Lib/bdb.py	946	961	Bdb.runcall	runcall(self, func, /, *args, **kwds)	todo		awaiting re-review: bdb-run
 Lib/bdb.py	964	966	set_trace	set_trace()	todo		
 Lib/bdb.py	996	1014	Breakpoint.__init__	__init__(self, file, line, temporary=False, cond=None, funcname=None)	todo		awaiting re-review: bdb-breakpoint
 Lib/bdb.py	1017	1020	Breakpoint.clearBreakpoints	clearBreakpoints()	todo		awaiting re-review: bdb-breakpoint

@@ -4,11 +4,13 @@
 
 A case has frames, files, the scripts of the user methods (which give commands, set breakpoints, or raise) and up to 25 operations. Compared are the answer or exception (type and arguments) of each, and at the end the whole state: Breakpoint.next,
 bplist, bpbynumber, every Breakpoint, all fields of the Bdb, f_trace, f_trace_opcodes and f_trace_lines of the frames, and the calls of the user methods. The Bdb, Breakpoint, linecache, reprlib and fnmatch are the real ones. The frames are objects
-with the attributes that the module reads, so that any chain and any line can be tried; sys.settrace and sys._getframe of the module are replaced for this."""
+with the attributes that the module reads, so that any chain and any line can be tried; sys.settrace and sys._getframe of the module are replaced for this.
+The tracer of the monitoring backend is replaced by one that logs its calls. run, runctx, runeval and runcall run a program that follows a script, by the real exec and eval."""
 
 import collections
 import linecache
 import reprlib
+import sys
 import types
 
 import bdb
@@ -77,6 +79,24 @@ class D(bdb.Bdb):
             for o in s[k]:
                 self.op(o)
 
+    def prog(self, tag):
+        assert ON[0]
+        self.log.append(["call", 0, tag])
+        self.calls += 1
+        for o in self.todo:
+            self.op(o)
+        return 7
+
+    def renew(self, skip, backend):
+        """The constructor again on this object, which keeps what it does not set; a bad backend leaves a Bdb that nobody has, so that nothing is kept of it."""
+        old = dict(self.__dict__)
+        try:
+            bdb.Bdb.__init__(self, skip, backend)
+        except ValueError:
+            self.__dict__.clear()
+            self.__dict__.update(old)
+            raise
+
     def user_line(self, f):
         self.script(["line", f.i])
 
@@ -123,6 +143,32 @@ class D(bdb.Bdb):
         if k == "line":
             fr[a[0]].f_lineno = a[1]
             return None
+        if k == "settrace":
+            CUR[0] = None if a[0] is None else fr[a[0]]
+            return self.set_trace(None if a[1] is None else fr[a[1]])
+        if k == "newbdb":
+            old = self.monitoring_tracer, self.backend
+            try:
+                self.renew(*a)
+            finally:
+                self.monitoring_tracer, self.backend = (self.stub, "monitoring") if self.backend == "monitoring" else (None, "settrace") if self.backend == "settrace" else old
+            return None
+        if k == "resetbdb":
+            return self.reset()
+        if k == "quitexc":
+            raise bdb.BdbQuit
+        if k == "run":
+            main = sys.modules["__main__"].__dict__
+            main["prog_"], main["tag_"] = self.prog, "m"
+            self.todo = a[4]
+            g = {"prog_": self.prog, "tag_": "g"} if a[1] else None
+            l = {"prog_": self.prog, "tag_": "l"} if a[2] else None
+            if a[0] == "runcall":
+                return self.runcall(self.prog, tag=main["tag_"])
+            text = "\0" if a[3] else "prog_(tag_)"
+            if a[0] == "run" and self.calls % 2 and not a[3]:
+                text = compile(text, "<c>", "exec")
+            return getattr(self, a[0])(text, g, l)
         if k == "raise":
             raise KeyError("boom")
         if k in ("stop", "break", "any"):
@@ -181,9 +227,9 @@ def run_python(case):
             linecache.cache[f] = (0, None, l, f)
         d = (D if case["base"] else Clear)(skip=case["skip"])
         d.case = case
+        d.stub = types.SimpleNamespace(disable_current_event=lambda: d.log.append("disable"), restart_events=lambda: d.log.append("restart"), update_local_events=lambda: None, start_trace=settrace, stop_trace=lambda: settrace(None))
         if case["mon"]:
-            d.backend = "monitoring"
-            d.monitoring_tracer = types.SimpleNamespace(disable_current_event=lambda: d.log.append("disable"), restart_events=lambda: d.log.append("restart"), update_local_events=lambda: None, stop_trace=lambda: settrace(None))
+            d.backend, d.monitoring_tracer = "monitoring", d.stub
         d.stopframe = d.returnframe = None
         d.stoplineno, d.quitting, d.currentbp = 0, False, None
         d.frames = fr = []
@@ -226,7 +272,10 @@ def gen_op(rng, nf, inner):
     if k <= 2:
         return rng.choice(brk)
     if k == 3 or inner:
-        return rng.choice([["enable", rng.randrange(5)], ["disable", rng.randrange(5)], ["ignore", rng.randrange(5), rng.choice([-1, 0, 1, 2, 1000])], ["line", n, l], ["line", n, l], ["line", n, l]] + ([["raise"]] if inner else [["cd", rng.choice(["/", "/d", "//", "/d/e"])], ["load"]]))
+        return rng.choice([["enable", rng.randrange(5)], ["disable", rng.randrange(5)], ["ignore", rng.randrange(5), rng.choice([-1, 0, 1, 2, 1000])], ["line", n, l], ["line", n, l], ["line", n, l]] + ([["raise"], ["quitexc"]] if inner else [["cd", rng.choice(["/", "/d", "//", "/d/e"])], ["load"]]))
+    if k == 4 and b(.3):
+        return rng.choice([["settrace", n, rng.choice([None, n, rng.randrange(nf)])], ["settrace", n, None], ["resetbdb"], ["newbdb", rng.choice([None, [], ["m"], ["*", "z"]]), rng.choice(["settrace", "monitoring", "settrace", "monitoring", "", "x'"])]]
+                          + [["run", rng.choice(["run", "runctx", "runeval", "runcall"]), b(), b(), b(.1), [gen_op(rng, nf, True) for _ in range(rng.randrange(4))]]] * 4)
     if k == 4:
         return rng.choice([["getnum", num], ["get", f, l], ["gets", f, l], ["getfile", f], ["canonic", f], ["format", rng.randrange(4)], ["prune", f, l]] + [["reset"], ["deleteMe", rng.randrange(5)]] * b(.2))
     if k == 5:

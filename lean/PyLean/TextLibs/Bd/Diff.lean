@@ -1,6 +1,6 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.Dom.Diff
-import PyLean.TextLibs.Bd.Step
+import PyLean.TextLibs.Bd.Run
 
 /-! `bd.*` difftest cases, see difftest/textlibs_bdb.py -/
 
@@ -76,6 +76,10 @@ def rop (d : Dbg) (j : Json) : Except String Op := do
   | "stop" => let f ← n 1; return fun w => (.ok (toJson (stopHere d f w)), w)
   | "break" => let f ← n 1; return fun w => bj (breakHere (d.ev f) d.doClear f w)
   | "any" => let f ← n 1; return fun w => pr toJson (breakAnywhere f w)
+  | "settrace" => let c ← ro rn (← a 1); let f ← ro rn (← a 2); return w0 (setTrace c f)
+  | "newbdb" => let s ← ro (rl rt) (← a 1); let b ← t 2; return fun w => uj (mkBdb s b w)
+  | "resetbdb" => return w0 reset
+  | "quitexc" => return fun w => (.error quit, w)
   | "raise" => return fun w => (.error (err "KeyError" (cs "boom")), w)
   | "event" =>
     let f ← n 1
@@ -95,6 +99,24 @@ def rop (d : Dbg) (j : Json) : Except String Op := do
 def runOps : List Op → W → R Unit
   | [], w => (.ok (), w)
   | o :: r, w => bnd (o w) fun _ w => runOps r w
+/-- Programs: they tell their namespaces, run a script, and give 7. -/
+def rprog (d : Dbg) (j : Json) : Except String (T → W → R Nat) := do
+  let l ← rl (rop d) j
+  return fun t w => bnd (runOps l (say (.call 0 (some t)) w)) fun _ w => (.ok 7, w)
+def spaceT (x y : Nat) : T := cs (if y = 2 then "l" else if x = 1 ∧ y = 1 then "g" else if x = 0 ∧ y = 0 then "m" else "?")
+def rrun (d : Dbg) (j : Json) : Except String Op := do
+  let p ← rprog d (← Dom.ix j 5)
+  let sp := fun (i : Nat) (v : Nat) => do return if ← rb (← Dom.ix j i) then some v else none
+  let g ← sp 2 1; let l ← sp 3 2
+  let bad ← rb (← Dom.ix j 4)
+  let q := fun x y => p (spaceT x y)
+  let e := err "SyntaxError" (cs "source code string cannot contain null bytes")
+  let on := fun (r : R (Option Nat)) => (bnd r fun v w => (.ok (jo jn v), w) : R Json)
+  match ← (← Dom.ix j 1).getStr? with
+  | "run" => return fun w => uj (runCmd (if bad then .bad e else .code q) g l w)
+  | "runctx" => return fun w => uj (runctx (if bad then .bad e else .code q) g l w)
+  | "runeval" => return fun w => on (runeval (if bad then fun _ _ w => (.error e, w) else q) g l w)
+  | _ => return fun w => on (runcall (q 0 0) w)
 def isUser : Call → Bool | .restart | .disable => false | _ => true
 def dbg (base : Bool) (user : Call → W → R Unit) : Dbg :=
   { fnm := fun m p => star p m, ev := cond, doClear := if base = true then doClear0 else fun t w => bnd (clearByNumber (.text t) w) fun _ w => (.ok (), w), user := user }
@@ -118,7 +140,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   let inner := dbg base fun _ w => (.ok (), w)
   let scripts ← rl (rl (rop inner)) (← field j "scripts")
   let d := dbg base fun _ w => match scripts[(w.log.filter isUser).length - 1]? with | some s => runOps s w | none => (.ok (), w)
-  let ops ← rl (rop d) (← field j "ops")
+  let ops ← rl (fun j => do if (← (← Dom.ix j 0).getStr?) = "run" then rrun d j else rop d j) (← field j "ops")
   let bot ← ro rn (← field j "bot")
   let w : W :=
     { skip := ← rl rt (← field j "skip"), mon := ← rb (← field j "mon"), cwd := ← rt (← field j "cwd"), files := fun f => (dget f files).getD [], bot := bot, on := true,
