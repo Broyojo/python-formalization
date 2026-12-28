@@ -20,6 +20,9 @@ def parseFile (o : Opt) (rs : List Rd) (xs : List XEv) (fin : List Ev) (s : B) :
   | (.ok (), s) => finish o s
   | (.error e, s) => if e = escape then finish o s else (.error e, s)
 
+/-- `parseFile(file)` for a file object: what `file.read(n)` gives, call after call, depends on the argument; the body has `file.read(16*1024)` (:204). -/
+def parseFileR (o : Opt) (file : Nat → List Rd) (xs : List XEv) (fin : List Ev) (s : B) : Except E Got × B := parseFile o (file (16 * 1024)) xs fin s
+
 /-! ### What a call does to the tree -/
 /-- The changes that the callbacks make to the heap, with the Document dc. c: a new child may be an Element; b: the Document may get a DocumentType. -/
 inductive St (dc : Nat) (c b : Bool) : H → H → Prop
@@ -884,4 +887,166 @@ theorem fileLaw_proven : FileLaw parseFile := by
       · rw [if_neg hr, andThen_ok, feed_exc, h3]; exact ⟨y, rfl, by rw [yd, S2, g1.2.1]⟩
     obtain ⟨t, ht, hd⟩ := this
     unfold parseFile; rw [hg, ht]; dsimp only; rw [if_neg hx]; exact ⟨t, rfl, hd⟩
+
+/-! ### Exceptions -/
+/-- The loop and the end of the file, from the builder s, end with the exception x, and the builder is t then. `first`: no buffer has been parsed. -/
+inductive Ends (o : Opt) (xs : List XEv) (fin : List Ev) : Bool → List Rd → B → E → B → Prop
+  | read (first e r s) : Ends o xs fin first (.exc e :: r) s e s
+  | call (first l r) {s t x} : run o l s = fail x t → Ends o xs fin first (.buf l :: r) s x t
+  | subset (l r) {s u t x} : run o l s = Xb.ok u → docElem u.h u.doc ≠ none → setupSubset xs u = fail x t → Ends o xs fin true (.buf l :: r) s x t
+  | next (first l r) {s u v t x} : run o l s = Xb.ok u → (first = true ∧ docElem u.h u.doc ≠ none → setupSubset xs u = Xb.ok v) → (first = false ∨ docElem u.h u.doc = none → v = u) → Ends o xs fin false r v x t → Ends o xs fin first (.buf l :: r) s x t
+  | last (first) {s t x} : run o fin s = fail x t → Ends o xs fin first [] s x t
+/-- parseFile of any builder with any options and any filter, for any file, when an exception x comes: from a read, from a call that the parser makes in a buffer or at the end, or from the parser of the extractor. A ParseEscape: the result is the document as it is then, and the builder is as after any parse. Anything else goes on, and the builder stays as it is then, with its parser and the unfinished document. The reads after it do not matter. Each read has the argument 16*1024. -/
+def FileStopLaw (p : Opt → (Nat → List Rd) → List XEv → List Ev → B → Except E Got × B) : Prop := ∀ (o : Opt) (file : Nat → List Rd) (xs : List XEv) (fin : List Ev) (s t : B) (x : E), Ends o xs fin true (file 16384) (getParser o s) x t →
+  (x = escape → ∃ u, p o file xs fin s = (.ok ⟨t.doc, t.info, t.ents, t.nots⟩, u) ∧ Let t u) ∧ (x ≠ escape → p o file xs fin s = (.error x, t) ∧ t.live = true)
+
+theorem live_and {r : S} {g : B → S} {x : Bool} (h1 : r.2.live = x) (h2 : ∀ u, u.live = x → (g u).2.live = x) : (andThen r g).2.live = x := by
+  obtain ⟨a, s⟩ := r; cases a with
+  | error => exact h1
+  | ok => exact h2 s h1
+theorem live_put (n : Nat) (s : B) : (put n s).2.live = s.live := by unfold put; split <;> rfl
+theorem live_judge (o : Opt) (n : Nat) (s : B) : (judge o n s).2.live = s.live := by unfold judge; repeat' (first | rfl | split)
+theorem live_finStart (o : Opt) (e : Nat) (s : B) : (finStart o e s).2.live = s.live := by
+  unfold finStart; split
+  · rfl
+  split
+  · rfl
+  split
+  · rfl
+  dsimp only; split
+  · rfl
+  split <;> split <;> first | rfl | exact live_and rfl fun u h => h
+theorem live_finEnd (o : Opt) (e : Nat) (s : B) : (finEnd o e s).2.live = s.live := by
+  unfold finEnd; split
+  · rfl
+  refine live_and (by split <;> rfl) fun u h => ?_
+  split
+  · exact h
+  split
+  · exact h
+  split
+  · exact h
+  dsimp only; split
+  · exact h
+  split
+  · exact h
+  · exact live_and h fun u h => h
+theorem live_el0 (o : Opt) (n : T) (l : List (T × T)) (s : B) : (el0 o n l s).2.live = s.live := by
+  unfold el0; dsimp only
+  refine live_and (live_put _ _) fun u h => live_and h fun u h => ?_
+  split
+  · exact h
+  · exact (live_finStart _ _ _).trans h
+theorem live_elN (n : T) (l : List (T × T)) (s : B) : (elN n l s).2.live = s.live := by
+  unfold elN; split
+  · rfl
+  dsimp only
+  refine live_and (live_put _ _) fun u h => live_and h fun u h => ?_
+  split <;> exact h
+theorem live_onStart (o : Opt) (n : T) (l : List (T × T)) : ∀ k s, (onStart o n l k s).2.live = s.live
+  | [], s => by
+    unfold onStart elBase; dsimp only
+    split <;> split <;> first | exact live_elN _ _ _ | exact live_el0 _ _ _ _
+  | (false, _) :: _, _ => rfl
+  | (true, _) :: r, s => by unfold onStart; exact live_and (live_onStart o n l r s) fun u h => h
+theorem live_onStop (o : Opt) (n : T) : ∀ k s, (onStop o n k s).2.live = s.live
+  | [], s => by
+    unfold onStop stopBase; dsimp only
+    split
+    · rfl
+    repeat' (first | rfl | exact live_finEnd _ _ _ | split)
+  | (false, 0) :: _, _ => rfl
+  | (false, _ + 1) :: _, _ => rfl
+  | (true, 0) :: _, _ => rfl
+  | (true, _ + 1) :: r, s => by unfold onStop; exact live_and (live_onStop o n r s) fun u h => h
+theorem live_text (d : T) (s : B) : (text d s).2.live = s.live := by unfold text; exact live_put _ _
+theorem live_onText (d : T) (s : B) : (onText d s).2.live = s.live := by unfold onText; repeat' (first | rfl | exact live_text _ _ | split)
+theorem live_onTextC (d : T) (s : B) : (onTextC d s).2.live = s.live := by
+  unfold onTextC; dsimp only
+  repeat' (first | rfl | exact live_onText _ _ | exact live_put _ _ | split)
+/-- No callback takes the parser away. -/
+theorem live_on (o : Opt) (e : Ev) (s : B) : (on o e s).2.live = s.live := by
+  cases e with
+  | xmlDecl => rfl
+  | startDt =>
+    unfold on onStartDt; dsimp only
+    refine live_and (by repeat' (first | rfl | split)) fun u h => ?_
+    split <;> exact h
+  | endDt => unfold on onEndDt; dsimp only; split <;> rfl
+  | entity => unfold on onEntity; dsimp only; repeat' (first | rfl | split)
+  | «notation» => unfold on onNotation; dsimp only; repeat' (first | rfl | split)
+  | elDecl => unfold on onElDecl; dsimp only; repeat' (first | rfl | split)
+  | attDecl => rfl
+  | nsDecl => unfold on; dsimp only; split <;> rfl
+  | start => exact live_onStart _ _ _ _ _
+  | stop => exact live_onStop _ _ _ _
+  | text => unfold on; dsimp only; repeat' (first | rfl | exact live_onTextC _ _ | exact live_onText _ _ | split)
+  | cdOn => unfold on; dsimp only; split <;> rfl
+  | cdOff => unfold on; dsimp only; split <;> rfl
+  | com => unfold on onCom; dsimp only; split <;> first | rfl | exact live_and (live_put _ _) fun u h => (live_judge _ _ _).trans h
+  | pi => unfold on onPi; dsimp only; split <;> first | rfl | exact live_and (live_put _ _) fun u h => (live_judge _ _ _).trans h
+  | bad => rfl
+theorem live_run (o : Opt) : ∀ l s, (run o l s).2.live = s.live
+  | [], _ => rfl
+  | e :: r, s => by unfold run; exact live_and (live_on o e s) fun u h => (live_run o r u).trans h
+theorem live_setup (xs : List XEv) (s : B) : (setupSubset xs s).2.live = s.live := by unfold setupSubset; repeat' (first | rfl | split)
+theorem feed_ends {o : Opt} {xs : List XEv} {fin : List Ev} {first : Bool} {rs : List Rd} {s t : B} {x : E} (H : Ends o xs fin first rs s x t) : feed o xs fin first rs s = fail x t ∧ t.live = s.live := by
+  have L : ∀ {l s u} {a : Except E Unit}, run o l s = (a, u) → u.live = s.live := fun {l s u a} h => by have := live_run o l s; rw [h] at this; exact this
+  have M : ∀ {s u} {a : Except E Unit}, setupSubset xs s = (a, u) → u.live = s.live := fun {s u a} h => by have := live_setup xs s; rw [h] at this; exact this
+  induction H with
+  | read => exact ⟨rfl, rfl⟩
+  | call f l r h => unfold feed; rw [h]; exact ⟨rfl, L h⟩
+  | subset l r h h1 h2 =>
+    unfold feed; rw [h, andThen_ok, if_pos ⟨rfl, Option.isSome_iff_ne_none.2 h1⟩, h2]; exact ⟨rfl, (M h2).trans (L h)⟩
+  | @next f l r s u v t x h h1 h2 _ ih =>
+    unfold feed; rw [h, andThen_ok]
+    by_cases c : f = true ∧ (docElem u.h u.doc).isSome = true
+    · have c' := h1 ⟨c.1, Option.isSome_iff_ne_none.1 c.2⟩
+      rw [if_pos c, c', andThen_ok]; exact ⟨ih.1, ih.2.trans ((M c').trans (L h))⟩
+    · have c' := h2 (by
+        cases f with
+        | false => exact .inl rfl
+        | true => refine .inr ?_; cases q : docElem u.h u.doc with
+          | none => rfl
+          | some _ => exact absurd ⟨rfl, by rw [q]; rfl⟩ c)
+      subst c'; rw [if_neg c, andThen_ok]; exact ⟨ih.1, ih.2.trans (L h)⟩
+  | last f h => unfold feed; exact ⟨h, L h⟩
+/-- The relation leaves nothing out. -/
+theorem ends_all (o : Opt) (xs : List XEv) (fin : List Ev) : ∀ (rs : List Rd) (first : Bool) (s t : B) (x : E), feed o xs fin first rs s = fail x t → Ends o xs fin first rs s x t
+  | [], _, _, _, _, h => .last _ h
+  | .exc e :: r, f, s, t, x, h => by cases h; exact .read _ _ _ _
+  | .buf l :: r, f, s, t, x, h => by
+    unfold feed at h
+    cases q : run o l s with | mk a u =>
+    cases a with
+    | error y => rw [q] at h; cases h; exact .call _ _ _ q
+    | ok y =>
+      rw [q, show ((Except.ok y, u) : S) = Xb.ok u from rfl, andThen_ok] at h
+      by_cases c : f = true ∧ (docElem u.h u.doc).isSome = true
+      · rw [if_pos c] at h
+        obtain ⟨c1, c2⟩ := c; subst c1
+        cases w : setupSubset xs u with | mk a v =>
+        cases a with
+        | error z => rw [w] at h; cases h; exact .subset _ _ q (Option.isSome_iff_ne_none.1 c2) w
+        | ok z =>
+          rw [w, show ((Except.ok z, v) : S) = Xb.ok v from rfl, andThen_ok] at h
+          exact .next _ _ _ q (fun _ => w) (fun k => by rcases k with k | k; cases k; rw [k] at c2; cases c2) (ends_all o xs fin r false v t x h)
+      · rw [if_neg c, andThen_ok] at h
+        exact .next _ _ _ q (fun k => absurd ⟨k.1, Option.isSome_iff_ne_none.2 k.2⟩ c) (fun _ => rfl) (ends_all o xs fin r false u t x h)
+theorem fileStopLaw_proven : FileStopLaw parseFileR := by
+  intro o file xs fin s t x H
+  obtain ⟨h1, h2⟩ := feed_ends H
+  have hl : (getParser o s).live = true := by
+    unfold getParser install; split
+    · assumption
+    · rfl
+  unfold parseFileR parseFile; rw [show 16 * 1024 = 16384 from rfl, h1]; dsimp only [fail]
+  refine ⟨fun h => ?_, fun h => by rw [if_neg h]; exact ⟨rfl, h2.trans hl⟩⟩
+  rw [if_pos h]
+  refine ⟨_, rfl, ?_⟩
+  rw [reset_eq]
+  exact ⟨rfl, ⟨rfl, rfl, if_pos rfl, rfl⟩, fun y hy => old_alloc _ _ hy, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+/-- `FileLaw` for a file object: the buffers are what it gives for `read(16*1024)`. What it gives for another argument is not looked at. -/
+def FileReadLaw (p : Opt → (Nat → List Rd) → List XEv → List Ev → B → Except E Got × B) : Prop := ∀ other : Nat → List Rd, FileLaw fun o l xs fin s => p o (fun n => if n = 16384 then l else other n) xs fin s
+theorem fileReadLaw_proven : FileReadLaw parseFileR := fun _ => fileLaw_proven
 end PyLean.TextLibs.Dom.Xb

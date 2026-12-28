@@ -167,7 +167,7 @@ def record_with(parts, ns, decls, cdata, comments, source=None):
                 evs.append(["bad", str(e)])
                 raise
             finally:
-                evs[n:] = [["ref", system, evs[n:]]]
+                evs[n:] = [["ref", context, base, system, public, evs[n:]]]
         return 1
     p.ExternalEntityRefHandler = ref
     out = [[] for _ in parts]
@@ -326,14 +326,15 @@ def by_file(rng):
         SEEN["read raises"] += 1
     flt = [0xFFFFFFFF, [[rng.choice(NAMES), rng.choice([1, 2, 3, 4])]], [[rng.choice(NAMES + ["#comment", "t"]), rng.choice([1, 2, 3, 4])]]] if how == "builder" and rng.random() < .3 else None
     log = []
+    path = rng.choice(["name.xml", "", "a b/\xe9.xml", "None"])
+    given = rng.choice([None, True]) if opts[0] else False  # the argument namespaces; None: it is left out
     f = io.BytesIO(src) if whole else File(parts, log)
     b = None
 
-    def fake(name, mode):
-        assert (name, mode) == ("name.xml", "rb")
+    def fake(name, mode="r"):
         if how == "no":
             raise OSError("no")
-        log.append("open")
+        log.append([name, mode])
         g = File(parts, log)
         return g
     try:
@@ -344,10 +345,10 @@ def by_file(rng):
             b = expatbuilder.makeBuilder(o)
             d = b.parseFile(f)
         elif how == "file":
-            d = expatbuilder.parse(f, opts[0])
+            d = expatbuilder.parse(f, *([] if given is None else [given]))
         else:
             expatbuilder.open = fake
-            d = expatbuilder.parse("name.xml", *([] if opts[0] else [False]))
+            d = expatbuilder.parse(path, *([] if given is None else [given]))
         out = ["ok", document_of(d, d._elem_info)]
         dt = d.doctype
         SEEN["file: subset " + ("no doctype" if dt is None else "None" if dt.internalSubset is None else "there")] += 1
@@ -357,7 +358,7 @@ def by_file(rng):
     finally:
         expatbuilder.__dict__.pop("open", None)
     out.append(builder_of(b) if b else log)
-    return {"mod": "textlibs", "fn": "xb.file", "how": how, "ns": opts[0], "opts": opts + [flt], "reads": reads, "xs": record_dtd(src[:16384] if whole else parts[0]) if parts and not isinstance(parts[0], OSError) else [], "fin": evs[-1], "_py": {"ok": out},
+    return {"mod": "textlibs", "fn": "xb.file", "how": how, "ns": given, "name": path, "opts": opts + [flt], "reads": reads, "xs": record_dtd(src[:16384] if whole else parts[0]) if parts and not isinstance(parts[0], OSError) else [], "fin": evs[-1], "_py": {"ok": out},
             "_src": src.decode(errors="replace")[:300]}
 
 
@@ -435,6 +436,12 @@ def fragment(rng):
     elif rng.random() < .4:
         table = lambda l: [[n, rng.choice([1, 2, 2, 3, 3, 4, 5, 9])] for n in dict.fromkeys(l) if rng.random() < .3]
         flt = [rng.choice([0xFFFFFFFF] * 5 + [1, 0x80]), table(NAMES), table(NAMES + ["#comment", "t", "s", "b"])]
+    cls = opts[0] if how == "builder" else rng.choice([None, True]) if opts[0] else False  # the class, or the argument namespaces; None: it is left out
+    optns = rng.random() < .5  # options.namespaces, which need not go with the class
+    with_options = how == "builder" and rng.random() < .8
+    if not with_options:
+        opts, flt = [opts[0]] + [True] * 5, None
+    path = rng.choice(["name.xml", "", "a b/\xe9.xml", "None"])
     spy, log, runs, out = Spy(), [], [], []
     decl = [d.version, d.encoding]
     before = d.toxml() if c is not d else None
@@ -463,11 +470,10 @@ def fragment(rng):
         def __exit__(self, *a):
             log.append("close")
 
-    def fake(name, mode):
-        assert (name, mode) == ("name.xml", "rb")
+    def fake(name, mode="r"):
         if how == "no":
             raise OSError("no")
-        log.append("open")
+        log.append([name, mode])
         return Whole(x)
     b = None
     expatbuilder.expat = spy
@@ -475,10 +481,16 @@ def fragment(rng):
     try:
         if how == "builder":
             o = xmlbuilder.Options()
-            o.namespaces, o.namespace_declarations, o.entities, o.whitespace_in_element_content, o.cdata_sections, o.comments = opts
+            o.namespaces, o.namespace_declarations, o.entities, o.whitespace_in_element_content, o.cdata_sections, o.comments = [optns] + opts[1:]
             o.filter = Filter(*flt) if flt else None
-            b = (expatbuilder.FragmentBuilderNS if opts[0] else expatbuilder.FragmentBuilder)(c, o)
-            assert b.originalDocument is (d if owned else None) and b.context is c and b.fragment is None
+            l = [o] if with_options else rng.choice([[], [None]])
+            b = (expatbuilder.FragmentBuilderNS if opts[0] else expatbuilder.FragmentBuilder)(c, *l)
+            x = b._options
+            assert not with_options or x is o
+            assert b._filter is None or type(b._filter) is expatbuilder.FilterVisibilityController and b._filter.filter is o.filter
+            place = lambda y: None if y is None else 0 if y is d else 2 if y is c else "elsewhere"
+            out.append([type(b) is expatbuilder.FragmentBuilderNS, [x.namespaces, x.namespace_declarations, x.entities, x.whitespace_in_element_content, x.cdata_sections, x.comments, x.filter is not None], b._filter is not None, b._finish_start_element is id,
+                        place(b.context), place(b.originalDocument), place(b.fragment)])
         for _ in range(rng.choice([1, 1, 2]) if b else 1):
             src = content(rng, 2, t is not None and "e" in [e.nodeName for e in t.entities._seq])
             if opts[0] and rng.random() < .7:  # else most have a prefix that is not declared
@@ -492,9 +504,9 @@ def fragment(rng):
                 if b:
                     res = frag(b.parseFile(Whole(x)) if by else b.parseString(x))
                 elif how == "string":
-                    res = frag(expatbuilder.parseFragmentString(x, c, *([] if opts[0] else [False])))
+                    res = frag(expatbuilder.parseFragmentString(x, c, *([] if cls is None else [cls])))
                 else:
-                    res = frag(expatbuilder.parseFragment("name.xml" if how != "file" else Whole(x), c, *([] if opts[0] else [False])))
+                    res = frag(expatbuilder.parseFragment(path if how != "file" else Whole(x), c, *([] if cls is None else [cls])))
             except Exception as e:
                 res = failed(e)
             text = spy.texts[n] if len(spy.texts) > n else ""
@@ -506,7 +518,7 @@ def fragment(rng):
     finally:
         expatbuilder.expat = expat
         expatbuilder.__dict__.pop("open", None)
-    return {"mod": "textlibs", "fn": "xb.frag", "how": how, "opts": opts + [flt], "doctype": doctype, "chain": chain, "doc": decl, "inDoc": in_doc(c, d), "owned": owned, "runs": runs, "_py": {"ok": out if b else out[0]}}
+    return {"mod": "textlibs", "fn": "xb.frag", "how": how, "cls": cls, "name": path, "opts": [optns] + opts[1:] + [flt] if with_options else None, "doctype": doctype, "chain": chain, "doc": decl, "inDoc": in_doc(c, d), "owned": owned, "runs": runs, "_py": {"ok": out if b else out[0]}}
 
 
 def in_doc(c, d):

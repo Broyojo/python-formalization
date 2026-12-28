@@ -544,4 +544,66 @@ theorem rejectLaw_proven : RejectLaw run := by
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := I
   congr 1
   apply B.ext' <;> first | rfl | exact h3.symm | exact h6.symm | (dsimp only; rw [h1, h3]) | (dsimp only; rw [h1, h6]) | (dsimp only; rw [h1])
+
+/-! ### The start tag as a whole -/
+/-- What `_finish_start_element` has done for the element e below c, as `ElemStartLaw` says it -/
+def Finished (f : Flt) (s : B) (c e : Nat) (res : S) : Prop := ∃ v, Judged f "startContainer" f.start s.h e v ∧ match v with
+    | .keep => res = (.ok (), s)
+    | .drop => Out s.h c e (fun k => (.ok (), { s with h := k, cur := some c, crut := (false, 0) :: s.crut, pi := false, com := false, chars := false, cds := false })) res
+    | .skip => Out s.h c e (fun k => (.ok (), { s with h := k, cur := some c, crut := (true, 0) :: s.crut })) res
+    | .stop x => res = (.error x, s)
+/-- `start_element_handler` without namespaces, for a builder with a filter that is between two calls, below c. First the element is made, as without a filter: it is the last child of c and the current node, with its name and all its attributes. For the document element that is all. Else, below an element c, `_finish_start_element` runs for it, and the filter sees it with its attributes: keep, leave out, skip, or an exception, as in `ElemStartLaw`. -/
+def ElStartLaw (p : Opt → T → List (T × T) → B → S) : Prop := ∀ (lw : Nat) (o : Opt) (f : Flt) (s : B) (c : Nat) (n : Nm) (as : List (Nm × T)), o.flt = some f → o.ns = false → Ok lw o s c → n.Ok false → (∀ a ∈ as, a.1.Ok false) →
+  ((atsOf o [] as).map (·.1)).Nodup → ((atsOf o [] as).map fun a => (a.2.2.1, afterColon a.1)).Nodup → let e := s.h.top; let res := p o n.raw (as.map fun a => (a.1.raw, a.2)) s
+  ∃ s1, Enter lw o s s1 c n (atsOf o [] as) ∧ s1 = { s with h := s1.h, cur := some e } ∧
+    (docElem s1.h s1.doc = some e → res = (.ok (), s1)) ∧ (docElem s1.h s1.doc ≠ some e → (s.h.nd c).ty = 1 → Finished f s1 c e res)
+theorem elStartLaw_proven : ElStartLaw el0 := by
+  intro lw o f s c n as hf hns' K hn ha N1 N2 e res
+  have eA : atsOf o [] as = (as.map rc0).map Rc.atr := by
+    unfold atsOf; rw [if_neg (fun h => by rw [hns'] at h; cases h.1), List.nil_append, List.map_map]
+    refine List.map_congr_left fun a ha' => ?_
+    have := ha a ha'
+    obtain ⟨n, v⟩ := a
+    cases n with
+    | plain n => rfl
+    | qual u l p => exact absurd this.1 (by decide)
+  have k2 : (atsOf o [] as).map (fun a => ((a.2.2.1, some (afterColon a.1)) : Key)) = ((atsOf o [] as).map fun a => (a.2.2.1, afterColon a.1)).map fun k => (k.1, some k.2) := by rw [List.map_map]; rfl
+  have N3 : ((atsOf o [] as).map (fun a => ((a.2.2.1, some (afterColon a.1)) : Key))).Nodup := by
+    rw [k2]; exact List.Pairwise.map _ (fun a b h e => h (by injection e with e1 e2; injection e2 with e2; exact Prod.ext e1 e2)) N2
+  have names := N1; rw [eA] at names N3
+  rw [List.map_map] at names N3
+  have names : ((as.map rc0).map Rc.q).Nodup := names
+  have keys : ((as.map rc0).map Rc.key).Nodup := N3
+  obtain ⟨g, g1, En⟩ := enter_ok K n (as.map rc0) (attrs0 s.doc s.h.top (as.map fun a => (a.1.raw, a.2))) _ eA.symm N1 N2 s.first [] s.finE K.fin
+    (by
+      intro h G lt ty dc em At
+      obtain ⟨h1, l1, a1, a2, a3, a4, a5, a6, a7, a8⟩ := adds_ok lw (F0 s.doc s.h.top) s.doc s.h.top (as.map rc0) [] h (fun r hr => ⟨⟨F0_adds _ _ _, by
+        obtain ⟨d, d1, d2⟩ := List.mem_map.1 hr; subst d2; exact fair_some (r := rc0 d) (by show (none : Option T) ≠ _; simp)⟩, by
+        obtain ⟨d, d1, d2⟩ := List.mem_map.1 hr; subst d2; rfl⟩) G lt ty dc em At names keys (fun _ _ _ hb => by cases hb)
+      rw [attrs0_eq _ _ _ _ ha, a1]
+      exact ⟨h1, _, rfl, a2, a3, a4, by simpa using a5, by rw [eA]; simpa using a6, a7, a8⟩)
+  have hp : n.raw = n.q ∧ n.ns = none ∧ n.pre = none := by
+    cases n with
+    | plain n => exact ⟨rfl, rfl, rfl⟩
+    | qual u l p => exact absurd hn.1 (by decide)
+  have hs : ({ s with h := g, cur := some s.h.top, first := s.first, nsq := [], finE := s.finE } : B) = { s with h := g, cur := some s.h.top } := by have := K.nsq; cases s; simp only at this; subst this; rfl
+  rw [hs] at En
+  have key : res = if docElem g s.doc = some s.h.top then Xb.ok { s with h := g, cur := some s.h.top } else finStart o s.h.top { s with h := g, cur := some s.h.top } := by
+    show el0 o _ _ s = _
+    unfold el0; dsimp only [createElement, withDoc, newElement]
+    have : ∀ x : Nd, (alloc x s.h).1 = s.h.top := fun x => rfl
+    simp only [this]
+    have : ∀ (x : Nd) f, (alloc x s.h).2.upd s.h.top f = (alloc (f x) s.h).2 := fun x f => upd_alloc x s.h f
+    simp only [this]
+    rw [put_eq K.cur, andThen_ok]
+    dsimp only
+    rw [hp.2.1, hp.2.2, ← hp.1] at g1
+    rw [lift_ok g1, andThen_ok]
+  refine ⟨_, En, rfl, fun h => by rw [key]; exact if_pos h, fun h tc => ?_⟩
+  rw [key, if_neg h]
+  refine (elemStartLaw_proven o f _ s.h.top hf).2 h c En.ok.good En.parent ?_ ?_
+  · have := (lk_f (lk_norm En.pre.self)).1; exact Eq.trans this tc
+  · rw [En.kc]; intro hm; rcases List.mem_append.1 hm with h | h
+    · exact K.cc h
+    · have := K.lt; rw [List.mem_singleton] at h; omega
 end PyLean.TextLibs.Dom.Xb

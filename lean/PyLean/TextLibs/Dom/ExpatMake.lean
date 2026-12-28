@@ -224,34 +224,38 @@ theorem makeLaw_proven : MakeLaw initM makeBuilder := by
     · rw [if_neg e]; exact ⟨(Bool.not_eq_true _ ▸ e).symm, rfl⟩
 
 /-! ### `parse` of the module (:898-913) -/
-/-- The argument: a name, for which `open` raises or gives a file, or a file object -/
-inductive Src | path (r : Except E (List Rd)) | file (l : List Rd)
-inductive Eff | opened | closed
+/-- The argument: a str, which is a name, for which `open` raises or gives a file; or anything else, which is taken for a file object. A file is what `read(n)` gives, by its argument. -/
+inductive Src | path (name : T) (r : Except E (Nat → List Rd)) | file (l : Nat → List Rd)
+/-- What happens outside: the call `open(name, mode)` when it gives a file, and the end of its `with` -/
+inductive Eff | opened (name mode : T) | closed
   deriving DecidableEq
+/-- The parameter `namespaces=True`: none when it is left out -/
+def nsArg (ns : Option Bool) : Bool := match ns with | none => true | some b => b
 /-- `with open(file, 'rb') as fp` closes the file, whatever happens. -/
-def parseM (ns : Bool) (src : Src) (xs : List XEv) (fin : List Ev) (h : H) : Except E Got × H × List Eff :=
-  let m := if ns = true then initM true none h else initM false none h
+def parseM (ns : Option Bool) (src : Src) (xs : List XEv) (fin : List Ev) (h : H) : Except E Got × H × List Eff :=
+  let m := if nsArg ns = true then initM true none h else initM false none h
   let o := { m.opts with ns := m.cls }
   match src with
-  | .path (.error e) => (.error e, m.st.h, [])
-  | .path (.ok l) => let (r, s) := parseFile o l xs fin m.st; (r, s.h, [.opened, .closed])
-  | .file l => let (r, s) := parseFile o l xs fin m.st; (r, s.h, [])
-/-- parse: for a file object the parseFile of a new builder with the default options, with or without namespaces, and the file is not closed. For a name the same, with the file closed after it, also when the parse raises; when `open` raises, that. For a document whose start tag comes in the first buffer it is parseString of the module, which gives the document of the law. -/
-def ParseLaw (p : Bool → Src → List XEv → List Ev → H → Except E Got × H × List Eff) : Prop := ∀ (b : Bool) (h : H),
-  (∀ e xs fin, ∃ g, p b (.path (.error e)) xs fin h = (.error e, g, []) ∧ ∀ y < h.top, g.nd y = h.nd y) ∧
-  (∀ l xs fin, let r := parseFile { ns := b } l xs fin (new { ns := b } h); p b (.file l) xs fin h = (r.1, r.2.h, []) ∧ p b (.path (.ok l)) xs fin h = (r.1, r.2.h, [.opened, .closed])) ∧
-  ∀ (D : Dc) (c : List Ev) (r : List (List Ev)) (fin : List Ev), Good h → Misc D.before → CtOk { ns := b } D.after → ¬Twice D.decls → c ++ (r.flatten ++ fin) = D.evs → RootIn c →
-    p b (.file (.buf c :: r.map .buf)) D.xevs fin h = ((parseStringM b D.evs D.xevs h).1, (parseStringM b D.evs D.xevs h).2, [])
+  | .path _ (.error e) => (.error e, m.st.h, [])
+  | .path name (.ok l) => let (r, s) := parseFileR o l xs fin m.st; (r, s.h, [.opened name (cs "rb"), .closed])
+  | .file l => let (r, s) := parseFileR o l xs fin m.st; (r, s.h, [])
+/-- parse, where `namespaces` that is left out is True: for a file object the parseFile of a new builder with the default options, with or without namespaces, and the file is not closed. For a name the same with the file that `open(name, 'rb')` gives, which is closed after it, also when the parse raises; when `open` raises, that. For a document whose start tag comes in the first buffer it is parseString of the module, which gives the document of the law. -/
+def ParseLaw (p : Option Bool → Src → List XEv → List Ev → H → Except E Got × H × List Eff) : Prop := ∀ (a : Option Bool) (b : Bool) (h : H), (a = some b ∨ a = none ∧ b = true) →
+  (∀ name e xs fin, ∃ g, p a (.path name (.error e)) xs fin h = (.error e, g, []) ∧ ∀ y < h.top, g.nd y = h.nd y) ∧
+  (∀ name l xs fin, let r := parseFileR { ns := b } l xs fin (new { ns := b } h); p a (.file l) xs fin h = (r.1, r.2.h, []) ∧ p a (.path name (.ok l)) xs fin h = (r.1, r.2.h, [.opened name (cs "rb"), .closed])) ∧
+  ∀ (D : Dc) (c : List Ev) (r : List (List Ev)) (fin : List Ev) (file : Nat → List Rd), file 16384 = .buf c :: r.map .buf → Good h → Misc D.before → CtOk { ns := b } D.after → ¬Twice D.decls → c ++ (r.flatten ++ fin) = D.evs → RootIn c →
+    p a (.file file) D.xevs fin h = ((parseStringM b D.evs D.xevs h).1, (parseStringM b D.evs D.xevs h).2, [])
 theorem parseLaw_proven : ParseLaw parseM := by
-  intro b h
-  have A : ∀ l xs fin, parseM b (.file l) xs fin h = ((parseFile { ns := b } l xs fin (new { ns := b } h)).1, (parseFile { ns := b } l xs fin (new { ns := b } h)).2.h, []) ∧
-      parseM b (.path (.ok l)) xs fin h = ((parseFile { ns := b } l xs fin (new { ns := b } h)).1, (parseFile { ns := b } l xs fin (new { ns := b } h)).2.h, [.opened, .closed]) := fun l xs fin => by
-    cases b <;> exact ⟨rfl, rfl⟩
-  refine ⟨fun e xs fin => ?_, A, fun D c r fin g m k nt e hr => ?_⟩
-  · cases b
+  intro a b h hab
+  have hb : nsArg a = b := by rcases hab with rfl | ⟨rfl, rfl⟩ <;> rfl
+  have A : ∀ name l xs fin, parseM a (.file l) xs fin h = ((parseFileR { ns := b } l xs fin (new { ns := b } h)).1, (parseFileR { ns := b } l xs fin (new { ns := b } h)).2.h, []) ∧
+      parseM a (.path name (.ok l)) xs fin h = ((parseFileR { ns := b } l xs fin (new { ns := b } h)).1, (parseFileR { ns := b } l xs fin (new { ns := b } h)).2.h, [.opened name (cs "rb"), .closed]) := fun name l xs fin => by
+    unfold parseM; rw [hb]; cases b <;> exact ⟨rfl, rfl⟩
+  refine ⟨fun name e xs fin => ?_, A, fun D c r fin file hfile g m k nt e hr => ?_⟩
+  · unfold parseM; rw [hb]; cases b
     · exact ⟨(new { ns := false } h).h, rfl, fun y hy => old_alloc _ _ hy⟩
     · exact ⟨(new { ns := true } h).h, rfl, fun y hy => old_alloc _ _ hy⟩
-  · rw [(A _ _ _).1, ((fileLaw_proven { ns := b } D (new { ns := b } h) rfl (newLaw_proven _ h g).1 m k c r fin e).1 nt).1 hr]
+  · rw [(A [] _ _ _).1]; unfold parseFileR; rw [show 16 * 1024 = 16384 from rfl, hfile, ((fileLaw_proven { ns := b } D (new { ns := b } h) rfl (newLaw_proven _ h g).1 m k c r fin e).1 nt).1 hr]
     cases b <;> rfl
 
 /-! ### What is not so -/
@@ -333,19 +337,73 @@ theorem make_wrong4 : ¬MakeLaw (fun c o h => { initM c o h with ctl := none }) 
   have := congrArg Option.isSome ((L h0 good_h0).1 true (some { flt := some ⟨0, fun _ _ => .ret 1, fun _ _ => .ret 1⟩ })).2.2.2.1; revert this; decide
 /-- the file is not closed when the parse raises -/
 theorem parse_wrong1 : ¬ParseLaw fun b s xs fin h => match parseM b s xs fin h with | (.error e, g, _) => (.error e, g, []) | r => r := fun L => by
-  have := congrArg (fun r => r.2.2) (((L true h0).2.1 [.exc (err "OSError" "x")] [] []).2); revert this; decide +kernel
+  have := congrArg (fun r => r.2.2) (((L (some true) true h0 (.inl rfl)).2.1 [] (fun _ => [.exc (err "OSError" "x")]) [] []).2); revert this; decide +kernel
 /-- a file object is closed too -/
-theorem parse_wrong2 : ¬ParseLaw fun b s xs fin h => match parseM b s xs fin h with | (r, g, _) => (r, g, [.opened, .closed]) := fun L => by
-  have := congrArg (fun r => r.2.2) (((L true h0).2.1 [] [] []).1); revert this; decide +kernel
+theorem parse_wrong2 : ¬ParseLaw fun b s xs fin h => match parseM b s xs fin h with | (r, g, _) => (r, g, [.opened [] (cs "rb"), .closed]) := fun L => by
+  have := congrArg (fun r => r.2.2) (((L (some true) true h0 (.inl rfl)).2.1 [] (fun _ => []) [] []).1); revert this; decide +kernel
 /-- always with namespaces -/
-theorem parse_wrong3 : ¬ParseLaw fun _ s xs fin h => parseM true s xs fin h := fun L => by
-  have := congrArg (fun r => r.2.1.top) (((L false h0).2.1 [.buf [.nsDecl none (some (cs "u")), .start (cs "u a") [], .stop (cs "u a")]] [] []).1); revert this; decide +kernel
+theorem parse_wrong3 : ¬ParseLaw fun _ s xs fin h => parseM (some true) s xs fin h := fun L => by
+  have := congrArg (fun r => r.2.1.top) (((L (some false) false h0 (.inl rfl)).2.1 [] (fun _ => [.buf [.nsDecl none (some (cs "u")), .start (cs "u a") [], .stop (cs "u a")]]) [] []).1); revert this; decide +kernel
+/-- without namespaces when the argument is left out -/
+theorem parse_wrong4 : ¬ParseLaw fun a s xs fin h => parseM (some (a.getD false)) s xs fin h := fun L => by
+  have := congrArg (fun r => r.2.1.top) (((L none true h0 (.inr ⟨rfl, rfl⟩)).2.1 [] (fun _ => [.buf [.nsDecl none (some (cs "u")), .start (cs "u a") [], .stop (cs "u a")]]) [] []).1); revert this; decide +kernel
+/-- the file is opened as text -/
+theorem parse_wrong5 : ¬ParseLaw fun a s xs fin h => match parseM a s xs fin h with | (r, g, l) => (r, g, l.map fun | .opened n _ => .opened n (cs "r") | x => x) := fun L => by
+  have := congrArg (fun r => r.2.2) (((L none true h0 (.inr ⟨rfl, rfl⟩)).2.1 (cs "a.xml") (fun _ => []) [] []).2); revert this; decide +kernel
+/-- another name is opened -/
+theorem parse_wrong6 : ¬ParseLaw fun a s xs fin h => match parseM a s xs fin h with | (r, g, l) => (r, g, l.map fun | .opened _ m => .opened [] m | x => x) := fun L => by
+  have := congrArg (fun r => r.2.2) (((L none true h0 (.inr ⟨rfl, rfl⟩)).2.1 (cs "a.xml") (fun _ => []) [] []).2); revert this; decide +kernel
+/-- each read asks for 1024 -/
+theorem fileRead_wrong1 : ¬FileReadLaw fun o file xs fin s => parseFile o (file 1024) xs fin s := fun L => by
+  obtain ⟨t, h⟩ := (L (fun _ => [.exc (err "OSError" "x")]) oN ⟨none, .nil, none, .el (nm "r") [] [] .nil .nil⟩ (new oN h0) rfl (newLaw_proven _ _ good_h0).1 trivial ⟨fun _ => by decide, (fun _ h => by cases h), (fun _ h => by cases h), (fun _ h => by cases h), (fun _ h => by cases h), by decide +kernel, by decide +kernel, trivial, trivial⟩ docL2 [] [] rfl).1 (fun ⟨q, h⟩ => by simp [Dc.decls, modelsFor] at h) |>.1 ⟨cs "r", [], by simp [docL2]⟩ |> fun h => (⟨(), h⟩ : ∃ _ : Unit, _)
+  have := congrArg (fun r : Except E Got × B => match r.1 with | .ok _ => true | .error _ => false) h
+  dsimp only at this; revert this; decide +kernel
+
+/-- `<r><!--x-->` in the first buffer, for a filter that answers FILTER_INTERRUPT or raises -/
+def stopF (_ : Act) : Nat → List Rd := fun _ => [.buf [.start (cs "r") [], .com (cs "x")], .buf [.stop (cs "r")]]
+def stopS (a : Act) : B := (run (stopO a) [.start (cs "r") [], .com (cs "x")] (getParser (stopO a) (new (stopO a) h0))).2
+theorem stopEnds (a : Act) (x : E) (h : (run (stopO a) [.start (cs "r") [], .com (cs "x")] (getParser (stopO a) (new (stopO a) h0))).1 = .error x) :
+    Ends (stopO a) [.start] [] true (stopF a 16384) (getParser (stopO a) (new (stopO a) h0)) x (stopS a) := .call _ _ _ (Prod.ext h rfl)
+def parseFileEnd (o : Opt) (r : S) : Except E Got × B := match r with | (.ok (), s) => finish o s | (.error e, s) => if e = escape then finish o s else (.error e, s)
+abbrev PF := Opt → (Nat → List Rd) → List XEv → List Ev → B → Except E Got × B
+/-- the body with another end -/
+def fileW (g : Opt → S → Except E Got × B) : PF := fun o file xs fin s => g o (feed o xs fin true (file 16384) (getParser o s))
+/-- there is no `except ParseEscape` -/
+theorem fileStop_wrong1 : ¬FileStopLaw (fileW fun o r => match r with | (.ok (), s) => finish o s | (.error e, s) => (.error e, s)) := fun L => by
+  obtain ⟨u, e, _⟩ := (L _ _ _ _ _ _ _ (stopEnds (.ret 4) escape (by decide +kernel))).1 rfl
+  have := congrArg (fun r : Except E Got × B => match r.1 with | .ok _ => true | .error _ => false) e
+  revert this; dsimp only; decide +kernel
+/-- there is a reset before any other exception goes on -/
+theorem fileStop_wrong2 : ¬FileStopLaw (fileW fun o r => match r with | (.ok (), s) => finish o s | (.error e, s) => if e = escape then finish o s else (.error e, (finish o s).2)) := fun L => by
+  have e := ((L _ _ _ _ _ _ _ (stopEnds (.exc (err "KeyError" "boom")) (err "KeyError" "boom") (by decide +kernel))).2 (by decide)).1
+  have := congrArg (fun r : Except E Got × B => r.2.live) e
+  revert this; dsimp only; decide +kernel
+/-- any exception ends in a document -/
+theorem fileStop_wrong3 : ¬FileStopLaw (fileW fun o r => finish o r.2) := fun L => by
+  have e := ((L _ _ _ _ _ _ _ (stopEnds (.exc (err "KeyError" "boom")) (err "KeyError" "boom") (by decide +kernel))).2 (by decide)).1
+  have := congrArg (fun r : Except E Got × B => match r.1 with | .ok _ => true | .error _ => false) e
+  revert this; dsimp only; decide +kernel
+/-- the new document is given back, after the reset -/
+theorem fileStop_wrong4 : ¬FileStopLaw (fileW fun o r => match parseFileEnd o r with | (.ok g, t) => (.ok { g with doc := t.doc }, t) | r => r) := fun L => by
+  obtain ⟨u, e, _⟩ := (L _ _ _ _ _ _ _ (stopEnds (.ret 4) escape (by decide +kernel))).1 rfl
+  have := congrArg (fun r : Except E Got × B => match r.1 with | .ok r => r.doc | .error _ => 0) e
+  revert this; dsimp only; decide +kernel
+/-- each read asks for 1024 -/
+theorem fileStop_wrong5 : ¬FileStopLaw fun o file xs fin s => parseFile o (file 1024) xs fin s := fun L => by
+  have e := ((L {} (fun n => if n = 16384 then [.exc (err "OSError" "x")] else []) [] [] (new {} h0) _ (err "OSError" "x") (.read _ _ _ _)).2 (by decide)).1
+  have := congrArg (fun r : Except E Got × B => match r.1 with | .ok _ => true | .error _ => false) e
+  revert this; dsimp only; decide +kernel
+/-- the read that raises takes the parser away -/
+theorem fileStop_wrong6 : ¬FileStopLaw fun o file xs fin s => match parseFileR o file xs fin s with | (.error e, t) => (.error e, if e.cls = "OSError" then { t with live := false } else t) | r => r := fun L => by
+  have e := ((L {} (fun n => if n = 16384 then [.exc (err "OSError" "x")] else []) [] [] (new {} h0) _ (err "OSError" "x") (.read _ _ _ _)).2 (by decide)).1
+  have := congrArg (fun r : Except E Got × B => r.2.live) e
+  revert this; dsimp only; decide +kernel
 
 /-! ### Together -/
 def FileHere : Prop := FileSame parseFile
 theorem fileHere_refuted : ¬FileHere := fileSame_refuted
-def ParseHere : Prop := FileLaw parseFile ∧ ParseLaw parseM
-theorem parseHere : ParseHere := ⟨fileLaw_proven, parseLaw_proven⟩
+def ParseHere : Prop := FileReadLaw parseFileR ∧ FileStopLaw parseFileR ∧ ParseLaw parseM
+theorem parseHere : ParseHere := ⟨fileReadLaw_proven, fileStopLaw_proven, parseLaw_proven⟩
 def MakeHere : Prop := MakeLaw initM makeBuilder
 theorem makeHere : MakeHere := makeLaw_proven
 def ParserHere : Prop := ParserLaw getParserP

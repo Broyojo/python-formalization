@@ -495,6 +495,54 @@ theorem reusedSame_refuted : ¬ReusedSame parseString := fun L => by
     rw [h2, h3] at h1
     revert h1; decide +kernel
 
+/-! ### The start tag with a filter -/
+/-- `<r>` is open: the Document 0 and the element 1 -/
+def sE : B := { h := heap [{ ty := 9, name := cs "#document", kids := [1] }, { ty := 1, name := cs "r", parent := some 0, doc := some 0 }], doc := 0, cur := some 1, first := false }
+theorem okE (v : Int) : Ok 2 (oF (always v)) sE 1 :=
+  ⟨rfl, by decide, good_heap _ (by decide +kernel), by decide +kernel, by decide +kernel, by decide +kernel, rfl, rfl, rfl, rfl, rfl, rfl, rfl, (fun h => by cases h), fun x h1 h2 => by have : x < 2 := h2; omega⟩
+abbrev PE := Opt → T → List (T × T) → B → S
+/-- `<a i="v">` in `<r>` -/
+theorem elT {p : PE} (L : ElStartLaw p) (v : Int) : ∃ s1, Enter 2 (oF (always v)) sE s1 1 (.plain (cs "a")) [(cs "i", cs "v", none, none, false)] ∧ ∃ u, u = verdictOf "startContainer" (.ret v) ∧ match u with
+    | .keep => p (oF (always v)) (cs "a") [(cs "i", cs "v")] sE = (.ok (), s1)
+    | .stop x => p (oF (always v)) (cs "a") [(cs "i", cs "v")] sE = (.error x, s1)
+    | _ => True := by
+  obtain ⟨s1, E1, e1, _, h⟩ := L 2 (oF (always v)) (always v) sE 1 (.plain (cs "a")) [(.plain (cs "i"), cs "v")] rfl rfl (okE v) (fun h => by cases h) (fun a h => by rw [List.mem_singleton] at h; subst h; exact fun h => by cases h) (List.pairwise_singleton _ _) (List.pairwise_singleton _ _)
+  have k : (s1.h.nd 0).kids = [1] := by have := E1.pre.lk_ 0 (by decide) (by decide); exact (lk_f this).2.2.2.2.2.2.2.1
+  have ty : (s1.h.nd 1).ty = 1 := (lk_f (lk_norm E1.pre.self)).1
+  have d : docElem s1.h s1.doc ≠ some 2 := by
+    rw [E1.pre.same.doc]; show docElem s1.h 0 ≠ _
+    unfold docElem; rw [k]; simp [ty]
+  obtain ⟨u, j, r⟩ := h d rfl
+  refine ⟨s1, E1, u, always_judged (.inr (.inr E1.ty)) j, ?_⟩
+  cases u <;> first | trivial | exact r
+/-- the last two lines are missing: the filter is not asked -/
+theorem elStart_wrong1 : ¬ElStartLaw fun o n l s => el0 { o with flt := none } n l s := fun L => by
+  obtain ⟨s1, _, u, h, r⟩ := elT L 4
+  rw [show verdictOf "startContainer" (.ret 4) = .stop escape by rfl] at h; subst h
+  have := congrArg Prod.fst r; change _ = Except.error escape at this; revert this; decide +kernel
+/-- the attributes are dropped -/
+theorem elStart_wrong2 : ¬ElStartLaw fun o n _ s => el0 o n [] s := fun L => by
+  obtain ⟨s1, E1, u, h, r⟩ := elT L 1
+  rw [show verdictOf "startContainer" (.ret 1) = .keep by rfl] at h; subst h
+  obtain ⟨la, a1, a2⟩ := E1.att
+  have h1 : attrsOf s1.h 2 = [] := by rw [show s1 = (Except.ok (), s1).2 from rfl, ← r]; decide +kernel
+  have h2 : attrsOf s1.h 2 = _ := a1.names_
+  rw [h1] at h2
+  cases la with
+  | nil => cases a2
+  | cons a l => cases h2
+/-- the current node stays the parent -/
+theorem elStart_wrong3 : ¬ElStartLaw fun o n l s => match el0 o n l s with | (r, t) => (r, { t with cur := s.cur }) := fun L => by
+  obtain ⟨s1, E1, u, h, r⟩ := elT L 1
+  rw [show verdictOf "startContainer" (.ret 1) = .keep by rfl] at h; subst h
+  have h1 := E1.ok.cur
+  rw [show s1 = (Except.ok (), s1).2 from rfl, ← r] at h1; revert h1; decide +kernel
+/-- an exception of the filter is dropped -/
+theorem elStart_wrong4 : ¬ElStartLaw fun o n l s => match el0 o n l s with | (_, t) => (.ok (), t) := fun L => by
+  obtain ⟨s1, _, u, h, r⟩ := elT L 4
+  rw [show verdictOf "startContainer" (.ret 4) = .stop escape by rfl] at h; subst h
+  have := congrArg Prod.fst r; change _ = Except.error escape at this; revert this; decide +kernel
+
 /-! ### `parseString` of the module (:916-924) -/
 /-- The heap is what is left; the builder goes. -/
 def parseStringM (ns : Bool) (evs : List Ev) (xs : List XEv) (h : H) : Except E Got × H :=
@@ -554,8 +602,8 @@ def NodeFltHere : Prop := LeafLaw on ∧ DtFltLaw on ∧ EntFltLaw on ∧ NotaFl
 theorem nodeFltHere : NodeFltHere := ⟨leafLaw_proven, dtFltLaw_proven, entFltLaw_proven, notaFltLaw_proven⟩
 def InfoHere : Prop := AttrTypeLaw EI.getAttributeType EI.getAttributeTypeNS EI.isId EI.isIdNS ∧ InfoLaw EI.isElementContent EI.isEmpty EI.init EI.getstate EI.setstate
 theorem infoHere : InfoHere := ⟨attrTypeLaw_proven, infoLaw_proven⟩
-def DocHere : Prop := DocLaw parseString ∧ ParseStringLaw parseStringM ∧ SpaceLaw on
-theorem docHere : DocHere := ⟨docLaw_proven, parseStringLaw_proven, spaceLaw_proven⟩
+def DocHere : Prop := DocLaw parseString ∧ ParseStringLaw parseStringM ∧ SpaceLaw on ∧ ElStartLaw el0
+theorem docHere : DocHere := ⟨docLaw_proven, parseStringLaw_proven, spaceLaw_proven, elStartLaw_proven⟩
 def SubsetHere : Prop := ExtractLaw extract
 theorem subsetHere : SubsetHere := extractLaw_proven
 def LifeHere : Prop := NewLaw new ∧ ResetLaw reset initNs ∧ StopLaw parseString

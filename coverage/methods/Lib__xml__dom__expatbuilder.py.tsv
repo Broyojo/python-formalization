@@ -15,7 +15,7 @@ Lib/xml/dom/expatbuilder.py	152	154	ExpatBuilder.createParser	createParser(self)
 Lib/xml/dom/expatbuilder.py	156	165	ExpatBuilder.getParser	getParser(self)	modelled	xb-parser	
 Lib/xml/dom/expatbuilder.py	167	173	ExpatBuilder.reset	reset(self)	modelled	xb-builder,xb-reused,xb-document	
 Lib/xml/dom/expatbuilder.py	175	196	ExpatBuilder.install	install(self, parser)	modelled	xb-document,xb-filter-elements	
-Lib/xml/dom/expatbuilder.py	198	215	ExpatBuilder.parseFile	parseFile(self, file)	todo		withdrawn: A parseFile without `except ParseEscape: pass` passes, as parseString did last time: FileLaw has o.flt = none and only documents without an error, and StopLaw is for parseString only (with FILTER_INTERRUPT 3.15.2 gives the document so far). Nor is an ExpatError in a buffer said (it goes on, parser and document stay): one that then resets passes. Say StopLaw for parseFile, over buffers, with t.live after a read that raises; entries were xb-file,xb-file-subset
+Lib/xml/dom/expatbuilder.py	198	215	ExpatBuilder.parseFile	parseFile(self, file)	todo	xb-file,xb-file-subset	awaiting re-review: FileStopLaw for exceptions, ParseEscape and the state after them; read(16*1024) is stated
 Lib/xml/dom/expatbuilder.py	217	228	ExpatBuilder.parseString	parseString(self, string)	modelled	xb-document,xb-builder	
 Lib/xml/dom/expatbuilder.py	230	236	ExpatBuilder._setup_subset	_setup_subset(self, buffer)	modelled	xb-document,xb-subset	
 Lib/xml/dom/expatbuilder.py	238	257	ExpatBuilder.start_doctype_decl_handler	start_doctype_decl_handler(self, doctypeName, systemId, publicId, has_internal_subset)	modelled	xb-document,xb-filter-nodes	
@@ -30,7 +30,7 @@ Lib/xml/dom/expatbuilder.py	333	335	ExpatBuilder.start_cdata_section_handler	sta
 Lib/xml/dom/expatbuilder.py	337	339	ExpatBuilder.end_cdata_section_handler	end_cdata_section_handler(self)	modelled	xb-document	
 Lib/xml/dom/expatbuilder.py	341	342	ExpatBuilder.external_entity_ref_handler	external_entity_ref_handler(self, context, base, systemId, publicId)	modelled	xb-reference	
 Lib/xml/dom/expatbuilder.py	344	348	ExpatBuilder.first_element_handler	first_element_handler(self, name, attributes)	modelled	xb-document	
-Lib/xml/dom/expatbuilder.py	350	365	ExpatBuilder.start_element_handler	start_element_handler(self, name, attributes)	todo		withdrawn: One without the last two lines (no call of _finish_start_element) passes: xb-document has no filter, where that is id; ElemStartLaw is about finStart alone, and startAsked_plain is only in the notes. Say for el0 with a filter: the element with its attributes is in place and is the current node, then ElemStartLaw for it, and no call for the document element. ownerDocument and Text of the Attr are mended (AttsOk); entries were xb-document
+Lib/xml/dom/expatbuilder.py	350	365	ExpatBuilder.start_element_handler	start_element_handler(self, name, attributes)	todo	xb-document	awaiting re-review: ElStartLaw: the start tag with a filter; the English has the filter and the default of namespaces
 Lib/xml/dom/expatbuilder.py	367	385	ExpatBuilder._finish_start_element	_finish_start_element(self, node)	modelled	xb-filter-elements	
 Lib/xml/dom/expatbuilder.py	390	393	ExpatBuilder.end_element_handler	end_element_handler(self, name)	modelled	xb-document	
 Lib/xml/dom/expatbuilder.py	395	404	ExpatBuilder._finish_end_element	_finish_end_element(self, curNode)	modelled	xb-document,xb-filter-elements	
@@ -47,13 +47,13 @@ Lib/xml/dom/expatbuilder.py	540	541	Rejecter.start_element_handler	start_element
 Lib/xml/dom/expatbuilder.py	543	551	Rejecter.end_element_handler	end_element_handler(self, *args)	modelled	xb-filter-elements	
 Lib/xml/dom/expatbuilder.py	556	560	Skipper.start_element_handler	start_element_handler(self, *args)	modelled	xb-skipper	
 Lib/xml/dom/expatbuilder.py	562	571	Skipper.end_element_handler	end_element_handler(self, *args)	modelled	xb-skipper	
-Lib/xml/dom/expatbuilder.py	602	609	FragmentBuilder.__init__	__init__(self, context, options=None)	todo		withdrawn: One that drops the options (`ExpatBuilder.__init__(self)`), or loses the filter, passes: FB has no options and `new o h` reads only o.ns; xb-make is about ExpatBuilder. options=None is not said either. Put opts and the controller of Made0 into newF and say MakeLaw's part for it; entries were xb-fragment
+Lib/xml/dom/expatbuilder.py	602	609	FragmentBuilder.__init__	__init__(self, context, options=None)	todo	xb-fragment	awaiting re-review: FragNewLaw takes the options, their default, the controller and the class
 Lib/xml/dom/expatbuilder.py	611	613	FragmentBuilder.reset	reset(self)	modelled	xb-fragment	
-Lib/xml/dom/expatbuilder.py	615	618	FragmentBuilder.parseFile	parseFile(self, file)	todo		withdrawn: One with file.read(16*1024), as its neighbour has it, passes and cuts a longer fragment: the read is a value (Except E T), its argument (none) and that it is one call are neither in the proposition nor a written limit; only the difftest asserts it. Give the read its argument and the calls of it; entries were xb-fragment
+Lib/xml/dom/expatbuilder.py	615	618	FragmentBuilder.parseFile	parseFile(self, file)	todo	xb-fragment	awaiting re-review: read is a function of its argument; one call without an argument
 Lib/xml/dom/expatbuilder.py	620	646	FragmentBuilder.parseString	parseString(self, string)	modelled	xb-fragment	
 Lib/xml/dom/expatbuilder.py	648	682	FragmentBuilder._getDeclarations	_getDeclarations(self)	modelled	xb-declarations,xb-fragment-document	
 Lib/xml/dom/expatbuilder.py	684	685	FragmentBuilder._getNSattrs	_getNSattrs(self)	modelled	xb-reference	
-Lib/xml/dom/expatbuilder.py	687	707	FragmentBuilder.external_entity_ref_handler	external_entity_ref_handler(self, context, base, systemId, publicId)	todo		withdrawn: One that gives base or None to ExternalEntityParserCreate in place of context passes: onRef takes context, does not use it for the wrapper's entity, and `parse` does not get it (on 3.15.2 a parser made with None refuses <b/> with a syntax error). Let parse take the context: Option T -> T -> List Ev. The rest (state put back, source, tree, any filter) is fixed well; entries were xb-reference,xb-fragment-filter,xb-fragment-encoding
+Lib/xml/dom/expatbuilder.py	687	707	FragmentBuilder.external_entity_ref_handler	external_entity_ref_handler(self, context, base, systemId, publicId)	todo	xb-reference,xb-fragment-filter,xb-fragment-encoding	awaiting re-review: the parser of the entity is a function of the context
 Lib/xml/dom/expatbuilder.py	713	716	Namespaces._initNamespaces	_initNamespaces(self)	modelled	xb-builder,xb-document	
 Lib/xml/dom/expatbuilder.py	718	722	Namespaces.createParser	createParser(self)	modelled	xb-parser	
 Lib/xml/dom/expatbuilder.py	724	729	Namespaces.install	install(self, parser)	modelled	xb-document	
@@ -70,8 +70,8 @@ Lib/xml/dom/expatbuilder.py	875	877	InternalSubsetExtractor.install	install(self
 Lib/xml/dom/expatbuilder.py	879	887	InternalSubsetExtractor.start_doctype_decl_handler	start_doctype_decl_handler(self, name, publicId, systemId, has_internal_subset)	modelled	xb-subset	
 Lib/xml/dom/expatbuilder.py	889	892	InternalSubsetExtractor.end_doctype_decl_handler	end_doctype_decl_handler(self)	modelled	xb-subset	
 Lib/xml/dom/expatbuilder.py	894	895	InternalSubsetExtractor.start_element_handler	start_element_handler(self, name, attrs)	modelled	xb-subset	
-Lib/xml/dom/expatbuilder.py	898	913	parse	parse(file, namespaces=True)	todo		withdrawn: open(file) in text mode in place of 'rb' passes (a file in latin-1 with its declaration is then read wrongly), and so does namespaces=False as default, the call that minidom.parse makes: Eff.opened has no name or mode, b is always given, and no limit says so. Say opened name "rb", and the default; entries were xb-file
+Lib/xml/dom/expatbuilder.py	898	913	parse	parse(file, namespaces=True)	todo	xb-file	awaiting re-review: open(name, rb) is stated, and namespaces is True when it is left out
 Lib/xml/dom/expatbuilder.py	916	924	parseString	parseString(string, namespaces=True)	modelled	xb-document	
-Lib/xml/dom/expatbuilder.py	927	944	parseFragment	parseFragment(file, context, namespaces=True)	todo		withdrawn: As parse: open(file) without 'rb' passes, and namespaces=False as default; neither is in the proposition or a limit. Say opened name "rb", and the default; closing, exceptions and the new builder are fixed; entries were xb-fragment
-Lib/xml/dom/expatbuilder.py	947	956	parseFragmentString	parseFragmentString(string, context, namespaces=True)	todo		withdrawn: namespaces=False as default passes, and changes the commonest call: b is always given, and neither statement nor notes say that it is True. Take the argument as an Option, with none as True; the rest is fixed; entries were xb-fragment
+Lib/xml/dom/expatbuilder.py	927	944	parseFragment	parseFragment(file, context, namespaces=True)	todo	xb-fragment	awaiting re-review: open(name, rb) is stated, and namespaces is True when it is left out
+Lib/xml/dom/expatbuilder.py	947	956	parseFragmentString	parseFragmentString(string, context, namespaces=True)	todo	xb-fragment	awaiting re-review: namespaces is True when it is left out
 Lib/xml/dom/expatbuilder.py	959	964	makeBuilder	makeBuilder(options)	modelled	xb-make	

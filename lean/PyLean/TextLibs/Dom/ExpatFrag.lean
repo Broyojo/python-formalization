@@ -11,8 +11,8 @@ namespace PyLean.TextLibs.Dom.Xb
 
 open PyLean PyLean.CoreLibs.Cli PyLean.TextLibs.Dom
 
-/-- A call of the outer parser: a callback, or a reference to an external entity with this system identifier. `parse` gives the calls that a parser for the entity makes for a text. -/
-inductive FEv | ev (e : Ev) | ref (sys : Option T) (parse : T → List Ev)
+/-- A call of the outer parser: a callback, or a reference to an external entity with the four arguments that expat gives. `parse x t` are the calls that the parser which `ExternalEntityParserCreate(x)` makes has for the text t. -/
+inductive FEv | ev (e : Ev) | ref (context base sys pub : Option T) (parse : Option T → T → List Ev)
 /-- The builder with the fields that FragmentBuilder adds: `originalDocument`, `context`, `fragment`, `_source` (none: None, or not there yet). `done`: its parser has had `Parse(.., True)`. -/
 structure FB where
   b : B
@@ -33,7 +33,7 @@ structure Dtf where
   pub : Option T
   sys : Option T
   sub : Option T
-/-- `ident`, `subset` (:626-638) -/
+/-- `ident`, `subset` (:626-635) -/
 def identOf : Option Dtf → T
   | none => []
   | some x => if truthy x.pub = true then cs "PUBLIC \"" ++ orNone x.pub ++ cs "\" \"" ++ orNone x.sys ++ cs "\""
@@ -41,7 +41,7 @@ def identOf : Option Dtf → T
 def subsetOf (c : Ctx) : Option Dtf → Except E T
   | none => .ok []
   | some x => if truthy x.sub = true then .ok (orNone x.sub) else getDeclarations c
-/-- `_FRAGMENT_BUILDER_TEMPLATE % (ident, subset, nsattrs)` (:576-589, :639-640) -/
+/-- `_FRAGMENT_BUILDER_TEMPLATE % (ident, subset, nsattrs)` (:576-589, :637) -/
 def template (ident subset ns : T) : T :=
   cs "<!DOCTYPE wrapper\n  " ++ ident ++ cs " [\n  <!ENTITY fragment-builder-internal\n    SYSTEM \"http://xml.python.org/entities/fragment-builder/internal\">\n" ++ subset ++ cs "\n]>\n<wrapper " ++ ns ++ cs "\n>&fragment-builder-internal;</wrapper>"
 /-- `FragmentBuilderNS._getNSattrs` (:820-847). The context and its ancestors, each with its `_ns_prefix_uri` if it has one; L are the prefixes that were seen. -/
@@ -69,8 +69,20 @@ def ctxOf (w : Side) (h : H) (c : Nat) : Ctx := match (h.nd c).doc with
   | some d => .node ((h.nd d).doctype.map w.decls)
 
 /-! ### The builder -/
-/-- `FragmentBuilder.__init__` (:602-609). `_source` is set by parseString. -/
+/-- A new builder as a state: `initF` below. `_source` is set by parseString. -/
 def newF (o : Opt) (ctx : Nat) (h : H) : FB := { b := new o h, orig := if (h.nd ctx).ty = 9 then some ctx else (h.nd ctx).doc, ctx := ctx }
+/-- What `FragmentBuilder(context, options)` and `FragmentBuilderNS(context, options)` make: what `ExpatBuilder.__init__` sets, and three fields of their own -/
+structure MadeF where
+  m : Made0
+  orig : Option Nat
+  ctx : Nat
+  frag : Option Nat
+/-- `FragmentBuilder.__init__` (:602-609), for the class with namespaces or without; `options` is None when it is left out. The reset in `ExpatBuilder.__init__` is that of the class, so `fragment` is None. -/
+def initF (cls : Bool) (context : Nat) (options : Option Opt) (h : H) : MadeF :=
+  { m := initM cls options h, orig := if (h.nd context).ty = 9 then some context else (h.nd context).doc, ctx := context, frag := none }
+/-- The options with the class, as the other bodies take them -/
+def MadeF.opt (x : MadeF) : Opt := { x.m.opts with ns := x.m.cls }
+def MadeF.fb (x : MadeF) : FB := { b := x.m.st, orig := x.orig, ctx := x.ctx, frag := x.frag }
 /-- `FragmentBuilder.reset` (:611-613), `FragmentBuilderNS.reset` (:816-818) -/
 def resetF (o : Opt) (f : FB) : FB := { f with b := reset o f.b, frag := none }
 /-- `ExpatBuilder.external_entity_ref_handler` (:341-342): 1, and nothing else -/
@@ -80,8 +92,8 @@ def answer (r : Except E Unit) : Except E Int := match r with | .ok _ => .ok (-1
 /-- The fragment, or the exception -/
 def given (r : Except E Unit) (x : Option Nat) : Except E (Option Nat) := match r with | .ok _ => .ok x | .error e => .error e
 def noBytes : E := ⟨"TypeError", [.s (cs "a bytes-like object is required, not 'NoneType'")]⟩
-/-- One call of the parser that `ExternalEntityParserCreate` has made. It has the handlers that the outer parser k had then, and keeps them: a Rejecter or Skipper reads and sets the handlers of `builder._parser`, the outer one (:501-508, :521-530). So it is in place there, and the next call does not go through it. Without a filter there is none, and the two parsers have the same handlers all the time.
-So an end tag can come when the current node is the fragment itself; `_finish_end_element` (:396) asks it for its tagName. With namespaces no element is rejected at its start tag (xb-ns-no-startcontainer), and this does not happen. -/
+/-- One call of the parser that `ExternalEntityParserCreate(context)` has made. It has the handlers that the outer parser k had then, and keeps them: a Rejecter or Skipper reads and sets the handlers of `builder._parser`, the outer one (:516-523, :528-538). So it is in place there, and the next call does not go through it. Without a filter there is none, and the two parsers have the same handlers all the time.
+So an end tag can come when the current node is the fragment itself; `_finish_end_element` (:396) asks it for its tagName. With namespaces no element is rejected at its start tag (xb-filter-start-ns), and this does not happen. -/
 def endsFrag (o : Opt) (e : Ev) (s : B) : Bool := match e, s.cur with | .stop _, some c => !o.ns && !s.finE && (s.h.nd c).ty == 11 | _, _ => false
 def noTag : E := ⟨"AttributeError", [.s (cs "'DocumentFragment' object has no attribute 'tagName'")]⟩
 def subStep (o : Opt) (k : B) (e : Ev) (s : B) : S := match o.flt with
@@ -100,14 +112,14 @@ theorem runSub_none {o : Opt} (h : o.flt = none) (k : B) : ∀ (l : List Ev) (s 
     have : subStep o k e s = on o e s := by unfold subStep; rw [h]
     unfold runSub run; rw [this]; congr 1; funext t; exact runSub_none h k r t
 /-- `external_entity_ref_handler` (:687-707). The fragment is `document.createDocumentFragment()`; the `finally` puts the document and the current node back and drops the source. -/
-def onRef (o : Opt) (context base sys pub : Option T) (parse : T → List Ev) (f : FB) : Except E Int × FB :=
+def onRef (o : Opt) (context base sys pub : Option T) (parse : Option T → T → List Ev) (f : FB) : Except E Int × FB :=
   if sys = some internalId then
     match f.orig with
     | none => (.error (noneHas "createDocumentFragment"), f)  -- parseString has raised before in such a builder; `self.document` would be None here
     | some d =>
       let (n, h) := createDocumentFragment d f.b.h
       let s0 := { f.b with h := h, doc := d, cur := some n }
-      match (match f.source with | none => (.error noBytes, s0) | some t => runSub o f.b (parse t) s0 : Except E Unit × B) with
+      match (match f.source with | none => (.error noBytes, s0) | some t => runSub o f.b (parse context t) s0 : Except E Unit × B) with
       | (r, s) => (answer r, { f with b := { s with doc := f.b.doc, cur := f.b.cur }, frag := some n, source := none })
   else match extRef context base sys pub f.b with | (r, b) => (r, { f with b := b })
 def runFr (o : Opt) : List FEv → FB → Except E Unit × FB
@@ -115,7 +127,7 @@ def runFr (o : Opt) : List FEv → FB → Except E Unit × FB
   | .ev e :: r, f => match on o e f.b with
     | (.ok (), s) => runFr o r { f with b := s }
     | (.error e, s) => (.error e, { f with b := s })
-  | .ref sys parse :: r, f => match onRef o none none sys none parse f with
+  | .ref x b sys y parse :: r, f => match onRef o x b sys y parse f with
     | (.ok _, f) => runFr o r f
     | (.error e, f) => (.error e, f)
 def dtOf (h : H) (d : Nat) : Option Dtf := (h.nd d).doctype.map fun n => ⟨(h.nd n).pub, (h.nd n).sys, (h.nd n).sub⟩
@@ -129,26 +141,24 @@ def parseStringF (o : Opt) (w : Side) (calls : Bool → T → List FEv) (n : Nat
     | .ok subset => match runFr o (calls f.done (template (identOf (dtOf f.b.h d)) subset (if o.ns = true then getNSattrs w n f.b.h f.ctx else getNSattrs0 f))) f with
       | (.error e, f) => (.error e, resetF o { f with done := true })
       | (.ok (), f) => (.ok f.frag, resetF o { f with done := true })
-/-- `FragmentBuilder.parseFile` (:615-618): one `file.read()` without an argument, which can raise -/
-def parseFileF (o : Opt) (w : Side) (calls : Bool → T → List FEv) (n : Nat) (read : Except E T) (f : FB) : Except E (Option Nat) × FB :=
-  match read with
+/-- `FragmentBuilder.parseFile` (:615-618): one `file.read()` without an argument, which can raise. The file is what `read` gives, by its argument. -/
+def parseFileF (o : Opt) (w : Side) (calls : Bool → T → List FEv) (n : Nat) (file : Option Nat → Except E T) (f : FB) : Except E (Option Nat) × FB :=
+  match file none with
   | .error e => (.error e, f)
   | .ok t => parseStringF o w calls n t f
 /-- What is given to parseFragment: a name, for which `open` can raise, or a file object -/
-inductive FSrc | path (r : Except E (Except E T)) | file (read : Except E T)
-/-- The options of `FragmentBuilderNS(context)` and `FragmentBuilder(context)`: `Options()`, namespaces by the class -/
-def dflt (ns : Bool) : Opt := { ns := ns }
+inductive FSrc | path (name : T) (r : Except E (Option Nat → Except E T)) | file (f : Option Nat → Except E T)
 /-- `parseFragment` (:927-944) -/
-def parseFragment (ns : Bool) (w : Side) (calls : Bool → T → List FEv) (n : Nat) (src : FSrc) (c : Nat) (h : H) : Except E (Option Nat) × H × List Eff :=
-  let f := if ns = true then newF (dflt true) c h else newF (dflt false) c h
+def parseFragment (ns : Option Bool) (w : Side) (calls : Bool → T → List FEv) (n : Nat) (src : FSrc) (c : Nat) (h : H) : Except E (Option Nat) × H × List Eff :=
+  let m := if nsArg ns = true then initF true c none h else initF false c none h
   match src with
-  | .path (.error e) => (.error e, f.b.h, [])
-  | .path (.ok rd) => let (r, f) := parseFileF (dflt ns) w calls n rd f; (r, f.b.h, [.opened, .closed])
-  | .file rd => let (r, f) := parseFileF (dflt ns) w calls n rd f; (r, f.b.h, [])
+  | .path _ (.error e) => (.error e, m.fb.b.h, [])
+  | .path name (.ok rd) => let (r, f) := parseFileF m.opt w calls n rd m.fb; (r, f.b.h, [.opened name (cs "rb"), .closed])
+  | .file rd => let (r, f) := parseFileF m.opt w calls n rd m.fb; (r, f.b.h, [])
 /-- `parseFragmentString` (:947-956) -/
-def parseFragmentString (ns : Bool) (w : Side) (calls : Bool → T → List FEv) (n : Nat) (string : T) (c : Nat) (h : H) : Except E (Option Nat) × H :=
-  let f := if ns = true then newF (dflt true) c h else newF (dflt false) c h
-  let (r, f) := parseStringF (dflt ns) w calls n string f
+def parseFragmentString (ns : Option Bool) (w : Side) (calls : Bool → T → List FEv) (n : Nat) (string : T) (c : Nat) (h : H) : Except E (Option Nat) × H :=
+  let m := if nsArg ns = true then initF true c none h else initF false c none h
+  let (r, f) := parseStringF m.opt w calls n string m.fb
   (r, f.b.h)
 
 /-! ### The laws -/
@@ -182,16 +192,16 @@ def NsLaw (p : Side → Nat → H → Nat → T) : Prop := ∀ (w : Side) (h : H
   | [] => []
   | a :: r => cs " " ++ a ++ under r
 /-- What a reference does. Another entity: 1, and nothing changes. The one of the wrapper, in a builder between two calls (`Ok`), whose source is a text with the content t: -1, and a new DocumentFragment of the original document without a parent, which is `fragment`; its children are the nodes of the content, as in a document, with the original document as ownerDocument, new, and each Attr too. The builder has its Document and current node again, and no source; the tables and flags are as they were, and no node that was there has changed.
-For any calls, any filter and any state: what the calls do, one after the other with the handlers that the outer parser had at the start (`runSub`), from the state with the new fragment as current node and the original document; their exception goes on; the Document and the current node are put back in both cases, and the source is dropped. A builder whose source is gone: TypeError, with the same end. -/
-def RefLaw (p : Opt → Option T → Option T → Option T → Option T → (T → List Ev) → FB → Except E Int × FB) : Prop := ∀ (o : Opt) (x b y : Option T) (f : FB),
+For any calls, any filter and any state: what the calls do that the parser made for the first argument, the context, has for the source, one after the other with the handlers that the outer parser had at the start (`runSub`), from the state with the new fragment as current node and the original document; their exception goes on; the Document and the current node are put back in both cases, and the source is dropped. A builder whose source is gone: TypeError, with the same end. -/
+def RefLaw (p : Opt → Option T → Option T → Option T → Option T → (Option T → T → List Ev) → FB → Except E Int × FB) : Prop := ∀ (o : Opt) (x b y : Option T) (f : FB),
   (∀ sys parse, sys ≠ some (cs "http://xml.python.org/entities/fragment-builder/internal") → p o x b sys y parse f = (.ok 1, f)) ∧
-  (∀ (d c lw : Nat) (t : Ct) (s : T) (parse : T → List Ev), o.flt = none → f.orig = some d → f.source = some s → parse s = events t → Ok lw o f.b c → CtOk o t → ∃ g, p o x b (some internalId) y parse f = (.ok (-1), g) ∧
+  (∀ (d c lw : Nat) (t : Ct) (s : T) (parse : Option T → T → List Ev), o.flt = none → f.orig = some d → f.source = some s → parse x s = events t → Ok lw o f.b c → CtOk o t → ∃ g, p o x b (some internalId) y parse f = (.ok (-1), g) ∧
     g.frag = some f.b.h.top ∧ g.orig = f.orig ∧ g.ctx = f.ctx ∧ g.source = none ∧ g.b.cur = some c ∧ Same f.b g.b ∧ Good g.b.h ∧ (∀ y < f.b.h.top, norm (g.b.h.nd y) = norm (f.b.h.nd y)) ∧
     f.b.h.top < g.b.h.top ∧ norm { g.b.h.nd f.b.h.top with kids := [] } = norm { ty := 11, name := cs "#document-fragment", doc := some d } ∧
     Desc g.b.h (IsD d) (f.b.h.top + 1) g.b.h.top (g.b.h.nd f.b.h.top).kids (treeOf o f.b.info none t) ∧ AttsOk f.b.h.top d g.b.h) ∧
-  (∀ (d : Nat) (s : T) (parse : T → List Ev) (r : Except E Unit) (u : B), f.orig = some d → f.source = some s → runSub o f.b (parse s) { f.b with h := (createDocumentFragment d f.b.h).2, doc := d, cur := some f.b.h.top } = (r, u) →
+  (∀ (d : Nat) (s : T) (parse : Option T → T → List Ev) (r : Except E Unit) (u : B), f.orig = some d → f.source = some s → runSub o f.b (parse x s) { f.b with h := (createDocumentFragment d f.b.h).2, doc := d, cur := some f.b.h.top } = (r, u) →
     p o x b (some internalId) y parse f = (answer r, ⟨{ u with doc := f.b.doc, cur := f.b.cur }, f.orig, f.ctx, some f.b.h.top, none, f.done⟩)) ∧
-  ∀ (d : Nat) (parse : T → List Ev), f.orig = some d → f.source = none →
+  ∀ (d : Nat) (parse : Option T → T → List Ev), f.orig = some d → f.source = none →
     p o x b (some internalId) y parse f = (.error ⟨"TypeError", [.s (cs "a bytes-like object is required, not 'NoneType'")]⟩, ⟨{ f.b with h := (createDocumentFragment d f.b.h).2 }, f.orig, f.ctx, some f.b.h.top, none, f.done⟩)
 /-- What `_getDeclarations` sees: the declarations of the doctype of the ownerDocument of the context. A Document has no ownerDocument. -/
 inductive Sees (w : Side) (h : H) (c : Nat) : Ctx → Prop
@@ -206,20 +216,21 @@ def FragLaw (p : Opt → Side → (Bool → T → List FEv) → Nat → T → FB
     (∀ e, r = .error e → p o w calls n t f = (.error e, g)) ∧
     ∀ s, r = .ok s → ∀ a u, runFr o (calls f.done (cs "<!DOCTYPE wrapper\n  " ++ i ++ cs " [\n  <!ENTITY fragment-builder-internal\n    SYSTEM \"http://xml.python.org/entities/fragment-builder/internal\">\n" ++ s ++ cs "\n]>\n<wrapper " ++ (if o.ns = true then getNSattrs w n f.b.h f.ctx else []) ++ cs "\n>&fragment-builder-internal;</wrapper>")) g = (a, u) →
       p o w calls n t f = (given a u.frag, resetF o { u with done := true })
-/-- parseFile: one read; when it raises, that, and the builder is as it was; else the parse of what it gave. -/
-def FragFileLaw (p : Opt → Side → (Bool → T → List FEv) → Nat → Except E T → FB → Except E (Option Nat) × FB) : Prop := ∀ o w calls n f,
-  (∀ e, p o w calls n (.error e) f = (.error e, f)) ∧ ∀ t, p o w calls n (.ok t) f = parseStringF o w calls n t f
+/-- parseFile: one read, without an argument; when it raises, that, and the builder is as it was; else the parse of what it gave. What the file gives for a read with an argument is not looked at. -/
+def FragFileLaw (p : Opt → Side → (Bool → T → List FEv) → Nat → (Option Nat → Except E T) → FB → Except E (Option Nat) × FB) : Prop := ∀ o w calls n f (file : Option Nat → Except E T),
+  (∀ e, file none = .error e → p o w calls n file f = (.error e, f)) ∧ ∀ t, file none = .ok t → p o w calls n file f = parseStringF o w calls n t f
 /-- A FragmentBuilder can be used once. When expat refuses a second text (`calls true` is an exception at once), there is no fragment after the first. An ExpatBuilder drops its parser and can go on (xb-builder). -/
 def OnceLaw (p : Opt → Side → (Bool → T → List FEv) → Nat → T → FB → Except E (Option Nat) × FB) : Prop := ∀ (o : Opt) w calls n (t u : T) (f : FB) (e : E) x, (∀ y, calls true y = [.ev (.bad e)]) →
   (p o w calls n t f).1 = .ok x → ∃ e1, (p o w calls n u (p o w calls n t f).2).1 = .error e1
-/-- parseFragment and parseFragmentString: parseFile and parseString of a new builder for the context, with the default options, with or without namespaces; its nodes are new. A name is opened first; when `open` raises, that; the file is closed after the parse, also when the read or the parse raises. A file object is not closed. -/
-def FragModLaw (p : Bool → Side → (Bool → T → List FEv) → Nat → FSrc → Nat → H → Except E (Option Nat) × H × List Eff) (q : Bool → Side → (Bool → T → List FEv) → Nat → T → Nat → H → Except E (Option Nat) × H) : Prop := ∀ (b : Bool) w calls n c h,
-  (∀ e, ∃ g, p b w calls n (.path (.error e)) c h = (.error e, g, []) ∧ ∀ y < h.top, g.nd y = h.nd y) ∧
-  (∀ rd, let r := parseFileF { ns := b } w calls n rd (newF { ns := b } c h); p b w calls n (.file rd) c h = (r.1, r.2.b.h, []) ∧ p b w calls n (.path (.ok rd)) c h = (r.1, r.2.b.h, [.opened, .closed])) ∧
-  ∀ t, let r := parseStringF { ns := b } w calls n t (newF { ns := b } c h); q b w calls n t c h = (r.1, r.2.b.h)
-/-- The constructor, and reset: the original document is the context when that is a Document, and else its ownerDocument, which may be None; there is no fragment; the rest is what ExpatBuilder does (`NewLaw`, `ResetLaw`). -/
-def FragNewLaw (n : Opt → Nat → H → FB) (rs : Opt → FB → FB) : Prop := (∀ o c h, let f := n o c h
-    f.ctx = c ∧ ((h.nd c).ty = 9 → f.orig = some c) ∧ ((h.nd c).ty ≠ 9 → f.orig = (h.nd c).doc) ∧ f.frag = none ∧ f.b = new o h) ∧
+/-- parseFragment and parseFragmentString: parseFile and parseString of a new builder for the context, with the default options, with or without namespaces, and with them when the argument is left out; its nodes are new. A name is opened first, with the mode rb; when `open` raises, that; the file is closed after the parse, also when the read or the parse raises. A file object is not closed. -/
+def FragModLaw (p : Option Bool → Side → (Bool → T → List FEv) → Nat → FSrc → Nat → H → Except E (Option Nat) × H × List Eff) (q : Option Bool → Side → (Bool → T → List FEv) → Nat → T → Nat → H → Except E (Option Nat) × H) : Prop := ∀ (a : Option Bool) (b : Bool) w calls n c h, (a = some b ∨ a = none ∧ b = true) →
+  (∀ name e, ∃ g, p a w calls n (.path name (.error e)) c h = (.error e, g, []) ∧ ∀ y < h.top, g.nd y = h.nd y) ∧
+  (∀ name file, let r := parseFileF { ns := b } w calls n file (newF { ns := b } c h); p a w calls n (.file file) c h = (r.1, r.2.b.h, []) ∧ p a w calls n (.path name (.ok file)) c h = (r.1, r.2.b.h, [.opened name (cs "rb"), .closed])) ∧
+  ∀ t, let r := parseStringF { ns := b } w calls n t (newF { ns := b } c h); q a w calls n t c h = (r.1, r.2.b.h)
+/-- The constructor, and reset: the original document is the context when that is a Document, and else its ownerDocument, which may be None; there is no fragment; the rest is what ExpatBuilder does (`MakeLaw`, `NewLaw`, `ResetLaw`): the options are those given, and for None the default ones; the filter goes into a controller, and without one `_finish_start_element` is `id`; the reset is that of the class. -/
+def FragNewLaw (i : Bool → Nat → Option Opt → H → MadeF) (rs : Opt → FB → FB) : Prop := (∀ cls c x h, let f := i cls c x h
+    f.ctx = c ∧ ((h.nd c).ty = 9 → f.orig = some c) ∧ ((h.nd c).ty ≠ 9 → f.orig = (h.nd c).doc) ∧ f.frag = none ∧ f.m.cls = cls ∧ (∀ o, x = some o → f.m.opts = o) ∧ (x = none → f.m.opts = ⟨true, true, true, true, true, true, none⟩) ∧
+    f.m.ctl = f.m.opts.flt ∧ (f.m.plain = true ↔ f.m.opts.flt = none) ∧ f.m.st = new { f.m.opts with ns := cls } h) ∧
   ∀ o f, rs o f = ⟨reset o f.b, f.orig, f.ctx, none, f.source, f.done⟩
 
 theorem filter_firsts (l : List (Option T × Option T)) (p : Option T) : ∀ q : Option T × Option T → Bool, ((firsts l).filter q).filter (fun y => y.1 ≠ p) = ((firsts l).filter fun y => y.1 ≠ p).filter q := fun q => by
@@ -291,12 +302,23 @@ theorem nsLaw_proven : NsLaw getNSattrs := by
   unfold getNSattrs; rw [ancestors_up u n hn, show ([] : T) = shown [] from rfl, this, List.nil_append, List.map_map]
   unfold fresh; rw [show ∀ m, ((firsts m).filter fun y => y.1 ∉ ([] : List (Option T))) = firsts m from fun m => List.filter_eq_self.2 fun _ _ => by simp]
   rfl
-theorem fragNewLaw_proven : FragNewLaw newF resetF :=
-  ⟨fun o c h => ⟨rfl, fun e => if_pos e, fun e => if_neg e, rfl, rfl⟩, fun _ _ => rfl⟩
+theorem fragNewLaw_proven : FragNewLaw initF resetF := by
+  refine ⟨fun cls c x h => ⟨rfl, fun e => if_pos e, fun e => if_neg e, rfl, ?_⟩, fun _ _ => rfl⟩
+  cases x with
+  | none => exact ⟨rfl, (fun o e => by cases e), fun _ => rfl, rfl, ⟨fun _ => rfl, fun _ => rfl⟩, rfl⟩
+  | some o =>
+    obtain ⟨ns, nd, en, wh, cd, co, fl⟩ := o
+    cases fl with
+    | none => exact ⟨rfl, (fun o e => by cases e; rfl), (fun e => by cases e), rfl, ⟨fun _ => rfl, fun _ => rfl⟩, rfl⟩
+    | some f => exact ⟨rfl, (fun o e => by cases e; rfl), (fun e => by cases e), rfl, ⟨(fun e => by cases e), fun e => by cases e⟩, rfl⟩
+/-- `newF` is the state that the constructor leaves. -/
+theorem initF_fb (cls : Bool) (c : Nat) (x : Option Opt) (h : H) : (initF cls c x h).fb = newF (initF cls c x h).opt c h := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, e⟩ := fragNewLaw_proven.1 cls c x h
+  unfold MadeF.fb; rw [e]; rfl
 theorem frag_new (d : Nat) (h : H) : createDocumentFragment d h = (h.top, (alloc { ty := 11, name := cs "#document-fragment", doc := some d } h).2) := by
   unfold createDocumentFragment withDoc; exact Prod.ext rfl (upd_alloc _ _ (fun x => { x with doc := some d }))
-theorem ref_run (o : Opt) (x b y : Option T) (f : FB) (d : Nat) (s : T) (parse : T → List Ev) (r : Except E Unit) (u : B) (h1 : f.orig = some d) (h2 : f.source = some s)
-    (h3 : runSub o f.b (parse s) { f.b with h := (createDocumentFragment d f.b.h).2, doc := d, cur := some f.b.h.top } = (r, u)) :
+theorem ref_run (o : Opt) (x b y : Option T) (f : FB) (d : Nat) (s : T) (parse : Option T → T → List Ev) (r : Except E Unit) (u : B) (h1 : f.orig = some d) (h2 : f.source = some s)
+    (h3 : runSub o f.b (parse x s) { f.b with h := (createDocumentFragment d f.b.h).2, doc := d, cur := some f.b.h.top } = (r, u)) :
     onRef o x b (some internalId) y parse f = (answer r, ⟨{ u with doc := f.b.doc, cur := f.b.cur }, f.orig, f.ctx, some f.b.h.top, none, f.done⟩) := by
   unfold onRef; rw [if_pos rfl]
   split
@@ -446,10 +468,12 @@ theorem onceLaw_proven : OnceLaw parseStringF := by
     cases hr : r with
     | error e => rw [j4 e hr] at h; cases h
     | ok s => rw [j5 s hr _ _ rfl]; rfl
-theorem fragFileLaw_proven : FragFileLaw parseFileF := fun _ _ _ _ _ => ⟨fun _ => rfl, fun _ => rfl⟩
+theorem fragFileLaw_proven : FragFileLaw parseFileF := fun _ _ _ _ _ _ => ⟨fun _ h => by unfold parseFileF; rw [h], fun _ h => by unfold parseFileF; rw [h]⟩
 theorem fragModLaw_proven : FragModLaw parseFragment parseFragmentString := by
-  intro b w calls n c h
-  refine ⟨fun e => ⟨(new { ns := b } h).h, by cases b <;> rfl, fun y hy => by cases b <;> exact old_alloc _ _ hy⟩, fun rd => by cases b <;> exact ⟨rfl, rfl⟩, fun t => by cases b <;> rfl⟩
+  intro a b w calls n c h hab
+  have hb : nsArg a = b := by rcases hab with rfl | ⟨rfl, rfl⟩ <;> rfl
+  unfold parseFragment parseFragmentString; rw [hb]
+  refine ⟨fun name e => ⟨(new { ns := b } h).h, by cases b <;> rfl, fun y hy => by cases b <;> exact old_alloc _ _ hy⟩, fun name rd => by cases b <;> exact ⟨rfl, rfl⟩, fun t => by cases b <;> rfl⟩
 /-- `ExpatBuilder.external_entity_ref_handler`: 1 for all arguments, which it does not look at, and the builder is as it was. The body is constant. So is the one of `FragmentBuilder._getNSattrs`: the empty text. -/
 def ConstLaw (p : Option T → Option T → Option T → Option T → B → Except E Int × B) (q : FB → T) : Prop := (∀ a b c d s, p a b c d s = (.ok 1, s)) ∧ ∀ f, q f = []
 theorem constLaw_proven : ConstLaw extRef getNSattrs0 := ⟨fun _ _ _ _ _ => rfl, fun _ => rfl⟩
@@ -463,19 +487,30 @@ theorem getNSattrs0_wrong1 : ¬ConstLaw extRef (fun _ => cs " xmlns=''") := fun 
 def hF : H := ⟨fun x => if x = 0 then { ty := 9, kids := [1] } else if x = 1 then { ty := 1, doc := some 0, parent := some 0, kids := [2] } else if x = 2 then { ty := 1, doc := some 0, parent := some 1 }
   else if x = 3 then { ty := 9, kids := [4, 5], doctype := some 4 } else if x = 4 then { ty := 10, doc := some 3, parent := some 3, pub := some (cs "p"), sys := some (cs "s"), sub := some [] } else if x = 5 then { ty := 1, doc := some 3, parent := some 3 } else {}, 6⟩
 /-- The ownerDocument also for a Document -/
-def newF_wrong1 (o : Opt) (ctx : Nat) (h : H) : FB := { b := new o h, orig := (h.nd ctx).doc, ctx := ctx }
-theorem fragNew_wrong1 : ¬FragNewLaw newF_wrong1 resetF := fun L => by
-  have := (L.1 {} 0 hF).2.1 rfl; cases this
+theorem fragNew_wrong1 : ¬FragNewLaw (fun cls c x h => { initF cls c x h with orig := (h.nd c).doc }) resetF := fun L => by
+  have := (L.1 true 0 none hF).2.1 rfl; cases this
 /-- The context as original document -/
-def newF_wrong2 (o : Opt) (ctx : Nat) (h : H) : FB := { b := new o h, orig := some ctx, ctx := ctx }
-theorem fragNew_wrong2 : ¬FragNewLaw newF_wrong2 resetF := fun L => by
-  have := (L.1 {} 1 hF).2.2.1 (by decide); revert this; decide
+theorem fragNew_wrong2 : ¬FragNewLaw (fun cls c x h => { initF cls c x h with orig := some c }) resetF := fun L => by
+  have := (L.1 true 1 none hF).2.2.1 (by decide); revert this; decide
 /-- reset without `self.fragment = None` -/
-theorem fragNew_wrong3 : ¬FragNewLaw newF (fun o f => { f with b := reset o f.b }) := fun L => by
+theorem fragNew_wrong3 : ¬FragNewLaw initF (fun o f => { f with b := reset o f.b }) := fun L => by
   have := congrArg FB.frag (L.2 {} { newF {} 0 hF with frag := some 1 }); cases this
 /-- reset that drops the source -/
-theorem fragNew_wrong4 : ¬FragNewLaw newF (fun o f => { f with b := reset o f.b, frag := none, source := none }) := fun L => by
+theorem fragNew_wrong4 : ¬FragNewLaw initF (fun o f => { f with b := reset o f.b, frag := none, source := none }) := fun L => by
   have := congrArg FB.source (L.2 {} { newF {} 0 hF with source := some [] }); cases this
+
+/-- The options are not handed on -/
+theorem fragNew_wrong5 : ¬FragNewLaw (fun cls c _ h => initF cls c none h) resetF := fun L => by
+  have := congrArg Opt.comments ((L.1 true 0 (some { comments := false }) hF).2.2.2.2.2.1 _ rfl); revert this; decide
+/-- The filter is lost -/
+theorem fragNew_wrong6 : ¬FragNewLaw (fun cls c x h => let f := initF cls c x h; { f with m := { f.m with ctl := none } }) resetF := fun L => by
+  have := congrArg Option.isSome (L.1 true 0 (some { flt := some (always 1) }) hF).2.2.2.2.2.2.2.1; revert this; decide
+/-- `_finish_start_element` is always `id` -/
+theorem fragNew_wrong7 : ¬FragNewLaw (fun cls c x h => let f := initF cls c x h; { f with m := { f.m with plain := true } }) resetF := fun L => by
+  have := (L.1 true 0 (some { flt := some (always 1) }) hF).2.2.2.2.2.2.2.2.1.1 rfl; cases this
+/-- The class comes from the option -/
+theorem fragNew_wrong8 : ¬FragNewLaw (fun _ c x h => initF ((x.getD {}).ns) c x h) resetF := fun L => by
+  have := (L.1 false 0 none hF).2.2.2.2.1; revert this; decide
 
 def wN : Side := ⟨fun _ => ([], []), fun x => if x = 2 then some [(some (cs "p"), some (cs "u"))] else if x = 1 then some [(some (cs "p"), some (cs "v")), (none, some (cs "w"))] else none⟩
 theorem up2 : Up hF 2 [2, 1, 0] := .step rfl (.step rfl (.top rfl))
@@ -493,30 +528,43 @@ theorem nsattrs_wrong4 : ¬NsLaw (fun w n h c => nsChain ((ancestors h n (some c
 def fR : FB := { newF {} 1 hF with source := some [] }
 def oR : Opt := { ns := false }
 def eR : E := ⟨"ValueError", []⟩
-theorem ref3 (p) (L : RefLaw p) (parse : T → List Ev) (r) (u) (h : runSub oR fR.b (parse []) { fR.b with h := (createDocumentFragment 0 fR.b.h).2, doc := 0, cur := some fR.b.h.top } = (r, u)) :
+theorem ref3 (p) (L : RefLaw p) (parse : Option T → T → List Ev) (r) (u) (h : runSub oR fR.b (parse none []) { fR.b with h := (createDocumentFragment 0 fR.b.h).2, doc := 0, cur := some fR.b.h.top } = (r, u)) :
     p oR none none (some internalId) none parse fR = (answer r, ⟨{ u with doc := fR.b.doc, cur := fR.b.cur }, fR.orig, fR.ctx, some fR.b.h.top, none, fR.done⟩) := (L oR none none none fR).2.2.1 0 [] parse r u rfl rfl h
 /-- 1 for the fragment too -/
 theorem ref_wrong1 : ¬RefLaw (fun o x b sys y parse f => match onRef o x b sys y parse f with | (.ok _, g) => (.ok 1, g) | r => r) := fun L => by
-  have := congrArg Prod.fst (ref3 _ L (fun _ => []) (.ok ()) _ rfl); cases this
+  have := congrArg Prod.fst (ref3 _ L (fun _ _ => []) (.ok ()) _ rfl); cases this
 /-- The state is put back only without an exception -/
-def onRef_wrong2 (o : Opt) (x b sys y : Option T) (parse : T → List Ev) (f : FB) : Except E Int × FB := match onRef o x b sys y parse f with
+def onRef_wrong2 (o : Opt) (x b sys y : Option T) (parse : Option T → T → List Ev) (f : FB) : Except E Int × FB := match onRef o x b sys y parse f with
   | (.error e, g) => (.error e, { g with b := { g.b with cur := g.frag } })
   | r => r
 theorem ref_wrong2 : ¬RefLaw onRef_wrong2 := fun L => by
-  have := congrArg (fun x => x.2.b.cur) (ref3 _ L (fun _ => [.bad eR]) (.error eR) _ rfl); revert this; decide +kernel
+  have := congrArg (fun x => x.2.b.cur) (ref3 _ L (fun _ _ => [.bad eR]) (.error eR) _ rfl); revert this; decide +kernel
 /-- The source stays -/
 theorem ref_wrong3 : ¬RefLaw (fun o x b sys y parse f => let r := onRef o x b sys y parse f; (r.1, { r.2 with source := f.source })) := fun L => by
-  have := congrArg (fun x => x.2.source) (ref3 _ L (fun _ => []) (.ok ()) _ rfl); cases this
+  have := congrArg (fun x => x.2.source) (ref3 _ L (fun _ _ => []) (.ok ()) _ rfl); cases this
 /-- The fragment belongs to the document of the wrapper -/
 theorem ref_wrong4 : ¬RefLaw (fun o x b sys y parse f => onRef o x b sys y parse { f with orig := some f.b.doc }) := fun L => by
-  have := congrArg (fun x => x.2.orig) (ref3 _ L (fun _ => []) (.ok ()) _ rfl); revert this; decide +kernel
+  have := congrArg (fun x => x.2.orig) (ref3 _ L (fun _ _ => []) (.ok ()) _ rfl); revert this; decide +kernel
 /-- Every external entity is the fragment -/
 theorem ref_wrong5 : ¬RefLaw (fun o x b _ y parse f => onRef o x b (some internalId) y parse f) := fun L => by
-  have := congrArg Prod.fst ((L oR none none none fR).1 none (fun _ => []) (by decide)); cases this
+  have := congrArg Prod.fst ((L oR none none none fR).1 none (fun _ _ => []) (by decide)); cases this
+
+/-- A parser for another context than the one that expat gave does not know the entity -/
+theorem ref4 (p) (L : RefLaw p) : (p oR (some (cs "c")) none (some internalId) none (fun x _ => if x = some (cs "c") then [] else [.bad eR]) fR).1 = .ok (-1) := by
+  rw [(L oR (some (cs "c")) none none fR).2.2.1 0 [] _ (.ok ()) _ rfl rfl rfl]; rfl
+/-- The parser is made for the base -/
+theorem ref_wrong6 : ¬RefLaw (fun o x b sys y parse f => onRef o x b sys y (fun _ => parse b) f) := fun L => by
+  have := ref4 _ L; revert this; decide +kernel
+/-- The parser is made for None -/
+theorem ref_wrong7 : ¬RefLaw (fun o x b sys y parse f => onRef o none b sys y parse f) := fun L => by
+  have := ref4 _ L; revert this; decide +kernel
+/-- The source is not looked at -/
+theorem ref_wrong8 : ¬RefLaw (fun o x b sys y parse f => onRef o x b sys y (fun x _ => parse x (cs "a")) f) := fun L => by
+  have := congrArg (fun r => r.1) (ref3 _ L (fun _ t => if t = [] then [] else [.bad eR]) (.ok ()) _ rfl); revert this; decide +kernel
 
 def w0 : Side := ⟨fun _ => ([], [⟨cs "n", none, some (cs "y"), none, none⟩]), fun _ => none⟩
 /-- expat, as far as the tests need it: the length of the text decides; a parser that is done refuses -/
-def callsT (k : Nat) (done : Bool) (t : T) : List FEv := if done = true then [.ev (.bad eR)] else if t.length = k then [.ref (some internalId) fun _ => []] else [.ev (.bad noBytes)]
+def callsT (k : Nat) (done : Bool) (t : T) : List FEv := if done = true then [.ev (.bad eR)] else if t.length = k then [.ref none none (some internalId) none fun _ _ => []] else [.ev (.bad noBytes)]
 def lenOf (c : Nat) : Nat := let f := newF oR c hF; match f.orig with
   | none => 0
   | some d => match subsetOf (ctxOf w0 hF c) (dtOf hF d) with | .ok s => (template (identOf (dtOf hF d)) s []).length | .error _ => 0
@@ -552,28 +600,43 @@ theorem once_wrong1 : ¬OnceLaw (fun o w calls n t f => let r := parseStringF o 
   have := congrArg (fun x => match x with | .ok _ => true | .error _ => false) h
   revert this; dsimp only; decide +kernel
 /-- parseFile that takes a read that fails for an empty file -/
-theorem fragFile_wrong1 : ¬FragFileLaw (fun o w calls n rd f => parseStringF o w calls n (match rd with | .ok t => t | .error _ => []) f) := fun L => by
-  have := congrArg (fun x => x.2.source) ((L oR w0 (callsT 0) 9 (newF oR 1 hF)).1 eR); revert this; decide +kernel
+theorem fragFile_wrong1 : ¬FragFileLaw (fun o w calls n file f => parseStringF o w calls n (match file none with | .ok t => t | .error _ => []) f) := fun L => by
+  have := congrArg (fun x => x.2.source) ((L oR w0 (callsT 0) 9 (newF oR 1 hF) (fun _ => .error eR)).1 eR rfl); revert this; decide +kernel
+/-- `file.read(16*1024)` -/
+theorem fragFile_wrong2 : ¬FragFileLaw (fun o w calls n file f => parseFileF o w calls n (fun _ => file (some 16384)) f) := fun L => by
+  have := congrArg (fun x => x.2.source) ((L oR w0 (callsT 0) 9 (newF oR 1 hF) (fun n => if n = none then .ok (cs "a") else .ok [])).2 _ rfl); revert this; decide +kernel
+/-- The source of the builder when the read raises: the parser is there already -/
+theorem fragFile_wrong3 : ¬FragFileLaw (fun o w calls n file f => match parseFileF o w calls n file f with | (.error e, g) => (.error e, { g with b := getParser o g.b }) | r => r) := fun L => by
+  have := congrArg (fun x => x.2.b.live) ((L oR w0 (callsT 0) 9 (newF oR 1 hF) (fun _ => .error eR)).1 eR rfl); revert this; decide +kernel
 /-- The file stays open -/
-theorem fragMod_wrong1 : ¬FragModLaw (fun ns w calls n src c h => let r := parseFragment ns w calls n src c h; (r.1, r.2.1, r.2.2.filter (· == .opened))) parseFragmentString := fun L => by
-  have := congrArg (fun x => x.2.2) ((L false w0 (callsT 0) 9 1 hF).2.1 (.ok [])).2; revert this; decide +kernel
+theorem fragMod_wrong1 : ¬FragModLaw (fun ns w calls n src c h => let r := parseFragment ns w calls n src c h; (r.1, r.2.1, r.2.2.filter (· ≠ .closed))) parseFragmentString := fun L => by
+  have := congrArg (fun x => x.2.2) ((L (some false) false w0 (callsT 0) 9 1 hF (.inl rfl)).2.1 [] (fun _ => .ok [])).2; revert this; decide +kernel
 /-- Always with namespaces -/
-theorem fragMod_wrong2 : ¬FragModLaw parseFragment (fun _ => parseFragmentString true) := fun L => by
-  have := congrArg (fun x => match x.1 with | .ok _ => true | .error _ => false) ((L false wN (callsT (template [] [] []).length) 9 2 hF).2.2 []); revert this; decide +kernel
+theorem fragMod_wrong2 : ¬FragModLaw parseFragment (fun _ => parseFragmentString (some true)) := fun L => by
+  have := congrArg (fun x => match x.1 with | .ok _ => true | .error _ => false) ((L (some false) false wN (callsT (template [] [] []).length) 9 2 hF (.inl rfl)).2.2 []); revert this; decide +kernel
+/-- Text mode -/
+theorem fragMod_wrong3 : ¬FragModLaw (fun ns w calls n src c h => let r := parseFragment ns w calls n src c h; (r.1, r.2.1, r.2.2.map fun | .opened n _ => .opened n (cs "r") | x => x)) parseFragmentString := fun L => by
+  have := congrArg (fun x => x.2.2) ((L none true w0 (callsT 0) 9 1 hF (.inr ⟨rfl, rfl⟩)).2.1 (cs "a.xml") (fun _ => .ok [])).2; revert this; decide +kernel
+/-- parseFragmentString without namespaces when the argument is left out -/
+theorem fragMod_wrong4 : ¬FragModLaw parseFragment (fun a => parseFragmentString (some (a.getD false))) := fun L => by
+  have := congrArg (fun x => match x.1 with | .ok _ => true | .error _ => false) ((L none true wN (callsT (template [] [] []).length) 9 2 hF (.inr ⟨rfl, rfl⟩)).2.2 []); revert this; decide +kernel
+/-- parseFragment without namespaces when the argument is left out -/
+theorem fragMod_wrong5 : ¬FragModLaw (fun a => parseFragment (some (a.getD false))) parseFragmentString := fun L => by
+  have := congrArg (fun x => match x.1 with | .ok _ => true | .error _ => false) ((L none true wN (callsT (template [] [] []).length) 9 2 hF (.inr ⟨rfl, rfl⟩)).2.1 [] (fun _ => .ok [])).1; revert this; decide +kernel
 
 /-! ### What is not so -/
 /-- A fragment builder can have a filter that rejects or skips an element, as a builder can. Not so: the crutch is on the outer parser, so the end tag of the element goes to the builder, which takes the fragment itself for the element that ends. -/
-def FragFilterSame (p : Opt → Option T → Option T → Option T → Option T → (T → List Ev) → FB → Except E Int × FB) : Prop := ∀ (F : Flt) (f : FB) (d : Nat) (n : T) (v : Int), F = always v → v = 1 ∨ v = 2 ∨ v = 3 →
-  f.orig = some d → f.source = some [] → ∃ g, p (oF F) none none (some internalId) none (fun _ => [.start n [], .stop n]) f = (.ok (-1), g)
+def FragFilterSame (p : Opt → Option T → Option T → Option T → Option T → (Option T → T → List Ev) → FB → Except E Int × FB) : Prop := ∀ (F : Flt) (f : FB) (d : Nat) (n : T) (v : Int), F = always v → v = 1 ∨ v = 2 ∨ v = 3 →
+  f.orig = some d → f.source = some [] → ∃ g, p (oF F) none none (some internalId) none (fun _ _ => [.start n [], .stop n]) f = (.ok (-1), g)
 theorem fragFilterSame_refuted : ¬FragFilterSame onRef := fun L => by
   obtain ⟨g, h⟩ := L _ fR 0 (cs "c") 2 rfl (.inr (.inl rfl)) rfl rfl
   have := congrArg (fun x => match x.1 with | .ok _ => true | .error _ => false) h
   revert this; dsimp only; decide +kernel
 /-- The parse of a fragment changes nothing of the document that the context is in. Not so: the text may begin with `<?xml version="1.0" encoding="utf-8"?>`, as the text of an entity may, and then `version` and `encoding` of that document are set. -/
-def FragDocSame (p : Opt → Option T → Option T → Option T → Option T → (T → List Ev) → FB → Except E Int × FB) : Prop := ∀ (o : Opt) (f : FB) (d : Nat) (parse : T → List Ev), o.flt = none → f.orig = some d → d < f.b.h.top →
+def FragDocSame (p : Opt → Option T → Option T → Option T → Option T → (Option T → T → List Ev) → FB → Except E Int × FB) : Prop := ∀ (o : Opt) (f : FB) (d : Nat) (parse : Option T → T → List Ev), o.flt = none → f.orig = some d → d < f.b.h.top →
   norm ((p o none none (some internalId) none parse f).2.b.h.nd d) = norm (f.b.h.nd d)
 theorem fragDocSame_refuted : ¬FragDocSame onRef := fun L => by
-  have := congrArg Nd.enc (L oR fR 0 (fun _ => [.xmlDecl (some (cs "1.0")) (some (cs "utf-8")) (-1)]) rfl rfl (by decide))
+  have := congrArg Nd.enc (L oR fR 0 (fun _ _ => [.xmlDecl (some (cs "1.0")) (some (cs "utf-8")) (-1)]) rfl rfl (by decide))
   revert this; decide +kernel
 
 /-! ### The entries -/
@@ -583,6 +646,6 @@ def FragFilterHere : Prop := FragFilterSame onRef
 theorem fragFilterHere_refuted : ¬FragFilterHere := fragFilterSame_refuted
 def FragDocHere : Prop := FragDocSame onRef
 theorem fragDocHere_refuted : ¬FragDocHere := fragDocSame_refuted
-def FragHere : Prop := FragNewLaw newF resetF ∧ NsLaw getNSattrs ∧ FragLaw parseStringF ∧ OnceLaw parseStringF ∧ FragFileLaw parseFileF ∧ FragModLaw parseFragment parseFragmentString
+def FragHere : Prop := FragNewLaw initF resetF ∧ NsLaw getNSattrs ∧ FragLaw parseStringF ∧ OnceLaw parseStringF ∧ FragFileLaw parseFileF ∧ FragModLaw parseFragment parseFragmentString
 theorem fragHere : FragHere := ⟨fragNewLaw_proven, nsLaw_proven, fragLaw_proven, onceLaw_proven, fragFileLaw_proven, fragModLaw_proven⟩
 end PyLean.TextLibs.Dom.Xb

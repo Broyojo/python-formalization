@@ -108,27 +108,32 @@ def runD (j : Json) : Except String Json := do
 def rrd (j : Json) : Except String Rd := do match ← (← ix j 0).getStr? with
   | "buf" => return .buf (← rl rev (← ix j 1))
   | _ => return .exc ⟨"OSError", [.s (← rt (← ix j 1))]⟩
+def jeff (l : List Eff) : Json := jp (l.map fun | .opened n m => jp [jt n, jt m] | .closed => toJson "close")
 /-- parseFile of a builder, or parse of the module with a file or a name -/
 def runF (j : Json) : Except String Json := do
   let l ← rl rrd (← field j "reads")
   let xs ← rl rxev (← field j "xs"); let fin ← rl rev (← field j "fin")
   let h : H := ⟨fun _ => {}, 0⟩
+  let file (n : Nat) : List Rd := if n = 16384 then l else [.exc (err "Other" s!"read({n})")]
   let out (r : Except E Got) (h : H) : List Json := match r with | .ok g => [toJson "ok", jgot h g] | .error e => [je e, .null]
   match ← (← field j "how").getStr? with
   | "builder" =>
     let o ← ropt (← field j "opts")
-    let (r, s) := parseFile o l xs fin (new o h)
+    let (r, s) := parseFileR o file xs fin (new o h)
     return Json.mkObj [("ok", jp (out r s.h ++ [jb s]))]
   | how =>
-    let src : Src := if how = "file" then .file l else if how = "path" then .path (.ok l) else .path (.error ⟨"OSError", [.s (cs "no")]⟩)
-    let (r, h, ef) := parseM (← rb (← field j "ns")) src xs fin h
-    return Json.mkObj [("ok", jp (out r h ++ [jp (ef.map fun | .opened => toJson "open" | .closed => toJson "close")]))]
+    let name ← rt (← field j "name")
+    let src : Src := if how = "file" then .file file else if how = "path" then .path name (.ok file) else .path name (.error ⟨"OSError", [.s (cs "no")]⟩)
+    let (r, h, ef) := parseM (← ro rb (← field j "ns")) src xs fin h
+    return Json.mkObj [("ok", jp (out r h ++ [jeff ef]))]
 /-- The parse of a fragment. The heap: 0 the original document, 1 its DocumentType, from 2 on the context and its ancestors below the document. -/
 def rfev (j : Json) : Except String FEv := do match ← (← ix j 0).getStr? with
-  | "ref" => let l ← rl rev (← ix j 2); return .ref (← ro rt (← ix j 1)) fun _ => l
+  | "ref" =>
+    let l ← rl rev (← ix j 5); let x ← ro rt (← ix j 1)
+    return .ref x (← ro rt (← ix j 2)) (← ro rt (← ix j 3)) (← ro rt (← ix j 4)) fun y _ => if y = x then l else [.bad (err "Other" "context")]
   | _ => return .ev (← rev j)
 def runG (j : Json) : Except String Json := do
-  let o ← ropt (← field j "opts")
+  let given ← ro ropt (← field j "opts"); let cls ← ro rb (← field j "cls")
   let dt ← ro (fun p => do return ((← ro rt (← ix p 0)), (← ro rt (← ix p 1)), (← ro rt (← ix p 2)), (← rl rdecl (← ix p 3)), (← rl rdecl (← ix p 4)))) (← field j "doctype")
   let chain ← rl (ro (rl fun p => do return ((← ro rt (← ix p 0)), (← ro rt (← ix p 1))))) (← field j "chain")
   let inDoc ← rb (← field j "inDoc"); let owned ← rb (← field j "owned")
@@ -143,6 +148,7 @@ def runG (j : Json) : Except String Json := do
   let calls (q : T × List FEv × T × Option T) (done : Bool) (t : T) : List FEv :=
     if done = true then [.ev (.bad ⟨"ExpatError", [.s q.2.2.1]⟩)] else if t = q.1 then q.2.1 else [.ev (.bad (err "Other" (String.ofList (t.map Char.ofNat))))]
   let boom : E := ⟨"OSError", [.s (cs "boom")]⟩
+  let file (r : Except E T) (n : Option Nat) : Except E T := if n = none then r else .error (err "Other" "read(n)")
   let frag (h : H) (r : Except E (Option Nat)) : List Json := match r with
     | .error e => [je e, .null]
     | .ok none => [toJson "ok", .null]
@@ -150,16 +156,19 @@ def runG (j : Json) : Except String Json := do
   let docs (h : H) : Json := jp [jo jt (h.nd 0).ver, jo jt (h.nd 0).enc]
   match ← (← field j "how").getStr?, runs with
   | "builder", _ =>
+    let m := initF (nsArg cls) c given h
+    let o := m.opt; let x := m.m.opts
+    let made := jp [toJson m.m.cls, jp [toJson x.ns, toJson x.nsDecls, toJson x.entities, toJson x.white, toJson x.cdata, toJson x.comments, toJson x.flt.isSome], toJson m.m.ctl.isSome, toJson m.m.plain, jn m.ctx, jo jn m.orig, jo jn m.frag]
     let step (st : List Json × FB) (q : T × List FEv × T × Option T) : List Json × FB :=
-      let (r, f) := match q.2.2.2 with | some t => (if q.2.2.1 = cs "file" then parseFileF o w (calls q) (n + 2) (.ok t) st.2 else parseStringF o w (calls q) (n + 2) t st.2) | none => parseFileF o w (calls q) (n + 2) (.error boom) st.2
+      let (r, f) := match q.2.2.2 with | some t => (if q.2.2.1 = cs "file" then parseFileF o w (calls q) (n + 2) (file (.ok t)) st.2 else parseStringF o w (calls q) (n + 2) t st.2) | none => parseFileF o w (calls q) (n + 2) (file (.error boom)) st.2
       (st.1 ++ [jp (frag f.b.h r ++ [toJson f.frag.isNone, jo jt f.source, docs f.b.h, jb f.b])], f)
-    return Json.mkObj [("ok", jp (runs.foldl step ([], newF o c h)).1)]
+    return Json.mkObj [("ok", jp (runs.foldl step ([made], m.fb)).1)]
   | how, q :: _ =>
-    let ns := o.ns
+    let name ← rt (← field j "name")
     let rd : Except E T := match q.2.2.2 with | some t => .ok t | none => .error boom
-    let (r, h, ef) := if how = "string" then let (r, h) := parseFragmentString ns w (calls q) (n + 2) (q.2.2.2.getD []) c h; (r, h, []) else
-      parseFragment ns w (calls q) (n + 2) (if how = "file" then .file rd else if how = "path" then .path (.ok rd) else .path (.error ⟨"OSError", [.s (cs "no")]⟩)) c h
-    return Json.mkObj [("ok", jp (frag h r ++ [docs h, jp (ef.map fun | .opened => toJson "open" | .closed => toJson "close")]))]
+    let (r, h, ef) := if how = "string" then let (r, h) := parseFragmentString cls w (calls q) (n + 2) (q.2.2.2.getD []) c h; (r, h, []) else
+      parseFragment cls w (calls q) (n + 2) (if how = "file" then .file (file rd) else if how = "path" then .path name (.ok (file rd)) else .path name (.error ⟨"OSError", [.s (cs "no")]⟩)) c h
+    return Json.mkObj [("ok", jp (frag h r ++ [docs h, jeff ef]))]
   | _, _ => throw "no runs"
 /-- InternalSubsetExtractor.parseFile, and getSubset -/
 def runEx (j : Json) : Except String Json := do
