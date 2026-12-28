@@ -1,7 +1,7 @@
 """Cases of Lib/email on actual values, see corelibs_values.py"""
 
 import io
-from email import _policybase, generator, policy
+from email import _policybase, contentmanager, generator, policy
 from email.mime import audio, image
 
 from valueslib import Obj, mutate, word
@@ -76,4 +76,37 @@ FNS |= {
     "EmailPolicy.header_source_parse": (lines, policy.default.header_source_parse),
     "EmailPolicy.header_fetch_parse": (lambda rng: (rng.choice(NAMES), broken(rng) if rng.random() < .9 else Obj("Named", {"name": rng.choice([None, "To"])}, Named())), fetch),
     "Generator._write_lines": (lambda rng: (rng.choice(["\n", "\r\n", "", "x"]), word(rng, "a\n", 2), broken(rng)), write),
+}
+
+
+NAME = ["A", "B", "object", "A.B", "m", "m.A", "m.B", ""]
+
+
+def classes(rng):
+    """Classes with their names, one above the other; each is (number, module, qualname, name), and the last is object."""
+    out = []
+    for i in range(rng.randrange(1, 4)):
+        out.append((i + 1, rng.choice(["", "m", "m", "n.o"]), rng.choice(NAME), rng.choice(NAME)))
+    out.append((0, "builtins", "object", "object"))
+    texts = [t for _, m, q, n in out for t in (f"{m}.{q}", q, n)] + ["builtins.object", "zz"]
+    keys = list(dict.fromkeys(rng.choice([rng.randrange(5), rng.choice(texts), rng.choice(texts), None]) for _ in range(rng.choice([0, 1, 1, 2, 4]))))
+    return [(k, i) for i, k in enumerate(keys)], out
+
+
+def find(reg, mro):
+    made, base = {0: object}, object
+    for i, m, q, n in reversed(mro[:-1]):
+        made[i] = base = type(n, (base,), {"__module__": m})
+        made[i].__qualname__ = q
+    c = contentmanager.ContentManager()
+    for k, h in reg:
+        c.add_set_handler(made.get(k, k) if isinstance(k, int) else k, h)
+    obj = made[1]()
+    assert [made[x[0]] for x in mro] == list(type(obj).__mro__)
+    return c._find_set_handler(None, obj)
+
+
+FNS |= {
+    "ContentManager._find_set_handler": (classes, find),
+    "_append_doc": (lambda rng: (word(rng, "a+ \n\n\r", 6), word(rng, "a+ \n\r", 6)), _policybase._append_doc),
 }

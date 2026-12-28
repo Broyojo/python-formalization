@@ -11,7 +11,7 @@ import PyLean.CoreLibs.ValMod.More
 import PyLean.CoreLibs.ValMod.Robots7
 import PyLean.CoreLibs.ValMod.Words3
 import PyLean.CoreLibs.ValMod.CkSave
-import PyLean.CoreLibs.ValMod.Lines
+import PyLean.CoreLibs.ValMod.SetHandler
 
 /-! `valmod.*` difftest cases, see difftest/corelibs_values.py: a body of the model, run in the world of values that its statement uses, on real arguments. -/
 
@@ -268,6 +268,9 @@ def lineRun : FnsS := fun _ fn a => match fn, a with
   | "Compat32.header_source_parse", [l] => some (liftE (EmailMod.sourceParse Hl.Wsr (.name "self", l) ()).1)
   | "EmailPolicy.header_source_parse", [l] => some (liftE (EmailMod.sourceParse Hl.Wsr (.name "self", l) ()).1)
   | "EmailPolicy.header_fetch_parse", [n, v] => some (liftE (EmailMod.newFetch (Hl.Wfe fun n v => .ok (.tup [n, v])) (.name "self", n, v) ()).1)
+  | "_append_doc", [.str d, .str a] => some (liftE (Hl.docF d a))
+  | "ContentManager._find_set_handler", [.lst reg, .lst mro] => some (liftE (Hl.setF (reg.filterMap fun p => match p with | .tup [k, h] => (match k with | .int i => some (.cls i.toNat, h) | .str t => some (.txt t, h) | _ => some (.non, h)) | _ => none)
+      (mro.filterMap fun c => match c with | .tup [.int i, .str m, .str q, .str n] => some ⟨i.toNat, m, q, n⟩ | _ => none) 100))
   | "Generator._write_lines", [.str nl, .str b, t] => some (liftE (match EmailMod.writeLines Hl.Wwl 1000 (Hl.genV nl, t) ⟨[], b⟩ with | (.ok _, s) => .ok (.str s.out) | (.error e, _) => .error e))
   | _, _ => none
 def runs : List Fns := [hostRun, dateRun, markRun]

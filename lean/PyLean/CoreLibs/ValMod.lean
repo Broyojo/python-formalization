@@ -11,6 +11,7 @@ import PyLean.CoreLibs.ValMod.More
 import PyLean.CoreLibs.ValMod.RobotsLaws
 import PyLean.CoreLibs.ValMod.CkLaws3
 import PyLean.CoreLibs.ValMod.LinesLaws
+import PyLean.CoreLibs.ValMod.SetHandler
 
 /-! Registry entries of the statements about actual values -/
 
@@ -75,6 +76,20 @@ def entries : List Entry := [
     source := "Lib/email/generator.py:151-160"
     status := .proven, prop := ``Hl.LineValues, thm := some ``Hl.lineValues_proven
     notes := "Texts are lists of code points of any length. The regular expression is a direct matcher, compared with re by the test. One proposition (Hl.LineValues) holds the statements for the five functions of the entries values-email-names, values-email-policy and values-email-lines. The file is its text and write does not fail; write is that of Generator, which adds a text. The separator _NL is any text. Tested against CPython 3.15.2 on real arguments (difftest/corelibs_values.py --area email). Four wrong functions for each are refuted. Lean: ValMod/Lines.lean, LinesLaws.lean." },
+  { id := "values-email-set-handler"
+    pyFile := "Lib/email/contentmanager.py"
+    pyFns := ["ContentManager._find_set_handler"]
+    statement := "For all registries and all classes of an object: the handler of the first key that is in the registry, where the keys are, for each class of the __mro__ in order, the class, its module and qualname joined by a dot (the qualname alone for an empty module), its qualname and its name, and at last None. If none is there, a KeyError with the full path of the class of the object itself."
+    source := "Lib/email/contentmanager.py:40-59"
+    status := .proven, prop := ``Hl.FindValues, thm := some ``Hl.findValues_proven
+    notes := "Assumed: the __mro__ has at least one class; __module__, __qualname__ and __name__ are texts (a class without __module__ counts as one with an empty one); classes are compared by identity, keys are classes, texts or None, and handlers are any objects. Tested against CPython 3.15.2 on real classes (difftest/corelibs_values.py --area email). Four wrong functions are refuted. Lean: ValMod/SetHandler.lean." },
+  { id := "values-email-append-doc"
+    pyFile := "Lib/email/_policybase.py"
+    pyFns := ["_append_doc"]
+    statement := "For all texts: the first without its last line (all of it if it has one line), a LF, and the second without its first line. A second text without a LF is an IndexError."
+    source := "Lib/email/_policybase.py:103-106"
+    status := .proven, prop := ``Hl.FindValues, thm := some ``Hl.findValues_proven
+    notes := "Texts are lists of code points of any length; only LF ends a line. Tested against CPython 3.15.2 on real texts (difftest/corelibs_values.py --area email). Three wrong functions are refuted. Lean: ValMod/SetHandler.lean." },
   { id := "values-cookiejar-dates"
     pyFile := "Lib/http/cookiejar.py"
     pyFns := ["_timegm", "time2isoz", "time2netscape", "offset_from_tz_string", "_str2time", "http2time", "iso2time"]
