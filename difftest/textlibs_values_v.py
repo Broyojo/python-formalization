@@ -1,0 +1,229 @@
+"""Differential test: bodies of the text libraries run in the world of values of lean/PyLean/TextLibs/Rt/Val.lean.
+
+Each case calls the function of CPython directly, on real objects, and the mirrored body on
+the same values: the arguments, the attributes of the objects that the body reads, and what
+it leaves in them. An exception is compared with its class and its arguments, except where a
+case says that only the class is compared.
+
+Usage: python3 difftest/textlibs_values_v.py --cases 20000 --seed 1
+"""
+
+import optparse
+import os
+import types
+
+import common
+
+S = lambda t: {"s": [ord(c) for c in t]}
+
+
+class Name(str):
+    """A constant of a module"""
+
+
+def enc(v, ids={}):
+    if v is None:
+        return None
+    if id(v) in ids:
+        return {"o": ids[id(v)]}
+    if isinstance(v, bool):
+        return {"b": v}
+    if isinstance(v, int):
+        return {"i": v}
+    if isinstance(v, Name):
+        return {"n": str(v)}
+    if isinstance(v, str):
+        return S(v)
+    if isinstance(v, bytes):
+        return {"y": list(v)}
+    if isinstance(v, tuple):
+        return {"t": [enc(x, ids) for x in v]}
+    if isinstance(v, list):
+        return {"l": [enc(x, ids) for x in v]}
+    if isinstance(v, dict):
+        return {"d": [[enc(a, ids), enc(b, ids)] for a, b in v.items()]}
+    raise TypeError(v)
+
+
+def outcome(go, ids={}, only_class=False):
+    try:
+        return ["ok", enc(go(), ids)]
+    except Exception as e:
+        if only_class:
+            return ["raise", type(e).__name__]
+        a = [str(e.msg), e.option_id] if isinstance(e, optparse.OptionError) else list(e.args)
+        return ["raise", {"e": type(e).__name__, "a": [enc(x, ids) for x in a]}]
+
+
+def case(args, go, heap=(), see=(), ids={}, x=(), only_class=False):
+    """`heap`: (number, attribute, value) before; `see`: (number, attribute, reader) after"""
+    c = {"args": [enc(a, ids) for a in args], "heap": [[n, a, enc(v, ids)] for n, a, v in heap], "x": [enc(v, ids) for v in x], "see": [[n, a] for n, a, _ in see]}
+    r = outcome(go, ids, only_class)
+    c["_py"] = {"ok": [r] + [enc(f(), ids) for _, _, f in see]}
+    c["_class"] = only_class
+    return c
+
+
+def text(rng, n=12, chars="aabc  -_\n\tA\u00e9%"):
+    return "".join(rng.choice(chars) for _ in range(rng.randrange(n)))
+
+
+def words(rng, n=8):
+    return "".join(rng.choice(["a", "bb", "ccc", "dddddddddddddd", "e-f", "%default", "g."]) + rng.choice([" ", " ", "  ", "\n", "-", "\t"]) for _ in range(rng.randrange(n)))
+
+
+# optparse
+
+
+def usage(rng):
+    p = optparse.OptionParser(usage="x")
+    u = rng.choice([None, optparse.SUPPRESS_USAGE, "usage: " + text(rng), "Usage: " + text(rng), "USAGE: x", "usage:" + text(rng), "usage: usage: ", " usage: a", text(rng), "", "usag\u00e9: "])
+    if u is None:
+        a = None
+    elif u is optparse.SUPPRESS_USAGE:
+        a = Name("SUPPRESS_USAGE")
+    else:
+        a = u
+    return case([K(0), a], lambda: p.set_usage(u), [(0, "usage", "x")], [(0, "usage", lambda: p.usage)])
+
+
+class K:
+    """The object with this number"""
+    def __init__(self, n):
+        self.n = n
+
+
+_enc = enc
+
+
+def enc(v, ids={}):
+    return {"o": v.n} if isinstance(v, K) else _enc(v, ids)
+
+
+def heading(rng):
+    f = optparse.TitledHelpFormatter()
+    f.level = rng.choice([0, 0, 1, 1, 2, 3, -1, -2, -3])
+    h = text(rng)
+    return case([K(0), h], lambda: f.format_heading(h), [(0, "level", f.level)])
+
+
+def optstr(rng):
+    return rng.choice(["-a", "-b", "--ab", "--a-b", "--a_b", "---", "--", "-", "", "x", "ab", "--a", "---a", "-\u00e9", "--\u00e9-", "- ", "a-b", "--a-b-c"])
+
+
+ACTIONS = ("store", "store_const", "store_true", "append", "count", "callback", "help", "version", "foo")
+
+
+def option(rng, i=0, good=False):
+    o = optparse.Option.__new__(optparse.Option)
+    short, long_ = ["-a", "-b", "-\u00e9"], ["--ab", "--a-b", "--c-d-e", "--\u00e9_x"]
+    o._short_opts = rng.sample(short, rng.randrange(3))
+    o._long_opts = rng.sample(long_, rng.randrange(3 if o._short_opts else 1, 4))
+    o.action = rng.choice(ACTIONS)
+    o.type = rng.choice([None, None, "string", "int"])
+    o.dest = rng.choice([None, None, "x_y", "", "a-b"]) if not good else rng.choice(["x_y", "ab1", "a"])
+    o.metavar = rng.choice([None, "", "FILE", "a b", "%s"])
+    return o, [(i, a, getattr(o, a)) for a in ("_short_opts", "_long_opts", "action", "type", "dest", "metavar")] + [(i, "STORE_ACTIONS", optparse.Option.STORE_ACTIONS), (i, "TYPED_ACTIONS", optparse.Option.TYPED_ACTIONS)]
+
+
+def dest(rng):
+    o, h = option(rng)
+    return case([K(0)], o._check_dest, h, [(0, "dest", lambda: o.dest), (0, "_long_opts", lambda: o._long_opts)])
+
+
+def fill(rng):
+    f = optparse.IndentedHelpFormatter()
+    f.width, f.current_indent = rng.choice([0, 5, 11, 12, 13, 14, 15, 20, 30, 78, -3]), rng.choice([0, 1, 2, 4, 9, 30])
+    t = words(rng)
+    return case([K(0), t], lambda: f._format_text(t), [(0, "width", f.width), (0, "current_indent", f.current_indent)])
+
+
+def finit(rng):
+    e = rng.choice([None, "50", "80", "0", " 30 ", "x", "", "-5", "+22", "1_0", "\u0663\u0661", "1.5", "2", "44"])
+    w = rng.choice([None, None, None, 10, 20, 24, 28, 44, 100, 0, -1])
+    i, m = rng.choice([0, 1, 2, 2, 4, 30, -1]), rng.choice([24, 24, 0, 5, 40, 100, -4])
+    os.environ.pop("COLUMNS", None)
+    if e is not None:
+        os.environ["COLUMNS"] = e
+    f = optparse.HelpFormatter.__new__(optparse.HelpFormatter)
+    sf = rng.choice([True, False, 1])
+    see = [(0, a, (lambda a: lambda: getattr(f, a))(a)) for a in ("parser", "indent_increment", "help_position", "max_help_position", "width", "current_indent", "level", "help_width", "short_first", "default_tag", "_short_opt_fmt", "_long_opt_fmt")]
+    r = case([K(0), i, m, w, sf], lambda: f.__init__(i, m, w, sf), [], see, x=[] if e is None else [e])
+    os.environ.pop("COLUMNS", None)
+    return r
+
+
+def num(rng):
+    t = rng.choice(["", "", "0", "0x", "0X", "0b", "0B", "0o", "0O", "-", "+", " ", "00", "0x0", "0b0b", "0b_"]) + "".join(rng.choice("0011279afF_ x8b") if rng.random() < 0.4 else rng.choice("0123456789") for _ in range(rng.randrange(7)))
+    if rng.random() < 0.002:
+        t = rng.choice(["0x", "", "0"]) + "1" * rng.choice([4300, 4301])
+    return case([t], lambda: optparse._parse_num(t, int), only_class=True)
+
+
+def setopt(rng):
+    o = optparse.Option.__new__(optparse.Option)
+    o._short_opts, o._long_opts = rng.choice([[], ["-z"]]), rng.choice([[], ["--zz"]])
+    h = [(0, "_short_opts", K(1)), (0, "_long_opts", K(2)), (1, "[]", list(o._short_opts)), (2, "[]", list(o._long_opts))]
+    l = [optstr(rng) if rng.random() < 0.5 else rng.choice(["-a", "--ab", "-b", "--a-b"]) for _ in range(rng.randrange(5))]
+    real = optparse.OptionError.__init__
+
+    def go():
+        try:
+            o._set_opt_strings(l)
+        except optparse.OptionError as e:
+            e.option_id = K(0)
+            raise
+    return case([K(0), l], go, h, [(1, "[]", lambda: o._short_opts), (2, "[]", lambda: o._long_opts)])
+
+
+def formatter(rng):
+    f = optparse.IndentedHelpFormatter(short_first=rng.random() < 0.5)
+    f._short_opt_fmt = "%s" + rng.choice(["", " ", "=", ", "]) + "%s"
+    f._long_opt_fmt = "%s" + rng.choice(["=", " ", ""]) + "%s"
+    return f, [(9, a, getattr(f, a)) for a in ("_short_opt_fmt", "_long_opt_fmt", "short_first", "default_tag", "NO_DEFAULT_VALUE")]
+
+
+def strings(rng):
+    o, h = option(rng, 0, True)
+    f, h2 = formatter(rng)
+    return case([K(9), K(0)], lambda: f.format_option_strings(o), h + h2)
+
+
+def foption(rng):
+    f, h = formatter(rng)
+    o = optparse.Option("-a")
+    o.dest = rng.choice(["x", "y"])
+    o.help = rng.choice([None, "", " ", "\n", words(rng), words(rng), words(rng), "a %default b %default"])
+    s = rng.choice(["-a", "-a X, --ab=X", "-b", "--long-name-of-it", "-" + "a" * rng.randrange(1, 12)])
+    f.option_strings = {o: s}
+    f.help_position, f.current_indent, f.help_width = rng.choice([4, 6, 8, 10, 12, 24]), rng.choice([0, 2, 4]), rng.choice([11, 12, 20, 40])
+    h += [(9, "help_position", f.help_position), (9, "current_indent", f.current_indent), (9, "help_width", f.help_width), (0, "help", o.help), (0, "dest", o.dest), (9, "option_strings", K(3))]
+    if rng.random() < 0.5:
+        f.parser = None
+        h.append((9, "parser", None))
+    else:
+        f.parser = types.SimpleNamespace(defaults=rng.choice([{}, {"x": 5}, {"x": None}, {"x": "a b", "y": -3}, {"x": True}]))
+        h += [(9, "parser", K(4)), (4, "defaults", f.parser.defaults)]
+    c = case([K(9), K(0)], lambda: f.format_option(o), h)
+    c["heap"].append([3, "[]", {"d": [[{"o": 0}, S(s)]]}])
+    return c
+
+
+GEN = {"usage": usage, "heading": heading, "dest": dest, "text": fill, "init": finit, "num": num, "setopt": setopt, "strings": strings, "option": foption}
+
+
+def gen_case(rng):
+    fn = rng.choice(list(GEN))
+    return {"mod": "textlibs", "fn": "rtv." + fn, **GEN[fn](rng)}
+
+
+def agree(py, lean, _old=common.agree):
+    if "ok" in py and "ok" in lean and isinstance(py["ok"][0][1], str) and py["ok"][0][0] == "raise":
+        l = lean["ok"]
+        return l[0][0] == "raise" and l[0][1]["e"] == py["ok"][0][1] and l[1:] == py["ok"][1:]
+    return _old(py, lean)
+
+
+common.agree = agree
+if __name__ == "__main__":
+    common.main(gen_case, lambda c: c["_py"])

@@ -231,13 +231,13 @@ def numT (n : String) (a : List V) : Option (Mv V) := match n, a with
 rtable numT
 abbrev Wn : World St V := vW (also numT base) cmps
 /-- The number that the digits say: each counts as often as the base to the power of how many follow. -/
-def place (b : Nat) : T → Nat | [] => 0 | c :: r => digitVal c * b ^ r.length + place b r
+def posVal (b : Nat) : T → Nat | [] => 0 | c :: r => digitVal c * b ^ r.length + posVal b r
 /-- An ASCII letter or digit -/
 def Alnum (c : Nat) : Prop := (48 ≤ c ∧ c ≤ 57) ∨ (65 ≤ c ∧ c ≤ 90) ∨ (97 ≤ c ∧ c ≤ 122)
 def AllDigits (b : Nat) (l : T) : Prop := ∀ c ∈ l, digitVal c < b
 /-- The outcome is the number of the digits `ds`, or ValueError if there are none or one of them is no digit of the base. -/
 instance (b : Nat) (l : T) : Decidable (AllDigits b l) := inferInstanceAs (Decidable (∀ c ∈ l, digitVal c < b))
-def Counts (b : Nat) (ds : T) (r : Except V V) : Prop := if ds ≠ [] ∧ AllDigits b ds then r = .ok (.int (place b ds)) else ∃ l, r = .error (.exc "ValueError" l)
+def Counts (b : Nat) (ds : T) (r : Except V V) : Prop := if ds ≠ [] ∧ AllDigits b ds then r = .ok (.int (posVal b ds)) else ∃ l, r = .error (.exc "ValueError" l)
 /-- `_parse_num(t, int)` for a text of ASCII letters and digits: behind `0x` or `0X` it counts hexadecimal digits, behind `0b` or `0B` binary ones, where none at all are zero, behind `0o` or `0O` octal ones, behind another `0` octal ones, the 0 with them, and else decimal ones, up to the 4300 that int allows. -/
 def NumLaw (f : G2) : Prop := ∀ (s : St) (ds : T), (∀ c ∈ ds, Alnum c) →
   let r (t : T) := (f (.str t, .name "int") s).1
@@ -263,17 +263,17 @@ theorem sign_alnum {l : T} (h : ∀ c ∈ l, Alnum c) : signOf l = (false, l) :=
   · exact absurd (h 43 List.mem_cons_self) (by unfold Alnum; omega)
   · exact absurd (h 45 List.mem_cons_self) (by unfold Alnum; omega)
   · rfl
-theorem digits_all (b : Nat) : ∀ (l : T) (last : Bool) (n : Nat), (∀ c ∈ l, Alnum c) → l ≠ [] ∨ last = true → digits b last n l = if (l.all fun c => decide (digitVal c < b)) = true then some (n * b ^ l.length + place b l) else none
-  | [], last, n, _, h => by rcases h with h | h; exact absurd rfl h; subst h; simp [digits, place]
+theorem digits_all (b : Nat) : ∀ (l : T) (last : Bool) (n : Nat), (∀ c ∈ l, Alnum c) → l ≠ [] ∨ last = true → digits b last n l = if (l.all fun c => decide (digitVal c < b)) = true then some (n * b ^ l.length + posVal b l) else none
+  | [], last, n, _, h => by rcases h with h | h; exact absurd rfl h; subst h; simp [digits, posVal]
   | c :: l, last, n, h, _ => by
     have h95 : c ≠ 95 := by have := h c List.mem_cons_self; unfold Alnum at this; omega
     rw [digits, if_neg h95]
     by_cases hc : digitVal c < b
     · rw [if_pos hc, digits_all b l true _ (fun c m => h c (List.mem_cons_of_mem _ m)) (.inr rfl)]
-      simp only [List.all_cons, hc, decide_true, Bool.true_and, List.length_cons, place]
+      simp only [List.all_cons, hc, decide_true, Bool.true_and, List.length_cons, posVal]
       congr 2; rw [Nat.pow_succ, Nat.add_mul, Nat.mul_assoc, Nat.mul_comm b, Nat.add_assoc]
     · rw [if_neg hc]; simp [hc]
-theorem intB_plain (b : Nat) {t ds : T} (h : ∀ c ∈ t, Alnum c) (hd : ∀ c ∈ ds, Alnum c) (e : bare b t = ds) (hl : b = 10 → ds.length ≤ 4300) (hn : ds ≠ []) : intB b t = if (ds.all fun c => decide (digitVal c < b)) = true then some ((place b ds : Nat) : Int) else none := by
+theorem intB_plain (b : Nat) {t ds : T} (h : ∀ c ∈ t, Alnum c) (hd : ∀ c ∈ ds, Alnum c) (e : bare b t = ds) (hl : b = 10 → ds.length ≤ 4300) (hn : ds ≠ []) : intB b t = if (ds.all fun c => decide (digitVal c < b)) = true then some ((posVal b ds : Nat) : Int) else none := by
   unfold intB
   simp only [alnum_lt h, if_true, strip_alnum h, sign_alnum h, e]
   rw [if_neg, digits_all b ds false 0 hd (.inl hn)]

@@ -56,7 +56,7 @@ theorem init_wrong : ¬InitLaw (fun env => helpInit (We none)) ∧ ¬InitLaw (fu
 
 def cod (r : Except V V) : List Nat := match r with | .ok v => 0 :: enc v | .error e => 1 :: enc e
 def isOk (r : Except V V) : Bool := match r with | .ok _ => true | .error _ => false
-theorem counts_ok {b : Nat} {ds : T} {r : Except V V} (h : Counts b ds r) (h1 : ds ≠ []) (h2 : AllDigits b ds) : cod r = 0 :: enc (.int (place b ds)) := by unfold Counts at h; rw [if_pos ⟨h1, h2⟩] at h; rw [h]; rfl
+theorem counts_ok {b : Nat} {ds : T} {r : Except V V} (h : Counts b ds r) (h1 : ds ≠ []) (h2 : AllDigits b ds) : cod r = 0 :: enc (.int (posVal b ds)) := by unfold Counts at h; rw [if_pos ⟨h1, h2⟩] at h; rw [h]; rfl
 theorem counts_bad {b : Nat} {ds : T} {r : Except V V} (h : Counts b ds r) (h1 : ¬AllDigits b ds) : isOk r = false := by unfold Counts at h; rw [if_neg fun x => h1 x.2] at h; obtain ⟨l, h⟩ := h; rw [h]; rfl
 /-- A `0` in front means nothing; upper case is not seen; `0b` alone is an error; a text that is no number is zero. -/
 theorem num_wrong : ¬NumLaw (fun a => match a.1 with | .str (48 :: 49 :: t) => Wn.call "_(_, _)" [a.2, .str (49 :: t), .int 10] | _ => parseNum Wn a) ∧

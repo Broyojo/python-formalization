@@ -1,0 +1,59 @@
+import PyLean.TextLibs.Tb.Diff
+import PyLean.TextLibs.Rt.Opt
+
+/-! `rtv.*` difftest cases, see difftest/textlibs_values_v.py: a body is run in the world of `Val.lean` on the values and objects of the case. -/
+
+set_option linter.deprecated false
+namespace PyLean.TextLibs.Rt
+
+open Lean PyLean PyLean.Diff PyLean.TextLibs.Op PyLean.TextLibs.Tb PyLean.TextLibs.Tb.Tp
+
+def jInt (j : Json) : Int := j.getInt?.toOption.getD 0
+partial def ofJ (j : Json) : V :=
+  match j with
+  | .null => .none
+  | j =>
+    let f (k : String) := (j.getObjVal? k).toOption
+    let l (x : Json) : List Json := jList x
+    if let some x := f "b" then .bool (x == .bool true) else if let some x := f "i" then .int (jInt x) else if let some x := f "s" then .str (jT x) else
+    if let some x := f "y" then .byt (jT x) else if let some x := f "t" then .tup ((l x).map ofJ) else if let some x := f "l" then .lst ((l x).map ofJ) else
+    if let some x := f "d" then .dct ((l x).map fun p => (ofJ ((l p).getD 0 .null), ofJ ((l p).getD 1 .null))) else if let some x := f "o" then .obj (jInt x).toNat else
+    if let some x := f "n" then .name (x.getStr?.toOption.getD "") else .name "?"
+partial def toJ : V → Json
+  | .none => .null
+  | .bool b => Json.mkObj [("b", .bool b)]
+  | .int n => Json.mkObj [("i", toJson n)]
+  | .str t => Json.mkObj [("s", toJson t)]
+  | .byt t => Json.mkObj [("y", toJson t)]
+  | .tup l => Json.mkObj [("t", .arr (l.map toJ).toArray)]
+  | .lst l => Json.mkObj [("l", .arr (l.map toJ).toArray)]
+  | .dct l => Json.mkObj [("d", .arr (l.map fun (a, b) => Json.arr #[toJ a, toJ b]).toArray)]
+  | .obj n => Json.mkObj [("o", toJson n)]
+  | .exc c l => Json.mkObj [("e", toJson c), ("a", .arr (l.map toJ).toArray)]
+  | .name s => Json.mkObj [("n", toJson s)]
+  | .clo s l => Json.mkObj [("n", toJson s), ("a", .arr (l.map toJ).toArray)]
+  | .it n => Json.mkObj [("it", toJson n)]
+def unitV (m : Mv Unit) : Mv V := do m; return .none
+/-- The bodies, on a list of arguments; `x` is what the case says of the world. -/
+def bodies (fn : String) (x : List V) (a : List V) : Option (Mv V) :=
+  match fn, a with
+  | "rtv.usage", [k, u] => some (unitV (setUsage W0 (k, u)))
+  | "rtv.heading", [k, h] => some (titledHeading W0 (k, h))
+  | "rtv.dest", [k] => some (unitV (checkDest Wd k))
+  | "rtv.text", [k, t] => some (formatText Wt (k, t))
+  | "rtv.init", [k, i, m, w, s] => some (unitV (helpInit (We (match x with | [.str t] => some t | _ => none)) (k, i, m, w, s)))
+  | "rtv.num", [t] => some (parseNum Wn (t, .name "int"))
+  | "rtv.setopt", [k, l] => some (unitV (setOptStrings Wo 999 (k, l)))
+  | "rtv.strings", [k, o] => some (optionStrings Ws 999 (k, o))
+  | "rtv.option", [k, o] => some (formatOption Wf 999 (k, o))
+  | _, _ => none
+/-- The outcome, and after it the attributes that the case asks for -/
+def runV (fn : String) (j : Json) : Except String Json := do
+  let get (k : String) : List Json := jList (fld j k)
+  let hp : List (Nat × String × V) := (get "heap").map fun e => ((jInt ((jList e).getD 0 .null)).toNat, (((jList e).getD 1 .null).getStr?).toOption.getD "", ofJ ((jList e).getD 2 .null))
+  let some m := bodies fn ((get "x").map ofJ) ((get "args").map ofJ) | throw s!"unknown fn {fn}"
+  let r := see (m { heap := fun n a => (hp.find? fun e => e.1 == n && e.2.1 == a).map (·.2.2), top := 1000 })
+  let out := match r.1 with | .ok v => Json.arr #["ok", toJ v] | .error e => Json.arr #["raise", toJ e]
+  let seen := (get "see").map fun e => match r.2 (jInt ((jList e).getD 0 .null)).toNat ((((jList e).getD 1 .null).getStr?).toOption.getD "") with | some v => toJ v | none => .str "missing"
+  return Json.mkObj [("ok", .arr (out :: seen).toArray)]
+end PyLean.TextLibs.Rt
