@@ -6,7 +6,7 @@ Lib/statistics.py	265	325	harmonic_mean	harmonic_mean(data, weights=None)	modell
 Lib/statistics.py	328	349	median	median(data)	modelled	calstat-statistics-median-empty,calstat-statistics-median-order	
 Lib/statistics.py	352	374	median_low	median_low(data)	modelled	calstat-statistics-median-empty,calstat-statistics-median-order	
 Lib/statistics.py	377	393	median_high	median_high(data)	modelled	calstat-statistics-median-empty,calstat-statistics-median-order	
-Lib/statistics.py	396	465	median_grouped	median_grouped(data, interval=1.0)	todo		withdrawn: the value-giving entry median-grouped-exact is the body again, proven by rfl, and grouped-bounds gives only i <= n//2 < j <= n; L = x + interval/2, or cf = j instead of i, satisfies the entries that are no copy; a statement would have to say for every list of actual data the value L + interval*(n/2 - #smaller)/#equal with the items counted; entries were calstat-statistics-median-grouped-exact
+Lib/statistics.py	396	465	median_grouped	median_grouped(data, interval=1.0)	todo		awaiting re-review: calstat-statistics-median-grouped-exact,values-median-grouped
 Lib/statistics.py	468	495	mode	mode(data)	modelled	calstat-statistics-mode-spec	
 Lib/statistics.py	498	516	multimode	multimode(data)	modelled	calstat-statistics-mode-spec,calstat-statistics-multimode-order	
 Lib/statistics.py	521	564	variance	variance(data, xbar=None)	modelled	calstat-statistics-decimal-paths,calstat-statistics-special-data,calstat-statistics-too-few-points,calstat-statistics-variance-fractions,calstat-statistics-variance-with-mean	
@@ -29,7 +29,7 @@ Lib/statistics.py	896	902	quartic_kernel	quartic_kernel()	modelled	calstat-stati
 Lib/statistics.py	904	910	_triweight_invcdf_estimate	_triweight_invcdf_estimate(p)	modelled	calstat-statistics-triweight-estimate-exact	
 Lib/statistics.py	913	919	triweight_kernel	triweight_kernel()	modelled	calstat-statistics-triweight-kernel-exact	
 Lib/statistics.py	922	929	cosine_kernel	cosine_kernel()	modelled	calstat-statistics-cosine-kernel-exact	
-Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	todo		withdrawn: kde-exact is the body again, and the other entries give only the checks and the cdf outside the data; the sum divided by n instead of n*h, or a window cut on one side, satisfies the entries that are no copy; a statement would have to say that the windowed call gives the sum over all of the data of K((x-xi)/h)/(n*h), or the mean of the cdf, with the order of the summation; entries were calstat-statistics-kde-exact
+Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	todo		awaiting re-review: calstat-statistics-kde-exact,values-kde
 Lib/statistics.py	1095	1137	kde_random	kde_random(data, h, kernel='normal', *, seed=None)	modelled	calstat-statistics-kde-random-exact	
 Lib/statistics.py	1176	1224	quantiles	quantiles(data, *, n=4, method='exclusive')	modelled	calstat-statistics-quantiles-hf,calstat-statistics-quantiles-inclusive-in-range,calstat-statistics-quantiles-method,calstat-statistics-quantiles-one,calstat-statistics-quantiles-shape	
 Lib/statistics.py	1239	1244	NormalDist.__init__	__init__(self, mu=0.0, sigma=1.0)	modelled	calstat-statistics-normaldist-init-exact	
@@ -65,7 +65,7 @@ Lib/statistics.py	1566	1595	_coerce	_coerce(T, S)	modelled	calstat-statistics-co
 Lib/statistics.py	1598	1621	_exact_ratio	_exact_ratio(x)	modelled	calstat-statistics-exact-ratio-fallback,calstat-statistics-exact-ratio-spec	
 Lib/statistics.py	1624	1641	_convert	_convert(value, T)	modelled	calstat-statistics-convert-branches,calstat-statistics-convert-spec,calstat-statistics-decimal-paths,calstat-statistics-mean-floats,calstat-statistics-mean-int-subclass,calstat-statistics-mean-ints	
 Lib/statistics.py	1644	1649	_fail_neg	_fail_neg(values, errmsg='negative value')	modelled	calstat-statistics-fail-neg-gen	
-Lib/statistics.py	1652	1703	_rank	_rank(data, /, *, key=None, reverse=False, ties='average', start=1)	todo		withdrawn: rank-exact is the body again with its step equations, and rank gives one rank per item and docstring examples with ties of two only; ties of three or more given the lowest position plus 1/2 satisfies the entries that are no copy; a statement would have to say for all data under a strict weak order that each rank is start - 1 + #smaller + (#equal + 1)/2, and the same for reverse; entries were calstat-statistics-rank-exact
+Lib/statistics.py	1652	1703	_rank	_rank(data, /, *, key=None, reverse=False, ties='average', start=1)	todo		awaiting re-review: calstat-statistics-rank-exact,values-rank
 Lib/statistics.py	1706	1710	_integer_sqrt_of_frac_rto	_integer_sqrt_of_frac_rto(n: int, m: int)	modelled	calstat-statistics-integer-sqrt-rto	
 Lib/statistics.py	1718	1728	_float_sqrt_of_frac	_float_sqrt_of_frac(n: int, m: int)	modelled	calstat-statistics-float-sqrt-of-frac-exact	
 Lib/statistics.py	1731	1756	_decimal_sqrt_of_frac	_decimal_sqrt_of_frac(n: int, m: int)	todo		withdrawn: decimal-sqrt-half-even is refuted, decimal-sqrt-nearest is open, and the proven entry gives only 0 and the sign; the root of the rounded quotient without the test of the neighbours satisfies the proven entry; a statement would have to say that the result is the 28-digit value nearest to sqrt(n/m) for all n, m > 0; entries were calstat-statistics-decimal-sqrt-half-even
