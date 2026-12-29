@@ -1,0 +1,44 @@
+import PyLean.TextLibs.Os.Diff
+import PyLean.TextLibs.Xr.Values
+
+/-! `xr.` difftest cases, see difftest/textlibs_xmlrpc.py; as Os/Diff.lean -/
+
+namespace PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr
+
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
+open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
+open PyLean.TextLibs.Pdb.Out.Dt.Pd.Os
+def opOf : String → Option Op | "lt" => some .lt | "le" => some .le | "gt" => some .gt | "ge" => some .ge | "eq" => some .eq | _ => none
+def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "escape", [v] => return escape v
+  | "protocolInit", [a, b, c, d] => return protocolInit a b c d
+  | "protocolRepr", _ => return protocolRepr
+  | "faultInit", [a, b] => return faultInit a b []
+  | "faultRepr", _ => return faultRepr
+  | "isoFormat", [v] => return isoFormat v
+  | "strftime", [v] => return strftime v
+  | "dateInit", _ => do match ← left j with | [v] => return dateInit (dflt v (.int 0)) | _ => throw s
+  | "comparable", [v] => return comparable v
+  | "compare", [.str o, v] => match opOf (String.ofList (o.map Char.ofNat)) with | some o => return compare o v | none => throw s
+  | "timetuple", _ => return timetuple
+  | "dateStr", _ => return dateStr
+  | "dateRepr", _ => return dateRepr
+  | "dateDecode", [v] => return dateDecode v
+  | "dateEncode", [v] => return dateEncode v
+  | "makeDate", [v] => return makeDate v
+  | "dateType", [v] => return dateType v
+  | "binaryInit", _ => do match ← left j with | [v] => return binaryInit (dflt v .none) | _ => throw s
+  | "binaryStr", _ => return binaryStr
+  | "binaryEq", [v] => return binaryEq v
+  | "binaryDecode", [v] => return binaryDecode v
+  | "binaryEncode", [v] => return binaryEncode v
+  | "makeBinary", [v] => return makeBinary v
+  | _, _ => throw s
+def run (_ : String) (j : Json) : Except String Json := do
+  let attrs ← rl rat (← field j "attrs")
+  let script ← rl rans (← field j "script")
+  let op ← rop j (← (← field j "op").getStr?) (← rl rv (← field j "args"))
+  let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
+  let names ← rl rt (← field j "names")
+  return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
+end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr
