@@ -1,0 +1,46 @@
+id: textlibs-expatreader-flush-after-failed-close
+title: "xml.sax.expatreader: flush() after a close() that failed is an AttributeError"
+priority: P4
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/xml/sax/expatreader.py]
+functions: ["ExpatParser.flush", "ExpatParser.close"]
+summary: |
+  A close() that fails leaves a _ClosedParser as _parser, for the line and the column of the error. close() knows this object and does nothing for it, but flush() asks only whether _parser is None, so it calls GetReparseDeferralEnabled() on it. After a close() that worked, flush() does nothing.
+likelihood: |
+  Low: it needs a flush() behind a close() whose error was handled.
+maybe_intended: |
+  The call is of no use there, but the message names a private class, and the same call is silent after a close() that worked.
+reproducer: |
+  from xml.sax import expatreader, SAXParseException
+  p = expatreader.create_parser()
+  p.feed('<a>')
+  try:
+      p.close()
+  except SAXParseException as e:
+      print('close:', e)
+  p.close()
+  try:
+      p.flush()
+  except AttributeError as e:
+      print('flush:', e)
+      if '_ClosedParser' in str(e):
+          print('REPRODUCED textlibs-expatreader-flush-after-failed-close')
+expected: |
+  nothing, as for the second close() and for flush() after a close() that worked
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): AttributeError "'_ClosedParser' object has no attribute 'GetReparseDeferralEnabled'". REPRODUCED (twice each).
+promised_by: |
+  An internal class is shown in an error; close() of the same object handles the same state.
+cause: |
+  Lib/xml/sax/expatreader.py:215-219: flush() tests only `self._parser is None`; close() (:241-242) tests isinstance(self._parser, _ClosedParser) too, which :249-256 may have put there.
+possible_fix: |
+  In flush(): `if self._parser is None or isinstance(self._parser, _ClosedParser): return`.
+duplicates:
+  issues: []
+  related: [138371, 148448, 115398]
+  queries: ["expatreader", "expatreader _ClosedParser", "sax flush ExpatParser", "sax GetReparseDeferralEnabled", "sax flush AttributeError", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.FlushAsClose
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.flushAsClose_refuted

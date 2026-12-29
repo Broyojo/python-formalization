@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Sv.Diff
 import PyLean.TextLibs.Sx.ReaderWrong
-import PyLean.TextLibs.Sx.Xml
+import PyLean.TextLibs.Sx.Expat
 
 /-! `sx.` difftest cases, see difftest/textlibs_sax.py; as Sv/Diff.lean. The op is the name of the function in the inventory. -/
 
@@ -79,6 +79,49 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "XMLGenerator.characters", [c], _ => return characters c
   | "XMLGenerator.ignorableWhitespace", [c], _ => return whitespace c
   | "XMLGenerator.processingInstruction", [t, d], _ => return instruction t d
+  | "ExpatLocator.__init__", [p], _ => return locInit p
+  | "ExpatLocator.getColumnNumber", _, _ => return locColumn
+  | "ExpatLocator.getLineNumber", _, _ => return locLine
+  | "ExpatLocator.getPublicId", _, _ => return locId "getPublicId"
+  | "ExpatLocator.getSystemId", _, _ => return locId "getSystemId"
+  | "ExpatParser.__init__", _, [n, b] => return expatInit (dflt n (.int 0)) (dflt b (.int 65516))
+  | "ExpatParser.parse", [v], _ => return expatParse 60 v
+  | "ExpatParser.prepareParser", [v], _ => return prepParser v
+  | "ExpatParser.setContentHandler", [h], _ => return setCont h
+  | "ExpatParser.getFeature", [n], _ => return getFeature n
+  | "ExpatParser.setFeature", [n, v], _ => return setFeature n v
+  | "ExpatParser.getProperty", [n], _ => return getProperty n
+  | "ExpatParser.setProperty", [n, v], _ => return setProperty n v
+  | "ExpatParser.feed", [d], [f] => return feed d (dflt f (.bool false))
+  | "ExpatParser.flush", _, _ => return flush
+  | "ExpatParser._close_source", _, _ => return closeSource
+  | "ExpatParser.close", _, _ => return close
+  | "ExpatParser._reset_cont_handler", _, _ => return resetCont
+  | "ExpatParser._reset_lex_handler_prop", _, _ => return resetLex
+  | "ExpatParser.reset", _, _ => return reset
+  | "ExpatParser.getColumnNumber", _, _ => return column
+  | "ExpatParser.getLineNumber", _, _ => return line
+  | "ExpatParser.getPublicId", _, _ => return give "ExpatParser" "_source" "getPublicId" []
+  | "ExpatParser.getSystemId", _, _ => return give "ExpatParser" "_source" "getSystemId" []
+  | "ExpatParser.start_element", [n, a], _ => return startEl n a
+  | "ExpatParser.end_element", l, _ => return pass "ExpatParser" "_cont_handler" "endElement" l
+  | "ExpatParser.start_element_ns", [n, a], _ => return startElNS 60 n a
+  | "ExpatParser.end_element_ns", [n], _ => return endElNS n
+  | "ExpatParser.processing_instruction", l, _ => return pass "ExpatParser" "_cont_handler" "processingInstruction" l
+  | "ExpatParser.character_data", l, _ => return pass "ExpatParser" "_cont_handler" "characters" l
+  | "ExpatParser.start_namespace_decl", l, _ => return pass "ExpatParser" "_cont_handler" "startPrefixMapping" l
+  | "ExpatParser.end_namespace_decl", l, _ => return pass "ExpatParser" "_cont_handler" "endPrefixMapping" l
+  | "ExpatParser.start_doctype_decl", [a, b, c, d], _ => return startDoctype a b c d
+  | "ExpatParser.unparsed_entity_decl", [a, b, c, d, e], _ => return unparsedDecl a b c d e
+  | "ExpatParser.notation_decl", [a, b, c, d], _ => return notationDecl a b c d
+  | "ExpatParser.external_entity_ref", [a, b, c, d], _ => return entityRef 60 a b c d
+  | "ExpatParser.skipped_entity_handler", [n, p], _ => return skipped n p
+  | "create_parser", k :: l, _ => return call "ExpatParser" l (((pairsOf k).getD []).filterMap fun p => (textOf p.1).map (·, p.2))
+  | "expatreader.__getattr__", [n], _ => return moduleAttr "xml.sax.expatreader" "0.20" n
+  | "sax.parse", [v, h], [e] => return parseIt v h (dflt e (cls "the default ErrorHandler"))
+  | "sax.parseString", [v, h], [e] => return parseString v h (dflt e (cls "the default ErrorHandler"))
+  | "sax.make_parser", _, [l] => return makeParser (dflt l (Dt.tupleV []))
+  | "sax._create_parser", [n], _ => return createIt n
   | _, _, _ =>
     if let some r := fixedRows.lookup s then return fixed r args
     if let some (c, n) := fieldRows.lookup s then return field c n
