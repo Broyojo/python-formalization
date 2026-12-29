@@ -19,6 +19,7 @@ import PyLean.TextLibs.Ut.Checks
 import PyLean.TextLibs.Ut.Calls
 import PyLean.TextLibs.Ut.Awaits
 import PyLean.TextLibs.Ut.DictPatch
+import PyLean.TextLibs.Ut.Magic
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -389,6 +390,25 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "pdStop", [o, a] => return pdStop o a
   | "clearDict", [d] => return clearDict d
   | "stopAll", [a] => return total fun w s => loopM (stopStep a) 1000 none w s
+  | "getMethod", [n, f] => return getMethod n f
+  | "theMethod", [f, o, a, k] => return theMethod f o (a.members.getD []) (names' k)
+  | "getSide", [.str n, o] => return getSide (String.ofList (n.map Char.ofNat)) (if n = cs "_get_async_iter" then "__aiter__" else "__" ++ String.ofList ((n.drop 5).map Char.ofNat) ++ "__") o
+  | "eqInner", [o, a] => return eqInner o a
+  | "neInner", [o, a] => return neInner o a
+  | "iterInner", [o] => return iterInner o
+  | "aiterInner", [o] => return aiterInner o
+  | "setMagics", [m, f, n] => return setMagics m f n
+  | "mxInit", [o, a, k] => return mxInit o (a.members.getD []) (names' k)
+  | "mxSpec", [o, a] => do match ← left j with | [b] => return mxSpec o a b | _ => throw s
+  | "mxReset", [o, a, k] => do match ← left j with | [r] => return mxReset o (a.members.getD []) r (names' k) | _ => throw s
+  | "pxInit", [o, a, b] => return pxInit o a b
+  | "pxMake", [o] => return pxMake o
+  | "pxGet", [o, a] => do match ← left j with | [t] => return pxGet o a t | _ => throw s
+  | "prChild", [o, k] => return prChild o (names' k)
+  | "prGet", [o, a] => do match ← left j with | [t] => return prGet o a t | _ => throw s
+  | "prSet", [o, a, b] => return prSet o a b
+  | "aiInit", [o, i] => return aiInit o i
+  | "aiNext", [o] => return aiNext o
   | "passBody", [o, a, k] => return passBody (o, a.members.getD [], names' k)
   | "miInit", [a] => return miInit a
   | "miNext", [.str c] => return miNext c

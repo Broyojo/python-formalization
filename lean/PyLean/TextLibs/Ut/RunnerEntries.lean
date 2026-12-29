@@ -7,7 +7,7 @@ import PyLean.TextLibs.Ut.RunnerRunWrong
 namespace PyLean.TextLibs
 open PyLean.Registry
 
-def runnerTest : String := " A float is an object: `'%.3f' % x` and `x < 0.001` are calls of the outside, and what they answer is any text and any object; an int in their place is computed (Binary64). An object that is no number gives a TypeError whose text names its type: this text is out of scope. Difftest difftest/textlibs_unittest_runner.py, 100% on seeds 1 to 4 with 25000 cases each."
+def runnerTest : String := " A float is an object: `'%.3f' % x` and `x < 0.001` are calls of the outside, and what they answer is any text and any object; an int in their place is computed (Binary64). An object that is no number gives a TypeError whose text names its type: this text is out of scope. Difftest difftest/textlibs_unittest_runner.py, 100% on seeds 501 to 504 with 50000 cases each."
 def runnerTheme : String := " A colour t.x is asked for on the theme and shown as in an f-string, so a colour that is no text is shown by its format() too."
 def utRunnerEntries : List Entry := [
   { id := "unittest-runner-stream", pyFile := "Lib/unittest/runner.py", pyFns := ["_WritelnDecorator.__init__", "_WritelnDecorator.__getattr__", "_WritelnDecorator.writeln"]

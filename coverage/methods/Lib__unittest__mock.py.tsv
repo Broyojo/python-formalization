@@ -98,20 +98,20 @@ Lib/unittest/mock.py	1993	1997	_patch_dict.start	start(self)	todo	unittest-mock-
 Lib/unittest/mock.py	2000	2008	_patch_dict.stop	stop(self)	todo	unittest-mock-patch-dict-use	awaiting re-review
 Lib/unittest/mock.py	2011	2017	_clear_dict	_clear_dict(in_dict)	todo	unittest-mock-patch-dict-use	awaiting re-review
 Lib/unittest/mock.py	2020	2023	_patch_stopall	_patch_stopall()	todo	unittest-mock-patch-dict-use	awaiting re-review
-Lib/unittest/mock.py	2067	2072	_get_method	_get_method(name, func)	todo		
-Lib/unittest/mock.py	2120	2128	_get_eq	_get_eq(self)	todo		
-Lib/unittest/mock.py	2130	2137	_get_ne	_get_ne(self)	todo		
-Lib/unittest/mock.py	2139	2147	_get_iter	_get_iter(self)	todo		
-Lib/unittest/mock.py	2149	2155	_get_async_iter	_get_async_iter(self)	todo		
-Lib/unittest/mock.py	2166	2180	_set_return_value	_set_return_value(mock, method, name)	todo		
-Lib/unittest/mock.py	2185	2188	MagicMixin.__init__	__init__(self, /, *args, **kw)	todo		
+Lib/unittest/mock.py	2067	2072	_get_method	_get_method(name, func)	todo	unittest-mock-magic-values	awaiting re-review
+Lib/unittest/mock.py	2120	2128	_get_eq	_get_eq(self)	todo	unittest-mock-magic-values	awaiting re-review
+Lib/unittest/mock.py	2130	2137	_get_ne	_get_ne(self)	todo	unittest-mock-magic-values	awaiting re-review
+Lib/unittest/mock.py	2139	2147	_get_iter	_get_iter(self)	todo	unittest-mock-magic-values	awaiting re-review
+Lib/unittest/mock.py	2149	2155	_get_async_iter	_get_async_iter(self)	todo	unittest-mock-magic-values	awaiting re-review
+Lib/unittest/mock.py	2166	2180	_set_return_value	_set_return_value(mock, method, name)	todo	unittest-mock-magic-values	awaiting re-review
+Lib/unittest/mock.py	2185	2188	MagicMixin.__init__	__init__(self, /, *args, **kw)	todo	unittest-mock-magic-mocks	awaiting re-review
 Lib/unittest/mock.py	2191	2209	MagicMixin._mock_set_magics	_mock_set_magics(self)	todo		
-Lib/unittest/mock.py	2215	2222	NonCallableMagicMock.mock_add_spec	mock_add_spec(self, spec, spec_set=False)	todo		
-Lib/unittest/mock.py	2240	2247	MagicMock.mock_add_spec	mock_add_spec(self, spec, spec_set=False)	todo		
-Lib/unittest/mock.py	2249	2259	MagicMock.reset_mock	reset_mock(self, /, *args, return_value: bool=False, **kwargs)	todo		
-Lib/unittest/mock.py	2263	2265	MagicProxy.__init__	__init__(self, name, parent)	todo		
-Lib/unittest/mock.py	2267	2274	MagicProxy.create_mock	create_mock(self)	todo		
-Lib/unittest/mock.py	2276	2277	MagicProxy.__get__	__get__(self, obj, _type=None)	todo		
+Lib/unittest/mock.py	2215	2222	NonCallableMagicMock.mock_add_spec	mock_add_spec(self, spec, spec_set=False)	todo	unittest-mock-magic-mocks	awaiting re-review
+Lib/unittest/mock.py	2240	2247	MagicMock.mock_add_spec	mock_add_spec(self, spec, spec_set=False)	todo	unittest-mock-magic-mocks	awaiting re-review
+Lib/unittest/mock.py	2249	2259	MagicMock.reset_mock	reset_mock(self, /, *args, return_value: bool=False, **kwargs)	todo	unittest-mock-magic-mocks	awaiting re-review
+Lib/unittest/mock.py	2263	2265	MagicProxy.__init__	__init__(self, name, parent)	todo	unittest-mock-magic-mocks	awaiting re-review
+Lib/unittest/mock.py	2267	2274	MagicProxy.create_mock	create_mock(self)	todo	unittest-mock-magic-mocks	awaiting re-review
+Lib/unittest/mock.py	2276	2277	MagicProxy.__get__	__get__(self, obj, _type=None)	todo	unittest-mock-magic-mocks	awaiting re-review
 Lib/unittest/mock.py	2292	2323	AsyncMockMixin.__init__	__init__(self, /, *args, **kwargs)	todo	unittest-mock-await-call	awaiting re-review
 Lib/unittest/mock.py	2325	2363	AsyncMockMixin._execute_mock_call	_execute_mock_call(self, /, *args, **kwargs)	todo	unittest-mock-await-call	awaiting re-review
 Lib/unittest/mock.py	2365	2371	AsyncMockMixin.assert_awaited	assert_awaited(self)	todo	unittest-mock-await-count	awaiting re-review
@@ -142,9 +142,9 @@ Lib/unittest/mock.py	2916	2941	_must_skip	_must_skip(spec, entry, is_type)	todo
 Lib/unittest/mock.py	2946	2953	_SpecState.__init__	__init__(self, spec, spec_set=False, parent=None, name=None, ids=None, instance=False)	todo		
 Lib/unittest/mock.py	2968	2972	_to_stream	_to_stream(read_data)	todo		
 Lib/unittest/mock.py	2975	3058	mock_open	mock_open(mock=None, read_data='')	todo		changed-in-3.15:
-Lib/unittest/mock.py	3070	3071	PropertyMock._get_child_mock	_get_child_mock(self, /, **kwargs)	todo		
-Lib/unittest/mock.py	3073	3074	PropertyMock.__get__	__get__(self, obj, obj_type=None)	todo		
-Lib/unittest/mock.py	3075	3076	PropertyMock.__set__	__set__(self, obj, val)	todo		
+Lib/unittest/mock.py	3070	3071	PropertyMock._get_child_mock	_get_child_mock(self, /, **kwargs)	todo	unittest-mock-property	awaiting re-review
+Lib/unittest/mock.py	3073	3074	PropertyMock.__get__	__get__(self, obj, obj_type=None)	todo	unittest-mock-property	awaiting re-review
+Lib/unittest/mock.py	3075	3076	PropertyMock.__set__	__set__(self, obj, val)	todo	unittest-mock-property	awaiting re-review
 Lib/unittest/mock.py	3085	3090	ThreadingMixin._get_child_mock	_get_child_mock(self, /, **kw)	todo		
 Lib/unittest/mock.py	3092	3099	ThreadingMixin.__init__	__init__(self, *args, timeout=_timeout_unset, **kwargs)	todo		
 Lib/unittest/mock.py	3101	3107	ThreadingMixin.reset_mock	reset_mock(self, /, *args, **kwargs)	todo		
@@ -154,5 +154,5 @@ Lib/unittest/mock.py	3128	3130	ThreadingMixin._increment_mock_call	_increment_mo
 Lib/unittest/mock.py	3132	3144	ThreadingMixin.wait_until_called	wait_until_called(self, *, timeout=_timeout_unset)	todo		
 Lib/unittest/mock.py	3146	3154	ThreadingMixin.wait_until_any_call_with	wait_until_any_call_with(self, *args, **kwargs)	todo		
 Lib/unittest/mock.py	3173	3194	seal	seal(mock)	todo		
-Lib/unittest/mock.py	3201	3205	_AsyncIterator.__init__	__init__(self, iterator)	todo		
-Lib/unittest/mock.py	3207	3212	_AsyncIterator.__anext__	__anext__(self)	todo		
+Lib/unittest/mock.py	3201	3205	_AsyncIterator.__init__	__init__(self, iterator)	todo	unittest-mock-property	awaiting re-review
+Lib/unittest/mock.py	3207	3212	_AsyncIterator.__anext__	__anext__(self)	todo	unittest-mock-property	awaiting re-review

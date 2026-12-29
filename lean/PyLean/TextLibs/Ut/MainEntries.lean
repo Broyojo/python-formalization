@@ -7,7 +7,7 @@ import PyLean.TextLibs.Ut.MainWrong
 namespace PyLean.TextLibs
 open PyLean.Registry
 
-def mainTest : String := " Difftest difftest/textlibs_unittest_main.py, 100% on seeds 1 to 4 with 25000 cases each."
+def mainTest : String := " Difftest difftest/textlibs_unittest_main.py, 100% on seeds 501 to 504 with 50000 cases each."
 def utMainEntries : List Entry := [
   { id := "unittest-main-names", pyFile := "Lib/unittest/main.py", pyFns := ["_convert_name", "_convert_names", "_convert_select_pattern"]
     statement := "_convert_name(name): os.path.isfile(name) first; when it is false, or name.lower() does not end with '.py', the answer is name itself. Else for an absolute name rel = os.path.relpath(name, os.getcwd()), and name itself again when rel is absolute or begins with '..' (so '..x.py' too); then os.path.normpath of rel, or of a name that is not absolute, without its last three characters, each \\ and / a dot. _convert_names(names): a new list with _convert_name of each name, one after the other: the next name is taken from the iterator only when the one before is converted, StopIteration of the iterator alone ends it, and an exception of _convert_name, a StopIteration too, goes on. _convert_select_pattern(pattern): the pattern itself when '*' is in it, else '*%s*' % pattern, so the empty text gives '**'; a tuple, or an object of a subclass of tuple, of one member gives this member, another length a TypeError; a dict with an object among its keys is asked one question, `in`, since it compares hashes before it asks ==; None, a bool or an int is a TypeError of `in`."

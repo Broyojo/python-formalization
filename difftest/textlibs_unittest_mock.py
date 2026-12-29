@@ -14,7 +14,7 @@ import unittest.mock as M
 import common
 import textlibs_unittest as U
 import textlibs_unittest_rest as W
-from textlibs_pdbout import Left, Patch, given
+from textlibs_pdbout import LEFT, Left, Patch, given
 from textlibs_unittest import Ob, args_of, boolish, lis
 from textlibs_unittest_rest import bad, method, self_, some
 
@@ -68,6 +68,10 @@ def val(x):
     if type(x) is types.FunctionType and x.__qualname__.startswith("_patch_dict.decorate_"):
         c = U.closure(x)
         return [{"m": x.__qualname__}, val(c["self"]), val(c["f"])]
+    if type(x) is types.FunctionType and x.__qualname__.startswith("_get_"):
+        return [{"m": x.__qualname__}, val(U.closure(x)["func" if x.__qualname__[:11] == "_get_method" else "self"]), *([x.__name__] if x.__qualname__[:11] == "_get_method" else [])]
+    if type(x) is float and repr(x) == "1.0" or type(x) is complex and repr(x) == "1j":
+        return {"m": repr(x)}
     if type(x) is types.FunctionType and x.__qualname__.startswith("_delegating_property."):
         return [{"m": x.__qualname__}, *[val(v) for v in x.__defaults__]]
     if x is M.asyncio.coroutines._is_coroutine:
@@ -1365,11 +1369,174 @@ def op_stopAll(w):
     return [a], None, [], run
 
 
+# The magic methods
+def op_getMethod(w):
+    n = w.rng.choice(["a", "", "é", "__len__", *W.FEW, (1, "a"), [], {}, Ob(w)])
+    f = w.some()
+    return [n, f], None, [], lambda: M._get_method(n, f)
+
+
+def op_theMethod(w):
+    bad(w)
+    f, o, (a, k) = Ob(w), w.some(), args_of(w)
+    g = M._get_method("a", f)
+    return [f, o, a, k], None, [], lambda: g(o, *a, **k)
+
+
+SIDES = {"_get_eq": "__eq__", "_get_ne": "__ne__", "_get_iter": "__iter__", "_get_async_iter": "__aiter__"}
+
+
+def op_getSide(w):
+    n, o = w.rng.choice([*SIDES]), w.some()
+    return [n, o], None, [], lambda: getattr(M, n)(o)
+
+
+class Magical(Ob):
+    """A mock whose own magic methods are asked as attributes"""
+
+    def __getattribute__(self, n):
+        return self.w.call("getattr", (self, n), {}, self.gives[n]) if n in ("__eq__", "__ne__", "__iter__", "__aiter__", "__dict__") and n in object.__getattribute__(self, "gives") else super().__getattribute__(n)
+
+
+def side(name, args=lambda w, o: []):
+    def op(w):
+        bad(w)
+        o = Magical(w, {SIDES[name]: lambda w: Ob(w, {"_mock_return_value": lambda w: w.rng.choice([M.DEFAULT, M.DEFAULT, w.some(), None, (), lis(w, 1)])})})
+        a = args(w, o)
+        g = getattr(M, name)(o)
+
+        def run():
+            asked_iter = w.fn("iter")
+            with Patch((M, "iter", lambda x: asked_iter(lis(w, *x) if type(x) is list else x)), (M, "_AsyncIterator", w.fn("_AsyncIterator"))):
+                return g(*a)
+        return [o, *a], None, [], run
+    return op
+
+
+an_other = lambda w, o: [w.rng.choice([o, w.some(), Ob(w)])]
+op_eqInner, op_neInner, op_iterInner, op_aiterInner = side("_get_eq", an_other), side("_get_ne", an_other), side("_get_iter"), side("_get_async_iter")
+MAGIC = [*M._return_values, *M._calculate_return_value, *M._side_effect_methods]
+
+
+def op_setMagics(w):
+    bad(w, 0, 0, .1)
+    r = w.rng
+    n = r.choice([*MAGIC, *MAGIC, "__add__", "__len", "len", "__str__ ", "", "é", *W.FEW, (1, "__len__"), lis(w, "__len__"), {}, {"__len__": 1}])
+    m, f = Ob(w, {"_extract_mock_name": method}), Ob(w)
+    asked_object = types.SimpleNamespace(**{k: w.fn("object." + k) for k in ("__hash__", "__str__", "__sizeof__")})
+
+    def run():
+        with Patch((M, "object", asked_object), (M, "type", w.fn("type", lambda w: Ob(w, {"__name__": lambda w: w.some()}))), (M, "id", w.fn("id", lambda w: r.choice([5, 10**20, w.some()])))):
+            return M._set_return_value(m, f, n)
+    return [m, f, n], None, [], run
+
+
+def op_mxInit(w):
+    bad(w)
+    o, (a, k) = Ob(w, {"_mock_set_magics": method}), args_of(w)
+
+    def run():
+        with Patch((M, "_safe_super", w.fn("_safe_super", lambda w: Ob(w, {"__init__": method})))):
+            return magic_init(o, *a, **k)
+    return [o, a, k], None, [], run
+
+
+magic_init, magic_reset = M.MagicMixin.__init__, M.MagicMock.reset_mock
+
+
+def op_mxSpec(w):
+    bad(w)
+    f = w.rng.choice([M.NonCallableMagicMock, M.MagicMock]).mock_add_spec
+    o, a = Ob(w, {"_mock_add_spec": method, "_mock_set_magics": method}), w.some()
+    left, g = given(w, "spec_set")
+    return Left([o, a], *left), None, [], lambda: g(f, o, a)
+
+
+def op_mxReset(w):
+    bad(w)
+    o, (a, k) = Ob(w, {"_mock_name": lambda w: w.rng.choice(["__str__", "a", "", None, Ob(w), Ob(w)])}), args_of(w)
+    named = {"return_value": w.rng.choice([True, True, True, False, w.some(), Ob(w)])} if w.rng.random() < .8 else {}
+    reset = w.fn("super().reset_mock")
+
+    def run():
+        with Patch((M, "_is_magic", w.fn("_is_magic", boolish)), (M, "super", lambda *a: types.SimpleNamespace(reset_mock=reset))):
+            return magic_reset(o, *a, **named, **k)
+    return Left([o, a, k], *(named.values() or [LEFT])), None, [], run
+
+
+def op_pxInit(w):
+    bad(w)
+    o, a, b = Ob(w), w.some(), w.some()
+    return [o, a, b], None, [], lambda: M.MagicProxy.__init__(o, a, b)
+
+
+def op_pxMake(w):
+    bad(w)
+    o = Ob(w, {"parent": lambda w: w.rng.choice([5, *[Ob(w, {"_get_child_mock": method})] * 20])})
+
+    def run():
+        with Patch((M, "setattr", w.fn("setattr")), (M, "_set_return_value", w.fn("_set_return_value"))):
+            return M.MagicProxy.create_mock(o)
+    return [o], None, [], run
+
+
+def descriptor(f, default, attrs):
+    def op(w):
+        bad(w)
+        o, a = w.rng.choice([5, *[Ob(w, attrs)] * 20]), w.some()
+        left, g = given(w, default)
+        return Left([o, a], *left), None, [], lambda: g(f, o, a)
+    return op
+
+
+op_pxGet, op_prGet = descriptor(M.MagicProxy.__get__, "_type", {"create_mock": method}), descriptor(M.PropertyMock.__get__, "obj_type", {})
+
+
+def op_prChild(w):
+    bad(w)
+    o, (_, k) = w.some(), args_of(w)
+    f = M.PropertyMock._get_child_mock
+
+    def run():
+        with Patch((M, "MagicMock", w.fn("MagicMock"))):
+            return f(o, **k)
+    return [o, k], None, [], run
+
+
+def op_prSet(w):
+    bad(w)
+    o, a, b = w.rng.choice([5, *[Ob(w)] * 20]), w.some(), w.some()
+    return [o, a, b], None, [], lambda: M.PropertyMock.__set__(o, a, b)
+
+
+async_iterator = M._AsyncIterator
+
+
+def op_aiInit(w):
+    bad(w)
+    o, i = Magical(w, {"__dict__": Mapping}), w.some()
+
+    def run():
+        with Patch((M, "NonCallableMock", w.fn("NonCallableMock", Ob)), (M, "CodeType", CodeType)):
+            return async_iterator.__init__(o, i)
+    return [o, i], None, [], run
+
+
+def op_aiNext(w):
+    bad(w)
+    o = Ob(w)
+
+    def run():
+        with Patch((M, "next", w.fn("next", None, [StopIteration] * 9))):
+            return whole(async_iterator.__anext__(o))
+    return [o], None, [], run
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5})
+    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3})
 
 
 setup()

@@ -7,7 +7,7 @@ import PyLean.TextLibs.Ut.MockWrong
 namespace PyLean.TextLibs
 open PyLean.Registry
 
-def mockTest : String := " Difftest difftest/textlibs_unittest_mock.py, 100% on seeds 1 to 4 with 25000 cases each."
+def mockTest : String := " Difftest difftest/textlibs_unittest_mock.py, 100% on seeds 701 to 704 with 50000 cases each."
 def utMockEntries : List Entry := [
   { id := "unittest-mock-sentinels", pyFile := "Lib/unittest/mock.py", pyFns := ["_SentinelObject.__init__", "_SentinelObject.__repr__", "_SentinelObject.__reduce__", "_Sentinel.__init__", "_Sentinel.__getattr__", "_Sentinel.__reduce__"]
     statement := "_SentinelObject(name): self.name = name, the object itself, not looked at; None. Its __repr__() and __reduce__() are the same: 'sentinel.%s' % self.name, so a name that is a tuple of one member gives the text of this member, and of another length a TypeError ('not enough arguments for format string (got 0)' for the empty one); without the attribute AttributeError. _Sentinel(): self._sentinels = a new empty dict; None. _Sentinel.__getattr__(name): AttributeError without a text when name == '__bases__'; no other name is refused, dunder names neither. Else the object that is in self._sentinels under this name, the same one each time, and the table stays as it is; without one a new _SentinelObject(name) is put behind the others and is the answer. A list or a dict as name gives TypeError \"cannot use 'list' as a dict key (unhashable type: 'list')\". On an object without _sentinels (made without __init__) RecursionError 'maximum recursion depth exceeded', as the lookup asks __getattr__ again. _Sentinel.__reduce__(): constant body: 'sentinel', whatever self is; nothing is called or changed."
