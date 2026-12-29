@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Dt.Diff
 import PyLean.TextLibs.Pyd.Find
 import PyLean.TextLibs.Pyd.TextClass
+import PyLean.TextLibs.Pyd.Render
 
 /-! `pyd.` difftest cases, see difftest/textlibs_pydoc.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -80,6 +81,16 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "textRoutine", [o] => do match ← left j with | [a, b, c, d] => return textRoutineA o ⟨a, b, c, d⟩ | _ => throw s
   | "textModule", o :: l => do match ← left j with | [n, m] => return textModuleA o n m l | _ => throw s
   | "textClass", o :: l => do match ← left j with | [n, m] => return textClassA o n m l | _ => throw s
+  | "document", o :: l => do match ← left j with | [n] => return documentA o n l | _ => throw s
+  | "fail", o :: l => do match ← left j with | [n] => return failA o n l | _ => throw s
+  | "getDocLoc", [o] => do match ← left j with | [b] => return getDocLocA o b | _ => throw s
+  | "getVersion", [o] => return getVersion o
+  | "pager", [t] => do match ← left j with | [x] => return pagerA t x | _ => throw s
+  | "renderDoc", [t] => do match ← left j with | [a, b, c] => return renderDocA t a b c | _ => throw s
+  | "doc", [t] => do match ← left j with | [a, b, c, d] => return docA t a b c d | _ => throw s
+  | "writeDoc", [t] => do match ← left j with | [a] => return writeDocA t a | _ => throw s
+  | "writeDocs", [t] => do match ← left j with | [a, b] => return writeDocsA t a b | _ => throw s
+  | "isStdlib", [o] => do match ← left j with | [b] => return isStdlibA o b | _ => throw s
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

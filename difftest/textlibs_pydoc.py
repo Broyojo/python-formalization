@@ -34,6 +34,8 @@ def val(x):
         return [{"m": "tuple"}, *(val(v) for v in x)]
     if x is Format.STRING:
         return {"m": "Format.STRING"}
+    if isinstance(x, Walk):
+        return [[val(v) for v in x.items], val(x.last)]
     if isinstance(x, Tokens):
         return [[[val(k), t] for k, t, *_ in x.tokens], val(x.last)]
     if x is __future__:
@@ -1391,8 +1393,296 @@ def op_textOther(w):
     return Left([o, *more], *left, *(kw.get(n, P.LEFT) for n in ("maxlen", "doc"))), None, [], run
 
 
+# ---- Doc
+
+
+def doc_self(w, **gives):
+    """An object of Doc whose methods with a name in gives are calls, with its two attributes"""
+    h = make_self(D.Doc, w, gives)
+    h.STDLIB_DIR, h.PYTHONDOCS = w.rng.choice(["/lib", "/lib", "", None, 5]), w.rng.choice(["https://docs/3.15/library", "http://d//", "/d"])
+    return h
+
+
+def named_thing(w, *names, odd=lambda w: None):
+    """An object, or a plain value, whose name is one of these, or now and then a value that is no text"""
+    o = Kept(w)
+    o.gives["__name__"] = lambda w: w.rng.choice([*names, None, 3, odd(w)]) if w.rng.random() < .1 else w.rng.choice(names)
+    return o if w.rng.random() < .95 else w.rng.choice([None, 0, "a", True, 10 ** 4300])
+
+
+def op_document(w):
+    r = w.rng
+    o = thing(w)
+    left, more, call = ignoring(w, "name", some=lambda w, n: thing(w))
+    old, P.EXC = P.EXC, [AttributeError, AttributeError, *P.EXC[:9], KeyError, TypeError]
+    w.bad = r.choice([0, .1, .3])
+    one = r.choice(["ismodule", "isclass", "isroutine", "isdatadescriptor", None])
+    h = doc_self(w, docmodule=thing, docclass=thing, docroutine=thing, docdata=thing, docother=thing)
+
+    def run():
+        try:
+            with Patch((D, "inspect", fake(**{n: w.fn("inspect." + n, lambda w, n=n: n == one if r.random() < .95 else truth(w)) for n in ("ismodule", "isclass", "isroutine", "isdatadescriptor")}))):
+                return call(D.Doc.document, h, o)
+        finally:
+            P.EXC = old
+    return Left([o, *more], *left), None, [], run
+
+
+def type_of(w):
+    return D, "type", w.fn("type", lambda w: named_thing(w, "int", "é", "x" * 90, "", odd=Said))
+
+
+def op_fail(w):
+    o = thing(w)
+    left, more, call = ignoring(w, "name", some=lambda w, n: w.rng.choice([thing(w), Said(w), Said(w), "", 0, "it's", 10 ** 4300]))
+    f = w.rng.choice([D.Doc.fail, D.Doc.docmodule, D.Doc.docother, D.Doc.docproperty])
+
+    def run():
+        with Patch(type_of(w)):
+            return call(f, doc_self(w), o)
+    return Left([o, *more], *left), None, [], run
+
+
+class Pages(Holder):
+    """The table of the pages"""
+
+    def __contains__(self, x):
+        return bool(self.w.call("in", (x, self), {}, lambda w: w.rng.random() < .9))
+
+    def __getitem__(self, x):
+        return self.w.call("getitem", (self, x), {}, lambda w: w.rng.choice(["os.html#module-os", "os", "", "é", None, 5, Ob(w)]), [KeyError])
+
+
+def importing(w, **names):
+    """`from pydoc_data import x` and `import pydoc_data.x` in pydoc, as calls; names has for each x a function that gives it"""
+    def get(name, globals=None, locals=None, fromlist=(), level=0):
+        if globals and globals.get("__name__") == "pydoc" and name.split(".")[0] == "pydoc_data":
+            x = name.split(".")[1] if "." in name else fromlist[0]
+            v = w.call("import " + name if "." in name else "from pydoc_data import " + x, (), {}, names[x], [ImportError, ModuleNotFoundError])
+            return fake(**{x: v})
+        return P.IMPORT(name, globals, locals, fromlist, level)
+    return P.BUILTINS, "__import__", get
+
+
+def op_getDocLoc(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .06])
+    o = named_thing(w, *(["os", "os", "xml", "é", "xml.etree", "test.test_pydoc.pydoc_mod"] if r.random() < .3 else ["os", "xml.dom"]))
+    left, call = given(w, "basedir", some=lambda w, n: r.choice([None, "/x", "", w.obj()]))
+    h = doc_self(w, _is_stdlib_module=lambda w: r.random() < .9)
+    place = lambda w: textish(w, r.choice(["https://docs.python.org/3.15/library", "https://d/", "http://d///", "http://", "https://", "httpS://d", "http:/d", "/usr/doc", "/usr/doc/", "", " http://d"]))
+
+    def docs(w):
+        m = Ob(w)
+        m.gives["module_docs"] = Pages
+        return m if r.random() < .95 else r.choice([None, 0, 1, ""])
+
+    def run():
+        with Patch((D, "os", fake(environ=fake(get=w.fn("os.environ.get", place)), path=fake(join=w.fn("os.path.join", P.anystr)))), importing(w, module_docs=docs)):
+            return call(D.Doc.getdocloc, h, o)
+    return Left([o], *left), h, ["STDLIB_DIR", "PYTHONDOCS"], run
+
+
+def quiet(w):
+    """warnings.catch_warnings, whose exit hides nothing"""
+    return D, "warnings", fake(catch_warnings=w.fn("warnings.catch_warnings", Exits), simplefilter=w.fn("warnings.simplefilter"), filterwarnings=w.fn("warnings.filterwarnings"), warn=w.fn("warnings.warn"))
+
+
+def op_getVersion(w):
+    o, h = thing(w), doc_self(w, _is_stdlib_module=truth)
+    w.bad = w.rng.choice([0, .06])
+
+    def run():
+        with Patch(quiet(w), (D, "getattr", w.fn("getattr", lambda w: w.rng.choice([None, "", "1.0", 3, 10 ** 4300, True, Said(w), Said(w)]), [AttributeError]))):
+            return D.Doc._get_version(h, o)
+    return [o], None, [], run
+
+
+def op_isStdlib(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .05])
+    bare = ["errno", "exceptions", "gc", "marshal", "posix", "signal", "sys", "_thread", "zipimport"]
+    o = named_thing(w, *(["os", "sys", "posixpath", "", "é", *bare] if r.random() < .4 else ["os", "xml.dom"]))
+    left, call = given(w, "basedir", some=lambda w, n: r.choice([None, "/x", "", w.obj()]))
+    lib = r.choice(["/lib", "/lib", "", "/src/Lib"])
+    files = lambda w: textish(w, r.choice([lib + "/os.py", lib + "/os.py", lib + "/site-packages/x.py", lib + "/site-packages", "/lib", "/libx/a.py", "/x/os.py", ""]), .04)
+    path = fake(join=w.fn("os.path.join", lambda w: textish(w, lib + "/site-packages", .04)), normcase=w.fn("os.path.normcase", lambda w: textish(w, lib, .04)))
+    h = doc_self(w)
+
+    def abs_(o):
+        old, w.bad = w.bad, .25
+        try:
+            return w.call("inspect.getabsfile", (o,), {}, files, [TypeError, TypeError, AttributeError])
+        finally:
+            w.bad = old
+
+    def run():
+        with Patch((D, "inspect", fake(getabsfile=abs_)), (D, "sysconfig", fake(is_python_build=w.fn("sysconfig.is_python_build", truth), get_config_var=w.fn("sysconfig.get_config_var", lambda w: r.choice([None, "", "/src", "/src"])))),
+                   (D, "os", module("os", path=path)), (D, "isinstance", lambda a, b: w.call("isinstance", (a, b), {}, lambda w: r.random() < .9))):
+            return call(D.Doc._is_stdlib_module, h, o)
+    return Left([o], *left), h, ["STDLIB_DIR"], run
+
+
+# ---- render_doc, doc, writedoc
+
+
+class Global(Kept):
+    """An object that a global name has: it is written down by this name, and its methods are asked for by calls"""
+    known = None
+
+    def __init__(self, w, name, *methods):
+        super().__init__(w)
+        self.known = name
+        self.gives.update({m: Fn for m in methods})
+
+
+def op_pager(w):
+    t = thing(w)
+    left, call = given(w, "title", some=lambda w, n: thing(w))
+    s = fake()
+    f = D.pager
+
+    def run():
+        with Patch((D, "get_pager", w.fn("get_pager", Fn)), (D, "pager", f)):
+            try:
+                return call(f, t)
+            finally:
+                if D.pager is not f:
+                    s.pager = D.pager
+    return Left([t], *left), None, [], run, [], [("pydoc.", s, "pager")]
+
+
+class Percent(Ob):
+    """A title that is no text"""
+
+    def __mod__(self, x):
+        return self.w.call("%", (self, x), {}, text_)
+
+
+TITLES = ["Help on %s:", "%s", "", "a", "%%", "%", "%s%", "100%% %s", "%%s", "%s%s", "%s %% %s", "é%s\n", "%%%s%%", "x %", "%s%%%", "abc%%%", "%s\udc80"]
+
+
+def op_renderDoc(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .03])
+    o = thing(w)
+    if isinstance(o, Ob):
+        o = Kept(w)
+        o.gives["__origin__"] = lambda w: thing(w)
+    name = r.choice([None, None, "", "f", "a.b", "a.b.c", ".", "a.", ".a", "é.x"])
+
+    def some(w, n):
+        if n == "title":
+            return r.choice([None, 5, True, Percent(w), Percent(w)]) if r.random() < .1 else r.choice(TITLES)
+        if n == "renderer":
+            x = Ob(w)
+            x.gives["document"] = Fn
+            return r.choice([None, x, x, x, 0, "a"])
+        return thing(w)
+    left, call = given(w, "title", "forceload", "renderer", some=some)
+    rare = lambda w: r.random() < .12 and truth(w)
+    said = lambda w: r.choice(["doc", "", "é\n", None, 3, Named(w)] if r.random() < .3 else ["doc\n"])
+
+    class Doc(Fn):
+        def __call__(self, *a):
+            return self.w.call("call", (self, *a), {}, said)
+
+    def module_(w):
+        m = o if r.random() < .15 else None if r.random() < .2 else named_thing(w, "m", "a.b", "é", "")
+        return o if type(m) is int and m == o else m  # equal ints are one value of the model, and here one object
+    t = Global(w, "text")
+    t.gives["document"] = Doc
+    if left[2] is not P.LEFT and isinstance(left[2], Ob):
+        left[2].gives["document"] = Doc
+
+    def run():
+        with Patch((D, "resolve", w.fn("resolve", lambda w: (o, name))), (D, "describe", w.fn("describe", lambda w: r.choice(["class C", "", "%s", "é"]))), (D, "text", t), (D, "_getdoc", w.fn("_getdoc", rare)), (D, "type", w.fn("type", Ob)), (D, "hasattr", w.fn("hasattr", lambda w: r.random() < .4)),
+                   (D, "inspect", fake(getmodule=w.fn("inspect.getmodule", module_), **{n: w.fn("inspect." + n, rare) for n in ("ismodule", "isclass", "isroutine", "isdatadescriptor")}))):
+            return call(D.render_doc, thing_)
+    thing_ = thing(w)
+    return Left([thing_], *left), None, [], run
+
+
+class Gone(ModuleNotFoundError):
+    pass
+
+
+class Writer(Ob):
+    def __init__(self, w):
+        super().__init__(w)
+        self.gives["write"] = Fn
+
+
+def op_doc(w):
+    r = w.rng
+    w.bad = r.choice([0, .1, .3])
+    t = r.choice([thing(w), thing(w), "a.b", ""])
+    left, call = given(w, "title", "forceload", "output", "is_cli", some=lambda w, n: r.choice([None, Writer(w), Writer(w), 0, "a"]) if n == "output" else truth(w) if n == "is_cli" else thing(w))
+    old, P.EXC = P.EXC, [*[ImportError, ModuleNotFoundError, Gone] * 5, *P.EXC]
+    names = lambda w: r.choice([None, None, 3, Ob(w), "", "A.f", "é"])
+
+    def type__(w):
+        o = Kept(w)
+        o.gives["__name__"] = lambda w: r.choice(["int", "é", ""])
+        return o
+
+    def run():
+        try:
+            with Patch((D, "getattr", w.fn("getattr", names)), (D, "type", w.fn("type", type__)), (D, "render_doc", w.fn("render_doc", thing)), (D, "pager", w.fn("pager", thing)), (D, "print", w.fn("print")), (D, "plaintext", Global(w, "plaintext"))):
+                return call(D.doc, t)
+        finally:
+            P.EXC = old
+    return Left([t], *left), None, [], run
+
+
+class Opened(Exits):
+    def __enter__(self):
+        return self.w.call("__enter__", (self,), {}, Writer)
+
+
+def op_writeDoc(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .05])
+    t = thing(w)
+    left, call = given(w, "forceload")
+    name = r.choice([None, "m", "m", "a.b", "", "é", "/x"])
+
+    def run():
+        with Patch((D, "resolve", w.fn("resolve", lambda w: (thing(w), name))), (D, "html", Global(w, "html", "page", "document")), (D, "describe", w.fn("describe", text_)), (D, "open", w.fn("open", Opened)), (D, "print", w.fn("print"))):
+            return call(D.writedoc, t)
+    return Left([t], *left), None, [], run
+
+
+class Walk:
+    """What an iterator gives, and the exception behind it"""
+
+    def __init__(self, items, last=None):
+        self.items, self.last = items, last
+
+    def __iter__(self):
+        yield from self.items
+        if self.last is not None:
+            raise self.last
+
+
+def walking(w):
+    r = w.rng
+    last = P.make(r.choice([OSError, ImportError, KeyboardInterrupt, SystemExit, KeyError]), "l") if r.random() < .15 else None
+    return Walk([(thing(w), r.choice(["a", "a.b", "é", "__main__", "p.__init__"]), r.random() < .5) for _ in range(r.randrange(5))], last)
+
+
+def op_writeDocs(w):
+    d = thing(w)
+    left, call = given(w, "pkgpath", "done", some=lambda w, n: thing(w))
+
+    def run():
+        with Patch((D, "pkgutil", fake(walk_packages=w.fn("pkgutil.walk_packages", walking))), (D, "writedoc", w.fn("writedoc", thing))):
+            return call(D.writedocs, d)
+    return Left([d], *left), None, [], run
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"textModule": 14, "textClass": 16, "textRoutine": 14, "textTree": 4, "textOther": 6, "indent": 4, "textData": 2, "textReprString": 4, "textRepr1": 4, "textReprInstance": 2, "textSection": 2, "docModule": 14, "docClass": 14, "docRoutine": 14, "markup": 12, "reprString": 5, "repr1": 4, "section": 4, "classLink": 3, "parentLink": 5, "formatTree": 4, "index": 3, "modPkgLink": 2, "multicolumn": 2, "nameLink": 2, "docData": 2, "reprInstance": 2, "sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
+WEIGHTS = {"renderDoc": 10, "doc": 6, "writeDoc": 3, "document": 5, "getDocLoc": 6, "isStdlib": 6, "getVersion": 2, "fail": 2, "textModule": 14, "textClass": 16, "textRoutine": 14, "textTree": 4, "textOther": 6, "indent": 4, "textData": 2, "textReprString": 4, "textRepr1": 4, "textReprInstance": 2, "textSection": 2, "docModule": 14, "docClass": 14, "docRoutine": 14, "markup": 12, "reprString": 5, "repr1": 4, "section": 4, "classLink": 3, "parentLink": 5, "formatTree": 4, "index": 3, "modPkgLink": 2, "multicolumn": 2, "nameLink": 2, "docData": 2, "reprInstance": 2, "sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
 
 
 def gen_case(rng):
