@@ -1,0 +1,43 @@
+id: textlibs-platform-libc-ver-lib-glibc
+title: "platform.libc_ver(executable, lib='glibc') is a TypeError"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/platform.py]
+functions: ["libc_ver"]
+summary: |
+  When lib is 'glibc' and no version was found yet, the first GLIBC_ name of the file takes the branch that compares versions, and V(None) is a TypeError. So the default 'glibc' for lib fails for each program that uses glibc.
+likelihood: |
+  Low to medium: 'glibc' is a natural default for lib, but most calls leave it out.
+maybe_intended: |
+  No. The function catches its lookups and falls back to its arguments; the message is about None and not about the file.
+reproducer: |
+  import os, platform, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      p = os.path.join(d, 'f')
+      with open(p, 'wb') as f:
+          f.write(b'GLIBC_2.1 ')
+      try:
+          print(platform.libc_ver(p, lib='glibc'))
+      except TypeError as e:
+          print('TypeError:', e)
+          if 'NoneType' in str(e):
+              print('REPRODUCED textlibs-platform-libc-ver-lib-glibc')
+expected: |
+  ('glibc', '2.1')
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): TypeError "expected string or bytes-like object, got 'NoneType'". REPRODUCED (twice each).
+promised_by: |
+  Doc/library/platform.rst, libc_ver: 'Returns a tuple of strings (lib, version) which default to the given parameters in case the lookup fails.'
+cause: |
+  Lib/platform.py:232-237: `if lib != 'glibc'` stands for 'the first match', which is false when the caller gave 'glibc'; then V(ver) runs with ver None (:209). The other branches test `not ver` first.
+possible_fix: |
+  `elif not ver or V(glibcversion) > V(ver):`
+duplicates:
+  issues: []
+  related: [70731, 141602]
+  queries: ["platform libc_ver", "libc_ver TypeError", "libc_ver lib argument", "platform libc_ver NoneType", "libc_ver threads", "libc_ver chunk", "platform _comparable_version", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.GlibcGiven
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.glibcGiven_refuted

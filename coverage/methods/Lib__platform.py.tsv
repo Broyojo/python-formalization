@@ -1,30 +1,30 @@
 file	line	endline	name	signature	status	entry	note
-Lib/platform.py	142	153	_comparable_version	_comparable_version(version)	todo		
-Lib/platform.py	158	254	libc_ver	libc_ver(executable=None, lib='', version='', chunksize=16384)	todo		
-Lib/platform.py	256	269	_norm_version	_norm_version(version, build='')	todo		
+Lib/platform.py	142	153	_comparable_version	_comparable_version(version)	todo	platform-parsing	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	158	254	libc_ver	libc_ver(executable=None, lib='', version='', chunksize=16384)	todo	platform-libc-ver	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	256	269	_norm_version	_norm_version(version, build='')	todo	platform-parsing	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
 Lib/platform.py	281	332	_syscmd_ver	_syscmd_ver(system='', release='', version='', supported_platforms=('win32', 'win16', 'dos'))	todo		changed-in-3.15:
 Lib/platform.py	335	353	_wmi_query	_wmi_query(table, *keys)	todo		
-Lib/platform.py	384	385	win32_is_iot	win32_is_iot()	todo		
-Lib/platform.py	387	400	win32_edition	win32_edition()	todo		
+Lib/platform.py	384	385	win32_is_iot	win32_is_iot()	todo	platform-win32-edition	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	387	400	win32_edition	win32_edition()	todo	platform-win32-edition	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
 Lib/platform.py	402	459	_win32_ver	_win32_ver(version, csd, ptype)	todo		
 Lib/platform.py	461	471	win32_ver	win32_ver(release='', version='', csd='', ptype='')	todo		
 Lib/platform.py	474	493	_mac_ver_xml	_mac_ver_xml()	todo		
 Lib/platform.py	496	513	mac_ver	mac_ver(release='', versioninfo=('', '', ''), machine='')	todo		
 Lib/platform.py	523	536	ios_ver	ios_ver(system='', release='', model='', is_simulator=False)	todo		
 Lib/platform.py	542	576	android_ver	android_ver(release='', api_level=0, manufacturer='', model='', device='', is_emulator=False)	todo		
-Lib/platform.py	581	619	system_alias	system_alias(system, release, version)	todo		
+Lib/platform.py	581	619	system_alias	system_alias(system, release, version)	todo	platform-parsing	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
 Lib/platform.py	626	641	_platform	_platform(*args)	todo		changed-in-3.15:
-Lib/platform.py	643	656	_node	_node(default='')	todo		
-Lib/platform.py	658	667	_follow_symlinks	_follow_symlinks(filepath)	todo		
-Lib/platform.py	670	702	_syscmd_file	_syscmd_file(target, default='')	todo		
-Lib/platform.py	714	789	architecture	architecture(executable=sys.executable, bits='', linkage='')	todo		
+Lib/platform.py	643	656	_node	_node(default='')	todo	platform-file	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	658	667	_follow_symlinks	_follow_symlinks(filepath)	todo	platform-file	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	670	702	_syscmd_file	_syscmd_file(target, default='')	todo	platform-file	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	714	789	architecture	architecture(executable=sys.executable, bits='', linkage='')	todo	platform-file	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
 Lib/platform.py	792	817	_get_machine_win32	_get_machine_win32()	todo		
 Lib/platform.py	822	824	_Processor.get	get(cls)	todo		
 Lib/platform.py	826	832	_Processor.get_win32	get_win32()	todo		
 Lib/platform.py	834	841	_Processor.get_OpenVMS	get_OpenVMS()	todo		
 Lib/platform.py	846	849	_Processor.get_ios	get_ios()	todo		
 Lib/platform.py	851	867	_Processor.from_subprocess	from_subprocess()	todo		
-Lib/platform.py	870	871	_unknown_as_blank	_unknown_as_blank(val)	todo		
+Lib/platform.py	870	871	_unknown_as_blank	_unknown_as_blank(val)	todo	platform-parsing	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
 Lib/platform.py	891	892	uname_result.processor	processor(self)	todo		
 Lib/platform.py	894	898	uname_result.__iter__	__iter__(self)	todo		
 Lib/platform.py	901	908	uname_result._make	_make(cls, iterable)	todo		
@@ -32,24 +32,24 @@ Lib/platform.py	910	911	uname_result.__getitem__	__getitem__(self, key)	todo
 Lib/platform.py	913	914	uname_result.__len__	__len__(self)	todo		
 Lib/platform.py	916	917	uname_result.__reduce__	__reduce__(self)	todo		
 Lib/platform.py	923	1010	uname	uname()	todo		changed-in-3.15:
-Lib/platform.py	1014	1021	system	system()	todo		
-Lib/platform.py	1023	1031	node	node()	todo		
-Lib/platform.py	1033	1040	release	release()	todo		
-Lib/platform.py	1042	1049	version	version()	todo		
-Lib/platform.py	1051	1058	machine	machine()	todo		
-Lib/platform.py	1060	1070	processor	processor()	todo		
+Lib/platform.py	1014	1021	system	system()	todo	platform-uname-fields	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1023	1031	node	node()	todo	platform-uname-fields	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1033	1040	release	release()	todo	platform-uname-fields	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1042	1049	version	version()	todo	platform-uname-fields	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1051	1058	machine	machine()	todo	platform-uname-fields	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1060	1070	processor	processor()	todo	platform-uname-fields	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
 Lib/platform.py	1076	1178	_sys_version	_sys_version(sys_version=None)	todo		
-Lib/platform.py	1180	1190	python_implementation	python_implementation()	todo		
-Lib/platform.py	1192	1200	python_version	python_version()	todo		
-Lib/platform.py	1202	1211	python_version_tuple	python_version_tuple()	todo		
-Lib/platform.py	1213	1225	python_branch	python_branch()	todo		
-Lib/platform.py	1227	1238	python_revision	python_revision()	todo		
-Lib/platform.py	1240	1246	python_build	python_build()	todo		
-Lib/platform.py	1248	1254	python_compiler	python_compiler()	todo		
+Lib/platform.py	1180	1190	python_implementation	python_implementation()	todo	platform-python-parts	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1192	1200	python_version	python_version()	todo	platform-python-parts	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1202	1211	python_version_tuple	python_version_tuple()	todo	platform-python-parts	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1213	1225	python_branch	python_branch()	todo	platform-python-parts	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1227	1238	python_revision	python_revision()	todo	platform-python-parts	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1240	1246	python_build	python_build()	todo	platform-python-parts	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
+Lib/platform.py	1248	1254	python_compiler	python_compiler()	todo	platform-python-parts	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
 Lib/platform.py	1260	1326	platform	platform(aliased=False, terse=False)	todo		changed-in-3.15:
 Lib/platform.py	1336	1360	_parse_os_release	_parse_os_release(lines)	todo		
 Lib/platform.py	1363	1383	freedesktop_os_release	freedesktop_os_release()	todo		
-Lib/platform.py	1386	1395	invalidate_caches	invalidate_caches()	todo		
+Lib/platform.py	1386	1395	invalidate_caches	invalidate_caches()	todo	platform-invalidate-caches	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions
 Lib/platform.py	1400	1424	_parse_args	_parse_args(args: list[str] | None)	todo		changed-in-3.15:
 Lib/platform.py	1427	1433	_main	_main(args: list[str] | None=None)	todo		
-Lib/platform.py	1436	1442	__getattr__	__getattr__(name)	todo		changed-in-3.15: new function
+Lib/platform.py	1436	1442	__getattr__	__getattr__(name)	todo	platform-getattr	awaiting re-review: mirrored from the 3.15.2 body, one conjunct with its wrong functions

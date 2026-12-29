@@ -1,0 +1,43 @@
+id: textlibs-platform-libc-ver-threads
+title: "platform.libc_ver() is a TypeError for a file with libc_r.so without a version"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/platform.py]
+functions: ["libc_ver"]
+summary: |
+  A name such as libc_r.so or libc_nonshared.so, before any version was found, has threads but no soversion, and ver[-len(threads):] runs with ver None.
+likelihood: |
+  Low: such a name must come before each GLIBC_ name and each name with a version, in a program or in a file of another kind.
+maybe_intended: |
+  No. The function catches its lookups and falls back to its arguments; the message is about None and not about the file.
+reproducer: |
+  import os, platform, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      p = os.path.join(d, 'f')
+      with open(p, 'wb') as f:
+          f.write(b'libc_r.so ')
+      try:
+          print(platform.libc_ver(p))
+      except TypeError as e:
+          print('TypeError:', e)
+          if 'NoneType' in str(e):
+              print('REPRODUCED textlibs-platform-libc-ver-threads')
+expected: |
+  ('libc', '')
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4): TypeError "'NoneType' object is not subscriptable". REPRODUCED (twice each).
+promised_by: |
+  Doc/library/platform.rst, libc_ver: 'Returns a tuple of strings (lib, version) which default to the given parameters in case the lookup fails.'
+cause: |
+  Lib/platform.py:238-244: `if threads and ver[-len(threads):] != threads` does not ask whether ver is None, which it is until a version is found (:209).
+possible_fix: |
+  `if threads and ver and ver[-len(threads):] != threads:`
+duplicates:
+  issues: []
+  related: [70731, 141602]
+  queries: ["platform libc_ver", "libc_ver TypeError", "libc_ver lib argument", "platform libc_ver NoneType", "libc_ver threads", "libc_ver chunk", "platform _comparable_version", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.ThreadsGiven
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.threadsGiven_refuted
