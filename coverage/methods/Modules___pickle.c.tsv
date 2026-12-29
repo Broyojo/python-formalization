@@ -132,14 +132,14 @@ Modules/_pickle.c	5654	5661	load_binint1	load_binint1(PickleState *state, Unpick
 Modules/_pickle.c	5664	5671	load_binint2	load_binint2(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-binint-twins	
 Modules/_pickle.c	5674	5697	load_long	load_long(PickleState *state, UnpicklerObject *self)	modelled	pickle-long-line-twins,pickle-long-line-twins-no-nul	
 Modules/_pickle.c	5703	5734	load_counted_long	load_counted_long(PickleState *st, UnpicklerObject *self, int size)	modelled	pickle-load-counted-long	
-Modules/_pickle.c	5737	5763	load_float	load_float(PickleState *state, UnpicklerObject *self)	todo		
-Modules/_pickle.c	5766	5784	load_binfloat	load_binfloat(PickleState *state, UnpicklerObject *self)	todo		
-Modules/_pickle.c	5787	5831	load_string	load_string(PickleState *st, UnpicklerObject *self)	todo		review: cLoadString fixes encoding to ASCII and errors to strict, so the strcmp(self->encoding, \"bytes\") branch that pushes the bytes (:5817-5819) and other encodings and error handlers are not modelled.
-Modules/_pickle.c	5834	5867	load_counted_binstring	load_counted_binstring(PickleState *st, UnpicklerObject *self, int nbytes)	todo		review: cLoadCountedBinstring fixes encoding to ASCII/strict, so the encoding == 'bytes' branch (:5855-5857, PyBytes_FromStringAndSize) and other encodings and error handlers are not modelled.
+Modules/_pickle.c	5737	5763	load_float	load_float(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	5766	5784	load_binfloat	load_binfloat(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	5787	5831	load_string	load_string(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	5834	5867	load_counted_binstring	load_counted_binstring(PickleState *st, UnpicklerObject *self, int nbytes)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	5870	5912	load_counted_binbytes	load_counted_binbytes(PickleState *state, UnpicklerObject *self, int nbytes)	todo	cunpickle-sized,cunpickle-sized-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	5915	5958	load_counted_bytearray	load_counted_bytearray(PickleState *state, UnpicklerObject *self)	todo	cunpickle-sized,cunpickle-sized-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	5961	5980	load_next_buffer	load_next_buffer(PickleState *st, UnpicklerObject *self)	todo		
-Modules/_pickle.c	5983	6006	load_readonly_buffer	load_readonly_buffer(PickleState *state, UnpicklerObject *self)	todo		
+Modules/_pickle.c	5961	5980	load_next_buffer	load_next_buffer(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	5983	6006	load_readonly_buffer	load_readonly_buffer(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	6009	6026	load_unicode	load_unicode(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-text-twins	
 Modules/_pickle.c	6029	6055	load_counted_binunicode	load_counted_binunicode(PickleState *state, UnpicklerObject *self, int nbytes)	modelled	pickle-load-text-twins	
 Modules/_pickle.c	6058	6070	load_counted_tuple	load_counted_tuple(PickleState *state, UnpicklerObject *self, Py_ssize_t len)	modelled	pickle-load-stack-twins	
@@ -157,19 +157,19 @@ Modules/_pickle.c	6291	6297	newobj_unpickling_error	newobj_unpickling_error(Pick
 Modules/_pickle.c	6300	6366	load_newobj	load_newobj(PickleState *state, UnpicklerObject *self, int use_kwargs)	todo		
 Modules/_pickle.c	6369	6402	load_global	load_global(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-global-empty-class,pickle-load-global-twins	review: cLoadGlobal omits both len < 2 bad_readline checks (:6379-6380, :6386-6389) and reads the second line before decoding the module name, which C decodes first (:6381): a bad UTF-8 module line with no second line is UnicodeDecodeError in C but 'pickle data was truncated' in the model; the twin passes because the Python mirror has the same wrong order.
 Modules/_pickle.c	6405	6435	load_stack_global	load_stack_global(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-global-twins	
-Modules/_pickle.c	6438	6466	load_persid	load_persid(PickleState *st, UnpicklerObject *self)	todo		
-Modules/_pickle.c	6469	6484	load_binpersid	load_binpersid(PickleState *st, UnpicklerObject *self)	todo		
+Modules/_pickle.c	6438	6466	load_persid	load_persid(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	6469	6484	load_binpersid	load_binpersid(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	6487	6511	load_pop	load_pop(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	6514	6523	load_pop_mark	load_pop_mark(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	6526	6536	load_dup	load_dup(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-stack-twins	
-Modules/_pickle.c	6539	6567	load_get	load_get(PickleState *st, UnpicklerObject *self)	todo		
+Modules/_pickle.c	6539	6567	load_get	load_get(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	6570	6588	load_binget	load_binget(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-memo-twins	
 Modules/_pickle.c	6591	6609	load_long_binget	load_long_binget(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-memo-twins	
 Modules/_pickle.c	6615	6698	load_extension	load_extension(PickleState *st, UnpicklerObject *self, int nbytes)	todo		
 Modules/_pickle.c	6701	6729	load_put	load_put(PickleState *state, UnpicklerObject *self)	modelled	pickle-put-twins,pickle-put-stores	
-Modules/_pickle.c	6732	6748	load_binput	load_binput(PickleState *state, UnpicklerObject *self)	todo		review: cLoadBinput mirrors the read, the fence check and MemoPut, but HandMemoTwins assumes the key is below 32 or at most 2*len(memo), an undocumented restriction that drops the keys C sends to memo_dict, so a load_binput ignoring those keys satisfies it.
-Modules/_pickle.c	6751	6772	load_long_binput	load_long_binput(PickleState *state, UnpicklerObject *self)	todo		review: cLoadLongBinput mirrors the read, the fence check and MemoPut (the negative check is dead on 64-bit), but HandMemoTwins assumes the key is below 32 or at most 2*len(memo), so the sparse keys are assumed away.
-Modules/_pickle.c	6775	6784	load_memoize	load_memoize(PickleState *state, UnpicklerObject *self)	todo		review: cLoadMemoize uses memo_len as at :6783, but DR forces memo_len = len(memo) and an empty memo_dict, so a MEMOIZE that indexed by the number of stored cells also passes; where they differ (pickle-c-memo-dict-unsynced) the refutation pickle-memoize-twins lists no pyFns.
+Modules/_pickle.c	6732	6748	load_binput	load_binput(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	6751	6772	load_long_binput	load_long_binput(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	6775	6784	load_memoize	load_memoize(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	6787	6857	do_append	do_append(PickleState *state, UnpicklerObject *self, Py_ssize_t x)	todo		review: cDoAppend reduces the body to hasExtend over list/bytearray, so the append fallback (:6827-6850: GetAttr append, the per-item calls, Pdata_clear on failure) never runs and extend/append on user objects (Python callbacks that can raise) are not expressible; a do_append without the fallback satisfies HandFillTwins.
 Modules/_pickle.c	6860	6865	load_append	load_append(PickleState *state, UnpicklerObject *self)	todo		review: C APPEND goes through do_append (list fast path, else extend, else append) where Python calls .append; with targets limited to list/bytearray/dict/set HandFillTwins merges that duck-typing difference (an object with only extend is accepted by C and rejected by Python).
 Modules/_pickle.c	6868	6874	load_appends	load_appends(PickleState *state, UnpicklerObject *self)	todo		review: marker then do_append, whose append fallback and user extend/append callbacks are not modelled (no modelled type has append without extend), so HandFillTwins does not pin the fallback.

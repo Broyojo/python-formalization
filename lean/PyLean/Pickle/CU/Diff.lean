@@ -137,6 +137,8 @@ def nextBuffer : M W Unit := fun u w => match u.buffers with
   | some i => match w.its.lookup i with
     | some (_ :: r) => pushNew "none" [] u { w with its := (i, r) :: w.its }
     | _ => (.error (unp "not enough out-of-band buffers"), u, w)
+def badKey (c : Nat) : String := if 0x20 ≤ c ∧ c ≤ 0x7e ∧ c ≠ 39 ∧ c ≠ 92 then "invalid load key, '" ++ String.singleton (Char.ofNat c) ++ "'."
+  else "invalid load key, '\\x" ++ String.ofList ((if c < 16 then ['0'] else []) ++ Nat.toDigits 16 c) ++ "'."
 def loop : Nat → M W Nat
   | 0 => failU stuck
   | f + 1 => fun u w => match rdN 1 u w with
@@ -161,9 +163,7 @@ def loop : Nat → M W Nat
       | 0x2e => bnd skip (fun _ u w => match u.stack with | [] => (.error (unp "unpickling stack underflow"), u, w) | o :: r => (.ok o, { u with stack := r }, w)) u w
       -- The opcodes that need a mark; the loop has no MARK.
       | 0x31 | 0x64 | 0x65 | 0x69 | 0x6c | 0x6f | 0x74 | 0x75 | 0x8f | 0x90 | 0x91 => (.error (unp "could not find MARK"), u, w)
-      | c =>
-        let hex := String.ofList ((if c < 16 then ['0'] else []) ++ Nat.toDigits 16 c)
-        (.error (unp (if 0x20 ≤ c ∧ c ≤ 0x7e ∧ c ≠ 39 ∧ c ≠ 92 then "invalid load key, '" ++ String.singleton (Char.ofNat c) ++ "'." else "invalid load key, '\\x" ++ hex ++ "'.")), u, w)
+      | c => (.error (unp (badKey c)), u, w)
 def load : M W Nat := fun u w => loop 100000 { u with stack := [], marks := [], proto := 0 } w
 /-- Runs of equal bytes -/
 def rle (b : Bytes) : Json := Json.arr ((b.foldl (fun (l : Array (Nat × Nat)) c => match l.back? with | some (d, n) => if d = c.toNat then l.pop.push (d, n + 1) else l.push (c.toNat, 1) | none => #[(c.toNat, 1)]) #[]).map fun x => Json.arr #[toJson x.1, toJson x.2])
