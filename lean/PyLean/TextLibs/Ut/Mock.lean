@@ -233,10 +233,19 @@ theorem sigPair_iff {v w s y K} {k : V → V → M V} (h : ∀ a b, K a b ↔ y 
   · exact Iff.trans ⟨fun l => l.1 _ _ rfl, fun l => ⟨fun _ _ q => (by cases q; exact l), fun q => absurd rfl (q _ _)⟩⟩ (h _ _)
   · next n => exact ⟨fun l => l.2 fun a b q => n a b q, fun l => ⟨fun a b q => absurd q (n a b), fun _ => l⟩⟩
 def checkerOf (who : String) (sig : V) : V := V.list [cls (who ++ ".<locals>.checksig"), sig]
-/-- checksig(self, /, *args, **kwargs) of the first, checksig(*args, **kwargs) of the second: `args` is without self. -/
+/-- checksig(*args, **kwargs) of _set_signature -/
 def checksig (sig : V) (args : List V) (kw : Names) : M V := do let _ ← methK sig "bind" args kw; return .none
 def ChecksigAt (sig : V) (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := MethK sig "bind" args kw w s y fun _ s => y = (.ok .none, s)
 theorem checksig_iff {g a k w s y} : ChecksigAt g a k w s y ↔ y = checksig g a k w s := by unfold ChecksigAt checksig; rw [bind_run]; exact methK_iff fun _ _ => Iff.rfl
+/-- checksig(self, /, *args, **kwargs) of _check_signature: it stands in the class of the mock, so that the first argument is the mock, which is dropped and not looked at. -/
+def noSelfX : X := typeX (cs "_check_signature.<locals>.checksig() missing 1 required positional argument: 'self'")
+def checksigSelf (sig : V) (args : List V) (kw : Names) : M V := match args with | [] => raise noSelfX | _ :: l => checksig sig l kw
+def ChecksigSelfAt (sig : V) (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := (args = [] → y = (.error noSelfX, s)) ∧ ∀ x l, args = x :: l → MethK sig "bind" l kw w s y fun _ s => y = (.ok .none, s)
+theorem checksigSelf_iff {g a k w s y} : ChecksigSelfAt g a k w s y ↔ y = checksigSelf g a k w s := by
+  unfold ChecksigSelfAt checksigSelf
+  cases a with
+  | nil => exact ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun _ _ q => by cases q⟩⟩
+  | cons x l => exact Iff.trans ⟨fun h => h.2 x l rfl, fun h => ⟨fun q => (by cases q), fun _ _ q => by cases q; exact h⟩⟩ checksig_iff
 abbrev CheckArgs := V × V × V × Option V
 def checkSigU (func mock skip inst : V) : M V := do
   let r ← call "_get_signature_object" [func, inst, skip]

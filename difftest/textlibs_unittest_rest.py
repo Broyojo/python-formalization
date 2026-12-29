@@ -59,6 +59,9 @@ def self_(w, cls, attrs, name="self", missing=.02, sets=True, methods={}):
                 w.put_there(v)
             return v
         return g
+    if name == "self" and w.renamed is None and w.rng.random() < .15:       # a subclass whose name is cut in a message of the interpreter
+        w.renamed = cls.__name__, w.rng.choice(U.NAMES[3:])
+        cls = type(w.renamed[1], (cls,), {})
     x, attrs = cls.__new__(cls), {n: made(f) for n, f in attrs.items()}
     ME[id(x)] = name, x
     for n, f in attrs.items():

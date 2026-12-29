@@ -15,26 +15,34 @@ def klS (name : V) (parent : V := .none) (kall : V := .bool true) : S := have_ [
 def KallNewL (p : NewArgs → M V) : Prop := Obeys KallNewAt p
 theorem kallNew_law : KallNewL kallNew := obeys fun _ _ _ _ => kallNew_iff
 theorem kallNew_wrong {p} (a w) (d : look klNs (p a w ab) ≠ look klNs (kallNew a w ab)) : ¬KallNewL p := not_obeys (At := KallNewAt) (fun _ _ _ _ => kallNew_iff) klNs a w ab d
-def newA (v : V) (n t : Option V := none) : NewArgs := (cls "_Call", some v, n, t)
+def newA (v : V) (n t : Option V := none) : NewArgs := { c := cls "_Call", value := some v, name := n, two := t }
 /-- Another default of name -/
-theorem kallNew_wrong1 : ¬KallNewL (fun a => kallNewU a.1 (dflt a.2.1 .nil) (dflt a.2.2.1 .none) (dflt a.2.2.2 (.bool false))) := kallNew_wrong (newA .nil) w0 (by decide +kernel)
+theorem kallNew_wrong1 : ¬KallNewL (fun a => kallNew { a with name := some (dflt a.name .none) }) := kallNew_wrong (newA .nil) w0 (by decide +kernel)
 /-- two is dropped. -/
-theorem kallNew_wrong2 : ¬KallNewL (fun a => kallNew (a.1, a.2.1, a.2.2.1, none)) := kallNew_wrong (newA .nil none (some (.bool true))) w0 (by decide +kernel)
+theorem kallNew_wrong2 : ¬KallNewL (fun a => kallNew { a with two := none }) := kallNew_wrong (newA .nil none (some (.bool true))) w0 (by decide +kernel)
 /-- (name, kwargs) is taken for (name, args). -/
-theorem kallNew_wrong3 : ¬KallNewL (fun a => match a.2.1 with
-    | some (.cons f (.cons g .nil)) => (do if (← askM "isinstance" f (cls "str")) = true then return V.list [a.1, V.list [f, g, .dict .nil]] else kallNew a)
+theorem kallNew_wrong3 : ¬KallNewL (fun a => match a.value with
+    | some (.cons f (.cons g .nil)) => (do if (← askM "isinstance" f (cls "str")) = true then return V.list [a.c, V.list [f, g, .dict .nil]] else kallNew a)
     | _ => kallNew a) := kallNew_wrong (newA (V.list [st "n", .dict .nil])) (tell [yes, no]) (by decide +kernel)
 /-- A text is a name, and not taken apart. -/
-theorem kallNew_wrong4 : ¬KallNewL (fun a => match a.2.1 with | some (.str t) => return V.list [a.1, V.list [.str t, .nil, .dict .nil]] | _ => kallNew a) := kallNew_wrong (newA (st "abcd")) w0 (by decide +kernel)
+theorem kallNew_wrong4 : ¬KallNewL (fun a => match a.value with | some (.str t) => return V.list [a.c, V.list [.str t, .nil, .dict .nil]] | _ => kallNew a) := kallNew_wrong (newA (st "abcd")) w0 (by decide +kernel)
 /-- More than three members are an error. -/
-theorem kallNew_wrong5 : ¬KallNewL (fun a => match itemsU (dflt a.2.1 .nil) with | some (_ :: _ :: _ :: _ :: _) => raise (valueX (cs "too many values")) | _ => kallNew a) := kallNew_wrong (newA (V.list [.none, .none, .none, .none])) w0 (by decide +kernel)
+theorem kallNew_wrong5 : ¬KallNewL (fun a => match itemsU (dflt a.value .nil) with | some (_ :: _ :: _ :: _ :: _) => raise (valueX (cs "too many values")) | _ => kallNew a) := kallNew_wrong (newA (V.list [.none, .none, .none, .none])) w0 (by decide +kernel)
+/-- `_Call(from_kall=False)` is the empty tuple. -/
+theorem kallNew_wrong6 : ¬KallNewL (fun a => if a.kall = some (.bool false) then return V.list [a.c, .nil] else kallNew a) := kallNew_wrong { c := cls "_Call", kall := some (.bool false) } w0 (by decide +kernel)
+/-- With a parent the tuple has two members. -/
+theorem kallNew_wrong7 : ¬KallNewL (fun a => kallNew { a with two := if dflt a.parent .none = .none then a.two else some (.bool true) }) := kallNew_wrong { c := cls "_Call", parent := some (.obj 1) } w0 (by decide +kernel)
 def KallInitL (p : KallInitArgs → M V) : Prop := Obeys KallInitAt p
 theorem kallInit_law : KallInitL kallInit := obeys fun _ _ _ _ => kallInit_iff
 theorem kallInit_wrong {p} (a) (d : look klNs (p a w0 ab) ≠ look klNs (kallInit a w0 ab)) : ¬KallInitL p := not_obeys (At := KallInitAt) (fun _ _ _ _ => kallInit_iff) klNs a w0 ab d
 /-- The default of name in __new__ -/
-theorem kallInit_wrong1 : ¬KallInitL (fun a => kallInit (some (dflt a.1 (st "")), a.2)) := kallInit_wrong (none, none, none) (by decide +kernel)
-theorem kallInit_wrong2 : ¬KallInitL (fun a => kallInit (a.1, a.2.1, some (dflt a.2.2 (.bool false)))) := kallInit_wrong (none, none, none) (by decide +kernel)
-theorem kallInit_wrong3 : ¬KallInitL (fun a => kallInit (a.1, none, a.2.2)) := kallInit_wrong (none, some (.obj 1), none) (by decide +kernel)
+theorem kallInit_wrong1 : ¬KallInitL (fun a => kallInit { a with name := some (dflt a.name (st "")) }) := kallInit_wrong {} (by decide +kernel)
+theorem kallInit_wrong2 : ¬KallInitL (fun a => kallInit { a with kall := some (dflt a.kall (.bool false)) }) := kallInit_wrong {} (by decide +kernel)
+theorem kallInit_wrong3 : ¬KallInitL (fun a => kallInit { a with parent := none }) := kallInit_wrong { parent := some (.obj 1) } (by decide +kernel)
+/-- Without a name it is the one in value. -/
+theorem kallInit_wrong4 : ¬KallInitL (fun a => kallInit { a with name := match a.name, a.value with | none, some (.cons n (.cons _ (.cons _ .nil))) => some n | n, _ => n }) := kallInit_wrong { value := some (V.list [st "f", .nil, .dict .nil]) } (by decide +kernel)
+/-- two says what _mock_from_kall is. -/
+theorem kallInit_wrong5 : ¬KallInitL (fun a => kallInit { a with kall := some (dflt a.kall (dflt a.two (.bool true))) }) := kallInit_wrong { two := some (.bool false) } (by decide +kernel)
 
 /-! ### Comparing -/
 def KallEqL (p : EqArgs → M V) : Prop := Obeys KallEqAt p

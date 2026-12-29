@@ -107,20 +107,22 @@ def AnyStar {β : Type} (w : World) (y : R β) (K : Bool → S → Prop) : List 
 theorem anyStar_iff {β : Type} {w} {y : R β} {K} {k : Bool → S → R β} (h : ∀ b s, K b s ↔ y = k b s) : ∀ {l s}, AnyStar w y K l s ↔ y = Then (anyStar l w s) k
   | [], _ => h _ _
   | v :: l, s => by unfold AnyStar anyStar; simp only [bind_run, then_then, ite_run, then_ite, pure_run, then_ok]; exact compared_iff fun _ _ => truth_iff fun _ _ => if_iff (h _ _) (anyStar_iff h)
+/-- A dict with a key that is no text, int, bool or None: a dict asks for the hash first, and only a key with this hash for ==, so that `in` is one call. -/
+def oddKeys (v : V) : Bool := match zeroOf v with | .pairs l => l.any fun p => !plain p.1 | _ => false
 /-- `'*' in pattern` -/
 def hasStar (v : V) : M Bool := match v with
   | .str t => return decide (42 ∈ t)
-  | v => match itemsU v with | some l => anyStar l | none => if plain v = true then raise (notContainer v) else do truthM (← call "in" [st "*", v])
+  | v => if oddKeys v = true then do truthM (← call "in" [st "*", v]) else match itemsU v with | some l => anyStar l | none => if plain v = true then raise (notContainer v) else do truthM (← call "in" [st "*", v])
 def HasStar {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := (∀ t, v = .str t → (42 ∈ t → K true s) ∧ (42 ∉ t → K false s)) ∧
-  ((∀ t, v ≠ .str t) → (∀ l, itemsU v = some l → AnyStar w y K l s) ∧ (itemsU v = none → (plain v = true → y = (.error (notContainer v), s)) ∧ (¬plain v = true → On (w.ask "in" [.str (cs "*"), v] s) y fun r s => Truth r w s y K)))
+  ((∀ t, v ≠ .str t) → (oddKeys v = true → Ask "in" (.str (cs "*")) v w s y K) ∧ (¬oddKeys v = true → (∀ l, itemsU v = some l → AnyStar w y K l s) ∧ (itemsU v = none → (plain v = true → y = (.error (notContainer v), s)) ∧ (¬plain v = true → Ask "in" (.str (cs "*")) v w s y K))))
 theorem hasStar_iff {β : Type} {v w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ b s, K b s ↔ y = k b s) : HasStar v w s y K ↔ y = Then (hasStar v w s) k := by
-  have o : ∀ v, (∀ t, v ≠ V.str t) → (HasStar v w s y K ↔ y = Then ((match itemsU v with | some l => anyStar l | none => if plain v = true then raise (notContainer v) else do truthM (← call "in" [st "*", v]) : M Bool) w s) k) := fun v n => by
-    have q : ((∀ l, itemsU v = some l → AnyStar w y K l s) ∧ (itemsU v = none → (plain v = true → y = (.error (notContainer v), s)) ∧ (¬plain v = true → On (w.ask "in" [.str (cs "*"), v] s) y fun r s => Truth r w s y K))) ↔
-        y = Then ((match itemsU v with | some l => anyStar l | none => if plain v = true then raise (notContainer v) else do truthM (← call "in" [st "*", v]) : M Bool) w s) k := by
-      rw [opt_iff]; cases itemsU v with
-      | some l => exact anyStar_iff h
-      | none => dsimp only; rw [ite_run, then_ite]; refine if_iff Iff.rfl ?_; rw [bind_run, then_then]; exact on_iff fun _ _ => truth_iff h
-    exact ⟨fun l => q.1 (l.2 n), fun l => ⟨fun t e => absurd e (n t), fun _ => q.2 l⟩⟩
+  have o : ∀ v, (∀ t, v ≠ V.str t) → (HasStar v w s y K ↔ y = Then ((if oddKeys v = true then do truthM (← call "in" [st "*", v]) else match itemsU v with | some l => anyStar l | none => if plain v = true then raise (notContainer v) else do truthM (← call "in" [st "*", v]) : M Bool) w s) k) := fun v n => by
+    have a : Ask "in" (.str (cs "*")) v w s y K ↔ y = Then ((do truthM (← call "in" [st "*", v]) : M Bool) w s) k := ask_iff h
+    refine Iff.trans ⟨fun l => l.2 n, fun l => ⟨fun t e => absurd e (n t), fun _ => l⟩⟩ ?_
+    rw [ite_run, then_ite]; refine if_iff a ?_
+    rw [opt_iff]; cases itemsU v with
+    | some l => exact anyStar_iff h
+    | none => dsimp only; rw [ite_run, then_ite]; exact if_iff Iff.rfl a
   cases v with
   | str t =>
     unfold HasStar hasStar; dsimp only; rw [pure_run, then_ok]

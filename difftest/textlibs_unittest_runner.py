@@ -15,6 +15,7 @@ import warnings
 import common
 import textlibs_unittest as U
 import textlibs_unittest_rest as W
+import textlibs_unittest_suite as SU
 import textlibs_unittest_util as UU
 from textlibs_pdbout import LEFT, Left, Patch, given
 from textlibs_unittest import Ob, boolish, lis
@@ -90,7 +91,7 @@ def stream(w):
     return w.rng.choice([w.some(), *[Ob(w, {n: lambda w: w.rng.choice([w.some(), *[Ob(w)] * 40]) for n in ("write", "writeln", "flush")})] * 40])
 
 
-many = lambda w: w.rng.choice([ours(w), ours(w), (), (w.some(),), "", "ab", None, 5, {}, {"k": 1}, W.Members(w)])
+many = lambda w: w.rng.choice([ours(w), ours(w), (), (w.some(),), "", "ab", None, 5, {}, {"k": 1}, SU.Lazy(w), SU.Lazy(w)])
 RES = {"stream": stream, "showAll": boolish, "dots": boolish, "descriptions": boolish, "_theme": theme, "_newline": boolish, "durations": lambda w: w.some(), "errors": lambda w: w.some(), "failures": lambda w: w.some(), "unexpectedSuccesses": many,
        "separator1": lambda w: w.rng.choice(["==", w.some()]), "separator2": lambda w: w.rng.choice(["--", w.some()])}
 
@@ -128,15 +129,11 @@ def op_writelnAttr(w):
     bad(w, 0, .2)
     x, a = self_(w, N._WritelnDecorator, {"stream": lambda w: w.some()}, missing=.2), w.rng.choice(["stream", "__getstate__", "write", "", "stream ", "Stream", "__setstate__", None, 5, Ob(w), Ob(w)])
     w.pairs = lambda: [("stream", a), ("__getstate__", a)]
+    made = w.fn("AttributeError", U.some_exc)       # the exception for an attr that is no text
 
     def run():
-        with Patch((N, "getattr", w.fn("getattr", None, [AttributeError]))):
-            try:
-                return x.__getattr__(a)
-            except AttributeError as e:         # the text of the exception is str(a), which a may refuse
-                if e.args and e.args[0] is a and type(a) is Ob:
-                    raise AttributeError(str(e)) from None
-                raise
+        with Patch((N, "getattr", w.fn("getattr", None, [AttributeError])), (N, "AttributeError", lambda a: AttributeError(a) if type(a) is str else made(a))):
+            return x.__getattr__(a)
     return [a], x, ["stream"], run
 
 
@@ -196,10 +193,29 @@ def pair(w, second):
     return r.choice([*[(a, b)] * 25, (), (a,), (a, b, a), lis(w, a, b), lis(w, a), "ab", "abc", {"a": 1, "b": 2}, None, 5, Row(w, {"second": second})])
 
 
+class Errors(SU.Lazy):
+    """One error after the other"""
+
+    def __iter__(self):
+        return self.w.call("iter", (self,), {}, lambda w: ErrorTurns(w, self.gives), [TypeError])
+
+
+class ErrorTurns(Ob):
+    def __next__(self):
+        old, self.w.bad = self.w.bad, self.w.rng.choice([.2, .4])
+        try:
+            return self.w.call("next", (self,), {}, lambda w: pair(w, self.gives["err"]), [StopIteration, StopIteration, U.Stop2, KeyError])
+        finally:
+            self.w.bad = old
+
+    def __iter__(self):
+        return self
+
+
 def op_printErrorList(w):
-    err = lambda w: w.rng.choice([text(w), "Traceback\n", "%s", w.some(), (), (w.some(),), (w.some(), 2), (w.some(), 2, 3)])
+    err = lambda w: w.rng.choice([text(w), "Traceback\n", "%s", w.some(), U.nt(w), U.nt(w), (), (w.some(),), (w.some(), 2), (w.some(), 2, 3)])
     l = [pair(w, err) for _ in range(w.rng.randrange(4))]
-    return result("printErrorList", lambda w: [w.rng.choice(["ERROR", "", w.some()]), w.rng.choice([lis(w, *l), lis(w, *l), lis(w, *l), tuple(l), None, 5, "ab", W.Members(w)])], {"getDescription": None})(w)
+    return result("printErrorList", lambda w: [w.rng.choice(["ERROR", "", w.some()]), w.rng.choice([lis(w, *l), lis(w, *l), lis(w, *l), tuple(l), None, 5, "ab", Errors(w, {"err": err}), Errors(w, {"err": err}), Errors(w, {"err": err})])], {"getDescription": None})(w)
 
 
 # TextTestRunner
@@ -274,8 +290,19 @@ class Manager(Ob):
         return self.w.call("with end", (self, v), {}, lambda w: w.rng.choice([None, None, None, False, boolish(w)]))
 
 
+class Sized(Ob):
+    """Its len may be the end of map() too"""
+
+    def __len__(self):
+        old, self.w.bad = self.w.bad, self.w.rng.choice([self.w.bad, .3])
+        try:
+            return self.w.call("len", (self,), {}, lambda w: w.rng.randrange(3), [TypeError, AttributeError, StopIteration, StopIteration, U.Stop2])
+        finally:
+            self.w.bad = old
+
+
 def count(w):
-    return w.rng.choice([(), (), (1,), (1, 2), "", "abc", lis(w), lis(w, 1), {}, {"k": 1}, None, 5, UU.USized(w), UU.USized(w)])
+    return w.rng.choice([(), (), (1,), (1, 2), "", "abc", lis(w), lis(w, 1), {}, {"k": 1}, None, 5, Sized(w), Sized(w), Sized(w)])
 
 
 def op_run(w):

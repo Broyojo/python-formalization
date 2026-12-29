@@ -207,22 +207,11 @@ theorem fromName_iff {c n m w s y} : FromNameAt c n m w s y ↔ y = fromName c n
   · rename_i h; cases n with
     | str t => exact absurd rfl (h t)
     | _ => rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
-/-- The answers of self.loadTestsFromName, one after the other -/
-def eachName (m : V) : List V → List V → M (List V)
-  | [], acc => return acc
-  | n :: l, acc => do let r ← call "self.loadTestsFromName" [n, m]; eachName m l (acc ++ [r])
-def EachName (m : V) (w : World) (y : R V) (K : List V → S → Prop) : List V → List V → S → Prop
-  | [], acc, s => K acc s
-  | n :: l, acc, s => On (w.ask "self.loadTestsFromName" [n, m] s) y fun r s => EachName m w y K l (acc ++ [r]) s
-theorem eachName_iff {m w} {y : R V} {K} {k : List V → S → R V} (h : ∀ v s, K v s ↔ y = k v s) : ∀ {l acc s}, EachName m w y K l acc s ↔ y = Then (eachName m l acc w s) k
-  | [], _, _ => h _ _
-  | n :: l, _, _ => by unfold EachName eachName; simp only [bind_run, then_then]; exact on_iff fun _ _ => eachName_iff h
-def fromNames (names : V) (module : Option V) : M V := do
-  let l ← iterM names
-  let l ← eachName (dflt module .none) l []
-  let sc ← suiteC
-  callV sc [listV l]
-def FromNamesAt (names : V) (module : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ m, Arg module .none m → Iter names w s y fun l s => EachName m w y (fun l s => SuiteC s fun sc => Called sc [listV l] [] w s y fun r s => y = (.ok r, s)) l [] s
-theorem fromNames_iff {n m w s y} : FromNamesAt n m w s y ↔ y = fromNames n m w s := by
-  unfold FromNamesAt fromNames; refine (one_iff fun _ => arg_iff).trans ?_; simp only [bind_run]; refine iter_iff fun _ _ => ?_; refine eachName_iff fun _ _ => ?_; exact suiteC_iff fun _ => callV_iff
+/-- The answers of self.loadTestsFromName, one after the other: the next name is taken when the one before is done. Then self.suiteClass gets the list. -/
+def fromNames (names : V) (module : Option V) : Ats × List V → M ((Ats × List V) ⊕ V) :=
+  turnM (opens names []) (fun acc n => do return acc ++ [← call "self.loadTestsFromName" [n, dflt module .none]]) fun acc => do let sc ← suiteC; callV sc [listV acc]
+def FromNamesAt (names : V) (module : Option V) : World → Ats × List V → S → R ((Ats × List V) ⊕ V) → Prop :=
+  TurnAt (Opens names []) (fun acc n w s y K => ∀ m, Arg module .none m → On (w.ask "self.loadTestsFromName" [n, m] s) y fun r s => K (acc ++ [r]) s) fun acc w s y K => SuiteC s fun sc => Called sc [listV acc] [] w s y K
+theorem fromNames_iff {n m} : ∀ w c s y, FromNamesAt n m w c s y ↔ y = fromNames n m c w s :=
+  turn_iff (fun _ _ _ => opens_iff) (fun _ _ _ _ _ _ _ h => by rw [arg_all, bind_run, then_then]; exact on_iff fun _ _ => h _ _) fun _ _ _ _ _ _ h => by rw [bind_run, then_then]; exact suiteC_iff fun _ => called_iff h
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

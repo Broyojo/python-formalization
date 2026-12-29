@@ -160,4 +160,19 @@ theorem testNames_wrong5 : ¬TestNamesL (fun c => do let _ ← call "dir" [c]; r
 theorem testNames_wrong6 : ¬TestNamesL (fun c => altered (renamed "fnmatchcase" fun x => { x with args := st "test_a" :: x.args.drop 1 }) (testNames c)) := testNames_wrong (tnW [st "test_a"]) (have_ [("self.testNamePatterns", V.list [st "*a"])]) (by decide +kernel)
 /-- An order of one's own is not asked. -/
 theorem testNames_wrong7 : ¬TestNamesL (fun c => do set "self.sortTestMethodsUsing" (cls "three_way_cmp"); testNames c) := testNames_wrong (tnW ab2) (have_ [("self.sortTestMethodsUsing", .obj 8)]) (by decide +kernel)
+
+/-! ### For the wrong functions of the files that follow -/
+/-- The program itself for each number of turns -/
+def always (m : M V) (_ : Nat) (w : World) (s : S) : Option (R V) := some (m w s)
+/-- `'%s' % (x,)` for `'%s' % x`: an object of a subclass of tuple is shown as a whole. -/
+def asWhole {α : Type} (m : M α) : M α := fun w s => m w { s with attrs := fun n => if n.head? = some 37 then none else s.attrs n }
+def readAll (it : V) : Nat → M (List V)
+  | 0 => return []
+  | n + 1 => do match ← tryE (call "next" [it]) ["StopIteration"] with | .inl _ => return [] | .inr x => return x :: (← readAll it n)
+/-- `for x in list(v)`: the iterator is read to its end before the first turn. -/
+def atOnce {τ : Type} (step : Ats × τ → M ((Ats × τ) ⊕ V)) : Ats × τ → M ((Ats × τ) ⊕ V) | (.iter it, t) => do return .inl (.items (← readAll it 9), t) | c => step c
+/-- The iterator is obj 5: it gives obj 7, then it raises. -/
+def onceW (w : World) : World := ⟨fun c s => if c.fn = cs "iter" then (o 5, s.attrs) else if c.fn = cs "next" then (if s.log.any (fun c => c.fn = cs "next") then .error RT else o 7, s.attrs) else w.run c s, w.lines⟩
+/-- A loop with nine turns as one program -/
+def nine {τ : Type} (step : Ats × τ → M ((Ats × τ) ⊕ V)) (t : τ) : M V := fun w s => (loopM step 9 (.start, t) w s).getD (.error badShape, s)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

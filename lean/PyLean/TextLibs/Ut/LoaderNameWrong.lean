@@ -45,17 +45,24 @@ theorem fromName_wrong11 : ¬FromNameL (fun c a => if a.1 = .none then callV (.o
 theorem fromName_wrong12 : ¬FromNameL (fun _ a => fromName (cs "TestLoader") a.1 a.2) := fromName_wrong (st "D") (some (.obj 1)) (ncW "") ab (d := by decide +kernel)
 /-- A tuple under the name errors is made to a longer one. -/
 theorem fromName_wrong13 : ¬FromNameL (fun c a => do let r ← tryE (fromName c a.1 a.2) ["AttributeError"]; match r with | .inr v => return v | .inl _ => do setIn "self.errors" (V.list [st "tb"]); return .obj 50) := fromName_wrong (st "D") (some (.obj 1)) (ncW "") (have_ [("self.errors", .nil)]) (d := by decide +kernel)
-def FromNamesL (p : V × Option V → M V) : Prop := Obeys (fun a => FromNamesAt a.1 a.2) p
-theorem fromNames_law : FromNamesL fun a => fromNames a.1 a.2 := obeys fun _ _ _ _ => fromNames_iff
-theorem fromNames_wrong {p} (m w) (d : look loNs (p (V.list [st "a", st "b"], m) w loS) ≠ look loNs (fromNames (V.list [st "a", st "b"]) m w loS)) : ¬FromNamesL p := not_obeys (f := fun a : V × Option V => fromNames a.1 a.2) (fun _ _ _ _ => fromNames_iff) loNs _ w loS d
+/-- `'... %s' % (obj,)`: an object of a subclass of tuple is shown as a whole. -/
+theorem fromName_wrong14 : ¬FromNameL (fun c a => asWhole (fromName c a.1 a.2)) := fromName_wrong (st "f") (some (.obj 1)) (by_ [("callable", no), ("isinstance", no), ("getattr", o 7), ("str", .ok (st "x"))]) (have_ [("%7", V.list [st "q"])]) (d := by decide +kernel)
+def FromNamesL (names : V) (module : Option V) (p : Nat → World → S → Option (R V)) : Prop := LoopFrom (FromNamesAt names module) (.start, []) p
+theorem fromNames_law : ∀ names module, FromNamesL names module fun n => loopM (fromNames names module) n (.start, []) := fun _ _ => loop_from fromNames_iff _
+theorem fromNames_wrong {names module} {p : Nat → World → S → Option (R V)} (n w) (d : (seen loNs (p n w loS)).isSome = true ∧ (seen loNs (loopM (fromNames names module) n (.start, []) w loS)).isSome = true ∧ seen loNs (p n w loS) ≠ seen loNs (loopM (fromNames names module) n (.start, []) w loS)) :
+    ¬FromNamesL names module p := loop_wrong (p := fun n _ => p n) fromNames_iff loNs n (.start, []) w loS d
+/-- The answers for all of the names, which are there already; then the suite -/
+def namesAtOnce (module : V) (l : List V) : M V := do let r ← l.foldlM (fun acc n => do return acc ++ [← call "self.loadTestsFromName" [n, module]]) []; callV (← suiteC) [listV r]
 /-- The module is dropped. -/
-theorem fromNames_wrong1 : ¬FromNamesL (fun a => fromNames a.1 none) := fromNames_wrong (some (.obj 1)) w0 (by decide +kernel)
+theorem fromNames_wrong1 : ¬FromNamesL (V.list [st "a"]) (some (.obj 1)) (always (namesAtOnce .none [st "a"])) := fromNames_wrong 9 w0 (by decide +kernel)
 /-- The last name first -/
-theorem fromNames_wrong2 : ¬FromNamesL (fun a => do let l ← iterM a.1; fromNames (V.list l.reverse) a.2) := fromNames_wrong none w0 (by decide +kernel)
+theorem fromNames_wrong2 : ¬FromNamesL (V.list [st "a", st "b"]) none (always (namesAtOnce .none [st "b", st "a"])) := fromNames_wrong 9 w0 (by decide +kernel)
 /-- A list of the suites, not a suite -/
-theorem fromNames_wrong3 : ¬FromNamesL (fun a => do return listV (← eachName (dflt a.2 .none) (← iterM a.1) [])) := fromNames_wrong none (tell [o 1, o 2, o 3]) (by decide +kernel)
+theorem fromNames_wrong3 : ¬FromNamesL (V.list [st "a"]) none (always (do return listV [← call "self.loadTestsFromName" [st "a", .none]])) := fromNames_wrong 9 (tell [o 1, o 2, o 3]) (by decide +kernel)
 /-- A name that fails is passed over. -/
-theorem fromNames_wrong4 : ¬FromNamesL (fun a => quiet (fromNames a.1 a.2)) := fromNames_wrong none (tell [.error TE]) (by decide +kernel)
+theorem fromNames_wrong4 : ¬FromNamesL (V.list [st "a"]) none (always (do let _ ← quiet (call "self.loadTestsFromName" [st "a", .none]); callV (← suiteC) [listV []])) := fromNames_wrong 9 (tell [.error TE]) (by decide +kernel)
+/-- `for name in list(names)`: the iterator is read to its end first. -/
+theorem fromNames_wrong5 : ¬FromNamesL (.obj 1) none fun n => loopM (atOnce (fromNames (.obj 1) none)) n (.start, []) := fromNames_wrong 9 (onceW w0) (by decide +kernel)
 
 /-! ### The laws of the file together -/
 def LoaderFailedHere : Prop := (FailedInitL fun a => failedInit a.1 a.2) ∧ (FailedAttrL failedAttr ∧ TestFailureL fun _ => testFailure) ∧ (MkImportL fun a => paired (mkImport a.1 a.2.1 a.2.2)) ∧ (MkLoadL fun a => paired (mkLoad a.1 a.2.1 a.2.2.1 a.2.2.2)) ∧
@@ -64,6 +71,6 @@ theorem loaderFailedHere : LoaderFailedHere := ⟨failedInit_law, ⟨failedAttr_
 def LoaderClassHere : Prop := (LoaderInitL fun _ => loaderInit) ∧ FromTestCaseL fromTestCase ∧ (FromModuleL fun c a => fromModule c a.1 a.2) ∧ TestNamesL testNames ∧
   ∀ (a b : T) (w : World) (s : S), ∃ n : Int, threeWay (.str a) (.str b) w s = (.ok (.int n), s) ∧ (0 < n ↔ b < a)
 theorem loaderClassHere : LoaderClassHere := ⟨loaderInit_law, fromTestCase_law, fromModule_law, testNames_law, fun _ _ _ _ => sorted_cmp⟩
-def LoaderNameHere : Prop := (FromNameL fun c a => fromName c a.1 a.2) ∧ FromNamesL fun a => fromNames a.1 a.2
+def LoaderNameHere : Prop := (FromNameL fun c a => fromName c a.1 a.2) ∧ ∀ names module, FromNamesL names module fun n => loopM (fromNames names module) n (.start, [])
 theorem loaderNameHere : LoaderNameHere := ⟨fromName_law, fromNames_law⟩
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

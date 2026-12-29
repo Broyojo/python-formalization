@@ -1,4 +1,4 @@
-"""Differential test of the sentinels, of the helpers for kinds and signatures, and of _Call, _CallList, _calls_repr and ANY of Lib/unittest/mock.py.
+"""Differential test of the sentinels, of the helpers for kinds and signatures, of _setup_func, _setup_async_mock, _delegating_property and _format_call_signature, and of _Call, _CallList, _calls_repr and ANY of Lib/unittest/mock.py.
 
     python3 difftest/textlibs_unittest_mock.py --cases 20000 --seed 1
 
@@ -46,6 +46,13 @@ def val(x):
         return {"d": [{"i": BORN[id(x)][0]}, {"i": 0}, [{"m": "_SentinelObject"}, val(x.name)]]}
     if type(x) is types.FunctionType and x.__name__ == "checksig":
         return [{"m": x.__qualname__}, val(U.closure(x)["sig"])]
+    if type(x) is types.FunctionType and x.__qualname__.startswith(("_setup_func.", "_setup_async_mock.")):
+        c = U.closure(x)
+        return [{"m": x.__qualname__}, *[val(c[n]) for n in ("funcopy", "mock") if n in c]]
+    if type(x) is types.FunctionType and x.__qualname__.startswith("_delegating_property."):
+        return [{"m": x.__qualname__}, *[val(v) for v in x.__defaults__]]
+    if x is M.asyncio.coroutines._is_coroutine:
+        return {"m": "asyncio.coroutines._is_coroutine"}
     return old_val(x)
 
 
@@ -73,7 +80,7 @@ def op_sentObjInit(w):
 def sent_text(name):
     def op(w):
         bad(w)
-        x = self_(w, M._SentinelObject, {"name": lambda w: w.rng.choice([w.some(), w.some(), w.some(), (), ("a",), (w.some(),), ("a", w.some()), (None, 1, Ob(w)), lis(w)])}, missing=.05)
+        x = self_(w, M._SentinelObject, {"name": lambda w: w.rng.choice([w.some(), w.some(), w.some(), (), ("a",), (w.some(),), ("a", w.some()), (None, 1, Ob(w)), U.nt(w), U.nt(w), lis(w)])}, missing=.05)
         return ["_SentinelObject"], x, ["name"], getattr(x, name)
     return op
 
@@ -130,7 +137,7 @@ def helper(name, args, *outside, gives={}, odds=(0, .05, .2)):
     return op
 
 
-for n in ("isinstance", "issubclass", "type"):
+for n in ("isinstance", "issubclass", "type", "property"):
     if not hasattr(M, n):
         setattr(M, n, getattr(builtins, n))         # Patch puts back what was there
 M.exec = exec
@@ -193,11 +200,11 @@ op_copyDetails = helper("_copy_func_details", lambda w: [Ob(w), Ob(w)], odds=(0,
 pair = lambda w: w.rng.choice([None, *[(w.some(), Ob(w))] * 5])
 
 
-def defaulted(name, args, outside, patches=lambda w: []):
+def defaulted(name, args, outside, patches=lambda w: [], params=("instance",)):
     def op(w):
         bad(w, 0, .05, .2)
         a = args(w)
-        left, f = given(w, "instance")
+        left, f = given(w, *params)
 
         def run():
             with Patch(*[(M, n, w.fn(n, g)) for n, g in outside.items()], *patches(w)):
@@ -225,11 +232,147 @@ def word(w):
 
 def executing(w):
     def run(src, context):
-        context[re.match(r"def (.*?)\(\*args", src)[1]] = w.call("exec", (src, dict(context)))
+        context[re.match(r"(?:async )?def (.*?)\(\*args", src)[1]] = w.call("exec", (src, dict(context)))
     return [(M, "exec", run)]
 
 
 op_setSig = defaulted("_set_signature", lambda w: [w.some(), w.rng.choice([None, 5, *[Ob(w, {"__name__": word})] * 15])], {"isinstance": boolish, "_get_signature_object": pair, "_copy_func_details": None, "_setup_func": None}, executing)
+
+
+op_setAsyncSig = defaulted("_set_async_signature", lambda w: [w.some(), w.rng.choice([None, 5, *[Ob(w, {"__name__": lambda w: w.rng.choice(["f", "<lambda>", "é", "", "a b", "%s", "g"])})] * 15])], {"isinstance": boolish, "_get_signature_object": pair, "_copy_func_details": None, "_setup_func": None, "_setup_async_mock": None}, executing, ("instance", "is_async_mock"))
+
+
+# _setup_func, _setup_async_mock and _delegating_property, with the functions that they make
+def mostly(w):
+    return w.rng.choice([w.some(), *[Ob(w)] * 9])
+
+
+def op_setupFunc(w):
+    bad(w, 0, 0, .05)
+    a = [mostly(w), mostly(w), w.some()]
+
+    def run():
+        with Patch((M, "_CallList", w.fn("_CallList"))):
+            return M._setup_func(*a)
+    return a, None, [], run
+
+
+def op_setupAsync(w):
+    bad(w, 0, 0, .05)
+    a = [mostly(w)]
+
+    def run():
+        with Patch((M, "_CallList", w.fn("_CallList")), (M, "partial", w.fn("partial"))):
+            return M._setup_async_mock(*a)
+    return a, None, [], run
+
+
+plain_mock = lambda: types.SimpleNamespace(return_value=1, side_effect=None, _mock_children={})
+
+
+def rebound(f, **cells):
+    """The function f of the module with other things in its cells"""
+    return types.FunctionType(f.__code__, f.__globals__, f.__name__, f.__defaults__, tuple(types.CellType(cells[n]) for n in f.__code__.co_freevars))
+
+
+def op_passOn(w):
+    bad(w)
+    f = plain_mock()
+    M._setup_func(f, plain_mock(), None)
+    n, (a, k) = w.rng.choice(["assert_called_with", "assert_called", "assert_not_called", "assert_called_once", "assert_called_once_with", "assert_has_calls", "assert_any_call"]), args_of(w)
+    m = w.rng.choice([w.some(), *[Ob(w, {n: method})] * 9])
+    g = rebound(getattr(f, n), mock=m)
+    return [n, m, a, k], None, [], lambda: g(*a, **k)
+
+
+def op_resetFunc(w):
+    bad(w, 0, 0, .05)
+    f = plain_mock()
+    M._setup_func(f, plain_mock(), None)
+    ret = lambda w: w.rng.choice([m, m, w.some(), Ob(w, {"reset_mock": method}), Ob(w, {"reset_mock": method})])
+    m = w.rng.choice([w.some(), *[Ob(w, {"reset_mock": method})] * 12])
+    o = w.rng.choice([w.some(), *[Ob(w, {"return_value": ret})] * 12])
+    g = rebound(f.reset_mock, funcopy=o, mock=m)
+
+    def run():
+        with Patch((M, "_CallList", w.fn("_CallList")), (M, "_is_instance_mock", w.fn("_is_instance_mock", boolish))):
+            return g()
+    return [o, m], None, [], run
+
+
+def op_asyncWrapper(w):
+    bad(w)
+    f, n, (a, k) = types.SimpleNamespace(), w.rng.choice(["assert_awaited", "assert_not_awaited", "é", ""]), args_of(w)
+    M._setup_async_mock(f)
+    m = w.rng.choice([w.some(), *[Ob(w, {"mock": lambda w: w.rng.choice([w.some(), *[Ob(w, {n: method})] * 9])})] * 9])
+    g = rebound(f.assert_awaited.func, mock=m)
+    return [m, n, a, k], None, [], lambda: g(n, *a, **k)
+
+
+def op_delegating(w):
+    bad(w, 0, 0, .2)
+    a = [w.rng.choice(["called", "x", "", "é", "_mock_", "a" * 300, None, 5, True, 10 ** 4300])]
+
+    def run():
+        with Patch((M, "_allowed_names", types.SimpleNamespace(add=w.fn("_allowed_names.add"))), (M, "property", w.fn("property"))):
+            return M._delegating_property(*a)
+    return a, None, [], run
+
+
+def delegated(n):
+    with Patch((M, "_allowed_names", set())):
+        return M._delegating_property(n)
+
+
+class Table(Ob):
+    def __setitem__(self, k, v):
+        self.w.call("[]=", (self, k, v), {}, None, [TypeError])
+
+
+def delegator(w, n):
+    return w.rng.choice([w.rng.choice(W.FEW), *[Dicted(w, {"_mock_delegate": lambda w: w.rng.choice([None, None, None, 5, "", True, *[Ob(w)] * 4]), "__dict__": Table})] * 12])
+
+
+a_param = lambda w, n: w.rng.choice(["x", "", "called", "_mock_y"])
+
+
+def op_propGet(w):
+    bad(w)
+    n, x = w.rng.choice(["called", "é", "", "side_effect"]), delegator(w, 0)
+    left, f = given(w, "name", "_the_name", some=a_param)
+    get = delegated(n).fget
+    return Left([n, "_mock_" + n, x], *left), None, [], lambda: f(get, x)
+
+
+def op_propSet(w):
+    bad(w)
+    n, x, v = w.rng.choice(["called", "é", "", "side_effect"]), delegator(w, 0), w.some()
+    left, f = given(w, "name", "_the_name", some=a_param)
+    put = delegated(n).fset
+    return Left([n, "_mock_" + n, x, v], *left), None, [], lambda: f(put, x, v)
+
+
+# _format_call_signature
+class Run(Ob):
+    """It can be iterated"""
+
+    def __iter__(self):
+        return iter(self.w.call("iter", (self,), {}, lambda w: tuple(w.some() for _ in range(w.rng.choice([2, 2, 2, 0, 1, 3]))), [TypeError]))
+
+
+def part(w):
+    return "".join(w.rng.choice(["a", "f.g", "%%", "%%", "é", "%s", "%(", "%"][: 5 if w.rng.random() < .8 else 8]) for _ in range(w.rng.randrange(4)))
+
+
+def op_formatSig(w):
+    bad(w, 0, 0, .1)
+    r = w.rng
+    name = r.choice([part(w), part(w), part(w), part(w), None, 5, Ob(w), Ob(w), lis(w), (), ("a",), (w.some(),), ("a", 1), U.nt(w), U.nt(w)])
+    word = lambda: r.choice(["k", "%s", "%", "é", "%%"])
+    args = r.choice([*[tuple(w.some() for _ in range(r.choice([0, 0, 1, 2, 3])))] * 8, lis(w, 1, "a"), None, 5, "ab", "", {}, {"a": 1, 2: 3}, Run(w), Run(w)])
+    kw = r.choice([*[{r.choice([word(), word(), word(), None, 5, Ob(w)]): w.some() for _ in range(r.choice([0, 0, 1, 2, 3]))}] * 9, None, (), 5, "x", lis(w),
+                   Ob(w, {"items": lambda w: method(w, lambda w: r.choice([None, 5, Run(w), *[tuple(r.choice([*[(w.some(), w.some())] * 6, (), (1,), "ab", None, (1, 2, 3), Run(w)]) for _ in range(r.randrange(3)))] * 6]))})])
+    return [name, args, kw], None, [], lambda: M._format_call_signature(name, args, kw)
 
 
 def checking(name, args):
@@ -240,7 +383,8 @@ def checking(name, args):
         f = types.SimpleNamespace(__name__="f")
         with Patch((M, "_get_signature_object", lambda *a: (f, sig)), (M, "_copy_func_details", lambda f, g: got.append(g)), (M, "_setup_func", lambda *a: None)):
             getattr(M, name)(*args(f))
-        return [sig, t, k], None, [], lambda: got[0](*[object()] * first, *t, **k)
+        t = (w.some(), *t) if first and w.rng.random() < .9 else () if first else t        # the first argument is the mock
+        return [sig, t, k], None, [], lambda: got[0](*t, **k)
     return op
 
 
@@ -395,8 +539,8 @@ op_kwargsOf = kall_method("kwargs", {}, methods={"_get_call_arguments": a_pair})
 
 
 def named_contents(w):
-    c = contents(w)
-    return (w.rng.choice(["", "a", "()", "().a", "a()", None, 0, 1, Ob(w, {"startswith": lambda w: method(w, boolish)})]), *c[1:]) if len(c) == 3 else c
+    c, starts = contents(w), lambda w: method(w, boolish)
+    return (w.rng.choice(["", "a", "()", "().a", "a()", None, 0, 1, U.nt(w, startswith=starts), Ob(w, {"startswith": starts})]), *c[1:]) if len(c) == 3 else c
 
 
 op_kallText = kall_method("__repr__", {"_mock_from_kall": boolish, "_mock_name": a_name}, outside={"_format_call_signature": None}, content=named_contents, own=True)
@@ -483,7 +627,7 @@ def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1})
+    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2})
 
 
 setup()

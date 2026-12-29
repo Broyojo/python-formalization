@@ -62,7 +62,7 @@ def val(x):
             return {"m": "AN OBJECT OF AN EARLIER CALL"}
     if type(x) is Lis:
         return {"d": {"d": [val(v) for v in x]}}
-    if type(x) is Name:
+    if type(x) is Name or isinstance(x, Nt):
         return {"o": x.n}
     if type(x) is types.TracebackType:
         return {"m": "traceback"}
@@ -135,6 +135,26 @@ class Ob(P.Obj):
         return self.w.call("-", (other, self))
 
 
+class Nt(Ob, tuple):
+    """An object of a subclass of tuple: `%` takes it for its arguments, and the state says what is in it"""
+
+    def __new__(cls, w, *l, **gives):
+        return tuple.__new__(cls, l)
+
+    def __init__(self, w, *l, **gives):
+        super().__init__(w, gives)
+        w.tuples.append((self, l))
+
+    def __contains__(self, x):
+        return self.w.call("in", (x, self), {}, boolish)
+
+
+def nt(w, cls=Nt, **gives):
+    """Mostly with one member, which is a text or an object"""
+    x = lambda: w.rng.choice(["q", "%s", w.some()])
+    return cls(w, *w.rng.choice([(x(),), (x(),), (x(),), (), (x(), x()), (x(), x(), 3)]), **gives)
+
+
 class World(P.World):
     pairs = staticmethod(lambda: [])
     watch = ()      # (holder, name): a list or dict found there that the test did not put there was made by the function
@@ -163,6 +183,8 @@ class World(P.World):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self.mine = {}
+        self.tuples = []
+        self.renamed = None
 
     def name(self, x):
         """x as an object that was made before, or as it is"""
@@ -1466,6 +1488,8 @@ def gen_case(rng):
     name = rng.choices(list(OPS), [WEIGHTS.get(n, 1) for n in OPS])[0]
     w = World(rng)
     args, holder, names, run, *more = OPS[name](w)
+    if w.renamed and args and type(args[0]) is str and args[0] == w.renamed[0]:
+        args[0] = w.renamed[1]
     attrs = [["self." + n, val(v)] for n, v in vars(holder).items() if n in names] if holder is not None else []
     attrs += more[0] if more else []
     args_ = [val(a) for a in args]
@@ -1483,6 +1507,7 @@ def gen_case(rng):
             traceback.print_exc()
         r = ["exc", type(e).__name__, val(str(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
+    attrs += [["%%%d" % x.n, val(l)] for x, l in w.tuples]
     also = more[1] if more[1:] else []
     now = [([val(vars(holder)[n])] if n in vars(holder) else None) for n in names] + [[val(vars(o)[n])] if n in vars(o) else None for _, o, n in also]
     for f in w.after:

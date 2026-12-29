@@ -14,6 +14,7 @@ import PyLean.TextLibs.Ut.MainRun
 import PyLean.TextLibs.Ut.Async
 import PyLean.TextLibs.Ut.Mock
 import PyLean.TextLibs.Ut.Kall
+import PyLean.TextLibs.Ut.Setup
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -266,7 +267,7 @@ def ropLoader (j : Json) (s : String) (args : List V) : Except String (M V) := m
   | "fromModule", [.str c, m] => do match ← left j with | [p] => return fromModule c m p | _ => throw s
   | "testNames", [c] => return testNames c
   | "fromName", [.str c, n] => do match ← left j with | [m] => return fromName c n m | _ => throw s
-  | "fromNames", [n] => do match ← left j with | [m] => return fromNames n m | _ => throw s
+  | "fromNames", [n] => do match ← left j with | [m] => return total (loopM (fromNames n m) 999 (.start, [])) | _ => throw s
   | s, _ => throw s
 def ropRunner (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "writelnInit", [a] => return writelnInit a
@@ -283,8 +284,8 @@ def ropRunner (j : Json) (s : String) (args : List V) : Except String (M V) := m
   | "addSkipT", [.str c, a, b] => return addSkipT c a b
   | "addExpectedT", [.str c, a, b] => return addExpectedT c a b
   | "addUnexpectedT", [.str c, a] => return addUnexpectedT c a
-  | "printErrorsT", [.str c] => return printErrorsT c
-  | "printErrorList", [.str c, a, b] => return printErrorList c a b
+  | "printErrorsT", [.str c] => return total (loopM (printErrorsT c) 999 (.start, .none))
+  | "printErrorList", [.str c, a, b] => return total (loopM (printErrorList c a b) 999 (.start, .none))
   | "runnerInit", _ => do match ← left j with | [a1, a2, a3, a4, a5, a6, a7, a8, a9] => return textRunner ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ | _ => throw s
   | "makeResult", [.str c] => return makeResult c
   | "printDurations", [.str c, a] => return printDurations c a
@@ -347,8 +348,18 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "copyDetails", [a, b] => return copyDetails a b
   | "checkSig", [a, b, c] => do match ← left j with | [d] => return checkSig (a, b, c, d) | _ => throw s
   | "setSig", [a, b] => do match ← left j with | [d] => return setSig (a, b, d) | _ => throw s
-  | "kallNew", _ => do match ← left j with | [v, n, _, t, _] => return kallNew (cls "_Call", v, n, t) | _ => throw s
-  | "kallInit", _ => do match ← left j with | [_, n, p, _, k] => return kallInit (n, p, k) | _ => throw s
+  | "formatSig", [a, b, k] => return formatSig a b k
+  | "setupFunc", [a, b, c] => return setupFunc a b c
+  | "passOn", [.str n, m, a, k] => return passOn (String.ofList (n.map Char.ofNat)) m (a.members.getD []) (names' k)
+  | "resetFunc", [f, m] => return resetFunc f m
+  | "setupAsync", [m] => return setupAsync m
+  | "asyncWrapper", [m, .str n, a, k] => return asyncWrapper m n (a.members.getD []) (names' k)
+  | "setAsyncSig", [a, b] => do match ← left j with | [i, c] => return setAsyncSig (a, b, i, c) | _ => throw s
+  | "delegating", [n] => return delegating n
+  | "propGet", [.str n, .str t, o] => do match ← left j with | [a, b] => return propGet n t o (a.bind textO) (b.bind textO) | _ => throw s
+  | "propSet", [.str n, .str t, o, v] => do match ← left j with | [a, b] => return propSet n t o v (a.bind textO) (b.bind textO) | _ => throw s
+  | "kallNew", _ => do match ← left j with | [v, n, p, t, k] => return kallNew ⟨cls "_Call", v, n, p, t, k⟩ | _ => throw s
+  | "kallInit", _ => do match ← left j with | [v, n, p, t, k] => return kallInit ⟨v, n, p, t, k⟩ | _ => throw s
   | "kallEq", [l, o, q] => return kallEq (l.members.getD [], o, q)
   | "kallCall", [a, k] => return kallCall (a.members.getD []) (names' k)
   | "kallAttr", [a] => return kallAttr a
@@ -362,7 +373,8 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "listText", [l] => return listText (l.members.getD [])
   | "callsRepr", [a] => return callsRepr a
   | "any", [.str n, a] => return (if n = cs "__eq__" then anyEq a else if n = cs "__ne__" then anyNe a else anyText)
-  | "checksigA", [g, a, k] | "checksigB", [g, a, k] => return checksig g (a.members.getD []) (names' k)
+  | "checksigA", [g, a, k] => return checksigSelf g (a.members.getD []) (names' k)
+  | "checksigB", [g, a, k] => return checksig g (a.members.getD []) (names' k)
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

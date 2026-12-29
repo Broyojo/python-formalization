@@ -35,8 +35,6 @@ def ConvertNamesL (names : V) (p : Nat → World → S → Option (R V)) : Prop 
 theorem convertNames_law : ∀ names, ConvertNamesL names fun n => loopM (namesStep names) n (.start, []) := fun _ => loop_from namesStep_iff _
 theorem convertNames_wrong {names} {p : Nat → World → S → Option (R V)} (n w) (d : (seen mnNs (p n w ab)).isSome = true ∧ (seen mnNs (loopM (namesStep names) n (.start, []) w ab)).isSome = true ∧ seen mnNs (p n w ab) ≠ seen mnNs (loopM (namesStep names) n (.start, []) w ab)) :
     ¬ConvertNamesL names p := loop_wrong (p := fun n _ => p n) namesStep_iff mnNs n (.start, []) w ab d
-/-- The program itself for each number of turns -/
-def always (m : M V) (_ : Nat) (w : World) (s : S) : Option (R V) := some (m w s)
 /-- The names are given back as they are. -/
 theorem convertNames_wrong1 : ¬ConvertNamesL (V.list [.int 1]) (always (newM 0 (V.list [.int 1]))) := convertNames_wrong 9 w0 (by decide +kernel)
 /-- All names are taken from the iterator before the first is converted. -/
@@ -47,14 +45,18 @@ theorem convertNames_wrong3 : ¬ConvertNamesL (V.list [.int 1]) (always (do retu
 theorem convertNames_wrong4 : ¬ConvertNamesL (V.list [.int 1]) (always (do let _ ← quiet (call "_convert_name" [.int 1]); newM 0 .nil)) := convertNames_wrong 9 (tell [VE]) (by decide +kernel)
 def SelectL (p : V → M V) : Prop := Obeys SelectPatternAt p
 theorem selectPattern_law : SelectL selectPattern := obeys fun _ _ _ _ => selectPattern_iff
-theorem selectPattern_wrong {p} (v w) (d : look mnNs (p v w ab) ≠ look mnNs (selectPattern v w ab)) : ¬SelectL p := not_obeys (At := SelectPatternAt) (fun _ _ _ _ => selectPattern_iff) mnNs v w ab d
-theorem selectPattern_wrong1 : ¬SelectL (fun p => do let t ← oneS p; return .str (cs "*" ++ (t ++ cs "*"))) := selectPattern_wrong (st "a*") w0 (by decide +kernel)
+theorem selectPattern_wrong {p} (v w) (s := ab) (d : look mnNs (p v w s) ≠ look mnNs (selectPattern v w s)) : ¬SelectL p := not_obeys (At := SelectPatternAt) (fun _ _ _ _ => selectPattern_iff) mnNs v w s d
+theorem selectPattern_wrong1 : ¬SelectL (fun p => do let t ← oneS p; return .str (cs "*" ++ (t ++ cs "*"))) := selectPattern_wrong (st "a*") w0 (d := by decide +kernel)
 /-- `a*`, so that only the beginning counts -/
-theorem selectPattern_wrong2 : ¬SelectL (fun p => do if (← hasStar p) = true then return p else return .str ((← oneS p) ++ cs "*")) := selectPattern_wrong (st "a") w0 (by decide +kernel)
+theorem selectPattern_wrong2 : ¬SelectL (fun p => do if (← hasStar p) = true then return p else return .str ((← oneS p) ++ cs "*")) := selectPattern_wrong (st "a") w0 (d := by decide +kernel)
 /-- An empty pattern stays empty. -/
-theorem selectPattern_wrong3 : ¬SelectL (fun p => if p = st "" then return p else selectPattern p) := selectPattern_wrong (st "") w0 (by decide +kernel)
+theorem selectPattern_wrong3 : ¬SelectL (fun p => if p = st "" then return p else selectPattern p) := selectPattern_wrong (st "") w0 (d := by decide +kernel)
 /-- `'*' + pattern + '*'` -/
-theorem selectPattern_wrong4 : ¬SelectL (fun p => do if p = V.list [st "a"] then raise (typeX (cs "can only concatenate str (not \"tuple\") to str")) else selectPattern p) := selectPattern_wrong (V.list [st "a"]) w0 (by decide +kernel)
+theorem selectPattern_wrong4 : ¬SelectL (fun p => do if p = V.list [st "a"] then raise (typeX (cs "can only concatenate str (not \"tuple\") to str")) else selectPattern p) := selectPattern_wrong (V.list [st "a"]) w0 (d := by decide +kernel)
+/-- `any(k == '*' for k in pattern)`: a key that is an object is asked for ==, though its hash is another. -/
+theorem selectPattern_wrong5 : ¬SelectL (fun p => do if (← (do anyStar (← iterM p) : M Bool)) = true then return p else selectPattern p) := selectPattern_wrong (.dict (V.list [V.list [.obj 1, .int 1]])) (by_ [("==", yes), ("in", no), ("str", .ok (st "x"))]) (d := by decide +kernel)
+/-- `'*%s*' % (pattern,)` -/
+theorem selectPattern_wrong6 : ¬SelectL (fun p => asWhole (selectPattern p)) := selectPattern_wrong (.obj 7) (by_ [("in", no), ("str", .ok (st "x"))]) (have_ [("%7", V.list [st "q"])]) (d := by decide +kernel)
 
 /-! ### The parsers -/
 def ParentL (p : M V) : Prop := Obeys (fun _ : Unit => ParentParserAt) fun _ => p
@@ -90,6 +92,8 @@ theorem discoveryParser_wrong1 : ¬DiscoveryParserL (fun a => do let p ← child
 theorem discoveryParser_wrong2 : ¬DiscoveryParserL (fun a => altered (renamed "()" fun c => { c with kw := c.kw.filter fun x => x.1 ≠ cs "default" }) (discoveryParser a)) := discoveryParser_wrong (mnS) (by decide +kernel)
 /-- `pattern` before `start` -/
 theorem discoveryParser_wrong3 : ¬DiscoveryParserL (fun a => altered (renamed "()" fun c => { c with args := c.args.map fun x => if x = st "start" then st "pattern" else if x = st "pattern" then st "start" else x }) (discoveryParser a)) := discoveryParser_wrong (mnS) (by decide +kernel)
+/-- `'%s discover' % (self.progName,)` -/
+theorem discoveryParser_wrong4 : ¬DiscoveryParserL (fun a => asWhole (discoveryParser a)) := discoveryParser_wrong (mnS [("self.progName", .obj 7), ("%7", V.list [st "q"])]) (by decide +kernel)
 def InitParsersL (p : M V) : Prop := Obeys (fun _ : Unit => InitParsersAt) fun _ => p
 theorem initParsers_law : InitParsersL initParsers := obeys fun _ _ _ _ => initParsers_iff
 theorem initParsers_wrong {p} (d : look mnNs (p (tell [o 1, o 2, o 3]) ab) ≠ look mnNs (initParsers (tell [o 1, o 2, o 3]) ab)) : ¬InitParsersL p := not_obeys (At := fun _ : Unit => InitParsersAt) (f := fun _ => initParsers) (fun _ _ _ _ => initParsers_iff) mnNs () _ ab d
@@ -119,7 +123,7 @@ theorem prog_wrong {p} (a w) (s := mnS) (d : look mnNs (p a w s) ≠ look mnNs (
 /-- The module None is `__main__` too: then nothing would be discovered. -/
 theorem prog_wrong1 : ¬ProgL (fun a => prog { a with module := if a.module = some .none then none else a.module }) := prog_wrong { module := some .none } w0 (d := by decide +kernel)
 /-- `__import__('a.b')` is taken for a.b. -/
-theorem prog_wrong2 : ¬ProgL (fun a => prog { a with module := a.module.map fun m => match m with | .str t => .str (t.takeWhile (· ≠ 46)) | m => m }) := prog_wrong { module := some (st "a.b") } w0 (d := by decide +kernel)
+theorem prog_wrong2 : ¬ProgL (fun a => prog { a with module := a.module.map fun m => match m with | .str t => .str (t.takeWhile (· ≠ 46)) | m => m }) := prog_wrong { module := some (st "a.b") } (by_ [("isinstance", yes)]) (d := by decide +kernel)
 /-- Other defaults: no exit, verbosity 2 -/
 theorem prog_wrong3 : ¬ProgL (fun a => prog { a with exit := some (dflt a.exit (.bool false)) }) := prog_wrong {} w0 (d := by decide +kernel)
 theorem prog_wrong4 : ¬ProgL (fun a => prog { a with verbosity := some (dflt a.verbosity (.int 2)) }) := prog_wrong {} w0 (d := by decide +kernel)
@@ -129,50 +133,54 @@ theorem prog_wrong5 : ¬ProgL (fun a => do let l ← sysM "warnoptions"; set "sy
 theorem prog_wrong6 : ¬ProgL (fun a => altered (renamed "self.parseArgs" fun c => { c with args := [st "b"] }) (prog a)) := prog_wrong {} w0 (d := by decide +kernel)
 /-- An argv that is given is not looked at. -/
 theorem prog_wrong7 : ¬ProgL (fun a => prog { a with argv := none }) := prog_wrong { argv := some (V.list [st "z"]) } w0 (d := by decide +kernel)
+/-- `if type(module) is str`: a module of a subclass of str is kept as it is. -/
+theorem prog_wrong8 : ¬ProgL (fun a => altered (fun c => c) (match a.module with | some (.obj n) => (fun w s => prog a { w with run := fun c s => if c = ⟨cs "isinstance", [.obj n, cls "str"], []⟩ then (no, s.attrs) else w.run c s } s) | _ => prog a)) := prog_wrong { module := some (.obj 7) } (by_ [("isinstance", yes), ("getattr", o 8), ("()", .ok (V.list [st "a", st "b"]))]) (d := by decide +kernel)
 /-- What is asked for is obj 8. -/
 def askW : World := by_ [("getattr", o 8)]
 def ParseArgsL (p : T × V → M V) : Prop := Obeys (fun a => ParseArgsAt a.1 a.2) p
 theorem parseArgs_law : ParseArgsL fun a => parseArgsU a.1 a.2 := obeys fun _ _ _ _ => parseArgsU_iff
-theorem parseArgs_wrong {p} (l : List String) (s) (d : look mnNs (p (C1, V.list (l.map st)) askW s) ≠ look mnNs (parseArgsU C1 (V.list (l.map st)) askW s)) : ¬ParseArgsL p := not_obeys (f := fun a : T × V => parseArgsU a.1 a.2) (fun _ _ _ _ => parseArgsU_iff) mnNs _ askW s d
+theorem parseArgs_wrong {p} (l : List String) (s) (w := askW) (d : look mnNs (p (C1, V.list (l.map st)) w s) ≠ look mnNs (parseArgsU C1 (V.list (l.map st)) w s)) : ¬ParseArgsL p := not_obeys (f := fun a : T × V => parseArgsU a.1 a.2) (fun _ _ _ _ => parseArgsU_iff) mnNs _ w s d
 /-- `discover` with a big letter is a name. -/
 theorem parseArgs_wrong1 : ¬ParseArgsL (fun a => if a.2 = V.list [st "p", st "Discover"] then do let _ ← call "self._initArgParsers"; mainParse a.1 a.2; if (← truthM (← sf a.1 "tests")) = true then chooseNames a.1 else do let _ ← call "self._do_discovery" [← newM 0 .nil]; return .none else parseArgsU a.1 a.2) :=
-  parseArgs_wrong ["p", "Discover"] (mnS) (by decide +kernel)
+  parseArgs_wrong ["p", "Discover"] (mnS) (d := by decide +kernel)
 /-- The word discover is handed on. -/
-theorem parseArgs_wrong2 : ¬ParseArgsL (fun a => altered (renamed "self._do_discovery" fun c => { c with args := [V.list [st "discover", st "x"]] }) (parseArgsU a.1 a.2)) := parseArgs_wrong ["p", "discover", "x"] (mnS) (by decide +kernel)
+theorem parseArgs_wrong2 : ¬ParseArgsL (fun a => altered (renamed "self._do_discovery" fun c => { c with args := [V.list [st "discover", st "x"]] }) (parseArgsU a.1 a.2)) := parseArgs_wrong ["p", "discover", "x"] (mnS) (d := by decide +kernel)
 /-- With a module too -/
-theorem parseArgs_wrong3 : ¬ParseArgsL (fun a => do let m ← orClass "self.module" .none; set "self.module" .none; let r ← parseArgsU a.1 a.2; set "self.module" m; return r) := parseArgs_wrong ["p", "discover"] (mnS [("self.module", .obj 5)]) (by decide +kernel)
+theorem parseArgs_wrong3 : ¬ParseArgsL (fun a => do let m ← orClass "self.module" .none; set "self.module" .none; let r ← parseArgsU a.1 a.2; set "self.module" m; return r) := parseArgs_wrong ["p", "discover"] (mnS [("self.module", .obj 5)]) (d := by decide +kernel)
 /-- Without tests nothing is discovered. -/
-theorem parseArgs_wrong4 : ¬ParseArgsL (fun a => do let _ ← call "self._initArgParsers"; mainParse a.1 a.2; chooseNames a.1) := parseArgs_wrong ["p"] (mnS) (by decide +kernel)
+theorem parseArgs_wrong4 : ¬ParseArgsL (fun a => do let _ ← call "self._initArgParsers"; mainParse a.1 a.2; chooseNames a.1) := parseArgs_wrong ["p"] (mnS) (d := by decide +kernel)
 /-- defaultTest comes before the tests of the command line. -/
-theorem parseArgs_wrong5 : ¬ParseArgsL (fun a => do let t ← sf a.1 "tests"; set "self.tests" .nil; let r ← parseArgsU a.1 a.2; set "self.tests" t; return r) := parseArgs_wrong ["p", "a"] (mnS [("self.module", .obj 5), ("self.tests", V.list [st "a"]), ("self.defaultTest", st "d")]) (by decide +kernel)
+theorem parseArgs_wrong5 : ¬ParseArgsL (fun a => do let t ← sf a.1 "tests"; set "self.tests" .nil; let r ← parseArgsU a.1 a.2; set "self.tests" t; return r) := parseArgs_wrong ["p", "a"] (mnS [("self.module", .obj 5), ("self.tests", V.list [st "a"]), ("self.defaultTest", st "d")]) (d := by decide +kernel)
 /-- A defaultTest that is a text is a list of its letters. -/
-theorem parseArgs_wrong6 : ¬ParseArgsL (fun a => clAfter (parseArgsU a.1 a.2) [("self.testNames", V.list [st "a", st "b"])]) := parseArgs_wrong ["p"] (mnS [("self.module", .obj 5), ("self.defaultTest", st "ab")]) (by decide +kernel)
+theorem parseArgs_wrong6 : ¬ParseArgsL (fun a => clAfter (parseArgsU a.1 a.2) [("self.testNames", V.list [st "a", st "b"])]) := parseArgs_wrong ["p"] (mnS [("self.module", .obj 5), ("self.defaultTest", st "ab")]) (d := by decide +kernel)
+/-- `if type(self.defaultTest) is str`: a name of a subclass of str is taken letter by letter. -/
+theorem parseArgs_wrong7 : ¬ParseArgsL (fun a w s => parseArgsU a.1 a.2 { w with run := fun c s => if c.fn = cs "isinstance" then (no, s.attrs) else w.run c s } s) := parseArgs_wrong ["p"] (mnS [("self.module", .obj 5), ("self.defaultTest", .obj 7)]) (by_ [("getattr", o 8), ("isinstance", yes), ("iter", .ok (V.list [st "a"]))]) (d := by decide +kernel)
 def DoDiscoveryL (p : V × Option V → M V) : Prop := Obeys DoDiscoveryAt p
 theorem doDiscovery_law : DoDiscoveryL doDiscovery := obeys fun _ _ _ _ => doDiscovery_iff
 theorem doDiscovery_wrong {p} (a s) (d : look mnNs (p a askW s) ≠ look mnNs (doDiscovery a askW s)) : ¬DoDiscoveryL p := not_obeys (At := DoDiscoveryAt) (fun _ _ _ _ => doDiscovery_iff) mnNs a askW s d
 /-- Another pattern -/
-theorem doDiscovery_wrong1 : ¬DoDiscoveryL (fun a => clAfter (doDiscovery a) [("self.pattern", st "test_*.py")]) := doDiscovery_wrong (.nil, none) (mnS) (by decide +kernel)
+theorem doDiscovery_wrong1 : ¬DoDiscoveryL (fun a => clAfter (doDiscovery a) [("self.pattern", st "test_*.py")]) := doDiscovery_wrong (.nil, none) (mnS) (d := by decide +kernel)
 /-- The defaults come behind the arguments: `discover -s tests` begins in '.'. -/
 theorem doDiscovery_wrong2 : ¬DoDiscoveryL (fun a => do let _ ← meth (← orClass "self._discovery_parser" .none) "parse_args" [a.1, me]; doDiscovery (.none, a.2)) :=
-  not_obeys (At := DoDiscoveryAt) (fun _ _ _ _ => doDiscovery_iff) mnNs (.nil, none) ⟨fun c s => (o 8, if c.fn = cs "()" then fun n => if n = cs "self.start" then some (st "tests") else s.attrs n else s.attrs), fun _ _ => ([], none)⟩ mnS (by decide +kernel)
+  not_obeys (At := DoDiscoveryAt) (fun _ _ _ _ => doDiscovery_iff) mnNs (.nil, none) ⟨fun c s => (o 8, if c.fn = cs "()" then fun n => if n = cs "self.start" then some (st "tests") else s.attrs n else s.attrs), fun _ _ => ([], none)⟩ mnS (d := by decide +kernel)
 /-- The class Loader is dropped. -/
-theorem doDiscovery_wrong3 : ¬DoDiscoveryL (fun a => doDiscovery (a.1, none)) := doDiscovery_wrong (.nil, some (.obj 7)) (mnS) (by decide +kernel)
+theorem doDiscovery_wrong3 : ¬DoDiscoveryL (fun a => doDiscovery (a.1, none)) := doDiscovery_wrong (.nil, some (.obj 7)) (mnS) (d := by decide +kernel)
 /-- An empty list of arguments is taken for None. -/
-theorem doDiscovery_wrong4 : ¬DoDiscoveryL (fun a => if a.1 = .nil then doDiscovery (.none, a.2) else doDiscovery a) := doDiscovery_wrong (.nil, none) (mnS) (by decide +kernel)
+theorem doDiscovery_wrong4 : ¬DoDiscoveryL (fun a => if a.1 = .nil then doDiscovery (.none, a.2) else doDiscovery a) := doDiscovery_wrong (.nil, none) (mnS) (d := by decide +kernel)
 abbrev TestsArgs := T × Option V × Option V
 def CreateTestsL (p : TestsArgs → M V) : Prop := Obeys CreateTestsAt p
 theorem createTests_law : CreateTestsL createTests := obeys fun _ _ _ _ => createTests_iff
 theorem createTests_wrong {p} (a : Option V × Option V) (s) (d : look mnNs (p (C1, a) askW s) ≠ look mnNs (createTests (C1, a) askW s)) : ¬CreateTestsL p := not_obeys (At := CreateTestsAt) (fun _ _ _ _ => createTests_iff) mnNs _ askW s d
 /-- The patterns of -k are not handed to the loader. -/
-theorem createTests_wrong1 : ¬CreateTestsL (fun a => makeTests a.1 (dflt a.2.1 (.bool false)) (dflt a.2.2 .none)) := createTests_wrong (none, none) (mnS [("self.testNamePatterns", V.list [st "*a*"])]) (by decide +kernel)
+theorem createTests_wrong1 : ¬CreateTestsL (fun a => makeTests a.1 (dflt a.2.1 (.bool false)) (dflt a.2.2 .none)) := createTests_wrong (none, none) (mnS [("self.testNamePatterns", V.list [st "*a*"])]) (d := by decide +kernel)
 /-- The class Loader is not used. -/
-theorem createTests_wrong2 : ¬CreateTestsL (fun a => createTests (a.1, a.2.1, none)) := createTests_wrong (some (.bool true), some (.obj 7)) (mnS) (by decide +kernel)
+theorem createTests_wrong2 : ¬CreateTestsL (fun a => createTests (a.1, a.2.1, none)) := createTests_wrong (some (.bool true), some (.obj 7)) (mnS) (d := by decide +kernel)
 /-- The names are looked for without the module. -/
-theorem createTests_wrong3 : ¬CreateTestsL (fun a => altered (renamed "()" fun c => { c with args := c.args.take 2 }) (createTests a)) := createTests_wrong (none, none) (mnS [("self.testNames", V.list [st "a"]), ("self.module", .obj 5)]) (by decide +kernel)
+theorem createTests_wrong3 : ¬CreateTestsL (fun a => altered (renamed "()" fun c => { c with args := c.args.take 2 }) (createTests a)) := createTests_wrong (none, none) (mnS [("self.testNames", V.list [st "a"]), ("self.module", .obj 5)]) (d := by decide +kernel)
 /-- Another default: discovery -/
-theorem createTests_wrong4 : ¬CreateTestsL (fun a => createTests (a.1, some (dflt a.2.1 (.bool true)), a.2.2)) := createTests_wrong (none, none) (mnS) (by decide +kernel)
+theorem createTests_wrong4 : ¬CreateTestsL (fun a => createTests (a.1, some (dflt a.2.1 (.bool true)), a.2.2)) := createTests_wrong (none, none) (mnS) (d := by decide +kernel)
 /-- An empty tuple of names is taken for None. -/
-theorem createTests_wrong5 : ¬CreateTestsL (fun a => do (if (← sf a.1 "testNames") = .nil then set "self.testNames" .none else return () : M Unit); createTests a) := createTests_wrong (none, none) (mnS [("self.testNames", .nil)]) (by decide +kernel)
+theorem createTests_wrong5 : ¬CreateTestsL (fun a => do (if (← sf a.1 "testNames") = .nil then set "self.testNames" .none else return () : M Unit); createTests a) := createTests_wrong (none, none) (mnS [("self.testNames", .nil)]) (d := by decide +kernel)
 
 /-! ### The run -/
 def RunTestsL (p : T → M V) : Prop := Obeys RunTestsAt p

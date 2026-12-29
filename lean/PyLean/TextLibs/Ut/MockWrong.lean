@@ -184,6 +184,14 @@ theorem checksig_wrong {p} (w) (d : look mkNs (p fnA w ab) ≠ look mkNs (checks
 theorem checksig_wrong1 : ¬ChecksigL (fun a => checksig a.1 a.2.1 []) := checksig_wrong (tell [o 2]) (by decide +kernel)
 theorem checksig_wrong2 : ¬ChecksigL (fun a => methK a.1 "bind" a.2.1 a.2.2) := checksig_wrong (tell [o 2, o 3]) (by decide +kernel)
 theorem checksig_wrong3 : ¬ChecksigL (fun a => do let _ ← methK a.1 "bind_partial" a.2.1 a.2.2; return .none) := checksig_wrong (tell [o 2]) (by decide +kernel)
+def ChecksigSelfL (p : FnArgs → M V) : Prop := Obeys (fun a => ChecksigSelfAt a.1 a.2.1 a.2.2) p
+theorem checksigSelf_law : ChecksigSelfL fun a => checksigSelf a.1 a.2.1 a.2.2 := obeys fun _ _ _ _ => checksigSelf_iff
+theorem checksigSelf_wrong {p} (a : FnArgs) (w) (d : look mkNs (p a w ab) ≠ look mkNs (checksigSelf a.1 a.2.1 a.2.2 w ab)) : ¬ChecksigSelfL p := not_obeys (f := fun a : FnArgs => checksigSelf a.1 a.2.1 a.2.2) (fun _ _ _ _ => checksigSelf_iff) mkNs a w ab d
+/-- `def checksig(*args, **kwargs)`: the mock itself is bound as the first argument. -/
+theorem checksigSelf_wrong1 : ¬ChecksigSelfL (fun a => checksig a.1 a.2.1 a.2.2) := checksigSelf_wrong fnA (tell [o 2]) (by decide +kernel)
+theorem checksigSelf_wrong2 : ¬ChecksigSelfL (fun a => checksigSelf a.1 a.2.1 []) := checksigSelf_wrong fnA (tell [o 2]) (by decide +kernel)
+/-- A call without self is let through. -/
+theorem checksigSelf_wrong3 : ¬ChecksigSelfL (fun a => if a.2.1 = [] then checksig a.1 [] a.2.2 else checksigSelf a.1 a.2.1 a.2.2) := checksigSelf_wrong (.obj 1, [], []) (tell [o 2]) (by decide +kernel)
 
 /-- The function that _set_signature makes has another name than the mock has in its namespace, which its body calls. -/
 def AutospecNames : Prop := ∀ (a : V × V × Option V) (w : World) (s : S), ∀ c ∈ (setSig a w s).2.log.drop s.log.length, c.fn = cs "exec" → c.args.head? ≠ some (.str (funSrc (cs "mock")))
@@ -196,6 +204,6 @@ def SentinelsHere : Prop := SentObjInitL sentObjInit ∧ SentObjTextL sentObjTex
 theorem sentinelsHere : SentinelsHere := ⟨sentObjInit_law, sentObjText_law, sentInit_law, sentGet_law, sentModule_law⟩
 def KindsHere : Prop := IsAsyncObjL isAsyncObj ∧ IsAsyncFuncL isAsyncFunc ∧ IsInstMockL isInstMock ∧ IsExcL isExc ∧ ExtractMockL extractMock ∧ CallableL callableU ∧ IsListL isListU ∧ InstCallableL instCallable ∧ IsMagicL isMagic
 theorem kindsHere : KindsHere := ⟨isAsyncObj_law, isAsyncFunc_law, isInstMock_law, isExc_law, extractMock_law, callable_law, isListU_law, instCallable_law, isMagic_law⟩
-def SignaturesHere : Prop := GetSigL getSig ∧ (CopyDetailsL fun a => copyDetails a.1 a.2) ∧ CheckSigL checkSig ∧ SetSigL setSig ∧ ChecksigL fun a => checksig a.1 a.2.1 a.2.2
-theorem signaturesHere : SignaturesHere := ⟨getSig_law, copyDetails_law, checkSig_law, setSig_law, checksig_law⟩
+def SignaturesHere : Prop := GetSigL getSig ∧ (CopyDetailsL fun a => copyDetails a.1 a.2) ∧ CheckSigL checkSig ∧ SetSigL setSig ∧ (ChecksigL fun a => checksig a.1 a.2.1 a.2.2) ∧ ChecksigSelfL fun a => checksigSelf a.1 a.2.1 a.2.2
+theorem signaturesHere : SignaturesHere := ⟨getSig_law, copyDetails_law, checkSig_law, setSig_law, checksig_law, checksigSelf_law⟩
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

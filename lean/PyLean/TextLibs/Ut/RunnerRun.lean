@@ -250,14 +250,31 @@ theorem ranLine_iff {β : Type} {c r t w s} {y : R β} {K} {k : Unit → S → R
   split
   · next q => exact ⟨fun l => l.1 q, fun l => ⟨fun _ => l, fun p => absurd q p⟩⟩
   · next q => exact ⟨fun l => l.2 q, fun l => ⟨fun p => absurd p q, fun _ => l⟩⟩
+/-- `len(v)` as the member of map(): three names wait for the members, and got of them are there. The StopIteration of a len is the end of map(), so that there are too few. -/
+def fewLens (got : Nat) : X := valueX (cs "not enough values to unpack (expected 3, got " ++ (Bd.num got ++ cs ")"))
+def mapLen (got : Nat) (v : V) : M Int := tryX (lenM v) ["StopIteration"] fun _ => raise (fewLens got)
+def MapLen {β : Type} (got : Nat) (v : V) (w : World) (s : S) (y : R β) (K : Int → S → Prop) : Prop := (∀ n, sizeOf v = some n → K n s) ∧ (sizeOf v = none → (plain v = true → y = (.error (lenX v), s)) ∧
+  (¬plain v = true → Or (w.ask "len" [v] s) ["StopIteration"] y (fun _ s => y = (.error (fewLens got), s)) fun n s => AnInt n s y fun n => K n s))
+theorem mapLen_iff {β : Type} {g v w s} {y : R β} {K} {k : Int → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : MapLen g v w s y K ↔ y = Then (mapLen g v w s) k := by
+  unfold MapLen mapLen; rw [opt_iff, try_run, then_else]; unfold lenM; cases sizeOf v with
+  | some n => exact h _ _
+  | none =>
+    dsimp only; rw [ite_run]
+    by_cases p : plain v = true
+    · rw [if_pos p]; exact ⟨fun l => l.1 p, fun l => ⟨fun _ => l, fun q => absurd p q⟩⟩
+    · rw [if_neg p]; refine Iff.trans ⟨fun l => l.2 p, fun l => ⟨fun q => absurd q p, fun _ => l⟩⟩ ?_
+      rw [bind_run, ask_run]; refine (or_iff (k := fun n s => Then (anInt n w s) k) (fun _ _ => Iff.rfl) fun _ _ => anInt_iff fun _ => h _ _).trans ?_
+      rcases w.ask "len" [v] s with ⟨e | n, s⟩
+      · unfold Else Then; dsimp only; split <;> rfl
+      · cases n <;> rfl
 /-- The three counts (:277-285): an AttributeError of the reading, not one of len, means 0 for all. -/
 def counts (result : V) : M (Int × Int × Int) := do
   match ← tryO (do let e ← readP result "expectedFailures"; let u ← readP result "unexpectedSuccesses"; return (e, u, ← readP result "skipped")) ["AttributeError"] with
   | none => return (0, 0, 0)
-  | some (e, u, k) => do let e ← lenM e; let u ← lenM u; return (e, u, ← lenM k)
+  | some (e, u, k) => do let e ← mapLen 0 e; let u ← mapLen 1 u; return (e, u, ← mapLen 2 k)
 def Counts {β : Type} (result : V) (w : World) (s : S) (y : R β) (K : Int → Int → Int → S → Prop) : Prop :=
   ∀ x : R (V × V × V), (ReadP result "expectedFailures" w s x fun e s => ReadP result "unexpectedSuccesses" w s x fun u s => ReadP result "skipped" w s x fun k s => x = (.ok (e, u, k), s)) →
-    Or x ["AttributeError"] y (fun _ s => K 0 0 0 s) fun r s => Len r.1 w s y fun e s => Len r.2.1 w s y fun u s => Len r.2.2 w s y fun k s => K e u k s
+    Or x ["AttributeError"] y (fun _ s => K 0 0 0 s) fun r s => MapLen 0 r.1 w s y fun e s => MapLen 1 r.2.1 w s y fun u s => MapLen 2 r.2.2 w s y fun k s => K e u k s
 theorem counts_iff {β : Type} {r w s} {y : R β} {K} {k : Int × Int × Int → S → R β} (h : ∀ a b c s, K a b c s ↔ y = k (a, b, c) s) : Counts r w s y K ↔ y = Then (counts r w s) k := by
   have e : ∀ x : R (V × V × V), (ReadP r "expectedFailures" w s x fun e s => ReadP r "unexpectedSuccesses" w s x fun u s => ReadP r "skipped" w s x fun k s => x = (.ok (e, u, k), s)) ↔
       x = (do let e ← readP r "expectedFailures"; let u ← readP r "unexpectedSuccesses"; return (e, u, ← readP r "skipped") : M (V × V × V)) w s := fun x => by
@@ -265,7 +282,7 @@ theorem counts_iff {β : Type} {r w s} {y : R β} {K} {k : Int × Int × Int →
   unfold Counts counts; rw [one_iff e]; show _ ↔ y = Then (Then (tryO _ _ w s) _) k; rw [then_then, tryO_run]
   refine or_iff (fun _ _ => h _ _ _ _) fun a s => ?_
   obtain ⟨a, b, d⟩ := a; dsimp only; simp only [bind_run, then_then, pure_run, then_ok]
-  exact len_iff fun _ _ => len_iff fun _ _ => len_iff fun _ _ => h _ _ _ _
+  exact mapLen_iff fun _ _ => mapLen_iff fun _ _ => mapLen_iff fun _ _ => h _ _ _ _
 /-- `if n: infos.append(f"{t.<colour>}<word>={n}{t.reset}")` -/
 def infoPart (t : V) (colour word : String) (n : Int) : M (List T) := if n ≠ 0 then do
     let a ← tint t colour; let d ← numT n; let r ← tint t "reset"; return [a ++ (cs word ++ (cs "=" ++ (d ++ r)))]

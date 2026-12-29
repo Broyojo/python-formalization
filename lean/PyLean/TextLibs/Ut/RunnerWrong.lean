@@ -41,6 +41,8 @@ theorem writelnAttr_wrong2 : ¬WritelnAttrL (fun a => do if a = st "stream" then
 theorem writelnAttr_wrong3 : ¬WritelnAttrL (fun a => do if (← attr (cs "self.stream")) = none then attrErr a else writelnAttr a) := writelnAttr_wrong (st "write") ab (by decide +kernel)
 /-- The attribute of self, not of the stream -/
 theorem writelnAttr_wrong4 : ¬WritelnAttrL (fun a => altered (renamed "getattr" fun c => { c with args := [me, a] }) (writelnAttr a)) := writelnAttr_wrong (st "write") (ttS true true) (by decide +kernel)
+/-- `raise AttributeError(str(attr))`: an attr that is an object is asked for its text. -/
+theorem writelnAttr_wrong5 : ¬WritelnAttrL (fun a => do if (← truthM (← eqM (st "stream") a)) = true then raise (attrArgX (← strM a)) else writelnAttr a) := not_obeys (At := WritelnAttrAt) (fun _ _ _ _ => writelnAttr_iff) ttNs (.obj 1) (by_ [("==", yes), ("str", .error (builtinX "KeyError" ["LookupError"])), ("AttributeError", .ok (excObj (attrArgX (cs "x"))))]) ab (by decide +kernel)
 def WritelnL (p : Option V → M V) : Prop := Obeys WritelnAt p
 theorem writeln_law : WritelnL writelnA := obeys fun _ _ _ _ => writelnA_iff
 theorem writeln_wrong {p} (a w) (d : look ttNs (p a w ab) ≠ look ttNs (writelnA a w ab)) : ¬WritelnL p := not_obeys (At := WritelnAt) (fun _ _ _ _ => writelnA_iff) ttNs a w ab d
@@ -174,30 +176,41 @@ theorem addUnexpectedT_wrong2 : ¬AddUnexpectedTL (fun a => addLike "addUnexpect
 theorem addUnexpectedT_wrong3 : ¬AddUnexpectedTL (fun a => addLike "addSuccess" (fun x => [x.1]) (fun c _ => markW c "writeln" "fail" "unexpected success") (fun c _ => markW c "write" "fail" "u") (a.1, a.2, .none)) := addUnexpectedT_wrong (ttS false false) (by decide +kernel)
 
 /-! ### The errors at the end -/
-def PrintErrorsTL (p : T → M V) : Prop := Obeys PrintErrorsTAt p
-theorem printErrorsT_law : PrintErrorsTL printErrorsT := obeys fun _ _ _ _ => printErrorsT_iff
-theorem printErrorsT_wrong {p} (s) (d : look ttNs (p C1 (rnW []) s) ≠ look ttNs (printErrorsT C1 (rnW []) s)) : ¬PrintErrorsTL p := not_obeys (At := PrintErrorsTAt) (fun _ _ _ _ => printErrorsT_iff) ttNs C1 _ s d
-/-- The empty line comes in the quiet mode too. -/
-theorem printErrorsT_wrong1 : ¬PrintErrorsTL (fun c => do let t ← sf c "_theme"; let _ ← eitherM (← sf c "dots") (sf c "showAll"); sayW c "writeln" []; sayW c "flush" []; errorLists c t) := printErrorsT_wrong (ttS false false) (by decide +kernel)
-/-- The failures first -/
-theorem printErrorsT_wrong2 : ¬PrintErrorsTL (fun c => do let a ← sf c "errors"; let b ← sf c "failures"; puts [(cs "self.errors", b), (cs "self.failures", a)]; let r ← printErrorsT c; puts [(cs "self.errors", a), (cs "self.failures", b)]; return r) := printErrorsT_wrong (ttS false false) (by decide +kernel)
+def PrintErrorsTL (p : T → Nat → World → S → Option (R V)) : Prop := ∀ c, LoopFrom (PrintErrorsTAt c) (.start, .none) (p c)
+theorem printErrorsT_law : PrintErrorsTL fun c n => loopM (printErrorsT c) n (.start, .none) := fun _ => loop_from printErrorsT_iff _
+theorem printErrorsT_wrong {p} (s) (w := rnW []) (d : (seen ttNs (p C1 9 w s)).isSome = true ∧ (seen ttNs (loopM (printErrorsT C1) 9 (.start, .none) w s)).isSome = true ∧ seen ttNs (p C1 9 w s) ≠ seen ttNs (loopM (printErrorsT C1) 9 (.start, .none) w s)) : ¬PrintErrorsTL p :=
+  fun L => loop_wrong (p := fun n _ => p C1 n) printErrorsT_iff ttNs 9 (.start, .none) w s d (L C1)
+/-- It as one program, for up to seven unexpected successes -/
+def errorsRun (c : T) : M V := nine (printErrorsT c) .none
+/-- The empty line is written in every case. -/
+theorem printErrorsT_wrong1 : ¬PrintErrorsTL (fun c => always (do let d ← sf c "dots"; set "self.dots" (.bool true); let r ← errorsRun c; set "self.dots" d; return r)) := printErrorsT_wrong (ttS false false) (d := by decide +kernel)
+/-- The failures are told under ERROR. -/
+theorem printErrorsT_wrong2 : ¬PrintErrorsTL (fun c => always (do let a ← sf c "errors"; let b ← sf c "failures"; puts [(cs "self.errors", b), (cs "self.failures", a)]; let r ← errorsRun c; puts [(cs "self.errors", a), (cs "self.failures", b)]; return r)) := printErrorsT_wrong (ttS false false) (d := by decide +kernel)
 /-- The unexpected successes are not told. -/
-theorem printErrorsT_wrong3 : ¬PrintErrorsTL (fun c => do let u ← sf c "unexpectedSuccesses"; set "self.unexpectedSuccesses" .nil; let r ← printErrorsT c; set "self.unexpectedSuccesses" u; return r) := printErrorsT_wrong (ttS false false) (by decide +kernel)
-/-- A result without the attribute unexpectedSuccesses is an error. -/
-theorem printErrorsT_wrong4 : ¬PrintErrorsTL (fun c => do let r ← printErrorsT c; let _ ← sf c "unexpectedSuccesses"; return r) := printErrorsT_wrong (have_ [("self.stream", .obj 50), ("self.showAll", .bool false), ("self.dots", .bool false), ("self._theme", .obj 60), ("self.errors", .obj 61), ("self.failures", .obj 62)]) (by decide +kernel)
+theorem printErrorsT_wrong3 : ¬PrintErrorsTL (fun c => always (do let u ← sf c "unexpectedSuccesses"; set "self.unexpectedSuccesses" .nil; let r ← errorsRun c; set "self.unexpectedSuccesses" u; return r)) := printErrorsT_wrong (ttS false false) (d := by decide +kernel)
+/-- An object without unexpectedSuccesses is an error. -/
+theorem printErrorsT_wrong4 : ¬PrintErrorsTL (fun c => always (do let r ← errorsRun c; let _ ← sf c "unexpectedSuccesses"; return r)) := printErrorsT_wrong (have_ [("self.stream", .obj 50), ("self.showAll", .bool false), ("self.dots", .bool false), ("self._theme", .obj 60), ("self.errors", .obj 61), ("self.failures", .obj 62)]) (d := by decide +kernel)
+/-- `for test in list(unexpectedSuccesses)`: when the iterator raises, no test is told. -/
+theorem printErrorsT_wrong5 : ¬PrintErrorsTL (fun c n => loopM (atOnce (printErrorsT c)) n (.start, .none)) := printErrorsT_wrong (ttS false false [("self.unexpectedSuccesses", .obj 9)]) (onceW (rnW [] [("bool", yes)])) (d := by decide +kernel)
 abbrev ListArgs := T × V × V
-def PrintErrorListL (p : ListArgs → M V) : Prop := Obeys (fun a => PrintErrorListAt a.1 a.2.1 a.2.2) p
-theorem printErrorList_law : PrintErrorListL fun a => printErrorList a.1 a.2.1 a.2.2 := obeys fun _ _ _ _ => printErrorList_iff
-theorem printErrorList_wrong {p} (l s) (d : look ttNs (p (C1, st "ERROR", V.list l) (rnW []) s) ≠ look ttNs (printErrorList C1 (st "ERROR") (V.list l) (rnW []) s)) : ¬PrintErrorListL p := not_obeys (f := fun a : ListArgs => printErrorList a.1 a.2.1 a.2.2) (fun _ _ _ _ => printErrorList_iff) ttNs _ _ s d
-def oneErr (e : V) : List V := [V.list [.obj 1, e]]
+def PrintErrorListL (p : ListArgs → Nat → World → S → Option (R V)) : Prop := ∀ a, LoopFrom (PrintErrorListAt a.1 a.2.1 a.2.2) (.start, .none) (p a)
+theorem printErrorList_law : PrintErrorListL fun a n => loopM (printErrorList a.1 a.2.1 a.2.2) n (.start, .none) := fun _ => loop_from printErrorList_iff _
+theorem printErrorList_wrong {p} (l s) (w := rnW []) (d : (seen ttNs (p (C1, st "ERROR", l) 9 w s)).isSome = true ∧ (seen ttNs (loopM (printErrorList C1 (st "ERROR") l) 9 (.start, .none) w s)).isSome = true ∧ seen ttNs (p (C1, st "ERROR", l) 9 w s) ≠ seen ttNs (loopM (printErrorList C1 (st "ERROR") l) 9 (.start, .none) w s)) :
+    ¬PrintErrorListL p := fun L => loop_wrong (p := fun n _ => p (C1, st "ERROR", l) n) printErrorList_iff ttNs 9 (.start, .none) w s d (L _)
+def oneErr (e : V) : V := V.list [V.list [.obj 1, e]]
+def listRun (a : ListArgs) : M V := nine (printErrorList a.1 a.2.1 a.2.2) .none
 /-- One flush at the end -/
-theorem printErrorList_wrong1 : ¬PrintErrorListL (fun a => do let r ← printErrorList a.1 a.2.1 a.2.2; sayW a.1 "flush" []; return r) := printErrorList_wrong [] (ttS true true) (by decide +kernel)
+theorem printErrorList_wrong1 : ¬PrintErrorListL (fun a => always (do let r ← listRun a; sayW a.1 "flush" []; return r)) := printErrorList_wrong .nil (ttS true true) (d := by decide +kernel)
 /-- `str(err)` for `"%s" % err` -/
-theorem printErrorList_wrong2 : ¬PrintErrorListL (fun a => do let t ← sf a.1 "_theme"; eachM (fun r => do let (u, e) ← unpackTwo r; errorRow a.1 a.2.1 t (V.list [u, .str (← strM e)])) (← iterM a.2.2); return .none) := printErrorList_wrong (oneErr (V.list [st "a"])) (ttS true true) (by decide +kernel)
+theorem printErrorList_wrong2 : ¬PrintErrorListL (fun a n => loopM (turnM (do let t ← sf a.1 "_theme"; opens a.2.2 t) (fun t r => do let (u, e) ← unpackTwo r; errorRow a.1 a.2.1 t (V.list [u, .str (← strM e)]); return t) fun _ => return .none) n (.start, .none)) := printErrorList_wrong (oneErr (V.list [st "a"])) (ttS true true) (d := by decide +kernel)
 /-- The two lines are changed for each other. -/
-theorem printErrorList_wrong3 : ¬PrintErrorListL (fun a => do puts [(cs "self.separator1", sepLine 70 45), (cs "self.separator2", sepLine 70 61)]; printErrorList a.1 a.2.1 a.2.2) := printErrorList_wrong (oneErr (st "a")) (ttS true true) (by decide +kernel)
+theorem printErrorList_wrong3 : ¬PrintErrorListL (fun a => always (do puts [(cs "self.separator1", sepLine 70 45), (cs "self.separator2", sepLine 70 61)]; listRun a)) := printErrorList_wrong (oneErr (st "a")) (ttS true true) (d := by decide +kernel)
 /-- An error that is no pair is passed over. -/
-theorem printErrorList_wrong4 : ¬PrintErrorListL (fun a => quiet (printErrorList a.1 a.2.1 a.2.2) "ValueError") := printErrorList_wrong [V.list [.obj 1]] (ttS true true) (by decide +kernel)
+theorem printErrorList_wrong4 : ¬PrintErrorListL (fun a => always (quiet (listRun a) "ValueError")) := printErrorList_wrong (V.list [V.list [.obj 1]]) (ttS true true) (d := by decide +kernel)
 /-- 80 characters -/
-theorem printErrorList_wrong5 : ¬PrintErrorListL (fun a => do (if (← attr (cs "self.separator1")) = none then set "self.separator1" (sepLine 80 61) else return () : M Unit); printErrorList a.1 a.2.1 a.2.2) := printErrorList_wrong (oneErr (st "a")) (ttS true true) (by decide +kernel)
+theorem printErrorList_wrong5 : ¬PrintErrorListL (fun a => always (do (if (← attr (cs "self.separator1")) = none then set "self.separator1" (sepLine 80 61) else return () : M Unit); listRun a)) := printErrorList_wrong (oneErr (st "a")) (ttS true true) (d := by decide +kernel)
+/-- `for test, err in list(errors)`: when the iterator raises, no error is told. -/
+theorem printErrorList_wrong6 : ¬PrintErrorListL (fun a n => loopM (atOnce (printErrorList a.1 a.2.1 a.2.2)) n (.start, .none)) := printErrorList_wrong (.obj 9) (ttS true true) (let w := rnW []; ⟨fun c s => if c.fn = cs "iter" then (o 5, s.attrs) else if c.fn = cs "next" then (if s.log.any (fun c => c.fn = cs "next") then .error RT else .ok (V.list [.obj 1, st "a"]), s.attrs) else w.run c s, w.lines⟩) (d := by decide +kernel)
+/-- `"%s" % (err,)`: an err of a subclass of tuple is shown as a whole. -/
+theorem printErrorList_wrong7 : ¬PrintErrorListL (fun a => always (asWhole (listRun a))) := printErrorList_wrong (oneErr (.obj 7)) (ttS true true [("%7", V.list [st "q"])]) (rnW [] [("str", .ok (st "x"))]) (d := by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

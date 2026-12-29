@@ -29,28 +29,34 @@ def IntoParts {β : Type} (w : World) (y : R β) (K : S → Prop) : List T → S
 theorem intoParts_iff {β : Type} {w} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : ∀ {l s}, IntoParts w y K l s ↔ y = Then (intoParts l w s) k
   | [], _ => h _
   | _ :: l, s => by unfold IntoParts intoParts; simp only [bind_run, then_then, then_set]; exact orClass_iff fun _ => readN_iff fun _ _ => intoParts_iff h
-/-- A text is the name of a module: `__import__` gives its first part. -/
-def takeModule (m : V) : M Unit := match m with
-  | .str t => do set "self.module" (← call "__import__" [.str t]); intoParts ((splitDots t).drop 1)
-  | m => set "self.module" m
-def TakeModule {β : Type} (m : V) (w : World) (s : S) (y : R β) (K : S → Prop) : Prop :=
-  (∀ t, m = .str t → On (w.ask "__import__" [.str t] s) y fun v s => ∀ a l, IsSplit t (a :: l) → IntoParts w y K l (s.put [(cs "self.module", v)])) ∧ ((∀ t, m ≠ .str t) → K (s.put [(cs "self.module", m)]))
-theorem takeModule_iff {β : Type} {m w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : TakeModule m w s y K ↔ y = Then (takeModule m w s) k := by
-  have o : ∀ m, (∀ t, m ≠ V.str t) → (TakeModule m w s y K ↔ y = Then (set "self.module" m w s) k) := fun m n => by
-    unfold TakeModule; rw [then_set]; exact ⟨fun l => (h _).1 (l.2 n), fun l => ⟨fun t e => absurd e (n t), fun _ => (h _).2 l⟩⟩
+/-- `module.split('.')[1:]`: the split of an object of a subclass of str is one call, which gives a list of texts. -/
+def laterParts (m : V) : M (List T) := match m with | .str t => return (splitDots t).drop 1 | m => do return (← textsAll (← listU (← meth m "split" [st "."]))).drop 1
+def LaterParts {β : Type} (m : V) (w : World) (s : S) (y : R β) (K : List T → S → Prop) : Prop := (∀ t, m = .str t → ∀ a l, IsSplit t (a :: l) → K l s) ∧
+  ((∀ t, m ≠ .str t) → Meth m "split" [.str (cs ".")] w s y fun v s => IsList v s y fun l => TextsAll s y l fun l => K (l.drop 1) s)
+theorem laterParts_iff {β : Type} {m w s} {y : R β} {K} {k : List T → S → R β} (h : ∀ l s, K l s ↔ y = k l s) : LaterParts m w s y K ↔ y = Then (laterParts m w s) k := by
+  have o : ∀ m, (∀ t, m ≠ V.str t) → (LaterParts m w s y K ↔ y = Then ((do return (← textsAll (← listU (← meth m "split" [st "."]))).drop 1 : M (List T)) w s) k) := fun m n => by
+    refine Iff.trans ⟨fun l => l.2 n, fun l => ⟨fun t e => absurd e (n t), fun _ => l⟩⟩ ?_
+    simp only [bind_run, then_then, pure_run, then_ok]; exact meth_iff fun _ _ => list_iff fun _ => textsAll_iff fun _ => h _ _
   cases m with
   | str t =>
-    unfold TakeModule takeModule; dsimp only; rw [bind_run, then_then]
-    have q : On (w.ask "__import__" [.str t] s) y (fun v s => ∀ a l, IsSplit t (a :: l) → IntoParts w y K l (s.put [(cs "self.module", v)])) ↔ y = Then (w.ask "__import__" [.str t] s) fun v s => Then ((do set "self.module" v; intoParts ((splitDots t).drop 1) : M Unit) w s) k := on_iff fun v s => by
-      rw [bind_run, then_set]
-      obtain ⟨a, l, e⟩ : ∃ a l, splitDots t = a :: l := by
-        cases e : splitDots t with
-        | nil => exact absurd e (split_iff.2 rfl : IsSplit t (splitDots t)).1
-        | cons a l => exact ⟨a, l, rfl⟩
-      rw [e, List.drop_one, List.tail_cons]
-      exact ⟨fun g => (intoParts_iff h).1 (g a l (split_iff.2 e.symm)), fun g b r z => by have z := split_iff.1 z; rw [e] at z; cases z; exact (intoParts_iff h).2 g⟩
-    exact ⟨fun l => q.1 (l.1 t rfl), fun l => ⟨fun u e => (by cases e; exact q.2 l), fun n => absurd rfl (n t)⟩⟩
+    refine Iff.trans ⟨fun l => l.1 t rfl, fun l => ⟨fun u e => (by cases e; exact l), fun n => absurd rfl (n t)⟩⟩ ?_
+    show _ ↔ y = k ((splitDots t).drop 1) s
+    obtain ⟨a, l, e⟩ : ∃ a l, splitDots t = a :: l := by
+      cases e : splitDots t with
+      | nil => exact absurd e (split_iff.2 rfl : IsSplit t (splitDots t)).1
+      | cons a l => exact ⟨a, l, rfl⟩
+    rw [e, List.drop_one, List.tail_cons, ← h]
+    exact ⟨fun g => g a l (split_iff.2 e.symm), fun g b r z => by have z := split_iff.1 z; rw [e] at z; cases z; exact g⟩
   | _ => exact o _ (by intro t e; cases e)
+/-- What isinstance says is a str is the name of a module: `__import__` gives its first part. -/
+def takeModule (m : V) : M Unit := do
+  if (← askM "isinstance" m (cls "str")) = true then do set "self.module" (← call "__import__" [m]); intoParts (← laterParts m)
+  else set "self.module" m
+def TakeModule {β : Type} (m : V) (w : World) (s : S) (y : R β) (K : S → Prop) : Prop := Ask "isinstance" m (.meth (cs "str")) w s y fun b s =>
+  (b = true → On (w.ask "__import__" [m] s) y fun v s => LaterParts m w (s.put [(cs "self.module", v)]) y fun l s => IntoParts w y K l s) ∧ (¬b = true → K (s.put [(cs "self.module", m)]))
+theorem takeModule_iff {β : Type} {m w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : TakeModule m w s y K ↔ y = Then (takeModule m w s) k := by
+  unfold TakeModule takeModule; simp only [bind_run, then_then, ite_run, then_ite, then_set, ask_run]
+  exact ask_iff fun _ _ => if_iff (on_iff fun _ _ => laterParts_iff fun _ _ => intoParts_iff h) (h _)
 def progW (module defaultTest argv testRunner testLoader exit verbosity failfast catchbreak buffer warnings tbLocals durations : V) : M V := do
   takeModule module
   let argv ← (if argv = .none then sysM "argv" else return argv : M V)
@@ -141,25 +147,20 @@ def goCreate : M V := do let _ ← call "self.createTests"; return .none
 def chooseNames (c : T) : M V := do
   if (← truthM (← sf c "tests")) = true then do set "self.testNames" (← call "_convert_names" [← sf c "tests"]); goCreate
   else do
-    match ← sf c "defaultTest" with
-    | .none => set "self.testNames" .none; goCreate
-    | .str t => set "self.testNames" (V.list [.str t]); goCreate
-    | d => do let l ← iterM d; (fun _ s => (.ok (), s.put [(cs "self.testNames", newOf s l)]) : M Unit); goCreate
+    let d ← sf c "defaultTest"
+    if d = .none then do set "self.testNames" .none; goCreate
+    else if (← askM "isinstance" d (cls "str")) = true then do set "self.testNames" (V.list [← sf c "defaultTest"]); goCreate
+    else do let l ← iterM (← sf c "defaultTest"); (fun _ s => (.ok (), s.put [(cs "self.testNames", newOf s l)]) : M Unit); goCreate
 def GoCreate (w : World) (y : R V) (s : S) : Prop := On (w.ask "self.createTests" [] s) y fun _ s => y = (.ok .none, s)
 def ChooseNames (c : T) (w : World) (y : R V) (s : S) : Prop := Self s c "tests" y fun t => Truth t w s y fun b s =>
   (b = true → Self s c "tests" y fun t => On (w.ask "_convert_names" [t] s) y fun n s => GoCreate w y (s.put [(cs "self.testNames", n)])) ∧
-  (¬b = true → Self s c "defaultTest" y fun d => match d with
-    | .none => GoCreate w y (s.put [(cs "self.testNames", .none)])
-    | .str t => GoCreate w y (s.put [(cs "self.testNames", V.list [.str t])])
-    | d => Iter d w s y fun l s => GoCreate w y (s.put [(cs "self.testNames", newOf s l)]))
+  (¬b = true → Self s c "defaultTest" y fun d => (d = .none → GoCreate w y (s.put [(cs "self.testNames", .none)])) ∧ (¬d = .none → Ask "isinstance" d (.meth (cs "str")) w s y fun b s =>
+    (b = true → Self s c "defaultTest" y fun d => GoCreate w y (s.put [(cs "self.testNames", .cons d .nil)])) ∧
+    (¬b = true → Self s c "defaultTest" y fun d => Iter d w s y fun l s => GoCreate w y (s.put [(cs "self.testNames", newOf s l)]))))
 theorem chooseNames_iff {c w y s} : ChooseNames c w y s ↔ y = chooseNames c w s := by
   have g : ∀ s, GoCreate w y s ↔ y = goCreate w s := fun s => by unfold GoCreate goCreate; rw [bind_run]; exact on_iff fun _ _ => Iff.rfl
   unfold ChooseNames chooseNames; simp only [bind_run, ite_run, ask_run]
-  refine self_iff fun _ => truth_iff fun _ _ => if_iff (self_iff fun _ => on_iff fun _ _ => g _) (self_iff fun d => ?_)
-  split
-  · exact g _
-  · exact g _
-  · rw [bind_run]; exact iter_iff fun _ _ => g _
+  exact self_iff fun _ => truth_iff fun _ _ => if_iff (self_iff fun _ => on_iff fun _ _ => g _) (self_iff fun _ => if_iff (g _) (ask_iff fun _ _ => if_iff (self_iff fun _ => g _) (self_iff fun _ => iter_iff fun _ _ => g _)))
 def parseArgsU (c : T) (argv : V) : M V := do
   let _ ← call "self._initArgParsers"
   if (← orClass "self.module" .none) = .none then do

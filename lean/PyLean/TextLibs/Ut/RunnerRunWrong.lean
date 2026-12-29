@@ -109,6 +109,8 @@ theorem runT_wrong10 : ¬RunTL (fun a => tryX (runT a.1 a.2) ["AttributeError"] 
 theorem runT_wrong11 : ¬RunTL (fun a => rewritten (fun t => if t = cs " (<w>skipped=1</>, <w>expected failures=1</>)" then cs " (<w>expected failures=1</>, <w>skipped=1</>)" else t) (runT a.1 a.2)) := runT_wrong (runWorld 3 0 0 1 0 1 yes) (runS) (by decide +kernel)
 /-- The durations are printed when they were not asked for. -/
 theorem runT_wrong12 : ¬RunTL (fun a => do let d ← sf a.1 "durations"; if d = .none then do set "self.durations" (.int 0); let r ← runT a.1 a.2; set "self.durations" d; return r else runT a.1 a.2) := runT_wrong (runWorld 1 0 0 0 0 0 yes) (runS) (by decide +kernel)
+/-- `len(a), len(b), len(c)` without map(): the StopIteration of a len goes on as it is. -/
+theorem runT_wrong13 : ¬RunTL (fun a => tryX (runT a.1 a.2) ["ValueError"] fun _ => raise (builtinX "StopIteration" [])) := runT_wrong (rnW [("testsRun", .ok (.int 1)), ("separator2", .error AE), ("expectedFailures", .ok .nil)] [("self._makeResult", o 2), ("()", yes), ("-", o 40), ("%.3f", .ok (st "0.100")), ("get_theme", o 60), ("warnings.catch_warnings", o 45), ("time.perf_counter", o 41), ("len", .error (builtinX "StopIteration" []))]) (runS) (by decide +kernel)
 
 /-! ### What the entries say -/
 def WritelnHere : Prop := WritelnInitL writelnInit ∧ WritelnAttrL writelnAttr ∧ WritelnL writelnA
@@ -118,7 +120,7 @@ theorem textResultHere : TextResultHere := ⟨textInit_law, description_law, sta
 def TextAddHere : Prop := (AddSubTestTL fun a => addSubTestT a.1 a.2.1 a.2.2.1 a.2.2.2) ∧ (AddSuccessTL fun a => addSuccessT a.1 a.2) ∧ (AddErrorTL fun a => addErrorT a.1 a.2.1 a.2.2) ∧ (AddFailureTL fun a => addFailureT a.1 a.2.1 a.2.2) ∧
   (AddSkipTL fun a => addSkipT a.1 a.2.1 a.2.2) ∧ (AddExpectedTL fun a => addExpectedT a.1 a.2.1 a.2.2) ∧ AddUnexpectedTL fun a => addUnexpectedT a.1 a.2
 theorem textAddHere : TextAddHere := ⟨addSubTestT_law, addSuccessT_law, addErrorT_law, addFailureT_law, addSkipT_law, addExpectedT_law, addUnexpectedT_law⟩
-def TextErrorsHere : Prop := PrintErrorsTL printErrorsT ∧ PrintErrorListL fun a => printErrorList a.1 a.2.1 a.2.2
+def TextErrorsHere : Prop := (PrintErrorsTL fun c n => loopM (printErrorsT c) n (.start, .none)) ∧ PrintErrorListL fun a n => loopM (printErrorList a.1 a.2.1 a.2.2) n (.start, .none)
 theorem textErrorsHere : TextErrorsHere := ⟨printErrorsT_law, printErrorList_law⟩
 def RunnerInitHere : Prop := TextRunnerL textRunner ∧ MakeResultL makeResult
 theorem runnerInitHere : RunnerInitHere := ⟨textRunner_law, makeResult_law⟩

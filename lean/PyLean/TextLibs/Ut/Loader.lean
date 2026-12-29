@@ -23,15 +23,60 @@ theorem readN_iff {β : Type} {o t w s} {y : R β} {K} {k : V → S → R β} (h
 def fewArgs : X := typeX (cs "not enough arguments for format string (got 0)")
 def manyArgs (n : Nat) : X := typeX (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num n ++ cs ")"))
 def lenOf (v : V) : Nat := (v.members.getD []).length
-def oneS : V → M T | .nil => raise fewArgs | .cons a .nil => strM a | .cons a (.cons b l) => do let _ ← strM a; raise (manyArgs (2 + lenOf l)) | v => strM v
-def OneS {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := match v with
+def tupS : V → M T | .nil => raise fewArgs | .cons a .nil => strM a | .cons a (.cons _ l) => do let _ ← strM a; raise (manyArgs (2 + lenOf l)) | v => strM v
+def TupS {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := match v with
   | .nil => y = (.error fewArgs, s) | .cons a .nil => Str a w s y K | .cons a (.cons _ l) => Str a w s y fun _ s => y = (.error (manyArgs (2 + lenOf l)), s) | v => Str v w s y K
-theorem oneS_iff {β : Type} {v w s} {y : R β} {K} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : OneS v w s y K ↔ y = Then (oneS v w s) k := by
-  unfold OneS oneS; split
+theorem tupS_iff {β : Type} {v w s} {y : R β} {K} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : TupS v w s y K ↔ y = Then (tupS v w s) k := by
+  unfold TupS tupS; split
   · exact Iff.rfl
   · exact str_iff h
   · rw [bind_run, then_then]; exact str_iff fun _ _ => Iff.rfl
   · exact str_iff h
+/-- An object of a subclass of tuple is the tuple of the arguments too: the state has its members under this name. An object without this is of no such class. -/
+def argKey (n : Nat) : T := cs "%" ++ Bd.num n
+def oneS (v : V) : M T := match v with | .obj n => (fun w s => match s.attrs (argKey n) with | some t => tupS t w s | none => strM (.obj n) w s) | v => tupS v
+def OneS {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := match v with
+  | .obj n => (∀ t, s.attrs (argKey n) = some t → TupS t w s y K) ∧ (s.attrs (argKey n) = none → Str (.obj n) w s y K)
+  | v => TupS v w s y K
+theorem oneS_iff {β : Type} {v w s} {y : R β} {K} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : OneS v w s y K ↔ y = Then (oneS v w s) k := by
+  unfold OneS oneS; split
+  · next n =>
+    cases s.attrs (argKey n) with
+    | none => exact ⟨fun l => (str_iff h).1 (l.2 rfl), fun l => ⟨fun _ q => (by cases q), fun _ => (str_iff h).2 l⟩⟩
+    | some t => exact ⟨fun l => (tupS_iff h).1 (l.1 t rfl), fun l => ⟨fun _ q => (by cases q; exact (tupS_iff h).2 l), fun q => by cases q⟩⟩
+  · exact tupS_iff h
+/-- `for x in v:` with t for what goes from turn to turn: v is a tuple, a list, a text or a dict, or its iterator is asked for one member after the other. -/
+def opens {τ : Type} (v : V) (t : τ) : M ((Ats × τ) ⊕ V) := match itemsU v with | some l => return .inl (.items l, t) | none => if plain v = true then raise (iterX v) else do return .inl (.iter (← call "iter" [v]), t)
+def Opens {τ : Type} (v : V) (t : τ) (w : World) (s : S) (y : R ((Ats × τ) ⊕ V)) : Prop := (∀ l, itemsU v = some l → y = (.ok (.inl (.items l, t)), s)) ∧
+  (itemsU v = none → (plain v = true → y = (.error (iterX v), s)) ∧ (¬plain v = true → On (w.ask "iter" [v] s) y fun it s => y = (.ok (.inl (.iter it, t)), s)))
+theorem opens_iff {τ : Type} {v} {t : τ} {w s y} : Opens v t w s y ↔ y = opens v t w s := by
+  unfold Opens opens; rw [opt_iff]; cases itemsU v with
+  | some l => exact Iff.rfl
+  | none => dsimp only; rw [ite_run]; exact if_iff Iff.rfl (by rw [bind_run]; exact on_iff fun _ _ => Iff.rfl)
+/-- One turn: what stands before the loop, one member, or what stands behind it -/
+def turnM {τ : Type} (pre : M ((Ats × τ) ⊕ V)) (body : τ → V → M τ) (fin : τ → M V) : Ats × τ → M ((Ats × τ) ⊕ V)
+  | (.start, _) => pre
+  | (.items [], t) => do return .inr (← fin t)
+  | (.items (x :: l), t) => do return .inl (.items l, ← body t x)
+  | (.iter it, t) => do match ← tryE (call "next" [it]) ["StopIteration"] with | .inl _ => return .inr (← fin t) | .inr x => do return .inl (.iter it, ← body t x)
+def TurnAt {τ : Type} (Pre : World → S → R ((Ats × τ) ⊕ V) → Prop) (Body : τ → V → World → S → R ((Ats × τ) ⊕ V) → (τ → S → Prop) → Prop) (Fin : τ → World → S → R ((Ats × τ) ⊕ V) → (V → S → Prop) → Prop) (w : World) (c : Ats × τ) (s : S) (y : R ((Ats × τ) ⊕ V)) : Prop :=
+  (c.1 = .start → Pre w s y) ∧ (c.1 = .items [] → Fin c.2 w s y fun r s => y = (.ok (.inr r), s)) ∧
+  (∀ x l, c.1 = .items (x :: l) → Body c.2 x w s y fun t s => y = (.ok (.inl (.items l, t)), s)) ∧
+  ∀ it, c.1 = .iter it → Or (w.ask "next" [it] s) ["StopIteration"] y (fun _ s => Fin c.2 w s y fun r s => y = (.ok (.inr r), s)) fun x s => Body c.2 x w s y fun t s => y = (.ok (.inl (.iter it, t)), s)
+theorem turn_iff {τ : Type} {Pre Body Fin} {pre : M ((Ats × τ) ⊕ V)} {body : τ → V → M τ} {fin : τ → M V} (hp : ∀ w s y, Pre w s y ↔ y = pre w s)
+    (hb : ∀ t x w s y K k, (∀ t s, K t s ↔ y = k t s) → (Body t x w s y K ↔ y = Then (body t x w s) k)) (hf : ∀ t w s y K k, (∀ v s, K v s ↔ y = k v s) → (Fin t w s y K ↔ y = Then (fin t w s) k)) :
+    ∀ w c s y, TurnAt Pre Body Fin w c s y ↔ y = turnM pre body fin c w s := by
+  intro w ⟨c, t⟩ s y; unfold TurnAt; dsimp only
+  rcases c with _ | (_ | ⟨x, l⟩) | it
+  · exact Iff.trans ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun q => (by cases q), fun _ _ q => (by cases q), fun _ q => by cases q⟩⟩ (hp _ _ _)
+  · refine Iff.trans ⟨fun l => l.2.1 rfl, fun l => ⟨fun q => (by cases q), fun _ => l, fun _ _ q => (by cases q), fun _ q => by cases q⟩⟩ ?_
+    unfold turnM; dsimp only; rw [bind_run]; exact hf _ _ _ _ _ _ fun _ _ => Iff.rfl
+  · refine Iff.trans ⟨fun k => k.2.2.1 x l rfl, fun k => ⟨fun q => (by cases q), fun q => (by cases q), fun _ _ q => (by cases q; exact k), fun _ q => by cases q⟩⟩ ?_
+    unfold turnM; dsimp only; rw [bind_run]; exact hb _ _ _ _ _ _ _ fun _ _ => Iff.rfl
+  · refine Iff.trans ⟨fun k => k.2.2.2 it rfl, fun k => ⟨fun q => (by cases q), fun q => (by cases q), fun _ _ q => (by cases q), fun _ q => by cases q; exact k⟩⟩ ?_
+    unfold turnM; dsimp only; rw [bind_run, tryE_run]; refine or_iff (fun _ _ => ?_) fun _ _ => ?_ <;> dsimp only <;> rw [bind_run]
+    · exact hf _ _ _ _ _ _ fun _ _ => Iff.rfl
+    · exact hb _ _ _ _ _ _ _ fun _ _ => Iff.rfl
 /-- `self.suiteClass`, TestSuite when neither a subclass nor the object has another -/
 def suiteC : M V := orClass "self.suiteClass" (cls "TestSuite")
 def SuiteC (s : S) (K : V → Prop) : Prop := OrClass s "self.suiteClass" (cls "TestSuite") K

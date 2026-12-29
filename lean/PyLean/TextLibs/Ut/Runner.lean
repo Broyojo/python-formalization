@@ -14,9 +14,9 @@ def writelnInit (stream : V) : M V := do set "self.stream" stream; return .none
 def WritelnInitAt (stream : V) (_ : World) (s : S) (y : R V) : Prop := y = (.ok .none, s.put [(cs "self.stream", stream)])
 theorem writelnInit_iff {v w s y} : WritelnInitAt v w s y ↔ y = writelnInit v w s := Iff.rfl
 def attrArgX (t : T) : X := builtinX "AttributeError" [] t
-/-- `raise AttributeError(attr)`; the text of the exception is str(attr). -/
-def attrErr (a : V) : M V := do raise (attrArgX (← strM a))
-def AttrErr (a : V) (w : World) (s : S) (y : R V) : Prop := Str a w s y fun t s => y = (.error (attrArgX t), s)
+/-- `raise AttributeError(attr)`: the text of an attr is the text of the exception; an exception with another attr is what the class gives for it, and attr is asked for nothing. -/
+def attrErr (a : V) : M V := match a with | .str t => raise (attrArgX t) | a => do raiseV (← call "AttributeError" [a])
+def AttrErr (a : V) (w : World) (s : S) (y : R V) : Prop := (∀ t, a = .str t → y = (.error (attrArgX t), s)) ∧ ((∀ t, a ≠ .str t) → On (w.ask "AttributeError" [a] s) y fun e s => Raised e s y)
 /-- `__getattr__(attr)`: attr is compared with the two names in turn. A stream that is not there is asked for in the same way, with the attr 'stream'. -/
 def writelnAttr (a : V) : M V := do
   if (← truthM (← eqM (st "stream") a)) = true then attrErr a
@@ -24,7 +24,10 @@ def writelnAttr (a : V) : M V := do
   else do call "getattr" [← heldM "self.stream" (attrArgX (cs "stream")), a]
 def WritelnAttrAt (a : V) (w : World) (s : S) (y : R V) : Prop := Compared (.str (cs "stream")) a w s y fun r s => Truth r w s y fun b s => (b = true → AttrErr a w s y) ∧ (¬b = true →
   Compared (.str (cs "__getstate__")) a w s y fun r s => Truth r w s y fun b s => (b = true → AttrErr a w s y) ∧ (¬b = true → Held s "self.stream" (attrArgX (cs "stream")) y fun o => y = w.ask "getattr" [o, a] s))
-theorem attrErr_iff {a w s y} : AttrErr a w s y ↔ y = attrErr a w s := by unfold AttrErr attrErr; rw [bind_run]; exact str_iff fun _ _ => Iff.rfl
+theorem attrErr_iff {a w s y} : AttrErr a w s y ↔ y = attrErr a w s := by
+  unfold AttrErr attrErr; split
+  · exact ⟨fun l => l.1 _ rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => absurd rfl (q _)⟩⟩
+  · next n => rw [bind_run]; exact Iff.trans ⟨fun l => l.2 n, fun l => ⟨fun _ q => absurd q (n _), fun _ => l⟩⟩ (on_iff fun _ _ => raised_iff)
 theorem writelnAttr_iff {a w s y} : WritelnAttrAt a w s y ↔ y = writelnAttr a w s := by
   unfold WritelnAttrAt writelnAttr; simp only [bind_run, ite_run]
   exact compared_iff fun _ _ => truth_iff fun _ _ => if_iff attrErr_iff (compared_iff fun _ _ => truth_iff fun _ _ => if_iff attrErr_iff (held_iff fun _ => Iff.rfl))
@@ -327,12 +330,11 @@ def ErrorRow {β : Type} (c : T) (flavour t row : V) (w : World) (s : S) (y : R 
 theorem errorRow_iff {β : Type} {c f t r w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : ErrorRow c f t r w s y K ↔ y = Then (errorRow c f t r w s) k := by
   unfold ErrorRow errorRow sep1 sep2; simp only [bind_run, then_then]
   exact unpackTwo_iff fun _ _ _ => saySep_iff fun _ => streamF_iff fun _ _ => shown_iff fun _ _ => tint_iff fun _ _ => on_iff fun _ _ => shown_iff fun _ _ => tint_iff fun _ _ => do_iff fun _ => saySep_iff fun _ => streamF_iff fun _ _ => oneS_iff fun _ _ => do_iff fun _ => sayW_iff h
-theorem errorRows_iff {β : Type} {c f t w l s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : Each (fun r s K => ErrorRow c f t r w s y K) l s K ↔ y = Then (eachM (errorRow c f t) l w s) k :=
-  each_iff (P := fun r s K => ErrorRow c f t r w s y K) (fun _ _ _ _ h => errorRow_iff h) h
-def printErrorList (c : T) (flavour errors : V) : M V := do let t ← sf c "_theme"; eachM (errorRow c flavour t) (← iterM errors); return .none
-def PrintErrorListAt (c : T) (flavour errors : V) (w : World) (s : S) (y : R V) : Prop := Self s c "_theme" y fun t => Iter errors w s y fun l s => Each (fun r s K => ErrorRow c flavour t r w s y K) l s (noneAt y)
-theorem printErrorList_iff {c f e w s y} : PrintErrorListAt c f e w s y ↔ y = printErrorList c f e w s := by
-  unfold PrintErrorListAt printErrorList; simp only [bind_run]; exact self_iff fun _ => iter_iff fun _ _ => errorRows_iff fun _ => Iff.rfl
+/-- One member of errors at a time -/
+def printErrorList (c : T) (flavour errors : V) : Ats × V → M ((Ats × V) ⊕ V) := turnM (do let t ← sf c "_theme"; opens errors t) (fun t r => do errorRow c flavour t r; return t) fun _ => return .none
+def PrintErrorListAt (c : T) (flavour errors : V) : World → Ats × V → S → R ((Ats × V) ⊕ V) → Prop := TurnAt (fun w s y => Self s c "_theme" y fun t => Opens errors t w s y) (fun t r w s y K => ErrorRow c flavour t r w s y (K t)) fun _ _ s _ K => K .none s
+theorem printErrorList_iff {c f e} : ∀ w x s y, PrintErrorListAt c f e w x s y ↔ y = printErrorList c f e x w s :=
+  turn_iff (fun _ _ _ => by rw [bind_run]; exact self_iff fun _ => opens_iff) (fun _ _ _ _ _ _ _ h => by rw [bind_run, then_then]; exact errorRow_iff fun _ => h _ _) fun _ _ _ _ _ _ h => h _ _
 /-- One unexpected success (:161-165) -/
 def unexpectedRow (c : T) (t test : V) : M Unit := do
   let f ← streamF c "writeln"
@@ -346,38 +348,35 @@ def UnexpectedRow {β : Type} (c : T) (t test : V) (w : World) (s : S) (y : R β
 theorem unexpectedRow_iff {β : Type} {c t u w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : UnexpectedRow c t u w s y K ↔ y = Then (unexpectedRow c t u w s) k := by
   unfold UnexpectedRow unexpectedRow; simp only [bind_run, then_then]
   exact streamF_iff fun _ _ => tint_iff fun _ _ => tint_iff fun _ _ => on_iff fun _ _ => shown_iff fun _ _ => tint_iff fun _ _ => do_iff h
-theorem unexpectedRows_iff {β : Type} {c t w l s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : Each (fun r s K => UnexpectedRow c t r w s y K) l s K ↔ y = Then (eachM (unexpectedRow c t) l w s) k :=
-  each_iff (P := fun r s K => UnexpectedRow c t r w s y K) (fun _ _ _ _ h => unexpectedRow_iff h) h
-/-- What follows the empty line (:156-166) -/
-def errorLists (c : T) (t : V) : M V := do
+/-- What follows the empty line (:156-161) -/
+def errorLists (c : T) (t : V) : M ((Ats × V) ⊕ V) := do
   let x ← paint t "fail" (cs "ERROR"); let _ ← call "self.printErrorList" [.str x, ← sf c "errors"]
   let x ← paint t "fail" (cs "FAIL"); let _ ← call "self.printErrorList" [.str x, ← sf c "failures"]
   let u ← orClass "self.unexpectedSuccesses" .nil
-  if (← truthM u) = true then do
-    saySep c sep1
-    eachM (unexpectedRow c t) (← iterM u)
-    sayW c "flush" []
-    return .none
-  else return .none
-def ErrorLists (c : T) (t : V) (w : World) (y : R V) (s : S) : Prop := Paint t "fail" (cs "ERROR") w s y fun x s => Self s c "errors" y fun e => On (w.ask "self.printErrorList" [.str x, e] s) y fun _ s =>
+  if (← truthM u) = true then do saySep c sep1; opens u t else return .inr .none
+def ErrorLists (c : T) (t : V) (w : World) (y : R ((Ats × V) ⊕ V)) (s : S) : Prop := Paint t "fail" (cs "ERROR") w s y fun x s => Self s c "errors" y fun e => On (w.ask "self.printErrorList" [.str x, e] s) y fun _ s =>
   Paint t "fail" (cs "FAIL") w s y fun x s => Self s c "failures" y fun e => On (w.ask "self.printErrorList" [.str x, e] s) y fun _ s => OrClass s "self.unexpectedSuccesses" .nil fun u => Truth u w s y fun b s =>
-    (b = true → SaySep c "self.separator1" (sepLine 70 61) w s y fun s => Iter u w s y fun l s => Each (fun r s K => UnexpectedRow c t r w s y K) l s fun s => SayW c "flush" [] w s y (noneAt y)) ∧ (¬b = true → noneAt y s)
+    (b = true → SaySep c "self.separator1" (sepLine 70 61) w s y fun s => Opens u t w s y) ∧ (¬b = true → y = (.ok (.inr .none), s))
 theorem errorLists_iff {c t w y s} : ErrorLists c t w y s ↔ y = errorLists c t w s := by
   unfold ErrorLists errorLists sep1; simp only [bind_run, ite_run]
-  exact paint_iff fun _ _ => self_iff fun _ => on_iff fun _ _ => paint_iff fun _ _ => self_iff fun _ => on_iff fun _ _ => orClass_iff fun _ => truth_iff fun _ _ =>
-    if_iff (saySep_iff fun _ => iter_iff fun _ _ => unexpectedRows_iff fun _ => sayW_iff fun _ => Iff.rfl) Iff.rfl
-def printErrorsT (c : T) : M V := do
+  exact paint_iff fun _ _ => self_iff fun _ => on_iff fun _ _ => paint_iff fun _ _ => self_iff fun _ => on_iff fun _ _ => orClass_iff fun _ => truth_iff fun _ _ => if_iff (saySep_iff fun _ => opens_iff) Iff.rfl
+def errorsPre (c : T) : M ((Ats × V) ⊕ V) := do
   let t ← sf c "_theme"
   if (← eitherM (← sf c "dots") (sf c "showAll")) = true then do sayW c "writeln" []; sayW c "flush" []; errorLists c t
   else errorLists c t
-def PrintErrorsTAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_theme" y fun t =>
+def ErrorsPre (c : T) (w : World) (s : S) (y : R ((Ats × V) ⊕ V)) : Prop := Self s c "_theme" y fun t =>
   let Line (s : S) : Prop := SayW c "writeln" [] w s y fun s => SayW c "flush" [] w s y (ErrorLists c t w y)
   Self s c "dots" y fun v => Truth v w s y fun b s => (b = true → Line s) ∧ (¬b = true → Self s c "showAll" y fun v => Truth v w s y fun b s => (b = true → Line s) ∧ (¬b = true → ErrorLists c t w y s))
-theorem printErrorsT_iff {c w s y} : PrintErrorsTAt c w s y ↔ y = printErrorsT c w s := by
-  unfold PrintErrorsTAt printErrorsT; rw [bind_run]; refine self_iff fun t => ?_
-  have line : ∀ {s}, (SayW c "writeln" [] w s y fun s => SayW c "flush" [] w s y (ErrorLists c t w y)) ↔ y = (do sayW c "writeln" []; sayW c "flush" []; errorLists c t : M V) w s := by
+/-- What stands before the loop, one unexpected success at a time, and the flush behind the last (:151-166) -/
+def printErrorsT (c : T) : Ats × V → M ((Ats × V) ⊕ V) := turnM (errorsPre c) (fun t u => do unexpectedRow c t u; return t) fun _ => do sayW c "flush" []; return .none
+def PrintErrorsTAt (c : T) : World → Ats × V → S → R ((Ats × V) ⊕ V) → Prop := TurnAt (ErrorsPre c) (fun t u w s y K => UnexpectedRow c t u w s y (K t)) fun _ w s y K => SayW c "flush" [] w s y (K .none)
+theorem errorsPre_iff {c w s y} : ErrorsPre c w s y ↔ y = errorsPre c w s := by
+  unfold ErrorsPre errorsPre; rw [bind_run]; refine self_iff fun t => ?_
+  have line : ∀ {s}, (SayW c "writeln" [] w s y fun s => SayW c "flush" [] w s y (ErrorLists c t w y)) ↔ y = (do sayW c "writeln" []; sayW c "flush" []; errorLists c t : M ((Ats × V) ⊕ V)) w s := by
     intro s; simp only [bind_run]; exact sayW_iff fun _ => sayW_iff fun _ => errorLists_iff
   rw [bind_run]; refine self_iff fun _ => ?_
   rw [bind_run]; simp only [ite_run]
   exact either_iff (k := fun b s => if b = true then _ else _) (fun s => by rw [if_pos rfl]; exact line) fun s => self_iff fun _ => truth_iff fun _ _ => if_iff line errorLists_iff
+theorem printErrorsT_iff {c} : ∀ w x s y, PrintErrorsTAt c w x s y ↔ y = printErrorsT c x w s :=
+  turn_iff (fun _ _ _ => errorsPre_iff) (fun _ _ _ _ _ _ _ h => by rw [bind_run, then_then]; exact unexpectedRow_iff fun _ => h _ _) fun _ _ _ _ _ _ h => by rw [bind_run, then_then]; exact sayW_iff fun _ => h _ _
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

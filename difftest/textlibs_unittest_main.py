@@ -21,7 +21,7 @@ import textlibs_unittest_rest as W
 import textlibs_unittest_suite as SU
 from textlibs_pdbout import LEFT, Left, Patch
 from textlibs_unittest import NEW, Ob, boolish, lis
-from textlibs_unittest_rest import bad, method, ours, self_, some, text
+from textlibs_unittest_rest import FEW, bad, method, ours, self_, some, text
 
 M = sys.modules["unittest.main"]
 old_val, IMPORT = U.val, builtins.__import__
@@ -74,6 +74,31 @@ class Holder(Ob):
         return self.w.call("in", (x, self), {}, boolish)
 
 
+class Table(dict):
+    """The text of a dict is a question, as that of a list"""
+
+    def __str__(self):
+        return self.w.call("str", (self,), {}, text)
+
+
+class Keys(Table):
+    """A dict with an object among its keys: whether a text is in it is one question"""
+    __contains__ = Holder.__contains__
+
+
+class Str(Ob):
+    """A text of a class of its own"""
+
+    def __init__(self, w):
+        super().__init__(w, {"split": lambda w: Ob(w, ret=lambda w: lis(w, *[w.rng.choice(["a", "b", "", "c"]) for _ in range(w.rng.choice([1, 2, 2, 3, 0]))]))})
+
+
+def is_str(w):
+    """`isinstance(x, str)` is a question; it is true for an object of the class Str too, whose split gives a list of texts"""
+    f = lambda x, t: w.call("isinstance", (x, t), {}, lambda w: isinstance(x, (str, Str)))
+    return M, "isinstance", f
+
+
 Lazy = SU.Lazy
 word = lambda w: w.rng.choice(["discover", "Discover", "DISCOVER", "discover ", "d\u0130scover", "discove", "", "-v", "a.b", "x", None, 5, Ob(w, {"lower": lambda w: Ob(w, ret=lambda w: w.rng.choice(["discover", "x", Ob(w), 5]))})])
 
@@ -105,8 +130,8 @@ result = lambda w: w.rng.choice([w.some(), *[Ob(w, {"wasSuccessful": lambda w: m
 tests = lambda w: w.rng.choice([None, (), lis(w), lis(w, "a"), ("a", "b"), boolish(w)])
 loads = ("discover", "loadTestsFromModule", "loadTestsFromNames")
 A = {"module": lambda w: w.rng.choice([None, None, w.some()]), "verbosity": some(1), "failfast": lambda w: w.rng.choice([None, boolish(w)]), "catchbreak": lambda w: w.rng.choice([None, boolish(w)]), "buffer": lambda w: w.rng.choice([None, boolish(w)]),
-     "progName": lambda w: w.rng.choice(["prog", "%s", w.some(), (), ("a",), ("a", 2)]), "warnings": lambda w: w.some(), "testNamePatterns": lambda w: w.rng.choice([None, boolish(w), lis(w, "*a*")]), "_discovery_parser": lambda w: w.rng.choice([None, parser(w), parser(w), parser(w)]), "_main_parser": parser,
-     "exit": boolish, "tb_locals": lambda w: w.some(), "durations": lambda w: w.some(), "defaultTest": lambda w: w.rng.choice([None, "a.b", many(w, W.Members)]), "testRunner": lambda w: w.rng.choice([None, None, w.some(), *[Ob(w, {"run": lambda w: method(w, result, 30)}, ret=lambda w: w.rng.choice([w.some(), *[Ob(w, {"run": lambda w: method(w, result, 30)})] * 20]))] * 6]),
+     "progName": lambda w: w.rng.choice(["prog", "%s", w.some(), U.nt(w), U.nt(w), (), ("a",), ("a", 2)]), "warnings": lambda w: w.some(), "testNamePatterns": lambda w: w.rng.choice([None, boolish(w), lis(w, "*a*")]), "_discovery_parser": lambda w: w.rng.choice([None, parser(w), parser(w), parser(w)]), "_main_parser": parser,
+     "exit": boolish, "tb_locals": lambda w: w.some(), "durations": lambda w: w.some(), "defaultTest": lambda w: w.rng.choice([None, "a.b", Str(w), many(w, W.Members), many(w, W.Members)]), "testRunner": lambda w: w.rng.choice([None, None, w.some(), *[Ob(w, {"run": lambda w: method(w, result, 30)}, ret=lambda w: w.rng.choice([w.some(), *[Ob(w, {"run": lambda w: method(w, result, 30)})] * 20]))] * 6]),
      "testLoader": lambda w: w.rng.choice([w.some(), *[Ob(w, {n: method for n in loads})] * 20]), "tests": tests, "testNames": lambda w: w.rng.choice([None, w.some()]), "start": lambda w: w.some(), "pattern": lambda w: w.some(), "top": lambda w: w.some(), "test": lambda w: w.some(), "result": result}
 A["verbosity"] = lambda w: w.some()
 
@@ -170,7 +195,10 @@ def op_convertNames(w):
 def op_selectPattern(w):
     bad(w, 0, .15)
     l = [w.rng.choice(["*", "a", w.some(), w.some()]) for _ in range(w.rng.randrange(4))]
-    a = w.rng.choice(["", "a", "*", "a*b", "%s", "é", None, True, 5, 10 ** 4300, tuple(l), tuple(l), lis(w, *l), Holder(w), Holder(w), Holder(w)])
+    keys = U.with_w(Keys(dict.fromkeys(w.rng.sample([Ob(w), Ob(w), ("a",), "a", "*"], 3), 1)), w)
+    if all(type(k) is str for k in keys):
+        keys = None
+    a = w.rng.choice(["", "a", "*", "a*b", "%s", "é", None, True, 5, 10 ** 4300, tuple(l), tuple(l), lis(w, *l), Holder(w), Holder(w), Holder(w), U.nt(w), U.nt(w), U.with_w(Table(dict.fromkeys(["a", "*"][:w.rng.randrange(3)], 1)), w), keys, keys])
 
     def run():
         with Patch((U.Lis, "__str__", lambda self: self.w.call("str", (self,), {}, text))):     # the text of a list is a call too
@@ -183,7 +211,7 @@ op_parentParser = program("_getParentArgParser", ["failfast", "catchbreak", "buf
 op_mainParser = program("_getMainArgParser", ["progName"], some(1), patches=maker)
 op_discoveryParser = program("_getDiscoveryArgParser", ["progName"], some(1), patches=maker, bads=(0, .02))
 op_initParsers = program("_initArgParsers", ["_main_parser", "_discovery_parser"], methods={"_getParentArgParser": None, "_getMainArgParser": None, "_getDiscoveryArgParser": None})
-op_parseArgs = program("parseArgs", ["module", "_main_parser", "tests", "defaultTest", "testNames"], lambda w: [argvs(w)], {"_initArgParsers": None, "_do_discovery": None, "createTests": None}, lambda w: [(M, "_convert_names", w.fn("_convert_names"))], (0, .02, .05))
+op_parseArgs = program("parseArgs", ["module", "_main_parser", "tests", "defaultTest", "testNames"], lambda w: [argvs(w)], {"_initArgParsers": None, "_do_discovery": None, "createTests": None}, lambda w: [(M, "_convert_names", w.fn("_convert_names")), is_str(w)], (0, .02, .05))
 op_doDiscovery = program("_do_discovery", ["_discovery_parser"], lambda w: Given(w, [w.rng.choice([None, w.some(), lis(w, "a")])], "Loader"), {"_initArgParsers": None, "createTests": None}, also=["start", "pattern", "top"])
 op_createTests = program("createTests", ["testNamePatterns", "testLoader", "testNames", "module", "start", "pattern", "top"], lambda w: Given(w, [], "from_discovery", "Loader"), also=["test"])
 op_runTests = program("runTests", ["catchbreak", "testRunner", "verbosity", "failfast", "buffer", "warnings", "tb_locals", "durations", "exit", "test", "result"], patches=lambda w: [(M, "runner", types.SimpleNamespace(TextTestRunner=Default(w, {"run": lambda w: method(w, result, 30)}, A["testRunner"]))), (M, "installHandler", w.fn("installHandler")), (M, "isinstance", w.fn("isinstance", boolish))], bads=(0, .01, .05, .15))
@@ -208,7 +236,7 @@ def op_prog(w):
     bad(w, 0, .02, .1)
     names = [n for n in PROG if n != "argv"] + ["progName"]
     x = self_(w, M.TestProgram, {n: A[n] for n in names}, missing=.6, methods={"parseArgs": None, "runTests": None})
-    give = lambda w, n: argvs(w) if n == "argv" else w.rng.choice(["a", "a.b", "a..b", ".", "", "__main__", w.some()]) if n == "module" else w.rng.choice([None, w.some()]) if n == "warnings" else w.some()
+    give = lambda w, n: argvs(w) if n == "argv" else w.rng.choice(["a", "a.b", "a..b", ".", "", "__main__", Str(w), Str(w), w.some()]) if n == "module" else w.rng.choice([None, w.some()]) if n == "warnings" else w.some()
     left, f = U.P.given(w, *PROG[:-2], some=give)
     more = {n: w.rng.choice([LEFT, w.some()]) for n in PROG[-2:]}
     s = types.ModuleType("sys")
@@ -221,7 +249,7 @@ def op_prog(w):
     path = types.SimpleNamespace(path=types.SimpleNamespace(basename=w.fn("os.path.basename")))
 
     def run():
-        with Patch((M, "sys", s), (M, "os", path), (M, "__import__", w.fn("__import__"))):
+        with Patch((M, "sys", s), (M, "os", path), (M, "__import__", w.fn("__import__")), is_str(w)):
             return f(functools.partial(x.__init__, **{n: v for n, v in more.items() if v is not LEFT}))
     return Left([], *left, *more.values()), x, names, run, [["sys." + n, val(v)] for n, v in vars(s).items() if n != "__name__"], [("sys.", s, "argv"), ("sys.", s, "warnoptions")]
 

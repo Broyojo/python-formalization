@@ -38,22 +38,33 @@ theorem kallParts_iff {n w s y K} {k : Kall → S → R V} (h : ∀ a b c s, K a
   | [_] => by unfold KallParts kallParts; simp only [bind_run, ite_run, then_then, then_ite]; exact ask_iff fun _ _ => if_iff (h _ _ _ _) (ask_iff fun _ _ => if_iff (h _ _ _ _) (h _ _ _ _))
   | [] => h _ _ _ _
   | _ :: _ :: _ :: _ :: _ => h _ _ _ _
-/-- The class, value, name, two; parent and from_kall are not looked at. -/
-abbrev NewArgs := V × Option V × Option V × Option V
+/-- The class, value, name, parent, two, from_kall; parent and from_kall are not looked at. -/
+structure NewArgs where
+  c : V
+  value : Option V := none
+  name : Option V := none
+  parent : Option V := none
+  two : Option V := none
+  kall : Option V := none
 def kallNewU (c value name two : V) : M V := itemsOr value fun l => do
   let p ← kallParts name l
   if (← truthM two) = true then return V.list [c, V.list [p.2.1, p.2.2]] else return V.list [c, V.list [p.1, p.2.1, p.2.2]]
-def kallNew (a : NewArgs) : M V := kallNewU a.1 (dflt a.2.1 .nil) (dflt a.2.2.1 (st "")) (dflt a.2.2.2 (.bool false))
-def KallNewAt (a : NewArgs) (w : World) (s : S) (y : R V) : Prop := ∀ v, Arg a.2.1 .nil v → ∀ n, Arg a.2.2.1 (.str []) n → ∀ t, Arg a.2.2.2 (.bool false) t → ItemsOr v s y fun l => KallParts n w s y (fun n p k s => Truth t w s y fun b s =>
-  (b = true → y = (.ok (V.list [a.1, V.list [p, k]]), s)) ∧ (¬b = true → y = (.ok (V.list [a.1, V.list [n, p, k]]), s))) l
+def kallNew (a : NewArgs) : M V := kallNewU a.c (dflt a.value .nil) (dflt a.name (st "")) (dflt a.two (.bool false))
+def KallNewAt (a : NewArgs) (w : World) (s : S) (y : R V) : Prop := ∀ v, Arg a.value .nil v → ∀ n, Arg a.name (.str []) n → ∀ t, Arg a.two (.bool false) t → ItemsOr v s y fun l => KallParts n w s y (fun n p k s => Truth t w s y fun b s =>
+  (b = true → y = (.ok (V.list [a.c, V.list [p, k]]), s)) ∧ (¬b = true → y = (.ok (V.list [a.c, V.list [n, p, k]]), s))) l
 theorem kallNew_iff {a w s y} : KallNewAt a w s y ↔ y = kallNew a w s := by
   unfold KallNewAt kallNew; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; unfold kallNewU
   refine itemsOr_iff fun l => ?_
   simp only [bind_run, ite_run]; exact kallParts_iff (fun _ _ _ _ => truth_iff fun _ _ => if_iff Iff.rfl Iff.rfl) l
-/-- name, parent, from_kall; value and two are not looked at. -/
-abbrev KallInitArgs := Option V × Option V × Option V
-def kallInit (a : KallInitArgs) : M V := do set "self._mock_name" (dflt a.1 .none); set "self._mock_parent" (dflt a.2.1 .none); set "self._mock_from_kall" (dflt a.2.2 (.bool true)); return .none
-def KallInitAt (a : KallInitArgs) (_ : World) (s : S) (y : R V) : Prop := ∀ n, Arg a.1 .none n → ∀ p, Arg a.2.1 .none p → ∀ k, Arg a.2.2 (.bool true) k → y = (.ok .none, s.put [(cs "self._mock_name", n), (cs "self._mock_parent", p), (cs "self._mock_from_kall", k)])
+/-- value, name, parent, two, from_kall; value and two are not looked at. -/
+structure KallInitArgs where
+  value : Option V := none
+  name : Option V := none
+  parent : Option V := none
+  two : Option V := none
+  kall : Option V := none
+def kallInit (a : KallInitArgs) : M V := do set "self._mock_name" (dflt a.name .none); set "self._mock_parent" (dflt a.parent .none); set "self._mock_from_kall" (dflt a.kall (.bool true)); return .none
+def KallInitAt (a : KallInitArgs) (_ : World) (s : S) (y : R V) : Prop := ∀ n, Arg a.name .none n → ∀ p, Arg a.parent .none p → ∀ k, Arg a.kall (.bool true) k → y = (.ok .none, s.put [(cs "self._mock_name", n), (cs "self._mock_parent", p), (cs "self._mock_from_kall", k)])
 theorem kallInit_iff {a w s y} : KallInitAt a w s y ↔ y = kallInit a w s := by
   unfold KallInitAt kallInit; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; simp only [bind_run, then_set, put_put]; exact Iff.rfl
 

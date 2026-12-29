@@ -13,6 +13,7 @@ import warnings
 import common
 import textlibs_unittest as U
 import textlibs_unittest_rest as W
+import textlibs_unittest_suite as SU
 import textlibs_unittest_util as UU
 from textlibs_pdbout import Left, Patch, given
 from textlibs_unittest import NEW, Lis, Ob, boolish, flag, lis
@@ -80,6 +81,11 @@ ident(Named)
 
 @ident
 class Cls(Ob):
+    pass
+
+
+@ident
+class NtC(U.Nt):
     pass
 
 
@@ -280,7 +286,7 @@ def op_loaderInit(w):
 
 
 def tests_class(w, **more):
-    return Cls(w, {"runTest": method, "__path__": lambda w: w.some(), "__name__": lambda w: w.rng.choice(["K", "K", (), ("K",), ("a", 1), w.some()]), "__module__": lambda w: w.rng.choice(["m", "m", w.some()]), "__qualname__": lambda w: w.rng.choice(["K", "K.L", w.some()]), **more},
+    return Cls(w, {"runTest": method, "__path__": lambda w: w.some(), "__name__": lambda w: w.rng.choice(["K", "K", (), ("K",), ("a", 1), U.nt(w), w.some()]), "__module__": lambda w: w.rng.choice(["m", "m", w.some()]), "__qualname__": lambda w: w.rng.choice(["K", "K.L", w.some()]), **more},
                ret=lambda w: w.rng.choice([w.some(), *[Cls(w, {n: method for n in ("test", "a", "b", "")})] * 6]))
 
 
@@ -346,7 +352,7 @@ def op_fromName(w):
     named, patches = asks(w, inst=w.rng.choice([.2, .4, .6]), sub=.7, imports=lambda w: thing(w, 0))
 
     def thing(w, d):
-        return w.rng.choice([w.rng.choice(FEW), named["TestCase"], named["FunctionTestCase"], *[tests_class(w, **{n: lambda w: thing(w, d + 1) for n in ("a", "b", "", "é")})] * 12])
+        return w.rng.choice([w.rng.choice(FEW), U.nt(w, NtC, **{n: lambda w: thing(w, d + 1) for n in ("a", "b", "", "é")}), named["TestCase"], named["FunctionTestCase"], *[tests_class(w, **{n: lambda w: thing(w, d + 1) for n in ("a", "b", "", "é")})] * 12])
     for c in named.values():
         c.gives.update({n: lambda w: thing(w, 1) for n in ("a", "b", "", "é")})
     n = w.rng.choice([None, 5, *[".".join(w.rng.choice(["a", "b", "", "é"]) for _ in range(w.rng.choice([1, 1, 2, 2, 3, 4])))] * 12])
@@ -361,7 +367,7 @@ def op_fromName(w):
 def op_fromNames(w):
     bad(w, 0, .1)
     x = loader(w, {"loadTestsFromName": None})
-    n = w.rng.choice([None, 5, "ab", (), lis(w, "a", "b.c", w.some()), lis(w, "a"), ("a", None), Members(w), {"a": 1}])
+    n = w.rng.choice([None, 5, "ab", (), lis(w, "a", "b.c", w.some()), lis(w, "a"), ("a", None), SU.Lazy(w), SU.Lazy(w), SU.Lazy(w), {"a": 1}])
     left, f = given(w, "module")
     return Left([n], *left), x, NAMES, with_asks(w, lambda named: f(x.loadTestsFromNames, n))
 
