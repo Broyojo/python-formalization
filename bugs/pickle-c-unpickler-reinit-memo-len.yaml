@@ -1,0 +1,60 @@
+id: pickle-c-unpickler-reinit-memo-len
+title: "pickle: a second _pickle.Unpickler.__init__() empties the memo but keeps its count, so MEMOIZE uses wrong indices"
+priority: P3
+kind: wrong-result
+module: pickle
+files: [Modules/_pickle.c]
+functions: [_pickle_Unpickler___init___impl, Unpickler_clear]
+summary: |
+  Unpickler.__init__() clears an unpickler that was used before and gives it a new memo of 32 empty places, but
+  it does not set memo_len to 0. MEMOIZE (protocol 4 and 5) stores the top object at the index memo_len. So after
+  a first pickle with n memoized objects, the first MEMOIZE of the next pickle stores at index n, and BINGET 0
+  raises UnpicklingError "Memo value not found at index 0". pickle._Unpickler makes a new dict and loads it.
+likelihood: |
+  Low. Programs make a new Unpickler for a new file; __init__() is seldom called again.
+maybe_intended: |
+  No. The source has the comment "In case of multiple __init__() calls, clear previous content."
+reproducer: |
+  import _pickle, pickle
+  DATA = b"\x80\x04\x8c\x01a\x94h\x00\x86."  # 'a', MEMOIZE, BINGET 0, TUPLE2
+  class File:
+      def __init__(self, data):
+          self.data = data
+      def read(self, n):
+          b, self.data = self.data[:n], self.data[n:]
+          return b
+      def readline(self):
+          raise AssertionError
+  def twice(cls):
+      u = cls(File(DATA))
+      first = u.load()
+      u.__init__(File(DATA))
+      try:
+          return first, u.load()
+      except pickle.UnpicklingError as e:
+          return first, str(e)
+  c, py = twice(_pickle.Unpickler), twice(pickle._Unpickler)
+  print(c, py)
+  if py == (("a", "a"), ("a", "a")) and c == (("a", "a"), "Memo value not found at index 0"):
+      print("REPRODUCED pickle-c-unpickler-reinit-memo-len")
+expected: |
+  ('a', 'a') from the second load too, as pickle._Unpickler gives it.
+observed: |
+  python3 3.15.2: REPRODUCED, twice.
+  main (python.exe 3.16.0a2+dev): REPRODUCED, twice.
+  3.14.4: REPRODUCED, twice.
+promised_by: |
+  The comment at Modules/_pickle.c:7667, and the twin: Lib/pickle.py:1314 sets self.memo = {}.
+cause: |
+  Modules/_pickle.c:7688-7692 sets memo_size and memo, but not memo_len; Unpickler_clear (:7562-7591) and
+  _Unpickler_MemoCleanup (:1751-1765) do not either. load_memoize (:6783) uses memo_len as the index.
+possible_fix: |
+  Set self->memo_len = 0 beside self->memo_size = 32 in __init__.
+duplicates:
+  issues: []
+  queries: ["Unpickler __init__ twice memo", "Unpickler reinit memo_len", "Unpickler second __init__ Memo value not found", "Unpickler __init__ called again memoize", "_pickle Unpickler_clear memo_len", "Unpickler multiple __init__ calls", "Unpickler memo_len", "unpickler MEMOIZE index", "Unpickler reuse memo __init__", "Unpickler.__init__ clear memo", "unpickler reinitialize", "Unpickler_clear", "Unpickler memo not reset", "Memo value not found at index"]
+  near: "gh-162334 (open, with the pull request gh-162425) is about an empty dict assigned to memo; gh-125756 (open) has the same message from another cause"
+  bugforge: "no pickle entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Pickle.CU.InitFresh
+  refutation: PyLean.Pickle.CU.initFresh_refuted

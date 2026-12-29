@@ -14,6 +14,8 @@ inductive Ob
   | none | int (i : Int) | float (bits : Nat) | bytes (b : Bytes) | str (c : List Nat) | barr (b : Bytes) | view (ro : Bool) (b : Bytes) | tuple (l : List Nat) | other
   -- For `CallsDiff.lean`
   | list (l : List Nat) | dict (l : List (Nat × Nat)) | set (l : List Nat) | inst (cls : String) (attrs : List (Nat × Nat)) | fn | cls (n : String) | frozen
+  -- For `LoadDiff.lean`
+  | bool (b : Bool) | fset (l : List Nat) | module (n : String)
   deriving Inhabited
 structure W where
   data : Bytes := []
@@ -49,11 +51,14 @@ partial def showP (w : W) (path : List Nat) (o : Nat) : Json := if o ∈ path th
   | .inst c l => Json.arr #[toJson c, Json.arr (l.map fun e => Json.arr #[showP w (o :: path) e.1, showP w (o :: path) e.2]).toArray]
   | .fn => Json.arr #["fn"]
   | .frozen => Json.arr #["frozenset"]
+  | .bool b => Json.arr #["bool", b]
+  | .fset l => Json.arr #["fset", Json.arr (((l.map (showP w (o :: path))).map fun j => (j.compress, j)).toArray.qsort (fun a b => a.1 < b.1) |>.map (·.2))]
+  | .module n => Json.arr #["module", toJson n]
   | .cls n => Json.arr #["type", toJson n]
 def showO (w : W) (o : Nat) : Json := showP w [] o
 def tyName : Ob → String
   | .none => "NoneType" | .int _ => "int" | .float _ => "float" | .bytes _ => "bytes" | .str _ => "str" | .barr _ => "bytearray" | .view .. => "memoryview" | .tuple _ => "tuple" | .other => "object"
-  | .list _ => "list" | .dict _ => "dict" | .set _ => "set" | .inst c _ => c | .fn => "function" | .frozen => "frozenset" | .cls "Hkk" => "Meta" | .cls _ => "type"
+  | .list _ => "list" | .dict _ => "dict" | .set _ => "set" | .inst c _ => c | .fn => "function" | .frozen | .fset _ => "frozenset" | .bool _ => "bool" | .module _ => "module" | .cls "Hkk" => "Meta" | .cls _ => "type"
 def hex2 (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
 /-- The codecs of the test: ASCII, latin-1 and one that does not exist -/
 def codec (b : Bytes) (enc err : String) : Except Exc (List Nat) :=
