@@ -2,15 +2,19 @@
 
 A case is a heap of objects, a script for the callbacks and a list of operations on one `_pickle.Pickler`
 (a subclass `P`): `__init__` (also a second one, and one that fails), `dump`, the memo and its proxy, `persistent_id`,
-`fast`, `bin`, `dispatch_table`, `__sizeof__`, and `pickle.dump` and `pickle.dumps` of the C module. Every call of `write`
+`fast`, `bin`, `dispatch_table`, other attributes, `__sizeof__`, the memo of a second pickler `q` which gets and gives copies, and `pickle.dump` and `pickle.dumps` of the C module. Every call of `write`
 (the bytes, and whether the argument is the pickled object itself), of the hooks, reducers and iterators is logged.
 Callbacks may raise, change lists, dicts, sets and bytearrays, `fast`, `bin` and the memo, and call `dump` again.
+Objects may have a `__repr__` or a `__class__` that raises, `K` may have a metaclass, and `P` or its base may define `__getattr__` or `__getattribute__`.
+The tables of sets are read from memory, since the C code goes through them by place.
 The model gets the objects as numbers; the driver says which object it sees by its identity.
 """
 
 import _compat_pickle
 import _pickle
 import copyreg
+import ctypes
+import json
 import re
 import struct
 import sys
@@ -21,6 +25,17 @@ import common
 MOD = "".join(["m", ""])
 M = types.ModuleType("m")
 sys.modules["m"] = M
+
+
+LONG = "m." + "L" * 230  # the name of the type of a __qualname__ that is no str
+LONGMOD = "nomod" + "d" * 250
+
+
+def table(x, index):
+    """The slots of a set: PyObject_HEAD, fill, used, mask, table; an entry is a key and a hash"""
+    mask = ctypes.c_ssize_t.from_address(id(x) + 32).value
+    at = ctypes.c_void_p.from_address(id(x) + 40).value
+    return [index.get(ctypes.c_void_p.from_address(at + 16 * i).value) for i in range(mask + 1)]
 
 
 class Boom(Exception):
@@ -102,9 +117,64 @@ class World:
         self.in_module = False
         self.keep = []
         self.ticks = {}
+        self.hooked = False
+        case["slots"] = []
         world = self
+        flags = case["glob"]["meta"]
+        spec = lambda x: case["objs"][world.index[id(x)]]
 
-        class K:
+        class Meta(type):
+            def __repr__(cls):
+                if flags["rep"]:
+                    raise Boom("mrepr")
+                return type.__repr__(cls)
+
+            def __getattribute__(cls, n):
+                if n == "__qualname__" and flags["qual"]:
+                    if flags["qual"] == "raise":
+                        raise Boom("qual")
+                    if flags["qual"] == "hide":
+                        raise AttributeError(n)
+                    return Odd()
+                return super().__getattribute__(n)
+
+        class Odd:
+            pass
+
+        Odd.__module__, Odd.__qualname__ = LONG.split(".")
+        Meta.__module__, Meta.__qualname__ = MOD, "Meta"
+
+        class K(metaclass=Meta if flags else type):
+            def __hash__(self):
+                return object.__getattribute__(self, "_h")
+
+            def __repr__(self):
+                if spec(self).get("rep"):
+                    raise Boom("repr")
+                return object.__repr__(self)
+
+            def __getattribute__(self, n):
+                if n in ("__reduce_ex__", "__reduce__"):
+                    f = spec(self).get(n)
+                    if f == "raise":
+                        raise Boom("lookup")
+                    if f == "hide":
+                        raise AttributeError(n)
+                return object.__getattribute__(self, n)
+
+            @property
+            def __class__(self):
+                f = spec(self).get("cls")
+                if f == "raise":
+                    raise Boom("class")
+                if f == "attr":
+                    raise AttributeError("class")
+                return K if f is None else world.ref(f)
+
+            def __reduce__(self, *a):
+                world.tick("rd", self, *a)
+                return world.value(world.index[id(self)], "rex")
+
             def __reduce_ex__(self, proto):
                 i = world.index[id(self)]
                 world.tick("rex", self, proto)
@@ -158,9 +228,11 @@ class World:
             elif k == "set":
                 o[i] = set(o[x] for x in s.setdefault("ins", s["items"]))
                 s["items"] = [next(j for j in s["ins"] if o[j] is x) for x in o[i]]
+                s["slots"] = table(o[i], {id(o[j]): j for j in s["ins"]})
             elif k == "frozenset":
                 o[i] = frozenset(o[x] for x in s.setdefault("ins", s["items"]))
                 s["items"] = [next(j for j in s["ins"] if o[j] is x) for x in o[i]]
+                s["slots"] = table(o[i], {id(o[j]): j for j in s["ins"]})
             elif k == "tuple":
                 o[i] = tuple(o[x] for x in s["items"])
             elif k == "buffer":
@@ -180,6 +252,7 @@ class World:
                 o[i] = self.F
             elif k == "inst":
                 o[i] = object.__new__(self.K)
+                o[i]._h = 1000003 * (i + 1)
         for i, s in enumerate(specs):
             if s["k"] == "list":
                 o[i].extend(o[x] for x in s["items"])
@@ -229,6 +302,11 @@ class World:
                 o[a[1]][o[a[2]]] = o[a[3]]
             elif k == "ddel":
                 o[a[1]].pop(o[a[2]], None)
+            elif k == "sadd":
+                o[a[1]].add(o[a[2]])
+                self.case["slots"].append(table(o[a[1]], self.index))
+            elif k == "sdel":
+                o[a[1]].discard(o[a[2]])
             elif k == "bclear":
                 o[a[1]][:] = b"zzz"
             elif self.in_module:
@@ -426,9 +504,42 @@ def run(case):
         d["persistent_id"] = lambda self, x: w.pid(x)
     if case["clsred"]:
         d["reducer_override"] = lambda self, x: w.override(x)
-    if case["clsdt"]:
+    slot = _pickle.Pickler.dispatch_table
+
+    def dt_property(self):
+        if not w.hooked or case["clsdt"] == "attr":
+            raise AttributeError("ga")
+        if case["clsdt"].startswith("set"):
+            slot.__set__(self, w.dtab)
+        if case["clsdt"].endswith("raise"):
+            raise Boom("dtl")
+        if case["clsdt"] == "setattr":
+            raise AttributeError("ga")
+        return w.dtab
+
+    if case["clsdt"] is True:
         d["dispatch_table"] = w.dtab
-    P = type("P", (_pickle.Pickler,), d)
+    elif case["clsdt"]:
+        d["dispatch_table"] = property(dt_property)
+    via, b = case["via"], {}
+    if via:
+        def defined(self, n):
+            if w.hooked and n in via["names"]:
+                w.log.append(["ga", n])
+                a = via["names"][n]
+                if a == "has":
+                    return {"persistent_id": hook, "reducer_override": w.override, "dispatch_table": w.dtab}[n]
+                if a == "boom":
+                    raise Boom("ga")
+                raise AttributeError("ga")
+            if via["kind"] == "__getattr__":
+                raise AttributeError("ga")
+            return _pickle.Pickler.__getattribute__(self, n)
+
+        (d if via["where"] == "P" else b)[via["kind"]] = defined
+    hook = lambda x: w.pid(x)
+    B = type("B", (_pickle.Pickler,), b)
+    P = type("P", (B,), d)
     p = w.p = P.__new__(P)
     fresh_p = P(make_file(w, "ok"), 4)
     keep = w.script, w.log
@@ -437,7 +548,8 @@ def run(case):
     w.script, w.log = keep
     w.writes = w.pids = 0
     base = fresh_p.__sizeof__()
-    hook = lambda x: w.pid(x)
+    q = _pickle.Pickler(make_file(w, "ok"))
+    others = {7: hook, 8: None, 9: fresh_p.persistent_id if not case["clspid"] else q.persistent_id, 10: _pickle.Pickler.persistent_id.__get__(p)}
     has = fresh = half = False
     out = []
 
@@ -453,10 +565,11 @@ def run(case):
     for op in case["ops"]:
         k, was, fresh = op["op"], fresh, False
         r = None
+        w.hooked = k in ("init", "dump")
         if k == "init":
             r = result(lambda: p.__init__(make_file(w, op["file"]), proto(op["proto"]), fix_imports=op["fix"],
                                           buffer_callback=w.cb if op["cb"] else None))
-            has = "ok" in r
+            has = "ok" in r or r["msg"] in ("dtl", "ga")  # the lookup of dispatch_table comes last
             half = r.get("msg") == "buffer_callback needs protocol >= 5"
         elif k == "dump" and half:
             r = "skip"  # an __init__ that failed at its last argument leaves a pickler that must not be used
@@ -475,11 +588,11 @@ def run(case):
             if op["v"] is None:
                 r = result(lambda: delattr(p, "persistent_id"))
             else:
-                r = result(lambda: setattr(p, "persistent_id", hook if op["v"] == 7 else None))
+                r = result(lambda: setattr(p, "persistent_id", others[op["v"]]))
         elif k == "getpid":
             x = p.persistent_id
-            r = {"ok": 7 if x is hook else 8 if x is None else 7 if case["clspid"] else 99}
-            assert x is None or x is hook or x.__self__ is p
+            r = {"ok": next((v for v in others if x is others[v]), 7 if case["clspid"] else 99)}
+            assert r["ok"] < 90 and not case["clspid"] or x is None or x is hook or x.__self__ is p or r["ok"] == 9
         elif k == "clspid":
             r = {"ok": _pickle.Pickler.persistent_id(p, w)}
         elif k == "setfast":
@@ -488,6 +601,14 @@ def run(case):
             p.bin = op["v"]
         elif k == "setdt":
             p.dispatch_table = w.dtab
+        elif k == "setx":
+            r = result(lambda: setattr(p, op["n"], op["v"]))
+        elif k == "getx":
+            r = result(lambda: getattr(p, op["n"]))
+        elif k == "delx":
+            r = result(lambda: delattr(p, op["n"]))
+        elif k == "qclear":
+            q.clear_memo()
         elif not has:
             r = "skip"
         elif k == "clear":
@@ -514,17 +635,17 @@ def run(case):
                 r = result(lambda: delattr(p, "memo"))
             else:
                 if how == "q":
-                    q = _pickle.Pickler(make_file(w, "ok"))
                     try:
                         q.memo = vals
                     except Exception:
                         q.memo = {}
-                v = {"self": lambda: p.memo, "q": lambda: q.memo, "dict": lambda: vals,
+                v = {"self": lambda: p.memo, "qset": lambda: p.memo, "q": lambda: q.memo, "qq": lambda: q.memo, "dict": lambda: vals,
                      "other": lambda: type(op["name"], (), {})()}[how]()
-                r = result(lambda: setattr(p, "memo", v))
+                r = result(lambda: setattr(q if how == "qset" else p, "memo", v))
         out.append([k, r, p.fast, p.bin])
     if has:
         out.append(memo(p.memo.copy()))
+    out.append(memo(q.memo.copy()))
     return {"ok": {"res": out, "log": w.log}}
 
 
@@ -541,6 +662,16 @@ def gen_data(r):
     if k < 0.9:
         return [[r.randrange(256), r.choice([254, 255, 256, 257])]]
     return [[r.randrange(256), r.choice([30000, 65520, 65532, 65535, 65536, 65537, 70000])]]
+
+
+def gen_inst(r, n):
+    s = {"k": "inst", "rep": r.random() < 0.15}
+    if r.random() < 0.15:
+        s["cls"] = r.choice(["raise", "attr", "bytearray", r.randrange(n), r.randrange(n)])
+    if r.random() < 0.2:
+        s["__reduce_ex__"] = r.choice(["hide", "hide", "hide", "raise"])
+        s["__reduce__"] = r.choice([None, None, "hide", "raise"])
+    return s
 
 
 def gen_objs(r):
@@ -609,7 +740,7 @@ def gen_objs(r):
         elif k == "dict":
             add({"k": k, "items": [], "todo": True})
         elif k == "inst":
-            add({"k": k})
+            add(gen_inst(r, n), h=True)
     n = len(objs)
     for s in objs:
         if s.pop("todo", False):
@@ -641,7 +772,7 @@ def gen_objs(r):
 
 def key(objs, i):
     s = objs[i]
-    return (s["k"], str(s.get("v")), str(s.get("cps")))
+    return (s["k"], str(s.get("v")), str(s.get("cps")), i if s["k"] in ("inst", "float") else 0)
 
 
 def pick(r, objs, hashable, n):
@@ -658,8 +789,8 @@ def gen_acts(r, objs, hashable):
     by = lambda k: [i for i, s in enumerate(objs) if s["k"] == k]
     out = []
     for _ in range(r.choice([0, 1, 1, 1, 2])):
-        k = r.choice(["raise", "append", "append", "clear", "pop", "dset", "dclear", "ddel", "sclear", "bclear", "fast", "bin", "clearmemo", "redump"])
-        t = by({"append": "list", "clear": "list", "pop": "list", "dset": "dict", "dclear": "dict", "ddel": "dict", "sclear": "set", "bclear": "bytearray"}.get(k, "none"))
+        k = r.choice(["raise", "append", "append", "clear", "pop", "dset", "dclear", "ddel", "sclear", "sadd", "sadd", "sdel", "bclear", "fast", "bin", "clearmemo", "redump"])
+        t = by({"append": "list", "clear": "list", "pop": "list", "dset": "dict", "dclear": "dict", "ddel": "dict", "sclear": "set", "sadd": "set", "sdel": "set", "bclear": "bytearray"}.get(k, "none"))
         if not t:
             continue
         x = r.choice(t)
@@ -673,6 +804,11 @@ def gen_acts(r, objs, hashable):
         elif k == "ddel":
             if objs[x]["items"] and not any(a[0] in ("dset", "ddel", "dclear") for a in out):
                 out.append([k, x, r.choice(objs[x]["items"])[0]])
+        elif k == "sadd":
+            out.append([k, x, r.choice(hashable)])
+        elif k == "sdel":
+            if objs[x]["items"]:
+                out.append([k, x, r.choice(objs[x]["items"])])
         elif k in ("fast", "bin"):
             out.append([k, r.choice([0, 1, 1, -1, 7])])
         elif k in ("clearmemo", "redump", "raise"):
@@ -689,7 +825,9 @@ def gen_name(r, i):
 def gen_glob(r, objs):
     names = ["K", "F"] + [n for i, s in enumerate(objs) if s["k"] in ("inst", "cls", "fn") for n in ("G%d" % i, "G%d" % i, "A%d.B" % i, "A%d" % i, "A%d._A%d__p" % (i, i))]
     names = [list(map(ord, n)) for n in names]
-    g = {"ext": [], "names": [], "imports": None, "mods": None, "kmod": r.choice(["m"] * 12 + [None, None, "nomod"])}
+    g = {"ext": [], "names": [], "imports": None, "mods": None, "kmod": r.choice(["m"] * 12 + [None, None, "nomod", LONGMOD]), "long": LONGMOD, "meta": None}
+    if r.random() < 0.15:
+        g["meta"] = {"rep": r.random() < 0.3, "qual": r.choice([None, None, "hide", "obj", "raise"])}
     if r.random() < 0.15:
         g["ext"] = [[n, r.choice([1, 255, 256, 65535, 65536, 2**31 - 1, 0, -1, 2**31, 2**70, "x"])] for n in uniq(r, names)]
     if r.random() < 0.15:
@@ -698,7 +836,7 @@ def gen_glob(r, objs):
         g["imports"] = r.choice(["mm2", "mm2", "m\xe9", 5, ["a", "b"]])
     for s in objs:
         if s["k"] == "fn":
-            s["mod"] = r.choice(["m"] * 4 + [None, None, "nomod"])
+            s["mod"] = r.choice(["m"] * 4 + [None, None, "nomod", LONGMOD])
     if g["kmod"] is None or any(s["k"] == "fn" and s["mod"] is None for s in objs) or r.random() < 0.05:
         l = [[n, r.choice(["None", "other", "other", "wrong", "raise" if r.random() < 0.3 else "other", "M"])] for n in r.sample(["__main__", "__mp_main__", "n1", "n2", "n3"], r.choice([0, 1, 2, 3, 5]))]
         if r.random() < 0.8:
@@ -758,18 +896,37 @@ def gen_proto(r):
                      {"idx": r.choice([0, 1, 2, 3, 4, 5, -1, 6, 2**63, "raise", "none"])}])
 
 
+def gen_class(r):
+    """`K` with a metaclass, by name and as the class of an instance"""
+    objs = [{"k": "none"}, {"k": "bool", "v": True}, dict(gen_inst(r, 2), cls=r.choice([None, None, "raise", "attr", "bytearray", 0, 2, 3])), {"k": "cls"}]
+    g = gen_glob(r, objs)
+    g["meta"] = r.choice([None, {"rep": r.random() < 0.4, "qual": r.choice([None, "hide", "obj", "obj", "raise"])}])
+    new = {"k": "tuple", "f": "newobj", "args": [r.choice(["K", "K", "bytearray"])], "len": 5}
+    script = {"write": {}, "pid": {}, "cb": {}, "rex": {"2": r.choice([new, new, gen_value(r, objs, 2, False)])}, "dt": {}, "red": {}}
+    ops = [{"op": "init", "proto": r.randrange(6), "fix": True, "cb": False, "file": "ok"}] + [{"op": "dump", "o": r.choice([2, 3, 3])} for _ in range(2)]
+    return recorded({"mod": "pickle", "fn": "cw", "glob": g, "objs": objs, "clspid": False, "clsred": False, "clsdt": False, "via": None, "script": script, "ops": ops})
+
+
 def gen_case(r):
+    k = r.random()
+    return gen_focus(r) if k < 0.2 else gen_class(r) if k < 0.26 else gen_free(r)
+
+
+def gen_free(r):
     objs, hashable = gen_objs(r)
     n = len(objs)
     # the order of sets and frozensets is that of the real ones; one object is not in the dict twice
-    case = {"mod": "pickle", "fn": "cw", "glob": gen_glob(r, objs), "objs": objs, "clspid": r.random() < 0.3, "clsred": r.random() < 0.25, "clsdt": r.random() < 0.1}
+    case = {"mod": "pickle", "fn": "cw", "glob": gen_glob(r, objs), "objs": objs, "clspid": r.random() < 0.3, "clsred": r.random() < 0.25, "clsdt": r.choice([False] * 14 + [True, True, "raise", "setraise", "setans", "setattr", "attr"]), "via": None}
+    if r.random() < 0.15:
+        case["via"] = {"kind": r.choice(["__getattr__", "__getattribute__"]), "where": r.choice("PB"),
+                       "names": {n: r.choice(["has", "has", "miss", "boom"]) for n in ("persistent_id", "reducer_override", "dispatch_table") if r.random() < (0.3 if n == "persistent_id" else 0.6)}}
     big = n > 40
     script = {"write": {}, "pid": {}, "cb": {}, "rex": {}, "dt": {}, "red": {}}
     ids = [i for i, s in enumerate(objs) if s["k"] in ("str", "float")]
     mutated = set()
 
     def acts():
-        a = [x for x in gen_acts(r, objs, hashable) if not (x[0] in ("dset", "ddel", "dclear") and (x[1] in mutated or mutated.add(x[1])))]
+        a = [x for x in gen_acts(r, objs, hashable) if not (x[0] in ("dset", "ddel", "dclear", "sclear", "sadd", "sdel") and (x[1] in mutated or mutated.add(x[1])))]
         return a
 
     for _ in range(r.choice([0, 0, 1, 2])):
@@ -804,7 +961,7 @@ def gen_case(r):
     if r.random() < 0.2:
         ops.append({"op": "setfast", "v": r.choice([1, 1, -1])})
     for _ in range(r.randrange(1, 7)):
-        k = r.choice(["init", "dump", "dump", "dump", "dump", "clear", "pclear", "copy", "reduce", "setmemo", "setmemo", "sizeof", "setpid", "getpid", "clspid", "setfast", "setbin", "setdt", "mdump", "mdumps"])
+        k = r.choice(["init", "dump", "dump", "dump", "dump", "clear", "pclear", "copy", "reduce", "setmemo", "setmemo", "sizeof", "setpid", "getpid", "clspid", "setfast", "setbin", "setdt", "mdump", "mdumps", "setx", "getx", "delx", "qclear"])
         if k == "init":
             ops.append(init())
         elif k in ("dump", "mdump", "mdumps"):
@@ -812,22 +969,60 @@ def gen_case(r):
             if k == "dump" and r.random() < 0.3:
                 ops.append({"op": "sizeof"})
         elif k == "setpid":
-            ops.append({"op": k, "v": r.choice([7, 7, 7, None, 8])})
+            ops.append({"op": k, "v": r.choice([7, 7, 7, None, 8, 9, 10])})
         elif k in ("setfast", "setbin"):
             ops.append({"op": k, "v": r.choice([0, 1, 1, -3])})
         elif k == "setdt":
             if not case["clsdt"]:
                 ops.append({"op": k})
+        elif k in ("setx", "getx", "delx"):
+            ops.append({"op": k, "n": r.choice(["zz", "zz", "persistent_ids", "write"]), "v": r.randrange(5)})
         elif k == "setmemo":
             v = [r.choice([[r.choice([0, 1, 2, 255, 256, 65535, 2**31, 2**32 - 1, 2**32, -1, -300]), r.randrange(n)]] * 14 + [None, [None, 0], [2**63, 1], [-2**63, 1], [2**63 - 1, 0], [-2**63 - 1, 1], [10**5000, 1]])
                  for _ in range(r.choice([0, 1, 2, 3, 5, 6, 7, 12, 22]))]
-            ops.append({"op": k, "how": r.choice(["dict", "dict", "dict", "q", "q", "self", "delete", "other"]), "vals": v,
+            ops.append({"op": k, "how": r.choice(["dict", "dict", "dict", "q", "q", "qq", "qq", "qset", "qset", "self", "delete", "other"]), "vals": v,
                         "name": r.choice(["X", "\xe9" * 100, "\xe9" * 101, "a" * 199, "a" * 201, "\U0001f600" * 51, "a" * 198 + "\u20ac", "__x__", "NoneType"])})
         else:
             ops.append({"op": k})
     case["ops"] = ops
-    World(case)  # sets the order of the items of each set
+    return recorded(case)
+
+
+def recorded(case):
+    """Sets the order of the items of each set, and, if one gets an item on the way, its real table after that."""
+    if '"sadd"' in json.dumps(case["script"]):
+        run_python(case)
+    else:
+        World(case)
     return case
+
+
+def gen_focus(r):
+    """One list, dict or set that changes while it is saved, or whose items raise"""
+    objs = [{"k": "none"}, {"k": "bool", "v": True}]
+    kind = r.choice(["list", "dict", "set"])
+    m = r.choice([1, 1, 2, 2, 3, 5]) if r.random() < 0.97 else r.choice([999, 1000, 1001, 1002])
+    for i in range(m + 2):
+        if m < 9 and r.random() < 0.4:
+            objs.append(gen_inst(r, 2))
+        else:
+            objs.append({"k": "float", "bits": struct.unpack("<Q", struct.pack("<d", i + 0.5))[0], "repr": repr(i + 0.5)})
+    ks = list(range(2, m + 2))
+    c = len(objs)
+    objs.append({"k": kind, "items": [[k, r.choice([0, 1, k])] for k in ks] if kind == "dict" else ks})
+    new = r.choice([m + 2, m + 3])
+    acts = {"list": [["append", c, new], ["pop", c], ["clear", c]], "dict": [["dset", c, new, 1], ["ddel", c, r.choice(ks)], ["dclear", c]],
+            "set": [["sadd", c, new], ["sdel", c, r.choice(ks)], ["sclear", c]]}[kind] + [["raise"]]
+    at = r.choice([0, 1, 2, m, m + 1, 2 * m, r.randrange(2 * m + 1)])
+    script = {"write": {}, "pid": {str(at): {"do": [r.choice(acts)]}}, "cb": {}, "rex": {}, "dt": {}, "red": {}}
+    for i, s in enumerate(objs):
+        if s["k"] == "inst":
+            for k in ("rex", "dt", "red"):
+                script[k][str(i)] = gen_value(r, objs, i, k == "red")
+    ops = [{"op": "init", "proto": r.randrange(6), "fix": True, "cb": False, "file": "ok"}, {"op": "setpid", "v": 7}, {"op": "dump", "o": c}, {"op": "dump", "o": c}]
+    if r.random() < 0.2:
+        ops.insert(2, {"op": "setfast", "v": 1})
+    return recorded({"mod": "pickle", "fn": "cw", "glob": gen_glob(r, objs), "objs": objs, "clspid": False, "clsred": False, "clsdt": False, "via": None, "script": script, "ops": ops})
 
 
 if __name__ == "__main__":
