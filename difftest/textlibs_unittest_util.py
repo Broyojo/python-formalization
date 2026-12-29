@@ -206,6 +206,11 @@ def sorted_side(w):
 op_sorted = calls("sorted_list_difference", lambda w: [sorted_side(w), sorted_side(w)], bad=[0, .05, .15], new=lambda w, r: r)
 
 
+class USized(UOb):
+    def __len__(self):
+        return self.w.call("len", (self,), {}, lambda w: w.rng.randrange(3), [TypeError])
+
+
 class Bag(UOb):
     """An object with pop and remove"""
 

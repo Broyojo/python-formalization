@@ -160,7 +160,13 @@ theorem pair2_iff {β : Type} {a b w s} {y : R β} {K} {k : T × T → S → R �
 /-! ### assertSequenceEqual (:1040-1137) -/
 def lenErr : List String := ["TypeError", "NotImplementedError"]
 def itemErr : List String := ["TypeError", "IndexError", "NotImplementedError"]
-def sizeOf : V → Option Int | .str t => some t.length | v => (v.members).map fun l => l.length
+/-- What a text, a tuple, a list or a dict is iterated over: its characters, its members, its keys -/
+def itemsU (v : V) : Option (List V) := match v with
+  | .str t => some (t.map fun c => .str [c])
+  | v => match inner v with
+    | .dict l => l.members.bind fun l => l.mapM fun p => match p with | .cons k (.cons _ .nil) => some k | _ => none
+    | l => l.members
+def sizeOf (v : V) : Option Int := (itemsU v).map fun l => l.length
 def lenX (v : V) : X := typeX (cs "object of type '" ++ (typeName v ++ cs "' has no len()"))
 def anInt (v : V) : M Int := match v with | .int i => return i | _ => raise badShape
 def AnInt {β : Type} (v : V) (s : S) (y : R β) (K : Int → Prop) : Prop := match v with | .int i => K i | _ => y = (.error badShape, s)
@@ -348,12 +354,6 @@ theorem bound_iff {β : Type} {x n s w} {y : R β} {K} {k : V → S → R β} (h
   | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
   | some v => exact ⟨fun l => (h _).1 (l.1 _ rfl), fun l => ⟨fun _ q => (by cases q; exact (h _).2 l), fun q => by cases q⟩⟩
 def iterX (v : V) : X := typeX (cs "'" ++ (typeName v ++ cs "' object is not iterable"))
-/-- What a text, a tuple, a list or a dict is iterated over: its characters, its members, its keys -/
-def itemsU (v : V) : Option (List V) := match v with
-  | .str t => some (t.map fun c => .str [c])
-  | v => match inner v with
-    | .dict l => l.members.bind fun l => l.mapM fun p => match p with | .cons k (.cons _ .nil) => some k | _ => none
-    | l => l.members
 /-- `for x in v`: the members; another object is asked for all of them at once. -/
 def iterM (v : V) : M (List V) := match itemsU v with | some l => return l | none => if plain v = true then raise (iterX v) else do listU (← call "iter" [v])
 def Iter {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : List V → S → Prop) : Prop := (∀ l, itemsU v = some l → K l s) ∧ (itemsU v = none → (plain v = true → y = (.error (iterX v), s)) ∧ (¬plain v = true → On (w.ask "iter" [v] s) y fun l s => IsList l s y fun l => K l s))

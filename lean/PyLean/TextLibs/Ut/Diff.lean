@@ -4,6 +4,9 @@ import PyLean.TextLibs.Ut.Warns
 import PyLean.TextLibs.Ut.Asserts2
 import PyLean.TextLibs.Ut.Diffs
 import PyLean.TextLibs.Ut.UtilLists
+import PyLean.TextLibs.Ut.Log
+import PyLean.TextLibs.Ut.ResultTb
+import PyLean.TextLibs.Ut.Signals
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -163,12 +166,50 @@ def ropUtil (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "countAll", [a, b] => return countAll a b
   | "countHash", [a, b] => return countHash a b
   | s, _ => throw s
+/-- The smaller files of Lib/unittest, see difftest/textlibs_unittest_rest.py -/
+def ropRest (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "handlerInit", _ => return handlerInit
+  | "flush", _ => return nothing0
+  | "emit", [.str c, r] => return emit c r
+  | "logsInit", [a, b, d, e] => do match ← left j with | [f] => return logsInitA a b d e f | _ => throw s
+  | "logsEnter", [.str c] => return logsEnter c
+  | "logsExit", [.str c, e, _, _] => return logsExit c e
+  | "failfast", [m] => return failfastU m
+  | "failfastInner", [m, a, k] => return innerRun m (mem' a) (names' k)
+  | "resultInit", _ => do match ← left j with | [a, b, d] => return resultInit (a, b, d) | _ => throw s
+  | "resultConst", _ => return nothing0
+  | "startTest", [.str c, a] => return startTest c a
+  | "setupStdout", [.str c] => return setupStdout c
+  | "stopTest", [_, a] => return stopTest a
+  | "restoreStdout", [.str c] => return restoreStdout c
+  | "addError", [.str c, a, b] => return addErrorR c a b
+  | "addFailure", [.str c, a, b] => return addFailureR c a b
+  | "addSubTest", [.str c, a, b, d] => return addSubTestR c a b d
+  | "addSkip", [.str c, a, b] => return addSkipR c a b
+  | "addExpectedFailure", [.str c, a, b] => return addExpectedR c a b
+  | "addUnexpectedSuccess", [.str c, a] => return addUnexpectedR c a
+  | "addDuration", [_, a, b] => return addDurationR a b
+  | "stop", _ => return stopU
+  | "wasSuccessful", [.str c] => return wasSuccessful c
+  | "resultRepr", [.str c] => return resultRepr c
+  | "excInfo", [.str c, a, b] => return excInfoToString c a b
+  | "cleanTracebacks", [_, a, b, d, e] => return total (loopM (tbStep e) 999 (tbFrom a b d))
+  | "isRelevant", [_, a] => return isRelevant a
+  | "removeFrames", [_, a] => return total (loopM cutStep 999 (.none, a))
+  | "interruptInit", [a] => return interruptInit a
+  | "interruptCall", [.str c, a, b] => return interruptCall c a b
+  | "registerResult", [a] => return registerResult a
+  | "removeResult", [a] => return removeResult a
+  | "installHandler", _ => return installHandler
+  | "removeHandler", _ => do match ← left j with | [f] => return removeHandlerA f | _ => throw s
+  | "withoutHandler", [m, a, k] => return withoutRun m (mem' a) (names' k)
+  | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
