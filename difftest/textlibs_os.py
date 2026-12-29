@@ -174,7 +174,7 @@ def paths(w):
 
 def truth(w):
     r = w.rng
-    return r.choice([True, False]) if r.random() < .8 else r.choice([None, 0, 1, "", "x", [], [0], Q(w), Q(w)])
+    return r.choice([True, False]) if r.random() < .8 else r.choice([None, 0, 1, "", "x", [], [0], Tup(()), Tup((0,)), b"", Q(w), Q(w)])
 
 
 NAMES = ["a", "b", "a/b", "a/b/", "/", "/a", "", ".", "a/.", "é/x", "a//b", "..", "\ud800/b"]

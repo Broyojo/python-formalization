@@ -20,7 +20,8 @@ def V.truth : V → Bool
   | .int i => i != 0
   | .str t => t != []
   | .dict l => l != .nil
-  | .cons (.meth n) (.cons (.str []) .nil) => n != cs "bytes"
+  | .cons (.meth n) (.cons (.str []) .nil) => n != cs "bytes" && n != cs "bytearray"
+  | .cons (.meth n) .nil => n != cs "tuple"
   | _ => true
 def st (s : String) : V := .str (cs s)
 /-- An exception: the names of its class and of the bases of this, and its text -/
