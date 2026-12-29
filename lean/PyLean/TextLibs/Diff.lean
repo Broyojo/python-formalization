@@ -38,6 +38,7 @@ import PyLean.TextLibs.Xs.Diff
 import PyLean.TextLibs.Im.Diff
 import PyLean.TextLibs.Po.Diff
 import PyLean.TextLibs.Ft.Diff
+import PyLean.TextLibs.Sv.Diff
 import PyLean.TextLibs.Rt.DiffM
 import PyLean.TextLibs.Wv.Diff
 import PyLean.TextLibs.Lc.Diff
@@ -150,6 +151,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "im." then Pdb.Out.Dt.Pd.Xr.Im.run fn j
   else if fn.startsWith "po." then Pdb.Out.Dt.Pd.Xr.Im.Po.run fn j
   else if fn.startsWith "ft." then Pdb.Out.Dt.Pd.Xr.Im.Ft.run fn j
+  else if fn.startsWith "sv." then Pdb.Out.Dt.Pd.Xr.Im.Ft.Sv.run fn j
   else if fn.startsWith "dt." then Pdb.Out.Dt.run fn j
   else if fn.startsWith "bd." then Bd.Demo.run fn j
   else if fn.startsWith "domb." then Dom.Bld.run fn j
