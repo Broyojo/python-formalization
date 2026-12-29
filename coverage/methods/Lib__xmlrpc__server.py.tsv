@@ -27,15 +27,15 @@ Lib/xmlrpc/server.py	640	641	CGIXMLRPCRequestHandler.__init__	__init__(self, all
 Lib/xmlrpc/server.py	643	653	CGIXMLRPCRequestHandler.handle_xmlrpc	handle_xmlrpc(self, request_text)	modelled	xmlrpc-servers	
 Lib/xmlrpc/server.py	655	678	CGIXMLRPCRequestHandler.handle_get	handle_get(self)	modelled	xmlrpc-servers	
 Lib/xmlrpc/server.py	680	700	CGIXMLRPCRequestHandler.handle_request	handle_request(self, request_text=None)	modelled	xmlrpc-servers	
-Lib/xmlrpc/server.py	709	746	ServerHTMLDoc.markup	markup(self, text, escape=None, funcs={}, classes={}, methods={})	todo	xmlrpc-server-html	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xs
-Lib/xmlrpc/server.py	748	775	ServerHTMLDoc.docroutine	docroutine(self, object, name, mod=None, funcs={}, classes={}, methods={}, cl=None)	todo	xmlrpc-server-html	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xs
-Lib/xmlrpc/server.py	777	800	ServerHTMLDoc.docserver	docserver(self, server_name, package_documentation, methods)	todo	xmlrpc-server-html	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xs
+Lib/xmlrpc/server.py	709	746	ServerHTMLDoc.markup	markup(self, text, escape=None, funcs={}, classes={}, methods={})	modelled	xmlrpc-server-html	
+Lib/xmlrpc/server.py	748	775	ServerHTMLDoc.docroutine	docroutine(self, object, name, mod=None, funcs={}, classes={}, methods={}, cl=None)	modelled	xmlrpc-server-html	
+Lib/xmlrpc/server.py	777	800	ServerHTMLDoc.docserver	docserver(self, server_name, package_documentation, methods)	modelled	xmlrpc-server-html	
 Lib/xmlrpc/server.py	803	815	ServerHTMLDoc.page	page(self, title, contents)	modelled	xmlrpc-doc-servers	
 Lib/xmlrpc/server.py	824	830	XMLRPCDocGenerator.__init__	__init__(self)	modelled	xmlrpc-doc-servers	
 Lib/xmlrpc/server.py	832	835	XMLRPCDocGenerator.set_server_title	set_server_title(self, server_title)	modelled	xmlrpc-doc-servers	
 Lib/xmlrpc/server.py	837	840	XMLRPCDocGenerator.set_server_name	set_server_name(self, server_name)	modelled	xmlrpc-doc-servers	
 Lib/xmlrpc/server.py	842	845	XMLRPCDocGenerator.set_server_documentation	set_server_documentation(self, server_documentation)	modelled	xmlrpc-doc-servers	
-Lib/xmlrpc/server.py	847	896	XMLRPCDocGenerator.generate_html_documentation	generate_html_documentation(self)	todo	xmlrpc-server-html	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xs
+Lib/xmlrpc/server.py	847	896	XMLRPCDocGenerator.generate_html_documentation	generate_html_documentation(self)	modelled	xmlrpc-server-html	
 Lib/xmlrpc/server.py	908	912	DocXMLRPCRequestHandler._get_css	_get_css(self, url)	modelled	xmlrpc-doc-servers	
 Lib/xmlrpc/server.py	914	936	DocXMLRPCRequestHandler.do_GET	do_GET(self)	modelled	xmlrpc-doc-servers	
 Lib/xmlrpc/server.py	946	952	DocXMLRPCServer.__init__	__init__(self, addr, requestHandler=DocXMLRPCRequestHandler, logRequests=True, allow_none=False, encoding=None, bind_and_activate=True, use_builtin_types=False)	modelled	xmlrpc-doc-servers	

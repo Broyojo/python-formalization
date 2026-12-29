@@ -1,26 +1,26 @@
 file	line	endline	name	signature	status	entry	note
 Lib/imaplib.py	140	143	_paren_depth	_paren_depth(data, depth=0)	modelled	imaplib-quote	
-Lib/imaplib.py	200	226	IMAP4.__init__	__init__(self, host='', port=IMAP4_PORT, timeout=None)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	228	232	IMAP4._mode_ascii	_mode_ascii(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	235	239	IMAP4._mode_utf8	_mode_utf8(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	242	285	IMAP4._connect	_connect(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	288	292	IMAP4.__getattr__	__getattr__(self, attr)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	294	295	IMAP4.__enter__	__enter__(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	297	304	IMAP4.__exit__	__exit__(self, *args)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	310	321	IMAP4._create_socket	_create_socket(self, timeout)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	323	335	IMAP4.open	open(self, host='', port=IMAP4_PORT, timeout=None)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	338	341	IMAP4.file	file(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	344	351	IMAP4.file	file(self, value)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	353	359	IMAP4._close_imaplib_file	_close_imaplib_file(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	361	398	IMAP4.read	read(self, size)	todo	imaplib-buffer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	401	434	IMAP4.readline	readline(self)	todo	imaplib-buffer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	437	440	IMAP4.send	send(self, data)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	443	456	IMAP4.shutdown	shutdown(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	459	464	IMAP4.socket	socket(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	471	485	IMAP4.recent	recent(self)	todo	imaplib-lookups	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	200	226	IMAP4.__init__	__init__(self, host='', port=IMAP4_PORT, timeout=None)	modelled	imaplib-open	
+Lib/imaplib.py	228	232	IMAP4._mode_ascii	_mode_ascii(self)	modelled	imaplib-open	
+Lib/imaplib.py	235	239	IMAP4._mode_utf8	_mode_utf8(self)	modelled	imaplib-open	
+Lib/imaplib.py	242	285	IMAP4._connect	_connect(self)	todo		withdrawn: Known differences (run): (1) an untagged_responses that is no dict after _get_response is the mark of a missing shape in the law (Greeted -> GetK -> PairsA), while 3.15.2 takes ['OK'] and gives NONAUTH; (2) a decode of the greeting that gives no text, such as 5, is the mark, 3.15.2 a TypeError 'can only concatenate str (not "int") to str'. imaplib-open names neither (imaplib-session and imaplib-command do), so a body that refuses a list passes and the real one fails. To say: what a call puts in the place of untagged_responses is a dict; the decode of an object gives a text; _encoding is 'ascii' or 'utf-8'. All else holds: tag, pattern, log fields, PREAUTH before OK, consume, version loop, texts.; entries were imaplib-open
+Lib/imaplib.py	288	292	IMAP4.__getattr__	__getattr__(self, attr)	todo		withdrawn: Known difference (run): attr (5,) gives AttributeError "Unknown IMAP4 command: '5'" and (5, 6) the TypeError of %, but the law demands the mark of a missing shape for a tuple with a member that is neither None nor a text (hashAs, Xs/Base.lean:50), and the English says 'a tuple as attr is the arguments of the %' without a limit; the generator has only (), ('a',) and ('a','b'). A function that breaks on (5,) passes. To say: hash such a tuple by its members, or the limit 'a tuple with other members than None and texts has the mark'. All else holds: upper-case names only, lower(), text, %.; entries were imaplib-open
+Lib/imaplib.py	294	295	IMAP4.__enter__	__enter__(self)	modelled	imaplib-open	
+Lib/imaplib.py	297	304	IMAP4.__exit__	__exit__(self, *args)	modelled	imaplib-open	
+Lib/imaplib.py	310	321	IMAP4._create_socket	_create_socket(self, timeout)	modelled	imaplib-open	
+Lib/imaplib.py	323	335	IMAP4.open	open(self, host='', port=IMAP4_PORT, timeout=None)	modelled	imaplib-open	
+Lib/imaplib.py	338	341	IMAP4.file	file(self)	modelled	imaplib-open	
+Lib/imaplib.py	344	351	IMAP4.file	file(self, value)	modelled	imaplib-open	
+Lib/imaplib.py	353	359	IMAP4._close_imaplib_file	_close_imaplib_file(self)	modelled	imaplib-open	
+Lib/imaplib.py	361	398	IMAP4.read	read(self, size)	modelled	imaplib-buffer	
+Lib/imaplib.py	401	434	IMAP4.readline	readline(self)	modelled	imaplib-buffer	
+Lib/imaplib.py	437	440	IMAP4.send	send(self, data)	modelled	imaplib-open	
+Lib/imaplib.py	443	456	IMAP4.shutdown	shutdown(self)	modelled	imaplib-open	
+Lib/imaplib.py	459	464	IMAP4.socket	socket(self)	modelled	imaplib-open	
+Lib/imaplib.py	471	485	IMAP4.recent	recent(self)	modelled	imaplib-lookups	
 Lib/imaplib.py	488	495	IMAP4.response	response(self, code)	modelled	imaplib-lookups	
 Lib/imaplib.py	502	522	IMAP4.append	append(self, mailbox, flags, date_time, message)	modelled	imaplib-verbs	
-Lib/imaplib.py	525	552	IMAP4.authenticate	authenticate(self, mechanism, authobject)	todo	imaplib-session	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	525	552	IMAP4.authenticate	authenticate(self, mechanism, authobject)	modelled	imaplib-session	
 Lib/imaplib.py	555	561	IMAP4.capability	capability(self)	modelled	imaplib-lookups	
 Lib/imaplib.py	564	569	IMAP4.check	check(self)	modelled	imaplib-verbs	
 Lib/imaplib.py	572	584	IMAP4.close	close(self)	modelled	imaplib-session	
@@ -28,7 +28,7 @@ Lib/imaplib.py	587	593	IMAP4.copy	copy(self, message_set, new_mailbox)	modelled	
 Lib/imaplib.py	596	601	IMAP4.create	create(self, mailbox)	modelled	imaplib-verbs	
 Lib/imaplib.py	604	609	IMAP4.delete	delete(self, mailbox)	modelled	imaplib-verbs	
 Lib/imaplib.py	611	617	IMAP4.deleteacl	deleteacl(self, mailbox, who)	modelled	imaplib-verbs	
-Lib/imaplib.py	619	629	IMAP4.enable	enable(self, capability)	todo	imaplib-session	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	619	629	IMAP4.enable	enable(self, capability)	modelled	imaplib-session	
 Lib/imaplib.py	631	642	IMAP4.expunge	expunge(self)	modelled	imaplib-lookups	
 Lib/imaplib.py	645	658	IMAP4.fetch	fetch(self, message_set, message_parts)	modelled	imaplib-lookups	
 Lib/imaplib.py	661	667	IMAP4.getacl	getacl(self, mailbox)	modelled	imaplib-lookups	
@@ -37,7 +37,7 @@ Lib/imaplib.py	679	687	IMAP4.getquota	getquota(self, root)	modelled	imaplib-look
 Lib/imaplib.py	690	698	IMAP4.getquotaroot	getquotaroot(self, mailbox)	modelled	imaplib-lookups	
 Lib/imaplib.py	701	711	IMAP4.idle	idle(self, duration=None)	modelled	imaplib-session	
 Lib/imaplib.py	714	724	IMAP4.list	list(self, directory='', pattern='*')	modelled	imaplib-lookups	
-Lib/imaplib.py	727	740	IMAP4.login	login(self, user, password)	todo	imaplib-session	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	727	740	IMAP4.login	login(self, user, password)	modelled	imaplib-session	
 Lib/imaplib.py	743	749	IMAP4.login_cram_md5	login_cram_md5(self, user, password)	modelled	imaplib-session	
 Lib/imaplib.py	752	765	IMAP4._CRAM_MD5_AUTH	_CRAM_MD5_AUTH(self, challenge)	modelled	imaplib-session	
 Lib/imaplib.py	768	778	IMAP4.logout	logout(self)	modelled	imaplib-session	
@@ -49,27 +49,27 @@ Lib/imaplib.py	822	831	IMAP4.partial	partial(self, message_num, message_part, st
 Lib/imaplib.py	834	844	IMAP4.proxyauth	proxyauth(self, user)	modelled	imaplib-verbs	
 Lib/imaplib.py	847	853	IMAP4.rename	rename(self, oldmailbox, newmailbox)	modelled	imaplib-verbs	
 Lib/imaplib.py	856	872	IMAP4.search	search(self, charset, *criteria)	modelled	imaplib-lookups	
-Lib/imaplib.py	875	904	IMAP4.select	select(self, mailbox='INBOX', readonly=False)	todo	imaplib-session	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	875	904	IMAP4.select	select(self, mailbox='INBOX', readonly=False)	modelled	imaplib-session	
 Lib/imaplib.py	907	913	IMAP4.setacl	setacl(self, mailbox, who, what)	modelled	imaplib-verbs	
 Lib/imaplib.py	916	921	IMAP4.setannotation	setannotation(self, mailbox, *args)	modelled	imaplib-lookups	
 Lib/imaplib.py	924	931	IMAP4.setquota	setquota(self, root, limits)	modelled	imaplib-lookups	
 Lib/imaplib.py	934	946	IMAP4.sort	sort(self, sort_criteria, charset, *search_criteria)	modelled	imaplib-lookups	
-Lib/imaplib.py	949	970	IMAP4.starttls	starttls(self, ssl_context=None)	todo	imaplib-session	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	949	970	IMAP4.starttls	starttls(self, ssl_context=None)	modelled	imaplib-session	
 Lib/imaplib.py	973	983	IMAP4.status	status(self, mailbox, names)	modelled	imaplib-lookups	
 Lib/imaplib.py	986	994	IMAP4.store	store(self, message_set, command, flags)	modelled	imaplib-lookups	
 Lib/imaplib.py	997	1002	IMAP4.subscribe	subscribe(self, mailbox)	modelled	imaplib-verbs	
 Lib/imaplib.py	1005	1015	IMAP4.thread	thread(self, threading_algorithm, charset, *search_criteria)	modelled	imaplib-lookups	
-Lib/imaplib.py	1018	1064	IMAP4.uid	uid(self, command, *args)	todo	imaplib-session	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1018	1064	IMAP4.uid	uid(self, command, *args)	modelled	imaplib-session	
 Lib/imaplib.py	1067	1072	IMAP4.unsubscribe	unsubscribe(self, mailbox)	modelled	imaplib-verbs	
 Lib/imaplib.py	1075	1088	IMAP4.unselect	unselect(self)	modelled	imaplib-session	
-Lib/imaplib.py	1091	1106	IMAP4.xatom	xatom(self, name, *args)	todo	imaplib-verbs	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1091	1106	IMAP4.xatom	xatom(self, name, *args)	modelled	imaplib-verbs	
 Lib/imaplib.py	1113	1142	IMAP4._append_untagged	_append_untagged(self, typ, dat)	modelled	imaplib-command	
 Lib/imaplib.py	1145	1148	IMAP4._check_bye	_check_bye(self)	modelled	imaplib-command	
 Lib/imaplib.py	1151	1231	IMAP4._command	_command(self, name, *args)	modelled	imaplib-command	
 Lib/imaplib.py	1234	1249	IMAP4._command_complete	_command_complete(self, name, tag)	modelled	imaplib-answer	
 Lib/imaplib.py	1252	1258	IMAP4._get_capabilities	_get_capabilities(self)	modelled	imaplib-answer	
 Lib/imaplib.py	1261	1271	IMAP4._refresh_capabilities	_refresh_capabilities(self, consume=False)	modelled	imaplib-answer	
-Lib/imaplib.py	1274	1378	IMAP4._get_response	_get_response(self, start_timeout=False)	todo	imaplib-answer	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1274	1378	IMAP4._get_response	_get_response(self, start_timeout=False)	modelled	imaplib-answer	
 Lib/imaplib.py	1381	1411	IMAP4._get_tagged_response	_get_tagged_response(self, tag, expect_bye=False)	modelled	imaplib-answer	
 Lib/imaplib.py	1414	1430	IMAP4._get_line	_get_line(self)	modelled	imaplib-command	
 Lib/imaplib.py	1433	1442	IMAP4._match	_match(self, cre, s)	modelled	imaplib-command	
@@ -83,19 +83,19 @@ Lib/imaplib.py	1483	1490	IMAP4._astring	_astring(self, arg)	modelled	imaplib-quo
 Lib/imaplib.py	1492	1499	IMAP4._list_mailbox	_list_mailbox(self, arg)	modelled	imaplib-quote	
 Lib/imaplib.py	1501	1503	IMAP4._simple_command	_simple_command(self, name, *args)	modelled	imaplib-command	
 Lib/imaplib.py	1506	1515	IMAP4._untagged_response	_untagged_response(self, typ, dat, name)	modelled	imaplib-answer	
-Lib/imaplib.py	1520	1525	IMAP4._mesg	_mesg(self, s, secs=None)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	1527	1532	IMAP4._dump_ur	_dump_ur(self, untagged_resp_dict)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	1534	1539	IMAP4._log	_log(self, line)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
-Lib/imaplib.py	1541	1552	IMAP4.print_log	print_log(self)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	1520	1525	IMAP4._mesg	_mesg(self, s, secs=None)	todo		withdrawn: Known difference (run): sys.stderr.write is looked up before (secs*100)%100 and before the texts are made; the law does this only for a known stderr (attrX) and for an object calls write after str(s). With an object without write and an s whose __str__ raises ValueError, 3.15.2 says AttributeError 'object' object has no attribute 'write', the law the ValueError; so a body that formats first passes. As in the mended IMAP4_SSL._create_socket the look-up has to be a step of its own ('.write', then the call), or a limit. All else holds: now for None, one write, %02d with its TypeError, flush of the stderr read again.; entries were imaplib-log
+Lib/imaplib.py	1527	1532	IMAP4._dump_ur	_dump_ur(self, untagged_resp_dict)	todo		withdrawn: Known difference (run): a key whose __format__ (or a value whose __repr__) puts a key in the dict gives RuntimeError 'dictionary changed size during iteration', while the law walks the pairs as they were and calls _mesg; a function that loops over list(d.items()) passes. imaplib-log has no limit for it (xmlrpc-marshaller and xmlrpc-server-html have). To say: a dict is a value, a change of it by a call is not in the model. All else holds: false d, text of key and repr, separator only between, iter outside and items inside the generator.; entries were imaplib-log
+Lib/imaplib.py	1534	1539	IMAP4._log	_log(self, line)	todo		withdrawn: Known differences (run): _cmd_log as a list (3.15.2 sets the place and goes on) and _cmd_log_idx as a tuple such as (1, 2) (stored, then TypeError 'can only concatenate tuple') are the mark of a missing shape in the law (PutK -> PairsA, HashAs), and imaplib-log does not say so. A function that refuses a list passes, the real one fails. To say: _cmd_log is a dict, as _connect makes it, and a tuple as its key has the mark. All else holds: time first, pair, index up by one and back to 0 at the length.; entries were imaplib-log
+Lib/imaplib.py	1541	1552	IMAP4.print_log	print_log(self)	todo		withdrawn: Known difference (run): with _cmd_log [('a',1),('b',2)], index 1, length 2, 3.15.2 tells three messages and gives None; the law demands the mark of a missing shape after the first message (OneLine -> GetK -> PairsA), and imaplib-log does not say that _cmd_log is a dict; the same for a tuple as the index. A function that fails on a list passes. To say: _cmd_log is a dict, as _connect makes it, and a tuple as its key has the mark. All else holds: the number of lines, oldest first, wrap, every exception passed over.; entries were imaplib-log
 Lib/imaplib.py	1563	1573	Idler.__init__	__init__(self, imap, duration=None)	modelled	imaplib-idle	
-Lib/imaplib.py	1575	1616	Idler.__enter__	__enter__(self)	todo	imaplib-idle	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1575	1616	Idler.__enter__	__enter__(self)	modelled	imaplib-idle	
 Lib/imaplib.py	1618	1654	Idler.__exit__	__exit__(self, exc_type, exc_val, exc_tb)	modelled	imaplib-idle	
 Lib/imaplib.py	1656	1657	Idler.__iter__	__iter__(self)	modelled	imaplib-idle	
 Lib/imaplib.py	1659	1707	Idler._pop	_pop(self, timeout, default=('', None))	modelled	imaplib-idle	
 Lib/imaplib.py	1709	1723	Idler.__next__	__next__(self)	modelled	imaplib-idle	
 Lib/imaplib.py	1725	1745	Idler.burst	burst(self, interval=0.1)	modelled	imaplib-idle	
 Lib/imaplib.py	1767	1772	IMAP4_SSL.__init__	__init__(self, host='', port=IMAP4_SSL_PORT, *, ssl_context=None, timeout=None)	modelled	imaplib-stream	
-Lib/imaplib.py	1774	1777	IMAP4_SSL._create_socket	_create_socket(self, timeout)	todo	imaplib-stream	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1774	1777	IMAP4_SSL._create_socket	_create_socket(self, timeout)	modelled	imaplib-stream	
 Lib/imaplib.py	1779	1785	IMAP4_SSL.open	open(self, host='', port=IMAP4_SSL_PORT, timeout=None)	modelled	imaplib-stream	
 Lib/imaplib.py	1802	1804	IMAP4_stream.__init__	__init__(self, command)	modelled	imaplib-stream	
 Lib/imaplib.py	1807	1821	IMAP4_stream.open	open(self, host=None, port=None, timeout=None)	modelled	imaplib-stream	
@@ -111,5 +111,5 @@ Lib/imaplib.py	1894	1925	Internaldate2tuple	Internaldate2tuple(resp)	modelled	im
 Lib/imaplib.py	1929	1938	Int2AP	Int2AP(num)	modelled	imaplib-dates	
 Lib/imaplib.py	1942	1950	ParseFlags	ParseFlags(resp)	modelled	imaplib-dates	
 Lib/imaplib.py	1953	1989	Time2Internaldate	Time2Internaldate(date_time)	modelled	imaplib-dates	
-Lib/imaplib.py	2049	2054	run	run(cmd, args)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	2049	2054	run	run(cmd, args)	todo		withdrawn: Known difference (run): for typ 'NO' and dat {} 3.15.2 raises KeyError(0) with the text '0'; the law demands a KeyError with an empty text and the key in the state (NoKey), and imaplib-log lacks the sentence that the other entries have. A function that raises a KeyError without the key in its text passes. To say: 'A KeyError has the key as its argument, which the state shows as the missing key; its text is empty here'. All else holds: both messages, getattr before *args, unpacking, NO, bytes as TypeError, dat.; entries were imaplib-log
 Lib/imaplib.py	2100	2106	__getattr__	__getattr__(name)	modelled	imaplib-dates	

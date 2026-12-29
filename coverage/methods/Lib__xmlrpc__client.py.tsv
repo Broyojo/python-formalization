@@ -5,8 +5,8 @@ Lib/xmlrpc/client.py	209	213	ProtocolError.__repr__	__repr__(self)	modelled	xmlr
 Lib/xmlrpc/client.py	235	238	Fault.__init__	__init__(self, faultCode, faultString, **extra)	modelled	xmlrpc-values	
 Lib/xmlrpc/client.py	239	241	Fault.__repr__	__repr__(self)	modelled	xmlrpc-values	
 Lib/xmlrpc/client.py	251	256	_iso8601_format	_iso8601_format(value)	modelled	xmlrpc-datetime	
-Lib/xmlrpc/client.py	259	268	_strftime	_strftime(value)	modelled	xmlrpc-datetime	
-Lib/xmlrpc/client.py	276	280	DateTime.__init__	__init__(self, value=0)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	259	268	_strftime	_strftime(value)	todo		withdrawn: Not caused by the change of intM, which holds; an older known difference (run): in a tuple whose member is a DateTime or Binary that the module has made, 3.15.2 says '... requires a real number, not xmlrpc.client.DateTime' (%T, with the module), the law '... not DateTime' (noReal with kindOf, the last case of intM). A function that writes the short name passes. To say: the whole name for a made object, or a limit.
+Lib/xmlrpc/client.py	276	280	DateTime.__init__	__init__(self, value=0)	todo		withdrawn: Not caused by the change of intM, which holds; an older known difference (run): in a tuple whose member is a DateTime or Binary that the module has made, 3.15.2 says '... requires a real number, not xmlrpc.client.DateTime' (%T, with the module), the law '... not DateTime' (noReal with kindOf, the last case of intM). A function that writes the short name passes. To say: the whole name for a made object, or a limit.
 Lib/xmlrpc/client.py	282	298	DateTime.make_comparable	make_comparable(self, other)	modelled	xmlrpc-datetime	
 Lib/xmlrpc/client.py	300	304	DateTime.__lt__	__lt__(self, other)	modelled	xmlrpc-datetime	
 Lib/xmlrpc/client.py	306	310	DateTime.__le__	__le__(self, other)	modelled	xmlrpc-datetime	
@@ -40,8 +40,8 @@ Lib/xmlrpc/client.py	541	544	Marshaller.dump_unicode	dump_unicode(self, value, w
 Lib/xmlrpc/client.py	547	551	Marshaller.dump_bytes	dump_bytes(self, value, write)	modelled	xmlrpc-marshaller	
 Lib/xmlrpc/client.py	555	565	Marshaller.dump_array	dump_array(self, value, write)	modelled	xmlrpc-marshaller	
 Lib/xmlrpc/client.py	569	584	Marshaller.dump_struct	dump_struct(self, value, write, escape=escape)	modelled	xmlrpc-marshaller	
-Lib/xmlrpc/client.py	587	590	Marshaller.dump_datetime	dump_datetime(self, value, write)	modelled	xmlrpc-marshaller	
-Lib/xmlrpc/client.py	593	601	Marshaller.dump_instance	dump_instance(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xr
+Lib/xmlrpc/client.py	587	590	Marshaller.dump_datetime	dump_datetime(self, value, write)	todo		withdrawn: Not caused by the change of intM, which holds; an older known difference (run): in a tuple whose member is a DateTime or Binary that the module has made, 3.15.2 says '... requires a real number, not xmlrpc.client.DateTime' (%T, with the module), the law '... not DateTime' (noReal with kindOf, the last case of intM). A function that writes the short name passes. To say: the whole name for a made object, or a limit.
+Lib/xmlrpc/client.py	593	601	Marshaller.dump_instance	dump_instance(self, value, write)	modelled	xmlrpc-marshaller	
 Lib/xmlrpc/client.py	625	635	Unmarshaller.__init__	__init__(self, use_datetime=False, use_builtin_types=False)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	637	643	Unmarshaller.close	close(self)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	645	646	Unmarshaller.getmethodname	getmethodname(self)	modelled	xmlrpc-unmarshaller	
@@ -49,7 +49,7 @@ Lib/xmlrpc/client.py	651	652	Unmarshaller.xml	xml(self, encoding, standalone)	mo
 Lib/xmlrpc/client.py	655	664	Unmarshaller.start	start(self, tag, attrs)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	666	667	Unmarshaller.data	data(self, text)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	669	680	Unmarshaller.end	end(self, tag)	modelled	xmlrpc-unmarshaller	
-Lib/xmlrpc/client.py	685	696	Unmarshaller.end_dispatch	end_dispatch(self, tag, data)	todo	xmlrpc-unmarshaller	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xr
+Lib/xmlrpc/client.py	685	696	Unmarshaller.end_dispatch	end_dispatch(self, tag, data)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	703	705	Unmarshaller.end_nil	end_nil(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	708	715	Unmarshaller.end_boolean	end_boolean(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	718	720	Unmarshaller.end_int	end_int(self, data)	modelled	xmlrpc-unmarshaller-ends	
@@ -59,8 +59,8 @@ Lib/xmlrpc/client.py	739	743	Unmarshaller.end_string	end_string(self, data)	mode
 Lib/xmlrpc/client.py	747	751	Unmarshaller.end_array	end_array(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	754	762	Unmarshaller.end_struct	end_struct(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	765	771	Unmarshaller.end_base64	end_base64(self, data)	modelled	xmlrpc-unmarshaller-ends	
-Lib/xmlrpc/client.py	774	779	Unmarshaller.end_dateTime	end_dateTime(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xr
-Lib/xmlrpc/client.py	782	786	Unmarshaller.end_value	end_value(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xr
+Lib/xmlrpc/client.py	774	779	Unmarshaller.end_dateTime	end_dateTime(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	782	786	Unmarshaller.end_value	end_value(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	789	790	Unmarshaller.end_params	end_params(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	793	794	Unmarshaller.end_fault	end_fault(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	797	801	Unmarshaller.end_methodName	end_methodName(self, data)	modelled	xmlrpc-unmarshaller-ends	
