@@ -8,6 +8,7 @@ import collections
 import importlib.util
 import os
 import types
+import warnings
 
 import common
 import textlibs_pdbout as P
@@ -32,6 +33,8 @@ BYTES = Bytes()
 
 
 def val(x):
+    if type(x) is Named:
+        return {"m": x.name}
     if x is BYTES:
         return {"m": "bytes"}
     if isinstance(x, (list, tuple)):
@@ -70,6 +73,66 @@ class Late(P.Obj):
 
     def __eq__(self, other):
         return self.w.call("==", (other, self), {}, truth)
+
+
+class Named:
+    """A function of os.py that is replaced and also passed on"""
+
+    def __init__(self, w, name, give=None, exc=None):
+        self.name, self.f = name, w.fn(name, give, exc)
+
+    def __call__(self, *a, **k):
+        return self.f(*a, **k)
+
+
+class Fn(Q):
+    def __call__(self, *a):
+        return self.w.call("call", (self, *a), {}, thing, ERR)
+
+
+class Text(str):
+    """A text whose method split is a call"""
+    w = None
+
+    def split(self, *a):
+        return self.w.call("split", (self, *a), {}, lambda w: w.rng.choice([["/a"], ["/a", "/b"], [""], thing(w)]))
+
+
+class Split(Q):
+    split = Text.split
+
+
+class Env(Q):
+    def get(self, *a):
+        return self.w.call("get", (self, *a), {}, paths, [TypeError, TypeError, KeyError])
+
+    def __getitem__(self, k):
+        return self.w.call("getitem", (self, k), {}, paths, [TypeError, KeyError])
+
+
+class Leave(P.Obj):
+    """A context whose exit hides no exception"""
+
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def __enter__(self):
+        return self.w.call("__enter__", (self,))
+
+    def __exit__(self, c, e, tb):
+        return self.w.call("__exit__", (self, None if c is None else c.__name__), {}, lambda w: w.rng.choice([None, False, 0]))
+
+
+def words(w, t):
+    t = Text(t)
+    t.w = w
+    return t
+
+
+def paths(w):
+    r = w.rng
+    return None if r.random() < .5 else Split(w) if r.random() < .6 else words(w, r.choice(["/a:/b", "", "/a"]))
 
 
 def truth(w):
@@ -158,8 +221,78 @@ def op_renames(w):
     return dirs(w, lambda: O.renames(a, b), a, b)
 
 
-OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"makedirs": 3, "renames": 2}
+# ---- exec*, spawn*
+def some_args(w):
+    r = w.rng
+    return [r.choice(["f", "f", "", None, Q(w), 5]) if r.random() < .5 else "f", *(thing(w) for _ in range(r.randrange(3)))] if r.random() < .9 else []
+
+
+def argv(w):
+    r = w.rng
+    return thing(w) if r.random() < .15 else some_args(w) if r.random() < .5 else tuple(some_args(w))
+
+
+def running(w, f, args, attrs):
+    """f, where all that would run something is a call"""
+    r = w.rng
+    names = {"environ": Env(w), "name": r.choice(["posix", "posix", "posix", "nt", "java"]), "supports_bytes_environ": r.random() < .8 if r.random() < .9 else truth(w), "defpath": words(w, "/bin:/usr/bin"), "pathsep": r.choice([":", ":", ";"]), "P_NOWAIT": r.choice([1, 1, 1, 0, 2, None])}
+    gone = r.choice(list(names)) if r.random() < .05 else None
+    path = types.SimpleNamespace(dirname=w.fn("path.dirname", lambda w: "" if r.random() < .6 else thing(w)), join=w.fn("path.join", thing))
+    is_ = lambda x, c: w.call("isinstance", (x, c), {}, lambda w: w.rng.random() < .5) if isinstance(x, (Q, Late)) and c is BYTES else False if c is BYTES else isinstance(x, c)
+    BYTES.w = w
+    fns = {n: Named(w, n, None, [FileNotFoundError, FileNotFoundError, NotADirectoryError, *ERR]) for n in ("execv", "execve", "execvp", "execvpe", "_execvpe", "_spawnvef", "spawnv", "spawnve", "spawnvp", "spawnvpe") if n != f}
+    if f != "get_exec_path":
+        fns["get_exec_path"] = w.fn("get_exec_path", lambda w: [r.choice(["/a", "/b", "", None, Q(w)]) for _ in range(r.randrange(5))])
+    fns |= {"fsencode": w.fn("fsencode", thing), "fsdecode": w.fn("fsdecode", lambda w: words(w, "/c")), "fork": w.fn("fork", lambda w: r.choice([0, 0, 40, 40, 40, thing(w)])), "_exit": w.fn("_exit"), "waitpid": w.fn("waitpid", lambda w: (thing(w), thing(w))),
+            "WIFSTOPPED": w.fn("WIFSTOPPED", lambda w: r.random() < .4 if r.random() < .9 else truth(w)), "waitstatus_to_exitcode": w.fn("waitstatus_to_exitcode")}
+    attrs += [["os." + n, val(v)] for n, v in names.items() if n != gone]
+
+    def run():
+        with Patch((O, "path", path), (O, "isinstance", is_), (O, "bytes", BYTES), *((O, n, v) for n, v in [*fns.items(), *names.items()]), (warnings, "catch_warnings", w.fn("warnings.catch_warnings", Leave)), (warnings, "simplefilter", w.fn("warnings.simplefilter"))):
+            if gone:
+                del vars(O)[gone]
+            try:
+                return args(getattr(O, f))
+            finally:
+                if gone:
+                    vars(O)[gone] = names[gone]
+    return run
+
+
+def passer(f, sig):
+    def op(w):
+        w.bad = w.rng.choice([0, .1, .4])
+        make = {"m": thing, "f": thing, "a": argv, "e": thing}
+        first = [make[c](w) for c in sig if c != "l"] + ([thing(w) for _ in range(w.rng.randrange(4))] if sig[-1] == "l" else [])
+        attrs = []
+        return first, running(w, f, lambda g: g(*first), attrs), attrs
+    return op
+
+
+def op__execvpe(w):
+    w.bad = w.rng.choice([.05, .2, .5])
+    f, a, attrs = thing(w), argv(w), []
+    left, go = given(w, "env", some=lambda w, n: None if w.rng.random() < .3 else thing(w))
+    return [f, a], running(w, "_execvpe", lambda g: go(g, f, a), attrs), attrs, [None if x is P.LEFT else [x] for x in left]
+
+
+def op_get_exec_path(w):
+    w.bad = w.rng.choice([0, .05, .2, .4])
+    attrs = []
+    left, go = given(w, "env", some=lambda w, n: None if w.rng.random() < .3 else Env(w))
+    return [], running(w, "get_exec_path", go, attrs), attrs, [None if x is P.LEFT else [x] for x in left]
+
+
+def op__spawnvef(w):
+    r = w.rng
+    w.bad = r.choice([0, .05, .2])
+    a, attrs = [r.choice([1, 0, 1, 0, True, thing(w)]), thing(w), argv(w), None if r.random() < .5 else thing(w), Fn(w)], []
+    return a, running(w, "_spawnvef", lambda g: g(*a), attrs), attrs
+
+
+PASS = {"execl": "fl", "execle": "fl", "execlp": "fl", "execlpe": "fl", "execvp": "fa", "execvpe": "fae", "spawnv": "mfa", "spawnve": "mfae", "spawnvp": "mfa", "spawnvpe": "mfae", "spawnl": "mfl", "spawnle": "mfl", "spawnlp": "mfl", "spawnlpe": "mfl"}
+OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")} | {f: passer(f, sig) for f, sig in PASS.items()}
+WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6}
 
 
 def gen_case(rng):

@@ -8,14 +8,14 @@ Lib/os.py	283	307	renames	renames(old, new)	todo	os-makedirs	awaiting re-review
 Lib/os.py	315	453	walk	walk(top, topdown=True, onerror=None, followlinks=False)	todo		changed-in-3.15:
 Lib/os.py	459	504	fwalk	fwalk(top='.', topdown=True, onerror=None, *, follow_symlinks=False, dir_fd=None)	todo		
 Lib/os.py	511	583	_fwalk	_fwalk(stack, isbytes, topdown, onerror, follow_symlinks)	todo		
-Lib/os.py	587	592	execl	execl(file, *args)	todo		
-Lib/os.py	594	600	execle	execle(file, *args)	todo		
-Lib/os.py	602	607	execlp	execlp(file, *args)	todo		
-Lib/os.py	609	616	execlpe	execlpe(file, *args)	todo		
-Lib/os.py	618	624	execvp	execvp(file, args)	todo		
-Lib/os.py	626	633	execvpe	execvpe(file, args, env)	todo		
-Lib/os.py	637	666	_execvpe	_execvpe(file, args, env=None)	todo		
-Lib/os.py	669	710	get_exec_path	get_exec_path(env=None)	todo		
+Lib/os.py	587	592	execl	execl(file, *args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	594	600	execle	execle(file, *args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	602	607	execlp	execlp(file, *args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	609	616	execlpe	execlpe(file, *args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	618	624	execvp	execvp(file, args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	626	633	execvpe	execvpe(file, args, env)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	637	666	_execvpe	_execvpe(file, args, env=None)	todo	os-exec-spawn-run	awaiting re-review
+Lib/os.py	669	710	get_exec_path	get_exec_path(env=None)	todo	os-exec-spawn-run	awaiting re-review
 Lib/os.py	717	722	_Environ.__init__	__init__(self, data, encodekey, decodekey, encodevalue, decodevalue)	todo		
 Lib/os.py	724	730	_Environ.__getitem__	__getitem__(self, key)	todo		
 Lib/os.py	732	736	_Environ.__setitem__	__setitem__(self, key, value)	todo		
@@ -35,15 +35,15 @@ Lib/os.py	844	848	getenv	getenv(key, default=None)	todo
 Lib/os.py	854	857	_check_bytes	_check_bytes(value)	todo		
 Lib/os.py	865	869	getenvb	getenvb(key, default=None)	todo		
 Lib/os.py	873	901	_fscodec	_fscodec()	todo		
-Lib/os.py	918	943	_spawnvef	_spawnvef(mode, file, args, env, func)	todo		
-Lib/os.py	945	952	spawnv	spawnv(mode, file, args)	todo		
-Lib/os.py	954	962	spawnve	spawnve(mode, file, args, env)	todo		
-Lib/os.py	966	974	spawnvp	spawnvp(mode, file, args)	todo		
-Lib/os.py	976	984	spawnvpe	spawnvpe(mode, file, args, env)	todo		
-Lib/os.py	994	1001	spawnl	spawnl(mode, file, *args)	todo		
-Lib/os.py	1003	1012	spawnle	spawnle(mode, file, *args)	todo		
-Lib/os.py	1021	1029	spawnlp	spawnlp(mode, file, *args)	todo		
-Lib/os.py	1031	1040	spawnlpe	spawnlpe(mode, file, *args)	todo		
+Lib/os.py	918	943	_spawnvef	_spawnvef(mode, file, args, env, func)	todo	os-exec-spawn-run	awaiting re-review
+Lib/os.py	945	952	spawnv	spawnv(mode, file, args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	954	962	spawnve	spawnve(mode, file, args, env)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	966	974	spawnvp	spawnvp(mode, file, args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	976	984	spawnvpe	spawnvpe(mode, file, args, env)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	994	1001	spawnl	spawnl(mode, file, *args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	1003	1012	spawnle	spawnle(mode, file, *args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	1021	1029	spawnlp	spawnlp(mode, file, *args)	todo	os-exec-spawn-pass	awaiting re-review
+Lib/os.py	1031	1040	spawnlpe	spawnlpe(mode, file, *args)	todo	os-exec-spawn-pass	awaiting re-review
 Lib/os.py	1049	1068	popen	popen(cmd, mode='r', buffering=-1)	todo		
 Lib/os.py	1072	1074	_wrap_close.__init__	__init__(self, stream, proc)	todo		
 Lib/os.py	1075	1083	_wrap_close.close	close(self)	todo		

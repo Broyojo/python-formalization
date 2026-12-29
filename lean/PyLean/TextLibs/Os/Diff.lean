@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Pyd.Diff
-import PyLean.TextLibs.Os.Dirs
+import PyLean.TextLibs.Os.Exec
 
 /-! `os.` difftest cases, see difftest/textlibs_os.py; as Pyd/Diff.lean -/
 
@@ -11,6 +11,23 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "makedirs", [a] => do match ← left j with | [m, e, q] => return makedirsA 99 a m e q | _ => throw s
   | "removedirs", [a] => return removedirs 99 a
   | "renames", [a, b] => return renames 99 a b
+  | "execl", f :: l => return execl f l
+  | "execle", f :: l => return execle f l
+  | "execlp", f :: l => return execlp f l
+  | "execlpe", f :: l => return execlpe f l
+  | "execvp", [f, a] => return execvp f a
+  | "execvpe", [f, a, e] => return execvpe f a e
+  | "spawnv", [m, f, a] => return spawnv m f a
+  | "spawnve", [m, f, a, e] => return spawnve m f a e
+  | "spawnvp", [m, f, a] => return spawnvp m f a
+  | "spawnvpe", [m, f, a, e] => return spawnvpe m f a e
+  | "spawnl", m :: f :: l => return spawnl m f l
+  | "spawnle", m :: f :: l => return spawnle m f l
+  | "spawnlp", m :: f :: l => return spawnlp m f l
+  | "spawnlpe", m :: f :: l => return spawnlpe m f l
+  | "_execvpe", [f, a] => do match ← left j with | [e] => return execvpeBaseA f a e | _ => throw s
+  | "get_exec_path", [] => do match ← left j with | [e] => return getExecPathA e | _ => throw s
+  | "_spawnvef", [m, f, a, e, g] => return spawnvef 99 m f a e g
   | _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
