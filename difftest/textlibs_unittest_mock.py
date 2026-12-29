@@ -1,4 +1,4 @@
-"""Differential test of the sentinels and of the helpers for kinds and signatures of Lib/unittest/mock.py.
+"""Differential test of the sentinels, of the helpers for kinds and signatures, and of _Call, _CallList, _calls_repr and ANY of Lib/unittest/mock.py.
 
     python3 difftest/textlibs_unittest_mock.py --cases 20000 --seed 1
 
@@ -22,6 +22,13 @@ old_val = U.val
 BORN = {}
 
 
+class Kall(M._Call):
+    pass
+
+
+Kall.__name__ = "_Call"
+
+
 class Sent(M._SentinelObject):
     """It is known by the moment at which it is made"""
 
@@ -31,6 +38,10 @@ class Sent(M._SentinelObject):
 
 
 def val(x):
+    if x is NotImplemented:
+        return {"m": "NotImplemented"}
+    if type(x) is Kall and id(x) not in W.ME:
+        return [{"m": "_Call"}, [val(v) for v in tuple.__iter__(x)]]
     if type(x) is Sent:
         return {"d": [{"i": BORN[id(x)][0]}, {"i": 0}, [{"m": "_SentinelObject"}, val(x.name)]]}
     if type(x) is types.FunctionType and x.__name__ == "checksig":
@@ -237,11 +248,242 @@ op_checksigA = checking("_check_signature", lambda f: (f, type("K", (), {})(), F
 op_checksigB = checking("_set_signature", lambda f: (None, f))
 
 
+# _Call
+class Asked:
+    """`!=` and `==` are calls, with the member of the other object at the left"""
+    right = right_ne = False
+
+    def sides(self, other, flag="right"):
+        if type(other) is list:
+            other = lis(self.w, *other)
+        return (self, other) if isinstance(other, Asked) or not object.__getattribute__(self, flag) else (other, self)
+
+    def __eq__(self, other):
+        return self.w.call("==", Asked.sides(self, other), {}, boolish, [TypeError])
+
+    def __ne__(self, other):
+        return self.w.call("!=", Asked.sides(self, other, "right_ne"), {}, boolish, [TypeError])
+
+    __hash__ = object.__hash__
+
+
+class Nb(Asked, Ob):
+    pass
+
+
+class Sized(Nb):
+    right = True
+
+    def __len__(self):
+        return self.w.call("len", (self,), {}, lambda w: w.rng.randrange(4), [TypeError])
+
+
+class Tup(Asked, tuple):
+    pass
+
+
+class Dic(Asked, dict):
+    pass
+
+
+def asked(w, right, ne=False):
+    """An object, a tuple or a dict; each has something in it that no other has"""
+    x = w.rng.choice([Nb(w), Tup([Ob(w), 1]), Dic(a=Ob(w))])
+    object.__setattr__(x, "w", w)
+    object.__setattr__(x, "right", right)
+    object.__setattr__(x, "right_ne", ne)          # a name or a parent at the right of !=, not one of args and kwargs
+    return x
+
+
+def kself(w, content, attrs, methods={}):
+    x = tuple.__new__(Kall, content)
+    W.ME[id(x)] = "self", x
+    for n, f in attrs.items():
+        object.__setattr__(x, n, f(w))
+    for n, f in methods.items():
+        object.__setattr__(x, n, w.fn("self." + n, f))
+    if attrs:
+        w.sets = [*w.sets, (x, "self.", [lambda w, n=n, f=f: (n, f(w)) for n, f in attrs.items()])]
+    return x
+
+
+def value(w):
+    r = w.rng
+    m = lambda: r.choice([w.some(), "n", "", (), (1, Ob(w)), {}, {"a": Ob(w)}, "mm"])
+    return r.choice([*[tuple(m() for _ in range(r.choice([0, 1, 1, 2, 2, 2, 3, 3, 4])))] * 8, lis(w, m(), m()), "", "a", "ab", "abc", "abcd", {}, {"a": 1}, {"a": 1, 5: 2}, {"a": 1, "b": 2, "c": 3}, None, 5, True])
+
+
+def op_kallNew(w):
+    bad(w, 0, .1)
+    left, f = given(w, "value", "name", "parent", "two", "from_kall", some=lambda w, n: value(w) if n == "value" else boolish(w) if n == "two" else w.some())
+
+    def run():
+        with Patch((M, "isinstance", w.fn("isinstance", boolish))):
+            return f(M._Call.__new__, Kall)
+    return Left([], *left), None, [], run
+
+
+KALL = {"_mock_name": lambda w: None, "_mock_parent": lambda w: None, "_mock_from_kall": lambda w: None}
+
+
+def op_kallInit(w):
+    left, f = given(w, "value", "name", "parent", "two", "from_kall")
+    x = tuple.__new__(Kall, ())
+    return Left([], *left), x, list(KALL), lambda: f(x.__init__)
+
+
+def op_kallEq(w):
+    bad(w, 0, 0, .05, .15)
+    r = w.rng
+    word = lambda right: r.choice(["", "", "a", "a", "b", asked(w, right, right)])
+    part = lambda right: r.choice([asked(w, right), asked(w, right), asked(w, right), (), {}, 5, None, "x"])
+    shares = r.random() < .5            # an object of both sides: self has no () or 5 then, so that it is known at which side it was asked
+    part = lambda right, part=part: asked(w, right) if shares and right else part(right)
+    mine = [part(True) for _ in range(r.choice([2, 2, 2, 3, 3, 3, 3, 0, 1, 4]))]
+    if len(mine) == 3:
+        mine[0] = word(True)
+    share = lambda v: r.choice([v, v, r.choice(mine)]) if mine and shares else v
+    theirs = [share(part(False)) for _ in range(r.choice([0, 1, 1, 2, 2, 2, 3, 3, 3, 4]))]
+    if len(theirs) > 1 and r.random() < .7:
+        theirs[0] = word(False)
+    parent = lambda w: r.choice([None, 0, "p", 1, asked(w, False), asked(w, False)])
+    q = r.choice([None, "p", 1, asked(w, True, True), asked(w, True, True)])
+    if r.random() < .8:
+        other = tuple.__new__(Parented, theirs)
+        other._mock_parent = q
+    else:
+        other, q = r.choice([tuple(theirs), lis(w, *theirs), "", "a", "ab", "abc", "abcd", {}, {"a": 1}, {"a": 1, "b": 2}, None, 5]), None
+    x = kself(w, mine, {"_mock_parent": parent})
+
+    def run():
+        with Patch((M, "isinstance", w.fn("isinstance", boolish))):
+            return M._Call.__eq__(x, other)
+    return [mine, other, q], x, ["_mock_parent"], run
+
+
+class Parented(tuple):
+    pass
+
+
+a_name = lambda w: w.rng.choice([None, None, "", "a", "a.b", "()", "().x", "a()"])
+
+
+def kall_method(name, attrs, args=lambda w: [], outside={}, content=lambda w: (), methods={}, own=False, calls=False):
+    def op(w):
+        bad(w, 0, .05, .2)
+        c = content(w)
+        x, a, k = kself(w, c, attrs, methods), args(w), {}
+        shown, f = [*[c] * own, *a], getattr(M._Call, name)
+        if calls:
+            a, k = args_of(w)
+            shown = [a, k]
+
+        def run():
+            with Patch(*[(M, n, w.fn(n, g)) for n, g in outside.items()]):
+                return f.fget(x) if type(f) is property else f(x, *a, **k)
+        return shown, x, list(attrs), run
+    return op
+
+
+op_kallCall = kall_method("__call__", {"_mock_name": a_name}, outside={"_Call": None}, calls=True)
+op_kallAttr = kall_method("__getattr__", {"_mock_name": a_name}, lambda w: [w.rng.choice([w.some(), "a", "b", "__x__", ""])], {"_Call": None})
+contents = lambda w: tuple(w.some() for _ in range(w.rng.choice([2, 2, 2, 3, 3, 3, 0, 1, 4, 5])))
+op_kallArgs = kall_method("_get_call_arguments", {}, content=contents, own=True)
+a_pair = lambda w: w.rng.choice([*[(w.some(), w.some())] * 6, (), (w.some(),), None, 5, "ab", "a"])
+op_argsOf = kall_method("args", {}, methods={"_get_call_arguments": a_pair})
+op_kwargsOf = kall_method("kwargs", {}, methods={"_get_call_arguments": a_pair})
+
+
+def named_contents(w):
+    c = contents(w)
+    return (w.rng.choice(["", "a", "()", "().a", "a()", None, 0, 1, Ob(w, {"startswith": lambda w: method(w, boolish)})]), *c[1:]) if len(c) == 3 else c
+
+
+op_kallText = kall_method("__repr__", {"_mock_from_kall": boolish, "_mock_name": a_name}, outside={"_format_call_signature": None}, content=named_contents, own=True)
+
+
+def op_kallGet(w):
+    bad(w)
+    get = M._Call.__getattribute__
+    x, a, f = kself(w, (), {}), w.rng.choice([*tuple.__dict__, "a", "__x__", "_mock_name", "", "__class__", "__init__", "Count", "__reduce__"]), w.fn("tuple.__getattribute__")
+
+    class Fake:
+        def __getattribute__(self, n):
+            return {"__dict__": tuple.__dict__, "__getattribute__": f}[n]
+
+    def run():
+        with Patch((M, "tuple", Fake())):
+            return get(x, a)
+    return [a], None, [], run
+
+
+def op_callList(w):
+    bad(w, 0, 0, .1)
+    thing = lambda w: Ob(w, {"_mock_from_kall": boolish, "_mock_parent": lambda w: w.rng.choice([None, thing(w), thing(w)])})
+    x = w.rng.choice([thing(w), thing(w), thing(w), thing(w), None, 5])
+
+    def run():
+        f = w.fn("_CallList")
+        with Patch((M, "_CallList", lambda l: f(lis(w, *l)))):
+            return M._Call.call_list(x)
+    return [x], None, [], run
+
+
+# _CallList, _calls_repr, ANY
+U.Lis.__eq__ = lambda self, other: self.w.call("==", (lis(self.w, *other), self), {}, boolish, [TypeError]) if type(other) is list else list.__eq__(self, other)
+
+
+def ours(w):
+    x = M._CallList([w.some() for _ in range(w.rng.randrange(6))])
+    W.ME[id(x)] = "self", x
+    return x
+
+
+def op_listHas(w):
+    bad(w, 0, 0, .05, .2)
+    x, v = ours(w), w.rng.choice([*[lis(w, *[w.some() for _ in range(w.rng.randrange(5))])] * 6, Sized(w), 5, None, (1,)])
+    fake = type("list", (), {"__contains__": staticmethod(w.fn("list.__contains__"))})
+
+    def run():
+        with Patch((M, "isinstance", w.fn("isinstance", lambda w: w.rng.choice([True, True, True, boolish(w)]) if type(v) is not tuple else False)), (M, "list", fake)):
+            return M._CallList.__contains__(x, v)
+    return [list(x), v], None, [], run
+
+
+def op_listText(w):
+    bad(w)
+    x, f = ours(w), w.fn("pprint.pformat")
+
+    def pformat(l):
+        assert type(l) is list
+        return f(lis(w, *l))
+
+    def run():
+        with Patch((M, "pprint", types.SimpleNamespace(pformat=pformat))):
+            return x.__repr__()
+    return [list(x)], None, [], run
+
+
+def op_callsRepr(w):
+    bad(w, 0, .05, .2)
+    x = Ob(w, {"mock_calls": boolish})
+
+    def run():
+        with Patch((M, "safe_repr", w.fn("safe_repr"))):
+            return M.NonCallableMock._calls_repr(x)
+    return [x], None, [], run
+
+
+def op_any(w):
+    a, n = w.some(), w.rng.choice(["__eq__", "__ne__", "__repr__"])
+    return [n, a], None, [], lambda: getattr(M.ANY, n)(*[a] * (n != "__repr__"))
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.sentModule": .1, "k.sentInit": .1})
+    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1})
 
 
 setup()

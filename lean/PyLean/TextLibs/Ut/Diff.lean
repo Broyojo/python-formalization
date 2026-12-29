@@ -13,6 +13,7 @@ import PyLean.TextLibs.Ut.RunnerRun
 import PyLean.TextLibs.Ut.MainRun
 import PyLean.TextLibs.Ut.Async
 import PyLean.TextLibs.Ut.Mock
+import PyLean.TextLibs.Ut.Kall
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -346,6 +347,21 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "copyDetails", [a, b] => return copyDetails a b
   | "checkSig", [a, b, c] => do match ← left j with | [d] => return checkSig (a, b, c, d) | _ => throw s
   | "setSig", [a, b] => do match ← left j with | [d] => return setSig (a, b, d) | _ => throw s
+  | "kallNew", _ => do match ← left j with | [v, n, _, t, _] => return kallNew (cls "_Call", v, n, t) | _ => throw s
+  | "kallInit", _ => do match ← left j with | [_, n, p, _, k] => return kallInit (n, p, k) | _ => throw s
+  | "kallEq", [l, o, q] => return kallEq (l.members.getD [], o, q)
+  | "kallCall", [a, k] => return kallCall (a.members.getD []) (names' k)
+  | "kallAttr", [a] => return kallAttr a
+  | "kallGet", [.str a] => return kallGet a
+  | "kallArgs", [l] => return kallArgs (l.members.getD [])
+  | "argsOf", _ => return argsOf
+  | "kwargsOf", _ => return kwargsOf
+  | "kallText", [l] => return kallText (l.members.getD [])
+  | "callList", [a] => return total fun w s => loopM listStep 1000 (a, []) w s
+  | "listHas", [l, v] => return listHas (l.members.getD [], v)
+  | "listText", [l] => return listText (l.members.getD [])
+  | "callsRepr", [a] => return callsRepr a
+  | "any", [.str n, a] => return (if n = cs "__eq__" then anyEq a else if n = cs "__ne__" then anyNe a else anyText)
   | "checksigA", [g, a, k] | "checksigB", [g, a, k] => return checksig g (a.members.getD []) (names' k)
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
