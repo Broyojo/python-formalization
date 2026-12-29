@@ -99,10 +99,10 @@ Lib/pydoc.py	2179	2182	Helper.showsymbol	showsymbol(self, symbol)	todo	pydoc-top
 Lib/pydoc.py	2184	2210	Helper.listmodules	listmodules(self, key='')	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
 Lib/pydoc.py	2217	2273	ModuleScanner.run	run(self, callback, key=None, completer=None, onerror=None)	todo	pydoc-scan	awaiting re-review: modelled for 3.15.2 (Pyd/Scan.lean); nine and five wrong functions refuted; difftest textlibs_pydoc
 Lib/pydoc.py	2275	2285	apropos	apropos(key)	todo	pydoc-scan	awaiting re-review: modelled for 3.15.2 (Pyd/Scan.lean); nine and five wrong functions refuted; difftest textlibs_pydoc
-Lib/pydoc.py	2289	2439	_start_server	_start_server(urlhandler, hostname, port)	todo		changed-in-3.15:
-Lib/pydoc.py	2442	2675	_url_handler	_url_handler(url, content_type='text/html')	todo		
-Lib/pydoc.py	2678	2710	browse	browse(port=0, *, open_browser=True, hostname='localhost')	todo		
-Lib/pydoc.py	2715	2716	ispath	ispath(x)	todo		
-Lib/pydoc.py	2718	2742	_get_revised_path	_get_revised_path(given_path, argv0)	todo		
-Lib/pydoc.py	2746	2753	_adjust_cli_sys_path	_adjust_cli_sys_path()	todo		
-Lib/pydoc.py	2756	2840	cli	cli()	todo		
+Lib/pydoc.py	2289	2439	_start_server	_start_server(urlhandler, hostname, port)	todo	pydoc-serve	awaiting re-review: modelled for 3.15.2 (Pyd/Serve.lean), with the functions of the classes inside; three or more wrong functions refuted for each; difftest textlibs_pydoc
+Lib/pydoc.py	2442	2675	_url_handler	_url_handler(url, content_type='text/html')	todo	pydoc-url	awaiting re-review: modelled for 3.15.2 (Pyd/Server.lean); nine wrong functions refuted; difftest textlibs_pydoc
+Lib/pydoc.py	2678	2710	browse	browse(port=0, *, open_browser=True, hostname='localhost')	todo	pydoc-serve	awaiting re-review: modelled for 3.15.2 (Pyd/Serve.lean), with the functions of the classes inside; three or more wrong functions refuted for each; difftest textlibs_pydoc
+Lib/pydoc.py	2715	2716	ispath	ispath(x)	todo	pydoc-cli	awaiting re-review: modelled for 3.15.2 (Pyd/Cli.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2718	2742	_get_revised_path	_get_revised_path(given_path, argv0)	todo	pydoc-cli	awaiting re-review: modelled for 3.15.2 (Pyd/Cli.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2746	2753	_adjust_cli_sys_path	_adjust_cli_sys_path()	todo	pydoc-cli	awaiting re-review: modelled for 3.15.2 (Pyd/Cli.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2756	2840	cli	cli()	todo	pydoc-cli	awaiting re-review: modelled for 3.15.2 (Pyd/Cli.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
