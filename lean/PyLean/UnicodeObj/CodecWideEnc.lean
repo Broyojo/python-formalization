@@ -119,7 +119,7 @@ def utf32Encode315 (s : Str) (byteorder : Int) (H : EH) (nameOf : Nat → Option
     let le := decide (byteorder ≤ 0)
     wideEncBody (utf32Char le) 4 H nameOf
       (if byteorder = -1 then "utf-32-le" else if byteorder = 1 then "utf-32-be" else "utf-32")
-      (if le then .utf32le else .utf32be) s fuel (s.length + nb)
+      (if byteorder = 1 then .utf32be else .utf32le) s fuel (s.length + nb)
       (if byteorder = 0 then utf32Char le 0xFEFF else []) (kind == .ascii || kind == .ucs1)
 
 /-- The `PyObject *str` both encoders take: a `str` (a subclass included, `PyUnicode_Check`) or

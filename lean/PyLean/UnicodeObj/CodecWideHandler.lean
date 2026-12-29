@@ -500,7 +500,7 @@ def Utf32EncodeOneCall : Prop :=
     isSurrogate c = true →
     (utf32TooBig s bo = true → (utf32Encode315 s bo H nameOf fuel).2 = .error wideMemoryError) ∧
     (utf32TooBig s bo = false →
-      match encHandlerStep H nameOf (utf32Name bo) (if decide (bo ≤ 0) then .utf32le else .utf32be)
+      match encHandlerStep H nameOf (utf32Name bo) (if bo = 1 then .utf32be else .utf32le)
           "surrogates not allowed" s [] pre.length (pre.length + 1) with
       | .error e => (utf32Encode315 s bo H nameOf fuel).2 = .error e
       | .ok (_, rep, newpos) =>
@@ -521,7 +521,7 @@ theorem utf32EncodeOneCall_proven : Utf32EncodeOneCall := by
     simp only [hb, if_true]
   · have hbody : (utf32Encode315 s bo H nameOf fuel).2 =
         (wideEncBody (utf32Char (decide (bo ≤ 0))) 4 H nameOf (utf32Name bo)
-          (if decide (bo ≤ 0) then .utf32le else .utf32be) s fuel
+          (if bo = 1 then .utf32be else .utf32le) s fuel
           (s.length + (if bo = 0 then 1 else 0))
           (if bo = 0 then utf32Char (decide (bo ≤ 0)) 0xFEFF else []) false).2 := by
       unfold utf32Encode315 sizeGuard
@@ -532,12 +532,12 @@ theorem utf32EncodeOneCall_proven : Utf32EncodeOneCall := by
       rfl
     rw [hbody]
     have key := body_oneCall (utf32Char (decide (bo ≤ 0))) 4 H nameOf (utf32Name bo)
-      (if decide (bo ≤ 0) then .utf32le else .utf32be) s fuel
+      (if bo = 1 then .utf32be else .utf32le) s fuel
       (s.length + (if bo = 0 then 1 else 0))
       (if bo = 0 then utf32Char (decide (bo ≤ 0)) 0xFEFF else [])
       (utf32_c4 _) (utf32_sur4 _) (utf32_asc4 _) pre post c he hp hc hf (utf32_hb s bo)
     revert key
-    cases encHandlerStep H nameOf (utf32Name bo) (if decide (bo ≤ 0) then .utf32le else .utf32be)
+    cases encHandlerStep H nameOf (utf32Name bo) (if bo = 1 then .utf32be else .utf32le)
       "surrogates not allowed" s [] pre.length (pre.length + 1) with
     | error e => exact id
     | ok v =>
@@ -550,7 +550,7 @@ theorem utf32EncodeOneCall_proven : Utf32EncodeOneCall := by
 def Utf32EncodeStd : Prop :=
   ∀ (s : Str) (bo : Int) (h : ErrHandler) (nameOf : Nat → Option Str) (fuel : Nat) (g : Nat → Bytes),
     s.length < fuel →
-    PerChar h nameOf (utf32Name bo) (if decide (bo ≤ 0) then .utf32le else .utf32be) 4
+    PerChar h nameOf (utf32Name bo) (if bo = 1 then .utf32be else .utf32le) 4
       (utf32Char (decide (bo ≤ 0))) g →
     (utf32Encode315 s bo (.std h) nameOf fuel).2 =
       if utf32TooBig s bo then .error wideMemoryError
@@ -565,7 +565,7 @@ theorem utf32EncodeStd_proven : Utf32EncodeStd := by
   · simp only [hb, decide_true, if_true]
   · simp only [hb, decide_false, Bool.false_eq_true, if_false]
     have := body_std (utf32Char (decide (bo ≤ 0))) 4 h nameOf (utf32Name bo)
-      (if decide (bo ≤ 0) then .utf32le else .utf32be) s fuel
+      (if bo = 1 then .utf32be else .utf32le) s fuel
       (s.length + (if bo = 0 then 1 else 0))
       (if bo = 0 then utf32Char (decide (bo ≤ 0)) 0xFEFF else [])
       (canonicalKind s == .ascii || canonicalKind s == .ucs1) g (utf32_sur4 _) (utf32_asc4 _) hg
@@ -658,7 +658,8 @@ theorem utf16EncodeHandlers_proven : Utf16EncodeHandlers := by
       rw [hstep] at this
       exact this
 
-/-- The same for the UTF-32 encoder: `surrogatepass` writes the surrogate as one four-byte unit,
+/-- The same for the UTF-32 encoder: `surrogatepass` writes the surrogate as one four-byte unit, big-endian only for
+the byte order 1 (for any other but -1 the handler sees the name utf-32, which is little-endian),
 `surrogateescape` raises (`repsize & 3`). -/
 def Utf32EncodeHandlers : Prop :=
   ∀ (s : Str) (bo : Int) (nameOf : Nat → Option Str) (fuel : Nat), s.length < fuel →
@@ -668,7 +669,7 @@ def Utf32EncodeHandlers : Prop :=
       .ok (utf32Bom bo ++ s.flatMap (fun c => if isSurrogate c then g c else specUtf32 le c))
     (utf32Encode315 s bo (.std .ignore) nameOf fuel).2 = out (fun _ => []) ∧
     (utf32Encode315 s bo (.std .replace) nameOf fuel).2 = out (fun _ => specUtf32 le 63) ∧
-    (utf32Encode315 s bo (.std .surrogatepass) nameOf fuel).2 = .ok (utf32Bom bo ++ s.flatMap (specUtf32 le)) ∧
+    (utf32Encode315 s bo (.std .surrogatepass) nameOf fuel).2 = out (specUtf32 (decide (bo ≠ 1))) ∧
     (∀ pre c post, s = pre ++ c :: post → (∀ x ∈ pre, isSurrogate x = false) → isSurrogate c = true →
       (utf32Encode315 s bo (.std .surrogateescape) nameOf fuel).2 =
         .error (encodeError (utf32Name bo) s pre.length (pre.length + 1) "surrogates not allowed"))
@@ -680,12 +681,12 @@ theorem utf32EncodeHandlers_proven : Utf32EncodeHandlers := by
   simp only [hb, Bool.false_eq_true, if_false] at std
   refine ⟨std _ _ (perChar_ignore _ _ _ _ _), ?_, ?_, ?_⟩
   · rw [std _ _ (perChar_replace _ _ _ _ _), utf32Char_spec]
-  · rw [std _ _ (perChar_surrogatepass _ _ _ _ _ (by cases decide (bo ≤ 0) <;> simp)
-      (fun c => by cases decide (bo ≤ 0) <;> simp [surrogatePassBytes]))]
+  · rw [std _ _ (perChar_surrogatepass _ _ _ _ _ (by split <;> simp)
+      (fun c => by split <;> simp [surrogatePassBytes]))]
     congr 2
     exact flatMap_congr' (fun c _ => by
       split
-      · rw [← utf32Char_spec]; cases decide (bo ≤ 0) <;> simp [surrogatePassBytes, utf32Char]
+      · rw [← utf32Char_spec]; by_cases q : bo = 1 <;> simp [q, surrogatePassBytes, utf32Char]
       · rfl)
   · intro pre c post he hp hc
     have := (utf32EncodeOneCall_proven s bo (.std .surrogateescape) nameOf fuel pre post c hf he hp hc).2 hb
@@ -693,14 +694,14 @@ theorem utf32EncodeHandlers_proven : Utf32EncodeHandlers := by
       rw [he]; simp
     by_cases hr : 0xdc80 ≤ c ∧ c ≤ 0xdcff
     · have hstep : encHandlerStep (.std .surrogateescape) nameOf (utf32Name bo)
-          (if decide (bo ≤ 0) then .utf32le else .utf32be) "surrogates not allowed" s [] pre.length
+          (if bo = 1 then .utf32be else .utf32le) "surrogates not allowed" s [] pre.length
           (pre.length + 1) = .ok ([], .bytes [c - 0xdc00], pre.length + 1) := by
         simp only [encHandlerStep, encodeHandlerCall, hd, List.all_cons, List.all_nil, Bool.and_true, List.map_cons, List.map_nil]
         rw [if_pos (by simp [hr.1, hr.2])]
       rw [hstep] at this
       exact this.1 (by simp [repOk])
     · have hstep : encHandlerStep (.std .surrogateescape) nameOf (utf32Name bo)
-          (if decide (bo ≤ 0) then .utf32le else .utf32be) "surrogates not allowed" s [] pre.length
+          (if bo = 1 then .utf32be else .utf32le) "surrogates not allowed" s [] pre.length
           (pre.length + 1) = .error (encodeError (utf32Name bo) s pre.length (pre.length + 1)
             "surrogates not allowed") := by
         have : ¬ ((decide (0xdc80 ≤ c) && decide (c ≤ 0xdcff)) = true) := by simpa using hr
