@@ -35,6 +35,10 @@ BYTES = Bytes()
 def val(x):
     if type(x) is Named:
         return {"m": x.name}
+    if isinstance(x, O._Environ):
+        return {"m": "self"}
+    if x is NotImplemented:
+        return {"m": "NotImplemented"}
     if x is BYTES:
         return {"m": "bytes"}
     if isinstance(x, (list, tuple)):
@@ -290,24 +294,152 @@ def op__spawnvef(w):
     return a, running(w, "_spawnvef", lambda g: g(*a), attrs), attrs
 
 
+# ---- _Environ
+FIELDS = ["_data", "encodekey", "decodekey", "encodevalue", "decodevalue"]
+
+
+class Shows(Q):
+    def __repr__(self):
+        return self.w.call("repr", (self,), {}, lambda w: P.word(w.rng))
+
+
+class Table(Q):
+    """The table of an _Environ: what is done with it is a call"""
+
+    def __getitem__(self, k):
+        return self.w.call("getitem", (self, k), {}, None, [KeyError])
+
+    def __setitem__(self, k, v):
+        self.w.call("setitem", (self, k, v))
+
+    def __delitem__(self, k):
+        self.w.call("delitem", (self, k), {}, None, [KeyError])
+
+    def items(self):
+        return self.w.call("items", (self,), {}, lambda w: [(thing(w), thing(w)) for _ in range(w.rng.randrange(4))])
+
+    def clear(self):
+        self.w.call("clear", (self,))
+
+    def update(self, other):
+        self.w.call("update", (self, other))
+
+    get = lambda self, *a: self.w.call("get", (self, *a))
+
+
+def shows(w):
+    r = w.rng
+    return Shows(w) if r.random() < .3 else r.choice(["a", "", "a'b", "é\n", "\ud800", None, True, 5, -7, 10 ** 30])
+
+
+def environ(w, *over):
+    """An object of the class without its __init__; over are the methods that are calls"""
+    calls = {"__contains__": lambda self, k: w.call("in", (k, self), {}, lambda w: w.rng.random() < .5), "__getitem__": lambda self, *a: w.call("self.__getitem__", a), "__setitem__": lambda self, *a: w.call("self.__setitem__", a), "update": lambda self, *a: w.call("self.update", a)}
+    e = O._Environ.__new__(type("_Environ", (O._Environ,), {n: calls[n] for n in over}))
+    makers = {n: Table if n == "_data" else (lambda w: Fn2(w)) for n in FIELDS}
+    for n, m in makers.items():
+        if w.rng.random() < .985:
+            setattr(e, n, m(w))
+    w.sets = [(e, "self.", [lambda w, n=n, m=m: (n, m(w)) for n, m in makers.items()])]
+    return e
+
+
+class Fn2(Q):
+    def __call__(self, *a):
+        return self.w.call("call", (self, *a), {}, shows, [KeyError, TypeError])
+
+
+def env_op(f, n=0, over=(), run=None):
+    def op(w):
+        w.bad = w.rng.choice([0, .05, .2])
+        e = environ(w, *over)
+        a = [shows(w) for _ in range(n)]
+        attrs = [["self." + k, val(v)] for k, v in vars(e).items()]
+        named = {n: w.fn(n) for n in ("putenv", "unsetenv", "_clearenv", "len")}
+        named |= {"list": w.fn("list", lambda w: [thing(w) for _ in range(w.rng.randrange(4))]), "dict": w.fn("dict", Table), "isinstance": w.fn("isinstance", lambda w: w.rng.random() < .7)}
+
+        def go():
+            with Patch(*((O, n, v) for n, v in named.items())):
+                return (run or (lambda w, e, *a: getattr(O._Environ, f)(e, *a)))(w, e, *a)
+        return a, go, attrs, [], e
+    return op
+
+
+def walk_through(w, e):
+    """The generator is asked up to its end; between, anything may be done or thrown into it"""
+    g = iter(e)
+    try:
+        v = next(g)
+        while True:
+            try:
+                w.call("yield", (v,))
+            except BaseException as x:
+                g.throw(x)
+                raise AssertionError
+            v = next(g)
+    except StopIteration:
+        return None
+
+
+def op_envInit(w):
+    a = [thing(w) for _ in range(5)]
+    e = O._Environ.__new__(O._Environ)
+    return a, lambda: O._Environ.__init__(e, *a), [], [], e
+
+
+def asker(f, name):
+    def op(w):
+        k, e = shows(w), Table(w)
+        left, go = given(w, "default", some=lambda w, n: thing(w))
+        gone = w.rng.random() < .05
+
+        def run():
+            with Patch((O, name, e)):
+                if gone:
+                    delattr(O, name)
+                try:
+                    return go(getattr(O, f), k)
+                finally:
+                    setattr(O, name, e)
+        return [k], run, [] if gone else [["os." + name, val(e)]], [None if x is P.LEFT else [x] for x in left]
+    return op
+
+
+op_getenv, op_getenvb = asker("getenv", "environ"), asker("getenvb", "environb")
+op_envGet, op_envSet, op_envDel = env_op("__getitem__", 1), env_op("__setitem__", 2), env_op("__delitem__", 1)
+op_envIter, op_envLen, op_envRepr, op_envCopy = env_op("", 0, (), walk_through), env_op("__len__"), env_op("__repr__"), env_op("copy")
+op_envSetdefault, op_envIor = env_op("setdefault", 2, ("__contains__", "__getitem__", "__setitem__")), env_op("__ior__", 1, ("update",))
+op_envOr, op_envRor, op_envClear = env_op("__or__", 1), env_op("__ror__", 1), env_op("clear")
+
+
+def error_text(e):
+    """str(e); the KeyError that os.py makes has the key, of which an object is told by its number"""
+    if type(e) is KeyError and not hasattr(e, "known") and isinstance(e.args[0], P.Obj):
+        return "<obj %d>" % e.args[0].n
+    return str(e)
+
+
 PASS = {"execl": "fl", "execle": "fl", "execlp": "fl", "execlpe": "fl", "execvp": "fa", "execvpe": "fae", "spawnv": "mfa", "spawnve": "mfae", "spawnvp": "mfa", "spawnvpe": "mfae", "spawnl": "mfl", "spawnle": "mfl", "spawnlp": "mfl", "spawnlpe": "mfl"}
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")} | {f: passer(f, sig) for f, sig in PASS.items()}
-WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6}
+WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6, "envRepr": 2, "envIter": 2, "envGet": 2}
 
 
 def gen_case(rng):
     name = rng.choices(list(OPS), [WEIGHTS.get(n, 1) for n in OPS])[0]
     w = P.World(rng)
     args, run, attrs, *left = OPS[name](w)
+    holder = left[1] if left[1:] else None
     args = [val(a) for a in args]
     left = [v and [val(v[0])] for v in left[0]] if left else []
     try:
         r = ["ok", val(run())]
         SEEN[name + " ok"] += 1
     except BaseException as e:
-        r = ["exc", type(e).__name__, val(str(e))]
+        r = ["exc", type(e).__name__, val(error_text(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
-    return {"mod": "textlibs", "fn": "os.run", "op": name, "args": args, "left": left, "attrs": attrs, "script": w.script, "names": [], "_py": [r, w.log, []]}
+    names = FIELDS if holder is not None else []
+    now = [[val(vars(holder)[n])] if n in vars(holder) else None for n in names]
+    return {"mod": "textlibs", "fn": "os.run", "op": name, "args": args, "left": left, "attrs": attrs, "script": w.script, "names": ["self." + n for n in names], "_py": [r, w.log, now]}
 
 
 def run_python(case):

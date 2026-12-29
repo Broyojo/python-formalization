@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Pyd.Diff
-import PyLean.TextLibs.Os.Exec
+import PyLean.TextLibs.Os.Environ
 
 /-! `os.` difftest cases, see difftest/textlibs_os.py; as Pyd/Diff.lean -/
 
@@ -28,6 +28,21 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "_execvpe", [f, a] => do match ← left j with | [e] => return execvpeBaseA f a e | _ => throw s
   | "get_exec_path", [] => do match ← left j with | [e] => return getExecPathA e | _ => throw s
   | "_spawnvef", [m, f, a, e, g] => return spawnvef 99 m f a e g
+  | "envInit", [d, a, b, c, e] => return envInit d a b c e
+  | "envGet", [k] => return envGet k
+  | "envSet", [k, v] => return envSet k v
+  | "envDel", [k] => return envDel k
+  | "envIter", _ => return envIter
+  | "envLen", _ => return envLen
+  | "envRepr", _ => return envRepr
+  | "envCopy", _ => return envCopy
+  | "envSetdefault", [k, v] => return envSetdefault k v
+  | "envIor", [o] => return envIor o
+  | "envOr", [o] => return envOr o
+  | "envRor", [o] => return envRor o
+  | "envClear", _ => return envClear
+  | "getenv", [k] => do match ← left j with | [d] => return getenvA k d | _ => throw s
+  | "getenvb", [k] => do match ← left j with | [d] => return getenvbA k d | _ => throw s
   | _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
