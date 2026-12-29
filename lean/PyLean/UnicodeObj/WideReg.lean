@@ -92,13 +92,13 @@ def wideEntries : List Entry := [
     notes := "Smoke-tested on 3.15.2 with the UTF-16 entry." },
   { id := "unicodeobj-codec-utf32-encode-std-handlers", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_EncodeUTF32"]
-    statement := "With the UTF-32 encoder, ignore drops surrogates, replace writes '?' in UTF-32, surrogatepass writes every character, surrogates included, as one UTF-32 unit: for the byte orders -1, 0 and 1 in the byte order of the rest; for any other number, where the text is big-endian, the surrogates are little-endian all the same; and surrogateescape raises UnicodeEncodeError for the first surrogate."
+    statement := "With the UTF-32 encoder, ignore drops surrogates, replace writes '?' in UTF-32, surrogatepass writes every character, surrogates included, as one UTF-32 unit: for the byte orders -1, 0 and 1 in the byte order of the rest; for any other number the surrogates are little-endian, although the rest is big-endian when the number is positive (it is little-endian for a negative one); and surrogateescape raises UnicodeEncodeError for the first surrogate."
     source := "codecs docs: error handlers"
     status := .proven, prop := ``Utf32EncodeHandlers, thm := some ``utf32EncodeHandlers_proven
     notes := "The encoder gives the handler the name utf-32-be for byte order 1 only, and utf-32 for a number that is neither -1, 0 nor 1; surrogatepass then writes little-endian. An earlier version of this statement said big-endian there, which 3.15.2 refutes: _codecs.utf_32_encode('a\\ud800', 'surrogatepass', 2). Found and now tested by difftest/unicodeobj_wrap_diff.py." },
   { id := "unicodeobj-codec-utf32-encode-std", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_EncodeUTF32"]
-    statement := "The general form behind utf32-encode-std-handlers, for any standard handler that replaces each surrogate on its own."
+    statement := "The general form behind utf32-encode-std-handlers, for any standard handler that replaces each surrogate on its own. The TypeError of this function for an object that is no str is stated for its caller, in unicodeobj-codec-as-utf-wide-string."
     source := "codecs docs: error handlers"
     status := .proven, prop := ``Utf32EncodeStd, thm := some ``utf32EncodeStd_proven },
   { id := "unicodeobj-find-first-nonascii", pyFile := "Objects/unicodeobject.c"
