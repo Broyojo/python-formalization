@@ -20,7 +20,7 @@ end PyLean.TextLibs.Pdb.Out.Dt.Ut
 namespace PyLean.TextLibs
 open PyLean.Registry
 
-def utilTest : String := " Difftest difftest/textlibs_unittest_util.py, 100% on seeds 8001 to 8004 with 20000 cases each."
+def utilTest : String := " Difftest difftest/textlibs_unittest_util.py, 100% on seeds 12101 to 12104 with 20000 cases each."
 def utUtilEntries : List Entry := [
   { id := "unittest-util-shorten", pyFile := "Lib/unittest/util.py", pyFns := ["_shorten", "_common_prefix", "_common_shorten_repr"]
     statement := "_shorten(s, p, q): with skip = len(s) - p - q, s itself if skip <= 12; else s[:p] + '[<skip> chars]' + s[len(s)-q:], where p, q and the bound len(s)-q may be negative or beyond the ends, as slices have it; a skip of more than 4300 digits is the ValueError of str. _common_prefix(m): the longest text that all texts of m begin with, '' for no texts; it is computed from the least and the greatest only, and s2[i] is never out of range. _common_shorten_repr(*args): safe_repr of each argument, in order; if none is longer than 80 characters, the tuple of them. Else, m being the longest length and p the longest common prefix: if m - len(p) < 58, p alone is shortened to 5 characters and 63 - (m - len(p)) characters at its end, and each text keeps its own rest; else p to 5 and 5, and the rest of each to 41 and 5. The assert of the body never fails. No arguments: ValueError 'max() iterable argument is empty'."

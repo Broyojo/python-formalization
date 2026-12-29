@@ -77,7 +77,9 @@ class Shown:
     __str__ = lambda self: self.w.call("str", (self,), {}, F.text)
 
 
+L.X.__mul__ = L.binary("*")
 NAMED = {c: type(c.__name__, (Shown, c), {"__module__": "builtins"}) for c in (tuple, list, dict)}
+NAMED[tuple].__ne__ = lambda self, other: self.w.call("!=", (self, other)) if isinstance(other, L.X) else tuple.__ne__(self, other)
 shown = lambda w, x: U.with_w(NAMED[type(x)](x), w)
 tup = lambda w, *l: shown(w, l)
 word = lambda w: w.rng.choice(["m", "é", "", "a.b", None, 5, X(w)])
@@ -89,6 +91,10 @@ def val(x):
         return {"m": CONST[id(x)]}
     if id(x) in CLASSES:
         return {"m": CLASSES[id(x)]}
+    if type(x) is slice:
+        return {"m": repr(x)}
+    if type(x) is memoryview:
+        return {"d": [{"m": "memoryview"}, before(bytes(x).decode("latin-1"))]}
     if type(x) is NAMED[tuple]:
         return [val(v) for v in x]
     if type(x) is Const:
@@ -101,10 +107,24 @@ def val(x):
 ERRORS = {}
 
 
+class Made(type):
+    """The class of the OSErrors of the test; when create_server() makes one, this is a call of the outside."""
+
+    def __call__(cls, *a):
+        if sys._getframe(1).f_code.co_name == "create_server":
+            return now[-1].call("OSError", a, {}, lambda w: P.make(w.rng.choice([OSE, OSE, TE]), w.rng.choice(["m", "", "é"])))
+        return super().__call__(*a)
+
+
+Err = Made("OSError", (OSError,), {"errno": property(lambda self: now[-1].call("errno", (self,), {}, lambda w: w.rng.choice([11, 11, 11.0, 35, None, 0, True, "x"]))),
+                                   "strerror": property(lambda self: now[-1].call("strerror", (self,), {}, lambda w: w.rng.choice(["no", "é", None, 5, b"x", w.some()])))})
+ERRORS[OSError] = Err
+
+
 def error(c):
-    """c with an errno that is asked"""
+    """c with an errno and a strerror that are asked"""
     if c not in ERRORS and issubclass(c, OSError):
-        ERRORS[c] = type(c.__name__, (c,), {"errno": property(lambda self: now[-1].call("errno", (self,), {}, lambda w: w.rng.choice([11, 11, 11.0, 35, None, 0, True, "x"])))})
+        ERRORS[c] = Made(c.__name__, (c, Err), {})
     return ERRORS.get(c, c)
 
 
@@ -118,6 +138,9 @@ class World(U.World):
         """A list that the body made, by the number of the calls before it"""
         if type(x) is list and id(x) not in U.NEW and id(x) not in self.mine:
             U.NEW[id(x)] = 0 if self.log and self.log[0][0] == "_socket.getaddrinfo" else len(self.log), 0, x
+        elif type(x) is tuple:
+            for y in x:
+                self.born(y)
         return x
 
 
@@ -226,6 +249,157 @@ share = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.n
 exec(compile(ast.Module([other, share], []), I.__file__, "exec"), I.__dict__, box := {})
 op("fromshareM", box["fromshare"], some, weight=.5)
 op("noSendfile", box["_sendfile_use_sendfile"], some, left=("offset", "count"), some={"offset": some, "count": some}, self_=me, weight=.5)
+
+
+
+# The functions of the module that make sockets
+class Net(L.Ctx):
+    """A new socket, which can stand in a with statement"""
+
+    def __enter__(self):
+        return self.w.call("__enter__", (self,), {}, lambda w: w.rng.choice([self, self, self, net(w), None]))
+
+
+class Fds(X):
+    """An array; list() asks it for its length only as a hint, which is not in the model."""
+    __len__ = None
+
+
+Net.__name__ = Fds.__name__ = "AnObject"
+flats = lambda w: w.rng.choice([tup(w, "h", 1), tup(w, "h", 1), tup(w, "h", 1), tup(w, "h", True), tup(w, "h", 2), tup(w, "h", 1, 0, 0), X(w)])
+net = lambda w: Net(w, {**{n: meth() for n in ("bind", "listen", "setblocking", "accept", "close", "setsockopt", "settimeout")}, "detach": meth(count), "connect": meth(None, [OSE, OSE, TE, BE, error(InterruptedError)]), "bind": meth(None, [OSE, OSE, TE]),
+                       "accept": meth(lambda w: w.rng.choice([(net(w), 5)] * 15 + [None, (1,), X(w)])), "getsockname": meth(flats), "getpeername": meth(flats), "getsockopt": meth(numbers)})
+nets = lambda w: w.rng.choice([net(w)] * 20 + [None])
+
+
+def world_of_nets(w):
+    now[:] = [w]
+    w.read = Deaf()
+    entry = lambda w: w.rng.choice([(2, 1, 6, "", tup(w, "h", 1)), (2, 1, 6, "", w.some()), U.lis(w, 1, 2, 3, 4, 5)] * 5 + [(1, 2, 3, 4), "abcde", None, X(w)])
+    low = NS(SOL_SOCKET=Const("SOL_SOCKET", 1), SCM_RIGHTS=Const("SCM_RIGHTS", 1), CMSG_LEN=w.fn("_socket.CMSG_LEN"), socketpair=w.fn("_socket.socketpair", lambda w: w.rng.choice([(net(w), net(w))] * 12 + [None, (1,), X(w)]), [OSE]))
+    fds = lambda w: Fds(w, {"itemsize": lambda w: w.rng.choice([4, 4, 1, 2, 8]), "frombytes": meth()})
+    group = w.fn("ExceptionGroup", lambda w: w.rng.choice([ExceptionGroup("m", [ValueError()]), ExceptionGroup("é", [OSError(), TypeError()])]))
+    return Patch((I, "_socket", low), (I, "error", Err), (I, "socket", w.fn("socket", net if w.rng.random() < .8 else nets, [OSE])), (I, "sys", NS(platform="linux")), (I, "os", NS(name="posix")), (I, "has_ipv6", True), (I, "gethostname", w.fn("gethostname", F.text, [OSE])),
+                 (I, "gethostbyaddr", w.fn("gethostbyaddr", lambda w: w.rng.choice([(name(w), U.lis(w, *(name(w) for _ in range(w.rng.randrange(4)))), ())] * 12 + [(name(w), None, 1), (name(w), X(w, {"insert": meth()}), 1), None, (1, 2), X(w)]), [OSE, OSE, TE])),
+                 (I, "getaddrinfo", w.fn("getaddrinfo", lambda w: w.rng.choice([U.lis(w, *(entry(w) for _ in range(w.rng.randrange(4))))] * 9 + [None, (), X(w)]), [OSE])), (I, "ExceptionGroup", lambda m, l: group(m, U.lis(w, *l))),
+                 (I, "has_dualstack_ipv6", w.fn("has_dualstack_ipv6", lambda w: w.rng.choice([True, True, False, X(w)]))), F.importing(w, "array", lambda w: X(w, {"array": meth(fds)})),
+                 *((I, n, Const(n, k)) for n, k in (("IPPROTO_IPV6", 41), ("IPV6_V6ONLY", 26), ("SOL_SOCKET", 1), ("SO_REUSEADDR", 2), ("SO_REUSEPORT", 15))))
+
+
+name = lambda w: w.rng.choice(["a", "a.b", "", "h.", "b", "x.y.z", b"a", K.Texts(w, "a"), K.Texts(w, "a.b"), X(w), None])
+OFTEN = (0, 0, .05, .1, .2, .3)
+
+
+def of_nets(name, f, *fixed, **k):
+    F.op(name, f, *fixed, **{"outside": world_of_nets, "bad": OFTEN, **k})
+
+
+item = lambda w: w.rng.choice([(1, 1, w.rng.choice([b"", b"abcd", b"abcdefg", bytearray(b"abcde"), b"\0" * 16]))] * 9 + [(1, 2, b"abcd"), (0, 1, b"abcd"), (X(w), X(w), b"abcd"), (1.0, True, b"abcdef"), (1, 2), (1, 2, 3, 4), None])
+of_nets("recvFds", I.recv_fds, lambda w: X(w, {"recvmsg": meth(lambda w: w.rng.choice([(w.some(), U.lis(w, *(item(w) for _ in range(w.rng.randrange(4)))), w.some(), w.some())] * 9 + [(1, None, 2, 3), (1, 2, 3), None, X(w)]))}), some,
+        lambda w: w.rng.choice([0, 1, 5, True, -1, None, X(w)]), left=("flags",), some={"flags": some}, weight=4)
+kind = lambda w: w.rng.choice([I.SOCK_STREAM, 1, 1.0, True, I.SOCK_DGRAM, 2, None, X(w)])
+fam = lambda w: w.rng.choice([I.AF_INET, I.AF_INET6, I.AF_INET, I.AF_INET6, 2, 10, 10.0, I.AF_UNIX, None, "x", X(w)])
+zero = lambda w: w.rng.choice([0, 0, 0, 0, False, 0.0, 6, None, X(w)])
+PAIR = {"family": fam, "type": lambda w: w.rng.choice([I.SOCK_STREAM, 1, kind(w)]), "proto": zero}
+
+
+def on(**k):
+    """The attributes k of the modules that socket.py sees"""
+    for n, v in k.items():
+        o = I.sys if n == "platform" else I.os if n == "name" else I
+        setattr(o, n, v)
+
+
+def fallback(wasi, *a, **k):
+    on(platform="wasi" if wasi else "linux")
+    return I._fallback_socketpair(*a, **k)
+
+
+yn = lambda w: w.rng.random() < .8
+of_nets("fallback", fallback, lambda w: w.rng.random() < .1, left=tuple(PAIR), some=PAIR, weight=8, bad=(0, 0, .02, .05, .1, .1))
+
+
+def pair(unix, *a, **k):
+    if unix:
+        return I.socketpair(*a, **k)
+    f = types.FunctionType(I.socketpair.__code__, {n: v for n, v in vars(I).items() if n != "AF_UNIX"}, "socketpair", I.socketpair.__defaults__)
+    return f(*a, **k)
+
+
+of_nets("socketpairM", pair, yn, left=tuple(PAIR), some=PAIR, weight=3)
+of_nets("fqdnM", I.getfqdn, left=("name",), some={"name": lambda w: w.rng.choice([" a ", "", "0.0.0.0", " :: ", "\u3000x\x1f", b" a\x0b", b"0.0.0.0", bytearray(b" "), b"", X(w, {"strip": meth()}), X(w, {"strip": meth()}), K.Texts(w, "a"), None, 5])}, weight=6)
+of_nets("connectM", lambda address, timeout=I._GLOBAL_DEFAULT_TIMEOUT, source_address=None, all_errors=LEFT: I.create_connection(address, timeout, source_address, **({} if all_errors is LEFT else {"all_errors": all_errors})), lambda w: w.rng.choice([("h", 1)] * 9 + [None, "ab", (1, 2, 3), X(w)]),
+        left=("timeout", "source_address", "all_errors"), some={"timeout": some, "source_address": lambda w: w.rng.choice([None, tup(w), tup(w, "h", 0), X(w), ""]), "all_errors": lambda w: w.rng.choice([True, True, False, X(w)])}, weight=10, bad=(0, .05, .1, .2, .4, .6))
+
+
+def has(ipv6, proto, only, port, addr, windows):
+    on(has_ipv6=ipv6, name="cygwin" if windows else "posix")
+    for n, x in (("IPPROTO_IPV6", proto), ("IPV6_V6ONLY", only), ("SO_REUSEPORT", port), ("SO_REUSEADDR", addr)):
+        if x:
+            setattr(I._socket, n, 1)
+
+
+
+
+def dual_stack(*h, real=I.has_dualstack_ipv6):
+    """The class socket gives an object, whose with statement is asked; None there is another error."""
+    has(*h)
+    I.socket = now[-1].fn("socket", net, [OSE])
+    return real()
+
+
+of_nets("dualM", dual_stack, *[lambda w: w.rng.random() < .93] * 3, yn, yn, yn, weight=5)
+SERVER = {"family": fam, "backlog": lambda w: w.rng.choice([None, 0, 5, X(w)]), "reuse_port": lambda w: w.rng.choice([True, False, X(w), 1, None]), "dualstack_ipv6": lambda w: w.rng.choice([True, False, X(w)])}
+of_nets("serverM", lambda h, address, family=LEFT, backlog=LEFT, reuse_port=LEFT, dualstack_ipv6=LEFT: has(*h) or I.create_server(address, **{n: v for n, v in zip(SERVER, (family, backlog, reuse_port, dualstack_ipv6)) if v is not LEFT}),
+        lambda w: [yn(w), yn(w), yn(w), yn(w), yn(w), not yn(w)], lambda w: w.rng.choice([tup(w, "h", 1), tup(w, "", 0), X(w), "x", b"x"]), left=tuple(SERVER), some=SERVER, weight=12)
+
+
+# The two loops that send a file
+UNSUPPORTED = type("UnsupportedOperation", (io.UnsupportedOperation,), {})
+U.ERR.extend([OSError, ConnectionError, TimeoutError, ExceptionGroup, I._GiveupOnSendfile, OSE, TE])       # raised by a body or handed to it, so no surprise that has to be printed
+MAKES = lambda w: w.rng.choice([P.make(I._GiveupOnSendfile, "m"), P.make(OSE, "x"), P.make(TypeError, "é")])
+
+
+class Calls(X):
+    """A method with a chance of its own to raise"""
+
+    def __init__(self, w, ret, exc, bad):
+        super().__init__(w, {}, ret)
+        self.__dict__.update(exc=exc, bad=bad)
+
+    def __call__(self, /, *a, **k):
+        d = object.__getattribute__(self, "__dict__")
+        w, old = d["w"], d["w"].bad
+        w.bad = d["bad"]
+        try:
+            return w.call("()", (self, *a), k, self.ret, d["exc"])
+        finally:
+            w.bad = old
+
+
+Calls.__name__ = "AnObject"
+calls = lambda ret, exc=None, bad=.03: lambda w: Calls(w, ret, exc, bad)
+often = lambda ret, exc: lambda w: Calls(w, ret, exc, w.rng.choice([0, .1, .3, .5]))
+BLOCKING = [BE] * 6 + [OSE, TE]
+CHUNK = lambda w: w.rng.choice([b"", b"a", b"abc", b"abc", b"abcdefgh", bytearray(b"abcd"), b"\0" * 20] + ([None, "x", X(w)] if w.rng.random() < .05 else []))
+SENT = lambda w: w.rng.choice([1, 2, 3, 3, 4, 8, 20, True, 0, -1])
+files = lambda w: X(w, {"read": calls(CHUNK), "seek": calls(None), "fileno": calls(lambda w: 7, [OSE, AttributeError, UNSUPPORTED], .1)})
+COUNTS = {"offset": lambda w: w.rng.choice([0, 0, 5, 5, True, None, X(w), flt(w, 1.0), "x"]), "count": lambda w: w.rng.choice([None, None, 0, 1, 2, 5, 9, 9000, 2 ** 31, True, -3])}
+waits = calls(lambda w: w.rng.choice([None, None, None, 0, 0.0, 1.5, 5, X(w)]))
+sender = lambda w, gives={}: me(w, {"_check_sendfile_params": calls(None), "fileno": calls(lambda w: 9), "gettimeout": waits, "send": often(SENT, BLOCKING)})
+of_nets("useSend", S._sendfile_use_send, files, left=("offset", "count"), some=COUNTS, self_=sender, weight=8, bad=(0, 0, .02))
+
+
+def copying(w):
+    selector = lambda w: X(w, {"register": calls(None), "select": calls(lambda w: w.rng.choice([[], (1,), (1,), (1,), (1,), X(w)]))})
+    module = X(w, {"EVENT_WRITE": lambda w: 2, "PollSelector": calls(selector), "SelectSelector": calls(selector)})
+    stat = lambda w: X(w, {"st_size": lambda w: w.rng.choice([0, 1, 5, 100, 100, 100, 2 ** 31, 2 ** 40])})
+    old = world_of_nets(w)
+    return Patch(*old.what, (I, "os", NS(fstat=w.fn("os.fstat", stat, [OSE]))), F.importing(w, "selectors", lambda w: module))
+
+
+zero_copy = lambda self, f, g, file, offset=0, count=None: S._sendfile_zerocopy(self, f, g, file, offset, count)
+of_nets("zeroCopy", zero_copy, lambda w: Calls(w, lambda w: w.rng.choice([1, 2, 5, 0, True, 2 ** 30]), BLOCKING, w.rng.choice([0, .1, .3, .5])), lambda w: X(w, {}, MAKES), files, left=("offset", "count"), some=COUNTS, self_=sender, weight=8, bad=(0, 0, .02), outside=copying)
 
 U.OPS.clear()
 U.OPS.update(F.OPS)

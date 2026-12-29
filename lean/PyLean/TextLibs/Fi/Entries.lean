@@ -20,7 +20,7 @@ theorem hooksHere : HooksHere := ⟨obeys fun _ _ _ _ => compressed_iff, obeys f
 def OpenHere : Prop := InitL initM ∧ ReadlineML readlineM ∧ DemoL demo
 theorem openHere : OpenHere := ⟨obeys fun _ _ _ _ => init_iff, obeys fun _ _ _ _ => readline_iff, demo_law⟩
 def fiFrame : String := " Limits of these entries: the class FileInput, os, io, gzip, bz2, open, `import` and the methods and attributes of an object are calls of the outside, which keep their arguments and may raise. `del self._readline` is such a call too, delattr. `+=` of an object is one call of the outside, named +=; whether __iadd__ or __add__ answers is not said. An object of a subclass of str or int is an object, whose operators are asked. A list and a tuple with the same members are one value here, so that _files becomes a tuple and no list is said only in words."
-def fiTest : String := " Difftest: difftest/textlibs_fileinput.py, 100% on seeds 9101 to 9104 with 100000 cases each: the real function runs on objects that write down each call and give or raise something made at random; the model gets the same answers and must make the same calls and give the same outcome. No file is opened, renamed or removed."
+def fiTest : String := " Difftest: difftest/textlibs_fileinput.py, 100% on seeds 12101 to 12104 with 100000 cases each: the real function runs on objects that write down each call and give or raise something made at random; the model gets the same answers and must make the same calls and give the same outcome. No file is opened, renamed or removed."
 
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Fi
 namespace PyLean.TextLibs

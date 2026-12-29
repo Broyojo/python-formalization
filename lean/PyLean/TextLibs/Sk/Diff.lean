@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Sk.Files
+import PyLean.TextLibs.Sk.Send
 import PyLean.TextLibs.Fi.Diff
 
 /-! Handler for the cases of difftest/textlibs_socket.py -/
@@ -9,7 +9,8 @@ open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 
 /-- The numbers of Linux -/
-def linux : Plat := fun n => [("AF_INET", (2 : Int)), ("AF_INET6", 10), ("AF_UNIX", 1), ("SOCK_STREAM", 1), ("SOCK_DGRAM", 2), ("EAGAIN", 11), ("EWOULDBLOCK", 11), ("SOL_SOCKET", 1), ("SCM_RIGHTS", 1), ("INADDR_ANY", 0)].lookup (toS n)
+def linux : Plat := fun n => [("AF_INET", (2 : Int)), ("AF_INET6", 10), ("AF_UNIX", 1), ("SOCK_STREAM", 1), ("SOCK_DGRAM", 2), ("EAGAIN", 11), ("EWOULDBLOCK", 11), ("SOL_SOCKET", 1), ("SCM_RIGHTS", 1), ("INADDR_ANY", 0), ("IPPROTO_IPV6", 41), ("IPV6_V6ONLY", 26), ("SO_REUSEADDR", 2), ("SO_REUSEPORT", 15)].lookup (toS n)
+def tr (v : V) : Bool := v.tru
 def kop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let l ← left j
   let x := fun i => sixth l i
@@ -49,6 +50,17 @@ def kop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "makefileM", [o] => return makefileM (linux, ← kindsOf j, o, ⟨x 0, x 1, x 2, x 3, x 4⟩)
   | "checkM", [o, f, a, c] => return checkM (linux, ← kindsOf j, o, f, a, c)
   | "noSendfile", o :: _ => return noSendfile (o, ⟨.none, x 0, x 1⟩)
+  | "recvFds", [a, b, c] => return recvFds (linux, (a, b, c), x 0)
+  | "fallback", [w] => return fallback (linux, tr w, ⟨x 0, x 1, x 2⟩)
+  | "socketpairM", [u] => return socketpairM (fun n => if n = cs "AF_UNIX" ∧ tr u = false then none else linux n, ⟨x 0, x 1, x 2⟩)
+  | "fqdnM", [] => return fqdnM (← kindsOf j, x 0)
+  | "connectM", [a] => return connectM ⟨a, x 0, x 1, x 2⟩
+  | "dualM", [a, b, c, d, e, f] => return dualM (linux, ⟨tr a, tr b, tr c, tr d, tr e, tr f⟩)
+  | "serverM", [h, a] => match (inner h).members with
+    | some [i, p, o, r, d, w] => return serverM (linux, ⟨tr i, tr p, tr o, tr r, tr d, tr w⟩, ⟨a, x 0, x 1, x 2, x 3⟩)
+    | _ => throw "serverM"
+  | "useSend", [o, f] => return total (useSend (linux, ← kindsOf j, ⟨o, f, x 0, x 1⟩) 400)
+  | "zeroCopy", [o, z, g, f] => return total (zeroCopy (linux, ⟨⟨o, f, x 0, x 1⟩, z, g⟩) 400)
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let script ← rl rans (← field j "script")

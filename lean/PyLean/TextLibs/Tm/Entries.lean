@@ -28,7 +28,7 @@ def GroupedHere : Prop := GroupByL groupBy
 theorem groupedHere : GroupedHere := obeys fun _ _ _ _ => groupBy_iff
 
 def tmFrame : String := " Limits of these entries: the names that a body finds in its module (the other classes and functions of it, isinstance, hash, reversed and tuple of an object, linecache, fnmatch, os.path, pickle, open and the functions of _tracemalloc) are calls of the outside, which keep their arguments and may raise. ==, <, in, the text and the hash of a tuple or a list are calls of the outside as well, with both sides, and so is any method of it that is not named here. An object that is iterated gives all its members when the reading begins. An object of a subclass of str, tuple or int is an object, whose operators and methods are asked. total_ordering, which makes the other comparisons, is no function of this file."
-def tmTest : String := " Difftest: difftest/textlibs_tracemalloc.py, 100% on seeds 8001 to 8004 with 100000 cases each: the real function runs on objects that write down each call and give or raise something made at random; the model gets the same answers and must make the same calls and give the same outcome. No memory is traced and no file is opened."
+def tmTest : String := " Difftest: difftest/textlibs_tracemalloc.py, 100% on seeds 12101 to 12104 with 100000 cases each: the real function runs on objects that write down each call and give or raise something made at random; the model gets the same answers and must make the same calls and give the same outcome. No memory is traced and no file is opened."
 
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Tm
 namespace PyLean.TextLibs

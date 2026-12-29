@@ -8,10 +8,10 @@ Lib/socket.py	278	279	socket.__getstate__	__getstate__(self)	todo	socket-state	a
 Lib/socket.py	281	290	socket.dup	dup(self)	todo	socket-make	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	292	306	socket.accept	accept(self)	todo	socket-make	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	308	350	socket.makefile	makefile(self, mode='r', buffering=None, *, encoding=None, errors=None, newline=None)	todo	socket-files	awaiting re-review (lean/PyLean/TextLibs/Sk)
-Lib/socket.py	352	420	socket._sendfile_zerocopy	_sendfile_zerocopy(self, zerocopy_func, giveup_exc_type, file, offset=0, count=None)	todo		changed-in-3.15: new function
+Lib/socket.py	352	420	socket._sendfile_zerocopy	_sendfile_zerocopy(self, zerocopy_func, giveup_exc_type, file, offset=0, count=None)	todo	socket-sendfile	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	423	428	socket._sendfile_use_sendfile	_sendfile_use_sendfile(self, file, offset=0, count=None)	todo	socket-files	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	430	432	socket._sendfile_use_sendfile	_sendfile_use_sendfile(self, file, offset=0, count=None)	todo	socket-files	awaiting re-review (lean/PyLean/TextLibs/Sk)
-Lib/socket.py	434	468	socket._sendfile_use_send	_sendfile_use_send(self, file, offset=0, count=None)	todo		
+Lib/socket.py	434	468	socket._sendfile_use_send	_sendfile_use_send(self, file, offset=0, count=None)	todo	socket-sendfile	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	470	481	socket._check_sendfile_params	_check_sendfile_params(self, file, offset, count)	todo	socket-files	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	483	504	socket.sendfile	sendfile(self, file, offset=0, count=None)	todo	socket-files	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	506	510	socket._decref_socketios	_decref_socketios(self)	todo	socket-state	awaiting re-review (lean/PyLean/TextLibs/Sk)
@@ -26,10 +26,10 @@ Lib/socket.py	550	551	socket.get_inheritable	get_inheritable(self)	todo	socket-s
 Lib/socket.py	552	553	socket.set_inheritable	set_inheritable(self, inheritable)	todo	socket-state	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	557	564	fromfd	fromfd(fd, family, type, proto=0)	todo	socket-make	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	567	575	send_fds	send_fds(sock, buffers, fds, flags=0, address=None)	todo	socket-make	awaiting re-review (lean/PyLean/TextLibs/Sk)
-Lib/socket.py	579	597	recv_fds	recv_fds(sock, bufsize, maxfds, flags=0)	todo		
+Lib/socket.py	579	597	recv_fds	recv_fds(sock, bufsize, maxfds, flags=0)	todo	socket-pairs	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	601	607	fromshare	fromshare(info)	todo	socket-make	awaiting re-review (lean/PyLean/TextLibs/Sk)
-Lib/socket.py	613	669	_fallback_socketpair	_fallback_socketpair(family=AF_INET, type=SOCK_STREAM, proto=0)	todo		
-Lib/socket.py	672	681	socketpair	socketpair(family=None, type=SOCK_STREAM, proto=0)	todo		
+Lib/socket.py	613	669	_fallback_socketpair	_fallback_socketpair(family=AF_INET, type=SOCK_STREAM, proto=0)	todo	socket-pairs	awaiting re-review (lean/PyLean/TextLibs/Sk)
+Lib/socket.py	672	681	socketpair	socketpair(family=None, type=SOCK_STREAM, proto=0)	todo	socket-pairs	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	713	723	SocketIO.__init__	__init__(self, sock, mode)	todo	socket-io	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	725	745	SocketIO.readinto	readinto(self, b)	todo	socket-io	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	747	761	SocketIO.write	write(self, b)	todo	socket-io	awaiting re-review (lean/PyLean/TextLibs/Sk)
@@ -40,8 +40,8 @@ Lib/socket.py	784	788	SocketIO.fileno	fileno(self)	todo	socket-io	awaiting re-re
 Lib/socket.py	791	795	SocketIO.name	name(self)	todo	socket-io	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	798	799	SocketIO.mode	mode(self)	todo	socket-io	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	801	809	SocketIO.close	close(self)	todo	socket-io	awaiting re-review (lean/PyLean/TextLibs/Sk)
-Lib/socket.py	812	836	getfqdn	getfqdn(name='')	todo		
-Lib/socket.py	841	889	create_connection	create_connection(address, timeout=_GLOBAL_DEFAULT_TIMEOUT, source_address=None, *, all_errors=False)	todo		
-Lib/socket.py	892	907	has_dualstack_ipv6	has_dualstack_ipv6()	todo		
-Lib/socket.py	910	978	create_server	create_server(address, *, family=AF_INET, backlog=None, reuse_port=False, dualstack_ipv6=False)	todo		
+Lib/socket.py	812	836	getfqdn	getfqdn(name='')	todo	socket-pairs	awaiting re-review (lean/PyLean/TextLibs/Sk)
+Lib/socket.py	841	889	create_connection	create_connection(address, timeout=_GLOBAL_DEFAULT_TIMEOUT, source_address=None, *, all_errors=False)	todo	socket-connect	awaiting re-review (lean/PyLean/TextLibs/Sk)
+Lib/socket.py	892	907	has_dualstack_ipv6	has_dualstack_ipv6()	todo	socket-connect	awaiting re-review (lean/PyLean/TextLibs/Sk)
+Lib/socket.py	910	978	create_server	create_server(address, *, family=AF_INET, backlog=None, reuse_port=False, dualstack_ipv6=False)	todo	socket-connect	awaiting re-review (lean/PyLean/TextLibs/Sk)
 Lib/socket.py	981	1003	getaddrinfo	getaddrinfo(host, port, family=0, type=0, proto=0, flags=0)	todo	socket-make	awaiting re-review (lean/PyLean/TextLibs/Sk)
