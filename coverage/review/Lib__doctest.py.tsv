@@ -1,0 +1,67 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/doctest.py	114	TestResults.__new__	FAITHFUL	yes	yes	yes	the two calls with class, failed, attempted and skipped (default 0) and the answer; dropping skipped or a fixed class fails
+Lib/doctest.py	119	TestResults.__repr__	FAITHFUL	yes	yes	yes	text fixed for each skipped, each value made text in order; always or never telling skipped fails
+Lib/doctest.py	152	register_optionflag	FAITHFUL	yes	yes	yes	flag and table behind the call for a known and a new name; index in place of power, or a flag that is not kept, fails
+Lib/doctest.py	203	_extract_future_flags	FAITHFUL	yes	yes	yes	bit by bit specification that is no copy of the loop; sum, any value under the name, or another name fails
+Lib/doctest.py	215	_normalize_module	FAITHFUL	yes	yes	yes	five branches with both handlers and all arguments; another depth, lost KeyError or no fromlist fails
+Lib/doctest.py	240	_load_testfile	FAITHFUL	yes	yes	yes	depth 3, loader of __loader__ or __spec__, get_data path and open path with leaving; dropped encoding or unread exit fails
+Lib/doctest.py	257	_indent	FAITHFUL	yes	yes	yes	by the lines of the text (Parts) with default 4; blanks before an empty line or only the first line fails
+Lib/doctest.py	265	_exception_traceback	FAITHFUL	yes	yes	yes	three values and file of print_exception, answer of getvalue; stderr or a dropped traceback fails
+Lib/doctest.py	278	_SpoofOut.getvalue	FAITHFUL	yes	yes	yes	line end only behind a text that is not empty and has none; always or never fails
+Lib/doctest.py	287	_SpoofOut.truncate	FAITHFUL	yes	yes	yes	seek for all but None (0 too), then truncate without size; default 0 or truthiness test fails
+Lib/doctest.py	293	_ellipsis_match	FAITHFUL	yes	yes	yes	Cut and Fits: declarative and unique, greedy search proven complete; overlapping ends, unanchored parts, unordered parts fail
+Lib/doctest.py	342	_comment_line	FAITHFUL	yes	yes	yes	stripped text characterised, # alone for none; keeping blanks or stripping the left fails
+Lib/doctest.py	350	_strip_exception_details	FAITHFUL	yes	yes	yes	the piece is characterised by what stands on its two sides; keeping the module or looking for the dot in the message fails
+Lib/doctest.py	382	_OutputRedirectingPdb.__init__	FAITHFUL	yes	yes	yes	attributes before, keywords of the call, use_rawinput behind; nosigint False or used True fails
+Lib/doctest.py	390	_OutputRedirectingPdb.set_trace	FAITHFUL	yes	yes	yes	flag set first, f_back for None only, commands passed; own frame or dropped commands fails
+Lib/doctest.py	396	_OutputRedirectingPdb.set_continue	FAITHFUL	yes	yes	yes	call only when used, None in both cases; always calling or returning its answer fails
+Lib/doctest.py	402	_OutputRedirectingPdb.trace_dispatch	FAITHFUL	yes	yes	yes	stdout during and behind the call for value and exception, answer and arguments; not restoring on an exception fails
+Lib/doctest.py	413	_module_relative_path	HOLLOW	yes	no	yes	RelativeAt reads sys.argv with Get .. "sys", so without sys.argv (del sys.argv, an embedded Python) the law demands "type object 'sys' has no attribute 'argv'"; 3.15.2 says "module 'sys' has no attribute 'argv'" (run). The function with the wrong text passes and the real one fails. Also a __name__ that is a tuple: the law asks repr of it, CPython takes it apart (('q',) gives 'q', () is a TypeError; run); only the module itself being a tuple is a written limit. State the module text as RedirectDispatchAt does, and write the limit for __name__
+Lib/doctest.py	494	Example.__init__	FAITHFUL	yes	yes	yes	six attributes with defaults; Ended for each text, empty want and None kept; ended empty want or shared None options fails
+Lib/doctest.py	512	Example.__eq__	FAITHFUL	yes	yes	yes	NotImplemented, order, short circuit and the object given back; leaving out options or forcing a bool fails
+Lib/doctest.py	523	Example.__hash__	FAITHFUL	yes	yes	yes	easy body: the five members in order in the hash call; with options or without exc_msg fails
+Lib/doctest.py	551	DocTest.__init__	FAITHFUL	yes	yes	yes	AssertionError before any set, copy between the sets; no copy or exchanged fields fails
+Lib/doctest.py	565	DocTest.__repr__	FAITHFUL	yes	yes	yes	three counts, order of the texts, class name an input; 1 examples or repr of the name fails
+Lib/doctest.py	576	DocTest.__eq__	FAITHFUL	yes	yes	yes	six fields in order with NotImplemented and short circuit; without globs or a swallowed exception fails
+Lib/doctest.py	587	DocTest.__hash__	FAITHFUL	yes	yes	yes	easy body: four members in order in the hash call; with examples or without lineno fails
+Lib/doctest.py	591	DocTest.__lt__	FAITHFUL	yes	yes	yes	order of the reads, -1 for None, first unequal pair decides, TypeError text; 0 for None or no id fails
+Lib/doctest.py	652	DocTestParser.parse	FAITHFUL	yes	yes	yes	Tabs, MinIndentAt and Blocks are declarative with one division; compared by me with the source regex on 150000 odd texts; lineno from 1 or a kept comment fails
+Lib/doctest.py	691	DocTestParser.get_doctest	FAITHFUL	yes	yes	yes	Examples, copy of globs, name, file, line and docstring; name dropped or docstring lost fails
+Lib/doctest.py	703	DocTestParser.get_examples	FAITHFUL	yes	yes	yes	the Examples of parse in order with the same default and error; keeping texts or dropping name fails
+Lib/doctest.py	717	DocTestParser._parse_example	FAITHFUL	yes	yes	yes	order of the three checks and their line numbers, LastOff, Message; compared by me with _EXCEPTION_RE; prompt blank kept or last line always off fails
+Lib/doctest.py	771	DocTestParser._find_options	FAITHFUL	yes	yes	yes	Directives and Settings are declarative, both errors with lineno+1 and lineno; compared by me with the regex, over line ends and quotes; - as + or skipping unknown fails
+Lib/doctest.py	801	DocTestParser._min_indent	FAITHFUL	yes	yes	yes	least number, or 0 with no line; compared by me with the regex; counting blank lines or the first line only fails
+Lib/doctest.py	809	DocTestParser._check_prompt_blank	FAITHFUL	yes	yes	yes	first bad line with number, prompt, name and repr; bare prompt as error or a tab accepted fails
+Lib/doctest.py	823	DocTestParser._check_prefix	FAITHFUL	yes	yes	yes	first bad line, empty lines pass, number and repr; first line only or lineno dropped fails
+Lib/doctest.py	848	DocTestFinder.__init__	FAITHFUL	yes	yes	yes	easy body: four attributes with the four defaults; recurse dropped or exclude_empty False fails
+Lib/doctest.py	870	DocTestFinder.find	FAITHFUL	yes	yes	yes	name, module, lines and globals computed with every failure path, then _find, sort and the list; no copy or False looked up as None fails
+Lib/doctest.py	972	DocTestFinder._from_module	FAITHFUL	yes	yes	yes	each kind of object in order, two getmodule calls, both sides of ==; one call or False for the unknown fails
+Lib/doctest.py	1001	DocTestFinder._is_routine	FAITHFUL	yes	yes	yes	unwrap with ValueError only, isroutine of the result or the object; False for a loop or any Exception caught fails
+Lib/doctest.py	1012	DocTestFinder._find	FAITHFUL	yes	yes	yes	seen, tests, three member loops, names, both ValueErrors, recursive call with all arguments; skipping seen or silent bad key fails
+Lib/doctest.py	1073	DocTestFinder._get_test	FAITHFUL	yes	yes	yes	docstring with two reads and the two caught classes, line asked before the empty test, .pyc; not reading __file__ with default fails
+Lib/doctest.py	1111	DocTestFinder._find_lineno	FAITHFUL	yes	yes	yes	every kind of object, declarative ClassLine and QuoteLine, both compared by me with re; no word end, 0 in place of +1, or texts never found fails
+Lib/doctest.py	1270	DocTestRunner.__init__	HOLLOW	yes	no	yes	with verbose None and no sys.argv RunnerInitAt demands noAttr of class DocTestRunner for the name sys.argv, that is "type object 'DocTestRunner' has no attribute ''"; 3.15.2 raises "module 'sys' has no attribute 'argv'" (run). A function with that wrong text passes and the real one fails; no limit says that sys.argv is there. State the module text as RedirectDispatchAt does. The rest (falsy checker, -v, seven values, _SpoofOut last) is fixed
+Lib/doctest.py	1307	DocTestRunner.report_skip	FAITHFUL	yes	yes	yes	easy body: None and no change for all arguments; saying, counting or giving the example fails
+Lib/doctest.py	1312	DocTestRunner.report_start	FAITHFUL	yes	yes	yes	both texts with the order of reads, nothing without _verbose; empty Expecting or always reporting fails
+Lib/doctest.py	1325	DocTestRunner.report_success	FAITHFUL	yes	yes	yes	ok and line end to out only with _verbose; always or without line end fails
+Lib/doctest.py	1333	DocTestRunner.report_failure	FAITHFUL	yes	yes	yes	header then output_difference with checker, example, got and flags, joined for out; flags dropped fails
+Lib/doctest.py	1340	DocTestRunner.report_unexpected_exception	FAITHFUL	yes	yes	yes	header, title and indented traceback of exc_info to out; not indented or exc_info dropped fails
+Lib/doctest.py	1347	DocTestRunner._failure_header	FAITHFUL	yes	yes	yes	both forms, sum plus one, ?, TypeError for None, colors; one line less or ? without a file fails
+Lib/doctest.py	1370	DocTestRunner.__run	FAITHFUL	yes	yes	yes	flags per example, quiet from the flags before the merge, all exception paths, comparison steps, reports, counts, restore; SyntaxError kept whole, FAIL_FAST ignored or flags left fails
+Lib/doctest.py	1513	DocTestRunner.__record_outcome	FAITHFUL	yes	yes	yes	sums under the name and three totals, place in the dict; overwritten entry or totals left fails
+Lib/doctest.py	1529	DocTestRunner.__patched_linecache_getlines	FAITHFUL	yes	yes	yes	ExampleFile with one line end, Unicode digits, IndexError and digit limit, else saved function with both arguments; name not compared fails
+Lib/doctest.py	1537	DocTestRunner.run	HOLLOW	yes	no	yes	RunAt reads sys.stdout, pdb.set_trace, linecache.getlines, sys.displayhook and _colorize.can_colorize as attributes of DocTestRunner: when one is not there the law demands "type object 'DocTestRunner' has no attribute '..'" with a cut name; 3.15.2 raises "module 'sys' has no attribute 'stdout'", and so for displayhook and pdb.set_trace (run). The real function fails the law there and no limit excludes it. State the module text for each of the five, as RedirectDispatchAt does; order, restoring and defaults are fixed
+Lib/doctest.py	1618	DocTestRunner.summarize	FAITHFUL	yes	yes	yes	each printed line, Sorted fixes the order of names (insertion order fails it), plural, widths, sums, result; quiet default or uncounted skips fails
+Lib/doctest.py	1698	DocTestRunner.merge	FAITHFUL	yes	yes	yes	entry by entry sums, new names at the end, totals stay; update or counted totals fails
+Lib/doctest.py	1709	_n_items	FAITHFUL	yes	yes	yes	number and plural for any members; 0 item or 1 items fails
+Lib/doctest.py	1726	OutputChecker._toAscii	FAITHFUL	yes	yes	yes	AsciiText by hexadecimal value, unique; Latin-1 kept or characters dropped fails
+Lib/doctest.py	1732	OutputChecker.check_output	FAITHFUL	yes	yes	yes	each flag on the texts left by the step before; three substitutions compared by me with re; exchanged ellipsis arguments, 1 for True or inverted flag fails
+Lib/doctest.py	1795	OutputChecker._do_a_fancy_diff	FAITHFUL	yes	yes	yes	three flags, more than two line ends in both, errors for None; two line ends or got ignored fails
+Lib/doctest.py	1818	OutputChecker.output_difference	FAITHFUL	yes	yes	yes	marked blank lines, three modes with n=2, header off and priority, four plain texts; n=3 or kept header fails
+Lib/doctest.py	1875	DocTestFailure.__init__	FAITHFUL	yes	yes	yes	easy body: three attributes and None for all arguments; exchanged or dropped fails
+Lib/doctest.py	1880	DocTestFailure.__str__	FAITHFUL	yes	yes	yes	easy body: str of self.test, missing attribute and exception; repr or the example fails
+Lib/doctest.py	1894	UnexpectedException.__init__	FAITHFUL	yes	yes	yes	easy body: own conjunct with exc_info; got in its place fails
+Lib/doctest.py	1899	UnexpectedException.__str__	FAITHFUL	yes	yes	yes	easy body: own conjunct, str of self.test, missing attribute and exception; repr or the example fails
+Lib/doctest.py	1993	DebugRunner.run	HOLLOW	yes	no	yes	the call DocTestRunner.run is stated with test, compileflags, out and False but not with self, its first argument (pdb.Pdb.set_trace has it): DocTestRunner().run(test, compileflags, out, False) on a new plain runner gives the same call and passes, although then no failure raises. The difftest asserts the object outside the model. Put self into the arguments of the call
+Lib/doctest.py	1999	DebugRunner.report_unexpected_exception	FAITHFUL	yes	yes	yes	easy body: class called with three arguments, its exception raised; other class or dropped exc_info fails
+Lib/doctest.py	2002	DebugRunner.report_failure	FAITHFUL	yes	yes	yes	easy body: class called with three arguments, its exception raised; other class or dropped got fails

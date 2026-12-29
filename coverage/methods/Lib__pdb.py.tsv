@@ -7,7 +7,7 @@ Lib/pdb.py	189	196	_ScriptTarget.__init__	__init__(self, target)	modelled	pdb-sc
 Lib/pdb.py	199	208	_ScriptTarget._check	_check(target)	modelled	pdb-script-target	
 Lib/pdb.py	211	220	_ScriptTarget._safe_realpath	_safe_realpath(path)	modelled	pdb-script-target	
 Lib/pdb.py	222	223	_ScriptTarget.__repr__	__repr__(self)	modelled	pdb-script-target	
-Lib/pdb.py	226	227	_ScriptTarget.filename	filename(self)	todo	pdb-script-target	awaiting re-review: filename has a conjunct of its own (scriptFilename)
+Lib/pdb.py	226	227	_ScriptTarget.filename	filename(self)	modelled	pdb-script-target	
 Lib/pdb.py	230	233	_ScriptTarget.code	code(self)	modelled	pdb-script-target	
 Lib/pdb.py	236	242	_ScriptTarget.namespace	namespace(self)	modelled	pdb-script-target	
 Lib/pdb.py	246	257	_ModuleTarget.__init__	__init__(self, target)	modelled	pdb-module-target	
@@ -32,7 +32,7 @@ Lib/pdb.py	438	465	PdbPyReplInput.complete	complete(self, text, state)	modelled	
 Lib/pdb.py	467	485	PdbPyReplInput.gen_colors	gen_colors(self, buffer)	modelled	pdb-pyrepl-input	
 Lib/pdb.py	499	571	Pdb.__init__	__init__(self, completekey='tab', stdin=None, stdout=None, skip=None, nosigint=False, readrc=True, mode=None, backend=None, colorize=False)	modelled	pdb-init	
 Lib/pdb.py	573	581	Pdb.set_trace	set_trace(self, frame=None, *, commands=None)	modelled	pdb-events	
-Lib/pdb.py	583	632	Pdb.set_trace_async	set_trace_async(self, frame=None, *, commands=None)	todo	pdb-set-trace-async	awaiting re-review: the handled exception stands with the call of _error_exc, and arguments may be left out (AsyncArgs)
+Lib/pdb.py	583	632	Pdb.set_trace_async	set_trace_async(self, frame=None, *, commands=None)	modelled	pdb-set-trace-async	
 Lib/pdb.py	634	639	Pdb.sigint_handler	sigint_handler(self, signum, frame)	modelled	pdb-events	
 Lib/pdb.py	641	643	Pdb.reset	reset(self)	modelled	pdb-setup	
 Lib/pdb.py	645	652	Pdb.forget	forget(self)	modelled	pdb-setup	
@@ -55,11 +55,11 @@ Lib/pdb.py	884	902	Pdb._hold_exceptions	_hold_exceptions(self, exceptions)	model
 Lib/pdb.py	904	909	Pdb._get_asyncio_task	_get_asyncio_task(self)	modelled	pdb-interaction	
 Lib/pdb.py	911	938	Pdb.interaction	interaction(self, frame, tb_or_exc)	modelled	pdb-interaction	
 Lib/pdb.py	940	946	Pdb.displayhook	displayhook(self, obj)	modelled	pdb-values	
-Lib/pdb.py	949	978	Pdb._enable_multiline_input	_enable_multiline_input(self)	todo	pdb-read-code	awaiting re-review: IndentAt says the blanks by the parts of the line, not by the mirror's expression
+Lib/pdb.py	949	978	Pdb._enable_multiline_input	_enable_multiline_input(self)	modelled	pdb-read-code	
 Lib/pdb.py	980	1062	Pdb._exec_in_closure	_exec_in_closure(self, source, globals, locals)	modelled	pdb-default	
 Lib/pdb.py	1064	1076	Pdb._exec_await	_exec_await(self, source, globals, locals)	modelled	pdb-default	
-Lib/pdb.py	1078	1123	Pdb._read_code	_read_code(self, line)	todo	pdb-read-code	awaiting re-review: the code of that time is kept when leaving the with statement raises (ReadEnd, read_wrong7); the difftest makes this message at the exit
-Lib/pdb.py	1125	1151	Pdb.default	default(self, line)	todo	pdb-default	awaiting re-review: the handled exception stands with the call of _error_exc
+Lib/pdb.py	1078	1123	Pdb._read_code	_read_code(self, line)	modelled	pdb-read-code	
+Lib/pdb.py	1125	1151	Pdb.default	default(self, line)	modelled	pdb-default	
 Lib/pdb.py	1153	1184	Pdb._replace_convenience_variables	_replace_convenience_variables(self, line)	modelled	pdb-precmd	
 Lib/pdb.py	1186	1222	Pdb.precmd	precmd(self, line)	modelled	pdb-precmd,pdb-precmd-told	
 Lib/pdb.py	1224	1238	Pdb.onecmd	onecmd(self, line)	modelled	pdb-onecmd	
@@ -72,7 +72,7 @@ Lib/pdb.py	1294	1316	Pdb.rlcompleter	rlcompleter(self)	modelled	pdb-complete
 Lib/pdb.py	1318	1331	Pdb.completenames	completenames(self, text, line, begidx, endidx)	modelled	pdb-complete	
 Lib/pdb.py	1333	1350	Pdb._complete_location	_complete_location(self, text, line, begidx, endidx)	modelled	pdb-complete	
 Lib/pdb.py	1352	1357	Pdb._complete_bpnumber	_complete_bpnumber(self, text, line, begidx, endidx)	modelled	pdb-complete	
-Lib/pdb.py	1359	1389	Pdb._complete_expression	_complete_expression(self, text, line, begidx, endidx)	todo	pdb-complete	awaiting re-review: ExprAt says the parts and the results by the text
+Lib/pdb.py	1359	1389	Pdb._complete_expression	_complete_expression(self, text, line, begidx, endidx)	modelled	pdb-complete	
 Lib/pdb.py	1391	1397	Pdb._complete_indentation	_complete_indentation(self, text, line, begidx, endidx)	modelled	pdb-complete	
 Lib/pdb.py	1399	1404	Pdb.complete_multiline_names	complete_multiline_names(self, text, line, begidx, endidx)	modelled	pdb-complete	
 Lib/pdb.py	1406	1418	Pdb.completedefault	completedefault(self, text, line, begidx, endidx)	modelled	pdb-complete	
@@ -105,7 +105,7 @@ Lib/pdb.py	2100	2109	Pdb.do_return	do_return(self, arg)	modelled	pdb-go
 Lib/pdb.py	2112	2131	Pdb.do_continue	do_continue(self, arg)	modelled	pdb-go	
 Lib/pdb.py	2134	2164	Pdb.do_jump	do_jump(self, arg)	modelled	pdb-jump,pdb-jump-shows	
 Lib/pdb.py	2167	2168	Pdb._create_recursive_debugger	_create_recursive_debugger(self)	modelled	pdb-debug-interact	
-Lib/pdb.py	2170	2192	Pdb.do_debug	do_debug(self, arg)	todo	pdb-debug-interact	awaiting re-review: the handled exception stands with the call of _error_exc
+Lib/pdb.py	2170	2192	Pdb.do_debug	do_debug(self, arg)	modelled	pdb-debug-interact	
 Lib/pdb.py	2196	2219	Pdb.do_quit	do_quit(self, arg)	modelled	pdb-run-quit	
 Lib/pdb.py	2224	2230	Pdb.do_EOF	do_EOF(self, arg)	modelled	pdb-run-quit	
 Lib/pdb.py	2232	2250	Pdb.do_args	do_args(self, arg)	modelled	pdb-print	
@@ -141,23 +141,23 @@ Lib/pdb.py	2775	2781	Pdb._compile_error_message	_compile_error_message(self, exp
 Lib/pdb.py	2783	2791	Pdb._getsourcelines	_getsourcelines(self, obj)	modelled	pdb-list	
 Lib/pdb.py	2793	2813	Pdb._help_message_from_doc	_help_message_from_doc(self, doc, usage_only=False)	modelled	pdb-usage	
 Lib/pdb.py	2815	2828	Pdb._print_invalid_arg	_print_invalid_arg(self, arg)	modelled	pdb-usage	
-Lib/pdb.py	2851	2864	run	run(statement, globals=None, locals=None)	todo	pdb-run-functions	awaiting re-review: arguments may be left out (RunArgs)
-Lib/pdb.py	2866	2873	runeval	runeval(expression, globals=None, locals=None)	todo	pdb-run-functions	awaiting re-review: arguments may be left out (RunevalArgs)
+Lib/pdb.py	2851	2864	run	run(statement, globals=None, locals=None)	modelled	pdb-run-functions	
+Lib/pdb.py	2866	2873	runeval	runeval(expression, globals=None, locals=None)	modelled	pdb-run-functions	
 Lib/pdb.py	2875	2877	runctx	runctx(statement, globals, locals)	modelled	pdb-run-functions	
 Lib/pdb.py	2879	2887	runcall	runcall(*args, **kwds)	modelled	pdb-run-functions	
-Lib/pdb.py	2889	2904	set_trace	set_trace(*, header=None, commands=None)	todo	pdb-trace-functions	awaiting re-review: arguments may be left out (TraceArgs); the text of the AttributeError is corrected
-Lib/pdb.py	2906	2919	set_trace_async	set_trace_async(*, header=None, commands=None)	todo	pdb-trace-functions	awaiting re-review: arguments may be left out (TraceAsyncArgs); the text of the AttributeError is corrected
-Lib/pdb.py	2924	2943	_PdbServer.__init__	__init__(self, sockfile, signal_server=None, owns_sockfile=True, colorize=False, **kwargs)	todo	pdb-server-wire	awaiting re-review: arguments may be left out (ServerInitArgs)
+Lib/pdb.py	2889	2904	set_trace	set_trace(*, header=None, commands=None)	modelled	pdb-trace-functions	
+Lib/pdb.py	2906	2919	set_trace_async	set_trace_async(*, header=None, commands=None)	modelled	pdb-trace-functions	
+Lib/pdb.py	2924	2943	_PdbServer.__init__	__init__(self, sockfile, signal_server=None, owns_sockfile=True, colorize=False, **kwargs)	modelled	pdb-server-wire	
 Lib/pdb.py	2946	2956	_PdbServer.protocol_version	protocol_version()	modelled	pdb-server-wire	
 Lib/pdb.py	2958	2996	_PdbServer._ensure_valid_message	_ensure_valid_message(self, msg)	modelled	pdb-server-wire	
 Lib/pdb.py	2999	3029	_PdbServer._start_signal_listener	_start_signal_listener(cls, address)	modelled	pdb-server-wire	
 Lib/pdb.py	3031	3044	_PdbServer._send	_send(self, **kwargs)	modelled	pdb-server-wire	
-Lib/pdb.py	3047	3048	_PdbServer.message	message(self, msg, end='\\n')	todo	pdb-server-wire	awaiting re-review: end may be left out (ServerMessageArgs)
+Lib/pdb.py	3047	3048	_PdbServer.message	message(self, msg, end='\\n')	modelled	pdb-server-wire	
 Lib/pdb.py	3051	3052	_PdbServer.error	error(self, msg)	modelled	pdb-server-wire	
 Lib/pdb.py	3054	3061	_PdbServer._get_input	_get_input(self, prompt, state)	modelled	pdb-server-input	
-Lib/pdb.py	3063	3107	_PdbServer._read_reply	_read_reply(self)	todo	pdb-server-input	awaiting re-review: b'' is not true in the model, and the difftest gives it (readReply_wrong5)
+Lib/pdb.py	3063	3107	_PdbServer._read_reply	_read_reply(self)	modelled	pdb-server-input	
 Lib/pdb.py	3109	3122	_PdbServer._complete_any	_complete_any(self, text, line, begidx, endidx)	modelled	pdb-server-input	
-Lib/pdb.py	3124	3158	_PdbServer.cmdloop	cmdloop(self, intro=None)	todo	pdb-server-input	awaiting re-review: intro may be left out (ServerLoopArgs)
+Lib/pdb.py	3124	3158	_PdbServer.cmdloop	cmdloop(self, intro=None)	modelled	pdb-server-input	
 Lib/pdb.py	3160	3163	_PdbServer.postloop	postloop(self)	modelled	pdb-server-rest	
 Lib/pdb.py	3166	3172	_PdbServer._maybe_use_pyrepl_as_stdin	_maybe_use_pyrepl_as_stdin(self)	modelled	pdb-server-rest	
 Lib/pdb.py	3174	3184	_PdbServer.detach	detach(self)	modelled	pdb-server-rest	
@@ -166,30 +166,30 @@ Lib/pdb.py	3192	3195	_PdbServer.do_alias	do_alias(self, arg)	modelled	pdb-server
 Lib/pdb.py	3197	3200	_PdbServer.do_unalias	do_unalias(self, arg)	modelled	pdb-server-rest	
 Lib/pdb.py	3202	3204	_PdbServer.do_help	do_help(self, arg)	modelled	pdb-server-rest	
 Lib/pdb.py	3208	3212	_PdbServer._interact_displayhook	_interact_displayhook(self, obj)	modelled	pdb-server-run	
-Lib/pdb.py	3214	3227	_PdbServer._run_in_python_repl	_run_in_python_repl(self, lines)	todo	pdb-server-run	awaiting re-review: the handled exception stands with the call of _error_exc
+Lib/pdb.py	3214	3227	_PdbServer._run_in_python_repl	_run_in_python_repl(self, lines)	modelled	pdb-server-run	
 Lib/pdb.py	3229	3236	_PdbServer.do_interact	do_interact(self, arg)	modelled	pdb-server-run	
 Lib/pdb.py	3239	3244	_PdbServer._create_recursive_debugger	_create_recursive_debugger(self)	modelled	pdb-server-rest	
 Lib/pdb.py	3247	3251	_PdbServer._prompt_for_confirmation	_prompt_for_confirmation(self, prompt, default)	modelled	pdb-server-input	
 Lib/pdb.py	3253	3254	_PdbServer.do_run	do_run(self, arg)	modelled	pdb-server-rest	
 Lib/pdb.py	3258	3266	_PdbServer._error_exc	_error_exc(self)	modelled	pdb-server-run	
-Lib/pdb.py	3268	3277	_PdbServer.default	default(self, line)	todo	pdb-server-run	awaiting re-review: the handled exception stands with the call of _error_exc
-Lib/pdb.py	3281	3295	_PdbClient.__init__	__init__(self, pid, server_socket, interrupt_sock)	todo	pdb-client-wire	awaiting re-review
-Lib/pdb.py	3297	3325	_PdbClient._ensure_valid_message	_ensure_valid_message(self, msg)	todo	pdb-client-wire	awaiting re-review
-Lib/pdb.py	3327	3338	_PdbClient._send	_send(self, **kwargs)	todo	pdb-client-wire	awaiting re-review
-Lib/pdb.py	3340	3369	_PdbClient._readline	_readline(self)	todo	pdb-client-wire	awaiting re-review
-Lib/pdb.py	3371	3374	_PdbClient.read_input	read_input(self, prompt, multiline_block)	todo	pdb-client-input	awaiting re-review
-Lib/pdb.py	3376	3404	_PdbClient.read_command	read_command(self, prompt)	todo	pdb-client-input	awaiting re-review
-Lib/pdb.py	3407	3425	_PdbClient.readline_completion	readline_completion(self, completer)	todo	pdb-client-loop	awaiting re-review
-Lib/pdb.py	3428	3468	_PdbClient._sigint_handler	_sigint_handler(self)	todo	pdb-client-loop	awaiting re-review
-Lib/pdb.py	3471	3481	_PdbClient._sigint_raises_keyboard_interrupt	_sigint_raises_keyboard_interrupt(self)	todo	pdb-client-loop	awaiting re-review
-Lib/pdb.py	3483	3505	_PdbClient.cmdloop	cmdloop(self)	todo	pdb-client-loop	awaiting re-review
-Lib/pdb.py	3507	3518	_PdbClient.send_interrupt	send_interrupt(self)	todo	pdb-client-wire	awaiting re-review
-Lib/pdb.py	3520	3539	_PdbClient.process_payload	process_payload(self, payload)	todo	pdb-client-loop	awaiting re-review
-Lib/pdb.py	3541	3555	_PdbClient.prompt_for_reply	prompt_for_reply(self, prompt)	todo	pdb-client-input	awaiting re-review
-Lib/pdb.py	3557	3602	_PdbClient.complete	complete(self, text, state)	todo	pdb-client-input	awaiting re-review
-Lib/pdb.py	3605	3644	_connect	_connect(*, host, port, frame, commands, version, signal_raising_thread, colorize)	todo	pdb-attach	awaiting re-review
-Lib/pdb.py	3647	3694	attach	attach(pid, commands=())	todo	pdb-attach	awaiting re-review
-Lib/pdb.py	3699	3710	post_mortem	post_mortem(t=None)	todo	pdb-trace-functions	awaiting re-review: t may be left out (PostArgs)
+Lib/pdb.py	3268	3277	_PdbServer.default	default(self, line)	modelled	pdb-server-run	
+Lib/pdb.py	3281	3295	_PdbClient.__init__	__init__(self, pid, server_socket, interrupt_sock)	modelled	pdb-client-wire	
+Lib/pdb.py	3297	3325	_PdbClient._ensure_valid_message	_ensure_valid_message(self, msg)	modelled	pdb-client-wire	
+Lib/pdb.py	3327	3338	_PdbClient._send	_send(self, **kwargs)	modelled	pdb-client-wire	
+Lib/pdb.py	3340	3369	_PdbClient._readline	_readline(self)	modelled	pdb-client-wire	
+Lib/pdb.py	3371	3374	_PdbClient.read_input	read_input(self, prompt, multiline_block)	modelled	pdb-client-input	
+Lib/pdb.py	3376	3404	_PdbClient.read_command	read_command(self, prompt)	modelled	pdb-client-input	
+Lib/pdb.py	3407	3425	_PdbClient.readline_completion	readline_completion(self, completer)	modelled	pdb-client-loop	
+Lib/pdb.py	3428	3468	_PdbClient._sigint_handler	_sigint_handler(self)	modelled	pdb-client-loop	
+Lib/pdb.py	3471	3481	_PdbClient._sigint_raises_keyboard_interrupt	_sigint_raises_keyboard_interrupt(self)	modelled	pdb-client-loop	
+Lib/pdb.py	3483	3505	_PdbClient.cmdloop	cmdloop(self)	modelled	pdb-client-loop	
+Lib/pdb.py	3507	3518	_PdbClient.send_interrupt	send_interrupt(self)	modelled	pdb-client-wire	
+Lib/pdb.py	3520	3539	_PdbClient.process_payload	process_payload(self, payload)	modelled	pdb-client-loop	
+Lib/pdb.py	3541	3555	_PdbClient.prompt_for_reply	prompt_for_reply(self, prompt)	modelled	pdb-client-input	
+Lib/pdb.py	3557	3602	_PdbClient.complete	complete(self, text, state)	modelled	pdb-client-input	
+Lib/pdb.py	3605	3644	_connect	_connect(*, host, port, frame, commands, version, signal_raising_thread, colorize)	modelled	pdb-attach	
+Lib/pdb.py	3647	3694	attach	attach(pid, commands=())	modelled	pdb-attach	
+Lib/pdb.py	3699	3710	post_mortem	post_mortem(t=None)	modelled	pdb-trace-functions	
 Lib/pdb.py	3713	3729	_post_mortem	_post_mortem(t, pdb_instance)	modelled	pdb-trace-functions	
 Lib/pdb.py	3732	3734	pm	pm()	modelled	pdb-trace-functions	
 Lib/pdb.py	3741	3742	test	test()	modelled	pdb-run-functions	
