@@ -87,7 +87,7 @@ def execIO (j : Json) : GIO Dict :=
   let c := get j "capi"
   let v := (arr (get c "version")).map nat
   { theDef := 50, mro := fun _ => [], isHeap := fun _ => true, moduleOf := fun _ => some 5
-    newType := fun _ s => pure (match s with | .elementIter => 11 | .treeBuilder => 12 | .element => 13 | .xmlParser => 14)
+    newType := fun _ n s b => if b.isSome || n != s.name then err fuelOut else pure (match s with | .elementIter => 11 | .treeBuilder => 12 | .element => 13 | .xmlParser => 14)
     importAttr := fun n a => look (str (get j n)) n a (if n = "copy" then 21 else 23)
     importModule := fun n => look (str (get j "path")) n "" 22
     pointer := fun _ _ => match str (get j "pyexpat") with
@@ -95,7 +95,8 @@ def execIO (j : Json) : GIO Dict :=
       | "name" => err (.py (.valueError "PyCapsule_GetPointer called with incorrect name"))
       | _ => pure ⟨(str (get c "magic")).toList.map Char.toNat, nat (get c "size"), (v.getD 0 0, v.getD 1 0, v.getD 2 0)⟩
     intern := fun _ => pure 30
-    newException := fun _ => pure 24
+    exc := fun n => if n = "SyntaxError" then 40 else 41
+    newException := fun n b d => if n = "xml.etree.ElementTree.ParseError" ∧ b = some 40 ∧ d = none then pure 24 else pure 25
     ready := fun _ => pure ()
     typeName := fun x => if x = 11 then "_element_iterator" else if x = 12 then "TreeBuilder" else if x = 13 then "Element" else "XMLParser"
     setItem := fun _ n x s => (.ok (), { s with w := { s.w with w := putD s.w.w n x } })
@@ -114,7 +115,9 @@ def runExec (j : Json) : Json :=
     let (r, s) := x.slots.foldl (fun (r, s) f => match r, f with | .ok _, .exec f => f 5 s | r, _ => (r, s)) ((.ok (), s) : Except Exc Unit × SM Dict)
     let e := match r with | .ok _ => Json.null | .error e => excJ e
     let st := mst s 5
-    .arr #[toJson x.name, e, toJson (s.w.w.map (·.1)), if r.isOk then .arr #[toJson (st.deepcopy == some 21), toJson (st.elementPath == some 22), toJson (st.parseError.isSome && st.parseError == s.w.w.lookup "ParseError")] else .null]
+    .arr #[toJson x.name, e, toJson (s.w.w.map (·.1)), if r.isOk then .arr #[toJson (st.deepcopy == some 21), toJson (st.elementPath == some 22), toJson (st.parseError == some 24 && st.parseError == s.w.w.lookup "ParseError"), true, true] else .null,
+      toJson [st.parseError.isSome, st.deepcopy.isSome, st.elementPath.isSome, st.commentFactory.isSome, st.piFactory.isSome, st.sText.isSome, st.sTail.isSome, st.sAppend.isSome, st.sFind.isSome, st.sFindtext.isSome, st.sFindall.isSome, st.sIterfind.isSome, st.sDoctype.isSome,
+        st.element.isSome, st.elementIter.isSome, st.treeBuilder.isSome, st.xmlParser.isSome, st.capsule.isSome, st.capi.isSome]]
 
 /-! ### The states of several modules. The module `i` is `100 + i`, its Element and its TreeBuilder are `200 + i` and `300 + i`, the class `k` of the case is `400 + k`. -/
 def stateIO (j : Json) : GIO Unit :=
@@ -123,8 +126,8 @@ def stateIO (j : Json) : GIO Unit :=
     mro := fun c => if 400 ≤ c then (arr (cs.getD (c - 400) .null)).map nat else [c, 1]
     isHeap := fun c => c ≠ 1
     moduleOf := fun c => if 200 ≤ c ∧ c < 400 then some (100 + c % 100) else none
-    newType := fun _ _ => err fuelOut, importAttr := fun _ _ => err fuelOut, importModule := fun _ => err fuelOut, pointer := fun _ _ => err fuelOut, intern := fun _ => err fuelOut
-    newException := fun _ => err fuelOut, ready := fun _ => err fuelOut, typeName := fun _ => "", setItem := fun _ _ _ => err fuelOut, sizeofCapi := 0, version := (0, 0, 0) }
+    newType := fun _ _ _ _ => err fuelOut, importAttr := fun _ _ => err fuelOut, importModule := fun _ => err fuelOut, pointer := fun _ _ => err fuelOut, intern := fun _ => err fuelOut
+    exc := fun _ => 0, newException := fun _ _ _ => err fuelOut, ready := fun _ => err fuelOut, typeName := fun _ => "", setItem := fun _ _ _ => err fuelOut, sizeofCapi := 0, version := (0, 0, 0) }
 def runState (j : Json) : Json := Id.run do
   let E := stateIO j
   let mut s : SM Unit := { el := fun _ => none, it := fun _ => none, tb := fun _ => none, next := 0, reprs := [], w := ⟨fun x => if 100 ≤ x ∧ x < 200 then some ⟨50, some newState⟩ else none, fun _ => 0, 1, ()⟩ }

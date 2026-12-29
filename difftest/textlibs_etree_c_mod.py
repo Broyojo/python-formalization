@@ -152,6 +152,15 @@ def fake(name, kind, attr, value):
     return m
 
 
+get_state = ctypes.pythonapi.PyModule_GetState
+get_state.restype, get_state.argtypes = ctypes.c_void_p, [ctypes.py_object]
+
+
+def fields(m):
+    """Which of the 19 pointers of the state are set, in the order of the struct (Modules/_elementtree.c:82-107)"""
+    return [bool(p) for p in (ctypes.c_void_p * 19).from_address(get_state(m))]
+
+
 def run_exec(c):
     api = Capi.from_buffer_copy(ctypes.string_at(get_pointer(pyexpat.expat_CAPI, NAME), ctypes.sizeof(Capi)))
     whole = ctypes.create_string_buffer(ctypes.string_at(get_pointer(pyexpat.expat_CAPI, NAME), SIZE), SIZE)
@@ -187,7 +196,9 @@ def run_exec(c):
     state = None
     if error is None:
         e = m.Element((1,))
-        state = [e.__deepcopy__({}).tag == "copied", e.iterfind("a") == "found", False]
+        P = m.ParseError
+        named = [t.__module__ + "." + t.__name__ for t in (m.Element, m.TreeBuilder, m.XMLParser)] == ["xml.etree.ElementTree." + n for n in ("Element", "TreeBuilder", "XMLParser")]
+        state = [e.__deepcopy__({}).tag == "copied", e.iterfind("a") == "found", False, P.__bases__ == (SyntaxError,) and set(vars(P)) <= {"__module__", "__doc__", "__weakref__"}, named]
         try:
             m.TreeBuilder().end("a")
         except IndexError:
@@ -199,7 +210,7 @@ def run_exec(c):
             b.start("b", {})
         except SyntaxError as x:
             state[2] = type(x) is m.ParseError and m.ParseError.__module__ == "xml.etree.ElementTree"
-    return [m.__name__, error, names, state]
+    return [m.__name__, error, names, state, fields(m)]
 
 
 # --- the state

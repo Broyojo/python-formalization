@@ -60,8 +60,8 @@ structure GIO (ω : Type) where
   mro : Obj → List Obj
   isHeap : Obj → Bool
   moduleOf : Obj → Option Obj
-  /-- `PyType_FromModuleAndSpec(m, spec, NULL)` -/
-  newType : Obj → Spec → M (MW ω) Obj
+  /-- `PyType_FromModuleAndSpec(m, spec, bases)`; the text is `spec->name`, which is the `tp_name` of the new type, and no bases are NULL. -/
+  newType : Obj → String → Spec → Option Obj → M (MW ω) Obj
   /-- `PyImport_ImportModuleAttrString(module, name)`, `PyImport_ImportModule(module)` -/
   importAttr : String → String → M (MW ω) Obj
   importModule : String → M (MW ω) Obj
@@ -69,8 +69,10 @@ structure GIO (ω : Type) where
   pointer : Obj → String → M (MW ω) Capi
   /-- `PyUnicode_InternFromString` -/
   intern : String → M (MW ω) Obj
-  /-- `PyErr_NewException(name, PyExc_SyntaxError, NULL)` -/
-  newException : String → M (MW ω) Obj
+  /-- `PyExc_SyntaxError` and the other built-in exceptions, by name -/
+  exc : String → Obj
+  /-- `PyErr_NewException(name, base, dict)`; `none` is NULL. -/
+  newException : String → Option Obj → Option Obj → M (MW ω) Obj
   /-- `_PyType_IsReady(type) || PyType_Ready(type)`: nothing is done for a type that is ready. -/
   ready : Obj → M (MW ω) Unit
   /-- `_PyType_Name`: `tp_name` behind its last dot -/
@@ -113,14 +115,22 @@ def mst (s : SM ω) (m : Obj) : MState := ((s.w.mods m).bind (·.state)).getD ne
 def setM (s : SM ω) (m : Obj) (f : MState → MState) : SM ω := { s with w := { s.w with mods := fun x => if x = m then (s.w.mods x).map fun y => { y with state := some (f (mst s m)) } else s.w.mods x } }
 
 /-! ### `module_exec` -/
+/-- `st->field = call;` The field gets what the call gives, also the NULL of a call that fails; then `goto error`. -/
+def store (m : Obj) (call : M (MW ω) α) (put : Option α → MState → MState) : M (MW ω) α := fun s => match call s with
+  | (.ok x, s') => (.ok x, setM s' m (put (some x)))
+  | (.error e, s') => (.error e, setM s' m (put none))
 /-- `st->field = call; if (st->field == NULL) goto error;` -/
-def fill (m : Obj) (call : M (MW ω) α) (put : α → MState → MState) : M (MW ω) Unit := do
-  let x ← call
-  modify fun s => setM s m (put x)
+def fill (m : Obj) (call : M (MW ω) α) (put : Option α → MState → MState) : M (MW ω) Unit := do let _ ← store m call put; return ()
+/-- The `.name` of the four specifications, :2352, :4413, :4384, :4442 -/
+def Spec.name : Spec → String
+  | .elementIter => "_elementtree._element_iterator"
+  | .treeBuilder => "xml.etree.ElementTree.TreeBuilder"
+  | .element => "xml.etree.ElementTree.Element"
+  | .xmlParser => "xml.etree.ElementTree.XMLParser"
 /-- `CREATE_TYPE`, :4458-4467 -/
-def createType (m : Obj) (field : MState → Option Obj) (put : Obj → MState → MState) (spec : Spec) : M (MW ω) Unit := do
+def createType (m : Obj) (field : MState → Option Obj) (put : Option Obj → MState → MState) (spec : Spec) : M (MW ω) Unit := do
   if (← now fun s => field (mst s m)).isSome = true then return ()
-  else fill m (E.newType m spec) put
+  else fill m (E.newType m spec.name spec none) put
 /-- `strcmp(magic, PyExpat_CAPI_MAGIC) != 0` and the four other parts of the check, :4495-4499 -/
 def usable (c : Capi) : Bool := cstr c.magic == ascii "pyexpat.expat_CAPI 1.1" && !(c.size < E.sizeofCapi) && c.version.1 == E.version.1 && c.version.2.1 == E.version.2.1 && c.version.2.2 == E.version.2.2
 /-- `PyModule_AddObjectRef(m, name, value)`; a NULL comes with its exception, which goes on. -/
@@ -136,26 +146,25 @@ def addTypes (m : Obj) : List Obj → M (MW ω) Unit
   | t :: l => do addType E m t; addTypes m l
 /-- `module_exec`, :4470-4564 -/
 def moduleExec (m : Obj) : M (MW ω) Unit := do
-  createType E m (·.elementIter) (fun x t => { t with elementIter := some x }) .elementIter
-  createType E m (·.treeBuilder) (fun x t => { t with treeBuilder := some x }) .treeBuilder
-  createType E m (·.element) (fun x t => { t with element := some x }) .element
-  createType E m (·.xmlParser) (fun x t => { t with xmlParser := some x }) .xmlParser
-  fill m (E.importAttr "copy" "deepcopy") fun x t => { t with deepcopy := some x }
-  fill m (E.importModule "xml.etree.ElementPath") fun x t => { t with elementPath := some x }
-  fill m (E.importAttr "pyexpat" "expat_CAPI") fun x t => { t with capsule := some x }
-  let c ← E.pointer ((← now fun s => (mst s m).capsule).getD 0) "pyexpat.expat_CAPI"
-  modify fun s => setM s m fun t => { t with capi := some c }
+  createType E m (·.elementIter) (fun x t => { t with elementIter := x }) .elementIter
+  createType E m (·.treeBuilder) (fun x t => { t with treeBuilder := x }) .treeBuilder
+  createType E m (·.element) (fun x t => { t with element := x }) .element
+  createType E m (·.xmlParser) (fun x t => { t with xmlParser := x }) .xmlParser
+  fill m (E.importAttr "copy" "deepcopy") fun x t => { t with deepcopy := x }
+  fill m (E.importModule "xml.etree.ElementPath") fun x t => { t with elementPath := x }
+  fill m (E.importAttr "pyexpat" "expat_CAPI") fun x t => { t with capsule := x }
+  let c ← store m (E.pointer ((← now fun s => (mst s m).capsule).getD 0) "pyexpat.expat_CAPI") fun x t => { t with capi := x }
   if usable E c = false then err (.py (.named "ImportError" "pyexpat version is incompatible"))
   else
-  fill m (E.intern "append") fun x t => { t with sAppend := some x }
-  fill m (E.intern "find") fun x t => { t with sFind := some x }
-  fill m (E.intern "findall") fun x t => { t with sFindall := some x }
-  fill m (E.intern "findtext") fun x t => { t with sFindtext := some x }
-  fill m (E.intern "iterfind") fun x t => { t with sIterfind := some x }
-  fill m (E.intern "tail") fun x t => { t with sTail := some x }
-  fill m (E.intern "text") fun x t => { t with sText := some x }
-  fill m (E.intern "doctype") fun x t => { t with sDoctype := some x }
-  let e ← trying (E.newException "xml.etree.ElementTree.ParseError")
+  fill m (E.intern "append") fun x t => { t with sAppend := x }
+  fill m (E.intern "find") fun x t => { t with sFind := x }
+  fill m (E.intern "findall") fun x t => { t with sFindall := x }
+  fill m (E.intern "findtext") fun x t => { t with sFindtext := x }
+  fill m (E.intern "iterfind") fun x t => { t with sIterfind := x }
+  fill m (E.intern "tail") fun x t => { t with sTail := x }
+  fill m (E.intern "text") fun x t => { t with sText := x }
+  fill m (E.intern "doctype") fun x t => { t with sDoctype := x }
+  let e ← trying (E.newException "xml.etree.ElementTree.ParseError" (some (E.exc "SyntaxError")) none)
   modify fun s => setM s m fun t => { t with parseError := e.toOption }
   addObject E m "ParseError" e
   let t ← now fun s => mst s m
