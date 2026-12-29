@@ -864,10 +864,18 @@ def op_section(w):
 
     def some(w, n):
         if n == "width":
-            return r.choice([0, 1, 3, 6, -1, True, None, "x"])
+            return r.choice([0, 1, 3, 6, -1, True, None, "x"]) if r.random() < .7 else r.choice([10 ** 30, -10 ** 30, 2 ** 63, 2 ** 63 - 1, -2 ** 63, -2 ** 63 - 1, 2 ** 62, 2 ** 63 // 6 + 1, 10 ** 4300])
         return r.choice([None, "", 0, some_text(w), some_text(w), some_text(w)])
     left, call = given(w, "width", "prelude", "marginalia", "gap", some=some)
-    return Left(a, *left), None, [], lambda: call(D.HTMLDoc.section, html(w), *a)
+    path = ["specialized *", False]
+
+    def run():
+        try:
+            return call(D.HTMLDoc.section, html(w), *a)
+        except OverflowError as e:  # which of the two texts it is depends on how often the line has run
+            path[1] = str(e).startswith("Python int")
+            raise
+    return Left(a, *left), None, [], run, [path]
 
 
 def op_bigSection(w):
@@ -1392,7 +1400,6 @@ def gen_case(rng):
     w = P.World(rng)
     args, holder, names, run, *more = OPS[name](w)
     attrs = [["self." + n, val(v)] for n, v in vars(holder).items() if n in names] if holder is not None else []
-    attrs += more[0] if more else []
     args_ = [val(a) for a in args]
     left = [None if x is None else [val(x[0])] for x in getattr(args, "left", [])]
     try:
@@ -1403,6 +1410,7 @@ def gen_case(rng):
     except BaseException as e:
         r = ["exc", type(e).__name__, val(str(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
+    attrs += more[0] if more else []
     also = more[1] if more[1:] else []
     now = [([val(vars(holder)[n])] if n in vars(holder) else None) for n in names] + [[val(vars(o)[n])] if n in vars(o) else None for _, o, n in also]
     return {"mod": "textlibs", "fn": "pyd.run", "op": name, "args": args_, "left": left, "attrs": attrs, "script": w.script, "names": ["self." + n for n in names] + [p + n for p, _, n in also], "_py": [r, w.log, now]}

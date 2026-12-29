@@ -115,6 +115,10 @@ theorem section_wrong3 : ¬SectionLaw (fun t c q a => sectionA t c q { a with pr
 theorem section_wrong4 : ¬SectionLaw (fun t c q a => sectionA t c q { a with marginalia := none }) := section_wrong (st "a") (st "b") (st "c") { allLeft with marginalia := some (st "") } w0 (by decide +kernel)
 /-- A width that is no number is not an error. -/
 theorem section_wrong5 : ¬SectionLaw (fun t c q a => swallowed (sectionA t c q a)) := section_wrong (st "a") (st "b") (st "c") { allLeft with width := some (st "x") } w0 (by decide +kernel)
+/-- A page without blanks for a width below every Py_ssize_t. -/
+theorem section_wrong6 : ¬SectionLaw (fun t c q a => tryX (sectionA t c q a) ["OverflowError"] fun _ => sectionA t c q { a with width := some (.int 0) }) := section_wrong (st "a") (st "b") (st "c") { allLeft with width := some (.int (-10 ^ 30)) } w0 (by decide +kernel)
+/-- A text that is too long is a MemoryError. -/
+theorem section_wrong7 : ¬SectionLaw (fun t c q a => tryX (sectionA t c q a) ["OverflowError"] fun _ => raise (builtinX "MemoryError" [])) := section_wrong (st "a") (st "b") (st "c") { allLeft with width := some (.int (2 ^ 62)) } w0 (by decide +kernel)
 def BigSectionLaw (p : V → List V → M V) : Prop := ∀ (t : V) (l : List V) w s, BigSectionAt t l w s (p t l w s)
 theorem bigSection_here : BigSectionLaw bigSection := fun t l _ _ => bigSection_iff.2 rfl
 theorem bigSection_wrong {p} (t : V) (l : List V) (w s) (d : look [] (p t l w s) ≠ look [] (bigSection t l w s)) : ¬BigSectionLaw p := fun L => off [] (bigSection_iff.1 (L t l w s)) d

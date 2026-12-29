@@ -138,11 +138,6 @@ theorem unended_iff {t r} : Unended t r ↔ r = noEnds t := by
 def cr (n : String) : M V := getA (cs ("self." ++ n)) "_DocTestCaseRunner"
 def CR {β : Type} (s : S) (n : String) (y : R β) (K : V → Prop) : Prop := Get s ("self." ++ n) "_DocTestCaseRunner" y K
 theorem cr_iff {β : Type} {s : S} {n} {y : R β} {K} {k : V → S → R β} {w} (h : ∀ v, K v ↔ y = k v s) : CR s n y K ↔ y = Then (cr n w s) k := get_iff h
-/-- The method of the result is looked for before its arguments are made. -/
-def methodOf (v : V) (n : String) : M V := if plain v = true then raise (noAttrOf v n) else return v
-def HasMethod {β : Type} (v : V) (n : String) (s : S) (y : R β) (K : Prop) : Prop := (plain v = true → y = (.error (noAttrOf v n), s)) ∧ (¬plain v = true → K)
-theorem hasMethod_iff {β : Type} {v n} {s : S} {y : R β} {K} {k : V → S → R β} {w} (h : K ↔ y = k v s) : HasMethod v n s y K ↔ y = Then (methodOf v n w s) k := by
-  unfold methodOf; rw [ite_run, then_ite]; exact if_iff Iff.rfl h
 def caseRunnerInit (args : List V) (case result : V) (kw : List (T × V)) : M V := do
   let _ ← call "DocTestRunner.__init__" (me :: args) kw
   puts [(cs "self._test_case", case), (cs "self._test_result", result), (cs "self._examplenum", .int 0)]
@@ -159,12 +154,12 @@ def addSkip (_out _test _exampl : V) : M V := do
   let t ← call "self._subTest"
   let _ ← call "unittest.case._addSkip" [r, t, st ""]
   return .none
-/-- `self._test_result.addSubTest(self._test_case, self._subTest(), info)` -/
+/-- `self._test_result.addSubTest(self._test_case, self._subTest(), info)`: the method is looked up before the arguments are made. -/
 def tellResult (info : V) : M V := do
-  let r ← methodOf (← cr "_test_result") "addSubTest"
+  let f ← readP (← cr "_test_result") "addSubTest"
   let c ← cr "_test_case"
   let t ← call "self._subTest"
-  let _ ← call "addSubTest" [r, c, t, info]
+  let _ ← call "call" [f, c, t, info]
   return .none
 def addSuccess (_out _test _exampl _got : V) : M V := tellResult .none
 def addUnexpected (_out test exampl info : V) : M V := do
@@ -173,11 +168,11 @@ def addUnexpected (_out test exampl info : V) : M V := do
   tellResult (V.list [a, b, tb])
 def addFailure (_out test exampl got : V) : M V := do
   let a ← indentV (← readA exampl "source")
-  let c ← cr "_checker"
+  let f ← readP (← cr "_checker") "output_difference"
   let o ← cr "optionflags"
-  let d ← text (← call "output_difference" [c, exampl, got, o])
-  let case ← cr "_test_case"
-  let e ← call "failureException" [case, .str (cs "Failed example:\n" ++ (a ++ noEnds d))]
+  let d ← text (← call "call" [f, exampl, got, o])
+  let c ← readP (← cr "_test_case") "failureException"
+  let e ← call "call" [c, .str (cs "Failed example:\n" ++ (a ++ noEnds d))]
   let tb ← call "self._add_traceback" [.none, test, exampl]
   let t ← call "type" [e]
   tellResult (V.list [t, e, tb])
@@ -210,22 +205,22 @@ theorem subTest_iff {w s y} : SubTestAt w s y ↔ y = subTest w s := by
 def AddSkipAt (w : World) (s : S) (y : R V) : Prop := CR s "_test_result" y fun r => On (w.ask "self._subTest" [] s) y fun t s => On (w.ask "unittest.case._addSkip" [r, t, .str []] s) y fun _ s => y = (.ok .none, s)
 theorem addSkip_iff {a b c w s y} : AddSkipAt w s y ↔ y = addSkip a b c w s := by
   unfold addSkip; simp only [bind_run, ask_run]; exact cr_iff fun _ => on_iff fun _ _ => on_iff fun _ _ => Iff.rfl
-/-- The result gets the case, the subtest and info; None and the like have no addSubTest, and this is seen first. -/
-def ToldResult (info : V) (w : World) (s : S) (y : R V) : Prop := CR s "_test_result" y fun r => HasMethod r "addSubTest" s y (CR s "_test_case" y fun c => On (w.ask "self._subTest" [] s) y fun t s =>
-  On (w.ask "addSubTest" [r, c, t, info] s) y fun _ s => y = (.ok .none, s))
+/-- The method addSubTest of the result gets the case, the subtest and info. It is looked up first: without it there is an AttributeError before the case is read and a subtest made. -/
+def ToldResult (info : V) (w : World) (s : S) (y : R V) : Prop := CR s "_test_result" y fun r => ReadP r "addSubTest" w s y fun f s => CR s "_test_case" y fun c => On (w.ask "self._subTest" [] s) y fun t s =>
+  On (w.ask "call" [f, c, t, info] s) y fun _ s => y = (.ok .none, s)
 theorem resultTold_iff {i w s y} : ToldResult i w s y ↔ y = tellResult i w s := by
   unfold tellResult; simp only [bind_run, ask_run, then_then]
-  exact cr_iff fun _ => hasMethod_iff (cr_iff fun _ => on_iff fun _ _ => on_iff fun _ _ => Iff.rfl)
+  exact cr_iff fun _ => readP_iff fun _ _ => cr_iff fun _ => on_iff fun _ _ => on_iff fun _ _ => Iff.rfl
 def AddUnexpectedAt (test exampl info : V) (w : World) (s : S) (y : R V) : Prop := IsTriple info s y fun a b c => On (w.ask "self._add_traceback" [c, test, exampl] s) y fun tb s => ToldResult (V.list [a, b, tb]) w s y
 theorem addUnexpected_iff {o a b c w s y} : AddUnexpectedAt a b c w s y ↔ y = addUnexpected o a b c w s := by
   unfold addUnexpected; rw [bind_run]; exact isTriple_iff fun _ _ _ => on_iff fun _ _ => resultTold_iff
 /-- The exception is failureException of the case, called with the source, indented, and the difference without the line ends at its end. -/
-def AddFailureAt (test exampl got : V) (w : World) (s : S) (y : R V) : Prop := Read exampl "source" w s y fun u s => On (w.ask "_indent" [u] s) y fun a s => IsText a s y fun a => CR s "_checker" y fun c => CR s "optionflags" y fun o =>
-  On (w.ask "output_difference" [c, exampl, got, o] s) y fun d s => IsText d s y fun d => CR s "_test_case" y fun case => ∀ r, Unended d r → On (w.ask "failureException" [case, .str (cs "Failed example:\n" ++ (a ++ r))] s) y fun e s =>
+def AddFailureAt (test exampl got : V) (w : World) (s : S) (y : R V) : Prop := Read exampl "source" w s y fun u s => On (w.ask "_indent" [u] s) y fun a s => IsText a s y fun a => CR s "_checker" y fun c => ReadP c "output_difference" w s y fun f s => CR s "optionflags" y fun o =>
+  On (w.ask "call" [f, exampl, got, o] s) y fun d s => IsText d s y fun d => CR s "_test_case" y fun case => ReadP case "failureException" w s y fun c s => ∀ r, Unended d r → On (w.ask "call" [c, .str (cs "Failed example:\n" ++ (a ++ r))] s) y fun e s =>
     On (w.ask "self._add_traceback" [.none, test, exampl] s) y fun tb s => On (w.ask "type" [e] s) y fun t s => ToldResult (V.list [t, e, tb]) w s y
 theorem addFailure_iff {o a b c w s y} : AddFailureAt a b c w s y ↔ y = addFailure o a b c w s := by
   unfold addFailure indentV AddFailureAt; simp only [bind_run, ask_run, then_then, the_iff fun _ => unended_iff]
-  exact read_iff fun _ _ => on_iff fun _ _ => isText_iff fun _ => cr_iff fun _ => cr_iff fun _ => on_iff fun _ _ => isText_iff fun _ => cr_iff fun _ => on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => resultTold_iff
+  exact read_iff fun _ _ => on_iff fun _ _ => isText_iff fun _ => cr_iff fun _ => readP_iff fun _ _ => cr_iff fun _ => on_iff fun _ _ => isText_iff fun _ => cr_iff fun _ => readP_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => resultTold_iff
 /-- None when one of the two line numbers is None, and else their sum and 1; they are read a second time for this. -/
 def LineSum (test exampl : V) (w : World) (s : S) (y : R V) : Prop := Read test "lineno" w s y fun a s => (a = .none → y = (.ok .none, s)) ∧ (¬a = .none → Read exampl "lineno" w s y fun b s => (b = .none → y = (.ok .none, s)) ∧ (¬b = .none →
   Read test "lineno" w s y fun a s => IsNumber a s y fun i => Read exampl "lineno" w s y fun b s => IsNumber b s y fun j => y = (.ok (.int (i + j + 1)), s)))
@@ -256,15 +251,15 @@ def hook (n : String) (test : V) : M V := do
   return .none
 def caseSetUp : M V := do
   let test ← dc "_dt_test"
-  let g ← call "copy" [← readP test "globs"]
+  let g ← call "call" [← readP (← readP test "globs") "copy"]
   set "self._dt_globs" g
   hook "_dt_setUp" test
 def caseTearDown : M V := do
   let test ← dc "_dt_test"
   let _ ← hook "_dt_tearDown" test
-  let _ ← call "clear" [← readP test "globs"]
-  let g ← readP test "globs"
-  let _ ← call "update" [g, ← dc "_dt_globs"]
+  let _ ← call "call" [← readP (← readP test "globs") "clear"]
+  let f ← readP (← readP test "globs") "update"
+  let _ ← call "call" [f, ← dc "_dt_globs"]
   return .none
 def caseRun (result : V) : M V := do set "self._test_result" result; call "unittest.TestCase.run" [me, result]
 def caseRunA (result : Option V) : M V := caseRun (dflt result .none)
@@ -333,18 +328,18 @@ theorem hook_iff {β : Type} {n t w s} {y : R β} {K} {k : V → S → R β} (h 
     simp only [e, then_ok, ask_run]
     have := if_iff (c := f = .none) (h s) (on_iff (r := w.ask "call" [f, t] s) fun _ s => h s)
     rw [← this]; exact ⟨fun l => l.2 f q, fun l => ⟨fun p => (by rw [q] at p; cases p), fun _ p => by rw [q] at p; cases p; exact l⟩⟩
-def SetUpAt (w : World) (s : S) (y : R V) : Prop := DC s "_dt_test" y fun test => ReadP test "globs" w s y fun g s => On (w.ask "copy" [g] s) y fun g s => HookAt "_dt_setUp" test w (s.put [(cs "self._dt_globs", g)]) y fun s => y = (.ok .none, s)
+def SetUpAt (w : World) (s : S) (y : R V) : Prop := DC s "_dt_test" y fun test => ReadP test "globs" w s y fun g s => ReadP g "copy" w s y fun f s => On (w.ask "call" [f] s) y fun g s => HookAt "_dt_setUp" test w (s.put [(cs "self._dt_globs", g)]) y fun s => y = (.ok .none, s)
 theorem setUp_iff {w s y} : SetUpAt w s y ↔ y = caseSetUp w s := by
   unfold caseSetUp; simp only [bind_run, ask_run, then_then, set_run, then_ok]
-  refine dc_iff fun t => readP_iff fun _ _ => on_iff fun _ _ => ?_
+  refine dc_iff fun t => readP_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => ?_
   have := hook_iff (n := "_dt_setUp") (t := t) (w := w) (y := y) (K := fun s => y = (.ok .none, s)) (k := fun v s => (.ok v, s)) (s := ‹S›.put [(cs "self._dt_globs", ‹V›)]) fun _ => Iff.rfl
   rw [then_pure] at this; exact this
-/-- The globals are emptied, and get those that setUp kept. -/
-def TearDownAt (w : World) (s : S) (y : R V) : Prop := DC s "_dt_test" y fun test => HookAt "_dt_tearDown" test w s y fun s => ReadP test "globs" w s y fun g s => On (w.ask "clear" [g] s) y fun _ s => ReadP test "globs" w s y fun g s =>
-  DC s "_dt_globs" y fun old => On (w.ask "update" [g, old] s) y fun _ s => y = (.ok .none, s)
+/-- The globals are emptied, and get those that setUp kept: their method update is looked up before these are read. -/
+def TearDownAt (w : World) (s : S) (y : R V) : Prop := DC s "_dt_test" y fun test => HookAt "_dt_tearDown" test w s y fun s => ReadP test "globs" w s y fun g s => ReadP g "clear" w s y fun f s => On (w.ask "call" [f] s) y fun _ s => ReadP test "globs" w s y fun g s =>
+  ReadP g "update" w s y fun f s => DC s "_dt_globs" y fun old => On (w.ask "call" [f, old] s) y fun _ s => y = (.ok .none, s)
 theorem tearDown_iff {w s y} : TearDownAt w s y ↔ y = caseTearDown w s := by
   unfold caseTearDown; simp only [bind_run, ask_run, then_then]
-  exact dc_iff fun _ => hook_iff fun _ => readP_iff fun _ _ => on_iff fun _ _ => readP_iff fun _ _ => dc_iff fun _ => on_iff fun _ _ => Iff.rfl
+  exact dc_iff fun _ => hook_iff fun _ => readP_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => dc_iff fun _ => on_iff fun _ _ => Iff.rfl
 def CaseRunAt (result : V) (w : World) (s : S) (y : R V) : Prop := y = w.ask "unittest.TestCase.run" [me, result] (s.put [(cs "self._test_result", result)])
 /-- The flags of the module are added when there is no reporting flag, and 1024 when the result says failfast. -/
 def RunCaseAt (w : World) (s : S) (y : R V) : Prop := DC s "_dt_test" y fun test => DC s "_dt_optionflags" y fun flags => DC s "_test_result" y fun result =>

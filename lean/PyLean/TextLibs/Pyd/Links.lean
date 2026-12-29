@@ -30,14 +30,21 @@ theorem heading_iff {t e w s y} : HeadingAt t e w s y ↔ y = heading t e w s :=
   unfold heading HeadingAt; simp only [bind_run, the_iff fun _ => either]; exact str_iff fun _ _ => str_iff fun _ _ => Iff.rfl
 def times (t : T) : Nat → T | 0 => [] | n + 1 => t ++ times t n
 def noTimes (v : V) : X := typeX (cs "can't multiply sequence by non-int of type '" ++ (typeName v ++ cs "'"))
-/-- `'&nbsp;' * width` -/
-def blanks (width : V) : M T := match numOf width with | some n => return times (cs "&nbsp;") n.toNat | none => if plain width = true then raise (noTimes width) else raise badShape
-def Blanks (width : V) (s : S) (y : R V) (K : T → Prop) : Prop := (∀ n, numOf width = some n → K (times (cs "&nbsp;") n.toNat)) ∧
+def overX (t : String) : X := builtinX "OverflowError" ["ArithmeticError"] (cs t)
+/-- The error for an int that is no Py_ssize_t: PyNumber_AsSsize_t (Objects/abstract.c:1161) has one text, and PyLong_AsSsize_t, which the interpreter calls once the line has run (Python/specialize.c:2150), another. Which of the two is reached is an input. -/
+def tooBig (s : S) : X := if ((s.attrs (cs "specialized *")).getD .none).truth = true then overX "Python int too large to convert to C ssize_t" else overX "cannot fit 'int' into an index-sized integer"
+/-- `'&nbsp;' * width` (unicode_repeat, Objects/unicodeobject.c:12561-12576) -/
+def blanks (width : V) : M T := match numOf width with
+  | some n => if n < -2 ^ 63 ∨ 2 ^ 63 ≤ n then fun _ s => (.error (tooBig s), s) else if 2 ^ 63 ≤ 6 * n then raise (overX "repeated string is too long") else return times (cs "&nbsp;") n.toNat
+  | none => if plain width = true then raise (noTimes width) else raise badShape
+/-- For an int of a Py_ssize_t the text that many times, none for one below 1; an OverflowError for an int outside of it, and for a text with more characters than a Py_ssize_t counts. -/
+def Blanks (width : V) (s : S) (y : R V) (K : T → Prop) : Prop := (∀ n, numOf width = some n →
+    (n < -2 ^ 63 ∨ 2 ^ 63 ≤ n → y = (.error (tooBig s), s)) ∧ (¬(n < -2 ^ 63 ∨ 2 ^ 63 ≤ n) → (2 ^ 63 ≤ 6 * n → y = (.error (overX "repeated string is too long"), s)) ∧ (¬2 ^ 63 ≤ 6 * n → K (times (cs "&nbsp;") n.toNat)))) ∧
   (numOf width = none → (plain width = true → y = (.error (typeX (cs "can't multiply sequence by non-int of type '" ++ (typeName width ++ cs "'"))), s)) ∧ (¬plain width = true → y = (.error badShape, s)))
 theorem blanks_iff {v w s} {y : R V} {K : T → Prop} {k : T → S → R V} (h : ∀ t, K t ↔ y = k t s) : Blanks v s y K ↔ y = Then (blanks v w s) k := by
   unfold Blanks blanks
   cases numOf v with
-  | some n => simp only [Option.some.injEq, forall_eq', reduceCtorEq, false_implies, and_true]; exact h _
+  | some n => simp only [Option.some.injEq, forall_eq', reduceCtorEq, false_implies, and_true, ite_run, then_ite]; exact if_iff Iff.rfl (if_iff Iff.rfl (h _))
   | none => simp only [reduceCtorEq, false_implies, implies_true, true_and, true_implies, ite_run, then_ite]; exact if_iff Iff.rfl Iff.rfl
 structure Sect (α : Type) where
   width : α

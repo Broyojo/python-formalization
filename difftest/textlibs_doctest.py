@@ -1668,12 +1668,32 @@ def dotted(w):
     return w.rng.choice(["n", "a.b", "a.b.c", "", ".x", "a.", "..", "é.b", "a.b", None, 5, True, NameOb(w), NameOb(w)])
 
 
+class Act(Ob):
+    """A method that was looked up; its call is a step of its own"""
+
+    def __init__(self, w, give=truth):
+        super().__init__(w)
+        self.give = give
+
+    def __call__(self, *a):
+        return self.w.call("call", (self, *a), {}, self.give)
+
+
+class Looked(Ob):
+    """An object whose methods are looked up by a call, which may raise, before their arguments are made"""
+
+    def __getattr__(self, n):
+        if n in ("n", "w", "gives") :
+            return super().__getattr__(n)
+        return self.w.call("getattr", (self, n), {}, lambda w: Act(w, self.gives.get(n, truth)), [AttributeError])
+
+
 def case_test(w):
     r = w.rng
     if r.random() < .06:
         return r.choice([None, 5, "x"])
     e = Called(w)
-    e.gives = {"name": dotted, "filename": lambda w: r.choice([None, "f.py", "é%s", Side(w), 10 ** 4300]), "globs": lambda w: Called(w),
+    e.gives = {"name": dotted, "filename": lambda w: r.choice([None, "f.py", "é%s", Side(w), 10 ** 4300]), "globs": lambda w: r.choice([Looked(w)] * 15 + [None, 5]),
                "lineno": lambda w: r.choice([None, 0, 3, 3, -1, 10 ** 4300, Side(w), True, Tup.of(w), Tup.of(w, 3), Tup.of(w, Side(w)), Tup.of(w, None, 1), Tup.of(w, Side(w), 1, 2), Tup.of(w, 10 ** 4300, 1)])}
     return e
 
@@ -1700,12 +1720,17 @@ MINE_RUNNER = ["_test_case", "_test_result", "_examplenum", "_checker", "optionf
 def case_runner(w):
     r = w.rng
     u = D._DocTestCaseRunner.__new__(D._DocTestCaseRunner)
-    result = lambda w: w.rng.choice([Ob(w)] * 6 + [None, None, 5, "x"])
+    result = lambda w: w.rng.choice([Looked(w)] * 6 + [None, None, 5, "x"])
+
+    def checker(w):
+        c = Looked(w)
+        c.gives = {"output_difference": lambda w: pieces(w.rng, ["Expected:\n", "\n", "\n", "x", " \n", "\r"], 5)}
+        return w.rng.choice([c] * 15 + [None])
     number = lambda w: w.rng.choice([0, 0, 1, 2, 7, 10 ** 4299, 10 ** 4300, -3])
-    for n, v in {"_test_case": Ob(w), "_test_result": result(w), "_examplenum": number(w), "_checker": Called(w), "optionflags": some_flags(r)}.items():
+    for n, v in {"_test_case": r.choice([Looked(w)] * 15 + [None]), "_test_result": result(w), "_examplenum": number(w), "_checker": checker(w), "optionflags": some_flags(r)}.items():
         if r.random() < .985:
             setattr(u, n, v)
-    w.sets = [(u, "self.", [lambda w: ("_test_case", Ob(w)), lambda w: ("_test_result", result(w)), lambda w: ("_examplenum", number(w)), lambda w: ("optionflags", 5)])]
+    w.sets = [(u, "self.", [lambda w: ("_test_case", Looked(w)), lambda w: ("_checker", checker(w)), lambda w: ("_test_result", result(w)), lambda w: ("_examplenum", number(w)), lambda w: ("optionflags", 5)])]
     w.bad = r.choice([0, .05, .1])
     return u
 
@@ -1741,10 +1766,9 @@ def told_by(report, n):
         if report == "report_unexpected_exception":
             a[3] = tuple(w.some() for _ in range(3))
         u._subTest, u._add_traceback = w.fn("self._subTest"), w.fn("self._add_traceback")
-        difference = lambda self, *a: w.call("output_difference", (self, *a), {}, lambda w: pieces(w.rng, ["Expected:\n", "\n", "\n", "x", " \n", "\r"], 5))
 
         def run():
-            with Patch(unittest_of(w), (D, "type", w.fn("type")), (Called, "output_difference", difference)):
+            with Patch(unittest_of(w), (D, "type", w.fn("type"))):
                 return getattr(u, report)(*a)
         return a, u, MINE_RUNNER, with_indent(w, run)
     return op

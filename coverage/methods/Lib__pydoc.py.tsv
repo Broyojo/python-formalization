@@ -36,7 +36,7 @@ Lib/pydoc.py	577	586	HTMLRepr.repr_string	repr_string(self, x, level)	modelled	p
 Lib/pydoc.py	590	594	HTMLRepr.repr_instance	repr_instance(self, x, level)	modelled	pydoc-html-repr	
 Lib/pydoc.py	607	617	HTMLDoc.page	page(self, title, contents)	modelled	pydoc-html-parts	
 Lib/pydoc.py	619	626	HTMLDoc.heading	heading(self, title, extras='')	modelled	pydoc-html-parts	
-Lib/pydoc.py	628	647	HTMLDoc.section	section(self, title, cls, contents, width=6, prelude='', marginalia=None, gap='&nbsp;')	todo		withdrawn: SectionAt admits every int as width, but Blanks repeats &nbsp; max(width,0) times without an error, while CPython raises OverflowError for a width outside Py_ssize_t (checked on 3.15.2 with 10**30, -10**30 and 2**63); wrong function that passes: one that returns the page without blanks for width=-10**30; state the OverflowError for ints outside -2**63..2**63-1 (or write a limit on width); entries were pydoc-html-parts
+Lib/pydoc.py	628	647	HTMLDoc.section	section(self, title, cls, contents, width=6, prelude='', marginalia=None, gap='&nbsp;')	todo	pydoc-html-parts	awaiting re-review: the OverflowErrors for a huge width are stated
 Lib/pydoc.py	649	652	HTMLDoc.bigsection	bigsection(self, title, *args)	modelled	pydoc-html-parts	
 Lib/pydoc.py	654	658	HTMLDoc.preformat	preformat(self, text)	modelled	pydoc-html-parts	
 Lib/pydoc.py	660	670	HTMLDoc.multicolumn	multicolumn(self, list, format)	modelled	pydoc-html-parts	

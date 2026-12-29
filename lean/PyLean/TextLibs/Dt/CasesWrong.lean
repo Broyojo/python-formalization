@@ -44,8 +44,8 @@ def AddSuccessLaw (p : V → V → V → V → M V) : Prop := ∀ o t e g w s, T
 theorem addSuccess_wrong {p} (w s) (d : look csNs (p (.obj 1) (.obj 2) (.obj 3) (.obj 4) w s) ≠ look csNs (addSuccess (.obj 1) (.obj 2) (.obj 3) (.obj 4) w s)) : ¬AddSuccessLaw p := fun L => off csNs (resultTold_iff.1 (L _ _ _ _ w s)) d
 /-- Without a result nothing is told. -/
 theorem addSuccess_wrong1 : ¬AddSuccessLaw (fun o t e g => do if (← cr "_test_result") = .none then return .none else addSuccess o t e g) := addSuccess_wrong w0 (cst [("self._test_result", .none)]) (by decide +kernel)
-/-- The subtest is made before the result is looked at. -/
-theorem addSuccess_wrong2 : ¬AddSuccessLaw (fun _ _ _ _ => do let t ← call "self._subTest"; let r ← methodOf (← cr "_test_result") "addSubTest"; let _ ← call "addSubTest" [r, ← cr "_test_case", t, .none]; return .none) := addSuccess_wrong w0 (cst [("self._test_result", .none)]) (by decide +kernel)
+/-- The subtest is made before the method is looked up: the number goes up for a result without addSubTest. -/
+theorem addSuccess_wrong2 : ¬AddSuccessLaw (fun _ _ _ _ => do let t ← call "self._subTest"; let f ← readP (← cr "_test_result") "addSubTest"; let _ ← call "call" [f, ← cr "_test_case", t, .none]; return .none) := addSuccess_wrong (tell [AE]) (cst) (by decide +kernel)
 /-- What was printed is given as the outcome. -/
 theorem addSuccess_wrong3 : ¬AddSuccessLaw (fun _ _ _ g => tellResult g) := addSuccess_wrong w0 (cst) (by decide +kernel)
 def AddUnexpectedLaw (p : V → V → V → V → M V) : Prop := ∀ o t e i w s, AddUnexpectedAt t e i w s (p o t e i w s)
@@ -58,14 +58,16 @@ theorem addUnexpected_wrong2 : ¬AddUnexpectedLaw (fun o t e i => altered (renam
 /-- It raises, as in DebugRunner. -/
 theorem addUnexpected_wrong3 : ¬AddUnexpectedLaw debugUnexpected := addUnexpected_wrong (tell [o 7]) (cst) (by decide +kernel)
 def AddFailureLaw (p : V → V → V → V → M V) : Prop := ∀ o t e g w s, AddFailureAt t e g w s (p o t e g w s)
-def failW : World := tell [.ok (st "s\n"), .ok (st "    s\n"), .ok (st "Expected:\n\n"), o 5, o 6, o 7, o 8]
+def failW : World := tell [.ok (st "s\n"), .ok (st "    s\n"), o 9, .ok (st "Expected:\n\n"), o 10, o 5, o 6, o 7, o 8]
 theorem addFailure_wrong {p} (w s) (d : look csNs (p (.obj 1) (.obj 2) (.obj 3) (.obj 4) w s) ≠ look csNs (addFailure (.obj 1) (.obj 2) (.obj 3) (.obj 4) w s)) : ¬AddFailureLaw p := fun L => off csNs ((addFailure_iff (o := .obj 1)).1 (L _ _ _ _ w s)) d
 /-- The line ends at the end of the difference stay. -/
-theorem addFailure_wrong1 : ¬AddFailureLaw (fun o t e g => altered (renamed "failureException" fun c => { c with args := [.obj 30, st "Failed example:\n    s\nExpected:\n\n"] }) (addFailure o t e g)) := addFailure_wrong failW (cst) (by decide +kernel)
+theorem addFailure_wrong1 : ¬AddFailureLaw (fun o t e g => altered (fun c => if c.args.head? = some (.obj 10) then { c with args := [.obj 10, st "Failed example:\n    s\nExpected:\n\n"] } else c) (addFailure o t e g)) := addFailure_wrong failW (cst) (by decide +kernel)
 /-- The flags are those of the case. -/
-theorem addFailure_wrong2 : ¬AddFailureLaw (fun o t e g => altered (renamed "output_difference" fun c => { c with args := c.args.dropLast ++ [.int 0] }) (addFailure o t e g)) := addFailure_wrong failW (cst) (by decide +kernel)
+theorem addFailure_wrong2 : ¬AddFailureLaw (fun o t e g => altered (fun c => if c.args.head? = some (.obj 9) then { c with args := c.args.dropLast ++ [.int 0] } else c) (addFailure o t e g)) := addFailure_wrong failW (cst) (by decide +kernel)
 /-- An error of the checker is passed over. -/
-theorem addFailure_wrong3 : ¬AddFailureLaw (fun o t e g => tryX (addFailure o t e g) ["RuntimeError"] fun _ => return .none) := addFailure_wrong (tell [.ok (st "s\n"), .ok (st "    s\n"), .error RT]) (cst) (by decide +kernel)
+theorem addFailure_wrong3 : ¬AddFailureLaw (fun o t e g => tryX (addFailure o t e g) ["RuntimeError"] fun _ => return .none) := addFailure_wrong (tell [.ok (st "s\n"), .ok (st "    s\n"), o 9, .error RT]) (cst) (by decide +kernel)
+/-- The flags are read before the method of the checker is looked up. -/
+theorem addFailure_wrong4 : ¬AddFailureLaw (fun o t e g => do let _ ← cr "optionflags"; addFailure o t e g) := addFailure_wrong (tell [.ok (st "s\n"), .ok (st "    s\n")]) (have_ [("self._checker", .none)]) (by decide +kernel)
 def AddTracebackLaw (p : V → V → V → M V) : Prop := ∀ b t e w s, AddTracebackAt b t e w s (p b t e w s)
 theorem addTraceback_wrong {p} (w) (d : look csNs (p (.obj 1) (.obj 2) (.obj 3) w ab) ≠ look csNs (addTraceback (.obj 1) (.obj 2) (.obj 3) w ab)) : ¬AddTracebackLaw p := fun L => off csNs (addTraceback_iff.1 (L _ _ _ w ab)) d
 def lineW : World := tell [tn 3, tn 4, tn 3, tn 4, o 5, .ok (st "f"), .ok (st "n")]
@@ -91,19 +93,24 @@ theorem caseInit_wrong3 : ¬CaseInitLaw (fun t a b c _ => caseInitA t a b c none
 def SetUpLaw (p : M V) : Prop := ∀ w s, SetUpAt w s (p w s)
 theorem setUp_wrong {p} (w s) (d : look csNs (p w s) ≠ look csNs (caseSetUp w s)) : ¬SetUpLaw p := at_wrong (fun _ _ _ => setUp_iff) w s d
 /-- The globals themselves are kept, without a copy. -/
-theorem setUp_wrong1 : ¬SetUpLaw (do let t ← dc "_dt_test"; set "self._dt_globs" (← readP t "globs"); hook "_dt_setUp" t) := setUp_wrong (tell [o 1, o 2]) (cst) (by decide +kernel)
+theorem setUp_wrong1 : ¬SetUpLaw (do let t ← dc "_dt_test"; set "self._dt_globs" (← readP t "globs"); hook "_dt_setUp" t) := setUp_wrong (tell [o 1, o 2, o 3]) (cst) (by decide +kernel)
 /-- setUp is called without the test. -/
-theorem setUp_wrong2 : ¬SetUpLaw (altered (renamed "call" fun c => { c with args := c.args.take 1 }) caseSetUp) := setUp_wrong (tell [o 1, o 2]) (cst) (by decide +kernel)
+theorem setUp_wrong2 : ¬SetUpLaw (altered (fun c => if c.args.head? = some (.obj 35) then { c with args := [.obj 35] } else c) caseSetUp) := setUp_wrong (tell [o 1, o 2, o 3]) (cst) (by decide +kernel)
 /-- An error of setUp is passed over. -/
-theorem setUp_wrong3 : ¬SetUpLaw (tryX caseSetUp ["RuntimeError"] fun _ => return .none) := setUp_wrong (tell [o 1, o 2, .error RT]) (cst) (by decide +kernel)
+theorem setUp_wrong3 : ¬SetUpLaw (tryX caseSetUp ["RuntimeError"] fun _ => return .none) := setUp_wrong (tell [o 1, o 2, o 3, .error RT]) (cst) (by decide +kernel)
 def TearDownLaw (p : M V) : Prop := ∀ w s, TearDownAt w s (p w s)
 theorem tearDown_wrong {p} (w s) (d : look csNs (p w s) ≠ look csNs (caseTearDown w s)) : ¬TearDownLaw p := at_wrong (fun _ _ _ => tearDown_iff) w s d
+def emptied (t : V) : M V := do call "call" [← readP (← readP t "globs") "clear"]
+def globsBack (t : V) : M V := do let f ← readP (← readP t "globs") "update"; let _ ← call "call" [f, ← dc "_dt_globs"]; return .none
 /-- The globals are only put back over the new ones. -/
-theorem tearDown_wrong1 : ¬TearDownLaw (do let t ← dc "_dt_test"; let _ ← hook "_dt_tearDown" t; let g ← readP t "globs"; let _ ← call "update" [g, ← dc "_dt_globs"]; return .none) := tearDown_wrong w0 (cst) (by decide +kernel)
+theorem tearDown_wrong1 : ¬TearDownLaw (do let t ← dc "_dt_test"; let _ ← hook "_dt_tearDown" t; globsBack t) := tearDown_wrong (tell [ok, o 1, o 2, o 3, o 4, o 5]) (cst) (by decide +kernel)
 /-- tearDown is called behind this. -/
-theorem tearDown_wrong2 : ¬TearDownLaw (do let t ← dc "_dt_test"; let _ ← call "clear" [← readP t "globs"]; let g ← readP t "globs"; let _ ← call "update" [g, ← dc "_dt_globs"]; hook "_dt_tearDown" t) := tearDown_wrong w0 (cst) (by decide +kernel)
+theorem tearDown_wrong2 : ¬TearDownLaw (do let t ← dc "_dt_test"; let _ ← emptied t; let _ ← globsBack t; hook "_dt_tearDown" t) := tearDown_wrong (tell [ok, o 1, o 2, o 3, o 4, o 5]) (cst) (by decide +kernel)
 /-- The globals are put back when tearDown raises, too. -/
-theorem tearDown_wrong3 : ¬TearDownLaw (tryX caseTearDown ["RuntimeError"] fun e => do let t ← dc "_dt_test"; let _ ← call "clear" [← readP t "globs"]; raise e) := tearDown_wrong (tell [.error RT]) (cst) (by decide +kernel)
+theorem tearDown_wrong3 : ¬TearDownLaw (tryX caseTearDown ["RuntimeError"] fun e => do let t ← dc "_dt_test"; let _ ← emptied t; raise e) := tearDown_wrong (tell [.error RT]) (cst) (by decide +kernel)
+/-- The kept globals are read before the method update is looked up: without both the error is another one. -/
+theorem tearDown_wrong4 : ¬TearDownLaw (do let t ← dc "_dt_test"; let _ ← hook "_dt_tearDown" t; let _ ← emptied t; let g ← readP t "globs"; let old ← dc "_dt_globs"; let _ ← call "call" [← readP g "update", old]; return .none) :=
+  tearDown_wrong (tell [o 1, o 2, ok, o 3, AE]) (have_ [("self._dt_test", .obj 34), ("self._dt_tearDown", .none)]) (by decide +kernel)
 def CaseRunLaw (p : Option V → M V) : Prop := ∀ x r, Arg x .none r → ∀ w s, CaseRunAt r w s (p x w s)
 theorem caseRun_wrong {p} (x) (d : look csNs (p x (tell [o 1]) ab) ≠ look csNs (caseRunA x (tell [o 1]) ab)) : ¬CaseRunLaw p := fun L => off csNs (L x _ (arg_iff.2 rfl) (tell [o 1]) ab) d
 /-- The result is not kept. -/
