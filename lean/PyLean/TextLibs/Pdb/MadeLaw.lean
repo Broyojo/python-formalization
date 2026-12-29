@@ -112,4 +112,13 @@ theorem init_iff {a w s y} : InitAt a w s y ↔ y = pdbInit a w s := by
   refine step_iff (fun _ => raw_iff) fun _ s => step_iff (fun _ => color_iff) fun c s => ?_
   refine step_iff (fun _ => loadReadline_iff) fun _ s => step_iff (fun _ => loadPyrepl_iff) fun _ s => ?_
   exact step_iff (fun _ => rcs_iff) fun _ s => Iff.rfl
+
+/-! ### Each argument given or left out -/
+/-- The defaults (:499-500): completekey 'tab', nosigint False, readrc True, colorize False, and None for the others -/
+def GivenAre (g : Given) (a : Init) : Prop := Arg g.completekey (st "tab") a.completekey ∧ Arg g.stdin .none a.stdin ∧ Arg g.stdout .none a.stdout ∧ Arg g.skip .none a.skip ∧ Arg g.nosigint (.bool false) a.nosigint ∧ Arg g.readrc (.bool true) a.readrc ∧
+  Arg g.mode .none a.mode ∧ Arg g.backend .none a.backend ∧ Arg g.colorize (.bool false) a.colorize
+theorem given_iff {g a} : GivenAre g a ↔ a = filled g := by
+  unfold GivenAre filled; simp only [arg_iff]; cases a; simp only [Init.mk.injEq]
+def InitArgs (p : Given → M V) : Prop := ∀ g a, GivenAre g a → ∀ w s, InitAt a w s (p g w s)
+theorem initArgs_proven : InitArgs pdbInitA := fun _ _ h _ _ => by rw [given_iff.1 h]; exact init_iff.2 rfl
 end PyLean.TextLibs.Pdb.Out

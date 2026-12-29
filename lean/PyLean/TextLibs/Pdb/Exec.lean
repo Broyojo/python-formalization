@@ -139,23 +139,20 @@ def readTurn (buffer : T) : M (T ⊕ Option V) := do
   | none => return .inr none
   | some line => return .inl (if isspace line = true then buffer ++ cs "\n" else buffer ++ (cs "\n" ++ line))
 def awaitOutside : T := cs "'await' outside function"
-/-- The except clause (:1112-1121). The text of a SyntaxError is its msg here. -/
-def refused (buffer : T) (e : X) : M V := do
-  if (← getA (cs "self.async_shim_frame")) ≠ .none ∧ e.text = awaitOutside then return V.list [.none, .str buffer, .bool true] else raise e
-/-- With code, lastcmd is the text (:1111). -/
-def kept (buffer : T) (r : R (Option V)) : R (Option V) := match r with | (.ok (some code), s) => (.ok (some code), s.put [(cs "self.lastcmd", .str buffer)]) | r => r
-/-- What comes behind the loop, whose result is r, with the buffer of that time -/
-def readEnd (buffer : T) (r : R (Option V)) (w : World) : R V :=
-  Else (leaving "_enable_multiline_input" w (kept buffer r)) ["SyntaxError"] (fun e s => refused buffer e w s) fun r s => match r with
-    | none => (.ok (V.list [.none, .none, .bool false]), s)
-    | some code => (.ok (V.list [code, .str buffer, .bool false]), s)
+/-- The except clause (:1112-1121); code is what the name code is bound to then. The text of a SyntaxError is its msg here. -/
+def refused (code : V) (buffer : T) (e : X) : M V := do
+  if (← getA (cs "self.async_shim_frame")) ≠ .none ∧ e.text = awaitOutside then return V.list [code, .str buffer, .bool true] else raise e
+/-- What comes behind the loop, whose result is r, with the buffer of that time: with code, lastcmd is the text (:1111); the with statement is left, and code stays bound when this raises. -/
+def readEnd (buffer : T) (r : R (Option V)) (w : World) : R V := match r with
+  | (.ok (some code), s) => Else (leaving "_enable_multiline_input" w ((.ok (some code), s.put [(cs "self.lastcmd", .str buffer)]) : R (Option V))) ["SyntaxError"] (fun e s => refused code buffer e w s) fun _ s => (.ok (V.list [code, .str buffer, .bool false]), s)
+  | r => Else (leaving "_enable_multiline_input" w r) ["SyntaxError"] (fun e s => refused .none buffer e w s) fun _ s => (.ok (V.list [.none, .none, .bool false]), s)
 def ElseO {α β : Type} (r : R α) (c : List String) (g : X → S → R β) (k : α → S → Option (R β)) : Option (R β) := match r with
   | (.ok a, s) => k a s
   | (.error e, s) => some (if c.any e.is = true then g e s else (.error e, s))
 def readCode (n : Nat) (line : T) (w : World) (s : S) : Option (R V) :=
-  ElseO (compileC (line ++ cs "\n") w s) ["SyntaxError"] (fun e s => refused line e w s) fun code s =>
+  ElseO (compileC (line ++ cs "\n") w s) ["SyntaxError"] (fun e s => refused .none line e w s) fun code s =>
   if code ≠ .none then some (.ok (V.list [code, .str line, .bool false]), s) else
-  ElseO (call "enter _enable_multiline_input" [] [] w s) ["SyntaxError"] (fun e s => refused line e w s) fun _ s =>
+  ElseO (call "enter _enable_multiline_input" [] [] w s) ["SyntaxError"] (fun e s => refused .none line e w s) fun _ s =>
   (iter readTurn n line w s).map fun q => readEnd q.1 q.2 w
 
 /-! ### default (:1125-1151) -/
@@ -185,8 +182,8 @@ def pdbDefault (line : T) : M V := do
   let line := if line.take 1 = [33] then Bd.strip (line.drop 1) else line
   let locals ← ofFrame "f_locals"
   let globals ← ofFrame "f_globals"
-  tryX (runLine line globals locals) ["BaseException"] fun _ => do
-    let _ ← call "self._error_exc"
+  tryX (runLine line globals locals) ["BaseException"] fun e => do
+    let _ ← errorExc e
     return .none
 
 /-! ### debug and interact -/
@@ -205,7 +202,7 @@ def doDebug (arg : T) : M V := do
   let prompt ← text (← getA (cs "self.prompt"))
   let _ ← call "setattr" [p, st "prompt", .str (cs "(" ++ Bd.strip prompt ++ cs ") ")]
   let _ ← call "self.message" [st "ENTERING RECURSIVE DEBUGGER"]
-  let _ ← tryX (do call "sys.call_tracing" [← call "run" [p], V.list [.str arg, globals, locals]]) ["Exception"] fun _ => call "self._error_exc"
+  let _ ← tryX (do call "sys.call_tracing" [← call "run" [p], V.list [.str arg, globals, locals]]) ["Exception"] errorExc
   let _ ← call "self.message" [st "LEAVING RECURSIVE DEBUGGER"]
   let _ ← call "self.start_trace"
   set "self.lastcmd" (← call "lastcmd" [p])
@@ -242,8 +239,8 @@ def asyncTurn (frame : V) (_ : Unit) : M (Unit ⊕ Unit) := do
   set "self.async_awaitable" .none
   let _ ← call "self.trace_dispatch" [frame, st "opcode", .none]
   if (← getA (cs "self.async_awaitable")) ≠ .none then
-    tryX (awake frame) ["Exception"] fun _ => do
-        let _ ← call "self._error_exc"
+    tryX (awake frame) ["Exception"] fun e => do
+        let _ ← errorExc e
         return .inl ()
   else return .inr ()
 /-- returnframe is None, stoplineno is -1 and there are no breaks (:627), each looked at only when those before it are so -/
@@ -269,4 +266,6 @@ def setTraceAsync (n : Nat) (frame commands : V := .none) (w : World) (s : S) : 
   ThenO (getA (cs "self.async_awaitable") "Pdb" w s) fun v s => if v ≠ .none then some (.ok .none, s) else
   ThenO (asyncStart frame commands w s) fun frame s =>
   (iter (asyncTurn frame) n () w s).map fun q => Then q.2 fun _ s => asyncEnd w s
+/-- With what a parameter is when its argument is left out (:583) -/
+def setTraceAsyncA (n : Nat) (frame commands : Option V) : World → S → Option (R V) := setTraceAsync n (dflt frame .none) (dflt commands .none)
 end PyLean.TextLibs.Pdb.Out

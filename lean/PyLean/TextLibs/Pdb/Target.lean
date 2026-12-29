@@ -30,8 +30,10 @@ def scriptCheck (target : T) : M V := do
 def safeRealpath (path : V) : M V := do
   let r ← call "os.path.realpath" [path]
   if (← call "os.path.exists" [r]).truth = true then return r else return path
-/-- `__repr__` of the three targets, and filename of _ScriptTarget -/
+/-- `__repr__` of the three targets -/
 def targetOf (c : String) : M V := getA (cs "self._target") c
+/-- `filename` of _ScriptTarget (:226-227) -/
+def scriptFilename : M V := getA (cs "self._target") "_ScriptTarget"
 /-- repr of what was read is a call, because it is a bytes object of the outside. -/
 def scriptCode : M V := do
   let f ← call "io.open_code" [← getA (cs "self._target") "_ScriptTarget"]
@@ -53,7 +55,7 @@ def details (m : M V) : M V := tryX (do
   if e.is "ImportError" = true then
     exitWith (cs "ImportError: " ++ e.text)
   else
-    let _ ← call "traceback.print_exc"
+    let _ ← call "traceback.print_exc" [] (handling e)
     let _ ← call "sys.exit" [.int 1]
     return .none
 def moduleInit (target : V) : M V := do
@@ -99,7 +101,7 @@ def modRuncall (args : List V) (kw : Names) : M V := do call "runcall" (((← ca
 def instanceOf (last : V) : M V := if last ≠ .none then pure last else call "Pdb" [] [(cs "mode", st "inline"), (cs "backend", st "monitoring"), (cs "colorize", .bool true)]
 /-- The instance that is there, or a new one, told the header (:2900-2904, :2913-2917) -/
 def lastOrNew (header : V) : M V := do
-  let p ← instanceOf (← getA (cs "Pdb._last_pdb_instance") "type object")
+  let p ← instanceOf (← getA (cs "Pdb._last_pdb_instance"))
   if header ≠ .none then
     let _ ← call "message" [p, header]
     return p
@@ -113,6 +115,12 @@ def modSetTraceAsync (header commands : V := .none) : M V := do
   let _ ← call "await" [← call "set_trace_async" [p, ← call "f_back" [← call "sys._getframe"]] [(cs "commands", commands)]]
   return .none
 def modPostMortem (t : V := .none) : M V := do call "pdb._post_mortem" [t, ← call "Pdb"]
+/-! The same functions, with what a parameter is when its argument is left out -/
+def modRunA (statement : V) (globals locals : Option V) : M V := modRun statement (dflt globals .none) (dflt locals .none)
+def modRunevalA (expression : V) (globals locals : Option V) : M V := modRuneval expression (dflt globals .none) (dflt locals .none)
+def modSetTraceA (header commands : Option V) : M V := modSetTrace (dflt header .none) (dflt commands .none)
+def modSetTraceAsyncA (header commands : Option V) : M V := modSetTraceAsync (dflt header .none) (dflt commands .none)
+def modPostMortemA (t : Option V) : M V := modPostMortem (dflt t .none)
 def noTrace : X := builtinX "ValueError" [] (cs "A valid traceback must be passed if no exception is being handled")
 /-- An exception that is given needs a traceback of its own (:3725). -/
 def hasNone (t : V) : M Bool := do
@@ -184,8 +192,6 @@ def parseArgs : M V := do
     else return V.list [opts, V.list ((a :: rest).map .str)]
 
 /-! ### main (:3838-3893) -/
-/-- An exception as a value -/
-def excObj (e : X) : V := V.list [V.list (e.mro.map .str), .str e.text]
 def popped : X := builtinX "IndexError" ["LookupError"] (cs "pop from empty list")
 /-- `-p` (:3841-3852) -/
 def mainAttach (opts : V) : M V := tryX (do

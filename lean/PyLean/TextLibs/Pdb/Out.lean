@@ -13,13 +13,14 @@ inductive V | none | bool (b : Bool) | int (i : Int) | str (t : T) | obj (n : Na
 def V.list : List V → V | [] => .nil | v :: r => .cons v (V.list r)
 /-- The members of a list; None for what is no list -/
 def V.members : V → Option (List V) | .nil => some [] | .cons h t => (t.members).map (h :: ·) | _ => Option.none
-/-- `bool(v)`; an object that is known by identity only is true. -/
+/-- `bool(v)`; an object that is known by identity only is true. A bytes object is a list of the name of its type and a text (Pdb/Server.lean, bytesV); b'' is false. -/
 def V.truth : V → Bool
   | .none | .nil => false
   | .bool b => b
   | .int i => i != 0
   | .str t => t != []
   | .dict l => l != .nil
+  | .cons (.meth n) (.cons (.str []) .nil) => n != cs "bytes"
   | _ => true
 def st (s : String) : V := .str (cs s)
 /-- An exception: the names of its class and of the bases of this, and its text -/
@@ -57,9 +58,24 @@ def callT (fn : T) (args : List V := []) : M V := fun w s => w.call ⟨fn, args,
 def set (n : String) (v : V) : M Unit := fun _ s => (.ok (), s.put [(cs n, v)])
 def attr (n : T) : M (Option V) := fun _ s => (.ok (s.attrs n), s)
 def builtinX (c : String) (bases : List String) (t : T := []) : X := ⟨cs c :: bases.map cs ++ [cs "Exception", cs "BaseException", cs "object"], t⟩
-def noAttr (n : T) (c : String := "Pdb") : X := builtinX "AttributeError" [] (cs "'" ++ cs c ++ cs "' object has no attribute '" ++ n.drop 5 ++ cs "'")
+/-- The error for an attribute that is not there: of self, or, for a name that does not begin with self, of the class c -/
+def noAttr (n : T) (c : String := "Pdb") : X := builtinX "AttributeError" [] (if n.take 5 = cs "self." then cs "'" ++ cs c ++ cs "' object has no attribute '" ++ n.drop 5 ++ cs "'" else cs "type object '" ++ cs c ++ cs "' has no attribute '" ++ n.drop ((cs c).length + 1) ++ cs "'")
 /-- `self.x`; c is the class of self. -/
 def getA (n : T) (c : String := "Pdb") : M V := fun _ s => match s.attrs n with | some v => (.ok v, s) | none => (.error (noAttr n c), s)
+/-- An exception as a value -/
+def excObj (e : X) : V := V.list [V.list (e.mro.map .str), .str e.text]
+/-- What a call that asks for the handled exception by itself gets: with the call stands what sys.exception() is then. -/
+def handling (e : X) : List (T × V) := [(cs "sys.exception()", excObj e)]
+/-- `self._error_exc()` in an except clause that handles e -/
+def errorExc (e : X) : M V := call "self._error_exc" [] (handling e)
+/-- What a parameter with the default d is, for an argument x: this when it is given, d when it is left out -/
+def Arg {α : Type} (x : Option α) (d v : α) : Prop := (∀ a, x = some a → v = a) ∧ (x = none → v = d)
+def dflt {α : Type} (x : Option α) (d : α) : α := match x with | some a => a | none => d
+theorem arg_iff {α : Type} {x : Option α} {d v : α} : Arg x d v ↔ v = dflt x d := by
+  cases x with
+  | none => exact ⟨fun h => h.2 rfl, fun h => ⟨fun _ q => (by cases q), fun _ => h⟩⟩
+  | some a => exact ⟨fun h => h.1 a rfl, fun h => ⟨fun _ q => (by cases q; exact h), fun q => by cases q⟩⟩
+theorem arg_all {α : Type} {x : Option α} {d : α} {P : α → Prop} : (∀ v, Arg x d v → P v) ↔ P (dflt x d) := ⟨fun h => h _ (arg_iff.2 rfl), fun h _ q => by rw [arg_iff.1 q]; exact h⟩
 /-- `try: m except c: h` -/
 def tryX {α : Type} (m : M α) (c : List String) (h : X → M α) : M α := fun w s => match m w s with
   | (.error e, s) => if c.any e.is = true then h e w s else (.error e, s)
@@ -92,6 +108,10 @@ theorem if_iff {β : Type} {c : Prop} [Decidable c] {y a b : R β} {A B : Prop} 
   by_cases h : c
   · rw [if_pos h]; exact ⟨fun l => h1.1 (l.1 h), fun l => ⟨fun _ => h1.2 l, fun k => absurd h k⟩⟩
   · rw [if_neg h]; exact ⟨fun l => h2.1 (l.2 h), fun l => ⟨fun k => absurd k h, fun _ => h2.2 l⟩⟩
+theorem if_iff2 {β : Type} {c : Prop} [Decidable c] {y a b : R β} {A B : Prop} (h1 : c → (A ↔ y = a)) (h2 : ¬c → (B ↔ y = b)) : ((c → A) ∧ (¬c → B)) ↔ y = if c then a else b := by
+  by_cases h : c
+  · rw [if_pos h]; exact ⟨fun l => (h1 h).1 (l.1 h), fun l => ⟨fun _ => (h1 h).2 l, fun k => absurd h k⟩⟩
+  · rw [if_neg h]; exact ⟨fun l => (h2 h).1 (l.2 h), fun l => ⟨fun k => absurd k h, fun _ => (h2 h).2 l⟩⟩
 theorem bind_run {α β : Type} (m : M α) (k : α → M β) (w s) : (m >>= k) w s = Then (m w s) fun a s => k a w s := rfl
 theorem pure_run {α : Type} (a : α) (w : World) (s) : (pure a : M α) w s = (.ok a, s) := rfl
 theorem raise_run {α : Type} (e) (w : World) (s) : (raise e : M α) w s = (.error e, s) := rfl

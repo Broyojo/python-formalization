@@ -269,10 +269,22 @@ def LoopHere : Prop := ReplaceLaw replaceAttribute ∧ MaybeLaw maybePyrepl ∧ 
 theorem loopHere : LoopHere := ⟨replace_proven, maybe_proven, cmdloop_proven⟩
 def InputHere : Prop := AvailableLaw pyreplAvailable ∧ ReplInitLaw replInit ∧ MoreLaw moreLines ∧ ReadlineLaw replReadline ∧ CompleteAtLaw replComplete ∧ ColorsLaw genColors
 theorem inputHere : InputHere := ⟨fun _ _ => available_iff.2 rfl, fun _ _ _ _ _ _ => replMade_iff.2 rfl, fun _ _ _ => more_iff.2 rfl, readline_proven, fun _ _ _ _ => complete_iff.2 rfl, fun _ _ _ => colors_iff.2 rfl⟩
-def ConsoleHere : Prop := ConsoleLaw (fun ns message => consoleInit ns message) ∧ WriteLaw consoleWrite ∧ WantsLaw consoleMore
-theorem consoleHere : ConsoleHere := ⟨fun _ _ _ _ => made_iff.2 rfl, fun _ _ _ => write_iff.2 rfl, fun _ _ _ => wants_iff.2 rfl⟩
+/-- The names of the console are an empty dict when they are left out. -/
+theorem consoleInitA_wrong1 : ¬MadeArgs (fun ns m => consoleInit (dflt ns (.dict .nil)) (dflt m .none)) := fun L => off [] (made_iff.1 (L none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (tell []) ab)) (by decide +kernel)
+/-- message is the first argument. -/
+theorem consoleInitA_wrong2 : ¬MadeArgs (fun ns m => consoleInitA m ns) := fun L => off [] (made_iff.1 (L (some (.obj 1)) none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (tell []) ab)) (by decide +kernel)
+/-- completekey is None when it is left out. -/
+theorem initArgs_wrong1 : ¬InitArgs (fun g => pdbInit { filled g with completekey := dflt g.completekey .none }) := fun L => off initNames (init_iff.1 (L {} _ (given_iff.2 rfl) (rcW "p") ioS)) (by decide +kernel)
+/-- nosigint is True when it is left out. -/
+theorem initArgs_wrong2 : ¬InitArgs (fun g => pdbInit { filled g with nosigint := dflt g.nosigint (.bool true) }) := fun L => off initNames (init_iff.1 (L {} _ (given_iff.2 rfl) (rcW "p") ioS)) (by decide +kernel)
+/-- readrc is False when it is left out. -/
+theorem initArgs_wrong3 : ¬InitArgs (fun g => pdbInit { filled g with readrc := dflt g.readrc (.bool false) }) := fun L => off initNames (init_iff.1 (L {} _ (given_iff.2 rfl) (rcW "p") ioS)) (by decide +kernel)
+/-- colorize is True when it is left out. -/
+theorem initArgs_wrong4 : ¬InitArgs (fun g => pdbInit { filled g with colorize := dflt g.colorize (.bool true) }) := fun L => off initNames (init_iff.1 (L {} _ (given_iff.2 rfl) (rcW "p") ioS)) (by decide +kernel)
+def ConsoleHere : Prop := MadeArgs consoleInitA ∧ WriteLaw consoleWrite ∧ WantsLaw consoleMore
+theorem consoleHere : ConsoleHere := ⟨madeArgs_proven, fun _ _ _ => write_iff.2 rfl, fun _ _ _ => wants_iff.2 rfl⟩
 def OldLocalsHere : Prop := LocalsLaw localsGet ∧ SetterLaw localsSet ∧ ColorizeLaw colorizeCode
 theorem oldLocalsHere : OldLocalsHere := ⟨fun _ _ => locals_iff.2 rfl, fun _ _ _ => setter_iff.2 rfl, fun _ _ _ => colorize_iff.2 rfl⟩
-def InitHere : Prop := InitLaw pdbInit
-theorem initHere : InitHere := fun _ _ _ => init_iff.2 rfl
+def InitHere : Prop := InitArgs pdbInitA
+theorem initHere : InitHere := initArgs_proven
 end PyLean.TextLibs.Pdb.Out

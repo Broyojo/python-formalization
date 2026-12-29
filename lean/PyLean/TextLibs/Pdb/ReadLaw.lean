@@ -163,41 +163,31 @@ theorem readTurn_iff {b w s r} : ReadTurn b w s r ↔ r = readTurn b w s := by
     have e : (if isspace t = true then b ++ cs "\n" else b ++ (cs "\n" ++ t)) = b ++ 10 :: if isspace t = true then [] else t := by split <;> rfl
     simp only [pure_run, e]
     exact ⟨fun l => l.2 t rfl, fun l => ⟨fun q => (by cases q), fun _ q => by cases q; exact l⟩⟩
-/-- A SyntaxError: in an async shim, one that says 'await' outside function gives (None, the text, True); another one goes on. -/
-def Refused (b : T) (e : X) (w : World) (s : S) (y : R V) : Prop := Get s "self.async_shim_frame" "Pdb" y fun f =>
-  ((f ≠ .none ∧ e.text = cs "'await' outside function") → y = (.ok (V.list [.none, .str b, .bool true]), s)) ∧ (¬(f ≠ .none ∧ e.text = cs "'await' outside function") → y = (.error e, s))
-theorem refused_iff {b e w s y} : Refused b e w s y ↔ y = refused b e w s := by
+/-- A SyntaxError: in an async shim, one that says 'await' outside function gives (code, the text, True), with the code that there is by then; another one goes on. -/
+def Refused (code : V) (b : T) (e : X) (w : World) (s : S) (y : R V) : Prop := Get s "self.async_shim_frame" "Pdb" y fun f =>
+  ((f ≠ .none ∧ e.text = cs "'await' outside function") → y = (.ok (V.list [code, .str b, .bool true]), s)) ∧ (¬(f ≠ .none ∧ e.text = cs "'await' outside function") → y = (.error e, s))
+theorem refused_iff {c b e w s y} : Refused c b e w s y ↔ y = refused c b e w s := by
   unfold refused; simp only [bind_run, ite_run, pure_run, raise_run]
   exact get_iff fun _ => if_iff Iff.rfl Iff.rfl
-/-- What comes behind the loop: with code, lastcmd is the whole text; then the with statement is left; the answer is the code with this text, or (None, None, False) when there was no line. -/
-def ReadEnd (b : T) (r : R (Option V)) (w : World) (y : R V) : Prop := ∀ r1 q : R (Option V), (∀ code s, r = (.ok (some code), s) → r1 = (.ok (some code), s.put [(cs "self.lastcmd", .str b)])) → ((∀ code s, r ≠ (.ok (some code), s)) → r1 = r) →
-  Left "_enable_multiline_input" w r1 q → Or q ["SyntaxError"] y (fun e s => Refused b e w s y) fun c s =>
-    (c = none → y = (.ok (V.list [.none, .none, .bool false]), s)) ∧ ∀ code, c = some code → y = (.ok (V.list [code, .str b, .bool false]), s)
+/-- What comes behind the loop: with code, lastcmd is the whole text, the with statement is left, and the answer is the code with this text; when leaving it raises a SyntaxError, this code is still there. Without a line it is left, and the answer is (None, None, False). -/
+def ReadEnd (b : T) (r : R (Option V)) (w : World) (y : R V) : Prop :=
+  (∀ code s, r = (.ok (some code), s) → ∀ q : R (Option V), Left "_enable_multiline_input" w (.ok (some code), s.put [(cs "self.lastcmd", .str b)]) q →
+    Or q ["SyntaxError"] y (fun e s => Refused code b e w s y) fun _ s => y = (.ok (V.list [code, .str b, .bool false]), s)) ∧
+  ((∀ code s, r ≠ (.ok (some code), s)) → ∀ q : R (Option V), Left "_enable_multiline_input" w r q →
+    Or q ["SyntaxError"] y (fun e s => Refused .none b e w s y) fun _ s => y = (.ok (V.list [.none, .none, .bool false]), s))
 theorem readEnd_iff {b r w y} : ReadEnd b r w y ↔ y = readEnd b r w := by
-  unfold readEnd
-  generalize hr : kept b r = r0
-  have h1 : ∀ code s, r = (.ok (some code), s) → r0 = (.ok (some code), s.put [(cs "self.lastcmd", .str b)]) := fun code s e => by subst e; exact hr.symm
-  have h2 : (∀ code s, r ≠ (.ok (some code), s)) → r0 = r := fun h => by
-    rw [← hr]; unfold kept; split
-    · exact absurd rfl (h _ _)
-    · rfl
-  have one : ∀ r1, (∀ code s, r = (.ok (some code), s) → r1 = (.ok (some code), s.put [(cs "self.lastcmd", .str b)])) → ((∀ code s, r ≠ (.ok (some code), s)) → r1 = r) → r1 = r0 := fun r1 k1 k2 => by
-    by_cases h : ∃ code s, r = (.ok (some code), s)
-    · obtain ⟨c, s, e⟩ := h; rw [k1 c s e, h1 c s e]
-    · have h : ∀ code s, r ≠ (.ok (some code), s) := fun c s e => h ⟨c, s, e⟩
-      rw [k2 h, h2 h]
-  have o : ∀ q : R (Option V), Or q ["SyntaxError"] y (fun e s => Refused b e w s y) (fun c s => (c = none → y = (.ok (V.list [.none, .none, .bool false]), s)) ∧ ∀ code, c = some code → y = (.ok (V.list [code, .str b, .bool false]), s)) ↔
-      y = Else q ["SyntaxError"] (fun e s => refused b e w s) fun r s => match r with | none => (.ok (V.list [.none, .none, .bool false]), s) | some code => (.ok (V.list [code, .str b, .bool false]), s) := fun q => by
-    refine or_iff (fun _ _ => refused_iff) fun c s => ?_
-    cases c with
-    | none => exact ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun _ q => by cases q⟩⟩
-    | some c => exact ⟨fun l => l.2 c rfl, fun l => ⟨fun q => (by cases q), fun _ q => by cases q; exact l⟩⟩
-  exact ⟨fun l => (o _).1 (l r0 _ h1 h2 (left_iff.2 rfl)), fun l r1 q k1 k2 k3 => by rw [left_iff.1 k3, one r1 k1 k2]; exact (o _).2 l⟩
-/-- `_read_code`: code of the line with a line end when this is complete; else, with the input for more lines, the loop from the line alone. A SyntaxError, whatever raises it, is looked at with the text of that time. -/
+  have o : ∀ (c v : V) (r : R (Option V)), (∀ q : R (Option V), Left "_enable_multiline_input" w r q → Or q ["SyntaxError"] y (fun e s => Refused c b e w s y) fun _ s => y = (.ok v, s)) ↔
+      y = Else (leaving "_enable_multiline_input" w r) ["SyntaxError"] (fun e s => refused c b e w s) fun _ s => (.ok v, s) := fun c v r =>
+    ⟨fun l => (or_iff (fun _ _ => refused_iff) fun _ _ => Iff.rfl).1 (l _ (left_iff.2 rfl)), fun l q h => by rw [left_iff.1 h]; exact (or_iff (fun _ _ => refused_iff) fun _ _ => Iff.rfl).2 l⟩
+  rcases r with ⟨e | _ | code, s⟩
+  · exact ⟨fun l => (o _ _ _).1 (l.2 fun _ _ q => by cases q), fun l => ⟨fun _ _ q => (by cases q), fun _ => (o _ _ _).2 l⟩⟩
+  · exact ⟨fun l => (o _ _ _).1 (l.2 fun _ _ q => by cases q), fun l => ⟨fun _ _ q => (by cases q), fun _ => (o _ _ _).2 l⟩⟩
+  · exact ⟨fun l => (o _ _ _).1 (l.1 code s rfl), fun l => ⟨fun _ _ q => (by cases q; exact (o _ _ _).2 l), fun q => absurd rfl (q code s)⟩⟩
+/-- `_read_code`: code of the line with a line end when this is complete; else, with the input for more lines, the loop from the line alone. A SyntaxError, whatever raises it, is looked at with the text and the code of that time. -/
 def ReadAt (line : T) (w : World) (s : S) (y : R V) : Prop :=
-  Or (w.ask "codeop.compile_command" [.str (line ++ cs "\n"), st "<stdin>", st "single"] s) ["SyntaxError"] y (fun e s => Refused line e w s y) fun code s =>
+  Or (w.ask "codeop.compile_command" [.str (line ++ cs "\n"), st "<stdin>", st "single"] s) ["SyntaxError"] y (fun e s => Refused .none line e w s y) fun code s =>
   (code ≠ .none → y = (.ok (V.list [code, .str line, .bool false]), s)) ∧ (¬code ≠ .none →
-    Or (w.ask "enter _enable_multiline_input" [] s) ["SyntaxError"] y (fun e s => Refused line e w s y) fun _ s => ∃ b r, Turns ReadTurn w line s b r ∧ ReadEnd b r w y)
+    Or (w.ask "enter _enable_multiline_input" [] s) ["SyntaxError"] y (fun e s => Refused .none line e w s y) fun _ s => ∃ b r, Turns ReadTurn w line s b r ∧ ReadEnd b r w y)
 /-- p has a bound for the turns of its loop. -/
 def ReadLaw (p : Nat → T → World → S → Option (R V)) : Prop := ∀ line w s, Fin (fun n => p n line w s) (ReadAt line w s)
 theorem read_proven : ReadLaw readCode := fun line w s => fin_else (fun _ _ _ => refused_iff) fun _ _ => fin_if (fin_const fun _ => Iff.rfl) (fin_else (fun _ _ _ => refused_iff) fun _ _ => fin_loop (t := readTurn) (P := ReadTurn) (k := fun b r => readEnd b r w) (K := fun y b r => ReadEnd b r w y) (fun _ _ _ _ => readTurn_iff) fun _ _ _ => readEnd_iff)
@@ -228,7 +218,7 @@ theorem line_run_iff {t g l w s x} : LineAt t g l w s x ↔ x = runLine t g l w 
 /-- `default`: a '!' at the start of the line is taken off, and then the blanks at both ends. f_locals and f_globals of the frame are asked for first; whatever the rest raises is told by _error_exc, and the answer is None then. -/
 def DefaultAt (line : T) (w : World) (s : S) (y : R V) : Prop := ∀ t, (∀ r, line = 33 :: r → t = Bd.strip r) → (line.head? ≠ some 33 → t = line) →
   FrameAt "f_locals" w s y fun locals s => FrameAt "f_globals" w s y fun globals s => ∀ x, LineAt t globals locals w s x →
-    Or x ["BaseException"] y (fun _ s => On (w.ask "self._error_exc" [] s) y fun _ s => y = (.ok .none, s)) fun v s => y = (.ok v, s)
+    Or x ["BaseException"] y (fun e s => On (w.ask "self._error_exc" [] s (handling e)) y fun _ s => y = (.ok .none, s)) fun v s => y = (.ok v, s)
 theorem default_iff {line w s y} : DefaultAt line w s y ↔ y = pdbDefault line w s := by
   unfold pdbDefault
   generalize ht : (if line.take 1 = [33] then Bd.strip (line.drop 1) else line) = t0
@@ -245,7 +235,7 @@ theorem default_iff {line w s y} : DefaultAt line w s y ↔ y = pdbDefault line 
     · rw [k2 h, h2 h]
   simp only [bind_run, try_run, ask_run, pure_run]
   have k : (FrameAt "f_locals" w s y fun locals s => FrameAt "f_globals" w s y fun globals s => ∀ x, LineAt t0 globals locals w s x →
-      Or x ["BaseException"] y (fun _ s => On (w.ask "self._error_exc" [] s) y fun _ s => y = (.ok .none, s)) fun v s => y = (.ok v, s)) ↔ _ :=
+      Or x ["BaseException"] y (fun e s => On (w.ask "self._error_exc" [] s (handling e)) y fun _ s => y = (.ok .none, s)) fun v s => y = (.ok v, s)) ↔ _ :=
     frame_iff fun l s => frame_iff fun g s => ⟨fun h => (or_iff (fun _ _ => on_iff fun _ _ => Iff.rfl) fun _ _ => Iff.rfl).1 (h _ (line_run_iff.2 rfl)), fun h x hx => by rw [line_run_iff.1 hx]; exact (or_iff (fun _ _ => on_iff fun _ _ => Iff.rfl) fun _ _ => Iff.rfl).2 h⟩
   exact ⟨fun l => k.1 (l t0 h1 h2), fun l t k1 k2 => by rw [one t k1 k2]; exact k.2 l⟩
 
@@ -260,7 +250,7 @@ def DebugAt (arg : T) (w : World) (s : S) (y : R V) : Prop := (arg = [] → On (
   On (w.ask "self.stop_trace" [] s) y fun _ s => FrameAt "f_globals" w s y fun globals s => FrameAt "f_locals" w s y fun locals s =>
   On (w.ask "self._create_recursive_debugger" [] s) y fun p s => Get s "self.prompt" "Pdb" y fun prompt => IsText prompt s y fun prompt =>
   On (w.ask "setattr" [p, st "prompt", .str (cs "(" ++ Bd.strip prompt ++ cs ") ")] s) y fun _ s => On (w.ask "self.message" [st "ENTERING RECURSIVE DEBUGGER"] s) y fun _ s =>
-  Step (fun x => ∀ r : R V, On (w.ask "run" [p] s) r (fun f s => r = w.ask "sys.call_tracing" [f, V.list [.str arg, globals, locals]] s) → Or r ["Exception"] x (fun _ s => x = w.ask "self._error_exc" [] s) fun v s => x = (.ok v, s)) y fun _ s =>
+  Step (fun x => ∀ r : R V, On (w.ask "run" [p] s) r (fun f s => r = w.ask "sys.call_tracing" [f, V.list [.str arg, globals, locals]] s) → Or r ["Exception"] x (fun e s => x = w.ask "self._error_exc" [] s (handling e)) fun v s => x = (.ok v, s)) y fun _ s =>
   On (w.ask "self.message" [st "LEAVING RECURSIVE DEBUGGER"] s) y fun _ s => On (w.ask "self.start_trace" [] s) y fun _ s =>
   On (w.ask "lastcmd" [p] s) y fun c s => y = (.ok .none, s.put [(cs "self.lastcmd", c)]))
 theorem debug_iff {arg w s y} : DebugAt arg w s y ↔ y = doDebug arg w s := by
@@ -292,7 +282,7 @@ theorem awake_iff {f w s r} : AwakeAt f w s r ↔ r = awake f w s := by
   exact get_iff fun _ => if_iff (step_iff (fun _ => within_iff fun _ _ => Iff.rfl) fun _ _ => on_iff fun _ _ => awaited_iff) awaited_iff
 /-- One turn: trace_dispatch gets the frame, 'opcode' and None. When this left nothing to wait for, the loop is over; else it is waited for, an Exception is told by _error_exc, and there is another turn. -/
 def AsyncTurn (frame : V) (_ : Unit) (w : World) (s : S) (r : R (Unit ⊕ Unit)) : Prop := On (w.ask "self.trace_dispatch" [frame, st "opcode", .none] (s.put [(cs "self.async_awaitable", .none)])) r fun _ s =>
-  Get s "self.async_awaitable" "Pdb" r fun a => (a ≠ .none → ∀ x, AwakeAt frame w s x → Or x ["Exception"] r (fun _ s => On (w.ask "self._error_exc" [] s) r fun _ s => r = (.ok (.inl ()), s)) fun v s => r = (.ok v, s)) ∧
+  Get s "self.async_awaitable" "Pdb" r fun a => (a ≠ .none → ∀ x, AwakeAt frame w s x → Or x ["Exception"] r (fun e s => On (w.ask "self._error_exc" [] s (handling e)) r fun _ s => r = (.ok (.inl ()), s)) fun v s => r = (.ok v, s)) ∧
     (¬a ≠ .none → r = (.ok (.inr ()), s))
 theorem asyncTurn_iff {f u w s r} : AsyncTurn f u w s r ↔ r = asyncTurn f u w s := by
   unfold asyncTurn; simp only [bind_run, ask_run, ite_run, set_run, then_ok, pure_run, try_run]
@@ -342,4 +332,7 @@ theorem async_proven : AsyncLaw (fun n frame commands => setTraceAsync n frame c
   refine thenO_get fun a => fin_if (fin_const fun _ => Iff.rfl) ?_
   refine fin_step (fun _ => caller_iff) fun f s => fin_then fun _ s => fin_then fun _ s => fin_then fun g s => ?_
   exact fin_loop (k := fun _ r => Then r fun _ s => asyncEnd w s) (fun _ _ _ _ => asyncTurn_iff) fun _ _ _ => on_iff fun _ _ => asyncEnd_iff
+/-- With each argument given or left out: None is the default of both. -/
+def AsyncArgs (p : Nat → Option V → Option V → World → S → Option (R V)) : Prop := ∀ frame commands f c, Arg frame .none f → Arg commands .none c → ∀ w s, Fin (fun n => p n frame commands w s) (AsyncAt f c w s)
+theorem asyncArgs_proven : AsyncArgs setTraceAsyncA := fun _ _ _ _ h1 h2 w s => by rw [arg_iff.1 h1, arg_iff.1 h2]; exact async_proven _ _ w s
 end PyLean.TextLibs.Pdb.Out

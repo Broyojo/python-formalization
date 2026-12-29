@@ -289,11 +289,11 @@ theorem kept_iff {β : Type} {n s} {y : R β} {K} {k : V → S → R β} {w} (h 
 def ReplAt (lines : T) (w : World) (s : S) (y : R V) : Prop := Own s "self._interact_state" y fun i => (i.truth = false → y = (.error (builtinX "AssertionError" []), s)) ∧ (¬i.truth = false →
   ∀ r s2, Tried (fun x : R V => let s := s.put [(cs "sys.displayhook", .meth (cs "_interact_displayhook"))]; KeptAt "compiler" s x fun c => On (w.ask "compiler" [c, .str (lines ++ cs "\n")] s) x fun code s =>
       (code = .none → x = (.error (builtinX "SyntaxError" [] (cs "Incomplete command")), s)) ∧ (¬code = .none → KeptAt "ns" s x fun ns => On (w.ask "exec" [code, ns] s) x fun _ s => x = (.ok .none, s))) ["BaseException"] (r, s2)
-    (fun _ s => On (w.ask "self._error_exc" [] s) (r, s2) fun _ s => (r, s2) = (.ok .none, s)) (fun v s => (r, s2) = (.ok v, s)) → y = (r, s2.put [(cs "sys.displayhook", sysV s "sys.displayhook")]))
+    (fun e s => On (w.ask "self._error_exc" [] s (handling e)) (r, s2) fun _ s => (r, s2) = (.ok .none, s)) (fun v s => (r, s2) = (.ok v, s)) → y = (r, s2.put [(cs "sys.displayhook", sysV s "sys.displayhook")]))
 theorem repl_iff {l w s y} : ReplAt l w s y ↔ y = runInRepl l w s := by
   unfold runInRepl sv; simp only [bind_run, ite_run, raise_run, getS, then_ok]
   refine get_iff fun _ => if_iff Iff.rfl ?_
-  refine fin_puts (m := tryX (replBlock l) ["BaseException"] fun _ => do let _ ← call "self._error_exc"; return .none) (P := fun x : R V => Tried _ ["BaseException"] x (fun _ s => On (w.ask "self._error_exc" [] s) x fun _ s => x = (.ok .none, s)) fun v s => x = (.ok v, s)) fun x => ?_
+  refine fin_puts (m := tryX (replBlock l) ["BaseException"] fun e => do let _ ← errorExc e; return .none) (P := fun x : R V => Tried _ ["BaseException"] x (fun e s => On (w.ask "self._error_exc" [] s (handling e)) x fun _ s => x = (.ok .none, s)) fun v s => x = (.ok v, s)) fun x => ?_
   unfold replBlock; simp only [try_run, bind_run, ask_run, set_run, then_ok, ite_run, raise_run]
   exact tried_iff (fun _ => kept_iff fun _ => on_iff fun _ _ => if_iff Iff.rfl (kept_iff fun _ => on_iff fun _ _ => Iff.rfl)) (fun _ _ => on_iff fun _ _ => Iff.rfl) fun _ _ => Iff.rfl
 /-- `do_interact`: it is told, and interact keeps a new compiler and the globals with the locals over them. -/
@@ -319,7 +319,7 @@ theorem exc_iff {w s y} : ExcAt w s y ↔ y = serverExc w s := by
 /-- `default`: one '!' at the start is taken off, and a line end put behind it; default of Pdb gets this when it compiles to code; a block that is not complete is a SyntaxError; whatever is raised is told by _error_exc, with the answer None. -/
 def ServerDefaultAt (line : T) (w : World) (s : S) (y : R V) : Prop := ∀ c, ((∃ r, line = 33 :: r ∧ c = r ++ cs "\n") ∨ (line.head? ≠ some 33 ∧ c = line ++ cs "\n")) →
   Tried (fun x : R V => On (w.ask "codeop.compile_command" [.str c, st "<stdin>", st "single"] s) x fun v s => (v = .none → x = (.error (builtinX "SyntaxError" [] (cs "Incomplete command")), s)) ∧ (¬v = .none → x = w.ask "super().default" [.str c] s)) ["BaseException"] y
-    (fun _ s => On (w.ask "self._error_exc" [] s) y fun _ s => y = (.ok .none, s)) fun v s => y = (.ok v, s)
+    (fun e s => On (w.ask "self._error_exc" [] s (handling e)) y fun _ s => y = (.ok .none, s)) fun v s => y = (.ok v, s)
 theorem serverDefault_iff {l w s y} : ServerDefaultAt l w s y ↔ y = serverDefault l w s := by
   unfold serverDefault
   generalize hc : (if l.take 1 = [33] then l.drop 1 else l) ++ [10] = c0
@@ -332,7 +332,7 @@ theorem serverDefault_iff {l w s y} : ServerDefaultAt l w s y ↔ y = serverDefa
                   · simp [h]
   simp only [try_run, bind_run, ask_run, ite_run, raise_run]
   have k := @tried_iff V V (fun x : R V => On (w.ask "codeop.compile_command" [.str c0, st "<stdin>", st "single"] s) x fun v s => (v = .none → x = (.error (builtinX "SyntaxError" [] (cs "Incomplete command")), s)) ∧ (¬v = .none → x = w.ask "super().default" [.str c0] s)) _ ["BaseException"] y
-    (fun _ s => On (w.ask "self._error_exc" [] s) y fun _ s => y = (.ok .none, s)) (fun v s => y = (.ok v, s)) _ _ (fun _ => on_iff fun _ _ => if_iff Iff.rfl Iff.rfl) (fun _ _ => on_iff fun _ _ => Iff.rfl) fun _ _ => Iff.rfl
+    (fun e s => On (w.ask "self._error_exc" [] s (handling e)) y fun _ s => y = (.ok .none, s)) (fun v s => y = (.ok v, s)) _ _ (fun _ => on_iff fun _ _ => if_iff Iff.rfl Iff.rfl) (fun _ _ => on_iff fun _ _ => Iff.rfl) fun _ _ => Iff.rfl
   exact ⟨fun h => k.1 (h c0 ((h1 c0).2 rfl)), fun h c q => by rw [(h1 c).1 q]; exact k.2 h⟩
 
 /-! ### _start_signal_listener -/
@@ -364,4 +364,15 @@ theorem listen_proven : ListenLaw listener := fun e c w s => by
     (fin_step (fun _ => on_iff fun _ _ => Iff.rfl) fun _ s => fin_loop (k := fun _ r => r) (K := fun y _ r => y = r) (fun _ _ _ _ => listenTurn_iff) fun _ _ _ => Iff.rfl) fun _ _ => on_iff fun _ _ => Iff.rfl
 def StopAt (e thread : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "set" [e] s) y fun _ s => On (w.ask "join" [thread] s) y fun _ s => y = (.ok .none, s)
 theorem stop_iff {e t w s y} : StopAt e t w s y ↔ y = stopThread e t w s := on_iff fun _ _ => on_iff fun _ _ => Iff.rfl
+
+/-! ### Each argument given or left out -/
+/-- The defaults of `__init__`: no address, owns_sockfile True, colorize False -/
+def ServerInitArgs (p : V → Option V → Option V → Option V → Names → M V) : Prop := ∀ f signal owns colorize kw a b c, Arg signal .none a → Arg owns (.bool true) b → Arg colorize (.bool false) c → ∀ w s, ServerInitAt f a b c kw w s (p f signal owns colorize kw w s)
+/-- That of `message`: a line end -/
+def ServerMessageArgs (p : V → Option T → M V) : Prop := ∀ m tail e, Arg tail (cs "\n") e → ∀ w s, ToldAt m e "info" w s (p m tail w s)
+/-- That of `cmdloop`: None -/
+def ServerLoopArgs (p : Nat → Option V → World → S → Option (R V)) : Prop := ∀ intro i, Arg intro .none i → ∀ w s, Fin (fun n => p n intro w s) fun y => Step (IntroAt i w s) y fun _ s => ∃ z r, Turns ServerTurn w .none s z r ∧ On r y fun _ s => On (w.ask "self.postloop" [] s) y fun _ s => y = (.ok .none, s)
+theorem serverInitArgs_proven : ServerInitArgs serverInitA := fun _ _ _ _ _ _ _ _ h1 h2 h3 _ _ => by rw [arg_iff.1 h1, arg_iff.1 h2, arg_iff.1 h3]; exact serverInit_iff.2 rfl
+theorem serverMessageArgs_proven : ServerMessageArgs serverMessageA := fun _ _ _ h _ _ => by rw [arg_iff.1 h]; exact message_iff.2 rfl
+theorem serverLoopArgs_proven : ServerLoopArgs serverLoopA := fun _ _ h w s => by rw [arg_iff.1 h]; exact serverLoop_proven _ w s
 end PyLean.TextLibs.Pdb.Out

@@ -227,4 +227,20 @@ def pdbInit (a : Init) : M V := do
   rcFiles a
   puts lastSets
   return .none
+
+/-! ### Arguments that are left out -/
+def consoleInitA (ns message : Option V) : M V := consoleInit (dflt ns .none) (dflt message .none)
+/-- The arguments of `Pdb.__init__`, none for one that is left out -/
+structure Given where
+  completekey : Option V := none
+  stdin : Option V := none
+  stdout : Option V := none
+  skip : Option V := none
+  nosigint : Option V := none
+  readrc : Option V := none
+  mode : Option V := none
+  backend : Option V := none
+  colorize : Option V := none
+def filled (g : Given) : Init := ⟨dflt g.completekey (st "tab"), dflt g.stdin .none, dflt g.stdout .none, dflt g.skip .none, dflt g.nosigint (.bool false), dflt g.readrc (.bool true), dflt g.mode .none, dflt g.backend .none, dflt g.colorize (.bool false)⟩
+def pdbInitA (g : Given) : M V := pdbInit (filled g)
 end PyLean.TextLibs.Pdb.Out

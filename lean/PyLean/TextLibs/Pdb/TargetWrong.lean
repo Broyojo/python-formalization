@@ -259,16 +259,45 @@ theorem main_wrong4 : ¬MainLaw (mainW mainAttach true fun p t _ => do let _ ←
 theorem main_wrong5 : ¬MainLaw (mainW (fun o => do let p ← call "pid" [o]; let _ ← call "attach" [p, ← call "commands" [o]]; return .none) true mainTurn) :=
   main_wrong (tell [.ok (V.list [.obj 1, .nil]), .ok (.int 5), .ok (.int 5), ok, .error (builtinX "PermissionError" ["OSError"] [])]) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
+/-- The traceback is printed behind the except clause, where there is none: "NoneType: None". -/
+theorem moduleInit_wrong4 : ¬ModuleInitLaw (fun t => altered (renamed "traceback.print_exc" fun c => { c with kw := [(cs "sys.exception()", .none)] }) (moduleInit t)) := fun L => off [] (moduleInit_iff.1 (L (st "m") (tell [ok, .error RT]) ab)) (by decide +kernel)
+theorem zipInit_wrong4 : ¬ZipInitLaw (fun t => altered (renamed "traceback.print_exc" fun c => { c with kw := [(cs "sys.exception()", .none)] }) (zipInit t)) := fun L => off [] (zipInit_iff.1 (L (st "m") (tell [ok, st "p" |> .ok, .error RT]) (sysS false))) (by decide +kernel)
+/-- `filename` gives the directory; gives_wrong1 to 3 are for it too. -/
+theorem scriptFilename_wrong1 : ¬GivesLaw "self._target" "_ScriptTarget" (do call "os.path.dirname" [← getA (cs "self._target") "_ScriptTarget"]) := fun L => off [] ((gives_iff (w := tell [])).1 (L (tell []) giveS)) (by decide +kernel)
+
+/-! ### Arguments that are left out: a function that is wrong with all arguments is wrong, and so is one with another default. -/
+theorem runArgs_body {p} (h : ¬RunLaw3 p) : ¬RunArgs fun a g l => p a (dflt g .none) (dflt l .none) := fun L => h fun a g l w s => L a (some g) (some l) g l (arg_iff.2 rfl) (arg_iff.2 rfl) w s
+theorem runevalArgs_body {p} (h : ¬RunevalLaw p) : ¬RunevalArgs fun a g l => p a (dflt g .none) (dflt l .none) := fun L => h fun a g l w s => L a (some g) (some l) g l (arg_iff.2 rfl) (arg_iff.2 rfl) w s
+theorem traceArgs_body {p} (h : ¬TraceLaw2 p) : ¬TraceArgs fun a c => p (dflt a .none) (dflt c .none) := fun L => h fun a c w s => L (some a) (some c) a c (arg_iff.2 rfl) (arg_iff.2 rfl) w s
+theorem traceAsyncArgs_body {p} (h : ¬TraceAsyncLaw p) : ¬TraceAsyncArgs fun a c => p (dflt a .none) (dflt c .none) := fun L => h fun a c w s => L (some a) (some c) a c (arg_iff.2 rfl) (arg_iff.2 rfl) w s
+theorem postArgs_body {p} (h : ¬PostLaw p) : ¬PostArgs fun t => p (dflt t .none) := fun L => h fun t w s => L (some t) t (arg_iff.2 rfl) w s
+/-- globals is {} when it is left out. -/
+theorem runArgs_wrong1 : ¬RunArgs (fun a g l => modRun a (dflt g (.dict .nil)) (dflt l .none)) := fun L => off [] (modRun_iff.1 (L (.obj 1) none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) vs ab)) (by decide +kernel)
+theorem runevalArgs_wrong1 : ¬RunevalArgs (fun a g l => modRuneval a (dflt g (.dict .nil)) (dflt l .none)) := fun L => off [] (modRuneval_iff.1 (L (.obj 1) none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) vs ab)) (by decide +kernel)
+/-- locals are the globals when they are left out. -/
+theorem runArgs_wrong2 : ¬RunArgs (fun a g l => modRun a (dflt g .none) (dflt l (dflt g .none))) := fun L => off [] (modRun_iff.1 (L (.obj 1) (some (.obj 2)) none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) vs ab)) (by decide +kernel)
+theorem runevalArgs_wrong2 : ¬RunevalArgs (fun a g l => modRuneval a (dflt g .none) (dflt l (dflt g .none))) := fun L => off [] (modRuneval_iff.1 (L (.obj 1) (some (.obj 2)) none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) vs ab)) (by decide +kernel)
+/-- header is '' when it is left out, and an empty line is told. -/
+theorem traceArgs_wrong1 : ¬TraceArgs (fun h c => modSetTrace (dflt h (.str [])) (dflt c .none)) := fun L => off [] (trace_iff.1 (L none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (tell []) (lastS (.obj 1)))) (by decide +kernel)
+theorem traceAsyncArgs_wrong1 : ¬TraceAsyncArgs (fun h c => modSetTraceAsync (dflt h (.str [])) (dflt c .none)) := fun L => off [] (traceAsync_iff.1 (L none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (tell []) (lastS (.obj 1)))) (by decide +kernel)
+/-- commands is an empty list when it is left out. -/
+theorem traceArgs_wrong2 : ¬TraceArgs (fun h c => modSetTrace (dflt h .none) (dflt c .nil)) := fun L => off [] (trace_iff.1 (L none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (tell []) (lastS (.obj 1)))) (by decide +kernel)
+theorem traceAsyncArgs_wrong2 : ¬TraceAsyncArgs (fun h c => modSetTraceAsync (dflt h .none) (dflt c .nil)) := fun L => off [] (traceAsync_iff.1 (L none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (tell []) (lastS (.obj 1)))) (by decide +kernel)
+/-- t is sys.last_exc when it is left out. -/
+theorem postArgs_wrong1 : ¬PostArgs (fun t => do modPostMortem (dflt t (← getS "sys.last_exc"))) := fun L => off [] (post_iff.1 (L none _ (arg_iff.2 rfl) vs (have_ [("sys.last_exc", .obj 5)]))) (by decide +kernel)
+/-- An argument that is left out is an error. -/
+theorem postArgs_wrong2 : ¬PostArgs (fun t => match t with | some t => modPostMortem t | none => raise (builtinX "TypeError" [] (cs "post_mortem() missing 1 required positional argument: 't'"))) := fun L => off [] (post_iff.1 (L none _ (arg_iff.2 rfl) vs ab)) (by decide +kernel)
+
 /-! ### The statements of the entries -/
-def ScriptHere : Prop := ScriptInitLaw scriptInit ∧ CheckLaw scriptCheck ∧ RealLaw safeRealpath ∧ GivesLaw "self._target" "_ScriptTarget" (targetOf "_ScriptTarget") ∧ CodeLaw scriptCode ∧ SpaceLaw scriptNamespace
-theorem scriptHere : ScriptHere := ⟨fun _ _ _ => scriptInit_iff.2 rfl, fun _ _ _ => check_iff.2 rfl, fun _ _ _ => real_iff.2 rfl, fun _ _ => gives_iff.2 rfl, fun _ _ => scriptCode_iff.2 rfl, fun _ _ => space_iff.2 rfl⟩
+def ScriptHere : Prop := ScriptInitLaw scriptInit ∧ CheckLaw scriptCheck ∧ RealLaw safeRealpath ∧ GivesLaw "self._target" "_ScriptTarget" (targetOf "_ScriptTarget") ∧ GivesLaw "self._target" "_ScriptTarget" scriptFilename ∧ CodeLaw scriptCode ∧ SpaceLaw scriptNamespace
+theorem scriptHere : ScriptHere := ⟨fun _ _ _ => scriptInit_iff.2 rfl, fun _ _ _ => check_iff.2 rfl, fun _ _ _ => real_iff.2 rfl, fun _ _ => gives_iff.2 rfl, fun _ _ => gives_iff.2 rfl, fun _ _ => scriptCode_iff.2 rfl, fun _ _ => space_iff.2 rfl⟩
 def ModuleHere : Prop := ModuleInitLaw moduleInit ∧ ZipInitLaw zipInit ∧ TwoClasses (GivesLaw "self._target") targetOf ∧ TwoClasses FileNameLaw codeFile ∧ TwoClasses (GivesLaw "self._code") codeOf ∧ TwoClasses NamespaceLaw codeNamespace
 theorem moduleHere : ModuleHere := ⟨fun _ _ _ => moduleInit_iff.2 rfl, fun _ _ _ => zipInit_iff.2 rfl, ⟨fun _ _ => gives_iff.2 rfl, fun _ _ => gives_iff.2 rfl⟩, ⟨fun _ _ => fileName_iff.2 rfl, fun _ _ => fileName_iff.2 rfl⟩,
   ⟨fun _ _ => gives_iff.2 rfl, fun _ _ => gives_iff.2 rfl⟩, ⟨fun _ _ => namespace_iff.2 rfl, fun _ _ => namespace_iff.2 rfl⟩⟩
-def RunHere : Prop := RunTargetLaw runTarget ∧ RunLaw3 (fun a g l => modRun a g l) ∧ RunevalLaw (fun a g l => modRuneval a g l) ∧ RunctxLaw modRunctx ∧ RuncallLaw modRuncall ∧ TestLaw modTest
-theorem runHere : RunHere := ⟨fun _ _ _ => runTarget_iff.2 rfl, fun _ _ _ _ _ => modRun_iff.2 rfl, fun _ _ _ _ _ => modRuneval_iff.2 rfl, fun _ _ _ _ _ => modRunctx_iff.2 rfl, fun _ _ _ _ => modRuncall_iff.2 rfl, fun _ _ => modTest_iff.2 rfl⟩
-def ModuleTraceHere : Prop := TraceLaw2 (fun h c => modSetTrace h c) ∧ TraceAsyncLaw (fun h c => modSetTraceAsync h c) ∧ PostLaw (fun t => modPostMortem t) ∧ MortemLaw postMortem ∧ PmLaw modPm ∧ PagerLaw modHelp
-theorem moduleTraceHere : ModuleTraceHere := ⟨fun _ _ _ _ => trace_iff.2 rfl, fun _ _ _ _ => traceAsync_iff.2 rfl, fun _ _ _ => post_iff.2 rfl, fun _ _ _ _ => mortem_iff.2 rfl, fun _ _ => pm_iff.2 rfl, fun _ _ => pager_iff.2 rfl⟩
+def RunHere : Prop := RunTargetLaw runTarget ∧ RunArgs modRunA ∧ RunevalArgs modRunevalA ∧ RunctxLaw modRunctx ∧ RuncallLaw modRuncall ∧ TestLaw modTest
+theorem runHere : RunHere := ⟨fun _ _ _ => runTarget_iff.2 rfl, runArgs_proven, runevalArgs_proven, fun _ _ _ _ _ => modRunctx_iff.2 rfl, fun _ _ _ _ => modRuncall_iff.2 rfl, fun _ _ => modTest_iff.2 rfl⟩
+def ModuleTraceHere : Prop := TraceArgs modSetTraceA ∧ TraceAsyncArgs modSetTraceAsyncA ∧ PostArgs modPostMortemA ∧ MortemLaw postMortem ∧ PmLaw modPm ∧ PagerLaw modHelp
+theorem moduleTraceHere : ModuleTraceHere := ⟨traceArgs_proven, traceAsyncArgs_proven, postArgs_proven, fun _ _ _ _ => mortem_iff.2 rfl, fun _ _ => pm_iff.2 rfl, fun _ _ => pager_iff.2 rfl⟩
 def MainHere : Prop := MainLaw pdbMain ∧ ParseLaw parseArgs ∧ PermissionLaw permissionExit
 theorem mainHere : MainHere := ⟨main_proven, fun _ _ => parse_iff.2 rfl, fun _ _ => permission_iff.2 rfl⟩
 end PyLean.TextLibs.Pdb.Out

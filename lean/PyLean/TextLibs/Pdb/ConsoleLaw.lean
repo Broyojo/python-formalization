@@ -91,6 +91,9 @@ theorem colors_iff {t w s y} : ColorsAt t w s y ↔ y = genColors t w s := by
 /-- `_PdbInteractiveConsole.__init__`, with ns and message left out or given; `write` -/
 def MadeAt (ns message : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "InteractiveConsole.__init__" [] (s.put [(cs "self._message", message)]) [(cs "locals", ns), (cs "local_exit", .bool true)]) y fun _ s => y = (.ok .none, s)
 theorem made_iff {a b w s y} : MadeAt a b w s y ↔ y = consoleInit a b w s := on_iff fun _ _ => Iff.rfl
+/-- With each argument given or left out: None is the default of both. -/
+def MadeArgs (p : Option V → Option V → M V) : Prop := ∀ ns message a b, Arg ns .none a → Arg message .none b → ∀ w s, MadeAt a b w s (p ns message w s)
+theorem madeArgs_proven : MadeArgs consoleInitA := fun _ _ _ _ h1 h2 _ _ => by rw [arg_iff.1 h1, arg_iff.1 h2]; exact made_iff.2 rfl
 def WriteAt (data : V) (w : World) (s : S) (y : R V) : Prop := Get s "self._message" "_PdbInteractiveConsole" y fun m =>
   (m ≠ .none → On (w.ask "self._message" [data] s [(cs "end", .str [])]) y fun _ s => y = (.ok .none, s)) ∧ (¬m ≠ .none → On (w.ask "InteractiveConsole.write" [data] s) y fun _ s => y = (.ok .none, s))
 theorem write_iff {d w s y} : WriteAt d w s y ↔ y = consoleWrite d w s := by

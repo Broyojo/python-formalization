@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Pdb.Help
+import PyLean.TextLibs.Pdb.CmdText
 import PyLean.TextLibs.Pdb.ReadLaw
 
 /-! The laws of help and of completion -/
@@ -221,16 +222,48 @@ theorem head_iff {ns h w s x} : HeadAt ns h w s x ↔ x = headOf ns h w s := by
   refine if_iff (frame_iff fun _ _ => isNames_iff fun _ => itemAt_iff fun _ => isNames_iff fun _ => ?_) ?_
   · exact (itemAt_iff (w := w) fun _ => Iff.rfl).trans (by rw [then_self])
   · exact (itemAt_iff (w := w) fun _ => Iff.rfl).trans (by rw [then_self])
-/-- `_complete_expression`: nothing without a frame. For a text with dots: the first part names an object, each part up to the last but one an attribute of it, none for a KeyError or an AttributeError; the names of dir that begin with the last part, behind the text up to the last dot. Else the convenience variables for '$', and the names of the globals and then the locals that begin with the text. -/
+/-- `_complete_expression`: nothing without a frame. A text with a dot is a chain of parts p, ps without dots, a dot, and a last part without a dot: p names an object, each of ps an attribute of it, none for a KeyError or an AttributeError; then come, in the order of dir, the names of dir that begin with the last part, each behind the chain and a dot. Else the convenience variables for '$', and the names of the globals and then the locals that begin with the text. -/
 def ExprAt (t : T) (w : World) (s : S) (y : R V) : Prop := Get s "self.curframe" "Pdb" y fun f => (f.truth = false → y = (.ok (V.list []), s)) ∧ (¬f.truth = false →
   FrameAt "f_globals" w s y fun g s => IsNames g s y fun g => FrameAt "f_locals" w s y fun l s => IsNames l s y fun l =>
-  (t.contains 46 = true → ∀ x : R V, Step (HeadAt (merged g l) ((splitC 46 t).headD []) w s) x (fun o s => Each (fun o part w s r => r = w.ask "getattr" [o, .str part] s) w (splitC 46 t).tail.dropLast o s x) →
+  (t.contains 46 = true → ∀ p ps last chain, (∀ q ∈ p :: ps, 46 ∉ q) → 46 ∉ last → chain = glueC 46 (p :: ps) → t = chain ++ cs "." ++ last →
+    ∀ x : R V, Step (HeadAt (merged g l) p w s) x (fun o s => Each (fun o part w s r => r = w.ask "getattr" [o, .str part] s) w ps o s x) →
     Or x ["KeyError", "AttributeError"] y (fun _ s => y = (.ok (V.list []), s)) fun o s => On (w.ask "dir" [o] s) y fun d s => IsTexts d s y fun d =>
-      y = (.ok (V.list ((d.filter fun n => starts ((splitC 46 t).getLastD []) n).map fun n => .str (List.intercalate (cs ".") (splitC 46 t).dropLast ++ cs "." ++ n))), s)) ∧
+      y = (.ok (V.list ((d.filter fun n => last.isPrefixOf n).map fun n => .str (chain ++ cs "." ++ n))), s)) ∧
   (¬t.contains 46 = true → (starts (cs "$") t = true → ConvAt t w s y) ∧ (¬starts (cs "$") t = true → y = (.ok (V.list (((names (merged g l)).filter fun n => starts t n).map .str)), s))))
+theorem glueC_snoc (c : Nat) (last : T) : ∀ (p : T) ps, glueC c (p :: ps ++ [last]) = glueC c (p :: ps) ++ c :: last
+  | p, [] => rfl
+  | p, q :: ps => by
+    have := glueC_snoc c last q ps
+    simp only [List.cons_append] at this ⊢
+    simp only [glueC, List.append_assoc, List.cons_append]; rw [← this]
+theorem inter_glue : ∀ l : List T, List.intercalate [46] l = glueC 46 l
+  | [] => rfl
+  | [a] => by simp [List.intercalate, glueC]
+  | a :: b :: r => by
+    have := inter_glue (b :: r)
+    simp only [List.intercalate, List.intersperse, List.flatten_cons, glueC, List.singleton_append] at this ⊢; rw [this]
+theorem starts_prefix (p t : T) : starts p t = p.isPrefixOf t := by
+  rw [Bool.eq_iff_iff, List.isPrefixOf_iff_prefix, List.prefix_iff_eq_take]; unfold starts; rw [beq_iff_eq]; exact eq_comm
+theorem last_snoc {α : Type} (a : α) : ∀ (l : List α) d, (l ++ [a]).getLastD d = a
+  | [], _ => rfl
+  | _ :: l, _ => by rw [List.cons_append, List.getLastD_cons]; exact last_snoc a l _
+/-- A text with a dot has such parts, and the mirror finds them. -/
+theorem chain_split {t p : T} {ps last} (h1 : ∀ q ∈ p :: ps, 46 ∉ q) (h2 : 46 ∉ last) (h3 : t = glueC 46 (p :: ps) ++ cs "." ++ last) : splitC 46 t = p :: ps ++ [last] :=
+  splitC_iff.2 ⟨by simp, by rw [glueC_snoc, h3, List.append_assoc]; rfl, fun q hq => by rcases List.mem_append.1 hq with q | q; exact h1 _ q; rw [List.mem_singleton.1 q]; exact h2⟩
+theorem chain_is {t : T} (h : t.contains 46 = true) : ∃ p ps last, (∀ q ∈ p :: ps, 46 ∉ q) ∧ 46 ∉ last ∧ t = glueC 46 (p :: ps) ++ cs "." ++ last := by
+  obtain ⟨a, b, c⟩ := splitC_iff.1 (rfl : splitC 46 t = splitC 46 t)
+  rcases List.eq_nil_or_concat (splitC 46 t) with e | ⟨i, last, e⟩
+  · exact absurd e a
+  · rw [List.concat_eq_append] at e; rw [e] at b c
+    have hl : 46 ∉ last := c last (by simp)
+    cases i with
+    | nil => exfalso; simp only [List.nil_append, glueC] at b; rw [b] at hl; exact hl (by simpa using h)
+    | cons p ps => exact ⟨p, ps, last, fun q hq => c q (List.mem_append_left _ hq), hl, by rw [← b, glueC_snoc, List.append_assoc]; rfl⟩
 theorem expr_iff {t w s y} : ExprAt t w s y ↔ y = completeExpression t w s := by
   unfold completeExpression; simp only [bind_run, ite_run, pure_run]
-  refine get_iff fun f => if_iff Iff.rfl (frame_iff fun _ _ => isNames_iff fun g => frame_iff fun _ s => isNames_iff fun l => if_iff ?_ (if_iff conv_iff Iff.rfl))
+  refine get_iff fun f => if_iff Iff.rfl (frame_iff fun _ _ => isNames_iff fun g => frame_iff fun _ s => isNames_iff fun l => if_iff2 (fun hd => ?_) fun _ => if_iff conv_iff Iff.rfl)
+  obtain ⟨p, ps, last, h1, h2, h3⟩ := chain_is hd
+  have es := chain_split h1 h2 h3
   have e : ∀ (m : M V) (k : Option V → S → R V), Then ((tryX (do return some (← m)) ["KeyError", "AttributeError"] fun _ => return none : M (Option V)) w s) k = Else (m w s) ["KeyError", "AttributeError"] (fun _ s => k none s) fun a s => k (some a) s := fun m k => by
     rw [try_run, bind_run]
     rcases m w s with ⟨e | a, s⟩
@@ -247,7 +280,27 @@ theorem expr_iff {t w s y} : ExprAt t w s y ↔ y = completeExpression t w s := 
   have k : ∀ x : R V, Or x ["KeyError", "AttributeError"] y (fun _ s => y = (.ok (V.list []), s)) (fun o s => On (w.ask "dir" [o] s) y fun d s => IsTexts d s y fun d =>
       y = (.ok (V.list ((d.filter fun n => starts ((splitC 46 t).getLastD []) n).map fun n => .str (List.intercalate (cs ".") (splitC 46 t).dropLast ++ cs "." ++ n))), s)) ↔ _ := fun x =>
     or_iff (fun _ _ => Iff.rfl) fun _ _ => on_iff fun _ _ => isTexts_iff (w := w) fun _ => Iff.rfl
-  exact ⟨fun h => (k _).1 (h _ ((hx _).2 rfl)), fun h x q => by rw [(hx x).1 q]; exact (k _).2 h⟩
+  have d1 : (p :: ps ++ [last]).headD [] = p := rfl
+  have d2 : (p :: ps ++ [last]).tail.dropLast = ps := by show (ps ++ [last]).dropLast = ps; exact List.dropLast_concat
+  have d3 : (p :: ps ++ [last]).getLastD [] = last := last_snoc last _ []
+  have d4 : (p :: ps ++ [last]).dropLast = p :: ps := List.dropLast_concat
+  have d5 : cs "." = [46] := rfl
+  have d6 : starts last = fun n => last.isPrefixOf n := funext fun n => starts_prefix last n
+  rw [es, d1, d2] at hx
+  simp only [es, d3, d4, d5, inter_glue, starts_prefix] at k
+  constructor
+  · intro h
+    have := h p ps last _ h1 h2 rfl h3 _ ((hx _).2 rfl)
+    simp only [es, d1, d2, d3, d4, inter_glue, d6]
+    exact (k _).1 this
+  · intro h p' ps' last' chain a b c d x q
+    subst c
+    have e' := (chain_split a b d).symm.trans es
+    obtain ⟨e1, e2⟩ := List.append_inj' e' rfl
+    cases e1; cases e2
+    rw [(hx x).1 q]
+    simp only [es, d1, d2, d3, d4, inter_glue, d6] at h
+    exact (k _).2 h
 /-- `_complete_indentation`: nothing without readline; else one text of 1 to 4 blanks, up to the next place that is a multiple of 4 -/
 def FillAt (w : World) (s : S) (y : R V) : Prop := Or (w.ask "import readline" [] s) ["ImportError"] y (fun _ s => y = (.ok (V.list []), s)) fun _ s => On (w.ask "readline.get_begidx" [] s) y fun i s => IsNumber i s y fun i =>
   ∃ n : Nat, 1 ≤ n ∧ n ≤ 4 ∧ (i + n) % 4 = 0 ∧ y = (.ok (V.list [.str (List.replicate n 32)]), s)

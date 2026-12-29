@@ -46,30 +46,26 @@ def jx (e : X) : Json := jl [toJson "exc", jo jt e.mro.head?, jt e.text]
 def world (script : Array Ans) (files : List (Nat × List T × Option X)) : World where
   run := fun _ s => let a := script.getD s.log.length {}; (a.r, (s.put a.sets).attrs)
   lines := fun f _ => match f with | .obj n => (files.lookup n).getD ([], none) | _ => ([], none)
-def rinit (j : Json) : Except String Init := do
+def rinit (j : Json) : Except String Given := do
   let l ← rl rat j
-  let g (n : String) (d : V) : V := (l.lookup (cs n)).getD d
-  let d : Init := {}
-  return ⟨g "completekey" d.completekey, g "stdin" d.stdin, g "stdout" d.stdout, g "skip" d.skip, g "nosigint" d.nosigint, g "readrc" d.readrc, g "mode" d.mode, g "backend" d.backend, g "colorize" d.colorize⟩
+  let g (n : String) : Option V := l.lookup (cs n)
+  return ⟨g "completekey", g "stdin", g "stdout", g "skip", g "nosigint", g "readrc", g "mode", g "backend", g "colorize"⟩
+/-- The arguments with a default, none for one that is left out -/
+def left (j : Json) : Except String (List (Option V)) := do rl (ro fun j => do rv (← Dom.ix j 0)) (← field j "left")
 def toS (t : T) : String := String.ofList (t.map Char.ofNat)
 def total (p : World → S → Option (R V)) : M V := fun w s => (p w s).getD (.error fuelX, s)
 def optArgs (j : Json) : Except String Names := do rl rat (← field j "with")
 def ropServer (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
-  | "serverInit", [a] => do return serverInit a (kw := ← optArgs j)
-  | "serverInit", [a, b] => do return serverInit a b (kw := ← optArgs j)
-  | "serverInit", [a, b, c] => do return serverInit a b c (kw := ← optArgs j)
-  | "serverInit", [a, b, c, d] => do return serverInit a b c d (kw := ← optArgs j)
+  | "serverInit", [a0] => do match ← left j with | [o0, o1, o2] => return serverInitA a0 o0 o1 o2 (← optArgs j) | _ => throw s
   | "protocol", [.int a, .int b] => return return .int (protocolVersion a.toNat b.toNat)
   | "ensureValid", _ => do return ensureValid (← optArgs j)
   | "send", _ => do return sendP (← optArgs j)
-  | "serverMessage", [a] => return serverMessage a
-  | "serverMessage", [a, .str b] => return serverMessage a b
+  | "serverMessage", [a0] => do match ← left j with | [o0] => return (serverMessageA a0 (o0.map fun | .str t => t | _ => [])) | _ => throw s
   | "serverError", [a] => return serverError a
   | "getInput", [a, b] => return getInput a b
   | "readReply", _ => return total (readReply 200)
   | "completeAny", [a, b, c, d] => return completeAny a b c d
-  | "serverLoop", [] => return total (serverLoop 300)
-  | "serverLoop", [a] => return total (serverLoop 300 a)
+  | "serverLoop", [] => do match ← left j with | [o0] => return total (fun w s => serverLoopA 300 o0 w s) | _ => throw s
   | "detach", _ => return detachP
   | "serverPostloop", _ => return serverPostloop
   | "serverStdin", _ => return serverStdin (call "body")
@@ -104,7 +100,7 @@ def ropMore (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "scriptCheck", [.str a] => return scriptCheck a
   | "safeRealpath", [a] => return safeRealpath a
   | "targetRepr", [.str c] => return targetOf (toS c)
-  | "scriptFilename", _ => return targetOf "_ScriptTarget"
+  | "scriptFilename", _ => return scriptFilename
   | "scriptCode", _ => return scriptCode
   | "scriptNamespace", _ => return scriptNamespace
   | "moduleFilename", [.str c] => return codeFile (toS c)
@@ -113,18 +109,13 @@ def ropMore (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "moduleInit", [a] => return moduleInit a
   | "zipInit", [a] => return zipInit a
   | "runTarget", [a] => return runTarget a
-  | "modRun", [a] => return modRun a
-  | "modRun", [a, b] => return modRun a b
-  | "modRun", [a, b, c] => return modRun a b c
-  | "modRuneval", [a] => return modRuneval a
-  | "modRuneval", [a, b] => return modRuneval a b
-  | "modRuneval", [a, b, c] => return modRuneval a b c
+  | "modRun", [a0] => do match ← left j with | [o0, o1] => return modRunA a0 o0 o1 | _ => throw s
+  | "modRuneval", [a0] => do match ← left j with | [o0, o1] => return modRunevalA a0 o0 o1 | _ => throw s
   | "modRunctx", [a, b, c] => return modRunctx a b c
   | "modRuncall", l => do return modRuncall l (← rl rat (← field j "with"))
-  | "modSetTrace", [a, b] => return modSetTrace a b
-  | "modSetTraceAsync", [a, b] => return modSetTraceAsync a b
-  | "modPostMortem", [] => return modPostMortem
-  | "modPostMortem", [a] => return modPostMortem a
+  | "modSetTrace", [] => do match ← left j with | [o0, o1] => return modSetTraceA o0 o1 | _ => throw s
+  | "modSetTraceAsync", [] => do match ← left j with | [o0, o1] => return modSetTraceAsyncA o0 o1 | _ => throw s
+  | "modPostMortem", [] => do match ← left j with | [o0] => return modPostMortemA o0 | _ => throw s
   | "postMortem", [a, b] => return postMortem a b
   | "modPm", _ => return modPm
   | "modTest", _ => return modTest
@@ -149,14 +140,13 @@ def ropOut (j : Json) (args : List V) : Except String (M V) := do
   | "genColors", [.str t] => return do
     let (l, v) ← genColors t
     return V.list (l.map (fun x => V.list [.int x.1, .int x.2.1, .str x.2.2]) ++ v.members.getD [])
-  | "consoleInit", [a, b] => return consoleInit a b
-  | "consoleInit", [] => return consoleInit
+  | "consoleInit", [] => do match ← left j with | [o0, o1] => return consoleInitA o0 o1 | _ => throw s
   | "write", [d] => return consoleWrite d
   | "consoleMore", [.str t] => return consoleMore t
   | "localsGet", _ => return localsGet
   | "localsSet", [v] => return localsSet v
   | "colorize", [v] => return colorizeCode v
-  | "init", _ => return pdbInit (← rinit (← field j "with"))
+  | "init", _ => return pdbInitA (← rinit (← field j "with"))
   | "autoIndent", _ => return autoIndent
   | "multiline", _ => return multilineInput (call "body")
   | "closure", [.str a, b, c] => return execInClosure a b c
@@ -166,9 +156,7 @@ def ropOut (j : Json) (args : List V) : Except String (M V) := do
   | "newDebugger", _ => return newDebugger
   | "debug", [.str a] => return doDebug a
   | "interact", [a] => return doInteract a
-  | "async", [] => return total (setTraceAsync 200)
-  | "async", [a] => return total (setTraceAsync 200 a)
-  | "async", [a, b] => return total (setTraceAsync 200 a b)
+  | "async", [] => do match ← left j with | [o0, o1] => return total (fun w s => setTraceAsyncA 200 o0 o1 w s) | _ => throw s
   | s, a => ropMore j s a
 def jcall (c : Call) : Json := jl [jt c.fn, jl (c.args.map jv), jl (c.kw.map fun x => jl [jt x.1, jv x.2])]
 def run (j : Json) : Except String Json := do

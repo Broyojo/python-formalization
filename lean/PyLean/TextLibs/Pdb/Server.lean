@@ -16,6 +16,9 @@ def serverInit (sockfile : V) (signal : V := .none) (owns : V := .bool true) (co
   set "self.colorize" colorize
   return .none
 
+/-- With what a parameter is when its argument is left out -/
+def serverInitA (sockfile : V) (signal owns colorize : Option V) (kw : Names) : M V := serverInit sockfile (dflt signal .none) (dflt owns (.bool true)) (dflt colorize (.bool false)) kw
+
 /-! ### protocol_version (:2946-2956) -/
 /-- The digits of `format(n, 'X')`, as numbers -/
 def hexOf (n : Nat) : List Nat := if h : n < 16 then [n] else hexOf (n / 16) ++ [n % 16]
@@ -54,6 +57,7 @@ def sendP (l : Names) : M V := do
 def serverMessage (msg : V) (tail : T := [10]) : M V := do
   let _ ← call "self._send" [] [(cs "message", .str ((← text (← call "str" [msg])) ++ tail)), (cs "type", st "info")]
   return .none
+def serverMessageA (msg : V) (tail : Option T) : M V := serverMessage msg (dflt tail [10])
 def serverError (msg : V) : M V := do
   let _ ← call "self._send" [] [(cs "message", .str (← text (← call "str" [msg]))), (cs "type", st "error")]
   return .none
@@ -158,6 +162,8 @@ def introP (intro : V) : M V := do
 def serverLoop (n : Nat) (intro : V := .none) (w : World) (s : S) : Option (R V) :=
   ThenO (introP intro w s) fun _ s => (iter serverTurn n .none w s).map fun q => Then q.2 fun _ s => Then (w.call ⟨cs "self.postloop", [], []⟩ s) fun _ s => (.ok .none, s)
 
+def serverLoopA (n : Nat) (intro : Option V) : World → S → Option (R V) := serverLoop n (dflt intro .none)
+
 /-! ### The other methods -/
 /-- `detach` (:3174-3184) -/
 def detachP : M V := do
@@ -199,7 +205,7 @@ def replBlock (lines : T) : M V := do
 def runInRepl (lines : T) : M V := do
   if (← sv "self._interact_state").truth = false then raise (builtinX "AssertionError" []) else
   let save ← getS "sys.displayhook"
-  finally_ (tryX (replBlock lines) ["BaseException"] fun _ => do let _ ← call "self._error_exc"; return .none) (puts [(cs "sys.displayhook", save)])
+  finally_ (tryX (replBlock lines) ["BaseException"] fun e => do let _ ← errorExc e; return .none) (puts [(cs "sys.displayhook", save)])
 /-- `do_interact` (:3229-3236); its argument is not looked at. -/
 def serverInteract (_arg : V) : M V := do
   let _ ← call "self.message" [st "*pdb interact start*"]
@@ -231,7 +237,7 @@ def serverDefault (line : T) : M V :=
   let candidate := (if line.take 1 = [33] then line.drop 1 else line) ++ [10]
   tryX (do
     if (← call "codeop.compile_command" [.str candidate, st "<stdin>", st "single"]) = .none then raise (builtinX "SyntaxError" [] (cs "Incomplete command")) else
-    call "super().default" [.str candidate]) ["BaseException"] fun _ => do let _ ← call "self._error_exc"; return .none
+    call "super().default" [.str candidate]) ["BaseException"] fun e => do let _ ← errorExc e; return .none
 
 /-! ### _start_signal_listener (:2999-3029) -/
 def startListener (address : V) : M V := do

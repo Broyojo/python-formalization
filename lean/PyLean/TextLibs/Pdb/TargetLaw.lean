@@ -68,10 +68,10 @@ theorem scriptCode_iff {w s y} : CodeAt w s y ↔ y = scriptCode w s := by
 def SpaceAt (s : S) (y : R V) : Prop := Get s "self._target" "_ScriptTarget" y fun t =>
   y = (.ok (dictV [(cs "__name__", st "__main__"), (cs "__file__", t), (cs "__builtins__", sysV s "pdb.__builtins__"), (cs "__spec__", .none)]), s)
 theorem space_iff {w s y} : SpaceAt s y ↔ y = scriptNamespace w s := by unfold scriptNamespace; simp only [bind_run, getS, then_ok]; exact get_iff fun _ => Iff.rfl
-/-- What `_get_module_details` or `_get_main_module_details` gives: _spec and _code are the second and the third of three values. An ImportError is told with its text, another Exception with its traceback, and then the program ends with 1. -/
+/-- What `_get_module_details` or `_get_main_module_details` gives: _spec and _code are the second and the third of three values. An ImportError is told with its text, another Exception, which is the handled one when print_exc is called, with its traceback, and then the program ends with 1. -/
 def DetailsAt (P : R V → Prop) (w : World) (y : R V) : Prop :=
   Tried (fun x : R V => Step P x fun v s => IsTriple v s x fun _ spec code => x = (.ok .none, s.put [(cs "self._spec", spec), (cs "self._code", code)])) ["ImportError", "Exception"] y
-    (fun e s => (e.is "ImportError" = true → ExitAt (cs "ImportError: " ++ e.text) w s y) ∧ (¬e.is "ImportError" = true → On (w.ask "traceback.print_exc" [] s) y fun _ s => On (w.ask "sys.exit" [.int 1] s) y fun _ s => y = (.ok .none, s)))
+    (fun e s => (e.is "ImportError" = true → ExitAt (cs "ImportError: " ++ e.text) w s y) ∧ (¬e.is "ImportError" = true → On (w.ask "traceback.print_exc" [] s (handling e)) y fun _ s => On (w.ask "sys.exit" [.int 1] s) y fun _ s => y = (.ok .none, s)))
     fun v s => y = (.ok v, s)
 theorem details_iff {P : R V → Prop} {m : M V} {w s y} (h : ∀ x, P x ↔ x = m w s) : DetailsAt P w y ↔ y = details m w s := by
   unfold details; simp only [try_run, bind_run, ask_run, ite_run]
@@ -118,7 +118,7 @@ theorem modRuncall_iff {a k w s y} : NewPdbAt "runcall" a k w s y ↔ y = modRun
 theorem modRunctx_iff {a g l w s y} : Dropped (fun x => x = w.ask "pdb.run" [a, g, l] s) y ↔ y = modRunctx a g l w s := dropped_iff fun _ => Iff.rfl
 theorem modTest_iff {w s y} : Dropped (fun x => x = w.ask "pdb.run" [st "import x; x.main()"] s) y ↔ y = modTest w s := dropped_iff fun _ => Iff.rfl
 /-- The last instance, or a new one for a break in the program; a header that is not None is told by it. -/
-def InstanceAt (header : V) (w : World) (s : S) (x : R V) : Prop := Get s "Pdb._last_pdb_instance" "type object" x fun last =>
+def InstanceAt (header : V) (w : World) (s : S) (x : R V) : Prop := Get s "Pdb._last_pdb_instance" "Pdb" x fun last =>
   Step (fun p => (last ≠ .none → p = (.ok last, s)) ∧ (¬last ≠ .none → p = w.ask "Pdb" [] s [(cs "mode", st "inline"), (cs "backend", st "monitoring"), (cs "colorize", .bool true)])) x fun p s =>
   (header ≠ .none → On (w.ask "message" [p, header] s) x fun _ s => x = (.ok p, s)) ∧ (¬header ≠ .none → x = (.ok p, s))
 theorem instance_iff {h w s x} : InstanceAt h w s x ↔ x = lastOrNew h w s := by
@@ -138,6 +138,17 @@ theorem traceAsync_iff {h c w s y} : TraceAsyncAt h c w s y ↔ y = modSetTraceA
   exact step_iff (fun _ => instance_iff) fun _ _ => on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => Iff.rfl
 def PostAt (t : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "Pdb" [] s) y fun p s => y = w.ask "pdb._post_mortem" [t, p] s
 theorem post_iff {t w s y} : PostAt t w s y ↔ y = modPostMortem t w s := on_iff fun _ _ => Iff.rfl
+/-! With each argument given or left out; the default of all of these is None. -/
+def RunArgs (p : V → Option V → Option V → M V) : Prop := ∀ a globals locals g l, Arg globals .none g → Arg locals .none l → ∀ w s, Dropped (NewPdbAt "run" [a, g, l] [] w s) (p a globals locals w s)
+def RunevalArgs (p : V → Option V → Option V → M V) : Prop := ∀ a globals locals g l, Arg globals .none g → Arg locals .none l → ∀ w s, NewPdbAt "runeval" [a, g, l] [] w s (p a globals locals w s)
+def TraceArgs (p : Option V → Option V → M V) : Prop := ∀ header commands h c, Arg header .none h → Arg commands .none c → ∀ w s, TraceAt h c w s (p header commands w s)
+def TraceAsyncArgs (p : Option V → Option V → M V) : Prop := ∀ header commands h c, Arg header .none h → Arg commands .none c → ∀ w s, TraceAsyncAt h c w s (p header commands w s)
+def PostArgs (p : Option V → M V) : Prop := ∀ t v, Arg t .none v → ∀ w s, PostAt v w s (p t w s)
+theorem runArgs_proven : RunArgs modRunA := fun _ _ _ _ _ h1 h2 _ _ => by rw [arg_iff.1 h1, arg_iff.1 h2]; exact modRun_iff.2 rfl
+theorem runevalArgs_proven : RunevalArgs modRunevalA := fun _ _ _ _ _ h1 h2 _ _ => by rw [arg_iff.1 h1, arg_iff.1 h2]; exact modRuneval_iff.2 rfl
+theorem traceArgs_proven : TraceArgs modSetTraceA := fun _ _ _ _ h1 h2 _ _ => by rw [arg_iff.1 h1, arg_iff.1 h2]; exact trace_iff.2 rfl
+theorem traceAsyncArgs_proven : TraceAsyncArgs modSetTraceAsyncA := fun _ _ _ _ h1 h2 _ _ => by rw [arg_iff.1 h1, arg_iff.1 h2]; exact traceAsync_iff.2 rfl
+theorem postArgs_proven : PostArgs modPostMortemA := fun _ _ h _ _ => by rw [arg_iff.1 h]; exact post_iff.2 rfl
 /-- `_post_mortem`: for None the traceback of the exception that is being handled. A ValueError when there is none, and for an exception without a traceback; else the instance is reset, and its interaction gets None and what was given. -/
 def MortemAt (t p : V) (w : World) (s : S) (y : R V) : Prop :=
   Step (fun x => (t = .none → On (w.ask "sys.exception" [] s) x fun e s => (e ≠ .none → x = w.ask "__traceback__" [e] s) ∧ (¬e ≠ .none → x = (.ok .none, s))) ∧ (¬t = .none → x = (.ok t, s))) y fun t s =>

@@ -126,6 +126,13 @@ theorem readReply_wrong3 : ¬ReadReplyLaw (replyW (turnR true ["JSONDecodeError"
 /-- A bool is not taken for an int. -/
 theorem readReply_wrong4 : ¬ReadReplyLaw (replyW (turnR true ["JSONDecodeError"] fun m v => match completeAsk v with | some (_, _, .bool _, _) => ignored m | _ => answerTo m v)) :=
   fun L => loop_wrong [] (L (tell [o 1, askV (.bool true)]) sockS) (readReply_proven _ _) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+/-- b'' is a line, so that the end of a file of bytes goes to json.loads. -/
+theorem readReply_wrong5 : ¬ReadReplyLaw (replyW fun _ => do
+    if (← sv "self._write_failed").truth = true then raise eofX else
+    let msg ← call "readline" [← sv "self._sockfile"]
+    if msg = .none ∨ msg = .str [] then raise eofX else
+    let v ← tryX (call "json.loads" [msg]) ["JSONDecodeError"] fun _ => notJson msg
+    answerTo msg v) := fun L => loop_wrong [] (L (tell [.ok (bytesV []), dv [("reply", st "x")]]) sockS) (readReply_proven _ _) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 def anyW (state start own : Bool) (t l b e : V) : M V := do
   if state = true ∧ (← sv "self._interact_state").truth = true then call "self.completedefault" [t, l, b, e] else
   if start = true ∧ (b = .int 0 ∨ b = .bool false) then call "self.completenames" [t, l, b, e] else
@@ -198,12 +205,16 @@ theorem hook_wrong3 : ¬HookLaw (fun a => if a = .none then return .none else do
 def replS : S := have_ [("self._interact_state", dictV [(cs "compiler", .obj 1), (cs "ns", .obj 2)]), ("sys.displayhook", .obj 3)]
 def replN : List String := ["sys.displayhook"]
 /-- The hook stays. -/
-theorem repl_wrong1 : ¬ReplLaw (fun l => tryX (replBlock l) ["BaseException"] fun _ => do let _ ← call "self._error_exc"; return .none) := fun L => off replN (repl_iff.1 (L [] (tell [o 5]) replS)) (by decide +kernel)
+theorem repl_wrong1 : ¬ReplLaw (fun l => tryX (replBlock l) ["BaseException"] fun e => do let _ ← errorExc e; return .none) := fun L => off replN (repl_iff.1 (L [] (tell [o 5]) replS)) (by decide +kernel)
 /-- A SystemExit goes on. -/
-theorem repl_wrong2 : ¬ReplLaw (fun l => do let h ← getS "sys.displayhook"; finally_ (tryX (replBlock l) ["Exception"] fun _ => do let _ ← call "self._error_exc"; return .none) (puts [(cs "sys.displayhook", h)])) :=
+theorem repl_wrong2 : ¬ReplLaw (fun l => do let h ← getS "sys.displayhook"; finally_ (tryX (replBlock l) ["Exception"] fun e => do let _ ← errorExc e; return .none) (puts [(cs "sys.displayhook", h)])) :=
   fun L => off replN (repl_iff.1 (L [] (tell [o 5, sysExit]) replS)) (by decide +kernel)
 /-- A block that is not complete does nothing. -/
 theorem repl_wrong3 : ¬ReplLaw (fun l => do let h ← getS "sys.displayhook"; let _ ← call "compiler" [.obj 1, .str (l ++ [10])]; set "sys.displayhook" h; return .none) := fun L => off replN (repl_iff.1 (L [] (tell []) replS)) (by decide +kernel)
+/-- _error_exc is called behind the except clause, where no exception is handled. -/
+theorem repl_wrong4 : ¬ReplLaw (fun l => altered (renamed "self._error_exc" fun c => { c with kw := [(cs "sys.exception()", .none)] }) (runInRepl l)) := fun L => off replN (repl_iff.1 (L [] (tell []) replS)) (by decide +kernel)
+/-- A block that is not complete is a ValueError. -/
+theorem repl_wrong5 : ¬ReplLaw (fun l => altered (renamed "self._error_exc" fun c => { c with kw := handling (builtinX "ValueError" [] (cs "x")) }) (runInRepl l)) := fun L => off replN (repl_iff.1 (L [] (tell []) replS)) (by decide +kernel)
 def startS : S := have_ [("self.curframe", .obj 1), ("self._interact_state", .none)]
 def startW : World := tell [ok, o 7, .ok (dictV [(cs "x", .int 1)]), .ok (dictV [(cs "x", .int 2)])]
 def startP (mix : Names → Names → Names) (tell_ : Bool) : M V := do
@@ -240,7 +251,7 @@ theorem exc_wrong2 : ¬ExcLaw (do let _ ← call "sys.exception"; let r ← call
 theorem exc_wrong3 : ¬ExcLaw (do let r ← serverExc; set "self._interact_state" .none; return r) := fun L => off excN (exc_iff.1 (L (tell []) (excS (.obj 1)))) (by decide +kernel)
 def defW (strip : T → T) (check : Bool) (l : T) : M V := tryX (do
     let c ← call "codeop.compile_command" [.str (strip l ++ [10]), st "<stdin>", st "single"]
-    if c = .none ∧ check = true then raise (builtinX "SyntaxError" [] (cs "Incomplete command")) else call "super().default" [.str (strip l ++ [10])]) ["BaseException"] fun _ => do let _ ← call "self._error_exc"; return .none
+    if c = .none ∧ check = true then raise (builtinX "SyntaxError" [] (cs "Incomplete command")) else call "super().default" [.str (strip l ++ [10])]) ["BaseException"] fun e => do let _ ← errorExc e; return .none
 def bang (l : T) : T := if l.take 1 = [33] then l.drop 1 else l
 /-- The '!' stays. -/
 theorem serverDefault_wrong1 : ¬ServerDefaultLaw (defW id true) := fun L => off [] (serverDefault_iff.1 (L (cs "!x") (tell [o 1]) ab)) (by decide +kernel)
@@ -248,6 +259,10 @@ theorem serverDefault_wrong1 : ¬ServerDefaultLaw (defW id true) := fun L => off
 theorem serverDefault_wrong2 : ¬ServerDefaultLaw (defW bang false) := fun L => off [] (serverDefault_iff.1 (L (cs "x") (tell []) ab)) (by decide +kernel)
 /-- Each '!' at the start is taken off. -/
 theorem serverDefault_wrong3 : ¬ServerDefaultLaw (defW (fun l => l.dropWhile (· == 33)) true) := fun L => off [] (serverDefault_iff.1 (L (cs "!!x") (tell [o 1]) ab)) (by decide +kernel)
+/-- _error_exc is called behind the except clause, where no exception is handled. -/
+theorem serverDefault_wrong4 : ¬ServerDefaultLaw (fun l => altered (renamed "self._error_exc" fun c => { c with kw := [(cs "sys.exception()", .none)] }) (serverDefault l)) := fun L => off [] (serverDefault_iff.1 (L (cs "x") (tell []) ab)) (by decide +kernel)
+/-- A block that is not complete is a ValueError. -/
+theorem serverDefault_wrong5 : ¬ServerDefaultLaw (fun l => altered (renamed "self._error_exc" fun c => { c with kw := handling (builtinX "ValueError" [] (cs "x")) }) (serverDefault l)) := fun L => off [] (serverDefault_iff.1 (L (cs "x") (tell []) ab)) (by decide +kernel)
 
 /-! ### _start_signal_listener -/
 /-- The thread is no daemon. -/
@@ -278,11 +293,27 @@ theorem stop_wrong1 : ¬StopLaw (fun e _ => do let _ ← call "set" [e]; return 
 theorem stop_wrong2 : ¬StopLaw (fun _ t => do let _ ← call "join" [t]; return .none) := fun L => off [] (stop_iff.1 (L .none .none (tell []) ab)) (by decide +kernel)
 theorem stop_wrong3 : ¬StopLaw (fun e t => do let _ ← call "join" [t]; let _ ← call "set" [e]; return .none) := fun L => off [] (stop_iff.1 (L .none .none (tell []) ab)) (by decide +kernel)
 
+/-! ### Arguments that are left out -/
+theorem serverInitArgs_body {p} (h : ¬ServerInitLaw p) : ¬ServerInitArgs fun a b c d k => p a (dflt b .none) (dflt c (.bool true)) (dflt d (.bool false)) k := fun L => h fun a b c d k w s => L a (some b) (some c) (some d) k b c d (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) w s
+theorem serverMessageArgs_body {p} (h : ¬ServerMessageLaw p) : ¬ServerMessageArgs fun m e => p m (dflt e [10]) := fun L => h fun m e w s => L m (some e) e (arg_iff.2 rfl) w s
+theorem serverLoopArgs_body {p} (h : ¬ServerLoopLaw p) : ¬ServerLoopArgs fun n i => p n (dflt i .none) := fun L => h fun i w s => L (some i) i (arg_iff.2 rfl) w s
+/-- The server does not own the file when that is left out. -/
+theorem serverInitArgs_wrong1 : ¬ServerInitArgs (fun a b c d k => serverInit a (dflt b .none) (dflt c (.bool false)) (dflt d (.bool false)) k) := fun L => off serverNs (serverInit_iff.1 (L .none none none none [] _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) (tell []) ab)) (by decide +kernel)
+/-- It has colors when that is left out. -/
+theorem serverInitArgs_wrong2 : ¬ServerInitArgs (fun a b c d k => serverInit a (dflt b .none) (dflt c (.bool true)) (dflt d (.bool true)) k) := fun L => off serverNs (serverInit_iff.1 (L .none none none none [] _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) (tell []) ab)) (by decide +kernel)
+/-- The end is empty when it is left out, or a blank. -/
+theorem serverMessageArgs_wrong1 : ¬ServerMessageArgs (fun m e => serverMessage m (dflt e [])) := fun L => off [] (message_iff.1 (L .none none _ (arg_iff.2 rfl) m1 ab)) (by decide +kernel)
+theorem serverMessageArgs_wrong2 : ¬ServerMessageArgs (fun m e => serverMessage m (dflt e [32])) := fun L => off [] (message_iff.1 (L .none none _ (arg_iff.2 rfl) m1 ab)) (by decide +kernel)
+theorem serverLoopArgs_wrong {p : Nat → Option V → World → S → Option (R V)} (w s) (h1 : (p 9 none w s).isSome = true) (h2 : (serverLoop 9 .none w s).isSome = true) (d : (p 9 none w s).map (look ["self.intro"]) ≠ (serverLoop 9 .none w s).map (look ["self.intro"])) : ¬ServerLoopArgs p :=
+  fun L => loop_wrong _ (L none _ (arg_iff.2 rfl) w s) (serverLoop_proven _ w s) h1 h2 d
+/-- intro is '' when it is left out, so that the one of the object is not told. -/
+theorem serverLoopArgs_wrong1 : ¬ServerLoopArgs (fun n i => serverLoop n (dflt i (.str []))) := serverLoopArgs_wrong (tell [yesA, yesA, yesA, yesA, yesA, yesA, yesA]) ((queueS [st "a"]).put [(cs "self.intro", .obj 1)]) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
 /-! ### The statements of the entries -/
-def WireHere : Prop := ServerInitLaw (fun a b c d k => serverInit a b c d k) ∧ ProtocolLaw protocolVersion ∧ EnsureLaw ensureValid ∧ SendLaw sendP ∧ ServerMessageLaw (fun m e => serverMessage m e) ∧ ServerErrorLaw serverError ∧ ListenerLaw startListener ∧ ListenLaw listener ∧ StopLaw stopThread
-theorem wireHere : WireHere := ⟨fun _ _ _ _ _ _ _ => serverInit_iff.2 rfl, protocol_proven, fun _ _ _ => ensure_iff.2 rfl, fun _ _ _ => send_iff.2 rfl, fun _ _ _ _ => message_iff.2 rfl, fun _ _ _ => error_iff.2 rfl, fun _ _ _ => listener_iff.2 rfl, listen_proven, fun _ _ _ _ => stop_iff.2 rfl⟩
-def ServerInputHere : Prop := GetInputLaw getInput ∧ ReadReplyLaw readReply ∧ AnyLaw completeAny ∧ ServerLoopLaw (fun n i => serverLoop n i) ∧ ConfirmLaw confirmP
-theorem serverInputHere : ServerInputHere := ⟨fun _ _ _ _ => getInput_iff.2 rfl, readReply_proven, fun _ _ _ _ _ _ => any_at_iff.2 rfl, serverLoop_proven, fun _ _ _ _ => confirm_iff.2 rfl⟩
+def WireHere : Prop := ServerInitArgs serverInitA ∧ ProtocolLaw protocolVersion ∧ EnsureLaw ensureValid ∧ SendLaw sendP ∧ ServerMessageArgs serverMessageA ∧ ServerErrorLaw serverError ∧ ListenerLaw startListener ∧ ListenLaw listener ∧ StopLaw stopThread
+theorem wireHere : WireHere := ⟨serverInitArgs_proven, protocol_proven, fun _ _ _ => ensure_iff.2 rfl, fun _ _ _ => send_iff.2 rfl, serverMessageArgs_proven, fun _ _ _ => error_iff.2 rfl, fun _ _ _ => listener_iff.2 rfl, listen_proven, fun _ _ _ _ => stop_iff.2 rfl⟩
+def ServerInputHere : Prop := GetInputLaw getInput ∧ ReadReplyLaw readReply ∧ AnyLaw completeAny ∧ ServerLoopArgs serverLoopA ∧ ConfirmLaw confirmP
+theorem serverInputHere : ServerInputHere := ⟨fun _ _ _ _ => getInput_iff.2 rfl, readReply_proven, fun _ _ _ _ _ _ => any_at_iff.2 rfl, serverLoopArgs_proven, fun _ _ _ _ => confirm_iff.2 rfl⟩
 def ServerRunHere : Prop := HookLaw interactHook ∧ ReplLaw runInRepl ∧ StartLaw serverInteract ∧ ExcLaw serverExc ∧ ServerDefaultLaw serverDefault ∧ MergeLaw merged
 theorem serverRunHere : ServerRunHere := ⟨fun _ _ _ => hook_iff.2 rfl, fun _ _ _ => repl_iff.2 rfl, fun a _ _ => (start_iff (a := a)).2 rfl, fun _ _ => exc_iff.2 rfl, fun _ _ _ => serverDefault_iff.2 rfl, merge_proven⟩
 def ServerRestHere : Prop := DetachLaw detachP ∧ PostloopLaw serverPostloop ∧ StdinLaw serverStdin ∧ ThreeNames (fun n => ClearLaw n (clearing n)) ∧ ServerHelpLaw serverHelp ∧ NewServerLaw newServer ∧ NoRunLaw serverRun

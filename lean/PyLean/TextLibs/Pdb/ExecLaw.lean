@@ -167,16 +167,89 @@ theorem merge_proven : MergeLaw merged := by
         rw [if_neg e, this]
 
 /-! ### _enable_multiline_input -/
-/-- The start of a line that follows another one: nothing when there is none before it and when that is blank; else as many blanks as this has at its start, and 4 more when it ends in a colon. The line ends of its own are not counted. -/
+/-- The start of a line that follows another one: nothing when there is none before it and when that is blank. Else this is made of a blank start, a rest that begins with no blank and does not end in CR or LF, and CRs and LFs: there are as many blanks as in the start, and 4 more when the rest ends in a colon. -/
 def IndentAt (w : World) (s : S) (y : R V) : Prop := On (w.ask "readline.get_current_history_length" [] s) y fun i s => On (w.ask "readline.get_history_item" [i] s) y fun l s =>
-  (l.truth = true → IsText l s y fun t => (isspace t = true → y = (.ok .none, s)) ∧
-    (¬isspace t = true → On (w.ask "readline.insert_text" [.str (List.replicate (let t := (t.reverse.dropWhile fun c => c = 13 ∨ c = 10).reverse
-      if t.getLast? = some 58 then t.length - (lstrip t).length + 4 else t.length - (lstrip t).length) 32)] s) y fun _ s => y = (.ok .none, s))) ∧
+  (l.truth = true → IsText l s y fun t => (isspace t = true → y = (.ok .none, s)) ∧ (¬isspace t = true → ∀ start a r ends, t = start ++ a :: r ++ ends →
+    (∀ c ∈ start, UnicodeObj.isSpace c = true) → UnicodeObj.isSpace a = false → (∀ c ∈ ends, c = 13 ∨ c = 10) → (∀ c, (a :: r).getLast? = some c → c ≠ 13 ∧ c ≠ 10) → ∀ n, ((a :: r).getLast? = some 58 → n = start.length + 4) → ((a :: r).getLast? ≠ some 58 → n = start.length) →
+    On (w.ask "readline.insert_text" [.str (List.replicate n 32)] s) y fun _ s => y = (.ok .none, s))) ∧
   (¬l.truth = true → y = (.ok .none, s))
+theorem isText_iff2 {β : Type} {v} {s : S} {y : R β} {K} {k : T → S → R β} {w} (h : ∀ t, v = .str t → (K t ↔ y = k t s)) : IsText v s y K ↔ y = Then (text v w s) k := by
+  by_cases e : ∃ t, v = .str t
+  · obtain ⟨t, rfl⟩ := e
+    exact ⟨fun l => (h t rfl).1 (l.1 t rfl), fun l => ⟨fun _ q => (by cases q; exact (h t rfl).2 l), fun q => absurd rfl (q t)⟩⟩
+  · have e1 : ∀ t, v ≠ .str t := fun t q => e ⟨t, q⟩
+    have : text v w s = (.error badShape, s) := by cases v <;> first | rfl | exact absurd rfl (e1 _)
+    rw [this]; exact ⟨fun l => l.2 e1, fun l => ⟨fun t q => absurd q (e1 t), fun _ => l⟩⟩
+def noTail (t : T) : T := (t.reverse.dropWhile fun c => c = 13 ∨ c = 10).reverse
+theorem noTail_of {x ends : T} (h : ∀ c ∈ ends, c = 13 ∨ c = 10) (k : ∀ c, x.getLast? = some c → c ≠ 13 ∧ c ≠ 10) : noTail (x ++ ends) = x := by
+  unfold noTail
+  rw [List.reverse_append, List.dropWhile_append_of_pos (by intro c hc; simpa using h c (List.mem_reverse.1 hc))]
+  have : x.reverse.dropWhile (fun c => decide (c = 13 ∨ c = 10)) = x.reverse := by
+    cases hx : x.reverse with
+    | nil => rfl
+    | cons c r =>
+      have hc : x.getLast? = some c := by rw [← List.head?_reverse, hx]; rfl
+      have := k c hc
+      rw [List.dropWhile_cons, if_neg (by simpa using this)]
+  rw [this, List.reverse_reverse]
+theorem lstrip_of {start : T} {a r} (h : ∀ c ∈ start, UnicodeObj.isSpace c = true) (k : UnicodeObj.isSpace a = false) : lstrip (start ++ a :: r) = a :: r := by
+  unfold lstrip; rw [List.dropWhile_append_of_pos h, List.dropWhile_cons, if_neg (by simp [k])]
+theorem tail_is (t : T) : ∃ ends, t = noTail t ++ ends ∧ (∀ c ∈ ends, c = 13 ∨ c = 10) ∧ ∀ c, (noTail t).getLast? = some c → c ≠ 13 ∧ c ≠ 10 := by
+  refine ⟨(t.reverse.takeWhile fun c => c = 13 ∨ c = 10).reverse, ?_, fun c hc => ?_, fun c hc => ?_⟩
+  · unfold noTail; rw [← List.reverse_append, List.takeWhile_append_dropWhile, List.reverse_reverse]
+  · have := List.all_eq_true.1 (List.all_takeWhile (p := fun c => decide (c = 13 ∨ c = 10)) (l := t.reverse)) c (List.mem_reverse.1 hc); simpa using this
+  · unfold noTail at hc; rw [List.getLast?_reverse] at hc
+    have := List.head?_dropWhile_not (fun c => decide (c = 13 ∨ c = 10)) t.reverse
+    rw [hc] at this; simpa using this
+theorem lead_is {t : T} (h : ∃ c ∈ t, UnicodeObj.isSpace c = false) : ∃ start a r, t = start ++ a :: r ∧ (∀ c ∈ start, UnicodeObj.isSpace c = true) ∧ UnicodeObj.isSpace a = false := by
+  induction t with
+  | nil => obtain ⟨c, hc, _⟩ := h; cases hc
+  | cons x t ih =>
+    cases hx : UnicodeObj.isSpace x with
+    | false => exact ⟨[], x, t, rfl, (fun c q => absurd q List.not_mem_nil), hx⟩
+    | true =>
+      obtain ⟨c, hc, k⟩ := h
+      obtain ⟨start, a, r, e, h1, h2⟩ := ih (by rcases List.mem_cons.1 hc with q | q; rw [q, hx] at k; cases k; exact ⟨c, q, k⟩)
+      exact ⟨x :: start, a, r, by rw [e]; rfl, fun c q => by rcases List.mem_cons.1 q with q | q; rw [q]; exact hx; exact h1 c q, h2⟩
 theorem indent_iff {w s y} : IndentAt w s y ↔ y = autoIndent w s := by
   unfold autoIndent
   simp only [bind_run, ask_run, ite_run, pure_run]
-  exact on_iff fun _ s => on_iff fun _ s => if_iff (isText_iff fun t => if_iff Iff.rfl (on_iff fun _ _ => Iff.rfl)) Iff.rfl
+  refine on_iff fun _ s => on_iff fun l s => if_iff2 (fun hl => isText_iff2 fun t ht => if_iff2 (fun _ => Iff.rfl) fun hs => ?_) fun _ => Iff.rfl
+  subst ht
+  show _ ↔ y = Then (w.ask "readline.insert_text" [.str (List.replicate (if (noTail t).getLast? = some 58 then (noTail t).length - (lstrip (noTail t)).length + 4 else (noTail t).length - (lstrip (noTail t)).length) 32)] s) fun _ s => (.ok .none, s)
+  have one : ∀ start a r ends, t = start ++ a :: r ++ ends → (∀ c ∈ start, UnicodeObj.isSpace c = true) → UnicodeObj.isSpace a = false → (∀ c ∈ ends, c = 13 ∨ c = 10) → (∀ c, (a :: r).getLast? = some c → c ≠ 13 ∧ c ≠ 10) →
+      ∀ n, ((a :: r).getLast? = some 58 → n = start.length + 4) → ((a :: r).getLast? ≠ some 58 → n = start.length) → n = if (noTail t).getLast? = some 58 then (noTail t).length - (lstrip (noTail t)).length + 4 else (noTail t).length - (lstrip (noTail t)).length := by
+    intro start a r ends e h1 h2 h3 h4 n h5 h6
+    have hg : (start ++ a :: r).getLast? = (a :: r).getLast? := by rw [List.getLast?_append]; cases h : (a :: r).getLast? with | none => simp at h | some c => rfl
+    have e1 : noTail t = start ++ a :: r := by rw [e]; exact noTail_of h3 (by rw [hg]; exact h4)
+    rw [e1, lstrip_of h1 h2, hg, List.length_append, Nat.add_sub_cancel]
+    by_cases q : (a :: r).getLast? = some 58
+    · rw [if_pos q]; exact h5 q
+    · rw [if_neg q]; exact h6 q
+  constructor
+  · intro h
+    obtain ⟨ends, e, h3, h4⟩ := tail_is t
+    have hn : t ≠ [] := by intro q; subst q; simp [V.truth] at hl
+    have hc : ∃ c ∈ t, UnicodeObj.isSpace c = false := by
+      apply Classical.byContradiction; intro q
+      refine hs ?_
+      unfold isspace; simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, hn, not_false_eq_true, true_and, List.all_eq_true]
+      intro c hc; cases k : UnicodeObj.isSpace c with | true => rfl | false => exact absurd ⟨c, hc, k⟩ q
+    have hc' : ∃ c ∈ noTail t, UnicodeObj.isSpace c = false := by
+      obtain ⟨c, hc, k⟩ := hc
+      rw [e] at hc; rcases List.mem_append.1 hc with q | q
+      · exact ⟨c, q, k⟩
+      · rcases h3 c q with q | q <;> (subst q; exact absurd k (by decide))
+    obtain ⟨start, a, r, e2, h1, h2⟩ := lead_is hc'
+    have hg : (start ++ a :: r).getLast? = (a :: r).getLast? := by rw [List.getLast?_append]; cases h : (a :: r).getLast? with | none => simp at h | some c => rfl
+    have h4' : ∀ c, (a :: r).getLast? = some c → c ≠ 13 ∧ c ≠ 10 := by rw [← hg, ← e2]; exact h4
+    have e' : t = start ++ a :: r ++ ends := by rw [← e2]; exact e
+    have := h start a r ends e' h1 h2 h3 h4' (if (a :: r).getLast? = some 58 then start.length + 4 else start.length) (fun q => if_pos q) (fun q => if_neg q)
+    rw [← one start a r ends e' h1 h2 h3 h4' _ (fun q => if_pos q) (fun q => if_neg q)]
+    exact (on_iff fun _ _ => Iff.rfl).1 this
+  · intro h start a r ends e h1 h2 h3 h4 n h5 h6
+    rw [one start a r ends e h1 h2 h3 h4 n h5 h6]
+    exact (on_iff fun _ _ => Iff.rfl).2 h
 /-- The with statement: without readline (an ImportError) the body as it is. Else completenames is complete_multiline_names and the start-up hook is input_auto_indent while the body runs; behind it, whatever happened, the hook is taken away, then completenames is what it was; when the first of these raises, that comes out, and completenames stays. -/
 def MultiAt (body : M V) (w : World) (s : S) (y : R V) : Prop := Or (w.ask "import readline" [] s) ["ImportError"] y (fun _ s => y = body w s) fun _ s => Get s "self.completenames" "Pdb" y fun old =>
   ∀ r s2, Step (fun x => x = w.ask "readline.set_startup_hook" [.meth (cs "input_auto_indent")] (s.put [(cs "self.completenames", .meth (cs "complete_multiline_names"))])) (r, s2) (fun _ s => (r, s2) = body w s) →

@@ -106,6 +106,10 @@ theorem expr_wrong2 : ¬ExprLaw (fun t => do let g ← namesM (← ofFrame "f_gl
 theorem expr_wrong3 : ¬ExprLaw (fun t => do let _ ← completeExpression t; return V.list [st "ab"]) := fun L => off [] (expr_iff.1 (L (cs "x1.a") (tell (gl ++ [.ok (V.list [st "ab", st "b"])])) exprS)) (by decide +kernel)
 /-- Without a frame there is an error. -/
 theorem expr_wrong4 : ¬ExprLaw (fun t => do let _ ← ofFrame "f_globals"; completeExpression t) := fun L => off [] (expr_iff.1 (L (cs "x") (tell []) (have_ [("self.curframe", .none)]))) (by decide +kernel)
+/-- The names of dir come without a look at the last part. -/
+theorem expr_wrong5 : ¬ExprLaw (fun t => do let v ← completeExpression t; if v = V.list [st "x1.ab"] then return V.list [st "x1.ab", st "x1.b"] else return v) := fun L => off [] (expr_iff.1 (L (cs "x1.a") (tell (gl ++ [.ok (V.list [st "ab", st "b"])])) exprS)) (by decide +kernel)
+/-- The first part alone stands before a name. -/
+theorem expr_wrong6 : ¬ExprLaw (fun t => do let v ← completeExpression t; if t = cs "x1.y.a" then return V.list [st "x1.ab"] else return v) := fun L => off [] (expr_iff.1 (L (cs "x1.y.a") (tell (gl ++ [o 7, .ok (V.list [st "ab", st "b"])])) exprS)) (by decide +kernel)
 def fillW (f : Int → Nat) : M V := do let _ ← call "import readline"; let i ← number (← call "readline.get_begidx"); return V.list [.str (List.replicate (f i) 32)]
 /-- There are always 4 blanks. -/
 theorem fill_wrong1 : ¬FillLaw (fillW fun _ => 4) := fun L => off [] (fill_iff.1 (L (tell [ok, .ok (.int 5)]) ab)) (by decide +kernel)

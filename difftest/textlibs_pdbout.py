@@ -110,6 +110,40 @@ class World:
         return lambda *a, **k: self.call(name, a, k, give, exc)
 
 
+def told(w, name="self._error_exc"):
+    """A function that asks for the handled exception by itself: this is written down with the call"""
+    return lambda *a, **k: w.call(name, a, {**k, "sys.exception()": sys.exception()})
+
+
+class Left(list):
+    """The arguments without a default; left has the others, None for one that is left out"""
+
+    def __init__(self, args, *left):
+        super().__init__(args)
+        self.left = [None if x is LEFT else [x] for x in left]
+
+
+LEFT = object()
+
+
+def given(w, *names, some=None):
+    """For each name an argument, or LEFT, and a call of f that gives the others by place or by name"""
+    r = w.rng
+    values = {n: LEFT if r.random() < .45 else (some or (lambda w, n: w.some()))(w, n) for n in names}
+
+    def call(f, *first):
+        a, k, place = list(first), {}, r.random() < .5
+        for n, v in values.items():
+            if v is LEFT:
+                place = False
+            elif place:
+                a.append(v)
+            else:
+                k[n] = v
+        return f(*a, **k)
+    return list(values.values()), call
+
+
 def word(rng):
     return rng.choice(["", "p", "x", "do_x", "break", "xy", "é", "self", "a.b", "__x__", "q" * 90])
 
@@ -381,12 +415,12 @@ def op_genColors(w):
 
 def op_consoleInit(w):
     p = bare(w, pdb._PdbInteractiveConsole)
-    a = w.rng.choice([(), (w.some(), w.some())])
+    a, call = given(w, "ns", "message")
 
     def run():
         with Patch((code.InteractiveConsole, "__init__", lambda self, **k: w.call("InteractiveConsole.__init__", (), k))):
-            return p.__init__(*a)
-    return a, None, p, "self.", ["_message"], run
+            return call(p.__init__)
+    return Left([], *a), None, p, "self.", ["_message"], run
 
 
 def op_write(w):
@@ -649,13 +683,29 @@ class Within:
         self.w.call("exit " + self.name, (None if c is None else c.__name__,))
 
 
+class Leaving(Within):
+    """Its exit raises, now and then, just the SyntaxError that _read_code looks for"""
+
+    def __exit__(self, *a):
+        w, old = self.w, self.w.bad
+        if w.rng.random() < .15:
+            w.bad, w.outside = 1, True
+        try:
+            if w.outside:
+                w.call("exit " + self.name, (None if a[0] is None else a[0].__name__,), {}, None, [SyntaxError])
+            else:
+                super().__exit__(*a)
+        finally:
+            w.bad, w.outside = old, False
+
+
 def op_readCode(w):
     p = bare(w)
     r = w.rng
     w.bad = r.choice([.02, .05, .2])
     p.use_rawinput, p.stdin, p.stdout, p.lastcmd, p.async_shim_frame = r.choice([True, False, 1]), File(w), File(w), "old", r.choice([None, w.obj()])
     w.sets = [(p, "self.", [lambda w: ("use_rawinput", w.rng.random() < .5), lambda w: ("stdout", File(w)), lambda w: ("stdin", File(w)), lambda w: ("async_shim_frame", w.obj()), lambda w: ("lastcmd", "z")])]
-    p._enable_multiline_input = lambda *a: Within(w, "_enable_multiline_input", a)
+    p._enable_multiline_input = lambda *a: Leaving(w, "_enable_multiline_input", a)
     line = r.choice(["x", "if x:", "", "await f()", "  ", "é"])
     odds = r.choice([.2, .5, .9])
 
@@ -698,7 +748,7 @@ def op_default(w):
     before = [["sys." + n, val(v)] for n, v in vars(system).items()]
     w.sets = [(p, "self.", [lambda w: ("stdin", w.obj()), lambda w: ("stdout", w.obj()), lambda w: ("curframe", FrameD(w))]), (system, "sys.", [lambda w: ("stdout", w.obj()), lambda w: ("displayhook", w.obj()), lambda w: ("stdin", w.obj())])]
     p._read_code = w.fn("self._read_code", lambda w: r.choice([(None, None, False), (w.obj(), "x", False), (w.obj(), "", False), (w.obj(), "x", False), (None, "await x", True)]))
-    p._exec_await, p._exec_in_closure, p._error_exc = w.fn("self._exec_await"), w.fn("self._exec_in_closure"), w.fn("self._error_exc")
+    p._exec_await, p._exec_in_closure, p._error_exc = w.fn("self._exec_await"), w.fn("self._exec_in_closure"), told(w)
     line = r.choice(["x", "!x", "! x ", "", "!", "!!x", " !x", "!\u3000x\n", text(r)])
 
     def run():
@@ -745,8 +795,9 @@ def op_debug(w):
     p.curframe = None if r.random() < .04 else FrameD(w)
     p.prompt, p.lastcmd = r.choice(["(Pdb) ", "((Pdb)) ", "", " \t", "\u3000é\n", text(r)]), "old"
     w.sets = [(p, "self.", [lambda w: ("curframe", FrameD(w)), lambda w: ("prompt", "z "), lambda w: ("lastcmd", "u")])]
-    for n in ["_print_invalid_arg", "stop_trace", "message", "_error_exc", "start_trace"]:
+    for n in ["_print_invalid_arg", "stop_trace", "message", "start_trace"]:
         setattr(p, n, w.fn("self." + n))
+    p._error_exc = told(w)
     p._create_recursive_debugger = w.fn("self._create_recursive_debugger", Debugger)
     a = r.choice(["", "x", "f(1)", " "])
 
@@ -820,8 +871,9 @@ def op_async(w):
     p.async_awaitable, p.async_shim_frame = None if r.random() < .9 else w.obj(), None
     p.breaks, p.returnframe, p.stoplineno, p.stopframe = r.choice([{}, {"f": [1]}]), r.choice([None, None, w.obj()]), r.choice([-1, -1, 0, 3]), w.obj()
     w.sets = [(p, "self.", [lambda w: ("breaks", {}), lambda w: ("breaks", {"g": [2]}), lambda w: ("returnframe", w.obj()), lambda w: ("stoplineno", 5)])]
-    for n in ["set_trace", "stop_trace", "set_continue", "start_trace", "_error_exc"]:
+    for n in ["set_trace", "stop_trace", "set_continue", "start_trace"]:
         setattr(p, n, w.fn("self." + n))
+    p._error_exc = told(w)
     p.set_enterframe = lambda *a: Within(w, "set_enterframe", a)
     turns = [0]
 
@@ -835,17 +887,18 @@ def op_async(w):
         finally:
             r.random, w.sets = old, sets
     p.trace_dispatch = dispatch
-    a = r.choice([(), (None,), (w.obj(),), (None, r.choice([None, ["p x"]])), (w.obj(), ["p x", "c"])])
+    by = r.random() < .3
+    f, c = r.choice([LEFT, None, w.obj(), w.obj()]), r.choice([LEFT, None, ["p x"], ["p x", "c"], []])
 
     def run():
         with Patch((pdb, "sys", types.SimpleNamespace(_getframe=w.fn("sys._getframe", SelfFrame)))):
-            c = p.set_trace_async(*a[:1], **({"commands": a[1]} if a[1:] else {}))
+            waits = p.set_trace_async(*([] if f is LEFT or by else [f]), **{n: v for n, v in {"frame": f if by else LEFT, "commands": c}.items() if v is not LEFT})
             try:
-                c.send(None)
+                waits.send(None)
             except StopIteration as e:
                 return e.value
             raise AssertionError("it waits")
-    return list(a), None, p, "self.", ["async_awaitable", "async_shim_frame", "breaks", "returnframe", "stoplineno", "stopframe"], run
+    return Left([], f, c), None, p, "self.", ["async_awaitable", "async_shim_frame", "breaks", "returnframe", "stoplineno", "stopframe"], run
 
 
 class Chance:
@@ -1218,7 +1271,7 @@ def init_target(w, cls):
     before = [["sys.path", val(system.path)]]
 
     def run():
-        with Patch((pdb, "sys", system), (pdb, "print", w.fn("print")), (pdb.traceback, "print_exc", w.fn("traceback.print_exc")), (os.path, "realpath", w.fn("os.path.realpath")), (BUILTINS, "__import__", Finder(w, runpy_of(w)))):
+        with Patch((pdb, "sys", system), (pdb, "print", w.fn("print")), (pdb.traceback, "print_exc", told(w, "traceback.print_exc")), (os.path, "realpath", w.fn("os.path.realpath")), (BUILTINS, "__import__", Finder(w, runpy_of(w)))):
             return p.__init__(t)
     return [t], None, p, "self.", ["_target", "_spec", "_code"], run, before, [("sys.path", system, "path")]
 
@@ -1278,10 +1331,24 @@ class Instance(Obj):
     exc = {"_run": [pdb.Restart, pdb.Restart, SystemExit, KeyboardInterrupt, RuntimeError], "interaction": [pdb.Restart]}
 
 
-def new_pdb(w, last=None):
-    f = lambda *a, **k: w.call("Pdb", a, k, Instance)
-    f._last_pdb_instance = last
-    return (pdb, "Pdb", f)
+def new_pdb(w, last=LEFT):
+    class Meta(type):
+        def __call__(self, *a, **k):
+            return w.call("Pdb", a, k, Instance)
+    return (pdb, "Pdb", Meta("Pdb", (), {} if last is LEFT else {"_last_pdb_instance": last}))
+
+
+def defaulted(f, first, names, patches=lambda w: []):
+    """An operation whose arguments with a default are given or left out"""
+    def op(w):
+        a = [w.some() for _ in range(first)]
+        left, call = given(w, *names)
+
+        def run():
+            with Patch(new_pdb(w), *patches(w)):
+                return call(f, *a)
+        return Left(a, *left), None, None, "self.", [], run
+    return op
 
 
 def simple(name, f, patches=lambda w: [], args=lambda w: [w.some() for _ in range(w.rng.randrange(1, 4))]):
@@ -1295,11 +1362,11 @@ def simple(name, f, patches=lambda w: [], args=lambda w: [w.some() for _ in rang
     return op
 
 
-op_modRun = simple("run", pdb.run)
-op_modRuneval = simple("runeval", pdb.runeval)
+op_modRun = defaulted(pdb.run, 1, ["globals", "locals"])
+op_modRuneval = defaulted(pdb.runeval, 1, ["globals", "locals"])
 op_modRunctx = simple("runctx", pdb.runctx, lambda w: [(pdb, "run", w.fn("pdb.run"))], lambda w: [w.some(), w.some(), w.some()])
 op_modTest = simple("test", pdb.test, lambda w: [(pdb, "run", w.fn("pdb.run"))], lambda w: [])
-op_modPostMortem = simple("post_mortem", pdb.post_mortem, lambda w: [(pdb, "_post_mortem", w.fn("pdb._post_mortem"))], lambda w: w.rng.choice([[], [w.some()]]))
+op_modPostMortem = defaulted(pdb.post_mortem, 0, ["t"], lambda w: [(pdb, "_post_mortem", w.fn("pdb._post_mortem"))])
 op_permission = simple("exit", pdb.exit_with_permission_help_text, lambda w: [(pdb, "print", w.fn("print")), (pdb, "sys", exiting(w))], lambda w: [])
 
 
@@ -1314,7 +1381,7 @@ def op_modRuncall(w):
 
 def tracing(w, f):
     r = w.rng
-    last = None if r.random() < .5 else Instance(w)
+    last = None if r.random() < .5 else LEFT if r.random() < .05 else Instance(w)
     k = {}
     if r.random() < .6:
         k["header"] = r.choice([None, "", "x", w.obj()])
@@ -1330,7 +1397,7 @@ def tracing(w, f):
                 except StopIteration as e:
                     return e.value
             return c
-    return [val(k.get("header")), val(k.get("commands"))], None, None, "self.", [], run, [["Pdb._last_pdb_instance", val(last)]]
+    return Left([], k.get("header", LEFT), k.get("commands", LEFT)), None, None, "self.", [], run, [["Pdb._last_pdb_instance", val(last)]] if last is not LEFT else []
 
 
 def raw(f):
@@ -1346,8 +1413,8 @@ class Written(list):
     pass
 
 
-op_modSetTrace = raw(lambda w: tracing(w, pdb.set_trace))
-op_modSetTraceAsync = raw(lambda w: tracing(w, pdb.set_trace_async))
+op_modSetTrace = lambda w: tracing(w, pdb.set_trace)
+op_modSetTraceAsync = lambda w: tracing(w, pdb.set_trace_async)
 
 
 class Tb(Obj):
@@ -1477,7 +1544,7 @@ class SockFile(Obj):
         return self.w.call("flush", (self,), {}, None, [OSError, BrokenPipeError, ValueError])
 
     def readline(self):
-        return self.w.call("readline", (self,), {}, lambda w: w.rng.choice([ServerLine(w)] * 9 + ["", None]))
+        return self.w.call("readline", (self,), {}, lambda w: w.rng.choice([ServerLine(w)] * 9 + ["", b"", None]))
 
     def close(self):
         return self.w.call("close", (self,), {}, None, [OSError, BrokenPipeError])
@@ -1531,15 +1598,16 @@ def op_serverInit(w):
     r = w.rng
     p = server(w)
     w.bad = r.choice([0, .1, .4])
-    a = [w.obj(), r.choice([None, "", ("localhost", {}), w.obj()]), w.some(), w.some()][:r.randrange(1, 5)]
+    f = w.obj()
+    a, call = given(w, "signal_server", "owns_sockfile", "colorize", some=lambda w, n: r.choice([None, "", ("localhost", {}), w.obj()]) if n == "signal_server" else w.some())
     k = {n: w.some() for n in r.sample(["mode", "backend", "x"], r.randrange(3))}
     p._start_signal_listener = w.fn("self._start_signal_listener")
     w.sets = [(p, "self.", [lambda w: ("colorize", w.obj()), lambda w: ("_write_failed", True)])]
 
     def run():
         with Patch(up(w, "__init__")):
-            return p.__init__(*a, **k)
-    return a, [[n, val(v)] for n, v in k.items()], p, "self.", ["_owns_sockfile", "_interact_state", "_sockfile", "_command_name_cache", "_write_failed", "colorize"], run
+            return call(lambda *x, **y: p.__init__(*x, **y, **k), f)
+    return Left([f], *a), [[n, val(v)] for n, v in k.items()], p, "self.", ["_owns_sockfile", "_interact_state", "_sockfile", "_command_name_cache", "_write_failed", "colorize"], run
 
 
 def op_protocol(w):
@@ -1595,7 +1663,7 @@ def sender(w, give=None):
 def op_serverMessage(w):
     p = server(w, _send=sender(w))
     a = [ServerLine(w)] + w.rng.choice([[], [""], ["\n"], ["é "]])
-    return a, None, None, "self.", [], lambda: p.message(*a) if w.rng.random() < .5 else p.message(a[0], **dict(zip(["end"], a[1:])))
+    return Left(a[:1], *(a[1:] or [LEFT])), None, None, "self.", [], lambda: p.message(*a) if w.rng.random() < .5 else p.message(a[0], **dict(zip(["end"], a[1:])))
 
 
 def op_serverError(w):
@@ -1662,8 +1730,8 @@ def op_serverLoop(w):
         setattr(p, n, w.fn("self." + n))
     p._get_input = lambda **k: w.call("self._get_input", (), k, None, [EOFError, EOF2, KeyboardInterrupt, KI2])
     p.postcmd = w.fn("self.postcmd", lambda w: r.choice([None, False, "", 0, True, 1, w.obj()]))
-    a = r.choice([[], [None], [""], [ServerLine(w)]])
-    return a, None, p, "self.", ["cmdqueue", "_interact_state", "prompt", "commands_defining", "intro"], lambda: p.cmdloop(*a)
+    a = r.choice([[], [], [None], [""], [ServerLine(w)]])
+    return Left([], *(a or [LEFT])), None, p, "self.", ["cmdqueue", "_interact_state", "prompt", "commands_defining", "intro"], lambda: p.cmdloop(*a) if r.random() < .5 else p.cmdloop(**dict(zip(["intro"], a)))
 
 
 def op_detach(w):
@@ -1739,7 +1807,7 @@ class Compiler(Obj):
 def op_runInRepl(w):
     r = w.rng
     state = lambda: r.choice([{"compiler": Compiler(w), "ns": {"a": w.obj()}}] * 6 + [{"compiler": Compiler(w)}, {"ns": {}}])
-    p = server(w, _interact_state=r.choice([state()] * 8 + [None, {}]), _error_exc=w.fn("self._error_exc"))
+    p = server(w, _interact_state=r.choice([state()] * 8 + [None, {}]), _error_exc=told(w))
     system = types.SimpleNamespace(displayhook=w.obj())
     before = [["sys.displayhook", val(system.displayhook)]]
     w.sets = [(p, "self.", [lambda w: ("_interact_state", state())]), (system, "sys.", [lambda w: ("displayhook", w.obj())])]
@@ -1801,7 +1869,7 @@ def op_serverExc(w):
 
 def op_serverDefault(w):
     r = w.rng
-    p = server(w, _error_exc=w.fn("self._error_exc"))
+    p = server(w, _error_exc=told(w))
     a = r.choice(["x", "!x", "!!x", "", "!", " !x", "! x", text(r)])
 
     def run():
@@ -1892,4 +1960,4 @@ def out(rng, seen):
     also = more[1] if more[1:] else []
     left = [([val(vars(holder)[n])] if n in vars(holder) else None) for n in names] if holder is not None else []
     left += [[val(vars(o)[n])] for _, o, n in also]
-    return {"mod": "textlibs", "fn": "pdb.out", "op": name, "args": args if isinstance(args, Written) else [val(a) for a in args], "with": extra, "attrs": attrs, "script": w.script, "files": w.files, "names": [prefix + n for n in names] + [a[0] for a in also], "_py": [r, w.log, left]}
+    return {"mod": "textlibs", "fn": "pdb.out", "op": name, "args": args if isinstance(args, Written) else [val(a) for a in args], "left": [None if x is None else [val(x[0])] for x in getattr(args, "left", [])], "with": extra, "attrs": attrs, "script": w.script, "files": w.files, "names": [prefix + n for n in names] + [a[0] for a in also], "_py": [r, w.log, left]}

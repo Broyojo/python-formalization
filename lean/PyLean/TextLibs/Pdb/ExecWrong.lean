@@ -34,7 +34,13 @@ def indentW (strip : T → T) (blank : T → Bool) (more : Nat) : M V := do
     let _ ← call "readline.insert_text" [.str (List.replicate (if t.getLast? = some 58 then n + more else n) 32)]
     return .none
   else return .none
-def noEnd (t : T) : T := (t.reverse.dropWhile fun c => c = 13 ∨ c = 10).reverse
+def noEnd (t : T) : T := noTail t
+/-- A tab counts for eight blanks. -/
+theorem indent_wrong5 : ¬IndentLaw (do
+    let i ← call "readline.get_current_history_length"
+    let t ← text (← call "readline.get_history_item" [i])
+    let _ ← call "readline.insert_text" [.str (List.replicate (((noEnd t).takeWhile UnicodeObj.isSpace).map fun c => if c = 9 then 8 else 1).sum 32)]
+    return .none) := indent_wrong (cs "\tx") (by decide +kernel)
 /-- A colon makes no difference. -/
 theorem indent_wrong1 : ¬IndentLaw (indentW noEnd isspace 0) := indent_wrong (cs "  if x:") (by decide +kernel)
 /-- The line end is left, so that the colon is not seen. -/
@@ -123,9 +129,9 @@ def readW1 (first : T → T) (turn : T → M (T ⊕ Option V)) (refuse : T → X
 def awaitX : A := .error (builtinX "SyntaxError" [] awaitOutside)
 def nl (t : T) : T := t ++ cs "\n"
 /-- The first text has no line end. -/
-theorem read_wrong1 : ¬ReadLaw (readW1 id readTurn refused true) := read_wrong (cs "x") (tell [o 1]) (readS1 .none) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+theorem read_wrong1 : ¬ReadLaw (readW1 id readTurn (refused .none) true) := read_wrong (cs "x") (tell [o 1]) (readS1 .none) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 /-- A blank line comes with its blanks. -/
-theorem read_wrong2 : ¬ReadLaw (readW1 nl (fun b => do let c ← compileC b; if c ≠ .none then return .inr (some c) else match ← nextLine with | none => return .inr none | some l => return .inl (b ++ (cs "\n" ++ l))) refused true) :=
+theorem read_wrong2 : ¬ReadLaw (readW1 nl (fun b => do let c ← compileC b; if c ≠ .none then return .inr (some c) else match ← nextLine with | none => return .inr none | some l => return .inl (b ++ (cs "\n" ++ l))) (refused .none) true) :=
   read_wrong (cs "if x:") (tell [ok, ok, ok, .ok (st "  "), o 1]) (readS1 .none) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 /-- An await is taken without a shim too. -/
 theorem read_wrong3 : ¬ReadLaw (readW1 nl readTurn (fun b e => if e.text = awaitOutside then return V.list [.none, .str b, .bool true] else raise e) true) := read_wrong (cs "await x") (tell [awaitX]) (readS1 .none) (by decide +kernel) (by decide +kernel) (by decide +kernel)
@@ -133,10 +139,18 @@ theorem read_wrong3 : ¬ReadLaw (readW1 nl readTurn (fun b e => if e.text = awai
 theorem read_wrong4 : ¬ReadLaw (readW1 nl readTurn (fun b e => do if (← getA (cs "self.async_shim_frame")) ≠ .none then return V.list [.none, .str b, .bool true] else raise e) true) :=
   read_wrong (cs "x y") (tell [SE]) (readS1 (.obj 1)) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 /-- lastcmd is not the whole text. -/
-theorem read_wrong5 : ¬ReadLaw (readW1 nl readTurn refused false) := read_wrong (cs "if x:") (tell [ok, ok, ok, .ok (st "  y"), o 1]) (readS1 .none) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+theorem read_wrong5 : ¬ReadLaw (readW1 nl readTurn (refused .none) false) := read_wrong (cs "if x:") (tell [ok, ok, ok, .ok (st "  y"), o 1]) (readS1 .none) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 /-- An EOFError of input goes on. -/
-theorem read_wrong6 : ¬ReadLaw (readW1 nl (fun b => do let c ← compileC b; if c ≠ .none then return .inr (some c) else let l ← text (← call "input" [st "...   "]); return .inl (b ++ 10 :: if isspace l = true then [] else l)) refused true) :=
+theorem read_wrong6 : ¬ReadLaw (readW1 nl (fun b => do let c ← compileC b; if c ≠ .none then return .inr (some c) else let l ← text (← call "input" [st "...   "]); return .inl (b ++ 10 :: if isspace l = true then [] else l)) (refused .none) true) :=
   read_wrong (cs "if x:") (tell [ok, ok, ok, .error (builtinX "EOFError" [])]) (readS1 .none) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+/-- The code is None again when leaving the with statement raises. -/
+theorem read_wrong7 : ¬ReadLaw (fun n line w s => ElseO (compileC (nl line) w s) ["SyntaxError"] (fun e s => refused .none line e w s) fun code s =>
+    if code ≠ .none then some (.ok (V.list [code, .str line, .bool false]), s) else
+    ElseO (call "enter _enable_multiline_input" [] [] w s) ["SyntaxError"] (fun e s => refused .none line e w s) fun _ s =>
+    (iter readTurn n line w s).map fun q => match q.2 with
+      | (.ok (some code), s) => Else (leaving "_enable_multiline_input" w ((.ok (some code), s.put [(cs "self.lastcmd", .str q.1)]) : R (Option V))) ["SyntaxError"] (fun e s => refused .none q.1 e w s) fun _ s => (.ok (V.list [code, .str q.1, .bool false]), s)
+      | r => readEnd q.1 r w) := read_wrong (cs "if x:") (tell [ok, ok, o 7, awaitX]) (readS1 (.obj 1)) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-! ### default -/
 def defS : S := have_ [("self.curframe", .obj 1), ("self.stdin", .obj 2), ("self.stdout", .obj 3), ("sys.stdin", .obj 4), ("sys.stdout", .obj 5), ("sys.displayhook", .obj 6)]
@@ -148,9 +162,13 @@ def defaultW (start : T → T) (run : V → V → V → V → V → M V) (back :
     let (code, buffer, aw) ← triple (← call "self._read_code" [.str (start line)])
     if buffer = .none then return .none else
     fun w s => finally_ (run code buffer aw globals locals) (if back = true then puts [(cs "sys.stdout", sysV s "sys.stdout"), (cs "sys.stdin", sysV s "sys.stdin"), (cs "sys.displayhook", sysV s "sys.displayhook")] else return ()) w s)
-    (if told = true then ["BaseException"] else ["Exception"]) fun _ => do
-    let _ ← call "self._error_exc"
+    (if told = true then ["BaseException"] else ["Exception"]) fun e => do
+    let _ ← errorExc e
     return .none
+/-- _error_exc is called behind the except clause, where no exception is handled. -/
+theorem default_wrong7 : ¬DefaultLaw (fun l => altered (renamed "self._error_exc" fun c => { c with kw := [(cs "sys.exception()", .none)] }) (pdbDefault l)) := default_wrong (cs "x") [ok, ok, .error RT] (by decide +kernel)
+/-- Another exception is handled then. -/
+theorem default_wrong8 : ¬DefaultLaw (fun l => altered (renamed "self._error_exc" fun c => { c with kw := handling (builtinX "ValueError" [] (cs "x")) }) (pdbDefault l)) := default_wrong (cs "x") [ok, ok, .error RT] (by decide +kernel)
 def unbang (t : T) : T := if t.take 1 = [33] then Bd.strip (t.drop 1) else t
 def lineA (aw : Bool) : List A := [ok, ok, .ok (V.list [.obj 7, st "x", .bool aw])]
 /-- The blanks behind '!' stay. -/
@@ -183,7 +201,7 @@ def debugW (prompt : T → T) (caught : List String) (last : Bool) (arg : T) : M
   let p ← call "self._create_recursive_debugger"
   let _ ← call "setattr" [p, st "prompt", .str (prompt (← text (← getA (cs "self.prompt"))))]
   let _ ← call "self.message" [st "ENTERING RECURSIVE DEBUGGER"]
-  let _ ← tryX (do call "sys.call_tracing" [← call "run" [p], V.list [.str arg, globals, locals]]) caught fun _ => call "self._error_exc"
+  let _ ← tryX (do call "sys.call_tracing" [← call "run" [p], V.list [.str arg, globals, locals]]) caught errorExc
   let _ ← call "self.message" [st "LEAVING RECURSIVE DEBUGGER"]
   let _ ← call "self.start_trace"
   let c ← call "lastcmd" [p]
@@ -198,6 +216,8 @@ theorem debug_wrong2 : ¬DebugLaw (debugW (fun t => cs "(" ++ t ++ cs ") ") ["Ex
 theorem debug_wrong3 : ¬DebugLaw (debugW bracket [] true) := debug_wrong (cs "x") [ok, ok, ok, ok, ok, ok, ok, .error RT] (by decide +kernel)
 /-- lastcmd stays. -/
 theorem debug_wrong4 : ¬DebugLaw (fun a => if a = [] then doDebug a else debugW bracket ["Exception"] false a) := debug_wrong (cs "x") [] (by decide +kernel)
+/-- _error_exc is called behind the except clause. -/
+theorem debug_wrong5 : ¬DebugLaw (fun a => altered (renamed "self._error_exc" fun c => { c with kw := [(cs "sys.exception()", .none)] }) (doDebug a)) := debug_wrong (cs "x") [ok, ok, ok, ok, ok, ok, ok, .error RT] (by decide +kernel)
 theorem interact_wrong {p : V → M V} (l) (d : look [] (p .none (tell l) debS) ≠ look [] (doInteract .none (tell l) debS)) : ¬InteractLaw p := fun L => off _ (interact_iff.1 (L _ _ _)) d
 def interactW (over : Names → Names → Names) (kw : List (T × V)) (caught : List String) (_ : V) : M V := do
   let g ← namesM (← ofFrame "f_globals")
@@ -244,10 +264,24 @@ theorem async_wrong4 : ¬AsyncLaw (fun n f _ => setTraceAsync n f .none) := asyn
 /-- With breaks nothing goes on before the waiting. -/
 theorem async_wrong5 : ¬AsyncLaw (asyncW true (fun f _ => do
     set "self.async_awaitable" .none; let _ ← call "self.trace_dispatch" [f, st "opcode", .none]
-    if (← getA (cs "self.async_awaitable")) ≠ .none then tryX awaited ["Exception"] (fun _ => do let _ ← call "self._error_exc"; return .inl ()) else return .inr ()) asyncEnd) :=
+    if (← getA (cs "self.async_awaitable")) ≠ .none then tryX awaited ["Exception"] (fun e => do let _ ← errorExc e; return .inl ()) else return .inr ()) asyncEnd) :=
   async_wrong (.obj 1) .none (asyW 3 fun _ => ok) (asyS [(cs "self.breaks", .dict (.cons .none .nil))]) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 /-- The shim stays. -/
 theorem async_wrong6 : ¬AsyncLaw (asyncW true asyncTurn (return .none)) := async_wrong (.obj 1) .none (tell [ok, ok, o 4]) (asyS []) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+/-- An exception that is not the one of the await is told. -/
+theorem async_wrong7 : ¬AsyncLaw (asyncW true (fun f _ => do
+    set "self.async_awaitable" .none; let _ ← call "self.trace_dispatch" [f, st "opcode", .none]
+    if (← getA (cs "self.async_awaitable")) ≠ .none then tryX (awake f) ["Exception"] (fun _ => do let _ ← call "self._error_exc" [] [(cs "sys.exception()", .none)]; return .inl ()) else return .inr ()) asyncEnd) :=
+  async_wrong (.obj 1) .none (asyW 3 fun n => if n = 4 then .error RT else ok) (asyS []) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+theorem asyncArgs_law {p} (L : AsyncArgs p) : AsyncLaw fun n f c => p n (some f) (some c) := fun f c w s => L _ _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) w s
+/-- What is wrong with the arguments given is wrong. -/
+theorem asyncArgs_body {p} (h : ¬AsyncLaw p) : ¬AsyncArgs fun n f c => p n (dflt f .none) (dflt c .none) := fun L => h (asyncArgs_law L)
+theorem asyncArgs_wrong {p : Nat → Option V → Option V → World → S → Option (R V)} (w s) (h1 : (p 9 none none w s).isSome = true) (h2 : (setTraceAsync 9 .none .none w s).isSome = true) (d : (p 9 none none w s).map (look []) ≠ (setTraceAsync 9 .none .none w s).map (look [])) : ¬AsyncArgs p := fun L => by
+  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 h1; obtain ⟨b, hb⟩ := Option.isSome_iff_exists.1 h2
+  exact d (by rw [ha, hb, fin_one (L none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) w s) ((L none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) w s).2 9 a ha) ((async_proven .none .none w s).2 9 b hb)])
+/-- commands is an empty list when it is left out. -/
+theorem asyncArgs_wrong1 : ¬AsyncArgs (fun n f c => setTraceAsync n (dflt f .none) (dflt c .nil)) := asyncArgs_wrong (tell []) (asyS []) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 
 /-! ### The statements of the entries -/
 def ReadHere : Prop := IndentLaw autoIndent ∧ MultiLaw multilineInput ∧ ReadLaw readCode
@@ -256,6 +290,6 @@ def DefaultHere : Prop := ClosureLaw execInClosure ∧ AwaitLaw execAwait ∧ De
 theorem defaultHere : DefaultHere := ⟨fun _ _ _ _ _ => closure_iff.2 rfl, fun _ _ _ _ _ => await_iff.2 rfl, fun _ _ _ => default_iff.2 rfl⟩
 def InnerHere : Prop := NewLaw newDebugger ∧ DebugLaw doDebug ∧ InteractLaw doInteract ∧ MergeLaw merged
 theorem innerHere : InnerHere := ⟨fun _ _ => new_iff.2 rfl, fun _ _ _ => debug_iff.2 rfl, fun _ _ _ => interact_iff.2 rfl, merge_proven⟩
-def AsyncHere : Prop := AsyncLaw fun n frame commands => setTraceAsync n frame commands
-theorem asyncHere : AsyncHere := async_proven
+def AsyncHere : Prop := AsyncArgs setTraceAsyncA
+theorem asyncHere : AsyncHere := asyncArgs_proven
 end PyLean.TextLibs.Pdb.Out
