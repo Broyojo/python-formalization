@@ -6,6 +6,7 @@ The real function runs with each call of the outside replaced by one that writes
 
 import collections
 import doctest as D
+import pdb
 import sys
 import types
 import unittest
@@ -18,7 +19,7 @@ from textlibs_pdbout import LEFT, Left, Obj, Patch, given
 SEEN = collections.Counter()
 INT = [0, 1, 2, 3, 7, -1, 10 ** 4299, 10 ** 4300, -10 ** 4300]
 base_val = P.val
-MINE = (D._SpoofOut, D.TestResults, D.DocTest, D.DocTestRunner, D.DocTestCase)
+MINE = (D._SpoofOut, D.TestResults, D.DocTest, D.DocTestRunner, D.DocTestCase, D._TestClass)
 
 
 class Globals:
@@ -66,7 +67,7 @@ def val(x):
         return {"m": "self"}
     if type(x) is D.Example:
         return [val(v) for v in (x.source, x.want, x.exc_msg, x.lineno, x.indent, x.options)]
-    if isinstance(x, (list, tuple)):
+    if isinstance(x, (list, tuple, type({}.keys()))):
         return [val(v) for v in x]
     if type(x) is int and abs(x) >= 10 ** 100:
         return {"i": "-+"[x > 0] + "%x" % abs(x)}
@@ -1958,8 +1959,136 @@ def op_docFileSuite(w):
     return [paths, k], None, [], run
 
 
+# Scripts, the debug functions, _TestClass and _test
+def op_script(w):
+    r = w.rng
+    s = docstring(w) if r.random() < .6 else "".join(r.choice(["#\n", ">>> #\n", ">>> 1\n", "2\n", "\n", " \n", "a \n", "x", "  b\t\n", ">>> f(\n... 1)\n", "# c\n", "\u2028\n"]) for _ in range(r.randrange(8)))
+    s = r.choice([None, 5, True]) if r.random() < .05 else s
+    flags, run = table(w, lambda: D.script_from_examples(s))
+    return [flags, s], None, [], run
+
+
+def op_testSource(w):
+    r = w.rng
+    w.bad = r.choice([0, .03, .1])
+    name = r.choice(["n", "n", "n", None, 1, Side(w)])
+
+    def one(w):
+        o, v = Ob(w), Side(w)
+        v.place = {"x": v}, "x"
+        o.gives = {"name": lambda w: r.choice(["n", "n", "m", True, v])}
+        return o
+
+    def finder(w):
+        o = Ob(w)
+        o.find = lambda *a: w.call("find", (o, *a), {}, lambda w: [one(w) for _ in range(r.randrange(4))])
+        return o
+    error = w.fn("ValueError", lambda w: P.make(r.choice([ValueError, ValueError, UnicodeDecodeError]), "t"))
+    m = w.some()
+
+    def run():
+        with Patch((D, "_normalize_module", w.fn("_normalize_module")), (D, "DocTestFinder", w.fn("DocTestFinder", finder)), (D, "ValueError", error), (D, "script_from_examples", w.fn("script_from_examples"))):
+            return D.testsource(m, name)
+    return [m, name], None, [], run
+
+
+def op_debugSrc(w):
+    t = w.some()
+    left, call = given(w, "pm", "globs")
+
+    def run():
+        with Patch((D, "script_from_examples", w.fn("script_from_examples")), (D, "debug_script", w.fn("debug_script"))):
+            return call(D.debug_src, t)
+    return Left([t], *left), None, [], run
+
+
+class Debugger(Ob):
+    def run(self, *a):
+        return self.w.call("run", (self, *a))
+
+    def interaction(self, frame, tb):
+        assert tb is sys.exception().__traceback__
+        return self.w.call("interaction", (self, frame, [Marked("traceback"), sys.exception()]))
+
+    def reset(self):
+        return self.w.call("reset", (self,))
+
+
+def op_debugScript(w):
+    r = w.rng
+    w.bad = r.choice([0, .1, .4])
+    t = r.choice(["x = 1\n", "it's\n\t\\é\x00\u2028", "", None, 5, 10 ** 4300, Ob(w), Tup.of(w), Tup.of(w, "x"), Tup.of(w, "x", Ob(w))])
+    left, call = given(w, "pm", "globs", some=lambda w, n: r.choice([True, True, False, None, 1, w.obj()]) if n == "pm" else r.choice([None, {}, 0, Ob(w), Ob(w)]))
+
+    def run():
+        with Patch((D, "exec", w.fn("exec")), (D, "print", w.fn("print")), (pdb, "Pdb", w.fn("pdb.Pdb", Debugger))):
+            return call(D.debug_script, t)
+    return Left([t], *left), None, [], run
+
+
+def op_debugOne(w):
+    m, n = w.some(), w.some()
+    left, call = given(w, "pm")
+
+    def run():
+        with Patch((D, "_normalize_module", w.fn("_normalize_module", lambda w: w.rng.choice([Thing(w)] * 6 + [None, "x", 5]))), (D, "testsource", w.fn("testsource")), (D, "debug_script", w.fn("debug_script"))):
+            return call(D.debug, m, n)
+    return Left([m, n], *left), None, [], run
+
+
+class Powered(Ob):
+    def __pow__(self, o):
+        return self.w.call("**", (self, o))
+
+
+def of_class(method, *a):
+    def op(w):
+        t = object.__new__(D._TestClass)
+        if w.rng.random() < .95:
+            t.val = w.rng.choice([None, True, False, 0, 3, -7, 10 ** 4300, "", "x", Powered(w), Powered(w)])
+        a_ = [thing(w) for _ in a]
+        return a_, t, ["val"], lambda: getattr(t, method)(*a_)
+    return op
+
+
+op_tcInit, op_tcSquare, op_tcGet = of_class("__init__", "val"), of_class("square"), of_class("get")
+
+
+class Path(Ob):
+    def insert(self, *a):
+        return self.w.call("sys.path.insert", a)
+
+    def __delitem__(self, i):
+        assert i == 0
+        return self.w.call("del sys.path[0]")
+
+
+METHODS.update({"add_argument": None, "parse_args": lambda w: w.arguments})
+
+
+def op_testMain(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .02, .05])
+    args = w.arguments = Ob(w)
+    counts = lambda w: (r.choice([0, 0, 0, 1, 7]), r.randrange(9))
+
+    def patched():
+        old = sys.modules["argparse"]
+        sys.modules["argparse"] = types.SimpleNamespace(ArgumentParser=w.fn("argparse.ArgumentParser", Ob))
+        split = w.fn("os.path.split", lambda w: (r.choice(["", "/d", "d"]), r.choice(["m.py", "m.py", ".py", "é.py", "x"])))
+        try:
+            with Patch((D, "sys", types.SimpleNamespace(path=Path(w))), (D, "os", types.SimpleNamespace(path=types.SimpleNamespace(split=split))), (D, "__import__", w.fn("__import__")), (D, "testmod", w.fn("testmod", counts)), (D, "testfile", w.fn("testfile", counts))):
+                return D._test()
+        finally:
+            sys.modules["argparse"] = old
+    flags, run = table(w, patched)
+    names = list(flags) + (["X", "it's"] if r.random() < .1 else [])
+    args.gives = {"file": lambda w: [r.choice(["d/m.py", "m.py", ".py", "f.txt", "py", "", "m.pyc", "a.py.txt"]) for _ in range(r.choice([0, 1, 1, 2, 3]))], "verbose": lambda w: r.choice([True, False]), "option": lambda w: [r.choice(names) for _ in range(r.randrange(4) if names else 0)], "fail_fast": truth}
+    return [flags], None, [], run
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"runCase": 6, "docTestSuite": 5, "addFailure": 3, "docFileTest": 3, "failureText": 4, "testmod": 4, "testfile": 4, "runExamples": 2, "setReportflags": 2, "debugRun": 2, "runInner": 14, "summarize": 6, "runTest": 6, "patchedGetlines": 5, "failureHeader": 4, "merge": 3, "recordOutcome": 3, "runnerInit": 2, "checkOutput": 10, "outputDifference": 7, "toAscii": 2, "fancyDiff": 3, "finderStep": 9, "findLineno": 9, "find": 6, "fromModule": 4, "getTest": 4, "parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
+WEIGHTS = {"script": 6, "testSource": 3, "debugScript": 4, "testMain": 6, "runCase": 6, "docTestSuite": 5, "addFailure": 3, "docFileTest": 3, "failureText": 4, "testmod": 4, "testfile": 4, "runExamples": 2, "setReportflags": 2, "debugRun": 2, "runInner": 14, "summarize": 6, "runTest": 6, "patchedGetlines": 5, "failureHeader": 4, "merge": 3, "recordOutcome": 3, "runnerInit": 2, "checkOutput": 10, "outputDifference": 7, "toAscii": 2, "fancyDiff": 3, "finderStep": 9, "findLineno": 9, "find": 6, "fromModule": 4, "getTest": 4, "parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
 
 
 def gen_case(rng):

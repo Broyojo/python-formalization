@@ -6,6 +6,7 @@ import PyLean.TextLibs.Dt.Runner
 import PyLean.TextLibs.Dt.Debug
 import PyLean.TextLibs.Dt.Tests
 import PyLean.TextLibs.Dt.Cases
+import PyLean.TextLibs.Dt.Script
 
 /-! `dt.` difftest cases, see difftest/textlibs_doctest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -125,6 +126,15 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "fileFailure", [e] => return fileFailure e
   | "docFileTest", [f, k] => do match ← left j with | [a, b, c, d, e] => return docFileTestA f ⟨a, b, c, d, e⟩ ((namesOf k).getD []) | _ => throw s
   | "docFileSuite", [l, k] => return docFileSuite (l.members.getD []) ((namesOf k).getD [])
+  | "script", [f, t] => return scriptFrom (flagsV f) t
+  | "testSource", [m, n] => return testSource m n
+  | "debugSrc", [t] => do match ← left j with | [a, b] => return debugSrcA t a b | _ => throw s
+  | "debugScript", [t] => do match ← left j with | [a, b] => return debugScriptA t a b | _ => throw s
+  | "debugOne", [m, n] => do match ← left j with | [a] => return debugOneA m n a | _ => throw s
+  | "tcInit", [v] => return tcInit v
+  | "tcSquare", _ => return tcSquare
+  | "tcGet", _ => return tcGet
+  | "testMain", [f] => return testMain (flagsV f)
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

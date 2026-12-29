@@ -1,0 +1,40 @@
+id: textlibs-doctest-case-run-without-result
+title: "doctest: DocTestCase.run() without a result reports every test as an error since 3.15"
+priority: P3
+kind: regression
+module: textlibs
+status: new
+files: [Lib/doctest.py]
+functions: [DocTestCase.run, DocTestCase.runTest, _DocTestCaseRunner.report_success]
+summary: |
+  DocTestCase.run(result=None) keeps its argument in _test_result and calls unittest.TestCase.run, which makes a result of its own for None. The runner reports to _test_result, so it calls None.addSubTest: a doctest that passes ends as an error, AttributeError "'NoneType' object has no attribute 'addSubTest'". The same happens for case(), which is run(). 3.14 has no error.
+likelihood: |
+  Medium to low. The runners of unittest always give a result. A single case that is run by hand, or in a debugger or notebook, has none.
+maybe_intended: |
+  No. The documentation of TestCase.run says what a missing result means, and only the new doctest code does not follow it.
+reproducer: |
+  import doctest
+  test = doctest.DocTestParser().get_doctest('>>> 1 + 1\n2\n', {}, 'two', None, None)
+  case = doctest.DocTestCase(test)
+  result = case.run()
+  print(result)
+  for _, text in result.errors:
+      print(text.splitlines()[-1])
+      if 'addSubTest' in text:
+          print('REPRODUCED textlibs-doctest-case-run-without-result')
+expected: |
+  A result with run=1 and no error, as in 3.14.
+observed: |
+  run=1 errors=1, AttributeError "'NoneType' object has no attribute 'addSubTest'", on python3 3.15.2 and main (cpython-main/python.exe, 3.16.0a2+dev). REPRODUCED (twice each). /usr/bin/python3.14 (3.14.4) gives run=1 errors=0, twice.
+promised_by: |
+  Doc/library/unittest.rst, TestCase.run: "If result is omitted or None, a temporary result object is created (by calling the defaultTestResult() method) and used."
+cause: |
+  Lib/doctest.py:2388-2390 keeps the argument, not the result that TestCase.run makes; Lib/doctest.py:2395 gives it to _DocTestCaseRunner, whose reports (:2321-2338) use it.
+possible_fix: |
+  In DocTestCase.run, make the result by self.defaultTestResult() when it is None and call its startTestRun and stopTestRun, as TestCase.run does; or keep the result in a method that TestCase.run calls with the real one.
+duplicates:
+  issues: []
+  related: [108885, 134890]
+  queries: ["DocTestCase run without result", "DocTestCase addSubTest NoneType", "doctest addSubTest", "doctest subtests result None", "DocTestSuite run NoneType object has no attribute addSubTest", "doctest unittest subTest in:title", "_DocTestCaseRunner", "doctest TestResult None in:title", "DocTestCase in:title", "doctest regression 3.15", "doctest addSubTest AttributeError", "all unquoted, with --include-prs, open and closed; the comments of 108885 read for None"]
+lean:
+  property: none of its own. The proven entries doctest-case-runner and doctest-case state that run keeps None and that a report to None is this AttributeError.
