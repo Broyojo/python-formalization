@@ -18,6 +18,7 @@ import textlibs_pdbout as P
 from textlibs_pdbout import LEFT, Left, Patch, given
 
 SEEN = collections.Counter()
+OUTCOME = C._Outcome
 SENTINEL = C._subtest_msg_sentinel
 base_val = P.val
 OWN = {"n", "w", "gives", "ret", "__class__", "__dict__"}
@@ -34,7 +35,7 @@ def val(x):
         return {"m": "sentinel"}
     if isinstance(x, C.TestCase):
         return {"m": "other" if "is_other" in vars(x) else "self"}
-    if isinstance(x, C._Outcome):
+    if isinstance(x, OUTCOME):
         return {"m": "outcome"}
     if type(x) is types.FunctionType and x.__name__ in ("decorator", "skip_wrapper"):
         return [{"m": x.__name__}, val(closure(x)["reason"])]
@@ -50,6 +51,8 @@ P.val = val
 
 def op2(name):
     def f(self, other):
+        if self.w.swapped(self, other):     # Python asked the right side, for a left side without an answer
+            return self.w.call(name, (other, self), {}, boolish, [TypeError])
         return self.w.call(name, (self, other), {}, boolish, [TypeError])
     return f
 
@@ -91,6 +94,13 @@ class Ob(P.Obj):
 
 
 class World(P.World):
+    pairs = staticmethod(lambda: [])
+
+    def swapped(self, a, b):
+        """Is it b == a that is computed? pairs gives the sides that can be compared now."""
+        l = self.pairs()
+        return any(x is b and y is a for x, y in l) and not any(x is a and y is b for x, y in l)
+
     def obj(self):
         return Ob(self)
 
@@ -336,7 +346,7 @@ def case(w, attrs, methods=(), base=C.TestCase, asks={}, keep=False, sets=True):
     for n, f in attrs.items():
         if keep or w.rng.random() < .97:
             o.__dict__[n] = f(w)
-    if sets:
+    if sets and attrs:
         w.sets = [*w.sets, (o, "self.", [lambda w, n=n, f=f: (n, f(w)) for n, f in attrs.items()])]
     return o, k
 
@@ -488,6 +498,7 @@ def comparing(attrs, base, same_class):
         before = [["self." + n, val(v)] for n, v in vars(a).items()] + [["other." + n, val(v)] for n, v in vars(b).items()]
         w.sets = [(a, "self.", [lambda w, n=n: (n, attrs[n](w)) for n in attrs])]
         b.__dict__["is_other"] = 1
+        w.pairs = lambda: [(a.__dict__[n], b.__dict__[n]) for n in attrs if n in a.__dict__ and n in b.__dict__]
         if same_class:
             same = w.rng.random() < .8
             if not same:

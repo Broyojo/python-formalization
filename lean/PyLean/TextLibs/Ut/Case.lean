@@ -209,31 +209,48 @@ theorem shortDescription_iff {c w s y} : ShortDescriptionAt c s y ↔ y = shortD
     simp only [ite_run]; simp only [shortText_iff, exists_eq_left]
     exact ⟨fun l => (if_iff Iff.rfl Iff.rfl).1 (l.1 t rfl), fun l => ⟨fun _ q => (by cases q; exact (if_iff Iff.rfl Iff.rfl).2 l), fun q => absurd rfl (q t)⟩⟩
   | _ => exact other _ fun _ q => by cases q
-/-- `strclass(self.__class__)`, as a text -/
+/-- `self.a == other.a and self.b == other.b and ...`: an answer of `==` that is an object is asked for its truth, but the last one is not. -/
+def sameFields (c : T) : List String → M V
+  | [] => return .bool true
+  | n :: l => do
+    let r ← eqM (← fieldM "self" c n) (← fieldM "other" c n)
+    if l = [] then return r else if (← truthM r) = true then sameFields c l else return r
+def SameFields (c : T) (w : World) (y : R V) : List String → S → Prop
+  | [], s => y = (.ok (.bool true), s)
+  | n :: l, s => Field s "self" c n y fun a => Field s "other" c n y fun b => Compared a b w s y fun r s =>
+    (l = [] → y = (.ok r, s)) ∧ (¬l = [] → Truth r w s y fun t s => (t = true → SameFields c w y l s) ∧ (¬t = true → y = (.ok r, s)))
+theorem sameFields_iff {c w y} : ∀ l s, SameFields c w y l s ↔ y = sameFields c l w s
+  | [], _ => Iff.rfl
+  | n :: l, s => by
+    unfold sameFields; simp only [bind_run, ite_run]
+    exact field_iff fun _ => field_iff fun _ => compared_iff fun _ _ => if_iff Iff.rfl (truth_iff fun _ _ => if_iff (sameFields_iff l _) Iff.rfl)
+/-- `strclass(self.__class__)`. The compiler makes `"%s.%s" % (a, b)` to an f-string, so the text of a is made before b is looked up. -/
 def className (c : T) : M V := call "strclass" [.meth c]
 def caseIdU (c : T) : M V := do
-  let k ← className c; let n ← sf c "_testMethodName"
-  let k ← strM k; let n ← strM n
+  let k ← strM (← className c)
+  let n ← strM (← sf c "_testMethodName")
   return .str (k ++ (cs "." ++ n))
 def caseStr (c : T) : M V := do
-  let n ← sf c "_testMethodName"; let k ← className c; let m ← sf c "_testMethodName"
-  let n ← strM n; let k ← strM k; let m ← strM m
+  let n ← strM (← sf c "_testMethodName")
+  let k ← strM (← className c)
+  let m ← strM (← sf c "_testMethodName")
   return .str (n ++ (cs " (" ++ (k ++ (cs "." ++ (m ++ cs ")")))))
 def caseReprU (c : T) : M V := do
-  let k ← className c; let n ← sf c "_testMethodName"
-  let k ← strM k; let n ← strM n
+  let k ← strM (← className c)
+  let n ← strM (← sf c "_testMethodName")
   return .str (cs "<" ++ (k ++ (cs " testMethod=" ++ (n ++ cs ">"))))
-def caseEqU (c : T) (same : Bool) : M V := if same = false then return notImpl else sameAll c ["_testMethodName"]
+def caseEqU (c : T) (same : Bool) : M V := if same = false then return notImpl else sameFields c ["_testMethodName"]
 def caseHashU (c : T) : M V := do call "hash" [V.list [.meth c, ← sf c "_testMethodName"]]
-def CaseIdUAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "strclass" [.meth c] s) y fun k s => Self s c "_testMethodName" y fun n => Str k w s y fun k s => Str n w s y fun n s => y = (.ok (.str (k ++ (cs "." ++ n))), s)
-def CaseStrAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_testMethodName" y fun n => On (w.ask "strclass" [.meth c] s) y fun k s => Self s c "_testMethodName" y fun m => Str n w s y fun n s => Str k w s y fun k s => Str m w s y fun m s => y = (.ok (.str (n ++ (cs " (" ++ (k ++ (cs "." ++ (m ++ cs ")")))))), s)
-def CaseReprUAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "strclass" [.meth c] s) y fun k s => Self s c "_testMethodName" y fun n => Str k w s y fun k s => Str n w s y fun n s => y = (.ok (.str (cs "<" ++ (k ++ (cs " testMethod=" ++ (n ++ cs ">"))))), s)
+def CaseIdUAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "strclass" [.meth c] s) y fun k s => Str k w s y fun k s => Self s c "_testMethodName" y fun n => Str n w s y fun n s => y = (.ok (.str (k ++ (cs "." ++ n))), s)
+def CaseStrAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_testMethodName" y fun n => Str n w s y fun n s => On (w.ask "strclass" [.meth c] s) y fun k s => Str k w s y fun k s => Self s c "_testMethodName" y fun m => Str m w s y fun m s => y = (.ok (.str (n ++ (cs " (" ++ (k ++ (cs "." ++ (m ++ cs ")")))))), s)
+def CaseReprUAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "strclass" [.meth c] s) y fun k s => Str k w s y fun k s => Self s c "_testMethodName" y fun n => Str n w s y fun n s => y = (.ok (.str (cs "<" ++ (k ++ (cs " testMethod=" ++ (n ++ cs ">"))))), s)
 def CaseHashUAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_testMethodName" y fun n => y = w.ask "hash" [V.list [.meth c, n]] s
 theorem caseIdU_iff {c w s y} : CaseIdUAt c w s y ↔ y = caseIdU c w s := by unfold caseIdU CaseIdUAt className; utc
 theorem caseStr_iff {c w s y} : CaseStrAt c w s y ↔ y = caseStr c w s := by unfold caseStr CaseStrAt className; utc
 theorem caseReprU_iff {c w s y} : CaseReprUAt c w s y ↔ y = caseReprU c w s := by unfold caseReprU CaseReprUAt className; utc
 theorem caseHashU_iff {c w s y} : CaseHashUAt c w s y ↔ y = caseHashU c w s := by unfold caseHashU CaseHashUAt; utc
-theorem caseEqU_iff {c b w s y} : EqAt ["_testMethodName"] c b w s y ↔ y = caseEqU c b w s := by unfold caseEqU; rw [ite_run]; exact if_iff Iff.rfl (fields_iff _ _)
+def CaseEqUAt (c : T) (same : Bool) (w : World) (s : S) (y : R V) : Prop := (same = false → y = (.ok (.meth (cs "NotImplemented")), s)) ∧ (¬same = false → SameFields c w y ["_testMethodName"] s)
+theorem caseEqU_iff {c b w s y} : CaseEqUAt c b w s y ↔ y = caseEqU c b w s := by unfold caseEqU; rw [ite_run]; exact if_iff Iff.rfl (sameFields_iff _ _)
 
 /-! ### Reports to a result (:599-654) -/
 /-- `f = o.n`, where an AttributeError goes to h -/
@@ -311,15 +328,15 @@ def ftHook (n : String) (c : T) : M V := do if (← sf c n) = .none then return 
 def ftRun (c : T) : M V := do let _ ← callV (← sf c "_testFunc"); return .none
 def ftId (c : T) : M V := do readP (← sf c "_testFunc") "__name__"
 def ftFields : List String := ["_setUpFunc", "_tearDownFunc", "_testFunc", "_description"]
-def ftEq (c : T) (other : V) : M V := do if (← call "isinstance" [other, .meth c]).truth = false then return notImpl else sameAll c ftFields
+def ftEq (c : T) (other : V) : M V := do if (← call "isinstance" [other, .meth c]).truth = false then return notImpl else sameFields c ftFields
 def ftHash (c : T) : M V := do call "hash" [V.list (.meth c :: (← fieldsOf c ftFields))]
 def ftStr (c : T) : M V := do
-  let k ← className c; let n ← readP (← sf c "_testFunc") "__name__"
-  let k ← strM k; let n ← strM n
+  let k ← strM (← className c)
+  let n ← strM (← readP (← sf c "_testFunc") "__name__")
   return .str (k ++ (cs " (" ++ (n ++ cs ")")))
 def ftRepr (c : T) : M V := do
-  let k ← className c; let f ← sf c "_testFunc"
-  let k ← strM k; let f ← strM f
+  let k ← strM (← className c)
+  let f ← strM (← sf c "_testFunc")
   return .str (cs "<" ++ (k ++ (cs " tec=" ++ (f ++ cs ">"))))
 def ftShort (c : T) : M V := do
   let d ← sf c "_description"
@@ -343,14 +360,14 @@ def FtRunAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_testFunc"
 theorem ftRun_iff {c w s y} : FtRunAt c w s y ↔ y = ftRun c w s := by unfold ftRun FtRunAt; utc
 def FtIdAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_testFunc" y fun f => ReadP f "__name__" w s y fun n s => y = (.ok n, s)
 theorem ftId_iff {c w s y} : FtIdAt c w s y ↔ y = ftId c w s := by unfold ftId FtIdAt; simp only [bind_run]; exact self_iff fun _ => readP_run
-def FtEqAt (c : T) (other : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "isinstance" [other, .meth c] s) y fun b s => EqAt ["_setUpFunc", "_tearDownFunc", "_testFunc", "_description"] c b.truth w s y
-theorem ftEq_iff {c o w s y} : FtEqAt c o w s y ↔ y = ftEq c o w s := by unfold ftEq FtEqAt; simp only [bind_run, ite_run, ask_run]; exact on_iff fun _ _ => if_iff Iff.rfl (fields_iff _ _)
+def FtEqAt (c : T) (other : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "isinstance" [other, .meth c] s) y fun b s => (b.truth = false → y = (.ok (.meth (cs "NotImplemented")), s)) ∧ (¬b.truth = false → SameFields c w y ["_setUpFunc", "_tearDownFunc", "_testFunc", "_description"] s)
+theorem ftEq_iff {c o w s y} : FtEqAt c o w s y ↔ y = ftEq c o w s := by unfold ftEq FtEqAt; simp only [bind_run, ite_run, ask_run]; exact on_iff fun _ _ => if_iff Iff.rfl (sameFields_iff _ _)
 def FtHashAt (c : T) (w : World) (s : S) (y : R V) : Prop := Field s "self" c "_setUpFunc" y fun a => Field s "self" c "_tearDownFunc" y fun b => Field s "self" c "_testFunc" y fun f => Field s "self" c "_description" y fun d => y = w.ask "hash" [V.list [.meth c, a, b, f, d]] s
 theorem ftHash_iff {c w s y} : FtHashAt c w s y ↔ y = ftHash c w s := by
   unfold ftHash ftFields fieldsOf fieldsOf fieldsOf fieldsOf fieldsOf; simp only [bind_run, then_then, pure_run, then_ok]
   exact field_iff fun _ => field_iff fun _ => field_iff fun _ => field_iff fun _ => Iff.rfl
-def FtStrAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "strclass" [.meth c] s) y fun k s => Self s c "_testFunc" y fun f => ReadP f "__name__" w s y fun n s => Str k w s y fun k s => Str n w s y fun n s => y = (.ok (.str (k ++ (cs " (" ++ (n ++ cs ")")))), s)
-def FtReprAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "strclass" [.meth c] s) y fun k s => Self s c "_testFunc" y fun f => Str k w s y fun k s => Str f w s y fun f s => y = (.ok (.str (cs "<" ++ (k ++ (cs " tec=" ++ (f ++ cs ">"))))), s)
+def FtStrAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "strclass" [.meth c] s) y fun k s => Str k w s y fun k s => Self s c "_testFunc" y fun f => ReadP f "__name__" w s y fun n s => Str n w s y fun n s => y = (.ok (.str (k ++ (cs " (" ++ (n ++ cs ")")))), s)
+def FtReprAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "strclass" [.meth c] s) y fun k s => Str k w s y fun k s => Self s c "_testFunc" y fun f => Str f w s y fun f s => y = (.ok (.str (cs "<" ++ (k ++ (cs " tec=" ++ (f ++ cs ">"))))), s)
 theorem ftStr_iff {c w s y} : FtStrAt c w s y ↔ y = ftStr c w s := by unfold ftStr FtStrAt className; utc
 theorem ftRepr_iff {c w s y} : FtReprAt c w s y ↔ y = ftRepr c w s := by unfold ftRepr FtReprAt className; utc
 /-- The first line, before anything is taken off its ends; None when it is blank -/
