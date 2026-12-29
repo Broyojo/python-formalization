@@ -26,6 +26,7 @@ SPEC.loader.exec_module(V)
 SEEN = collections.Counter()
 xs_val = X.val
 SELVES = V.IMAP4, V._Authenticator
+IDLE = V.Idler
 me = object()
 
 
@@ -34,6 +35,10 @@ def val(x):
         return {"m": "process"}
     if type(x) is types.MethodType and issubclass(type(x.__self__), V.IMAP4):
         return {"m": "self." + x.__name__}
+    if issubclass(type(x), IDLE):
+        return {"m": "idler"}
+    if type(x) is float:
+        return {"m": repr(x)}
     if issubclass(type(x), SELVES):
         return {"m": "self"}
     if type(x) is Date:
@@ -88,6 +93,7 @@ class It(X.It):
         x = self.w.call("[]", (pair, self), {}, lambda w: w.rng.choice(pair))
         return 0 if x is pair[0] else 1
 
+    __rsub__ = lambda self, o: self.w.call("-", (o, self), {}, thing)
     __ne__ = lambda self, o: self.w.call("!=", (self, o), {}, X.truth)
     __contains__ = lambda self, x: self.w.call("in", (x, self), {}, X.truth)
 
@@ -532,7 +538,17 @@ class Socketed(M.World):
         w, r = self, self.rng
         exc = {"_get_line": [TimeoutError, E._responsetimeout, E.abort], "send": [OSError, TimeoutError, P.EXC[-3], E.abort], "_get_response": [E.abort, E.readonly, E.error], "_get_tagged_response": [E.abort, E.readonly, E.error, OSError]}.get(n)
         change = None
-        if n == "_match" and w.op != "match":
+        if w.op.startswith("idler") and n in ("_command", "_get_response", "_append_untagged", "_command_complete"):
+            exc = {"_get_response": [E._responsetimeout, E._responsetimeout, E.abort], "_command_complete": [OSError, E.abort], "_command": [OSError, E.abort, KeyboardInterrupt]}.get(n)
+            if n == "_get_response" and w.op == "idlerPop" and r.random() < .9:
+                change = "_idle_responses", waiting(w) if r.random() < .3 else [response(w)]
+            if n == "_get_response" and w.op == "idlerEnter" and r.random() < .4:
+                change = TC, {b"AA1": result(w)}
+            if n == "_command" and w.op == "idlerEnter" and r.random() < .8:
+                change = TC, {b"AA1": None}
+            give = {"_command": lambda w: b"AA1" if r.random() < .95 else value(w), "_get_response": lambda w: r.choice([None, None, b"* OK", b"AA1 OK"]) if r.random() < .9 else tool(w), "_append_untagged": lambda w: None,
+                    "_command_complete": lambda w: (r.choice(["OK", "NO", tool(w)]), [dataish(w)] if r.random() < .85 else r.choice([[], [1, 2], None, tool(w)])) if r.random() < .9 else r.choice([(), ("a",), None, tool(w)])}[n]
+        elif n == "_match" and w.op != "match":
             yes = {"response": .6}.get(w.op, .5) if not w.short else .25
             hit = r.random() < yes
             change = "mo", Mo(w) if hit else None
@@ -556,7 +572,7 @@ class Socketed(M.World):
         if n == "_simple_command" and w.op == "select" and r.random() < .6 and "untagged_responses" in vars(o):
             change = "untagged_responses", {k: [dataish(w)] for k in r.sample(["READ-ONLY", "EXISTS", "FLAGS"], r.randrange(4))}
         w.short = w.short or r.random() < .3
-        bad, w.bad = w.bad, .2 if exc and n != "_get_response" else w.bad
+        bad, w.bad = w.bad, .35 if w.op == "idlerPop" else .2 if exc and n != "_get_response" else w.bad
         try:
             return w.call("self." + n, a, k, give, exc)
         finally:
@@ -721,6 +737,121 @@ MACHINE |= {"noop": machine("noop", lambda w: [], [UR]), "enable": machine("enab
             "select": machine("select", lambda w: [], [UR, "is_readonly", "state"], [("mailbox", thing), ("readonly", X.truth)]), "starttls": machine("starttls", lambda w: [], ["_tls_established", "capabilities", "sock", "host"], [("ssl_context", lambda w: None if w.rng.random() < .3 else tool(w))])}
 
 
+class Idling(V.Idler):
+    """_pop and __next__ as calls, where the other methods use them"""
+    _pop = lambda self, *a: self.w.call("idler._pop", a, {}, response)
+    __next__ = lambda self: self.w.call("next", (self,), {}, response, [StopIteration, StopIteration, E.error, OSError])
+
+
+Idling.__name__ = "Idler"
+IDLER = ["_duration", "_deadline", "_imap", "_tag", "_saved_state"]
+
+
+def response(w):
+    """What is in _idle_responses"""
+    r = w.rng
+    return (r.choice(["FETCH", "OK", "", None, "EXISTS"]) if r.random() < .93 else tool(w), [dataish(w) for _ in range(r.randrange(4))] if r.random() < .9 else tool(w)) if r.random() < .93 else r.choice([(), ("a",), ("a", "b", "c"), ("a", 5), ("a", "bc"), None, 5, "ab", "", b"ab", b"", bytearray(b"a"), bytearray(b""), {0: "x"}, {"a": 1}, tool(w), tool(w), tool(w)])
+
+
+def waiting(w):
+    return [response(w) for _ in range(w.rng.choice([0, 0, 1, 1, 2, 3]))]
+
+
+def seconds(w):
+    """A timeout or a duration; float() of it is a call"""
+    return w.rng.choice([None, None, 5, 1, 0, -1, True, False]) if w.rng.random() < .6 else tool(w) if w.rng.random() < .85 else known(w)
+
+
+def idling(f, args, defaults=()):
+    def op(w):
+        r = w.rng
+        w.__class__, w.short, w.part, w.member, w.octets, w.words = Socketed, False, part_of(f), dataish, bits, False
+        w.right = None
+        o, i = Machine.__new__(Machine), Idling.__new__(Idling)
+        vars(o)["w"] = vars(i)["w"] = w
+        state = STATE | {"_idle_responses": waiting, "_idle_capture": lambda w: r.random() < .5, "state": lambda w: r.choice(["IDLING", "IDLING", "IDLING", "AUTH"]) if r.random() < .95 else tool(w)}
+        if f == "__enter__":
+            state |= {"_idle_responses": lambda w: [] if r.random() < .93 else waiting(w), "_idle_capture": lambda w: False if r.random() < .93 else X.truth(w),
+                      TC: lambda w: {b"AA1": None if r.random() < .5 else result(w)} | ({b"AA2": None} if r.random() < .3 else {}) if r.random() < .95 else {}}
+        if f == "__init__":
+            state |= {"capabilities": lambda w: tuple(r.sample(["IDLE", "STARTTLS", "IMAP4REV1"], r.randrange(1, 4))) if r.random() < .9 else r.choice([(), ["IDLE"], "xIDLE", b"IDLE", {"IDLE": 1}, None, tool(w)])}
+        fields = {"__init__": ["capabilities", "sock"], "__enter__": ["debug", "_idle_responses", "_idle_capture", "state", TC, "continuation_response"], "__exit__": ["debug", "_idle_responses", "_idle_capture", "state"],
+                  "_pop": ["debug", "_idle_responses", "state"], "__next__": ["debug"], "burst": ["sock"]}.get(f, [])
+        for n in fields:
+            if r.random() < .985:
+                vars(o)[n] = state[n](w)
+        if f != "__init__":
+            own = {"_duration": seconds, "_deadline": lambda w: tool(w) if r.random() < .8 else seconds(w), "_imap": lambda w: o, "_tag": lambda w: b"AA1" if r.random() < .95 else r.choice([None, b"no", tool(w)]), "_saved_state": lambda w: r.choice(["AUTH", "SELECTED", None])}
+            for n, g in own.items():
+                if r.random() < .985:
+                    vars(i)[n] = g(w)
+        attrs = [["self." + n, val(v)] for n, v in vars(o).items() if n != "w"] + [["idler." + n, val(v)] for n, v in vars(i).items() if n != "w"]
+        a, kind = args(w), Idling
+        if r.random() < .15:
+            kind = type(r.choice(NAMES), (Idling,), {})
+            i.__class__ = kind
+            attrs.append(["self.__class__.__name__", kind.__name__])
+        left = [None if r.random() < .4 else [g(w)] for _, g in defaults]
+        kw = {n: x[0] for (n, _), x in zip(defaults, left) if x}
+        if r.random() < .3 and fields:
+            w.sets = [(o, "self.", [lambda w: (lambda n: (n, state[n](w)))(r.choice(fields))])]
+        shown = list(a)
+        if f == "burst":
+            place, thrown = a
+            shown = [place] + ([] if thrown is None else [[str(thrown), *[k.__name__ for k in type(thrown).__mro__]]])
+
+        def run():
+            with Patch((V, "float", w.fn("float", tool)), (V, "time", types.SimpleNamespace(monotonic=w.fn("time.monotonic", tool)))):
+                if f == "burst":
+                    return turn(w, V.Idler.burst(i, **kw), place, thrown)
+                return getattr(V.Idler, f)(i, *([o] if f == "__init__" else []), *a, **kw)
+        return shown, run, attrs, left, (o, KEPT), (i, IDLER)
+    return op
+
+
+def turn(w, g, place, thrown):
+    """One turn of the generator, which is brought to its place by answers that are not in the log; the place behind it is that of its yield"""
+    i = g.gi_frame.f_locals["self"]
+    kept = dict(vars(i))
+    if place != "start":
+        vars(i)["_imap"] = types.SimpleNamespace(sock=True)
+        w.easy = True
+        try:
+            next(g)
+            if place == "more":
+                next(g)
+        finally:
+            w.easy = False
+        vars(i).clear()
+        vars(i).update(kept)
+    try:
+        x = next(g) if thrown is None else g.throw(thrown)
+    except StopIteration as e:
+        if e is thrown:
+            raise
+        assert e.value is None
+        return None
+    body = V.Idler.burst.__code__.co_firstlineno
+    return x, "first" if g.gi_frame.f_lineno - body < 17 else "more"
+
+
+def easily(f):
+    return lambda self, *a: (1, 2) if self.w.easy else f(self, *a)
+
+
+Idling._pop, Idling.__next__ = easily(Idling._pop), easily(Idling.__next__)
+M.World.easy = False
+
+
+def throws(w):
+    r = w.rng
+    return [r.choice(["start", "first", "more"]), None if r.random() < .6 else r.choice([StopIteration, GeneratorExit, ValueError, KeyboardInterrupt, OSError])(r.choice(["", "m"]))]
+
+
+MACHINE |= {"idlerInit": idling("__init__", lambda w: [], [("duration", seconds)]), "idlerIter": idling("__iter__", lambda w: []), "idlerEnter": idling("__enter__", lambda w: []), "idlerExit": idling("__exit__", lambda w: [None if w.rng.random() < .5 else ValueError if w.rng.random() < .5 else thing(w), None, None]),
+            "idlerPop": idling("_pop", lambda w: [seconds(w)], [("default", thing)]), "idlerNext": idling("__next__", lambda w: []), "burst": idling("burst", throws, [("interval", seconds)])}
+
+
 def quotable(w):
     w.octets = bytes_of
     return data(w)
@@ -728,7 +859,7 @@ def quotable(w):
 
 OPS = {"parenDepth": op_parenDepth, "atom": helper("_atom", thing), "sequenceSet": helper("_sequence_set", thing), "setQuote": helper("_set_quote", letters), "fetchParts": helper("_fetch_parts", letters), "quote": helper("_quote", quotable), "astring": helper("_astring", quotable), "listMailbox": helper("_list_mailbox", quotable),
        "authInit": auth("__init__", thing), "authProcess": auth("process", thing), "authEncode": auth("encode", sent), "authDecode": auth("decode", thing), "internaldate": op_internaldate, "int2AP": op_int2AP, "parseFlags": op_parseFlags, "time2": op_time2, "getattr": op_getattr, **MACHINE}
-WEIGHTS = {"uid": 14, "starttls": 7, "select": 8, "appendC": 7, "cram": 5, "enable": 5, "login": 5, "authenticate": 5, "atom": 1, "sequenceSet": 1, "authInit": 1, "authDecode": 1, "time2": 14, "internaldate": 7, "parenDepth": 6, "astring": 6, "listMailbox": 6, "parseFlags": 5, "authEncode": 5, "response": 16, "command": 14, "append": 7, "tagged": 5, "complete": 4, "getLine": 4}
+WEIGHTS = {"idlerEnter": 14, "idlerExit": 12, "idlerPop": 12, "burst": 7, "idlerNext": 6, "idlerIter": 1, "uid": 14, "starttls": 7, "select": 8, "appendC": 7, "cram": 5, "enable": 5, "login": 5, "authenticate": 5, "atom": 1, "sequenceSet": 1, "authInit": 1, "authDecode": 1, "time2": 14, "internaldate": 7, "parenDepth": 6, "astring": 6, "listMailbox": 6, "parseFlags": 5, "authEncode": 5, "response": 16, "command": 14, "append": 7, "tagged": 5, "complete": 4, "getLine": 4}
 
 
 def gen_case(rng):
@@ -765,7 +896,7 @@ def gen_case(rng):
         names.append("Commands")
         now.append([val(w.table)])
     for o, fields in holder:
-        names += ["self." + n for n in fields]
+        names += [("idler." if isinstance(o, IDLE) else "self.") + n for n in fields]
         now += [[val(vars(o)[n])] if n in vars(o) else None for n in fields]
     return {"mod": "textlibs", "fn": "im.run", "op": op, "args": args, "left": left, "attrs": attrs, "script": w.script, "names": names, "_py": [r, w.log, now]}
 

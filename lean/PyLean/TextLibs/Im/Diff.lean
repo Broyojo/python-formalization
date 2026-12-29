@@ -2,6 +2,7 @@ import PyLean.TextLibs.Xs.Diff
 import PyLean.TextLibs.Im.Dates
 import PyLean.TextLibs.Im.Answer
 import PyLean.TextLibs.Im.Calls
+import PyLean.TextLibs.Im.Idle
 
 /-! `im.` difftest cases, see difftest/textlibs_imaplib.py; as Xs/Diff.lean -/
 
@@ -88,6 +89,18 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "idle", _, [a] => return idle a
   | "select", _, [a, b] => return select (dflt a (st "INBOX")) (dflt b (.bool false))
   | "starttls", _, [a] => return starttls (dflt a .none)
+  | "idlerInit", _, [d] => return idlerInit (dflt d .none)
+  | "idlerIter", _, _ => return idlerIter
+  | "idlerEnter", _, _ => return idlerEnter 60
+  | "idlerExit", [t, _, _], _ => return idlerExit 60 t
+  | "idlerPop", [t], [d] => return idlerPop t (dflt d noResp)
+  | "idlerNext", _, _ => return idlerNext
+  | "burst", p :: e, [i] => do
+    let place : At ← match p with | .str t => if t = cs "start" then pure .start else if t = cs "first" then pure .first else pure .more | _ => throw s
+    let thrown : Option X ← match e with | [] => pure none | [e] => (match (V.members e).bind (·.mapM fun v => match v with | .str t => some t | _ => none) with | some (t :: mro) => pure (some ⟨mro, t⟩) | _ => throw s) | _ => throw s
+    return do match ← burst (dflt i (cls "0.1")) place thrown with
+      | none => return .none
+      | some (v, p) => return Dt.tupleV [v, st (match p with | .start => "start" | .first => "first" | .more => "more")]
   | _, _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

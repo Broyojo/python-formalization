@@ -87,13 +87,13 @@ Lib/imaplib.py	1520	1525	IMAP4._mesg	_mesg(self, s, secs=None)	todo
 Lib/imaplib.py	1527	1532	IMAP4._dump_ur	_dump_ur(self, untagged_resp_dict)	todo		
 Lib/imaplib.py	1534	1539	IMAP4._log	_log(self, line)	todo		
 Lib/imaplib.py	1541	1552	IMAP4.print_log	print_log(self)	todo		
-Lib/imaplib.py	1563	1573	Idler.__init__	__init__(self, imap, duration=None)	todo		
-Lib/imaplib.py	1575	1616	Idler.__enter__	__enter__(self)	todo		
-Lib/imaplib.py	1618	1654	Idler.__exit__	__exit__(self, exc_type, exc_val, exc_tb)	todo		
-Lib/imaplib.py	1656	1657	Idler.__iter__	__iter__(self)	todo		
-Lib/imaplib.py	1659	1707	Idler._pop	_pop(self, timeout, default=('', None))	todo		
-Lib/imaplib.py	1709	1723	Idler.__next__	__next__(self)	todo		
-Lib/imaplib.py	1725	1745	Idler.burst	burst(self, interval=0.1)	todo		
+Lib/imaplib.py	1563	1573	Idler.__init__	__init__(self, imap, duration=None)	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1575	1616	Idler.__enter__	__enter__(self)	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1618	1654	Idler.__exit__	__exit__(self, exc_type, exc_val, exc_tb)	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1656	1657	Idler.__iter__	__iter__(self)	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1659	1707	Idler._pop	_pop(self, timeout, default=('', None))	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1709	1723	Idler.__next__	__next__(self)	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1725	1745	Idler.burst	burst(self, interval=0.1)	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1767	1772	IMAP4_SSL.__init__	__init__(self, host='', port=IMAP4_SSL_PORT, *, ssl_context=None, timeout=None)	todo		
 Lib/imaplib.py	1774	1777	IMAP4_SSL._create_socket	_create_socket(self, timeout)	todo		
 Lib/imaplib.py	1779	1785	IMAP4_SSL.open	open(self, host='', port=IMAP4_SSL_PORT, timeout=None)	todo		
