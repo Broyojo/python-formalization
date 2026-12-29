@@ -9,10 +9,16 @@ import collections
 import contextlib
 import importlib
 import inspect
+import email.message
+import getopt
+import http.server
+import select
+import threading
 import tokenize
 import types
 import urllib.request
 import warnings
+import webbrowser
 from annotationlib import Format
 
 import pydoc as D
@@ -27,15 +33,23 @@ SEEN = collections.Counter()
 doc_val = DT.val
 
 
+KNOWN = []  # objects that the model knows by a name
+
+
 def val(x):
+    for o, n in KNOWN:
+        if x is o:
+            return {"m": n}
     if "known" in vars(type(x)):  # before all questions about its class, which are calls
         return {"m": x.known} if x.known else {"o": x.n}
     if type(x) is Row:
         return [{"m": "tuple"}, *(val(v) for v in x)]
     if x is Format.STRING:
         return {"m": "Format.STRING"}
-    if x is D.Helper.__dict__["_GoInteractive"]:
+    if x is GO:
         return {"m": "_GoInteractive"}
+    if type(x) is Marks:
+        return {"m": x.mark}
     if isinstance(x, Scan):
         return [[[{"m": e[0]}, *(val(v) for v in e[1:])] for e in x.events], val(x.last)]
     if isinstance(x, Walk):
@@ -2051,8 +2065,399 @@ def op_apropos(w):
     return [key], None, [], run
 
 
+# ---- the server
+def html_stub(w):
+    """A class in the place of HTMLDoc: its methods are calls, and a function that is handed over stands there by what it gives"""
+    text = lambda w: w.rng.choice(["", "<b>", "é", "T\n", "a=b"])  # always a text: a limit of the entry
+    seen = []
+
+    def index(self, dir, shadowed):
+        assert not seen and shadowed == {} or seen and shadowed is seen[0]
+        seen[:] = [shadowed]
+        shadowed["x"] = 1  # a fresh dictionary for the next directory would be found out
+        return w.call("html.index", (dir, Marks("seen")), {}, text)
+    call = lambda n: lambda self, *a: w.call("html." + n, a, {}, text)
+    return type("HTMLDoc", (), {**{n: call(n) for n in ("heading", "bigsection", "section", "markup", "escape")}, "index": index, "multicolumn": lambda self, l, f: w.call("html.multicolumn", (l, [f(x) for x in l]), {}, text), "document": lambda self, *a: w.call("html.document", a, {}, lambda w: w.rng.choice([text(w), Said(w), None]))})
+
+
+class Marks:
+    """Stands for a value that the model knows by a name"""
+
+    def __init__(self, n):
+        self.mark = n
+
+
+URLS = ["", "index", "topics", "keywords", "a.b", "None", "search?key=a", "search?key=", "topic?key=if", "topic?key=a=b", "topic?key=", "get?key=if", "get?key=index", "get?key=", "get?key=a.b", "get?key=None", "x?key=a", "=", "a=b", "é", "index.html=", ".html", "topics.htm"]
+
+
+def op_urlHandler(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .03, .08])
+    P.EXC, old = [ValueError, UnicodeDecodeError, *P.EXC], P.EXC
+    url = textish(w, r.choice(["/", "/", "", "//"]) + r.choice(URLS) + r.choice(["", "", ".html", ".html.html"]), .02)
+    left, call = given(w, "content_type", some=lambda w, n: r.choice(["text/html", "text/html", "text/css", "text/css", "", None, 5, True, "é'", Ob(w), Ob(w), "text/HTML"]))
+    sys_ = module("sys", rng=r, builtin_module_names=("b", "__main__", "a"), path=[r.choice(["/a", "", None, 5]) for _ in range(r.randrange(4))])
+    some = lambda: r.sample(["if", "b", "a", "a.b", "é", "None", ""], r.randrange(6))
+    tables = {n: dict.fromkeys(some(), "") for n in ("topics", "keywords")}
+
+    class Fake:
+        topics, keywords = tables["topics"], tables["keywords"]
+
+        def __new__(cls, *a):
+            return w.call("Helper", a, {}, made)
+
+    def made(w):
+        h = Ob(w)
+        h.gives.update(_gettopic=lambda w: giving(w, lambda w: (thing(w), r.choice(["", "", "b a  c\n", "if", " ", None, 0, 5]))), keywords=lambda w: {n: "" for n in [*some(), *(["if"] if r.random() < .5 else [])]})
+        return h
+
+    def lines(w):
+        return r.choice([["E: x\n"], [], ["a\n", "<b>"]])
+
+    def opened(w):
+        f = Exits(w)
+        f.gives["readlines"] = lambda w: giving(w, lines)
+        return f
+
+    class File(Exits):
+        def __enter__(self):
+            return self.w.call("__enter__", (self,), {}, opened)
+    some_text = lambda w: r.choice(["3.15.2", "é", "", None, 3, Said(w)])
+
+    def formatted(c, e):
+        assert c is type(e)
+        return w.call("format_exception_only", (Marks("type"), e), {}, lines)
+
+    def run():
+        try:
+            with Patch((D, "HTMLDoc", html_stub(w)), (D, "sys", sys_), (D, "Helper", Fake), (D, "io", fake(StringIO=w.fn("io.StringIO"))), (D, "locate", w.fn("locate", lambda w: r.choice([None, thing(w), Ob(w)]))), (D, "describe", w.fn("describe", lambda w: r.choice(["module a", "é", None, 5, Said(w)]))),
+                       (D, "warnings", fake(catch_warnings=w.fn("warnings.catch_warnings", Exits), filterwarnings=w.fn("warnings.filterwarnings"))), (D, "ModuleScanner", w.fn("ModuleScanner", Scanner)), (D, "format_exception_only", formatted), (D, "__file__", "/lib/pydoc.py"), (D, "open", w.fn("open", File)),
+                       (D, "platform", fake(python_version=w.fn("platform.python_version", some_text), python_compiler=w.fn("platform.python_compiler", some_text), platform=w.fn("platform.platform", some_text), python_build=w.fn("platform.python_build", lambda w: r.choice([("main", "x"), ("main", "x"), (None,), (Said(w), ""), ()])))),
+                       (D, "os", fake(path=fake(realpath=w.fn("os.path.realpath"), dirname=w.fn("os.path.dirname"), join=w.fn("os.path.join"))))):
+                return call(D._url_handler, url)
+        finally:
+            P.EXC = old
+    attrs = [["sys." + n, val(list(v))] for n, v in vars(sys_).items() if n in ("builtin_module_names", "path")] + [["Helper." + n, val(v)] for n, v in tables.items()] + [["pydoc.__file__", "/lib/pydoc.py"]]
+    return Left([url], *left), None, [], run, attrs
+
+
+class Waiting:
+    """In the place of threading.Thread, whose start would open a socket"""
+    w = None
+
+    def __init__(self):
+        if self.w:
+            self.w.begin(self)
+
+    def start(self):
+        if self.w:
+            return self.w.call("thread.start")
+        self.serving = self.docserver = True
+
+
+with Patch((threading, "Thread", Waiting)):
+    THREAD = type(D._start_server(None, "h", 0))
+CELLS = dict(zip(THREAD.run.__code__.co_freevars, THREAD.run.__closure__))
+SERVER, HANDLER = CELLS["DocServer"].cell_contents, CELLS["DocHandler"].cell_contents
+KNOWN += [(D._url_handler, "_url_handler"), (http.server.HTTPServer, "http.server.HTTPServer"), (email.message.Message, "email.message.Message")]
+
+
+def made(w, cls, prefix, methods=(), give=None, **attrs):
+    """An object of the class without its __init__: these attributes, and calls in the place of its methods"""
+    o = cls.__new__(cls)
+    KNOWN[3:] = [(o, prefix)]
+    for n in methods:
+        setattr(o, n, w.fn(prefix + "." + n, give))
+    for n, v in attrs.items():
+        if w.rng.random() < .98:
+            setattr(o, n, v)
+    return o, [[prefix + "." + n, val(v)] for n, v in vars(o).items() if n in attrs]
+
+
+class Bytes(str):
+    """A text whose encode is a call"""
+
+
+def op_doGet(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .05])
+    path = lambda w: textish(w, r.choice(["/a.css", ".css", "/a.html", "", "/a.css?", "/x.CSS", "css", "/\udc80.css"]), .02)
+
+    def page(w):
+        t = Bytes(r.choice(["", "<b>", "é", "\udc80", "\U0001f600"]))
+        t.encode = lambda *a: w.call("encode", (t, *a))
+        o = Ob(w)
+        o.gives["encode"] = Fn
+        return r.choice([t, t, t, None, 5, o])
+    h, attrs = made(w, HANDLER, "handler", ["send_response", "send_header", "end_headers"], path=path(w), wfile=r.choice([Stream(w), Stream(w), Stream(w), None]), urlhandler=giving(w, page))
+    if r.random() < .3:
+        w.sets = [(h, "handler.", [lambda w: ("path", path(w))])]
+    return [], None, [], h.do_GET, attrs
+
+
+def op_logMessage(w):
+    a = [thing(w) for _ in range(w.rng.randrange(4))]
+    h, _ = made(w, HANDLER, "handler")
+    return a, None, [], lambda: h.log_message(*a)
+
+
+def op_serverInit(w):
+    a = [thing(w) for _ in range(3)]
+    s, attrs = made(w, SERVER, "server", handler=w.obj())
+    s.base = fake(__init__=w.fn("server.base.__init__"))
+    return a, None, [], lambda: SERVER.__init__(s, *a), attrs, [("server.", s, n) for n in ("host", "address", "callback", "quit")]
+
+
+def ending(w, give, n=25):
+    """A function that raises something when it is called too often"""
+    left = [n]
+
+    def f(w):
+        left[0] -= 1
+        if left[0] == 0:
+            w.bad = 1
+        return give(w)
+    return f
+
+
+def op_serveUntil(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .02])
+    s, attrs = made(w, SERVER, "server", ["handle_request", "server_close"], quit=r.choice([False, False, False, None, 0, True, "x"]))
+    s.socket = fake(fileno=w.fn("server.socket.fileno", lambda w: r.randrange(9)))
+    w.sets = [(s, "server.", [lambda w: ("quit", r.choice([True, True, 1, 0, None, w.obj()]))])]
+
+    def run():
+        with Patch((select, "select", w.fn("select.select", ending(w, lambda w: ([3] if r.random() < .5 else [], [], []))))):
+            return s.serve_until_quit()
+    return [], None, [], run, attrs, [("server.", s, "quit")]
+
+
+def op_activate(w):
+    r = w.rng
+    s, attrs = made(w, SERVER, "server", callback=r.choice([None, 0, w.fn("server.callback"), w.fn("server.callback"), w.fn("server.callback")]))
+    s.base = fake(server_activate=w.fn("server.base.server_activate"))
+    attrs = [[n, {"m": "server.callback"} if callable(vars(s).get("callback")) else v] for n, v in attrs]
+    return [], None, [], s.server_activate, attrs
+
+
+class Named_(types.SimpleNamespace):
+    """A class to which attributes are given"""
+
+
+def op_threadRun(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .1, .3])
+    t, attrs = made(w, THREAD, "thread", urlhandler=thing(w), host=thing(w), port=r.choice([0, 80, None]))
+    t.ready = Marks("thread.ready")
+    old = {n: c.cell_contents for n, c in CELLS.items()}
+
+    def server(w):
+        o = Ob(w)
+        o.gives["serve_until_quit"] = Fn
+        return r.choice([o, o, o, o, None])
+
+    class Server(Named_):
+        def __call__(self, *a):
+            return w.call("DocServer", a, {}, server)
+    s, h = Server(), Named_()
+    KNOWN.append((h, "DocHandler"))
+
+    def run():
+        CELLS["DocServer"].cell_contents, CELLS["DocHandler"].cell_contents = s, h
+        try:
+            with Patch((D, "staticmethod", lambda f: [Marks("staticmethod"), f])):
+                return t.run()
+        finally:
+            for n, c in CELLS.items():
+                c.cell_contents = old[n]
+    return [], None, [], run, attrs, [("thread.", t, "docserver"), ("thread.", t, "error"), ("DocServer.", s, "base"), ("DocServer.", s, "handler"), ("DocHandler.", h, "MessageClass"), ("DocHandler.", h, "urlhandler")]
+
+
+def op_ready(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .1])
+    s = Ob(w)
+    host = lambda w: r.choice(["localhost", "", "é", None, 5, 10 ** 4300, Said(w)])
+    port = lambda w: r.choice([80, 80, 0, -1, True, False, None, "80", 10 ** 4300])
+    s.gives.update(host=host, server_port=port)
+    t, _ = made(w, THREAD, "thread")
+    if r.random() < .3:
+        w.sets = [(t, "thread.", [lambda w: ("host", host(w)), lambda w: ("port", port(w))])]
+    s = s if r.random() < .95 else r.choice(NONTEXT + ["x"])
+    return [s], None, [], lambda: t.ready(s), [], [("thread.", t, n) for n in ("serving", "host", "port", "url")]
+
+
+class Set(Ob):
+    def __setattr__(self, n, v):
+        if n == "quit":
+            return self.w.call("setattr", (self, n, v))
+        super().__setattr__(n, v)
+
+
+def op_stop(w):
+    r = w.rng
+    t, attrs = made(w, THREAD, "thread", ["join"], docserver=r.choice([Set(w), Set(w), Set(w), None, 0, "x", True]), serving=True, url="u")
+    w.sets = [(t, "thread.", [lambda w: ("serving", r.choice([True, False]))])]
+    return [], None, [], t.stop, attrs, [("thread.", t, n) for n in ("docserver", "serving", "url")]
+
+
+def op_startServer(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .02])
+    a = [thing(w), thing(w), r.choice([0, 80, "80", "x", None, True])]
+    also = []
+
+    def begin(t):
+        KNOWN[3:] = [(t, "thread")]
+        also.extend(("thread.", t, n) for n in ("urlhandler", "host", "port", "serving", "error", "docserver"))
+        w.sets = [(t, "thread.", [lambda w: ("serving", r.choice([True, True, True, False])), lambda w: ("docserver", r.choice([w.obj(), w.obj(), w.obj(), None])), lambda w: ("error", r.choice([None, w.obj(), ""]))])]
+        w.call("threading.Thread.__init__", (t,))
+    w.begin = begin
+
+    def run():
+        Waiting.w = w
+        try:
+            with Patch((threading, "Thread", Waiting), (D, "int", w.fn("int", lambda w: r.choice([0, 80]), [ValueError, TypeError])), (D, "time", fake(sleep=w.fn("time.sleep", ending(w, lambda w: None, 45))))):
+                return D._start_server(*a)
+        finally:
+            Waiting.w = None
+    return a, None, [], run, [], also
+
+
+def op_browse(w):
+    r = w.rng
+    old, P.EXC = P.EXC, [*[KeyboardInterrupt, EOFError, P.EOF2, P.KI2] * 3, *P.EXC]
+    w.bad = r.choice([0, 0, .03, .1])
+    k = {n: v for n, v in (("port", thing(w)), ("open_browser", thing(w)), ("hostname", thing(w))) if r.random() < .5}
+    n = [0]
+
+    def line(w):
+        n[0] += 1
+        return "q" if n[0] > 25 else r.choice([None, 0, 5, True]) if r.random() < .02 else r.choice(["b", "B", "", "x", "quit", " q", "b ", "Q", "q", "é"])
+
+    def thread(w):
+        t = Ob(w)
+        t.gives.update(error=lambda w: r.choice([None, None, None, None, None, "", w.obj(), "e"]), serving=lambda w: r.choice([True] * 12 + [1, w.obj(), False, None]), stop=Fn, url=lambda w: r.choice(["http://h:1/", None]))
+        return t if r.random() < .98 else None
+
+    def run():
+        try:
+            with Patch((D, "_start_server", w.fn("_start_server", thread)), (D, "print", w.fn("print")), (D, "input", w.fn("input", line)), (webbrowser, "open", w.fn("webbrowser.open"))):
+                return D.browse(k["port"], **{n: v for n, v in k.items() if n != "port"}) if "port" in k and r.random() < .5 else D.browse(**k)
+        finally:
+            P.EXC = old
+    return Left([], *(k.get(n, P.LEFT) for n in ("port", "open_browser", "hostname"))), None, [], run
+
+
+# ---- the command line
+def op_isPath(w):
+    r = w.rng
+    x = thing(w) if r.random() < .3 else r.choice(["/", "a/b", "a", "", "a\\b", "//", "é/", "a:b"])
+    o = module("os", rng=r, sep=r.choice(["/", "/", "\\", "a/", ""]))
+
+    def run():
+        with Patch((D, "os", o)):
+            return D.ispath(x)
+    return [x], None, [], run, [["os." + n, val(v)] for n, v in vars(o).items() if n == "sep"]
+
+
+DIRS = ["/a", "/b", "/lib", "/a/", "é", ".", ""]
+
+
+def op_revisedPath(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .05])
+    l = [r.choice(DIRS[:5] if r.random() < .93 else [*DIRS, None, w.obj()]) for _ in range(r.randrange(7))]
+    before = list(l)
+    a = thing(w)
+    place = lambda w: r.choice(["/a", "/b", "/c", "/lib", "/c", None if r.random() < .1 else "/d"])
+    o = module("os", rng=r, curdir=".")
+    o.getcwd, o.path = w.fn("os.getcwd", place), fake(dirname=w.fn("os.path.dirname", place), samefile=w.fn("os.path.samefile", truth, [OSError, FileNotFoundError]))
+
+    def run():
+        with Patch((D, "os", o), (D, "__file__", "/lib/pydoc.py")):
+            x = D._get_revised_path(l, a)
+        assert x is not l and l == before
+        return x
+    return [before, a], None, [], run, [["os." + n, val(v)] for n, v in vars(o).items() if n == "curdir"] + [["pydoc.__file__", "/lib/pydoc.py"]]
+
+
+def op_adjustPath(w):
+    r = w.rng
+    path = [r.choice(DIRS) for _ in range(r.randrange(4))]
+    s = module("sys", rng=r, path=path, argv=[thing(w) for _ in range(r.randrange(3))])
+
+    def run():
+        with Patch((D, "sys", s), (D, "_get_revised_path", w.fn("_get_revised_path", lambda w: r.choice([None, [], ["/a"], ["/b", "", "é"]])))):
+            x = D._adjust_cli_sys_path()
+        assert "path" not in vars(s) or s.path is path
+        return x
+    return [], None, [], run, [["sys." + n, val(v)] for n, v in vars(s).items() if n in ("path", "argv")], [("sys.", s, "path")]
+
+
+class BadOption(getopt.GetoptError):
+    __str__ = Exception.__str__
+
+
+class Broken(D.ErrorDuringImport):
+    __init__, __str__ = Exception.__init__, Exception.__str__
+
+
+def op_cli(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .05, .15])
+    P.EXC, old = [BadOption, Broken, ImportError, ModuleNotFoundError, SystemExit, *P.EXC], P.EXC
+    names = ["a", "a.b", "x/y.py", "é/", "é'", "-b", "keywords", ""]
+    options = ["-b", "-w", "-w", "-w", "-p", "80", "-n", "h", "-k", "é", "-n1", "-px", "-bw", "-z", "-"]
+    argv = ["/usr/bin/pydoc.x.py", *(r.choice(options) for _ in range(r.randrange(4) if r.random() < .6 else 0)), *(r.choice(names) for _ in range(r.randrange(4)))][r.random() < .02:]
+
+    def parsed(w):
+        if r.random() < .6:
+            try:
+                return real(argv[1:], "bk:n:p:w")
+            except getopt.GetoptError:
+                return [], []
+        return [(r.choice(["-b", "-w", "-w", "-w", "-p", "-n", "-k", "--x"]), r.choice(["", "é", "80"])) for _ in range(r.randrange(4))], [r.choice([*names, None, 5]) for _ in range(r.randrange(4))]
+    real = getopt.getopt
+    some = lambda w: r.random() < .6
+    s = module("sys", rng=r, lack=.01, argv=argv)
+    s.exit = w.fn("sys.exit", None, [SystemExit] * 5) if r.random() < .3 else lambda *a: leaving(w, a)
+    o = module("os", rng=r, lack=.02, sep=r.choice(["/", "\\"]))
+    o.path = fake(basename=w.fn("os.path.basename", lambda w: r.choice(["pydoc.py", "é", ""])), splitext=w.fn("os.path.splitext", lambda w: r.choice([("pydoc", ".py"), ("pydoc", ".py"), ("é", ""), ()])), exists=w.fn("os.path.exists", some), isfile=w.fn("os.path.isfile", some), isdir=w.fn("os.path.isdir", some))
+
+    def run():
+        try:
+            with Patch((getopt, "getopt", w.fn("getopt.getopt", parsed)), (D, "sys", s), (D, "os", o), (D, "help", fake(help=w.fn("help.help"))), *((D, n, w.fn(n)) for n in ("_adjust_cli_sys_path", "apropos", "browse", "importfile", "writedocs", "writedoc", "print")),
+                       (D, "ispath", w.fn("ispath", some))):
+                return D.cli()
+        finally:
+            P.EXC = old
+    return [], None, [], run, [["sys.argv", argv]] * ("argv" in vars(s)) + [["os." + n, v] for n, v in vars(o).items() if n == "sep"]
+
+
+def leaving(w, a):
+    """sys.exit as it is: it raises SystemExit"""
+    old, w.bad = w.bad, 1
+    rng, w.rng = w.rng, Least()
+    try:
+        w.call("sys.exit", a, {}, None, [SystemExit])
+    finally:
+        w.bad, w.rng = old, rng
+
+
+class Least:
+    """Chooses the first of all"""
+
+    def random(self):
+        return 0
+
+    def choice(self, l):
+        return l[0]
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"scanRun": 12, "apropos": 3, "interact": 5, "helperHelp": 6, "helperList": 4, "showTopic": 7, "getTopic": 4, "listModules": 4, "helperCall": 2, "helperRepr": 2, "renderDoc": 10, "doc": 6, "writeDoc": 3, "document": 5, "getDocLoc": 6, "isStdlib": 6, "getVersion": 2, "fail": 2, "textModule": 14, "textClass": 16, "textRoutine": 14, "textTree": 4, "textOther": 6, "indent": 4, "textData": 2, "textReprString": 4, "textRepr1": 4, "textReprInstance": 2, "textSection": 2, "docModule": 14, "docClass": 14, "docRoutine": 14, "markup": 12, "reprString": 5, "repr1": 4, "section": 4, "classLink": 3, "parentLink": 5, "formatTree": 4, "index": 3, "modPkgLink": 2, "multicolumn": 2, "nameLink": 2, "docData": 2, "reprInstance": 2, "sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
+WEIGHTS = {"browse": 6, "cli": 10, "startServer": 4, "serveUntil": 3, "threadRun": 3, "ready": 3, "revisedPath": 4, "doGet": 3, "urlHandler": 20, "scanRun": 12, "apropos": 3, "interact": 5, "helperHelp": 6, "helperList": 4, "showTopic": 7, "getTopic": 4, "listModules": 4, "helperCall": 2, "helperRepr": 2, "renderDoc": 10, "doc": 6, "writeDoc": 3, "document": 5, "getDocLoc": 6, "isStdlib": 6, "getVersion": 2, "fail": 2, "textModule": 14, "textClass": 16, "textRoutine": 14, "textTree": 4, "textOther": 6, "indent": 4, "textData": 2, "textReprString": 4, "textRepr1": 4, "textReprInstance": 2, "textSection": 2, "docModule": 14, "docClass": 14, "docRoutine": 14, "markup": 12, "reprString": 5, "repr1": 4, "section": 4, "classLink": 3, "parentLink": 5, "formatTree": 4, "index": 3, "modPkgLink": 2, "multicolumn": 2, "nameLink": 2, "docData": 2, "reprInstance": 2, "sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
 
 
 def gen_case(rng):

@@ -1,7 +1,7 @@
 import PyLean.TextLibs.Dt.Diff
 import PyLean.TextLibs.Pyd.Find
 import PyLean.TextLibs.Pyd.TextClass
-import PyLean.TextLibs.Pyd.Scan
+import PyLean.TextLibs.Pyd.Cli
 
 /-! `pyd.` difftest cases, see difftest/textlibs_pydoc.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -105,6 +105,21 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "listModules", [] => do match ← left j with | [a] => return listModulesA a | _ => throw s
   | "scanRun", [c] => do match ← left j with | [a, b, d] => return scanRunA c a b d | _ => throw s
   | "apropos", [k] => return apropos k
+  | "doGet", [] => return doGet
+  | "logMessage", l => return logMessage l
+  | "serverInit", [a, b, c] => return serverInit a b c
+  | "serveUntil", [] => return serveUntil 60
+  | "activate", [] => return activate
+  | "threadRun", [] => return threadRun
+  | "ready", [v] => return ready v
+  | "stop", [] => return stop
+  | "startServer", [a, b, c] => return startServer a b c 60
+  | "browse", [] => do match ← left j with | [a, b, c] => return browseA a b c 60 | _ => throw s
+  | "isPath", [x] => return isPath x
+  | "revisedPath", [l, a] => return revisedPath l a
+  | "adjustPath", [] => return adjustPath
+  | "cli", [] => return cli
+  | "urlHandler", [u] => do match ← left j with | [a] => return urlHandlerA u a | _ => throw s
   | "pager", [t] => do match ← left j with | [x] => return pagerA t x | _ => throw s
   | "renderDoc", [t] => do match ← left j with | [a, b, c] => return renderDocA t a b c | _ => throw s
   | "doc", [t] => do match ← left j with | [a, b, c, d] => return docA t a b c d | _ => throw s

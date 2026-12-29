@@ -139,32 +139,32 @@ theorem scanRun_iff {c k d o w s y} : ScanRunAt c k d o w s y ↔ y = scanRun c 
     step_iff (fun _ => walkAll_iff _ _) fun _ _ => if_iff (on_iff fun _ _ => Iff.rfl) Iff.rfl
 
 /-! ### apropos (:2275-2285) -/
-/-- What the scanner calls: a module that is found is printed, and an error is passed over. -/
-def aproposStep (x : V) : M V := match x with
+/-- What the scanner calls: k gets the name and the description of a module that is found, and an error is passed over. -/
+def foundStep (k : T → V → M V) (x : V) : M V := match x with
   | .cons (.meth c) (.cons _ (.cons n (.cons d .nil))) => if c = cs "callback" then do
       let t ← textOr n noItem
       let d ← (if d.truth = true then do return .str (cs "- " ++ (← textOr d concatX)) else return d : M V)
-      call "print" [.str (packaged t), d] else raise badShape
+      k (packaged t) d else raise badShape
   | .cons (.meth c) (.cons _ .nil) => if c = cs "onerror" then return .none else raise badShape
   | _ => raise badShape
 def Dashed (d : V) (s : S) (y : R V) (K : V → Prop) : Prop := (d.truth = true → TextOr d concatX s y fun t => K (.str (cs "- " ++ t))) ∧ (¬d.truth = true → K d)
-def AproposStep (x : V) (w : World) (s : S) (y : R V) : Prop := (∀ p n d, x = V.list [.meth (cs "callback"), p, n, d] → TextOr n noItem s y fun t => Dashed d s y fun d => ∀ u, Packaged t u → y = w.ask "print" [.str u, d] s) ∧
+def FoundStep (P : T → V → S → R V → Prop) (x : V) (s : S) (y : R V) : Prop := (∀ p n d, x = V.list [.meth (cs "callback"), p, n, d] → TextOr n noItem s y fun t => Dashed d s y fun d => ∀ u, Packaged t u → P u d s y) ∧
   (∀ n, x = V.list [.meth (cs "onerror"), n] → y = (.ok .none, s)) ∧ ((∀ p n d, x ≠ V.list [.meth (cs "callback"), p, n, d]) → (∀ n, x ≠ V.list [.meth (cs "onerror"), n]) → y = (.error badShape, s))
-theorem aproposStep_iff {x w s y} : AproposStep x w s y ↔ y = aproposStep x w s := by
+theorem foundStep_iff {P : T → V → S → R V → Prop} {f : T → V → M V} {x w s y} (h : ∀ t d s, P t d s y ↔ y = f t d w s) : FoundStep P x s y ↔ y = foundStep f x w s := by
   by_cases a : ∃ p n d, x = V.list [.meth (cs "callback"), p, n, d]
   · obtain ⟨p, n, d, rfl⟩ := a
-    have k : (TextOr n noItem s y fun t => Dashed d s y fun d => ∀ u, Packaged t u → y = w.ask "print" [.str u, d] s) ↔ y = aproposStep (V.list [.meth (cs "callback"), p, n, d]) w s := by
+    have k : (TextOr n noItem s y fun t => Dashed d s y fun d => ∀ u, Packaged t u → P u d s y) ↔ y = foundStep f (V.list [.meth (cs "callback"), p, n, d]) w s := by
       show _ ↔ y = (if cs "callback" = cs "callback" then _ else _ : M V) w s
       rw [if_pos rfl]; unfold Dashed; simp only [bind_run, ite_run, then_ite, then_assoc, pure_run, then_ok, the_iff fun _ => packaged_iff]
-      exact textOr_iff fun _ => if_iff (textOr_iff fun _ => Iff.rfl) Iff.rfl
+      exact textOr_iff fun _ => if_iff (textOr_iff fun _ => h _ _ _) (h _ _ _)
     exact ⟨fun q => k.1 (q.1 p n d rfl), fun q => ⟨fun _ _ _ e => (by cases e; exact k.2 q), fun _ e => (by cases e), fun e => absurd rfl (e p n d)⟩⟩
   · by_cases b : ∃ n, x = V.list [.meth (cs "onerror"), n]
     · obtain ⟨n, rfl⟩ := b
       exact ⟨fun q => q.2.1 n rfl, fun q => ⟨fun _ _ _ e => (by cases e), fun _ e => (by cases e; exact q), fun _ e => absurd rfl (e n)⟩⟩
     · have a : ∀ p n d, x ≠ V.list [.meth (cs "callback"), p, n, d] := fun p n d e => a ⟨p, n, d, e⟩
       have b : ∀ n, x ≠ V.list [.meth (cs "onerror"), n] := fun n e => b ⟨n, e⟩
-      have e : aproposStep x = raise badShape := by
-        unfold aproposStep; split
+      have e : foundStep f x = raise badShape := by
+        unfold foundStep; split
         · split
           · rename_i c; subst c; exact absurd rfl (a _ _ _)
           · rfl
@@ -179,13 +179,13 @@ def apropos (key : V) : M V := do
     let _ ← call "warnings.filterwarnings" [st "ignore"]
     let f ← readP (← call "ModuleScanner") "run"
     let (l, last) ← pair (← call "call" [f, .meth (cs "callback"), key] [(cs "onerror", .meth (cs "onerror"))])
-    eachOf aproposStep last (← listM l)
+    eachOf (foundStep fun t d => call "print" [.str t, d]) last (← listM l)
   return .none
 /-- Inside of catch_warnings, with all warnings ignored, a scanner looks for the key; each module that it finds is printed with its description behind a dash. -/
 def AproposAt (key : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "warnings.catch_warnings" [] s) y fun c s => Step (Within c (fun _ s z => On (w.ask "warnings.filterwarnings" [.str (cs "ignore")] s) z fun _ s =>
     On (w.ask "ModuleScanner" [] s) z fun m s => ReadP m "run" w s z fun f s => On (w.ask "call" [f, .meth (cs "callback"), key] s [(cs "onerror", .meth (cs "onerror"))]) z fun p s => IsPair p s z fun l last => IsList l s z fun l =>
-      EachOf (fun x s z => AproposStep x w s z) last z l s) w s) y fun _ s => y = (.ok .none, s)
+      EachOf (FoundStep fun t d s z => z = w.ask "print" [.str t, d] s) last z l s) w s) y fun _ s => y = (.ok .none, s)
 theorem apropos_iff {k w s y} : AproposAt k w s y ↔ y = apropos k w s := by
   unfold apropos; simp only [bind_run, ask_run]
-  exact on_iff fun _ _ => step_iff (fun _ => within_iff fun _ _ _ => on_iff fun _ _ => on_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => isPair_iff fun _ _ => isList_iff fun _ => eachOf_iff (f := aproposStep) (fun x _ _ => aproposStep_iff (x := x)) _ _) fun _ _ => Iff.rfl
+  exact on_iff fun _ _ => step_iff (fun _ => within_iff fun _ _ _ => on_iff fun _ _ => on_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => isPair_iff fun _ _ => isList_iff fun _ => eachOf_iff (f := foundStep fun t d => call "print" [.str t, d]) (fun x _ _ => foundStep_iff (x := x) fun _ _ _ => Iff.rfl) _ _) fun _ _ => Iff.rfl
 end PyLean.TextLibs.Pdb.Out.Dt.Pd
