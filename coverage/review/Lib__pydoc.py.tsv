@@ -1,0 +1,71 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/pydoc.py	119	pathdirs	FAITHFUL	yes	yes	yes	order, abspath and normcase calls, first occurrence kept and only directories: one result and one log
+Lib/pydoc.py	131	_getdoc	FAITHFUL	yes	yes	yes	easy body: the one call of inspect.getdoc with both keywords and its answer
+Lib/pydoc.py	136	getdoc	FAITHFUL	yes	yes	yes	fallback to getcomments only for a false docstring, rstrip, first blank line dropped (a tab does not count); each call and failure stated
+Lib/pydoc.py	141	splitdoc	FAITHFUL	yes	yes	yes	one line, white second line and other texts are three separate cases over the stripped lines; non-text is the AttributeError
+Lib/pydoc.py	150	_getargspec	FAITHFUL	yes	yes	yes	signature call, format with the width taken from the name, the slash rule and the caught exceptions are stated; one result
+Lib/pydoc.py	171	classname	FAITHFUL	yes	yes	yes	name alone or module.name depending on __module__ against modname, with both reads in the log
+Lib/pydoc.py	178	parentname	FAITHFUL	yes	yes	yes	the part of __qualname__ before the last dot, with or without the module, and the case without a dot
+Lib/pydoc.py	191	isdata	FAITHFUL	yes	yes	yes	the six questions in order with short circuit; a constant or a permuted answer fails
+Lib/pydoc.py	197	replace	FAITHFUL	yes	yes	yes	pairs applied in order, split and join stated by Split, odd number of arguments is the IndexError
+Lib/pydoc.py	204	cram	FAITHFUL	yes	yes	yes	length test and both cut ends stated with counts; None and odd limits give the TypeErrors
+Lib/pydoc.py	213	stripid	FAITHFUL	yes	yes	yes	final address of 6 to 16 hex digits in any case, with one or more > behind it and at most one line end; any other text stays
+Lib/pydoc.py	218	_is_bound_method	FAITHFUL	yes	yes	yes	the two questions with short circuit and the answer that comes out
+Lib/pydoc.py	231	allmethods	FAITHFUL	yes	yes	yes	members by getmembers, recursion over __bases__ and the final getattr for each key with order of the dict
+Lib/pydoc.py	241	_split_list	FAITHFUL	yes	yes	yes	both lists in order and the predicate called once per member; law is near the body but no other pair passes
+Lib/pydoc.py	260	visiblename	FAITHFUL	yes	yes	yes	19 hidden names, the dunder rule, _fields and __all__ each decide in this order; lists agree with the source
+Lib/pydoc.py	286	classify_class_attrs	FAITHFUL	yes	yes	yes	data descriptor, readonly property without fset, bound method as static method; each question asked in order
+Lib/pydoc.py	299	sort_attributes	FAITHFUL	yes	yes	yes	_fields first in their order, then by name; TypeError gives the order by name; in place
+Lib/pydoc.py	313	ispackage	FAITHFUL	yes	yes	yes	deprecation warning with its arguments, isdir, then __init__.py and __init__.pyc by isfile with short circuit
+Lib/pydoc.py	323	source_synopsis	FAITHFUL	yes	yes	yes	strings and brackets joined up to NEWLINE, first line of the literal, None for another token or a caught exception; other exceptions go on
+Lib/pydoc.py	348	synopsis	FAITHFUL	yes	yes	yes	cache by mtime, OSError, loader by suffix, any exception of _load gives None and is not cached, __temp__ removed, source file left on both ways
+Lib/pydoc.py	389	ErrorDuringImport.__init__	FAITHFUL	yes	yes	yes	the four attributes in the state, exc taken as class, value and traceback; short and long tuples stated
+Lib/pydoc.py	402	ErrorDuringImport.__str__	FAITHFUL	yes	yes	yes	text with filename, class name and value; names read in order
+Lib/pydoc.py	406	importfile	FAITHFUL	yes	yes	yes	magic number decides the loader, file left on both ways, any exception of _load wrapped in ErrorDuringImport with the path
+Lib/pydoc.py	424	safeimport	FAITHFUL	yes	yes	yes	forceload loop with cache and submodules, then the four outcomes of the exception; None in sys.modules gives the recorded AttributeError
+Lib/pydoc.py	558	HTMLRepr.__init__	FAITHFUL	yes	yes	yes	easy body: call of Repr.__init__ and the five limits in the state
+Lib/pydoc.py	564	HTMLRepr.escape	FAITHFUL	yes	yes	yes	easy body: the three pairs in the order & < > given to replace
+Lib/pydoc.py	567	HTMLRepr.repr	FAITHFUL	yes	yes	yes	easy body: Repr.repr called with self and the object, its answer
+Lib/pydoc.py	570	HTMLRepr.repr1	FAITHFUL	yes	yes	yes	method by the joined words of the type name, else escape(cram(stripid(repr))) with maxother; differs from TextRepr by the escape
+Lib/pydoc.py	577	HTMLRepr.repr_string	FAITHFUL	yes	yes	yes	cut, raw rule with escape of the text, and the font span for backslashes; own conjunct fails for the TextRepr body
+Lib/pydoc.py	590	HTMLRepr.repr_instance	FAITHFUL	yes	yes	yes	escaped short repr, any exception gives the escaped class name; both ways stated for any object
+Lib/pydoc.py	607	HTMLDoc.page	FAITHFUL	yes	yes	yes	whole document text with title and contents at their places
+Lib/pydoc.py	619	HTMLDoc.heading	FAITHFUL	yes	yes	yes	whole table text; a false extras is &nbsp;; default stated
+Lib/pydoc.py	628	HTMLDoc.section	HOLLOW	yes	no	yes	SectionAt admits every int as width, but Blanks repeats &nbsp; max(width,0) times without an error, while CPython raises OverflowError for a width outside Py_ssize_t (checked on 3.15.2 with 10**30, -10**30 and 2**63); wrong function that passes: one that returns the page without blanks for width=-10**30; state the OverflowError for ints outside -2**63..2**63-1 (or write a limit on width)
+Lib/pydoc.py	649	HTMLDoc.bigsection	FAITHFUL	yes	yes	yes	self.section with the title in strong and all further arguments; tuple title as in %
+Lib/pydoc.py	654	HTMLDoc.preformat	FAITHFUL	yes	yes	yes	tab stops with \r and \n as line starts, escape, double replacement for empty lines, then blanks and line ends
+Lib/pydoc.py	660	HTMLDoc.multicolumn	FAITHFUL	yes	yes	yes	four columns with rows (n+3)//4, one call per member in order, empty list included
+Lib/pydoc.py	672	HTMLDoc.grey	FAITHFUL	yes	yes	yes	easy body: the span around the one % value, tuple taken apart
+Lib/pydoc.py	674	HTMLDoc.namelink	FAITHFUL	yes	yes	yes	first table that has the name wins; name alone without one; any number of tables
+Lib/pydoc.py	681	HTMLDoc.classlink	FAITHFUL	yes	yes	yes	module in sys.modules and the same object under __name__ needed for the link; both reads and answers stated
+Lib/pydoc.py	689	HTMLDoc.parentlink	FAITHFUL	yes	yes	yes	three link forms by dot in __qualname__ and module against modname, else parentname
+Lib/pydoc.py	708	HTMLDoc.modulelink	FAITHFUL	yes	yes	yes	the name read twice, both places of the text
+Lib/pydoc.py	712	HTMLDoc.modpkglink	FAITHFUL	yes	yes	yes	shadowed, path and ispkg each change the text in their own conjunct
+Lib/pydoc.py	727	HTMLDoc.filelink	FAITHFUL	yes	yes	yes	easy body: url and path at their places
+Lib/pydoc.py	731	HTMLDoc.markup	FAITHFUL	yes	yes	yes	leftmost alternative in the order of the regex, each kind with its own link; rest escaped, also empty pieces
+Lib/pydoc.py	772	HTMLDoc.formattree	FAITHFUL	yes	yes	yes	dt and dd lines, bases only when not just the parent, UnboundLocalError with its text for a leading list; own conjunct against TextDoc
+Lib/pydoc.py	791	HTMLDoc.docmodule	FAITHFUL	yes	yes	yes	every section with its call, arguments, separators and order; anchors by PutD, bases of other modules, built-in file; walked against :791-908
+Lib/pydoc.py	910	HTMLDoc.docclass	FAITHFUL	yes	yes	yes	mro, anchors (getattr with the class name as in the source), rounds by class, six kinds, rules, title, decl and the final section call; walked against :910-1065
+Lib/pydoc.py	1067	HTMLDoc.formatvalue	FAITHFUL	yes	yes	yes	easy body: self.grey of = and self.repr
+Lib/pydoc.py	1071	HTMLDoc.docroutine	FAITHFUL	yes	yes	yes	anchor, title, note, async, lambda and signature, skipdocs; failure of each call stated; own text against TextDoc
+Lib/pydoc.py	1155	HTMLDoc.docdata	FAITHFUL	yes	yes	yes	name in strong when true, documentation by markup in dd when there is one
+Lib/pydoc.py	1171	HTMLDoc.docother	FAITHFUL	yes	yes	yes	name in strong with = when true, then self.repr
+Lib/pydoc.py	1176	HTMLDoc.index	FAITHFUL	yes	yes	yes	surrogate names left out, in and setitem on shadowed in order, sorted tuples, class index; own empty dict when left out
+Lib/pydoc.py	1195	TextRepr.__init__	FAITHFUL	yes	yes	yes	easy body: call of Repr.__init__ and the five limits in the state
+Lib/pydoc.py	1201	TextRepr.repr1	FAITHFUL	yes	yes	yes	method by the joined words of the type name, else cram(stripid(repr)) with maxother and no escape
+Lib/pydoc.py	1208	TextRepr.repr_string	FAITHFUL	yes	yes	yes	cut to maxstring, raw form only when the repr has backslashes in pairs only, quote taken from the repr; no escape
+Lib/pydoc.py	1219	TextRepr.repr_instance	FAITHFUL	yes	yes	yes	cut to maxstring; any exception (BaseException) gives <NAME instance> with the name of __class__
+Lib/pydoc.py	1233	TextDoc.bold	FAITHFUL	yes	yes	yes	each character struck over with a backspace, for all texts; TypeError text for None, bool and int
+Lib/pydoc.py	1237	TextDoc.indent	FAITHFUL	yes	yes	yes	prefix on every line and then rstrip, false text gives the empty text, default prefix, both errors
+Lib/pydoc.py	1243	TextDoc.section	FAITHFUL	yes	yes	yes	indent called before bold, contents stripped at the end, empty line behind; answers of both used
+Lib/pydoc.py	1250	TextDoc.formattree	FAITHFUL	yes	yes	yes	prefix, classname calls, all bases when not just the parent, four blanks more below, UnboundLocalError for a leading list
+Lib/pydoc.py	1266	TextDoc.docmodule	FAITHFUL	yes	yes	yes	thirteen parts in order with title, contents and condition of each; walked against :1266-1365; differs from HTMLDoc by SUBMODULES, maxlen 70 and FILE
+Lib/pydoc.py	1367	TextDoc.docclass	FAITHFUL	yes	yes	yes	title, bases, decl, mro, at most four built-in subclasses, six kinds, __dict__ fallback, 70 dashes and the bar; walked against :1367-1515
+Lib/pydoc.py	1517	TextDoc.formatvalue	FAITHFUL	yes	yes	yes	easy body: = and self.repr
+Lib/pydoc.py	1521	TextDoc.docroutine	FAITHFUL	yes	yes	yes	bold title, second name, note dropped only when it begins with from, lambda brackets, dots, stripped documentation; all defaults
+Lib/pydoc.py	1595	TextDoc.docdata	FAITHFUL	yes	yes	yes	bold name on its line when true, indented documentation when true; bold is called before getdoc
+Lib/pydoc.py	1611	TextDoc.docother	FAITHFUL	yes	yes	yes	chop counts name, = and repr, negative and too short cases stated, given doc before getdoc
+Lib/pydoc.py	1628	_PlainTextDoc.bold	FAITHFUL	yes	yes	yes	easy body: the argument itself, no call, same state
+Lib/pydoc.py	1639	describe	FAITHFUL	yes	yes	yes	each kind in the order of the tests with its text; __name__ and __module__ reads as calls
+Lib/pydoc.py	1673	locate	FAITHFUL	yes	yes	yes	safeimport for each longer prefix with forceload until one gives nothing, then getattr for the rest, builtins without a module, None for a missing part
+Lib/pydoc.py	1698	resolve	FAITHFUL	yes	yes	yes	text goes to locate with forceload and None is the ImportError with its text; other object with its __name__ or None

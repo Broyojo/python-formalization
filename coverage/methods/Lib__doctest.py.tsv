@@ -16,7 +16,7 @@ Lib/doctest.py	382	388	_OutputRedirectingPdb.__init__	__init__(self, out)	modell
 Lib/doctest.py	390	394	_OutputRedirectingPdb.set_trace	set_trace(self, frame=None, *, commands=None)	modelled	doctest-streams	
 Lib/doctest.py	396	400	_OutputRedirectingPdb.set_continue	set_continue(self)	modelled	doctest-streams	
 Lib/doctest.py	402	410	_OutputRedirectingPdb.trace_dispatch	trace_dispatch(self, *args)	modelled	doctest-streams	
-Lib/doctest.py	413	445	_module_relative_path	_module_relative_path(module, test_path)	todo	doctest-modules	awaiting re-review: the text for a missing module attribute is that of a module (OfMod), a tuple is taken apart (PctR), self is an argument of DocTestRunner.run
+Lib/doctest.py	413	445	_module_relative_path	_module_relative_path(module, test_path)	modelled	doctest-modules	
 Lib/doctest.py	494	510	Example.__init__	__init__(self, source, want, exc_msg=None, lineno=0, indent=0, options=None)	modelled	doctest-example	
 Lib/doctest.py	512	521	Example.__eq__	__eq__(self, other)	modelled	doctest-example	
 Lib/doctest.py	523	525	Example.__hash__	__hash__(self)	modelled	doctest-example	
@@ -40,7 +40,7 @@ Lib/doctest.py	1001	1010	DocTestFinder._is_routine	_is_routine(self, obj)	modell
 Lib/doctest.py	1012	1071	DocTestFinder._find	_find(self, tests, obj, name, module, source_lines, globs, seen)	modelled	doctest-finder-members	
 Lib/doctest.py	1073	1109	DocTestFinder._get_test	_get_test(self, obj, name, module, globs, source_lines)	modelled	doctest-finder-test	
 Lib/doctest.py	1111	1198	DocTestFinder._find_lineno	_find_lineno(self, obj, source_lines)	modelled	doctest-finder-test	
-Lib/doctest.py	1270	1301	DocTestRunner.__init__	__init__(self, checker=None, verbose=None, optionflags=0)	todo	doctest-runner-reports	awaiting re-review: the text for a missing module attribute is that of a module (OfMod), a tuple is taken apart (PctR), self is an argument of DocTestRunner.run
+Lib/doctest.py	1270	1301	DocTestRunner.__init__	__init__(self, checker=None, verbose=None, optionflags=0)	modelled	doctest-runner-reports	
 Lib/doctest.py	1307	1310	DocTestRunner.report_skip	report_skip(self, out, test, example)	modelled	doctest-runner-reports	
 Lib/doctest.py	1312	1323	DocTestRunner.report_start	report_start(self, out, test, example)	modelled	doctest-runner-reports	
 Lib/doctest.py	1325	1331	DocTestRunner.report_success	report_success(self, out, test, example, got)	modelled	doctest-runner-reports	
@@ -50,7 +50,7 @@ Lib/doctest.py	1347	1364	DocTestRunner._failure_header	_failure_header(self, tes
 Lib/doctest.py	1370	1511	DocTestRunner.__run	__run(self, test, compileflags, out)	modelled	doctest-runner-inner	
 Lib/doctest.py	1513	1524	DocTestRunner.__record_outcome	__record_outcome(self, test, failures, tries, skips)	modelled	doctest-runner-stats	
 Lib/doctest.py	1529	1535	DocTestRunner.__patched_linecache_getlines	__patched_linecache_getlines(self, filename, module_globals=None)	modelled	doctest-runner-run	
-Lib/doctest.py	1537	1613	DocTestRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo	doctest-runner-run	awaiting re-review: the text for a missing module attribute is that of a module (OfMod), a tuple is taken apart (PctR), self is an argument of DocTestRunner.run
+Lib/doctest.py	1537	1613	DocTestRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	modelled	doctest-runner-run	
 Lib/doctest.py	1618	1693	DocTestRunner.summarize	summarize(self, verbose=None)	modelled	doctest-runner-stats	
 Lib/doctest.py	1698	1706	DocTestRunner.merge	merge(self, other)	modelled	doctest-runner-stats	
 Lib/doctest.py	1709	1715	_n_items	_n_items(items: list | dict)	modelled	doctest-texts	
@@ -62,49 +62,49 @@ Lib/doctest.py	1875	1878	DocTestFailure.__init__	__init__(self, test, example, g
 Lib/doctest.py	1880	1881	DocTestFailure.__str__	__str__(self)	modelled	doctest-debugrunner	
 Lib/doctest.py	1894	1897	UnexpectedException.__init__	__init__(self, test, example, exc_info)	modelled	doctest-debugrunner	
 Lib/doctest.py	1899	1900	UnexpectedException.__str__	__str__(self)	modelled	doctest-debugrunner	
-Lib/doctest.py	1993	1997	DebugRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo	doctest-debugrunner	awaiting re-review: the text for a missing module attribute is that of a module (OfMod), a tuple is taken apart (PctR), self is an argument of DocTestRunner.run
+Lib/doctest.py	1993	1997	DebugRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	modelled	doctest-debugrunner	
 Lib/doctest.py	1999	2000	DebugRunner.report_unexpected_exception	report_unexpected_exception(self, out, test, example, exc_info)	modelled	doctest-debugrunner	
 Lib/doctest.py	2002	2003	DebugRunner.report_failure	report_failure(self, out, test, example, got)	modelled	doctest-debugrunner	
-Lib/doctest.py	2014	2116	testmod	testmod(m=None, name=None, globs=None, verbose=None, report=True, optionflags=0, extraglobs=None, raise_on_error=False, exclude_empty=False)	todo	doctest-testmod	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2119	2240	testfile	testfile(filename, module_relative=True, name=None, package=None, globs=None, verbose=None, report=True, optionflags=0, extraglobs=None, raise_on_error=False, parser=DocTestParser(), encoding=None)	todo	doctest-testmod	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2243	2264	run_docstring_examples	run_docstring_examples(f, globs, verbose=False, name='NoName', compileflags=None, optionflags=0)	todo	doctest-testmod	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2272	2305	set_unittest_reportflags	set_unittest_reportflags(flags)	todo	doctest-testmod	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2310	2314	_DocTestCaseRunner.__init__	__init__(self, *args, test_case, test_result, **kwargs)	todo	doctest-case-runner	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2316	2319	_DocTestCaseRunner._subTest	_subTest(self)	todo	doctest-case-runner	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2321	2322	_DocTestCaseRunner.report_skip	report_skip(self, out, test, example)	todo	doctest-case-runner	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2324	2325	_DocTestCaseRunner.report_success	report_success(self, out, test, example, got)	todo	doctest-case-runner	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2327	2330	_DocTestCaseRunner.report_unexpected_exception	report_unexpected_exception(self, out, test, example, exc_info)	todo	doctest-case-runner	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2332	2338	_DocTestCaseRunner.report_failure	report_failure(self, out, test, example, got)	todo	doctest-case-runner	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2340	2356	_DocTestCaseRunner._add_traceback	_add_traceback(self, traceback, test, example)	todo	doctest-case-runner	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2361	2369	DocTestCase.__init__	__init__(self, test, optionflags=0, setUp=None, tearDown=None, checker=None)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2371	2376	DocTestCase.setUp	setUp(self)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2378	2386	DocTestCase.tearDown	tearDown(self)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2388	2390	DocTestCase.run	run(self, result=None)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2392	2409	DocTestCase.runTest	runTest(self)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2411	2421	DocTestCase.format_failure	format_failure(self, err)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2423	2493	DocTestCase.debug	debug(self)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2495	2496	DocTestCase.id	id(self)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2498	2506	DocTestCase.__eq__	__eq__(self, other)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2508	2510	DocTestCase.__hash__	__hash__(self)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2512	2514	DocTestCase.__repr__	__repr__(self)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2518	2519	DocTestCase.shortDescription	shortDescription(self)	todo	doctest-case	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2522	2524	SkipDocTestCase.__init__	__init__(self, module)	todo	doctest-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2526	2527	SkipDocTestCase.setUp	setUp(self)	todo	doctest-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2529	2530	SkipDocTestCase.test_skip	test_skip(self)	todo	doctest-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2532	2533	SkipDocTestCase.shortDescription	shortDescription(self)	todo	doctest-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2540	2541	_DocTestSuite._removeTestAtIndex	_removeTestAtIndex(self, index)	todo	doctest-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2544	2606	DocTestSuite	DocTestSuite(module=None, globs=None, extraglobs=None, test_finder=None, **options)	todo	doctest-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2610	2611	DocFileCase.id	id(self)	todo	doctest-file-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2613	2614	DocFileCase.__repr__	__repr__(self)	todo	doctest-file-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2616	2619	DocFileCase.format_failure	format_failure(self, err)	todo	doctest-file-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2621	2645	DocFileTest	DocFileTest(path, module_relative=True, package=None, globs=None, parser=DocTestParser(), encoding=None, **options)	todo	doctest-file-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2647	2714	DocFileSuite	DocFileSuite(*paths, **kw)	todo	doctest-file-suite	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2720	2800	script_from_examples	script_from_examples(s)	todo	doctest-script	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2802	2816	testsource	testsource(module, name)	todo	doctest-script	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2818	2821	debug_src	debug_src(src, pm=False, globs=None)	todo	doctest-script	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2823	2841	debug_script	debug_script(src, pm=False, globs=None)	todo	doctest-script	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2843	2852	debug	debug(module, name, pm=False)	todo	doctest-script	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2871	2879	_TestClass.__init__	__init__(self, val)	todo	doctest-usage	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2881	2889	_TestClass.square	square(self)	todo	doctest-usage	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2891	2899	_TestClass.get	get(self)	todo	doctest-usage	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
-Lib/doctest.py	2952	2994	_test	_test()	todo	doctest-usage	awaiting re-review: modelled for 3.15.2 (Dt/Tests.lean, Dt/Cases.lean, Dt/Script.lean); three or more wrong functions refuted for each row; difftest textlibs_doctest.py
+Lib/doctest.py	2014	2116	testmod	testmod(m=None, name=None, globs=None, verbose=None, report=True, optionflags=0, extraglobs=None, raise_on_error=False, exclude_empty=False)	modelled	doctest-testmod	
+Lib/doctest.py	2119	2240	testfile	testfile(filename, module_relative=True, name=None, package=None, globs=None, verbose=None, report=True, optionflags=0, extraglobs=None, raise_on_error=False, parser=DocTestParser(), encoding=None)	modelled	doctest-testmod	
+Lib/doctest.py	2243	2264	run_docstring_examples	run_docstring_examples(f, globs, verbose=False, name='NoName', compileflags=None, optionflags=0)	modelled	doctest-testmod	
+Lib/doctest.py	2272	2305	set_unittest_reportflags	set_unittest_reportflags(flags)	modelled	doctest-testmod	
+Lib/doctest.py	2310	2314	_DocTestCaseRunner.__init__	__init__(self, *args, test_case, test_result, **kwargs)	modelled	doctest-case-runner	
+Lib/doctest.py	2316	2319	_DocTestCaseRunner._subTest	_subTest(self)	modelled	doctest-case-runner	
+Lib/doctest.py	2321	2322	_DocTestCaseRunner.report_skip	report_skip(self, out, test, example)	modelled	doctest-case-runner	
+Lib/doctest.py	2324	2325	_DocTestCaseRunner.report_success	report_success(self, out, test, example, got)	todo		withdrawn: for a result object without addSubTest the law demands a call self._subTest (the count goes up) and only then the error; 3.15.2 looks the method up first: AttributeError, no subtest made, _examplenum stays 0 (run, also through case.run with an old-style result). HasMethod does this for None, bool, int and text only, and no limit says that an object has the method; Wrong function that passes: the result is tested for being plain, and for an object t = self._subTest() is made before addSubTest is looked up. State the lookup for an object too, or write the limit that a result other than None, bool, int, text has addSubTest; entries were doctest-case-runner
+Lib/doctest.py	2327	2330	_DocTestCaseRunner.report_unexpected_exception	report_unexpected_exception(self, out, test, example, exc_info)	todo		withdrawn: for a result object without addSubTest the law demands a call self._subTest (the count goes up) and only then the error; 3.15.2 looks the method up first: AttributeError, no subtest made, _examplenum stays 0 (run, also through case.run with an old-style result). HasMethod does this for None, bool, int and text only, and no limit says that an object has the method; the rest (class, exception, _add_traceback of the third member) is fixed; Wrong function that passes: the result is tested for being plain, and for an object t = self._subTest() is made before addSubTest is looked up. State the lookup for an object too, or write the limit that a result other than None, bool, int, text has addSubTest; entries were doctest-case-runner
+Lib/doctest.py	2332	2338	_DocTestCaseRunner.report_failure	report_failure(self, out, test, example, got)	todo		withdrawn: for a result object without addSubTest the law demands a call self._subTest (the count goes up) and only then the error; 3.15.2 looks the method up first: AttributeError, no subtest made, _examplenum stays 0 (run, also through case.run with an old-style result). HasMethod does this for None, bool, int and text only, and no limit says that an object has the method; the rest (text without the line ends at its end, failureException, type, traceback) is fixed; Wrong function that passes: the result is tested for being plain, and for an object t = self._subTest() is made before addSubTest is looked up. State the lookup for an object too, or write the limit that a result other than None, bool, int, text has addSubTest; entries were doctest-case-runner
+Lib/doctest.py	2340	2356	_DocTestCaseRunner._add_traceback	_add_traceback(self, traceback, test, example)	modelled	doctest-case-runner	
+Lib/doctest.py	2361	2369	DocTestCase.__init__	__init__(self, test, optionflags=0, setUp=None, tearDown=None, checker=None)	modelled	doctest-case	
+Lib/doctest.py	2371	2376	DocTestCase.setUp	setUp(self)	modelled	doctest-case	
+Lib/doctest.py	2378	2386	DocTestCase.tearDown	tearDown(self)	todo		withdrawn: for a test whose globs are a list (DocTest([], [1], ..), copy and clear work) and no setUp before, TearDownAt reads _dt_globs first and demands 'DocTestCase' object has no attribute '_dt_globs'; 3.15.2 looks up update first and says 'list' object has no attribute 'update' (run). A function that reads self._dt_globs into a name before test.globs.update passes, the real one fails. State that the method is looked up before the argument is read, or write the limit that globs is a dict. Order hook, clear, update and the errors of the hook are fixed; entries were doctest-case
+Lib/doctest.py	2388	2390	DocTestCase.run	run(self, result=None)	modelled	doctest-case	
+Lib/doctest.py	2392	2409	DocTestCase.runTest	runTest(self)	modelled	doctest-case	
+Lib/doctest.py	2411	2421	DocTestCase.format_failure	format_failure(self, err)	modelled	doctest-case	
+Lib/doctest.py	2423	2493	DocTestCase.debug	debug(self)	modelled	doctest-case	
+Lib/doctest.py	2495	2496	DocTestCase.id	id(self)	modelled	doctest-case	
+Lib/doctest.py	2498	2506	DocTestCase.__eq__	__eq__(self, other)	modelled	doctest-case	
+Lib/doctest.py	2508	2510	DocTestCase.__hash__	__hash__(self)	modelled	doctest-case	
+Lib/doctest.py	2512	2514	DocTestCase.__repr__	__repr__(self)	modelled	doctest-case	
+Lib/doctest.py	2518	2519	DocTestCase.shortDescription	shortDescription(self)	modelled	doctest-case	
+Lib/doctest.py	2522	2524	SkipDocTestCase.__init__	__init__(self, module)	modelled	doctest-suite	
+Lib/doctest.py	2526	2527	SkipDocTestCase.setUp	setUp(self)	modelled	doctest-suite	
+Lib/doctest.py	2529	2530	SkipDocTestCase.test_skip	test_skip(self)	modelled	doctest-suite	
+Lib/doctest.py	2532	2533	SkipDocTestCase.shortDescription	shortDescription(self)	modelled	doctest-suite	
+Lib/doctest.py	2540	2541	_DocTestSuite._removeTestAtIndex	_removeTestAtIndex(self, index)	modelled	doctest-suite	
+Lib/doctest.py	2544	2606	DocTestSuite	DocTestSuite(module=None, globs=None, extraglobs=None, test_finder=None, **options)	modelled	doctest-suite	
+Lib/doctest.py	2610	2611	DocFileCase.id	id(self)	modelled	doctest-file-suite	
+Lib/doctest.py	2613	2614	DocFileCase.__repr__	__repr__(self)	modelled	doctest-file-suite	
+Lib/doctest.py	2616	2619	DocFileCase.format_failure	format_failure(self, err)	modelled	doctest-file-suite	
+Lib/doctest.py	2621	2645	DocFileTest	DocFileTest(path, module_relative=True, package=None, globs=None, parser=DocTestParser(), encoding=None, **options)	modelled	doctest-file-suite	
+Lib/doctest.py	2647	2714	DocFileSuite	DocFileSuite(*paths, **kw)	modelled	doctest-file-suite	
+Lib/doctest.py	2720	2800	script_from_examples	script_from_examples(s)	modelled	doctest-script	
+Lib/doctest.py	2802	2816	testsource	testsource(module, name)	modelled	doctest-script	
+Lib/doctest.py	2818	2821	debug_src	debug_src(src, pm=False, globs=None)	modelled	doctest-script	
+Lib/doctest.py	2823	2841	debug_script	debug_script(src, pm=False, globs=None)	modelled	doctest-script	
+Lib/doctest.py	2843	2852	debug	debug(module, name, pm=False)	modelled	doctest-script	
+Lib/doctest.py	2871	2879	_TestClass.__init__	__init__(self, val)	modelled	doctest-usage	
+Lib/doctest.py	2881	2889	_TestClass.square	square(self)	modelled	doctest-usage	
+Lib/doctest.py	2891	2899	_TestClass.get	get(self)	modelled	doctest-usage	
+Lib/doctest.py	2952	2994	_test	_test()	modelled	doctest-usage	
