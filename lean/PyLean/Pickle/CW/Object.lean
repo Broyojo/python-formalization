@@ -339,10 +339,12 @@ def setattr {ω} (generic : Name → Option Nat → W → ω → R ω) (w : W) (
   else generic n v w s
 /-- `persistent_id()` of the type, :4843-4847: it answers None and looks at nothing. An answer is an object or None. -/
 def persistentId (_self _obj : Nat) : Option Nat := none
-/-- What decides about `tp_getattro`: for each class before `Pickler` in the MRO of the pickler's type, whether it defines `__getattribute__` and whether it defines `__getattr__`. Either one gives a slot function of its own. -/
-abbrev Classes := List (Bool × Bool)
-/-- `Py_TYPE(self)->tp_getattro == Pickler_getattr` -/
-def sameSlot (c : Classes) : Bool := c.all fun d => !d.1 && !d.2
+/-- What decides about `tp_getattro`: for each class in the MRO of the pickler's type, before `Pickler` and behind it, whether it defines `__getattribute__` and whether it defines `__getattr__` (`object`, the last one, defines the first). -/
+structure Classes where
+  before : List (Bool × Bool)
+  behind : List (Bool × Bool)
+/-- `Py_TYPE(self)->tp_getattro == Pickler_getattr`. `update_one_slot`, Objects/typeobject.c, looks each of the two names up in the whole MRO: `__getattribute__` is found in `Pickler` unless a class before it has one, `__getattr__` in any class. If something other than the method of `Pickler` is found, the type gets a slot function of its own. -/
+def sameSlot (c : Classes) : Bool := (c.before.all fun d => !d.1 && !d.2) && c.behind.all fun d => !d.2
 /-- `pickler_get_optional_attr`, :4853-4866. `generic` is `_PyObject_GenericGetAttrWithDict` of the pickler with the name, a dict (`none` is NULL) and `suppress`; `full` is `getattr()`. What they do to the pickler is a part of the state. -/
 def optionalAttr {ω} (cls : Classes) (generic : String → Option Nat → Bool → ω → Except Exc (Option Nat) × ω) (full : String → ω → Except Exc Nat × ω) (isAttributeError : Exc → Bool) (name : String) (s : ω) : Except Exc (Option Nat) × ω :=
   if sameSlot cls then generic name none true s
@@ -359,10 +361,10 @@ def SetAttrLaw (f : SetAttr) : Prop := ∀ (ω : Type) generic w v (s : ω), f g
   ∀ n, n ≠ .str "persistent_id" → f generic w n v s = generic n v w s
 def PersistentIdLaw (f : Nat → Nat → Option Nat) : Prop := ∀ self obj, f self obj = none
 abbrev OptAttr := ∀ {ω : Type}, Classes → (String → Option Nat → Bool → ω → Except Exc (Option Nat) × ω) → (String → ω → Except Exc Nat × ω) → (Exc → Bool) → String → ω → Except Exc (Option Nat) × ω
-/-- If no class before `Pickler` defines `__getattribute__` or `__getattr__`, the generic lookup is asked, without the instance's dict and with `suppress`, so that a missing attribute is no exception. If one of them defines either, `getattr()` is asked, and only its AttributeError is no exception. -/
+/-- If no class before `Pickler` defines `__getattribute__` and no class of the whole MRO defines `__getattr__`, the generic lookup is asked, without the instance's dict and with `suppress`, so that a missing attribute is no exception. Else `getattr()` is asked, and only its AttributeError is no exception. -/
 def OptionalAttrLaw (f : OptAttr) : Prop := ∀ (ω : Type) cls generic full isAE name (s : ω),
-  ((∀ d ∈ cls, d = (false, false)) → f cls generic full isAE name s = generic name none true s) ∧
-  (∀ d ∈ cls, d.1 = true ∨ d.2 = true →
+  ((∀ d ∈ cls.before, d.1 = false) → (∀ d ∈ cls.before ++ cls.behind, d.2 = false) → f cls generic full isAE name s = generic name none true s) ∧
+  (((∃ d ∈ cls.before, d.1 = true) ∨ ∃ d ∈ cls.before ++ cls.behind, d.2 = true) →
   (∀ v s', full name s = (.ok v, s') → f cls generic full isAE name s = (.ok (some v), s')) ∧
   (∀ e s', full name s = (.error e, s') → f cls generic full isAE name s = (if isAE e = true then .ok none else .error e, s')))
 theorem getattr_law : GetAttrLaw getattr := by
@@ -376,12 +378,18 @@ theorem setattr_law : SetAttrLaw setattr := fun ω generic w v s => ⟨if_pos rf
 theorem persistentId_law : PersistentIdLaw persistentId := fun _ _ => rfl
 theorem optionalAttr_law : OptionalAttrLaw optionalAttr := by
   intro ω cls generic full isAE name s
-  refine ⟨fun h => ?_, fun d hd c => ?_⟩
-  · have : sameSlot cls = true := List.all_eq_true.2 fun d hd => by rw [h d hd]; rfl
+  refine ⟨fun h g => ?_, fun c => ?_⟩
+  · have : sameSlot cls = true := by
+      simp only [sameSlot, Bool.and_eq_true, List.all_eq_true]
+      exact ⟨fun d hd => by simp [h d hd, g d (List.mem_append_left _ hd)], fun d hd => by simp [g d (List.mem_append_right _ hd)]⟩
     simp [optionalAttr, this]
   · have : sameSlot cls = false := by
       rw [← Bool.not_eq_true]; intro k
-      have := List.all_eq_true.1 k d hd
-      rcases d with ⟨a, b⟩; rcases c with c | c <;> simp at c <;> simp [c] at this
+      simp only [sameSlot, Bool.and_eq_true, List.all_eq_true] at k
+      rcases c with ⟨d, hd, c⟩ | ⟨d, hd, c⟩
+      · have := k.1 d hd; simp [c] at this
+      · rcases List.mem_append.1 hd with hd | hd
+        · have := k.1 d hd; simp [c] at this
+        · have := k.2 d hd; simp [c] at this
     exact ⟨fun v s' h => by simp [optionalAttr, this, h], fun v s' h => by simp [optionalAttr, this, h]⟩
 end PyLean.Pickle.CW

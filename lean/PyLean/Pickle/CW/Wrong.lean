@@ -306,21 +306,28 @@ def wOa1 : OptAttr := fun own g f _ n s => optionalAttr own g f (fun _ => true) 
 /-- An AttributeError goes on. -/
 def wOa2 : OptAttr := fun own g f _ n s => optionalAttr own g f (fun _ => false) n s
 /-- The generic lookup for every type -/
-def wOa3 : OptAttr := fun _ g f ae n s => optionalAttr [] g f ae n s
+def wOa3 : OptAttr := fun _ g f ae n s => optionalAttr ⟨[], []⟩ g f ae n s
 /-- Only a `__getattribute__` of its own counts, not a `__getattr__`. -/
-def wOa4 : OptAttr := fun c g f ae n s => optionalAttr (c.map fun d => (d.1, false)) g f ae n s
+def wOa4 : OptAttr := fun c g f ae n s => optionalAttr ⟨c.before.map fun d => (d.1, false), []⟩ g f ae n s
 /-- Only the class of the pickler itself is looked at. -/
-def wOa5 : OptAttr := fun c g f ae n s => optionalAttr (c.take 1) g f ae n s
+def wOa5 : OptAttr := fun c g f ae n s => optionalAttr ⟨c.before.take 1, []⟩ g f ae n s
 /-- Without `suppress` -/
 def wOa6 : OptAttr := fun c g f ae n s => optionalAttr c (fun n d _ => g n d false) f ae n s
+/-- Only the classes before `Pickler` are looked at. -/
+def wOa7 : OptAttr := fun c g f ae n s => optionalAttr ⟨c.before, []⟩ g f ae n s
+/-- A `__getattribute__` behind `Pickler` counts too. -/
+def wOa8 : OptAttr := fun c g f ae n s => optionalAttr ⟨c.before ++ c.behind, []⟩ g f ae n s
 def oG : String → Option Nat → Bool → Unit → Except Exc (Option Nat) × Unit := fun _ _ b s => (if b then .ok none else .error (.user 2), s)
 def oE : String → Unit → Except Exc Nat × Unit := fun _ s => (.error (.user 1), s)
-theorem wOa1_no : ¬OptionalAttrLaw wOa1 := fun h => absurd (congrArg (·.1) (((h Unit [(true, false)] oG oE (fun _ => false) "x" ()).2 _ (.head _) (.inl rfl)).2 _ _ rfl)) (by decide)
-theorem wOa2_no : ¬OptionalAttrLaw wOa2 := fun h => absurd (congrArg (·.1) (((h Unit [(true, false)] oG oE (fun _ => true) "x" ()).2 _ (.head _) (.inl rfl)).2 _ _ rfl)) (by decide)
-theorem wOa3_no : ¬OptionalAttrLaw wOa3 := fun h => absurd (congrArg (·.1) (((h Unit [(true, false)] oG (fun _ s => (.ok 3, s)) (fun _ => true) "x" ()).2 _ (.head _) (.inl rfl)).1 _ _ rfl)) (by decide)
-theorem wOa4_no : ¬OptionalAttrLaw wOa4 := fun h => absurd (congrArg (·.1) (((h Unit [(false, true)] oG (fun _ s => (.ok 3, s)) (fun _ => true) "x" ()).2 _ (.head _) (.inr rfl)).1 _ _ rfl)) (by decide)
-theorem wOa5_no : ¬OptionalAttrLaw wOa5 := fun h => absurd (congrArg (·.1) (((h Unit [(false, false), (false, true)] oG (fun _ s => (.ok 3, s)) (fun _ => true) "x" ()).2 _ (.tail _ (.head _)) (.inr rfl)).1 _ _ rfl)) (by decide)
-theorem wOa6_no : ¬OptionalAttrLaw wOa6 := fun h => absurd (congrArg (·.1) ((h Unit [] oG (fun _ s => (.ok 3, s)) (fun _ => true) "x" ()).1 (by simp))) (by decide)
+def oK : String → Unit → Except Exc Nat × Unit := fun _ s => (.ok 3, s)
+theorem wOa1_no : ¬OptionalAttrLaw wOa1 := fun h => absurd (congrArg (·.1) (((h Unit ⟨[(true, false)], []⟩ oG oE (fun _ => false) "x" ()).2 (.inl ⟨_, .head _, rfl⟩)).2 _ _ rfl)) (by decide)
+theorem wOa2_no : ¬OptionalAttrLaw wOa2 := fun h => absurd (congrArg (·.1) (((h Unit ⟨[(true, false)], []⟩ oG oE (fun _ => true) "x" ()).2 (.inl ⟨_, .head _, rfl⟩)).2 _ _ rfl)) (by decide)
+theorem wOa3_no : ¬OptionalAttrLaw wOa3 := fun h => absurd (congrArg (·.1) (((h Unit ⟨[(true, false)], []⟩ oG oK (fun _ => true) "x" ()).2 (.inl ⟨_, .head _, rfl⟩)).1 _ _ rfl)) (by decide)
+theorem wOa4_no : ¬OptionalAttrLaw wOa4 := fun h => absurd (congrArg (·.1) (((h Unit ⟨[(false, true)], []⟩ oG oK (fun _ => true) "x" ()).2 (.inr ⟨_, .head _, rfl⟩)).1 _ _ rfl)) (by decide)
+theorem wOa5_no : ¬OptionalAttrLaw wOa5 := fun h => absurd (congrArg (·.1) (((h Unit ⟨[(false, false), (false, true)], []⟩ oG oK (fun _ => true) "x" ()).2 (.inr ⟨_, .tail _ (.head _), rfl⟩)).1 _ _ rfl)) (by decide)
+theorem wOa6_no : ¬OptionalAttrLaw wOa6 := fun h => absurd (congrArg (·.1) ((h Unit ⟨[], []⟩ oG oK (fun _ => true) "x" ()).1 (by simp) (by simp))) (by decide)
+theorem wOa7_no : ¬OptionalAttrLaw wOa7 := fun h => absurd (congrArg (·.1) (((h Unit ⟨[(false, false)], [(false, true), (true, false)]⟩ oG oK (fun _ => true) "x" ()).2 (.inr ⟨_, .tail _ (.head _), rfl⟩)).1 _ _ rfl)) (by decide)
+theorem wOa8_no : ¬OptionalAttrLaw wOa8 := fun h => absurd (congrArg (·.1) ((h Unit ⟨[(false, false)], [(true, false)]⟩ oG oK (fun _ => true) "x" ()).1 (by simp) (by simp))) (by decide)
 
 /-! ### `dump`, `__init__`, `pickle.dump`, `pickle.dumps` -/
 def okS {ω} : Step ω := fun w s => (.ok (), w, s)

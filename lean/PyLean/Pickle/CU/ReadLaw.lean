@@ -76,16 +76,16 @@ def ReadImplLaw (f : IO ω → (Option Nat → M ω Nat) → Nat → M ω Bytes)
 /-- `d` is there, and `n` more bytes have to come from the file. The buffer that is held is not used for them. -/
 def Rest (skip : M ω Unit) (into : Nat → M ω Bytes) (d : Bytes) (n : Nat) (u : U) (s : ω) (z : RU ω Bytes) : Prop :=
   (u.read = none → z = (.error truncated, u, s)) ∧ (u.read ≠ none → Then skip (fun _ u s z => Then (into n) (fun b u s z => z = (.ok (d ++ b), u, s)) u s z) u s z)
-/-- What is unread in the buffer comes first, also if it is not enough. If it ran out inside of a frame that had bytes left, this is an error, and these bytes are used up. A frame that had none left ends, and what is behind it in the buffer comes next. What is missing then comes from the file. -/
+/-- What is unread in the buffer comes first, also if it is not enough. With something unread, `n = 0` is no bytes and asks nothing of the file; with nothing unread it goes the same way as any other number. If it ran out inside of a frame that had bytes left, this is an error, and these bytes are used up. A frame that had none left ends, and what is behind it in the buffer comes next. What is missing then comes from the file. -/
 def ReadIntoLaw (f : IO ω → M ω Unit → (Nat → M ω Bytes) → Nat → M ω Bytes) : Prop := ∀ E skip into n u s, let z := f E skip into n u s
-  (∀ b, 0 < n → u.next + n ≤ u.inLen → At E u s u.next n b → z = (.ok b, { u with next := u.next + n }, s)) ∧
+  (∀ b, u.next < u.inLen → u.next + n ≤ u.inLen → At E u s u.next n b → z = (.ok b, { u with next := u.next + n }, s)) ∧
   (∀ b, u.next < u.inLen → u.inLen < u.next + n → At E u s u.next (u.inLen - u.next) b → let v := { u with next := u.inLen }
     (u.frame ≠ none → z = (.error exhausted, v, s)) ∧ (u.frame = none → Rest skip into b (n - (u.inLen - u.next)) v s z)) ∧
   (u.inLen ≤ u.next →
     (u.frame = none → Rest skip into [] n u s z) ∧
     (u.frame ≠ none → let v := { u with inLen := u.saved, frame := none }
       (u.saved ≤ u.next → Rest skip into [] n v s z) ∧
-      (∀ b, 0 < n → u.next + n ≤ u.saved → At E u s u.next n b → z = (.ok b, { v with next := u.next + n }, s)) ∧
+      (∀ b, u.next < u.saved → u.next + n ≤ u.saved → At E u s u.next n b → z = (.ok b, { v with next := u.next + n }, s)) ∧
       (∀ b, u.next < u.saved → u.saved < u.next + n → At E u s u.next (u.saved - u.next) b → Rest skip into b (n - (u.saved - u.next)) { v with next := u.saved } s z)))
 /-- The unpickler has the line in memory of its own, with a NUL behind it, so that a new buffer does not change it. -/
 def CopyLineLaw (f : Bytes → M ω Nat) : Prop := ∀ l u s, f l u s = (.ok l.length, { u with line := l ++ [0] }, s)
@@ -235,7 +235,7 @@ theorem readImpl_law : ReadImplLaw (ω := ω) readImpl := by
     simp only [show ¬(endFrame u).next + n ≤ (endFrame u).inLen from Nat.not_le.2 d, if_false]; exact readMore_from ..
 theorem intoFile_rest (skip : M ω Unit) (into : Nat → M ω Bytes) (d n u s) : Rest skip into d n u s (intoFile skip into d n u s) := by
   refine ⟨fun h => by simp [intoFile, h, badReadline, failU, unp, truncated], fun h => ⟨fun e u' s' a => by simp [intoFile, h, a], fun _ v s' a => ⟨fun e u2 s2 b => ?_, fun x u2 s2 b => ?_⟩⟩⟩ <;> simp [intoFile, h, a, b]
-theorem fromBuffer_all {E : IO ω} {d n k u s b} (h0 : 0 < n) (h : u.next + n ≤ u.inLen) (hb : At E u s u.next n b) : fromBuffer E d n k u s = (.ok (d ++ b), { u with next := u.next + n }, s) := by
+theorem fromBuffer_all {E : IO ω} {d n k u s b} (h0 : u.next < u.inLen) (h : u.next + n ≤ u.inLen) (hb : At E u s u.next n b) : fromBuffer E d n k u s = (.ok (d ++ b), { u with next := u.next + n }, s) := by
   simp only [fromBuffer, show 0 < u.inLen - u.next by omega, if_true, show min (u.inLen - u.next) n = n by omega, advance, look_at hb]; simp
 theorem fromBuffer_part {E : IO ω} {d n k u s b} (h0 : u.next < u.inLen) (h : u.inLen < u.next + n) (hb : At E u s u.next (u.inLen - u.next) b) :
     fromBuffer E d n k u s = k (d ++ b) (n - (u.inLen - u.next)) { u with next := u.inLen } s := by

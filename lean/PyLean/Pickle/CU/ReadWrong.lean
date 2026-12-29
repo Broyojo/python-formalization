@@ -170,11 +170,20 @@ def wRo3 : RO := fun E skip into n u s => match u.frame with | some _ => if u.in
 def wRo4 : RO := fun E _ => readInto E fun u s => (.ok (), u, s)
 /-- The file is asked for all bytes again. -/
 def wRo5 : RO := fun E skip into n => readInto E skip (fun _ => into n) n
+/-- No bytes wanted is truncated data. -/
+def wRo6 : RO := fun E skip into n u s => if n = 0 then badReadline u s else readInto E skip into n u s
+/-- With no bytes wanted, what is unread is dropped. -/
+def wRo7 : RO := fun E skip into n u s => if n = 0 ∧ u.next < u.inLen then (.ok [], { u with next := u.inLen }, s) else readInto E skip into n u s
+/-- With no bytes wanted, a frame that is used up stays open. -/
+def wRo8 : RO := fun E skip into n u s => if n = 0 ∧ u.next < u.saved then (.ok [], u, s) else readInto E skip into n u s
 theorem wRo1_no : ¬ReadIntoLaw wRo1 := fun h => absurd (congrArg ob ((h EW ok0 (readIntoFromFile EW) 2 u1 0).1 _ (by decide) (by decide) ⟨1, rfl, rfl⟩)) (by decide +kernel)
 theorem wRo2_no : ¬ReadIntoLaw wRo2 := fun h => absurd (congrArg ob ((h EW ok0 (readIntoFromFile EW) 3 (fr 2) 0).2.1 _ (by decide) (by decide) ⟨1, rfl, rfl⟩ |>.1 (by decide))) (by decide +kernel)
 theorem wRo3_no : ¬ReadIntoLaw wRo3 := fun h => absurd (congrArg ob (((h EW ok0 (readIntoFromFile EW) 2 (fr 1) 0).2.2 (by decide)).2 (by decide) |>.2.1 _ (by decide) (by decide) ⟨1, rfl, rfl⟩)) (by decide +kernel)
 theorem wRo4_no : ¬ReadIntoLaw wRo4 := fun h => absurd (congrArg ob ((((h EW (failU (.user 3)) (readIntoFromFile EW) 9 u1 0).2.1 _ (by decide) (by decide) ⟨1, rfl, rfl⟩).2 rfl).2 (by decide) |>.1 _ _ _ rfl)) (by decide +kernel)
 theorem wRo5_no : ¬ReadIntoLaw wRo5 := fun h => absurd (congrArg ob (((((h EW ok0 (fun n => failU (.user n)) 9 u1 0).2.1 _ (by decide) (by decide) ⟨1, rfl, rfl⟩).2 rfl).2 (by decide) |>.2 () _ _ rfl).1 (.user 6) _ _ rfl)) (by decide +kernel)
+theorem wRo6_no : ¬ReadIntoLaw wRo6 := fun h => absurd (congrArg ob ((h EW ok0 (readIntoFromFile EW) 0 u1 0).1 _ (by decide) (by decide) ⟨1, rfl, rfl⟩)) (by decide +kernel)
+theorem wRo7_no : ¬ReadIntoLaw wRo7 := fun h => absurd (congrArg ob ((h EW ok0 (readIntoFromFile EW) 0 u1 0).1 _ (by decide) (by decide) ⟨1, rfl, rfl⟩)) (by decide +kernel)
+theorem wRo8_no : ¬ReadIntoLaw wRo8 := fun h => absurd (congrArg ob (((h EW ok0 (readIntoFromFile EW) 0 (fr 1) 0).2.2 (by decide)).2 (by decide) |>.2.1 _ (by decide) (by decide) ⟨1, rfl, rfl⟩)) (by decide +kernel)
 
 /-- No NUL behind it -/
 def wCl1 : Bytes → M ω Nat := fun l u s => (.ok l.length, { u with line := l }, s)

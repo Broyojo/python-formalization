@@ -521,7 +521,7 @@ def run(case):
         d["dispatch_table"] = w.dtab
     elif case["clsdt"]:
         d["dispatch_table"] = property(dt_property)
-    via, b = case["via"], {}
+    via, b, m = case["via"], {}, {}
     if via:
         def defined(self, n):
             if w.hooked and n in via["names"]:
@@ -536,10 +536,11 @@ def run(case):
                 raise AttributeError("ga")
             return _pickle.Pickler.__getattribute__(self, n)
 
-        (d if via["where"] == "P" else b)[via["kind"]] = defined
+        {"P": d, "B": b, "M": m}[via["where"]][via["kind"]] = defined
     hook = lambda x: w.pid(x)
     B = type("B", (_pickle.Pickler,), b)
-    P = type("P", (B,), d)
+    M = type("M", (), m)  # a mixin behind Pickler in the MRO
+    P = type("P", (B, M), d)
     p = w.p = P.__new__(P)
     fresh_p = P(make_file(w, "ok"), 4)
     keep = w.script, w.log
@@ -918,7 +919,7 @@ def gen_free(r):
     # the order of sets and frozensets is that of the real ones; one object is not in the dict twice
     case = {"mod": "pickle", "fn": "cw", "glob": gen_glob(r, objs), "objs": objs, "clspid": r.random() < 0.3, "clsred": r.random() < 0.25, "clsdt": r.choice([False] * 14 + [True, True, "raise", "setraise", "setans", "setattr", "attr"]), "via": None}
     if r.random() < 0.15:
-        case["via"] = {"kind": r.choice(["__getattr__", "__getattribute__"]), "where": r.choice("PB"),
+        case["via"] = {"kind": r.choice(["__getattr__", "__getattribute__"]), "where": r.choice("PBM"),
                        "names": {n: r.choice(["has", "has", "miss", "boom"]) for n in ("persistent_id", "reducer_override", "dispatch_table") if r.random() < (0.3 if n == "persistent_id" else 0.6)}}
     big = n > 40
     script = {"write": {}, "pid": {}, "cb": {}, "rex": {}, "dt": {}, "red": {}}

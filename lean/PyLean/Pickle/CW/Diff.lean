@@ -637,7 +637,7 @@ def runCW (j : Json) : Except String Json := do
   let via := (j.getObjVal? "via").toOption.getD .null
   let vk := (getStr via "kind").toOption.getD ""
   let vn := fun (n : String) => ((via.getObjVal? "names").bind (·.getObjVal? n)).bind (·.getStr?) |>.toOption
-  let vp := (getStr via "where").toOption == some "P"
+  let vw := (getStr via "where").toOption.getD ""
   let attrE : Exc := .py (.named "AttributeError" "ga")
   -- the method that the test defines, in P or in its base B
   let viaDef := fun (n : String) (dflt : Except Exc Nat) (p : Pub) (s : St) => match vn n with
@@ -645,8 +645,9 @@ def runCW (j : Json) : Except String Json := do
     | some a =>
       let s := { s with log := s.log.push (Json.arr #["ga", toJson n]) }
       (if a = "has" then .ok (if n = "persistent_id" then 7 else if n = "reducer_override" then 6 else 1) else if a = "boom" then .error (boom "ga") else .error attrE, p, s)
-  let cls : Classes := if vk = "__getattribute__" then (if vp then [(true, false), (false, false)] else [(false, false), (true, false)])
-    else if vk = "__getattr__" then (if vp then [(false, true), (false, false)] else [(false, false), (false, true)]) else [(false, false), (false, false)]
+  -- the MRO is P, B, Pickler, M, object
+  let def' := fun (w : String) => (vw == w && vk == "__getattribute__", vw == w && vk == "__getattr__")
+  let cls : Classes := ⟨[def' "P", def' "B"], [def' "M", (true, false)]⟩
   let plain := fun (n : String) (p : Pub) (s : St) => (if n = "reducer_override" then (if clsRed then .ok 6 else .error attrE, p, s)
     else match clsDt with
       | .bool true => (.ok 1, p, s)
@@ -668,7 +669,7 @@ def runCW (j : Json) : Except String Json := do
     self := 0
     getAttr := fun n p s =>
       if n ≠ "persistent_id" then (.error stuck, p, s)
-      else if own ∧ vk = "__getattribute__" ∧ (vn n).isSome then match viaDef n (.error stuck) p s with
+      else if own ∧ vk = "__getattribute__" ∧ vw ≠ "M" ∧ (vn n).isSome then match viaDef n (.error stuck) p s with
         | (.ok v, r) => (.ok (.obj v), r)
         | (.error e, r) => (.error e, r)
       else (.ok (match p.idAttr with
