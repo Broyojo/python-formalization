@@ -56,21 +56,21 @@ Lib/pydoc.py	1071	1153	HTMLDoc.docroutine	docroutine(self, object, name=None, mo
 Lib/pydoc.py	1155	1167	HTMLDoc.docdata	docdata(self, object, name=None, mod=None, cl=None, *ignored)	todo	pydoc-html-docs	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	1171	1174	HTMLDoc.docother	docother(self, object, name=None, mod=None, *ignored)	todo	pydoc-html-docs	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	1176	1189	HTMLDoc.index	index(self, dir, shadowed=None)	todo	pydoc-html-pages	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	1195	1199	TextRepr.__init__	__init__(self)	todo		
-Lib/pydoc.py	1201	1206	TextRepr.repr1	repr1(self, x, level)	todo		
-Lib/pydoc.py	1208	1215	TextRepr.repr_string	repr_string(self, x, level)	todo		
-Lib/pydoc.py	1219	1223	TextRepr.repr_instance	repr_instance(self, x, level)	todo		
-Lib/pydoc.py	1233	1235	TextDoc.bold	bold(self, text)	todo		
-Lib/pydoc.py	1237	1241	TextDoc.indent	indent(self, text, prefix=' ')	todo		
-Lib/pydoc.py	1243	1246	TextDoc.section	section(self, title, contents)	todo		
-Lib/pydoc.py	1250	1264	TextDoc.formattree	formattree(self, tree, modname, parent=None, prefix='')	todo		
-Lib/pydoc.py	1266	1365	TextDoc.docmodule	docmodule(self, object, name=None, mod=None, *ignored)	todo		changed-in-3.15:
-Lib/pydoc.py	1367	1515	TextDoc.docclass	docclass(self, object, name=None, mod=None, *ignored)	todo		
-Lib/pydoc.py	1517	1519	TextDoc.formatvalue	formatvalue(self, object)	todo		
-Lib/pydoc.py	1521	1593	TextDoc.docroutine	docroutine(self, object, name=None, mod=None, cl=None, homecls=None)	todo		
-Lib/pydoc.py	1595	1607	TextDoc.docdata	docdata(self, object, name=None, mod=None, cl=None, *ignored)	todo		
-Lib/pydoc.py	1611	1624	TextDoc.docother	docother(self, object, name=None, mod=None, parent=None, *ignored, maxlen=None, doc=None)	todo		
-Lib/pydoc.py	1628	1629	_PlainTextDoc.bold	bold(self, text)	todo		
+Lib/pydoc.py	1195	1199	TextRepr.__init__	__init__(self)	todo	pydoc-text-repr	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1201	1206	TextRepr.repr1	repr1(self, x, level)	todo	pydoc-text-repr	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1208	1215	TextRepr.repr_string	repr_string(self, x, level)	todo	pydoc-text-repr	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1219	1223	TextRepr.repr_instance	repr_instance(self, x, level)	todo	pydoc-text-repr	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1233	1235	TextDoc.bold	bold(self, text)	todo	pydoc-text-parts	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1237	1241	TextDoc.indent	indent(self, text, prefix=' ')	todo	pydoc-text-parts	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1243	1246	TextDoc.section	section(self, title, contents)	todo	pydoc-text-parts	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1250	1264	TextDoc.formattree	formattree(self, tree, modname, parent=None, prefix='')	todo	pydoc-text-parts	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1266	1365	TextDoc.docmodule	docmodule(self, object, name=None, mod=None, *ignored)	todo	pydoc-text-pages	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1367	1515	TextDoc.docclass	docclass(self, object, name=None, mod=None, *ignored)	todo	pydoc-text-pages	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1517	1519	TextDoc.formatvalue	formatvalue(self, object)	todo	pydoc-text-parts	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1521	1593	TextDoc.docroutine	docroutine(self, object, name=None, mod=None, cl=None, homecls=None)	todo	pydoc-text-docs	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1595	1607	TextDoc.docdata	docdata(self, object, name=None, mod=None, cl=None, *ignored)	todo	pydoc-text-docs	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1611	1624	TextDoc.docother	docother(self, object, name=None, mod=None, parent=None, *ignored, maxlen=None, doc=None)	todo	pydoc-text-docs	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1628	1629	_PlainTextDoc.bold	bold(self, text)	todo	pydoc-text-parts	awaiting re-review: modelled for 3.15.2 (Pyd/TextDoc.lean, TextModule.lean, TextClass.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	1633	1637	pager	pager(text, title='')	todo		
 Lib/pydoc.py	1639	1671	describe	describe(thing)	todo	pydoc-locate	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	1673	1690	locate	locate(path, forceload=0)	todo	pydoc-locate	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py

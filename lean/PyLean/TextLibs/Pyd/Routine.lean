@@ -24,43 +24,43 @@ def classObj (x : V) : M V := if plain x = true then return .meth (typeName x) e
 def ClassObj (x : V) (w : World) (s : S) (y : R V) (K : V → S → Prop) : Prop := (plain x = true → K (.meth (typeName x)) s) ∧ (¬plain x = true → Read x "__class__" w s y K)
 theorem classObj_iff {x w s y} {K : V → S → Prop} {k : V → S → R V} (h : ∀ v s, K v s ↔ y = k v s) : ClassObj x w s y K ↔ y = Then (classObj x w s) k := by
   unfold classObj ClassObj; rw [ite_run, then_ite]; exact if_iff (h _ _) (read_iff h)
-def linkOf (c mod : V) : M T := told "self.classlink" [c, mod]
-/-- :1081-1107: the note, and the function whose home is looked up -/
-def routineNote (o mod cl homecls : V) : M (T × V) := do
+def linkOf (via : String) (c mod : V) : M T := told via [c, mod]
+/-- :1081-1107, and :1527-1551 of TextDoc with another function for the name of a class: the note, and the function whose home is looked up -/
+def routineNote (via : String) (o mod cl homecls : V) : M (T × V) := do
   if (← call "_is_bound_method" [o]).truth = true then
     let imself ← readP o "__self__"
     if imself = cl then
       let f ← call "getattr" [o, st "__func__", .none]
       return ([], f)
     else if (← call "inspect.isclass" [imself]).truth = true then
-      let l ← linkOf imself mod
+      let l ← linkOf via imself mod
       return (cs " class method of " ++ l, .none)
     else
-      let l ← linkOf (← classObj imself) mod
+      let l ← linkOf via (← classObj imself) mod
       return (cs " method of " ++ (l ++ cs " instance"), .none)
   else if (← anyOf o ["inspect.ismethoddescriptor", "inspect.ismethodwrapper"]) = true then
     tryElse (readP o "__objclass__") ["AttributeError"] (return ([], .none)) fun c => do
       if cl = .none then
-        let l ← linkOf c mod
+        let l ← linkOf via c mod
         return (cs " unbound " ++ (l ++ cs " method"), .none)
       else if c ≠ homecls then
-        let l ← linkOf c mod
+        let l ← linkOf via c mod
         return (cs " from " ++ l, .none)
       else return ([], .none)
   else return ([], o)
 /-- A bound method names the class of its object, or the class itself; a descriptor of C the class that has it, when there is no other class or when that is not the home; any other function has no note yet. -/
-def NoteAt (o mod cl homecls : V) (w : World) (s : S) (y : R V) (K : T → V → S → Prop) : Prop := On (w.ask "_is_bound_method" [o] s) y fun b s =>
+def NoteAt (via : String) (o mod cl homecls : V) (w : World) (s : S) (y : R V) (K : T → V → S → Prop) : Prop := On (w.ask "_is_bound_method" [o] s) y fun b s =>
   (b.truth = true → ReadP o "__self__" w s y fun i s => (i = cl → On (w.ask "getattr" [o, .str (cs "__func__"), .none] s) y fun f s => K [] f s) ∧ (¬i = cl → On (w.ask "inspect.isclass" [i] s) y fun c s =>
-    (c.truth = true → Told "self.classlink" [i, mod] w s y fun l s => K (cs " class method of " ++ l) .none s) ∧
-    (¬c.truth = true → ClassObj i w s y fun c s => Told "self.classlink" [c, mod] w s y fun l s => K (cs " method of " ++ (l ++ cs " instance")) .none s))) ∧
+    (c.truth = true → Told via [i, mod] w s y fun l s => K (cs " class method of " ++ l) .none s) ∧
+    (¬c.truth = true → ClassObj i w s y fun c s => Told via [c, mod] w s y fun l s => K (cs " method of " ++ (l ++ cs " instance")) .none s))) ∧
   (¬b.truth = true → Asked o w y (fun s => Has o "__objclass__" w s y (fun s => K [] .none s) fun c s =>
-      (cl = .none → Told "self.classlink" [c, mod] w s y fun l s => K (cs " unbound " ++ (l ++ cs " method")) .none s) ∧
-      (¬cl = .none → (c ≠ homecls → Told "self.classlink" [c, mod] w s y fun l s => K (cs " from " ++ l) .none s) ∧ (¬c ≠ homecls → K [] .none s)))
+      (cl = .none → Told via [c, mod] w s y fun l s => K (cs " unbound " ++ (l ++ cs " method")) .none s) ∧
+      (¬cl = .none → (c ≠ homecls → Told via [c, mod] w s y fun l s => K (cs " from " ++ l) .none s) ∧ (¬c ≠ homecls → K [] .none s)))
     (fun s => K [] o s) ["inspect.ismethoddescriptor", "inspect.ismethodwrapper"] s)
-theorem note_iff {o m c h w s y} {K : T → V → S → Prop} {k : T × V → S → R V} (hk : ∀ a b s, K a b s ↔ y = k (a, b) s) : NoteAt o m c h w s y K ↔ y = Then (routineNote o m c h w s) k := by
+theorem note_iff {via o m c h w s y} {K : T → V → S → Prop} {k : T × V → S → R V} (hk : ∀ a b s, K a b s ↔ y = k (a, b) s) : NoteAt via o m c h w s y K ↔ y = Then (routineNote via o m c h w s) k := by
   unfold routineNote linkOf; simp only [bind_run, ask_run, ite_run, tryElse_run, then_then, then_ite, then_else, pure_run, then_ok]
   refine on_iff fun _ _ => if_iff (readP_iff fun _ _ => if_iff (on_iff fun _ _ => hk _ _ _) (on_iff fun _ _ => if_iff (told_iff_ fun _ _ => hk _ _ _) (classObj_iff fun _ _ => told_iff_ fun _ _ => hk _ _ _))) ?_
-  refine asked_iff (k := fun b s => if b = true then Else (readP o "__objclass__" w s) ["AttributeError"] (fun _ s => k ([], .none) s) (fun v s => if c = .none then Then (told "self.classlink" [v, m] w s) fun l s => k (cs " unbound " ++ (l ++ cs " method"), .none) s else if v ≠ h then Then (told "self.classlink" [v, m] w s) fun l s => k (cs " from " ++ l, .none) s else k ([], .none) s) else k ([], o) s) (fun s => ?_) (fun s => ?_) _ _
+  refine asked_iff (k := fun b s => if b = true then Else (readP o "__objclass__" w s) ["AttributeError"] (fun _ s => k ([], .none) s) (fun v s => if c = .none then Then (told via [v, m] w s) fun l s => k (cs " unbound " ++ (l ++ cs " method"), .none) s else if v ≠ h then Then (told via [v, m] w s) fun l s => k (cs " from " ++ l, .none) s else k ([], .none) s) else k ([], o) s) (fun s => ?_) (fun s => ?_) _ _
   · rw [if_pos rfl]; exact has_iff (fun _ => hk _ _ _) fun _ _ => if_iff (told_iff_ fun _ _ => hk _ _ _) (if_iff (told_iff_ fun _ _ => hk _ _ _) (hk _ _ _))
   · rw [if_neg (by decide)]; exact hk _ _ _
 /-- `f.__module__ != c.__module__ or f.__qualname__ != c.__qualname__ + '.' + realname` -/
@@ -80,21 +80,21 @@ theorem elsewhere_iff {f c r w s y} {A B : S → Prop} {k : Bool → S → R V} 
   cases d.truth with
   | true => exact ⟨fun l => (h1 _).1 (l.1 rfl), fun l => ⟨fun _ => (h1 _).2 l, fun q => absurd rfl q⟩⟩
   | false => exact ⟨fun l => (h2 _).1 (l.2 (by decide)), fun l => ⟨fun q => (by cases q), fun _ => (h2 _).2 l⟩⟩
-/-- :1108-1113 -/
-def routineFrom (mod homecls : V) (realname note : T) (f : V) : M T := do
+/-- :1108-1113, and :1552-1557 of TextDoc -/
+def routineFrom (via : String) (mod homecls : V) (realname note : T) (f : V) : M T := do
   if (← call "inspect.isfunction" [f]).truth = true ∧ homecls ≠ .none then
     if (← elsewhere f homecls realname) = true then
-      let p ← call "self.parentlink" [f, mod]
+      let p ← call via [f, mod]
       if p.truth = true then
         let t ← pctM strM p
         return cs " from " ++ t
       else return note
     else return note
   else return note
-def FromAt (mod homecls : V) (realname note : T) (f : V) (w : World) (s : S) (y : R V) (K : T → S → Prop) : Prop := On (w.ask "inspect.isfunction" [f] s) y fun b s =>
-  (b.truth = true ∧ homecls ≠ .none → Elsewhere f homecls realname w s y (fun s => On (w.ask "self.parentlink" [f, mod] s) y fun p s => (p.truth = true → PctAt (fun v K => Str v w s y K) p s y fun t s => K (cs " from " ++ t) s) ∧ (¬p.truth = true → K note s)) fun s => K note s) ∧
+def FromAt (via : String) (mod homecls : V) (realname note : T) (f : V) (w : World) (s : S) (y : R V) (K : T → S → Prop) : Prop := On (w.ask "inspect.isfunction" [f] s) y fun b s =>
+  (b.truth = true ∧ homecls ≠ .none → Elsewhere f homecls realname w s y (fun s => On (w.ask via [f, mod] s) y fun p s => (p.truth = true → PctAt (fun v K => Str v w s y K) p s y fun t s => K (cs " from " ++ t) s) ∧ (¬p.truth = true → K note s)) fun s => K note s) ∧
   (¬(b.truth = true ∧ homecls ≠ .none) → K note s)
-theorem from_iff {m h r n f w s y} {K : T → S → Prop} {k : T → S → R V} (hk : ∀ a s, K a s ↔ y = k a s) : FromAt m h r n f w s y K ↔ y = Then (routineFrom m h r n f w s) k := by
+theorem from_iff {via m h r n f w s y} {K : T → S → Prop} {k : T → S → R V} (hk : ∀ a s, K a s ↔ y = k a s) : FromAt via m h r n f w s y K ↔ y = Then (routineFrom via m h r n f w s) k := by
   unfold routineFrom; simp only [bind_run, ask_run, ite_run, then_then, then_ite, pure_run, then_ok]
   refine on_iff fun _ _ => if_iff (elsewhere_iff (fun s => ?_) (fun s => ?_)) (hk _ _)
   · rw [if_pos rfl]; exact on_iff fun _ s => if_iff (pctM_iff (f := strM) (F := fun v K => Str v w s y K) (fun _ _ _ h => str_iff h) fun _ _ => hk _ _) (hk _ _)
@@ -200,8 +200,8 @@ def docRoutine (o : V) (a : Rt V) : M V := do
   let name ← orName a.name realname
   let homecls := if a.homecls = .none then a.cl else a.homecls
   let anchor ← anchorOf a.cl name
-  let (note, f) ← routineNote o a.mod a.cl homecls
-  let note ← routineFrom a.mod homecls realname note f
+  let (note, f) ← routineNote "self.classlink" o a.mod a.cl homecls
+  let note ← routineFrom "self.parentlink" a.mod homecls realname note f
   let q ← anyOf o ["inspect.iscoroutinefunction", "inspect.isasyncgenfunction"]
   routineEnd o a realname name anchor note (if q = true then cs "async " else [])
 def docRoutineA (o : V) (a : Rt (Option V)) : M V := docRoutine o a.fill
@@ -222,7 +222,7 @@ def RoutineEnd (o : V) (a : Rt V) (realname name anchor note q : T) (w : World) 
 /-- The class counts as the home when no home is given. -/
 def DocRoutineAt (o : V) (a : Rt V) (w : World) (s : S) (y : R V) : Prop := ReadP o "__name__" w s y fun r s => IsText r s y fun realname => OrName a.name realname s y fun name =>
   ∀ homecls, (a.homecls = .none → homecls = a.cl) ∧ (¬a.homecls = .none → homecls = a.homecls) →
-  AnchorAt a.cl name w s y fun anchor s => NoteAt o a.mod a.cl homecls w s y fun note f s => FromAt a.mod homecls realname note f w s y fun note s =>
+  AnchorAt a.cl name w s y fun anchor s => NoteAt "self.classlink" o a.mod a.cl homecls w s y fun note f s => FromAt "self.parentlink" a.mod homecls realname note f w s y fun note s =>
     Asked o w y (RoutineEnd o a realname name anchor note (cs "async ") w · y) (RoutineEnd o a realname name anchor note [] w · y) ["inspect.iscoroutinefunction", "inspect.isasyncgenfunction"] s
 theorem routineEnd_iff {o a r n c t q w s y} : RoutineEnd o a r n c t q w s y ↔ y = routineEnd o a r n c t q w s := by
   unfold routineEnd RoutineEnd; simp only [bind_run, ask_run, ite_run, the_iff fun _ => around_iff]

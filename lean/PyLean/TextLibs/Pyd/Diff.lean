@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Dt.Diff
 import PyLean.TextLibs.Pyd.Find
-import PyLean.TextLibs.Pyd.Class
+import PyLean.TextLibs.Pyd.TextClass
 
 /-! `pyd.` difftest cases, see difftest/textlibs_pydoc.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -65,6 +65,21 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "moduleItem", [t] => return moduleItem t
   | "docClass", o :: l => do match ← left j with | [a, b, c, d] => return docClassA o ⟨a, b, c, d⟩ l | _ => throw s
   | "index", [d] => do match ← left j with | [a] => return indexA d a | _ => throw s
+  | "textReprInit", _ => return textReprInit
+  | "textRepr1", [x, l] => return textRepr1 x l
+  | "textReprString", [x] => return textReprString x
+  | "textReprInstance", [x] => return textReprInstance x
+  | "bold", [t] => return bold t
+  | "plainBold", [t] => return plainBold t
+  | "indent", [t] => do match ← left j with | [p] => return indentA t p | _ => throw s
+  | "textSection", [t, c] => return textSection t c
+  | "textTree", [t, m] => do match ← left j with | [a, b] => return textTreeA t m a b | _ => throw s
+  | "textValue", [o] => return textValue o
+  | "textData", o :: l => do match ← left j with | [n, m, c] => return textDataA o n m c l | _ => throw s
+  | "textOther", o :: l => do match ← left j with | [a, b, c, d, e] => return textOtherA o ⟨a, b, c, d, e⟩ l | _ => throw s
+  | "textRoutine", [o] => do match ← left j with | [a, b, c, d] => return textRoutineA o ⟨a, b, c, d⟩ | _ => throw s
+  | "textModule", o :: l => do match ← left j with | [n, m] => return textModuleA o n m l | _ => throw s
+  | "textClass", o :: l => do match ← left j with | [n, m] => return textClassA o n m l | _ => throw s
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
