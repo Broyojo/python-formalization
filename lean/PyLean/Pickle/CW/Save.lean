@@ -241,18 +241,18 @@ def around (E : Env ω) (o : Nat) (body : Step ω) : Step ω := fun w s =>
     | (.error e, w, s) => (.error e, w, s)
     | (.ok _, w, s) => (r.1, w, s)
   else r
-/-- `save_list`, :3331-3392 -/
-def saveList (E : Env ω) (most o : Nat) : Step ω := around E o fun w s =>
+/-- `save_list`, :3331-3392, with `batch_list_exact` and `batch_list` for an iterator -/
+def saveList (E : Env ω) (exact : Step ω) (batch : Nat → Step ω) (o : Nat) : Step ω := around E o fun w s =>
   let w := wr (if w.pub.bin ≠ 0 then [0x5d] else [0x28, 0x6c]) w
   let len := (E.list o s).length
   match E.memoPut o w s with
   | (.error e, w, s) => (.error e, w, s)
   | (.ok _, w, s) =>
     if len ≠ 0 then
-      if 0 < w.proto then seq [E.deeper, batchListExact E o] w s
+      if 0 < w.proto then seq [E.deeper, exact] w s
       else match E.iter o w.pub s with
         | (.error e, p, s) => (.error e, { w with pub := p }, s)
-        | (.ok it, p, s) => seq [E.deeper, batchList E most it o] { w with pub := p } s
+        | (.ok it, p, s) => seq [E.deeper, batch it] { w with pub := p } s
     else (.ok (), w, s)
 
 /-! ### Sets -/
@@ -398,16 +398,16 @@ def pairOuter (E : Env ω) (it o : Nat) : Nat → Step ω
           | (.ok again, w, s) => if again then pairOuter E it o f (wr [0x75] w) s else (.ok (), wr [0x75] w, s)
 def batchDict (E : Env ω) (most it o : Nat) : Step ω := fun w s => if w.proto = 0 then dictOne E it o most w s else pairOuter E it o most w s
 /-- `save_dict`, :3638-3702 -/
-def saveDict (E : Env ω) (most o : Nat) : Step ω := around E o fun w s =>
+def saveDict (E : Env ω) (exact : Step ω) (batch : Nat → Step ω) (o : Nat) : Step ω := around E o fun w s =>
   let w := wr (if w.pub.bin ≠ 0 then [0x7d] else [0x28, 0x64]) w
   match E.memoPut o w s with
   | (.error e, w, s) => (.error e, w, s)
   | (.ok _, w, s) =>
     if count (E.dict o s) ≠ 0 then
-      if 0 < w.proto then seq [E.deeper, batchDictExact E o] w s
+      if 0 < w.proto then seq [E.deeper, exact] w s
       else match E.items o w.pub s with
         | (.error e, p, s) => (.error e, { w with pub := p }, s)
-        | (.ok it, p, s) => seq [E.deeper, batchDict E most it o] { w with pub := p } s
+        | (.ok it, p, s) => seq [E.deeper, batch it] { w with pub := p } s
     else (.ok (), w, s)
 
 /-! ### Persistent ids, classes, text -/
