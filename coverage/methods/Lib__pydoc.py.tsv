@@ -97,8 +97,8 @@ Lib/pydoc.py	2117	2150	Helper.showtopic	showtopic(self, topic, more_xrefs='')	to
 Lib/pydoc.py	2152	2177	Helper._gettopic	_gettopic(self, topic, more_xrefs='')	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
 Lib/pydoc.py	2179	2182	Helper.showsymbol	showsymbol(self, symbol)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
 Lib/pydoc.py	2184	2210	Helper.listmodules	listmodules(self, key='')	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2217	2273	ModuleScanner.run	run(self, callback, key=None, completer=None, onerror=None)	todo		
-Lib/pydoc.py	2275	2285	apropos	apropos(key)	todo		
+Lib/pydoc.py	2217	2273	ModuleScanner.run	run(self, callback, key=None, completer=None, onerror=None)	todo	pydoc-scan	awaiting re-review: modelled for 3.15.2 (Pyd/Scan.lean); nine and five wrong functions refuted; difftest textlibs_pydoc
+Lib/pydoc.py	2275	2285	apropos	apropos(key)	todo	pydoc-scan	awaiting re-review: modelled for 3.15.2 (Pyd/Scan.lean); nine and five wrong functions refuted; difftest textlibs_pydoc
 Lib/pydoc.py	2289	2439	_start_server	_start_server(urlhandler, hostname, port)	todo		changed-in-3.15:
 Lib/pydoc.py	2442	2675	_url_handler	_url_handler(url, content_type='text/html')	todo		
 Lib/pydoc.py	2678	2710	browse	browse(port=0, *, open_browser=True, hostname='localhost')	todo		

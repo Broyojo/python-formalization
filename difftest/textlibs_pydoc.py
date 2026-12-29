@@ -1942,7 +1942,7 @@ class Scan:
         r = w.rng
         names = ["a", "b", "a.b", "a.__init__", "a.b.__init__", ".__init__", "__init__", "é", "", "x.", "a (package)", "a.__init__x"]
         name = lambda: r.choice([None, 0]) if r.random() < .01 else r.choice(names)
-        self.events = [("callback", r.choice([None, "/x"]), name(), r.choice(["", "about a", None])) if r.random() < .8 else ("onerror", name()) for _ in range(r.randrange(7))]
+        self.events = [("callback", r.choice([None, "/x"]), name(), r.choice(["", "about a", "é", None, 5])) if r.random() < .8 else ("onerror", name()) for _ in range(r.randrange(7))]
         self.last = P.make(r.choice([OSError, ImportError, KeyboardInterrupt]), "l") if r.random() < .1 else None
 
 
@@ -1983,8 +1983,76 @@ def op_listModules(w):
     return Left([], *left), h, [], run
 
 
+KEYWORDS = ["", "A", "a", " - ", "É", "x - ", "É SPAM", "İ", "ß", "zz", None, None, None, 0, False, 5, True, "\n"]
+DOCS = [None, "", "About A", "É spam\nmore", "\n", "\nx", "a\rb", "x\u2028y", "0", 0, True]
+
+
+def op_scanRun(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .03, .1])
+    key = r.choice(KEYWORDS)
+    left, call = given(w, "key", "completer", "onerror", some=lambda w, n: key if n == "key" else r.choice([None, 0, "", Fn(w), Fn(w), Fn(w)]))
+    scanner, callback = D.ModuleScanner(), Fn(w)
+    if r.random() < .5:
+        w.sets = [(scanner, "self.", [lambda w: ("quit", w.rng.choice([True, True, 1, "x", False, 0, None]))])]
+    names = r.choice([["_abc", "__main__", "É"], ["a"], [], ["__main__"], ["A", "A", ""]])
+
+    def documented(w):
+        m = Kept(w)
+        m.gives["__doc__"] = lambda w: r.choice(DOCS)
+        return m
+
+    def found(w):
+        o = Ob(w)
+        o.gives["loader"] = lambda w: r.choice([Loader(w), Loader(w), Loader(w), Loader(w), None])
+        return r.choice([o, o, o, o, o, None])
+
+    def importer(w):
+        o = Ob(w)
+        o.gives["find_spec"] = lambda w: giving(w, found)
+        return o
+
+    def walk(w):
+        l = walking(w)
+        l.items = [(importer(w), r.choice(["a", "A.b", "é", "__main__", "p.__init__", ""]), r.random() < .5) for _ in l.items]
+        return l
+
+    sys_ = module("sys", rng=r, builtin_module_names=tuple(names))
+
+    def run():
+        with Patch((D, "sys", sys_), (D, "__import__", w.fn("__import__", documented)), (D, "pkgutil", fake(walk_packages=w.fn("pkgutil.walk_packages", walk))), (D, "hasattr", w.fn("hasattr", lambda w: r.choice([True, True, False]))),
+                   (D, "io", fake(StringIO=w.fn("io.StringIO"))), (D, "source_synopsis", w.fn("source_synopsis", lambda w: r.choice(["About A", "É", None, "", 0, 5, "spam"]))),
+                   (D, "importlib", fake(_bootstrap=fake(_load=w.fn("importlib._bootstrap._load", documented, [ImportError, ModuleNotFoundError])))), (D, "getattr", w.fn("getattr", lambda w: r.choice([None, "/a"])))):
+            return call(scanner.run, callback)
+    return Left([callback], *left), scanner, ["quit"], run, [["sys." + n, val(list(v))] for n, v in vars(sys_).items() if n == "builtin_module_names"]
+
+
+def giving(w, give):
+    """A function whose calls give this"""
+    f = Fn(w)
+    f.gives["()"] = give
+    return f
+
+
+class Loader(Ob):
+    def __init__(self, w):
+        super().__init__(w)
+        self.gives.update(get_source=lambda w: giving(w, lambda w: w.rng.choice(["", "x", None, Ob(w)])), get_filename=lambda w: giving(w, lambda w: w.rng.choice(["/x.py", None])))
+
+
+def op_apropos(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .05])
+    key = r.choice(["a", "", None, 0, 5, w.obj()])
+
+    def run():
+        with Patch((D, "warnings", fake(catch_warnings=w.fn("warnings.catch_warnings", Exits), filterwarnings=w.fn("warnings.filterwarnings"))), (D, "ModuleScanner", w.fn("ModuleScanner", Scanner)), (D, "print", w.fn("print"))):
+            return D.apropos(key)
+    return [key], None, [], run
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"interact": 5, "helperHelp": 6, "helperList": 4, "showTopic": 7, "getTopic": 4, "listModules": 4, "helperCall": 2, "helperRepr": 2, "renderDoc": 10, "doc": 6, "writeDoc": 3, "document": 5, "getDocLoc": 6, "isStdlib": 6, "getVersion": 2, "fail": 2, "textModule": 14, "textClass": 16, "textRoutine": 14, "textTree": 4, "textOther": 6, "indent": 4, "textData": 2, "textReprString": 4, "textRepr1": 4, "textReprInstance": 2, "textSection": 2, "docModule": 14, "docClass": 14, "docRoutine": 14, "markup": 12, "reprString": 5, "repr1": 4, "section": 4, "classLink": 3, "parentLink": 5, "formatTree": 4, "index": 3, "modPkgLink": 2, "multicolumn": 2, "nameLink": 2, "docData": 2, "reprInstance": 2, "sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
+WEIGHTS = {"scanRun": 12, "apropos": 3, "interact": 5, "helperHelp": 6, "helperList": 4, "showTopic": 7, "getTopic": 4, "listModules": 4, "helperCall": 2, "helperRepr": 2, "renderDoc": 10, "doc": 6, "writeDoc": 3, "document": 5, "getDocLoc": 6, "isStdlib": 6, "getVersion": 2, "fail": 2, "textModule": 14, "textClass": 16, "textRoutine": 14, "textTree": 4, "textOther": 6, "indent": 4, "textData": 2, "textReprString": 4, "textRepr1": 4, "textReprInstance": 2, "textSection": 2, "docModule": 14, "docClass": 14, "docRoutine": 14, "markup": 12, "reprString": 5, "repr1": 4, "section": 4, "classLink": 3, "parentLink": 5, "formatTree": 4, "index": 3, "modPkgLink": 2, "multicolumn": 2, "nameLink": 2, "docData": 2, "reprInstance": 2, "sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
 
 
 def gen_case(rng):

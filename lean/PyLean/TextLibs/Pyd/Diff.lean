@@ -1,7 +1,7 @@
 import PyLean.TextLibs.Dt.Diff
 import PyLean.TextLibs.Pyd.Find
 import PyLean.TextLibs.Pyd.TextClass
-import PyLean.TextLibs.Pyd.Topics
+import PyLean.TextLibs.Pyd.Scan
 
 /-! `pyd.` difftest cases, see difftest/textlibs_pydoc.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -103,6 +103,8 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "getTopic", [t] => do match ← left j with | [a] => return getTopicA t a | _ => throw s
   | "showSymbol", [t] => return showSymbol t
   | "listModules", [] => do match ← left j with | [a] => return listModulesA a | _ => throw s
+  | "scanRun", [c] => do match ← left j with | [a, b, d] => return scanRunA c a b d | _ => throw s
+  | "apropos", [k] => return apropos k
   | "pager", [t] => do match ← left j with | [x] => return pagerA t x | _ => throw s
   | "renderDoc", [t] => do match ← left j with | [a, b, c] => return renderDocA t a b c | _ => throw s
   | "doc", [t] => do match ← left j with | [a, b, c, d] => return docA t a b c d | _ => throw s
