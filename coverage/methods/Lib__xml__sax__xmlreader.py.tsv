@@ -1,61 +1,61 @@
 file	line	endline	name	signature	status	entry	note
-Lib/xml/sax/xmlreader.py	24	28	XMLReader.__init__	__init__(self)	todo		
-Lib/xml/sax/xmlreader.py	30	32	XMLReader.parse	parse(self, source)	todo		
-Lib/xml/sax/xmlreader.py	34	36	XMLReader.getContentHandler	getContentHandler(self)	todo		
-Lib/xml/sax/xmlreader.py	38	40	XMLReader.setContentHandler	setContentHandler(self, handler)	todo		
-Lib/xml/sax/xmlreader.py	42	44	XMLReader.getDTDHandler	getDTDHandler(self)	todo		
-Lib/xml/sax/xmlreader.py	46	48	XMLReader.setDTDHandler	setDTDHandler(self, handler)	todo		
-Lib/xml/sax/xmlreader.py	50	52	XMLReader.getEntityResolver	getEntityResolver(self)	todo		
-Lib/xml/sax/xmlreader.py	54	56	XMLReader.setEntityResolver	setEntityResolver(self, resolver)	todo		
-Lib/xml/sax/xmlreader.py	58	60	XMLReader.getErrorHandler	getErrorHandler(self)	todo		
-Lib/xml/sax/xmlreader.py	62	64	XMLReader.setErrorHandler	setErrorHandler(self, handler)	todo		
-Lib/xml/sax/xmlreader.py	66	73	XMLReader.setLocale	setLocale(self, locale)	todo		
-Lib/xml/sax/xmlreader.py	75	77	XMLReader.getFeature	getFeature(self, name)	todo		
-Lib/xml/sax/xmlreader.py	79	81	XMLReader.setFeature	setFeature(self, name, state)	todo		
-Lib/xml/sax/xmlreader.py	83	85	XMLReader.getProperty	getProperty(self, name)	todo		
-Lib/xml/sax/xmlreader.py	87	89	XMLReader.setProperty	setProperty(self, name, value)	todo		
-Lib/xml/sax/xmlreader.py	111	113	IncrementalParser.__init__	__init__(self, bufsize=2 ** 16)	todo		
-Lib/xml/sax/xmlreader.py	115	125	IncrementalParser.parse	parse(self, source)	todo		
-Lib/xml/sax/xmlreader.py	127	134	IncrementalParser.feed	feed(self, data)	todo		
-Lib/xml/sax/xmlreader.py	136	139	IncrementalParser.prepareParser	prepareParser(self, source)	todo		
-Lib/xml/sax/xmlreader.py	141	152	IncrementalParser.close	close(self)	todo		
-Lib/xml/sax/xmlreader.py	154	159	IncrementalParser.reset	reset(self)	todo		
-Lib/xml/sax/xmlreader.py	169	171	Locator.getColumnNumber	getColumnNumber(self)	todo		
-Lib/xml/sax/xmlreader.py	173	175	Locator.getLineNumber	getLineNumber(self)	todo		
-Lib/xml/sax/xmlreader.py	177	179	Locator.getPublicId	getPublicId(self)	todo		
-Lib/xml/sax/xmlreader.py	181	183	Locator.getSystemId	getSystemId(self)	todo		
-Lib/xml/sax/xmlreader.py	203	208	InputSource.__init__	__init__(self, system_id=None)	todo		
-Lib/xml/sax/xmlreader.py	210	212	InputSource.setPublicId	setPublicId(self, public_id)	todo		
-Lib/xml/sax/xmlreader.py	214	216	InputSource.getPublicId	getPublicId(self)	todo		
-Lib/xml/sax/xmlreader.py	218	220	InputSource.setSystemId	setSystemId(self, system_id)	todo		
-Lib/xml/sax/xmlreader.py	222	224	InputSource.getSystemId	getSystemId(self)	todo		
-Lib/xml/sax/xmlreader.py	226	234	InputSource.setEncoding	setEncoding(self, encoding)	todo		
-Lib/xml/sax/xmlreader.py	236	238	InputSource.getEncoding	getEncoding(self)	todo		
-Lib/xml/sax/xmlreader.py	240	251	InputSource.setByteStream	setByteStream(self, bytefile)	todo		
-Lib/xml/sax/xmlreader.py	253	258	InputSource.getByteStream	getByteStream(self)	todo		
-Lib/xml/sax/xmlreader.py	260	268	InputSource.setCharacterStream	setCharacterStream(self, charfile)	todo		
-Lib/xml/sax/xmlreader.py	270	272	InputSource.getCharacterStream	getCharacterStream(self)	todo		
-Lib/xml/sax/xmlreader.py	279	283	AttributesImpl.__init__	__init__(self, attrs)	todo		
-Lib/xml/sax/xmlreader.py	285	286	AttributesImpl.getLength	getLength(self)	todo		
-Lib/xml/sax/xmlreader.py	288	289	AttributesImpl.getType	getType(self, name)	todo		
-Lib/xml/sax/xmlreader.py	291	292	AttributesImpl.getValue	getValue(self, name)	todo		
-Lib/xml/sax/xmlreader.py	294	295	AttributesImpl.getValueByQName	getValueByQName(self, name)	todo		
-Lib/xml/sax/xmlreader.py	297	300	AttributesImpl.getNameByQName	getNameByQName(self, name)	todo		
-Lib/xml/sax/xmlreader.py	302	305	AttributesImpl.getQNameByName	getQNameByName(self, name)	todo		
-Lib/xml/sax/xmlreader.py	307	308	AttributesImpl.getNames	getNames(self)	todo		
-Lib/xml/sax/xmlreader.py	310	311	AttributesImpl.getQNames	getQNames(self)	todo		
-Lib/xml/sax/xmlreader.py	313	314	AttributesImpl.__len__	__len__(self)	todo		
-Lib/xml/sax/xmlreader.py	316	317	AttributesImpl.__getitem__	__getitem__(self, name)	todo		
-Lib/xml/sax/xmlreader.py	319	320	AttributesImpl.keys	keys(self)	todo		
-Lib/xml/sax/xmlreader.py	322	323	AttributesImpl.__contains__	__contains__(self, name)	todo		
-Lib/xml/sax/xmlreader.py	325	326	AttributesImpl.get	get(self, name, alternative=None)	todo		
-Lib/xml/sax/xmlreader.py	328	329	AttributesImpl.copy	copy(self)	todo		
-Lib/xml/sax/xmlreader.py	331	332	AttributesImpl.items	items(self)	todo		
-Lib/xml/sax/xmlreader.py	334	335	AttributesImpl.values	values(self)	todo		
-Lib/xml/sax/xmlreader.py	341	347	AttributesNSImpl.__init__	__init__(self, attrs, qnames)	todo		
-Lib/xml/sax/xmlreader.py	349	354	AttributesNSImpl.getValueByQName	getValueByQName(self, name)	todo		
-Lib/xml/sax/xmlreader.py	356	361	AttributesNSImpl.getNameByQName	getNameByQName(self, name)	todo		
-Lib/xml/sax/xmlreader.py	363	364	AttributesNSImpl.getQNameByName	getQNameByName(self, name)	todo		
-Lib/xml/sax/xmlreader.py	366	367	AttributesNSImpl.getQNames	getQNames(self)	todo		
-Lib/xml/sax/xmlreader.py	369	370	AttributesNSImpl.copy	copy(self)	todo		
-Lib/xml/sax/xmlreader.py	373	376	_test	_test()	todo		
+Lib/xml/sax/xmlreader.py	24	28	XMLReader.__init__	__init__(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	30	32	XMLReader.parse	parse(self, source)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	34	36	XMLReader.getContentHandler	getContentHandler(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	38	40	XMLReader.setContentHandler	setContentHandler(self, handler)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	42	44	XMLReader.getDTDHandler	getDTDHandler(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	46	48	XMLReader.setDTDHandler	setDTDHandler(self, handler)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	50	52	XMLReader.getEntityResolver	getEntityResolver(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	54	56	XMLReader.setEntityResolver	setEntityResolver(self, resolver)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	58	60	XMLReader.getErrorHandler	getErrorHandler(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	62	64	XMLReader.setErrorHandler	setErrorHandler(self, handler)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	66	73	XMLReader.setLocale	setLocale(self, locale)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	75	77	XMLReader.getFeature	getFeature(self, name)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	79	81	XMLReader.setFeature	setFeature(self, name, state)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	83	85	XMLReader.getProperty	getProperty(self, name)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	87	89	XMLReader.setProperty	setProperty(self, name, value)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	111	113	IncrementalParser.__init__	__init__(self, bufsize=2 ** 16)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	115	125	IncrementalParser.parse	parse(self, source)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	127	134	IncrementalParser.feed	feed(self, data)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	136	139	IncrementalParser.prepareParser	prepareParser(self, source)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	141	152	IncrementalParser.close	close(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	154	159	IncrementalParser.reset	reset(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	169	171	Locator.getColumnNumber	getColumnNumber(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	173	175	Locator.getLineNumber	getLineNumber(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	177	179	Locator.getPublicId	getPublicId(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	181	183	Locator.getSystemId	getSystemId(self)	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	203	208	InputSource.__init__	__init__(self, system_id=None)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	210	212	InputSource.setPublicId	setPublicId(self, public_id)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	214	216	InputSource.getPublicId	getPublicId(self)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	218	220	InputSource.setSystemId	setSystemId(self, system_id)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	222	224	InputSource.getSystemId	getSystemId(self)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	226	234	InputSource.setEncoding	setEncoding(self, encoding)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	236	238	InputSource.getEncoding	getEncoding(self)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	240	251	InputSource.setByteStream	setByteStream(self, bytefile)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	253	258	InputSource.getByteStream	getByteStream(self)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	260	268	InputSource.setCharacterStream	setCharacterStream(self, charfile)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	270	272	InputSource.getCharacterStream	getCharacterStream(self)	todo	sax-source	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	279	283	AttributesImpl.__init__	__init__(self, attrs)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	285	286	AttributesImpl.getLength	getLength(self)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	288	289	AttributesImpl.getType	getType(self, name)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	291	292	AttributesImpl.getValue	getValue(self, name)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	294	295	AttributesImpl.getValueByQName	getValueByQName(self, name)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	297	300	AttributesImpl.getNameByQName	getNameByQName(self, name)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	302	305	AttributesImpl.getQNameByName	getQNameByName(self, name)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	307	308	AttributesImpl.getNames	getNames(self)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	310	311	AttributesImpl.getQNames	getQNames(self)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	313	314	AttributesImpl.__len__	__len__(self)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	316	317	AttributesImpl.__getitem__	__getitem__(self, name)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	319	320	AttributesImpl.keys	keys(self)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	322	323	AttributesImpl.__contains__	__contains__(self, name)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	325	326	AttributesImpl.get	get(self, name, alternative=None)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	328	329	AttributesImpl.copy	copy(self)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	331	332	AttributesImpl.items	items(self)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	334	335	AttributesImpl.values	values(self)	todo	sax-attributes	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	341	347	AttributesNSImpl.__init__	__init__(self, attrs, qnames)	todo	sax-attributes-ns	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	349	354	AttributesNSImpl.getValueByQName	getValueByQName(self, name)	todo	sax-attributes-ns	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	356	361	AttributesNSImpl.getNameByQName	getNameByQName(self, name)	todo	sax-attributes-ns	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	363	364	AttributesNSImpl.getQNameByName	getQNameByName(self, name)	todo	sax-attributes-ns	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	366	367	AttributesNSImpl.getQNames	getQNames(self)	todo	sax-attributes-ns	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	369	370	AttributesNSImpl.copy	copy(self)	todo	sax-attributes-ns	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/xmlreader.py	373	376	_test	_test()	todo	sax-reader	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
