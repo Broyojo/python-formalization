@@ -1,0 +1,59 @@
+id: pickle-c-set-endless-batches
+title: "pickle: _pickle never ends, and fills the memory, if a set changes while it is saved and keeps its size"
+priority: P2
+kind: hang
+module: pickle
+files: [Modules/_pickle.c]
+functions: [save_set]
+summary: |
+  In protocol 4 and 5 save_set writes batches until as many items are saved as the set had at the start:
+  `do { MARK; while (_PySet_NextEntryRef(obj, &ppos, ...)) {...}; ADDITEMS; if (size changed) raise; } while (total < set_size)`.
+  If the __reduce__ of an item takes one item out and puts another one in, the size stays, so the check does
+  not see it. If the new item stands in front of `ppos` in the table, no entry is left, but total < set_size
+  for ever: the loop writes MARK ADDITEMS without end. No opcode boundary is reached in it, so nothing goes to
+  the file and the buffer grows until MemoryError. pickle.py saves the same set and returns.
+likelihood: |
+  Low, but a regression of 3.15. A set has to change while it is pickled, with its size kept, and the new item has to land in front.
+maybe_intended: |
+  No. A change of the size raises RuntimeError at the same place, so an outcome for a changed set is intended.
+reproducer: |
+  import pickle, resource
+  resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))  # 1 GiB, or it takes all of the memory
+  def make():
+      class E:
+          def __hash__(self):
+              return 5
+          def __reduce__(self):
+              if 6 in s:
+                  s.remove(6)
+                  s.add(1)  # in the table of 8 places before the 5
+              return (int, ())
+      s = {E(), 6}
+      return s
+  print('pickle._dumps:', len(pickle._dumps(make(), 4)), 'bytes')
+  try:
+      print('pickle.dumps:', len(pickle.dumps(make(), 4)), 'bytes')
+  except MemoryError:
+      print('pickle.dumps: MemoryError')
+      print('REPRODUCED pickle-c-set-endless-batches')
+expected: |
+  The bytes, as pickle._dumps gives them, or RuntimeError "set changed size during iteration".
+observed: |
+  python3 3.15.2: REPRODUCED (MemoryError under the limit of 1 GiB; pickle._dumps gives 40 bytes), twice.
+  main (python.exe 3.16.0a2+dev): REPRODUCED, twice.
+  3.14.4: not reproduced, twice: 38 bytes. New in 3.15.
+promised_by: |
+  Nothing explicit; the twin ends, and the check of the size beside the loop is there for changed sets.
+cause: |
+  gh-135573 (GH-144162) changed the end of the loop from `while (i == BATCHSIZE)` to `while (total < set_size)`.
+  Modules/_pickle.c:3743-3778: the loop ends by `total < set_size` alone; that the inner loop took no item is not looked at.
+  batch_dict_exact_impl :3571-3615 has the same form of loop; a dict was not run.
+possible_fix: |
+  End the loop as 3.14 did, or raise RuntimeError, if the inner loop took no item (`i == 0`).
+duplicates:
+  issues: []
+  queries: ["pickle set changed size during iteration", "pickle set infinite loop", "pickle dict changed hang", "save_set batch loop", "save_set", "_pickle save_set", "pickle set mutated during pickling", "pickler set endless memory", "pickle hangs set reduce", "pickle hang", "pickle MemoryError set", "batch_dict_exact", "pickle dictionary changed size", "144162", "pickled lists sets dicts smaller", "pickle set 3.15 regression"]
+  near: "gh-146452 and GH-150025 (concurrent change of dicts and lists in the free-threaded build) are about crashes, not about this loop"
+  bugforge: "no pickle entries in vendor/bugforge-results/README.md"
+lean:
+  property: none. PyLean.Pickle.CW.SaveSetLaw leaves this case out, and the entry cpickle-sets says so.
