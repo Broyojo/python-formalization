@@ -3,7 +3,7 @@ title: "platform.libc_ver() is a TypeError for a file with libc_r.so without a v
 priority: P3
 kind: wrong-exception
 module: textlibs
-status: new
+status: duplicate
 files: [Lib/platform.py]
 functions: ["libc_ver"]
 summary: |
@@ -35,9 +35,11 @@ cause: |
 possible_fix: |
   `if threads and ver and ver[-len(threads):] != threads:`
 duplicates:
-  issues: []
-  related: [70731, 141602]
-  queries: ["platform libc_ver", "libc_ver TypeError", "libc_ver lib argument", "platform libc_ver NoneType", "libc_ver threads", "libc_ver chunk", "platform _comparable_version", "all unquoted, with --include-prs, open and closed"]
+  # gh-155454 (open, 2026-08-10) reports exactly this; its PR gh-155455 (open) tests `ver is not None`. It names gh-90548 as the change that began it, so 3.14 and later have it.
+  issues:
+    - {number: 155454, state: open, relation: "duplicate: same function, branch and error; open PR gh-155455 fixes it"}
+  related: [155455, 70731, 141602, 90548]
+  queries: ["platform libc_ver", "libc_ver TypeError", "libc_ver lib argument", "platform libc_ver NoneType", "libc_ver threads", "libc_ver chunk", "platform _comparable_version", "platform.libc_ver", "libc_ver glibc", "libc_ver None", "libc_ver not subscriptable", "libc_ver glibc musl version", "all unquoted, with --include-prs, open and closed"]
 lean:
   property: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.ThreadsGiven
   theorem: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.threadsGiven_refuted

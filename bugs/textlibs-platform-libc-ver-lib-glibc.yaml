@@ -35,9 +35,10 @@ cause: |
 possible_fix: |
   `elif not ver or V(glibcversion) > V(ver):`
 duplicates:
+  # gh-155454 is another TypeError of the same function; its PR gh-155455 changes only the branch of libc.so and leaves this one.
   issues: []
-  related: [70731, 141602]
-  queries: ["platform libc_ver", "libc_ver TypeError", "libc_ver lib argument", "platform libc_ver NoneType", "libc_ver threads", "libc_ver chunk", "platform _comparable_version", "all unquoted, with --include-prs, open and closed"]
+  related: [155454, 155455, 70731, 141602]
+  queries: ["platform libc_ver", "libc_ver TypeError", "libc_ver lib argument", "platform libc_ver NoneType", "libc_ver threads", "libc_ver chunk", "platform _comparable_version", "platform.libc_ver", "libc_ver glibc", "libc_ver None", "libc_ver not subscriptable", "libc_ver glibc musl version", "all unquoted, with --include-prs, open and closed"]
 lean:
   property: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.GlibcGiven
   theorem: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.glibcGiven_refuted
