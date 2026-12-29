@@ -1,27 +1,27 @@
 file	line	endline	name	signature	status	entry	note
-Lib/xml/sax/handler.py	30	32	ErrorHandler.error	error(self, exception)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	34	36	ErrorHandler.fatalError	fatalError(self, exception)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	38	40	ErrorHandler.warning	warning(self, exception)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	52	53	ContentHandler.__init__	__init__(self)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	55	76	ContentHandler.setDocumentLocator	setDocumentLocator(self, locator)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	78	83	ContentHandler.startDocument	startDocument(self)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	85	92	ContentHandler.endDocument	endDocument(self)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	94	115	ContentHandler.startPrefixMapping	startPrefixMapping(self, prefix, uri)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	117	122	ContentHandler.endPrefixMapping	endPrefixMapping(self, prefix)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	124	130	ContentHandler.startElement	startElement(self, name, attrs)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	132	136	ContentHandler.endElement	endElement(self, name)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	138	148	ContentHandler.startElementNS	startElementNS(self, name, qname, attrs)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	150	154	ContentHandler.endElementNS	endElementNS(self, name, qname)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	156	164	ContentHandler.characters	characters(self, content)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	166	178	ContentHandler.ignorableWhitespace	ignorableWhitespace(self, whitespace)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	180	189	ContentHandler.processingInstruction	processingInstruction(self, target, data)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	191	201	ContentHandler.skippedEntity	skippedEntity(self, name)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	212	213	DTDHandler.notationDecl	notationDecl(self, name, publicId, systemId)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	215	216	DTDHandler.unparsedEntityDecl	unparsedEntityDecl(self, name, publicId, systemId, ndata)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	228	232	EntityResolver.resolveEntity	resolveEntity(self, publicId, systemId)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	356	360	LexicalHandler.comment	comment(self, content)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	362	373	LexicalHandler.startDTD	startDTD(self, name, public_id, system_id)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	375	376	LexicalHandler.endDTD	endDTD(self)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	378	382	LexicalHandler.startCDATA	startCDATA(self)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	384	385	LexicalHandler.endCDATA	endCDATA(self)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/handler.py	388	394	__getattr__	__getattr__(name)	todo	sax-handler	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/handler.py	30	32	ErrorHandler.error	error(self, exception)	modelled	sax-handler	
+Lib/xml/sax/handler.py	34	36	ErrorHandler.fatalError	fatalError(self, exception)	modelled	sax-handler	
+Lib/xml/sax/handler.py	38	40	ErrorHandler.warning	warning(self, exception)	modelled	sax-handler	
+Lib/xml/sax/handler.py	52	53	ContentHandler.__init__	__init__(self)	modelled	sax-handler	
+Lib/xml/sax/handler.py	55	76	ContentHandler.setDocumentLocator	setDocumentLocator(self, locator)	modelled	sax-handler	
+Lib/xml/sax/handler.py	78	83	ContentHandler.startDocument	startDocument(self)	modelled	sax-handler	
+Lib/xml/sax/handler.py	85	92	ContentHandler.endDocument	endDocument(self)	modelled	sax-handler	
+Lib/xml/sax/handler.py	94	115	ContentHandler.startPrefixMapping	startPrefixMapping(self, prefix, uri)	modelled	sax-handler	
+Lib/xml/sax/handler.py	117	122	ContentHandler.endPrefixMapping	endPrefixMapping(self, prefix)	modelled	sax-handler	
+Lib/xml/sax/handler.py	124	130	ContentHandler.startElement	startElement(self, name, attrs)	modelled	sax-handler	
+Lib/xml/sax/handler.py	132	136	ContentHandler.endElement	endElement(self, name)	modelled	sax-handler	
+Lib/xml/sax/handler.py	138	148	ContentHandler.startElementNS	startElementNS(self, name, qname, attrs)	modelled	sax-handler	
+Lib/xml/sax/handler.py	150	154	ContentHandler.endElementNS	endElementNS(self, name, qname)	modelled	sax-handler	
+Lib/xml/sax/handler.py	156	164	ContentHandler.characters	characters(self, content)	modelled	sax-handler	
+Lib/xml/sax/handler.py	166	178	ContentHandler.ignorableWhitespace	ignorableWhitespace(self, whitespace)	modelled	sax-handler	
+Lib/xml/sax/handler.py	180	189	ContentHandler.processingInstruction	processingInstruction(self, target, data)	modelled	sax-handler	
+Lib/xml/sax/handler.py	191	201	ContentHandler.skippedEntity	skippedEntity(self, name)	modelled	sax-handler	
+Lib/xml/sax/handler.py	212	213	DTDHandler.notationDecl	notationDecl(self, name, publicId, systemId)	modelled	sax-handler	
+Lib/xml/sax/handler.py	215	216	DTDHandler.unparsedEntityDecl	unparsedEntityDecl(self, name, publicId, systemId, ndata)	modelled	sax-handler	
+Lib/xml/sax/handler.py	228	232	EntityResolver.resolveEntity	resolveEntity(self, publicId, systemId)	modelled	sax-handler	
+Lib/xml/sax/handler.py	356	360	LexicalHandler.comment	comment(self, content)	modelled	sax-handler	
+Lib/xml/sax/handler.py	362	373	LexicalHandler.startDTD	startDTD(self, name, public_id, system_id)	modelled	sax-handler	
+Lib/xml/sax/handler.py	375	376	LexicalHandler.endDTD	endDTD(self)	modelled	sax-handler	
+Lib/xml/sax/handler.py	378	382	LexicalHandler.startCDATA	startCDATA(self)	modelled	sax-handler	
+Lib/xml/sax/handler.py	384	385	LexicalHandler.endCDATA	endCDATA(self)	modelled	sax-handler	
+Lib/xml/sax/handler.py	388	394	__getattr__	__getattr__(name)	todo		withdrawn: ReprN 9 of the name: for a container nested 10 deep the law demands NOT THE SHAPE, CPython is the AttributeError with its repr (run); the entry does not name it. Passes: a function that fails on a deep name. State the limit of depth (version, _deprecated with remove=(3,20), the text and the module are fixed well); entries were sax-handler

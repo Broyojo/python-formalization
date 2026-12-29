@@ -1,40 +1,40 @@
 file	line	endline	name	signature	status	entry	note
-Lib/xml/sax/expatreader.py	49	50	ExpatLocator.__init__	__init__(self, parser)	todo	sax-locator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	52	56	ExpatLocator.getColumnNumber	getColumnNumber(self)	todo	sax-locator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	58	62	ExpatLocator.getLineNumber	getLineNumber(self)	todo	sax-locator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	64	68	ExpatLocator.getPublicId	getPublicId(self)	todo	sax-locator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	70	74	ExpatLocator.getSystemId	getSystemId(self)	todo	sax-locator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	82	91	ExpatParser.__init__	__init__(self, namespaceHandling=0, bufsize=2 ** 16 - 20)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	95	109	ExpatParser.parse	parse(self, source)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	111	113	ExpatParser.prepareParser	prepareParser(self, source)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	117	120	ExpatParser.setContentHandler	setContentHandler(self, handler)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	122	132	ExpatParser.getFeature	getFeature(self, name)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	134	162	ExpatParser.setFeature	setFeature(self, name, state)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	164	180	ExpatParser.getProperty	getProperty(self, name)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	182	194	ExpatParser.setProperty	setProperty(self, name, value)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	198	213	ExpatParser.feed	feed(self, data, isFinal=False)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	215	227	ExpatParser.flush	flush(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	229	238	ExpatParser._close_source	_close_source(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	240	259	ExpatParser.close	close(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	261	264	ExpatParser._reset_cont_handler	_reset_cont_handler(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	266	280	ExpatParser._reset_lex_handler_prop	_reset_lex_handler_prop(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	282	317	ExpatParser.reset	reset(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	321	324	ExpatParser.getColumnNumber	getColumnNumber(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	326	329	ExpatParser.getLineNumber	getLineNumber(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	331	332	ExpatParser.getPublicId	getPublicId(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	334	335	ExpatParser.getSystemId	getSystemId(self)	todo	sax-expat	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	338	339	ExpatParser.start_element	start_element(self, name, attrs)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	341	342	ExpatParser.end_element	end_element(self, name)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	344	376	ExpatParser.start_element_ns	start_element_ns(self, name, attrs)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	378	387	ExpatParser.end_element_ns	end_element_ns(self, name)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	390	391	ExpatParser.processing_instruction	processing_instruction(self, target, data)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	394	395	ExpatParser.character_data	character_data(self, data)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	397	398	ExpatParser.start_namespace_decl	start_namespace_decl(self, prefix, uri)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	400	401	ExpatParser.end_namespace_decl	end_namespace_decl(self, prefix)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	403	404	ExpatParser.start_doctype_decl	start_doctype_decl(self, name, sysid, pubid, has_internal_subset)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	406	407	ExpatParser.unparsed_entity_decl	unparsed_entity_decl(self, name, base, sysid, pubid, notation_name)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	409	410	ExpatParser.notation_decl	notation_decl(self, name, base, sysid, pubid)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	412	432	ExpatParser.external_entity_ref	external_entity_ref(self, context, base, sysid, pubid)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	434	438	ExpatParser.skipped_entity_handler	skipped_entity_handler(self, name, is_pe)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	442	443	create_parser	create_parser(*args, **kwargs)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/expatreader.py	447	453	__getattr__	__getattr__(name)	todo	sax-expat-handlers	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/expatreader.py	49	50	ExpatLocator.__init__	__init__(self, parser)	modelled	sax-locator	
+Lib/xml/sax/expatreader.py	52	56	ExpatLocator.getColumnNumber	getColumnNumber(self)	modelled	sax-locator	
+Lib/xml/sax/expatreader.py	58	62	ExpatLocator.getLineNumber	getLineNumber(self)	modelled	sax-locator	
+Lib/xml/sax/expatreader.py	64	68	ExpatLocator.getPublicId	getPublicId(self)	modelled	sax-locator	
+Lib/xml/sax/expatreader.py	70	74	ExpatLocator.getSystemId	getSystemId(self)	modelled	sax-locator	
+Lib/xml/sax/expatreader.py	82	91	ExpatParser.__init__	__init__(self, namespaceHandling=0, bufsize=2 ** 16 - 20)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	95	109	ExpatParser.parse	parse(self, source)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	111	113	ExpatParser.prepareParser	prepareParser(self, source)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	117	120	ExpatParser.setContentHandler	setContentHandler(self, handler)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	122	132	ExpatParser.getFeature	getFeature(self, name)	todo		withdrawn: a tuple subclass (namedtuple of two) as an unknown name: PctOne asks str() of it, CPython takes it apart: TypeError 'not all arguments converted ...'; a container nested 10 deep as it gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2): name both limits in the entry or model them; a function that raises for such a value passes; entries were sax-expat
+Lib/xml/sax/expatreader.py	134	162	ExpatParser.setFeature	setFeature(self, name, state)	todo		withdrawn: a tuple subclass (namedtuple of two) as an unknown name: PctOne asks str() of it, CPython takes it apart: TypeError 'not all arguments converted ...'; a container nested 10 deep as it gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2): name both limits in the entry or model them; a function that raises for such a value passes; entries were sax-expat
+Lib/xml/sax/expatreader.py	164	180	ExpatParser.getProperty	getProperty(self, name)	todo		withdrawn: a tuple subclass (namedtuple of two) as an unknown name: PctOne asks str() of it, CPython takes it apart: TypeError 'not all arguments converted ...'; a container nested 10 deep as it gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2): name both limits in the entry or model them; a function that raises for such a value passes; entries were sax-expat
+Lib/xml/sax/expatreader.py	182	194	ExpatParser.setProperty	setProperty(self, name, value)	todo		withdrawn: a tuple subclass (namedtuple of two) as an unknown name: PctOne asks str() of it, CPython takes it apart: TypeError 'not all arguments converted ...'; a container nested 10 deep as it gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2): name both limits in the entry or model them; a function that raises for such a value passes; entries were sax-expat
+Lib/xml/sax/expatreader.py	198	213	ExpatParser.feed	feed(self, data, isFinal=False)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	215	227	ExpatParser.flush	flush(self)	modelled	sax-expat,sax-flush-after-failed-close	
+Lib/xml/sax/expatreader.py	229	238	ExpatParser._close_source	_close_source(self)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	240	259	ExpatParser.close	close(self)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	261	264	ExpatParser._reset_cont_handler	_reset_cont_handler(self)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	266	280	ExpatParser._reset_lex_handler_prop	_reset_lex_handler_prop(self)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	282	317	ExpatParser.reset	reset(self)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	321	324	ExpatParser.getColumnNumber	getColumnNumber(self)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	326	329	ExpatParser.getLineNumber	getLineNumber(self)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	331	332	ExpatParser.getPublicId	getPublicId(self)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	334	335	ExpatParser.getSystemId	getSystemId(self)	modelled	sax-expat	
+Lib/xml/sax/expatreader.py	338	339	ExpatParser.start_element	start_element(self, name, attrs)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	341	342	ExpatParser.end_element	end_element(self, name)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	344	376	ExpatParser.start_element_ns	start_element_ns(self, name, attrs)	todo		withdrawn: an object as name whose split() gives a tuple of three demands NOT THE SHAPE (splitL takes a list only), CPython calls the handler with ('u','a'); the limit of the entry speaks of the names of attributes only, and the difftest's split gives lists only; entries were sax-expat-handlers
+Lib/xml/sax/expatreader.py	378	387	ExpatParser.end_element_ns	end_element_ns(self, name)	todo		withdrawn: an object as name whose split() gives a tuple of three demands NOT THE SHAPE (splitL takes a list only), CPython calls the handler with ('u','a'); the limit of the entry speaks of the names of attributes only, and the difftest's split gives lists only; entries were sax-expat-handlers
+Lib/xml/sax/expatreader.py	390	391	ExpatParser.processing_instruction	processing_instruction(self, target, data)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	394	395	ExpatParser.character_data	character_data(self, data)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	397	398	ExpatParser.start_namespace_decl	start_namespace_decl(self, prefix, uri)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	400	401	ExpatParser.end_namespace_decl	end_namespace_decl(self, prefix)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	403	404	ExpatParser.start_doctype_decl	start_doctype_decl(self, name, sysid, pubid, has_internal_subset)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	406	407	ExpatParser.unparsed_entity_decl	unparsed_entity_decl(self, name, base, sysid, pubid, notation_name)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	409	410	ExpatParser.notation_decl	notation_decl(self, name, base, sysid, pubid)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	412	432	ExpatParser.external_entity_ref	external_entity_ref(self, context, base, sysid, pubid)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	434	438	ExpatParser.skipped_entity_handler	skipped_entity_handler(self, name, is_pe)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	442	443	create_parser	create_parser(*args, **kwargs)	modelled	sax-expat-handlers	
+Lib/xml/sax/expatreader.py	447	453	__getattr__	__getattr__(name)	todo		withdrawn: a container nested 10 deep as the name gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2); name the limit. repr is no %, so that a tuple subclass is no difference here; entries were sax-expat-handlers

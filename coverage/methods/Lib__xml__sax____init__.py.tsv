@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/xml/sax/__init__.py	29	38	parse	parse(source, handler, errorHandler=ErrorHandler())	todo	sax-make	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/__init__.py	40	57	parseString	parseString(string, handler, errorHandler=ErrorHandler())	todo	sax-make	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/__init__.py	75	97	make_parser	make_parser(parser_list=())	todo	sax-make	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/__init__.py	101	103	_create_parser	_create_parser(parser_name)	todo	sax-make	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/__init__.py	29	38	parse	parse(source, handler, errorHandler=ErrorHandler())	modelled	sax-make	
+Lib/xml/sax/__init__.py	40	57	parseString	parseString(string, handler, errorHandler=ErrorHandler())	modelled	sax-make	
+Lib/xml/sax/__init__.py	75	97	make_parser	make_parser(parser_list=())	modelled	sax-make	
+Lib/xml/sax/__init__.py	101	103	_create_parser	_create_parser(parser_name)	modelled	sax-make	

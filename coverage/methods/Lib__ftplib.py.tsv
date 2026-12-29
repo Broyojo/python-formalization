@@ -7,7 +7,7 @@ Lib/ftplib.py	165	170	FTP.getwelcome	getwelcome(self)	modelled	ftplib-replies
 Lib/ftplib.py	172	178	FTP.set_debuglevel	set_debuglevel(self, level)	modelled	ftplib-replies	
 Lib/ftplib.py	181	185	FTP.set_pasv	set_pasv(self, val)	modelled	ftplib-replies	
 Lib/ftplib.py	188	192	FTP.sanitize	sanitize(self, s)	modelled	ftplib-replies	
-Lib/ftplib.py	195	202	FTP.putline	putline(self, line)	todo	ftplib-replies	awaiting re-review (repaired after the withdrawal: every spelling of utf-8, latin-1 and ascii as CPython normalizes it)
+Lib/ftplib.py	195	202	FTP.putline	putline(self, line)	modelled	ftplib-replies	
 Lib/ftplib.py	205	207	FTP.putcmd	putcmd(self, line)	modelled	ftplib-replies	
 Lib/ftplib.py	211	223	FTP.getline	getline(self)	modelled	ftplib-replies	
 Lib/ftplib.py	229	239	FTP.getmultiline	getmultiline(self)	modelled	ftplib-replies	
@@ -26,11 +26,11 @@ Lib/ftplib.py	395	419	FTP.login	login(self, user='', passwd='', acct='')	modelle
 Lib/ftplib.py	421	442	FTP.retrbinary	retrbinary(self, cmd, callback, blocksize=8192, rest=None)	modelled	ftplib-transfer	
 Lib/ftplib.py	444	477	FTP.retrlines	retrlines(self, cmd, callback=None)	modelled	ftplib-transfer	
 Lib/ftplib.py	479	503	FTP.storbinary	storbinary(self, cmd, fp, blocksize=8192, callback=None, rest=None)	modelled	ftplib-transfer	
-Lib/ftplib.py	505	534	FTP.storlines	storlines(self, cmd, fp, callback=None)	todo	ftplib-transfer	awaiting re-review (repaired after the withdrawal: an object as buf[-1] is asked for its index and then for its buffer)
+Lib/ftplib.py	505	534	FTP.storlines	storlines(self, cmd, fp, callback=None)	modelled	ftplib-transfer	
 Lib/ftplib.py	536	539	FTP.acct	acct(self, password)	modelled	ftplib-commands	
 Lib/ftplib.py	541	548	FTP.nlst	nlst(self, *args)	modelled	ftplib-transfer	
 Lib/ftplib.py	550	563	FTP.dir	dir(self, *args)	modelled	ftplib-transfer	
-Lib/ftplib.py	565	591	FTP.mlsd	mlsd(self, path='', facts=[])	todo	ftplib-transfer	awaiting re-review (repaired after the withdrawal: names lowered with the final sigma, values kept, the lines read anew at each turn)
+Lib/ftplib.py	565	591	FTP.mlsd	mlsd(self, path='', facts=[])	modelled	ftplib-transfer	
 Lib/ftplib.py	593	598	FTP.rename	rename(self, fromname, toname)	modelled	ftplib-commands	
 Lib/ftplib.py	600	606	FTP.delete	delete(self, filename)	modelled	ftplib-commands	
 Lib/ftplib.py	608	619	FTP.cwd	cwd(self, dirname)	modelled	ftplib-commands	

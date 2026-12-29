@@ -1,49 +1,49 @@
 file	line	endline	name	signature	status	entry	note
-Lib/xml/sax/saxutils.py	12	16	__dict_replace	__dict_replace(s, d)	todo	sax-escape	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	18	32	escape	escape(data, entities={})	todo	sax-escape	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	34	46	unescape	unescape(data, entities={})	todo	sax-escape	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	48	68	quoteattr	quoteattr(data, entities={})	todo	sax-escape	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	71	110	_gettextwriter	_gettextwriter(out, encoding)	todo	sax-writer	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	115	125	XMLGenerator.__init__	__init__(self, out=None, encoding='iso-8859-1', short_empty_elements=False)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	127	142	XMLGenerator._qname	_qname(self, name)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	144	147	XMLGenerator._finish_pending_start_element	_finish_pending_start_element(self, endElement=False)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	151	153	XMLGenerator.startDocument	startDocument(self)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	155	156	XMLGenerator.endDocument	endDocument(self)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	158	161	XMLGenerator.startPrefixMapping	startPrefixMapping(self, prefix, uri)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	163	165	XMLGenerator.endPrefixMapping	endPrefixMapping(self, prefix)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	167	175	XMLGenerator.startElement	startElement(self, name, attrs)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	177	182	XMLGenerator.endElement	endElement(self, name)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	184	200	XMLGenerator.startElementNS	startElementNS(self, name, qname, attrs)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	202	207	XMLGenerator.endElementNS	endElementNS(self, name, qname)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	209	214	XMLGenerator.characters	characters(self, content)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	216	221	XMLGenerator.ignorableWhitespace	ignorableWhitespace(self, content)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	223	225	XMLGenerator.processingInstruction	processingInstruction(self, target, data)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	236	238	XMLFilterBase.__init__	__init__(self, parent=None)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	242	243	XMLFilterBase.error	error(self, exception)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	245	246	XMLFilterBase.fatalError	fatalError(self, exception)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	248	249	XMLFilterBase.warning	warning(self, exception)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	253	254	XMLFilterBase.setDocumentLocator	setDocumentLocator(self, locator)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	256	257	XMLFilterBase.startDocument	startDocument(self)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	259	260	XMLFilterBase.endDocument	endDocument(self)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	262	263	XMLFilterBase.startPrefixMapping	startPrefixMapping(self, prefix, uri)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	265	266	XMLFilterBase.endPrefixMapping	endPrefixMapping(self, prefix)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	268	269	XMLFilterBase.startElement	startElement(self, name, attrs)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	271	272	XMLFilterBase.endElement	endElement(self, name)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	274	275	XMLFilterBase.startElementNS	startElementNS(self, name, qname, attrs)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	277	278	XMLFilterBase.endElementNS	endElementNS(self, name, qname)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	280	281	XMLFilterBase.characters	characters(self, content)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	283	284	XMLFilterBase.ignorableWhitespace	ignorableWhitespace(self, chars)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	286	287	XMLFilterBase.processingInstruction	processingInstruction(self, target, data)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	289	290	XMLFilterBase.skippedEntity	skippedEntity(self, name)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	294	295	XMLFilterBase.notationDecl	notationDecl(self, name, publicId, systemId)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	297	298	XMLFilterBase.unparsedEntityDecl	unparsedEntityDecl(self, name, publicId, systemId, ndata)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	302	303	XMLFilterBase.resolveEntity	resolveEntity(self, publicId, systemId)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	307	312	XMLFilterBase.parse	parse(self, source)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	314	315	XMLFilterBase.setLocale	setLocale(self, locale)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	317	318	XMLFilterBase.getFeature	getFeature(self, name)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	320	321	XMLFilterBase.setFeature	setFeature(self, name, state)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	323	324	XMLFilterBase.getProperty	getProperty(self, name)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	326	327	XMLFilterBase.setProperty	setProperty(self, name, value)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	331	332	XMLFilterBase.getParent	getParent(self)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	334	335	XMLFilterBase.setParent	setParent(self, parent)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	339	370	prepare_input_source	prepare_input_source(source, base='')	todo	sax-prepare	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	12	16	__dict_replace	__dict_replace(s, d)	modelled	sax-escape	
+Lib/xml/sax/saxutils.py	18	32	escape	escape(data, entities={})	modelled	sax-escape	
+Lib/xml/sax/saxutils.py	34	46	unescape	unescape(data, entities={})	modelled	sax-escape	
+Lib/xml/sax/saxutils.py	48	68	quoteattr	quoteattr(data, entities={})	todo		withdrawn: A key of entities that is an object with the hash of '\n' and its own == is compared by CPython (an error of == goes out: ValueError on 3.15.2), the law never asks it and demands TypeError of replace; also data whose replace gives a tuple subclass is taken apart by '"%s"' %; state or name both. The rest (three entities win, order, choice of quote) is fixed; entries were sax-escape
+Lib/xml/sax/saxutils.py	71	110	_gettextwriter	_gettextwriter(out, encoding)	modelled	sax-writer	
+Lib/xml/sax/saxutils.py	115	125	XMLGenerator.__init__	__init__(self, out=None, encoding='iso-8859-1', short_empty_elements=False)	modelled	sax-generator	
+Lib/xml/sax/saxutils.py	127	142	XMLGenerator._qname	_qname(self, name)	todo		withdrawn: hashAs: name[0] a tuple with a member that is no None or text, such as ('u', 5), demands NOT THE SHAPE, CPython gives KeyError or the prefix; and a key equal by its own == (5.0 for 5) is a KeyError in the law, CPython finds the prefix; the entry names neither (Sv/Entries.lean does); entries were sax-generator
+Lib/xml/sax/saxutils.py	144	147	XMLGenerator._finish_pending_start_element	_finish_pending_start_element(self, endElement=False)	modelled	sax-generator	
+Lib/xml/sax/saxutils.py	151	153	XMLGenerator.startDocument	startDocument(self)	todo		withdrawn: a tuple subclass (namedtuple of two) as _encoding: PctOne asks str() of it, CPython takes it apart: TypeError 'not all arguments converted ...'; a container nested 10 deep as it gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2): name both limits in the entry or model them; a function that raises for such a value passes; entries were sax-generator
+Lib/xml/sax/saxutils.py	155	156	XMLGenerator.endDocument	endDocument(self)	modelled	sax-generator	
+Lib/xml/sax/saxutils.py	158	161	XMLGenerator.startPrefixMapping	startPrefixMapping(self, prefix, uri)	todo		withdrawn: hashAs: uri = ('u', 5) demands NOT THE SHAPE where CPython stores it; uri 5.0 after 5 makes a second pair where CPython replaces the value of the first; the entry names neither (Sv/Entries.lean does); entries were sax-generator
+Lib/xml/sax/saxutils.py	163	165	XMLGenerator.endPrefixMapping	endPrefixMapping(self, prefix)	modelled	sax-generator	
+Lib/xml/sax/saxutils.py	167	175	XMLGenerator.startElement	startElement(self, name, attrs)	todo		withdrawn: a container nested 10 deep as the name of an attribute gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2); and attrs that write() changes in the loop are RuntimeError in CPython, a case that the entry names only for entities; name both; entries were sax-generator
+Lib/xml/sax/saxutils.py	177	182	XMLGenerator.endElement	endElement(self, name)	todo		withdrawn: a tuple subclass (namedtuple of two) as name: PctOne asks str() of it, CPython takes it apart: TypeError 'not all arguments converted ...'; a container nested 10 deep as it gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2): name both limits in the entry or model them; a function that raises for such a value passes; entries were sax-generator
+Lib/xml/sax/saxutils.py	184	200	XMLGenerator.startElementNS	startElementNS(self, name, qname, attrs)	todo		withdrawn: a container nested 10 deep as an undeclared prefix or the answer of _qname for an attribute gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2); and attrs that write() changes in the loop are RuntimeError in CPython; name both; entries were sax-generator
+Lib/xml/sax/saxutils.py	202	207	XMLGenerator.endElementNS	endElementNS(self, name, qname)	todo		withdrawn: a tuple subclass (namedtuple of two) as the answer of _qname: PctOne asks str() of it, CPython takes it apart: TypeError 'not all arguments converted ...'; a container nested 10 deep as it gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2): name both limits in the entry or model them; a function that raises for such a value passes; entries were sax-generator
+Lib/xml/sax/saxutils.py	209	214	XMLGenerator.characters	characters(self, content)	todo		withdrawn: Bytes with the encoding 'l1', 'latin', 'cp819', 'u8', 'utf', '646' demand NOT THE SHAPE, CPython decodes them; the entry says that utf-8, latin-1 and ascii are decoded 'under each name that CPython gives them', which is false for the aliases of the registry; say 'under the names known without the registry of codecs' or model the aliases; entries were sax-generator
+Lib/xml/sax/saxutils.py	216	221	XMLGenerator.ignorableWhitespace	ignorableWhitespace(self, content)	todo		withdrawn: Bytes with the encoding 'l1', 'latin', 'cp819', 'u8', 'utf', '646' demand NOT THE SHAPE, CPython decodes them; the entry says that utf-8, latin-1 and ascii are decoded 'under each name that CPython gives them', which is false for the aliases of the registry; say 'under the names known without the registry of codecs' or model the aliases; entries were sax-generator
+Lib/xml/sax/saxutils.py	223	225	XMLGenerator.processingInstruction	processingInstruction(self, target, data)	todo		withdrawn: a container nested 10 deep as target or data gives NOT THE SHAPE (strN/reprN 9), CPython gives its text (run on 3.15.2); name the limit. The % has a tuple literal on its right, so that a tuple subclass is no difference here; entries were sax-generator
+Lib/xml/sax/saxutils.py	236	238	XMLFilterBase.__init__	__init__(self, parent=None)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	242	243	XMLFilterBase.error	error(self, exception)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	245	246	XMLFilterBase.fatalError	fatalError(self, exception)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	248	249	XMLFilterBase.warning	warning(self, exception)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	253	254	XMLFilterBase.setDocumentLocator	setDocumentLocator(self, locator)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	256	257	XMLFilterBase.startDocument	startDocument(self)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	259	260	XMLFilterBase.endDocument	endDocument(self)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	262	263	XMLFilterBase.startPrefixMapping	startPrefixMapping(self, prefix, uri)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	265	266	XMLFilterBase.endPrefixMapping	endPrefixMapping(self, prefix)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	268	269	XMLFilterBase.startElement	startElement(self, name, attrs)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	271	272	XMLFilterBase.endElement	endElement(self, name)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	274	275	XMLFilterBase.startElementNS	startElementNS(self, name, qname, attrs)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	277	278	XMLFilterBase.endElementNS	endElementNS(self, name, qname)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	280	281	XMLFilterBase.characters	characters(self, content)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	283	284	XMLFilterBase.ignorableWhitespace	ignorableWhitespace(self, chars)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	286	287	XMLFilterBase.processingInstruction	processingInstruction(self, target, data)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	289	290	XMLFilterBase.skippedEntity	skippedEntity(self, name)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	294	295	XMLFilterBase.notationDecl	notationDecl(self, name, publicId, systemId)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	297	298	XMLFilterBase.unparsedEntityDecl	unparsedEntityDecl(self, name, publicId, systemId, ndata)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	302	303	XMLFilterBase.resolveEntity	resolveEntity(self, publicId, systemId)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	307	312	XMLFilterBase.parse	parse(self, source)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	314	315	XMLFilterBase.setLocale	setLocale(self, locale)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	317	318	XMLFilterBase.getFeature	getFeature(self, name)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	320	321	XMLFilterBase.setFeature	setFeature(self, name, state)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	323	324	XMLFilterBase.getProperty	getProperty(self, name)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	326	327	XMLFilterBase.setProperty	setProperty(self, name, value)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	331	332	XMLFilterBase.getParent	getParent(self)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	334	335	XMLFilterBase.setParent	setParent(self, parent)	modelled	sax-filter	
+Lib/xml/sax/saxutils.py	339	370	prepare_input_source	prepare_input_source(source, base='')	modelled	sax-prepare	

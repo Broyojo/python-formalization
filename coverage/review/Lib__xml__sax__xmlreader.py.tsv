@@ -1,0 +1,61 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/xml/sax/xmlreader.py	24	XMLReader.__init__	FAITHFUL	yes	yes	yes	iff: four constructor calls in order, each kept under its name before the next; a swap or a class not called fails
+Lib/xml/sax/xmlreader.py	30	XMLReader.parse	FAITHFUL	yes	yes	yes	constant body, own conjunct: NotImplementedError('This method must be implemented!') for all arguments, state unchanged; pass or the other text fails
+Lib/xml/sax/xmlreader.py	34	XMLReader.getContentHandler	FAITHFUL	yes	yes	yes	Gets _cont_handler in its own conjunct; the attribute of a neighbour or a call of it fails
+Lib/xml/sax/xmlreader.py	38	XMLReader.setContentHandler	FAITHFUL	yes	yes	yes	equation Sets self._cont_handler; another attribute or a no-op for None fails
+Lib/xml/sax/xmlreader.py	42	XMLReader.getDTDHandler	FAITHFUL	yes	yes	yes	Gets _dtd_handler in its own conjunct; the attribute of a neighbour or a call of it fails
+Lib/xml/sax/xmlreader.py	46	XMLReader.setDTDHandler	FAITHFUL	yes	yes	yes	equation Sets self._dtd_handler; another attribute or a no-op for None fails
+Lib/xml/sax/xmlreader.py	50	XMLReader.getEntityResolver	FAITHFUL	yes	yes	yes	Gets _ent_handler in its own conjunct; the attribute of a neighbour or a call of it fails
+Lib/xml/sax/xmlreader.py	54	XMLReader.setEntityResolver	FAITHFUL	yes	yes	yes	equation Sets self._ent_handler; another attribute or a no-op for None fails
+Lib/xml/sax/xmlreader.py	58	XMLReader.getErrorHandler	FAITHFUL	yes	yes	yes	Gets _err_handler in its own conjunct; the attribute of a neighbour or a call of it fails
+Lib/xml/sax/xmlreader.py	62	XMLReader.setErrorHandler	FAITHFUL	yes	yes	yes	equation Sets self._err_handler; another attribute or a no-op for None fails
+Lib/xml/sax/xmlreader.py	66	XMLReader.setLocale	FAITHFUL	yes	yes	yes	constant body: SAXNotSupportedException('Locale support not implemented') with its bases, state unchanged
+Lib/xml/sax/xmlreader.py	75	XMLReader.getFeature	HOLLOW	yes	no	yes	The law asks str() of an instance of a subclass of tuple and demands SAXNotRecognizedException; CPython takes it apart: getFeature(namedtuple(1,2)) and the three siblings are TypeError 'not all arguments converted during string formatting (required 1, got 2)' (run on 3.15.2). Passes: a function that takes only exact tuples apart. Use PctAt/asTuple of Dt/Help.lean or name the limit. Also a name nested 10 containers deep is demanded to be NOT THE SHAPE (reprN 9), where CPython gives the text
+Lib/xml/sax/xmlreader.py	79	XMLReader.setFeature	HOLLOW	yes	no	yes	The law asks str() of an instance of a subclass of tuple and demands SAXNotRecognizedException; CPython takes it apart: getFeature(namedtuple(1,2)) and the three siblings are TypeError 'not all arguments converted during string formatting (required 1, got 2)' (run on 3.15.2). Passes: a function that takes only exact tuples apart. Use PctAt/asTuple of Dt/Help.lean or name the limit. Also a name nested 10 containers deep is demanded to be NOT THE SHAPE (reprN 9), where CPython gives the text
+Lib/xml/sax/xmlreader.py	83	XMLReader.getProperty	HOLLOW	yes	no	yes	The law asks str() of an instance of a subclass of tuple and demands SAXNotRecognizedException; CPython takes it apart: getFeature(namedtuple(1,2)) and the three siblings are TypeError 'not all arguments converted during string formatting (required 1, got 2)' (run on 3.15.2). Passes: a function that takes only exact tuples apart. Use PctAt/asTuple of Dt/Help.lean or name the limit. Also a name nested 10 containers deep is demanded to be NOT THE SHAPE (reprN 9), where CPython gives the text
+Lib/xml/sax/xmlreader.py	87	XMLReader.setProperty	HOLLOW	yes	no	yes	The law asks str() of an instance of a subclass of tuple and demands SAXNotRecognizedException; CPython takes it apart: getFeature(namedtuple(1,2)) and the three siblings are TypeError 'not all arguments converted during string formatting (required 1, got 2)' (run on 3.15.2). Passes: a function that takes only exact tuples apart. Use PctAt/asTuple of Dt/Help.lean or name the limit. Also a name nested 10 containers deep is demanded to be NOT THE SHAPE (reprN 9), where CPython gives the text
+Lib/xml/sax/xmlreader.py	111	IncrementalParser.__init__	FAITHFUL	yes	yes	yes	iff: _bufsize first, default 65536 in the law, then all of XMLReader.__init__; size kept last or dropped fails
+Lib/xml/sax/xmlreader.py	115	IncrementalParser.parse	FAITHFUL	yes	yes	yes	iff with fuel and Settled: prepare, prepareParser, character stream, byte stream only for None, read and size looked up each turn, feed of the piece, close only on success; byte stream first, truth test of the stream, close in finally fail
+Lib/xml/sax/xmlreader.py	127	IncrementalParser.feed	FAITHFUL	yes	yes	yes	constant body, own conjunct: NotImplementedError('This method must be implemented!') for all arguments, state unchanged; pass or the other text fails
+Lib/xml/sax/xmlreader.py	136	IncrementalParser.prepareParser	FAITHFUL	yes	yes	yes	own text NotImplementedError('prepareParser must be overridden!'); the text of feed fails
+Lib/xml/sax/xmlreader.py	141	IncrementalParser.close	FAITHFUL	yes	yes	yes	constant body, own conjunct: NotImplementedError('This method must be implemented!') for all arguments, state unchanged; pass or the other text fails
+Lib/xml/sax/xmlreader.py	154	IncrementalParser.reset	FAITHFUL	yes	yes	yes	constant body, own conjunct: NotImplementedError('This method must be implemented!') for all arguments, state unchanged; pass or the other text fails
+Lib/xml/sax/xmlreader.py	169	Locator.getColumnNumber	FAITHFUL	yes	yes	yes	constant body, own conjunct: -1, nothing asked, state unchanged; 0 or None fails
+Lib/xml/sax/xmlreader.py	173	Locator.getLineNumber	FAITHFUL	yes	yes	yes	constant body, own conjunct: -1, nothing asked, state unchanged; 0 or None fails
+Lib/xml/sax/xmlreader.py	177	Locator.getPublicId	FAITHFUL	yes	yes	yes	constant body, own conjunct: None, nothing asked, state unchanged; -1 or an empty text fails
+Lib/xml/sax/xmlreader.py	181	Locator.getSystemId	FAITHFUL	yes	yes	yes	constant body, own conjunct: None, nothing asked, state unchanged; -1 or an empty text fails
+Lib/xml/sax/xmlreader.py	203	InputSource.__init__	FAITHFUL	yes	yes	yes	equation: system id and four Nones, default None in the law; id kept as public id fails
+Lib/xml/sax/xmlreader.py	210	InputSource.setPublicId	FAITHFUL	yes	yes	yes	equation Sets self._InputSource__public_id; the attribute of a neighbour or a dropped None fails
+Lib/xml/sax/xmlreader.py	214	InputSource.getPublicId	FAITHFUL	yes	yes	yes	Gets _InputSource__public_id in its own conjunct; the attribute of a neighbour fails
+Lib/xml/sax/xmlreader.py	218	InputSource.setSystemId	FAITHFUL	yes	yes	yes	equation Sets self._InputSource__system_id; the attribute of a neighbour or a dropped None fails
+Lib/xml/sax/xmlreader.py	222	InputSource.getSystemId	FAITHFUL	yes	yes	yes	Gets _InputSource__system_id in its own conjunct; the attribute of a neighbour fails
+Lib/xml/sax/xmlreader.py	226	InputSource.setEncoding	FAITHFUL	yes	yes	yes	equation Sets self._InputSource__encoding; the attribute of a neighbour or a dropped None fails
+Lib/xml/sax/xmlreader.py	236	InputSource.getEncoding	FAITHFUL	yes	yes	yes	Gets _InputSource__encoding in its own conjunct; the attribute of a neighbour fails
+Lib/xml/sax/xmlreader.py	240	InputSource.setByteStream	FAITHFUL	yes	yes	yes	equation Sets self._InputSource__bytefile; the attribute of a neighbour or a dropped None fails
+Lib/xml/sax/xmlreader.py	253	InputSource.getByteStream	FAITHFUL	yes	yes	yes	Gets _InputSource__bytefile in its own conjunct; the attribute of a neighbour fails
+Lib/xml/sax/xmlreader.py	260	InputSource.setCharacterStream	FAITHFUL	yes	yes	yes	equation Sets self._InputSource__charfile; the attribute of a neighbour or a dropped None fails
+Lib/xml/sax/xmlreader.py	270	InputSource.getCharacterStream	FAITHFUL	yes	yes	yes	Gets _InputSource__charfile in its own conjunct; the attribute of a neighbour fails
+Lib/xml/sax/xmlreader.py	279	AttributesImpl.__init__	FAITHFUL	yes	yes	yes	equation: _attrs is the argument, nothing asked; dict(attrs) fails
+Lib/xml/sax/xmlreader.py	285	AttributesImpl.getLength	FAITHFUL	yes	yes	yes	iff: len(self._attrs), own conjunct, errors go out; len of another attribute or a constant fails
+Lib/xml/sax/xmlreader.py	288	AttributesImpl.getType	FAITHFUL	yes	yes	yes	constant body 'CDATA', name not looked at
+Lib/xml/sax/xmlreader.py	291	AttributesImpl.getValue	FAITHFUL	yes	yes	yes	iff: self._attrs[name], own conjunct, KeyError goes out; get(name) or the name given back fails
+Lib/xml/sax/xmlreader.py	294	AttributesImpl.getValueByQName	FAITHFUL	yes	yes	yes	iff: self._attrs[name], own conjunct, KeyError goes out; get(name) or the name given back fails
+Lib/xml/sax/xmlreader.py	297	AttributesImpl.getNameByQName	FAITHFUL	yes	yes	yes	iff: membership asked, the name itself or KeyError(name) with the key; the value given, or no check, fails
+Lib/xml/sax/xmlreader.py	302	AttributesImpl.getQNameByName	FAITHFUL	yes	yes	yes	iff: membership asked, the name itself or KeyError(name) with the key; the value given, or no check, fails
+Lib/xml/sax/xmlreader.py	307	AttributesImpl.getNames	FAITHFUL	yes	yes	yes	iff: list(self._attrs.keys()), own conjunct; the bare view, sorted, or another question fails
+Lib/xml/sax/xmlreader.py	310	AttributesImpl.getQNames	FAITHFUL	yes	yes	yes	iff: list(self._attrs.keys()), own conjunct; the bare view, sorted, or another question fails
+Lib/xml/sax/xmlreader.py	313	AttributesImpl.__len__	FAITHFUL	yes	yes	yes	iff: len(self._attrs), own conjunct, errors go out; len of another attribute or a constant fails
+Lib/xml/sax/xmlreader.py	316	AttributesImpl.__getitem__	FAITHFUL	yes	yes	yes	iff: self._attrs[name], own conjunct, KeyError goes out; get(name) or the name given back fails
+Lib/xml/sax/xmlreader.py	319	AttributesImpl.keys	FAITHFUL	yes	yes	yes	iff: list(self._attrs.keys()), own conjunct; the bare view, sorted, or another question fails
+Lib/xml/sax/xmlreader.py	322	AttributesImpl.__contains__	FAITHFUL	yes	yes	yes	iff: name in self._attrs, operands in this order, errors go out; a look among the values fails
+Lib/xml/sax/xmlreader.py	325	AttributesImpl.get	FAITHFUL	yes	yes	yes	iff: self._attrs.get(name, alternative), default None in the law; [] or a dropped alternative fails
+Lib/xml/sax/xmlreader.py	328	AttributesImpl.copy	FAITHFUL	yes	yes	yes	iff: self.__class__(self._attrs), the same mapping; return self, a fixed class or a copied mapping fails
+Lib/xml/sax/xmlreader.py	331	AttributesImpl.items	FAITHFUL	yes	yes	yes	iff: list(self._attrs.items()), own conjunct; the bare view, sorted, or another question fails
+Lib/xml/sax/xmlreader.py	334	AttributesImpl.values	FAITHFUL	yes	yes	yes	iff: list(self._attrs.values()), own conjunct; the bare view, sorted, or another question fails
+Lib/xml/sax/xmlreader.py	341	AttributesNSImpl.__init__	FAITHFUL	yes	yes	yes	equation: both mappings kept under their names; swapped or copied fails
+Lib/xml/sax/xmlreader.py	349	AttributesNSImpl.getValueByQName	FAITHFUL	yes	yes	yes	iff with Settled: loop over items() step by step, unpacking errors, first qname == name, self._attrs[nsname], else KeyError(name); the last hit, or the ns name given, fails
+Lib/xml/sax/xmlreader.py	356	AttributesNSImpl.getNameByQName	FAITHFUL	yes	yes	yes	iff with Settled: the same loop, ns name given and _attrs not asked, else KeyError(name); the value given fails
+Lib/xml/sax/xmlreader.py	363	AttributesNSImpl.getQNameByName	FAITHFUL	yes	yes	yes	iff: self._qnames[name]; _attrs[name] or None for a KeyError fails
+Lib/xml/sax/xmlreader.py	366	AttributesNSImpl.getQNames	FAITHFUL	yes	yes	yes	iff: list(self._qnames.values()); keys(), _attrs or the bare view fails
+Lib/xml/sax/xmlreader.py	369	AttributesNSImpl.copy	FAITHFUL	yes	yes	yes	iff: self.__class__(self._attrs, self._qnames); swapped, one argument or return self fails
+Lib/xml/sax/xmlreader.py	373	_test	FAITHFUL	yes	yes	yes	iff: three constructor calls in order, None; a dropped one or the Locator given back fails

@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/xml/sax/__init__.py	29	parse	FAITHFUL	yes	yes	yes	iff: make_parser, content handler, error handler (None passed on), parse(source), None; default is an object of the state and not a call; a new default per call or swapped handlers fails
+Lib/xml/sax/__init__.py	40	parseString	FAITHFUL	yes	yes	yes	iff: new ErrorHandler only for None and before make_parser, both handlers, InputSource, StringIO/character stream for a str, BytesIO/byte stream else, parse; None passed on or streams swapped fails
+Lib/xml/sax/__init__.py	75	make_parser	FAITHFUL	yes	yes	yes	iff by recursion over list(parser_list)+default list: first success, ImportError out only if name is in sys.modules, SAXReaderNotAvailable goes on, text at the end; default list first, or every ImportError passed over, fails
+Lib/xml/sax/__init__.py	101	_create_parser	FAITHFUL	yes	yes	yes	iff: __import__(name, {}, {}, ['create_parser']) and create_parser() of the answer; without fromlist, or the module given back, fails

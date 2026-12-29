@@ -1,0 +1,12 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/xml/sax/_exceptions.py	15	SAXException.__init__	FAITHFUL	yes	yes	yes	equation: _msg, _exception, args=(msg,), default None in the law; args with the exception, or exception dropped, fails
+Lib/xml/sax/_exceptions.py	22	SAXException.getMessage	FAITHFUL	yes	yes	yes	Gets _msg, with the AttributeError of the class; _exception or str(_msg) fails
+Lib/xml/sax/_exceptions.py	26	SAXException.getException	FAITHFUL	yes	yes	yes	Gets _exception; _msg fails
+Lib/xml/sax/_exceptions.py	30	SAXException.__str__	FAITHFUL	yes	yes	yes	Gets _msg as it is; a str() of it or args[0] fails
+Lib/xml/sax/_exceptions.py	34	SAXException.__getitem__	FAITHFUL	yes	yes	yes	constant body: AttributeError('__getitem__'), ix not looked at, state unchanged
+Lib/xml/sax/_exceptions.py	55	SAXParseException.__init__	FAITHFUL	yes	yes	yes	iff: four attributes, then three locator calls in order, each kept before the next, errors go out; line and column swapped, or asked late, fails
+Lib/xml/sax/_exceptions.py	68	SAXParseException.getColumnNumber	FAITHFUL	yes	yes	yes	Gets _colnum; _linenum or asking the locator fails
+Lib/xml/sax/_exceptions.py	73	SAXParseException.getLineNumber	FAITHFUL	yes	yes	yes	Gets _linenum; _colnum or asking the locator fails
+Lib/xml/sax/_exceptions.py	77	SAXParseException.getPublicId	FAITHFUL	yes	yes	yes	iff: self._locator.getPublicId() asked anew and given; getSystemId or a cached value fails
+Lib/xml/sax/_exceptions.py	81	SAXParseException.getSystemId	FAITHFUL	yes	yes	yes	Gets _systemId; asking the locator anew fails
+Lib/xml/sax/_exceptions.py	85	SAXParseException.__str__	HOLLOW	yes	no	yes	StrN is reprN 9: for a system id, line, column or message that is a container nested 10 deep the law demands NOT THE SHAPE, CPython gives its text (run); the entry does not name it, those of Im and Po do. Passes: a function that fails on a deep container. State the limit of depth (order, None for each of the three, lookup of _msg are fixed well)
