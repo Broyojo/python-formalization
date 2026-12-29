@@ -8,6 +8,7 @@ import PyLean.TextLibs.Ut.Log
 import PyLean.TextLibs.Ut.ResultTb
 import PyLean.TextLibs.Ut.Signals
 import PyLean.TextLibs.Ut.LoaderName
+import PyLean.TextLibs.Ut.LoaderDiscover
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -246,6 +247,14 @@ def ropLoader (j : Json) (s : String) (args : List V) : Except String (M V) := m
   | "mkTest", [m, e, c, t] => return paired (mkTest m e c t)
   | "mkSkipped", [m, e, c] => return mkSkipped m e c
   | "splitExt", [p] => return splitExt p
+  | "directoryOf", [n] => return directoryOf n
+  | "nameOfPath", [p] => return nameOfPath p
+  | "moduleFrom", [n] => return moduleFrom n
+  | "matchPath", [a, b, c] => return matchPath a b c
+  | "findPath", [f, p] => do match ← left j with | [n] => return findPath f p n | _ => throw s
+  | "findTests", [f, p] => do match ← left j with | [n] => return findTests f p n | _ => throw s
+  | "discover", [a] => do match ← left j with | [p, t] => return discover a p t | _ => throw s
+  | "validName", [.str t] => return (return .bool (validName t))
   | "loaderInit", _ => return loaderInit
   | "fromTestCase", [c] => return fromTestCase c
   | "fromModule", [m] => do match ← left j with | [p] => return fromModule m p | _ => throw s

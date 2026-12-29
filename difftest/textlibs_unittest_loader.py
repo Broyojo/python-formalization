@@ -1,4 +1,4 @@
-"""Differential test of Lib/unittest/loader.py: the tests of a class, of a module and of names.
+"""Differential test of Lib/unittest/loader.py: the tests of a class, of a module and of names, and the names of paths.
 
     python3 difftest/textlibs_unittest_loader.py --cases 20000 --seed 1
 
@@ -41,7 +41,20 @@ class Named(Ob):
     """A class of the interpreter or of unittest, by its name"""
 
 
+class Packs(list):
+    """A set that keeps the order in which its members came"""
+
+    def add(self, n):
+        if n not in self:
+            self.append(n)
+
+    def discard(self, n):
+        self[:] = [x for x in self if x != n]
+
+
 def val(x):
+    if type(x) is Packs:
+        return {"d": [{"i": NEW[id(x)][0]}, {"i": NEW[id(x)][1]}, [{"m": "set"}, *x]]}
     if type(x) is Named:
         return {"m": x.gives["name"]}
     if type(x) is MapOf:
@@ -341,11 +354,151 @@ def op_fromNames(w):
     return Left([n], *left), x, NAMES, with_asks(w, lambda named: f(x.loadTestsFromNames, n))
 
 
+# from paths to names and back
+def osw(w, **answers):
+    """The functions of os.path, which give texts"""
+    paths = lambda w: w.rng.choice(["", "/", "a", "a/b", "/p/a/b", "a.b/c", "..", "../q", "..a", ".", "/p/é.py", "a//b/"])
+    pairs = lambda w: w.rng.choice([("a", ".py"), ("/p/a/b", ""), ("/p/a/b", ""), (), None, 5, "ab", ("a/b", 1, 2)])
+    names = ("abspath", "basename", "dirname", "normpath", "relpath")
+    own = {**{n: paths for n in names}, "splitext": pairs, "isabs": YES(.15), **answers}
+    return types.SimpleNamespace(path=types.SimpleNamespace(sep="/", **{n: w.fn("os.path." + n, f, [TypeError, ValueError]) for n, f in own.items()}))
+
+
+class Found:
+    def __init__(self, w):
+        self.w = w
+
+    def __getitem__(self, n):
+        file = lambda w: w.rng.choice([None, "/p/a.py", w.some()])
+        return self.w.call("sys.modules.__getitem__", (n,), {}, lambda w: w.rng.choice([None, *[Ob(w, {"__file__": file})] * 9]), [KeyError])
+
+
+INITS = ["__init__.py", "__init__.pyc", "__INIT__.PY", "__İnit__.py", "__\u0130NIT__.py", "__init__", "a__init__.py", "", "b.py", "é", "__init__.Py\n"]
+
+
+def paths(name, args, **answers):
+    def op(w):
+        bad(w, 0, .1, .2)
+        x = self_(w, L.TestLoader, {"_top_level_dir": lambda w: w.rng.choice([None, "", "/p", "/p/a", "a", 5, Ob(w)])}, missing=.3)
+        a = args(w)
+        w.pairs = lambda: [(a[0], x._top_level_dir)]
+
+        def run():
+            with Patch((L, "os", osw(w, **answers)), (L, "sys", types.SimpleNamespace(modules=Found(w))), (L, "__import__", w.fn("__import__", None, [ImportError])), (L, "fnmatch", w.fn("fnmatch", boolish))):
+                return getattr(x, name)(*a)
+        return a, x, ["_top_level_dir"], run
+    return op
+
+
+op_directoryOf = paths("_get_directory_containing_module", some(1), basename=lambda w: w.rng.choice(INITS))
+op_nameOfPath = paths("_get_name_from_path", lambda w: [w.rng.choice([None, "", "/p", "/p/a", "a", "a/b.py", 5, Ob(w), Ob(w)])])
+op_moduleFrom = paths("_get_module_from_name", some(1))
+op_matchPath = paths("_match_path", some(3))
+
+
+FILES = ["test_a.py", "TEST_A.PY", "a.py", "_.py", "k.pY", "\u212aa.py", "\u0131.py", "\u017f.py", "\u0130x.py", "1a.py", "a b.py", "a.b.py", "a.pyc", "a.py\n", "a.py\n\n", ".py", "", "a", "é.py", "aé1_.py", "a\u0301.py", "a².py", "z.py", "[.py", "`.py", "{.py", "@.py"]
+
+
+def op_validName(w):
+    n = w.rng.choice([*FILES, "".join(w.rng.choice([*"aZ_1.pyPY\n \u0130\u0131\u017f\u212aé²", ".py"]) for _ in range(w.rng.randrange(7))), chr(w.rng.randrange(0xd800)) + w.rng.choice(["", chr(w.rng.randrange(0xd800))]) + ".py"])
+    return [n], None, [], lambda: L.VALID_MODULE_NAME.match(n) is not None
+
+
+def packs(w):
+    l = Packs(w.rng.sample(["a", "a.b", ".", "b"], w.rng.randrange(3)))
+    NEW[id(l)] = -1, len(NEW), l
+    return l
+
+
+def finding(w, methods):
+    dir_ = lambda w: w.rng.choice([None, "", "/p", "/p/a", "a"])
+    names = lambda w: w.rng.choice([".", "a", "a.b", "b", "é"])
+    x = loader(w, {"_get_name_from_path": names, "_match_path": YES(.9), **methods}, _loading_packages=packs)
+    package = lambda w: w.rng.choice([None, *[Ob(w, {"load_tests": lambda w: w.rng.choice([None, None, Ob(w)]), "__file__": lambda w: w.rng.choice([None, "/p/a.py", w.some()])})] * 9])
+    return x, package
+
+
+def op_findPath(w):
+    bad(w, 0, .05, .15, .3)
+    x, package = finding(w, {"loadTestsFromModule": None})
+    object.__setattr__(x, "_get_module_from_name", w.fn("self._get_module_from_name", package, [ImportError, L.case.SkipTest, U.Skip2, KeyboardInterrupt, SyntaxError]))
+    full, pattern = w.rng.choice(["/p/a.py", "/p/a", w.some()]), w.rng.choice(["test*.py", None, w.some()])
+    left, f = given(w, "namespace", some=lambda w, n: boolish(w))
+    p = w.rng.choice([.3, .8])
+    ends = lambda w: w.rng.choice([("/p/a", ".py"), ("/p/a", ""), ("/P/A", ".py"), ("/p/\u0130", ""), ("/p/i\u0307", ""), ("/q/a", ".py")])
+    named, patches = asks(w)
+
+    def run():
+        with Patch(*patches, (L, "type", w.fn("type")), (L, "os", osw(w, basename=lambda w: w.rng.choice(FILES[:9] if w.rng.random() < .8 else FILES), splitext=ends, isfile=YES(p), isdir=YES(.8), join=lambda w: "/p/a/__init__.py", realpath=lambda w: "/p/a.py"))):
+            return f(x._find_test_path, full, pattern)
+    return Left([full, pattern], *left), x, [*NAMES, "_loading_packages"], run
+
+
+def op_findTests(w):
+    bad(w, 0, 0, .05, .15)
+    test = lambda w: w.rng.choice([None, w.some()])
+    old = w.call
+
+    def call(name, args=(), kw={}, give=None, exc=None):
+        return old(name, args, kw, give, [StopIteration, U.Stop2, OSError, KeyboardInterrupt] if w.rng.random() < .5 else exc)
+    w.call = call
+    x, _ = finding(w, {"_find_test_path": lambda w: (test(w), boolish(w)), "_find_tests": lambda w: w.rng.choice([(), (w.some(), w.some()), (w.some(),), lis(w, w.some()), None, 5, Members(w)])})
+    start, pattern = w.some(), w.rng.choice(["test*.py", None, w.some()])
+    left, f = given(w, "namespace", some=lambda w, n: boolish(w))
+    kept = types.MethodType(L.TestLoader._find_tests, x)
+
+    def run():
+        os_ = osw(w, join=lambda w: "/p/a")
+        os_.listdir = w.fn("os.listdir", lambda w: w.rng.choice([words(w), words(w), words(w), (), None, ("b", "a")]))
+        with Patch((L, "os", os_)):
+            return tuple(f(kept, start, pattern))
+    return Left([start, pattern], *left), x, [*NAMES, "_loading_packages"], run
+
+
+def sys_path(w):
+    l = w.rng.sample(["/p", "/p/a", "/q", ""], w.rng.randrange(4))
+    if l and w.rng.random() < .3:
+        l.append(l[0])
+    NEW[id(l)] = -1, len(NEW), l
+    w.put_there(l)
+    return l
+
+
+def op_discover(w):
+    bad(w, 0, 0, .05, .15)
+    found = lambda w: w.rng.choice([(), (w.some(), w.some()), (w.some(),), lis(w, w.some()), None, 5, Members(w)])
+    x = loader(w, {"_find_tests": found, "_get_directory_containing_module": lambda w: w.rng.choice(["/q", "/p", w.some()])}, _top_level_dir=lambda w: w.rng.choice([None, None, "/p", "", w.some()]))
+    files = w.rng.random() < .5
+    spec = lambda w: w.rng.choice([None, 0, *[Ob(w, {"submodule_search_locations": lambda w: w.rng.choice([None, (), Ob(w)])})] * 6])
+    places = lambda w: tuple(w.rng.choice(["/p/a/b", "/p/a", "/q/a/b", "/p", "", "a", "/q"]) for _ in range(w.rng.randrange(4)))
+    module = lambda w: w.rng.choice([None, *[Ob(w, {"__file__": lambda w: w.rng.choice(["/p/a.py"] * 5 + [None] if files else [None]), "__spec__": spec, "__path__": lambda w: w.rng.choice([places(w), places(w), places(w), lis(w, *places(w)), None, 5]), "__name__": lambda w: w.rng.choice(["a", "a.b", "b", "", "sys", "p"])})] * 12])
+
+    class Mods(Found):
+        def __getitem__(self, n):
+            return self.w.call("sys.modules.__getitem__", (n,), {}, module, [KeyError])
+    system = types.ModuleType("sys")
+    system.modules, system.builtin_module_names = Mods(w), ("sys", "a") if w.rng.random() < .2 else ("sys",)
+    if w.rng.random() < .97:
+        system.path = sys_path(w)
+    w.sets = [*w.sets, (system, "sys.", [lambda w: ("path", sys_path(w))])]
+    text = w.rng.random() < .9
+    start = w.rng.choice(["a", "a.b", "/p", ".", ""]) if text else w.rng.choice([None, 5, Ob(w)])
+    left, f = given(w, "pattern", "top_level_dir", some=lambda w, n: w.rng.choice([None, "/p", w.some()]))
+    named, patches = asks(w)
+
+    def run():
+        with Patch(*patches, (L, "sys", system), (L, "os", osw(w, abspath=lambda w: w.rng.choice(["/p", "/p", "/p/a", "/q"]), isdir=YES(.3) if text else lambda w: True, isfile=YES(.7), dirname=lambda w: w.rng.choice(["/p", "/q", "/z"]), join=lambda w: "/p/a/__init__.py"))):
+            L.list = list
+            return f(x.discover, start)
+    attrs = [["sys.builtin_module_names", val(system.builtin_module_names)]] + ([["sys.path", val(system.path)]] if hasattr(system, "path") else [])
+    return Left([start], *left), x, [*NAMES, "_top_level_dir"], run, attrs, [("sys.", system, "path")]
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"l." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"l.fromName": 14, "l.fromModule": 7, "l.testNames": 7, "l.fromTestCase": 5, "l.mkSkipped": 2, "l.splitExt": 2, "l.mkImport": 2, "l.mkLoad": 2})
+    U.WEIGHTS.update({"l.fromName": 14, "l.fromModule": 7, "l.testNames": 7, "l.fromTestCase": 5, "l.mkSkipped": 2, "l.splitExt": 2, "l.mkImport": 2, "l.mkLoad": 2, "l.directoryOf": 5, "l.nameOfPath": 8, "l.findPath": 16, "l.findTests": 12, "l.discover": 24, "l.validName": 4})
 
 
 setup()
