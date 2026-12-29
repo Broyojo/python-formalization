@@ -7,6 +7,7 @@ import PyLean.TextLibs.Ut.UtilLists
 import PyLean.TextLibs.Ut.Log
 import PyLean.TextLibs.Ut.ResultTb
 import PyLean.TextLibs.Ut.Signals
+import PyLean.TextLibs.Ut.SuiteRun
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -204,12 +205,44 @@ def ropRest (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "removeHandler", _ => do match ← left j with | [f] => return removeHandlerA f | _ => throw s
   | "withoutHandler", [m, a, k] => return withoutRun m (mem' a) (names' k)
   | s, _ => throw s
+def textOf : V → T | .str t => t | _ => []
+def ropSuite (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "callIfExists", [p, .str a] => return callIfExists p a
+  | "isNotSuite", [t] => return isNotSuite t
+  | "baseInit", _ => do match ← left j with | [t] => return baseInit t | _ => throw s
+  | "baseRepr", [.str c] => return baseRepr c
+  | "baseEq", [.str c, o] => return baseEq c o
+  | "baseIter", [.str c] => return baseIter c
+  | "countTests", [.str c] => return countTests c
+  | "addTest", [.str c, t] => return addTestS c t
+  | "addTests", [_, t] => return addTests t
+  | "baseRun", [_, r] => return baseRun r
+  | "removeTest", [.str c, .int i] => return removeTest c i
+  | "baseCall", [_, a, k] => return baseCall (mem' a) (names' k)
+  | "baseDebug", _ => return baseDebug
+  | "suiteRun", [r] => do match ← left j with | [d] => return suiteRun r d | _ => throw s
+  | "suiteDebug", _ => return suiteDebug
+  | "classSetUp", [_, t, r] => return handleClassSetUp t r
+  | "previousModule", [_, r] => return previousModule r
+  | "moduleFixture", [_, t, r] => return handleModuleFixture t r
+  | "createLevel", [r, e, m, p] => do match ← left j with | [i] => return createLevel r e m p i | _ => throw s
+  | "addLevel", [r, .cons m (.cons (.str t) .nil), n] => do match ← left j with | [i] => return addLevel r ⟨(mem' m).map textOf, t⟩ n i | _ => throw s
+  | "moduleTearDown", [_, r] => return handleModuleTearDown r
+  | "tearDownPrevious", [_, t, r] => return tearDownPrevious t r
+  | "holderInit", [d] => return holderInit d
+  | "holderId", [.str c] => return holderId c
+  | "holderNone", _ => return nothing0
+  | "holderZero", _ => return (return .int 0)
+  | "holderRepr", [.str c] => return holderRepr c
+  | "holderStr", _ => return holderStr
+  | "holderCall", [_, r] => return holderCall r
+  | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "s." then ropSuite j (name.drop 2).toString args else if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
