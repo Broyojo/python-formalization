@@ -34,6 +34,7 @@ import PyLean.TextLibs.Sl.Diff
 import PyLean.TextLibs.Hs.Diff
 import PyLean.TextLibs.Tm.Diff
 import PyLean.TextLibs.Fi.Diff
+import PyLean.TextLibs.Sk.Diff
 import PyLean.TextLibs.Os.Diff
 import PyLean.TextLibs.Xr.Diff
 import PyLean.TextLibs.Xs.Diff
@@ -138,6 +139,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "httpd." then Pdb.Out.Dt.Ut.Sl.Hs.run fn j
   else if fn.startsWith "tracemalloc." then Pdb.Out.Dt.Ut.Sl.Tm.run fn j
   else if fn.startsWith "fileinput." then Pdb.Out.Dt.Ut.Sl.Fi.run fn j
+  else if fn.startsWith "socket." then Pdb.Out.Dt.Ut.Sl.Sk.run fn j
   else if fn.startsWith "etcm." then EtC.More.run fn j
   else if fn.startsWith "tf." then Tf.run fn j
   else if fn.startsWith "wv." then Wv.run fn j
