@@ -53,7 +53,7 @@ def directives : Nat → T → List T
     | some (body, rest) => body :: directives n rest
     | none => match t with | [] => [] | _ :: r => directives n r
 /-- `options[flag] = v` -/
-def setOption (d : List (Nat × Bool)) (k : Nat) (v : Bool) : List (Nat × Bool) := if k ∈ d.map (·.1) then d.map fun x => if x.1 = k then (k, v) else x else d ++ [(k, v)]
+def setOption {α β : Type} [DecidableEq α] (d : List (α × β)) (k : α) (v : β) : List (α × β) := if k ∈ d.map (·.1) then d.map fun x => if x.1 = k then (k, v) else x else d ++ [(k, v)]
 def optionLoop (flags : Flags) (name : V) (lineno : Int) : List T → List (Nat × Bool) → M (List (Nat × Bool))
   | [], d => return d
   | o :: r, d => match (if o.head? = some 43 ∨ o.head? = some 45 then flags.lookup (o.drop 1) else none) with

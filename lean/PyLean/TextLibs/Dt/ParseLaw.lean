@@ -265,19 +265,19 @@ theorem directives_iff {t bs} : Directives t bs ↔ bs = directives t.length t :
 /-- +name or -name, for a name in the table with this flag -/
 def IsOption (flags : Flags) (o : T) (x : Nat × Bool) : Prop := ∃ n, flags.lookup n = some x.1 ∧ ((o = 43 :: n ∧ x.2 = true) ∨ (o = 45 :: n ∧ x.2 = false))
 /-- The dict after `d[k] = v` for the pairs of l in order: each key stands where it came first, with its last value. -/
-def Settings (l d : List (Nat × Bool)) : Prop := d.map (·.1) = (l.map (·.1)).foldl (fun ks k => if k ∈ ks then ks else ks ++ [k]) [] ∧ ∀ k, d.lookup k = l.reverse.lookup k
-def step (d : List (Nat × Bool)) (x : Nat × Bool) := setOption d x.1 x.2
-theorem lookup_app {β : Type} (k : Nat) : ∀ (a b : List (Nat × β)), (a ++ b).lookup k = (a.lookup k).or (b.lookup k)
+def Settings {α β : Type} [DecidableEq α] (l d : List (α × β)) : Prop := d.map (·.1) = (l.map (·.1)).foldl (fun ks k => if k ∈ ks then ks else ks ++ [k]) [] ∧ ∀ k, d.lookup k = l.reverse.lookup k
+def step {α β : Type} [DecidableEq α] (d : List (α × β)) (x : α × β) := setOption d x.1 x.2
+theorem lookup_app {α β : Type} [DecidableEq α] (k : α) : ∀ (a b : List (α × β)), (a ++ b).lookup k = (a.lookup k).or (b.lookup k)
   | [], b => by simp
   | x :: a, b => by rw [List.cons_append, List.lookup_cons, List.lookup_cons]; cases k == x.1 <;> simp [lookup_app k a b]
-theorem lookup_not {k : Nat} : ∀ {d : List (Nat × Bool)}, k ∉ d.map (·.1) → d.lookup k = none
+theorem lookup_not {α β : Type} [DecidableEq α] {k : α} : ∀ {d : List (α × β)}, k ∉ d.map (·.1) → d.lookup k = none
   | [], _ => rfl
   | x :: d, h => by simp only [List.map_cons, List.mem_cons, not_or] at h; rw [List.lookup_cons, beq_false_of_ne h.1]; exact lookup_not h.2
-theorem set_keys (d k v) : (setOption d k v).map (·.1) = if k ∈ d.map (·.1) then d.map (·.1) else d.map (·.1) ++ [k] := by
+theorem set_keys {α β : Type} [DecidableEq α] (d : List (α × β)) (k v) : (setOption d k v).map (·.1) = if k ∈ d.map (·.1) then d.map (·.1) else d.map (·.1) ++ [k] := by
   unfold setOption; split
   · rw [List.map_map]; refine List.map_congr_left fun x _ => ?_; simp only [Function.comp]; split <;> simp_all
   · simp
-theorem set_lookup (d k v q) : (setOption d k v).lookup q = if q = k then some v else d.lookup q := by
+theorem set_lookup {α β : Type} [DecidableEq α] (d : List (α × β)) (k v q) : (setOption d k v).lookup q = if q = k then some v else d.lookup q := by
   unfold setOption; split
   · rename_i h
     induction d with
@@ -306,7 +306,7 @@ theorem set_lookup (d k v q) : (setOption d k v).lookup q = if q = k then some v
     · subst hq; rw [lookup_not h]; simp
     · have : (q == k) = false := beq_false_of_ne hq
       simp [List.lookup_cons, this, hq]
-theorem settings_from : ∀ (l d : List (Nat × Bool)), (l.foldl step d).map (·.1) = (l.map (·.1)).foldl (fun ks k => if k ∈ ks then ks else ks ++ [k]) (d.map (·.1)) ∧ ∀ k, (l.foldl step d).lookup k = (l.reverse ++ d).lookup k
+theorem settings_from {α β : Type} [DecidableEq α] : ∀ (l d : List (α × β)), (l.foldl step d).map (·.1) = (l.map (·.1)).foldl (fun ks k => if k ∈ ks then ks else ks ++ [k]) (d.map (·.1)) ∧ ∀ k, (l.foldl step d).lookup k = (l.reverse ++ d).lookup k
   | [], d => ⟨rfl, fun _ => rfl⟩
   | x :: l, d => by
     obtain ⟨h1, h2⟩ := settings_from l (step d x)
@@ -316,14 +316,14 @@ theorem settings_from : ∀ (l d : List (Nat × Bool)), (l.foldl step d).map (·
     by_cases hk : k = x.1
     · simp [hk]
     · rw [if_neg hk, beq_false_of_ne hk]
-theorem keys_nodup : ∀ (l ks : List Nat), ks.Nodup → (l.foldl (fun ks k => if k ∈ ks then ks else ks ++ [k]) ks).Nodup
+theorem keys_nodup {α : Type} [DecidableEq α] : ∀ (l ks : List α), ks.Nodup → (l.foldl (fun ks k => if k ∈ ks then ks else ks ++ [k]) ks).Nodup
   | [], _, h => h
   | k :: l, ks, h => by
     rw [List.foldl_cons]; refine keys_nodup l _ ?_
     split
     · exact h
     · rename_i hk; exact List.nodup_append.2 ⟨h, by simp, fun a ha b hb e => hk (by simp at hb; rw [← hb, ← e]; exact ha)⟩
-theorem same_dict : ∀ (a b : List (Nat × Bool)), a.map (·.1) = b.map (·.1) → (a.map (·.1)).Nodup → (∀ k, a.lookup k = b.lookup k) → a = b
+theorem same_dict {α β : Type} [DecidableEq α] : ∀ (a b : List (α × β)), a.map (·.1) = b.map (·.1) → (a.map (·.1)).Nodup → (∀ k, a.lookup k = b.lookup k) → a = b
   | [], [], _, _, _ => rfl
   | [], _ :: _, h, _, _ => by simp at h
   | _ :: _, [], h, _, _ => by simp at h
@@ -336,7 +336,7 @@ theorem same_dict : ∀ (a b : List (Nat × Bool)), a.map (·.1) = b.map (·.1) 
     by_cases hq : q = k
     · subst hq; rw [lookup_not hn.1, lookup_not (h ▸ hn.1)]
     · have := hl q; simpa [List.lookup_cons, beq_false_of_ne hq] using this
-theorem settings_iff {l d} : Settings l d ↔ d = l.foldl step [] := by
+theorem settings_iff {α β : Type} [DecidableEq α] {l d : List (α × β)} : Settings l d ↔ d = l.foldl step [] := by
   obtain ⟨h1, h2⟩ := settings_from l []
   simp only [List.append_nil] at h2
   constructor

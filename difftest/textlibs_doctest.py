@@ -29,6 +29,8 @@ def val(x):
         return {"m": "NotImplemented"}
     if "mark" in vars(type(x)):
         return {"m": type(x).mark}
+    if type(x) is D.DocTestParser:
+        return {"m": "parser"}
     if isinstance(x, (D._SpoofOut, D.TestResults, D.DocTest)):
         return {"m": "self"}
     if type(x) is D.Example:
@@ -671,8 +673,403 @@ def op_getDoctest(w):
     return [flags, s, *a], made, DOCTEST, with_it
 
 
+class Tests(list):
+    mark = "tests"
+
+
+class Seen(dict):
+    mark = "seen"
+
+
+KINDS = ["module", "class", "method", "property", "cached_property", "routine", "traceback", "frame", "code", "function", "methoddescriptor", "methodwrapper", "staticmethod", "other"]
+READ = {"__doc__", "__dict__", "__module__", "__name__", "__code__", "__func__", "__objclass__", "__globals__", "__file__", "__test__", "fget", "func", "tb_frame", "f_code", "co_firstlineno"}
+
+
+class Thing(Ob):
+    """An object of a kind, whose attributes are calls, also those that each object has"""
+
+    def __init__(self, w, kind=None):
+        super().__init__(w)
+        self.kind = kind or w.rng.choice(KINDS)
+
+    def __getattribute__(self, n):
+        if n in READ:
+            try:
+                return self.__getattr__(n)
+            except AttributeError as e:  # Python asks __getattr__ then: the same exception again, and no second call
+                object.__setattr__(self, "failed", e)
+                raise
+        return object.__getattribute__(self, n)
+
+    def __getattr__(self, n):
+        if n in ("n", "w", "gives", "kind", "mark"):
+            raise AttributeError(n)
+        if n in READ:
+            try:
+                e = object.__getattribute__(self, "failed")
+            except AttributeError:
+                pass
+            else:
+                object.__delattr__(self, "failed")
+                raise e
+        if n in METHODS:
+            return super().__getattr__(n)
+        return self.w.call("getattr", (self, n), {}, self.gives.get(n) or GIVES.get(n) or Thing, [AttributeError])
+
+
+def left_side(w):
+    s = Side(w)
+    s.place = {"": s}, ""
+    return s
+
+
+def doc(w):
+    return w.rng.choice([None, "", "d", "d", "d", ">>> x\n", 5, 0, 10 ** 4300, Side(w)])
+
+
+GIVES = {
+    "__doc__": doc,
+    "__name__": lambda w: w.rng.choice(["m", "m", "C", "a.b", "", " x", "é", "+", "x y"]),
+    "__file__": lambda w: w.rng.choice([None, "", "/a/m.py", "/a/m.pyc", ".pyc", "pyc", "m"]),
+    "co_firstlineno": lambda w: w.rng.choice([0, 1, 1, 2, 3, 5, -1, -9, 10 ** 30, -10 ** 30]),
+}
+METHODS.update({"copy": None, "items": None, "get_doctest": None, "update": None})
+
+
+def is_kind(w, name, o):
+    """What inspect.is... says: the kind, with a mistake now and then for an object; the true answers are of any kind"""
+    if not isinstance(o, Thing):
+        return False
+    r = w.rng
+    yes = o.kind in name
+    if name.endswith("routine") and o.kind in ("function", "method", "methoddescriptor", "methodwrapper"):
+        yes = True
+    if r.random() < .04:
+        yes = not yes
+    return r.choice([True, True, 1, "x"]) if yes else r.choice([False, False, None, 0, ""])
+
+
+def looking(w, **more):
+    """The names of doctest that DocTestFinder uses, as calls"""
+    r = w.rng
+
+    def ask(name):
+        return lambda o: w.call("inspect." + name, (o,), {}, lambda w: is_kind(w, name, o))
+
+    ins = types.SimpleNamespace(**{n: ask(n) for n in ("ismodule", "isclass", "ismethod", "isroutine", "istraceback", "isframe", "iscode", "isfunction", "ismethoddescriptor", "ismethodwrapper")},
+                                unwrap=w.fn("inspect.unwrap", Thing, [ValueError]), getmodule=w.fn("inspect.getmodule", more.get("getmodule", lambda w: None)),
+                                getsourcefile=w.fn("inspect.getsourcefile", lambda w: r.choice(["/a/m.py", "/a/m.py", None, ""]), [TypeError, OSError]),
+                                getfile=w.fn("inspect.getfile", lambda w: r.choice(["<doctest x[0]>", "<]>", "", "<", "/a/m.so", "x]>", "<a>"]), [TypeError]))
+    lines = types.SimpleNamespace(getlines=w.fn("linecache.getlines", lambda w: r.choice([[], ["x\n"], ["a\n", "b"]])))
+    return Patch((D, "inspect", ins), (D, "linecache", lines), (D, "print", w.fn("print")), (D, "id", w.fn("id", lambda w: r.randrange(6))), (D, "type", w.fn("type", Ob)),
+                 (D, "isinstance", lambda o, c: isinstance(o, str) if c is str else w.call("isinstance", (o, c), {}, lambda w: is_kind(w, " ".join(x.__name__ for x in (c if isinstance(c, tuple) else (c,))), o))),
+                 (D, "hasattr", w.fn("hasattr", lambda w: r.choice([True, False, 1, ""]))),
+                 (D, "getattr", lambda o, n, d: w.call("getattr", (o, n, d), {}, more.get(n) or GIVES.get(n) or Thing)))
+
+
+FINDER = ["_parser", "_verbose", "_recurse", "_exclude_empty"]
+
+
+def finder(w):
+    f = D.DocTestFinder.__new__(D.DocTestFinder)
+    r = w.rng
+    for n, v in [("_parser", Ob(w)), ("_verbose", r.choice([False, False, True, 1])), ("_recurse", r.choice([True, True, 1, w.obj(), False, None])), ("_exclude_empty", r.choice([True, True, False, 0]))]:
+        if r.random() < .99:
+            setattr(f, n, v)
+    w.sets = [(f, "self.", [lambda w: ("_recurse", w.rng.random() < .7), lambda w: ("_exclude_empty", w.rng.random() < .5)])]
+    return f
+
+
+def op_finderInit(w):
+    f = D.DocTestFinder.__new__(D.DocTestFinder)
+    left, call = given(w, "verbose", "parser", "recurse", "exclude_empty")
+    return Left([], *left), f, FINDER, lambda: call(f.__init__)
+
+
+def op_fromModule(w):
+    r = w.rng
+    m, o, d = Thing(w, "module"), Thing(w, r.choice(KINDS[8:] + KINDS[1:4])), [w.obj(), w.obj()]
+    m.gives = {"__name__": lambda w: r.choice(["m", "m", "n", None, left_side(w)]), "__dict__": lambda w: d[0]}
+    o.gives = {"__globals__": lambda w: r.choice([d[0], d[0], d[1]]), "__module__": lambda w: r.choice(["m", "m", "n", None, Side(w)])}
+
+    def whole(w):
+        c = Thing(w)
+        c.gives = o.gives
+        return c
+    o.gives["__objclass__"] = whole
+    a = [None if r.random() < .05 else m, o]
+
+    def run():
+        with looking(w, getmodule=lambda w: r.choice([None, None, None, m, Thing(w)])):
+            return D.DocTestFinder._from_module(finder(w), *a)
+    return a, None, [], run
+
+
+def op_isRoutine(w):
+    o = Thing(w)
+
+    def run():
+        with looking(w):
+            return D.DocTestFinder._is_routine(finder(w), o)
+    return [o], None, [], run
+
+
+class Ranked(Obj):
+    """A test in the list: they are put in order by a number, or one cannot be compared"""
+
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.rank, self.bad = w.rng.randrange(4), w.rng.random() < .04
+
+    def __lt__(self, o):
+        if self.bad or o.bad:
+            raise Unordered("no order")
+        return self.rank < o.rank
+
+
+class Unordered(TypeError):
+    known = True
+
+
+class GlobsOb(Ob):
+    def __contains__(self, n):
+        return self.w.call("in", (n, self), {}, truth)
+
+    def __setitem__(self, n, v):
+        self.w.call("setitem", (self, n, v))
+
+
+def op_find(w):
+    r = w.rng
+    f, o = finder(w), Thing(w) if r.random() < .9 else "text"
+    extra = r.choice([LEFT, None, {}, {"a": 1}, {"__name__": "n", "b": 2}, w.obj()])
+    plain = extra in (LEFT, None) or isinstance(extra, dict)
+    METHODS_COPY = lambda w: r.choice([GlobsOb(w), {}, {"a": 0, "c": 3}, {"__name__": None}]) if plain else GlobsOb(w)
+
+    class Space(Ob):
+        def copy(self):
+            return w.call("copy", (self,), {}, METHODS_COPY)
+    m = Thing(w, "module")
+    m.gives = {"__dict__": Space}
+    none = plain and r.random() < .5
+    given_ = {"name": r.choice([LEFT, None, "n", "n", 5, ""]), "module": r.choice([LEFT, None, False, m, m]), "globs": r.choice([LEFT, None]) if none else Space(w), "extraglobs": extra}
+    f._find = lambda tests, *a: finding(tests, *a)
+    held = []
+
+    def finding(tests, *a):
+        held[:] = [tests]
+        try:
+            return w.call("self._find", (Tests(), *a))
+        finally:
+            tests += [Ranked(w) for _ in range(r.randrange(5))]
+            w.script[-1][2].append(["tests", val(tests)])
+
+    def sort(ok, what):
+        w.log.append(["sort", [{"m": "tests"}], []])
+        w.script.append([ok, *what, []])
+
+    def run():
+        kw = {k: v for k, v in given_.items() if v is not LEFT}
+        with looking(w, getmodule=lambda w: r.choice([None, m]), __name__=lambda w: r.choice([None, "n", "x.y"])):
+            try:
+                got = f.find(o, **kw)
+            except Unordered as e:
+                w.log.append(["sort", [{"m": "tests"}], []])
+                w.script.append(["exc", [["TypeError", "Exception", "BaseException", "object"], str(e)], []])
+                raise TypeError(str(e)) from None
+        w.log.append(["sort", [{"m": "tests"}], []])
+        w.script.append(["ok", None, [["tests", val(got)]]])
+        return got
+    return Left([o], *given_.values()), None, [], run
+
+
+def op_finderStep(w):
+    r = w.rng
+    w.bad = r.choice([0, .02, .1])
+    f, o = finder(w), Thing(w, r.choice(["module", "module", "class", "class", "other"])) if r.random() < .95 else "text"
+    name = r.choice(["n", "n", "", 5, None, Side(w), 10 ** 4300])
+    tests, seen, now = Tests([w.obj()] if r.random() < .3 else []), Seen({r.randrange(6): 1} if r.random() < .3 else {}), types.SimpleNamespace()
+    word = lambda: r.choice(["a", "b", "__init__", "é", "", 5, None, Side(w)])
+
+    class Table(Ob):
+        def items(self):
+            test = getattr(self, "test", False)
+            value = lambda: r.choice([Thing(w, r.choice(["class", "function", "staticmethod", "property", "other", "module"])), Thing(w, "class"), "text"])
+            return w.call("items", (self,), {}, lambda w: [(word() if r.random() < (.1 if test else .3) else "k", value()) for _ in range(r.randrange(4))])
+
+    def table(test):
+        def make(w):
+            t = Table(w)
+            t.gives["test"] = test
+            vars(t)["test"] = test
+            return t
+        return make
+    if isinstance(o, Thing):
+        o.gives = {"__dict__": table(False)}
+    f._is_routine = lambda v: w.call("self._is_routine", (v,), {}, lambda w: is_kind(w, "routine", v))
+    f._from_module = w.fn("self._from_module", truth)
+    f._get_test = w.fn("self._get_test", lambda w: r.choice([None, w.obj()]))
+
+    def inner(*a):
+        try:
+            return w.call("self._find", a)
+        finally:
+            if r.random() < .3:
+                tests.append(w.obj())
+                seen[r.randrange(6, 20)] = 1
+                w.script[-1][2] += [["tests", val(list(tests))], ["seen", val(list(seen))]]
+    f._find = inner
+    module, lines, globs = r.choice([None, w.obj()]), r.choice([None, ["x\n"]]), {"a": 1}
+
+    def run():
+        try:
+            with looking(w, __test__=table(True)):
+                return D.DocTestFinder._find(f, tests, o, name, module, lines, globs, seen)
+        finally:
+            now.tests, now.seen = list(tests), list(seen)
+    attrs = [["self." + n, val(vars(f)[n])] for n in FINDER if n in vars(f)] + [["tests", val(list(tests))], ["seen", val(list(seen))]]
+    return [o, name, module, lines, globs], None, [], run, attrs, [("", now, "tests"), ("", now, "seen")]
+
+
+def op_getTest(w):
+    r = w.rng
+    f, o = finder(w), Thing(w) if r.random() < .8 else r.choice(["", "text"])
+    f._find_lineno = w.fn("self._find_lineno")
+    m = r.choice([None, Thing(w, "module"), Thing(w, "module"), Thing(w, "module")])
+    a = [o, w.some(), m, w.some(), w.some()]
+
+    def run():
+        with looking(w):
+            return D.DocTestFinder._get_test(f, *a)
+    return a, f, FINDER, run
+
+
+SOURCE = ["\n", "x = 1\n", "class C:\n", "class  C(object):\n", " class Cx:\n", "class m: 'd'\n", "classm\n", "class é:\n", "class a.b\n", "class + x\n", "class  x\n", "class\n", '"""d\n', "  r'''\n", "def f(): 'x'\n", "def f(a=':'): x\n", "a: b: u\"\"\n",
+          "x 'y'\n", "\x0b\"\n", ":é_1'", "x\n: 'y", "  >>> 1\n", ">>> x\n", "end"]
+
+
+def op_findLineno(w):
+    r = w.rng
+    w.bad = r.choice([0, .03, .1])
+    lines = [r.choice(SOURCE) for _ in range(r.randrange(9))]
+    if r.random() < .3:
+        i = r.randrange(len(lines) + 1)
+        o = "".join(r.choice([lines[i:], lines[i:] + ["  "], ["q\n"] + lines[i:], ["\n", " \n"] + lines[i:i + 3], [r.choice(SOURCE + ["\r", "a\u2028"]) for _ in range(4)]]))
+        if r.random() < .4:
+            lines += lines[i:]
+    else:
+        o = Thing(w)
+    a = [o, None if r.random() < .15 else lines]
+
+    def run():
+        with looking(w):
+            return D.DocTestFinder._find_lineno(finder(w), *a)
+    return a, None, [], run
+
+
+FLAGS = [0, 1, 2, 4, 8, 64, 128, 256]
+OUTPUT = ["a", "b ", " ", "  ", "\n", "\n", "\n", "<BLANKLINE>", "\n<BLANKLINE>\n", "\n<BLANKLINE> \t\n", "\n  \n", "\t", "...", "\r", "\x0b", "\xa0", "\u2028", "é", "\u20ac", "\U0001f600", "\\xe9", "\x1c", "1", "\x7f", "\x80", "\xff", "\u0100", "\ud800", "\uffff"]
+
+
+def flags_of(r):
+    n = 0
+    for _ in range(r.randrange(4)):
+        n |= r.choice(FLAGS)
+    return r.choice([n, n, n, n, n | 1 << 70, ~n, n - 512, 16, 1023, -1])
+
+
+def alike(r, s):
+    """Another output, near to s"""
+    for _ in range(r.randrange(4)):
+        a, b = r.choice([("\n<BLANKLINE>\n", "\n\n"), ("<BLANKLINE>", ""), (" ", "  "), ("...", "ab"), ("a", "..."), ("  ", "\t"), ("\n", " \n"), ("\n\n", "\n<BLANKLINE>\n"), ("é", "\\xe9"), ("\n\n", "\n \t\n"), ("b", "")])
+        s = s.replace(a, b)
+    return s
+
+
+def checker(w):
+    """An OutputChecker whose _toAscii and _do_a_fancy_diff are calls that mostly give what the real ones do"""
+    c, r = D.OutputChecker(), w.rng
+    true, fancy = c._toAscii, c._do_a_fancy_diff
+    c._toAscii = lambda s: w.call("self._toAscii", (s,), {}, lambda w: true(s) if r.random() < .5 and isinstance(s, str) else s if isinstance(s, str) else P.word(r))
+    c._do_a_fancy_diff = lambda a, b, o: w.call("self._do_a_fancy_diff", (a, b, o), {}, lambda w: fancy(a, b, o) if r.random() < .8 else r.choice([True, False, 1, ""]))
+    return c
+
+
+def odd(w):
+    return w.rng.choice([None, True, 5, 10 ** 4300, w.obj()])
+
+
+class Coded(Ob):
+    """Something else than a text that has encode and count"""
+
+    def encode(self, *a):
+        return self.w.call("encode", (self, *a), {}, lambda w: b"ab")
+
+    def count(self, *a):
+        return self.w.call("count", (self, *a), {}, lambda w: w.rng.randrange(6))
+
+
+def op_toAscii(w):
+    s = pieces(w.rng, OUTPUT + [chr(w.rng.randrange(0x110000))], 9) if w.rng.random() < .8 else w.rng.choice([odd(w), Coded(w)])
+    if type(s) is P.Obj:
+        s = Coded(w)
+
+    def run():
+        with Patch((D, "str", w.fn("str", lambda w: "ab")) if isinstance(s, Coded) else (D, "str", str)):
+            return D.OutputChecker()._toAscii(s)
+    return [s], None, [], run
+
+
+def op_checkOutput(w):
+    r = w.rng
+    w.bad = r.choice([0, .05])
+    want = pieces(r, OUTPUT, 8) if r.random() < .85 else r.choice(["1\n", "0\n", "1", "True\n", " 1\n"])
+    got = alike(r, want) if r.random() < .7 else r.choice(["True\n", "False\n", "1\n", "True", pieces(r, OUTPUT, 8)])
+    if r.random() < .2:
+        want, got = got, want
+    if r.random() < .03:
+        got = odd(w)
+    a = [want, got, flags_of(r)]
+    real = D._ellipsis_match
+
+    def run():
+        with Patch((D, "_ellipsis_match", lambda x, y: w.call("_ellipsis_match", (x, y), {}, lambda w: real(x, y) if r.random() < .8 else r.choice([True, False, 1, ""])))):
+            return checker(w).check_output(*a)
+    return a, None, [], run
+
+
+def op_fancyDiff(w):
+    r = w.rng
+    some = lambda: "x\n" * r.randrange(6) + pieces(r, OUTPUT, 3) if r.random() < .9 else r.choice([None, True, 5, Coded(w)])
+    a = [some(), some(), flags_of(r)]
+    return a, None, [], lambda: D.OutputChecker()._do_a_fancy_diff(*a)
+
+
+def op_outputDifference(w):
+    r = w.rng
+    w.bad = r.choice([0, .05, .1])
+    want = "".join(r.choice(["a\n", "b", "\n", " \n", "é\u2028"]) for _ in range(r.randrange(7)))
+    got = alike(r, want) if r.random() < .6 else pieces(r, OUTPUT + [" \n"], 9)
+    e = Ob(w)
+    e.gives = {"want": lambda w: want}
+    a = [e, got, flags_of(r)]
+    lines = lambda w: [r.choice(["--- \n", "+++ \n", "+a\n", " b\n", "-c", ""]) for _ in range(r.randrange(6))]
+
+    class Engine(Ob):
+        def compare(self, *a):
+            return iter(w.call("compare", (self, *a), {}, lines))
+    lib = types.SimpleNamespace(unified_diff=lambda *a, **k: iter(w.call("difflib.unified_diff", a, k, lines)), context_diff=lambda *a, **k: iter(w.call("difflib.context_diff", a, k, lines)),
+                                Differ=w.fn("difflib.Differ", Engine), IS_CHARACTER_JUNK=D.difflib.IS_CHARACTER_JUNK)
+    real = D._indent
+
+    def run():
+        with Patch((D, "difflib", lib), (D, "_indent", lambda s: w.call("_indent", (s,), {}, lambda w: real(s) if r.random() < .7 else P.word(r)))):
+            return checker(w).output_difference(*a)
+    return a, None, [], run
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
+WEIGHTS = {"checkOutput": 10, "outputDifference": 7, "toAscii": 2, "fancyDiff": 3, "finderStep": 9, "findLineno": 9, "find": 6, "fromModule": 4, "getTest": 4, "parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
 
 
 def gen_case(rng):

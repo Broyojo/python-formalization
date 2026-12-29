@@ -33,13 +33,13 @@ Lib/doctest.py	771	795	DocTestParser._find_options	_find_options(self, source, n
 Lib/doctest.py	801	807	DocTestParser._min_indent	_min_indent(self, s)	todo	doctest-parser-checks	awaiting re-review
 Lib/doctest.py	809	821	DocTestParser._check_prompt_blank	_check_prompt_blank(self, lines, indent, name, lineno)	todo	doctest-parser-checks	awaiting re-review
 Lib/doctest.py	823	832	DocTestParser._check_prefix	_check_prefix(self, lines, prefix, name, lineno)	todo	doctest-parser-checks	awaiting re-review
-Lib/doctest.py	848	868	DocTestFinder.__init__	__init__(self, verbose=False, parser=DocTestParser(), recurse=True, exclude_empty=True)	todo		
-Lib/doctest.py	870	970	DocTestFinder.find	find(self, obj, name=None, module=None, globs=None, extraglobs=None)	todo		changed-in-3.15: candidates:strsearch-count-repeated-find,strsearch-find-extreme,strsearch-find-slice-literal,strsearch-find-str-bytes,strsearch-rfind-reverse
-Lib/doctest.py	972	999	DocTestFinder._from_module	_from_module(self, module, object)	todo		
-Lib/doctest.py	1001	1010	DocTestFinder._is_routine	_is_routine(self, obj)	todo		
-Lib/doctest.py	1012	1071	DocTestFinder._find	_find(self, tests, obj, name, module, source_lines, globs, seen)	todo		
-Lib/doctest.py	1073	1109	DocTestFinder._get_test	_get_test(self, obj, name, module, globs, source_lines)	todo		
-Lib/doctest.py	1111	1198	DocTestFinder._find_lineno	_find_lineno(self, obj, source_lines)	todo		changed-in-3.15:
+Lib/doctest.py	848	868	DocTestFinder.__init__	__init__(self, verbose=False, parser=DocTestParser(), recurse=True, exclude_empty=True)	todo	doctest-finder-find	awaiting re-review
+Lib/doctest.py	870	970	DocTestFinder.find	find(self, obj, name=None, module=None, globs=None, extraglobs=None)	todo	doctest-finder-find	awaiting re-review
+Lib/doctest.py	972	999	DocTestFinder._from_module	_from_module(self, module, object)	todo	doctest-finder-members	awaiting re-review
+Lib/doctest.py	1001	1010	DocTestFinder._is_routine	_is_routine(self, obj)	todo	doctest-finder-members	awaiting re-review
+Lib/doctest.py	1012	1071	DocTestFinder._find	_find(self, tests, obj, name, module, source_lines, globs, seen)	todo	doctest-finder-members	awaiting re-review
+Lib/doctest.py	1073	1109	DocTestFinder._get_test	_get_test(self, obj, name, module, globs, source_lines)	todo	doctest-finder-test	awaiting re-review
+Lib/doctest.py	1111	1198	DocTestFinder._find_lineno	_find_lineno(self, obj, source_lines)	todo	doctest-finder-test	awaiting re-review
 Lib/doctest.py	1270	1301	DocTestRunner.__init__	__init__(self, checker=None, verbose=None, optionflags=0)	todo		
 Lib/doctest.py	1307	1310	DocTestRunner.report_skip	report_skip(self, out, test, example)	todo		changed-in-3.15: new function
 Lib/doctest.py	1312	1323	DocTestRunner.report_start	report_start(self, out, test, example)	todo		

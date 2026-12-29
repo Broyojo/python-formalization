@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Pdb.OutDiff
 import PyLean.TextLibs.Dt.Help
-import PyLean.TextLibs.Dt.Parse
+import PyLean.TextLibs.Dt.Finder
+import PyLean.TextLibs.Dt.Checker
 
 /-! `dt.` difftest cases, see difftest/textlibs_doctest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -54,6 +55,17 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "parse", [f, .str t] => do match ← left j with | [o0] => return do return V.list ((← parseA (flagsV f) t o0).map Item.v) | _ => throw s
   | "getExamples", [f, .str t] => do match ← left j with | [o0] => return do return V.list ((← getExamplesA (flagsV f) t o0).map Item.v) | _ => throw s
   | "getDoctest", [f, .str t, a, b, c, d] => return getDoctest (flagsV f) t a b c d
+  | "finderInit", _ => do match ← left j with | [a, b, c, d] => return finderInitA a b c d | _ => throw s
+  | "find", [o] => do match ← left j with | [a, b, c, d] => return finderFindA o a b c d | _ => throw s
+  | "fromModule", [a, b] => return fromModule a b
+  | "isRoutine", [a] => return isRoutine a
+  | "finderStep", [o, n, m, l, g] => return finderStep o n m l g
+  | "getTest", [o, n, m, g, l] => return getTest o n m g l
+  | "findLineno", [o, l] => return findLineno o (if l = .none then none else some (textsV l))
+  | "toAscii", [a] => return toAscii a
+  | "checkOutput", [a, b, .int o] => return checkOutput a b o
+  | "fancyDiff", [a, b, .int o] => return fancyDiff a b o
+  | "outputDifference", [e, .str g, .int o] => return outputDifference e g o
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
