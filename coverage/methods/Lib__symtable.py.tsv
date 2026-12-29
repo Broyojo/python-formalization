@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Lib/symtable.py	20	27	symtable	symtable(code, filename, compile_type, *, module=None)	todo	symtable-memo,symtable-memo-wrong	awaiting re-review: the call without module is a conjunct (None is handed on; '__main__' and '' refuted)
-Lib/symtable.py	30	31	SymbolTableFactory.__init__	__init__(self)	todo	symtable-memo,symtable-memo-wrong	awaiting re-review: the memo is weak: an entry goes with its object and the next call makes another (a dict refuted)
+Lib/symtable.py	20	27	symtable	symtable(code, filename, compile_type, *, module=None)	modelled	symtable-memo,symtable-memo-wrong	
+Lib/symtable.py	30	31	SymbolTableFactory.__init__	__init__(self)	modelled	symtable-memo,symtable-memo-wrong	
 Lib/symtable.py	33	38	SymbolTableFactory.new	new(self, table, filename)	modelled	symtable-memo,symtable-memo-wrong	
 Lib/symtable.py	40	45	SymbolTableFactory.__call__	__call__(self, table, filename)	modelled	symtable-memo,symtable-memo-wrong	
 Lib/symtable.py	62	65	SymbolTable.__init__	__init__(self, raw_table, filename)	modelled	symtable-table	

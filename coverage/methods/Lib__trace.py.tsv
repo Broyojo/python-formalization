@@ -3,10 +3,10 @@ Lib/trace.py	68	72	_Ignore.__init__	__init__(self, modules=None, dirs=None)	mode
 Lib/trace.py	74	115	_Ignore.names	names(self, filename, modulename)	modelled	trace-ignore,trace-ignore-wrong	
 Lib/trace.py	117	122	_modname	_modname(path)	modelled	trace-names,trace-names-wrong	
 Lib/trace.py	124	150	_fullmodname	_fullmodname(path)	modelled	trace-names,trace-names-wrong	
-Lib/trace.py	153	177	CoverageResults.__init__	__init__(self, counts=None, calledfuncs=None, infile=None, callers=None, outfile=None)	todo	trace-results,trace-results-wrong	awaiting re-review: the functions and callers are other dicts than the arguments (two without copy refuted)
+Lib/trace.py	153	177	CoverageResults.__init__	__init__(self, counts=None, calledfuncs=None, infile=None, callers=None, outfile=None)	modelled	trace-results,trace-results-wrong	
 Lib/trace.py	179	183	CoverageResults.is_ignored_filename	is_ignored_filename(self, filename)	modelled	trace-ignore,trace-ignore-wrong	
 Lib/trace.py	185	201	CoverageResults.update	update(self, other)	modelled	trace-update,trace-update-wrong	
-Lib/trace.py	203	297	CoverageResults.write_results	write_results(self, show_missing=True, summary=False, coverdir=None, *, ignore_missing_files=False)	todo	trace-write,trace-write-wrong	awaiting re-review: makedirs gets exist_ok=True in the statement (without it refuted)
+Lib/trace.py	203	297	CoverageResults.write_results	write_results(self, show_missing=True, summary=False, coverdir=None, *, ignore_missing_files=False)	modelled	trace-write,trace-write-wrong	
 Lib/trace.py	299	329	CoverageResults.write_results_file	write_results_file(self, path, lines, lnotab, lines_hit, encoding=None)	modelled	trace-sources,trace-sources-wrong	
 Lib/trace.py	331	339	_find_lines_from_code	_find_lines_from_code(code, strs)	modelled	trace-lines,trace-lines-wrong	
 Lib/trace.py	341	351	_find_lines	_find_lines(code, strs)	modelled	trace-lines,trace-lines-wrong	

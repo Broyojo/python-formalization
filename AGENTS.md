@@ -86,6 +86,10 @@ Bug reports stay held to a high bar: fewer, better findings beat many weak ones.
   - A handler that reports the handled exception (`sys.exception()`, `_error_exc()`)
     needs the class and text of that exception in the state or the log. As a call
     without arguments it also passes when another exception is reported.
+  - An error text with `%R` or `%S` calls `__repr__` or `__str__`, which can raise: then
+    that exception comes out, not the one of the text. `%T` is not cut at 100 bytes.
+  - Say when the answer is a new object: `return self` or a table taken over without a
+    copy passes for a copy as long as nothing changes one of the two afterwards.
   - Do not force `Bool` where Python returns an arbitrary object, do not use `=`
     on value structures to claim object identity, and do not merge a twin
     difference into one model (duck typing in Python, an exact type check in C).
