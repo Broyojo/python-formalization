@@ -16,6 +16,7 @@ import PyLean.TextLibs.Ut.Mock
 import PyLean.TextLibs.Ut.Kall
 import PyLean.TextLibs.Ut.Setup
 import PyLean.TextLibs.Ut.Checks
+import PyLean.TextLibs.Ut.Calls
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -361,6 +362,24 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "anyCalled", [o, a, k] => return anyCalled o (a.members.getD []) (names' k)
   | "hasCalls", [o, l] => do match ← left j with | [g] => return hasCalls o l g | _ => throw s
   | "anyHas", [l, i] => return anyHas i (l.members.getD [])
+  | "passBody", [o, a, k] => return passBody (o, a.members.getD [], names' k)
+  | "miInit", [a] => return miInit a
+  | "miNext", [.str c] => return miNext c
+  | "callMock", [o, a, k] => return callMock o (a.members.getD []) (names' k)
+  | "mockCall", [o, a, k] => return mockCall o (a.members.getD []) (names' k)
+  | "execCall", [o, a, k] => return execCall o (a.members.getD []) (names' k)
+  | "incCall", [o, a, k] => return total fun w s => loopM (incStep o (a.members.getD []) (names' k)) 1000 none w s
+  | "mixInit", [o, k] => do match ← left j with | [a, b, c, d, e, f, g, h, m, n] => return mixInit o ⟨a, b, c, d, e, f, g, h, m, n, names' k⟩ | _ => throw s
+  | "tryIter", [a] => return tryIter a
+  | "setParent", [p, v, n, m] => return total fun w s => loopM (parentStep p v n m) 1000 none w s
+  | "getReturn", [o] => return getReturn o
+  | "setReturn", [o, v] => return setReturn o v
+  | "getEffect", [o] => return getEffect o
+  | "setEffect", [o, v] => return setEffect o v
+  | "mockClass", [o] => return mockClass o
+  | "attachMock", [o, m, a] => return attachMock o m a
+  | "addSpec", [o, a] => do match ← left j with | [b] => return addSpec o a b | _ => throw s
+  | "typos", [k] => return typos (names' k) ["autospect", "auto_spec", "set_spec"]
   | "formatSig", [a, b, k] => return formatSig a b k
   | "setupFunc", [a, b, c] => return setupFunc a b c
   | "passOn", [.str n, m, a, k] => return passOn (String.ofList (n.map Char.ofNat)) m (a.members.getD []) (names' k)

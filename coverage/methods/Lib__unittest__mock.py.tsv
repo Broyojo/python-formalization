@@ -24,21 +24,21 @@ Lib/unittest/mock.py	337	338	_Sentinel.__reduce__	__reduce__(self)	modelled	unit
 Lib/unittest/mock.py	355	370	_delegating_property	_delegating_property(name)	todo	unittest-mock-delegating	awaiting re-review
 Lib/unittest/mock.py	376	388	_CallList.__contains__	__contains__(self, value)	modelled	unittest-mock-call-lists	
 Lib/unittest/mock.py	390	391	_CallList.__repr__	__repr__(self)	modelled	unittest-mock-call-lists	
-Lib/unittest/mock.py	394	418	_check_and_set_parent	_check_and_set_parent(parent, value, name, new_name)	todo		
-Lib/unittest/mock.py	422	423	_MockIter.__init__	__init__(self, obj)	todo		
-Lib/unittest/mock.py	424	425	_MockIter.__next__	__next__(self)	todo		
-Lib/unittest/mock.py	430	431	Base.__init__	__init__(self, /, *args, **kwargs)	todo		
+Lib/unittest/mock.py	394	418	_check_and_set_parent	_check_and_set_parent(parent, value, name, new_name)	todo	unittest-mock-parents	awaiting re-review
+Lib/unittest/mock.py	422	423	_MockIter.__init__	__init__(self, obj)	todo	unittest-mock-values	awaiting re-review
+Lib/unittest/mock.py	424	425	_MockIter.__next__	__next__(self)	todo	unittest-mock-values	awaiting re-review
+Lib/unittest/mock.py	430	431	Base.__init__	__init__(self, /, *args, **kwargs)	todo	unittest-mock-parents	awaiting re-review
 Lib/unittest/mock.py	446	462	NonCallableMock.__new__	__new__(cls, spec=None, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, _spec_as_instance=False, _eat_self=None, unsafe=False, **kwargs)	todo		
 Lib/unittest/mock.py	465	507	NonCallableMock.__init__	__init__(self, spec=None, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, _spec_as_instance=False, _eat_self=None, unsafe=False, **kwargs)	todo		
-Lib/unittest/mock.py	510	522	NonCallableMock.attach_mock	attach_mock(self, mock, attribute)	todo		
-Lib/unittest/mock.py	525	531	NonCallableMock.mock_add_spec	mock_add_spec(self, spec, spec_set=False)	todo		
+Lib/unittest/mock.py	510	522	NonCallableMock.attach_mock	attach_mock(self, mock, attribute)	todo	unittest-mock-parents	awaiting re-review
+Lib/unittest/mock.py	525	531	NonCallableMock.mock_add_spec	mock_add_spec(self, spec, spec_set=False)	todo	unittest-mock-parents	awaiting re-review
 Lib/unittest/mock.py	534	571	NonCallableMock._mock_add_spec	_mock_add_spec(self, spec, spec_set, _spec_as_instance=False, _eat_self=False)	todo		
 Lib/unittest/mock.py	573	576	NonCallableMock._mock_extend_spec_methods	_mock_extend_spec_methods(self, spec_methods)	todo		
-Lib/unittest/mock.py	578	588	NonCallableMock.__get_return_value	__get_return_value(self)	todo		
-Lib/unittest/mock.py	591	596	NonCallableMock.__set_return_value	__set_return_value(self, value)	todo		
-Lib/unittest/mock.py	604	607	NonCallableMock.__class__	__class__(self)	todo		
-Lib/unittest/mock.py	616	625	NonCallableMock.__get_side_effect	__get_side_effect(self)	todo		
-Lib/unittest/mock.py	627	633	NonCallableMock.__set_side_effect	__set_side_effect(self, value)	todo		
+Lib/unittest/mock.py	578	588	NonCallableMock.__get_return_value	__get_return_value(self)	todo	unittest-mock-values	awaiting re-review
+Lib/unittest/mock.py	591	596	NonCallableMock.__set_return_value	__set_return_value(self, value)	todo	unittest-mock-values	awaiting re-review
+Lib/unittest/mock.py	604	607	NonCallableMock.__class__	__class__(self)	todo	unittest-mock-values	awaiting re-review
+Lib/unittest/mock.py	616	625	NonCallableMock.__get_side_effect	__get_side_effect(self)	todo	unittest-mock-values	awaiting re-review
+Lib/unittest/mock.py	627	633	NonCallableMock.__set_side_effect	__set_side_effect(self, value)	todo	unittest-mock-values	awaiting re-review
 Lib/unittest/mock.py	638	667	NonCallableMock.reset_mock	reset_mock(self, visited=None, *, return_value: bool=False, side_effect: bool=False)	todo		
 Lib/unittest/mock.py	670	689	NonCallableMock.configure_mock	configure_mock(self, /, **kwargs)	todo		
 Lib/unittest/mock.py	692	737	NonCallableMock.__getattr__	__getattr__(self, name)	todo		changed-in-3.15: candidates:calstat-calendar-module-getattr
@@ -61,14 +61,14 @@ Lib/unittest/mock.py	1046	1059	NonCallableMock.assert_any_call	assert_any_call(s
 Lib/unittest/mock.py	1062	1097	NonCallableMock._get_child_mock	_get_child_mock(self, /, **kw)	todo		
 Lib/unittest/mock.py	1100	1110	NonCallableMock._calls_repr	_calls_repr(self)	modelled	unittest-mock-call-lists	
 Lib/unittest/mock.py	1126	1134	_AnyComparer.__contains__	__contains__(self, item)	todo	unittest-mock-call-matcher	awaiting re-review
-Lib/unittest/mock.py	1137	1149	_try_iter	_try_iter(obj)	todo		
-Lib/unittest/mock.py	1154	1163	CallableMixin.__init__	__init__(self, spec=None, side_effect=None, return_value=DEFAULT, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, **kwargs)	todo		
-Lib/unittest/mock.py	1166	1168	CallableMixin._mock_check_sig	_mock_check_sig(self, /, *args, **kwargs)	todo		
-Lib/unittest/mock.py	1171	1176	CallableMixin.__call__	__call__(self, /, *args, **kwargs)	todo		
-Lib/unittest/mock.py	1179	1180	CallableMixin._mock_call	_mock_call(self, /, *args, **kwargs)	todo		
-Lib/unittest/mock.py	1182	1232	CallableMixin._increment_mock_call	_increment_mock_call(self, /, *args, **kwargs)	todo		
-Lib/unittest/mock.py	1234	1261	CallableMixin._execute_mock_call	_execute_mock_call(self, /, *args, **kwargs)	todo		
-Lib/unittest/mock.py	1326	1332	_check_spec_arg_typos	_check_spec_arg_typos(kwargs_to_check)	todo		
+Lib/unittest/mock.py	1137	1149	_try_iter	_try_iter(obj)	todo	unittest-mock-values	awaiting re-review
+Lib/unittest/mock.py	1154	1163	CallableMixin.__init__	__init__(self, spec=None, side_effect=None, return_value=DEFAULT, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, **kwargs)	todo	unittest-mock-calling	awaiting re-review
+Lib/unittest/mock.py	1166	1168	CallableMixin._mock_check_sig	_mock_check_sig(self, /, *args, **kwargs)	todo	unittest-mock-calling	awaiting re-review
+Lib/unittest/mock.py	1171	1176	CallableMixin.__call__	__call__(self, /, *args, **kwargs)	todo	unittest-mock-calling	awaiting re-review
+Lib/unittest/mock.py	1179	1180	CallableMixin._mock_call	_mock_call(self, /, *args, **kwargs)	todo	unittest-mock-calling	awaiting re-review
+Lib/unittest/mock.py	1182	1232	CallableMixin._increment_mock_call	_increment_mock_call(self, /, *args, **kwargs)	todo	unittest-mock-calling	awaiting re-review
+Lib/unittest/mock.py	1234	1261	CallableMixin._execute_mock_call	_execute_mock_call(self, /, *args, **kwargs)	todo	unittest-mock-calling	awaiting re-review
+Lib/unittest/mock.py	1326	1332	_check_spec_arg_typos	_check_spec_arg_typos(kwargs_to_check)	todo	unittest-mock-parents	awaiting re-review
 Lib/unittest/mock.py	1340	1375	_patch.__init__	__init__(self, getter, attribute, new, spec, create, spec_set, autospec, new_callable, kwargs, *, unsafe=False)	todo		
 Lib/unittest/mock.py	1378	1388	_patch.copy	copy(self)	todo		
 Lib/unittest/mock.py	1391	1396	_patch.__call__	__call__(self, func)	todo		

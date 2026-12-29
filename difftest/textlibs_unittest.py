@@ -174,7 +174,7 @@ class World(P.World):
             NEW[id(x)] = len(self.log), k, x
 
     def call(self, name, args=(), kw={}, give=None, exc=None):
-        self.scan(args[2:] if name == "setattr" and args[1] == "__warningregistry__" else ())
+        self.scan(args[2:] if name == "setattr" and type(args[1]) is str and args[1] == "__warningregistry__" else ())
         try:
             return super().call(name, args, kw, give, exc)
         finally:

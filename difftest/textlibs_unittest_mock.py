@@ -37,9 +37,25 @@ class Sent(M._SentinelObject):
         super().__init__(name)
 
 
+class ExcType(type):
+    """The type of the classes of exceptions that are objects of the test: a call of such a class is a call of the outside"""
+
+    def __call__(self, /, *a, **k):
+        def give(w):
+            w.n += 1
+            e = self.__new__(self, "c%d" % w.n)
+            e.w = w
+            return e
+        return self.w.call("()", (self, *a), k, give)
+
+
 def val(x):
     if x is NotImplemented:
         return {"m": "NotImplemented"}
+    if x is M.DEFAULT:
+        return {"m": "DEFAULT"}
+    if type(x) is ExcType:
+        return {"o": x.n}
     if type(x) is Kall and id(x) not in W.ME:
         return [{"m": "_Call"}, [val(v) for v in tuple.__iter__(x)]]
     if type(x) is Sent:
@@ -137,7 +153,7 @@ def helper(name, args, *outside, gives={}, odds=(0, .05, .2)):
     return op
 
 
-for n in ("isinstance", "issubclass", "type", "property"):
+for n in ("isinstance", "issubclass", "type", "property", "iter", "next", "callable", "setattr"):
     if not hasattr(M, n):
         setattr(M, n, getattr(builtins, n))         # Patch puts back what was there
 M.exec = exec
@@ -858,11 +874,207 @@ def op_anyHas(w):
     return [l, i], None, [], lambda: M._AnyComparer(l).__contains__(i)
 
 
+# Calling a mock
+def exc_class(w):
+    w.n += 1
+    return ExcType("Failed", (Failed,), {"n": w.n, "w": w})
+
+
+def really(w, name, test):
+    """The right answer; for an object without a rule it is one that is false, and for the other things now and then the other one"""
+    odd = lambda x: w.rng.choice([False, None, 0, "", ()]) if isinstance(x, (Ob, M._SentinelObject)) else boolish(w)
+    return M, name, lambda x: w.call(name, (x,), {}, lambda w: test(x) if isinstance(x, BaseException) or w.rng.random() < .9 else odd(x))
+
+
+an_exc = lambda x: isinstance(x, BaseException) or type(x) is ExcType
+callables = lambda w: (M, "_callable", w.fn("_callable", boolish))
+
+
+class Adder(Nb):
+    def __add__(self, other):
+        return self.w.call("+", (self, other), {}, added, [TypeError])
+
+    def __radd__(self, other):
+        return self.w.call("+", (other, self), {}, added, [TypeError])
+
+
+added = lambda w: w.rng.choice(["a.", "é", Adder(w), Adder(w)])
+
+
+def op_passBody(w):
+    o, (a, k) = w.some(), args_of(w)
+    f = w.rng.choice([M.Base.__init__, M.CallableMixin._mock_check_sig])
+    return [o, a, k], None, [], lambda: f(o, *a, **k)
+
+
+def op_miInit(w):
+    bad(w)
+    x, a = self_(w, M._MockIter, {}), w.some()
+    w.watch = [(x, "obj")]
+
+    def run():
+        with Patch((M, "iter", w.fn("iter"))):
+            return x.__init__(a)
+    return [a], x, ["obj"], run
+
+
+def op_miNext(w):
+    bad(w)
+    x = self_(w, M._MockIter, {"obj": lambda w: w.some()}, missing=.1)
+
+    def run():
+        with Patch((M, "next", w.fn("next"))):
+            return x.__next__()
+    return ["_MockIter"], x, ["obj"], run
+
+
+def calling(name, **gives):
+    def op(w):
+        bad(w)
+        o, (a, k) = w.rng.choice([w.some(), *[Ob(w, gives)] * 9]), args_of(w)
+        return [o, a, k], None, [], lambda: getattr(M.CallableMixin, name)(o, *a, **k)
+    return op
+
+
+op_callMock = calling("__call__", _mock_check_sig=method, _increment_mock_call=method, _mock_call=method)
+op_mockCall = calling("_mock_call", _execute_mock_call=method)
+or_default = lambda w: w.rng.choice([M.DEFAULT, M.DEFAULT, None, w.some()])
+
+
+def op_execCall(w):
+    bad(w, 0, 0, .05)
+    r = w.rng
+    result = lambda w: r.choice([M.DEFAULT, M.DEFAULT, failed(w), exc_class(w), w.some()])
+    effect = lambda w: r.choice([None, None, None, failed(w), exc_class(w), w.some(), *[Ob(w, ret=result)] * 5])
+    delegate = lambda w: r.choice([None, None, w.some(), *[Ob(w, {"return_value": or_default})] * 3])
+    o, (a, k) = Ob(w, {"side_effect": effect, "_mock_return_value": or_default, "return_value": lambda w: w.some(), "_mock_delegate": delegate, "_mock_wraps": lambda w: r.choice([None, w.some(), Ob(w)])}), args_of(w)
+
+    def run():
+        with Patch(really(w, "_is_exception", an_exc), callables(w), (M, "next", w.fn("next", result, [StopIteration]))):
+            return M.CallableMixin._execute_mock_call(o, *a, **k)
+    return [o, a, k], None, [], run
+
+
+class Lock:
+    """`with` asks its class"""
+
+    def __init__(self, w):
+        self.w = w
+
+    def __enter__(self):
+        self.w.call("NonCallableMock._lock.__enter__")
+
+    def __exit__(self, *a):
+        self.w.call("NonCallableMock._lock.__exit__")
+
+
+def op_incCall(w):
+    bad(w, 0, 0, 0, .03)
+    r = w.rng
+    the_list = lambda w: r.choice([w.rng.choice(W.FEW), *[Sized(w, {"append": method})] * 30])
+    new_name = lambda w: r.choice(["", "()", "()", "a", "b", "é", None, Adder(w)])
+    parent = lambda p: lambda w: None if r.random() < p else r.choice([5, *[Ob(w, gives(p + .1))] * 25])
+    gives = lambda p: {"call_args_list": the_list, "mock_calls": the_list, "method_calls": the_list, "_mock_name": lambda w: r.choice(["a", "b", "", "é", "a.b", "c", None, 5, Adder(w)]), "_mock_new_name": new_name,
+                       "_mock_parent": lambda w: r.choice([None, 0, Ob(w), Ob(w)]), "_mock_new_parent": parent(p)}
+    o, (a, k) = Ob(w, gives(.2)), args_of(w)
+
+    def run():
+        with Patch((M.NonCallableMock, "_lock", Lock(w)), (M, "_Call", w.fn("_Call"))):
+            return M.CallableMixin._increment_mock_call(o, *a, **k)
+    return [o, a, k], None, [], run
+
+
+def op_mixInit(w):
+    bad(w, 0, 0, .1)
+    o = w.rng.choice([w.rng.choice(W.FEW), *[Dicted(w, {"__dict__": Table})] * 9])
+    k = {n: w.some() for n in ("a", "é", "unsafe") if w.rng.random() < .2}
+    left, f = given(w, "spec", "side_effect", "return_value", "wraps", "name", "spec_set", "parent", "_spec_state", "_new_name", "_new_parent")
+
+    def run():
+        with Patch((M, "_safe_super", w.fn("_safe_super", lambda w: Ob(w, {"__init__": method})))):
+            return f(lambda *a, **l: M.CallableMixin.__init__(*a, **l, **k), o)
+    return Left([o, k], *left), None, [], run
+
+
+def op_tryIter(w):
+    bad(w)
+    a = w.rng.choice([None, w.some(), Ob(w), Ob(w), failed(w), exc_class(w)])
+
+    def run():
+        with Patch((M, "_is_exception", w.fn("_is_exception", boolish)), callables(w), (M, "iter", w.fn("iter", None, [TypeError]))):
+            return M._try_iter(a)
+    return [a], None, [], run
+
+
+def op_setParent(w):
+    bad(w, 0, 0, .05)
+    r = w.rng
+    falsy = lambda w: r.choice([None, None, None, None, "", "", 0, "a", Ob(w)])
+    nobody = lambda w: r.choice([None, None, None, None, None, None, None, 0, Ob(w)])
+    parent = lambda p: lambda w: None if r.random() < p else r.choice([m, 5, *[Ob(w, {"_mock_new_parent": parent(p + .1)})] * 5])
+    m = Ob(w, {"_mock_name": falsy, "_mock_new_name": falsy, "_mock_parent": nobody, "_mock_new_parent": nobody})
+    a = [parent(.1)(w), w.some(), r.choice(["a", "", None, w.some()]), r.choice(["()", "a", "", None, w.some()])]
+
+    def run():
+        with Patch((M, "_extract_mock", w.fn("_extract_mock", lambda w: r.choice([w.some(), *[m] * 9]))), (M, "_is_instance_mock", w.fn("_is_instance_mock", lambda w: r.random() < .9 or boolish(w)))):
+            return M._check_and_set_parent(*a)
+    return a, None, [], run
+
+
+def private(name, *args, **gives):
+    """A getter or setter of NonCallableMock"""
+    f = getattr(M.NonCallableMock, "_NonCallableMock" + name, None) or vars(M.NonCallableMock)[name].fget
+
+    def op(w):
+        bad(w)
+        a = [w.rng.choice([w.some(), *[Ob(w, gives)] * 12]), *[g(w) for g in args]]
+        wrapped = w.fn("_MockIter")
+        wrapped.__name__ = wrapped.__qualname__ = "_MockIter"
+
+        def run():
+            with Patch((M, "_check_and_set_parent", w.fn("_check_and_set_parent")), (M, "callable", w.fn("callable", boolish)), (M, "isinstance", w.fn("isinstance", boolish)), (M, "_is_exception", w.fn("_is_exception", boolish)),
+                       (M, "_MockIter", wrapped), (M, "_try_iter", w.fn("_try_iter")), (M, "type", w.fn("type", lambda w: w.rng.choice(KINDS)))):
+                return f(*a)
+        return a, None, [], run
+    return op
+
+
+maybe = lambda **gives: lambda w: w.rng.choice([None, None, w.some(), *[Ob(w, gives)] * 3])
+a_value = lambda w: w.some()
+op_getReturn = private("__get_return_value", _mock_return_value=or_default, _mock_delegate=maybe(return_value=or_default), _mock_wraps=maybe(), _get_child_mock=method)
+op_setReturn = private("__set_return_value", a_value, _mock_delegate=maybe())
+op_getEffect = private("__get_side_effect", _mock_delegate=maybe(side_effect=a_value), _mock_side_effect=a_value)
+op_setEffect = private("__set_side_effect", a_value, _mock_delegate=maybe())
+op_mockClass = private("__class__", _spec_class=maybe())
+
+
+def op_attachMock(w):
+    bad(w)
+    a = [w.some(), w.some(), w.rng.choice(["a", "", "é", w.some()])]
+
+    def run():
+        with Patch((M, "_extract_mock", w.fn("_extract_mock", mostly)), (M, "setattr", w.fn("setattr"))):
+            return M.NonCallableMock.attach_mock(*a)
+    return a, None, [], run
+
+
+def op_addSpec(w):
+    bad(w)
+    a = [w.rng.choice([w.some(), *[Ob(w, {"_mock_add_spec": method})] * 9]), w.some()]
+    left, f = given(w, "spec_set")
+    return Left(a, *left), None, [], lambda: f(M.NonCallableMock.mock_add_spec, *a)
+
+
+def op_typos(w):
+    k = {n: w.some() for n in w.rng.sample(["autospect", "auto_spec", "set_spec", "autospec", "spec_set", "", "Autospect"], w.rng.randrange(6))}
+    return [k], None, [], lambda: M._check_spec_arg_typos(k)
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2})
+    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3})
 
 
 setup()
