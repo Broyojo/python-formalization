@@ -55,7 +55,7 @@ Modules/_pickle.c	1829	1857	_Unpickler_SetInputStream	_Unpickler_SetInputStream(
 Modules/_pickle.c	1862	1878	_Unpickler_SetInputEncoding	_Unpickler_SetInputEncoding(UnpicklerObject *self, const char *encoding, const char *errors)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	1883	1895	_Unpickler_SetBuffers	_Unpickler_SetBuffers(UnpicklerObject *self, PyObject *buffers)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	1899	1942	memo_get	memo_get(PickleState *st, PicklerObject *self, PyObject *key)	modelled	pickle-memo-ops-exact,pickle-dumps-twins-norec	
-Modules/_pickle.c	1947	1997	memo_put	memo_put(PickleState *st, PicklerObject *self, PyObject *obj)	todo	cpickle-memo,cpickle-memo-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	1947	1997	memo_put	memo_put(PickleState *st, PicklerObject *self, PyObject *obj)	todo	cpickle-memo,cpickle-memo-wrong,cpickle-memoize-twins,cpickle-memoize-twins-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
 Modules/_pickle.c	2000	2003	get_dotted_path	get_dotted_path(PyObject *name)	todo	cpickle-global,cpickle-global-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
 Modules/_pickle.c	2006	2009	join_dotted_path	join_dotted_path(PyObject *dotted_path)	modelled	cpickle-global,cpickle-global-wrong	
 Modules/_pickle.c	2014	2034	mangle_dotted_path	mangle_dotted_path(PyObject *dotted_path)	modelled	cpickle-global,cpickle-global-wrong	
