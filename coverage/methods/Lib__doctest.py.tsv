@@ -25,14 +25,14 @@ Lib/doctest.py	565	574	DocTest.__repr__	__repr__(self)	todo	doctest-doctest	awai
 Lib/doctest.py	576	585	DocTest.__eq__	__eq__(self, other)	todo	doctest-doctest	awaiting re-review
 Lib/doctest.py	587	588	DocTest.__hash__	__hash__(self)	todo	doctest-doctest	awaiting re-review
 Lib/doctest.py	591	598	DocTest.__lt__	__lt__(self, other)	todo	doctest-doctest	awaiting re-review
-Lib/doctest.py	652	689	DocTestParser.parse	parse(self, string, name='<string>')	todo		
-Lib/doctest.py	691	701	DocTestParser.get_doctest	get_doctest(self, string, globs, name, filename, lineno)	todo		
-Lib/doctest.py	703	715	DocTestParser.get_examples	get_examples(self, string, name='<string>')	todo		
-Lib/doctest.py	717	759	DocTestParser._parse_example	_parse_example(self, m, name, lineno)	todo		
-Lib/doctest.py	771	795	DocTestParser._find_options	_find_options(self, source, name, lineno)	todo		
-Lib/doctest.py	801	807	DocTestParser._min_indent	_min_indent(self, s)	todo		
-Lib/doctest.py	809	821	DocTestParser._check_prompt_blank	_check_prompt_blank(self, lines, indent, name, lineno)	todo		
-Lib/doctest.py	823	832	DocTestParser._check_prefix	_check_prefix(self, lines, prefix, name, lineno)	todo		
+Lib/doctest.py	652	689	DocTestParser.parse	parse(self, string, name='<string>')	todo	doctest-parser	awaiting re-review
+Lib/doctest.py	691	701	DocTestParser.get_doctest	get_doctest(self, string, globs, name, filename, lineno)	todo	doctest-parser	awaiting re-review
+Lib/doctest.py	703	715	DocTestParser.get_examples	get_examples(self, string, name='<string>')	todo	doctest-parser	awaiting re-review
+Lib/doctest.py	717	759	DocTestParser._parse_example	_parse_example(self, m, name, lineno)	todo	doctest-parser-example	awaiting re-review
+Lib/doctest.py	771	795	DocTestParser._find_options	_find_options(self, source, name, lineno)	todo	doctest-parser-example	awaiting re-review
+Lib/doctest.py	801	807	DocTestParser._min_indent	_min_indent(self, s)	todo	doctest-parser-checks	awaiting re-review
+Lib/doctest.py	809	821	DocTestParser._check_prompt_blank	_check_prompt_blank(self, lines, indent, name, lineno)	todo	doctest-parser-checks	awaiting re-review
+Lib/doctest.py	823	832	DocTestParser._check_prefix	_check_prefix(self, lines, prefix, name, lineno)	todo	doctest-parser-checks	awaiting re-review
 Lib/doctest.py	848	868	DocTestFinder.__init__	__init__(self, verbose=False, parser=DocTestParser(), recurse=True, exclude_empty=True)	todo		
 Lib/doctest.py	870	970	DocTestFinder.find	find(self, obj, name=None, module=None, globs=None, extraglobs=None)	todo		changed-in-3.15: candidates:strsearch-count-repeated-find,strsearch-find-extreme,strsearch-find-slice-literal,strsearch-find-str-bytes,strsearch-rfind-reverse
 Lib/doctest.py	972	999	DocTestFinder._from_module	_from_module(self, module, object)	todo		

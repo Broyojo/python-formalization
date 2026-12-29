@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Pdb.OutDiff
 import PyLean.TextLibs.Dt.Help
-import PyLean.TextLibs.Dt.Example
+import PyLean.TextLibs.Dt.Parse
 
 /-! `dt.` difftest cases, see difftest/textlibs_doctest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -10,6 +10,9 @@ open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 def flagsOf (l : List (T × V)) : Flags := l.map fun x => (x.1, match x.2 with | .int i => i.toNat | _ => 0)
 def featuresOf (l : List V) : Features := l.filterMap fun v => match v.members with | some [.str n, f, .int i] => some (n, f, i.toNat) | _ => none
+def dictO (o : List (Nat × Bool)) : V := .dict (V.list (o.map fun x => V.list [.int x.1, .bool x.2]))
+def flagsV (f : V) : Flags := flagsOf ((namesOf f).getD [])
+def textsV (l : V) : List T := (l.members.getD []).filterMap fun | .str t => some t | _ => none
 def textO : V → Option T | .str t => some t | _ => none
 def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "register", [.str n, f] => let r := registerFlag n (flagsOf ((namesOf f).getD [])); return return V.list [.int r.1, dictV (r.2.map fun x => (x.1, .int x.2))]
@@ -41,6 +44,16 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "docTestEq", [.meth a, .bool b] => return docTestEq a b
   | "docTestHash", [.meth a] => return docTestHash a
   | "docTestLt", [.bool b] => return docTestLt (cs "DocTest") b
+  | "checkPromptBlank", [l, .int i, n, .int k] => return checkPromptBlank (textsV l) i.toNat n k
+  | "checkPrefix", [l, .str p, n, .int k] => return checkPrefix (textsV l) p n k
+  | "minIndent", [.str t] => return return .int (minIndent t)
+  | "findOptions", [f, .str t, n, .int k] => return do return dictO (← findOptions (flagsV f) t n k)
+  | "parseExample", [f, .str i, .str a, .str b, n, .int k] => return do
+    let p ← parseExample (flagsV f) i a b n k
+    return V.list [.str p.source, dictO p.options, .str p.want, match p.excMsg with | some t => .str t | none => .none]
+  | "parse", [f, .str t] => do match ← left j with | [o0] => return do return V.list ((← parseA (flagsV f) t o0).map Item.v) | _ => throw s
+  | "getExamples", [f, .str t] => do match ← left j with | [o0] => return do return V.list ((← getExamplesA (flagsV f) t o0).map Item.v) | _ => throw s
+  | "getDoctest", [f, .str t, a, b, c, d] => return getDoctest (flagsV f) t a b c d
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

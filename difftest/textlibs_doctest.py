@@ -29,8 +29,10 @@ def val(x):
         return {"m": "NotImplemented"}
     if "mark" in vars(type(x)):
         return {"m": type(x).mark}
-    if isinstance(x, (D._SpoofOut, D.TestResults)):
+    if isinstance(x, (D._SpoofOut, D.TestResults, D.DocTest)):
         return {"m": "self"}
+    if type(x) is D.Example:
+        return [val(v) for v in (x.source, x.want, x.exc_msg, x.lineno, x.indent, x.options)]
     if isinstance(x, (list, tuple)):
         return [val(v) for v in x]
     if type(x) is int and abs(x) >= 10 ** 100:
@@ -516,8 +518,161 @@ def op_docTestLt(w):
     return [test], None, [], run, attrs
 
 
+PARSER = D.DocTestParser()
+WORDS = ["x", "é", "_", "#", " ", "'", '"', "1", ".", ">>>", "...", ",", "+", "\r", "\x0b", "\xa0", "\t", "\u0301"]
+OPTION = ["SKIP", "ELLIPSIS", "BAD", "é", "", "a", "ELLIPSIS "]
+
+
+def directive(w):
+    r = w.rng
+    t = r.choice(["#", "#", "# ", "#\t", "#\xa0", "##"]) + r.choice(["doctest:", "doctest:", "doctest:", "doctest", "Doctest:", "doctest::"]) + r.choice(["", " ", " ", "\t "])
+    for _ in range(r.choice([0, 1, 1, 1, 2, 3])):
+        t += r.choice("++++--*") + r.choice(OPTION[:2] * 3 + OPTION) + r.choice([",", ", ", " ", "", "\x1f"])
+    return t + r.choice(["", "", "", "", "'", ' "', " # doctest: +SKIP", "\r"])
+
+
+def code(w):
+    r = w.rng
+    return r.choice(["", "x", "f(1)", "#", "# c", "'s'", pieces(r, WORDS, 4)]) + (r.choice(["", "  "]) + directive(w) if r.random() < .3 else "")
+
+
+def docstring(w):
+    """The text of a docstring: indented as a whole now and then, with tabs, white lines, tracebacks, and mistakes"""
+    r = w.rng
+    lines, pad = [], r.choice(["", "", " ", "    ", "\t", "  "])
+    for _ in range(r.choice([0, 1, 1, 2, 3])):
+        for _ in range(r.randrange(3)):
+            lines.append(r.choice(["", "", "text", "  more", " ", "a >>> b", "... x", "\x0b", "\xa0y"]))
+        at = r.choice(["", "", "", "  ", " ", "\t"])
+        lines.append(at + ">>>" + r.choice([" "] * 12 + ["", "x", "\t"]) + code(w))
+        for _ in range(r.choice([0, 0, 1, 2])):
+            lines.append((at if r.random() < .93 else r.choice(["", "    "])) + "..." + r.choice([" "] * 9 + ["", "", "y"]) + code(w))
+        if r.random() < .3:
+            lines += [at + l for l in traceback_lines(w)]
+        for _ in range(r.choice([0, 1, 1, 2])):
+            lines.append((at if r.random() < .94 else "") + r.choice(["1", "out ", "  in", "x\r", "<BLANKLINE>", "\x0b", "   ", "", ". . .", "\xa0"]))
+    return "\n".join(pad + l if r.random() < .97 else l for l in lines) + r.choice(["", "\n", "\n", "\n" + pad, "\n\n"])
+
+
+def traceback_lines(w):
+    r = w.rng
+    out = [r.choice(["Traceback (most recent call last):"] * 4 + ["Traceback (innermost last):", "Traceback (most recent call last)", "Traceback (most recent call last): x", " Traceback (innermost last):"]) + r.choice(["", "", "", " ", "\t", "\r"])]
+    for _ in range(r.randrange(4)):
+        out.append(r.choice(["  File x", "    ...", "", "  ", ":", "\xa0", "...", "\x0b"]))
+    if r.random() < .85:
+        out.append(r.choice(["ValueError: x", "_E", "é: y", "1", "\u0301x", "E: a\n  b", "E\n", "\u00b2"]))
+    return out
+
+
+class Pair(tuple):
+    """A tuple, whose text is a call as for any other object"""
+
+    def __str__(self):
+        return self.w.call("str", (self,), {}, lambda w: P.word(w.rng))
+
+
+def a_name(w):
+    pair = Pair(("a", 1))
+    pair.w = w
+    return w.rng.choice(["t", "é%s", "", None, 5, 10 ** 4300, True, Side(w), Side(w), pair])
+
+
+def a_line(w):
+    return w.rng.choice([0, 0, 1, 7, -1, -5, 10 ** 4300 - 2, 10 ** 4300, -10 ** 4300])
+
+
+class With(Patch):
+    """A table of options for the time of a call"""
+
+    def __init__(self, w):
+        r = w.rng
+        self.flags = r.choice([{"SKIP": 16, "ELLIPSIS": 8}, {"SKIP": 16, "ELLIPSIS": 8, "é": 8, "": 1 << 70}, {"a": 1}])
+        super().__init__((D, "OPTIONFLAGS_BY_NAME", self.flags))
+
+
+def table(w, f):
+    p = With(w)
+
+    def run():
+        with p:
+            return f()
+    return p.flags, run
+
+
+def op_checkPromptBlank(w):
+    r = w.rng
+    n = r.choice([0, 0, 1, 2, 4])
+    lines = [r.choice([" " * n, "", " " * 5, "é" * n]) + r.choice([">>>", "...", "ab", "x\ny", "'\"\\"]) + r.choice([" ", " ", " ", "", "x", "\t"]) + r.choice(["", "y"]) for _ in range(r.randrange(5))]
+    a = [lines, n, a_name(w), a_line(w)]
+    return a, None, [], lambda: PARSER._check_prompt_blank(*a)
+
+
+def op_checkPrefix(w):
+    r = w.rng
+    p = r.choice(["", " ", "  .", "    ", "é"])
+    lines = [r.choice([p, p, p, p, p[1:], ""]) + r.choice(["", "x", " y'", "\n", "\t"]) for _ in range(r.randrange(5))]
+    a = [lines, p, a_name(w), a_line(w)]
+    return a, None, [], lambda: PARSER._check_prefix(*a)
+
+
+def op_minIndent(w):
+    r = w.rng
+    s = docstring(w) if r.random() < .5 else "\n".join(" " * r.choice([1, 2, 3, 9]) + r.choice(["", "x", "\t", "\xa0x", "\x0b", "é", "\rx"]) for _ in range(r.randrange(5)))
+    return [s], None, [], lambda: PARSER._min_indent(s)
+
+
+def op_findOptions(w):
+    r = w.rng
+    s = r.choice(["", "x ", "x\n", " ", "x"]) + "".join(r.choice([directive(w), directive(w), directive(w), "\n", "\n", "x", "'", " ", "#", "\n  "]) for _ in range(r.randrange(5)))
+    a = [s, a_name(w), a_line(w)]
+    flags, run = table(w, lambda: PARSER._find_options(*a))
+    return [flags, *a], None, [], run
+
+
+def op_parseExample(w):
+    r = w.rng
+    n, k = a_name(w), a_line(w)
+    if r.random() < .7:
+        m = next(PARSER._EXAMPLE_RE.finditer(docstring(w).expandtabs()), None)
+        g = m and m.groupdict()
+    else:
+        g = None
+    if g is None:
+        at = r.choice(["", " ", "  "])
+        g = {"indent": at, "source": "\n".join(at + r.choice([">>> ", "... ", "...", "\xa0"]) + code(w) for _ in range(r.choice([1, 1, 2]))), "want": "\n".join(at + l for l in r.choice([traceback_lines(w), ["a", " "], ["", ""], [" "], []]))}
+    m = types.SimpleNamespace(group=g.__getitem__)
+    flags, run = table(w, lambda: PARSER._parse_example(m, n, k))
+    return [flags, g["indent"], g["source"], g["want"], n, k], None, [], run
+
+
+def parsing(w, f):
+    s = docstring(w)
+    left, call = given(w, "name", some=lambda w, n: a_name(w))
+    flags, run = table(w, lambda: call(f, s))
+    return Left([flags, s], *left), None, [], run
+
+
+def op_parse(w):
+    return parsing(w, PARSER.parse)
+
+
+def op_getExamples(w):
+    return parsing(w, PARSER.get_examples)
+
+
+def op_getDoctest(w):
+    s, a = docstring(w), [Copied(w), a_name(w), w.some(), w.some()]
+    made = D.DocTest.__new__(D.DocTest)
+    flags, run = table(w, lambda: PARSER.get_doctest(s, *a))
+
+    def with_it():
+        with Patch((D.DocTest, "__new__", staticmethod(lambda cls, *a: made))):
+            return run()
+    return [flags, s, *a], made, DOCTEST, with_it
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
+WEIGHTS = {"parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
 
 
 def gen_case(rng):
