@@ -1,0 +1,48 @@
+id: textlibs-mock-new-callable-name
+title: "patch(spec=True, new_callable=partial(MagicMock)) of a class fails with KeyError: 'name'"
+priority: P3
+kind: internal-error
+module: textlibs
+status: new
+files: [Lib/unittest/mock.py]
+functions: [_patch.__enter__]
+summary: |
+  new_callable may be any callable that makes the new mock, for example functools.partial(MagicMock, side_effect=...) or a function. When a class is patched with spec=True (or spec_set=True, or a class as spec) and such a callable gives a mock, entering the patch raises KeyError: 'name' and nothing is patched. With new_callable=MagicMock the same patch works.
+likelihood: |
+  Low to medium: it needs a spec that is a class, and a new_callable that is no class. A partial of MagicMock is the usual way to give a mock class with settings.
+maybe_intended: |
+  No. The message names a key of a dict inside the function; the documentation asks only for "a different class, or callable object, that will be called to create the new object".
+reproducer: |
+  from functools import partial
+  from unittest.mock import MagicMock, patch
+  class Box:
+      class Item: pass
+  with patch.object(Box, 'Item', spec=True, new_callable=MagicMock) as m:
+      print('a class:', type(m).__name__)
+  try:
+      with patch.object(Box, 'Item', spec=True, new_callable=partial(MagicMock)) as m:
+          print('a partial:', type(m).__name__)
+  except KeyError as e:
+      print('a partial: KeyError:', e)
+      print('REPRODUCED textlibs-mock-new-callable-name')
+expected: |
+  a class: MagicMock
+  a partial: MagicMock
+observed: |
+  a class: MagicMock
+  a partial: KeyError: 'name'
+  REPRODUCED textlibs-mock-new-callable-name
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14: reproduced every time.
+promised_by: |
+  Doc/library/unittest.mock.rst, patch: "new_callable allows you to specify a different class, or callable object, that will be called to create the new object. By default AsyncMock is used for async functions and MagicMock for the rest."
+cause: |
+  Lib/unittest/mock.py:1566-1569 put 'name' into _kwargs only when Klass is a class that is a subclass of NonCallableMock; when the answer is a mock and the original is a class, Lib/unittest/mock.py:1584, `_kwargs.pop('name')`, takes the key for granted.
+possible_fix: |
+  `_kwargs.pop('name', None)`.
+duplicates:
+  issues: []
+  related: [137145, 119600]
+  queries: ["patch new_callable spec KeyError name", "mock patch new_callable KeyError 'name'", "patch new_callable partial MagicMock spec class KeyError", "unittest.mock patch spec=True new_callable function", "mock patch KeyError name inherit", "new_callable function spec", "patch new_callable", "unittest.mock patch KeyError", "all unquoted, with --include-prs, open and closed"]
+  note: "gh-137145 (open) also has a partial as new_callable, but no spec: there the partial is called, as documented, and the reporter wanted its function to be the replacement. gh-119600 (closed) is about the original being looked at when new_callable is set."
+lean:
+  property: unittest-mock-patch-run

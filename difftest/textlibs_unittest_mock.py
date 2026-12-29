@@ -76,6 +76,11 @@ def val(x):
     if type(x) is types.FunctionType and x.__qualname__.startswith("_patch_dict.decorate_"):
         c = U.closure(x)
         return [{"m": x.__qualname__}, val(c["self"]), val(c["f"])]
+    if type(x) is types.FunctionType and x.__qualname__.startswith("_patch.decorate_"):
+        c = dict(zip(x.__code__.co_freevars, x.__closure__))        # `patched` has no value yet
+        return [{"m": x.__qualname__}, val(c["self"].cell_contents), val(c["func"].cell_contents)]
+    if type(x) is types.FunctionType and x.__qualname__ in ("_patch_object.<locals>.<lambda>", "_patch_multiple.<locals>.<lambda>"):
+        return [{"m": x.__qualname__}, val(U.closure(x)["target"])]
     if type(x) is types.FunctionType and x.__qualname__.startswith("_get_"):
         return [{"m": x.__qualname__}, val(U.closure(x)["func" if x.__qualname__[:11] == "_get_method" else "self"]), *([x.__name__] if x.__qualname__[:11] == "_get_method" else [])]
     if type(x) is float and repr(x) == "1.0" or type(x) is complex and repr(x) == "1j":
@@ -1932,11 +1937,342 @@ class Dict3(Bag):
         return self.w.call("[]", (self, k), {}, self.gives["it"], [KeyError])
 
 
+# _patch and patch
+PA = M._patch
+LazyType = type("LazyImportType", (), {})
+
+
+class Keeper(Magical):
+    """A list or dict that is stored in it, and was not there before, gets its name"""
+
+    def __setattr__(self, n, v):
+        if type(v) in (list, dict) and id(v) not in U.NEW and id(v) not in U.OLD and id(v) not in self.w.mine:
+            U.NEW[id(v)] = len(self.w.log), 0, v
+        super().__setattr__(n, v)
+
+    def __delattr__(self, n):
+        self.w.call("delattr", (self, n), {}, None, [AttributeError])
+
+
+class Listed(Ob):
+    """Its class is named in a message"""
+
+
+Listed.__name__ = Listed.__qualname__ = "list"
+
+
+class Stack(Ob):
+    def __enter__(self):
+        return self.w.call("__enter__", (self,), {}, lambda w: w.rng.choice([*W.FEW, *[Ob(w, {"enter_context": self.gives["enter_context"]})] * 40]))
+
+    def __exit__(self, *a):
+        return self.w.call("__exit__", (self, *a), {}, boolish)
+
+
+def a_kwargs(w, *names):
+    d = {n: w.some() for n in w.rng.sample(names, len(names)) if w.rng.random() < .25}
+    w.put_there(d)
+    return d
+
+
+def only_by_name(f, n):
+    """unsafe, which would be the argument n, has to be given by its name"""
+    return lambda *a, **k: f(*a[:n], **k, **{"unsafe": x for x in a[n:]})
+
+
+def op_paInit(w):
+    bad(w)
+    r = w.rng
+    o, some = Keeper(w), w.some
+    a = [some(), some(), r.choice([M.DEFAULT, M.DEFAULT, some()]), some(), some(), some(), r.choice([None, None, some()]), r.choice([None, None, some()]), r.choice([some(), a_kwargs(w, "a", "autospect", "é")])]
+    left, f = given(w, "unsafe")
+
+    def run():
+        with Patch(*of_module(w, "_check_spec_arg_typos", _is_instance_mock=lambda w: boolish(w) if r.random() < .4 else False)):
+            return f(only_by_name(PA.__init__, 10), o, *a)
+    return Left([o, *a], *left), None, [], run
+
+
+def members_in(w, make, most=4):
+    """A list, a tuple, an iterator that is asked, or what is none"""
+    r = w.rng
+    l = [make(w) for _ in range(r.randrange(most))]
+    x = r.choice([None, 5, "", tuple(l), *[lis(w, *l)] * 9, Run2(w, {"iter": lambda w: tuple(l)})])
+    return x
+
+
+def op_paCopy(w):
+    bad(w, 0, 0, .03)
+    o = Keeper(w, {"additional_patchers": lambda w: members_in(w, lambda w: w.rng.choice([5, *[Ob(w, {"copy": method})] * 20]))})
+
+    def run():
+        with Patch(*of_module(w, _patch=lambda w: w.rng.choice([*W.FEW, *[Keeper(w)] * 30]))):
+            return PA.copy(o)
+    return [o], None, [], run
+
+
+def op_paCall(w):
+    bad(w)
+    o, f = Ob(w, {n: method for n in ("decorate_class", "decorate_async_callable", "decorate_callable")}), w.some()
+
+    def run():
+        with Patch((M, "isinstance", w.fn("isinstance", boolish)), (M, "inspect", types.SimpleNamespace(iscoroutinefunction=w.fn("inspect.iscoroutinefunction", boolish)))):
+            return PA.__call__(o, f)
+    return [o, f], None, [], run
+
+
+def op_paClass(w):
+    bad(w, 0, 0, .03)
+    r = w.rng
+    names = lambda w: tuple(r.choice(["test", "test_a", "tes", "a", "", "Test", "é", "testé", "a_test"]) for _ in range(r.randrange(5)))
+    o, p = Ob(w, {"copy": method}), Ob(w, {"TEST_PREFIX": lambda w: r.choice([*["test"] * 9, "", "a", ("a", "test"), (), None, 5])})
+    o = Ob(w, {"copy": lambda w: method(w, method)})
+    klass = r.choice([5, *[Ob(w, {n: lambda w: w.some() for n in ("test", "test_a")})] * 20])
+
+    def run():
+        with Patch((M, "dir", w.fn("dir", names)), (M, "patch", p), (M, "setattr", w.fn("setattr"))):
+            return PA.decorate_class(o, klass)
+    return [o, klass, p], None, [], run
+
+
+def decorating(name):
+    def op(w):
+        bad(w)
+        r = w.rng
+        o, f = Ob(w), r.choice([w.some(), *[Ob(w, {"patchings": lambda w: r.choice([None, "x", *[Ob(w, {"append": method})] * 9])})] * 4])
+        if r.random() < .6 and isinstance(f, Ob):
+            f = Patchless(w)
+
+        def run():
+            with Patch((M, "wraps", w.fn("wraps", lambda w: method(w, lambda w: r.choice([*W.FEW, *[Keeper(w)] * 20]))))):
+                return getattr(PA, name)(o, f)
+        return [o, f], None, [], run
+    return op
+
+
+class Patchless(Ob):
+    """hasattr(f, "patchings") is mostly false"""
+
+    def __getattribute__(self, n):
+        return self.w.call("getattr", (self, n), {}, None, [AttributeError] * 60) if n == "patchings" else super().__getattribute__(n)
+
+
+op_paDecorate, op_paDecorateA = decorating("decorate_callable"), decorating("decorate_async_callable")
+
+
+def patchings(w, named):
+    """With names the context gives a dict, as a _patch with an attribute_name does; else any object"""
+    r = w.rng
+    names = (lambda w: r.choice([None, "a", "é", "", 0])) if named else lambda w: None
+    made = (lambda w: r.choice([None, 5, True, *[a_kwargs(w, "a", "b", "é")] * 12])) if named else lambda w: w.some()
+    one = lambda w: r.choice([*[Ob(w, {"attribute_name": names, "new": lambda w: r.choice([M.DEFAULT, M.DEFAULT, w.some()])})] * 40, 5, None])
+    return one, lambda w: r.choice([None, *[Ob(w, ret=made)] * 40])
+
+
+class Helped(Ob):
+    decoration_helper = PA.decoration_helper
+
+    def __getattribute__(self, n):
+        return object.__getattribute__(self, n) if n == "decoration_helper" else super().__getattribute__(n)
+
+
+def patched_run(name, end=lambda x: x):
+    def op(w):
+        bad(w, 0, .03, .08)
+        r = w.rng
+        one, enter = patchings(w, r.random() < .5)
+        o, (a, k) = Helped(w), args_of(w)
+        f = r.choice([*W.FEW, *[Ob(w, ret=lambda w: r.choice([*W.FEW, *[Coming(w)] * 20]))] * 30])
+        p = Ob(w, {"patchings": lambda w: members_in(w, one)})
+        with Patch((M, "wraps", lambda f: lambda g: kept.append(g) or (lambda: None))):
+            kept = []
+            getattr(PA, name)(o, Free(f))
+        g = kept[0]
+        cells = dict(zip(g.__code__.co_freevars, g.__closure__))
+        cells["patched"].cell_contents, cells["func"].cell_contents = p, f
+
+        def run():
+            with Patch((M, "contextlib", types.SimpleNamespace(ExitStack=w.fn("contextlib.ExitStack", lambda w: Stack(w, {"enter_context": enter}))))):
+                return end(g(*a, **k))
+        return [p, f, a, k], None, [], run
+    return op
+
+
+class Free:
+    """A function that has no patchings"""
+
+    def __init__(self, f):
+        pass
+
+
+op_paInner, op_paInnerA = patched_run("decorate_callable"), patched_run("decorate_async_callable", whole)
+
+
+def an_attr(w):
+    """A name that None, an int or a text has itself is a limit of the entry"""
+    own = [] if getattr(w, "bare", False) else ["__doc__", "__annotations__", "__module__"]
+    return w.rng.choice([*["a", "é", "open", *own] * 5, None, 5, "", Listed(w)])
+
+
+def bare(w, x):
+    w.bare = getattr(w, "bare", False) or not isinstance(x, Ob)
+    return x
+
+
+
+
+class Contained(Bag):
+    def __getitem__(self, k):
+        return self.w.call("[]", (self, k), {}, None, [KeyError] * 20)
+
+
+def a_target(w):
+    return bare(w, w.rng.choice([None, 5, True, "x", *[Magical(w, {"__dict__": lambda w: w.rng.choice([None, 5, True, *[Contained(w)] * 20])})] * 25]))
+
+
+def op_getOriginal(w):
+    lacks(w)
+    bad(w, 0, .1, .2)
+    o, b = Keeper(w, {"getter": lambda w: Ob(w, ret=a_target), "attribute": an_attr, "create": boolish}), Bag(w)
+
+    def run():
+        with Patch(*of_module(w, isinstance=boolish), (M, "_builtins", b)):
+            return PA.get_original(o)
+    return [o, b], None, [], run
+
+
+def op_peExit(w):
+    lacks(w)
+    bad(w, 0, 0, .03, .1)
+    r = w.rng
+    here = lambda w: boolish(w) if r.random() < .5 else True
+    o = Keeper(w, {"is_started": here, "is_local": boolish, "temp_original": or_default, "target": lambda w: bare(w, r.choice([5, *[Magical(w)] * 20])), "attribute": an_attr, "create": boolish,
+                   "_exit_stack": lambda w: r.choice([None, *[Ob(w, {"__exit__": method})] * 20])})
+    a = [w.some() for _ in range(r.randrange(4))]
+
+    def run():
+        with Patch(*of_module(w, "setattr", "delattr")):
+            return PA.__exit__(o, *a)
+    return [o, a], None, [], run
+
+
+def op_peEnter(w):
+    bad(w, 0, 0, 0, .02)
+    r = w.rng
+    plan = r.random()
+    odd_one = lambda w: r.choice([None, None, False, True, True, w.some(), Ob(w), Listed(w)])
+    spec, auto = (odd_one, lambda w: None) if plan < .5 else (lambda w: r.choice([None, False]), odd_one) if plan < .85 else (odd_one, odd_one)
+    spec_set = lambda w: r.choice([None, None, False, True, True, 1, 0, Ob(w), "x"]) if plan < .85 else odd_one(w)
+    new = lambda w: M.DEFAULT if r.random() < .85 else w.some()
+    one, enter = patchings(w, True)
+    calls = lambda w: r.choice([None, None, None, 5, *[Ob(w, ret=mocks)] * 2])
+    mocks = lambda w: r.choice([*W.FEW, *[Keeper(w)] * 30])
+    kwargs = a_kwargs(w, "a", "é", *(["name"] if r.random() < .5 else []), *(["spec_set", "_name"] if r.random() < .1 else [])) if r.random() < .7 else {}
+    w.put_there(kwargs)
+    old = r.choice([M.DEFAULT, *[Ob(w, {"resolve": method})] * 7, 5, True, None])
+    pairs = lambda w: r.choice([*[(old, local)] * 30, (old,), None, (1, 2, 3), "ab", Run2(w, {"iter": lambda w: (old, 5)})])
+    local = boolish(w)
+    w.put_there(local)
+    rarely = lambda w: r.random() < .12 and boolish(w)
+    attribute_name = r.choice([None, "a", "a", "é"])         # it does not change between two readings
+    names = lambda w: attribute_name
+    o = Keeper(w, {"is_started": lambda w: r.choice([True, None, 0, *[False] * 20]), "new": new, "spec": spec, "spec_set": spec_set, "autospec": auto, "kwargs": lambda w: kwargs, "new_callable": calls,
+                   "getter": lambda w: Ob(w, ret=lambda w: Ob(w)), "target": lambda w: r.choice([None, *[Magical(w)] * 20]), "attribute": lambda w: r.choice(["a", "é", "", "a'b", w.some()]), "get_original": lambda w: Ob(w, ret=pairs),
+                   "attribute_name": names, "additional_patchers": lambda w: members_in(w, one), "_exit_stack": lambda w: Ob(w, {"enter_context": enter}), "__exit__": lambda w: Ob(w, ret=boolish)})
+
+    def contains(w):
+        return r.choice([(), ("__call__",), ("a", "__call__"), "x__call__", "x", lis(w, "a"), lis(w, "__call__")])
+
+    def run():
+        with Patch((M, "isinstance", lambda x, c: w.call("isinstance", (x, c), {}, lambda w: False if x is M.DEFAULT and c is LazyType else boolish(w))),
+                   *of_module(w, issubclass=boolish, _is_async_obj=lambda w: r.random() < .3 and boolish(w), _is_list=rarely, callable=boolish, _is_instance_mock=lambda w: boolish(w) if plan < .5 else rarely(w),
+                              _instance_callable=boolish, create_autospec=mocks, AsyncMock=mocks, MagicMock=mocks, NonCallableMagicMock=mocks),
+                   (M, "setattr", w.fn("setattr")), (M, "LazyImportType", LazyType), (M, "contextlib", types.SimpleNamespace(ExitStack=w.fn("contextlib.ExitStack")))):
+            M.create_autospec.__qualname__, M.create_autospec.__module__ = "create_autospec", "unittest.mock"
+            x = PA.__enter__(o)
+            if type(x) is dict and id(x) not in w.mine and id(x) not in U.NEW:
+                U.NEW[id(x)] = len(w.log), 0, x
+            return x
+    return [o], None, [], run
+
+
+def active(name):
+    def op(w):
+        bad(w, 0, .05, .15)
+        o = Ob(w, {"__enter__": method, "__exit__": method, "_active_patches": lambda w: the_active(w)[0]})
+        return [o], None, [], lambda: getattr(PA, name)(o)
+    return op
+
+
+op_paStart, op_paStop = active("start"), active("stop")
+TARGETS = ["a.b", "a.b.c", ".", "a.", ".b", "", "a", "é.é\n", "..", "a..b"]
+
+
+def op_getTarget(w):
+    old = U.P.EXC[:]
+    w.after = [*w.after, lambda: U.P.EXC.__setitem__(slice(None), old)]
+    U.P.EXC[:] = [*old, TypeError, ValueError, AttributeError, U.AE2]
+    bad(w, 0, .1, .3)
+    r = w.rng
+    cut = lambda w: r.choice([None, 5, "ab", "a", (), (w.some(),), (1, 2, 3), Run2(w, {"iter": lambda w: (w.some(), w.some())}), *[(w.some(), w.some())] * 6])
+    t = r.choice([*TARGETS, w.some(), *[Ob(w, {"rsplit": lambda w: method(w, cut)})] * 6])
+
+    def run():
+        with Patch(*of_module(w, "partial"), (M, "pkgutil", types.SimpleNamespace(resolve_name=resolver))):
+            return M._get_target(t)
+    return [t], None, [], run
+
+
+resolver = type("resolver", (), {})
+resolver.__name__ = resolver.__qualname__ = "pkgutil.resolve_name"
+PATCH_ARGS = "new", "spec", "create", "spec_set", "autospec", "new_callable", "unsafe"
+
+
+def op_patchObject(w):
+    bad(w, 0, .1)
+    t, a, k = w.some(), w.some(), a_kwargs(w, "a", "self", "é", "autospect")
+    left, f = given(w, *PATCH_ARGS)
+
+    def run():
+        with Patch(*of_module(w, "_patch")):
+            return f(only_by_name(lambda *b, **l: M._patch_object(*b, **l, **k), 8), t, a)
+    return Left([t, a, k], *left), None, [], run
+
+
+def op_patchU(w):
+    bad(w, 0, .1)
+    r = w.rng
+    t, k = w.some(), a_kwargs(w, "a", "self", "é", "autospect")
+    left, f = given(w, *PATCH_ARGS)
+    two = lambda w: r.choice([None, 5, "ab", (), (w.some(),), (1, 2, 3), Run2(w, {"iter": lambda w: (w.some(), w.some())}), *[(w.some(), w.some())] * 9])
+
+    def run():
+        with Patch(*of_module(w, "_patch", _get_target=two)):
+            return f(only_by_name(lambda *b, **l: M.patch(*b, **l, **k), 7), t)
+    return Left([t, k], *left), None, [], run
+
+
+def op_patchMultiple(w):
+    bad(w, 0, 0, .05)
+    r = w.rng
+    t, k = w.some(), a_kwargs(w, "a", "self", "é", "unsafe", "new")
+    left, f = given(w, *[n for n in PATCH_ARGS if n not in ("new", "unsafe")])
+
+    def make(*a):
+        U.NEW[id(a[8])] = len(w.log), 0, a[8]
+        return w.call("_patch", a, {}, lambda w: r.choice([None, *[Ob(w, {"additional_patchers": lambda w: r.choice([5, *[Ob(w, {"append": method})] * 20])})] * 20]))
+
+    def run():
+        with Patch(*of_module(w, "partial"), (M, "pkgutil", types.SimpleNamespace(resolve_name=resolver)), (M, "_patch", make)):
+            return f(lambda *b, **l: M._patch_multiple(*b, **l, **k), t)
+    return Left([t, k], LEFT, *left, LEFT), None, [], run
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3, "k.ncInit": 3, "k.specIn": 6, "k.extendSpec": 2, "k.resetMock": 6, "k.configure": 2, "k.getAttr": 8, "k.mockName": 5, "k.mockRepr": 3, "k.mockDir": 5, "k.setAttr": 8, "k.magicRun": .3, "k.delAttr": 5, "k.childMock": 6, "k.ncNew": 2})
+    U.WEIGHTS.update({"k.peEnter": 12, "k.peExit": 4, "k.getOriginal": 4, "k.paInner": 4, "k.paInnerA": 3, "k.paInit": 3, "k.paClass": 2, "k.patchMultiple": 3, "k.getTarget": 2, "k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3, "k.ncInit": 3, "k.specIn": 6, "k.extendSpec": 2, "k.resetMock": 6, "k.configure": 2, "k.getAttr": 8, "k.mockName": 5, "k.mockRepr": 3, "k.mockDir": 5, "k.setAttr": 8, "k.magicRun": .3, "k.delAttr": 5, "k.childMock": 6, "k.ncNew": 2})
 
 
 setup()

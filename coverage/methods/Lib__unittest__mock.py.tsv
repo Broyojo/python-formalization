@@ -69,22 +69,22 @@ Lib/unittest/mock.py	1179	1180	CallableMixin._mock_call	_mock_call(self, /, *arg
 Lib/unittest/mock.py	1182	1232	CallableMixin._increment_mock_call	_increment_mock_call(self, /, *args, **kwargs)	modelled	unittest-mock-calling	
 Lib/unittest/mock.py	1234	1261	CallableMixin._execute_mock_call	_execute_mock_call(self, /, *args, **kwargs)	modelled	unittest-mock-calling	
 Lib/unittest/mock.py	1326	1332	_check_spec_arg_typos	_check_spec_arg_typos(kwargs_to_check)	modelled	unittest-mock-parents	
-Lib/unittest/mock.py	1340	1375	_patch.__init__	__init__(self, getter, attribute, new, spec, create, spec_set, autospec, new_callable, kwargs, *, unsafe=False)	todo		
-Lib/unittest/mock.py	1378	1388	_patch.copy	copy(self)	todo		
-Lib/unittest/mock.py	1391	1396	_patch.__call__	__call__(self, func)	todo		
-Lib/unittest/mock.py	1399	1410	_patch.decorate_class	decorate_class(self, klass)	todo		
-Lib/unittest/mock.py	1414	1425	_patch.decoration_helper	decoration_helper(self, patched, args, keywargs)	todo		
-Lib/unittest/mock.py	1428	1442	_patch.decorate_callable	decorate_callable(self, func)	todo		
-Lib/unittest/mock.py	1445	1459	_patch.decorate_async_callable	decorate_async_callable(self, func)	todo		
-Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo		
-Lib/unittest/mock.py	1486	1642	_patch.__enter__	__enter__(self)	todo		changed-in-3.15:
-Lib/unittest/mock.py	1644	1666	_patch.__exit__	__exit__(self, *exc_info)	todo		
-Lib/unittest/mock.py	1669	1673	_patch.start	start(self)	todo		
-Lib/unittest/mock.py	1676	1684	_patch.stop	stop(self)	todo		
-Lib/unittest/mock.py	1688	1694	_get_target	_get_target(target)	todo		
-Lib/unittest/mock.py	1697	1723	_patch_object	_patch_object(target, attribute, new=DEFAULT, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, *, unsafe=False, **kwargs)	todo		
-Lib/unittest/mock.py	1726	1772	_patch_multiple	_patch_multiple(target, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, **kwargs)	todo		
-Lib/unittest/mock.py	1775	1854	patch	patch(target, new=DEFAULT, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, *, unsafe=False, **kwargs)	todo		
+Lib/unittest/mock.py	1340	1375	_patch.__init__	__init__(self, getter, attribute, new, spec, create, spec_set, autospec, new_callable, kwargs, *, unsafe=False)	todo	unittest-mock-patch-make	awaiting re-review
+Lib/unittest/mock.py	1378	1388	_patch.copy	copy(self)	todo	unittest-mock-patch-make	awaiting re-review
+Lib/unittest/mock.py	1391	1396	_patch.__call__	__call__(self, func)	todo	unittest-mock-patch-wrap	awaiting re-review
+Lib/unittest/mock.py	1399	1410	_patch.decorate_class	decorate_class(self, klass)	todo	unittest-mock-patch-wrap	awaiting re-review
+Lib/unittest/mock.py	1414	1425	_patch.decoration_helper	decoration_helper(self, patched, args, keywargs)	todo	unittest-mock-patch-wrap	awaiting re-review
+Lib/unittest/mock.py	1428	1442	_patch.decorate_callable	decorate_callable(self, func)	todo	unittest-mock-patch-wrap	awaiting re-review
+Lib/unittest/mock.py	1445	1459	_patch.decorate_async_callable	decorate_async_callable(self, func)	todo	unittest-mock-patch-wrap	awaiting re-review
+Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo	unittest-mock-patch-run	awaiting re-review
+Lib/unittest/mock.py	1486	1642	_patch.__enter__	__enter__(self)	todo	unittest-mock-patch-run	awaiting re-review
+Lib/unittest/mock.py	1644	1666	_patch.__exit__	__exit__(self, *exc_info)	todo	unittest-mock-patch-run	awaiting re-review
+Lib/unittest/mock.py	1669	1673	_patch.start	start(self)	todo	unittest-mock-patch-run	awaiting re-review
+Lib/unittest/mock.py	1676	1684	_patch.stop	stop(self)	todo	unittest-mock-patch-run	awaiting re-review
+Lib/unittest/mock.py	1688	1694	_get_target	_get_target(target)	todo	unittest-mock-patch-make	awaiting re-review
+Lib/unittest/mock.py	1697	1723	_patch_object	_patch_object(target, attribute, new=DEFAULT, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, *, unsafe=False, **kwargs)	todo	unittest-mock-patch-make	awaiting re-review
+Lib/unittest/mock.py	1726	1772	_patch_multiple	_patch_multiple(target, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, **kwargs)	todo	unittest-mock-patch-make	awaiting re-review
+Lib/unittest/mock.py	1775	1854	patch	patch(target, new=DEFAULT, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, *, unsafe=False, **kwargs)	todo	unittest-mock-patch-make	awaiting re-review
 Lib/unittest/mock.py	1887	1893	_patch_dict.__init__	__init__(self, in_dict, values=(), clear=False, **kwargs)	modelled	unittest-mock-patch-dict-wrap	
 Lib/unittest/mock.py	1896	1901	_patch_dict.__call__	__call__(self, f)	modelled	unittest-mock-patch-dict-wrap	
 Lib/unittest/mock.py	1904	1913	_patch_dict.decorate_callable	decorate_callable(self, f)	modelled	unittest-mock-patch-dict-wrap	

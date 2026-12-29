@@ -22,6 +22,7 @@ import PyLean.TextLibs.Ut.DictPatch
 import PyLean.TextLibs.Ut.Magic
 import PyLean.TextLibs.Ut.Threading
 import PyLean.TextLibs.Ut.NcAttr
+import PyLean.TextLibs.Ut.PatchEnter
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -339,6 +340,27 @@ def ropAsync (j : Json) (s : String) (args : List V) : Except String (M V) := ma
 /-- NonCallableMock, see Ut/Nc.lean and Ut/NcAttr.lean -/
 def ncArgs (j : Json) (k : V) : Except String NcArgs := do
   match ← left j with | [a, b, c, d, e, f, g, h, i, l, m] => return ⟨a, b, c, d, e, f, g, h, i, l, m, names' k⟩ | _ => throw "NcArgs"
+def patchOpts (j : Json) (k : V) : Except String PatchOpts := do
+  match ← left j with | [a, b, c, d, e, f, g] => return ⟨a, b, c, d, e, f, g, names' k⟩ | _ => throw "PatchOpts"
+def ropPatch (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "paInit", [o, g, a, n, sp, c, ss, au, nc, k] => do match ← left j with | [u] => return paInit o ⟨g, a, n, sp, c, ss, au, nc, k⟩ u | _ => throw s
+  | "paCopy", [o] => return paCopy o
+  | "paCall", [o, f] => return pdCall o f
+  | "paClass", [o, c, p] => return paClass o c p
+  | "paDecorate", [o, f] => return paDecorate "_patch.decorate_callable.<locals>.patched" o f
+  | "paDecorateA", [o, f] => return paDecorate "_patch.decorate_async_callable.<locals>.patched" o f
+  | "paInner", [p, f, a, k] => return paInner p f (a.members.getD []) (names' k)
+  | "paInnerA", [p, f, a, k] => return paInnerA p f (a.members.getD []) (names' k)
+  | "getOriginal", [o, b] => return getOriginal o b
+  | "peEnter", [o] => return peEnter o
+  | "peExit", [o, a] => return peExit o (a.members.getD [])
+  | "paStart", [o] => return paStart o
+  | "paStop", [o] => return paStop o
+  | "getTarget", [t] => return getTarget t
+  | "patchObject", [t, a, k] => return patchObject t a (← patchOpts j k)
+  | "patchU", [t, k] => return patchU t (← patchOpts j k)
+  | "patchMultiple", [t, k] => return patchMultiple t (← patchOpts j k)
+  | s, _ => throw s
 def ropNc (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "ncNew", [c, k] => return ncNew c (← ncArgs j k)
   | "ncInit", [o, k] => return ncInit o (← ncArgs j k)
@@ -354,7 +376,7 @@ def ropNc (j : Json) (s : String) (args : List V) : Except String (M V) := match
   | "magicRun", [o, v, a, k] => return magicRun o v (a.members.getD []) (names' k)
   | "delAttr", [o, .str n] => return delAttrU o n
   | "childMock", [o, k] => return childMock o (names' k)
-  | s, _ => throw s
+  | s, args => ropPatch j s args
 def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "sentObjInit", [a] => return sentObjInit a
   | "sentRepr", [.str c] | "sentReduce", [.str c] => return sentObjText c
