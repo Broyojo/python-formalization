@@ -12,6 +12,8 @@ open Lean PyLean PyLean.Pickle.CW
 
 inductive Ob
   | none | int (i : Int) | float (bits : Nat) | bytes (b : Bytes) | str (c : List Nat) | barr (b : Bytes) | view (ro : Bool) (b : Bytes) | tuple (l : List Nat) | other
+  -- For `CallsDiff.lean`
+  | list (l : List Nat) | dict (l : List (Nat × Nat)) | set (l : List Nat) | inst (cls : String) (attrs : List (Nat × Nat)) | fn | cls (n : String) | frozen
   deriving Inhabited
 structure W where
   data : Bytes := []
@@ -22,11 +24,16 @@ structure W where
   pers : List String := []
   /-- The buffers that are left -/
   bufs : List String := []
+  /-- Strings that were interned, the extension registry and its cache, and how often a dict grew -/
+  interned : List Nat := []
+  registry : List (Nat × Nat) := []
+  cache : List (Nat × Nat) := []
+  grown : Nat := 0
   deriving Inhabited
 def new (o : Ob) (w : W) : Nat × W := (w.objs.size, { w with objs := w.objs.push o })
 def get (w : W) (o : Nat) : Ob := w.objs.getD o .other
 def rleN (b : List Nat) : Json := Json.arr ((b.foldl (fun (l : Array (Nat × Nat)) c => match l.back? with | some (d, n) => if d = c then l.pop.push (d, n + 1) else l.push (c, 1) | none => #[(c, 1)]) #[]).map fun x => Json.arr #[toJson x.1, toJson x.2])
-partial def showO (w : W) (o : Nat) : Json := match get w o with
+partial def showP (w : W) (path : List Nat) (o : Nat) : Json := if o ∈ path then Json.arr #["rec"] else match get w o with
   | .none => Json.arr #["none"]
   | .int i => Json.arr #["int", toJson (toString i)]
   | .float b => Json.arr #["float", toJson b]
@@ -34,10 +41,19 @@ partial def showO (w : W) (o : Nat) : Json := match get w o with
   | .str c => Json.arr #["str", rleN c]
   | .barr b => Json.arr #["bytearray", D.rle b]
   | .view ro b => Json.arr #["view", toJson ro, D.rle b]
-  | .tuple l => Json.arr #["tuple", Json.arr (l.map (showO w)).toArray]
+  | .tuple l => Json.arr #["tuple", Json.arr (l.map (showP w (o :: path))).toArray]
   | .other => Json.arr #["other"]
+  | .list l => Json.arr #["list", Json.arr (l.map (showP w (o :: path))).toArray]
+  | .set l => Json.arr #["set", Json.arr (((l.map (showP w (o :: path))).map fun j => (j.compress, j)).toArray.qsort (fun a b => a.1 < b.1) |>.map (·.2))]
+  | .dict l => Json.arr #["dict", Json.arr (l.map fun e => Json.arr #[showP w (o :: path) e.1, showP w (o :: path) e.2]).toArray]
+  | .inst c l => Json.arr #[toJson c, Json.arr (l.map fun e => Json.arr #[showP w (o :: path) e.1, showP w (o :: path) e.2]).toArray]
+  | .fn => Json.arr #["fn"]
+  | .frozen => Json.arr #["frozenset"]
+  | .cls n => Json.arr #["type", toJson n]
+def showO (w : W) (o : Nat) : Json := showP w [] o
 def tyName : Ob → String
   | .none => "NoneType" | .int _ => "int" | .float _ => "float" | .bytes _ => "bytes" | .str _ => "str" | .barr _ => "bytearray" | .view .. => "memoryview" | .tuple _ => "tuple" | .other => "object"
+  | .list _ => "list" | .dict _ => "dict" | .set _ => "set" | .inst c _ => c | .fn => "function" | .frozen => "frozenset" | .cls "Hkk" => "Meta" | .cls _ => "type"
 def hex2 (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
 /-- The codecs of the test: ASCII, latin-1 and one that does not exist -/
 def codec (b : Bytes) (enc err : String) : Except Exc (List Nat) :=
