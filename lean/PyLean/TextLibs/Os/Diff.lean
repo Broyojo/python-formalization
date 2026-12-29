@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Pyd.Diff
 import PyLean.TextLibs.Os.Start
+import PyLean.TextLibs.Os.Fwalk
 
 /-! `os.` difftest cases, see difftest/textlibs_os.py; as Pyd/Diff.lean -/
 
@@ -11,6 +12,9 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "makedirs", [a] => do match ← left j with | [m, e, q] => return makedirsA 99 a m e q | _ => throw s
   | "removedirs", [a] => return removedirs 99 a
   | "renames", [a, b] => return renames 99 a b
+  | "walk", [t] => do match ← left j with | [d, o, fl] => return walkA 400 t d o fl | _ => throw s
+  | "fwalk", _ => do match ← left j with | [t, d, o, fl, fd] => return fwalkA 400 t d o fl fd | _ => throw s
+  | "fwalkStep", [k, .bool b, t, o, fl] => return fwalkStep 400 k b t o fl
   | "execl", f :: l => return execl f l
   | "execle", f :: l => return execle f l
   | "execlp", f :: l => return execlp f l

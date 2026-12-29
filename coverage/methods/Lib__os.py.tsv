@@ -5,9 +5,9 @@ Lib/os.py	117	119	_add	_add(str, fn)	modelled	os-start
 Lib/os.py	222	259	makedirs	makedirs(name, mode=511, exist_ok=False, *, parent_mode=None)	modelled	os-makedirs	
 Lib/os.py	261	281	removedirs	removedirs(name)	modelled	os-makedirs	
 Lib/os.py	283	307	renames	renames(old, new)	modelled	os-makedirs	
-Lib/os.py	315	453	walk	walk(top, topdown=True, onerror=None, followlinks=False)	todo		changed-in-3.15:
-Lib/os.py	459	504	fwalk	fwalk(top='.', topdown=True, onerror=None, *, follow_symlinks=False, dir_fd=None)	todo		
-Lib/os.py	511	583	_fwalk	_fwalk(stack, isbytes, topdown, onerror, follow_symlinks)	todo		
+Lib/os.py	315	453	walk	walk(top, topdown=True, onerror=None, followlinks=False)	todo	os-walk	awaiting re-review
+Lib/os.py	459	504	fwalk	fwalk(top='.', topdown=True, onerror=None, *, follow_symlinks=False, dir_fd=None)	todo	os-walk	awaiting re-review
+Lib/os.py	511	583	_fwalk	_fwalk(stack, isbytes, topdown, onerror, follow_symlinks)	todo	os-walk	awaiting re-review
 Lib/os.py	587	592	execl	execl(file, *args)	modelled	os-exec-spawn-pass	
 Lib/os.py	594	600	execle	execle(file, *args)	modelled	os-exec-spawn-pass	
 Lib/os.py	602	607	execlp	execlp(file, *args)	modelled	os-exec-spawn-pass	

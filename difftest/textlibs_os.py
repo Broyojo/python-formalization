@@ -56,6 +56,8 @@ def val(x):
         return {"m": x.name}
     if isinstance(x, SELVES):
         return {"m": "self"}
+    if x is O._walk_symlinks_as_files:
+        return {"m": "os._walk_symlinks_as_files"}
     if x is NotImplemented:
         return {"m": "NotImplemented"}
     if x is BYTES:
@@ -248,6 +250,283 @@ def op_removedirs(w):
 def op_renames(w):
     a, b = thing(w), thing(w)
     return dirs(w, lambda: O.renames(a, b), a, b)
+
+
+# ---- walk, fwalk
+class Way2(Q):
+    """A path that is no text: bytes, or whatever fspath and join give"""
+
+    def __getitem__(self, i):
+        assert i == slice(None, 0)
+        return self.w.call("[:0]", (self,), {}, spot)
+
+    def __add__(self, other):
+        return self.w.call("+", (self, other), {}, spot, ERR)
+
+    def __radd__(self, other):
+        return self.w.call("+", (other, self), {}, spot, ERR)
+
+
+def spot(w):
+    r = w.rng
+    return r.choice(["a", "a/", "/", "", "é/x", "a/b", "\ud800"]) if r.random() < .8 else Way2(w)
+
+
+def entry_name(w):
+    r = w.rng
+    return r.choice(["a", "b", "c", "é", "d.py", "__pycache__"]) if r.random() < .93 else r.choice([None, 1, True, "", [], ["a"], Tup(["a"]), {}, Way2(w), Way2(w)])
+
+
+class Entry(Q):
+    """What scandir has for a name; it may answer in another spot the next time"""
+
+    def is_dir(self, **k):
+        return self.w.call("is_dir", (self,), k, lambda w: w.rng.random() < .55 if w.rng.random() < .9 else truth(w), ERR)
+
+    def is_junction(self):
+        return self.w.call("is_junction", (self,), {}, truth, ERR)
+
+    def is_symlink(self):
+        return self.w.call("is_symlink", (self,), {}, lambda w: w.rng.random() < .3 if w.rng.random() < .9 else truth(w), ERR)
+
+    def stat(self, **k):
+        return self.w.call("entry.stat", (self,), k, Stat, ERR)
+
+    name = property(lambda self: self.w.call(".name", (self,), {}, entry_name))
+    path = property(lambda self: self.w.call(".path", (self,), {}, spot))
+
+
+class Stat(Q):
+    st_mode = property(lambda self: self.w.call(".st_mode", (self,), {}, lambda w: w.rng.choice([0o40755, 0o100644, None])))
+
+
+class Entries(Q):
+    """What scandir gives: a context and an iterable, whose iterator is another object"""
+    fd = None
+
+    def __enter__(self):
+        return self.w.call("__enter__", (self,), {}, self.again)
+
+    def __exit__(self, c, e, tb):
+        return self.w.call("__exit__", (self, e), {}, lambda w: w.rng.choice([None, False, 0]))
+
+    def again(self, w):
+        x = type(self)(w)
+        x.fd, x.left = self.fd, self.left
+        return x
+
+    def __iter__(self):
+        return self.w.call("iter", (self,), {}, self.again)
+
+    def __next__(self):
+        w = self.w
+        try:
+            if self.left:
+                self.left -= 1
+                return w.call("next", (self,), {}, Entry, ERR)
+            w.log.append(["next", [val(self)], []])
+            w.script.append(["exc", [[k.__name__ for k in StopIteration.__mro__], ""], []])
+            raise StopIteration
+        except StopIteration:
+            if self.fd is not None:
+                w.fresh[id(self.fd)] = self.fd, w.number(), w.number()
+            raise
+
+
+class Call(Q):
+    def __init__(self, w, give):
+        super().__init__(w)
+        self.give = give
+
+    def __call__(self, *a):
+        return self.w.call("call", (self, *a), {}, self.give, ERR)
+
+
+class Places:
+    """os.path: its functions are asked for by calls, and are called by calls"""
+
+    def __init__(self, w):
+        self.w = w
+
+    islink = property(lambda s: s.w.call("path.islink", (), {}, lambda w: Call(w, lambda w: w.rng.random() < .3 if w.rng.random() < .9 else truth(w))))
+    join = property(lambda s: s.w.call("path.join", (), {}, lambda w: Call(w, spot)))
+    samestat = property(lambda s: s.w.call("path.samestat", (), {}, lambda w: Call(w, lambda w: w.rng.random() < .9 if w.rng.random() < .9 else truth(w))))
+
+
+class Known:
+    """The lists that are known by a number"""
+
+    def __init__(self, w):
+        object.__setattr__(self, "all", {})
+        object.__setattr__(self, "w", w)
+
+    def __setattr__(self, n, v):
+        self.all[n][:] = v
+
+
+def tree(w):
+    """The outside of walk and fwalk; w.known are the lists that the caller has got"""
+    r = w.rng
+    w.bad = r.choice([0, 0, 0, .01, .03, .1])
+    w.known, w.fresh, w.scans, w.fds = Known(w), {}, 0, 50
+    w.limit = r.choice([2, 5, 12, 25])
+
+    def number():
+        w.bad, old = 0, w.bad
+        w.sets, sets = (), w.sets
+        try:
+            return w.call("new list", (), {}, lambda w: w.obj()).n
+        finally:
+            w.bad, w.sets = old, sets
+    w.number = number
+
+    def scan(top):
+        def give(w):
+            x = Entries(w)
+            w.scans += 1
+            x.left = r.randrange(5) if w.scans < w.limit else 0
+            x.fd = top if w.descriptors else None
+            return x
+        return w.call("scandir", (top,), {}, give, ERR)
+
+    def opened(w):
+        w.fds += 1
+        return w.fds if r.random() < .9 else w.obj()
+
+    def fspath(top):
+        v = w.call("fspath", (top,), {}, spot)
+        if w.descriptors:
+            w.number()
+        return v
+    BYTES.w = w
+    is_ = lambda x, c: isinstance(x, c) if c is not BYTES else w.call("isinstance", (x, c), {}, lambda w: w.rng.random() < .5) if isinstance(x, P.Obj) else False  # always a bool
+    a, b = r.choice([(0, 2048), (0, 2048), (4, 1), (3, 6), (2 ** 70, 1)])
+    return [["os.O_RDONLY", val(a)], ["os.O_NONBLOCK", val(b)]], Patch(
+        (O, "path", Places(w)), (O, "fspath", fspath), (O, "scandir", scan), (O, "sys", types.SimpleNamespace(audit=w.fn("sys.audit"))), (O, "isinstance", is_), (O, "bytes", BYTES),
+        (O, "stat", w.fn("stat", Stat, ERR)), (O, "open", w.fn("open", opened, ERR)), (O, "close", w.fn("close", None, ERR)), (O, "fsencode", w.fn("fsencode", Way2)), (O, "O_RDONLY", a), (O, "O_NONBLOCK", b),
+        (O, "st", types.SimpleNamespace(S_ISDIR=w.fn("st.S_ISDIR", lambda w: w.rng.random() < .9 if w.rng.random() < .9 else truth(w)))))
+
+
+def given_out(w, t):
+    """A tuple of walk or fwalk, with the numbers of its lists"""
+    n = w.fresh[id(t[3])][1:] if len(t) == 4 else (w.number(), w.number())
+    w.known.all.update(zip(map(str, n), t[1:3]))
+    return Tup([t[0], *map(P.Obj, n), *t[3:]])
+
+
+def use(w, g):
+    """The caller: it changes the lists, goes on, or throws something into the generator"""
+    r = w.rng
+    names = lambda: [entry_name(w) for _ in range(r.randrange(4))]
+    more = r.random() < .3
+    ask = lambda: next(g)
+    while True:
+        try:
+            t = ask()
+        except StopIteration:
+            return None
+        t = given_out(w, t)
+        w.sets = [(w.known, "list ", [lambda w: (r.choice(list(w.known.all)), names())])] if more and w.scans < w.limit else ()
+        try:
+            w.call("yield", (t,))
+        except BaseException as e:
+            error = e
+            ask = lambda: g.throw(error)
+            continue
+        ask = lambda: next(g)
+        if r.random() < .3 and w.scans < w.limit:
+            n = str(t[1].n)
+            l = w.known.all[n]
+            how = r.randrange(5)
+            if how == 0:
+                del l[r.randrange(len(l) + 1):]
+            elif how == 1:
+                l.reverse()
+            elif how == 2:
+                l[:] = names()
+            elif how == 3:
+                l.append(entry_name(w))
+            else:
+                l.clear()
+            w.script[-1][2].append(["list " + n, val(list(l))])
+
+
+def handler(w):
+    return None if w.rng.random() < .4 else Fn(w)
+
+
+def going(w):
+    r = w.rng
+    return r.random() < .5 if r.random() < .9 else truth(w)
+
+
+def op_walk(w):
+    r = w.rng
+    w.descriptors = False
+    attrs, patch = tree(w)
+    top = thing(w)
+    left = [None if r.random() < .4 else [g(w)] for g in (going, handler, lambda w: O._walk_symlinks_as_files if r.random() < .2 else going(w))]
+    k = {n: v[0] for n, v in zip(("topdown", "onerror", "followlinks"), left) if v}
+    place = []
+    for n in ("topdown", "onerror", "followlinks"):
+        if n not in k or r.random() < .3:
+            break
+        place.append(k.pop(n))
+
+    def run():
+        with patch:
+            return use(w, O.walk(top, *place, **k))
+    return [top], run, attrs, left
+
+
+def op_fwalk(w):
+    r = w.rng
+    w.descriptors = True
+    attrs, patch = tree(w)
+    left = [None if r.random() < .4 else [g(w)] for g in (thing, going, handler, going, lambda w: r.choice([None, 3, w.obj()]))]
+    k = {n: v[0] for n, v in zip(("top", "topdown", "onerror", "follow_symlinks", "dir_fd"), left) if v}
+    place = []
+    for n in ("top", "topdown", "onerror"):
+        if n not in k or r.random() < .3:
+            break
+        place.append(k.pop(n))
+
+    def run():
+        with patch:
+            return use(w, O.fwalk(*place, **k))
+    return [], run, attrs, left
+
+
+def op_fwalkStep(w):
+    r = w.rng
+    w.descriptors = True
+    attrs, patch = tree(w)
+    fd = r.choice([None, 3])
+
+    def member():
+        k = r.random()
+        if k < .7:
+            p = spot(w)
+            return 0, (r.random() < .3, fd, p, r.choice([p, entry_name(w)]), None if r.random() < .5 else Entry(w))
+        if k < .85:
+            d, f = [entry_name(w)], [entry_name(w)]
+            t = (spot(w), d, f, w.obj())
+            w.fresh[id(t[3])] = t[3], w.obj().n, w.obj().n
+            return 1, t
+        return 2, r.choice([7, 8, w.obj()])
+    stack = [member() for _ in range(r.choice([0, 1, 1, 2, 3]))]
+    n = w.obj().n
+
+    def shown():
+        return [Tup([a, given_out(w, v) if a == 1 else Tup(v) if a == 0 else v]) for a, v in stack]
+    attrs.append(["list %d" % n, val(shown())])
+    w.known.all.clear()
+    b, t, o, f = r.random() < .3, going(w), handler(w), going(w)
+
+    def run():
+        with patch:
+            return use(w, O._fwalk(stack, b, t, o, f))
+    return [P.Obj(n), b, t, o, f], run, attrs, [], (n, shown)
 
 
 # ---- exec*, spawn*
@@ -781,7 +1060,7 @@ def error_text(e):
 
 PASS = {"execl": "fl", "execle": "fl", "execlp": "fl", "execlpe": "fl", "execvp": "fa", "execvpe": "fae", "spawnv": "mfa", "spawnve": "mfae", "spawnvp": "mfa", "spawnvpe": "mfae", "spawnl": "mfl", "spawnle": "mfl", "spawnlp": "mfl", "spawnlpe": "mfl"}
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")} | {f: passer(f, sig) for f, sig in PASS.items()}
-WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6, "envRepr": 2, "envIter": 2, "envGet": 2, "popen": 4, "fdopen": 3, "wrapClose": 3, "fspath": 5, "fscodec": 2, "createMapping": 5, "reloadEnviron": 3, "exportsList": 2}
+WEIGHTS = {"walk": 14, "fwalk": 14, "fwalkStep": 8, "makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6, "envRepr": 2, "envIter": 2, "envGet": 2, "popen": 4, "fdopen": 3, "wrapClose": 3, "fspath": 5, "fscodec": 2, "createMapping": 5, "reloadEnviron": 3, "exportsList": 2}
 
 
 def gen_case(rng):
@@ -797,6 +1076,9 @@ def gen_case(rng):
     except BaseException as e:
         r = ["exc", type(e).__name__, val(error_text(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
+    if isinstance(holder, tuple):  # the stack of _fwalk
+        now = [[val(holder[1]())]]
+        return {"mod": "textlibs", "fn": "os.run", "op": name, "args": args, "left": left, "attrs": attrs, "script": w.script, "names": ["list %d" % holder[0]], "_py": [r, w.log, now]}
     names = [] if holder is None else FIELDS if isinstance(holder, O._Environ) else ["_stream", "_proc"]
     now = [[val(vars(holder)[n])] if n in vars(holder) else None for n in names]
     return {"mod": "textlibs", "fn": "os.run", "op": name, "args": args, "left": left, "attrs": attrs, "script": w.script, "names": ["self." + n for n in names], "_py": [r, w.log, now]}
