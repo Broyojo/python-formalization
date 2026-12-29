@@ -425,9 +425,10 @@ theorem endDateTime_iff {d w s y} : EndDateTimeAt d w s y ↔ y = endDateTime d 
   refine got_iff (fun _ => makeDate_iff) fun _ _ => own_iff fun _ => ifV_iff (fun _ => ?_) fun _ => ?_ <;> simp only [bind_run]
   · exact on_iff fun _ _ => pushV_iff (fun _ _ => Iff.rfl) fun _ => Iff.rfl
   · exact pushV_iff (fun _ _ => Iff.rfl) fun _ => Iff.rfl
-def endValue (data : V) : M V := do ifV (← ua "self._value") (endString data) (return .none)
-def EndValueAt (data : V) (w : World) (s : S) (y : R V) : Prop := Own s "self._value" "Unmarshaller" y fun v => IfV v w s y (EndStringAt data w · y) fun s => y = (.ok .none, s)
-theorem endValue_iff {d w s y} : EndValueAt d w s y ↔ y = endValue d w s := by unfold endValue ua; rw [bind_run]; exact own_iff fun _ => ifV_iff (fun _ => endString_iff) fun _ => Iff.rfl
+/-- self.end_string is that of this class, or the own one of a subclass. -/
+def endValue (data : V) : M V := do ifV (← ua "self._value") (do let _ ← through "self.end_string" [data] (endString data); return .none) (return .none)
+def EndValueAt (data : V) (w : World) (s : S) (y : R V) : Prop := Own s "self._value" "Unmarshaller" y fun v => IfV v w s y (fun s => Got (fun z => Through "self.end_string" [data] w s z (EndStringAt data w · z)) y fun _ s => y = (.ok .none, s)) fun s => y = (.ok .none, s)
+theorem endValue_iff {d w s y} : EndValueAt d w s y ↔ y = endValue d w s := by unfold endValue ua; rw [bind_run]; exact own_iff fun _ => ifV_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => through_iff fun _ => endString_iff) fun _ _ => Iff.rfl) fun _ => Iff.rfl
 def endMethodName (data : V) : M V := do
   let d ← decoded data
   let _ ← putA "self._methodname" d

@@ -41,7 +41,7 @@ Lib/xmlrpc/client.py	547	551	Marshaller.dump_bytes	dump_bytes(self, value, write
 Lib/xmlrpc/client.py	555	565	Marshaller.dump_array	dump_array(self, value, write)	modelled	xmlrpc-marshaller	
 Lib/xmlrpc/client.py	569	584	Marshaller.dump_struct	dump_struct(self, value, write, escape=escape)	modelled	xmlrpc-marshaller	
 Lib/xmlrpc/client.py	587	590	Marshaller.dump_datetime	dump_datetime(self, value, write)	modelled	xmlrpc-marshaller	
-Lib/xmlrpc/client.py	593	601	Marshaller.dump_instance	dump_instance(self, value, write)	todo		withdrawn: dump_instance calls self.dump_struct, the law calls the dump_struct of this class: a subclass that overrides it is admitted (its name is in the error texts) and differs. State the call through self, or the limit (verdict changed after the review); entries were xmlrpc-marshaller
+Lib/xmlrpc/client.py	593	601	Marshaller.dump_instance	dump_instance(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xr
 Lib/xmlrpc/client.py	625	635	Unmarshaller.__init__	__init__(self, use_datetime=False, use_builtin_types=False)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	637	643	Unmarshaller.close	close(self)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	645	646	Unmarshaller.getmethodname	getmethodname(self)	modelled	xmlrpc-unmarshaller	
@@ -49,7 +49,7 @@ Lib/xmlrpc/client.py	651	652	Unmarshaller.xml	xml(self, encoding, standalone)	mo
 Lib/xmlrpc/client.py	655	664	Unmarshaller.start	start(self, tag, attrs)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	666	667	Unmarshaller.data	data(self, text)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	669	680	Unmarshaller.end	end(self, tag)	modelled	xmlrpc-unmarshaller	
-Lib/xmlrpc/client.py	685	696	Unmarshaller.end_dispatch	end_dispatch(self, tag, data)	todo		withdrawn: the law demands the mark of a missing shape when str() gives an instance of a subclass of str, and entry xmlrpc-unmarshaller does not say so (the other entries do): 3.15.2 keeps the stripped text (end_dispatch('dateTime.iso8601', object) runs the law of end_dateTime); add the sentence. The cut name itself is mended; entries were xmlrpc-unmarshaller
+Lib/xmlrpc/client.py	685	696	Unmarshaller.end_dispatch	end_dispatch(self, tag, data)	todo	xmlrpc-unmarshaller	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xr
 Lib/xmlrpc/client.py	703	705	Unmarshaller.end_nil	end_nil(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	708	715	Unmarshaller.end_boolean	end_boolean(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	718	720	Unmarshaller.end_int	end_int(self, data)	modelled	xmlrpc-unmarshaller-ends	
@@ -59,8 +59,8 @@ Lib/xmlrpc/client.py	739	743	Unmarshaller.end_string	end_string(self, data)	mode
 Lib/xmlrpc/client.py	747	751	Unmarshaller.end_array	end_array(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	754	762	Unmarshaller.end_struct	end_struct(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	765	771	Unmarshaller.end_base64	end_base64(self, data)	modelled	xmlrpc-unmarshaller-ends	
-Lib/xmlrpc/client.py	774	779	Unmarshaller.end_dateTime	end_dateTime(self, data)	todo		withdrawn: the law demands the mark of a missing shape when str() gives an instance of a subclass of str, and entry xmlrpc-unmarshaller-ends does not say so (the other entries do): 3.15.2 keeps the stripped text (run with an object as data, which 'for any data' includes); add the sentence. The cut name itself is mended; entries were xmlrpc-unmarshaller-ends
-Lib/xmlrpc/client.py	782	786	Unmarshaller.end_value	end_value(self, data)	todo		withdrawn: end_value calls self.end_string, the law calls the end_string of this class: a subclass that overrides it is admitted (its name is in the error texts) and differs. State the call through self, or the limit (verdict changed after the review); entries were xmlrpc-unmarshaller-ends
+Lib/xmlrpc/client.py	774	779	Unmarshaller.end_dateTime	end_dateTime(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xr
+Lib/xmlrpc/client.py	782	786	Unmarshaller.end_value	end_value(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Xr
 Lib/xmlrpc/client.py	789	790	Unmarshaller.end_params	end_params(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	793	794	Unmarshaller.end_fault	end_fault(self, data)	modelled	xmlrpc-unmarshaller-ends	
 Lib/xmlrpc/client.py	797	801	Unmarshaller.end_methodName	end_methodName(self, data)	modelled	xmlrpc-unmarshaller-ends	

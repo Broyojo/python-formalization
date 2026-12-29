@@ -22,11 +22,12 @@ theorem sslInit_iff {h p c t w s y} : SslInitAt h p c t w s y ↔ y = sslInit h 
 def sslSocket (timeout : V) : M V := do
   let sock ← call "IMAP4._create_socket" [cls "self", timeout]
   let c ← im "ssl_context"
-  attrFirst c "wrap_socket" (do call "wrap_socket" [c, sock] [(cs "server_hostname", ← im "host")])
-/-- The plain socket is made first; the context wraps it for the host. -/
-def SslSocketAt (timeout : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "IMAP4._create_socket" [cls "self", timeout] s) y fun sock s => Im s "ssl_context" y fun c => AttrFirst c "wrap_socket" s y (Im s "host" y fun h => y = w.ask "wrap_socket" [c, sock] s [(cs "server_hostname", h)])
+  let f ← method ".wrap_socket" c []
+  callK f [sock] [(cs "server_hostname", ← im "host")]
+/-- The plain socket is made first; the wrap_socket of the context is looked up, then the host, and it is called with both. -/
+def SslSocketAt (timeout : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "IMAP4._create_socket" [cls "self", timeout] s) y fun sock s => Im s "ssl_context" y fun c => Got (Method ".wrap_socket" c [] [] w s) y fun f s => Im s "host" y fun h => CallK f [sock] [(cs "server_hostname", h)] w s y
 theorem sslSocket_iff {t w s y} : SslSocketAt t w s y ↔ y = sslSocket t w s := by
-  unfold sslSocket; simp only [bind_run]; exact on_iff fun _ _ => im_iff fun _ => attrFirst_iff (by rw [bind_run]; exact im_iff fun _ => Iff.rfl)
+  unfold sslSocket; simp only [bind_run]; exact on_iff fun _ _ => im_iff fun _ => got_iff (fun _ => method_iff) fun _ _ => im_iff fun _ => callK_iff
 /-- One call, and None -/
 def onlyCall (f : String) (args : List V) : M V := do let _ ← call f args; return .none
 def OnlyCall (f : String) (args : List V) (w : World) (s : S) (y : R V) : Prop := On (w.ask f args s) y fun _ s => y = (.ok .none, s)

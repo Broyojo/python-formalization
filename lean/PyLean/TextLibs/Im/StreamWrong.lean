@@ -37,9 +37,12 @@ theorem sslS_wrong {p} (t l s) (d : look attrsX (p t (tell l) s) ≠ look attrsX
 /-- The plain socket is given. -/
 theorem sslS_wrong1 : ¬L1 SslSocketAt (fun t => call "IMAP4._create_socket" [cls "self", t]) := sslS_wrong .none [.ok (.obj 3), .ok (.obj 4)] (have_ [("self.ssl_context", .obj 1), ("self.host", st "h")]) (by decide +kernel)
 /-- The name of the host is not checked. -/
-theorem sslS_wrong2 : ¬L1 SslSocketAt (fun t => relog "wrap_socket" (fun k => { k with kw := [] }) (sslSocket t)) := sslS_wrong .none [.ok (.obj 3), .ok (.obj 4)] (have_ [("self.ssl_context", .obj 1), ("self.host", st "h")]) (by decide +kernel)
+theorem sslS_wrong2 : ¬L1 SslSocketAt (fun t => relog "call" (fun k => { k with kw := [] }) (sslSocket t)) := sslS_wrong .none [.ok (.obj 3), .ok (.obj 4)] (have_ [("self.ssl_context", .obj 1), ("self.host", st "h")]) (by decide +kernel)
 /-- The timeout is left out. -/
 theorem sslS_wrong3 : ¬L1 SslSocketAt (fun _ => sslSocket .none) := sslS_wrong (.int 5) [.ok (.obj 3), .ok (.obj 4)] (have_ [("self.ssl_context", .obj 1), ("self.host", st "h")]) (by decide +kernel)
+/-- The host is read before the method. -/
+theorem sslS_wrong5 : ¬L1 SslSocketAt (fun t => do let k ← call "IMAP4._create_socket" [cls "self", t]; let c ← im "ssl_context"; let h ← im "host"; callK (← method ".wrap_socket" c []) [k] [(cs "server_hostname", h)]) :=
+  sslS_wrong .none [.ok (.obj 3), .error (attrX .none "wrap_socket")] (have_ [("self.ssl_context", .obj 1)]) (by decide +kernel)
 /-- Without a context the socket stays plain. -/
 theorem sslS_wrong4 : ¬L1 SslSocketAt (fun t => tryX (sslSocket t) ["AttributeError"] fun _ => return .obj 3) := sslS_wrong .none [.ok (.obj 3)] e0 (by decide +kernel)
 theorem sslO_wrong {p} (h q t l) (d : look attrsX (p h q t (tell l) e0) ≠ look attrsX (sslOpenA h q t (tell l) e0)) : ¬SslOpenLaw p := fun L => law_wrong (fun _ _ _ => onlyCall_iff) attrsX _ _ d (L h q t _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) _ _)

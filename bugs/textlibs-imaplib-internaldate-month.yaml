@@ -1,0 +1,43 @@
+id: textlibs-imaplib-internaldate-month
+title: "imaplib.Internaldate2tuple raises KeyError, and not None, for a month that is none"
+priority: P4
+kind: doc-mismatch
+module: textlibs
+files: [Lib/imaplib.py]
+functions: ["Internaldate2tuple"]
+summary: |
+  Internaldate2tuple gives None for a response of a wrong format. The pattern InternalDate takes every
+  capital letter with two small ones as a month, and the month is then looked up in Mon2num without a check.
+  So "25-Foo-2000" ends with KeyError: b'Foo'.
+likelihood: |
+  Low. A server has to send a date with a name of a month that is not one of RFC 3501.
+maybe_intended: |
+  Possibly. A date with day 39 or hour 99 gives a result without an error, so the function does not claim to
+  check values, and a maintainer can say that the format is right and only the value is wrong.
+reproducer: |
+  import imaplib
+  assert imaplib.Internaldate2tuple(b'25 (INTERNALDATE "01-FOO-2000 11:30:00 +0000")') is None
+  try:
+      print(imaplib.Internaldate2tuple(b'25 (INTERNALDATE "01-Foo-2000 11:30:00 +0000")'))
+  except KeyError as e:
+      print("KeyError", e)
+      print("REPRODUCED textlibs-imaplib-internaldate-month")
+expected: |
+  None, as for "01-FOO-2000".
+observed: |
+  python3 3.15.2, main and 3.14: KeyError b'Foo'. REPRODUCED on all three, twice.
+promised_by: |
+  Lib/imaplib.py:1897-1898 ("The return value is a time.struct_time tuple or None if the string has wrong
+  format.") and Doc/library/imaplib.rst:132-134 (the same sentence about the input).
+cause: |
+  Lib/imaplib.py:1905: `mon = Mon2num[mo.group('mon')]`, where the pattern of :108-112 has [A-Z][a-z][a-z].
+possible_fix: |
+  Return None when Mon2num has no such month, or list the twelve names in the pattern.
+duplicates:
+  issues:
+    - {number: 55148, state: closed, relation: related (KeyError for every month as keys were str), reason: "fixed in 3.2, another cause"}
+  queries: ["Internaldate2tuple", "Internaldate2tuple KeyError", "imaplib Internaldate2tuple month", "imaplib INTERNALDATE invalid month KeyError", "imaplib Mon2num", "imaplib INTERNALDATE wrong format None",
+            "imaplib Mon2num KeyError", "imaplib date month KeyError", "Internaldate2tuple None wrong format"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.MonthOrNone
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.monthOrNone_refuted

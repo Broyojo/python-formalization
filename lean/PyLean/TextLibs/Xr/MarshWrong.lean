@@ -163,6 +163,9 @@ theorem dumpInstance_wrong3 : ¬Ln (fun n => DumpInstanceAt (DumpAt n) n) (fun n
   noN (m := instanceA) (dumpInstance_iff fun _ _ _ => dump_iff) 3 (.obj 1) outW ["out"] (tell [ok (cls "Binary"), ok lt1, ok (.int 7)]) mS (by decide +kernel)
 theorem dumpInstance_wrong4 : ¬Ln (fun n => DumpInstanceAt (DumpAt n) n) (fun n v W => rebased "UnicodeError" (instanceA n v W)) :=
   noN (m := instanceA) (dumpInstance_iff fun _ _ _ => dump_iff) 3 (.obj 1) outW [] (tell [ok (cls "C"), ok (dictV [(st "a", bytesV (cs "a"))]), ok (.int 7), ok (bytesV [200])]) mS (by decide +kernel)
+/-- The dump_struct of a subclass is not asked. -/
+theorem dumpInstance_wrong5 : ¬Ln (fun n => DumpInstanceAt (DumpAt n) n) (fun n v W => unseen "own " (instanceA n v W)) :=
+  noN (m := instanceA) (dumpInstance_iff fun _ _ _ => dump_iff) 3 (.obj 1) outW ["out"] (tell [ok (cls "C"), ok lt1, ok (.int 7)]) (mS [("own self.dump_struct", .bool true)]) (by decide +kernel)
 /-- An unknown type is written by its text. -/
 theorem dump_wrong1 : ¬Ln DumpAt (fun n v W => if known v = true then dumpM n v W else do let _ ← call "type" [v]; dumpUnicode (.str (← strM v)) W none) := noN dump_iff 3 (.obj 1) outW ["out"] (tell [ok (.obj 2), no, ok (.obj 2), ok (st "C")]) mS (by decide +kernel)
 def dumpBy (mro has : Bool) : Nat → V → V → M V

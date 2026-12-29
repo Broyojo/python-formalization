@@ -655,6 +655,11 @@ def op_marshInit(w):
 MARSH = ["memo", "data", "encoding", "allow_none", "write"]
 
 
+def with_own(w, c, name):
+    """A subclass of c with a method of its own under this name, whose call is told"""
+    return type(c.__name__, (c,), {name: lambda self, *a: w.call("self." + name, a, {}, thing)})
+
+
 def marsh(method, give, own=False):
     """A method of a Marshaller, with a list or an object that is written to; own says whether escape is a parameter"""
     def op(w):
@@ -662,6 +667,9 @@ def marsh(method, give, own=False):
         w.marsh = True
         r = w.rng
         cl = subclass(w, C.Marshaller)
+        of_sub = method in ("dump_instance", "_Marshaller__dump", "dumps") and r.random() < .25
+        if of_sub:
+            cl = with_own(w, cl, "dump_struct")
         o = cl.__new__(cl)
         new = {"memo": lambda w: {i: None for i in r.sample(range(9), r.choice([0, 0, 1, 3]))}, "allow_none": lambda w: r.choice([True, True, False, Thing(w), 0])}
         for n, f in new.items():
@@ -671,7 +679,7 @@ def marsh(method, give, own=False):
             o.write = 5
         if r.random() < .2:
             w.sets = [(o, "self.", [lambda w: (lambda n: (n, new[n](w)))(r.choice(list(new)))])]
-        attrs = named(o) + [["self." + n, val(v)] for n, v in vars(o).items()]
+        attrs = named(o) + [["self." + n, val(v)] for n, v in vars(o).items()] + ([["own self.dump_struct", True]] if of_sub else [])
         v, args, left, extra = give(w), [], [], []
         out = [r.choice(WORDS) for _ in range(r.randrange(3))]
         if method == "dumps":
@@ -745,6 +753,9 @@ def unm(f, give):
         w.marsh = w.unm = MADE[0] = True
         r = w.rng
         cl = subclass(w, U)
+        of_sub = f in ("end", "end_dispatch") and r.random() < .25
+        if of_sub:
+            cl = with_own(w, cl, "end_string")
         o = cl.__new__(cl)
         stack = [on_stack(w) for _ in range(r.randrange(7))]
         STACK[0] = stack
@@ -761,7 +772,7 @@ def unm(f, give):
             o._stack = stack
         if there(w, o, .99):
             o.append = stack.append if r.random() < .93 and "_stack" in vars(o) else r.choice([Thing(w), 5])  # when there is a _stack, append is that of this list
-        attrs = named(o) + [["self." + k, val(v)] for k, v in vars(o).items()]
+        attrs = named(o) + [["self." + k, val(v)] for k, v in vars(o).items()] + ([["own self.end_string", True]] if of_sub else [])
         if r.random() < .15:
             new["_stack"] = lambda w: [on_stack(w) for _ in range(r.randrange(4))]
             w.sets = [(o, "self.", [lambda w: (lambda k: (k, new[k](w)))(r.choice([*new, "_stack"]))])]

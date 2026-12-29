@@ -60,15 +60,21 @@ def sayF (pre : String) (get : M V) : M V := say 4 (do let t ← fmt (← get); 
 def SayF (pre : String) (Get : S → R V → (V → S → Prop) → Prop) (w : World) (s : S) (y : R V) : Prop := Say 4 (fun s x => Get s x fun v s => Fmt v w s x fun t s => x = (.ok (.str (cs pre ++ t)), s)) w s y
 theorem sayF_iff {pre get Get w s y} (h : ∀ s x K k, (∀ v s, K v s ↔ x = k v s) → (Get s x K ↔ x = Then (get w s) k)) : SayF pre Get w s y ↔ y = sayF pre get w s :=
   say_iff fun _ _ => by simp only [bind_run]; exact h _ _ _ _ fun _ _ => fmt_iff fun _ _ => Iff.rfl
-/-- The command ended before IDLE began: NO is an error with its data, and another end is an abort with the response. -/
+/-- `imap.tagged_commands` and then `self._tag`, for the key of one look into the dict -/
+def tagOf : M V := do let _ ← im "tagged_commands"; idl "_tag"
+def TagOf {β : Type} (s : S) (y : R β) (K : V → Prop) : Prop := Im s "tagged_commands" y fun _ => Idl s "_tag" y K
+theorem tagOf_iff {β : Type} {w s} {y : R β} {K : V → Prop} {k : V → S → R β} (h : ∀ v, K v ↔ y = k v s) : TagOf s y K ↔ y = Then (tagOf w s) k := by
+  unfold tagOf; rw [bind_run, then_then]; exact im_iff fun _ => idl_iff h
+/-- The command ended before IDLE began, and the tag is read once for the dict and the KeyError: NO is an error with its data, and another end is an abort with the response. -/
 def ended (resp : V) : M V := do
-  let (typ, data) ← unpack2 (← onSome (← popK "tagged_commands" (← idl "_tag")) (fun v => return v) (do noKey (← idl "_tag")))
+  let tag ← tagOf
+  let (typ, data) ← unpack2 (← onSome (← popK "tagged_commands" tag) (fun v => return v) (noKey tag))
   ifV (← cmpM .eq typ (st "NO")) (do let t ← fmt data; raise (errX (cs "idle denied: " ++ t))) (do let t ← fmt resp; raise (abortX (cs "unexpected status response: " ++ t)))
-def Ended (resp : V) (w : World) (s : S) (y : R V) : Prop := Idl s "_tag" y fun tag => Got (PopK "tagged_commands" tag w s) y fun o s => Got (fun z => OnSome o (fun v => z = (.ok v, s)) (Idl s "_tag" z fun tag => NoKey tag s z)) y fun r s => Unpack2 r w s y fun typ data s =>
+def Ended (resp : V) (w : World) (s : S) (y : R V) : Prop := TagOf s y fun tag => Got (PopK "tagged_commands" tag w s) y fun o s => Got (fun z => OnSome o (fun v => z = (.ok v, s)) (NoKey tag s z)) y fun r s => Unpack2 r w s y fun typ data s =>
   Got (CmpAt .eq typ (st "NO") w s) y fun b s => IfV b w s y (fun s => Fmt data w s y fun t s => y = (.error (errX (cs "idle denied: " ++ t)), s)) fun s => Fmt resp w s y fun t s => y = (.error (abortX (cs "unexpected status response: " ++ t)), s)
 theorem ended_iff {r w s y} : Ended r w s y ↔ y = ended r w s := by
   unfold ended; simp only [bind_run]
-  refine idl_iff fun _ => got_iff (fun _ => popK_iff) fun _ _ => got_iff (fun _ => onSome_iff (fun _ => Iff.rfl) (by rw [bind_run]; exact idl_iff fun _ => noKey_iff)) fun _ _ => unpack2_iff fun _ _ _ => ?_
+  refine tagOf_iff fun _ => got_iff (fun _ => popK_iff) fun _ _ => got_iff (fun _ => onSome_iff (fun _ => Iff.rfl) noKey_iff) fun _ _ => unpack2_iff fun _ _ _ => ?_
   simp only [bind_run]
   exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact fmt_iff fun _ _ => Iff.rfl) fun _ => by rw [bind_run]; exact fmt_iff fun _ _ => Iff.rfl
 /-- `while resp := imap._get_response(): if imap.tagged_commands[self._tag]: ...` -/
@@ -76,15 +82,15 @@ def awaitIdle : Nat → M V
   | 0 => raise fuelX
   | n + 1 => do
     let resp ← call "self._get_response"
-    ifV resp (do ifV (← atK "tagged_commands" (← idl "_tag")) (ended resp) (awaitIdle n)) (return .none)
+    ifV resp (do ifV (← atK "tagged_commands" (← tagOf)) (ended resp) (awaitIdle n)) (return .none)
 def AwaitIdle (w : World) (y : R V) : Nat → S → Prop
   | 0, s => y = (.error fuelX, s)
-  | n + 1, s => On (w.ask "self._get_response" [] s) y fun resp s => IfV resp w s y (fun s => Idl s "_tag" y fun tag => Got (AtK "tagged_commands" tag w s) y fun r s => IfV r w s y (fun s => Ended resp w s y) fun s => AwaitIdle w y n s) fun s => y = (.ok .none, s)
+  | n + 1, s => On (w.ask "self._get_response" [] s) y fun resp s => IfV resp w s y (fun s => TagOf s y fun tag => Got (AtK "tagged_commands" tag w s) y fun r s => IfV r w s y (fun s => Ended resp w s y) fun s => AwaitIdle w y n s) fun s => y = (.ok .none, s)
 theorem await_iff {w y} : ∀ n s, AwaitIdle w y n s ↔ y = awaitIdle n w s
   | 0, _ => Iff.rfl
   | n + 1, s => by
     unfold AwaitIdle awaitIdle; rw [bind_run]
-    exact on_iff fun _ _ => ifV_iff (fun _ => by simp only [bind_run]; exact idl_iff fun _ => got_iff (fun _ => atK_iff) fun _ _ => ifV_iff (fun _ => ended_iff) fun _ => await_iff n _) fun _ => Iff.rfl
+    exact on_iff fun _ _ => ifV_iff (fun _ => by simp only [bind_run]; exact tagOf_iff fun _ => got_iff (fun _ => atK_iff) fun _ _ => ifV_iff (fun _ => ended_iff) fun _ => await_iff n _) fun _ => Iff.rfl
 theorem await_le : ∀ n, Le (awaitIdle n) (awaitIdle (n + 1))
   | 0 => le_none _
   | n + 1 => le_bind (le_refl _) fun _ => le_ifV (le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_ifV (le_refl _) (await_le n)) (le_refl _)

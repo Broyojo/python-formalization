@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Xs.Diff
 import PyLean.TextLibs.Im.Dates
-import PyLean.TextLibs.Im.Answer
+import PyLean.TextLibs.Im.Reads
 import PyLean.TextLibs.Im.Calls
 import PyLean.TextLibs.Im.Idle
 import PyLean.TextLibs.Im.Stream
@@ -42,6 +42,12 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "getCaps", _, _ => return getCapabilities
   | "refresh", _, [c] => return refreshCapabilities (dflt c (.bool false))
   | "response", _, [t] => return getResponse 60 (dflt t (.bool false))
+  | "reads", [pre, stream, tc], _ =>
+    let pre := (rawOf pre).getD []
+    let s0 : S := { attrs := fun n => [(cs "self.debug", V.int 0), (cs "self._encoding", st "ascii"), (cs "self.tagre", tagreV pre), (cs "self.Literal", literalV), (cs "self.Untagged_status", statusV), (cs "self.tagged_commands", tc), (cs "the stream", stream), (cs "the answers", V.list []), (cs "self.continuation_response", .none)].lookup n }
+    let (r, s) := getResponse 60 (.bool false) (wire pre) s0
+    let at_ (n : String) : V := (s.attrs (cs n)).getD .none
+    return do let v ← (fun _ s => (r, s) : M V); return Dt.tupleV [v, at_ "self.tagged_commands", at_ "self.continuation_response", at_ "the answers", at_ "the stream", V.list [untaggedresponseP, continuationP, responsecodeP, literalV, statusV, tagreV pre]]
   | "tagged", [t], [e] => return getTagged t (dflt e (.bool false)) 60
   | "untagged", [t, d, n], _ => return untaggedResponse t d n
   | "check", [], _ => return check

@@ -160,6 +160,13 @@ theorem flags_wrong4 : ¬L1 ParseFlagsAt (fun v => do match lastAt flagsHere (�
 /-- A list -/
 theorem flags_wrong5 : ¬L1 ParseFlagsAt (fun v => do match Dt.tupleOf (← parseFlags v) with | some l => return V.list l | none => raise badShape) := flags_wrong (b8 "FLAGS (a)") (by decide +kernel)
 
+/-- For bytes, when timegm and localtime give something, so does Internaldate2tuple: "a time.struct_time tuple or None if the string has wrong format". -/
+def MonthOrNone : Prop := ∀ (t : T) (w : World) (s : S), (∀ c s, ∃ v, (w.run c s).1 = .ok v) → ∃ v, (internaldate (bytesV t) w s).1 = .ok v
+theorem monthOrNone_refuted : ¬MonthOrNone := fun h => by
+  obtain ⟨v, e⟩ := h (cs "25 (INTERNALDATE \"01-Foo-2000 11:30:00 +0000\")") ⟨fun _ s => (.ok .none, s.attrs), fun _ _ => ([], none)⟩ e0 (fun _ _ => ⟨_, rfl⟩)
+  have k : (match (internaldate (bytesV (cs "25 (INTERNALDATE \"01-Foo-2000 11:30:00 +0000\")")) ⟨fun _ s => (.ok .none, s.attrs), fun _ _ => ([], none)⟩ e0).1 with | .error e => e.is "KeyError" | .ok _ => false) = true := by decide +kernel
+  rw [e] at k; exact Bool.false_ne_true k
+
 /-! ### Time2Internaldate -/
 def clocks : S := have_ [("time.daylight", .int 1), ("time.timezone", .int 18000), ("time.altzone", .int 14400)]
 def nineT (dst : Int) : V := Dt.tupleV ([2024, 7, 2, 3, 4, 5, 1, 184, dst].map .int)

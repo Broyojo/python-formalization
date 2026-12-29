@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Im.HelpWrong
-import PyLean.TextLibs.Im.Answer
+import PyLean.TextLibs.Im.Reads
 
 /-! The laws of the exchange of IMAP4 with the server (Lib/imaplib.py) for any function, and wrong functions that they refute -/
 
@@ -15,8 +15,8 @@ def CommandLaw (p : Nat → V → List V → M V) : Prop := (∀ n name args w s
 def SimpleLaw (p : V → List V → M V) : Prop := ∀ name args w s, SimpleAt name args w s (p name args w s)
 /-- A left out consume is False. -/
 def RefreshLaw (p : O → M V) : Prop := ∀ c v, Arg c (.bool false) v → ∀ w s, RefreshAt v w s (p c w s)
-/-- A left out start_timeout is False, for no timeout of its own. -/
-def ResponseLaw (p : Nat → O → M V) : Prop := (∀ n t v, Arg t (.bool false) v → ∀ w s, ResponseAt n v w s (p n t w s)) ∧ ∀ t, Settled fun n => p n t
+/-- A left out start_timeout is False, for no timeout of its own. The last part is what comes of the bytes that the server sends (Im/Reads.lean). -/
+def ResponseLaw (p : Nat → O → M V) : Prop := (∀ n t v, Arg t (.bool false) v → ∀ w s, ResponseAt n v w s (p n t w s)) ∧ (∀ t, Settled fun n => p n t) ∧ ReadsLaw p
 /-- A left out expect_bye is False. -/
 def TaggedLaw (p : Nat → V → O → M V) : Prop := (∀ n tag e v, Arg e (.bool false) v → ∀ w s, TaggedAt tag v w (p n tag e w s) n s) ∧ ∀ tag e, Settled fun n => p n tag e
 def UntaggedLaw (p : V → V → V → M V) : Prop := ∀ t d n w s, UntaggedAt t d n w s (p t d n w s)
@@ -26,7 +26,7 @@ def taggedA (n : Nat) (tag : V) (e : O) : M V := getTagged tag (dflt e (.bool fa
 def WireHere : Prop := L2 MatchAt matchS ∧ L0 NewTagAt newTag ∧ L0 GetLineAt getLine ∧ L2 AppendAt appendUntagged ∧ L0 CheckByeAt checkBye ∧ CommandLaw command ∧ SimpleLaw simpleCommand
 theorem wireHere : WireHere := ⟨fun _ _ _ _ => matchS_iff.2 rfl, fun _ _ => newTag_iff.2 rfl, fun _ _ => getLine_iff.2 rfl, fun _ _ _ _ => append_iff.2 rfl, fun _ _ => checkBye_iff.2 rfl, ⟨fun _ _ _ _ _ => command_iff.2 rfl, command_settled⟩, fun _ _ _ _ => simple_iff.2 rfl⟩
 def AnswerHere : Prop := L2 CompleteAt commandComplete ∧ L0 GetCapsAt getCapabilities ∧ RefreshLaw refreshA ∧ ResponseLaw responseA ∧ TaggedLaw taggedA ∧ UntaggedLaw untaggedResponse
-theorem answerHere : AnswerHere := ⟨fun _ _ _ _ => complete_iff.2 rfl, fun _ _ => getCaps_iff.2 rfl, fun _ _ h _ _ => by rw [arg_iff.1 h]; exact refresh_iff.2 rfl, ⟨fun _ _ _ h _ _ => by rw [arg_iff.1 h]; exact response_iff.2 rfl, fun _ => response_settled _⟩,
+theorem answerHere : AnswerHere := ⟨fun _ _ _ _ => complete_iff.2 rfl, fun _ _ => getCaps_iff.2 rfl, fun _ _ h _ _ => by rw [arg_iff.1 h]; exact refresh_iff.2 rfl, ⟨fun _ _ _ h _ _ => by rw [arg_iff.1 h]; exact response_iff.2 rfl, fun _ => response_settled _, reads⟩,
   ⟨fun _ _ _ _ h _ _ => by rw [arg_iff.1 h]; exact (tagged_iff _ _).2 rfl, fun tag e => settled fun n => tagged_le tag _ n⟩, fun _ _ _ _ _ => untagged_iff.2 rfl⟩
 
 def attrsN : List String := ["self.untagged_responses", "self.tagged_commands", "self._idle_responses", "self.mo", "self.literal", "self.tagnum", "self.capabilities", "self.continuation_response"]
@@ -210,4 +210,28 @@ def literalA : List A := [ok (b8 "* 1 FETCH ({2}"), no, yes, ok (b8 "FETCH"), ok
 theorem response_wrong7 : ¬ResponseLaw (fun n t w s => responseA n t ⟨fun c s => if c.fn = cs "_paren_depth" then (.ok (.int 0), s.attrs) else w.run c s, w.lines⟩ s) := response_wrong none literalA (respS []) (by decide +kernel)
 /-- The bracketed information is no response of its own. -/
 theorem response_wrong8 : ¬ResponseLaw (fun n t w s => match responseA n t w s with | (r, z) => (r, { z with log := z.log.take 8 })) := response_wrong none [ok (b8 "* OK [ALERT x]"), no, yes, ok (b8 "OK"), ok (b8 "[ALERT x]"), no, ok .none, yes, ok (b8 "ALERT"), ok (b8 "x")] (respS []) (by decide +kernel)
+/-- The body with other answers of the outside -/
+def bent (f : Call → S → Call) (n : Nat) (t : O) : M V := fun w s => responseA n t ⟨fun c s => w.run (f c s) s, w.lines⟩ s
+def netS (stream : String) : S := { attrs := upd (have_ [("the answers", V.nil), ("self.debug", .int 0), ("self._encoding", st "ascii"), ("self.tagre", tagreV (cs "AB")), ("self.Literal", literalV), ("self.Untagged_status", statusV), ("self.tagged_commands", dictV [])]).attrs (cs "the stream") (b8 stream) }
+theorem netS_wired (t : String) : Wired (cs "AB") [] (cs t) [] (netS t) := ⟨(upd_off rfl (by decide +kernel)).trans rfl, (upd_off rfl (by decide +kernel)).trans rfl, (upd_off rfl (by decide +kernel)).trans rfl, (upd_off rfl (by decide +kernel)).trans rfl, (upd_off rfl (by decide +kernel)).trans rfl, (upd_off rfl (by decide +kernel)).trans rfl, upd_at rfl, (upd_off rfl (by decide +kernel)).trans rfl⟩
+/-- An untagged line without a literal, and its data -/
+theorem reads_wrong {p : Nat → O → M V} (whole line : String) (ty : T) (d : Option T) (l : List V) (e0 : cs whole = cs line ++ [13, 10]) (e1 : line ≠ "" ∧ cs line ≠ [] ∧ 10 ∉ cs line) (e2 : taggedR (cs "AB") (cs line) = none)
+    (e3 : untaggedR (cs line) = some [("type", some ty), ("data", d)]) (e4 : literalR (d.getD []) = none) (e5 : Codes ty (d.getD []) l)
+    (h : (p 9 none (wire (cs "AB")) (netS whole)).2.attrs (cs "the answers") ≠ some (V.list ([toldAs ty (bytesV (d.getD []))] ++ l))) : ¬ResponseLaw p := fun L => by
+  have w := netS_wired whole
+  rw [e0] at w
+  obtain ⟨s', q, k⟩ := ((L.2.2 (cs "AB") [] [] (netS whole) 0 (cs line) [] 9 (by decide) e1.2.1 e1.2.2 w (by decide) _ rfl).2 (tagged_is.2 e2.symm)).1 ty d [] _ [] l (untagged_is.2 e3.symm) (.stop (literal_is.2 (by rw [e4]; rfl))) e5
+  apply h; rw [q]; simpa using k.8
+/-- What the pattern src is given, changed by f -/
+def onMatch (src : V) (f : T → T) (c : Call) (_ : S) : Call := match c.args with | [p, d] => if c.fn = cs "self._match" ∧ p = src then { c with args := [p, bytesV (f ((rawOf d).getD []))] } else c | _ => c
+/-- The code in brackets ends at the first bracket that closes, not the last. -/
+theorem response_wrong9 : ¬ResponseLaw (bent (onMatch responsecodeP fun t => upTo (· ≠ 93) t ++ [93])) :=
+  reads_wrong "* OK [ALERT a]b] c\r\n" "* OK [ALERT a]b] c" (cs "OK") (some (cs "[ALERT a]b] c")) [toldAs (cs "ALERT") (b8 "a]b")] (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+    ⟨fun _ => ⟨fun t d h => (by have h := (code_is.1 h).symm; rw [show codeR ((some (cs "[ALERT a]b] c")).getD []) = some [("type", some (cs "ALERT")), ("data", some (cs "a]b"))] from by decide +kernel] at h; cases h; rfl), fun h => absurd (code_is.1 h) (by decide +kernel)⟩, fun h => absurd (.inl rfl) h⟩ (by decide +kernel)
+/-- The type of a response has no hyphen. -/
+theorem response_wrong10 : ¬ResponseLaw (bent (onMatch untaggedresponseP fun t => upTo (· ≠ 45) t)) :=
+  reads_wrong "* READ-ONLY x\r\n" "* READ-ONLY x" (cs "READ-ONLY") (some (cs "x")) [] (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) ⟨fun h => absurd h (by decide +kernel), fun _ => rfl⟩ (by decide +kernel)
+/-- A length in braces counts in the middle of the line too. -/
+theorem response_wrong11 : ¬ResponseLaw (bent (onMatch literalV fun t => upTo (· ≠ 125) t ++ [125])) :=
+  reads_wrong "* FETCH {0} x\r\n" "* FETCH {0} x" (cs "FETCH") (some (cs "{0} x")) [] (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) ⟨fun h => absurd h (by decide +kernel), fun _ => rfl⟩ (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im

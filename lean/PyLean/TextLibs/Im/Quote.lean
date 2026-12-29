@@ -68,14 +68,6 @@ theorem asBytes_iff {a w s y} : AsBytes a w s y ↔ y = asBytes a w s := isA_iff
 
 /-! ### What a pattern of bytes reads -/
 def wantBytes (v : V) : X := if (textOf v).isSome = true then typeX (cs "cannot use a bytes pattern on a string-like object") else typeX (cs "expected string or bytes-like object, got '" ++ (kindOf v ++ cs "'"))
-/-- Py_TYPE(v)->tp_name of an object is in the state, cut at 200 bytes in the text. -/
-def objClass (v : V) (s : S) : T := match v with
-  | .obj n => (match s.attrs (cs "type of " ++ Bd.num n) with | some (.str t) => (UnicodeObj.CodecsPy.cutUtf8 200 (t.map Char.ofNat)).map Char.toNat | _ => cs "object")
-  | v => kindOf v
-/-- An instance of a subclass of str: its text is in the state. -/
-def subText (v : V) (s : S) : Bool := match v with | .obj n => (s.attrs (cs "text of " ++ Bd.num n)).isSome | _ => false
-def stringLike : X := typeX (cs "cannot use a bytes pattern on a string-like object")
-def noBuffer (c : T) : X := typeX (cs "expected string or bytes-like object, got '" ++ (c ++ cs "'"))
 /-- getstring, Modules/_sre/sre.c:502-537: an object is asked for its buffer, and an error of this, whatever it is, becomes a TypeError. -/
 def octets (v : V) : M T := match rawOf v with
   | some t => return t

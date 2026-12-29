@@ -36,6 +36,8 @@ theorem markup_doc_wrong4 : ¬MarkupDocLaw (fun t e f c m => markupDocA (if t = 
 theorem markup_doc_wrong5 : ¬MarkupDocLaw (fun t e f c m => relog "self.namelink" (fun c => { c with args := c.args ++ [.dict .nil] }) (markupDocA t e f c m)) := mark_wrong (st "f") none [okS "", okS "l", okS ""] (by decide +kernel)
 /-- An exception of escape leaves the text as it is. -/
 theorem markup_doc_wrong6 : ¬MarkupDocLaw (fun t e f c m => tryX (markupDocA t e f c m) ["Exception"] fun _ => return t) := mark_wrong (st "") none [boom] (by decide +kernel)
+/-- An object that has no buffer is told as bytes are. -/
+theorem markup_doc_wrong7 : ¬MarkupDocLaw (fun t e f c m => tryX (markupDocA t e f c m) ["TypeError"] fun _ => raise (typeX (cs "cannot use a string pattern on a bytes-like object"))) := mark_wrong (.obj 1) none [boom] (by decide +kernel)
 
 /-! ### docroutine -/
 theorem rout_wrong {p : V → V → O → O → O → O → O → M V} (o : V) (cl : O) (l) (d : look [] (p o (st "n") none none none none cl (tell l) e0) ≠ look [] (routineA o (st "n") none none none none cl (tell l) e0)) : ¬RoutineLaw p :=

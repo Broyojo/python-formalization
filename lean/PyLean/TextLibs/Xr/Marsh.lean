@@ -266,16 +266,19 @@ def dumpInstance (D : V → V → M V) (n : Nat) (v W : V) : M V := do
     let _ ← call "encode" [v, me]
     let _ ← delA "self.write" "Marshaller"
     return .none
-  else do dumpStruct D n (← method ".__dict__" v []) W none
-/-- A DateTime or Binary writes itself, by self.write, which is there only then. Of another thing its __dict__ is written as a struct. -/
+  else do
+    let d ← method ".__dict__" v []
+    let _ ← through "self.dump_struct" [d, W] (dumpStruct D n d W none)
+    return .none
+/-- A DateTime or Binary writes itself, by self.write, which is there only then. Of another thing its __dict__ is written by self.dump_struct, which is that of this class or the own one of a subclass. -/
 def DumpInstanceAt (DAt : V → V → World → S → R V → Prop) (n : Nat) (v W : V) (w : World) (s : S) (y : R V) : Prop := Got (ClassOfAt v w s) y fun c s =>
   (c = cls "DateTime" ∨ c = cls "Binary" → On (w.ask "encode" [v, me] (s.put [(cs "self.write", W)])) y fun _ s => Got (DelAt "self.write" "Marshaller" s) y fun _ s => y = (.ok .none, s)) ∧
-  (¬(c = cls "DateTime" ∨ c = cls "Binary") → Got (Method ".__dict__" v [] [] w s) y fun d s => DumpStructAt DAt n d W none w s y)
+  (¬(c = cls "DateTime" ∨ c = cls "Binary") → Got (Method ".__dict__" v [] [] w s) y fun d s => Got (fun z => Through "self.dump_struct" [d, W] w s z (DumpStructAt DAt n d W none w · z)) y fun _ s => y = (.ok .none, s))
 theorem dumpInstance_iff {DAt D n v W w s y} (h : ∀ x s z, DAt x W w s z ↔ z = D x W w s) : DumpInstanceAt DAt n v W w s y ↔ y = dumpInstance D n v W w s := by
   unfold dumpInstance; rw [bind_run]
   refine got_iff (fun _ => classOf_iff) fun _ _ => ?_
   rw [ite_run]; simp only [bind_run]
-  exact if_iff (on_iff fun _ _ => got_iff (fun _ => delA_iff) fun _ _ => Iff.rfl) (got_iff (fun _ => method_iff) fun _ _ => dumpStruct_iff h)
+  exact if_iff (on_iff fun _ _ => got_iff (fun _ => delA_iff) fun _ _ => Iff.rfl) (got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => through_iff fun _ => dumpStruct_iff h) fun _ _ => Iff.rfl)
 
 /-! ### __dump and dumps -/
 inductive Way | nil | bool | long | double | unicode | bytes | array | struct | datetime | instance
@@ -400,8 +403,12 @@ theorem struct_le {D D' : V → V → M V} {n v W f} (h : ∀ v W, Le (D v W) (D
   le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (forV_le (member_le h)) fun _ => le_refl _
 theorem array_le {D D' : V → V → M V} {n v W} (h : ∀ v W, Le (D v W) (D' v W)) : Le (dumpArray D n v W) (dumpArray D' (n + 1) v W) :=
   le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (forV_le fun _ => h _ _) fun _ => le_refl _
+theorem le_through {n a} {m m' : M V} (h : Le m m') : Le (through n a m) (through n a m') := fun w s q => by
+  unfold through at q ⊢; split
+  · rfl
+  · rename_i e; rw [if_neg e] at q; exact h w s q
 theorem instance_le {D D' : V → V → M V} {n v W} (h : ∀ v W, Le (D v W) (D' v W)) : Le (dumpInstance D n v W) (dumpInstance D' (n + 1) v W) :=
-  le_bind (le_refl _) fun _ => le_ite (le_refl _) (le_bind (le_refl _) fun _ => struct_le h)
+  le_bind (le_refl _) fun _ => le_ite (le_refl _) (le_bind (le_refl _) fun _ => le_bind (le_through (struct_le h)) fun _ => le_refl _)
 theorem go_le {D D' : V → V → M V} {n v W} (h : ∀ v W, Le (D v W) (D' v W)) : ∀ m, Le (go D n v W m) (go D' (n + 1) v W m)
   | .nil => le_refl (dumpNil W) | .bool => le_refl (dumpBool v W) | .long => le_refl (dumpLong v W) | .double => le_refl (dumpDouble v W) | .unicode => le_refl (dumpUnicode v W none) | .bytes => le_refl (dumpBytes v W)
   | .array => array_le h | .struct => struct_le h | .datetime => le_refl (dumpDatetime v W) | .instance => instance_le h

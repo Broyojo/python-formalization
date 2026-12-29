@@ -375,17 +375,21 @@ theorem enable_iff {c w s y} : EnableAt c w s y ↔ y = enable c w s := by
 def attrFirst (v : V) (n : String) (m : M V) : M V := if known v = true then raise (attrX v n) else m
 def AttrFirst (v : V) (n : String) (s : S) (y : R V) (K : Prop) : Prop := (known v = true → y = (.error (attrX v n), s)) ∧ (¬known v = true → K)
 theorem attrFirst_iff {v n m w s y} {K : Prop} (h : K ↔ y = m w s) : AttrFirst v n s y K ↔ y = attrFirst v n m w s := by unfold attrFirst; rw [ite_run]; exact if_iff Iff.rfl h
+/-- `f(*args, **kw)`: None, a number, a text or a container cannot be called; an object is. -/
+def callK (f : V) (args : List V) (kw : List (T × V)) : M V := if known f = true then raise (typeX (cs "'" ++ (kindOf f ++ cs "' object is not callable"))) else call "call" (f :: args) kw
+def CallK (f : V) (args : List V) (kw : List (T × V)) (w : World) (s : S) (y : R V) : Prop := (known f = true → y = (.error (typeX (cs "'" ++ (kindOf f ++ cs "' object is not callable"))), s)) ∧ (¬known f = true → y = w.ask "call" (f :: args) s kw)
+theorem callK_iff {f a k w s y} : CallK f a k w s y ↔ y = callK f a k w s := by unfold callK; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
 def newSock (ctx : V) : M V := do
   let _ ← call "self._close_imaplib_file"
-  set "self.sock" (← attrFirst ctx "wrap_socket" (do let k ← im "sock"; let h ← im "host"; call "wrap_socket" [ctx, k] [(cs "server_hostname", h)]))
+  set "self.sock" (← (do let f ← method ".wrap_socket" ctx []; let k ← im "sock"; let h ← im "host"; callK f [k] [(cs "server_hostname", h)] : M V))
   set "self._imaplib_file" (← method "makefile" (← im "sock") [st "rb"])
   set "self._tls_established" (.bool true)
   call "self._get_capabilities"
-def NewSock (ctx : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "self._close_imaplib_file" [] s) y fun _ s => Got (fun z => AttrFirst ctx "wrap_socket" s z (Im s "sock" z fun k => Im s "host" z fun h => z = w.ask "wrap_socket" [ctx, k] s [(cs "server_hostname", h)])) y fun k s =>
+def NewSock (ctx : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "self._close_imaplib_file" [] s) y fun _ s => Got (fun z => Got (Method ".wrap_socket" ctx [] [] w s) z fun f s => Im s "sock" z fun k => Im s "host" z fun h => CallK f [k] [(cs "server_hostname", h)] w s z) y fun k s =>
   ∀ s1, s1 = s.put [(cs "self.sock", k)] → Im s1 "sock" y fun k => Got (Method "makefile" k [st "rb"] [] w s1) y fun f s => y = w.ask "self._get_capabilities" [] (s.put [(cs "self._imaplib_file", f), (cs "self._tls_established", .bool true)])
 theorem newSock_iff {c w s y} : NewSock c w s y ↔ y = newSock c w s := by
   unfold newSock NewSock; simp only [bind_run, set_run, then_ok, forall_eq]
-  exact on_iff fun _ _ => got_iff (fun _ => attrFirst_iff (by simp only [bind_run]; exact im_iff fun _ => im_iff fun _ => Iff.rfl)) fun _ _ => im_iff fun _ => got_iff (fun _ => method_iff) fun _ _ => Iff.rfl
+  exact on_iff fun _ _ => got_iff (fun _ => by exact got_iff (fun _ => method_iff) fun _ _ => im_iff fun _ => im_iff fun _ => callK_iff) fun _ _ => im_iff fun _ => got_iff (fun _ => method_iff) fun _ _ => Iff.rfl
 def haveSsl : M Bool := fun _ s => (.ok (decide (s.attrs (cs "HAVE_SSL") = some (.bool true))), s)
 def starttls (ssl_context : V) : M V := do
   if (← haveSsl) = true then (do

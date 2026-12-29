@@ -572,15 +572,17 @@ theorem starttlsC_wrong2 : ¬starttlsLaw (fun c => seen "self._tls_established" 
 /-- The capabilities are not looked at. -/
 theorem starttlsC_wrong3 : ¬starttlsLaw (fun c => seen "self.capabilities" (Dt.tupleV [st "STARTTLS"]) (starttlsA c)) := starttlsC_wrong (some (.obj 1)) [ok2 "NO"] (tlsS true false []) (by decide +kernel)
 /-- The name of the host is not checked. -/
-theorem starttlsC_wrong4 : ¬starttlsLaw (fun c => relog "wrap_socket" (fun k => { k with kw := [] }) (starttlsA c)) := starttlsC_wrong (some (.obj 1)) [ok2 "OK", okN, .ok (.obj 7), .ok (.obj 8), okN, okN] (tlsS true false ["STARTTLS"]) (by decide +kernel)
+theorem starttlsC_wrong4 : ¬starttlsLaw (fun c => relog "call" (fun k => { k with kw := [] }) (starttlsA c)) := starttlsC_wrong (some (.obj 1)) [ok2 "OK", okN, .ok (.obj 9), .ok (.obj 7), .ok (.obj 8), okN, okN] (tlsS true false ["STARTTLS"]) (by decide +kernel)
+/-- The method of the context is looked up after the socket and the host. -/
+theorem starttlsC_wrong9 : ¬starttlsLaw (fun c => tryX (starttlsA c) ["AttributeError"] fun e => do let _ ← im "sock"; let _ ← im "host"; raise e) := starttlsC_wrong (some (.obj 1)) [ok2 "OK", okN, .error (attrX .none "wrap_socket")] (quiet [("HAVE_SSL", .bool true), ("self._tls_established", .bool false), ("self.capabilities", Dt.tupleV [st "STARTTLS"]), ("self.sock", .obj 5)]) (by decide +kernel)
 /-- An answer that is not OK leaves the connection open as it is. -/
 theorem starttlsC_wrong5 : ¬starttlsLaw (fun c => tryX (starttlsA c) ["error"] fun _ => return .none) := starttlsC_wrong (some (.obj 1)) [ok2 "NO"] (tlsS true false ["STARTTLS"]) (by decide +kernel)
 /-- The capabilities from before TLS stay. -/
-theorem starttlsC_wrong6 : ¬starttlsLaw (fun c w s => match starttlsA c w s with | (r, t) => (r, { t with log := t.log.filter fun k => !(k.fn == cs "self._get_capabilities") })) := starttlsC_wrong (some (.obj 1)) [ok2 "OK", okN, .ok (.obj 7), .ok (.obj 8), okN, okN] (tlsS true false ["STARTTLS"]) (by decide +kernel)
+theorem starttlsC_wrong6 : ¬starttlsLaw (fun c w s => match starttlsA c w s with | (r, t) => (r, { t with log := t.log.filter fun k => !(k.fn == cs "self._get_capabilities") })) := starttlsC_wrong (some (.obj 1)) [ok2 "OK", okN, .ok (.obj 9), .ok (.obj 7), .ok (.obj 8), okN, okN] (tlsS true false ["STARTTLS"]) (by decide +kernel)
 /-- Without a context nothing is done. -/
 theorem starttlsC_wrong7 : ¬starttlsLaw (fun c => if dflt c .none = V.none then return .none else starttlsA c) := starttlsC_wrong none [.ok (.obj 1), ok2 "NO"] (tlsS true false ["STARTTLS"]) (by decide +kernel)
 /-- TLS is not noted. -/
-theorem starttlsC_wrong8 : ¬starttlsLaw (fun c => do let r ← starttlsA c; set "self._tls_established" (.bool false); return r) := starttlsC_wrong (some (.obj 1)) [ok2 "OK", okN, .ok (.obj 7), .ok (.obj 8), okN, okN] (tlsS true false ["STARTTLS"]) (by decide +kernel)
+theorem starttlsC_wrong8 : ¬starttlsLaw (fun c => do let r ← starttlsA c; set "self._tls_established" (.bool false); return r) := starttlsC_wrong (some (.obj 1)) [ok2 "OK", okN, .ok (.obj 9), .ok (.obj 7), .ok (.obj 8), okN, okN] (tlsS true false ["STARTTLS"]) (by decide +kernel)
 /-- A left out duration is None. -/
 def idleLaw (p : O → M V) : Prop := ∀ d d', Arg d .none d' → ∀ w s, p d w s = w.ask "Idler" [cls "self", d'] s
 theorem idle_here : idleLaw idle := fun _ _ h _ _ => by rw [arg_iff.1 h]; rfl

@@ -541,13 +541,23 @@ def context(w):
     return w.rng.choice([{}, {"a": "#-a"}, {"f": "#-f", "x": 1}, None, It(w)])
 
 
+class Held(It):
+    """An object that a pattern of texts is given; the state has the name of its type"""
+
+    def __init__(self, w):
+        super().__init__(w)
+        w.more.append(["type of %d" % self.n, type(self).__name__])
+
+    __buffer__ = lambda self, flags: memoryview(self.w.call("__buffer__", (self,), {}, lambda w: b"PEP 8"))
+
+
 def op_markup(w):
     r = w.rng
     t = "".join(r.choice(MARKS) for _ in range(r.randrange(9)))
     if r.random() < .01:
         t += r.choice([" RFC ", " PEP-"]) + r.choice("019") * r.choice([4299, 4300, 4301, 5000])
     if r.random() < .04:
-        t = r.choice([None, True, 5, [], ["a"], (), ("a",), {}, b"a", bytearray(b"a")])
+        t = r.choice([None, True, 5, [], ["a"], (), ("a",), {}, b"a", bytearray(b"a")]) if r.random() < .5 else Held(w) if r.random() < .3 else type(r.choice(["a" * 199, "a" * 201, "\xe9" * 101, "a" * 198 + "\u4e2d", "It"]), (Held,), {})(w)
     left, kw = keyword(w, [("escape", lambda w: Doer(w) if r.random() < .6 else r.choice([None, 0, "", False])), *((n, context) for n in ("funcs", "classes", "methods"))])
     show = lambda w: r.choice(SHOWN)
     h = html_doc(w, escape=show, namelink=show)

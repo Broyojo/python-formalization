@@ -200,18 +200,24 @@ theorem taggedLine_iff {r w s y} : TaggedLine r w s y ↔ y = taggedLine r w s :
   refine got_iff (fun _ => group_iff) fun _ _ => getK_iff (fun _ _ => ?_) fun _ => ?_ <;> simp only [bind_run]
   · exact word_iff fun _ _ => got_iff (fun _ => group_iff) fun _ _ => got_iff (fun _ => putK_iff) fun _ _ => Iff.rfl
   · exact got_iff (fun _ => abortWith_iff) fun _ _ => Iff.rfl
+/-- A compiled pattern: its source and its flags -/
+def patV (src : String) (flags : Int) : V := V.list [cls "re.compile", bytesV (cs src), .int flags]
+/-- The three patterns that the module compiles itself (:106, :124, :125) -/
+def untaggedresponseP : V := patV "\\* (?P<type>[A-Z-]+)( (?P<data>.*))?" 0
+def continuationP : V := patV "\\+( (?P<data>.*))?" 0
+def responsecodeP : V := patV "\\[(?P<type>[A-Z-]+)( (?P<data>.*))?\\]" 0
 /-- The data behind the number of a status response, or None -/
 def second (resp : V) : M V := do
-  ifV (← call "self._match" [cls "Untagged_response", resp]) (return .none) (do ifV (← call "self._match" [← im "Untagged_status", resp]) (group "data2") (return .none))
-def Second (resp : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "self._match" [cls "Untagged_response", resp] s) y fun m s => IfV m w s y (fun s => y = (.ok .none, s))
+  ifV (← call "self._match" [untaggedresponseP, resp]) (return .none) (do ifV (← call "self._match" [← im "Untagged_status", resp]) (group "data2") (return .none))
+def Second (resp : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "self._match" [untaggedresponseP, resp] s) y fun m s => IfV m w s y (fun s => y = (.ok .none, s))
   fun s => Im s "Untagged_status" y fun p => On (w.ask "self._match" [p, resp] s) y fun m s => IfV m w s y (fun s => Group "data2" w s y) fun s => y = (.ok .none, s)
 theorem second_iff {r w s y} : Second r w s y ↔ y = second r w s := by
   unfold second; rw [bind_run]
   exact on_iff fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => by simp only [bind_run]; exact im_iff fun _ => on_iff fun _ _ => ifV_iff (fun _ => group_iff) fun _ => Iff.rfl
 /-- With neither a match for a response nor for a status only a continuation is left; its data are kept. -/
 def goOnLine (resp : V) : M (Option (T × V)) := do
-  ifV (← call "self._match" [cls "Continuation", resp]) (do set "self.continuation_response" (← group "data"); return none) (do let _ ← abortWith "unexpected response: " resp; return none)
-def GoOnLine (resp : V) (w : World) (s : S) (y : R (Option (T × V))) : Prop := On (w.ask "self._match" [cls "Continuation", resp] s) y fun m s => IfV m w s y (fun s => Got (Group "data" w s) y fun d s => y = (.ok none, s.put [(cs "self.continuation_response", d)]))
+  ifV (← call "self._match" [continuationP, resp]) (do set "self.continuation_response" (← group "data"); return none) (do let _ ← abortWith "unexpected response: " resp; return none)
+def GoOnLine (resp : V) (w : World) (s : S) (y : R (Option (T × V))) : Prop := On (w.ask "self._match" [continuationP, resp] s) y fun m s => IfV m w s y (fun s => Got (Group "data" w s) y fun d s => y = (.ok none, s.put [(cs "self.continuation_response", d)]))
   fun s => Got (AbortWith "unexpected response: " resp w s) y fun _ s => y = (.ok none, s)
 theorem goOnLine_iff {r w s y} : GoOnLine r w s y ↔ y = goOnLine r w s := by
   unfold goOnLine; rw [bind_run]
@@ -237,8 +243,8 @@ theorem untaggedLine_iff {n r w s y} : UntaggedLine n r w s y ↔ y = untaggedLi
   exact word_iff fun _ _ => got_iff (fun _ => group_iff) fun _ _ => got_iff (fun _ => ifV_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => add_iff) fun _ _ => add_iff) fun _ => Iff.rfl) fun _ _ => got_iff (fun _ => pieces2_iff _ _ _ _) fun _ _ => on_iff fun _ _ => Iff.rfl
 /-- The information in brackets behind OK, NO and BAD is a response too, whose type is the type from then on. -/
 def bracket (typ : T) (dat : V) : M T :=
-  if typ = cs "OK" ∨ typ = cs "NO" ∨ typ = cs "BAD" then do ifV (← call "self._match" [cls "Response_code", dat]) (do let t ← word "type"; let _ ← call "self._append_untagged" [.str t, ← group "data"]; return t) (return typ) else return typ
-def Bracket (typ : T) (dat : V) (w : World) (s : S) (y : R T) : Prop := (typ = cs "OK" ∨ typ = cs "NO" ∨ typ = cs "BAD" → On (w.ask "self._match" [cls "Response_code", dat] s) y fun m s => IfV m w s y
+  if typ = cs "OK" ∨ typ = cs "NO" ∨ typ = cs "BAD" then do ifV (← call "self._match" [responsecodeP, dat]) (do let t ← word "type"; let _ ← call "self._append_untagged" [.str t, ← group "data"]; return t) (return typ) else return typ
+def Bracket (typ : T) (dat : V) (w : World) (s : S) (y : R T) : Prop := (typ = cs "OK" ∨ typ = cs "NO" ∨ typ = cs "BAD" → On (w.ask "self._match" [responsecodeP, dat] s) y fun m s => IfV m w s y
   (fun s => Word "type" w s y fun t s => Got (Group "data" w s) y fun d s => On (w.ask "self._append_untagged" [.str t, d] s) y fun _ s => y = (.ok t, s)) fun s => y = (.ok typ, s)) ∧ (¬(typ = cs "OK" ∨ typ = cs "NO" ∨ typ = cs "BAD") → y = (.ok typ, s))
 theorem bracket_iff {t d w s y} : Bracket t d w s y ↔ y = bracket t d w s := by
   unfold bracket; rw [ite_run]

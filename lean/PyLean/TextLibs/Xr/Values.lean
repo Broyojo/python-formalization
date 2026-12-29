@@ -82,6 +82,11 @@ def Method (n : String) (v : V) (args : List V) (kw : List (T × V)) (w : World)
   (known v = true → x = (.error (attrX v (if n.startsWith "." then (n.drop 1).toString else n)), s)) ∧ (¬known v = true → x = w.ask n (v :: args) s kw)
 theorem method_iff {n v a k w s x} : Method n v a k w s x ↔ x = method n v a k w s := by unfold method; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
 
+/-- `self.n(args)`, called by another method of the class: a subclass that has its own n, which the state says under "own n", is asked; else it is the n of this class, whose body is m. -/
+def through (n : String) (args : List V) (m : M V) : M V := fun w s => if (s.attrs (cs ("own " ++ n))).isSome = true then call n args [] w s else m w s
+def Through (n : String) (args : List V) (w : World) (s : S) (y : R V) (K : S → Prop) : Prop := ((s.attrs (cs ("own " ++ n))).isSome = true → y = w.ask n args s) ∧ (¬(s.attrs (cs ("own " ++ n))).isSome = true → K s)
+theorem through_iff {n a w s y} {K : S → Prop} {m : M V} (h : ∀ s, K s ↔ y = m w s) : Through n a w s y K ↔ y = through n a m w s := if_iff Iff.rfl (h s)
+
 /-! ### escape (:149-152) -/
 def escape (v : V) : M V := do replaceV 62 (cs "&gt;") (← replaceV 60 (cs "&lt;") (← replaceV 38 (cs "&amp;") v))
 /-- For a text: &, < and > each become their entity, in one pass, so that the & of an entity is not written again. -/

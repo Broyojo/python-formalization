@@ -147,6 +147,10 @@ theorem endDateTime_wrong3 : ¬L1 EndDateTimeAt (fun v => do let _ ← endDateTi
 /-- The text is put on the stack also when an element was inside. -/
 theorem endValue_wrong1 : ¬L1 EndValueAt endString := no1 endValue_iff (st "a") us (tell []) (uS [("self._value", .int 0)]) (by decide +kernel)
 theorem endValue_wrong2 : ¬L1 EndValueAt (fun _ => return .none) := no1 endValue_iff (st "a") us (tell []) uS (by decide +kernel)
+/-- The end_string of a subclass is not asked. -/
+theorem endValue_wrong4 : ¬L1 EndValueAt (fun v => unseen "own " (endValue v)) := no1 endValue_iff (st "a") us (tell []) (uS [("own self.end_string", .bool true)]) (by decide +kernel)
+/-- What the end_string of a subclass answers is given. -/
+theorem endValue_wrong5 : ¬L1 EndValueAt (fun v => do ifV (← ua "self._value") (through "self.end_string" [v] (endString v)) (return .none)) := no1 endValue_iff (st "a") us (tell [.ok (.int 1)]) (uS [("own self.end_string", .bool true)]) (by decide +kernel)
 /-- An empty value is no value. -/
 theorem endValue_wrong3 : ¬L1 EndValueAt (fun v => if v = st "" then return .none else endValue v) := no1 endValue_iff (st "") us (tell []) uS (by decide +kernel)
 def TypeLaw (n : String) (p : V → M V) : Prop := ∀ data w s, p data w s = (.ok .none, s.put [(cs "self._type", st n)])

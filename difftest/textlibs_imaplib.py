@@ -9,6 +9,8 @@ import collections
 import importlib.util
 import imaplib
 import hmac  # noqa: F401, for sys.modules
+import io
+import re
 import sys
 import types
 import warnings
@@ -42,6 +44,8 @@ def val(x):
         return {"m": repr(x)}
     if issubclass(type(x), SELVES):
         return {"m": "self"}
+    if type(x) is re.Pattern:
+        return [{"m": "re.compile"}, val(x.pattern), val(x.flags)]
     if type(x) is Date:
         return {"m": x.name}
     if type(x) in (bytes, bytearray):
@@ -381,6 +385,54 @@ def op_int2AP(w):
     return [a], run, [], []
 
 
+class Net(V.IMAP4):
+    """A connection whose server sends the bytes of a file; what is kept is told in order"""
+
+    def __init__(self, pre, stream, waits):
+        self.debug, self.tagpre, self.wire, self.tagged_commands, self.told, self.continuation_response = 0, pre, io.BytesIO(stream), waits, [], None
+        self._mode_ascii()
+        self.tagre = re.compile(br"(?P<tag>" + pre + br"\d+) (?P<type>[A-Z]+) (?P<data>.*)", re.ASCII)  # as in _connect
+
+    _log = lambda self, line: None
+    readline = lambda self: self.wire.readline()
+    read = lambda self, n: self.wire.read(n)
+    _append_untagged = lambda self, typ, dat: self.told.append((typ, dat))
+
+
+Net.__name__ = "IMAP4"
+
+
+def served(w, pre):
+    """The bytes of one response, some with literals, codes, blank lines or something wrong"""
+    r = w.rng
+    word = lambda: r.choice([b"OK", b"OK", b"NO", b"BAD", b"BYE", b"FETCH", b"FETCH", b"READ-ONLY", b"A-", b"-", b"Ok", b"", b"X1", b"EXISTS"])
+    code = lambda: b"[" + r.choice([word(), b"ALERT", b"UIDNEXT"]) + r.choice([b"", b" ", b" 5", b" a]b", b" (a b)", b"x"]) + r.choice([b"]", b"]", b"]", b"] done", b"", b"]]", b" ]"])
+    rest = lambda: r.choice([b"", b" ", b" 5", b" ", b" (FLAGS (x)", b' "(" )', b" a\rb", b" \xe9\x00", b" {5", b" {x}", b" {2} "]) if r.random() < .5 else b" " + code() + r.choice([b"", b" x"])
+    head = r.choice([b"* ", b"* ", b"* ", b"* ", b"*", b"+", b"+ ", b"", b" * "]) if r.random() < .6 else pre + r.choice([b"1", b"12", b"3", b""]) + r.choice([b" ", b" ", b" ", b""])
+    line = head + (r.choice([b"1", b"12 ", b"007 ", b"5 ", b"x "]) if r.random() < .3 else b"") + word() + rest() + (r.choice([b" ", b" done", b" x y"]) if r.random() < .3 else b"")
+    blank = lambda: b"\r\n" * r.choice([0, 0, 0, 1, 2])
+    out = blank()
+    while r.random() < .3:
+        body = r.choice([b"", b"ab", b"\r\n", b"(", b"{1}\r\n", b"abcdefghijkl"])
+        size = str(len(body)).encode() if r.random() < .95 else r.choice([b"0", b"003", b"99"])
+        line += r.choice([b"(", b"", b" BODY ", b"(("]) + b"{" + size + b"}"
+        out += line + b"\r\n" + body + blank()
+        line = r.choice([b")", b" x", b"", b" FLAGS (", b"))", b"[ALERT x] y", b"[X]"])
+    return out + line + r.choice([b"\r\n"] * 12 + [b"\n", b"", b"\r"]) + r.choice([b"", b"* 1 EXISTS\r\n", b"\r\n\r\n"])
+
+
+def op_reads(w):
+    r = w.rng
+    pre = bytes(r.randrange(65, 81) for _ in range(4))
+    stream, waits = served(w, pre), {pre + n: r.choice([None, ("OK", [b"x"])]) for n in r.sample([b"1", b"12", b"3"], r.randrange(4))}
+
+    def run():
+        o = Net(pre, stream, dict(waits))
+        x = o._get_response()
+        return x, o.tagged_commands, o.continuation_response, o.told, o.wire.read(), [V.Untagged_response, V.Continuation, V.Response_code, o.Literal, o.Untagged_status, o.tagre]
+    return [pre, stream, waits], run, [], []
+
+
 def op_parseFlags(w):
     a = told_as(flags)(w)
     return [a], lambda: V.ParseFlags(a), [], []
@@ -434,7 +486,8 @@ class Mo(It):
 
 class Tool(It):
     """A socket, a pattern, a line"""
-    wrap_socket, makefile, hexdigest = method("wrap_socket", lambda w: tool(w)), method("makefile"), method("hexdigest", lambda w: w.rng.choice(["0a", "", 5]) if w.rng.random() < .8 else tool(w))
+    wrap_socket = property(lambda self: self.w.call(".wrap_socket", (self,), {}, wrapper, [AttributeError]))
+    makefile, hexdigest = method("makefile"), method("hexdigest", lambda w: w.rng.choice(["0a", "", 5]) if w.rng.random() < .8 else tool(w))
     read, readline, write, flush, close, wait = (method(n) for n in ("read", "readline", "write", "flush", "close", "wait"))
     stdin, stdout = (property(lambda self, n=n: self.w.call(n, (self,), {}, tool)) for n in (".stdin", ".stdout"))
     process = property(lambda self: self.w.call(".process", (self,), {}, thing))
@@ -457,6 +510,15 @@ class Process:
 
     def process(self, x):
         return self.w.call("call", (self.process, x), {}, literal)
+
+
+class Wrapper(Tool):
+    """A wrap_socket, whose answer is a socket"""
+    __call__ = method("call", lambda w: tool(w))
+
+
+def wrapper(w):
+    return Wrapper(w) if w.rng.random() < .9 else known(w)
 
 
 def tool(w):
@@ -632,7 +694,7 @@ def machine(f, args, fields, defaults=(), cls=V.IMAP4):
             names.append((V, "Commands", table))
             attrs.append(["Commands", val(table)])
         if f == "_get_response":
-            names += [(V, "int", to_int(w)), (V, "_paren_depth", w.fn("_paren_depth", lambda w: r.choice([0, 1, 1, 2, -1]) if r.random() < .95 else value(w))), *((V, n, M.Function(n)) for n in ("Untagged_response", "Continuation", "Response_code"))]
+            names += [(V, "int", to_int(w)), (V, "_paren_depth", w.fn("_paren_depth", lambda w: r.choice([0, 1, 1, 2, -1]) if r.random() < .95 else value(w)))]
         if f in TABLED:
             table = dict(r.sample(list(V.Commands.items()), 4)) | {n: V.Commands[n] for n in ("COPY", "FETCH", "STORE", "SORT", "THREAD", "SEARCH")}
             names.append((V, "Commands", table))
@@ -874,8 +936,8 @@ def quotable(w):
 
 
 OPS = {"parenDepth": op_parenDepth, "atom": helper("_atom", thing), "sequenceSet": helper("_sequence_set", thing), "setQuote": helper("_set_quote", letters), "fetchParts": helper("_fetch_parts", letters), "quote": helper("_quote", quotable), "astring": helper("_astring", quotable), "listMailbox": helper("_list_mailbox", quotable),
-       "authInit": auth("__init__", thing), "authProcess": auth("process", thing), "authEncode": auth("encode", sent), "authDecode": auth("decode", thing), "internaldate": op_internaldate, "int2AP": op_int2AP, "parseFlags": op_parseFlags, "time2": op_time2, "getattr": op_getattr, **MACHINE}
-WEIGHTS = {"idlerEnter": 14, "idlerExit": 12, "idlerPop": 12, "burst": 7, "idlerNext": 6, "idlerIter": 1, "uid": 14, "starttls": 7, "select": 8, "appendC": 7, "cram": 5, "enable": 5, "login": 5, "authenticate": 5, "atom": 1, "sequenceSet": 1, "authInit": 1, "authDecode": 1, "time2": 14, "internaldate": 7, "parenDepth": 6, "astring": 6, "listMailbox": 6, "parseFlags": 5, "authEncode": 5, "response": 16, "command": 14, "append": 7, "tagged": 5, "complete": 4, "getLine": 4}
+       "authInit": auth("__init__", thing), "authProcess": auth("process", thing), "authEncode": auth("encode", sent), "authDecode": auth("decode", thing), "internaldate": op_internaldate, "int2AP": op_int2AP, "parseFlags": op_parseFlags, "reads": op_reads, "time2": op_time2, "getattr": op_getattr, **MACHINE}
+WEIGHTS = {"idlerEnter": 14, "idlerExit": 12, "idlerPop": 12, "burst": 7, "idlerNext": 6, "idlerIter": 1, "uid": 14, "starttls": 7, "select": 8, "appendC": 7, "cram": 5, "enable": 5, "login": 5, "authenticate": 5, "atom": 1, "sequenceSet": 1, "authInit": 1, "authDecode": 1, "time2": 14, "internaldate": 7, "parenDepth": 6, "astring": 6, "listMailbox": 6, "parseFlags": 5, "reads": 14, "authEncode": 5, "response": 16, "command": 14, "append": 7, "tagged": 5, "complete": 4, "getLine": 4}
 
 
 def gen_case(rng):

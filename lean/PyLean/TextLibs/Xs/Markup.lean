@@ -281,24 +281,45 @@ def MarkAllS (escape funcs classes methods : V) (last : T) (w : World) (y : R V)
 theorem markAllS_iff {e f c m last w y} : ∀ l a s, MarkAllS e f c m last w y l a s ↔ y = markAllS e f c m last l a w s
   | [], a, s => by unfold MarkAllS markAllS; rw [bind_run]; exact Pd.escapeBy_iff fun _ _ => Iff.rfl
   | (pre, k, post) :: l, a, s => by unfold MarkAllS markAllS; simp only [bind_run]; exact Pd.escapeBy_iff fun _ _ => markS_iff fun _ _ => markAllS_iff l _ _
-/-- The text that the pattern searches: bytes and every other value that is no text are a TypeError. -/
+/-- Py_TYPE(v)->tp_name of an object is in the state, cut at 200 bytes in the text. -/
+def objClass (v : V) (s : S) : T := match v with
+  | .obj n => (match s.attrs (cs "type of " ++ Bd.num n) with | some (.str t) => (UnicodeObj.CodecsPy.cutUtf8 200 (t.map Char.ofNat)).map Char.toNat | _ => cs "object")
+  | v => kindOf v
+/-- An instance of a subclass of str: its text is in the state. -/
+def subText (v : V) (s : S) : Bool := match v with | .obj n => (s.attrs (cs "text of " ++ Bd.num n)).isSome | _ => false
+def stringLike : X := typeX (cs "cannot use a bytes pattern on a string-like object")
+def noBuffer (c : T) : X := typeX (cs "expected string or bytes-like object, got '" ++ (c ++ cs "'"))
+/-- The text that the pattern searches: bytes and every other value that is no text are a TypeError. An object is asked for its buffer (getstring, Modules/_sre/sre.c:502-537): with one it is as bytes are, and an error of this, whatever it is, becomes a TypeError with the name of its type. An instance of a subclass of str has the mark of a missing shape. -/
 def searched (t : V) : M T := match textOf t with
   | some t => return t
-  | none => if (rawOf t).isSome = true then raise (typeX (cs "cannot use a string pattern on a bytes-like object")) else if known t = true then raise (typeX (cs "expected string or bytes-like object, got '" ++ (kindOf t ++ cs "'"))) else raise badShape
-def Searched (v : V) (s : S) (y : R V) (K : T → Prop) : Prop := (∀ t, textOf v = some t → K t) ∧ (textOf v = none → ((rawOf v).isSome = true → y = (.error (typeX (cs "cannot use a string pattern on a bytes-like object")), s)) ∧
-  (¬(rawOf v).isSome = true → (known v = true → y = (.error (typeX (cs "expected string or bytes-like object, got '" ++ (kindOf v ++ cs "'"))), s)) ∧ (¬known v = true → y = (.error badShape, s))))
-theorem searched_iff {v w s y} {K : T → Prop} {k : T → S → R V} (h : ∀ t, K t ↔ y = k t s) : Searched v s y K ↔ y = Then (searched v w s) k := by
-  refine (optR_iff (p := fun t => k t s) h (if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl))).trans (iff_of_eq (congrArg (y = ·) ?_))
-  unfold searched; cases textOf v with
-  | some t => rfl
-  | none => dsimp only; simp only [ite_run, then_ite]; rfl
+  | none => if (rawOf t).isSome = true then raise (typeX (cs "cannot use a string pattern on a bytes-like object")) else if known t = true then raise (typeX (cs "expected string or bytes-like object, got '" ++ (kindOf t ++ cs "'"))) else fun w s => if subText t s = true then (.error badShape, s) else match w.ask "__buffer__" [t] s with
+    | (.ok _, s) => (.error (typeX (cs "cannot use a string pattern on a bytes-like object")), s)
+    | (.error _, s) => (.error (noBuffer (objClass t s)), s)
+def Searched (v : V) (w : World) (s : S) (y : R V) (K : T → Prop) : Prop := (∀ t, textOf v = some t → K t) ∧ (textOf v = none → ((rawOf v).isSome = true → y = (.error (typeX (cs "cannot use a string pattern on a bytes-like object")), s)) ∧
+  (¬(rawOf v).isSome = true → (known v = true → y = (.error (typeX (cs "expected string or bytes-like object, got '" ++ (kindOf v ++ cs "'"))), s)) ∧ (¬known v = true → (subText v s = true → y = (.error badShape, s)) ∧ (¬subText v s = true →
+    (∀ b s', w.ask "__buffer__" [v] s = (.ok b, s') → y = (.error (typeX (cs "cannot use a string pattern on a bytes-like object")), s')) ∧ ∀ e s', w.ask "__buffer__" [v] s = (.error e, s') → y = (.error (noBuffer (objClass v s')), s')))))
+theorem searched_iff {v w s y} {K : T → Prop} {k : T → S → R V} (h : ∀ t, K t ↔ y = k t s) : Searched v w s y K ↔ y = Then (searched v w s) k := by
+  refine (optR_iff (p := fun t => k t s) h (if_iff Iff.rfl (if_iff Iff.rfl (if_iff (c := subText v s = true) Iff.rfl (b := match w.ask "__buffer__" [v] s with
+    | (.ok _, s) => (.error (typeX (cs "cannot use a string pattern on a bytes-like object")), s)
+    | (.error _, s) => (.error (noBuffer (objClass v s)), s)) ?_)))).trans (iff_of_eq (congrArg (y = ·) ?_))
+  · rcases w.ask "__buffer__" [v] s with ⟨e | b, s'⟩
+    · exact ⟨fun q => q.2 e s' rfl, fun q => ⟨fun _ _ e => (by cases e), fun _ _ e => (by cases e; exact q)⟩⟩
+    · exact ⟨fun q => q.1 b s' rfl, fun q => ⟨fun _ _ e => (by cases e; exact q), fun _ _ e => (by cases e)⟩⟩
+  · unfold searched; cases textOf v with
+    | some t => rfl
+    | none =>
+      dsimp only; simp only [ite_run, then_ite]
+      congr 2
+      by_cases a : subText v s = true
+      · simp only [a, if_true]; rfl
+      · simp only [a, if_false, Bool.false_eq_true]; rcases w.ask "__buffer__" [v] s with ⟨e | b, s'⟩ <;> rfl
 def markupDoc (t escape funcs classes methods : V) : M V := do
   let e ← (ifV escape (return escape) (return .none) : M V)
   let t ← searched t
   markAllS e funcs classes methods (scanS (t.length + 1) false t).2 (scanS (t.length + 1) false t).1 []
 /-- An escape that is false counts as none was given, and then that of self is asked. The text in front of each find is escaped, also when it is empty, and so is the rest. -/
 def MarkupDocAt (t escape funcs classes methods : V) (w : World) (s : S) (y : R V) : Prop := Got (fun z => IfV escape w s z (fun s => z = (.ok escape, s)) fun s => z = (.ok .none, s)) y fun e s =>
-  Searched t s y fun t => ∀ l last, Finds false t l last → MarkAllS e funcs classes methods last w y l [] s
+  Searched t w s y fun t => ∀ l last, Finds false t l last → MarkAllS e funcs classes methods last w y l [] s
 theorem markupDoc_iff {t e f c m w s y} : MarkupDocAt t e f c m w s y ↔ y = markupDoc t e f c m w s := by
   unfold markupDoc; simp only [bind_run]
   refine got_iff (fun _ => ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ => searched_iff fun t => ?_
