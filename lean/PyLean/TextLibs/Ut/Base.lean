@@ -7,16 +7,50 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut
 open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
 
+/-! ### Lists, new objects, and names that are not there -/
+/-- `cons` and `nil` are a tuple, or a list whose kind plays no part. A list that must not be taken for a tuple is `listV`: a dict has pairs in it, so this is no dict. -/
+def listV (l : List V) : V := .dict (.dict (V.list l))
+/-- A list or a dict that is made by the function itself, with what is in it. It is named by the moment: how many calls were made before, and which one it is of those made since then. So no two that are made one after the other have one name, and none that was there before has it. -/
+def newV (s : S) (k : Nat) (v : V) : V := .dict (V.list [.int s.log.length, .int k, v])
+def newM (k : Nat) (v : V) : M V := fun _ s => (.ok (newV s k v), s)
+theorem newM_run (k v) (w : World) (s) : newM k v w s = (.ok (newV s k v), s) := rfl
+/-- What is in such an object, as a value -/
+def inner : V → V | .dict (.cons (.int _) (.cons (.int _) (.cons v .nil))) => v | .dict (.dict l) => l | v => v
+/-- The object d with v in it: it stays the same object. -/
+def refill (d v : V) : V := match d with | .dict (.cons (.int i) (.cons (.int k) (.cons _ .nil))) => .dict (.cons (.int i) (.cons (.int k) (.cons v .nil))) | .dict (.dict _) => .dict (.dict v) | _ => v
+/-- What the list or dict n holds is now v; n is the same object as before. -/
+def _root_.PyLean.TextLibs.Pdb.Out.S.putIn (s : S) (n : T) (v : V) : S := s.put [(n, match s.attrs n with | some d => refill d v | none => v)]
+def setIn (n : String) (v : V) : M Unit := fun _ s => (.ok (), s.putIn (cs n) v)
+theorem setIn_run (n v) (w : World) (s) : setIn n v w s = (.ok (), s.putIn (cs n) v) := rfl
+/-- The members of a list -/
+def listU (v : V) : M (List V) := match (inner v).members with | some l => return l | none => raise badShape
+/-- The value under the name n; e is the exception when there is none. -/
+def heldM (n : String) (e : X) : M V := fun _ s => match s.attrs (cs n) with | some v => (.ok v, s) | none => (.error e, s)
+def Held {β : Type} (s : S) (n : String) (e : X) (y : R β) (K : V → Prop) : Prop := (s.attrs (cs n) = none → y = (.error e, s)) ∧ ∀ v, s.attrs (cs n) = some v → K v
+theorem held_iff {β : Type} {s : S} {n e} {y : R β} {K} {k : V → S → R β} {w} (h : ∀ v, K v ↔ y = k v s) : Held s n e y K ↔ y = Then (heldM n e w s) k := by
+  unfold Held heldM
+  cases hs : s.attrs (cs n) with
+  | none => exact ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun _ q => by cases q⟩⟩
+  | some v => exact ⟨fun l => (h v).1 (l.2 v rfl), fun l => ⟨fun q => (by cases q), fun _ q => by cases q; exact (h v).2 l⟩⟩
+/-- An attribute that a class does not have -/
+def noClassAttr (c : T) (n : String) : X := builtinX "AttributeError" [] (cs "type object '" ++ cut100 c ++ cs "' has no attribute '" ++ cs n ++ cs "'")
+/-- `bool(v)` of a value: a tuple with a member is true, whatever this is. -/
+def _root_.PyLean.TextLibs.Pdb.Out.V.tru : V → Bool
+  | .cons _ _ => true
+  | .dict (.dict l) => decide (l ≠ .nil)
+  | .dict (.cons (.int _) (.cons (.int _) (.cons v .nil))) => decide (v ≠ .nil ∧ v ≠ .dict .nil)
+  | v => v.truth
+
 /-- `bool(v)`: an object is asked. -/
 def truthM : V → M Bool
-  | .obj n => do return (← call "bool" [.obj n]).truth
-  | v => return v.truth
+  | .obj n => do return (← call "bool" [.obj n]).tru
+  | v => return v.tru
 def Truth {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := match v with
-  | .obj n => On (w.ask "bool" [.obj n] s) y fun b s => K b.truth s
-  | v => K v.truth s
+  | .obj n => On (w.ask "bool" [.obj n] s) y fun b s => K b.tru s
+  | v => K v.tru s
 theorem truth_iff {β : Type} {v w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ b s, K b s ↔ y = k b s) : Truth v w s y K ↔ y = Then (truthM v w s) k := by
   cases v with
-  | obj n => show On (w.ask "bool" [.obj n] s) y (fun b s => K b.truth s) ↔ y = Then ((do return (← call "bool" [.obj n]).truth : M Bool) w s) k; rw [bind_run, then_then]; exact on_iff fun _ _ => h _ _
+  | obj n => show On (w.ask "bool" [.obj n] s) y (fun b s => K b.tru s) ↔ y = Then ((do return (← call "bool" [.obj n]).tru : M Bool) w s) k; rw [bind_run, then_then]; exact on_iff fun _ _ => h _ _
   | _ => exact h _ _
 /-- `f(*args, **kw)` for a value f -/
 def notCallable (f : V) : X := typeX (cs "'" ++ (typeName f ++ cs "' object is not callable"))
@@ -106,6 +140,9 @@ theorem loop_law {σ α : Type} {At : World → σ → S → R (σ ⊕ α) → P
     | fails q => exact ⟨1, by unfold loopM; rw [← (h _ _ _ _).1 q]⟩
     | ends q => exact ⟨1, by unfold loopM; rw [← (h _ _ _ _).1 q]⟩
     | goes q _ ih => obtain ⟨n, hn⟩ := ih; exact ⟨n + 1, by unfold loopM; rw [← (h _ _ _ _).1 q]; exact hn⟩
+/-- The same for the runs that begin with a: p is the function itself. -/
+def LoopFrom {σ α : Type} (At : World → σ → S → R (σ ⊕ α) → Prop) (a : σ) (p : Nat → World → S → Option (R α)) : Prop := ∀ w s y, (∀ n, p n w s = some y → Runs (At w) a s y) ∧ (Runs (At w) a s y → ∃ n, p n w s = some y)
+theorem loop_from {σ α : Type} {At : World → σ → S → R (σ ⊕ α) → Prop} {step : σ → M (σ ⊕ α)} (h : ∀ w a s x, At w a s x ↔ x = step a w s) (a : σ) : LoopFrom At a fun n => loopM step n a := fun w s y => loop_law h w a s y
 theorem runs_one {σ α : Type} {At : σ → S → R (σ ⊕ α) → Prop} (h : ∀ a s x y, At a s x → At a s y → x = y) {a s} {y : R α} (r : Runs At a s y) : ∀ {z}, Runs At a s z → y = z := by
   induction r with
   | fails q => intro z r; cases r with
@@ -122,14 +159,14 @@ theorem runs_one {σ α : Type} {At : σ → S → R (σ ⊕ α) → Prop} (h : 
     | goes p r => cases h _ _ _ _ q p; exact ih r
 def seen {α : Type} (ns : List String) (r : Option (R α)) := r.map (look ns)
 theorem loop_wrong {σ α : Type} [DecidableEq α] {At : World → σ → S → R (σ ⊕ α) → Prop} {step : σ → M (σ ⊕ α)} (h : ∀ w a s x, At w a s x ↔ x = step a w s) {p : Nat → σ → World → S → Option (R α)} (ns n a w s)
-    (d : (seen ns (p n a w s)).isSome = true ∧ (seen ns (loopM step n a w s)).isSome = true ∧ seen ns (p n a w s) ≠ seen ns (loopM step n a w s)) : ¬LoopLaw At p := fun L => by
+    (d : (seen ns (p n a w s)).isSome = true ∧ (seen ns (loopM step n a w s)).isSome = true ∧ seen ns (p n a w s) ≠ seen ns (loopM step n a w s)) : ¬LoopFrom At a (fun n => p n a) := fun L => by
   obtain ⟨h1, h2, h3⟩ := d
   cases hp : p n a w s with
   | none => rw [hp] at h1; cases h1
   | some y => cases hm : loopM step n a w s with
     | none => rw [hm] at h2; cases h2
     | some z =>
-      have := runs_one (fun a s x y p q => ((h w a s x).1 p).trans ((h w a s y).1 q).symm) ((L w a s y).1 n hp) ((loop_law h w a s z).1 n hm)
+      have := runs_one (fun a s x y p q => ((h w a s x).1 p).trans ((h w a s y).1 q).symm) ((L w s y).1 n hp) ((loop_law h w a s z).1 n hm)
       exact h3 (by rw [hp, hm, this])
 
 /-- One step of a proof that a law leaves one result -/
@@ -138,6 +175,7 @@ macro "ut1" : tactic => `(tactic| first
   | with_reducible exact raised_iff
   | with_reducible refine get_iff fun _ => ?_
   | with_reducible refine field_iff fun _ => ?_
+  | with_reducible refine held_iff fun _ => ?_
   | with_reducible refine readP_iff fun _ _ => ?_
   | with_reducible refine called_iff fun _ _ => ?_
   | with_reducible refine put_iff fun _ _ => ?_
@@ -155,5 +193,5 @@ macro "ut1" : tactic => `(tactic| first
   | exact Iff.rfl
   | refine if_iff ?_ ?_
   | refine on_iff fun _ _ => ?_)
-macro "ut" : tactic => `(tactic| (simp only [bind_run, ite_run, ask_run, set_run, puts, pure_run, raise_run, try_run, then_then, then_ite, then_else, then_ok, then_error, st, cls, me]; repeat' ut1))
+macro "ut" : tactic => `(tactic| (simp only [bind_run, ite_run, ask_run, set_run, setIn_run, newM_run, puts, pure_run, raise_run, try_run, then_then, then_ite, then_else, then_ok, then_error, st, cls, me]; repeat' ut1))
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

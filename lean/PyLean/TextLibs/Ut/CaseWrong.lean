@@ -74,20 +74,20 @@ theorem addTypeFunc_wrong2 : ¬AddTypeFuncL (fun a => do set "self._type_equalit
 theorem addTypeFunc_wrong3 : ¬AddTypeFuncL (fun a => do let _ ← addTypeFunc a.1 a.2.1 a.2.2; return a.2.2) := addTypeFunc_wrong (cls "D") (by decide +kernel)
 
 /-! ### Cleanups -/
-def AddCleanupL (who n : String) (p : T × V × List V × Names → M V) : Prop := Obeys (fun a _ => AddCleanupAt who n a.1 a.2.1 a.2.2.1 a.2.2.2) p
-theorem addCleanup_law : AddCleanupL "self" "_cleanups" fun a => addCleanup a.1 a.2.1 a.2.2.1 a.2.2.2 := obeys fun _ _ _ _ => addCleanupTo_iff
-theorem addClassCleanup_law : AddCleanupL "cls" "_class_cleanups" fun a => addClassCleanup a.1 a.2.1 a.2.2.1 a.2.2.2 := obeys fun _ _ _ _ => addCleanupTo_iff
+def AddCleanupL (who : String) (lack : T → String → X) (n : String) (p : T × V × List V × Names → M V) : Prop := Obeys (fun a _ => AddCleanupAt who lack n a.1 a.2.1 a.2.2.1 a.2.2.2) p
+theorem addCleanup_law : AddCleanupL "self" noField "_cleanups" fun a => addCleanup a.1 a.2.1 a.2.2.1 a.2.2.2 := obeys fun _ _ _ _ => addCleanupTo_iff
+theorem addClassCleanup_law : AddCleanupL "cls" noClassAttr "_class_cleanups" fun a => addClassCleanup a.1 a.2.1 a.2.2.1 a.2.2.2 := obeys fun _ _ _ _ => addCleanupTo_iff
 def clS : S := have_ [("self._cleanups", V.list [.obj 9]), ("cls._class_cleanups", V.list [.obj 8])]
 def clA : T × V × List V × Names := (C1, .obj 1, [.obj 2], [(cs "k", .int 3)])
-theorem addCleanupTo_wrong {who n p} (d : look csNs (p clA w0 clS) ≠ look csNs (addCleanupTo who C1 n (.obj 1) [.obj 2] [(cs "k", .int 3)] w0 clS)) : ¬AddCleanupL who n p := not_obeys (f := fun a : T × V × List V × Names => addCleanupTo who a.1 n a.2.1 a.2.2.1 a.2.2.2) (fun _ _ _ _ => addCleanupTo_iff) csNs clA w0 clS d
+theorem addCleanupTo_wrong {who lack n p} (d : look csNs (p clA w0 clS) ≠ look csNs (addCleanupTo who lack C1 n (.obj 1) [.obj 2] [(cs "k", .int 3)] w0 clS)) : ¬AddCleanupL who lack n p := not_obeys (f := fun a : T × V × List V × Names => addCleanupTo who lack a.1 n a.2.1 a.2.2.1 a.2.2.2) (fun _ _ _ _ => addCleanupTo_iff) csNs clA w0 clS d
 /-- The cleanup is kept for the class. -/
-theorem addCleanup_wrong1 : ¬AddCleanupL "self" "_cleanups" fun a => addClassCleanup a.1 a.2.1 a.2.2.1 a.2.2.2 := addCleanupTo_wrong (by decide +kernel)
-theorem addCleanup_wrong2 : ¬AddCleanupL "self" "_cleanups" fun a => addCleanup a.1 a.2.1 [] a.2.2.2 := addCleanupTo_wrong (by decide +kernel)
-theorem addCleanup_wrong3 : ¬AddCleanupL "self" "_cleanups" (fun a => do set "self._cleanups" .nil; addCleanup a.1 a.2.1 a.2.2.1 a.2.2.2) := addCleanupTo_wrong (by decide +kernel)
+theorem addCleanup_wrong1 : ¬AddCleanupL "self" noField "_cleanups" fun a => addClassCleanup a.1 a.2.1 a.2.2.1 a.2.2.2 := addCleanupTo_wrong (by decide +kernel)
+theorem addCleanup_wrong2 : ¬AddCleanupL "self" noField "_cleanups" fun a => addCleanup a.1 a.2.1 [] a.2.2.2 := addCleanupTo_wrong (by decide +kernel)
+theorem addCleanup_wrong3 : ¬AddCleanupL "self" noField "_cleanups" (fun a => do set "self._cleanups" .nil; addCleanup a.1 a.2.1 a.2.2.1 a.2.2.2) := addCleanupTo_wrong (by decide +kernel)
 /-- The cleanup is kept for the one test. -/
-theorem addClassCleanup_wrong1 : ¬AddCleanupL "cls" "_class_cleanups" fun a => addCleanup a.1 a.2.1 a.2.2.1 a.2.2.2 := addCleanupTo_wrong (by decide +kernel)
-theorem addClassCleanup_wrong2 : ¬AddCleanupL "cls" "_class_cleanups" fun a => addClassCleanup a.1 a.2.1 a.2.2.1 [] := addCleanupTo_wrong (by decide +kernel)
-theorem addClassCleanup_wrong3 : ¬AddCleanupL "cls" "_class_cleanups" (fun a => do let _ ← callV a.2.1 a.2.2.1 a.2.2.2; return .none) := addCleanupTo_wrong (by decide +kernel)
+theorem addClassCleanup_wrong1 : ¬AddCleanupL "cls" noClassAttr "_class_cleanups" fun a => addCleanup a.1 a.2.1 a.2.2.1 a.2.2.2 := addCleanupTo_wrong (by decide +kernel)
+theorem addClassCleanup_wrong2 : ¬AddCleanupL "cls" noClassAttr "_class_cleanups" fun a => addClassCleanup a.1 a.2.1 a.2.2.1 [] := addCleanupTo_wrong (by decide +kernel)
+theorem addClassCleanup_wrong3 : ¬AddCleanupL "cls" noClassAttr "_class_cleanups" (fun a => do let _ ← callV a.2.1 a.2.2.1 a.2.2.2; return .none) := addCleanupTo_wrong (by decide +kernel)
 def EnterContextUL (p : V → M V) : Prop := Obeys (fun c w s y => y = w.ask "_enter_context" [c, .meth (cs "addCleanup")] s) p
 def EnterClassContextL (p : V → M V) : Prop := Obeys (fun c w s y => y = w.ask "_enter_context" [c, .meth (cs "addClassCleanup")] s) p
 theorem enterContextU_law : EnterContextUL enterContextU := fun _ _ _ => rfl
@@ -176,5 +176,5 @@ theorem caseHash_wrong3 : ¬CaseHashL (fun c => quiet (caseHashU c) "TypeError")
 theorem caseEq_wrong1 : ¬CaseEqL (fun a => if a.2 = false then return .bool false else caseEqU a.1 a.2) := caseEq_wrong false w0 (by decide +kernel)
 /-- The answer of `==` is made a bool. -/
 theorem caseEq_wrong2 : ¬CaseEqL (fun a => do if a.2 = false then return notImpl else return .bool (← truthM (← caseEqU a.1 a.2))) := caseEq_wrong true (tell [o 3]) (by decide +kernel)
-theorem caseEq_wrong3 : ¬CaseEqL (fun a => sameFields a.1 ["_testMethodName"]) := caseEq_wrong false w0 (by decide +kernel)
+theorem caseEq_wrong3 : ¬CaseEqL (fun a => sameFields a.1 a.1 ["_testMethodName"]) := caseEq_wrong false w0 (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

@@ -21,6 +21,7 @@ SEEN = collections.Counter()
 OUTCOME = C._Outcome
 SENTINEL = C._subtest_msg_sentinel
 base_val = P.val
+NEW, OLD = {}, {}       # the lists and dicts that the function made: in this case, and in the cases before (kept, so that no id comes back)
 OWN = {"n", "w", "gives", "ret", "__class__", "__dict__"}
 
 
@@ -28,7 +29,41 @@ def closure(f):
     return dict(zip(f.__code__.co_freevars, [c.cell_contents for c in f.__closure__ or ()]))
 
 
+class Lis(list):
+    """A list that must not be taken for a tuple; its repr is asked"""
+
+    def __repr__(self):
+        return self.w.call("repr", (self,), {}, lambda w: P.word(w.rng))
+
+
+class Name(str):
+    """A name of a subclass of str: `!=` and str() are asked"""
+    __hash__ = str.__hash__
+
+    def __ne__(self, other):
+        return self.w.call("!=", (self, other), {}, boolish, [TypeError])
+
+    def __str__(self):
+        return self.w.call("str", (self,), {}, lambda w: P.word(w.rng), [UnicodeDecodeError])
+
+
+Lis.__name__ = "list"
+
+
+def inside(x):
+    return {"d": [[val(k), val(v)] for k, v in x.items()]} if type(x) is dict else [val(v) for v in x]
+
+
 def val(x):
+    if type(x) in (list, dict):
+        if id(x) in NEW:
+            return {"d": [{"i": NEW[id(x)][0]}, {"i": NEW[id(x)][1]}, inside(x)]}
+        if id(x) in OLD:
+            return {"m": "AN OBJECT OF AN EARLIER CALL"}
+    if type(x) is Lis:
+        return {"d": {"d": [val(v) for v in x]}}
+    if type(x) is Name:
+        return {"o": x.n}
     if type(x) is types.TracebackType:
         return {"m": "traceback"}
     if x is types.ModuleType:
@@ -102,6 +137,38 @@ class Ob(P.Obj):
 
 class World(P.World):
     pairs = staticmethod(lambda: [])
+    watch = ()      # (holder, name): a list or dict found there that the test did not put there was made by the function
+    after = ()
+
+    def found(self, more=()):
+        return [x for x in [*(vars(o).get(n) for o, n in self.watch), *more] if type(x) in (list, dict) and id(x) not in NEW and id(x) not in OLD and id(x) not in self.mine]
+
+    def put_there(self, *l):
+        """These are of the test. Now and then one is an object with a name of its own, like those that the function makes."""
+        for x in l or self.found():
+            self.mine[id(x)] = x
+
+    def scan(self, more=()):
+        """The new objects get their names: how many calls there were before, and which of the new ones it is"""
+        for k, x in enumerate(self.found(more)):
+            NEW[id(x)] = len(self.log), k, x
+
+    def call(self, name, args=(), kw={}, give=None, exc=None):
+        self.scan(args[2:] if name == "setattr" and args[1] == "__warningregistry__" else ())
+        try:
+            return super().call(name, args, kw, give, exc)
+        finally:
+            self.put_there()
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.mine = {}
+
+    def name(self, x):
+        """x as an object that was made before, or as it is"""
+        if self.rng.random() < .5:
+            NEW[id(x)] = -1, len(NEW), x
+        return x
 
     def swapped(self, a, b):
         """Is it b == a that is computed? pairs gives the sides that can be compared now."""
@@ -116,8 +183,17 @@ class World(P.World):
         return r.choice([None, True, False, 0, 1, -7, 10 ** 4300, "", "x", "é\n", Ob(self), Ob(self), Ob(self), Ob(self)])
 
 
+def lis(w, *l):
+    return with_w(Lis(l), w)
+
+
+def odd(w):
+    """Tuples and lists for the truth: one with a class and an empty text in it is true"""
+    return w.rng.choice([(bytes, ""), (bytes, ""), (), ("",), lis(w), lis(w, bytes, ""), lis(w, 0), {}, {"": 0}])
+
+
 def boolish(w):
-    return w.rng.choice([True, False, True, False, None, 0, 5, "", "x", Ob(w)])
+    return odd(w) if w.rng.random() < .06 else w.rng.choice([True, False, True, False, None, 0, 5, "", "x", Ob(w)])
 
 
 def flag(w):
@@ -136,6 +212,7 @@ class AE2(AttributeError):
     pass
 
 
+P.EXC += [StopIteration, StopIteration, Stop2, AE2]
 ERR = [KeyboardInterrupt, P.KI2, C.SkipTest, C.SkipTest, Skip2, C._ShouldStop, StopIteration, Stop2, AssertionError, ValueError, SystemExit, GeneratorExit, BaseException]
 
 
@@ -239,12 +316,29 @@ def module_cleanups(w):
     return l
 
 
+def module_list(w, l):
+    """The global of the module, which now and then is not there"""
+    there = w.rng.random() < .93
+    w.after = [lambda: setattr(C, "_module_cleanups", [])]
+    if there:
+        w.name(l)
+        w.put_there(l)
+        w.watch = [(C, "_module_cleanups")]
+
+    def start():
+        if there:
+            C._module_cleanups = l
+        else:
+            del C._module_cleanups
+    return [["case._module_cleanups", val(l)]] if there else [], start
+
+
 def op_addModuleCleanup(w):
     l, f, (a, k) = module_cleanups(w), w.some(), args_of(w)
-    before = [["case._module_cleanups", val(l)]]
+    before, start = module_list(w, l)
 
     def run():
-        C._module_cleanups = l
+        start()
         return C.addModuleCleanup(f, *a, **k)
     return [f, a, k], None, [], run, before, [("case.", C, "_module_cleanups")]
 
@@ -262,10 +356,10 @@ def op_enterModuleContext(w):
 def op_doModuleCleanups(w):
     l = module_cleanups(w)
     w.bad = w.rng.choice([0, .1, .5])
-    before = [["case._module_cleanups", val(l)]]
+    before, start = module_list(w, l)
 
     def run():
-        C._module_cleanups = l
+        start()
         with Patch((C, "ExceptionGroup", w.fn("ExceptionGroup", some_exc))):
             return C.doModuleCleanups()
     return [], None, [], run, before, [("case.", C, "_module_cleanups")]
@@ -327,7 +421,7 @@ class Meta(type):
     def __getattr__(cls, n):
         if n.startswith("__unittest_"):
             return cls.w.call("getattr", (cls, n), {}, mark, [AttributeError])
-        raise AttributeError(n)
+        return type.__getattribute__(cls, n)        # raises the error of Python
 
     def __str__(cls):
         return cls.w.call("str", (cls,), {}, lambda w: P.word(w.rng))
@@ -358,11 +452,19 @@ def case(w, attrs, methods=(), base=C.TestCase, asks={}, keep=False, sets=True):
     return o, k
 
 
-def simple(name, attrs, methods=(), base=C.TestCase, call=None, patches=lambda w: (), args=lambda w: [], keep=False, sets=True):
+def watching(w, o, names):
+    """A new list or dict in place of one of these would be seen."""
+    w.watch = [(o, n) for n in names]
+    w.put_there()
+
+
+def simple(name, attrs, methods=(), base=C.TestCase, call=None, patches=lambda w: (), args=lambda w: [], keep=False, sets=True, watch=False):
     """An operation on self: the class, then the other arguments; all attributes are compared."""
     def op(w):
         o, k = case(w, attrs, [(n, w.fn("self." + n, g)) for n, g in dict(methods).items()], base, keep=keep, sets=sets)
         a = args(w)
+        if watch:
+            watching(w, o, attrs)
 
         def run():
             with Patch(*patches(w)):
@@ -411,6 +513,8 @@ def op_c_initSubclass(w):
         del k._class_cleanups
     del k._classSetupFailed
     w.sets = [(k, "cls.", [lambda w: ("_classSetupFailed", 5)])]
+    w.put_there(*(vars(k)[n] for n in ["_class_cleanups"] if n in vars(k)))
+    w.watch = [(k, "_class_cleanups")]
 
     def run():
         with Patch(*fake_super(w, "__init_subclass__")):
@@ -421,12 +525,23 @@ def op_c_initSubclass(w):
 METHOD = ["test_a", "runTest", "test_é", "x y", "", "%s"]
 
 
+def named(w, t):
+    """The name, or an object of a subclass of str with this text"""
+    if w.rng.random() < .7:
+        return t
+    x = Name(t)
+    w.n += 1
+    x.n, x.w = w.n, w
+    return x
+
+
 def op_c_caseInit(w):
     names = ["_testMethodName", "_outcome", "_testMethodDoc", "_cleanups", "_subtest", "_type_equality_funcs"]
-    left, f = given(w, "methodName", some=lambda w, n: w.rng.choice(METHOD))
+    left, f = given(w, "methodName", some=lambda w, n: named(w, w.rng.choice(METHOD)))
     w.bad = w.rng.choice([.05, .4])
     o, k = case(w, {}, [("addTypeEqualityFunc", w.fn("self.addTypeEqualityFunc"))], asks={n: Ob for n in METHOD})
     w.sets = [(o, "self.", [lambda w: ("_testMethodDoc", 5), lambda w: ("_subtest", 6), lambda w: ("_testMethodName", "z")])]
+    w.watch = [(o, "_cleanups"), (o, "_type_equality_funcs")]
     return Left([k], *left), o, names, lambda: f(o.__init__)
 
 
@@ -437,11 +552,12 @@ def table(w):
     return {t: w.rng.choice(["assertX", Ob(w), None]) for t in w.rng.sample(TYPES, w.rng.randrange(5))}
 
 
-op_c_addTypeFunc = simple("addTypeEqualityFunc", {"_type_equality_funcs": table}, args=lambda w: [w.rng.choice(TYPES), w.some()])
+op_c_addTypeFunc = simple("addTypeEqualityFunc", {"_type_equality_funcs": lambda w: w.name(table(w))}, watch=True, args=lambda w: [w.rng.choice(TYPES), w.some()])
 
 
 def op_c_addCleanup(w):
-    o, k = case(w, {"_cleanups": triples})
+    o, k = case(w, {"_cleanups": lambda w: w.name(triples(w))})
+    watching(w, o, ["_cleanups"])
     f, (a, kw) = w.some(), args_of(w)
     return [k, f, a, kw], o, ["_cleanups"], lambda: o.addCleanup(f, *a, **{n: v for n, v in kw.items()})
 
@@ -450,17 +566,26 @@ def class_attrs(w, k, new):
     before = []
     for n, f in new.items():
         if w.rng.random() < .97:
-            setattr(k, n, f(w))
+            setattr(k, n, w.name(f(w)))
             before.append(["cls." + n, val(vars(k)[n])])
+        elif n in vars(k):
+            delattr(k, n)       # the list that __init_subclass__ made: then neither the class nor TestCase has one
     w.sets = [(k, "cls.", [lambda w, n=n, f=f: (n, f(w)) for n, f in new.items()])]
+    watching(w, k, new)
     return before, [("cls.", k, n) for n in new]
 
 
+def some_class(w):
+    """A new class, or TestCase itself, which has none of the lists"""
+    if w.rng.random() < .9:
+        return case(w, {})[1]
+    w.after = [lambda: [delattr(C.TestCase, n) for n in ("_class_cleanups", "tearDown_exceptions") if n in vars(C.TestCase)]]
+    return C.TestCase
+
+
 def op_c_addClassCleanup(w):
-    _, k = case(w, {})
+    k = some_class(w)
     before, also = class_attrs(w, k, {"_class_cleanups": triples})
-    if not before:      # the list of TestCase itself is not there
-        before.append(["cls._class_cleanups", val(k._class_cleanups)])
     f, (a, kw) = w.some(), args_of(w)
     return [k, f, a, kw], None, [], lambda: k.addClassCleanup(f, *a, **kw), before, also
 
@@ -498,9 +623,12 @@ op_c_hash = simple("__hash__", {"_testMethodName": some}, patches=hashes)
 def comparing(attrs, base, same_class):
     def op(w):
         a, k = case(w, attrs, base=base, sets=False)
-        b = k.__new__(k)
+        k2, there = k, .97
+        if not same_class and w.rng.random() < .4:
+            k2, there = case(w, {}, base=base)[1], w.rng.choice([.97, .5, 0])
+        b = k2.__new__(k2)
         for n in attrs:
-            if w.rng.random() < .97:
+            if w.rng.random() < there:
                 b.__dict__[n] = a.__dict__.get(n) if w.rng.random() < .7 else attrs[n](w)
         before = [["self." + n, val(v)] for n, v in vars(a).items()] + [["other." + n, val(v)] for n, v in vars(b).items()]
         w.sets = [(a, "self.", [lambda w, n=n: (n, attrs[n](w)) for n in attrs])]
@@ -515,7 +643,7 @@ def comparing(attrs, base, same_class):
         def run():
             with Patch((C, "isinstance", w.fn("isinstance", lambda w: w.rng.random() < .8, [TypeError]))):
                 return base.__eq__(a, b)
-        return [k, b], None, [], run, before
+        return [k, k2, b], None, [], run, before
     return op
 
 
@@ -738,7 +866,8 @@ def op_c_run(w):
 
 def op_c_doCleanups(w):
     out, before, also = old_outcome(w)
-    o, k = case(w, {"_cleanups": triples, "_outcome": lambda w: w.rng.choice([None, out, out])}, [("_callCleanup", w.fn("self._callCleanup", None, ERR))])
+    o, k = case(w, {"_cleanups": lambda w: w.name(triples(w)), "_outcome": lambda w: w.rng.choice([None, out, out])}, [("_callCleanup", w.fn("self._callCleanup", None, ERR))])
+    watching(w, o, ["_cleanups"])
     if w.rng.random() < .5:
         w.sets = []
     w.bad = w.rng.choice([.05, .3])
@@ -750,19 +879,18 @@ def op_c_doCleanups(w):
 
 
 def op_c_doClassCleanups(w):
-    _, k = case(w, {})
+    k = some_class(w)
     before, also = class_attrs(w, k, {"_class_cleanups": triples, "tearDown_exceptions": lambda w: []})
-    if len(before) < 2 and not any(n == "cls._class_cleanups" for n, _ in before):
-        before.append(["cls._class_cleanups", val(k._class_cleanups)])
     w.bad = w.rng.choice([.05, .4])
     return [k], None, [], lambda: k.doClassCleanups(), before, also
 
 
 def op_c_debug(w):
     seldom = lambda w: False if w.rng.random() < .8 else mark(w)
-    o, k = case(w, {"_testMethodName": lambda w: w.rng.choice(METHOD[2:] + ["test_a"]), "_cleanups": triples}, [(n, w.fn("self." + n, None, ERR)) for n in ("_callSetUp", "_callTestMethod", "_callTearDown", "_callCleanup")],
+    o, k = case(w, {"_testMethodName": lambda w: w.rng.choice(METHOD[2:] + ["test_a"]), "_cleanups": lambda w: w.name(triples(w))}, [(n, w.fn("self." + n, None, ERR)) for n in ("_callSetUp", "_callTestMethod", "_callTearDown", "_callCleanup")],
                 asks={n: lambda w: Ob(w, {"__unittest_skip__": seldom, "__unittest_skip_why__": mark}) for n in METHOD})
     w.bad = w.rng.choice([0, .02, .1])
+    watching(w, o, ["_cleanups"])
 
     def run():
         with Patch((C, "SkipTest", w.fn("SkipTest", some_exc))):
@@ -783,7 +911,8 @@ def asks_class(w, g=flag):
 def expected(w, depth=0):
     r = w.rng.random()
     if r < .25 and depth < 3:
-        return tuple(expected(w, depth + 1) for _ in range(w.rng.randrange(4)))
+        l = [expected(w, depth + 1) for _ in range(w.rng.randrange(4))]
+        return tuple(l) if w.rng.random() < .85 else lis(w, *l)
     return w.rng.choice([ValueError, KeyboardInterrupt, UserWarning, Ob(w), Ob(w), 5, None, "x"])
 
 
@@ -976,7 +1105,12 @@ class Tup(tuple):
         return self.w.call("repr", (self,), {}, lambda w: P.word(w.rng))
 
 
+Tup.__name__ = "tuple"
+
+
 def tup(w, f, n=4):
+    if w.rng.random() < .2:
+        return lis(w, *(f(w) for _ in range(w.rng.randrange(n))))
     t = Tup(f(w) for _ in range(w.rng.randrange(n)))
     t.w = w
     return t
@@ -1028,8 +1162,9 @@ for n_ in ("__lt__", "__le__", "__gt__", "__ge__"):
     setattr(Ob, n_, order(n_))
 Ob.__ne__ = op2("!=")
 Ob.__contains__ = lambda self, x: self.w.call("in", (x, self), {}, boolish, [TypeError])
+Ob.__iter__ = lambda self: iter(self.w.call("iter", (self,), {}, lambda w: [w.some() for _ in range(w.rng.randrange(4))], [TypeError]))
 Ob.__getitem__ = lambda self, s: self.w.call("[:]", (self, s.start, s.stop), {}, None, [TypeError])
-one, two_ = lambda w: [w.some()], lambda w: [w.some(), w.some()]
+one, two_ = lambda w: [odd(w) if w.rng.random() < .25 else w.some()], lambda w: [w.some(), w.some()]
 op_a_assertFalse, op_a_assertTrue = asserting("assertFalse", one, own=True), asserting("assertTrue", one, own=True)
 op_a_assertIsNone, op_a_assertIsNotNone = asserting("assertIsNone", one), asserting("assertIsNotNone", one)
 
@@ -1156,7 +1291,7 @@ def op_a_tailTypeCheck(w):
 def edges(name):
     def args(w):
         if w.rng.random() < .55:
-            word = lambda w: w.rng.choice(["", "a", "ab", "b", "é", "abab", "a" * 90, *([5, None] if w.rng.random() < .1 else [])])
+            word = lambda w: w.rng.choice(["", "a", "ab", "b", "é", "abab", "a" * 90, *([5, None, tup(w, World.some, 2), {}, {"a": 1}] if w.rng.random() < .1 else [])])
             return [word(w) if w.rng.random() < .95 else None, word(w) if w.rng.random() < .5 else tup(w, word)]
         return [Ob(w, {n: lambda w: Ob(w, ret=boolish) for n in ("startswith", "endswith")}), either(w)]
 
@@ -1267,9 +1402,6 @@ class Seq(Ob):
         self.w.items.append(x)
         return x
 
-    def __iter__(self):
-        return iter(self.w.call("iter", (self,), {}, lambda w: [w.some() for _ in range(w.rng.randrange(4))], [TypeError]))
-
 
 def op_d_assertSequenceEqual(w):
     r = w.rng
@@ -1335,17 +1467,24 @@ def gen_case(rng):
     args_ = [val(a) for a in args]
     left = [None if x is None else [val(x[0])] for x in getattr(args, "left", [])]
     try:
-        r = ["ok", val(run())]
+        r = run()
+        w.scan()
+        r = ["ok", val(r)]
         SEEN[name + " ok"] += 1
     except P.Shape:
         raise
     except BaseException as e:
-        if not (getattr(e, "known", False) or isinstance(e, (AttributeError, TypeError, ValueError, RuntimeError, C.SkipTest)) or type(e) in ERR):
+        w.scan()
+        if not (getattr(e, "known", False) or isinstance(e, (AttributeError, TypeError, ValueError, RuntimeError, NameError, C.SkipTest)) or type(e) in ERR):
             traceback.print_exc()
         r = ["exc", type(e).__name__, val(str(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
     also = more[1] if more[1:] else []
     now = [([val(vars(holder)[n])] if n in vars(holder) else None) for n in names] + [[val(vars(o)[n])] if n in vars(o) else None for _, o, n in also]
+    for f in w.after:
+        f()
+    OLD.update((i, x[2]) for i, x in NEW.items())
+    NEW.clear()
     return {"mod": "textlibs", "fn": "ut.run", "op": name, "args": args_, "left": left, "attrs": attrs, "script": w.script, "names": ["self." + n for n in names] + [p + n for p, _, n in also], "_py": [r, w.log, now]}
 
 

@@ -19,27 +19,23 @@ theorem attrOr_iff {β : Type} {o n w s} {y : R β} {H K} {k : Option V → S �
 /-! ### _is_subtype (:195-198). A tuple is written as its members. -/
 def isSubtype (base : V) : V → M V
   | .nil => return .bool true
-  | .cons a l => do if (← truthM (← isSubtype base a)) = true then isSubtype base l else return .bool false
+  | .cons a l => do if (← truthM (← noStopM (isSubtype base a))) = true then isSubtype base l else return .bool false
   | v => do
     let r ← call "isinstance" [v, cls "type"]
     if (← truthM r) = true then call "issubclass" [v, base] else return r
-/-- A class below base, or a tuple whose members are that; the first member that is not ends it. K gets the answer. -/
-def IsSubtype {β : Type} (base : V) (w : World) (y : R β) : V → S → (V → S → Prop) → Prop
-  | .nil, s, K => K (.bool true) s
-  | .cons a l, s, K => IsSubtype base w y a s fun r s => Truth r w s y fun b s => (b = true → IsSubtype base w y l s K) ∧ (¬b = true → K (.bool false) s)
-  | v, s, K => On (w.ask "isinstance" [v, .meth (cs "type")] s) y fun r s => Truth r w s y fun b s => (b = true → On (w.ask "issubclass" [v, base] s) y K) ∧ (¬b = true → K r s)
-theorem isSubtype_iff {β : Type} {base w} {y : R β} : ∀ v s {K} {k : V → S → R β}, (∀ v s, K v s ↔ y = k v s) → (IsSubtype base w y v s K ↔ y = Then (isSubtype base v w s) k)
-  | .nil, _, _, _, h => h _ _
-  | .cons a l, s, _, _, h => by
-    unfold IsSubtype isSubtype; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
-    exact isSubtype_iff a s fun _ _ => truth_iff fun _ _ => if_iff (isSubtype_iff l _ h) (h _ _)
-  | .none, _, _, _, h | .bool _, _, _, _, h | .int _, _, _, _, h | .str _, _, _, _, h | .obj _, _, _, _, h | .meth _, _, _, _, h | .dict _, _, _, _, h => by
-    unfold IsSubtype isSubtype; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok, ask_run, cls]
-    exact on_iff fun _ _ => truth_iff fun _ _ => if_iff (on_iff h) (h _ _)
-def IsSubtypeAt (base v : V) (w : World) (s : S) (y : R V) : Prop := IsSubtype base w y v s fun r s => y = (.ok r, s)
-theorem isSubtypeAt_iff {b v w s y} : IsSubtypeAt b v w s y ↔ y = isSubtype b v w s := by
-  have := isSubtype_iff (base := b) (w := w) (y := y) v s (K := fun r s => y = (.ok r, s)) (k := fun r s => (.ok r, s)) fun _ _ => Iff.rfl
-  rwa [then_pure] at this
+/-- A class below base, or a tuple whose members are that; the first member that is not ends it. Each member is looked at inside a generator, which a StopIteration does not leave; the truth of what this gives is asked outside of it. x is the outcome. -/
+def IsSubtypeAt (base : V) (w : World) : V → S → R V → Prop
+  | .nil, s, x => x = (.ok (.bool true), s)
+  | .cons a l, s, x => ∀ r, IsSubtypeAt base w a s r → ∀ z, NoStop r z → On z x fun r s => Truth r w s x fun b s => (b = true → IsSubtypeAt base w l s x) ∧ (¬b = true → x = (.ok (.bool false), s))
+  | v, s, x => On (w.ask "isinstance" [v, .meth (cs "type")] s) x fun r s => Truth r w s x fun b s => (b = true → x = w.ask "issubclass" [v, base] s) ∧ (¬b = true → x = (.ok r, s))
+theorem isSubtype_iff {base w} : ∀ {v s x}, IsSubtypeAt base w v s x ↔ x = isSubtype base v w s
+  | .nil, _, _ => Iff.rfl
+  | .cons a l, s, _ => by
+    unfold IsSubtypeAt isSubtype; simp only [bind_run, ite_run, pure_run]
+    exact (one_iff fun _ => isSubtype_iff (v := a)).trans ((one_iff fun _ => noStop_iff).trans (on_iff fun _ _ => truth_iff fun _ _ => if_iff (isSubtype_iff (v := l)) Iff.rfl))
+  | .none, _, _ | .bool _, _, _ | .int _, _, _ | .str _, _, _ | .obj _, _, _ | .meth _, _, _ | .dict _, _, _ => by
+    unfold IsSubtypeAt isSubtype; simp only [bind_run, ite_run, pure_run, ask_run, cls]
+    exact on_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl Iff.rfl
 
 /-! ### _BaseTestCaseContext (:200-207) and the making of the others (:209-219) -/
 def ctxInit (tc : V) : M V := do set "self.test_case" tc; return .none
@@ -108,7 +104,7 @@ theorem popped_iff {kw v l} : Popped kw v l ↔ (v, l) = popMsg kw := by
   | some a => simp only [Option.some.injEq, reduceCtorEq, false_and, or_false, Option.getD_some, Prod.mk.injEq, eq_comm]
 /-- What an object is called: its `__name__`, whatever that is, or its text when it has none -/
 def NameOf (o : V) (w : World) (s : S) (y : R V) (K : V → S → Prop) : Prop := AttrOr o "__name__" w s y (fun s => Str o w s y fun t s => K (.str t) s) K
-def HandleCtxAt (c : T) (name : T) (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := Self s c "expected" y fun e => Self s c "_base_type" y fun b => IsSubtype b w y e s fun r s => Truth r w s y fun b s =>
+def HandleCtxAt (c : T) (name : T) (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := Self s c "expected" y fun e => Self s c "_base_type" y fun b => ∀ x, IsSubtypeAt b w e s x → On x y fun r s => Truth r w s y fun b s =>
   (b = false → Self s c "_base_type_str" y fun t => Str t w s y fun t s => y = (.error (typeX (name ++ (cs "() arg 1 must be " ++ t))), s)) ∧ (¬b = false →
     (args = [] → ∀ v l, Popped kw v l → (l = [] → y = (.ok (.meth (cs "self")), s.put [(cs "self.msg", v)])) ∧
       ∀ k x r, l = (k, x) :: r → y = (.error (typeX (UnicodeObj.unicodeRepr k ++ cs " is an invalid keyword argument for this function")), s.put [(cs "self.msg", v)])) ∧
@@ -116,7 +112,7 @@ def HandleCtxAt (c : T) (name : T) (args : List V) (kw : Names) (w : World) (s :
 theorem handleCtx_iff {c n a k w s y} : HandleCtxAt c n a k w s y ↔ y = handle c n a k w s := by
   unfold handle HandleCtxAt; simp only [bind_run, ite_run]
   refine self_iff fun e => self_iff fun b => ?_
-  refine isSubtype_iff e s fun _ _ => truth_iff fun _ s => if_iff ?_ ?_
+  refine (one_iff fun _ => isSubtype_iff).trans (on_iff fun _ _ => truth_iff fun _ s => if_iff ?_ ?_)
   · simp only [bind_run, then_then, raise_run]; exact self_iff fun _ => str_iff fun _ _ => Iff.rfl
   · cases a with
     | nil =>

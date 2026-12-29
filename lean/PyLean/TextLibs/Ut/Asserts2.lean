@@ -254,19 +254,39 @@ theorem tailTypeCheck_iff {v t m w s y} : TailTypeCheckAt v t m w s y ↔ y = ta
   · rw [if_neg h]; exact ⟨fun l => (tailCheck_iff _ _).1 (l.2 h), fun l => ⟨fun q => absurd q h, fun _ => (tailCheck_iff _ _).2 l⟩⟩
 /-- n is startswith or endswith. -/
 def edge (n : String) (t q : T) : Bool := if n = "startswith" then q.isPrefixOf t else q.isSuffixOf t
-def firstArgX (n : String) (p : V) : X := typeX (cs n ++ (cs " first arg must be str or a tuple of str, not " ++ typeName p))
-def tupleArgX (n : String) (p : V) : X := typeX (cs "tuple for " ++ (cs n ++ (cs " must only contain str, not " ++ typeName p)))
+/-- The name of the type of a value; an object, a class and a new object have none here. -/
+def kindOf : V → Option T
+  | .nil | .cons _ _ => some (cs "tuple")
+  | .dict (.dict _) => some (cs "list")
+  | .dict .nil | .dict (.cons (.cons _ _) _) => some (cs "dict")
+  | v => if plain v = true then some (typeName v) else none
+def firstArgX (n : String) (k : T) : X := typeX (cs n ++ (cs " first arg must be str or a tuple of str, not " ++ k))
+def tupleArgX (n : String) (k : T) : X := typeX (cs "tuple for " ++ (cs n ++ (cs " must only contain str, not " ++ k)))
+/-- A TypeError that names the type of p -/
+def kindX {α : Type} (f : T → X) (p : V) : M α := match kindOf p with | some k => raise (f k) | none => raise badShape
+def KindX {β : Type} (f : T → X) (p : V) (s : S) (y : R β) : Prop := (∀ k, kindOf p = some k → y = (.error (f k), s)) ∧ (kindOf p = none → y = (.error badShape, s))
+theorem kindX_iff {α β : Type} {f p w s} {y : R β} {k : α → S → R β} : KindX f p s y ↔ y = Then (kindX f p w s) k := by
+  unfold KindX kindX; cases kindOf p with
+  | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
+  | some k => exact ⟨fun l => l.1 k rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩
 /-- `t.startswith((q, ...))` for a text t: up to the first that fits -/
 def edgeAny (n : String) (t : T) : V → M Bool
   | .cons (.str q) l => if edge n t q = true then return true else edgeAny n t l
-  | .cons p _ => if plain p = true then raise (tupleArgX n p) else raise badShape
+  | .cons p _ => kindX (tupleArgX n) p
   | _ => return false
+/-- o.n for a method of str: a value of another built-in type has none, an object is asked. -/
+def readK (o : V) (n : String) : M V := match kindOf o with | some k => raise (noField k n) | none => readA o n
+def ReadK {β : Type} (o : V) (n : String) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (∀ k, kindOf o = some k → y = (.error (noField k n), s)) ∧ (kindOf o = none → Read o n w s y K)
+theorem readK_iff {β : Type} {o n w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : ReadK o n w s y K ↔ y = Then (readK o n w s) k := by
+  unfold ReadK readK; cases kindOf o with
+  | none => exact ⟨fun l => (on_iff h).1 (l.2 rfl), fun l => ⟨fun _ q => (by cases q), fun _ => (on_iff h).2 l⟩⟩
+  | some c => exact ⟨fun l => l.1 c rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩
 /-- `bool(s.startswith(p))`: a text does it itself, another object is asked. -/
 def edgeM (n : String) (s' p : V) : M Bool := match s' with
   | .str t => match p with
     | .str q => return edge n t q
-    | p => if isTuple p = true then edgeAny n t p else if plain p = true then raise (firstArgX n p) else raise badShape
-  | s' => do truthM (← callV (← readP s' n) [p])
+    | p => if isTuple p = true then edgeAny n t p else kindX (firstArgX n) p
+  | s' => do truthM (← callV (← readK s' n) [p])
 /-- t begins with q, or ends with it. -/
 def Edge (n : String) (t q : T) : Prop := (n = "startswith" → ∃ r, q ++ r = t) ∧ (¬n = "startswith" → ∃ r, r ++ q = t)
 theorem edge_iff {n t q} : Edge n t q ↔ edge n t q = true := by
@@ -275,26 +295,26 @@ theorem edge_iff {n t q} : Edge n t q ↔ edge n t q = true := by
   · rw [if_neg h, List.isSuffixOf_iff_suffix]; exact ⟨fun l => l.2 h, fun l => ⟨fun q => absurd q h, fun _ => l⟩⟩
 def EdgeAny {β : Type} (n : String) (t : T) (s : S) (y : R β) (K : Bool → S → Prop) : V → Prop
   | .cons (.str q) l => (Edge n t q → K true s) ∧ (¬Edge n t q → EdgeAny n t s y K l)
-  | .cons p _ => (plain p = true → y = (.error (tupleArgX n p), s)) ∧ (¬plain p = true → y = (.error badShape, s))
+  | .cons p _ => KindX (tupleArgX n) p s y
   | _ => K false s
 def EdgeAt {β : Type} (n : String) (s' p : V) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := match s' with
   | .str t => match p with
     | .str q => (Edge n t q → K true s) ∧ (¬Edge n t q → K false s)
-    | p => (isTuple p = true → EdgeAny n t s y K p) ∧ (¬isTuple p = true → (plain p = true → y = (.error (firstArgX n p), s)) ∧ (¬plain p = true → y = (.error badShape, s)))
-  | s' => ReadP s' n w s y fun f s => Called f [p] [] w s y fun r s => Truth r w s y K
+    | p => (isTuple p = true → EdgeAny n t s y K p) ∧ (¬isTuple p = true → KindX (firstArgX n) p s y)
+  | s' => ReadK s' n w s y fun f s => Called f [p] [] w s y fun r s => Truth r w s y K
 theorem edgeAny_iff {β : Type} {n t w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ b s, K b s ↔ y = k b s) : ∀ p, EdgeAny n t s y K p ↔ y = Then (edgeAny n t p w s) k
   | .cons (.str q) l => by
     unfold EdgeAny edgeAny; rw [ite_run, then_ite, edge_iff]; exact if_iff (h _ _) (edgeAny_iff h l)
-  | .cons .none _ | .cons (.bool _) _ | .cons (.int _) _ | .cons (.obj _) _ | .cons (.meth _) _ | .cons .nil _ | .cons (.cons _ _) _ | .cons (.dict _) _ => by unfold EdgeAny edgeAny; rw [ite_run, then_ite]; exact if_iff Iff.rfl Iff.rfl
+  | .cons .none _ | .cons (.bool _) _ | .cons (.int _) _ | .cons (.obj _) _ | .cons (.meth _) _ | .cons .nil _ | .cons (.cons _ _) _ | .cons (.dict _) _ => by unfold EdgeAny edgeAny; exact kindX_iff
   | .none | .bool _ | .int _ | .str _ | .obj _ | .meth _ | .nil | .dict _ => h _ _
 theorem edgeAt_iff {β : Type} {n v p w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ b s, K b s ↔ y = k b s) : EdgeAt n v p w s y K ↔ y = Then (edgeM n v p w s) k := by
-  have ob : ∀ v, (ReadP v n w s y fun f s => Called f [p] [] w s y fun r s => Truth r w s y K) ↔ y = Then ((do truthM (← callV (← readP v n) [p]) : M Bool) w s) k := fun v => by
-    simp only [bind_run, then_then]; exact readP_iff fun _ _ => called_iff fun _ _ => truth_iff h
+  have ob : ∀ v, (ReadK v n w s y fun f s => Called f [p] [] w s y fun r s => Truth r w s y K) ↔ y = Then ((do truthM (← callV (← readK v n) [p]) : M Bool) w s) k := fun v => by
+    simp only [bind_run, then_then]; exact readK_iff fun _ _ => called_iff fun _ _ => truth_iff h
   cases v with
   | str t =>
-    have gen : ∀ p, ((isTuple p = true → EdgeAny n t s y K p) ∧ (¬isTuple p = true → (plain p = true → y = (.error (firstArgX n p), s)) ∧ (¬plain p = true → y = (.error badShape, s)))) ↔
-        y = Then ((if isTuple p = true then edgeAny n t p else if plain p = true then raise (firstArgX n p) else raise badShape : M Bool) w s) k := fun p => by
-      simp only [ite_run, then_ite]; exact if_iff (edgeAny_iff h p) (if_iff Iff.rfl Iff.rfl)
+    have gen : ∀ p, ((isTuple p = true → EdgeAny n t s y K p) ∧ (¬isTuple p = true → KindX (firstArgX n) p s y)) ↔
+        y = Then ((if isTuple p = true then edgeAny n t p else kindX (firstArgX n) p : M Bool) w s) k := fun p => by
+      simp only [ite_run, then_ite]; exact if_iff (edgeAny_iff h p) kindX_iff
     cases p with
     | str q =>
       show ((Edge n t q → K true s) ∧ (¬Edge n t q → K false s)) ↔ y = k (edge n t q) s

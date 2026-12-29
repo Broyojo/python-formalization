@@ -113,29 +113,29 @@ theorem ftHook_wrong {n p} (w s) (d : look ftNs (p C1 w s) ≠ look ftNs (ftHook
 def lazyS : S := have_ [("self._setUpFunc", .int 0), ("self._tearDownFunc", .int 0)]
 theorem ftSetUp_wrong1 : ¬FtHookL "_setUpFunc" (ftHook "_tearDownFunc") := ftHook_wrong w0 (ftS) (by decide +kernel)
 /-- What is false is left out, not only None. -/
-theorem ftSetUp_wrong2 : ¬FtHookL "_setUpFunc" (fun c => do if (← sf c "_setUpFunc").truth = false then return .none else ftHook "_setUpFunc" c) := ftHook_wrong w0 lazyS (by decide +kernel)
+theorem ftSetUp_wrong2 : ¬FtHookL "_setUpFunc" (fun c => do if (← sf c "_setUpFunc").tru = false then return .none else ftHook "_setUpFunc" c) := ftHook_wrong w0 lazyS (by decide +kernel)
 theorem ftSetUp_wrong3 : ¬FtHookL "_setUpFunc" (fun c => do callV (← sf c "_setUpFunc")) := ftHook_wrong (tell [o 9]) (ftS) (by decide +kernel)
 theorem ftTearDown_wrong1 : ¬FtHookL "_tearDownFunc" (ftHook "_setUpFunc") := ftHook_wrong w0 (ftS) (by decide +kernel)
-theorem ftTearDown_wrong2 : ¬FtHookL "_tearDownFunc" (fun c => do if (← sf c "_tearDownFunc").truth = false then return .none else ftHook "_tearDownFunc" c) := ftHook_wrong w0 lazyS (by decide +kernel)
+theorem ftTearDown_wrong2 : ¬FtHookL "_tearDownFunc" (fun c => do if (← sf c "_tearDownFunc").tru = false then return .none else ftHook "_tearDownFunc" c) := ftHook_wrong w0 lazyS (by decide +kernel)
 theorem ftTearDown_wrong3 : ¬FtHookL "_tearDownFunc" (fun c => quiet (ftHook "_tearDownFunc" c)) := ftHook_wrong (tell [.error RT]) (ftS) (by decide +kernel)
 
 def FtRunL (p : T → M V) : Prop := Obeys FtRunAt p
 def FtIdL (p : T → M V) : Prop := Obeys FtIdAt p
-def FtEqL (p : T × V → M V) : Prop := Obeys (fun a => FtEqAt a.1 a.2) p
+def FtEqL (p : T × T × V → M V) : Prop := Obeys (fun a => FtEqAt a.1 a.2.1 a.2.2) p
 def FtHashL (p : T → M V) : Prop := Obeys FtHashAt p
 def FtStrL (p : T → M V) : Prop := Obeys FtStrAt p
 def FtReprL (p : T → M V) : Prop := Obeys FtReprAt p
 def FtShortL (p : T → M V) : Prop := Obeys FtShortAt p
 theorem ftRun_law : FtRunL ftRun := obeys fun _ _ _ _ => ftRun_iff
 theorem ftId_law : FtIdL ftId := obeys fun _ _ _ _ => ftId_iff
-theorem ftEq_law : FtEqL fun a => ftEq a.1 a.2 := obeys fun _ _ _ _ => ftEq_iff
+theorem ftEq_law : FtEqL fun a => ftEq a.1 a.2.1 a.2.2 := obeys fun _ _ _ _ => ftEq_iff
 theorem ftHash_law : FtHashL ftHash := obeys fun _ _ _ _ => ftHash_iff
 theorem ftStr_law : FtStrL ftStr := obeys fun _ _ _ _ => ftStr_iff
 theorem ftRepr_law : FtReprL ftRepr := obeys fun _ _ _ _ => ftRepr_iff
 theorem ftShort_law : FtShortL ftShort := obeys fun _ _ _ _ => ftShort_iff
 theorem ftRun_wrong {p} (w) (d : look ftNs (p C1 w (ftS)) ≠ look ftNs (ftRun C1 w (ftS))) : ¬FtRunL p := not_obeys (At := FtRunAt) (fun _ _ _ _ => ftRun_iff) ftNs C1 w _ d
 theorem ftId_wrong {p} (w) (d : look ftNs (p C1 w (ftS)) ≠ look ftNs (ftId C1 w (ftS))) : ¬FtIdL p := not_obeys (At := FtIdAt) (fun _ _ _ _ => ftId_iff) ftNs C1 w _ d
-theorem ftEq_wrong {p} (w) (d : look ftNs (p (C1, .meth (cs "other")) w (ftS)) ≠ look ftNs (ftEq C1 (.meth (cs "other")) w (ftS))) : ¬FtEqL p := not_obeys (f := fun a : T × V => ftEq a.1 a.2) (fun _ _ _ _ => ftEq_iff) ftNs (C1, _) w _ d
+theorem ftEq_wrong {p} (w) (s : S) (d : look ftNs (p (C1, cs "D", .meth (cs "other")) w s) ≠ look ftNs (ftEq C1 (cs "D") (.meth (cs "other")) w s)) : ¬FtEqL p := not_obeys (f := fun a : T × T × V => ftEq a.1 a.2.1 a.2.2) (fun _ _ _ _ => ftEq_iff) ftNs (C1, _, _) w _ d
 theorem ftHash_wrong {p} (w) (d : look ftNs (p C1 w (ftS)) ≠ look ftNs (ftHash C1 w (ftS))) : ¬FtHashL p := not_obeys (At := FtHashAt) (fun _ _ _ _ => ftHash_iff) ftNs C1 w _ d
 theorem ftStr_wrong {p} (w) (d : look ftNs (p C1 w (ftS)) ≠ look ftNs (ftStr C1 w (ftS))) : ¬FtStrL p := not_obeys (At := FtStrAt) (fun _ _ _ _ => ftStr_iff) ftNs C1 w _ d
 theorem ftRepr_wrong {p} (w) (d : look ftNs (p C1 w (ftS)) ≠ look ftNs (ftRepr C1 w (ftS))) : ¬FtReprL p := not_obeys (At := FtReprAt) (fun _ _ _ _ => ftRepr_iff) ftNs C1 w _ d
@@ -150,9 +150,13 @@ theorem ftId_wrong2 : ¬FtIdL (fun c => do readP (← sf c "_testFunc") "__qualn
 /-- A function without a name has the id None. -/
 theorem ftId_wrong3 : ¬FtIdL (fun c => do getOr (← sf c "_testFunc") "__name__" .none) := ftId_wrong (tell [.error AE]) (by decide +kernel)
 /-- The description is not compared. -/
-theorem ftEq_wrong1 : ¬FtEqL (fun a => do if (← call "isinstance" [a.2, .meth a.1]).truth = false then return notImpl else sameFields a.1 ["_setUpFunc", "_tearDownFunc", "_testFunc"]) := ftEq_wrong (tell [yes, yes, yes, yes, yes]) (by decide +kernel)
-theorem ftEq_wrong2 : ¬FtEqL (fun a => do if (← call "isinstance" [a.2, .meth a.1]).truth = false then return .bool false else sameFields a.1 ftFields) := ftEq_wrong (tell [no]) (by decide +kernel)
-theorem ftEq_wrong3 : ¬FtEqL (fun a => altered (renamed "isinstance" fun c => { c with args := [a.2, cls "FunctionTestCase"] }) (ftEq a.1 a.2)) := ftEq_wrong (tell [no]) (by decide +kernel)
+theorem ftEq_wrong1 : ¬FtEqL (fun a => do if (← call "isinstance" [a.2.2, .meth a.1]).tru = false then return notImpl else sameFields a.1 a.2.1 ["_setUpFunc", "_tearDownFunc", "_testFunc"]) := ftEq_wrong (tell [yes, yes, yes, yes, yes]) ftS (by decide +kernel)
+theorem ftEq_wrong2 : ¬FtEqL (fun a => do if (← call "isinstance" [a.2.2, .meth a.1]).tru = false then return .bool false else sameFields a.1 a.2.1 ftFields) := ftEq_wrong (tell [no]) ftS (by decide +kernel)
+theorem ftEq_wrong3 : ¬FtEqL (fun a => altered (renamed "isinstance" fun c => { c with args := [a.2.2, cls "FunctionTestCase"] }) (ftEq a.1 a.2.1 a.2.2)) := ftEq_wrong (tell [no]) ftS (by decide +kernel)
+/-- A missing attribute of the other is told with the class of self. -/
+theorem ftEq_wrong4 : ¬FtEqL (fun a => ftEq a.1 a.1 a.2.2) := ftEq_wrong (tell [yes]) (have_ [("self._setUpFunc", .obj 1)]) (by decide +kernel)
+/-- An object without the attributes is not equal. -/
+theorem ftEq_wrong5 : ¬FtEqL (fun a => tryX (ftEq a.1 a.2.1 a.2.2) ["AttributeError"] fun _ => return .bool false) := ftEq_wrong (tell [yes]) (have_ [("self._setUpFunc", .obj 1)]) (by decide +kernel)
 theorem ftHash_wrong1 : ¬FtHashL (fun c => do call "hash" [V.list (← fieldsOf c ftFields)]) := ftHash_wrong w0 (by decide +kernel)
 theorem ftHash_wrong2 : ¬FtHashL (fun c => do call "hash" [V.list (.meth c :: (← fieldsOf c (ftFields.take 3)))]) := ftHash_wrong w0 (by decide +kernel)
 theorem ftHash_wrong3 : ¬FtHashL (fun c => quiet (ftHash c) "TypeError") := ftHash_wrong (tell [.error TE]) (by decide +kernel)
@@ -163,7 +167,7 @@ theorem ftRepr_wrong1 : ¬FtReprL (fun c => do let k ← strM (← className c);
 theorem ftRepr_wrong2 : ¬FtReprL ftStr := ftRepr_wrong (tell [cN, .ok (st "f")]) (by decide +kernel)
 theorem ftRepr_wrong3 : ¬FtReprL (fun c => quiet (ftRepr c)) := ftRepr_wrong (tell [cN, .error RT]) (by decide +kernel)
 /-- An empty description is none. -/
-theorem ftShort_wrong1 : ¬FtShortL (fun c => do let d ← sf c "_description"; if d.truth = true then return d else do let _ ← readP (← sf c "_testFunc") "__doc__"; return .none) := ftShort_wrong (tell [o 1]) (.int 0) (by decide +kernel)
+theorem ftShort_wrong1 : ¬FtShortL (fun c => do let d ← sf c "_description"; if d.tru = true then return d else do let _ ← readP (← sf c "_testFunc") "__doc__"; return .none) := ftShort_wrong (tell [o 1]) (.int 0) (by decide +kernel)
 /-- The ends are taken off first, as in TestCase.shortDescription. -/
 theorem ftShort_wrong2 : ¬FtShortL (fun c => do match ← readP (← sf c "_testFunc") "__doc__" with | .str t => return .str (firstLine t) | _ => return .none) := ftShort_wrong (tell [.ok (st "\n a")]) .none (by decide +kernel)
 /-- A blank first line is an empty text. -/

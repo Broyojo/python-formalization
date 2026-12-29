@@ -349,10 +349,10 @@ theorem bound_iff {β : Type} {x n s w} {y : R β} {K} {k : V → S → R β} (h
   | some v => exact ⟨fun l => (h _).1 (l.1 _ rfl), fun l => ⟨fun _ q => (by cases q; exact (h _).2 l), fun q => by cases q⟩⟩
 def iterX (v : V) : X := typeX (cs "'" ++ (typeName v ++ cs "' object is not iterable"))
 /-- `for x in v`: the members -/
-def iterM (v : V) : M (List V) := match itemM.itemsOf v with | some l => return l | none => if plain v = true then raise (iterX v) else do listM (← call "iter" [v])
+def iterM (v : V) : M (List V) := match itemM.itemsOf v with | some l => return l | none => if plain v = true then raise (iterX v) else do listU (← call "iter" [v])
 def Iter {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : List V → S → Prop) : Prop := (∀ l, itemM.itemsOf v = some l → K l s) ∧ (itemM.itemsOf v = none → (plain v = true → y = (.error (iterX v), s)) ∧ (¬plain v = true → On (w.ask "iter" [v] s) y fun l s => IsList l s y fun l => K l s))
 theorem iter_iff {β : Type} {v w s} {y : R β} {K} {k : List V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Iter v w s y K ↔ y = Then (iterM v w s) k := by
-  have o : ((plain v = true → y = (.error (iterX v), s)) ∧ (¬plain v = true → On (w.ask "iter" [v] s) y fun l s => IsList l s y fun l => K l s)) ↔ y = Then ((if plain v = true then raise (iterX v) else do listM (← call "iter" [v]) : M (List V)) w s) k := by
+  have o : ((plain v = true → y = (.error (iterX v), s)) ∧ (¬plain v = true → On (w.ask "iter" [v] s) y fun l s => IsList l s y fun l => K l s)) ↔ y = Then ((if plain v = true then raise (iterX v) else do listU (← call "iter" [v]) : M (List V)) w s) k := by
     rw [ite_run, then_ite, bind_run, then_then]; exact if_iff Iff.rfl (on_iff fun _ _ => list_iff fun _ => h _ _)
   unfold Iter iterM; cases itemM.itemsOf v with
   | some n => exact ⟨fun l => (h _ _).1 (l.1 _ rfl), fun l => ⟨fun _ q => (by cases q; exact (h _ _).2 l), fun q => by cases q⟩⟩
@@ -420,7 +420,7 @@ theorem countLines_iff {β : Type} {w} {y : R β} : ∀ {l K} {k : List T → S 
   | x :: l, _, _, _, h => by
     unfold CountLines countLines; simp only [bind_run, then_then, pure_run, then_ok]
     exact tripleOf_iff fun _ _ _ => isNumT_iff fun _ => isNumT_iff fun _ => repr_iff fun _ _ => countLines_iff fun _ _ => h _ _
-def countFail (msg d : V) : M V := do if (← truthM d) = true then do let l ← countLines (← listM d); cutFail msg (cs "Element counts were not equal:\n") (joinT (cs "\n") l) else return .none
+def countFail (msg d : V) : M V := do if (← truthM d) = true then do let l ← countLines (← listU d); cutFail msg (cs "Element counts were not equal:\n") (joinT (cs "\n") l) else return .none
 def countEqual (a b msg : V) : M V := do
   let f ← call "list" [a]
   let g ← call "list" [b]

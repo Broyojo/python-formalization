@@ -10,7 +10,7 @@ open PyLean.TextLibs.Bd (T)
 def sf (c : T) (n : String) : M V := fieldM "self" c n
 def Self {β : Type} (s : S) (c : T) (n : String) (y : R β) (K : V → Prop) : Prop := Field s "self" c n y K
 theorem self_iff {β : Type} {s : S} {n c} {y : R β} {K} {k : V → S → R β} {w} (h : ∀ v, K v ↔ y = k v s) : Self s c n y K ↔ y = Then (sf c n w s) k := field_iff h
-macro "utc" : tactic => `(tactic| (simp only [bind_run, ite_run, ask_run, set_run, puts, pure_run, raise_run, try_run, then_then, then_ite, then_else, then_ok, then_error, st, cls, me]; repeat' first | with_reducible refine self_iff fun _ => ?_ | ut1))
+macro "utc" : tactic => `(tactic| (simp only [bind_run, ite_run, ask_run, set_run, setIn_run, newM_run, puts, pure_run, raise_run, try_run, then_then, then_ite, then_else, then_ok, then_error, st, cls, me]; repeat' first | with_reducible refine self_iff fun _ => ?_ | ut1))
 
 /-! ### _OrderedChainMap.__iter__ (:383-390): the keys of the maps, one map behind the other, each key once -/
 def chainKeys : List V → List V → List V
@@ -33,12 +33,23 @@ theorem firsts_iff {l r} : ∀ {seen}, Firsts seen l r ↔ r = chainKeys seen l 
     · rw [if_pos (any_same.1 q)]; exact ⟨fun h => (by cases h with | again _ h => exact ih.1 h | first p _ => exact absurd q p), fun h => .again q (ih.2 h)⟩
     · rw [if_neg fun p => q (any_same.2 p)]; exact ⟨fun h => (by cases h with | again p _ => exact absurd p q | first _ h => rw [ih.1 h]), fun h => (by subst h; exact .first q (ih.2 rfl))⟩
 
+/-- `a != b` -/
+def neM (a b : V) : M V := if plain a = true ∧ plain b = true then return .bool (!sameV a b) else call "!=" [a, b]
+def NotSame {β : Type} (a b : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (plain a = true ∧ plain b = true → (Same a b → K (.bool false) s) ∧ (¬Same a b → K (.bool true) s)) ∧ (¬(plain a = true ∧ plain b = true) → On (w.ask "!=" [a, b] s) y K)
+theorem notSame_iff {β : Type} {a b w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : NotSame a b w s y K ↔ y = Then (neM a b w s) k := by
+  unfold NotSame neM; rw [ite_run, then_ite]; refine if_iff ?_ (on_iff h)
+  rw [same_v, pure_run, then_ok]
+  cases sameV a b with
+  | true => exact ⟨fun l => (h _ _).1 (l.1 rfl), fun l => ⟨fun _ => (h _ _).2 l, fun q => absurd rfl q⟩⟩
+  | false => exact ⟨fun l => (h _ _).1 (l.2 (by decide)), fun l => ⟨fun q => (by cases q), fun _ => (h _ _).2 l⟩⟩
+
 /-! ### Making a test (:436-487) -/
 def initSubclass (args : List V) (kw : Names) : M V := do
-  puts [(cs "cls._classSetupFailed", .bool false), (cs "cls._class_cleanups", .nil)]
+  let l ← newM 0 .nil
+  puts [(cs "cls._classSetupFailed", .bool false), (cs "cls._class_cleanups", l)]
   let _ ← call "super().__init_subclass__" args kw
   return .none
-def InitSubclassAt (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := On (w.ask "super().__init_subclass__" args (s.put [(cs "cls._classSetupFailed", .bool false), (cs "cls._class_cleanups", .nil)]) kw) y fun _ s => y = (.ok .none, s)
+def InitSubclassAt (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := On (w.ask "super().__init_subclass__" args (s.put [(cs "cls._classSetupFailed", .bool false), (cs "cls._class_cleanups", newV s 0 .nil)]) kw) y fun _ s => y = (.ok .none, s)
 theorem initSubclass_iff {a k w s y} : InitSubclassAt a k w s y ↔ y = initSubclass a k w s := by unfold initSubclass InitSubclassAt; ut
 /-- The table that `__init__` asks for -/
 def equalityFuncs : List (String × String) := [("dict", "assertDictEqual"), ("list", "assertListEqual"), ("tuple", "assertTupleEqual"), ("set", "assertSetEqual"), ("frozenset", "assertSetEqual"), ("str", "assertMultiLineEqual")]
@@ -57,11 +68,15 @@ def caseInitU (c : T) (name : V) : M V := do
   let m ← tryO (readA' name) ["AttributeError"]
   let _ ← (match m with
     | some m => do set "self._testMethodDoc" (← readA m "__doc__"); return .none
-    | none => if name = st "runTest" then return .none else do
-      let k ← strM (.meth c)
-      let n ← strM name
-      raise (valueX (cs "no such test method in " ++ (k ++ (cs ": " ++ n)))) : M V)
-  puts [(cs "self._cleanups", .nil), (cs "self._subtest", .none), (cs "self._type_equality_funcs", .dict .nil)]
+    | none => do
+      if (← truthM (← neM name (st "runTest"))) = true then do
+        let k ← strM (.meth c)
+        let n ← strM name
+        raise (valueX (cs "no such test method in " ++ (k ++ (cs ": " ++ n))))
+      else return .none : M V)
+  let l ← newM 0 .nil
+  let d ← newM 1 (.dict .nil)
+  puts [(cs "self._cleanups", l), (cs "self._subtest", .none), (cs "self._type_equality_funcs", d)]
   register equalityFuncs
 where readA' (name : V) : M V := call "getattr" [me, name]
 def caseInitUA (c : T) (name : Option V) : M V := caseInitU c (dflt name (st "runTest"))
@@ -74,21 +89,21 @@ theorem registers_iff {w y} : ∀ l s, Registers w y l s ↔ y = register l w s
   | (_, _) :: l, _ => on_iff fun _ s => registers_iff l s
 def CaseInitUAt (c : T) (name : V) (w : World) (s : S) (y : R V) : Prop :=
   let Rest (s : S) : Prop := Registers w y [("dict", "assertDictEqual"), ("list", "assertListEqual"), ("tuple", "assertTupleEqual"), ("set", "assertSetEqual"), ("frozenset", "assertSetEqual"), ("str", "assertMultiLineEqual")]
-    (s.put [(cs "self._cleanups", .nil), (cs "self._subtest", .none), (cs "self._type_equality_funcs", .dict .nil)])
+    (s.put [(cs "self._cleanups", newV s 0 .nil), (cs "self._subtest", .none), (cs "self._type_equality_funcs", newV s 1 (.dict .nil))])
   Or (w.ask "getattr" [.meth (cs "self"), name] (s.put [(cs "self._testMethodName", name), (cs "self._outcome", .none), (cs "self._testMethodDoc", .str (cs "No test"))])) ["AttributeError"] y
-    (fun _ s => (name = .str (cs "runTest") → Rest s) ∧ (¬name = .str (cs "runTest") → Str (.meth c) w s y fun k s => Str name w s y fun n s => y = (.error (builtinX "ValueError" [] (cs "no such test method in " ++ (k ++ (cs ": " ++ n)))), s)))
+    (fun _ s => NotSame name (.str (cs "runTest")) w s y fun b s => Truth b w s y fun b s => (¬b = true → Rest s) ∧ (b = true → Str (.meth c) w s y fun k s => Str name w s y fun n s => y = (.error (builtinX "ValueError" [] (cs "no such test method in " ++ (k ++ (cs ": " ++ n)))), s)))
     fun m s => Read m "__doc__" w s y fun d s => Rest (s.put [(cs "self._testMethodDoc", d)])
 theorem caseInitU_iff {c n w s y} : CaseInitUAt c n w s y ↔ y = caseInitU c n w s := by
-  unfold caseInitU caseInitU.readA' CaseInitUAt; simp only [bind_run, puts, then_ok, tryO_run, then_else, pure_run, ask_run, then_then, ite_run, then_ite, raise_run, then_error, set_run]
-  exact or_iff (fun _ _ => if_iff (c := n = .str (cs "runTest")) (registers_iff _ _) (str_iff fun _ _ => str_iff fun _ _ => Iff.rfl)) fun _ _ => read_iff fun _ _ => registers_iff _ _
+  unfold caseInitU caseInitU.readA' CaseInitUAt; simp only [bind_run, puts, then_ok, tryO_run, then_else, pure_run, ask_run, then_then, ite_run, then_ite, raise_run, then_error, set_run, newM_run, st]
+  exact or_iff (fun _ _ => notSame_iff fun _ _ => truth_iff fun _ _ => and_comm.trans (if_iff (str_iff fun _ _ => str_iff fun _ _ => Iff.rfl) (registers_iff _ _))) fun _ _ => read_iff fun _ _ => registers_iff _ _
 /-- The members of a dict, as pairs -/
 def pairsOf (l : V) : List (V × V) := (l.members.getD []).filterMap fun v => match v with | .cons k (.cons v .nil) => some (k, v) | _ => none
 def pairsV (l : List (V × V)) : V := V.list (l.map fun x => V.list [x.1, x.2])
 def putItem (l : List (V × V)) (k v : V) : List (V × V) := if l.any (·.1 == k) = true then l.map fun (x : V × V) => if x.1 = k then (k, v) else x else l ++ [(k, v)]
 def addTypeFunc (c : T) (typeobj f : V) : M V := do
   let d ← sf c "_type_equality_funcs"
-  match d with
-  | .dict l => do set "self._type_equality_funcs" (.dict (pairsV (putItem (pairsOf l) typeobj f))); return .none
+  match inner d with
+  | .dict l => do setIn "self._type_equality_funcs" (.dict (pairsV (putItem (pairsOf l) typeobj f))); return .none
   | _ => raise badShape
 /-- m is l with v at k: k keeps its place, or comes last; the others are as they were. -/
 def Placed (l m : List (V × V)) (k v : V) : Prop := ((∃ x ∈ l, x.1 = k) → m.length = l.length ∧ ∀ (i : Nat) (x : V × V), l[i]? = some x → (x.1 = k → m[i]? = some (k, v)) ∧ (¬x.1 = k → m[i]? = some x)) ∧ ((¬∃ x ∈ l, x.1 = k) → m = l ++ [(k, v)])
@@ -110,24 +125,25 @@ theorem placed_iff {l m : List (V × V)} {k v : V} : Placed l m k v ↔ m = putI
       · rw [List.getElem?_map, hi, Option.map_some, if_pos p]
       · rw [List.getElem?_map, hi, Option.map_some, if_neg p]
   · rw [if_neg h]; exact ⟨fun q => q.2 h, fun q => ⟨fun p => absurd p h, fun _ => q⟩⟩
-def AddTypeFuncAt (c : T) (typeobj f : V) (s : S) (y : R V) : Prop := Self s c "_type_equality_funcs" y fun d => (∀ l, d = .dict l → ∀ m, Placed (pairsOf l) m typeobj f → y = (.ok .none, s.put [(cs "self._type_equality_funcs", .dict (pairsV m))])) ∧ ((∀ l, d ≠ .dict l) → y = (.error badShape, s))
+def AddTypeFuncAt (c : T) (typeobj f : V) (s : S) (y : R V) : Prop := Self s c "_type_equality_funcs" y fun d => (∀ l, inner d = .dict l → ∀ m, Placed (pairsOf l) m typeobj f → y = (.ok .none, s.putIn (cs "self._type_equality_funcs") (.dict (pairsV m)))) ∧ ((∀ l, inner d ≠ .dict l) → y = (.error badShape, s))
 theorem addTypeFunc_iff {c a b w s y} : AddTypeFuncAt c a b s y ↔ y = addTypeFunc c a b w s := by
   unfold addTypeFunc AddTypeFuncAt; simp only [bind_run]
   refine self_iff fun d => ?_
-  have other : ∀ d : V, (∀ l, d ≠ .dict l) → (((∀ l, d = .dict l → ∀ m, Placed (pairsOf l) m a b → y = (.ok .none, s.put [(cs "self._type_equality_funcs", .dict (pairsV m))])) ∧ ((∀ l, d ≠ .dict l) → y = (.error badShape, s))) ↔ y = (.error badShape, s)) :=
+  have other : ∀ d : V, (∀ l, d ≠ .dict l) → (((∀ l, d = .dict l → ∀ m, Placed (pairsOf l) m a b → y = (.ok .none, s.putIn (cs "self._type_equality_funcs") (.dict (pairsV m)))) ∧ ((∀ l, d ≠ .dict l) → y = (.error badShape, s))) ↔ y = (.error badShape, s)) :=
     fun d h => ⟨fun l => l.2 h, fun l => ⟨fun _ q => absurd q (h _), fun _ => l⟩⟩
+  generalize inner d = d
   cases d with
   | dict l => exact ⟨fun q => q.1 l rfl _ (placed_iff.2 rfl), fun q => ⟨fun _ p _ hm => (by cases p; rw [placed_iff.1 hm]; exact q), fun p => absurd rfl (p l)⟩⟩
   | _ => exact other _ fun _ q => by cases q
 /-! ### Cleanups (:489-514); `who` is self or cls. -/
-def addCleanupTo (who : String) (c : T) (n : String) (f : V) (args : List V) (kw : Names) : M V := do
-  let l ← listM (← fieldM who c n)
-  set (who ++ "." ++ n) (V.list (l ++ [triple f args kw]))
+def addCleanupTo (who : String) (lack : T → String → X) (c : T) (n : String) (f : V) (args : List V) (kw : Names) : M V := do
+  let l ← listU (← heldM (who ++ "." ++ n) (lack c n))
+  setIn (who ++ "." ++ n) (V.list (l ++ [triple f args kw]))
   return .none
-def addCleanup (c : T) := addCleanupTo "self" c "_cleanups"
-def addClassCleanup (c : T) := addCleanupTo "cls" c "_class_cleanups"
-def AddCleanupAt (who : String) (n : String) (c : T) (f : V) (args : List V) (kw : Names) (s : S) (y : R V) : Prop := Field s who c n y fun v => IsList v s y fun l => y = (.ok .none, s.put [(cs (who ++ "." ++ n), V.list (l ++ [V.list [f, V.list args, dictV kw]]))])
-theorem addCleanupTo_iff {who c n a b k w s y} : AddCleanupAt who n c a b k s y ↔ y = addCleanupTo who c n a b k w s := by unfold addCleanupTo AddCleanupAt; simp only [bind_run, then_then]; exact field_iff fun _ => list_iff fun _ => Iff.rfl
+def addCleanup (c : T) := addCleanupTo "self" noField c "_cleanups"
+def addClassCleanup (c : T) := addCleanupTo "cls" noClassAttr c "_class_cleanups"
+def AddCleanupAt (who : String) (lack : T → String → X) (n : String) (c : T) (f : V) (args : List V) (kw : Names) (s : S) (y : R V) : Prop := Held s (who ++ "." ++ n) (lack c n) y fun v => IsList v s y fun l => y = (.ok .none, s.putIn (cs (who ++ "." ++ n)) (V.list (l ++ [V.list [f, V.list args, dictV kw]])))
+theorem addCleanupTo_iff {who lack c n a b k w s y} : AddCleanupAt who lack n c a b k s y ↔ y = addCleanupTo who lack c n a b k w s := by unfold addCleanupTo AddCleanupAt; simp only [bind_run, then_then]; exact held_iff fun _ => list_iff fun _ => Iff.rfl
 def enterContextU (cm : V) : M V := call "_enter_context" [cm, cls "addCleanup"]
 def enterClassContext (cm : V) : M V := call "_enter_context" [cm, cls "addClassCleanup"]
 
@@ -139,7 +155,7 @@ def firstLine (t : T) : T := strip ((strip t).takeWhile (· ≠ 10))
 def shortDescription (c : T) : M V := do
   match ← sf c "_testMethodDoc" with
   | .str t => if t = [] then return .none else return .str (firstLine t)
-  | v => if v.truth = false then return .none else if plain v = true then raise (noAttrOf v "strip") else raise badShape
+  | v => if v.tru = false then return .none else if plain v = true then raise (noAttrOf v "strip") else raise badShape
 /-- r is t without the white space at both ends. -/
 def Trim (t r : T) : Prop := ∃ a b, t = a ++ (r ++ b) ∧ (∀ c ∈ a, UnicodeObj.isSpace c = true) ∧ (∀ c ∈ b, UnicodeObj.isSpace c = true) ∧ (∀ c, r.head? = some c → UnicodeObj.isSpace c = false) ∧ ∀ c, r.getLast? = some c → UnicodeObj.isSpace c = false
 /-- l is what stands before the first line end of t. -/
@@ -192,13 +208,13 @@ theorem firstOf_iff {t l : T} : FirstOf t l ↔ l = t.takeWhile (· ≠ 10) := b
 theorem shortText_iff {t r : T} : ShortText t r ↔ r = firstLine t := by
   unfold ShortText firstLine; simp only [trim_iff, firstOf_iff]; exact ⟨fun ⟨_, _, h1, h2, h3⟩ => by rw [h3, h2, h1], fun h => ⟨_, _, rfl, rfl, h⟩⟩
 def ShortDescriptionAt (c : T) (s : S) (y : R V) : Prop := Self s c "_testMethodDoc" y fun d => (∀ t, d = .str t → (t = [] → y = (.ok .none, s)) ∧ (¬t = [] → ∃ r, ShortText t r ∧ y = (.ok (.str r), s))) ∧
-  ((∀ t, d ≠ .str t) → (d.truth = false → y = (.ok .none, s)) ∧ (¬d.truth = false → (plain d = true → y = (.error (noAttrOf d "strip"), s)) ∧ (¬plain d = true → y = (.error badShape, s))))
+  ((∀ t, d ≠ .str t) → (d.tru = false → y = (.ok .none, s)) ∧ (¬d.tru = false → (plain d = true → y = (.error (noAttrOf d "strip"), s)) ∧ (¬plain d = true → y = (.error badShape, s))))
 theorem shortDescription_iff {c w s y} : ShortDescriptionAt c s y ↔ y = shortDescription c w s := by
   unfold shortDescription ShortDescriptionAt; simp only [bind_run]
   refine self_iff fun d => ?_
   have other : ∀ d : V, (∀ t, d ≠ .str t) → (((∀ t, d = .str t → (t = [] → y = (.ok .none, s)) ∧ (¬t = [] → ∃ r, ShortText t r ∧ y = (.ok (.str r), s))) ∧
-      ((∀ t, d ≠ .str t) → (d.truth = false → y = (.ok .none, s)) ∧ (¬d.truth = false → (plain d = true → y = (.error (noAttrOf d "strip"), s)) ∧ (¬plain d = true → y = (.error badShape, s))))) ↔
-      y = (if d.truth = false then return .none else if plain d = true then raise (noAttrOf d "strip") else raise badShape : M V) w s) := fun d h => by
+      ((∀ t, d ≠ .str t) → (d.tru = false → y = (.ok .none, s)) ∧ (¬d.tru = false → (plain d = true → y = (.error (noAttrOf d "strip"), s)) ∧ (¬plain d = true → y = (.error badShape, s))))) ↔
+      y = (if d.tru = false then return .none else if plain d = true then raise (noAttrOf d "strip") else raise badShape : M V) w s) := fun d h => by
     simp only [ite_run]; exact ⟨fun l => (if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)).1 (l.2 h), fun l => ⟨fun _ q => absurd q (h _), fun _ => (if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)).2 l⟩⟩
   cases d with
   | str t =>
@@ -207,16 +223,16 @@ theorem shortDescription_iff {c w s y} : ShortDescriptionAt c s y ↔ y = shortD
     exact ⟨fun l => (if_iff Iff.rfl Iff.rfl).1 (l.1 t rfl), fun l => ⟨fun _ q => (by cases q; exact (if_iff Iff.rfl Iff.rfl).2 l), fun q => absurd rfl (q t)⟩⟩
   | _ => exact other _ fun _ q => by cases q
 /-- `self.a == other.a and self.b == other.b and ...`: an answer of `==` that is an object is asked for its truth, but the last one is not. -/
-def sameFields (c : T) : List String → M V
+def sameFields (c d : T) : List String → M V
   | [] => return .bool true
   | n :: l => do
-    let r ← eqM (← fieldM "self" c n) (← fieldM "other" c n)
-    if l = [] then return r else if (← truthM r) = true then sameFields c l else return r
-def SameFields (c : T) (w : World) (y : R V) : List String → S → Prop
+    let r ← eqM (← fieldM "self" c n) (← fieldM "other" d n)
+    if l = [] then return r else if (← truthM r) = true then sameFields c d l else return r
+def SameFields (c d : T) (w : World) (y : R V) : List String → S → Prop
   | [], s => y = (.ok (.bool true), s)
-  | n :: l, s => Field s "self" c n y fun a => Field s "other" c n y fun b => Compared a b w s y fun r s =>
-    (l = [] → y = (.ok r, s)) ∧ (¬l = [] → Truth r w s y fun t s => (t = true → SameFields c w y l s) ∧ (¬t = true → y = (.ok r, s)))
-theorem sameFields_iff {c w y} : ∀ l s, SameFields c w y l s ↔ y = sameFields c l w s
+  | n :: l, s => Field s "self" c n y fun a => Field s "other" d n y fun b => Compared a b w s y fun r s =>
+    (l = [] → y = (.ok r, s)) ∧ (¬l = [] → Truth r w s y fun t s => (t = true → SameFields c d w y l s) ∧ (¬t = true → y = (.ok r, s)))
+theorem sameFields_iff {c d w y} : ∀ l s, SameFields c d w y l s ↔ y = sameFields c d l w s
   | [], _ => Iff.rfl
   | n :: l, s => by
     unfold sameFields; simp only [bind_run, ite_run]
@@ -236,7 +252,7 @@ def caseReprU (c : T) : M V := do
   let k ← strM (← className c)
   let n ← strM (← sf c "_testMethodName")
   return .str (cs "<" ++ (k ++ (cs " testMethod=" ++ (n ++ cs ">"))))
-def caseEqU (c : T) (same : Bool) : M V := if same = false then return notImpl else sameFields c ["_testMethodName"]
+def caseEqU (c : T) (same : Bool) : M V := if same = false then return notImpl else sameFields c c ["_testMethodName"]
 def caseHashU (c : T) : M V := do call "hash" [V.list [.meth c, ← sf c "_testMethodName"]]
 def CaseIdUAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "strclass" [.meth c] s) y fun k s => Str k w s y fun k s => Self s c "_testMethodName" y fun n => Str n w s y fun n s => y = (.ok (.str (k ++ (cs "." ++ n))), s)
 def CaseStrAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_testMethodName" y fun n => Str n w s y fun n s => On (w.ask "strclass" [.meth c] s) y fun k s => Str k w s y fun k s => Self s c "_testMethodName" y fun m => Str m w s y fun m s => y = (.ok (.str (n ++ (cs " (" ++ (k ++ (cs "." ++ (m ++ cs ")")))))), s)
@@ -246,7 +262,7 @@ theorem caseIdU_iff {c w s y} : CaseIdUAt c w s y ↔ y = caseIdU c w s := by un
 theorem caseStr_iff {c w s y} : CaseStrAt c w s y ↔ y = caseStr c w s := by unfold caseStr CaseStrAt className; utc
 theorem caseReprU_iff {c w s y} : CaseReprUAt c w s y ↔ y = caseReprU c w s := by unfold caseReprU CaseReprUAt className; utc
 theorem caseHashU_iff {c w s y} : CaseHashUAt c w s y ↔ y = caseHashU c w s := by unfold caseHashU CaseHashUAt; utc
-def CaseEqUAt (c : T) (same : Bool) (w : World) (s : S) (y : R V) : Prop := (same = false → y = (.ok (.meth (cs "NotImplemented")), s)) ∧ (¬same = false → SameFields c w y ["_testMethodName"] s)
+def CaseEqUAt (c : T) (same : Bool) (w : World) (s : S) (y : R V) : Prop := (same = false → y = (.ok (.meth (cs "NotImplemented")), s)) ∧ (¬same = false → SameFields c c w y ["_testMethodName"] s)
 theorem caseEqU_iff {c b w s y} : CaseEqUAt c b w s y ↔ y = caseEqU c b w s := by unfold caseEqU; rw [ite_run]; exact if_iff Iff.rfl (sameFields_iff _ _)
 
 /-! ### Reports to a result (:599-654) -/
@@ -325,7 +341,7 @@ def ftHook (n : String) (c : T) : M V := do if (← sf c n) = .none then return 
 def ftRun (c : T) : M V := do let _ ← callV (← sf c "_testFunc"); return .none
 def ftId (c : T) : M V := do readP (← sf c "_testFunc") "__name__"
 def ftFields : List String := ["_setUpFunc", "_tearDownFunc", "_testFunc", "_description"]
-def ftEq (c : T) (other : V) : M V := do if (← call "isinstance" [other, .meth c]).truth = false then return notImpl else sameFields c ftFields
+def ftEq (c d : T) (other : V) : M V := do if (← call "isinstance" [other, .meth c]).tru = false then return notImpl else sameFields c d ftFields
 def ftHash (c : T) : M V := do call "hash" [V.list (.meth c :: (← fieldsOf c ftFields))]
 def ftStr (c : T) : M V := do
   let k ← strM (← className c)
@@ -340,7 +356,7 @@ def ftShort (c : T) : M V := do
   if d ≠ .none then return d else do
     match ← readP (← sf c "_testFunc") "__doc__" with
     | .str t => return (if strip (t.takeWhile (· ≠ 10)) = [] then .none else .str (strip (t.takeWhile (· ≠ 10))))
-    | v => if v.truth = false then return .none else if plain v = true then raise (noAttrOf v "split") else raise badShape
+    | v => if v.tru = false then return .none else if plain v = true then raise (noAttrOf v "split") else raise badShape
 def FtInitAt (f setUp tearDown description : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "super().__init__" [] s) y fun _ s => y = (.ok .none, s.put [(cs "self._setUpFunc", setUp), (cs "self._tearDownFunc", tearDown), (cs "self._testFunc", f), (cs "self._description", description)])
 theorem ftInit_iff {a b c d w s y} : FtInitAt a b c d w s y ↔ y = ftInit a b c d w s := by unfold ftInit FtInitAt; ut
 def FtHookAt (n : String) (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c n y fun f => (f = .none → y = (.ok .none, s)) ∧ (¬f = .none → Called f [] [] w s y fun _ s => y = (.ok .none, s))
@@ -357,8 +373,8 @@ def FtRunAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_testFunc"
 theorem ftRun_iff {c w s y} : FtRunAt c w s y ↔ y = ftRun c w s := by unfold ftRun FtRunAt; utc
 def FtIdAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_testFunc" y fun f => ReadP f "__name__" w s y fun n s => y = (.ok n, s)
 theorem ftId_iff {c w s y} : FtIdAt c w s y ↔ y = ftId c w s := by unfold ftId FtIdAt; simp only [bind_run]; exact self_iff fun _ => readP_run
-def FtEqAt (c : T) (other : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "isinstance" [other, .meth c] s) y fun b s => (b.truth = false → y = (.ok (.meth (cs "NotImplemented")), s)) ∧ (¬b.truth = false → SameFields c w y ["_setUpFunc", "_tearDownFunc", "_testFunc", "_description"] s)
-theorem ftEq_iff {c o w s y} : FtEqAt c o w s y ↔ y = ftEq c o w s := by unfold ftEq FtEqAt; simp only [bind_run, ite_run, ask_run]; exact on_iff fun _ _ => if_iff Iff.rfl (sameFields_iff _ _)
+def FtEqAt (c d : T) (other : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "isinstance" [other, .meth c] s) y fun b s => (b.tru = false → y = (.ok (.meth (cs "NotImplemented")), s)) ∧ (¬b.tru = false → SameFields c d w y ["_setUpFunc", "_tearDownFunc", "_testFunc", "_description"] s)
+theorem ftEq_iff {c d o w s y} : FtEqAt c d o w s y ↔ y = ftEq c d o w s := by unfold ftEq FtEqAt; simp only [bind_run, ite_run, ask_run]; exact on_iff fun _ _ => if_iff Iff.rfl (sameFields_iff _ _)
 def FtHashAt (c : T) (w : World) (s : S) (y : R V) : Prop := Field s "self" c "_setUpFunc" y fun a => Field s "self" c "_tearDownFunc" y fun b => Field s "self" c "_testFunc" y fun f => Field s "self" c "_description" y fun d => y = w.ask "hash" [V.list [.meth c, a, b, f, d]] s
 theorem ftHash_iff {c w s y} : FtHashAt c w s y ↔ y = ftHash c w s := by
   unfold ftHash ftFields fieldsOf fieldsOf fieldsOf fieldsOf fieldsOf; simp only [bind_run, then_then, pure_run, then_ok]
@@ -370,13 +386,13 @@ theorem ftRepr_iff {c w s y} : FtReprAt c w s y ↔ y = ftRepr c w s := by unfol
 /-- The first line, before anything is taken off its ends; None when it is blank -/
 def FtShortAt (c : T) (w : World) (s : S) (y : R V) : Prop := Self s c "_description" y fun d => (d ≠ .none → y = (.ok d, s)) ∧ (¬d ≠ .none → Self s c "_testFunc" y fun f => ReadP f "__doc__" w s y fun d s =>
   (∀ t, d = .str t → ∃ l r, FirstOf t l ∧ Trim l r ∧ (r = [] → y = (.ok .none, s)) ∧ (¬r = [] → y = (.ok (.str r), s))) ∧
-  ((∀ t, d ≠ .str t) → (d.truth = false → y = (.ok .none, s)) ∧ (¬d.truth = false → (plain d = true → y = (.error (noAttrOf d "split"), s)) ∧ (¬plain d = true → y = (.error badShape, s)))))
+  ((∀ t, d ≠ .str t) → (d.tru = false → y = (.ok .none, s)) ∧ (¬d.tru = false → (plain d = true → y = (.error (noAttrOf d "split"), s)) ∧ (¬plain d = true → y = (.error badShape, s)))))
 theorem ftShort_iff {c w s y} : FtShortAt c w s y ↔ y = ftShort c w s := by
   unfold ftShort FtShortAt; simp only [bind_run, ite_run, then_then]
   refine self_iff fun d => if_iff Iff.rfl (self_iff fun f => readP_iff fun d s => ?_)
   have other : ∀ d : V, (∀ t, d ≠ .str t) → (((∀ t, d = .str t → ∃ l r, FirstOf t l ∧ Trim l r ∧ (r = [] → y = (.ok .none, s)) ∧ (¬r = [] → y = (.ok (.str r), s))) ∧
-      ((∀ t, d ≠ .str t) → (d.truth = false → y = (.ok .none, s)) ∧ (¬d.truth = false → (plain d = true → y = (.error (noAttrOf d "split"), s)) ∧ (¬plain d = true → y = (.error badShape, s))))) ↔
-      y = (if d.truth = false then return .none else if plain d = true then raise (noAttrOf d "split") else raise badShape : M V) w s) := fun d h => by
+      ((∀ t, d ≠ .str t) → (d.tru = false → y = (.ok .none, s)) ∧ (¬d.tru = false → (plain d = true → y = (.error (noAttrOf d "split"), s)) ∧ (¬plain d = true → y = (.error badShape, s))))) ↔
+      y = (if d.tru = false then return .none else if plain d = true then raise (noAttrOf d "split") else raise badShape : M V) w s) := fun d h => by
     simp only [ite_run]; exact ⟨fun l => (if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)).1 (l.2 h), fun l => ⟨fun _ q => absurd q (h _), fun _ => (if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)).2 l⟩⟩
   cases d with
   | str t =>
@@ -402,7 +418,7 @@ def subDescription (c : T) : M V := do
   let m ← sf c "_message"
   let a ← (if m = sentinel then return [] else do return [cs "[" ++ ((← shown m) ++ cs "]")] : M (List T))
   let p ← sf c "params"
-  let b ← (if p.truth = false then return [] else match namesOf p with | some l => do return [cs "(" ++ (joinT (cs ", ") (← descItems l) ++ cs ")")] | none => raise badShape : M (List T))
+  let b ← (if p.tru = false then return [] else match namesOf p with | some l => do return [cs "(" ++ (joinT (cs ", ") (← noStopM (descItems l)) ++ cs ")")] | none => raise badShape : M (List T))
   return .str (if a ++ b = [] then cs "(<subtest>)" else joinT (cs " ") (a ++ b))
 def subId (c : T) : M V := do
   let i ← callV (← readP (← sf c "test_case") "id")
@@ -438,11 +454,11 @@ theorem between_iff {sep : T} : ∀ {l r}, Between sep l r ↔ r = joinT sep l
   | a :: b :: l, _ => ⟨fun h => (by cases h with | more h => rw [between_iff.1 h]; rfl), fun h => (by subst h; exact .more (between_iff.2 rfl))⟩
 /-- The whole text: a is the message in brackets, or nothing, and r the items. -/
 def withItems (a : List T) (r : T) : T := match a with | [] => cs "(" ++ (r ++ cs ")") | m :: _ => m ++ (cs " " ++ (cs "(" ++ (r ++ cs ")")))
-def ParamsAt (c : T) (a : List T) (w : World) (s : S) (y : R V) : Prop := Self s c "params" y fun p => (p.truth = false → (a = [] → y = (.ok (.str (cs "(<subtest>)")), s)) ∧ ∀ m, a = [m] → y = (.ok (.str m), s)) ∧
-  (¬p.truth = false → (∀ l, namesOf p = some l → Items w y (fun ts s => ∀ r, Between (cs ", ") ts r → y = (.ok (.str (withItems a r)), s)) l [] s) ∧ (namesOf p = none → y = (.error badShape, s)))
+def ParamsAt (c : T) (a : List T) (w : World) (s : S) (y : R V) : Prop := Self s c "params" y fun p => (p.tru = false → (a = [] → y = (.ok (.str (cs "(<subtest>)")), s)) ∧ ∀ m, a = [m] → y = (.ok (.str m), s)) ∧
+  (¬p.tru = false → (∀ l, namesOf p = some l → ∀ x, Items w x (fun ts s => x = (.ok ts, s)) l [] s → ∀ z, NoStop x z → On z y fun ts s => ∀ r, Between (cs ", ") ts r → y = (.ok (.str (withItems a r)), s)) ∧ (namesOf p = none → y = (.error badShape, s)))
 def paramsM (c : T) (a : List T) : M V := do
   let p ← sf c "params"
-  let b ← (if p.truth = false then return [] else match namesOf p with | some l => do return [cs "(" ++ (joinT (cs ", ") (← descItems l) ++ cs ")")] | none => raise badShape : M (List T))
+  let b ← (if p.tru = false then return [] else match namesOf p with | some l => do return [cs "(" ++ (joinT (cs ", ") (← noStopM (descItems l)) ++ cs ")")] | none => raise badShape : M (List T))
   return .str (if a ++ b = [] then cs "(<subtest>)" else joinT (cs " ") (a ++ b))
 theorem params_iff {c a w s y} (ha : a = [] ∨ ∃ m, a = [m]) : ParamsAt c a w s y ↔ y = paramsM c a w s := by
   unfold ParamsAt paramsM; simp only [bind_run, ite_run, then_ite, pure_run, then_ok]
@@ -454,10 +470,13 @@ theorem params_iff {c a w s y} (ha : a = [] ∨ ∃ m, a = [m]) : ParamsAt c a w
     | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
     | some l =>
       simp only [bind_run, then_then, pure_run, then_ok]
-      have := items_iff (w := w) (y := y) (K := fun ts s => ∀ r, Between (cs ", ") ts r → y = (.ok (.str (withItems a r)), s))
-        (k := fun t s => (.ok (.str (if a ++ [cs "(" ++ (joinT (cs ", ") t ++ cs ")")] = [] then cs "(<subtest>)" else joinT (cs " ") (a ++ [cs "(" ++ (joinT (cs ", ") t ++ cs ")")]))), s)) (fun t s => by
+      have it : ∀ x, Items w x (fun ts s => x = (.ok ts, s)) l [] s ↔ x = descItems l w s := fun x => by
+        have := items_iff (w := w) (y := x) (K := fun ts s => x = (.ok ts, s)) (k := fun t s => (.ok t, s)) (fun _ _ => Iff.rfl) l [] s
+        simp only [List.nil_append] at this; rwa [then_pure] at this
+      have := (one_iff (Q := fun x => ∀ z, NoStop x z → On z y fun ts s => ∀ r, Between (cs ", ") ts r → y = (.ok (.str (withItems a r)), s)) it).trans ((one_iff fun _ => noStop_iff).trans (on_iff
+        (k := fun t s => (.ok (.str (if a ++ [cs "(" ++ (joinT (cs ", ") t ++ cs ")")] = [] then cs "(<subtest>)" else joinT (cs " ") (a ++ [cs "(" ++ (joinT (cs ", ") t ++ cs ")")]))), s)) fun t s => by
           refine (one_iff fun _ => between_iff).trans ?_
-          rcases ha with rfl | ⟨m, rfl⟩ <;> exact Iff.rfl) l [] s
+          rcases ha with rfl | ⟨m, rfl⟩ <;> exact Iff.rfl))
       exact ⟨fun q => this.1 (q.1 l rfl), fun q => ⟨fun _ p => (by cases p; exact this.2 q), fun p => by cases p⟩⟩
 def SubDescriptionAt (c : T) (w : World) (s : S) (y : R V) : Prop :=
   Self s c "_message" y fun m => (m = .meth (cs "sentinel") → ParamsAt c [] w s y) ∧ (¬m = .meth (cs "sentinel") → Shown m w s y fun m s => ParamsAt c [cs "[" ++ (m ++ cs "]")] w s y)

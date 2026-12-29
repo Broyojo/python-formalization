@@ -24,7 +24,7 @@ theorem outcomeInit_wrong {p} (r w) (d : look ucNs (p "self" r w ab) ≠ look uc
 /-- A new outcome is no success before a part ran. -/
 theorem outcomeInit_wrong1 : ¬OutcomeInitLaw (fun q r => clAfter (outcomeInitA q r) [("self.success", .bool false)]) := outcomeInit_wrong none w0 (by decide +kernel)
 /-- The result is not asked whether it knows subtests. -/
-theorem outcomeInit_wrong2 : ¬OutcomeInitLaw (fun q r => clAfter (outcomeInitA q r) [("self.result_supports_subtests", .bool (dflt r .none).truth)]) := outcomeInit_wrong (some (.obj 1)) (tell [.error AE]) (by decide +kernel)
+theorem outcomeInit_wrong2 : ¬OutcomeInitLaw (fun q r => clAfter (outcomeInitA q r) [("self.result_supports_subtests", .bool (dflt r .none).tru)]) := outcomeInit_wrong (some (.obj 1)) (tell [.error AE]) (by decide +kernel)
 /-- Each exception of the question means no. -/
 theorem outcomeInit_wrong3 : ¬OutcomeInitLaw (fun q r => tryX (outcomeInitA q r) ["Exception"] fun _ => outcomeInitA q none) := outcomeInit_wrong (some (.obj 1)) (tell [.error RT]) (by decide +kernel)
 def TestPartLaw (p : String → V → Option Bool → M V → M V) : Prop := ∀ who tc sub b, Arg sub false b → ∀ body w s, TestPartAt who tc b body w s (p who tc sub body w s)
@@ -97,7 +97,7 @@ theorem addModuleCleanup_law : AddModuleCleanupLaw addModuleCleanup := fun _ _ _
 def mS (l : List V) : S := have_ [("case._module_cleanups", V.list l)]
 theorem addModuleCleanup_wrong {p} (l) (d : look ucNs (p (.obj 1) [.obj 2] [(cs "k", .int 3)] w0 (mS l)) ≠ look ucNs (addModuleCleanup (.obj 1) [.obj 2] [(cs "k", .int 3)] w0 (mS l))) : ¬AddModuleCleanupLaw p := fun L => off ucNs (addModuleCleanup_iff.1 (L _ _ _ w0 (mS l))) d
 /-- The new one is put first, so that the last one runs last. -/
-theorem addModuleCleanup_wrong1 : ¬AddModuleCleanupLaw (fun f a k => do let l ← listM (← fieldM "case" (cs "module") "_module_cleanups"); set "case._module_cleanups" (V.list (triple f a k :: l)); return .none) := addModuleCleanup_wrong [.obj 9] (by decide +kernel)
+theorem addModuleCleanup_wrong1 : ¬AddModuleCleanupLaw (fun f a k => do let l ← listU (← heldM "case._module_cleanups" (noName "_module_cleanups")); set "case._module_cleanups" (V.list (triple f a k :: l)); return .none) := addModuleCleanup_wrong [.obj 9] (by decide +kernel)
 theorem addModuleCleanup_wrong2 : ¬AddModuleCleanupLaw (fun f a _ => addModuleCleanup f a []) := addModuleCleanup_wrong [] (by decide +kernel)
 theorem addModuleCleanup_wrong3 : ¬AddModuleCleanupLaw (fun f a k => do set "case._module_cleanups" .nil; addModuleCleanup f a k) := addModuleCleanup_wrong [.obj 9] (by decide +kernel)
 def EnterModuleContextLaw (p : V → M V) : Prop := ∀ c w s, p c w s = w.ask "_enter_context" [c, .meth (cs "addModuleCleanup")] s
@@ -108,19 +108,19 @@ theorem enterModuleContext_wrong2 : ¬EnterModuleContextLaw (fun c => do let _ �
 theorem enterModuleContext_wrong3 : ¬EnterModuleContextLaw (fun c => tryX (enterModuleContext c) ["TypeError"] fun _ => return .none) := enterModuleContext_wrong (tell [.error TE]) (by decide +kernel)
 abbrev Loop (σ : Type) := Nat → σ → World → S → Option (R V)
 /-- For a loop that begins with no exceptions -/
-def ModuleCleanupsLaw (p : Loop (List V)) : Prop := LoopLaw ModuleStepAt p
-theorem moduleCleanups_law : ModuleCleanupsLaw (loopM moduleStep) := loop_law fun _ _ _ _ => moduleStep_iff
+def ModuleCleanupsLaw (p : Loop (List V)) : Prop := LoopFrom ModuleStepAt [] fun n => p n []
+theorem moduleCleanups_law : ModuleCleanupsLaw (loopM moduleStep) := loop_from (At := ModuleStepAt) (step := moduleStep) (fun _ _ _ _ => moduleStep_iff) []
 theorem moduleCleanups_wrong {p : Loop (List V)} (w s) (d : (seen ucNs (p 5 [] w s)).isSome = true ∧ (seen ucNs (loopM moduleStep 5 [] w s)).isSome = true ∧ seen ucNs (p 5 [] w s) ≠ seen ucNs (loopM moduleStep 5 [] w s)) : ¬ModuleCleanupsLaw p := loop_wrong (At := ModuleStepAt) (step := moduleStep) (fun _ _ _ _ => moduleStep_iff) ucNs 5 [] w s d
 def two : S := mS [triple (.obj 1) [] [], triple (.obj 2) [.int 5] [(cs "k", .int 3)]]
 /-- The first one kept runs first. -/
 theorem moduleCleanups_wrong1 : ¬ModuleCleanupsLaw (loopM fun exs => do
-    let l ← listM (← fieldM "case" (cs "module") "_module_cleanups")
+    let l ← listU (← heldM "case._module_cleanups" (noName "_module_cleanups"))
     set "case._module_cleanups" (V.list l.reverse); let r ← moduleStep exs
-    let l ← listM (← fieldM "case" (cs "module") "_module_cleanups"); set "case._module_cleanups" (V.list l.reverse); return r) := moduleCleanups_wrong w0 two (by decide +kernel)
+    let l ← listU (← heldM "case._module_cleanups" (noName "_module_cleanups")); set "case._module_cleanups" (V.list l.reverse); return r) := moduleCleanups_wrong w0 two (by decide +kernel)
 /-- The first exception ends the loop. -/
 theorem moduleCleanups_wrong2 : ¬ModuleCleanupsLaw (loopM fun exs => do let r ← moduleStep exs; match r with | .inl (x :: _) => raiseV x | r => return r) := moduleCleanups_wrong (tell [.error RT]) two (by decide +kernel)
 /-- The exceptions are not raised at the end. -/
-theorem moduleCleanups_wrong3 : ¬ModuleCleanupsLaw (loopM fun exs => do let l ← listM (← fieldM "case" (cs "module") "_module_cleanups"); if l = [] then return .inr .none else moduleStep exs) := moduleCleanups_wrong (tell [.error RT]) two (by decide +kernel)
+theorem moduleCleanups_wrong3 : ¬ModuleCleanupsLaw (loopM fun exs => do let l ← listU (← heldM "case._module_cleanups" (noName "_module_cleanups")); if l = [] then return .inr .none else moduleStep exs) := moduleCleanups_wrong (tell [.error RT]) two (by decide +kernel)
 /-- A KeyboardInterrupt is kept too. -/
 theorem moduleCleanups_wrong4 : ¬ModuleCleanupsLaw (loopM fun exs => tryX (moduleStep exs) ["KeyboardInterrupt"] fun e => return .inl (exs ++ [excObj e])) := moduleCleanups_wrong (tell [.error KE, ok, ax RT]) two (by decide +kernel)
 /-- The arguments by name are dropped. -/
@@ -137,7 +137,7 @@ theorem skipU_wrong {p} (w) (d : look ucNs (p (.obj 1) w ab) ≠ look ucNs (skip
 /-- `@skip` without a reason is not known. -/
 theorem skipU_wrong1 : ¬SkipULaw (fun r => return decoratorOf r) := skipU_wrong (tell [yes]) (by decide +kernel)
 /-- The function itself is the reason. -/
-theorem skipU_wrong2 : ¬SkipULaw (fun r => do if (← call "isinstance" [r, cls "function"]).truth = true then decorate r r else return decoratorOf r) := skipU_wrong (tell [yes, no, o 4, o 5]) (by decide +kernel)
+theorem skipU_wrong2 : ¬SkipULaw (fun r => do if (← call "isinstance" [r, cls "function"]).tru = true then decorate r r else return decoratorOf r) := skipU_wrong (tell [yes, no, o 4, o 5]) (by decide +kernel)
 /-- The decorator forgets the reason. -/
 theorem skipU_wrong3 : ¬SkipULaw (fun r => do let _ ← call "isinstance" [r, cls "function"]; return decoratorOf (st "")) := skipU_wrong (tell [no]) (by decide +kernel)
 theorem decorate_wrong {p} (w) (d : look ucNs (p (.obj 1) (.obj 2) w ab) ≠ look ucNs (decorate (.obj 1) (.obj 2) w ab)) : ¬DecorateLaw p := fun L => off ucNs (decorate_iff.1 (L _ _ w ab)) d
@@ -146,7 +146,7 @@ theorem decorate_wrong1 : ¬DecorateLaw (fun r i => marked i r) := decorate_wron
 /-- The reason is not kept with the mark. -/
 theorem decorate_wrong2 : ¬DecorateLaw (fun r i => altered (fun c => if c.args.drop 1 = [st "__unittest_skip_why__", r] then { c with args := c.args.take 2 ++ [st ""] } else c) (decorate r i)) := decorate_wrong (tell [yes]) (by decide +kernel)
 /-- functools.wraps is forgotten. -/
-theorem decorate_wrong3 : ¬DecorateLaw (fun r i => do if (← call "isinstance" [i, cls "type"]).truth = true then marked i r else marked (wrapperOf r) r) := decorate_wrong (tell [no, o 4, o 5]) (by decide +kernel)
+theorem decorate_wrong3 : ¬DecorateLaw (fun r i => do if (← call "isinstance" [i, cls "type"]).tru = true then marked i r else marked (wrapperOf r) r) := decorate_wrong (tell [no, o 4, o 5]) (by decide +kernel)
 theorem skipWrapper_wrong {p} (w) (d : look ucNs (p (.obj 1) [.obj 2] [] w ab) ≠ look ucNs (skipWrapper (.obj 1) [.obj 2] [] w ab)) : ¬SkipWrapperLaw p := fun L => off ucNs (skipWrapper_iff.1 (L _ _ _ w ab)) d
 theorem skipWrapper_wrong1 : ¬SkipWrapperLaw (fun _ _ _ => return .none) := skipWrapper_wrong (tell [ax SK]) (by decide +kernel)
 theorem skipWrapper_wrong2 : ¬SkipWrapperLaw (fun _ _ _ => do raiseV (← call "SkipTest")) := skipWrapper_wrong (tell [ax SK]) (by decide +kernel)

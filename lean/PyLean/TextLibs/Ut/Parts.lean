@@ -64,7 +64,8 @@ def closePart (who : String) (old : V) (r : Except X V) : M V := do
   fun _ s => (r, s)
 /-- The context manager is a generator: a StopIteration cannot leave it. -/
 def stopX : X := builtinX "RuntimeError" [] (cs "generator raised StopIteration")
-def noStop (r : R V) : R V := match r with | (.error e, s) => (.error (if e.is "StopIteration" = true then stopX else e), s) | r => r
+def noStop {α : Type} (r : R α) : R α := match r with | (.error e, s) => (.error (if e.is "StopIteration" = true then stopX else e), s) | r => r
+def noStopM {α : Type} (m : M α) : M α := fun w s => noStop (m w s)
 def testPart (who : String) (tc : V) (sub : Bool) (body : M V) : M V := do
   let old ← fieldM who oc "success"
   set (who ++ ".success") (.bool true)
@@ -100,8 +101,8 @@ theorem close_iff {who old h w y} : CloseAt who old h w y ↔ y = closePart who 
   · exact ⟨fun l => l.2 (by decide), fun l => ⟨fun q => (by cases q), fun _ => l⟩⟩
   · exact ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun q => absurd rfl q⟩⟩
 /-- y is x, but a StopIteration became a RuntimeError. -/
-def NoStop (x y : R V) : Prop := (∀ e s, x = (.error e, s) → e.is "StopIteration" = true → y = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) ∧ ((¬∃ e s, x = (.error e, s) ∧ e.is "StopIteration" = true) → y = x)
-theorem noStop_iff {x y} : NoStop x y ↔ y = noStop x := by
+def NoStop {α : Type} (x y : R α) : Prop := (∀ e s, x = (.error e, s) → e.is "StopIteration" = true → y = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) ∧ ((¬∃ e s, x = (.error e, s) ∧ e.is "StopIteration" = true) → y = x)
+theorem noStop_iff {α : Type} {x y : R α} : NoStop x y ↔ y = noStop x := by
   unfold NoStop noStop stopX
   rcases x with ⟨e | v, s⟩
   · simp only
@@ -147,11 +148,11 @@ def addErrorU (result test info : V) : M V :=
   if result = .none then return .none else if info = .none then return .none else do
     let c ← firstM info
     let f ← readP test "failureException"
-    if (← call "issubclass" [c, f]).truth = true then do let _ ← callV (← readP result "addFailure") [test, info]; return .none
+    if (← call "issubclass" [c, f]).tru = true then do let _ ← callV (← readP result "addFailure") [test, info]; return .none
     else do let _ ← callV (← readP result "addError") [test, info]; return .none
 def AddErrorUAt (result test info : V) (w : World) (s : S) (y : R V) : Prop := (result = .none → y = (.ok .none, s)) ∧ (¬result = .none → (info = .none → y = (.ok .none, s)) ∧ (¬info = .none → First info s y fun c =>
-  ReadP test "failureException" w s y fun f s => On (w.ask "issubclass" [c, f] s) y fun b s => (b.truth = true → ReadP result "addFailure" w s y fun g s => Called g [test, info] [] w s y fun _ s => y = (.ok .none, s)) ∧
-    (¬b.truth = true → ReadP result "addError" w s y fun g s => Called g [test, info] [] w s y fun _ s => y = (.ok .none, s))))
+  ReadP test "failureException" w s y fun f s => On (w.ask "issubclass" [c, f] s) y fun b s => (b.tru = true → ReadP result "addFailure" w s y fun g s => Called g [test, info] [] w s y fun _ s => y = (.ok .none, s)) ∧
+    (¬b.tru = true → ReadP result "addError" w s y fun g s => Called g [test, info] [] w s y fun _ s => y = (.ok .none, s))))
 theorem addErrorU_iff {a b c w s y} : AddErrorUAt a b c w s y ↔ y = addErrorU a b c w s := by
   unfold addErrorU AddErrorUAt; simp only [bind_run, ite_run, ask_run, then_then, then_ite]
   exact if_iff Iff.rfl (if_iff Iff.rfl (first_iff fun _ => readP_iff fun _ _ => on_iff fun _ _ => if_iff (readP_iff fun _ _ => called_iff fun _ _ => Iff.rfl) (readP_iff fun _ _ => called_iff fun _ _ => Iff.rfl)))
@@ -193,39 +194,39 @@ theorem enterContext_iff {a b w s y} : EnterContextAt a b w s y ↔ y = enterCon
 
 /-! ### The cleanups of the module (:130-152) -/
 def addModuleCleanup (f : V) (args : List V) (kw : Names) : M V := do
-  let l ← listM (← fieldM "case" (cs "module") "_module_cleanups")
-  set "case._module_cleanups" (V.list (l ++ [triple f args kw]))
+  let l ← listU (← heldM "case._module_cleanups" (noName "_module_cleanups"))
+  setIn "case._module_cleanups" (V.list (l ++ [triple f args kw]))
   return .none
-def IsList {β : Type} (v : V) (s : S) (y : R β) (K : List V → Prop) : Prop := (∀ l, v.members = some l → K l) ∧ (v.members = none → y = (.error badShape, s))
-theorem list_iff {β : Type} {v w s} {y : R β} {K} {k : List V → S → R β} (h : ∀ v, K v ↔ y = k v s) : IsList v s y K ↔ y = Then (listM v w s) k := by
-  unfold IsList listM; cases v.members with
+def IsList {β : Type} (v : V) (s : S) (y : R β) (K : List V → Prop) : Prop := (∀ l, (inner v).members = some l → K l) ∧ ((inner v).members = none → y = (.error badShape, s))
+theorem list_iff {β : Type} {v w s} {y : R β} {K} {k : List V → S → R β} (h : ∀ v, K v ↔ y = k v s) : IsList v s y K ↔ y = Then (listU v w s) k := by
+  unfold IsList listU; cases (inner v).members with
   | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
   | some m => exact ⟨fun l => (h m).1 (l.1 m rfl), fun l => ⟨fun _ q => (by cases q; exact (h m).2 l), fun q => by cases q⟩⟩
-def ModuleCleanups {β : Type} (s : S) (y : R β) (K : List V → Prop) : Prop := Field s "case" (cs "module") "_module_cleanups" y fun v => IsList v s y K
-def AddModuleCleanupAt (f : V) (args : List V) (kw : Names) (s : S) (y : R V) : Prop := ModuleCleanups s y fun l => y = (.ok .none, s.put [(cs "case._module_cleanups", V.list (l ++ [V.list [f, V.list args, dictV kw]]))])
-theorem addModuleCleanup_iff {a b c w s y} : AddModuleCleanupAt a b c s y ↔ y = addModuleCleanup a b c w s := by unfold addModuleCleanup AddModuleCleanupAt ModuleCleanups; simp only [bind_run, then_then]; exact field_iff fun _ => list_iff fun _ => Iff.rfl
+def ModuleCleanups {β : Type} (s : S) (y : R β) (K : List V → Prop) : Prop := Held s "case._module_cleanups" (builtinX "NameError" [] (cs "name '_module_cleanups' is not defined")) y fun v => IsList v s y K
+def AddModuleCleanupAt (f : V) (args : List V) (kw : Names) (s : S) (y : R V) : Prop := ModuleCleanups s y fun l => y = (.ok .none, s.putIn (cs "case._module_cleanups") (V.list (l ++ [V.list [f, V.list args, dictV kw]])))
+theorem addModuleCleanup_iff {a b c w s y} : AddModuleCleanupAt a b c s y ↔ y = addModuleCleanup a b c w s := by unfold addModuleCleanup AddModuleCleanupAt ModuleCleanups; simp only [bind_run, then_then]; exact held_iff fun _ => list_iff fun _ => Iff.rfl
 def enterModuleContext (cm : V) : M V := call "_enter_context" [cm, cls "addModuleCleanup"]
 /-- One turn of the loop; exs are the exceptions so far. -/
 def moduleStep (exs : List V) : M (List V ⊕ V) := do
-  let l ← listM (← fieldM "case" (cs "module") "_module_cleanups")
+  let l ← listU (← heldM "case._module_cleanups" (noName "_module_cleanups"))
   match l.getLast? with
   | none => if exs = [] then return .inr .none else raiseV (← call "ExceptionGroup" [st "module cleanup failed", V.list exs])
   | some c => do
-    set "case._module_cleanups" (V.list l.dropLast)
+    setIn "case._module_cleanups" (V.list l.dropLast)
     tryX (do let _ ← runTriple c; return .inl exs) ["Exception"] fun e => return .inl (exs ++ [excObj e])
 def doModuleCleanups (n : Nat) : World → S → Option (R V) := loopM moduleStep n []
 /-- The last cleanup is taken off the list, then called; an Exception is kept and the loop goes on. Without a cleanup the loop is over: the kept ones are raised as one group. -/
 def ModuleStepAt (w : World) (exs : List V) (s : S) (y : R (List V ⊕ V)) : Prop := ModuleCleanups s y fun l =>
   (l = [] → (exs = [] → y = (.ok (.inr .none), s)) ∧ (¬exs = [] → On (w.ask "ExceptionGroup" [.str (cs "module cleanup failed"), V.list exs] s) y fun g s => Raised g s y)) ∧
-  ∀ i c, l = i ++ [c] → ∀ x, TripleAt c w (s.put [(cs "case._module_cleanups", V.list i)]) x → Or x ["Exception"] y (fun e s => y = (.ok (.inl (exs ++ [excObj e])), s)) fun _ s => y = (.ok (.inl exs), s)
+  ∀ i c, l = i ++ [c] → ∀ x, TripleAt c w (s.putIn (cs "case._module_cleanups") (V.list i)) x → Or x ["Exception"] y (fun e s => y = (.ok (.inl (exs ++ [excObj e])), s)) fun _ s => y = (.ok (.inl exs), s)
 theorem try_after {α β : Type} {m : M α} {b : β} {c h w s} : tryX (do let _ ← m; return b) c h w s = Else (m w s) c (fun e s => h e w s) fun _ s => (.ok b, s) := by
   rw [try_run, bind_run]; unfold Else; rcases m w s with ⟨_ | _, _⟩ <;> rfl
 theorem moduleStep_iff {w exs s y} : ModuleStepAt w exs s y ↔ y = moduleStep exs w s := by
   unfold moduleStep ModuleStepAt ModuleCleanups; simp only [bind_run, then_then]
-  refine field_iff fun _ => list_iff fun l => last_cases.trans ?_
+  refine held_iff fun _ => list_iff fun l => last_cases.trans ?_
   cases l.getLast? with
   | none => simp only [ite_run, bind_run, ask_run]; exact if_iff Iff.rfl (on_iff fun _ _ => raised_iff)
-  | some c => simp only [bind_run, set_run, then_ok, try_after]; exact (one_iff fun _ => triple_iff).trans (or_iff (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl)
+  | some c => simp only [bind_run, setIn_run, then_ok, try_after]; exact (one_iff fun _ => triple_iff).trans (or_iff (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl)
 
 /-! ### skip, skipIf, skipUnless, expectedFailure (:155-193). A closure is written with what it keeps. -/
 def decoratorOf (reason : V) : V := V.list [cls "decorator", reason]
@@ -236,26 +237,26 @@ def marked (item reason : V) : M V := do
   return item
 /-- `decorator(test_item)` -/
 def decorate (reason item : V) : M V := do
-  if (← call "isinstance" [item, cls "type"]).truth = true then marked item reason
+  if (← call "isinstance" [item, cls "type"]).tru = true then marked item reason
   else do
     let d ← call "functools.wraps" [item]
     marked (← callV d [wrapperOf reason]) reason
 /-- `skip_wrapper(*args, **kwargs)` -/
 def skipWrapper (reason : V) (_args : List V) (_kw : Names) : M V := do raiseV (← call "SkipTest" [reason])
 def skipU (reason : V) : M V := do
-  if (← call "isinstance" [reason, cls "function"]).truth = true then decorate (.str []) reason else return decoratorOf reason
+  if (← call "isinstance" [reason, cls "function"]).tru = true then decorate (.str []) reason else return decoratorOf reason
 def skipIf (condition reason : V) : M V := do if (← truthM condition) = true then call "skip" [reason] else return cls "_id"
 def skipUnless (condition reason : V) : M V := do if (← truthM condition) = false then call "skip" [reason] else return cls "_id"
 def expectedFailureU (item : V) : M V := do let _ ← setV item "__unittest_expecting_failure__" (.bool true); return item
 def MarkedAt (item reason : V) (w : World) (s : S) (y : R V) : Prop := Put item "__unittest_skip__" (.bool true) w s y fun s => Put item "__unittest_skip_why__" (reason) w s y fun s => y = (.ok item, s)
 /-- What is no class is put into a wrapper, which knows the reason; then the class or the wrapper gets the two marks, and is the answer. -/
-def DecorateAt (reason item : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "isinstance" [item, .meth (cs "type")] s) y fun b s => (b.truth = true → MarkedAt item reason w s y) ∧
-  (¬b.truth = true → On (w.ask "functools.wraps" [item] s) y fun d s => Called d [V.list [.meth (cs "skip_wrapper"), reason]] [] w s y fun f s => MarkedAt f reason w s y)
+def DecorateAt (reason item : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "isinstance" [item, .meth (cs "type")] s) y fun b s => (b.tru = true → MarkedAt item reason w s y) ∧
+  (¬b.tru = true → On (w.ask "functools.wraps" [item] s) y fun d s => Called d [V.list [.meth (cs "skip_wrapper"), reason]] [] w s y fun f s => MarkedAt f reason w s y)
 theorem marked_iff {a b w s y} : MarkedAt a b w s y ↔ y = marked a b w s := by unfold marked MarkedAt; ut
 theorem decorate_iff {a b w s y} : DecorateAt a b w s y ↔ y = decorate a b w s := by
   unfold decorate DecorateAt; simp only [bind_run, ite_run, ask_run]; exact on_iff fun _ _ => if_iff marked_iff (on_iff fun _ _ => called_iff fun _ _ => marked_iff)
 def SkipWrapperAt (reason : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "SkipTest" [reason] s) y fun e s => Raised e s y
-def SkipUAt (reason : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "isinstance" [reason, .meth (cs "function")] s) y fun b s => (b.truth = true → DecorateAt (.str []) reason w s y) ∧ (¬b.truth = true → y = (.ok (V.list [.meth (cs "decorator"), reason]), s))
+def SkipUAt (reason : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "isinstance" [reason, .meth (cs "function")] s) y fun b s => (b.tru = true → DecorateAt (.str []) reason w s y) ∧ (¬b.tru = true → y = (.ok (V.list [.meth (cs "decorator"), reason]), s))
 theorem skipU_iff {a w s y} : SkipUAt a w s y ↔ y = skipU a w s := by unfold skipU SkipUAt; simp only [bind_run, ite_run, ask_run]; exact on_iff fun _ _ => if_iff decorate_iff Iff.rfl
 theorem skipWrapper_iff {a b c w s y} : SkipWrapperAt a w s y ↔ y = skipWrapper a b c w s := by unfold skipWrapper SkipWrapperAt; ut
 def SkipIfAt (condition reason : V) (w : World) (s : S) (y : R V) : Prop := Truth condition w s y fun b s => (b = true → y = w.ask "skip" [reason] s) ∧ (¬b = true → y = (.ok (.meth (cs "_id")), s))

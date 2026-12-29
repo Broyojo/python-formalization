@@ -11,9 +11,9 @@ open PyLean.TextLibs.Bd (T)
 def rsNs : List String := ["self.test_case", "self.expected", "self.expected_regex", "self.obj_name", "self.msg", "self.exception", "self.warnings_manager", "self.warnings", "self.warning", "self.filename", "self.lineno"]
 
 /-! ### _is_subtype -/
-def IsSubtypeL (p : V × V → M V) : Prop := Obeys (fun a => IsSubtypeAt a.1 a.2) p
-theorem isSubtype_law : IsSubtypeL fun a => isSubtype a.1 a.2 := obeys fun _ _ _ _ => isSubtypeAt_iff
-theorem isSubtype_wrong {p} (v w) (d : look rsNs (p (.obj 1, v) w ab) ≠ look rsNs (isSubtype (.obj 1) v w ab)) : ¬IsSubtypeL p := not_obeys (f := fun a : V × V => isSubtype a.1 a.2) (fun _ _ _ _ => isSubtypeAt_iff) rsNs (_, v) w ab d
+def IsSubtypeL (p : V × V → M V) : Prop := Obeys (fun a w s x => IsSubtypeAt a.1 w a.2 s x) p
+theorem isSubtype_law : IsSubtypeL fun a => isSubtype a.1 a.2 := obeys fun _ _ _ _ => isSubtype_iff
+theorem isSubtype_wrong {p} (v w) (d : look rsNs (p (.obj 1, v) w ab) ≠ look rsNs (isSubtype (.obj 1) v w ab)) : ¬IsSubtypeL p := not_obeys (f := fun a : V × V => isSubtype a.1 a.2) (fun _ _ _ _ => isSubtype_iff) rsNs (_, v) w ab d
 /-- One member is enough. -/
 theorem isSubtype_wrong1 : ¬IsSubtypeL (fun a => match a.2 with | .cons x l => do if (← truthM (← isSubtype a.1 x)) = true then return .bool true else isSubtype a.1 l | v => isSubtype a.1 v) := isSubtype_wrong (V.list [.obj 2, .obj 3]) (tell [yes, yes, no]) (by decide +kernel)
 /-- A tuple inside a tuple is refused. -/
@@ -120,7 +120,7 @@ theorem warnsExit_wrong2 : ¬ExitL WarnsExitAt (fun a => do
     let _ ← managerExit a.1 a.2.1 a.2.2.1 a.2.2.2
     if a.2.1 ≠ .none then return .none else do
       let name ← expectedName a.1
-      let (first, matched, _) ← scan a.1 (← listM (← sf a.1 "warnings")) .none false []
+      let (first, matched, _) ← scan a.1 (← listU (← sf a.1 "warnings")) .none false []
       if matched = true then return .none else notWarned a.1 name first) := warnsExit_wrong .none (tell [o 10, ok, .ok (st "W"), o 11, no, o 12, no]) (rxS) (by decide +kernel)
 /-- An exception of the block is looked over for a missing warning. -/
 theorem warnsExit_wrong3 : ¬ExitL WarnsExitAt (fun a => warnsExit a.1 .none a.2.2.1 a.2.2.2) := warnsExit_wrong (.obj 2) twoW (rxS) (by decide +kernel)
@@ -131,7 +131,7 @@ theorem warnsExit_wrong4 : ¬ExitL WarnsExitAt (fun a => altered (renamed "self.
 theorem warnsExit_wrong5 : ¬ExitL WarnsExitAt (fun a => if a.2.1 ≠ .none then return .none else warnsExit a.1 a.2.1 a.2.2.1 a.2.2.2) := warnsExit_wrong (.obj 2) (tell [o 10]) (rxS) (by decide +kernel)
 /-- The first loop ends at the first warning that is not the one. -/
 theorem notWarnsExit_wrong1 : ¬ExitL NotWarnsExitAt (fun a => do
-    let l ← listM (← sf a.1 "warnings")
+    let l ← listU (← sf a.1 "warnings")
     set "self.warnings" (V.list (l.take 1)); let r ← notWarnsExit a.1 a.2.1 a.2.2.1 a.2.2.2; set "self.warnings" (V.list l); return r) := notWarnsExit_wrong .none (tell [o 10, ok, .ok (st "W"), o 11, no, o 12, yes, .error AS]) (rxS) (by decide +kernel)
 theorem notWarnsExit_wrong2 : ¬ExitL NotWarnsExitAt (fun a => altered (renamed "self._raiseFailure" fun c => { c with args := [st "W not triggered"] }) (notWarnsExit a.1 a.2.1 a.2.2.1 a.2.2.2)) := notWarnsExit_wrong .none (tell [o 10, ok, .ok (st "W"), o 11, yes, .error AS]) (rxS) (by decide +kernel)
 theorem notWarnsExit_wrong3 : ¬ExitL NotWarnsExitAt (fun a => warnsExit a.1 a.2.1 a.2.2.1 a.2.2.2) := notWarnsExit_wrong .none twoW (rxS) (by decide +kernel)

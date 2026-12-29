@@ -164,15 +164,6 @@ def OrderLikeAt (op mid : String) (a b msg : V) (w : World) (s : S) (y : R V) : 
 theorem orderLike_iff {o t a b m w s y} : OrderLikeAt o t a b m w s y ↔ y = orderLike o t a b m w s := by unfold orderLike OrderLikeAt; simp only [bind_run, ite_run, pure_run]; exact cmp_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl failTwo_iff
 
 /-! ### Equality (:911-958) -/
-/-- `a != b` -/
-def neM (a b : V) : M V := if plain a = true ∧ plain b = true then return .bool (!sameV a b) else call "!=" [a, b]
-def NotSame {β : Type} (a b : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (plain a = true ∧ plain b = true → (Same a b → K (.bool false) s) ∧ (¬Same a b → K (.bool true) s)) ∧ (¬(plain a = true ∧ plain b = true) → On (w.ask "!=" [a, b] s) y K)
-theorem notSame_iff {β : Type} {a b w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : NotSame a b w s y K ↔ y = Then (neM a b w s) k := by
-  unfold NotSame neM; rw [ite_run, then_ite]; refine if_iff ?_ (on_iff h)
-  rw [same_v, pure_run, then_ok]
-  cases sameV a b with
-  | true => exact ⟨fun l => (h _ _).1 (l.1 rfl), fun l => ⟨fun _ => (h _ _).2 l, fun q => absurd rfl q⟩⟩
-  | false => exact ⟨fun l => (h _ _).1 (l.2 (by decide)), fun l => ⟨fun q => (by cases q), fun _ => (h _ _).2 l⟩⟩
 /-- The first pair of l with the key k has the value v; None when there is none. -/
 def Found (l : List (V × V)) (k v : V) : Prop := (∃ a r, l = a ++ (k, v) :: r ∧ ∀ x ∈ a, x.1 ≠ k) ∨ ((∀ x ∈ l, x.1 ≠ k) ∧ v = .none)
 def found (l : List (V × V)) (k : V) : V := match l with | [] => .none | x :: l => if x.1 = k then x.2 else found l k
@@ -200,7 +191,7 @@ def getEqualityFunc (c : T) (a b : V) : M V := do
   if t = u then do
     let d ← sf c "_type_equality_funcs"
     let k ← call "type" [a]
-    match d with
+    match inner d with
       | .dict l => asserterOf (found (pairsOf l) k)
       | _ => raise badShape
   else return cls "_baseAssertEqual"
@@ -212,10 +203,11 @@ theorem asserterOf_iff {f w s y} : AsserterOf f w s y ↔ y = asserterOf f w s :
   | str n => exact ⟨fun l => l.1 n rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => absurd rfl (q n)⟩⟩
   | _ => exact ⟨fun l => l.2 fun _ q => (by cases q), fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
 def GetEqualityFuncAt (c : T) (a b : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "type" [a] s) y fun t s => On (w.ask "type" [b] s) y fun u s => (t = u → Self s c "_type_equality_funcs" y fun d => On (w.ask "type" [a] s) y fun k s =>
-  IsDict d s y fun l => ∀ f, Found (pairsOf l) k f → AsserterOf f w s y) ∧ (¬t = u → y = (.ok (.meth (cs "_baseAssertEqual")), s))
+  IsDict (inner d) s y fun l => ∀ f, Found (pairsOf l) k f → AsserterOf f w s y) ∧ (¬t = u → y = (.ok (.meth (cs "_baseAssertEqual")), s))
 theorem getEqualityFunc_iff {c a b w s y} : GetEqualityFuncAt c a b w s y ↔ y = getEqualityFunc c a b w s := by
   unfold getEqualityFunc GetEqualityFuncAt; simp only [bind_run, ite_run, pure_run, ask_run]
   refine on_iff fun _ _ => on_iff fun _ _ => if_iff (self_iff fun d => on_iff fun k s => ?_) Iff.rfl
+  generalize inner d = d
   cases d with
   | dict l => exact (one_iff fun _ => found_iff).trans asserterOf_iff
   | _ => exact Iff.rfl

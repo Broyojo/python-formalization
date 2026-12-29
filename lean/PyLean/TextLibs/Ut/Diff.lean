@@ -14,7 +14,7 @@ def names' (k : V) : Names := (namesOf k).getD []
 def mem' (a : V) : List V := a.members.getD []
 def ropParts (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "outcomeInit", _ => do match ← left j with | [a] => return outcomeInitA "self" a | _ => throw s
-  | "testPart", [a] => do match ← left j with | [b] => return testPartA "self" a (b.map V.truth) (call "body") | _ => throw s
+  | "testPart", [a] => do match ← left j with | [b] => return testPartA "self" a (b.map V.tru) (call "body") | _ => throw s
   | "addSkip", [a, b, c] => return addSkipU a b c
   | "addError", [a, b, c] => return addErrorU a b c
   | "id", [a] => return idU a
@@ -62,7 +62,7 @@ def ropCase (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "ftTearDown", [.meth c] => return ftHook "_tearDownFunc" c
   | "ftRun", [.meth c] => return ftRun c
   | "ftId", [.meth c] => return ftId c
-  | "ftEq", [.meth c, a] => return ftEq c a
+  | "ftEq", [.meth c, .meth d, a] => return ftEq c d a
   | "ftHash", [.meth c] => return ftHash c
   | "ftStr", [.meth c] => return ftStr c
   | "ftRepr", [.meth c] => return ftRepr c

@@ -67,12 +67,12 @@ theorem run_wrong9 : ¬RunL (fun a => altered (fun c => if c.args = [.meth a.1, 
 
 /-! ### doCleanups, doClassCleanups, debug -/
 def clnNs : List String := ["self._cleanups", "cls._class_cleanups", "cls.tearDown_exceptions", "outcome.success", "fresh.success"]
-def CleanupsL (c : T) (p : Loop (Option String)) : Prop := LoopLaw (CleanStepAt c) p
-def ClassCleanupsL (c : T) (p : Loop Bool) : Prop := LoopLaw (ClassStepAt c) p
-def DebugL (c : T) (p : Loop Bool) : Prop := LoopLaw (DebugStepAt c) p
-theorem doCleanups_law (c : T) : CleanupsL c (loopM (cleanStep c)) := loop_law fun _ _ _ _ => cleanStep_iff
-theorem doClassCleanups_law (c : T) : ClassCleanupsL c (loopM (classStep c)) := loop_law fun _ _ _ _ => classStep_iff
-theorem debug_law (c : T) : DebugL c (loopM (debugStep c)) := loop_law fun _ _ _ _ => debugStep_iff
+def CleanupsL (c : T) (p : Loop (Option String)) : Prop := LoopFrom (CleanStepAt c) none fun n => p n none
+def ClassCleanupsL (c : T) (p : Loop Bool) : Prop := LoopFrom (ClassStepAt c) false fun n => p n false
+def DebugL (c : T) (p : Loop Bool) : Prop := LoopFrom (DebugStepAt c) false fun n => p n false
+theorem doCleanups_law (c : T) : CleanupsL c (loopM (cleanStep c)) := loop_from (At := CleanStepAt c) (step := cleanStep c) (fun _ _ _ _ => cleanStep_iff) none
+theorem doClassCleanups_law (c : T) : ClassCleanupsL c (loopM (classStep c)) := loop_from (At := ClassStepAt c) (step := classStep c) (fun _ _ _ _ => classStep_iff) false
+theorem debug_law (c : T) : DebugL c (loopM (debugStep c)) := loop_from (At := DebugStepAt c) (step := debugStep c) (fun _ _ _ _ => debugStep_iff) false
 def cA : V := triple (.obj 1) [] []
 def cB : V := triple (.obj 2) [.int 5] [(cs "k", .int 3)]
 def cuS (out : V := outV) : S := have_ [("self._outcome", out), ("self._cleanups", V.list [cA, cB]), ("cls._class_cleanups", V.list [cA, cB]), ("self._testMethodName", st "t"), ("outcome.success", .bool true), ("outcome.expecting_failure", .bool false), ("outcome.result", .obj 1), ("outcome.expectedFailure", .none)]
@@ -84,9 +84,9 @@ theorem debug_wrong {p : Loop Bool} (w) (d : (seen clnNs (p 6 false w (cuS))).is
   loop_wrong (At := DebugStepAt C1) (step := debugStep C1) (fun _ _ _ _ => debugStep_iff) clnNs 6 false w _ d
 /-- m, with the list n turned round before and after -/
 def turned {α : Type} (who n : String) (m : M α) : M α := do
-  let l ← listM (← fieldM who C1 n); set (who ++ "." ++ n) (V.list l.reverse)
+  let l ← listU (← fieldM who C1 n); set (who ++ "." ++ n) (V.list l.reverse)
   let r ← m
-  let l ← listM (← fieldM who C1 n); set (who ++ "." ++ n) (V.list l.reverse)
+  let l ← listU (← fieldM who C1 n); set (who ++ "." ++ n) (V.list l.reverse)
   return r
 /-- The first cleanup that was added runs first. -/
 theorem doCleanups_wrong1 : ¬CleanupsL C1 (loopM fun a => turned "self" "_cleanups" (cleanStep C1 a)) := doCleanups_wrong w0 (cuS) (by decide +kernel)

@@ -11,9 +11,9 @@ open PyLean.TextLibs.Bd (T)
 /-- `for v in ...: if getattr(v, '__warningregistry__', None): v.__warningregistry__ = {}` -/
 def pristine : List V → M V
   | [] => return .none
-  | v :: l => do if (← truthM (← getOr v "__warningregistry__" .none)) = true then do let _ ← setV v "__warningregistry__" (.dict .nil); pristine l else pristine l
+  | v :: l => do if (← truthM (← getOr v "__warningregistry__" .none)) = true then do let _ ← setV v "__warningregistry__" (← newM 0 (.dict .nil)); pristine l else pristine l
 def warnsEnter (c : T) : M V := do
-  let l ← listM (← call "sys.modules.values")
+  let l ← listU (← call "sys.modules.values")
   let _ ← pristine l
   set "self.warnings_manager" (← call "warnings.catch_warnings" [] [(cs "record", .bool true)])
   set "self.warnings" (← callV (← readP (← sf c "warnings_manager") "__enter__"))
@@ -21,11 +21,11 @@ def warnsEnter (c : T) : M V := do
   return me
 def Pristine {β : Type} (w : World) (y : R β) (K : S → Prop) : List V → S → Prop
   | [], s => K s
-  | v :: l, s => GetOr v "__warningregistry__" .none w s y fun r s => Truth r w s y fun b s => (b = true → Put v "__warningregistry__" (.dict .nil) w s y fun s => Pristine w y K l s) ∧ (¬b = true → Pristine w y K l s)
+  | v :: l, s => GetOr v "__warningregistry__" .none w s y fun r s => Truth r w s y fun b s => (b = true → Put v "__warningregistry__" (newV s 0 (.dict .nil)) w s y fun s => Pristine w y K l s) ∧ (¬b = true → Pristine w y K l s)
 theorem pristine_iff {β : Type} {w} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K s ↔ y = k v s) : ∀ l s, Pristine w y K l s ↔ y = Then (pristine l w s) k
   | [], s => h _ s
   | v :: l, s => by
-    unfold Pristine pristine; simp only [bind_run, ite_run, then_then, then_ite]
+    unfold Pristine pristine; simp only [bind_run, ite_run, newM_run, then_ok, then_then, then_ite]
     exact getOr_iff fun _ _ => truth_iff fun _ _ => if_iff (put_iff fun _ _ => pristine_iff h l _) (pristine_iff h l _)
 def WarnsEnterAt (c : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "sys.modules.values" [] s) y fun v s => IsList v s y fun l => Pristine w y (fun s => On (w.ask "warnings.catch_warnings" [] s [(cs "record", .bool true)]) y fun m s =>
   Self (s.put [(cs "self.warnings_manager", m)]) c "warnings_manager" y fun m' => ReadP m' "__enter__" w (s.put [(cs "self.warnings_manager", m)]) y fun f s => Called f [] [] w s y fun l s =>
@@ -84,7 +84,7 @@ def warnsExit (c : T) (type value tb : V) : M V := do
   if type ≠ .none then return .none
   else do
     let name ← expectedName c
-    let l ← listM (← sf c "warnings")
+    let l ← listU (← sf c "warnings")
     let (first, matched, non) ← scan c l .none false []
     let _ ← again non
     if matched = true then return .none else notWarned c name first
@@ -101,7 +101,7 @@ def notWarnsExit (c : T) (type value tb : V) : M V := do
   if type ≠ .none then return .none
   else do
     let name ← expectedName c
-    let l ← listM (← sf c "warnings")
+    let l ← listU (← sf c "warnings")
     anyTriggered c name l
 
 def MatchesText {β : Type} (c : T) (v : V) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := Self s c "expected_regex" y fun r => (r = .none → K true s) ∧ (¬r = .none → Self s c "expected_regex" y fun r => ReadP r "search" w s y fun f s => Str v w s y fun t s => Called f [.str t] [] w s y fun m s => Truth m w s y K)

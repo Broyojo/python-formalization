@@ -22,7 +22,6 @@ def executor (c : T) : M V := do
 def Executor {β : Type} (c : T) (s : S) (y : R β) (K : Prop) : Prop := Self s c "_outcome" y fun o => (o = .meth (cs "outcome") → K) ∧ (¬o = .meth (cs "outcome") → (plain o = true → y = (.error (noAttrOf o "testPartExecutor"), s)) ∧ (¬plain o = true → y = (.error badShape, s)))
 theorem executor_iff {β : Type} {c s} {y : R β} {K} {k : V → S → R β} {w} (h : K ↔ y = k .none s) : Executor c s y K ↔ y = Then (executor c w s) k := by
   unfold executor Executor; simp only [bind_run, then_then, ite_run, then_ite, raise_run, then_error, pure_run, then_ok]; exact self_iff fun _ => if_iff h (if_iff Iff.rfl Iff.rfl)
-def noStopM (m : M V) : M V := fun w s => noStop (m w s)
 /-- `finally` with attributes that are set -/
 def finallyPut {α : Type} (m : M α) (l : List (T × V)) : M α := fun w s => ((m w s).1, (m w s).2.put l)
 
@@ -184,22 +183,25 @@ def cleanStep (c : T) : Option String → M (Option String ⊕ V)
     let o ← sf c "_outcome"
     if o = .none then do let _ ← outcomeInit "fresh" .none; return .inl (some "fresh") else if o = outV then return .inl (some "outcome") else raise badShape
   | some who => do
-    let l ← listM (← sf c "_cleanups")
+    let l ← listU (← sf c "_cleanups")
     match l.getLast? with
     | none => do return .inr (← fieldM who oc "success")
     | some x => do
-      set "self._cleanups" (V.list l.dropLast)
+      setIn "self._cleanups" (V.list l.dropLast)
       match callOf x with
       | none => raise badShape
       | some (f, a, k) => do let _ ← testPart who me false (call "self._callCleanup" (f :: a) k); return .inl (some who)
 def Cleanups {β : Type} (who : String) (c : T) (n : String) (s : S) (y : R β) (K : List V → Prop) : Prop := Field s who c n y fun v => IsList v s y K
-theorem cleanups_iff {β : Type} {who c n s w} {y : R β} {K} {k : List V → S → R β} (h : ∀ v, K v ↔ y = k v s) : Cleanups who c n s y K ↔ y = Then (fieldM who c n w s) fun v s => Then (listM v w s) k := field_iff fun _ => list_iff h
+theorem cleanups_iff {β : Type} {who c n s w} {y : R β} {K} {k : List V → S → R β} (h : ∀ v, K v ↔ y = k v s) : Cleanups who c n s y K ↔ y = Then (fieldM who c n w s) fun v s => Then (listU v w s) k := field_iff fun _ => list_iff h
+/-- The same for a list of the class: without it the error names the class. -/
+def ClassHas {β : Type} (c : T) (n : String) (s : S) (y : R β) (K : List V → Prop) : Prop := Held s ("cls." ++ n) (noClassAttr c n) y fun v => IsList v s y K
+theorem classHas_iff {β : Type} {c n s w} {y : R β} {K} {k : List V → S → R β} (h : ∀ v, K v ↔ y = k v s) : ClassHas c n s y K ↔ y = Then (heldM ("cls." ++ n) (noClassAttr c n) w s) fun v s => Then (listU v w s) k := held_iff fun _ => list_iff h
 /-- K gets the parts of a cleanup. -/
 def Parted {β : Type} (x : V) (s : S) (y : R β) (K : V → List V → Names → Prop) : Prop := (∀ f a k, callOf x = some (f, a, k) → K f a k) ∧ (callOf x = none → y = (.error badShape, s))
 def CleanStepAt (c : T) (w : World) (who : Option String) (s : S) (y : R (Option String ⊕ V)) : Prop :=
   (who = none → Self s c "_outcome" y fun o => (o = .none → OutcomeMade "fresh" .none w s y fun s => y = (.ok (.inl (some "fresh")), s)) ∧ (¬o = .none → (o = .meth (cs "outcome") → y = (.ok (.inl (some "outcome")), s)) ∧ (¬o = .meth (cs "outcome") → y = (.error badShape, s)))) ∧
-  ∀ who', who = some who' → Cleanups "self" c "_cleanups" s y fun l => (l = [] → Field s who' oc "success" y fun b => y = (.ok (.inr b), s)) ∧ ∀ i x, l = i ++ [x] → Parted x (s.put [(cs "self._cleanups", V.list i)]) y fun f a k =>
-    ∀ z, TestPartAt who' (.meth (cs "self")) false (call "self._callCleanup" (f :: a) k) w (s.put [(cs "self._cleanups", V.list i)]) z → On z y fun _ s => y = (.ok (.inl (some who')), s)
+  ∀ who', who = some who' → Cleanups "self" c "_cleanups" s y fun l => (l = [] → Field s who' oc "success" y fun b => y = (.ok (.inr b), s)) ∧ ∀ i x, l = i ++ [x] → Parted x (s.putIn (cs "self._cleanups") (V.list i)) y fun f a k =>
+    ∀ z, TestPartAt who' (.meth (cs "self")) false (call "self._callCleanup" (f :: a) k) w (s.putIn (cs "self._cleanups") (V.list i)) z → On z y fun _ s => y = (.ok (.inl (some who')), s)
 theorem parted_iff {β : Type} {x s w} {y : R β} {K} {k : V → List V → Names → M β} (h : ∀ f a kw, K f a kw ↔ y = k f a kw w s) : Parted x s y K ↔ y = (match callOf x with | none => raise badShape | some (f, a, kw) => k f a kw : M β) w s := by
   unfold Parted; cases callOf x with
   | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ _ _ q => (by cases q), fun _ => l⟩⟩
@@ -215,54 +217,54 @@ theorem cleanStep_iff {c w who s y} : CleanStepAt c w who s y ↔ y = cleanStep 
     have := cleanups_iff (who := "self") (c := c) (n := "_cleanups") (s := s) (w := w) (y := y) (k := fun l s => (match l.getLast? with
       | none => do return .inr (← fieldM who oc "success")
       | some x => do
-        set "self._cleanups" (V.list l.dropLast)
+        setIn "self._cleanups" (V.list l.dropLast)
         match callOf x with
         | none => raise badShape
-        | some (f, a, k) => do let _ ← testPart who me false (call "self._callCleanup" (f :: a) k); return .inl (some who) : M (Option String ⊕ V)) w s) (fun l => (last_cases (l := l) (A := Field s who oc "success" y fun b => y = (.ok (.inr b), s)) (B := fun i x => Parted x (s.put [(cs "self._cleanups", V.list i)]) y fun f a k =>
-        ∀ z, TestPartAt who (.meth (cs "self")) false (call "self._callCleanup" (f :: a) k) w (s.put [(cs "self._cleanups", V.list i)]) z → On z y fun _ s => y = (.ok (.inl (some who)), s))).trans (by
+        | some (f, a, k) => do let _ ← testPart who me false (call "self._callCleanup" (f :: a) k); return .inl (some who) : M (Option String ⊕ V)) w s) (fun l => (last_cases (l := l) (A := Field s who oc "success" y fun b => y = (.ok (.inr b), s)) (B := fun i x => Parted x (s.putIn (cs "self._cleanups") (V.list i)) y fun f a k =>
+        ∀ z, TestPartAt who (.meth (cs "self")) false (call "self._callCleanup" (f :: a) k) w (s.putIn (cs "self._cleanups") (V.list i)) z → On z y fun _ s => y = (.ok (.inl (some who)), s))).trans (by
       cases l.getLast? with
       | none => exact field_iff fun _ => Iff.rfl
-      | some x => simp only [bind_run, set_run, then_ok]; exact parted_iff fun _ _ _ => (one_iff fun _ => testPart_iff).trans (on_iff fun _ _ => Iff.rfl)))
+      | some x => simp only [bind_run, setIn_run, then_ok]; exact parted_iff fun _ _ _ => (one_iff fun _ => testPart_iff).trans (on_iff fun _ _ => Iff.rfl)))
     have e : cleanStep c (some who) w s = _ := rfl
     exact ⟨fun l => this.1 (l.2 who rfl), fun l => ⟨fun q => (by cases q), fun _ q => by cases q; exact this.2 l⟩⟩
 /-- false: the list of exceptions is not there yet -/
 def classStep (c : T) : Bool → M (Bool ⊕ V)
-  | false => do set "cls.tearDown_exceptions" .nil; return .inl true
+  | false => do set "cls.tearDown_exceptions" (← newM 0 .nil); return .inl true
   | true => do
-    let l ← listM (← fieldM "cls" c "_class_cleanups")
+    let l ← listU (← heldM "cls._class_cleanups" (noClassAttr c "_class_cleanups"))
     match l.getLast? with
     | none => return .inr .none
     | some x => do
-      set "cls._class_cleanups" (V.list l.dropLast)
+      setIn "cls._class_cleanups" (V.list l.dropLast)
       match ← tryX (do let _ ← runTriple x; return none) ["Exception"] (fun e => return some e) with
       | none => return .inl true
       | some e => do
-        let es ← listM (← fieldM "cls" c "tearDown_exceptions")
-        set "cls.tearDown_exceptions" (V.list (es ++ [excInfo e]))
+        let es ← listU (← heldM "cls.tearDown_exceptions" (noClassAttr c "tearDown_exceptions"))
+        setIn "cls.tearDown_exceptions" (V.list (es ++ [excInfo e]))
         return .inl true
-def ClassStepAt (c : T) (w : World) (begun : Bool) (s : S) (y : R (Bool ⊕ V)) : Prop := (begun = false → y = (.ok (.inl true), s.put [(cs "cls.tearDown_exceptions", .nil)])) ∧ (begun = true → Cleanups "cls" c "_class_cleanups" s y fun l =>
-  (l = [] → y = (.ok (.inr .none), s)) ∧ ∀ i x, l = i ++ [x] → ∀ z, TripleAt x w (s.put [(cs "cls._class_cleanups", V.list i)]) z → Or z ["Exception"] y
-    (fun e s => Cleanups "cls" c "tearDown_exceptions" s y fun es => y = (.ok (.inl true), s.put [(cs "cls.tearDown_exceptions", V.list (es ++ [excInfo e]))])) fun _ s => y = (.ok (.inl true), s))
+def ClassStepAt (c : T) (w : World) (begun : Bool) (s : S) (y : R (Bool ⊕ V)) : Prop := (begun = false → y = (.ok (.inl true), s.put [(cs "cls.tearDown_exceptions", newV s 0 .nil)])) ∧ (begun = true → ClassHas c "_class_cleanups" s y fun l =>
+  (l = [] → y = (.ok (.inr .none), s)) ∧ ∀ i x, l = i ++ [x] → ∀ z, TripleAt x w (s.putIn (cs "cls._class_cleanups") (V.list i)) z → Or z ["Exception"] y
+    (fun e s => ClassHas c "tearDown_exceptions" s y fun es => y = (.ok (.inl true), s.putIn (cs "cls.tearDown_exceptions") (V.list (es ++ [excInfo e])))) fun _ s => y = (.ok (.inl true), s))
 theorem classStep_iff {c w b s y} : ClassStepAt c w b s y ↔ y = classStep c b w s := by
   unfold ClassStepAt; cases b with
   | false => exact ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun q => by cases q⟩⟩
   | true =>
-    have := cleanups_iff (who := "cls") (c := c) (n := "_class_cleanups") (s := s) (w := w) (y := y) (K := fun l => (l = [] → y = (.ok (.inr .none), s)) ∧ ∀ i x, l = i ++ [x] → ∀ z, TripleAt x w (s.put [(cs "cls._class_cleanups", V.list i)]) z → Or z ["Exception"] y
-        (fun e s => Cleanups "cls" c "tearDown_exceptions" s y fun es => y = (.ok (.inl true), s.put [(cs "cls.tearDown_exceptions", V.list (es ++ [excInfo e]))])) fun _ s => y = (.ok (.inl true), s)) (k := fun l s => (match l.getLast? with
+    have := classHas_iff (c := c) (n := "_class_cleanups") (s := s) (w := w) (y := y) (K := fun l => (l = [] → y = (.ok (.inr .none), s)) ∧ ∀ i x, l = i ++ [x] → ∀ z, TripleAt x w (s.putIn (cs "cls._class_cleanups") (V.list i)) z → Or z ["Exception"] y
+        (fun e s => ClassHas c "tearDown_exceptions" s y fun es => y = (.ok (.inl true), s.putIn (cs "cls.tearDown_exceptions") (V.list (es ++ [excInfo e])))) fun _ s => y = (.ok (.inl true), s)) (k := fun l s => (match l.getLast? with
       | none => return .inr .none
       | some x => do
-        set "cls._class_cleanups" (V.list l.dropLast)
+        setIn "cls._class_cleanups" (V.list l.dropLast)
         match ← tryX (do let _ ← runTriple x; return none) ["Exception"] (fun e => return some e) with
         | none => return .inl true
         | some e => do
-          let es ← listM (← fieldM "cls" c "tearDown_exceptions")
-          set "cls.tearDown_exceptions" (V.list (es ++ [excInfo e]))
+          let es ← listU (← heldM "cls.tearDown_exceptions" (noClassAttr c "tearDown_exceptions"))
+          setIn "cls.tearDown_exceptions" (V.list (es ++ [excInfo e]))
           return .inl true : M (Bool ⊕ V)) w s) (fun l => last_cases.trans (by
       cases l.getLast? with
       | none => exact Iff.rfl
       | some x =>
-        simp only [bind_run, set_run, then_ok, try_after, then_else, pure_run, then_then]
-        exact (one_iff fun _ => triple_iff).trans (or_iff (fun _ _ => cleanups_iff fun _ => Iff.rfl) fun _ _ => Iff.rfl)))
+        simp only [bind_run, setIn_run, then_ok, try_after, then_else, pure_run, then_then]
+        exact (one_iff fun _ => triple_iff).trans (or_iff (fun _ _ => classHas_iff fun _ => Iff.rfl) fun _ _ => Iff.rfl)))
     exact ⟨fun l => this.1 (l.2 rfl), fun l => ⟨fun q => (by cases q), fun _ => this.2 l⟩⟩
 /-- false: the test did not run yet -/
 def debugStep (c : T) : Bool → M (Bool ⊕ V)
@@ -277,11 +279,11 @@ def debugStep (c : T) : Bool → M (Bool ⊕ V)
       let _ ← call "self._callTearDown"
       return .inl true
   | true => do
-    let l ← listM (← sf c "_cleanups")
+    let l ← listU (← sf c "_cleanups")
     match l.getLast? with
     | none => return .inr .none
     | some x => do
-      set "self._cleanups" (V.list l.dropLast)
+      setIn "self._cleanups" (V.list l.dropLast)
       match callOf x with
       | none => raise badShape
       | some (f, a, k) => do let _ ← call "self._callCleanup" (f :: a) k; return .inl true
@@ -289,7 +291,7 @@ def DebugFirst (c : T) (w : World) (s : S) (y : R (Bool ⊕ V)) : Prop := Self s
   (b = true → EitherOf (.meth c) method "__unittest_skip_why__" (.str []) w s y fun why s => On (w.ask "SkipTest" [why] s) y fun e s => Raised e s y) ∧
   (¬b = true → On (w.ask "self._callSetUp" [] s) y fun _ s => On (w.ask "self._callTestMethod" [method] s) y fun _ s => On (w.ask "self._callTearDown" [] s) y fun _ s => y = (.ok (.inl true), s))
 def DebugStepAt (c : T) (w : World) (begun : Bool) (s : S) (y : R (Bool ⊕ V)) : Prop := (begun = false → DebugFirst c w s y) ∧ (begun = true → Cleanups "self" c "_cleanups" s y fun l =>
-  (l = [] → y = (.ok (.inr .none), s)) ∧ ∀ i x, l = i ++ [x] → Parted x (s.put [(cs "self._cleanups", V.list i)]) y fun f a k => On (w.ask "self._callCleanup" (f :: a) (s.put [(cs "self._cleanups", V.list i)]) k) y fun _ s => y = (.ok (.inl true), s))
+  (l = [] → y = (.ok (.inr .none), s)) ∧ ∀ i x, l = i ++ [x] → Parted x (s.putIn (cs "self._cleanups") (V.list i)) y fun f a k => On (w.ask "self._callCleanup" (f :: a) (s.putIn (cs "self._cleanups") (V.list i)) k) y fun _ s => y = (.ok (.inl true), s))
 theorem debugStep_iff {c w b s y} : DebugStepAt c w b s y ↔ y = debugStep c b w s := by
   unfold DebugStepAt; cases b with
   | false =>
@@ -298,15 +300,15 @@ theorem debugStep_iff {c w b s y} : DebugStepAt c w b s y ↔ y = debugStep c b 
       exact self_iff fun _ => on_iff fun _ _ => skipAsked_iff fun _ _ => if_iff (eitherOf_iff fun _ _ => on_iff fun _ _ => raised_iff) (on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => Iff.rfl)
     exact ⟨fun l => this.1 (l.1 rfl), fun l => ⟨fun _ => this.2 l, fun q => by cases q⟩⟩
   | true =>
-    have := cleanups_iff (who := "self") (c := c) (n := "_cleanups") (s := s) (w := w) (y := y) (K := fun l => (l = [] → y = (.ok (.inr .none), s)) ∧ ∀ i x, l = i ++ [x] → Parted x (s.put [(cs "self._cleanups", V.list i)]) y fun f a k => On (w.ask "self._callCleanup" (f :: a) (s.put [(cs "self._cleanups", V.list i)]) k) y fun _ s => y = (.ok (.inl true), s)) (k := fun l s => (match l.getLast? with
+    have := cleanups_iff (who := "self") (c := c) (n := "_cleanups") (s := s) (w := w) (y := y) (K := fun l => (l = [] → y = (.ok (.inr .none), s)) ∧ ∀ i x, l = i ++ [x] → Parted x (s.putIn (cs "self._cleanups") (V.list i)) y fun f a k => On (w.ask "self._callCleanup" (f :: a) (s.putIn (cs "self._cleanups") (V.list i)) k) y fun _ s => y = (.ok (.inl true), s)) (k := fun l s => (match l.getLast? with
       | none => return .inr .none
       | some x => do
-        set "self._cleanups" (V.list l.dropLast)
+        setIn "self._cleanups" (V.list l.dropLast)
         match callOf x with
         | none => raise badShape
         | some (f, a, k) => do let _ ← call "self._callCleanup" (f :: a) k; return .inl true : M (Bool ⊕ V)) w s) (fun l => last_cases.trans (by
       cases l.getLast? with
       | none => exact Iff.rfl
-      | some x => simp only [bind_run, set_run, then_ok]; exact parted_iff fun _ _ _ => on_iff fun _ _ => Iff.rfl))
+      | some x => simp only [bind_run, setIn_run, then_ok]; exact parted_iff fun _ _ _ => on_iff fun _ _ => Iff.rfl))
     exact ⟨fun l => this.1 (l.2 rfl), fun l => ⟨fun q => (by cases q), fun _ => this.2 l⟩⟩
 end PyLean.TextLibs.Pdb.Out.Dt.Ut
