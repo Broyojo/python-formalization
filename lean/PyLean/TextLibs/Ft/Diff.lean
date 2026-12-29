@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Im.Diff
-import PyLean.TextLibs.Ft.Move
+import PyLean.TextLibs.Ft.Tls
 
 /-! `ft.` difftest cases, see difftest/textlibs_ftplib.py; as Im/Diff.lean -/
 
@@ -13,6 +13,29 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "login", _, [u, p, a] => return login (dflt u (st "")) (dflt p (st "")) (dflt a (st ""))
   | "makepasv", _, _ => return makePasv
   | "transfercmd", [c], [r] => return transferCmd c (dflt r .none)
+  | "init", _, [h, u, p, a, t, c, e] => return ftpInit (dflt h (st "")) (dflt u (st "")) (dflt p (st "")) (dflt a (st "")) (dflt t Po.anyTime) (dflt c .none) (dflt e (st "utf-8"))
+  | "connect", _, [h, p, t, c] => return ftpConnect (dflt h (st "")) (dflt p (.int 0)) (dflt t (.int (-999))) (dflt c .none)
+  | "sendport", [h, p], _ => return sendPort h p
+  | "sendeprt", [h, p], _ => return sendEprt h p
+  | "makeport", _, _ => return makePort
+  | "ntransfer", [c], [r] => return ntransfer c (dflt r .none)
+  | "retrbinary", [c, b], [z, r] => return retrBinary 60 c b (dflt z (.int 8192)) (dflt r .none)
+  | "retrlines", [c], [b] => return retrLines 60 c (dflt b .none)
+  | "storbinary", [c, f], [z, b, r] => return storBinary 60 c f (dflt z (.int 8192)) (dflt b .none) (dflt r .none)
+  | "storlines", [c, f], [b] => return storLines 60 c f (dflt b .none)
+  | "nlst", a, _ => return nlst a
+  | "dir", a, _ => return dirL a
+  | "mlsd", _, [p, f] => return mlsd (dflt p (st "")) (dflt f .nil)
+  | "tlsinit", _, [h, u, p, a, x, t, c, e] => return tlsInit (dflt h (st "")) (dflt u (st "")) (dflt p (st "")) (dflt a (st "")) (dflt x .none) (dflt t Po.anyTime) (dflt c .none) (dflt e (st "utf-8"))
+  | "tlslogin", _, [u, p, a, x] => return tlsLogin (dflt u (st "")) (dflt p (st "")) (dflt a (st "")) (dflt x (.bool true))
+  | "tlsauth", _, _ => return tlsAuth
+  | "tlsccc", _, _ => return tlsCcc
+  | "protp", _, _ => return protP
+  | "protc", _, _ => return protC
+  | "tlsntransfer", [c], [r] => return tlsNtransfer c (dflt r .none)
+  | "tlsabort", _, _ => return tlsAbort
+  | "ftpcp", [a, b, c], [d, e] => return ftpcp a b c (dflt d (st "")) (dflt e (st "I"))
+  | "test", _, _ => return testMain
   | "enter", _, _ => return (return cls "self")
   | "exit", a, _ => return ftpExit a
   | "getwelcome", _, _ => return ftpWelcome
