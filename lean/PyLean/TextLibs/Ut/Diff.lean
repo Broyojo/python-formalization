@@ -1,0 +1,88 @@
+import PyLean.TextLibs.Dt.Diff
+import PyLean.TextLibs.Ut.Run
+
+/-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
+
+namespace PyLean.TextLibs.Pdb.Out.Dt.Ut
+
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
+open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
+def names' (k : V) : Names := (namesOf k).getD []
+def mem' (a : V) : List V := a.members.getD []
+def ropParts (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "outcomeInit", _ => do match ← left j with | [a] => return outcomeInitA "self" a | _ => throw s
+  | "testPart", [a] => do match ← left j with | [b] => return testPartA "self" a (b.map V.truth) (call "body") | _ => throw s
+  | "addSkip", [a, b, c] => return addSkipU a b c
+  | "addError", [a, b, c] => return addErrorU a b c
+  | "id", [a] => return idU a
+  | "enterContext", [a, b] => return enterContext a b
+  | "addModuleCleanup", [f, a, k] => return addModuleCleanup f (mem' a) (names' k)
+  | "enterModuleContext", [a] => return enterModuleContext a
+  | "doModuleCleanups", _ => return total (doModuleCleanups 300)
+  | "skip", [a] => return skipU a
+  | "decorate", [a, b] => return decorate a b
+  | "skipWrapper", [r, a, k] => return skipWrapper r (mem' a) (names' k)
+  | "skipIf", [a, b] => return skipIf a b
+  | "skipUnless", [a, b] => return skipUnless a b
+  | "expectedFailure", [a] => return expectedFailureU a
+  | s, _ => throw s
+def ropCase (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "chainIter", l => return return V.list (chainIter (l.map mem'))
+  | "initSubclass", [a, k] => return initSubclass (mem' a) (names' k)
+  | "caseInit", [.meth c] => do match ← left j with | [n] => return caseInitUA c n | _ => throw s
+  | "addTypeFunc", [.meth c, a, b] => return addTypeFunc c a b
+  | "addCleanup", [.meth c, f, a, k] => return addCleanup c f (mem' a) (names' k)
+  | "addClassCleanup", [.meth c, f, a, k] => return addClassCleanup c f (mem' a) (names' k)
+  | "enterContextU", [a] => return enterContextU a
+  | "enterClassContext", [a] => return enterClassContext a
+  | "nothing", _ => return nothing0
+  | "count", _ => return countTestCases
+  | "defaultResult", _ => return defaultTestResult
+  | "short", [.meth c] => return shortDescription c
+  | "id", [.meth c] => return caseIdU c
+  | "str", [.meth c] => return caseStr c
+  | "repr", [.meth c] => return caseReprU c
+  | "eq", [.meth c, .bool b] => return caseEqU c b
+  | "hash", [.meth c] => return caseHashU c
+  | "expectedFailureR", [a, b] => return addExpectedFailure a b
+  | "unexpectedSuccess", [a] => return addUnexpectedSuccess a
+  | "duration", [a, b] => return addDuration a b
+  | "callSetUp", _ => return callSetUp
+  | "callTearDown", _ => return callTearDown
+  | "callCleanup", [f, a, k] => return callCleanup f (mem' a) (names' k)
+  | "callTestMethod", [a] => return callTestMethod a
+  | "call", [a, k] => return callRun (mem' a) (names' k)
+  | "skipTest", [a] => return skipTest a
+  | "fail", [.meth c] => do match ← left j with | [m] => return failUA c m | _ => throw s
+  | "ftInit", [f] => do match ← left j with | [a, b, d] => return ftInitA f a b d | _ => throw s
+  | "ftSetUp", [.meth c] => return ftHook "_setUpFunc" c
+  | "ftTearDown", [.meth c] => return ftHook "_tearDownFunc" c
+  | "ftRun", [.meth c] => return ftRun c
+  | "ftId", [.meth c] => return ftId c
+  | "ftEq", [.meth c, a] => return ftEq c a
+  | "ftHash", [.meth c] => return ftHash c
+  | "ftStr", [.meth c] => return ftStr c
+  | "ftRepr", [.meth c] => return ftRepr c
+  | "ftShort", [.meth c] => return ftShort c
+  | "subInit", [a, b, d] => return subInit a b d
+  | "subRun", _ => return subRun
+  | "subDescription", [.meth c] => return subDescription c
+  | "subId", [.meth c] => return subId c
+  | "subShort", [.meth c] => return subShort c
+  | "subStr", [.meth c] => return subStr c
+  | "subTest", [.meth c, k] => do match ← left j with | [m] => return subTestUA c m (names' k) (call "body") | _ => throw s
+  | "run", [.meth c] => do match ← left j with | [r] => return runUA c r | _ => throw s
+  | "doCleanups", [.meth c] => return total (loopM (cleanStep c) 300 none)
+  | "doClassCleanups", [.meth c] => return total (loopM (classStep c) 300 false)
+  | "debug", [.meth c] => return total (loopM (debugStep c) 300 false)
+  | s, _ => throw s
+def run (_ : String) (j : Json) : Except String Json := do
+  let attrs ← rl rat (← field j "attrs")
+  let script ← rl rans (← field j "script")
+  let name ← (← field j "op").getStr?
+  let args ← rl rv (← field j "args")
+  let op ← (if name.startsWith "c." then ropCase j (name.drop 2).toString args else ropParts j name args)
+  let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
+  let names ← rl rt (← field j "names")
+  return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
+end PyLean.TextLibs.Pdb.Out.Dt.Ut
