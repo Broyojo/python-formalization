@@ -1513,8 +1513,129 @@ def raising(name, report):
 op_debugUnexpected, op_debugFailure = raising("UnexpectedException", "report_unexpected_exception"), raising("DocTestFailure", "report_failure")
 
 
+METHODS.update({"run": None, "summarize": None, "merge": None, "find": lambda w: [Ob(w) for _ in range(w.rng.randrange(4))]})
+
+
+class Kept:
+    """The globals of doctest with these names while f runs; what they are at the end is kept"""
+
+    def __init__(self, w, **values):
+        self.values = {n: v for n, v in values.items() if w.rng.random() < .97}
+        self.names = list(values)
+        self.attrs = [["doctest." + n, val(v)] for n, v in self.values.items()]
+        self.places = [("doctest.", self.__dict__.setdefault("last", types.SimpleNamespace()), n) for n in values]
+
+    def run(self, f, *patches):
+        with Patch(*((D, n, None) for n in self.names), *patches):
+            for n in self.names:
+                if n in self.values:
+                    setattr(D, n, self.values[n])
+                else:
+                    delattr(D, n)
+            try:
+                return f()
+            finally:
+                vars(self.last).update({n: vars(D)[n] for n in self.names if n in vars(D)})
+                for n in self.names:
+                    setattr(D, n, None)
+
+
+def space(w, plain):
+    """An object whose copy is a dict, or an object"""
+    r = w.rng
+
+    class Space(Ob):
+        def copy(self):
+            return w.call("copy", (self,), {}, lambda w: r.choice([GlobsOb(w), {}, {"a": 0, "c": 3}, {"__name__": None}, {"__file__": 1}]) if plain else GlobsOb(w))
+    return Space(w)
+
+
+def master(w):
+    v = w.rng.choice([None, None, Ob(w)])
+    w.sets = [(D, "doctest.", [lambda w: ("master", w.rng.choice([None, Ob(w)]))])]
+    return Kept(w, master=v)
+
+
+def runners(w):
+    maker = lambda n: (D, n, w.fn(n, Ob))
+    return maker("DocTestFinder"), maker("DebugRunner"), maker("DocTestRunner"), (D, "TestResults", w.fn("TestResults"))
+
+
+def globs_of(w, given_):
+    r = w.rng
+    extra = r.choice([LEFT, LEFT, None, {}, {"a": 1}, {"__name__": "n", "b": 2}, w.obj()])
+    plain = extra in (LEFT, None) or isinstance(extra, dict)
+    given_["globs"] = r.choice([LEFT, None]) if plain and r.random() < .5 else space(w, plain)
+    given_["extraglobs"] = extra
+
+
+def named(values):
+    return {n: v for n, v in values.items() if v is not LEFT}
+
+
+def op_testmod(w):
+    r = w.rng
+    w.bad = r.choice([0, .03, .1])
+    k = master(w)
+    some = lambda *v: r.choice([LEFT, LEFT, *v])
+    m = r.choice([LEFT, None, Ob(w), Ob(w), Ob(w), thing(w), Tup.of(w), Tup.of(w, 1)])
+    names = ("m", "name", "globs", "verbose", "report", "optionflags", "extraglobs", "raise_on_error", "exclude_empty")
+    a = dict.fromkeys(names, LEFT)
+    a.update(m=m, name=some(None, "n", "", 5), verbose=some(None, True, w.obj()), report=some(True, False, 0, None, w.obj()), optionflags=some(0, 8, None), raise_on_error=some(True, False, 1, w.obj()), exclude_empty=some(True, None))
+    globs_of(w, a)
+    ismodule = lambda o: w.call("inspect.ismodule", (o,), {}, lambda w: not isinstance(o, Tup) and r.random() < (.95 if isinstance(o, Ob) else .1))
+    get = w.fn("sys.modules.get", lambda w: r.choice([Ob(w), Ob(w), None]))
+    return Left([], *a.values()), None, [], lambda: k.run(lambda: D.testmod(**named(a)), *runners(w), (D, "sys", types.SimpleNamespace(modules=types.SimpleNamespace(get=get))), (D, "inspect", types.SimpleNamespace(ismodule=ismodule))), k.attrs, k.places
+
+
+def op_testfile(w):
+    r = w.rng
+    w.bad = r.choice([0, .03, .1])
+    k = master(w)
+    some = lambda *v: r.choice([LEFT, LEFT, *v])
+    names = ("module_relative", "name", "package", "globs", "verbose", "report", "optionflags", "extraglobs", "raise_on_error", "parser", "encoding")
+    a = dict.fromkeys(names, LEFT)
+    a.update(module_relative=some(True, False, 0, w.obj()), name=some(None, "n", "", 5), package=some(None, "", "p", w.obj()), verbose=some(None, True, w.obj()), report=some(True, False, 0, None, w.obj()), optionflags=some(0, 8, None),
+             raise_on_error=some(True, False, 1, w.obj()), parser=some(Ob(w)), encoding=some(None, "", "latin-1", w.obj()))
+    globs_of(w, a)
+    f = r.choice(["f.txt", "", w.obj(), None])
+    load = w.fn("_load_testfile", lambda w: r.choice([("text", "/d/f"), ("", ""), [w.obj(), w.obj()], None]), [OSError, UnicodeDecodeError])
+    path = types.SimpleNamespace(path=types.SimpleNamespace(basename=w.fn("os.path.basename", lambda w: r.choice(["f", ""]))))
+    parse = lambda self, *x: w.call("get_doctest", (self, *x))
+    return Left([f], *a.values()), None, [], lambda: k.run(lambda: D.testfile(f, **named(a)), *runners(w), (D, "_load_testfile", load), (D, "os", path), (D.DocTestParser, "get_doctest", parse)), k.attrs, k.places
+
+
+def op_runExamples(w):
+    w.bad = w.rng.choice([0, .05, .1])
+    f, g = thing(w), w.some()
+    left, call = given(w, "verbose", "name", "compileflags", "optionflags")
+
+    def run():
+        with Patch(*runners(w)):
+            return call(D.run_docstring_examples, f, g)
+    return Left([f, g], *left), None, [], run
+
+
+class Bits(Ob):
+    """An object that is no int, with & and !="""
+
+    def __and__(self, o):
+        return self.w.call("&", (self, o), {}, Bits)
+
+    def __ne__(self, o):
+        return self.w.call("!=", (self, o), {}, truth)
+
+
+def op_setReportflags(w):
+    r = w.rng
+    k = Kept(w, _unittest_reportflags=r.choice([0, 64, 128, None, w.obj()]))
+    f = r.choice([sum(1 << b for b in r.sample(range(6, 11), r.randrange(6))), 1 << r.randrange(13), 1984, 1985, 4032, r.randrange(4096), 0, True, False, -1, -64, 10 ** 4300, 2 ** 64 + 64, None, "x", "", Bits(w), Bits(w)])
+    error = w.fn("ValueError", lambda w: P.make(r.choice([ValueError, ValueError, UnicodeDecodeError]), "t"))
+    return [f], None, [], lambda: k.run(lambda: D.set_unittest_reportflags(f), (D, "ValueError", error)), k.attrs, k.places
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"debugRun": 2, "runInner": 14, "summarize": 6, "runTest": 6, "patchedGetlines": 5, "failureHeader": 4, "merge": 3, "recordOutcome": 3, "runnerInit": 2, "checkOutput": 10, "outputDifference": 7, "toAscii": 2, "fancyDiff": 3, "finderStep": 9, "findLineno": 9, "find": 6, "fromModule": 4, "getTest": 4, "parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
+WEIGHTS = {"testmod": 4, "testfile": 4, "runExamples": 2, "setReportflags": 2, "debugRun": 2, "runInner": 14, "summarize": 6, "runTest": 6, "patchedGetlines": 5, "failureHeader": 4, "merge": 3, "recordOutcome": 3, "runnerInit": 2, "checkOutput": 10, "outputDifference": 7, "toAscii": 2, "fancyDiff": 3, "finderStep": 9, "findLineno": 9, "find": 6, "fromModule": 4, "getTest": 4, "parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
 
 
 def gen_case(rng):

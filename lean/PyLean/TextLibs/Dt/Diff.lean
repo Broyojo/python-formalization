@@ -4,6 +4,7 @@ import PyLean.TextLibs.Dt.Finder
 import PyLean.TextLibs.Dt.Checker
 import PyLean.TextLibs.Dt.Runner
 import PyLean.TextLibs.Dt.Debug
+import PyLean.TextLibs.Dt.Tests
 
 /-! `dt.` difftest cases, see difftest/textlibs_doctest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -89,6 +90,10 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "debugRun", [a] => do match ← left j with | [b, c, d] => return debugRunA a b c d | _ => throw s
   | "debugUnexpected", [a, b, c, d] => return debugUnexpected a b c d
   | "debugFailure", [a, b, c, d] => return debugFailure a b c d
+  | "testmod", _ => do match ← left j with | [a, b, c, d, e, f, g, h, i] => return testmodA ⟨a, b, c, d, e, f, g, h, i⟩ | _ => throw s
+  | "testfile", [f] => do match ← left j with | [a, b, c, d, e, g, h, i, k, l, m] => return testfileA f ⟨a, b, c, d, e, g, h, i, k, l, m⟩ | _ => throw s
+  | "runExamples", [f, g] => do match ← left j with | [a, b, c, d] => return runExamplesA f g a b c d | _ => throw s
+  | "setReportflags", [f] => return setReportflags f
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

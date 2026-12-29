@@ -86,15 +86,17 @@ def tupleV (l : List V) : V := .cons (.meth (cs "tuple")) (V.list l)
 def tupleOf (v : V) : Option (List V) := match v with | .cons (.meth n) r => if n = cs "tuple" then r.members else none | _ => none
 def fewX : X := builtinX "TypeError" [] (cs "not enough arguments for format string (got 0)")
 def manyX (n : Nat) : X := builtinX "TypeError" [] (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num n ++ cs ")"))
-/-- `'...%r...' % v`: the text for the %r. A tuple is taken apart. -/
-def pctR (v : V) : M T := match tupleOf v with
-  | none => reprM v
+/-- `'...%r...' % v` and `'...%s...' % v`: the text for the one place; f is repr or str. A tuple is taken apart. -/
+def pctM (f : V → M T) (v : V) : M T := match tupleOf v with
+  | none => f v
   | some [] => raise fewX
-  | some [x] => reprM x
-  | some (x :: y :: l) => do let _ ← reprM x; raise (manyX (l.length + 2))
-def PctR {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop :=
-  ((∀ l, v ≠ tupleV l) → Repr v w s y K) ∧ (v = tupleV [] → y = (.error fewX, s)) ∧ (∀ x, v = tupleV [x] → Repr x w s y K) ∧
-  (∀ x l, v = tupleV (x :: l) → l ≠ [] → Repr x w s y fun _ s => y = (.error (manyX (l.length + 1)), s))
+  | some [x] => f x
+  | some (x :: y :: l) => do let _ ← f x; raise (manyX (l.length + 2))
+def pctR (v : V) : M T := pctM reprM v
+def PctAt {β : Type} (F : V → (T → S → Prop) → Prop) (v : V) (s : S) (y : R β) (K : T → S → Prop) : Prop :=
+  ((∀ l, v ≠ tupleV l) → F v K) ∧ (v = tupleV [] → y = (.error fewX, s)) ∧ (∀ x, v = tupleV [x] → F x K) ∧
+  (∀ x l, v = tupleV (x :: l) → l ≠ [] → F x fun _ s => y = (.error (manyX (l.length + 1)), s))
+def PctR {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := PctAt (fun v K => Repr v w s y K) v s y K
 theorem tupleOf_iff {v : V} {l : List V} : tupleOf v = some l ↔ v = tupleV l := by
   constructor
   · intro h; unfold tupleOf at h; split at h
@@ -103,22 +105,24 @@ theorem tupleOf_iff {v : V} {l : List V} : tupleOf v = some l ↔ v = tupleV l :
       · cases h
     · cases h
   · rintro rfl; unfold tupleOf tupleV; simp only [if_true]; exact members_list l
-theorem pctR_iff {β : Type} {v w s} {y : R β} {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : PctR v w s y K ↔ y = Then (pctR v w s) k := by
+theorem pctM_iff {β : Type} {f : V → M T} {F : V → (T → S → Prop) → Prop} {v w s} {y : R β} (hF : ∀ v (K : T → S → Prop) (k : T → S → R β), (∀ t s, K t s ↔ y = k t s) → (F v K ↔ y = Then (f v w s) k))
+    {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : PctAt F v s y K ↔ y = Then (pctM f v w s) k := by
   have inj : ∀ {a b : List V}, tupleV a = tupleV b → a = b := fun q => Option.some.inj ((tupleOf_iff.2 rfl).symm.trans (q ▸ tupleOf_iff.2 rfl))
-  unfold PctR pctR
+  unfold PctAt pctM
   cases ht : tupleOf v with
   | none =>
     have n : ∀ l, v ≠ tupleV l := fun l q => by rw [tupleOf_iff.2 q] at ht; cases ht
-    exact ⟨fun l => (repr_iff h).1 (l.1 n), fun l => ⟨fun _ => (repr_iff h).2 l, fun q => absurd q (n _), fun _ q => absurd q (n _), fun _ _ q => absurd q (n _)⟩⟩
+    exact ⟨fun l => (hF _ _ _ h).1 (l.1 n), fun l => ⟨fun _ => (hF _ _ _ h).2 l, fun q => absurd q (n _), fun _ q => absurd q (n _), fun _ _ q => absurd q (n _)⟩⟩
   | some l =>
     have e := tupleOf_iff.1 ht; subst e
     match l with
     | [] => exact ⟨fun l => l.2.1 rfl, fun l => ⟨fun q => absurd rfl (q _), fun _ => l, fun _ q => (by cases inj q), fun _ _ q => by cases inj q⟩⟩
-    | [x] => exact ⟨fun l => (repr_iff h).1 (l.2.2.1 x rfl), fun l => ⟨fun q => absurd rfl (q _), fun q => (by cases inj q), fun _ q => (by cases inj q; exact (repr_iff h).2 l), fun _ _ q n => by cases inj q; exact absurd rfl n⟩⟩
+    | [x] => exact ⟨fun l => (hF _ _ _ h).1 (l.2.2.1 x rfl), fun l => ⟨fun q => absurd rfl (q _), fun q => (by cases inj q), fun _ q => (by cases inj q; exact (hF _ _ _ h).2 l), fun _ _ q n => by cases inj q; exact absurd rfl n⟩⟩
     | x :: z :: l =>
-      have k2 : (Repr x w s y fun _ s => y = (.error (manyX ((z :: l).length + 1)), s)) ↔ y = Then ((do let _ ← reprM x; raise (manyX (l.length + 2)) : M T) w s) k := by
-        rw [bind_run, then_then]; exact repr_iff fun _ _ => Iff.rfl
+      have k2 : (F x fun _ s => y = (.error (manyX ((z :: l).length + 1)), s)) ↔ y = Then ((do let _ ← f x; raise (manyX (l.length + 2)) : M T) w s) k := by
+        rw [bind_run, then_then]; exact hF _ _ _ fun _ _ => Iff.rfl
       exact ⟨fun h => k2.1 (h.2.2.2 x _ rfl (by simp)), fun h => ⟨fun q => absurd rfl (q _), fun q => (by cases inj q), fun _ q => (by cases inj q), fun _ _ q _ => by cases inj q; exact k2.2 h⟩⟩
+theorem pctR_iff {β : Type} {v w s} {y : R β} {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : PctR v w s y K ↔ y = Then (pctR v w s) k := pctM_iff (f := reprM) (F := fun v K => Repr v w s y K) (fun _ _ _ h => repr_iff h) h
 
 /-! ### TestResults, and _n_items -/
 /-- `__new__` (:114-117) -/
