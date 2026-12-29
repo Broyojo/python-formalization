@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Bd.Diff
-import PyLean.TextLibs.Pdb.Loop
+import PyLean.TextLibs.Pdb.Exec
 
 /-! `pdb.out` difftest cases, see difftest/textlibs_pdbout.py: the calls of the outside are answered from a list, one after the other. -/
 
@@ -51,6 +51,7 @@ def rinit (j : Json) : Except String Init := do
   let g (n : String) (d : V) : V := (l.lookup (cs n)).getD d
   let d : Init := {}
   return ⟨g "completekey" d.completekey, g "stdin" d.stdin, g "stdout" d.stdout, g "skip" d.skip, g "nosigint" d.nosigint, g "readrc" d.readrc, g "mode" d.mode, g "backend" d.backend, g "colorize" d.colorize⟩
+def total (p : World → S → Option (R V)) : M V := fun w s => (p w s).getD (.error fuelX, s)
 def ropOut (j : Json) (args : List V) : Except String (M V) := do
   let s ← (← field j "op").getStr?
   match s, args with
@@ -75,6 +76,18 @@ def ropOut (j : Json) (args : List V) : Except String (M V) := do
   | "localsSet", [v] => return localsSet v
   | "colorize", [v] => return colorizeCode v
   | "init", _ => return pdbInit (← rinit (← field j "with"))
+  | "autoIndent", _ => return autoIndent
+  | "multiline", _ => return multilineInput (call "body")
+  | "closure", [.str a, b, c] => return execInClosure a b c
+  | "execAwait", [.str a, b, c] => return execAwait a b c
+  | "readCode", [.str a] => return total (readCode 200 a)
+  | "default", [.str a] => return pdbDefault a
+  | "newDebugger", _ => return newDebugger
+  | "debug", [.str a] => return doDebug a
+  | "interact", [a] => return doInteract a
+  | "async", [] => return total (setTraceAsync 200)
+  | "async", [a] => return total (setTraceAsync 200 a)
+  | "async", [a, b] => return total (setTraceAsync 200 a b)
   | s, _ => throw s
 def jcall (c : Call) : Json := jl [jt c.fn, jl (c.args.map jv), jl (c.kw.map fun x => jl [jt x.1, jv x.2])]
 def run (j : Json) : Except String Json := do

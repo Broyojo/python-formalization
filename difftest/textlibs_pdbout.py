@@ -55,6 +55,8 @@ def val(x):
         return {"m": "self"}
     if isinstance(x, (types.MethodType, types.FunctionType)):
         return {"m": x.__name__}
+    if isinstance(x, types.CodeType):
+        return {"m": x.co_name}
     raise Shape(type(x))
 
 
@@ -63,6 +65,8 @@ class World:
 
     def __init__(self, rng, bad=.12, sets=()):
         self.rng, self.bad, self.sets, self.log, self.script, self.files, self.n = rng, bad, sets, [], [], [], 100
+
+    outside = False
 
     def obj(self):
         self.n += 1
@@ -82,7 +86,9 @@ class World:
             changed = [[prefix + n, val(v)]]
         if r.random() < self.bad:
             c = r.choice(exc or EXC) if r.random() < .7 else r.choice(EXC)
-            e = make(c, r.choice(["", "m", "é %s"]))
+            e = make(c, "'await' outside function" if self.outside and r.random() < .6 else r.choice(["", "m", "é %s"]))
+            if isinstance(e, SyntaxError):
+                e.msg = e.args[0]
             if type(e) is KeyError:
                 e.args = ()
             self.script.append(["exc", [[k.__name__ for k in type(e).__mro__], str(e)], changed])
@@ -502,6 +508,349 @@ def op_init(w):
     return [], [[k, val(v)] for k, v in a.items()], p, "self.", SELF, run, [["sys.stdin", val(system[0])], ["sys.stdout", val(system[1])]]
 
 
+# How a line is read and run
+def op_autoIndent(w):
+    p = bare(w)
+    p.completenames = w.obj()
+    got = []
+    rl = types.SimpleNamespace(set_startup_hook=lambda *a: got.extend(a), get_current_history_length=w.fn("readline.get_current_history_length", number), get_history_item=w.fn("readline.get_history_item", lambda w: w.rng.choice([None, text(w.rng), text(w.rng), text(w.rng) + ":"])),
+                               insert_text=w.fn("readline.insert_text"))
+    with Patch((BUILTINS, "__import__", Finder(w, {"readline": lambda: rl}))):
+        with p._enable_multiline_input():
+            pass
+    return [], None, None, "self.", [], got[0]
+
+
+def op_multiline(w):
+    p = bare(w)
+    p.completenames = w.obj()  # the class has the method, so that it is never missing
+    w.sets = [(p, "self.", [lambda w: ("completenames", w.obj())])]
+    w.bad = w.rng.choice([.1, .4])
+    rl = types.SimpleNamespace(set_startup_hook=w.fn("readline.set_startup_hook"))
+
+    def run():
+        with Patch((BUILTINS, "__import__", Finder(w, {"readline": lambda: (w.call("import readline", (), {}, None, [ImportError, ModuleNotFoundError]), rl)[1]}))):
+            with p._enable_multiline_input():
+                return w.call("body")
+    return [], None, p, "self.", ["completenames"], run
+
+
+SOURCES = ["x", "x = 1", "[y for y in l]", "if x:\n  y\n", "lambda: x", 'f"""a\n\n  b"""', "", "\n", "é", "\u3000\n a", "x\x0cy", "await f()"]
+
+
+class Code(Obj):
+    """A code object of the outside"""
+    w = None
+
+    @property
+    def co_consts(self):
+        return self.w.call("co_consts", (self,), {}, lambda w: tuple(w.rng.choice([None, 1, "a", w.obj(), (lambda: 0).__code__, op_init.__code__]) for _ in range(w.rng.randrange(5))))
+
+    @property
+    def co_freevars(self):
+        return self.w.call("co_freevars", (self,), {}, lambda w: tuple(w.rng.sample(["x", "y", "l", "__pdb_eval__", "gone"], w.rng.randrange(4))))
+
+
+def coded(w):
+    c = Code(w.obj().n)
+    c.w = w
+    return c
+
+
+def some_names(w):
+    r = w.rng
+    return {n: w.some() for n in r.sample(["x", "y", "l", "é", "__pdb_eval__", "__pdb_locals", "a" * 80, "write_back"], r.randrange(5))}
+
+
+class Mapping(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def update(self, d):
+        return self.w.call("update", (self, d))
+
+    def __or__(self, other):
+        return self.w.call("|", (self, other), {}, some_names)
+
+
+def op_closure(w):
+    p = bare(w)
+    r = w.rng
+    w.bad = r.choice([0, .03, .1])
+    p.message = w.fn("self.message")
+    src, g, l = r.choice(SOURCES), w.obj(), Mapping(w)
+
+    def execute(*a, **k):
+        if not k:
+            w.call("exec", a, {}, None, [SyntaxError, RuntimeError])
+            a[2]["__pdb_outer"] = lambda: w.call("__pdb_outer", (), {}, coded)
+            return
+        back = some_names(w)
+        if r.random() < .95:
+            back["__pdb_eval__"] = w.obj()
+        left = w.call("exec", a, {"closure": [[c.cell_contents] for c in k["closure"]]}, [w.some(), back])
+        a[2]["__pdb_eval__"].update(result=left[0], write_back=left[1])
+
+    def run():
+        with Patch((pdb, "exec", execute), (pdb, "dict", w.fn("dict", some_names)), (pdb, "repr", w.fn("repr", anystr)), (pdb, "compile", w.fn("compile", coded, [SyntaxError, IndentationError, ValueError]))):
+            return p._exec_in_closure(src, g, l)
+    return [src, g, l], None, None, "self.", [], run
+
+
+def op_execAwait(w):
+    p = bare(w)
+    src, g, l = w.rng.choice(SOURCES), Mapping(w), Mapping(w)
+    p.async_awaitable = None
+
+    def execute(src, ns):
+        w.call("exec", (src, ns))
+        ns["__pdb_await"] = w.fn("__pdb_await")
+
+    def run():
+        with Patch((pdb, "exec", execute)):
+            return p._exec_await(src, g, l)
+    return [src, g, l], None, p, "self.", ["async_awaitable"], run
+
+
+class File(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def write(self, t):
+        return self.w.call("write", (self, t))
+
+    def flush(self):
+        return self.w.call("flush", (self,))
+
+    def readline(self):
+        return self.w.call("readline", (self,), {}, lambda w: w.rng.choice(["", "x\n", "  y\r\n", "\n", text(w.rng), text(w.rng) + "\n"]))
+
+
+class Within:
+    """A context manager of the outside"""
+
+    def __init__(self, w, name, args):
+        self.w, self.name, self.args = w, name, args
+
+    def __enter__(self):
+        self.w.call("enter " + self.name, self.args)
+
+    def __exit__(self, c, e, tb):
+        self.w.call("exit " + self.name, (None if c is None else c.__name__,))
+
+
+def op_readCode(w):
+    p = bare(w)
+    r = w.rng
+    w.bad = r.choice([.02, .05, .2])
+    p.use_rawinput, p.stdin, p.stdout, p.lastcmd, p.async_shim_frame = r.choice([True, False, 1]), File(w), File(w), "old", r.choice([None, w.obj()])
+    w.sets = [(p, "self.", [lambda w: ("use_rawinput", w.rng.random() < .5), lambda w: ("stdout", File(w)), lambda w: ("stdin", File(w)), lambda w: ("async_shim_frame", w.obj()), lambda w: ("lastcmd", "z")])]
+    p._enable_multiline_input = lambda *a: Within(w, "_enable_multiline_input", a)
+    line = r.choice(["x", "if x:", "", "await f()", "  ", "é"])
+    odds = r.choice([.2, .5, .9])
+
+    def compiled(t, *a):
+        if r.random() < .15:
+            old, w.bad, w.outside = w.bad, 1, True
+            try:
+                return w.call("codeop.compile_command", (t,) + a, {}, None, [SyntaxError, SyntaxError, IndentationError])
+            finally:
+                w.bad, w.outside = old, False
+        return w.call("codeop.compile_command", (t,) + a, {}, lambda w: None if r.random() < odds else w.obj())
+
+    def run():
+        with Patch((pdb, "codeop", types.SimpleNamespace(compile_command=compiled)), (pdb, "input", w.fn("input", anystr, [EOFError, KeyboardInterrupt, EOF2, KI2])), (pdb, "print", w.fn("print"))):
+            return p._read_code(line)
+    return [line], None, p, "self.", ["use_rawinput", "stdin", "stdout", "lastcmd", "async_shim_frame"], run
+
+
+class FrameD(FrameO):
+    """A frame whose names can be read, each time as a call"""
+    kind = staticmethod(lambda w: w.obj())
+
+    @property
+    def f_locals(self):
+        return self.w.call("f_locals", (self,), {}, self.kind)
+
+    @property
+    def f_globals(self):
+        return self.w.call("f_globals", (self,), {}, self.kind)
+
+
+def op_default(w):
+    p = bare(w)
+    r = w.rng
+    w.bad = r.choice([.02, .1, .3])
+    p.curframe = None if r.random() < .04 else FrameD(w)
+    p.stdin, p.stdout = w.obj(), w.obj()
+    p.displayhook = displayhook
+    system = types.SimpleNamespace(stdin=w.obj(), stdout=w.obj(), displayhook=w.obj())
+    before = [["sys." + n, val(v)] for n, v in vars(system).items()]
+    w.sets = [(p, "self.", [lambda w: ("stdin", w.obj()), lambda w: ("stdout", w.obj()), lambda w: ("curframe", FrameD(w))]), (system, "sys.", [lambda w: ("stdout", w.obj()), lambda w: ("displayhook", w.obj()), lambda w: ("stdin", w.obj())])]
+    p._read_code = w.fn("self._read_code", lambda w: r.choice([(None, None, False), (w.obj(), "x", False), (w.obj(), "", False), (w.obj(), "x", False), (None, "await x", True)]))
+    p._exec_await, p._exec_in_closure, p._error_exc = w.fn("self._exec_await"), w.fn("self._exec_in_closure"), w.fn("self._error_exc")
+    line = r.choice(["x", "!x", "! x ", "", "!", "!!x", " !x", "!\u3000x\n", text(r)])
+
+    def run():
+        with Patch((pdb, "sys", system), (pdb, "exec", w.fn("exec"))):
+            return p.default(line)
+    return [line], None, p, "self.", ["stdin", "stdout", "curframe"], run, before, [("sys." + n, system, n) for n in vars(system)]
+
+
+def displayhook():
+    pass
+
+
+def op_newDebugger(w):
+    p = bare(w)
+    p.completekey, p.stdin, p.stdout = w.some(), w.obj(), w.obj()
+
+    def run():
+        old = pdb.Pdb
+        with Patch((pdb, "Pdb", w.fn("Pdb"))):
+            return old._create_recursive_debugger(p)
+    return [], None, p, "self.", ["completekey", "stdin", "stdout"], run
+
+
+class Debugger(Obj):
+    def __init__(self, w):
+        self.__dict__.update(n=w.obj().n, w=w)
+
+    def __setattr__(self, n, v):
+        self.w.call("setattr", (self, n, v))
+
+    @property
+    def run(self):
+        return self.w.call("run", (self,))
+
+    @property
+    def lastcmd(self):
+        return self.w.call("lastcmd", (self,))
+
+
+def op_debug(w):
+    p = bare(w)
+    r = w.rng
+    w.bad = r.choice([.02, .1])
+    p.curframe = None if r.random() < .04 else FrameD(w)
+    p.prompt, p.lastcmd = r.choice(["(Pdb) ", "((Pdb)) ", "", " \t", "\u3000é\n", text(r)]), "old"
+    w.sets = [(p, "self.", [lambda w: ("curframe", FrameD(w)), lambda w: ("prompt", "z "), lambda w: ("lastcmd", "u")])]
+    for n in ["_print_invalid_arg", "stop_trace", "message", "_error_exc", "start_trace"]:
+        setattr(p, n, w.fn("self." + n))
+    p._create_recursive_debugger = w.fn("self._create_recursive_debugger", Debugger)
+    a = r.choice(["", "x", "f(1)", " "])
+
+    def run():
+        with Patch((pdb, "sys", types.SimpleNamespace(call_tracing=w.fn("sys.call_tracing")))):
+            return p.do_debug(a)
+    return [a], None, p, "self.", ["curframe", "prompt", "lastcmd"], run
+
+
+class ConsoleO(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def interact(self, **k):
+        return self.w.call("interact", (self,), k, None, [SystemExit])
+
+
+def op_interact(w):
+    p = bare(w)
+    r = w.rng
+    w.bad = r.choice([.02, .1])
+    p.curframe = None if r.random() < .04 else FrameD(w)
+    if p.curframe:
+        p.curframe.kind = some_names
+    p.pyrepl_input = r.choice([None, w.obj()])
+    w.sets = [(p, "self.", [lambda w: ("pyrepl_input", None), lambda w: ("pyrepl_input", w.obj())])]
+    p.message = message_of(w)
+    p._enable_rlcompleter = lambda *a: Within(w, "_enable_rlcompleter", a)
+    table = {"_pyrepl.simple_interact": lambda: (w.call("import _pyrepl.simple_interact", (), {}, None, [ImportError]), types.SimpleNamespace(run_multiline_interactive_console=w.fn("run_multiline_interactive_console", None, [SystemExit])))[1]}
+    a = w.some()
+
+    def run():
+        with Patch((BUILTINS, "__import__", Finder(w, table)), (pdb, "_PdbInteractiveConsole", w.fn("_PdbInteractiveConsole", ConsoleO))):
+            return p.do_interact(a)
+    return [a], None, p, "self.", ["curframe", "pyrepl_input"], run
+
+
+def message_of(w):
+    def message(*a):
+        return w.call("self.message", a)
+    return message
+
+
+class Aw(Obj):
+    """Something to wait for"""
+
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def __await__(self):
+        self.w.call("await", (self,))
+        return iter(())
+
+
+class SelfFrame(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    @property
+    def f_back(self):
+        return self.w.call("f_back", (self,))
+
+
+def op_async(w):
+    p = bare(w)
+    r = w.rng
+    w.bad = r.choice([.01, .05, .2])
+    p.async_awaitable, p.async_shim_frame = None if r.random() < .9 else w.obj(), None
+    p.breaks, p.returnframe, p.stoplineno, p.stopframe = r.choice([{}, {"f": [1]}]), r.choice([None, None, w.obj()]), r.choice([-1, -1, 0, 3]), w.obj()
+    w.sets = [(p, "self.", [lambda w: ("breaks", {}), lambda w: ("breaks", {"g": [2]}), lambda w: ("returnframe", w.obj()), lambda w: ("stoplineno", 5)])]
+    for n in ["set_trace", "stop_trace", "set_continue", "start_trace", "_error_exc"]:
+        setattr(p, n, w.fn("self." + n))
+    p.set_enterframe = lambda *a: Within(w, "set_enterframe", a)
+    turns = [0]
+
+    def dispatch(*a):
+        turns[0] += 1
+        sets, w.sets, again = w.sets, [(p, "self.", [lambda w: ("async_awaitable", Aw(w))])], r.random() < .6 and turns[0] < 50
+        try:
+            # the change has to come when the await command was given
+            old, r.random = r.random, Chance(r, again)
+            return w.call("self.trace_dispatch", a)
+        finally:
+            r.random, w.sets = old, sets
+    p.trace_dispatch = dispatch
+    a = r.choice([(), (None,), (w.obj(),), (None, r.choice([None, ["p x"]])), (w.obj(), ["p x", "c"])])
+
+    def run():
+        with Patch((pdb, "sys", types.SimpleNamespace(_getframe=w.fn("sys._getframe", SelfFrame)))):
+            c = p.set_trace_async(*a[:1], **({"commands": a[1]} if a[1:] else {}))
+            try:
+                c.send(None)
+            except StopIteration as e:
+                return e.value
+            raise AssertionError("it waits")
+    return list(a), None, p, "self.", ["async_awaitable", "async_shim_frame", "breaks", "returnframe", "stoplineno", "stopframe"], run
+
+
+class Chance:
+    """The first answer decides whether an attribute changes, the others are those of the generator"""
+
+    def __init__(self, r, first):
+        self.f, self.first = type(r).random.__get__(r), first
+
+    def __call__(self):
+        first, self.first = self.first, None
+        return self.f() if first is None else 0 if first else 1
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
 WEIGHTS = {"init": 4, "cmdloop": 2, "complete": 2}
 
@@ -523,5 +872,7 @@ def out(rng, seen):
         text_ = "end" if type(e) is UnicodeDecodeError and e.args == ("end",) else str(e)
         r = ["exc", type(e).__name__, text_]
         seen["out %s %s" % (name, type(e).__name__)] += 1
+    also = more[1] if more[1:] else []
     left = [([val(vars(holder)[n])] if n in vars(holder) else None) for n in names] if holder is not None else []
-    return {"mod": "textlibs", "fn": "pdb.out", "op": name, "args": [val(a) for a in args], "with": extra, "attrs": attrs, "script": w.script, "files": w.files, "names": [prefix + n for n in names], "_py": [r, w.log, left]}
+    left += [[val(vars(o)[n])] for _, o, n in also]
+    return {"mod": "textlibs", "fn": "pdb.out", "op": name, "args": [val(a) for a in args], "with": extra, "attrs": attrs, "script": w.script, "files": w.files, "names": [prefix + n for n in names] + [a[0] for a in also], "_py": [r, w.log, left]}

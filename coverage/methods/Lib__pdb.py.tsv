@@ -32,7 +32,7 @@ Lib/pdb.py	438	465	PdbPyReplInput.complete	complete(self, text, state)	todo	pdb-
 Lib/pdb.py	467	485	PdbPyReplInput.gen_colors	gen_colors(self, buffer)	todo	pdb-pyrepl-input	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	499	571	Pdb.__init__	__init__(self, completekey='tab', stdin=None, stdout=None, skip=None, nosigint=False, readrc=True, mode=None, backend=None, colorize=False)	todo	pdb-init	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	573	581	Pdb.set_trace	set_trace(self, frame=None, *, commands=None)	modelled	pdb-events	
-Lib/pdb.py	583	632	Pdb.set_trace_async	set_trace_async(self, frame=None, *, commands=None)	todo		
+Lib/pdb.py	583	632	Pdb.set_trace_async	set_trace_async(self, frame=None, *, commands=None)	todo	pdb-set-trace-async	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	634	639	Pdb.sigint_handler	sigint_handler(self, signum, frame)	modelled	pdb-events	
 Lib/pdb.py	641	643	Pdb.reset	reset(self)	modelled	pdb-setup	
 Lib/pdb.py	645	652	Pdb.forget	forget(self)	modelled	pdb-setup	
@@ -55,11 +55,11 @@ Lib/pdb.py	884	902	Pdb._hold_exceptions	_hold_exceptions(self, exceptions)	model
 Lib/pdb.py	904	909	Pdb._get_asyncio_task	_get_asyncio_task(self)	modelled	pdb-interaction	
 Lib/pdb.py	911	938	Pdb.interaction	interaction(self, frame, tb_or_exc)	modelled	pdb-interaction	
 Lib/pdb.py	940	946	Pdb.displayhook	displayhook(self, obj)	modelled	pdb-values	
-Lib/pdb.py	949	978	Pdb._enable_multiline_input	_enable_multiline_input(self)	todo		
-Lib/pdb.py	980	1062	Pdb._exec_in_closure	_exec_in_closure(self, source, globals, locals)	todo		
-Lib/pdb.py	1064	1076	Pdb._exec_await	_exec_await(self, source, globals, locals)	todo		
-Lib/pdb.py	1078	1123	Pdb._read_code	_read_code(self, line)	todo		
-Lib/pdb.py	1125	1151	Pdb.default	default(self, line)	todo		
+Lib/pdb.py	949	978	Pdb._enable_multiline_input	_enable_multiline_input(self)	todo	pdb-read-code	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	980	1062	Pdb._exec_in_closure	_exec_in_closure(self, source, globals, locals)	todo	pdb-default	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1064	1076	Pdb._exec_await	_exec_await(self, source, globals, locals)	todo	pdb-default	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1078	1123	Pdb._read_code	_read_code(self, line)	todo	pdb-read-code	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1125	1151	Pdb.default	default(self, line)	todo	pdb-default	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	1153	1184	Pdb._replace_convenience_variables	_replace_convenience_variables(self, line)	todo	pdb-precmd	awaiting re-review: a frame without a line, the KeyError of the entry that is gone, str or _rstr, and the line put together from its own pieces
 Lib/pdb.py	1186	1222	Pdb.precmd	precmd(self, line)	modelled	pdb-precmd,pdb-precmd-told	
 Lib/pdb.py	1224	1238	Pdb.onecmd	onecmd(self, line)	modelled	pdb-onecmd	
@@ -104,8 +104,8 @@ Lib/pdb.py	2073	2096	Pdb.do_run	do_run(self, arg)	modelled	pdb-run-quit
 Lib/pdb.py	2100	2109	Pdb.do_return	do_return(self, arg)	modelled	pdb-go	
 Lib/pdb.py	2112	2131	Pdb.do_continue	do_continue(self, arg)	modelled	pdb-go	
 Lib/pdb.py	2134	2164	Pdb.do_jump	do_jump(self, arg)	modelled	pdb-jump,pdb-jump-shows	
-Lib/pdb.py	2167	2168	Pdb._create_recursive_debugger	_create_recursive_debugger(self)	todo		
-Lib/pdb.py	2170	2192	Pdb.do_debug	do_debug(self, arg)	todo		
+Lib/pdb.py	2167	2168	Pdb._create_recursive_debugger	_create_recursive_debugger(self)	todo	pdb-debug-interact	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2170	2192	Pdb.do_debug	do_debug(self, arg)	todo	pdb-debug-interact	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	2196	2219	Pdb.do_quit	do_quit(self, arg)	modelled	pdb-run-quit	
 Lib/pdb.py	2224	2230	Pdb.do_EOF	do_EOF(self, arg)	modelled	pdb-run-quit	
 Lib/pdb.py	2232	2250	Pdb.do_args	do_args(self, arg)	modelled	pdb-print	
@@ -125,7 +125,7 @@ Lib/pdb.py	2446	2481	Pdb.do_whatis	do_whatis(self, arg)	modelled	pdb-print
 Lib/pdb.py	2485	2506	Pdb.do_display	do_display(self, arg)	modelled	pdb-display	
 Lib/pdb.py	2510	2523	Pdb.do_undisplay	do_undisplay(self, arg)	modelled	pdb-display	
 Lib/pdb.py	2525	2527	Pdb.complete_undisplay	complete_undisplay(self, text, line, begidx, endidx)	modelled	pdb-display	
-Lib/pdb.py	2529	2550	Pdb.do_interact	do_interact(self, arg)	todo		changed-in-3.15:
+Lib/pdb.py	2529	2550	Pdb.do_interact	do_interact(self, arg)	todo	pdb-debug-interact	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	2552	2600	Pdb.do_alias	do_alias(self, arg)	modelled	pdb-alias	
 Lib/pdb.py	2602	2612	Pdb.do_unalias	do_unalias(self, arg)	modelled	pdb-alias	
 Lib/pdb.py	2614	2615	Pdb.complete_unalias	complete_unalias(self, text, line, begidx, endidx)	modelled	pdb-alias	
