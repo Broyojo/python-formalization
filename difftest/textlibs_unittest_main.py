@@ -89,6 +89,17 @@ def many(w, Lazy=Lazy):
 
 
 parser = lambda w: w.rng.choice([w.some(), *[Ob(w, {n: method for n in ("add_argument", "parse_args", "print_help", "format_help")})] * 30])
+_plain = Ob.__getattribute__
+
+
+def _sized(self, n):
+    """`skipped` of an object without rules: len() is asked of it, so it must be a value or an object that notes this call"""
+    if n == "skipped" and n not in self.gives:
+        return self.w.call("getattr", (self, n), {}, lambda w: w.rng.choice([Argv(w), Argv(w), (), "ab", None, 5]), [AttributeError])
+    return _plain(self, n)
+
+
+Ob.__getattribute__ = _sized
 result = lambda w: w.rng.choice([w.some(), *[Ob(w, {"wasSuccessful": lambda w: method(w, lambda w: w.rng.choice([True, True, boolish(w)]), 30), "testsRun": lambda w: w.rng.choice([0, 0, 0, False, 1, -1, None, Ob(w)]),
                                              "skipped": lambda w: w.rng.choice([(), (), lis(w), (1,), lis(w, 1), "", "ab", None, 5, {}, Argv(w)])})] * 30])
 tests = lambda w: w.rng.choice([None, (), lis(w), lis(w, "a"), ("a", "b"), boolish(w)])
