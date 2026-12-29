@@ -1,7 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.EtC.Subs
 import PyLean.TextLibs.EtC.Iter
-import PyLean.TextLibs.EtC.Build
+import PyLean.TextLibs.EtC.Expat
 
 /-!
 Difftest handler `etc.*` (`difftest/textlibs_etree_c.py`): a script of calls on elements, over a small world of str, bytes, int, list, tuple, dict and scripted objects. The world is written for the test only; the functions of the element are the mirrors.
@@ -33,6 +33,12 @@ structure Wd where
   /-- The factories of the module, and the list of events -/
   facs : Option Obj × Option Obj := (none, none)
   events : Obj := 0
+  /-- The parser of the case: names, column, what its class says for `doctype` (0 nothing, 1 a method, 2 it raises), the methods of the target that raise; the ParseErrors with code and position -/
+  names : List (List Nat × Obj) := []
+  col : Nat := 0
+  dt : Nat := 0
+  bad : List Nat := []
+  errs : List (Obj × String × Obj × Obj) := []
   /-- What the script itself holds -/
   held : List Obj := []
   deriving Inhabited
@@ -331,7 +337,7 @@ partial def world (base : Array Desc) (cfg : Nat) : IO Wd :=
     address := fun _ => "0x000000000000"
     warn := fun c t n => do
       if (← getw).strict then err (named c t)
-      modw fun w => { w with warns := w.warns + (if n = 1 ∧ c = "DeprecationWarning" then 1 else 1000) }
+      modw fun w => { w with warns := w.warns + (if n = 1 ∧ (c = "DeprecationWarning" ∨ c = "RuntimeWarning") then 1 else 1000) }
     path := fun n l => spath n D l
     isIndex := isIdx
     isSlice := fun x => !isE x && (D x matches .slice ..)
@@ -433,6 +439,38 @@ partial def bworld (base : Array Desc) (cfg : Nat) : BIO Wd :=
     setCommentFactory := fun f w => { w with facs := (f, w.facs.2) }
     setPiFactory := fun f w => { w with facs := (w.facs.1, f) } }
 
+/-! ### The parser. The methods of its target are 900040 to 900047. -/
+def methodNames : List String := ["start_ns", "end_ns", "start", "data", "end", "comment", "pi", "doctype"]
+def text8 (l : List Nat) : Option String := String.fromUTF8? (ByteArray.mk (l.map (·.toUInt8)).toArray)
+partial def shownW (l : List Nat) : String := match text8 l with
+  | some t => t
+  | none => match (List.range 4).findSome? fun k => text8 (l.take (l.length - k)) with
+    | some t => t ++ "\uFFFD"
+    | none => "?"
+def xworld (base : Array Desc) (cfg : Nat) : XIO Wd :=
+  let B := bworld base cfg
+  let str (t : String) : Obj := strId (t.toList.map Char.toNat)
+  { B with
+    call := fun f l => if 900040 ≤ f ∧ f < 900048 then do
+        let t ← mkList 2 (str (methodNames.getD (f - 900040) "") :: l)
+        B.append (← getw).events t
+        if (← getw).bad.contains (f - 900040) then err (.user (60 + (f - 900040)))
+        return 0
+      else B.call f l
+    setAttr := fun x n v => if 910000 ≤ x ∧ x < 920000 then modw fun w => { w with errs := w.errs.map fun e => if e.1 = x then (if n = "code" then (x, e.2.1, v, e.2.2.2) else (x, e.2.1, e.2.2.1, v)) else e } else B.setAttr x n v
+    isBuilder := (· == tbId)
+    names := (·.names)
+    setNames := fun l w => { w with names := l }
+    decode := fun l => match text8 l with | some t => pure (str t) | none => err (named "UnicodeDecodeError" "")
+    shown := shownW
+    errorString := fun _ => "?"
+    newInt := fun n => pure (intId n)
+    newError := fun t => do
+      let i := 910000 + (← getw).errs.length
+      modw fun w => { w with errs := (i, t, 0, 0) :: w.errs }; return i
+    hasDoctype := do match (← getw).dt with | 0 => return false | 1 => return true | _ => err (.user 70)
+    position := fun w => (1, w.col) }
+
 /-! ### The case -/
 def refOf (j : Json) : Obj := match j with
   | .num n => if n.mantissa < 0 then (if n.mantissa < -1000 then 2000000 + ((-n.mantissa).toNat - 1001) else 1000000 + ((-n.mantissa).toNat - 1)) else n.mantissa.toNat
@@ -491,6 +529,41 @@ def buildOf (E : BIO Wd) (op : String) (a : List (Option Obj)) (raw : List Json)
   | ["btail"] => if isE (r 0) then obj (tailGetter E.toIO (r 0)) else return .obj 0
   | ["bsettext"] => if isE (r 0) then do textSetter (r 0) (some (r 1)); return .obj 0 else return .obj 0
   | _ => return .js "?"
+def natsJ (j : Json) : List Nat := match j with | .arr a => a.toList.map fun x => x.getNat?.toOption.getD 0 | _ => []
+def optJ (j : Json) : Option (List Nat) := match j with | .null => none | j => some (natsJ j)
+/-- One document: what expat calls, in order -/
+def feedOf (E : XIO Wd) (j : Json) : Mw Res := do
+  let get (k : String) : Json := (j.getObjVal? k).toOption.getD .null
+  let has := natsJ (get "methods")
+  let m (i : Nat) : Option Obj := if has.contains i then some (900040 + i) else none
+  let builder := get "methods" == .null
+  let ent ← mkDict (match get "entity" with | .arr a => a.toList.map (fun p => match p with | .arr #[k, v] => (strId (natsJ k), refOf v) | _ => (0, 0)) | _ => [])
+  modw fun w => { w with names := [], dt := (get "doctype").getNat?.toOption.getD 0, bad := natsJ (get "raise") }
+  let p : Parser := { target := if builder then tbId else 1, entity := ent, startNs := m 0, endNs := m 1, start := m 2, data := m 3, end_ := m 4, comment := m 5, pi := m 6, doctype := m 7 }
+  let mut e : Option Exc := none
+  for c in (match get "calls" with | .arr a => a.toList | _ => []) do
+    let step (h : H Wd) (e : Option Exc) : Mw (Option Exc) := fun s => let (e, s) := h e s; (.ok e, s)
+    match c with
+    | .arr #[.str "start", n, .arr l] => e ← step (startHandler E p (natsJ n) (l.toList.map fun q => match q with | .arr #[k, v] => (natsJ k, natsJ v) | _ => ([], []))) e
+    | .arr #[.str "data", t] => e ← step (dataHandler E p (natsJ t)) e
+    | .arr #[.str "end", t] => e ← step (endHandler E p (natsJ t)) e
+    | .arr #[.str "start_ns", a, b] => e ← step (startNsHandler E p (optJ a) (optJ b)) e
+    | .arr #[.str "end_ns", a] => e ← step (endNsHandler E p (optJ a)) e
+    | .arr #[.str "comment", t] => e ← step (commentHandler E p (natsJ t)) e
+    | .arr #[.str "doctype", n, a, b] => e ← step (doctypeHandler E p (natsJ n) (optJ a) (optJ b)) e
+    | .arr #[.str "pi", a, b] => e ← step (piHandler E p (natsJ a) (natsJ b)) e
+    | .arr #[.str "default", t, k] => do
+      modw fun w => { w with col := k.getNat?.toOption.getD 0 }
+      e ← step (defaultHandler E p (natsJ t)) e
+    | _ => pure ()
+  match e with
+  | none => return .obj 0
+  | some (.user n) => match (← getw).errs.find? (·.1 == n) with
+    | some (_, t, c, q) => do
+      let num (x : Obj) : Json := toJson ((x : Int) - 2 ^ 80 - 2 ^ 70)
+      return .js (.arr #["exc", "ParseError", toJson t, num c, .arr ((listOfW q (← getw)).map num).toArray])
+    | none => err (.user n)
+  | some x => err x
 def nats (j : Json) : List Nat := match j with | .arr a => a.toList.map fun x => x.getNat?.toOption.getD 0 | _ => []
 def refs (j : Json) : List Obj := match j with | .arr a => a.toList.map refOf | _ => []
 def pairsOf (j : Json) : List (Obj × Obj) := match j with
@@ -651,7 +724,7 @@ def run (fn : String) (j : Json) : Except String Json := do
         | .str k => some (facOf k)
         | r => some (refOf r)
       let name := (a.getD 0 .null).getStr?.toOption.getD ""
-      let (r, s') := if fn = "etc.build" then buildOf (bworld base 0) name args a.toList.tail s else callOf E name args n s
+      let (r, s') := if name = "feed" then feedOf (xworld base 0) (a.getD 1 .null) s else if fn = "etc.build" ∨ fn = "etc.expat" then buildOf (bworld base 0) name args a.toList.tail s else callOf E name args n s
       s := s'
       match r with
       | .ok (.obj x) => out := out.push (.obj x); results := results.push x; s := { s with w := { s.w with held := x :: s.w.held } }
@@ -668,6 +741,6 @@ def run (fn : String) (j : Json) : Except String Json := do
   let mut state : Array Json := #[]
   for x in els.zipIdx.map (fun (e, i) => idOf i e) ++ List.range objs.length do
     let (k, q) := ser D s x seen; state := state.push k; seen := q
-  if fn = "etc.build" then let (k, _) := ser D s s.w.events seen; state := state.push k
+  if fn = "etc.build" ∨ fn = "etc.expat" then let (k, _) := ser D s s.w.events seen; state := state.push k
   return Json.mkObj [("ok", .arr #[.arr res, .arr state, toJson s.w.warns])]
 end PyLean.TextLibs.EtC
