@@ -10,6 +10,7 @@ import PyLean.TextLibs.Ut.Signals
 import PyLean.TextLibs.Ut.LoaderName
 import PyLean.TextLibs.Ut.LoaderDiscover
 import PyLean.TextLibs.Ut.RunnerRun
+import PyLean.TextLibs.Ut.MainRun
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -287,12 +288,31 @@ def ropRunner (j : Json) (s : String) (args : List V) : Except String (M V) := m
   | "durKey", [a] => return durKey a
   | "run", [.str c, a] => return runT c a
   | s, _ => throw s
+/-- A set of texts in the order that the test gives it -/
+def setOf (l : List T) : V := V.list (cls "set" :: (sortNames l).map .str)
+def ropMain (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "convertName", [a] => return convertName a
+  | "convertNames", [a] => return total (loopM (namesStep a) 999 (.start, []))
+  | "selectPattern", [a] => return selectPattern a
+  | "parentParser", [_] => return parentParser
+  | "mainParser", [_, a] => return mainParser a
+  | "discoveryParser", [_, a] => return discoveryParser a
+  | "initParsers", [_] => return initParsers
+  | "printHelp", [.str c, a, k] => return printHelp c (a.members.getD [], names' k)
+  | "parseArgs", [.str c, a] => return parseArgsU c a
+  | "doDiscovery", [_, a] => do match ← left j with | [b] => return doDiscovery (a, b) | _ => throw s
+  | "createTests", [.str c] => do match ← left j with | [a, b] => return createTests (c, a, b) | _ => throw s
+  | "runTests", [.str c] => return runTests c
+  | "prog", _ => do match ← left j with | [a1, a2, a3, a4, a5, a6, a7, a8, a9, b1, b2, b3, b4] => return prog ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, b1, b2, b3, b4⟩ | _ => throw s
+  | "packageDir", [a] => return (return setOf (packageDir ((a.members.getD []).filterMap fun v => match v with | .str t => some t | _ => none)))
+  | "packageAttr", [a] => return packageAttr a
+  | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "n." then ropRunner j (name.drop 2).toString args else if name.startsWith "l." then ropLoader j (name.drop 2).toString args else if name.startsWith "s." then ropSuite j (name.drop 2).toString args else if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "m." then ropMain j (name.drop 2).toString args else if name.startsWith "n." then ropRunner j (name.drop 2).toString args else if name.startsWith "l." then ropLoader j (name.drop 2).toString args else if name.startsWith "s." then ropSuite j (name.drop 2).toString args else if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
