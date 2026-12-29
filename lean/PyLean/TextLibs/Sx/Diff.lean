@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Sv.Diff
 import PyLean.TextLibs.Sx.ReaderWrong
+import PyLean.TextLibs.Sx.Xml
 
 /-! `sx.` difftest cases, see difftest/textlibs_sax.py; as Sv/Diff.lean. The op is the name of the function in the inventory. -/
 
@@ -57,6 +58,27 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "AttributesNSImpl.copy", _, _ => return copied an ["_attrs", "_qnames"]
   | "XMLFilterBase.__init__", _, [p] => return filterInitA p
   | "XMLFilterBase.parse", [v], _ => return filterParse v
+  | "__dict_replace", [t, d], _ => return dictReplace 60 t d
+  | "escape", [d], [e] => return escapeE 60 (dflt e (dictV [])) d
+  | "unescape", [d], [e] => return unescapeE 60 (dflt e (dictV [])) d
+  | "quoteattr", [d], [e] => return quoteE 60 (dflt e (dictV [])) d
+  | "_gettextwriter", [o, e], _ => return textWriter o e
+  | "_wrapper.__getattr__", [o, n], _ => return wrapperAttr o n
+  | "prepare_input_source", [x], [b] => return prepare x (dflt b (st ""))
+  | "XMLGenerator.__init__", _, [o, e, k] => return xmlInit (dflt o .none) (dflt e (st "iso-8859-1")) (dflt k (.bool false))
+  | "XMLGenerator._qname", [n], _ => return qname n
+  | "XMLGenerator._finish_pending_start_element", _, [e] => return finishTag (dflt e (.bool false))
+  | "XMLGenerator.startDocument", _, _ => return startDoc
+  | "XMLGenerator.endDocument", _, _ => return endDoc
+  | "XMLGenerator.startPrefixMapping", [p, u], _ => return startPrefix p u
+  | "XMLGenerator.endPrefixMapping", [p], _ => return endPrefix p
+  | "XMLGenerator.startElement", [n, a], _ => return startElement 60 n a
+  | "XMLGenerator.endElement", [n], _ => return endElement n
+  | "XMLGenerator.startElementNS", [n, q, a], _ => return startElementNS 60 n q a
+  | "XMLGenerator.endElementNS", [n, q], _ => return endElementNS n q
+  | "XMLGenerator.characters", [c], _ => return characters c
+  | "XMLGenerator.ignorableWhitespace", [c], _ => return whitespace c
+  | "XMLGenerator.processingInstruction", [t, d], _ => return instruction t d
   | _, _, _ =>
     if let some r := fixedRows.lookup s then return fixed r args
     if let some (c, n) := fieldRows.lookup s then return field c n

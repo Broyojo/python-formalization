@@ -1,0 +1,429 @@
+"""Lib/xml/sax/saxutils.py: escape, unescape, quoteattr, _gettextwriter, XMLGenerator and prepare_input_source, in the way of textlibs_sax.py.
+
+The dicts and lists of an XMLGenerator are known by numbers: REFS has them in the order in which they came, and the state has what each holds.
+No file is opened, and no URL.
+"""
+
+import collections
+import codecs
+import inspect
+import io
+import os
+import sys
+import types
+import xml.sax.saxutils as U
+
+import common
+import textlibs_ftplib as F
+import textlibs_imaplib as I
+import textlibs_os as Q0
+import textlibs_pdbout as P
+import textlibs_poplib as L
+import textlibs_sax as A
+import textlibs_shelve as S
+import textlibs_xmlrpc as M
+import textlibs_xmlrpcserver as X
+from textlibs_pdbout import Patch
+
+thing, method = I.thing, S.method
+SEEN = collections.Counter()
+REFS = []
+old_val = A.val
+
+
+def holds(x):
+    return {"d": [[val(k), val(v)] for k, v in x.items()]} if type(x) is dict else [val(v) for v in x]
+
+
+def val(x):
+    if type(x) in (dict, list):
+        for i, y in enumerate(REFS):
+            if x is y:
+                return [{"m": "the object"}, {"i": i}]
+    if type(x) is io.BufferedIOBase:
+        return [{"m": "BufferedIOBase"}, {"d": [[k, val(v)] for k, v in vars(x).items()]}]
+    if type(x).__name__ == "_wrapper":
+        out = next(c.cell_contents for c in type(x).__getattr__.__closure__)
+        return [{"m": "_wrapper"}, val(out), val(type(x).__dict__["__class__"]), val(vars(x)["close"])]
+    if type(x) is types.FunctionType and x.__name__ == "<lambda>":
+        return {"m": "lambda: %r" % x()}  # what a call of it gives
+    if x is STR:
+        return {"m": "str"}
+    return old_val(x)
+
+
+F.val = P.val = Q0.val = M.val = X.val = I.val = L.val = S.val = A.val = val
+
+
+class Str:
+    """The name str in the module: a call when an object is among the arguments"""
+
+    def __call__(self, *a):
+        w = X.NOW[0]
+        if len(a) > 1 and not issubclass(type(a[1]), (P.Obj, str)):
+            return str(*a)  # the TypeError for the encoding comes first
+        return w.call("str", a, {}, lambda w: data(w)) if any(isinstance(type(x), type) and issubclass(type(x), P.Obj) for x in a) else str(*a)
+
+
+STR = Str()
+
+
+def is_a(x, c):
+    if issubclass(type(x), P.Obj):
+        return X.NOW[0].call("isinstance", (x, c), {}, lambda w: w.rng.random() < (.7 if c is STR and issubclass(type(x), str) else .35))
+    return isinstance(x, str if c is STR else c)
+
+
+def looked(n, give, exc=(AttributeError, AttributeError, OSError)):
+    return property(lambda self: self.w.call("." + n, (self,), {}, give, list(exc)))
+
+
+class Function(I.It):
+    __call__ = method("call")
+
+
+def function(w):
+    return Function(w) if w.rng.random() < .95 else I.known(w)
+
+
+class Obj(I.It):
+    """What stands for a text, a file, a dict or a source"""
+    compare = lambda self, sign, o: self.w.call(sign, (o, self), {}, X.truth)
+    replace = method("replace", lambda w: data(w, True))
+    __contains__ = lambda self, k: self.w.call("in", (k, self), {}, X.truth_bool)
+    write, flush, seekable, tell = (looked(n, function) for n in ("write", "flush", "seekable", "tell"))
+    read = method("read", lambda w: w.rng.choice(["", b"", "a", None]) if w.rng.random() < .8 else thing(w))
+    name = looked("name", lambda w: w.rng.choice(["f.xml", "", b"f", 5, None]) if w.rng.random() < .7 else some(w))
+    items = method("items", lambda w: pairs(w))
+    __class__ = property(lambda self: self.w.call(".__class__", (self,), {}, thing) if A.in_sax() else type(self))
+    getCharacterStream = method("getCharacterStream", lambda w: None if w.rng.random() < .8 else thing(w))
+    getByteStream = method("getByteStream", lambda w: None if w.rng.random() < .8 else thing(w))
+    getSystemId, setCharacterStream, setByteStream = method("getSystemId", lambda w: data(w)), method("setCharacterStream"), method("setByteStream")
+
+    @property
+    def setSystemId(self):
+        """The lookup is a call of its own where the arguments are made by calls behind it"""
+        line = sys._getframe(1).f_lineno
+        w = self.w
+        return w.call(".setSystemId", (self,), {}, function, [AttributeError]) if line in SPLIT else lambda *a: w.call("setSystemId", (self, *a), {})
+
+    def keys(self):
+        """The mapping behind **, as one call"""
+        w = self.w
+        bad, w.bad = w.bad, 0
+        old, w.hashes = w.hashes, False
+        self.map = w.call("**", (self,), {}, lambda w: {k: v for k, v in entities(w).items() if type(k) is not Word})
+        w.bad, w.hashes = bad, old
+        return list(self.map)
+
+    def __getitem__(self, i):
+        return self.map[i] if self.w.op == "quoteattr" else super().__getitem__(i)
+
+
+X.truth_bool = lambda w: w.rng.random() < .5
+LINES, FIRST_LINE = inspect.getsourcelines(U.prepare_input_source)
+SPLIT = {FIRST_LINE + i for i, x in enumerate(LINES) if "setSystemId(f.name)" in x or "urljoin" in x}
+
+
+class Word(I.Word):
+    """An instance of a subclass of str, which has the == of str among the keys of a dict"""
+    __eq__ = lambda self, o: self.w.call("==", (o, self), {}, X.truth) if type(o) is str and o == XML else str.__eq__(self, o)
+    __hash__ = I.Word.__hash__
+    __getitem__ = method("[]", lambda w: w.member(w))
+    replace, __contains__ = Obj.replace, Obj.__contains__
+
+
+I.It.compare = Obj.compare
+for _n in "write flush seekable tell read name items getCharacterStream getByteStream getSystemId setCharacterStream setByteStream setSystemId".split():
+    setattr(Word, _n, vars(Obj)[_n])
+
+
+PIECES = ["&", "<", ">", '"', "'", "\n", "\r", "\t", "a", "ab", "&amp;", "&lt;", "&gt;", "&#10;", "\xe9", "%s", "&&", "aa"]
+
+
+def text(w):
+    return "".join(w.rng.choice(PIECES) for _ in range(w.rng.randrange(6)))
+
+
+def some(w):
+    return Obj(w) if w.rng.random() < .6 else Word(w, text(w))
+
+
+def data(w, answer=False):
+    """The answer of a call has no container for quoteattr, as `in` in one of them is a limit; for __dict_replace it is no bytes, as an object beside them is a limit"""
+    r = w.rng
+    k = r.random()
+    if k < .7:
+        return text(w)
+    if k < .88:
+        return some(w)
+    while type(x := I.known(w)) in ((bytes, bytearray) if w.op == "__dict_replace" else (list, tuple, dict)) and answer:
+        pass
+    return x
+
+
+def plain(d):
+    return type(d) is dict and not any(issubclass(type(x), P.Obj) for p in d.items() for x in p)
+
+
+def part(w):
+    r = w.rng
+    return r.choice(["", "&", "<", "a", "aa", "\n", "b", "&amp;", "xyz", "ab"]) if r.random() < .93 else some(w) if r.random() < .5 else I.known(w)
+
+
+def entities(w):
+    r = w.rng
+    old, w.hashes = w.hashes, False
+    d = {k: part(w) for _ in range(r.randrange(4)) if type(k := r.choice(["", "\n", "\t", "a", "aa", "ab", "&", "&amp;", "b", None, 5, b"a"]) if r.random() < .93 else Word(w, r.choice(["a", "\n"]))) is not None or r.random() < .1}
+    w.hashes = old
+    return d
+
+
+def pair(w):
+    r = w.rng
+    k = r.random()
+    return (part(w), part(w)) if k < .9 else r.choice([(), (1,), ["a", "b"], (1, 2, 3), "ab", b"ab", None, 5]) if k < .96 else thing(w)
+
+
+class Pair(S.Steps):
+    def __next__(self):
+        w = self.w
+        bad, w.bad = w.bad, w.ends
+        try:
+            return w.call("next", (self,), {}, w.pairing, [StopIteration])
+        finally:
+            w.bad = bad
+
+
+class Pairs(I.It):
+    __iter__ = method("iter", Pair)
+
+
+def pairs(w):
+    r = w.rng
+    l = [w.pairing(w) for _ in range(r.randrange(4))]
+    k = r.random()
+    return l if k < .5 else tuple(l) if k < .6 else r.choice([None, 5, "ab", b"ab", {}]) if k < .66 else Pairs(w)
+
+
+def mapping(w):
+    r = w.rng
+    return entities(w) if r.random() < .75 else Obj(w) if r.random() < .7 else I.known(w)
+
+
+XML = "http://www.w3.org/XML/1998/namespace"
+
+
+def uri(w):
+    r = w.rng
+    return r.choice(["u", "v", "u", XML, "", None, 'q"<']) if r.random() < .93 else r.choice([0, 5, b"u", ("u",), ["u"], (), bytearray(b"u"), some(w), some(w)])
+
+
+def nsname(w):
+    r = w.rng
+    k = r.random()
+    return (uri(w), data(w) if r.random() < .2 else r.choice(["a", "b", ""])) if k < .85 else r.choice([(), ("u",), ["u", "a"], "ab", "", None, 5, "a", ("u", "a", 1)]) if k < .95 else some(w)
+
+
+def attribute(w):
+    key = nsname if "NS" in w.op else data
+    return pair(w) if w.rng.random() < .06 else (key(w), data(w))
+
+
+def attributes(w):
+    r = w.rng
+    if r.random() < .5:
+        old, w.hashes = w.hashes, False
+        d = {(r.choice([("u", "a"), (None, "b"), (XML, "c")]) if "NS" in w.op else r.choice(["a", "b", "c d", ""])): data(w) for _ in range(r.randrange(4))}
+        w.hashes = old
+        return d
+    return Obj(w) if r.random() < .8 else thing(w)
+
+
+def note(w, x):
+    """x, which has just come, gets the next number"""
+    if not any(x is y for y in REFS):
+        REFS.append(x)
+        return [["object %d" % (len(REFS) - 1), holds(x)], ["the next object", {"i": len(REFS)}]]
+    return []
+
+
+def scan(o):
+    """The numbers of what the module itself has made"""
+    v = vars(o)
+    for l in v.get("_ns_contexts"), v.get("_undeclared_ns_maps"):
+        if type(l) is list:
+            for x in l:
+                if type(x) is dict:
+                    note(None, x)
+            note(None, l)
+
+
+def prefixes(w):
+    r = w.rng
+    old, w.hashes = w.hashes, False
+    d = {uri_: r.choice(["p", "q", "", None]) if r.random() < .95 else some(w) for uri_ in r.sample(["u", "v", "", None, 'q"<', 0], r.randrange(5))}
+    w.hashes = old
+    return d
+
+
+def current(w):
+    d = prefixes(w)
+    w.more += note(w, d)
+    return d
+
+
+def contexts(w):
+    c = vars(w.o).get("_current_context")
+    l = []
+    for _ in range(w.rng.randrange(4)):
+        l.append(c if type(c) is dict and w.rng.random() < .3 else current(w))
+    w.more += note(w, l)
+    return l
+
+
+def maps(w):
+    """A new list, or the old one with one more pair"""
+    l = vars(w.o).get("_undeclared_ns_maps")
+    one = lambda: (w.rng.choice(["p", "", None, "q"]) if w.rng.random() < .9 else data(w), uri(w) if w.rng.random() < .9 else data(w))
+    if type(l) is list and w.rng.random() < .6:
+        l.append(one())
+        w.more.append(["object %d" % next(i for i, y in enumerate(REFS) if y is l), holds(l)])
+        return l
+    l = [one() for _ in range(w.rng.randrange(4))]
+    w.more += note(w, l)
+    return l
+
+
+CODING = lambda w: w.rng.choice(["utf-8", "iso-8859-1", I.spelled(w)]) if w.rng.random() < .85 else w.rng.choice([None, 5, b"utf-8", ["utf-8"], ("utf-8",), some(w)])
+STATE = {"_write": function, "_flush": function, "_current_context": current, "_ns_contexts": contexts, "_undeclared_ns_maps": maps, "_encoding": CODING, "_short_empty_elements": X.truth, "_pending_start_element": X.truth}
+G = U.XMLGenerator
+FUNCTIONS = {"XMLGenerator." + n: (G, n) for n, f in vars(G).items() if inspect.isfunction(f)}
+FUNCTIONS |= {n: (None, vars(U)[n]) for n in ("escape", "unescape", "quoteattr", "__dict_replace", "_gettextwriter", "prepare_input_source")}
+FUNCTIONS["_wrapper.__getattr__"] = (None, U._gettextwriter)
+MORE = {"quoteattr": 12, "escape": 5, "unescape": 5, "__dict_replace": 5, "_gettextwriter": 6, "prepare_input_source": 10, "XMLGenerator.startElementNS": 16, "XMLGenerator.startElement": 8, "XMLGenerator._qname": 8, "XMLGenerator.startPrefixMapping": 6, "XMLGenerator.__init__": 5,
+        "XMLGenerator.characters": 6, "XMLGenerator.ignorableWhitespace": 4, "_wrapper.__getattr__": 1, "XMLGenerator.endDocument": 1}
+CHOICES = [o for o in FUNCTIONS for _ in range(MORE.get(o, 3))]
+GIVE = {"d": mapping, "entities": mapping, "s": data, "data": data, "out": lambda w: None if w.rng.random() < .15 else Obj(w) if w.rng.random() < .85 else I.known(w), "encoding": CODING, "short_empty_elements": X.truth, "name": data, "attrs": attributes,
+        "prefix": lambda w: w.rng.choice(["p", "q", "", None]) if w.rng.random() < .9 else thing(w), "uri": uri, "content": lambda w: w.rng.choice([b"a<", bytearray(b"&"), b"\xc3\xa9", b"\xff", b""]) if w.rng.random() < .3 else data(w), "target": data, "qname": thing, "endElement": thing,
+        "source": lambda w: Obj(w) if w.rng.random() < .6 else data(w), "base": data}
+
+
+class World(M.World):
+    o = None
+
+    def call(self, *a, **k):
+        if self.o is not None:
+            scan(self.o)
+        return super().call(*a, **k)
+
+    def gives(self, o, n, a, k):
+        return self.call("self." + n, a, k, data if n == "_qname" else thing)
+
+
+def gen_case(rng):
+    op = rng.choice(CHOICES)
+    cls, f = FUNCTIONS[op]
+    sys.set_int_max_str_digits(0)
+    A.SELF[0] = None
+    REFS.clear()
+    w = X.NOW[0] = World(rng)
+    w.op, w.once, w.words, w.pair, w.right, w.which, w.lines, w.code, w.made = op, True, True, None, None, None, [], None, thing
+    w.octets, w.part, w.member, w.pairing = lambda w: b"a", thing, uri if op == "XMLGenerator._qname" else data, attribute if cls else pair
+    M.start(w)
+    M.MADE[0] = False
+    bad, w.bad, w.ends = w.bad, 0, rng.choice([.2, .3, .5])
+    o, attrs = None, []
+    function_ = getattr(cls, f) if cls else f
+    if cls:
+        base = M.subclass(w, cls)
+        c = type(base.__name__, (base,), {n: I.called(n) for n in ("_finish_pending_start_element", "_qname") if n != f})
+        o = w.o = c.__new__(c)
+        object.__setattr__(o, "w", w)
+        if f != "__init__" or rng.random() < .3:
+            for n in STATE:
+                if M.there(w, o, .96):
+                    object.__setattr__(o, n, STATE[n](w))
+        w.more = [x for x in w.more if not x[0].startswith("object ") and x[0] != "the next object"]
+        scan(o)
+        attrs = [["self.__class__.__name__", c.__name__], *(["self." + n, val(v)] for n, v in vars(o).items() if n != "w"), *(["object %d" % i, holds(x)] for i, x in enumerate(REFS)), ["the next object", {"i": len(REFS)}]]
+        A.SELF[0] = o
+    a, kw, left, given = [], {}, [], []
+    place = rng.random() < .7
+    for p in list(inspect.signature(function_).parameters.values())[1 if cls else 0:]:
+        if p.default is not p.empty and rng.random() < .45:
+            left.append(None)
+            place = False
+            continue
+        v = nsname(w) if p.name == "name" and (f == "_qname" or "NS" in op) else GIVE[p.name](w)
+        (left if p.default is not p.empty else given).append([v] if p.default is not p.empty else v)
+        if place:
+            a.append(v)
+        else:
+            kw[p.name] = v
+    if op == "__dict_replace":
+        while type(given[0]) in (bytes, bytearray) and not plain(given[1]):
+            given[0] = data(w)
+        a, kw = list(given), {}
+    if op == "_wrapper.__getattr__":
+        a, kw, given = [Obj(w), None], {}, []
+        is_raw = lambda x, c: c is io.RawIOBase
+        with Patch((U, "isinstance", is_raw), (U, "io", types.SimpleNamespace(TextIOBase=io.TextIOBase, RawIOBase=io.RawIOBase, TextIOWrapper=lambda b, **k: b))):
+            b = U._gettextwriter(*a)
+        given = [a[0], rng.choice(["read", "close_", "name", ""])]
+        function_, a = type(b).__getattr__, [b, given[1]]
+    if o is not None and rng.random() < .35:
+        w.sets = [(o, "self.", [lambda w: (lambda n: (n, STATE[n](w)))(rng.choice([*STATE, "_undeclared_ns_maps", "_undeclared_ns_maps"]))])]
+    w.log.clear()
+    w.script.clear()
+    given, left = [val(x) for x in given], [x and [val(x[0])] for x in left]
+    attrs, w.more = attrs + w.more, []
+    w.bad, w.hashes, w.unm = bad, True, True
+    paths = types.SimpleNamespace(**{n: w.fn("os.path." + n, data) for n in ("normpath", "dirname", "join")}, isfile=w.fn("os.path.isfile", X.truth))
+    names = [(U, "isinstance", is_a), (U, "str", STR), (U, "open", w.fn("open", thing)), (U, "getattr", w.fn("getattr", thing)), (U, "os", types.SimpleNamespace(PathLike=os.PathLike, fspath=w.fn("os.fspath", data), path=paths)),
+             (U, "hasattr", lambda x, n: w.call("hasattr", (x, n), {}, X.truth) if issubclass(type(x), P.Obj) else hasattr(x, n)), (U, "xmlreader", types.SimpleNamespace(InputSource=w.fn("xmlreader.InputSource", source))),
+             (U, "urllib", types.SimpleNamespace(parse=types.SimpleNamespace(urljoin=w.fn("urllib.parse.urljoin", data)), request=types.SimpleNamespace(urlopen=w.fn("urllib.request.urlopen", thing)))),
+             (U, "io", types.SimpleNamespace(TextIOBase=io.TextIOBase, RawIOBase=io.RawIOBase, BufferedIOBase=buffered(w), TextIOWrapper=w.fn("io.TextIOWrapper", source)))]
+    out = type("module", (), {"stdout": property(lambda self: w.call("sys.stdout", (), {}, source))})()
+    sys.set_int_max_str_digits(4300)
+    try:
+        with Patch(*names):
+            sys.modules["sys"] = out
+            try:
+                x = function_(o, *a, **kw) if cls else function_(*a, **kw)
+            finally:
+                sys.modules["sys"] = sys
+        r = ["ok", val(x)]
+        SEEN[op + " ok"] += 1
+    except BaseException as e:
+        w.bad = 0
+        missing = e if isinstance(e, KeyError) and not hasattr(e, "known") else None
+        r = ["exc", *val(e)] if missing else ["exc", [k.__name__ for k in type(e).__mro__], val(str(e))]
+        SEEN["%s %s" % (op, type(e).__name__)] += 1
+    else:
+        missing = None
+    finally:
+        sys.set_int_max_str_digits(0)
+    kept = ["_locator", *STATE] if cls else []
+    if cls:
+        scan(o)
+    now = [[val(vars(o)[n])] if n in vars(o) else None for n in kept] + [[holds(x)] for x in REFS] + [[val(missing.args[0])] if missing else None]
+    return {"mod": "textlibs", "fn": "sx.run", "op": op, "args": given, "left": left, "attrs": attrs, "script": w.script, "names": ["self." + n for n in kept] + ["object %d" % i for i in range(len(REFS))] + ["the missing key"], "_py": [r, w.log, now]}
+
+
+def source(w):
+    return Obj(w) if w.rng.random() < .95 else I.known(w)
+
+
+def buffered(w):
+    def make():
+        w.log.append(["io.BufferedIOBase", [], []])
+        w.script.append(["ok", None, []])
+        return io.BufferedIOBase()
+    return make
+
+
+if __name__ == "__main__":
+    import atexit
+    atexit.register(lambda: print(dict(sorted(SEEN.items()))))
+    common.main(gen_case, M.run_python)

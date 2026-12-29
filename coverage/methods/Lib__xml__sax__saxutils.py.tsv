@@ -1,23 +1,23 @@
 file	line	endline	name	signature	status	entry	note
-Lib/xml/sax/saxutils.py	12	16	__dict_replace	__dict_replace(s, d)	todo		
-Lib/xml/sax/saxutils.py	18	32	escape	escape(data, entities={})	todo		
-Lib/xml/sax/saxutils.py	34	46	unescape	unescape(data, entities={})	todo		
-Lib/xml/sax/saxutils.py	48	68	quoteattr	quoteattr(data, entities={})	todo		
-Lib/xml/sax/saxutils.py	71	110	_gettextwriter	_gettextwriter(out, encoding)	todo		
-Lib/xml/sax/saxutils.py	115	125	XMLGenerator.__init__	__init__(self, out=None, encoding='iso-8859-1', short_empty_elements=False)	todo		
-Lib/xml/sax/saxutils.py	127	142	XMLGenerator._qname	_qname(self, name)	todo		
-Lib/xml/sax/saxutils.py	144	147	XMLGenerator._finish_pending_start_element	_finish_pending_start_element(self, endElement=False)	todo		
-Lib/xml/sax/saxutils.py	151	153	XMLGenerator.startDocument	startDocument(self)	todo		
-Lib/xml/sax/saxutils.py	155	156	XMLGenerator.endDocument	endDocument(self)	todo		
-Lib/xml/sax/saxutils.py	158	161	XMLGenerator.startPrefixMapping	startPrefixMapping(self, prefix, uri)	todo		
-Lib/xml/sax/saxutils.py	163	165	XMLGenerator.endPrefixMapping	endPrefixMapping(self, prefix)	todo		
-Lib/xml/sax/saxutils.py	167	175	XMLGenerator.startElement	startElement(self, name, attrs)	todo		
-Lib/xml/sax/saxutils.py	177	182	XMLGenerator.endElement	endElement(self, name)	todo		
-Lib/xml/sax/saxutils.py	184	200	XMLGenerator.startElementNS	startElementNS(self, name, qname, attrs)	todo		changed-in-3.15:
-Lib/xml/sax/saxutils.py	202	207	XMLGenerator.endElementNS	endElementNS(self, name, qname)	todo		
-Lib/xml/sax/saxutils.py	209	214	XMLGenerator.characters	characters(self, content)	todo		
-Lib/xml/sax/saxutils.py	216	221	XMLGenerator.ignorableWhitespace	ignorableWhitespace(self, content)	todo		
-Lib/xml/sax/saxutils.py	223	225	XMLGenerator.processingInstruction	processingInstruction(self, target, data)	todo		
+Lib/xml/sax/saxutils.py	12	16	__dict_replace	__dict_replace(s, d)	todo	sax-escape	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	18	32	escape	escape(data, entities={})	todo	sax-escape	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	34	46	unescape	unescape(data, entities={})	todo	sax-escape	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	48	68	quoteattr	quoteattr(data, entities={})	todo	sax-escape	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	71	110	_gettextwriter	_gettextwriter(out, encoding)	todo	sax-writer	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	115	125	XMLGenerator.__init__	__init__(self, out=None, encoding='iso-8859-1', short_empty_elements=False)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	127	142	XMLGenerator._qname	_qname(self, name)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	144	147	XMLGenerator._finish_pending_start_element	_finish_pending_start_element(self, endElement=False)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	151	153	XMLGenerator.startDocument	startDocument(self)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	155	156	XMLGenerator.endDocument	endDocument(self)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	158	161	XMLGenerator.startPrefixMapping	startPrefixMapping(self, prefix, uri)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	163	165	XMLGenerator.endPrefixMapping	endPrefixMapping(self, prefix)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	167	175	XMLGenerator.startElement	startElement(self, name, attrs)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	177	182	XMLGenerator.endElement	endElement(self, name)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	184	200	XMLGenerator.startElementNS	startElementNS(self, name, qname, attrs)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	202	207	XMLGenerator.endElementNS	endElementNS(self, name, qname)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	209	214	XMLGenerator.characters	characters(self, content)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	216	221	XMLGenerator.ignorableWhitespace	ignorableWhitespace(self, content)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/xml/sax/saxutils.py	223	225	XMLGenerator.processingInstruction	processingInstruction(self, target, data)	todo	sax-generator	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
 Lib/xml/sax/saxutils.py	236	238	XMLFilterBase.__init__	__init__(self, parent=None)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
 Lib/xml/sax/saxutils.py	242	243	XMLFilterBase.error	error(self, exception)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
 Lib/xml/sax/saxutils.py	245	246	XMLFilterBase.fatalError	fatalError(self, exception)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
@@ -46,4 +46,4 @@ Lib/xml/sax/saxutils.py	323	324	XMLFilterBase.getProperty	getProperty(self, name
 Lib/xml/sax/saxutils.py	326	327	XMLFilterBase.setProperty	setProperty(self, name, value)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
 Lib/xml/sax/saxutils.py	331	332	XMLFilterBase.getParent	getParent(self)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
 Lib/xml/sax/saxutils.py	334	335	XMLFilterBase.setParent	setParent(self, parent)	todo	sax-filter	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/xml/sax/saxutils.py	339	370	prepare_input_source	prepare_input_source(source, base='')	todo		
+Lib/xml/sax/saxutils.py	339	370	prepare_input_source	prepare_input_source(source, base='')	todo	sax-prepare	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
