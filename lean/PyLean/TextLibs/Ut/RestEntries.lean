@@ -47,9 +47,9 @@ end PyLean.TextLibs.Pdb.Out.Dt.Ut
 namespace PyLean.TextLibs
 open PyLean.Registry
 
-def restTest : String := " Difftest difftest/textlibs_unittest_rest.py, 100% on seeds 501 to 504 with 20000 cases each."
-def suiteTest : String := " Difftest difftest/textlibs_unittest_suite.py, 100% on seeds 501 to 504 with 20000 cases each."
-def loaderTest : String := " Difftest difftest/textlibs_unittest_loader.py, 100% on seeds 501 to 504 with 20000 cases each."
+def restTest : String := " Difftest difftest/textlibs_unittest_rest.py, 100% on seeds 8001 to 8004 with 20000 cases each."
+def suiteTest : String := " Difftest difftest/textlibs_unittest_suite.py, 100% on seeds 8001 to 8004 with 20000 cases each."
+def loaderTest : String := " Difftest difftest/textlibs_unittest_loader.py, 100% on seeds 8001 to 8004 with 20000 cases each."
 def utRestEntries : List Entry := [
   { id := "unittest-log-handler", pyFile := "Lib/unittest/_log.py", pyFns := ["_CapturingHandler.__init__", "_CapturingHandler.flush", "_CapturingHandler.emit"]
     statement := "__init__(): logging.Handler.__init__(self), then self.watcher with two new lists, records and output, that are not one object. flush(): None, nothing is asked and no state changes (the body is constant). emit(record): the record goes to the end of watcher.records first, then self.format(record) is asked, and its answer goes to the end of watcher.output; when format raises, the exception goes on and the record stays in records without an output."

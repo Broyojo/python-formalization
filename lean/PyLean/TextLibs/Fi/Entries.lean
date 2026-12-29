@@ -1,0 +1,38 @@
+import PyLean.Registry
+import PyLean.TextLibs.Tm.Entries
+import PyLean.TextLibs.Fi.WrongSmall
+
+/-! The entries of Lib/fileinput.py; __init__, _readline, the two hooks and _test have none. -/
+
+namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Fi
+
+open Tm (GiveAt give_iff)
+def ModuleHere : Prop := InputL inputM ∧ CloseAllL closeAll ∧ ViaL "nextfile" (fun _ => via "nextfile") ∧ ViaL "filename" (fun _ => via "filename") ∧ ViaL "lineno" (fun _ => via "lineno") ∧ ViaL "filelineno" (fun _ => via "filelineno") ∧ ViaL "fileno" (fun _ => via "fileno") ∧ ViaL "isfirstline" (fun _ => via "isfirstline") ∧ ViaL "isstdin" (fun _ => via "isstdin")
+theorem moduleHere : ModuleHere := ⟨obeys fun _ _ _ _ => input_iff, obeys fun _ _ _ _ => closeAll_iff, obeys fun _ _ _ _ => via_iff, obeys fun _ _ _ _ => via_iff, obeys fun _ _ _ _ => via_iff, obeys fun _ _ _ _ => via_iff, obeys fun _ _ _ _ => via_iff, obeys fun _ _ _ _ => via_iff, obeys fun _ _ _ _ => via_iff⟩
+def EnterL (p : V → M V) : Prop := ItselfL p
+def IterL (p : V → M V) : Prop := ItselfL p
+def MethodsHere : Prop := ViaCloseL viaClose ∧ CloseML closeM ∧ EnterL itself ∧ ExitML exitM ∧ IterL itself ∧ NameML nameM ∧ LineML lineM ∧ FileLineL fileLine ∧ NoMinusL noMinus ∧ FirstLineL firstLine ∧ StdinML stdinM
+theorem methodsHere : MethodsHere := ⟨obeys fun _ _ _ _ => viaClose_iff, obeys fun _ _ _ _ => close_iff, obeys fun _ _ _ _ => itself_iff, obeys fun _ _ _ _ => viaClose_iff, obeys fun _ _ _ _ => itself_iff, obeys fun _ _ _ _ => give_iff, obeys fun _ _ _ _ => line_iff, obeys fun _ _ _ _ => give_iff, obeys fun _ _ _ _ => noMinus_iff, obeys fun _ _ _ _ => firstLine_iff, obeys fun _ _ _ _ => give_iff⟩
+def LoopsHere : Prop := (∀ o, NextL o fun n => loopM (turn true o) n ()) ∧ (∀ o, ReadlineL o fun n => loopM (turn false o) n ()) ∧ NextfileL nextfile
+theorem loopsHere : LoopsHere := ⟨fun _ => loop_from turn_iff (), fun _ => loop_from turn_iff (), obeys fun _ _ _ _ => nextfile_iff⟩
+def fiFrame : String := " Limits of these entries: the class FileInput, os.unlink and the methods and attributes of an object are calls of the outside, which keep their arguments and may raise. `del self._readline` is such a call too, delattr. An object that has an __iadd__ of its own is not modelled: += asks +. An object of a subclass of str or int is an object, whose operators are asked. A list and a tuple with the same members are one value here, so that _files becomes a tuple and no list is said only in words."
+def fiTest : String := " Difftest: difftest/textlibs_fileinput.py, 100% on seeds 9001 to 9004 with 100000 cases each: the real function runs on objects that write down each call and give or raise something made at random; the model gets the same answers and must make the same calls and give the same outcome. No file is opened, renamed or removed."
+
+end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Fi
+namespace PyLean.TextLibs
+open PyLean.Registry Pdb.Out.Dt.Ut Pdb.Out.Dt.Ut.Sl.Fi
+
+def fiEntries : List Entry := [
+  { id := "fileinput-module", pyFile := "Lib/fileinput.py", pyFns := ["input", "close", "nextfile", "filename", "lineno", "filelineno", "fileno", "isfirstline", "isstdin"]
+    statement := "input(files=None, inplace=False, backup='', *, mode='r', openhook=None, encoding=None, errors=None): RuntimeError 'input() already active' when _state and _state._file are both true; else _state becomes FileInput(files, inplace, backup, mode=…, openhook=…, encoding=…, errors=…), and this same object is the answer. When FileInput() raises, _state stays. close(): _state is None first, then the close() of the old one is called if it is true, so _state is None also when close() raises; the answer is None. nextfile(), filename(), lineno(), filelineno(), fileno(), isfirstline() and isstdin() each: RuntimeError 'no active input()' when _state is not true, else what the method of the same name of _state gives, as it is. The global is read again for the call."
+    source := "Lib/fileinput.py:78-169", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Fi.ModuleHere, thm := some ``Pdb.Out.Dt.Ut.Sl.Fi.moduleHere
+    notes := "Fi/Small.lean. Wrong functions refuted: input_wrong1 to 6, closeAll_wrong1 to 4, nextfileFn_wrong1 to 4, filenameFn_wrong1 to 4, linenoFn_wrong1 to 4, filelinenoFn_wrong1 to 4, filenoFn_wrong1 to 4, isfirstlineFn_wrong1 to 4, isstdinFn_wrong1 to 4 (Fi/WrongSmall.lean)." ++ utFrame ++ fiFrame ++ fiTest },
+  { id := "fileinput-methods", pyFile := "Lib/fileinput.py", pyFns := ["FileInput.__del__", "FileInput.close", "FileInput.__enter__", "FileInput.__exit__", "FileInput.__iter__", "FileInput.filename", "FileInput.lineno", "FileInput.filelineno", "FileInput.fileno", "FileInput.isfirstline", "FileInput.isstdin"]
+    statement := "__del__() and __exit__(type, value, traceback) call self.close() and give None, so __exit__ holds no exception back; its three arguments are not looked at. close() calls self.nextfile() and then sets _files to (), also when nextfile() raises, whose exception goes on. __enter__ and __iter__ have a constant body: the object itself, and no state changes. filename() is _filename, filelineno() _filelineno and isstdin() _isstdin, as they are. lineno() is _startlineno + _filelineno, read in this order. fileno() is self._file.fileno(), with _file read a second time, and -1 when _file is not true or when a ValueError comes; every other exception goes on. isfirstline() is what _filelineno == 1 answers."
+    source := "Lib/fileinput.py:231-247, 374-396", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Fi.MethodsHere, thm := some ``Pdb.Out.Dt.Ut.Sl.Fi.methodsHere
+    notes := "Fi/Small.lean. A sum with a tuple, a list or bytes is a call of the outside. Wrong functions refuted: viaClose_wrong1 to 3, closeM_wrong1 to 5, itself_wrong1 to 3, exitM_wrong1 to 3, nameM_wrong1 to 3, lineM_wrong1 to 4, fileLine_wrong1 to 3, noMinus_wrong1 to 3, firstLine_wrong1 to 3, stdinM_wrong1 to 3 (Fi/WrongSmall.lean)." ++ utFrame ++ fiFrame ++ fiTest },
+  { id := "fileinput-loops", pyFile := "Lib/fileinput.py", pyFns := ["FileInput.__next__", "FileInput.nextfile", "FileInput.readline"]
+    statement := "__next__() and readline(): while True: line = self._readline(); a true line is given after _filelineno has become _filelineno + 1; for another one self.nextfile() is called and the loop goes on when self._file is true, and when it is not, __next__ raises StopIteration without a text and readline() gives that line itself. The law is of runs of any length: what a bounded run gives is what the loop gives, and each run that ends is found with some bound. nextfile(): _savestdout becomes None and sys.stdout the old one when that was true; _output becomes None and the old one is closed when true; then, also when this raised, _file becomes None, `del self._readline` is tried (AttributeError is dropped), the old file is closed when it is true and _isstdin is not; then, also when this raised, _backupfilename becomes None, and when the old one is true and _backup is not, os.unlink() of it is tried (OSError is dropped); _isstdin is False. The answer is None. An exception of a later part takes the place of an earlier one; when a later part raises, what stands behind it in that part is not done."
+    source := "Lib/fileinput.py:249-298", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Fi.LoopsHere, thm := some ``Pdb.Out.Dt.Ut.Sl.Fi.loopsHere
+    notes := "Fi/Small.lean. Limit: the __context__ of an exception that takes the place of another is not modelled. Wrong functions refuted: next_wrong1 to 4, nextfile_wrong1 to 9, readline_wrong1 to 4 (Fi/WrongSmall.lean)." ++ utFrame ++ fiFrame ++ fiTest }]
+end PyLean.TextLibs
