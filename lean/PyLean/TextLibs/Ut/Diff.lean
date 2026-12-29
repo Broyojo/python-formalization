@@ -9,6 +9,7 @@ import PyLean.TextLibs.Ut.ResultTb
 import PyLean.TextLibs.Ut.Signals
 import PyLean.TextLibs.Ut.LoaderName
 import PyLean.TextLibs.Ut.LoaderDiscover
+import PyLean.TextLibs.Ut.RunnerRun
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -263,12 +264,35 @@ def ropLoader (j : Json) (s : String) (args : List V) : Except String (M V) := m
   | "fromName", [.str c, n] => do match ← left j with | [m] => return fromName c n m | _ => throw s
   | "fromNames", [n] => do match ← left j with | [m] => return fromNames n m | _ => throw s
   | s, _ => throw s
+def ropRunner (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "writelnInit", [a] => return writelnInit a
+  | "writelnAttr", [a] => return writelnAttr a
+  | "writeln", _ => do match ← left j with | [a] => return writelnA a | _ => throw s
+  | "textInit", [a, b, d] => do match ← left j with | [e] => return textInitA ((a, b, d), e) | _ => throw s
+  | "getDescription", [.str c, a] => return getDescription c a
+  | "startTestT", [.str c, a] => return startTestT c a
+  | "writeStatus", [.str c, a, b] => return writeStatus c a b
+  | "addSubTestT", [.str c, a, b, d] => return addSubTestT c a b d
+  | "addSuccessT", [.str c, a] => return addSuccessT c a
+  | "addErrorT", [.str c, a, b] => return addErrorT c a b
+  | "addFailureT", [.str c, a, b] => return addFailureT c a b
+  | "addSkipT", [.str c, a, b] => return addSkipT c a b
+  | "addExpectedT", [.str c, a, b] => return addExpectedT c a b
+  | "addUnexpectedT", [.str c, a] => return addUnexpectedT c a
+  | "printErrorsT", [.str c] => return printErrorsT c
+  | "printErrorList", [.str c, a, b] => return printErrorList c a b
+  | "runnerInit", _ => do match ← left j with | [a1, a2, a3, a4, a5, a6, a7, a8, a9] => return textRunner ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ | _ => throw s
+  | "makeResult", [.str c] => return makeResult c
+  | "printDurations", [.str c, a] => return printDurations c a
+  | "durKey", [a] => return durKey a
+  | "run", [.str c, a] => return runT c a
+  | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "l." then ropLoader j (name.drop 2).toString args else if name.startsWith "s." then ropSuite j (name.drop 2).toString args else if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "n." then ropRunner j (name.drop 2).toString args else if name.startsWith "l." then ropLoader j (name.drop 2).toString args else if name.startsWith "s." then ropSuite j (name.drop 2).toString args else if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
