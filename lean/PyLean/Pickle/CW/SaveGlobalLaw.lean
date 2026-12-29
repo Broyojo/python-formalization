@@ -56,13 +56,13 @@ def Import (P : GParts ω) (o name : Nat) (path : List Txt) (m : Nat) (p : Pub) 
     (∀ e p2 s2, g module path p1 s1 = (.error e, p2, s2) → (P.isAttrErr e = false → z = (.error e, p2, s2)) ∧
       (P.isAttrErr e = true → z = (.error (.py (.named "PicklingError" ("Can't pickle " ++ P.repr o ++ ": it's not found as " ++ P.show' m ++ "." ++ P.show' name))), p2, s2))) ∧
     ∀ x p2 s2, g module path p1 s1 = (.ok x, p2, s2) → (x = o → z = (.ok m, p2, s2)) ∧ (x ≠ o → z = (.error (.py (.named "PicklingError" ("Can't pickle " ++ P.repr o ++ ": it's not the same object as " ++ P.show' m ++ "." ++ P.show' name))), p2, s2))
-/-- The first module that has the object, or `__main__` -/
+/-- The name of the first module that has the object; it is not imported. If there is none, `__main__` is, and has to have it. -/
 def First {σ : Type} (P : GParts ω) (most o name : Nat) (path : List Txt) (nxt : σ → Q ω (Option ((Nat × Nat) × σ))) (i : σ) (p : Pub) (s : ω) (z : Out ω Nat) : Prop :=
   ∀ chk : Nat × Nat → Q ω Bool, (∀ x, IsCheck P x.1 x.2 o path (chk x)) → ∀ n j p1 s1, Passed nxt chk i p s n j p1 s1 → n < most →
     AskQ (nxt j) (fun r p2 s2 z => (r = none → ∀ x s3, P.str (txt "__main__") s2 = (x, s3) → Import P o name path x p2 s3 z) ∧
-      ∀ x k, r = some (x, k) → AskQ (chk x) (fun b p3 s3 z => b = true → Import P o name path x.1 p3 s3 z) p2 s2 z) p1 s1 z
+      ∀ x k, r = some (x, k) → AskQ (chk x) (fun b p3 s3 z => b = true → z = (.ok x.1, p3, s3)) p2 s2 z) p1 s1 z
 abbrev WhichF := ∀ {ω : Type}, GParts ω → Nat → Nat → Nat → List Txt → Q ω Nat
-/-- `__module__` of the object, or if there is none, or it is None, the first module of `sys.modules` in which the object is found by its name: over the dict as it is at each step, or, if it is no exact dict, over its iterator with one `modules[name]` each. Then the module is imported and the name has to be the object. The search counts the modules it looks at; `most` is a bound of the model. -/
+/-- `__module__` of the object, or if there is none, or it is None, the first module of `sys.modules` in which the object is found by its name: over the dict as it is at each step, or, if it is no exact dict, over its iterator with one `modules[name]` each. The module that `__module__` names is imported, and the name has to be the object there. The search counts the modules it looks at; `most` is a bound of the model. -/
 def WhichLaw (f : WhichF) : Prop := ∀ (ω : Type) (P : GParts ω) most o name path p s,
   (txt "<locals>" ∈ path → f P most o name path p s = (.error (.py (.named "PicklingError" ("Can't pickle local object " ++ P.repr o))), p, s)) ∧
   (txt "<locals>" ∉ path → AskQ (P.opt o (txt "__module__")) (fun m p1 s1 z =>
@@ -361,7 +361,7 @@ theorem search_passed {σ : Type} {nxt : σ → Q ω (Option ((Nat × Nat) × σ
 theorem first_ok {σ : Type} (P : GParts ω) (most o name path) (nxt : σ → Q ω (Option ((Nat × Nat) × σ))) (i : σ) (p s) :
     First P most o name path nxt i p s (((search nxt (fun x => checkModule P x.1 x.2 o path) most i).bind fun r => (match r with
       | some n => (Q.pure n : Q ω Nat)
-      | none => fun p s => let x := P.str (txt "__main__") s; (.ok x.1, p, x.2)).bind (imports' P o name path)) p s) := by
+      | none => fun p s => let x := P.str (txt "__main__") s; imports' P o name path x.1 p x.2)) p s) := by
   intro chk hc n j p1 s1 h hn
   have e : chk = fun x => checkModule P x.1 x.2 o path := by funext x; exact isCheck_unique (hc x)
   subst e
@@ -377,8 +377,7 @@ theorem first_ok {σ : Type} (P : GParts ω) (most o name path) (nxt : σ → Q 
     dsimp only
     rw [bind_assoc]
     refine bind_ask (fun b p3 s3 hb => ?_) p2 s2
-    subst hb
-    exact import_ok ..
+    subst hb; rfl
 theorem which_law : WhichLaw @whichModule := by
   intro ω P most o name path p s
   refine ⟨fun h => by unfold whichModule checkPath; rw [if_pos h]; rfl, fun h => ?_⟩
@@ -390,10 +389,10 @@ theorem which_law : WhichLaw @whichModule := by
     rw [if_neg (by simpa using hn)]
     exact import_ok ..
   · dsimp only
-    rw [if_pos hm, bind_assoc]
+    rw [if_pos hm]
     refine bind_ask (fun d p2 s2 => ⟨fun hd => ?_, fun hd => ?_⟩) p1 s1
-    · rw [if_pos hd, bind_assoc]; exact first_ok P most o name path (dictNext P d) 0 p2 s2
-    · rw [if_neg (by simp [hd]), bind_assoc, bind_assoc]
+    · rw [if_pos hd]; exact first_ok P most o name path (dictNext P d) 0 p2 s2
+    · rw [if_neg (by simp [hd]), bind_assoc]
       refine bind_ask (fun it p3 s3 => ?_) p2 s2
       exact first_ok P most o name path (iterNext P d it) () p3 s3
 theorem fixImports_law : FixImportsLaw @fixImports := by

@@ -120,18 +120,18 @@ def iterNext (P : GParts ω) (d it : Nat) : Unit → Q ω (Option ((Nat × Nat) 
 def whichModule (P : GParts ω) (most : Nat) (o name : Nat) (path : List Txt) : Q ω Nat := match checkPath P o path with
   | .error e => .fail e
   | .ok _ => (P.opt o (txt "__module__")).bind fun m =>
-    let found : Q ω Nat := if m = none ∨ m = some P.noneObj then
-        P.sysModules.bind fun d =>
-          (if P.isDict d then search (dictNext P d) (fun x => checkModule P x.1 x.2 o path) most 0
-            else (P.iter d).bind fun it => search (iterNext P d it) (fun x => checkModule P x.1 x.2 o path) most ()).bind fun r => match r with
-              | some n => .pure n
-              | none => fun p s => let x := P.str (txt "__main__") s; (.ok x.1, p, x.2)
-      else .pure (m.getD 0)
-    found.bind fun m => fun p s => match P.imp m p s with
+    let use : Nat → Q ω Nat := fun m p s => match P.imp m p s with
       | (.error e, p, s) => (.error (if P.isImportErr e then pickling ("Can't pickle " ++ P.repr o ++ ": " ++ P.showExc e) else e), p, s)
       | (.ok module, p, s) => match getPath P module path p s with
         | (.error e, p, s) => (.error (if P.isAttrErr e then pickling ("Can't pickle " ++ P.repr o ++ ": it's not found as " ++ P.show' m ++ "." ++ P.show' name) else e), p, s)
         | (.ok x, p, s) => if x ≠ o then (.error (pickling ("Can't pickle " ++ P.repr o ++ ": it's not the same object as " ++ P.show' m ++ "." ++ P.show' name)), p, s) else (.ok m, p, s)
+    if m = none ∨ m = some P.noneObj then
+        P.sysModules.bind fun d =>
+          (if P.isDict d then search (dictNext P d) (fun x => checkModule P x.1 x.2 o path) most 0
+            else (P.iter d).bind fun it => search (iterNext P d it) (fun x => checkModule P x.1 x.2 o path) most ()).bind fun r => match r with
+              | some n => .pure n
+              | none => fun p s => let x := P.str (txt "__main__") s; use x.1 p x.2
+      else use (m.getD 0)
 def compatErr (m : String) : Exc := .py (.named "RuntimeError" m)
 /-- `fix_imports`, :3875-3934 -/
 def fixImports (P : GParts ω) (m n : Nat) : Q ω (Nat × Nat) := (P.names m n).bind fun r => match r with

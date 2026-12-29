@@ -8,7 +8,9 @@ Callbacks may raise, change lists, dicts, sets and bytearrays, `fast`, `bin` and
 The model gets the objects as numbers; the driver says which object it sees by its identity.
 """
 
+import _compat_pickle
 import _pickle
+import copyreg
 import re
 import struct
 import sys
@@ -33,6 +35,18 @@ def text(e):
     m = str(e.args[0]) if type(e) is KeyError else str(e)
     m = re.sub(r"\bat 0x[0-9a-f]+", "at 0x?", m)
     return "\x01".join([m] + [re.sub(r"\bat 0x[0-9a-f]+", "at 0x?", x) for x in getattr(e, "__notes__", [])])
+
+
+WORLD = [None]
+
+
+def dumping(f):
+    """`result(f)` with the tables of the case"""
+    undo = WORLD[0].patch()
+    try:
+        return result(f)
+    finally:
+        WORLD[0].unpatch(undo)
 
 
 def result(f):
@@ -96,16 +110,28 @@ class World:
                 world.tick("rex", self, proto)
                 return world.value(i, "rex")
 
-        K.__module__ = MOD
+        g = self.glob = case["glob"]
+        K.__module__ = MOD if g["kmod"] == "m" else g["kmod"]
         K.__qualname__ = K.__name__ = "K"
 
         def F():
             pass
 
-        F.__module__ = MOD
+        fm = next((s["mod"] for s in case["objs"] if s["k"] == "fn"), "m")
+        F.__module__ = MOD if fm == "m" else fm
         F.__qualname__ = F.__name__ = "F"
         self.K, self.F = K, F
-        M.K, M.F = K, F
+        for x in [x for x in vars(M) if not x.startswith("__")]:
+            delattr(M, x)
+
+        def N(cls):
+            pass
+
+        N.__module__ = MOD
+        N.__qualname__ = N.__name__ = "N"
+        M.K, M.N = K, N
+        if any(s["k"] == "fn" for s in case["objs"]):
+            M.F = F
         self.build(case["objs"])
         self.dtab = {K: self.dt}
 
@@ -153,7 +179,7 @@ class World:
             elif k == "fn":
                 o[i] = self.F
             elif k == "inst":
-                o[i] = self.K()
+                o[i] = object.__new__(self.K)
         for i, s in enumerate(specs):
             if s["k"] == "list":
                 o[i].extend(o[x] for x in s["items"])
@@ -164,7 +190,11 @@ class World:
         self.index = {id(x): i for i, x in enumerate(o)}
         for i, s in enumerate(specs):
             if s["k"] in ("cls", "fn", "inst"):
-                setattr(M, "G%d" % i, o[i])
+                h = types.SimpleNamespace(**{"B": o[i], "_A%d__p" % i: o[i], "__q__": o[i]})
+                h.C = h
+                for n, x in (("G", o[i]), ("\xc9", o[i]), ("A", h), ("W", Raw)):
+                    setattr(M, n + str(i), x)
+        self.K.__new__ = staticmethod(M.N)
         self.names = {}
 
     def name(self, x):
@@ -274,6 +304,76 @@ class World:
 
         return It()
 
+    def ref(self, x):
+        """An object of a reducer's answer"""
+        if type(x) is str:
+            return {"K": self.K, "bytearray": bytearray, "newobj": copyreg.__newobj__, "newobj_ex": copyreg.__newobj_ex__, "NoneType": type(None)}[x]
+        return None if x is None else self.o[x]
+
+    def patch(self):
+        """Fills the tables that the C pickler asks for names, and `sys.modules`."""
+        g, undo = self.glob, []
+
+        def put(d, k, v):
+            undo.append((d, k))
+            d[k] = v
+
+        for n, c in g["ext"]:
+            put(copyreg._extension_registry, (MOD, "".join(map(chr, n))), c)
+        for n, v in g["names"]:
+            put(_compat_pickle.REVERSE_NAME_MAPPING, (MOD, "".join(map(chr, n))), tuple(v) if type(v) is list else v)
+        if g["imports"] is not None:
+            v = g["imports"]
+            put(_compat_pickle.REVERSE_IMPORT_MAPPING, MOD, tuple(v) if type(v) is list else v)
+        if g["mods"]:
+            world = self
+
+            class Mod:
+                def __init__(self, name, kind):
+                    object.__getattribute__(self, "__dict__").update(_n=name, _k=kind)
+
+                def __getattribute__(self, a):
+                    d = object.__getattribute__(self, "__dict__")
+                    world.log.append(["get", d["_n"], list(map(ord, a))])
+                    if d["_k"] == "raise":
+                        raise Boom("get")
+                    if d["_k"] == "wrong":
+                        return Raw
+                    raise AttributeError(a)
+
+            class Mods:
+                def __init__(self, l):
+                    self.l = l
+
+                def get(self, n, default=None):
+                    return real.get(n, default)
+
+                def __contains__(self, n):
+                    return n in real
+
+                def __iter__(self):
+                    return iter([n for n, _ in self.l])
+
+                def __getitem__(self, n):
+                    world.log.append(["mod", n])
+                    x = dict(self.l)[n]
+                    if x == "getraise":
+                        raise Boom("mods")
+                    return x
+
+            real = sys.modules
+            l = [(MOD if n == "m" else n, None if k == "None" else M if k == "M" else k if k == "getraise" else Mod(n, k)) for n, k in g["mods"]["entries"]]
+            sys.modules = dict(l) if g["mods"]["exact"] else Mods(l)
+            undo.append((None, real))
+        return undo
+
+    def unpatch(self, undo):
+        for d, k in undo:
+            if d is None:
+                sys.modules = k
+            else:
+                del d[k]
+
     def value(self, i, key):
         j = self.script[key].get(str(i), {"k": "ni"})
         k = j["k"]
@@ -284,12 +384,13 @@ class World:
         if k == "str":
             r = self.names.get((i, key))
             if r is None:
-                r = self.names[(i, key)] = "".join(["G", str(i)])
+                r = self.names[(i, key)] = "".join(map(chr, j["name"] + [0x2603]))[:-1]
             return r
         if k == "tuple":
-            st = j.get("state")
-            return (bytearray, tuple(self.o[x] for x in j["args"]), None if st is None else self.o[st],
-                    self.iterate(j.get("li")), self.iterate(j.get("di")))
+            a = j["args"]
+            it = [self.iterate(j.get(k)) if type(j.get(k)) is dict else self.ref(j.get(k)) for k in ("li", "di")]
+            r = (self.ref(j["f"]), tuple(map(self.ref, a)) if type(a) is list else self.ref(a), self.ref(j.get("state")), *it, self.ref(j.get("set")), None)
+            return r[:j["len"]]
         return 5
 
 
@@ -319,6 +420,7 @@ def run_python(case):
 
 def run(case):
     w = World(case)
+    WORLD[0] = w
     d = {}
     if case["clspid"]:
         d["persistent_id"] = lambda self, x: w.pid(x)
@@ -359,15 +461,15 @@ def run(case):
         elif k == "dump" and half:
             r = "skip"  # an __init__ that failed at its last argument leaves a pickler that must not be used
         elif k == "dump":
-            r = result(lambda: p.dump(w.o[op["o"]]))
+            r = dumping(lambda: p.dump(w.o[op["o"]]))
             fresh = "ok" in r
         elif k in ("mdump", "mdumps"):
             w.in_module = True
             kw = dict(fix_imports=op["fix"], buffer_callback=w.cb if op["cb"] else None)
             if k == "mdump":
-                r = result(lambda: _pickle.dump(w.o[op["o"]], make_file(w, op["file"]), proto(op["proto"]), **kw))
+                r = dumping(lambda: _pickle.dump(w.o[op["o"]], make_file(w, op["file"]), proto(op["proto"]), **kw))
             else:
-                r = result(lambda: rle(_pickle.dumps(w.o[op["o"]], proto(op["proto"]), **kw)))
+                r = dumping(lambda: rle(_pickle.dumps(w.o[op["o"]], proto(op["proto"]), **kw)))
             w.in_module = False
         elif k == "setpid":
             if op["v"] is None:
@@ -515,7 +617,9 @@ def gen_objs(r):
                 m = r.choice([0, 1, 1, 2, 2, 3, 5])
                 s["items"] = [r.randrange(n) for _ in range(m)]
                 if r.random() < 0.02:
-                    s["items"] = [r.choice([0, 0, 0, 1, r.randrange(n)]) for _ in range(5)] * r.choice([200, 400]) + [0] * r.choice([0, 1, 2])
+                    one = r.randrange(n)
+                    one = 1 if len(str(objs[one].get("cps"))) > 999 or sum(x[1] for x in objs[one].get("data", [])) > 999 else one  # 400 times 64 KiB take minutes in the model
+                    s["items"] = [r.choice([0, 0, 0, 1, one]) for _ in range(5)] * r.choice([200, 400]) + [0] * r.choice([0, 1, 2])
             else:
                 s["items"] = [[a, r.randrange(n)] for a in pick(r, objs, hashable, n)]
     if r.random() < 0.06:  # deep, and perhaps a cycle
@@ -578,12 +682,60 @@ def gen_acts(r, objs, hashable):
     return out
 
 
+def gen_name(r, i):
+    return r.choice(["G%d"] * 6 + ["A%d.B"] * 2 + ["A%d.__p"] * 2 + ["A%d.C.C.B", "A%d.C.__p", "__A%d.__p", "A%d.__q__", "\xc9%d", "A%d.<locals>.x", "<locals>%d", "W%d", "nope%d", "A%d.nope", "A%d.C.nope.x", "A%d..B", ".G%d"]) % i
+
+
+def gen_glob(r, objs):
+    names = ["K", "F"] + [n for i, s in enumerate(objs) if s["k"] in ("inst", "cls", "fn") for n in ("G%d" % i, "G%d" % i, "A%d.B" % i, "A%d" % i, "A%d._A%d__p" % (i, i))]
+    names = [list(map(ord, n)) for n in names]
+    g = {"ext": [], "names": [], "imports": None, "mods": None, "kmod": r.choice(["m"] * 12 + [None, None, "nomod"])}
+    if r.random() < 0.15:
+        g["ext"] = [[n, r.choice([1, 255, 256, 65535, 65536, 2**31 - 1, 0, -1, 2**31, 2**70, "x"])] for n in uniq(r, names)]
+    if r.random() < 0.15:
+        g["names"] = [[n, r.choice([["pym", "PyG"], ["pym", "PyG"], ["pym", 5], [5, "x"], 5, "x", ["p\xe9", "x"]])] for n in uniq(r, names)]
+    if r.random() < 0.15:
+        g["imports"] = r.choice(["mm2", "mm2", "m\xe9", 5, ["a", "b"]])
+    for s in objs:
+        if s["k"] == "fn":
+            s["mod"] = r.choice(["m"] * 4 + [None, None, "nomod"])
+    if g["kmod"] is None or any(s["k"] == "fn" and s["mod"] is None for s in objs) or r.random() < 0.05:
+        l = [[n, r.choice(["None", "other", "other", "wrong", "raise" if r.random() < 0.3 else "other", "M"])] for n in r.sample(["__main__", "__mp_main__", "n1", "n2", "n3"], r.choice([0, 1, 2, 3, 5]))]
+        if r.random() < 0.8:
+            l.insert(r.randrange(len(l) + 1), ["m", "M"])
+        exact = r.random() < 0.5
+        if not exact and l and r.random() < 0.15:
+            r.choice(l)[1] = "getraise"
+        g["mods"] = {"exact": exact, "entries": l}
+    return g
+
+
+def uniq(r, names):
+    return [n for i, n in enumerate(names) if n not in names[:i] and r.random() < 0.7]
+
+
 def gen_value(r, objs, i, red):
     n = len(objs)
-    k = r.choice((["ni"] * 4 if red else []) + ["str", "tuple", "tuple", "tuple", "bad", "raise"])
+    k = r.choice((["ni"] * 4 if red else []) + ["str", "str", "tuple", "tuple", "tuple", "tuple", "bad", "raise"])
+    if k == "str":
+        return {"k": k, "name": list(map(ord, gen_name(r, i)))}
     if k != "tuple":
         return {"k": k}
-    j = {"k": k, "args": [r.randrange(n) for _ in range(r.choice([0, 1, 2]))]}
+    f = r.choice(["bytearray"] * 5 + ["newobj"] * 3 + ["newobj_ex"] * 3 + [r.randrange(n)])
+    if f == "newobj" and r.random() < 0.9:
+        a = [r.choice(["K"] * 6 + [r.randrange(n), "bytearray"])] + [r.randrange(n) for _ in range(r.choice([0, 1, 2]))]
+    elif f == "newobj_ex" and r.random() < 0.9:
+        of = lambda k: r.choice([i for i, s in enumerate(objs) if s["k"] == k] * 6 + [r.randrange(n)])
+        a = [r.choice(["K"] * 6 + ["NoneType", r.randrange(n)]), of("tuple"), of("dict")]
+    else:
+        a = [r.randrange(n) for _ in range(r.choice([0, 1, 2, 3]))]
+    if r.random() < 0.04:
+        a = r.randrange(n)
+    j = {"k": k, "f": f, "args": a, "len": r.choice([5, 5, 6])}
+    if r.random() < 0.05:
+        j["len"] = r.choice([0, 1, 2, 3, 4, 7])
+    if r.random() < 0.25:
+        j["set"] = r.choice(["bytearray", "bytearray", "K", r.randrange(n)])
     if r.random() < 0.3:
         j["state"] = r.randrange(n)
     for f in ("li", "di"):
@@ -596,6 +748,8 @@ def gen_value(r, objs, i, red):
             j[f] = {"items": [item() for _ in range(m)]}
             if r.random() < 0.2:
                 j[f]["raise"] = r.choice([0, 1, 2, m])
+        elif r.random() < 0.05:
+            j[f] = r.randrange(n)
     return j
 
 
@@ -608,7 +762,7 @@ def gen_case(r):
     objs, hashable = gen_objs(r)
     n = len(objs)
     # the order of sets and frozensets is that of the real ones; one object is not in the dict twice
-    case = {"mod": "pickle", "fn": "cw", "objs": objs, "clspid": r.random() < 0.3, "clsred": r.random() < 0.25, "clsdt": r.random() < 0.1}
+    case = {"mod": "pickle", "fn": "cw", "glob": gen_glob(r, objs), "objs": objs, "clspid": r.random() < 0.3, "clsred": r.random() < 0.25, "clsdt": r.random() < 0.1}
     big = n > 40
     script = {"write": {}, "pid": {}, "cb": {}, "rex": {}, "dt": {}, "red": {}}
     ids = [i for i, s in enumerate(objs) if s["k"] in ("str", "float")]

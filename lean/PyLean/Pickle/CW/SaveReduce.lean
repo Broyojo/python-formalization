@@ -66,7 +66,7 @@ def newobj (P : RParts ω) (a o : Nat) : Step ω := fun w s => match P.items a w
       if c ≠ cls then bad ("first argument to __newobj__() must be " ++ P.repr c ++ ", not " ++ P.repr cls)
       else seq [noteT P o " class" (P.save cls), fun w s => let t := P.tuple rest s; noteT P o " __new__ arguments" (P.save t.1) w t.2, put [0x81]]) w s
 /-- :4548-4619 -/
-def finish (P : RParts ω) (o : Nat) (state li di setter : Option Nat) : Step ω := fun w s =>
+def finishReduce (P : RParts ω) (o : Nat) (state li di setter : Option Nat) : Step ω := fun w s =>
   if P.seen w o then seq [put [0x30], P.memoGet o] w s
   else match P.memoPut o w s with
     | (.error e, w, s) => (.error e, w, s)
@@ -88,7 +88,7 @@ def saveReduce (P : RParts ω) (l : List Nat) (o : Nat) : Step ω := fun w s =>
     else if (opt 4).any (fun x => !P.isIter x) then bad ("fifth item of the tuple returned by __reduce__ must be an iterator, not " ++ P.fullName ((opt 4).getD 0)) w s
     else if (opt 5).any (fun x => !P.callable x) then bad ("sixth item of the tuple returned by __reduce__ must be callable, not " ++ P.fullName ((opt 5).getD 0)) w s
     else
-      let tail := finish P o (opt 2) (opt 3) (opt 4) (opt 5)
+      let tail := finishReduce P o (opt 2) (opt 3) (opt 4) (opt 5)
       if 2 ≤ w.proto then ask (P.name c) (fun n =>
         if n = some (some "__newobj_ex__") then seq [newobjEx P a o, tail]
         else if n = some (some "__newobj__") then seq [newobj P a o, tail]
@@ -177,9 +177,9 @@ theorem puts3 (a b c : UInt8) (l : List (Step ω)) : seq (put [a] :: put [b] :: 
   cases ho : w.out with
   | none => simp [ho]
   | some x => cases hf : w.framing <;> cases hr : w.frame <;> simp [ho, hf, hr]
-theorem tail_eq {P : RParts ω} {o st li di se t} (h : Tail P o st li di se t) : t = finish P o st li di se := by
+theorem tail_eq {P : RParts ω} {o st li di se t} (h : Tail P o st li di se t) : t = finishReduce P o st li di se := by
   funext w s
-  unfold finish
+  unfold finishReduce
   cases hs : P.seen w o with
   | true => rw [if_pos rfl]; exact (h w s).1 hs
   | false =>
