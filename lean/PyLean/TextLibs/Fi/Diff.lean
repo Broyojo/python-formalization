@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Fi.Small
+import PyLean.TextLibs.Fi.Hooks
 import PyLean.TextLibs.Tm.Diff
 
 /-! Handler for the cases of difftest/textlibs_fileinput.py -/
@@ -28,6 +28,9 @@ def fop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "nextTurns", [o] => return total (loopM (turn true o) 400 ())
   | "readTurns", [o] => return total (loopM (turn false o) 400 ())
   | "nextfile", [o] => return nextfile o
+  | "compressed", [f, m] => return compressed (f, m, x 0, x 1)
+  | "encoded", [e] => return encoded (e, x 0)
+  | "hooked", [e, f, m] => return hooked ((e, x 0), f, m)
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

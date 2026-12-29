@@ -109,6 +109,35 @@ op("nextTurns", FI.__next__, weight=4)
 op("readTurns", FI.readline, weight=4)
 op("nextfile", FI.nextfile, weight=8)
 
+MODES = lambda w: w.rng.choice(["r", "rb", "", "br", None, b"rb", w.some(), w.some()])
+
+
+def hook(name, f, first, names, weight=1):
+    """hook_compressed or hook_encoded, with the modules that they import"""
+    def run_op(w):
+        w.bad = w.rng.choice(BAD)
+        a = first(w)
+        l, call = given(w, *names, some=lambda w, n: w.rng.choice([None, "utf-8", "", w.some()]))
+        ext = lambda w: w.rng.choice([".gz", ".gz", ".bz2", ".bz2", ".txt", "", w.some()])
+        path = types.SimpleNamespace(splitext=w.fn("os.path.splitext", lambda w: w.rng.choice([("a", ext(w))] * 9 + [("a",), None, w.some()]), [TypeError]))
+        a_module = lambda w: X(w, {"open": meth(), "BZ2File": meth()})
+
+        def start():
+            with Patch((I, "os", NS(path=path)), (I, "io", NS(TextIOWrapper=w.fn("io.TextIOWrapper", some, [LookupError, ValueError]))), (I, "open", w.fn("open", some, [OSError, LookupError, FileNotFoundError]))), \
+                 Patch(F.importing(w, "gzip", a_module)), Patch(F.importing(w, "bz2", a_module)):
+                return w.born(call(f(a)))
+        return Left(a, *l), None, [], start, []
+    F.OPS[name], F.WEIGHTS[name] = run_op, weight
+
+
+def parts(h):
+    return h.__name__, *(c.cell_contents for c in h.__closure__)
+
+
+hook("compressed", lambda a: lambda *v, **k: I.hook_compressed(*a, **dict(zip(("encoding", "errors"), v)), **k), lambda w: [w.some(), MODES(w)], ("encoding", "errors"), 6)
+hook("encoded", lambda a: lambda *v, **k: parts(I.hook_encoded(*a, *v, **k)), lambda w: [w.some()], ("errors",), .4)
+hook("hooked", lambda a: lambda *v, **k: I.hook_encoded(a[0], *v, **k)(*a[1:]), lambda w: [w.some(), w.some(), MODES(w)], ("errors",))
+
 U.OPS.clear()
 U.OPS.update(F.OPS)
 U.WEIGHTS.clear()

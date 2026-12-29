@@ -24,6 +24,6 @@ Lib/fileinput.py	380	381	FileInput.filelineno	filelineno(self)	todo	fileinput-me
 Lib/fileinput.py	383	390	FileInput.fileno	fileno(self)	todo	fileinput-methods	awaiting re-review (lean/PyLean/TextLibs/Fi)
 Lib/fileinput.py	392	393	FileInput.isfirstline	isfirstline(self)	todo	fileinput-methods	awaiting re-review (lean/PyLean/TextLibs/Fi)
 Lib/fileinput.py	395	396	FileInput.isstdin	isstdin(self)	todo	fileinput-methods	awaiting re-review (lean/PyLean/TextLibs/Fi)
-Lib/fileinput.py	401	417	hook_compressed	hook_compressed(filename, mode, *, encoding=None, errors=None)	todo		
-Lib/fileinput.py	420	423	hook_encoded	hook_encoded(encoding, errors=None)	todo		
+Lib/fileinput.py	401	417	hook_compressed	hook_compressed(filename, mode, *, encoding=None, errors=None)	todo	fileinput-hooks	awaiting re-review (lean/PyLean/TextLibs/Fi)
+Lib/fileinput.py	420	423	hook_encoded	hook_encoded(encoding, errors=None)	todo	fileinput-hooks	awaiting re-review (lean/PyLean/TextLibs/Fi)
 Lib/fileinput.py	426	439	_test	_test()	todo		

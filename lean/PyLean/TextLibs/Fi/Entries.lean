@@ -1,8 +1,8 @@
 import PyLean.Registry
 import PyLean.TextLibs.Tm.Entries
-import PyLean.TextLibs.Fi.WrongSmall
+import PyLean.TextLibs.Fi.WrongHooks
 
-/-! The entries of Lib/fileinput.py; __init__, _readline, the two hooks and _test have none. -/
+/-! The entries of Lib/fileinput.py; __init__, _readline and _test have none. -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Fi
 
@@ -15,8 +15,10 @@ def MethodsHere : Prop := ViaCloseL viaClose ∧ CloseML closeM ∧ EnterL itsel
 theorem methodsHere : MethodsHere := ⟨obeys fun _ _ _ _ => viaClose_iff, obeys fun _ _ _ _ => close_iff, obeys fun _ _ _ _ => itself_iff, obeys fun _ _ _ _ => viaClose_iff, obeys fun _ _ _ _ => itself_iff, obeys fun _ _ _ _ => give_iff, obeys fun _ _ _ _ => line_iff, obeys fun _ _ _ _ => give_iff, obeys fun _ _ _ _ => noMinus_iff, obeys fun _ _ _ _ => firstLine_iff, obeys fun _ _ _ _ => give_iff⟩
 def LoopsHere : Prop := (∀ o, NextL o fun n => loopM (turn true o) n ()) ∧ (∀ o, ReadlineL o fun n => loopM (turn false o) n ()) ∧ NextfileL nextfile
 theorem loopsHere : LoopsHere := ⟨fun _ => loop_from turn_iff (), fun _ => loop_from turn_iff (), obeys fun _ _ _ _ => nextfile_iff⟩
-def fiFrame : String := " Limits of these entries: the class FileInput, os.unlink and the methods and attributes of an object are calls of the outside, which keep their arguments and may raise. `del self._readline` is such a call too, delattr. An object that has an __iadd__ of its own is not modelled: += asks +. An object of a subclass of str or int is an object, whose operators are asked. A list and a tuple with the same members are one value here, so that _files becomes a tuple and no list is said only in words."
-def fiTest : String := " Difftest: difftest/textlibs_fileinput.py, 100% on seeds 9001 to 9004 with 100000 cases each: the real function runs on objects that write down each call and give or raise something made at random; the model gets the same answers and must make the same calls and give the same outcome. No file is opened, renamed or removed."
+def HooksHere : Prop := CompressedL compressed ∧ EncodedL encoded ∧ HookedL hooked
+theorem hooksHere : HooksHere := ⟨obeys fun _ _ _ _ => compressed_iff, obeys fun _ _ _ _ => encoded_iff, obeys fun _ _ _ _ => hooked_iff⟩
+def fiFrame : String := " Limits of these entries: the class FileInput, os, io, gzip, bz2, open, `import` and the methods and attributes of an object are calls of the outside, which keep their arguments and may raise. `del self._readline` is such a call too, delattr. An object that has an __iadd__ of its own is not modelled: += asks +. An object of a subclass of str or int is an object, whose operators are asked. A list and a tuple with the same members are one value here, so that _files becomes a tuple and no list is said only in words."
+def fiTest : String := " Difftest: difftest/textlibs_fileinput.py, 100% on seeds 9101 to 9104 with 100000 cases each: the real function runs on objects that write down each call and give or raise something made at random; the model gets the same answers and must make the same calls and give the same outcome. No file is opened, renamed or removed."
 
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Fi
 namespace PyLean.TextLibs
@@ -34,5 +36,9 @@ def fiEntries : List Entry := [
   { id := "fileinput-loops", pyFile := "Lib/fileinput.py", pyFns := ["FileInput.__next__", "FileInput.nextfile", "FileInput.readline"]
     statement := "__next__() and readline(): while True: line = self._readline(); a true line is given after _filelineno has become _filelineno + 1; for another one self.nextfile() is called and the loop goes on when self._file is true, and when it is not, __next__ raises StopIteration without a text and readline() gives that line itself. The law is of runs of any length: what a bounded run gives is what the loop gives, and each run that ends is found with some bound. nextfile(): _savestdout becomes None and sys.stdout the old one when that was true; _output becomes None and the old one is closed when true; then, also when this raised, _file becomes None, `del self._readline` is tried (AttributeError is dropped), the old file is closed when it is true and _isstdin is not; then, also when this raised, _backupfilename becomes None, and when the old one is true and _backup is not, os.unlink() of it is tried (OSError is dropped); _isstdin is False. The answer is None. An exception of a later part takes the place of an earlier one; when a later part raises, what stands behind it in that part is not done."
     source := "Lib/fileinput.py:249-298", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Fi.LoopsHere, thm := some ``Pdb.Out.Dt.Ut.Sl.Fi.loopsHere
-    notes := "Fi/Small.lean. Limit: the __context__ of an exception that takes the place of another is not modelled. Wrong functions refuted: next_wrong1 to 4, nextfile_wrong1 to 9, readline_wrong1 to 4 (Fi/WrongSmall.lean)." ++ utFrame ++ fiFrame ++ fiTest }]
+    notes := "Fi/Small.lean. Limit: the __context__ of an exception that takes the place of another is not modelled. Wrong functions refuted: next_wrong1 to 4, nextfile_wrong1 to 9, readline_wrong1 to 4 (Fi/WrongSmall.lean)." ++ utFrame ++ fiFrame ++ fiTest },
+  { id := "fileinput-hooks", pyFile := "Lib/fileinput.py", pyFns := ["hook_compressed", "hook_encoded"]
+    statement := "hook_compressed(filename, mode, *, encoding=None, errors=None): when encoding is None and 'b' is not in mode, encoding is 'locale'. ext = os.path.splitext(filename)[1]. For '.gz' gzip is imported and the stream is gzip.open(filename, mode), for '.bz2' bz2 is imported and it is bz2.BZ2File(filename, mode); for another one the answer is open(filename, mode, encoding=encoding, errors=errors). When 'b' is not in mode, asked once more, the answer is io.TextIOWrapper(stream, encoding=encoding, errors=errors), else the stream itself. A mode of bytes is TypeError \"a bytes-like object is required, not 'str'\", and None or an int is that of `in`; each exception goes on. hook_encoded(encoding, errors=None) calls nothing and gives the function openhook, which keeps the two values; openhook(filename, mode) is open(filename, mode, encoding=encoding, errors=errors)."
+    source := "Lib/fileinput.py:401-423", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Fi.HooksHere, thm := some ``Pdb.Out.Dt.Ut.Sl.Fi.hooksHere
+    notes := "Fi/Hooks.lean. Limits: a bytearray or a memoryview as mode is out of scope; that each call of hook_encoded makes a new function is said only in words. Wrong functions refuted: compressed_wrong1 to 10, encoded_wrong1 to 4, hooked_wrong1 to 4 (Fi/WrongHooks.lean)." ++ utFrame ++ fiFrame ++ fiTest }]
 end PyLean.TextLibs
