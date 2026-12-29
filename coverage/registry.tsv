@@ -9786,3 +9786,14 @@ easy-c-action-helpers	proven	Parser/action_helpers.c	_PyPegen_dummy_name,_PyPege
 easy-c-warnings	proven	Python/_warnings.c	warnings_get_state,get_frame_filename
 easy-operator-is	proven	Lib/operator.py	is_,is_not,is_none,is_not_none
 easy-c-bytecodes	proven	Python/bytecodes.c	opcode:LOAD_FAST,opcode:LOAD_FAST_BORROW,opcode:LOAD_CONST,opcode:LOAD_SMALL_INT,opcode:PUSH_NULL,opcode:END_SEND,opcode:_LOAD_CONST_INLINE,opcode:_LOAD_CONST_INLINE_BORROW
+xmlrpc-server-html	proven	Lib/xmlrpc/server.py	ServerHTMLDoc.markup,ServerHTMLDoc.docroutine,ServerHTMLDoc.docserver,XMLRPCDocGenerator.generate_html_documentation
+imaplib-quote	proven	Lib/imaplib.py	_paren_depth,IMAP4._atom,IMAP4._sequence_set,IMAP4._set_quote,IMAP4._fetch_parts,IMAP4._quote,IMAP4._astring,IMAP4._list_mailbox
+imaplib-authenticator	proven	Lib/imaplib.py	_Authenticator.__init__,_Authenticator.process,_Authenticator.encode,_Authenticator.decode
+imaplib-dates	proven	Lib/imaplib.py	Internaldate2tuple,Int2AP,ParseFlags,Time2Internaldate,__getattr__
+imaplib-command	proven	Lib/imaplib.py	IMAP4._match,IMAP4._new_tag,IMAP4._get_line,IMAP4._append_untagged,IMAP4._check_bye,IMAP4._command,IMAP4._simple_command
+imaplib-answer	proven	Lib/imaplib.py	IMAP4._command_complete,IMAP4._get_capabilities,IMAP4._refresh_capabilities,IMAP4._get_response,IMAP4._get_tagged_response,IMAP4._untagged_response
+imaplib-verbs	proven	Lib/imaplib.py	IMAP4.check,IMAP4.copy,IMAP4.create,IMAP4.delete,IMAP4.deleteacl,IMAP4.proxyauth,IMAP4.rename,IMAP4.setacl,IMAP4.subscribe,IMAP4.unsubscribe,IMAP4.noop,IMAP4.xatom,IMAP4.append
+imaplib-lookups	proven	Lib/imaplib.py	IMAP4.capability,IMAP4.expunge,IMAP4.namespace,IMAP4.fetch,IMAP4.getacl,IMAP4.getannotation,IMAP4.getquota,IMAP4.myrights,IMAP4.partial,IMAP4.setquota,IMAP4.status,IMAP4.setannotation,IMAP4.store,IMAP4.sort,IMAP4.thread,IMAP4.search,IMAP4.getquotaroot,IMAP4.recent,IMAP4.response,IMAP4.list,IMAP4.lsub
+imaplib-session	proven	Lib/imaplib.py	IMAP4.login,IMAP4.authenticate,IMAP4.login_cram_md5,IMAP4._CRAM_MD5_AUTH,IMAP4.logout,IMAP4.select,IMAP4.enable,IMAP4.starttls,IMAP4.idle,IMAP4.uid,IMAP4.close,IMAP4.unselect
+imaplib-idle	proven	Lib/imaplib.py	Idler.__init__,Idler.__enter__,Idler.__exit__,Idler.__iter__,Idler._pop,Idler.__next__,Idler.burst
+imaplib-stream	proven	Lib/imaplib.py	IMAP4_SSL.__init__,IMAP4_SSL._create_socket,IMAP4_SSL.open,IMAP4_stream.__init__,IMAP4_stream.open,IMAP4_stream.read,IMAP4_stream.readline,IMAP4_stream.send,IMAP4_stream.shutdown
