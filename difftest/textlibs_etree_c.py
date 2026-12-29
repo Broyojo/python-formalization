@@ -106,21 +106,26 @@ class Case:
             self.facs[k] = mk if k in ("mk", "endmk", "datamk") else (lambda *a: mk(*a, type=Sub)) if k == "sub" else boom if k == "raise" else (lambda *a: a) if k == "tup" else lambda *a: self.ref(int(k[4:]))
         return self.facs[k]
 
-    def set_events(self, parser):
-        case = self
+    def queue(self):
+        case, kind = self, self.kind
 
         class Queue:
             def append(self, event):
-                if case.kind == "raise":
+                if kind == "raise":
                     raise Boom(56)
-                if case.kind == "data":
+                if kind == "data":
                     case.tb.data("ev")
                 case.events.append(event)
-        parser._setevents(self.events if self.kind == "list" else Queue(), None if self.names == "-" else self.names.split(","))
+        return self.events if self.kind == "list" else Queue()
+
+    def set_events(self, parser):
+        parser._setevents(self.queue(), None if self.names == "-" else self.names.split(","))
 
     def build(self, op, raw):
         """One call on the TreeBuilder"""
         op, *more = op.split("|")
+        if op in PARSER_OPS:
+            return self.on_parser(op, *raw)
         if op == "events":
             self.kind, self.names = more
             return self.set_events(ET.XMLParser(target=self.tb))
@@ -148,6 +153,85 @@ class Case:
                 return setattr(a[0], "text", a[1]) if op == "bsettext" else getattr(a[0], op[1:])
             return None
         return getattr(self.tb, op)(*a)
+
+    def item(self, j):
+        if isinstance(j, list):
+            return "".join(map(chr, j[1])) if j[0] == "s" else bytes(j[1])
+        return self.ref(j)
+
+    def on_parser(self, op, *raw):
+        """One call on the parser of the case"""
+        d = raw[0] if raw else None
+        if op == "pnew":
+            class Method(ET.XMLParser):
+                def doctype(self, *a):
+                    raise Boom(71)
+
+            class Raises(ET.XMLParser):
+                @property
+                def doctype(self):
+                    raise Boom(70)
+            c = [ET.XMLParser, Method, Raises][d]
+            self.parser = c.__new__(c, 5, x=6)
+            return None
+        p = self.parser
+        if op == "pinit":
+            def method(i):
+                def f(*a):
+                    self.events.append((METHODS[i], *a))
+                    if i in d["raise"]:
+                        raise Boom(60 + i)
+                    return "fin" if i == 8 else None
+                return f
+
+            class Target:
+                def __getattr__(self, n):
+                    if d["badget"] is not None and n == METHODS[d["badget"]]:
+                        raise Boom(80 + d["badget"])
+                    raise AttributeError(n)
+            kw = {}
+            if d["methods"] == "tb":
+                kw["target"] = self.tb
+            elif d["methods"] is not None:
+                kw["target"] = Target()
+                for i in d["methods"]:
+                    setattr(kw["target"], METHODS[i], method(i))
+            if d["encoding"]:
+                kw["encoding"] = d["encoding"]
+            p.__init__(**kw)
+            p.entity.update({"".join(map(chr, k)): self.ref(v) for k, v in d["entity"]})
+            return None
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("error" if self.strict else "always")
+            try:
+                if op == "pfeed":
+                    return p.feed(self.item(d))
+                if op == "pclose":
+                    return p.close()
+                if op == "pflush":
+                    return p.flush()
+                if op == "pversion":
+                    return p.version
+                if op == "pwhole":
+                    left = None if d is None else [x if x == "raise" else (self.item(x),) for x in d]
+
+                    class File:
+                        def read(self, n):
+                            assert type(n) is int and n == 65536
+                            if not left:
+                                return ""
+                            x = left.pop(0)
+                            if x == "raise":
+                                raise Boom(57)
+                            return x[0]
+                    return p._parse_whole(None if d is None else File())
+                if isinstance(d["queue"], str):
+                    self.kind = d["queue"]
+                q = self.queue() if isinstance(d["queue"], str) else self.ref(d["queue"])
+                e = d["events"]
+                return p._setevents(q) if e is None else p._setevents(q, [self.item(x) for x in e] if isinstance(e, list) else self.ref(e))
+            finally:
+                self.warned += sum(1 if w.filename == __file__ and w.category is RuntimeWarning else 1000 for w in log)
 
     def feed(self, d):
         """One document for a new parser; the target is the TreeBuilder, or an object that has some of the methods"""
@@ -240,7 +324,8 @@ class Case:
 
 
 ABSENT = object()
-METHODS = ["start_ns", "end_ns", "start", "data", "end", "comment", "pi", "doctype"]
+METHODS = ["start_ns", "end_ns", "start", "data", "end", "comment", "pi", "doctype", "close"]
+PARSER_OPS = ["pnew", "pinit", "pfeed", "pclose", "pflush", "pversion", "pwhole", "psetev"]
 
 
 def make_x(case, scripts):
@@ -372,7 +457,7 @@ def run_python(case):
         for op, *args in case["ops"]:
             held = None
             try:
-                a = [c.ref(r) for r in args] if case["fn"] not in ("etc.build", "etc.expat") else None
+                a = [c.ref(r) for r in args] if case["fn"] not in ("etc.build", "etc.expat", "etc.parser") else None
                 if op == "setitem":
                     # e[5:2] = [x] writes a child twice and counts it once (bug textlibs-etree-slice-backward-dup): some more references to each element keep the interpreter whole.
                     for x in c.els + c.results:
@@ -414,7 +499,7 @@ def run_python(case):
         out.append(r)
     for x in c.els + c.objs:
         state.append(ser(x, seen, keep))
-    if case["fn"] in ("etc.build", "etc.expat"):
+    if case["fn"] in ("etc.build", "etc.expat", "etc.parser"):
         state.append(ser(c.events, seen, keep))
     return {"ok": [out, state, warned + c.warned]}
 
@@ -424,26 +509,29 @@ TEXTS = ["", "a", "b", "tag", "*", "{}", "{}a", "{*}", "{*}b", "{u}a", "{u/v}a",
 INTS = [0, 1, -1, 2, -2, 3, 4, 5, -5, 7, -8, 2**31, 2**63 - 1, 2**63, -2**63, -2**63 - 1, 2**64, -2**64, 2**64 + 1]
 
 
-def gen_document(rng, anything):
+def gen_document(rng, anything, plain=False):
     """A document on one line, and what expat calls for it. The names that expat gives are `uri}name`."""
     pick, chance = rng.choice, lambda p: rng.random() < p
     utf = lambda t: list(t.encode())
     names = ["a", "b", "é", "tag", "text", "x" * 70, "ж" * 60]
     uris = ["u", "u/v", "é", "{u"]  # expat itself refuses a URI with its separator, "}"
     texts = ["x", "abc", "é", "\U0001f600", "}", "{u}a", "b c", "]"]
-    doc, calls = [], []
+    if plain:
+        names, uris = ["a", "b", "tag", "text", "x" * 70], ["u", "u/v", "é"]
+    doc, calls, parts = [], [], []
     outside = False
 
     def piece(t, *c):
         doc.append(t)
         calls.extend(c)
+        parts.append([utf(t), list(c)])
 
     def misc():
         if chance(0.5):
             t = pick(["", "c", "é", " a } "])
             piece(f"<!--{t}-->", ["comment", utf(t)])
         else:
-            n, t = pick(["t", "é", "a}"[:1]]), pick(["", "d", "d é", "?"])
+            n, t = pick(["t", "t" if plain else "é", "a}"[:1]]), pick(["", "d", "d é", "?"])
             piece(f"<?{n} {t}?>" if t else f"<?{n}?>", ["pi", utf(n), utf(t)])
 
     def element(depth, default):
@@ -489,10 +577,10 @@ def gen_document(rng, anything):
                 continue
             before = k
         piece(f"</{tag}>", ["end", full], *[["end_ns", b(p)] for p, u in reversed(ns)])
-    entities = ["e", "é1", "y" * 120, "ж" * 60, "eж" + "ж" * 58]
+    entities = ["e", "é1", "y" * 120, "ж" * 60, "eж" + "ж" * 58] if not plain else ["e", "y" * 120]
     known = [[list(map(ord, n)), pick(anything)] for n in entities if chance(0.75)]
     if chance(0.6):
-        n = pick(["r", "é"])
+        n = pick(["r", "r" if plain else "é"])
         s, q = pick(["s", "a}b", "é", ""]), pick(["p", "a b"])
         k = pick(["", "SYSTEM", "SYSTEM", "PUBLIC"])
         outside = k != ""
@@ -502,13 +590,80 @@ def gen_document(rng, anything):
     element(0, "")
     if chance(0.2):
         misc()
-    return "".join(doc), calls, known
+    return "".join(doc), calls, known, parts
+
+
+def gen_parser(rng, ops, objs, pool, anything, new):
+    """A parser, one document in pieces of whole tokens, and other calls between them"""
+    pick, chance = rng.choice, lambda p: rng.random() < p
+    some_of = lambda p: [i for i in range(9) if chance(p)]
+    kind = lambda r: "el" if r < 0 else objs[r][0]
+    no_text = [r for r in anything if kind(r) not in ("str", "bytes")]
+    no_data = [r for r in anything if kind(r) != "bytes" and not (kind(r) == "str" and not objs[r][2])]
+
+    def other():
+        k = pick(["pflush", "pflush", "pversion", "psetev", "psetev", "bad"])
+        if k == "bad":
+            ops.append(["pfeed", pick([pick(no_text), pick(no_text), ["s", [0xD800]], ["s", []], ["b", []]])])
+        elif k == "psetev":
+            names = ["start", "end", "comment", "pi", "start-ns", "end-ns"]
+            t = lambda n: [pick("sssb"), list(map(ord, n + ("\0x" if chance(0.05) else "")))]
+            e = None if chance(0.2) else [t(n) for n in rng.sample(names, rng.randint(0, 6))]
+            if e and chance(0.25):
+                e[rng.randrange(len(e))] = pick([["s", []], ["s", [0xD800]], ["s", list(map(ord, "Start"))], ["s", [233]], ["b", [255]], pick(anything), 0])
+            if chance(0.1):
+                e = pick(anything)
+            ops.append(["psetev", {"queue": pick(["list", "list", "list", "data", "raise"]) if chance(0.93) else 0, "events": e}])
+        else:
+            ops.append([k])
+
+    ops.append(["pnew", pick([0, 0, 1, 2])])
+    if chance(0.1):
+        ops.append(pick([["pclose"], ["pflush"], ["pfeed", 0], ["pwhole", None], ["psetev", {"queue": 0, "events": 0}], ["pversion"]]))
+    for _ in range(pick([1, 1, 1, 2])):
+        latin = chance(0.25)
+        _, _, known, parts = gen_document(rng, anything, latin)
+        cut = rng.randint(1, len(parts)) if chance(0.15) else len(parts)
+        init = {"methods": pick([None, None, "tb", "tb", some_of(0.8), some_of(0.8)]), "raise": some_of(0.06), "badget": rng.randrange(9) if chance(0.1) else None, "encoding": "iso-8859-1" if latin else pick([None, "utf-8"]), "doc": parts, "entity": known}
+        init["doctype"] = ops[-1][1] if ops[-1][0] == "pnew" else next(o[1] for o in reversed(ops) if o[0] == "pnew")
+        ops.append(["pinit", init])
+        parts = parts[:cut]
+        while parts and parts[-1][0][-1] == 93:
+            parts.pop()
+        chunks, now = [], []
+        for i, (b, _) in enumerate(parts):
+            now += b
+            # expat keeps a last `]` until it sees what follows, so no piece ends with one.
+            if i == len(parts) - 1 or b[-1] != 93 and chance(0.3):
+                chunks.append(now)
+                now = []
+        # Bytes of latin-1 stay bytes; the text of a str is told to be UTF-8.
+        as_item = lambda b: ["s", list(map(ord, bytes(b).decode()))] if chance(0.5) else ["b", b]
+        while chance(0.4):
+            other()
+        if chance(0.35):
+            items = [as_item(b) for b in chunks]
+            if chance(0.15):
+                items.insert(rng.randint(0, len(items)), pick(["raise", pick(no_data), pick(no_data), ["s", []], ["b", []], ["s", [0xD800] if not latin else []]]))
+            ops.append(["pwhole", items])
+        else:
+            for b in chunks:
+                ops.append(["pfeed", as_item(b)])
+                if chance(0.2):
+                    other()
+            if chance(0.8):
+                ops.append(["pclose"])
+        while chance(0.2):
+            ops.append(pick([["pclose"], ["pflush"]]))
+        # What expat says to a single letter is written down in the model for one letter at the end of a script only (after an error the column moves).
+        if chance(0.2):
+            ops.append(pick([["pfeed", ["s", [97]]], ["pwhole", [["s", [97]]]]]))
 
 
 def gen_case(rng):
     pick, chance = rng.choice, lambda p: rng.random() < p
     n_el = rng.randint(1, 5)
-    group = pick(["make", "methods", "deep", "search", "subs", "mixed", "build", "expat"])
+    group = pick(["make", "methods", "deep", "search", "subs", "mixed", "build", "expat", "parser"])
     # A search does not end on an element inside of itself, and a deep copy ends with a RecursionError: at the beginning an element has only later ones, and an object only the last one, which has no parts.
     tree = group in ("deep", "search")
     objs = [["none"]]
@@ -606,7 +761,7 @@ def gen_case(rng):
         els.append(e)
     ops = []
     makes = []
-    if group in ("build", "expat"):
+    if group in ("build", "expat", "parser"):
         def factory():
             return pick(["mk", "mk", "mk", "sub", "sub", "raise", "tup", "endmk", "datamk", "ret:%d" % pick(pool), "ret:%d" % el()])
         some_fac = lambda p: factory() if chance(p) else 0
@@ -621,9 +776,11 @@ def gen_case(rng):
         if chance(0.6):
             ops.append(events())
         for _ in range(rng.randint(1, 3) if group == "expat" else 0):
-            text_, calls, known = gen_document(rng, pool + [el()])
+            text_, calls, known, _ = gen_document(rng, pool + [el()])
             some_of = lambda p: [i for i in range(8) if chance(p)]
             ops.append(["feed", {"text": text_, "calls": calls, "entity": known, "methods": None if chance(0.5) else some_of(0.8), "raise": some_of(0.1), "doctype": pick([0, 0, 1, 2])}])
+        for _ in range(rng.randint(1, 2) if group == "parser" else 0):
+            gen_parser(rng, ops, objs, pool, anything + [el()], new)
         for _ in range(rng.randint(2, 12) if group == "build" else 0):
             op = pick(["start"] * 5 + ["data"] * 6 + ["end"] * 4 + ["comment", "comment", "pi", "pi", "close", "ns", "datab", "datab", "btext", "btail", "bsettext", "bsettext", "init2", "setfac", "events"])
             plain = [i for i in dicts if objs[i][1] in ("dict", "SubD")] or kws
@@ -631,7 +788,7 @@ def gen_case(rng):
                         "pi": lambda: ["pi", value(), None if chance(0.3) else value()], "close": lambda: ["close"], "ns": lambda: ["ns"],
                         "datab": lambda: ["datab"] + [rng.randint(97, 122) for _ in range(pick([0, 1, 1, 1, 2, 3]))], "btext": lambda: ["btext", done()], "btail": lambda: ["btail", done()],
                         "bsettext": lambda: ["bsettext", done(), value()], "init2": lambda: ["init2"] + fresh(), "setfac": lambda: ["setfac"] + [some_fac(0.6) if chance(0.8) else some() for _ in range(2)], "events": events}[op]())
-        return {"mod": "textlibs", "fn": "etc." + group, "objs": objs, "els": els, "ops": ops, "strict": group == "expat" and chance(0.3)}
+        return {"mod": "textlibs", "fn": "etc." + group, "objs": objs, "els": els, "ops": ops, "strict": group in ("expat", "parser") and chance(0.3)}
     for n in range(rng.randint(1, 5)):
         names = {"make": ["tag", "text", "tail", "attrib", "settag", "settext", "settail", "setattrib", "Element", "Sub", "init", "SubElement", "Element", "init", "SubElement"],
                  "methods": ["clear", "copy", "iterall", "sizeof", "getstate", "setstate", "get", "bool", "len", "keys", "items", "makeelement", "repr", "set", "set", "attrib"],
