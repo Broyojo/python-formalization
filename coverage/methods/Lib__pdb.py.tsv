@@ -68,15 +68,15 @@ Lib/pdb.py	1268	1273	Pdb._colorize_code	_colorize_code(self, code)	todo	pdb-old-
 Lib/pdb.py	1277	1278	Pdb.message	message(self, msg, end='\\n')	modelled	pdb-message	
 Lib/pdb.py	1280	1281	Pdb.error	error(self, msg)	modelled	pdb-message	
 Lib/pdb.py	1285	1288	Pdb.set_convenience_variable	set_convenience_variable(self, frame, name, value)	modelled	pdb-move	
-Lib/pdb.py	1294	1316	Pdb.rlcompleter	rlcompleter(self)	todo		
-Lib/pdb.py	1318	1331	Pdb.completenames	completenames(self, text, line, begidx, endidx)	todo		
-Lib/pdb.py	1333	1350	Pdb._complete_location	_complete_location(self, text, line, begidx, endidx)	todo		
-Lib/pdb.py	1352	1357	Pdb._complete_bpnumber	_complete_bpnumber(self, text, line, begidx, endidx)	todo		
-Lib/pdb.py	1359	1389	Pdb._complete_expression	_complete_expression(self, text, line, begidx, endidx)	todo		
-Lib/pdb.py	1391	1397	Pdb._complete_indentation	_complete_indentation(self, text, line, begidx, endidx)	todo		
-Lib/pdb.py	1399	1404	Pdb.complete_multiline_names	complete_multiline_names(self, text, line, begidx, endidx)	todo		
-Lib/pdb.py	1406	1418	Pdb.completedefault	completedefault(self, text, line, begidx, endidx)	todo		
-Lib/pdb.py	1421	1434	Pdb._enable_rlcompleter	_enable_rlcompleter(self, ns)	todo		
+Lib/pdb.py	1294	1316	Pdb.rlcompleter	rlcompleter(self)	todo	pdb-complete	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1318	1331	Pdb.completenames	completenames(self, text, line, begidx, endidx)	todo	pdb-complete	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1333	1350	Pdb._complete_location	_complete_location(self, text, line, begidx, endidx)	todo	pdb-complete	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1352	1357	Pdb._complete_bpnumber	_complete_bpnumber(self, text, line, begidx, endidx)	todo	pdb-complete	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1359	1389	Pdb._complete_expression	_complete_expression(self, text, line, begidx, endidx)	todo	pdb-complete	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1391	1397	Pdb._complete_indentation	_complete_indentation(self, text, line, begidx, endidx)	todo	pdb-complete	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1399	1404	Pdb.complete_multiline_names	complete_multiline_names(self, text, line, begidx, endidx)	todo	pdb-complete	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1406	1418	Pdb.completedefault	completedefault(self, text, line, begidx, endidx)	todo	pdb-complete	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	1421	1434	Pdb._enable_rlcompleter	_enable_rlcompleter(self, ns)	todo	pdb-complete	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	1438	1441	Pdb._pdbcmd_print_frame_status	_pdbcmd_print_frame_status(self, arg)	modelled	pdb-display	
 Lib/pdb.py	1443	1445	Pdb._pdbcmd_silence_frame_status	_pdbcmd_silence_frame_status(self, arg)	modelled	pdb-queue	
 Lib/pdb.py	1447	1448	Pdb._pdbcmd_restore_lastcmd	_pdbcmd_restore_lastcmd(self, arg)	modelled	pdb-queue	
@@ -131,9 +131,9 @@ Lib/pdb.py	2602	2612	Pdb.do_unalias	do_unalias(self, arg)	modelled	pdb-alias
 Lib/pdb.py	2614	2615	Pdb.complete_unalias	complete_unalias(self, text, line, begidx, endidx)	modelled	pdb-alias	
 Lib/pdb.py	2633	2646	Pdb.print_stack_trace	print_stack_trace(self, count=None)	modelled	pdb-stack	
 Lib/pdb.py	2648	2663	Pdb.print_stack_entry	print_stack_entry(self, frame_lineno, prompt_prefix=None)	modelled	pdb-stack	
-Lib/pdb.py	2667	2693	Pdb.do_help	do_help(self, arg)	todo		
-Lib/pdb.py	2697	2711	Pdb.help_exec	help_exec(self)	todo		
-Lib/pdb.py	2713	2714	Pdb.help_pdb	help_pdb(self)	todo		
+Lib/pdb.py	2667	2693	Pdb.do_help	do_help(self, arg)	todo	pdb-help	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2697	2711	Pdb.help_exec	help_exec(self)	todo	pdb-help	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2713	2714	Pdb.help_pdb	help_pdb(self)	todo	pdb-help	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	2718	2746	Pdb.lookupmodule	lookupmodule(self, filename)	modelled	pdb-lookupmodule,pdb-relative-link	
 Lib/pdb.py	2748	2770	Pdb._run	_run(self, target: _ExecutableTarget)	todo		
 Lib/pdb.py	2772	2773	Pdb._format_exc	_format_exc(self, exc: BaseException)	modelled	pdb-usage	

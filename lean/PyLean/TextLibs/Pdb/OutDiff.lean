@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Bd.Diff
-import PyLean.TextLibs.Pdb.Exec
+import PyLean.TextLibs.Pdb.Target
 
 /-! `pdb.out` difftest cases, see difftest/textlibs_pdbout.py: the calls of the outside are answered from a list, one after the other. -/
 
@@ -51,7 +51,54 @@ def rinit (j : Json) : Except String Init := do
   let g (n : String) (d : V) : V := (l.lookup (cs n)).getD d
   let d : Init := {}
   return ⟨g "completekey" d.completekey, g "stdin" d.stdin, g "stdout" d.stdout, g "skip" d.skip, g "nosigint" d.nosigint, g "readrc" d.readrc, g "mode" d.mode, g "backend" d.backend, g "colorize" d.colorize⟩
+def toS (t : T) : String := String.ofList (t.map Char.ofNat)
 def total (p : World → S → Option (R V)) : M V := fun w s => (p w s).getD (.error fuelX, s)
+def ropMore (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "help", [.str a] => return doHelp a
+  | "helpExec", _ => return helpExec
+  | "helpPdb", _ => return helpPdb
+  | "rlcompleter", _ => return rlcompleterP
+  | "completenames", [a, b, c, d] => return completenamesP a b c d
+  | "location", [a, .str b, c, d] => return completeLocation a b c d
+  | "bpnumber", [.str a] => return completeBpnumber a
+  | "expression", [.str a] => return completeExpression a
+  | "indentation", _ => return completeIndentation
+  | "multilineNames", [.str a, b, c, d] => return completeMultiline a b c d
+  | "completedefault", [.str a] => return total (completeDefault 200 a)
+  | "enableCompleter", [a] => return enableCompleter a (call "body")
+  | "scriptInit", [a] => return scriptInit a
+  | "scriptCheck", [.str a] => return scriptCheck a
+  | "safeRealpath", [a] => return safeRealpath a
+  | "targetRepr", [.str c] => return targetOf (toS c)
+  | "scriptFilename", _ => return targetOf "_ScriptTarget"
+  | "scriptCode", _ => return scriptCode
+  | "scriptNamespace", _ => return scriptNamespace
+  | "moduleFilename", [.str c] => return codeFile (toS c)
+  | "moduleCode", [.str c] => return codeOf (toS c)
+  | "moduleNamespace", [.str c] => return codeNamespace (toS c)
+  | "moduleInit", [a] => return moduleInit a
+  | "zipInit", [a] => return zipInit a
+  | "runTarget", [a] => return runTarget a
+  | "modRun", [a] => return modRun a
+  | "modRun", [a, b] => return modRun a b
+  | "modRun", [a, b, c] => return modRun a b c
+  | "modRuneval", [a] => return modRuneval a
+  | "modRuneval", [a, b] => return modRuneval a b
+  | "modRuneval", [a, b, c] => return modRuneval a b c
+  | "modRunctx", [a, b, c] => return modRunctx a b c
+  | "modRuncall", l => do return modRuncall l (← rl rat (← field j "with"))
+  | "modSetTrace", [a, b] => return modSetTrace a b
+  | "modSetTraceAsync", [a, b] => return modSetTraceAsync a b
+  | "modPostMortem", [] => return modPostMortem
+  | "modPostMortem", [a] => return modPostMortem a
+  | "postMortem", [a, b] => return postMortem a b
+  | "modPm", _ => return modPm
+  | "modTest", _ => return modTest
+  | "modHelp", _ => return modHelp
+  | "permission", _ => return permissionExit
+  | "parseArgs", _ => return parseArgs
+  | "main", _ => return total (pdbMain 200)
+  | s, _ => throw s
 def ropOut (j : Json) (args : List V) : Except String (M V) := do
   let s ← (← field j "op").getStr?
   match s, args with
@@ -88,7 +135,7 @@ def ropOut (j : Json) (args : List V) : Except String (M V) := do
   | "async", [] => return total (setTraceAsync 200)
   | "async", [a] => return total (setTraceAsync 200 a)
   | "async", [a, b] => return total (setTraceAsync 200 a b)
-  | s, _ => throw s
+  | s, a => ropMore j s a
 def jcall (c : Call) : Json := jl [jt c.fn, jl (c.args.map jv), jl (c.kw.map fun x => jl [jt x.1, jv x.2])]
 def run (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

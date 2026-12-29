@@ -49,6 +49,10 @@ def val(x):
         return "".join(sorted(x))
     if isinstance(x, dict):
         return {"d": [[val(k), val(v)] for k, v in x.items()]}
+    if isinstance(x, BaseException):
+        return [[k.__name__ for k in type(x).__mro__], str(x)]
+    if isinstance(x, type):
+        return {"m": x.__name__}
     if isinstance(x, (list, tuple)):
         return [val(v) for v in x]
     if isinstance(x, pdb.Pdb):
@@ -851,8 +855,608 @@ class Chance:
         return self.f() if first is None else 0 if first else 1
 
 
+# Help and completion
+class Doc(Obj):
+    """Something with a __doc__ that is asked for as a call"""
+
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    @property
+    def __doc__(self):
+        return self.w.call("__doc__", (self,), {}, lambda w: w.rng.choice([None, "", text(w.rng), " x\n\n  y\n"]))
+
+
+def op_help(w):
+    p = bare(w)
+    r = w.rng
+    w.bad = r.choice([.05, .4])
+    a = r.choice(["", "p", "x", "exec", "é'", "__doc__", "a b", "q" * 90])
+    attrs = [["sys.flags.optimize", val(r.choice([0, 0, 1, 2, 3]))]]
+    if r.random() < .5:
+        setattr(p, "help_" + a, w.fn("self.help_" + a, None, [AttributeError, KeyError]))
+        attrs.append(["self.help_" + a, {"o": 1}])
+    elif a in ("exec", "pdb"):
+        a = "x"
+    if r.random() < .7:
+        c = Doc(w)
+        setattr(p, "do_" + a, c)
+        attrs.append(["self.do_" + a, val(c)])
+    elif a == "p":
+        a = "nothing"
+    p.error, p.message, p._help_message_from_doc = w.fn("self.error"), w.fn("self.message"), w.fn("self._help_message_from_doc")
+
+    def run():
+        with Patch((cmd.Cmd, "do_help", lambda self, *a: w.call("cmd.Cmd.do_help", a)), (pdb, "sys", types.SimpleNamespace(flags=types.SimpleNamespace(optimize=attrs[0][1]["i"])))):
+            return p.do_help(a)
+    return [a], None, None, "self.", [], run, attrs
+
+
+def op_helpExec(w):
+    p = bare(w)
+    p.help_exec, p.message = Doc(w), w.fn("self.message")
+    return [], None, p, "self.", ["help_exec"], lambda: pdb.Pdb.help_exec(p)
+
+
+def op_helpPdb(w):
+    p = bare(w)
+
+    def run():
+        with Patch((pdb, "help", w.fn("help"))):
+            return p.help_pdb()
+    return [], None, None, "self.", [], run
+
+
+class Completing(pdb.Pdb):
+    """rlcompleter of pdb is a property, so that an instance cannot have another one"""
+    w = None
+
+    @property
+    def rlcompleter(self):
+        return self.w.call("rlcompleter", (), {}, Maker)
+
+
+class Maker(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def __call__(self, ns):
+        return self.w.call("Completer", (self, ns), {}, Completer)
+
+
+class Completer(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    @property
+    def complete(self):
+        if self.w.bound:
+            return self.w.call("bound complete", (self,))
+        return lambda t, i: self.w.call("complete", (self, t, i), {}, lambda w: None if w.rng.random() < .3 else w.rng.choice([t, "x", w.obj()]))
+
+
+def readline_of(w):
+    rl = types.SimpleNamespace(get_completer=w.fn("readline.get_completer"), set_completer=w.fn("readline.set_completer"), get_begidx=w.fn("readline.get_begidx", number))
+    return {"readline": lambda: (w.call("import readline", (), {}, None, [ImportError, ModuleNotFoundError]), rl)[1]}
+
+
+def op_rlcompleter(w):
+    p = bare(w)
+    if w.rng.random() < .2:
+        p._rlcompleter = w.obj()
+    table = readline_of(w) | {"rlcompleter": lambda: types.SimpleNamespace(Completer=w.call("from rlcompleter import Completer", (), {}, None, [ImportError]))}
+
+    def run():
+        with Patch((BUILTINS, "__import__", Finder(w, table))):
+            return p.rlcompleter
+    return [], None, p, "self.", ["_rlcompleter"], run
+
+
+def four(w):
+    return [w.rng.choice(["", "x", "p", "$x", "é"]), w.some(), w.some(), w.some()]
+
+
+def op_completenames(w):
+    p = bare(w)
+    r = w.rng
+    p.aliases = {n: w.some() for n in r.sample(["x", "xy", "p", "$x1", "é", "q"], r.randrange(5))}
+    w.sets = [(p, "self.", [lambda w: ("aliases", {"x9": "p 1"})])]
+    p._complete_expression, p.completedefault = w.fn("self._complete_expression"), w.fn("self.completedefault")
+    a = four(w)
+
+    def run():
+        with Patch((cmd.Cmd, "completenames", lambda self, *a: w.call("cmd.Cmd.completenames", a, {}, lambda w: r.choice([[], [], ["p"], ["pp", w.obj()]])))):
+            return p.completenames(*a)
+    return a, None, p, "self.", ["aliases"], run
+
+
+FILES = ["a.py", "A.PY", "b.pyw", "b.PyW", "c.pyc", "py", ".py", "é.pY", "d.p\u212a", "\u0130.py", "x", "", "a.py ", "pyw", "/d/e.PYW"]
+
+
+def op_location(w):
+    p = bare(w)
+    r = w.rng
+    p._complete_expression = w.fn("self._complete_expression", lambda w: r.choice([[], ["x"], ["f", w.obj()]]))
+    a = four(w)
+    a[1] = r.choice(["b x", "b x:", "b x,", "b x: ", "b x,\t", "", ":", "b x:1", text(r)])
+    isfile = lambda w: r.random() < .7
+
+    def run():
+        with Patch((pdb.glob, "glob", w.fn("glob.glob", lambda w: r.sample(FILES, r.randrange(5)))), (pdb.glob, "escape", w.fn("glob.escape", anystr)), (os.path, "isdir", w.fn("os.path.isdir", lambda w: r.random() < .3)), (os.path, "isfile", w.fn("os.path.isfile", isfile))):
+            return p._complete_location(*a)
+    return a, None, None, "self.", [], run
+
+
+def op_bpnumber(w):
+    p = bare(w)
+    r = w.rng
+    l = [None] + [r.choice([None, w.obj()]) for _ in range(r.choice([0, 1, 3, 13, 30, 120]))]
+
+    def run():
+        with Patch((pdb.bdb.Breakpoint, "bpbynumber", l)):
+            return p._complete_bpnumber(a, "b", 0, 0)
+    a = r.choice(["", "1", "2", "10", "0", "x", "3", "01", "-1"])
+    return [a], None, None, "self.", [], run, [["Breakpoint.bpbynumber", val(l)]]
+
+
+def globals_with(w):
+    r = w.rng
+    d = some_names(w)
+    if r.random() < .6:
+        d["__pdb_convenience_variables"] = {n: w.some() for n in r.sample(["x", "xy", "_frame", "é", ""], r.randrange(4))}
+    return d
+
+
+class Dir(Obj):
+    pass
+
+
+def op_expression(w):
+    p = bare(w)
+    r = w.rng
+    w.bad = r.choice([0, .05, .2])
+    p.curframe = None if r.random() < .05 else FrameD(w)
+    if p.curframe:
+        p.curframe.kind = globals_with
+    t = r.choice(["", "x", "l", "$", "$x", "$_f", "x.", "x.a", "x.a.b", "$x.", "$x.a.b.c", ".", "..", "gone.a", "é", "__pdb", "x..y", "$.a"])
+
+    def run():
+        with Patch((pdb, "getattr", w.fn("getattr", None, [AttributeError])), (pdb, "dir", w.fn("dir", lambda w: r.sample(["a", "ab", "b", "__x__", "é", "y"], r.randrange(6))))):
+            return p._complete_expression(t, "p", 0, 0)
+    return [t], None, p, "self.", ["curframe"], run
+
+
+def op_indentation(w):
+    p = bare(w)
+    rl = readline_of(w)
+
+    def run():
+        with Patch((BUILTINS, "__import__", Finder(w, rl))):
+            return p._complete_indentation("", "", 0, 0)
+    return [], None, None, "self.", [], run
+
+
+def op_multilineNames(w):
+    p = bare(w)
+    p._complete_indentation, p.completedefault = w.fn("self._complete_indentation"), w.fn("self.completedefault")
+    a = four(w)
+    a[0] = w.rng.choice(["", " ", "\t", "\u3000", "x", " x", text(w.rng)])
+    return a, None, None, "self.", [], lambda: p.complete_multiline_names(*a)
+
+
+def completing(w):
+    p = bare(w, Completing)
+    p.__dict__["w"] = w
+    w.bound = False
+    return p
+
+
+def op_completedefault(w):
+    p = completing(w)
+    r = w.rng
+    w.bad = r.choice([0, .03, .1])
+    p.curframe = None if r.random() < .05 else FrameD(w)
+    t = r.choice(["", "x", "$", "$x", "$_f", "é"])
+    if p.curframe:
+        p.curframe.kind = globals_with if t[:1] == "$" else Mapping
+    return [t], None, p, "self.", ["curframe"], lambda: p.completedefault(t, "p", 0, 0)
+
+
+def op_enableCompleter(w):
+    p = completing(w)
+    w.bound = True
+    w.bad = w.rng.choice([.05, .3])
+    ns = w.obj()
+
+    def run():
+        with Patch((BUILTINS, "__import__", Finder(w, readline_of(w)))):
+            with p._enable_rlcompleter(ns):
+                return w.call("body")
+    return [ns], None, None, "self.", [], run
+
+
+# The targets
+def op_scriptInit(w):
+    p = bare(w, pdb._ScriptTarget)
+    r = w.rng
+    p._check, p._safe_realpath = w.fn("self._check"), w.fn("self._safe_realpath")
+    system = types.SimpleNamespace(path=[w.some() for _ in range(r.randrange(4))], flags=types.SimpleNamespace(safe_path=r.random() < .3))
+    before = [["sys.path", val(system.path)], ["sys.flags.safe_path", val(system.flags.safe_path)]]
+    t = w.obj()
+
+    def run():
+        with Patch((pdb, "sys", system), (os.path, "dirname", w.fn("os.path.dirname"))):
+            return p.__init__(t)
+    return [t], None, p, "self.", ["_target"], run, before, [("sys.path", system, "path")]
+
+
+NAMES = ["x.py", "", "é", "a b", "/x/y.py", "it's", "x\n", "\ud800", "q" * 300]
+
+
+def exiting(w):
+    return types.SimpleNamespace(exit=w.fn("sys.exit", None, [SystemExit]))
+
+
+def op_scriptCheck(w):
+    t = w.rng.choice(NAMES)
+
+    def run():
+        with Patch((pdb, "sys", exiting(w)), (pdb, "print", w.fn("print")), (os.path, "exists", w.fn("os.path.exists")), (os.path, "isdir", w.fn("os.path.isdir"))):
+            return pdb._ScriptTarget._check(t)
+    return [t], None, None, "self.", [], run
+
+
+def op_safeRealpath(w):
+    t = w.obj()
+
+    def run():
+        with Patch((os.path, "realpath", w.fn("os.path.realpath")), (os.path, "exists", w.fn("os.path.exists"))):
+            return pdb._ScriptTarget._safe_realpath(t)
+    return [t], None, None, "self.", [], run
+
+
+class Bytes(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def __repr__(self):
+        return self.w.call("repr", (self,), {}, lambda w: w.rng.choice(["b''", "b'x\\n'", 'b"\\xff\'"']))
+
+
+class CodeFile(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.w.call("close", (self,))
+
+    def read(self):
+        return self.w.call("read", (self,), {}, Bytes)
+
+
+def targeted(w, cls, what, target, extra=(), more=()):
+    p = bare(w, cls)
+    names = ["_target", "_code", "_spec"]
+    if w.rng.random() < .97:
+        p._target = target
+    if cls is not pdb._ScriptTarget:
+        p._code, p._spec = Module(w), Module(w)
+    if what in ("__repr__",):
+        run = lambda: cls.__repr__(p)
+    else:
+        def run():
+            with Patch(*extra):
+                return getattr(p, what)
+    return [cls.__name__], None, p, "self.", names, run, list(more)
+
+
+class Module(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    co_filename = property(lambda self: self.w.call("co_filename", (self,)))
+    parent = property(lambda self: self.w.call("parent", (self,)))
+    loader = property(lambda self: self.w.call("loader", (self,)))
+
+
+def op_targetRepr(w):
+    return targeted(w, w.rng.choice([pdb._ScriptTarget, pdb._ModuleTarget, pdb._ZipTarget]), "__repr__", w.rng.choice(NAMES))
+
+
+def op_scriptFilename(w):
+    return targeted(w, pdb._ScriptTarget, "filename", w.obj())
+
+
+def op_scriptCode(w):
+    return targeted(w, pdb._ScriptTarget, "code", w.rng.choice(NAMES), [(pdb.io, "open_code", w.fn("io.open_code", CodeFile))])
+
+
+def op_scriptNamespace(w):
+    b = w.obj()
+    return targeted(w, pdb._ScriptTarget, "namespace", w.obj(), [(pdb, "__builtins__", b)], [["pdb.__builtins__", val(b)]])
+
+
+def op_moduleFilename(w):
+    return targeted(w, w.rng.choice([pdb._ModuleTarget, pdb._ZipTarget]), "filename", w.obj())
+
+
+def op_moduleCode(w):
+    return targeted(w, w.rng.choice([pdb._ModuleTarget, pdb._ZipTarget]), "code", w.obj())
+
+
+def op_moduleNamespace(w):
+    b = w.obj()
+    return targeted(w, w.rng.choice([pdb._ModuleTarget, pdb._ZipTarget]), "namespace", w.obj(), [(pdb, "__builtins__", b), (os.path, "normcase", w.fn("os.path.normcase")), (os.path, "abspath", w.fn("os.path.abspath"))], [["pdb.__builtins__", val(b)]])
+
+
+def runpy_of(w):
+    three = lambda w: (w.obj(), w.obj(), w.obj())
+    m = types.SimpleNamespace(_get_module_details=w.fn("runpy._get_module_details", three, [ImportError, ModuleNotFoundError, RuntimeError]), _get_main_module_details=w.fn("runpy._get_main_module_details", three, [ImportError, ModuleNotFoundError, RuntimeError]))
+    return {"runpy": lambda: (w.call("import runpy"), m)[1]}
+
+
+def init_target(w, cls):
+    p = bare(w, cls)
+    r = w.rng
+    w.bad = r.choice([.05, .4])
+    t = w.obj()
+    system = exiting(w)
+    system.path = [w.some() for _ in range(r.randrange(3))]
+    before = [["sys.path", val(system.path)]]
+
+    def run():
+        with Patch((pdb, "sys", system), (pdb, "print", w.fn("print")), (pdb.traceback, "print_exc", w.fn("traceback.print_exc")), (os.path, "realpath", w.fn("os.path.realpath")), (BUILTINS, "__import__", Finder(w, runpy_of(w)))):
+            return p.__init__(t)
+    return [t], None, p, "self.", ["_target", "_spec", "_code"], run, before, [("sys.path", system, "path")]
+
+
+def op_moduleInit(w):
+    return init_target(w, pdb._ModuleTarget)
+
+
+def op_zipInit(w):
+    return init_target(w, pdb._ZipTarget)
+
+
+# The functions of the module, and main
+class Target(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    filename = property(lambda self: self.w.call("filename", (self,)))
+    namespace = property(lambda self: self.w.call("namespace", (self,)))
+    code = property(lambda self: self.w.call("code", (self,)))
+
+
+def op_runTarget(w):
+    p = bare(w)
+    t = Target(w)
+    p.canonic, p.run, p._file_mtime_table = w.fn("self.canonic"), w.fn("self.run"), types.SimpleNamespace(clear=w.fn("self._file_mtime_table.clear"))
+    m = types.SimpleNamespace(clear=w.fn("__main__.__dict__.clear"), update=w.fn("__main__.__dict__.update"))
+
+    class Main:
+        @property
+        def __dict__(self):
+            return m
+
+    def run():
+        with Patch((BUILTINS, "__import__", Finder(w, {"__main__": lambda: (w.call("import __main__"), Main())[1]}))):
+            return p._run(t)
+    return [t], None, p, "self.", ["_wait_for_mainpyfile", "_user_requested_quit", "mainpyfile"], run
+
+
+class Instance(Obj):
+    """A Pdb of the outside: its methods are calls that begin with it"""
+
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def __getattr__(self, n):
+        if n == "rcLines":
+            return types.SimpleNamespace(extend=lambda *a: self.w.call("rcLines.extend", (self,) + a))
+        if n == "_user_requested_quit":
+            return self.w.call(n, (self,), {}, lambda w: w.rng.random() < .5)
+        if n == "set_trace_async":
+            return lambda *a, **k: self.w.call(n, (self,) + a, k, Aw)
+        return lambda *a, **k: self.w.call(n, (self,) + a, k, None, self.exc.get(n))
+
+    exc = {"_run": [pdb.Restart, pdb.Restart, SystemExit, KeyboardInterrupt, RuntimeError], "interaction": [pdb.Restart]}
+
+
+def new_pdb(w, last=None):
+    f = lambda *a, **k: w.call("Pdb", a, k, Instance)
+    f._last_pdb_instance = last
+    return (pdb, "Pdb", f)
+
+
+def simple(name, f, patches=lambda w: [], args=lambda w: [w.some() for _ in range(w.rng.randrange(1, 4))]):
+    def op(w):
+        a = args(w)
+
+        def run():
+            with Patch(new_pdb(w), *patches(w)):
+                return f(*a)
+        return a, None, None, "self.", [], run
+    return op
+
+
+op_modRun = simple("run", pdb.run)
+op_modRuneval = simple("runeval", pdb.runeval)
+op_modRunctx = simple("runctx", pdb.runctx, lambda w: [(pdb, "run", w.fn("pdb.run"))], lambda w: [w.some(), w.some(), w.some()])
+op_modTest = simple("test", pdb.test, lambda w: [(pdb, "run", w.fn("pdb.run"))], lambda w: [])
+op_modPostMortem = simple("post_mortem", pdb.post_mortem, lambda w: [(pdb, "_post_mortem", w.fn("pdb._post_mortem"))], lambda w: w.rng.choice([[], [w.some()]]))
+op_permission = simple("exit", pdb.exit_with_permission_help_text, lambda w: [(pdb, "print", w.fn("print")), (pdb, "sys", exiting(w))], lambda w: [])
+
+
+def op_modRuncall(w):
+    a, k = [w.some() for _ in range(w.rng.randrange(4))], {n: w.some() for n in w.rng.sample(["x", "self_", "func"], w.rng.randrange(3))}
+
+    def run():
+        with Patch(new_pdb(w)):
+            return pdb.runcall(*a, **k)
+    return a, [[n, val(v)] for n, v in k.items()], None, "self.", [], run
+
+
+def tracing(w, f):
+    r = w.rng
+    last = None if r.random() < .5 else Instance(w)
+    k = {}
+    if r.random() < .6:
+        k["header"] = r.choice([None, "", "x", w.obj()])
+    if r.random() < .6:
+        k["commands"] = r.choice([None, ["p 1"], []])
+
+    def run():
+        with Patch(new_pdb(w, last), (pdb, "sys", types.SimpleNamespace(_getframe=w.fn("sys._getframe", SelfFrame)))):
+            c = f(**k)
+            if f is pdb.set_trace_async:
+                try:
+                    c.send(None)
+                except StopIteration as e:
+                    return e.value
+            return c
+    return [val(k.get("header")), val(k.get("commands"))], None, None, "self.", [], run, [["Pdb._last_pdb_instance", val(last)]]
+
+
+def raw(f):
+    """The arguments of these cases are written already"""
+    def op(w):
+        c = list(f(w))
+        c[0] = Written(c[0])
+        return c
+    return op
+
+
+class Written(list):
+    pass
+
+
+op_modSetTrace = raw(lambda w: tracing(w, pdb.set_trace))
+op_modSetTraceAsync = raw(lambda w: tracing(w, pdb.set_trace_async))
+
+
+class Tb(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    @property
+    def __traceback__(self):
+        return self.w.call("__traceback__", (self,), {}, lambda w: w.rng.choice([None, Tb(w)]))
+
+
+def op_postMortem(w):
+    r = w.rng
+    t, p = None if r.random() < .5 else Tb(w), Instance(w)
+
+    def run():
+        with Patch((pdb, "isinstance", lambda o, c: w.call("isinstance " + c.__name__, (o,), {}, lambda w: r.random() < .5)), (pdb, "sys", types.SimpleNamespace(exception=w.fn("sys.exception", lambda w: r.choice([None, Tb(w)]))))):
+            return pdb._post_mortem(t, p)
+    return [t, p], None, None, "self.", [], run
+
+
+def op_modPm(w):
+    system = types.ModuleType("sys")
+    attrs = []
+    if w.rng.random() < .8:
+        system.last_exc = w.obj()
+        attrs = [["sys.last_exc", val(system.last_exc)]]
+
+    def run():
+        with Patch((pdb, "sys", system), (pdb, "post_mortem", w.fn("pdb.post_mortem"))):
+            return pdb.pm()
+    return [], None, None, "self.", [], run, attrs
+
+
+def op_modHelp(w):
+    d = w.rng.choice([None, "", "x"])
+
+    def run():
+        with Patch((pdb, "__doc__", d), (BUILTINS, "__import__", Finder(w, {"pydoc": lambda: (w.call("import pydoc"), types.SimpleNamespace(pager=w.fn("pydoc.pager")))[1]}))):
+            return pdb.help()
+    return [], None, None, "self.", [], run, [["pdb.__doc__", d]]
+
+
+class Opts(Obj):
+    def __init__(self, w):
+        self.__dict__.update(n=w.obj().n, w=w)
+
+    def __setattr__(self, n, v):
+        self.w.call("setattr", (self, n, v))
+
+    module = property(lambda self: self.w.call("module", (self,)), lambda self, v: self.w.call("setattr", (self, "module", v)))
+    pid = property(lambda self: self.w.call("pid", (self,), {}, lambda w: w.rng.choice([0, 1, 12345, -3, 10 ** 30])))
+    commands = property(lambda self: self.w.call("commands", (self,)))
+
+
+class Parser(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def words(self, w):
+        return [w.rng.choice(["-p", "--pid", "-m", "--", "-x", "--y", "a.py", "1", "", "é", "-"]) for _ in range(w.rng.randrange(5))]
+
+    def add_argument(self, *a, **k):
+        return self.w.call("add_argument", (self,) + a, k)
+
+    def parse_known_args(self):
+        return self.w.call("parse_known_args", (self,), {}, lambda w: (Opts(w), self.words(w)))
+
+    def parse_args(self, a):
+        return self.w.call("parse_args", (self, a), {}, Opts, [SystemExit])
+
+    def error(self, m):
+        return self.w.call("error", (self, m), {}, None, [SystemExit])
+
+    def print_help(self):
+        return self.w.call("print_help", (self,))
+
+
+def op_parseArgs(w):
+    import argparse
+    w.bad = w.rng.choice([.02, .1])
+    m = types.SimpleNamespace(ArgumentParser=lambda **k: w.call("ArgumentParser", (), k, Parser), RawDescriptionHelpFormatter=argparse.RawDescriptionHelpFormatter)
+
+    def run():
+        with Patch((BUILTINS, "__import__", Finder(w, {"argparse": lambda: (w.call("import argparse"), m)[1]})), (pdb, "sys", exiting(w))):
+            return pdb.parse_args()
+    return [], None, None, "self.", [], run, [["pdb._usage", val(pdb._usage)]]
+
+
+def op_main(w):
+    r = w.rng
+    w.bad = r.choice([.02, .1, .3])
+    system = exiting(w)
+    system.argv = ["pdb.py", "x"]
+    w.sets = [(system, "sys.", [lambda w: ("argv", w.rng.choice([["a", "b", "c"], [], ["é"]]))])]
+    made = lambda name: (pdb, name, w.fn(name, Target))
+    words = lambda w: (Opts(w), [r.choice(["a.py", "b.pyz", "", "c d", ".pyz", "e.PYZ"]) for _ in range(r.randrange(4))])
+
+    def asked(o, n, d):
+        return w.call("getattr", (o, n, d), {}, lambda w: r.choice([None, None, None, w.obj()]))
+
+    def run():
+        with Patch(new_pdb(w), (pdb, "sys", system), (pdb, "print", w.fn("print")), (pdb, "parse_args", w.fn("pdb.parse_args", words)), (pdb, "getattr", asked), (pdb, "attach", w.fn("attach", None, [RuntimeError, PermissionError, OSError, NotImplementedError])),
+                   (pdb, "exit_with_permission_help_text", w.fn("exit_with_permission_help_text")), made("_ModuleTarget"), made("_ZipTarget"), made("_ScriptTarget"), (pdb._colorize, "can_colorize", w.fn("_colorize.can_colorize")),
+                   (pdb.traceback, "print_exception", w.fn("traceback.print_exception"))):
+            return pdb.main()
+    return [], None, None, "self.", [], run, [["sys.argv", val(system.argv)]], [("sys.argv", system, "argv")]
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"init": 4, "cmdloop": 2, "complete": 2}
+WEIGHTS = {"init": 4, "cmdloop": 2, "complete": 2, "main": 3, "parseArgs": 2}
 
 
 def out(rng, seen):
@@ -875,4 +1479,4 @@ def out(rng, seen):
     also = more[1] if more[1:] else []
     left = [([val(vars(holder)[n])] if n in vars(holder) else None) for n in names] if holder is not None else []
     left += [[val(vars(o)[n])] for _, o, n in also]
-    return {"mod": "textlibs", "fn": "pdb.out", "op": name, "args": [val(a) for a in args], "with": extra, "attrs": attrs, "script": w.script, "files": w.files, "names": [prefix + n for n in names] + [a[0] for a in also], "_py": [r, w.log, left]}
+    return {"mod": "textlibs", "fn": "pdb.out", "op": name, "args": args if isinstance(args, Written) else [val(a) for a in args], "with": extra, "attrs": attrs, "script": w.script, "files": w.files, "names": [prefix + n for n in names] + [a[0] for a in also], "_py": [r, w.log, left]}
