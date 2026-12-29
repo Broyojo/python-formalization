@@ -44,13 +44,13 @@ inductive Fill (into : Nat → M ω Bytes) (n : Nat) : Nat → Bytes → U → �
   | done {cur d u s} : n ≤ cur → Fill into n cur d u s (.ok d, u, s)
   | fail {cur d u s e u' s'} (c : Nat) : cur < n → c = min cur (n - cur) → into c u s = (.error e, u', s') → Fill into n cur d u s (.error e, u', s')
   | more {cur d u s b u' s' r} (c : Nat) : cur < n → c = min cur (n - cur) → into c u s = (.ok b, u', s') → Fill into n (cur + c) (d ++ b) u' s' r → Fill into n cur d u s r
-/-- `read` is asked for `n` bytes, but at most for 1048576. For more, `read` has to answer bytes, and the rest comes in pieces, of which the first has 1048576 bytes and each other one doubles the size. -/
+/-- `read` is asked for `n` bytes, but at most for 1048576. For more, `read` has to answer bytes, and the rest comes in pieces, of which the first has 1048576 bytes and each other one doubles the size. If a piece fails, that is the outcome, also after a first answer of fewer than 1048576 bytes; only if the first answer is that short and no piece fails, nothing is stated. -/
 def Direct (E : IO ω) (into : Nat → M ω Bytes) (setIn : Nat → M ω Nat) (n : Nat) (u : U) (s : ω) (z : RU ω Nat) : Prop := ∀ r, u.read = some r →
   AskU (E.read r (if n ≤ 1048576 then n else 1048576)) (fun o v s' z =>
     (n ≤ 1048576 → z = setIn o v s') ∧
     (1048576 < n → (E.isBytes o = false → z = (.error (.py (.named "SystemError" "Objects/bytesobject.c:3424: bad argument to internal function")), v, s')) ∧
-      (E.isBytes o = true → 1048576 ≤ (E.bytesOf o s').length → ∃ r, Fill into n 1048576 ((E.bytesOf o s').take 1048576) v s' r ∧
-        (∀ e u1 s1, r = (.error e, u1, s1) → z = (.error e, u1, s1)) ∧ (∀ d u1 s1 o' s2, r = (.ok d, u1, s1) → E.newBytes d s1 = (o', s2) → z = setIn o' u1 s2)))) u s z
+      (E.isBytes o = true → ∃ r, Fill into n 1048576 ((E.bytesOf o s').take 1048576) v s' r ∧
+        (∀ e u1 s1, r = (.error e, u1, s1) → z = (.error e, u1, s1)) ∧ (1048576 ≤ (E.bytesOf o s').length → ∀ d u1 s1 o' s2, r = (.ok d, u1, s1) → E.newBytes d s1 = (o', s2) → z = setIn o' u1 s2)))) u s z
 /-- First what was used of peeked bytes is skipped. A line is one call of `readline`. For fewer than 131072 bytes a file with `peek` is asked for `peek(131072)`; if that is enough, `n` is the answer and nothing of it counts as read. NotImplementedError means that the file is never asked for `peek` again; any other exception goes on. In all other cases it is `Direct`. -/
 def ReadFromFileLaw (f : IO ω → M ω Unit → (Nat → M ω Bytes) → (Nat → M ω Nat) → Option Nat → M ω Nat) : Prop := ∀ E skip into setIn u s,
   Then skip (fun _ u s z => ∀ l, u.readline = some l → AskU (E.readline l) (fun o v s' z => z = setIn o v s') u s z) u s (f E skip into setIn none u s) ∧
@@ -188,12 +188,12 @@ theorem readChunks_direct (E : IO ω) (into : Nat → M ω Bytes) (setIn : Nat �
   have m : min n minRead = if n ≤ 1048576 then n else 1048576 := by unfold minRead; split <;> omega
   rw [← m]
   cases u; dsimp only at hr; subst hr
-  refine ⟨fun e p s' a => by simp [readChunks, a], fun o p s' a => ⟨fun h => ?_, fun h => ⟨fun b => ?_, fun b c => ?_⟩⟩⟩
+  refine ⟨fun e p s' a => by simp [readChunks, a], fun o p s' a => ⟨fun h => ?_, fun h => ⟨fun b => ?_, fun b => ?_⟩⟩⟩
   · simp only [readChunks, a, show n ≤ minRead from h, if_true]
   · simp only [readChunks, a, show ¬n ≤ minRead from Nat.not_le.2 h, b, badCall, if_true, if_false]
-  · refine ⟨_, grow_fill into n (n + 1) minRead ((E.bytesOf o s').take minRead) _ s' (by decide) (by omega) (by omega), fun e u1 s1 g => ?_, fun d u1 s1 o' s2 g k => ?_⟩
-    · simp only [readChunks, a, show ¬n ≤ minRead from Nat.not_le.2 h, b, show ¬(E.bytesOf o s').length < minRead from Nat.not_lt.2 c, g, if_false, Bool.true_eq_false]
-    · simp only [readChunks, a, show ¬n ≤ minRead from Nat.not_le.2 h, b, show ¬(E.bytesOf o s').length < minRead from Nat.not_lt.2 c, g, if_false, Bool.true_eq_false, k]
+  · refine ⟨_, grow_fill into n (n + 1) minRead ((E.bytesOf o s').take minRead) _ s' (by decide) (by omega) (by omega), fun e u1 s1 g => ?_, fun c d u1 s1 o' s2 g k => ?_⟩
+    · simp only [readChunks, a, show ¬n ≤ minRead from Nat.not_le.2 h, b, g, if_false, Bool.true_eq_false]
+    · simp only [readChunks, a, show ¬n ≤ minRead from Nat.not_le.2 h, b, show ¬(E.bytesOf o s').length < minRead from Nat.not_lt.2 c, g, if_false, Bool.true_eq_false, decide_false, Bool.false_eq_true, k]
 theorem readFromFile_law : ReadFromFileLaw (ω := ω) readFromFile := by
   intro E skip into setIn u s
   refine ⟨⟨fun e u' s' a => by simp [readFromFile, a], fun _ u' s' a l hl => ⟨fun e p s2 b => ?_, fun o p s2 b => ?_⟩⟩, fun n => ⟨fun e u' s' a => by simp [readFromFile, a], fun _ u' s' a => ⟨fun h => ?_, fun k hk hn => ⟨fun e p s2 b => ⟨fun c => ?_, fun c => ?_⟩, fun o p s2 b => ⟨fun e u3 s3 c => ?_, fun m u3 s3 c => ⟨fun d => ?_, fun d => ?_⟩⟩⟩⟩⟩⟩

@@ -30,6 +30,7 @@ import PyLean.Pickle.PGlobalTwins
 import PyLean.Pickle.PutMend
 import PyLean.Pickle.CW.Entries
 import PyLean.Pickle.CW.UMemoEntries
+import PyLean.Pickle.CU.Entries
 import PyLean.CoreLibs.Cli.Files
 
 /-!
@@ -1033,6 +1034,6 @@ def entries : List Entry := [
     source := "_pickle.c:6700-6729 (load_put), :1697-1736 (_Unpickler_MemoPut)", status := .proven
     prop := ``PutMend.Put, thm := some ``PutMend.put_proven
     notes := "Pickle/PutMend.lean. Wrong functions refuted there: always OverflowError, the item popped, the next free index used as MEMOIZE does, a negative index taken by its size. Limits: in-memory input; the number is written as str(x) writes it, up to 4300 digits; the array has no cell past its size, as in every unpickler; no allocation failure, so an index whose array would be too large is not covered." }
-] ++ CW.registry ++ CW.UM.registry
+] ++ CW.registry ++ CW.UM.registry ++ CU.registry
 
 end PyLean.Pickle

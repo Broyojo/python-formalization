@@ -34,26 +34,26 @@ Modules/_pickle.c	1134	1180	_Pickler_New	_Pickler_New(PickleState *st)	excluded	
 Modules/_pickle.c	1183	1207	_Pickler_SetProtocol	_Pickler_SetProtocol(PicklerObject *self, PyObject *protocol, int fix_imports)	modelled	cpickle-attrs,cpickle-attrs-wrong	
 Modules/_pickle.c	1212	1225	_Pickler_SetOutputStream	_Pickler_SetOutputStream(PicklerObject *self, PyObject *file)	modelled	cpickle-attrs,cpickle-attrs-wrong	
 Modules/_pickle.c	1228	1241	_Pickler_SetBufferCallback	_Pickler_SetBufferCallback(PicklerObject *self, PyObject *buffer_callback)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
-Modules/_pickle.c	1246	1258	_Unpickler_SetStringInput	_Unpickler_SetStringInput(UnpicklerObject *self, PyObject *input)	todo		
-Modules/_pickle.c	1261	1265	bad_readline	bad_readline(PickleState *st)	todo		
-Modules/_pickle.c	1269	1275	_Unpickler_EndFrame	_Unpickler_EndFrame(UnpicklerObject *self)	todo		
-Modules/_pickle.c	1280	1289	_Unpickler_LeaveFrame	_Unpickler_LeaveFrame(PickleState *st, UnpicklerObject *self, int straddle)	todo		
-Modules/_pickle.c	1293	1311	_Unpickler_SkipConsumed	_Unpickler_SkipConsumed(UnpicklerObject *self)	todo		
-Modules/_pickle.c	1317	1373	_Unpickler_ReadIntoFromFile	_Unpickler_ReadIntoFromFile(PickleState *state, UnpicklerObject *self, char *buf, Py_ssize_t n)	todo		changed-in-3.15: the file input path of Unpickler.load is not modelled, only pickle.loads on bytes
-Modules/_pickle.c	1390	1460	_Unpickler_ReadFromFile	_Unpickler_ReadFromFile(PickleState *state, UnpicklerObject *self, Py_ssize_t n)	todo		changed-in-3.15: the file input path of Unpickler.load is not modelled, only pickle.loads on bytes
-Modules/_pickle.c	1464	1503	_Unpickler_ReadImpl	_Unpickler_ReadImpl(UnpicklerObject *self, PickleState *st, char **s, Py_ssize_t n)	todo		changed-in-3.15: the file input path of Unpickler.load is not modelled, only pickle.loads on bytes
-Modules/_pickle.c	1514	1562	_Unpickler_ReadInto	_Unpickler_ReadInto(PickleState *state, UnpicklerObject *self, char *buf, Py_ssize_t n)	todo		changed-in-3.15: the file input path of Unpickler.load is not modelled, only pickle.loads on bytes
-Modules/_pickle.c	1585	1599	_Unpickler_CopyLine	_Unpickler_CopyLine(UnpicklerObject *self, char *line, Py_ssize_t len, char **result)	todo		
-Modules/_pickle.c	1606	1637	_Unpickler_Readline	_Unpickler_Readline(PickleState *state, UnpicklerObject *self, char **result)	todo		changed-in-3.15: the file input path of Unpickler.load is not modelled, only pickle.loads on bytes
+Modules/_pickle.c	1246	1258	_Unpickler_SetStringInput	_Unpickler_SetStringInput(UnpicklerObject *self, PyObject *input)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1261	1265	bad_readline	bad_readline(PickleState *st)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1269	1275	_Unpickler_EndFrame	_Unpickler_EndFrame(UnpicklerObject *self)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1280	1289	_Unpickler_LeaveFrame	_Unpickler_LeaveFrame(PickleState *st, UnpicklerObject *self, int straddle)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1293	1311	_Unpickler_SkipConsumed	_Unpickler_SkipConsumed(UnpicklerObject *self)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1317	1373	_Unpickler_ReadIntoFromFile	_Unpickler_ReadIntoFromFile(PickleState *state, UnpicklerObject *self, char *buf, Py_ssize_t n)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1390	1460	_Unpickler_ReadFromFile	_Unpickler_ReadFromFile(PickleState *state, UnpicklerObject *self, Py_ssize_t n)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1464	1503	_Unpickler_ReadImpl	_Unpickler_ReadImpl(UnpicklerObject *self, PickleState *st, char **s, Py_ssize_t n)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1514	1562	_Unpickler_ReadInto	_Unpickler_ReadInto(PickleState *state, UnpicklerObject *self, char *buf, Py_ssize_t n)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1585	1599	_Unpickler_CopyLine	_Unpickler_CopyLine(UnpicklerObject *self, char *line, Py_ssize_t len, char **result)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1606	1637	_Unpickler_Readline	_Unpickler_Readline(PickleState *state, UnpicklerObject *self, char **result)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	1642	1659	_Unpickler_ResizeMemoList	_Unpickler_ResizeMemoList(UnpicklerObject *self, size_t new_size)	modelled	cunpickle-memo,cunpickle-memo-wrong	
 Modules/_pickle.c	1663	1692	_Unpickler_MemoGet	_Unpickler_MemoGet(PickleState *st, UnpicklerObject *self, size_t idx)	modelled	cunpickle-memo,cunpickle-memo-wrong	
 Modules/_pickle.c	1697	1736	_Unpickler_MemoPut	_Unpickler_MemoPut(UnpicklerObject *self, size_t idx, PyObject *value)	modelled	cunpickle-memo,cunpickle-memo-wrong	
 Modules/_pickle.c	1739	1748	_Unpickler_NewMemo	_Unpickler_NewMemo(Py_ssize_t new_size)	excluded		no-behaviour: allocation only; the sole visible outcome is MemoryError on allocator failure
 Modules/_pickle.c	1752	1765	_Unpickler_MemoCleanup	_Unpickler_MemoCleanup(UnpicklerObject *self, PyObject **replacement)	modelled	cunpickle-memo,cunpickle-memo-wrong	
-Modules/_pickle.c	1768	1824	_Unpickler_New	_Unpickler_New(PyObject *module)	todo		todo: CSt.memoSize := 32 and memoLen := 0 are the defaults the model starts from; no theorem states them as this function. review: Not allocation only: MEMO_SIZE = 32 and memo_len = 0 (:1790-1791) are the thresholds of _Unpickler_MemoPut that send BINPUT 200 to memo_dict (pickle-c-memo-dict-unsynced); the model's CSt.memoSize := 32 cites this function.
-Modules/_pickle.c	1829	1857	_Unpickler_SetInputStream	_Unpickler_SetInputStream(UnpicklerObject *self, PyObject *file)	todo		
-Modules/_pickle.c	1862	1878	_Unpickler_SetInputEncoding	_Unpickler_SetInputEncoding(UnpicklerObject *self, const char *encoding, const char *errors)	todo		
-Modules/_pickle.c	1883	1895	_Unpickler_SetBuffers	_Unpickler_SetBuffers(UnpicklerObject *self, PyObject *buffers)	todo		
+Modules/_pickle.c	1768	1824	_Unpickler_New	_Unpickler_New(PyObject *module)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1829	1857	_Unpickler_SetInputStream	_Unpickler_SetInputStream(UnpicklerObject *self, PyObject *file)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1862	1878	_Unpickler_SetInputEncoding	_Unpickler_SetInputEncoding(UnpicklerObject *self, const char *encoding, const char *errors)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1883	1895	_Unpickler_SetBuffers	_Unpickler_SetBuffers(UnpicklerObject *self, PyObject *buffers)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	1899	1942	memo_get	memo_get(PickleState *st, PicklerObject *self, PyObject *key)	modelled	pickle-memo-ops-exact,pickle-dumps-twins-norec	
 Modules/_pickle.c	1947	1997	memo_put	memo_put(PickleState *st, PicklerObject *self, PyObject *obj)	todo	cpickle-memo,cpickle-memo-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
 Modules/_pickle.c	2000	2003	get_dotted_path	get_dotted_path(PyObject *name)	todo	cpickle-global,cpickle-global-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
@@ -136,8 +136,8 @@ Modules/_pickle.c	5737	5763	load_float	load_float(PickleState *state, UnpicklerO
 Modules/_pickle.c	5766	5784	load_binfloat	load_binfloat(PickleState *state, UnpicklerObject *self)	todo		
 Modules/_pickle.c	5787	5831	load_string	load_string(PickleState *st, UnpicklerObject *self)	todo		review: cLoadString fixes encoding to ASCII and errors to strict, so the strcmp(self->encoding, \"bytes\") branch that pushes the bytes (:5817-5819) and other encodings and error handlers are not modelled.
 Modules/_pickle.c	5834	5867	load_counted_binstring	load_counted_binstring(PickleState *st, UnpicklerObject *self, int nbytes)	todo		review: cLoadCountedBinstring fixes encoding to ASCII/strict, so the encoding == 'bytes' branch (:5855-5857, PyBytes_FromStringAndSize) and other encodings and error handlers are not modelled.
-Modules/_pickle.c	5870	5912	load_counted_binbytes	load_counted_binbytes(PickleState *state, UnpicklerObject *self, int nbytes)	todo		changed-in-3.15: only the one 2 MiB witness of pickle-frame-chunk-twins runs this; missing a theorem over all sizes and frames, with the size overflow, truncation and frame-crossing failures
-Modules/_pickle.c	5915	5958	load_counted_bytearray	load_counted_bytearray(PickleState *state, UnpicklerObject *self)	todo		
+Modules/_pickle.c	5870	5912	load_counted_binbytes	load_counted_binbytes(PickleState *state, UnpicklerObject *self, int nbytes)	todo	cunpickle-sized,cunpickle-sized-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	5915	5958	load_counted_bytearray	load_counted_bytearray(PickleState *state, UnpicklerObject *self)	todo	cunpickle-sized,cunpickle-sized-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	5961	5980	load_next_buffer	load_next_buffer(PickleState *st, UnpicklerObject *self)	todo		
 Modules/_pickle.c	5983	6006	load_readonly_buffer	load_readonly_buffer(PickleState *state, UnpicklerObject *self)	todo		
 Modules/_pickle.c	6009	6026	load_unicode	load_unicode(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-text-twins	
@@ -181,7 +181,7 @@ Modules/_pickle.c	6981	7089	load_build	load_build(PickleState *st, UnpicklerObje
 Modules/_pickle.c	7092	7116	load_mark	load_mark(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
 Modules/_pickle.c	7119	7140	load_reduce	load_reduce(PickleState *state, UnpicklerObject *self)	todo		review: cLoadReduce raises the model-only Excluded unless func is one of five globals and args a tuple, so PyObject_CallObject's TypeError on non-tuple args (Python's func(*args) takes any iterable) and every other callable are vacuous in HandGlobTwins; only the two pops are pinned.
 Modules/_pickle.c	7146	7162	load_proto	load_proto(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
-Modules/_pickle.c	7165	7204	load_frame	load_frame(PickleState *state, UnpicklerObject *self)	todo		
+Modules/_pickle.c	7165	7204	load_frame	load_frame(PickleState *state, UnpicklerObject *self)	todo	cunpickle-sized,cunpickle-sized-wrong	awaiting re-review 2026-12-28
 Modules/_pickle.c	7207	7346	load	load(PickleState *st, UnpicklerObject *self)	todo		
 Modules/_pickle.c	7359	7368	_pickle_Unpickler_persistent_load_impl	_pickle_Unpickler_persistent_load_impl(UnpicklerObject *self, PyTypeObject *cls, PyObject *pid) /*[clinic end generated code: output=9f4706f1330cb14d input=2f9554fae051276e]*/	todo		
 Modules/_pickle.c	7384	7403	_pickle_Unpickler_load_impl	_pickle_Unpickler_load_impl(UnpicklerObject *self, PyTypeObject *cls) /*[clinic end generated code: output=cc88168f608e3007 input=f5d2f87e61d5f07f]*/	todo		

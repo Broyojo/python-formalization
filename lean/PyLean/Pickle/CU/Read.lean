@@ -127,7 +127,7 @@ def grow (into : Nat → M ω Bytes) (n : Nat) : Nat → Nat → Bytes → M ω 
     else (.ok d, u, s)
 /-- `_PyBytes_Resize` of something else than bytes -/
 def badCall : Exc := .py (.named "SystemError" "Objects/bytesobject.c:3424: bad argument to internal function")
-/-- `_Unpickler_ReadFromFile` from :1433 on. A first answer that is shorter than 2**20 bytes, if more are wanted, is not modelled. -/
+/-- `_Unpickler_ReadFromFile` from :1433 on. The one outcome that is not modelled: more than 2**20 bytes are wanted, the first answer is shorter than 2**20, and each later piece is complete. -/
 def readChunks (E : IO ω) (into : Nat → M ω Bytes) (setIn : Nat → M ω Nat) (n : Nat) : M ω Nat := fun u s => match u.read with
   | none => (.error stuck, u, s)
   | some r => match E.read r (min n minRead) u.pub s with
@@ -136,10 +136,11 @@ def readChunks (E : IO ω) (into : Nat → M ω Bytes) (setIn : Nat → M ω Nat
       let u := { u with pub := p }
       if n ≤ minRead then setIn o u s
       else if E.isBytes o = false then (.error badCall, u, s)
-      else if (E.bytesOf o s).length < minRead then (.error stuck, u, s)
-      else match grow into n (n + 1) minRead ((E.bytesOf o s).take minRead) u s with
+      else
+        let short := decide ((E.bytesOf o s).length < minRead)
+        match grow into n (n + 1) minRead ((E.bytesOf o s).take minRead) u s with
         | (.error e, u, s) => (.error e, u, s)
-        | (.ok d, u, s) => let x := E.newBytes d s; setIn x.1 u x.2
+        | (.ok d, u, s) => if short then (.error stuck, u, s) else let x := E.newBytes d s; setIn x.1 u x.2
 /-- `_Unpickler_ReadFromFile`, :1389-1460; `none` is `READ_WHOLE_LINE`. The functions that it calls are arguments. -/
 def readFromFile (E : IO ω) (skip : M ω Unit) (into : Nat → M ω Bytes) (setIn : Nat → M ω Nat) (n : Option Nat) : M ω Nat := fun u s => match skip u s with
   | (.error e, u, s) => (.error e, u, s)
