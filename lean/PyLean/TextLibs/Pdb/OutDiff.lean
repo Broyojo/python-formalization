@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Bd.Diff
-import PyLean.TextLibs.Pdb.Target
+import PyLean.TextLibs.Pdb.Server
 
 /-! `pdb.out` difftest cases, see difftest/textlibs_pdbout.py: the calls of the outside are answered from a list, one after the other. -/
 
@@ -53,6 +53,40 @@ def rinit (j : Json) : Except String Init := do
   return ⟨g "completekey" d.completekey, g "stdin" d.stdin, g "stdout" d.stdout, g "skip" d.skip, g "nosigint" d.nosigint, g "readrc" d.readrc, g "mode" d.mode, g "backend" d.backend, g "colorize" d.colorize⟩
 def toS (t : T) : String := String.ofList (t.map Char.ofNat)
 def total (p : World → S → Option (R V)) : M V := fun w s => (p w s).getD (.error fuelX, s)
+def optArgs (j : Json) : Except String Names := do rl rat (← field j "with")
+def ropServer (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "serverInit", [a] => do return serverInit a (kw := ← optArgs j)
+  | "serverInit", [a, b] => do return serverInit a b (kw := ← optArgs j)
+  | "serverInit", [a, b, c] => do return serverInit a b c (kw := ← optArgs j)
+  | "serverInit", [a, b, c, d] => do return serverInit a b c d (kw := ← optArgs j)
+  | "protocol", [.int a, .int b] => return return .int (protocolVersion a.toNat b.toNat)
+  | "ensureValid", _ => do return ensureValid (← optArgs j)
+  | "send", _ => do return sendP (← optArgs j)
+  | "serverMessage", [a] => return serverMessage a
+  | "serverMessage", [a, .str b] => return serverMessage a b
+  | "serverError", [a] => return serverError a
+  | "getInput", [a, b] => return getInput a b
+  | "readReply", _ => return total (readReply 200)
+  | "completeAny", [a, b, c, d] => return completeAny a b c d
+  | "serverLoop", [] => return total (serverLoop 300)
+  | "serverLoop", [a] => return total (serverLoop 300 a)
+  | "detach", _ => return detachP
+  | "serverPostloop", _ => return serverPostloop
+  | "serverStdin", _ => return serverStdin (call "body")
+  | "clearing", [.str n, a] => return clearing (toS n) a
+  | "serverHelp", [a] => return serverHelp a
+  | "interactHook", [a] => return interactHook a
+  | "runInRepl", [.str a] => return runInRepl a
+  | "serverInteract", [a] => return serverInteract a
+  | "newServer", _ => return newServer
+  | "confirm", [a, b] => return confirmP a b
+  | "serverRun", [a] => return serverRun a
+  | "serverExc", _ => return serverExc
+  | "serverDefault", [.str a] => return serverDefault a
+  | "startListener", [a] => return startListener a
+  | "listener", [a, b] => return total (listener 200 a b)
+  | "stopThread", [a, b] => return stopThread a b
+  | s, _ => throw s
 def ropMore (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "help", [.str a] => return doHelp a
   | "helpExec", _ => return helpExec
@@ -98,7 +132,7 @@ def ropMore (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "permission", _ => return permissionExit
   | "parseArgs", _ => return parseArgs
   | "main", _ => return total (pdbMain 200)
-  | s, _ => throw s
+  | s, a => ropServer j s a
 def ropOut (j : Json) (args : List V) : Except String (M V) := do
   let s ← (← field j "op").getStr?
   match s, args with

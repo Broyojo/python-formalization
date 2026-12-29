@@ -45,6 +45,10 @@ def val(x):
         return x if not any(0xd800 <= ord(c) < 0xe000 or c in "\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029" for c in x) else {"u": [ord(c) for c in x]}
     if isinstance(x, Obj):
         return {"o": x.n}
+    if isinstance(x, bytes):
+        return [{"m": "bytes"}, x.decode("latin-1")]
+    if isinstance(x, float):
+        return {"m": repr(x)}
     if isinstance(x, frozenset):
         return "".join(sorted(x))
     if isinstance(x, dict):
@@ -1453,6 +1457,415 @@ def op_main(w):
                    (pdb.traceback, "print_exception", w.fn("traceback.print_exception"))):
             return pdb.main()
     return [], None, None, "self.", [], run, [["sys.argv", val(system.argv)]], [("sys.argv", system, "argv")]
+
+
+# _PdbServer: a Pdb whose commands come from a client
+SERVER = getattr(pdb, "_PdbServer", None)
+
+
+class SockFile(Obj):
+    """The file of the socket, and the socket"""
+
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def write(self, b):
+        return self.w.call("write", (self, b), {}, None, [OSError, BrokenPipeError, ValueError])
+
+    def flush(self):
+        return self.w.call("flush", (self,), {}, None, [OSError, BrokenPipeError, ValueError])
+
+    def readline(self):
+        return self.w.call("readline", (self,), {}, lambda w: w.rng.choice([ServerLine(w)] * 9 + ["", None]))
+
+    def close(self):
+        return self.w.call("close", (self,), {}, None, [OSError, BrokenPipeError])
+
+    def settimeout(self, t):
+        return self.w.call("settimeout", (self, t))
+
+    def shutdown(self, how):
+        return self.w.call("shutdown", (self, how))
+
+    def recv(self, n):
+        return self.w.call("recv", (self, n), {}, lambda w: w.rng.choice([b"", b"x", b"xyz", b"\0"]), [TimeoutError])
+
+
+class ServerLine(Obj):
+    """An object whose texts are calls"""
+
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def __repr__(self):
+        return self.w.call("repr", (self,), {}, lambda w: word(w.rng))
+
+    def __str__(self):
+        return self.w.call("str", (self,), {}, lambda w: word(w.rng))
+
+    def __format__(self, spec):
+        return self.w.call("format", (self,), {}, lambda w: word(w.rng))
+
+
+class Message(dict):
+    w = None
+
+    def __format__(self, spec):
+        return self.w.call("format", (self,), {}, lambda w: word(w.rng))
+
+
+def server(w, **attrs):
+    p = bare(w, SERVER)
+    p.__dict__.update(attrs)
+    return p
+
+
+def up(w, name, exc=None, give=None):
+    """super().name"""
+    return (pdb.Pdb, name, lambda self, *a, **k: w.call("super()." + name, a, k, give, exc))
+
+
+def op_serverInit(w):
+    r = w.rng
+    p = server(w)
+    w.bad = r.choice([0, .1, .4])
+    a = [w.obj(), r.choice([None, "", ("localhost", {}), w.obj()]), w.some(), w.some()][:r.randrange(1, 5)]
+    k = {n: w.some() for n in r.sample(["mode", "backend", "x"], r.randrange(3))}
+    p._start_signal_listener = w.fn("self._start_signal_listener")
+    w.sets = [(p, "self.", [lambda w: ("colorize", w.obj()), lambda w: ("_write_failed", True)])]
+
+    def run():
+        with Patch(up(w, "__init__")):
+            return p.__init__(*a, **k)
+    return a, [[n, val(v)] for n, v in k.items()], p, "self.", ["_owns_sockfile", "_interact_state", "_sockfile", "_command_name_cache", "_write_failed", "colorize"], run
+
+
+def op_protocol(w):
+    r = w.rng
+    a = [r.choice([3, 0, 15, 16, 255, 256, 4096, r.randrange(70000)]), r.choice([15, 14, 0, 9, 16, 255, 256, 70000, r.randrange(300)])]
+
+    def run():
+        with Patch((pdb, "sys", types.SimpleNamespace(version_info=types.SimpleNamespace(major=a[0], minor=a[1])))):
+            return SERVER.protocol_version()
+    return a, None, None, "self.", [], run
+
+
+def payload(w):
+    """What a client or the server may send, and what comes near to it"""
+    r = w.rng
+    words = lambda: r.choice([[], ["a"], ["a", "b", ""], ["a", 1], [None], "ab", {}])
+    s = lambda: r.choice(["", "x", "info", "é", "x", "x", "x", 1, None, ["x"]])
+    d = {}
+    for n, f in r.sample([("message", s), ("type", s), ("help", s), ("prompt", s), ("state", s), ("completions", words), ("command_list", words), ("x", s)], r.choice([0, 1, 1, 2, 2, 3, 4])):
+        d[n] = f()
+    if r.random() < .3:
+        d.update({"message": s(), "type": s()} if r.random() < .5 else {"state": s(), "prompt": s()})
+    return d
+
+
+def op_ensureValid(w):
+    m = Message(payload(w))
+    m.w = w
+    p = server(w)
+    return [], [[k, val(v)] for k, v in m.items()], None, "self.", [], lambda: p._ensure_valid_message(m)
+
+
+def op_send(w):
+    r = w.rng
+    d = payload(w)
+    p = server(w, _write_failed=False)
+    w.bad = r.choice([.05, .3])
+    if r.random() < .97:
+        p._sockfile = SockFile(w)
+    p._ensure_valid_message = w.fn("self._ensure_valid_message", None, [AssertionError])
+    w.sets = [(p, "self.", [lambda w: ("_sockfile", SockFile(w))])]
+
+    def run():
+        with Patch((pdb, "json", types.SimpleNamespace(dumps=w.fn("json.dumps", lambda w: r.choice(["{}", '{"help": "x\\u00e9"}', '{"a": [1]}']), [TypeError, ValueError])))):
+            return p._send(**d)
+    return [], [[k, val(v)] for k, v in d.items()], p, "self.", ["_sockfile", "_write_failed"], run
+
+
+def sender(w, give=None):
+    return lambda *a, **k: w.call("self._send", a, k, give, [AssertionError, TypeError])
+
+
+def op_serverMessage(w):
+    p = server(w, _send=sender(w))
+    a = [ServerLine(w)] + w.rng.choice([[], [""], ["\n"], ["é "]])
+    return a, None, None, "self.", [], lambda: p.message(*a) if w.rng.random() < .5 else p.message(a[0], **dict(zip(["end"], a[1:])))
+
+
+def op_serverError(w):
+    p = server(w, _send=sender(w))
+    a = [ServerLine(w)]
+    return a, None, None, "self.", [], lambda: p.error(*a)
+
+
+def op_getInput(w):
+    r = w.rng
+    w.bad = r.choice([0, .1, .3])
+    p = server(w, _command_name_cache=r.choice([[], [], ["a"]]))
+    w.sets = [(p, "self.", [lambda w: ("_command_name_cache", ["zz"]), lambda w: ("_command_name_cache", [])])]
+    p.completenames, p._send, p._read_reply = w.fn("self.completenames", lambda w: r.choice([[], ["b", "c"]])), sender(w), w.fn("self._read_reply")
+    a = [r.choice(["(Pdb) ", "", ">>> "]), r.choice(["pdb", "pdb", "pdb", "commands", "interact", "", "PDB"])]
+    return a, None, p, "self.", ["_command_name_cache"], lambda: p._get_input(*a)
+
+
+def asks(w):
+    """The payload of a line of the client"""
+    r = w.rng
+    s = lambda: r.choice(["x", "", "é", "x", "x", "x", 1, None])
+    n = lambda: r.choice([0, 1, 5, 2, -1, True, False, 10 ** 30, "1", None])
+    whole = lambda: {k: v() for k, v in {"text": s, "line": s, "begidx": n, "endidx": n, "more": s}.items() if r.random() < .95}
+    d = {}
+    for k in r.sample(["reply", "signal", "complete", "x"], r.choice([0, 1, 1, 1, 1, 2, 3])):
+        d[k] = {"reply": s, "x": s, "signal": lambda: r.choice(["INT", "EOF", "int", "", "TERM", 1, None]), "complete": lambda: r.choice([whole(), whole(), whole(), None, [], "x", {}])}[k]()
+    return r.choice([d] * 12 + [None, [], 1, "reply", ["reply"], True])
+
+
+def op_readReply(w):
+    import json
+    r = w.rng
+    w.bad = r.choice([.01, .05, .2])
+    p = server(w, _sockfile=SockFile(w), _write_failed=r.random() < .03)
+    w.sets = [(p, "self.", [lambda w: ("_write_failed", w.rng.random() < .3), lambda w: ("_sockfile", SockFile(w))])]
+    p.error, p._complete_any, p._send = w.fn("self.error"), w.fn("self._complete_any"), sender(w)
+
+    def run():
+        with Patch((pdb, "json", types.SimpleNamespace(loads=w.fn("json.loads", asks, [json.JSONDecodeError, json.JSONDecodeError, UnicodeDecodeError, RecursionError]), JSONDecodeError=json.JSONDecodeError))):
+            return p._read_reply()
+    return [], None, p, "self.", ["_sockfile", "_write_failed"], run
+
+
+def op_completeAny(w):
+    r = w.rng
+    p = types.SimpleNamespace(_interact_state=r.choice([None, None, None, {}, {"ns": 1}]))
+    for n in ["completenames", "completedefault"]:
+        setattr(p, n, w.fn("self." + n))
+    have = ["complete_" + n for n in ["break", "p", "é", "x"] if r.random() < .7]
+    for n in have:
+        setattr(p, n, w.fn("self." + n))
+    p.parseline = w.fn("self.parseline", lambda w: (r.choice(["break", "p", "é", "x", "", None, "q" * 90]), None, "x"))
+    a = [r.choice(["x", ""]), r.choice(["b x", "", "p"]), r.choice([0, False, 1, 2, True, -1]), r.choice([0, 3])]
+    return a, None, p, "self.", ["_interact_state"] + have, lambda: SERVER._complete_any(p, *a)
+
+
+def op_serverLoop(w):
+    r = w.rng
+    w.bad = r.choice([.08, .15, .3])
+    p = server(w, cmdqueue=r.choice([[], [], ["a"], ["a", "b", ""]]), _interact_state=r.choice([None, None, None, {"ns": {}}, {}]), prompt="(Pdb) ", commands_defining=r.random() < .3, intro=r.choice([None, None, "", ServerLine(w)]))
+    w.sets = [(p, "self.", [lambda w: ("cmdqueue", []), lambda w: ("cmdqueue", ["z", "y"]), lambda w: ("_interact_state", {}), lambda w: ("_interact_state", None), lambda w: ("prompt", "(com) "), lambda w: ("commands_defining", True), lambda w: ("intro", ServerLine(w))])]
+    for n in ["preloop", "postloop", "message", "_run_in_python_repl", "precmd", "onecmd"]:
+        setattr(p, n, w.fn("self." + n))
+    p._get_input = lambda **k: w.call("self._get_input", (), k, None, [EOFError, EOF2, KeyboardInterrupt, KI2])
+    p.postcmd = w.fn("self.postcmd", lambda w: r.choice([None, False, "", 0, True, 1, w.obj()]))
+    a = r.choice([[], [None], [""], [ServerLine(w)]])
+    return a, None, p, "self.", ["cmdqueue", "_interact_state", "prompt", "commands_defining", "intro"], lambda: p.cmdloop(*a)
+
+
+def op_detach(w):
+    r = w.rng
+    w.bad = r.choice([.1, .7])
+    p = server(w, quitting=True, _owns_sockfile=r.choice([True, True, False]), _sockfile=SockFile(w))
+    c = types.SimpleNamespace(_last_pdb_instance=w.obj())
+    before = [["Pdb._last_pdb_instance", val(c._last_pdb_instance)]]
+
+    def run():
+        with Patch((pdb, "Pdb", c)):
+            return p.detach()
+    return [], None, p, "self.", ["quitting", "_owns_sockfile", "_sockfile"], run, before, [("Pdb._last_pdb_instance", c, "_last_pdb_instance")]
+
+
+def op_serverPostloop(w):
+    p = server(w, quitting=w.rng.random() < .5, detach=w.fn("self.detach"))
+    w.sets = [(p, "self.", [lambda w: ("quitting", True), lambda w: ("quitting", False)])]
+
+    def run():
+        with Patch(up(w, "postloop")):
+            return p.postloop()
+    return [], None, p, "self.", ["quitting"], run
+
+
+def op_serverStdin(w):
+    p = server(w, prompt="(Pdb) ", pyrepl_input=w.obj(), stdin=w.obj(), use_rawinput=True)
+
+    def run():
+        with p._maybe_use_pyrepl_as_stdin():
+            return w.call("body")
+    return [], None, p, "self.", ["prompt", "pyrepl_input", "stdin", "use_rawinput"], run
+
+
+def op_clearing(w):
+    n, a = w.rng.choice(["do_debug", "do_alias", "do_unalias"]), w.some()
+    p = server(w, _command_name_cache=["a"])
+    w.sets = [(p, "self.", [lambda w: ("_command_name_cache", ["b"])])]
+
+    def run():
+        with Patch(up(w, n)):
+            return getattr(p, n)(a)
+    return Written([n, val(a)]), None, p, "self.", ["_command_name_cache"], run
+
+
+def op_serverHelp(w):
+    p = server(w, _send=sender(w))
+    a = w.some()
+    return [a], None, None, "self.", [], lambda: p.do_help(a) if w.rng.random() < .5 else p.do_h(a)
+
+
+def op_interactHook(w):
+    p = server(w, message=w.fn("self.message"))
+    b = types.SimpleNamespace(_=w.obj())
+    before = [["builtins._", val(b._)]]
+    a = w.rng.choice([None, ServerLine(w), ServerLine(w)])
+
+    def run():
+        with Patch((pdb, "builtins", b)):
+            return p._interact_displayhook(a)
+    return [a], None, None, "self.", [], run, before, [("builtins._", b, "_")]
+
+
+class Compiler(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def __call__(self, t):
+        return self.w.call("compiler", (self, t), {}, lambda w: w.rng.choice([None, w.obj(), w.obj()]), [SyntaxError, OverflowError])
+
+
+def op_runInRepl(w):
+    r = w.rng
+    state = lambda: r.choice([{"compiler": Compiler(w), "ns": {"a": w.obj()}}] * 6 + [{"compiler": Compiler(w)}, {"ns": {}}])
+    p = server(w, _interact_state=r.choice([state()] * 8 + [None, {}]), _error_exc=w.fn("self._error_exc"))
+    system = types.SimpleNamespace(displayhook=w.obj())
+    before = [["sys.displayhook", val(system.displayhook)]]
+    w.sets = [(p, "self.", [lambda w: ("_interact_state", state())]), (system, "sys.", [lambda w: ("displayhook", w.obj())])]
+    a = r.choice(["x", "", "if x:\n  y", "é"])
+
+    def run():
+        with Patch((pdb, "sys", system), (pdb, "exec", w.fn("exec"))):
+            return p._run_in_python_repl(a)
+    return [a], None, p, "self.", ["_interact_state"], run, before, [("sys.displayhook", system, "displayhook")]
+
+
+def op_serverInteract(w):
+    p = server(w, _interact_state=None, message=w.fn("self.message"), curframe=None if w.rng.random() < .05 else FrameD(w))
+    if p.curframe:
+        p.curframe.kind = some_names
+    a = w.some()
+
+    def run():
+        with Patch((pdb, "codeop", types.SimpleNamespace(CommandCompiler=w.fn("codeop.CommandCompiler")))):
+            return p.do_interact(a)
+    return [a], None, p, "self.", ["_interact_state", "curframe"], run
+
+
+def op_newServer(w):
+    p = server(w, colorize=w.some())
+    if w.rng.random() < .95:
+        p._sockfile = w.obj()
+
+    def run():
+        with Patch((pdb, "_PdbServer", w.fn("_PdbServer"))):
+            return SERVER._create_recursive_debugger(p)
+    return [], None, p, "self.", ["colorize", "_sockfile"], run
+
+
+def op_confirm(w):
+    w.bad = .5
+    p = server(w)
+    p._get_input = lambda **k: w.call("self._get_input", (), k, None, [EOFError, EOF2, KeyboardInterrupt, KI2])
+    a = [w.rng.choice(["Clear? ", ""]), w.some()]
+    return a, None, None, "self.", [], lambda: p._prompt_for_confirmation(*a)
+
+
+def op_serverRun(w):
+    p = server(w, error=w.fn("self.error"))
+    a = w.some()
+    return [a], None, None, "self.", [], lambda: p.do_run(a) if w.rng.random() < .5 else p.do_restart(a)
+
+
+def op_serverExc(w):
+    r = w.rng
+    p = server(w, _interact_state=r.choice([None, {}, {"ns": {}}, {"ns": {}}]), message=w.fn("self.message"))
+    w.sets = [(p, "self.", [lambda w: ("_interact_state", {"x": 1})])]
+
+    def run():
+        with Patch(up(w, "_error_exc"), (pdb, "isinstance", lambda o, c: w.call("isinstance " + c.__name__, (o,), {}, lambda w: r.random() < .6)), (pdb, "sys", types.SimpleNamespace(exception=w.fn("sys.exception")))):
+            return p._error_exc()
+    return [], None, p, "self.", ["_interact_state"], run
+
+
+def op_serverDefault(w):
+    r = w.rng
+    p = server(w, _error_exc=w.fn("self._error_exc"))
+    a = r.choice(["x", "!x", "!!x", "", "!", " !x", "! x", text(r)])
+
+    def run():
+        with Patch(up(w, "default"), (pdb, "codeop", types.SimpleNamespace(compile_command=w.fn("codeop.compile_command", lambda w: r.choice([None, w.obj(), w.obj()]), [SyntaxError])))):
+            return p.default(a)
+    return [a], None, None, "self.", [], run
+
+
+class Thread(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def start(self):
+        return self.w.call("start", (self,))
+
+    def join(self):
+        return self.w.call("join", (self,))
+
+    def is_set(self):
+        return self.w.call("is_set", (self,), {}, lambda w: w.rng.random() < .15)
+
+    def set(self):
+        return self.w.call("set", (self,))
+
+
+def op_startListener(w):
+    a = w.rng.choice([w.obj(), None, "x"])
+
+    def run():
+        with Patch((pdb, "threading", types.SimpleNamespace(Event=w.fn("threading.Event", Thread), Thread=w.fn("threading.Thread", Thread))), (pdb, "socket", types.SimpleNamespace(create_connection=w.fn("socket.create_connection", SockFile))),
+                   (pdb, "atexit", types.SimpleNamespace(register=w.fn("atexit.register")))):
+            return SERVER._start_signal_listener(a)
+    return [a], None, None, "self.", [], run
+
+
+def inner(w):
+    """listener and stop_thread, as _start_signal_listener hands them out"""
+    got = {}
+    event, thread = Thread(w), Thread(w)
+    thread.start = lambda: None
+
+    def made(**k):
+        got.update(k)
+        return thread
+    with Patch((pdb, "threading", types.SimpleNamespace(Event=lambda: event, Thread=made)), (pdb, "socket", types.SimpleNamespace(create_connection=lambda a, timeout: None)), (pdb, "atexit", types.SimpleNamespace(register=lambda f: got.update(stop=f)))):
+        SERVER._start_signal_listener(None)
+    return event, thread, got
+
+
+def op_listener(w):
+    event, _, got = inner(w)
+    w.bad = w.rng.choice([.03, .1, .3])
+    s = SockFile(w)
+
+    def run():
+        with Patch((pdb, "socket", types.SimpleNamespace(timeout=TimeoutError, SHUT_WR=1)), (pdb, "signal", types.SimpleNamespace(raise_signal=w.fn("signal.raise_signal", None, [KeyboardInterrupt]), SIGINT=2))):
+            return got["target"](s)
+    return [event, s], None, None, "self.", [], run
+
+
+def op_stopThread(w):
+    event, thread, got = inner(w)
+    return [event, thread], None, None, "self.", [], lambda: got["stop"]()
 
 
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}

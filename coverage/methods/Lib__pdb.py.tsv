@@ -147,32 +147,32 @@ Lib/pdb.py	2875	2877	runctx	runctx(statement, globals, locals)	todo	pdb-run-func
 Lib/pdb.py	2879	2887	runcall	runcall(*args, **kwds)	todo	pdb-run-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	2889	2904	set_trace	set_trace(*, header=None, commands=None)	todo	pdb-trace-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	2906	2919	set_trace_async	set_trace_async(*, header=None, commands=None)	todo	pdb-trace-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
-Lib/pdb.py	2924	2943	_PdbServer.__init__	__init__(self, sockfile, signal_server=None, owns_sockfile=True, colorize=False, **kwargs)	todo		
-Lib/pdb.py	2946	2956	_PdbServer.protocol_version	protocol_version()	todo		
-Lib/pdb.py	2958	2996	_PdbServer._ensure_valid_message	_ensure_valid_message(self, msg)	todo		
-Lib/pdb.py	2999	3029	_PdbServer._start_signal_listener	_start_signal_listener(cls, address)	todo		
-Lib/pdb.py	3031	3044	_PdbServer._send	_send(self, **kwargs)	todo		
-Lib/pdb.py	3047	3048	_PdbServer.message	message(self, msg, end='\\n')	todo		
-Lib/pdb.py	3051	3052	_PdbServer.error	error(self, msg)	todo		
-Lib/pdb.py	3054	3061	_PdbServer._get_input	_get_input(self, prompt, state)	todo		
-Lib/pdb.py	3063	3107	_PdbServer._read_reply	_read_reply(self)	todo		
-Lib/pdb.py	3109	3122	_PdbServer._complete_any	_complete_any(self, text, line, begidx, endidx)	todo		
-Lib/pdb.py	3124	3158	_PdbServer.cmdloop	cmdloop(self, intro=None)	todo		
-Lib/pdb.py	3160	3163	_PdbServer.postloop	postloop(self)	todo		
-Lib/pdb.py	3166	3172	_PdbServer._maybe_use_pyrepl_as_stdin	_maybe_use_pyrepl_as_stdin(self)	todo		changed-in-3.15: new function
-Lib/pdb.py	3174	3184	_PdbServer.detach	detach(self)	todo		
-Lib/pdb.py	3186	3190	_PdbServer.do_debug	do_debug(self, arg)	todo		
-Lib/pdb.py	3192	3195	_PdbServer.do_alias	do_alias(self, arg)	todo		
-Lib/pdb.py	3197	3200	_PdbServer.do_unalias	do_unalias(self, arg)	todo		
-Lib/pdb.py	3202	3204	_PdbServer.do_help	do_help(self, arg)	todo		
-Lib/pdb.py	3208	3212	_PdbServer._interact_displayhook	_interact_displayhook(self, obj)	todo		
-Lib/pdb.py	3214	3227	_PdbServer._run_in_python_repl	_run_in_python_repl(self, lines)	todo		
-Lib/pdb.py	3229	3236	_PdbServer.do_interact	do_interact(self, arg)	todo		
-Lib/pdb.py	3239	3244	_PdbServer._create_recursive_debugger	_create_recursive_debugger(self)	todo		
-Lib/pdb.py	3247	3251	_PdbServer._prompt_for_confirmation	_prompt_for_confirmation(self, prompt, default)	todo		
-Lib/pdb.py	3253	3254	_PdbServer.do_run	do_run(self, arg)	todo		
-Lib/pdb.py	3258	3266	_PdbServer._error_exc	_error_exc(self)	todo		
-Lib/pdb.py	3268	3277	_PdbServer.default	default(self, line)	todo		
+Lib/pdb.py	2924	2943	_PdbServer.__init__	__init__(self, sockfile, signal_server=None, owns_sockfile=True, colorize=False, **kwargs)	todo	pdb-server-wire	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2946	2956	_PdbServer.protocol_version	protocol_version()	todo	pdb-server-wire	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2958	2996	_PdbServer._ensure_valid_message	_ensure_valid_message(self, msg)	todo	pdb-server-wire	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2999	3029	_PdbServer._start_signal_listener	_start_signal_listener(cls, address)	todo	pdb-server-wire	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3031	3044	_PdbServer._send	_send(self, **kwargs)	todo	pdb-server-wire	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3047	3048	_PdbServer.message	message(self, msg, end='\\n')	todo	pdb-server-wire	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3051	3052	_PdbServer.error	error(self, msg)	todo	pdb-server-wire	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3054	3061	_PdbServer._get_input	_get_input(self, prompt, state)	todo	pdb-server-input	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3063	3107	_PdbServer._read_reply	_read_reply(self)	todo	pdb-server-input	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3109	3122	_PdbServer._complete_any	_complete_any(self, text, line, begidx, endidx)	todo	pdb-server-input	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3124	3158	_PdbServer.cmdloop	cmdloop(self, intro=None)	todo	pdb-server-input	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3160	3163	_PdbServer.postloop	postloop(self)	todo	pdb-server-rest	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3166	3172	_PdbServer._maybe_use_pyrepl_as_stdin	_maybe_use_pyrepl_as_stdin(self)	todo	pdb-server-rest	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3174	3184	_PdbServer.detach	detach(self)	todo	pdb-server-rest	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3186	3190	_PdbServer.do_debug	do_debug(self, arg)	todo	pdb-server-rest	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3192	3195	_PdbServer.do_alias	do_alias(self, arg)	todo	pdb-server-rest	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3197	3200	_PdbServer.do_unalias	do_unalias(self, arg)	todo	pdb-server-rest	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3202	3204	_PdbServer.do_help	do_help(self, arg)	todo	pdb-server-rest	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3208	3212	_PdbServer._interact_displayhook	_interact_displayhook(self, obj)	todo	pdb-server-run	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3214	3227	_PdbServer._run_in_python_repl	_run_in_python_repl(self, lines)	todo	pdb-server-run	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3229	3236	_PdbServer.do_interact	do_interact(self, arg)	todo	pdb-server-run	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3239	3244	_PdbServer._create_recursive_debugger	_create_recursive_debugger(self)	todo	pdb-server-rest	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3247	3251	_PdbServer._prompt_for_confirmation	_prompt_for_confirmation(self, prompt, default)	todo	pdb-server-input	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3253	3254	_PdbServer.do_run	do_run(self, arg)	todo	pdb-server-rest	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3258	3266	_PdbServer._error_exc	_error_exc(self)	todo	pdb-server-run	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3268	3277	_PdbServer.default	default(self, line)	todo	pdb-server-run	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	3281	3295	_PdbClient.__init__	__init__(self, pid, server_socket, interrupt_sock)	todo		
 Lib/pdb.py	3297	3325	_PdbClient._ensure_valid_message	_ensure_valid_message(self, msg)	todo		
 Lib/pdb.py	3327	3338	_PdbClient._send	_send(self, **kwargs)	todo		
