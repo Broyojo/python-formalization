@@ -5,7 +5,7 @@ Lib/os.py	117	119	_add	_add(str, fn)	modelled	os-start
 Lib/os.py	222	259	makedirs	makedirs(name, mode=511, exist_ok=False, *, parent_mode=None)	modelled	os-makedirs	
 Lib/os.py	261	281	removedirs	removedirs(name)	modelled	os-makedirs	
 Lib/os.py	283	307	renames	renames(old, new)	modelled	os-makedirs	
-Lib/os.py	315	453	walk	walk(top, topdown=True, onerror=None, followlinks=False)	todo	os-walk	awaiting re-review: isinstance(top, tuple) is asked for each path (walk_wrong11)
+Lib/os.py	315	453	walk	walk(top, topdown=True, onerror=None, followlinks=False)	modelled	os-walk	
 Lib/os.py	459	504	fwalk	fwalk(top='.', topdown=True, onerror=None, *, follow_symlinks=False, dir_fd=None)	modelled	os-walk	
 Lib/os.py	511	583	_fwalk	_fwalk(stack, isbytes, topdown, onerror, follow_symlinks)	modelled	os-walk	
 Lib/os.py	587	592	execl	execl(file, *args)	modelled	os-exec-spawn-pass	
@@ -44,7 +44,7 @@ Lib/os.py	994	1001	spawnl	spawnl(mode, file, *args)	modelled	os-exec-spawn-pass
 Lib/os.py	1003	1012	spawnle	spawnle(mode, file, *args)	modelled	os-exec-spawn-pass	
 Lib/os.py	1021	1029	spawnlp	spawnlp(mode, file, *args)	modelled	os-exec-spawn-pass	
 Lib/os.py	1031	1040	spawnlpe	spawnlpe(mode, file, *args)	modelled	os-exec-spawn-pass	
-Lib/os.py	1049	1068	popen	popen(cmd, mode='r', buffering=-1)	todo	os-popen	awaiting re-review: an object of a subclass of tuple is taken apart by % (popen_wrong8)
+Lib/os.py	1049	1068	popen	popen(cmd, mode='r', buffering=-1)	modelled	os-popen	
 Lib/os.py	1072	1074	_wrap_close.__init__	__init__(self, stream, proc)	modelled	os-popen	
 Lib/os.py	1075	1083	_wrap_close.close	close(self)	modelled	os-popen	
 Lib/os.py	1084	1085	_wrap_close.__enter__	__enter__(self)	modelled	os-popen	
