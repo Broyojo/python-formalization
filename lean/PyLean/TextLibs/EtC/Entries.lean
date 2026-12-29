@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.TextLibs.EtC.MakeWrong
 import PyLean.TextLibs.EtC.MethodsWrong
+import PyLean.TextLibs.EtC.IterLaw
 
 /-! Modules/_elementtree.c, CPython 3.15.2: the entries of the C element. -/
 
@@ -27,6 +28,10 @@ def SubsAll : Prop := ∀ ω : Type, SubscrLaw (ω := ω) subscr ∧ DelSubscrLa
 theorem subsAll_proven : SubsAll := fun _ => ⟨subscr_law, delSubscr_law, setSubscr_law⟩
 def SubsWrong : Prop := (¬SubscrLaw wSb1) ∧ (¬SubscrLaw wSb2) ∧ (¬SubscrLaw wSb3) ∧ (¬SubscrLaw wSb4) ∧ (¬DelSubscrLaw wDe1) ∧ (¬DelSubscrLaw wDe2) ∧ (¬DelSubscrLaw wDe3) ∧ (¬DelSubscrLaw wDe4) ∧ (¬DelSubscrLaw wDe5) ∧ (¬SetSubscrLaw wSt1) ∧ (¬SetSubscrLaw wSt2) ∧ (¬SetSubscrLaw wSt3) ∧ (¬SetSubscrLaw wSt4) ∧ (¬SetSubscrLaw wSt5)
 theorem subsWrong_proven : SubsWrong := ⟨wSb1_no, wSb2_no, wSb3_no, wSb4_no, wDe1_no, wDe2_no, wDe3_no, wDe4_no, wDe5_no, wSt1_no, wSt2_no, wSt3_no, wSt4_no, wSt5_no⟩
+def ItersAll : Prop := ∀ ω : Type, PushLaw (ω := ω) pushParent ∧ NextLaw (ω := ω) next
+theorem itersAll_proven : ItersAll := fun _ => ⟨push_law, next_law⟩
+def ItersWrong : Prop := (¬PushLaw wPu1) ∧ (¬PushLaw wPu2) ∧ (¬PushLaw wPu3) ∧ (¬PushLaw wPu4) ∧ (¬NextLaw (wNx { rootTail := true })) ∧ (¬NextLaw (wNx { noTail := true })) ∧ (¬NextLaw (wNx { skipRoot := true })) ∧ (¬NextLaw (wNx { swallow := true })) ∧ (¬NextLaw (wNx { noTruth := true })) ∧ (¬NextLaw (wNx { anyTag := true })) ∧ (¬NextLaw (wNx { noSought := true }))
+theorem itersWrong_proven : ItersWrong := ⟨wPu1_no, wPu2_no, wPu3_no, wPu4_no, wNx1_no, wNx2_no, wNx3_no, wNx4_no, wNx5_no, wNx6_no, wNx7_no⟩
 /-- What the class of Lib/xml/etree/ElementTree.py does in seven places is not what the C laws say. -/
 def TwinWrong : Prop := (¬InitLaw wEi1) ∧ (¬GetKeyLaw wGk2) ∧ (¬CopyLaw wCo1) ∧ (¬CopyLaw wCo2) ∧ (¬SubelementLaw wSu1) ∧ (¬SubelementLaw wSu4) ∧ (¬MakeElementLaw wMe1)
 theorem twinWrong_proven : TwinWrong := ⟨wEi1_no, wGk2_no, wCo1_no, wCo2_no, wSu1_no, wSu4_no, wMe1_no⟩
@@ -70,6 +75,13 @@ def etcEntries : List Entry := [
   { id := "etc-subs-wrong", pyFile := "Modules/_elementtree.c", pyFns := ["element_subscr", "element_ass_subscr"]
     statement := "Wrong functions that do not have the laws of etc-subs (14 refutations): reading: a negative index out of range, None for a missing place, the step dropped, a key looked up in the attributes; deleting: a negative index out of range, the step dropped, nothing for a negative step, a smaller array, no error for a missing place; storing: the type before the place, the types before the number, a list's way for a stop before the start, the array made small again, items cut off for a step."
     source := "Modules/_elementtree.c:1811-2053", status := .proven, prop := ``SubsWrong, thm := some ``subsWrong_proven, notes := "Each is refuted in a small concrete world, by evaluation." },
+  { id := "etc-iters", pyFile := "Modules/_elementtree.c", pyFns := ["parent_stack_push_new", "elementiter_next"]
+    statement := "next() of the iterators of iter() and itertext(), in document order. A turn takes the root, once, if there is no parent; else the next child of the parent on top, looked up in what the element holds at that moment, so that a change of the tree during the walk counts. The element is put on the stack of parents before it is looked at. iter(): it is the answer itself if no tag is looked for or if `e.tag == tag`; an exception of == goes on, and the next call goes on behind the element. itertext(): an element whose tag is neither None nor a str (a comment, a processing instruction, a QName) gives no text, but its children do; else its text is the answer (a list of the parser is joined first) if it is not None and is true; the exceptions of joining and of the truth test go on. A parent without a child left goes from the stack, and then itertext() looks at its tail in the same way, but not at the tail of the root. When no parent and no root is left it is StopIteration, and nothing changes, so that each later call ends too. parent_stack_push_new: the parent goes on top with its first child as the next one, and a full array gets twice its size."
+    source := "Modules/_elementtree.c:2210-2339", status := .proven, prop := ``ItersAll, thm := some ``itersAll_proven
+    notes := "TextLibs/EtC. For each finite run of next(); walk_next shows that these are all runs of the mirror that end. " ++ limits ++ test },
+  { id := "etc-iters-wrong", pyFile := "Modules/_elementtree.c", pyFns := ["parent_stack_push_new", "elementiter_next"]
+    statement := "Wrong functions that do not have the laws of etc-iters (11 refutations): parent_stack_push_new that never grows, begins with the second child, puts the parent at the bottom, grows one too late; next with the tail of the root, without tails, without the root itself, with an exception of == as not equal, with an empty text, with the text of an element whose tag is no str, without the tag that is looked for."
+    source := "Modules/_elementtree.c:2210-2339", status := .proven, prop := ``ItersWrong, thm := some ``itersWrong_proven, notes := "Each is refuted in a small concrete world, by evaluation." },
   { id := "etc-twins", pyFile := "Modules/_elementtree.c", pyFns := []
     statement := "Seven places where C and the Python class of Lib/xml/etree/ElementTree.py do not agree. Each function here does what the Python class does in that place, and the C law is false for it: a second __init__ without attributes drops the children (C keeps them); get() of a key without a hash raises also if there are no attributes (C gives the default); copy.copy gives the type of self (C: Element) and copies the dict (C shares it, bug textlibs-etree-copy-shares-attrib); SubElement accepts a frozendict by position (C: TypeError) and uses the type of the parent (C: Element); makeelement uses the type of self (C: Element)."
     source := "Modules/_elementtree.c:417-469, :616-659, :763-797, :1453-1467, :1645-1661; Lib/xml/etree/ElementTree.py", status := .proven, prop := ``TwinWrong, thm := some ``twinWrong_proven

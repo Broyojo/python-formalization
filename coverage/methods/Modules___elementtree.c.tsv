@@ -68,8 +68,8 @@ Modules/_elementtree.c	2118	2124	element_tail_setter	element_tail_setter(PyObjec
 Modules/_elementtree.c	2127	2143	element_attrib_setter	element_attrib_setter(PyObject *op, PyObject *value, void *closure)	todo	etc-fields,etc-fields-wrong	awaiting re-review: new mirror over a heap, TextLibs/EtC, body of 3.15.2
 Modules/_elementtree.c	2174	2191	elementiter_dealloc	elementiter_dealloc(PyObject *op)	excluded		no-behaviour: drops the references to the parents, the tag and the root and frees the memory
 Modules/_elementtree.c	2194	2205	elementiter_traverse	elementiter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal
-Modules/_elementtree.c	2210	2227	parent_stack_push_new	parent_stack_push_new(ElementIterObject *it, ElementObject *parent)	todo		
-Modules/_elementtree.c	2230	2339	elementiter_next	elementiter_next(PyObject *op)	todo		
+Modules/_elementtree.c	2210	2227	parent_stack_push_new	parent_stack_push_new(ElementIterObject *it, ElementObject *parent)	todo	etc-iters,etc-iters-wrong	awaiting re-review: new mirror over a heap, TextLibs/EtC, body of 3.15.2
+Modules/_elementtree.c	2230	2339	elementiter_next	elementiter_next(PyObject *op)	todo	etc-iters,etc-iters-wrong	awaiting re-review: new mirror over a heap, TextLibs/EtC, body of 3.15.2
 Modules/_elementtree.c	2362	2387	create_elementiter	create_elementiter(elementtreestate *st, ElementObject *self, PyObject *tag, int gettext)	todo	etc-search,etc-search-wrong	awaiting re-review: new mirror over a heap, TextLibs/EtC, body of 3.15.2
 Modules/_elementtree.c	2433	2461	treebuilder_new	treebuilder_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		
 Modules/_elementtree.c	2476	2514	_elementtree_TreeBuilder___init___impl	_elementtree_TreeBuilder___init___impl(TreeBuilderObject *self, PyObject *element_factory, PyObject *comment_factory, PyObject *pi_factory, int insert_comments, int insert_pis) /*[clinic end generated code: output=8571d4dcadfdf952 input=ae98a94df20b5cc3]*/	todo		
