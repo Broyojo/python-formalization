@@ -37,6 +37,8 @@ STACK, MADE = [None], [False]
 
 
 def val(x):
+    if is_a(x, Made):
+        return [{"m": x.real.__name__}, val(x.held)]
     if is_a(x, Box):
         return val(x.held)
     if type(x) is type([].append):
@@ -110,7 +112,7 @@ class Thing(Q):
         return self.w.call("%d", (self,), {}, lambda w: number(w), [ValueError])
 
     def __getitem__(self, i):
-        if type(i) is str:
+        if is_a(i, str):
             return self.map[i]
         assert i == slice(None, 6)
         return self.w.call("[:6]", (self,), {}, six)
@@ -127,7 +129,20 @@ class Thing(Q):
     __le__ = lambda self, o: self.compare("<=", o)
     __gt__ = lambda self, o: self.compare(">", o)
     __ge__ = lambda self, o: self.compare(">=", o)
-    __hash__ = lambda self: self.w.call("hash", (self,), {}, lambda w: 10 ** 6 + self.n)
+
+    def hashed(self, give):
+        """A dict tells a TypeError again, with the name of the type"""
+        try:
+            return self.w.call("hash", (self,), {}, give)
+        except TypeError as e:
+            if type(e) is TypeError and self.w.unm:
+                t = type(self)
+                self.w.log.append(["%T", [val(self)], []])
+                self.w.script.append(["ok", t.__name__ if t.__module__ in ("__main__", "builtins") else t.__module__ + "." + t.__qualname__, []])
+            raise
+
+    __hash__ = lambda self: self.hashed(lambda w: 10 ** 6 + self.n)
+
     def __iter__(self):
         return self.w.call("iter", (self,), {}, lambda w: Iter(w, w.rng.choice([.3, .5, .9]), getattr(self, "pairs", False)))
 
@@ -156,7 +171,7 @@ class Thing(Q):
     def keys(self):
         """The mapping behind **, as one call that does not raise: Python makes a TypeError of an AttributeError here"""
         bad, self.w.bad = self.w.bad, 0
-        self.map = self.w.call("**", (self,), {}, lambda w: {k: tree(w) for k in w.rng.sample(["faultCode", "faultString", "faultCode", "faultString", "self", "x"], w.rng.randrange(5))})
+        self.map = self.w.call("**", (self,), {}, lambda w: {as_text(w, k): tree(w) for k in w.rng.sample(["faultCode", "faultString", "faultCode", "faultString", "self", "x"], w.rng.randrange(5))})
         self.w.bad = bad
         return list(self.map)
 
@@ -169,6 +184,73 @@ class Thing(Q):
     tzinfo = property(lambda self: self.w.call(".tzinfo", (self,), {}, lambda w: None if w.rng.random() < .5 else thing(w)))
     value = property(lambda self: self.w.call(".value", (self,), {}, thing))
     data = property(lambda self: self.w.call(".data", (self,), {}, held))
+
+
+class Made(Thing):
+    """A DateTime or a Binary that the module has made: the model knows its class and what it holds, and asks it for all else"""
+
+    def __init__(self, w, held):
+        super().__init__(w)
+        self.held = held
+
+    __bool__ = lambda self: True
+    __class__ = property(lambda self: self.real if self.w.marsh else ClassOf(self))
+    value = property(lambda self: self.w.call(".value", (self,), {}, lambda w: self.held))
+    data = property(lambda self: self.w.call(".data", (self,), {}, lambda w: self.held))
+
+
+MADE_NOW = [type(c.__name__, (Made,), {"real": c}) for c in (C.DateTime, C.Binary)]
+
+
+def made_now(w):
+    r = w.rng
+    c = r.choice(MADE_NOW)
+    return c(w, r.choice(WORDS) if c.real is C.DateTime else r.choice([b"", b"a", b"\xe9\x00"]))
+
+
+class Text(Thing, str):
+    """An object of a subclass of str, for a key of a dict: it has the hash and the == of its text, which is in the state"""
+
+    def __new__(cls, w, t):
+        return str.__new__(cls, t)
+
+    def __init__(self, w, t):
+        super().__init__(w)
+        w.more.append(["text of %d" % self.n, os_val(str.__str__(self))])
+
+    __eq__, __str__ = str.__eq__, str.__str__
+    __hash__ = lambda self: self.hashed(lambda w: str.__hash__(self)) if self.w.hashes else str.__hash__(self)
+
+
+class Members(Thing, tuple):
+    """An object of a subclass of tuple, whose members are in the state"""
+
+    def __new__(cls, w, *a):
+        return tuple.__new__(cls, a)
+
+    def __init__(self, w, *a):
+        super().__init__(w)
+        w.more.append(["members of %d" % self.n, val(list(a))])
+
+
+def as_text(w, t):
+    return Text(w, t) if w.rng.random() < .15 else t
+
+
+class World(P.World):
+    """more has what the state gets for new objects, with the answer that brings them"""
+
+    def __init__(self, rng):
+        super().__init__(rng)
+        self.more, self.hashes = [], False
+
+    def call(self, *a, **k):
+        n = len(self.script)
+        try:
+            return super().call(*a, **k)
+        finally:
+            self.script[-1][2] += self.more
+            self.more = []
 
 
 class Iter(Thing):
@@ -208,7 +290,7 @@ TABLE = [type(None), bool, int, float, str, bytes, bytearray, tuple, list, dict,
 def safe(w):
     """A text, an object, or a tuple, which % takes for its arguments"""
     r = w.rng
-    return r.choice(WORDS) if r.random() < .6 else Thing(w) if r.random() < .6 else r.choice([5, None, (), ("a",), (1, "b")])
+    return r.choice(WORDS) if r.random() < .6 else Thing(w) if r.random() < .5 else Members(w, *r.choice([(), ("a",), ("a",), (1, "b"), (Thing(w),)])) if r.random() < .3 else r.choice([5, None, (), ("a",), (1, "b")])
 
 
 def key(w):
@@ -236,7 +318,7 @@ def tree(w, depth=2):
         l = [tree(w, depth - 1) for _ in range(r.randrange(3))]
         return l if k < .1 else tuple(l) if k < .2 else dict(zip(r.sample([*WORDS, *range(3)], 3), l))
     if k < .45:
-        return Thing(w)
+        return Thing(w) if r.random() < .85 else made_now(w)
     return r.choice([None, True, False, 0, -1, 2 ** 31 - 1, 2 ** 31, -2 ** 31, -2 ** 31 - 1, 10 ** 4300, 77, b"a", bytearray(b"")]) if k < .8 else r.choice(WORDS)
 
 
@@ -297,7 +379,7 @@ def thing(w):
     if k < .3:
         return r.choice(WORDS)
     if k < .6:
-        return Thing(w)
+        return Thing(w) if r.random() < .85 else made_now(w)
     return r.choice([None, True, False, 0, 1, -7, 10 ** 30, 10 ** 4300, "", [], ["a"], {}, (), (1,), (1, 2), b"a", b"", bytearray(b"a")])
 
 
@@ -310,12 +392,14 @@ def outside(w, *more):
     """isinstance and hasattr are calls for objects; so is the class name of one"""
     r = w.rng
     real = is_a
-    is_ = lambda x, c: isinstance(x.held, c) if is_a(x, Box) else w.call("isinstance", (x, c), {}, lambda w: real(x, SELVES) or w.rng.random() < .4) if real(x, (P.Obj, *SELVES)) else isinstance(x, c)
+    is_ = lambda x, c: isinstance(x.held, c) if is_a(x, Box) else w.call("isinstance", (x, c), {}, lambda w: issubclass(x.real, c) if real(x, Made) else real(x, SELVES) or w.rng.random() < .4) if real(x, (P.Obj, *SELVES)) else isinstance(x, c)
     has = lambda x, n: w.call("hasattr", (x, n), {}, lambda w: w.rng.random() < .6) if real(x, P.Obj) or real(x, SELVES) else hasattr(x, n)
     clock = types.SimpleNamespace(time=w.fn("time.time", lambda w: r.choice([5, Thing(w)])), localtime=w.fn("time.localtime", lambda w: six(w) if r.random() < .5 else Thing(w)), strptime=w.fn("time.strptime"), struct_time=C.time.struct_time)
     b64 = types.SimpleNamespace(decodebytes=w.fn("base64.decodebytes", raw), encodebytes=w.fn("base64.encodebytes", coded))
     def kind(x):
         """type(): a call for an object, with the same answer each time"""
+        if is_a(x, Made):
+            return x.real
         if not issubclass(type(x), Thing):
             return type(x)
 
@@ -461,7 +545,7 @@ def binary_eq(w, o, x):
 
 
 def binary_str(w, o):
-    with Patch((C, "str", lambda *a: w.call("str", a, {}, word) if type(a[0]) is Thing else str(getattr(a[0], "held", a[0]), *a[1:]))):
+    with Patch((C, "str", lambda *a: w.call("str", a, {}, word) if is_a(a[0], Thing) and not is_a(a[0], Box) else str(getattr(a[0], "held", a[0]), *a[1:]))):
         return C.Binary.__str__(o)
 
 
@@ -608,13 +692,15 @@ def tag(w):
 
 
 def on_stack(w):
+    if w.rng.random() < .06:
+        return Text(w, w.rng.choice(["a", "b", "\ud800"]))
     x = tree(w) if w.rng.random() < .6 else w.rng.choice(["a", "b", 1, True, 0, None, b"a"])
     return list(x) if type(x) is tuple else x
 
 
 def fault(w):
     r = w.rng
-    return {k: tree(w) for k in r.sample(["faultCode", "faultString"], r.choice([2, 2, 2, 1, 0]))} | ({r.choice(["x", 1, "self", "é"]): 1} if r.random() < .2 else {}) if r.random() < .8 else tree(w)
+    return {as_text(w, k): tree(w) for k in r.sample(["faultCode", "faultString"], r.choice([2, 2, 2, 1, 0]))} | ({r.choice(["x", 1, as_text(w, "self"), "self", "é"]): 1} if r.random() < .2 else {}) if r.random() < .8 else tree(w)
 
 
 def data(w):
@@ -654,6 +740,7 @@ def unm(f, give):
                 strptime = w.fn("datetime.strptime")
             with outside(w, (C, "datetime", datetime), (C, "int", w.fn("int")), (C, "float", w.fn("float")), (C, "Decimal", w.fn("Decimal"))):
                 try:
+                    w.hashes = f in ("end", "end_dispatch")
                     return getattr(o, f)(*a)
                 except C.Fault as e:
                     w.raised = e
@@ -731,12 +818,12 @@ def held_in(w, x):
 
 def kit(w):
     x = thing(w)
-    return Tool(w) if type(x) is Thing else x
+    return Tool(w) if type(x) is Thing or is_a(x, Made) else x
 
 
 def tool(w):
     x = thing(w)
-    return Tool(w) if type(x) is Thing or w.rng.random() < .9 else x
+    return Tool(w) if type(x) is Thing or is_a(x, Made) or w.rng.random() < .9 else x
 
 
 def with_globals(w, f, n, names, holder=None, more=()):
@@ -798,7 +885,7 @@ def op_dumpsG(w):
             while tb.tb_next:
                 tb = tb.tb_next
             data = tb.tb_frame.f_locals.get("data")
-            if str(e).startswith("sequence item") and is_a(next(x for x in data if type(x) is not str), P.Obj):
+            if str(e).startswith("sequence item") and str(e).endswith("Thing found") | str(e).endswith("Tool found") | str(e).endswith("Members found"):
                 w.log.append(["join", ["", val(list(data))], []])
                 w.script.append(["exc", [["TypeError", "Exception", "BaseException", "object"], str(e)], []])
             raise
@@ -866,13 +953,13 @@ ITEM = ["results"]
 
 def part(w):
     x = thing(w)
-    return Server(w) if type(x) is Thing else x
+    return Server(w) if type(x) is Thing or is_a(x, Made) else x
 
 
 def item(w):
     r = w.rng
     if r.random() < .4:
-        return {k: thing(w) for k in r.sample(["faultCode", "faultString", "faultCode", "faultString", "x"], r.randrange(1, 5))} | ({"faultCode": 1, "faultString": "m"} if r.random() < .5 else {})
+        return {as_text(w, k): thing(w) for k in r.sample(["faultCode", "faultString", "faultCode", "faultString", "x"], r.randrange(1, 5))} | ({"faultCode": 1, "faultString": "m"} if r.random() < .5 else {})
     return [thing(w) for _ in range(r.choice([0, 1, 1, 1, 2]))] if r.random() < .7 else Server(w) if r.random() < .6 else part(w)
 
 
@@ -952,17 +1039,18 @@ WEIGHTS |= {"dump": 6, "dumps": 6, "dumpStruct": 3, "dumpArray": 3, "dumpInstanc
 
 def gen_case(rng):
     name = rng.choices(list(OPS), [WEIGHTS.get(n, 1) for n in OPS])[0]
-    w = P.World(rng)
+    w = World(rng)
     MADE[0] = False
     args, run, attrs, left, *holder = OPS[name](w)
     args = [val(a) for a in args]
     left = [v and [val(v[0])] for v in left]
+    attrs, w.more = attrs + w.more, []
     sys.set_int_max_str_digits(4300)  # its usual value; without a limit elsewhere, for the JSON of the cases
     try:
         r = ["ok", val(run())]
         SEEN[name + " ok"] += 1
     except BaseException as e:
-        r = ["exc", type(e).__name__, "" if e is getattr(w, "raised", None) else val(str(e))]
+        r = ["exc", [k.__name__ for k in type(e).__mro__], "" if e is getattr(w, "raised", None) else val(str(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
     finally:
         sys.set_int_max_str_digits(0)

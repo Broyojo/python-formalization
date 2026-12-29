@@ -27,15 +27,18 @@ theorem newList_iff {l w s x} : NewList l w s x ↔ x = newList l w s := by
   cases r with
   | obj n => exact ⟨fun q => (if_iff Iff.rfl Iff.rfl).1 (q.1 n rfl), fun q => ⟨fun _ e => (by cases e; exact (if_iff Iff.rfl Iff.rfl).2 q), fun e => absurd rfl (e n)⟩⟩
   | _ => exact ⟨fun q => q.2 fun _ e => (by cases e), fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩
-/-- `v[:0]`: nothing, as a text or as bytes -/
-def noneOf (v : V) : M V := match v with | .str _ => return .str [] | .obj n => call "[:0]" [.obj n] | _ => raise badShape
-def NoneOf (v : V) (w : World) (s : S) (x : R V) : Prop := (∀ t, v = .str t → x = (.ok (.str []), s)) ∧ (∀ n, v = .obj n → x = w.ask "[:0]" [v] s) ∧ ((∀ t, v ≠ .str t) → (∀ n, v ≠ .obj n) → x = (.error badShape, s))
+/-- `v[:0]`: nothing, as a text, as a tuple, or as an object such as bytes -/
+def noneOf (v : V) : M V := match v with | .str _ => return .str [] | .obj n => call "[:0]" [.obj n] | v => if (tupleOf v).isSome = true then return tupleV [] else raise badShape
+def NoneOf (v : V) (w : World) (s : S) (x : R V) : Prop := (∀ t, v = .str t → x = (.ok (.str []), s)) ∧ (∀ n, v = .obj n → x = w.ask "[:0]" [v] s) ∧ ((∀ t, v ≠ .str t) → (∀ n, v ≠ .obj n) →
+  ((tupleOf v).isSome = true → x = (.ok (tupleV []), s)) ∧ (¬(tupleOf v).isSome = true → x = (.error badShape, s)))
 theorem noneOf_iff {v w s x} : NoneOf v w s x ↔ x = noneOf v w s := by
   unfold NoneOf
   cases v with
   | str t => exact ⟨fun q => q.1 t rfl, fun q => ⟨fun _ _ => q, fun _ e => (by cases e), fun e => absurd rfl (e t)⟩⟩
   | obj n => exact ⟨fun q => q.2.1 n rfl, fun q => ⟨fun _ e => (by cases e), fun _ _ => q, fun _ e => absurd rfl (e n)⟩⟩
-  | _ => exact ⟨fun q => q.2.2 (fun _ e => (by cases e)) fun _ e => (by cases e), fun q => ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ _ => q⟩⟩
+  | _ =>
+    refine Iff.trans ⟨fun q => q.2.2 (fun _ e => (by cases e)) fun _ e => (by cases e), fun q => ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ _ => q⟩⟩ ?_
+    unfold noneOf; dsimp only; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
 /-- The name of the type of a value that is no object -/
 def kindOf (v : V) : T := match v with | .cons (.meth n) _ => n | v => typeName v
 def noConcat (b : V) : X := typeX (cs "can only concatenate str (not \"" ++ (kindOf b ++ cs "\") to str"))
@@ -243,29 +246,40 @@ def walkGo (topdown onerror fl islink join : V) : Nat → List Item → M V
   | 0, _ => raise fuelX
   | _ + 1, [] => return .none
   | n + 1, .done t d f :: st => do let _ ← giveM t d f; walkGo topdown onerror fl islink join n st
-  | n + 1, .dir top :: st => fun w s => Else (scanM n topdown fl top w s) ["OSError"] (fun e s => (do let _ ← tellError onerror e; walkGo topdown onerror fl islink join n st : M V) w s)
-      fun f s => (ifM topdown (do let d ← giveM top f.dirs f.nondirs; walkGo topdown onerror fl islink join n (← belowM fl islink join top d st)) (walkGo topdown onerror fl islink join n (f.into.map .dir ++ .done top f.dirs f.nondirs :: st)) : M V) w s
-/-- The turns, for the stack with its top first. A path is listed whole. An OSError of this goes to onerror, when there is one, and the path gives nothing and is not gone into.
+  | n + 1, .dir top :: st => ifIs top "tuple" (tupleOf top).isSome (do let _ ← call "yield" [top]; walkGo topdown onerror fl islink join n st)
+      fun w s => Else (scanM n topdown fl top w s) ["OSError"] (fun e s => (do let _ ← tellError onerror e; walkGo topdown onerror fl islink join n st : M V) w s)
+        fun f s => (ifM topdown (do let d ← giveM top f.dirs f.nondirs; walkGo topdown onerror fl islink join n (← belowM fl islink join top d st)) (walkGo topdown onerror fl islink join n (f.into.map .dir ++ .done top f.dirs f.nondirs :: st)) : M V) w s
+/-- The turns, for the stack with its top first. What was put there as a path may be a tuple, or an object of a subclass of tuple, as + and .path may give anything: it is given to the caller as it is, and nothing is listed for it. Every other path is listed whole. An OSError of this goes to onerror, when there is one, and the path gives nothing and is not gone into.
 From the top down the path is given with its lists, and what is in the list of the directories afterwards is gone into. From the bottom up the directories below it, in the order in which they were listed, come before it. -/
 def WalkGo (topdown onerror fl islink join : V) (w : World) : Nat → List Item → S → R V → Prop
   | 0, _, s, y => y = (.error fuelX, s)
   | _ + 1, [], s, y => y = (.ok .none, s)
   | n + 1, .done t d f :: st, s, y => Got (GiveAt t d f w s) y fun _ s => WalkGo topdown onerror fl islink join w n st s y
-  | n + 1, .dir top :: st, s, y => Tried (ScanAt n topdown fl top w s) ["OSError"] y (fun e s => Got (TellError onerror e w s) y fun _ s => WalkGo topdown onerror fl islink join w n st s y) fun f s =>
+  | n + 1, .dir top :: st, s, y => IfIs top "tuple" (tupleOf top).isSome w s y (fun s => On (w.ask "yield" [top] s) y fun _ s => WalkGo topdown onerror fl islink join w n st s y) fun s => Tried (ScanAt n topdown fl top w s) ["OSError"] y (fun e s => Got (TellError onerror e w s) y fun _ s => WalkGo topdown onerror fl islink join w n st s y) fun f s =>
       IsTrue topdown w s y (fun s => Got (GiveAt top f.dirs f.nondirs w s) y fun d s => Got (BelowAt fl islink join top d st w s) y fun st s => WalkGo topdown onerror fl islink join w n st s y)
         fun s => WalkGo topdown onerror fl islink join w n (f.into.map .dir ++ .done top f.dirs f.nondirs :: st) s y
 theorem walkGo_iff {t o fl il j w} : ∀ n st s y, WalkGo t o fl il j w n st s y ↔ y = walkGo t o fl il j n st w s
   | 0, _, _, _ => Iff.rfl
   | _ + 1, [], _, _ => Iff.rfl
   | n + 1, .done _ _ _ :: _, _, _ => got_iff (fun _ => give_iff) fun _ _ => walkGo_iff n _ _ _
-  | n + 1, .dir _ :: _, _, _ => tried_iff (fun _ => scan_iff) (fun _ _ => got_iff (fun _ => tellError_iff) fun _ _ => walkGo_iff n _ _ _) fun _ _ =>
+  | n + 1, .dir _ :: _, _, _ => ifIs_iff (fun _ => on_iff fun _ _ => walkGo_iff n _ _ _) fun _ => tried_iff (fun _ => scan_iff) (fun _ _ => got_iff (fun _ => tellError_iff) fun _ _ => walkGo_iff n _ _ _) fun _ _ =>
       ifM_iff (fun _ => got_iff (fun _ => give_iff) fun _ _ => got_iff (fun _ => below_iff) fun _ _ => walkGo_iff n _ _ _) fun _ => walkGo_iff n _ _ _
+theorem le_ifIs {v c o} {a a' b b' : M V} (h1 : Le a a') (h2 : Le b b') : Le (ifIs v c o a b) (ifIs v c o a' b') := by
+  unfold ifIs
+  by_cases k : known v = true
+  · rw [if_pos k, if_pos k]; cases o; exact h2; exact h1
+  · rw [if_neg k, if_neg k]
+    refine le_bind (le_refl _) fun b => ?_
+    by_cases t : b.truth = true
+    · rw [if_pos t, if_pos t]; exact h1
+    · rw [if_neg t, if_neg t]; exact h2
 theorem walkGo_le {t o fl il j} : ∀ n st, Le (walkGo t o fl il j n st) (walkGo t o fl il j (n + 1) st)
   | 0, _ => le_none _
   | _ + 1, [] => le_refl _
   | n + 1, .done _ _ _ :: _ => le_bind (le_refl _) fun _ => walkGo_le n _
-  | n + 1, .dir top :: st => fun w s q => by
-    unfold walkGo at q ⊢
+  | n + 1, .dir top :: st => by
+    unfold walkGo
+    refine le_ifIs (le_bind (le_refl _) fun _ => walkGo_le n _) fun w s q => ?_
     have k1 : ∀ e, Le (do let _ ← tellError o e; walkGo t o fl il j n st) (do let _ ← tellError o e; walkGo t o fl il j (n + 1) st) := fun _ => le_bind (le_refl _) fun _ => walkGo_le n _
     have k2 : ∀ f : Found, Le (ifM t (do let d ← giveM top f.dirs f.nondirs; walkGo t o fl il j n (← belowM fl il j top d st)) (walkGo t o fl il j n (f.into.map .dir ++ .done top f.dirs f.nondirs :: st)))
         (ifM t (do let d ← giveM top f.dirs f.nondirs; walkGo t o fl il j (n + 1) (← belowM fl il j top d st)) (walkGo t o fl il j (n + 1) (f.into.map .dir ++ .done top f.dirs f.nondirs :: st))) :=

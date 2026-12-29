@@ -14,6 +14,10 @@ def L0 (At : World → S → R V → Prop) (p : M V) : Prop := ∀ w s, At w s (
 def L1 (At : V → World → S → R V → Prop) (p : V → M V) : Prop := ∀ v w s, At v w s (p v w s)
 theorem no0 {At : World → S → R V → Prop} {p m : M V} (h : ∀ {w s y}, At w s y ↔ y = m w s) (ns w s) (d : look ns (p w s) ≠ look ns (m w s)) : ¬L0 At p := fun L => law_wrong (fun _ _ _ => h) ns w s d (L w s)
 theorem no1 {At : V → World → S → R V → Prop} {p m : V → M V} (h : ∀ {v w s y}, At v w s y ↔ y = m v w s) (v ns w s) (d : look ns (p v w s) ≠ look ns (m v w s)) : ¬L1 At p := fun L => law_wrong (fun _ _ _ => h) ns w s d (L v w s)
+/-- m with an error that is of none of the bases b -/
+def rebased (b : String) (m : M V) : M V := fun w s => match m w s with | (.error e, s) => (.error { e with mro := e.mro.filter (· != cs b) }, s) | r => r
+/-- m that does not see what the state has under names that begin with p -/
+def unseen (p : String) (m : M V) : M V := fun w s => m w { s with attrs := fun n => if (cs p).isPrefixOf n then none else s.attrs n }
 
 /-- The four are set, args is the empty tuple, and nothing else changes. -/
 def ProtocolInitLaw (p : V → V → V → V → M V) : Prop := ∀ url errcode errmsg headers w s, p url errcode errmsg headers w s =
@@ -136,6 +140,8 @@ theorem comparable_wrong4 : ¬L1 ComparableAt (fun o => if known o = true ∧ ¬
 theorem comparable_wrong5 : ¬L1 ComparableAt (fun o => isA false o (cls "DateTime") (comparable o) (isA false o (cls "datetime") (comparable o) (isA (isStr o) o (cls "str") (comparable o) (do
     if (← call "hasattr" [o, st "timetuple"]).truth = true then do let b ← call "timetuple" [o]; return Dt.tupleV [← call "self.timetuple", b] else return Dt.tupleV [me, notImpl])))) :=
   no1 comparable_iff (.obj 1) [] (tell [no, no, no, yes, ok (.int 1), ok (.int 2)]) dv (by decide +kernel)
+/-- A DateTime that _datetime has made is no DateTime. -/
+theorem comparable_wrong6 : ¬L1 ComparableAt (fun o => if isMade o = true then return Dt.tupleV [me, notImpl] else comparable o) := no1 comparable_iff (made "DateTime" (st "b")) [] (tell [yes, ok (st "b")]) dv (by decide +kernel)
 def pairW (a b : V) (l : List A := []) : World := tell (ok (Dt.tupleV [a, b]) :: l)
 /-- False in the place of NotImplemented -/
 def falseFor (o : Op) (x : V) : M V := do if (← compare o x) = notImpl then return .bool false else compare o x
@@ -231,6 +237,8 @@ theorem binaryEq_wrong2 : ¬L1 BinaryEqAt (fun o => do eqRaw (← bn) o) := no1 
 /-- The own data is read before that of the other. -/
 theorem binaryEq_wrong3 : ¬L1 BinaryEqAt (fun o => isA false o (cls "Binary") (do let d ← bn; let o ← (if o = me then bn else call ".data" [o]); eqRaw d o) (do eqRaw (← bn) o)) := no1 binaryEq_iff (.obj 1) [] (tell [yes, err]) (have_ []) (by decide +kernel)
 theorem binaryEq_wrong4 : ¬L1 BinaryEqAt (fun o => do match ← binaryEq o with | .bool b => return .bool (!b) | v => return v) := no1 binaryEq_iff (bytesV (cs "a")) [] (tell []) (bd (cs "a")) (by decide +kernel)
+/-- A Binary that _binary has made is no Binary. -/
+theorem binaryEq_wrong5 : ¬L1 BinaryEqAt (fun o => if isMade o = true then (do let _ ← bn; return .bool false) else binaryEq o) := no1 binaryEq_iff (made "Binary" (bytesV (cs "a"))) [] (tell [yes, ok (bytesV (cs "a"))]) (bd (cs "a")) (by decide +kernel)
 theorem binaryDecode_wrong1 : ¬L1 BinaryDecodeAt (fun d => do set "self.data" (← call "base64.b64decode" [d]); return .none) := no1 binaryDecode_iff (bytesV (cs "YQ")) ["self.data"] (tell []) (bd []) (by decide +kernel)
 theorem binaryDecode_wrong2 : ¬L1 BinaryDecodeAt (fun d => do let _ ← binaryDecode d; bn) := no1 binaryDecode_iff (bytesV (cs "YQ")) ["self.data"] (tell [ok (bytesV (cs "a"))]) (bd []) (by decide +kernel)
 /-- What cannot be decoded is kept as it is. -/
@@ -244,6 +252,8 @@ theorem binaryEncode_wrong2 : ¬L1 BinaryEncodeAt (b64 "<value><base64>\n" "</ba
 theorem binaryEncode_wrong3 : ¬L1 BinaryEncodeAt (fun o => do
     let e ← call "base64.encodebytes" [← bn]; let _ ← write o (st "<value><base64>\n"); let _ ← write o (← asciiOf e); let _ ← write o (st "</base64></value>\n"); return .none) := no1 binaryEncode_iff (.obj 1) [] encW (bd (cs "a")) (by decide +kernel)
 theorem binaryEncode_wrong4 : ¬L1 BinaryEncodeAt (b64 "<value><base64>\n" "</base64></value>" asciiOf) := no1 binaryEncode_iff (.obj 1) [] encW (bd (cs "a")) (by decide +kernel)
+/-- `except UnicodeError` does not take the error of decode. -/
+theorem binaryEncode_wrong5 : ¬L1 BinaryEncodeAt (fun o => rebased "UnicodeError" (binaryEncode o)) := no1 binaryEncode_iff (.obj 1) [] (tell [ok .none, ok (bytesV [200])]) (bd (cs "a")) (by decide +kernel)
 /-- The data stays in base 64. -/
 theorem makeBinary_wrong1 : ¬L1 MakeBinaryAt (fun d => return made "Binary" d) := no1 makeBinary_iff (bytesV (cs "YQ")) [] (tell [ok (bytesV (cs "a"))]) (have_ []) (by decide +kernel)
 theorem makeBinary_wrong2 : ¬L1 MakeBinaryAt (fun d => call "base64.decodebytes" [d]) := no1 makeBinary_iff (bytesV (cs "YQ")) [] (tell [ok (bytesV (cs "a"))]) (have_ []) (by decide +kernel)

@@ -85,6 +85,9 @@ theorem walk_wrong9 : ¬WalkLaw (fun n a t o f => walkA n a t o (if f = some asF
 /-- An OSError of scandir goes to the caller of the generator. -/
 theorem walk_wrong10 : ¬WalkLaw (fun n a t o f w s => match walkA n a t o f w s with | (r, s) => (if s.log.any (fun c => c.fn == cs "scandir" && (w.run c { s with log := [] }).1 matches .error _) then oe else r, s)) :=
   walk_wrong (st "r") none none none (disk (when_ "scandir" (fun _ => true) oe)) (by decide +kernel)
+/-- What walk itself has put on the stack has a mark of its own, in place of isinstance: a namedtuple that + gives is listed as a path. -/
+theorem walk_wrong11 : ¬WalkLaw (fun n a t o f => seeing (fun r c s => if c.fn == cs "isinstance" then (.ok (.bool false), (r c s).2) else r c s) (walkA n a t o f)) :=
+  walk_wrong (st "r") none none none (disk fun c s => (when_ "call" (fun a => a.head? == some (.obj 2)) (.ok (.obj 50)) c s).or ((when_ "+" (fun _ => true) (.ok (.obj 51)) c s).or (when_ "isinstance" (· == [.obj 51, .meth (cs "tuple")]) (.ok (.bool true)) c s))) (by decide +kernel)
 
 theorem step_wrong {p} (l : List Act) (b t o f w) (d : look ["list 7"] (p 9 (.obj 7) b t o f w (flagS [("list 7", V.list (l.map Act.enc))])) ≠ look ["list 7"] (fwalkStep 9 (.obj 7) b t o f w (flagS [("list 7", V.list (l.map Act.enc))]))) : ¬FwalkStepLaw p :=
   fun L => law_wrong (fun _ _ _ => fwalkStep_iff) ["list 7"] w _ d (L.1 9 _ b t o f w _)

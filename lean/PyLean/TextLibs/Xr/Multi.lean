@@ -137,11 +137,11 @@ theorem itemOf_iff {v i w s y} : ItemOfAt v i w s y ↔ y = itemOf v i w s := by
       refine Iff.trans ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩ ?_
       dsimp only; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
 def isDict : V → Bool | .dict _ => true | _ => false
-/-- `item['k']` of a dict; an object is asked. -/
+/-- `item['k']` of a dict, where a key of a subclass of str is found by its text; an object is asked. -/
 def keyOf (item : V) (k : String) : M V := match item with
-  | .dict m => match pairsOf (.dict m) with | some l => (match l.lookup (st k) with | some v => return v | none => raise (noKeyX k)) | none => raise badShape
+  | .dict m => match pairsOf (.dict m) with | some l => (fun w s => (match (textKeys s l).lookup (st k) with | some v => return v | none => raise (noKeyX k) : M V) w s) | none => raise badShape
   | v => call "[]" [v, st k]
-def KeyAt (item : V) (k : String) (w : World) (s : S) (y : R V) : Prop := (isDict item = true → (∀ l, pairsOf item = some l → (∀ v, l.lookup (st k) = some v → y = (.ok v, s)) ∧ (l.lookup (st k) = none → y = (.error (noKeyX k), s))) ∧
+def KeyAt (item : V) (k : String) (w : World) (s : S) (y : R V) : Prop := (isDict item = true → (∀ l, pairsOf item = some l → (∀ v, (textKeys s l).lookup (st k) = some v → y = (.ok v, s)) ∧ ((textKeys s l).lookup (st k) = none → y = (.error (noKeyX k), s))) ∧
   (pairsOf item = none → y = (.error badShape, s))) ∧ (¬isDict item = true → y = w.ask "[]" [item, st k] s)
 theorem key_iff {v k w s y} : KeyAt v k w s y ↔ y = keyOf v k w s := by
   cases v with
@@ -153,7 +153,7 @@ theorem key_iff {v k w s y} : KeyAt v k w s y ↔ y = keyOf v k w s := by
     | some l =>
       refine Iff.trans ⟨fun q => q.1 l rfl, fun q => ⟨fun _ e => (by cases e; exact q), fun e => by cases e⟩⟩ ?_
       dsimp only
-      cases l.lookup (st k) with
+      cases (textKeys s l).lookup (st k) with
       | none => exact ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩
       | some x => exact ⟨fun q => q.1 x rfl, fun q => ⟨fun _ e => (by cases e; exact q), fun e => by cases e⟩⟩
   | _ => exact ⟨fun q => q.2 (fun e => by cases e), fun q => ⟨fun e => (by cases e), fun _ => q⟩⟩

@@ -77,11 +77,13 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "methodGetattr", [n] => return dotted "Method" "__send" n
   | "methodCall", a => return sendCall a
   | _, _ => throw s
+/-- An exception with the names of its class and all bases -/
+def jxs (e : X) : Json := jl [toJson "exc", jl (e.mro.map jt), jt e.text]
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let op ← rop j (← (← field j "op").getStr?) (← rl rv (← field j "args"))
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
-  return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
+  return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jxs e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr

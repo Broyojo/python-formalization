@@ -104,6 +104,9 @@ theorem iterItem_wrong5 : ¬L1 ResultAt (picked fun x => itemOf x (.int 0)) := n
 theorem iterItem_wrong6 : ¬L1 ResultAt (picked fun x => if (listOf x).isSome = true then itemOf x (.int 0) else return x) := no1 result_iff (.int 0) rN (tell []) (rS [.int 5]) (by decide +kernel)
 /-- A negative place is an error. -/
 theorem iterItem_wrong7 : ¬L1 ResultAt (fun i => if ((numOf i).getD 0) < 0 then raise (rangeX "list") else resultAt i) := no1 result_iff (.int (-1)) rN (tell []) (rS [V.list [.int 5]]) (by decide +kernel)
+/-- A key of a subclass of str is not found by its text. -/
+theorem iterItem_wrong8 : ¬L1 ResultAt (fun i => unseen "text of " (resultAt i)) := no1 result_iff (.int 0) rN (tell [])
+  (have_ [("text of 5", st "faultCode"), ("self.results", V.list [dictV [(.obj 5, .int 4), (st "faultString", st "m")]])]) (by decide +kernel)
 
 /-! ### MultiCall -/
 /-- The name does not follow a subclass. -/

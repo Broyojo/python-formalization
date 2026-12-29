@@ -19,8 +19,8 @@ theorem delA_iff {n c w s x} : DelAt n c s x ↔ x = delA n c w s := by unfold d
 def pairsOf : V → Option (List (V × V))
   | .dict l => (l.members).bind fun m => m.mapM fun p => match p with | .cons k (.cons v .nil) => some (k, v) | _ => none
   | _ => none
-/-- What a loop over a value that is no object takes: the members of a tuple or a list, the numbers of bytes, the characters of a text, the keys of a dict; None and a number have none. -/
-def seqOf (v : V) : Option (List V) := match tupleOf v with
+/-- What a loop over a value that is known takes: the members of a tuple or a list, the numbers of bytes, the characters of a text, the keys of a dict; None and a number have none. -/
+def seqOf (v : V) : Option (List V) := if isMade v = true then none else match tupleOf v with
   | some l => some l
   | none => match rawOf v with
     | some t => some (t.map fun c => V.int (Int.ofNat c))
@@ -260,8 +260,8 @@ def DumpStructAt (DAt : V → V → World → S → R V → Prop) (n : Nat) (v W
 theorem dumpStruct_iff {DAt D n v W f w s y} (h : ∀ x s z, DAt x W w s z ↔ z = D x W w s) : DumpStructAt DAt n v W f w s y ↔ y = dumpStruct D n v W f w s := by
   unfold dumpStruct; simp only [bind_run, ask_run]
   exact on_iff fun _ _ => isNumber_iff fun _ => got_iff (fun _ => enter_iff) fun _ _ => got_iff (fun _ => put_iff) fun _ _ => got_iff (fun _ => items_iff) fun _ _ => got_iff (fun _ => forV_iff fun _ _ _ => member_iff h) fun _ _ => got_iff (fun _ => put_iff) fun _ _ => leave_iff
-def classOf (v : V) : M V := if known v = true then return .meth (kindOf v) else call ".__class__" [v]
-def ClassOfAt (v : V) (w : World) (s : S) (x : R V) : Prop := (known v = true → x = (.ok (.meth (kindOf v)), s)) ∧ (¬known v = true → x = w.ask ".__class__" [v] s)
+def classOf (v : V) : M V := if typed v = true then return .meth (kindOf v) else call ".__class__" [v]
+def ClassOfAt (v : V) (w : World) (s : S) (x : R V) : Prop := (typed v = true → x = (.ok (.meth (kindOf v)), s)) ∧ (¬typed v = true → x = w.ask ".__class__" [v] s)
 theorem classOf_iff {v w s x} : ClassOfAt v w s x ↔ x = classOf v w s := by unfold classOf; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
 def dumpInstance (D : V → V → M V) (n : Nat) (v W : V) : M V := do
   let c ← classOf v
@@ -297,8 +297,8 @@ def GoAt (DAt : V → V → World → S → R V → Prop) (n : Nat) (v W : V) (w
 theorem go_iff {DAt D n v W w s y} (h : ∀ x s z, DAt x W w s z ↔ z = D x W w s) : ∀ m, GoAt DAt n v W w s y m ↔ y = go D n v W m w s
   | .nil => dumpNil_iff | .bool => dumpBool_iff | .long => dumpLong_iff | .double => dumpDouble_iff | .unicode => dumpUnicode_iff | .bytes => dumpBytes_iff
   | .array => dumpArray_iff h | .struct => dumpStruct_iff h | .datetime => dumpDatetime_iff | .instance => dumpInstance_iff h
-def typeM (v : V) : M V := if known v = true then return .meth (kindOf v) else call "type" [v]
-def TypeAt (v : V) (w : World) (s : S) (x : R V) : Prop := (known v = true → x = (.ok (.meth (kindOf v)), s)) ∧ (¬known v = true → x = w.ask "type" [v] s)
+def typeM (v : V) : M V := if typed v = true then return .meth (kindOf v) else call "type" [v]
+def TypeAt (v : V) (w : World) (s : S) (x : R V) : Prop := (typed v = true → x = (.ok (.meth (kindOf v)), s)) ∧ (¬typed v = true → x = w.ask "type" [v] s)
 theorem type_iff {v w s x} : TypeAt v w s x ↔ x = typeM v w s := by unfold typeM; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
 /-- `raise TypeError("cannot marshal %s objects" % type(value))` -/
 def cannot {β : Type} (v : V) : M β := do raise (typeX (cs "cannot marshal " ++ ((← strM (← typeM v)) ++ cs " objects")))
@@ -335,10 +335,10 @@ def texts : List V → List T × List V | .str t :: l => let r := texts l; (t ::
 /-- `"".join(l)` -/
 def joinM (l : List V) : M V := match texts l with
   | (ts, []) => return .str ts.flatten
-  | (ts, v :: _) => if known v = true then raise (noItem ts.length v) else call "join" [st "", V.list l]
+  | (ts, v :: _) => if typed v = true then raise (noItem ts.length v) else call "join" [st "", V.list l]
 /-- A list of texts gives them one behind the other. The first thing that is no text is an error with its place and class, or, when it is an object, which may be a subclass of str, a call. -/
 def JoinAt (l : List V) (w : World) (s : S) (x : R V) : Prop := (∀ ts : List T, l = ts.map V.str → x = (.ok (.str ts.flatten), s)) ∧ ∀ (ts : List T) v r, l = ts.map V.str ++ v :: r → (∀ t, v ≠ .str t) →
-  (known v = true → x = (.error (noItem ts.length v), s)) ∧ (¬known v = true → x = w.ask "join" [st "", V.list l] s)
+  (typed v = true → x = (.error (noItem ts.length v), s)) ∧ (¬typed v = true → x = w.ask "join" [st "", V.list l] s)
 theorem texts_all : ∀ ts : List T, texts (ts.map V.str) = (ts, []) | [] => rfl | t :: ts => by simp [texts, texts_all ts]
 theorem texts_some {v : V} {r} (h : ∀ t, v ≠ .str t) : ∀ ts : List T, texts (ts.map V.str ++ v :: r) = (ts, v :: r)
   | [] => by cases v <;> first | rfl | exact absurd rfl (h _)
@@ -360,7 +360,7 @@ theorem join_iff {l w s x} : JoinAt l w s x ↔ x = joinM l w s := by
     · have := texts_all us; rw [← e, texts_all] at this; cases this; exact q
     · have := texts_some (r := r) h us; rw [← e, texts_all] at this; cases this
   · rw [texts_some k]; dsimp only; rw [ite_run]
-    refine Iff.trans (b := (known v = true → x = (.error (noItem ts.length v), s)) ∧ (¬known v = true → x = w.ask "join" [st "", V.list (ts.map V.str ++ v :: r)] s)) ?_ (if_iff Iff.rfl Iff.rfl)
+    refine Iff.trans (b := (typed v = true → x = (.error (noItem ts.length v), s)) ∧ (¬typed v = true → x = w.ask "join" [st "", V.list (ts.map V.str ++ v :: r)] s)) ?_ (if_iff Iff.rfl Iff.rfl)
     refine ⟨fun q => q.2 ts v r rfl k, fun q => ⟨fun us e => ?_, fun us v' r' e h => ?_⟩⟩
     · have := texts_all us; rw [← e, texts_some k] at this; cases this
     · have := texts_some (r := r') h us; rw [← e, texts_some k] at this; cases this; exact q

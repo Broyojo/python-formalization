@@ -34,6 +34,10 @@ CLASSES = {}  # classes that are known by a number
 class Tup(tuple):
     """A tuple where the difference to a list is seen"""
 
+    def __getitem__(self, i):
+        x = super().__getitem__(i)
+        return Tup(x) if type(i) is slice else x
+
 
 Tup.__name__ = "tuple"
 
@@ -52,6 +56,8 @@ SELVES = (O._Environ, O._wrap_close)
 
 
 def val(x):
+    if isinstance(x, P.Obj) and isinstance(x, tuple):
+        return {"o": x.n}
     if type(x) is Named:
         return {"m": x.name}
     if isinstance(x, SELVES):
@@ -261,10 +267,26 @@ class Way2(Q):
         return self.w.call("[:0]", (self,), {}, spot)
 
     def __add__(self, other):
-        return self.w.call("+", (self, other), {}, spot, ERR)
+        return self.w.call("+", (self, other), {}, placed, ERR)
 
     def __radd__(self, other):
-        return self.w.call("+", (other, self), {}, spot, ERR)
+        return self.w.call("+", (other, self), {}, placed, ERR)
+
+
+class Row(Way2, tuple):
+    """A path of a subclass of tuple, such as a namedtuple"""
+
+    def __new__(cls, w, *a):
+        return tuple.__new__(cls, a)
+
+    def __init__(self, w, *a):
+        super().__init__(w)
+
+
+def placed(w):
+    """What + or .path gives, which need not be a path"""
+    r = w.rng
+    return spot(w) if r.random() < .94 else Row(w, "a", 1) if r.random() < .5 else r.choice([Tup(["a"]), Tup(), Tup(["a", [], []])])
 
 
 def spot(w):
@@ -293,7 +315,7 @@ class Entry(Q):
         return self.w.call("entry.stat", (self,), k, Stat, ERR)
 
     name = property(lambda self: self.w.call(".name", (self,), {}, entry_name))
-    path = property(lambda self: self.w.call(".path", (self,), {}, spot))
+    path = property(lambda self: self.w.call(".path", (self,), {}, placed))
 
 
 class Stat(Q):
@@ -399,7 +421,11 @@ def tree(w):
             w.number()
         return v
     BYTES.w = w
-    is_ = lambda x, c: isinstance(x, c) if c is not BYTES else w.call("isinstance", (x, c), {}, lambda w: w.rng.random() < .5) if isinstance(x, P.Obj) else False  # always a bool
+    def is_(x, c):
+        """Always a bool. An object of a subclass of tuple is a tuple; another one says so now and then, as by its __class__."""
+        if isinstance(x, P.Obj) and c in (BYTES, tuple):
+            return w.call("isinstance", (x, c), {}, lambda w: w.rng.random() < .5 if c is BYTES else type(x) is Row or w.rng.random() < .05)
+        return c is not BYTES and isinstance(x, c)
     a, b = r.choice([(0, 2048), (0, 2048), (4, 1), (3, 6), (2 ** 70, 1)])
     return [["os.O_RDONLY", val(a)], ["os.O_NONBLOCK", val(b)]], Patch(
         (O, "path", Places(w)), (O, "fspath", fspath), (O, "scandir", scan), (O, "sys", types.SimpleNamespace(audit=w.fn("sys.audit"))), (O, "isinstance", is_), (O, "bytes", BYTES),
@@ -425,8 +451,9 @@ def use(w, g):
             t = ask()
         except StopIteration:
             return None
-        t = given_out(w, t)
-        w.sets = [(w.known, "list ", [lambda w: (r.choice(list(w.known.all)), names())])] if more and w.scans < w.limit else ()
+        own = type(t) is tuple  # else it is something that was put on the stack as a path
+        t = given_out(w, t) if own else t
+        w.sets = [(w.known, "list ", [lambda w: (r.choice(list(w.known.all)), names())])] if more and w.scans < w.limit and w.known.all else ()
         try:
             w.call("yield", (t,))
         except BaseException as e:
@@ -434,7 +461,7 @@ def use(w, g):
             ask = lambda: g.throw(error)
             continue
         ask = lambda: next(g)
-        if r.random() < .3 and w.scans < w.limit:
+        if own and r.random() < .3 and w.scans < w.limit:
             n = str(t[1].n)
             l = w.known.all[n]
             how = r.randrange(5)
@@ -779,8 +806,20 @@ class Mode(Shows):
         return self.w.call("in", (c, self), {}, lambda w: w.rng.random() < .5)
 
 
+class RowMode(Mode, tuple):
+    """A mode of a subclass of tuple"""
+
+    def __new__(cls, w, *a):
+        return tuple.__new__(cls, a)
+
+    def __init__(self, w, *a):
+        super().__init__(w)
+
+
 def mode(w):
     r = w.rng
+    if r.random() < .1:
+        return RowMode(w, *odd(w))
     return odd(w) if r.random() < .15 else r.choice(["r", "r", "w", "w", "rb", "", "a", "é'b", None, True, 5, Mode(w), Mode(w)])
 
 
@@ -794,7 +833,7 @@ def op_popen(w):
     def run():
         with Patch((O, "type", types_of(w)), (O, "isinstance", is_of(w)), (O, "_wrap_close", w.fn("_wrap_close")), (subprocess, "Popen", w.fn("subprocess.Popen", Proc)), (subprocess, "PIPE", pipe)):
             return go(O.popen, c)
-    return [c], run, [["subprocess.PIPE", val(pipe)]], [None if x is P.LEFT else [x] for x in left]
+    return [c], run, [["subprocess.PIPE", val(pipe)], *(["members of %d" % x.n, val(list(x))] for x in left if type(x) is RowMode)], [None if x is P.LEFT else [x] for x in left]
 
 
 def wrap_op(run, *more):
@@ -1074,7 +1113,7 @@ def gen_case(rng):
         r = ["ok", val(run())]
         SEEN[name + " ok"] += 1
     except BaseException as e:
-        r = ["exc", type(e).__name__, val(error_text(e))]
+        r = ["exc", [k.__name__ for k in type(e).__mro__], val(error_text(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
     if isinstance(holder, tuple):  # the stack of _fwalk
         now = [[val(holder[1]())]]

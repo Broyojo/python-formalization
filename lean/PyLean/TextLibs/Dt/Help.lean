@@ -87,16 +87,14 @@ def tupleOf (v : V) : Option (List V) := match v with | .cons (.meth n) r => if 
 def fewX : X := builtinX "TypeError" [] (cs "not enough arguments for format string (got 0)")
 def manyX (n : Nat) : X := builtinX "TypeError" [] (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num n ++ cs ")"))
 /-- `'...%r...' % v` and `'...%s...' % v`: the text for the one place; f is repr or str. A tuple is taken apart. -/
-def pctM (f : V → M T) (v : V) : M T := match tupleOf v with
+def pctOne (f : V → M T) (v : V) : M T := match tupleOf v with
   | none => f v
   | some [] => raise fewX
   | some [x] => f x
   | some (x :: y :: l) => do let _ ← f x; raise (manyX (l.length + 2))
-def pctR (v : V) : M T := pctM reprM v
-def PctAt {β : Type} (F : V → (T → S → Prop) → Prop) (v : V) (s : S) (y : R β) (K : T → S → Prop) : Prop :=
+def PctOne {β : Type} (F : V → (T → S → Prop) → Prop) (v : V) (s : S) (y : R β) (K : T → S → Prop) : Prop :=
   ((∀ l, v ≠ tupleV l) → F v K) ∧ (v = tupleV [] → y = (.error fewX, s)) ∧ (∀ x, v = tupleV [x] → F x K) ∧
   (∀ x l, v = tupleV (x :: l) → l ≠ [] → F x fun _ s => y = (.error (manyX (l.length + 1)), s))
-def PctR {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := PctAt (fun v K => Repr v w s y K) v s y K
 theorem tupleOf_iff {v : V} {l : List V} : tupleOf v = some l ↔ v = tupleV l := by
   constructor
   · intro h; unfold tupleOf at h; split at h
@@ -105,10 +103,10 @@ theorem tupleOf_iff {v : V} {l : List V} : tupleOf v = some l ↔ v = tupleV l :
       · cases h
     · cases h
   · rintro rfl; unfold tupleOf tupleV; simp only [if_true]; exact members_list l
-theorem pctM_iff {β : Type} {f : V → M T} {F : V → (T → S → Prop) → Prop} {v w s} {y : R β} (hF : ∀ v (K : T → S → Prop) (k : T → S → R β), (∀ t s, K t s ↔ y = k t s) → (F v K ↔ y = Then (f v w s) k))
-    {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : PctAt F v s y K ↔ y = Then (pctM f v w s) k := by
+theorem pctOne_iff {β : Type} {f : V → M T} {F : V → (T → S → Prop) → Prop} {v w s} {y : R β} (hF : ∀ v (K : T → S → Prop) (k : T → S → R β), (∀ t s, K t s ↔ y = k t s) → (F v K ↔ y = Then (f v w s) k))
+    {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : PctOne F v s y K ↔ y = Then (pctOne f v w s) k := by
   have inj : ∀ {a b : List V}, tupleV a = tupleV b → a = b := fun q => Option.some.inj ((tupleOf_iff.2 rfl).symm.trans (q ▸ tupleOf_iff.2 rfl))
-  unfold PctAt pctM
+  unfold PctOne pctOne
   cases ht : tupleOf v with
   | none =>
     have n : ∀ l, v ≠ tupleV l := fun l q => by rw [tupleOf_iff.2 q] at ht; cases ht
@@ -122,6 +120,18 @@ theorem pctM_iff {β : Type} {f : V → M T} {F : V → (T → S → Prop) → P
       have k2 : (F x fun _ s => y = (.error (manyX ((z :: l).length + 1)), s)) ↔ y = Then ((do let _ ← f x; raise (manyX (l.length + 2)) : M T) w s) k := by
         rw [bind_run, then_then]; exact hF _ _ _ fun _ _ => Iff.rfl
       exact ⟨fun h => k2.1 (h.2.2.2 x _ rfl (by simp)), fun h => ⟨fun q => absurd rfl (q _), fun q => (by cases inj q), fun _ q => (by cases inj q), fun _ _ q _ => by cases inj q; exact k2.2 h⟩⟩
+/-- Where the state has the members of the object n, when n is an instance of a subclass of tuple, such as a namedtuple -/
+def memberSlot (n : Nat) : T := cs "members of " ++ Bd.num (n : Int)
+/-- What `%` sees in its right side: an instance of a subclass of tuple is taken for the tuple of its members (PyTuple_Check in Objects/unicodeobject.c), everything else for itself. -/
+def asTuple (s : S) (v : V) : V := match v with
+  | .obj n => match (s.attrs (memberSlot n)).bind V.members with | some l => tupleV l | none => v
+  | _ => v
+def pctM (f : V → M T) (v : V) : M T := fun w s => pctOne f (asTuple s v) w s
+def pctR (v : V) : M T := pctM reprM v
+def PctAt {β : Type} (F : V → (T → S → Prop) → Prop) (v : V) (s : S) (y : R β) (K : T → S → Prop) : Prop := PctOne F (asTuple s v) s y K
+def PctR {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := PctAt (fun v K => Repr v w s y K) v s y K
+theorem pctM_iff {β : Type} {f : V → M T} {F : V → (T → S → Prop) → Prop} {v w s} {y : R β} (hF : ∀ v (K : T → S → Prop) (k : T → S → R β), (∀ t s, K t s ↔ y = k t s) → (F v K ↔ y = Then (f v w s) k))
+    {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : PctAt F v s y K ↔ y = Then (pctM f v w s) k := pctOne_iff hF h
 theorem pctR_iff {β : Type} {v w s} {y : R β} {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : PctR v w s y K ↔ y = Then (pctR v w s) k := pctM_iff (f := reprM) (F := fun v K => Repr v w s y K) (fun _ _ _ h => repr_iff h) h
 
 /-! ### TestResults, and _n_items -/

@@ -26,6 +26,9 @@ theorem popen_wrong6 : ¬PopenLaw (fun c m b => if isStr c = true then popenA c 
   off pNs (popen_iff.1 (L (.obj 3) none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (tell [yes, o 9, o 10]) pS)) (by decide +kernel)
 /-- The mode is put in a tuple of its own (`% (mode,)`). -/
 theorem popen_wrong7 : ¬PopenLaw (fun c m b => tryX (popenA c m b) ["TypeError"] fun _ => raise (builtinX "ValueError" [] (cs "invalid mode ()"))) := popen_wrong (some (Dt.tupleV [])) none (tell []) (by decide +kernel)
+/-- Only a tuple itself is taken apart by `%` (`(mode,) if type(mode) is not tuple else mode`), and a namedtuple is told by its repr. -/
+theorem popen_wrong8 : ¬PopenLaw (fun c m b w s => popenA c m b w { s with attrs := fun n => if (cs "members of ").isPrefixOf n then none else s.attrs n }) := fun L =>
+  off [] (popen_iff.1 (L (st "ls") (some (.obj 5)) none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (tell [.ok (.bool false), .ok (.bool false), .ok (st "C(a=1, b=2)")]) (have_ [("members of 5", V.list [.int 1, .int 2])]))) (by decide +kernel)
 theorem wrapInit_wrong {p : V → V → M V} (d : look pNs (p (.obj 5) (.obj 6) (tell []) pS) ≠ look pNs (wrapInit (.obj 5) (.obj 6) (tell []) pS)) : ¬WrapInitLaw p := fun L => by
   obtain ⟨s', e, l, h1, h2, _⟩ := L (.obj 5) (.obj 6) (tell []) pS
   apply d; rw [e]; unfold look; simp only [pNs, List.map_cons, List.map_nil, l, h1, h2]; rfl

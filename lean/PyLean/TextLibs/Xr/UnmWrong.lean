@@ -48,6 +48,8 @@ theorem closeU_wrong2 : ¬L0 CloseAt (do if (← ua "self._type") = .none then r
 theorem closeU_wrong3 : ¬L0 CloseAt (do if (← ua "self._type") = .none then return Dt.tupleV [] else closeU) := no0 closeU_iff [] (tell []) (uS) (by decide +kernel)
 /-- The stack itself, a list -/
 theorem closeU_wrong4 : ¬L0 CloseAt (do let r ← closeU; match tupleOf r with | some l => return V.list l | none => return r) := no0 closeU_iff [] (tell []) (uS [("self._type", st "params"), ("self._stack", V.list [.int 1])]) (by decide +kernel)
+/-- A key of a subclass of str is no name of a parameter. -/
+theorem closeU_wrong5 : ¬L0 CloseAt (unseen "text of " closeU) := no0 closeU_iff [] (tell []) (uS [("text of 5", st "faultCode"), ("self._type", st "fault"), ("self._stack", V.list [dictV [(.obj 5, .int 1), (st "faultString", st "m")]])]) (by decide +kernel)
 theorem methodName_wrong1 : ¬L0 (fun _ => MethodNameAt) (ua "self._type") := no0 (fun {w _ _} => methodName_iff (w := w)) [] (tell []) (uS [("self._methodname", st "m")]) (by decide +kernel)
 theorem methodName_wrong2 : ¬L0 (fun _ => MethodNameAt) (do ifV (← ua "self._methodname") (ua "self._methodname") (return st "")) := no0 (fun {w _ _} => methodName_iff (w := w)) [] (tell []) (uS) (by decide +kernel)
 theorem methodName_wrong3 : ¬L0 (fun _ => MethodNameAt) (do return .str (← strM (← ua "self._methodname"))) := no0 (fun {w _ _} => methodName_iff (w := w)) [] (tell []) (uS) (by decide +kernel)
@@ -128,6 +130,10 @@ theorem endStruct_wrong2 : ¬LD EndStructAt (fun _ => folded fun l => match l wi
 theorem endStruct_wrong3 : ¬LD EndStructAt (fun _ => folded fun l => match l with | [a, b] => pairUp [b, a] [] | l => pairUp l []) := noD endStruct_iff .none (tell []) (cS [st "a", st "b"]) (by decide +kernel)
 /-- A list as a key is no error. -/
 theorem endStruct_wrong4 : ¬LD EndStructAt (fun _ => folded fun l => match l with | [k, v] => return dictV [(k, v)] | l => pairUp l []) := noD endStruct_iff .none (tell []) (cS [.nil, st "b"]) (by decide +kernel)
+/-- A key of a subclass of str is another key than its text. -/
+theorem endStruct_wrong5 : ¬LD EndStructAt (fun _ => unseen "text of " endStruct) := noD endStruct_iff .none (tell [ok (.int 7)]) (uS [("text of 5", st "a"), ("self._stack", V.list [st "a", .int 1, .obj 5, .int 2]), ("self._marks", V.list [.int 0])]) (by decide +kernel)
+/-- The TypeError of a hash goes on with its own text. -/
+theorem endStruct_wrong6 : ¬LD EndStructAt (fun _ => folded fun l => match l with | [k, v] => (do let _ ← call "hash" [k]; return dictV [(k, v)]) | l => pairUp l []) := noD endStruct_iff .none (tell [.error (typeX (cs "no")), ok (st "C")]) (cS [.obj 5, .int 1]) (by decide +kernel)
 def b1 : World := tell [ok (bytesV (cs "a"))]
 theorem endBase64_wrong1 : ¬L1 EndBase64At (fun v => do let d ← call "base64.decodebytes" [← encodeA v]; one (return made "Binary" d)) := no1 endBase64_iff (st "YQ==") us b1 (uS [("self._use_bytes", .bool true)]) (by decide +kernel)
 theorem endBase64_wrong2 : ¬L1 EndBase64At (fun v => do let d ← call "base64.decodebytes" [← encodeA v]; one (return d)) := no1 endBase64_iff (st "YQ==") us b1 uS (by decide +kernel)

@@ -13,6 +13,12 @@ def attrX (v : V) (n : String) : X := builtinX "AttributeError" [] (cs "'" ++ (k
 def cls (n : String) : V := .meth (cs n)
 def bytesV (t : T) : V := V.list [cls "bytes", .str t]
 def arrayV (t : T) : V := V.list [cls "bytearray", .str t]
+/-- An object that the module itself has made, such as the DateTime of _datetime: the name of its class and what it holds. A tuple, bytes and a bytearray are no such objects. -/
+def isMade (v : V) : Bool := match v with | .cons (.meth n) _ => decide (n ≠ cs "tuple" ∧ n ≠ cs "bytes" ∧ n ≠ cs "bytearray") | _ => false
+/-- The type of a value is known by the value. -/
+def typed (v : V) : Bool := Os.known v
+/-- What a value does is known too: it is None, a bool, an int, a text, bytes, a bytearray, a tuple, a list or a dict. Of an object that the module has made only the type is known, and it is asked as every other object is. -/
+def known (v : V) : Bool := typed v && !isMade v
 /-- The members of bytes or of a bytearray -/
 def rawOf (v : V) : Option T := match v with | .cons (.meth n) (.cons (.str t) .nil) => if n = cs "bytes" ∨ n = cs "bytearray" then some t else none | _ => none
 theorem raw_iff {v t} : rawOf v = some t ↔ v = bytesV t ∨ v = arrayV t := by
@@ -76,7 +82,7 @@ def Method (n : String) (v : V) (args : List V) (kw : List (T × V)) (w : World)
   (known v = true → x = (.error (attrX v (if n.startsWith "." then (n.drop 1).toString else n)), s)) ∧ (¬known v = true → x = w.ask n (v :: args) s kw)
 theorem method_iff {n v a k w s x} : Method n v a k w s x ↔ x = method n v a k w s := by unfold method; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
 
-/-! ### escape (:148-151) -/
+/-! ### escape (:149-152) -/
 def escape (v : V) : M V := do replaceV 62 (cs "&gt;") (← replaceV 60 (cs "&lt;") (← replaceV 38 (cs "&amp;") v))
 /-- For a text: &, < and > each become their entity, in one pass, so that the & of an entity is not written again. -/
 def EscapeAt (v : V) (w : World) (s : S) (y : R V) : Prop := (∀ t, v = .str t → y = (.ok (.str (t.flatMap fun c => if c = 38 then cs "&amp;" else if c = 60 then cs "&lt;" else if c = 62 then cs "&gt;" else [c])), s)) ∧
@@ -524,7 +530,7 @@ def binaryDecode (data : V) : M V := do set "self.data" (← call "base64.decode
 def BinaryDecodeAt (data : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "base64.decodebytes" [data] s) y fun d s => y = (.ok .none, s.put [(cs "self.data", d)])
 theorem binaryDecode_iff {d w s y} : BinaryDecodeAt d w s y ↔ y = binaryDecode d w s := on_iff fun _ _ => Iff.rfl
 def hexTwo (c : Nat) : T := [lowHex (c / 16 % 16), lowHex (c % 16)]
-def notAscii (c i : Nat) : X := builtinX "UnicodeDecodeError" ["ValueError"] (cs "'ascii' codec can't decode byte 0x" ++ (hexTwo c ++ (cs " in position " ++ (Bd.num i ++ cs ": ordinal not in range(128)"))))
+def notAscii (c i : Nat) : X := builtinX "UnicodeDecodeError" ["UnicodeError", "ValueError"] (cs "'ascii' codec can't decode byte 0x" ++ (hexTwo c ++ (cs " in position " ++ (Bd.num i ++ cs ": ordinal not in range(128)"))))
 /-- `v.decode("ascii")` -/
 def asciiOf (v : V) : M V := match rawOf v with
   | some t => match t.find? (128 ≤ ·) with | some c => raise (notAscii c (t.takeWhile (· < 128)).length) | none => return .str t

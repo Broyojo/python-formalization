@@ -102,6 +102,8 @@ theorem dumpUnicode_wrong3 : ¬UnicodeLaw (fun v W f => three W "<value>" "</val
 theorem dumpBytes_wrong1 : ¬L2 DumpBytesAt (fun v W => three W "<value><base64>\n" "</base64></value>\n" (call "base64.encodebytes" [v])) := no2 dumpBytes_iff (bytesV (cs "a")) outW ["out"] (tell [ok (bytesV (cs "YQ==\n"))]) mS (by decide +kernel)
 theorem dumpBytes_wrong2 : ¬L2 DumpBytesAt (fun v W => three W "<value><base64>" "</base64></value>\n" (do asciiOf (← call "base64.encodebytes" [v]))) := no2 dumpBytes_iff (bytesV (cs "a")) outW ["out"] (tell [ok (bytesV (cs "YQ==\n"))]) mS (by decide +kernel)
 theorem dumpBytes_wrong3 : ¬L2 DumpBytesAt (fun v W => three W "<value><base64>\n" "</base64></value>\n" (do asciiOf (← call "base64.b64encode" [v]))) := no2 dumpBytes_iff (bytesV (cs "a")) outW ["out"] (tell [ok (bytesV (cs "YQ=="))]) mS (by decide +kernel)
+/-- `except UnicodeError` does not take the error of decode; so in the four below. -/
+theorem dumpBytes_wrong4 : ¬L2 DumpBytesAt (fun v W => rebased "UnicodeError" (dumpBytes v W)) := no2 dumpBytes_iff (bytesV (cs "a")) outW [] (tell [ok (bytesV [200])]) mS (by decide +kernel)
 theorem dumpDatetime_wrong1 : ¬L2 DumpDatetimeAt (fun v W => three W "<value><dateTime.iso8601>" "</dateTime.iso8601></value>\n" (do return .str (← strM v))) := no2 dumpDatetime_iff six outW ["out"] (tell [ok (st "a")]) mS (by decide +kernel)
 theorem dumpDatetime_wrong2 : ¬L2 DumpDatetimeAt (fun v W => three W "<value><dateTime>" "</dateTime></value>\n" (strftime v)) := no2 dumpDatetime_iff six outW ["out"] (tell []) mS (by decide +kernel)
 /-- The text is made before the first piece is written. -/
@@ -123,6 +125,7 @@ theorem dumpArray_wrong3 : ¬Ln (fun n => DumpArrayAt (DumpAt n) n) (arrayBy "ca
 theorem dumpArray_wrong4 : ¬Ln (fun n => DumpArrayAt (DumpAt n) n) (fun n v W => do
     let _ ← call "id" [v]; let _ ← putM W (st "<value><array><data>\n"); let _ ← forV v (fun x => dumpM n x W) n; let _ ← putM W (st "</data></array></value>\n"); return .none) :=
   noN (m := arrayA) (dumpArray_iff fun _ _ _ => dump_iff) 3 abc outW ["out"] (tell [ok (.int 7)]) (mS [("self.memo", dictV [(.int 7, .none)])]) (by decide +kernel)
+theorem dumpArray_wrong5 : ¬Ln (fun n => DumpArrayAt (DumpAt n) n) (fun n v W => rebased "UnicodeError" (arrayA n v W)) := noN (m := arrayA) (dumpArray_iff fun _ _ _ => dump_iff) 3 (V.list [bytesV (cs "a")]) outW [] (tell [ok (.int 7), ok (bytesV [200])]) mS (by decide +kernel)
 theorem struct_wrong {p : Option V → Nat → V → V → M V} (f n v W ns w s) (d : look ns (p f n v W w s) ≠ look ns (structA f n v W w s)) : ¬StructLaw p := fun L => noN (m := structA f) (dumpStruct_iff fun _ _ _ => dump_iff) n v W ns w s d (L f)
 def memberBy (n : Nat) (W : V) (name : V → M V) (p : V) : M V := do
   let (k, v) ← duoM p
@@ -144,6 +147,9 @@ theorem dumpStruct_wrong2 : ¬StructLaw (fun f => structBy (fun n W p => do let 
 theorem dumpStruct_wrong3 : ¬StructLaw (fun f => structBy (fun n W p => do let (k, _) ← duoM p; if isStr k = true then member (dumpM n) W f p else raise noKey) false) := struct_wrong none 3 (dictV [(.int 1, .int 1)]) outW ["out"] (tell [ok (.int 7)]) mS (by decide +kernel)
 theorem dumpStruct_wrong4 : ¬StructLaw (fun f => structBy (fun n W => member (dumpM n) W f) true) := struct_wrong none 3 lt1 outW ["self.memo"] (tell [ok (.int 7)]) mS (by decide +kernel)
 theorem dumpStruct_wrong5 : ¬StructLaw (fun _ => structA none) := struct_wrong (some (.obj 1)) 3 lt1 outW ["out"] (tell [ok (.int 7), ok (st "x")]) mS (by decide +kernel)
+theorem dumpStruct_wrong6 : ¬StructLaw (fun f n v W => rebased "UnicodeError" (structA f n v W)) := struct_wrong none 3 (dictV [(st "a", bytesV (cs "a"))]) outW [] (tell [ok (.int 7), ok (bytesV [200])]) mS (by decide +kernel)
+/-- `%` takes only a tuple itself apart: what escape answers is an object of a subclass of tuple. -/
+theorem dumpStruct_wrong7 : ¬StructLaw (fun f n v W => unseen "members of " (structA f n v W)) := struct_wrong (some (.obj 1)) 3 lt1 outW ["out"] (tell [ok (.int 7), ok (.obj 9), ok (st "(...)")]) (mS [("members of 9", V.list [st "x"])]) (by decide +kernel)
 /-- A DateTime or Binary is written by its attributes. -/
 theorem dumpInstance_wrong1 : ¬Ln (fun n => DumpInstanceAt (DumpAt n) n) (fun n v W => do let _ ← classOf v; structA none n (← method ".__dict__" v []) W) :=
   noN (m := instanceA) (dumpInstance_iff fun _ _ _ => dump_iff) 3 (.obj 1) outW ["out"] (tell [ok (cls "Binary"), ok lt1, ok (.int 7)]) mS (by decide +kernel)
@@ -155,6 +161,8 @@ theorem dumpInstance_wrong2 : ¬Ln (fun n => DumpInstanceAt (DumpAt n) n) (fun n
 theorem dumpInstance_wrong3 : ¬Ln (fun n => DumpInstanceAt (DumpAt n) n) (fun n v W => do
     let c ← classOf v; if c = cls "DateTime" then do set "self.write" W; let _ ← call "encode" [v, me]; let _ ← delA "self.write" "Marshaller"; return .none else do structA none n (← method ".__dict__" v []) W) :=
   noN (m := instanceA) (dumpInstance_iff fun _ _ _ => dump_iff) 3 (.obj 1) outW ["out"] (tell [ok (cls "Binary"), ok lt1, ok (.int 7)]) mS (by decide +kernel)
+theorem dumpInstance_wrong4 : ¬Ln (fun n => DumpInstanceAt (DumpAt n) n) (fun n v W => rebased "UnicodeError" (instanceA n v W)) :=
+  noN (m := instanceA) (dumpInstance_iff fun _ _ _ => dump_iff) 3 (.obj 1) outW [] (tell [ok (cls "C"), ok (dictV [(st "a", bytesV (cs "a"))]), ok (.int 7), ok (bytesV [200])]) mS (by decide +kernel)
 /-- An unknown type is written by its text. -/
 theorem dump_wrong1 : ¬Ln DumpAt (fun n v W => if known v = true then dumpM n v W else do let _ ← call "type" [v]; dumpUnicode (.str (← strM v)) W none) := noN dump_iff 3 (.obj 1) outW ["out"] (tell [ok (.obj 2), no, ok (.obj 2), ok (st "C")]) mS (by decide +kernel)
 def dumpBy (mro has : Bool) : Nat → V → V → M V
@@ -172,6 +180,7 @@ theorem dump_wrong2 : ¬Ln DumpAt (dumpBy false true) := noN dump_iff 3 (.obj 1)
 theorem dump_wrong3 : ¬Ln DumpAt (dumpBy true false) := noN dump_iff 3 (.obj 1) outW ["out"] (tell [ok (.obj 2), no, ok (.obj 2), ok (st "C")]) mS (by decide +kernel)
 /-- True is written as an int, since bool is a subclass of int. -/
 theorem dump_wrong4 : ¬Ln DumpAt (fun n v W => match n, v with | n + 1, .bool b => go (dumpM n) n (.bool b) W .long | n, v => dumpM n v W) := noN dump_iff 3 (.bool true) outW ["out"] (tell []) mS (by decide +kernel)
+theorem dump_wrong5 : ¬Ln DumpAt (fun n v W => rebased "UnicodeError" (dumpM n v W)) := noN dump_iff 3 (bytesV (cs "a")) outW [] (tell [ok (bytesV [200])]) mS (by decide +kernel)
 theorem dumps_wrong {p : Nat → V → M V} (n v w s) (d : look [] (p n v w s) ≠ look [] (dumps n v w s)) : ¬DumpsLaw p := fun L => no1 (At := DumpsAt n) (m := dumps n) dumps_iff v [] w s d (L.1 n)
 /-- Without values there is no <params> at all. -/
 theorem dumps_wrong1 : ¬DumpsLaw (fun n v => if v = Dt.tupleV [] then return st "" else dumps n v) := dumps_wrong 3 (Dt.tupleV []) (tell []) mS (by decide +kernel)
@@ -181,4 +190,5 @@ theorem dumps_wrong2 : ¬DumpsLaw (fun n v => if known v = true then dumps n v e
 theorem dumps_wrong3 : ¬DumpsLaw (fun n v => dumps n (Dt.tupleV [v])) := dumps_wrong 4 (Dt.tupleV [.int 1]) (tell []) mS (by decide +kernel)
 /-- What an earlier call has written comes first. -/
 theorem dumps_wrong4 : ¬DumpsLaw (fun n v => do let _ ← writeAll n v; joinM (← outList)) := dumps_wrong 4 (Dt.tupleV [.int 1]) (tell []) (mS [("out", V.list [st "x"])]) (by decide +kernel)
+theorem dumps_wrong5 : ¬DumpsLaw (fun n v => rebased "UnicodeError" (dumps n v)) := dumps_wrong 4 (Dt.tupleV [bytesV (cs "a")]) (tell [ok (bytesV [200])]) mS (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr

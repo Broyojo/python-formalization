@@ -9,8 +9,8 @@ open PyLean.TextLibs.Bd (T)
 open PyLean.TextLibs.Pdb.Out.Dt.Pd.Os
 
 def ua (n : String) : M V := ownA n "Unmarshaller"
-/-- The members of a list, not of a tuple or of bytes -/
-def listOf (v : V) : Option (List V) := if (tupleOf v).isSome = true ∨ (rawOf v).isSome = true then none else v.members
+/-- The members of a list, not of a tuple, of bytes or of an object that the module has made -/
+def listOf (v : V) : Option (List V) := if (tupleOf v).isSome = true ∨ (rawOf v).isSome = true ∨ isMade v = true then none else v.members
 /-- The list that the attribute n is -/
 def listA (n : String) : M (List V) := fun w s => Then (ua n w s) fun v s => match listOf v with | some l => (.ok l, s) | none => (.error badShape, s)
 /-- The attribute n of self is a list, whose members go on; __init__ makes _stack, _marks and _data lists, and no method changes this. -/
@@ -49,6 +49,14 @@ def missing : Bool → Bool → X
   | false, false => typeX (cs "Fault.__init__() missing 2 required positional arguments: 'faultCode' and 'faultString'")
   | false, true => typeX (cs "Fault.__init__() missing 1 required positional argument: 'faultCode'")
   | _, _ => typeX (cs "Fault.__init__() missing 1 required positional argument: 'faultString'")
+/-- Where the state has the text of the object n, when n is an instance of a subclass of str -/
+def textSlot (n : Nat) : T := cs "text of " ++ Bd.num (n : Int)
+/-- What a key of a dict is compared by: an instance of a subclass of str by its text, as it has the hash and the == of str; every other key by itself. -/
+def keyText (s : S) (k : V) : V := match k with
+  | .obj n => match s.attrs (textSlot n) with | some (.str t) => .str t | _ => k
+  | _ => k
+/-- The pairs of a dict, each key as `keyText` -/
+def textKeys (s : S) (l : List (V × V)) : List (V × V) := l.map fun p => (keyText s p.1, p.2)
 /-- `raise Fault(**d)`, for the pairs l of d -/
 def faultOf (l : List (V × V)) : M V :=
   if ∃ p ∈ l, isStr p.1 = false then raise (typeX (cs "keywords must be strings"))
@@ -85,15 +93,16 @@ theorem faultOf_iff {l w s y} : FaultOfAt l s y ↔ y = faultOf l w s := by
       show _ ↔ y = (.error (missing false false), s)
       generalize missing false false = x
       exact ⟨fun q => q.2.2.2 rfl rfl, fun q => ⟨fun _ _ e _ => (by cases e), fun _ e _ => (by cases e), fun _ _ f => (by cases f), fun _ _ => q⟩⟩
+def faultFrom (l : List (V × V)) : M V := fun w s => faultOf (textKeys s l) w s
 def raiseFrom (v : V) : M V := match pairsOf v with
-  | some l => faultOf l
-  | none => if known v = true then raise (noMapping v) else do match pairsOf (← call "**" [v]) with | some l => faultOf l | none => raise badShape
-def RaiseFrom (v : V) (w : World) (s : S) (y : R V) : Prop := (∀ l, pairsOf v = some l → FaultOfAt l s y) ∧ (pairsOf v = none → (known v = true → y = (.error (noMapping v), s)) ∧
-  (¬known v = true → On (w.ask "**" [v] s) y fun d s => (∀ l, pairsOf d = some l → FaultOfAt l s y) ∧ (pairsOf d = none → y = (.error badShape, s))))
+  | some l => faultFrom l
+  | none => if known v = true then raise (noMapping v) else do match pairsOf (← call "**" [v]) with | some l => faultFrom l | none => raise badShape
+def RaiseFrom (v : V) (w : World) (s : S) (y : R V) : Prop := (∀ l, pairsOf v = some l → FaultOfAt (textKeys s l) s y) ∧ (pairsOf v = none → (known v = true → y = (.error (noMapping v), s)) ∧
+  (¬known v = true → On (w.ask "**" [v] s) y fun d s => (∀ l, pairsOf d = some l → FaultOfAt (textKeys s l) s y) ∧ (pairsOf d = none → y = (.error badShape, s))))
 theorem raiseFrom_iff {v w s y} : RaiseFrom v w s y ↔ y = raiseFrom v w s := by
-  have k : ∀ d s, ((∀ l, pairsOf d = some l → FaultOfAt l s y) ∧ (pairsOf d = none → y = (.error badShape, s))) ↔ y = (match pairsOf d with | some l => faultOf l | none => raise badShape : M V) w s := fun d s =>
-    (optR_iff (p := fun l => faultOf l w s) (q := (.error badShape, s)) (fun _ => faultOf_iff) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) (by cases pairsOf d <;> rfl)))
-  refine (optR_iff (p := fun l => faultOf l w s) (q := (if known v = true then raise (noMapping v) else do match pairsOf (← call "**" [v]) with | some l => faultOf l | none => raise badShape : M V) w s) (fun _ => faultOf_iff) ?_).trans (iff_of_eq (congrArg (y = ·) ?_))
+  have k : ∀ d s, ((∀ l, pairsOf d = some l → FaultOfAt (textKeys s l) s y) ∧ (pairsOf d = none → y = (.error badShape, s))) ↔ y = (match pairsOf d with | some l => faultFrom l | none => raise badShape : M V) w s := fun d s =>
+    (optR_iff (p := fun l => faultFrom l w s) (q := (.error badShape, s)) (fun _ => faultOf_iff) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) (by cases pairsOf d <;> rfl)))
+  refine (optR_iff (p := fun l => faultFrom l w s) (q := (if known v = true then raise (noMapping v) else do match pairsOf (← call "**" [v]) with | some l => faultFrom l | none => raise badShape : M V) w s) (fun _ => faultOf_iff) ?_).trans (iff_of_eq (congrArg (y = ·) ?_))
   · rw [ite_run, bind_run, ask_run]; exact if_iff Iff.rfl (on_iff k)
   · unfold raiseFrom; cases pairsOf v <;> rfl
 /-- `self._stack[0]`, and the rest of close -/
@@ -270,36 +279,36 @@ theorem folded_iff {P f w s y} (h : ∀ l s x, P l s x ↔ x = f l w s) : Folded
 def endArray : M V := folded fun l => return V.list l
 def EndArrayAt (s : S) (y : R V) : Prop := Folded (fun l s x => x = (.ok (V.list l), s)) s y
 def noHash (v : V) : X := typeX (cs "cannot use '" ++ (kindOf v ++ (cs "' as a dict key (unhashable type: '" ++ (kindOf v ++ cs "')"))))
-/-- `dict[k] = v` -/
-def store (k v : V) : List (V × V) → List (V × V) | [] => [(k, v)] | p :: l => if sameV p.1 k = true then (p.1, v) :: l else p :: store k v l
+/-- `dict[k] = v`, where f k is what the key k is compared by: `keyText s` below -/
+def store (f : V → V) (k v : V) : List (V × V) → List (V × V) | [] => [(k, v)] | p :: l => if sameV (f p.1) (f k) = true then (p.1, v) :: l else p :: store f k v l
 /-- A key that is there already stays, with the new value; True and 1 are one key. Another key comes last. -/
-def StoreAt (l : List (V × V)) (k v : V) (r : List (V × V)) : Prop := (∀ a p b, l = a ++ p :: b → (∀ q ∈ a, ¬Dt.Same q.1 k) → Dt.Same p.1 k → r = a ++ (p.1, v) :: b) ∧ ((∀ q ∈ l, ¬Dt.Same q.1 k) → r = l ++ [(k, v)])
+def StoreAt (f : V → V) (l : List (V × V)) (k v : V) (r : List (V × V)) : Prop := (∀ a p b, l = a ++ p :: b → (∀ q ∈ a, ¬Dt.Same (f q.1) (f k)) → Dt.Same (f p.1) (f k) → r = a ++ (p.1, v) :: b) ∧ ((∀ q ∈ l, ¬Dt.Same (f q.1) (f k)) → r = l ++ [(k, v)])
 theorem same_v {a b : V} : Dt.Same a b ↔ sameV a b = true := (Dt.same_iff a b).trans ⟨fun q => q.elim id fun q => q ▸ Dt.sameV_refl a, .inl⟩
-theorem first_or (k : V) : ∀ l : List (V × V), (∃ a p b, l = a ++ p :: b ∧ (∀ q ∈ a, ¬Dt.Same q.1 k) ∧ Dt.Same p.1 k) ∨ ∀ q ∈ l, ¬Dt.Same q.1 k
+theorem first_or (f : V → V) (k : V) : ∀ l : List (V × V), (∃ a p b, l = a ++ p :: b ∧ (∀ q ∈ a, ¬Dt.Same (f q.1) (f k)) ∧ Dt.Same (f p.1) (f k)) ∨ ∀ q ∈ l, ¬Dt.Same (f q.1) (f k)
   | [] => .inr (by simp)
   | c :: l => by
-    by_cases hc : Dt.Same c.1 k
+    by_cases hc : Dt.Same (f c.1) (f k)
     · exact .inl ⟨[], c, l, rfl, by simp, hc⟩
-    · rcases first_or k l with ⟨a, p, b, e, n, m⟩ | n
+    · rcases first_or f k l with ⟨a, p, b, e, n, m⟩ | n
       · exact .inl ⟨c :: a, p, b, by rw [e]; rfl, by intro d hd; rcases List.mem_cons.1 hd with rfl | hd; exact hc; exact n d hd, m⟩
       · exact .inr (by intro d hd; rcases List.mem_cons.1 hd with rfl | hd; exact hc; exact n d hd)
-theorem store_iff {k v} : ∀ {l r}, StoreAt l k v r ↔ r = store k v l
+theorem store_iff {f k v} : ∀ {l r}, StoreAt f l k v r ↔ r = store f k v l
   | [], r => ⟨fun q => q.2 (by simp), fun q => ⟨fun a p b e => by simp at e, fun _ => q⟩⟩
   | p :: l, r => by
     unfold store
-    by_cases h : sameV p.1 k = true
+    by_cases h : sameV (f p.1) (f k) = true
     · rw [if_pos h]
       refine ⟨fun q => q.1 [] p l rfl (by simp) (same_v.2 h), fun q => ⟨fun a p' b e n _ => ?_, fun n => absurd (same_v.2 h) (n p (by simp))⟩⟩
       cases a with
       | nil => cases e; exact q
       | cons c a => cases e; exact absurd (same_v.2 h) (n p (by simp))
     · rw [if_neg h]
-      have ih := store_iff (k := k) (v := v) (l := l) (r := store k v l)
+      have ih := store_iff (f := f) (k := k) (v := v) (l := l) (r := store f k v l)
       have ih := ih.2 rfl
-      have h' : ¬Dt.Same p.1 k := fun q => h (same_v.1 q)
+      have h' : ¬Dt.Same (f p.1) (f k) := fun q => h (same_v.1 q)
       constructor
       · intro q
-        rcases first_or k l with ⟨a, p', b, e, n, m⟩ | n
+        rcases first_or f k l with ⟨a, p', b, e, n, m⟩ | n
         · rw [q.1 (p :: a) p' b (by rw [e]; rfl) (by intro c hc; rcases List.mem_cons.1 hc with rfl | hc; exact h'; exact n c hc) m, ih.1 a p' b e n m]; rfl
         · rw [q.2 (by intro c hc; rcases List.mem_cons.1 hc with rfl | hc; exact h'; exact n c hc), ih.2 n]; rfl
       · rintro rfl
@@ -308,20 +317,34 @@ theorem store_iff {k v} : ∀ {l r}, StoreAt l k v r ↔ r = store k v l
           | nil => cases e; exact absurd m h'
           | cons c a => cases e; rw [ih.1 a p' b rfl (fun q hq => n q (by simp [hq])) m]; rfl
         · rw [ih.2 fun q hq => n q (by simp [hq])]; rfl
+def unhashX (n t : T) : X := typeX (cs "cannot use '" ++ (n ++ (cs "' as a dict key (" ++ (t ++ cs ")"))))
+/-- The hash of an object k. An exception that is a TypeError and of no subclass of it gets another text (dict_unhashable_type, Objects/dictobject.c:2441-2460), where `%T`, the full name of the type of k, is asked of the outside. -/
+def hashO (k : V) : M V := fun w s => match (call "hash" [k] : M V) w s with
+  | (.ok v, s) => (.ok v, s)
+  | (.error e, s) => (if e.mro.head? = some (cs "TypeError") then do raise (unhashX (← text (← call "%T" [k])) e.text) else raise e : M V) w s
+def HashO (k : V) (w : World) (s : S) (x : R V) : Prop := (∀ v s', w.ask "hash" [k] s = (.ok v, s') → x = (.ok v, s')) ∧ ∀ e s', w.ask "hash" [k] s = (.error e, s') →
+  (e.mro.head? = some (cs "TypeError") → On (w.ask "%T" [k] s') x fun n s => IsText n s x fun n => x = (.error (typeX (cs "cannot use '" ++ (n ++ (cs "' as a dict key (" ++ (e.text ++ cs ")"))))), s)) ∧ (¬e.mro.head? = some (cs "TypeError") → x = (.error e, s'))
+theorem hashO_iff {k w s x} : HashO k w s x ↔ x = hashO k w s := by
+  unfold HashO hashO; rw [ask_run]
+  rcases w.ask "hash" [k] s with ⟨e | v, s'⟩
+  · refine Iff.trans ⟨fun q => q.2 e s' rfl, fun q => ⟨fun _ _ h => (by cases h), fun _ _ h => (by cases h; exact q)⟩⟩ ?_
+    dsimp only; rw [ite_run]; simp only [bind_run, ask_run]
+    exact if_iff (on_iff fun _ _ => isText_iff fun _ => Iff.rfl) Iff.rfl
+  · exact ⟨fun q => q.1 v s' rfl, fun q => ⟨fun _ _ h => (by cases h; exact q), fun _ _ h => by cases h⟩⟩
 /-- `hash(k)`: a list, a dict and a bytearray have none; an object is asked, and is another key than every other thing. A tuple is not looked at here. -/
-def hashK (k : V) : M V := if known k = false then call "hash" [k] else if (tupleOf k).isSome = true then raise badShape else if plain k = true ∨ kindOf k = cs "bytes" then return .none else raise (noHash k)
-def HashK (k : V) (w : World) (s : S) (x : R V) : Prop := (known k = false → x = w.ask "hash" [k] s) ∧ (¬known k = false → ((tupleOf k).isSome = true → x = (.error badShape, s)) ∧ (¬(tupleOf k).isSome = true →
+def hashK (k : V) : M V := if known k = false then hashO k else if (tupleOf k).isSome = true then raise badShape else if plain k = true ∨ kindOf k = cs "bytes" then return .none else raise (noHash k)
+def HashK (k : V) (w : World) (s : S) (x : R V) : Prop := (known k = false → HashO k w s x) ∧ (¬known k = false → ((tupleOf k).isSome = true → x = (.error badShape, s)) ∧ (¬(tupleOf k).isSome = true →
   (plain k = true ∨ kindOf k = cs "bytes" → x = (.ok .none, s)) ∧ (¬(plain k = true ∨ kindOf k = cs "bytes") → x = (.error (noHash k), s))))
-theorem hashK_iff {k w s x} : HashK k w s x ↔ x = hashK k w s := by unfold hashK; simp only [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl))
+theorem hashK_iff {k w s x} : HashK k w s x ↔ x = hashK k w s := by unfold hashK; simp only [ite_run]; exact if_iff hashO_iff (if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl))
 def pairUp : List V → List (V × V) → M V
   | [], a => return dictV a
   | [_], _ => raise indexX
-  | k :: v :: l, a => do let _ ← hashK k; pairUp l (store k v a)
+  | k :: v :: l, a => do let _ ← hashK k; fun w s => pairUp l (store (keyText s) k v a) w s
 /-- Keys and values take turns; a key without a value is an IndexError. -/
 def PairUp (w : World) (x : R V) : List V → List (V × V) → S → Prop
   | [], a, s => x = (.ok (dictV a), s)
   | [_], _, s => x = (.error indexX, s)
-  | k :: v :: l, a, s => Got (HashK k w s) x fun _ s => ∀ b, StoreAt a k v b → PairUp w x l b s
+  | k :: v :: l, a, s => Got (HashK k w s) x fun _ s => ∀ b, StoreAt (keyText s) a k v b → PairUp w x l b s
 theorem pairUp_iff {w x} : ∀ l a s, PairUp w x l a s ↔ x = pairUp l a w s
   | [], _, _ => Iff.rfl
   | [_], _, _ => Iff.rfl
