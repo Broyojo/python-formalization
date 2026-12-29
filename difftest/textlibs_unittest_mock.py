@@ -92,7 +92,32 @@ def val(x):
     return old_val(x)
 
 
-U.val = U.P.val = W.val = val
+GENS = {}
+io_open = open
+
+
+def opened(x):
+    """The functions and the generator of mock_open, with the handle, _state as it is now, and read_data"""
+    name = {"m": x.__qualname__}
+    if type(x) is types.GeneratorType:
+        c = x.gi_frame.f_locals
+        c = {"handle": U.closure(c["_iter_side_effect"])["handle"], "_state": c["_state"]}
+        if id(x) not in GENS or GENS[id(x)][1] is not x:
+            GENS[id(x)] = U.LOG_LENGTH(), x
+        s = c["_state"]
+        return {"d": [{"i": GENS[id(x)][0]}, {"i": 0}, [name, val_open(c["handle"]), val_open(s[0] if type(s) is list else s)]]}
+    c = U.closure(x)
+    state = [[val_open(v) for v in c["_state"]] if type(c["_state"]) is list else val_open(c["_state"])] if "_state" in c else []
+    return [name, val_open(c["handle"]), *state, *([val_open(c["read_data"])] if "read_data" in c else [])]
+
+
+def val_open(x):
+    if x is io_open:
+        return {"m": "open"}
+    return opened(x) if type(x) in (types.FunctionType, types.GeneratorType) and x.__qualname__.startswith("mock_open.<locals>.") else val(x)
+
+
+U.val = U.P.val = W.val = val_open
 
 U.Lis.__str__ = lambda self: self.w.call("str", (self,), {}, lambda w: U.P.word(w.rng))
 U.Lis.__module__, U.Lis.__qualname__ = "builtins", "list"        # messages name the type
@@ -2268,11 +2293,318 @@ def op_patchMultiple(w):
     return Left([t, k], LEFT, *left, LEFT), None, [], run
 
 
+# _mock_set_magics, create_autospec, _must_skip, _SpecState
+CA, SKIP = M.create_autospec, M._must_skip
+
+
+class InOrder:
+    """A set whose members come in the order in which they were put in"""
+
+    def __init__(self, l):
+        self.l = l
+
+    def __or__(self, other):
+        return InOrder([*self.l, *[x for x in other.l if x not in self.l]])
+
+    def __iter__(self):
+        return iter(self.l)
+
+    def intersection(self, other):
+        both = set(self.l).intersection(other)
+        return InOrder([x for x in self.l if x in both])
+
+    def __sub__(self, other):
+        there = set(other)
+        return InOrder([x for x in self.l if x not in there])
+
+
+class Shown(Bag):
+    def __iter__(self):
+        return iter(self.w.call("iter", (self,), {}, self.gives["iter"], [TypeError]))
+
+
+def op_theMagics(w):
+    lacks(w) if w.rng.random() < .15 else None
+    bad(w, 0, 0, .02)
+    r = w.rng
+    names = ["__len__", "__str__", "__aenter__", "__int__", "__eq__"]
+    some_of = lambda: r.sample(names, r.randrange(4))
+    a, b = some_of(), some_of()
+    odd = lambda w: r.choice([None, 5, w.some(), Ob(w), "a", {}, {"a": 1}, lis(w, 1)]) if r.random() < .06 else r.choice([*names, "a"])
+    few = lambda w: tuple(odd(w) for _ in range(r.randrange(5)))
+    methods = lambda w: r.choice([None, None, 5, "ab", "", few(w), few(w), few(w), Run2(w, {"iter": few}), *[lis(w, *few(w))] * 5])
+    o = Keeper(w, {"_mock_methods": methods})
+    kind = lambda w: r.choice([None, 5, *[Magical(w, {"__dict__": lambda w: r.choice([None, *[Shown(w, {"iter": few})] * 20])})] * 30])
+
+    def run():
+        with Patch(*of_module(w, "MagicProxy", "setattr", "delattr", type=kind), (M, "_magics", InOrder(a)), (M, "_async_method_magics", InOrder(b))):
+            return M.MagicMixin._mock_set_magics(o)
+    return [tuple(a), tuple(b), o], None, [], run
+
+
+def op_stateInit(w):
+    bad(w)
+    o, sp = Keeper(w), w.some()
+    left, f = given(w, "spec_set", "parent", "name", "ids", "instance")
+    return Left([o, sp], *left), None, [], lambda: f(M._SpecState.__init__, o, sp)
+
+
+class Classy(Ob):
+    def __getattribute__(self, n):
+        return self.w.call("getattr", (self, n), {}, self.gives[n]) if n in ("__class__", "__mro__", "__dict__") and sys._getframe(1).f_code is SKIP.__code__ and n in object.__getattribute__(self, "gives") else super().__getattribute__(n)
+
+
+def op_mustSkip(w):
+    lacks(w)
+    bad(w, 0, 0, .04)
+    r = w.rng
+    found = lambda w: r.choice([*[M.DEFAULT] * 5, *W.FEW, Ob(w)])
+    klass = lambda w: r.choice([5, *[Classy(w, {"__dict__": lambda w: r.choice([None, *[Ob(w, {"get": lambda w: r.choice([5, *[Ob(w, ret=found)] * 25])})] * 25])})] * 25])
+    mro = lambda w: members_in(w, klass)
+    spec = Classy(w, {"__dict__": lambda w: r.choice([None, 5, "a", *[Bag(w)] * 15]), "__class__": lambda w: r.choice([None, *[Classy(w, {"__mro__": mro})] * 15]), "__mro__": mro})
+    entry, is_type = r.choice([*["a", "é", ""] * 5, None, 5, lis(w, 1), {}, Listed(w)]), w.some()
+
+    def run():
+        with Patch(*of_module(w, isinstance=boolish)):
+            return SKIP(spec, entry, is_type)
+    return [spec, entry, is_type], None, [], run
+
+
+class TakesList(Ob):
+    """It is given a list, which is written as one; anything else as it is"""
+
+    def __call__(self, x):
+        return super().__call__(lis(self.w, *x) if type(x) is list else x)
+
+
+def op_createAuto(w):
+    bad(w, 0, 0, 0, .01, .03)
+    r = w.rng
+    names = ["a", "b", "é", "__len__", "_x", ""]
+    lacks(w) if r.random() < .3 else None
+    odds = {n: r.choice([0, .3, .7, 1]) for n in ("type", "function", "async", "data", "magic", "callable", "instance", "co", "mock")}
+    odds["list"], odds["is_mock"], odds["descriptor"] = r.choice([0, 0, 1]), r.choice([0, 0, 0, .1]), r.choice([0, 0, 0, 1])
+    yes = lambda n: lambda w: r.random() < odds[n] if r.random() < .8 else boolish(w)
+    children = lambda w: r.choice([None, 5, *[Held1(w)] * 40])
+    mocks = lambda w: r.choice([*W.FEW, *[Keeper(w, {"_mock_children": children, "_mock_extend_spec_methods": lambda w: r.choice([5, *[TakesList(w)] * 20]), "configure_mock": method, "mock": mocks})] * 60])
+    listed = lambda w: r.choice([None, *[Run2(w, {"iter": lambda w: tuple(r.choice(names) for _ in range(r.randrange(4)))})] * 9, *[tuple(r.choice(names) for _ in range(r.randrange(4)))] * 9])
+    field = lambda w: r.choice([5, *[Ob(w, {"name": lambda w: r.choice(names), "type": lambda w: w.some()})] * 25])
+    wrapped = r.choice([None, 0, *[Ob(w, {n: lambda w: w.some() for n in names})] * 3])
+    k = {n: v for n, v in (("name", w.some()), ("wraps", wrapped), ("return_value", w.some()), ("a", w.some()), ("_spec_as_instance", w.some()), ("autospect", True)) if r.random() < .25}
+    k = dict(r.sample(list(k.items()), len(k)))
+    parent = lambda: r.choice([None, None, mocks(w)])
+    left, f = given(w, "spec_set", "instance", "_parent", "_name", "unsafe",
+                    some=lambda w, n: parent() if n == "_parent" else r.choice(["a", "()", None, w.some(), lis(w, 1)]) if n == "_name" else r.choice([True, False, 0, w.some(), Ob(w)]))
+    spec = r.choice([None, 5, "x", *[Ob(w)] * 12])
+
+    def is_a(x, c):
+        def answer(w):
+            return yes("type")(w) if c is M.type else yes("function")(w)
+        return w.call("isinstance", (x, c), {}, answer)
+
+    def run():
+        with Patch(*of_module(w, "_check_spec_arg_typos", "_check_signature", "_must_skip", "setattr", "type", dir=listed, fields=lambda w: members_in(w, field), is_dataclass=yes("data"), _is_list=yes("list"), _is_instance_mock=yes("is_mock"),
+                              _is_async_func=yes("async"), _callable=yes("callable"), _instance_callable=yes("instance"), _is_magic=yes("magic"), iscoroutinefunction=yes("co"), _SpecState=Ob, _set_signature=mocks, _set_async_signature=mocks,
+                              create_autospec=mocks, MagicMock=mocks, AsyncMock=mocks, NonCallableMagicMock=mocks, getattr=lambda w: w.some()),
+                   (M, "isinstance", is_a), (M, "inspect", types.SimpleNamespace(isdatadescriptor=w.fn("inspect.isdatadescriptor", yes("descriptor"))))):
+            return f(only_by_name(lambda *b, **l: CA(*b, **l, **k), 5), spec)
+    return Left([spec, k], *left), None, [], run
+
+
+# _to_stream, mock_open, seal
+OPEN, STREAM, SEAL = M.mock_open, M._to_stream, M.seal
+
+
+class LastSet(InOrder):
+    """A set in which a member stands where it was put in last"""
+
+    def __init__(self, l=()):
+        l = list(l)
+        self.l = [x for k, x in enumerate(l) if x not in l[k + 1:]]
+
+    def union(self, other):
+        return LastSet([*self.l, *other.l])
+
+
+def op_toStream(w):
+    bad(w)
+    d = w.rng.choice([w.some(), "ab", Ob(w)])
+
+    def run():
+        with Patch((M, "isinstance", w.fn("isinstance", boolish)), (M, "io", types.SimpleNamespace(BytesIO=w.fn("io.BytesIO"), StringIO=w.fn("io.StringIO")))):
+            return STREAM(d)
+    return [d], None, [], run
+
+
+def op_mockOpen(w):
+    bad(w, 0, 0, .01, .03)
+    r = w.rng
+    names = ["read", "write", "__iter__", "close", "é"]
+    listed = lambda w: r.choice([*[tuple(r.choice(names) for _ in range(r.randrange(5)))] * 9, *[Run2(w, {"iter": lambda w: tuple(r.choice(names) for _ in range(r.randrange(5)))})] * 9, None, "ab"])
+    mocks = lambda w: r.choice([None, 5, *[Ob(w, {n: lambda w: r.choice([None, *[Ob(w)] * 60]) for n in ("read", "write", "readline", "readlines", "__enter__", "__iter__", "__next__", "__exit__")})] * 40])
+    left, f = given(w, "mock", "read_data", some=lambda w, n: r.choice([None, 0, "", *[Ob(w)] * 5]) if n == "mock" else w.some())
+    f0, f1 = [r.choice([None, None, w.some(), Ob(w)]) for _ in range(2)]
+    old = M.file_spec, M.open_spec
+    U.LOG_LENGTH = lambda: len(w.log) - 1            # the generator is made, then the attribute readline is asked
+
+    def a_list(x):
+        l = list(x)
+        U.NEW[id(l)] = len(w.log), 0, l
+        return l
+
+    def again():
+        M.file_spec, M.open_spec = old
+    w.after = [*w.after, again]
+
+    def run():
+        M.file_spec, M.open_spec = f0, f1
+        with Patch(*of_module(w, "_to_stream", dir=listed, MagicMock=mocks), (M, "set", LastSet), (M, "list", a_list)):
+            return f(OPEN)
+    return Left([], *left), None, [], run, [["mock.file_spec", val(f0)], ["mock.open_spec", val(f1)]], [("mock.", M, "file_spec"), ("mock.", M, "open_spec")]
+
+
+class Indexed(Ob):
+    def __getitem__(self, i):
+        return self.w.call("[]", (self, i), {}, self.gives["it"], [IndexError])
+
+    def __setitem__(self, i, v):
+        self.w.call("[]=", (self, i, v), {}, None, [IndexError])
+
+
+class Lines(Ob):
+    """A stream: it is iterated, and next() is asked of it"""
+
+    def __iter__(self):
+        return self.w.call("iter", (self,), {}, lambda w: Lines(w), [TypeError])
+
+    def __next__(self):
+        if self.w.rng.random() < .25:
+            return self.w.call("next", (self,), {}, None, [StopIteration] * 60) if self.w.rng.random() < .1 else ends(self)
+        return self.w.call("next", (self,), {}, None, [ValueError])
+
+
+def ends(x):
+    old, x.w.bad = x.w.bad, 1
+    try:
+        return x.w.call("next", (x,), {}, None, [StopIteration] * 2000)
+    finally:
+        x.w.bad = old
+
+
+def in_open(name, *cells):
+    """A function of mock_open with an object for the handle and one for _state"""
+    f = next(c for c in OPEN.__code__.co_consts if type(c) is types.CodeType and c.co_name == name)
+    return lambda **k: types.FunctionType(f, M.__dict__, name, None, tuple(types.CellType(k[n]) for n in f.co_freevars))
+
+
+def a_handle(w, fixed=.4):
+    r = w.rng
+    back = lambda w: w.some() if r.random() < fixed else None
+    return Ob(w, {n: lambda w: r.choice([None, *[Ob(w, {"return_value": back, "side_effect": lambda w: r.choice([None, w.some(), Ob(w)])})] * 30]) for n in ("readline", "readlines", "read")} | {"close": method})
+
+
+def a_state(w):
+    return Indexed(w, {"it": lambda w: w.rng.choice([None, 5, *[Lines(w, {n: method for n in ("read", "readlines", "readline")})] * 30])})
+
+
+def side_of(name):
+    def op(w):
+        bad(w)
+        h, t, (a, k) = a_handle(w), a_state(w), args_of(w)
+        f = in_open(name)(handle=h, _state=t)
+        return [h, t, a, k], None, [], lambda: f(*a, **k)
+    return op
+
+
+op_readlinesSide, op_readSide = side_of("_readlines_side_effect"), side_of("_read_side_effect")
+
+
+def op_nextSide(w):
+    bad(w)
+    h, t = a_handle(w), a_state(w)
+    f = in_open("_next_side_effect")(handle=h, _state=t)
+
+    def run():
+        with Patch((M, "next", w.fn("next"))):
+            return f()
+    return [h, t], None, [], run
+
+
+def op_exitSide(w):
+    bad(w)
+    h, a = a_handle(w), [w.some() for _ in range(3)]
+    return [h, *a], None, [], lambda: in_open("_exit_side_effect")(handle=h)(*a)
+
+
+def op_resetData(w):
+    bad(w)
+    h, t, d, (a, k) = a_handle(w), a_state(w), w.some(), args_of(w)
+    seen = []
+
+    def seeing(give):
+        def g(w):
+            seen.append(give(w))
+            return seen[-1]
+        return g
+    effect = seeing(lambda w: w.rng.choice([None, w.some(), Ob(w)]))
+    h.gives["readline"] = lambda w: w.rng.choice([None, *[Ob(w, {"side_effect": effect})] * 30])
+    t.gives["it"] = seeing(t.gives["it"])
+    w.pairs = lambda: [tuple(seen[:2])] if len(seen) > 1 else []
+    it = in_open("_iter_side_effect")(handle=h, _state=t)
+    lines = in_open("_readline_side_effect")(_iter_side_effect=it, _state=t)
+    lines.__qualname__ = "mock_open.<locals>._readline_side_effect"
+    U.LOG_LENGTH = lambda: len(w.log)
+
+    def run():
+        with Patch(*of_module(w, "_to_stream")):
+            return in_open("reset_data")(handle=h, _state=t, read_data=d, _readline_side_effect=lines)(*a, **k)
+    return [h, t, d, a, k], None, [], run
+
+
+def steps(name):
+    def op(w):
+        bad(w, 0, .03, .1)
+        n, h, t, (a, k) = w.rng.randrange(1, 7), a_handle(w, .1), a_state(w), args_of(w)
+        it = in_open("_iter_side_effect")(handle=h, _state=t)
+        g = it() if name == "iter" else in_open("_readline_side_effect")(_iter_side_effect=it, _state=t)(*a, **k)
+
+        def run():
+            l = []
+            for _ in range(n):
+                try:
+                    l.append(next(g))
+                except StopIteration:
+                    l.append(resolver_end)
+                    break
+            return tuple(l)
+        return [n, h, t, *([] if name == "iter" else [a, k])], None, [], run
+    return op
+
+
+resolver_end = type("end", (), {})
+op_iterSteps, op_lineSteps = steps("iter"), steps("line")
+
+
+def op_seal(w):
+    bad(w, 0, 0, .04)
+    r = w.rng
+    lacks(w) if r.random() < .4 else None
+    names = ["a", "b", "é", "_mock_x"]
+    names_of = lambda w: r.choice([None, *[Run2(w, {"iter": lambda w: tuple(r.choice(names) for _ in range(r.randrange(5)))})] * 5, *[tuple(r.choice(names) for _ in range(r.randrange(5)))] * 9])
+    child = lambda w: r.choice([None, 5, w.some(), *[Ob(w, {"_mock_children": lambda w: r.choice([None, *[Ob(w, {"get": method})] * 20]), "_mock_new_parent": lambda w: r.choice([o, o, None, Ob(w)])})] * 12])
+    o = r.choice([None, 5, *[Ob(w, {n: child for n in names})] * 30])
+
+    def run():
+        with Patch(*of_module(w, "seal", dir=names_of, isinstance=boolish)):
+            return SEAL(o)
+    return [o], None, [], run
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.peEnter": 12, "k.peExit": 4, "k.getOriginal": 4, "k.paInner": 4, "k.paInnerA": 3, "k.paInit": 3, "k.paClass": 2, "k.patchMultiple": 3, "k.getTarget": 2, "k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3, "k.ncInit": 3, "k.specIn": 6, "k.extendSpec": 2, "k.resetMock": 6, "k.configure": 2, "k.getAttr": 8, "k.mockName": 5, "k.mockRepr": 3, "k.mockDir": 5, "k.setAttr": 8, "k.magicRun": .3, "k.delAttr": 5, "k.childMock": 6, "k.ncNew": 2})
+    U.WEIGHTS.update({"k.createAuto": 20, "k.mockOpen": 5, "k.toStream": .3, "k.resetData": 2, "k.iterSteps": 3, "k.lineSteps": 4, "k.seal": 4, "k.exitSide": .3, "k.mustSkip": 3, "k.theMagics": 4, "k.stateInit": .3, "k.peEnter": 12, "k.peExit": 4, "k.getOriginal": 4, "k.paInner": 4, "k.paInnerA": 3, "k.paInit": 3, "k.paClass": 2, "k.patchMultiple": 3, "k.getTarget": 2, "k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3, "k.ncInit": 3, "k.specIn": 6, "k.extendSpec": 2, "k.resetMock": 6, "k.configure": 2, "k.getAttr": 8, "k.mockName": 5, "k.mockRepr": 3, "k.mockDir": 5, "k.setAttr": 8, "k.magicRun": .3, "k.delAttr": 5, "k.childMock": 6, "k.ncNew": 2})
 
 
 setup()

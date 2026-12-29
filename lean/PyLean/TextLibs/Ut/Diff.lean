@@ -23,6 +23,9 @@ import PyLean.TextLibs.Ut.Magic
 import PyLean.TextLibs.Ut.Threading
 import PyLean.TextLibs.Ut.NcAttr
 import PyLean.TextLibs.Ut.PatchEnter
+import PyLean.TextLibs.Ut.Auto
+import PyLean.TextLibs.Ut.AutoMagic
+import PyLean.TextLibs.Ut.Open
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -342,6 +345,25 @@ def ncArgs (j : Json) (k : V) : Except String NcArgs := do
   match ← left j with | [a, b, c, d, e, f, g, h, i, l, m] => return ⟨a, b, c, d, e, f, g, h, i, l, m, names' k⟩ | _ => throw "NcArgs"
 def patchOpts (j : Json) (k : V) : Except String PatchOpts := do
   match ← left j with | [a, b, c, d, e, f, g] => return ⟨a, b, c, d, e, f, g, names' k⟩ | _ => throw "PatchOpts"
+def texts' (l : V) : List T := (l.members.getD []).filterMap fun | .str t => some t | _ => none
+def ropOpen (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "toStream", [d] => return toStream d
+  | "mockOpen", [] => do match ← left j with | [a, b] => return mockOpen a b | _ => throw s
+  | "readlinesSide", [h, t, a, k] => return readSide "readlines" h t (a.members.getD []) (names' k)
+  | "readSide", [h, t, a, k] => return readSide "read" h t (a.members.getD []) (names' k)
+  | "nextSide", [h, t] => return nextSide h t
+  | "exitSide", [h, a, b, c] => return exitSide h a b c
+  | "resetData", [h, t, d, a, k] => return resetData h t d (a.members.getD []) (names' k)
+  | "iterSteps", [.int n, h, t] => return genRun (iterStep h t) n.toNat .start []
+  | "lineSteps", [.int n, h, t, a, k] => return genRun (lineStep h t (a.members.getD []) (names' k)) n.toNat .start []
+  | "seal", [o] => return sealU o
+  | s, _ => throw s
+def ropAuto (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "theMagics", [a, b, o] => return theMagics (texts' a) (texts' b) o
+  | "stateInit", [o, sp] => do match ← left j with | [a, b, c, d, e] => return stateInit o ⟨sp, a, b, c, d, e⟩ | _ => throw s
+  | "mustSkip", [a, b, c] => return mustSkip a b c
+  | "createAuto", [sp, k] => do match ← left j with | [a, b, c, d, e] => return createAuto ⟨sp, a, b, c, d, e, names' k⟩ | _ => throw s
+  | s, args => ropOpen j s args
 def ropPatch (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "paInit", [o, g, a, n, sp, c, ss, au, nc, k] => do match ← left j with | [u] => return paInit o ⟨g, a, n, sp, c, ss, au, nc, k⟩ u | _ => throw s
   | "paCopy", [o] => return paCopy o
@@ -360,7 +382,7 @@ def ropPatch (j : Json) (s : String) (args : List V) : Except String (M V) := ma
   | "patchObject", [t, a, k] => return patchObject t a (← patchOpts j k)
   | "patchU", [t, k] => return patchU t (← patchOpts j k)
   | "patchMultiple", [t, k] => return patchMultiple t (← patchOpts j k)
-  | s, _ => throw s
+  | s, args => ropAuto j s args
 def ropNc (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "ncNew", [c, k] => return ncNew c (← ncArgs j k)
   | "ncInit", [o, k] => return ncInit o (← ncArgs j k)
