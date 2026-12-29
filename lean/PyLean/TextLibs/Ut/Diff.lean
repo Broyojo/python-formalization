@@ -11,6 +11,7 @@ import PyLean.TextLibs.Ut.LoaderName
 import PyLean.TextLibs.Ut.LoaderDiscover
 import PyLean.TextLibs.Ut.RunnerRun
 import PyLean.TextLibs.Ut.MainRun
+import PyLean.TextLibs.Ut.Async
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -307,12 +308,30 @@ def ropMain (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "packageDir", [a] => return (return setOf (packageDir ((a.members.getD []).filterMap fun v => match v with | .str t => some t | _ => none)))
   | "packageAttr", [a] => return packageAttr a
   | s, _ => throw s
+def ropAsync (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "asyncInit", _ => do match ← left j with | [a] => return asyncInit a | _ => throw s
+  | "asyncSetUp", _ => return asyncHook
+  | "asyncTearDown", _ => return asyncHook
+  | "addAsyncCleanup", [_, f, a, k] => return addAsyncCleanup f (a.members.getD []) (names' k)
+  | "enterAsync", [_, a] => return enterAsync a
+  | "callSetUp", [.str c] => return asyncCallSetUp c
+  | "callTearDown", [.str c] => return asyncCallTearDown c
+  | "callCleanup", [_, f, a, k] => return asyncCallCleanup f (a.members.getD []) (names' k)
+  | "callTest", [_, a] => return asyncCallTest a
+  | "callAsync", [.str c, f, a, k] => return callAsync (c, f, a.members.getD [], names' k)
+  | "callMaybe", [.str c, f, a, k] => return callMaybe (c, f, a.members.getD [], names' k)
+  | "setupRunner", [.str c] => return setupRunner c
+  | "tearRunner", [.str c] => return tearRunner c
+  | "asyncRun", _ => do match ← left j with | [a] => return asyncRun a | _ => throw s
+  | "asyncDebug", _ => return asyncDebug
+  | "del", [.str c] => return asyncDel c
+  | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "m." then ropMain j (name.drop 2).toString args else if name.startsWith "n." then ropRunner j (name.drop 2).toString args else if name.startsWith "l." then ropLoader j (name.drop 2).toString args else if name.startsWith "s." then ropSuite j (name.drop 2).toString args else if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "y." then ropAsync j (name.drop 2).toString args else if name.startsWith "m." then ropMain j (name.drop 2).toString args else if name.startsWith "n." then ropRunner j (name.drop 2).toString args else if name.startsWith "l." then ropLoader j (name.drop 2).toString args else if name.startsWith "s." then ropSuite j (name.drop 2).toString args else if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]

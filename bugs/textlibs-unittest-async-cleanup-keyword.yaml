@@ -1,0 +1,42 @@
+id: textlibs-unittest-async-cleanup-keyword
+title: "IsolatedAsyncioTestCase: a cleanup with a keyword argument named function or self is not called, but fails with a TypeError"
+priority: P4
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/unittest/async_case.py]
+functions: [IsolatedAsyncioTestCase._callCleanup]
+summary: |
+  addCleanup and addAsyncCleanup take any keyword arguments for the cleanup function. doCleanups hands them to self._callCleanup(function, *args, **kwargs). In TestCase the signature of _callCleanup has a `/` behind function; the override in IsolatedAsyncioTestCase has not. So with a keyword named function or self the call fails, the cleanup does not run, and the test is an error.
+likelihood: |
+  Very low: it needs a cleanup function with a parameter of one of these two names, given by name.
+maybe_intended: |
+  No. TestCase accepts the names, and addAsyncCleanup itself has the `/`.
+reproducer: |
+  import unittest
+  ran = []
+  class T(unittest.IsolatedAsyncioTestCase):
+      async def test(self):
+          self.addCleanup(lambda **kw: ran.append(kw), function=1)
+  r = unittest.TestResult()
+  T('test').run(r)
+  print(ran, [e[1].strip().splitlines()[-1] for e in r.errors])
+  if not ran and r.errors and "multiple values for argument 'function'" in r.errors[0][1]:
+      print('REPRODUCED textlibs-unittest-async-cleanup-keyword')
+expected: |
+  [{'function': 1}] [], as with unittest.TestCase
+observed: |
+  [] ["TypeError: IsolatedAsyncioTestCase._callCleanup() got multiple values for argument 'function'"]
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14.4: reproduced every time.
+promised_by: |
+  The documentation of addCleanup(function, /, *args, **kwargs): the functions "are called with any arguments and keyword arguments passed into addCleanup() when they are added".
+cause: |
+  Lib/unittest/async_case.py:114, def _callCleanup(self, function, *args, **kwargs), against Lib/unittest/case.py:653, which has `/`.
+possible_fix: |
+  Add `/` behind function at Lib/unittest/async_case.py:114.
+duplicates:
+  issues: []
+  related: [13700]
+  queries: ["_callCleanup function keyword", "addAsyncCleanup function keyword argument", "addAsyncCleanup multiple values for argument", "IsolatedAsyncioTestCase cleanup keyword", "addCleanup positional-only function argument", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: unittest-async-cleanup-names

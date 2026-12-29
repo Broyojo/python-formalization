@@ -1,0 +1,43 @@
+id: textlibs-unittest-async-warning-tuple
+title: "IsolatedAsyncioTestCase: the DeprecationWarning for a test that returns a value has a tuple as its message"
+priority: P4
+kind: wrong-text
+module: textlibs
+status: new
+files: [Lib/unittest/async_case.py]
+functions: [IsolatedAsyncioTestCase._callTestMethod]
+summary: |
+  When a test method of an IsolatedAsyncioTestCase returns something other than None, _callTestMethod warns with a message that is a tuple of one string, because a comma stands behind the f-string inside the parentheses. The user sees ('It is deprecated to return a value that is not None from a test case (...)',) with the parentheses, the quotes and the comma. The same method of TestCase gives the plain text.
+likelihood: |
+  Medium: every async test that returns a value shows it, as with "return await ...".
+maybe_intended: |
+  No. The text was a plain f-string before gh-120388 (PR 120401) rewrote it, and Lib/unittest/case.py builds the same message without the comma.
+reproducer: |
+  import unittest, warnings
+  class T(unittest.IsolatedAsyncioTestCase):
+      async def test(self):
+          return 1
+  with warnings.catch_warnings(record=True) as seen:
+      warnings.simplefilter('always')
+      T('test').run(unittest.TestResult())
+  text = [str(w.message) for w in seen if w.category is DeprecationWarning][0]
+  print(text)
+  if text.startswith('('):
+      print('REPRODUCED textlibs-unittest-async-warning-tuple')
+expected: |
+  It is deprecated to return a value that is not None from a test case (<bound method ...> returned 'int')
+observed: |
+  ("It is deprecated to return a value that is not None from a test case (<bound method T.test of <__main__.T testMethod=test>> returned 'int')",)
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14.4: reproduced every time.
+promised_by: |
+  Lib/unittest/case.py:636-648, the same warning of TestCase, whose message is a string; the first argument of warnings.warn is documented as a message string or a Warning.
+cause: |
+  Lib/unittest/async_case.py:104-107: msg = (f'...' f'...',) is a tuple, which warnings.warn gives to DeprecationWarning(msg).
+possible_fix: |
+  Remove the comma at the end of Lib/unittest/async_case.py:106.
+duplicates:
+  issues: []
+  related: [120388, 120401]
+  queries: ["IsolatedAsyncioTestCase return value warning tuple", "_callTestMethod tuple", "IsolatedAsyncioTestCase deprecated return value", "unittest async_case message", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: unittest-async-warning-text

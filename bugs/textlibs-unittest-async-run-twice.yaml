@@ -1,0 +1,44 @@
+id: textlibs-unittest-async-run-twice
+title: "An IsolatedAsyncioTestCase object cannot be run a second time: AssertionError: asyncio runner is already initialized"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/unittest/async_case.py]
+functions: [IsolatedAsyncioTestCase._tearDownAsyncioRunner, IsolatedAsyncioTestCase._setupAsyncioRunner, IsolatedAsyncioTestCase.run, IsolatedAsyncioTestCase.debug]
+summary: |
+  _tearDownAsyncioRunner closes the runner but leaves it in self._asyncioRunner, and _setupAsyncioRunner asserts that this attribute is None. So the second run() or debug() of the same object raises AssertionError. It leaves run() as an exception, past the TestResult, and ends the whole test run. A TestCase can be run as often as one likes.
+likelihood: |
+  Low to medium: whoever runs a suite or a case in a loop, to find a flaky test, or repeats a failed one with the same object. TestSuite drops its tests after a run, so it needs a TestCase object that is kept, or a suite with _cleanup = False.
+maybe_intended: |
+  Hardly. Up to 3.10 _tearDownAsyncioLoop set self._asyncioTestLoop = None, and a second run worked by the source; the change to asyncio.Runner in 3.11 lost this line.
+reproducer: |
+  import unittest
+  class T(unittest.IsolatedAsyncioTestCase):
+      async def test(self):
+          pass
+  t = T('test')
+  t.run(unittest.TestResult())
+  try:
+      t.run(unittest.TestResult())
+  except AssertionError as e:
+      print(e)
+      if 'already initialized' in str(e):
+          print('REPRODUCED textlibs-unittest-async-run-twice')
+expected: |
+  The test runs again, as for a TestCase.
+observed: |
+  AssertionError: asyncio runner is already initialized
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14.4: reproduced every time.
+promised_by: |
+  TestCase.run has no such limit, and IsolatedAsyncioTestCase is documented as providing "an API similar to TestCase"; 3.10 reset its attribute.
+cause: |
+  Lib/unittest/async_case.py:140-142 does not set self._asyncioRunner = None; the assert is at :136.
+possible_fix: |
+  In _tearDownAsyncioRunner set self._asyncioRunner = None before runner.close(). A second run then also uses the context that __init__ copied, which may want a new copy.
+duplicates:
+  issues: []
+  related: [96021]
+  queries: ["IsolatedAsyncioTestCase twice", "asyncio runner already initialized unittest", "asyncio runner is already initialized", "IsolatedAsyncioTestCase debug", "IsolatedAsyncioTestCase _asyncioRunner", "IsolatedAsyncioTestCase reuse", "async_case tearDownAsyncioRunner", "IsolatedAsyncioTestCase rerun same instance", "unittest async run test twice", "IsolatedAsyncioTestCase repeat test", "all unquoted, with --include-prs, open and closed; 96021 (open) is about debug() that does not close the runner behind a failure, and about __del__"]
+lean:
+  property: unittest-async-runs-again
