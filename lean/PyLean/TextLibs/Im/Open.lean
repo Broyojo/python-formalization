@@ -124,21 +124,21 @@ def imapConnect : M V := do
     set "self.welcome" (← call "self._get_response")
     let _ ← greeted
     let _ ← call "self._refresh_capabilities" [] [(cs "consume", .bool true)]
-    let _ ← say 3 (do let t ← reprN 9 (← im "capabilities"); return .str (cs "CAPABILITIES: " ++ t))
+    let _ ← say 3 (do let t ← reprV (← im "capabilities"); return .str (cs "CAPABILITIES: " ++ t))
     versions ["IMAP4REV1", "IMAP4"]) (raise badShape)
 /-- The tag of the connection is random.randint(4096, 65535) in letters (Int2AP, which gives bytes), and the pattern of a tagged line has it in its source. The log of the last 10 commands is a new empty dict: one that was there before stays as it is. From debug 1 on the tag is told, from debug 3 on the capabilities. -/
 def ImapConnectAt (w : World) (s : S) (y : R V) : Prop := On (w.ask "random.randint" [.int 4096, .int 65535] s) y fun n s => Got (Int2APAt n w s) y fun p s => OnSome (rawOf p) (fun t =>
   ∀ s1, s1 = s.put [(cs "self.tagpre", p), (cs "self.tagre", V.list [cls "re.compile", bytesV (cs "(?P<tag>" ++ (t ++ cs "\\d+) (?P<type>[A-Z]+) (?P<data>.*)")), .int 256]), (cs "self._cmd_log_len", .int 10), (cs "self._cmd_log_idx", .int 0), (cs "self._cmd_log", dictV []), (cs "the dict self._cmd_log", cls "a new dict")] →
   Got (Say 1 (fun s x => Im s "tagpre" x fun p => LeadS "new IMAP4 connection, tag=" p w s x) w s1) y fun _ s => On (w.ask "self._get_response" [] s) y fun r s =>
   Got (Greeted w (s.put [(cs "self.welcome", r)])) y fun _ s => On (w.ask "self._refresh_capabilities" [] s [(cs "consume", .bool true)]) y fun _ s =>
-  Got (Say 3 (fun s x => Im s "capabilities" x fun c => ReprN w x 9 c s fun t s => x = (.ok (.str (cs "CAPABILITIES: " ++ t)), s)) w s) y fun _ s =>
+  Got (Say 3 (fun s x => Im s "capabilities" x fun c => ReprV w x c s fun t s => x = (.ok (.str (cs "CAPABILITIES: " ++ t)), s)) w s) y fun _ s =>
   Versions w y ["IMAP4REV1", "IMAP4"] s) (y = (.error badShape, s))
 theorem imapConnect_iff {w s y} : ImapConnectAt w s y ↔ y = imapConnect w s := by
   unfold imapConnect; simp only [bind_run]
   refine on_iff fun _ _ => got_iff (fun _ => int2AP_iff) fun _ _ => onSome_iff (fun t => ?_) Iff.rfl
   simp only [bind_run, set_run, then_ok, forall_eq]
   exact got_iff (fun _ => say_iff fun _ _ => by rw [bind_run]; exact im_iff fun _ => leadS_iff) fun _ _ => on_iff fun _ _ => got_iff (fun _ => greeted_iff) fun _ _ => on_iff fun _ _ =>
-    got_iff (fun _ => say_iff fun _ _ => by simp only [bind_run]; exact im_iff fun _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl) fun _ _ => versions_iff _ _
+    got_iff (fun _ => say_iff fun _ _ => by simp only [bind_run]; exact im_iff fun _ => reprV_iff _ _ _ _ fun _ _ => Iff.rfl) fun _ _ => versions_iff _ _
 
 /-! ### __getattr__ (:288-292), __enter__ and __exit__ (:294-304) -/
 def lowB (c : Nat) : Nat := if 65 ≤ c ∧ c ≤ 90 then c + 32 else c
@@ -158,15 +158,15 @@ theorem lower_iff {v w s y} : LowerAt v w s y ↔ y = lowerM v w s := by
   | none => dsimp only; cases rawOf v <;> rfl
 def imapGetattr (attr : V) : M V := do
   onSome (← inTable attr) (fun _ => do let l ← lowerM attr; call "getattr" [cls "self", l]) (do
-    let t ← pctOne strN attr
+    let t ← pctM strN attr
     raise (builtinX "AttributeError" [] (cs "Unknown IMAP4 command: '" ++ (t ++ cs "'"))))
 def ImapGetattrAt (attr : V) (w : World) (s : S) (y : R V) : Prop := Got (InTable attr w s) y fun o s => OnSome o (fun _ => Got (LowerAt attr w s) y fun l s => y = w.ask "getattr" [cls "self", l] s)
-  (PctOne (fun v K => StrN v w s y K) attr s y fun t s => y = (.error (builtinX "AttributeError" [] (cs "Unknown IMAP4 command: '" ++ (t ++ cs "'"))), s))
+  (PctAt (fun v K => StrN v w s y K) attr s y fun t s => y = (.error (builtinX "AttributeError" [] (cs "Unknown IMAP4 command: '" ++ (t ++ cs "'"))), s))
 theorem imapGetattr_iff {a w s y} : ImapGetattrAt a w s y ↔ y = imapGetattr a w s := by
   unfold imapGetattr; rw [bind_run]
   refine got_iff (fun _ => inTable_iff) fun _ s => onSome_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => lower_iff) fun _ _ => Iff.rfl) ?_
   rw [bind_run]
-  exact pctOne_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl
+  exact pctM_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl
 def imapEnter : M V := return cls "self"
 /-- None at once in the state LOGOUT; else logout is called, whose OSError is passed over. -/
 def imapExit (_args : List V) : M V := do

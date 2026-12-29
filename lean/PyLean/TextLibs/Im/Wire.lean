@@ -65,15 +65,87 @@ theorem reprN_iff {β : Type} {w} {y : R β} : ∀ n v s (K : T → S → Prop) 
       exact eachText_iff (fun v s K k h => reprN_iff n v s K k h) l s _ _ fun ts s => hk _ _
     · rw [bind_run, then_then]
       exact eachText_iff (fun v s K k h => reprN_iff n v s K k h) _ s _ _ fun ts s => hk _ _
+/-! The levels that a value needs -/
+/-- The number of the pieces that v is made of; no member of a container has as many as the container. -/
+def bulk : V → Nat | .cons h t => bulk h + bulk t + 1 | .dict l => bulk l + 1 | _ => 0
+theorem bulk_mem : ∀ {v : V} {l : List V} {x : V}, v.members = some l → x ∈ l → bulk x < bulk v
+  | .nil, l, x, h, m => by cases h; cases m
+  | .cons a t, l, x, h, m => by
+    obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.1 h
+    show bulk x < bulk a + bulk t + 1; rcases List.mem_cons.1 m with rfl | m
+    · omega
+    · have := bulk_mem hr m; omega
+  | .none, _, _, h, _ | .bool _, _, _, h, _ | .int _, _, _, h, _ | .str _, _, _, h, _ | .obj _, _, _, h, _ | .meth _, _, _, h, _ | .dict _, _, _, h, _ => by cases h
+theorem bulk_tuple {v l x} (h : tupleOf v = some l) (m : x ∈ l) : bulk x < bulk v := by
+  unfold tupleOf at h; split at h
+  · split at h
+    · have := bulk_mem h m; show bulk x < 0 + bulk _ + 1; omega
+    · cases h
+  · cases h
+theorem bulk_list {v l x} (h : listOf v = some l) (m : x ∈ l) : bulk x < bulk v := by unfold listOf at h; split at h; cases h; exact bulk_mem h m
+theorem bulk_pairs {v l x} (h : pairsOf v = some l) (m : x ∈ flatPairs l) : bulk x < bulk v := by
+  unfold pairsOf at h; split at h
+  · rename_i d
+    obtain ⟨r, hr, h⟩ := Option.bind_eq_some_iff.1 h
+    obtain ⟨p, hp, m⟩ := List.mem_flatMap.1 m
+    obtain ⟨i, hi, e⟩ := List.getElem_of_mem hp
+    have key : ∀ (r : List V) (l : List (V × V)), r.mapM (fun p : V => match p with | .cons k (.cons v .nil) => some (k, v) | _ => none) = some l → ∀ p ∈ l, V.cons p.1 (.cons p.2 .nil) ∈ r := by
+      intro r; induction r with
+      | nil => intro l h p hp; cases h; cases hp
+      | cons a r ih =>
+        intro l h p hp
+        rw [List.mapM_cons] at h
+        obtain ⟨q, hq, h⟩ := Option.bind_eq_some_iff.1 h
+        obtain ⟨l', hl, h⟩ := Option.bind_eq_some_iff.1 h
+        cases h
+        rcases List.mem_cons.1 hp with rfl | hp
+        · split at hq
+          · cases hq; exact List.mem_cons_self
+          · cases hq
+        · exact List.mem_cons_of_mem _ (ih _ hl _ hp)
+    have := bulk_mem hr (key _ _ h p hp)
+    change bulk p.1 + (bulk p.2 + 0 + 1) + 1 < bulk d at this
+    show bulk x < bulk d + 1
+    rcases List.mem_cons.1 m with rfl | m
+    · omega
+    · cases List.mem_singleton.1 m; omega
+  · cases h
+theorem eachText_same {f g : V → M T} : ∀ {l : List V}, (∀ x ∈ l, f x = g x) → eachText f l = eachText g l
+  | [], _ => rfl
+  | x :: l, h => by unfold eachText; rw [h x (by simp), eachText_same fun y m => h y (by simp [m])]
+/-- Two numbers of levels above the bulk of v give the same: neither runs out. -/
+theorem reprN_same : ∀ {n m : Nat} {v : V}, bulk v < n → bulk v < m → reprN n v = reprN m v
+  | 0, _, _, h, _ => absurd h (by omega)
+  | _ + 1, 0, _, _, h => absurd h (by omega)
+  | n + 1, m + 1, v, hn, hm => by
+    unfold reprN
+    cases h1 : rawOf v with
+    | some _ => rfl
+    | none =>
+      cases h2 : tupleOf v with
+      | some l => simp only [onSome]; rw [eachText_same (g := reprN m) fun x hx => have := bulk_tuple h2 hx; reprN_same (by omega) (by omega)]
+      | none =>
+        cases h3 : listOf v with
+        | some l => simp only [onSome]; rw [eachText_same (g := reprN m) fun x hx => have := bulk_list h3 hx; reprN_same (by omega) (by omega)]
+        | none =>
+          cases h4 : pairsOf v with
+          | some l => simp only [onSome]; rw [eachText_same (g := reprN m) fun x hx => have := bulk_pairs h4 hx; reprN_same (by omega) (by omega)]
+          | none => rfl
+/-- `repr(v)`: as many levels as v can need, so that a container of any depth is written -/
+def reprV (v : V) : M T := reprN (bulk v + 1) v
+def ReprV {β : Type} (w : World) (y : R β) (v : V) (s : S) (K : T → S → Prop) : Prop := ReprN w y (bulk v + 1) v s K
+theorem reprV_iff {β : Type} {w} {y : R β} (v s) (K : T → S → Prop) (k : T → S → R β) (h : ∀ t s, K t s ↔ y = k t s) : ReprV w y v s K ↔ y = Then (reprV v w s) k := reprN_iff _ v s K k h
+/-- More levels change nothing. -/
+theorem reprV_enough {n v} (h : bulk v < n) : reprN n v = reprV v := reprN_same h (Nat.lt_succ_self _)
 /-- `'%s' % v` for a v that is no tuple by itself: the str of bytes, a list, a tuple and a dict is their repr. -/
-def strN (v : V) : M T := if (rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true then reprN 9 v else strM v
-def StrN {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := ((rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true → ReprN w y 9 v s K) ∧ (¬((rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true) → Str v w s y K)
+def strN (v : V) : M T := if (rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true then reprV v else strM v
+def StrN {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := ((rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true → ReprV w y v s K) ∧ (¬((rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true) → Str v w s y K)
 theorem strN_iff {β : Type} {v w s} {y : R β} {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : StrN v w s y K ↔ y = Then (strN v w s) k := by
-  unfold strN; rw [ite_run, then_ite]; exact if_iff (reprN_iff _ _ _ _ _ h) (str_iff h)
+  unfold strN; rw [ite_run, then_ite]; exact if_iff (reprV_iff _ _ _ _ h) (str_iff h)
 /-- `lead % v`, where the one place is a %r at the end: a tuple as v is taken apart. -/
-def leadR (lead : String) (v : V) : M V := do return .str (cs lead ++ (← pctOne (reprN 9) v))
-def LeadR (lead : String) (v : V) (w : World) (s : S) (y : R V) : Prop := PctOne (fun v K => ReprN w y 9 v s K) v s y fun t s => y = (.ok (.str (cs lead ++ t)), s)
-theorem leadR_iff {l v w s y} : LeadR l v w s y ↔ y = leadR l v w s := by unfold leadR; rw [bind_run]; exact pctOne_iff (fun v K k h => reprN_iff 9 v s K k h) fun _ _ => Iff.rfl
+def leadR (lead : String) (v : V) : M V := do return .str (cs lead ++ (← pctM (reprV) v))
+def LeadR (lead : String) (v : V) (w : World) (s : S) (y : R V) : Prop := PctAt (fun v K => ReprV w y v s K) v s y fun t s => y = (.ok (.str (cs lead ++ t)), s)
+theorem leadR_iff {l v w s y} : LeadR l v w s y ↔ y = leadR l v w s := by unfold leadR; rw [bind_run]; exact pctM_iff (fun v K k h => reprV_iff v s K k h) fun _ _ => Iff.rfl
 /-- `lead % v`, where the one place is a %s at the end, for a v that is no tuple -/
 def leadS (lead : String) (v : V) : M V := do return .str (cs lead ++ (← strN v))
 def LeadS (lead : String) (v : V) (w : World) (s : S) (y : R V) : Prop := StrN v w s y fun t s => y = (.ok (.str (cs lead ++ t)), s)
@@ -201,8 +273,8 @@ def Group (k : String) (w : World) (s : S) (y : R V) : Prop := Im s "mo" y fun m
 theorem group_iff {k w s y} : Group k w s y ↔ y = group k w s := by unfold group; rw [bind_run]; exact im_iff fun _ => method_iff
 /-- The debug line of a match: `'\tmatched %r => %r' % (cre.pattern, self.mo.groups())` -/
 def matchedMesg (cre : V) : M Unit := do
-  let p ← reprN 9 (← method ".pattern" cre [])
-  let g ← reprN 9 (← method "groups" (← im "mo") [])
+  let p ← reprV (← method ".pattern" cre [])
+  let g ← reprV (← method "groups" (← im "mo") [])
   let _ ← mesg (.str (cs "\tmatched " ++ (p ++ (cs " => " ++ g))))
   pure ()
 def matchS (cre x : V) : M V := do
@@ -213,8 +285,8 @@ def matchS (cre x : V) : M V := do
 /-- The match, or None, is kept in self.mo, and the answer is whether there is one; self.mo is read again each time. -/
 def MatchAt (cre x : V) (w : World) (s : S) (y : R V) : Prop := Got (Method "match" cre [x] [] w s) y fun m s => ∀ s1, s1 = s.put [(cs "self.mo", m)] → 
   let Ends (s : S) : Prop := Im s "mo" y fun m => (m = .none → y = (.ok (.bool false), s)) ∧ (m ≠ .none → y = (.ok (.bool true), s))
-  Im s1 "mo" y fun m => (m = .none → Ends s1) ∧ (¬m = .none → Dbg 5 w s1 y (fun s => Got (Method ".pattern" cre [] [] w s) y fun p s => ReprN w y 9 p s fun p s =>
-    Im s "mo" y fun m => Got (Method "groups" m [] [] w s) y fun g s => ReprN w y 9 g s fun g s => On (w.ask "self._mesg" [.str (cs "\tmatched " ++ (p ++ (cs " => " ++ g)))] s) y fun _ s => Ends s) Ends)
+  Im s1 "mo" y fun m => (m = .none → Ends s1) ∧ (¬m = .none → Dbg 5 w s1 y (fun s => Got (Method ".pattern" cre [] [] w s) y fun p s => ReprV w y p s fun p s =>
+    Im s "mo" y fun m => Got (Method "groups" m [] [] w s) y fun g s => ReprV w y g s fun g s => On (w.ask "self._mesg" [.str (cs "\tmatched " ++ (p ++ (cs " => " ++ g)))] s) y fun _ s => Ends s) Ends)
 theorem dbg_then {β γ : Type} {n w s} {y : R γ} {A B : S → Prop} {a b : M β} {g : β → S → R γ} (h1 : ∀ s, A s ↔ y = Then (a w s) g) (h2 : ∀ s, B s ↔ y = Then (b w s) g) : Dbg n w s y A B ↔ y = Then (dbg n a b w s) g := by
   unfold dbg; simp only [bind_run, then_then]; exact im_iff fun _ => got_iff (fun _ => cmp_iff) fun _ _ => by rw [ifV_then]; exact ifV_iff h1 h2
 theorem matchS_iff {c x w s y} : MatchAt c x w s y ↔ y = matchS c x w s := by
@@ -251,9 +323,9 @@ theorem crlfEnd_iff {v w s y} : CrlfEnd v w s y ↔ y = crlfEnd v w s := onSome_
   have : (∃ a, t = a ++ [13, 10]) ↔ cs "\r\n" <:+ t := ⟨fun ⟨a, e⟩ => ⟨a, e.symm⟩, fun ⟨a, e⟩ => ⟨a, e.symm⟩⟩
   rw [this]; by_cases h : cs "\r\n" <:+ t <;> simp [h, pure_run]) (by rw [ite_run]; exact if_iff Iff.rfl method_iff)
 def lastTwo {α : Type} (l : List α) : List α := l.take (l.length - 2)
-def abortWith (lead : String) (v : V) : M V := do let t ← pctOne (reprN 9) v; raise (abortX (cs lead ++ t))
-def AbortWith (lead : String) (v : V) (w : World) (s : S) (y : R V) : Prop := PctOne (fun v K => ReprN w y 9 v s K) v s y fun t s => y = (.error (abortX (cs lead ++ t)), s)
-theorem abortWith_iff {l v w s y} : AbortWith l v w s y ↔ y = abortWith l v w s := by unfold abortWith; rw [bind_run]; exact pctOne_iff (fun v K k h => reprN_iff 9 v s K k h) fun _ _ => Iff.rfl
+def abortWith (lead : String) (v : V) : M V := do let t ← pctM (reprV) v; raise (abortX (cs lead ++ t))
+def AbortWith (lead : String) (v : V) (w : World) (s : S) (y : R V) : Prop := PctAt (fun v K => ReprV w y v s K) v s y fun t s => y = (.error (abortX (cs lead ++ t)), s)
+theorem abortWith_iff {l v w s y} : AbortWith l v w s y ↔ y = abortWith l v w s := by unfold abortWith; rw [bind_run]; exact pctM_iff (fun v K k h => reprV_iff v s K k h) fun _ _ => Iff.rfl
 def getLine : M V := do
   let line ← call "self.readline"
   ifV line (do ifV (← crlfEnd line) (do let l ← sliceOf line "[:-2]" lastTwo; let _ ← noted "< " l; return l) (abortWith "socket error: unterminated line: " line)) (raise (abortX (cs "socket error: EOF")))

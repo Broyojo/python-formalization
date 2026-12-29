@@ -164,9 +164,9 @@ def SetDebugAt (level : V) (_ : World) (s : S) (y : R V) : Prop := y = (.ok .non
 
 /-! ### The commands (:205-294, :324-376) -/
 /-- `self.f(lead % v)`: a tuple as v is taken apart by the %. -/
-def withOne (f lead : String) (v : V) : M V := do call f [.str (cs lead ++ (← pctOne strN v))]
-def WithOne (f lead : String) (v : V) (w : World) (s : S) (y : R V) : Prop := PctOne (fun v K => StrN v w s y K) v s y fun t s => y = w.ask f [.str (cs lead ++ t)] s
-theorem withOne_iff {f l v w s y} : WithOne f l v w s y ↔ y = withOne f l v w s := by unfold withOne; rw [bind_run]; exact pctOne_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl
+def withOne (f lead : String) (v : V) : M V := do call f [.str (cs lead ++ (← pctM strN v))]
+def WithOne (f lead : String) (v : V) (w : World) (s : S) (y : R V) : Prop := PctAt (fun v K => StrN v w s y K) v s y fun t s => y = w.ask f [.str (cs lead ++ t)] s
+theorem withOne_iff {f l v w s y} : WithOne f l v w s y ↔ y = withOne f l v w s := by unfold withOne; rw [bind_run]; exact pctM_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl
 /-- `self.f(lead % (a, b))` -/
 def withTwo (f lead : String) (a b : V) : M V := do let t ← strN a; let u ← strN b; call f [.str (cs lead ++ (t ++ (32 :: u)))]
 def WithTwo (f lead : String) (a b : V) (w : World) (s : S) (y : R V) : Prop := StrN a w s y fun t s => StrN b w s y fun u s => y = w.ask f [.str (cs lead ++ (t ++ (cs " " ++ u)))] s

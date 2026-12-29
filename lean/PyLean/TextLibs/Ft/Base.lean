@@ -107,11 +107,11 @@ theorem tooLong_iff {t n} : TooLong t n ↔ tooLong t = some n := by
     · cases h
 def valueT (t : T) : X := builtinX "ValueError" [] t
 def exceeds (n : Nat) : X := valueT (cs "Exceeds the limit (4300 digits) for integer string conversion: value has " ++ (Bd.num n ++ cs " digits; use sys.set_int_max_str_digits() to increase the limit"))
-def noInt (v : V) : M V := do let r ← reprN 9 v; raise (valueT (cs "invalid literal for int() with base 10: " ++ r.take 200))
+def noInt (v : V) : M V := do let r ← reprV v; raise (valueT (cs "invalid literal for int() with base 10: " ++ r.take 200))
 def intText (v : V) (t : T) : M V := onSome (numberOf blankB t) (fun i => return .int i) (onSome (tooLong t) (fun n => raise (exceeds n)) (noInt v))
 def IntText (v : V) (t : T) (w : World) (s : S) (y : R V) : Prop := (∀ i, Number blankB t i → y = (.ok (.int i), s)) ∧ ((∀ i, ¬Number blankB t i) → (∀ n, TooLong t n → y = (.error (exceeds n), s)) ∧ ((∀ n, ¬TooLong t n) →
-  ReprN w y 9 v s fun r s => y = (.error (valueT (cs "invalid literal for int() with base 10: " ++ r.take 200)), s)))
-theorem intText_iff {v t w s y} : IntText v t w s y ↔ y = intText v t w s := found_iff (fun _ => Po.number_iff blankB_plain) (fun _ => Iff.rfl) (found_iff (fun _ => tooLong_iff) (fun _ => Iff.rfl) (by unfold noInt; rw [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl))
+  ReprV w y v s fun r s => y = (.error (valueT (cs "invalid literal for int() with base 10: " ++ r.take 200)), s)))
+theorem intText_iff {v t w s y} : IntText v t w s y ↔ y = intText v t w s := found_iff (fun _ => Po.number_iff blankB_plain) (fun _ => Iff.rfl) (found_iff (fun _ => tooLong_iff) (fun _ => Iff.rfl) (by unfold noInt; rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl))
 /-- `int(v)`. A text with characters from 128 on, which may be digits too, is not said. -/
 def intE (v : V) : M V := onSome (numOf v) (fun i => return .int i) (onSome (textOf v) (fun t => if ∃ c ∈ t, 128 ≤ c then raise badShape else intText v t)
   (onSome (rawOf v) (intText v) (if known v = true then raise (typeX (cs "int() argument must be a string, a bytes-like object or a real number, not '" ++ (kindOf v ++ cs "'"))) else call "int" [v])))

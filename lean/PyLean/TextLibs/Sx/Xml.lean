@@ -107,30 +107,30 @@ def xmlNs : String := "http://www.w3.org/XML/1998/namespace"
 /-- _qname (:127-142) -/
 def qname (name : V) : M V := do
   let ns ← Po.nth 0 name
-  ifV ns (do
+  ifN ns (do
     let ns ← Po.nth 0 name
     let b ← cmpM .eq (st xmlNs) ns
     ifV b (do let l ← Po.nth 1 name; addM (st "xml:") l) (do
       let c ← gen "_current_context"
       let k ← Po.nth 0 name
-      let _ ← hashAs "dict key" k
+      let _ ← hashK k
       let d ← heldAs pairsOf c
-      let r ← (fun _ s => (.ok (findIn s k d), s) : M (Option V))
+      let r ← (fun _ s => (.ok (findBy (sameKey s k) d), s) : M (Option V))
       onSome r (fun prefix_ => ifV prefix_ (do let p ← addM prefix_ (st ":"); let l ← Po.nth 1 name; addM p l) (Po.nth 1 name)) (noKey k))) (Po.nth 1 name)
 /-- name[0] is read anew each time; the current context is taken before the key is hashed. -/
-def QnameAt (name : V) (w : World) (s : S) (y : R V) : Prop := Got (Po.Nth 0 name w s) y fun ns s => IfV ns w s y (fun s => Got (Po.Nth 0 name w s) y fun ns s => Got (CmpAt .eq (st "http://www.w3.org/XML/1998/namespace") ns w s) y fun b s =>
-  IfV b w s y (fun s => Got (Po.Nth 1 name w s) y fun l s => AddAt (st "xml:") l w s y) fun s => Gen s "_current_context" y fun c => Got (Po.Nth 0 name w s) y fun k s => Got (HashAs "dict key" k w s) y fun _ s => HeldAs pairsOf c s y fun d =>
-    FindIn s k d (fun p => IfV p w s y (fun s => Got (AddAt p (st ":") w s) y fun p s => Got (Po.Nth 1 name w s) y fun l s => AddAt p l w s y) (Po.Nth 1 name w · y)) (NoKey k s y)) (Po.Nth 1 name w · y)
+def QnameAt (name : V) (w : World) (s : S) (y : R V) : Prop := Got (Po.Nth 0 name w s) y fun ns s => IfN ns w s y (fun s => Got (Po.Nth 0 name w s) y fun ns s => Got (CmpAt .eq (st "http://www.w3.org/XML/1998/namespace") ns w s) y fun b s =>
+  IfV b w s y (fun s => Got (Po.Nth 1 name w s) y fun l s => AddAt (st "xml:") l w s y) fun s => Gen s "_current_context" y fun c => Got (Po.Nth 0 name w s) y fun k s => Got (HashK k w s) y fun _ s => HeldAs pairsOf c s y fun d =>
+    FindBy (SameKey s k) d (fun p => IfV p w s y (fun s => Got (AddAt p (st ":") w s) y fun p s => Got (Po.Nth 1 name w s) y fun l s => AddAt p l w s y) (Po.Nth 1 name w · y)) (NoKey k s y)) (Po.Nth 1 name w · y)
 theorem qname_iff {n w s y} : QnameAt n w s y ↔ y = qname n w s := by
   unfold qname; rw [bind_run]
-  exact got_iff (fun _ => Po.nth_iff) fun _ _ => ifV_iff (fun _ => by
+  exact got_iff (fun _ => Po.nth_iff) fun _ _ => ifN_iff (fun _ => by
     simp only [bind_run]
     exact got_iff (fun _ => Po.nth_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => Po.nth_iff) fun _ _ => add_iff) fun _ => by
       simp only [bind_run]
-      refine gen_iff fun _ => got_iff (fun _ => Po.nth_iff) fun k _ => got_iff (fun _ => hashAs_iff) fun _ s => heldAs_iff fun d => ?_
+      refine gen_iff fun _ => got_iff (fun _ => Po.nth_iff) fun k _ => got_iff (fun _ => hashK_iff) fun _ s => heldAs_iff fun d => ?_
       rw [then_ok]
-      refine (findIn_iff (p := fun p => (ifV p (do let p ← addM p (st ":"); let l ← Po.nth 1 n; addM p l) (Po.nth 1 n) : M V) w s) (q := (noKey k : M V) w s) (fun _ => ifV_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => add_iff) fun _ _ => got_iff (fun _ => Po.nth_iff) fun _ _ => add_iff) fun _ => Po.nth_iff) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
-      cases findIn s k d <;> rfl) fun _ => Po.nth_iff
+      refine (findBy_iff sameKey_iff (p := fun p => (ifV p (do let p ← addM p (st ":"); let l ← Po.nth 1 n; addM p l) (Po.nth 1 n) : M V) w s) (q := (noKey k : M V) w s) (fun _ => ifV_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => add_iff) fun _ _ => got_iff (fun _ => Po.nth_iff) fun _ _ => add_iff) fun _ => Po.nth_iff) Iff.rfl d).trans (iff_of_eq (congrArg (y = ·) ?_))
+      cases findBy (sameKey s k) d <;> rfl) fun _ => Po.nth_iff
 /-- _finish_pending_start_element (:144-147); endElement is not looked at. -/
 def finishTag (_ : V) : M V := do
   let p ← gen "_pending_start_element"
@@ -153,19 +153,19 @@ def startPrefix (prefix_ uri : V) : M V := do
   let m ← heldAs listOf l
   let _ ← writeTo l (V.list (m ++ [n]))
   let c ← gen "_current_context"
-  let _ ← hashAs "dict key" uri
+  let _ ← hashK uri
   let d ← heldAs pairsOf c
-  let _ ← (fun w s => writeTo c (dictV (store (keyText s) uri prefix_ d)) w s : M V)
+  let _ ← (fun w s => writeTo c (dictV (storeBy (sameKey s uri) uri prefix_ d)) w s : M V)
   let u ← gen "_undeclared_ns_maps"
   let m ← heldAs listOf u
   writeTo u (V.list (m ++ [Dt.tupleV [prefix_, uri]]))
 def StartPrefixAt (prefix_ uri : V) (w : World) (s : S) (y : R V) : Prop := Gen s "_ns_contexts" y fun l => Gen s "_current_context" y fun c => HeldAs pairsOf c s y fun d => Fresh (dictV d) s y fun n s => HeldAs listOf l s y fun m => Got (WriteTo l (V.list (m ++ [n])) s) y fun _ s =>
-  Gen s "_current_context" y fun c => Got (HashAs "dict key" uri w s) y fun _ s => HeldAs pairsOf c s y fun d => ∀ r, StoreAt (keyText s) d uri prefix_ r → Got (WriteTo c (dictV r) s) y fun _ s =>
+  Gen s "_current_context" y fun c => Got (HashK uri w s) y fun _ s => HeldAs pairsOf c s y fun d => ∀ r, StoreBy (SameKey s uri) d uri prefix_ r → Got (WriteTo c (dictV r) s) y fun _ s =>
   Gen s "_undeclared_ns_maps" y fun u => HeldAs listOf u s y fun m => WriteTo u (V.list (m ++ [Dt.tupleV [prefix_, uri]])) s y
 theorem startPrefix_iff {p u w s y} : StartPrefixAt p u w s y ↔ y = startPrefix p u w s := by
   unfold startPrefix; simp only [bind_run]
-  exact gen_iff fun _ => gen_iff fun _ => heldAs_iff fun _ => fresh_iff fun _ _ => heldAs_iff fun _ => got_iff (fun _ => writeTo_iff) fun _ _ => gen_iff fun _ => got_iff (fun _ => hashAs_iff) fun _ s => heldAs_iff fun d =>
-    (all_store (P := fun r => Got (WriteTo _ (dictV r) s) y fun _ s => Gen s "_undeclared_ns_maps" y fun u => HeldAs listOf u s y fun m => WriteTo u (V.list (m ++ [Dt.tupleV [_, _]])) s y)).trans
+  exact gen_iff fun _ => gen_iff fun _ => heldAs_iff fun _ => fresh_iff fun _ _ => heldAs_iff fun _ => got_iff (fun _ => writeTo_iff) fun _ _ => gen_iff fun _ => got_iff (fun _ => hashK_iff) fun _ s => heldAs_iff fun d =>
+    (all_storeBy (P := fun r => Got (WriteTo _ (dictV r) s) y fun _ s => Gen s "_undeclared_ns_maps" y fun u => HeldAs listOf u s y fun m => WriteTo u (V.list (m ++ [Dt.tupleV [_, _]])) s y)).trans
       (got_iff (fun _ => writeTo_iff) fun _ _ => gen_iff fun _ => heldAs_iff fun _ => writeTo_iff)
 /-- endPrefixMapping (:163-165); the prefix is not looked at. -/
 def endPrefix (_ : V) : M V := do
@@ -270,11 +270,11 @@ theorem startElementNS_settled (k q a : V) : Settled fun n => startElementNS n k
 /-- `str(content, encoding)` for a content that is no text -/
 def noEncoding (e : V) : X := typeX (cs "str() argument 'encoding' must be str, not " ++ kindOf e)
 def strOf (v e : V) : M V := if known e = true ∧ ¬isStr e = true then raise (noEncoding e) else if known e = true then
-  onSome (rawOf v) (fun t => bytesAs t e) (if known v = true then raise (typeX (cs "decoding to str: need a bytes-like object, " ++ (kindOf v ++ cs " found"))) else call "str" [v, e]) else call "str" [v, e]
+  onSome (rawOf v) (fun t => bytesAs t (codecOf e)) (if known v = true then raise (typeX (cs "decoding to str: need a bytes-like object, " ++ (kindOf v ++ cs " found"))) else call "str" [v, e]) else call "str" [v, e]
 def StrOf (v e : V) (w : World) (s : S) (y : R V) : Prop := (known e = true ∧ ¬isStr e = true → y = (.error (noEncoding e), s)) ∧ (¬(known e = true ∧ ¬isStr e = true) → (known e = true →
-  OnSome (rawOf v) (fun t => BytesAs t e w s y) ((known v = true → y = (.error (typeX (cs "decoding to str: need a bytes-like object, " ++ (kindOf v ++ cs " found"))), s)) ∧ (¬known v = true → y = w.ask "str" [v, e] s))) ∧ (¬known e = true → y = w.ask "str" [v, e] s))
+  OnSome (rawOf v) (fun t => ∀ c, CodecOf e c → BytesAs t c w s y) ((known v = true → y = (.error (typeX (cs "decoding to str: need a bytes-like object, " ++ (kindOf v ++ cs " found"))), s)) ∧ (¬known v = true → y = w.ask "str" [v, e] s))) ∧ (¬known e = true → y = w.ask "str" [v, e] s))
 theorem strOf_iff {v e w s y} : StrOf v e w s y ↔ y = strOf v e w s := by
-  unfold strOf; simp only [ite_run]; exact if_iff Iff.rfl (if_iff (onSome_iff (fun _ => bytesAs_iff) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)) Iff.rfl)
+  unfold strOf; simp only [ite_run]; exact if_iff Iff.rfl (if_iff (onSome_iff (fun _ => by simp only [codecOf_iff, forall_eq]; exact bytesAs_iff) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)) Iff.rfl)
 /-- characters and ignorableWhitespace (:209-221): what is written is made of the text by f. -/
 def chars (f : V → M V) (content : V) : M V := ifV content (do
   let _ ← call "self._finish_pending_start_element"

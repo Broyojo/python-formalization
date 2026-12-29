@@ -324,7 +324,7 @@ theorem unkW {x : String × Nat} {p : V → List V → M V} (n l) (d : look [] (
 /-- An unknown name gives None. -/
 theorem unk_wrong1 : ∀ x ∈ unkRows, ¬Unknown x.1 x.2 (fun _ _ => return .none) := fun x h => unkW (st "a") [] ((by decide +kernel : ∀ x ∈ unkRows, look [] ((return .none : M V) (tell []) e0) ≠ look [] (unknown x.1 (st "a") (tell []) e0)) x h)
 /-- The name is told by its repr. -/
-theorem unk_wrong2 : ∀ x ∈ unkRows, ¬Unknown x.1 x.2 (fun n _ => do raise (unknownX x.1 (← Dt.pctOne (reprN 9) n))) := fun x h => unkW (st "a") [] ((by decide +kernel : ∀ x ∈ unkRows, look [] ((do raise (unknownX x.1 (← Dt.pctOne (reprN 9) (st "a"))) : M V) (tell []) e0) ≠ look [] (unknown x.1 (st "a") (tell []) e0)) x h)
+theorem unk_wrong2 : ∀ x ∈ unkRows, ¬Unknown x.1 x.2 (fun n _ => do raise (unknownX x.1 (← Dt.pctM (reprV) n))) := fun x h => unkW (st "a") [] ((by decide +kernel : ∀ x ∈ unkRows, look [] ((do raise (unknownX x.1 (← Dt.pctM (reprV) (st "a"))) : M V) (tell []) e0) ≠ look [] (unknown x.1 (st "a") (tell []) e0)) x h)
 /-- The words of the other kind -/
 theorem unk_wrong3 : ∀ x ∈ unkRows, ¬Unknown x.1 x.2 (fun n _ => unknown (if x.1 = "Feature" then "Property" else "Feature") n) := fun x h => unkW (st "a") [] ((by decide +kernel : ∀ x ∈ unkRows, look [] (unknown (if x.1 = "Feature" then "Property" else "Feature") (st "a") (tell []) e0) ≠ look [] (unknown x.1 (st "a") (tell []) e0)) x h)
 /-- It is a SAXNotSupportedException. -/

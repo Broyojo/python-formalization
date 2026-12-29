@@ -138,7 +138,7 @@ theorem sdb_wrong2 : ¬L1 SetDebugAt (fun v => do let o ← pop "_debugging"; se
 /-- Every true level is 1. -/
 theorem sdb_wrong3 : ¬L1 SetDebugAt (fun v => if v = .int 2 then setDebug (.int 1) else setDebug v) := sdb_wrong (.int 2) (by decide +kernel)
 /-- For a command with one argument: another word, the other kind of answer, repr for str, a tuple that is not taken apart, and no answer -/
-def OneWrong (f g lead other : String) : Prop := ¬L1 (WithOne f lead) (withOne f other) ∧ ¬L1 (WithOne f lead) (withOne g lead) ∧ ¬L1 (WithOne f lead) (fun v => do call f [.str (cs lead ++ (← reprN 9 v))]) ∧ ¬L1 (WithOne f lead) (fun v => do call f [.str (cs lead ++ (← strN v))]) ∧
+def OneWrong (f g lead other : String) : Prop := ¬L1 (WithOne f lead) (withOne f other) ∧ ¬L1 (WithOne f lead) (withOne g lead) ∧ ¬L1 (WithOne f lead) (fun v => do call f [.str (cs lead ++ (← reprV v))]) ∧ ¬L1 (WithOne f lead) (fun v => do call f [.str (cs lead ++ (← strN v))]) ∧
   ¬L1 (WithOne f lead) (fun v => do let _ ← withOne f lead v; return .none)
 theorem one_wrong {f lead : String} {p : V → M V} (v l) (d : look [] (p v (tell l) e0) ≠ look [] (withOne f lead v (tell l) e0)) : ¬L1 (WithOne f lead) p := no1 withOne_iff v [] _ _ d
 theorem user_wrong : OneWrong "self._shortcmd" "self._longcmd" "USER " "PASS " := ⟨one_wrong (st "a") [] (by decide +kernel), one_wrong (st "a") [] (by decide +kernel), one_wrong (st "a") [] (by decide +kernel), one_wrong (Dt.tupleV [st "a"]) [] (by decide +kernel), one_wrong (st "a") (lineA "x") (by decide +kernel)⟩
@@ -166,7 +166,7 @@ theorem top_wrong2 : ¬L2 (WithTwo "self._longcmd" "TOP ") (withTwo "self._short
 /-- The number of lines is left out. -/
 theorem top_wrong3 : ¬L2 (WithTwo "self._longcmd" "TOP ") (fun a _ => withOne "self._longcmd" "TOP " a) := top_wrong (.int 1) (.int 2) [] (by decide +kernel)
 /-- A tuple as the message is taken apart. -/
-theorem top_wrong4 : ¬L2 (WithTwo "self._longcmd" "TOP ") (fun a b => do let t ← pctOne strN a; withTwo "self._longcmd" "TOP " (.str t) b) := top_wrong (Dt.tupleV [.int 1]) (.int 2) [] (by decide +kernel)
+theorem top_wrong4 : ¬L2 (WithTwo "self._longcmd" "TOP ") (fun a b => do let t ← pctM strN a; withTwo "self._longcmd" "TOP " (.str t) b) := top_wrong (Dt.tupleV [.int 1]) (.int 2) [] (by decide +kernel)
 theorem sta_wrong {p : M V} (l s) (d : look attrsP (p (tell l) s) ≠ look attrsP (stat (tell l) s)) : ¬L0 StatAt p := no0 stat_iff attrsP _ _ d
 /-- The words are given as they are. -/
 theorem sta_wrong1 : ¬L0 StatAt (do let r ← splitV (← call "self._shortcmd" [st "STAT"]); return Dt.tupleV [← nth 1 r, ← nth 2 r]) := sta_wrong (lineA "+OK 2 320") (calm []) (by decide +kernel)

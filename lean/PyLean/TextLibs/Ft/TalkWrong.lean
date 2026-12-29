@@ -50,13 +50,13 @@ theorem spa_wrong2 : ¬L1 (SetTo "passiveserver") (fun v => do ifV v (setTo "pas
 theorem spa_wrong3 : ¬L1 (SetTo "passiveserver") (fun _ => setTo "passiveserver" (.bool true)) := sdl_wrong (.bool false) e0 (by decide +kernel)
 theorem san_wrong {p : V → M V} (v l) (d : look attrsF (p v (tell l) e0) ≠ look attrsF (sanitize v (tell l) e0)) : ¬L1 SanitizeAt p := no1 sanitize_iff v attrsF _ _ d
 /-- The password is shown. -/
-theorem san_wrong1 : ¬L1 SanitizeAt (fun v => do return .str (← reprN 9 v)) := san_wrong (st "PASS ab\r\n") [] (by decide +kernel)
+theorem san_wrong1 : ¬L1 SanitizeAt (fun v => do return .str (← reprV v)) := san_wrong (st "PASS ab\r\n") [] (by decide +kernel)
 /-- The end is hidden too. -/
 theorem san_wrong2 : ¬L1 SanitizeAt (fun v => if v = st "PASS ab\r\n" then return st "'PASS ****'" else sanitize v) := san_wrong (st "PASS ab\r\n") [] (by decide +kernel)
 /-- The number of the stars is always the same. -/
 theorem san_wrong3 : ¬L1 SanitizeAt (fun v => if v = st "PASS ab" then return st "'PASS ********'" else sanitize v) := san_wrong (st "PASS ab") [] (by decide +kernel)
 /-- Small letters are not looked for. -/
-theorem san_wrong4 : ¬L1 SanitizeAt (fun v => do let h ← sliceOf v "[:5]" (List.take 5); let v ← ifV (← inSet ["PASS "] h) (hidden v) (return v); return .str (← reprN 9 v)) := san_wrong (st "pass ab") [] (by decide +kernel)
+theorem san_wrong4 : ¬L1 SanitizeAt (fun v => do let h ← sliceOf v "[:5]" (List.take 5); let v ← ifV (← inSet ["PASS "] h) (hidden v) (return v); return .str (← reprV v)) := san_wrong (st "pass ab") [] (by decide +kernel)
 /-- A blank at the end of the password is part of the end. -/
 theorem san_wrong5 : ¬L1 SanitizeAt (fun v => if v = st "PASS a " then return st "'PASS * '" else sanitize v) := san_wrong (st "PASS a ") [] (by decide +kernel)
 def wire (n : Int) : S := have_ [("self.debugging", .int n), ("self.sock", .obj 1), ("self.file", .obj 2), ("self.encoding", st "utf-8")]

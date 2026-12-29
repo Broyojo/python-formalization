@@ -316,7 +316,7 @@ def select (box readonly : V) : M V := do
     let last := do onSome (← getK "untagged_responses" (st "EXISTS")) (fun v => return Dt.tupleV [t, v]) (return Dt.tupleV [t, V.list [.none]])
     onSome (← getK "untagged_responses" (st "READ-ONLY")) (fun _ => ifV readonly last (do
       let _ ← dbg 1 (do call "self._dump_ur" [← im "untagged_responses"]) (return .none)
-      let b ← reprN 9 box
+      let b ← reprV box
       raise (readonlyX (b ++ cs " is not writable")))) last)
 /-- untagged_responses is a new empty dict; the one that was there before stays as it is. EXAMINE is sent for a true readonly, else SELECT. An answer that is not OK is given back, in the state AUTH. Else the state is SELECTED; READ-ONLY for a false readonly is an error, and the answer has what was kept under EXISTS, or [None]. -/
 def SelectAt (box readonly : V) (w : World) (s : S) (y : R V) : Prop := ∀ s0, s0 = s.put [(cs "self.untagged_responses", .dict .nil), (cs "the dict self.untagged_responses", cls "a new dict"), (cs "self.is_readonly", readonly)] →
@@ -324,7 +324,7 @@ def SelectAt (box readonly : V) (w : World) (s : S) (y : R V) : Prop := ∀ s0, 
   Got (NeC t (st "OK") w s) y fun b s => IfV b w s y (fun s => y = (.ok (Dt.tupleV [t, d]), s.put [(cs "self.state", st "AUTH")])) fun s => ∀ s1, s1 = s.put [(cs "self.state", st "SELECTED")] →
     let Last (s : S) : Prop := GetK "untagged_responses" (st "EXISTS") w s y (fun v s => y = (.ok (Dt.tupleV [t, v]), s)) fun s => y = (.ok (Dt.tupleV [t, V.list [.none]]), s)
     GetK "untagged_responses" (st "READ-ONLY") w s1 y (fun _ s => IfV readonly w s y Last fun s =>
-      Got (fun z => Dbg 1 w s z (fun s => Im s "untagged_responses" z fun u => z = w.ask "self._dump_ur" [u] s) fun s => z = (.ok .none, s)) y fun _ s => ReprN w y 9 box s fun b s => y = (.error (readonlyX (b ++ cs " is not writable")), s)) Last
+      Got (fun z => Dbg 1 w s z (fun s => Im s "untagged_responses" z fun u => z = w.ask "self._dump_ur" [u] s) fun s => z = (.ok .none, s)) y fun _ s => ReprV w y box s fun b s => y = (.error (readonlyX (b ++ cs " is not writable")), s)) Last
 theorem select_iff {b r w s y} : SelectAt b r w s y ↔ y = select b r w s := by
   unfold select SelectAt; simp only [forall_eq, bind_run, set_run, then_ok]
   refine got_iff (fun _ => ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ => got_iff (fun _ => plain_iff) fun _ _ => ?_
@@ -334,7 +334,7 @@ theorem select_iff {b r w s y} : SelectAt b r w s y ↔ y = select b r w s := by
   simp only [bind_run, set_run, then_ok]
   have last : ∀ t s, (GetK "untagged_responses" (st "EXISTS") w s y (fun v s => y = (.ok (Dt.tupleV [t, v]), s)) fun s => y = (.ok (Dt.tupleV [t, V.list [.none]]), s)) ↔ y = (do onSome (← getK "untagged_responses" (st "EXISTS")) (fun v => return Dt.tupleV [t, v]) (return Dt.tupleV [t, V.list [.none]]) : M V) w s :=
     fun t s => getK_iff (fun _ _ => Iff.rfl) fun _ => Iff.rfl
-  exact getK_iff (fun _ _ => ifV_iff (fun _ => last _ _) fun _ => by simp only [bind_run]; exact got_iff (fun _ => dbg_iff (fun _ => by rw [bind_run]; exact im_iff fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl) fun _ => last _ _
+  exact getK_iff (fun _ _ => ifV_iff (fun _ => last _ _) fun _ => by simp only [bind_run]; exact got_iff (fun _ => dbg_iff (fun _ => by rw [bind_run]; exact im_iff fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ => reprV_iff _ _ _ _ fun _ _ => Iff.rfl) fun _ => last _ _
 /-- `t in v` for a text t of the source: the members of a tuple or a list, a part of a text, a key of a dict; bytes are a TypeError. -/
 def hasWord (t : String) (v : V) : M V := if (rawOf v).isSome = true then raise (typeX (cs "a bytes-like object is required, not 'str'")) else
   onSome (pairsOf v) (fun l _ s => match findIn s (st t) l with | some _ => (.ok (.bool true), s) | none => (.ok (.bool false), s)) (Xs.inM (st t) v)
@@ -471,15 +471,15 @@ def uid (command : V) (args : List V) : M V := do
       let r ← plainC (st "UID") (.by_ "self._atom" c :: raws args)
       let (t, d) ← unpack2 r
       let name ← ifV (← anyEq c [st "SEARCH", st "SORT", st "THREAD"]) (return c) (return st "FETCH")
-      call "self._untagged_response" [t, d, name]) (refuse c)) (do let t ← reprN 9 c; raise (errX (cs "Unknown IMAP4 UID command: " ++ t)))
+      call "self._untagged_response" [t, d, name]) (refuse c)) (do let t ← reprV c; raise (errX (cs "Unknown IMAP4 UID command: " ++ t)))
 /-- The command must be one of Commands, and right in the state of now. The answer has what was kept under SEARCH, SORT or THREAD for these commands, and under FETCH for others. -/
 def UidAt (command : V) (args : List V) (w : World) (s : S) (y : R V) : Prop := Got (UpperAt command w s) y fun c s => Got (InTable c w s) y fun o s => OnSome o (fun _ => Im s "state" y fun state => Got (StatesOf c w s) y fun all s => Got (Xs.InAt state all w s) y fun r s => IfV r w s y
     (fun s => Got (Ready c args w s) y fun args s => Got (PlainAt (st "UID") (.by_ "self._atom" c :: raws args) w s) y fun r s => Unpack2 r w s y fun t d s => Got (AnyEq c w · [st "SEARCH", st "SORT", st "THREAD"] s) y fun b s =>
       Got (fun z => IfV b w s z (fun s => z = (.ok c, s)) fun s => z = (.ok (st "FETCH"), s)) y fun name s => y = w.ask "self._untagged_response" [t, d, name] s) fun s => Refuse c w s y)
-  (ReprN w y 9 c s fun t s => y = (.error (errX (cs "Unknown IMAP4 UID command: " ++ t)), s))
+  (ReprV w y c s fun t s => y = (.error (errX (cs "Unknown IMAP4 UID command: " ++ t)), s))
 theorem uid_iff {c args w s y} : UidAt c args w s y ↔ y = uid c args w s := by
   unfold uid; simp only [bind_run]
-  refine got_iff (fun _ => upper_iff) fun _ _ => got_iff (fun _ => inTable_iff) fun _ _ => onSome_iff (fun _ => ?_) (by rw [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl)
+  refine got_iff (fun _ => upper_iff) fun _ _ => got_iff (fun _ => inTable_iff) fun _ _ => onSome_iff (fun _ => ?_) (by rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl)
   simp only [bind_run]
   refine im_iff fun _ => got_iff (fun _ => statesOf_iff) fun _ _ => got_iff (fun _ => Xs.in_iff) fun _ _ => ifV_iff (fun _ => ?_) fun _ => refuse_iff
   simp only [bind_run]

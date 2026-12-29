@@ -63,13 +63,13 @@ theorem hidden_iff {v w s y} : Hidden v w s y ↔ y = hidden v w s := by
   exact got_iff (fun _ => rstripE_iff) fun _ _ => got_iff (fun _ => len_iff) fun _ _ => got_iff (fun _ => sliceOf_iff) fun _ _ => got_iff (fun _ => minus_iff) fun _ _ => got_iff (fun _ => onSome_iff (fun _ => add_iff) Iff.rfl) fun _ _ => got_iff (fun _ => cutM_iff) fun _ _ => add_iff
 def sanitize (s : V) : M V := do
   let v ← ifV (← inSet ["pass ", "PASS "] (← sliceOf s "[:5]" (List.take 5))) (hidden s) (return s)
-  return .str (← reprN 9 v)
+  return .str (← reprV v)
 /-- repr() of the line; behind the five characters `pass ` or `PASS ` each character has become a star, but for the CR and LF at the end. -/
 def SanitizeAt (v : V) (w : World) (s : S) (y : R V) : Prop := Got (SliceOf v "[:5]" (List.take 5) w s) y fun h s => Got (InSet ["pass ", "PASS "] h w s) y fun b s => Got (fun x => IfV b w s x (Hidden v w · x) fun s => x = (.ok v, s)) y fun v s =>
-  ReprN w y 9 v s fun t s => y = (.ok (.str t), s)
+  ReprV w y v s fun t s => y = (.ok (.str t), s)
 theorem sanitize_iff {v w s y} : SanitizeAt v w s y ↔ y = sanitize v w s := by
   unfold sanitize; simp only [bind_run]
-  exact got_iff (fun _ => sliceOf_iff) fun _ _ => got_iff (fun _ => inSet_iff) fun _ _ => got_iff (fun _ => ifV_iff (fun _ => hidden_iff) fun _ => Iff.rfl) fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl
+  exact got_iff (fun _ => sliceOf_iff) fun _ _ => got_iff (fun _ => inSet_iff) fun _ _ => got_iff (fun _ => ifV_iff (fun _ => hidden_iff) fun _ => Iff.rfl) fun _ _ => reprV_iff _ _ _ _ fun _ _ => Iff.rfl
 
 /-! ### putline and putcmd (:195-207) -/
 def noEncoding (e : V) : X := typeX (cs "encode() argument 'encoding' must be str, not " ++ (if e = .none then cs "None" else kindOf e))
@@ -114,14 +114,14 @@ def noReal (place : String) (c : T) : X := typeX (cs "format argument" ++ (cs pl
 /-- `%d` for v, and then the exception k with its digits -/
 def digitsX {α : Type} (place : String) (v : V) (k : T → X) : M α := do
   let n ← onSome (numOf v) (fun i => return V.int i) (if known v = true then raise (noReal place (kindOf v)) else tryX (call "%d" [v]) ["TypeError"] fun _ w s => raise (noReal place (wholeName v s)) w s)
-  onSome (numOf n) (fun i => do let t ← reprN 9 (.int i); raise (k t)) (raise badShape)
+  onSome (numOf n) (fun i => do let t ← reprV (.int i); raise (k t)) (raise badShape)
 /-- A TypeError of the object itself becomes the one of the text. -/
 def DigitsX {α : Type} (place : String) (v : V) (k : T → X) (w : World) (s : S) (y : R α) : Prop :=
   Got (fun x => OnSome (numOf v) (fun i => x = (.ok (.int i), s)) ((known v = true → x = (.error (noReal place (kindOf v)), s)) ∧ (¬known v = true → Tried (fun z => z = w.ask "%d" [v] s) ["TypeError"] x (fun _ s => x = (.error (noReal place (wholeName v s)), s)) fun n s => x = (.ok n, s)))) y fun n s =>
-  OnSome (numOf n) (fun i => ReprN w y 9 (.int i) s fun t s => y = (.error (k t), s)) (y = (.error badShape, s))
+  OnSome (numOf n) (fun i => ReprV w y (.int i) s fun t s => y = (.error (k t), s)) (y = (.error badShape, s))
 theorem digitsX_iff {α : Type} {p v k w s} {y : R α} : DigitsX p v k w s y ↔ y = digitsX p v k w s := by
   unfold digitsX; simp only [bind_run]
-  exact got_iff (fun _ => onSome_iff (fun _ => Iff.rfl) (by rw [ite_run, try_run]; exact if_iff Iff.rfl (tried_iff (fun _ => Iff.rfl) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl))) fun _ _ => onSome_iff (fun _ => by rw [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl) Iff.rfl
+  exact got_iff (fun _ => onSome_iff (fun _ => Iff.rfl) (by rw [ite_run, try_run]; exact if_iff Iff.rfl (tried_iff (fun _ => Iff.rfl) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl))) fun _ _ => onSome_iff (fun _ => by rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl) Iff.rfl
 def moreThan (t : T) : X := ftpX "Error" (cs "got more than " ++ (t ++ cs " bytes"))
 def noArgs : X := typeX (cs "not enough arguments for format string (got 0)")
 def notAll (n : Nat) : X := typeX (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num n ++ cs ")"))

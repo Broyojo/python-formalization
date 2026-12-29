@@ -402,9 +402,9 @@ theorem hashed_run (w : Wired pre tc str told s) (t : T) : hashedD ("self." ++ "
 theorem loaded_run (w : Wired pre tc str told s) : loaded "tagged_commands" (wire pre) s = (.ok (whichD ("self." ++ "tagged_commands") s), s) := by unfold loaded; rw [bind_run, im_eq w.6, then_ok]; rfl
 theorem write_run {p l w s} : writeD p (whichD p s) l w s = (.ok .none, s.put [(cs p, dictV l)]) := by unfold writeD placeD; rw [if_pos rfl]
 theorem abort_run {lead : String} {t : T} {w} : abortWith lead (bytesV t) w s = (.error (abortX (cs lead ++ PyLean.TextLibs.Re.bytesRepr t)), s) := by
-  have r : reprN 9 (bytesV t) w s = (.ok (PyLean.TextLibs.Re.bytesRepr t), s) := by
-    unfold reprN; rw [show rawOf (bytesV t) = some t from rfl]; show ((pure (if bytesV t = bytesV t then _ else _) : M T) w s) = _; rw [if_pos rfl]; rfl
-  have p : Dt.pctOne (reprN 9) (bytesV t) = reprN 9 (bytesV t) := by unfold Dt.pctOne; rw [show Dt.tupleOf (bytesV t) = none from if_neg (by decide +kernel)]
+  have r : reprV (bytesV t) w s = (.ok (PyLean.TextLibs.Re.bytesRepr t), s) := by
+    unfold reprV reprN; rw [show rawOf (bytesV t) = some t from rfl]; show ((pure (if bytesV t = bytesV t then _ else _) : M T) w s) = _; rw [if_pos rfl]; rfl
+  have p : Dt.pctM reprV (bytesV t) = reprV (bytesV t) := by funext w s; show Dt.pctOne reprV (bytesV t) w s = _; unfold Dt.pctOne; rw [show Dt.tupleOf (bytesV t) = none from if_neg (by decide +kernel)]
   unfold abortWith; rw [bind_run, p, r]; rfl
 theorem tagged_shape {t g} (h : taggedR pre t = some g) : ∃ tag ty d, g = [("tag", some tag), ("type", some ty), ("data", some d)] ∧ ∀ c ∈ ty, Upper c := by
   unfold taggedR behind some1 at h; split at h

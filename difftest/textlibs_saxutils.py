@@ -6,9 +6,11 @@ No file is opened, and no URL.
 
 import collections
 import codecs
+import encodings.aliases
 import inspect
 import io
 import os
+import struct
 import sys
 import types
 import xml.sax.saxutils as U
@@ -49,6 +51,8 @@ def val(x):
         return {"m": "lambda: %r" % x()}  # what a call of it gives
     if x is STR:
         return {"m": "str"}
+    if type(x) is float:
+        return {"d": [{"m": "float"}, {"i": int.from_bytes(struct.pack(">d", x))}]}
     return old_val(x)
 
 
@@ -138,6 +142,32 @@ for _n in "write flush seekable tell read name items getCharacterStream getByteS
     setattr(Word, _n, vars(Obj)[_n])
 
 
+class Crowd(Obj, A.Bunch):
+    """An instance of a subclass of tuple: % takes it apart"""
+
+
+class Mark(Word):
+    """A key that has the hash of one of the three characters and an == of its own, which says what it wants.
+
+    The search in the table of the dict can meet a key again after it said no, which depends on the seed of the hashes; it says no again then, and the log has the first question, a limit of the entry"""
+    asked = False
+
+    def __init__(self, w, t):
+        super().__init__(w, t)
+        self.of = w.rng.choice("\n\r\t")
+        w.more.append(["hash of %d" % self.n, self.of])
+
+    __hash__ = lambda self: hash(self.of)
+
+    def __eq__(self, o):
+        if type(o) is not str or o == XML:
+            return Word.__eq__(self, o)
+        if self.asked:
+            return False
+        self.asked = True
+        return self.w.call("==", (self, o), {}, X.truth)
+
+
 PIECES = ["&", "<", ">", '"', "'", "\n", "\r", "\t", "a", "ab", "&amp;", "&lt;", "&gt;", "&#10;", "\xe9", "%s", "&&", "aa"]
 
 
@@ -146,7 +176,7 @@ def text(w):
 
 
 def some(w):
-    return Obj(w) if w.rng.random() < .6 else Word(w, text(w))
+    return Obj(w) if w.rng.random() < .55 else Crowd(w, *w.rng.choice([(), ("a",), ("a", "b"), (5,), (("a", 1),)])) if w.rng.random() < .25 else Word(w, text(w))
 
 
 def data(w, answer=False):
@@ -175,6 +205,13 @@ def entities(w):
     r = w.rng
     old, w.hashes = w.hashes, False
     d = {k: part(w) for _ in range(r.randrange(4)) if type(k := r.choice(["", "\n", "\t", "a", "aa", "ab", "&", "&amp;", "b", None, 5, b"a"]) if r.random() < .93 else Word(w, r.choice(["a", "\n"]))) is not None or r.random() < .1}
+    if w.op == "quoteattr" and r.random() < .15:
+        # two keys with one hash are a limit of the entry
+        k = Mark(w, r.choice(["a", "&", "\n", "\t"]))
+        d = {q: v for q, v in d.items() if (q.of if type(q) is Mark else str.__str__(q) if isinstance(q, str) else q) != k.of}
+        l = list(d.items())
+        l.insert(r.randrange(len(l) + 1), (k, part(w)))
+        d = dict(l)
     w.hashes = old
     return d
 
@@ -214,8 +251,14 @@ def mapping(w):
 XML = "http://www.w3.org/XML/1998/namespace"
 
 
+FLOATS = "XMLGenerator._qname", "XMLGenerator.startPrefixMapping"  # these write no uri: the text of a float is a limit
+NUMBERS = [5, 5.0, 1, True, 1.0, 0, 0.0, -0.0, False, float("inf"), 2.0 ** 70, 2 ** 70, 0.5, ("u", 5), ("u", 5.0), (1,), (True,), (1.0,), ((0,), "a"), ((0.0,), "a"), (["u"],), ("u", {}), (b"u", bytearray(b"u"))]
+
+
 def uri(w):
     r = w.rng
+    if w.op in FLOATS and r.random() < .3:
+        return r.choice(NUMBERS)
     return r.choice(["u", "v", "u", XML, "", None, 'q"<']) if r.random() < .93 else r.choice([0, 5, b"u", ("u",), ["u"], (), bytearray(b"u"), some(w), some(w)])
 
 
@@ -295,7 +338,23 @@ def maps(w):
     return l
 
 
-CODING = lambda w: w.rng.choice(["utf-8", "iso-8859-1", I.spelled(w)]) if w.rng.random() < .85 else w.rng.choice([None, 5, b"utf-8", ["utf-8"], ("utf-8",), some(w)])
+ALIASES = [n for n, m in encodings.aliases.aliases.items() if m in ("utf_8", "ascii", "latin_1")] + ["utf_8", "ascii", "latin_1", "cp65001", "utf"]
+
+
+def alias(w):
+    """A name of one of the three codecs, in one of its spellings; another codec, and a name that no codec has, are a limit of the entry"""
+    r = w.rng
+    while True:
+        n = r.choice(ALIASES)
+        n = "".join((r.choice([c.upper(), c]) if c.isalpha() else r.choice("_- .:") if c in "_." and r.random() < .5 else c) for c in n) + r.choice(["", "", "", " ", "-", ".", "1"])
+        try:
+            if codecs.lookup(n).name in ("utf-8", "ascii", "iso8859-1"):
+                return n
+        except LookupError:
+            pass
+
+
+CODING = lambda w: w.rng.choice(["utf-8", "iso-8859-1", I.spelled(w), alias(w)]) if w.rng.random() < .85 else w.rng.choice([None, 5, b"utf-8", ["utf-8"], ("utf-8",), some(w)])
 STATE = {"_write": function, "_flush": function, "_current_context": current, "_ns_contexts": contexts, "_undeclared_ns_maps": maps, "_encoding": CODING, "_short_empty_elements": X.truth, "_pending_start_element": X.truth}
 G = U.XMLGenerator
 FUNCTIONS = {"XMLGenerator." + n: (G, n) for n, f in vars(G).items() if inspect.isfunction(f)}

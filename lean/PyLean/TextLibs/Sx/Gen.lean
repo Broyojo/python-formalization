@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Sx.Reader
+import PyLean.TextLibs.Sx.Keys
 import PyLean.TextLibs.Pyd.Text
 
 /-! Lib/xml/sax/saxutils.py: escape, unescape, quoteattr (:12-68), _gettextwriter (:71-110) and XMLGenerator (:112-225) -/
@@ -103,15 +103,15 @@ theorem unescapeE_iff {n e d w s y} : UnescapeEAt n e d w s y ↔ y = unescapeE 
 theorem unescapeE_le {n e d} : Le (unescapeE n e d) (unescapeE (n + 1) e d) := le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind extra_le fun _ => le_refl _
 def three_ : List (V × V) := [(st "\n", st "&#10;"), (st "\r", st "&#13;"), (st "\t", st "&#9;")]
 def noMapping (v : V) : X := typeX (cs "'" ++ (kindOf v ++ cs "' object is not a mapping"))
-/-- `{**entities, '\n': '&#10;', '\r': '&#13;', '\t':'&#9;'}`: a new dict; a key that is there already keeps its place. -/
+/-- `{**entities, '\n': '&#10;', '\r': '&#13;', '\t':'&#9;'}`: a new dict; a key that is there already keeps its place. An object among the keys that has the hash of one of the three is asked whether it is equal. -/
 def withThree (entities : V) : M V := do
   let d ← (if (pairsOf entities).isSome = true then return entities else if known entities = true then raise (noMapping entities) else call "**" [entities] : M V)
-  onSome (pairsOf d) (fun l => fun _ s => (.ok (dictV (storeAll (keyText s) three_ l)), s)) (raise badShape)
+  onSome (pairsOf d) (fun l => do let r ← putAll three_ l; return dictV r) (raise badShape)
 def WithThree (entities : V) (w : World) (s : S) (y : R V) : Prop := Got (fun z => ((pairsOf entities).isSome = true → z = (.ok entities, s)) ∧ (¬(pairsOf entities).isSome = true → (known entities = true → z = (.error (noMapping entities), s)) ∧ (¬known entities = true → z = w.ask "**" [entities] s))) y fun d s =>
-  OnSome (pairsOf d) (fun l => ∀ r, StoreAll (keyText s) three_ l r → y = (.ok (dictV r), s)) (y = (.error badShape, s))
+  OnSome (pairsOf d) (fun l => PutAll w y (fun r s => y = (.ok (dictV r), s)) [(.str [10], .str (cs "&#10;")), (.str [13], .str (cs "&#13;")), (.str [9], .str (cs "&#9;"))] l s) (y = (.error badShape, s))
 theorem withThree_iff {e w s y} : WithThree e w s y ↔ y = withThree e w s := by
   unfold withThree; rw [bind_run]
-  exact got_iff (fun _ => by simp only [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)) fun _ _ => onSome_iff (fun _ => by simp only [storeAll_iff, forall_eq]) Iff.rfl
+  exact got_iff (fun _ => by simp only [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)) fun _ _ => onSome_iff (fun _ => by rw [bind_run]; exact putAll_iff (fun _ _ => Iff.rfl) three_ _ _) Iff.rfl
 /-- `c in data` for a character c -/
 def holds (c : Nat) (v : V) : M V := onSome (textOf v) (fun t => return .bool (decide (c ∈ t))) (if (rawOf v).isSome = true then raise (notBytes (st "")) else if known v = true then (if v = .none ∨ (numOf v).isSome = true then raise (typeX (cs "argument of type '" ++ (kindOf v ++ cs "' is not a container or iterable"))) else raise badShape) else call "in" [.str [c], v])
 def Holds (c : Nat) (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf v) (fun t => (c ∈ t → y = (.ok (.bool true), s)) ∧ (¬c ∈ t → y = (.ok (.bool false), s))) (((rawOf v).isSome = true → y = (.error (notBytes (st "")), s)) ∧ (¬(rawOf v).isSome = true → (known v = true →
@@ -119,9 +119,9 @@ def Holds (c : Nat) (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (text
 theorem holds_iff {c v w s y} : Holds c v w s y ↔ y = holds c v w s := onSome_iff (fun t => by
   show _ ↔ y = (.ok (.bool (decide (c ∈ t))), s); by_cases h : c ∈ t <;> simp [h]) (by simp only [ite_run]; exact if_iff Iff.rfl (if_iff (if_iff Iff.rfl Iff.rfl) Iff.rfl))
 /-- `'a%sb' % v` -/
-def wrapS (a : T) (v : V) (b : T) : M V := do let t ← Dt.pctOne strN v; return .str (a ++ (t ++ b))
-def WrapS (a : T) (v : V) (b : T) (w : World) (s : S) (y : R V) : Prop := Dt.PctOne (fun v K => StrN v w s y K) v s y fun t s => y = (.ok (.str (a ++ (t ++ b))), s)
-theorem wrapS_iff {a v b w s y} : WrapS a v b w s y ↔ y = wrapS a v b w s := by unfold wrapS; rw [bind_run]; exact Dt.pctOne_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl
+def wrapS (a : T) (v : V) (b : T) : M V := do let t ← Dt.pctM strN v; return .str (a ++ (t ++ b))
+def WrapS (a : T) (v : V) (b : T) (w : World) (s : S) (y : R V) : Prop := Dt.PctAt (fun v K => StrN v w s y K) v s y fun t s => y = (.ok (.str (a ++ (t ++ b))), s)
+theorem wrapS_iff {a v b w s y} : WrapS a v b w s y ↔ y = wrapS a v b w s := by unfold wrapS; rw [bind_run]; exact Dt.pctM_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl
 def quoteE (n : Nat) (entities data : V) : M V := do
   let e ← withThree entities
   let data ← escapeE n e data

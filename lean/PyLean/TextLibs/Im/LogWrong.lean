@@ -52,7 +52,7 @@ theorem dum_wrong2 : ¬Each1 ImapDumpAt (fun n d => match pairsOf d with | some 
 theorem dum_wrong3 : ¬Each1 ImapDumpAt (fun n d => tryX (imapDump n d) ["RuntimeError"] fun _ => raise stopX) := dum_wrong (dictV [(.obj 5, .none)]) [.error stopX] (by decide +kernel)
 /-- The keys are shown with repr() too. -/
 theorem dum_wrong4 : ¬Each1 ImapDumpAt (fun n d => match pairsOf d with
-  | some ((k, v) :: l) => (do let a ← reprN 9 k; let b ← reprN 9 v; if l = [] then call "self._mesg" [.str (cs "untagged responses dump:" ++ (cs "\n\t\t" ++ (a ++ (cs ": " ++ b))))] >>= fun _ => return .none else imapDump n d)
+  | some ((k, v) :: l) => (do let a ← reprV k; let b ← reprV v; if l = [] then call "self._mesg" [.str (cs "untagged responses dump:" ++ (cs "\n\t\t" ++ (a ++ (cs ": " ++ b))))] >>= fun _ => return .none else imapDump n d)
   | _ => imapDump n d) := dum_wrong (dictV [(st "OK", .none)]) [] (by decide +kernel)
 /-- The answer of _mesg is given. -/
 theorem dum_wrong5 : ¬Each1 ImapDumpAt (fun n d => do let _ ← imapDump n d; return .bool true) := dum_wrong (dictV []) [] (by decide +kernel)

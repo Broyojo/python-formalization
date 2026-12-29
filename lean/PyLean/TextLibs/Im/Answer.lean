@@ -251,9 +251,9 @@ theorem bracket_iff {t d w s y} : Bracket t d w s y ↔ y = bracket t d w s := b
   refine if_iff ?_ Iff.rfl
   rw [bind_run]
   exact on_iff fun _ _ => ifV_iff (fun _ => by simp only [bind_run]; exact word_iff fun _ _ => got_iff (fun _ => group_iff) fun _ _ => on_iff fun _ _ => Iff.rfl) fun _ => Iff.rfl
-def badNews (typ : T) (dat : V) : M V := dbg 1 (if typ = cs "NO" ∨ typ = cs "BAD" ∨ typ = cs "BYE" then do let d ← reprN 9 dat; mesg (.str (typ ++ (cs " response: " ++ d))) else return .none) (return .none)
-def BadNews (typ : T) (dat : V) (w : World) (s : S) (y : R V) : Prop := Dbg 1 w s y (fun s => (typ = cs "NO" ∨ typ = cs "BAD" ∨ typ = cs "BYE" → ReprN w y 9 dat s fun d s => y = w.ask "self._mesg" [.str (typ ++ (cs " response: " ++ d))] s) ∧ (¬(typ = cs "NO" ∨ typ = cs "BAD" ∨ typ = cs "BYE") → y = (.ok .none, s))) fun s => y = (.ok .none, s)
-theorem badNews_iff {t d w s y} : BadNews t d w s y ↔ y = badNews t d w s := dbg_iff (fun _ => by rw [ite_run]; exact if_iff (by rw [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl) Iff.rfl) fun _ => Iff.rfl
+def badNews (typ : T) (dat : V) : M V := dbg 1 (if typ = cs "NO" ∨ typ = cs "BAD" ∨ typ = cs "BYE" then do let d ← reprV dat; mesg (.str (typ ++ (cs " response: " ++ d))) else return .none) (return .none)
+def BadNews (typ : T) (dat : V) (w : World) (s : S) (y : R V) : Prop := Dbg 1 w s y (fun s => (typ = cs "NO" ∨ typ = cs "BAD" ∨ typ = cs "BYE" → ReprV w y dat s fun d s => y = w.ask "self._mesg" [.str (typ ++ (cs " response: " ++ d))] s) ∧ (¬(typ = cs "NO" ∨ typ = cs "BAD" ∨ typ = cs "BYE") → y = (.ok .none, s))) fun s => y = (.ok .none, s)
+theorem badNews_iff {t d w s y} : BadNews t d w s y ↔ y = badNews t d w s := dbg_iff (fun _ => by rw [ite_run]; exact if_iff (by rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl) Iff.rfl) fun _ => Iff.rfl
 def getResponse (n : Nat) (start : V) : M V := do
   let resp ← skipBlank n (← firstLine start)
   let r ← ifV (← call "self._match" [← im "tagre", resp]) (taggedLine resp) (untaggedLine n resp)

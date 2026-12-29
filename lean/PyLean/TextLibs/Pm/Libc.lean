@@ -410,19 +410,19 @@ theorem takes_iff {sv ver z} : Takes sv ver z ↔ z = takes sv ver := by
   | some x =>
     simp only [Option.some.injEq, exists_eq_left', newer_iff]
     by_cases h : newer x ver = true <;> simp [h]
-def stepM (h : Hit) (lib : V) (ver : Option T) : M LV := match h with
+def stepM (h : Hit) (lib : V) (ver : Option T) : M LV := fun w s => (match h with
   | .init => ifV lib (return (lib, ver)) (return (st "libc", ver))
-  | .glibc v => if lib = st "glibc" then (match ver with | none => raise noVer | some u => if later (comps v) (comps u) = true then return (lib, some v) else return (lib, ver)) else return (st "glibc", some v)
-  | .so t sv => if lib = st "glibc" ∨ lib = st "musl" then return (lib, ver) else match t with
+  | .glibc v => if keyText s lib = st "glibc" then (match ver with | none => raise noVer | some u => if later (comps v) (comps u) = true then return (lib, some v) else return (lib, ver)) else return (st "glibc", some v)
+  | .so t sv => if keyText s lib = st "glibc" ∨ keyText s lib = st "musl" then return (lib, ver) else match t with
     | none => return (st "libc", takes sv ver)
     | some t => match takes sv ver with | none => raise noSub | some u => if t <:+ u then return (st "libc", some u) else return (st "libc", some (u ++ t))
   | .musl v => return (st "musl", takes (some v) ver)
-  | .muslSo sv => return (st "musl", takes sv ver)
-/-- For glibc the version of lib is compared without a spotted at None, and the name of the threads is taken from the end of a version that may be None. -/
+  | .muslSo sv => return (st "musl", takes sv ver) : M LV) w s
+/-- An instance of a subclass of str is compared by its text. For glibc the version of lib is compared without a spotted at None, and the name of the threads is taken from the end of a version that may be None. -/
 def StepAt (h : Hit) (lib : V) (ver : Option T) (w : World) (s : S) (y : R LV) : Prop :=
   (h = .init → IfV lib w s y (fun s => y = (.ok (lib, ver), s)) fun s => y = (.ok (st "libc", ver), s)) ∧
-  (∀ v, h = .glibc v → (¬lib = st "glibc" → y = (.ok (st "glibc", some v), s)) ∧ (lib = st "glibc" → (ver = none → y = (.error noVer, s)) ∧ ∀ u, ver = some u → (Higher v u → y = (.ok (lib, some v), s)) ∧ (¬Higher v u → y = (.ok (lib, ver), s)))) ∧
-  (∀ t sv, h = .so t sv → (lib = st "glibc" ∨ lib = st "musl" → y = (.ok (lib, ver), s)) ∧ (¬(lib = st "glibc" ∨ lib = st "musl") → ∀ z, Takes sv ver z → (t = none → y = (.ok (st "libc", z), s)) ∧
+  (∀ v, h = .glibc v → (¬keyText s lib = st "glibc" → y = (.ok (st "glibc", some v), s)) ∧ (keyText s lib = st "glibc" → (ver = none → y = (.error noVer, s)) ∧ ∀ u, ver = some u → (Higher v u → y = (.ok (lib, some v), s)) ∧ (¬Higher v u → y = (.ok (lib, ver), s)))) ∧
+  (∀ t sv, h = .so t sv → (keyText s lib = st "glibc" ∨ keyText s lib = st "musl" → y = (.ok (lib, ver), s)) ∧ (¬(keyText s lib = st "glibc" ∨ keyText s lib = st "musl") → ∀ z, Takes sv ver z → (t = none → y = (.ok (st "libc", z), s)) ∧
     ∀ t', t = some t' → (z = none → y = (.error noSub, s)) ∧ ∀ u, z = some u → ((∃ a, a ++ t' = u) → y = (.ok (st "libc", some u), s)) ∧ (¬(∃ a, a ++ t' = u) → y = (.ok (st "libc", some (u ++ t')), s)))) ∧
   (∀ v, h = .musl v → ∀ z, Takes (some v) ver z → y = (.ok (st "musl", z), s)) ∧ (∀ sv, h = .muslSo sv → ∀ z, Takes sv ver z → y = (.ok (st "musl", z), s))
 theorem step_iff {h lib ver w s y} : StepAt h lib ver w s y ↔ y = stepM h lib ver w s := by
@@ -432,7 +432,7 @@ theorem step_iff {h lib ver w s y} : StepAt h lib ver w s y ↔ y = stepM h lib 
   | init => simp only [reduceCtorEq, false_implies, implies_true, and_true, true_implies]; exact ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl
   | glibc v =>
     simp only [reduceCtorEq, false_implies, implies_true, and_true, true_and, Hit.glibc.injEq, forall_eq']
-    by_cases k : lib = st "glibc"
+    by_cases k : keyText s lib = st "glibc"
     · simp only [k, not_true, false_implies, true_and, true_implies, if_true]
       cases ver with
       | none => simp only [true_implies, reduceCtorEq, false_implies, implies_true, and_true]; exact Iff.rfl
@@ -441,7 +441,7 @@ theorem step_iff {h lib ver w s y} : StepAt h lib ver w s y ↔ y = stepM h lib 
   | so t sv =>
     simp only [reduceCtorEq, false_implies, implies_true, and_true, true_and, Hit.so.injEq, and_imp, forall_eq_apply_imp_iff, forall_eq', forall_eq]
     refine Iff.trans ⟨fun q => q t sv rfl rfl, fun q _ _ e e' => by subst e; subst e'; exact q⟩ ?_
-    by_cases k : lib = st "glibc" ∨ lib = st "musl"
+    by_cases k : keyText s lib = st "glibc" ∨ keyText s lib = st "musl"
     · rw [if_pos k]; exact ⟨fun q => q.1 k, fun q => ⟨fun _ => q, fun n => absurd k n⟩⟩
     rw [if_neg k]; refine Iff.trans ⟨fun q => q.2 k, fun q => ⟨fun a => absurd a k, fun _ => q⟩⟩ ?_
     cases t with

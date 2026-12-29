@@ -100,7 +100,7 @@ theorem gta_wrong2 : ¬L1 ImapGetattrAt (fun a => do let l ← lowerM a; call "g
 /-- A command in small letters is taken too. -/
 theorem gta_wrong3 : ¬L1 ImapGetattrAt (fun a => if a = st "fetch" then imapGetattr (st "FETCH") else imapGetattr a) := gta_wrong (st "fetch") [] (by decide +kernel)
 /-- The name in the text is as repr() has it. -/
-theorem gta_wrong4 : ¬L1 ImapGetattrAt (fun a => tryX (imapGetattr a) ["AttributeError"] fun _ => do raise (builtinX "AttributeError" [] (cs "Unknown IMAP4 command: " ++ (← reprN 9 a)))) := gta_wrong (st "it's") [] (by decide +kernel)
+theorem gta_wrong4 : ¬L1 ImapGetattrAt (fun a => tryX (imapGetattr a) ["AttributeError"] fun _ => do raise (builtinX "AttributeError" [] (cs "Unknown IMAP4 command: " ++ (← reprV a)))) := gta_wrong (st "it's") [] (by decide +kernel)
 theorem ent_wrong {p : M V} (l s) (d : look attrsO (p (tell l) s) ≠ look attrsO (imapEnter (tell l) s)) : ¬EnterLaw p := fun L => off attrsO (L _ _) d
 /-- Nothing is given. -/
 theorem ent_wrong1 : ¬EnterLaw (return .none) := ent_wrong [] e0 (by decide +kernel)

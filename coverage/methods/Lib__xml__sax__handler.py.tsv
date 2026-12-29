@@ -24,4 +24,4 @@ Lib/xml/sax/handler.py	362	373	LexicalHandler.startDTD	startDTD(self, name, publ
 Lib/xml/sax/handler.py	375	376	LexicalHandler.endDTD	endDTD(self)	modelled	sax-handler	
 Lib/xml/sax/handler.py	378	382	LexicalHandler.startCDATA	startCDATA(self)	modelled	sax-handler	
 Lib/xml/sax/handler.py	384	385	LexicalHandler.endCDATA	endCDATA(self)	modelled	sax-handler	
-Lib/xml/sax/handler.py	388	394	__getattr__	__getattr__(name)	todo		withdrawn: ReprN 9 of the name: for a container nested 10 deep the law demands NOT THE SHAPE, CPython is the AttributeError with its repr (run); the entry does not name it. Passes: a function that fails on a deep name. State the limit of depth (version, _deprecated with remove=(3,20), the text and the module are fixed well); entries were sax-handler
+Lib/xml/sax/handler.py	388	394	__getattr__	__getattr__(name)	todo	sax-handler	awaiting re-review: the defects of the last review are mended, see the entry

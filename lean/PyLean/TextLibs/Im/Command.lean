@@ -28,9 +28,9 @@ def Fmt {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop
 theorem fmt_iff {β : Type} {v w s} {y : R β} {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : Fmt v w s y K ↔ y = Then (fmt v w s) k := by
   unfold fmt; rw [ite_run, then_ite]
   exact if_iff (strN_iff h) (by rw [bind_run, then_then]; exact on_iff fun _ _ => isText_iff fun _ => h _ _)
-def queuedText (typ dat : V) : M V := do let t ← fmt typ; let d ← reprN 9 dat; return .str (cs "idle: queue untagged " ++ (t ++ (32 :: d)))
-def QueuedText (typ dat : V) (w : World) (s : S) (y : R V) : Prop := Fmt typ w s y fun t s => ReprN w y 9 dat s fun d s => y = (.ok (.str (cs "idle: queue untagged " ++ (t ++ (32 :: d)))), s)
-theorem queued_iff {t d w s y} : QueuedText t d w s y ↔ y = queuedText t d w s := by unfold queuedText; simp only [bind_run]; exact fmt_iff fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl
+def queuedText (typ dat : V) : M V := do let t ← fmt typ; let d ← reprV dat; return .str (cs "idle: queue untagged " ++ (t ++ (32 :: d)))
+def QueuedText (typ dat : V) (w : World) (s : S) (y : R V) : Prop := Fmt typ w s y fun t s => ReprV w y dat s fun d s => y = (.ok (.str (cs "idle: queue untagged " ++ (t ++ (32 :: d)))), s)
+theorem queued_iff {t d w s y} : QueuedText t d w s y ↔ y = queuedText t d w s := by unfold queuedText; simp only [bind_run]; exact fmt_iff fun _ _ => reprV_iff _ _ _ _ fun _ _ => Iff.rfl
 /-- The members of the list of responses that are kept during IDLE: pairs whose second one is a list, as __init__ and this method make them -/
 def queueA : M (List V) := do onSome (listOf (← im "_idle_responses")) (fun l => return l) (raise badShape)
 def QueueA {β : Type} (s : S) (y : R β) (K : List V → Prop) : Prop := Im s "_idle_responses" y fun q => OnSome (listOf q) K (y = (.error badShape, s))
@@ -77,13 +77,13 @@ def appendText (i typ dat : V) : M V := do
   let t ← strN typ
   let v ← (do onSome (← getD ur i typ) (fun v => return v) (return st "") : M V)
   let n ← strN (← lenM v)
-  let d ← reprN 9 dat
+  let d ← reprV dat
   return .str (cs "untagged_responses[" ++ (t ++ (cs "] " ++ (n ++ (cs " += [\"" ++ (d ++ cs "\"]"))))))
 def AppendText (i typ dat : V) (w : World) (s : S) (y : R V) : Prop := StrN typ w s y fun t s => Got (fun z => GetD "self.untagged_responses" i typ w s z (fun v s => z = (.ok v, s)) fun s => z = (.ok (st ""), s)) y fun v s => Got (LenAt v w s) y fun n s =>
-  StrN n w s y fun n s => ReprN w y 9 dat s fun d s => y = (.ok (.str (cs "untagged_responses[" ++ (t ++ (cs "] " ++ (n ++ (cs " += [\"" ++ (d ++ cs "\"]"))))))), s)
+  StrN n w s y fun n s => ReprV w y dat s fun d s => y = (.ok (.str (cs "untagged_responses[" ++ (t ++ (cs "] " ++ (n ++ (cs " += [\"" ++ (d ++ cs "\"]"))))))), s)
 theorem appendText_iff {i t d w s y} : AppendText i t d w s y ↔ y = appendText i t d w s := by
   unfold appendText; simp only [bind_run]
-  refine strN_iff fun _ _ => got_iff (fun _ => ?_) fun _ _ => got_iff (fun _ => len_iff) fun _ _ => strN_iff fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl
+  refine strN_iff fun _ _ => got_iff (fun _ => ?_) fun _ _ => got_iff (fun _ => len_iff) fun _ _ => strN_iff fun _ _ => reprV_iff _ _ _ _ fun _ _ => Iff.rfl
   exact (getD_iff (f := fun v => return v) (q := return st "") (fun _ _ => Iff.rfl) fun _ => Iff.rfl).trans (by simp only [bind_run]; rfl)
 /-- The value of the key k, which is there, is another one now; the key is not hashed. -/
 def putNow (p : String) (i k v : V) : M V := do let l ← pairsD p i; fun w s => writeD p i (store (keyText s) k v l) w s

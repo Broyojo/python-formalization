@@ -214,7 +214,7 @@ class Key(I.It):
         return self.w.call("__exit__", (self, e), {}, lambda w: w.rng.choice([None, False, 0, True, 1, "a"]))
 
 
-GIVE = {("__getattr__", "name"): lambda w: w.rng.choice(["__version__", "__version__", "version", "__version", "a'", "\xe9\n"]) if w.rng.random() < .8 else thing(w), ("_norm_version", "version"): dotted, ("system_alias", "system"): lambda w: w.rng.choice(NAMES) if w.rng.random() < .8 else thing(w), ("system_alias", "release"): dotted, ("libc_ver", "lib"): lambda w: w.rng.choice(OLD),
+GIVE = {("__getattr__", "name"): lambda w: w.rng.choice(["__version__", "__version__", "version", "__version", "a'", "\xe9\n"]) if w.rng.random() < .8 else thing(w) if w.rng.random() < .6 else A.group(w) if w.rng.random() < .5 else A.deep(w), ("_norm_version", "version"): dotted, ("system_alias", "system"): lambda w: w.rng.choice(NAMES) if w.rng.random() < .8 else thing(w), ("system_alias", "release"): dotted, ("libc_ver", "lib"): lambda w: w.rng.choice(OLD) if w.rng.random() < .85 else I.Word(w, w.rng.choice(["glibc", "glibc", "musl", "libc", ""])),
         ("libc_ver", "executable"): lambda w: None if w.rng.random() < .3 else path(w), ("architecture", "executable"): path, ("_unknown_as_blank", "val"): lambda w: w.rng.choice(["unknown", "unknown", "x", "", "Unknown"]) if w.rng.random() < .6 else thing(w),
         ("_norm_version", "build"): lambda w: part(w) if w.rng.random() < .7 else thing(w)}
 

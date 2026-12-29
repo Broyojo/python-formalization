@@ -48,13 +48,13 @@ theorem buildOf_iff {w s y} : BuildAt w s y ↔ y = buildOf w s := by unfold bui
 /-! ### __getattr__ (:1436-1442) -/
 def moduleGet (name : V) : M V := do
   let b ← eqT name "__version__"
-  ifV b (do let _ ← call "import" [st "warnings"]; let _ ← call "_deprecated" [st "__version__"] [(cs "remove", Dt.tupleV [.int 3, .int 20])]; return st "1.1.0") (do let t ← reprN 9 name; raise (noMember "platform" t))
+  ifV b (do let _ ← call "import" [st "warnings"]; let _ ← call "_deprecated" [st "__version__"] [(cs "remove", Dt.tupleV [.int 3, .int 20])]; return st "1.1.0") (do let t ← reprV name; raise (noMember "platform" t))
 def ModuleGetAt (name : V) (w : World) (s : S) (y : R V) : Prop := Got (EqT name "__version__" w s) y fun b s => IfV b w s y
   (fun s => On (w.ask "import" [st "warnings"] s) y fun _ s => On (w.ask "_deprecated" [st "__version__"] s [(cs "remove", Dt.tupleV [.int 3, .int 20])]) y fun _ s => y = (.ok (st "1.1.0"), s))
-  fun s => ReprN w y 9 name s fun t s => y = (.error (noMember "platform" t), s)
+  fun s => ReprV w y name s fun t s => y = (.error (noMember "platform" t), s)
 theorem moduleGet_iff {n w s y} : ModuleGetAt n w s y ↔ y = moduleGet n w s := by
   unfold moduleGet; rw [bind_run]
-  exact got_iff (fun _ => eqT_iff) fun _ _ => ifV_iff (fun _ => by simp only [bind_run]; exact on_iff fun _ _ => on_iff fun _ _ => Iff.rfl) fun _ => by rw [bind_run]; exact reprN_iff 9 _ _ _ _ fun _ _ => Iff.rfl
+  exact got_iff (fun _ => eqT_iff) fun _ _ => ifV_iff (fun _ => by simp only [bind_run]; exact on_iff fun _ _ => on_iff fun _ _ => Iff.rfl) fun _ => by rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl
 
 /-! ### All in the order of the file -/
 /-- win32_is_iot, win32_edition; system, node, release, version, machine, processor; python_implementation, python_version, python_version_tuple, python_branch, python_revision, python_build, python_compiler; __getattr__ -/
@@ -121,4 +121,7 @@ theorem get_wrong2 : ¬L1 ModuleGetAt (fun n => without "_deprecated" (moduleGet
 theorem get_wrong3 : ¬L1 ModuleGetAt (fun n => relog "_deprecated" (fun c => { c with kw := [(cs "remove", Dt.tupleV [.int 3, .int 21])] }) (moduleGet n)) := get_wrong "__version__" (by decide +kernel)
 theorem get_wrong4 : ¬L1 ModuleGetAt (fun n => orNone (moduleGet n)) := get_wrong "x" (by decide +kernel)
 theorem get_wrong5 : ¬L1 ModuleGetAt (fun n => if n = st "x" then raise (noMember "platform" (cs "x")) else moduleGet n) := get_wrong "x" (by decide +kernel)
+/-- A name in ten lists is told by dots, as reprlib does it. -/
+theorem get_wrong6 : ¬L1 ModuleGetAt (fun n => if n = nest 10 then raise (noMember "platform" (cs "[[[[[[[...]]]]]]]")) else moduleGet n) := no1 moduleGet_iff (nest 10) [] (tell []) e0 (by decide +kernel)
+
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm

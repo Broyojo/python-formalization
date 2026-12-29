@@ -87,8 +87,30 @@ class Pairs(I.It):
 NAMES = ["p:a", "a", "", "\xe9"]
 
 
+class Bunch(I.It, M.Members):
+    """An instance of a subclass of tuple: % takes it apart"""
+
+    def __init__(self, w, *a):
+        super().__init__(w)
+        w.more = [x for x in w.more if x[0] != "members of %d" % self.n] + [["members of %d" % self.n, val(list(a))]]
+
+
+def group(w):
+    return Bunch(w, *w.rng.choice([(), ("a",), ("a", "b"), (5,), (None, "x"), (("a", 1),)]))
+
+
+def deep(w):
+    """Lists, tuples and dicts, one in the other"""
+    x = w.rng.choice([5, "a'", None, b"a", ()])
+    for _ in range(w.rng.randrange(8, 24)):
+        x = w.rng.choice([[x], (x,), [x, 1], {"k": x}, {5: x}])
+    return x
+
+
 def name(w):
     r = w.rng
+    if r.random() < .06:
+        return group(w) if r.random() < .6 else deep(w)
     return r.choice(NAMES) if r.random() < .7 else r.choice([("u", "a"), (None, "a"), ("a",), (), 5, None, b"a", ["a"], bytearray(b"a"), Name(w, "a"), 10 ** 4300, {}, "\ud800", True]) if r.random() < .6 else thing(w)
 
 
@@ -218,7 +240,7 @@ def gen_case(rng):
         attrs = [["self.__class__.__name__", c.__name__], *(["self." + n, val(v)] for n, v in vars(o).items() if n != "w")]
         SELF[0] = o
     elif f is H.__getattr__:
-        FIRST[""] = lambda w: rng.choice(["version", "version", "Version", "x", "__path__", "a'", Name(w, "version")]) if rng.random() < .8 else thing(w)
+        FIRST[""] = lambda w: rng.choice(["version", "version", "Version", "x", "__path__", "a'", Name(w, "version")]) if rng.random() < .8 else thing(w) if rng.random() < .6 else group(w) if rng.random() < .5 else deep(w)
     a, kw, left, given = [], {}, [], []
     place = rng.random() < .7
     for p in signature:

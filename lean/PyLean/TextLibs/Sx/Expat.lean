@@ -222,14 +222,14 @@ def notSettable (t : T) : X := saxX "SAXNotSupportedException" (cs "Property '" 
 def setProperty (name value : V) : M V :=
   whenEq name "http://xml.org/sax/properties/lexical-handler" (do set "self._lex_handler_prop" value; let p ← ex "_parsing"; ifV p (quiet (call "self._reset_lex_handler_prop")) (return .none)) <|
   whenEq name "http://www.python.org/sax/properties/interning-dict" (keep [("self._interning", value)]) <|
-  whenEq name "http://xml.org/sax/properties/xml-string" (do let t ← Dt.pctOne strN name; raise (notSettable t)) (unknown "Property" name)
+  whenEq name "http://xml.org/sax/properties/xml-string" (do let t ← Dt.pctM strN name; raise (notSettable t)) (unknown "Property" name)
 def SetPropertyAt (name value : V) (w : World) (s : S) (y : R V) : Prop :=
   WhenEq name "http://xml.org/sax/properties/lexical-handler" w s y (fun s => ∀ s1, s1 = told [("self._lex_handler_prop", value)] s → Ex s1 "_parsing" y fun p => IfV p w s1 y (fun s => Quiet (· = w.ask "self._reset_lex_handler_prop" [] s) y) fun s => y = (.ok .none, s)) <|
   fun s => WhenEq name "http://www.python.org/sax/properties/interning-dict" w s y (fun s => y = (.ok .none, told [("self._interning", value)] s)) <|
-  fun s => WhenEq name "http://xml.org/sax/properties/xml-string" w s y (fun s => Dt.PctOne (fun v K => StrN v w s y K) name s y fun t s => y = (.error (notSettable t), s)) (UnknownAt "Property" name w · y)
+  fun s => WhenEq name "http://xml.org/sax/properties/xml-string" w s y (fun s => Dt.PctAt (fun v K => StrN v w s y K) name s y fun t s => y = (.error (notSettable t), s)) (UnknownAt "Property" name w · y)
 theorem setProperty_iff {n v w s y} : SetPropertyAt n v w s y ↔ y = setProperty n v w s :=
   whenEq_iff (fun _ => by simp only [bind_run, set_run, then_ok, forall_eq]; exact ex_iff fun _ => ifV_iff (fun _ => quiet_iff fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ => whenEq_iff (fun _ => Iff.rfl) fun _ => whenEq_iff (fun s => by
-    rw [bind_run]; exact Dt.pctOne_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl) fun _ => unknown_iff
+    rw [bind_run]; exact Dt.pctM_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl) fun _ => unknown_iff
 
 /-! ### feed, flush, _close_source, close (:198-259) -/
 /-- What feed and flush do with an expat.error e: a SAXParseException of its text, of e and of the reader itself goes to fatalError, whose return ends it. -/
@@ -391,14 +391,12 @@ def startEl (name attrs : V) : M V := do
   quiet (callK f [name, a] [])
 def StartElAt (name attrs : V) (w : World) (s : S) (y : R V) : Prop := Got (GiveAt "ExpatParser" "_cont_handler" ".startElement" [] w s) y fun f s => On (w.ask "AttributesImpl" [attrs] s) y fun a s => Quiet (CallK f [name, a] [] w s) y
 theorem startEl_iff {n a w s y} : StartElAt n a w s y ↔ y = startEl n a w s := by unfold startEl; simp only [bind_run]; exact got_iff (fun _ => give_iff) fun _ _ => on_iff fun _ _ => quiet_iff fun _ => callK_iff
-def splitL (name : V) : M (List V) := do let v ← Po.splitV name; onSome (listOf v) (fun l => return l) (raise badShape)
-def SplitL {β : Type} (name : V) (w : World) (s : S) (y : R β) (K : List V → S → Prop) : Prop := ∀ z, Po.SplitV name w s z → On z y fun v s => (∀ l, listOf v = some l → K l s) ∧ (listOf v = none → y = (.error badShape, s))
-theorem splitL_iff {β : Type} {n w s} {y : R β} {K} {k : List V → S → R β} (h : ∀ l s, K l s ↔ y = k l s) : SplitL n w s y K ↔ y = Then (splitL n w s) k := by
+/-- `name.split()`, by its members, a list or a tuple, and the name of this type -/
+def splitL (name : V) : M (String × List V) := do let v ← Po.splitV name; onSome (listOf v) (fun l => return ("list", l)) (onSome (Dt.tupleOf v) (fun l => return ("tuple", l)) (raise badShape))
+def SplitL {β : Type} (name : V) (w : World) (s : S) (y : R β) (K : String × List V → S → Prop) : Prop := ∀ z, Po.SplitV name w s z → On z y fun v s => OnSome (listOf v) (fun l => K ("list", l) s) (OnSome (Dt.tupleOf v) (fun l => K ("tuple", l) s) (y = (.error badShape, s)))
+theorem splitL_iff {β : Type} {n w s} {y : R β} {K} {k : String × List V → S → R β} (h : ∀ l s, K l s ↔ y = k l s) : SplitL n w s y K ↔ y = Then (splitL n w s) k := by
   unfold SplitL splitL; simp only [Po.splitV_iff, forall_eq, bind_run, then_then]
-  exact on_iff fun v s => by
-    cases e : listOf v with
-    | none => exact ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩
-    | some l => exact ⟨fun q => (h _ _).1 (q.1 l rfl), fun q => ⟨fun _ e => (by cases e; exact (h _ _).2 q), fun e => by cases e⟩⟩
+  exact on_iff fun v s => onSome_then (fun _ => h _ _) (onSome_then (fun _ => h _ _) Iff.rfl)
 /-- The pair (URI or None, local name) of a name of expat: "name" has no namespace, "uri name" has the default prefix, "uri name prefix" has its own. -/
 def pairOf (name : V) : List V → V | [_] => Dt.tupleV [.none, name] | [a, b, _] => Dt.tupleV [a, b] | l => Dt.tupleV l
 def PairOf (name : V) (l : List V) (r : V) : Prop := (∀ a, l = [a] → r = Dt.tupleV [.none, name]) ∧ (∀ a b c, l = [a, b, c] → r = Dt.tupleV [a, b]) ∧ (l.length ≠ 1 → l.length ≠ 3 → r = Dt.tupleV l)
@@ -406,15 +404,15 @@ theorem pairOf_iff {n l r} : PairOf n l r ↔ r = pairOf n l := by
   unfold PairOf
   rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, l⟩⟩⟩⟩ <;> simp [pairOf]
 /-- One attribute: its pair and its qualified name. In "uri name prefix" the name stands in the middle; a name without blanks is its own qualified name. -/
-def attrOf (name : V) (l : List V) : M (V × V) := match l with
+def attrOf (name : V) (kind : String) (l : List V) : M (V × V) := match l with
   | [_] => return (Dt.tupleV [.none, name], name)
   | [a, b, c] => do let p ← strN c; let q ← strN b; return (Dt.tupleV [a, b], .str (p ++ (58 :: q)))
-  | l => onSome l[1]? (fun q => return (Dt.tupleV l, q)) (raise (rangeX "list"))
-def AttrOf (name : V) (l : List V) (w : World) (s : S) (y : R (V × V)) : Prop := (∀ a, l = [a] → y = (.ok (Dt.tupleV [.none, name], name), s)) ∧
+  | l => onSome l[1]? (fun q => return (Dt.tupleV l, q)) (raise (rangeX kind))
+def AttrOf (name : V) (kind : String) (l : List V) (w : World) (s : S) (y : R (V × V)) : Prop := (∀ a, l = [a] → y = (.ok (Dt.tupleV [.none, name], name), s)) ∧
   (∀ a b c, l = [a, b, c] → StrN c w s y fun p s => StrN b w s y fun q s => y = (.ok (Dt.tupleV [a, b], .str (p ++ (cs ":" ++ q))), s)) ∧
-  (l.length ≠ 1 → l.length ≠ 3 → (∀ q, l[1]? = some q → y = (.ok (Dt.tupleV l, q), s)) ∧ (l = [] → y = (.error (rangeX "list"), s)))
-theorem attrOf_iff {n l w s y} : AttrOf n l w s y ↔ y = attrOf n l w s := by
-  have three {a b c : V} : (StrN c w s y fun p s => StrN b w s y fun q s => y = (.ok (Dt.tupleV [a, b], .str (p ++ (cs ":" ++ q))), s)) ↔ y = attrOf n [a, b, c] w s := by
+  (l.length ≠ 1 → l.length ≠ 3 → (∀ q, l[1]? = some q → y = (.ok (Dt.tupleV l, q), s)) ∧ (l = [] → y = (.error (rangeX kind), s)))
+theorem attrOf_iff {n i l w s y} : AttrOf n i l w s y ↔ y = attrOf n i l w s := by
+  have three {a b c : V} : (StrN c w s y fun p s => StrN b w s y fun q s => y = (.ok (Dt.tupleV [a, b], .str (p ++ (cs ":" ++ q))), s)) ↔ y = attrOf n i [a, b, c] w s := by
     unfold attrOf; simp only [bind_run]; exact strN_iff fun _ _ => strN_iff fun _ _ => Iff.rfl
   unfold AttrOf
   rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, l⟩⟩⟩⟩
@@ -429,14 +427,14 @@ def startElNS (n : Nat) (name attrs : V) : M V := do
   let r ← forA (← itemsM attrs) (fun x (d : List (V × V) × List (V × V)) => do
     let p ← unpack2 x
     let l ← splitL p.1
-    let a ← attrOf p.1 l
+    let a ← attrOf p.1 l.1 l.2
     let _ ← hashAs "dict key" a.1
     fun _ s => (.ok (store (keyText s) a.1 p.2 d.1, store (keyText s) a.1 a.2 d.2), s)) n ([], [])
   let f ← give "ExpatParser" "_cont_handler" ".startElementNS" []
   let a ← call "AttributesNSImpl" [dictV r.1, dictV r.2]
-  quiet (callK f [pairOf name l, .none, a] [])
-def StartElNSAt (n : Nat) (name attrs : V) (w : World) (s : S) (y : R V) : Prop := SplitL name w s y fun l s => ∀ pair, PairOf name l pair → Got (ItemsAt attrs w s) y fun it s =>
-  Got (ForA it (fun x d s z => Unpack2 x w s z fun k v s => SplitL k w s z fun l s => Got (AttrOf k l w s) z fun a s => Got (HashAs "dict key" a.1 w s) z fun _ s => ∀ d1, StoreAt (keyText s) d.1 a.1 v d1 → ∀ d2, StoreAt (keyText s) d.2 a.1 a.2 d2 → z = (.ok (d1, d2), s)) n ([], []) w s) y fun r s =>
+  quiet (callK f [pairOf name l.2, .none, a] [])
+def StartElNSAt (n : Nat) (name attrs : V) (w : World) (s : S) (y : R V) : Prop := SplitL name w s y fun l s => ∀ pair, PairOf name l.2 pair → Got (ItemsAt attrs w s) y fun it s =>
+  Got (ForA it (fun x d s z => Unpack2 x w s z fun k v s => SplitL k w s z fun l s => Got (AttrOf k l.1 l.2 w s) z fun a s => Got (HashAs "dict key" a.1 w s) z fun _ s => ∀ d1, StoreAt (keyText s) d.1 a.1 v d1 → ∀ d2, StoreAt (keyText s) d.2 a.1 a.2 d2 → z = (.ok (d1, d2), s)) n ([], []) w s) y fun r s =>
   Got (GiveAt "ExpatParser" "_cont_handler" ".startElementNS" [] w s) y fun f s => On (w.ask "AttributesNSImpl" [dictV r.1, dictV r.2] s) y fun a s => Quiet (CallK f [pair, .none, a] [] w s) y
 theorem startElNS_iff {n k a w s y} : StartElNSAt n k a w s y ↔ y = startElNS n k a w s := by
   unfold startElNS StartElNSAt; simp only [bind_run, pairOf_iff, forall_eq]
@@ -446,8 +444,8 @@ theorem startElNS_iff {n k a w s y} : StartElNSAt n k a w s y ↔ y = startElNS 
       (all_store (P := fun d1 => ∀ d2, StoreAt (keyText s) d.2 a.1 a.2 d2 → z = (.ok (d1, d2), s))).trans (all_store (P := fun d2 => z = (.ok (store (keyText s) a.1 v d.1, d2), s)))) fun _ _ =>
     got_iff (fun _ => give_iff) fun _ _ => on_iff fun _ _ => quiet_iff fun _ => callK_iff
 theorem startElNS_settled (k a : V) : Settled fun n => startElNS n k a := settled fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (forA_le fun _ _ => le_refl _) fun _ => le_refl _
-def endElNS (name : V) : M V := do let l ← splitL name; pass "ExpatParser" "_cont_handler" "endElementNS" [pairOf name l, .none]
-def EndElNSAt (name : V) (w : World) (s : S) (y : R V) : Prop := SplitL name w s y fun l s => ∀ pair, PairOf name l pair → PassAt "ExpatParser" "_cont_handler" "endElementNS" [pair, .none] w s y
+def endElNS (name : V) : M V := do let l ← splitL name; pass "ExpatParser" "_cont_handler" "endElementNS" [pairOf name l.2, .none]
+def EndElNSAt (name : V) (w : World) (s : S) (y : R V) : Prop := SplitL name w s y fun l s => ∀ pair, PairOf name l.2 pair → PassAt "ExpatParser" "_cont_handler" "endElementNS" [pair, .none] w s y
 theorem endElNS_iff {k w s y} : EndElNSAt k w s y ↔ y = endElNS k w s := by unfold endElNS EndElNSAt; simp only [bind_run, pairOf_iff, forall_eq]; exact splitL_iff fun _ _ => pass_iff
 def startDoctype (name sysid pubid _internal : V) : M V := pass "ExpatParser" "_lex_handler_prop" "startDTD" [name, pubid, sysid]
 def unparsedDecl (name _base sysid pubid notation_ : V) : M V := pass "ExpatParser" "_dtd_handler" "unparsedEntityDecl" [name, pubid, sysid, notation_]

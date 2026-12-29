@@ -168,16 +168,16 @@ theorem putBack_le : ∀ n, Le (putBack n) (putBack (n + 1))
 def doneText (r : V) : M V := do
   let (status, l) ← unpack2 r
   match ← unpack 1 l with
-  | [msg] => say 4 (do let t ← fmt status; let m ← reprN 9 msg; return .str (cs "idle status: " ++ (t ++ (32 :: m))))
+  | [msg] => say 4 (do let t ← fmt status; let m ← reprV msg; return .str (cs "idle status: " ++ (t ++ (32 :: m))))
   | _ => raise badShape
-def DoneText (r : V) (w : World) (s : S) (y : R V) : Prop := Unpack2 r w s y fun status l s => Got (UnpackAt 1 l w s) y fun m s => (∀ msg, m = [msg] → Say 4 (fun s x => Fmt status w s x fun t s => ReprN w x 9 msg s fun m s => x = (.ok (.str (cs "idle status: " ++ (t ++ (32 :: m)))), s)) w s y) ∧ ((∀ msg, m ≠ [msg]) → y = (.error badShape, s))
+def DoneText (r : V) (w : World) (s : S) (y : R V) : Prop := Unpack2 r w s y fun status l s => Got (UnpackAt 1 l w s) y fun m s => (∀ msg, m = [msg] → Say 4 (fun s x => Fmt status w s x fun t s => ReprV w x msg s fun m s => x = (.ok (.str (cs "idle status: " ++ (t ++ (32 :: m)))), s)) w s y) ∧ ((∀ msg, m ≠ [msg]) → y = (.error badShape, s))
 theorem doneText_iff {r w s y} : DoneText r w s y ↔ y = doneText r w s := by
   unfold doneText; rw [bind_run]
   refine unpack2_iff fun _ _ _ => ?_
   dsimp only; rw [bind_run]
   refine got_iff (fun _ => unpack_iff) fun m _ => ?_
-  have h : ∀ status msg s, Say 4 (fun s x => Fmt status w s x fun t s => ReprN w x 9 msg s fun m s => x = (.ok (.str (cs "idle status: " ++ (t ++ (32 :: m)))), s)) w s y ↔ y = say 4 (do let t ← fmt status; let m ← reprN 9 msg; return .str (cs "idle status: " ++ (t ++ (32 :: m)))) w s :=
-    fun _ msg s => say_iff fun _ _ => by simp only [bind_run]; exact fmt_iff fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl
+  have h : ∀ status msg s, Say 4 (fun s x => Fmt status w s x fun t s => ReprV w x msg s fun m s => x = (.ok (.str (cs "idle status: " ++ (t ++ (32 :: m)))), s)) w s y ↔ y = say 4 (do let t ← fmt status; let m ← reprV msg; return .str (cs "idle status: " ++ (t ++ (32 :: m)))) w s :=
+    fun _ msg s => say_iff fun _ _ => by simp only [bind_run]; exact fmt_iff fun _ _ => reprV_iff _ _ _ _ fun _ _ => Iff.rfl
   match m with
   | [msg] => exact ⟨fun q => (h _ _ _).1 (q.1 msg rfl), fun q => ⟨fun _ e => (by cases e; exact (h _ _ _).2 q), fun e => absurd rfl (e msg)⟩⟩
   | [] => exact ⟨fun q => q.2 fun _ e => (by cases e), fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩

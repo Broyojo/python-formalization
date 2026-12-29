@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/platform.py	142	153	_comparable_version	_comparable_version(version)	modelled	platform-parsing	
-Lib/platform.py	158	254	libc_ver	libc_ver(executable=None, lib='', version='', chunksize=16384)	todo		withdrawn: lib as an instance of a plain subclass of str: StepAt compares by `lib = st "glibc"` (Pm/Libc.lean, stepM), which is false for an object, so the law demands ('glibc', '2.1') for lib=S('glibc') and b'GLIBC_2.1 ', where 3.15.2 is TypeError("expected string or bytes-like object, got 'NoneType'"); a function that tests `type(lib) is str and lib == 'glibc'` passes. The limit leaves out only an object with an == of its own, which S has not, and the generator (OLD) has no such lib. Say: lib is a str, a number, None or a container, no instance of a subclass of str; or read its text with textIn. All else holds: confstr, emscripten, chunks with the 1000 bytes, the five alternatives, versions, threads, defaults.; entries were platform-libc-ver,platform-libc-ver-lib-glibc,platform-libc-ver-threads
+Lib/platform.py	158	254	libc_ver	libc_ver(executable=None, lib='', version='', chunksize=16384)	todo	platform-libc-ver	awaiting re-review: the defects of the last review are mended, see the entry
 Lib/platform.py	256	269	_norm_version	_norm_version(version, build='')	modelled	platform-parsing	
 Lib/platform.py	281	332	_syscmd_ver	_syscmd_ver(system='', release='', version='', supported_platforms=('win32', 'win16', 'dos'))	todo		changed-in-3.15:
 Lib/platform.py	335	353	_wmi_query	_wmi_query(table, *keys)	todo		
@@ -52,4 +52,4 @@ Lib/platform.py	1363	1383	freedesktop_os_release	freedesktop_os_release()	todo
 Lib/platform.py	1386	1395	invalidate_caches	invalidate_caches()	modelled	platform-invalidate-caches	
 Lib/platform.py	1400	1424	_parse_args	_parse_args(args: list[str] | None)	todo		changed-in-3.15:
 Lib/platform.py	1427	1433	_main	_main(args: list[str] | None=None)	todo		
-Lib/platform.py	1436	1442	__getattr__	__getattr__(name)	todo		withdrawn: The law demands NOT THE SHAPE for a name that is nested more than 8 deep (reprN 9, Pm/Names.lean, moduleGet), where 3.15.2 gives AttributeError("module 'platform' has no attribute [[[[...]]]]") for a list 12 deep; a function that is right fails and one that gives the mark passes. The entry says 'any other name is AttributeError' and has no limit, which the entries of ftplib and imaplib have. Say: repr of the name is nested at most 8 deep. All else holds (warning, its arguments, '1.1.0', the text).; entries were platform-getattr
+Lib/platform.py	1436	1442	__getattr__	__getattr__(name)	todo	platform-getattr	awaiting re-review: the defects of the last review are mended, see the entry

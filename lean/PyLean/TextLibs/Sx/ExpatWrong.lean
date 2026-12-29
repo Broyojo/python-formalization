@@ -281,8 +281,8 @@ theorem snx_wrong5 : ¬StartNSLaw' (fun n k _ => startElNS n k (dictV [])) := sn
 theorem snx_wrong6 : ¬StartNSLaw' (fun n k a => onArgs "call" (fun l => l.map fun v => if v = .none then k else v) startElNS n k a) := snx_wrong "e" [] (by decide +kernel)
 theorem enx_wrong {p : V → M V} (n : String) (h : look [] (p (st n) (tell []) (exS)) ≠ look [] (endElNS (st n) (tell []) (exS))) : ¬L1 EndElNSAt p := no1 endElNS_iff (st n) [] _ _ h
 theorem enx_wrong1 : ¬L1 EndElNSAt (fun n => pass "ExpatParser" "_cont_handler" "endElementNS" [n, .none]) := enx_wrong "e" (by decide +kernel)
-theorem enx_wrong2 : ¬L1 EndElNSAt (fun n => do let l ← splitL n; pass "ExpatParser" "_cont_handler" "endElementNS" [Dt.tupleV l, .none]) := enx_wrong "u e p" (by decide +kernel)
-theorem enx_wrong3 : ¬L1 EndElNSAt (fun n => do let l ← splitL n; pass "ExpatParser" "_cont_handler" "endElementNS" [pairOf n l, n]) := enx_wrong "u e" (by decide +kernel)
+theorem enx_wrong2 : ¬L1 EndElNSAt (fun n => do let l ← splitL n; pass "ExpatParser" "_cont_handler" "endElementNS" [Dt.tupleV l.2, .none]) := enx_wrong "u e p" (by decide +kernel)
+theorem enx_wrong3 : ¬L1 EndElNSAt (fun n => do let l ← splitL n; pass "ExpatParser" "_cont_handler" "endElementNS" [pairOf n l.2, n]) := enx_wrong "u e" (by decide +kernel)
 /-- For the three with the ids in another order: the order of expat; base in the place of a dropped argument; silence for a handler without the method -/
 theorem dtd_wrong {p : V → V → V → V → M V} (l) (h : look [] (p (.int 1) (.int 2) (.int 3) (.int 4) (tell l) (exS)) ≠ look [] (startDoctype (.int 1) (.int 2) (.int 3) (.int 4) (tell l) (exS))) : ¬DoctypeLaw p :=
   fun L => no0 (At := PassAt "ExpatParser" "_lex_handler_prop" "startDTD" [.int 1, .int 3, .int 2]) (m := startDoctype (.int 1) (.int 2) (.int 3) (.int 4)) pass_iff [] _ _ h (L _ _ _ _)

@@ -167,17 +167,17 @@ theorem ftpConnect_iff {h p t c w s y} : FtpConnectAt h p t c w s y ↔ y = ftpC
 /-! ### sendport, sendeprt, makeport (:288-322) -/
 def noDiv (p : V) : X := typeX (cs "unsupported operand type(s) for //: '" ++ (kindOf p ++ cs "' and 'int'"))
 /-- `[repr(port//256), repr(port%256)]` -/
-def halves (p : V) : M V := onSome (numOf p) (fun i => do let a ← reprN 9 (.int (i / 256)); let b ← reprN 9 (.int (i % 256)); return V.list [.str a, .str b])
-  (if known p = true then raise (noDiv p) else do let q ← call "//" [p, .int 256]; let a ← reprN 9 q; let r ← call "%" [p, .int 256]; let b ← reprN 9 r; return V.list [.str a, .str b])
-def Halves (p : V) (w : World) (s : S) (y : R V) : Prop := OnSome (numOf p) (fun i => ∀ q r, i = 256 * q + r → 0 ≤ r → r < 256 → ReprN w y 9 (.int q) s fun a s => ReprN w y 9 (.int r) s fun b s => y = (.ok (V.list [.str a, .str b]), s))
-  ((known p = true → y = (.error (noDiv p), s)) ∧ (¬known p = true → On (w.ask "//" [p, .int 256] s) y fun q s => ReprN w y 9 q s fun a s => On (w.ask "%" [p, .int 256] s) y fun r s => ReprN w y 9 r s fun b s => y = (.ok (V.list [.str a, .str b]), s)))
+def halves (p : V) : M V := onSome (numOf p) (fun i => do let a ← reprV (.int (i / 256)); let b ← reprV (.int (i % 256)); return V.list [.str a, .str b])
+  (if known p = true then raise (noDiv p) else do let q ← call "//" [p, .int 256]; let a ← reprV q; let r ← call "%" [p, .int 256]; let b ← reprV r; return V.list [.str a, .str b])
+def Halves (p : V) (w : World) (s : S) (y : R V) : Prop := OnSome (numOf p) (fun i => ∀ q r, i = 256 * q + r → 0 ≤ r → r < 256 → ReprV w y (.int q) s fun a s => ReprV w y (.int r) s fun b s => y = (.ok (V.list [.str a, .str b]), s))
+  ((known p = true → y = (.error (noDiv p), s)) ∧ (¬known p = true → On (w.ask "//" [p, .int 256] s) y fun q s => ReprV w y q s fun a s => On (w.ask "%" [p, .int 256] s) y fun r s => ReprV w y r s fun b s => y = (.ok (V.list [.str a, .str b]), s)))
 theorem halves_iff {p w s y} : Halves p w s y ↔ y = halves p w s := by
-  refine onSome_iff (fun i => ?_) (by rw [ite_run]; refine if_iff Iff.rfl ?_; simp only [bind_run]; exact on_iff fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => on_iff fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl)
-  refine Iff.trans (b := ReprN w y 9 (.int (i / 256)) s fun a s => ReprN w y 9 (.int (i % 256)) s fun b s => y = (.ok (V.list [.str a, .str b]), s)) ⟨fun h => h _ _ (by omega) (by omega) (by omega), fun h q r e h1 h2 => ?_⟩ ?_
+  refine onSome_iff (fun i => ?_) (by rw [ite_run]; refine if_iff Iff.rfl ?_; simp only [bind_run]; exact on_iff fun _ _ => reprV_iff _ _ _ _ fun _ _ => on_iff fun _ _ => reprV_iff _ _ _ _ fun _ _ => Iff.rfl)
+  refine Iff.trans (b := ReprV w y (.int (i / 256)) s fun a s => ReprV w y (.int (i % 256)) s fun b s => y = (.ok (V.list [.str a, .str b]), s)) ⟨fun h => h _ _ (by omega) (by omega) (by omega), fun h q r e h1 h2 => ?_⟩ ?_
   · have a : q = i / 256 := by omega
     have b : r = i % 256 := by omega
     subst a; subst b; exact h
-  · simp only [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl
+  · simp only [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => reprV_iff _ _ _ _ fun _ _ => Iff.rfl
 def sendPort (host port : V) : M V := do
   let h ← splitDot host
   let p ← halves port
@@ -198,16 +198,16 @@ def sendEprt (host port : V) : M V := do
   let a ← famIs 2 1 0
   let a ← famIs 10 2 a
   if a = 0 then raise noFamily else do
-    let p ← reprN 9 port
+    let p ← reprV port
     let t ← joinS [124] 0 [st "", .str (Bd.num a), host, .str p, st ""] []
     call "self.voidcmd" [.str (cs "EPRT " ++ t)]
 /-- `EPRT |1|host|port|`, with 2 for IPv6 -/
-def SendEprtAt (host port : V) (w : World) (s : S) (y : R V) : Prop := Got (FamIs 2 1 0 w s) y fun a s => Got (FamIs 10 2 a w s) y fun a s => (a = 0 → y = (.error noFamily, s)) ∧ (¬a = 0 → ReprN w y 9 port s fun p s =>
+def SendEprtAt (host port : V) (w : World) (s : S) (y : R V) : Prop := Got (FamIs 2 1 0 w s) y fun a s => Got (FamIs 10 2 a w s) y fun a s => (a = 0 → y = (.error noFamily, s)) ∧ (¬a = 0 → ReprV w y port s fun p s =>
   Got (fun x => JoinS (cs "|") s x 0 [st "", .str (Bd.num a), host, .str p, st ""] []) y fun t s => y = w.ask "self.voidcmd" [.str (cs "EPRT " ++ t)] s)
 theorem sendEprt_iff {h p w s y} : SendEprtAt h p w s y ↔ y = sendEprt h p w s := by
   unfold sendEprt; simp only [bind_run]
   exact got_iff (fun _ => famIs_iff) fun _ _ => got_iff (fun _ => famIs_iff) fun _ _ => by
-    rw [ite_run]; exact if_iff Iff.rfl (by simp only [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => got_iff (fun _ => joinS_iff _ _ _) fun _ _ => Iff.rfl)
+    rw [ite_run]; exact if_iff Iff.rfl (by simp only [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => got_iff (fun _ => joinS_iff _ _ _) fun _ _ => Iff.rfl)
 /-- `if self.timeout is not _GLOBAL_DEFAULT_TIMEOUT: k.settimeout(self.timeout)` -/
 def waits (k : V) : M V := do
   let t ← fa "timeout"
@@ -384,13 +384,13 @@ theorem tellLine_iff {c l w s y} : TellLine c l w s y ↔ y = tellLine c l w s :
 def lineStep (cb fp : V) : M Bool := do
   let line ← lineOf fp
   let b ← level (some 2)
-  let _ ← ifV b (do let r ← reprN 9 line; call "print" [st "*retr*", .str r]) (return .none)
+  let _ ← ifV b (do let r ← reprV line; call "print" [st "*retr*", .str r]) (return .none)
   ifV line (do let l ← cutNl line; let _ ← tellLine cb l; return true) (return false)
-def LineStep (cb fp : V) (w : World) (s : S) (y : R Bool) : Prop := Got (LineOf fp w s) y fun line s => Got (Level (some 2) w s) y fun b s => Got (fun x => IfV b w s x (fun s => ReprN w x 9 line s fun r s => x = w.ask "print" [st "*retr*", .str r] s) fun s => x = (.ok .none, s)) y fun _ s =>
+def LineStep (cb fp : V) (w : World) (s : S) (y : R Bool) : Prop := Got (LineOf fp w s) y fun line s => Got (Level (some 2) w s) y fun b s => Got (fun x => IfV b w s x (fun s => ReprV w x line s fun r s => x = w.ask "print" [st "*retr*", .str r] s) fun s => x = (.ok .none, s)) y fun _ s =>
   IfV line w s y (fun s => Got (CutNl line w s) y fun l s => Got (TellLine cb l w s) y fun _ s => y = (.ok true, s)) fun s => y = (.ok false, s)
 theorem lineStep_iff {b f w s y} : LineStep b f w s y ↔ y = lineStep b f w s := by
   unfold lineStep; simp only [bind_run]
-  exact got_iff (fun _ => lineOf_iff) fun _ _ => got_iff (fun _ => level_iff) fun _ _ => got_iff (fun _ => ifV_iff (fun _ => by rw [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ =>
+  exact got_iff (fun _ => lineOf_iff) fun _ _ => got_iff (fun _ => level_iff) fun _ _ => got_iff (fun _ => ifV_iff (fun _ => by rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ =>
     ifV_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => cutNl_iff) fun _ _ => got_iff (fun _ => tellLine_iff) fun _ _ => Iff.rfl) fun _ => Iff.rfl
 /-- `conn.makefile('r', encoding=self.encoding)` -/
 def fileOf (conn : V) : M V := do let f ← method ".makefile" conn []; let e ← fa "encoding"; callK f [st "r"] [(cs "encoding", e)]
@@ -601,19 +601,19 @@ theorem entries_le : ∀ n i, Le (entries n i) (entries (n + 1) i)
   | n + 1, i => le_bind (le_refl _) fun _ => le_some (fun _ => le_some (fun _ => le_some (fun _ => le_bind (le_refl _) fun _ => entries_le n _) (le_refl _)) (le_refl _)) (le_refl _)
 def mlsd (n : Nat) (path facts : V) : M V := inGen do
   let _ ← ifV facts (do let t ← joinM' [59] facts; call "self.sendcmd" [.str (cs "OPTS MLST " ++ (t ++ [59]))]) (return .none)
-  let c ← ifV path (do let t ← pctOne strN path; return .str (cs "MLSD " ++ t)) (return st "MLSD")
+  let c ← ifV path (do let t ← pctM strN path; return .str (cs "MLSD " ++ t)) (return st "MLSD")
   set "lines" .nil
   let _ ← call "self.retrlines" [c, cls "lines.append"]
   entries n 0
 /-- All that a loop over the generator does; each yield is a call, which may raise. -/
 def MlsdAt (n : Nat) (path facts : V) (w : World) (s : S) (y : R V) : Prop := InGen (fun y => Got (fun x => IfV facts w s x (fun s => Got (JoinAt' (cs ";") facts w s) x fun t s => x = w.ask "self.sendcmd" [.str (cs "OPTS MLST " ++ (t ++ cs ";"))] s) fun s => x = (.ok .none, s)) y fun _ s =>
-  Got (fun x => IfV path w s x (fun s => PctOne (fun v K => StrN v w s x K) path s x fun t s => x = (.ok (.str (cs "MLSD " ++ t)), s)) fun s => x = (.ok (st "MLSD"), s)) y fun c s => On (w.ask "self.retrlines" [c, cls "lines.append"] (s.put [(cs "lines", .nil)])) y fun _ s =>
+  Got (fun x => IfV path w s x (fun s => PctAt (fun v K => StrN v w s x K) path s x fun t s => x = (.ok (.str (cs "MLSD " ++ t)), s)) fun s => x = (.ok (st "MLSD"), s)) y fun c s => On (w.ask "self.retrlines" [c, cls "lines.append"] (s.put [(cs "lines", .nil)])) y fun _ s =>
   EntriesAt w y n 0 s) y
 theorem mlsd_iff {n p f w s y} : MlsdAt n p f w s y ↔ y = mlsd n p f w s := by
   refine inGen_iff fun y => ?_
   simp only [bind_run, set_run, then_ok, forall_eq]
   exact got_iff (fun _ => ifV_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => joinM'_iff) fun _ _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ =>
-    got_iff (fun x => ifV_iff (fun s => by rw [bind_run]; exact pctOne_iff (w := w) (f := strN) (F := fun v K => StrN v w s x K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ => on_iff fun _ _ => entries_iff _ _ _
+    got_iff (fun x => ifV_iff (fun s => by rw [bind_run]; exact pctM_iff (w := w) (f := strN) (F := fun v K => StrN v w s x K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ => on_iff fun _ _ => entries_iff _ _ _
 theorem mlsd_settled (p f : V) : Settled fun n => mlsd n p f :=
   settled fun n => le_try (by decide) (le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => entries_le n 0) fun _ => le_refl _
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft

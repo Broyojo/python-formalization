@@ -106,9 +106,9 @@ theorem sep_wrong {p : V → V → M V} (a b l s) (d : look attrsD (p a b (tell 
 /-- IPv6 is written as IPv4. -/
 theorem sep_wrong1 : ¬L2 SendEprtAt (fun h p => seen "self.af" (.int 2) (sendEprt h p)) := sep_wrong (st "::1") (.int 5) [] (famS 10) (by decide +kernel)
 /-- The number is that of the family itself. -/
-theorem sep_wrong2 : ¬L2 SendEprtAt (fun h p => do let f ← fa "af"; let f ← reprN 9 f; let p ← reprN 9 p; let t ← joinS [124] 0 [st "", .str f, h, .str p, st ""] []; call "self.voidcmd" [.str (cs "EPRT " ++ t)]) := sep_wrong (st "h") (.int 5) [] (famS 2) (by decide +kernel)
+theorem sep_wrong2 : ¬L2 SendEprtAt (fun h p => do let f ← fa "af"; let f ← reprV f; let p ← reprV p; let t ← joinS [124] 0 [st "", .str f, h, .str p, st ""] []; call "self.voidcmd" [.str (cs "EPRT " ++ t)]) := sep_wrong (st "h") (.int 5) [] (famS 2) (by decide +kernel)
 /-- Nothing stands behind the port. -/
-theorem sep_wrong3 : ¬L2 SendEprtAt (fun h p => do let p ← reprN 9 p; let t ← joinS [124] 0 [st "", st "1", h, .str p] []; call "self.voidcmd" [.str (cs "EPRT " ++ t)]) := sep_wrong (st "h") (.int 5) [] (famS 2) (by decide +kernel)
+theorem sep_wrong3 : ¬L2 SendEprtAt (fun h p => do let p ← reprV p; let t ← joinS [124] 0 [st "", st "1", h, .str p] []; call "self.voidcmd" [.str (cs "EPRT " ++ t)]) := sep_wrong (st "h") (.int 5) [] (famS 2) (by decide +kernel)
 /-- Another family is no error. -/
 theorem sep_wrong4 : ¬L2 SendEprtAt (fun h p => tryX (sendEprt h p) ["error_proto"] fun _ => return .none) := sep_wrong (st "h") (.int 5) [] (famS 1) (by decide +kernel)
 def mpoS (t : V) : S := have_ [("self.af", .int 2), ("self.sock", .obj 1), ("self.timeout", t)]

@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Pm.Arch
-import PyLean.TextLibs.Sx.ExpatWrong
+import PyLean.TextLibs.Sx.KeysWrong
 
 /-! The laws of Pm/Libc.lean and Pm/Arch.lean (Lib/platform.py) for any function, and wrong functions that they refute -/
 
@@ -172,4 +172,7 @@ theorem arc_wrong5 : ¬ArchLaw (swapA (Dt.tupleV [st "8bit", st ""]) (Dt.tupleV 
 /-- linkage is dropped; without an executable the program runs for ''. -/
 theorem arc_wrong6 : ¬ArchLaw (fun e b _ => archA e b none) := arc_wrong none B1 (some (st "L")) [.ok (st "x")] "linux" (by decide +kernel)
 theorem arc_wrong7 : ¬ArchLaw (fun e b l => do let _ ← call "_syscmd_file" [dflt e (st ""), st ""]; archA e b l) := arc_wrong (some (st "")) B1 none [] "linux" (by decide +kernel)
+/-- An instance of a subclass of str as lib is no 'glibc', so that the version is left as it is. -/
+theorem lib_wrong9 : ¬LibcLaw (fun n e l v c w s => blind (textSlot 9) (libcA n e l v c) w s) := lib_wrong X1 (some (.obj 9)) none none (readA ["GLIBC_2.9"]) ((libS).put [(textSlot 9, st "glibc")]) (by decide +kernel)
+
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm

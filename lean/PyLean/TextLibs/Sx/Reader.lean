@@ -34,9 +34,9 @@ def GiveAt (c a m : String) (l : List V) (w : World) (s : S) (y : R V) : Prop :=
 theorem give_iff {c a m l w s y} : GiveAt c a m l w s y ↔ y = give c a m l w s := by unfold give; rw [bind_run]; exact own_iff fun _ => method_iff
 /-- `"<what> '%s' not recognized" % name`: a tuple is taken apart. -/
 def unknownX (what : String) (t : T) : X := saxX "SAXNotRecognizedException" (cs what ++ (cs " '" ++ (t ++ cs "' not recognized")))
-def unknown (what : String) (name : V) : M V := do let t ← Dt.pctOne strN name; raise (unknownX what t)
-def UnknownAt (what : String) (name : V) (w : World) (s : S) (y : R V) : Prop := Dt.PctOne (fun v K => StrN v w s y K) name s y fun t s => y = (.error (unknownX what t), s)
-theorem unknown_iff {what n w s y} : UnknownAt what n w s y ↔ y = unknown what n w s := by unfold unknown; rw [bind_run]; exact Dt.pctOne_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl
+def unknown (what : String) (name : V) : M V := do let t ← Dt.pctM strN name; raise (unknownX what t)
+def UnknownAt (what : String) (name : V) (w : World) (s : S) (y : R V) : Prop := Dt.PctAt (fun v K => StrN v w s y K) name s y fun t s => y = (.error (unknownX what t), s)
+theorem unknown_iff {what n w s y} : UnknownAt what n w s y ↔ y = unknown what n w s := by unfold unknown; rw [bind_run]; exact Dt.pctM_iff (w := w) (f := strN) (F := fun v K => StrN v w s y K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl
 
 /-! ### handler.py -/
 /-- `raise exception` (:30-36): an exception object is raised as it is; what is no exception is a TypeError. A class has the mark of a missing shape. -/
@@ -96,12 +96,12 @@ def noMember (module : String) (t : T) : X := builtinX "AttributeError" [] (cs "
 /-- The `__getattr__` of the module handler (:388-394) and of expatreader (:447-453) -/
 def moduleAttr (module version : String) (name : V) : M V := do
   let b ← eqT name "version"
-  ifV b (do let _ ← call "_deprecated" [st "version"] [(cs "remove", Dt.tupleV [.int 3, .int 20])]; return st version) (do let t ← reprN 9 name; raise (noMember module t))
+  ifV b (do let _ ← call "_deprecated" [st "version"] [(cs "remove", Dt.tupleV [.int 3, .int 20])]; return st version) (do let t ← reprV name; raise (noMember module t))
 def ModuleAttrAt (module version : String) (name : V) (w : World) (s : S) (y : R V) : Prop := Got (EqT name "version" w s) y fun b s => IfV b w s y
-  (fun s => On (w.ask "_deprecated" [st "version"] s [(cs "remove", Dt.tupleV [.int 3, .int 20])]) y fun _ s => y = (.ok (st version), s)) fun s => ReprN w y 9 name s fun t s => y = (.error (noMember module t), s)
+  (fun s => On (w.ask "_deprecated" [st "version"] s [(cs "remove", Dt.tupleV [.int 3, .int 20])]) y fun _ s => y = (.ok (st version), s)) fun s => ReprV w y name s fun t s => y = (.error (noMember module t), s)
 theorem moduleAttr_iff {m v n w s y} : ModuleAttrAt m v n w s y ↔ y = moduleAttr m v n w s := by
   unfold moduleAttr; rw [bind_run]
-  exact got_iff (fun _ => eqT_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact on_iff fun _ _ => Iff.rfl) fun _ => by rw [bind_run]; exact reprN_iff 9 _ _ _ _ fun _ _ => Iff.rfl
+  exact got_iff (fun _ => eqT_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact on_iff fun _ _ => Iff.rfl) fun _ => by rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl
 
 /-! ### _exceptions.py -/
 /-- SAXException.__init__ (:15-20); args is what Exception.__init__ sets. -/

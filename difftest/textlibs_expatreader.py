@@ -105,7 +105,7 @@ def looked(n, give):
 
 class Obj(I.It):
     """A handler, a source, a locator, a reader or a module"""
-    split = method("split", lambda w: [w.rng.choice(WORDS) for _ in range(w.rng.randrange(1, 5))])
+    split = method("split", lambda w: w.rng.choice([list, list, tuple])(w.rng.choice(WORDS) for _ in range(w.rng.randrange(5))))
     _parser = looked("_parser", lambda w: parser(w))
     _source = looked("_source", lambda w: outside(w))
 

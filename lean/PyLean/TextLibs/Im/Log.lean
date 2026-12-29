@@ -70,11 +70,11 @@ def joined (sep : T) (l : List T) : T := List.intercalate sep l
 def dumpOne (p : V) (l : List T) : M (List T) := do
   let (k, v) ← unpack2 p
   let a ← fmt k
-  let b ← reprN 9 v
+  let b ← reprV v
   return l ++ [a ++ (cs ": " ++ b)]
-def DumpOne (w : World) (p : V) (l : List T) (s : S) (y : R (List T)) : Prop := Unpack2 p w s y fun k v s => Fmt k w s y fun a s => ReprN w y 9 v s fun b s => y = (.ok (l ++ [a ++ (cs ": " ++ b)]), s)
+def DumpOne (w : World) (p : V) (l : List T) (s : S) (y : R (List T)) : Prop := Unpack2 p w s y fun k v s => Fmt k w s y fun a s => ReprV w y v s fun b s => y = (.ok (l ++ [a ++ (cs ": " ++ b)]), s)
 theorem dumpOne_iff {p l w s y} : DumpOne w p l s y ↔ y = dumpOne p l w s := by
-  unfold dumpOne; simp only [bind_run]; exact unpack2_iff fun _ _ _ => by simp only [bind_run]; exact fmt_iff fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl
+  unfold dumpOne; simp only [bind_run]; exact unpack2_iff fun _ _ _ => by simp only [bind_run]; exact fmt_iff fun _ _ => reprV_iff _ _ _ _ fun _ _ => Iff.rfl
 /-- The pairs of d.items(), one after the other: those of a dict as they are, else the answer is iterated. -/
 def itemsM (d : V) : M V := onSome (pairsOf d) (fun l => return V.list (l.map fun p => Dt.tupleV [p.1, p.2])) (method "items" d [])
 def imapDump (n : Nat) (d : V) : M V := ifV d (do

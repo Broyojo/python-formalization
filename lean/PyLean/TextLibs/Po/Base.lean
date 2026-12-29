@@ -18,9 +18,9 @@ def protoX (t : T) : X := builtinX "error_proto" [] t
 /-- `raise error_proto(resp)` for a line of the server: the line itself is the argument of the exception, which the state shows as 'the refusal'. Its text is made when somebody asks for it, and is empty here. -/
 def refused (resp : V) : M V := fun _ s => (.error (protoX []), s.put [(cs "the refusal", resp)])
 /-- `print(label, repr(v))` -/
-def shown (label : String) (v : V) : M V := do let t ← reprN 9 v; call "print" [st label, .str t]
-def Shown (label : String) (v : V) (w : World) (s : S) (y : R V) : Prop := ReprN w y 9 v s fun t s => y = w.ask "print" [st label, .str t] s
-theorem shown_iff {l v w s y} : Shown l v w s y ↔ y = shown l v w s := by unfold shown; rw [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl
+def shown (label : String) (v : V) : M V := do let t ← reprV v; call "print" [st label, .str t]
+def Shown (label : String) (v : V) (w : World) (s : S) (y : R V) : Prop := ReprV w y v s fun t s => y = w.ask "print" [st label, .str t] s
+theorem shown_iff {l v w s y} : Shown l v w s y ↔ y = shown l v w s := by unfold shown; rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl
 /-- The same when self._debugging > 1 -/
 def loud2 (label : String) (v : V) : M V := do ifV (← cmpM .gt (← pop "_debugging") (.int 1)) (shown label v) (return .none)
 def Loud2 (label : String) (v : V) (w : World) (s : S) (y : R V) : Prop := Pop s "_debugging" y fun d => Got (CmpAt .gt d (.int 1) w s) y fun r s => IfV r w s y (Shown label v w · y) fun s => y = (.ok .none, s)
