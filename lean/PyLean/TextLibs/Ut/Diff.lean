@@ -17,6 +17,7 @@ import PyLean.TextLibs.Ut.Kall
 import PyLean.TextLibs.Ut.Setup
 import PyLean.TextLibs.Ut.Checks
 import PyLean.TextLibs.Ut.Calls
+import PyLean.TextLibs.Ut.Awaits
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -362,6 +363,16 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "anyCalled", [o, a, k] => return anyCalled o (a.members.getD []) (names' k)
   | "hasCalls", [o, l] => do match ← left j with | [g] => return hasCalls o l g | _ => throw s
   | "anyHas", [l, i] => return anyHas i (l.members.getD [])
+  | "amInit", [o, a, k, g] => return amInit o (a.members.getD []) (names' k) g
+  | "execCoro", [o, a, k] => return execCoro o (a.members.getD []) (names' k)
+  | "awaitedOne", [o] => return awaitedOne o
+  | "awaitedOnce", [o] => return awaitedOnce o
+  | "notAwaited", [o] => return notAwaited o
+  | "awaitedOnceWith", [o, a, k] => return awaitedOnceWith o (a.members.getD []) (names' k)
+  | "awaitedWith", [o, a, k] => return awaitedWith o (a.members.getD []) (names' k)
+  | "anyAwaited", [o, a, k] => return anyAwaited o (a.members.getD []) (names' k)
+  | "hasAwaits", [o, l] => do match ← left j with | [g] => return hasAwaits o l g | _ => throw s
+  | "resetAwaits", [o, a, k] => return resetAwaits o (a.members.getD []) (names' k)
   | "passBody", [o, a, k] => return passBody (o, a.members.getD [], names' k)
   | "miInit", [a] => return miInit a
   | "miNext", [.str c] => return miNext c

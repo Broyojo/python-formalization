@@ -793,38 +793,52 @@ def compared(w, at_right):
     return turned(x) if at_right else x
 
 
-def op_calledWith(w):
+def called_with(w, f, last):
     bad(w, 0, 0, .05)
     got = []
 
     def answer(w):
         got.append(got[0] if got and w.rng.random() < .2 else compared(w, not got))
         return got[-1]
-    o, (a, k) = the_mock(w, call_args=lambda w: w.rng.choice([None, *[((), {}), Ob(w)] * 4]), _call_matcher=lambda w: Ob(w, ret=answer)), args_of(w)
+    o, (a, k) = the_mock(w, **{last: lambda w: w.rng.choice([None, *[((), {}), Ob(w)] * 4])}, _call_matcher=lambda w: Ob(w, ret=answer)), args_of(w)
 
     def run():
         with Patch(as_exc(w), (M, "_Call", w.fn("_Call"))):
-            return M.NonCallableMock.assert_called_with(o, *a, **k)
+            return f(o, *a, **k)
     go, *also = causing(run)
     return [o, a, k], None, [], go, *also
+
+
+def op_calledWith(w):
+    return called_with(w, M.NonCallableMock.assert_called_with, "call_args")
 
 
 def some_calls(w):
     return w.rng.choice([*[tuple(w.some() for _ in range(w.rng.randrange(4)))] * 8, lis(w, 1, 2), Run(w), Run(w), None, 5, "ab", {}])
 
 
-def op_anyCalled(w):
+def any_called(w, f, last):
     bad(w, 0, 0, .05)
-    o, (a, k) = the_mock(w, call_args_list=some_calls, _call_matcher=lambda w: Ob(w, ret=lambda w: compared(w, False))), args_of(w)
+    o, (a, k) = the_mock(w, **{last: some_calls}, _call_matcher=lambda w: Ob(w, ret=lambda w: compared(w, False))), args_of(w)
 
     def run():
         with Patch(as_exc(w), (M, "_Call", w.fn("_Call")), listing(w, "_AnyComparer")):
-            return M.NonCallableMock.assert_any_call(o, *a, **k)
+            return f(o, *a, **k)
     go, *also = causing(run)
     return [o, a, k], None, [], go, *also
 
 
-def op_hasCalls(w):
+def op_anyCalled(w):
+    return any_called(w, M.NonCallableMock.assert_any_call, "call_args_list")
+
+
+def has_calls(w, method, last, again=some_calls):
+    """again: what a second read of the calls gives"""
+    first = []
+
+    def made(w):
+        first.append(1)
+        return some_calls(w) if len(first) == 1 else again(w)
     bad(w, 0, 0, .05)
     r, got = w.rng, []
 
@@ -837,14 +851,18 @@ def op_hasCalls(w):
     def left(w):
         """The members of all_calls: things that were expected, and other ones"""
         return tuple(r.choice([*got * shares, compared(w, False)]) for _ in range(r.randrange(5)))
-    o, calls = the_mock(w, mock_calls=some_calls, _call_matcher=lambda w: Ob(w, ret=answer)), some_calls(w)
+    o, calls = the_mock(w, **{last: made}, _call_matcher=lambda w: Ob(w, ret=answer)), some_calls(w)
     given_, f = given(w, "any_order", some=lambda w, n: r.choice([True, True, True, boolish(w)]))
 
     def run():
         with Patch(as_exc(w), listing(w, "_CallList", left), (M, "safe_repr", w.fn("safe_repr", lambda w: r.choice([U.P.word(r), w.some()])))):
-            return f(M.NonCallableMock.assert_has_calls, o, calls)
+            return f(method, o, calls)
     go, *also = causing(run)
     return Left([o, calls], *given_), None, [], go, *also
+
+
+def op_hasCalls(w):
+    return has_calls(w, M.NonCallableMock.assert_has_calls, "mock_calls")
 
 
 class Row(Sized):
@@ -1070,11 +1088,122 @@ def op_typos(w):
     return [k], None, [], lambda: M._check_spec_arg_typos(k)
 
 
+# AsyncMockMixin
+class Coming(Ob):
+    """It can be awaited"""
+
+    def __await__(self):
+        old, U.P.EXC = U.P.EXC, [e for e in U.P.EXC if not issubclass(e, StopIteration)]      # a StopIteration would be the end of the wait, with its value
+        try:
+            return self.w.call("await", (self,), {}, self.gives.get("await"))
+        finally:
+            U.P.EXC = old
+        yield
+
+
+def whole(co):
+    try:
+        co.send(None)
+    except StopIteration as e:
+        return e.value
+    raise AssertionError("suspended")
+
+
+class Under(M.Base):
+    """The next class behind AsyncMockMixin"""
+
+    def __init__(self, /, *a, **k):
+        self.w.call("super().__init__", a, k)
+
+    def reset_mock(self, /, *a, **k):
+        return self.w.call("super().reset_mock", a, k)
+
+
+class Held(M.AsyncMockMixin, Under, Dicted):
+    pass
+
+
+def held(w):
+    x = object.__new__(Held)
+    Ob.__init__(x, w, {"__dict__": Table, "reset_mock": method})
+    return x
+
+
+CodeAttrs, CodeType = type("_CODE_ATTRS", (), {}), type("CodeType", (), {})
+
+
+def op_amInit(w):
+    bad(w, 0, 0, 0, .03)
+    o, (a, k), sig = held(w), args_of(w), w.rng.choice([None, w.some(), Ob(w), Ob(w)])
+    code = lambda w: w.rng.choice([*W.FEW, *[Dicted(w, {"__dict__": Table})] * 40])
+
+    def run():
+        with Patch((M, "_CallList", w.fn("_CallList")), (M, "_CODE_SIG", sig), (M, "_CODE_ATTRS", CodeAttrs), (M, "CodeType", CodeType), (M, "NonCallableMock", w.fn("NonCallableMock", code))):
+            return M.AsyncMockMixin.__init__(o, *a, **k)
+    return [o, a, k, sig], None, [], run
+
+
+def op_resetAwaits(w):
+    bad(w)
+    o, (a, k) = held(w), args_of(w)
+
+    def run():
+        with Patch((M, "_CallList", w.fn("_CallList"))):
+            return M.AsyncMockMixin.reset_mock(o, *a, **k)
+    return [o, a, k], None, [], run
+
+
+def op_execCoro(w):
+    bad(w, 0, 0, .05)
+    r, waits = w.rng, []
+    result = lambda w: r.choice([M.DEFAULT, M.DEFAULT, failed(w), exc_class(w), w.some()])
+    come = lambda w: Coming(w, {"await": result})
+    given_back = lambda w: r.choice([*W.FEW, *[come(w)] * 20]) if waits[-1] else result(w)
+
+    def coroutine(f):
+        def give(w):
+            x = False if type(f) is ExcType else boolish(w)         # a class is no coroutine function
+            waits.append(isinstance(x, Ob) or bool(x))
+            return x
+        return w.call("iscoroutinefunction", (f,), {}, give)
+    effect = lambda w: r.choice([None, None, None, failed(w), exc_class(w), r.choice(W.FEW), *[Ob(w, ret=given_back)] * 5])
+    o, (a, k) = Ob(w, {"side_effect": effect, "_mock_return_value": or_default, "return_value": lambda w: w.some(), "_mock_wraps": lambda w: r.choice([*W.FEW, *[None] * 3, *[Ob(w, ret=given_back)] * 9]),
+                       "await_count": lambda w: r.choice([0, 1, True, 10 ** 4300, None, "", "x", *[Adder(w)] * 3, *[2] * 12]), "await_args_list": lambda w: r.choice([*W.FEW, *[Ob(w, {"append": method})] * 60])}), args_of(w)
+
+    def run():
+        with Patch(really(w, "_is_exception", an_exc), callables(w), (M, "next", w.fn("next", result, [StopIteration, U.Stop2])), (M, "_Call", w.fn("_Call")), (M, "iscoroutinefunction", coroutine)):
+            return whole(M.AsyncMockMixin._execute_mock_call(o, *a, **k))
+    return [o, a, k], None, [], run
+
+
+def awaits(name, *args):
+    def op(w):
+        bad(w)
+        o, (a, k) = the_mock(w, await_count=counts, assert_awaited_with=method), args_of(w) if args else ((), {})
+        return [o, *[a, k][:len(args)]], None, [], lambda: getattr(M.AsyncMockMixin, name)(o, *a, **k)
+    return op
+
+
+op_awaitedOne, op_awaitedOnce, op_notAwaited, op_awaitedOnceWith = awaits("assert_awaited"), awaits("assert_awaited_once"), awaits("assert_not_awaited"), awaits("assert_awaited_once_with", "args", "kwargs")
+
+
+def op_awaitedWith(w):
+    return called_with(w, M.AsyncMockMixin.assert_awaited_with, "await_args")
+
+
+def op_anyAwaited(w):
+    return any_called(w, M.AsyncMockMixin.assert_any_await, "await_args_list")
+
+
+def op_hasAwaits(w):
+    return has_calls(w, M.AsyncMockMixin.assert_has_awaits, "await_args_list", lambda w: w.some())
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3})
+    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5})
 
 
 setup()
