@@ -105,9 +105,9 @@ def truth_or_none(w):
 
 
 def leave(self, t, e, tb):
-    v = self.w.call("__exit__", (self, e), {}, truth_or_none if self.w.op in ("ntransfer", "tlsntransfer") else lambda w: None if w.rng.random() < .6 else X.truth(w))
     if type(e) is KeyError and not hasattr(e, "known") and e.args and type(e.args[0]) is slice:
-        self.w.hid = True  # a slice of a dict, which is a limit of the entry
+        self.w.hid = True  # a slice of a dict, which is a limit of the entry; __exit__ may raise, so before the call
+    v = self.w.call("__exit__", (self, e), {}, truth_or_none if self.w.op in ("ntransfer", "tlsntransfer") else lambda w: None if w.rng.random() < .6 else X.truth(w))
     if e is not None and self.w.op in ("ntransfer", "tlsntransfer") and v:
         self.w.hid = True
     return v
@@ -365,6 +365,8 @@ def gen_case(rng):
         SEEN[op + " ok"] += 1
     except BaseException as e:
         w.bad = 0
+        if w.hid:
+            return None  # told below: limits of the entry
         own_ = not hasattr(e, "known") and bool(e.args)
         if own_ and type(e) is KeyError and type(e.args[0]) is slice:
             return None  # a slice of a dict, which is a limit of the entry
