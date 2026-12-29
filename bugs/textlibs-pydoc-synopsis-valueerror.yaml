@@ -1,0 +1,40 @@
+id: textlibs-pydoc-synopsis-valueerror
+title: "pydoc -k stops with a ValueError when a module begins with a call of a string"
+priority: P4
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/pydoc.py]
+functions: [source_synopsis, ModuleScanner.run, apropos]
+summary: |
+  source_synopsis joins the strings and the parentheses of the first logical line and gives them to ast.literal_eval. For a file that begins with "a"() the text is an expression that is no literal, and literal_eval raises ValueError. The handler names only TokenError, UnicodeDecodeError and SyntaxError. So one such file anywhere on the path ends pydoc -k, for every word that is searched for, with a traceback and without the modules behind it.
+likelihood: |
+  Very low. Such a file compiles, but with a SyntaxWarning ('str' object is not callable; perhaps you missed a comma?), and fails when it is run. The scan reads files that nobody imports, such as test data and broken scripts.
+maybe_intended: |
+  No. The function gives None for all other files that have no docstring, also for those that are not Python.
+reproducer: |
+  import io
+  import pydoc
+  try:
+      found = pydoc.source_synopsis(io.StringIO('"a"()\n'))
+  except ValueError as e:
+      print(e)
+      print('REPRODUCED textlibs-pydoc-synopsis-valueerror')
+  else:
+      print(found)
+expected: |
+  None, as for a file without a docstring.
+observed: |
+  ValueError: malformed node or string on line 1: Call(func=Constant(value='a', kind=None), args=[], keywords=[]), on python3 3.15.2, on main (cpython-main/python.exe) and on /usr/bin/python3.14. REPRODUCED on all three, twice each. In a directory with this file as zz_odd.py and a module zz_plain.py with the docstring "zebra words", python -m pydoc -k "zebra words" ends with the same traceback on all three (run once each).
+promised_by: |
+  The docstring of source_synopsis: "Return the one-line summary of a file object, if present".
+cause: |
+  Lib/pydoc.py:336 calls ast.literal_eval on any arrangement of strings and parentheses; the handler at :344 leaves ValueError out.
+possible_fix: |
+  Add ValueError to the exceptions at Lib/pydoc.py:344.
+duplicates:
+  issues: []
+  related: [90511, 127520]
+  queries: ["pydoc source_synopsis ValueError", "pydoc malformed node or string", "pydoc apropos ValueError literal_eval", "pydoc synopsis literal_eval", "pydoc apropos traceback", "source_synopsis", "pydoc crash keyword search", "pydoc keyword search ValueError", "pydoc ModuleScanner exception", "pydoc synopsis docstring tokenize", "pydoc synopsis ValueError", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: none of its own.
