@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Xr.Diff
 import PyLean.TextLibs.Xs.Dispatch
 import PyLean.TextLibs.Xs.DocWrong
+import PyLean.TextLibs.Xs.Doc
 
 /-! `xs.` difftest cases, see difftest/textlibs_xmlrpcserver.py; as Xr/Diff.lean -/
 
@@ -51,6 +52,10 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "getData", _, _ => return getData
   | "currentTime", _, _ => return currentTime
   | "htmlPage", [t, c], _ => return htmlPage t c
+  | "docMarkup", [t], [e, f, c, m] => return markupDocA t e f c m
+  | "docRoutine", [o, n], [_, f, c, m, cl] => return routine o n (dflt f noDict) (dflt c noDict) (dflt m noDict) (dflt cl .none)
+  | "docServer", [n, d, m], _ => return docServer n d m
+  | "generate", _, _ => return generate 60
   | _, _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

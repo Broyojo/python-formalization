@@ -97,10 +97,12 @@ def method(name, give=None):
 
 class Asked:
     """What is asked of an object here"""
-    _dispatch, _listMethods, _methodHelp = method("_dispatch"), method("_listMethods", lambda w: names(w)), method("_methodHelp")
+    _dispatch, _listMethods, _methodHelp, _get_method_argstring = method("_dispatch"), method("_listMethods", lambda w: names(w)), method("_methodHelp"), method("_get_method_argstring")
     startswith, split = method("startswith", lambda w: truth(w)), method("split", lambda w: names(w))
     __call__, encode = method("call"), method("encode")
     __iter__ = method("iter", lambda w: Steps(w))
+    __add__ = method("+", lambda w: page_part(w))
+    __radd__ = lambda self, o: self.w.call("+", (o, self), {}, page_part)
     __getitem__ = method("[]")
     __name__ = property(lambda self: self.w.call(".__name__", (self,), {}, name))
 
@@ -497,7 +499,140 @@ OPS |= {"accept": handler(H, "accept_encodings"), "pathValid": handler(H, "is_rp
         "generatorInit": handler("XMLRPCDocGenerator", "__init__", has={}, names=BASIC, empty=True), "docCgiInit": handler("DocCGIXMLRPCRequestHandler", "__init__", has={}, names=BASIC, empty=True), "docCgiGet": handler("DocCGIXMLRPCRequestHandler", "handle_get", has={}, names=BASIC),
         "getCss": handler("DocXMLRPCRequestHandler", "_get_css", one, has={}, names=BASIC), "doGet": handler("DocXMLRPCRequestHandler", "do_GET"), "htmlPage": page, "getData": example("getData"), "currentTime": example("currentTime"),
         "setTitle": handler("XMLRPCDocGenerator", "set_server_title", one, has={}, names=BASIC), "setName": handler("XMLRPCDocGenerator", "set_server_name", one, has={}, names=BASIC), "setDocs": handler("XMLRPCDocGenerator", "set_server_documentation", one, has={}, names=BASIC)}
-WEIGHTS = {"dispatch": 5, "methodHelp": 3, "listMethods": 4, "marshaled": 4, "multicall": 4, "resolve": 4, "listPublic": 2, "registerFunction": 2, "accept": 4, "pathValid": 4, "decodeContent": 3, "doPost": 9, "pathsMarshaled": 3, "handleRequest": 3, "doGet": 4, "getCss": 2, "htmlPage": 2, "getDispatcher": 2}
+
+MARKS = ["http://", "https://", "ftp://", "http://a.b/c", "https://x.y", "https://é/_", "http://a/", "http:/", "://", "RFC", "RFC ", "RFC-", "RFC 12", "RFC0012", "RFC 12a", "RFC-0", "PEP 8", "PEP-0008", "PEP", "PEP 12345", "PEP \u0661\u0662", "self.", "self.x", "self.f(", "self.a.b(", "self", "f(", "f (", "a.b(", "a.b", "..", "a.", ".a", "(", ")", ".", ".", ",", " ", " ", " ", "\n", "x", "ab", "é", "²", "/", "_", "1", "12", "-", "\u3000", "\xa0", '"', "&", "<", "'"]
+SHOWN = ["", "", "<b>", "é&amp;", "T\n", 'a"b"']
+
+
+class Doer(It):
+    """A function that is given for escape: its answer is a text"""
+    __call__ = method("call", lambda w: w.rng.choice(SHOWN))
+
+
+def page_part(w):
+    """What a method that writes HTML gives: a text, or now and then an object, None or a number; str() of a container would be a call of the model"""
+    r = w.rng
+    return r.choice(SHOWN) if r.random() < .8 else It(w) if r.random() < .6 else r.choice([None, True, 5, 10 ** 4300])
+
+
+def for_percent(*tuples):
+    """... or a tuple, which % takes for its arguments"""
+    return lambda w: w.rng.choice([*tuples, ("a",), ("a", "b"), (None,), Group(w, "a"), Group(w)]) if w.rng.random() < .08 else page_part(w)
+
+
+def html_doc(w, **gives):
+    """A ServerHTMLDoc whose methods are calls, but not the one that runs, which is taken from the class"""
+    h = V.ServerHTMLDoc.__new__(type("Html", (V.ServerHTMLDoc,), {n: (lambda n: lambda self, *a, **k: w.call("self." + n, a, k, gives.get(n, page_part)))(n) for n in ("escape", "namelink", "heading", "markup", "docroutine", "bigsection")}))
+    h.preformat = M.Function("self.preformat")
+    return h
+
+
+def is_tuple(w):
+    return lambda x, c: w.call("isinstance", (x, c), {}, lambda w: w.rng.random() < .5) if issubclass(type(x), P.Obj) else isinstance(x, c)
+
+
+def keyword(w, defaults):
+    """Each parameter with a default is left out now and then"""
+    left = [None if w.rng.random() < .4 else [g(w)] for _, g in defaults]
+    return left, {n: x[0] for (n, _), x in zip(defaults, left) if x}
+
+
+def context(w):
+    return w.rng.choice([{}, {"a": "#-a"}, {"f": "#-f", "x": 1}, None, It(w)])
+
+
+def op_markup(w):
+    r = w.rng
+    t = "".join(r.choice(MARKS) for _ in range(r.randrange(9)))
+    if r.random() < .01:
+        t += r.choice([" RFC ", " PEP-"]) + r.choice("019") * r.choice([4299, 4300, 4301, 5000])
+    if r.random() < .04:
+        t = r.choice([None, True, 5, [], ["a"], (), ("a",), {}, b"a", bytearray(b"a")])
+    left, kw = keyword(w, [("escape", lambda w: Doer(w) if r.random() < .6 else r.choice([None, 0, "", False])), *((n, context) for n in ("funcs", "classes", "methods"))])
+    show = lambda w: r.choice(SHOWN)
+    h = html_doc(w, escape=show, namelink=show)
+    return [t], lambda: V.ServerHTMLDoc.markup(h, t, **kw), [], left
+
+
+def described(w):
+    """A method as docserver has it: a function, or the pair of what the instance tells"""
+    r = w.rng
+    t = lambda: r.choice([None, None, "", "(a, b)", "Doc & text", "é"])
+    return function(w) if r.random() < .5 else (t(), t()) if r.random() < .8 else r.choice([(), ("a",), ("a", "b", "c"), Group(w, "a", "b"), "a", [], None])
+
+
+def op_docRoutine(w):
+    r = w.rng
+    part = lambda w: r.choice(TEXTS) if r.random() < .8 else It(w) if r.random() < .6 else r.choice(KNOWN)
+    o, n = described(w) if r.random() < .8 else (It(w), thing(w)) if r.random() < .5 else thing(w), part(w)
+    left, kw = keyword(w, [("mod", thing), ("funcs", context), ("classes", context), ("methods", context), ("cl", lambda w: Named(w) if r.random() < .6 else thing(w))])
+    h = html_doc(w, markup=for_percent())
+
+    def run():
+        with patched(w), Patch((V, "isinstance", is_tuple(w)), (V, "signature", w.fn("signature", page_part))):
+            return V.ServerHTMLDoc.docroutine(h, o, n, **kw)
+    return [o, n], run, [], left
+
+
+class Named(It):
+    __name__ = property(lambda self: self.w.call(".__name__", (self,), {}, page_part))
+
+
+def in_order(w):
+    def f(x):
+        x = list(x)
+        return sorted(x, key=lambda p: p[0]) if all(type(k) is str for k, _ in x) else w.call("sorted", (x,), {}, lambda w: w.rng.sample(x, len(x)), [TypeError])
+    return f
+
+
+def op_docServer(w):
+    r = w.rng
+    key = lambda: k if type(k := name(w)) not in (list, dict, bytearray) else "a"
+    m = {(r.choice(TEXTS) if r.random() < .8 else key()): described(w) for _ in range(r.randrange(5))} if r.random() < .95 else r.choice([None, 5, [], "a", ()])
+    a = [r.choice(WORDS) if r.random() < .7 else thing(w), r.choice(WORDS) if r.random() < .7 else thing(w), m]
+    h = html_doc(w, markup=for_percent(), escape=for_percent(()))
+
+    def run():
+        with patched(w), Patch((V, "sorted", in_order(w))):
+            try:
+                return V.ServerHTMLDoc.docserver(h, *a)
+            except TypeError as e:
+                if str(e).startswith("sequence item") and str(e).endswith("It found"):  # join, which has no hook, is told as a call that raised
+                    w.log.append(["join", ["", val(e.__traceback__.tb_next.tb_frame.f_locals["contents"])], []])
+                    w.script.append(["exc", [["TypeError", "Exception", "BaseException", "object"], str(e)], []])
+                raise
+    return a, run, [], []
+
+
+class G(D):
+    system_listMethods = lambda self: NOW[0].call("self.system_listMethods", (), {}, names)
+
+
+G.__name__ = "XMLRPCDocGenerator"
+
+
+def op_generate(w):
+    r = w.rng
+    fields = ["funcs", "instance", "server_name", "server_documentation", "server_title"]
+    cl = M.subclass(w, G)
+    o = cl.__new__(cl)
+    for n in fields:
+        if M.there(w, o, .97):
+            setattr(o, n, (NEW["instance"] if n == "instance" and r.random() < .7 else function if n == "instance" else funcs if n == "funcs" else thing)(w))
+    attrs = [["self.__class__.__name__", cl.__name__], *(["self." + n, val(v)] for n, v in vars(o).items())]
+    if r.random() < .2:
+        w.sets = [(o, "self.", [lambda w: (lambda n: (n, NEW.get(n, thing)(w)))(r.choice(fields))])]
+    w.member, D.listed = name, False
+    doc = lambda n: lambda self, *a: w.call("ServerHTMLDoc()." + n, a, {}, page_part)
+
+    def run():
+        with patched(w), Patch((V, "html", types.SimpleNamespace(escape=w.fn("html.escape", page_part))), (V, "ServerHTMLDoc", type("ServerHTMLDoc", (), {"docserver": doc("docserver"), "page": doc("page")}))):
+            return V.XMLRPCDocGenerator.generate_html_documentation(o)
+    return [], run, attrs, [], (o, fields)
+
+
+OPS |= {"docMarkup": op_markup, "docRoutine": op_docRoutine, "docServer": op_docServer, "generate": op_generate}
+WEIGHTS = {"docMarkup": 6, "docRoutine": 5, "docServer": 5, "generate": 6, "dispatch": 5, "methodHelp": 3, "listMethods": 4, "marshaled": 4, "multicall": 4, "resolve": 4, "listPublic": 2, "registerFunction": 2, "accept": 4, "pathValid": 4, "decodeContent": 3, "doPost": 9, "pathsMarshaled": 3, "handleRequest": 3, "doGet": 4, "getCss": 2, "htmlPage": 2, "getDispatcher": 2}
 
 
 def gen_case(rng):
