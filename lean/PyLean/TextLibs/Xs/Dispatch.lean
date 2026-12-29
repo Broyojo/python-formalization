@@ -69,12 +69,12 @@ theorem listPublic_iff {o w s y} : ListPublicAt o w s y ↔ y = listPublic o w s
 abbrev sd (n : String) : M V := ownA n "SimpleXMLRPCDispatcher"
 abbrev Sd {β : Type} (s : S) (n : String) (y : R β) (K : V → Prop) : Prop := Own s n "SimpleXMLRPCDispatcher" y K
 def dispInit (allow_none encoding use_builtin_types : V) : M V := do
-  puts [(cs "self.funcs", dictV []), (cs "self.instance", .none), (cs "self.allow_none", allow_none)]
+  puts [(cs "self.funcs", dictV []), (cs "the dict self.funcs", cls "a new dict"), (cs "self.instance", .none), (cs "self.allow_none", allow_none)]
   let e ← ifV encoding (return encoding) (return st "utf-8")
   let _ ← putA "self.encoding" e
   putA "self.use_builtin_types" use_builtin_types
-/-- No function and no instance; a false encoding is 'utf-8'. -/
-def DispInitAt (a e b : V) (w : World) (s : S) (y : R V) : Prop := IfV e w (s.put [(cs "self.funcs", dictV []), (cs "self.instance", .none), (cs "self.allow_none", a)]) y
+/-- No function, in a new dict, and no instance; a false encoding is 'utf-8'. -/
+def DispInitAt (a e b : V) (w : World) (s : S) (y : R V) : Prop := IfV e w (s.put [(cs "self.funcs", dictV []), (cs "the dict self.funcs", cls "a new dict"), (cs "self.instance", .none), (cs "self.allow_none", a)]) y
   (fun s => y = (.ok .none, s.put [(cs "self.encoding", e), (cs "self.use_builtin_types", b)])) fun s => y = (.ok .none, s.put [(cs "self.encoding", st "utf-8"), (cs "self.use_builtin_types", b)])
 theorem ifV_then {α β : Type} {v : V} {a b : M α} {k : α → M β} {w s} : (ifV v a b >>= k) w s = ifV v (a >>= k) (b >>= k) w s := by
   unfold ifV; rw [bind_run, ite_run, ite_run, then_ite]

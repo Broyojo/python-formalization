@@ -109,6 +109,24 @@ theorem words_at {sp : Nat → Bool} : ∀ n t l, t.length < n → (Words sp l t
         · intro q; cases q
           exact ⟨a, r, rfl, ha, une, fun x hx => by simpa using hu x hx, fun x hx => by simpa using hr x hx, (ih _ len).2 rfl⟩
 theorem words_iff {sp t l} : Words sp l t ↔ l = words sp t := words_at _ _ _ (Nat.lt_succ_self _)
+/-! ### The name of a codec -/
+/-- What stays in the name of a codec: the letters and digits of ASCII and the dot -/
+def nameC (c : Nat) : Bool := decide (48 ≤ c ∧ c ≤ 57) || decide (65 ≤ c ∧ c ≤ 90) || decide (97 ≤ c ∧ c ≤ 122) || decide (c = 46)
+def underscored : List T → T | [] => [] | [u] => u | u :: l => u ++ 95 :: underscored l
+/-- `_Py_normalize_encoding` (Objects/unicodeobject.c:3523-3566) with small letters: the runs of letters, digits and dots, with one underscore between two of them, whatever stands there. A character from 128 on is some bytes of UTF-8, of which none stays. -/
+def codecName (t : T) : T := underscored ((words (!nameC ·) t).map (·.map fun c => if 65 ≤ c ∧ c ≤ 90 then c + 32 else c))
+/-- The value e is a text without a zero and a lone surrogate, and its name is one of l. -/
+def codecIn (l : List String) (e : V) : Bool := match textOf e with | some t => t.all (fun c => decide (c ≠ 0) && noSur c) && l.any fun n => decide (codecName t = cs n) | none => false
+/-- The names that `str.encode` and `bytes.decode` know without the registry of codecs (Objects/unicodeobject.c:3592-3625, :3849-3885) -/
+def utf8E (e : V) : Bool := codecIn ["utf8", "utf_8"] e
+def asciiE (e : V) : Bool := codecIn ["ascii", "us_ascii"] e
+def latinE (e : V) : Bool := codecIn ["latin1", "latin_1", "iso_8859_1", "iso8859_1"] e
+/-- `t.encode(e)` for these names; a character that the codec has not is a UnicodeEncodeError with the name utf-8, ascii or latin-1, however e is written. -/
+def codedIn (t : T) (e : V) (other : M V) : M V := if utf8E e = true then toUtf8 t else if asciiE e = true then toAscii t else if latinE e = true then codedBy "latin-1" "ordinal not in range(256)" (· < 256) id t else other
+def CodedIn (t : T) (e : V) (s : S) (y : R V) (Other : Prop) : Prop := (utf8E e = true → ToUtf8 t s y) ∧ (¬utf8E e = true → (asciiE e = true → ToAscii t s y) ∧ (¬asciiE e = true →
+  (latinE e = true → CodedBy "latin-1" "ordinal not in range(256)" (· < 256) id t s y) ∧ (¬latinE e = true → Other)))
+theorem codedIn_iff {t e w s y} {Other : Prop} {other : M V} (h : Other ↔ y = other w s) : CodedIn t e s y Other ↔ y = codedIn t e other w s := by
+  unfold codedIn; simp only [ite_run]; exact if_iff codedBy_iff (if_iff codedBy_iff (if_iff codedBy_iff h))
 /-- `v.split()`: the words of a text are texts, those of bytes are bytes, and those of a bytearray are bytearrays. -/
 def splitV (v : V) : M V := onSome (textOf v) (fun t => return V.list ((words blankT t).map .str)) (onSome (rawOf v) (fun t => return V.list ((words blankB t).map (if v = bytesV t then bytesV else arrayV))) (method "split" v []))
 def SplitV (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf v) (fun t => ∀ l, Words blankT l t → y = (.ok (V.list (l.map .str)), s)) (OnSome (rawOf v) (fun t => ∀ l, Words blankB l t →

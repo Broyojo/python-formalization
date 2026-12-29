@@ -307,6 +307,7 @@ theorem leaving_iff {n w s y} : LeavingAt n w s y ↔ y = leaving n w s := by
     simp only [Then]; rcases unpack2 r w s1 with ⟨e | p, s2⟩ <;> exact Iff.rfl
 def select (box readonly : V) : M V := do
   set "self.untagged_responses" (.dict .nil)
+  set "the dict self.untagged_responses" (cls "a new dict")
   set "self.is_readonly" readonly
   let name ← ifV readonly (return st "EXAMINE") (return st "SELECT")
   let (t, d) ← unpack2 (← plainC name [.by_ "self._astring" box])
@@ -317,8 +318,8 @@ def select (box readonly : V) : M V := do
       let _ ← dbg 1 (do call "self._dump_ur" [← im "untagged_responses"]) (return .none)
       let b ← reprN 9 box
       raise (readonlyX (b ++ cs " is not writable")))) last)
-/-- All kept responses are flushed. EXAMINE is sent for a true readonly, else SELECT. An answer that is not OK is given back, in the state AUTH. Else the state is SELECTED; READ-ONLY for a false readonly is an error, and the answer has what was kept under EXISTS, or [None]. -/
-def SelectAt (box readonly : V) (w : World) (s : S) (y : R V) : Prop := ∀ s0, s0 = s.put [(cs "self.untagged_responses", .dict .nil), (cs "self.is_readonly", readonly)] →
+/-- untagged_responses is a new empty dict; the one that was there before stays as it is. EXAMINE is sent for a true readonly, else SELECT. An answer that is not OK is given back, in the state AUTH. Else the state is SELECTED; READ-ONLY for a false readonly is an error, and the answer has what was kept under EXISTS, or [None]. -/
+def SelectAt (box readonly : V) (w : World) (s : S) (y : R V) : Prop := ∀ s0, s0 = s.put [(cs "self.untagged_responses", .dict .nil), (cs "the dict self.untagged_responses", cls "a new dict"), (cs "self.is_readonly", readonly)] →
   Got (fun z => IfV readonly w s0 z (fun s => z = (.ok (st "EXAMINE"), s)) fun s => z = (.ok (st "SELECT"), s)) y fun name s => Got (PlainAt name [.by_ "self._astring" box] w s) y fun r s => Unpack2 r w s y fun t d s =>
   Got (NeC t (st "OK") w s) y fun b s => IfV b w s y (fun s => y = (.ok (Dt.tupleV [t, d]), s.put [(cs "self.state", st "AUTH")])) fun s => ∀ s1, s1 = s.put [(cs "self.state", st "SELECTED")] →
     let Last (s : S) : Prop := GetK "untagged_responses" (st "EXISTS") w s y (fun v s => y = (.ok (Dt.tupleV [t, v]), s)) fun s => y = (.ok (Dt.tupleV [t, V.list [.none]]), s)

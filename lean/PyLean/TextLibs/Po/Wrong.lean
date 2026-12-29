@@ -49,7 +49,9 @@ theorem ptc_wrong3 : ¬L1 PutCmdAt (fun v => do let t ← octets (← coded v); 
 /-- The encoding is ASCII. -/
 theorem ptc_wrong4 : ¬L1 PutCmdAt (fun v => if v = st "é" then raise (valueX "x") else putCmd v) := ptc_wrong (st "é") [] (calm []) (by decide +kernel)
 /-- An encoding of self is not looked at. -/
-theorem ptc_wrong5 : ¬L1 PutCmdAt (fun v => unseen "self.encoding" (putCmd v)) := ptc_wrong (st "a") [.ok (b8 "x")] (calm [("self.encoding", st "latin-1")]) (by decide +kernel)
+theorem ptc_wrong5 : ¬L1 PutCmdAt (fun v => unseen "self.encoding" (putCmd v)) := ptc_wrong (st "é") [.ok (b8 "x")] (calm [("self.encoding", st "latin-1")]) (by decide +kernel)
+/-- Only one spelling of UTF-8 is known: the others are asked for by bytes(). -/
+theorem ptc_wrong9 : ¬L1 PutCmdAt (fun v w s => if s.attrs (cs "self.encoding") = some (st "utf8") then (do let _ ← call "bytes" [v, st "utf8"]; putCmd v : M V) w s else putCmd v w s) := ptc_wrong (st "a") [.ok (b8 "x")] (calm [("self.encoding", st "utf8")]) (by decide +kernel)
 /-- The text of the error is another one. -/
 theorem ptc_wrong6 : ¬L1 PutCmdAt (fun v => tryX (putCmd v) ["ValueError"] fun _ => raise (valueX "control characters")) := ptc_wrong (st "\n") [] (calm []) (by decide +kernel)
 /-- The answer of _putline is given. -/

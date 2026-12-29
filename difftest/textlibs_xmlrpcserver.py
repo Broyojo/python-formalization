@@ -198,12 +198,25 @@ def patched(w):
                  (V, "pydoc", types.SimpleNamespace(getdoc=w.fn("getdoc", thing))))
 
 
+def second(w, o, **gives):
+    """Now and then __init__ is called a second time, so that o has dicts from before"""
+    w.before = {n: g(w) for n, g in gives.items() if w.rng.random() < .5}
+    vars(o).update(w.before)
+
+
+def renewed(w, o):
+    """Which dicts of o are not those from before"""
+    return [(n, vars(o)[n] is not w.before.get(n)) for n in ("funcs", "dispatchers") if n in vars(o)]
+
+
 class D(V.SimpleXMLRPCDispatcher):
     """At a call funcs is changed in place, or another dict takes its place; this is always so where the names are listed, as a loop over a dict that changes is an error"""
     listed = False
 
     def __setattr__(self, n, v):
-        if n == "funcs" and "funcs" in vars(self) and not D.listed and NOW[0].rng.random() < .4:
+        if sys._getframe(1).f_code.co_filename == V.__file__:
+            super().__setattr__(n, v)
+        elif n == "funcs" and "funcs" in vars(self) and not D.listed and NOW[0].rng.random() < .4:
             self.funcs.clear()
             self.funcs.update(v)
         else:
@@ -238,7 +251,9 @@ def dispatcher(f, args, defaults=(), empty=False, member=thing):
         r = w.rng
         cl = M.subclass(w, D)
         o = cl.__new__(cl)
-        if not empty:
+        if empty:
+            second(w, o, funcs=funcs)
+        else:
             for n in FIELDS:
                 if M.there(w, o, .97):
                     setattr(o, n, (funcs if n == "funcs" else NEW[n])(w))
@@ -453,7 +468,9 @@ def handler(cls, f, args=lambda w: [], defaults=(), has=HAS, names=(), needs=(),
         base = getattr(V, cls)
         cl = type(r.choice([cls, "Sub", "é", r.choice(M.LONG), r.choice(M.LONG)]), (base,), {n: g for n, g in CALLED.items() if n != f and hasattr(base, n)})
         o = w.holder = cl.__new__(cl)
-        if not empty:
+        if empty:
+            second(w, o, **{n: g for n, g in (("funcs", funcs), ("dispatchers", the_dispatchers)) if n in (names or has)})
+        else:
             for n, g in has.items():
                 if n in ("rpc_paths", "encode_threshold") or n != "_dispatch" and M.there(w, o, .98) or r.random() < .3:
                     setattr(o, n, g(w))
@@ -656,7 +673,7 @@ WEIGHTS = {"docMarkup": 6, "docRoutine": 5, "docServer": 5, "generate": 6, "disp
 def gen_case(rng):
     op = rng.choices(list(OPS), [WEIGHTS.get(n, 1) for n in OPS])[0]
     w = NOW[0] = M.World(rng)
-    w.op = op
+    w.op, w.before = op, None
     M.start(w)
     M.MADE[0] = False
     bad, w.bad, w.ends = w.bad, 0, rng.choice([.3, .5])
@@ -679,6 +696,9 @@ def gen_case(rng):
         sys.set_int_max_str_digits(0)
     names, now = w.ends_of()
     for o, fields in holder:
+        if w.before is not None:
+            names += ["the dict self.funcs", "the dict self.dispatchers"]
+            now += [[{"m": "a new dict"}] if dict(renewed(w, o)).get(n) else None for n in ("funcs", "dispatchers")]
         names += ["self." + n for n in fields]
         now += [[val(getattr(o, n))] if n in vars(o) else None for n in fields]
     return {"mod": "textlibs", "fn": "xs.run", "op": op, "args": args, "left": left, "attrs": attrs, "script": w.script, "names": names, "_py": [r, w.log, now]}

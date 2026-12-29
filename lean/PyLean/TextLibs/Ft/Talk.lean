@@ -73,12 +73,10 @@ theorem sanitize_iff {v w s y} : SanitizeAt v w s y ↔ y = sanitize v w s := by
 
 /-! ### putline and putcmd (:195-207) -/
 def noEncoding (e : V) : X := typeX (cs "encode() argument 'encoding' must be str, not " ++ (if e = .none then cs "None" else kindOf e))
-/-- `t.encode(e)` for a text t. The codecs utf-8, latin-1 and ascii, in this spelling, are said. -/
-def textAs (t : T) (e : V) : M V := if e = st "utf-8" then toUtf8 t else if e = st "ascii" then toAscii t else if e = st "latin-1" then codedBy "latin-1" "ordinal not in range(256)" (· < 256) id t else
-  if (textOf e).isSome = false ∧ known e = true then raise (noEncoding e) else raise badShape
-def TextAs (t : T) (e : V) (s : S) (y : R V) : Prop := (e = st "utf-8" → ToUtf8 t s y) ∧ (¬e = st "utf-8" → (e = st "ascii" → ToAscii t s y) ∧ (¬e = st "ascii" → (e = st "latin-1" → CodedBy "latin-1" "ordinal not in range(256)" (· < 256) id t s y) ∧ (¬e = st "latin-1" →
-  ((textOf e).isSome = false ∧ known e = true → y = (.error (noEncoding e), s)) ∧ (¬((textOf e).isSome = false ∧ known e = true) → y = (.error badShape, s)))))
-theorem textAs_iff {t e w s y} : TextAs t e s y ↔ y = textAs t e w s := by unfold textAs; simp only [ite_run]; exact if_iff codedBy_iff (if_iff codedBy_iff (if_iff codedBy_iff (if_iff Iff.rfl Iff.rfl)))
+/-- `t.encode(e)` for a text t. The codecs utf-8, latin-1 and ascii are said, in every spelling that CPython knows without its registry. -/
+def textAs (t : T) (e : V) : M V := codedIn t e (if (textOf e).isSome = false ∧ known e = true then raise (noEncoding e) else raise badShape)
+def TextAs (t : T) (e : V) (s : S) (y : R V) : Prop := CodedIn t e s y (((textOf e).isSome = false ∧ known e = true → y = (.error (noEncoding e), s)) ∧ (¬((textOf e).isSome = false ∧ known e = true) → y = (.error badShape, s)))
+theorem textAs_iff {t e w s y} : TextAs t e s y ↔ y = textAs t e w s := codedIn_iff (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
 /-- `line.encode(self.encoding)`: encode is looked up before the encoding is read. -/
 def encodeL (line : V) : M V := onSome (textOf line) (fun t => do textAs t (← fa "encoding")) (do let f ← method ".encode" line []; callK f [← fa "encoding"] [])
 def EncodeL (line : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf line) (fun t => Fa s "encoding" y fun e => TextAs t e s y) (Got (Method ".encode" line [] [] w s) y fun f s => Fa s "encoding" y fun e => CallK f [e] [] w s y)

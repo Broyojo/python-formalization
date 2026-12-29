@@ -10,7 +10,7 @@ open PyLean.TextLibs.Bd (T)
 open PyLean.TextLibs.Pdb.Out.Dt.Pd.Os
 open PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Xs
 
-def attrsC : List String := ["self.state", "self.literal", "self.untagged_responses", "self.is_readonly", "self.user", "self.password", "self.sock", "self._imaplib_file", "self._tls_established", "Commands"]
+def attrsC : List String := ["the dict self.untagged_responses", "self.state", "self.literal", "self.untagged_responses", "self.is_readonly", "self.user", "self.password", "self.sock", "self._imaplib_file", "self._tls_established", "Commands"]
 def okN : A := .ok .none
 /-- The answer (typ, [x]) -/
 def ok2 (t : String) : A := .ok (Dt.tupleV [st t, V.list [b8 "x"]])
@@ -547,6 +547,8 @@ theorem selectC_wrong7 : ¬selectLaw (fun b r => do let u ← im "untagged_respo
 theorem selectC_wrong8 : ¬selectLaw (fun b r => do let (t, _) ← unpack2 (← selectA b r); return Dt.tupleV [t, V.list []]) := selectC_wrong none none (after (pair2 "OK") []) oldS (by decide +kernel)
 /-- The data of the command are given back, not EXISTS. -/
 theorem selectC_wrong9 : ¬selectLaw (fun b r => do let _ ← selectA b r; return pair2 "OK") := selectC_wrong none none (after (pair2 "OK") [("EXISTS", [b8 "3"])]) oldS (by decide +kernel)
+/-- `self.untagged_responses.clear()`: the dict that is there is emptied. -/
+theorem selectC_wrong10 : ¬selectLaw (fun b r => emptied "self.untagged_responses" (selectA b r)) := selectC_wrong none none (after (pair2 "OK") []) oldS (by decide +kernel)
 def enableLaw (p : V → M V) : Prop := ∀ (c : V) (w s), EnableAt c w s (p c w s)
 theorem enable_here : enableLaw enable := fun _ _ _ => enable_iff.2 rfl
 theorem enableC_wrong {p : V → M V} (c : V) (ws s) (hd : look attrsC (p c (tell ws) s) ≠ look attrsC (enable c (tell ws) s)) : ¬enableLaw p := fun L => law_wrong (fun _ _ _ => enable_iff) attrsC _ _ hd (L c _ _)

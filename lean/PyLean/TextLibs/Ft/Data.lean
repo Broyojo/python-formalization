@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Ft.Move
+import PyLean.UnicodeObj.TextCase
 
 /-! Lib/ftplib.py: the connection and the data connections (:109-163, :288-389, :421-591), in the frame of Pdb/Out.lean -/
 
@@ -422,17 +423,38 @@ theorem lastOf_iff {v w s y} : LastOf v w s y ↔ y = lastOf v w s := onSome_iff
     exact ⟨fun q => q.1 r x rfl, fun q => ⟨fun _ _ e => (by have := (List.append_inj' e rfl).2; cases this; exact q), fun e => absurd e (by simp)⟩⟩) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
 def noByte : X := valueX "byte must be in range(0, 256)"
 def notBytes (c : T) : X := typeX (cs "a bytes-like object is required, not '" ++ (c ++ cs "'"))
-/-- `x in b'\r\n'` -/
-def inCrlf (x : V) : M V := onSome (numOf x) (fun i => if 0 ≤ i ∧ i < 256 then return .bool (decide (i = 13 ∨ i = 10)) else raise noByte)
-  (onSome (rawOf x) (fun t => return .bool (decide (t <:+: [13, 10]))) (if known x = true then raise (notBytes (kindOf x)) else raise badShape))
-/-- A number is a byte; bytes are a part; an object is not said. -/
-def InCrlf (x : V) (_ : World) (s : S) (y : R V) : Prop := OnSome (numOf x) (fun i => (0 ≤ i ∧ i < 256 → y = (.ok (.bool (decide (i = 13 ∨ i = 10))), s)) ∧ (¬(0 ≤ i ∧ i < 256) → y = (.error noByte, s)))
-  (OnSome (rawOf x) (fun t => ((∃ a b, [13, 10] = a ++ (t ++ b)) → y = (.ok (.bool true), s)) ∧ (¬(∃ a b, [13, 10] = a ++ (t ++ b)) → y = (.ok (.bool false), s))) ((known x = true → y = (.error (notBytes (kindOf x)), s)) ∧ (¬known x = true → y = (.error badShape, s))))
-theorem inCrlf_iff {x w s y} : InCrlf x w s y ↔ y = inCrlf x w s := by
-  refine onSome_iff (fun i => by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl) (onSome_iff (fun t => ?_) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl))
+/-- i as a byte is one of CR and LF -/
+def byteCrlf (i : Int) : M V := if 0 ≤ i ∧ i < 256 then return .bool (decide (i = 13 ∨ i = 10)) else raise noByte
+def ByteCrlf (i : Int) (s : S) (y : R V) : Prop := (0 ≤ i ∧ i < 256 → y = (.ok (.bool (decide (i = 13 ∨ i = 10))), s)) ∧ (¬(0 ≤ i ∧ i < 256) → y = (.error noByte, s))
+theorem byteCrlf_iff {i w s y} : ByteCrlf i s y ↔ y = byteCrlf i w s := by unfold byteCrlf; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
+/-- The bytes t are a part of CR LF. -/
+def partCrlf (t : T) : M V := return .bool (decide (t <:+: [13, 10]))
+def PartCrlf (t : T) (s : S) (y : R V) : Prop := ((∃ a b, [13, 10] = a ++ (t ++ b)) → y = (.ok (.bool true), s)) ∧ (¬(∃ a b, [13, 10] = a ++ (t ++ b)) → y = (.ok (.bool false), s))
+theorem partCrlf_iff {t} {w : World} {s y} : PartCrlf t s y ↔ y = partCrlf t w s := by
   have e : (∃ a b, [13, 10] = a ++ (t ++ b)) ↔ t <:+: [13, 10] := ⟨fun ⟨a, b, h⟩ => ⟨a, b, by rw [List.append_assoc]; exact h.symm⟩, fun ⟨a, b, h⟩ => ⟨a, b, by rw [← h, List.append_assoc]⟩⟩
   show _ ↔ y = (.ok (.bool (decide (t <:+: [13, 10]))), s)
-  rw [e]; by_cases h : t <:+: [13, 10] <;> simp [h]
+  unfold PartCrlf; rw [e]; by_cases h : t <:+: [13, 10] <;> simp [h]
+/-- What an object is that gave no number: its bytes, or its exception -/
+def heldCrlf (x : V) : M V := do onSome (rawOf (← call "__buffer__" [x])) partCrlf (raise badShape)
+def HeldCrlf (x : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "__buffer__" [x] s) y fun b s => OnSome (rawOf b) (fun t => PartCrlf t s y) (y = (.error badShape, s))
+theorem heldCrlf_iff {x w s y} : HeldCrlf x w s y ↔ y = heldCrlf x w s := by unfold heldCrlf; rw [bind_run]; exact on_iff fun _ _ => onSome_iff (fun _ => partCrlf_iff) Iff.rfl
+/-- Every exception of `__index__` is passed over, and so is an answer that is no int (Objects/bytes_methods.c:488-511). -/
+def objCrlf (x : V) : M V := fun w s => match w.ask "index" [x] s with
+  | (.ok i, s) => onSome (numOf i) byteCrlf (heldCrlf x) w s
+  | (.error _, s) => heldCrlf x w s
+def ObjCrlf (x : V) (w : World) (s : S) (y : R V) : Prop := (∀ i s', w.ask "index" [x] s = (.ok i, s') → OnSome (numOf i) (fun i => ByteCrlf i s' y) (HeldCrlf x w s' y)) ∧ ∀ e s', w.ask "index" [x] s = (.error e, s') → HeldCrlf x w s' y
+theorem objCrlf_iff {x w s y} : ObjCrlf x w s y ↔ y = objCrlf x w s := by
+  unfold ObjCrlf objCrlf
+  rcases w.ask "index" [x] s with ⟨e | i, s'⟩
+  · exact ⟨fun q => heldCrlf_iff.1 (q.2 e s' rfl), fun q => ⟨fun _ _ e => (by cases e), fun _ _ e => (by cases e; exact heldCrlf_iff.2 q)⟩⟩
+  · have k : OnSome (numOf i) (fun i => ByteCrlf i s' y) (HeldCrlf x w s' y) ↔ _ := onSome_iff (fun _ => byteCrlf_iff) heldCrlf_iff
+    exact ⟨fun q => k.1 (q.1 i s' rfl), fun q => ⟨fun _ _ e => (by cases e; exact k.2 q), fun _ _ e => (by cases e)⟩⟩
+/-- `x in b'\r\n'` -/
+def inCrlf (x : V) : M V := onSome (numOf x) byteCrlf (onSome (rawOf x) partCrlf (if known x = true then raise (notBytes (kindOf x)) else fun w s => if subText x s = true then (.error (notBytes (objClass x s)), s) else objCrlf x w s))
+/-- A number is a byte, and bytes are a part. An object is asked for its index, and when it gives no number, for its buffer. An instance of a subclass of str has neither. -/
+def InCrlf (x : V) (w : World) (s : S) (y : R V) : Prop := OnSome (numOf x) (fun i => ByteCrlf i s y) (OnSome (rawOf x) (fun t => PartCrlf t s y) ((known x = true → y = (.error (notBytes (kindOf x)), s)) ∧ (¬known x = true →
+  (subText x s = true → y = (.error (notBytes (objClass x s)), s)) ∧ (¬subText x s = true → ObjCrlf x w s y))))
+theorem inCrlf_iff {x w s y} : InCrlf x w s y ↔ y = inCrlf x w s := onSome_iff (fun _ => byteCrlf_iff) (onSome_iff (fun _ => partCrlf_iff) (by rw [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl objCrlf_iff)))
 /-- The line with CR LF at its end; one CR or LF that stands there alone is taken away before. -/
 def withCrlf (buf : V) : M V := do
   let e ← sliceOf buf "[-2:]" fun l => l.drop (l.length - 2)
@@ -497,6 +519,15 @@ def dirL (args : List V) : M V := do
 def DirAt (args : List V) (w : World) (s : S) (y : R V) : Prop := Got (LastFn args w s) y fun p s => Got (fun x => OverA (BehindIf w) x p.1 (st "LIST") s) y fun c s => On (w.ask "self.retrlines" [c, p.2] s) y fun _ s => y = (.ok .none, s)
 theorem dirL_iff {a w s y} : DirAt a w s y ↔ y = dirL a w s := by
   unfold dirL; simp only [bind_run]; exact got_iff (fun _ => lastFn_iff) fun _ _ => got_iff (fun _ => overA_iff (body := behindIf) (fun _ _ _ _ => behindIf_iff) _ _ _) fun _ _ => on_iff fun _ _ => Iff.rfl
+/-- The member of l at the place n -/
+theorem place_iff {α : Type} {l : List α} {n : Nat} {P : α → Prop} {Q : Prop} : ((∀ a x b, l = a ++ x :: b → a.length = n → P x) ∧ (l.length ≤ n → Q)) ↔ OnSome l[n]? P Q := by
+  constructor
+  · intro ⟨h, k⟩
+    refine ⟨fun x e => ?_, fun e => k (List.getElem?_eq_none_iff.1 e)⟩
+    obtain ⟨lt, e⟩ := List.getElem?_eq_some_iff.1 e
+    exact h (l.take n) x (l.drop (n + 1)) (by rw [← e, ← List.drop_eq_getElem_cons lt, List.take_append_drop]) (by rw [List.length_take]; omega)
+  · intro ⟨h, k⟩
+    exact ⟨fun a x b e q => h x (by rw [e, ← q]; simp), fun q => k (List.getElem?_eq_none_iff.2 q)⟩
 /-- What stands before the first c and behind it; all and nothing without a c -/
 def halved (c : Nat) (t : T) : T × T := (cutAt c t).getD (t, [])
 def Halved (c : Nat) (t a b : T) : Prop := (t = a ++ c :: b ∧ c ∉ a) ∨ (c ∉ t ∧ a = t ∧ b = [])
@@ -524,9 +555,14 @@ theorem halved_iff {c t a b} : Halved c t a b ↔ (a, b) = halved c t := by
       · rw [cutAt_iff.2 k] at e; cases e
       · rfl
     · intro k; cases k; exact .inr ⟨n, rfl, rfl⟩
-/-- The name of a fact in small letters, and its value -/
-def factOf (f : T) : V × V := (.str ((halved 61 f).1.flatMap UnicodeObj.toLowerFull), .str (halved 61 f).2)
-def FactOf (f : T) (p : V × V) : Prop := ∀ k v, Halved 61 f k v → p = (.str (k.flatMap UnicodeObj.toLowerFull), .str v)
+/-- `t.lower()` behind the characters b, of which the nearest is the first: each character by itself, but for the capital sigma, which is ς at the end of a word and σ elsewhere (`final_sigma`, UnicodeObj/TextCase.lean). -/
+def loweredBehind : T → T → T
+  | _, [] => []
+  | b, c :: r => (if c = 0x3A3 then [if UnicodeObj.finalSigma b r = true then 0x3C2 else 0x3C3] else UnicodeObj.toLowerFull c) ++ loweredBehind (c :: b) r
+def lowered (t : T) : T := loweredBehind [] t
+/-- The name of a fact in small letters, and its value as it is -/
+def factOf (f : T) : V × V := (.str (lowered (halved 61 f).1), .str (halved 61 f).2)
+def FactOf (f : T) (p : V × V) : Prop := ∀ k v, Halved 61 f k v → p = (.str (lowered k), .str v)
 theorem factOf_iff {f p} : FactOf f p ↔ p = factOf f := ⟨fun h => h _ _ (halved_iff.2 rfl), fun h k v e => by have := halved_iff.1 e; rw [h]; unfold factOf; rw [← this]⟩
 def Facts : List T → List (V × V) → Prop | [], l => l = [] | f :: r, l => ∀ p, FactOf f p → ∃ m, l = p :: m ∧ Facts r m
 theorem facts_iff : ∀ l m, Facts l m ↔ m = l.map factOf
@@ -534,41 +570,50 @@ theorem facts_iff : ∀ l m, Facts l m ↔ m = l.map factOf
   | f :: r, m => by
     unfold Facts; simp only [factOf_iff, forall_eq, facts_iff r, List.map_cons]
     exact ⟨fun ⟨_, e, h⟩ => by rw [e, h], fun e => ⟨_, e, rfl⟩⟩
-/-- `yield (name, entry)`. A capital sigma, whose small letter depends on what stands around it, is not said. -/
-def entryOf (h : T × T) : M V := if 0x3A3 ∈ h.1 then raise badShape else call "yield" [Dt.tupleV [.str h.2, dictV (((Dt.splitC 59 h.1.dropLast).map factOf).foldl (fun a p => store id p.1 p.2 a) [])]]
+/-- `yield (name, entry)` -/
+def entryOf (h : T × T) : M V := call "yield" [Dt.tupleV [.str h.2, dictV (((Dt.splitC 59 h.1.dropLast).map factOf).foldl (fun a p => store id p.1 p.2 a) [])]]
 def oneEntry (line : T) : M V := entryOf (halved 32 (endless line))
-/-- The name stands behind the first blank. What is before it, without its last character, are the facts, with ';' between two of them; a name that comes twice has its last value. -/
-def OneEntry (line : T) (w : World) (s : S) (y : R V) : Prop := ∀ t, Endless line t → ∀ a name, Halved 32 t a name → (0x3A3 ∈ a → y = (.error badShape, s)) ∧
-  (¬0x3A3 ∈ a → ∀ fs, Dt.Parts 59 a.dropLast fs → ∀ ps, Facts fs ps → ∀ d, Stored ps [] d → y = w.ask "yield" [Dt.tupleV [.str name, dictV d]] s)
+/-- The name stands behind the first blank. What is before it, without its last character, are the facts, with ';' between two of them; a name that comes twice has its last value. The dict is a new one for each line. -/
+def OneEntry (line : T) (w : World) (s : S) (y : R V) : Prop := ∀ t, Endless line t → ∀ a name, Halved 32 t a name → ∀ fs, Dt.Parts 59 a.dropLast fs → ∀ ps, Facts fs ps → ∀ d, Stored ps [] d → y = w.ask "yield" [Dt.tupleV [.str name, dictV d]] s
 theorem oneEntry_iff {l w s y} : OneEntry l w s y ↔ y = oneEntry l w s := by
   unfold OneEntry oneEntry
   simp only [endless_iff, forall_eq, Dt.parts_iff, facts_iff, stored_iff]
-  refine Iff.trans ⟨fun q => q (halved 32 (endless l)).1 (halved 32 (endless l)).2 (halved_iff.2 rfl), fun q a b h => ?_⟩ ?_
-  · have e := halved_iff.1 h; rw [← e] at q; exact q
-  · unfold entryOf; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
-def entries : List V → M V
-  | [] => return .none
-  | v :: l => onSome (textOf v) (fun t => do let _ ← oneEntry t; entries l) (raise badShape)
-def EntriesAt (w : World) (y : R V) : List V → S → Prop
-  | [], s => y = (.ok .none, s)
-  | v :: l, s => OnSome (textOf v) (fun t => Got (OneEntry t w s) y fun _ s => EntriesAt w y l s) (y = (.error badShape, s))
-theorem entries_iff {w y} : ∀ l s, EntriesAt w y l s ↔ y = entries l w s
-  | [], _ => Iff.rfl
-  | v :: l, s => onSome_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => oneEntry_iff) fun _ _ => entries_iff l _) Iff.rfl
-def mlsd (path facts : V) : M V := inGen do
+  refine Iff.trans ⟨fun q => q (halved 32 (endless l)).1 (halved 32 (endless l)).2 (halved_iff.2 rfl), fun q a b h => ?_⟩ Iff.rfl
+  have e := halved_iff.1 h; rw [← e] at q; exact q
+/-- `for line in lines` from the place i on, n lines at most: the list is read again at each turn, as a yield can change it. -/
+def entries : Nat → Nat → M V
+  | 0, _ => raise fuelX
+  | n + 1, i => do
+    let l ← listNow "lines"
+    onSome (listOf l) (fun l => onSome l[i]? (fun v => onSome (textOf v) (fun t => do let _ ← oneEntry t; entries n (i + 1)) (raise badShape)) (return .none)) (raise badShape)
+def EntriesAt (w : World) (y : R V) : Nat → Nat → S → Prop
+  | 0, _, s => y = (.error fuelX, s)
+  | n + 1, i, s => ∀ l, l = (s.attrs (cs "lines")).getD .nil → OnSome (listOf l) (fun l => (∀ a v b, l = a ++ v :: b → a.length = i → OnSome (textOf v) (fun t => Got (OneEntry t w s) y fun _ s => EntriesAt w y n (i + 1) s) (y = (.error badShape, s))) ∧
+    (l.length ≤ i → y = (.ok .none, s))) (y = (.error badShape, s))
+theorem entries_iff {w y} : ∀ n i s, EntriesAt w y n i s ↔ y = entries n i w s
+  | 0, _, _ => Iff.rfl
+  | n + 1, i, s => by
+    unfold EntriesAt entries; simp only [forall_eq]
+    exact onSome_iff (fun _ => place_iff.trans (onSome_iff (fun _ => onSome_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => oneEntry_iff) fun _ _ => entries_iff n _ _) Iff.rfl) Iff.rfl)) Iff.rfl
+theorem le_some {α β : Type} {o : Option α} {p p' : α → M β} {q q' : M β} (h1 : ∀ a, Le (p a) (p' a)) (h2 : Le q q') : Le (onSome o p q) (onSome o p' q') := by cases o; exact h2; exact h1 _
+theorem entries_le : ∀ n i, Le (entries n i) (entries (n + 1) i)
+  | 0, _ => le_none _
+  | n + 1, i => le_bind (le_refl _) fun _ => le_some (fun _ => le_some (fun _ => le_some (fun _ => le_bind (le_refl _) fun _ => entries_le n _) (le_refl _)) (le_refl _)) (le_refl _)
+def mlsd (n : Nat) (path facts : V) : M V := inGen do
   let _ ← ifV facts (do let t ← joinM' [59] facts; call "self.sendcmd" [.str (cs "OPTS MLST " ++ (t ++ [59]))]) (return .none)
   let c ← ifV path (do let t ← pctOne strN path; return .str (cs "MLSD " ++ t)) (return st "MLSD")
   set "lines" .nil
   let _ ← call "self.retrlines" [c, cls "lines.append"]
-  let l ← listNow "lines"
-  onSome (listOf l) entries (raise badShape)
+  entries n 0
 /-- All that a loop over the generator does; each yield is a call, which may raise. -/
-def MlsdAt (path facts : V) (w : World) (s : S) (y : R V) : Prop := InGen (fun y => Got (fun x => IfV facts w s x (fun s => Got (JoinAt' (cs ";") facts w s) x fun t s => x = w.ask "self.sendcmd" [.str (cs "OPTS MLST " ++ (t ++ cs ";"))] s) fun s => x = (.ok .none, s)) y fun _ s =>
+def MlsdAt (n : Nat) (path facts : V) (w : World) (s : S) (y : R V) : Prop := InGen (fun y => Got (fun x => IfV facts w s x (fun s => Got (JoinAt' (cs ";") facts w s) x fun t s => x = w.ask "self.sendcmd" [.str (cs "OPTS MLST " ++ (t ++ cs ";"))] s) fun s => x = (.ok .none, s)) y fun _ s =>
   Got (fun x => IfV path w s x (fun s => PctOne (fun v K => StrN v w s x K) path s x fun t s => x = (.ok (.str (cs "MLSD " ++ t)), s)) fun s => x = (.ok (st "MLSD"), s)) y fun c s => On (w.ask "self.retrlines" [c, cls "lines.append"] (s.put [(cs "lines", .nil)])) y fun _ s =>
-  ∀ l, l = (s.attrs (cs "lines")).getD .nil → OnSome (listOf l) (fun l => EntriesAt w y l s) (y = (.error badShape, s))) y
-theorem mlsd_iff {p f w s y} : MlsdAt p f w s y ↔ y = mlsd p f w s := by
+  EntriesAt w y n 0 s) y
+theorem mlsd_iff {n p f w s y} : MlsdAt n p f w s y ↔ y = mlsd n p f w s := by
   refine inGen_iff fun y => ?_
   simp only [bind_run, set_run, then_ok, forall_eq]
   exact got_iff (fun _ => ifV_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => joinM'_iff) fun _ _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ =>
-    got_iff (fun x => ifV_iff (fun s => by rw [bind_run]; exact pctOne_iff (w := w) (f := strN) (F := fun v K => StrN v w s x K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ => on_iff fun _ _ => onSome_iff (fun _ => entries_iff _ _) Iff.rfl
+    got_iff (fun x => ifV_iff (fun s => by rw [bind_run]; exact pctOne_iff (w := w) (f := strN) (F := fun v K => StrN v w s x K) (fun _ _ _ h => strN_iff h) fun _ _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ => on_iff fun _ _ => entries_iff _ _ _
+theorem mlsd_settled (p f : V) : Settled fun n => mlsd n p f :=
+  settled fun n => le_try (by decide) (le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => entries_le n 0) fun _ => le_refl _
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft

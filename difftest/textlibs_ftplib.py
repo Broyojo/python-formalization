@@ -196,7 +196,7 @@ for _n in ALL:
 Machine.__name__ = "FTP"
 STATE = {"debugging": lambda w: w.rng.choice([0, 0, 1, 2, 2, 3, True, False]) if w.rng.random() < .95 else thing(w), "host": thing, "port": thing,
          "maxline": lambda w: w.rng.choice([5, 5, 0, -1, 8192, True]) if w.rng.random() < .8 else w.rng.choice([-10 ** 4300, None, "a", 4, thing(w), I.It(w)]), "sock": lambda w: None if w.rng.random() < .15 else tool(w), "file": lambda w: None if w.rng.random() < .1 else tool(w), "welcome": welcome,
-         "passiveserver": X.truth, "trust_server_pasv_ipv4_address": X.truth, "encoding": lambda w: w.rng.choice(["utf-8", "utf-8", "latin-1", "ascii"]) if w.rng.random() < .9 else w.rng.choice([None, 5, b"utf-8", []]), "lastresp": lambda w: "200"}
+         "passiveserver": X.truth, "trust_server_pasv_ipv4_address": X.truth, "encoding": lambda w: w.rng.choice(["utf-8", "utf-8", "latin-1", "ascii", I.spelled(w), I.spelled(w)]) if w.rng.random() < .9 else w.rng.choice([None, 5, b"utf-8", []]), "lastresp": lambda w: "200"}
 KEPT = list(STATE)
 STATE |= {"af": lambda w: w.rng.choice([2, 2, 2, 10, 10, 1, True, None, "2", [2]]) if w.rng.random() < .9 else thing(w)}
 CLASS = {"debugging", "host", "port", "maxline", "sock", "file", "welcome", "passiveserver", "trust_server_pasv_ipv4_address"}

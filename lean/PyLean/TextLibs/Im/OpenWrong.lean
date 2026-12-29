@@ -12,7 +12,7 @@ open PyLean.TextLibs.Bd (T)
 open PyLean.TextLibs.Pdb.Out.Dt.Pd.Os
 open PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Xs
 
-def attrsO : List String := ["self.debug", "self.state", "self.literal", "self.tagged_commands", "self.untagged_responses", "self.continuation_response", "self._idle_responses", "self._idle_capture", "self.is_readonly", "self.tagnum", "self._tls_established", "self._readbuf", "self.utf8_enabled", "self._encoding",
+def attrsO : List String := ["the dict self._cmd_log", "the dict self.tagged_commands", "the dict self.untagged_responses", "self.debug", "self.state", "self.literal", "self.tagged_commands", "self.untagged_responses", "self.continuation_response", "self._idle_responses", "self._idle_capture", "self.is_readonly", "self.tagnum", "self._tls_established", "self._readbuf", "self.utf8_enabled", "self._encoding",
   "self.Literal", "self.Untagged_status", "self.tagpre", "self.tagre", "self._cmd_log_len", "self._cmd_log_idx", "self._cmd_log", "self.welcome", "self.PROTOCOL_VERSION", "self.host", "self.port", "self.sock", "self._imaplib_file"]
 /-- Left out: '', 143 and None -/
 def Addressed (At : V → V → V → World → S → R V → Prop) (p : O → O → O → M V) : Prop := ∀ h q t h' q' t', Arg h (st "") h' → Arg q (.int 143) q' → Arg t .none t' → ∀ w s, At h' q' t' w s (p h q t w s)
@@ -49,6 +49,9 @@ theorem ini_wrong5 : ¬Addressed ImapInitAt (fun h p t => unseen "Debug" (initO 
 theorem ini_wrong6 : ¬Addressed ImapInitAt (fun h p t => tryX (initO h p t) ["KeyboardInterrupt"] fun e => do let _ ← call "self.shutdown"; raise e) := ini_wrong none none none [okN, okN, .error (builtinX "KeyboardInterrupt" [])] e0 (by decide +kernel)
 /-- The state is that of a connection. -/
 theorem ini_wrong7 : ¬Addressed ImapInitAt (fun h p t => do let r ← initO h p t; set "self.state" (st "NONAUTH"); return r) := ini_wrong none none none [] e0 (by decide +kernel)
+/-- Dicts of the class are emptied. -/
+theorem ini_wrong8 : ¬Addressed ImapInitAt (fun h p t => emptied "self.tagged_commands" (initO h p t)) := ini_wrong none none none [] e0 (by decide +kernel)
+theorem ini_wrong9 : ¬Addressed ImapInitAt (fun h p t => emptied "self.untagged_responses" (initO h p t)) := ini_wrong none none none [] e0 (by decide +kernel)
 theorem mda_wrong {p} (d : look attrsO (p (tell []) e0) ≠ look attrsO (modeAscii (tell []) e0)) : ¬L0 ModeAsciiAt p := no0 modeAscii_iff attrsO _ _ d
 /-- The other mode -/
 theorem mda_wrong1 : ¬L0 ModeAsciiAt modeUtf8 := mda_wrong (by decide +kernel)
@@ -86,6 +89,8 @@ theorem con_wrong6 : ¬L0 ImapConnectAt (do let r ← imapConnect; set "self._cm
 theorem con_wrong7 : ¬L0 ImapConnectAt (relog "self._refresh_capabilities" (fun c => { c with kw := [] }) imapConnect) := con_wrong [.ok (.int 4096), .ok (b8 "x")] (met okU (Dt.tupleV [st "IMAP4REV1"])) (by decide +kernel)
 /-- The tag is told at debug 0 too. -/
 theorem con_wrong8 : ¬L0 ImapConnectAt (do let _ ← call "self._mesg" [st "new IMAP4 connection, tag=b'BAAA'"]; imapConnect) := con_wrong [.ok (.int 4096), .ok (b8 "x")] (met okU (Dt.tupleV [st "IMAP4REV1"])) (by decide +kernel)
+/-- The dict _cmd_log that is there, which may be one of all objects, is emptied. -/
+theorem con_wrong9 : ¬L0 ImapConnectAt (emptied "self._cmd_log" imapConnect) := con_wrong [.ok (.int 4096), .ok (b8 "x")] (met okU (Dt.tupleV [st "IMAP4REV1"])) (by decide +kernel)
 def cmds : S := have_ [("Commands", dictV [(st "FETCH", Dt.tupleV [st "SELECTED"])])]
 theorem gta_wrong {p : V → M V} (v l) (d : look attrsO (p v (tell l) cmds) ≠ look attrsO (imapGetattr v (tell l) cmds)) : ¬L1 ImapGetattrAt p := no1 imapGetattr_iff v attrsO _ _ d
 /-- The name is looked up as it is. -/

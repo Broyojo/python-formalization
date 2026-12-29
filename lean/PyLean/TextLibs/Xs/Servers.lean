@@ -22,10 +22,10 @@ theorem serverInit_iff {x h l a e b u w s y} : ServerInitAt x h l a e b u w s y 
   exact got_iff (fun _ => dispInit_iff) fun _ _ => on_iff fun _ _ => Iff.rfl
 def pathsInit (addr handler logRequests allow_none encoding bind use_builtin_types : V) : M V := do
   let _ ← serverInit addr handler logRequests allow_none encoding bind use_builtin_types
-  puts [(cs "self.dispatchers", dictV []), (cs "self.allow_none", allow_none)]
+  puts [(cs "self.dispatchers", dictV []), (cs "the dict self.dispatchers", cls "a new dict"), (cs "self.allow_none", allow_none)]
   ifV encoding (putA "self.encoding" encoding) (putA "self.encoding" (st "utf-8"))
-/-- All that a SimpleXMLRPCServer does, then no dispatchers, and allow_none and the encoding once more -/
-def PathsInitAt (addr h l a e b u : V) (w : World) (s : S) (y : R V) : Prop := Got (ServerInitAt addr h l a e b u w s) y fun _ s => IfV e w (s.put [(cs "self.dispatchers", dictV []), (cs "self.allow_none", a)]) y
+/-- All that a SimpleXMLRPCServer does, then no dispatchers, in a new dict, and allow_none and the encoding once more -/
+def PathsInitAt (addr h l a e b u : V) (w : World) (s : S) (y : R V) : Prop := Got (ServerInitAt addr h l a e b u w s) y fun _ s => IfV e w (s.put [(cs "self.dispatchers", dictV []), (cs "the dict self.dispatchers", cls "a new dict"), (cs "self.allow_none", a)]) y
   (fun s => y = (.ok .none, s.put [(cs "self.encoding", e)])) fun s => y = (.ok .none, s.put [(cs "self.encoding", st "utf-8")])
 theorem pathsInit_iff {x h l a e b u w s y} : PathsInitAt x h l a e b u w s y ↔ y = pathsInit x h l a e b u w s := by
   unfold pathsInit; rw [bind_run]
@@ -153,7 +153,7 @@ def docServerInit (addr handler logRequests allow_none encoding bind use_builtin
 def DocServerInitAt (addr h l a e b u : V) (w : World) (s : S) (y : R V) : Prop := Got (ServerInitAt addr h l a e b u w s) y fun _ s => y = (.ok .none, s.put newDocs)
 theorem docServerInit_iff {x h l a e b u w s y} : DocServerInitAt x h l a e b u w s y ↔ y = docServerInit x h l a e b u w s := by unfold docServerInit; rw [bind_run]; exact got_iff (fun _ => serverInit_iff) fun _ _ => Iff.rfl
 def docCgiInit : M V := do let _ ← dispInit (.bool false) .none (.bool false); generatorInit
-def DocCgiInitAt (w : World) (s : S) (y : R V) : Prop := y = (.ok .none, ((s.put [(cs "self.funcs", dictV []), (cs "self.instance", .none), (cs "self.allow_none", .bool false)]).put [(cs "self.encoding", st "utf-8"), (cs "self.use_builtin_types", .bool false)]).put newDocs)
+def DocCgiInitAt (w : World) (s : S) (y : R V) : Prop := y = (.ok .none, ((s.put [(cs "self.funcs", dictV []), (cs "the dict self.funcs", cls "a new dict"), (cs "self.instance", .none), (cs "self.allow_none", .bool false)]).put [(cs "self.encoding", st "utf-8"), (cs "self.use_builtin_types", .bool false)]).put newDocs)
 theorem docCgiInit_iff {w s y} : DocCgiInitAt w s y ↔ y = docCgiInit w s := by
   refine iff_of_eq (congrArg (y = ·) ?_)
   have h := (dispInit_iff (a := .bool false) (e := .none) (b := .bool false) (w := w) (s := s) (y := dispInit (.bool false) .none (.bool false) w s)).2 rfl

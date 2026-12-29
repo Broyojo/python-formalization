@@ -148,7 +148,7 @@ for _c in Machine, Secured:
         setattr(_c, _n, I.called(_n))
 Machine.__name__, Secured.__name__ = "POP3", "POP3_SSL"
 STATE = {"_debugging": lambda w: w.rng.choice([0, 0, 0, 1, 2, 2, True, False]) if w.rng.random() < .95 else thing(w), "sock": lambda w: None if w.rng.random() < .1 else tool(w), "file": lambda w: None if w.rng.random() < .1 else tool(w), "welcome": greeting, "host": thing, "port": thing,
-         "_tls_established": lambda w: False if w.rng.random() < .8 else X.truth(w), "encoding": lambda w: w.rng.choice(["UTF-8", "latin-1", "ascii"]) if w.rng.random() < .8 else w.rng.choice([5, None, "a\0", "\ud800", "x\ud800\udc00\0", b"UTF-8", [], (), True, tool(w)]), "context": tool}
+         "_tls_established": lambda w: False if w.rng.random() < .8 else X.truth(w), "encoding": lambda w: w.rng.choice(["UTF-8", "latin-1", "ascii", I.spelled(w), I.spelled(w), "cp1252", "utf-16", "u8", "iso-8859-15"]) if w.rng.random() < .8 else w.rng.choice([5, None, "a\0", "\ud800", "x\ud800\udc00\0", b"UTF-8", [], (), True, tool(w)]), "context": tool}
 KEPT = list(STATE)
 
 
@@ -182,7 +182,7 @@ SEEN = collections.Counter()
 
 def bytes_(w):
     def f(x, e):
-        if issubclass(type(e), P.Obj) or type(e) is str and e.isascii() and "\0" not in e and (issubclass(type(x), P.Obj) or type(x) is str and e != "UTF-8"):
+        if issubclass(type(e), P.Obj) or type(e) is str and not any("\ud800" <= c < "\ue000" for c in e) and "\0" not in e and (issubclass(type(x), P.Obj) or type(x) is str and e not in I.SPELLINGS):
             return w.call("bytes", (x, e), {}, lambda w: w.rng.choice([b"a", b"\x00", b"", bytearray(b"b"), "a", None, tool(w)]))
         return bytes(x, e)
     return f

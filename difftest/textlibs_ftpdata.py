@@ -137,6 +137,7 @@ class Tool(F.Tool):
     __enter__, __exit__ = method("__enter__", lambda w: tool(w)), leave
     split = method("split", lambda w: texts(w) if w.rng.random() < .8 else thing(w))
     __ge__ = lambda self, o: self.w.call(">=", (self, o), {}, X.truth)
+    __index__ = lambda self: self.w.call("index", (self,), {}, lambda w: w.rng.choice([13, 10, 13, 10, 97, 0, 255, 256, 300, -1, 10 ** 30, "a", None, b"\n"])) if self.w.op == "storlines" else super().__index__()
 
 
 def tool(w):
@@ -148,6 +149,12 @@ F.Wrapper.__call__ = method("call", lambda w: w.made(w))
 wrapper = F.wrapper
 
 
+def word(w):
+    x = I.Word(w, "\n")
+    w.more.append(["type of %d" % x.n, "Word"])
+    return x
+
+
 def line(w):
     """What readline gives: a text for retrlines, bytes for storlines"""
     r = w.rng
@@ -157,7 +164,7 @@ def line(w):
     if k < .9:
         s = r.choice(["", "a", "ab", "é'", "a" * r.choice([3, 4, 5, 6, 7, 8190, 8192, 8193]), "\r", "a\r"]) + r.choice(["\r\n", "\r\n", "\n", "\r", "", "\n\r"])
         return s if (w.op == "retrlines") == (r.random() < .95) else s.encode("latin-1") if r.random() < .8 else bytearray(s, "latin-1")
-    return r.choice([["a"], ["a", "\n"], [b"\r", b"\n"], [13, 10], [10], [300], [-1], ("\n",), (b"\r\n",), (b"a",), ([1],), (None,), (True,), None, 5]) if k < .95 else tool(w)
+    return r.choice([["a"], ["a", "\n"], [b"\r", b"\n"], [13, 10], [10], [300], [-1], ("\n",), (b"\r\n",), (b"a",), ([1],), (None,), (True,), None, 5, [tool(w)], (tool(w),), [b"a", tool(w)], [word(w)]]) if k < .95 else tool(w)
 
 
 F.Reader.__call__ = method("call", line)
@@ -174,6 +181,7 @@ class World(F.World):
             if n != "retrlines":
                 return w.call("self." + n, a, k, give, [*F.ERRS, OSError, EOFError, ValueError])
             told = w.op in LISTS
+            w.kept = a[1] if w.op == "mlsd" else None
             for _ in range(r.randrange(5) if told else 0):
                 a[1](fact(w) if w.op == "mlsd" else r.choice(["a", "", "é b", b"a", None]))
             try:
@@ -187,7 +195,7 @@ class World(F.World):
 
 def fact(w):
     r = w.rng
-    one = lambda: r.choice(["type", "Type", "SIZE", "size", "\u0130x", "", "perm", "\xc9", "\u03a3" if r.random() < .1 else "a"]) + r.choice(["=", "=", "=", "=", "", "=="]) + r.choice(["dir", "5", "", "a=b", "É"])
+    one = lambda: r.choice(["type", "Type", "SIZE", "size", "\u0130x", "", "perm", "\xc9", "\u03a3", "A\u03a3", "A\u03a3b", "a.\u03a3", "\u03a3\u0301 \u03a3".replace(" ", "."), "a"]) + r.choice(["=", "=", "=", "=", "", "=="]) + r.choice(["dir", "5", "", "a=b", "É", "A\u03a3"])
     return r.choice([";", ";", ";", ";", ""]).join(one() for _ in range(r.randrange(5))) + r.choice([";", ";", ";", "", ";;"]) + r.choice([" ", " ", " ", "", "  "]) + r.choice(["name", "a b", "", "é;x=y", "."]) + r.choice(["", "", "\r\n", "\n", "\r", "\r\r"])
 
 
@@ -305,7 +313,15 @@ def drive(w, g):
         except StopIteration:
             return None
         try:
-            w.call("yield", (v,), {}, None)
+            try:
+                w.call("yield", (v,), {}, None)
+            finally:
+                if w.kept is not None and w.rng.random() < .25:  # a callback that was kept adds a line, or takes some away
+                    if w.rng.random() < .8:
+                        w.kept(fact(w))
+                    else:
+                        del w.kept.__self__[w.rng.randrange(3):]
+                    w.script[-1][2].append(["lines", val(w.kept.__self__)])
         except BaseException as e:
             g.throw(e)
 
@@ -316,8 +332,9 @@ def gen_case(rng):
     sys.set_int_max_str_digits(0)
     w = X.NOW[0] = World(rng)
     w.table, w.op, w.once, w.words, w.pair, w.right, w.code, w.lines, w.hid, w.made = None, op, True, True, None, None, None, [], False, made
-    w.octets, w.part = lambda w: rng.choice([b"a", b""]), lambda w: rng.choice(["150", "125", "227", "226", "\r\n", "\n", "a", b"\r\n", b"\n", b"a", "", None, 5]) if rng.random() < .9 else tool(w)
-    w.member = lambda w: rng.choice([13, 10, 97, 300, -1, True, "\n", b"\n", b"\r\n", b"ab", None, []]) if op == "storlines" else rng.choice(["1", "2", "3", "", 5, None, tool(w)])
+    w.octets, w.part = lambda w: rng.choice([b"a", b""] if op != "storlines" else [b"a", b"", b"\r\n", b"\r", b"\n", b"\n\r", bytearray(b"\n")]), lambda w: rng.choice(["150", "125", "227", "226", "\r\n", "\n", "a", b"\r\n", b"\n", b"a", "", None, 5]) if rng.random() < .9 else tool(w)
+    w.member = lambda w: rng.choice([13, 10, 97, 300, -1, True, "\n", b"\n", b"\r\n", b"ab", None, [], tool(w), tool(w), word(w)]) if op == "storlines" else rng.choice(["1", "2", "3", "", 5, None, tool(w)])
+    w.kept = None
     M.start(w)
     M.MADE[0] = False
     bad, w.bad, w.ends = w.bad, 0, rng.choice([.3, .5])
@@ -387,8 +404,6 @@ def gen_case(rng):
             sys.modules["netrc"] = kept
     if w.hid:
         return None  # an __exit__ of the listening socket that hides an exception, or one that gets the slice of a dict, which are limits of the entry
-    if op == "mlsd" and any("\u03a3" in l for c in w.script for n, v in c[2] if n == "lines" for l in v if type(l) is str):
-        return None  # the small letter of a capital sigma, which is a limit of the entry
     now = [missing, refusal] + [[val(vars(o)[n])] if o is not None and n in vars(o) else None for n in KEPT] + [[val(world.argv)] if op == "test" else None]
     return {"mod": "textlibs", "fn": "ft.run", "op": op, "args": given, "left": left, "attrs": attrs, "script": w.script, "names": ["the missing key", "the refusal"] + ["self." + n for n in KEPT] + ["sys.argv"], "_py": [r, w.log, now]}
 

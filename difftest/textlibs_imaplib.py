@@ -256,6 +256,14 @@ def encoding(w):
     return w.rng.choice(["ascii", "ascii", "utf-8"]) if w.rng.random() < .9 else w.rng.choice(["latin-1", "UTF-8", None, obj(w)])
 
 
+# Spellings of the names of the three codecs, written out here and not computed
+SPELLINGS = ["utf-8", "UTF-8", "utf8", "UTF8", "utf_8", "Utf 8", "-utf--8-", "utf-8\xe9", "latin-1", "latin1", "Latin-1", "LATIN_1", "iso-8859-1", "ISO8859-1", "iso8859_1", "ascii", "ASCII", "us-ascii", "US_ASCII"]
+
+
+def spelled(w):
+    return w.rng.choice(SPELLINGS)
+
+
 def made_bytes(w):
     def f(x, e):
         if type(x) is str and type(e) is str and e in ("ascii", "utf-8"):
@@ -503,8 +511,12 @@ class Machine(V.IMAP4):
                 old.update(v)
                 return
             self.w.swap("self." + n, old, v)
+            self.w.fresh.discard(n)
             vars(self)[n] = v
         else:
+            if n in DICTS and sys._getframe(1).f_code.co_filename == V.__file__:
+                assert v is not old
+                self.w.fresh.add(n)  # a dict that the module has made
             super().__setattr__(n, v)
 
 
@@ -927,7 +939,7 @@ MACHINE |= {"sslInit": machine("__init__", lambda w: [], [], [*ADDRESS, ("ssl_co
 
 
 class Quiet:
-    gives = lambda self, *a: None
+    gives, fresh = lambda self, *a: None, set()
 
 
 class Client(It):
@@ -1133,7 +1145,7 @@ WEIGHTS = {"read": 14, "readline": 12, "connect": 14, "shutdown": 7, "mesg": 7, 
 def gen_case(rng):
     op = rng.choices(list(OPS), [WEIGHTS.get(n, 3) for n in OPS])[0]
     w = X.NOW[0] = M.World(rng)
-    w.table = None
+    w.table, w.fresh = None, set()
     w.op, w.once, w.words, w.pair, w.octets, w.part, w.member = op, False, False, None, bytes_of, flat, letters
     M.start(w)
     M.MADE[0] = False
@@ -1162,6 +1174,11 @@ def gen_case(rng):
     finally:
         sys.set_int_max_str_digits(0)
     names, now = w.ends_of()
+    if op in ("select", "connect", "init"):
+        which = {p: i for p, i, _ in w.formers}
+        for n in DICTS:
+            names.append("the dict self." + n)
+            now.append([{"m": "a new dict"}] if n in w.fresh else [{"i": which["self." + n]}] if "self." + n in which else None)
     if op in MACHINE:
         names.append("the missing key")
         now.append(missing)

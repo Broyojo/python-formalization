@@ -56,10 +56,10 @@ def coded (v : V) : M V := do
   onSome (textOf e) (fun n => do
     let _ ← toUtf8 n
     if 0 ∈ n then raise nullX else
-      onSome (textOf v) (fun t => if e = st "UTF-8" then toUtf8 t else call "bytes" [v, e]) (if known v = true then raise (typeX (cs "encoding without a string argument")) else call "bytes" [v, e]))
+      onSome (textOf v) (fun t => codedIn t e (call "bytes" [v, e])) (if known v = true then raise (typeX (cs "encoding without a string argument")) else call "bytes" [v, e]))
     (if known e = true then raise (badEncoding e) else call "bytes" [v, e])
 def Coded (v : V) (w : World) (s : S) (y : R V) : Prop := ∀ e, e = (s.attrs (cs "self.encoding")).getD (st "UTF-8") → OnSome (textOf e)
-  (fun n => Got (ToUtf8 n s) y fun _ s => (0 ∈ n → y = (.error nullX, s)) ∧ (¬0 ∈ n → OnSome (textOf v) (fun t => (e = st "UTF-8" → ToUtf8 t s y) ∧ (¬e = st "UTF-8" → y = w.ask "bytes" [v, e] s))
+  (fun n => Got (ToUtf8 n s) y fun _ s => (0 ∈ n → y = (.error nullX, s)) ∧ (¬0 ∈ n → OnSome (textOf v) (fun t => CodedIn t e s y (y = w.ask "bytes" [v, e] s))
     ((known v = true → y = (.error (typeX (cs "encoding without a string argument")), s)) ∧ (¬known v = true → y = w.ask "bytes" [v, e] s))))
   ((known e = true → y = (.error (badEncoding e), s)) ∧ (¬known e = true → y = w.ask "bytes" [v, e] s))
 theorem coded_iff {v w s y} : Coded v w s y ↔ y = coded v w s := by
@@ -67,7 +67,7 @@ theorem coded_iff {v w s y} : Coded v w s y ↔ y = coded v w s := by
   refine onSome_iff (fun _ => ?_) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
   rw [bind_run]; refine got_iff (fun _ => codedBy_iff) fun _ _ => ?_
   rw [ite_run]; refine if_iff Iff.rfl ?_
-  exact onSome_iff (fun _ => by rw [ite_run]; exact if_iff codedBy_iff Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
+  exact onSome_iff (fun _ => codedIn_iff Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
 def putCmd (line : V) : M V := do
   let _ ← loud1 "*cmd*" line
   let b ← coded line

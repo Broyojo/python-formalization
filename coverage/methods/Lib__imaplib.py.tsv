@@ -3,7 +3,7 @@ Lib/imaplib.py	140	143	_paren_depth	_paren_depth(data, depth=0)	modelled	imaplib
 Lib/imaplib.py	200	226	IMAP4.__init__	__init__(self, host='', port=IMAP4_PORT, timeout=None)	modelled	imaplib-open	
 Lib/imaplib.py	228	232	IMAP4._mode_ascii	_mode_ascii(self)	modelled	imaplib-open	
 Lib/imaplib.py	235	239	IMAP4._mode_utf8	_mode_utf8(self)	modelled	imaplib-open	
-Lib/imaplib.py	242	285	IMAP4._connect	_connect(self)	todo		withdrawn: the two old differences are named limits now, but `self._cmd_log = {}` is said by its pairs only: emptying in place a _cmd_log that all objects share (a dict of the class) passes, as the mark 'the dict self._cmd_log' does not change and only the newness of the dicts of __init__ is a limit; to say: the mark of a new dict, as in shelve, or the limit; entries were imaplib-open
+Lib/imaplib.py	242	285	IMAP4._connect	_connect(self)	todo	imaplib-open	awaiting re-review (repaired after the withdrawal: the mark of a new dict for _cmd_log)
 Lib/imaplib.py	288	292	IMAP4.__getattr__	__getattr__(self, attr)	modelled	imaplib-open	
 Lib/imaplib.py	294	295	IMAP4.__enter__	__enter__(self)	modelled	imaplib-open	
 Lib/imaplib.py	297	304	IMAP4.__exit__	__exit__(self, *args)	modelled	imaplib-open	
@@ -49,7 +49,7 @@ Lib/imaplib.py	822	831	IMAP4.partial	partial(self, message_num, message_part, st
 Lib/imaplib.py	834	844	IMAP4.proxyauth	proxyauth(self, user)	modelled	imaplib-verbs	
 Lib/imaplib.py	847	853	IMAP4.rename	rename(self, oldmailbox, newmailbox)	modelled	imaplib-verbs	
 Lib/imaplib.py	856	872	IMAP4.search	search(self, charset, *criteria)	modelled	imaplib-lookups	
-Lib/imaplib.py	875	904	IMAP4.select	select(self, mailbox='INBOX', readonly=False)	todo		withdrawn: counted row: the English says that untagged_responses is a new empty dict, the law only that it is empty, and leaves the mark 'the dict self.untagged_responses' as it was, which is that of the old dict: self.untagged_responses.clear() passes, while 3.15.2 leaves the old dict as it is (run); to say: the mark of a new dict, as in shelve, with this wrong function
+Lib/imaplib.py	875	904	IMAP4.select	select(self, mailbox='INBOX', readonly=False)	todo	imaplib-session	awaiting re-review (repaired after the withdrawal: the mark of a new dict for untagged_responses)
 Lib/imaplib.py	907	913	IMAP4.setacl	setacl(self, mailbox, who, what)	modelled	imaplib-verbs	
 Lib/imaplib.py	916	921	IMAP4.setannotation	setannotation(self, mailbox, *args)	modelled	imaplib-lookups	
 Lib/imaplib.py	924	931	IMAP4.setquota	setquota(self, root, limits)	modelled	imaplib-lookups	

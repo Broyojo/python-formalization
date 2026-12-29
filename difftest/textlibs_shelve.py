@@ -129,7 +129,7 @@ def again(w, o):
 
 
 FUNCTION = lambda w: Function(w) if w.rng.random() < .93 else known(w)
-CODING = lambda w: w.rng.choice(["utf-8", "utf-8", "utf-8", "latin-1", "ascii"]) if w.rng.random() < .93 else w.rng.choice([None, 5, b"utf-8", ["utf-8"]])
+CODING = lambda w: w.rng.choice(["utf-8", "utf-8", "latin-1", "ascii", I.spelled(w), I.spelled(w)]) if w.rng.random() < .93 else w.rng.choice([None, 5, b"utf-8", ["utf-8"]])
 STATE = {"dict": Db, "_protocol": lambda w: w.rng.choice([5, 0, None, "x"]), "writeback": X.truth, "cache": cache, "keyencoding": CODING, "serializer": FUNCTION, "deserializer": FUNCTION}
 KEPT = list(STATE)
 

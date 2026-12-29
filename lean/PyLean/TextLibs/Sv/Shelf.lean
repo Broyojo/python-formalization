@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Ft.Move
 
-/-! Lib/shelve.py (:67-300), in the frame of Pdb/Out.lean
+/-! Lib/shelve.py (:70-266), in the frame of Pdb/Out.lean
 
 The dict-like object self.dict is asked by calls whatever it is, also when it is a plain dict or None: `keys`, `len`, `in`, `[]`, `[]=`, `del []`, `close`, `hasattr` and so on. The cache is a dict of the module's own, whose pairs are in the state, as in Xs/Base.lean. -/
 
@@ -37,9 +37,9 @@ theorem fromUtf8_iff {t w s y} : FromUtf8 t s y ↔ y = fromUtf8 t w s := by
       cases e <;> first | exact Iff.rfl | exact absurd rfl (n _ _)
   · exact ⟨fun q => q.1 u rfl, fun q => ⟨fun _ e => (by cases e; exact q), fun _ _ e => (by cases e), fun n => absurd rfl (n u)⟩⟩
 def noDecoding (e : V) : X := typeX (cs "decode() argument 'encoding' must be str, not " ++ (if e = .none then cs "None" else kindOf e))
-/-- `b.decode(e)` for bytes. The codecs utf-8, latin-1 and ascii, in this spelling, are said. -/
-def bytesAs (t : T) (e : V) : M V := if e = st "utf-8" then fromUtf8 t else if e = st "ascii" then asciiOf (bytesV t) else if e = st "latin-1" then return .str t else if (textOf e).isSome = false ∧ known e = true then raise (noDecoding e) else raise badShape
-def BytesAs (t : T) (e : V) (w : World) (s : S) (y : R V) : Prop := (e = st "utf-8" → FromUtf8 t s y) ∧ (¬e = st "utf-8" → (e = st "ascii" → AsciiAt (bytesV t) w s y) ∧ (¬e = st "ascii" → (e = st "latin-1" → y = (.ok (.str t), s)) ∧ (¬e = st "latin-1" →
+/-- `b.decode(e)` for bytes. The codecs utf-8, latin-1 and ascii are said, in every spelling that CPython knows without its registry. -/
+def bytesAs (t : T) (e : V) : M V := if utf8E e = true then fromUtf8 t else if asciiE e = true then asciiOf (bytesV t) else if latinE e = true then return .str t else if (textOf e).isSome = false ∧ known e = true then raise (noDecoding e) else raise badShape
+def BytesAs (t : T) (e : V) (w : World) (s : S) (y : R V) : Prop := (utf8E e = true → FromUtf8 t s y) ∧ (¬utf8E e = true → (asciiE e = true → AsciiAt (bytesV t) w s y) ∧ (¬asciiE e = true → (latinE e = true → y = (.ok (.str t), s)) ∧ (¬latinE e = true →
   ((textOf e).isSome = false ∧ known e = true → y = (.error (noDecoding e), s)) ∧ (¬((textOf e).isSome = false ∧ known e = true) → y = (.error badShape, s)))))
 theorem bytesAs_iff {t e w s y} : BytesAs t e w s y ↔ y = bytesAs t e w s := by unfold bytesAs; simp only [ite_run]; exact if_iff fromUtf8_iff (if_iff ascii_iff (if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)))
 /-- `k.decode(self.keyencoding)` -/
@@ -50,12 +50,12 @@ def quiet {α : Type} (m : M α) : M V := do let _ ← m; return .none
 def Quiet {α : Type} (P : R α → Prop) (y : R V) : Prop := Got P y fun _ s => y = (.ok .none, s)
 theorem quiet_iff {α : Type} {P : R α → Prop} {m : M α} {w s y} (h : ∀ x, P x ↔ x = m w s) : Quiet P y ↔ y = quiet m w s := got_iff h fun _ _ => Iff.rfl
 
-/-! ### _ClosedDict (:67-76), __enter__ -/
+/-! ### _ClosedDict (:70-78), __enter__ -/
 def closed (_ : List V) : M V := raise (builtinX "ValueError" [] (cs "invalid operation on closed shelf"))
 def closedRepr : M V := return st "<Closed Dictionary>"
 def shelfEnter : M V := return cls "self"
 
-/-! ### __init__ (:85-107) -/
+/-! ### __init__ (:88-106) -/
 def notTogether : X := builtinX "ShelveError" [] (cs "serializer and deserializer must be defined together")
 /-- The attributes of __init__ before the two functions. The cache is a new dict, which is no dict that was there before. -/
 def begun (d p wb ke : V) : List (T × V) := [(cs "self.dict", d), (cs "self._protocol", p), (cs "self.writeback", wb), (cs "self.cache", dictV []), (cs "the dict self.cache", cls "a new dict"), (cs "self.keyencoding", ke)]
@@ -77,7 +77,7 @@ theorem shelfInit_iff {d p wb ke ser de w s y} : ShelfInitAt d p wb ke ser de w 
   unfold shelfInit; simp only [bind_run, ite_run]
   exact if_iff (by simp only [puts, then_ok, put_put]; rfl) (if_iff Iff.rfl (by simp only [puts, then_ok, put_put]; rfl))
 
-/-! ### The dict-like object (:109-124) -/
+/-! ### The dict-like object (:108-121) -/
 /-- `key.encode(self.keyencoding) in self.dict` -/
 def inDict (k : V) : M V := do let e ← encodeK k; let d ← sa "dict"; call "in" [e, d]
 def InDict (k : V) (w : World) (s : S) (y : R V) : Prop := Got (EncodeK k w s) y fun e s => Sa s "dict" y fun d => y = w.ask "in" [e, d] s
@@ -95,7 +95,7 @@ def shelfGet (k d : V) : M V := do let b ← inDict k; ifV b (call "self.__getit
 def ShelfGetAt (k d : V) (w : World) (s : S) (y : R V) : Prop := Got (InDict k w s) y fun b s => IfV b w s y (fun s => y = w.ask "self.__getitem__" [k] s) fun s => y = (.ok d, s)
 theorem shelfGet_iff {k d w s y} : ShelfGetAt k d w s y ↔ y = shelfGet k d w s := by unfold shelfGet; rw [bind_run]; exact got_iff (fun _ => inDict_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl
 
-/-! ### __getitem__, __setitem__, __delitem__ (:126-150) -/
+/-! ### __getitem__, __setitem__, __delitem__ (:123-144) -/
 def kept (k v : V) : M V := do let b ← sa "writeback"; ifV b (putIn "self.cache" "Shelf" k v) (return .none)
 /-- `if self.writeback: self.cache[k] = v` -/
 def Kept (k v : V) (w : World) (s : S) (y : R V) : Prop := Sa s "writeback" y fun b => IfV b w s y (PutIn "self.cache" "Shelf" k v w · y) fun s => y = (.ok .none, s)
@@ -156,7 +156,7 @@ theorem delItem_iff {k w s y} : DelItemAt k w s y ↔ y = delItem k w s := by
   unfold delItem; simp only [bind_run, try_run]
   exact sa_iff fun _ => got_iff (fun _ => encodeK_iff) fun _ _ => on_iff fun _ _ => tried_iff (fun _ => quiet_iff fun _ => delIn_iff) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl
 
-/-! ### close, __exit__, __del__ (:152-185) -/
+/-! ### close, __exit__, __del__ (:149-174) -/
 def shelfExit (_ _ _ : V) : M V := quiet (call "self.close")
 def ShelfExitAt (_ _ _ : V) (w : World) (s : S) (y : R V) : Prop := Quiet (· = w.ask "self.close" [] s) y
 theorem shelfExit_iff {a b c w s y} : ShelfExitAt a b c w s y ↔ y = shelfExit a b c w s := quiet_iff fun _ => Iff.rfl
@@ -187,7 +187,7 @@ def shelfDel : M V := fun w s => onSome (s.attrs (cs "self.writeback")) (fun _ =
 def ShelfDelAt (w : World) (s : S) (y : R V) : Prop := OnSome (s.attrs (cs "self.writeback")) (fun _ => Quiet (· = w.ask "self.close" [] s) y) (y = (.ok .none, s))
 theorem shelfDel_iff {w s y} : ShelfDelAt w s y ↔ y = shelfDel w s := onSome_iff (fun _ => quiet_iff fun _ => Iff.rfl) Iff.rfl
 
-/-! ### sync and reorganize (:187-201) -/
+/-! ### sync and reorganize (:176-189) -/
 def resized : X := builtinX "RuntimeError" [] (cs "dictionary changed size during iteration")
 /-- `for k, v in d.items()` for the dict d that is i, which had n pairs, from the pair on behind which there are still m - 1: before each step its size must be n. -/
 def eachItem (p : String) (i : V) (n : Nat) (body : V × V → M V) : Nat → M V
@@ -244,7 +244,7 @@ def reorganize : M V := do let _ ← call "self.sync"; ifHas "reorganize"
 def ReorganizeAt (w : World) (s : S) (y : R V) : Prop := On (w.ask "self.sync" [] s) y fun _ s => IfHas "reorganize" w s y
 theorem reorganize_iff {w s y} : ReorganizeAt w s y ↔ y = reorganize w s := by unfold reorganize; rw [bind_run]; exact on_iff fun _ _ => ifHas_iff
 
-/-! ### BsdDbShelf (:204-243) -/
+/-! ### BsdDbShelf (:192-228) -/
 /-- `(key, value) = self.dict.f(..)`, then the key as a text and the value from its bytes -/
 def record (f : String) (args : List V) : M V := do
   let d ← sa "dict"
@@ -258,7 +258,7 @@ def RecordAt (f : String) (args : List V) (w : World) (s : S) (y : R V) : Prop :
 theorem record_iff {f a w s y} : RecordAt f a w s y ↔ y = record f a w s := by
   unfold record; simp only [bind_run]; exact sa_iff fun _ => on_iff fun _ _ => unpack2_iff fun _ _ _ => got_iff (fun _ => decodeK_iff) fun _ _ => sa_iff fun _ => got_iff (fun _ => callK_iff) fun _ _ => Iff.rfl
 
-/-! ### DbfilenameShelf and open (:246-300) -/
+/-! ### DbfilenameShelf and open (:231-266) -/
 def fileInit (name flag p wb ser de : V) : M V := do let d ← call "dbm.open" [name, flag]; shelfInit d p wb (st "utf-8") ser de
 /-- All of Shelf.__init__ over what dbm.open gives; the encoding of the keys is left out, and so utf-8. -/
 def FileInitAt (name flag p wb ser de : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "dbm.open" [name, flag] s) y fun d s => ShelfInitAt d p wb (st "utf-8") ser de w s y

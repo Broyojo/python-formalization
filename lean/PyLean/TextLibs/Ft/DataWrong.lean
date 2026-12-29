@@ -37,15 +37,15 @@ def storLinesA (n : Nat) (c f : V) (b : O) : M V := storLines n c f (dflt b .non
 def NlstLaw (p : List V → M V) : Prop := ∀ a, L0 (NlstAt a) (p a)
 def DirLaw (p : List V → M V) : Prop := ∀ a, L0 (DirAt a) (p a)
 /-- mlsd(path='', facts=[]) -/
-def MlsdLaw (p : O → O → M V) : Prop := ∀ a b a' b', Arg a (st "") a' → Arg b V.nil b' → ∀ w s, MlsdAt a' b' w s (p a b w s)
-def mlsdA (a b : O) : M V := mlsd (dflt a (st "")) (dflt b .nil)
+def MlsdLaw (p : Nat → O → O → M V) : Prop := (∀ n a b a' b', Arg a (st "") a' → Arg b V.nil b' → ∀ w s, MlsdAt n a' b' w s (p n a b w s)) ∧ ∀ a b, Settled fun n => p n a b
+def mlsdA (n : Nat) (a b : O) : M V := mlsd n (dflt a (st "")) (dflt b .nil)
 def PortHere : Prop := InitLaw initA ∧ ConnectLaw connectA ∧ L2 SendPortAt sendPort ∧ L2 SendEprtAt sendEprt ∧ L0 MakePortAt makePort ∧ NtransferLaw ntransferA
 theorem portHere : PortHere := ⟨fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ a b c d e f g _ _ => by rw [arg_iff.1 a, arg_iff.1 b, arg_iff.1 c, arg_iff.1 d, arg_iff.1 e, arg_iff.1 f, arg_iff.1 g]; exact ftpInit_iff.2 rfl,
   fun _ _ _ _ _ _ _ _ a b c d _ _ => by rw [arg_iff.1 a, arg_iff.1 b, arg_iff.1 c, arg_iff.1 d]; exact ftpConnect_iff.2 rfl, fun _ _ _ _ => sendPort_iff.2 rfl, fun _ _ _ _ => sendEprt_iff.2 rfl, fun _ _ => makePort_iff.2 rfl, fun _ _ _ a _ _ => by rw [arg_iff.1 a]; exact ntransfer_iff.2 rfl⟩
 def StreamHere : Prop := RetrBinaryLaw retrBinaryA ∧ RetrLinesLaw retrLinesA ∧ StorBinaryLaw storBinaryA ∧ StorLinesLaw storLinesA ∧ NlstLaw nlst ∧ DirLaw dirL ∧ MlsdLaw mlsdA
 theorem streamHere : StreamHere := ⟨⟨fun _ _ _ _ _ _ _ a b _ _ => by rw [arg_iff.1 a, arg_iff.1 b]; exact retrBinary_iff.2 rfl, fun _ _ _ _ => carried_settled _ _ _ _⟩, ⟨fun _ _ _ _ a _ _ => by rw [arg_iff.1 a]; exact retrLines_iff.2 rfl, fun _ _ => retrLines_settled _ _⟩,
   ⟨fun _ _ _ _ _ _ _ _ _ a b c _ _ => by rw [arg_iff.1 a, arg_iff.1 b, arg_iff.1 c]; exact storBinary_iff.2 rfl, fun _ _ _ _ _ => carried_settled _ _ _ _⟩, ⟨fun _ _ _ _ _ a _ _ => by rw [arg_iff.1 a]; exact storLines_iff.2 rfl, fun _ _ _ => carried_settled _ _ _ _⟩,
-  fun _ _ _ => nlst_iff.2 rfl, fun _ _ _ => dirL_iff.2 rfl, fun _ _ _ _ a b _ _ => by rw [arg_iff.1 a, arg_iff.1 b]; exact mlsd_iff.2 rfl⟩
+  fun _ _ _ => nlst_iff.2 rfl, fun _ _ _ => dirL_iff.2 rfl, ⟨fun _ _ _ _ _ a b _ _ => by rw [arg_iff.1 a, arg_iff.1 b]; exact mlsd_iff.2 rfl, fun _ _ => mlsd_settled _ _⟩⟩
 
 def attrsD : List String := "sys.argv" :: "self.trust_server_pasv_ipv4_address" :: attrsF
 def ob (n : Nat) : A := .ok (.obj n)
@@ -205,6 +205,14 @@ theorem sli_wrong4 : ¬StorLinesLaw (fun n c f _ => storLinesA n c f none) := sl
 theorem sli_wrong5 : ¬StorLinesLaw (fun n c f b => tryX (storLinesA n c f b) ["TypeError"] fun _ => return .none) := sli_wrong none [okN, ob 1, ob 2, ob 4, say_ "a\n"] strS (by decide +kernel)
 /-- The limit is always 8192. -/
 theorem sli_wrong6 : ¬StorLinesLaw (fun n c f b => unseen "self.maxline" (storLinesA n c f b)) := sli_wrong none (sliT "abc\n") (have_ [("self.maxline", .int 1)]) (by decide +kernel)
+/-- The last member of what readline gives is an object, which gives the answers of l. -/
+def sliO (l : List A) : List A := [okN, ob 1, ob 2, ob 4, .ok (V.list [.obj 6])] ++ l ++ [.ok (.obj 7), ob 3, okN, yes_, okN, ob 4, by_ "", no_]
+/-- An object as last member is asked for its buffer only. -/
+theorem sli_wrong7 : ¬StorLinesLaw (fun n c f b => without "index" (storLinesA n c f b)) := sli_wrong none (sliO [.ok (.int 300)]) strS (by decide +kernel)
+/-- An exception of its __index__ comes out. -/
+theorem sli_wrong8 : ¬StorLinesLaw (fun n c f b w s => let r := storLinesA n c f b w s; if r.2.log.any (fun c => c.fn = cs "index") then (.error osX, r.2) else r) := sli_wrong none (sliO [.error osX, .ok (b8 "\n")]) strS (by decide +kernel)
+/-- A number that is no byte is no end of a line, and no error. -/
+theorem sli_wrong9 : ¬StorLinesLaw (fun n c f b => tryX (storLinesA n c f b) ["ValueError"] fun _ => return .none) := sli_wrong none (sliO [.ok (.int 300), .ok .none]) strS (by decide +kernel)
 
 /-! ### nlst, dir, mlsd -/
 /-- retrlines makes the list n to l; a yield gives a. -/
@@ -228,18 +236,31 @@ theorem dir_wrong3 : ¬DirLaw (fun a => do let c ← overA behind a (st "LIST");
 /-- The answer of retrlines is given. -/
 theorem dir_wrong4 : ¬DirLaw (fun a => do let _ ← dirL a; return st "226") := dir_wrong [] [] (by decide +kernel)
 def mlsT : List String := ["Type=file;Size=5; a b", "x=1;X=2; c\r\n"]
-theorem mls_wrong {p : O → O → M V} (a b y) (d : look attrsD (p a b (lister "lines" mlsT y) e0) ≠ look attrsD (mlsdA a b (lister "lines" mlsT y) e0)) : ¬MlsdLaw p := fun L => off attrsD (mlsd_iff.1 (L a b _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) _ _)) d
+theorem mls_wrong' {p : Nat → O → O → M V} (a b w) (d : look attrsD (p 4 a b w e0) ≠ look attrsD (mlsdA 4 a b w e0)) : ¬MlsdLaw p := fun L => off attrsD (mlsd_iff.1 (L.1 4 a b _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) _ _)) d
+theorem mls_wrong {p : Nat → O → O → M V} (a b y) (d : look attrsD (p 4 a b (lister "lines" mlsT y) e0) ≠ look attrsD (mlsdA 4 a b (lister "lines" mlsT y) e0)) : ¬MlsdLaw p := mls_wrong' _ _ _ d
 def factsO : O := some (V.list [st "type", st "size"])
 /-- No ';' stands behind the last fact that is asked for. -/
-theorem mls_wrong1 : ¬MlsdLaw (fun a b => relog "self.sendcmd" (fun c => { c with args := [st "OPTS MLST type;size"] }) (mlsdA a b)) := mls_wrong none factsO okN (by decide +kernel)
+theorem mls_wrong1 : ¬MlsdLaw (fun n a b => relog "self.sendcmd" (fun c => { c with args := [st "OPTS MLST type;size"] }) (mlsdA n a b)) := mls_wrong none factsO okN (by decide +kernel)
 /-- The facts are not asked for. -/
-theorem mls_wrong2 : ¬MlsdLaw (fun a _ => mlsdA a none) := mls_wrong none factsO okN (by decide +kernel)
+theorem mls_wrong2 : ¬MlsdLaw (fun n a _ => mlsdA n a none) := mls_wrong none factsO okN (by decide +kernel)
 /-- The path is left out. -/
-theorem mls_wrong3 : ¬MlsdLaw (fun _ b => mlsdA none b) := mls_wrong hO none okN (by decide +kernel)
+theorem mls_wrong3 : ¬MlsdLaw (fun n _ b => mlsdA n none b) := mls_wrong hO none okN (by decide +kernel)
 /-- The first letters of the facts stay capital. -/
-theorem mls_wrong4 : ¬MlsdLaw (fun a b => relog "yield" (fun c => if c.args = [Dt.tupleV [st "a b", dictV [(st "type", st "file"), (st "size", st "5")]]] then { c with args := [Dt.tupleV [st "a b", dictV [(st "Type", st "file"), (st "Size", st "5")]]] } else c) (mlsdA a b)) := mls_wrong none none okN (by decide +kernel)
+theorem mls_wrong4 : ¬MlsdLaw (fun n a b => relog "yield" (fun c => if c.args = [Dt.tupleV [st "a b", dictV [(st "type", st "file"), (st "size", st "5")]]] then { c with args := [Dt.tupleV [st "a b", dictV [(st "Type", st "file"), (st "Size", st "5")]]] } else c) (mlsdA n a b)) := mls_wrong none none okN (by decide +kernel)
+set_option maxRecDepth 100000 in
 /-- Of two facts with one name the first one counts. -/
-theorem mls_wrong5 : ¬MlsdLaw (fun a b => relog "yield" (fun c => if c.args = [Dt.tupleV [st "c", dictV [(st "x", st "2")]]] then { c with args := [Dt.tupleV [st "c", dictV [(st "x", st "1")]]] } else c) (mlsdA a b)) := mls_wrong none none okN (by decide +kernel)
+theorem mls_wrong5 : ¬MlsdLaw (fun n a b => relog "yield" (fun c => if c.args = [Dt.tupleV [st "c", dictV [(st "x", st "2")]]] then { c with args := [Dt.tupleV [st "c", dictV [(st "x", st "1")]]] } else c) (mlsdA n a b)) := mls_wrong none none okN (by decide +kernel)
 /-- A StopIteration that is thrown into it comes out as it is. -/
-theorem mls_wrong6 : ¬MlsdLaw (fun a b => tryX (mlsdA a b) ["RuntimeError"] fun _ => raise (builtinX "StopIteration" [])) := mls_wrong none none (.error (builtinX "StopIteration" [])) (by decide +kernel)
+theorem mls_wrong6 : ¬MlsdLaw (fun n a b => tryX (mlsdA n a b) ["RuntimeError"] fun _ => raise (builtinX "StopIteration" [])) := mls_wrong none none (.error (builtinX "StopIteration" [])) (by decide +kernel)
+/-- The world where retrlines makes the lines to l, and a yield that finds one line adds another -/
+def adds (l m : List String) : World := ⟨fun c s => if c.fn = cs "yield" then (.ok .none, if s.attrs (cs "lines") = some (V.list (l.map st)) then upd s.attrs (cs "lines") (V.list ((l ++ m).map st)) else s.attrs) else (.ok (st "226"), upd s.attrs (cs "lines") (V.list (l.map st))), fun _ _ => ([], none)⟩
+/-- The list of lines is read once: what a kept callback adds during a yield is lost. -/
+theorem mls_wrong7 : ¬MlsdLaw (fun n a b w s => let w' : World := ⟨fun c s => if c.fn = cs "yield" then ((w.run c s).1, s.attrs) else w.run c s, w.lines⟩; mlsdA n a b w' s) := mls_wrong' none none (adds ["x=1; a"] ["y=2; b"]) (by decide +kernel)
+def yields (x y : V) (m : M V) : M V := relog "yield" (fun c => if c.args = [x] then { c with args := [y] } else c) m
+set_option maxRecDepth 100000 in
+/-- The values are made small too. -/
+theorem mls_wrong8 : ¬MlsdLaw (fun n a b => yields (Dt.tupleV [st "n", dictV [(st "type", st "Σ")]]) (Dt.tupleV [st "n", dictV [(st "type", st "σ")]]) (mlsdA n a b)) := mls_wrong' none none (lister "lines" ["Type=Σ; n"]) (by decide +kernel)
+set_option maxRecDepth 100000 in
+/-- A capital sigma at the end of a word has the small form that it has elsewhere. -/
+theorem mls_wrong9 : ¬MlsdLaw (fun n a b => yields (Dt.tupleV [st "n", dictV [(st "aς", st "1")]]) (Dt.tupleV [st "n", dictV [(st "aσ", st "1")]]) (mlsdA n a b)) := mls_wrong' none none (lister "lines" ["AΣ=1; n"]) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft

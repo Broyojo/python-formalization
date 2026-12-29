@@ -7,7 +7,7 @@ Lib/ftplib.py	165	170	FTP.getwelcome	getwelcome(self)	modelled	ftplib-replies
 Lib/ftplib.py	172	178	FTP.set_debuglevel	set_debuglevel(self, level)	modelled	ftplib-replies	
 Lib/ftplib.py	181	185	FTP.set_pasv	set_pasv(self, val)	modelled	ftplib-replies	
 Lib/ftplib.py	188	192	FTP.sanitize	sanitize(self, s)	modelled	ftplib-replies	
-Lib/ftplib.py	195	202	FTP.putline	putline(self, line)	todo		withdrawn: the encodings 'utf8' and 'UTF-8' (and 'latin1') have the mark of a missing shape; the limit is named, but FTP(encoding='utf8') is common, so it leaves out a common case: name the codecs as CPython normalizes them (verdict changed after the review); entries were ftplib-replies
+Lib/ftplib.py	195	202	FTP.putline	putline(self, line)	todo	ftplib-replies	awaiting re-review (repaired after the withdrawal: every spelling of utf-8, latin-1 and ascii as CPython normalizes it)
 Lib/ftplib.py	205	207	FTP.putcmd	putcmd(self, line)	modelled	ftplib-replies	
 Lib/ftplib.py	211	223	FTP.getline	getline(self)	modelled	ftplib-replies	
 Lib/ftplib.py	229	239	FTP.getmultiline	getmultiline(self)	modelled	ftplib-replies	
@@ -26,11 +26,11 @@ Lib/ftplib.py	395	419	FTP.login	login(self, user='', passwd='', acct='')	modelle
 Lib/ftplib.py	421	442	FTP.retrbinary	retrbinary(self, cmd, callback, blocksize=8192, rest=None)	modelled	ftplib-transfer	
 Lib/ftplib.py	444	477	FTP.retrlines	retrlines(self, cmd, callback=None)	modelled	ftplib-transfer	
 Lib/ftplib.py	479	503	FTP.storbinary	storbinary(self, cmd, fp, blocksize=8192, callback=None, rest=None)	modelled	ftplib-transfer	
-Lib/ftplib.py	505	534	FTP.storlines	storlines(self, cmd, fp, callback=None)	todo		withdrawn: The law demands NOT THE SHAPE, which CPython never gives, when buf[-1] is an object (InCrlf, Ft/Data.lean:427-430): a function that is right there fails and one that gives the mark passes. On 3.15.2 readline() giving [I(10)] with __index__ 10 is a TypeError of list + bytes, [I(300)] ValueError 'byte must be in range(0, 256)', [N()] TypeError "a bytes-like object is required, not 'N'", and an object whose [-1] is I(10) is cut and sent. The entry only says that the last member is asked by calls. Say: an object as buf[-1] is asked for its index and then its buffer, or name the mark as a limit.; entries were ftplib-transfer
+Lib/ftplib.py	505	534	FTP.storlines	storlines(self, cmd, fp, callback=None)	todo	ftplib-transfer	awaiting re-review (repaired after the withdrawal: an object as buf[-1] is asked for its index and then for its buffer)
 Lib/ftplib.py	536	539	FTP.acct	acct(self, password)	modelled	ftplib-commands	
 Lib/ftplib.py	541	548	FTP.nlst	nlst(self, *args)	modelled	ftplib-transfer	
 Lib/ftplib.py	550	563	FTP.dir	dir(self, *args)	modelled	ftplib-transfer	
-Lib/ftplib.py	565	591	FTP.mlsd	mlsd(self, path='', facts=[])	todo		withdrawn: The law demands NOT THE SHAPE for a U+03A3 anywhere before the first blank (Ft/Data.lean:538-541), also in a value: 'Type=Σ; n' gives {'type': 'Σ'} on 3.15.2. The entry names only the sigma in the name of a fact, and says there that a small letter comes out, while the law has the mark. Also `for line in lines` is read once: a line appended by a kept callback during a yield is yielded by 3.15.2 and lost in the law. Say: a value is kept as it is, only names are lowered (with the final sigma, 'aΣ' becomes 'aς'), and lines is read anew at each turn, or name the three limits.; entries were ftplib-transfer
+Lib/ftplib.py	565	591	FTP.mlsd	mlsd(self, path='', facts=[])	todo	ftplib-transfer	awaiting re-review (repaired after the withdrawal: names lowered with the final sigma, values kept, the lines read anew at each turn)
 Lib/ftplib.py	593	598	FTP.rename	rename(self, fromname, toname)	modelled	ftplib-commands	
 Lib/ftplib.py	600	606	FTP.delete	delete(self, filename)	modelled	ftplib-commands	
 Lib/ftplib.py	608	619	FTP.cwd	cwd(self, dirname)	modelled	ftplib-commands	

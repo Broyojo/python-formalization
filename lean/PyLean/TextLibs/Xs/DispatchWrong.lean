@@ -58,13 +58,15 @@ theorem listPublic_wrong3 : ¬L1 ListPublicAt (fun o => do let l ← listPublic 
 theorem listPublic_wrong4 : ¬L1 ListPublicAt (fun o => tryX (listPublic o) ["AttributeError"] fun _ => return .nil) := no1 listPublic_iff (.obj 1) [] (tell [ok (V.list [st "a"]), .error attrE]) (have_ []) (by decide +kernel)
 
 /-! ### __init__ and the registering -/
-def dN : List String := ["self.funcs", "self.instance", "self.allow_none", "self.encoding", "self.use_builtin_types", "self.allow_dotted_names", "text of 5"]
+def dN : List String := ["the dict self.funcs", "self.funcs", "self.instance", "self.allow_none", "self.encoding", "self.use_builtin_types", "self.allow_dotted_names", "text of 5"]
 theorem dispInit_wrong {p : O → O → O → M V} (a e b : O) (d : look dN (p a e b (tell []) (have_ [])) ≠ look dN (dispInitA a e b (tell []) (have_ []))) : ¬DispInitLaw p :=
   fun L => law_wrong (fun _ _ _ => dispInit_iff) dN _ _ d (L a e b _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) _ _)
 theorem dispInit_wrong1 : ¬DispInitLaw (fun a e b => dispInitA (some (a.getD (.bool true))) e b) := dispInit_wrong none none none (by decide +kernel)
 theorem dispInit_wrong2 : ¬DispInitLaw (fun a e b => do let r ← dispInitA a e b; let _ ← putA "self.encoding" (e.getD (st "utf-8")); return r) := dispInit_wrong none (some (st "")) none (by decide +kernel)
 theorem dispInit_wrong3 : ¬DispInitLaw (fun a e _ => dispInitA a e none) := dispInit_wrong none none (some (.bool true)) (by decide +kernel)
 theorem dispInit_wrong4 : ¬DispInitLaw (fun a e b => do let r ← dispInitA a e b; let _ ← putA "self.encoding" (st "utf-8"); return r) := dispInit_wrong none (some (st "latin-1")) none (by decide +kernel)
+/-- A dict of the class is emptied. -/
+theorem dispInit_wrong5 : ¬DispInitLaw (fun a e b => emptied "self.funcs" (dispInitA a e b)) := dispInit_wrong none none none (by decide +kernel)
 theorem registerInstance_wrong {p : V → O → M V} (i : V) (o : O) (d : look dN (p i o (tell []) (have_ [("self.instance", .obj 3)])) ≠ look dN (registerInstanceA i o (tell []) (have_ [("self.instance", .obj 3)]))) : ¬RegisterInstanceLaw p := fun L => off dN (L i o _ (arg_iff.2 rfl) _ _) d
 theorem registerInstance_wrong1 : ¬RegisterInstanceLaw (fun i o => registerInstance i (o.getD (.bool true))) := registerInstance_wrong (.obj 1) none (by decide +kernel)
 /-- An instance that is there stays. -/

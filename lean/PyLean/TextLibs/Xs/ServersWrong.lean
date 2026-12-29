@@ -29,7 +29,7 @@ theorem serversHere : ServersHere := ⟨given_law serverInit_iff, given_law path
   fun _ _ _ _ _ _ h1 h2 h3 _ _ => by rw [arg_iff.1 h1, arg_iff.1 h2, arg_iff.1 h3]; exact dispInit_iff.2 rfl, fun _ _ _ => handleXmlrpc_iff.2 rfl, fun _ _ => handleGet_iff.2 rfl, fun _ _ h _ _ => by rw [arg_iff.1 h]; exact handleRequest_iff.2 rfl⟩
 
 /-! ### The servers -/
-def iN : List String := ["self.logRequests", "self.funcs", "self.encoding", "self.allow_none", "self.use_builtin_types", "self.dispatchers", "self.server_name", "self.server_title", "self.server_documentation"]
+def iN : List String := ["the dict self.funcs", "the dict self.dispatchers", "self.logRequests", "self.funcs", "self.encoding", "self.allow_none", "self.use_builtin_types", "self.dispatchers", "self.server_name", "self.server_title", "self.server_documentation"]
 theorem init_wrong {c At f} {p : V → O → O → O → O → O → O → M V} (h : ∀ {x h l a e b u w s y}, At x h l a e b u w s y ↔ y = f x h l a e b u w s) (a e b : O) (d : look iN (p (.int 1) none none a e b none (tell []) (have_ [])) ≠ look iN (given c f (.int 1) none none a e b none (tell []) (have_ []))) : ¬InitLaw c At p :=
   fun L => law_wrong (fun _ _ _ => h) iN _ _ d (L _ _ _ _ _ _ _ _ _ _ _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) _ _)
 def utf : O := some (st "latin-1")
@@ -44,6 +44,8 @@ theorem pathsInit_wrong1 : ¬InitLaw simple PathsInitAt (given simple serverInit
 theorem pathsInit_wrong2 : ¬InitLaw simple PathsInitAt (fun x h l a e b u => do let _ ← given simple pathsInit x h l a e b u; putA "self.encoding" (dflt e .none)) := init_wrong pathsInit_iff none none none (by decide +kernel)
 /-- None is kept as an encoding, and no other. -/
 theorem pathsInit_wrong3 : ¬InitLaw simple PathsInitAt (fun x h l a _ => given simple pathsInit x h l a none) := init_wrong pathsInit_iff none utf none (by decide +kernel)
+/-- The dict of the dispatchers that is there is emptied. -/
+theorem pathsInit_wrong4 : ¬InitLaw simple PathsInitAt (fun x h l a e b u => emptied "self.dispatchers" (given simple pathsInit x h l a e b u)) := init_wrong pathsInit_iff none none none (by decide +kernel)
 def e0S : S := have_ []
 def dN2 : List String := ["self.dispatchers"]
 def dS : S := have_ [("self.dispatchers", dictV [(st "/a", .obj 1)]), ("self.encoding", st "utf-8"), ("self.allow_none", .bool false)]

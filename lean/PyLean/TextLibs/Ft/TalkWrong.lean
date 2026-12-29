@@ -72,6 +72,13 @@ theorem fpu_wrong3 : ¬L1 FtpPutAt (fun v => seen "self.encoding" (st "latin-1")
 theorem fpu_wrong4 : ¬L1 FtpPutAt (fun v => without "sys.audit" (ftpPut v)) := fpu_wrong (st "a") sendT (wire 0) (by decide +kernel)
 /-- The line is shown at the level 1 too. -/
 theorem fpu_wrong5 : ¬L1 FtpPutAt (fun v => seen "self.debugging" (.int 2) (ftpPut v)) := fpu_wrong (st "a") sendT (have_ [("self.debugging", .int 1), ("self.sock", .obj 1), ("self.encoding", st "utf-8")]) (by decide +kernel)
+/-- 'UTF-8' is taken for latin-1, and so is every name but 'utf-8'. -/
+theorem fpu_wrong10 : ¬L1 FtpPutAt (fun v => seen "self.encoding" (st "latin-1") (ftpPut v)) := fpu_wrong (st "é") sendT (have_ [("self.sock", .obj 1), ("self.encoding", st "UTF-8")]) (by decide +kernel)
+/-- 'Latin1' is taken for utf-8. -/
+theorem fpu_wrong11 : ¬L1 FtpPutAt (fun v => seen "self.encoding" (st "utf-8") (ftpPut v)) := fpu_wrong (st "é") sendT (have_ [("self.sock", .obj 1), ("self.encoding", st "Latin1")]) (by decide +kernel)
+/-- What the names are for CPython -/
+theorem names_run : (["utf-8", "UTF-8", "utf8", "UTF_8", " utf 8 ", "Utf--8"].all fun t => utf8E (st t)) = true ∧ (["utf-16", "u8", "8", "", "utf.8"].all fun t => !utf8E (st t)) = true ∧
+    (["ascii", "ASCII", "us-ascii"].all fun t => asciiE (st t)) = true ∧ (["latin1", "Latin-1", "ISO-8859-1", "iso8859_1"].all fun t => latinE (st t)) = true ∧ latinE (st "iso-8859-15") = false := by decide +kernel
 /-- The end is an LF alone. -/
 theorem fpu_wrong6 : ¬L1 FtpPutAt (fun v => relog "call" (fun c => { c with args := [.obj 3, b8 "a\n"] }) (ftpPut v)) := fpu_wrong (st "a") sendT (wire 0) (by decide +kernel)
 /-- The encoding is read before encode is looked up, so that its own error comes first. -/

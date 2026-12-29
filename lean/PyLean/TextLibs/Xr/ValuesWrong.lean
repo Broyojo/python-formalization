@@ -18,6 +18,8 @@ theorem no1 {At : V → World → S → R V → Prop} {p m : V → M V} (h : ∀
 def rebased (b : String) (m : M V) : M V := fun w s => match m w s with | (.error e, s) => (.error { e with mro := e.mro.filter (· != cs b) }, s) | r => r
 /-- m that does not see what the state has under names that begin with p -/
 def unseen (p : String) (m : M V) : M V := fun w s => m w { s with attrs := fun n => if (cs p).isPrefixOf n then none else s.attrs n }
+/-- The function that empties the dict p in its place, where the body makes a new one -/
+def emptied (p : String) (m : M V) : M V := fun w s => match m w s with | (r, t) => (r, { t with attrs := fun n => if n = cs ("the dict " ++ p) then s.attrs n else t.attrs n })
 
 /-- The four are set, args is the empty tuple, and nothing else changes. -/
 def ProtocolInitLaw (p : V → V → V → V → M V) : Prop := ∀ url errcode errmsg headers w s, p url errcode errmsg headers w s =

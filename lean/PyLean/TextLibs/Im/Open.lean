@@ -32,7 +32,9 @@ def imapInit (host port timeout : V) : M V := do
   set "self.state" (st "LOGOUT")
   set "self.literal" .none
   set "self.tagged_commands" (.dict .nil)
+  set "the dict self.tagged_commands" (cls "a new dict")
   set "self.untagged_responses" (.dict .nil)
+  set "the dict self.untagged_responses" (cls "a new dict")
   set "self.continuation_response" (st "")
   set "self._idle_responses" (V.list [])
   set "self._idle_capture" (.bool false)
@@ -56,9 +58,9 @@ theorem connecting_iff {w s y} : Connecting w s y ↔ y = connecting w s := by
   rcases w.ask "self.shutdown" [] s with ⟨x | v, s1⟩
   · unfold Else; dsimp only; split <;> rfl
   · rfl
-/-- Eleven attributes are set, then _mode_ascii() is called, _readbuf is an empty list, open gets the three arguments, and _connect comes last. -/
+/-- Eleven attributes are set, of which tagged_commands and untagged_responses are new dicts, then _mode_ascii() is called, _readbuf is an empty list, open gets the three arguments, and _connect comes last. -/
 def ImapInitAt (host port timeout : V) (w : World) (s : S) (y : R V) : Prop :=
-  On (w.ask "self._mode_ascii" [] (s.put [(cs "self.debug", debugNow s), (cs "self.state", st "LOGOUT"), (cs "self.literal", .none), (cs "self.tagged_commands", dictV []), (cs "self.untagged_responses", dictV []), (cs "self.continuation_response", st ""),
+  On (w.ask "self._mode_ascii" [] (s.put [(cs "self.debug", debugNow s), (cs "self.state", st "LOGOUT"), (cs "self.literal", .none), (cs "self.tagged_commands", dictV []), (cs "the dict self.tagged_commands", cls "a new dict"), (cs "self.untagged_responses", dictV []), (cs "the dict self.untagged_responses", cls "a new dict"), (cs "self.continuation_response", st ""),
     (cs "self._idle_responses", V.list []), (cs "self._idle_capture", .bool false), (cs "self.is_readonly", .bool false), (cs "self.tagnum", .int 0), (cs "self._tls_established", .bool false)])) y fun _ s =>
   On (w.ask "self.open" [host, port, timeout] (s.put [(cs "self._readbuf", V.list [])])) y fun _ s => Got (Connecting w s) y fun _ s => y = (.ok .none, s)
 theorem imapInit_iff {h p t w s y} : ImapInitAt h p t w s y ↔ y = imapInit h p t w s := by
@@ -117,15 +119,16 @@ def imapConnect : M V := do
     set "self._cmd_log_len" (.int 10)
     set "self._cmd_log_idx" (.int 0)
     set "self._cmd_log" (.dict .nil)
+    set "the dict self._cmd_log" (cls "a new dict")
     let _ ← say 1 (do leadS "new IMAP4 connection, tag=" (← im "tagpre"))
     set "self.welcome" (← call "self._get_response")
     let _ ← greeted
     let _ ← call "self._refresh_capabilities" [] [(cs "consume", .bool true)]
     let _ ← say 3 (do let t ← reprN 9 (← im "capabilities"); return .str (cs "CAPABILITIES: " ++ t))
     versions ["IMAP4REV1", "IMAP4"]) (raise badShape)
-/-- The tag of the connection is random.randint(4096, 65535) in letters (Int2AP, which gives bytes), and the pattern of a tagged line has it in its source. The log of the last 10 commands is empty. From debug 1 on the tag is told, from debug 3 on the capabilities. -/
+/-- The tag of the connection is random.randint(4096, 65535) in letters (Int2AP, which gives bytes), and the pattern of a tagged line has it in its source. The log of the last 10 commands is a new empty dict: one that was there before stays as it is. From debug 1 on the tag is told, from debug 3 on the capabilities. -/
 def ImapConnectAt (w : World) (s : S) (y : R V) : Prop := On (w.ask "random.randint" [.int 4096, .int 65535] s) y fun n s => Got (Int2APAt n w s) y fun p s => OnSome (rawOf p) (fun t =>
-  ∀ s1, s1 = s.put [(cs "self.tagpre", p), (cs "self.tagre", V.list [cls "re.compile", bytesV (cs "(?P<tag>" ++ (t ++ cs "\\d+) (?P<type>[A-Z]+) (?P<data>.*)")), .int 256]), (cs "self._cmd_log_len", .int 10), (cs "self._cmd_log_idx", .int 0), (cs "self._cmd_log", dictV [])] →
+  ∀ s1, s1 = s.put [(cs "self.tagpre", p), (cs "self.tagre", V.list [cls "re.compile", bytesV (cs "(?P<tag>" ++ (t ++ cs "\\d+) (?P<type>[A-Z]+) (?P<data>.*)")), .int 256]), (cs "self._cmd_log_len", .int 10), (cs "self._cmd_log_idx", .int 0), (cs "self._cmd_log", dictV []), (cs "the dict self._cmd_log", cls "a new dict")] →
   Got (Say 1 (fun s x => Im s "tagpre" x fun p => LeadS "new IMAP4 connection, tag=" p w s x) w s1) y fun _ s => On (w.ask "self._get_response" [] s) y fun r s =>
   Got (Greeted w (s.put [(cs "self.welcome", r)])) y fun _ s => On (w.ask "self._refresh_capabilities" [] s [(cs "consume", .bool true)]) y fun _ s =>
   Got (Say 3 (fun s x => Im s "capabilities" x fun c => ReprN w x 9 c s fun t s => x = (.ok (.str (cs "CAPABILITIES: " ++ t)), s)) w s) y fun _ s =>
