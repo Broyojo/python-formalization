@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
-Lib/http/server.py	120	125	HTTPServer.server_bind	server_bind(self)	todo		
-Lib/http/server.py	133	153	HTTPSServer.__init__	__init__(self, server_address, RequestHandlerClass, bind_and_activate=True, *, certfile, keyfile=None, password=None, alpn_protocols=None)	todo		
-Lib/http/server.py	155	159	HTTPSServer.server_activate	server_activate(self)	todo		
-Lib/http/server.py	161	166	HTTPSServer._create_context	_create_context(self)	todo		
+Lib/http/server.py	120	125	HTTPServer.server_bind	server_bind(self)	todo	http-server-servers	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	133	153	HTTPSServer.__init__	__init__(self, server_address, RequestHandlerClass, bind_and_activate=True, *, certfile, keyfile=None, password=None, alpn_protocols=None)	todo	http-server-servers	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	155	159	HTTPSServer.server_activate	server_activate(self)	todo	http-server-servers	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	161	166	HTTPSServer._create_context	_create_context(self)	todo	http-server-servers	awaiting re-review (lean/PyLean/TextLibs/Hs)
 Lib/http/server.py	294	413	BaseHTTPRequestHandler.parse_request	parse_request(self)	todo	http-server-parse	awaiting re-review: mended after the review of 2026-12-29 (lean/PyLean/TextLibs/Hs)
 Lib/http/server.py	415	431	BaseHTTPRequestHandler.handle_expect_100	handle_expect_100(self)	modelled	http-server-head	
 Lib/http/server.py	433	468	BaseHTTPRequestHandler.handle_one_request	handle_one_request(self)	todo	http-server-loop	awaiting re-review: mended after the review of 2026-12-29 (lean/PyLean/TextLibs/Hs)
@@ -13,27 +13,27 @@ Lib/http/server.py	544	556	BaseHTTPRequestHandler.send_response_only	send_respon
 Lib/http/server.py	558	574	BaseHTTPRequestHandler.send_header	send_header(self, keyword, value, *, _is_extra=False)	todo	http-server-head	awaiting re-review: mended after the review of 2026-12-29 (lean/PyLean/TextLibs/Hs)
 Lib/http/server.py	576	580	BaseHTTPRequestHandler.end_headers	end_headers(self)	todo	http-server-head	awaiting re-review: mended after the review of 2026-12-29 (lean/PyLean/TextLibs/Hs)
 Lib/http/server.py	582	587	BaseHTTPRequestHandler.flush_headers	flush_headers(self)	todo	http-server-head	awaiting re-review: mended after the review of 2026-12-29 (lean/PyLean/TextLibs/Hs)
-Lib/http/server.py	589	612	BaseHTTPRequestHandler._colorize_request	_colorize_request(self, code, size, t)	todo		changed-in-3.15: new function
+Lib/http/server.py	589	612	BaseHTTPRequestHandler._colorize_request	_colorize_request(self, code, size, t)	todo	http-server-log	awaiting re-review (lean/PyLean/TextLibs/Hs)
 Lib/http/server.py	614	624	BaseHTTPRequestHandler.log_request	log_request(self, code='-', size='-')	modelled	http-server-texts	
 Lib/http/server.py	626	638	BaseHTTPRequestHandler.log_error	log_error(self, format, *args)	modelled	http-server-texts	
-Lib/http/server.py	645	679	BaseHTTPRequestHandler.log_message	log_message(self, format, *args)	todo		changed-in-3.15:
+Lib/http/server.py	645	679	BaseHTTPRequestHandler.log_message	log_message(self, format, *args)	todo	http-server-log	awaiting re-review (lean/PyLean/TextLibs/Hs)
 Lib/http/server.py	681	683	BaseHTTPRequestHandler.version_string	version_string(self)	modelled	http-server-texts	
 Lib/http/server.py	685	689	BaseHTTPRequestHandler.date_time_string	date_time_string(self, timestamp=None)	modelled	http-server-texts	
 Lib/http/server.py	691	697	BaseHTTPRequestHandler.log_date_time_string	log_date_time_string(self)	modelled	http-server-texts	
 Lib/http/server.py	705	708	BaseHTTPRequestHandler.address_string	address_string(self)	modelled	http-server-texts	
-Lib/http/server.py	749	754	SimpleHTTPRequestHandler.__init__	__init__(self, *args, directory=None, extra_response_headers=None, **kwargs)	todo		changed-in-3.15:
-Lib/http/server.py	756	763	SimpleHTTPRequestHandler.do_GET	do_GET(self)	todo		
-Lib/http/server.py	765	769	SimpleHTTPRequestHandler.do_HEAD	do_HEAD(self)	todo		
-Lib/http/server.py	771	779	SimpleHTTPRequestHandler._send_extra_response_headers	_send_extra_response_headers(self)	todo		changed-in-3.15: new function
-Lib/http/server.py	781	868	SimpleHTTPRequestHandler.send_head	send_head(self)	todo		changed-in-3.15:
-Lib/http/server.py	870	930	SimpleHTTPRequestHandler.list_directory	list_directory(self, path)	todo		changed-in-3.15:
-Lib/http/server.py	932	960	SimpleHTTPRequestHandler.translate_path	translate_path(self, path)	todo		
-Lib/http/server.py	962	976	SimpleHTTPRequestHandler.copyfile	copyfile(self, source, outputfile)	todo		
-Lib/http/server.py	978	1001	SimpleHTTPRequestHandler.guess_type	guess_type(self, path)	todo		changed-in-3.15:
-Lib/http/server.py	1006	1019	nobody_uid	nobody_uid()	todo		
-Lib/http/server.py	1022	1024	executable	executable(path)	todo		
-Lib/http/server.py	1027	1034	_get_best_family	_get_best_family(*address)	todo		
-Lib/http/server.py	1037	1050	_make_server	_make_server(HandlerClass=BaseHTTPRequestHandler, ServerClass=ThreadingHTTPServer, protocol='HTTP/1.0', port=8000, bind=None, tls_cert=None, tls_key=None, tls_password=None, default_content_type=SimpleHTTPRequestHandler.default_content_type)	todo		changed-in-3.15: new function
-Lib/http/server.py	1053	1081	test	test(HandlerClass=SimpleHTTPRequestHandler, ServerClass=ThreadingHTTPServer, protocol='HTTP/1.0', port=8000, bind=None, content_type=SimpleHTTPRequestHandler.default_content_type, tls_cert=None, tls_key=None, tls_password=None)	todo		changed-in-3.15:
-Lib/http/server.py	1084	1164	_main	_main(args=None)	todo		changed-in-3.15: new function
-Lib/http/server.py	1167	1173	__getattr__	__getattr__(name)	todo		changed-in-3.15: new function
+Lib/http/server.py	749	754	SimpleHTTPRequestHandler.__init__	__init__(self, *args, directory=None, extra_response_headers=None, **kwargs)	todo	http-server-simple	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	756	763	SimpleHTTPRequestHandler.do_GET	do_GET(self)	todo	http-server-simple	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	765	769	SimpleHTTPRequestHandler.do_HEAD	do_HEAD(self)	todo	http-server-simple	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	771	779	SimpleHTTPRequestHandler._send_extra_response_headers	_send_extra_response_headers(self)	todo	http-server-simple	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	781	868	SimpleHTTPRequestHandler.send_head	send_head(self)	todo	http-server-send-head	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	870	930	SimpleHTTPRequestHandler.list_directory	list_directory(self, path)	todo	http-server-listing	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	932	960	SimpleHTTPRequestHandler.translate_path	translate_path(self, path)	todo	http-server-paths	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	962	976	SimpleHTTPRequestHandler.copyfile	copyfile(self, source, outputfile)	todo	http-server-simple	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	978	1001	SimpleHTTPRequestHandler.guess_type	guess_type(self, path)	todo	http-server-paths	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	1006	1019	nobody_uid	nobody_uid()	todo	http-server-functions	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	1022	1024	executable	executable(path)	todo	http-server-functions	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	1027	1034	_get_best_family	_get_best_family(*address)	todo	http-server-functions	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	1037	1050	_make_server	_make_server(HandlerClass=BaseHTTPRequestHandler, ServerClass=ThreadingHTTPServer, protocol='HTTP/1.0', port=8000, bind=None, tls_cert=None, tls_key=None, tls_password=None, default_content_type=SimpleHTTPRequestHandler.default_content_type)	todo	http-server-functions	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	1053	1081	test	test(HandlerClass=SimpleHTTPRequestHandler, ServerClass=ThreadingHTTPServer, protocol='HTTP/1.0', port=8000, bind=None, content_type=SimpleHTTPRequestHandler.default_content_type, tls_cert=None, tls_key=None, tls_password=None)	todo	http-server-main	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	1084	1164	_main	_main(args=None)	todo	http-server-main	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	1167	1173	__getattr__	__getattr__(name)	todo	http-server-functions	awaiting re-review (lean/PyLean/TextLibs/Hs)
