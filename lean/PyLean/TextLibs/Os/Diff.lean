@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Pyd.Diff
-import PyLean.TextLibs.Os.Popen
+import PyLean.TextLibs.Os.PathsUse
 
 /-! `os.` difftest cases, see difftest/textlibs_os.py; as Pyd/Diff.lean -/
 
@@ -54,6 +54,11 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "pathLikeFspath", _ => return pathLikeFspath
   | "subclassHook", [b, c] => return subclassHook b.truth c
   | "processCpuCount", _ => return processCpuCount
+  | "fspath", [x] => return fspathP x
+  | "checkBytes", [x] => return checkBytes x
+  | "fscodec", [b, x] => return useCodec fscodec b.truth x
+  | "createMapping", [.int i, x] => return useMapping createMapping i.toNat x
+  | "reloadEnviron", _ => return reloadEnviron
   | _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

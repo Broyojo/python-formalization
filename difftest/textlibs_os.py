@@ -44,6 +44,8 @@ def val(x):
         return {"m": "NotImplemented"}
     if x is BYTES:
         return {"m": "bytes"}
+    if x is str or type(x) is Str:
+        return {"m": "str"}
     if isinstance(x, (list, tuple)):
         return [val(v) for v in x]
     return base_val(x)
@@ -530,6 +532,144 @@ def op_processCpuCount(w):
     return [], run, []
 
 
+# ---- fspath, fsencode, making of os.environ
+CODE = {c.co_name: c for c in SPEC.loader.get_code("os_again").co_consts if isinstance(c, types.CodeType)}
+
+
+class Kind(Q):
+    """The type of an object, whose attributes are calls"""
+
+    def __getattr__(self, n):
+        if n not in ("__fspath__", "__name__"):
+            raise AttributeError(n)
+        return self.w.call("getattr", (self, n), {}, (lambda w: P.word(w.rng)) if n == "__name__" else lambda w: None if w.rng.random() < .2 else Fn3(w), [AttributeError])
+
+
+class Fn3(Q):
+    def __call__(self, *a):
+        return self.w.call("call", (self, *a), {}, pathish, [AttributeError, AttributeError, TypeError])
+
+
+class Way(str):
+    """A text whose methods are calls"""
+    w = None
+    encode = lambda self, *a: self.w.call("encode", (self, *a))
+    upper = lambda self: self.w.call("upper", (self,), {}, lambda w: w.rng.choice(["A", "B", "PATH", ""]))
+
+
+class Bytes2(Q):
+    decode = lambda self, *a: self.w.call("decode", (self, *a))
+
+
+def way(w, t):
+    t = Way(t)
+    t.w = w
+    return t
+
+
+def pathish(w):
+    r = w.rng
+    return way(w, r.choice(NAMES)) if r.random() < .4 else r.choice([None, 5, True, -1, way(w, ""), Bytes2(w), Bytes2(w), Bytes2(w), Bytes2(w)])
+
+
+def with_types(w, f, *more):
+    """type and isinstance are calls for objects"""
+    is_ = lambda x, c: isinstance(x, str if c is not BYTES else ()) if not isinstance(x, P.Obj) else c is not str and type(c) is not Str and w.call("isinstance", (x, c), {}, lambda w: w.rng.random() < .5)
+    BYTES.w = w
+
+    def run():
+        with Patch((O, "type", lambda v: w.call("type", (v,), {}, Kind) if isinstance(v, P.Obj) else str if type(v) is Way else type(v)), (O, "isinstance", is_), (O, "bytes", BYTES), (O, "hasattr", lambda c, n: w.call("hasattr", (c, n), {}, lambda w: w.rng.random() < .5) if isinstance(c, P.Obj) else hasattr(c, n)), *more):
+            return f()
+    return run
+
+
+def op_fspath(w):
+    w.bad = w.rng.choice([0, .1, .3])
+    x = pathish(w)
+    return [x], with_types(w, lambda: O._fspath(x)), []
+
+
+def op_checkBytes(w):
+    x = pathish(w)
+    return [x], with_types(w, lambda: O.environb.encodekey(x)), []
+
+
+def op_fscodec(w):
+    w.bad = w.rng.choice([0, .05, .2])
+    x, first = pathish(w), w.rng.random() < .5
+    f = types.FunctionType(CODE["_fscodec"], vars(O))
+    s = types.SimpleNamespace(getfilesystemencoding=w.fn("sys.getfilesystemencoding"), getfilesystemencodeerrors=w.fn("sys.getfilesystemencodeerrors"))
+    return [first, x], with_types(w, lambda: f()[not first](x), (O, "sys", s), (O, "fspath", w.fn("fspath", pathish))), []
+
+
+def surroundings(w):
+    """os.name and os.environ, one of them now and then missing"""
+    r = w.rng
+    what = {"name": r.choice(["nt", "nt", "posix"]), "environ": Surrounding(w)}
+    gone = r.choice(["name", "environ"]) if r.random() < .05 else None
+    return what, gone, [["os." + n, val(v)] for n, v in what.items() if n != gone]
+
+
+def name_like(w):
+    x = thing(w)
+    return way(w, x) if type(x) is str else x
+
+
+class Surrounding(Q):
+    items = lambda self: self.w.call("items", (self,), {}, lambda w: [(way(w, w.rng.choice(["a", "b", "Path", "PATH", ""])) if w.rng.random() < .9 else name_like(w), thing(w)) for _ in range(w.rng.randrange(5))])
+    encodekey = property(lambda self: self.w.call("getattr", (self, "encodekey"), {}, lambda w: Upper(w)))
+    _data = property(lambda self: self.w.call("getattr", (self, "_data"), {}, Table))
+
+
+class Upper(Q):
+    def __call__(self, *a):
+        return self.w.call("call", (self, *a), {}, lambda w: w.rng.choice(["A", "B", "PATH", ""]))
+
+
+def lacking(f, gone, what):
+    def run():
+        if gone:
+            delattr(O, gone)
+        try:
+            return f()
+        finally:
+            if gone:
+                setattr(O, gone, what[gone])
+    return run
+
+
+def op_createMapping(w):
+    w.bad = w.rng.choice([0, .05, .2])
+    x, i = pathish(w), w.rng.randrange(5)
+    what, gone, attrs = surroundings(w)
+    f = types.FunctionType(CODE["_create_environ_mapping"], vars(O))
+
+    def use():
+        m = f()
+        if i == 0:
+            return m._data
+        return [None, m.encodekey, m.decodekey, m.encodevalue, m.decodevalue][i](args[1])
+    args = [i, Bytes2(w) if i in (2, 4) else x]
+    s = types.SimpleNamespace(getfilesystemencoding=w.fn("sys.getfilesystemencoding"))
+    return args, with_types(w, lacking(use, gone, what), (O, "sys", s), (O, "str", Str(w)), *((O, n, v) for n, v in what.items())), attrs
+
+
+class Str:
+    """The class str in os.py, as a call"""
+
+    def __init__(self, w):
+        self.w = w
+
+    def __call__(self, *a):
+        return self.w.call("str", a)
+
+
+def op_reloadEnviron(w):
+    w.bad = w.rng.choice([0, .03, .15])
+    what, gone, attrs = surroundings(w)
+    return [], with_types(w, lacking(lambda: O.reload_environ(), gone, what), (O, "_create_environ", w.fn("_create_environ", Surrounding)), *((O, n, v) for n, v in what.items())), attrs
+
+
 def error_text(e):
     """str(e); the KeyError that os.py makes has the key, of which an object is told by its number"""
     if type(e) is KeyError and not hasattr(e, "known") and isinstance(e.args[0], P.Obj):
@@ -539,7 +679,7 @@ def error_text(e):
 
 PASS = {"execl": "fl", "execle": "fl", "execlp": "fl", "execlpe": "fl", "execvp": "fa", "execvpe": "fae", "spawnv": "mfa", "spawnve": "mfae", "spawnvp": "mfa", "spawnvpe": "mfae", "spawnl": "mfl", "spawnle": "mfl", "spawnlp": "mfl", "spawnlpe": "mfl"}
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")} | {f: passer(f, sig) for f, sig in PASS.items()}
-WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6, "envRepr": 2, "envIter": 2, "envGet": 2, "popen": 4, "fdopen": 3, "wrapClose": 3}
+WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6, "envRepr": 2, "envIter": 2, "envGet": 2, "popen": 4, "fdopen": 3, "wrapClose": 3, "fspath": 5, "fscodec": 2, "createMapping": 5, "reloadEnviron": 3}
 
 
 def gen_case(rng):
