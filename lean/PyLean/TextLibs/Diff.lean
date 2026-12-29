@@ -30,6 +30,7 @@ import PyLean.TextLibs.Pdb.Diff
 import PyLean.TextLibs.Pyd.Diff
 import PyLean.TextLibs.EtC.MoreDiff
 import PyLean.TextLibs.Ut.Diff
+import PyLean.TextLibs.Sl.Diff
 import PyLean.TextLibs.Os.Diff
 import PyLean.TextLibs.Xr.Diff
 import PyLean.TextLibs.Xs.Diff
@@ -125,6 +126,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "et." then Et.run fn j
   else if fn.startsWith "etc." then EtC.run fn j
   else if fn.startsWith "ut." then Pdb.Out.Dt.Ut.run fn j
+  else if fn.startsWith "smtp." then Pdb.Out.Dt.Ut.Sl.run fn j
   else if fn.startsWith "etcm." then EtC.More.run fn j
   else if fn.startsWith "tf." then Tf.run fn j
   else if fn.startsWith "wv." then Wv.run fn j
