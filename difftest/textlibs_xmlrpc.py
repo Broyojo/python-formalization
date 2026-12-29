@@ -7,6 +7,7 @@ As in textlibs_os.py: the real function runs with each call of the outside repla
 import builtins
 import collections
 import importlib.util
+import operator
 import sys
 import types
 import xmlrpc.client
@@ -21,15 +22,24 @@ SPEC = importlib.util.spec_from_file_location("client_again", xmlrpc.client.__fi
 C = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(C)
 me = object()
+
+
+def is_a(x, c):
+    """isinstance by the type alone, as a Thing answers __class__ by a call"""
+    return issubclass(type(x), c)
+
+
 SEEN = collections.Counter()
 os_val = Q0.val
-SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary)
+SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary, C.ExpatParser, C.Marshaller)
 
 
 def val(x):
     if type(x) is Box:
         return val(x.held)
-    if type(x) is Thing:
+    if type(x) is type([].append):
+        return {"m": "out.append"}
+    if issubclass(type(x), Thing):
         return {"o": x.n}
     if x is NotImplemented:
         return {"m": "NotImplemented"}
@@ -58,11 +68,15 @@ class New:
 WORDS = ["", "a", "&", "<", ">", "&amp;", "a<b>&c", "&&lt;", "é", " 2024-01-02T03:04:05\n", "20240102T03:04:05", "20240102T03:04:06", "\x1f x\u2003", "\ud800", "-", "2024-01-02", "'\""]
 
 
+MIRROR = {"<": ">", ">": "<", "<=": ">=", ">=": "<=", "==": "=="}
+SIGNS = {"<": operator.lt, ">": operator.gt, "<=": operator.le, ">=": operator.ge, "==": operator.eq}
+
+
 class Thing(Q):
     """An object whose attributes and methods are calls"""
 
     def replace(self, *a, **k):
-        return self.w.call("replace", (self, *a), k, word)
+        return self.w.call("replace", (self, *a), k, safe if self.w.marsh else word)
 
     def isoformat(self, **k):
         return self.w.call("isoformat", (self,), k, word)
@@ -90,12 +104,11 @@ class Thing(Q):
         return self.w.call("[:6]", (self,), {}, six)
 
     def compare(self, sign, o):
-        """The log has the comparison as it stands in the source: Python asks the right side, by the mirrored sign, when the left one is a plain value."""
-        if sign == "==" and self.w.exact and type(self) is Box and not isinstance(o, P.Obj):
-            return self.held == o
-        if self.w.left is not me and self.w.left is not self:
-            return self.w.call({"<": ">", ">": "<", "<=": ">=", ">=": "<=", "==": "=="}[sign], (o, self), {}, truth)
-        return self.w.call(sign, (self, o), {}, truth)
+        """The log has the comparison as it stands in the source: Python asks the right side, by the mirrored sign, when the left one is a plain value. A container beside a plain value is compared by Python."""
+        a, b, sign = (o, self, MIRROR[sign]) if self.w.left is not me and self.w.left is not self else (self, o, sign)
+        if type(self) is Box and not is_a(o, P.Obj):
+            return SIGNS[sign](*(x.held if type(x) is Box else x for x in (a, b)))
+        return self.w.call(sign, (a, b), {}, truth)
 
     __eq__ = lambda self, o: self.compare("==", o)
     __lt__ = lambda self, o: self.compare("<", o)
@@ -103,10 +116,109 @@ class Thing(Q):
     __gt__ = lambda self, o: self.compare(">", o)
     __ge__ = lambda self, o: self.compare(">=", o)
     __hash__ = None
-    __class__ = property(lambda self: ClassOf(self))
+    def __iter__(self):
+        return self.w.call("iter", (self,), {}, lambda w: Iter(w, w.rng.choice([.3, .5, .9]), getattr(self, "pairs", False)))
+
+    def __call__(self, *a):
+        return self.w.call("call", (self, *a), {}, safe)
+
+    def items(self):
+        return self.w.call("items", (self,), {}, items)
+
+    def encode(self, m):
+        """What the wrapper writes is in the list when the call is over"""
+        v = self.w.call("encode", (self, m), {}, thing)
+        out = getattr(getattr(m, "write", None), "__self__", None)
+        if type(out) is list and self.w.rng.random() < .8:
+            for _ in range(self.w.rng.randrange(4)):
+                m.write(self.w.rng.choice(WORDS))
+            self.w.script[-1][2].append(["out", val(out)])
+        return v
+
+    def Parse(self, *a):
+        return self.w.call("Parse", (self, *a))
+
+    def xml(self, *a):
+        return self.w.call("xml", (self, *a))
+
+    start = property(lambda self: self.w.call(".start", (self,), {}, thing))
+    end = property(lambda self: self.w.call(".end", (self,), {}, thing))
+    faultCode = property(lambda self: self.w.call(".faultCode", (self,), {}, tree))
+    faultString = property(lambda self: self.w.call(".faultString", (self,), {}, tree))
+    __dict__ = property(lambda self: self.w.call(".__dict__", (self,), {}, table))
+    __class__ = property(lambda self: self.w.call(".__class__", (self,), {}, lambda w: w.rng.choice([C.DateTime, C.Binary, int, Cls(w), Cls(w), Cls(w)])) if self.w.marsh else ClassOf(self))
     tzinfo = property(lambda self: self.w.call(".tzinfo", (self,), {}, lambda w: None if w.rng.random() < .5 else thing(w)))
     value = property(lambda self: self.w.call(".value", (self,), {}, thing))
     data = property(lambda self: self.w.call(".data", (self,), {}, held))
+
+
+class Iter(Thing):
+    """An iterator, which ends with the probability end"""
+
+    def __init__(self, w, end, pairs):
+        super().__init__(w)
+        self.ends, self.pairs = end, pairs
+
+    def __next__(self):
+        w = self.w
+        bad, w.bad = w.bad, self.ends
+        try:
+            return w.call("next", (self,), {}, (lambda w: (key(w), tree(w))) if self.pairs else tree, [StopIteration])
+        finally:
+            w.bad = bad
+
+
+class Parser(Thing):
+    def __setattr__(self, n, v):
+        if n.endswith("Handler"):
+            self.w.call("setattr", (self, n, v))
+        else:
+            super().__setattr__(n, v)
+
+
+class Cls(Thing):
+    """A class that is not in the table"""
+    __hash__ = object.__hash__
+    __eq__ = object.__eq__
+    __mro__ = property(lambda self: self.w.call(".__mro__", (self,), {}, lambda w: Iter(w, .5, False) if w.rng.random() < 0 else tuple(w.rng.choice([self, Cls(w), object, object, C.Fault, w.rng.choice([int, str, C.Binary])]) for _ in range(w.rng.randrange(4)))))
+
+
+TABLE = [type(None), bool, int, float, str, bytes, bytearray, tuple, list, dict, C.datetime, C.DateTime, C.Binary]
+
+
+def safe(w):
+    """A text, an object, or a tuple, which % takes for its arguments"""
+    r = w.rng
+    return r.choice(WORDS) if r.random() < .6 else Thing(w) if r.random() < .6 else r.choice([5, None, (), ("a",), (1, "b")])
+
+
+def key(w):
+    return w.rng.choice(WORDS) if w.rng.random() < .85 else w.rng.choice([1, None, Thing(w)])
+
+
+def table(w):
+    return {k: tree(w) for k in w.rng.sample([*WORDS, *WORDS, 1, None], w.rng.randrange(3))} if w.rng.random() < .8 else thing(w)
+
+
+def items(w):
+    r = w.rng
+    if r.random() < .3:
+        x = Thing(w)
+        x.pairs = True
+        return x
+    return [(key(w), tree(w)) for _ in range(r.randrange(3))]
+
+
+def tree(w, depth=2):
+    """A value to marshal"""
+    r = w.rng
+    k = r.random()
+    if depth and k < .35:
+        l = [tree(w, depth - 1) for _ in range(r.randrange(3))]
+        return l if k < .1 else tuple(l) if k < .2 else dict(zip(r.sample([*WORDS, *range(3)], 3), l))
+    if k < .45:
+        return Thing(w)
+    return r.choice([None, True, False, 0, -1, 2 ** 31 - 1, 2 ** 31, -2 ** 31, -2 ** 31 - 1, 10 ** 4300, 77, b"a", bytearray(b"")]) if k < .8 else r.choice(WORDS)
 
 
 class ClassOf:
@@ -126,7 +238,7 @@ class Box(Thing):
 
 
 def boxed(w, x):
-    return x if x is None or isinstance(x, (int, str, P.Obj)) else Box(w, x)
+    return x if x is None or is_a(x, (int, str, P.Obj)) else Box(w, x)
 
 
 def number(w):
@@ -153,7 +265,7 @@ def raw(w):
 
 def held(w):
     x = raw(w)
-    return x if isinstance(x, (bytes, bytearray)) else boxed(w, x)
+    return x if is_a(x, (bytes, bytearray)) else boxed(w, x)
 
 
 def thing(w):
@@ -174,16 +286,33 @@ def coded(w):
 def outside(w, *more):
     """isinstance and hasattr are calls for objects; so is the class name of one"""
     r = w.rng
-    real = isinstance
-    is_ = lambda x, c: real(x.held, c) if type(x) is Box else w.call("isinstance", (x, c), {}, lambda w: real(x, SELVES) or w.rng.random() < .4) if real(x, (P.Obj, SELVES)) else real(x, c)
+    real = is_a
+    is_ = lambda x, c: isinstance(x.held, c) if type(x) is Box else w.call("isinstance", (x, c), {}, lambda w: real(x, SELVES) or w.rng.random() < .4) if real(x, (P.Obj, *SELVES)) else isinstance(x, c)
     has = lambda x, n: w.call("hasattr", (x, n), {}, lambda w: w.rng.random() < .6) if real(x, P.Obj) or real(x, SELVES) else hasattr(x, n)
     clock = types.SimpleNamespace(time=w.fn("time.time", lambda w: r.choice([5, Thing(w)])), localtime=w.fn("time.localtime", lambda w: six(w) if r.random() < .5 else Thing(w)), strptime=w.fn("time.strptime"), struct_time=C.time.struct_time)
     b64 = types.SimpleNamespace(decodebytes=w.fn("base64.decodebytes", raw), encodebytes=w.fn("base64.encodebytes", coded))
-    return Patch((C, "isinstance", is_), (C, "hasattr", has), (C, "time", clock), (C, "base64", b64), (C, "id", w.fn("id", lambda w: r.choice([0, 1, 15, 16, 255, 0x7f00dead, 2 ** 70, -26]))), *more)
+    def kind(x):
+        """type(): a call for an object, with the same answer each time"""
+        if not issubclass(type(x), Thing):
+            return type(x)
+
+        def give(w):
+            if not hasattr(x, "kind"):
+                x.kind = r.choice(TABLE) if r.random() < .6 else Cls(w)
+            return x.kind
+        bad, w.bad = w.bad, 0  # type() of an object does not raise
+        try:
+            return w.call("type", (x,), {}, give)
+        finally:
+            w.bad = bad
+    if w.marsh:
+        more += ((C, "type", kind), (C, "int", lambda x: w.call("int", (x,), {}, lambda w: int(number(w))) if issubclass(type(x), Thing) else int(x)), (C, "expat", types.SimpleNamespace(ParserCreate=w.fn("expat.ParserCreate", Parser))))
+        b64.decodebytes, b64.encodebytes = b64.decodebytes, w.fn("base64.encodebytes", coded)
+    return Patch((C, "isinstance", is_), (C, "hasattr", has), (C, "time", clock), (C, "base64", b64), (C, "id", w.fn("id", lambda w: r.randrange(9) if w.marsh else r.choice([0, 1, 15, 16, 255, 0x7f00dead, 2 ** 70, -26]))), *more)
 
 
 def start(w):
-    w.left, w.exact = me, False
+    w.left, w.marsh = me, False
     w.bad = w.rng.choice([0, 0, .03, .1])
 
 
@@ -305,7 +434,6 @@ def binary_eq(w, o, x):
         __get__ = lambda self, w, c: vars(o).get("data")
     w.__class__ = type("World", (type(w),), {"left": Side()})
     vars(w).pop("left")
-    w.exact = True  # a container beside bytes, None, a number or a text is compared by Python
     return C.Binary.__eq__(o, x)
 
 
@@ -355,6 +483,101 @@ def op_dateType(w):
 OPS["dateType"] = op_dateType
 
 
+def op_expatInit(w):
+    start(w)
+    w.marsh = True
+    o = C.ExpatParser.__new__(C.ExpatParser)
+    a = [Thing(w) if w.rng.random() < .9 else thing(w)]
+
+    def run():
+        with outside(w):
+            return o.__init__(*a)
+    return a, run, [], [], (o, ["_parser", "_target"])
+
+
+def expat(f):
+    def op(w):
+        start(w)
+        w.marsh = True
+        o = C.ExpatParser.__new__(C.ExpatParser)
+        for n in ("_parser", "_target"):
+            if w.rng.random() < .85:
+                setattr(o, n, Thing(w) if w.rng.random() < .9 else thing(w))
+        a = [thing(w)] if f == "feed" else []
+        return a, lambda: getattr(o, f)(*a), [["self." + n, val(v)] for n, v in vars(o).items()], [], (o, ["_parser", "_target"])
+    return op
+
+
+def op_marshInit(w):
+    o = C.Marshaller.__new__(C.Marshaller)
+    a = [None if w.rng.random() < .3 else [thing(w)] for _ in range(2)]
+    k = {n: x[0] for n, x in zip(("encoding", "allow_none"), a) if x}
+    return [], lambda: o.__init__(**k), [], a, (o, MARSH)
+
+
+MARSH = ["memo", "data", "encoding", "allow_none", "write"]
+
+
+def marsh(method, give, own=False):
+    """A method of a Marshaller, with a list or an object that is written to; own says whether escape is a parameter"""
+    def op(w):
+        start(w)
+        w.marsh = True
+        r = w.rng
+        o = C.Marshaller.__new__(C.Marshaller)
+        new = {"memo": lambda w: {i: None for i in r.sample(range(9), r.choice([0, 0, 1, 3]))}, "allow_none": lambda w: r.choice([True, True, False, Thing(w), 0])}
+        for n, f in new.items():
+            if r.random() < .98:
+                setattr(o, n, f(w))
+        if r.random() < .05:
+            o.write = 5
+        if r.random() < .2:
+            w.sets = [(o, "self.", [lambda w: (lambda n: (n, new[n](w)))(r.choice(list(new)))])]
+        attrs = [["self." + n, val(v)] for n, v in vars(o).items()]
+        v, args, left, extra = give(w), [], [], []
+        out = [r.choice(WORDS) for _ in range(r.randrange(3))]
+        if method == "dumps":
+            args, holder = [v], (o, MARSH)
+        else:
+            k = r.random()
+            write = out.append if k < .7 else Thing(w) if k < .96 else r.choice([None, 5, "a", (), b"a"])
+            args, holder = [v, write], (o, MARSH, out)
+            attrs.append(["out", val(out)])
+            if own:
+                left = [None if r.random() < .5 else [Thing(w) if r.random() < .9 else 5]]
+                extra = left[0] or []
+
+        def run():
+            with outside(w):
+                try:
+                    return getattr(o, method)(*args, *extra)
+                except TypeError as e:
+                    if method == "dumps" and str(e).startswith("sequence item") and str(e).endswith("Thing found"):  # join, which has no hook, is told as a call that raised
+                        t = e.__traceback__
+                        while t.tb_frame.f_code.co_name != "dumps":
+                            t = t.tb_next
+                        w.log.append(["join", ["", val(t.tb_frame.f_locals["out"])], []])
+                        w.script.append(["exc", [["TypeError", "Exception", "BaseException", "object"], str(e)], []])
+                    raise
+        return args, run, attrs, left, holder
+    return op
+
+
+def with_repr(w):
+    return boxed(w, tree(w))
+
+
+def for_time(w):
+    return six(w) if w.rng.random() < .3 else thing(w)
+
+
+OPS |= {"expatInit": op_expatInit, "expatFeed": expat("feed"), "expatClose": expat("close"), "marshInit": op_marshInit,
+        "dumpNil": marsh("dump_nil", tree), "dumpBool": marsh("dump_bool", tree), "dumpLong": marsh("dump_long", tree), "dumpDouble": marsh("dump_double", with_repr), "dumpUnicode": marsh("dump_unicode", tree, True), "dumpBytes": marsh("dump_bytes", tree),
+        "dumpDatetime": marsh("dump_datetime", for_time), "dumpArray": marsh("dump_array", tree), "dumpStruct": marsh("dump_struct", lambda w: tree(w) if w.rng.random() < .3 else table(w), True), "dumpInstance": marsh("dump_instance", lambda w: Thing(w) if w.rng.random() < .8 else tree(w)),
+        "dump": marsh("_Marshaller__dump", lambda w: tree(w) if w.rng.random() < .7 else Thing(w)), "dumps": marsh("dumps", lambda w: tree(w) if w.rng.random() < .3 else tuple(tree(w) for _ in range(w.rng.randrange(4))))}
+WEIGHTS |= {"dump": 6, "dumps": 6, "dumpStruct": 3, "dumpArray": 3, "dumpInstance": 3, "dumpLong": 2}
+
+
 def gen_case(rng):
     name = rng.choices(list(OPS), [WEIGHTS.get(n, 1) for n in OPS])[0]
     w = P.World(rng)
@@ -371,9 +594,12 @@ def gen_case(rng):
     finally:
         sys.set_int_max_str_digits(0)
     names, now = [], []
-    for o, fields in holder:
+    for o, fields, *out in holder:
         names += ["self." + n for n in fields]
         now += [[val(getattr(o, n))] if n in vars(o) or n == "args" else None for n in fields]
+        if out:
+            names.append("out")
+            now.append([val(out[0])])
     return {"mod": "textlibs", "fn": "xr.run", "op": name, "args": args, "left": left, "attrs": attrs, "script": w.script, "names": names, "_py": [r, w.log, now]}
 
 

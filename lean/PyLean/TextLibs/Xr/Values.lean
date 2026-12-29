@@ -292,21 +292,23 @@ inductive Op | lt | le | gt | ge | eq
 def Op.sign : Op → String | .lt => "<" | .le => "<=" | .gt => ">" | .ge => ">=" | .eq => "=="
 def Op.ints : Op → Int → Int → Bool | .lt, i, j => decide (i < j) | .le, i, j => decide (i ≤ j) | .gt, i, j => decide (j < i) | .ge, i, j => decide (j ≤ i) | .eq, i, j => decide (i = j)
 def Op.texts : Op → T → T → Bool | .lt, t, u => decide (t < u) | .le, t, u => !decide (u < t) | .gt, t, u => decide (u < t) | .ge, t, u => !decide (t < u) | .eq, t, u => decide (t = u)
-def noOrder (o : Op) (a b : V) : X := typeX (cs "'" ++ (cs o.sign ++ (cs "' not supported between instances of '" ++ (typeName a ++ (cs "' and '" ++ (typeName b ++ cs "'"))))))
+def noOrder (o : Op) (a b : V) : X := typeX (cs "'" ++ (cs o.sign ++ (cs "' not supported between instances of '" ++ (kindOf a ++ (cs "' and '" ++ (kindOf b ++ cs "'"))))))
+/-- Two values that are no objects, of which one at least is None, a number or a text -/
+def flatPair (a b : V) : Bool := known a && known b && (plain a || plain b)
 /-- `a op b` -/
-def cmpM (o : Op) (a b : V) : M V := if plain a = true ∧ plain b = true then
+def cmpM (o : Op) (a b : V) : M V := if flatPair a b = true then
     match numOf a, numOf b with
     | some i, some j => return .bool (o.ints i j)
     | _, _ => match a, b with
       | .str t, .str u => return .bool (o.texts t u)
       | a, b => if o matches .eq then return .bool (decide (a = b)) else raise (noOrder o a b)
   else call o.sign [a, b]
-/-- Two numbers by their size, True as 1 and False as 0; two texts by the first character that is another one, or by their ends; other values that are no objects are equal or not, and in no order; else the comparison is a call: an object on either side is asked, and containers compare by their members. -/
-def CmpAt (o : Op) (a b : V) (w : World) (s : S) (y : R V) : Prop := (plain a = true ∧ plain b = true →
+/-- Two numbers by their size, True as 1 and False as 0; two texts by the first character that is another one, or by their ends; other values that are no objects are equal or not, and in no order; one of these and a container are not equal and in no order; else the comparison is a call: an object on either side is asked, and two containers compare by their members. -/
+def CmpAt (o : Op) (a b : V) (w : World) (s : S) (y : R V) : Prop := (flatPair a b = true →
     (∀ i j, numOf a = some i → numOf b = some j → y = (.ok (.bool (o.ints i j)), s)) ∧
     (∀ t u, a = .str t → b = .str u → ∃ r, y = (.ok (.bool r), s) ∧ (r = true ↔ match o with | .lt => Before t u | .le => ¬Before u t | .gt => Before u t | .ge => ¬Before t u | .eq => t = u)) ∧
     ((numOf a = none ∨ numOf b = none) → (∀ t u, ¬(a = .str t ∧ b = .str u)) → (o = .eq → ∃ r, y = (.ok (.bool r), s) ∧ (r = true ↔ a = b)) ∧ (o ≠ .eq → y = (.error (noOrder o a b), s)))) ∧
-  (¬(plain a = true ∧ plain b = true) → y = w.ask o.sign [a, b] s)
+  (¬(flatPair a b = true) → y = w.ask o.sign [a, b] s)
 theorem texts_iff (o : Op) (t u : T) : o.texts t u = true ↔ match o with | .lt => Before t u | .le => ¬Before u t | .gt => Before u t | .ge => ¬Before t u | .eq => t = u := by
   cases o <;> simp [Op.texts, before_iff]
 theorem cmp_iff {o a b w s y} : CmpAt o a b w s y ↔ y = cmpM o a b w s := by

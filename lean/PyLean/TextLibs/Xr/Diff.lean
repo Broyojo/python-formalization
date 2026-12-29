@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Os.Diff
-import PyLean.TextLibs.Xr.Values
+import PyLean.TextLibs.Xr.Marsh
 
 /-! `xr.` difftest cases, see difftest/textlibs_xmlrpc.py; as Os/Diff.lean -/
 
@@ -33,6 +33,22 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "binaryDecode", [v] => return binaryDecode v
   | "binaryEncode", [v] => return binaryEncode v
   | "makeBinary", [v] => return makeBinary v
+  | "expatInit", [v] => return expatInit v
+  | "expatFeed", [v] => return expatFeed v
+  | "expatClose", _ => return expatClose
+  | "marshInit", _ => do match ← left j with | [a, b] => return marshInit (dflt a .none) (dflt b (.bool false)) | _ => throw s
+  | "dumpNil", [_, W] => return dumpNil W
+  | "dumpBool", [v, W] => return dumpBool v W
+  | "dumpLong", [v, W] => return dumpLong v W
+  | "dumpDouble", [v, W] => return dumpDouble v W
+  | "dumpUnicode", [v, W] => do match ← left j with | [f] => return dumpUnicode v W f | _ => throw s
+  | "dumpBytes", [v, W] => return dumpBytes v W
+  | "dumpDatetime", [v, W] => return dumpDatetime v W
+  | "dumpArray", [v, W] => return dumpArray (dumpM 60) 60 v W
+  | "dumpStruct", [v, W] => do match ← left j with | [f] => return dumpStruct (dumpM 60) 60 v W f | _ => throw s
+  | "dumpInstance", [v, W] => return dumpInstance (dumpM 60) 60 v W
+  | "dump", [v, W] => return dumpM 60 v W
+  | "dumps", [v] => return dumps 60 v
   | _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
