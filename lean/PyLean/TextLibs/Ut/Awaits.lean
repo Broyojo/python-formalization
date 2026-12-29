@@ -27,13 +27,13 @@ def amInit (o : V) (args : List V) (kw : Names) (sig : V) : M V := do
     else call "NonCallableMock" [] [(cs "spec_set", cls "CodeType")] : M V)
   let _ ← setV c "co_flags" (.int 140); let _ ← setV c "co_argcount" (.int 0); let _ ← setV c "co_varnames" (V.list [st "args", st "kwargs"])
   let _ ← setV c "co_posonlyargcount" (.int 0); let _ ← setV c "co_kwonlyargcount" (.int 0)
-  let _ ← putIn o "__code__" c; let _ ← putIn o "__name__" (st "AsyncMock"); let _ ← putIn o "__defaults__" .nil; let _ ← putIn o "__kwdefaults__" (.dict .nil); let _ ← putIn o "__annotations__" .none
+  let _ ← putIn o "__code__" c; let _ ← putIn o "__name__" (st "AsyncMock"); let _ ← putIn o "__defaults__" .nil; let _ ← putIn o "__kwdefaults__" (← newM 0 (.dict .nil)); let _ ← putIn o "__annotations__" .none
   return .none
 def AmInitAt (o : V) (args : List V) (kw : Names) (sig : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "super().__init__" args s kw) y fun _ s => PutIn o "_is_coroutine" (.meth (cs "asyncio.coroutines._is_coroutine")) w s y fun s =>
   PutIn o "_mock_await_count" (.int 0) w s y fun s => PutIn o "_mock_await_args" .none w s y fun s => On (w.ask "_CallList" [] s) y fun l s => PutIn o "_mock_await_args_list" l w s y fun s =>
   let rest := fun c s => Put c "co_flags" (.int (128 + 4 + 8)) w s y fun s => Put c "co_argcount" (.int 0) w s y fun s => Put c "co_varnames" (.cons (.str (cs "args")) (.cons (.str (cs "kwargs")) .nil)) w s y fun s =>
     Put c "co_posonlyargcount" (.int 0) w s y fun s => Put c "co_kwonlyargcount" (.int 0) w s y fun s => PutIn o "__code__" c w s y fun s => PutIn o "__name__" (.str (cs "AsyncMock")) w s y fun s => PutIn o "__defaults__" .nil w s y fun s =>
-    PutIn o "__kwdefaults__" (.dict .nil) w s y fun s => PutIn o "__annotations__" .none w s y fun s => y = (.ok .none, s)
+    PutIn o "__kwdefaults__" (newV s 0 (.dict .nil)) w s y fun s => PutIn o "__annotations__" .none w s y fun s => y = (.ok .none, s)
   Truth sig w s y fun b s => (b = true → On (w.ask "NonCallableMock" [] s [(cs "spec_set", .meth (cs "_CODE_ATTRS"))]) y fun c s => PutIn c "_spec_class" (.meth (cs "CodeType")) w s y fun s => PutIn c "_spec_signature" sig w s y fun s => rest c s) ∧
     (¬b = true → On (w.ask "NonCallableMock" [] s [(cs "spec_set", .meth (cs "CodeType"))]) y rest)
 theorem amInit_iff {o a k g w s y} : AmInitAt o a k g w s y ↔ y = amInit o a k g w s := by

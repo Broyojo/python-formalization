@@ -44,12 +44,14 @@ class ExcType(type):
         def give(w):
             w.n += 1
             e = self.__new__(self, "c%d" % w.n)
-            e.w = w
+            e.w, e.n = w, w.n
             return e
         return self.w.call("()", (self, *a), k, give)
 
 
 def val(x):
+    if issubclass(type(x), Failed):       # an exception that is an object of the test: with its number
+        return {"d": [{"i": x.n}, [k.__name__ for k in type(x).__mro__], str(x)]}
     if x is NotImplemented:
         return {"m": "NotImplemented"}
     if x is M.DEFAULT:
@@ -348,7 +350,11 @@ def delegated(n):
 
 
 class Table(Ob):
+    """The __dict__ of a mock: a list or dict that the function puts in was made before it asked for this __dict__"""
+
     def __setitem__(self, k, v):
+        if type(v) in (list, dict) and id(v) not in U.NEW and id(v) not in U.OLD and id(v) not in self.w.mine:
+            U.NEW[id(v)] = len(self.w.log) - 1, 0, v
         self.w.call("[]=", (self, k, v), {}, None, [TypeError])
 
 
@@ -404,11 +410,12 @@ def checking(name, args):
         bad(w, 0, .1)
         got, sig, first = [], w.rng.choice([w.some(), *[Ob(w, {"bind": method})] * 9]), name == "_check_signature"
         t, k = args_of(w)
-        f = types.SimpleNamespace(__name__="f")
-        with Patch((M, "_get_signature_object", lambda *a: (f, sig)), (M, "_copy_func_details", lambda f, g: got.append(g)), (M, "_setup_func", lambda *a: None)):
+        f, copy = lambda: None, M._copy_func_details
+        f.__name__, f.__defaults__ = "f", w.rng.choice([None, None, (), (w.some(),), (w.some(), w.some()), (None, 5, w.some())])
+        with Patch((M, "_get_signature_object", lambda *a: (f, sig)), (M, "_copy_func_details", lambda f, g: got.append(g) or copy(f, g)), (M, "_setup_func", lambda *a: None)):
             getattr(M, name)(*args(f))
-        t = (w.some(), *t) if first and w.rng.random() < .9 else () if first else t        # the first argument is the mock
-        return [sig, t, k], None, [], lambda: got[0](*t, **k)
+        t = (w.some(), *t) if first and w.rng.random() < .7 else () if first else t        # the first argument is the mock
+        return [*([f.__defaults__] if first else []), sig, t, k], None, [], lambda: got[0](*t, **k)
     return op
 
 
@@ -661,8 +668,8 @@ class Failed2(Failed, ValueError):
 
 def failed(w):
     w.n += 1
-    e = Failed("%s%d" % (w.rng.choice(["", "m", "é %s"]), w.n))        # an exception is known by its class and its text
-    e.w = w
+    e = Failed(w.rng.choice(["", "", "m", "é %s"]))        # two of them often have one class and one text: they are known by n
+    e.w, e.n = w, w.n
     return e
 
 
@@ -894,7 +901,7 @@ def op_anyHas(w):
     bad(w, 0, 0, .05)
     r, n = w.rng, w.rng.randrange(4)
     side = lambda right: r.choice([*[(lambda x: turned(x) if right else x)(r.choice([Nb(w), 1, 1, "a", None, (), {}]))] * 9])
-    row = lambda right: r.choice([*[tuple(side(right) for _ in range(n if r.random() < .95 else r.randrange(4)))] * 20, lis(w, *[side(right) for _ in range(n)]), "ab"[:n], None, 5, (RowRight if right else Row)(w), (RowRight if right else Row)(w)])
+    row = lambda right: r.choice([failed(w), *[tuple(side(right) for _ in range(n if r.random() < .95 else r.randrange(4)))] * 20, lis(w, *[side(right) for _ in range(n)]), "ab"[:n], None, 5, (RowRight if right else Row)(w), (RowRight if right else Row)(w)])
     l, i = [row(True) for _ in range(r.randrange(5))], row(False)
     return [l, i], None, [], lambda: M._AnyComparer(l).__contains__(i)
 
@@ -1533,13 +1540,6 @@ def op_aiNext(w):
 
 
 # ThreadingMixin
-class Kept(Ob):
-    """The __dict__ of a mock"""
-
-    def __setitem__(self, k, v):
-        self.w.call("[]=", (self, k, lis(self.w, *v) if type(v) is list else v), {}, None, [TypeError])
-
-
 class EventLock(Ob):
     def __enter__(self):
         self.w.call("__enter__", (self,))
@@ -1588,7 +1588,7 @@ def of_child(w):
 
 an_event = lambda w: Ob(w, {"set": method, "wait": lambda w: Ob(w, ret=boolish)})
 an_event_maker = lambda w: w.rng.choice([w.some(), *[Ob(w, ret=an_event)] * 20])
-KEPT = {"__dict__": Kept}
+KEPT = {"__dict__": Table}
 WAITS = {"_mock_event": an_event, "_mock_name": lambda w: w.rng.choice([None, "", "a", "é%s", w.some()]), "_mock_wait_timeout": lambda w: w.some(), "_ThreadingMixin__get_event": an_event_maker, "_format_mock_call_signature": lambda w: Ob(w, ret=lambda w: w.rng.choice([w.some(), "f(1)", "é"]))}
 op_thChild = threaded("_get_child_mock", {}, of_child, "_get_child_mock")
 op_thInit = threaded("__init__", KEPT, up="__init__", default="timeout")

@@ -80,8 +80,10 @@ theorem has_iff {β : Type} {o n w s} {y : R β} {K} {k : Bool → S → R β} (
   have e : tryX (do let _ ← readA o n; return true : M Bool) ["AttributeError"] (fun _ => return false) w s = Else (readA o n w s) ["AttributeError"] (fun _ s => (.ok false, s)) fun _ s => (.ok true, s) := by
     rw [try_run, bind_run]; unfold Else; rcases readA o n w s with ⟨_ | _, _⟩ <;> rfl
   unfold Has hasM; rw [ite_run, then_ite, e, then_else]; exact if_iff (h _ _) (or_iff (fun _ _ => h _ _) fun _ _ => h _ _)
-/-- An exception that a call gives as its answer, as `excObj` writes it down -/
-def asX (v : V) : Option X := match v.members with
+/-- An exception as a value that is known as an object too: n is its number, so two with one class and one text are two values. No list, tuple or dict looks so. -/
+def excV (n : Nat) (e : X) : V := .dict (V.list [.int n, V.list (e.mro.map .str), .str e.text])
+/-- An exception that a call gives as its answer, as `excObj` or `excV` writes it down -/
+def asX (v : V) : Option X := match (match v with | .dict (.cons (.int _) (.cons m (.cons (.str t) .nil))) => some [m, .str t] | v => v.members) with
   | some [m, .str t] => (m.members).bind fun l => (l.mapM fun v : V => match v with | .str n => some n | _ => Option.none).map (⟨·, t⟩)
   | _ => none
 /-- `raise v` -/

@@ -13,7 +13,10 @@ open PyLean.TextLibs.Bd (T)
 def putPair (k v : V) : List (V × V) → List (V × V) | [] => [(k, v)] | p :: l => if sameV p.1 k = true then (p.1, v) :: l else p :: putPair k v l
 /-- `d[k]` for None, a bool, an int, and for a text with a text as k -/
 def noKeyX (d : V) : X := match d with | .str _ => typeX (cs "string indices must be integers, not 'str'") | d => typeX (cs "'" ++ (typeName d ++ cs "' object is not subscriptable"))
-def noSetX (d : V) : X := typeX (cs "'" ++ (typeName d ++ cs "' object does not support item assignment"))
+/-- `d[k] = v` for the same: a text is a sequence, so an int as k is brought to a Py_ssize_t before the text is seen to take no items (Objects/abstract.c, PyObject_SetItem). -/
+def noSetX (d k : V) : X := match d, k with
+  | .str _, .int i => if -(2 : Int) ^ 63 ≤ i ∧ i < 2 ^ 63 then typeX (cs "'str' object does not support item assignment") else builtinX "IndexError" ["LookupError"] (cs "cannot fit 'int' into an index-sized integer")
+  | d, _ => typeX (cs "'" ++ (typeName d ++ cs "' object does not support item assignment"))
 def noDelX (d : V) : X := typeX (cs "'" ++ (typeName d ++ cs "' object does not support item deletion"))
 /-- `d[k]`, for a key of d when d is a dict -/
 def getItem (d k : V) : M V := match inner d with
@@ -44,10 +47,10 @@ theorem copiedKeys_iff {d w y K} {k : V → S → R V} (h : ∀ v s, K v s ↔ y
   | [], _, _ => h _ _
   | a :: l, _, _ => by unfold CopiedKeys copiedKeys; rw [bind_run, then_then]; exact getItem_iff fun _ _ => copiedKeys_iff h
 /-- `for key in keys: d[key] = src[key]` -/
-def filledKeys (d src : V) : List V → M V | [] => return .none | k :: l => do let v ← getItem src k; if plain d = true then raise (noSetX d) else do let _ ← call "[]=" [d, k, v]; filledKeys d src l
+def filledKeys (d src : V) : List V → M V | [] => return .none | k :: l => do let v ← getItem src k; if plain d = true then raise (noSetX d k) else do let _ ← call "[]=" [d, k, v]; filledKeys d src l
 def FilledKeys (d src : V) (w : World) (y : R V) (K : S → Prop) : List V → S → Prop
   | [], s => K s
-  | k :: l, s => GetItem src k w s y fun v s => (plain d = true → y = (.error (noSetX d), s)) ∧ (¬plain d = true → On (w.ask "[]=" [d, k, v] s) y fun _ s => FilledKeys d src w y K l s)
+  | k :: l, s => GetItem src k w s y fun v s => (plain d = true → y = (.error (noSetX d k), s)) ∧ (¬plain d = true → On (w.ask "[]=" [d, k, v] s) y fun _ s => FilledKeys d src w y K l s)
 theorem filledKeys_iff {d c w y K} {k : V → S → R V} (h : ∀ v s, K s ↔ y = k v s) : ∀ {l s}, FilledKeys d c w y K l s ↔ y = Then (filledKeys d c l w s) k
   | [], _ => h _ _
   | a :: l, _ => by unfold FilledKeys filledKeys; simp only [bind_run, ite_run, then_then, then_ite]; exact getItem_iff fun _ _ => if_iff Iff.rfl (on_iff fun _ _ => filledKeys_iff h)

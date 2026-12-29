@@ -1,0 +1,52 @@
+id: textlibs-mock-patch-class-static
+title: "patch() and patch.dict() as class decorators turn a staticmethod or classmethod named test* into a plain function"
+priority: P4
+kind: wrong-result
+module: textlibs
+status: new
+files: [Lib/unittest/mock.py]
+functions: [_patch.decorate_class, _patch_dict.decorate_class]
+summary: |
+  As a decorator of a class, patch() wraps each callable attribute whose name begins with patch.TEST_PREFIX. It takes the attribute with getattr(), so for a staticmethod or a classmethod it wraps the function (or the bound method) and puts back a plain function. Called on an instance this gets self as one more argument, so a static test method that takes no argument is a TypeError as soon as its class is patched.
+likelihood: |
+  Low: static and class methods named test* are rare. unittest runs them without a patch.
+maybe_intended: |
+  Perhaps seen as unsupported: gh-80273 says that the decorators of patch are not supported on classmethod and staticmethod objects. The documentation of the class decorator does not say it.
+reproducer: |
+  import sys, unittest
+  from unittest.mock import patch
+  def made(deco):
+      class T(unittest.TestCase):
+          @staticmethod
+          def test_static(*args): got.append(len(args))
+          @classmethod
+          def test_class(cls, *args): got.append(len(args))
+      return deco(T) if deco else T
+  out = []
+  for deco in (None, patch('sys.flags', 1), patch.dict('sys.modules', {})):
+      got = []
+      t = made(deco)
+      t('test_static').test_static()
+      t('test_class').test_class()
+      out.append(got)
+  print(out)
+  if out == [[0, 0], [1, 1], [1, 1]]:
+      print('REPRODUCED textlibs-mock-patch-class-static')
+expected: |
+  [[0, 0], [0, 0], [0, 0]]
+observed: |
+  [[0, 0], [1, 1], [1, 1]]
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14: reproduced every time.
+promised_by: |
+  Doc/library/unittest.mock.rst:1480: "Patch can be used as a TestCase class decorator. It works by decorating each test method in the class."
+cause: |
+  Lib/unittest/mock.py:1399-1411 (_patch.decorate_class) and Lib/unittest/mock.py:1928-1936 (_patch_dict.decorate_class): getattr(klass, attr) drops the descriptor, and setattr() puts a function in its place.
+possible_fix: |
+  Take the attribute with inspect.getattr_static, and for a staticmethod or a classmethod wrap its __func__ and put the result back in the same kind of descriptor.
+duplicates:
+  issues: []
+  related: [80273, 67267]
+  queries: ["patch class decorator staticmethod", "mock patch TestCase staticmethod test", "patch decorator classmethod test method class", "patch.dict class decorator staticmethod", "patch staticmethod class decorator self", "mock patch classmethod setUpClass", "decorate_class staticmethod", "patch TEST_PREFIX staticmethod", "patch.object decorator staticmethod classmethod", "patch dict classmethod", "all unquoted, with --include-prs, open and closed"]
+  note: "gh-80273 (closed as out of date in 2019) is not the same: there the decorator stands directly over a staticmethod, classmethod or property object in the class body (test_patch_descriptor), not over the class. It is near, though: a comment of it asks for the case of setUpClass, and one fix could cover both."
+lean:
+  property: unittest-mock-patch-dict-wrap

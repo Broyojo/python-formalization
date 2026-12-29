@@ -239,12 +239,22 @@ def ChecksigAt (sig : V) (args : List V) (kw : Names) (w : World) (s : S) (y : R
 theorem checksig_iff {g a k w s y} : ChecksigAt g a k w s y ↔ y = checksig g a k w s := by unfold ChecksigAt checksig; rw [bind_run]; exact methK_iff fun _ _ => Iff.rfl
 /-- checksig(self, /, *args, **kwargs) of _check_signature: it stands in the class of the mock, so that the first argument is the mock, which is dropped and not looked at. -/
 def noSelfX : X := typeX (cs "_check_signature.<locals>.checksig() missing 1 required positional argument: 'self'")
-def checksigSelf (sig : V) (args : List V) (kw : Names) : M V := match args with | [] => raise noSelfX | _ :: l => checksig sig l kw
-def ChecksigSelfAt (sig : V) (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := (args = [] → y = (.error noSelfX, s)) ∧ ∀ x l, args = x :: l → MethK sig "bind" l kw w s y fun _ s => y = (.ok .none, s)
-theorem checksigSelf_iff {g a k w s y} : ChecksigSelfAt g a k w s y ↔ y = checksigSelf g a k w s := by
+/-- d is what checksig has as __defaults__, a tuple or None: _copy_func_details gives it those of func. self is its only parameter with a place, so the last member of a tuple d stands for a self that is not given, and is dropped as this is. -/
+def checksigSelf (d sig : V) (args : List V) (kw : Names) : M V := match args with | [] => (match d with | .cons _ _ => checksig sig [] kw | _ => raise noSelfX) | _ :: l => checksig sig l kw
+def ChecksigSelfAt (d sig : V) (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop :=
+  (args = [] → ((∃ a l, d = .cons a l) → MethK sig "bind" [] kw w s y fun _ s => y = (.ok .none, s)) ∧
+    ((¬∃ a l, d = .cons a l) → y = (.error (builtinX "TypeError" [] (cs "_check_signature.<locals>.checksig() missing 1 required positional argument: 'self'")), s))) ∧
+  ∀ x l, args = x :: l → MethK sig "bind" l kw w s y fun _ s => y = (.ok .none, s)
+theorem checksigSelf_iff {d g a k w s y} : ChecksigSelfAt d g a k w s y ↔ y = checksigSelf d g a k w s := by
   unfold ChecksigSelfAt checksigSelf
   cases a with
-  | nil => exact ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun _ _ q => by cases q⟩⟩
+  | nil =>
+    refine Iff.trans ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun _ _ q => by cases q⟩⟩ ?_
+    have other : (¬∃ a l, d = .cons a l) → ((((∃ a l, d = .cons a l) → MethK g "bind" [] k w s y fun _ s => y = (.ok .none, s)) ∧ ((¬∃ a l, d = .cons a l) → y = (.error noSelfX, s))) ↔ y = (.error noSelfX, s)) :=
+      fun h => ⟨fun l => l.2 h, fun l => ⟨fun q => absurd q h, fun _ => l⟩⟩
+    cases d with
+    | cons a l => exact Iff.trans ⟨fun h => h.1 ⟨a, l, rfl⟩, fun h => ⟨fun _ => h, fun q => absurd ⟨a, l, rfl⟩ q⟩⟩ checksig_iff
+    | _ => exact other fun ⟨_, _, q⟩ => by cases q
   | cons x l => exact Iff.trans ⟨fun h => h.2 x l rfl, fun h => ⟨fun q => (by cases q), fun _ _ q => by cases q; exact h⟩⟩ checksig_iff
 abbrev CheckArgs := V × V × V × Option V
 def checkSigU (func mock skip inst : V) : M V := do

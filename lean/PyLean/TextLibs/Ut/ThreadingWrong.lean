@@ -33,6 +33,9 @@ theorem thInit_wrong1 : ¬ThInitL (fun a => thInitA ((a.1.1, some (dflt a.1.2 .n
 theorem thInit_wrong2 : ¬ThInitL (fun a => thInitA ((a.1.1, if a.1.2 = some .none then none else a.1.2), a.2)) := thInit_wrong (some .none) (by decide +kernel)
 theorem thInit_wrong3 : ¬ThInitL (fun a => without "threading.Lock" (thInitA a)) := thInit_wrong none (by decide +kernel)
 theorem thInit_wrong4 : ¬ThInitL (fun a => thInitA (a.1, a.2.1, [])) := thInit_wrong none (by decide +kernel)
+/-- One list, made with the class, is put in every mock: all share their events. -/
+def shareList (m : M V) : M V := altered (renamed "[]=" fun c => if (c.args.drop 1).take 1 = [st "_mock_calls_events"] then { c with args := c.args.take 2 ++ [.dict (V.list [.int 0, .int 0, .nil])] } else c) m
+theorem thInit_wrong5 : ¬ThInitL (fun a => shareList (thInitA a)) := thInit_wrong none (by decide +kernel)
 def thResetA (a : SelfArgs) : M V := thReset a.1 a.2.1 a.2.2
 theorem thReset_law : SelfL ThResetAt thResetA := obeys fun _ _ _ _ => thReset_iff
 def saA : SelfArgs := (me1, [.int 1], [(cs "k", .int 2)])
@@ -41,6 +44,8 @@ theorem thReset_wrong {p} (d : look clNs (p saA tqW ab) ≠ look clNs (thResetA 
 theorem thReset_wrong1 : ¬SelfL ThResetAt (fun a => do let _ ← call "super().reset_mock" a.2.1 a.2.2; let e ← call "threading.Event"; let _ ← keep a.1 "_mock_event" e; return .none) := thReset_wrong (by decide +kernel)
 theorem thReset_wrong2 : ¬SelfL ThResetAt (fun a => thResetA (a.1, [], a.2.2)) := thReset_wrong (by decide +kernel)
 theorem thReset_wrong3 : ¬SelfL ThResetAt (fun a => call "super().reset_mock" a.2.1 a.2.2) := thReset_wrong (by decide +kernel)
+/-- The list of a reset is one that all resets share. -/
+theorem thReset_wrong4 : ¬SelfL ThResetAt (fun a => shareList (thResetA a)) := thReset_wrong (by decide +kernel)
 
 /-! ### The events -/
 def GetEventL (p : V × V × V → M V) : Prop := Obeys (fun a => GetEventAt a.1 a.2.1 a.2.2) p

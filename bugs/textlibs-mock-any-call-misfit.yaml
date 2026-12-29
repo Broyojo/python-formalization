@@ -1,0 +1,48 @@
+id: textlibs-mock-any-call-misfit
+title: "Mock.assert_any_call() fails with a TypeError about len() when an earlier call does not fit the spec"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/unittest/mock.py]
+functions: [_AnyComparer.__contains__, NonCallableMock.assert_any_call]
+summary: |
+  With `m = Mock(spec=f)` for `def f(a)`, the calls m(1, 2) and m(3) are both recorded: a plain spec does not check the arguments. m.assert_any_call(3) should then pass, as m(3) was made. It raises TypeError "object of type 'TypeError' has no len()", because the call that does not fit stands as an exception in the list that is searched, and the search asks each member for its length.
+  assert_any_await of AsyncMock goes the same way.
+likelihood: |
+  Low to medium: it needs a call that does not fit the spec before the one that is looked for. This is the case in which a test should say what went wrong, and the message names neither the call nor the mock.
+maybe_intended: |
+  No. assert_called_with and assert_has_calls take such a call as one that is not equal.
+reproducer: |
+  from unittest.mock import Mock
+  def f(a): pass
+  m = Mock(spec=f)
+  m(1, 2)
+  m(3)
+  m.assert_called_with(3)
+  try:
+      m.assert_any_call(3)
+      print('passes')
+  except TypeError as e:
+      print('TypeError:', e)
+      if "has no len()" in str(e):
+          print('REPRODUCED textlibs-mock-any-call-misfit')
+expected: |
+  passes
+observed: |
+  TypeError: object of type 'TypeError' has no len()
+  REPRODUCED textlibs-mock-any-call-misfit
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14: reproduced every time.
+promised_by: |
+  Doc/library/unittest.mock.rst, assert_any_call: "assert the mock has been called with the specified arguments. The assert passes if the mock has ever been called".
+cause: |
+  Lib/unittest/mock.py:934-935, _call_matcher gives the TypeError of sig.bind as its answer; Lib/unittest/mock.py:1054 puts these answers into the list; Lib/unittest/mock.py:1128, `assert len(item) == len(_call)`, asks the exception for its length.
+possible_fix: |
+  In _AnyComparer.__contains__ pass over a member that is an exception (`if isinstance(_call, Exception): continue`) before the lengths are compared.
+duplicates:
+  issues: []
+  related: [81736]
+  queries: ["assert_any_call object of type TypeError has no len", "_AnyComparer len TypeError", "assert_any_call spec signature mismatch TypeError has no len", "mock assert_any_call autospec wrong signature len", "assert_any_call TypeError len", "AnyComparer", "assert_any_call autospec", "assert_any_call signature TypeError", "assert_any_call", "all unquoted, with --include-prs, open and closed"]
+  note: "gh-81736 (closed) and its PR 14700 are about ANY in _CallList, where _AnyComparer comes from; the misfit call is not mentioned."
+lean:
+  property: unittest-mock-call-matcher

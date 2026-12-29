@@ -355,20 +355,31 @@ def AllTrue (w : World) (y : R V) (K : Bool → S → Prop) : List V → S → P
 theorem allTrue_iff {w y K} {k : Bool → S → R V} (h : ∀ b s, K b s ↔ y = k b s) : ∀ {l s}, AllTrue w y K l s ↔ y = Then (allTrue l w s) k
   | [], _ => h _ _
   | a :: l, _ => by unfold AllTrue allTrue; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]; exact truth_iff fun _ _ => if_iff (allTrue_iff h) (h _ _)
+/-- The class of an exception that has a number (excV) -/
+def excClass (v : V) : Option T := match v with | .dict _ => (asX v).bind fun e => e.mro.head? | _ => none
+def noLenX (c : T) : X := typeX (cs "object of type '" ++ ((UnicodeObj.CodecsPy.cutUtf8 200 (c.map Char.ofNat)).map Char.toNat ++ cs "' has no len()"))
+/-- `len(v)`: an exception has none. -/
+def lenE (v : V) : M Int := match excClass v with | some c => raise (noLenX c) | none => lenM v
+def LenE (v : V) (w : World) (s : S) (y : R V) (K : Int → S → Prop) : Prop :=
+  (∀ c, excClass v = some c → y = (.error (builtinX "TypeError" [] (cs "object of type '" ++ ((UnicodeObj.CodecsPy.cutUtf8 200 (c.map Char.ofNat)).map Char.toNat ++ cs "' has no len()"))), s)) ∧ (excClass v = none → Len v w s y K)
+theorem lenE_iff {v w s y K} {k : Int → S → R V} (h : ∀ v s, K v s ↔ y = k v s) : LenE v w s y K ↔ y = Then (lenE v w s) k := by
+  unfold LenE lenE; rw [opt_iff]; cases excClass v with
+  | none => exact len_iff h
+  | some c => exact Iff.rfl
 /-- item in self, where l is what self has in it -/
 def anyHas (item : V) : List V → M V
   | [] => return .bool false
   | c :: l => do
-    let n ← lenM item; let m ← lenM c
+    let n ← lenE item; let m ← lenE c
     if n = m then do
       let a ← iterM item; let b ← iterM c
       if (← allTrue (← eqs a b)) = true then return .bool true else anyHas item l
     else raise (failT [])
 def AnyHasAt (item : V) (w : World) (y : R V) : List V → S → Prop
   | [], s => y = (.ok (.bool false), s)
-  | c :: l, s => Len item w s y fun n s => Len c w s y fun m s => (n = m → Iter item w s y fun a s => Iter c w s y fun b s => Eqs w y a b (fun e s => AllTrue w y (fun b s => (b = true → y = (.ok (.bool true), s)) ∧ (¬b = true → AnyHasAt item w y l s)) e s) s) ∧
+  | c :: l, s => LenE item w s y fun n s => LenE c w s y fun m s => (n = m → Iter item w s y fun a s => Iter c w s y fun b s => Eqs w y a b (fun e s => AllTrue w y (fun b s => (b = true → y = (.ok (.bool true), s)) ∧ (¬b = true → AnyHasAt item w y l s)) e s) s) ∧
     (¬n = m → y = (.error (builtinX "AssertionError" [] []), s))
 theorem anyHas_iff {i w y} : ∀ {l s}, AnyHasAt i w y l s ↔ y = anyHas i l w s
   | [], _ => Iff.rfl
-  | c :: l, _ => by unfold AnyHasAt anyHas; simp only [bind_run, ite_run]; exact len_iff fun _ _ => len_iff fun _ _ => if_iff (iter_iff fun _ _ => iter_iff fun _ _ => eqs_iff fun _ _ => allTrue_iff fun _ _ => if_iff Iff.rfl anyHas_iff) Iff.rfl
+  | c :: l, _ => by unfold AnyHasAt anyHas; simp only [bind_run, ite_run]; exact lenE_iff fun _ _ => lenE_iff fun _ _ => if_iff (iter_iff fun _ _ => iter_iff fun _ _ => eqs_iff fun _ _ => allTrue_iff fun _ _ => if_iff Iff.rfl anyHas_iff) Iff.rfl
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

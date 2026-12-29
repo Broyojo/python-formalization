@@ -23,6 +23,8 @@ theorem amInit_wrong2 : ¬AmInitL (fun a => altered (renamed "setattr" fun c => 
 theorem amInit_wrong3 : ¬AmInitL (fun a => amInitA (a.1, .none)) := amInit_wrong (.obj 9) (by decide +kernel)
 /-- The name is that of a function. -/
 theorem amInit_wrong4 : ¬AmInitL (fun a => altered (renamed "[]=" fun c => if c.args = [.obj 5, st "__name__", st "AsyncMock"] then { c with args := [.obj 5, st "__name__", st "Mock"] } else c) (amInitA a)) := amInit_wrong .none (by decide +kernel)
+/-- One dict of the module is the __kwdefaults__ of every mock. -/
+theorem amInit_wrong5 : ¬AmInitL (fun a => altered (renamed "[]=" fun c => if (c.args.drop 1).take 1 = [st "__kwdefaults__"] then { c with args := [.obj 5, st "__kwdefaults__", .dict (V.list [.int 0, .int 0, .dict .nil])] } else c) (amInitA a)) := amInit_wrong .none (by decide +kernel)
 
 /-! ### _execute_mock_call -/
 def ExecCoroL (p : FnArgs → M V) : Prop := Obeys (fun a => ExecCoroAt a.1 a.2.1 a.2.2) p
@@ -113,6 +115,8 @@ theorem hasAwaits_wrong4 : ¬HasAwaitsL (fun a => do
     if a.2.2 = some (.bool true) then quiet (hasAwaitsA a) "AssertionError" else hasAwaitsA a) := hasAwaits_wrong (some (.bool true)) (haW (o 4) no no (.ok (V.list [.obj 4]))) (by decide +kernel)
 /-- The calls are looked at, not the awaits. -/
 theorem hasAwaits_wrong5 : ¬HasAwaitsL hasCallsA := hasAwaits_wrong none (haW (o 4) no yes (o 9)) (by decide +kernel)
+/-- An await that does not fit is found when another one gave the same error text. -/
+theorem hasAwaits_wrong6 : ¬HasAwaitsL (fun a => alike (hasAwaitsA a)) := hasAwaits_wrong (some (.bool true)) (haW (.ok (excV 1 TE)) yes no (.ok (V.list [excV 2 TE, excV 3 TE]))) (by decide +kernel)
 def ResetAwaitsL (p : FnArgs → M V) : Prop := Obeys (fun a => ResetAwaitsAt a.1 a.2.1 a.2.2) p
 def resetAwaitsA (a : FnArgs) : M V := resetAwaits a.1 a.2.1 a.2.2
 theorem resetAwaits_law : ResetAwaitsL resetAwaitsA := obeys fun _ _ _ _ => resetAwaits_iff

@@ -461,7 +461,7 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "listText", [l] => return listText (l.members.getD [])
   | "callsRepr", [a] => return callsRepr a
   | "any", [.str n, a] => return (if n = cs "__eq__" then anyEq a else if n = cs "__ne__" then anyNe a else anyText)
-  | "checksigA", [g, a, k] => return checksigSelf g (a.members.getD []) (names' k)
+  | "checksigA", [d, g, a, k] => return checksigSelf d g (a.members.getD []) (names' k)
   | "checksigB", [g, a, k] => return checksig g (a.members.getD []) (names' k)
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do

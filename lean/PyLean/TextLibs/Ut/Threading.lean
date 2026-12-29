@@ -44,12 +44,12 @@ theorem keep_iff {β : Type} {o n v w s} {y : R β} {K} {k : V → S → R β} (
 def thInitB (o : V) (args : List V) (timeout : Option V) (kw : Names) : M V := do
   let _ ← call "super().__init__" args kw
   let rest (t : V) : M V := do
-    let e ← call "threading.Event"; let _ ← keep o "_mock_event" e; let _ ← keep o "_mock_calls_events" (listV [])
+    let e ← call "threading.Event"; let _ ← keep o "_mock_event" e; let _ ← keep o "_mock_calls_events" (← newM 0 .nil)
     let l ← call "threading.Lock"; let _ ← keep o "_mock_calls_events_lock" l; let _ ← keep o "_mock_wait_timeout" t
     return .none
   match timeout with | some t => rest t | none => do rest (← readP o "DEFAULT_TIMEOUT")
 def ThInitAtB (o : V) (args : List V) (timeout : Option V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := On (w.ask "super().__init__" args s kw) y fun _ s =>
-  let rest := fun (t : V) s => On (w.ask "threading.Event" [] s) y fun e s => Keep o "_mock_event" e w s y fun s => Keep o "_mock_calls_events" (listV []) w s y fun s =>
+  let rest := fun (t : V) s => On (w.ask "threading.Event" [] s) y fun e s => Keep o "_mock_event" e w s y fun s => Keep o "_mock_calls_events" (newV s 0 .nil) w s y fun s =>
     On (w.ask "threading.Lock" [] s) y fun l s => Keep o "_mock_calls_events_lock" l w s y fun s => Keep o "_mock_wait_timeout" t w s y fun s => y = (.ok .none, s)
   (∀ t, timeout = some t → rest t s) ∧ (timeout = none → ReadP o "DEFAULT_TIMEOUT" w s y fun t s => rest t s)
 theorem thInitB_iff {o a t k w s y} : ThInitAtB o a t k w s y ↔ y = thInitB o a t k w s := by
@@ -62,9 +62,9 @@ theorem thInitB_iff {o a t k w s y} : ThInitAtB o a t k w s y ↔ y = thInitB o 
     refine Iff.trans ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩ ?_
     simp only [bind_run]; exact readP_iff fun _ _ => on_iff fun _ _ => keep_iff fun _ _ => keep_iff fun _ _ => on_iff fun _ _ => keep_iff fun _ _ => keep_iff fun _ _ => Iff.rfl
 def thReset (o : V) (args : List V) (kw : Names) : M V := do
-  let _ ← call "super().reset_mock" args kw; let e ← call "threading.Event"; let _ ← keep o "_mock_event" e; let _ ← keep o "_mock_calls_events" (listV []); return .none
+  let _ ← call "super().reset_mock" args kw; let e ← call "threading.Event"; let _ ← keep o "_mock_event" e; let _ ← keep o "_mock_calls_events" (← newM 0 .nil); return .none
 def ThResetAt (o : V) (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := On (w.ask "super().reset_mock" args s kw) y fun _ s => On (w.ask "threading.Event" [] s) y fun e s =>
-  Keep o "_mock_event" e w s y fun s => Keep o "_mock_calls_events" (listV []) w s y fun s => y = (.ok .none, s)
+  Keep o "_mock_event" e w s y fun s => Keep o "_mock_calls_events" (newV s 0 .nil) w s y fun s => y = (.ok .none, s)
 theorem thReset_iff {o a k w s y} : ThResetAt o a k w s y ↔ y = thReset o a k w s := by unfold ThResetAt thReset; simp only [bind_run]; exact on_iff fun _ _ => on_iff fun _ _ => keep_iff fun _ _ => keep_iff fun _ _ => Iff.rfl
 
 /-! ### The lock and the events -/

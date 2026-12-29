@@ -5,7 +5,7 @@ Lib/unittest/mock.py	72	75	_is_instance_mock	_is_instance_mock(obj)	modelled	uni
 Lib/unittest/mock.py	78	82	_is_exception	_is_exception(obj)	modelled	unittest-mock-kinds	
 Lib/unittest/mock.py	85	91	_extract_mock	_extract_mock(obj)	modelled	unittest-mock-kinds	
 Lib/unittest/mock.py	94	126	_get_signature_object	_get_signature_object(func, as_instance, eat_self)	modelled	unittest-mock-signatures	
-Lib/unittest/mock.py	129	138	_check_signature	_check_signature(func, mock, skipfirst, instance=False)	todo		withdrawn: checksig without any argument is said to be always TypeError for the missing self, but _copy_func_details gives checksig the __defaults__ of func: for f(b=1) type(m)._mock_check_sig() is None, for f(a,b=1,c=2) the TypeError is "missing a required argument: 'a'"; the wrong function that always refuses the call without self passes; say what a missing self takes from the copied defaults, or limit the law to calls with a self; entries were unittest-mock-signatures
+Lib/unittest/mock.py	129	138	_check_signature	_check_signature(func, mock, skipfirst, instance=False)	todo	unittest-mock-signatures	awaiting re-review
 Lib/unittest/mock.py	141	151	_copy_func_details	_copy_func_details(func, funcopy)	modelled	unittest-mock-signatures	
 Lib/unittest/mock.py	154	161	_callable	_callable(obj)	modelled	unittest-mock-kinds	
 Lib/unittest/mock.py	164	167	_is_list	_is_list(obj)	modelled	unittest-mock-kinds	
@@ -56,11 +56,11 @@ Lib/unittest/mock.py	949	955	NonCallableMock.assert_called	assert_called(self)	m
 Lib/unittest/mock.py	957	965	NonCallableMock.assert_called_once	assert_called_once(self)	modelled	unittest-mock-assert-count	
 Lib/unittest/mock.py	967	986	NonCallableMock.assert_called_with	assert_called_with(self, /, *args, **kwargs)	modelled	unittest-mock-assert-calls	
 Lib/unittest/mock.py	989	998	NonCallableMock.assert_called_once_with	assert_called_once_with(self, /, *args, **kwargs)	modelled	unittest-mock-assert-count	
-Lib/unittest/mock.py	1001	1043	NonCallableMock.assert_has_calls	assert_has_calls(self, calls, any_order=False)	todo		withdrawn: any_order=True: two different exceptions of one class and text count as the same member, so the law gives None; CPython compares exceptions by identity: Mock(spec=f) with f(a), m(1,2,3), m.assert_has_calls([call(1,2,3)], any_order=True) raises AssertionError caused by the TypeError; a function that matches misfit calls by type and text passes; give an exception an identity or ask == about it; entries were unittest-mock-assert-calls
+Lib/unittest/mock.py	1001	1043	NonCallableMock.assert_has_calls	assert_has_calls(self, calls, any_order=False)	todo	unittest-mock-assert-calls	awaiting re-review
 Lib/unittest/mock.py	1046	1059	NonCallableMock.assert_any_call	assert_any_call(self, /, *args, **kwargs)	modelled	unittest-mock-assert-calls	
 Lib/unittest/mock.py	1062	1097	NonCallableMock._get_child_mock	_get_child_mock(self, /, **kw)	todo		
 Lib/unittest/mock.py	1100	1110	NonCallableMock._calls_repr	_calls_repr(self)	modelled	unittest-mock-call-lists	
-Lib/unittest/mock.py	1126	1134	_AnyComparer.__contains__	__contains__(self, item)	todo		withdrawn: an exception as a member is a tuple of two in the law, so its len() is 2; in CPython _AnyComparer([TypeError('x')]).__contains__(call(1)) is TypeError "object of type 'TypeError' has no len()" (met by assert_any_call with a spec and a misfit recorded call); a function that compares it as a pair passes; say that an exception as a member has no len(), and generate one; entries were unittest-mock-call-matcher
+Lib/unittest/mock.py	1126	1134	_AnyComparer.__contains__	__contains__(self, item)	todo	unittest-mock-call-matcher	awaiting re-review
 Lib/unittest/mock.py	1137	1149	_try_iter	_try_iter(obj)	modelled	unittest-mock-values	
 Lib/unittest/mock.py	1154	1163	CallableMixin.__init__	__init__(self, spec=None, side_effect=None, return_value=DEFAULT, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, **kwargs)	modelled	unittest-mock-calling	
 Lib/unittest/mock.py	1166	1168	CallableMixin._mock_check_sig	_mock_check_sig(self, /, *args, **kwargs)	modelled	unittest-mock-calling	
@@ -112,14 +112,14 @@ Lib/unittest/mock.py	2249	2259	MagicMock.reset_mock	reset_mock(self, /, *args, r
 Lib/unittest/mock.py	2263	2265	MagicProxy.__init__	__init__(self, name, parent)	modelled	unittest-mock-magic-mocks	
 Lib/unittest/mock.py	2267	2274	MagicProxy.create_mock	create_mock(self)	modelled	unittest-mock-magic-mocks	
 Lib/unittest/mock.py	2276	2277	MagicProxy.__get__	__get__(self, obj, _type=None)	modelled	unittest-mock-magic-mocks	
-Lib/unittest/mock.py	2292	2323	AsyncMockMixin.__init__	__init__(self, /, *args, **kwargs)	todo		withdrawn: __kwdefaults__ = {} is stated as the value .dict .nil, not as a new object (newV), though the frame says that a dict made by the function has an identity: a function that puts one module-level {} into every mock passes; the law has to say that the dict is made in this call (newM/PutIn of newV); the rest (order, flags 140, both cases of _CODE_SIG) is exact; entries were unittest-mock-await-call
+Lib/unittest/mock.py	2292	2323	AsyncMockMixin.__init__	__init__(self, /, *args, **kwargs)	todo	unittest-mock-await-call	awaiting re-review
 Lib/unittest/mock.py	2325	2363	AsyncMockMixin._execute_mock_call	_execute_mock_call(self, /, *args, **kwargs)	modelled	unittest-mock-await-call	
 Lib/unittest/mock.py	2365	2371	AsyncMockMixin.assert_awaited	assert_awaited(self)	modelled	unittest-mock-await-count	
 Lib/unittest/mock.py	2373	2380	AsyncMockMixin.assert_awaited_once	assert_awaited_once(self)	modelled	unittest-mock-await-count	
 Lib/unittest/mock.py	2382	2398	AsyncMockMixin.assert_awaited_with	assert_awaited_with(self, /, *args, **kwargs)	modelled	unittest-mock-await-asserts	
 Lib/unittest/mock.py	2400	2409	AsyncMockMixin.assert_awaited_once_with	assert_awaited_once_with(self, /, *args, **kwargs)	modelled	unittest-mock-await-count	
 Lib/unittest/mock.py	2411	2422	AsyncMockMixin.assert_any_await	assert_any_await(self, /, *args, **kwargs)	modelled	unittest-mock-await-asserts	
-Lib/unittest/mock.py	2424	2466	AsyncMockMixin.assert_has_awaits	assert_has_awaits(self, calls, any_order=False)	todo		withdrawn: any_order=True: memberEq decides 'is this object' by = on values, and an exception is its classes and text, so two different TypeErrors with one text count as one object: the law gives None where 3.15.2 raises (one await(), spec f(a) added, assert_has_awaits([call()], any_order=True) is AssertionError '(TypeError(...),) not all found in await list'); a function that compares exceptions by str() passes; the difftest gives each exception its own number; exceptions need an identity, or == between two of them has to be asked; entries were unittest-mock-await-asserts
+Lib/unittest/mock.py	2424	2466	AsyncMockMixin.assert_has_awaits	assert_has_awaits(self, calls, any_order=False)	todo	unittest-mock-await-asserts	awaiting re-review
 Lib/unittest/mock.py	2468	2475	AsyncMockMixin.assert_not_awaited	assert_not_awaited(self)	modelled	unittest-mock-await-count	
 Lib/unittest/mock.py	2477	2484	AsyncMockMixin.reset_mock	reset_mock(self, /, *args, **kwargs)	modelled	unittest-mock-await-call	
 Lib/unittest/mock.py	2533	2534	_ANY.__eq__	__eq__(self, other)	modelled	unittest-mock-call-lists	
@@ -146,8 +146,8 @@ Lib/unittest/mock.py	3070	3071	PropertyMock._get_child_mock	_get_child_mock(self
 Lib/unittest/mock.py	3073	3074	PropertyMock.__get__	__get__(self, obj, obj_type=None)	modelled	unittest-mock-property	
 Lib/unittest/mock.py	3075	3076	PropertyMock.__set__	__set__(self, obj, val)	modelled	unittest-mock-property	
 Lib/unittest/mock.py	3085	3090	ThreadingMixin._get_child_mock	_get_child_mock(self, /, **kw)	modelled	unittest-mock-threading	
-Lib/unittest/mock.py	3092	3099	ThreadingMixin.__init__	__init__(self, *args, timeout=_timeout_unset, **kwargs)	todo		withdrawn: _mock_calls_events is stated as listV [], a value without identity, where the English says 'a new empty list': a function that puts one module-level [] into every mock passes, and then all mocks share their events; the law has to say newV; the rest (default, None as timeout, order, the keyword self) is exact; entries were unittest-mock-threading
-Lib/unittest/mock.py	3101	3107	ThreadingMixin.reset_mock	reset_mock(self, /, *args, **kwargs)	todo		withdrawn: the new list _mock_calls_events is listV [], a value without identity: a function that puts one shared [] there at each reset passes, so events would come back and be shared between mocks; the law has to say newV; entries were unittest-mock-threading
+Lib/unittest/mock.py	3092	3099	ThreadingMixin.__init__	__init__(self, *args, timeout=_timeout_unset, **kwargs)	todo	unittest-mock-threading	awaiting re-review
+Lib/unittest/mock.py	3101	3107	ThreadingMixin.reset_mock	reset_mock(self, /, *args, **kwargs)	todo	unittest-mock-threading	awaiting re-review
 Lib/unittest/mock.py	3109	3116	ThreadingMixin.__get_event	__get_event(self, expected_args, expected_kwargs)	modelled	unittest-mock-threading	
 Lib/unittest/mock.py	3118	3126	ThreadingMixin._mock_call	_mock_call(self, *args, **kwargs)	modelled	unittest-mock-threading,unittest-mock-threading-names	
 Lib/unittest/mock.py	3128	3130	ThreadingMixin._increment_mock_call	_increment_mock_call(self, /, *args, **kwargs)	modelled	unittest-mock-threading	

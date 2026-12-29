@@ -168,6 +168,10 @@ theorem hasCalls_wrong4 : ¬HasCallsL (fun a => do
 /-- A StopIteration of the matcher ends the list of the calls. -/
 theorem hasCalls_wrong5 : ¬HasCallsL (fun a => do if a.2.1 = .nil then tryX (hasCallsA a) ["RuntimeError"] fun _ => return .none else hasCallsA a) :=
   not_obeys (f := hasCallsA) (fun _ _ _ _ => hasCalls_iff) ckNs (me1, .nil, none) (hcW (.error (builtinX "StopIteration" [])) no yes (o 9)) ab (by decide +kernel)
+/-- As if two exceptions with one class and one text were equal -/
+def alike (m : M V) : M V := fun w s => m { w with run := fun c s => match c.args with | [a, b] => if c.fn = cs "==" ∧ (asX a).isSome = true ∧ asX a = asX b then (.ok (.bool true), s.attrs) else w.run c s | _ => w.run c s } s
+/-- A misfit call is found when another one gave the same error text: any_order=True then passes, where 3.15.2 raises. -/
+theorem hasCalls_wrong6 : ¬HasCallsL (fun a => alike (hasCallsA a)) := hasCalls_wrong (some (.bool true)) (hcW (.ok (excV 1 TE)) yes no (.ok (V.list [excV 2 TE, excV 3 TE]))) (by decide +kernel)
 
 /-! ### _AnyComparer.__contains__ -/
 def AnyHasL (p : List V × V → M V) : Prop := ∀ a w s, AnyHasAt a.2 w (p a w s) a.1 s
@@ -182,6 +186,10 @@ theorem anyHas_wrong2 : ¬AnyHasL (fun a => altered (renamed "==" fun c => { c w
 theorem anyHas_wrong3 : ¬AnyHasL (fun a => match a.1, a.2.members with | [c], some l => return .bool (l.any fun x => (c.members.getD []).contains x) | _, _ => anyHasA a) := anyHas_wrong [V.list [.int 1, .int 2]] (V.list [.int 1, .int 3]) w0 (by decide +kernel)
 /-- Only the first call is looked at. -/
 theorem anyHas_wrong4 : ¬AnyHasL (fun a => anyHasA (a.1.take 1, a.2)) := anyHas_wrong [V.list [.int 2], V.list [.int 1]] (V.list [.int 1]) w0 (by decide +kernel)
+/-- An exception is taken for the pair of its class and its text. -/
+theorem anyHas_wrong5 : ¬AnyHasL (fun a => anyHasA (a.1.map fun v => match asX v with | some e => V.list [V.list (e.mro.map .str), .str e.text] | none => v, a.2)) := anyHas_wrong [excV 1 TE] (V.list [.int 1, .int 2]) w0 (by decide +kernel)
+/-- An exception in the list is passed over. -/
+theorem anyHas_wrong6 : ¬AnyHasL (fun a => anyHasA (a.1.filter fun v => (excClass v).isNone, a.2)) := anyHas_wrong [excV 1 TE, V.list [.int 1]] (V.list [.int 1]) w0 (by decide +kernel)
 
 /-! ### What the entries say -/
 def CountHere : Prop := NotCalledL notCalled ∧ CalledOneL calledOne ∧ CalledOnceL calledOnce ∧ OnceWithL onceWithA
