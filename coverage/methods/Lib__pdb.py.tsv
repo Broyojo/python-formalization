@@ -135,18 +135,18 @@ Lib/pdb.py	2667	2693	Pdb.do_help	do_help(self, arg)	todo	pdb-help	awaiting re-re
 Lib/pdb.py	2697	2711	Pdb.help_exec	help_exec(self)	todo	pdb-help	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	2713	2714	Pdb.help_pdb	help_pdb(self)	todo	pdb-help	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	2718	2746	Pdb.lookupmodule	lookupmodule(self, filename)	modelled	pdb-lookupmodule,pdb-relative-link	
-Lib/pdb.py	2748	2770	Pdb._run	_run(self, target: _ExecutableTarget)	todo		
+Lib/pdb.py	2748	2770	Pdb._run	_run(self, target: _ExecutableTarget)	todo	pdb-run-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	2772	2773	Pdb._format_exc	_format_exc(self, exc: BaseException)	modelled	pdb-usage	
 Lib/pdb.py	2775	2781	Pdb._compile_error_message	_compile_error_message(self, expr)	todo	pdb-usage	awaiting re-review: a frame without a line, the KeyError of the entry that is gone, str or _rstr, and the line put together from its own pieces
 Lib/pdb.py	2783	2791	Pdb._getsourcelines	_getsourcelines(self, obj)	modelled	pdb-list	
 Lib/pdb.py	2793	2813	Pdb._help_message_from_doc	_help_message_from_doc(self, doc, usage_only=False)	modelled	pdb-usage	
 Lib/pdb.py	2815	2828	Pdb._print_invalid_arg	_print_invalid_arg(self, arg)	modelled	pdb-usage	
-Lib/pdb.py	2851	2864	run	run(statement, globals=None, locals=None)	todo		
-Lib/pdb.py	2866	2873	runeval	runeval(expression, globals=None, locals=None)	todo		
-Lib/pdb.py	2875	2877	runctx	runctx(statement, globals, locals)	todo		
-Lib/pdb.py	2879	2887	runcall	runcall(*args, **kwds)	todo		
-Lib/pdb.py	2889	2904	set_trace	set_trace(*, header=None, commands=None)	todo		
-Lib/pdb.py	2906	2919	set_trace_async	set_trace_async(*, header=None, commands=None)	todo		
+Lib/pdb.py	2851	2864	run	run(statement, globals=None, locals=None)	todo	pdb-run-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2866	2873	runeval	runeval(expression, globals=None, locals=None)	todo	pdb-run-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2875	2877	runctx	runctx(statement, globals, locals)	todo	pdb-run-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2879	2887	runcall	runcall(*args, **kwds)	todo	pdb-run-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2889	2904	set_trace	set_trace(*, header=None, commands=None)	todo	pdb-trace-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	2906	2919	set_trace_async	set_trace_async(*, header=None, commands=None)	todo	pdb-trace-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
 Lib/pdb.py	2924	2943	_PdbServer.__init__	__init__(self, sockfile, signal_server=None, owns_sockfile=True, colorize=False, **kwargs)	todo		
 Lib/pdb.py	2946	2956	_PdbServer.protocol_version	protocol_version()	todo		
 Lib/pdb.py	2958	2996	_PdbServer._ensure_valid_message	_ensure_valid_message(self, msg)	todo		
@@ -189,11 +189,11 @@ Lib/pdb.py	3541	3555	_PdbClient.prompt_for_reply	prompt_for_reply(self, prompt)	
 Lib/pdb.py	3557	3602	_PdbClient.complete	complete(self, text, state)	todo		
 Lib/pdb.py	3605	3644	_connect	_connect(*, host, port, frame, commands, version, signal_raising_thread, colorize)	todo		changed-in-3.15:
 Lib/pdb.py	3647	3694	attach	attach(pid, commands=())	todo		
-Lib/pdb.py	3699	3710	post_mortem	post_mortem(t=None)	todo		
-Lib/pdb.py	3713	3729	_post_mortem	_post_mortem(t, pdb_instance)	todo		
-Lib/pdb.py	3732	3734	pm	pm()	todo		
-Lib/pdb.py	3741	3742	test	test()	todo		
-Lib/pdb.py	3745	3747	help	help()	todo		
-Lib/pdb.py	3764	3775	exit_with_permission_help_text	exit_with_permission_help_text()	todo		
-Lib/pdb.py	3778	3836	parse_args	parse_args()	todo		changed-in-3.15:
-Lib/pdb.py	3838	3893	main	main()	todo		changed-in-3.15: candidates:calstat-calendar-main-checks,calstat-calendar-main-month-output
+Lib/pdb.py	3699	3710	post_mortem	post_mortem(t=None)	todo	pdb-trace-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3713	3729	_post_mortem	_post_mortem(t, pdb_instance)	todo	pdb-trace-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3732	3734	pm	pm()	todo	pdb-trace-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3741	3742	test	test()	todo	pdb-run-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3745	3747	help	help()	todo	pdb-trace-functions	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3764	3775	exit_with_permission_help_text	exit_with_permission_help_text()	todo	pdb-main	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3778	3836	parse_args	parse_args()	todo	pdb-main	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
+Lib/pdb.py	3838	3893	main	main()	todo	pdb-main	awaiting re-review: which outside call is made with which arguments, what it changes, and what comes out for each of its answers and exceptions
