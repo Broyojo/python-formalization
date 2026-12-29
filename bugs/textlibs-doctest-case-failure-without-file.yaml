@@ -1,0 +1,39 @@
+id: textlibs-doctest-case-failure-without-file
+title: "doctest: a failure in a DocTestCase whose file name is None or '<string>' ends in a TypeError or AttributeError since 3.15"
+priority: P3
+kind: regression
+module: textlibs
+status: new
+files: [Lib/doctest.py]
+functions: [_DocTestCaseRunner._add_traceback, _DocTestCaseRunner.report_failure, _DocTestCaseRunner.report_unexpected_exception]
+summary: |
+  _add_traceback builds a frame from SimpleNamespace objects with only co_filename and co_name. When unittest formats the failure, traceback asks linecache for the line. For the file name None the patched linecache.getlines of doctest raises TypeError "expected string or bytes-like object, got 'NoneType'". For a name like '<string>' linecache reads co_qualname, which is missing: AttributeError. The failing example is not named in the report. 3.14 reports the failure.
+likelihood: |
+  Medium to low. DocTest objects that are made by hand from a text, with DocTestParser.get_doctest(), often have no file.
+maybe_intended: |
+  No. The documentation of DocTest.filename allows None: "or None if the filename is unknown, or if the DocTest was not extracted from a file".
+reproducer: |
+  import doctest, unittest
+  seen = []
+  for filename in None, '<string>':
+      test = doctest.DocTestParser().get_doctest('>>> 1 + 1\n3\n', {}, 'case', filename, 0)
+      result = unittest.TestResult()
+      doctest.DocTestCase(test).run(result)
+      print(repr(filename), result)
+      for _, text in result.errors:
+          print(text.splitlines()[-1])
+          seen.append(text.splitlines()[-1].split(':')[0])
+  if seen == ['TypeError', 'AttributeError']:
+      print('REPRODUCED textlibs-doctest-case-failure-without-file')
+expected: |
+  errors=0 failures=1 for both, with the text "Failed example:", as in 3.14.
+observed: |
+  python3 3.15.2 and main (3.16.0a2+dev): REPRODUCED. 3.14.4: errors=0 failures=1 for both.
+promised_by: |
+  Doc/library/doctest.rst, DocTest.filename.
+cause: |
+  Lib/doctest.py, _DocTestCaseRunner._add_traceback: the SimpleNamespace for f_code lacks co_qualname and co_firstlineno, and co_filename can be None. New with the subtests of gh-108885.
+possible_fix: |
+  reports/patches/doctest-case-regressions/fix.diff
+duplicates: |
+  Queries of 2026-12-29 (--include-prs): doctest filename None linecache TypeError; doctest failure filename None unittest; doctest __patched_linecache_getlines None; doctest co_qualname SimpleNamespace; doctest SimpleNamespace AttributeError; doctest linecache string filename AttributeError; doctest failure reported as error. No duplicate.

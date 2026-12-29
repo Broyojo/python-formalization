@@ -1,0 +1,86 @@
+diff --git a/Lib/doctest.py b/Lib/doctest.py
+index a8f0886..4e4e694 100644
+--- a/Lib/doctest.py
++++ b/Lib/doctest.py
+@@ -2354,8 +2354,11 @@ class _DocTestCaseRunner(DocTestRunner):
+             tb_frame = types.SimpleNamespace(
+                 f_globals=test.globs,
+                 f_code=types.SimpleNamespace(
+-                    co_filename=test.filename,
++                    co_filename=test.filename or '<string>',
+                     co_name=test.name,
++                    # Used by linecache for a file name like '<string>'.
++                    co_qualname=test.name,
++                    co_firstlineno=test.lineno,
+                 ),
+             ),
+             tb_next = traceback,
+@@ -2393,14 +2396,11 @@ class DocTestCase(unittest.TestCase):
+         test.globs.clear()
+         test.globs.update(self._dt_globs)
+ 
+-    def run(self, result=None):
+-        self._test_result = result
+-        return super().run(result)
+-
+     def runTest(self):
+         test = self._dt_test
+         optionflags = self._dt_optionflags
+-        result = self._test_result
++        # run() makes a result of its own if it is called without one.
++        result = self._outcome.result
+ 
+         if not (optionflags & REPORTING_FLAGS):
+             # The option flags don't include any reporting flags,
+diff --git a/Lib/test/test_doctest/test_doctest.py b/Lib/test/test_doctest/test_doctest.py
+index 776ad83..7b68123 100644
+--- a/Lib/test/test_doctest/test_doctest.py
++++ b/Lib/test/test_doctest/test_doctest.py
+@@ -857,6 +857,37 @@ class TestDocTestSuiteVerbosity(unittest.TestCase):
+         self.assertEqual(stdout.getvalue(), '')
+ 
+ 
++class TestDocTestCase(unittest.TestCase):
++
++    def make_case(self, source, filename='case.py'):
++        test = doctest.DocTestParser().get_doctest(source, {}, 'case', filename, 0)
++        return doctest.DocTestCase(test)
++
++    def test_run_without_result(self):
++        result = self.make_case('>>> 1 + 1\n2\n').run()
++        self.assertEqual(result.testsRun, 1)
++        self.assertEqual(result.errors, [])
++        self.assertEqual(result.failures, [])
++
++        result = self.make_case('>>> 1 + 1\n3\n')()
++        self.assertEqual(result.testsRun, 1)
++        self.assertEqual(result.errors, [])
++        self.assertEqual(len(result.failures), 1)
++
++    def test_failure_without_file(self):
++        sources = [('>>> 1 + 1\n3\n', 'Failed example:'),
++                   ('>>> 1 / 0\n', 'ZeroDivisionError')]
++        for filename in None, '<string>':
++            for source, expected in sources:
++                with self.subTest(filename=filename, source=source):
++                    result = unittest.TestResult()
++                    self.make_case(source, filename).run(result)
++                    problems = result.failures + result.errors
++                    self.assertEqual(len(problems), 1)
++                    self.assertIn(expected, problems[0][1])
++                    self.assertNotIn('linecache', problems[0][1])
++
++
+ class TestDocTestFinder(unittest.TestCase):
+ 
+     def test_issue35753(self):
+diff --git a/Misc/NEWS.d/next/Library/2026-12-29-01-00-00.gh-issue-XXXXXX.dTcAsE.rst b/Misc/NEWS.d/next/Library/2026-12-29-01-00-00.gh-issue-XXXXXX.dTcAsE.rst
+new file mode 100644
+index 0000000..a549dd4
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-29-01-00-00.gh-issue-XXXXXX.dTcAsE.rst
+@@ -0,0 +1,4 @@
++Fix :class:`!doctest.DocTestCase`: running it without a test result object no
++longer reports every test as an error, and a failure in a test whose file name
++is ``None`` or like ``<string>`` is reported again.  Both were regressions in
++Python 3.15.
