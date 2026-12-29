@@ -31,16 +31,19 @@ def is_a(x, c):
 
 SEEN = collections.Counter()
 os_val = Q0.val
-SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary, C.ExpatParser, C.Marshaller)
+SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary, C.ExpatParser, C.Marshaller, C.Unmarshaller)
+STACK, MADE = [None], [False]
 
 
 def val(x):
     if type(x) is Box:
         return val(x.held)
     if type(x) is type([].append):
-        return {"m": "out.append"}
+        return {"m": "self._stack.append" if x.__self__ is STACK[0] else "out.append"}
     if issubclass(type(x), Thing):
         return {"o": x.n}
+    if MADE[0] and type(x) in (C.DateTime, C.Binary):
+        return val(New(x))
     if x is NotImplemented:
         return {"m": "NotImplemented"}
     if type(x) is New:
@@ -100,6 +103,8 @@ class Thing(Q):
         return self.w.call("%d", (self,), {}, lambda w: number(w), [ValueError])
 
     def __getitem__(self, i):
+        if type(i) is str:
+            return self.map[i]
         assert i == slice(None, 6)
         return self.w.call("[:6]", (self,), {}, six)
 
@@ -115,7 +120,7 @@ class Thing(Q):
     __le__ = lambda self, o: self.compare("<=", o)
     __gt__ = lambda self, o: self.compare(">", o)
     __ge__ = lambda self, o: self.compare(">=", o)
-    __hash__ = None
+    __hash__ = lambda self: self.w.call("hash", (self,), {}, lambda w: 10 ** 6 + self.n)
     def __iter__(self):
         return self.w.call("iter", (self,), {}, lambda w: Iter(w, w.rng.choice([.3, .5, .9]), getattr(self, "pairs", False)))
 
@@ -140,6 +145,13 @@ class Thing(Q):
 
     def xml(self, *a):
         return self.w.call("xml", (self, *a))
+
+    def keys(self):
+        """The mapping behind **, as one call that does not raise: Python makes a TypeError of an AttributeError here"""
+        bad, self.w.bad = self.w.bad, 0
+        self.map = self.w.call("**", (self,), {}, lambda w: {k: tree(w) for k in w.rng.sample(["faultCode", "faultString", "faultCode", "faultString", "self", "x"], w.rng.randrange(5))})
+        self.w.bad = bad
+        return list(self.map)
 
     start = property(lambda self: self.w.call(".start", (self,), {}, thing))
     end = property(lambda self: self.w.call(".end", (self,), {}, thing))
@@ -236,6 +248,10 @@ class Box(Thing):
     def __init__(self, w, held):
         self.w, self.held = w, held
 
+    @property
+    def encode(self):
+        return self.held.encode
+
 
 def boxed(w, x):
     return x if x is None or is_a(x, (int, str, P.Obj)) else Box(w, x)
@@ -305,14 +321,14 @@ def outside(w, *more):
             return w.call("type", (x,), {}, give)
         finally:
             w.bad = bad
-    if w.marsh:
+    if w.marsh and not w.unm:
         more += ((C, "type", kind), (C, "int", lambda x: w.call("int", (x,), {}, lambda w: int(number(w))) if issubclass(type(x), Thing) else int(x)), (C, "expat", types.SimpleNamespace(ParserCreate=w.fn("expat.ParserCreate", Parser))))
         b64.decodebytes, b64.encodebytes = b64.decodebytes, w.fn("base64.encodebytes", coded)
     return Patch((C, "isinstance", is_), (C, "hasattr", has), (C, "time", clock), (C, "base64", b64), (C, "id", w.fn("id", lambda w: r.randrange(9) if w.marsh else r.choice([0, 1, 15, 16, 255, 0x7f00dead, 2 ** 70, -26]))), *more)
 
 
 def start(w):
-    w.left, w.marsh = me, False
+    w.left, w.marsh, w.unm = me, False, False
     w.bad = w.rng.choice([0, 0, .03, .1])
 
 
@@ -563,6 +579,107 @@ def marsh(method, give, own=False):
     return op
 
 
+class U(C.Unmarshaller):
+    """One whose _stack stays the same list when it changes at a call"""
+
+    def __setattr__(self, n, v):
+        if n == "_stack" and "_stack" in vars(self):
+            self._stack[:] = v
+        else:
+            super().__setattr__(n, v)
+
+
+U.__name__ = "Unmarshaller"
+UNM = ["_type", "_stack", "_marks", "_data", "_value", "_methodname", "_encoding", "append", "_use_datetime", "_use_bytes"]
+TAGS = ["nil", "boolean", "i1", "i2", "i4", "i8", "int", "biginteger", "double", "float", "bigdecimal", "string", "name", "array", "struct", "base64", "dateTime.iso8601", "value", "params", "fault", "methodName"]
+
+
+def tag(w):
+    r = w.rng
+    t = r.choice(TAGS) if r.random() < .6 else r.choice(["array", "struct", "value", "boolean", "base64"]) if r.random() < .8 else r.choice(["", "x", "it's", "Value", "params "])
+    return t if r.random() < .75 else r.choice(["ex:", ":", "a:b:", "nil:"]) + t if r.random() < .8 else t + r.choice([":", ":x"])
+
+
+def on_stack(w):
+    x = tree(w) if w.rng.random() < .6 else w.rng.choice(["a", "b", 1, True, 0, None, b"a"])
+    return list(x) if type(x) is tuple else x
+
+
+def fault(w):
+    r = w.rng
+    return {k: tree(w) for k in r.sample(["faultCode", "faultString"], r.choice([2, 2, 2, 1, 0]))} | ({r.choice(["x", 1, "self", "é"]): 1} if r.random() < .2 else {}) if r.random() < .8 else tree(w)
+
+
+def data(w):
+    r = w.rng
+    return r.choice(WORDS) if r.random() < .4 else r.choice(["0", "1", "0", "1", "", " 1", "YQ==\n", "aé€b", "é", "\U00010000", "a\ud800\xff"]) if r.random() < .7 else r.choice([Thing(w), Thing(w), Box(w, b"a"), None, 0, True, 5])
+
+
+def unm(f, give):
+    def op(w):
+        start(w)
+        w.marsh = w.unm = MADE[0] = True
+        r = w.rng
+        o = U.__new__(U)
+        stack = [on_stack(w) for _ in range(r.randrange(7))]
+        STACK[0] = stack
+        n = len(stack)
+        if f == "close" and r.random() < .8:
+            stack[:1] = [fault(w)]
+        new = {"_type": lambda w: r.choice([None, "params", "fault", "fault", "methodName", Thing(w)]), "_value": lambda w: r.choice([False, True, 0, Thing(w)]), "_encoding": lambda w: r.choice([None, None, None, "", "utf-8", Thing(w)]), "_methodname": lambda w: r.choice([None, "m"]),
+               "_use_datetime": lambda w: r.choice([False, True, Thing(w)]), "_use_bytes": lambda w: r.choice([False, True, Thing(w)]), "_marks": lambda w: [r.randrange(n + 1) if r.random() < .9 else r.choice([-1, n + 2, -9]) for _ in range(r.randrange(3) if f != "close" or r.random() < .2 else 0)],
+               "_data": lambda w: [r.choice(WORDS + ["0", "1"]) if r.random() < .97 else r.choice([Thing(w), 5, b"a"]) for _ in range(r.choice([0, 1, 1, 1, 2]))]}
+        for k, g in new.items():
+            if r.random() < .99:
+                setattr(o, k, g(w))
+        if r.random() < .99:
+            o._stack = stack
+        if r.random() < .99:
+            o.append = stack.append if r.random() < .93 and "_stack" in vars(o) else r.choice([Thing(w), 5])  # when there is a _stack, append is that of this list
+        attrs = [["self." + k, val(v)] for k, v in vars(o).items()]
+        if r.random() < .15:
+            new["_stack"] = lambda w: [on_stack(w) for _ in range(r.randrange(4))]
+            w.sets = [(o, "self.", [lambda w: (lambda k: (k, new[k](w)))(r.choice([*new, "_stack"]))])]
+        a = give(w)
+
+        def run():
+            class datetime(C.datetime):
+                strptime = w.fn("datetime.strptime")
+            with outside(w, (C, "datetime", datetime), (C, "int", w.fn("int")), (C, "float", w.fn("float")), (C, "Decimal", w.fn("Decimal"))):
+                try:
+                    return getattr(o, f)(*a)
+                except C.Fault as e:
+                    w.raised = e
+                    raise
+                except TypeError as e:
+                    if str(e).startswith("sequence item") and str(e).endswith("Thing found"):
+                        w.log.append(["join", ["", val(o._data)], []])
+                        w.script.append(["exc", [["TypeError", "Exception", "BaseException", "object"], str(e)], []])
+                    raise
+        return a, run, attrs, [], (o, UNM)
+    return op
+
+
+def op_initU(w):
+    start(w)
+    o = C.Unmarshaller.__new__(C.Unmarshaller)
+    a = [None if w.rng.random() < .3 else [thing(w)] for _ in range(2)]
+    k = {n: x[0] for n, x in zip(("use_datetime", "use_builtin_types"), a) if x}
+
+    def run():
+        STACK[0] = None
+        try:
+            return o.__init__(**k)
+        finally:
+            STACK[0] = o._stack
+    return [], run, [], a, (o, UNM)
+
+
+OPS |= {"initU": op_initU, "closeU": unm("close", lambda w: []), "methodName": unm("getmethodname", lambda w: []), "xmlU": unm("xml", lambda w: [thing(w), thing(w)]), "startU": unm("start", lambda w: [tag(w), thing(w)]), "dataU": unm("data", lambda w: [data(w)]),
+        "endU": unm("end", lambda w: [tag(w)]), "endDispatch": unm("end_dispatch", lambda w: [tag(w), data(w)])}
+WEIGHTS |= {"closeU": 4, "startU": 4, "endU": 12, "endDispatch": 12}
+
+
 def with_repr(w):
     return boxed(w, tree(w))
 
@@ -581,6 +698,7 @@ WEIGHTS |= {"dump": 6, "dumps": 6, "dumpStruct": 3, "dumpArray": 3, "dumpInstanc
 def gen_case(rng):
     name = rng.choices(list(OPS), [WEIGHTS.get(n, 1) for n in OPS])[0]
     w = P.World(rng)
+    MADE[0] = False
     args, run, attrs, left, *holder = OPS[name](w)
     args = [val(a) for a in args]
     left = [v and [val(v[0])] for v in left]
@@ -589,7 +707,7 @@ def gen_case(rng):
         r = ["ok", val(run())]
         SEEN[name + " ok"] += 1
     except BaseException as e:
-        r = ["exc", type(e).__name__, val(str(e))]
+        r = ["exc", type(e).__name__, "" if e is getattr(w, "raised", None) else val(str(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
     finally:
         sys.set_int_max_str_digits(0)
@@ -597,6 +715,11 @@ def gen_case(rng):
     for o, fields, *out in holder:
         names += ["self." + n for n in fields]
         now += [[val(getattr(o, n))] if n in vars(o) or n == "args" else None for n in fields]
+        if fields is UNM:
+            e = getattr(w, "raised", None)
+            for n in ("faultCode", "faultString"):
+                names.append("raised." + n)
+                now.append(e and [val(getattr(e, n))])
         if out:
             names.append("out")
             now.append([val(out[0])])

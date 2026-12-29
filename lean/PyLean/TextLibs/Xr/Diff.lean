@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Os.Diff
-import PyLean.TextLibs.Xr.Marsh
+import PyLean.TextLibs.Xr.Unm
 
 /-! `xr.` difftest cases, see difftest/textlibs_xmlrpc.py; as Os/Diff.lean -/
 
@@ -49,6 +49,14 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "dumpInstance", [v, W] => return dumpInstance (dumpM 60) 60 v W
   | "dump", [v, W] => return dumpM 60 v W
   | "dumps", [v] => return dumps 60 v
+  | "initU", _ => do match ← left j with | [a, b] => return initU (dflt a (.bool false)) (dflt b (.bool false)) | _ => throw s
+  | "closeU", _ => return closeU
+  | "methodName", _ => return methodName
+  | "xmlU", [e, _] => return putA "self._encoding" e
+  | "startU", [.str t, a] => return startU t a
+  | "dataU", [v] => return dataU v
+  | "endU", [.str t] => return endU t
+  | "endDispatch", [.str t, v] => return endDispatch t v
   | _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
