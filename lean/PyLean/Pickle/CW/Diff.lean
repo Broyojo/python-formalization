@@ -1,6 +1,6 @@
 import PyLean.DiffCore
 import PyLean.Pickle.CW.SaveGlobal
-import PyLean.Pickle.CW.Dump
+import PyLean.Pickle.CW.Heap
 
 /-!
 Difftest handler for the C pickler over a user file and callbacks (`difftest/pickle_cw_diff.py`). It ties the parameters of the models together: `save` is `saveObj` over the functions of `Save.lean`, down to the atoms. `save_unicode`, `save_none`, `save_bool` and `memo_get` have no theorem here; they are written out below for the test only.
@@ -35,7 +35,13 @@ structure St where
   writes : Nat := 0
   pids : Nat := 0
   extra : List (Nat × Desc) := []
+  /-- The tables of the sets after each `add`, as the real sets had them -/
+  slots : List (List (Option Nat)) := []
+  /-- Other attributes of the pickler -/
+  attrs : List (String × Nat) := []
   deriving Inhabited
+/-- The number of the text of a `__module__` -/
+def modId (m : String) : Nat := if m = "m" then 7530 else if m = "nomod" then 7533 else 7536
 /-- A str that is made on the way: its number holds the text, and `k` makes it another object. -/
 def strId (t : List Nat) (k : Nat) : Nat := 2 ^ 60 + (t.foldl (fun a c => a * 2 ^ 21 + c) 1) * 2 ^ 24 + k
 partial def strOf (x : Nat) : List Nat :=
@@ -54,6 +60,7 @@ structure Cfg where
   kMod : Option String := some "m"
   fMod : Option String := some "m"
   glob : Json := .null
+  objs : Array Json := #[]
 
 /-- What an object is, also one that was made on the way -/
 def see (C : Cfg) (s : St) (o : Nat) : Desc := if 1000000 ≤ o ∧ o < 2 ^ 60 then (s.extra.lookup o).getD (C.base o)
@@ -63,12 +70,18 @@ def see (C : Cfg) (s : St) (o : Nat) : Desc := if 1000000 ≤ o ∧ o < 2 ^ 60 t
   else C.base o
 def alter {α : Type} (l : List (Nat × α)) (k : Nat) (f : α → α) : List (Nat × α) := l.map fun e => if e.1 = k then (k, f e.2) else e
 def get0 {α : Type} [Inhabited α] (l : List (Nat × α)) (k : Nat) : α := (l.lookup k).getD default
+def slotsJ (j : Json) : List (Option Nat) := match j with | .arr a => a.toList.map fun x => x.getNat?.toOption | _ => []
+/-- A flag of the object `o`, or of the metaclass of `K` -/
+def flag (C : Cfg) (o : Nat) (k : String) : Json := ((C.objs[o]?).bind fun j => (j.getObjVal? k).toOption).getD .null
+def metaK (C : Cfg) : Option Json := match C.glob.getObjVal? "meta" with | .ok .null | .error _ => none | .ok j => some j
+def metaF (C : Cfg) (k : String) : Json := ((metaK C).bind fun j => (j.getObjVal? k).toOption).getD .null
 def rle (b : Bytes) : Json := Json.arr <| ((b.foldl (fun (a : Array (Nat × Nat)) x => match a.back? with
   | some (y, n) => if y = x.toNat then a.pop.push (y, n + 1) else a.push (x.toNat, 1)
   | none => a.push (x.toNat, 1)) #[]).map fun e => Json.arr #[toJson e.1, toJson e.2])
 def unRle (j : Json) : Bytes := ((j.getArr?.toOption.getD #[]).toList.map fun e => match e with
   | .arr #[a, b] => List.replicate (b.getNat?.toOption.getD 0) (a.getNat?.toOption.getD 0).toUInt8
   | _ => []).flatten
+def longName : String := "m." ++ String.ofList (List.replicate 230 'L')
 def boom (m : String) : Exc := .py (.named "Boom" m)
 def nameOf (C : Cfg) (o : Nat) : String := if o < C.n then toString o else match C.desc o with
   | .typ n => "T:" ++ n
@@ -79,7 +92,7 @@ def nameOf (C : Cfg) (o : Nat) : String := if o < C.n then toString o else match
   | _ => if o = C.empty then "()" else "tmp"
 def typeN (C : Cfg) (o : Nat) : String := match C.desc o with
   | .none => "NoneType" | .bool _ => "bool" | .float .. => "float" | .str .. => "str" | .bytes _ => "bytes" | .bytearray => "bytearray" | .list => "list"
-  | .tuple _ => "tuple" | .dict => "dict" | .set => "set" | .frozenset => "frozenset" | .buffer .. => "pickle.PickleBuffer" | .typ _ | .cls | .noneType => "type" | .encode => "builtin_function_or_method"
+  | .tuple _ => "tuple" | .dict => "dict" | .set => "set" | .frozenset => "frozenset" | .buffer .. => "pickle.PickleBuffer" | .cls => (if (metaK C).isSome then "m.Meta" else "type") | .typ _ | .noneType => "type" | .encode => "builtin_function_or_method"
   | .fn => "function" | .inst => (match C.kMod with | some m => m ++ ".K" | none => "K") | .other => "int" | .glob _ _ c => if c then "type" else "function" | .part .. => "functools.partial" | .noneNew => "builtin_function_or_method" | .iter => "It"
 def hex2 (n : Nat) : String := String.ofList [Nat.digitChar (n / 16), Nat.digitChar (n % 16)]
 def bytesRepr (b : Bytes) : String :=
@@ -87,30 +100,27 @@ def bytesRepr (b : Bytes) : String :=
   let q := if 39 ∈ l ∧ 34 ∉ l then "\"" else "'"
   "b" ++ q ++ String.join (l.map fun c => if c = 92 ∨ (c = 39 ∧ q = "'") then "\\" ++ String.singleton (Char.ofNat c) else if c = 9 then "\\t" else if c = 10 then "\\n" else if c = 13 then "\\r"
     else if c < 32 ∨ 127 ≤ c then "\\x" ++ hex2 c else String.singleton (Char.ofNat c)) ++ q
-/-- `repr` of an object of the case; `up` holds the containers that are being shown -/
-partial def reprN (C : Cfg) (s : St) (up : List Nat) (o : Nat) : String :=
+/-- `repr` of an object of the case; `up` holds the containers that are being shown. The first `__repr__` that raises ends it. -/
+partial def reprN (C : Cfg) (s : St) (up : List Nat) (o : Nat) : Except Exc String := do
   let r := reprN C s (o :: up)
   let c := fun (l : List String) => ", ".intercalate l
   match C.desc o with
-  | .none => "None" | .bool b => if b then "True" else "False" | .float _ r | .str _ r => r
-  | .bytes _ => bytesRepr (get0 s.datas o)
-  | .bytearray => "bytearray(" ++ bytesRepr (get0 s.datas o) ++ ")"
-  | .list => if o ∈ up then "[...]" else "[" ++ c ((get0 s.lists o).map r) ++ "]"
-  | .tuple l => if o ∈ up then "(...)" else match l with | [x] => "(" ++ r x ++ ",)" | l => "(" ++ c (l.map r) ++ ")"
-  | .dict => if o ∈ up then "{...}" else "{" ++ c ((get0 s.dicts o).filterMap fun e => e.map fun e => r e.1 ++ ": " ++ r e.2) ++ "}"
-  | .set => match (get0 s.sets o).filterMap id with | [] => "set()" | l => "{" ++ c (l.map r) ++ "}"
-  | .frozenset => match (get0 s.sets o).filterMap id with | [] => "frozenset()" | l => "frozenset({" ++ c (l.map r) ++ "})"
-  | .buffer .. => "<pickle.PickleBuffer object at 0x?>" | .cls => (match C.kMod with | some m => "<class '" ++ m ++ ".K'>" | none => "<class 'K'>") | .noneType => "<class 'NoneType'>" | .fn => "<function F at 0x?>" | .inst => (match C.kMod with | some m => "<" ++ m ++ ".K object at 0x?>" | none => "<K object at 0x?>") | .typ n => "<class '" ++ n ++ "'>"
-  | _ => "?"
-/-- The notes name a key by its number until the call is over; nothing runs between the error and the end. -/
-def showKeys (C : Cfg) (s : St) (e : Exc) : Exc := match e with
-  | .py e => .py (.named e.className (String.join ((e.message.splitOn "\x02").zipIdx.map fun (x, i) => if i % 2 = 1 then reprN C s [] (x.toNat?.getD 0) else x)))
-  | e => e
-def noteText (C : Cfg) : Note → String
-  | .item o i => s!"when serializing {typeN C o} item {i}"
-  | .value o k => s!"when serializing {typeN C o} item \x02{k}\x02"
-  | .element o => s!"when serializing {typeN C o} element"
-  | .object o => s!"when serializing {typeN C o} object"
+  | .none => pure "None" | .bool b => pure (if b then "True" else "False") | .float _ r => pure r
+  | .str l r => pure (if r = "" then "'" ++ String.ofList (l.map Char.ofNat) ++ "'" else r)
+  | .bytes _ => pure (bytesRepr (get0 s.datas o))
+  | .bytearray => pure ("bytearray(" ++ bytesRepr (get0 s.datas o) ++ ")")
+  | .list => if o ∈ up then pure "[...]" else pure ("[" ++ c (← (get0 s.lists o).mapM r) ++ "]")
+  | .tuple l => if o ∈ up then pure "(...)" else match l with | [x] => pure ("(" ++ (← r x) ++ ",)") | l => pure ("(" ++ c (← l.mapM r) ++ ")")
+  | .dict => if o ∈ up then pure "{...}" else pure ("{" ++ c (← ((get0 s.dicts o).filterMap id).mapM fun e => do pure ((← r e.1) ++ ": " ++ (← r e.2))) ++ "}")
+  | .set => match (get0 s.sets o).filterMap id with | [] => pure "set()" | l => pure ("{" ++ c (← l.mapM r) ++ "}")
+  | .frozenset => match (get0 s.sets o).filterMap id with | [] => pure "frozenset()" | l => pure ("frozenset({" ++ c (← l.mapM r) ++ "})")
+  | .buffer .. => pure "<pickle.PickleBuffer object at 0x?>"
+  | .cls => if metaF C "rep" == .bool true then .error (boom "mrepr") else pure (match C.kMod with | some m => "<class '" ++ m ++ ".K'>" | none => "<class 'K'>")
+  | .noneType => pure "<class 'NoneType'>" | .fn => pure "<function F at 0x?>"
+  | .inst => if flag C o "rep" == .bool true then .error (boom "repr") else pure (match C.kMod with | some m => "<" ++ m ++ ".K object at 0x?>" | none => "<K object at 0x?>")
+  | .typ n => pure ("<class '" ++ n ++ "'>")
+  | _ => pure "?"
+def reprQ (C : Cfg) (o : Nat) : Q St String := fun p s => (reprN C s [] o, p, s)
 def withText (e : Exc) (t : String) : Exc := match e with
   | .py e => .py (.named e.className (e.message ++ "\x01" ++ t))
   | e => e
@@ -129,6 +139,8 @@ def acts1 (C : Cfg) : List Json → Pub → St → Except Exc Unit × Pub × St
     else if k = "dclear" then acts1 C l p { s with dicts := alter s.dicts (i 1) fun _ => [] }
     else if k = "ddel" then acts1 C l p { s with dicts := alter s.dicts (i 1) fun d => d.map fun e => if e.map (·.1) = some (i 2) then none else e }
     else if k = "sclear" then acts1 C l p { s with sets := alter s.sets (i 1) fun _ => [] }
+    else if k = "sadd" then acts1 C l p { s with sets := alter s.sets (i 1) (fun _ => s.slots.headD []), slots := s.slots.tail }
+    else if k = "sdel" then acts1 C l p { s with sets := alter s.sets (i 1) fun d => d.map fun e => if e = some (i 2) then none else e }
     else if k = "bclear" then acts1 C l p { s with datas := alter s.datas (i 1) fun _ => [0x7a, 0x7a, 0x7a] }
     else if C.inModule then acts1 C l p s
     else if k = "fast" then acts1 C l { p with fast := z } s
@@ -198,15 +210,15 @@ def newIt (s : St) (i : It) : Nat × St := (s.fresh, { s with fresh := s.fresh +
 
 instance : Nonempty (Env St) := ⟨{
   save := fun _ => fail stuck, savePers := fun _ => fail stuck, memoPut := fun _ => fail stuck, memoGet := fun _ => fail stuck, seen := fun _ _ => false, fastIn := fun _ => fail stuck, fastOut := fun _ => fail stuck
-  deeper := fail stuck, reduce := fun _ _ => fail stuck, writeB := fun _ _ _ => fail stuck, note := fun e _ => e, list := fun _ _ => [], dict := fun _ _ => [], set := fun _ _ => [], tuple := fun _ => [], bytes := fun _ _ => []
+  deeper := fail stuck, reduce := fun _ _ => fail stuck, writeB := fun _ _ _ => fail stuck, note := fun e _ => e, fullName := fun _ => "", repr := fun _ => Q.fail stuck, list := fun _ _ => [], dict := fun _ _ => [], set := fun _ _ => [], tuple := fun _ => [], bytes := fun _ _ => []
   iter := fun _ p s => (.error stuck, p, s), next := fun _ p s => (.error stuck, p, s), nextPair := fun _ p s => (.error stuck, p, s), items := fun _ p s => (.error stuck, p, s), toList := fun _ p s => (.error stuck, p, s)
   view := fun _ _ => .error stuck, callCb := fun _ _ p s => (.error stuck, p, s), truth := fun _ p s => (.error stuck, p, s), pid := fun _ _ p s => (.error stuck, p, s), str := fun _ p s => (.error stuck, p, s), typeName := fun _ => "", addr := fun _ => "" }⟩
 instance : Nonempty (RParts St) := ⟨{
-  save := fun _ => fail stuck, memoPut := fun _ => fail stuck, memoGet := fun _ => fail stuck, seen := fun _ _ => false, batchList := fun _ _ => fail stuck, batchDict := fun _ _ => fail stuck, note := fun e _ => e, fullName := fun _ => "", repr := fun _ => ""
+  save := fun _ => fail stuck, memoPut := fun _ => fail stuck, memoGet := fun _ => fail stuck, seen := fun _ _ => false, batchList := fun _ _ => fail stuck, batchDict := fun _ _ => fail stuck, note := fun e _ => e, fullName := fun _ => "", repr := fun _ => Q.fail stuck
   noneObj := 0, callable := fun _ => false, isTuple := fun _ => false, isClass := fun _ => false, isDict := fun _ => false, isIter := fun _ => false, items := fun _ => [], name := fun _ => Q.fail stuck, classOf := fun _ => Q.fail stuck, newOf := fun _ => Q.fail stuck
   partialOf := fun _ _ => Q.fail stuck, tuple := fun _ s => (0, s) }⟩
 instance : Nonempty (GParts St) := ⟨{
-  save := fun _ => fail stuck, memoPut := fun _ => fail stuck, text := fun _ => none, typeName := fun _ => "", str := fun _ s => (0, s), repr := fun _ => "", show' := fun _ => "", showExc := fun _ => "", opt := fun _ _ => Q.fail stuck, attr := fun _ _ => Q.fail stuck
+  save := fun _ => fail stuck, memoPut := fun _ => fail stuck, text := fun _ => none, typeName := fun _ => "", fullName := fun _ => "", str := fun _ s => (0, s), repr := fun _ => Q.fail stuck, show' := fun _ => Q.fail stuck, showExc := fun _ => Q.fail stuck, opt := fun _ _ => Q.fail stuck, attr := fun _ _ => Q.fail stuck
   isAttrErr := fun _ => false, isImportErr := fun _ => false, noneObj := 0, sysModules := Q.fail stuck, isDict := fun _ => false, entries := fun _ _ => [], iter := fun _ => Q.fail stuck, next := fun _ => Q.fail stuck, getItem := fun _ _ => Q.fail stuck, imp := fun _ => Q.fail stuck
   which := fun _ _ _ => Q.fail stuck, ext := fun _ _ => Q.fail stuck, names := fun _ _ => Q.fail stuck, imports := fun _ => Q.fail stuck, pair := fun _ => none, fixImports := fun _ _ => Q.fail stuck, getattrObj := 0 }⟩
 mutual
@@ -221,7 +233,9 @@ partial def env (C : Cfg) : Env St := {
   deeper := fun w s => (.ok (), w, s)
   reduce := fun o r => reduceF C o r
   writeB := fun h d o => writeBytes (callW C) h d (some o)
-  note := fun e n => withText e (noteText C n)
+  note := withText
+  fullName := typeN C
+  repr := reprQ C
   list := fun o s => get0 s.lists o
   dict := fun o s => get0 s.dicts o
   set := fun o s => get0 s.sets o
@@ -254,7 +268,8 @@ partial def env (C : Cfg) : Env St := {
     | .ok (.str _) => (.error (boom "bool"), p, s)
     | _ => (.ok false, p, s)
   pid := fun h o p s =>
-    if h = 8 then (.error (.py (.typeError "'NoneType' object is not callable")), p, s)
+    if h = 9 then (.ok none, p, s)
+    else if h = 8 then (.error (.py (.typeError "'NoneType' object is not callable")), p, s)
     else
       let j := scriptAt C "pid" s.pids
       match acts1 C (doOf j) p { s with log := s.log.push (Json.arr #["pid", toJson (nameOf C o)]), pids := s.pids + 1 } with
@@ -273,7 +288,7 @@ partial def saveF (C : Cfg) (o : Nat) (ps : Bool) : Step St :=
     pers := fun h o => savePersId E h o
     kind := fun o => match C.desc o with
       | .none => .none | .bool _ => .bool | .float .. => .float | .str .. => .str | .bytes _ => .bytes | .bytearray => .bytearray | .list => .list | .tuple _ => .tuple
-      | .dict => .dict | .set => .set | .frozenset => .frozenset | .buffer .. => .buffer | .typ _ | .cls | .noneType | .glob _ _ true => .type | .fn => .function | .glob "builtins" _ _ => .other | .glob .. => .function | _ => .other
+      | .dict => .dict | .set => .set | .frozenset => .frozenset | .buffer .. => .buffer | .cls => (if (metaK C).isSome then .metaclass else .type) | .typ _ | .noneType | .glob _ _ true => .type | .fn => .function | .glob "builtins" _ _ => .other | .glob .. => .function | _ => .other
     saveAs := fun _ o => match C.desc o with
       | .none => put [0x4e]
       | .bool b => fun w s => if 2 ≤ w.proto then put [if b then 0x88 else 0x89] w s else put (if b then [0x49, 0x30, 0x31, 0x0a] else [0x49, 0x30, 0x30, 0x0a]) w s
@@ -309,6 +324,11 @@ partial def saveF (C : Cfg) (o : Nat) (ps : Bool) : Step St :=
           if deep then (.error (.user 424242), p, s) else
           if kindJ (valueJ C (20001 + 10 * o)) = "raise" then (.error (boom "dt"), p, s) else (.ok (20001 + 10 * o), p, s)
         | _ => (.error stuck, p, s)
+      else if 50000 ≤ f then
+        let o := f - 50000
+        let (deep, s) := tick C "rd" o s
+        if a ≠ [] then (.error stuck, p, s) else if deep then (.error (.user 424242), p, s) else
+        if kindJ (valueJ C (20000 + 10 * o)) = "raise" then (.error (boom "rex"), p, s) else (.ok (20000 + 10 * o), p, s)
       else match a with
         | [.int q] =>
           let o := f - 30000
@@ -320,7 +340,7 @@ partial def saveF (C : Cfg) (o : Nat) (ps : Bool) : Step St :=
     typeOf := fun o => match C.desc o with | .inst => 7540 | _ => 7541
     registered := fun _ p s => (.ok none, p, s)
     lookup := fun _ t p s => (.ok (if t = 7540 then some 4000 else none), p, s)
-    attr := fun o n p s => (.ok (if n = "__reduce_ex__" then (match C.desc o with | .encode => some 3999 | .glob .. => some 3998 | .noneNew => some 3997 | .part .. => some (90000000 + o) | _ => some (30000 + o)) else none), p, s)
+    attr := fun o n p s => if C.desc o matches .inst ∧ flag C o n != .null then (if flag C o n == .str "raise" then .error (boom "lookup") else .ok none, p, s) else if C.desc o matches .inst ∧ n = "__reduce__" then (.ok (some (50000 + o)), p, s) else (.ok (if n = "__reduce_ex__" then (match C.desc o with | .encode => some 3999 | .glob .. => some 3998 | .noneNew => some 3997 | .part .. => some (90000000 + o) | _ => some (30000 + o)) else none), p, s)
     shape := fun v => if v = 7520 ∨ v = 7521 then .str else if 80000000 ≤ v then .tuple else match kindJ (valueJ C v) with | "str" => .str | "tuple" => .tuple | _ => .other
     saveType := fun o => match C.desc o with
       | .noneType => saveType (reduceF C) (globalF C) o (noneId C) 9001 9002 9003 9004 o
@@ -328,7 +348,7 @@ partial def saveF (C : Cfg) (o : Nat) (ps : Bool) : Step St :=
     saveGlobal := globalF C
     saveReduce := fun v o => reduceV C o v
     note := E.note
-    fullName := fun v => if v < 20000 then typeN C v else "int" } o ps w0 s0
+    fullName := fun v => if 20000 ≤ v ∧ v < 30000 then "int" else typeN C v } o ps w0 s0
 /-- The number of None in the case, or one of its own -/
 partial def noneId (C : Cfg) : Nat := ((List.range C.n).find? fun i => match C.desc i with | .none => true | _ => false).getD 9005
 partial def clsId (C : Cfg) : Nat := ((List.range C.n).find? fun i => match C.desc i with | .cls => true | _ => false).getD 7540
@@ -370,14 +390,17 @@ partial def optG (C : Cfg) (x : Nat) (t : Txt) : Q St (Option Nat) := fun p s =>
       let s := { s with log := s.log.push (Json.arr #["get", toJson n, toJson (t)]) }
       if k = "raise" then (.error (boom "get"), p, s) else (.ok (if k = "wrong" then some 8999 else none), p, s)
   else if t = txt "__module__" then match C.desc x with
-    | .cls => (.ok (C.kMod.map fun m => if m = "m" then 7530 else 7533), p, s)
-    | .fn => (.ok (C.fMod.map fun m => if m = "m" then 7530 else 7533), p, s)
+    | .cls => (.ok (C.kMod.map (modId ·)), p, s)
+    | .fn => (.ok (C.fMod.map (modId ·)), p, s)
     | .glob m _ _ => (.ok (some (if m = "copyreg" then 7534 else if m = "functools" then 7535 else if m = "builtins" then 7529 else 7530)), p, s)
     | .typ _ => (.ok (some 7529), p, s)
     | .encode => (.ok (some 7528), p, s)
     | .noneType => (.ok (some 7529), p, s)
-    | .inst => (.ok (C.kMod.map fun m => if m = "m" then 7530 else 7533), p, s)
+    | .inst => (.ok (C.kMod.map (modId ·)), p, s)
     | _ => (.ok none, p, s)
+  else if t = txt "__qualname__" ∧ C.desc x matches .cls ∧ metaF C "qual" != .null then
+    (if metaF C "qual" == .str "raise" then .error (boom "qual") else if metaF C "qual" == .str "hide" then .ok none else .ok (some 7560), p, s)
+  else if t = txt "__name__" ∧ C.desc x matches .cls then (.ok (some 7531), p, s)
   else if t = txt "__qualname__" then
     let (x, s) := match C.desc x with
       | .cls => (7531, s) | .fn => (7532, s)
@@ -393,13 +416,14 @@ partial def gparts (C0 : Cfg) : GParts St := {
   memoPut := fun o w s => let r := memoPut first o w; (r.1, r.2, s)
   text := strText C0
   typeName := typeN C0
+  fullName := fun x => if x = 7560 then longName else typeN C0 x
   -- there is one object for each text of one latin-1 character
   str := fun t s => (strId t (if t.length = 1 ∧ t.all (· < 256) then 0 else s.fresh), { s with fresh := s.fresh + 1 })
-  repr := fun x => if x = 7530 then "'m'" else if x = 7712 then "'__new__'" else match strText C0 x with
-    | some t => (match C0.desc x with | .str _ r => if r = "" then "'" ++ cpText t ++ "'" else r | _ => "'" ++ cpText t ++ "'")
-    | none => s!"\x02{x}\x02"
-  show' := fun x => match strText C0 x with | some t => cpText t | none => "__main__"
-  showExc := fun e => match e with | .py e => e.message | _ => ""
+  repr := fun x => if x = 7712 then .pure "'__new__'" else match strText C0 x with
+    | some t => (match C0.desc x with | .str _ r => .pure (if r = "" then "'" ++ cpText t ++ "'" else r) | _ => .pure ("'" ++ cpText t ++ "'"))
+    | none => reprQ C0 x
+  show' := fun x => match strText C0 x with | some t => .pure (cpText t) | none => .pure "__main__"
+  showExc := fun e => match e with | .py e => .pure e.message | _ => .pure ""
   opt := optG C0
   attr := fun x t p s => match optG C0 x t p s with
     | (.ok (some y), r) => (.ok y, r)
@@ -471,7 +495,7 @@ partial def rparts (C : Cfg) : RParts St :=
     batchList := fun it o => batchList E 1000000 it o, batchDict := fun it o => batchDict E 1000000 it o
     note := withText
     fullName := typeN C
-    repr := fun o => s!"\x02{o}\x02"
+    repr := reprQ C
     noneObj := noneId C
     callable := fun o => match C.desc o with | .typ _ | .encode | .cls | .noneType | .fn | .glob .. | .part .. | .noneNew => true | _ => false
     isTuple := fun o => match C.desc o with | .tuple _ => true | _ => false
@@ -481,7 +505,15 @@ partial def rparts (C : Cfg) : RParts St :=
     items := fun o => match C.desc o with | .tuple l => l | _ => []
     name := fun c p s => (.ok (match C.desc c with
       | .glob _ n _ => some (some n) | .typ n => some (some n) | .cls => some (some "K") | .fn => some (some "F") | .encode => some (some "encode") | .noneType => some (some "NoneType") | .noneNew => some (some "__new__") | _ => none), p, s)
-    classOf := fun o p s => (.ok (match C.desc o with | .inst => clsId C | .cls | .noneType => 7507 | _ => 7542), p, s)
+    classOf := fun o p s => 
+      let look := fun (o : Nat) (s : St) => match C.desc o, flag C o "cls" with
+        | .inst, .str "raise" => (.error (boom "class"), s)
+        | .inst, .str "attr" => (.ok none, s)
+        | .inst, .null => (.ok none, s)
+        | .inst, j => (.ok (some (refOf C j)), s)
+        | _, _ => (.ok none, s)
+      let r := getClass look (fun o => match C.desc o with | .inst => clsId C | .cls => (if (metaK C).isSome then 7543 else 7507) | .noneType => 7507 | _ => 7542) o s
+      (r.1, p, r.2)
     newOf := fun c p s => (.ok (match C.desc c with | .cls => 7553 | _ => 7552), p, s)
     partialOf := fun l kw p s => match l with
       | f :: a =>
@@ -585,28 +617,69 @@ def runCW (j : Json) : Except String Json := do
   let kMod := match glob.getObjVal? "kmod" with | .ok .null => none | .ok (.str x) => some x | _ => some "m"
   let desc := fun o => if 2 ^ 60 ≤ o then Desc.str (strOf o) "" else if h : o < arr.size then arr[o] else if o = 7500 then Desc.typ "bytes" else if o = 7501 then .typ "bytearray" else if o = 7502 then .typ "set" else if o = 7503 then .typ "frozenset"
     else if o = 7507 then .typ "type" else if o = 7504 then .encode else if o = 7505 then .str (txt "latin1") "" else if o = 7520 then .str (txt "encode") "" else if o = 7521 then .str (txt "getattr") "" else if o = 7528 then .str (txt "_codecs") "" else if o = 7529 then .str (txt "builtins") ""
-    else if o = 7530 then .str (txt "m") "" else if o = 7531 then .str (txt "K") "" else if o = 7532 then .str (txt "F") "" else if o = 7533 then .str (txt "nomod") "" else if o = 7534 then .str (txt "copyreg") "" else if o = 7535 then .str (txt "functools") ""
+    else if o = 7530 then .str (txt "m") "" else if o = 7531 then .str (txt "K") "" else if o = 7532 then .str (txt "F") "" else if o = 7533 then .str (txt "nomod") "" else if o = 7536 then .str (txt ((glob.getObjVal? "long").bind (·.getStr?) |>.toOption.getD "")) "" else if o = 7543 then .typ "m.Meta" else if o = 7534 then .str (txt "copyreg") "" else if o = 7535 then .str (txt "functools") ""
     else if o = 8996 then .tuple [] else if o = 7540 then .cls else if o = 7541 then .noneType else if o = 7542 then .typ "function" else if o = 7551 then .glob "builtins" "getattr" false else if o = 7552 then .noneNew else if o = 7553 then .glob "m" "N" false
     else if o = 7554 then .glob "copyreg" "__newobj__" false else if o = 7555 then .glob "copyreg" "__newobj_ex__" false else if o = 7556 then .glob "functools" "partial" true
     else if 7800 ≤ o ∧ o < 7900 then .str (txt (((mods[o - 7800]?).bind fun e => match e with | .arr #[.str a, _] => some a | _ => none).getD "")) "" else if o = 7506 then .tuple [] else if o = 9005 then .none else .other
   let empty := ((List.range n).find? fun i => match desc i with | .tuple [] => true | _ => false).getD 7506
-  let C : Cfg := { base := desc, desc := desc, n := n, empty := empty, script := ← field j "script", inModule := false, kMod := kMod, fMod := modOf "fn", glob := glob }
+  let C : Cfg := { base := desc, desc := desc, n := n, empty := empty, script := ← field j "script", inModule := false, kMod := kMod, fMod := modOf "fn", glob := glob, objs := objs.toArray }
   let ix := objs.zipIdx
   let mut s : St := {
     lists := ix.filterMap fun (o, i) => if kindJ o = "list" then some (i, natsOf o "items") else none
     dicts := ix.filterMap fun (o, i) => if kindJ o = "dict" then some (i, (match o.getObjVal? "items" with | .ok (.arr a) => a.toList | _ => []).map fun e => match e with
       | Json.arr #[a, b] => some (a.getNat?.toOption.getD 0, b.getNat?.toOption.getD 0) | _ => none) else none
-    sets := ix.filterMap fun (o, i) => if kindJ o = "set" ∨ kindJ o = "frozenset" then some (i, (natsOf o "items").map some) else none
-    datas := ix.filterMap fun (o, i) => if kindJ o = "bytes" ∨ kindJ o = "bytearray" ∨ kindJ o = "buffer" then some (i, unRle ((o.getObjVal? "data").toOption.getD .null)) else none }
+    sets := ix.filterMap fun (o, i) => if kindJ o = "set" ∨ kindJ o = "frozenset" then some (i, slotsJ ((o.getObjVal? "slots").toOption.getD .null)) else none
+    datas := ix.filterMap fun (o, i) => if kindJ o = "bytes" ∨ kindJ o = "bytearray" ∨ kindJ o = "buffer" then some (i, unRle ((o.getObjVal? "data").toOption.getD .null)) else none
+    slots := match j.getObjVal? "slots" with | .ok (.arr a) => a.toList.map slotsJ | _ => [] }
   let clsPid := (getBool j "clspid").toOption.getD false
   let clsRed := (getBool j "clsred").toOption.getD false
-  let clsDt := (getBool j "clsdt").toOption.getD false
-  let hooks := fun (C : Cfg) (own : Bool) (o : Nat) => ({
-    pid := fun p s => (.ok (match p.idAttr with | some v => .obj v | none => if clsPid ∧ own then .obj 7 else .own), p, s)
-    red := fun p s => (.ok (if clsRed ∧ own then some 6 else none), p, s)
-    save := saveF C o false } : Hooks St)
+  let clsDt := (j.getObjVal? "clsdt").toOption.getD .null
+  let via := (j.getObjVal? "via").toOption.getD .null
+  let vk := (getStr via "kind").toOption.getD ""
+  let vn := fun (n : String) => ((via.getObjVal? "names").bind (·.getObjVal? n)).bind (·.getStr?) |>.toOption
+  let vp := (getStr via "where").toOption == some "P"
+  let attrE : Exc := .py (.named "AttributeError" "ga")
+  -- the method that the test defines, in P or in its base B
+  let viaDef := fun (n : String) (dflt : Except Exc Nat) (p : Pub) (s : St) => match vn n with
+    | none => (dflt, p, s)
+    | some a =>
+      let s := { s with log := s.log.push (Json.arr #["ga", toJson n]) }
+      (if a = "has" then .ok (if n = "persistent_id" then 7 else if n = "reducer_override" then 6 else 1) else if a = "boom" then .error (boom "ga") else .error attrE, p, s)
+  let cls : Classes := if vk = "__getattribute__" then (if vp then [(true, false), (false, false)] else [(false, false), (true, false)])
+    else if vk = "__getattr__" then (if vp then [(false, true), (false, false)] else [(false, false), (false, true)]) else [(false, false), (false, false)]
+  let plain := fun (n : String) (p : Pub) (s : St) => (if n = "reducer_override" then (if clsRed then .ok 6 else .error attrE, p, s)
+    else match clsDt with
+      | .bool true => (.ok 1, p, s)
+      | .str "raise" => (.error (boom "dtl"), p, s)
+      | .str "setraise" => (.error (boom "dtl"), { p with dispatch := some 1 }, s)
+      | .str "setans" => (.ok 1, { p with dispatch := some 1 }, s)
+      | .str "setattr" => (.error attrE, { p with dispatch := some 1 }, s)
+      | _ => (.error attrE, p, s) : Except Exc Nat × Pub × St)
+  let isAE : Exc → Bool := fun e => match e with | .py e => e.className == "AttributeError" | _ => false
+  let generic := fun (n : String) (d : Option Nat) (sup : Bool) (x : Pub × St) => (match plain n x.1 x.2 with
+    | (.ok v, x) => (if d.isNone then .ok (some v) else .error stuck, x)
+    | (.error e, x) => (if sup ∧ isAE e then .ok none else .error e, x) : Except Exc (Option Nat) × Pub × St)
+  let full := fun (n : String) (x : Pub × St) => (if vk = "__getattribute__" then (if (vn n).isSome then viaDef n (.error stuck) x.1 x.2 else plain n x.1 x.2)
+    else match plain n x.1 x.2 with
+      | (.error e, x) => if isAE e then viaDef n (.error attrE) x.1 x.2 else (.error e, x)
+      | r => r : Except Exc Nat × Pub × St)
+  let opt := fun (own : Bool) (n : String) (p : Pub) (s : St) => if own then optionalAttr cls generic full isAE n (p, s) else (.ok none, p, s)
+  let hooks := fun (C : Cfg) (own : Bool) => ({
+    self := 0
+    getAttr := fun n p s =>
+      if n ≠ "persistent_id" then (.error stuck, p, s)
+      else if own ∧ vk = "__getattribute__" ∧ (vn n).isSome then match viaDef n (.error stuck) p s with
+        | (.ok v, r) => (.ok (.obj v), r)
+        | (.error e, r) => (.error e, r)
+      else (.ok (match p.idAttr with
+        | some 9 => .method 1 9
+        | some 10 => .method 0 10
+        | some v => .obj v
+        | none => if clsPid ∧ own then .obj 7 else .method 0 99), p, s)
+    optAttr := opt own
+    save := fun o ps => saveF C o ps } : Hooks St)
   let mut w : W := { newPickler with pub := { newPickler.pub with has := false }, out := none }
-  let mut has := false
+  let mut qm := newTable
   let mut fresh := false
   let mut out : Array Json := #[]
   let deep := Json.mkObj [("res", "deep")]
@@ -619,15 +692,15 @@ def runCW (j : Json) : Except String Json := do
       let fix := (getBool op "fix").toOption.getD true
       let a := (op.getObjVal? "proto").toOption.getD .null
       let (e, w', s') := init (setProtocol (indexT a) (parg a) fix) (setStream (lookT ((getStr op "file").toOption.getD "ok")) 0) (cbT ((getBool op "cb").toOption.getD false))
-        (fun p s => (.ok (if clsDt then some 1 else none), p, s)) w s
-      w := w'; s := s'; has := match e with | .ok _ => true | _ => false
+        (opt true "dispatch_table") w s
+      w := w'; s := s'
       r := resJ (e.map fun _ => .null)
-    else if k = "dump" ∧ ¬has ∧ w.write.isSome then r := "skip"
+    else if k = "dump" ∧ ¬w.pub.has ∧ w.write.isSome then r := "skip"
     else if k = "dump" then
-      let (e, w', s') := dumpMethod (dump (hooks C true (← getNat op "o"))) (callW C) "P" w s
+      let (e, w', s') := dumpMethod (dump (hooks C true) (← getNat op "o")) (callW C) "P" w s
       w := w'; s := s'
       fresh := match e with | .ok _ => true | _ => false
-      r := resJ ((e.mapError (showKeys C s)).map fun _ => .null)
+      r := resJ (e.map fun _ => .null)
       if let .error (.user _) := e then return deep
     else if k = "mdump" ∨ k = "mdumps" then
       let C := { C with inModule := true }
@@ -637,12 +710,12 @@ def runCW (j : Json) : Except String Json := do
       let pr := setProtocol (indexT a) (parg a) fix
       let cb := cbT ((getBool op "cb").toOption.getD false)
       if k = "mdump" then
-        let (e, s') := moduleDump pr (setStream (lookT ((getStr op "file").toOption.getD "ok")) 0) cb (dump (hooks C false o)) (callW C) s
-        s := s'; r := resJ ((e.mapError (showKeys C s)).map fun _ => .null)
+        let (e, s') := moduleDump pr (setStream (lookT ((getStr op "file").toOption.getD "ok")) 0) cb (dump (hooks C false) o) (callW C) s
+        s := s'; r := resJ (e.map fun _ => .null)
         if let .error (.user _) := e then return deep
       else
-        let (e, s') := moduleDumps pr cb (dump (hooks C false o)) s
-        s := s'; r := resJ ((e.mapError (showKeys C s)).map rle)
+        let (e, s') := moduleDumps pr cb (dump (hooks C false) o) s
+        s := s'; r := resJ (e.map rle)
         if let .error (.user _) := e then return deep
     else if k = "setpid" then
       let v := (getInt op "v").toOption
@@ -655,9 +728,24 @@ def runCW (j : Json) : Except String Json := do
     else if k = "setfast" then w := { w with pub := { w.pub with fast := (← getInt op "v") } }
     else if k = "setbin" then w := { w with pub := { w.pub with bin := (← getInt op "v") } }
     else if k = "setdt" then w := { w with pub := { w.pub with dispatch := some 1 } }
-    else if ¬has then r := "skip"
+    else if k = "getx" ∨ k = "setx" ∨ k = "delx" then
+      let x ← getStr op "n"
+      let miss : Exc := .py (.named "AttributeError" (if vk = "__getattr__" ∧ k = "getx" then "ga" else s!"'P' object has no attribute '{x}'"))
+      if k = "getx" then
+        let (e, _, _) := getattr (fun n w s => (match n with | .str n => (match s.attrs.lookup n with | some v => .ok v | none => .error miss) | _ => .error stuck, w.pub, s)) w (.str x) s
+        r := resJ (e.map fun v => toJson v)
+      else
+        let v := if k = "setx" then (getNat op "v").toOption else none
+        let (e, w', s') := setattr (fun n v w s => match n with
+          | .str n => (match v with
+            | some v => (.ok (), w, { s with attrs := (n, v) :: s.attrs.filter (·.1 ≠ n) })
+            | none => if (s.attrs.lookup n).isSome then (.ok (), w, { s with attrs := s.attrs.filter (·.1 ≠ n) }) else (.error miss, w, s))
+          | _ => (.error stuck, w, s)) w (.str x) v s
+        w := w'; s := s'; r := resJ (e.map fun _ => .null)
+    else if k = "qclear" then qm := clearTable qm
+    else if ¬w.pub.has then r := "skip"
     else
-      let H : Memos := fun p => if p = 0 then some w.pub.memo else if p = 1 then some newTable else none
+      let H : Memos := fun p => if p = 0 then some w.pub.memo else if p = 1 then some qm else none
       if k = "clear" then w := { w with pub := { w.pub with memo := (clearMemo H 0 0).getD newTable } }; r := okJ .null
       else if k = "pclear" then w := { w with pub := { w.pub with memo := (proxyClear H (getMemo 0) 0).getD newTable } }; r := okJ .null
       else if k = "copy" then r := okJ (memoJ C (proxyCopy w.pub.memo))
@@ -673,12 +761,16 @@ def runCW (j : Json) : Except String Json := do
             | .arr #[i, o] => some (some (i.getInt?.toOption.getD 0), o.getNat?.toOption.getD 0)
             | _ => none
           | _ => []
-        let H' : Memos := if how = "q" then (setMemo first H 1 (.dict vals)).2 else H
-        let arg := if how = "delete" then MemoArg.delete else if how = "self" then .proxy (getMemo 0) else if how = "q" then .proxy (getMemo 1) else if how = "dict" then .dict vals else .other ((getStr op "name").toOption.getD "")
-        let x := setMemo first H' 0 arg
-        w := { w with pub := { w.pub with memo := (x.2 0).getD newTable } }
+        let ph : PHeap := { cells := fun a => if a = 0 then some w.pub.memo else if a = 1 then some qm else none, own := fun p => (if p = 0 then some 0 else if p = 1 then some 1 else none, ()), next := 2 }
+        let ph := if how = "q" then (match setMemoAt first ph 1 (.dict vals) with | (.ok _, h) => h | (.error _, h) => (setMemoAt first h 1 (.dict [])).2) else ph
+        let who := if how = "qset" then 1 else 0
+        let arg := if how = "delete" then MemoArg.delete else if how = "self" ∨ how = "qset" then .proxy (getMemo 0) else if how = "q" ∨ how = "qq" then .proxy (getMemo 1) else if how = "dict" then .dict vals else .other ((getStr op "name").toOption.getD "")
+        let x := setMemoAt first ph who arg
+        w := { w with pub := { w.pub with memo := (x.2.view 0).getD newTable } }
+        qm := (x.2.view 1).getD newTable
         r := resJ (x.1.map fun _ => .null)
     out := out.push (Json.arr #[toJson k, r, toJson w.pub.fast, toJson w.pub.bin])
-  if has then out := out.push (memoJ C (proxyCopy w.pub.memo))
+  if w.pub.has then out := out.push (memoJ C (proxyCopy w.pub.memo))
+  out := out.push (memoJ C (proxyCopy qm))
   return Json.mkObj [("res", Json.arr out), ("log", Json.arr s.log)]
 end PyLean.Pickle.CW

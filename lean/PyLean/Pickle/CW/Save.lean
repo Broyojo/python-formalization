@@ -10,14 +10,9 @@ What such a function calls is a parameter (`Env`): `save` for the parts, `memo_p
 namespace PyLean.Pickle.CW
 open PyLean
 
-/-- `when serializing <type of obj> item i`, `... item <repr of key>`, `... element`, `... object` -/
-inductive Note
-  | item (obj i : Nat)
-  | value (obj key : Nat)
-  | element (obj : Nat)
-  | object (obj : Nat)
-  deriving DecidableEq, Repr
 abbrev Step (ω : Type) := W → ω → R ω
+/-- What runs outside of the pickler: it may raise, and change the pickler's attributes and the state. -/
+abbrev Q (ω α : Type) := Pub → ω → Except Exc α × Pub × ω
 /-- The call that `save_reduce` is given in place of an object without an opcode: the type or function by its name, and the arguments -/
 inductive Red
   | empty (type : String)
@@ -44,8 +39,12 @@ structure Env (ω : Type) where
   deeper : Step ω
   reduce : Nat → Red → Step ω
   writeB : Bytes → Bytes → Nat → Step ω
-  /-- `_PyErr_FormatNote` -/
-  note : Exc → Note → Exc
+  /-- The exception with one more note, which is this text -/
+  note : Exc → String → Exc
+  /-- `%T`: the module and the qualified name of the type, not cut -/
+  fullName : Nat → String
+  /-- `%R`: it runs `__repr__`. -/
+  repr : Nat → Q ω String
   list : Nat → ω → List Nat
   /-- The entries of a dict or a set in their table, with the holes of deleted ones -/
   dict : Nat → ω → List (Option (Nat × Nat))
@@ -76,9 +75,13 @@ def seq : List (Step ω) → Step ω
     | (.error e, w, s) => (.error e, w, s)
     | (.ok _, w, s) => seq l w s
 /-- An exception of `f` gets a note. -/
-def noted (E : Env ω) (n : Note) (f : Step ω) : Step ω := fun w s => match f w s with
+def noted (E : Env ω) (n : String) (f : Step ω) : Step ω := fun w s => match f w s with
   | (.error e, w, s) => (.error (E.note e n), w, s)
   | (.ok _, w, s) => (.ok (), w, s)
+/-- `_PyErr_FormatNote("when serializing %T item %R", obj, key)`, Python/errors.c:1271-1293: if the repr raises, its exception takes the place of `e`. -/
+def noteKey (E : Env ω) (o k : Nat) (e : Exc) : Step ω := fun w s => match E.repr k w.pub s with
+  | (.error e, p, s) => (.error e, { w with pub := p }, s)
+  | (.ok r, p, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ r)), { w with pub := p }, s)
 
 /-! ### Fast mode -/
 /-- `fast_save_enter`, :2254-2288. 50 is FAST_NESTING_LIMIT. -/
@@ -147,7 +150,7 @@ def saveBuffer (E : Env ω) (o : Nat) : Step ω := fun w s =>
 def storeTuple (E : Env ω) (o : Nat) : Nat → List Nat → Step ω
   | _, [], w, s => (.ok (), w, s)
   | i, x :: l, w, s => match E.save x w s with
-    | (.error e, w, s) => (.error (E.note e (.item o i)), w, s)
+    | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ toString i)), w, s)
     | (.ok _, w, s) => storeTuple E o (i + 1) l w s
 /-- `save_tuple`, :3035-3131 -/
 def saveTuple (E : Env ω) (o : Nat) : Step ω := fun w s =>
@@ -174,16 +177,16 @@ def listInner (E : Env ω) (o : Nat) : Nat → Nat → W → ω → Except Exc N
   | n + 1, total, w, s => match (E.list o s)[total]? with
     | none => (.ok total, w, s)
     | some x => match E.save x w s with
-      | (.error e, w, s) => (.error (E.note e (.item o total)), w, s)
+      | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ toString total)), w, s)
       | (.ok _, w, s) => listInner E o n (total + 1) w s
 /-- `batch_list_exact`, :3263-3328; `size` is the size at the start. -/
 def listOuter (E : Env ω) (o size : Nat) : Nat → Nat → Step ω
   | 0, _, w, s => (.error stuck, w, s)
   | f + 1, total, w, s =>
     if size - total = 1 then match (E.list o s)[total]? with
-      | none => (.error (E.note (.py (.indexError "list index out of range")) (.item o total)), w, s)
+      | none => (.error (E.note (.py (.indexError "list index out of range")) ("when serializing " ++ E.fullName o ++ " item " ++ toString total)), w, s)
       | some x => match E.save x w s with
-        | (.error e, w, s) => (.error (E.note e (.item o total)), w, s)
+        | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ toString total)), w, s)
         | (.ok _, w, s) => (.ok (), wr [0x61] w, s)
     else match listInner E o 1000 total (wr [0x28] w) s with
       | (.error e, w, s) => (.error e, w, s)
@@ -203,13 +206,13 @@ def listOne (E : Env ω) (it o : Nat) : Nat → Nat → Step ω
     | (.error e, w, s) => (.error e, w, s)
     | (.ok none, w, s) => (.ok (), w, s)
     | (.ok (some x), w, s) => match E.save x w s with
-      | (.error e, w, s) => (.error (E.note e (.item o total)), w, s)
+      | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ toString total)), w, s)
       | (.ok _, w, s) => listOne E it o f (total + 1) (wr [0x61] w) s
 /-- :3221-3240: `obj` is saved, then the next is fetched, until `n` is 1000; the answer says if it is. -/
 def iterInner (E : Env ω) (it o : Nat) : Nat → Nat → Nat → W → ω → Except Exc (Bool × Nat) × W × ω
   | 0, total, _, w, s => (.ok (true, total), w, s)
   | m + 1, total, x, w, s => match E.save x w s with
-    | (.error e, w, s) => (.error (E.note e (.item o total)), w, s)
+    | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ toString total)), w, s)
     | (.ok _, w, s) =>
       if m = 0 then (.ok (true, total + 1), w, s)
       else match pull (E.next it) w s with
@@ -225,10 +228,10 @@ def iterOuter (E : Env ω) (it o : Nat) : Nat → Nat → Step ω
     | (.ok (some x), w, s) => match pull (E.next it) w s with
       | (.error e, w, s) => (.error e, w, s)
       | (.ok none, w, s) => match E.save x w s with
-        | (.error e, w, s) => (.error (E.note e (.item o total)), w, s)
+        | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ toString total)), w, s)
         | (.ok _, w, s) => (.ok (), wr [0x61] w, s)
       | (.ok (some y), w, s) => match E.save x (wr [0x28] w) s with
-        | (.error e, w, s) => (.error (E.note e (.item o total)), w, s)
+        | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ toString total)), w, s)
         | (.ok _, w, s) => match iterInner E it o 999 (total + 1) y w s with
           | (.error e, w, s) => (.error e, w, s)
           | (.ok (again, total), w, s) => if again then iterOuter E it o f total (wr [0x65] w) s else (.ok (), wr [0x65] w, s)
@@ -269,7 +272,7 @@ def setInner (E : Env ω) (o : Nat) : Nat → Nat → Nat → W → ω → Excep
   | n + 1, total, pos, w, s => match nextEntry (E.set o s) pos with
     | none => (.ok (total, pos), w, s)
     | some (x, pos) => match E.save x w s with
-      | (.error e, w, s) => (.error (E.note e (.element o)), w, s)
+      | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " element")), w, s)
       | (.ok _, w, s) => setInner E o n (total + 1) pos w s
 def setOuter (E : Env ω) (o size : Nat) : Nat → Nat → Nat → Step ω
   | 0, _, _, w, s => (.error stuck, w, s)
@@ -297,7 +300,7 @@ def frozenLoop (E : Env ω) (it o : Nat) : Nat → Step ω
     | (.error e, w, s) => (.error e, w, s)
     | (.ok none, w, s) => (.ok (), w, s)
     | (.ok (some x), w, s) => match E.save x w s with
-      | (.error e, w, s) => (.error (E.note e (.element o)), w, s)
+      | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " element")), w, s)
       | (.ok _, w, s) => frozenLoop E it o f w s
 /-- `save_frozenset_impl`, :3784-3860 -/
 def frozenImpl (E : Env ω) (most o : Nat) : Step ω := fun w s =>
@@ -329,7 +332,7 @@ def saveFrozen (E : Env ω) (impl : Step ω) (o : Nat) : Step ω := fun w s =>
 def savePair (E : Env ω) (o : Nat) (x : Nat × Nat) : Step ω := fun w s => match E.save x.1 w s with
   | (.error e, w, s) => (.error e, w, s)
   | (.ok _, w, s) => match E.save x.2 w s with
-    | (.error e, w, s) => (.error (E.note e (.value o x.1)), w, s)
+    | (.error e, w, s) => noteKey E o x.1 e w s
     | (.ok _, w, s) => (.ok (), w, s)
 /-- The inner loop of `batch_dict_exact_impl`, :3594-3612 -/
 def dictInner (E : Env ω) (o : Nat) : Nat → Nat → Nat → W → ω → Except Exc (Nat × Nat) × W × ω

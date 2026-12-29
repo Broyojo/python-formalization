@@ -10,8 +10,6 @@ open PyLean
 /-- A str, by its code points -/
 abbrev Txt := List Nat
 def txt (s : String) : Txt := s.toList.map Char.toNat
-/-- What runs outside of the pickler: it may raise, and change the pickler's attributes and the state. -/
-abbrev Q (ω α : Type) := Pub → ω → Except Exc α × Pub × ω
 variable {ω : Type}
 def Q.pure {α : Type} (a : α) : Q ω α := fun p s => (.ok a, p, s)
 def Q.fail {α : Type} (e : Exc) : Q ω α := fun p s => (.error e, p, s)
@@ -19,8 +17,11 @@ def Q.bind {α β : Type} (q : Q ω α) (k : α → Q ω β) : Q ω β := fun p 
   | (.error e, p, s) => (.error e, p, s)
   | (.ok a, p, s) => k a p s
 
+/-- A PicklingError whose text is made by user code (`%R`, `%S`). If that raises, its exception is the outcome. -/
+def Q.pickling {α : Type} (t : Q ω String) : Q ω α := t.bind fun m => .fail (CW.pickling m)
+
 /-! ### Dotted names -/
-/-- `get_dotted_path`, :2000-2003: `name.split('.')` -/
+/-- `name.split('.')` for a str -/
 def splitPath : Txt → List Txt
   | [] => [[]]
   | c :: t => if c = 0x2e then [] :: splitPath t else match splitPath t with
@@ -53,12 +54,14 @@ structure GParts (ω : Type) where
   text : Nat → Option Txt
   /-- `tp_name` -/
   typeName : Nat → String
+  /-- `%T`: the module and the qualified name of the type, not cut -/
+  fullName : Nat → String
   /-- A str with this text -/
   str : Txt → ω → Nat × ω
-  /-- `%R` and `%S` -/
-  repr : Nat → String
-  show' : Nat → String
-  showExc : Exc → String
+  /-- `%R`, and `%S` of an object and of an exception: they run `__repr__` and `__str__`. -/
+  repr : Nat → Q ω String
+  show' : Nat → Q ω String
+  showExc : Exc → Q ω String
   /-- `PyObject_GetOptionalAttr`: `none` in place of an AttributeError -/
   opt : Nat → Txt → Q ω (Option Nat)
   /-- `PyObject_GetAttr` -/
@@ -89,7 +92,7 @@ structure GParts (ω : Type) where
 
 def cut (n : Nat) (s : String) : String := String.ofList (UnicodeObj.CodecsPy.cutUtf8 n s.toList)
 /-- `check_dotted_path`, :2037-2051 -/
-def checkPath (P : GParts ω) (o : Nat) (path : List Txt) : Except Exc Unit := if txt "<locals>" ∈ path then .error (pickling ("Can't pickle local object " ++ P.repr o)) else .ok ()
+def checkPath (P : GParts ω) (o : Nat) (path : List Txt) : Q ω Unit := if txt "<locals>" ∈ path then .pickling ((P.repr o).bind fun r => .pure ("Can't pickle local object " ++ r)) else .pure ()
 /-- `getattribute`, :2054-2076, with `raises` -/
 def getPath (P : GParts ω) : Nat → List Txt → Q ω Nat
   | o, [] => .pure o
@@ -117,14 +120,12 @@ def iterNext (P : GParts ω) (d it : Nat) : Unit → Q ω (Option ((Nat × Nat) 
   | none => .pure none
   | some n => (P.getItem d n).bind fun m => .pure (some ((n, m), ()))
 /-- `whichmodule`, :2107-2243. `most` is the number of modules that the model looks at. -/
-def whichModule (P : GParts ω) (most : Nat) (o name : Nat) (path : List Txt) : Q ω Nat := match checkPath P o path with
-  | .error e => .fail e
-  | .ok _ => (P.opt o (txt "__module__")).bind fun m =>
+def whichModule (P : GParts ω) (most : Nat) (o name : Nat) (path : List Txt) : Q ω Nat := (checkPath P o path).bind fun _ => (P.opt o (txt "__module__")).bind fun m =>
     let use : Nat → Q ω Nat := fun m p s => match P.imp m p s with
-      | (.error e, p, s) => (.error (if P.isImportErr e then pickling ("Can't pickle " ++ P.repr o ++ ": " ++ P.showExc e) else e), p, s)
+      | (.error e, p, s) => if P.isImportErr e then Q.pickling ((P.repr o).bind fun r => (P.showExc e).bind fun t => .pure ("Can't pickle " ++ r ++ ": " ++ t)) p s else (.error e, p, s)
       | (.ok module, p, s) => match getPath P module path p s with
-        | (.error e, p, s) => (.error (if P.isAttrErr e then pickling ("Can't pickle " ++ P.repr o ++ ": it's not found as " ++ P.show' m ++ "." ++ P.show' name) else e), p, s)
-        | (.ok x, p, s) => if x ≠ o then (.error (pickling ("Can't pickle " ++ P.repr o ++ ": it's not the same object as " ++ P.show' m ++ "." ++ P.show' name)), p, s) else (.ok m, p, s)
+        | (.error e, p, s) => if P.isAttrErr e then Q.pickling ((P.repr o).bind fun r => (P.show' m).bind fun a => (P.show' name).bind fun b => .pure ("Can't pickle " ++ r ++ ": it's not found as " ++ a ++ "." ++ b)) p s else (.error e, p, s)
+        | (.ok x, p, s) => if x ≠ o then Q.pickling ((P.repr o).bind fun r => (P.show' m).bind fun a => (P.show' name).bind fun b => .pure ("Can't pickle " ++ r ++ ": it's not the same object as " ++ a ++ "." ++ b)) p s else (.ok m, p, s)
     if m = none ∨ m = some P.noneObj then
         P.sysModules.bind fun d =>
           (if P.isDict d then search (dictNext P d) (fun x => checkModule P x.1 x.2 o path) most 0
@@ -150,7 +151,7 @@ def encodeName (proto : Nat) (t : Txt) : Option Bytes :=
 def putName (P : GParts ω) (what : String) (x : Nat) : Step ω := fun w s => match P.text x with
   | none => (.error (.py (.typeError "bad argument type for built-in operation")), w, s)
   | some t => match encodeName w.proto t with
-    | none => bad ("can't pickle " ++ what ++ " identifier " ++ P.repr x ++ " using pickle protocol " ++ toString w.proto) w s
+    | none => ask (P.repr x) (fun r => bad ("can't pickle " ++ what ++ " identifier " ++ r ++ " using pickle protocol " ++ toString w.proto)) w s
     | some b => seq [put b, put [0x0a]] w s
 def many (n : Nat) (f : Step ω) : List (Step ω) := List.replicate n f
 /-- `gen_global:` below protocol 4, :4039-4137 -/
@@ -178,11 +179,15 @@ def nameOfObj (P : GParts ω) (o : Nat) : Option Nat → Q ω Nat
   | none => (P.opt o (txt "__qualname__")).bind fun r => match r with
     | some n => .pure n
     | none => P.attr o (txt "__name__")
+/-- `get_dotted_path`, :2000-2003: `PyUnicode_Split(name, '.', -1)`, whose `ensure_unicode` is Include/internal/pycore_unicodeobject.h:97-105 -/
+def dottedPath (P : GParts ω) (n : Nat) : Except Exc (List Txt) := match P.text n with
+  | none => .error (.py (.typeError ("must be str, not " ++ P.fullName n)))
+  | some t => .ok (splitPath t)
 /-- `save_global`, :3937-4165 -/
-def saveGlobal (P : GParts ω) (o : Nat) (name : Option Nat) : Step ω := ask (nameOfObj P o name) fun n => match P.text n with
-  | none => fail (.py (.typeError ("must be str, not " ++ cut 100 (P.typeName n))))
-  | some t => fun w s =>
-    let r := manglePath (splitPath t)
+def saveGlobal (P : GParts ω) (o : Nat) (name : Option Nat) : Step ω := ask (nameOfObj P o name) fun n => match dottedPath P n with
+  | .error e => fail e
+  | .ok l => fun w s =>
+    let r := manglePath l
     let (n, s) := if r.1 then P.str (joinPath r.2) s else (n, s)
     ask (P.which o n r.2) (fun m =>
       let gen : Step ω := fun w s => if 4 ≤ w.proto then seq [P.save m, P.save n, put [0x93], P.memoPut o] w s else seq [putGlobal P m n r.2, P.memoPut o] w s

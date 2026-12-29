@@ -44,7 +44,7 @@ theorem plan_cons (sv : Nat → α → Step ω) (one many i) {l : List α} (h : 
 theorem svs_cons (sv : Nat → α → Step ω) (i x l) : svs sv i (x :: l) = sv i x :: svs sv (i + 1) l := rfl
 
 /-! ### Lists -/
-def itemStep (E : Env ω) (o : Nat) : Nat → Nat → Step ω := fun i x => noted E (.item o i) (E.save x)
+def itemStep (E : Env ω) (o : Nat) : Nat → Nat → Step ω := fun i x => noted E ("when serializing " ++ E.fullName o ++ " item " ++ toString i) (E.save x)
 theorem listInner_eq (E : Env ω) (o : Nat) (xs : List Nat) (h : ∀ s, E.list o s = xs) (n t : Nat) (w s) : listInner E o n t w s = match seq (svs (itemStep E o) t ((xs.drop t).take n)) w s with
     | (.error e, w, s) => (.error e, w, s)
     | (.ok _, w, s) => (.ok (t + ((xs.drop t).take n).length), w, s) := by
@@ -125,15 +125,23 @@ theorem nextEntry_spec (t : List (Option α)) (pos : Nat) : match nextEntry t po
         | none => rfl
         | some y => rw [k] at this; exact absurd rfl this
       rw [e, List.filterMap_append, z]; rfl
+/-- An exception of `f` gets a note with the repr of the key `k`. If that repr raises, its exception goes on in its place. -/
+def notedKey (E : Env ω) (o k : Nat) (f : Step ω) : Step ω := fun w s => match f w s with
+  | (.error e, w, s) => (match E.repr k w.pub s with
+    | (.error e, p, s) => (.error e, { w with pub := p }, s)
+    | (.ok r, p, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ r)), { w with pub := p }, s))
+  | (.ok _, w, s) => (.ok (), w, s)
 /-- The key, then the value; an exception of the value alone gets a note. -/
-def pairStep (E : Env ω) (o : Nat) : Nat → Nat × Nat → Step ω := fun _ x => seq [E.save x.1, noted E (.value o x.1) (E.save x.2)]
+def pairStep (E : Env ω) (o : Nat) : Nat → Nat × Nat → Step ω := fun _ x => seq [E.save x.1, notedKey E o x.1 (E.save x.2)]
 theorem savePair_eq (E : Env ω) (o i x) : savePair E o x = pairStep E o i x := by
   funext w s
-  simp only [savePair, pairStep, seq, noted]
+  simp only [savePair, pairStep, seq, notedKey]
   rcases E.save x.1 w s with ⟨_ | _, w, s⟩
   · rfl
-  · dsimp only; rcases E.save x.2 w s with ⟨_ | _, w, s⟩ <;> rfl
-def elemStep (E : Env ω) (o : Nat) : Nat → Nat → Step ω := fun _ x => noted E (.element o) (E.save x)
+  · dsimp only; rcases E.save x.2 w s with ⟨_ | _, w, s⟩
+    · dsimp only [noteKey]; rcases E.repr x.1 w.pub s with ⟨_ | _, p, s⟩ <;> rfl
+    · rfl
+def elemStep (E : Env ω) (o : Nat) : Nat → Nat → Step ω := fun _ x => noted E ("when serializing " ++ E.fullName o ++ " element") (E.save x)
 theorem setInner_eq (E : Env ω) (o : Nat) (T : List (Option Nat)) (h : ∀ s, E.set o s = T) (n t pos : Nat) (w s) : ∃ p, (T.drop p).filterMap id = ((T.drop pos).filterMap id).drop n ∧
     setInner E o n t pos w s = match seq (svs (elemStep E o) t (((T.drop pos).filterMap id).take n)) w s with
     | (.error e, w, s) => (.error e, w, s)
@@ -243,7 +251,8 @@ def pullS (next : Pub → ω → Except Exc (Option α) × Pub × ω) : Step ω 
 /-- The iterator gives the items `l`, or raises at any time. `pos` is how many times it was asked; it is a part of the state, and only `next` moves it. -/
 def Feeds (next : Pub → ω → Except Exc (Option α) × Pub × ω) (l : List α) (pos : ω → Nat) : Prop :=
   ∀ p s, ((next p s).1 = .ok l[pos s]? ∨ ∃ e, (next p s).1 = .error e) ∧ pos (next p s).2.2 = pos s + 1
-def Keeps (pos : ω → Nat) (f : Step ω) : Prop := ∀ w s, pos (f w s).2.2 = pos s
+/-- `f` does not move the iterator, unless it raises. -/
+def Keeps (pos : ω → Nat) (f : Step ω) : Prop := ∀ w s, (f w s).1 = .ok () → pos (f w s).2.2 = pos s
 /-- Protocol 0: each item is fetched, saved and added, and the last fetch finds the end. -/
 def iterPlan0 (next : Pub → ω → Except Exc (Option α) × Pub × ω) (sv : Nat → α → Step ω) (one : Bytes) (i : Nat) (l : List α) : List (Step ω) :=
   (l.zipIdx i).flatMap (fun e => [pullS next, sv e.2 e.1, put one]) ++ [pullS next]
@@ -277,7 +286,13 @@ theorem pull_case {next : Pub → ω → Except Exc (Option α) × Pub × ω} {l
   · exact .inr ⟨_, _, by simp only [pull, h1]; rfl, by simp only [pullS, pull, h1]; rfl, h2⟩
   · exact .inl ⟨e, _, _, by simp only [pull, h1]; rfl, by simp only [pullS, pull, h1]; rfl⟩
 theorem noted_keeps {E : Env ω} {pos n f} (h : Keeps pos f) : Keeps pos (noted E n f) := by
-  intro w s; have := h w s; unfold noted; rcases hh : f w s with ⟨_ | _, w', s'⟩ <;> rw [hh] at this <;> exact this
+  intro w s; have := h w s; unfold noted; rcases hh : f w s with ⟨_ | _, w', s'⟩ <;> rw [hh] at this <;> intro k
+  · cases k
+  · exact this rfl
+theorem notedKey_keeps {E : Env ω} {pos o n f} (h : Keeps pos f) : Keeps pos (notedKey E o n f) := by
+  intro w s; have := h w s; unfold notedKey; rcases hh : f w s with ⟨_ | _, w', s'⟩ <;> rw [hh] at this <;> dsimp only
+  · rcases E.repr n w'.pub s' with ⟨_ | _, p, s2⟩ <;> intro k <;> cases k
+  · intro _; exact this rfl
 theorem listOne_eq (E : Env ω) (it o : Nat) (l : List Nat) (pos : ω → Nat) (h : Feeds (E.next it) l pos) (hk : ∀ x, Keeps pos (E.save x)) (f t : Nat) (w s) (hf : l.length - pos s < f) :
     listOne E it o f t w s = seq (iterPlan0 (E.next it) (itemStep E o) [0x61] t (l.drop (pos s))) w s := by
   induction f generalizing t w s with
@@ -301,7 +316,7 @@ theorem listOne_eq (E : Env ω) (it o : Nat) (l : List Nat) (pos : ω → Nat) (
         have k := hk l[pos s] w' s'
         rcases hv : E.save l[pos s] w' s' with ⟨_ | _, w2, s2⟩
         · rfl
-        · rw [hv] at k; dsimp only at k ⊢
+        · rw [hv] at k; replace k := k rfl; dsimp only at k ⊢
           rw [ih _ _ _ (by omega), k, c]
 theorem iterInner_eq (E : Env ω) (it o : Nat) (l : List Nat) (pos : ω → Nat) (h : Feeds (E.next it) l pos) (hk : ∀ x, Keeps pos (E.save x)) (m t x : Nat) (w s) :
     ∃ q, (q = pos s + m ∨ (l.drop (pos s)).length < m) ∧
@@ -315,15 +330,15 @@ theorem iterInner_eq (E : Env ω) (it o : Nat) (l : List Nat) (pos : ω → Nat)
     simp only [iterInner, List.take_zero, List.zipIdx_nil, List.flatMap_nil, Nat.not_lt_zero, if_false, List.append_nil, List.cons_append, List.nil_append, seq, itemStep, noted, if_true]
     rcases hv : E.save x w s with ⟨_ | _, w2, s2⟩
     · rfl
-    · rw [hv] at k; exact ⟨by simp, fun _ => k⟩
+    · rw [hv] at k; exact ⟨by simp, fun _ => k rfl⟩
   | succ m ih =>
     have k := hk x w s
     rw [List.cons_append, seq]
-    rw [show itemStep E o t x w s = (match E.save x w s with | (.error e, w, s) => (.error (E.note e (.item o t)), w, s) | (.ok _, w, s) => (.ok (), w, s)) from rfl]
+    rw [show itemStep E o t x w s = (match E.save x w s with | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ toString t)), w, s) | (.ok _, w, s) => (.ok (), w, s)) from rfl]
     rw [iterInner]
     rcases hv : E.save x w s with ⟨_ | _, w2, s2⟩
     · rfl
-    · rw [hv] at k; dsimp only at k ⊢
+    · rw [hv] at k; replace k := k rfl; dsimp only at k ⊢
       rw [if_neg (Nat.succ_ne_zero m)]
       rcases pull_case h w2 s2 with ⟨e, w', s', a, b⟩ | ⟨w', s', a, b, c⟩
       · rw [a]
@@ -396,11 +411,11 @@ theorem iterOuter_eq (E : Env ω) (it o : Nat) (l : List Nat) (pos : ω → Nat)
           · obtain ⟨hl2, rfl⟩ := List.getElem?_eq_some_iff.1 hy
             rw [List.drop_eq_getElem_cons hl2, iterPlan_two]
             simp only [seq, b, b2, put]
-            rw [show itemStep E o t l[pos s] (wr [0x28] w2) s2 = (match E.save l[pos s] (wr [0x28] w2) s2 with | (.error e, w, s) => (.error (E.note e (.item o t)), w, s) | (.ok _, w, s) => (.ok (), w, s)) from rfl]
+            rw [show itemStep E o t l[pos s] (wr [0x28] w2) s2 = (match E.save l[pos s] (wr [0x28] w2) s2 with | (.error e, w, s) => (.error (E.note e ("when serializing " ++ E.fullName o ++ " item " ++ toString t)), w, s) | (.ok _, w, s) => (.ok (), w, s)) from rfl]
             have k := hk l[pos s] (wr [0x28] w2) s2
             rcases hv : E.save l[pos s] (wr [0x28] w2) s2 with ⟨_ | _, w3, s3⟩
             · rfl
-            · rw [hv] at k; dsimp only at k ⊢
+            · rw [hv] at k; replace k := k rfl; dsimp only at k ⊢
               rw [seq_append]
               obtain ⟨-, -, i⟩ := iterInner_eq E it o l pos h hk 998 (t + 1) l[pos s + 1] w3 s3
               rw [k, c2, c] at i
@@ -424,16 +439,18 @@ def pairChk : Option (Nat × Nat) → Step ω := fun x => match x with | none =>
 theorem pairOpt_keeps {E : Env ω} {pos : ω → Nat} (hk : ∀ x, Keeps pos (E.save x)) (o i x) : Keeps pos (pairOpt E o i x) := by
   intro w s
   cases x with
-  | none => rfl
+  | none => intro k; cases k
   | some x =>
     have a := hk x.1 w s
     simp only [pairOpt, pairStep, seq]
     rcases h1 : E.save x.1 w s with ⟨_ | _, w1, s1⟩
-    · rw [h1] at a; exact a
+    · intro k; cases k
     · rw [h1] at a
-      have b := noted_keeps (E := E) (n := .value o x.1) (hk x.2) w1 s1
+      have b := notedKey_keeps (E := E) (o := o) (n := x.1) (hk x.2) w1 s1
       dsimp only at a ⊢
-      rcases h2 : noted E (.value o x.1) (E.save x.2) w1 s1 with ⟨_ | _, w2, s2⟩ <;> rw [h2] at b <;> exact b.trans a
+      rcases h2 : notedKey E o x.1 (E.save x.2) w1 s1 with ⟨_ | _, w2, s2⟩ <;> rw [h2] at b <;> intro k
+      · cases k
+      · exact (b rfl).trans (a rfl)
 theorem pairInner_step (E : Env ω) (it o m i x) (w s) : pairInner E it o (m + 1) x w s = match pairOpt E o i x w s with
     | (.error e, w, s) => (.error e, w, s)
     | (.ok _, w, s) =>
@@ -474,7 +491,7 @@ theorem dictOne_eq (E : Env ω) (it o : Nat) (l : List (Option (Nat × Nat))) (p
           rw [show pairOpt E o t (some x) = pairStep E o t x from rfl] at k
           rcases hv : pairStep E o t x w' s' with ⟨_ | _, w2, s2⟩
           · rfl
-          · rw [hv] at k; dsimp only at k ⊢
+          · rw [hv] at k; replace k := k rfl; dsimp only at k ⊢
             rw [ih (t + 1) _ _ (by omega), k, c]
 theorem pairInner_eq (E : Env ω) (it o : Nat) (l : List (Option (Nat × Nat))) (pos : ω → Nat) (h : Feeds (E.nextPair it) l pos) (hk : ∀ x, Keeps pos (E.save x)) (m t : Nat) (x) (w s) :
     match seq (pairOpt E o t x :: (((l.drop (pos s)).take m).zipIdx (t + 1)).flatMap (fun e => [pullS (E.nextPair it), pairOpt E o e.2 e.1]) ++ (if (l.drop (pos s)).length < m then [pullS (E.nextPair it)] else [])) w s with
@@ -487,13 +504,13 @@ theorem pairInner_eq (E : Env ω) (it o : Nat) (l : List (Option (Nat × Nat))) 
     simp only [List.take_zero, List.zipIdx_nil, List.flatMap_nil, Nat.not_lt_zero, if_false, List.append_nil, List.cons_append, List.nil_append, seq, if_true]
     rcases hv : pairOpt E o t x w s with ⟨_ | _, w2, s2⟩
     · rfl
-    · rw [hv] at k; exact ⟨by simp, fun _ => k⟩
+    · rw [hv] at k; exact ⟨by simp, fun _ => k rfl⟩
   | succ m ih =>
     have k := pairOpt_keeps hk o t x w s
     rw [List.cons_append, seq, pairInner_step E it o (m + 1) t]
     rcases hv : pairOpt E o t x w s with ⟨_ | _, w2, s2⟩
     · rfl
-    · rw [hv] at k; dsimp only at k ⊢
+    · rw [hv] at k; replace k := k rfl; dsimp only at k ⊢
       rw [if_neg (Nat.succ_ne_zero m)]
       rcases pull_case h w2 s2 with ⟨e, w', s', a, b⟩ | ⟨w', s', a, b, c⟩
       · rw [a]
@@ -581,7 +598,7 @@ theorem pairOuter_eq (E : Env ω) (it o : Nat) (l : List (Option (Nat × Nat))) 
             have k := pairOpt_keeps hk o t x (wr [0x28] w2) s2
             rcases hv : pairOpt E o t x (wr [0x28] w2) s2 with ⟨_ | _, w3, s3⟩
             · rfl
-            · rw [hv] at k; dsimp only at k ⊢
+            · rw [hv] at k; replace k := k rfl; dsimp only at k ⊢
               rw [seq_append]
               have i := pairInner_eq E it o l pos h hk 998 (t + 1) y w3 s3
               rw [k, c2, c] at i

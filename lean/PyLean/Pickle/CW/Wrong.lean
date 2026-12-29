@@ -150,20 +150,20 @@ def wP (proto : Nat) (bin fast : Int) : W := { w0 with proto := proto, pub := { 
 theorem wPu1_no : ¬MemoPutLaw wPu1 := fun h => absurd ((h first first_good (wP 4 1 1) (by decide +kernel) 5).1 (by decide)) (by decide +kernel)
 theorem out_of {w u : W} {d : Bytes} (h : Adds w d u) (hf : w.framing = false) (ho : w.out = some []) : u.out = some d := by rw [(h [] ho).2 (.inl hf)]; rfl
 theorem wPu2_no : ¬MemoPutLaw wPu2 := fun h => by
-  obtain ⟨t, -, -, k⟩ := (h first first_good (wP 2 1 0) (by decide +kernel) 5).2 rfl
+  obtain ⟨t, -, -, k⟩ := (h first first_good (wP 2 1 0) (by decide +kernel) 5).2 rfl rfl
   exact absurd (out_of ((k.2.2 (by decide) (by decide)).1 (by decide)).2 rfl rfl) (by decide +kernel)
 theorem wPu3_no : ¬MemoPutLaw wPu3 := fun h => by
-  obtain ⟨t, -, -, k⟩ := (h first first_good (wP 4 1 0) (by decide +kernel) 5).2 rfl
+  obtain ⟨t, -, -, k⟩ := (h first first_good (wP 4 1 0) (by decide +kernel) 5).2 rfl rfl
   exact absurd (out_of (k.1 (by decide)).2 rfl rfl) (by decide +kernel)
 theorem wPu4_no : ¬MemoPutLaw wPu4 := fun h => by
-  obtain ⟨t, -, a, k⟩ := (h first first_good (wP 4 1 0) (by decide +kernel) 5).2 rfl
+  obtain ⟨t, -, a, k⟩ := (h first first_good (wP 4 1 0) (by decide +kernel) 5).2 rfl rfl
   have e := ((k.1 (by decide)).2 [] rfl).2 (.inl rfl)
   have e := congrArg (·.pub.memo) e
   have : t = newTable := e.symm.trans (by decide +kernel)
   subst this
   exact absurd ((a 5 0).2 (.inl ⟨rfl, rfl⟩)) (by decide +kernel)
 theorem wPu5_no : ¬MemoPutLaw wPu5 := fun h => by
-  obtain ⟨t, -, -, k⟩ := (h first first_good (wP 3 0 0) (by decide +kernel) 5).2 rfl
+  obtain ⟨t, -, -, k⟩ := (h first first_good (wP 3 0 0) (by decide +kernel) 5).2 rfl rfl
   exact absurd (out_of (k.2.1 (by decide) rfl).2 rfl rfl) (by decide +kernel)
 
 /-! ### `protocol` and `file` -/
@@ -305,37 +305,63 @@ theorem wPi3_no : ¬PersistentIdLaw wPi3 := fun h => absurd (h 0 0) (by decide)
 def wOa1 : OptAttr := fun own g f _ n s => optionalAttr own g f (fun _ => true) n s
 /-- An AttributeError goes on. -/
 def wOa2 : OptAttr := fun own g f _ n s => optionalAttr own g f (fun _ => false) n s
-/-- The generic lookup also for a type with a `__getattribute__` of its own -/
-def wOa3 : OptAttr := fun _ g f ae n s => optionalAttr true g f ae n s
-def oG : String → Unit → Except Exc (Option Nat) × Unit := fun _ s => (.ok none, s)
+/-- The generic lookup for every type -/
+def wOa3 : OptAttr := fun _ g f ae n s => optionalAttr [] g f ae n s
+/-- Only a `__getattribute__` of its own counts, not a `__getattr__`. -/
+def wOa4 : OptAttr := fun c g f ae n s => optionalAttr (c.map fun d => (d.1, false)) g f ae n s
+/-- Only the class of the pickler itself is looked at. -/
+def wOa5 : OptAttr := fun c g f ae n s => optionalAttr (c.take 1) g f ae n s
+/-- Without `suppress` -/
+def wOa6 : OptAttr := fun c g f ae n s => optionalAttr c (fun n d _ => g n d false) f ae n s
+def oG : String → Option Nat → Bool → Unit → Except Exc (Option Nat) × Unit := fun _ _ b s => (if b then .ok none else .error (.user 2), s)
 def oE : String → Unit → Except Exc Nat × Unit := fun _ s => (.error (.user 1), s)
-theorem wOa1_no : ¬OptionalAttrLaw wOa1 := fun h => absurd (congrArg (·.1) ((h Unit oG oE (fun _ => false) "x" ()).2.2 _ _ rfl)) (by decide)
-theorem wOa2_no : ¬OptionalAttrLaw wOa2 := fun h => absurd (congrArg (·.1) ((h Unit oG oE (fun _ => true) "x" ()).2.2 _ _ rfl)) (by decide)
-theorem wOa3_no : ¬OptionalAttrLaw wOa3 := fun h => absurd (congrArg (·.1) ((h Unit oG (fun _ s => (.ok 3, s)) (fun _ => true) "x" ()).2.1 _ _ rfl)) (by decide)
+theorem wOa1_no : ¬OptionalAttrLaw wOa1 := fun h => absurd (congrArg (·.1) (((h Unit [(true, false)] oG oE (fun _ => false) "x" ()).2 _ (.head _) (.inl rfl)).2 _ _ rfl)) (by decide)
+theorem wOa2_no : ¬OptionalAttrLaw wOa2 := fun h => absurd (congrArg (·.1) (((h Unit [(true, false)] oG oE (fun _ => true) "x" ()).2 _ (.head _) (.inl rfl)).2 _ _ rfl)) (by decide)
+theorem wOa3_no : ¬OptionalAttrLaw wOa3 := fun h => absurd (congrArg (·.1) (((h Unit [(true, false)] oG (fun _ s => (.ok 3, s)) (fun _ => true) "x" ()).2 _ (.head _) (.inl rfl)).1 _ _ rfl)) (by decide)
+theorem wOa4_no : ¬OptionalAttrLaw wOa4 := fun h => absurd (congrArg (·.1) (((h Unit [(false, true)] oG (fun _ s => (.ok 3, s)) (fun _ => true) "x" ()).2 _ (.head _) (.inr rfl)).1 _ _ rfl)) (by decide)
+theorem wOa5_no : ¬OptionalAttrLaw wOa5 := fun h => absurd (congrArg (·.1) (((h Unit [(false, false), (false, true)] oG (fun _ s => (.ok 3, s)) (fun _ => true) "x" ()).2 _ (.tail _ (.head _)) (.inr rfl)).1 _ _ rfl)) (by decide)
+theorem wOa6_no : ¬OptionalAttrLaw wOa6 := fun h => absurd (congrArg (·.1) ((h Unit [] oG (fun _ s => (.ok 3, s)) (fun _ => true) "x" ()).1 (by simp))) (by decide)
 
 /-! ### `dump`, `__init__`, `pickle.dump`, `pickle.dumps` -/
 def okS {ω} : Step ω := fun w s => (.ok (), w, s)
 def erS {ω} : Step ω := fun w s => (.error (.user 1), w, s)
-def H0 (g : Got) : Hooks Unit := ⟨fun p s => (.ok g, p, s), fun p s => (.ok (some 8), p, s), okS⟩
+def H0 (g : Got) : Hooks Unit := ⟨1, fun n p s => (if n = "persistent_id" then .ok g else .ok (.obj 77), p, s), fun n p s => (.ok (if n = "reducer_override" then some 8 else none), p, s), fun _ _ => okS⟩
 /-- No full stop -/
-def wDu1 : DumpF := fun H w s => let r := dump H w s; (r.1, { r.2.1 with out := r.2.1.out.map List.dropLast }, r.2.2)
+def wDu1 : DumpF := fun H o w s => let r := dump H o w s; (r.1, { r.2.1 with out := r.2.1.out.map List.dropLast }, r.2.2)
 /-- The hooks stay after an exception. -/
-def wDu2 : DumpF := fun H w s => let r := dump H w s; match r.1 with | .error _ => (r.1, { r.2.1 with redOv := some 8 }, r.2.2) | _ => r
+def wDu2 : DumpF := fun H o w s => let r := dump H o w s; match r.1 with | .error _ => (r.1, { r.2.1 with redOv := some 8 }, r.2.2) | _ => r
 /-- A header also in protocol 1 -/
-def wDu3 : DumpF := fun H w s => let r := dump H w s; if w.proto = 1 then (r.1, { r.2.1 with out := r.2.1.out.map ([0x80, 1] ++ ·) }, r.2.2) else r
+def wDu3 : DumpF := fun H o w s => let r := dump H o w s; if w.proto = 1 then (r.1, { r.2.1 with out := r.2.1.out.map ([0x80, 1] ++ ·) }, r.2.2) else r
 /-- Framing stays on. -/
-def wDu4 : DumpF := fun H w s => let r := dump H w s; (r.1, { r.2.1 with framing := decide (4 ≤ w.proto) }, r.2.2)
+def wDu4 : DumpF := fun H o w s => let r := dump H o w s; (r.1, { r.2.1 with framing := decide (4 ≤ w.proto) }, r.2.2)
+/-- `pers_save` is 1. -/
+def wDu5 : DumpF := fun H o w s => dump { H with save := fun o _ => H.save o true } o w s
+/-- Another object is saved. -/
+def wDu6 : DumpF := fun H o w s => dump H (o + 1) w s
+/-- The method of the type counts as none also if it is bound to another pickler. -/
+def wDu7 : DumpF := fun H o w s => dump { H with getAttr := fun n p s => let r := H.getAttr n p s; (r.1.map fun g => match g with | .method _ n => .method H.self n | g => g, r.2) } o w s
+/-- The other lookup has another name. -/
+def wDu8 : DumpF := fun H o w s => dump { H with optAttr := fun _ => H.optAttr "dispatch_table" } o w s
+/-- A `persistent_id` that cannot be found is none. -/
+def wDu9 : DumpF := fun H o w s => dump { H with getAttr := fun n p s => match H.getAttr n p s with | (.error _, p, s) => (.ok (.method H.self 0), p, s) | r => r } o w s
 def start0 (n : Nat) : W := { w0 with proto := n, persId := none, redOv := some 8, out := some (if n < 2 then [] else [0x80, n.toUInt8]), framing := decide (4 ≤ n) }
-def H1 (sv : Step Unit) : Hooks Unit := { H0 .own with save := sv }
-theorem dump0 {f : DumpF} (h : DumpLaw f) (sv : Step Unit) (n : Nat) :
-    (∀ e u s3, sv (start0 n) () = (.error e, u, s3) → f (H1 sv) { w0 with proto := n } () = (.error e, { u with framing := false, persId := none, redOv := none }, s3)) ∧
-    (∀ u s3, sv (start0 n) () = (.ok (), u, s3) → ∀ b, Shut u b → f (H1 sv) { w0 with proto := n } () = (.ok (), { u with out := some (b ++ [0x2e]), framing := false, persId := none, redOv := none }, s3)) :=
-  have k := ((h Unit (H1 sv) { w0 with proto := n } () rfl rfl rfl).2 .own _ _ rfl).2 _ _ _ rfl none (fun _ => rfl) (fun _ h => by cases h) (start0 n) rfl
+def H1 (sv : Nat → Bool → Step Unit) : Hooks Unit := { H0 (.method 1 4) with save := sv }
+theorem dump0 {f : DumpF} (h : DumpLaw f) (sv : Nat → Bool → Step Unit) (n : Nat) :
+    (∀ e u s3, sv 6 false (start0 n) () = (.error e, u, s3) → f (H1 sv) 6 { w0 with proto := n } () = (.error e, { u with framing := false, persId := none, redOv := none }, s3)) ∧
+    (∀ u s3, sv 6 false (start0 n) () = (.ok (), u, s3) → ∀ b, Shut u b → f (H1 sv) 6 { w0 with proto := n } () = (.ok (), { u with out := some (b ++ [0x2e]), framing := false, persId := none, redOv := none }, s3)) :=
+  have k := ((h Unit (H1 sv) 6 { w0 with proto := n } () rfl rfl rfl rfl).2 (.method 1 4) _ _ rfl).2 _ _ _ rfl none (fun _ _ => rfl) (fun _ _ h c => by cases h; exact absurd rfl c) (fun _ h => by cases h) (start0 n) rfl
   ⟨k.1, fun u s3 a b c => (k.2 u s3 a).1 b c⟩
-theorem wDu1_no : ¬DumpLaw wDu1 := fun h => absurd (congrArg (·.2.1.out) ((dump0 h okS 1).2 _ _ rfl [] ⟨.inl rfl, rfl⟩)) (by decide +kernel)
-theorem wDu2_no : ¬DumpLaw wDu2 := fun h => absurd (congrArg (·.2.1.redOv) ((dump0 h erS 1).1 _ _ _ rfl)) (by decide +kernel)
-theorem wDu3_no : ¬DumpLaw wDu3 := fun h => absurd (congrArg (·.2.1.out) ((dump0 h okS 1).2 _ _ rfl [] ⟨.inl rfl, rfl⟩)) (by decide +kernel)
-theorem wDu4_no : ¬DumpLaw wDu4 := fun h => absurd (congrArg (·.2.1.framing) ((dump0 h okS 4).2 _ _ rfl _ ⟨.inr rfl, rfl⟩)) (by decide +kernel)
+theorem wDu1_no : ¬DumpLaw wDu1 := fun h => absurd (congrArg (·.2.1.out) ((dump0 h (fun _ _ => okS) 1).2 _ _ rfl [] ⟨.inl rfl, rfl⟩)) (by decide +kernel)
+theorem wDu2_no : ¬DumpLaw wDu2 := fun h => absurd (congrArg (·.2.1.redOv) ((dump0 h (fun _ _ => erS) 1).1 _ _ _ rfl)) (by decide +kernel)
+theorem wDu3_no : ¬DumpLaw wDu3 := fun h => absurd (congrArg (·.2.1.out) ((dump0 h (fun _ _ => okS) 1).2 _ _ rfl [] ⟨.inl rfl, rfl⟩)) (by decide +kernel)
+theorem wDu4_no : ¬DumpLaw wDu4 := fun h => absurd (congrArg (·.2.1.framing) ((dump0 h (fun _ _ => okS) 4).2 _ _ rfl _ ⟨.inr rfl, rfl⟩)) (by decide +kernel)
+theorem wDu5_no : ¬DumpLaw wDu5 := fun h => absurd (congrArg (·.1) ((dump0 h (fun _ b => if b then erS else okS) 1).2 _ _ rfl [] ⟨.inl rfl, rfl⟩)) (by decide +kernel)
+theorem wDu6_no : ¬DumpLaw wDu6 := fun h => absurd (congrArg (·.1) ((dump0 h (fun o _ => if o = 6 then okS else erS) 1).2 _ _ rfl [] ⟨.inl rfl, rfl⟩)) (by decide +kernel)
+/-- `save` raises the hook that it finds. -/
+def shS : Nat → Bool → Step Unit := fun _ _ w s => (.error (.user ((w.persId.getD 0) * 100 + w.redOv.getD 0)), w, s)
+theorem wDu7_no : ¬DumpLaw wDu7 := fun h => absurd (congrArg (·.1) ((((h Unit { H0 (.method 2 4) with save := shS } 6 { w0 with proto := 1 } () rfl rfl rfl rfl).2 (.method 2 4) _ _ rfl).2 _ _ _ rfl (some 4) (fun _ h => by cases h) (fun _ _ h _ => by cases h; rfl) (fun _ h => by cases h) _ rfl).1 _ _ _ rfl)) (by decide +kernel)
+theorem wDu8_no : ¬DumpLaw wDu8 := fun h => absurd (congrArg (·.1) ((dump0 h shS 1).1 _ _ _ rfl)) (by decide +kernel)
+theorem wDu9_no : ¬DumpLaw wDu9 := fun h => absurd (congrArg (·.1) ((h Unit { H0 (.obj 1) with getAttr := fun _ p s => (.error (.user 1), p, s) } 6 { w0 with proto := 1 } () rfl rfl rfl rfl).1 _ _ _ rfl)) (by decide +kernel)
 /-- No check of the mark -/
 def wDm1 : DumpMethod := fun d c n w s => dumpMethod d c n { w with running := false } s
 /-- The mark stays after an exception. -/
@@ -344,10 +370,10 @@ def wDm2 : DumpMethod := fun d c n w s => let r := dumpMethod d c n w s; match r
 def wDm3 : DumpMethod := fun d c n w s => dumpMethod (fun w' s => d { w' with out := w.out } s) c n w s
 /-- The name of the type is dropped. -/
 def wDm4 : DumpMethod := fun d c _ w s => dumpMethod d c "Pickler" w s
-theorem wDm1_no : ¬DumpMethodLaw wDm1 := fun h => absurd (congrArg (·.1) ((h Unit okS cErr "P" { w0 with running := true } ()).2.1 (by decide) rfl)) (by decide +kernel)
-theorem wDm2_no : ¬DumpMethodLaw wDm2 := fun h => absurd (congrArg (·.2.1.running) (((h Unit erS cErr "P" w0 ()).2.2 (by decide) rfl _ rfl).1 _ _ _ rfl)) (by decide +kernel)
-theorem wDm3_no : ¬DumpMethodLaw wDm3 := fun h => absurd (congrArg (·.2.2) (((h _ okS cLog "P" { w0 with out := some [1] } []).2.2 (by decide) rfl _ rfl).2 _ _ [] 7 rfl (.inl ⟨.inl rfl, rfl⟩) rfl |>.2 _ _ _ rfl)) (by decide +kernel)
-theorem wDm4_no : ¬DumpMethodLaw wDm4 := fun h => absurd (congrArg (·.1) ((h Unit okS cErr "Q" { w0 with write := none } ()).1 rfl)) (by decide +kernel)
+theorem wDm1_no : ¬DumpMethodLaw wDm1 := fun h => absurd (congrArg (·.1) ((h Unit okS cErr "P" { w0 with running := true } () (fun _ => rfl)).2.1 (by decide) rfl)) (by decide +kernel)
+theorem wDm2_no : ¬DumpMethodLaw wDm2 := fun h => absurd (congrArg (·.2.1.running) (((h Unit erS cErr "P" w0 () (fun _ => rfl)).2.2 (by decide) rfl _ rfl).1 _ _ _ rfl)) (by decide +kernel)
+theorem wDm3_no : ¬DumpMethodLaw wDm3 := fun h => absurd (congrArg (·.2.2) (((h _ okS cLog "P" { w0 with out := some [1] } [] (fun _ => rfl)).2.2 (by decide) rfl _ rfl).2 _ _ [] 7 rfl (.inl ⟨.inl rfl, rfl⟩) rfl |>.2 _ _ _ rfl)) (by decide +kernel)
+theorem wDm4_no : ¬DumpMethodLaw wDm4 := fun h => absurd (congrArg (·.1) ((h Unit okS cErr "Q" { w0 with write := none } () (fun _ => rfl)).1 rfl)) (by decide +kernel)
 def tbl : Pub → Unit → Except Exc (Option Nat) × Pub × Unit := fun p s => (.ok (some 4), p, s)
 /-- `persistent_id` stays from the call before. -/
 def wIn1 : Init := fun a b c t w s => let r := init a b c t w s; (r.1, { r.2.1 with pub := { r.2.1.pub with idAttr := w.pub.idAttr } }, r.2.2)
@@ -357,6 +383,11 @@ def wIn2 : Init := fun a b c t w s => init b a c t w s
 def wIn3 : Init := fun a b c t w s => init a b (fun w s => let r := c w s; (r.1, { r.2.1 with pub := { r.2.1.pub with dispatch := none } }, r.2.2)) t w s
 /-- `fast` stays. -/
 def wIn4 : Init := fun a b c t w s => let r := init a b c t w s; (r.1, { r.2.1 with pub := { r.2.1.pub with fast := w.pub.fast } }, r.2.2)
+/-- What the failed lookup of `dispatch_table` has set stays. -/
+def wIn5 : Init := fun a b c t w s => let r := init a b c (fun p s => match t p s with | (.error e, p, s) => (.ok (some 1000), p, s) | r => r) w s
+  if r.2.1.pub.dispatch = some 1000 then (.error (.user 1), { r.2.1 with pub := { r.2.1.pub with dispatch := some 6 } }, r.2.2) else init a b c t w s
+/-- The objects that a run with `fast` was in stay. -/
+def wIn6 : Init := fun a b c t w s => let r := init a b c t w s; (r.1, { r.2.1 with fastMemo := w.fastMemo }, r.2.2)
 def wNew : W := { newPickler with pub := { newPickler.pub with dispatch := some 3, fast := 1 } }
 def wOld : W := { w0 with pub := { w0.pub with idAttr := some 5 } }
 theorem fresh_new : Fresh wNew { wNew with running := true } := ⟨fun _ => rfl, fun h => absurd rfl h⟩
@@ -370,6 +401,15 @@ theorem wIn3_no : ¬InitLaw wIn3 := fun h => by
 theorem wIn4_no : ¬InitLaw wIn4 := fun h => by
   have := ((((h Unit okS okS okS tbl wNew ()).2 rfl _ fresh_new).2 _ _ rfl).2 _ _ rfl).2 _ _ rfl _ (fun _ => rfl) (fun h => absurd h (by decide))
   exact absurd (congrArg (·.2.1.pub.fast) (this.1 3 rfl)) (by decide +kernel)
+def wNo : W := { newPickler with fastMemo := [8] }
+/-- A lookup that sets `dispatch_table` to the object 6 and then raises -/
+def tblE : Pub → Unit → Except Exc (Option Nat) × Pub × Unit := fun p s => (.error (.user 1), { p with dispatch := some 6 }, s)
+theorem wIn5_no : ¬InitLaw wIn5 := fun h => by
+  have := ((((h Unit okS okS okS tblE wNo ()).2 rfl _ ⟨fun _ => rfl, fun h => absurd rfl h⟩).2 _ _ rfl).2 _ _ rfl).2 _ _ rfl _ (fun _ => rfl) (fun h => absurd h (by decide))
+  exact absurd (congrArg (·.2.1.pub.dispatch) ((this.2 rfl).1 _ _ _ rfl)) (by decide +kernel)
+theorem wIn6_no : ¬InitLaw wIn6 := fun h => by
+  have := ((((h Unit okS okS okS tbl wNo ()).2 rfl _ ⟨fun _ => rfl, fun h => absurd rfl h⟩).2 _ _ rfl).2 _ _ rfl).2 _ _ rfl _ (fun _ => rfl) (fun h => absurd h (by decide))
+  exact absurd (congrArg (·.2.1.fastMemo) ((this.2 rfl).2 _ _ _ rfl)) (by decide +kernel)
 def stW : Step (List Arg) := fun w s => (.ok (), { w with write := some 7 }, s)
 def duW (b : Bytes) {ω : Type} : Step ω := fun w s => (.ok (), { w with out := some b }, s)
 /-- Nothing is written out at the end. -/

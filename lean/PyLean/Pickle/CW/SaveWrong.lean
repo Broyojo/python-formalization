@@ -11,7 +11,7 @@ abbrev S := Nat × List Nat
 def lg (n : Nat) : Step S := fun w s => (.ok (), w, (s.1, s.2 ++ [n]))
 def lgP {α : Type} (n : Nat) (a : Except Exc α) : Pub → S → Except Exc α × Pub × S := fun p s => (a, p, (s.1, s.2 ++ [n]))
 def drp {ω : Type} : Step ω := fun w s => (.ok (), w, s)
-/-- 99 cannot be saved. The notes change the number of the exception. -/
+/-- 99 cannot be saved, and the repr of 89 raises. An exception with a note is another one, with the text of the note. -/
 def EV (xs : List Nat) (ps : List (Option (Nat × Nat))) : Env S where
   save x := if x = 99 then fail (.user 1) else lg x
   savePers x := lg (3000 + x)
@@ -23,11 +23,9 @@ def EV (xs : List Nat) (ps : List (Option (Nat × Nat))) : Env S where
   deeper := lg 5000
   reduce _ r := lg (match r with | .empty _ => 8000 | .encode d => 8100 + d.length | .ofBytes _ d => 8200 + d.length | .ofList _ l => 8300 + l.length | .typeOf x => 8400 + x)
   writeB h _ _ := lg (h.foldl (fun n b => 256 * n + b.toNat) 0)
-  note e n := match e, n with
-    | .user _, .item _ i => .user (100 + i)
-    | .user _, .value _ k => .user (200 + k)
-    | .user _, .element _ => .user 300
-    | e, _ => e
+  note e t := match e with | .user n => .py (.named (toString n) t) | e => e
+  fullName o := "m.C" ++ toString o
+  repr k := lgP 4600 (if k = 89 then .error (.user 9) else .ok (toString k))
   list _ _ := xs
   dict _ _ := ps
   set _ _ := xs.map some
@@ -52,12 +50,20 @@ def soft {ω : Type} (f : Step ω) : Step ω := fun w s => (.ok (), (f w s).2)
 def recode {ω : Type} (a b : UInt8) (r : R ω) : R ω := (r.1, { r.2.1 with out := r.2.1.out.map fun l => l.map fun x => if x = a then b else x }, r.2.2)
 /-- No note -/
 def noNote {ω : Type} (E : Env ω) : Env ω := { E with note := fun e _ => e }
+/-- The text of a note with other words -/
+def reword {ω : Type} (E : Env ω) : Env ω := { E with note := fun e t => E.note e (String.ofList ("while".toList ++ t.toList.drop 4)) }
+/-- Every container has the same name in the note. -/
+def noName {ω : Type} (E : Env ω) : Env ω := { E with fullName := fun _ => "object" }
+/-- A repr that raises is replaced by a text. -/
+def safeRepr {ω : Type} (q : Nat → Q ω String) : Nat → Q ω String := fun k p s => match q k p s with | (.error _, r) => (.ok "<unrepresentable>", r) | r => r
 /-- No `memo_put` -/
 def noPut {ω : Type} (E : Env ω) : Env ω := { E with memoPut := fun _ => drp }
 /-- An exception of a part is swallowed. -/
 def quiet {ω : Type} (E : Env ω) : Env ω := { E with save := fun x => soft (E.save x) }
 /-- A change of the size is not noticed. -/
 def noSize {ω : Type} (r : R ω) : R ω := match r with | (.error (.py (.named "RuntimeError" _)), r) => (.ok (), r) | r => r
+/-- Only a smaller size is noticed: `b` is the size at the end, `a` the first one. -/
+def grown {ω : Type} (a b : Nat) (r : R ω) : R ω := if a < b then noSize r else r
 
 /-! ### Fast mode -/
 /-- 51 levels -/
@@ -118,9 +124,13 @@ theorem wBu4_no : ¬SaveBufferLaw @wBu4 := fun h => absurd (congrArg ob ((((h S 
 def wSt1 : StoreTuple := fun E => storeTuple (noNote E)
 def wSt2 : StoreTuple := fun E o i => storeTuple E o (i + 1)
 def wSt3 : StoreTuple := fun E => storeTuple (quiet E)
+def wSt4 : StoreTuple := fun E => storeTuple (reword E)
+def wSt5 : StoreTuple := fun E => storeTuple (noName E)
 theorem wSt1_no : ¬StoreTupleLaw @wSt1 := fun h => absurd (congrArg (fun f => ob (f (w1 4 1 0) s0)) (h S (EV [] []) 1 [1, 99])) (by decide +kernel)
 theorem wSt2_no : ¬StoreTupleLaw @wSt2 := fun h => absurd (congrArg (fun f => ob (f (w1 4 1 0) s0)) (h S (EV [] []) 1 [1, 99])) (by decide +kernel)
 theorem wSt3_no : ¬StoreTupleLaw @wSt3 := fun h => absurd (congrArg (fun f => ob (f (w1 4 1 0) s0)) (h S (EV [] []) 1 [1, 99, 2])) (by decide +kernel)
+theorem wSt4_no : ¬StoreTupleLaw @wSt4 := fun h => absurd (congrArg (fun f => ob (f (w1 4 1 0) s0)) (h S (EV [] []) 1 [1, 99])) (by decide +kernel)
+theorem wSt5_no : ¬StoreTupleLaw @wSt5 := fun h => absurd (congrArg (fun f => ob (f (w1 4 1 0) s0)) (h S (EV [] []) 1 [1, 99])) (by decide +kernel)
 def wTu1 : SV := fun E => saveTuple (noNote E)
 def wTu2 : SV := fun E => saveTuple (noPut E)
 /-- A tuple that holds itself is made twice. -/
@@ -133,36 +143,49 @@ theorem wTu3_no : ¬SaveTupleLaw @wTu3 := fun h => absurd (congrArg ob ((((h S (
 theorem wTu4_no : ¬SaveTupleLaw @wTu4 := fun h => absurd (congrArg ob ((((h S (EV [1] []) 1 (w1 2 1 0) s0).2 (by decide) true (by decide)).2 _ _ rfl).1 (by decide) 0x85 (by decide) (by decide))) (by decide +kernel)
 
 /-! ### Lists -/
-/-- The list changes to `ys` after 2 is saved. -/
-def Eshrink (ys : List Nat) : Env S := { EV [] [] with
+/-- The list (1, 2), the dict {1: 1, 2: 2} and the set {2} have the items `ys` after 2 is saved. -/
+def Echange (ys : List Nat) : Env S := { EV [] [] with
   list := fun _ s => if 2 ∈ s.2 then ys else [1, 2]
-  dict := fun _ s => if 2 ∈ s.2 then [] else [some (1, 1), some (2, 2)]
-  set := fun _ s => if 2 ∈ s.2 then [] else [some 2] }
+  dict := fun _ s => if 2 ∈ s.2 then ys.map fun x => some (x, x) else [some (1, 1), some (2, 2)]
+  set := fun _ s => if 2 ∈ s.2 then ys.map some else [some 2] }
 def wLe1 : SV := fun E => batchListExact (noNote E)
 def wLe2 : SV := fun E o w s => recode 0x65 0x75 (batchListExact E o w s)
 def wLe3 : SV := fun E o w s => noSize (batchListExact E o w s)
 def wLe4 : SV := fun E => batchListExact (quiet E)
 /-- Batches of 999 -/
-def wLe5 : SV := fun E o w s => if (E.list o s).length = 1000 then seq (plan (fun i x => noted E (.item o i) (E.save x)) (some [0x61]) [0x65] 0 ((E.list o s).take 999) ++ [E.save 1, put [0x61]]) w s else batchListExact E o w s
+def wLe5 : SV := fun E o w s => if (E.list o s).length = 1000 then seq (plan (fun i x => noted E ("when serializing " ++ E.fullName o ++ " item " ++ toString i) (E.save x)) (some [0x61]) [0x65] 0 ((E.list o s).take 999) ++ [E.save 1, put [0x61]]) w s else batchListExact E o w s
+/-- Another number of items is noticed only if there are fewer. -/
+def wLe6 : SV := fun E o w s => let r := batchListExact E o w s; grown (E.list o s).length (E.list o r.2.2).length r
+def wLe7 : SV := fun E => batchListExact (reword E)
 theorem wLe1_no : ¬ListExactLaw @wLe1 := fun h => absurd (congrArg ob ((h S (EV [1, 99] []) 1 (w1 4 1 0) s0).1 [1, 99] (by decide) (fun _ => rfl))) (by decide +kernel)
 theorem wLe2_no : ¬ListExactLaw @wLe2 := fun h => absurd (congrArg ob ((h S (EV [1, 2] []) 1 (w1 4 1 0) s0).1 [1, 2] (by decide) (fun _ => rfl))) (by decide +kernel)
-theorem wLe3_no : ¬ListExactLaw @wLe3 := fun h => absurd (congrArg ob ((h S (Eshrink []) 1 (w1 4 1 0) s0).2 1 2 2 _ _ _ _ rfl rfl rfl rfl (by decide +kernel) (by decide +kernel))) (by decide +kernel)
+theorem wLe3_no : ¬ListExactLaw @wLe3 := fun h => by
+  have a := (((h S (Echange []) 1 (w1 4 1 0) s0).2 (by decide) 0 0 _ _ .start).2 (.inr (by decide)) 2 2 _ _ (.item (.item .none ⟨rfl, rfl⟩ rfl) ⟨rfl, rfl⟩ rfl)).2 (.inr ⟨by decide, by unfold ItemEnd; decide +kernel⟩)
+  exact absurd (congrArg ob (a.1 (by decide +kernel))) (by decide +kernel)
+theorem wLe6_no : ¬ListExactLaw @wLe6 := fun h => by
+  have a := (((h S (Echange [1, 2, 3]) 1 (w1 4 1 0) s0).2 (by decide) 0 0 _ _ .start).2 (.inr (by decide)) 3 3 _ _ (.item (.item (.item .none ⟨rfl, rfl⟩ rfl) ⟨rfl, rfl⟩ rfl) ⟨rfl, rfl⟩ rfl)).2 (.inr ⟨by decide, by unfold ItemEnd; decide +kernel⟩)
+  exact absurd (congrArg ob (a.1 (by decide +kernel))) (by decide +kernel)
+theorem wLe7_no : ¬ListExactLaw @wLe7 := fun h => absurd (congrArg ob ((h S (EV [1, 99] []) 1 (w1 4 1 0) s0).1 [1, 99] (by decide) (fun _ => rfl))) (by decide +kernel)
 theorem wLe4_no : ¬ListExactLaw @wLe4 := fun h => absurd (congrArg ob ((h S (EV [1, 99] []) 1 (w1 4 1 0) s0).1 [1, 99] (by decide) (fun _ => rfl))) (by decide +kernel)
 def Equiet (n : Nat) : Env S := { EV (List.replicate n 1) [] with save := fun _ => drp }
 theorem wLe5_no : ¬ListExactLaw @wLe5 := fun h => absurd (congrArg ob ((h S (Equiet 1000) 1 (w1 4 1 0) s0).1 (List.replicate 1000 1) (by decide +kernel) (fun _ => rfl))) (by decide +kernel)
 theorem feeds (xs ps) (o : Nat) : Feeds ((EV xs ps).next o) xs Prod.fst := fun _ _ => ⟨.inl rfl, rfl⟩
 theorem feedsP (xs ps) (o : Nat) : Feeds ((EV xs ps).nextPair o) ps Prod.fst := fun _ _ => ⟨.inl rfl, rfl⟩
 theorem keeps (xs ps) (x : Nat) : Keeps Prod.fst ((EV xs ps).save x) := by
-  intro w s; simp only [EV]; split <;> rfl
+  intro w s _; simp only [EV]; split <;> rfl
 def wBl1 : BatchF := fun E => batchList (noNote E)
 def wBl2 : BatchF := fun E m it o w s => recode 0x61 0x73 (batchList E m it o w s)
 /-- The batches are those of protocol 0. -/
 def wBl3 : BatchF := fun E m it o => lift (fun _ => 0) (batchList E m it o)
 def wBl4 : BatchF := fun E => batchList (quiet E)
+def wBl5 : BatchF := fun E => batchList (reword E)
+def wBl6 : BatchF := fun E => batchList (noName E)
 theorem wBl1_no : ¬BatchListLaw @wBl1 := fun h => absurd (congrArg ob ((h S (EV [1, 99] []) 5 1 1 (w1 4 1 0) s0 _ _ (feeds _ _ _) (keeps _ _) rfl (by decide)).2 (by decide))) (by decide +kernel)
 theorem wBl2_no : ¬BatchListLaw @wBl2 := fun h => absurd (congrArg ob ((h S (EV [1] []) 5 1 1 (w1 0 1 0) s0 _ _ (feeds _ _ _) (keeps _ _) rfl (by decide)).1 (by decide))) (by decide +kernel)
 theorem wBl3_no : ¬BatchListLaw @wBl3 := fun h => absurd (congrArg ob ((h S (EV [1, 2] []) 5 1 1 (w1 4 1 0) s0 _ _ (feeds _ _ _) (keeps _ _) rfl (by decide)).2 (by decide))) (by decide +kernel)
 theorem wBl4_no : ¬BatchListLaw @wBl4 := fun h => absurd (congrArg ob ((h S (EV [1, 99] []) 5 1 1 (w1 4 1 0) s0 _ _ (feeds _ _ _) (keeps _ _) rfl (by decide)).2 (by decide))) (by decide +kernel)
+theorem wBl5_no : ¬BatchListLaw @wBl5 := fun h => absurd (congrArg ob ((h S (EV [1, 99] []) 5 1 1 (w1 4 1 0) s0 _ _ (feeds _ _ _) (keeps _ _) rfl (by decide)).2 (by decide))) (by decide +kernel)
+theorem wBl6_no : ¬BatchListLaw @wBl6 := fun h => absurd (congrArg ob ((h S (EV [1, 99] []) 5 1 1 (w1 4 1 0) s0 _ _ (feeds _ _ _) (keeps _ _) rfl (by decide)).2 (by decide))) (by decide +kernel)
 theorem around0 {E : Env S} {o Body w s z} (h : Around E o Body w s z) (hf : w.pub.fast = 0) (v : R S) (hv : ∀ r, Body w s r → r = v) (h0 : v.2.1.pub.fast = 0) : z = v := by
   obtain ⟨r, a, b⟩ := h.1 hf
   have := hv r a; subst this; exact b.1 h0
@@ -203,9 +226,20 @@ def wDe3 : SV := fun E o w s => noSize (batchDictExact E o w s)
 def wDe4 : SV := fun E => batchDictExact (quiet E)
 /-- The value first -/
 def wDe5 : SV := fun E => batchDictExact { E with dict := fun o s => (E.dict o s).map fun e => e.map Prod.swap }
+/-- Another number of items is noticed only if there are fewer. -/
+def wDe6 : SV := fun E o w s => let r := batchDictExact E o w s; grown (count (E.dict o s)) (count (E.dict o r.2.2)) r
+/-- A key whose repr raises has another text in the note. -/
+def wDe7 : SV := fun E => batchDictExact { E with repr := safeRepr E.repr }
+theorem entry {α : Type} {l : S → List (Option α)} {s : S} {i : Nat} {x : α} (h : (l s)[i]? = some (some x)) : EntryAt l s i x (i + 1) := ⟨i, Nat.le_refl _, rfl, h, fun _ a b => absurd b (by omega)⟩
 theorem wDe1_no : ¬DictExactLaw @wDe1 := fun h => absurd (congrArg ob ((h S (EV [] [some (1, 99)]) 1 (w1 4 1 0) s0).1 [some (1, 99)] (by decide) (fun _ => rfl))) (by decide +kernel)
 theorem wDe2_no : ¬DictExactLaw @wDe2 := fun h => absurd (congrArg ob ((h S (EV [] [none, some (1, 2)]) 1 (w1 4 1 0) s0).1 [none, some (1, 2)] (by decide) (fun _ => rfl))) (by decide +kernel)
-theorem wDe3_no : ¬DictExactLaw @wDe3 := fun h => absurd (congrArg ob ((h S (Eshrink []) 1 (w1 4 1 0) s0).2 (1, 1) (2, 2) (2, 2) _ _ _ _ rfl rfl rfl rfl (by intro x; simp [Eshrink, s0]) (by decide +kernel))) (by decide +kernel)
+theorem wDe3_no : ¬DictExactLaw @wDe3 := fun h => by
+  have a := (((h S (Echange []) 1 (w1 4 1 0) s0).2 (by decide +kernel) 0 0 _ _ .start).2 (.inr (by decide)) 2 2 _ _ (.item (.item .none (entry (x := (1, 1)) rfl) rfl) (entry (x := (2, 2)) rfl) rfl)).2 (.inr ⟨by decide, by intro x; simp [Echange, s0, lg, seq, notedKey, wr]⟩)
+  exact absurd (congrArg ob (a.1 (by decide +kernel))) (by decide +kernel)
+theorem wDe6_no : ¬DictExactLaw @wDe6 := fun h => by
+  have a := (((h S (Echange [1, 2, 3]) 1 (w1 4 1 0) s0).2 (by decide +kernel) 0 0 _ _ .start).2 (.inr (by decide)) 3 3 _ _ (.item (.item (.item .none (entry (x := (1, 1)) rfl) rfl) (entry (x := (2, 2)) rfl) rfl) (entry (x := (3, 3)) rfl) rfl)).2 (.inr ⟨by decide, by intro x hx; revert hx; exact fun hx => by cases hx⟩)
+  exact absurd (congrArg ob (a.1 (by decide +kernel))) (by decide +kernel)
+theorem wDe7_no : ¬DictExactLaw @wDe7 := fun h => absurd (congrArg ob ((h S (EV [] [some (89, 99)]) 1 (w1 4 1 0) s0).1 [some (89, 99)] (by decide) (fun _ => rfl))) (by decide +kernel)
 theorem wDe4_no : ¬DictExactLaw @wDe4 := fun h => absurd (congrArg ob ((h S (EV [] [some (99, 1)]) 1 (w1 4 1 0) s0).1 [some (99, 1)] (by decide) (fun _ => rfl))) (by decide +kernel)
 theorem wDe5_no : ¬DictExactLaw @wDe5 := fun h => absurd (congrArg ob ((h S (EV [] [some (1, 2)]) 1 (w1 4 1 0) s0).1 [some (1, 2)] (by decide) (fun _ => rfl))) (by decide +kernel)
 def svD (E : Env S) (o : Nat) : Nat → Option (Nat × Nat) → Step S := pairOpt E o
@@ -218,10 +252,14 @@ def wBd1 : BatchF := fun E => batchDict (noNote E)
 def wBd2 : BatchF := fun E => batchDict { E with nextPair := fun it p s => match E.nextPair it p s with | (.ok (some none), p, s) => E.nextPair it p s | r => r }
 def wBd3 : BatchF := fun E m it o w s => recode 0x75 0x65 (batchDict E m it o w s)
 def wBd4 : BatchF := fun E m it o => lift (fun _ => 0) (batchDict E m it o)
+def wBd5 : BatchF := fun E => batchDict { E with repr := safeRepr E.repr }
+def wBd6 : BatchF := fun E => batchDict (reword E)
 theorem wBd1_no : ¬BatchDictLaw @wBd1 := fun h => absurd (congrArg ob ((bdUse h [some (1, 99)] 4 (by decide)).2 (by decide))) (by decide +kernel)
 theorem wBd2_no : ¬BatchDictLaw @wBd2 := fun h => absurd (congrArg ob ((bdUse h [none, some (1, 2)] 0 (by decide)).1 (by decide))) (by decide +kernel)
 theorem wBd3_no : ¬BatchDictLaw @wBd3 := fun h => absurd (congrArg ob ((bdUse h [some (1, 2), some (3, 4)] 4 (by decide)).2 (by decide))) (by decide +kernel)
 theorem wBd4_no : ¬BatchDictLaw @wBd4 := fun h => absurd (congrArg ob ((bdUse h [some (1, 2), some (3, 4)] 4 (by decide)).2 (by decide))) (by decide +kernel)
+theorem wBd5_no : ¬BatchDictLaw @wBd5 := fun h => absurd (congrArg ob ((bdUse h [some (89, 99)] 4 (by decide)).2 (by decide))) (by decide +kernel)
+theorem wBd6_no : ¬BatchDictLaw @wBd6 := fun h => absurd (congrArg ob ((bdUse h [some (1, 99)] 4 (by decide)).2 (by decide))) (by decide +kernel)
 
 /-! ### Sets -/
 def wSe1 : SV := fun E => saveSet (noNote E)
@@ -232,21 +270,34 @@ def wSe4 : SV := fun E o => lift (· + 1) (saveSet E o)
 /-- An exception while the list is made is taken for an empty list. -/
 def noList {ω : Type} (E : Env ω) : Env ω := { E with toList := fun o p s => match E.toList o p s with | (.error _, r) => (.ok [], r) | r => r }
 def wSe5 : SV := fun E => saveSet (noList E)
+/-- Another number of items is noticed only if there are fewer. -/
+def wSe6 : SV := fun E o w s => let r := saveSet E o w s; grown (count (E.set o s)) (count (E.set o r.2.2)) r
+def wSe7 : SV := fun E => saveSet (reword E)
 theorem wSe1_no : ¬SaveSetLaw @wSe1 := fun h => absurd (congrArg ob (((h S (EV [99] []) 1 (w1 4 1 0) s0).2 (by decide)).1 [some 99] (fun _ => rfl))) (by decide +kernel)
 theorem wSe2_no : ¬SaveSetLaw @wSe2 := fun h => absurd (congrArg ob (((h S (EV [1] []) 1 (w1 4 1 0) s0).2 (by decide)).1 [some 1] (fun _ => rfl))) (by decide +kernel)
-theorem wSe3_no : ¬SaveSetLaw @wSe3 := fun h => absurd (congrArg ob (((h S (Eshrink []) 1 (w1 4 1 0) s0).2 (by decide)).2 2 _ _ _ _ rfl rfl rfl (by intro x; simp [Eshrink, s0]) (by decide +kernel))) (by decide +kernel)
+theorem wSe3_no : ¬SaveSetLaw @wSe3 := fun h => by
+  have a := (((((h S (Echange []) 1 (w1 4 1 0) s0).2 (by decide)).2.2 _ _ rfl).2 (by decide +kernel) 0 0 _ _ .start).2 (.inl rfl) 1 1 _ _ (.item .none (entry (x := 2) rfl) rfl)).2 (.inr ⟨by decide, by intro x hx; revert hx; exact fun hx => by cases hx⟩)
+  exact absurd (congrArg ob (a.1 (by decide +kernel))) (by decide +kernel)
+theorem wSe6_no : ¬SaveSetLaw @wSe6 := fun h => by
+  have a := (((((h S (Echange [2, 3]) 1 (w1 4 1 0) s0).2 (by decide)).2.2 _ _ rfl).2 (by decide +kernel) 0 0 _ _ .start).2 (.inl rfl) 2 2 _ _ (.item (.item .none (entry (x := 2) rfl) rfl) (entry (x := 3) rfl) rfl)).2 (.inr ⟨by decide, by intro x hx; revert hx; exact fun hx => by cases hx⟩)
+  exact absurd (congrArg ob (a.1 (by decide +kernel))) (by decide +kernel)
+theorem wSe7_no : ¬SaveSetLaw @wSe7 := fun h => absurd (congrArg ob (((h S (EV [99] []) 1 (w1 4 1 0) s0).2 (by decide)).1 [some 99] (fun _ => rfl))) (by decide +kernel)
 theorem wSe4_no : ¬SaveSetLaw @wSe4 := fun h => absurd (congrArg ob (((h S (EV [1] []) 1 (w1 3 1 0) s0).1 (by decide)).2 _ _ _ rfl)) (by decide +kernel)
 theorem wSe5_no : ¬SaveSetLaw @wSe5 := fun h => absurd (congrArg ob (((h S (EV [1] []) 96 (w1 3 1 0) s0).1 (by decide)).1 _ _ _ rfl)) (by decide +kernel)
 def wFi1 : FrozenImpl := fun E => frozenImpl (noNote E)
 def wFi2 : FrozenImpl := fun E => frozenImpl { E with seen := fun _ _ => false }
 def wFi3 : FrozenImpl := fun E m o w s => recode 0x91 0x90 (frozenImpl E m o w s)
 def wFi4 : FrozenImpl := fun E => frozenImpl (noList E)
-theorem fzUse {f : FrozenImpl} (h : FrozenImplLaw @f) (xs : List Nat) (o : Nat) (ho : o ≠ 96) (hl : xs.length < 5) : ∀ r, r = seq (xs.flatMap (fun x => [pullS ((EV xs []).next 5), noted (EV xs []) (.element o) ((EV xs []).save x)]) ++ [pullS ((EV xs []).next 5)]) (wr [0x28] (w1 4 1 0)) (0, [4000]) →
+def wFi5 : FrozenImpl := fun E => frozenImpl (reword E)
+def wFi6 : FrozenImpl := fun E => frozenImpl (noName E)
+theorem fzUse {f : FrozenImpl} (h : FrozenImplLaw @f) (xs : List Nat) (o : Nat) (ho : o ≠ 96) (hl : xs.length < 5) : ∀ r, r = seq (xs.flatMap (fun x => [pullS ((EV xs []).next 5), noted (EV xs []) ("when serializing " ++ (EV xs []).fullName o ++ " element") ((EV xs []).save x)]) ++ [pullS ((EV xs []).next 5)]) (wr [0x28] (w1 4 1 0)) (0, [4000]) →
     (∀ e w2 s2, r = (.error e, w2, s2) → f (EV xs []) 5 o (w1 4 1 0) s0 = (.error e, w2, s2)) ∧
     ∀ w2 s2, r = (.ok (), w2, s2) → ((EV xs []).seen w2 o = true → f (EV xs []) 5 o (w1 4 1 0) s0 = seq [put [0x31], (EV xs []).memoGet o] w2 s2) ∧
       ((EV xs []).seen w2 o = false → f (EV xs []) 5 o (w1 4 1 0) s0 = seq [put [0x91], (EV xs []).memoPut o] w2 s2) :=
   ((h S (EV xs []) 5 o (w1 4 1 0) s0).2 (by decide) _ rfl).2 5 (wr [0x28] (w1 4 1 0)).pub (0, [4000]) (by simp [EV, lgP, ho, s0]) xs Prod.fst (feeds _ _ _) (keeps _ _) rfl hl
 theorem wFi1_no : ¬FrozenImplLaw @wFi1 := fun h => absurd (congrArg ob ((fzUse h [99] 1 (by decide) (by decide) _ rfl).1 _ _ _ rfl)) (by decide +kernel)
+theorem wFi5_no : ¬FrozenImplLaw @wFi5 := fun h => absurd (congrArg ob ((fzUse h [99] 1 (by decide) (by decide) _ rfl).1 _ _ _ rfl)) (by decide +kernel)
+theorem wFi6_no : ¬FrozenImplLaw @wFi6 := fun h => absurd (congrArg ob ((fzUse h [99] 1 (by decide) (by decide) _ rfl).1 _ _ _ rfl)) (by decide +kernel)
 theorem wFi2_no : ¬FrozenImplLaw @wFi2 := fun h => absurd (congrArg ob (((fzUse h [1] 7 (by decide) (by decide) _ rfl).2 _ _ rfl).1 (by decide))) (by decide +kernel)
 theorem wFi3_no : ¬FrozenImplLaw @wFi3 := fun h => absurd (congrArg ob (((fzUse h [1] 1 (by decide) (by decide) _ rfl).2 _ _ rfl).2 (by decide))) (by decide +kernel)
 theorem wFi4_no : ¬FrozenImplLaw @wFi4 := fun h => absurd (congrArg ob (((h S (EV [1] []) 5 96 (w1 3 1 0) s0).1 (by decide)).1 _ _ _ rfl)) (by decide +kernel)
@@ -328,8 +379,8 @@ def PV (k : Kind) (v : Shape) : Parts S where
   saveType _ := lg 19
   saveGlobal _ _ := lg 20
   saveReduce _ _ := fail (.user 1)
-  note e _ := match e with | .user n => .user (100 + n) | e => e
-  fullName _ := "T"
+  note e t := match e with | .user n => .py (.named (toString n) t) | e => e
+  fullName o := "m.C" ++ toString o
 /-- The persistent id is asked for its own. -/
 def wSo1 : SaveObj := fun P o _ => saveObj P o false
 /-- The memo is looked at first. -/
@@ -340,6 +391,7 @@ def wSo3 : SaveObj := fun P => saveObj { P with notImplemented := P.notImplement
 def wSo4 : SaveObj := fun P => saveObj { P with call := fun f a => P.call f (a.map fun x => match x with | .int _ => .int 0 | x => x) }
 def wSo5 : SaveObj := fun P => saveObj { P with deeper := drp }
 def wSo6 : SaveObj := fun P => saveObj { P with note := fun e _ => e }
+def wSo8 : SaveObj := fun P => saveObj { P with note := fun e t => P.note e (String.ofList (t.toList.take (t.length - 7))) }
 /-- The own `dispatch_table` is not used. -/
 def wSo7 : SaveObj := fun P => saveObj { P with lookup := fun _ => P.registered }
 theorem body0 {f : SaveObj} (h : SaveObjLaw @f) (k v o) (w : W) (hp : w.persId = none) : Body (PV k v) o w (0, [10]) (f (PV k v) o false w s0) := ((h S (PV k v) o false w s0).2 _ _ rfl).1 (.inr hp)
@@ -355,6 +407,7 @@ theorem wSo3_no : ¬SaveObjLaw @wSo3 := fun h => by
 theorem wSo4_no : ¬SaveObjLaw @wSo4 := fun h => absurd (congrArg ob ((((((plain0 h .str 1 (w1 4 1 0) (by decide) rfl rfl) _ (fun _ => rfl) (by intro t ht; cases ht)).2 none _ _ rfl).2 rfl).2 (by decide)).2 (some 42) _ _ rfl |>.1 42 rfl |>.2 40 _ _ rfl |>.1 rfl)) (by decide +kernel)
 theorem wSo5_no : ¬SaveObjLaw @wSo5 := fun h => absurd (congrArg ob (((((body0 h .list .str 1 (w1 4 1 0) rfl).2 (by decide)).2 (by decide)).2 (by decide) (by decide)).2 _ _ rfl |>.1 (by decide))) (by decide +kernel)
 theorem wSo6_no : ¬SaveObjLaw @wSo6 := fun h => absurd (congrArg ob ((((((plain0 h .tuple 1 (w1 4 1 0) (by decide) rfl rfl) _ (fun _ => rfl) (by intro t ht; cases ht)).2 none _ _ rfl).2 rfl).2 (by decide)).2 (some 42) _ _ rfl |>.1 42 rfl |>.2 40 _ _ rfl |>.2.2 rfl)) (by decide +kernel)
+theorem wSo8_no : ¬SaveObjLaw @wSo8 := fun h => absurd (congrArg ob ((((((plain0 h .tuple 1 (w1 4 1 0) (by decide) rfl rfl) _ (fun _ => rfl) (by intro t ht; cases ht)).2 none _ _ rfl).2 rfl).2 (by decide)).2 (some 42) _ _ rfl |>.1 42 rfl |>.2 40 _ _ rfl |>.2.2 rfl)) (by decide +kernel)
 def wd : W := { w1 4 1 0 with pub := { (w1 4 1 0).pub with dispatch := some 9 } }
 theorem wSo7_no : ¬SaveObjLaw @wSo7 := fun h => absurd (congrArg ob (((plain0 h .str 1 wd (by decide) rfl rfl) _ (fun ht => by cases ht) (by intro t ht; cases ht; rfl)).2 (some 41) _ _ rfl |>.1 41 rfl |>.2 40 _ _ rfl |>.1 rfl)) (by decide +kernel)
 def rd (o : Nat) (r : Red) : Step S := lg (match r with | .typeOf x => 100 * o + x | _ => 0)

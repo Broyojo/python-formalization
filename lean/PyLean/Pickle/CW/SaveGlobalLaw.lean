@@ -20,9 +20,18 @@ def Mangles (a b c : Txt) : Prop := (¬Private b → c = b) ∧
 /-- Each part but the first is mangled with the one before it, as that was at the start. -/
 def Mangled (l m : List Txt) : Prop := m.length = l.length ∧ (∀ a, l[0]? = some a → m[0]? = some a) ∧ ∀ i a b, l[i]? = some a → l[i + 1]? = some b → ∃ c, m[i + 1]? = some c ∧ Mangles a b c
 def MangleLaw (f : List Txt → Bool × List Txt) : Prop := ∀ l, Mangled l (f l).2 ∧ ((f l).1 = true ↔ (f l).2 ≠ l)
-abbrev CheckPath := ∀ {ω : Type}, GParts ω → Nat → List Txt → Except Exc Unit
-def CheckPathLaw (f : CheckPath) : Prop := ∀ (ω : Type) (P : GParts ω) o path,
-  (txt "<locals>" ∈ path → f P o path = .error (.py (.named "PicklingError" ("Can't pickle local object " ++ P.repr o)))) ∧ (txt "<locals>" ∉ path → f P o path = .ok ())
+abbrev Out (ω α : Type) := Except Exc α × Pub × ω
+/-- `q` is asked; an exception is the outcome, an answer goes on. -/
+def AskQ {α β : Type} (q : Q ω α) (k : α → Pub → ω → Out ω β → Prop) (p : Pub) (s : ω) (z : Out ω β) : Prop :=
+  (∀ e p1 s1, q p s = (.error e, p1, s1) → z = (.error e, p1, s1)) ∧ ∀ a p1 s1, q p s = (.ok a, p1, s1) → k a p1 s1 z
+abbrev CheckPath := ∀ {ω : Type}, GParts ω → Nat → List Txt → Q ω Unit
+/-- With a part `<locals>` the repr of the object is made: its exception is the outcome, or else a PicklingError with it. Without one nothing runs. -/
+def CheckPathLaw (f : CheckPath) : Prop := ∀ (ω : Type) (P : GParts ω) o path p s,
+  (txt "<locals>" ∈ path → AskQ (P.repr o) (fun r p1 s1 z => z = (.error (.py (.named "PicklingError" ("Can't pickle local object " ++ r))), p1, s1)) p s (f P o path p s)) ∧ (txt "<locals>" ∉ path → f P o path p s = (.ok (), p, s))
+abbrev DottedPath := ∀ {ω : Type}, GParts ω → Nat → Except Exc (List Txt)
+/-- `name.split('.')`. A name that is no str raises, with the whole name of its type. -/
+def DottedPathLaw (f : DottedPath) : Prop := ∀ (ω : Type) (P : GParts ω) n,
+  (P.text n = none → f P n = .error (.py (.typeError ("must be str, not " ++ P.fullName n)))) ∧ ∀ t, P.text n = some t → ∃ l, f P n = .ok l ∧ Split t l
 
 /-! ### Modules -/
 /-- Each name is looked up in what the one before it gave; an exception is the end. -/
@@ -41,21 +50,17 @@ def IsCheck (P : GParts ω) (name module o : Nat) (path : List Txt) (q : Q ω Bo
     (∀ e p1 s1, g module path p s = (.error e, p1, s1) → q p s = (.error e, p1, s1)) ∧ (∀ x p1 s1, g module path p s = (.ok x, p1, s1) → q p s = (.ok (decide (x = some o)), p1, s1)))
 abbrev CheckMod := ∀ {ω : Type}, GParts ω → Nat → Nat → Nat → List Txt → Q ω Bool
 def CheckModuleLaw (f : CheckMod) : Prop := ∀ (ω : Type) (P : GParts ω) name module o path, IsCheck P name module o path (f P name module o path)
-abbrev Out (ω α : Type) := Except Exc α × Pub × ω
-/-- `q` is asked; an exception is the outcome, an answer goes on. -/
-def AskQ {α β : Type} (q : Q ω α) (k : α → Pub → ω → Out ω β → Prop) (p : Pub) (s : ω) (z : Out ω β) : Prop :=
-  (∀ e p1 s1, q p s = (.error e, p1, s1) → z = (.error e, p1, s1)) ∧ ∀ a p1 s1, q p s = (.ok a, p1, s1) → k a p1 s1 z
 /-- After `n` modules, none of which has the object -/
 inductive Passed {σ : Type} (nxt : σ → Q ω (Option ((Nat × Nat) × σ))) (chk : Nat × Nat → Q ω Bool) (i : σ) (p : Pub) (s : ω) : Nat → σ → Pub → ω → Prop
   | start : Passed nxt chk i p s 0 i p s
   | step {n j p1 s1 x k p2 s2 p3 s3} : Passed nxt chk i p s n j p1 s1 → nxt j p1 s1 = (.ok (some (x, k)), p2, s2) → chk x p2 s2 = (.ok false, p3, s3) → Passed nxt chk i p s (n + 1) k p3 s3
-/-- The module `m` is imported, and the name has to be the object there. -/
+/-- The module `m` is imported, and the name has to be the object there. The messages have `repr()` of the object and `str()` of the import error, or of the module's name and the name, made in this order; if one raises, its exception is the outcome. -/
 def Import (P : GParts ω) (o name : Nat) (path : List Txt) (m : Nat) (p : Pub) (s : ω) (z : Out ω Nat) : Prop :=
-  (∀ e p1 s1, P.imp m p s = (.error e, p1, s1) → (P.isImportErr e = false → z = (.error e, p1, s1)) ∧ (P.isImportErr e = true → z = (.error (.py (.named "PicklingError" ("Can't pickle " ++ P.repr o ++ ": " ++ P.showExc e))), p1, s1))) ∧
+  (∀ e p1 s1, P.imp m p s = (.error e, p1, s1) → (P.isImportErr e = false → z = (.error e, p1, s1)) ∧ (P.isImportErr e = true → AskQ (P.repr o) (fun r => AskQ (P.showExc e) fun t p s z => z = (.error (.py (.named "PicklingError" ("Can't pickle " ++ r ++ ": " ++ t))), p, s)) p1 s1 z)) ∧
   ∀ module p1 s1, P.imp m p s = (.ok module, p1, s1) → ∀ g, Strict P g →
     (∀ e p2 s2, g module path p1 s1 = (.error e, p2, s2) → (P.isAttrErr e = false → z = (.error e, p2, s2)) ∧
-      (P.isAttrErr e = true → z = (.error (.py (.named "PicklingError" ("Can't pickle " ++ P.repr o ++ ": it's not found as " ++ P.show' m ++ "." ++ P.show' name))), p2, s2))) ∧
-    ∀ x p2 s2, g module path p1 s1 = (.ok x, p2, s2) → (x = o → z = (.ok m, p2, s2)) ∧ (x ≠ o → z = (.error (.py (.named "PicklingError" ("Can't pickle " ++ P.repr o ++ ": it's not the same object as " ++ P.show' m ++ "." ++ P.show' name))), p2, s2))
+      (P.isAttrErr e = true → AskQ (P.repr o) (fun r => AskQ (P.show' m) fun a => AskQ (P.show' name) fun b p s z => z = (.error (.py (.named "PicklingError" ("Can't pickle " ++ r ++ ": it's not found as " ++ a ++ "." ++ b))), p, s)) p2 s2 z)) ∧
+    ∀ x p2 s2, g module path p1 s1 = (.ok x, p2, s2) → (x = o → z = (.ok m, p2, s2)) ∧ (x ≠ o → AskQ (P.repr o) (fun r => AskQ (P.show' m) fun a => AskQ (P.show' name) fun b p s z => z = (.error (.py (.named "PicklingError" ("Can't pickle " ++ r ++ ": it's not the same object as " ++ a ++ "." ++ b))), p, s)) p2 s2 z)
 /-- The name of the first module that has the object; it is not imported. If there is none, `__main__` is, and has to have it. -/
 def First {σ : Type} (P : GParts ω) (most o name : Nat) (path : List Txt) (nxt : σ → Q ω (Option ((Nat × Nat) × σ))) (i : σ) (p : Pub) (s : ω) (z : Out ω Nat) : Prop :=
   ∀ chk : Nat × Nat → Q ω Bool, (∀ x, IsCheck P x.1 x.2 o path (chk x)) → ∀ n j p1 s1, Passed nxt chk i p s n j p1 s1 → n < most →
@@ -64,7 +69,7 @@ def First {σ : Type} (P : GParts ω) (most o name : Nat) (path : List Txt) (nxt
 abbrev WhichF := ∀ {ω : Type}, GParts ω → Nat → Nat → Nat → List Txt → Q ω Nat
 /-- `__module__` of the object, or if there is none, or it is None, the first module of `sys.modules` in which the object is found by its name: over the dict as it is at each step, or, if it is no exact dict, over its iterator with one `modules[name]` each. The module that `__module__` names is imported, and the name has to be the object there. The search counts the modules it looks at; `most` is a bound of the model. -/
 def WhichLaw (f : WhichF) : Prop := ∀ (ω : Type) (P : GParts ω) most o name path p s,
-  (txt "<locals>" ∈ path → f P most o name path p s = (.error (.py (.named "PicklingError" ("Can't pickle local object " ++ P.repr o))), p, s)) ∧
+  (txt "<locals>" ∈ path → AskQ (P.repr o) (fun r p1 s1 z => z = (.error (.py (.named "PicklingError" ("Can't pickle local object " ++ r))), p1, s1)) p s (f P most o name path p s)) ∧
   (txt "<locals>" ∉ path → AskQ (P.opt o (txt "__module__")) (fun m p1 s1 z =>
     (∀ x, m = some x → x ≠ P.noneObj → Import P o name path x p1 s1 z) ∧
     (m = none ∨ m = some P.noneObj → AskQ P.sysModules (fun d p2 s2 z =>
@@ -82,11 +87,11 @@ def FixImportsLaw (f : FixF) : Prop := ∀ (ω : Type) (P : GParts ω) m n p s, 
       (P.text x ≠ none → z = (.ok (x, n), p2, s2))) p1 s1 z)) p s (f P m n p s)
 
 /-! ### `save_global` -/
-/-- A name as a line: UTF-8 in protocol 3, ASCII below. One that has no such code raises, with the name. -/
+/-- A name as a line: UTF-8 in protocol 3, ASCII below. One that has no such code raises, with the repr of the name, or, if that raises, with its exception. -/
 def IsLine (P : GParts ω) (what : String) (f : Nat → Step ω) : Prop := ∀ x w s,
   (P.text x = none → f x w s = (.error (.py (.typeError "bad argument type for built-in operation")), w, s)) ∧
   ∀ t, P.text x = some t → ∀ ok, (ok ↔ ∀ c ∈ t, if w.proto = 3 then ¬(0xd800 ≤ c ∧ c ≤ 0xdfff) else c < 128) →
-    (¬ok → f x w s = (.error (.py (.named "PicklingError" ("can't pickle " ++ what ++ " identifier " ++ P.repr x ++ " using pickle protocol " ++ toString w.proto))), w, s)) ∧
+    (¬ok → Asks (P.repr x) (fun r w1 s1 z => z = (.error (.py (.named "PicklingError" ("can't pickle " ++ what ++ " identifier " ++ r ++ " using pickle protocol " ++ toString w.proto))), w1, s1)) w s (f x w s)) ∧
     (ok → (w.proto = 3 → f x w s = seq [put (String.ofList (t.map Char.ofNat)).toUTF8.toList, put [0x0a]] w s) ∧ (w.proto ≠ 3 → f x w s = seq [put (t.map Nat.toUInt8), put [0x0a]] w s))
 /-- Module and name, each a line. Below protocol 3 with `fix_imports` they are the names of Python 2. -/
 def Lines (P : GParts ω) (m n : Nat) (w : W) (s : ω) (z : R ω) : Prop := ∀ f g, IsLine P "module" f → IsLine P "global" g →
@@ -103,7 +108,7 @@ def ExtCode (r : Except Exc Int) (w : W) (s : ω) (z : R ω) : Prop := (∀ e, r
   ∀ c, r = .ok c → (c ≤ 0 ∨ 2 ^ 31 ≤ c → z = (.error (.py (.named "RuntimeError" ("extension code " ++ toString c ++ " is out of range"))), w, s)) ∧
     ∀ n : Nat, c = n → 1 ≤ n → n < 2 ^ 31 → (n < 256 → z = put [0x82, n.toUInt8] w s) ∧ (256 ≤ n → n < 65536 → z = put ([0x83] ++ leBytes n 2) w s) ∧ (65536 ≤ n → z = put ([0x84] ++ leBytes n 4) w s)
 def Named (P : GParts ω) (o n : Nat) (w : W) (s : ω) (z : R ω) : Prop :=
-  (P.text n = none → z = (.error (.py (.typeError ("must be str, not " ++ cut 100 (P.typeName n)))), w, s)) ∧
+  (P.text n = none → z = (.error (.py (.typeError ("must be str, not " ++ P.fullName n))), w, s)) ∧
   ∀ t, P.text n = some t → ∀ l path, Split t l → Mangled l path → ∀ g s1, (path = l → (g, s1) = (n, s)) → (path ≠ l → P.str (List.intercalate [0x2e] path) s = (g, s1)) →
     Asks (P.which o g path) (fun m w1 s2 z => (w1.proto < 2 → Gen P o m g path w1 s2 z) ∧
       (2 ≤ w1.proto → Asks (P.ext m g) (fun c w2 s3 z => (c = none → Gen P o m g path w2 s3 z) ∧ ∀ r, c = some r → ExtCode r w2 s3 z) w1 s2 z)) w s1 z
@@ -281,12 +286,19 @@ theorem mangled_unique {l m n : List Txt} (h : Mangled l m) (h' : Mangled l n) :
       obtain ⟨d, d1, d2⟩ := h'.2.2 i l[i] l[i + 1] (List.getElem?_eq_getElem (by omega)) (List.getElem?_eq_getElem hi)
       rw [c1, d1, mangles_unique c2 d2]
     · rw [List.getElem?_eq_none (by rw [h.1]; omega), List.getElem?_eq_none (by rw [h'.1]; omega)]
-theorem checkPath_law : CheckPathLaw @checkPath := fun _ _ _ _ => ⟨fun h => if_pos h, fun h => if_neg h⟩
-
 theorem bind_pure {α : Type} (q : Q ω α) : (q.bind fun x => Q.pure x) = q := by
   funext p s; unfold Q.bind Q.pure; rcases q p s with ⟨_ | _, p, s⟩ <;> rfl
 theorem bind_assoc {α β γ : Type} (q : Q ω α) (f : α → Q ω β) (g : β → Q ω γ) : (q.bind f).bind g = q.bind fun x => (f x).bind g := by
   funext p s; unfold Q.bind; rcases q p s with ⟨_ | _, p, s⟩ <;> rfl
+theorem dottedPath_law : DottedPathLaw @dottedPath := fun _ _ _ => ⟨fun h => by unfold dottedPath; rw [h], fun t h => ⟨_, by unfold dottedPath; rw [h], split_law t⟩⟩
+theorem bind_ask {α β : Type} {q : Q ω α} {f : α → Q ω β} {k : α → Pub → ω → Out ω β → Prop} (h : ∀ a p s, k a p s (f a p s)) (p s) : AskQ q k p s ((q.bind f) p s) :=
+  ⟨fun e p1 s1 a => by simp only [Q.bind, a], fun v p1 s1 a => by simp only [Q.bind, a]; exact h _ _ _⟩
+theorem checkPath_law : CheckPathLaw @checkPath := by
+  intro ω P o path p s
+  refine ⟨fun h => ?_, fun h => by unfold checkPath; rw [if_neg h]; rfl⟩
+  unfold checkPath; rw [if_pos h, Q.pickling, bind_assoc]
+  refine bind_ask (fun _ _ _ => ?_) p s; rfl
+
 theorem getPath_law : GetPathLaw @getPath @getPathOpt := by
   refine fun ω P => ⟨fun o => ⟨rfl, fun l n => ?_⟩, fun o => ⟨rfl, fun l n => ?_⟩⟩
   · induction l generalizing o with
@@ -340,17 +352,30 @@ theorem isCheck_unique {P : GParts ω} {name module o path q} (h : IsCheck P nam
     rcases e : getPathOpt P module path p s with ⟨_ | _, p1, s1⟩
     · rw [x.1 _ _ _ e, y.1 _ _ _ e]
     · rw [x.2 _ _ _ e, y.2 _ _ _ e]
-theorem bind_ask {α β : Type} {q : Q ω α} {f : α → Q ω β} {k : α → Pub → ω → Out ω β → Prop} (h : ∀ a p s, k a p s (f a p s)) (p s) : AskQ q k p s ((q.bind f) p s) :=
-  ⟨fun e p1 s1 a => by simp only [Q.bind, a], fun v p1 s1 a => by simp only [Q.bind, a]; exact h _ _ _⟩
 def imports' (P : GParts ω) (o name : Nat) (path : List Txt) (m : Nat) : Q ω Nat := fun p s => match P.imp m p s with
-  | (.error e, p, s) => (.error (if P.isImportErr e then pickling ("Can't pickle " ++ P.repr o ++ ": " ++ P.showExc e) else e), p, s)
+  | (.error e, p, s) => if P.isImportErr e then Q.pickling ((P.repr o).bind fun r => (P.showExc e).bind fun t => .pure ("Can't pickle " ++ r ++ ": " ++ t)) p s else (.error e, p, s)
   | (.ok module, p, s) => match getPath P module path p s with
-    | (.error e, p, s) => (.error (if P.isAttrErr e then pickling ("Can't pickle " ++ P.repr o ++ ": it's not found as " ++ P.show' m ++ "." ++ P.show' name) else e), p, s)
-    | (.ok x, p, s) => if x ≠ o then (.error (pickling ("Can't pickle " ++ P.repr o ++ ": it's not the same object as " ++ P.show' m ++ "." ++ P.show' name)), p, s) else (.ok m, p, s)
+    | (.error e, p, s) => if P.isAttrErr e then Q.pickling ((P.repr o).bind fun r => (P.show' m).bind fun a => (P.show' name).bind fun b => .pure ("Can't pickle " ++ r ++ ": it's not found as " ++ a ++ "." ++ b)) p s else (.error e, p, s)
+    | (.ok x, p, s) => if x ≠ o then Q.pickling ((P.repr o).bind fun r => (P.show' m).bind fun a => (P.show' name).bind fun b => .pure ("Can't pickle " ++ r ++ ": it's not the same object as " ++ a ++ "." ++ b)) p s else (.ok m, p, s)
+theorem import_text (P : GParts ω) (o m name : Nat) (what : String) (p s) : AskQ (P.repr o) (fun r => AskQ (P.show' m) fun a => AskQ (P.show' name) fun b p s z => z = (.error (.py (.named "PicklingError" ("Can't pickle " ++ r ++ what ++ a ++ "." ++ b))), p, s)) p s
+    ((Q.pickling ((P.repr o).bind fun r => (P.show' m).bind fun a => (P.show' name).bind fun b => .pure ("Can't pickle " ++ r ++ what ++ a ++ "." ++ b)) : Q ω Nat) p s) := by
+  rw [Q.pickling, bind_assoc]
+  refine bind_ask (fun r p s => ?_) p s
+  rw [bind_assoc]
+  refine bind_ask (fun a p s => ?_) p s
+  rw [bind_assoc]
+  refine bind_ask (fun b p s => ?_) p s; rfl
 theorem import_ok (P : GParts ω) (o name path m p s) : Import P o name path m p s (imports' P o name path m p s) := by
-  refine ⟨fun e p1 s1 h => ⟨fun a => by simp [imports', h, a], fun a => by simp [imports', h, a, pickling]⟩, fun module p1 s1 h g hg => ?_⟩
+  refine ⟨fun e p1 s1 h => ⟨fun a => by simp [imports', h, a], fun a => ?_⟩, fun module p1 s1 h g hg => ?_⟩
+  · simp only [imports', h, a, if_true]
+    rw [Q.pickling, bind_assoc]
+    refine bind_ask (fun r p s => ?_) p1 s1
+    rw [bind_assoc]
+    refine bind_ask (fun b p s => ?_) p s; rfl
   rw [strict_unique hg]
-  refine ⟨fun e p2 s2 k => ⟨fun a => by simp [imports', h, k, a], fun a => by simp [imports', h, k, a, pickling]⟩, fun x p2 s2 k => ⟨fun a => by simp [imports', h, k, a], fun a => by simp [imports', h, k, a, pickling]⟩⟩
+  refine ⟨fun e p2 s2 k => ⟨fun a => by simp [imports', h, k, a], fun a => ?_⟩, fun x p2 s2 k => ⟨fun a => by simp [imports', h, k, a], fun a => ?_⟩⟩
+  · simp only [imports', h, k, a, if_true]; exact import_text P o m name ": it's not found as " p2 s2
+  · simp only [imports', h, k, ne_eq, a, not_false_iff, if_true]; exact import_text P o m name ": it's not the same object as " p2 s2
 theorem search_passed {σ : Type} {nxt : σ → Q ω (Option ((Nat × Nat) × σ))} {chk : Nat × Nat → Q ω Bool} {i : σ} {p s n j p1 s1} (h : Passed nxt chk i p s n j p1 s1) (f : Nat) :
     search nxt chk (f + n) i p s = search nxt chk f j p1 s1 := by
   induction h generalizing f with
@@ -380,7 +405,10 @@ theorem first_ok {σ : Type} (P : GParts ω) (most o name path) (nxt : σ → Q 
     subst hb; rfl
 theorem which_law : WhichLaw @whichModule := by
   intro ω P most o name path p s
-  refine ⟨fun h => by unfold whichModule checkPath; rw [if_pos h]; rfl, fun h => ?_⟩
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · unfold whichModule checkPath
+    rw [if_pos h, Q.pickling, bind_assoc, bind_assoc]
+    refine bind_ask (fun _ _ _ => ?_) p s; rfl
   unfold whichModule checkPath
   rw [if_neg h]
   refine bind_ask (fun m p1 s1 => ⟨fun x hx hn => ?_, fun hm => ?_⟩) p s
@@ -411,11 +439,11 @@ theorem line_ok (P : GParts ω) (what) : IsLine P what (putName P what) := by
   by_cases a : w.proto = 3
   · have : (t.any fun c => decide (0xd800 ≤ c ∧ c ≤ 0xdfff)) = true ↔ ¬ok := by rw [hok]; simp [a]
     refine ⟨fun k => ?_, fun k => ⟨fun _ => ?_, fun b => absurd a b⟩⟩
-    · simp only [putName, h, encodeName, if_pos a]; rw [if_pos (this.2 k)]; rfl
+    · simp only [putName, h, encodeName, if_pos a]; rw [if_pos (this.2 k)]; dsimp only; refine ask_asks (fun _ _ _ => ?_) w s; rfl
     · simp only [putName, h, encodeName, if_pos a]; rw [if_neg (fun q => this.1 q k)]
   · have : (t.any fun c => decide (128 ≤ c)) = true ↔ ¬ok := by rw [hok]; simp [a]
     refine ⟨fun k => ?_, fun k => ⟨fun b => absurd b a, fun _ => ?_⟩⟩
-    · simp only [putName, h, encodeName, if_neg a]; rw [if_pos (this.2 k)]; rfl
+    · simp only [putName, h, encodeName, if_neg a]; rw [if_pos (this.2 k)]; dsimp only; refine ask_asks (fun _ _ _ => ?_) w s; rfl
     · simp only [putName, h, encodeName, if_neg a]; rw [if_neg (fun q => this.1 q k)]
 theorem line_unique {P : GParts ω} {what f} (h : IsLine P what f) : f = putName P what := by
   funext x w s
@@ -428,7 +456,10 @@ theorem line_unique {P : GParts ω} {what f} (h : IsLine P what f) : f = putName
     · by_cases q : w.proto = 3
       · rw [(a.2 k).1 q, (b.2 k).1 q]
       · rw [(a.2 k).2 q, (b.2 k).2 q]
-    · rw [a.1 k, b.1 k]
+    · have a := a.1 k; have b := b.1 k
+      rcases q : P.repr x w.pub s with ⟨_ | _, p, s1⟩
+      · rw [a.1 _ _ _ q, b.1 _ _ _ q]
+      · rw [a.2 _ _ _ q, b.2 _ _ _ q]
 theorem seq_in (l r : List (Step ω)) : seq (seq l :: r) = seq (l ++ r) := by
   funext w s; rw [seq_append]; simp only [seq]; rcases seq l w s with ⟨_ | _, w, s⟩ <;> rfl
 def linesOf (P : GParts ω) (m n : Nat) : Step ω := fun w s => if w.proto < 3 ∧ w.fix then ask (P.fixImports m n) (fun e => seq [putName P "module" e.1, putName P "global" e.2]) w s else seq [putName P "module" m, putName P "global" n] w s
@@ -520,10 +551,10 @@ theorem putExt_ok (r : Except Exc Int) (w : W) (s : ω) : ExtCode r w s (putExt 
   · rw [if_pos (by omega)]
   · rw [if_neg (by omega), if_pos (by omega)]; rfl
   · rw [if_neg (by omega), if_neg (by omega)]; rfl
-def namedOf (P : GParts ω) (o n : Nat) : Step ω := match P.text n with
-  | none => fail (.py (.typeError ("must be str, not " ++ cut 100 (P.typeName n))))
-  | some t => fun w s =>
-    let r := manglePath (splitPath t)
+def namedOf (P : GParts ω) (o n : Nat) : Step ω := match dottedPath P n with
+  | .error e => fail e
+  | .ok l => fun w s =>
+    let r := manglePath l
     let (n, s) := if r.1 then P.str (joinPath r.2) s else (n, s)
     ask (P.which o n r.2) (fun m =>
       let gen : Step ω := genOf P o m n r.2
@@ -531,7 +562,7 @@ def namedOf (P : GParts ω) (o n : Nat) : Step ω := match P.text n with
         | none => gen
         | some c => putExt c) w s else gen w s) w s
 theorem named_ok (P : GParts ω) (o n w s) : Named P o n w s (namedOf P o n w s) := by
-  refine ⟨fun h => by unfold namedOf; rw [h]; rfl, fun t h l path hl hp g s1 h1 h2 => ?_⟩
+  refine ⟨fun h => by unfold namedOf dottedPath; rw [h]; rfl, fun t h l path hl hp g s1 h1 h2 => ?_⟩
   have el := split_unique hl (split_law t); subst el
   have ep := mangled_unique hp (mangle_law _).1; subst ep
   have hc := (mangle_law (splitPath t)).2
@@ -540,7 +571,7 @@ theorem named_ok (P : GParts ω) (o n w s) : Named P o n w s (namedOf P o n w s)
     by_cases a : (manglePath (splitPath t)).1 = true
     · rw [if_pos a, join_law]; exact h2 (hc.1 a)
     · rw [if_neg a]; exact (h1 (Classical.not_not.1 fun x => a (hc.2 x))).symm
-  unfold namedOf; rw [h]; dsimp only; rw [eg]
+  unfold namedOf dottedPath; rw [h]; dsimp only; rw [eg]
   refine ask_asks (fun m w1 s2 => ⟨fun a => ?_, fun a => ?_⟩) w s1
   · dsimp only; rw [if_neg (by omega)]; exact gen_ok _ _ _ _ _ hne _ _
   · dsimp only; rw [if_pos a]

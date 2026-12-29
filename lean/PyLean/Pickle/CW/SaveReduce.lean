@@ -18,8 +18,8 @@ structure RParts (ω : Type) where
   note : Exc → String → Exc
   /-- `%T` -/
   fullName : Nat → String
-  /-- `%R` of a class -/
-  repr : Nat → String
+  /-- `%R` of a class: it runs `__repr__` of the metaclass. -/
+  repr : Nat → Q ω String
   noneObj : Nat
   callable : Nat → Bool
   isTuple : Nat → Bool
@@ -63,7 +63,7 @@ def newobj (P : RParts ω) (a o : Nat) : Step ω := fun w s => match P.items a w
   | cls :: rest =>
     if P.isClass cls = false then bad ("first argument to __newobj__() must be a class, not " ++ P.fullName cls) w s
     else ask (P.classOf o) (fun c =>
-      if c ≠ cls then bad ("first argument to __newobj__() must be " ++ P.repr c ++ ", not " ++ P.repr cls)
+      if c ≠ cls then ask (P.repr c) fun r => ask (P.repr cls) fun r' => bad ("first argument to __newobj__() must be " ++ r ++ ", not " ++ r')
       else seq [noteT P o " class" (P.save cls), fun w s => let t := P.tuple rest s; noteT P o " __new__ arguments" (P.save t.1) w t.2, put [0x81]]) w s
 /-- :4548-4619 -/
 def finishReduce (P : RParts ω) (o : Nat) (state li di setter : Option Nat) : Step ω := fun w s =>
@@ -123,13 +123,13 @@ def ByNewEx (P : RParts ω) (a o : Nat) (t : Step ω) (w : W) (s : ω) (z : R ω
       (4 ≤ w.proto → ∀ n1 n2, Noted P o " class" (P.save cls) n1 → Noted P o " __new__ arguments" (seq [P.save args, P.save kw]) n2 → z = seq [n1, n2, put [0x92], t] w s) ∧
       (w.proto < 4 → Asks (P.newOf cls) (fun n => Asks (P.partialOf ([n, cls] ++ P.items args) kw) fun c w1 s1 z =>
         ∀ e s2, P.tuple [] s1 = (e, s2) → ∀ n1, Noted P o " reconstructor" (seq [P.save c, P.save e]) n1 → z = seq [n1, put [0x52], t] w1 s2) w s z))
-/-- `copyreg.__newobj__(cls, *args)`: NEWOBJ. The class has to be that of the object. -/
+/-- `copyreg.__newobj__(cls, *args)`: NEWOBJ. The class has to be that of the object. Else the message has the reprs of both classes, and if one of them raises, that exception is the outcome. -/
 def ByNew (P : RParts ω) (a o : Nat) (t : Step ω) (w : W) (s : ω) (z : R ω) : Prop :=
   (P.items a = [] → Err "__newobj__ expected at least 1 argument, got 0" w s z) ∧
   ∀ cls rest, P.items a = cls :: rest →
     (P.isClass cls = false → Err ("first argument to __newobj__() must be a class, not " ++ P.fullName cls) w s z) ∧
     (P.isClass cls = true → Asks (P.classOf o) (fun c w1 s1 z =>
-      (c ≠ cls → Err ("first argument to __newobj__() must be " ++ P.repr c ++ ", not " ++ P.repr cls) w1 s1 z) ∧
+      (c ≠ cls → Asks (P.repr c) (fun r => Asks (P.repr cls) fun r' => Err ("first argument to __newobj__() must be " ++ r ++ ", not " ++ r')) w1 s1 z) ∧
       (c = cls → ∀ n1, Noted P o " class" (P.save cls) n1 → (∀ e w2 s2, n1 w1 s1 = (.error e, w2, s2) → z = (.error e, w2, s2)) ∧
         ∀ w2 s2, n1 w1 s1 = (.ok (), w2, s2) → ∀ x s3, P.tuple rest s2 = (x, s3) → ∀ n2, Noted P o " __new__ arguments" (P.save x) n2 → z = seq [n2, put [0x81], t] w2 s3)) w s z)
 /-- The checks in their order, each of which raises PicklingError before anything is written. None for one of the last four items is as if it were not there. The name of the function is looked at from protocol 2 on. -/
@@ -252,7 +252,10 @@ theorem byNew_ok (P : RParts ω) (a o t w s) : ByNew P a o t w s (seq [newobj P 
     · rw [seq_first (g := bad _) (by unfold newobj; rw [h]; dsimp only; rw [if_pos a1])]; exact bad_seq ..
     · rw [seq_first (g := ask _ _) (by unfold newobj; rw [h]; dsimp only; rw [a1, if_neg (by simp)]), ask_seq]
       refine ask_asks (fun c w1 s1 => ⟨fun hc => ?_, fun hc n1 h1 => ⟨fun e w2 s2 k => ?_, fun w2 s2 k x s3 hx n2 h2 => ?_⟩⟩) w s
-      · rw [if_pos hc]; exact bad_seq ..
+      · rw [if_pos hc, ask_seq]
+        refine ask_asks (fun r w2 s2 => ?_) w1 s1
+        rw [ask_seq]
+        exact ask_asks (fun r' w3 s3 => bad_seq ..) w2 s2
       · rw [if_neg (by simp [hc]), seq_two, ← noted_eq h1]; exact seq_err k
       · rw [if_neg (by simp [hc]), seq_two, ← noted_eq h1, noted_eq h2]
         show seq (n1 :: _) w1 s1 = _

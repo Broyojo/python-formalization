@@ -6,19 +6,6 @@ import PyLean.Pickle.CW.Wrong
 namespace PyLean.Pickle.CW
 open PyLean
 
-/-- The new table has the same objects with the same indices, the same count and the same number of slots. -/
-def CopyTableLaw (f : Table → Table) : Prop := ∀ t, Sound t → Sound (f t) ∧ (∀ k v, Has (f t) k v ↔ Has t k v) ∧ (f t).used = t.used ∧ (f t).slots.length = t.slots.length
-theorem copyTable_law : CopyTableLaw copyTable := fun _ h => ⟨h, fun _ _ => Iff.rfl, rfl, rfl⟩
-/-- An empty table -/
-def wCt1 : Table → Table := fun _ => newTable
-/-- The count starts at 0. -/
-def wCt2 : Table → Table := fun t => { copyTable t with used := 0 }
-/-- The last slot is lost. -/
-def wCt3 : Table → Table := fun t => { copyTable t with slots := t.slots.dropLast }
-theorem wCt1_no : ¬CopyTableLaw wCt1 := fun h => absurd (h (tab 1) (by decide +kernel)).2.2.1 (by decide +kernel)
-theorem wCt2_no : ¬CopyTableLaw wCt2 := fun h => absurd (h (tab 1) (by decide +kernel)).2.2.1 (by decide +kernel)
-theorem wCt3_no : ¬CopyTableLaw wCt3 := fun h => absurd (h (tab 1) (by decide +kernel)).2.2.2 (by decide +kernel)
-
 /-- Each `Pickler.memo` is a proxy of this pickler, so what it clears is this pickler's memo. The body only makes it. -/
 def GetMemoLaw (f : Nat → Proxy) : Prop := ∀ p, (f p).pickler = p ∧ ∀ h t, h p = some t → proxyClear h (f p) = upd h p (some (clearTable t))
 theorem getMemo_law : GetMemoLaw getMemo := fun p => ⟨rfl, fun h t e => by simp only [proxyClear, getMemo, e]⟩

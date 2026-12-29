@@ -39,7 +39,8 @@ structure Parts (ω : Type) where
   saveType : Nat → Step ω
   saveGlobal : Nat → Option Nat → Step ω
   saveReduce : Nat → Nat → Step ω
-  note : Exc → Note → Exc
+  /-- The exception with one more note, which is this text -/
+  note : Exc → String → Exc
   /-- `%T` -/
   fullName : Nat → String
 
@@ -51,9 +52,9 @@ def pickling (m : String) : Exc := .py (.named "PicklingError" m)
 /-- `reduce:`, :4801-4822 -/
 def saveValue (P : Parts ω) (o v : Nat) : Step ω := fun w s => match P.shape v with
   | .str => P.saveGlobal o (some v) w s
-  | .other => (.error (P.note (pickling ("__reduce__ must return a string or tuple, not " ++ P.fullName v)) (.object o)), w, s)
+  | .other => (.error (P.note (pickling ("__reduce__ must return a string or tuple, not " ++ P.fullName v)) ("when serializing " ++ P.fullName o ++ " object")), w, s)
   | .tuple => match P.saveReduce v o w s with
-    | (.error e, w, s) => (.error (P.note e (.object o)), w, s)
+    | (.error e, w, s) => (.error (P.note e ("when serializing " ++ P.fullName o ++ " object")), w, s)
     | (.ok _, w, s) => (.ok (), w, s)
 /-- :4744-4799 -/
 def saveByReduce (P : Parts ω) (o : Nat) : Step ω := fun w s =>
@@ -116,9 +117,9 @@ theorem ask_asks {α : Type} {q : Pub → ω → Except Exc α × Pub × ω} {k 
 /-- What a reducer answered: a str is the name of a global, a tuple goes to `save_reduce`, anything else is an error. The error, and one of `save_reduce`, gets a note with the type of the object. -/
 def ByValue (P : Parts ω) (o v : Nat) (w : W) (s : ω) (z : R ω) : Prop :=
   (P.shape v = .str → z = P.saveGlobal o (some v) w s) ∧
-  (P.shape v = .other → z = (.error (P.note (.py (.named "PicklingError" ("__reduce__ must return a string or tuple, not " ++ P.fullName v))) (.object o)), w, s)) ∧
-  (P.shape v = .tuple → z = noted' P (.object o) (P.saveReduce v o) w s)
-where noted' (P : Parts ω) (n : Note) (f : Step ω) (w : W) (s : ω) : R ω := ((f w s).1.mapError fun e => P.note e n, (f w s).2)
+  (P.shape v = .other → z = (.error (P.note (.py (.named "PicklingError" ("__reduce__ must return a string or tuple, not " ++ P.fullName v))) ("when serializing " ++ P.fullName o ++ " object")), w, s)) ∧
+  (P.shape v = .tuple → z = noted' P ("when serializing " ++ P.fullName o ++ " object") (P.saveReduce v o) w s)
+where noted' (P : Parts ω) (n : String) (f : Step ω) (w : W) (s : ω) : R ω := ((f w s).1.mapError fun e => P.note e n, (f w s).2)
 /-- The own `dispatch_table` of the pickler, or else that of copyreg, is asked for the type. Its function is called with the object. Without one a class is saved by name, and any other object is asked for `__reduce_ex__`, called with the protocol, and then for `__reduce__`, called without an argument. -/
 def ByReduce (P : Parts ω) (o : Nat) (w : W) (s : ω) (z : R ω) : Prop :=
   ∀ q, (w.pub.dispatch = none → q = P.registered (P.typeOf o)) → (∀ t, w.pub.dispatch = some t → q = P.lookup t (P.typeOf o)) →

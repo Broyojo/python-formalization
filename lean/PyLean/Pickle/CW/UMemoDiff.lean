@@ -1,5 +1,5 @@
 import PyLean.Pickle.CW.Diff
-import PyLean.Pickle.CW.UMemo
+import PyLean.Pickle.CW.Heap
 
 /-! The handler of `difftest/pickle_umemo_diff.py`: operations on three unpicklers and their memos. -/
 
@@ -60,8 +60,10 @@ def run (j : Json) : Except String Json := do
         | _ => throw "set"
       if u.size = 0 ∧ zeroKey a then r := "skip"
       else
-        let x := setMemo put h p a
-        h := x.2
+        let m := h
+        let at0 : UHeap := { cells := fun a => if a < 3 then (m a).arr else none, own := fun q => (if q < 3 then some q else none, (m q).size, (m q).len, (m q).dict), next := 3 }
+        let x := setMemoAt put at0 p a
+        h := mem x.2
         r := resJ (x.1.map fun _ => .null)
     | "getattr" =>
       let (a, s) := (at'.lookup p).getD (none, [])

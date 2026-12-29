@@ -1,4 +1,4 @@
-import PyLean.Pickle.CW.Batch
+import PyLean.Pickle.CW.Live
 
 /-! The laws of the functions of `Save.lean`: what each one does, in which order, and what an exception leaves behind. -/
 
@@ -127,7 +127,7 @@ theorem saveBuffer_law : SaveBufferLaw @saveBuffer := by
 /-! ### Tuples -/
 abbrev StoreTuple := ∀ {ω : Type}, Env ω → Nat → Nat → List Nat → Step ω
 /-- The items are saved in their order. The first exception ends it and gets the note with the index. -/
-def StoreTupleLaw (f : StoreTuple) : Prop := ∀ (ω : Type) (E : Env ω) o xs, f E o 0 xs = seq (xs.zipIdx.map fun e => noted E (.item o e.2) (E.save e.1))
+def StoreTupleLaw (f : StoreTuple) : Prop := ∀ (ω : Type) (E : Env ω) o xs, f E o 0 xs = seq (xs.zipIdx.map fun e => noted E ("when serializing " ++ E.fullName o ++ " item " ++ toString e.2) (E.save e.1))
 theorem storeTuple_eq (E : Env ω) (o i xs) : storeTuple E o i xs = seq (svs (itemStep E o) i xs) := by
   induction xs generalizing i with
   | nil => rfl
@@ -141,7 +141,7 @@ theorem storeTuple_law : StoreTupleLaw @storeTuple := fun _ E o xs => storeTuple
 /-- An empty tuple is one opcode, or MARK TUPLE in protocol 0, without a memo. Else the items come first, behind a MARK unless there are at most three of them in protocol 2 or later. If the tuple is in the memo then, it holds itself: what was pushed is popped, and it is fetched from the memo. If not, TUPLE1, TUPLE2, TUPLE3 or TUPLE makes it, and it is memoized. -/
 def SaveTupleLaw (f : SV) : Prop := ∀ (ω : Type) (E : Env ω) o w s, let xs := E.tuple o; let n := xs.length
   (n = 0 → (w.proto = 0 → f E o w s = put [0x28, 0x74] w s) ∧ (w.proto ≠ 0 → f E o w s = put [0x29] w s)) ∧
-  (n ≠ 0 → ∀ short, (short = true ↔ n ≤ 3 ∧ 2 ≤ w.proto) → let items := xs.zipIdx.map fun e => noted E (.item o e.2) (E.save e.1)
+  (n ≠ 0 → ∀ short, (short = true ↔ n ≤ 3 ∧ 2 ≤ w.proto) → let items := xs.zipIdx.map fun e => noted E ("when serializing " ++ E.fullName o ++ " item " ++ toString e.2) (E.save e.1)
     let start := seq ((if short then [] else [put [0x28]]) ++ items) w s
     (∀ e w1 s1, start = (.error e, w1, s1) → f E o w s = (.error e, w1, s1)) ∧
     ∀ w1 s1, start = (.ok (), w1, s1) →
@@ -153,7 +153,7 @@ theorem saveTuple_law : SaveTupleLaw @saveTuple := by
   intro ω E o w s
   dsimp only
   refine ⟨fun h => ⟨fun a => by simp [saveTuple, h, a], fun a => by simp [saveTuple, h, a]⟩, fun h short hs => ?_⟩
-  have hi : (E.tuple o).zipIdx.map (fun e => noted E (.item o e.2) (E.save e.1)) = svs (itemStep E o) 0 (E.tuple o) := rfl
+  have hi : (E.tuple o).zipIdx.map (fun e => noted E ("when serializing " ++ E.fullName o ++ " item " ++ toString e.2) (E.save e.1)) = svs (itemStep E o) 0 (E.tuple o) := rfl
   rw [hi]
   cases short with
   | true =>
@@ -191,30 +191,23 @@ theorem saveTuple_law : SaveTupleLaw @saveTuple := by
     · rw [k, a]; dsimp only; rw [if_pos b, if_neg (by simp [q])]
 
 /-! ### Lists -/
-/-- A list that stays the same is saved in batches of 1000: MARK, the items, APPENDS; a last batch of one item is the item and APPEND. A list of two whose size is another at the end of the batch raises, after APPENDS; its second item is taken as the list is then. And whenever it returns, the size is the first one, unless one item was left for the end. -/
+/-- A list that stays the same is saved in batches of 1000: MARK, the items, APPENDS; a last batch of one item is the item and APPEND. A list that changes: each item is the one that is at its place when its turn comes, and at the end of a batch, after APPENDS, another size than the first one raises RuntimeError, if the list has grown too. After a last single item the size is not looked at. An exception of an item gets a note with the type of the list and the index. -/
 def ListExactLaw (f : SV) : Prop := ∀ (ω : Type) (E : Env ω) o w s,
-  (∀ xs, xs ≠ [] → (∀ s, E.list o s = xs) → f E o w s = seq (plan (fun i x => noted E (.item o i) (E.save x)) (some [0x61]) [0x65] 0 xs) w s) ∧
-  (∀ a b c w1 s1 w2 s2, E.list o s = [a, b] → E.save a (wr [0x28] w) s = (.ok (), w1, s1) → (E.list o s1)[1]? = some c → E.save c w1 s1 = (.ok (), w2, s2) → (E.list o s2)[2]? = none → (E.list o s2).length ≠ 2 →
-    f E o w s = (.error (.py (.named "RuntimeError" "list changed size during iteration")), wr [0x65] w2, s2))
+  (∀ xs, xs ≠ [] → (∀ s, E.list o s = xs) → f E o w s = seq (plan (fun i x => noted E ("when serializing " ++ E.fullName o ++ " item " ++ toString i) (E.save x)) (some [0x61]) [0x65] 0 xs) w s) ∧
+  (E.list o s ≠ [] → Live (ItemAt (E.list o)) (ItemEnd (E.list o)) (fun s => (E.list o s).length) (fun i x => noted E ("when serializing " ++ E.fullName o ++ " item " ++ toString i) (E.save x)) (some [0x61]) [0x65] "list" (E.list o s).length w s (f E o w s))
 theorem listExact_law : ListExactLaw @batchListExact := by
   intro ω E o w s
-  refine ⟨fun xs hx h => ?_, fun a b c w1 s1 w2 s2 h0 h1 h2 h3 h4 h5 => ?_⟩
-  · have := listOuter_eq E o xs h (xs.length + 1) 0 w s (List.length_pos_iff.2 hx) (by omega)
-    rw [List.drop_zero] at this
-    simp only [batchListExact, h]; exact this
-  · have hn : listInner E o 1000 0 (wr [0x28] w) s = (.ok 2, w2, s2) := by
-      rw [listInner, h0]; simp only [List.getElem?_cons_zero, h1]
-      rw [listInner, h2]; simp only [h3]
-      rw [listInner, h4]
-    simp only [batchListExact, h0, List.length_cons, List.length_nil]
-    rw [listOuter, if_neg (by omega), hn]; dsimp only; rw [if_pos h5]
+  refine ⟨fun xs hx h => ?_, list_live E o w s⟩
+  have := listOuter_eq E o xs h (xs.length + 1) 0 w s (List.length_pos_iff.2 hx) (by omega)
+  rw [List.drop_zero] at this
+  simp only [batchListExact, h]; exact this
 /-- The outcome of a body that needs an iterator over `obj`: `get` finds it, and `go` uses it. -/
 def ViaIter (get : Pub → ω → Except Exc Nat × Pub × ω) (go : Nat → Step ω) (w : W) (s : ω) (z : R ω) : Prop :=
   (∀ e p s', get w.pub s = (.error e, p, s') → z = (.error e, { w with pub := p }, s')) ∧ (∀ it p s', get w.pub s = (.ok it, p, s') → z = go it { w with pub := p } s')
 abbrev BatchF := ∀ {ω : Type}, Env ω → Nat → Nat → Nat → Step ω
 /-- `most` is the number of items that the model takes; it is no part of the C code, and the law holds for each number above the length. An iterator gives its items one by one, or raises at any time. In protocol 0 each item is fetched, saved and appended. Later two items are fetched before the first is saved; the batches are those of a list, and one that is not full ends with the fetch that finds the end. -/
 def BatchListLaw (f : BatchF) : Prop := ∀ (ω : Type) (E : Env ω) most it o w s (xs : List Nat) (pos : ω → Nat), Feeds (E.next it) xs pos → (∀ x, Keeps pos (E.save x)) → pos s = 0 → xs.length < most →
-  let sv := fun i x => noted E (.item o i) (E.save x)
+  let sv := fun i x => noted E ("when serializing " ++ E.fullName o ++ " item " ++ toString i) (E.save x)
   (w.proto = 0 → f E most it o w s = seq (iterPlan0 (E.next it) sv [0x61] 0 xs) w s) ∧ (w.proto ≠ 0 → f E most it o w s = seq (iterPlan (E.next it) (fun _ => seq []) sv [0x61] [0x65] 0 xs) w s)
 theorem batchList_law : BatchListLaw @batchList := by
   intro ω E most it o w s xs pos h hk h0 hm
@@ -277,37 +270,20 @@ theorem saveDict_law : SaveDictLaw @saveDict := by
     refine ⟨fun a => by rw [if_neg (by simp [a])], fun a => ⟨fun b => by rw [if_pos a, if_pos (by omega)], fun b => ⟨fun e p s' c => ?_, fun it p s' c => ?_⟩⟩⟩ <;> rw [if_pos a, if_neg (by omega), c]
 
 /-! ### Dicts -/
-/-- As for a list: MARK, keys and values, SETITEMS; a last batch of one pair ends with SETITEM. An exception of a value gets a note with the key, one of a key gets none. `T` is the table with its holes. -/
+/-- As for a list: MARK, keys and values, SETITEMS; a last batch of one pair ends with SETITEM. An exception of a value gets a note with the type of the dict and the repr of the key, and if that repr raises, its exception goes on in place of the first; one of a key gets no note. `T` is the table with its holes. A dict that changes: each pair is the next one in the table as it is then, and another size at the end of a batch raises. -/
 def DictExactLaw (f : SV) : Prop := ∀ (ω : Type) (E : Env ω) o w s,
-  (∀ T, T.filterMap id ≠ [] → (∀ s, E.dict o s = T) → f E o w s = seq (plan (fun _ x => seq [E.save x.1, noted E (.value o x.1) (E.save x.2)]) (some [0x73]) [0x75] 0 (T.filterMap id)) w s) ∧
-  (∀ a b c w1 s1 w2 s2, E.dict o s = [some a, some b] → seq [E.save a.1, noted E (.value o a.1) (E.save a.2)] (wr [0x28] w) s = (.ok (), w1, s1) → (E.dict o s1)[1]? = some (some c) →
-    seq [E.save c.1, noted E (.value o c.1) (E.save c.2)] w1 s1 = (.ok (), w2, s2) → (∀ x, some x ∉ (E.dict o s2).drop 2) → ((E.dict o s2).filterMap id).length ≠ 2 →
-    f E o w s = (.error (.py (.named "RuntimeError" "dictionary changed size during iteration")), wr [0x75] w2, s2))
-theorem nextEntry_none {α : Type} {t : List (Option α)} {p : Nat} (h : ∀ x, some x ∉ t.drop p) : nextEntry t p = none := by
-  have : (t.drop p).findIdx? Option.isSome = none := by
-    rw [List.findIdx?_eq_none_iff]; intro x hx; cases x with | none => rfl | some x => exact absurd hx (h x)
-  simp only [nextEntry, this]
-theorem nextEntry_at {α : Type} {t : List (Option α)} {p : Nat} {x} (h : t[p]? = some (some x)) : nextEntry t p = some (x, p + 1) := by
-  obtain ⟨hl, hx⟩ := List.getElem?_eq_some_iff.1 h
-  have : (t.drop p).findIdx? Option.isSome = some 0 := by rw [List.drop_eq_getElem_cons hl, hx]; rfl
-  simp only [nextEntry, this, Nat.add_zero, h]; rfl
+  (∀ T, T.filterMap id ≠ [] → (∀ s, E.dict o s = T) → f E o w s = seq (plan (fun _ x => seq [E.save x.1, notedKey E o x.1 (E.save x.2)]) (some [0x73]) [0x75] 0 (T.filterMap id)) w s) ∧
+  ((E.dict o s).filterMap id ≠ [] → Live (EntryAt (E.dict o)) (EntryEnd (E.dict o)) (fun s => ((E.dict o s).filterMap id).length) (fun _ x => seq [E.save x.1, notedKey E o x.1 (E.save x.2)]) (some [0x73]) [0x75] "dictionary" ((E.dict o s).filterMap id).length w s (f E o w s))
 theorem dictExact_law : DictExactLaw @batchDictExact := by
   intro ω E o w s
-  refine ⟨fun T hx h => ?_, fun a b c w1 s1 w2 s2 h0 h1 h2 h3 h4 h5 => ?_⟩
-  · have := dictOuter_eq E o T h (count T + 1) 0 0 w s (List.length_pos_iff.2 hx) (by omega) (by simp [count])
-    rw [List.drop_zero] at this
-    simp only [batchDictExact, batchDictExactImpl, h]; exact this
-  · have hn : dictInner E o 1000 0 0 (wr [0x28] w) s = (.ok (2, 2), w2, s2) := by
-      rw [dictInner, h0, nextEntry_at rfl]; dsimp only; rw [savePair_eq E o 0, pairStep, h1]; dsimp only
-      rw [dictInner, nextEntry_at h2]; dsimp only; rw [savePair_eq E o 0, pairStep, h3]; dsimp only
-      rw [dictInner, nextEntry_none h4]
-    have hc : count (E.dict o s) = 2 := by rw [h0]; rfl
-    simp only [batchDictExact, batchDictExactImpl, hc]
-    rw [dictOuter, if_neg (by omega), hn]; dsimp only; rw [if_pos (show count (E.dict o s2) ≠ 2 from h5)]
+  refine ⟨fun T hx h => ?_, fun h => dict_live E o w s (List.length_pos_iff.2 h)⟩
+  have := dictOuter_eq E o T h (count T + 1) 0 0 w s (List.length_pos_iff.2 hx) (by omega) (by simp [count])
+  rw [List.drop_zero] at this
+  simp only [batchDictExact, batchDictExactImpl, h]; exact this
 /-- As `batch_list`, for the pairs of an iterator. Something else than a tuple of two raises when its turn comes: the first item of a batch before the next is fetched, the second one after the MARK and the first pair. -/
 def BatchDictLaw (f : BatchF) : Prop := ∀ (ω : Type) (E : Env ω) most it o w s (xs : List (Option (Nat × Nat))) (pos : ω → Nat), Feeds (E.nextPair it) xs pos → (∀ x, Keeps pos (E.save x)) → pos s = 0 → xs.length < most →
   ∀ bad : Step ω, bad = (fun w s => (.error (.py (.typeError "dict items iterator must return 2-tuples")), w, s)) →
-  ∀ (sv : Nat → Option (Nat × Nat) → Step ω) (chk : Option (Nat × Nat) → Step ω), (∀ i, sv i none = bad) → (∀ i x, sv i (some x) = seq [E.save x.1, noted E (.value o x.1) (E.save x.2)]) → chk none = bad → (∀ x, chk (some x) = seq []) →
+  ∀ (sv : Nat → Option (Nat × Nat) → Step ω) (chk : Option (Nat × Nat) → Step ω), (∀ i, sv i none = bad) → (∀ i x, sv i (some x) = seq [E.save x.1, notedKey E o x.1 (E.save x.2)]) → chk none = bad → (∀ x, chk (some x) = seq []) →
   (w.proto = 0 → f E most it o w s = seq (iterPlan0 (E.nextPair it) sv [0x73] 0 xs) w s) ∧ (w.proto ≠ 0 → f E most it o w s = seq (iterPlan (E.nextPair it) chk sv [0x73] [0x75] 0 xs) w s)
 theorem batchDict_law : BatchDictLaw @batchDict := by
   intro ω E most it o w s xs pos h hk h0 hm bad hb sv chk h1 h2 h3 h4
@@ -320,15 +296,18 @@ theorem batchDict_law : BatchDictLaw @batchDict := by
   exact ⟨fun c => by simp only [batchDict, if_pos c]; exact a, fun c => by simp only [batchDict, if_neg c]; exact b⟩
 
 /-! ### Sets -/
-/-- Below protocol 4 a set goes as `set(<list>)`. Later: EMPTY_SET, the memo, and batches of MARK, items, ADDITEMS, also for a single item. If a set of one has another size after the batch, it raises. -/
+/-- Below protocol 4 a set goes as `set(<list>)`. Later: EMPTY_SET, the memo, and batches of MARK, items, ADDITEMS, also for a single item. The size is read after the memo is written. A set that changes: each item is the next one in the table as it is then, and another size at the end of a batch raises, for a set of one too. -/
 def SaveSetLaw (f : SV) : Prop := ∀ (ω : Type) (E : Env ω) o w s,
   (w.proto < 4 → (∀ e p s', E.toList o w.pub s = (.error e, p, s') → f E o w s = (.error e, { w with pub := p }, s')) ∧ (∀ l p s', E.toList o w.pub s = (.ok l, p, s') → f E o w s = E.reduce o (.ofList "set" l) { w with pub := p } s')) ∧
-  (4 ≤ w.proto → (∀ T, (∀ s, E.set o s = T) → f E o w s = seq ([put [0x8f], E.memoPut o] ++ plan (fun _ x => noted E (.element o) (E.save x)) none [0x90] 0 (T.filterMap id)) w s) ∧
-    (∀ a w1 s1 w2 s2, seq [put [0x8f], E.memoPut o] w s = (.ok (), w1, s1) → E.set o s1 = [some a] → E.save a (wr [0x28] w1) s1 = (.ok (), w2, s2) → (∀ x, some x ∉ (E.set o s2).drop 1) → ((E.set o s2).filterMap id).length ≠ 1 →
-      f E o w s = (.error (.py (.named "RuntimeError" "set changed size during iteration")), wr [0x90] w2, s2)))
+  (4 ≤ w.proto → (∀ T, (∀ s, E.set o s = T) → f E o w s = seq ([put [0x8f], E.memoPut o] ++ plan (fun _ x => noted E ("when serializing " ++ E.fullName o ++ " element") (E.save x)) none [0x90] 0 (T.filterMap id)) w s) ∧
+    (∀ e w1 s1, seq [put [0x8f], E.memoPut o] w s = (.error e, w1, s1) → f E o w s = (.error e, w1, s1)) ∧
+    ∀ w1 s1, seq [put [0x8f], E.memoPut o] w s = (.ok (), w1, s1) → ((E.set o s1).filterMap id = [] → f E o w s = (.ok (), w1, s1)) ∧
+      ((E.set o s1).filterMap id ≠ [] → Live (EntryAt (E.set o)) (EntryEnd (E.set o)) (fun s => ((E.set o s).filterMap id).length) (fun _ x => noted E ("when serializing " ++ E.fullName o ++ " element") (E.save x)) none [0x90] "set" ((E.set o s1).filterMap id).length w1 s1 (f E o w s)))
 theorem saveSet_law : SaveSetLaw @saveSet := by
   intro ω E o w s
-  refine ⟨fun h => ⟨fun e p s' a => by simp [saveSet, h, a], fun l p s' a => by simp [saveSet, h, a]⟩, fun h => ⟨fun T hT => ?_, fun a w1 s1 w2 s2 h0 h1 h2 h3 h4 => ?_⟩⟩
+  have hs : 4 ≤ w.proto → seq [put [0x8f], E.memoPut o] w s = E.memoPut o (wr [0x8f] w) s := fun _ => by
+    simp only [seq, put]; rcases E.memoPut o (wr [0x8f] w) s with ⟨_ | _, w1, s1⟩ <;> rfl
+  refine ⟨fun h => ⟨fun e p s' a => by simp [saveSet, h, a], fun l p s' a => by simp [saveSet, h, a]⟩, fun h => ⟨fun T hT => ?_, fun e w1 s1 a => ?_, fun w1 s1 a => ⟨fun b => ?_, fun b => ?_⟩⟩⟩
   · rw [seq_append]
     simp only [seq, put, saveSet, if_neg (show ¬w.proto < 4 by omega)]
     rcases E.memoPut o (wr [0x8f] w) s with ⟨_ | _, w1, s1⟩
@@ -339,20 +318,13 @@ theorem saveSet_law : SaveSetLaw @saveSet := by
       · rw [if_neg c]
         have := setOuter_eq E o T hT (count T + 1) 0 0 w1 s1 (by omega) (by omega) (by simp [count])
         rw [List.drop_zero] at this; exact this
-  · have hm : E.memoPut o (wr [0x8f] w) s = (.ok (), w1, s1) := by
-      simp only [seq, put] at h0
-      revert h0
-      rcases E.memoPut o (wr [0x8f] w) s with ⟨_ | _, w3, s3⟩
-      · intro h0; cases h0
-      · exact id
-    have hc : count (E.set o s1) = 1 := by rw [h1]; rfl
-    have hn : setInner E o 1000 0 0 (wr [0x28] w1) s1 = (.ok (1, 1), w2, s2) := by
-      rw [setInner, h1, nextEntry_at rfl]; dsimp only; rw [h2]; dsimp only
-      rw [setInner, nextEntry_none h3]
-    simp only [saveSet, if_neg (show ¬w.proto < 4 by omega), hm, hc]
-    rw [if_neg (by omega), setOuter, hn]; dsimp only; rw [if_pos (show count (E.set o s2) ≠ 1 from h4)]
+  · rw [hs h] at a; simp only [saveSet, if_neg (show ¬w.proto < 4 by omega), a]
+  · rw [hs h] at a; simp only [saveSet, if_neg (show ¬w.proto < 4 by omega), a]; rw [if_pos (show count (E.set o s1) = 0 by rw [count, b]; rfl)]
+  · rw [hs h] at a; simp only [saveSet, if_neg (show ¬w.proto < 4 by omega), a]
+    have c : 0 < count (E.set o s1) := List.length_pos_iff.2 b
+    rw [if_neg (by omega)]; exact set_live E o w1 s1 c
 theorem frozenLoop_eq (E : Env ω) (it o : Nat) (l : List Nat) (pos : ω → Nat) (h : Feeds (E.next it) l pos) (hk : ∀ x, Keeps pos (E.save x)) (f : Nat) (w s) (hf : l.length - pos s < f) :
-    frozenLoop E it o f w s = seq ((l.drop (pos s)).flatMap (fun x => [pullS (E.next it), noted E (.element o) (E.save x)]) ++ [pullS (E.next it)]) w s := by
+    frozenLoop E it o f w s = seq ((l.drop (pos s)).flatMap (fun x => [pullS (E.next it), noted E ("when serializing " ++ E.fullName o ++ " element") (E.save x)]) ++ [pullS (E.next it)]) w s := by
   induction f generalizing w s with
   | zero => omega
   | succ f ih =>
@@ -369,7 +341,7 @@ theorem frozenLoop_eq (E : Env ω) (it o : Nat) (l : List Nat) (pos : ω → Nat
         have k := hk l[pos s] w' s'
         rcases hv : E.save l[pos s] w' s' with ⟨_ | _, w2, s2⟩
         · rfl
-        · rw [hv] at k; dsimp only at k ⊢
+        · rw [hv] at k; replace k := k rfl; dsimp only at k ⊢
           rw [ih _ _ (by omega), k, c]
 abbrev FrozenImpl := ∀ {ω : Type}, Env ω → Nat → Nat → Step ω
 /-- MARK, each item fetched and saved, one more fetch; then FROZENSET and the memo, or, if the set is in the memo by now, POP_MARK and a fetch from there -/
@@ -377,7 +349,7 @@ def FrozenImplLaw (f : FrozenImpl) : Prop := ∀ (ω : Type) (E : Env ω) most o
   (w.proto < 4 → (∀ e p s', E.toList o w.pub s = (.error e, p, s') → f E most o w s = (.error e, { w with pub := p }, s')) ∧ (∀ l p s', E.toList o w.pub s = (.ok l, p, s') → f E most o w s = E.reduce o (.ofList "frozenset" l) { w with pub := p } s')) ∧
   (4 ≤ w.proto → ∀ w0, w0 = wr [0x28] w → (∀ e p s', E.iter o w0.pub s = (.error e, p, s') → f E most o w s = (.error e, { w0 with pub := p }, s')) ∧
     ∀ it p s1, E.iter o w0.pub s = (.ok it, p, s1) → ∀ (xs : List Nat) (pos : ω → Nat), Feeds (E.next it) xs pos → (∀ x, Keeps pos (E.save x)) → pos s1 = 0 → xs.length < most →
-      ∀ r, r = seq (xs.flatMap (fun x => [pullS (E.next it), noted E (.element o) (E.save x)]) ++ [pullS (E.next it)]) { w0 with pub := p } s1 →
+      ∀ r, r = seq (xs.flatMap (fun x => [pullS (E.next it), noted E ("when serializing " ++ E.fullName o ++ " element") (E.save x)]) ++ [pullS (E.next it)]) { w0 with pub := p } s1 →
         (∀ e w2 s2, r = (.error e, w2, s2) → f E most o w s = (.error e, w2, s2)) ∧
         ∀ w2 s2, r = (.ok (), w2, s2) → (E.seen w2 o = true → f E most o w s = seq [put [0x31], E.memoGet o] w2 s2) ∧ (E.seen w2 o = false → f E most o w s = seq [put [0x91], E.memoPut o] w2 s2))
 theorem frozenImpl_law : FrozenImplLaw @frozenImpl := by

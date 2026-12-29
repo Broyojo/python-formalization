@@ -168,7 +168,7 @@ def WriteBytesLaw (f : WriteB) : Prop := ∀ (ω : Type) (call : Call ω) header
 /-- With `fast` nothing happens. Otherwise the object gets the number of objects in the memo as its index, and the opcode says so: MEMOIZE from protocol 4 on, PUT with digits if `bin` is 0, BINPUT with one byte below 256, LONG_BINPUT with four bytes below 2**32. Above that the object stays in the memo, and nothing is written. -/
 def MemoPutLaw (f : Look → Nat → W → Except Exc Unit × W) : Prop := ∀ L, Good L → ∀ w, Sound w.pub.memo → ∀ obj,
   (w.pub.fast ≠ 0 → f L obj w = (.ok (), w)) ∧
-  (w.pub.fast = 0 → ∃ t : Table, Sound t ∧ (∀ j v, Has t j v ↔ (j = obj ∧ v = w.pub.memo.used) ∨ (j ≠ obj ∧ Has w.pub.memo j v)) ∧
+  (w.pub.fast = 0 → w.pub.has = true → ∃ t : Table, Sound t ∧ (∀ j v, Has t j v ↔ (j = obj ∧ v = w.pub.memo.used) ∨ (j ≠ obj ∧ Has w.pub.memo j v)) ∧
     let w' := { w with pub := { w.pub with memo := t } }
     let n := w.pub.memo.used
     let ok := fun d => (f L obj w).1 = .ok () ∧ Adds w' d (f L obj w).2
@@ -274,7 +274,7 @@ theorem writeBytes_law : WriteBytesLaw writeBytes := by
         simp [clearBuffer, hw]
 theorem memoPut_law : MemoPutLaw memoPut := by
   intro L hL w hs obj
-  refine ⟨fun h => by simp [memoPut, h], fun h => ⟨setTable L w.pub.memo obj w.pub.memo.used, (set_law L hL _ hs obj _).1, (set_law L hL _ hs obj _).2.1, ?_⟩⟩
+  refine ⟨fun h => by simp [memoPut, h], fun h _ => ⟨setTable L w.pub.memo obj w.pub.memo.used, (set_law L hL _ hs obj _).1, (set_law L hL _ hs obj _).2.1, ?_⟩⟩
   simp only [memoPut, h, ne_eq, not_true, if_false, putOp]
   refine ⟨fun a => ?_, fun a b => ?_, fun a b => ⟨fun c => ?_, fun c d => ?_, fun c => ?_⟩⟩
   · rw [if_pos a]; exact ⟨rfl, wr_adds _ _⟩
