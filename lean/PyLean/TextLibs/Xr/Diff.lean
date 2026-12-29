@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Os.Diff
-import PyLean.TextLibs.Xr.Unm
+import PyLean.TextLibs.Xr.Packet
 
 /-! `xr.` difftest cases, see difftest/textlibs_xmlrpc.py; as Os/Diff.lean -/
 
@@ -57,6 +57,13 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "dataU", [v] => return dataU v
   | "endU", [.str t] => return endU t
   | "endDispatch", [.str t, v] => return endDispatch t v
+  | "getparser", _ => do match ← left j with | [a, b] => return getparser (dflt a (.bool false)) (dflt b (.bool false)) | _ => throw s
+  | "dumpsG", [p] => do match ← left j with | [a, b, c, d] => return dumpsG p (dflt a .none) (dflt b .none) (dflt c .none) (dflt d (.bool false)) | _ => throw s
+  | "loads", [v] => do match ← left j with | [a, b] => return loads v (dflt a (.bool false)) (dflt b (.bool false)) | _ => throw s
+  | "gzipEncode", [v] => return gzipEncode v
+  | "gzipDecode", [v] => do match ← left j with | [a] => return gzipDecode v (dflt a (.int 20971520)) | _ => throw s
+  | "responseInit", [v] => return responseInit v
+  | "responseClose", _ => return responseClose
   | _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

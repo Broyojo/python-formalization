@@ -31,12 +31,12 @@ def is_a(x, c):
 
 SEEN = collections.Counter()
 os_val = Q0.val
-SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary, C.ExpatParser, C.Marshaller, C.Unmarshaller)
+SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary, C.ExpatParser, C.Marshaller, C.Unmarshaller, C.GzipDecodedResponse)
 STACK, MADE = [None], [False]
 
 
 def val(x):
-    if type(x) is Box:
+    if is_a(x, Box):
         return val(x.held)
     if type(x) is type([].append):
         return {"m": "self._stack.append" if x.__self__ is STACK[0] else "out.append"}
@@ -44,6 +44,10 @@ def val(x):
         return {"o": x.n}
     if MADE[0] and type(x) in (C.DateTime, C.Binary):
         return val(New(x))
+    if type(x) is Function:
+        return {"m": x.name}
+    if type(x) is Module:
+        return {"m": "gzip"}
     if x is NotImplemented:
         return {"m": "NotImplemented"}
     if type(x) is New:
@@ -111,8 +115,8 @@ class Thing(Q):
     def compare(self, sign, o):
         """The log has the comparison as it stands in the source: Python asks the right side, by the mirrored sign, when the left one is a plain value. A container beside a plain value is compared by Python."""
         a, b, sign = (o, self, MIRROR[sign]) if self.w.left is not me and self.w.left is not self else (self, o, sign)
-        if type(self) is Box and not is_a(o, P.Obj):
-            return SIGNS[sign](*(x.held if type(x) is Box else x for x in (a, b)))
+        if is_a(self, Box) and not is_a(o, P.Obj):
+            return SIGNS[sign](*(x.held if is_a(x, Box) else x for x in (a, b)))
         return self.w.call(sign, (a, b), {}, truth)
 
     __eq__ = lambda self, o: self.compare("==", o)
@@ -303,7 +307,7 @@ def outside(w, *more):
     """isinstance and hasattr are calls for objects; so is the class name of one"""
     r = w.rng
     real = is_a
-    is_ = lambda x, c: isinstance(x.held, c) if type(x) is Box else w.call("isinstance", (x, c), {}, lambda w: real(x, SELVES) or w.rng.random() < .4) if real(x, (P.Obj, *SELVES)) else isinstance(x, c)
+    is_ = lambda x, c: isinstance(x.held, c) if is_a(x, Box) else w.call("isinstance", (x, c), {}, lambda w: real(x, SELVES) or w.rng.random() < .4) if real(x, (P.Obj, *SELVES)) else isinstance(x, c)
     has = lambda x, n: w.call("hasattr", (x, n), {}, lambda w: w.rng.random() < .6) if real(x, P.Obj) or real(x, SELVES) else hasattr(x, n)
     clock = types.SimpleNamespace(time=w.fn("time.time", lambda w: r.choice([5, Thing(w)])), localtime=w.fn("time.localtime", lambda w: six(w) if r.random() < .5 else Thing(w)), strptime=w.fn("time.strptime"), struct_time=C.time.struct_time)
     b64 = types.SimpleNamespace(decodebytes=w.fn("base64.decodebytes", raw), encodebytes=w.fn("base64.encodebytes", coded))
@@ -678,6 +682,168 @@ def op_initU(w):
 OPS |= {"initU": op_initU, "closeU": unm("close", lambda w: []), "methodName": unm("getmethodname", lambda w: []), "xmlU": unm("xml", lambda w: [thing(w), thing(w)]), "startU": unm("start", lambda w: [tag(w), thing(w)]), "dataU": unm("data", lambda w: [data(w)]),
         "endU": unm("end", lambda w: [tag(w)]), "endDispatch": unm("end_dispatch", lambda w: [tag(w), data(w)])}
 WEIGHTS |= {"closeU": 4, "startU": 4, "endU": 12, "endDispatch": 12}
+
+
+class Tool(Thing):
+    """A parser, a marshaller, a file or a response"""
+
+    def method(name, give=None):
+        return lambda self, *a, **k: self.w.call(name, (self, *a), k, give and (lambda w: give(w, self)))
+
+    __call__ = method("call", lambda w, me: tool(w))
+    feed, close, dumps, getmethodname = method("feed"), method("close"), method("dumps", lambda w, me: w.rng.choice(WORDS) if w.rng.random() < .85 else thing(w)), method("getmethodname")
+    getvalue, __enter__ = method("getvalue"), method("__enter__", lambda w, me: me if w.rng.random() < .8 else tool(w))
+    __add__ = method("+", lambda w, me: thing(w))
+
+    def read(self, *n):
+        size = n[0] if n and type(n[0]) is int and 0 <= n[0] < 99 else 5
+        return self.w.call("read", (self, *n), {}, lambda w: w.rng.choice([bytes, bytes, bytes, bytearray])(b"\xff" * w.rng.randrange(size + 1)) if w.rng.random() < .8 else thing(w), [OSError, OSError, EOFError])
+
+    def __exit__(self, c, e, tb):
+        return self.w.call("__exit__", (self, e), {}, lambda w: w.rng.choice([None, False, 0]))
+
+
+class Function:
+    def __init__(self, name):
+        self.name = name
+
+
+class Module:
+    """gzip, which is true, or a None in its place"""
+
+    def __init__(self, w):
+        f = w.fn("gzip.GzipFile", Tool)
+        self.GzipFile = type("GzipFile", (), {"__call__": lambda self, *a, **k: f(*a, **k)})()
+        self.GzipFile.__init__, self.GzipFile.close = w.fn("gzip.GzipFile.__init__"), w.fn("gzip.GzipFile.close")
+
+
+class Held(Box):
+    """A container that is compared by itself and written by a call"""
+    __bool__ = lambda self: bool(self.held)
+
+
+def held_in(w, x):
+    return x if x is None or is_a(x, (int, str, P.Obj)) else Held(w, x)
+
+
+def kit(w):
+    x = thing(w)
+    return Tool(w) if type(x) is Thing else x
+
+
+def tool(w):
+    x = thing(w)
+    return Tool(w) if type(x) is Thing or w.rng.random() < .9 else x
+
+
+def with_globals(w, f, n, names, holder=None, more=()):
+    """n default arguments; names are the globals of the module that f reads"""
+    r = w.rng
+    left = [None if r.random() < .35 else [g(w)] for g in n]
+    fast = lambda w: None if r.random() < .4 else Tool(w) if r.random() < .85 else kit(w)
+    give = {"gzip": lambda w: None if r.random() < .1 else Module(w)}
+    now = {k: give.get(k, fast)(w) for k in names if r.random() < .98}
+    attrs = [["client." + k, val(v)] for k, v in now.items()]
+
+    def size(x):
+        n = len(x) if is_a(x, (bytes, bytearray) if names == ["gzip"] else tuple) else w.call("len", (x,), {}, lambda w: r.randrange(3))
+        if names == ["gzip"]:
+            w.left = n  # what comes next is n > max_decode
+        return n
+
+    def run():
+        old = {k: getattr(C, k) for k in names}
+        b64 = types.SimpleNamespace(decodebytes=Function("base64.decodebytes"))
+        with outside(w, *((C, k, now.get(k)) for k in names), (C, "len", size), (C, "BytesIO", w.fn("BytesIO", tool)), *more):
+            C.base64 = b64
+            for k in names:
+                if k not in now:
+                    delattr(C, k)
+            try:
+                return f({k: x[0] for k, x in zip(NAMES[len(n)], left) if x})
+            finally:
+                for k in names:
+                    setattr(C, k, old[k])
+    if r.random() < .3:
+        w.sets = [(C, "client.", [lambda w: (lambda k: (k, give.get(k, fast)(w)))(r.choice([k for k in names if k in now] or names))])]
+        if not [k for k in names if k in now]:
+            w.sets = []
+    return run, attrs, left
+
+
+NAMES = {1: ["max_decode"], 2: ["use_datetime", "use_builtin_types"], 4: ["methodname", "methodresponse", "encoding", "allow_none"], 0: []}
+
+
+def op_getparser(w):
+    start(w)
+    w.marsh = True
+    run, attrs, left = with_globals(w, lambda k: C.getparser(**k), [thing] * 2, ["FastParser", "FastUnmarshaller"], more=((C, "Unmarshaller", w.fn("Unmarshaller", tool)), (C, "ExpatParser", w.fn("ExpatParser", tool)), (C, "_binary", Function("_binary")), (C, "_datetime", Function("_datetime")), (C, "_datetime_type", Function("_datetime_type"))))
+    return [], run, attrs, left
+
+
+def op_dumpsG(w):
+    start(w)
+    w.marsh = True
+    r = w.rng
+    p = tuple(thing(w) for _ in range(r.choice([0, 1, 1, 1, 2]))) if r.random() < .6 else Tool(w) if r.random() < .6 else C.Fault(1, "m") if r.random() < .5 else thing(w)
+
+    def f(k):
+        try:
+            return C.dumps(p, **k)
+        except TypeError as e:
+            tb = e.__traceback__
+            while tb.tb_next:
+                tb = tb.tb_next
+            data = tb.tb_frame.f_locals.get("data")
+            if str(e).startswith("sequence item") and is_a(next(x for x in data if type(x) is not str), P.Obj):
+                w.log.append(["join", ["", val(list(data))], []])
+                w.script.append(["exc", [["TypeError", "Exception", "BaseException", "object"], str(e)], []])
+            raise
+    names = lambda w: r.choice(WORDS + ["m.n"]) if r.random() < .6 else thing(w)
+    enc = lambda w: r.choice(["utf-8", "UTF-8", "latin-1", "", "a'"]) if r.random() < .6 else held_in(w, thing(w))
+    run, attrs, left = with_globals(w, f, [names, thing, enc, thing], ["FastMarshaller"], more=((C, "Marshaller", w.fn("Marshaller", tool)),))
+    if r.random() < .4:
+        left[0] = None
+    return [p], run, attrs, left
+
+
+def op_loads(w):
+    start(w)
+    a = thing(w)
+    run, attrs, left = with_globals(w, lambda k: C.loads(a, **k), [thing] * 2, [], more=((C, "getparser", w.fn("getparser", lambda w: (tool(w), tool(w)))),))
+    return [a], run, attrs, left
+
+
+def op_gzip(f, n):
+    def op(w):
+        start(w)
+        a = thing(w)
+        limit = lambda w: w.rng.choice([0, 1, 2, 3, 4, 5, -1, -9, True, False, 10 ** 4300, 20971520]) if w.rng.random() < .75 else Tool(w) if w.rng.random() < .7 else held_in(w, kit(w))
+        run, attrs, left = with_globals(w, lambda k: f(a, **k), [limit] * n, ["gzip"])
+        return [a], run, attrs, left
+    return op
+
+
+Response = type("GzipDecodedResponse", (C.GzipDecodedResponse,), {"__del__": lambda self: None})
+
+
+def op_response(f, own):
+    def op(w):
+        start(w)
+        o = Response.__new__(Response)
+        a = [] if own else [tool(w)]
+        run, attrs, left = with_globals(w, lambda k: f(o, *a), [], ["gzip"])
+        if own and w.rng.random() < .95:
+            o.io = tool(w)
+            attrs += [["self.io", val(o.io)]]
+        if own and w.rng.random() < .3:
+            w.sets = [(o, "self.", [lambda w: ("io", tool(w))])]
+        return a, run, attrs, left, (o, ["io"])
+    return op
+
+
+OPS |= {"getparser": op_getparser, "dumpsG": op_dumpsG, "loads": op_loads, "gzipEncode": op_gzip(C.gzip_encode, 0), "gzipDecode": op_gzip(C.gzip_decode, 1), "responseInit": op_response(C.GzipDecodedResponse.__init__, False), "responseClose": op_response(C.GzipDecodedResponse.close, True)}
+WEIGHTS |= {"getparser": 4, "dumpsG": 12, "loads": 2, "gzipDecode": 8}
 
 
 def with_repr(w):
