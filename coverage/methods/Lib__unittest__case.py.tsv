@@ -57,18 +57,18 @@ Lib/unittest/case.py	746	747	TestCase.__call__	__call__(self, *args, **kwds)	tod
 Lib/unittest/case.py	749	764	TestCase.debug	debug(self)	todo	unittest-run	awaiting re-review
 Lib/unittest/case.py	766	768	TestCase.skipTest	skipTest(self, reason)	todo	unittest-calls	awaiting re-review
 Lib/unittest/case.py	770	772	TestCase.fail	fail(self, msg=None)	todo	unittest-calls	awaiting re-review
-Lib/unittest/case.py	774	778	TestCase.assertFalse	assertFalse(self, expr, msg=None)	todo		
-Lib/unittest/case.py	780	784	TestCase.assertTrue	assertTrue(self, expr, msg=None)	todo		
-Lib/unittest/case.py	786	805	TestCase._formatMessage	_formatMessage(self, msg, standardMsg)	todo		
+Lib/unittest/case.py	774	778	TestCase.assertFalse	assertFalse(self, expr, msg=None)	todo	unittest-assert-message	awaiting re-review
+Lib/unittest/case.py	780	784	TestCase.assertTrue	assertTrue(self, expr, msg=None)	todo	unittest-assert-message	awaiting re-review
+Lib/unittest/case.py	786	805	TestCase._formatMessage	_formatMessage(self, msg, standardMsg)	todo	unittest-assert-message	awaiting re-review
 Lib/unittest/case.py	807	838	TestCase.assertRaises	assertRaises(self, expected_exception, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
 Lib/unittest/case.py	840	869	TestCase.assertWarns	assertWarns(self, expected_warning, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
 Lib/unittest/case.py	871	874	TestCase._assertNotWarns	_assertNotWarns(self, expected_warning, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
 Lib/unittest/case.py	876	900	TestCase.assertLogs	assertLogs(self, logger=None, level=None, formatter=None)	todo	unittest-raises-methods	awaiting re-review
 Lib/unittest/case.py	902	909	TestCase.assertNoLogs	assertNoLogs(self, logger=None, level=None)	todo	unittest-raises-methods	awaiting re-review
-Lib/unittest/case.py	911	935	TestCase._getAssertEqualityFunc	_getAssertEqualityFunc(self, first, second)	todo		
-Lib/unittest/case.py	937	942	TestCase._baseAssertEqual	_baseAssertEqual(self, first, second, msg=None)	todo		
-Lib/unittest/case.py	944	949	TestCase.assertEqual	assertEqual(self, first, second, msg=None)	todo		
-Lib/unittest/case.py	951	958	TestCase.assertNotEqual	assertNotEqual(self, first, second, msg=None)	todo		
+Lib/unittest/case.py	911	935	TestCase._getAssertEqualityFunc	_getAssertEqualityFunc(self, first, second)	todo	unittest-assert-equal	awaiting re-review
+Lib/unittest/case.py	937	942	TestCase._baseAssertEqual	_baseAssertEqual(self, first, second, msg=None)	todo	unittest-assert-equal	awaiting re-review
+Lib/unittest/case.py	944	949	TestCase.assertEqual	assertEqual(self, first, second, msg=None)	todo	unittest-assert-equal	awaiting re-review
+Lib/unittest/case.py	951	958	TestCase.assertNotEqual	assertNotEqual(self, first, second, msg=None)	todo	unittest-assert-equal	awaiting re-review
 Lib/unittest/case.py	960	1003	TestCase.assertAlmostEqual	assertAlmostEqual(self, first, second, places=None, msg=None, delta=None)	todo		
 Lib/unittest/case.py	1005	1038	TestCase.assertNotAlmostEqual	assertNotAlmostEqual(self, first, second, places=None, msg=None, delta=None)	todo		
 Lib/unittest/case.py	1040	1137	TestCase.assertSequenceEqual	assertSequenceEqual(self, seq1, seq2, msg=None, seq_type=None)	todo		
@@ -76,34 +76,34 @@ Lib/unittest/case.py	1139	1143	TestCase._truncateMessage	_truncateMessage(self, 
 Lib/unittest/case.py	1145	1155	TestCase.assertListEqual	assertListEqual(self, list1, list2, msg=None)	todo		
 Lib/unittest/case.py	1157	1166	TestCase.assertTupleEqual	assertTupleEqual(self, tuple1, tuple2, msg=None)	todo		
 Lib/unittest/case.py	1168	1209	TestCase.assertSetEqual	assertSetEqual(self, set1, set2, msg=None)	todo		
-Lib/unittest/case.py	1211	1216	TestCase.assertIn	assertIn(self, member, container, msg=None)	todo		
-Lib/unittest/case.py	1218	1223	TestCase.assertNotIn	assertNotIn(self, member, container, msg=None)	todo		
-Lib/unittest/case.py	1225	1230	TestCase.assertIs	assertIs(self, expr1, expr2, msg=None)	todo		
-Lib/unittest/case.py	1232	1236	TestCase.assertIsNot	assertIsNot(self, expr1, expr2, msg=None)	todo		
+Lib/unittest/case.py	1211	1216	TestCase.assertIn	assertIn(self, member, container, msg=None)	todo	unittest-assert-in-is	awaiting re-review
+Lib/unittest/case.py	1218	1223	TestCase.assertNotIn	assertNotIn(self, member, container, msg=None)	todo	unittest-assert-in-is	awaiting re-review
+Lib/unittest/case.py	1225	1230	TestCase.assertIs	assertIs(self, expr1, expr2, msg=None)	todo	unittest-assert-in-is	awaiting re-review
+Lib/unittest/case.py	1232	1236	TestCase.assertIsNot	assertIsNot(self, expr1, expr2, msg=None)	todo	unittest-assert-in-is	awaiting re-review
 Lib/unittest/case.py	1238	1248	TestCase.assertDictEqual	assertDictEqual(self, d1, d2, msg=None)	todo		
 Lib/unittest/case.py	1250	1280	TestCase.assertCountEqual	assertCountEqual(self, first, second, msg=None)	todo		
 Lib/unittest/case.py	1282	1315	TestCase.assertMultiLineEqual	assertMultiLineEqual(self, first, second, msg=None)	todo		
-Lib/unittest/case.py	1317	1321	TestCase.assertLess	assertLess(self, a, b, msg=None)	todo		
-Lib/unittest/case.py	1323	1327	TestCase.assertLessEqual	assertLessEqual(self, a, b, msg=None)	todo		
-Lib/unittest/case.py	1329	1333	TestCase.assertGreater	assertGreater(self, a, b, msg=None)	todo		
-Lib/unittest/case.py	1335	1339	TestCase.assertGreaterEqual	assertGreaterEqual(self, a, b, msg=None)	todo		
-Lib/unittest/case.py	1341	1345	TestCase.assertIsNone	assertIsNone(self, obj, msg=None)	todo		
-Lib/unittest/case.py	1347	1351	TestCase.assertIsNotNone	assertIsNotNone(self, obj, msg=None)	todo		
-Lib/unittest/case.py	1353	1361	TestCase.assertIsInstance	assertIsInstance(self, obj, cls, msg=None)	todo		
-Lib/unittest/case.py	1363	1372	TestCase.assertNotIsInstance	assertNotIsInstance(self, obj, cls, msg=None)	todo		
-Lib/unittest/case.py	1374	1386	TestCase.assertIsSubclass	assertIsSubclass(self, cls, superclass, msg=None)	todo		
-Lib/unittest/case.py	1388	1402	TestCase.assertNotIsSubclass	assertNotIsSubclass(self, cls, superclass, msg=None)	todo		
-Lib/unittest/case.py	1404	1412	TestCase.assertHasAttr	assertHasAttr(self, obj, name, msg=None)	todo		
-Lib/unittest/case.py	1414	1422	TestCase.assertNotHasAttr	assertNotHasAttr(self, obj, name, msg=None)	todo		
+Lib/unittest/case.py	1317	1321	TestCase.assertLess	assertLess(self, a, b, msg=None)	todo	unittest-assert-order	awaiting re-review
+Lib/unittest/case.py	1323	1327	TestCase.assertLessEqual	assertLessEqual(self, a, b, msg=None)	todo	unittest-assert-order	awaiting re-review
+Lib/unittest/case.py	1329	1333	TestCase.assertGreater	assertGreater(self, a, b, msg=None)	todo	unittest-assert-order	awaiting re-review
+Lib/unittest/case.py	1335	1339	TestCase.assertGreaterEqual	assertGreaterEqual(self, a, b, msg=None)	todo	unittest-assert-order	awaiting re-review
+Lib/unittest/case.py	1341	1345	TestCase.assertIsNone	assertIsNone(self, obj, msg=None)	todo	unittest-assert-in-is	awaiting re-review
+Lib/unittest/case.py	1347	1351	TestCase.assertIsNotNone	assertIsNotNone(self, obj, msg=None)	todo	unittest-assert-in-is	awaiting re-review
+Lib/unittest/case.py	1353	1361	TestCase.assertIsInstance	assertIsInstance(self, obj, cls, msg=None)	todo	unittest-assert-class	awaiting re-review
+Lib/unittest/case.py	1363	1372	TestCase.assertNotIsInstance	assertNotIsInstance(self, obj, cls, msg=None)	todo	unittest-assert-class	awaiting re-review
+Lib/unittest/case.py	1374	1386	TestCase.assertIsSubclass	assertIsSubclass(self, cls, superclass, msg=None)	todo	unittest-assert-class	awaiting re-review
+Lib/unittest/case.py	1388	1402	TestCase.assertNotIsSubclass	assertNotIsSubclass(self, cls, superclass, msg=None)	todo	unittest-assert-class	awaiting re-review
+Lib/unittest/case.py	1404	1412	TestCase.assertHasAttr	assertHasAttr(self, obj, name, msg=None)	todo	unittest-assert-class	awaiting re-review
+Lib/unittest/case.py	1414	1422	TestCase.assertNotHasAttr	assertNotHasAttr(self, obj, name, msg=None)	todo	unittest-assert-class	awaiting re-review
 Lib/unittest/case.py	1424	1438	TestCase.assertRaisesRegex	assertRaisesRegex(self, expected_exception, expected_regex, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
 Lib/unittest/case.py	1440	1457	TestCase.assertWarnsRegex	assertWarnsRegex(self, expected_warning, expected_regex, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
-Lib/unittest/case.py	1459	1469	TestCase.assertRegex	assertRegex(self, text, expected_regex, msg=None)	todo		
-Lib/unittest/case.py	1471	1483	TestCase.assertNotRegex	assertNotRegex(self, text, unexpected_regex, msg=None)	todo		
-Lib/unittest/case.py	1485	1496	TestCase._tail_type_check	_tail_type_check(self, s, tails, msg)	todo		
-Lib/unittest/case.py	1498	1511	TestCase.assertStartsWith	assertStartsWith(self, s, prefix, msg=None)	todo		
-Lib/unittest/case.py	1513	1527	TestCase.assertNotStartsWith	assertNotStartsWith(self, s, prefix, msg=None)	todo		
-Lib/unittest/case.py	1529	1542	TestCase.assertEndsWith	assertEndsWith(self, s, suffix, msg=None)	todo		
-Lib/unittest/case.py	1544	1558	TestCase.assertNotEndsWith	assertNotEndsWith(self, s, suffix, msg=None)	todo		
+Lib/unittest/case.py	1459	1469	TestCase.assertRegex	assertRegex(self, text, expected_regex, msg=None)	todo	unittest-assert-text	awaiting re-review
+Lib/unittest/case.py	1471	1483	TestCase.assertNotRegex	assertNotRegex(self, text, unexpected_regex, msg=None)	todo	unittest-assert-text	awaiting re-review
+Lib/unittest/case.py	1485	1496	TestCase._tail_type_check	_tail_type_check(self, s, tails, msg)	todo	unittest-assert-text	awaiting re-review
+Lib/unittest/case.py	1498	1511	TestCase.assertStartsWith	assertStartsWith(self, s, prefix, msg=None)	todo	unittest-assert-text	awaiting re-review
+Lib/unittest/case.py	1513	1527	TestCase.assertNotStartsWith	assertNotStartsWith(self, s, prefix, msg=None)	todo	unittest-assert-text	awaiting re-review
+Lib/unittest/case.py	1529	1542	TestCase.assertEndsWith	assertEndsWith(self, s, suffix, msg=None)	todo	unittest-assert-text	awaiting re-review
+Lib/unittest/case.py	1544	1558	TestCase.assertNotEndsWith	assertNotEndsWith(self, s, suffix, msg=None)	todo	unittest-assert-text	awaiting re-review
 Lib/unittest/case.py	1570	1575	FunctionTestCase.__init__	__init__(self, testFunc, setUp=None, tearDown=None, description=None)	todo	unittest-function-case	awaiting re-review
 Lib/unittest/case.py	1577	1579	FunctionTestCase.setUp	setUp(self)	todo	unittest-function-case	awaiting re-review
 Lib/unittest/case.py	1581	1583	FunctionTestCase.tearDown	tearDown(self)	todo	unittest-function-case	awaiting re-review

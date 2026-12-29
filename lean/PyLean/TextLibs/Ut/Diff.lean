@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Dt.Diff
 import PyLean.TextLibs.Ut.Run
 import PyLean.TextLibs.Ut.Warns
+import PyLean.TextLibs.Ut.Asserts2
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -96,12 +97,47 @@ def ropRaise (j : Json) (s : String) (args : List V) : Except String (M V) := ma
   | "assertLogs", _ => do match ← left j with | [a, b, d] => return assertLogsU a b d | _ => throw s
   | "assertNoLogs", _ => do match ← left j with | [a, b] => return assertNoLogsU a b | _ => throw s
   | s, _ => throw s
+/-- The assert methods; msg is given or left out. -/
+def ropAssert (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let msg ← (do match ← left j with | [m] => return dflt m .none | [] => return .none | _ => throw s : Except String V)
+  match s, args with
+  | "assertFalse", [.meth c, a] => return assertFalseU c a msg
+  | "assertTrue", [.meth c, a] => return assertTrueU c a msg
+  | "formatMessage", [.meth c, a, b] => return formatMessage c a b
+  | "assertIn", [a, b] => return assertInU a b msg
+  | "assertNotIn", [a, b] => return assertNotInU a b msg
+  | "assertIs", [.bool x, a, b] => return assertIsU x a b msg
+  | "assertIsNot", [.bool x, a] => return assertIsNotU x a msg
+  | "assertIsNone", [a] => return assertIsNoneU a msg
+  | "assertIsNotNone", [a] => return assertIsNotNoneU a msg
+  | "assertLess", [a, b] => return assertLessU a b msg
+  | "assertLessEqual", [a, b] => return assertLessEqualU a b msg
+  | "assertGreater", [a, b] => return assertGreaterU a b msg
+  | "assertGreaterEqual", [a, b] => return assertGreaterEqualU a b msg
+  | "getEqualityFunc", [.meth c, a, b] => return getEqualityFunc c a b
+  | "baseAssertEqual", [.meth c, a, b] => return baseAssertEqual c a b msg
+  | "assertEqual", [a, b] => return assertEqualU a b msg
+  | "assertNotEqual", [.meth c, a, b] => return assertNotEqualU c a b msg
+  | "assertIsInstance", [a, b] => return assertIsInstanceU a b msg
+  | "assertNotIsInstance", [a, b] => return assertNotIsInstanceU a b msg
+  | "assertIsSubclass", [a, b] => return assertIsSubclassU a b msg
+  | "assertNotIsSubclass", [a, b] => return assertNotIsSubclassU a b msg
+  | "assertHasAttr", [a, b] => return assertHasAttrU a b msg
+  | "assertNotHasAttr", [a, b] => return assertNotHasAttrU a b msg
+  | "assertRegex", [.meth c, a, b] => return assertRegexU c a b msg
+  | "assertNotRegex", [.meth c, a, b] => return assertNotRegexU c a b msg
+  | "tailTypeCheck", [a, b, m] => return tailTypeCheck a b m
+  | "assertStartsWith", [a, b] => return assertStartsWithU a b msg
+  | "assertNotStartsWith", [a, b] => return assertNotStartsWithU a b msg
+  | "assertEndsWith", [a, b] => return assertEndsWithU a b msg
+  | "assertNotEndsWith", [a, b] => return assertNotEndsWithU a b msg
+  | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]

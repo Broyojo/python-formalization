@@ -31,6 +31,8 @@ def closure(f):
 def val(x):
     if type(x) is types.TracebackType:
         return {"m": "traceback"}
+    if x is types.ModuleType:
+        return {"m": "ModuleType"}
     if x is SENTINEL:
         return {"m": "sentinel"}
     if isinstance(x, C.TestCase):
@@ -41,7 +43,7 @@ def val(x):
         return {"m": "outcome"}
     if type(x) is types.FunctionType and x.__name__ in ("decorator", "skip_wrapper"):
         return [{"m": x.__name__}, val(closure(x)["reason"])]
-    if type(x) in (list, tuple):
+    if type(x) in (list, tuple, Tup):
         return [val(v) for v in x]
     if type(x) in (dict, C._OrderedChainMap):
         return {"d": [[val(k), val(v)] for k, v in x.items()]}
@@ -963,8 +965,215 @@ def logs(name, *params):
 op_r_assertLogs, op_r_assertNoLogs = logs("assertLogs", "logger", "level", "formatter"), logs("assertNoLogs", "logger", "level")
 
 
-OPS = {n[3:].replace("_", ".", 1) if n.startswith(("op_c_", "op_r_")) else n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"testPart": 6, "doModuleCleanups": 3, "enterContext": 3, "addError": 2, "c.run": 14, "c.subTest": 8, "c.doCleanups": 4, "c.debug": 4, "c.doClassCleanups": 3, "c.short": 2, "c.ftShort": 2, "c.subDescription": 3, "c.chainIter": 2, "r.handle": 8, "r.raisesExit": 6, "r.warnsEnter": 3, "r.warnsExit": 10, "r.notWarnsExit": 4, "r.raiseFailure": 2}
+# --- the assert methods
+class Tup(tuple):
+    """A tuple whose repr is asked"""
+
+    def __repr__(self):
+        return self.w.call("repr", (self,), {}, lambda w: P.word(w.rng))
+
+
+def tup(w, f, n=4):
+    t = Tup(f(w) for _ in range(w.rng.randrange(n)))
+    t.w = w
+    return t
+
+
+def failing(w):
+    """_formatMessage and fail of self; fail gives an answer now and then"""
+    def fail(m):
+        old, w.bad = w.bad, .8
+        try:
+            return w.call("self.fail", (m,), {}, None, [AssertionError])
+        finally:
+            w.bad = old
+    return [("_formatMessage", w.fn("self._formatMessage")), ("fail", fail)]
+
+
+def words(w):
+    """What a helper for texts gives: a text, and now and then another object"""
+    return w.rng.choice([P.word(w.rng), P.word(w.rng), P.word(w.rng), P.word(w.rng), Ob(w), None])
+
+
+def asserting(name, args, attrs={}, patches=lambda w: (), pairs=False, own=False, given_msg=True):
+    """own: the method raises self.failureException itself, and the class is an argument"""
+    attrs = {"failureException": fails, **attrs} if own else attrs
+
+    def op(w):
+        o, k = case(w, attrs, failing(w), keep=True)     # failureException is there: the class has it
+        a = args(w)
+        if pairs:
+            w.pairs = lambda: [(a[0], a[1])]
+        left, f = given(w, "msg") if given_msg else ([], None)
+        w.bad = w.rng.choice([.02, .15])
+
+        def run():
+            with Patch((C, "safe_repr", w.fn("safe_repr", words)), *patches(w)):
+                return f(getattr(o, name), *a) if f else getattr(o, name)(*a)
+        return Left([k, *a] if own else a, *left), o if own else None, list(attrs), run
+    return op
+
+
+def order(name):
+    """`<` and its likes: when Python asks the right side, it is the same question."""
+    def f(self, other):
+        a, b = self.w.pairs()[0]
+        return self.w.call(self.w.order, (a, b), {}, boolish, [TypeError])
+    return f
+
+
+for n_ in ("__lt__", "__le__", "__gt__", "__ge__"):
+    setattr(Ob, n_, order(n_))
+Ob.__ne__ = op2("!=")
+Ob.__contains__ = lambda self, x: self.w.call("in", (x, self), {}, boolish, [TypeError])
+Ob.__getitem__ = lambda self, s: self.w.call("[:]", (self, s.start, s.stop), {}, None, [TypeError])
+one, two_ = lambda w: [w.some()], lambda w: [w.some(), w.some()]
+op_a_assertFalse, op_a_assertTrue = asserting("assertFalse", one, own=True), asserting("assertTrue", one, own=True)
+op_a_assertIsNone, op_a_assertIsNotNone = asserting("assertIsNone", one), asserting("assertIsNotNone", one)
+
+
+def op_a_formatMessage(w):
+    o, k = case(w, {"longMessage": lambda w: w.rng.choice([True, True, True, False, None, 0, Ob(w)])}, keep=True)
+    a = [w.some(), w.rng.choice([P.word(w.rng), "x is not y", Ob(w)])]
+    w.bad = w.rng.choice([.02, .3])
+
+    def run():
+        with Patch((C, "safe_repr", w.fn("safe_repr", words))):
+            return o._formatMessage(*a)
+    return [k, *a], o, ["longMessage"], run
+
+
+def member(w):
+    if w.rng.random() < .3:
+        return [w.rng.choice(["", "a", "ab", "b", "é", None, 5]), w.rng.choice(["", "ab", "aab", "xé", "ba"])]
+    return [w.some(), w.rng.choice([5, None, True, Ob(w), Ob(w), Ob(w), Ob(w)])]
+
+
+op_a_assertIn, op_a_assertNotIn = asserting("assertIn", member), asserting("assertNotIn", member)
+
+
+def identical(name, both):
+    base = asserting(name, lambda w: (lambda a: [a, a if w.rng.random() < .5 else w.some()])(w.some()))
+
+    def op(w):
+        a, *more = base(w)
+        same = a[0] is a[1]
+        new = Left([same, *a[:2 if both else 1]])
+        new.left = a.left
+        return new, *more
+    return op
+
+
+op_a_assertIs, op_a_assertIsNot = identical("assertIs", True), identical("assertIsNot", False)
+
+
+def ordered(name, op_):
+    values = lambda w: w.rng.choice([None, True, False, 0, 1, 2, -5, 10 ** 4300, "", "a", "ab", "b", "é", Ob(w), Ob(w), Ob(w), Ob(w)])
+    base = asserting(name, lambda w: (lambda a: [a, a if w.rng.random() < .1 else values(w)])(values(w)), pairs=True)
+
+    def op(w):
+        w.order = op_
+        return base(w)
+    return op
+
+
+op_a_assertLess, op_a_assertLessEqual, op_a_assertGreater, op_a_assertGreaterEqual = ordered("assertLess", "<"), ordered("assertLessEqual", "<="), ordered("assertGreater", ">"), ordered("assertGreaterEqual", ">=")
+equals = lambda w: (lambda a: [a, a if w.rng.random() < .3 else w.some()])(w.some())
+op_a_assertNotEqual = asserting("assertNotEqual", equals, own=True, pairs=True)
+op_a_baseAssertEqual = asserting("_baseAssertEqual", equals, own=True, pairs=True, patches=lambda w: [(C, "_common_shorten_repr", w.fn("_common_shorten_repr", lambda w: (words(w), words(w))))])
+
+
+def op_a_assertEqual(w):
+    base = asserting("assertEqual", equals)
+    a, holder, names, run = base(w)
+    get = w.fn("self._getAssertEqualityFunc", lambda w: w.rng.choice([5, *[Ob(w)] * 9]))
+
+    def go():
+        with Patch((C.TestCase, "_getAssertEqualityFunc", staticmethod(get))):
+            return run()
+    return a, holder, names, go
+
+
+def op_a_getEqualityFunc(w):
+    o, k = case(w, {"_type_equality_funcs": table}, asks={n: Ob for n in ("assertX", "")})
+    a = two_(w)
+    kinds = w.rng.choice([[list], [list, str], TYPES])
+
+    def run():
+        with Patch((C, "type", w.fn("type", lambda w: w.rng.choice(kinds)))):
+            return o._getAssertEqualityFunc(*a)
+    return [k, *a], o, ["_type_equality_funcs"], run
+
+
+def either(w):
+    return w.some() if w.rng.random() < .5 else tup(w, World.some)
+
+
+def classes(w):
+    return [w.some(), either(w)]
+
+
+kinds = lambda w: asks_class(w)
+op_a_assertIsInstance, op_a_assertNotIsInstance = asserting("assertIsInstance", classes, patches=kinds), asserting("assertNotIsInstance", classes, patches=kinds)
+op_a_assertIsSubclass, op_a_assertNotIsSubclass = asserting("assertIsSubclass", classes, patches=kinds), asserting("assertNotIsSubclass", classes, patches=kinds)
+
+
+def kind_of(w):
+    f = w.fn("type", lambda w: Ob(w, {"__name__": word_or}))
+    f.__name__ = "type"
+    return f
+
+
+def having(name):
+    base = lambda w: [w.rng.choice([w.some(), Ob(w, {"__name__": word_or}), Ob(w, {"__name__": word_or})]), w.rng.choice(["x", "é'", "", Ob(w), 5])]
+    return asserting(name, base, patches=lambda w: [*asks_class(w), (C, "hasattr", w.fn("hasattr", flag, [TypeError])), (C, "type", kind_of(w))])
+
+
+op_a_assertHasAttr, op_a_assertNotHasAttr = having("assertHasAttr"), having("assertNotHasAttr")
+
+
+def matching(name):
+    def args(w):
+        t = w.rng.choice(["abc", "é\n", *[Ob(w)] * 4, None, 5])
+        ends = sorted(w.rng.randint(0, len(t)) for _ in "ab") if type(t) is str else [w.some(), w.some()]
+        match = lambda w: w.rng.choice([None, *[Ob(w, {"start": lambda w: Ob(w, ret=lambda w: ends[0]), "end": lambda w: Ob(w, ret=lambda w: ends[1])})] * 6])
+        w.rx = lambda w: w.rng.choice([5, *[Ob(w, {"search": lambda w: Ob(w, ret=match), "pattern": word_or})] * 12])
+        return [t, w.rng.choice([w.rx(w), w.rx(w), "", "a", None])]
+    return asserting(name, args, own=True, patches=lambda w: [(C, "isinstance", w.fn("isinstance", flag)), (C, "re", types.SimpleNamespace(compile=w.fn("re.compile", w.rx, [ValueError, TypeError])))])
+
+
+op_a_assertRegex, op_a_assertNotRegex = matching("assertRegex"), matching("assertNotRegex")
+
+
+def op_a_tailTypeCheck(w):
+    base = asserting("_tail_type_check", lambda w: [w.some(), either(w), w.some()], given_msg=False,
+                     patches=lambda w: [*asks_class(w), (C, "type", kind_of(w))])
+    return base(w)
+
+
+def edges(name):
+    def args(w):
+        if w.rng.random() < .55:
+            word = lambda w: w.rng.choice(["", "a", "ab", "b", "é", "abab", "a" * 90, *([5, None] if w.rng.random() < .1 else [])])
+            return [word(w) if w.rng.random() < .95 else None, word(w) if w.rng.random() < .5 else tup(w, word)]
+        return [Ob(w, {n: lambda w: Ob(w, ret=boolish) for n in ("startswith", "endswith")}), either(w)]
+
+    def op(w):
+        check = w.fn("self._tail_type_check", None, [AssertionError])
+        a, holder, names, run = asserting(name, args)(w)
+
+        def go():
+            with Patch((C.TestCase, "_tail_type_check", staticmethod(check))):
+                return run()
+        return a, holder, names, go
+    return op
+
+
+op_a_assertStartsWith, op_a_assertNotStartsWith, op_a_assertEndsWith, op_a_assertNotEndsWith = edges("assertStartsWith"), edges("assertNotStartsWith"), edges("assertEndsWith"), edges("assertNotEndsWith")
+
+
+OPS = {n[3:].replace("_", ".", 1) if n.startswith(("op_c_", "op_r_", "op_a_")) else n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
+WEIGHTS = {"testPart": 6, "doModuleCleanups": 3, "enterContext": 3, "addError": 2, "c.run": 14, "c.subTest": 8, "c.doCleanups": 4, "c.debug": 4, "c.doClassCleanups": 3, "c.short": 2, "c.ftShort": 2, "c.subDescription": 3, "c.chainIter": 2, "r.handle": 8, "r.raisesExit": 6, "r.warnsEnter": 3, "r.warnsExit": 10, "r.notWarnsExit": 4, "r.raiseFailure": 2, "a.assertNotRegex": 3, "a.formatMessage": 2, "a.getEqualityFunc": 2, "a.assertNotIsSubclass": 2, "a.tailTypeCheck": 3, **{"a.assert%sWith" % n: 2 for n in ("Starts", "NotStarts", "Ends", "NotEnds")}}
 
 
 def gen_case(rng):
