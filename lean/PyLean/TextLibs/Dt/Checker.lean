@@ -62,7 +62,7 @@ def countM (s : V) : M Int := match s with
     | some c => raise (noField c "count")
     | none => do number (← call "count" [s, st "\n"])
 def fancyDiff (want got : V) (o : Int) : M V := do
-  if flagOn o 64 = false ∧ flagOn o 128 = false ∧ flagOn o 256 = false then return .bool false
+  if ¬flagOn o 64 = true ∧ ¬flagOn o 128 = true ∧ ¬flagOn o 256 = true then return .bool false
   else if flagOn o 256 = true then return .bool true
   else if (← countM want) > 2 then return .bool (decide ((← countM got) > 2)) else return .bool false
 /-- `re.sub('(?m)^[ ]*(?=\n)', BLANKLINE_MARKER, got)`: the last line has no \n behind it. -/

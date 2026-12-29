@@ -54,10 +54,10 @@ Lib/doctest.py	1537	1613	DocTestRunner.run	run(self, test, compileflags=None, ou
 Lib/doctest.py	1618	1693	DocTestRunner.summarize	summarize(self, verbose=None)	todo		
 Lib/doctest.py	1698	1706	DocTestRunner.merge	merge(self, other)	todo		
 Lib/doctest.py	1709	1715	_n_items	_n_items(items: list | dict)	todo	doctest-texts	awaiting re-review
-Lib/doctest.py	1726	1730	OutputChecker._toAscii	_toAscii(self, s)	todo		
-Lib/doctest.py	1732	1792	OutputChecker.check_output	check_output(self, want, got, optionflags)	todo		
-Lib/doctest.py	1795	1816	OutputChecker._do_a_fancy_diff	_do_a_fancy_diff(self, want, got, optionflags)	todo		
-Lib/doctest.py	1818	1862	OutputChecker.output_difference	output_difference(self, example, got, optionflags)	todo		
+Lib/doctest.py	1726	1730	OutputChecker._toAscii	_toAscii(self, s)	todo	doctest-checker	awaiting re-review
+Lib/doctest.py	1732	1792	OutputChecker.check_output	check_output(self, want, got, optionflags)	todo	doctest-checker	awaiting re-review
+Lib/doctest.py	1795	1816	OutputChecker._do_a_fancy_diff	_do_a_fancy_diff(self, want, got, optionflags)	todo	doctest-checker	awaiting re-review
+Lib/doctest.py	1818	1862	OutputChecker.output_difference	output_difference(self, example, got, optionflags)	todo	doctest-checker	awaiting re-review
 Lib/doctest.py	1875	1878	DocTestFailure.__init__	__init__(self, test, example, got)	todo		
 Lib/doctest.py	1880	1881	DocTestFailure.__str__	__str__(self)	todo		
 Lib/doctest.py	1894	1897	UnexpectedException.__init__	__init__(self, test, example, exc_info)	todo		
