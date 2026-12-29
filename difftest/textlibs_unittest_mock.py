@@ -54,6 +54,12 @@ def val(x):
         return {"d": [{"i": x.n}, [k.__name__ for k in type(x).__mro__], str(x)]}
     if x is NotImplemented:
         return {"m": "NotImplemented"}
+    if x is M._deleted:
+        return {"m": "_deleted"}
+    if x is M._missing:
+        return {"m": "_missing"}
+    if type(x) is types.FunctionType and x.__qualname__ == "NonCallableMock.__setattr__.<locals>.<lambda>":
+        return [{"m": x.__qualname__}, val(U.closure(x)["original"]), val(U.closure(x)["self"])]
     if x is M.DEFAULT:
         return {"m": "DEFAULT"}
     if type(x) is ExcType:
@@ -1617,11 +1623,320 @@ def op_getEvent(w):
     return [o, a, k], None, [], run
 
 
+# NonCallableMock
+NC = {n: getattr(M.NonCallableMock, n) for n in ("__new__", "__init__", "_mock_add_spec", "_mock_extend_spec_methods", "reset_mock", "configure_mock", "__getattr__", "_extract_mock_name", "__repr__", "__dir__", "__setattr__", "__delattr__", "_get_child_mock")}
+
+
+def outside(w, name, give=None, exc=None):
+    """A name of the module as a call that is known by this name when it is itself an argument"""
+    f = w.fn(name, give, exc)
+    f.__name__ = f.__qualname__ = name
+    return M, name, f
+
+
+def of_module(w, *names, **gives):
+    return [outside(w, n) for n in names] + [outside(w, n, *(g if type(g) is tuple else (g,))) for n, g in gives.items()]
+
+
+class Bag(Mapping):
+    """A dict or a list that is an object. A list or dict that the function puts in was made before it asked for this one, or at another moment that is known."""
+    since = 1
+
+    def __contains__(self, x):
+        return self.w.call("in", (x, self), {}, boolish, [TypeError])
+
+    def __setitem__(self, k, v):
+        if type(v) in (list, dict) and id(v) not in U.NEW and id(v) not in U.OLD and id(v) not in self.w.mine:
+            born = getattr(self.w, "born", None)
+            U.NEW[id(v)] = len(self.w.log) - type(self).since if born is None else born, 0, v
+        self.w.call("[]=", (self, k, v), {}, None, [TypeError])
+
+
+class Held1(Bag):
+    since = 0
+
+
+NC_ARGS = "spec", "wraps", "name", "spec_set", "parent", "_spec_state", "_new_name", "_new_parent", "_spec_as_instance", "_eat_self", "unsafe"
+the_dict = lambda w: Bag(w, {"get": method})
+a_class = lambda w: Magical(w, {"__name__": lambda w: w.rng.choice(["C", "é%s", w.some()]), "__dict__": Bag})
+an_id = lambda w: w.rng.choice([5, 0, 10**20, 140234])
+a_super = lambda w: Ob(w, {"__new__": method, "__init__": method, "__delattr__": method})
+
+
+def kw_of(w, *names):
+    return {n: w.some() for n in names if w.rng.random() < .15}
+
+
+def op_ncNew(w):
+    bad(w)
+    c, k = Ob(w), kw_of(w, "a", "self", "cls", "é")
+    left, f = given(w, *NC_ARGS)
+
+    def run():
+        with Patch(*of_module(w, issubclass=boolish, _is_async_obj=boolish, type=None, _safe_super=a_super)):
+            return f(lambda *a, **l: NC["__new__"](*a, **l, **k), c)
+    return Left([c, k], *left), None, [], run
+
+
+def op_ncInit(w):
+    bad(w, 0, 0, .03)
+    o, k = Magical(w, {"__dict__": Held1, "_mock_add_spec": method, "configure_mock": method}), kw_of(w, "a", "self", "cls", "é", "a.b")
+    left, f = given(w, *NC_ARGS)
+
+    def run():
+        with Patch(*of_module(w, "_CallList", _safe_super=a_super)):
+            return f(lambda *a, **l: NC["__init__"](*a, **l, **k), o)
+    return Left([o, k], *left), None, [], run
+
+
+def op_specIn(w):
+    bad(w, 0, 0, .03)
+    r = w.rng
+    o, a = Magical(w, {"__dict__": Held1}), [w.some(), w.some()]
+    left, f = given(w, "_spec_as_instance", "_eat_self")
+
+    def is_mock(w):
+        w.born = len(w.log)
+        return r.choice([False, False, False, None, 0, True])
+    sig = lambda w: r.choice([None, None, (), (w.some(),), (w.some(), w.some()), (Ob(w), Ob(w)), (1, 2, 3), "", "x", "xy", 0, 5, True, Bag(w)])
+    names = lambda w: r.choice([5, None, Run(w), *[tuple(r.choice(["a", "b", "é", "__len__", w.some()]) for _ in range(r.randrange(5))), lis(w, "a", "b")] * 6])
+
+    def run():
+        with Patch(*of_module(w, "type", _is_instance_mock=is_mock, _is_list=boolish, isinstance=boolish, _get_signature_object=sig, dir=names, iscoroutinefunction=boolish),
+                   (M, "inspect", types.SimpleNamespace(getattr_static=w.fn("inspect.getattr_static"), unwrap=w.fn("inspect.unwrap", None, [ValueError] * 3)))):
+            return f(NC["_mock_add_spec"], o, *a)
+    return Left([o, *a], *left), None, [], run
+
+
+class Source(Ob):
+    """It is iterated by extend: the new list was made just before"""
+
+    def __iter__(self):
+        self.w.born = len(self.w.log)
+        return iter(self.w.call("iter", (self,), {}, lambda w: tuple(w.some() for _ in range(w.rng.randrange(4))), [TypeError]))
+
+
+def op_extendSpec(w):
+    bad(w)
+    r = w.rng
+    old = lambda w: r.choice([None, (), "", 0, [], {}, "x", 5, True, *[Ob(w, {"extend": method})] * 5])
+    o = Magical(w, {"__dict__": lambda w: Bag(w, {"get": lambda w: Ob(w, ret=old)})})
+    a = r.choice([None, 5, "ab", ("a", w.some()), lis(w, "a", "b"), {"a": 1}, *[Source(w)] * 4])
+    return [o, a], None, [], lambda: NC["_mock_extend_spec_methods"](o, a)
+
+
+class Kid(Ob):
+    """A child: a list among its arguments was made at the beginning"""
+
+    def __call__(self, /, *a, **k):
+        for x in a:
+            if type(x) is list and id(x) not in U.NEW:
+                U.NEW[id(x)] = 0, 0, x
+        return super().__call__(*a, **k)
+
+
+class ByOne(Ob):
+    def __iter__(self):
+        return self.w.call("iter", (self,), {}, lambda w: Following(w, self.gives), [TypeError])
+
+
+class Following(Ob):
+    def __next__(self):
+        return self.w.call("next", (self,), {}, self.gives["one"], [StopIteration] * 6)
+
+    def __iter__(self):
+        return self
+
+
+def op_resetMock(w):
+    bad(w, 0, .03, .1)
+    r = w.rng
+    resets = lambda w: Kid(w) if r.random() < .95 else r.choice(W.FEW)
+    kid = lambda w: r.choice([M._deleted, w.rng.choice(W.FEW), *[Ob(w, {"reset_mock": resets})] * 8])
+    kids = lambda w: r.choice([None, 5, (), *[tuple(kid(w) for _ in range(r.randrange(4)))] * 6, *[ByOne(w, {"one": kid})] * 2])
+    o = Ob(w, {"_mock_children": lambda w: Ob(w, {"values": lambda w: Ob(w, ret=kids)}), "_mock_return_value": lambda w: r.choice([None, 5, o, o, *[Ob(w, {"reset_mock": resets})] * 3])})
+    left, f = given(w, "visited", some=lambda w, n: r.choice([None, 5, "x", "", *[Bag(w, {"append": method})] * 12]))
+    named, g = given(w, "return_value", "side_effect")
+    k = {n: x for n, x in zip(("return_value", "side_effect"), named) if x is not LEFT}
+
+    def run():
+        with Patch(*of_module(w, "_CallList", id=an_id, isinstance=lambda w: r.random() < .1 or boolish(w), _is_instance_mock=boolish)):
+            return f(lambda *a, **l: NC["reset_mock"](*a, **l, **k), o)
+    return Left([o], *left, *named), None, [], run
+
+
+def op_configure(w):
+    bad(w)
+    o = Ob(w)
+    names = ["a", "b", "a.b", "a.c", "b.a.c", "a.b.c.d", "", ".", "a.", ".a", "é.x", "x..y", "self", "self.z", "return_value", "m.return_value"]
+    k = {n: w.some() for n in w.rng.sample(names, w.rng.randrange(7))}
+    return [o, k], None, [], lambda: NC["configure_mock"](o, **k)
+
+
+ODD_NAMES = ["_mock_methods", "_mock_unsafe", "assert_x", "assertion", "assret", "asert", "aseert_a", "assrt", "assert", "asser", "xassert", "Assert", "__class__", "____", "___", "__x__", "__x", "x__", "__assert__", "_spec_class", "", "a", "b", "é'", "a\n", "a" * 120, "'\"", "\ud800", "_x", "called_x", "_mock_x"]
+ALL_NAMES = [M._allowed_names, M._unsupported_magics, M._ATTRIB_DENY_LIST, M._async_method_magics, M._all_sync_magics, M._all_sync_magics, M._all_sync_magics]
+a_name = lambda w: w.rng.choice(ODD_NAMES) if w.rng.random() < .6 else w.rng.choice(sorted(w.rng.choice(ALL_NAMES)))
+some_methods = lambda w: w.rng.choice([None, None, None, None, "abc", "", 5, *[Bag(w)] * 6])
+
+
+def op_getAttr(w):
+    bad(w, 0, 0, .04)
+    r, n = w.rng, a_name(w)
+
+    none_only = n in U.OWN or hasattr(None, n) and r.random() < .5
+
+    def lacking(w):
+        x = w.some()
+        return x if isinstance(x, Ob) or not hasattr(x, n) else Ob(w)      # an attribute that None, a number or a text has is a limit of the entry; the test does not see the reading of __class__
+    child = lambda w: r.choice([M._deleted, None, None, None, w.some(), *[Ob(w)] * 6])
+    o = Magical(w, {"_mock_methods": some_methods, "_mock_unsafe": boolish, "_mock_wraps": lambda w: None if none_only else lacking(w) if hasattr(None, n) else r.choice([None, None, lacking(w)]), "_mock_children": lambda w: Bag(w, {"get": lambda w: Ob(w, ret=child)}), "_get_child_mock": method, "__dict__": Bag})
+
+    def run():
+        with Patch((M.NonCallableMock, "_lock", Lock(w)), *of_module(w, isinstance=boolish, create_autospec=(None, [M.InvalidSpecError, SpecError2]))):
+            return NC["__getattr__"](o, n)
+    return [o, n], None, [], run
+
+
+class SpecError2(M.InvalidSpecError):
+    pass
+
+
+class Plussed(Adder):
+    """An object with + as a name; its class is called list, as the model has it for each object"""
+
+    def __add__(self, other):
+        return self.w.call("+", (self, other), {}, lambda w: w.rng.choice(["a.", "é", None, 5, Plussed(w)]), [TypeError])
+
+
+Plussed.__name__ = "list"
+
+
+def op_mockName(w):
+    bad(w, 0, 0, .04)
+    r = w.rng
+    p = r.choice([.1, .3, .6])
+    new_name = lambda w: r.choice(["()", "()", "()", "a", "b", "é", "", "().", *([None, 5, True, 0, Plussed(w)] if r.random() < .2 else [])])
+    parent = lambda w: None if r.random() < p else r.choice([5, *[node(w)] * 40])
+    node = lambda w: Ob(w, {"_mock_new_name": new_name, "_mock_new_parent": parent, "_mock_name": lambda w: r.choice([None, None, "", "m", "a.b", "é", "()", 0, 5, True, False, Plussed(w)])})
+    o = node(w)
+    return [o], None, [], lambda: NC["_extract_mock_name"](o)
+
+
+def op_mockRepr(w):
+    bad(w)
+    r = w.rng
+    a_text = lambda w: r.choice(["mock", "mock.", "mock.a", "", "é'", "a\n", "%s", "a" * 200, None, 5, Ob(w)])
+    named = lambda w: r.choice([a_text(w), a_text(w), (), ("q",), ("a", 1), (Ob(w),), (1, 2, 3)])
+    o = Ob(w, {"_extract_mock_name": lambda w: Ob(w, ret=a_text), "_spec_class": lambda w: r.choice([None, None, 5, *[Ob(w, {"__name__": named})] * 6])})
+
+    def run():
+        with Patch(*of_module(w, type=a_class, id=an_id)):
+            return NC["__repr__"](o)
+    return [o], None, [], run
+
+
+def op_mockDir(w):
+    bad(w, 0, 0, .04)
+    r = w.rng
+    pool = ["a", "b", "_a", "__len__", "__x__", "_", "__", "____", "", "é", "z", "assert_x", "_mock_x", "B"]
+    some_names = lambda w: tuple(r.choice(pool) for _ in range(r.randrange(6)))
+    listed = lambda w: r.choice([None, 5, some_names(w), some_names(w), lis(w, *some_names(w)), *[Run2(w, {"iter": some_names})] * 3])
+    pairs = lambda w: tuple((n, r.choice([M._deleted, M._deleted, w.some(), Ob(w)])) for n in some_names(w))
+    extras = lambda w: r.choice([None, None, (), [], "", 0, 5, True, "x", some_names(w), *[lis(w, *some_names(w))] * 7])
+    o = Magical(w, {"_mock_methods": extras, "__dict__": lambda w: Run2(w, {"iter": some_names}), "_mock_children": lambda w: Ob(w, {"items": lambda w: Ob(w, ret=lambda w: r.choice([None, pairs(w), pairs(w), Run2(w, {"iter": pairs})]))})})
+    filtered = boolish(w) if r.random() < .4 else True
+
+    def run():
+        with Patch(*of_module(w, type=a_class, dir=listed), (M, "FILTER_DIR", filtered), (M, "object", types.SimpleNamespace(__dir__=w.fn("object.__dir__")))):
+            x = NC["__dir__"](o)
+            if type(x) is list and id(x) not in w.mine and id(x) not in U.NEW:
+                U.NEW[id(x)] = len(w.log), 0, x
+            return x
+    return [o, filtered], None, [], run
+
+
+class Run2(Ob):
+    def __iter__(self):
+        return iter(self.w.call("iter", (self,), {}, self.gives["iter"], [TypeError]))
+
+
+def a_mock(w):
+    return Magical(w, {"_mock_methods": some_methods, "_spec_set": boolish, "_mock_sealed": boolish, "__dict__": Bag, "_mock_children": lambda w: Bag(w, {"get": lambda w: Ob(w, ret=lambda w: w.rng.choice([M._deleted, M._missing, w.some()]))}), "_extract_mock_name": lambda w: Ob(w, ret=lambda w: w.rng.choice(["mock", "a.b", "é", w.some()]))})
+
+
+def op_setAttr(w):
+    bad(w, 0, 0, .03)
+    o, n, v = a_mock(w), a_name(w), w.some()
+
+    def run():
+        with Patch(*of_module(w, "setattr", "_get_method", type=a_class, isinstance=boolish, _is_instance_mock=boolish, _check_and_set_parent=boolish), (M, "object", types.SimpleNamespace(__setattr__=w.fn("object.__setattr__")))):
+            return NC["__setattr__"](o, n, v)
+    return [o, n, v], None, [], run
+
+
+def op_magicRun(w):
+    bad(w)
+    o, v, (a, k), kept = Ob(w), w.some(), args_of(w), []
+    quiet = types.SimpleNamespace(_mock_methods=None, _spec_set=False, _mock_sealed=False)
+    with Patch((M, "_is_instance_mock", lambda x: False), (M, "isinstance", lambda *a: False), (M, "setattr", lambda *a: None), (M, "type", lambda x: None), (M, "_get_method", lambda *a: None), (M, "object", types.SimpleNamespace(__setattr__=lambda *a: kept.append(a[2])))):
+        NC["__setattr__"](quiet, "__len__", v)
+    f = kept[0]
+    f.__closure__[f.__code__.co_freevars.index("self")].cell_contents = o
+    return [o, v, a, k], None, [], lambda: f(*a, **k)
+
+
+def op_delAttr(w):
+    bad(w, 0, 0, .04)
+    o, n = a_mock(w), a_name(w)
+
+    def run():
+        with Patch(*of_module(w, "delattr", type=a_class, _safe_super=a_super)):
+            return NC["__delattr__"](o, n)
+    return [o, n], None, [], run
+
+
+def op_childMock(w):
+    bad(w, 0, 0, .04)
+    r = w.rng
+    names = [n for n in ("name", "parent", "_new_name", "self", "é") if r.random() < .5]
+    r.shuffle(names)
+    k = {n: a_name(w) if "name" in n and r.random() < .8 else w.some() for n in names}
+    if isinstance(k.get("_new_name"), Ob):          # an object in a text is a limit of the entry
+        names_in, texts = lambda w: r.choice([None, None, 5, *[Bag(w)] * 6]), [None]
+    else:
+        names_in, texts = some_methods, [None, "abc"]
+    mro = lambda w: r.choice([None, 5, "x", "xy", (), (Ob(w),), *[(w.some(), Ob(w), 5)] * 6, (1, w.some()), Bag(w)])
+    o = Magical(w, {"_mock_sealed": lambda w: r.random() < .15 or r.choice([0, None, Ob(w)]), "__dict__": lambda w: Dict3(w, {"it": lambda w: r.choice([*texts, *[Bag2(w)] * 9])}), "_mock_methods": names_in,
+                    "_extract_mock_name": lambda w: Ob(w, ret=lambda w: r.choice(["mock", "a.b", "é", None, 5, True, "", Texted(w)]))})
+
+    def run():
+        with Patch(*of_module(w, "MagicMock", "AsyncMock", "Mock", type=lambda w: Ob(w, {"__mro__": mro}), issubclass=boolish)):
+            return NC["_get_child_mock"](o, **k)
+    return [o, k], None, [], run
+
+
+class Texted(Nb):
+    def __add__(self, other):
+        return self.w.call("+", (self, other), {}, lambda w: w.rng.choice(["a.", "é"]), [TypeError])
+
+
+class Bag2(Bag):
+    """Mostly the name is not in it"""
+
+    def __contains__(self, x):
+        return self.w.call("in", (x, self), {}, lambda w: w.rng.random() < .15 or w.rng.choice([False, None, boolish(w)]), [TypeError])
+
+
+class Dict3(Bag):
+    def __getitem__(self, k):
+        return self.w.call("[]", (self, k), {}, self.gives["it"], [KeyError])
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3})
+    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3, "k.ncInit": 3, "k.specIn": 6, "k.extendSpec": 2, "k.resetMock": 6, "k.configure": 2, "k.getAttr": 8, "k.mockName": 5, "k.mockRepr": 3, "k.mockDir": 5, "k.setAttr": 8, "k.magicRun": .3, "k.delAttr": 5, "k.childMock": 6, "k.ncNew": 2})
 
 
 setup()

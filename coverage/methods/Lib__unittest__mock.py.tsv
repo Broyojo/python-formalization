@@ -28,25 +28,25 @@ Lib/unittest/mock.py	394	418	_check_and_set_parent	_check_and_set_parent(parent,
 Lib/unittest/mock.py	422	423	_MockIter.__init__	__init__(self, obj)	modelled	unittest-mock-values	
 Lib/unittest/mock.py	424	425	_MockIter.__next__	__next__(self)	modelled	unittest-mock-values	
 Lib/unittest/mock.py	430	431	Base.__init__	__init__(self, /, *args, **kwargs)	modelled	unittest-mock-parents	
-Lib/unittest/mock.py	446	462	NonCallableMock.__new__	__new__(cls, spec=None, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, _spec_as_instance=False, _eat_self=None, unsafe=False, **kwargs)	todo		
-Lib/unittest/mock.py	465	507	NonCallableMock.__init__	__init__(self, spec=None, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, _spec_as_instance=False, _eat_self=None, unsafe=False, **kwargs)	todo		
+Lib/unittest/mock.py	446	462	NonCallableMock.__new__	__new__(cls, spec=None, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, _spec_as_instance=False, _eat_self=None, unsafe=False, **kwargs)	todo	unittest-mock-nc-make	awaiting re-review
+Lib/unittest/mock.py	465	507	NonCallableMock.__init__	__init__(self, spec=None, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, _spec_as_instance=False, _eat_self=None, unsafe=False, **kwargs)	todo	unittest-mock-nc-make	awaiting re-review
 Lib/unittest/mock.py	510	522	NonCallableMock.attach_mock	attach_mock(self, mock, attribute)	modelled	unittest-mock-parents	
 Lib/unittest/mock.py	525	531	NonCallableMock.mock_add_spec	mock_add_spec(self, spec, spec_set=False)	modelled	unittest-mock-parents	
-Lib/unittest/mock.py	534	571	NonCallableMock._mock_add_spec	_mock_add_spec(self, spec, spec_set, _spec_as_instance=False, _eat_self=False)	todo		
-Lib/unittest/mock.py	573	576	NonCallableMock._mock_extend_spec_methods	_mock_extend_spec_methods(self, spec_methods)	todo		
+Lib/unittest/mock.py	534	571	NonCallableMock._mock_add_spec	_mock_add_spec(self, spec, spec_set, _spec_as_instance=False, _eat_self=False)	todo	unittest-mock-nc-make	awaiting re-review
+Lib/unittest/mock.py	573	576	NonCallableMock._mock_extend_spec_methods	_mock_extend_spec_methods(self, spec_methods)	todo	unittest-mock-nc-make	awaiting re-review
 Lib/unittest/mock.py	578	588	NonCallableMock.__get_return_value	__get_return_value(self)	modelled	unittest-mock-values	
 Lib/unittest/mock.py	591	596	NonCallableMock.__set_return_value	__set_return_value(self, value)	modelled	unittest-mock-values	
 Lib/unittest/mock.py	604	607	NonCallableMock.__class__	__class__(self)	modelled	unittest-mock-values	
 Lib/unittest/mock.py	616	625	NonCallableMock.__get_side_effect	__get_side_effect(self)	modelled	unittest-mock-values	
 Lib/unittest/mock.py	627	633	NonCallableMock.__set_side_effect	__set_side_effect(self, value)	modelled	unittest-mock-values	
-Lib/unittest/mock.py	638	667	NonCallableMock.reset_mock	reset_mock(self, visited=None, *, return_value: bool=False, side_effect: bool=False)	todo		
-Lib/unittest/mock.py	670	689	NonCallableMock.configure_mock	configure_mock(self, /, **kwargs)	todo		
-Lib/unittest/mock.py	692	737	NonCallableMock.__getattr__	__getattr__(self, name)	todo		changed-in-3.15: candidates:calstat-calendar-module-getattr
-Lib/unittest/mock.py	740	765	NonCallableMock._extract_mock_name	_extract_mock_name(self)	todo		
-Lib/unittest/mock.py	767	785	NonCallableMock.__repr__	__repr__(self)	todo		
-Lib/unittest/mock.py	788	803	NonCallableMock.__dir__	__dir__(self)	todo		
-Lib/unittest/mock.py	806	845	NonCallableMock.__setattr__	__setattr__(self, name, value)	todo		
-Lib/unittest/mock.py	848	863	NonCallableMock.__delattr__	__delattr__(self, name)	todo		
+Lib/unittest/mock.py	638	667	NonCallableMock.reset_mock	reset_mock(self, visited=None, *, return_value: bool=False, side_effect: bool=False)	todo	unittest-mock-nc-use	awaiting re-review
+Lib/unittest/mock.py	670	689	NonCallableMock.configure_mock	configure_mock(self, /, **kwargs)	todo	unittest-mock-nc-use	awaiting re-review
+Lib/unittest/mock.py	692	737	NonCallableMock.__getattr__	__getattr__(self, name)	todo	unittest-mock-nc-attributes	awaiting re-review
+Lib/unittest/mock.py	740	765	NonCallableMock._extract_mock_name	_extract_mock_name(self)	todo	unittest-mock-nc-use	awaiting re-review
+Lib/unittest/mock.py	767	785	NonCallableMock.__repr__	__repr__(self)	todo	unittest-mock-nc-use	awaiting re-review
+Lib/unittest/mock.py	788	803	NonCallableMock.__dir__	__dir__(self)	todo	unittest-mock-nc-use	awaiting re-review
+Lib/unittest/mock.py	806	845	NonCallableMock.__setattr__	__setattr__(self, name, value)	todo	unittest-mock-nc-attributes	awaiting re-review
+Lib/unittest/mock.py	848	863	NonCallableMock.__delattr__	__delattr__(self, name)	todo	unittest-mock-nc-attributes	awaiting re-review
 Lib/unittest/mock.py	866	868	NonCallableMock._format_mock_call_signature	_format_mock_call_signature(self, args, kwargs)	modelled	unittest-mock-assert-calls	
 Lib/unittest/mock.py	871	876	NonCallableMock._format_mock_failure_message	_format_mock_failure_message(self, args, kwargs, action='call')	modelled	unittest-mock-assert-calls	
 Lib/unittest/mock.py	879	909	NonCallableMock._get_call_signature_from_name	_get_call_signature_from_name(self, name)	modelled	unittest-mock-call-matcher	
@@ -58,7 +58,7 @@ Lib/unittest/mock.py	967	986	NonCallableMock.assert_called_with	assert_called_wi
 Lib/unittest/mock.py	989	998	NonCallableMock.assert_called_once_with	assert_called_once_with(self, /, *args, **kwargs)	modelled	unittest-mock-assert-count	
 Lib/unittest/mock.py	1001	1043	NonCallableMock.assert_has_calls	assert_has_calls(self, calls, any_order=False)	todo	unittest-mock-assert-calls	awaiting re-review
 Lib/unittest/mock.py	1046	1059	NonCallableMock.assert_any_call	assert_any_call(self, /, *args, **kwargs)	modelled	unittest-mock-assert-calls	
-Lib/unittest/mock.py	1062	1097	NonCallableMock._get_child_mock	_get_child_mock(self, /, **kw)	todo		
+Lib/unittest/mock.py	1062	1097	NonCallableMock._get_child_mock	_get_child_mock(self, /, **kw)	todo	unittest-mock-nc-attributes	awaiting re-review
 Lib/unittest/mock.py	1100	1110	NonCallableMock._calls_repr	_calls_repr(self)	modelled	unittest-mock-call-lists	
 Lib/unittest/mock.py	1126	1134	_AnyComparer.__contains__	__contains__(self, item)	todo	unittest-mock-call-matcher	awaiting re-review
 Lib/unittest/mock.py	1137	1149	_try_iter	_try_iter(obj)	modelled	unittest-mock-values	

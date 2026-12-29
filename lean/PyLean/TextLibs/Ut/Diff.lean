@@ -21,6 +21,7 @@ import PyLean.TextLibs.Ut.Awaits
 import PyLean.TextLibs.Ut.DictPatch
 import PyLean.TextLibs.Ut.Magic
 import PyLean.TextLibs.Ut.Threading
+import PyLean.TextLibs.Ut.NcAttr
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -335,6 +336,25 @@ def ropAsync (j : Json) (s : String) (args : List V) : Except String (M V) := ma
   | "asyncDebug", _ => return asyncDebug
   | "del", [.str c] => return asyncDel c
   | s, _ => throw s
+/-- NonCallableMock, see Ut/Nc.lean and Ut/NcAttr.lean -/
+def ncArgs (j : Json) (k : V) : Except String NcArgs := do
+  match ← left j with | [a, b, c, d, e, f, g, h, i, l, m] => return ⟨a, b, c, d, e, f, g, h, i, l, m, names' k⟩ | _ => throw "NcArgs"
+def ropNc (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "ncNew", [c, k] => return ncNew c (← ncArgs j k)
+  | "ncInit", [o, k] => return ncInit o (← ncArgs j k)
+  | "specIn", [o, a, b] => do match ← left j with | [i, e] => return addSpecIn o a b i e | _ => throw s
+  | "extendSpec", [o, a] => return extendSpec o a
+  | "resetMock", [o] => do match ← left j with | [a, b, c] => return total fun w s => loopM (resetStep o a b c) 1000 (.start, .none) w s | _ => throw s
+  | "configure", [o, k] => return configure o (names' k)
+  | "getAttr", [o, .str n] => return getAttrU o n
+  | "mockName", [o] => return total fun w s => loopM (climbStep o) 1000 none w s
+  | "mockRepr", [o] => return mockRepr o
+  | "mockDir", [o, f] => return mockDir o f
+  | "setAttr", [o, .str n, v] => return setAttrU o n v
+  | "magicRun", [o, v, a, k] => return magicRun o v (a.members.getD []) (names' k)
+  | "delAttr", [o, .str n] => return delAttrU o n
+  | "childMock", [o, k] => return childMock o (names' k)
+  | s, _ => throw s
 def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "sentObjInit", [a] => return sentObjInit a
   | "sentRepr", [.str c] | "sentReduce", [.str c] => return sentObjText c
@@ -463,7 +483,7 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "any", [.str n, a] => return (if n = cs "__eq__" then anyEq a else if n = cs "__ne__" then anyNe a else anyText)
   | "checksigA", [d, g, a, k] => return checksigSelf d g (a.members.getD []) (names' k)
   | "checksigB", [g, a, k] => return checksig g (a.members.getD []) (names' k)
-  | s, _ => throw s
+  | s, args => ropNc j s args
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
