@@ -17,52 +17,52 @@ Lib/imaplib.py	401	434	IMAP4.readline	readline(self)	todo
 Lib/imaplib.py	437	440	IMAP4.send	send(self, data)	todo		
 Lib/imaplib.py	443	456	IMAP4.shutdown	shutdown(self)	todo		changed-in-3.15:
 Lib/imaplib.py	459	464	IMAP4.socket	socket(self)	todo		
-Lib/imaplib.py	471	485	IMAP4.recent	recent(self)	todo		
-Lib/imaplib.py	488	495	IMAP4.response	response(self, code)	todo		
-Lib/imaplib.py	502	522	IMAP4.append	append(self, mailbox, flags, date_time, message)	todo		
-Lib/imaplib.py	525	552	IMAP4.authenticate	authenticate(self, mechanism, authobject)	todo		
-Lib/imaplib.py	555	561	IMAP4.capability	capability(self)	todo		
-Lib/imaplib.py	564	569	IMAP4.check	check(self)	todo		
-Lib/imaplib.py	572	584	IMAP4.close	close(self)	todo		
-Lib/imaplib.py	587	593	IMAP4.copy	copy(self, message_set, new_mailbox)	todo		
-Lib/imaplib.py	596	601	IMAP4.create	create(self, mailbox)	todo		
-Lib/imaplib.py	604	609	IMAP4.delete	delete(self, mailbox)	todo		
-Lib/imaplib.py	611	617	IMAP4.deleteacl	deleteacl(self, mailbox, who)	todo		
-Lib/imaplib.py	619	629	IMAP4.enable	enable(self, capability)	todo		
-Lib/imaplib.py	631	642	IMAP4.expunge	expunge(self)	todo		
-Lib/imaplib.py	645	658	IMAP4.fetch	fetch(self, message_set, message_parts)	todo		
-Lib/imaplib.py	661	667	IMAP4.getacl	getacl(self, mailbox)	todo		
-Lib/imaplib.py	670	676	IMAP4.getannotation	getannotation(self, mailbox, entry, attribute)	todo		
-Lib/imaplib.py	679	687	IMAP4.getquota	getquota(self, root)	todo		
-Lib/imaplib.py	690	698	IMAP4.getquotaroot	getquotaroot(self, mailbox)	todo		
-Lib/imaplib.py	701	711	IMAP4.idle	idle(self, duration=None)	todo		
-Lib/imaplib.py	714	724	IMAP4.list	list(self, directory='', pattern='*')	todo		
-Lib/imaplib.py	727	740	IMAP4.login	login(self, user, password)	todo		
-Lib/imaplib.py	743	749	IMAP4.login_cram_md5	login_cram_md5(self, user, password)	todo		
-Lib/imaplib.py	752	765	IMAP4._CRAM_MD5_AUTH	_CRAM_MD5_AUTH(self, challenge)	todo		
-Lib/imaplib.py	768	778	IMAP4.logout	logout(self)	todo		
-Lib/imaplib.py	781	791	IMAP4.lsub	lsub(self, directory='', pattern='*')	todo		
-Lib/imaplib.py	793	799	IMAP4.myrights	myrights(self, mailbox)	todo		
-Lib/imaplib.py	801	808	IMAP4.namespace	namespace(self)	todo		
-Lib/imaplib.py	811	819	IMAP4.noop	noop(self)	todo		
-Lib/imaplib.py	822	831	IMAP4.partial	partial(self, message_num, message_part, start, length)	todo		
-Lib/imaplib.py	834	844	IMAP4.proxyauth	proxyauth(self, user)	todo		
-Lib/imaplib.py	847	853	IMAP4.rename	rename(self, oldmailbox, newmailbox)	todo		
-Lib/imaplib.py	856	872	IMAP4.search	search(self, charset, *criteria)	todo		
-Lib/imaplib.py	875	904	IMAP4.select	select(self, mailbox='INBOX', readonly=False)	todo		
-Lib/imaplib.py	907	913	IMAP4.setacl	setacl(self, mailbox, who, what)	todo		
-Lib/imaplib.py	916	921	IMAP4.setannotation	setannotation(self, mailbox, *args)	todo		
-Lib/imaplib.py	924	931	IMAP4.setquota	setquota(self, root, limits)	todo		
-Lib/imaplib.py	934	946	IMAP4.sort	sort(self, sort_criteria, charset, *search_criteria)	todo		
-Lib/imaplib.py	949	970	IMAP4.starttls	starttls(self, ssl_context=None)	todo		changed-in-3.15:
-Lib/imaplib.py	973	983	IMAP4.status	status(self, mailbox, names)	todo		
-Lib/imaplib.py	986	994	IMAP4.store	store(self, message_set, command, flags)	todo		
-Lib/imaplib.py	997	1002	IMAP4.subscribe	subscribe(self, mailbox)	todo		
-Lib/imaplib.py	1005	1015	IMAP4.thread	thread(self, threading_algorithm, charset, *search_criteria)	todo		
-Lib/imaplib.py	1018	1064	IMAP4.uid	uid(self, command, *args)	todo		
-Lib/imaplib.py	1067	1072	IMAP4.unsubscribe	unsubscribe(self, mailbox)	todo		
-Lib/imaplib.py	1075	1088	IMAP4.unselect	unselect(self)	todo		
-Lib/imaplib.py	1091	1106	IMAP4.xatom	xatom(self, name, *args)	todo		
+Lib/imaplib.py	471	485	IMAP4.recent	recent(self)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	488	495	IMAP4.response	response(self, code)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	502	522	IMAP4.append	append(self, mailbox, flags, date_time, message)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	525	552	IMAP4.authenticate	authenticate(self, mechanism, authobject)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	555	561	IMAP4.capability	capability(self)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	564	569	IMAP4.check	check(self)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	572	584	IMAP4.close	close(self)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	587	593	IMAP4.copy	copy(self, message_set, new_mailbox)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	596	601	IMAP4.create	create(self, mailbox)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	604	609	IMAP4.delete	delete(self, mailbox)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	611	617	IMAP4.deleteacl	deleteacl(self, mailbox, who)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	619	629	IMAP4.enable	enable(self, capability)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	631	642	IMAP4.expunge	expunge(self)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	645	658	IMAP4.fetch	fetch(self, message_set, message_parts)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	661	667	IMAP4.getacl	getacl(self, mailbox)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	670	676	IMAP4.getannotation	getannotation(self, mailbox, entry, attribute)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	679	687	IMAP4.getquota	getquota(self, root)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	690	698	IMAP4.getquotaroot	getquotaroot(self, mailbox)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	701	711	IMAP4.idle	idle(self, duration=None)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	714	724	IMAP4.list	list(self, directory='', pattern='*')	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	727	740	IMAP4.login	login(self, user, password)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	743	749	IMAP4.login_cram_md5	login_cram_md5(self, user, password)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	752	765	IMAP4._CRAM_MD5_AUTH	_CRAM_MD5_AUTH(self, challenge)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	768	778	IMAP4.logout	logout(self)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	781	791	IMAP4.lsub	lsub(self, directory='', pattern='*')	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	793	799	IMAP4.myrights	myrights(self, mailbox)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	801	808	IMAP4.namespace	namespace(self)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	811	819	IMAP4.noop	noop(self)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	822	831	IMAP4.partial	partial(self, message_num, message_part, start, length)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	834	844	IMAP4.proxyauth	proxyauth(self, user)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	847	853	IMAP4.rename	rename(self, oldmailbox, newmailbox)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	856	872	IMAP4.search	search(self, charset, *criteria)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	875	904	IMAP4.select	select(self, mailbox='INBOX', readonly=False)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	907	913	IMAP4.setacl	setacl(self, mailbox, who, what)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	916	921	IMAP4.setannotation	setannotation(self, mailbox, *args)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	924	931	IMAP4.setquota	setquota(self, root, limits)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	934	946	IMAP4.sort	sort(self, sort_criteria, charset, *search_criteria)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	949	970	IMAP4.starttls	starttls(self, ssl_context=None)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	973	983	IMAP4.status	status(self, mailbox, names)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	986	994	IMAP4.store	store(self, message_set, command, flags)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	997	1002	IMAP4.subscribe	subscribe(self, mailbox)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1005	1015	IMAP4.thread	thread(self, threading_algorithm, charset, *search_criteria)	todo	imaplib-lookups	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1018	1064	IMAP4.uid	uid(self, command, *args)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1067	1072	IMAP4.unsubscribe	unsubscribe(self, mailbox)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1075	1088	IMAP4.unselect	unselect(self)	todo	imaplib-session	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1091	1106	IMAP4.xatom	xatom(self, name, *args)	todo	imaplib-verbs	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1113	1142	IMAP4._append_untagged	_append_untagged(self, typ, dat)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1145	1148	IMAP4._check_bye	_check_bye(self)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1151	1231	IMAP4._command	_command(self, name, *args)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im

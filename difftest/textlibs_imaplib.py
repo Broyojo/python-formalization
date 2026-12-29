@@ -8,6 +8,7 @@ As in textlibs_xmlrpcserver.py: the real function runs with each call of the out
 import collections
 import importlib.util
 import imaplib
+import hmac  # noqa: F401, for sys.modules
 import sys
 import types
 import warnings
@@ -24,13 +25,16 @@ V = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(V)
 SEEN = collections.Counter()
 xs_val = X.val
+SELVES = V.IMAP4, V._Authenticator
 me = object()
 
 
 def val(x):
     if type(x) is types.MethodType and type(x.__self__) is Process:
         return {"m": "process"}
-    if issubclass(type(x), (V.IMAP4, V._Authenticator)):
+    if type(x) is types.MethodType and issubclass(type(x.__self__), V.IMAP4):
+        return {"m": "self." + x.__name__}
+    if issubclass(type(x), SELVES):
         return {"m": "self"}
     if type(x) is Date:
         return {"m": x.name}
@@ -83,6 +87,9 @@ class It(X.It):
         pair = self.w.pair
         x = self.w.call("[]", (pair, self), {}, lambda w: w.rng.choice(pair))
         return 0 if x is pair[0] else 1
+
+    __ne__ = lambda self, o: self.w.call("!=", (self, o), {}, X.truth)
+    __contains__ = lambda self, x: self.w.call("in", (x, self), {}, X.truth)
 
     def compare(self, sign, o):
         """A member of the tuple of the three macros stands on the left."""
@@ -386,7 +393,7 @@ def op_getattr(w):
 
 X.in_module = lambda: sys._getframe(2).f_code.co_filename == V.__file__
 E = V.IMAP4
-CALLED = ["_get_line", "_match", "send", "read", "readline", "_mesg", "_log", "print_log", "_append_untagged", "_check_bye", "_new_tag", "_command", "_command_complete", "_get_tagged_response", "_get_response", "capability", "_get_capabilities"]
+CALLED = ["_get_line", "_match", "send", "read", "readline", "_mesg", "_log", "print_log", "_append_untagged", "_check_bye", "_new_tag", "_command", "_command_complete", "_get_tagged_response", "_get_response", "capability", "_get_capabilities", "_simple_command", "_untagged_response", "_astring", "_quote", "_sequence_set", "_fetch_parts", "_set_quote", "_list_mailbox", "_atom", "noop", "authenticate", "shutdown", "_refresh_capabilities", "_mode_utf8", "_close_imaplib_file", "_dump_ur"]
 DICTS = ("untagged_responses", "tagged_commands")
 KEYS = ["OK", "NO", "BAD", "BYE", "READ-ONLY", "CAPABILITY", "FETCH", "a"]
 
@@ -420,6 +427,8 @@ class Mo(It):
 
 class Tool(It):
     """A socket, a pattern, a line"""
+    wrap_socket, makefile, hexdigest = method("wrap_socket", lambda w: tool(w)), method("makefile"), method("hexdigest", lambda w: w.rng.choice(["0a", "", 5]) if w.rng.random() < .8 else tool(w))
+    process = property(lambda self: self.w.call(".process", (self,), {}, thing))
     match, gettimeout, settimeout, endswith, append = method("match", lambda w: None if w.rng.random() < .4 else Mo(w)), method("gettimeout"), method("settimeout"), method("endswith", X.truth), method("append")
     decode = method("decode", lambda w: w.rng.choice(WORDS))
     __format__ = lambda self, spec: self.w.call("format", (self,), {}, lambda w: w.rng.choice(WORDS))
@@ -428,7 +437,7 @@ class Tool(It):
 
     def compare(self, sign, o):
         """A state of the table stands on the left of the state of self, and the type of the last response on the left of the new type."""
-        return self.w.call(sign, (o, self), {}, X.truth) if sign == "==" and (self.w.op == "command" or self is self.w.right) else super().compare(sign, o)
+        return self.w.call(sign, (o, self), {}, X.truth) if sign == "==" and (self.w.op in ("command", "uid") or self is self.w.right) else super().compare(sign, o)
 
 
 class Process:
@@ -511,7 +520,9 @@ STATE = {"debug": lambda w: w.rng.choice([0, 0, 0, 1, 3, 4, 4, 5, 5, 5, 6, True]
          "tagpre": lambda w: b"AA" if w.rng.random() < .9 else value(w), "tagnum": lambda w: w.rng.choice([0, 1, 2, 9, 10 ** 20, 10 ** 4299, 10 ** 4300]) if w.rng.random() < .93 else value(w), "mo": lambda w: None if w.rng.random() < .3 else Mo(w), "_idle_responses": queue,
          "state": lambda w: w.rng.choice(["AUTH", "SELECTED", "NONAUTH", "SELECTED"]) if w.rng.random() < .95 else value(w), "literal": lambda w: None if w.rng.random() < .4 else Process(w).process if w.rng.random() < .45 else literal(w), "is_readonly": X.truth, "utf8_enabled": X.truth,
          "continuation_response": dataish, "tagre": pattern, "Literal": pattern, "Untagged_status": pattern, "sock": lambda w: None if w.rng.random() < .3 else tool(w)}
-KEPT = [*STATE, "capabilities"]
+STATE |= {"capabilities": lambda w: tuple(w.rng.sample(["ENABLE", "STARTTLS", "IMAP4REV1"], w.rng.randrange(1, 4))) if w.rng.random() < .9 else w.rng.choice([(), ["ENABLE", "STARTTLS"], "ENABLE STARTTLS", "", None, {"ENABLE": 1}, {}, b"ENABLE", tool(w), tool(w)]), "user": lambda w: w.rng.choice(["me", "é", b"me", None]) if w.rng.random() < .8 else value(w),
+          "password": lambda w: w.rng.choice(["pw", "é", "\ud800", b"pw", bytearray(b"pw"), None]) if w.rng.random() < .85 else value(w), "host": thing, "_tls_established": lambda w: False if w.rng.random() < .85 else X.truth(w)}
+KEPT = [*STATE, "_imaplib_file"]
 
 
 class Socketed(M.World):
@@ -538,10 +549,12 @@ class Socketed(M.World):
             give = lambda w: r.choice([None, None, b"* OK", b"AA1 OK"]) if r.random() < .9 else tool(w)
         elif n == "_new_tag":
             give = lambda w: b"AA1" if r.random() < .95 else value(w)
-        elif n in ("_get_tagged_response", "capability"):
-            give = lambda w: (r.choice(["OK", "NO", "BAD", "BAD"]) if r.random() < .93 else tool(w), [None] if r.random() < .2 else [dataish(w) for _ in range(r.randrange(3))] if r.random() < .85 else tool(w)) if r.random() < .93 else r.choice([(), ("a",), ("a", "b", "c"), None, 5, ["OK", [b"a"]]])
+        elif n in ("_get_tagged_response", "capability", "_simple_command", "_untagged_response", "noop") and w.op != "simple":
+            give = lambda w: (r.choice(["OK", "OK", "OK", "NO", "BAD", "BAD"]) if r.random() < .93 else tool(w), [None] if r.random() < .2 else [dataish(w) for _ in range(r.randrange(3))] if r.random() < .85 else tool(w)) if r.random() < .93 else r.choice([(), ("a",), ("a", "b", "c"), None, 5, ["OK", [b"a"]]])
         else:
             give = tool if n in ("_command", "_command_complete") else dataish
+        if n == "_simple_command" and w.op == "select" and r.random() < .6 and "untagged_responses" in vars(o):
+            change = "untagged_responses", {k: [dataish(w)] for k in r.sample(["READ-ONLY", "EXISTS", "FLAGS"], r.randrange(4))}
         w.short = w.short or r.random() < .3
         bad, w.bad = w.bad, .2 if exc and n != "_get_response" else w.bad
         try:
@@ -588,6 +601,8 @@ def machine(f, args, fields, defaults=()):
         for n in ["debug", "_encoding", *fields]:
             if r.random() < .985:
                 vars(o)[n] = STATE[n](w)
+        if f == "uid" and r.random() < .7:
+            o.state = "SELECTED"
         attrs = [["self." + n, val(v)] for n, v in vars(o).items() if n != "w"]
         names = [(V, "bytes", made_bytes(w)), (V, "isinstance", isinstance_(w)), (V, "str", to_text(w))] if f in ("_command", "_new_tag") else [(V, "str", to_text(w))]
         if f == "_append_untagged":
@@ -599,6 +614,18 @@ def machine(f, args, fields, defaults=()):
             attrs.append(["Commands", val(table)])
         if f == "_get_response":
             names += [(V, "int", to_int(w)), (V, "_paren_depth", w.fn("_paren_depth", lambda w: r.choice([0, 1, 1, 2, -1]) if r.random() < .95 else value(w))), *((V, n, M.Function(n)) for n in ("Untagged_response", "Continuation", "Response_code"))]
+        if f in TABLED:
+            table = dict(r.sample(list(V.Commands.items()), 4)) | {n: V.Commands[n] for n in ("COPY", "FETCH", "STORE", "SORT", "THREAD", "SEARCH")}
+            names.append((V, "Commands", table))
+            attrs.append(["Commands", val(table)])
+            w.table = table
+        if f == "starttls":
+            have = r.random() < .95
+            names += [(V, "HAVE_SSL", have), (V, "ssl", types.SimpleNamespace(_create_stdlib_context=w.fn("ssl._create_stdlib_context", tool)))]
+            attrs.append(["HAVE_SSL", have])
+        if f == "_CRAM_MD5_AUTH":
+            names = [(V, "isinstance", isinstance_(w)), (sys.modules["hmac"], "HMAC", w.fn("hmac.HMAC", tool, [ValueError, ValueError, TypeError]))]
+        names += {"append": [(V, "Time2Internaldate", w.fn("Time2Internaldate", thing))], "authenticate": [(V, "_Authenticator", w.fn("_Authenticator", tool))], "idle": [(V, "Idler", w.fn("Idler", tool))]}.get(f, [])
         a = args(w)
         w.right = a[0] if f == "_append_untagged" else None
         left = [None if r.random() < .4 else [g(w)] for _, g in defaults]
@@ -613,6 +640,9 @@ def machine(f, args, fields, defaults=()):
             return x
         return a, run, attrs, left, (o, KEPT)
     return op
+
+
+TABLED = ("uid", "xatom")
 
 
 def named(w):
@@ -641,6 +671,56 @@ MACHINE = {"match": machine("_match", lambda w: [tool(w), bits(w)], ["mo"]), "ne
            "tagged": machine("_get_tagged_response", lambda w: [w.rng.choice([b"AA1", b"AA2"]) if w.rng.random() < .95 else value(w)], [UR, TC], [("expect_bye", X.truth)]), "untagged": machine("_untagged_response", lambda w: [typ(w), dataish(w), w.rng.choice(KEYS) if w.rng.random() < .93 else value(w)], [UR])}
 
 
+def words_of(n):
+    """n things for a command"""
+    return lambda w: [thing(w) if w.rng.random() < .6 else tool(w) for _ in range(n)]
+
+
+def and_more(n):
+    return lambda w: words_of(n)(w) + words_of(w.rng.randrange(3))(w)
+
+
+def perhaps(n):
+    """The first of the n things is None now and then."""
+    return lambda w: [None if w.rng.random() < .3 else thing(w)] + and_more(n - 1)(w)
+
+
+def cased(w):
+    """The name of a command as a caller writes it"""
+    r = w.rng
+    return r.choice(["copy", "Fetch", "STORE", "sort", "thread", "SEARCH", "search", "expunge", "nope", "\ufb01", ""]) if r.random() < .93 else r.choice([b"copy", None, 5, tool(w)])
+
+
+def uid_args(w):
+    r = w.rng
+    c = cased(w)
+    n = {"copy": 2, "Fetch": 2, "STORE": 3, "sort": 3, "thread": 3}.get(c, 1) if type(c) is str else 1
+    n = n if r.random() < .8 else r.randrange(5)
+    return [c, *([thing(w), None if r.random() < .5 else thing(w), *words_of(3)(w)][:n])]
+
+
+def message(w):
+    r = w.rng
+    w.octets = lambda w: b"".join(r.choice([b"a", b"\r", b"\n", b"\r\n", b"", b"\xff"]) for _ in range(r.randrange(8)))
+    return w.octets(w) if r.random() < .8 else bytearray(w.octets(w)) if r.random() < .4 else r.choice(["a\r", None, tool(w), Word(w, "a")])
+
+
+def upper_name(w):
+    r = w.rng
+    return r.choice(["flags", "RECENT", "\ufb01\xdf", "", b"flags", bytearray(b"a")]) if r.random() < .85 else tool(w)
+
+
+CALLS = {n: (n, k, []) for k, l in {0: "check capability expunge namespace recent logout close unselect", 1: "create delete proxyauth subscribe unsubscribe getacl getquota myrights getquotaroot", 2: "copy deleteacl rename fetch setquota status login", 3: "setacl getannotation store", 4: "partial"}.items() for n in l.split()}
+for _n, (_f, _k, _s) in CALLS.items():
+    MACHINE[_n] = machine(_f, words_of(_k), _s)
+MACHINE |= {"noop": machine("noop", lambda w: [], [UR]), "enable": machine("enable", lambda w: [w.rng.choice(["UTF8=ACCEPT", "utf8=accept", "x utf8=accept y", "CONDSTORE", b"UTF8=ACCEPT", None, {}]) if w.rng.random() < .85 else tool(w)], ["capabilities"]),
+            "cram": machine("_CRAM_MD5_AUTH", words_of(1), ["user", "password"]), "loginCram": machine("login_cram_md5", words_of(2), []), "authenticate": machine("authenticate", lambda w: [upper_name(w), thing(w)], []), "responseC": machine("response", lambda w: [upper_name(w)], []),
+            "appendC": machine("append", lambda w: [*words_of(3)(w), message(w)], []), "setannotation": machine("setannotation", and_more(1), []), "search": machine("search", perhaps(1), ["utf8_enabled"]), "sort": machine("sort", lambda w: [thing(w), *perhaps(1)(w)], []),
+            "thread": machine("thread", lambda w: [thing(w), *perhaps(1)(w)], []), "uid": machine("uid", uid_args, ["state"]), "xatom": machine("xatom", lambda w: [cased(w), *words_of(w.rng.randrange(3))(w)], ["state"]),
+            "list": machine("list", lambda w: [], [], [("directory", thing), ("pattern", thing)]), "lsub": machine("lsub", lambda w: [], [], [("directory", thing), ("pattern", thing)]), "idle": machine("idle", lambda w: [], [], [("duration", thing)]),
+            "select": machine("select", lambda w: [], [UR, "is_readonly", "state"], [("mailbox", thing), ("readonly", X.truth)]), "starttls": machine("starttls", lambda w: [], ["_tls_established", "capabilities", "sock", "host"], [("ssl_context", lambda w: None if w.rng.random() < .3 else tool(w))])}
+
+
 def quotable(w):
     w.octets = bytes_of
     return data(w)
@@ -648,12 +728,13 @@ def quotable(w):
 
 OPS = {"parenDepth": op_parenDepth, "atom": helper("_atom", thing), "sequenceSet": helper("_sequence_set", thing), "setQuote": helper("_set_quote", letters), "fetchParts": helper("_fetch_parts", letters), "quote": helper("_quote", quotable), "astring": helper("_astring", quotable), "listMailbox": helper("_list_mailbox", quotable),
        "authInit": auth("__init__", thing), "authProcess": auth("process", thing), "authEncode": auth("encode", sent), "authDecode": auth("decode", thing), "internaldate": op_internaldate, "int2AP": op_int2AP, "parseFlags": op_parseFlags, "time2": op_time2, "getattr": op_getattr, **MACHINE}
-WEIGHTS = {"atom": 1, "sequenceSet": 1, "authInit": 1, "authDecode": 1, "time2": 14, "internaldate": 7, "parenDepth": 6, "astring": 6, "listMailbox": 6, "parseFlags": 5, "authEncode": 5, "response": 16, "command": 14, "append": 7, "tagged": 5, "complete": 4, "getLine": 4}
+WEIGHTS = {"uid": 14, "starttls": 7, "select": 8, "appendC": 7, "cram": 5, "enable": 5, "login": 5, "authenticate": 5, "atom": 1, "sequenceSet": 1, "authInit": 1, "authDecode": 1, "time2": 14, "internaldate": 7, "parenDepth": 6, "astring": 6, "listMailbox": 6, "parseFlags": 5, "authEncode": 5, "response": 16, "command": 14, "append": 7, "tagged": 5, "complete": 4, "getLine": 4}
 
 
 def gen_case(rng):
     op = rng.choices(list(OPS), [WEIGHTS.get(n, 3) for n in OPS])[0]
     w = X.NOW[0] = M.World(rng)
+    w.table = None
     w.op, w.once, w.words, w.pair, w.octets, w.part, w.member = op, False, False, None, bytes_of, flat, letters
     M.start(w)
     M.MADE[0] = False
@@ -680,6 +761,9 @@ def gen_case(rng):
     finally:
         sys.set_int_max_str_digits(0)
     names, now = (["the missing key"], [missing]) if op in MACHINE else ([], [])
+    if w.table is not None:
+        names.append("Commands")
+        now.append([val(w.table)])
     for o, fields in holder:
         names += ["self." + n for n in fields]
         now += [[val(vars(o)[n])] if n in vars(o) else None for n in fields]

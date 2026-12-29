@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Xs.Diff
 import PyLean.TextLibs.Im.Dates
 import PyLean.TextLibs.Im.Answer
+import PyLean.TextLibs.Im.Calls
 
 /-! `im.` difftest cases, see difftest/textlibs_imaplib.py; as Xs/Diff.lean -/
 
@@ -8,6 +9,7 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im
 
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
+set_option maxHeartbeats 1000000 in
 def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let l ← left j
   match s, args, l with
@@ -40,6 +42,52 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "response", _, [t] => return getResponse 60 (dflt t (.bool false))
   | "tagged", [t], [e] => return getTagged t (dflt e (.bool false)) 60
   | "untagged", [t, d, n], _ => return untaggedResponse t d n
+  | "check", [], _ => return check
+  | "noop", [], _ => return noop
+  | "capability", [], _ => return capability
+  | "expunge", [], _ => return expunge
+  | "namespace", [], _ => return namespace_
+  | "recent", [], _ => return recent
+  | "logout", [], _ => return logout
+  | "close", [], _ => return (leaving "CLOSE")
+  | "unselect", [], _ => return (leaving "UNSELECT")
+  | "create", [a], _ => return create a
+  | "delete", [a], _ => return delete a
+  | "proxyauth", [a], _ => return proxyauth a
+  | "subscribe", [a], _ => return subscribe a
+  | "unsubscribe", [a], _ => return unsubscribe a
+  | "getacl", [a], _ => return getacl a
+  | "getquota", [a], _ => return getquota a
+  | "myrights", [a], _ => return myrights a
+  | "getquotaroot", [a], _ => return getquotaroot a
+  | "enable", [a], _ => return enable a
+  | "cram", [a], _ => return cramAuth a
+  | "copy", [a, b], _ => return copy a b
+  | "deleteacl", [a, b], _ => return deleteacl a b
+  | "rename", [a, b], _ => return rename a b
+  | "fetch", [a, b], _ => return fetch a b
+  | "setquota", [a, b], _ => return setquota a b
+  | "status", [a, b], _ => return status a b
+  | "login", [a, b], _ => return login a b
+  | "authenticate", [a, b], _ => return authenticate a b
+  | "loginCram", [a, b], _ => return loginCram a b
+  | "setacl", [a, b, c], _ => return setacl a b c
+  | "getannotation", [a, b, c], _ => return getannotation a b c
+  | "store", [a, b, c], _ => return store_ a b c
+  | "partial", [a, b, c, d], _ => return partial_ a b c d
+  | "appendC", [a, b, c, d], _ => return append a b c d
+  | "responseC", [a], _ => return response a
+  | "setannotation", a :: l, _ => return setannotation a l
+  | "search", a :: l, _ => return search a l
+  | "sort", a :: b :: l, _ => return sort a b l
+  | "thread", a :: b :: l, _ => return thread a b l
+  | "uid", a :: l, _ => return uid a l
+  | "xatom", a :: l, _ => return xatom a l
+  | "list", _, [a, b] => return boxesA "LIST" a b
+  | "lsub", _, [a, b] => return boxesA "LSUB" a b
+  | "idle", _, [a] => return idle a
+  | "select", _, [a, b] => return select (dflt a (st "INBOX")) (dflt b (.bool false))
+  | "starttls", _, [a] => return starttls (dflt a .none)
   | _, _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
