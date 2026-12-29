@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Dt.Diff
-import PyLean.TextLibs.Pyd.Text
+import PyLean.TextLibs.Pyd.Kinds
 
 /-! `pyd.` difftest cases, see difftest/textlibs_pydoc.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -7,7 +7,7 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Pd
 
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
-def rop (_ : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "pathDirs", _ => return pathDirs
   | "docOf", [o] => return docOf o
   | "getDoc", [o] => return getDoc o
@@ -18,6 +18,13 @@ def rop (_ : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "replace", t :: l => return replaceM t l
   | "cram", [t, n] => return cram t n
   | "stripId", [t] => return stripId t
+  | "isData", [o] => return isData o
+  | "isBound", [o] => return isBound o
+  | "allMethods", [o] => return allMethods o
+  | "splitList", [l, p] => return splitList l p
+  | "visible", [n] => do match ← left j with | [a, b] => return visibleNameA n a b | _ => throw s
+  | "classify", [o] => return classify o
+  | "sortAttrs", [a, o] => return sortAttrs a o
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

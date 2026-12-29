@@ -4,7 +4,9 @@
 
 As in textlibs_doctest.py: the real function runs with each call of the outside replaced by one that writes down its name and arguments, gives or raises something made at random, and now and then changes an attribute. The model gets the arguments, the attributes and what each call gave, and must make the same calls with the same arguments and have the same outcome."""
 
+import __future__
 import collections
+import inspect
 import types
 import warnings
 from annotationlib import Format
@@ -15,7 +17,7 @@ import common
 import textlibs_doctest as DT
 import textlibs_pdbout as P
 from textlibs_doctest import Ob, module, pieces, thing
-from textlibs_pdbout import Patch
+from textlibs_pdbout import Left, Patch, given
 
 SEEN = collections.Counter()
 doc_val = DT.val
@@ -24,6 +26,8 @@ doc_val = DT.val
 def val(x):
     if x is Format.STRING:
         return {"m": "Format.STRING"}
+    if x is __future__:
+        return {"m": "__future__"}
     return doc_val(x)
 
 
@@ -187,8 +191,131 @@ def op_stripId(w):
     return [t], None, [], lambda: D.stripid(t)
 
 
+YES = [True, True, 1, "x", False, False, False, 0, None, ""]
+
+
+def truth(w):
+    return w.rng.choice([*YES, Ob(w)])
+
+
+def asking(w, *names, give=truth, exc=None):
+    """The functions of inspect, each with its own name"""
+    return Patch((D, "inspect", types.SimpleNamespace(**{n: w.fn("inspect." + n, give, exc) for n in names})))
+
+
+def op_isData(w):
+    o = thing(w)
+    w.bad = .03
+    rare = lambda w: w.rng.random() < .2 and truth(w)
+
+    def run():
+        with asking(w, "ismodule", "isclass", "isroutine", "isframe", "istraceback", "iscode", give=rare):
+            return D.isdata(o)
+    return [o], None, [], run
+
+
+def op_isBound(w):
+    o = thing(w)
+
+    def run():
+        with asking(w, "ismethod", "isbuiltin", "ismodule"), Patch((D, "getattr", w.fn("getattr", thing))):
+            return D._is_bound_method(o)
+    return [o], None, [], run
+
+
+KEYS = ["a", "b", "__init__", "é", "", "x" * 90, "c"]
+
+
+def op_allMethods(w):
+    r = w.rng
+    o = thing(w) if r.random() < .1 else Ob(w)
+    w.bad = r.choice([0, 0, .05])
+    if isinstance(o, Ob):
+        o.gives = {"__bases__": lambda w: tuple(Ob(w) for _ in range(r.randrange(4)))}
+    some = lambda w: r.sample(KEYS, r.randrange(5))
+
+    def run():
+        # the function asks for itself by its global name
+        real = D.allmethods
+        with Patch((D, "inspect", types.SimpleNamespace(isroutine=inspect.isroutine, getmembers=w.fn("inspect.getmembers", lambda w: [(n, thing(w)) for n in sorted(some(w))]))), (D, "getattr", w.fn("getattr", thing, [AttributeError])), (D, "allmethods", w.fn("allmethods", lambda w: {n: thing(w) for n in some(w)}))):
+            return real(o)
+    return [o], None, [], run
+
+
+def op_splitList(w):
+    r = w.rng
+    w.bad = r.choice([0, .05])
+    l, p = [thing(w) for _ in range(r.randrange(7))], w.obj()
+    f = lambda x: w.call("call", (p, x), {}, truth)
+    return [l, p], None, [], lambda: D._split_list(l, f)
+
+
+HIDDEN = ["__author__", "__builtins__", "__credits__", "__date__", "__doc__", "__file__", "__spec__", "__loader__", "__module__", "__name__", "__package__", "__path__", "__qualname__", "__slots__", "__version__", "__static_attributes__", "__firstlineno__", "__annotate_func__", "__annotations_cache__"]
+SHOWN = ["__init__", "__all__", "__annotations__", "__dict__", "__", "___", "_", "_x", "__x", "x__", "x", "", "é", "_fields", "_asdict", "__x_", "annotations_", "__doc", "__Doc__"]
+FEATURES = ["nested_scopes", "generators", "division", "absolute_import", "with_statement", "print_function", "unicode_literals", "barry_as_FLUFL", "generator_stop", "annotations"]
+
+
+class Holder(Ob):
+    """An `__all__` that is asked for its members"""
+
+    def __contains__(self, x):
+        return bool(self.w.call("in", (x, self), {}, lambda w: w.rng.random() < .5))
+
+
+def op_visible(w):
+    r = w.rng
+    name = textish(w, r.choice(r.choice([HIDDEN, SHOWN, SHOWN, FEATURES])))
+    names = [n for n in [name] if r.random() < .5] + r.sample([*SHOWN, *FEATURES, None, 1], r.randrange(5))
+
+    def some(w, n):
+        if n == "obj":
+            return r.choice([None, __future__, w.obj(), w.obj(), w.obj()])
+        return r.choice([None, names, names, names, tuple(names), "xy annotations _x __x", 5, True, Holder(w)])
+    left, call = given(w, "all", "obj", some=some)
+
+    def run():
+        with Patch((D, "hasattr", w.fn("hasattr", lambda w: r.random() < .5)), (D, "getattr", w.fn("getattr", thing)), (D, "isinstance", lambda a, b: w.call("isinstance", (a, b), {}, lambda w: r.random() < .5))):
+            return call(D.visiblename, name)
+    return Left([name], *left), None, [], run
+
+
+KINDS = ["method", "method", "data", "data descriptor", "property", "class method", "static method", "readonly property", ""]
+
+
+def op_classify(w):
+    r = w.rng
+    o = thing(w)
+    w.bad = r.choice([0, 0, .05])
+
+    def value(w):
+        v = thing(w)
+        if isinstance(v, Ob):
+            v.gives = {"fset": lambda w: r.choice([None, None, thing(w)])}
+        return v
+
+    def run():
+        with Patch((D, "inspect", types.SimpleNamespace(classify_class_attrs=w.fn("inspect.classify_class_attrs", lambda w: [(r.choice(KEYS), r.choice(KINDS), thing(w), value(w)) for _ in range(r.randrange(6))]), isdatadescriptor=w.fn("inspect.isdatadescriptor", truth))),
+                   (D, "isinstance", lambda a, b: w.call("isinstance", (a, b), {}, truth)), (D, "_is_bound_method", w.fn("_is_bound_method", truth))):
+            return D.classify_class_attrs(o)
+    return [o], None, [], run
+
+
+def op_sortAttrs(w):
+    r = w.rng
+    names = ["a", "b", "c", "B", "ab", "", "é", "_x", "a", "b"]
+    attrs = [(r.choice(names), r.choice(KINDS), i, thing(w)) for i in range(r.randrange(8))]
+    before = list(attrs)
+    fields = lambda w: r.choice([None, 5, True, "", "cab", "aba", Ob(w), []] if r.random() < .3 else [[r.choice([*names, "z", None, 1, *([[], {}] if r.random() < .1 else [])]) for _ in range(r.randrange(7))]])
+
+    def run():
+        with Patch((D, "getattr", w.fn("getattr", fields))):
+            return D.sort_attributes(attrs, o), attrs
+    o = thing(w)
+    return [before, o], None, [], run
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
+WEIGHTS = {"visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
 
 
 def gen_case(rng):

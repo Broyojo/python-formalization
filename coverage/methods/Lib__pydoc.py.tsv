@@ -6,16 +6,16 @@ Lib/pydoc.py	141	148	splitdoc	splitdoc(doc)	todo	pydoc-getdoc	awaiting re-review
 Lib/pydoc.py	150	169	_getargspec	_getargspec(object)	todo	pydoc-names	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	171	176	classname	classname(object, modname)	todo	pydoc-names	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	178	189	parentname	parentname(object, modname)	todo	pydoc-names	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	191	195	isdata	isdata(object)	todo		
+Lib/pydoc.py	191	195	isdata	isdata(object)	todo	pydoc-kinds	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	197	202	replace	replace(text, *pairs)	todo	pydoc-text	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	204	210	cram	cram(text, maxlen)	todo	pydoc-text	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	213	216	stripid	stripid(text)	todo	pydoc-text	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	218	228	_is_bound_method	_is_bound_method(fn)	todo		
-Lib/pydoc.py	231	239	allmethods	allmethods(cl)	todo		
-Lib/pydoc.py	241	256	_split_list	_split_list(s, predicate)	todo		
-Lib/pydoc.py	260	284	visiblename	visiblename(name, all=None, obj=None)	todo		changed-in-3.15:
-Lib/pydoc.py	286	297	classify_class_attrs	classify_class_attrs(object)	todo		
-Lib/pydoc.py	299	309	sort_attributes	sort_attributes(attrs, object)	todo		
+Lib/pydoc.py	218	228	_is_bound_method	_is_bound_method(fn)	todo	pydoc-kinds	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	231	239	allmethods	allmethods(cl)	todo	pydoc-kinds	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	241	256	_split_list	_split_list(s, predicate)	todo	pydoc-kinds	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	260	284	visiblename	visiblename(name, all=None, obj=None)	todo	pydoc-visible	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	286	297	classify_class_attrs	classify_class_attrs(object)	todo	pydoc-visible	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	299	309	sort_attributes	sort_attributes(attrs, object)	todo	pydoc-visible	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	313	321	ispackage	ispackage(path)	todo		
 Lib/pydoc.py	323	346	source_synopsis	source_synopsis(file)	todo		
 Lib/pydoc.py	348	385	synopsis	synopsis(filename, cache={})	todo		
