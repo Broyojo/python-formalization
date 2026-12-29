@@ -24,6 +24,8 @@ inductive Red
   | encode (latin1 : Bytes)
   | ofBytes (type : String) (b : Bytes)
   | ofList (type : String) (items : List Nat)
+  /-- `type(x)`, for None, Ellipsis and NotImplemented -/
+  | typeOf (x : Nat)
   deriving DecidableEq, Repr
 structure View where
   contiguous : Bool
