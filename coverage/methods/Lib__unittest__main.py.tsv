@@ -1,14 +1,14 @@
 file	line	endline	name	signature	status	entry	note
 Lib/unittest/main.py	30	44	_convert_name	_convert_name(name)	modelled	unittest-main-names	
 Lib/unittest/main.py	46	47	_convert_names	_convert_names(names)	modelled	unittest-main-names	
-Lib/unittest/main.py	50	53	_convert_select_pattern	_convert_select_pattern(pattern)	todo	unittest-main-names	awaiting re-review: a dict with an object among its keys is one question `in`; '*%s*' % of a subclass of tuple takes its members; selectPattern_wrong5 refutes any(k == '*' for k in pattern), wrong6 '*%s*' % (pattern,)
-Lib/unittest/main.py	66	104	TestProgram.__init__	__init__(self, module='__main__', defaultTest=None, argv=None, testRunner=None, testLoader=loader.defaultTestLoader, exit=True, verbosity=1, failfast=None, catchbreak=None, buffer=None, warnings=None, *, tb_locals=False, durations=None)	todo	unittest-main-arguments	awaiting re-review: isinstance(module, str) is asked, and an object for which it is true is imported, its split asked; prog_wrong8 refutes type(module) is str
+Lib/unittest/main.py	50	53	_convert_select_pattern	_convert_select_pattern(pattern)	modelled	unittest-main-names	
+Lib/unittest/main.py	66	104	TestProgram.__init__	__init__(self, module='__main__', defaultTest=None, argv=None, testRunner=None, testLoader=loader.defaultTestLoader, exit=True, verbosity=1, failfast=None, catchbreak=None, buffer=None, warnings=None, *, tb_locals=False, durations=None)	modelled	unittest-main-arguments	
 Lib/unittest/main.py	106	113	TestProgram._print_help	_print_help(self, *args, **kwargs)	modelled	unittest-main-parsers	
-Lib/unittest/main.py	115	142	TestProgram.parseArgs	parseArgs(self, argv)	todo	unittest-main-arguments	awaiting re-review: isinstance(self.defaultTest, str) is asked; parseArgs_wrong7 refutes type(self.defaultTest) is str
+Lib/unittest/main.py	115	142	TestProgram.parseArgs	parseArgs(self, argv)	modelled	unittest-main-arguments	
 Lib/unittest/main.py	144	154	TestProgram.createTests	createTests(self, from_discovery=False, Loader=None)	modelled	unittest-main-arguments	
 Lib/unittest/main.py	156	159	TestProgram._initArgParsers	_initArgParsers(self)	modelled	unittest-main-parsers	
 Lib/unittest/main.py	161	197	TestProgram._getParentArgParser	_getParentArgParser(self)	modelled	unittest-main-parsers	
 Lib/unittest/main.py	199	208	TestProgram._getMainArgParser	_getMainArgParser(self, parent)	modelled	unittest-main-parsers	
-Lib/unittest/main.py	210	229	TestProgram._getDiscoveryArgParser	_getDiscoveryArgParser(self, parent)	todo	unittest-main-parsers	awaiting re-review: '%s discover' % of a progName of a subclass of tuple takes its members; discoveryParser_wrong4 refutes '%s discover' % (self.progName,)
+Lib/unittest/main.py	210	229	TestProgram._getDiscoveryArgParser	_getDiscoveryArgParser(self, parent)	modelled	unittest-main-parsers	
 Lib/unittest/main.py	231	242	TestProgram._do_discovery	_do_discovery(self, argv, Loader=None)	modelled	unittest-main-arguments	
 Lib/unittest/main.py	244	277	TestProgram.runTests	runTests(self)	modelled	unittest-main-run	

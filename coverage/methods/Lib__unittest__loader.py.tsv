@@ -9,7 +9,7 @@ Lib/unittest/loader.py	60	61	_splitext	_splitext(path)	modelled	unittest-loader-
 Lib/unittest/loader.py	75	80	TestLoader.__init__	__init__(self)	modelled	unittest-loader-class	
 Lib/unittest/loader.py	82	98	TestLoader.loadTestsFromTestCase	loadTestsFromTestCase(self, testCaseClass)	modelled	unittest-loader-class	
 Lib/unittest/loader.py	100	123	TestLoader.loadTestsFromModule	loadTestsFromModule(self, module, *, pattern=None)	modelled	unittest-loader-class	
-Lib/unittest/loader.py	125	208	TestLoader.loadTestsFromName	loadTestsFromName(self, name, module=None)	todo	unittest-loader-name	awaiting re-review: '%s' % of an object of a subclass of tuple takes its members, which the state gives (OneS, argKey); fromName_wrong14 refutes '%s' % (obj,)
+Lib/unittest/loader.py	125	208	TestLoader.loadTestsFromName	loadTestsFromName(self, name, module=None)	modelled	unittest-loader-name	
 Lib/unittest/loader.py	210	215	TestLoader.loadTestsFromNames	loadTestsFromNames(self, names, module=None)	modelled	unittest-loader-name	
 Lib/unittest/loader.py	217	234	TestLoader.getTestCaseNames	getTestCaseNames(self, testCaseClass)	modelled	unittest-loader-class	
 Lib/unittest/loader.py	236	347	TestLoader.discover	discover(self, start_dir, pattern='test*.py', top_level_dir=None)	modelled	unittest-loader-discover	
@@ -17,5 +17,5 @@ Lib/unittest/loader.py	349	359	TestLoader._get_directory_containing_module	_get_
 Lib/unittest/loader.py	361	371	TestLoader._get_name_from_path	_get_name_from_path(self, path)	modelled	unittest-loader-path	
 Lib/unittest/loader.py	373	375	TestLoader._get_module_from_name	_get_module_from_name(self, name)	modelled	unittest-loader-path	
 Lib/unittest/loader.py	377	379	TestLoader._match_path	_match_path(self, path, full_path, pattern)	modelled	unittest-loader-path	
-Lib/unittest/loader.py	381	413	TestLoader._find_tests	_find_tests(self, start_dir, pattern, namespace=False)	todo	unittest-loader-find	awaiting re-review: limit written: the answer of self._get_name_from_path is a str, not of a subclass
-Lib/unittest/loader.py	415	488	TestLoader._find_test_path	_find_test_path(self, full_path, pattern, namespace=False)	todo	unittest-loader-find	awaiting re-review: limit written: the answer of self._get_name_from_path is a str, not of a subclass
+Lib/unittest/loader.py	381	413	TestLoader._find_tests	_find_tests(self, start_dir, pattern, namespace=False)	modelled	unittest-loader-find	
+Lib/unittest/loader.py	415	488	TestLoader._find_test_path	_find_test_path(self, full_path, pattern, namespace=False)	modelled	unittest-loader-find	

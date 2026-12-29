@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/unittest/runner.py	17	18	_WritelnDecorator.__init__	__init__(self, stream)	modelled	unittest-runner-stream	
-Lib/unittest/runner.py	20	23	_WritelnDecorator.__getattr__	__getattr__(self, attr)	todo	unittest-runner-stream	awaiting re-review: AttributeError(attr) of an object is a call with attr itself; writelnAttr_wrong5 refutes AttributeError(str(attr))
+Lib/unittest/runner.py	20	23	_WritelnDecorator.__getattr__	__getattr__(self, attr)	modelled	unittest-runner-stream	
 Lib/unittest/runner.py	25	28	_WritelnDecorator.writeln	writeln(self, arg=None)	modelled	unittest-runner-stream	
 Lib/unittest/runner.py	39	49	TextTestResult.__init__	__init__(self, stream, descriptions, verbosity, *, durations=None)	modelled	unittest-text-result	
 Lib/unittest/runner.py	51	56	TextTestResult.getDescription	getDescription(self, test)	modelled	unittest-text-result	
@@ -13,9 +13,9 @@ Lib/unittest/runner.py	113	120	TextTestResult.addFailure	addFailure(self, test, 
 Lib/unittest/runner.py	122	129	TextTestResult.addSkip	addSkip(self, test, reason)	modelled	unittest-text-result-add	
 Lib/unittest/runner.py	131	139	TextTestResult.addExpectedFailure	addExpectedFailure(self, test, err)	modelled	unittest-text-result-add	
 Lib/unittest/runner.py	141	149	TextTestResult.addUnexpectedSuccess	addUnexpectedSuccess(self, test)	modelled	unittest-text-result-add	
-Lib/unittest/runner.py	151	166	TextTestResult.printErrors	printErrors(self)	todo	unittest-text-result-errors	awaiting re-review: one unexpected success at a time (LoopFrom); printErrorsT_wrong5 refutes list(unexpectedSuccesses)
-Lib/unittest/runner.py	168	177	TextTestResult.printErrorList	printErrorList(self, flavour, errors)	todo	unittest-text-result-errors	awaiting re-review: one error at a time (LoopFrom); printErrorList_wrong6 refutes list(errors), wrong7 '%s' % (err,)
+Lib/unittest/runner.py	151	166	TextTestResult.printErrors	printErrors(self)	modelled	unittest-text-result-errors	
+Lib/unittest/runner.py	168	177	TextTestResult.printErrorList	printErrorList(self, flavour, errors)	modelled	unittest-text-result-errors	
 Lib/unittest/runner.py	188	207	TextTestRunner.__init__	__init__(self, stream=None, descriptions=True, verbosity=1, failfast=False, buffer=False, resultclass=None, warnings=None, *, tb_locals=False, durations=None)	modelled	unittest-text-runner-init	
 Lib/unittest/runner.py	209	216	TextTestRunner._makeResult	_makeResult(self)	modelled	unittest-text-runner-init	
 Lib/unittest/runner.py	218	238	TextTestRunner._printDurations	_printDurations(self, result)	modelled	unittest-text-runner-durations	
-Lib/unittest/runner.py	240	312	TextTestRunner.run	run(self, test)	todo	unittest-text-runner-run	awaiting re-review: a StopIteration of the n-th len() is the ValueError of the unpacking; runT_wrong13 refutes len(a), len(b), len(c)
+Lib/unittest/runner.py	240	312	TextTestRunner.run	run(self, test)	modelled	unittest-text-runner-run	
