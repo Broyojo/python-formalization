@@ -43,7 +43,7 @@ def val(x):
         return {"m": "outcome"}
     if type(x) is types.FunctionType and x.__name__ in ("decorator", "skip_wrapper"):
         return [{"m": x.__name__}, val(closure(x)["reason"])]
-    if type(x) in (list, tuple, Tup):
+    if type(x) in (list, tuple, Tup, Lst):
         return [val(v) for v in x]
     if type(x) in (dict, C._OrderedChainMap):
         return {"d": [[val(k), val(v)] for k, v in x.items()]}
@@ -95,6 +95,9 @@ class Ob(P.Obj):
 
     def __sub__(self, other):
         return self.w.call("-", (self, other))
+
+    def __rsub__(self, other):
+        return self.w.call("-", (other, self))
 
 
 class World(P.World):
@@ -1015,10 +1018,9 @@ def asserting(name, args, attrs={}, patches=lambda w: (), pairs=False, own=False
 
 
 def order(name):
-    """`<` and its likes: when Python asks the right side, it is the same question."""
+    """`<` and its likes: when Python asks the right side, it is the same question. w.order is the operator in the source."""
     def f(self, other):
-        a, b = self.w.pairs()[0]
-        return self.w.call(self.w.order, (a, b), {}, boolish, [TypeError])
+        return self.w.call(self.w.order, (self, other) if name == {"<": "__lt__", "<=": "__le__", ">": "__gt__", ">=": "__ge__"}[self.w.order] else (other, self), {}, boolish, [TypeError])
     return f
 
 
@@ -1172,8 +1174,156 @@ def edges(name):
 op_a_assertStartsWith, op_a_assertNotStartsWith, op_a_assertEndsWith, op_a_assertNotEndsWith = edges("assertStartsWith"), edges("assertNotStartsWith"), edges("assertEndsWith"), edges("assertNotEndsWith")
 
 
-OPS = {n[3:].replace("_", ".", 1) if n.startswith(("op_c_", "op_r_", "op_a_")) else n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"testPart": 6, "doModuleCleanups": 3, "enterContext": 3, "addError": 2, "c.run": 14, "c.subTest": 8, "c.doCleanups": 4, "c.debug": 4, "c.doClassCleanups": 3, "c.short": 2, "c.ftShort": 2, "c.subDescription": 3, "c.chainIter": 2, "r.handle": 8, "r.raisesExit": 6, "r.warnsEnter": 3, "r.warnsExit": 10, "r.notWarnsExit": 4, "r.raiseFailure": 2, "a.assertNotRegex": 3, "a.formatMessage": 2, "a.getEqualityFunc": 2, "a.assertNotIsSubclass": 2, "a.tailTypeCheck": 3, **{"a.assert%sWith" % n: 2 for n in ("Starts", "NotStarts", "Ends", "NotEnds")}}
+# --- assertAlmostEqual and the assert methods with a diff
+def asserting_with(name, args, names=("msg",), attrs={}, patches=lambda w: (), pairs=False, own=False, methods={}, some=None):
+    """As asserting, for more arguments that may be left out; a.pairs may be changed by the test"""
+    attrs = {"failureException": fails, **attrs} if own else attrs
+
+    def op(w):
+        o, k = case(w, attrs, [*failing(w), *((n, w.fn("self." + n, g)) for n, g in methods.items())], keep=True)
+        a = args(w)
+        w.compared = [(a[0], a[1])]
+        w.items = []
+        w.pairs = lambda: [*w.compared, tuple(w.items[-2:])] if len(w.items) > 1 else w.compared
+        left, f = given(w, *names, some=some) if names else ([], None)
+        w.bad = w.rng.choice([.01, .1])
+
+        def run():
+            with Patch((C, "safe_repr", w.fn("safe_repr", words)), (C, "_common_shorten_repr", w.fn("_common_shorten_repr", lambda w: (words(w), words(w)))), *patches(w)):
+                return f(getattr(o, name), *a) if f else getattr(o, name)(*a)
+        return Left([k, *a] if own else a, *left), o if own else None, list(attrs), run
+    return op
+
+
+number = lambda w: w.rng.choice([None, True, 0, 1, 2, -3, 10 ** 4300, "a", *[Ob(w)] * 6])
+
+
+def near(name):
+    """abs and round of numbers are those of Python; objects are asked."""
+    def patches(w):
+        ab, ro = w.fn("abs", number, [TypeError]), w.fn("round", number, [TypeError])
+        return [(C, "abs", lambda x: ab(x) if isinstance(x, Ob) else abs(x)), (C, "round", lambda d, p: round(d, p) if isinstance(d, int) and isinstance(p, int) and p >= 0 else ro(d, p))]
+
+    base = asserting_with(name, lambda w: (lambda a: [a, a if w.rng.random() < .2 else number(w)])(number(w)), ("places", "msg", "delta"), patches=patches, own=True)
+
+    def op(w):
+        w.order = "<=" if name == "assertAlmostEqual" else ">"
+        a, *more = base(w)
+        return a, *more
+    return op
+
+
+op_d_assertAlmostEqual, op_d_assertNotAlmostEqual = near("assertAlmostEqual"), near("assertNotAlmostEqual")
+LINES = ["", "a", "a\n", "a\nb", "\n", "b\r\nc", "é\x0bx", "x\u2028", "a\n\nb\n"]
+
+
+def diffing(w):
+    """pformat gives a text, ndiff some lines"""
+    line = lambda w: w.rng.choice(LINES)
+    return [(C, "pprint", types.SimpleNamespace(pformat=w.fn("pprint.pformat", line))), (C, "difflib", types.SimpleNamespace(ndiff=w.fn("difflib.ndiff", lambda w: [line(w) for _ in range(w.rng.randrange(4))])))]
+
+
+class Lst(list):
+    """A list that writes down == and keeps the members it gives for w.pairs; its length is its own"""
+    __hash__ = object.__hash__
+    __eq__ = op2("==")
+
+    def __getitem__(self, i):
+        x = list.__getitem__(self, i)
+        self.w.items.append(x)
+        return x
+
+
+class Word(str):
+    def __getitem__(self, i):
+        x = str.__getitem__(self, i)
+        self.w.items.append(x)
+        return x
+
+
+def with_w(x, w):
+    x.w = w
+    return x
+
+
+def sequence(w):
+    k = w.rng.random()
+    if k < .3:
+        x = w.rng.choice(["", "ab", "abc", "ax", "é", None, 5, True])
+        return with_w(Word(x), w) if type(x) is str else x
+    if k < .7:
+        return with_w(Lst(w.rng.choice([1, True, 2, "a", None, Ob(w)]) for _ in range(w.rng.randrange(4))), w)
+    return Seq(w)
+
+
+class Seq(Ob):
+    """A sequence that is asked for its length and its members"""
+
+    def __len__(self):
+        return self.w.call("len", (self,), {}, lambda w: w.rng.randrange(4), [TypeError, NotImplementedError])
+
+    def __getitem__(self, i):
+        x = self.w.call("[]", (self, i), {}, lambda w: w.rng.choice([1, 1, 2, "a", Ob(w)]), [TypeError, IndexError, NotImplementedError])
+        self.w.items.append(x)
+        return x
+
+    def __iter__(self):
+        return iter(self.w.call("iter", (self,), {}, lambda w: [w.some() for _ in range(w.rng.randrange(4))], [TypeError]))
+
+
+def op_d_assertSequenceEqual(w):
+    r = w.rng
+    kinds = r.choice([[list], [list, str]])
+    a = sequence(w)
+    more = [with_w(Lst([*list.__iter__(a), 1]), w), with_w(Lst(list(list.__iter__(a))[:-1]), w), with_w(Lst(list.__iter__(a)), w)] if type(a) is Lst else [a]
+    b = r.choice([a, *[sequence(w)] * 3, *more])
+    kind = lambda w: Ob(w, {"__name__": lambda w: w.rng.choice(["list", "tuple", "", "éA", "ßx", "MyList", "ǆ"])})
+    base = asserting_with("assertSequenceEqual", lambda w: [a, b], ("msg", "seq_type"), own=True, methods={"_truncateMessage": None},
+                          patches=lambda w: [*diffing(w), (C, "isinstance", w.fn("isinstance", lambda w: r.random() < .85)), (C, "type", w.fn("type", lambda w: r.choice(kinds)))],
+                          some=lambda w, n: w.some() if n == "msg" else r.choice([None, None, 5, "", *[kind(w)] * 8]))
+    return base(w)
+
+
+def op_d_truncateMessage(w):
+    text = lambda w: w.rng.choice(["", "a", "é" * 5, "ab\n" * 9, "x" * 100, "x" * 120])
+    limit = lambda w: w.rng.choice([None, 0, 1, 5, 27, 99, 100, 101, 640, -1, True, "a", *[Ob(w)] * 5])
+    w.order = "<="
+    return asserting_with("_truncateMessage", lambda w: [text(w), text(w)], (), {"maxDiff": limit}, own=True)(w)
+
+
+op_d_assertListEqual, op_d_assertTupleEqual = (asserting_with(n, two_, methods={"assertSequenceEqual": None}) for n in ("assertListEqual", "assertTupleEqual"))
+
+
+def op_d_assertSetEqual(w):
+    items = lambda w: w.rng.choice([[], [], [w.some() for _ in range(3)], "ab", "", None, 5, Seq(w), Seq(w)])
+    side = lambda w: w.rng.choice([w.some(), *[Ob(w, {"difference": lambda w: Ob(w, ret=items)})] * 9])
+    return asserting_with("assertSetEqual", lambda w: [side(w), side(w)])(w)
+
+
+op_d_assertDictEqual = asserting_with("assertDictEqual", equals, methods={"_truncateMessage": None, "assertIsInstance": None}, patches=diffing)
+
+
+def op_d_assertCountEqual(w):
+    found = lambda w: w.rng.choice([[], None, *[[(w.rng.choice([0, 1, 12, 10 ** 4300 if w.rng.random() < .1 else 3]), w.rng.randrange(3), w.some()) for _ in range(w.rng.randrange(1, 4))]] * 5])
+
+    def counter(w):
+        x = w.rng.choice([Ob(w), Ob(w), Ob(w), 5])
+        w.compared = [(w.compared[0][1], x)]
+        return x
+    return asserting_with("assertCountEqual", two_, methods={"_truncateMessage": None}, patches=lambda w: [
+        (C, "list", w.fn("list", None, [TypeError])), (C, "collections", types.SimpleNamespace(Counter=w.fn("collections.Counter", counter, [TypeError]))),
+        (C, "_count_diff_all_purpose", w.fn("_count_diff_all_purpose", found)), (C, "_count_diff_hashable", w.fn("_count_diff_hashable", found))])(w)
+
+
+def op_d_assertMultiLineEqual(w):
+    line = lambda w: "".join(w.rng.choice(LINES) for _ in range(w.rng.choice([0, 1, 1, 2, 3])))
+    w.order = ">"
+    limit = lambda w: w.rng.choice([65536, 65536, 0, 1, 2, 3, None, "a", Ob(w), Ob(w)])
+    return asserting_with("assertMultiLineEqual", lambda w: [line(w), line(w)], attrs={"_diffThreshold": limit}, own=True, methods={"_truncateMessage": None, "assertIsInstance": None, "_baseAssertEqual": None}, patches=diffing)(w)
+
+
+OPS = {n[3:].replace("_", ".", 1) if n.startswith(("op_c_", "op_r_", "op_a_", "op_d_")) else n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
+WEIGHTS = {"testPart": 6, "doModuleCleanups": 3, "enterContext": 3, "addError": 2, "c.run": 14, "c.subTest": 8, "c.doCleanups": 4, "c.debug": 4, "c.doClassCleanups": 3, "c.short": 2, "c.ftShort": 2, "c.subDescription": 3, "c.chainIter": 2, "r.handle": 8, "r.raisesExit": 6, "r.warnsEnter": 3, "r.warnsExit": 10, "r.notWarnsExit": 4, "r.raiseFailure": 2, "a.assertNotRegex": 3, "d.assertSequenceEqual": 8, "d.assertAlmostEqual": 3, "d.assertNotAlmostEqual": 3, "d.assertSetEqual": 3, "d.assertCountEqual": 2, "d.assertMultiLineEqual": 3, "a.formatMessage": 2, "a.getEqualityFunc": 2, "a.assertNotIsSubclass": 2, "a.tailTypeCheck": 3, **{"a.assert%sWith" % n: 2 for n in ("Starts", "NotStarts", "Ends", "NotEnds")}}
 
 
 def gen_case(rng):

@@ -2,6 +2,7 @@ import PyLean.TextLibs.Dt.Diff
 import PyLean.TextLibs.Ut.Run
 import PyLean.TextLibs.Ut.Warns
 import PyLean.TextLibs.Ut.Asserts2
+import PyLean.TextLibs.Ut.Diffs
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -97,6 +98,21 @@ def ropRaise (j : Json) (s : String) (args : List V) : Except String (M V) := ma
   | "assertLogs", _ => do match ← left j with | [a, b, d] => return assertLogsU a b d | _ => throw s
   | "assertNoLogs", _ => do match ← left j with | [a, b] => return assertNoLogsU a b | _ => throw s
   | s, _ => throw s
+/-- The assert methods with more arguments that may be left out, and those with a diff -/
+def ropDiffs (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let l ← left j
+  match s, args, l with
+  | "assertAlmostEqual", [.meth c, a, b], [p, m, d] => return almostEqual c a b (dflt p .none) (dflt d .none) (dflt m .none)
+  | "assertNotAlmostEqual", [.meth c, a, b], [p, m, d] => return notAlmostEqual c a b (dflt p .none) (dflt d .none) (dflt m .none)
+  | "assertSequenceEqual", [.meth c, a, b], [m, t] => return sequenceEqual c a b (dflt t .none) (dflt m .none)
+  | "truncateMessage", [.meth c, .str a, .str b], [] => return truncateMessage c a b
+  | "assertListEqual", [a, b], [m] => return listEqual a b (dflt m .none)
+  | "assertTupleEqual", [a, b], [m] => return tupleEqual a b (dflt m .none)
+  | "assertSetEqual", [a, b], [m] => return setEqual a b (dflt m .none)
+  | "assertDictEqual", [a, b], [m] => return dictEqual a b (dflt m .none)
+  | "assertCountEqual", [a, b], [m] => return countEqual a b (dflt m .none)
+  | "assertMultiLineEqual", [.meth c, .str a, .str b], [m] => return multiLineEqual c a b (dflt m .none)
+  | s, _, _ => throw s
 /-- The assert methods; msg is given or left out. -/
 def ropAssert (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let msg ← (do match ← left j with | [m] => return dflt m .none | [] => return .none | _ => throw s : Except String V)
@@ -137,7 +153,7 @@ def run (_ : String) (j : Json) : Except String Json := do
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
