@@ -1,0 +1,41 @@
+id: textlibs-pydoc-blocked-module
+title: "pydoc: help('x') is an AttributeError when sys.modules['x'] is None"
+priority: P4
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/pydoc.py]
+functions: [safeimport, locate, resolve, Helper.help]
+summary: |
+  sys.modules['x'] = None is the documented way to make the import of x fail. The import raises ModuleNotFoundError then, with name x. safeimport is to give None for this, but it first asks whether x is in sys.modules, takes this for a module that was found and failed, and reads the __file__ of None: AttributeError "'NoneType' object has no attribute '__file__'". So pydoc.locate('x') and help('x') raise it, instead of None and "No Python documentation found for 'x'".
+likelihood: |
+  Low. Modules are blocked in tests, and by programs that switch off an optional import.
+maybe_intended: |
+  No. The comment says that the first branch is for an error while the module was executed; here no module was found.
+reproducer: |
+  import pydoc
+  import sys
+  sys.modules['tkinter'] = None
+  try:
+      found = pydoc.locate('tkinter')
+  except AttributeError as e:
+      print(e)
+      print('REPRODUCED textlibs-pydoc-blocked-module')
+  else:
+      print(found)
+expected: |
+  None, as for a module that does not exist.
+observed: |
+  AttributeError: 'NoneType' object has no attribute '__file__', on python3 3.15.2, on main (cpython-main/python.exe, 3.16.0a2+dev) and on /usr/bin/python3.14 (3.14.4). REPRODUCED on all three, twice each.
+promised_by: |
+  The docstring of safeimport: "return None if the module isn't found". Doc/reference/import.rst: if the value in sys.modules is None, a ModuleNotFoundError is raised.
+cause: |
+  Lib/pydoc.py:451 asks only whether the name is in sys.modules, and :453 reads __file__ of what is there. The branch for a missing module (:457) comes later.
+possible_fix: |
+  Ask sys.modules.get(path) is not None; and read __file__ with a default, since a module need not have one.
+duplicates:
+  issues: []
+  related: []
+  queries: ["pydoc safeimport", "pydoc sys.modules None", "pydoc NoneType __file__", "pydoc locate AttributeError", "help blocked module __file__ AttributeError", "pydoc ErrorDuringImport", "safeimport in:title", "pydoc module without __file__", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: none of its own. The proven entry pydoc-import states this order; NotImportedAt gives this AttributeError for None.

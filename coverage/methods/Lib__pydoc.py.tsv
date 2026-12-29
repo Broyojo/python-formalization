@@ -16,13 +16,13 @@ Lib/pydoc.py	241	256	_split_list	_split_list(s, predicate)	todo	pydoc-kinds	awai
 Lib/pydoc.py	260	284	visiblename	visiblename(name, all=None, obj=None)	todo	pydoc-visible	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	286	297	classify_class_attrs	classify_class_attrs(object)	todo	pydoc-visible	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	299	309	sort_attributes	sort_attributes(attrs, object)	todo	pydoc-visible	awaiting re-review: modelled for 3.15.2 (Pyd/Kinds.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	313	321	ispackage	ispackage(path)	todo		
-Lib/pydoc.py	323	346	source_synopsis	source_synopsis(file)	todo		
-Lib/pydoc.py	348	385	synopsis	synopsis(filename, cache={})	todo		
-Lib/pydoc.py	389	400	ErrorDuringImport.__init__	__init__(self, filename, exc_info)	todo		
-Lib/pydoc.py	402	404	ErrorDuringImport.__str__	__str__(self)	todo		
-Lib/pydoc.py	406	422	importfile	importfile(path)	todo		
-Lib/pydoc.py	424	464	safeimport	safeimport(path, forceload=0, cache={})	todo		
+Lib/pydoc.py	313	321	ispackage	ispackage(path)	todo	pydoc-synopsis	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	323	346	source_synopsis	source_synopsis(file)	todo	pydoc-synopsis	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	348	385	synopsis	synopsis(filename, cache={})	todo	pydoc-synopsis	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	389	400	ErrorDuringImport.__init__	__init__(self, filename, exc_info)	todo	pydoc-import	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	402	404	ErrorDuringImport.__str__	__str__(self)	todo	pydoc-import	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	406	422	importfile	importfile(path)	todo	pydoc-import	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	424	464	safeimport	safeimport(path, forceload=0, cache={})	todo	pydoc-import	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	475	489	Doc.document	document(self, object, name=None, *args)	todo		
 Lib/pydoc.py	491	495	Doc.fail	fail(self, object, name=None, *args)	todo		
 Lib/pydoc.py	499	522	Doc.getdocloc	getdocloc(self, object, basedir=None)	todo		changed-in-3.15:
@@ -72,9 +72,9 @@ Lib/pydoc.py	1595	1607	TextDoc.docdata	docdata(self, object, name=None, mod=None
 Lib/pydoc.py	1611	1624	TextDoc.docother	docother(self, object, name=None, mod=None, parent=None, *ignored, maxlen=None, doc=None)	todo		
 Lib/pydoc.py	1628	1629	_PlainTextDoc.bold	bold(self, text)	todo		
 Lib/pydoc.py	1633	1637	pager	pager(text, title='')	todo		
-Lib/pydoc.py	1639	1671	describe	describe(thing)	todo		
-Lib/pydoc.py	1673	1690	locate	locate(path, forceload=0)	todo		
-Lib/pydoc.py	1698	1710	resolve	resolve(thing, forceload=0)	todo		
+Lib/pydoc.py	1639	1671	describe	describe(thing)	todo	pydoc-locate	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1673	1690	locate	locate(path, forceload=0)	todo	pydoc-locate	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1698	1710	resolve	resolve(thing, forceload=0)	todo	pydoc-locate	awaiting re-review: modelled for 3.15.2 (Pyd/Find.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	1712	1737	render_doc	render_doc(thing, title='Python Library Documentation: %s', forceload=0, renderer=None)	todo		
 Lib/pydoc.py	1739	1762	doc	doc(thing, title='Python Library Documentation: %s', forceload=0, output=None, is_cli=False)	todo		
 Lib/pydoc.py	1764	1771	writedoc	writedoc(thing, forceload=0)	todo		changed-in-3.15:
