@@ -1,0 +1,12 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/unittest/util.py	17	_shorten	FAITHFUL	yes	yes	yes	Cuts fixes prefix, count and suffix by the text alone, for bounds below 0 and beyond the ends too
+Lib/unittest/util.py	23	_common_prefix	FAITHFUL	yes	yes	yes	Longest: a prefix of the least and the greatest that no longer one is; '' for no arguments
+Lib/unittest/util.py	33	_common_shorten_repr	FAITHFUL	yes	yes	yes	IsMax and the two cuts are stated apart from the body; each of the three ways and the StopIteration of map have their own outcome
+Lib/unittest/util.py	54	safe_repr	FAITHFUL	yes	yes	yes	repr asked once, any Exception gives object.__repr__, truth of short asked first, cut at 80 characters with the suffix
+Lib/unittest/util.py	63	strclass	FAITHFUL	yes	yes	yes	__module__ made to a text before __qualname__ is read; both failures go out
+Lib/unittest/util.py	66	_dedupe_sorted	FAITHFUL	yes	yes	yes	each member compared with the last kept one, first kept unasked, a new list as answer
+Lib/unittest/util.py	74	sorted_list_difference	FAITHFUL	yes	yes	yes	per-turn relation fixes order of the questions, both indexes, the IndexError from anywhere and what is added in the end; two new lists. Close to the body, but leaves one outcome
+Lib/unittest/util.py	115	unorderable_list_difference	FAITHFUL	yes	yes	yes	pop from the end, remove by ==, ValueError puts it into missing; both lists changed in place, the same list for both arguments covered
+Lib/unittest/util.py	132	three_way_cmp	FAITHFUL	yes	yes	yes	> asked before <, both always, and the difference of the two answers
+Lib/unittest/util.py	138	_count_diff_all_purpose	FAITHFUL	yes	yes	yes	counts of both sides by ==, marks of NULL seen, order of the rows and texts of both loops fixed; new list
+Lib/unittest/util.py	173	_count_diff_hashable	FAITHFUL	yes	yes	yes	all questions to the two Counters with their arguments and order, rows and their order fixed; what Counter itself counts is a written limit

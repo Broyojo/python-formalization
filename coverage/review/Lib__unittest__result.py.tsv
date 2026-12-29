@@ -1,0 +1,25 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/unittest/result.py	12	failfast	FAITHFUL	yes	yes	yes	failfast read before the method, truth asked, stop called first, all arguments and the answer passed on
+Lib/unittest/result.py	38	TestResult.__init__	FAITHFUL	yes	yes	yes	all fields with their values, each list a new one, streams read from sys, arguments not looked at
+Lib/unittest/result.py	56	TestResult.printErrors	FAITHFUL	yes	yes	yes	constant body: None, no state changed, for all arguments
+Lib/unittest/result.py	59	TestResult.startTest	FAITHFUL	yes	yes	yes	testsRun one more, _mirrorOutput False, then _setupStdout through self
+Lib/unittest/result.py	65	TestResult._setupStdout	FAITHFUL	yes	yes	yes	nothing without buffer; two buffers made only when _stderr_buffer is None, then sys.stdout and sys.stderr set
+Lib/unittest/result.py	73	TestResult.startTestRun	FAITHFUL	yes	yes	yes	constant body: None, no state changed, for all arguments
+Lib/unittest/result.py	79	TestResult.stopTest	FAITHFUL	yes	yes	yes	_restoreStdout through self first, then _mirrorOutput False; when it raises the field stays
+Lib/unittest/result.py	84	TestResult._restoreStdout	FAITHFUL	yes	yes	yes	with mirror each text written with a line feed when it lacks one; originals back; seek and truncate of both in order
+Lib/unittest/result.py	105	TestResult.stopTestRun	FAITHFUL	yes	yes	yes	constant body: None, no state changed, for all arguments
+Lib/unittest/result.py	112	TestResult.addError	FAITHFUL	yes	yes	yes	stop first when failfast is true; text made through self with err and test, row at the end of errors, mirror True after it; a failure adds nothing
+Lib/unittest/result.py	120	TestResult.addFailure	FAITHFUL	yes	yes	yes	stop first when failfast is true; text made through self with err and test, row at the end of failures, mirror True after it; a failure adds nothing
+Lib/unittest/result.py	126	TestResult.addSubTest	HOLLOW	yes	no	yes	model differs from 3.15.2. FirstU (err[0] of a dict) says KeyError 0 when no key is the int or bool 0, but a key that is an object equal to 0 gives its value: err={0.0: AssertionError} puts the row into failures in 3.15.2 (checked). A function that raises KeyError for it passes. Ask the outside when a key is an object, or write the limit 'a dict as err has no object among its keys'. The rest (None as err, failfast, the choice of failures or errors, the row, _mirrorOutput) is fixed.
+Lib/unittest/result.py	143	TestResult.addSuccess	FAITHFUL	yes	yes	yes	constant body: None, no state changed, for all arguments
+Lib/unittest/result.py	147	TestResult.addSkip	FAITHFUL	yes	yes	yes	row (test, reason) at the end of skipped, nothing asked
+Lib/unittest/result.py	151	TestResult.addExpectedFailure	FAITHFUL	yes	yes	yes	row with the text of err at the end of expectedFailures; mirror not touched
+Lib/unittest/result.py	157	TestResult.addUnexpectedSuccess	FAITHFUL	yes	yes	yes	stop first when failfast is true; the test itself at the end of unexpectedSuccesses; mirror not touched
+Lib/unittest/result.py	161	TestResult.addDuration	FAITHFUL	yes	yes	yes	row with str(test) and elapsed at the end of collectedDurations; without the list None and nothing asked
+Lib/unittest/result.py	172	TestResult.wasSuccessful	FAITHFUL	yes	yes	yes	lengths of failures and errors, and only when both are 0 that of unexpectedSuccesses if it is there
+Lib/unittest/result.py	181	TestResult.stop	FAITHFUL	yes	yes	yes	easy body: shouldStop True, answer None, nothing else changed and nothing asked
+Lib/unittest/result.py	185	TestResult._exc_info_to_string	FAITHFUL	yes	yes	yes	cleaning first, colours by the stream, TracebackException with capture_locals and compact, output of both buffers behind the text
+Lib/unittest/result.py	210	TestResult._clean_tracebacks	FAITHFUL	yes	yes	yes	each exception once, cause and context looked at and joined for the next turns, tracebacks of unittest left out; answer is that of the first
+Lib/unittest/result.py	238	TestResult._is_relevant_tb_level	HOLLOW	yes	no	yes	model differs from 3.15.2. namesIn decides '__unittest' in f_globals by structure for a list with objects and for a dict with object keys and says False without asking; 3.15.2 gives True for f_globals=[E()] with an __eq__ that says True and for {S('__unittest'): 1} with S a subclass of str (both checked). A function that looks for exact str keys only passes. Ask unless all members or keys are plain, in the list and dict cases as in the tuple case, or write the limit; the English says only 'a tuple without objects'.
+Lib/unittest/result.py	241	TestResult._remove_unittest_tb_frames	FAITHFUL	yes	yes	yes	first frames that are not relevant passed over, then cut before the next relevant one; new end written into the traceback; asked through self
+Lib/unittest/result.py	256	TestResult.__repr__	FAITHFUL	yes	yes	yes	class text, testsRun and the two lengths in order into one text

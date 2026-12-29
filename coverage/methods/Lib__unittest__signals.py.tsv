@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
-Lib/unittest/signals.py	10	26	_InterruptHandler.__init__	__init__(self, default_handler)	todo	unittest-signals	awaiting re-review: model Ut/Signals.lean, wrong functions Ut/ResultTbWrong.lean
-Lib/unittest/signals.py	28	39	_InterruptHandler.__call__	__call__(self, signum, frame)	todo	unittest-signals	awaiting re-review: model Ut/Signals.lean, wrong functions Ut/ResultTbWrong.lean
-Lib/unittest/signals.py	42	43	registerResult	registerResult(result)	todo	unittest-signals	awaiting re-review: model Ut/Signals.lean, wrong functions Ut/ResultTbWrong.lean
-Lib/unittest/signals.py	45	46	removeResult	removeResult(result)	todo	unittest-signals	awaiting re-review: model Ut/Signals.lean, wrong functions Ut/ResultTbWrong.lean
-Lib/unittest/signals.py	49	54	installHandler	installHandler()	todo	unittest-signals	awaiting re-review: model Ut/Signals.lean, wrong functions Ut/ResultTbWrong.lean
-Lib/unittest/signals.py	57	71	removeHandler	removeHandler(method=None)	todo	unittest-signals	awaiting re-review: model Ut/Signals.lean, wrong functions Ut/ResultTbWrong.lean
+Lib/unittest/signals.py	10	26	_InterruptHandler.__init__	__init__(self, default_handler)	todo		withdrawn: for SIG_IGN default_handler is only the name '<locals>.default_handler'; no conjunct says what a call with (signum, frame) gives, though the English says that it does nothing. A nested function that raises KeyboardInterrupt or stops the results passes, and the difftest compares the name only. Add a conjunct: for all two arguments the answer is None, nothing is asked and no state changes. The other branches (SIG_DFL, a callable, the TypeError) are fixed.; entries were unittest-signals
+Lib/unittest/signals.py	28	39	_InterruptHandler.__call__	__call__(self, signum, frame)	modelled	unittest-signals	
+Lib/unittest/signals.py	42	43	registerResult	registerResult(result)	modelled	unittest-signals	
+Lib/unittest/signals.py	45	46	removeResult	removeResult(result)	modelled	unittest-signals	
+Lib/unittest/signals.py	49	54	installHandler	installHandler()	modelled	unittest-signals	
+Lib/unittest/signals.py	57	71	removeHandler	removeHandler(method=None)	modelled	unittest-signals	

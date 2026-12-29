@@ -1,0 +1,7 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/unittest/_log.py	15	_CapturingHandler.__init__	FAITHFUL	yes	yes	yes	Handler.__init__ first, then the watcher with two new lists; order and answer fixed
+Lib/unittest/_log.py	19	_CapturingHandler.flush	FAITHFUL	yes	yes	yes	constant body: None, record not looked at, no state changed, for all arguments
+Lib/unittest/_log.py	22	_CapturingHandler.emit	FAITHFUL	yes	yes	yes	the record goes to the end of records before it is formatted; a failure of format leaves it there; then the text to the end of output
+Lib/unittest/_log.py	33	_AssertLogsContext.__init__	FAITHFUL	yes	yes	yes	base called with the test; name, level by the names table or INFO by its truth, msg None, no_logs; defaults fixed
+Lib/unittest/_log.py	44	_AssertLogsContext.__enter__	FAITHFUL	yes	yes	yes	logger given or got by name, own formatter by its truth, level before formatter; the old handlers, level and propagate kept before the change; watcher, or None with no_logs
+Lib/unittest/_log.py	64	_AssertLogsContext.__exit__	FAITHFUL	yes	yes	yes	the three put back first; exception goes on with False; both texts, with and without no_logs, and the names of the level fixed

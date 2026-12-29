@@ -1,25 +1,25 @@
 file	line	endline	name	signature	status	entry	note
-Lib/unittest/result.py	12	18	failfast	failfast(method)	todo	unittest-result-add	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	38	54	TestResult.__init__	__init__(self, stream=None, descriptions=None, verbosity=None)	todo	unittest-result-object	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	56	57	TestResult.printErrors	printErrors(self)	todo	unittest-result-nothing	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	59	63	TestResult.startTest	startTest(self, test)	todo	unittest-result-object	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	65	71	TestResult._setupStdout	_setupStdout(self)	todo	unittest-result-output	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	73	77	TestResult.startTestRun	startTestRun(self)	todo	unittest-result-nothing	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	79	82	TestResult.stopTest	stopTest(self, test)	todo	unittest-result-object	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	84	103	TestResult._restoreStdout	_restoreStdout(self)	todo	unittest-result-output	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	105	109	TestResult.stopTestRun	stopTestRun(self)	todo	unittest-result-nothing	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	112	117	TestResult.addError	addError(self, test, err)	todo	unittest-result-add	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	120	124	TestResult.addFailure	addFailure(self, test, err)	todo	unittest-result-add	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	126	141	TestResult.addSubTest	addSubTest(self, test, subtest, err)	todo	unittest-result-add	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	143	145	TestResult.addSuccess	addSuccess(self, test)	todo	unittest-result-nothing	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	147	149	TestResult.addSkip	addSkip(self, test, reason)	todo	unittest-result-add	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	151	154	TestResult.addExpectedFailure	addExpectedFailure(self, test, err)	todo	unittest-result-add	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	157	159	TestResult.addUnexpectedSuccess	addUnexpectedSuccess(self, test)	todo	unittest-result-add	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	161	170	TestResult.addDuration	addDuration(self, test, elapsed)	todo	unittest-result-add	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	172	179	TestResult.wasSuccessful	wasSuccessful(self)	todo	unittest-result-object	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	181	183	TestResult.stop	stop(self)	todo	unittest-result-object	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	185	208	TestResult._exc_info_to_string	_exc_info_to_string(self, err, test)	todo	unittest-result-text	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	210	236	TestResult._clean_tracebacks	_clean_tracebacks(self, exctype, value, tb, test)	todo	unittest-result-text	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	238	239	TestResult._is_relevant_tb_level	_is_relevant_tb_level(self, tb)	todo	unittest-result-text	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	241	254	TestResult._remove_unittest_tb_frames	_remove_unittest_tb_frames(self, tb)	todo	unittest-result-text	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
-Lib/unittest/result.py	256	259	TestResult.__repr__	__repr__(self)	todo	unittest-result-object	awaiting re-review: model Ut/Result.lean and Ut/ResultTb.lean, wrong functions Ut/ResultWrong.lean and Ut/ResultTbWrong.lean
+Lib/unittest/result.py	12	18	failfast	failfast(method)	modelled	unittest-result-add	
+Lib/unittest/result.py	38	54	TestResult.__init__	__init__(self, stream=None, descriptions=None, verbosity=None)	modelled	unittest-result-object	
+Lib/unittest/result.py	56	57	TestResult.printErrors	printErrors(self)	modelled	unittest-result-nothing	
+Lib/unittest/result.py	59	63	TestResult.startTest	startTest(self, test)	modelled	unittest-result-object	
+Lib/unittest/result.py	65	71	TestResult._setupStdout	_setupStdout(self)	modelled	unittest-result-output	
+Lib/unittest/result.py	73	77	TestResult.startTestRun	startTestRun(self)	modelled	unittest-result-nothing	
+Lib/unittest/result.py	79	82	TestResult.stopTest	stopTest(self, test)	modelled	unittest-result-object	
+Lib/unittest/result.py	84	103	TestResult._restoreStdout	_restoreStdout(self)	modelled	unittest-result-output	
+Lib/unittest/result.py	105	109	TestResult.stopTestRun	stopTestRun(self)	modelled	unittest-result-nothing	
+Lib/unittest/result.py	112	117	TestResult.addError	addError(self, test, err)	modelled	unittest-result-add	
+Lib/unittest/result.py	120	124	TestResult.addFailure	addFailure(self, test, err)	modelled	unittest-result-add	
+Lib/unittest/result.py	126	141	TestResult.addSubTest	addSubTest(self, test, subtest, err)	todo		withdrawn: model differs from 3.15.2. FirstU (err[0] of a dict) says KeyError 0 when no key is the int or bool 0, but a key that is an object equal to 0 gives its value: err={0.0: AssertionError} puts the row into failures in 3.15.2 (checked). A function that raises KeyError for it passes. Ask the outside when a key is an object, or write the limit 'a dict as err has no object among its keys'. The rest (None as err, failfast, the choice of failures or errors, the row, _mirrorOutput) is fixed.; entries were unittest-result-add
+Lib/unittest/result.py	143	145	TestResult.addSuccess	addSuccess(self, test)	modelled	unittest-result-nothing	
+Lib/unittest/result.py	147	149	TestResult.addSkip	addSkip(self, test, reason)	modelled	unittest-result-add	
+Lib/unittest/result.py	151	154	TestResult.addExpectedFailure	addExpectedFailure(self, test, err)	modelled	unittest-result-add	
+Lib/unittest/result.py	157	159	TestResult.addUnexpectedSuccess	addUnexpectedSuccess(self, test)	modelled	unittest-result-add	
+Lib/unittest/result.py	161	170	TestResult.addDuration	addDuration(self, test, elapsed)	modelled	unittest-result-add	
+Lib/unittest/result.py	172	179	TestResult.wasSuccessful	wasSuccessful(self)	modelled	unittest-result-object	
+Lib/unittest/result.py	181	183	TestResult.stop	stop(self)	modelled	unittest-result-object	
+Lib/unittest/result.py	185	208	TestResult._exc_info_to_string	_exc_info_to_string(self, err, test)	modelled	unittest-result-text	
+Lib/unittest/result.py	210	236	TestResult._clean_tracebacks	_clean_tracebacks(self, exctype, value, tb, test)	modelled	unittest-result-text	
+Lib/unittest/result.py	238	239	TestResult._is_relevant_tb_level	_is_relevant_tb_level(self, tb)	todo		withdrawn: model differs from 3.15.2. namesIn decides '__unittest' in f_globals by structure for a list with objects and for a dict with object keys and says False without asking; 3.15.2 gives True for f_globals=[E()] with an __eq__ that says True and for {S('__unittest'): 1} with S a subclass of str (both checked). A function that looks for exact str keys only passes. Ask unless all members or keys are plain, in the list and dict cases as in the tuple case, or write the limit; the English says only 'a tuple without objects'.; entries were unittest-result-text
+Lib/unittest/result.py	241	254	TestResult._remove_unittest_tb_frames	_remove_unittest_tb_frames(self, tb)	modelled	unittest-result-text	
+Lib/unittest/result.py	256	259	TestResult.__repr__	__repr__(self)	modelled	unittest-result-object	

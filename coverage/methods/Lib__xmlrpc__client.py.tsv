@@ -1,88 +1,88 @@
 file	line	endline	name	signature	status	entry	note
-Lib/xmlrpc/client.py	149	152	escape	escape(s)	todo	xmlrpc-values	awaiting re-review: built whole
-Lib/xmlrpc/client.py	203	208	ProtocolError.__init__	__init__(self, url, errcode, errmsg, headers)	todo	xmlrpc-values	awaiting re-review: built whole
-Lib/xmlrpc/client.py	209	213	ProtocolError.__repr__	__repr__(self)	todo	xmlrpc-values	awaiting re-review: built whole
-Lib/xmlrpc/client.py	235	238	Fault.__init__	__init__(self, faultCode, faultString, **extra)	todo	xmlrpc-values	awaiting re-review: built whole
-Lib/xmlrpc/client.py	239	241	Fault.__repr__	__repr__(self)	todo	xmlrpc-values	awaiting re-review: built whole
-Lib/xmlrpc/client.py	251	256	_iso8601_format	_iso8601_format(value)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	259	268	_strftime	_strftime(value)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	276	280	DateTime.__init__	__init__(self, value=0)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	282	298	DateTime.make_comparable	make_comparable(self, other)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	300	304	DateTime.__lt__	__lt__(self, other)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	306	310	DateTime.__le__	__le__(self, other)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	312	316	DateTime.__gt__	__gt__(self, other)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	318	322	DateTime.__ge__	__ge__(self, other)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	324	328	DateTime.__eq__	__eq__(self, other)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	330	331	DateTime.timetuple	timetuple(self)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	338	339	DateTime.__str__	__str__(self)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	341	342	DateTime.__repr__	__repr__(self)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	344	345	DateTime.decode	decode(self, data)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	347	350	DateTime.encode	encode(self, out)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	352	356	_datetime	_datetime(data)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	358	359	_datetime_type	_datetime_type(data)	todo	xmlrpc-datetime	awaiting re-review: built whole
-Lib/xmlrpc/client.py	370	378	Binary.__init__	__init__(self, data=None)	todo	xmlrpc-binary	awaiting re-review: built whole
-Lib/xmlrpc/client.py	385	386	Binary.__str__	__str__(self)	todo	xmlrpc-binary	awaiting re-review: built whole
-Lib/xmlrpc/client.py	388	391	Binary.__eq__	__eq__(self, other)	todo	xmlrpc-binary	awaiting re-review: built whole
-Lib/xmlrpc/client.py	393	394	Binary.decode	decode(self, data)	todo	xmlrpc-binary	awaiting re-review: built whole
-Lib/xmlrpc/client.py	396	400	Binary.encode	encode(self, out)	todo	xmlrpc-binary	awaiting re-review: built whole
-Lib/xmlrpc/client.py	402	406	_binary	_binary(data)	todo	xmlrpc-binary	awaiting re-review: built whole
-Lib/xmlrpc/client.py	415	422	ExpatParser.__init__	__init__(self, target)	todo	xmlrpc-expatparser	awaiting re-review: built whole
-Lib/xmlrpc/client.py	424	425	ExpatParser.feed	feed(self, data)	todo	xmlrpc-expatparser	awaiting re-review: built whole
-Lib/xmlrpc/client.py	427	434	ExpatParser.close	close(self)	todo	xmlrpc-expatparser	awaiting re-review: built whole
-Lib/xmlrpc/client.py	459	463	Marshaller.__init__	__init__(self, encoding=None, allow_none=False)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	467	492	Marshaller.dumps	dumps(self, values)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	494	510	Marshaller.__dump	__dump(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	512	515	Marshaller.dump_nil	dump_nil(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	518	521	Marshaller.dump_bool	dump_bool(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	524	529	Marshaller.dump_long	dump_long(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	535	538	Marshaller.dump_double	dump_double(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	541	544	Marshaller.dump_unicode	dump_unicode(self, value, write, escape=escape)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	547	551	Marshaller.dump_bytes	dump_bytes(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	555	565	Marshaller.dump_array	dump_array(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	569	584	Marshaller.dump_struct	dump_struct(self, value, write, escape=escape)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	587	590	Marshaller.dump_datetime	dump_datetime(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	593	601	Marshaller.dump_instance	dump_instance(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	625	635	Unmarshaller.__init__	__init__(self, use_datetime=False, use_builtin_types=False)	todo	xmlrpc-unmarshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	637	643	Unmarshaller.close	close(self)	todo	xmlrpc-unmarshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	645	646	Unmarshaller.getmethodname	getmethodname(self)	todo	xmlrpc-unmarshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	651	652	Unmarshaller.xml	xml(self, encoding, standalone)	todo	xmlrpc-unmarshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	655	664	Unmarshaller.start	start(self, tag, attrs)	todo	xmlrpc-unmarshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	666	667	Unmarshaller.data	data(self, text)	todo	xmlrpc-unmarshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	669	680	Unmarshaller.end	end(self, tag)	todo	xmlrpc-unmarshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	685	696	Unmarshaller.end_dispatch	end_dispatch(self, tag, data)	todo	xmlrpc-unmarshaller	awaiting re-review: built whole
-Lib/xmlrpc/client.py	703	705	Unmarshaller.end_nil	end_nil(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	708	715	Unmarshaller.end_boolean	end_boolean(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	718	720	Unmarshaller.end_int	end_int(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	728	730	Unmarshaller.end_double	end_double(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	734	736	Unmarshaller.end_bigdecimal	end_bigdecimal(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	739	743	Unmarshaller.end_string	end_string(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	747	751	Unmarshaller.end_array	end_array(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	754	762	Unmarshaller.end_struct	end_struct(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	765	771	Unmarshaller.end_base64	end_base64(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	774	779	Unmarshaller.end_dateTime	end_dateTime(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	782	786	Unmarshaller.end_value	end_value(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	789	790	Unmarshaller.end_params	end_params(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	793	794	Unmarshaller.end_fault	end_fault(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	797	801	Unmarshaller.end_methodName	end_methodName(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	810	812	_MultiCallMethod.__init__	__init__(self, call_list, name)	todo	xmlrpc-multicall	awaiting re-review: built whole
-Lib/xmlrpc/client.py	813	814	_MultiCallMethod.__getattr__	__getattr__(self, name)	todo	xmlrpc-multicall	awaiting re-review: built whole
-Lib/xmlrpc/client.py	815	816	_MultiCallMethod.__call__	__call__(self, *args)	todo	xmlrpc-multicall	awaiting re-review: built whole
-Lib/xmlrpc/client.py	822	823	MultiCallIterator.__init__	__init__(self, results)	todo	xmlrpc-multicall	awaiting re-review: built whole
-Lib/xmlrpc/client.py	825	832	MultiCallIterator.__getitem__	__getitem__(self, i)	todo	xmlrpc-multicall	awaiting re-review: built whole
-Lib/xmlrpc/client.py	851	853	MultiCall.__init__	__init__(self, server)	todo	xmlrpc-multicall	awaiting re-review: built whole
-Lib/xmlrpc/client.py	855	856	MultiCall.__repr__	__repr__(self)	todo	xmlrpc-multicall	awaiting re-review: built whole
-Lib/xmlrpc/client.py	858	859	MultiCall.__getattr__	__getattr__(self, name)	todo	xmlrpc-multicall	awaiting re-review: built whole
-Lib/xmlrpc/client.py	861	866	MultiCall.__call__	__call__(self)	todo	xmlrpc-multicall	awaiting re-review: built whole
-Lib/xmlrpc/client.py	879	903	getparser	getparser(use_datetime=False, use_builtin_types=False)	todo	xmlrpc-packets	awaiting re-review: built whole
-Lib/xmlrpc/client.py	918	982	dumps	dumps(params, methodname=None, methodresponse=None, encoding=None, allow_none=False)	todo	xmlrpc-packets	awaiting re-review: built whole
-Lib/xmlrpc/client.py	993	1005	loads	loads(data, use_datetime=False, use_builtin_types=False)	todo	xmlrpc-packets	awaiting re-review: built whole
-Lib/xmlrpc/client.py	1015	1025	gzip_encode	gzip_encode(data)	todo	xmlrpc-gzip	awaiting re-review: built whole
-Lib/xmlrpc/client.py	1039	1056	gzip_decode	gzip_decode(data, max_decode=20971520)	todo	xmlrpc-gzip	awaiting re-review: built whole
-Lib/xmlrpc/client.py	1069	1075	GzipDecodedResponse.__init__	__init__(self, response)	todo	xmlrpc-gzip	awaiting re-review: built whole
-Lib/xmlrpc/client.py	1077	1081	GzipDecodedResponse.close	close(self)	todo	xmlrpc-gzip	awaiting re-review: built whole
-Lib/xmlrpc/client.py	1090	1092	_Method.__init__	__init__(self, send, name)	todo	xmlrpc-method	awaiting re-review: built whole
-Lib/xmlrpc/client.py	1093	1094	_Method.__getattr__	__getattr__(self, name)	todo	xmlrpc-method	awaiting re-review: built whole
-Lib/xmlrpc/client.py	1095	1096	_Method.__call__	__call__(self, *args)	todo	xmlrpc-method	awaiting re-review: built whole
+Lib/xmlrpc/client.py	149	152	escape	escape(s)	modelled	xmlrpc-values	
+Lib/xmlrpc/client.py	203	208	ProtocolError.__init__	__init__(self, url, errcode, errmsg, headers)	modelled	xmlrpc-values	
+Lib/xmlrpc/client.py	209	213	ProtocolError.__repr__	__repr__(self)	modelled	xmlrpc-values	
+Lib/xmlrpc/client.py	235	238	Fault.__init__	__init__(self, faultCode, faultString, **extra)	modelled	xmlrpc-values	
+Lib/xmlrpc/client.py	239	241	Fault.__repr__	__repr__(self)	modelled	xmlrpc-values	
+Lib/xmlrpc/client.py	251	256	_iso8601_format	_iso8601_format(value)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	259	268	_strftime	_strftime(value)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	276	280	DateTime.__init__	__init__(self, value=0)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	282	298	DateTime.make_comparable	make_comparable(self, other)	todo		withdrawn: for other = made "DateTime" v, the value that _datetime answers and whose type __dump takes for DateTime, isA false gives (self, NotImplemented); 3.15.2 gives both values (DateTime('a') == _datetime('a') is True); `other is no DateTime that _datetime made` passes; isA has to say yes for this value, or the entry the limit; entries were xmlrpc-datetime
+Lib/xmlrpc/client.py	300	304	DateTime.__lt__	__lt__(self, other)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	306	310	DateTime.__le__	__le__(self, other)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	312	316	DateTime.__gt__	__gt__(self, other)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	318	322	DateTime.__ge__	__ge__(self, other)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	324	328	DateTime.__eq__	__eq__(self, other)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	330	331	DateTime.timetuple	timetuple(self)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	338	339	DateTime.__str__	__str__(self)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	341	342	DateTime.__repr__	__repr__(self)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	344	345	DateTime.decode	decode(self, data)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	347	350	DateTime.encode	encode(self, out)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	352	356	_datetime	_datetime(data)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	358	359	_datetime_type	_datetime_type(data)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	370	378	Binary.__init__	__init__(self, data=None)	modelled	xmlrpc-binary	
+Lib/xmlrpc/client.py	385	386	Binary.__str__	__str__(self)	modelled	xmlrpc-binary	
+Lib/xmlrpc/client.py	388	391	Binary.__eq__	__eq__(self, other)	todo		withdrawn: for other = made "Binary" d, the value that _binary answers, the law compares the own data with the Binary itself and says False; 3.15.2 takes other.data; isA has to say yes for this value and take what it holds, or the entry the limit; entries were xmlrpc-binary
+Lib/xmlrpc/client.py	393	394	Binary.decode	decode(self, data)	modelled	xmlrpc-binary	
+Lib/xmlrpc/client.py	396	400	Binary.encode	encode(self, out)	todo		withdrawn: the law gives a UnicodeDecodeError whose bases lack UnicodeError (notAscii, Xr/Values.lean: bases are only ValueError; 3.15.2 has UnicodeError, ValueError), so a body that an `except UnicodeError` does not catch passes; notAscii needs the bases [UnicodeError, ValueError], as notAsciiText in Unm.lean has them; entries were xmlrpc-binary
+Lib/xmlrpc/client.py	402	406	_binary	_binary(data)	modelled	xmlrpc-binary	
+Lib/xmlrpc/client.py	415	422	ExpatParser.__init__	__init__(self, target)	modelled	xmlrpc-expatparser	
+Lib/xmlrpc/client.py	424	425	ExpatParser.feed	feed(self, data)	modelled	xmlrpc-expatparser	
+Lib/xmlrpc/client.py	427	434	ExpatParser.close	close(self)	modelled	xmlrpc-expatparser	
+Lib/xmlrpc/client.py	459	463	Marshaller.__init__	__init__(self, encoding=None, allow_none=False)	modelled	xmlrpc-marshaller	
+Lib/xmlrpc/client.py	467	492	Marshaller.dumps	dumps(self, values)	todo		withdrawn: the law gives a UnicodeDecodeError whose bases lack UnicodeError (notAscii, Xr/Values.lean: bases are only ValueError; 3.15.2 has UnicodeError, ValueError), so a body that an `except UnicodeError` does not catch passes; notAscii needs the bases [UnicodeError, ValueError], as notAsciiText in Unm.lean has them (reached through DumpAt/dump_bytes); entries were xmlrpc-marshaller
+Lib/xmlrpc/client.py	494	510	Marshaller.__dump	__dump(self, value, write)	todo		withdrawn: the law gives a UnicodeDecodeError whose bases lack UnicodeError (notAscii, Xr/Values.lean: bases are only ValueError; 3.15.2 has UnicodeError, ValueError), so a body that an `except UnicodeError` does not catch passes; notAscii needs the bases [UnicodeError, ValueError], as notAsciiText in Unm.lean has them (reached through DumpAt/dump_bytes); entries were xmlrpc-marshaller
+Lib/xmlrpc/client.py	512	515	Marshaller.dump_nil	dump_nil(self, value, write)	modelled	xmlrpc-marshaller	
+Lib/xmlrpc/client.py	518	521	Marshaller.dump_bool	dump_bool(self, value, write)	modelled	xmlrpc-marshaller	
+Lib/xmlrpc/client.py	524	529	Marshaller.dump_long	dump_long(self, value, write)	modelled	xmlrpc-marshaller	
+Lib/xmlrpc/client.py	535	538	Marshaller.dump_double	dump_double(self, value, write)	modelled	xmlrpc-marshaller	
+Lib/xmlrpc/client.py	541	544	Marshaller.dump_unicode	dump_unicode(self, value, write, escape=escape)	modelled	xmlrpc-marshaller	
+Lib/xmlrpc/client.py	547	551	Marshaller.dump_bytes	dump_bytes(self, value, write)	todo		withdrawn: the law gives a UnicodeDecodeError whose bases lack UnicodeError (notAscii, Xr/Values.lean: bases are only ValueError; 3.15.2 has UnicodeError, ValueError), so a body that an `except UnicodeError` does not catch passes; notAscii needs the bases [UnicodeError, ValueError], as notAsciiText in Unm.lean has them; entries were xmlrpc-marshaller
+Lib/xmlrpc/client.py	555	565	Marshaller.dump_array	dump_array(self, value, write)	todo		withdrawn: the law gives a UnicodeDecodeError whose bases lack UnicodeError (notAscii, Xr/Values.lean: bases are only ValueError; 3.15.2 has UnicodeError, ValueError), so a body that an `except UnicodeError` does not catch passes; notAscii needs the bases [UnicodeError, ValueError], as notAsciiText in Unm.lean has them (reached through DumpAt/dump_bytes); entries were xmlrpc-marshaller
+Lib/xmlrpc/client.py	569	584	Marshaller.dump_struct	dump_struct(self, value, write, escape=escape)	todo		withdrawn: the law gives a UnicodeDecodeError whose bases lack UnicodeError (notAscii, Xr/Values.lean: bases are only ValueError; 3.15.2 has UnicodeError, ValueError), so a body that an `except UnicodeError` does not catch passes; notAscii needs the bases [UnicodeError, ValueError], as notAsciiText in Unm.lean has them (reached through DumpAt/dump_bytes); entries were xmlrpc-marshaller
+Lib/xmlrpc/client.py	587	590	Marshaller.dump_datetime	dump_datetime(self, value, write)	modelled	xmlrpc-marshaller	
+Lib/xmlrpc/client.py	593	601	Marshaller.dump_instance	dump_instance(self, value, write)	todo		withdrawn: the law gives a UnicodeDecodeError whose bases lack UnicodeError (notAscii, Xr/Values.lean: bases are only ValueError; 3.15.2 has UnicodeError, ValueError), so a body that an `except UnicodeError` does not catch passes; notAscii needs the bases [UnicodeError, ValueError], as notAsciiText in Unm.lean has them (reached through DumpAt/dump_bytes); entries were xmlrpc-marshaller
+Lib/xmlrpc/client.py	625	635	Unmarshaller.__init__	__init__(self, use_datetime=False, use_builtin_types=False)	modelled	xmlrpc-unmarshaller	
+Lib/xmlrpc/client.py	637	643	Unmarshaller.close	close(self)	todo		withdrawn: FaultOfAt says 'keywords must be strings' for every key that is a V.obj, so for a str subclass too: with {S('x'):1,'faultCode':1,'faultString':'m'} 3.15.2 raises the Fault; a body that wants type(key) is str passes; ask whether an object key is a str (and equals faultCode), or state the limit in xmlrpc-unmarshaller; entries were xmlrpc-unmarshaller
+Lib/xmlrpc/client.py	645	646	Unmarshaller.getmethodname	getmethodname(self)	modelled	xmlrpc-unmarshaller	
+Lib/xmlrpc/client.py	651	652	Unmarshaller.xml	xml(self, encoding, standalone)	modelled	xmlrpc-unmarshaller	
+Lib/xmlrpc/client.py	655	664	Unmarshaller.start	start(self, tag, attrs)	modelled	xmlrpc-unmarshaller	
+Lib/xmlrpc/client.py	666	667	Unmarshaller.data	data(self, text)	modelled	xmlrpc-unmarshaller	
+Lib/xmlrpc/client.py	669	680	Unmarshaller.end	end(self, tag)	modelled	xmlrpc-unmarshaller	
+Lib/xmlrpc/client.py	685	696	Unmarshaller.end_dispatch	end_dispatch(self, tag, data)	modelled	xmlrpc-unmarshaller	
+Lib/xmlrpc/client.py	703	705	Unmarshaller.end_nil	end_nil(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	708	715	Unmarshaller.end_boolean	end_boolean(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	718	720	Unmarshaller.end_int	end_int(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	728	730	Unmarshaller.end_double	end_double(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	734	736	Unmarshaller.end_bigdecimal	end_bigdecimal(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	739	743	Unmarshaller.end_string	end_string(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	747	751	Unmarshaller.end_array	end_array(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	754	762	Unmarshaller.end_struct	end_struct(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	765	771	Unmarshaller.end_base64	end_base64(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	774	779	Unmarshaller.end_dateTime	end_dateTime(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	782	786	Unmarshaller.end_value	end_value(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	789	790	Unmarshaller.end_params	end_params(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	793	794	Unmarshaller.end_fault	end_fault(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	797	801	Unmarshaller.end_methodName	end_methodName(self, data)	modelled	xmlrpc-unmarshaller-ends	
+Lib/xmlrpc/client.py	810	812	_MultiCallMethod.__init__	__init__(self, call_list, name)	modelled	xmlrpc-multicall	
+Lib/xmlrpc/client.py	813	814	_MultiCallMethod.__getattr__	__getattr__(self, name)	modelled	xmlrpc-multicall	
+Lib/xmlrpc/client.py	815	816	_MultiCallMethod.__call__	__call__(self, *args)	modelled	xmlrpc-multicall	
+Lib/xmlrpc/client.py	822	823	MultiCallIterator.__init__	__init__(self, results)	modelled	xmlrpc-multicall	
+Lib/xmlrpc/client.py	825	832	MultiCallIterator.__getitem__	__getitem__(self, i)	todo		withdrawn: KeyAt looks for the V.str key only, so {S('faultCode'):4,S('faultString'):'m'} with a str subclass S is a KeyError, while 3.15.2 raises Fault 4: 'm'; a lookup by exact type passes; let an object key be asked for its equality, or state the limit in xmlrpc-multicall; entries were xmlrpc-multicall
+Lib/xmlrpc/client.py	851	853	MultiCall.__init__	__init__(self, server)	modelled	xmlrpc-multicall	
+Lib/xmlrpc/client.py	855	856	MultiCall.__repr__	__repr__(self)	modelled	xmlrpc-multicall	
+Lib/xmlrpc/client.py	858	859	MultiCall.__getattr__	__getattr__(self, name)	modelled	xmlrpc-multicall	
+Lib/xmlrpc/client.py	861	866	MultiCall.__call__	__call__(self)	modelled	xmlrpc-multicall	
+Lib/xmlrpc/client.py	879	903	getparser	getparser(use_datetime=False, use_builtin_types=False)	modelled	xmlrpc-packets	
+Lib/xmlrpc/client.py	918	982	dumps	dumps(params, methodname=None, methodresponse=None, encoding=None, allow_none=False)	modelled	xmlrpc-packets	
+Lib/xmlrpc/client.py	993	1005	loads	loads(data, use_datetime=False, use_builtin_types=False)	modelled	xmlrpc-packets	
+Lib/xmlrpc/client.py	1015	1025	gzip_encode	gzip_encode(data)	modelled	xmlrpc-gzip	
+Lib/xmlrpc/client.py	1039	1056	gzip_decode	gzip_decode(data, max_decode=20971520)	modelled	xmlrpc-gzip	
+Lib/xmlrpc/client.py	1069	1075	GzipDecodedResponse.__init__	__init__(self, response)	modelled	xmlrpc-gzip	
+Lib/xmlrpc/client.py	1077	1081	GzipDecodedResponse.close	close(self)	modelled	xmlrpc-gzip	
+Lib/xmlrpc/client.py	1090	1092	_Method.__init__	__init__(self, send, name)	modelled	xmlrpc-method	
+Lib/xmlrpc/client.py	1093	1094	_Method.__getattr__	__getattr__(self, name)	modelled	xmlrpc-method	
+Lib/xmlrpc/client.py	1095	1096	_Method.__call__	__call__(self, *args)	modelled	xmlrpc-method	
 Lib/xmlrpc/client.py	1118	1124	Transport.__init__	__init__(self, use_datetime=False, use_builtin_types=False, *, headers=())	todo		
 Lib/xmlrpc/client.py	1136	1147	Transport.request	request(self, host, handler, request_body, verbose=False)	todo		
 Lib/xmlrpc/client.py	1149	1174	Transport.single_request	single_request(self, host, handler, request_body, verbose=False)	todo		
