@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/imaplib.py	140	143	_paren_depth	_paren_depth(data, depth=0)	todo		
+Lib/imaplib.py	140	143	_paren_depth	_paren_depth(data, depth=0)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	200	226	IMAP4.__init__	__init__(self, host='', port=IMAP4_PORT, timeout=None)	todo		
 Lib/imaplib.py	228	232	IMAP4._mode_ascii	_mode_ascii(self)	todo		
 Lib/imaplib.py	235	239	IMAP4._mode_utf8	_mode_utf8(self)	todo		
@@ -74,13 +74,13 @@ Lib/imaplib.py	1381	1411	IMAP4._get_tagged_response	_get_tagged_response(self, t
 Lib/imaplib.py	1414	1430	IMAP4._get_line	_get_line(self)	todo		
 Lib/imaplib.py	1433	1442	IMAP4._match	_match(self, cre, s)	todo		
 Lib/imaplib.py	1445	1450	IMAP4._new_tag	_new_tag(self)	todo		
-Lib/imaplib.py	1453	1454	IMAP4._atom	_atom(self, arg)	todo		
-Lib/imaplib.py	1456	1457	IMAP4._sequence_set	_sequence_set(self, arg)	todo		
-Lib/imaplib.py	1459	1462	IMAP4._set_quote	_set_quote(self, arg)	todo		
-Lib/imaplib.py	1464	1469	IMAP4._fetch_parts	_fetch_parts(self, arg)	todo		
-Lib/imaplib.py	1471	1476	IMAP4._quote	_quote(self, arg)	todo		
-Lib/imaplib.py	1483	1490	IMAP4._astring	_astring(self, arg)	todo		
-Lib/imaplib.py	1492	1499	IMAP4._list_mailbox	_list_mailbox(self, arg)	todo		
+Lib/imaplib.py	1453	1454	IMAP4._atom	_atom(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1456	1457	IMAP4._sequence_set	_sequence_set(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1459	1462	IMAP4._set_quote	_set_quote(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1464	1469	IMAP4._fetch_parts	_fetch_parts(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1471	1476	IMAP4._quote	_quote(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1483	1490	IMAP4._astring	_astring(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1492	1499	IMAP4._list_mailbox	_list_mailbox(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1501	1503	IMAP4._simple_command	_simple_command(self, name, *args)	todo		
 Lib/imaplib.py	1506	1515	IMAP4._untagged_response	_untagged_response(self, typ, dat, name)	todo		
 Lib/imaplib.py	1520	1525	IMAP4._mesg	_mesg(self, s, secs=None)	todo		
@@ -103,13 +103,13 @@ Lib/imaplib.py	1823	1825	IMAP4_stream.read	read(self, size)	todo		candidates:pyi
 Lib/imaplib.py	1828	1830	IMAP4_stream.readline	readline(self)	todo		
 Lib/imaplib.py	1833	1836	IMAP4_stream.send	send(self, data)	todo		
 Lib/imaplib.py	1839	1843	IMAP4_stream.shutdown	shutdown(self)	todo		
-Lib/imaplib.py	1853	1854	_Authenticator.__init__	__init__(self, mechinst)	todo		
-Lib/imaplib.py	1856	1860	_Authenticator.process	process(self, data)	todo		
-Lib/imaplib.py	1862	1884	_Authenticator.encode	encode(self, inp)	todo		
-Lib/imaplib.py	1886	1889	_Authenticator.decode	decode(self, inp)	todo		
-Lib/imaplib.py	1894	1925	Internaldate2tuple	Internaldate2tuple(resp)	todo		
-Lib/imaplib.py	1929	1938	Int2AP	Int2AP(num)	todo		
-Lib/imaplib.py	1942	1950	ParseFlags	ParseFlags(resp)	todo		
-Lib/imaplib.py	1953	1989	Time2Internaldate	Time2Internaldate(date_time)	todo		
+Lib/imaplib.py	1853	1854	_Authenticator.__init__	__init__(self, mechinst)	todo	imaplib-authenticator	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1856	1860	_Authenticator.process	process(self, data)	todo	imaplib-authenticator	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1862	1884	_Authenticator.encode	encode(self, inp)	todo	imaplib-authenticator	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1886	1889	_Authenticator.decode	decode(self, inp)	todo	imaplib-authenticator	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1894	1925	Internaldate2tuple	Internaldate2tuple(resp)	todo	imaplib-dates	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1929	1938	Int2AP	Int2AP(num)	todo	imaplib-dates	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1942	1950	ParseFlags	ParseFlags(resp)	todo	imaplib-dates	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1953	1989	Time2Internaldate	Time2Internaldate(date_time)	todo	imaplib-dates	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	2049	2054	run	run(cmd, args)	todo		
-Lib/imaplib.py	2100	2106	__getattr__	__getattr__(name)	todo		changed-in-3.15: new function
+Lib/imaplib.py	2100	2106	__getattr__	__getattr__(name)	todo	imaplib-dates	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
