@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Dt.Diff
 import PyLean.TextLibs.Ut.Run
+import PyLean.TextLibs.Ut.Warns
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -76,12 +77,31 @@ def ropCase (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "doClassCleanups", [.meth c] => return total (loopM (classStep c) 300 false)
   | "debug", [.meth c] => return total (loopM (debugStep c) 300 false)
   | s, _ => throw s
+def ropRaise (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "isSubtype", [b, v] => return isSubtype b v
+  | "ctxInit", [a] => return ctxInit a
+  | "raiseFailure", [.meth c, a] => return raiseFailure c a
+  | "raisesInit", [a, b] => do match ← left j with | [r] => return raisesInitA a b r | _ => throw s
+  | "handle", [.meth c, .str n, a, k] => return handle c n (mem' a) (names' k)
+  | "enterSelf", _ => return enterSelf
+  | "raisesExit", [.meth c, a, b, d] => return raisesExit c a b d
+  | "warnsEnter", [.meth c] => return warnsEnter c
+  | "warnsExit", [.meth c, a, b, d] => return warnsExit c a b d
+  | "notWarnsExit", [.meth c, a, b, d] => return notWarnsExit c a b d
+  | "assertRaises", [e, a, k] => return assertRaisesU e (mem' a) (names' k)
+  | "assertWarns", [e, a, k] => return assertWarnsU e (mem' a) (names' k)
+  | "assertNotWarns", [e, a, k] => return assertNotWarnsU e (mem' a) (names' k)
+  | "assertRaisesRegex", [e, r, a, k] => return assertRaisesRegexU e r (mem' a) (names' k)
+  | "assertWarnsRegex", [e, r, a, k] => return assertWarnsRegexU e r (mem' a) (names' k)
+  | "assertLogs", _ => do match ← left j with | [a, b, d] => return assertLogsU a b d | _ => throw s
+  | "assertNoLogs", _ => do match ← left j with | [a, b] => return assertNoLogsU a b | _ => throw s
+  | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "c." then ropCase j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]

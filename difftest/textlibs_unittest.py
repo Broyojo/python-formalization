@@ -35,6 +35,8 @@ def val(x):
         return {"m": "sentinel"}
     if isinstance(x, C.TestCase):
         return {"m": "other" if "is_other" in vars(x) else "self"}
+    if isinstance(x, C._BaseTestCaseContext):
+        return {"m": "self"}
     if isinstance(x, OUTCOME):
         return {"m": "outcome"}
     if type(x) is types.FunctionType and x.__name__ in ("decorator", "skip_wrapper"):
@@ -763,8 +765,206 @@ def op_c_debug(w):
     return [k], o, ["_testMethodName", "_cleanups"], run
 
 
-OPS = {n[3:].replace("c_", "c.", 1) if n.startswith("op_c_") else n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"testPart": 6, "doModuleCleanups": 3, "enterContext": 3, "addError": 2, "c.run": 14, "c.subTest": 8, "c.doCleanups": 4, "c.debug": 4, "c.doClassCleanups": 3, "c.short": 2, "c.ftShort": 2, "c.subDescription": 3, "c.chainIter": 2}
+# --- the contexts of assertRaises, assertWarns, _assertNotWarns
+CONTEXTS = [C._AssertRaisesContext, C._AssertWarnsContext, C._AssertNotWarnsContext]
+
+
+def asks_class(w, g=flag):
+    """isinstance and issubclass; whether a value is a tuple is seen without a call"""
+    f = w.fn("isinstance", g, [TypeError])
+    return [(C, "isinstance", lambda x, t: isinstance(x, tuple) if t is tuple else f(x, t)), (C, "issubclass", w.fn("issubclass", g, [TypeError]))]
+
+
+def expected(w, depth=0):
+    r = w.rng.random()
+    if r < .25 and depth < 3:
+        return tuple(expected(w, depth + 1) for _ in range(w.rng.randrange(4)))
+    return w.rng.choice([ValueError, KeyboardInterrupt, UserWarning, Ob(w), Ob(w), 5, None, "x"])
+
+
+def mostly(w):
+    return w.rng.random() < .9
+
+
+def op_r_isSubtype(w):
+    a = [w.rng.choice([BaseException, Warning, Ob(w)]), expected(w)]
+
+    def run():
+        with Patch(*asks_class(w, mostly)):
+            return C._is_subtype(a[1], a[0])
+    return a, None, [], run
+
+
+def op_r_ctxInit(w):
+    o, _ = case(w, {}, base=w.rng.choice(CONTEXTS))
+    a = w.some()
+    return [a], o, ["test_case", "expected", "msg"], lambda: C._BaseTestCaseContext.__init__(o, a)
+
+
+def tester(w):
+    return w.rng.choice([5, *[Ob(w, {"_formatMessage": Ob, "failureException": fails})] * 9])
+
+
+op_r_raiseFailure = simple("_raiseFailure", {"test_case": tester, "msg": some}, base=C._BaseTestCaseContext, args=lambda w: [w.some()])
+
+
+def op_r_raisesInit(w):
+    o, _ = case(w, {}, base=w.rng.choice(CONTEXTS))
+    left, f = given(w, "expected_regex")
+    a = [w.some(), w.some()]
+    w.sets = [(o, "self.", [lambda w: ("expected", 5), lambda w: ("msg", 6), lambda w: ("test_case", 7)])]
+
+    def run():
+        with Patch((C, "re", types.SimpleNamespace(compile=w.fn("re.compile", Ob, [TypeError, ValueError])))):
+            return f(o.__init__, *a)
+    return Left(a, *left), o, ["test_case", "expected", "expected_regex", "obj_name", "msg"], run
+
+
+def op_r_handle(w):
+    base = w.rng.choice(CONTEXTS)
+    attrs = {"expected": expected, "obj_name": lambda w: None, "msg": lambda w: None}
+    w.bad = w.rng.choice([.03, .2])
+    o, k = case(w, attrs, [("__enter__", w.fn("self.__enter__", None, ERR)), ("__exit__", w.fn("self.__exit__", boolish, ERR))], base=base)
+    name = w.rng.choice(["assertRaises", "assertWarnsRegex", "é"])
+    f = w.rng.choice([5, None, "x", *[Ob(w, {"__name__": word_or})] * 9])
+    a = () if w.rng.random() < .3 else (f, *args_of(w)[0])
+    kw = {n: w.some() for n in w.rng.sample(["msg", "msg", "a", "it's", "é\n", "self"], w.rng.randrange(3))}
+    before = [["self." + n, val(getattr(k, n))] for n in ("_base_type", "_base_type_str")]
+
+    def run():
+        with Patch(*asks_class(w, mostly)):
+            return o.handle(name, a, dict(kw))
+    return [k, name, a, kw], o, list(attrs), run, before
+
+
+def op_r_enterSelf(w):
+    o, _ = case(w, {}, base=C._AssertRaisesContext)
+    return [], None, [], o.__enter__
+
+
+def regex(w):
+    return w.rng.choice([None, None, 5, *[Ob(w, {"search": lambda w: Ob(w, ret=boolish), "pattern": word_or})] * 5])
+
+
+CTX = {"expected": lambda w: w.rng.choice([5, None, "x", *[Ob(w, {"__name__": word_or})] * 7]), "expected_regex": regex, "obj_name": lambda w: w.rng.choice([None, None, "", "f", 5, Ob(w)])}
+
+
+def exc_args(w):
+    return w.rng.choice([(None, None, None), (None, None, None), (Ob(w), Ob(w), Ob(w)), (ValueError, Ob(w), Ob(w)), (5, w.some(), w.some())])
+
+
+def fail(w):
+    old = w.fn("self._raiseFailure", None, [AssertionError])
+
+    def f(m):
+        bad, w.bad = w.bad, .7
+        try:
+            return old(m)
+        finally:
+            w.bad = bad
+    return f
+
+
+def op_r_raisesExit(w):
+    attrs = {**CTX, "exception": lambda w: None}
+    o, k = case(w, attrs, [("_raiseFailure", fail(w))], base=C._AssertRaisesContext)
+    a = exc_args(w)
+    w.bad = w.rng.choice([.02, .15])
+
+    def run():
+        with Patch(*asks_class(w, lambda w: w.rng.random() < .8), (C, "traceback", types.SimpleNamespace(clear_frames=w.fn("traceback.clear_frames")))):
+            return o.__exit__(*a)
+    return [k, *a], o, list(attrs), run
+
+
+def manager(w):
+    return w.rng.choice([5, *[Ob(w, {"__enter__": lambda w: Ob(w, ret=Ob), "__exit__": Ob})] * 12])
+
+
+def op_r_warnsEnter(w):
+    names = ["warnings_manager", "warnings"]
+    o, k = case(w, {}, base=C._AssertWarnsContext)
+    w.sets = [(o, "self.", [lambda w: ("warnings_manager", manager(w)), lambda w: ("warnings", 5)])]
+    modules = lambda w: [w.rng.choice([None, 5, *[Ob(w, {"__warningregistry__": mark})] * 6]) for _ in range(w.rng.randrange(5))]
+    w.bad = w.rng.choice([.02, .15])
+
+    def run():
+        with Patch((C, "sys", types.SimpleNamespace(modules=types.SimpleNamespace(values=w.fn("sys.modules.values", modules)))),
+                   (C, "warnings", types.SimpleNamespace(catch_warnings=w.fn("warnings.catch_warnings", manager), simplefilter=w.fn("warnings.simplefilter")))):
+            return o.__enter__()
+    return [k], o, names, run
+
+
+class Modules:
+    def __init__(self, w):
+        self.w = w
+
+    def __getitem__(self, m):
+        return self.w.call("sys.modules[]", (m,), {}, Ob, [KeyError, KeyError, TypeError])
+
+
+def caught(w):
+    message = lambda w: w.rng.choice([None, 5, "t", *[Ob(w)] * 6])
+    module = lambda w: w.rng.choice([None, "m", "m", Ob(w)])
+    return [w.rng.choice([5, *[Ob(w, {"message": message, "module": module})] * 15]) for _ in range(w.rng.choice([0, 1, 1, 2, 3, 4]))]
+
+
+def warns_exit(base):
+    def op(w):
+        attrs = {**CTX, "warnings_manager": manager, "warnings": caught, "warning": lambda w: None, "filename": lambda w: None, "lineno": lambda w: None}
+        o, k = case(w, attrs, [("_raiseFailure", fail(w))], base=base)
+        a = exc_args(w) if w.rng.random() < .4 else (None, None, None)
+        w.bad = w.rng.choice([0, .02, .1])
+        if w.rng.random() < .5:
+            w.sets = []
+
+        def run():
+            with Patch(*asks_class(w), (C, "sys", types.SimpleNamespace(modules=Modules(w))), (C, "vars", w.fn("vars", lambda w: Ob(w, {"setdefault": Ob}), [TypeError])),
+                       (C, "warnings", types.SimpleNamespace(warn_explicit=w.fn("warnings.warn_explicit", None, [RuntimeWarning])))):
+                return o.__exit__(*a)
+        return [k, *a], o, list(attrs), run
+    return op
+
+
+op_r_warnsExit, op_r_notWarnsExit = warns_exit(C._AssertWarnsContext), warns_exit(C._AssertNotWarnsContext)
+
+
+def making(name, cls, regex=False):
+    def op(w):
+        o, _ = case(w, {})
+        a, kw = args_of(w)
+        kw.pop("self", None)
+        first = [w.some() for _ in range(1 + regex)]
+
+        def run():
+            with Patch((C, cls, w.fn(cls, lambda w: w.rng.choice([5, *[Ob(w, {"handle": Ob})] * 9]), [ValueError]))):
+                return getattr(o, name)(*first, *a, **kw)
+        return [*first, a, kw], None, [], run
+    return op
+
+
+op_r_assertRaises, op_r_assertWarns, op_r_assertNotWarns = making("assertRaises", "_AssertRaisesContext"), making("assertWarns", "_AssertWarnsContext"), making("_assertNotWarns", "_AssertNotWarnsContext")
+op_r_assertRaisesRegex, op_r_assertWarnsRegex = making("assertRaisesRegex", "_AssertRaisesContext", True), making("assertWarnsRegex", "_AssertWarnsContext", True)
+
+
+def logs(name, *params):
+    def op(w):
+        import unittest._log as L
+        o, _ = case(w, {})
+        left, f = given(w, *params)
+
+        def run():
+            with Patch((L, "_AssertLogsContext", w.fn("_AssertLogsContext"))):
+                return f(getattr(o, name))
+        return Left([], *left), None, [], run
+    return op
+
+
+op_r_assertLogs, op_r_assertNoLogs = logs("assertLogs", "logger", "level", "formatter"), logs("assertNoLogs", "logger", "level")
+
+
+OPS = {n[3:].replace("_", ".", 1) if n.startswith(("op_c_", "op_r_")) else n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
+WEIGHTS = {"testPart": 6, "doModuleCleanups": 3, "enterContext": 3, "addError": 2, "c.run": 14, "c.subTest": 8, "c.doCleanups": 4, "c.debug": 4, "c.doClassCleanups": 3, "c.short": 2, "c.ftShort": 2, "c.subDescription": 3, "c.chainIter": 2, "r.handle": 8, "r.raisesExit": 6, "r.warnsEnter": 3, "r.warnsExit": 10, "r.notWarnsExit": 4, "r.raiseFailure": 2}
 
 
 def gen_case(rng):
