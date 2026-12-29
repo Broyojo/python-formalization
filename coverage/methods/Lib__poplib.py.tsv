@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Lib/poplib.py	98	107	POP3.__init__	__init__(self, host, port=POP3_PORT, timeout=socket._GLOBAL_DEFAULT_TIMEOUT)	modelled	poplib-connection	
 Lib/poplib.py	109	112	POP3._create_socket	_create_socket(self, timeout)	modelled	poplib-connection	
 Lib/poplib.py	114	117	POP3._putline	_putline(self, line)	modelled	poplib-lines	
-Lib/poplib.py	122	127	POP3._putcmd	_putcmd(self, line)	todo		withdrawn: Known difference (run): with self.encoding 5 or 'a\0' and a line that is no text (5) the law demands TypeError 'encoding without a string argument'; CPython gives "bytes() argument 'encoding' must be str, not int" and 'embedded null character'. The encoding is of any kind in the state, and Coded looks at it only for a text. To say: ask bytes() for every encoding that is not 'UTF-8', or the case as a limit. All else holds: debug from 1, control bytes up to 0x1F and 0x7F, the text, _putline with the bytes, None.; entries were poplib-lines
+Lib/poplib.py	122	127	POP3._putcmd	_putcmd(self, line)	todo	poplib-lines	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Po, law with an iff, wrong functions refuted, difftest textlibs_poplib
 Lib/poplib.py	134	149	POP3._getline	_getline(self)	modelled	poplib-lines	
 Lib/poplib.py	155	160	POP3._getresp	_getresp(self)	modelled	poplib-lines	
 Lib/poplib.py	165	176	POP3._getlongresp	_getlongresp(self)	modelled	poplib-lines	
@@ -12,7 +12,7 @@ Lib/poplib.py	195	196	POP3.getwelcome	getwelcome(self)	modelled	poplib-commands
 Lib/poplib.py	199	200	POP3.set_debuglevel	set_debuglevel(self, level)	modelled	poplib-commands	
 Lib/poplib.py	205	210	POP3.user	user(self, user)	modelled	poplib-commands	
 Lib/poplib.py	213	220	POP3.pass_	pass_(self, pswd)	modelled	poplib-commands	
-Lib/poplib.py	223	244	POP3.stat	stat(self)	todo		withdrawn: Known difference (run): when split() of an object gives a dict of three keys without 1, CPython raises KeyError(1) with the text '1'; the law demands a KeyError with an empty text, and the entry names no such rule (that of imaplib does). To say: a KeyError has its key in the state under 'the missing key' and an empty text. All else holds: fewer than 3 words, int of the second and third by Number, the two texts, ValueError only.; entries were poplib-commands
+Lib/poplib.py	223	244	POP3.stat	stat(self)	todo	poplib-commands	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Po, law with an iff, wrong functions refuted, difftest textlibs_poplib
 Lib/poplib.py	247	258	POP3.list	list(self, which=None)	modelled	poplib-commands	
 Lib/poplib.py	261	266	POP3.retr	retr(self, which)	modelled	poplib-commands	
 Lib/poplib.py	269	274	POP3.dele	dele(self, which)	modelled	poplib-commands	
@@ -21,11 +21,11 @@ Lib/poplib.py	285	287	POP3.rset	rset(self)	modelled	poplib-commands
 Lib/poplib.py	290	294	POP3.quit	quit(self)	modelled	poplib-commands	
 Lib/poplib.py	296	317	POP3.close	close(self)	modelled	poplib-connection	
 Lib/poplib.py	324	326	POP3.rpop	rpop(self, user)	modelled	poplib-commands	
-Lib/poplib.py	331	349	POP3.apop	apop(self, user, password)	todo		withdrawn: Known difference (run): self.timestamp of an instance or subclass is not looked at (a pattern (zz) gives the error in CPython, the hash here), though self.encoding is; and with self.encoding 5 and password None the text is that of a missing string argument, CPython "bytes() argument 'encoding' must be str, not int". To say: timestamp is that of the class, or read it; ask bytes() for another encoding. All else holds: pattern by parts, stamp with brackets before the password, order, digest, error text.; entries were poplib-commands
+Lib/poplib.py	331	349	POP3.apop	apop(self, user, password)	todo	poplib-commands	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Po, law with an iff, wrong functions refuted, difftest textlibs_poplib
 Lib/poplib.py	352	358	POP3.top	top(self, which, howmuch)	modelled	poplib-commands	
 Lib/poplib.py	361	370	POP3.uidl	uidl(self, which=None)	modelled	poplib-commands	
 Lib/poplib.py	373	376	POP3.utf8	utf8(self)	modelled	poplib-commands	
-Lib/poplib.py	379	405	POP3.capa	capa(self)	todo		withdrawn: Known difference (run): a line whose first word is a tuple with a number ((1, 2) from split() of an object) has the mark of a missing shape by hashAs, CPython gives {(1, 2): [...]}; and an answer {} of _longcmd is KeyError(1) with the text '1', here empty. Neither is in the limits of the entry (those of imaplib and ftplib have the tuple). To say: both limits. All else holds: ASCII error with its place, IndexError of an empty line, last line for a name, every error_proto becomes the one text.; entries were poplib-connection
+Lib/poplib.py	379	405	POP3.capa	capa(self)	todo	poplib-connection	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Po, law with an iff, wrong functions refuted, difftest textlibs_poplib
 Lib/poplib.py	408	427	POP3.stls	stls(self, context=None)	modelled	poplib-connection	
 Lib/poplib.py	444	449	POP3_SSL.__init__	__init__(self, host, port=POP3_SSL_PORT, *, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, context=None)	modelled	poplib-connection	
 Lib/poplib.py	451	455	POP3_SSL._create_socket	_create_socket(self, timeout)	modelled	poplib-connection	
