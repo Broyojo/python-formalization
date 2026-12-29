@@ -40,31 +40,31 @@ Lib/doctest.py	1001	1010	DocTestFinder._is_routine	_is_routine(self, obj)	todo	d
 Lib/doctest.py	1012	1071	DocTestFinder._find	_find(self, tests, obj, name, module, source_lines, globs, seen)	todo	doctest-finder-members	awaiting re-review
 Lib/doctest.py	1073	1109	DocTestFinder._get_test	_get_test(self, obj, name, module, globs, source_lines)	todo	doctest-finder-test	awaiting re-review
 Lib/doctest.py	1111	1198	DocTestFinder._find_lineno	_find_lineno(self, obj, source_lines)	todo	doctest-finder-test	awaiting re-review
-Lib/doctest.py	1270	1301	DocTestRunner.__init__	__init__(self, checker=None, verbose=None, optionflags=0)	todo		
-Lib/doctest.py	1307	1310	DocTestRunner.report_skip	report_skip(self, out, test, example)	todo		changed-in-3.15: new function
-Lib/doctest.py	1312	1323	DocTestRunner.report_start	report_start(self, out, test, example)	todo		
-Lib/doctest.py	1325	1331	DocTestRunner.report_success	report_success(self, out, test, example, got)	todo		
-Lib/doctest.py	1333	1338	DocTestRunner.report_failure	report_failure(self, out, test, example, got)	todo		
-Lib/doctest.py	1340	1345	DocTestRunner.report_unexpected_exception	report_unexpected_exception(self, out, test, example, exc_info)	todo		
-Lib/doctest.py	1347	1364	DocTestRunner._failure_header	_failure_header(self, test, example)	todo		
-Lib/doctest.py	1370	1511	DocTestRunner.__run	__run(self, test, compileflags, out)	todo		changed-in-3.15:
-Lib/doctest.py	1513	1524	DocTestRunner.__record_outcome	__record_outcome(self, test, failures, tries, skips)	todo		
-Lib/doctest.py	1529	1535	DocTestRunner.__patched_linecache_getlines	__patched_linecache_getlines(self, filename, module_globals=None)	todo		
-Lib/doctest.py	1537	1613	DocTestRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo		
-Lib/doctest.py	1618	1693	DocTestRunner.summarize	summarize(self, verbose=None)	todo		
-Lib/doctest.py	1698	1706	DocTestRunner.merge	merge(self, other)	todo		
+Lib/doctest.py	1270	1301	DocTestRunner.__init__	__init__(self, checker=None, verbose=None, optionflags=0)	todo	doctest-runner-reports	awaiting re-review
+Lib/doctest.py	1307	1310	DocTestRunner.report_skip	report_skip(self, out, test, example)	todo	doctest-runner-reports	awaiting re-review
+Lib/doctest.py	1312	1323	DocTestRunner.report_start	report_start(self, out, test, example)	todo	doctest-runner-reports	awaiting re-review
+Lib/doctest.py	1325	1331	DocTestRunner.report_success	report_success(self, out, test, example, got)	todo	doctest-runner-reports	awaiting re-review
+Lib/doctest.py	1333	1338	DocTestRunner.report_failure	report_failure(self, out, test, example, got)	todo	doctest-runner-reports	awaiting re-review
+Lib/doctest.py	1340	1345	DocTestRunner.report_unexpected_exception	report_unexpected_exception(self, out, test, example, exc_info)	todo	doctest-runner-reports	awaiting re-review
+Lib/doctest.py	1347	1364	DocTestRunner._failure_header	_failure_header(self, test, example)	todo	doctest-runner-reports	awaiting re-review
+Lib/doctest.py	1370	1511	DocTestRunner.__run	__run(self, test, compileflags, out)	todo	doctest-runner-inner	awaiting re-review
+Lib/doctest.py	1513	1524	DocTestRunner.__record_outcome	__record_outcome(self, test, failures, tries, skips)	todo	doctest-runner-stats	awaiting re-review
+Lib/doctest.py	1529	1535	DocTestRunner.__patched_linecache_getlines	__patched_linecache_getlines(self, filename, module_globals=None)	todo	doctest-runner-run	awaiting re-review
+Lib/doctest.py	1537	1613	DocTestRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo	doctest-runner-run	awaiting re-review
+Lib/doctest.py	1618	1693	DocTestRunner.summarize	summarize(self, verbose=None)	todo	doctest-runner-stats	awaiting re-review
+Lib/doctest.py	1698	1706	DocTestRunner.merge	merge(self, other)	todo	doctest-runner-stats	awaiting re-review
 Lib/doctest.py	1709	1715	_n_items	_n_items(items: list | dict)	todo	doctest-texts	awaiting re-review
 Lib/doctest.py	1726	1730	OutputChecker._toAscii	_toAscii(self, s)	todo	doctest-checker	awaiting re-review
 Lib/doctest.py	1732	1792	OutputChecker.check_output	check_output(self, want, got, optionflags)	todo	doctest-checker	awaiting re-review
 Lib/doctest.py	1795	1816	OutputChecker._do_a_fancy_diff	_do_a_fancy_diff(self, want, got, optionflags)	todo	doctest-checker	awaiting re-review
 Lib/doctest.py	1818	1862	OutputChecker.output_difference	output_difference(self, example, got, optionflags)	todo	doctest-checker	awaiting re-review
-Lib/doctest.py	1875	1878	DocTestFailure.__init__	__init__(self, test, example, got)	todo		
-Lib/doctest.py	1880	1881	DocTestFailure.__str__	__str__(self)	todo		
-Lib/doctest.py	1894	1897	UnexpectedException.__init__	__init__(self, test, example, exc_info)	todo		
-Lib/doctest.py	1899	1900	UnexpectedException.__str__	__str__(self)	todo		
-Lib/doctest.py	1993	1997	DebugRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo		
-Lib/doctest.py	1999	2000	DebugRunner.report_unexpected_exception	report_unexpected_exception(self, out, test, example, exc_info)	todo		
-Lib/doctest.py	2002	2003	DebugRunner.report_failure	report_failure(self, out, test, example, got)	todo		
+Lib/doctest.py	1875	1878	DocTestFailure.__init__	__init__(self, test, example, got)	todo	doctest-debugrunner	awaiting re-review
+Lib/doctest.py	1880	1881	DocTestFailure.__str__	__str__(self)	todo	doctest-debugrunner	awaiting re-review
+Lib/doctest.py	1894	1897	UnexpectedException.__init__	__init__(self, test, example, exc_info)	todo	doctest-debugrunner	awaiting re-review
+Lib/doctest.py	1899	1900	UnexpectedException.__str__	__str__(self)	todo	doctest-debugrunner	awaiting re-review
+Lib/doctest.py	1993	1997	DebugRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo	doctest-debugrunner	awaiting re-review
+Lib/doctest.py	1999	2000	DebugRunner.report_unexpected_exception	report_unexpected_exception(self, out, test, example, exc_info)	todo	doctest-debugrunner	awaiting re-review
+Lib/doctest.py	2002	2003	DebugRunner.report_failure	report_failure(self, out, test, example, got)	todo	doctest-debugrunner	awaiting re-review
 Lib/doctest.py	2014	2116	testmod	testmod(m=None, name=None, globs=None, verbose=None, report=True, optionflags=0, extraglobs=None, raise_on_error=False, exclude_empty=False)	todo		
 Lib/doctest.py	2119	2240	testfile	testfile(filename, module_relative=True, name=None, package=None, globs=None, verbose=None, report=True, optionflags=0, extraglobs=None, raise_on_error=False, parser=DocTestParser(), encoding=None)	todo		
 Lib/doctest.py	2243	2264	run_docstring_examples	run_docstring_examples(f, globs, verbose=False, name='NoName', compileflags=None, optionflags=0)	todo		

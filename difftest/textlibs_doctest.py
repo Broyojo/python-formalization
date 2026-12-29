@@ -6,6 +6,7 @@ The real function runs with each call of the outside replaced by one that writes
 
 import collections
 import doctest as D
+import sys
 import types
 import warnings
 
@@ -16,6 +17,7 @@ from textlibs_pdbout import LEFT, Left, Obj, Patch, given
 SEEN = collections.Counter()
 INT = [0, 1, 2, 3, 7, -1, 10 ** 4299, 10 ** 4300, -10 ** 4300]
 base_val = P.val
+MINE = (D._SpoofOut, D.TestResults, D.DocTest)
 
 
 class Globals:
@@ -29,9 +31,11 @@ def val(x):
         return {"m": "NotImplemented"}
     if "mark" in vars(type(x)):
         return {"m": type(x).mark}
+    if type(x) is Marked:
+        return {"m": x.mark}
     if type(x) is D.DocTestParser:
         return {"m": "parser"}
-    if isinstance(x, (D._SpoofOut, D.TestResults, D.DocTest)):
+    if isinstance(x, MINE):
         return {"m": "self"}
     if type(x) is D.Example:
         return [val(v) for v in (x.source, x.want, x.exc_msg, x.lineno, x.indent, x.options)]
@@ -1068,8 +1072,418 @@ def op_outputDifference(w):
     return a, None, [], run
 
 
+RUNNER = ["_checker", "_verbose", "optionflags", "original_optionflags", "tries", "failures", "skips", "_stats", "_fakeout", "debugger", "test", "save_linecache_getlines"]
+
+
+class Called(Ob):
+    """An object that is called, and whose methods are calls"""
+
+    def __call__(self, *a):
+        return self.w.call("call", (self, *a), {}, truth)
+
+    def output_difference(self, *a):
+        return self.w.call("output_difference", (self, *a), {}, lambda w: "Expected\n")
+
+    def __getattr__(self, n):
+        if n in ("getvalue", "truncate", "reset", "set_continue", "clear", "items", "write", "encode"):
+            return lambda *a: self.w.call(n, (self, *a), {"sys.exception()": sys.exception()} if n == "set_continue" and sys.exception() else {}, self.gives.get(n, lambda w: "out\n"))
+        return super().__getattr__(n)
+
+
+def runner(w, **more):
+    r = w.rng
+    u = D.DocTestRunner.__new__(D.DocTestRunner)
+    new = {"_checker": Called(w), "_verbose": r.choice([True, False, 1, None]), "optionflags": some_flags(r), "tries": r.randrange(9), "failures": r.choice([0, 3, 10 ** 4300]), "skips": r.randrange(3), "_stats": {}, "_fakeout": Called(w), "debugger": Called(w)} | more
+    for n, v in new.items():
+        if r.random() < .997:
+            setattr(u, n, v)
+    return u
+
+
+def some_flags(r):
+    n = 0
+    for _ in range(r.randrange(4)):
+        n |= r.choice([16, 32, 512, 512, 1024, 1, 8])
+    return n
+
+
+def op_runnerInit(w):
+    u = D.DocTestRunner.__new__(D.DocTestRunner)
+    left, call = given(w, "checker", "verbose", "optionflags")
+    argv = ["x"] + w.rng.sample(["-v", "-vv", "a", "v"], w.rng.randrange(3))
+
+    def run():
+        with Patch((D, "OutputChecker", w.fn("OutputChecker")), (D, "_SpoofOut", w.fn("_SpoofOut")), (D, "sys", types.SimpleNamespace(argv=argv))):
+            return call(u.__init__)
+    return Left([], *left), u, RUNNER, run, [["sys.argv", val(argv)]]
+
+
+def with_indent(w, run):
+    r = w.rng
+
+    def go():
+        with Patch((D, "_indent", w.fn("_indent", lambda w: P.word(r))), (D, "_exception_traceback", w.fn("_exception_traceback", lambda w: "Traceback\n"))):
+            return run()
+    return go
+
+
+def an_example(w, **more):
+    r = w.rng
+    e = Called(w)
+    e.gives = {"want": lambda w: r.choice(["", "w\n"]), "source": lambda w: "s\n", "exc_msg": lambda w: r.choice([None, "E: m\n", "E: m\n", ""]), "lineno": lambda w: r.choice([None, 0, 3, 3, 10 ** 4300])} | more
+    return e
+
+
+def a_test(w, **more):
+    r = w.rng
+    e = Called(w)
+    e.gives = {"filename": lambda w: r.choice([None, "", "f.py", "f.py", Side(w)]), "lineno": lambda w: r.choice([None, 0, 3, 3]), "name": lambda w: r.choice(["n", "n", 5, None, Side(w), 10 ** 4300]), "globs": Called} | more
+    return e
+
+
+def lines_none(run):
+    """The attributes lineno of the two are read again: None then has no sum in the model"""
+    return run
+
+
+def op_reportSkip(w):
+    u, a = runner(w), [w.some() for _ in range(3)]
+    return a, u, RUNNER, lambda: u.report_skip(*a)
+
+
+def op_reportStart(w):
+    u, a = runner(w), [Called(w), w.some(), an_example(w)]
+    return a, u, RUNNER, with_indent(w, lambda: u.report_start(*a))
+
+
+def op_reportSuccess(w):
+    u, a = runner(w), [Called(w), w.some(), w.some(), w.some()]
+    return a, u, RUNNER, lambda: u.report_success(*a)
+
+
+def op_reportFailure(w):
+    u, a = runner(w), [Called(w), w.some(), w.some(), w.some()]
+    u._failure_header = w.fn("self._failure_header", lambda w: "head\n")
+    w.sets = [(u, "self.", [lambda w: ("optionflags", some_flags(w.rng))])]
+    return a, u, RUNNER, lambda: u.report_failure(*a)
+
+
+def op_reportUnexpected(w):
+    u, a = runner(w), [Called(w), w.some(), w.some(), w.some()]
+    u._failure_header = w.fn("self._failure_header", lambda w: "head\n")
+    return a, u, RUNNER, with_indent(w, lambda: u.report_unexpected_exception(*a))
+
+
+def once(w, make):
+    """The same answer each time"""
+    v = []
+
+    def give(w):
+        if not v:
+            v.append(make(w))
+        return v[0]
+    return give
+
+
+def op_failureHeader(w):
+    r = w.rng
+    w.bad = r.choice([0, .05])
+    number = lambda w: r.choice([None, 0, 3, 3, 7, 10 ** 4300, -10 ** 4300])
+    u, t, e = runner(w), a_test(w, lineno=once(w, number)), an_example(w, lineno=once(w, number))
+    u.DIVIDER = r.choice(["***", "", 5, Ob(w), 10 ** 4300])
+
+    def run():
+        with Patch((D, "can_colorize", w.fn("can_colorize", truth))):
+            return u._failure_header(t, e)
+    return [t, e], u, RUNNER + ["DIVIDER"], with_indent(w, run)
+
+
+class Named(type):
+    """A class whose name and module are read by calls while the example is judged"""
+    world = None
+
+    def __getattribute__(c, n):
+        w = type.__getattribute__(Named, "world")
+        if w is not None and n in ("__qualname__", "__module__"):
+            return w.call("getattr", (c, n), {}, lambda w: w.rng.choice(["E", "E", "m", 5, ""]))
+        return type.__getattribute__(c, n)
+
+
+class SyntaxError3(SyntaxError, metaclass=Named):
+    pass
+
+
+class IndentationError3(IndentationError, metaclass=Named):
+    pass
+
+
+NAMED = [{SyntaxError: SyntaxError3, IndentationError: IndentationError3}.get(c, c) for c in P.EXC]
+
+
+class NextEntry:
+    mark = "exc.__traceback__.tb_next"
+
+
+def op_runInner(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .02, .06])
+    u = runner(w)
+    here = lambda w: r.choice([16, 32, 512, 1024, 8, 48, 0])
+    examples = []
+    for _ in range(r.randrange(5)):
+        options = Called(w)
+        options.gives = {"items": lambda w: [(here(w), r.choice([True, False, 1, 0, None])) for _ in range(r.randrange(3))]}
+        options.gives["items"] = (lambda o: lambda w: o)([(here(w), r.choice([True, False, 1, None])) for _ in range(r.randrange(3))])
+        examples.append(an_example(w, options=(lambda o: lambda w: o)(r.choice([{}, None, options]))))
+    t = a_test(w, examples=lambda w: examples)
+    a = [t, w.some(), w.some()]
+    checker = Called(w)
+    checker.gives = {"check_output": Called}
+    if hasattr(u, "_checker"):
+        u._checker = checker
+    for n in ("report_skip", "report_start", "report_success", "report_failure"):
+        setattr(u, n, w.fn("self." + n))
+
+    def told(info):
+        """exc_info with its traceback checked"""
+        if info is None:
+            return None
+        c, e, tb = info
+        assert e.__traceback__.tb_next is tb and type(e) is c
+        return [c, e, NextEntry()]
+    u.report_unexpected_exception = lambda o, t, e, i: w.call("self.report_unexpected_exception", (o, t, e, told(i)))
+    u._DocTestRunner__record_outcome = w.fn("self._DocTestRunner__record_outcome")
+    w.sets = [(u, "self.", [lambda w: ("optionflags", some_flags(w.rng)), lambda w: ("_fakeout", Called(w)), lambda w: ("debugger", Called(w))])]
+
+    def execute(*a):
+        c = r.choice(EXCEPTIONS)
+        if r.random() < .5:
+            return w.call("exec", a)
+        w.log.append(["exec", [val(x) for x in a], []])
+        e = P.make(c, "m")
+        if isinstance(e, SyntaxError):
+            e.msg = "m"
+        w.script.append(["exc", [[k.__name__ for k in type(e).__mro__], str(e)], []])
+        raise e
+    said = lambda w: [r.choice(["  File x\n", "E: m\n", "m.E: m\n", "SyntaxError: m\n", "m.m: x\n", "E:", "  ^\n", "5: \n"]) for _ in range(r.randrange(4))]
+    trace = types.SimpleNamespace(format_exception_only=w.fn("traceback.format_exception_only", said))
+
+    def run():
+        with Patch((P, "EXC", NAMED), (D, "exec", execute), (D, "compile", w.fn("compile", None, [SyntaxError3])), (D, "traceback", trace), (D, "_exception_traceback", lambda i: w.call("_exception_traceback", (told(i),), {}, lambda w: "Traceback\n")),
+                   (D, "_strip_exception_details", w.fn("_strip_exception_details", lambda w: "E")), (D, "TestResults", w.fn("TestResults"))):
+            Named.world = w
+            try:
+                return u._DocTestRunner__run(*a)
+            finally:
+                Named.world = None
+    return a, u, RUNNER, run
+
+
+EXCEPTIONS = [ValueError, SyntaxError3, SyntaxError3, SyntaxError3, KeyboardInterrupt, P.KI2, SystemExit, GeneratorExit, BaseException, UnicodeDecodeError]
+
+
+def a_table(r, small=False):
+    return {n: tuple(sorted([r.choice([0, 0, 1, 2]), r.choice([0, 1, 1, 2, 5, 1234])]) + [r.choice([0, 0, 1, 2])]) if r.random() < (.6 if small else .985) else (3, 1, 0) if r.random() < .5 else (0, 10 ** 4300, 0)
+            for n in r.sample(["b", "a", "ab", "", "é", "B", "a b"], r.randrange(6))}
+
+
+def op_recordOutcome(w):
+    r = w.rng
+    u = runner(w, _stats=a_table(r))
+    w.sets = [(u, "self.", [lambda w: ("_stats", a_table(w.rng) | {"other": (0, 0, 0)}), lambda w: ("failures", 1)])]
+    t = a_test(w, name=lambda w: r.choice(["a", "a", "b", "new"]))
+    a = [t, r.choice([0, 1, 10 ** 4300]), r.randrange(5), r.randrange(3)]
+    return a, u, RUNNER, lambda: u._DocTestRunner__record_outcome(*a)
+
+
+def op_merge(w):
+    r = w.rng
+    u, o = runner(w, _stats=a_table(r)), Called(w)
+    o.gives = {"_stats": lambda w: a_table(r)}
+    return [o], u, RUNNER, lambda: u.merge(o)
+
+
+def op_patchedGetlines(w):
+    r = w.rng
+    names = lambda: r.choice(["n", "n", "n", "a[1]", "[", "x\n", "", "a]>", "é"])
+    digits = lambda: r.choice(["0", "1", "01", "\u0663", "2", "9", "", "1" * 4300, "0" * 4300, "0" * 4301, "1x", "\xb2", str(2 ** 63), str(2 ** 63 - 1), "0" * 4299 + "1"])
+    f = r.choice(["<doctest ", "<doctest ", "<doctest ", "<doctest", " <doctest "]) + names() + r.choice(["[", "[", "[", "[[", ""]) + digits() + r.choice(["]>", "]>", "]>\n", "]>\n\n", "]", "]>x"])
+    name = f[9:f.rfind("[")] if r.random() < .6 else r.choice(["n", None, "a[1]", ""])
+    t = a_test(w, name=lambda w: name, examples=lambda w: [an_example(w, source=lambda w: r.choice(["a\nb", "", "x\n", "a\r\n\x0b"])) for _ in range(r.randrange(4))])
+    u = runner(w, test=t, save_linecache_getlines=Called(w))
+    w.sets = [(u, "self.", [lambda w: ("debugger", Called(w))])]
+    left, call = given(w, "module_globals")
+    return Left([f], *left), u, RUNNER, lambda: call(u._DocTestRunner__patched_linecache_getlines, f)
+
+
+def op_outWriter(w):
+    r = w.rng
+    s, o = Called(w), Called(w)
+    a = [r.choice(["ascii", "latin-1"]), o, s]
+    s.gives = {"encode": lambda w: b"ab"}
+
+    def run():
+        u = runner(w, _fakeout=None)
+        u._fakeout = None
+        writer = []
+        o2 = types.SimpleNamespace(encoding=a[0], write=lambda x: o.write(x))
+        u._DocTestRunner__run = lambda t, f, out: writer.append(out)
+        with quiet_run(w, o2):
+            u.run(types.SimpleNamespace(globs=None), 0, clear_globs=False)
+        with Patch((D, "str", w.fn("str", lambda w: "t"))):
+            return writer[0](s)
+    return a, None, [], run
+
+
+def quiet_run(w, stdout):
+    return Patch((D, "sys", types.SimpleNamespace(stdout=stdout, gettrace=lambda: None, settrace=lambda t: None, displayhook=None, __displayhook__=None)), (D, "pdb", types.SimpleNamespace(set_trace=None)), (D, "linecache", types.SimpleNamespace(getlines=None)),
+                 (D, "_colorize", types.SimpleNamespace(can_colorize=None)), (D, "_OutputRedirectingPdb", lambda o: types.SimpleNamespace(reset=lambda: None, set_trace=None)))
+
+
+class Environ:
+    def __init__(self, w):
+        self.w = w
+
+    def pop(self, *a):
+        return self.w.call("os.environ.pop", a, {}, lambda w: w.rng.choice([None, "1", ""]))
+
+    def __setitem__(self, k, v):
+        self.w.call("os.environ[]=", (k, v))
+
+
+def op_runTest(w):
+    import builtins
+    r = w.rng
+    w.bad = r.choice([0, .03, .1])
+
+    class Stdout(Ob):
+        """write is read, and not called by run"""
+
+    def a_stdout(w):
+        o = Stdout(w)
+        o.gives = {"encoding": lambda w: r.choice([None, "utf-8", "UTF-8", "Utf-8", "utf8", "ascii", "\u212atf-8", ""])}
+        return o
+    stdout = a_stdout(w)
+    u = runner(w)
+    del_write = lambda n: None
+    t = a_test(w)
+    left, call = given(w, "compileflags", "out", "clear_globs")
+    ns = types.SimpleNamespace
+    system = ns(stdout=stdout, gettrace=w.fn("sys.gettrace"), settrace=w.fn("sys.settrace"), displayhook=w.obj(), __displayhook__=Marked("sys.__displayhook__"))
+    debugger, lines, color = ns(set_trace=w.obj()), ns(getlines=w.obj()), ns(can_colorize=w.obj())
+    held = ns()
+    w.sets = [(u, "self.", [lambda w: ("save_linecache_getlines", w.obj()), lambda w: ("debugger", Called(w))]), (system, "sys.", [lambda w: ("stdout", a_stdout(w)), lambda w: ("displayhook", w.obj())])]
+
+    def inner(t, f, out):
+        if isinstance(out, types.FunctionType):
+            cells = dict(zip(out.__code__.co_freevars, (c.cell_contents for c in out.__closure__)))
+            out = [Marked("out"), cells["encoding"], cells["save_stdout"]]
+        return w.call("self._DocTestRunner__run", (t, f, out))
+    u._DocTestRunner__run = inner
+    places = [("sys.", system, "stdout"), ("sys.", system, "displayhook"), ("pdb.", debugger, "set_trace"), ("linecache.", lines, "getlines"), ("_colorize.", color, "can_colorize")]
+    attrs = [["self." + n, val(v)] for n, v in vars(u).items() if n in RUNNER] + [[p + n, val(vars(o)[n])] for p, o, n in places]
+    before = getattr(builtins, "_", LEFT)
+
+    def run():
+        builtins._ = 7
+        try:
+            with Patch((D, "sys", system), (D, "pdb", debugger), (D, "linecache", lines), (D, "_colorize", color), (D, "os", ns(environ=Environ(w))), (D, "_OutputRedirectingPdb", w.fn("_OutputRedirectingPdb", Called)),
+                       (D, "_extract_future_flags", w.fn("_extract_future_flags"))):
+                return call(u.run, t)
+        finally:
+            setattr(held, "_", builtins._)
+            for o, n in ((lines, "getlines"), (color, "can_colorize")):
+                v = vars(o)[n]
+                if isinstance(v, types.MethodType) and v.__name__.endswith("__patched_linecache_getlines"):
+                    setattr(o, n, Marked("__patched_linecache_getlines"))
+                elif isinstance(v, types.FunctionType):
+                    assert v() is False and v(1, a=2) is False
+                    setattr(o, n, Marked("no color"))
+            if before is LEFT:
+                del builtins._
+            else:
+                builtins._ = before
+    return Left([t], *left), u, [n for n in RUNNER if n in ("test", "debugger", "save_linecache_getlines")], run, attrs + [["builtins._", val(7)]], places + [("builtins.", held, "_")]
+
+
+class Marked(Obj):
+    """Something that is known by its name"""
+
+    def __init__(self, name):
+        self.mark = name
+
+
+def op_summarize(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .02])
+    u = runner(w, _stats=a_table(r))
+    if r.random() < .4 and hasattr(u, "_stats"):
+        u._stats = {n: v for n, v in u._stats.items() if v[0] == 0}
+    u.DIVIDER = r.choice(["***", 5, Ob(w)])
+    left, call = given(w, "verbose", some=lambda w, n: r.choice([None, True, True, False, 1, w.obj()]))
+    colors = Ob(w)
+    colors.gives = {n: (lambda n: lambda w: n)(r.choice(["", "<%s>" % n])) for n in ("BOLD_GREEN", "BOLD_RED", "GREEN", "RED", "RESET", "YELLOW")}
+
+    def run():
+        with Patch((D, "_colorize", types.SimpleNamespace(get_colors=w.fn("_colorize.get_colors", lambda w: colors))), (D, "print", w.fn("print")), (D, "_n_items", w.fn("_n_items", lambda w: "N items")), (D, "TestResults", w.fn("TestResults"))):
+            return call(u.summarize)
+    return Left([], *left), u, RUNNER + ["DIVIDER"], run
+
+
+FAILED = ["test", "example", "got", "exc_info"]
+
+
+def init_of(c):
+    def op(w):
+        u, a = c.__new__(c), [w.some() for _ in range(3)]
+        return a, u, FAILED, lambda: u.__init__(*a)
+    return op
+
+
+def str_of(c):
+    def op(w):
+        u = c.__new__(c)
+        for n in FAILED:
+            if w.rng.random() < .9:
+                setattr(u, n, w.rng.choice([Ob(w), Ob(w), "n", "", None, 5, 10 ** 4300]))
+        return [], u, FAILED, u.__str__
+    return op
+
+
+op_failureInit, op_unexpectedInit = init_of(D.DocTestFailure), init_of(D.UnexpectedException)
+op_failureStr, op_unexpectedStr = str_of(D.DocTestFailure), str_of(D.UnexpectedException)
+
+
+def op_debugRun(w):
+    u, t = D.DebugRunner.__new__(D.DebugRunner), a_test(w)
+    left, call = given(w, "compileflags", "out", "clear_globs")
+
+    def above(me, *a):
+        assert me is u
+        return w.call("DocTestRunner.run", a)
+
+    def run():
+        with Patch((D, "DocTestRunner", types.SimpleNamespace(run=above))):
+            return call(u.run, t)
+    return Left([t], *left), u, [], run
+
+
+def raising(name, report):
+    def op(w):
+        u, a = D.DebugRunner.__new__(D.DebugRunner), [w.some() for _ in range(4)]
+
+        def run():
+            with Patch((D, name, w.fn(name, lambda w: P.make(w.rng.choice([RuntimeError, KeyboardInterrupt, OSError, P.EOF2]), w.rng.choice(["", "t"]))))):
+                return getattr(u, report)(*a)
+        return a, u, [], run
+    return op
+
+
+op_debugUnexpected, op_debugFailure = raising("UnexpectedException", "report_unexpected_exception"), raising("DocTestFailure", "report_failure")
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"checkOutput": 10, "outputDifference": 7, "toAscii": 2, "fancyDiff": 3, "finderStep": 9, "findLineno": 9, "find": 6, "fromModule": 4, "getTest": 4, "parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
+WEIGHTS = {"debugRun": 2, "runInner": 14, "summarize": 6, "runTest": 6, "patchedGetlines": 5, "failureHeader": 4, "merge": 3, "recordOutcome": 3, "runnerInit": 2, "checkOutput": 10, "outputDifference": 7, "toAscii": 2, "fancyDiff": 3, "finderStep": 9, "findLineno": 9, "find": 6, "fromModule": 4, "getTest": 4, "parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
 
 
 def gen_case(rng):

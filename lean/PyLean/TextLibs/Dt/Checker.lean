@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Dt.FinderLaw
 
-/-! Lib/doctest.py: OutputChecker (:1720-1862). The frame is that of Pdb/Out.lean. The three substitutions of re.sub are written out line by line. -/
+/-! Lib/doctest.py: OutputChecker (:1717-1862). The frame is that of Pdb/Out.lean. The three substitutions of re.sub are written out line by line. -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt
 
@@ -10,7 +10,7 @@ open PyLean.TextLibs.Bd (T)
 /-- `o & m` is not 0, for m a power of 2 -/
 def flagOn (o m : Int) : Bool := o / m % 2 == 1
 
-/-! ### _toAscii (:1728-1732) -/
+/-! ### _toAscii (:1726-1730) -/
 def hexC (d : Nat) : Nat := if d < 10 then 48 + d else 87 + d
 /-- The n last hexadecimal digits of c -/
 def hexN : Nat → Nat → T
@@ -25,7 +25,7 @@ def toAscii (s : V) : M V := match s with
     | some c => raise (noField c "encode")
     | none => do call "str" [← call "encode" [s, st "ASCII", st "backslashreplace"], st "ASCII"]
 
-/-! ### check_output (:1734-1792) -/
+/-! ### check_output (:1732-1792) -/
 def marker : T := cs "<BLANKLINE>"
 def onLines (f : T → T) (s : T) : T := joinC 10 ((splitC 10 s).map f)
 /-- `re.sub(r'(?m)^<BLANKLINE>\s*?$', '', want)` -/

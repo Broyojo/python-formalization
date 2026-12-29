@@ -2,6 +2,8 @@ import PyLean.TextLibs.Pdb.OutDiff
 import PyLean.TextLibs.Dt.Help
 import PyLean.TextLibs.Dt.Finder
 import PyLean.TextLibs.Dt.Checker
+import PyLean.TextLibs.Dt.Runner
+import PyLean.TextLibs.Dt.Debug
 
 /-! `dt.` difftest cases, see difftest/textlibs_doctest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -66,6 +68,27 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "checkOutput", [a, b, .int o] => return checkOutput a b o
   | "fancyDiff", [a, b, .int o] => return fancyDiff a b o
   | "outputDifference", [e, .str g, .int o] => return outputDifference e g o
+  | "runnerInit", _ => do match ← left j with | [a, b, c] => return runnerInitA a b c | _ => throw s
+  | "reportSkip", [a, b, c] => return reportSkip a b c
+  | "reportStart", [a, b, c] => return reportStart a b c
+  | "reportSuccess", [a, b, c, d] => return reportSuccess a b c d
+  | "reportFailure", [a, b, c, d] => return reportFailure a b c d
+  | "reportUnexpected", [a, b, c, d] => return reportUnexpected a b c d
+  | "failureHeader", [a, b] => return failureHeader a b
+  | "runInner", [a, b, c] => return runInner a b c
+  | "recordOutcome", [a, .int f, .int t, .int k] => return recordOutcome a f t k
+  | "patchedGetlines", [.str a] => do match ← left j with | [b] => return patchedGetlinesA a b | _ => throw s
+  | "runTest", [a] => do match ← left j with | [b, c, d] => return runTestA a b c d | _ => throw s
+  | "outWriter", [a, b, c] => return outWriter a b c
+  | "summarize", _ => do match ← left j with | [a] => return summarizeA a | _ => throw s
+  | "merge", [a] => return merge a
+  | "failureInit", [a, b, c] => return failureInit a b c
+  | "unexpectedInit", [a, b, c] => return unexpectedInit a b c
+  | "failureStr", _ => return testStr "DocTestFailure"
+  | "unexpectedStr", _ => return testStr "UnexpectedException"
+  | "debugRun", [a] => do match ← left j with | [b, c, d] => return debugRunA a b c d | _ => throw s
+  | "debugUnexpected", [a, b, c, d] => return debugUnexpected a b c d
+  | "debugFailure", [a, b, c, d] => return debugFailure a b c d
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
