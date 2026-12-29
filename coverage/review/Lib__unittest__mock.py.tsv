@@ -1,0 +1,37 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/unittest/mock.py	57	_is_async_obj	FAITHFUL	yes	yes	yes	mock but no AsyncMock gives False; __func__ replaces obj; iscoroutinefunction or isawaitable with the first true answer
+Lib/unittest/mock.py	65	_is_async_func	FAITHFUL	yes	yes	yes	truth of __code__ with default None, then iscoroutinefunction(func), else False; hasattr in its place fails
+Lib/unittest/mock.py	72	_is_instance_mock	FAITHFUL	yes	yes	yes	easy body: issubclass(type(obj), NonCallableMock); isinstance or __class__ fails
+Lib/unittest/mock.py	78	_is_exception	FAITHFUL	yes	yes	yes	the three calls with arguments and short circuits, answers as they are
+Lib/unittest/mock.py	85	_extract_mock	FAITHFUL	yes	yes	yes	function or method with mock gives this, else obj itself; mock of another object not looked at
+Lib/unittest/mock.py	94	_get_signature_object	FAITHFUL	yes	yes	yes	all kinds in order, first argument dropped for class and classmethod, eat_self else, FORWARDREF, only ValueError gives None, pair with the func not the partial
+Lib/unittest/mock.py	129	_check_signature	HOLLOW	yes	no	yes	passes: checksig written as (*args, **kwargs), like its neighbour in _set_signature, so that the mock itself is bound as the first argument of sig. ChecksigL is one conjunct for both closures and has only `args`, which a comment calls 'without self'; the English '(without self in the first)' is not in the proposition. Say for the closure _check_signature.<locals>.checksig: called with (x :: args, kw) it is sig.bind(*args, **kw), x dropped and not looked at
+Lib/unittest/mock.py	141	_copy_func_details	FAITHFUL	yes	yes	yes	six names in order, each AttributeError of get or set passes over one name only; __dict__ or a break at the first fails
+Lib/unittest/mock.py	154	_callable	FAITHFUL	yes	yes	yes	class True, wrapped function asked by _callable, else __call__ is not None; hasattr fails
+Lib/unittest/mock.py	164	_is_list	FAITHFUL	yes	yes	yes	type is list or tuple by identity; isinstance fails
+Lib/unittest/mock.py	170	_instance_callable	FAITHFUL	yes	yes	yes	instance by getattr, class by its own __dict__ and those of __mro__ in order, None goes on to the next base
+Lib/unittest/mock.py	185	_set_signature	FAITHFUL	yes	yes	yes	None gives the mock; exact source text, name or funcopy, namespace, _setup_func and the function as answer; default instance; its checksig takes all arguments, as ChecksigL says literally
+Lib/unittest/mock.py	310	_is_magic	FAITHFUL	yes	yes	yes	fixed by a specification of its own: True just for __m__; ___ False and ____ True (checked)
+Lib/unittest/mock.py	316	_SentinelObject.__init__	FAITHFUL	yes	yes	yes	easy body: name kept as the object, None
+Lib/unittest/mock.py	319	_SentinelObject.__repr__	FAITHFUL	yes	yes	yes	sentinel.%s with the rules of % for tuples and the missing attribute (checked); conjunct shared with __reduce__, whose body is the same
+Lib/unittest/mock.py	322	_SentinelObject.__reduce__	FAITHFUL	yes	yes	yes	the text, no tuple; conjunct shared with __repr__, whose body is the same (checked)
+Lib/unittest/mock.py	328	_Sentinel.__init__	FAITHFUL	yes	yes	yes	easy body: a new empty dict, one that was there fails
+Lib/unittest/mock.py	331	_Sentinel.__getattr__	FAITHFUL	yes	yes	yes	__bases__ refused, same object at a second access, new one put into the table, unhashable and recursion texts checked on 3.15.2
+Lib/unittest/mock.py	337	_Sentinel.__reduce__	FAITHFUL	yes	yes	yes	constant body: 'sentinel'; no change
+Lib/unittest/mock.py	376	_CallList.__contains__	FAITHFUL	yes	yes	yes	a list is sought as a run at each start with both ends, first hit ends; what is no list goes to list.__contains__; empty list included
+Lib/unittest/mock.py	390	_CallList.__repr__	FAITHFUL	yes	yes	yes	easy body: pformat of a new plain list of the members, answer as it is
+Lib/unittest/mock.py	1100	NonCallableMock._calls_repr	FAITHFUL	yes	yes	yes	'' for false mock_calls, else second read, safe_repr and the exact text
+Lib/unittest/mock.py	2533	_ANY.__eq__	FAITHFUL	yes	yes	yes	constant body: True for each other; own conjunct
+Lib/unittest/mock.py	2536	_ANY.__ne__	FAITHFUL	yes	yes	yes	constant body: False for each other; own conjunct
+Lib/unittest/mock.py	2539	_ANY.__repr__	FAITHFUL	yes	yes	yes	constant body: '<ANY>'; own conjunct
+Lib/unittest/mock.py	2583	_Call.__new__	HOLLOW	yes	no	yes	English says parent and from_kall are not looked at, but NewArgs has neither, so the law is silent on them: a __new__ that gives another tuple for from_kall=False (as call = _Call(from_kall=False)) or for a parent is not refused. Carry both as arguments (as resultInit does with its unused ones); the rest (lengths 0 to 3 and more, two, defaults) is exact
+Lib/unittest/mock.py	2615	_Call.__init__	HOLLOW	yes	no	yes	English says value and two are not looked at, but KallInitArgs has neither: an __init__ that takes _mock_name from the name in value when name is left out is not refused. Carry value and two as arguments of the law; the three attributes and defaults are exact
+Lib/unittest/mock.py	2622	_Call.__eq__	FAITHFUL	yes	yes	yes	parts for each length of self and other, parents, name of self against other, args then kwargs with other at the left, NotImplemented and unpack errors (texts checked)
+Lib/unittest/mock.py	2678	_Call.__call__	FAITHFUL	yes	yes	yes	both forms with value, name + '()' and parent; an empty name is a name
+Lib/unittest/mock.py	2686	_Call.__getattr__	FAITHFUL	yes	yes	yes	both forms with from_kall=False, dotted name and parent; own conjunct
+Lib/unittest/mock.py	2693	_Call.__getattribute__	FAITHFUL	yes	yes	yes	21 names of tuple.__dict__ (table checked on 3.15.2) refused with an empty text, others asked of tuple
+Lib/unittest/mock.py	2699	_Call._get_call_arguments	FAITHFUL	yes	yes	yes	pair for two and three members, ValueError texts for others (checked)
+Lib/unittest/mock.py	2708	_Call.args	FAITHFUL	yes	yes	yes	easy body: member 0 of the pair; own conjunct, kwargs fails it
+Lib/unittest/mock.py	2712	_Call.kwargs	FAITHFUL	yes	yes	yes	easy body: member 1 of the pair; own conjunct, args fails it
+Lib/unittest/mock.py	2715	_Call.__repr__	FAITHFUL	yes	yes	yes	both branches of from_kall and each form of name fix the text; the outside formatter gets text, args, kwargs
+Lib/unittest/mock.py	2736	_Call.call_list	FAITHFUL	yes	yes	yes	walk along the parents from the call itself, only those from a call, reversed, _CallList gets them; read of from_kall before parent

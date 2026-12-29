@@ -1,0 +1,17 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/unittest/async_case.py	39	IsolatedAsyncioTestCase.__init__	FAITHFUL	yes	yes	yes	super first, then the two attributes; default runTest; no attribute behind a failure
+Lib/unittest/async_case.py	44	IsolatedAsyncioTestCase.asyncSetUp	FAITHFUL	yes	yes	yes	constant body: None, no call, no change; one conjunct shared with asyncTearDown, whose body is the same
+Lib/unittest/async_case.py	47	IsolatedAsyncioTestCase.asyncTearDown	FAITHFUL	yes	yes	yes	constant body: None, no call, no change; one conjunct shared with asyncSetUp, whose body is the same
+Lib/unittest/async_case.py	50	IsolatedAsyncioTestCase.addAsyncCleanup	FAITHFUL	yes	yes	yes	easy body: self.addCleanup with func, args and kwargs, answer dropped; returning it or dropping kwargs fails
+Lib/unittest/async_case.py	65	IsolatedAsyncioTestCase.enterAsyncContext	FAITHFUL	yes	yes	yes	both lookups on the type before entering, exact TypeError with and without the hint, enter awaited before the cleanup, exit unbound with cm and three None, StopIteration to RuntimeError; checked on 3.15.2
+Lib/unittest/async_case.py	93	IsolatedAsyncioTestCase._callSetUp	FAITHFUL	yes	yes	yes	get_loop, context.run(self.setUp), _callAsync(self.asyncSetUp) in this order with failure paths; other orders and setUp outside of the context fail
+Lib/unittest/async_case.py	101	IsolatedAsyncioTestCase._callTestMethod	FAITHFUL	yes	yes	yes	warning only for an answer that is not None (0 warns), tuple message with exact text, category, stacklevel 4
+Lib/unittest/async_case.py	110	IsolatedAsyncioTestCase._callTearDown	FAITHFUL	yes	yes	yes	_callAsync(asyncTearDown) then context.run(tearDown), nothing behind a failure; own conjunct
+Lib/unittest/async_case.py	114	IsolatedAsyncioTestCase._callCleanup	FAITHFUL	yes	yes	yes	hands on function, args, kwargs, answer dropped; keywords self and function refused with the exact text (checked on 3.15.2)
+Lib/unittest/async_case.py	117	IsolatedAsyncioTestCase._callAsync	FAITHFUL	yes	yes	yes	both asserts with texts and order; run looked up before func is called, context keyword after it; _callMaybeAsync fails it
+Lib/unittest/async_case.py	125	IsolatedAsyncioTestCase._callMaybeAsync	FAITHFUL	yes	yes	yes	assert, coroutine function by the runner, else context.run(func, ...) with its answer; own conjunct that _callAsync fails
+Lib/unittest/async_case.py	135	IsolatedAsyncioTestCase._setupAsyncioRunner	FAITHFUL	yes	yes	yes	assert text, Runner(debug=True, loop_factory=self.loop_factory) with the class default None, attribute set only behind success
+Lib/unittest/async_case.py	140	IsolatedAsyncioTestCase._tearDownAsyncioRunner	FAITHFUL	yes	yes	yes	close() on the runner, its exception goes on, attribute stays; setting None fails
+Lib/unittest/async_case.py	144	IsolatedAsyncioTestCase.run	FAITHFUL	yes	yes	yes	setup outside of the try, teardown in each case, answer or exception of super().run unless teardown raises; default None
+Lib/unittest/async_case.py	151	IsolatedAsyncioTestCase.debug	FAITHFUL	yes	yes	yes	no finally: teardown only behind a test without exception; own conjunct, finally as in run fails
+Lib/unittest/async_case.py	156	IsolatedAsyncioTestCase.__del__	FAITHFUL	yes	yes	yes	teardown only when the runner is not None; AttributeError without the attribute (checked)

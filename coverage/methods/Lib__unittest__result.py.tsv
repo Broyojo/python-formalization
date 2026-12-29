@@ -10,7 +10,7 @@ Lib/unittest/result.py	84	103	TestResult._restoreStdout	_restoreStdout(self)	mod
 Lib/unittest/result.py	105	109	TestResult.stopTestRun	stopTestRun(self)	modelled	unittest-result-nothing	
 Lib/unittest/result.py	112	117	TestResult.addError	addError(self, test, err)	modelled	unittest-result-add	
 Lib/unittest/result.py	120	124	TestResult.addFailure	addFailure(self, test, err)	modelled	unittest-result-add	
-Lib/unittest/result.py	126	141	TestResult.addSubTest	addSubTest(self, test, subtest, err)	todo	unittest-result-add	awaiting re-review: a dict with an object among its keys is asked for err[0]
+Lib/unittest/result.py	126	141	TestResult.addSubTest	addSubTest(self, test, subtest, err)	modelled	unittest-result-add	
 Lib/unittest/result.py	143	145	TestResult.addSuccess	addSuccess(self, test)	modelled	unittest-result-nothing	
 Lib/unittest/result.py	147	149	TestResult.addSkip	addSkip(self, test, reason)	modelled	unittest-result-add	
 Lib/unittest/result.py	151	154	TestResult.addExpectedFailure	addExpectedFailure(self, test, err)	modelled	unittest-result-add	
@@ -20,6 +20,6 @@ Lib/unittest/result.py	172	179	TestResult.wasSuccessful	wasSuccessful(self)	mode
 Lib/unittest/result.py	181	183	TestResult.stop	stop(self)	modelled	unittest-result-object	
 Lib/unittest/result.py	185	208	TestResult._exc_info_to_string	_exc_info_to_string(self, err, test)	modelled	unittest-result-text	
 Lib/unittest/result.py	210	236	TestResult._clean_tracebacks	_clean_tracebacks(self, exctype, value, tb, test)	modelled	unittest-result-text	
-Lib/unittest/result.py	238	239	TestResult._is_relevant_tb_level	_is_relevant_tb_level(self, tb)	todo	unittest-result-text	awaiting re-review: a list, tuple or dict with an object in it is asked
+Lib/unittest/result.py	238	239	TestResult._is_relevant_tb_level	_is_relevant_tb_level(self, tb)	modelled	unittest-result-text	
 Lib/unittest/result.py	241	254	TestResult._remove_unittest_tb_frames	_remove_unittest_tb_frames(self, tb)	modelled	unittest-result-text	
 Lib/unittest/result.py	256	259	TestResult.__repr__	__repr__(self)	modelled	unittest-result-object	

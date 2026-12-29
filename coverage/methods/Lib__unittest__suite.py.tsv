@@ -5,8 +5,8 @@ Lib/unittest/suite.py	26	27	BaseTestSuite.__repr__	__repr__(self)	modelled	unitt
 Lib/unittest/suite.py	29	32	BaseTestSuite.__eq__	__eq__(self, other)	modelled	unittest-suite-base	
 Lib/unittest/suite.py	34	35	BaseTestSuite.__iter__	__iter__(self)	modelled	unittest-suite-base	
 Lib/unittest/suite.py	37	42	BaseTestSuite.countTestCases	countTestCases(self)	modelled	unittest-suite-base	
-Lib/unittest/suite.py	44	52	BaseTestSuite.addTest	addTest(self, test)	todo	unittest-suite-base	awaiting re-review: _tests that is no list is asked for its append
-Lib/unittest/suite.py	54	58	BaseTestSuite.addTests	addTests(self, tests)	todo	unittest-suite-base	awaiting re-review: the iterable is read one step at a time
+Lib/unittest/suite.py	44	52	BaseTestSuite.addTest	addTest(self, test)	modelled	unittest-suite-base	
+Lib/unittest/suite.py	54	58	BaseTestSuite.addTests	addTests(self, tests)	modelled	unittest-suite-base	
 Lib/unittest/suite.py	60	67	BaseTestSuite.run	run(self, result)	modelled	unittest-suite-base	
 Lib/unittest/suite.py	69	81	BaseTestSuite._removeTestAtIndex	_removeTestAtIndex(self, index)	modelled	unittest-suite-base	
 Lib/unittest/suite.py	83	84	BaseTestSuite.__call__	__call__(self, *args, **kwds)	modelled	unittest-suite-base	

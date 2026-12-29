@@ -1,0 +1,98 @@
+diff --git a/Lib/test/test_unittest/test_async_case.py b/Lib/test/test_unittest/test_async_case.py
+index fae8f0e..10d9043 100644
+--- a/Lib/test/test_unittest/test_async_case.py
++++ b/Lib/test/test_unittest/test_async_case.py
+@@ -311,7 +311,8 @@ class TestAsyncCase(unittest.TestCase):
+ 
+         with self.assertWarns(DeprecationWarning) as w:
+             Test('test1').run()
+-        self.assertIn('It is deprecated to return a value that is not None', str(w.warning))
++        self.assertStartsWith(str(w.warning),
++                              'It is deprecated to return a value that is not None')
+         self.assertIn('test1', str(w.warning))
+         self.assertEqual(w.filename, __file__)
+         self.assertIn("returned 'int'", str(w.warning))
+@@ -353,6 +354,43 @@ class TestAsyncCase(unittest.TestCase):
+                                   'async_cleanup 2',
+                                   'sync_cleanup 1'])
+ 
++    def test_cleanup_keyword_names(self):
++        # Keyword arguments of a cleanup can have any name.
++        events = []
++
++        async def async_cleanup(**kwargs):
++            events.append(kwargs)
++
++        class Test(unittest.IsolatedAsyncioTestCase):
++            async def test_func(self):
++                self.addCleanup(lambda **kwargs: events.append(kwargs),
++                                function=1, self=2)
++                self.addAsyncCleanup(async_cleanup, function=3, self=4)
++
++        result = Test("test_func").run()
++        self.assertEqual(result.errors, [])
++        self.assertEqual(events, [{'function': 3, 'self': 4},
++                                  {'function': 1, 'self': 2}])
++
++    def test_run_twice(self):
++        events = []
++
++        class Test(unittest.IsolatedAsyncioTestCase):
++            async def asyncSetUp(self):
++                events.append('asyncSetUp')
++
++            async def test_func(self):
++                events.append('test')
++
++        test = Test("test_func")
++        for run in test.run, test.run, test.debug, test.debug, test.run:
++            with self.subTest(run=run.__name__):
++                events.clear()
++                result = run()
++                if result is not None:
++                    self.assertTrue(result.wasSuccessful())
++                self.assertEqual(events, ['asyncSetUp', 'test'])
++
+     def test_base_exception_from_async_method(self):
+         events = []
+         class Test(unittest.IsolatedAsyncioTestCase):
+diff --git a/Lib/unittest/async_case.py b/Lib/unittest/async_case.py
+index 36128c5..6125e65 100644
+--- a/Lib/unittest/async_case.py
++++ b/Lib/unittest/async_case.py
+@@ -101,7 +101,7 @@ class IsolatedAsyncioTestCase(TestCase):
+         if result is not None:
+             msg = (
+                 f'It is deprecated to return a value that is not None '
+-                f'from a test case ({method} returned {type(result).__name__!r})',
++                f'from a test case ({method} returned {type(result).__name__!r})'
+             )
+             warnings.warn(msg, DeprecationWarning, stacklevel=4)
+ 
+@@ -109,7 +109,7 @@ class IsolatedAsyncioTestCase(TestCase):
+         self._callAsync(self.asyncTearDown)
+         self._asyncioTestContext.run(self.tearDown)
+ 
+-    def _callCleanup(self, function, *args, **kwargs):
++    def _callCleanup(self, function, /, *args, **kwargs):
+         self._callMaybeAsync(function, *args, **kwargs)
+ 
+     def _callAsync(self, func, /, *args, **kwargs):
+@@ -137,6 +137,7 @@ class IsolatedAsyncioTestCase(TestCase):
+ 
+     def _tearDownAsyncioRunner(self):
+         runner = self._asyncioRunner
++        self._asyncioRunner = None
+         runner.close()
+ 
+     def run(self, result=None):
+diff --git a/Misc/NEWS.d/next/Library/2026-12-29-07-00-00.gh-issue-XXXXXX.aSyRun.rst b/Misc/NEWS.d/next/Library/2026-12-29-07-00-00.gh-issue-XXXXXX.aSyRun.rst
+new file mode 100644
+index 0000000..4cf5218
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-29-07-00-00.gh-issue-XXXXXX.aSyRun.rst
+@@ -0,0 +1,4 @@
++Fix :class:`unittest.IsolatedAsyncioTestCase`: the same test case object can be
++run more than once again, the warning for a test that returns a value no longer
++shows a tuple, and a cleanup function can have keyword arguments named
++*function* and *self*.

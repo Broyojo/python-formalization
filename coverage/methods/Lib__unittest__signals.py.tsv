@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/unittest/signals.py	10	26	_InterruptHandler.__init__	__init__(self, default_handler)	todo	unittest-signals	awaiting re-review: the function made for SIG_IGN has its own conjunct
+Lib/unittest/signals.py	10	26	_InterruptHandler.__init__	__init__(self, default_handler)	modelled	unittest-signals	
 Lib/unittest/signals.py	28	39	_InterruptHandler.__call__	__call__(self, signum, frame)	modelled	unittest-signals	
 Lib/unittest/signals.py	42	43	registerResult	registerResult(result)	modelled	unittest-signals	
 Lib/unittest/signals.py	45	46	removeResult	removeResult(result)	modelled	unittest-signals	

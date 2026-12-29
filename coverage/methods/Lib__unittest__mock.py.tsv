@@ -1,29 +1,29 @@
 file	line	endline	name	signature	status	entry	note
-Lib/unittest/mock.py	57	62	_is_async_obj	_is_async_obj(obj)	todo	unittest-mock-kinds	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	65	69	_is_async_func	_is_async_func(func)	todo	unittest-mock-kinds	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	72	75	_is_instance_mock	_is_instance_mock(obj)	todo	unittest-mock-kinds	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	78	82	_is_exception	_is_exception(obj)	todo	unittest-mock-kinds	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	85	91	_extract_mock	_extract_mock(obj)	todo	unittest-mock-kinds	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	94	126	_get_signature_object	_get_signature_object(func, as_instance, eat_self)	todo	unittest-mock-signatures	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	129	138	_check_signature	_check_signature(func, mock, skipfirst, instance=False)	todo	unittest-mock-signatures	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	141	151	_copy_func_details	_copy_func_details(func, funcopy)	todo	unittest-mock-signatures	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	154	161	_callable	_callable(obj)	todo	unittest-mock-kinds	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	164	167	_is_list	_is_list(obj)	todo	unittest-mock-kinds	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	170	182	_instance_callable	_instance_callable(obj)	todo	unittest-mock-kinds	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	185	209	_set_signature	_set_signature(mock, original, instance=False)	todo	unittest-mock-signatures,unittest-mock-autospec-names	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
+Lib/unittest/mock.py	57	62	_is_async_obj	_is_async_obj(obj)	modelled	unittest-mock-kinds	
+Lib/unittest/mock.py	65	69	_is_async_func	_is_async_func(func)	modelled	unittest-mock-kinds	
+Lib/unittest/mock.py	72	75	_is_instance_mock	_is_instance_mock(obj)	modelled	unittest-mock-kinds	
+Lib/unittest/mock.py	78	82	_is_exception	_is_exception(obj)	modelled	unittest-mock-kinds	
+Lib/unittest/mock.py	85	91	_extract_mock	_extract_mock(obj)	modelled	unittest-mock-kinds	
+Lib/unittest/mock.py	94	126	_get_signature_object	_get_signature_object(func, as_instance, eat_self)	modelled	unittest-mock-signatures	
+Lib/unittest/mock.py	129	138	_check_signature	_check_signature(func, mock, skipfirst, instance=False)	todo		withdrawn: passes: checksig written as (*args, **kwargs), like its neighbour in _set_signature, so that the mock itself is bound as the first argument of sig. ChecksigL is one conjunct for both closures and has only `args`, which a comment calls 'without self'; the English '(without self in the first)' is not in the proposition. Say for the closure _check_signature.<locals>.checksig: called with (x :: args, kw) it is sig.bind(*args, **kw), x dropped and not looked at; entries were unittest-mock-signatures
+Lib/unittest/mock.py	141	151	_copy_func_details	_copy_func_details(func, funcopy)	modelled	unittest-mock-signatures	
+Lib/unittest/mock.py	154	161	_callable	_callable(obj)	modelled	unittest-mock-kinds	
+Lib/unittest/mock.py	164	167	_is_list	_is_list(obj)	modelled	unittest-mock-kinds	
+Lib/unittest/mock.py	170	182	_instance_callable	_instance_callable(obj)	modelled	unittest-mock-kinds	
+Lib/unittest/mock.py	185	209	_set_signature	_set_signature(mock, original, instance=False)	modelled	unittest-mock-signatures,unittest-mock-autospec-names	
 Lib/unittest/mock.py	211	231	_set_async_signature	_set_async_signature(mock, original, instance=False, is_async_mock=False)	todo		
 Lib/unittest/mock.py	234	280	_setup_func	_setup_func(funcopy, mock, sig)	todo		
 Lib/unittest/mock.py	283	307	_setup_async_mock	_setup_async_mock(mock)	todo		
-Lib/unittest/mock.py	310	311	_is_magic	_is_magic(name)	todo	unittest-mock-kinds	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	316	317	_SentinelObject.__init__	__init__(self, name)	todo	unittest-mock-sentinels	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	319	320	_SentinelObject.__repr__	__repr__(self)	todo	unittest-mock-sentinels	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	322	323	_SentinelObject.__reduce__	__reduce__(self)	todo	unittest-mock-sentinels	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	328	329	_Sentinel.__init__	__init__(self)	todo	unittest-mock-sentinels	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	331	335	_Sentinel.__getattr__	__getattr__(self, name)	todo	unittest-mock-sentinels	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
-Lib/unittest/mock.py	337	338	_Sentinel.__reduce__	__reduce__(self)	todo	unittest-mock-sentinels	awaiting re-review: modelled with its laws in Ut/Mock.lean and Ut/MockWrong.lean
+Lib/unittest/mock.py	310	311	_is_magic	_is_magic(name)	modelled	unittest-mock-kinds	
+Lib/unittest/mock.py	316	317	_SentinelObject.__init__	__init__(self, name)	modelled	unittest-mock-sentinels	
+Lib/unittest/mock.py	319	320	_SentinelObject.__repr__	__repr__(self)	modelled	unittest-mock-sentinels	
+Lib/unittest/mock.py	322	323	_SentinelObject.__reduce__	__reduce__(self)	modelled	unittest-mock-sentinels	
+Lib/unittest/mock.py	328	329	_Sentinel.__init__	__init__(self)	modelled	unittest-mock-sentinels	
+Lib/unittest/mock.py	331	335	_Sentinel.__getattr__	__getattr__(self, name)	modelled	unittest-mock-sentinels	
+Lib/unittest/mock.py	337	338	_Sentinel.__reduce__	__reduce__(self)	modelled	unittest-mock-sentinels	
 Lib/unittest/mock.py	355	370	_delegating_property	_delegating_property(name)	todo		
-Lib/unittest/mock.py	376	388	_CallList.__contains__	__contains__(self, value)	todo	unittest-mock-call-lists	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	390	391	_CallList.__repr__	__repr__(self)	todo	unittest-mock-call-lists	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
+Lib/unittest/mock.py	376	388	_CallList.__contains__	__contains__(self, value)	modelled	unittest-mock-call-lists	
+Lib/unittest/mock.py	390	391	_CallList.__repr__	__repr__(self)	modelled	unittest-mock-call-lists	
 Lib/unittest/mock.py	394	418	_check_and_set_parent	_check_and_set_parent(parent, value, name, new_name)	todo		
 Lib/unittest/mock.py	422	423	_MockIter.__init__	__init__(self, obj)	todo		
 Lib/unittest/mock.py	424	425	_MockIter.__next__	__next__(self)	todo		
@@ -59,7 +59,7 @@ Lib/unittest/mock.py	989	998	NonCallableMock.assert_called_once_with	assert_call
 Lib/unittest/mock.py	1001	1043	NonCallableMock.assert_has_calls	assert_has_calls(self, calls, any_order=False)	todo		
 Lib/unittest/mock.py	1046	1059	NonCallableMock.assert_any_call	assert_any_call(self, /, *args, **kwargs)	todo		
 Lib/unittest/mock.py	1062	1097	NonCallableMock._get_child_mock	_get_child_mock(self, /, **kw)	todo		
-Lib/unittest/mock.py	1100	1110	NonCallableMock._calls_repr	_calls_repr(self)	todo	unittest-mock-call-lists	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
+Lib/unittest/mock.py	1100	1110	NonCallableMock._calls_repr	_calls_repr(self)	modelled	unittest-mock-call-lists	
 Lib/unittest/mock.py	1126	1134	_AnyComparer.__contains__	__contains__(self, item)	todo		
 Lib/unittest/mock.py	1137	1149	_try_iter	_try_iter(obj)	todo		
 Lib/unittest/mock.py	1154	1163	CallableMixin.__init__	__init__(self, spec=None, side_effect=None, return_value=DEFAULT, wraps=None, name=None, spec_set=None, parent=None, _spec_state=None, _new_name='', _new_parent=None, **kwargs)	todo		
@@ -122,21 +122,21 @@ Lib/unittest/mock.py	2411	2422	AsyncMockMixin.assert_any_await	assert_any_await(
 Lib/unittest/mock.py	2424	2466	AsyncMockMixin.assert_has_awaits	assert_has_awaits(self, calls, any_order=False)	todo		
 Lib/unittest/mock.py	2468	2475	AsyncMockMixin.assert_not_awaited	assert_not_awaited(self)	todo		
 Lib/unittest/mock.py	2477	2484	AsyncMockMixin.reset_mock	reset_mock(self, /, *args, **kwargs)	todo		
-Lib/unittest/mock.py	2533	2534	_ANY.__eq__	__eq__(self, other)	todo	unittest-mock-call-lists	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2536	2537	_ANY.__ne__	__ne__(self, other)	todo	unittest-mock-call-lists	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2539	2540	_ANY.__repr__	__repr__(self)	todo	unittest-mock-call-lists	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
+Lib/unittest/mock.py	2533	2534	_ANY.__eq__	__eq__(self, other)	modelled	unittest-mock-call-lists	
+Lib/unittest/mock.py	2536	2537	_ANY.__ne__	__ne__(self, other)	modelled	unittest-mock-call-lists	
+Lib/unittest/mock.py	2539	2540	_ANY.__repr__	__repr__(self)	modelled	unittest-mock-call-lists	
 Lib/unittest/mock.py	2546	2560	_format_call_signature	_format_call_signature(name, args, kwargs)	todo		
-Lib/unittest/mock.py	2583	2612	_Call.__new__	__new__(cls, value=(), name='', parent=None, two=False, from_kall=True)	todo	unittest-mock-call-made	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2615	2619	_Call.__init__	__init__(self, value=(), name=None, parent=None, two=False, from_kall=True)	todo	unittest-mock-call-made	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2622	2672	_Call.__eq__	__eq__(self, other)	todo	unittest-mock-call-equal	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2678	2683	_Call.__call__	__call__(self, /, *args, **kwargs)	todo	unittest-mock-call-made	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2686	2690	_Call.__getattr__	__getattr__(self, attr)	todo	unittest-mock-call-made	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2693	2696	_Call.__getattribute__	__getattribute__(self, attr)	todo	unittest-mock-call-made	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2699	2705	_Call._get_call_arguments	_get_call_arguments(self)	todo	unittest-mock-call-read	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2708	2709	_Call.args	args(self)	todo	unittest-mock-call-read	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2712	2713	_Call.kwargs	kwargs(self)	todo	unittest-mock-call-read	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2715	2733	_Call.__repr__	__repr__(self)	todo	unittest-mock-call-read	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
-Lib/unittest/mock.py	2736	2746	_Call.call_list	call_list(self)	todo	unittest-mock-call-read	awaiting re-review: modelled with its laws in Ut/Kall.lean and Ut/KallWrong.lean
+Lib/unittest/mock.py	2583	2612	_Call.__new__	__new__(cls, value=(), name='', parent=None, two=False, from_kall=True)	todo		withdrawn: English says parent and from_kall are not looked at, but NewArgs has neither, so the law is silent on them: a __new__ that gives another tuple for from_kall=False (as call = _Call(from_kall=False)) or for a parent is not refused. Carry both as arguments (as resultInit does with its unused ones); the rest (lengths 0 to 3 and more, two, defaults) is exact; entries were unittest-mock-call-made
+Lib/unittest/mock.py	2615	2619	_Call.__init__	__init__(self, value=(), name=None, parent=None, two=False, from_kall=True)	todo		withdrawn: English says value and two are not looked at, but KallInitArgs has neither: an __init__ that takes _mock_name from the name in value when name is left out is not refused. Carry value and two as arguments of the law; the three attributes and defaults are exact; entries were unittest-mock-call-made
+Lib/unittest/mock.py	2622	2672	_Call.__eq__	__eq__(self, other)	modelled	unittest-mock-call-equal	
+Lib/unittest/mock.py	2678	2683	_Call.__call__	__call__(self, /, *args, **kwargs)	modelled	unittest-mock-call-made	
+Lib/unittest/mock.py	2686	2690	_Call.__getattr__	__getattr__(self, attr)	modelled	unittest-mock-call-made	
+Lib/unittest/mock.py	2693	2696	_Call.__getattribute__	__getattribute__(self, attr)	modelled	unittest-mock-call-made	
+Lib/unittest/mock.py	2699	2705	_Call._get_call_arguments	_get_call_arguments(self)	modelled	unittest-mock-call-read	
+Lib/unittest/mock.py	2708	2709	_Call.args	args(self)	modelled	unittest-mock-call-read	
+Lib/unittest/mock.py	2712	2713	_Call.kwargs	kwargs(self)	modelled	unittest-mock-call-read	
+Lib/unittest/mock.py	2715	2733	_Call.__repr__	__repr__(self)	modelled	unittest-mock-call-read	
+Lib/unittest/mock.py	2736	2746	_Call.call_list	call_list(self)	modelled	unittest-mock-call-read	
 Lib/unittest/mock.py	2752	2913	create_autospec	create_autospec(spec, spec_set=False, instance=False, _parent=None, _name=None, *, unsafe=False, **kwargs)	todo		
 Lib/unittest/mock.py	2916	2941	_must_skip	_must_skip(spec, entry, is_type)	todo		
 Lib/unittest/mock.py	2946	2953	_SpecState.__init__	__init__(self, spec, spec_set=False, parent=None, name=None, ids=None, instance=False)	todo		
