@@ -242,15 +242,20 @@ theorem stamp_iff {v w s y} : StampAt v w s y ↔ y = stamp v w s := by
   | none =>
     show (y = Then (w.ask "[:6]" [v] s) _) ↔ y = Then (w.ask "[:6]" [v] s) _
     refine iff_of_eq (congrArg (y = ·) (congrArg _ ?_)); funext r s; dsimp only; cases tupleOf r <;> rfl
+/-- `if v`: an empty tuple and an empty bytearray are false too. -/
+def ifV {β : Type} (v : V) (a b : M β) : M β := if v = Dt.tupleV [] ∨ v = arrayV [] then b else ifM v a b
+def IfV {β : Type} (v : V) (w : World) (s : S) (y : R β) (A B : S → Prop) : Prop := (v = Dt.tupleV [] ∨ v = arrayV [] → B s) ∧ (¬(v = Dt.tupleV [] ∨ v = arrayV []) → IsTrue v w s y A B)
+theorem ifV_iff {β : Type} {v w s} {y : R β} {A B : S → Prop} {a b : M β} (h1 : ∀ s, A s ↔ y = a w s) (h2 : ∀ s, B s ↔ y = b w s) : IfV v w s y A B ↔ y = ifV v a b w s := by
+  unfold ifV; rw [ite_run]; exact if_iff (h2 _) (ifM_iff h1 h2)
 /-- `if v == 0` -/
-def ifZero (v : V) (a b : M V) : M V := if known v = true then (if sameV v (.int 0) = true then a else b) else do ifM (← call "==" [v, .int 0]) a b
-def IfZero (v : V) (w : World) (s : S) (y : R V) (A B : S → Prop) : Prop := (known v = true → (v = .int 0 ∨ v = .bool false → A s) ∧ (¬(v = .int 0 ∨ v = .bool false) → B s)) ∧ (¬known v = true → On (w.ask "==" [v, .int 0] s) y fun t s => IsTrue t w s y A B)
+def ifZero (v : V) (a b : M V) : M V := if known v = true then (if sameV v (.int 0) = true then a else b) else do ifV (← call "==" [v, .int 0]) a b
+def IfZero (v : V) (w : World) (s : S) (y : R V) (A B : S → Prop) : Prop := (known v = true → (v = .int 0 ∨ v = .bool false → A s) ∧ (¬(v = .int 0 ∨ v = .bool false) → B s)) ∧ (¬known v = true → On (w.ask "==" [v, .int 0] s) y fun t s => IfV t w s y A B)
 theorem zero_iff {v : V} : sameV v (.int 0) = true ↔ (v = .int 0 ∨ v = .bool false) := by
   unfold sameV numOf; cases v with
   | bool b => cases b <;> simp
   | _ => simp
 theorem ifZero_iff {v w s y} {A B : S → Prop} {a b : M V} (h1 : ∀ s, A s ↔ y = a w s) (h2 : ∀ s, B s ↔ y = b w s) : IfZero v w s y A B ↔ y = ifZero v a b w s := by
-  unfold ifZero IfZero; simp only [ite_run, bind_run, ask_run, zero_iff]; exact if_iff (if_iff (h1 _) (h2 _)) (on_iff fun _ _ => ifM_iff h1 h2)
+  unfold ifZero IfZero; simp only [ite_run, bind_run, ask_run, zero_iff]; exact if_iff (if_iff (h1 _) (h2 _)) (on_iff fun _ _ => ifV_iff h1 h2)
 def strftime (v : V) : M V := isA false v (cls "datetime") (isoFormat v) (isA (tupleOf v).isSome v (Dt.tupleV [cls "tuple", cls "struct_time"]) (stamp v)
   (ifZero v (do stamp (← call "time.localtime" [← call "time.time"])) (do stamp (← call "time.localtime" [v]))))
 /-- A datetime is written by _iso8601_format; a tuple or struct_time by its first six numbers; anything else is a time for localtime, and what equals 0 is now. -/

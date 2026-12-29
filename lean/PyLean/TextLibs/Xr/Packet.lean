@@ -59,7 +59,7 @@ def wrapped (h : T) (data methodname methodresponse : V) : M V :=
     (ifV methodresponse (joinM [.str h, st "<methodResponse>\n", data, st "</methodResponse>\n"]) (return data))
 def written (m params methodname methodresponse encoding : V) : M V := do
   let data ← method "dumps" m [params]
-  ifM (← cmpM .eq encoding (st "utf-8")) (wrapped (cs "<?xml version='1.0'?>\n") data methodname methodresponse)
+  ifV (← cmpM .eq encoding (st "utf-8")) (wrapped (cs "<?xml version='1.0'?>\n") data methodname methodresponse)
     (do wrapped (cs "<?xml version='1.0' encoding='" ++ ((← strM encoding) ++ cs "'?>\n")) data methodname methodresponse)
 def marshalled (params methodname methodresponse encoding allow_none : V) : M V := do
   ifV (← glob "FastMarshaller") (do written (← applyV (← glob "FastMarshaller") [encoding]) params methodname methodresponse encoding)
@@ -68,7 +68,7 @@ def packet (params methodname methodresponse encoding allow_none : V) : M V :=
   ifV encoding (marshalled params methodname methodresponse encoding allow_none) (marshalled params methodname methodresponse (st "utf-8") allow_none)
 def singleton (params : V) (a : M V) : M V := match tupleOf params with
   | some l => if l.length = 1 then a else raise (assertX "response tuple must be a singleton")
-  | none => do ifM (← cmpM .eq (← call "len" [params]) (.int 1)) a (raise (assertX "response tuple must be a singleton"))
+  | none => do ifV (← cmpM .eq (← call "len" [params]) (.int 1)) a (raise (assertX "response tuple must be a singleton"))
 def dumpsG (params methodname methodresponse encoding allow_none : V) : M V :=
   let go (r : V) := packet params methodname r encoding allow_none
   let tup := (tupleOf params).isSome
@@ -81,14 +81,14 @@ def WrappedAt (h : T) (data mn mr : V) (w : World) (y : R V) (s : S) : Prop :=
     fun s => IfV mr w s y (fun s => JoinAt [.str h, st "<methodResponse>\n", data, st "</methodResponse>\n"] w s y) fun s => y = (.ok data, s)
 /-- m gives the data; the header names an encoding that is not equal to 'utf-8'. -/
 def WrittenAt (m params mn mr enc : V) (w : World) (s : S) (y : R V) : Prop := Got (Method "dumps" m [params] [] w s) y fun data s => Got (CmpAt .eq enc (st "utf-8") w s) y fun r s =>
-  IsTrue r w s y (WrappedAt (cs "<?xml version='1.0'?>\n") data mn mr w y) fun s => Str enc w s y fun e s => WrappedAt (cs "<?xml version='1.0' encoding='" ++ (e ++ cs "'?>\n")) data mn mr w y s
+  IfV r w s y (WrappedAt (cs "<?xml version='1.0'?>\n") data mn mr w y) fun s => Str enc w s y fun e s => WrappedAt (cs "<?xml version='1.0' encoding='" ++ (e ++ cs "'?>\n")) data mn mr w y s
 /-- A true FastMarshaller gets the encoding only, a Marshaller allow_none too. -/
 def MarshalledAt (params mn mr enc allow : V) (w : World) (y : R V) (s : S) : Prop := Glob s "FastMarshaller" y fun f => IfV f w s y
   (fun s => Glob s "FastMarshaller" y fun f => Got (ApplyAt f [enc] w s) y fun m s => WrittenAt m params mn mr enc w s y) fun s => On (w.ask "Marshaller" [enc, allow] s) y fun m s => WrittenAt m params mn mr enc w s y
 /-- A false encoding is 'utf-8'. -/
 def PacketAt (params mn mr enc allow : V) (w : World) (y : R V) (s : S) : Prop := IfV enc w s y (MarshalledAt params mn mr enc allow w y) (MarshalledAt params mn mr (st "utf-8") allow w y)
 def SingleAt (params : V) (w : World) (s : S) (y : R V) (A : S → Prop) : Prop := (∀ l, tupleOf params = some l → (l.length = 1 → A s) ∧ (¬l.length = 1 → y = (.error (assertX "response tuple must be a singleton"), s))) ∧
-  (tupleOf params = none → On (w.ask "len" [params] s) y fun n s => Got (CmpAt .eq n (.int 1) w s) y fun r s => IsTrue r w s y A fun s => y = (.error (assertX "response tuple must be a singleton"), s))
+  (tupleOf params = none → On (w.ask "len" [params] s) y fun n s => Got (CmpAt .eq n (.int 1) w s) y fun r s => IfV r w s y A fun s => y = (.error (assertX "response tuple must be a singleton"), s))
 /-- params is a tuple or a Fault. A Fault is a response, whatever methodresponse is; for a tuple a response has one value. -/
 def DumpsGAt (params mn mr enc allow : V) (w : World) (s : S) (y : R V) : Prop :=
   let Go (r : V) : S → Prop := PacketAt params mn r enc allow w y
@@ -100,7 +100,7 @@ theorem wrapped_iff {h data mn mr w y s} : WrappedAt h data mn mr w y s ↔ y = 
   ifV_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => escape_iff) fun _ _ => join_iff) fun _ => ifV_iff (fun _ => join_iff) fun _ => Iff.rfl
 theorem written_iff {m p mn mr e w s y} : WrittenAt m p mn mr e w s y ↔ y = written m p mn mr e w s := by
   unfold written; simp only [bind_run]
-  exact got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => wrapped_iff) fun _ => by simp only [bind_run]; exact str_iff fun _ _ => wrapped_iff
+  exact got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => wrapped_iff) fun _ => by simp only [bind_run]; exact str_iff fun _ _ => wrapped_iff
 theorem marshalled_iff {p mn mr e a w y s} : MarshalledAt p mn mr e a w y s ↔ y = marshalled p mn mr e a w s := by
   unfold marshalled; simp only [bind_run]
   exact glob_iff fun _ => ifV_iff (fun _ => by simp only [bind_run]; exact glob_iff fun _ => got_iff (fun _ => apply_iff) fun _ _ => written_iff) fun _ => by simp only [bind_run]; exact on_iff fun _ _ => written_iff
@@ -114,8 +114,8 @@ theorem single_iff {p w s y} {A : S → Prop} {a : M V} (h : ∀ s, A s ↔ y = 
     exact ⟨fun q => z.1 (q.1 l rfl), fun q => ⟨fun _ e => (by cases e; exact z.2 q), fun e => by cases e⟩⟩
   | none =>
     dsimp only; rw [bind_run]
-    refine Iff.trans (b := On (w.ask "len" [p] s) y fun n s => Got (CmpAt .eq n (.int 1) w s) y fun r s => IsTrue r w s y A fun s => y = (.error (assertX "response tuple must be a singleton"), s)) ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩ ?_
-    exact on_iff fun _ _ => by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff h fun _ => Iff.rfl
+    refine Iff.trans (b := On (w.ask "len" [p] s) y fun n s => Got (CmpAt .eq n (.int 1) w s) y fun r s => IfV r w s y A fun s => y = (.error (assertX "response tuple must be a singleton"), s)) ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩ ?_
+    exact on_iff fun _ _ => by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff h fun _ => Iff.rfl
 theorem dumpsG_iff {p mn mr e a w s y} : DumpsGAt p mn mr e a w s y ↔ y = dumpsG p mn mr e a w s := by
   unfold DumpsGAt dumpsG
   exact isA_iff (fun _ => isA_iff (fun _ => packet_iff) fun _ => ifV_iff (fun _ => isA_iff (fun _ => single_iff fun _ => packet_iff) fun _ => packet_iff) fun _ => packet_iff) fun _ => Iff.rfl
@@ -162,7 +162,7 @@ theorem gzipEncode_iff {v w s y} : GzipEncodeAt v w s y ↔ y = gzipEncode v w s
 def plusOne (v : V) : M V := match numOf v with | some i => return .int (i + 1) | none => call "+" [v, .int 1]
 /-- `len(v)`: of bytes and a bytearray the number of bytes; anything else is asked. -/
 def sizeM (v : V) : M V := match rawOf v with | some t => return .int t.length | none => call "len" [v]
-def readSome (gzf max_decode : V) : M V := do ifM (← cmpM .lt max_decode (.int 0)) (method "read" gzf []) (do
+def readSome (gzf max_decode : V) : M V := do ifV (← cmpM .lt max_decode (.int 0)) (method "read" gzf []) (do
   if known gzf = true then raise (attrX gzf "read") else method "read" gzf [← plusOne max_decode])
 def gzipDecode (data max_decode : V) : M V := do
   ifV (← glob "gzip") (do
@@ -171,18 +171,18 @@ def gzipDecode (data max_decode : V) : M V := do
     let it ← call "gzip.GzipFile" [] [(cs "mode", st "rb"), (cs "fileobj", io)]
     let gzf ← call "__enter__" [it]
     let decoded ← within it (tryX (readSome gzf max_decode) ["OSError"] fun _ => raise (valueX "invalid data"))
-    ifM (← cmpM .ge max_decode (.int 0)) (do ifM (← cmpM .gt (← sizeM decoded) max_decode) (raise (valueX "max gzipped payload length exceeded")) (return decoded)) (return decoded)) (raise noImplX)
+    ifV (← cmpM .ge max_decode (.int 0)) (do ifV (← cmpM .gt (← sizeM decoded) max_decode) (raise (valueX "max gzipped payload length exceeded")) (return decoded)) (return decoded)) (raise noImplX)
 def PlusOneAt (v : V) (w : World) (s : S) (y : R V) : Prop := (∀ i, numOf v = some i → y = (.ok (.int (i + 1)), s)) ∧ (numOf v = none → y = w.ask "+" [v, .int 1] s)
 def SizeAt (v : V) (w : World) (s : S) (y : R V) : Prop := (∀ t, rawOf v = some t → y = (.ok (.int t.length), s)) ∧ (rawOf v = none → y = w.ask "len" [v] s)
 /-- A negative limit reads all, another one byte more than the limit. -/
-def ReadAt (gzf m : V) (w : World) (s : S) (y : R V) : Prop := Got (CmpAt .lt m (.int 0) w s) y fun r s => IsTrue r w s y (fun s => Method "read" gzf [] [] w s y) fun s =>
+def ReadAt (gzf m : V) (w : World) (s : S) (y : R V) : Prop := Got (CmpAt .lt m (.int 0) w s) y fun r s => IfV r w s y (fun s => Method "read" gzf [] [] w s y) fun s =>
   (known gzf = true → y = (.error (attrX gzf "read"), s)) ∧ (¬known gzf = true → Got (PlusOneAt m w s) y fun n s => Method "read" gzf [n] [] w s y)
 /-- An OSError of the reading is a ValueError; more bytes than the limit are one too. -/
 def GzipDecodeAt (data m : V) (w : World) (s : S) (y : R V) : Prop := Glob s "gzip" y fun g => IfV g w s y (fun s => Got (GzipFileAt s) y fun _ s => On (w.ask "BytesIO" [data] s) y fun io s =>
   On (w.ask "gzip.GzipFile" [] s [(cs "mode", st "rb"), (cs "fileobj", io)]) y fun it s => On (w.ask "__enter__" [it] s) y fun gzf s =>
   Got (Closing it (fun z => Tried (ReadAt gzf m w s) ["OSError"] z (fun _ s => z = (.error (valueX "invalid data"), s)) fun v s => z = (.ok v, s)) w) y fun d s =>
-  Got (CmpAt .ge m (.int 0) w s) y fun r s => IsTrue r w s y (fun s => Got (SizeAt d w s) y fun n s => Got (CmpAt .gt n m w s) y fun r s =>
-    IsTrue r w s y (fun s => y = (.error (valueX "max gzipped payload length exceeded"), s)) fun s => y = (.ok d, s)) fun s => y = (.ok d, s)) fun s => y = (.error noImplX, s)
+  Got (CmpAt .ge m (.int 0) w s) y fun r s => IfV r w s y (fun s => Got (SizeAt d w s) y fun n s => Got (CmpAt .gt n m w s) y fun r s =>
+    IfV r w s y (fun s => y = (.error (valueX "max gzipped payload length exceeded"), s)) fun s => y = (.ok d, s)) fun s => y = (.ok d, s)) fun s => y = (.error noImplX, s)
 theorem plusOne_iff {v w s y} : PlusOneAt v w s y ↔ y = plusOne v w s := by
   refine (opt_iff (o := numOf v) (p := fun i => (.ok (.int (i + 1)), s)) (q := w.ask "+" [v, .int 1] s) (fun _ => Iff.rfl) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
   unfold plusOne; cases numOf v <;> rfl
@@ -191,13 +191,13 @@ theorem size_iff {v w s y} : SizeAt v w s y ↔ y = sizeM v w s := by
   unfold sizeM; cases rawOf v <;> rfl
 theorem read_iff {g m w s y} : ReadAt g m w s y ↔ y = readSome g m w s := by
   unfold readSome; simp only [bind_run]
-  exact got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => method_iff) fun _ => by rw [ite_run]; exact if_iff Iff.rfl (by simp only [bind_run]; exact got_iff (fun _ => plusOne_iff) fun _ _ => method_iff)
+  exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => method_iff) fun _ => by rw [ite_run]; exact if_iff Iff.rfl (by simp only [bind_run]; exact got_iff (fun _ => plusOne_iff) fun _ _ => method_iff)
 theorem gzipDecode_iff {v m w s y} : GzipDecodeAt v m w s y ↔ y = gzipDecode v m w s := by
   unfold gzipDecode; simp only [bind_run]
   exact glob_iff fun _ => ifV_iff (fun _ => by
     simp only [bind_run]
     exact got_iff (fun _ => gzipFile_iff (w := w)) fun _ _ => on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => got_iff (fun _ => within_iff fun _ => by rw [try_run]; exact tried_iff (fun _ => read_iff) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl) fun d _ =>
-      got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (b := pure d) (fun _ => by simp only [bind_run]; exact got_iff (fun _ => size_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (b := pure d) (fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ => Iff.rfl
+      got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (b := pure d) (fun _ => by simp only [bind_run]; exact got_iff (fun _ => size_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (b := pure d) (fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ => Iff.rfl
 def gz (n : String) : M V := ownA n "GzipDecodedResponse"
 def responseInit (response : V) : M V := do
   ifV (← glob "gzip") (do

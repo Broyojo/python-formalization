@@ -116,11 +116,7 @@ theorem expatClose_iff {w s y} : ExpatCloseAt w s y ↔ y = expatClose w s := by
   unfold expatEnd; simp only [bind_run]
   exact got_iff (fun _ => delA_iff) fun _ _ => got_iff (fun _ => delA_iff) fun _ _ => got_iff (fun _ => method_iff) fun _ _ => Iff.rfl
 
-/-- `if v`: an empty tuple and an empty bytearray are false too. -/
-def ifV {β : Type} (v : V) (a b : M β) : M β := if v = Dt.tupleV [] ∨ v = arrayV [] then b else ifM v a b
-def IfV {β : Type} (v : V) (w : World) (s : S) (y : R β) (A B : S → Prop) : Prop := (v = Dt.tupleV [] ∨ v = arrayV [] → B s) ∧ (¬(v = Dt.tupleV [] ∨ v = arrayV []) → IsTrue v w s y A B)
-theorem ifV_iff {β : Type} {v w s} {y : R β} {A B : S → Prop} {a b : M β} (h1 : ∀ s, A s ↔ y = a w s) (h2 : ∀ s, B s ↔ y = b w s) : IfV v w s y A B ↔ y = ifV v a b w s := by
-  unfold ifV; rw [ite_run]; exact if_iff (h2 _) (ifM_iff h1 h2)
+theorem le_ifV {β : Type} {v : V} {a a' b b' : M β} (h1 : Le a a') (h2 : Le b b') : Le (ifV v a b) (ifV v a' b') := by unfold ifV; exact le_ite h2 (le_ifM h1 h2)
 
 /-! ### Marshaller (:447-606): the methods for one value -/
 def ma (n : String) : M V := ownA n "Marshaller"
@@ -151,12 +147,12 @@ theorem intStr_iff {v w s x} : IntStr v w s x ↔ x = intStr v w s := by
   · rw [bind_run]; exact isNumT_iff fun _ => Iff.rfl
   · simp only [bind_run, ask_run]; exact on_iff fun _ _ => isNumber_iff fun _ => isNumT_iff fun _ => Iff.rfl
   · unfold intStr; cases numOf v <;> rfl
-def dumpLong (v W : V) : M V := do ifM (← cmpM .gt v (.int 2147483647)) (raise tooBig) (do ifM (← cmpM .lt v (.int (-2147483648))) (raise tooBig) (three W "<value><int>" "</int></value>\n" (intStr v)))
-def DumpLongAt (v W : V) (w : World) (s : S) (y : R V) : Prop := Got (CmpAt .gt v (.int 2147483647) w s) y fun b s => IsTrue b w s y (fun s => y = (.error tooBig, s)) fun s =>
-  Got (CmpAt .lt v (.int (-2147483648)) w s) y fun b s => IsTrue b w s y (fun s => y = (.error tooBig, s)) fun s => Three W "<value><int>" "</int></value>\n" (IntStr v w) w s y
+def dumpLong (v W : V) : M V := do ifV (← cmpM .gt v (.int 2147483647)) (raise tooBig) (do ifV (← cmpM .lt v (.int (-2147483648))) (raise tooBig) (three W "<value><int>" "</int></value>\n" (intStr v)))
+def DumpLongAt (v W : V) (w : World) (s : S) (y : R V) : Prop := Got (CmpAt .gt v (.int 2147483647) w s) y fun b s => IfV b w s y (fun s => y = (.error tooBig, s)) fun s =>
+  Got (CmpAt .lt v (.int (-2147483648)) w s) y fun b s => IfV b w s y (fun s => y = (.error tooBig, s)) fun s => Three W "<value><int>" "</int></value>\n" (IntStr v w) w s y
 theorem dumpLong_iff {v W w s y} : DumpLongAt v W w s y ↔ y = dumpLong v W w s := by
   unfold dumpLong; rw [bind_run]
-  exact got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => Iff.rfl) fun _ => by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => Iff.rfl) fun _ => three_iff fun _ _ => intStr_iff
+  exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => three_iff fun _ _ => intStr_iff
 def dumpDouble (v W : V) : M V := three W "<value><double>" "</double></value>\n" (do return .str (← reprM v))
 def DumpDoubleAt (v W : V) (w : World) : S → R V → Prop := Three W "<value><double>" "</double></value>\n" (fun s x => Repr v w s x fun t s => x = (.ok (.str t), s)) w
 theorem dumpDouble_iff {v W w s y} : DumpDoubleAt v W w s y ↔ y = dumpDouble v W w s := three_iff fun _ _ => by rw [bind_run]; exact repr_iff fun _ _ => Iff.rfl
@@ -310,20 +306,20 @@ def dumpM : Nat → V → V → M V
   | n + 1, v, W => do
     match wayOf (← typeM v) with
     | some m => go (dumpM n) n v W m
-    | none => do ifM (← call "hasattr" [v, st "__dict__"]) (do
+    | none => do ifV (← call "hasattr" [v, st "__dict__"]) (do
         let _ ← forV (← call ".__mro__" [← typeM v]) (fun c => if (wayOf c).isSome = true then cannot v else return .none) n
         dumpInstance (dumpM n) n v W) (cannot v)
 /-- The method of the exact type of v. When that has none, v needs a __dict__, and no class of its mro may have one; then it is written as an instance. -/
 def DumpAt : Nat → V → V → World → S → R V → Prop
   | 0, _, _, _, s, y => y = (.error fuelX, s)
-  | n + 1, v, W, w, s, y => Got (TypeAt v w s) y fun c s => (∀ m, wayOf c = some m → GoAt (DumpAt n) n v W w s y m) ∧ (wayOf c = none → On (w.ask "hasattr" [v, st "__dict__"] s) y fun h s => IsTrue h w s y
+  | n + 1, v, W, w, s, y => Got (TypeAt v w s) y fun c s => (∀ m, wayOf c = some m → GoAt (DumpAt n) n v W w s y m) ∧ (wayOf c = none → On (w.ask "hasattr" [v, st "__dict__"] s) y fun h s => IfV h w s y
       (fun s => Got (TypeAt v w s) y fun t s => On (w.ask ".__mro__" [t] s) y fun l s => Got (ForV l (fun c s x => ((wayOf c).isSome = true → CannotAt v w s x) ∧ (¬(wayOf c).isSome = true → x = (.ok .none, s))) n w s) y fun _ s => DumpInstanceAt (DumpAt n) n v W w s y)
       fun s => CannotAt v w s y)
 theorem dump_iff {w} : ∀ {n v W s y}, DumpAt n v W w s y ↔ y = dumpM n v W w s
   | 0, _, _, _, _ => Iff.rfl
   | n + 1, v, W, s, y => by
     unfold DumpAt dumpM; rw [bind_run]
-    refine got_iff (fun _ => type_iff) fun c s => (opt_iff (go_iff fun _ _ _ => dump_iff) (on_iff fun _ _ => ifM_iff (a := do
+    refine got_iff (fun _ => type_iff) fun c s => (opt_iff (go_iff fun _ _ _ => dump_iff) (on_iff fun _ _ => ifV_iff (a := do
         let _ ← forV (← call ".__mro__" [← typeM v]) (fun c => if (wayOf c).isSome = true then cannot v else return .none) n
         dumpInstance (dumpM n) n v W) (fun _ => ?_) fun _ => cannot_iff)).trans (iff_of_eq (congrArg (y = ·) ?_))
     · simp only [bind_run]
@@ -413,10 +409,10 @@ def overMro (v : V) (n : Nat) : M V := do forV (← call ".__mro__" [← typeM v
 theorem overMro_le (v n) : Le (overMro v n) (overMro v (n + 1)) := le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => forV_le fun _ => le_refl _
 def stepM (D : V → V → M V) (n : Nat) (v W : V) : Option Way → M V
   | some m => go D n v W m
-  | none => do ifM (← call "hasattr" [v, st "__dict__"]) (do let _ ← overMro v n; dumpInstance D n v W) (cannot v)
+  | none => do ifV (← call "hasattr" [v, st "__dict__"]) (do let _ ← overMro v n; dumpInstance D n v W) (cannot v)
 theorem step_le {D D' : V → V → M V} {n v W} (h : ∀ v W, Le (D v W) (D' v W)) : ∀ o, Le (stepM D n v W o) (stepM D' (n + 1) v W o)
   | some m => go_le h m
-  | none => le_bind (le_refl _) fun _ => le_ifM (le_bind (overMro_le v n) fun _ => instance_le h) (le_refl _)
+  | none => le_bind (le_refl _) fun _ => le_ifV (le_bind (overMro_le v n) fun _ => instance_le h) (le_refl _)
 theorem dumpM_step (n v W) : dumpM (n + 1) v W = (do stepM (dumpM n) n v W (wayOf (← typeM v))) := by
   funext w s
   rw [bind_run]; unfold dumpM; rw [bind_run]

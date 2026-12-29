@@ -13,13 +13,13 @@ def resets : List String := ["errno.ECONNRESET", "errno.ECONNABORTED", "errno.EP
 /-- `v in (a, b, ...)`, for the values that the state has under these names -/
 def oneOf (v : V) (yes no : M V) : List String → M V
   | [] => no
-  | n :: l => do ifM (← cmpM .eq (← priv n) v) yes (oneOf v yes no l)
+  | n :: l => do ifV (← cmpM .eq (← priv n) v) yes (oneOf v yes no l)
 def OneOf (v : V) (w : World) (y : R V) (Yes No : S → Prop) : List String → S → Prop
   | [], s => No s
-  | n :: l, s => Priv s n y fun a => Got (CmpAt .eq a v w s) y fun r s => IsTrue r w s y Yes (OneOf v w y Yes No l)
+  | n :: l, s => Priv s n y fun a => Got (CmpAt .eq a v w s) y fun r s => IfV r w s y Yes (OneOf v w y Yes No l)
 theorem oneOf_iff {v w y} {Yes No : S → Prop} {yes no : M V} (h1 : ∀ s, Yes s ↔ y = yes w s) (h2 : ∀ s, No s ↔ y = no w s) : ∀ l s, OneOf v w y Yes No l s ↔ y = oneOf v yes no l w s
   | [], s => h2 s
-  | n :: l, s => by unfold OneOf oneOf; simp only [bind_run]; exact priv_iff fun _ => got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff h1 (oneOf_iff h1 h2 l)
+  | n :: l, s => by unfold OneOf oneOf; simp only [bind_run]; exact priv_iff fun _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff h1 (oneOf_iff h1 h2 l)
 def single (host handler body verbose : V) : M V := call "self.single_request" [host, handler, body, verbose]
 /-- What an exception of the first try makes: e.errno is in the state under error.errno. -/
 def afterFirst (host handler body verbose : V) (e : X) : M V :=
@@ -41,12 +41,12 @@ theorem request_iff {h g b v w s y} : RequestAt h g b v w s y ↔ y = request h 
 def firstPart (host handler body verbose : V) : M (Bool × V) := do
   let conn ← call "self.send_request" [host, handler, body, verbose]
   let resp ← method "getresponse" conn []
-  ifM (← cmpM .eq (← method ".status" resp []) (.int 200)) (do let _ ← putA "self.verbose" verbose; return (true, ← call "self.parse_response" [resp])) (return (false, resp))
+  ifV (← cmpM .eq (← method ".status" resp []) (.int 200)) (do let _ ← putA "self.verbose" verbose; return (true, ← call "self.parse_response" [resp])) (return (false, resp))
 def FirstPartAt (host handler body verbose : V) (w : World) (s : S) (z : R (Bool × V)) : Prop := On (w.ask "self.send_request" [host, handler, body, verbose] s) z fun c s => Got (Method "getresponse" c [] [] w s) z fun r s =>
-  Got (Method ".status" r [] [] w s) z fun k s => Got (CmpAt .eq k (.int 200) w s) z fun q s => IsTrue q w s z (fun s => On (w.ask "self.parse_response" [r] (s.put [(cs "self.verbose", verbose)])) z fun v s => z = (.ok (true, v), s)) fun s => z = (.ok (false, r), s)
+  Got (Method ".status" r [] [] w s) z fun k s => Got (CmpAt .eq k (.int 200) w s) z fun q s => IfV q w s z (fun s => On (w.ask "self.parse_response" [r] (s.put [(cs "self.verbose", verbose)])) z fun v s => z = (.ok (true, v), s)) fun s => z = (.ok (false, r), s)
 theorem firstPart_iff {h g b v w s z} : FirstPartAt h g b v w s z ↔ z = firstPart h g b v w s := by
   unfold firstPart; simp only [bind_run]
-  exact on_iff fun _ _ => got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => by simp only [bind_run]; exact on_iff fun _ _ => Iff.rfl) fun _ => Iff.rfl
+  exact on_iff fun _ _ => got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by simp only [bind_run]; exact on_iff fun _ _ => Iff.rfl) fun _ => Iff.rfl
 /-- `raise ProtocolError(...)`: its attributes are put under these names. -/
 def raiseProtocol (host handler resp : V) : M V := do
   let url ← addM host handler
@@ -111,13 +111,13 @@ def parseWith (n : Nat) (response stream : V) (other : Bool) : M V := do
   let _ ← pour stream p n
   if other = true then do let _ ← method "close" stream []; let _ ← method "close" p []; method "close" u [] else do let _ ← method "close" p []; method "close" u []
 def parseResponse (n : Nat) (response : V) : M V := do
-  let zip : M V := do ifM (← cmpM .eq (← method "getheader" response [st "Content-Encoding", st ""]) (st "gzip")) (do parseWith n response (← call "GzipDecodedResponse" [response]) true) (parseWith n response response false)
-  if known response = true then parseWith n response response false else do ifM (← call "hasattr" [response, st "getheader"]) zip (parseWith n response response false)
+  let zip : M V := do ifV (← cmpM .eq (← method "getheader" response [st "Content-Encoding", st ""]) (st "gzip")) (do parseWith n response (← call "GzipDecodedResponse" [response]) true) (parseWith n response response false)
+  if known response = true then parseWith n response response false else do ifV (← call "hasattr" [response, st "getheader"]) zip (parseWith n response response false)
 def ParseWith (n : Nat) (stream : V) (other : Bool) (w : World) (y : R V) (s : S) : Prop := On (w.ask "self.getparser" [] s) y fun g s => Unpack2 g w s y fun p u s =>
   Got (fun z => Pour stream p w z n s) y fun _ s => (other = true → Got (Method "close" stream [] [] w s) y fun _ s => Got (Method "close" p [] [] w s) y fun _ s => Method "close" u [] [] w s y) ∧ (¬other = true → Got (Method "close" p [] [] w s) y fun _ s => Method "close" u [] [] w s y)
 /-- A response that has getheader and says that it is gzip is read through a GzipDecodedResponse, which is closed at the end; the response itself is not closed. The parser is closed, and the answer is that of the close of the target. -/
-def ParseResponseAt (n : Nat) (response : V) (w : World) (s : S) (y : R V) : Prop := (known response = true → ParseWith n response false w y s) ∧ (¬known response = true → On (w.ask "hasattr" [response, st "getheader"] s) y fun h s => IsTrue h w s y (fun s =>
-  Got (Method "getheader" response [st "Content-Encoding", st ""] [] w s) y fun e s => Got (CmpAt .eq e (st "gzip") w s) y fun r s => IsTrue r w s y (fun s => On (w.ask "GzipDecodedResponse" [response] s) y fun z s => ParseWith n z true w y s) (ParseWith n response false w y)) (ParseWith n response false w y))
+def ParseResponseAt (n : Nat) (response : V) (w : World) (s : S) (y : R V) : Prop := (known response = true → ParseWith n response false w y s) ∧ (¬known response = true → On (w.ask "hasattr" [response, st "getheader"] s) y fun h s => IfV h w s y (fun s =>
+  Got (Method "getheader" response [st "Content-Encoding", st ""] [] w s) y fun e s => Got (CmpAt .eq e (st "gzip") w s) y fun r s => IfV r w s y (fun s => On (w.ask "GzipDecodedResponse" [response] s) y fun z s => ParseWith n z true w y s) (ParseWith n response false w y)) (ParseWith n response false w y))
 theorem parseWith_iff {n a q o w y s} : ParseWith n q o w y s ↔ y = parseWith n a q o w s := by
   unfold parseWith; simp only [bind_run]
   refine on_iff fun _ _ => unpack2_iff fun _ _ _ => got_iff (fun _ => pour_iff _ _) fun _ _ => ?_
@@ -127,8 +127,7 @@ theorem parseResponse_iff {n v w s y} : ParseResponseAt n v w s y ↔ y = parseR
   unfold parseResponse; rw [ite_run]
   exact if_iff parseWith_iff (by
     rw [bind_run]
-    exact on_iff fun _ _ => ifM_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => by rw [bind_run]; exact on_iff fun _ _ => parseWith_iff) fun _ => parseWith_iff) fun _ => parseWith_iff)
-theorem le_ifV {v : V} {a a' b b' : M V} (h1 : Le a a') (h2 : Le b b') : Le (ifV v a b) (ifV v a' b') := by unfold ifV; exact le_ite h2 (le_ifM h1 h2)
+    exact on_iff fun _ _ => ifV_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact on_iff fun _ _ => parseWith_iff) fun _ => parseWith_iff) fun _ => parseWith_iff)
 theorem pour_le {q p : V} : ∀ n, Le (pour q p n) (pour q p (n + 1))
   | 0 => le_none _
   | n + 1 => by
@@ -138,19 +137,19 @@ theorem pour_le {q p : V} : ∀ n, Le (pour q p n) (pour q p (n + 1))
 theorem parseWith_le {n a q o} : Le (parseWith n a q o) (parseWith (n + 1) a q o) := le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (pour_le n) fun _ => le_refl _
 theorem parseResponse_settled (v : V) : Settled fun n => parseResponse n v := settled fun n => by
   unfold parseResponse
-  exact le_ite parseWith_le (le_bind (le_refl _) fun _ => le_ifM (le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_ifM (le_bind (le_refl _) fun _ => parseWith_le) parseWith_le) parseWith_le)
+  exact le_ite parseWith_le (le_bind (le_refl _) fun _ => le_ifV (le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_ifV (le_bind (le_refl _) fun _ => parseWith_le) parseWith_le) parseWith_le)
 
 /-! ### ServerProxy (:1395-1474) -/
 def sp (n : String) : String := "self._ServerProxy__" ++ n
 /-- `v == t` for a scheme and a text -/
-def isScheme (v : V) (t : String) (a b : M V) : M V := do ifM (← cmpM .eq v (st t)) a b
-def IsScheme (v : V) (t : String) (w : World) (s : S) (y : R V) (A B : S → Prop) : Prop := Got (CmpAt .eq v (st t) w s) y fun r s => IsTrue r w s y A B
-theorem isScheme_iff {v t w s y} {A B : S → Prop} {a b : M V} (h1 : ∀ s, A s ↔ y = a w s) (h2 : ∀ s, B s ↔ y = b w s) : IsScheme v t w s y A B ↔ y = isScheme v t a b w s := by unfold isScheme; rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff h1 h2
+def isScheme (v : V) (t : String) (a b : M V) : M V := do ifV (← cmpM .eq v (st t)) a b
+def IsScheme (v : V) (t : String) (w : World) (s : S) (y : R V) (A B : S → Prop) : Prop := Got (CmpAt .eq v (st t) w s) y fun r s => IfV r w s y A B
+theorem isScheme_iff {v t w s y} {A B : S → Prop} {a b : M V} (h1 : ∀ s, A s ↔ y = a w s) (h2 : ∀ s, B s ↔ y = b w s) : IsScheme v t w s y A B ↔ y = isScheme v t a b w s := by unfold isScheme; rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff h1 h2
 /-- `v in ("http", "https")` compares each text with v. -/
-def isKnown (v : V) (a b : M V) : M V := do ifM (← cmpM .eq (st "http") v) a (do ifM (← cmpM .eq (st "https") v) a b)
-def IsKnown (v : V) (w : World) (s : S) (y : R V) (A B : S → Prop) : Prop := Got (CmpAt .eq (st "http") v w s) y fun r s => IsTrue r w s y A fun s => Got (CmpAt .eq (st "https") v w s) y fun r s => IsTrue r w s y A B
+def isKnown (v : V) (a b : M V) : M V := do ifV (← cmpM .eq (st "http") v) a (do ifV (← cmpM .eq (st "https") v) a b)
+def IsKnown (v : V) (w : World) (s : S) (y : R V) (A B : S → Prop) : Prop := Got (CmpAt .eq (st "http") v w s) y fun r s => IfV r w s y A fun s => Got (CmpAt .eq (st "https") v w s) y fun r s => IfV r w s y A B
 theorem isKnown_iff {v w s y} {A B : S → Prop} {a b : M V} (h1 : ∀ s, A s ↔ y = a w s) (h2 : ∀ s, B s ↔ y = b w s) : IsKnown v w s y A B ↔ y = isKnown v a b w s := by
-  unfold isKnown; rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff h1 fun _ => by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff h1 h2
+  unfold isKnown; rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff h1 fun _ => by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff h1 h2
 def protocolX : X := builtinX "OSError" [] (cs "unsupported XML-RPC protocol")
 theorem ifV_then {α β : Type} (v : V) (a b : M α) (k : α → S → R β) (w s) : Then (ifV v a b w s) k = ifV v (fun w s => Then (a w s) k) (fun w s => Then (b w s) k) w s := by
   unfold ifV; rw [ite_run, ite_run, then_ite, then_ifM]
@@ -255,15 +254,15 @@ def proxyRequest (methodname params : V) : M V := do
   let g ← priv (sp "handler")
   let v ← priv (sp "verbose")
   let response ← method "request" t [h, g, body] [(cs "verbose", v)]
-  ifM (← cmpM .eq (← lenM response) (.int 1)) (firstOf response) (return response)
+  ifV (← cmpM .eq (← lenM response) (.int 1)) (firstOf response) (return response)
 /-- The parameters are dumped with the name, and the text encoded, where a character that the encoding has not is written as a number; the transport gets host, handler and body, and verbose by its name. Of an answer with one member this is the result, else the answer as it is. -/
 def ProxyRequestAt (n p : V) (w : World) (s : S) (y : R V) : Prop := Priv s "self._ServerProxy__encoding" y fun e => Priv s "self._ServerProxy__allow_none" y fun a => On (w.ask "dumps" [p, n] s [(cs "encoding", e), (cs "allow_none", a)]) y fun d s =>
   Priv s "self._ServerProxy__encoding" y fun e => Got (EncodeV d [e, st "xmlcharrefreplace"] w s) y fun b s => Priv s "self._ServerProxy__transport" y fun t => Priv s "self._ServerProxy__host" y fun h => Priv s "self._ServerProxy__handler" y fun g => Priv s "self._ServerProxy__verbose" y fun v =>
-  Got (Method "request" t [h, g, b] [(cs "verbose", v)] w s) y fun r s => Got (LenAt r w s) y fun l s => Got (CmpAt .eq l (.int 1) w s) y fun q s => IsTrue q w s y (fun s => FirstAt r w s y) fun s => y = (.ok r, s)
+  Got (Method "request" t [h, g, b] [(cs "verbose", v)] w s) y fun r s => Got (LenAt r w s) y fun l s => Got (CmpAt .eq l (.int 1) w s) y fun q s => IfV q w s y (fun s => FirstAt r w s y) fun s => y = (.ok r, s)
 theorem proxyRequest_iff {n p w s y} : ProxyRequestAt n p w s y ↔ y = proxyRequest n p w s := by
   unfold proxyRequest; simp only [bind_run]
   exact priv_iff fun _ => priv_iff fun _ => on_iff fun _ _ => priv_iff fun _ => got_iff (fun _ => encodeV_iff) fun _ _ => priv_iff fun _ => priv_iff fun _ => priv_iff fun _ => priv_iff fun _ => got_iff (fun _ => method_iff) fun _ _ =>
-    got_iff (fun _ => len_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => first_iff) fun _ => Iff.rfl
+    got_iff (fun _ => len_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => first_iff) fun _ => Iff.rfl
 def proxyRepr : M V := do
   let c ← strM (← classA "ServerProxy")
   let h ← strM (← priv (sp "host"))

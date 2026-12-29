@@ -208,12 +208,12 @@ theorem getHostInfo_iff {h w s y} : GetHostInfoAt h w s y ↔ y = getHostInfo h 
 /-! ### make_connection (:1223-1231, :1346-1354) -/
 /-- `if self._connection and host == self._connection[0]: return self._connection[1]`, else new -/
 def reuse (host : V) (new : M V) : M V := do
-  ifV (← tr "self._connection") (do ifM (← cmpM .eq host (← itemOf (← tr "self._connection") (.int 0))) (do itemOf (← tr "self._connection") (.int 1)) new) new
+  ifV (← tr "self._connection") (do ifV (← cmpM .eq host (← itemOf (← tr "self._connection") (.int 0))) (do itemOf (← tr "self._connection") (.int 1)) new) new
 def ReuseAt (host : V) (w : World) (s : S) (y : R V) (New : S → Prop) : Prop := Tr s "self._connection" y fun p => IfV p w s y (fun s => Tr s "self._connection" y fun p => Got (ItemOfAt p (.int 0) w s) y fun old s => Got (CmpAt .eq host old w s) y fun r s =>
-  IsTrue r w s y (fun s => Tr s "self._connection" y fun p => ItemOfAt p (.int 1) w s y) New) New
+  IfV r w s y (fun s => Tr s "self._connection" y fun p => ItemOfAt p (.int 1) w s y) New) New
 theorem reuse_iff {h w s y} {New : S → Prop} {new : M V} (g : ∀ s, New s ↔ y = new w s) : ReuseAt h w s y New ↔ y = reuse h new w s := by
   unfold reuse; simp only [bind_run]
-  exact own_iff fun _ => ifV_iff (fun _ => by simp only [bind_run, then_then]; exact own_iff fun _ => got_iff (fun _ => itemOf_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => by rw [bind_run]; exact own_iff fun _ => itemOf_iff) g) g
+  exact own_iff fun _ => ifV_iff (fun _ => by simp only [bind_run, then_then]; exact own_iff fun _ => got_iff (fun _ => itemOf_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact own_iff fun _ => itemOf_iff) g) g
 def keepConn (host c : V) : M V := do let _ ← putA "self._connection" (Dt.tupleV [host, c]); itemOf (← tr "self._connection") (.int 1)
 theorem keepConn_run {h c w s} : keepConn h c w s = (.ok c, s.put [(cs "self._connection", Dt.tupleV [h, c])]) := rfl
 def makeConnection (host : V) : M V := reuse host do
@@ -285,20 +285,20 @@ def SafeInitAt (d b h c : V) (w : World) (s : S) (y : R V) : Prop := Got (Transp
 theorem safeInit_iff {d b h c w s y} : SafeInitAt d b h c w s y ↔ y = safeInit d b h c w s := by unfold safeInit; rw [bind_run]; exact got_iff (fun _ => transportInit_iff) fun _ _ => Iff.rfl
 def noHttps : X := builtinX "NotImplementedError" ["RuntimeError"] (cs "your version of http.client doesn't support HTTPS")
 def safeConnection (host : V) : M V := reuse host do
-  ifM (← call "hasattr" [cls "http.client", st "HTTPSConnection"]) (do
+  ifV (← call "hasattr" [cls "http.client", st "HTTPSConnection"]) (do
     let (chost, extra, x509) ← unpack3 (← call "self.get_host_info" [host])
     let _ ← putA "self._extra_headers" extra
     let context ← ownA "self.context" "SafeTransport"
     let c ← ifV x509 (starred x509 (httpsWith chost context)) (httpsWith chost context [])
     keepConn host c) (raise noHttps)
 /-- As `MakeConnectionAt`, with an HTTPSConnection, that gets the host, None, the context and the x509 values by their names. Without https it is an error. -/
-def SafeConnectionAt (host : V) (w : World) (s : S) (y : R V) : Prop := ReuseAt host w s y fun s => On (w.ask "hasattr" [cls "http.client", st "HTTPSConnection"] s) y fun h s => IsTrue h w s y (fun s =>
+def SafeConnectionAt (host : V) (w : World) (s : S) (y : R V) : Prop := ReuseAt host w s y fun s => On (w.ask "hasattr" [cls "http.client", st "HTTPSConnection"] s) y fun h s => IfV h w s y (fun s =>
   On (w.ask "self.get_host_info" [host] s) y fun i s => Unpack3 i w s y fun chost extra x509 s => Own (s.put [(cs "self._extra_headers", extra)]) "self.context" "SafeTransport" y fun ctx =>
   Got (fun z : R V => IfV x509 w (s.put [(cs "self._extra_headers", extra)]) z (fun s => Starred x509 w s z fun l s => HttpsAt chost ctx l w s z) fun s => HttpsAt chost ctx [] w s z) y fun c s => y = (.ok c, s.put [(cs "self._connection", Dt.tupleV [host, c])])) fun s => y = (.error noHttps, s)
 theorem safeConnection_iff {h w s y} : SafeConnectionAt h w s y ↔ y = safeConnection h w s :=
   reuse_iff fun _ => by
     simp only [bind_run]
-    exact on_iff fun _ _ => ifM_iff (fun _ => by
+    exact on_iff fun _ _ => ifV_iff (fun _ => by
       simp only [bind_run]
       exact on_iff fun _ _ => unpack3_iff fun _ _ _ _ => own_iff fun _ => got_iff (fun _ => ifV_iff (fun _ => starred_iff fun _ _ => https_iff) fun _ => https_iff) fun _ _ => Iff.rfl) fun _ => Iff.rfl
 
@@ -363,12 +363,12 @@ def zipped (connection request_body : V) : M V := do
 def sendContent (connection request_body : V) : M V := do
   let plain := finish connection request_body
   if (← tr "self.encode_threshold") = .none then plain else do
-    ifM (← cmpM .lt (← tr "self.encode_threshold") (← lenM request_body)) (do ifV (← glob "gzip") (zipped connection request_body) plain) plain
+    ifV (← cmpM .lt (← tr "self.encode_threshold") (← lenM request_body)) (do ifV (← glob "gzip") (zipped connection request_body) plain) plain
 def FinishAt (c body : V) (w : World) (y : R V) (s : S) : Prop := (known c = true → y = (.error (attrX c "putheader"), s)) ∧ (¬known c = true → Got (LenAt body w s) y fun n s => Str n w s y fun t s =>
   Got (Method "putheader" c [st "Content-Length", .str t] [] w s) y fun _ s => Got (Method "endheaders" c [body] [] w s) y fun _ s => y = (.ok .none, s))
 /-- Only a body longer than a threshold that is not None is sent with gzip, when there is one, and then the header says so. The length is that of what is sent. -/
 def SendContentAt (c body : V) (w : World) (s : S) (y : R V) : Prop := Tr s "self.encode_threshold" y fun t => (t = .none → FinishAt c body w y s) ∧ (¬t = .none → Tr s "self.encode_threshold" y fun t => Got (LenAt body w s) y fun n s => Got (CmpAt .lt t n w s) y fun r s =>
-  IsTrue r w s y (fun s => Glob s "gzip" y fun g => IfV g w s y (fun s => Got (Method "putheader" c [st "Content-Encoding", st "gzip"] [] w s) y fun _ s => On (w.ask "gzip_encode" [body] s) y fun z s => FinishAt c z w y s) (FinishAt c body w y)) (FinishAt c body w y))
+  IfV r w s y (fun s => Glob s "gzip" y fun g => IfV g w s y (fun s => Got (Method "putheader" c [st "Content-Encoding", st "gzip"] [] w s) y fun _ s => On (w.ask "gzip_encode" [body] s) y fun z s => FinishAt c z w y s) (FinishAt c body w y)) (FinishAt c body w y))
 theorem finish_iff {c b w s y} : FinishAt c b w y s ↔ y = finish c b w s := by
   unfold finish; rw [ite_run]
   exact if_iff Iff.rfl (by simp only [bind_run]; exact got_iff (fun _ => len_iff) fun _ _ => str_iff fun _ _ => got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => method_iff) fun _ _ => Iff.rfl)
@@ -378,5 +378,5 @@ theorem sendContent_iff {c b w s y} : SendContentAt c b w s y ↔ y = sendConten
   rw [ite_run]
   refine if_iff finish_iff ?_
   simp only [bind_run]
-  exact own_iff fun _ => got_iff (fun _ => len_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => by rw [bind_run]; exact glob_iff fun _ => ifV_iff (fun _ => by unfold zipped; simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => on_iff fun _ _ => finish_iff) fun _ => finish_iff) fun _ => finish_iff
+  exact own_iff fun _ => got_iff (fun _ => len_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact glob_iff fun _ => ifV_iff (fun _ => by unfold zipped; simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => on_iff fun _ _ => finish_iff) fun _ => finish_iff) fun _ => finish_iff
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr

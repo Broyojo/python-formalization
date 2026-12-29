@@ -108,17 +108,17 @@ theorem raiseFrom_iff {v w s y} : RaiseFrom v w s y ↔ y = raiseFrom v w s := b
 /-- `self._stack[0]`, and the rest of close -/
 def closeEnd : M V := do
   match ← cmpM .eq (← ua "self._type") (st "fault") with
-  | r => ifM r (do match ← listA "self._stack" with | v :: _ => raiseFrom v | [] => raise indexX) (do return Dt.tupleV (← listA "self._stack"))
+  | r => ifV r (do match ← listA "self._stack" with | v :: _ => raiseFrom v | [] => raise indexX) (do return Dt.tupleV (← listA "self._stack"))
 def closeU : M V := do
   if (← ua "self._type") = .none then raise (responseX []) else ifV (← ua "self._marks") (raise (responseX [])) closeEnd
 /-- No type yet, or an array or struct that is still open: ResponseError. For a fault the first value of the stack has the arguments of the Fault that is raised. Else the tuple of the stack. -/
 def CloseAt (w : World) (s : S) (y : R V) : Prop := Own s "self._type" "Unmarshaller" y fun t => (t = .none → y = (.error (responseX []), s)) ∧ (¬t = .none → Own s "self._marks" "Unmarshaller" y fun m => IfV m w s y (fun s => y = (.error (responseX []), s)) fun s =>
-  Own s "self._type" "Unmarshaller" y fun t => Got (CmpAt .eq t (st "fault") w s) y fun r s => IsTrue r w s y (fun s => ListOf s "self._stack" y fun l => (∀ v r, l = v :: r → RaiseFrom v w s y) ∧ (l = [] → y = (.error indexX, s))) fun s =>
+  Own s "self._type" "Unmarshaller" y fun t => Got (CmpAt .eq t (st "fault") w s) y fun r s => IfV r w s y (fun s => ListOf s "self._stack" y fun l => (∀ v r, l = v :: r → RaiseFrom v w s y) ∧ (l = [] → y = (.error indexX, s))) fun s =>
     ListOf s "self._stack" y fun l => y = (.ok (Dt.tupleV l), s))
-theorem closeEnd_iff {w s y} : (Own s "self._type" "Unmarshaller" y fun t => Got (CmpAt .eq t (st "fault") w s) y fun r s => IsTrue r w s y (fun s => ListOf s "self._stack" y fun l => (∀ v r, l = v :: r → RaiseFrom v w s y) ∧ (l = [] → y = (.error indexX, s))) fun s =>
+theorem closeEnd_iff {w s y} : (Own s "self._type" "Unmarshaller" y fun t => Got (CmpAt .eq t (st "fault") w s) y fun r s => IfV r w s y (fun s => ListOf s "self._stack" y fun l => (∀ v r, l = v :: r → RaiseFrom v w s y) ∧ (l = [] → y = (.error indexX, s))) fun s =>
     ListOf s "self._stack" y fun l => y = (.ok (Dt.tupleV l), s)) ↔ y = closeEnd w s := by
   unfold closeEnd ua; simp only [bind_run]
-  refine own_iff fun _ => got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => ?_) fun _ => ?_ <;> rw [bind_run]
+  refine own_iff fun _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => ?_) fun _ => ?_ <;> rw [bind_run]
   · refine listOf_iff fun l => ?_
     cases l with
     | nil => exact ⟨fun q => q.2 rfl, fun q => ⟨fun _ _ e => (by cases e), fun _ => q⟩⟩
@@ -225,12 +225,12 @@ def endNil : M V := one (return .none)
 def EndNilAt (w : World) (s : S) (y : R V) : Prop := PushV (fun s x => x = (.ok .none, s)) w s y (Done · y)
 theorem endNil_iff {w s y} : EndNilAt w s y ↔ y = endNil w s := one_iff fun _ _ => Iff.rfl
 def badBool : X := typeX (cs "bad boolean value")
-def endBoolean (data : V) : M V := do ifM (← cmpM .eq data (st "0")) (one (return .bool false)) (do ifM (← cmpM .eq data (st "1")) (one (return .bool true)) (raise badBool))
-def EndBooleanAt (data : V) (w : World) (s : S) (y : R V) : Prop := Got (CmpAt .eq data (st "0") w s) y fun r s => IsTrue r w s y (fun s => PushV (fun s x => x = (.ok (.bool false), s)) w s y (Done · y)) fun s =>
-  Got (CmpAt .eq data (st "1") w s) y fun r s => IsTrue r w s y (fun s => PushV (fun s x => x = (.ok (.bool true), s)) w s y (Done · y)) fun s => y = (.error badBool, s)
+def endBoolean (data : V) : M V := do ifV (← cmpM .eq data (st "0")) (one (return .bool false)) (do ifV (← cmpM .eq data (st "1")) (one (return .bool true)) (raise badBool))
+def EndBooleanAt (data : V) (w : World) (s : S) (y : R V) : Prop := Got (CmpAt .eq data (st "0") w s) y fun r s => IfV r w s y (fun s => PushV (fun s x => x = (.ok (.bool false), s)) w s y (Done · y)) fun s =>
+  Got (CmpAt .eq data (st "1") w s) y fun r s => IfV r w s y (fun s => PushV (fun s x => x = (.ok (.bool true), s)) w s y (Done · y)) fun s => y = (.error badBool, s)
 theorem endBoolean_iff {d w s y} : EndBooleanAt d w s y ↔ y = endBoolean d w s := by
   unfold endBoolean; rw [bind_run]
-  exact got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => one_iff fun _ _ => Iff.rfl) fun _ => by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifM_iff (fun _ => one_iff fun _ _ => Iff.rfl) fun _ => Iff.rfl
+  exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => one_iff fun _ _ => Iff.rfl) fun _ => by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => one_iff fun _ _ => Iff.rfl) fun _ => Iff.rfl
 def endCall (n : String) (data : V) : M V := one (call n [data])
 def EndCallAt (n : String) (data : V) (w : World) (s : S) (y : R V) : Prop := PushV (fun s x => x = w.ask n [data] s) w s y (Done · y)
 theorem endCall_iff {n d w s y} : EndCallAt n d w s y ↔ y = endCall n d w s := one_iff fun _ _ => Iff.rfl

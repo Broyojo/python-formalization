@@ -15,7 +15,7 @@ import xmlrpc.client
 import common
 import textlibs_os as Q0
 import textlibs_pdbout as P
-from textlibs_os import Q, truth
+from textlibs_os import Q, truth as os_truth
 from textlibs_pdbout import Patch
 
 SPEC = importlib.util.spec_from_file_location("client_again", xmlrpc.client.__file__)
@@ -30,6 +30,13 @@ def is_a(x, c):
 
 
 SEEN = collections.Counter()
+
+
+def truth(w):
+    """What a comparison gives; an empty tuple and an empty bytearray are false too"""
+    return w.rng.choice([(), bytearray(), ("a",), {}]) if w.rng.random() < .1 else os_truth(w)
+
+
 os_val = Q0.val
 SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary, C.ExpatParser, C.Marshaller, C.Unmarshaller, C.GzipDecodedResponse, C.MultiCall)
 PROXY = C.ServerProxy
