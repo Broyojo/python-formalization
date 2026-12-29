@@ -18,6 +18,7 @@ import PyLean.TextLibs.Ut.Setup
 import PyLean.TextLibs.Ut.Checks
 import PyLean.TextLibs.Ut.Calls
 import PyLean.TextLibs.Ut.Awaits
+import PyLean.TextLibs.Ut.DictPatch
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -373,6 +374,21 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "anyAwaited", [o, a, k] => return anyAwaited o (a.members.getD []) (names' k)
   | "hasAwaits", [o, l] => do match ← left j with | [g] => return hasAwaits o l g | _ => throw s
   | "resetAwaits", [o, a, k] => return resetAwaits o (a.members.getD []) (names' k)
+  | "pdInit", [o, d, k] => do match ← left j with | [a, b] => return pdInit o ⟨d, a, b, names' k⟩ | _ => throw s
+  | "pdCall", [o, f] => return pdCall o f
+  | "pdDecorate", [o, f] => return pdDecorate "_patch_dict.decorate_callable.<locals>._inner" o f
+  | "pdDecorateA", [o, f] => return pdDecorate "_patch_dict.decorate_async_callable.<locals>._inner" o f
+  | "pdInner", [o, f, a, k] => return pdInner o f (a.members.getD []) (names' k)
+  | "pdInnerA", [o, f, a, k] => return pdInnerA o f (a.members.getD []) (names' k)
+  | "pdClass", [o, c, p] => return pdClass o c p
+  | "pdEnter", [o] => return pdEnter o
+  | "pdPatch", [o] => return pdPatch o
+  | "pdUnpatch", [o] => return pdUnpatch o
+  | "pdExit", [o, a] => return pdExit o (a.members.getD [])
+  | "pdStart", [o, a] => return pdStart o a
+  | "pdStop", [o, a] => return pdStop o a
+  | "clearDict", [d] => return clearDict d
+  | "stopAll", [a] => return total fun w s => loopM (stopStep a) 1000 none w s
   | "passBody", [o, a, k] => return passBody (o, a.members.getD [], names' k)
   | "miInit", [a] => return miInit a
   | "miNext", [.str c] => return miNext c

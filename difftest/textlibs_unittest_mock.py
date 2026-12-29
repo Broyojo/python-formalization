@@ -65,6 +65,9 @@ def val(x):
     if type(x) is types.FunctionType and x.__qualname__.startswith(("_setup_func.", "_setup_async_mock.")):
         c = U.closure(x)
         return [{"m": x.__qualname__}, *[val(c[n]) for n in ("funcopy", "mock") if n in c]]
+    if type(x) is types.FunctionType and x.__qualname__.startswith("_patch_dict.decorate_"):
+        c = U.closure(x)
+        return [{"m": x.__qualname__}, val(c["self"]), val(c["f"])]
     if type(x) is types.FunctionType and x.__qualname__.startswith("_delegating_property."):
         return [{"m": x.__qualname__}, *[val(v) for v in x.__defaults__]]
     if x is M.asyncio.coroutines._is_coroutine:
@@ -153,7 +156,7 @@ def helper(name, args, *outside, gives={}, odds=(0, .05, .2)):
     return op
 
 
-for n in ("isinstance", "issubclass", "type", "property", "iter", "next", "callable", "setattr"):
+for n in ("isinstance", "issubclass", "type", "property", "iter", "next", "callable", "setattr", "dict", "dir", "reversed"):
     if not hasattr(M, n):
         setattr(M, n, getattr(builtins, n))         # Patch puts back what was there
 M.exec = exec
@@ -1199,11 +1202,174 @@ def op_hasAwaits(w):
     return has_calls(w, M.AsyncMockMixin.assert_has_awaits, "await_args_list", lambda w: w.some())
 
 
+# _patch_dict
+class Mapping(Ob):
+    """A dict that is an object"""
+
+    def __iter__(self):
+        return iter(self.w.call("iter", (self,), {}, lambda w: tuple(w.rng.choice([w.some(), "a", "b", 1, True]) for _ in range(w.rng.randrange(4))), [TypeError]))
+
+    def __getitem__(self, k):
+        return self.w.call("[]", (self, k), {}, None, [KeyError])
+
+    def __setitem__(self, k, v):
+        self.w.call("[]=", (self, k, v), {}, None, [TypeError])
+
+    def __delitem__(self, k):
+        self.w.call("del []", (self, k), {}, None, [KeyError])
+
+
+def lacks(w):
+    """An AttributeError comes often: then the keys are asked one after the other"""
+    old = U.P.EXC[:]
+    w.after = [*w.after, lambda: U.P.EXC.__setitem__(slice(None), old)]
+    U.P.EXC[:] = [*old, *[AttributeError] * 25, U.AE2]
+
+
+a_dict = lambda w: w.rng.choice([*W.FEW, *[Mapping(w, {n: method for n in ("copy", "clear", "update")})] * 40])
+values = lambda w: w.rng.choice([a_dict(w), a_dict(w), {}, {"a": w.some(), "b": 1}])
+
+
+def patcher(w, **more):
+    return Ob(w, {"in_dict": a_dict, "values": values, "clear": boolish, "_original": lambda w: w.rng.choice([None, values(w), values(w)]), "_patch_dict": method, "_unpatch_dict": method, "__enter__": method, "__exit__": method, **more})
+
+
+def patching(name, args=lambda w: [], *outside, gives={}, extra=lambda w: [], odds=(0, .05, .15)):
+    """outside: names of the module that are calls"""
+    f = getattr(M._patch_dict, name)
+
+    def op(w):
+        bad(w, *odds)
+        o, a, e = patcher(w), args(w), extra(w)
+        what = [(M, n, w.fn(n, gives.get(n))) for n in outside]
+
+        def run():
+            with Patch(*what, *([(M, "_patch", types.SimpleNamespace(_active_patches=e[0]))] if e else [])):
+                return f(o, *a)
+        return [o, *a, *e], None, [], run
+    return op
+
+
+def op_pdInit(w):
+    bad(w)
+    o, d = Ob(w, {"values": lambda w: w.rng.choice([*W.FEW, *[Ob(w, {"update": method})] * 20])}), w.some()
+    k = {n: w.some() for n in ("a", "é", "self_") if w.rng.random() < .3}
+    left, f = given(w, "values", "clear")
+
+    def run():
+        with Patch((M, "dict", w.fn("dict"))):
+            return f(lambda *a, **l: M._patch_dict.__init__(*a, **l, **k), o, d)
+    return Left([o, d, k], *left), None, [], run
+
+
+def op_pdCall(w):
+    bad(w)
+    o, f = Ob(w, {n: method for n in ("decorate_class", "decorate_async_callable", "decorate_callable")}), w.some()
+
+    def run():
+        with Patch((M, "isinstance", w.fn("isinstance", boolish)), (M, "inspect", types.SimpleNamespace(iscoroutinefunction=w.fn("inspect.iscoroutinefunction", boolish)))):
+            return M._patch_dict.__call__(o, f)
+    return [o, f], None, [], run
+
+
+a_function = lambda w: [w.some()]
+op_pdDecorate, op_pdDecorateA = patching("decorate_callable", a_function, "wraps", gives={"wraps": method}), patching("decorate_async_callable", a_function, "wraps", gives={"wraps": method})
+
+
+def inner(name, end=lambda x: x):
+    def op(w):
+        bad(w)
+        o, (a, k) = patcher(w), args_of(w)
+        f = w.rng.choice([*W.FEW, *[Ob(w, ret=lambda w: w.rng.choice([*W.FEW, *[Coming(w)] * 20]))] * 20])
+        with Patch((M, "wraps", lambda f: lambda g: g)):
+            g = getattr(M._patch_dict, name)(o, f)
+        return [o, f, a, k], None, [], lambda: end(g(*a, **k))
+    return op
+
+
+op_pdInner, op_pdInnerA = inner("decorate_callable"), inner("decorate_async_callable", whole)
+
+
+def op_pdClass(w):
+    bad(w, 0, 0, .03)
+    r = w.rng
+    names = lambda w: tuple(r.choice(["test", "test_a", "tes", "a", "", "Test", "é", "testé", "a_test"]) for _ in range(r.randrange(5)))
+    o, p = patcher(w), Ob(w, {"TEST_PREFIX": lambda w: r.choice([*["test"] * 9, "", "a", ("a", "test"), (), None, 5])})
+    klass = r.choice([5, *[Ob(w, {n: lambda w: w.some() for n in ("test", "test_a")})] * 20])
+
+    def run():
+        with Patch((M, "dir", w.fn("dir", names)), (M, "patch", p), (M, "_patch_dict", w.fn("_patch_dict", method)), (M, "setattr", w.fn("setattr"))):
+            return decorate_class(o, klass)
+    return [o, klass, p], None, [], run
+
+
+decorate_class = M._patch_dict.decorate_class
+op_pdEnter = patching("__enter__")
+op_pdExit = patching("__exit__", lambda w: [w.some() for _ in range(w.rng.randrange(4))])
+exit_args = op_pdExit
+
+
+def op_pdExit(w):
+    l, *more = exit_args(w)
+    return [l[0], l[1:]], *more
+
+
+the_active = lambda w: [w.rng.choice([5, *[Ob(w, {"append": method, "remove": method})] * 20])]
+op_pdStart, op_pdStop = patching("start", extra=the_active), patching("stop", extra=the_active)
+
+
+def op_pdPatch(w):
+    lacks(w)
+    bad(w, 0, 0, .05, .2)
+    o = patcher(w)
+
+    def run():
+        with Patch((M, "isinstance", w.fn("isinstance", boolish)), (M, "pkgutil", types.SimpleNamespace(resolve_name=w.fn("pkgutil.resolve_name"))), (M, "_clear_dict", w.fn("_clear_dict"))):
+            return M._patch_dict._patch_dict(o)
+    return [o], None, [], run
+
+
+def op_pdUnpatch(w):
+    lacks(w)
+    bad(w, 0, 0, .05, .2)
+    o = patcher(w)
+
+    def run():
+        with Patch((M, "_clear_dict", w.fn("_clear_dict"))):
+            return M._patch_dict._unpatch_dict(o)
+    return [o], None, [], run
+
+
+def op_clearDict(w):
+    lacks(w)
+    bad(w, 0, .1, .4)
+    d = a_dict(w)
+    return [d], None, [], lambda: M._clear_dict(d)
+
+
+class Backwards(Ob):
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return self.w.call("next", (self,), {}, lambda w: w.rng.choice([*W.FEW, *[Ob(w, {"stop": method})] * 30]), [StopIteration] * 9)
+
+
+def op_stopAll(w):
+    bad(w, .05, .2)
+    a = w.some()
+
+    def run():
+        with Patch((M, "_patch", types.SimpleNamespace(_active_patches=a)), (M, "reversed", w.fn("reversed", Backwards))):
+            return M._patch_stopall()
+    return [a], None, [], run
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5})
+    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5})
 
 
 setup()

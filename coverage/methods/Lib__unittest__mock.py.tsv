@@ -85,19 +85,19 @@ Lib/unittest/mock.py	1688	1694	_get_target	_get_target(target)	todo
 Lib/unittest/mock.py	1697	1723	_patch_object	_patch_object(target, attribute, new=DEFAULT, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, *, unsafe=False, **kwargs)	todo		
 Lib/unittest/mock.py	1726	1772	_patch_multiple	_patch_multiple(target, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, **kwargs)	todo		
 Lib/unittest/mock.py	1775	1854	patch	patch(target, new=DEFAULT, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, *, unsafe=False, **kwargs)	todo		
-Lib/unittest/mock.py	1887	1893	_patch_dict.__init__	__init__(self, in_dict, values=(), clear=False, **kwargs)	todo		
-Lib/unittest/mock.py	1896	1901	_patch_dict.__call__	__call__(self, f)	todo		
-Lib/unittest/mock.py	1904	1913	_patch_dict.decorate_callable	decorate_callable(self, f)	todo		
-Lib/unittest/mock.py	1916	1925	_patch_dict.decorate_async_callable	decorate_async_callable(self, f)	todo		
-Lib/unittest/mock.py	1928	1936	_patch_dict.decorate_class	decorate_class(self, klass)	todo		
-Lib/unittest/mock.py	1939	1942	_patch_dict.__enter__	__enter__(self)	todo		
-Lib/unittest/mock.py	1945	1970	_patch_dict._patch_dict	_patch_dict(self)	todo		
-Lib/unittest/mock.py	1973	1983	_patch_dict._unpatch_dict	_unpatch_dict(self)	todo		
-Lib/unittest/mock.py	1986	1990	_patch_dict.__exit__	__exit__(self, *args)	todo		
-Lib/unittest/mock.py	1993	1997	_patch_dict.start	start(self)	todo		
-Lib/unittest/mock.py	2000	2008	_patch_dict.stop	stop(self)	todo		
-Lib/unittest/mock.py	2011	2017	_clear_dict	_clear_dict(in_dict)	todo		
-Lib/unittest/mock.py	2020	2023	_patch_stopall	_patch_stopall()	todo		
+Lib/unittest/mock.py	1887	1893	_patch_dict.__init__	__init__(self, in_dict, values=(), clear=False, **kwargs)	todo	unittest-mock-patch-dict-wrap	awaiting re-review
+Lib/unittest/mock.py	1896	1901	_patch_dict.__call__	__call__(self, f)	todo	unittest-mock-patch-dict-wrap	awaiting re-review
+Lib/unittest/mock.py	1904	1913	_patch_dict.decorate_callable	decorate_callable(self, f)	todo	unittest-mock-patch-dict-wrap	awaiting re-review
+Lib/unittest/mock.py	1916	1925	_patch_dict.decorate_async_callable	decorate_async_callable(self, f)	todo	unittest-mock-patch-dict-wrap	awaiting re-review
+Lib/unittest/mock.py	1928	1936	_patch_dict.decorate_class	decorate_class(self, klass)	todo	unittest-mock-patch-dict-wrap	awaiting re-review
+Lib/unittest/mock.py	1939	1942	_patch_dict.__enter__	__enter__(self)	todo	unittest-mock-patch-dict-use	awaiting re-review
+Lib/unittest/mock.py	1945	1970	_patch_dict._patch_dict	_patch_dict(self)	todo	unittest-mock-patch-dict-use	awaiting re-review
+Lib/unittest/mock.py	1973	1983	_patch_dict._unpatch_dict	_unpatch_dict(self)	todo	unittest-mock-patch-dict-use	awaiting re-review
+Lib/unittest/mock.py	1986	1990	_patch_dict.__exit__	__exit__(self, *args)	todo	unittest-mock-patch-dict-use	awaiting re-review
+Lib/unittest/mock.py	1993	1997	_patch_dict.start	start(self)	todo	unittest-mock-patch-dict-use	awaiting re-review
+Lib/unittest/mock.py	2000	2008	_patch_dict.stop	stop(self)	todo	unittest-mock-patch-dict-use	awaiting re-review
+Lib/unittest/mock.py	2011	2017	_clear_dict	_clear_dict(in_dict)	todo	unittest-mock-patch-dict-use	awaiting re-review
+Lib/unittest/mock.py	2020	2023	_patch_stopall	_patch_stopall()	todo	unittest-mock-patch-dict-use	awaiting re-review
 Lib/unittest/mock.py	2067	2072	_get_method	_get_method(name, func)	todo		
 Lib/unittest/mock.py	2120	2128	_get_eq	_get_eq(self)	todo		
 Lib/unittest/mock.py	2130	2137	_get_ne	_get_ne(self)	todo		
