@@ -272,6 +272,7 @@ theorem wTp3_no : ¬MemoTwins memoPut wTp3 := fun h => absurd (congrArg seen ((h
 def wTp4 : PMemo := fun fw o s => match pMemoize fw o s with | .error _ t => .ok () t | r => r
 theorem wTp4_no : ¬MemoTwins memoPut wTp4 := fun h => absurd (congrArg (fun r => (seen r).1) (((h first first_good _ _ (same0 4 1 0) badW 5).2.1 rfl rfl (by decide +kernel)).2.2.2 _ _ rfl)) (by decide +kernel)
 def MemoTwinsAll : Prop := MemoTwins memoPut pMemoize
+theorem memoTwinsAll : MemoTwinsAll := memoTwins
 def MemoTwinsWrong : Prop := ¬MemoTwins wPu1 pMemoize ∧ ¬MemoTwins wPu2 pMemoize ∧ ¬MemoTwins wPu3 pMemoize ∧ ¬MemoTwins wPu4 pMemoize ∧ ¬MemoTwins memoPut wTp1 ∧ ¬MemoTwins memoPut wTp2 ∧ ¬MemoTwins memoPut wTp3 ∧ ¬MemoTwins memoPut wTp4
 theorem memoTwinsWrong : MemoTwinsWrong := ⟨wTc1_no, wTc2_no, wTc3_no, wTc4_no, wTp1_no, wTp2_no, wTp3_no, wTp4_no⟩
 end PyLean.Pickle.CW.Twin
