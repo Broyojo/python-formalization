@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
 Modules/_elementtree.c	64	70	_set_joined_ptr	Py_LOCAL_INLINE(void) _set_joined_ptr(PyObject **p, PyObject *new_joined_ptr)	modelled	etc-fields,etc-fields-wrong	
 Modules/_elementtree.c	75	80	_clear_joined_ptr	static void _clear_joined_ptr(PyObject **p)	excluded		no-behaviour: drops one reference and sets the pointer to NULL; it is only called by element_gc_clear
-Modules/_elementtree.c	114	119	get_elementtree_state	get_elementtree_state(PyObject *module)	todo	etc-module,etc-module-wrong	awaiting re-review
-Modules/_elementtree.c	122	127	get_elementtree_state_by_cls	get_elementtree_state_by_cls(PyTypeObject *cls)	todo	etc-module,etc-module-wrong	awaiting re-review
-Modules/_elementtree.c	130	135	get_elementtree_state_by_type	get_elementtree_state_by_type(PyTypeObject *tp)	todo	etc-module,etc-module-wrong	awaiting re-review
+Modules/_elementtree.c	114	119	get_elementtree_state	get_elementtree_state(PyObject *module)	modelled	etc-module,etc-module-wrong	
+Modules/_elementtree.c	122	127	get_elementtree_state_by_cls	get_elementtree_state_by_cls(PyTypeObject *cls)	modelled	etc-module,etc-module-wrong	
+Modules/_elementtree.c	130	135	get_elementtree_state_by_type	get_elementtree_state_by_type(PyTypeObject *tp)	modelled	etc-module,etc-module-wrong	
 Modules/_elementtree.c	138	166	elementtree_clear	elementtree_clear(PyObject *m)	excluded		no-behaviour: m_clear that only drops references
 Modules/_elementtree.c	169	185	elementtree_traverse	elementtree_traverse(PyObject *m, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the module state
 Modules/_elementtree.c	188	191	elementtree_free	elementtree_free(void *m)	excluded		no-behaviour: calls elementtree_clear, which only drops references
@@ -25,7 +25,7 @@ Modules/_elementtree.c	595	613	element_get_tail	element_get_tail(ElementObject* 
 Modules/_elementtree.c	616	659	subelement	subelement(PyObject *self, PyObject *args, PyObject *kwds)	modelled	etc-make,etc-make-wrong	
 Modules/_elementtree.c	662	678	element_gc_traverse	element_gc_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal
 Modules/_elementtree.c	681	693	element_gc_clear	element_gc_clear(PyObject *op)	excluded		no-behaviour: tp_clear that only drops references
-Modules/_elementtree.c	696	712	element_dealloc	element_dealloc(PyObject *op)	todo	etc-module,etc-module-wrong	awaiting re-review
+Modules/_elementtree.c	696	712	element_dealloc	element_dealloc(PyObject *op)	modelled	etc-module,etc-module-wrong	
 Modules/_elementtree.c	726	735	_elementtree_Element_append_impl	_elementtree_Element_append_impl(ElementObject *self, PyTypeObject *cls, PyObject *subelement) /*[clinic end generated code: output=d00923711ea317fc input=8baf92679f9717b8]*/	modelled	textlibs-etree-writers-twins	
 Modules/_elementtree.c	743	752	_elementtree_Element_clear_impl	_elementtree_Element_clear_impl(ElementObject *self) /*[clinic end generated code: output=8bcd7a51f94cfff6 input=3c719ff94bf45dd6]*/	modelled	etc-copies,etc-copies-wrong	
 Modules/_elementtree.c	763	797	_elementtree_Element___copy___impl	_elementtree_Element___copy___impl(ElementObject *self, PyTypeObject *cls) /*[clinic end generated code: output=da22894421ff2b36 input=91edb92d9f441213]*/	modelled	etc-copies,etc-copies-wrong	
@@ -114,12 +114,12 @@ Modules/_elementtree.c	3868	3894	xmlparser_gc_clear	xmlparser_gc_clear(PyObject 
 Modules/_elementtree.c	3897	3904	xmlparser_dealloc	xmlparser_dealloc(PyObject *self)	excluded		no-behaviour: calls xmlparser_gc_clear, which only drops references, and frees the memory
 Modules/_elementtree.c	3906	3915	_check_xmlparser	Py_LOCAL_INLINE(int) _check_xmlparser(XMLParserObject* self)	modelled	etc-parser,etc-parser-wrong	
 Modules/_elementtree.c	3918	3941	expat_parse	expat_parse(elementtreestate *st, XMLParserObject *self, const char *data, int data_len, int final)	modelled	etc-parser,etc-parser-wrong	
-Modules/_elementtree.c	3947	3962	expat_parse_large	expat_parse_large(elementtreestate *st, XMLParserObject *self, const char *data, Py_ssize_t data_len, int final)	todo	etc-parser,etc-parser-wrong	awaiting re-review: each piece is read from the memory of the object when its turn comes, and the view is given back after the last one
+Modules/_elementtree.c	3947	3962	expat_parse_large	expat_parse_large(elementtreestate *st, XMLParserObject *self, const char *data, Py_ssize_t data_len, int final)	modelled	etc-parser,etc-parser-wrong	
 Modules/_elementtree.c	3970	3996	_elementtree_XMLParser_close_impl	_elementtree_XMLParser_close_impl(XMLParserObject *self) /*[clinic end generated code: output=d68d375dd23bc7fb input=ca7909ca78c3abfe]*/	modelled	etc-parser,etc-parser-wrong	
 Modules/_elementtree.c	4004	4030	_elementtree_XMLParser_flush_impl	_elementtree_XMLParser_flush_impl(XMLParserObject *self) /*[clinic end generated code: output=42fdb8795ca24509 input=effbecdb28715949]*/	modelled	etc-parser,etc-parser-wrong	
-Modules/_elementtree.c	4041	4069	_elementtree_XMLParser_feed_impl	_elementtree_XMLParser_feed_impl(XMLParserObject *self, PyObject *data) /*[clinic end generated code: output=503e6fbf1adf17ab input=fe231b6b8de3ce1f]*/	todo	etc-parser,etc-parser-wrong	awaiting re-review: each piece is read from the memory of the object when its turn comes, and the view is given back after the last one
+Modules/_elementtree.c	4041	4069	_elementtree_XMLParser_feed_impl	_elementtree_XMLParser_feed_impl(XMLParserObject *self, PyObject *data) /*[clinic end generated code: output=503e6fbf1adf17ab input=fe231b6b8de3ce1f]*/	modelled	etc-parser,etc-parser-wrong	
 Modules/_elementtree.c	4080	4160	_elementtree_XMLParser__parse_whole_impl	_elementtree_XMLParser__parse_whole_impl(XMLParserObject *self, PyObject *file) /*[clinic end generated code: output=60718a4e63d237d2 input=19ecc893b6f3e752]*/	modelled	etc-parser,etc-parser-wrong	
 Modules/_elementtree.c	4172	4277	_elementtree_XMLParser__setevents_impl	_elementtree_XMLParser__setevents_impl(XMLParserObject *self, PyObject *events_queue, PyObject *events_to_report) /*[clinic end generated code: output=1440092922b13ed1 input=abf90830a1c3b0fc]*/	modelled	etc-parser,etc-parser-wrong	
 Modules/_elementtree.c	4286	4291	xmlparser_version_getter	xmlparser_version_getter(PyObject *op, void *closure)	modelled	etc-parser,etc-parser-wrong	
-Modules/_elementtree.c	4470	4564	module_exec	module_exec(PyObject *m)	todo	etc-module,etc-module-wrong	awaiting re-review
-Modules/_elementtree.c	4586	4589	PyInit__elementtree	PyInit__elementtree(void)	todo	etc-module,etc-module-wrong	awaiting re-review
+Modules/_elementtree.c	4470	4564	module_exec	module_exec(PyObject *m)	todo		withdrawn: (1) Wrong function that passes: PyErr_NewException("xml.etree.ElementTree.ParseError", PyExc_Exception, NULL): newException takes only the name, the base SyntaxError stands in a docstring and in the English, not in the proposition; make it an argument. (2) Model differs: `st->field = call` writes NULL when the call fails; the law keeps the old field for deepcopy, ElementPath, capsule, capi and the strings (only for ParseError it says none), seen when the state is not new; write none, or add that the state is new. Order, checks of the capsule and each exception are fixed well; entries were etc-module,etc-module-wrong
+Modules/_elementtree.c	4586	4589	PyInit__elementtree	PyInit__elementtree(void)	modelled	etc-module,etc-module-wrong	

@@ -1,122 +1,122 @@
 file	line	endline	name	signature	status	entry	note
-Lib/unittest/case.py	46	51	_Outcome.__init__	__init__(self, result=None)	todo	unittest-outcome	awaiting re-review
-Lib/unittest/case.py	54	83	_Outcome.testPartExecutor	testPartExecutor(self, test_case, subTest=False)	todo	unittest-outcome	awaiting re-review
-Lib/unittest/case.py	86	93	_addSkip	_addSkip(result, test_case, reason)	todo	unittest-reports	awaiting re-review
-Lib/unittest/case.py	95	100	_addError	_addError(result, test, exc_info)	todo	unittest-reports	awaiting re-review
-Lib/unittest/case.py	102	103	_id	_id(obj)	todo	unittest-skips	awaiting re-review
-Lib/unittest/case.py	106	127	_enter_context	_enter_context(cm, addcleanup)	todo	unittest-enter-context	awaiting re-review
-Lib/unittest/case.py	131	134	addModuleCleanup	addModuleCleanup(function, /, *args, **kwargs)	todo	unittest-cleanups	awaiting re-review
-Lib/unittest/case.py	136	138	enterModuleContext	enterModuleContext(cm)	todo	unittest-enter-context	awaiting re-review
-Lib/unittest/case.py	141	152	doModuleCleanups	doModuleCleanups()	todo	unittest-cleanups	awaiting re-review
-Lib/unittest/case.py	155	173	skip	skip(reason)	todo	unittest-skips	awaiting re-review
-Lib/unittest/case.py	175	181	skipIf	skipIf(condition, reason)	todo	unittest-skips	awaiting re-review
-Lib/unittest/case.py	183	189	skipUnless	skipUnless(condition, reason)	todo	unittest-skips	awaiting re-review
-Lib/unittest/case.py	191	193	expectedFailure	expectedFailure(test_item)	todo	unittest-skips	awaiting re-review
-Lib/unittest/case.py	195	198	_is_subtype	_is_subtype(expected, basetype)	todo	unittest-raises-context	awaiting re-review
-Lib/unittest/case.py	202	203	_BaseTestCaseContext.__init__	__init__(self, test_case)	todo	unittest-raises-context	awaiting re-review
-Lib/unittest/case.py	205	207	_BaseTestCaseContext._raiseFailure	_raiseFailure(self, standardMsg)	todo	unittest-raises-context	awaiting re-review
-Lib/unittest/case.py	211	219	_AssertRaisesBaseContext.__init__	__init__(self, expected, test_case, expected_regex=None)	todo	unittest-raises-context	awaiting re-review
-Lib/unittest/case.py	221	248	_AssertRaisesBaseContext.handle	handle(self, name, args, kwargs)	todo	unittest-raises-context	awaiting re-review
-Lib/unittest/case.py	257	258	_AssertRaisesContext.__enter__	__enter__(self)	todo	unittest-raises-context	awaiting re-review
-Lib/unittest/case.py	260	285	_AssertRaisesContext.__exit__	__exit__(self, exc_type, exc_value, tb)	todo	unittest-raises-context	awaiting re-review
-Lib/unittest/case.py	296	305	_AssertWarnsContext.__enter__	__enter__(self)	todo	unittest-warns-context	awaiting re-review
-Lib/unittest/case.py	307	364	_AssertWarnsContext.__exit__	__exit__(self, exc_type, exc_value, tb)	todo	unittest-warns-context	awaiting re-review
-Lib/unittest/case.py	368	380	_AssertNotWarnsContext.__exit__	__exit__(self, exc_type, exc_value, tb)	todo	unittest-warns-context	awaiting re-review
-Lib/unittest/case.py	384	390	_OrderedChainMap.__iter__	__iter__(self)	todo	unittest-subtest	awaiting re-review
-Lib/unittest/case.py	436	440	TestCase.__init_subclass__	__init_subclass__(cls, *args, **kwargs)	todo	unittest-making	awaiting re-review
-Lib/unittest/case.py	442	472	TestCase.__init__	__init__(self, methodName='runTest')	todo	unittest-making	awaiting re-review
-Lib/unittest/case.py	474	487	TestCase.addTypeEqualityFunc	addTypeEqualityFunc(self, typeobj, function)	todo	unittest-making	awaiting re-review
-Lib/unittest/case.py	489	495	TestCase.addCleanup	addCleanup(self, function, /, *args, **kwargs)	todo	unittest-cleanups	awaiting re-review
-Lib/unittest/case.py	497	503	TestCase.enterContext	enterContext(self, cm)	todo	unittest-enter-context	awaiting re-review
-Lib/unittest/case.py	506	509	TestCase.addClassCleanup	addClassCleanup(cls, function, /, *args, **kwargs)	todo	unittest-cleanups	awaiting re-review
-Lib/unittest/case.py	512	514	TestCase.enterClassContext	enterClassContext(cls, cm)	todo	unittest-enter-context	awaiting re-review
-Lib/unittest/case.py	516	518	TestCase.setUp	setUp(self)	todo	unittest-constant	awaiting re-review
-Lib/unittest/case.py	520	522	TestCase.tearDown	tearDown(self)	todo	unittest-constant	awaiting re-review
-Lib/unittest/case.py	525	526	TestCase.setUpClass	setUpClass(cls)	todo	unittest-constant	awaiting re-review
-Lib/unittest/case.py	529	530	TestCase.tearDownClass	tearDownClass(cls)	todo	unittest-constant	awaiting re-review
-Lib/unittest/case.py	532	533	TestCase.countTestCases	countTestCases(self)	todo	unittest-constant	awaiting re-review
-Lib/unittest/case.py	535	536	TestCase.defaultTestResult	defaultTestResult(self)	todo	unittest-constant	awaiting re-review
-Lib/unittest/case.py	538	546	TestCase.shortDescription	shortDescription(self)	todo	unittest-names	awaiting re-review
-Lib/unittest/case.py	549	550	TestCase.id	id(self)	todo	unittest-names	awaiting re-review
-Lib/unittest/case.py	552	556	TestCase.__eq__	__eq__(self, other)	todo	unittest-names	awaiting re-review
-Lib/unittest/case.py	558	559	TestCase.__hash__	__hash__(self)	todo	unittest-names	awaiting re-review
-Lib/unittest/case.py	561	562	TestCase.__str__	__str__(self)	todo	unittest-names	awaiting re-review
-Lib/unittest/case.py	564	566	TestCase.__repr__	__repr__(self)	todo	unittest-names	awaiting re-review
-Lib/unittest/case.py	569	597	TestCase.subTest	subTest(self, msg=_subtest_msg_sentinel, **params)	todo	unittest-subtest	awaiting re-review
-Lib/unittest/case.py	599	607	TestCase._addExpectedFailure	_addExpectedFailure(self, result, exc_info)	todo	unittest-reports	awaiting re-review
-Lib/unittest/case.py	609	622	TestCase._addUnexpectedSuccess	_addUnexpectedSuccess(self, result)	todo	unittest-reports	awaiting re-review
-Lib/unittest/case.py	624	631	TestCase._addDuration	_addDuration(self, result, elapsed)	todo	unittest-reports	awaiting re-review
-Lib/unittest/case.py	633	634	TestCase._callSetUp	_callSetUp(self)	todo	unittest-calls	awaiting re-review
-Lib/unittest/case.py	636	648	TestCase._callTestMethod	_callTestMethod(self, method)	todo	unittest-calls	awaiting re-review
-Lib/unittest/case.py	650	651	TestCase._callTearDown	_callTearDown(self)	todo	unittest-calls	awaiting re-review
-Lib/unittest/case.py	653	654	TestCase._callCleanup	_callCleanup(self, function, /, *args, **kwargs)	todo	unittest-cleanups	awaiting re-review
-Lib/unittest/case.py	656	719	TestCase.run	run(self, result=None)	todo	unittest-run	awaiting re-review
-Lib/unittest/case.py	721	732	TestCase.doCleanups	doCleanups(self)	todo	unittest-cleanups	awaiting re-review
-Lib/unittest/case.py	735	744	TestCase.doClassCleanups	doClassCleanups(cls)	todo	unittest-cleanups	awaiting re-review
-Lib/unittest/case.py	746	747	TestCase.__call__	__call__(self, *args, **kwds)	todo	unittest-calls	awaiting re-review
-Lib/unittest/case.py	749	764	TestCase.debug	debug(self)	todo	unittest-run	awaiting re-review
-Lib/unittest/case.py	766	768	TestCase.skipTest	skipTest(self, reason)	todo	unittest-calls	awaiting re-review
-Lib/unittest/case.py	770	772	TestCase.fail	fail(self, msg=None)	todo	unittest-calls	awaiting re-review
-Lib/unittest/case.py	774	778	TestCase.assertFalse	assertFalse(self, expr, msg=None)	todo	unittest-assert-message	awaiting re-review
-Lib/unittest/case.py	780	784	TestCase.assertTrue	assertTrue(self, expr, msg=None)	todo	unittest-assert-message	awaiting re-review
-Lib/unittest/case.py	786	805	TestCase._formatMessage	_formatMessage(self, msg, standardMsg)	todo	unittest-assert-message	awaiting re-review
-Lib/unittest/case.py	807	838	TestCase.assertRaises	assertRaises(self, expected_exception, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
-Lib/unittest/case.py	840	869	TestCase.assertWarns	assertWarns(self, expected_warning, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
-Lib/unittest/case.py	871	874	TestCase._assertNotWarns	_assertNotWarns(self, expected_warning, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
-Lib/unittest/case.py	876	900	TestCase.assertLogs	assertLogs(self, logger=None, level=None, formatter=None)	todo	unittest-raises-methods	awaiting re-review
-Lib/unittest/case.py	902	909	TestCase.assertNoLogs	assertNoLogs(self, logger=None, level=None)	todo	unittest-raises-methods	awaiting re-review
-Lib/unittest/case.py	911	935	TestCase._getAssertEqualityFunc	_getAssertEqualityFunc(self, first, second)	todo	unittest-assert-equal	awaiting re-review
-Lib/unittest/case.py	937	942	TestCase._baseAssertEqual	_baseAssertEqual(self, first, second, msg=None)	todo	unittest-assert-equal	awaiting re-review
-Lib/unittest/case.py	944	949	TestCase.assertEqual	assertEqual(self, first, second, msg=None)	todo	unittest-assert-equal	awaiting re-review
-Lib/unittest/case.py	951	958	TestCase.assertNotEqual	assertNotEqual(self, first, second, msg=None)	todo	unittest-assert-equal	awaiting re-review
-Lib/unittest/case.py	960	1003	TestCase.assertAlmostEqual	assertAlmostEqual(self, first, second, places=None, msg=None, delta=None)	todo	unittest-assert-almost	awaiting re-review
-Lib/unittest/case.py	1005	1038	TestCase.assertNotAlmostEqual	assertNotAlmostEqual(self, first, second, places=None, msg=None, delta=None)	todo	unittest-assert-almost	awaiting re-review
-Lib/unittest/case.py	1040	1137	TestCase.assertSequenceEqual	assertSequenceEqual(self, seq1, seq2, msg=None, seq_type=None)	todo	unittest-assert-sequence	awaiting re-review
-Lib/unittest/case.py	1139	1143	TestCase._truncateMessage	_truncateMessage(self, message, diff)	todo	unittest-assert-sequence	awaiting re-review
-Lib/unittest/case.py	1145	1155	TestCase.assertListEqual	assertListEqual(self, list1, list2, msg=None)	todo	unittest-assert-sequence	awaiting re-review
-Lib/unittest/case.py	1157	1166	TestCase.assertTupleEqual	assertTupleEqual(self, tuple1, tuple2, msg=None)	todo	unittest-assert-sequence	awaiting re-review
-Lib/unittest/case.py	1168	1209	TestCase.assertSetEqual	assertSetEqual(self, set1, set2, msg=None)	todo	unittest-assert-collections	awaiting re-review
-Lib/unittest/case.py	1211	1216	TestCase.assertIn	assertIn(self, member, container, msg=None)	todo	unittest-assert-in-is	awaiting re-review
-Lib/unittest/case.py	1218	1223	TestCase.assertNotIn	assertNotIn(self, member, container, msg=None)	todo	unittest-assert-in-is	awaiting re-review
-Lib/unittest/case.py	1225	1230	TestCase.assertIs	assertIs(self, expr1, expr2, msg=None)	todo	unittest-assert-in-is	awaiting re-review
-Lib/unittest/case.py	1232	1236	TestCase.assertIsNot	assertIsNot(self, expr1, expr2, msg=None)	todo	unittest-assert-in-is	awaiting re-review
-Lib/unittest/case.py	1238	1248	TestCase.assertDictEqual	assertDictEqual(self, d1, d2, msg=None)	todo	unittest-assert-collections	awaiting re-review
-Lib/unittest/case.py	1250	1280	TestCase.assertCountEqual	assertCountEqual(self, first, second, msg=None)	todo	unittest-assert-collections	awaiting re-review
-Lib/unittest/case.py	1282	1315	TestCase.assertMultiLineEqual	assertMultiLineEqual(self, first, second, msg=None)	todo	unittest-assert-lines	awaiting re-review
-Lib/unittest/case.py	1317	1321	TestCase.assertLess	assertLess(self, a, b, msg=None)	todo	unittest-assert-order	awaiting re-review
-Lib/unittest/case.py	1323	1327	TestCase.assertLessEqual	assertLessEqual(self, a, b, msg=None)	todo	unittest-assert-order	awaiting re-review
-Lib/unittest/case.py	1329	1333	TestCase.assertGreater	assertGreater(self, a, b, msg=None)	todo	unittest-assert-order	awaiting re-review
-Lib/unittest/case.py	1335	1339	TestCase.assertGreaterEqual	assertGreaterEqual(self, a, b, msg=None)	todo	unittest-assert-order	awaiting re-review
-Lib/unittest/case.py	1341	1345	TestCase.assertIsNone	assertIsNone(self, obj, msg=None)	todo	unittest-assert-in-is	awaiting re-review
-Lib/unittest/case.py	1347	1351	TestCase.assertIsNotNone	assertIsNotNone(self, obj, msg=None)	todo	unittest-assert-in-is	awaiting re-review
-Lib/unittest/case.py	1353	1361	TestCase.assertIsInstance	assertIsInstance(self, obj, cls, msg=None)	todo	unittest-assert-class	awaiting re-review
-Lib/unittest/case.py	1363	1372	TestCase.assertNotIsInstance	assertNotIsInstance(self, obj, cls, msg=None)	todo	unittest-assert-class	awaiting re-review
-Lib/unittest/case.py	1374	1386	TestCase.assertIsSubclass	assertIsSubclass(self, cls, superclass, msg=None)	todo	unittest-assert-class	awaiting re-review
-Lib/unittest/case.py	1388	1402	TestCase.assertNotIsSubclass	assertNotIsSubclass(self, cls, superclass, msg=None)	todo	unittest-assert-class	awaiting re-review
-Lib/unittest/case.py	1404	1412	TestCase.assertHasAttr	assertHasAttr(self, obj, name, msg=None)	todo	unittest-assert-class	awaiting re-review
-Lib/unittest/case.py	1414	1422	TestCase.assertNotHasAttr	assertNotHasAttr(self, obj, name, msg=None)	todo	unittest-assert-class	awaiting re-review
-Lib/unittest/case.py	1424	1438	TestCase.assertRaisesRegex	assertRaisesRegex(self, expected_exception, expected_regex, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
-Lib/unittest/case.py	1440	1457	TestCase.assertWarnsRegex	assertWarnsRegex(self, expected_warning, expected_regex, *args, **kwargs)	todo	unittest-raises-methods	awaiting re-review
-Lib/unittest/case.py	1459	1469	TestCase.assertRegex	assertRegex(self, text, expected_regex, msg=None)	todo	unittest-assert-text	awaiting re-review
-Lib/unittest/case.py	1471	1483	TestCase.assertNotRegex	assertNotRegex(self, text, unexpected_regex, msg=None)	todo	unittest-assert-text	awaiting re-review
-Lib/unittest/case.py	1485	1496	TestCase._tail_type_check	_tail_type_check(self, s, tails, msg)	todo	unittest-assert-text	awaiting re-review
-Lib/unittest/case.py	1498	1511	TestCase.assertStartsWith	assertStartsWith(self, s, prefix, msg=None)	todo	unittest-assert-text	awaiting re-review
-Lib/unittest/case.py	1513	1527	TestCase.assertNotStartsWith	assertNotStartsWith(self, s, prefix, msg=None)	todo	unittest-assert-text	awaiting re-review
-Lib/unittest/case.py	1529	1542	TestCase.assertEndsWith	assertEndsWith(self, s, suffix, msg=None)	todo	unittest-assert-text	awaiting re-review
-Lib/unittest/case.py	1544	1558	TestCase.assertNotEndsWith	assertNotEndsWith(self, s, suffix, msg=None)	todo	unittest-assert-text	awaiting re-review
-Lib/unittest/case.py	1570	1575	FunctionTestCase.__init__	__init__(self, testFunc, setUp=None, tearDown=None, description=None)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1577	1579	FunctionTestCase.setUp	setUp(self)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1581	1583	FunctionTestCase.tearDown	tearDown(self)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1585	1586	FunctionTestCase.runTest	runTest(self)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1588	1589	FunctionTestCase.id	id(self)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1591	1598	FunctionTestCase.__eq__	__eq__(self, other)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1600	1602	FunctionTestCase.__hash__	__hash__(self)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1604	1606	FunctionTestCase.__str__	__str__(self)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1608	1610	FunctionTestCase.__repr__	__repr__(self)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1612	1616	FunctionTestCase.shortDescription	shortDescription(self)	todo	unittest-function-case	awaiting re-review
-Lib/unittest/case.py	1621	1626	_SubTest.__init__	__init__(self, test_case, message, params)	todo	unittest-subtest	awaiting re-review
-Lib/unittest/case.py	1628	1629	_SubTest.runTest	runTest(self)	todo	unittest-constant	awaiting re-review
-Lib/unittest/case.py	1631	1640	_SubTest._subDescription	_subDescription(self)	todo	unittest-subtest	awaiting re-review
-Lib/unittest/case.py	1642	1643	_SubTest.id	id(self)	todo	unittest-subtest	awaiting re-review
-Lib/unittest/case.py	1645	1649	_SubTest.shortDescription	shortDescription(self)	todo	unittest-subtest	awaiting re-review
-Lib/unittest/case.py	1651	1652	_SubTest.__str__	__str__(self)	todo	unittest-subtest	awaiting re-review
+Lib/unittest/case.py	46	51	_Outcome.__init__	__init__(self, result=None)	modelled	unittest-outcome	
+Lib/unittest/case.py	54	83	_Outcome.testPartExecutor	testPartExecutor(self, test_case, subTest=False)	modelled	unittest-outcome	
+Lib/unittest/case.py	86	93	_addSkip	_addSkip(result, test_case, reason)	modelled	unittest-reports	
+Lib/unittest/case.py	95	100	_addError	_addError(result, test, exc_info)	modelled	unittest-reports	
+Lib/unittest/case.py	102	103	_id	_id(obj)	modelled	unittest-skips	
+Lib/unittest/case.py	106	127	_enter_context	_enter_context(cm, addcleanup)	modelled	unittest-enter-context	
+Lib/unittest/case.py	131	134	addModuleCleanup	addModuleCleanup(function, /, *args, **kwargs)	todo		withdrawn: Model differs: a module without `_module_cleanups` is in the statement (Field s "case" none) and is said to be AttributeError "'module' object has no attribute ..."; 3.15.2 gives NameError "name '_module_cleanups' is not defined". Wrong function that passes: one that reads the list with getattr(module, ...). Say NameError, or write the limit that the global is there. Append, order and None are fixed well; entries were unittest-cleanups
+Lib/unittest/case.py	136	138	enterModuleContext	enterModuleContext(cm)	modelled	unittest-enter-context	
+Lib/unittest/case.py	141	152	doModuleCleanups	doModuleCleanups()	todo		withdrawn: Model differs in the same place as addModuleCleanup: without the global the statement says AttributeError of a "module" object, 3.15.2 raises NameError. Say NameError or write the limit; say also in the proposition that the run starts with exceptions = [] (the law holds for each start and names none). LIFO, except Exception, group and its order are fixed well; entries were unittest-cleanups
+Lib/unittest/case.py	155	173	skip	skip(reason)	modelled	unittest-skips	
+Lib/unittest/case.py	175	181	skipIf	skipIf(condition, reason)	modelled	unittest-skips	
+Lib/unittest/case.py	183	189	skipUnless	skipUnless(condition, reason)	modelled	unittest-skips	
+Lib/unittest/case.py	191	193	expectedFailure	expectedFailure(test_item)	modelled	unittest-skips	
+Lib/unittest/case.py	195	198	_is_subtype	_is_subtype(expected, basetype)	todo		withdrawn: Model differs: the members of a tuple are asked inside a generator expression, so a StopIteration of isinstance or issubclass (metaclass __subclasscheck__) is RuntimeError "generator raised StopIteration" on 3.15.2; the law lets the StopIteration itself out. Wrong function that passes: a plain for loop. Say NoStop for each tuple level, or write the limit; the difftest never raises StopIteration there; entries were unittest-raises-context
+Lib/unittest/case.py	202	203	_BaseTestCaseContext.__init__	__init__(self, test_case)	modelled	unittest-raises-context	
+Lib/unittest/case.py	205	207	_BaseTestCaseContext._raiseFailure	_raiseFailure(self, standardMsg)	modelled	unittest-raises-context	
+Lib/unittest/case.py	211	219	_AssertRaisesBaseContext.__init__	__init__(self, expected, test_case, expected_regex=None)	modelled	unittest-raises-context	
+Lib/unittest/case.py	221	248	_AssertRaisesBaseContext.handle	handle(self, name, args, kwargs)	todo		withdrawn: Takes over the defect of _is_subtype: with a tuple as expected, a StopIteration of issubclass comes out of handle as RuntimeError "generator raised StopIteration" on 3.15.2, the law says StopIteration (IsSubtype is inlined in HandleCtxAt). All else is fixed well: check first, msg only without args, __name__ or str, with self, __exit__ may swallow, None; entries were unittest-raises-context
+Lib/unittest/case.py	257	258	_AssertRaisesContext.__enter__	__enter__(self)	modelled	unittest-raises-context	
+Lib/unittest/case.py	260	285	_AssertRaisesContext.__exit__	__exit__(self, exc_type, exc_value, tb)	modelled	unittest-raises-context	
+Lib/unittest/case.py	296	305	_AssertWarnsContext.__enter__	__enter__(self)	todo		withdrawn: Wrong function that passes: one `empty = {}` made before the loop and given to every module, so that all modules share one registry. The English says "a new empty one", the proposition only the value {}. Say that each is a new object, or write the limit. The loop, record=True, order and self are fixed well; entries were unittest-warns-context
+Lib/unittest/case.py	307	364	_AssertWarnsContext.__exit__	__exit__(self, exc_type, exc_value, tb)	modelled	unittest-warns-context	
+Lib/unittest/case.py	368	380	_AssertNotWarnsContext.__exit__	__exit__(self, exc_type, exc_value, tb)	modelled	unittest-warns-context	
+Lib/unittest/case.py	384	390	_OrderedChainMap.__iter__	__iter__(self)	modelled	unittest-subtest	
+Lib/unittest/case.py	436	440	TestCase.__init_subclass__	__init_subclass__(cls, *args, **kwargs)	todo		withdrawn: Wrong function that passes: `cls._class_cleanups = SHARED`, one module-level list for all classes, so that cleanups of one class run for another. The proposition only says the value [], while the English says "a new empty _class_cleanups", and that each class has its own list is the point of the body. Say that the list is a new object, or write the limit as unittest-cleanups does; entries were unittest-making
+Lib/unittest/case.py	442	472	TestCase.__init__	__init__(self, methodName='runTest')	todo		withdrawn: Model differs: a str subclass as name is an object of the frame, and `name = "runTest"` is decided by structure without a call: class S(str); TestCase(S("runTest")) without a method runTest is made on 3.15.2, the law says ValueError "no such test method". The != of an object has to be a call (Compared), or a limit has to say that the name is an exact str. Also _cleanups and _type_equality_funcs shared by all tests would pass: the values are not said to be new objects; entries were unittest-making
+Lib/unittest/case.py	474	487	TestCase.addTypeEqualityFunc	addTypeEqualityFunc(self, typeobj, function)	modelled	unittest-making	
+Lib/unittest/case.py	489	495	TestCase.addCleanup	addCleanup(self, function, /, *args, **kwargs)	modelled	unittest-cleanups	
+Lib/unittest/case.py	497	503	TestCase.enterContext	enterContext(self, cm)	modelled	unittest-enter-context	
+Lib/unittest/case.py	506	509	TestCase.addClassCleanup	addClassCleanup(cls, function, /, *args, **kwargs)	todo		withdrawn: Model differs: for a class without the list the statement says "'C' object has no attribute '_class_cleanups'"; 3.15.2: TestCase.addClassCleanup(print) is AttributeError "type object 'TestCase' has no attribute '_class_cleanups'" (TestCase itself never has the list; the difftest puts one there and hides it). Wrong function that passes: one that reads the list from an instance. State the text for a class; entries were unittest-cleanups
+Lib/unittest/case.py	512	514	TestCase.enterClassContext	enterClassContext(cls, cm)	modelled	unittest-enter-context	
+Lib/unittest/case.py	516	518	TestCase.setUp	setUp(self)	modelled	unittest-constant	
+Lib/unittest/case.py	520	522	TestCase.tearDown	tearDown(self)	modelled	unittest-constant	
+Lib/unittest/case.py	525	526	TestCase.setUpClass	setUpClass(cls)	modelled	unittest-constant	
+Lib/unittest/case.py	529	530	TestCase.tearDownClass	tearDownClass(cls)	modelled	unittest-constant	
+Lib/unittest/case.py	532	533	TestCase.countTestCases	countTestCases(self)	modelled	unittest-constant	
+Lib/unittest/case.py	535	536	TestCase.defaultTestResult	defaultTestResult(self)	modelled	unittest-constant	
+Lib/unittest/case.py	538	546	TestCase.shortDescription	shortDescription(self)	modelled	unittest-names	
+Lib/unittest/case.py	549	550	TestCase.id	id(self)	modelled	unittest-names	
+Lib/unittest/case.py	552	556	TestCase.__eq__	__eq__(self, other)	modelled	unittest-names	
+Lib/unittest/case.py	558	559	TestCase.__hash__	__hash__(self)	modelled	unittest-names	
+Lib/unittest/case.py	561	562	TestCase.__str__	__str__(self)	modelled	unittest-names	
+Lib/unittest/case.py	564	566	TestCase.__repr__	__repr__(self)	modelled	unittest-names	
+Lib/unittest/case.py	569	597	TestCase.subTest	subTest(self, msg=_subtest_msg_sentinel, **params)	modelled	unittest-subtest	
+Lib/unittest/case.py	599	607	TestCase._addExpectedFailure	_addExpectedFailure(self, result, exc_info)	modelled	unittest-reports	
+Lib/unittest/case.py	609	622	TestCase._addUnexpectedSuccess	_addUnexpectedSuccess(self, result)	modelled	unittest-reports	
+Lib/unittest/case.py	624	631	TestCase._addDuration	_addDuration(self, result, elapsed)	modelled	unittest-reports	
+Lib/unittest/case.py	633	634	TestCase._callSetUp	_callSetUp(self)	modelled	unittest-calls	
+Lib/unittest/case.py	636	648	TestCase._callTestMethod	_callTestMethod(self, method)	modelled	unittest-calls	
+Lib/unittest/case.py	650	651	TestCase._callTearDown	_callTearDown(self)	modelled	unittest-calls	
+Lib/unittest/case.py	653	654	TestCase._callCleanup	_callCleanup(self, function, /, *args, **kwargs)	modelled	unittest-cleanups	
+Lib/unittest/case.py	656	719	TestCase.run	run(self, result=None)	modelled	unittest-run	
+Lib/unittest/case.py	721	732	TestCase.doCleanups	doCleanups(self)	modelled	unittest-cleanups	
+Lib/unittest/case.py	735	744	TestCase.doClassCleanups	doClassCleanups(cls)	todo		withdrawn: Model differs: TestCase.doClassCleanups() on TestCase itself is AttributeError "type object 'TestCase' has no attribute '_class_cleanups'" after tearDown_exceptions was set; the statement gives the text for an instance, and the difftest hides the case. State the text for a class. The rest (new list first, LIFO, except Exception) is fixed well; name the start value false in the statement; entries were unittest-cleanups
+Lib/unittest/case.py	746	747	TestCase.__call__	__call__(self, *args, **kwds)	modelled	unittest-calls	
+Lib/unittest/case.py	749	764	TestCase.debug	debug(self)	modelled	unittest-run	
+Lib/unittest/case.py	766	768	TestCase.skipTest	skipTest(self, reason)	modelled	unittest-calls	
+Lib/unittest/case.py	770	772	TestCase.fail	fail(self, msg=None)	modelled	unittest-calls	
+Lib/unittest/case.py	774	778	TestCase.assertFalse	assertFalse(self, expr, msg=None)	todo		withdrawn: model differs: V.truth takes a list or tuple of the class bytes and '' for the encoding of b'', so the law makes (bytes, '') false; assertTrue((bytes, '')) passes in CPython. Take the clause out of the frame used here, or give bytes a constructor of their own (verdict changed after the review); entries were unittest-assert-message
+Lib/unittest/case.py	780	784	TestCase.assertTrue	assertTrue(self, expr, msg=None)	todo		withdrawn: model differs: V.truth takes a list or tuple of the class bytes and '' for the encoding of b'', so the law makes (bytes, '') false; assertTrue((bytes, '')) passes in CPython. Take the clause out of the frame used here, or give bytes a constructor of their own (verdict changed after the review); entries were unittest-assert-message
+Lib/unittest/case.py	786	805	TestCase._formatMessage	_formatMessage(self, msg, standardMsg)	modelled	unittest-assert-message	
+Lib/unittest/case.py	807	838	TestCase.assertRaises	assertRaises(self, expected_exception, *args, **kwargs)	modelled	unittest-raises-methods	
+Lib/unittest/case.py	840	869	TestCase.assertWarns	assertWarns(self, expected_warning, *args, **kwargs)	modelled	unittest-raises-methods	
+Lib/unittest/case.py	871	874	TestCase._assertNotWarns	_assertNotWarns(self, expected_warning, *args, **kwargs)	modelled	unittest-raises-methods	
+Lib/unittest/case.py	876	900	TestCase.assertLogs	assertLogs(self, logger=None, level=None, formatter=None)	modelled	unittest-raises-methods	
+Lib/unittest/case.py	902	909	TestCase.assertNoLogs	assertNoLogs(self, logger=None, level=None)	modelled	unittest-raises-methods	
+Lib/unittest/case.py	911	935	TestCase._getAssertEqualityFunc	_getAssertEqualityFunc(self, first, second)	modelled	unittest-assert-equal	
+Lib/unittest/case.py	937	942	TestCase._baseAssertEqual	_baseAssertEqual(self, first, second, msg=None)	modelled	unittest-assert-equal	
+Lib/unittest/case.py	944	949	TestCase.assertEqual	assertEqual(self, first, second, msg=None)	modelled	unittest-assert-equal	
+Lib/unittest/case.py	951	958	TestCase.assertNotEqual	assertNotEqual(self, first, second, msg=None)	modelled	unittest-assert-equal	
+Lib/unittest/case.py	960	1003	TestCase.assertAlmostEqual	assertAlmostEqual(self, first, second, places=None, msg=None, delta=None)	modelled	unittest-assert-almost	
+Lib/unittest/case.py	1005	1038	TestCase.assertNotAlmostEqual	assertNotAlmostEqual(self, first, second, places=None, msg=None, delta=None)	modelled	unittest-assert-almost	
+Lib/unittest/case.py	1040	1137	TestCase.assertSequenceEqual	assertSequenceEqual(self, seq1, seq2, msg=None, seq_type=None)	modelled	unittest-assert-sequence	
+Lib/unittest/case.py	1139	1143	TestCase._truncateMessage	_truncateMessage(self, message, diff)	modelled	unittest-assert-sequence	
+Lib/unittest/case.py	1145	1155	TestCase.assertListEqual	assertListEqual(self, list1, list2, msg=None)	modelled	unittest-assert-sequence	
+Lib/unittest/case.py	1157	1166	TestCase.assertTupleEqual	assertTupleEqual(self, tuple1, tuple2, msg=None)	modelled	unittest-assert-sequence	
+Lib/unittest/case.py	1168	1209	TestCase.assertSetEqual	assertSetEqual(self, set1, set2, msg=None)	modelled	unittest-assert-collections	
+Lib/unittest/case.py	1211	1216	TestCase.assertIn	assertIn(self, member, container, msg=None)	modelled	unittest-assert-in-is	
+Lib/unittest/case.py	1218	1223	TestCase.assertNotIn	assertNotIn(self, member, container, msg=None)	modelled	unittest-assert-in-is	
+Lib/unittest/case.py	1225	1230	TestCase.assertIs	assertIs(self, expr1, expr2, msg=None)	modelled	unittest-assert-in-is	
+Lib/unittest/case.py	1232	1236	TestCase.assertIsNot	assertIsNot(self, expr1, expr2, msg=None)	modelled	unittest-assert-in-is	
+Lib/unittest/case.py	1238	1248	TestCase.assertDictEqual	assertDictEqual(self, d1, d2, msg=None)	modelled	unittest-assert-collections	
+Lib/unittest/case.py	1250	1280	TestCase.assertCountEqual	assertCountEqual(self, first, second, msg=None)	modelled	unittest-assert-collections	
+Lib/unittest/case.py	1282	1315	TestCase.assertMultiLineEqual	assertMultiLineEqual(self, first, second, msg=None)	modelled	unittest-assert-lines	
+Lib/unittest/case.py	1317	1321	TestCase.assertLess	assertLess(self, a, b, msg=None)	modelled	unittest-assert-order	
+Lib/unittest/case.py	1323	1327	TestCase.assertLessEqual	assertLessEqual(self, a, b, msg=None)	modelled	unittest-assert-order	
+Lib/unittest/case.py	1329	1333	TestCase.assertGreater	assertGreater(self, a, b, msg=None)	modelled	unittest-assert-order	
+Lib/unittest/case.py	1335	1339	TestCase.assertGreaterEqual	assertGreaterEqual(self, a, b, msg=None)	modelled	unittest-assert-order	
+Lib/unittest/case.py	1341	1345	TestCase.assertIsNone	assertIsNone(self, obj, msg=None)	modelled	unittest-assert-in-is	
+Lib/unittest/case.py	1347	1351	TestCase.assertIsNotNone	assertIsNotNone(self, obj, msg=None)	modelled	unittest-assert-in-is	
+Lib/unittest/case.py	1353	1361	TestCase.assertIsInstance	assertIsInstance(self, obj, cls, msg=None)	modelled	unittest-assert-class	
+Lib/unittest/case.py	1363	1372	TestCase.assertNotIsInstance	assertNotIsInstance(self, obj, cls, msg=None)	modelled	unittest-assert-class	
+Lib/unittest/case.py	1374	1386	TestCase.assertIsSubclass	assertIsSubclass(self, cls, superclass, msg=None)	modelled	unittest-assert-class	
+Lib/unittest/case.py	1388	1402	TestCase.assertNotIsSubclass	assertNotIsSubclass(self, cls, superclass, msg=None)	modelled	unittest-assert-class	
+Lib/unittest/case.py	1404	1412	TestCase.assertHasAttr	assertHasAttr(self, obj, name, msg=None)	modelled	unittest-assert-class	
+Lib/unittest/case.py	1414	1422	TestCase.assertNotHasAttr	assertNotHasAttr(self, obj, name, msg=None)	modelled	unittest-assert-class	
+Lib/unittest/case.py	1424	1438	TestCase.assertRaisesRegex	assertRaisesRegex(self, expected_exception, expected_regex, *args, **kwargs)	modelled	unittest-raises-methods	
+Lib/unittest/case.py	1440	1457	TestCase.assertWarnsRegex	assertWarnsRegex(self, expected_warning, expected_regex, *args, **kwargs)	modelled	unittest-raises-methods	
+Lib/unittest/case.py	1459	1469	TestCase.assertRegex	assertRegex(self, text, expected_regex, msg=None)	modelled	unittest-assert-text	
+Lib/unittest/case.py	1471	1483	TestCase.assertNotRegex	assertNotRegex(self, text, unexpected_regex, msg=None)	modelled	unittest-assert-text	
+Lib/unittest/case.py	1485	1496	TestCase._tail_type_check	_tail_type_check(self, s, tails, msg)	todo		withdrawn: isTuple takes a list as a tuple: for (5, ['a']) the law calls self.fail('Expected str, not int'), CPython wraps the list and gives None; no limit in the entry says so; a wrong function with isinstance(tails, (tuple, list)) passes; say that a list is wrapped, or write the limit; entries were unittest-assert-text
+Lib/unittest/case.py	1498	1511	TestCase.assertStartsWith	assertStartsWith(self, s, prefix, msg=None)	todo		withdrawn: the law takes every V.list prefix as a tuple (isTuple), and V.list also stands for a list: for ('abc', ['a']) it gives None (success), CPython gives TypeError 'startswith first arg must be str or a tuple of str, not list'; no limit in the entry says so; a wrong function with isinstance(prefix, (tuple, list)) passes; say that a list is an input of its own (type error, not walked) or write the limit; entries were unittest-assert-text
+Lib/unittest/case.py	1513	1527	TestCase.assertNotStartsWith	assertNotStartsWith(self, s, prefix, msg=None)	todo		withdrawn: the law takes every V.list prefix as a tuple (isTuple), and V.list also stands for a list: for ('abc', ['b']) it gives None (success), CPython gives TypeError 'startswith first arg must be str or a tuple of str, not list'; no limit in the entry says so; a wrong function with isinstance(prefix, (tuple, list)) passes; say that a list is an input of its own (type error, not walked) or write the limit; entries were unittest-assert-text
+Lib/unittest/case.py	1529	1542	TestCase.assertEndsWith	assertEndsWith(self, s, suffix, msg=None)	todo		withdrawn: the law takes every V.list prefix as a tuple (isTuple), and V.list also stands for a list: for ('cba', ['a']) it gives None (success), CPython gives TypeError 'endswith first arg must be str or a tuple of str, not list'; no limit in the entry says so; a wrong function with isinstance(suffix, (tuple, list)) passes; say that a list is an input of its own (type error, not walked) or write the limit; entries were unittest-assert-text
+Lib/unittest/case.py	1544	1558	TestCase.assertNotEndsWith	assertNotEndsWith(self, s, suffix, msg=None)	todo		withdrawn: the law takes every V.list prefix as a tuple (isTuple), and V.list also stands for a list: for ('abc', ['b']) it gives None (success), CPython gives TypeError 'endswith first arg must be str or a tuple of str, not list'; no limit in the entry says so; a wrong function with isinstance(suffix, (tuple, list)) passes; say that a list is an input of its own (type error, not walked) or write the limit; entries were unittest-assert-text
+Lib/unittest/case.py	1570	1575	FunctionTestCase.__init__	__init__(self, testFunc, setUp=None, tearDown=None, description=None)	modelled	unittest-function-case	
+Lib/unittest/case.py	1577	1579	FunctionTestCase.setUp	setUp(self)	modelled	unittest-function-case	
+Lib/unittest/case.py	1581	1583	FunctionTestCase.tearDown	tearDown(self)	modelled	unittest-function-case	
+Lib/unittest/case.py	1585	1586	FunctionTestCase.runTest	runTest(self)	modelled	unittest-function-case	
+Lib/unittest/case.py	1588	1589	FunctionTestCase.id	id(self)	modelled	unittest-function-case	
+Lib/unittest/case.py	1591	1598	FunctionTestCase.__eq__	__eq__(self, other)	todo		withdrawn: Model differs: a missing attribute of other is reported with the class of self. class D(FunctionTestCase) whose __init__ does not call super: FunctionTestCase(f) == D() is "'D' object has no attribute '_setUpFunc'" on 3.15.2, the law says "'FunctionTestCase' object ...". The class of other has to be an input (TestCase.__eq__ is right, since the types are the same there), or a limit has to say that other has the four; entries were unittest-function-case
+Lib/unittest/case.py	1600	1602	FunctionTestCase.__hash__	__hash__(self)	modelled	unittest-function-case	
+Lib/unittest/case.py	1604	1606	FunctionTestCase.__str__	__str__(self)	modelled	unittest-function-case	
+Lib/unittest/case.py	1608	1610	FunctionTestCase.__repr__	__repr__(self)	modelled	unittest-function-case	
+Lib/unittest/case.py	1612	1616	FunctionTestCase.shortDescription	shortDescription(self)	modelled	unittest-function-case	
+Lib/unittest/case.py	1621	1626	_SubTest.__init__	__init__(self, test_case, message, params)	modelled	unittest-subtest	
+Lib/unittest/case.py	1628	1629	_SubTest.runTest	runTest(self)	modelled	unittest-constant	
+Lib/unittest/case.py	1631	1640	_SubTest._subDescription	_subDescription(self)	todo		withdrawn: Model differs: the items are formatted in a generator expression inside join, so a StopIteration of __repr__ of a parameter is RuntimeError "generator raised StopIteration" on 3.15.2; Items lets the StopIteration out. Wrong function that passes: a plain for loop that appends. Say NoStop for the items (not for the message, where StopIteration does come out), or write the limit; entries were unittest-subtest
+Lib/unittest/case.py	1642	1643	_SubTest.id	id(self)	modelled	unittest-subtest	
+Lib/unittest/case.py	1645	1649	_SubTest.shortDescription	shortDescription(self)	modelled	unittest-subtest	
+Lib/unittest/case.py	1651	1652	_SubTest.__str__	__str__(self)	modelled	unittest-subtest	

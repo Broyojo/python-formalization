@@ -90,6 +90,12 @@ Bug reports stay held to a high bar: fewer, better findings beat many weak ones.
     that exception comes out, not the one of the text. `%T` is not cut at 100 bytes.
   - Say when the answer is a new object: `return self` or a table taken over without a
     copy passes for a copy as long as nothing changes one of the two afterwards.
+  - A list and a tuple are two values: `startswith(["a"])` is a TypeError. If a model has one
+    constructor for both, or one encoding for two kinds of object, a law over all values is false.
+  - StopIteration that leaves a generator or a generator expression becomes RuntimeError:
+    `any(f(x) for x in y)` is not a plain loop.
+  - An object that is made for each call or each class (`[]`, `{}`) needs a conjunct that it is not
+    shared, and an AttributeError names the class whose attribute is missing.
   - Do not force `Bool` where Python returns an arbitrary object, do not use `=`
     on value structures to claim object identity, and do not merge a twin
     difference into one model (duck typing in Python, an exact type check in C).
