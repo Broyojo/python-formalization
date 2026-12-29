@@ -5,6 +5,7 @@
 The worlds and objects are those of textlibs_smtplib.py: each method runs as it is with an object of the test for self, whose attributes and methods the outside gives; time and email are calls of the outside. No server is started.
 """
 
+import http.client as C
 import http.server as H
 import sys
 import types
@@ -109,12 +110,13 @@ def moment(w):
     return tuple([r.choice([2026, 1, 12345, 999, 0, -5]), r.choice([1, 2, 3, 6, 9, 12, 12, 0, 13, -1, -14]), *[r.choice([0, 1, 9, 10, 31, 59, 100, -1]) for _ in range(4)], 1, 2, 0])
 
 
-ARG = lambda w, n: {"message": texts, "_is_extra": boolish, "code": code, "size": lambda w: w.rng.choice([5, None, "-", X(w)]), "status": lambda w: w.rng.choice([200, 404, "200", None, True, 10 ** 4300, X(w), *[w.rng.choice(list(HTTPStatus))] * 5]), "timestamp": lambda w: w.rng.choice([None, 0, 5, X(w)])}[n](w)
+ARG = lambda w, n: {"message": texts, "explain": texts, "_is_extra": boolish, "code": code, "size": lambda w: w.rng.choice([5, None, "-", X(w)]), "status": lambda w: w.rng.choice([200, 404, "200", None, True, 10 ** 4300, X(w), *[w.rng.choice(list(HTTPStatus))] * 5]), "timestamp": lambda w: w.rng.choice([None, 0, 5, X(w)])}[n](w)
 
 
 def outside(w):
     NS = types.SimpleNamespace
-    return Patch((H, "time", NS(time=w.fn("time.time", lambda w: w.rng.choice([5, X(w)])), localtime=w.fn("time.localtime", moment, [OverflowError]))),
+    http = NS(client=NS(LineTooLong=C.LineTooLong, HTTPException=C.HTTPException, parse_headers=w.fn("http.client.parse_headers", lambda w: X(w, {"get": meth(said)}), [C.LineTooLong, C.HTTPException, C.BadStatusLine, ValueError])))
+    return Patch((H, "http", http), (H, "html", NS(escape=w.fn("html.escape", texts))), (H, "time", NS(time=w.fn("time.time", lambda w: w.rng.choice([5, X(w)])), localtime=w.fn("time.localtime", moment, [OverflowError]))),
                  (H, "email", NS(utils=NS(formatdate=w.fn("email.utils.formatdate", texts)))))
 
 
@@ -150,6 +152,41 @@ simple("logDate", BASE.log_date_time_string, weight=3)
 simple("address", BASE.address_string, weight=.7)
 simple("oneRequest", BASE.handle_one_request, weight=7)
 simple("handle", BASE.handle, weight=1.5)
+
+
+def pair(w):
+    return w.rng.choice([("OK", "all"), ("a<b", "c&d"), ("", ""), (None, 5), (X(w), "x")])
+
+
+def page(w):
+    r = w.rng
+    return r.choice([H.DEFAULT_ERROR_MESSAGE, "".join(r.choice(["a", "<", "%%", "%(code)d", "%(code)s", "%(message)s", "%(explain)s", "\u20ac", "\ud800", "\U0001f600"]) for _ in range(r.randrange(6)))])
+
+
+def number(w):
+    r = w.rng
+    return r.choice([200, 199, 204, 205, 304, 404, 999, -1, True, None, "200", 10 ** 4300, *[r.choice(list(HTTPStatus))] * 8])
+
+
+def request(w):
+    r = w.rng
+    ws = [r.choice(["GET", "GET", "GET", "POST", "get", "it's", "\xe9"]), r.choice(["/", "/a", "//a", "///", "//", "a//b", "HTTP/1.1"]),
+          r.choice(["HTTP/1.1"] * 6 + ["HTTP/1.0", "HTTP/0.9", "HTTP/2.0", "HTTP/1.10", "HTTP/01.01", "HTTP/1", "HTTP/1.1.1", "HTTP/1.x", "http/1.1", "HTTP/1.\xb2", "HTTP/12345678901.1", "HTTP/1.12345678901", "HTTP/1234567890.1", "HTTP/.1", "HTTP/1.", "HTTP//1.1", "HTTP/1.1/", "HTTP/", "HTTP", "x", "HTTP/1.-1", "HTTP/1.1_0"])]
+    n = r.choice([3] * 9 + [2, 2, 2, 1, 0, 4, 5])
+    ws = ws[:n] if n < 4 else ws[:2] + ["x"] * (n - 3) + ws[2:]
+    t = r.choice(["", "", "", " ", "\n"]) + r.choice([" ", " ", " ", "  ", "\t", "\xa0", "\x85", "\x1c", "\n"]).join(ws) + r.choice(["\r\n", "\r\n", "\n", "", "\r\r\n\n", " \r\n", "\n "])
+    b = t.encode("latin-1")
+    return r.choice([b] * 12 + [bytearray(b), t, None, 5, X(w)])
+
+
+def said(w):
+    return w.rng.choice(["close", "Close", "keep-alive", "KEEP-ALIVE", "100-continue", "100-Continue", "", "x", None, X(w)])
+
+
+X.__ge__ = L.binary(">=")
+simple("sendError", BASE.send_error, number, left=("message", "explain"), weight=5, gives={"error_message_format": page, "error_content_type": texts, "send_response": meth(), "responses": lambda w: X(w, items=pair), "command": lambda w: w.rng.choice(["GET", "HEAD", "HEAD", "head", None, X(w)])})
+simple("parseRequest", BASE.parse_request, weight=12, gives={"raw_requestline": request, "default_request_version": lambda w: w.rng.choice(["HTTP/0.9", texts(w)]), "MessageClass": texts, "handle_expect_100": meth(lambda w: w.rng.choice([True, True, False, None, X(w)])),
+       "protocol_version": lambda w: w.rng.choice(["HTTP/1.0", "HTTP/1.1", "HTTP/1.1", "HTTP/1.10", "HTTP/2", "HTTP/1.", "", "\xe9", None, 5, X(w)]), "path": lambda w: w.rng.choice(["//a", "/", "///b", "", X(w, {"startswith": meth(boolish), "lstrip": meth(texts)})])})
 U.OPS.clear()
 U.OPS.update(OPS)
 U.WEIGHTS.clear()

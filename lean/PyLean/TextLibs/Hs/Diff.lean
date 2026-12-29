@@ -1,4 +1,5 @@
-import PyLean.TextLibs.Hs.Handler
+import PyLean.TextLibs.Hs.Parse
+import PyLean.TextLibs.Hs.Error
 import PyLean.TextLibs.Sl.Diff
 
 /-! Handler for the cases of difftest/textlibs_http_server.py -/
@@ -26,6 +27,8 @@ def hop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "address", [o] => return address o
   | "oneRequest", [o] => return oneRequest o
   | "handle", [o] => return total fun w s => loopM (handleStep o) 1000 false w s
+  | "sendError", [o, c] => return sendError (o, c, x 0, x 1)
+  | "parseRequest", [o] => return parseRequest (← kindsOf j, o)
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
