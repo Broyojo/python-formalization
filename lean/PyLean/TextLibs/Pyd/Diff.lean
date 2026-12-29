@@ -1,7 +1,7 @@
 import PyLean.TextLibs.Dt.Diff
 import PyLean.TextLibs.Pyd.Find
 import PyLean.TextLibs.Pyd.TextClass
-import PyLean.TextLibs.Pyd.Render
+import PyLean.TextLibs.Pyd.Topics
 
 /-! `pyd.` difftest cases, see difftest/textlibs_pydoc.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -85,6 +85,24 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "fail", o :: l => do match ← left j with | [n] => return failA o n l | _ => throw s
   | "getDocLoc", [o] => do match ← left j with | [b] => return getDocLocA o b | _ => throw s
   | "getVersion", [o] => return getVersion o
+  | "introDoc", [] => return introDoc
+  | "helperInit", [] => do match ← left j with | [a, b] => return helperInitA a b | _ => throw s
+  | "helperInput", [] => return helperInput
+  | "helperOutput", [] => return helperOutput
+  | "helperRepr", [] => return helperRepr
+  | "helperCall", [] => do match ← left j with | [a] => return helperCallA a | _ => throw s
+  | "interact", [] => return interact 60
+  | "getLine", [t] => return getLine t
+  | "helperIntro", [] => return helperIntro
+  | "helperHelp", [t] => do match ← left j with | [a] => return helperHelpA t a | _ => throw s
+  | "helperList", [t] => do match ← left j with | [a, b] => return helperListA t (a.bind numOf) (b.bind numOf) | _ => throw s
+  | "listKeywords", [] => return listKeywords
+  | "listSymbols", [] => return listSymbols
+  | "listTopics", [] => return listTopics
+  | "showTopic", [t] => do match ← left j with | [a] => return showTopicA t a | _ => throw s
+  | "getTopic", [t] => do match ← left j with | [a] => return getTopicA t a | _ => throw s
+  | "showSymbol", [t] => return showSymbol t
+  | "listModules", [] => do match ← left j with | [a] => return listModulesA a | _ => throw s
   | "pager", [t] => do match ← left j with | [x] => return pagerA t x | _ => throw s
   | "renderDoc", [t] => do match ← left j with | [a, b, c] => return renderDocA t a b c | _ => throw s
   | "doc", [t] => do match ← left j with | [a, b, c, d] => return docA t a b c d | _ => throw s

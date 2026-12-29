@@ -34,6 +34,10 @@ def val(x):
         return [{"m": "tuple"}, *(val(v) for v in x)]
     if x is Format.STRING:
         return {"m": "Format.STRING"}
+    if x is D.Helper.__dict__["_GoInteractive"]:
+        return {"m": "_GoInteractive"}
+    if isinstance(x, Scan):
+        return [[[{"m": e[0]}, *(val(v) for v in e[1:])] for e in x.events], val(x.last)]
     if isinstance(x, Walk):
         return [[val(v) for v in x.items], val(x.last)]
     if isinstance(x, Tokens):
@@ -1459,7 +1463,7 @@ def importing(w, **names):
         if globals and globals.get("__name__") == "pydoc" and name.split(".")[0] == "pydoc_data":
             x = name.split(".")[1] if "." in name else fromlist[0]
             v = w.call("import " + name if "." in name else "from pydoc_data import " + x, (), {}, names[x], [ImportError, ModuleNotFoundError])
-            return fake(**{x: v})
+            return v if "." in name else fake(**{x: v})
         return P.IMPORT(name, globals, locals, fromlist, level)
     return P.BUILTINS, "__import__", get
 
@@ -1681,8 +1685,306 @@ def op_writeDocs(w):
     return Left([d], *left), None, [], run
 
 
+# ---- Helper
+
+
+def op_introDoc(w):
+    r = w.rng
+    info = (r.choice([3, 3, 0, -4, 10 ** 4300]), r.choice([15, 15, 0, 100]), 2, "final", 0)
+    env = lambda w: r.choice([None, None, "", "1", "0"])
+
+    def run():
+        with Patch((D, "sys", fake(version_info=info)), (D, "os", fake(environ=fake(get=w.fn("os.environ.get", env))))):
+            return D._introdoc()
+    return [], None, [], run, [["sys.version_info", val(list(info))]]
+
+
+class Stream(Ob):
+    def __init__(self, w):
+        super().__init__(w)
+        self.gives.update({n: Fn for n in ("write", "flush", "readline")})
+
+
+GO = D.Helper.__dict__["_GoInteractive"]
+
+
+def helper(w, *called, own={}, **gives):
+    """A Helper: the methods in called and in gives are calls, and so are its properties input and output unless they are the ones that are tested"""
+    ns = {"known": "self", **{n: property(lambda self, n=n: w.call("self." + n, (), {}, Stream)) for n in ("input", "output")}, "__call__": lambda self: w.call("self()", (), {}), **own}
+    c = type("Helper", (D.Helper,), ns)
+    h = c.__new__(c)
+    for n in called:
+        gives[n] = None
+    for n, g in gives.items():
+        setattr(h, n, marked("self." + n, w.fn("self." + n, g)))
+    return h
+
+
+def op_helperInit(w):
+    left, call = given(w, "input", "output", some=lambda w, n: thing(w))
+    h = helper(w)
+    return Left([], *left), h, ["_input", "_output"], lambda: call(D.Helper.__init__, h)
+
+
+def stream_op(name):
+    def op(w):
+        h = helper(w)
+        if w.rng.random() < .97:
+            setattr(h, "_" + name, w.rng.choice([None, None, 0, "", w.obj(), w.obj(), "x"]))
+        s = fake(stdin=w.obj(), stdout=w.obj(), stderr=w.obj())
+
+        def run():
+            with Patch((D, "sys", s)):
+                return getattr(D.Helper, name).fget(h)
+        return [], h, ["_" + name], run, [["sys." + n, val(v)] for n, v in vars(s).items()]
+    return op
+
+
+op_helperInput, op_helperOutput = stream_op("input"), stream_op("output")
+
+
+def op_helperRepr(w):
+    r = w.rng
+    row = lambda: r.choice([[1, 2, 3, "?", 5], ["a", "b", "c", "f", 0], [0, 0, 0, None], ["?", "?"], [], [1, 2, 3, r.choice(["?", "<module>", "??"])]] if r.random() < .5 else [[1, 2, 3, "?"], [1, 2, 3, "f"]])
+    frames = lambda w: [tuple(row()) for _ in range(r.choice([0, 1, 2, 2, 3, 3, 4]))]
+    h = helper(w, own={"__class__": property(lambda self: vars(self)["__class__"])})
+    c = Kept(w)
+    c.gives.update({n: lambda w: r.choice(["pydoc", "", "é", None, 3, Said(w)]) for n in ("__module__", "__qualname__")})
+    vars(h)["__class__"] = c
+
+    def run():
+        with Patch((D, "inspect", fake(stack=w.fn("inspect.stack", frames)))):
+            return D.Helper.__repr__(h)
+    return [], h, ["__class__"], run
+
+
+def op_helperCall(w):
+    r = w.rng
+    w.bad = r.choice([0, .1, .4])
+    old, P.EXC = P.EXC, [*[ImportError, ModuleNotFoundError, Gone] * 8, *P.EXC]
+    h = helper(w, "help", "intro", "interact")
+    h._GoInteractive = GO if r.random() < .9 else w.obj()
+    left, call = given(w, "request", some=lambda w, n: r.choice([thing(w), "a", GO, h._GoInteractive]))
+
+    def run():
+        try:
+            return call(D.Helper.__call__, h)
+        finally:
+            P.EXC = old
+    return Left([], *left), h, ["_GoInteractive"], run
+
+
+REQUESTS = ["help", "HELP", "'help'", '"help"', "q", "Q", "'q'", "quit", "Exit", "exit ", " quit\n", "'" * 2, "'" * 3, '"' * 3, "'" * 2 + "q" + "'" * 2, "'a'b'", "'a\"", "", "  ", "\n", "os.path", "'os'", "modules spam", "\u212a", "'\u3000'", "' q '", "'" * 4, "'\udc80'", "\x1fquit\x1f", "+", "'+'", "İ"]
+
+
+def op_interact(w):
+    r = w.rng
+    old, P.EXC = P.EXC, [*[KeyboardInterrupt, EOFError, P.EOF2, P.KI2] * 3, *P.EXC]
+    w.bad = r.choice([.03, .1])
+    n = [0]
+
+    def line(w):
+        n[0] += 1
+        if n[0] > 25:
+            return "quit"
+        return r.choice([None, 0, 5, True]) if r.random() < .02 else r.choice(REQUESTS)
+    h = helper(w, "help", "intro", getline=line)
+
+    def run():
+        try:
+            return D.Helper.interact(h)
+        finally:
+            P.EXC = old
+    return [], h, [], run
+
+
+def op_getLine(w):
+    t = thing(w)
+    h = helper(w)
+    s = fake(stdin=Stream(w))
+    type(h).input = property(lambda self: w.call("self.input", (), {}, lambda w: s.stdin if w.rng.random() < .4 else Stream(w)))
+
+    def run():
+        with Patch((D, "sys", s), (D, "input", w.fn("input", text_))):
+            return D.Helper.getline(h, t)
+    return [t], h, [], run, [["sys.stdin", val(s.stdin)]]
+
+
+def op_helperIntro(w):
+    h = helper(w)
+
+    def run():
+        with Patch((D, "_introdoc", w.fn("_introdoc", thing))):
+            return D.Helper.intro(h)
+    return [], h, [], run
+
+
+REAL = {n: getattr(D.Helper, n) for n in ("symbols", "keywords", "topics")}
+
+
+def tables(w, h):
+    """The tables of the class, or small ones, with other values too"""
+    r = w.rng
+    if r.random() < .6:
+        for n, v in REAL.items():
+            setattr(h, n, v)
+    else:
+        value = lambda: r.choice([None, "", 0, "B", "a", ("l", "a B"), ("l", ""), ("l", None), ("é", " x  y\n"), ("l", "p\u3000q")])
+        for n in REAL:
+            setattr(h, n, {k: value() if n != "symbols" else r.choice(["B", "a b", "", " a", "a  b", None, 3]) for k in r.sample(["a", "B", "", "+", "None", "é", "x y"], r.randrange(6))})
+    return h
+
+
+def topic_name(w):
+    r = w.rng
+    return r.choice([*r.sample(list(REAL["keywords"]), 3), *r.sample(list(REAL["topics"]), 3), *r.sample(list(REAL["symbols"]), 2), "a", "B", "", "+", "x y", "é"]) if r.random() < .9 else thing(w)
+
+
+def op_helperHelp(w):
+    r = w.rng
+    w.bad = r.choice([0, .05])
+    h = tables(w, helper(w, "listkeywords", "listsymbols", "listtopics", "listmodules", "showsymbol", "showtopic"))
+    h._output = r.choice([None, w.obj()])
+    t = topic_name(w) if r.random() < .4 else thing(w) if r.random() < .3 else r.choice(["keywords", "symbols", "topics", "modules", "modules a", "modules  a b", "modules\ta", "modules \u3000é b", "modulesa", "Modules a", "keyword", "", " ", "True", "False", "None", "true", "os.path", "é"])
+    if isinstance(t, str) and r.random() < .4:
+        t = r.choice([" ", "\n", "\u3000", "\x1f"]) + t + r.choice(["", " ", "\n"])
+    left, call = given(w, "is_cli", some=lambda w, n: truth(w))
+
+    def run():
+        with Patch((D, "doc", w.fn("doc", thing)), (D, "isinstance", lambda a, b: isinstance(a, b) if b is str else w.call("isinstance", (a, b), {}, lambda w: r.random() < .3))):
+            return call(D.Helper.help, h, t)
+    return Left([t], *left), h, ["_output", *REAL], run
+
+
+def op_helperList(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .01])
+    items = [r.choice(["a", "b", "ab", "B", "é", "", "x" * 25, "x" * 19, "x" * 20, "z", "zz", "\udc80"]) for _ in range(r.choice([0, 1, 2, 3, 4, 5, 7, 8, 9, 13]))]
+    left, call = given(w, "columns", "width", some=lambda w, n: r.choice([1, 2, 3, 4, 5, 7, 0, -1, -2, True, 40]) if n == "columns" else r.choice([80, 79, 10, 3, 0, -5, True, 40, 17, -2 ** 70, 2 ** 70]))
+    h = helper(w)
+    path = ["specialized *", False]
+
+    def run():
+        try:
+            return call(D.Helper.list, h, items)
+        except OverflowError as e:
+            path[1] = "C ssize_t" in str(e)
+            raise
+    return Left([list(items)], *left), h, [], run, [path]
+
+
+def names_op(name):
+    def op(w):
+        h = tables(w, helper(w, "list"))
+        return [], h, list(REAL), lambda: getattr(D.Helper, name)(h)
+    return op
+
+
+op_listKeywords, op_listSymbols, op_listTopics = map(names_op, ["listkeywords", "listsymbols", "listtopics"])
+
+
+class Items(Holder):
+    def __getitem__(self, x):
+        old, self.w.bad = self.w.bad, self.w.rng.choice([0, 0, .5])
+        try:
+            return self.w.call("getitem", (self, x), {}, lambda w: textish(w, w.rng.choice(["text", "\n a \n\n", "", "é\x1f", "a\nb"]), .04), [KeyError, KeyError, IndexError])
+        finally:
+            self.w.bad = old
+
+
+def topic_texts(w):
+    m, t = Ob(w), Ob(w)
+    m.gives["topics"], t.gives["topics"] = lambda w: t, Items
+    return m
+
+
+def topic_op(name):
+    def op(w):
+        r = w.rng
+        w.bad = r.choice([0, 0, .05])
+        t = topic_name(w)
+        h = tables(w, helper(w, name))
+        h._output = r.choice([None, w.obj()])
+        left, call = given(w, "more_xrefs", some=lambda w, n: r.choice(["", "x", "a B", None, 0, 5, True]))
+        wrap = lambda w: [r.choice(["Related", "é", "", "x y"]) for _ in range(r.randrange(4))]
+
+        def run():
+            with Patch(importing(w, topics=topic_texts), (D, "textwrap", fake(wrap=w.fn("textwrap.wrap", wrap))), (D, "pager", w.fn("pager", thing))):
+                return call(getattr(D.Helper, name), h, t)
+        return Left([t], *left), h, ["_output", "topics", "keywords"], run
+    return op
+
+
+op_showTopic, op_getTopic = topic_op("showtopic"), topic_op("_gettopic")
+
+
+def op_showSymbol(w):
+    h = tables(w, helper(w, "showtopic"))
+    t = topic_name(w) if w.rng.random() < .3 else w.rng.choice([*h.symbols, "a"])
+
+    def run():
+        try:
+            return D.Helper.showsymbol(h, t)
+        except KeyError as e:
+            if e.args and e.args[0] is t and (isinstance(t, Ob) or isinstance(t, int) and abs(t) >= 10 ** 4300):  # the text of the exception asks for the repr of the key
+                raise Keyed(t) from None
+            raise
+    return [t], h, ["symbols"], run
+
+
+Keyed = type("KeyError", (KeyError,), {"__str__": lambda self: "<key>"})
+
+
+class Scan:
+    """What a scanner calls, and the exception behind it"""
+
+    def __init__(self, w):
+        r = w.rng
+        names = ["a", "b", "a.b", "a.__init__", "a.b.__init__", ".__init__", "__init__", "é", "", "x.", "a (package)", "a.__init__x"]
+        name = lambda: r.choice([None, 0]) if r.random() < .01 else r.choice(names)
+        self.events = [("callback", r.choice([None, "/x"]), name(), r.choice(["", "about a", None])) if r.random() < .8 else ("onerror", name()) for _ in range(r.randrange(7))]
+        self.last = P.make(r.choice([OSError, ImportError, KeyboardInterrupt]), "l") if r.random() < .1 else None
+
+
+class Scanner(Ob):
+    """A ModuleScanner whose run is a call that calls the functions that it gets"""
+
+    @property
+    def run(self):
+        try:
+            f = self.w.call("getattr", (self, "run"), {}, Fn)
+        except AttributeError as e:
+            self.gives["lost"] = e
+            raise
+        return lambda *a, **k: self.go(f, a, k)
+
+    def __getattr__(self, n):
+        if n == "run":  # the property has raised AttributeError
+            raise self.gives.pop("lost")
+        return super().__getattr__(n)
+
+    def go(self, f, a, k):
+        s = self.w.call("call", (f, *a), k, Scan)
+        for e in s.events:
+            {"callback": a[0], **k}[e[0]](*e[1:])
+        if s.last is not None:
+            raise s.last
+
+
+def op_listModules(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .05])
+    left, call = given(w, "key", some=lambda w, n: r.choice(["", None, 0, "spam", "é{}", 5, True, 10 ** 4300, "a'b"]))
+    h = helper(w, "list")
+
+    def run():
+        with Patch((D, "ModuleScanner", w.fn("ModuleScanner", Scanner)), (D, "apropos", w.fn("apropos", thing))):
+            return call(D.Helper.listmodules, h)
+    return Left([], *left), h, [], run
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"renderDoc": 10, "doc": 6, "writeDoc": 3, "document": 5, "getDocLoc": 6, "isStdlib": 6, "getVersion": 2, "fail": 2, "textModule": 14, "textClass": 16, "textRoutine": 14, "textTree": 4, "textOther": 6, "indent": 4, "textData": 2, "textReprString": 4, "textRepr1": 4, "textReprInstance": 2, "textSection": 2, "docModule": 14, "docClass": 14, "docRoutine": 14, "markup": 12, "reprString": 5, "repr1": 4, "section": 4, "classLink": 3, "parentLink": 5, "formatTree": 4, "index": 3, "modPkgLink": 2, "multicolumn": 2, "nameLink": 2, "docData": 2, "reprInstance": 2, "sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
+WEIGHTS = {"interact": 5, "helperHelp": 6, "helperList": 4, "showTopic": 7, "getTopic": 4, "listModules": 4, "helperCall": 2, "helperRepr": 2, "renderDoc": 10, "doc": 6, "writeDoc": 3, "document": 5, "getDocLoc": 6, "isStdlib": 6, "getVersion": 2, "fail": 2, "textModule": 14, "textClass": 16, "textRoutine": 14, "textTree": 4, "textOther": 6, "indent": 4, "textData": 2, "textReprString": 4, "textRepr1": 4, "textReprInstance": 2, "textSection": 2, "docModule": 14, "docClass": 14, "docRoutine": 14, "markup": 12, "reprString": 5, "repr1": 4, "section": 4, "classLink": 3, "parentLink": 5, "formatTree": 4, "index": 3, "modPkgLink": 2, "multicolumn": 2, "nameLink": 2, "docData": 2, "reprInstance": 2, "sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
 
 
 def gen_case(rng):
