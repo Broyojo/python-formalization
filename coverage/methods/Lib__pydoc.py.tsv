@@ -79,24 +79,24 @@ Lib/pydoc.py	1712	1737	render_doc	render_doc(thing, title='Python Library Docume
 Lib/pydoc.py	1739	1762	doc	doc(thing, title='Python Library Documentation: %s', forceload=0, output=None, is_cli=False)	todo	pydoc-render	awaiting re-review: modelled for 3.15.2 (Pyd/Render.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	1764	1771	writedoc	writedoc(thing, forceload=0)	todo	pydoc-render	awaiting re-review: modelled for 3.15.2 (Pyd/Render.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	1773	1778	writedocs	writedocs(dir, pkgpath='', done=None)	todo	pydoc-render	awaiting re-review: modelled for 3.15.2 (Pyd/Render.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	1781	1808	_introdoc	_introdoc()	todo		changed-in-3.15:
-Lib/pydoc.py	1991	1993	Helper.__init__	__init__(self, input=None, output=None)	todo		
-Lib/pydoc.py	1996	1997	Helper.input	input(self)	todo		
-Lib/pydoc.py	2000	2001	Helper.output	output(self)	todo		
-Lib/pydoc.py	2003	2008	Helper.__repr__	__repr__(self)	todo		
-Lib/pydoc.py	2011	2025	Helper.__call__	__call__(self, request=_GoInteractive)	todo		
-Lib/pydoc.py	2027	2047	Helper.interact	interact(self)	todo		
-Lib/pydoc.py	2049	2056	Helper.getline	getline(self, prompt)	todo		
-Lib/pydoc.py	2058	2077	Helper.help	help(self, request, is_cli=False)	todo		
-Lib/pydoc.py	2079	2080	Helper.intro	intro(self)	todo		
-Lib/pydoc.py	2082	2093	Helper.list	list(self, items, columns=4, width=80)	todo		
-Lib/pydoc.py	2095	2100	Helper.listkeywords	listkeywords(self)	todo		
-Lib/pydoc.py	2102	2108	Helper.listsymbols	listsymbols(self)	todo		
-Lib/pydoc.py	2110	2115	Helper.listtopics	listtopics(self)	todo		
-Lib/pydoc.py	2117	2150	Helper.showtopic	showtopic(self, topic, more_xrefs='')	todo		changed-in-3.15:
-Lib/pydoc.py	2152	2177	Helper._gettopic	_gettopic(self, topic, more_xrefs='')	todo		
-Lib/pydoc.py	2179	2182	Helper.showsymbol	showsymbol(self, symbol)	todo		
-Lib/pydoc.py	2184	2210	Helper.listmodules	listmodules(self, key='')	todo		
+Lib/pydoc.py	1781	1808	_introdoc	_introdoc()	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	1991	1993	Helper.__init__	__init__(self, input=None, output=None)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	1996	1997	Helper.input	input(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2000	2001	Helper.output	output(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2003	2008	Helper.__repr__	__repr__(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2011	2025	Helper.__call__	__call__(self, request=_GoInteractive)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2027	2047	Helper.interact	interact(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2049	2056	Helper.getline	getline(self, prompt)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2058	2077	Helper.help	help(self, request, is_cli=False)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2079	2080	Helper.intro	intro(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2082	2093	Helper.list	list(self, items, columns=4, width=80)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2095	2100	Helper.listkeywords	listkeywords(self)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2102	2108	Helper.listsymbols	listsymbols(self)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2110	2115	Helper.listtopics	listtopics(self)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2117	2150	Helper.showtopic	showtopic(self, topic, more_xrefs='')	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2152	2177	Helper._gettopic	_gettopic(self, topic, more_xrefs='')	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2179	2182	Helper.showsymbol	showsymbol(self, symbol)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	2184	2210	Helper.listmodules	listmodules(self, key='')	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
 Lib/pydoc.py	2217	2273	ModuleScanner.run	run(self, callback, key=None, completer=None, onerror=None)	todo		
 Lib/pydoc.py	2275	2285	apropos	apropos(key)	todo		
 Lib/pydoc.py	2289	2439	_start_server	_start_server(urlhandler, hostname, port)	todo		changed-in-3.15:
