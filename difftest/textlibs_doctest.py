@@ -1445,7 +1445,7 @@ def str_of(c):
         u = c.__new__(c)
         for n in FAILED:
             if w.rng.random() < .9:
-                setattr(u, n, w.rng.choice([Ob(w), Ob(w), "n", "", None, 5, 10 ** 4300]))
+                setattr(u, n, w.rng.choice([Side(w), Side(w), "n", "", None, 5, 10 ** 4300]))
         return [], u, FAILED, u.__str__
     return op
 
