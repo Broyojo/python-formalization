@@ -7563,6 +7563,16 @@ unittest-mock-magic-mocks	proven	Lib/unittest/mock.py	MagicMixin.__init__,NonCal
 unittest-mock-property	proven	Lib/unittest/mock.py	PropertyMock._get_child_mock,PropertyMock.__get__,PropertyMock.__set__,_AsyncIterator.__init__,_AsyncIterator.__anext__
 unittest-mock-threading	proven	Lib/unittest/mock.py	ThreadingMixin._get_child_mock,ThreadingMixin.__init__,ThreadingMixin.reset_mock,ThreadingMixin.__get_event,ThreadingMixin._mock_call,ThreadingMixin._increment_mock_call,ThreadingMixin.wait_until_called,ThreadingMixin.wait_until_any_call_with
 unittest-mock-threading-names	refuted	Lib/unittest/mock.py	ThreadingMixin._mock_call
+unittest-mock-nc-make	proven	Lib/unittest/mock.py	NonCallableMock.__new__,NonCallableMock.__init__,NonCallableMock._mock_add_spec,NonCallableMock._mock_extend_spec_methods
+unittest-mock-nc-use	proven	Lib/unittest/mock.py	NonCallableMock.reset_mock,NonCallableMock.configure_mock,NonCallableMock._extract_mock_name,NonCallableMock.__repr__,NonCallableMock.__dir__
+unittest-mock-nc-attributes	proven	Lib/unittest/mock.py	NonCallableMock.__getattr__,NonCallableMock.__setattr__,NonCallableMock.__delattr__,NonCallableMock._get_child_mock
+unittest-mock-patch-make	proven	Lib/unittest/mock.py	_patch.__init__,_patch.copy,_get_target,_patch_object,patch,_patch_multiple
+unittest-mock-patch-wrap	proven	Lib/unittest/mock.py	_patch.__call__,_patch.decorate_class,_patch.decoration_helper,_patch.decorate_callable,_patch.decorate_async_callable
+unittest-mock-patch-run	proven	Lib/unittest/mock.py	_patch.get_original,_patch.__enter__,_patch.__exit__,_patch.start,_patch.stop
+unittest-mock-set-magics	proven	Lib/unittest/mock.py	MagicMixin._mock_set_magics
+unittest-mock-autospec	proven	Lib/unittest/mock.py	create_autospec,_must_skip,_SpecState.__init__
+unittest-mock-open	proven	Lib/unittest/mock.py	_to_stream,mock_open
+unittest-mock-seal	proven	Lib/unittest/mock.py	seal
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements
