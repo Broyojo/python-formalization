@@ -1,6 +1,6 @@
 # Checks for the except* fix in pdb and bdb
 
-Date: 2026-12-28. Bug record: to be written as `bugs/textlibs-pdb-except-star-no-line.yaml`; add its link to `issue.md` then. `fix.diff` is against main of 2026-12-28 (2d27d356d8).
+Date: 2026-12-28. Bug record: `bugs/textlibs-pdb-except-star-no-line.yaml`. `fix.diff` is against main of 2026-12-28 (2d27d356d8).
 
 ## Tests
 

@@ -80,6 +80,12 @@ Bug reports stay held to a high bar: fewer, better findings beat many weak ones.
     inputs while their difftests agreed 100%.
   - A call into an outside function keeps its arguments and its answer: which hook is
     set, `*args` and `**kwargs`, `return self`, what `__exit__` returns.
+  - Default values need a conjunct for the short call. A law that fills in every
+    argument never uses the default, so `f(x, end='')` passes for `f(x, end='\n')`.
+    Eight rows of `pdb.py` failed on this in one review.
+  - A handler that reports the handled exception (`sys.exception()`, `_error_exc()`)
+    needs the class and text of that exception in the state or the log. As a call
+    without arguments it also passes when another exception is reported.
   - Do not force `Bool` where Python returns an arbitrary object, do not use `=`
     on value structures to claim object identity, and do not merge a twin
     difference into one model (duck typing in Python, an exact type check in C).

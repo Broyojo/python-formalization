@@ -41,4 +41,4 @@ gh-101517 was the same kind of problem: since then `Bdb.format_stack_entry()` ac
 Linux
 
 ---
-Found while building a Lean 4 model of CPython (https://broyojo.com/python-formalization/). AI tools (Claude) helped investigate the findings and prepare this report. The examples were rerun on CPython 3.15.2 and main.
+Found while building a Lean 4 model of CPython (https://broyojo.com/python-formalization/). AI tools (Claude) helped investigate the findings and prepare this report. The examples were rerun on CPython 3.15.2 and main. Record: [textlibs-pdb-except-star-no-line](https://github.com/Broyojo/python-formalization/blob/main/bugs/textlibs-pdb-except-star-no-line.yaml)
