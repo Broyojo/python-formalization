@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Fi.Hooks
+import PyLean.TextLibs.Fi.Demo
 import PyLean.TextLibs.Tm.Diff
 
 /-! Handler for the cases of difftest/textlibs_fileinput.py -/
@@ -30,6 +30,9 @@ def fop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "nextfile", [o] => return nextfile o
   | "compressed", [f, m] => return compressed (f, m, x 0, x 1)
   | "encoded", [e] => return encoded (e, x 0)
+  | "initM", [o] => return initM (← kindsOf j, o, ⟨x 0, x 1, x 2, x 3, x 4, x 5, x 6⟩)
+  | "readlineM", [o] => return readlineM o
+  | "demo", [] => return total (demo (← kindsOf j) 400)
   | "hooked", [e, f, m] => return hooked ((e, x 0), f, m)
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do

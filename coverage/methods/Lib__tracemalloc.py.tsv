@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/tracemalloc.py	13	27	_format_size	_format_size(size, sign)	todo		withdrawn: sign is any value, and a float is a value in this entry (fltV, Tm/Base.lean), but the truth of fltV 0.0 is true (V.tru falls to V.truth, .dict l => l != .nil): the law demands '+5 B' for _format_size(5, 0.0), 3.15.2 gives '5 B' (run). The wrong function `if sign is not None and (type(sign) is float or sign)` passes and the source fails. Say: the truth of a float is that it is no zero, or name a float as sign as out of scope. Units, 100, 10240, TiB, half-even digits, nan, -0 agree with 3.15.2.; entries were tracemalloc-format-size
+Lib/tracemalloc.py	13	27	_format_size	_format_size(size, sign)	todo	tracemalloc-format-size	awaiting re-review (lean/PyLean/TextLibs/Tm)
 Lib/tracemalloc.py	37	40	Statistic.__init__	__init__(self, traceback, size, count)	modelled	tracemalloc-statistic	
 Lib/tracemalloc.py	42	43	Statistic.__hash__	__hash__(self)	modelled	tracemalloc-statistic	
 Lib/tracemalloc.py	45	50	Statistic.__eq__	__eq__(self, other)	modelled	tracemalloc-statistic	
@@ -24,7 +24,7 @@ Lib/tracemalloc.py	175	176	Frame.__repr__	__repr__(self)	modelled	tracemalloc-fr
 Lib/tracemalloc.py	187	194	Traceback.__init__	__init__(self, frames, total_nframe=None)	modelled	tracemalloc-traceback	
 Lib/tracemalloc.py	197	198	Traceback.total_nframe	total_nframe(self)	modelled	tracemalloc-traceback	
 Lib/tracemalloc.py	200	201	Traceback.__len__	__len__(self)	modelled	tracemalloc-traceback	
-Lib/tracemalloc.py	203	207	Traceback.__getitem__	__getitem__(self, index)	todo		withdrawn: For an index that is a float, bytes or a dict (values of the model) or an object without __index__ the law demands NOT THE SHAPE (GetM, Tm/Trace.lean:73-77); 3.15.2 gives TypeError 'tuple indices must be integers or slices, not float' for tb[1.5], tb[b'x'], tb[{}] (run). The limit names only an index with an __index__ of its own. A function that raises KeyError for tb[1.5] is as wrong as the source. Say: the TypeError with the name of the type (Kinds) for values without __index__, or name every index that is no int, None, bool, text, tuple, list or slice as out of scope.; entries were tracemalloc-traceback
+Lib/tracemalloc.py	203	207	Traceback.__getitem__	__getitem__(self, index)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
 Lib/tracemalloc.py	209	210	Traceback.__contains__	__contains__(self, frame)	modelled	tracemalloc-traceback	
 Lib/tracemalloc.py	212	213	Traceback.__hash__	__hash__(self)	modelled	tracemalloc-traceback	
 Lib/tracemalloc.py	215	218	Traceback.__eq__	__eq__(self, other)	modelled	tracemalloc-traceback	
@@ -43,7 +43,7 @@ Lib/tracemalloc.py	303	304	Trace.__str__	__str__(self)	modelled	tracemalloc-trac
 Lib/tracemalloc.py	306	308	Trace.__repr__	__repr__(self)	modelled	tracemalloc-trace	
 Lib/tracemalloc.py	312	315	_Traces.__init__	__init__(self, traces)	modelled	tracemalloc-trace	
 Lib/tracemalloc.py	317	318	_Traces.__len__	__len__(self)	modelled	tracemalloc-trace	
-Lib/tracemalloc.py	320	324	_Traces.__getitem__	__getitem__(self, index)	todo		withdrawn: As Traceback.__getitem__, by the same ItemOf and GetM: for a float, bytes, a dict or an object without __index__ as index the law demands NOT THE SHAPE, 3.15.2 gives TypeError 'tuple indices must be integers or slices, not float' ('list indices …' for the list of _get_traces, run). The source fails like a function that raises KeyError there. Say the TypeError, or name every such index as out of scope.; entries were tracemalloc-trace
+Lib/tracemalloc.py	320	324	_Traces.__getitem__	__getitem__(self, index)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
 Lib/tracemalloc.py	326	327	_Traces.__contains__	__contains__(self, trace)	modelled	tracemalloc-trace	
 Lib/tracemalloc.py	329	332	_Traces.__eq__	__eq__(self, other)	modelled	tracemalloc-trace	
 Lib/tracemalloc.py	334	335	_Traces.__repr__	__repr__(self)	modelled	tracemalloc-trace	
@@ -64,7 +64,7 @@ Lib/tracemalloc.py	426	431	Snapshot.dump	dump(self, filename)	modelled	tracemall
 Lib/tracemalloc.py	434	439	Snapshot.load	load(filename)	modelled	tracemalloc-snapshot	
 Lib/tracemalloc.py	441	450	Snapshot._filter_trace	_filter_trace(self, include_filters, exclude_filters, trace)	modelled	tracemalloc-snapshot	
 Lib/tracemalloc.py	452	475	Snapshot.filter_traces	filter_traces(self, filters)	modelled	tracemalloc-snapshot	
-Lib/tracemalloc.py	477	526	Snapshot._group_by	_group_by(self, key_type, cumulative)	todo		withdrawn: The second ValueError is '… %r' % key_type without a tuple around it; the law writes repr(key_type) for every key. For an instance of a subclass of tuple whose == says yes to 'traceback' 3.15.2 takes its members as the arguments: with cumulative=True K((1,)) gives '… key type 1', K(()) TypeError 'not enough arguments for format string (got 0)' (run). The wrong function '%r' % (key_type,) passes and the source fails; the entry does not name it (it does for the same % in __str__ and format). Say the % of the members, or name a tuple as key_type there as a limit. All else agrees with 3.15.2.; entries were tracemalloc-group-by
+Lib/tracemalloc.py	477	526	Snapshot._group_by	_group_by(self, key_type, cumulative)	todo	tracemalloc-group-by	awaiting re-review (lean/PyLean/TextLibs/Tm)
 Lib/tracemalloc.py	528	536	Snapshot.statistics	statistics(self, key_type, cumulative=False)	modelled	tracemalloc-snapshot	
 Lib/tracemalloc.py	538	548	Snapshot.compare_to	compare_to(self, old_snapshot, key_type, cumulative=False)	modelled	tracemalloc-snapshot	
 Lib/tracemalloc.py	551	560	take_snapshot	take_snapshot()	modelled	tracemalloc-snapshot	

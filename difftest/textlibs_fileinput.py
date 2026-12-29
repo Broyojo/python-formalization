@@ -15,14 +15,14 @@ import textlibs_http_files as F
 import textlibs_tracemalloc as M
 import textlibs_unittest as U
 from textlibs_pdbout import Left, Patch, given
-from textlibs_smtplib import meth
+from textlibs_smtplib import Token, meth
 from textlibs_tracemalloc import X
 from textlibs_unittest import boolish
 
 NS = types.SimpleNamespace
 F.OPS.clear()
 F.WEIGHTS.clear()
-FI = I.FileInput
+FI, K = I.FileInput, F.L.K
 some = lambda w: w.some()
 text_or = lambda w: w.rng.choice(["", "a\n", "é", b"", b"a", w.some()])
 count = lambda w: w.rng.choice([0, 1, 1, 2, 5, True, 10 ** 30, w.some()])
@@ -137,6 +137,121 @@ def parts(h):
 hook("compressed", lambda a: lambda *v, **k: I.hook_compressed(*a, **dict(zip(("encoding", "errors"), v)), **k), lambda w: [w.some(), MODES(w)], ("encoding", "errors"), 6)
 hook("encoded", lambda a: lambda *v, **k: parts(I.hook_encoded(*a, *v, **k)), lambda w: [w.some()], ("errors",), .4)
 hook("hooked", lambda a: lambda *v, **k: I.hook_encoded(a[0], *v, **k)(*a[1:]), lambda w: [w.some(), w.some(), MODES(w)], ("errors",))
+
+
+# ---- __init__, _readline and _test
+is_object = lambda x: isinstance(x, (X, K.Texts))
+
+
+def cut(l, i):
+    """A slice of a list of the test is known by its members: the law does not say that it is a new object."""
+    r = list.__getitem__(l, i)
+    return U.with_w(type(l)(r), l.w) if type(i) is slice else r
+
+
+U.Lis.__getitem__ = cut
+
+
+def a_class(w):
+    def f(x, c):
+        return w.call("isinstance", (x, c), {}, boolish_only) if type(c) is Token and is_object(x) else type(c) is not Token and isinstance(x, c)
+    return f
+
+
+boolish_only = lambda w: w.rng.random() < .5
+names_of = lambda w: w.rng.choice(["a", "-", "-", "é", b"a", b"-", 5, X(w)])
+some_names = lambda w: [names_of(w) for _ in range(w.rng.choice([0, 1, 1, 2, 3]))]
+a_mode = lambda w: w.rng.choice(["r", "r", "r", "r", "rb", "rb", "rb", "w", "", "b", "rbr", None, 5, b"r", X(w), X(w)])
+
+
+class Os(F.Named):
+    """os: its functions are calls by their names, and its constants are asked"""
+
+    def __init__(self, w, fns):
+        super().__init__(w, "os", {n: lambda w: w.rng.choice([0, 1, 64, 512, 2 ** 40, w.rng.randrange(1 << 20)]) for n in ("O_CREAT", "O_WRONLY", "O_TRUNC", "O_BINARY")})
+        object.__setattr__(self, "fns", fns)
+
+    def __getattribute__(self, n):
+        fns = object.__getattribute__(self, "__dict__").get("fns", {})
+        return fns[n] if n in fns else super().__getattribute__(n)
+
+
+def system(w):
+    errors = [OSError, FileNotFoundError, PermissionError, ValueError]
+    fns = {n: w.fn("os." + n, some, errors) for n in ("unlink", "rename", "open", "fdopen", "chmod")}
+    fns["fspath"] = w.fn("os.fspath", lambda w: w.rng.choice(["a", "é", "", b"a", b"", X(w)]), [TypeError])
+    fns["fstat"] = w.fn("os.fstat", lambda w: w.rng.choice([X(w, {"st_mode": lambda w: w.rng.choice([33188, 0, X(w)])})] * 9 + [None, 5]), errors)
+    fns["PathLike"] = Token("os.PathLike")
+    argv = lambda w: w.rng.choice([["p", "a"], ["p"], [], ("p", "b", "c"), "pab", "p", None, X(w)])
+    stream = lambda w: w.rng.choice([X(w, {"buffer": some, "readline": some})] * 5 + [None])
+    gives = {"argv": lambda w: U.lis(w, *a) if type(a := argv(w)) is list else a, "flags": lambda w: X(w, {"warn_default_encoding": boolish}), "stdin": stream, "stdout": stream}
+    return Patch((I, "os", Os(w, fns)), (I, "sys", F.Named(w, "sys", gives)), (I, "open", w.fn("open", lambda w: X(w, {"fileno": meth(lambda w: 3), "readline": some}), errors)), (I, "isinstance", a_class(w)),
+                 (I, "callable", lambda x: w.call("callable", (x,), {}, boolish_only) if is_object(x) else callable(x)), (I, "tuple", lambda x: w.call("tuple", (x,), {}, lambda w: tuple(some_names(w)), [TypeError]) if is_object(x) else tuple(x)),
+                 F.importing(w, "warnings", lambda w: X(w, {"warn": meth()})))
+
+
+def start_self(o, *a, **k):
+    """mode and what follows it go by name only."""
+    names = ("files", "inplace", "backup")
+    o.w.mine.update({id(x): x for x in (*a, *k.values())})      # no list or dict that the body made
+    return FI.__init__(o, *a[:3], **dict(zip(("mode", "openhook", "encoding", "errors"), a[3:])), **k)
+
+
+FILES = {"files": lambda w: w.rng.choice([None, None, "a", "", "-", K.Texts(w, "a"), K.Texts(w, ""), b"ab", b"", 5, 0, 1.5, 0.0, True, {"a": 1}, {}, *[X(w)] * 6, *[tuple(some_names(w)), U.lis(w, *some_names(w))] * 4]),
+         "inplace": boolish, "backup": lambda w: w.rng.choice(["", ".b", w.some()]), "mode": a_mode, "openhook": lambda w: w.rng.choice([None, None, 0, "", "x", 5, 1.5, (1,), U.lis(w), *[X(w)] * 6]),
+         "encoding": lambda w: w.rng.choice([None, None, "utf-8", "", w.some()]), "errors": some}
+F.op("initM", start_self, left=tuple(FILES), some=FILES, self_=me, bad=(0, 0, .02, .05), outside=system, weight=12)
+LINE = {"_files": lambda w: w.rng.choice([tuple(some_names(w)), tuple(some_names(w)), tuple(some_names(w)), U.lis(w, *some_names(w)), "a-", (), None, 5, X(w)]), "_mode": lambda w: w.rng.choice(["r", "r", "r", "r", "rb", "rb", "rb", "", "b", None, b"r", X(w)]),
+        "_filename": lambda w: w.rng.choice(["a", "a", "-", "-", names_of(w)]), "_encoding": lambda w: w.rng.choice([None, None, "utf-8", "", w.some()]), "_errors": some, "_inplace": boolish, "_write_mode": some,
+        "_backup": lambda w: w.rng.choice(["", "", ".b", ".b", b".b", b"", 5, None, 0, 1.5, (), X(w), bytearray(b"x")]), "_openhook": lambda w: w.rng.choice([None, None, None, 0, 5, "x", *[X(w)] * 6]), "lineno": meth(count), "_file": lambda w: X(w, {"fileno": meth(lambda w: 3), "readline": some})}
+
+
+def deaf(o):
+    o.w.read = Deaf()
+    return FI._readline(o)
+
+
+F.op("readlineM", deaf, self_=lambda w, g: me(w, LINE), bad=(0, 0, .02, .05, .15), outside=system, weight=25)
+
+
+class Source(X):
+    """What input() gives: its lines come one at a time."""
+    __iter__ = lambda self: self.w.call("iter", (self,), {}, Lines)
+
+
+class Lines(X):
+    def __next__(self):
+        r = self.w.rng
+        if r.random() < .3:
+            self.w.bad, old = 1, self.w.bad
+            try:
+                return self.w.call("next", (self,), {}, None, [StopIteration] * 5 + [OSError])
+            finally:
+                self.w.bad = old
+        part = lambda w: r.choice(["a", "\n", "\r", "", X(w), None])
+        return self.w.call("next", (self,), {}, lambda w: r.choice(["a\n", "a\r\n", "\n", "\r", "\r\n", "\n\r", "\n\n", "a\r\r\n", "", "é", "a\n", "a\r\n", None, 5, X(w, items=part), X(w, items=part), U.lis(w, "a", "\n")]), [OSError])
+
+
+Source.__name__ = Lines.__name__ = "AnObject"
+
+
+def options(w):
+    r = w.rng
+    opt = lambda: r.choice([("-i", ""), ("-b", ".x"), ("-b", X(w)), ("-i", ""), ("-b", ""), ("-x", 5), (X(w), 1), (5, 5)] * 4 + [("-i",), "-i", "ib", None, X(w)])
+    l = [opt() for _ in range(r.randrange(4))]
+    return r.choice([(U.lis(w, *l), U.lis(w, "a"))] * 12 + [(tuple(l), X(w)), (5, 5), (None,), "ab", None])
+
+
+def told(w):
+    w.read = Deaf()
+    number = lambda w: w.rng.choice([0, 1, 7, 10 ** 30, True, 10 ** 4300] + [3] * 9 + [None, "x", X(w)])
+    word = lambda w: w.rng.choice(["a", "é", "<stdin>", None, 5, X(w)])
+    fns = {"lineno": number, "filelineno": number, "filename": word, "isfirstline": boolish, "print": None, "input": lambda w: Source(w)}
+    argv = lambda w: w.rng.choice([U.lis(w, "p", "-i"), U.lis(w, "p"), ("p", "b", "c"), None, X(w)])
+    return Patch(*[(I, n, w.fn(n, g)) for n, g in fns.items()], (I, "sys", F.Named(w, "sys", {"argv": argv})), F.importing(w, "getopt", lambda w: X(w, {"getopt": meth(options)})))
+
+
+F.op("demo", I._test, outside=told, bad=(0, 0, 0, .02, .05), weight=8)
 
 U.OPS.clear()
 U.OPS.update(F.OPS)

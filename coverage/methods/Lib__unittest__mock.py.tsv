@@ -76,7 +76,7 @@ Lib/unittest/mock.py	1399	1410	_patch.decorate_class	decorate_class(self, klass)
 Lib/unittest/mock.py	1414	1425	_patch.decoration_helper	decoration_helper(self, patched, args, keywargs)	modelled	unittest-mock-patch-wrap	
 Lib/unittest/mock.py	1428	1442	_patch.decorate_callable	decorate_callable(self, func)	modelled	unittest-mock-patch-wrap	
 Lib/unittest/mock.py	1445	1459	_patch.decorate_async_callable	decorate_async_callable(self, func)	modelled	unittest-mock-patch-wrap	
-Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo		withdrawn: the mend of unhashable names holds (run on 3.15.2), but a known difference stays: keys are compared with sameV, which takes tuples by structure. 3.15.2: t.__dict__ with the key (1,) and attribute (True,) gives (5, True); the law finds no key and wants TypeError "attribute name must be string, not 'tuple'". The entry says that a key and the name have the == of their type. The wrong function that compares tuples member by member with `is` and type passes. Use sameIn, as sendmail does, or limit tuple names to texts; a float key 1.0 for the name 1 needs the limit too; entries were unittest-mock-patch-run
+Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo	unittest-mock-patch-run	awaiting re-review (lean/PyLean/TextLibs/Ut)
 Lib/unittest/mock.py	1486	1642	_patch.__enter__	__enter__(self)	modelled	unittest-mock-patch-run	
 Lib/unittest/mock.py	1644	1666	_patch.__exit__	__exit__(self, *exc_info)	modelled	unittest-mock-patch-run	
 Lib/unittest/mock.py	1669	1673	_patch.start	start(self)	modelled	unittest-mock-patch-run	

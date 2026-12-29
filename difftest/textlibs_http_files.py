@@ -39,7 +39,7 @@ class Named(X):
 
 
 def val(x):
-    if type(x) is Named:
+    if isinstance(x, Named):
         return {"m": object.__getattribute__(x, "__dict__")["called"]}
     if type(x) in (float, Flt):
         return {"d": [{"m": "float"}, {"i": struct.unpack("<Q", struct.pack("<d", x))[0]}]}

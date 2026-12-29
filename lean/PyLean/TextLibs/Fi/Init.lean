@@ -14,11 +14,13 @@ theorem puts_iff {β : Type} {o w} {y : R β} {K} {k : V → S → R β} (h : �
   | [], _ => h _
   | _ :: _, _ => by unfold Puts putAll; rw [bind_run, then_then]; exact put_iff fun _ _ => puts_iff h
 def notIterX (v : V) : X := typeX (cs "'" ++ (kindName v ++ cs "' object is not iterable"))
+/-- What a value is iterated over: the ints of bytes, and the rest as anywhere else -/
+def itemsT (v : V) : Option (List V) := match rawIn v with | some b => some (b.map fun c : Nat => .int c) | none => itemsU v
 /-- `tuple(v)`: an object is asked for all its members at once. -/
-def tupleM (v : V) : M V := match itemsU v with | some l => return V.list l | none => if isObj v = true then call "tuple" [v] else raise (notIterX v)
-def TupleOf {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (∀ l, itemsU v = some l → K (V.list l) s) ∧ (itemsU v = none → (isObj v = true → On (w.ask "tuple" [v] s) y K) ∧ (¬isObj v = true → y = (.error (typeX (cs "'" ++ (kindName v ++ cs "' object is not iterable"))), s)))
+def tupleM (v : V) : M V := match itemsT v with | some l => return V.list l | none => if isObj v = true then call "tuple" [v] else raise (notIterX v)
+def TupleOf {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (∀ l, itemsT v = some l → K (V.list l) s) ∧ (itemsT v = none → (isObj v = true → On (w.ask "tuple" [v] s) y K) ∧ (¬isObj v = true → y = (.error (typeX (cs "'" ++ (kindName v ++ cs "' object is not iterable"))), s)))
 theorem tupleOf_iff {β : Type} {v w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : TupleOf v w s y K ↔ y = Then (tupleM v w s) k := by
-  unfold TupleOf tupleM; cases itemsU v with
+  unfold TupleOf tupleM; cases itemsT v with
   | some l => exact Iff.trans ⟨fun g => g.1 l rfl, fun g => ⟨fun _ q => (by cases q; exact g), fun q => by cases q⟩⟩ (h _ _)
   | none => refine Iff.trans ⟨fun g => g.2 rfl, fun g => ⟨fun _ q => (by cases q), fun _ => g⟩⟩ ?_; dsimp only; rw [ite_run, then_ite]; exact if_iff (on_iff h) Iff.rfl
 
