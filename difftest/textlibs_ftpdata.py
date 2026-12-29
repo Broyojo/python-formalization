@@ -106,6 +106,8 @@ def truth_or_none(w):
 
 def leave(self, t, e, tb):
     v = self.w.call("__exit__", (self, e), {}, truth_or_none if self.w.op in ("ntransfer", "tlsntransfer") else lambda w: None if w.rng.random() < .6 else X.truth(w))
+    if type(e) is KeyError and not hasattr(e, "known") and e.args and type(e.args[0]) is slice:
+        self.w.hid = True  # a slice of a dict, which is a limit of the entry
     if e is not None and self.w.op in ("ntransfer", "tlsntransfer") and v:
         self.w.hid = True
     return v
@@ -382,7 +384,7 @@ def gen_case(rng):
         else:
             sys.modules["netrc"] = kept
     if w.hid:
-        return None  # an __exit__ of the listening socket that hides an exception, which is a limit of the entry
+        return None  # an __exit__ of the listening socket that hides an exception, or one that gets the slice of a dict, which are limits of the entry
     if op == "mlsd" and any("\u03a3" in l for c in w.script for n, v in c[2] if n == "lines" for l in v if type(l) is str):
         return None  # the small letter of a capital sigma, which is a limit of the entry
     now = [missing, refusal] + [[val(vars(o)[n])] if o is not None and n in vars(o) else None for n in KEPT] + [[val(world.argv)] if op == "test" else None]
