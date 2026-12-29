@@ -30,6 +30,7 @@ import PyLean.TextLibs.Pdb.Diff
 import PyLean.TextLibs.Pyd.Diff
 import PyLean.TextLibs.EtC.MoreDiff
 import PyLean.TextLibs.Ut.Diff
+import PyLean.TextLibs.Os.Diff
 import PyLean.TextLibs.Rt.DiffM
 import PyLean.TextLibs.Wv.Diff
 import PyLean.TextLibs.Lc.Diff
@@ -134,6 +135,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "xb." then Dom.Xb.run' fn j
   else if fn.startsWith "pdb." then Pdb.run fn j
   else if fn.startsWith "pyd." then Pdb.Out.Dt.Pd.run fn j
+  else if fn.startsWith "os." then Pdb.Out.Dt.Pd.Os.run fn j
   else if fn.startsWith "dt." then Pdb.Out.Dt.run fn j
   else if fn.startsWith "bd." then Bd.Demo.run fn j
   else if fn.startsWith "domb." then Dom.Bld.run fn j
