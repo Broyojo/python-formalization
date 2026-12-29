@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Pyd.Diff
-import PyLean.TextLibs.Os.PathsUse
+import PyLean.TextLibs.Os.Start
 
 /-! `os.` difftest cases, see difftest/textlibs_os.py; as Pyd/Diff.lean -/
 
@@ -59,6 +59,9 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "fscodec", [b, x] => return useCodec fscodec b.truth x
   | "createMapping", [.int i, x] => return useMapping createMapping i.toNat x
   | "reloadEnviron", _ => return reloadEnviron
+  | "exists", [n] => return existsP n
+  | "exportsList", [m] => return exportsList m
+  | "add", [a, f] => return addP a f
   | _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

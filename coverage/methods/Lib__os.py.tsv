@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
-Lib/os.py	41	42	_exists	_exists(name)	todo		
-Lib/os.py	44	48	_get_exports_list	_get_exports_list(module)	todo		
-Lib/os.py	117	119	_add	_add(str, fn)	todo		
+Lib/os.py	41	42	_exists	_exists(name)	todo	os-start	awaiting re-review
+Lib/os.py	44	48	_get_exports_list	_get_exports_list(module)	todo	os-start	awaiting re-review
+Lib/os.py	117	119	_add	_add(str, fn)	todo	os-start	awaiting re-review
 Lib/os.py	222	259	makedirs	makedirs(name, mode=511, exist_ok=False, *, parent_mode=None)	todo	os-makedirs	awaiting re-review
 Lib/os.py	261	281	removedirs	removedirs(name)	todo	os-makedirs	awaiting re-review
 Lib/os.py	283	307	renames	renames(old, new)	todo	os-makedirs	awaiting re-review

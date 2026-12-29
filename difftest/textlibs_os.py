@@ -670,6 +670,45 @@ def op_reloadEnviron(w):
     return [], with_types(w, lacking(lambda: O.reload_environ(), gone, what), (O, "_create_environ", w.fn("_create_environ", Surrounding)), *((O, n, v) for n, v in what.items())), attrs
 
 
+# ---- the helpers for the making of the module
+class Holds(Q):
+    def __contains__(self, x):
+        return self.w.call("in", (x, self), {}, lambda w: w.rng.random() < .6)
+
+    def __getitem__(self, k):
+        return self.w.call("getitem", (self, k), {}, None, [KeyError])
+
+    def add(self, x):
+        self.w.call("add", (self, x))
+
+
+class Module(Q):
+    __all__ = property(lambda self: self.w.call("getattr", (self, "__all__"), {}, None, [AttributeError]))
+
+
+def helper(name, **more):
+    """A function that the module deletes or uses while it is made, with other global names"""
+    return types.FunctionType(CODE[name], {"__builtins__": __builtins__, **more})
+
+
+def op_exists(w):
+    n = thing(w)
+    return [n], lambda: helper("_exists", globals=w.fn("globals", Holds))(n), []
+
+
+def op_exportsList(w):
+    w.bad = w.rng.choice([0, .3, .6])
+    m = Module(w)
+    names = lambda w: [w.rng.choice(["a", "_a", "__x__", "é", "b", "_", "path"] + [""] * (w.rng.random() < .1)) for _ in range(w.rng.randrange(6))]
+    return [m], lambda: helper("_get_exports_list", list=w.fn("list", names), dir=w.fn("dir", names))(m), []
+
+
+def op_add(w):
+    a, f = thing(w), thing(w)
+    what = {n: Holds(w) for n in ("_globals", "_have_functions", "_set") if w.rng.random() < .97}
+    return [a, f], lambda: helper("_add", **what)(a, f), [["os." + n, val(v)] for n, v in what.items()]
+
+
 def error_text(e):
     """str(e); the KeyError that os.py makes has the key, of which an object is told by its number"""
     if type(e) is KeyError and not hasattr(e, "known") and isinstance(e.args[0], P.Obj):
@@ -679,7 +718,7 @@ def error_text(e):
 
 PASS = {"execl": "fl", "execle": "fl", "execlp": "fl", "execlpe": "fl", "execvp": "fa", "execvpe": "fae", "spawnv": "mfa", "spawnve": "mfae", "spawnvp": "mfa", "spawnvpe": "mfae", "spawnl": "mfl", "spawnle": "mfl", "spawnlp": "mfl", "spawnlpe": "mfl"}
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")} | {f: passer(f, sig) for f, sig in PASS.items()}
-WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6, "envRepr": 2, "envIter": 2, "envGet": 2, "popen": 4, "fdopen": 3, "wrapClose": 3, "fspath": 5, "fscodec": 2, "createMapping": 5, "reloadEnviron": 3}
+WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6, "envRepr": 2, "envIter": 2, "envGet": 2, "popen": 4, "fdopen": 3, "wrapClose": 3, "fspath": 5, "fscodec": 2, "createMapping": 5, "reloadEnviron": 3, "exportsList": 2}
 
 
 def gen_case(rng):
