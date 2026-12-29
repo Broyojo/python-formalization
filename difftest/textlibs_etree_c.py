@@ -1,0 +1,478 @@
+"""Differential test of the C element: lean/PyLean/TextLibs/EtC (`etc.*`) vs. `_elementtree` of the running CPython.
+
+A case is a small world and a script of calls. The world has objects (None, str, bytes, int, list, tuple, dict, frozendict, their subclasses, slices, and objects of the class X, whose `__eq__`, `__hash__`, `__repr__`, `__index__`, `__iter__`, `__bool__` and `__deepcopy__`
+run a script that can raise and can change an element) and elements, also elements inside of themselves. After the script both sides write down each answer, and the whole world with the identity of each object: which list, dict or element is the same one, the places of the
+array (`__sizeof__`), whether there is a dict of attributes, and texts that are still lists.
+"""
+
+import ctypes
+import re
+import sys
+import warnings
+
+import xml.etree.ElementPath as EP
+import xml.etree.ElementTree as ET
+from common import main
+
+assert ET.Element.__module__ == "xml.etree.ElementTree" and "setstate" in dir(ET.Element) or hasattr(ET.Element, "__setstate__")
+
+
+class Boom(Exception):
+    pass
+
+
+class Sub(ET.Element):
+    __module__ = "__main__"
+
+
+class SubS(str):
+    __module__ = "__main__"
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+class SubL(list):
+    __module__ = "__main__"
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+class SubD(dict):
+    __module__ = "__main__"
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+class SubF(frozendict):
+    __module__ = "__main__"
+
+    def __deepcopy__(self, memo):
+        return self
+
+
+class Case:
+    """The objects of one case"""
+
+    def __init__(self, case):
+        self.calls = 0
+        self.objs, self.els, self.results, self.stash = [], [], [], []
+        for e in case["els"]:
+            self.els.append((Sub if e.get("sub") else ET.Element)("x"))
+        for d in case["objs"]:
+            self.objs.append(self.make(d))
+        for x, e in zip(self.els, case["els"]):
+            text, tail = self.ref(e["text"]), self.ref(e["tail"])
+            x.__setstate__({"tag": self.ref(e["tag"]), "text": text, "tail": tail})
+            if not e.get("jt"):
+                x.text = text
+            if not e.get("jl"):
+                x.tail = tail
+            if e.get("attrib") is not None:
+                x.attrib = self.ref(e["attrib"])
+            elif e.get("extra"):
+                x.append(x)
+                del x[0]
+        for x, e in zip(self.els, case["els"]):
+            for c in e["kids"]:
+                x.append(self.ref(c))
+
+    def ref(self, r):
+        if r is None:
+            return ABSENT
+        if isinstance(r, list):
+            return self.results[r[1]]
+        return self.objs[r] if r >= 0 else self.els[(-r - 1) % 1000]
+
+    def make(self, d):
+        k = d[0]
+        if k == "none":
+            return None
+        if k == "str":
+            t = "".join(map(chr, d[1]))
+            return SubS(t) if d[2] else t
+        if k == "bytes":
+            return bytes(d[1])
+        if k == "int":
+            return int(d[1])
+        if k == "list":
+            return (SubL if d[2] else list)(map(self.ref, d[1]))
+        if k == "tuple":
+            return tuple(map(self.ref, d[1]))
+        if k == "dict":
+            return {"dict": dict, "frozendict": frozendict, "SubD": SubD, "SubF": SubF}[d[1]]((self.ref(a), self.ref(b)) for a, b in d[2])
+        if k == "slice":
+            return slice(*map(self.ref, d[1:]))
+        return make_x(self, d[1])
+
+    def run(self, acts):
+        # So that no search and no copy is endless: from the 101st call on, each scripted method raises.
+        self.calls += 1
+        if self.calls > 100:
+            raise Boom(99)
+        for a in acts:
+            k = a[0]
+            if k == "raise":
+                raise Boom(a[1])
+            e = self.ref(a[1]) if k not in ("ret", "retref", "retrefs") else None
+            if e is not None:
+                # what the element has now lives on until the call of the script is over; the C code may still work with it
+                self.stash.append(e.__getstate__())
+            if k == "clear":
+                e.clear()
+            elif k == "append":
+                e.append(self.ref(a[2]))
+            elif k == "append4":
+                if len(e) != 4:
+                    e.append(self.ref(a[2]))
+            elif k == "pop":
+                if len(e):
+                    del e[-1]
+            elif k == "text":
+                e.text = self.ref(a[2])
+            elif k == "attrib":
+                e.attrib = self.ref(a[2])
+            elif k == "ret":
+                return a[1]
+            elif k == "retref":
+                return self.ref(a[1])
+            elif k == "retrefs":
+                return [self.ref(r) for r in a[1]]
+
+
+ABSENT = object()
+
+
+def make_x(case, scripts):
+    """An object of a class with the name X; it has the methods of its scripts, and no others"""
+    ns = {"__module__": "__main__", "__qualname__": "X"}
+    if "eq" in scripts:
+        ns["__eq__"] = lambda self, o: case.run(scripts["eq"])
+        ns["__hash__"] = object.__hash__
+    if "hash" in scripts:
+        def h(self):
+            case.run(scripts["hash"])
+            return object.__hash__(self)
+        ns["__hash__"] = h
+    ns["__repr__"] = (lambda self: case.run(scripts["repr"])) if "repr" in scripts else lambda self: "<X>"
+    if "index" in scripts:
+        ns["__index__"] = lambda self: case.run(scripts["index"])
+    if "iter" in scripts:
+        ns["__iter__"] = lambda self: iter(case.run(scripts["iter"]))
+    if "bool" in scripts:
+        ns["__bool__"] = lambda self: case.run(scripts["bool"])
+    ns["__deepcopy__"] = (lambda self, memo: case.run(scripts["deepcopy"])) if "deepcopy" in scripts else lambda self, memo: self
+    return type("X", (), ns)()
+
+
+def recorder(name):
+    def f(*args):
+        if type(args[-1]) is int:
+            raise Boom(77)
+        return (name, *args)
+    return f
+
+
+def zeros(t):
+    """An address, with a zero for each digit"""
+    return re.sub("0x[0-9a-f]+", lambda m: "0x" + "0" * (len(m[0]) - 2), t)
+
+
+def ser(x, seen, keep):
+    t = type(x)
+    if x is None:
+        return None
+    if t in (str, SubS):
+        return ["s" if t is str else "S", list(map(ord, x))]
+    if t is bytes:
+        return ["b", list(x)]
+    if t is int:
+        return ["i", str(x)]
+    if id(x) in seen:
+        return ["#", seen[id(x)]]
+    seen[id(x)] = len(seen)
+    keep.append(x)
+    if t in (ET.Element, Sub):
+        a, b = x.__getstate__(), x.__getstate__()
+        keep += [a, b]
+        room = x.__sizeof__() - t.__basicsize__
+        out = ["e" if t is ET.Element else "E", ser(a["tag"], seen, keep), ser(a["text"], seen, keep), ser(a["tail"], seen, keep)]
+        out.append(0 if not room else ser(a["attrib"], seen, keep) if a["attrib"] is b["attrib"] else 1)
+        out.append([ser(c, seen, keep) for c in a["_children"]])
+        return out + [room]
+    if t in (list, SubL, tuple):
+        return [{list: "l", SubL: "L", tuple: "t"}[t]] + [ser(c, seen, keep) for c in x]
+    if t in (dict, frozendict, SubD, SubF):
+        return [t.__name__] + [ser(c, seen, keep) for p in x.items() for c in p]
+    if t is slice:
+        return ["sl"]
+    return ["x"]
+
+
+def call(op, a):
+    if op in ("Element", "Sub", "init", "SubElement"):
+        kw = {} if a[1] is ABSENT else a[1]
+        args = a[2:]
+        if op == "init":
+            return a[0].__init__(*args, **kw)
+        return {"Element": ET.Element, "Sub": Sub, "SubElement": ET.SubElement}[op](*args, **kw)
+    e, a = a[0], [x for x in a[1:]]
+    if op in ("find", "findall", "iterfind"):
+        return getattr(e, op)(a[0], **({} if a[1] is ABSENT else {"namespaces": a[1]}))
+    if op == "findtext":
+        return e.findtext(a[0], **({} if a[1] is ABSENT else {"default": a[1]}), **({} if a[2] is ABSENT else {"namespaces": a[2]}))
+    if op in ("tag", "text", "tail", "attrib"):
+        return getattr(e, op)
+    if op in ("settag", "settext", "settail", "setattrib"):
+        return delattr(e, op[3:]) if a[0] is ABSENT else setattr(e, op[3:], a[0])
+    a = [x for x in a if x is not ABSENT]
+    if op == "copy":
+        return e.__copy__()
+    if op == "deepcopy":
+        memo = {}
+        r = e.__deepcopy__(memo)
+        return (r, len(memo))
+    if op == "getstate":
+        return e.__getstate__()
+    if op == "setstate":
+        return e.__setstate__(*a)
+    if op in ("clear", "get", "keys", "items", "makeelement", "set"):
+        return getattr(e, op)(*a)
+    if op == "repr":
+        return repr(e)
+    if op == "getitem":
+        return e[a[0]]
+    if op == "setitem":
+        e[a[0]] = a[1]
+        return None
+    if op == "delitem":
+        del e[a[0]]
+        return None
+    it = getattr(e, op)(*a)
+    out = []
+    for _ in range(60):
+        try:
+            out.append(next(it))
+        except StopIteration:
+            break
+    return out
+
+
+def run_python(case):
+    c = Case(case)
+    del c.objs[len(case["objs"]):]
+    c.calls = 0
+    warned = 0
+    res, state = [], []
+    saved = {n: getattr(EP, n) for n in ("find", "findall", "findtext", "iterfind")}
+    for n in saved:
+        setattr(EP, n, recorder(n))
+    try:
+        for op, *args in case["ops"]:
+            held = None
+            try:
+                a = [c.ref(r) for r in args]
+                if op == "setitem":
+                    # e[5:2] = [x] writes a child twice and counts it once (bug textlibs-etree-slice-backward-dup): some more references to each element keep the interpreter whole.
+                    for x in c.els + c.results:
+                        if isinstance(x, ET.Element):
+                            for _ in range(20):
+                                ctypes.pythonapi.Py_IncRef(ctypes.py_object(x))
+                if op == "bool":
+                    with warnings.catch_warnings(record=True) as log:
+                        warnings.simplefilter("error" if case["strict"] else "always")
+                        try:
+                            r = bool(a[0])
+                        finally:
+                            warned += sum(1 if w.filename == __file__ and w.category is DeprecationWarning else 1000 for w in log)
+                elif op == "len":
+                    r = len(a[0])
+                elif op == "sizeof":
+                    r = a[0].__sizeof__() - type(a[0]).__basicsize__
+                else:
+                    r = held = call(op, a)
+                    r = ("obj",)
+                res.append(r)
+            except Exception as e:
+                # Where the stack ends depends on the machine, and the text says where.
+                res.append(["exc", type(e).__name__, "" if type(e) is RecursionError else zeros(str(e))])
+            c.results.append(held)
+            a = held = None
+            c.stash.clear()
+    finally:
+        for n, f in saved.items():
+            setattr(EP, n, f)
+    seen, keep = {}, []
+    out = []
+    for r, x in zip(res, c.results):
+        if r == ("obj",):
+            if type(x) is str:
+                x = zeros(x)
+            r = ser(x, seen, keep)
+        out.append(r)
+    for x in c.els + c.objs:
+        state.append(ser(x, seen, keep))
+    return {"ok": [out, state, warned]}
+
+
+# ---- cases ----
+TEXTS = ["", "a", "b", "tag", "*", "{}", "{}a", "{*}", "{*}b", "{u}a", "{u/v}a", "a/b", ".", "a.b", "{a", "a}", "}.", "{.}", "@x", "[1]", "x'y", 'q"', "\n", "é", "\U0001f600", "a\\", "attrib", "{}*", "x" * 60]
+INTS = [0, 1, -1, 2, -2, 3, 4, 5, -5, 7, -8, 2**31, 2**63 - 1, 2**63, -2**63, -2**63 - 1, 2**64, -2**64, 2**64 + 1]
+
+
+def gen_case(rng):
+    pick, chance = rng.choice, lambda p: rng.random() < p
+    n_el = rng.randint(1, 5)
+    group = pick(["make", "methods", "deep", "search", "subs", "mixed"])
+    # A search does not end on an element inside of itself, and a deep copy ends with a RecursionError: at the beginning an element has only later ones, and an object only the last one, which has no parts.
+    tree = group in ("deep", "search")
+    objs = [["none"]]
+    # The element i is -1-i, or -1001-i if it is of the subclass.
+    subs = [chance(0.2) for _ in range(n_el)]
+    nth = lambda i: -1 - i - 1000 * subs[i]
+
+    def new(d):
+        objs.append(d)
+        return len(objs) - 1
+
+    def el():
+        return nth(rng.randrange(n_el))
+
+    def inner():
+        return nth(n_el - 1) if tree else el()
+
+    def text():
+        return new(["str", list(map(ord, pick(TEXTS))), chance(0.12)])
+
+    def integer():
+        return new(["int", str(pick(INTS) if chance(0.6) else rng.randint(-6, 6))])
+
+    def acts(last):
+        out = []
+        for _ in range(pick([0, 0, 1, 1, 2])):
+            k = pick(["clear", "append", "append", "pop", "text", "attrib"])
+            e = nth(rng.randrange(n_el - 1)) if tree and n_el > 1 else el()
+            if tree and n_el == 1:
+                break
+            # A deep copy whose array has to grow out of its block (from 4 children to 5) reads memory that was never written if an earlier child is copied already: that step is not taken here.
+            if k == "append" and group == "deep":
+                k = "append4"
+            out.append([k, e] + ([inner()] if k[:6] == "append" else [pick(pool)] if k == "text" else [pick(dicts)] if k == "attrib" else []))
+        return out + ([["raise", rng.randint(1, 9)]] if chance(0.25) else [last])
+
+    pool = [0] + [text() for _ in range(rng.randint(2, 5))]
+    strs = pool[1:]
+    exact = [i for i in strs if not objs[i][2]] or [new(["str", [97], False])]
+    ints = [integer() for _ in range(rng.randint(1, 3))]
+    pool += ints
+    if chance(0.4):
+        pool.append(new(["bytes", list(pick([b"", b"a", b"*", b"a/b", b"{u}a", b"{}a", b"{*}a", b"\xff", b"tag"]))]))
+    for _ in range(pick([0, 1, 1, 2])):
+        pool.append(new(["list", [pick(strs) for _ in range(rng.randint(0, 3))] if chance(0.7) else [pick(pool) for _ in range(rng.randint(0, 3))], chance(0.15)]))
+    if chance(0.3):
+        pool.append(new(["tuple", [pick(pool) for _ in range(rng.randint(0, 3))]]))
+    dicts = []
+    for _ in range(rng.randint(1, 3)):
+        keys, vals = (exact, exact) if chance(0.5) else (strs + ints + [0], pool + [inner()])
+        pairs, had = [], set()
+        for _ in range(pick([0, 0, 1, 2, 3])):
+            pairs.append([pick(keys), pick(vals)])
+        dicts.append(new(["dict", pick(["dict"] * 5 + ["frozendict", "SubD", "SubF"]), pairs]))
+    pool.append(pick(dicts))
+    xs = []
+    for _ in range(pick([0, 1, 1, 2])):
+        d = {}
+        if chance(0.7):
+            d["eq"] = acts(["ret", chance(0.4)])
+        if chance(0.15):
+            d["hash"] = acts(["ret", 0])
+        if chance(0.5):
+            d["repr"] = acts(["ret", pick(["r", "é", "z" * 230])])
+        if chance(0.5):
+            d["index"] = acts(["ret", pick(["no", rng.randint(-5, 5), rng.randint(-5, 5), rng.randint(-5, 5)])])
+        if chance(0.4):
+            d["iter"] = acts(["retrefs", [inner() if chance(0.9) else pick(pool) for _ in range(rng.randint(0, 4))]])
+        if chance(0.3):
+            d["bool"] = acts(["ret", chance(0.5)])
+        if chance(0.3):
+            d["deepcopy"] = acts(["retref", pick(pool + [el()])])
+        xs.append(new(["x", d]))
+    pool += xs * 2
+    values = [new(["list", [inner() if chance(0.93) else pick(pool) for _ in range(rng.randint(0, 4))], chance(0.1)]) for _ in range(2)]
+    parts = ints + [0, 0] + xs + ([pick(strs)] if chance(0.05) else [])
+    slices = [new(["slice"] + [integer() if chance(0.6) else pick(parts) for _ in range(3)]) if chance(0.5) else new(["slice", integer(), integer(), 0]) for _ in range(2)]
+    kws = []
+    for _ in range(2):
+        ks = [t for t in rng.sample(["a", "b", "tag", "attrib", "text"], rng.randint(0, 3))]
+        kws.append(new(["dict", "dict", [[new(["str", list(map(ord, k)), False]), pick(dicts) if k == "attrib" and chance(0.8) else pick(pool)] for k in ks if k != "tag" or chance(0.5)]]))
+    anything = pool + dicts + slices + values
+
+    def some():
+        return inner() if chance(0.1) else pick(pool if chance(0.85) else anything)
+
+    els = []
+    for _ in range(n_el):
+        e = {"sub": subs[len(els)], "tag": pick(strs) if chance(0.7) else some(), "text": some(), "tail": some(), "jt": chance(0.6), "jl": chance(0.6), "attrib": pick(dicts) if chance(0.5) else None, "extra": chance(0.3),
+             "kids": [el() for _ in range(pick([0, 0, 1, 2, 3, 4, 5, 9]))]}
+        if tree:
+            e["kids"] = [k for k in e["kids"] if (-k - 1) % 1000 > len(els)]
+            if len(els) == n_el - 1:
+                e.update(tag=pick(exact), text=pick(exact), tail=0, attrib=None)
+        els.append(e)
+    ops = []
+    makes = []
+    for n in range(rng.randint(1, 5)):
+        names = {"make": ["tag", "text", "tail", "attrib", "settag", "settext", "settail", "setattrib", "Element", "Sub", "init", "SubElement", "Element", "init", "SubElement"],
+                 "methods": ["clear", "copy", "iterall", "sizeof", "getstate", "setstate", "get", "bool", "len", "keys", "items", "makeelement", "repr", "set", "set", "attrib"],
+                 "deep": ["deepcopy", "deepcopy", "deepcopy", "copy", "settext", "attrib", "set"],
+                 "search": ["find", "findtext", "findall", "iterfind", "iter", "itertext"], "subs": ["getitem", "setitem", "setitem", "delitem", "len"]}
+        op = pick(names[group] if group != "mixed" else names["make"] + names["methods"] + names["subs"])
+        e = el()
+        new_el = lambda: ["r", pick(makes)] if makes and chance(0.3) else el()
+        ref = lambda: new_el() if chance(0.1) else some()
+        opt = lambda f: None if chance(0.4) else f()
+        ns = lambda: None if chance(0.6) else pick(dicts + [0, 0] + ints)
+        if op in ("Element", "Sub"):
+            a = [None, opt(lambda: pick(kws))] + [ref() if i != 1 else pick(dicts + [some()] if chance(0.5) else dicts) for i in range(pick([0, 1, 1, 1, 2, 2, 2, 3, 4]))]
+        elif op == "init":
+            a = [e, opt(lambda: pick(kws))] + [ref() if i != 1 else pick(dicts + [some()] if chance(0.5) else dicts) for i in range(pick([0, 1, 1, 1, 2, 2, 2, 3, 4]))]
+        elif op == "SubElement":
+            a = [None, opt(lambda: pick(kws))] + [(new_el() if chance(0.9) else some()) if i == 0 else ref() if i != 2 else pick(dicts + [some()] if chance(0.5) else dicts) for i in range(pick([0, 1, 2, 2, 2, 3, 3, 3, 4]))]
+        elif op in ("settag", "settext", "settail"):
+            a = [e, None if chance(0.1) else ref()]
+        elif op == "setattrib":
+            a = [e, None if chance(0.1) else pick(dicts) if chance(0.8) else some()]
+        elif op == "setstate":
+            a = [e, pick([i for i in anything if objs[i][:2] != ["dict", "dict"]])]
+        elif op in ("find", "findall", "iterfind"):
+            a = [e, ref() if chance(0.5) else pick(strs), ns()]
+        elif op == "findtext":
+            a = [e, ref() if chance(0.5) else pick(strs), opt(ref), ns()]
+        elif op == "get":
+            a = [e, ref(), opt(ref)]
+        elif op == "iter":
+            a = [e, opt(ref)]
+        elif op == "makeelement":
+            a = [e, ref(), pick([d for d in dicts if objs[d][1] in ("dict", "SubD")] or kws)]
+        elif op == "set":
+            a = [e, ref(), ref()]
+        elif op in ("getitem", "setitem", "delitem"):
+            key = pick(slices) if chance(0.5) else pick(ints + xs) if chance(0.85) else some()
+            a = [e, key] + ([(pick(values) if chance(0.6) else new_el() if chance(0.6) else some()) if objs[key][0] == "slice" or chance(0.1) else new_el() if chance(0.9) else some()] if op == "setitem" else []) if key >= 0 else [e, key] + ([new_el()] if op == "setitem" else [])
+        else:
+            a = [e]
+        if op in ("Element", "Sub", "SubElement", "copy", "makeelement"):
+            makes.append(n)
+        if op == "iterall":
+            op, a = "iter", [e, None]
+        ops.append([op] + a)
+    return {"mod": "textlibs", "fn": "etc." + group, "objs": objs, "els": els, "ops": ops, "strict": chance(0.3)}
+
+
+# Deeper than the 1000 levels of the model, so that all scripted calls are used up before the stack ends
+sys.setrecursionlimit(20000)
+
+if __name__ == "__main__":
+    main(gen_case, run_python)

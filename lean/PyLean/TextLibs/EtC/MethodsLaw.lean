@@ -28,7 +28,7 @@ def DeepcopyOfLaw (f : IO ω → (Obj → Obj → M ω Obj) → Obj → Obj → 
     (E.unique x s = true →
       (E.isDictExact x = true → ((∀ kv ∈ E.dictAt x s.w, E.isStrExact kv.1 = true ∧ E.isStrExact kv.2 = true) → z = E.copyDict x s) ∧ ((∃ kv ∈ E.dictAt x s.w, E.isStrExact kv.1 = false ∨ E.isStrExact kv.2 = false) → General)) ∧
       (E.isDictExact x = false → (isElemExact E x s = true → z = whole x memo s) ∧ (isElemExact E x s = false → General))))
-/-- One run over the children of `self` from the place `i` on, each copied by `dc`. The list of the children and its length are looked at anew before each one. `out` is the copies, or the exception; `n` is the number of places that the new element has. If the length has changed after a copy, it gets places for that length. -/
+/-- One run over the children of `self` from the place `i` on, each copied by `dc`. The list of the children and its length are looked at anew before each one. `out` is the copies, or the exception; `n` is the number of places that the new element has. If the length has changed after a copy, it gets places for that length. If its array was in the block and has to move for them, the copies made before are lost in C: `lost` says so, and the model makes no claim about what comes after it. -/
 inductive Copies (E : IO ω) (dc : Obj → Obj → M ω Obj) (self element memo : Obj) : Nat → Nat → S ω → Except Exc (List Obj) × S ω → Prop
   | stop {i n s} : (kids s self)[i]? = none → Copies E dc self element memo i n s (.ok [], s)
   | raises {i n s c e s'} : (kids s self)[i]? = some c → dc c memo s = (.error e, s') → Copies E dc self element memo i n s (.error e, s')
@@ -36,7 +36,9 @@ inductive Copies (E : IO ω) (dc : Obj → Obj → M ω Obj) (self element memo 
   | same {i n s c x s' r} : (kids s self)[i]? = some c → dc c memo s = (.ok x, s') → isElem x s' = true → ((s'.get self).extra = none ∨ (kids s' self).length = n) →
       Copies E dc self element memo (i + 1) n s' r → Copies E dc self element memo i n s (r.1.map (x :: ·), r.2)
   | other {i n s c x s' s'' r} : (kids s self)[i]? = some c → dc c memo s = (.ok x, s') → isElem x s' = true → (s'.get self).extra ≠ none → (kids s' self).length ≠ n →
-      resize element (kids s' self).length s' = (.ok (), s'') → Copies E dc self element memo (i + 1) (kids s' self).length s'' r → Copies E dc self element memo i n s (r.1.map (x :: ·), r.2)
+      resize element (kids s' self).length s' = (.ok (), s'') → (i = 0 ∨ ∀ y, (s'.get element).extra = some y → y.inline = false ∨ (kids s' self).length ≤ y.allocated) → Copies E dc self element memo (i + 1) (kids s' self).length s'' r → Copies E dc self element memo i n s (r.1.map (x :: ·), r.2)
+  | lost {i n s c x s' s'' y} : (kids s self)[i]? = some c → dc c memo s = (.ok x, s') → isElem x s' = true → (s'.get self).extra ≠ none → (kids s' self).length ≠ n →
+      resize element (kids s' self).length s' = (.ok (), s'') → i ≠ 0 → (s'.get element).extra = some y → y.inline = true → y.allocated < (kids s' self).length → Copies E dc self element memo i n s (.error undefinedC, s'')
 /-- What a loop with enough turns gives -/
 def Ends (f : Nat → Except Exc β × S ω) (z : Except Exc β × S ω) : Prop := ∃ m, ∀ n, m ≤ n → f n = z
 /-- The end of `__deepcopy__`: `memo[id(self)]` is set to the new element `a`, which is the answer. -/
@@ -214,12 +216,26 @@ theorem copies_run {E : IO ω} {dc} {self element memo : Obj} {i n s r} (h : Cop
       · exact v g.symm
     simp only [copyChildren, bind_run, now_run, childAt_eq, h, a, b, ite_run, Bool.true_eq_false, if_false, count_eq, if_neg this, hm k (by omega)]
     cases r.1 <;> simp [Except.map]
-  | @other i n s c x s' s'' r h a b g g' q _ ih =>
+  | @lost i n s c x s' s'' y h a b g g' q i0 hy h1 h2 =>
+    refine ⟨1, fun k hk done => ?_⟩
+    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    have : (s'.get self).extra.isSome = true ∧ n ≠ (kids s' self).length := ⟨Option.isSome_iff_ne_none.2 g, fun e => g' e.symm⟩
+    simp only [copyChildren, bind_run, now_run, childAt_eq, h, a, b, ite_run, Bool.true_eq_false, if_false, count_eq, if_pos this, q, forgets, hy, Option.any_some, h1, h2]
+    simp [Except.map, i0]
+  | @other i n s c x s' s'' r h a b g g' q w _ ih =>
     obtain ⟨m, hm⟩ := ih
     refine ⟨m + 1, fun k hk done => ?_⟩
     obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
     have : (s'.get self).extra.isSome = true ∧ n ≠ (kids s' self).length := ⟨Option.isSome_iff_ne_none.2 g, fun e => g' e.symm⟩
-    simp only [copyChildren, bind_run, now_run, childAt_eq, h, a, b, ite_run, Bool.true_eq_false, if_false, count_eq, if_pos this, q, hm k (by omega)]
+    have keep : ¬(forgets element (kids s' self).length s' = true ∧ i ≠ 0) := by
+      rintro ⟨u, v⟩
+      rcases w with w | w
+      · exact v w
+      · unfold forgets at u
+        cases hy : (s'.get element).extra with
+        | none => simp [hy] at u
+        | some y => rcases w y hy with w | w <;> simp [hy, w] at u; omega
+    simp only [copyChildren, bind_run, now_run, childAt_eq, h, a, b, ite_run, Bool.true_eq_false, if_false, count_eq, if_pos this, q, if_neg keep, hm k (by omega)]
     cases r.1 <;> simp [Except.map]
 theorem sizeOf_law : SizeOfLaw (ω := ω) sizeOf := by
   intro E self s b

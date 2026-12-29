@@ -1,0 +1,564 @@
+import PyLean.DiffCore
+import PyLean.TextLibs.EtC.Subs
+import PyLean.TextLibs.EtC.Iter
+
+/-!
+Difftest handler `etc.*` (`difftest/textlibs_etree_c.py`): a script of calls on elements, over a small world of str, bytes, int, list, tuple, dict and scripted objects. The world is written for the test only; the functions of the element are the mirrors.
+
+Numbers of objects: those of the case from 0 on; elements from 1000000 on (Element), from 2000000 on (the subclass `Sub`); what the world makes from 2^40 on, with the kind in the last four bits; ints from 2^80 on; str from 2^100 on, with the text in the number.
+-/
+
+namespace PyLean.TextLibs.EtC
+open Lean PyLean PyLean.Diff
+
+inductive Act
+  | raise (n : Nat) | clear (e : Obj) | append (e c : Obj) | append4 (e c : Obj) | pop (e : Obj) | text (e v : Obj) | attrib (e v : Obj) | ret (v : Json)
+  deriving Inhabited
+inductive Desc
+  | none | str (l : List Nat) (sub : Bool) | bytes (l : List Nat) | int (n : Int) | list (sub : Bool) | tuple | dict (kind : String) | slice (a b c : Obj)
+  | x (acts : List (String × List Act)) | other
+  deriving Inhabited
+structure Wd where
+  cnt : Nat := 1
+  dicts : List (Obj × List (Obj × Obj)) := []
+  lists : List (Obj × List Obj) := []
+  /-- The lists and dicts whose repr is running -/
+  busy : List Obj := []
+  warns : Nat := 0
+  /-- Calls of scripted methods, and how deep the copies are -/
+  calls : Nat := 0
+  depth : Nat := 0
+  strict : Bool := false
+  /-- What the script itself holds -/
+  held : List Obj := []
+  deriving Inhabited
+def look {α : Type} (l : List (Obj × α)) (x : Obj) : Option α := (l.find? (·.1 == x)).map (·.2)
+def put {α : Type} (l : List (Obj × α)) (x : Obj) (v : α) : List (Obj × α) := (x, v) :: l.filter (·.1 != x)
+def bigStr : Nat := 2 ^ 100
+def strId (l : List Nat) : Obj := bigStr * l.foldl (fun a c => a * 2 ^ 21 + c) 1
+partial def strOf (x : Obj) : List Nat :=
+  let rec go (x : Nat) (l : List Nat) : List Nat := if x ≤ 1 then l else go (x / 2 ^ 21) (x % 2 ^ 21 :: l)
+  go (x / bigStr) []
+/-- Made objects: kind 0 a dict, 1 a list, 2 a tuple, 3 a frozendict, 4 a slice -/
+def madeId (k kind : Nat) : Obj := 2 ^ 40 + 16 * k + kind
+def intId (n : Int) : Obj := 2 ^ 80 + (n + 2 ^ 70).toNat
+def descOf (base : Array Desc) (x : Obj) : Desc :=
+  if h : x < base.size then base[x] else if x < 1000000 then .other else if x < 3000000 then .other
+  else if x ≥ bigStr then .str (strOf x) false else if x ≥ 2 ^ 80 then .int ((x : Int) - 2 ^ 80 - 2 ^ 70)
+  else match x % 16 with | 0 => .dict "dict" | 1 => .list false | 2 => .tuple | 4 => .slice 0 0 0 | _ => .dict "frozendict"
+def isE (x : Obj) : Bool := 1000000 ≤ x && x < 3000000
+def isSub (x : Obj) : Bool := 2000000 ≤ x && x < 3000000
+
+abbrev Mw := M Wd
+def getw : Mw Wd := now (·.w)
+def modw (f : Wd → Wd) : Mw Unit := modify fun s => { s with w := f s.w }
+def named (c t : String) : Exc := .py (.named c t)
+def mkDict (l : List (Obj × Obj)) : Mw Obj := do
+  let w ← getw; let i := madeId w.cnt 0
+  modw fun w => { w with cnt := w.cnt + 1, dicts := put w.dicts i l }; return i
+def mkFrozen (l : List (Obj × Obj)) : Mw Obj := do
+  let w ← getw; let i := madeId w.cnt 3
+  modw fun w => { w with cnt := w.cnt + 1, dicts := put w.dicts i l }; return i
+def mkList (kind : Nat) (l : List Obj) : Mw Obj := do
+  let w ← getw; let i := madeId w.cnt kind
+  modw fun w => { w with cnt := w.cnt + 1, lists := put w.lists i l }; return i
+def dictOfW (x : Obj) (w : Wd) : List (Obj × Obj) := (look w.dicts x).getD []
+def listOfW (x : Obj) (w : Wd) : List Obj := (look w.lists x).getD []
+
+def nameOf (D : Obj → Desc) (x : Obj) : String := if isSub x then "Sub" else if isE x then "xml.etree.ElementTree.Element" else match D x with
+  | .none => "NoneType" | .str _ s => if s then "SubS" else "str" | .bytes _ => "bytes" | .int _ => "int" | .list s => if s then "SubL" else "list" | .tuple => "tuple"
+  | .dict k => k | .slice .. => "slice" | .x _ => "X" | .other => "?"
+/-- The number of the places that hold `x`, over all that can be reached from what the script holds -/
+partial def refCount (s : S Wd) (x : Obj) : Nat :=
+  let sons (y : Obj) : List Obj := if isE y then let e := s.get y; [e.tag, e.text.obj, e.tail.obj] ++ (e.extra.bind (·.attrib)).toList ++ kids s y else listOfW y s.w ++ (dictOfW y s.w).flatMap fun p => [p.1, p.2]
+  let rec go (todo seen : List Obj) (n : Nat) : Nat := match todo with
+    | [] => n
+    | y :: todo => let n := if y = x then n + 1 else n
+      if seen.contains y || !(isE y || 2 ^ 40 ≤ y && y < 2 ^ 80 || y < 1000000) then go todo seen n else go (sons y ++ todo) (y :: seen) n
+  go s.w.held [] 0
+/-- One script; its answer is the value of the last act. -/
+def runActs : List Act → Mw Json
+  | [] => pure .null
+  | .raise n :: _ => err (.user n)
+  | .clear e :: l => do upd e (fun y => { y with text := ⟨0, false⟩, tail := ⟨0, false⟩, extra := none }); runActs l
+  | .append e c :: l => do
+    resize e 1
+    upd e fun y => { y with extra := y.extra.map fun x => { x with children := x.children ++ [c] } }
+    runActs l
+  | .append4 e c :: l => do
+    if (← now (count e)) ≠ 4 then
+      resize e 1
+      upd e fun y => { y with extra := y.extra.map fun x => { x with children := x.children ++ [c] } }
+    runActs l
+  | .pop e :: l => do upd e (fun y => { y with extra := y.extra.map fun x => { x with children := x.children.dropLast } }); runActs l
+  | .text e v :: l => do upd e (fun y => { y with text := ⟨v, false⟩ }); runActs l
+  | .attrib e v :: l => do upd e (fun y => { y with extra := some { (y.extra.getD ⟨none, [], 4, true⟩) with attrib := some v } }); runActs l
+  | .ret v :: _ => pure v
+/-- One call of a scripted method; from the 101st on it raises, so that no search and no copy is endless. -/
+def runScript (l : List Act) : Mw Json := do
+  modw fun w => { w with calls := w.calls + 1 }
+  if (← getw).calls > 100 then err (.user 99) else runActs l
+def script (D : Obj → Desc) (x : Obj) (name : String) : Option (List Act) := match D x with | .x l => (l.find? (·.1 == name)).map (·.2) | _ => none
+
+/-- `==` of two keys of a dict, for keys whose `__eq__` runs no code of the case -/
+partial def keyEq (D : Obj → Desc) (w : Wd) (a b : Obj) : Bool := a == b || match D a, D b with
+  | .str l _, .str m _ => l == m
+  | .bytes l, .bytes m => l == m
+  | .int l, .int m => l == m
+  | .tuple, .tuple => let l := listOfW a w; let m := listOfW b w; l.length == m.length && (l.zip m).all fun (x, y) => keyEq D w x y
+  | _, _ => false
+partial def hash (D : Obj → Desc) (x : Obj) : Mw Unit := do
+  if isE x then return ()
+  match D x with
+  | .list _ | .dict "dict" | .dict "SubD" => err (typeError s!"unhashable type: '{nameOf D x}'")
+  | .tuple => (listOfW x (← getw)).forM (hash D)
+  | .dict _ => (dictOfW x (← getw)).forM fun (_, v) => hash D v
+  | .slice a b c => [a, b, c].forM (hash D)
+  | .x _ => match script D x "hash" with | some l => let _ ← runScript l; return () | none => return ()
+  | _ => return ()
+/-- The hash of a key; a TypeError gets the text of `dict_unhashable_type`. -/
+def keyHash (D : Obj → Desc) (what : String) (x : Obj) : Mw Unit := fun s => match hash D x s with
+  | (.error (.py (.typeError t)), s) => (.error (typeError s!"cannot use '{nameOf D x}' as a {what} ({t})"), s)
+  | r => r
+def setPair (D : Obj → Desc) (w : Wd) (l : List (Obj × Obj)) (k v : Obj) : List (Obj × Obj) :=
+  if l.any (fun p => keyEq D w p.1 k) then l.map fun p => if keyEq D w p.1 k then (p.1, v) else p else l ++ [(k, v)]
+def dset (D : Obj → Desc) (d k v : Obj) : Mw Unit := do
+  keyHash D "dict key" k
+  modw fun w => { w with dicts := put w.dicts d (setPair D w (dictOfW d w) k v) }
+partial def eqW (D : Obj → Desc) (a b : Obj) : Mw Bool := do
+  if a = b then return true
+  match script D a "eq", script D b "eq" with
+  | some l, _ => return (← runScript l) == .bool true
+  | none, some l => return (← runScript l) == .bool true
+  | none, none => do
+    let w ← getw
+    let rec go : List Obj → List Obj → Mw Bool
+      | x :: l, y :: m => do if (← eqW D x y) = true then go l m else return false
+      | _, _ => return true
+    if isE a ∨ isE b then return false
+    match D a, D b with
+    | .list _, .list _ | .tuple, .tuple => do
+      let l := listOfW a w; let m := listOfW b w
+      if l.length ≠ m.length then return false
+      go l m
+    | .dict _, .dict _ => do
+      let l := dictOfW a w; let m := dictOfW b w
+      if l.length ≠ m.length then return false
+      let rec pairs : List (Obj × Obj) → Mw Bool
+        | [] => return true
+        | (k, v) :: l => match m.find? fun p => keyEq D w p.1 k with
+          | none => return false
+          | some (_, v') => do if (← eqW D v v') = true then pairs l else return false
+      pairs l
+    | _, _ => return keyEq D w a b
+def hexd (n : Nat) (k : Nat) : String := let d := String.ofList (Nat.toDigits 16 n); String.ofList (List.replicate (k - d.length) '0') ++ d
+def reprStr (l : List Nat) (pre : String) : String :=
+  let q : Nat := if l.contains 39 && !l.contains 34 then 34 else 39
+  let one (c : Nat) : String := if c = q ∨ c = 92 then "\\" ++ String.singleton (Char.ofNat c) else if c = 10 then "\\n" else if c = 13 then "\\r" else if c = 9 then "\\t"
+    else if c < 32 ∨ c = 127 ∨ (pre = "b" ∧ c > 127) then "\\x" ++ hexd c 2 else String.singleton (Char.ofNat c)
+  pre ++ String.singleton (Char.ofNat q) ++ String.join (l.map one) ++ String.singleton (Char.ofNat q)
+def big : Int := 2 ^ 63
+/-- An int object as a number; `__index__` of a scripted object -/
+def index (D : Obj → Desc) (x : Obj) : Mw Int := match D x with
+  | .int n => pure n
+  | _ => do
+    let r ← runScript ((script D x "index").getD [])
+    match r with
+    | .num _ => return r.getInt?.toOption.getD 0
+    | _ => err (typeError "X.__index__() must return an int, not str")
+def spath (n : String) (D : Obj → Desc) (l : List Obj) : Mw Obj := match D (l.getLast?.getD 0) with
+  | .int _ => err (.user 77)
+  | _ => mkList 2 (strId (n.toList.map Char.toNat) :: l)
+def joinStr (sep : String) (l : List String) : String := String.intercalate sep l
+
+deriving instance Inhabited for Exc
+instance {ω α : Type} : Inhabited (M ω α) := ⟨err default⟩
+instance : Inhabited (IO Wd) := ⟨by constructor <;> first | exact default | exact fun _ => default | exact fun s => s | exact fun _ _ => default⟩
+
+mutual
+/-- `repr`, for a depth -/
+partial def reprW (base : Array Desc) (cfg : Nat) (x : Obj) : Mw String := do
+  let D := descOf base
+  if isE x then
+    let r ← reprOf (world base cfg) x false
+    return String.ofList ((strOf r).map Char.ofNat)
+  let guard (open_ : String) (m : Mw String) : Mw String := do
+    if (← getw).busy.contains x then return open_
+    modw fun w => { w with busy := x :: w.busy }
+    after m fun s => { s with w := { s.w with busy := s.w.busy.erase x } }
+  let items (l : List Obj) : Mw String := return joinStr ", " (← l.mapM (reprW base cfg))
+  let pairs : Mw String := do return joinStr ", " (← (dictOfW x (← getw)).mapM fun (k, v) => do return s!"{← reprW base cfg k}: {← reprW base cfg v}")
+  match D x with
+  | .none => return "None"
+  | .str l _ => return reprStr l ""
+  | .bytes l => return reprStr l "b"
+  | .int n => return toString n
+  | .list _ => if (listOfW x (← getw)).isEmpty then return "[]" else guard "[...]" do return "[" ++ (← items (listOfW x (← getw))) ++ "]"
+  | .tuple => do
+    let l := listOfW x (← getw)
+    if l.isEmpty then return "()" else guard "(...)" do return "(" ++ (← items l) ++ (if l.length = 1 then ",)" else ")")
+  | .dict "SubD" | .dict "dict" => if (dictOfW x (← getw)).isEmpty then return "{}" else guard "{...}" do return "{" ++ (← pairs) ++ "}"
+  | .dict n => if (dictOfW x (← getw)).isEmpty then return n ++ "()" else guard (n ++ "({...})") do return n ++ "({" ++ (← pairs) ++ "})"
+  | .slice a b c => return s!"slice({← reprW base cfg a}, {← reprW base cfg b}, {← reprW base cfg c})"
+  | .x _ => match script D x "repr" with
+    | some l => return (← runScript l).getStr?.toOption.getD "?"
+    | none => return "<X>"
+  | .other => return "?"
+/-- `copy.deepcopy(x, memo)` -/
+partial def deepW (base : Array Desc) (cfg : Nat) (x memo : Obj) : Mw Obj := do
+  let D := descOf base
+  let self := deepW base cfg
+  let w ← getw
+  match D x with
+  | .none | .str _ false | .bytes _ | .int _ => return x
+  | _ => pure ()
+  let key (x : Obj) : Obj := 2 ^ 95 + x
+  let memoGet (w : Wd) (x : Obj) : Option Obj := look (dictOfW memo w) (key x)
+  let memoSet (x y : Obj) : Mw Unit := modw fun w => { w with dicts := put w.dicts memo (put (dictOfW memo w) (key x) y) }
+  if let some y := memoGet w x then return y
+  let y ← if isE x then deepcopyImpl (world base cfg) (deepcopyOf (world base cfg) self) 1000 x memo else match D x with
+    | .list false => do
+      let y ← mkList 1 []
+      memoSet x y
+      for a in listOfW x w do
+        let b ← self a memo
+        modw fun w => { w with lists := put w.lists y (listOfW y w ++ [b]) }
+      pure y
+    | .tuple => do
+      let l := listOfW x w
+      let m ← l.mapM fun a => self a memo
+      match memoGet (← getw) x with
+      | some y => pure y
+      | none => if l == m then pure x else mkList 2 m
+    | .dict "dict" => do
+      let y ← mkDict []
+      memoSet x y
+      for (k, v) in dictOfW x w do
+        let v' ← self v memo
+        let k' ← self k memo
+        dset D y k' v'
+      pure y
+    | .dict "frozendict" => do
+      let mut l := []
+      for (k, v) in dictOfW x w do
+        let v' ← self v memo
+        let k' ← self k memo
+        keyHash D "dict key" k'
+        l := setPair D (← getw) l k' v'
+      match memoGet (← getw) x with
+      | some y => pure y
+      | none => mkFrozen l
+    | .slice a b c => do
+      for p in [a, b, c] do let _ ← self p memo
+      mkList 4 []
+    | .x _ => match script D x "deepcopy" with
+      | some l => do
+        match ← runScript l with
+        | .num n => pure n.mantissa.toNat
+        | _ => pure x
+      | none => pure x
+    | _ => pure x
+  if y ≠ x then
+    memoSet x y
+    memoSet memo 0
+  return y
+/-- The outside -/
+partial def world (base : Array Desc) (cfg : Nat) : IO Wd :=
+  let D := descOf base
+  let isD (x : Obj) (p : String → Bool) : Bool := !isE x && match D x with | .dict k => p k | _ => false
+  let chars (x : Obj) : List Nat := match D x with | .str l _ => l | .bytes l => l | _ => []
+  let isIdx (x : Obj) : Bool := !isE x && match D x with | .int _ => true | .x l => l.any (·.1 == "index") | _ => false
+  { none := 0
+    emptyStr := strId []
+    elementType := 900001
+    tpName := nameOf D
+    nameOfType := fun t => if t = 900001 then "xml.etree.ElementTree.Element" else "Sub"
+    fullName := fun x => if isSub x then "Sub" else nameOf D x
+    isAnyDict := fun x => isD x fun _ => true
+    isDict := fun x => isD x fun k => k == "dict" || k == "SubD"
+    isDictExact := fun x => isD x (· == "dict")
+    isList := fun x => !isE x && (D x matches .list _)
+    isListExact := fun x => !isE x && (D x matches .list false)
+    isStr := fun x => !isE x && (D x matches .str ..)
+    isStrExact := fun x => !isE x && (D x matches .str _ false)
+    isBytes := fun x => !isE x && (D x matches .bytes _)
+    chars := chars
+    dictAt := dictOfW
+    listAt := listOfW
+    newDict := mkDict []
+    newList := mkList 1
+    newTuple := mkList 2
+    newStr := fun t => pure (strId (t.toList.map Char.toNat))
+    buildDict := fun l => mkDict (l.map fun p => (strId (p.1.toList.map Char.toNat), p.2))
+    copyDict := fun x => do mkDict (dictOfW x (← getw))
+    copyAsDict := fun x => do mkDict (dictOfW x (← getw))
+    update := fun d k => modw fun w => { w with dicts := put w.dicts d ((dictOfW k w).foldl (fun l p => setPair D w l p.1 p.2) (dictOfW d w)) }
+    popAttrib := fun k => do
+      let l := dictOfW k (← getw)
+      let is (p : Obj × Obj) : Bool := chars p.1 == "attrib".toList.map Char.toNat
+      modw fun w => { w with dicts := put w.dicts k (l.filter fun p => !is p) }
+      return (l.find? is).map (·.2)
+    dictGet := fun d k => do
+      keyHash D (if isD d (fun k => k == "dict" || k == "SubD") then "dict key" else "frozendict key") k
+      let w ← getw
+      return ((dictOfW d w).find? fun p => keyEq D w p.1 k).map (·.2)
+    dictSet := fun d k v => if isD d (fun k => k == "dict" || k == "SubD") then dset D d k v else err (typeError s!"frozendict object does not support item assignment")
+    dictKeys := fun d => do mkList 1 ((dictOfW d (← getw)).map (·.1))
+    dictItems := fun d => do mkList 1 (← (dictOfW d (← getw)).mapM fun p => mkList 2 [p.1, p.2])
+    join := fun _ l => do
+      let l := listOfW l (← getw)
+      match l.zipIdx.find? fun p => isE p.1 || !(D p.1 matches .str ..) with
+      | some (x, i) => err (typeError s!"sequence item {i}: expected str instance, {nameOf D x} found")
+      | none => return strId (l.flatMap chars)
+    eq := eqW D
+    truth := fun x => do
+      if isE x then return !(kids (← now id) x).isEmpty
+      match D x with
+      | .none => return false
+      | .str l _ | .bytes l => return !l.isEmpty
+      | .int n => return n != 0
+      | .list _ | .tuple => return !(listOfW x (← getw)).isEmpty
+      | .dict _ => return !(dictOfW x (← getw)).isEmpty
+      | .x _ => match script D x "bool" with | some l => return (← runScript l) == .bool true | none => return true
+      | _ => return true
+    repr := reprW base cfg
+    address := fun _ => "0x000000000000"
+    warn := fun c t n => do
+      if (← getw).strict then err (named c t)
+      modw fun w => { w with warns := w.warns + (if n = 1 ∧ c = "DeprecationWarning" then 1 else 1000) }
+    path := fun n l => spath n D l
+    isIndex := isIdx
+    isSlice := fun x => !isE x && (D x matches .slice ..)
+    asSsize := fun x => do
+      let n ← index D x
+      if n < -big ∨ n ≥ big then err (.py (.indexError s!"cannot fit '{nameOf D x}' into an index-sized integer")) else return n
+    unpack := fun x => match D x with
+      | .slice a b c => do
+        let part (y : Obj) (d : Int) : Mw Int := if y = 0 ∨ (D y matches .none) then pure d else if isIdx y then return max (-big) (min (big - 1) (← index D y))
+          else err (typeError "slice indices must be integers or have an __index__ method")
+        let step ← part c 1
+        if step = 0 then err (.py (.valueError "slice step cannot be zero"))
+        let step := if step < -(big - 1) then -(big - 1) else step
+        let start ← part a (if step < 0 then big - 1 else 0)
+        let stop ← part b (if step < 0 then -big else big - 1)
+        return (start, stop, step)
+      | _ => pure (0, 0, 1)
+    fast := fun x t => do
+      if isE x then return kids (← now id) x
+      match D x with
+      | .list _ | .tuple => return listOfW x (← getw)
+      | .str l _ => return l.map fun c => strId [c]
+      | .bytes l => return l.map fun c => intId (c : Nat)
+      | .dict _ => return (dictOfW x (← getw)).map (·.1)
+      | .x _ => match script D x "iter" with
+        | some l => match ← runScript l with
+          | .arr a => return a.toList.map fun v => v.getNat?.toOption.getD 0
+          | _ => return []
+        | none => err (typeError t)
+      | _ => err (typeError t)
+    append := fun l x => modw fun w => { w with lists := put w.lists l (listOfW l w ++ [x]) }
+    enter := fun _ => do
+      if (← getw).depth ≥ 1000 then err (.py (.named "RecursionError" "")) else modw fun w => { w with depth := w.depth + 1 }
+    leave := fun s => { s with w := { s.w with depth := s.w.depth - 1 } }
+    unique := fun x s => refCount s x == 1
+    deepcopy := some 900010
+    call := fun _ l => deepW base cfg (l.getD 0 0) (l.getD 1 0)
+    idOf := fun x => pure (2 ^ 95 + x)
+    basicSize := fun _ => 0 }
+end
+
+/-! ### The case -/
+def refOf (j : Json) : Obj := match j with
+  | .num n => if n.mantissa < 0 then (if n.mantissa < -1000 then 2000000 + ((-n.mantissa).toNat - 1001) else 1000000 + ((-n.mantissa).toNat - 1)) else n.mantissa.toNat
+  | _ => 0
+def actOf (j : Json) : Act := match j with
+  | .arr #[.str "raise", n] => .raise (n.getNat?.toOption.getD 0)
+  | .arr #[.str "clear", e] => .clear (refOf e)
+  | .arr #[.str "append", e, c] => .append (refOf e) (refOf c)
+  | .arr #[.str "append4", e, c] => .append4 (refOf e) (refOf c)
+  | .arr #[.str "pop", e] => .pop (refOf e)
+  | .arr #[.str "text", e, c] => .text (refOf e) (refOf c)
+  | .arr #[.str "attrib", e, c] => .attrib (refOf e) (refOf c)
+  | .arr #[.str "ret", v] => .ret v
+  | .arr #[.str "retref", v] => .ret (toJson (refOf v))
+  | .arr #[.str "retrefs", .arr v] => .ret (.arr (v.map fun x => toJson (refOf x)))
+  | _ => .raise 0
+def nats (j : Json) : List Nat := match j with | .arr a => a.toList.map fun x => x.getNat?.toOption.getD 0 | _ => []
+def refs (j : Json) : List Obj := match j with | .arr a => a.toList.map refOf | _ => []
+def pairsOf (j : Json) : List (Obj × Obj) := match j with
+  | .arr a => a.toList.map fun p => match p with | .arr #[k, v] => (refOf k, refOf v) | _ => (0, 0)
+  | _ => []
+def descIn (j : Json) : Desc := match j with
+  | .arr #[.str "none"] => .none
+  | .arr #[.str "str", l, .bool s] => .str (nats l) s
+  | .arr #[.str "bytes", l] => .bytes (nats l)
+  | .arr #[.str "int", .str n] => .int (n.toInt?.getD 0)
+  | .arr #[.str "list", _, .bool s] => .list s
+  | .arr #[.str "tuple", _] => .tuple
+  | .arr #[.str "dict", .str k, _] => .dict k
+  | .arr #[.str "slice", a, b, c] => .slice (refOf a) (refOf b) (refOf c)
+  | .arr #[.str "x", o] => .x (match o with | .obj m => m.toList.map fun (k, v) => (k, match v with | .arr a => a.toList.map actOf | _ => []) | _ => [])
+  | _ => .other
+
+/-- The state at the end as JSON; an object has the number of its first place. -/
+partial def ser (D : Obj → Desc) (s : S Wd) (x : Obj) (seen : Array Obj) : Json × Array Obj :=
+  let many (l : List Obj) (seen : Array Obj) : Array Json × Array Obj := l.foldl (fun (out, seen) y => let (j, seen) := ser D s y seen; (out.push j, seen)) (#[], seen)
+  if !isE x && (match D x with | .none | .str .. | .bytes _ | .int _ => true | _ => false) then
+    (match D x with
+      | .none => .null
+      | .str l sub => .arr #[if sub then "S" else "s", toJson l]
+      | .bytes l => .arr #["b", toJson l]
+      | .int n => .arr #["i", toJson (toString n)]
+      | _ => .null, seen)
+  else match seen.findIdx? (· == x) with
+    | some i => (.arr #["#", toJson i], seen)
+    | none =>
+      let seen := seen.push x
+      if isE x then
+        let e := s.get x
+        let (a, seen) := many [e.tag, e.text.obj, e.tail.obj] seen
+        let (d, seen) := match e.extra with
+          | none => (toJson 0, seen)
+          | some y => match y.attrib with
+            | none => (toJson 1, seen)
+            | some d => ser D s d seen
+        let (k, seen) := many (kids s x) seen
+        (.arr (#[Json.str <| if isSub x then "E" else "e"] ++ a ++ #[d, .arr k, toJson (match e.extra with | none => 0 | some y => 64 + if y.inline then 0 else 8 * y.allocated)]), seen)
+      else match D x with
+        | .list sub => let (a, seen) := many (listOfW x s.w) seen; (.arr (#[Json.str <| if sub then "L" else "l"] ++ a), seen)
+        | .tuple => let (a, seen) := many (listOfW x s.w) seen; (.arr (#[Json.str "t"] ++ a), seen)
+        | .dict k => let (a, seen) := many ((dictOfW x s.w).flatMap fun p => [p.1, p.2]) seen; (.arr (#[toJson k] ++ a), seen)
+        | .slice .. => (.arr #["sl"], seen)
+        | .x _ => (.arr #["x"], seen)
+        | _ => (.arr #["?"], seen)
+
+inductive Res
+  | obj (x : Obj) | js (j : Json)
+def excJ : Exc → Json
+  | .py e => .arr #["exc", toJson e.className, toJson e.message]
+  | .user n => .arr #["exc", "Boom", toJson (toString n)]
+/-- One call. The mirrors of the first and the second group -/
+def callOf (E : IO Wd) (op : String) (a : List (Option Obj)) (n : Nat) : Mw Res := do
+  let r (i : Nat) : Obj := (a.getD i none).getD 0
+  let o (i : Nat) : Option Obj := a.getD i none
+  let obj (m : Mw Obj) : Mw Res := do return .obj (← m)
+  let unit (m : Mw Unit) : Mw Res := do m; return .obj 0
+  let args : List Obj := (a.drop 2).filterMap id
+  /- `Element(...)` and `Sub(...)`: the type is called with a new dict of the keywords -/
+  let kw (d : Option Obj) : Mw (Option Obj) := match d with
+    | none => pure none
+    | some d => do if (dictOfW d (← getw)).isEmpty then return none else return some (← mkDict (dictOfW d (← getw)))
+  match op with
+  | "tag" => obj (tagGetter (r 0))
+  | "text" => obj (textGetter E (r 0))
+  | "tail" => obj (tailGetter E (r 0))
+  | "attrib" => obj (attribGetter E (r 0))
+  | "settag" => unit (tagSetter (r 0) (o 1))
+  | "settext" => unit (textSetter (r 0) (o 1))
+  | "settail" => unit (tailSetter (r 0) (o 1))
+  | "setattrib" => unit (attribSetter E (r 0) (o 1))
+  | "Element" => obj do
+    let k ← kw (o 1)
+    let x ← elementNew E 900001 args k
+    elementInit E x args k; return x
+  | "Sub" => obj do
+    let k ← kw (o 1)
+    let old ← now (·.next)
+    modify fun s => { s with next := 2000500 + n }
+    let x ← elementNew E 900002 args k
+    modify fun s => { s with next := old }
+    elementInit E x args k; return x
+  | "init" => unit do elementInit E (r 0) args (← kw (o 1))
+  | "SubElement" => obj do subelement E args (← kw (o 1))
+  | "clear" => obj (clear E (r 0))
+  | "copy" => obj (copy E (r 0))
+  | "deepcopy" => do
+    let memo ← E.newDict
+    let x ← deepcopyImpl E (deepcopyOf E fun x m => E.call 0 [x, m]) 1000 (r 0) memo
+    modw fun w => { w with lists := put w.lists 899999 [] }
+    let n := (dictOfW memo (← getw)).length
+    return .obj (← mkList 2 [x, intId n])
+  | "sizeof" => return .js (toJson (← sizeOf E (r 0)))
+  | "getstate" => obj (getState E (r 0))
+  | "setstate" => obj (setState E (fun _ _ => err (.user 0)) (r 0) (r 1))
+  | "find" => obj (find E 1000 (r 0) (r 1) (o 2))
+  | "findtext" => obj (findtext E 1000 (r 0) (r 1) (o 2) (o 3))
+  | "findall" => obj (findall E 1000 (r 0) (r 1) (o 2))
+  | "iterfind" => obj (iterfind E (r 0) (r 1) (o 2))
+  | "get" => obj (getKey E (r 0) (r 1) (o 2))
+  | "bool" => return .js (toJson (← bool E (r 0)))
+  | "len" => return .js (toJson (← length (r 0)))
+  | "keys" => obj (keys E (r 0))
+  | "items" => obj (items E (r 0))
+  | "makeelement" => obj (makeElement E (r 0) (r 1) (r 2))
+  | "repr" => obj (reprOf E (r 0) false)
+  | "set" => obj (setKey E (r 0) (r 1) (r 2))
+  | "getitem" => obj (subscr E (r 0) (r 1))
+  | "setitem" => unit (assSubscr E (r 0) (r 1) (o 2))
+  | "delitem" => unit (assSubscr E (r 0) (r 1) none)
+  | "iter" | "itertext" => obj do
+    let it ← if op = "iter" then iter E (r 0) (o 1) else itertext E (r 0)
+    let mut out := []
+    -- at most 60 answers
+    for _ in List.range 60 do
+      match ← next E it 100000 with
+      | none => return ← mkList 1 out.reverse
+      | some x => out := x :: out
+    mkList 1 out.reverse
+  | _ => return .js "?"
+def arr (j : Json) (k : String) : List Json := match j.getObjVal? k with | .ok (.arr a) => a.toList | _ => []
+def run (_fn : String) (j : Json) : Except String Json := do
+  let objs := arr j "objs"
+  let base := (objs.map descIn).toArray
+  let E := world base 0
+  let w : Wd := objs.zipIdx.foldl (fun w (o, i) => match o with
+    | .arr #[.str "list", l, _] => { w with lists := (i, refs l) :: w.lists }
+    | .arr #[.str "tuple", l] => { w with lists := (i, refs l) :: w.lists }
+    | .arr #[.str "dict", _, l] => { w with dicts := (i, pairsOf l) :: w.dicts }
+    | _ => w) { strict := (j.getObjVal? "strict").toOption == some (.bool true) }
+  -- a key that comes twice
+  let w := { w with dicts := w.dicts.map fun (i, l) => (i, l.foldl (fun l p => setPair (descOf base) w l p.1 p.2) []) }
+  let mut s : S Wd := { el := fun _ => none, it := fun _ => none, tb := fun _ => none, next := 1000000, reprs := [], w := w }
+  let els := arr j "els"
+  let idOf (i : Nat) (e : Json) : Obj := (if (e.getObjVal? "sub").toOption == some (.bool true) then 2000000 else 1000000) + i
+  for (e, i) in els.zipIdx do
+    let f (k : String) : Obj := refOf ((e.getObjVal? k).toOption.getD .null)
+    let b (k : String) : Bool := (e.getObjVal? k).toOption == some (.bool true)
+    let x := idOf i e
+    s := { s with next := x }
+    s := (elementNew E (if b "sub" then 900002 else 900001) [] none s).2
+    s := s.put x { s.get x with tag := f "tag", text := ⟨f "text", b "jt" && E.isListExact (f "text")⟩, tail := ⟨f "tail", b "jl" && E.isListExact (f "tail")⟩ }
+    match (e.getObjVal? "attrib").toOption with
+    | none | some .null => if b "extra" then s := (createExtra x none s).2
+    | some d => s := (attribSetter E x (some (refOf d)) s).2
+  for (e, i) in els.zipIdx do
+    for c in arr e "kids" do s := (addSubelement E (idOf i e) (refOf c) s).2
+  s := { s with next := 1001000, w := { s.w with held := els.zipIdx.map (fun (e, i) => idOf i e) ++ List.range objs.length } }
+  let mut out : Array Res := #[]
+  let mut results : Array Obj := #[]
+  for (op, n) in (arr j "ops").zipIdx do
+    match op with
+    | .arr a =>
+      let args : List (Option Obj) := a.toList.tail.map fun
+        | .null => none
+        | .arr #[.str "r", i] => some (results.getD (i.getNat?.toOption.getD 0) 0)
+        | r => some (refOf r)
+      let (r, s') := callOf E ((a.getD 0 .null).getStr?.toOption.getD "") args n s
+      s := s'
+      match r with
+      | .ok (.obj x) => out := out.push (.obj x); results := results.push x; s := { s with w := { s.w with held := x :: s.w.held } }
+      | .ok r => out := out.push r; results := results.push 0
+      | .error e => out := out.push (.js (excJ e)); results := results.push 0
+    | _ => pure ()
+  let mut seen : Array Obj := #[]
+  let mut res : Array Json := #[]
+  let D := descOf base
+  for r in out do
+    match r with
+    | .js x => res := res.push x
+    | .obj x => let (k, q) := ser D s x seen; res := res.push k; seen := q
+  let mut state : Array Json := #[]
+  for x in els.zipIdx.map (fun (e, i) => idOf i e) ++ List.range objs.length do
+    let (k, q) := ser D s x seen; state := state.push k; seen := q
+  return Json.mkObj [("ok", .arr #[.arr res, .arr state, toJson s.w.warns])]
+end PyLean.TextLibs.EtC

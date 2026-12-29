@@ -46,6 +46,10 @@ def deepcopyOf (whole : Obj → Obj → M ω Obj) (object memo : Obj) : M ω Obj
 where general : M ω Obj := match E.deepcopy with
   | none => err (.py (.named "RuntimeError" "deepcopy helper not found"))
   | some f => E.call f [object, memo]
+/-- C goes on with memory that was never written. The model says nothing about what comes then. -/
+def undefinedC : Exc := .py (.named "CUndefinedBehaviour" "a place of the array that was never written")
+/-- `element->extra->length` is 0 until all children are copied. So if the array has to move out of the block for `len` children, `element_resize` (:510-518) takes nothing along of what is in it. -/
+def forgets (element : Obj) (len : Nat) (s : S ω) : Bool := (s.get element).extra.any fun y => y.inline && decide (y.allocated < len)
 /-- The loop of :871-895: `i` children are done, and `done` is what `element->extra->children` has then. -/
 def copyChildren (dc : Obj → Obj → M ω Obj) (self element memo : Obj) : Nat → Nat → List Obj → Nat → M ω (List Obj)
   | 0, _, _, _ => err fuelOut
@@ -58,8 +62,10 @@ def copyChildren (dc : Obj → Obj → M ω Obj) (self element memo : Obj) : Nat
       else do
         let len ← now (count self)
         if (← now fun s => (s.get self).extra.isSome) = true ∧ expected ≠ len then do
+          let gone ← now (forgets element len)
           resize element len
-          copyChildren dc self element memo n (i + 1) (done ++ [child]) len
+          if gone = true ∧ i ≠ 0 then err undefinedC
+          else copyChildren dc self element memo n (i + 1) (done ++ [child]) len
         else copyChildren dc self element memo n (i + 1) (done ++ [child]) expected
 /-- `_elementtree_Element___deepcopy___impl` from :831 to :911 -/
 def deepcopyBody (dc : Obj → Obj → M ω Obj) (fuel : Nat) (self memo : Obj) : M ω Obj := do
