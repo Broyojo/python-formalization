@@ -9720,3 +9720,16 @@ os-environ	proven	Lib/os.py	_Environ.__init__,_Environ.__getitem__,_Environ.__se
 os-popen	proven	Lib/os.py	popen,_wrap_close.__init__,_wrap_close.close,_wrap_close.__enter__,_wrap_close.__exit__,_wrap_close.__getattr__,_wrap_close.__iter__,fdopen,PathLike.__fspath__,PathLike.__subclasshook__,process_cpu_count
 os-paths	proven	Lib/os.py	_fspath,_check_bytes,_fscodec,_create_environ_mapping,reload_environ
 os-start	proven	Lib/os.py	_exists,_get_exports_list,_add
+mathint-cmath-functions	proven	Modules/cmathmodule.c	if,cmath_sqrt_impl,cmath_acos_impl,cmath_acosh_impl,cmath_asinh_impl,cmath_asin_impl,cmath_atanh_impl,cmath_atan_impl,cmath_cosh_impl,cmath_cos_impl,cmath_sinh_impl,cmath_sin_impl,cmath_tanh_impl,cmath_tan_impl,cmath_exp_impl,c_log,cmath_log10_impl,cmath_log_impl,cmath_rect_impl,cmath_exec
+os-walk	proven	Lib/os.py	walk,_fwalk,fwalk
+xmlrpc-values	proven	Lib/xmlrpc/client.py	escape,ProtocolError.__init__,ProtocolError.__repr__,Fault.__init__,Fault.__repr__
+xmlrpc-datetime	proven	Lib/xmlrpc/client.py	_iso8601_format,_strftime,DateTime.__init__,DateTime.make_comparable,DateTime.__lt__,DateTime.__le__,DateTime.__gt__,DateTime.__ge__,DateTime.__eq__,DateTime.timetuple,DateTime.__str__,DateTime.__repr__,DateTime.decode,DateTime.encode,_datetime,_datetime_type
+xmlrpc-binary	proven	Lib/xmlrpc/client.py	Binary.__init__,Binary.__str__,Binary.__eq__,Binary.decode,Binary.encode,_binary
+xmlrpc-expatparser	proven	Lib/xmlrpc/client.py	ExpatParser.__init__,ExpatParser.feed,ExpatParser.close
+xmlrpc-marshaller	proven	Lib/xmlrpc/client.py	Marshaller.__init__,Marshaller.dumps,Marshaller.__dump,Marshaller.dump_nil,Marshaller.dump_bool,Marshaller.dump_long,Marshaller.dump_double,Marshaller.dump_unicode,Marshaller.dump_bytes,Marshaller.dump_array,Marshaller.dump_struct,Marshaller.dump_datetime,Marshaller.dump_instance
+xmlrpc-unmarshaller	proven	Lib/xmlrpc/client.py	Unmarshaller.__init__,Unmarshaller.close,Unmarshaller.getmethodname,Unmarshaller.xml,Unmarshaller.start,Unmarshaller.data,Unmarshaller.end,Unmarshaller.end_dispatch
+xmlrpc-unmarshaller-ends	proven	Lib/xmlrpc/client.py	Unmarshaller.end_nil,Unmarshaller.end_boolean,Unmarshaller.end_int,Unmarshaller.end_double,Unmarshaller.end_bigdecimal,Unmarshaller.end_string,Unmarshaller.end_array,Unmarshaller.end_struct,Unmarshaller.end_base64,Unmarshaller.end_dateTime,Unmarshaller.end_value,Unmarshaller.end_params,Unmarshaller.end_fault,Unmarshaller.end_methodName
+xmlrpc-packets	proven	Lib/xmlrpc/client.py	getparser,dumps,loads
+xmlrpc-gzip	proven	Lib/xmlrpc/client.py	gzip_encode,gzip_decode,GzipDecodedResponse.__init__,GzipDecodedResponse.close
+xmlrpc-multicall	proven	Lib/xmlrpc/client.py	_MultiCallMethod.__init__,_MultiCallMethod.__getattr__,_MultiCallMethod.__call__,MultiCallIterator.__init__,MultiCallIterator.__getitem__,MultiCall.__init__,MultiCall.__repr__,MultiCall.__getattr__,MultiCall.__call__
+xmlrpc-method	proven	Lib/xmlrpc/client.py	_Method.__init__,_Method.__getattr__,_Method.__call__
