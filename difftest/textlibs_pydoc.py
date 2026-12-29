@@ -11,6 +11,7 @@ import importlib
 import inspect
 import tokenize
 import types
+import urllib.request
 import warnings
 from annotationlib import Format
 
@@ -27,6 +28,10 @@ doc_val = DT.val
 
 
 def val(x):
+    if "known" in vars(type(x)):  # before all questions about its class, which are calls
+        return {"m": x.known} if x.known else {"o": x.n}
+    if type(x) is Row:
+        return [{"m": "tuple"}, *(val(v) for v in x)]
     if x is Format.STRING:
         return {"m": "Format.STRING"}
     if isinstance(x, Tokens):
@@ -680,8 +685,562 @@ def op_resolve(w):
     return Left([t], *left), None, [], run
 
 
+# ---- HTMLRepr and HTMLDoc
+
+
+class Fn(Ob):
+    """An object that is called"""
+
+    def __call__(self, *a):
+        return self.w.call("call", (self, *a), {}, self.gives.get("()"))
+
+
+class Classy(Kept):
+    """An object that is asked for its class, and whose attributes are never those of its type"""
+    known = None
+    __module__, __doc__ = once("__module__"), once("__doc__")
+    __class__ = once("__class__")
+
+    def __getattr__(self, n):
+        if n == "__class__":
+            raise self.__dict__.pop("lost")
+        return super().__getattr__(n)
+
+
+def marked(name, f):
+    """The function f under this name"""
+    return type("F", (), {"known": name, "n": 0, "__call__": lambda self, *a, **k: f(*a, **k)})()
+
+
+def make_self(base, w, gives):
+    """An instance whose methods with a name in gives are calls"""
+    c = type(base.__name__, (base,), {"known": "self"})
+    h = c.__new__(c)
+    for n, g in gives.items():
+        setattr(h, n, marked("self." + n, w.fn("self." + n, g)))
+    return h
+
+
+MARKUP = ["<b>", "&amp;", "a", "é", "", "x\ny", "<a href='#'>q</a>"]
+
+
+def text_(w):
+    return w.rng.choice(MARKUP)
+
+
+def echo(w, name, odd=.2):
+    """A method that mostly gives its text back"""
+    return marked(name, lambda t: w.call(name, (t,), {}, lambda w: t if isinstance(t, str) and w.rng.random() > odd else text_(w)))
+
+
+class Row(DT.Tup):
+    """A tuple whose text is a call of str"""
+
+    def __str__(self):
+        return self.w.call("str", (self,), {}, lambda w: P.word(w.rng))
+
+
+def some_text(w):
+    """A value for a place in a text, now and then a tuple"""
+    if w.rng.random() < .06:
+        t = Row(told(w) for _ in range(w.rng.choice([0, 1, 1, 2])))
+        t.w = w
+        return t
+    return told(w) if w.rng.random() < .5 else text_(w)
+
+
+def html(w, **gives):
+    return make_self(D.HTMLDoc, w, gives)
+
+
+def small_limits(w, h, *names):
+    for n in names:
+        if w.rng.random() < .97:
+            setattr(h, n, w.rng.choice([100, 100, 7, 5, 0, True, None]))
+
+
+def op_htmlReprInit(w):
+    h = make_self(D.HTMLRepr, w, {})
+
+    class R:
+        __init__ = staticmethod(w.fn("Repr.__init__"))
+
+    def run():
+        with Patch((D, "Repr", R)):
+            return D.HTMLRepr.__init__(h)
+    return [], h, ["maxlist", "maxtuple", "maxdict", "maxstring", "maxother"], run
+
+
+def op_escape(w):
+    t = textish(w, pieces(w.rng, ["&", "<", ">", "&amp;", "a", " ", "\n", '"', "&lt;", "é"], 9))
+    return [t], None, [], lambda: D.HTMLRepr.escape(make_self(D.HTMLRepr, w, {}), t)
+
+
+def op_htmlRepr(w):
+    x, h = thing(w), make_self(D.HTMLRepr, w, {})
+
+    def run():
+        with Patch((D, "Repr", fake(repr=w.fn("Repr.repr")))):
+            return D.HTMLRepr.repr(h, x)
+    return [x], None, [], run
+
+
+class Long(Ob):
+    """An object with an id in its repr"""
+
+    def __repr__(self):
+        return self.w.call("repr", (self,), {}, lambda w: w.rng.choice(["<a.B object at 0x7f0012345678>", "<x at 0x123>", "é", "<" + "q" * 120 + " at 0xABCDEF012>>"]))
+
+
+def op_repr1(w):
+    r = w.rng
+    x, level = r.choice([thing(w), thing(w), Long(w), Long(w)]), r.choice([6, 0, None])
+    h = make_self(D.HTMLRepr, w, {})
+    h.escape = echo(w, "self.escape")
+    small_limits(w, h, "maxother")
+
+    def cls(w):
+        c = Kept(w)
+        c.gives["__name__"] = lambda w: r.choice(["str", "a b", " a  b\tc ", "", "é", " ", None, 3] if r.random() < .8 else ["\x1f", "a\u3000b"])
+        return c
+
+    def run():
+        with Patch((D, "type", w.fn("type", cls)), (D, "hasattr", w.fn("hasattr", truth)), (D, "getattr", w.fn("getattr", Fn, [AttributeError]))):
+            return D.HTMLRepr.repr1(h, x, level)
+    return [x, level], h, ["maxother"], run
+
+
+def op_reprString(w):
+    r = w.rng
+    x = textish(w, pieces(r, ["\\", "\\", "\\\\", "\\n", "\n", "\t", "'", '"', "\x00", "\x1f", "x41", "é", "\u2028", "\ud800", "a", "1", "u0041", "\U0001f600", "\U0010ffff", "\x7f", "&"], 10))
+    h = make_self(D.HTMLRepr, w, {})
+    odd = lambda w: pieces(r, ["\\", "\\", "\\x", "\\u", "1", "12", "\n", "n", "a", "\\\\", "'", "é", "\\0", "\\٣"], 9)
+    h.escape = marked("self.escape", lambda t: w.call("self.escape", (t,), {}, lambda w: t if r.random() < .6 else odd(w)))
+    small_limits(w, h, "maxstring")
+    return [x], h, ["maxstring"], lambda: D.HTMLRepr.repr_string(h, x, 0)
+
+
+def op_reprInstance(w):
+    r = w.rng
+
+    class Both(Classy, Long):
+        known = None
+        __module__, __doc__ = once("__module__"), once("__doc__")
+    x = thing(w)
+    if isinstance(x, Ob) or r.random() < .5:
+        x = Both(w)
+    if isinstance(type(x), type) and type(x) is Both:
+        def cls(w):
+            c = Kept(w)
+            c.gives["__name__"] = some_text
+            return c
+        x.gives["__class__"] = cls
+    h = make_self(D.HTMLRepr, w, {})
+    h.escape = echo(w, "self.escape")
+    small_limits(w, h, "maxstring")
+    w.bad = r.choice([.02, .3])
+    return [x], h, ["maxstring"], lambda: D.HTMLRepr.repr_instance(h, x, 0)
+
+
+def op_page(w):
+    a = [some_text(w), some_text(w)]
+    return a, None, [], lambda: D.HTMLDoc.page(html(w), *a)
+
+
+def op_heading(w):
+    t = some_text(w)
+    left, call = given(w, "extras", some=lambda w, n: w.rng.choice(["", None, 0, "x", some_text(w)]))
+    return Left([t], *left), None, [], lambda: call(D.HTMLDoc.heading, html(w), t)
+
+
+def op_section(w):
+    r = w.rng
+    a = [some_text(w) for _ in range(3)]
+
+    def some(w, n):
+        if n == "width":
+            return r.choice([0, 1, 3, 6, -1, True, None, "x"])
+        return r.choice([None, "", 0, some_text(w), some_text(w), some_text(w)])
+    left, call = given(w, "width", "prelude", "marginalia", "gap", some=some)
+    return Left(a, *left), None, [], lambda: call(D.HTMLDoc.section, html(w), *a)
+
+
+def op_bigSection(w):
+    a = [some_text(w), *(thing(w) for _ in range(w.rng.randrange(4)))]
+    h = html(w, section=text_)
+    return a, None, [], lambda: D.HTMLDoc.bigsection(h, *a)
+
+
+def op_preformat(w):
+    t = textish(w, pieces(w.rng, ["\t", "\t", " ", "\n", "\n", "\n\n", "a", "abcdefg", "\r", "é", "&", "\u3000"], 10))
+    h = html(w)
+    h.escape = echo(w, "self.escape")
+    return [t], None, [], lambda: D.HTMLDoc.preformat(h, t)
+
+
+def op_multicolumn(w):
+    l, p = [thing(w) for _ in range(w.rng.choice([0, 1, 2, 3, 4, 5, 6, 8, 9, 13]))], w.obj()
+    w.bad = w.rng.choice([0, 0, .05])
+    f = lambda x: w.call("call", (p, x), {}, text_)
+    return [l, p], None, [], lambda: D.HTMLDoc.multicolumn(html(w), l, f)
+
+
+def op_grey(w):
+    t = some_text(w)
+    return [t], None, [], lambda: D.HTMLDoc.grey(html(w), t)
+
+
+class Links(Ob):
+    """A mapping that is asked"""
+
+    def __contains__(self, k):
+        return bool(self.w.call("in", (k, self), {}, lambda w: w.rng.random() < .4))
+
+    def __getitem__(self, k):
+        return self.w.call("getitem", (self, k), {}, told, [KeyError])
+
+
+def op_nameLink(w):
+    r = w.rng
+    n = r.choice(["a", "b", "é", "", "x" * 90])
+    ds = [Links(w) if r.random() < .3 else {k: told(w) for k in r.sample(["a", "b", "c", "é", ""], r.randrange(4))} for _ in range(r.randrange(5))]
+    return [n, *ds], None, [], lambda: D.HTMLDoc.namelink(html(w), n, *ds)
+
+
+def mods(w, give):
+    return fake(modules=fake(get=w.fn("sys.modules.get", give)))
+
+
+def a_module(w):
+    m = Kept(w)
+    m.gives["__name__"] = told
+    return w.rng.choice([m, m, m, m, None])
+
+
+def op_classLink(w):
+    r = w.rng
+    o, m = of_module(w, [])
+    if isinstance(o, Kept):
+        o.gives["__name__"] = told
+
+    def run():
+        with Patch((D, "sys", mods(w, a_module)), (D, "hasattr", w.fn("hasattr", truth)), (D, "getattr", w.fn("getattr", lambda w: r.choice([o, o, o, thing(w)]))), (D, "classname", w.fn("classname", told))):
+            return D.HTMLDoc.classlink(html(w), o, m)
+    return [o, m], None, [], run
+
+
+def op_parentLink(w):
+    r = w.rng
+    o, m = of_module(w, ["f", "A.f", "A.B.f", "g.<locals>.f", ".f", "f.", "é.f", "", None])
+
+    def run():
+        with Patch((D, "sys", mods(w, a_module)), (D, "hasattr", w.fn("hasattr", lambda w: r.random() < .8)), (D, "getattr", w.fn("getattr", lambda w: r.choice([o, o, o, o, thing(w)]))), (D, "parentname", w.fn("parentname", told))):
+            return D.HTMLDoc.parentlink(html(w), o, m)
+    return [o, m], None, [], run
+
+
+def op_moduleLink(w):
+    o = Kept(w)
+    o.gives["__name__"] = told
+    o = w.rng.choice([o, o, o, o, None, 3, "x"])
+    return [o], None, [], lambda: D.HTMLDoc.modulelink(html(w), o)
+
+
+def op_modPkgLink(w):
+    r = w.rng
+    i = [some_text(w), r.choice(["", "", None, "p", "é.q", Said(w)]), truth(w), truth(w)]
+    h = html(w, grey=text_)
+    return [i], None, [], lambda: D.HTMLDoc.modpkglink(h, i)
+
+
+def op_fileLink(w):
+    a = [told(w), told(w)]
+    return a, None, [], lambda: D.HTMLDoc.filelink(html(w), *a)
+
+
+MARKS = ["http://", "https://", "ftp://", "http://a.b/c", "https://x.y", "https://é/_", "http:/", "httpx://a", "://", "RFC", "RFC ", "RFC-", "RFC 12", "RFC0012", "RFC-0", "PEP 8", "PEP-0008", "PEP", "PEP 12345", "PEP \u0661\u0662", "self.", "self.x", "self.f(", "self", "f(", "f (", "(", ")", ".", ",", " ", " ", " ", "\n", "x", "ab", "é", "²", "/", "_", "1", "12", "-", "\u3000", "\xa0", '"', "&", "<", "~", "'"]
+
+
+def op_markup(w):
+    r = w.rng
+    t = pieces(r, MARKS, 12)
+    if r.random() < .01:
+        t += r.choice([" RFC ", " PEP-"]) + r.choice("019") * r.choice([4299, 4300, 4301, 5000])
+    t = textish(w, t, .03)
+    w.bad = r.choice([0, 0, .03])
+    h = html(w, namelink=text_)
+    h.escape = echo(w, "self.escape")
+
+    def some(w, n):
+        if n == "escape":
+            f = Fn(w)
+            f.gives["()"] = lambda w: r.choice([*MARKUP, 'a"b"'])
+            return r.choice([None, 0, "", f, f, f])
+        return r.choice([{}, {"a": "#a"}, w.obj()])
+    left, call = given(w, "escape", "funcs", "classes", "methods", some=some)
+    return Left([t], *left), None, [], lambda: call(D.HTMLDoc.markup, h, t)
+
+
+def op_formatTree(w):
+    r = w.rng
+    obs = [w.obj() for _ in range(3)]
+    parent = r.choice([None, *obs])
+
+    def entry():
+        k = r.random()
+        if k < .65:
+            return DT.Tup.of(w, r.choice([*obs, thing(w)]), DT.Tup.of(w, *r.choice([[], [parent], [parent], [r.choice(obs)], [parent, obs[0]], obs])))
+        return [w.obj() for _ in range(r.randrange(3))] if k < .92 else r.choice([None, 3, "x", w.obj()])
+    tree = [entry() for _ in range(r.randrange(6))]
+    if tree and r.random() < .7:
+        tree[0] = DT.Tup.of(w, obs[1], DT.Tup.of(w))
+    m = thing(w)
+    left, call = given(w, "parent", some=lambda w, n: parent)
+    h = html(w, classlink=text_, formattree=text_)
+    return Left([tree, m], *left), None, [], lambda: call(D.HTMLDoc.formattree, h, tree, m)
+
+
+def op_formatValue(w):
+    o = thing(w)
+    h = html(w, repr=text_, grey=text_)
+    return [o], None, [], lambda: D.HTMLDoc.formatvalue(h, o)
+
+
+def ignoring(w, *names, some):
+    """As given; when all are given by place there may be further arguments, which are given too"""
+    left, call = given(w, *names, some=some)
+    more = [thing(w) for _ in range(w.rng.randrange(3))] if P.LEFT not in left else []
+    if more:
+        return left, more, lambda f, *first: f(*first, *left, *more)
+    return left, more, call
+
+
+def a_name(w, n):
+    return w.rng.choice([None, "", some_text(w), some_text(w)]) if n == "name" else thing(w)
+
+
+def op_docData(w):
+    o = thing(w)
+    left, more, call = ignoring(w, "name", "mod", "cl", some=a_name)
+    h = html(w, markup=text_)
+    h.preformat = marked("self.preformat", None)
+
+    def run():
+        with Patch((D, "getdoc", w.fn("getdoc", doc_text))):
+            return call(D.HTMLDoc.docdata, h, o)
+    return Left([o, *more], *left), None, [], run
+
+
+def op_docOther(w):
+    o = thing(w)
+    left, more, call = ignoring(w, "name", "mod", some=a_name)
+    h = html(w, repr=text_)
+    return Left([o, *more], *left), None, [], lambda: call(D.HTMLDoc.docother, h, o)
+
+
+def a_class(w, names=("A", "B", "é")):
+    """A class: its name is a text"""
+    c = Classy(w)
+    r = w.rng
+    c.gives = {"__name__": lambda w: r.choice(names), "__qualname__": lambda w: r.choice(["A", "g.<locals>.A"]), "__module__": lambda w: r.choice(["m", "m", "n", None])}
+    return c
+
+
+def op_docRoutine(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, 0, .05])
+    real = r.choice(["f", "f", "é", "<lambda>", "<lambda>"])
+    cl = r.choice([None, a_class(w), a_class(w)])
+    o = Kept(w)
+
+    def its_self(w):
+        c = Classy(w)
+        c.gives["__class__"] = Ob
+        return r.choice([cl, cl, c, c, None, 3, "x", True])
+    o.gives = {"__name__": lambda w: real, "__self__": its_self, "__objclass__": lambda w: r.choice([cl, home, Ob(w)]), "__module__": lambda w: r.choice(["m", "m", "n", None]), "__qualname__": lambda w: r.choice(["A." + real, "A." + real, real, None]),
+               "__annotations__": lambda w: r.choice([{}, {"return": 1}, None])}
+    home = r.choice([None, cl, a_class(w)])
+    if r.random() < .03:
+        o = r.choice([None, 3, "x"])
+
+    def some(w, n):
+        return {"name": lambda: r.choice([None, "", real, real, "g", "é"]), "mod": lambda: thing(w), "cl": lambda: cl, "homecls": lambda: home}.get(n, lambda: r.choice([{}, {"a": "#a"}, w.obj()]))()
+    left, call = given(w, "name", "mod", "funcs", "classes", "methods", "cl", "homecls", some=some)
+    h = html(w, classlink=text_, parentlink=lambda w: r.choice([None, "", "x", "é", Said(w), 3]), grey=text_, markup=text_)
+    h.escape = echo(w, "self.escape")
+    h.preformat = marked("self.preformat", None)
+    yes = lambda p: lambda w: r.random() < p if r.random() < .9 else truth(w)
+    ins = fake(**{n: w.fn("inspect." + n, yes(p)) for n, p in {"isclass": .4, "ismethoddescriptor": .3, "ismethodwrapper": .1, "isfunction": .8, "iscoroutinefunction": .1, "isasyncgenfunction": .1, "isroutine": .9}.items()}, getattr_static=w.fn("inspect.getattr_static", lambda w: r.choice([o, o, [], Ob(w)])))
+    func = Kept(w)
+    if isinstance(o, Kept):
+        func.gives = o.gives
+
+    def run():
+        with Patch((D, "inspect", ins), (D, "_is_bound_method", w.fn("_is_bound_method", yes(.4))), (D, "getattr", w.fn("getattr", lambda w: r.choice([None, func, func]))), (D, "getdoc", w.fn("getdoc", doc_text)),
+                   (D, "_getargspec", w.fn("_getargspec", lambda w: r.choice([None, "", "()", "(a, b)", "(a, b)", "(", "x<y>"])))):
+            return call(D.HTMLDoc.docroutine, h, o)
+    return Left([o], *left), None, [], run
+
+
+def names_of(w, n=4):
+    return [w.rng.choice(["a", "b", "c", "é", "__x__", "A", "q" * 90]) for _ in range(w.rng.randrange(n))]
+
+
+def inspecting_module(w, o, members):
+    ins = {n: marked("inspect." + n, w.fn("inspect." + n, truth)) for n in ("ismodule", "isclass", "isroutine", "isbuiltin", "isfunction")}
+
+    def getmembers(x, p):
+        return w.call("inspect.getmembers", (x, p), {}, lambda w: members(w, val(p)["m"]))
+    return ins | {"getmembers": getmembers}
+
+
+def op_docModule(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, 0, .02])
+    o = Kept(w)
+    name = r.choice(["m", "a.b", "a.b.c", "", "a..b", "é"])
+    many = r.choice([0, .5, 1])
+
+    def base(w):
+        b = Kept(w)
+        b.gives = {"__name__": lambda w: r.choice(["a", "B", "é"]), "__module__": lambda w: r.choice([name, "n", "n", "é.x"])}
+        bases.append(b)
+        return b
+    bases = []
+
+    def value(w):
+        c = Kept(w)
+        c.gives["__bases__"] = lambda w: tuple(r.choice([*bases, base(w)]) for _ in range(r.randrange(3)))
+        return c
+    kept = []
+
+    def members(w, kind):
+        if kind == "isdata":
+            return [(n, thing(w)) for n in names_of(w)]
+        l = [(n, value(w)) for n in names_of(w)] if r.random() < many else []
+        if kind == "inspect.isroutine" and r.random() < .1:
+            l += [("z", r.choice([1, True, "a", "z", None])) for _ in range(r.randrange(3))]
+        if l and r.random() < .2:  # one object under two names
+            l.append(("zz", l[0][1]))
+        kept.extend(l)
+        return l
+    o.gives = {"__name__": lambda w: name if r.random() < .98 else r.choice([None, 3]), "__all__": lambda w: r.choice([None, None, ["a", "b"], []]), "__date__": told, "__path__": thing, "__author__": told, "__credits__": told}
+    h = html(w, _get_version=lambda w: r.choice([None, None, "", 0, "1.2", "é", "$Revision: 1.2 $", "$Revision: $", "$Revision:  \t3\n$", "$Revision: 1", "x$", 3, True, ["1", "2"]]), getdocloc=lambda w: r.choice([None, None, "", "u", Said(w)]), filelink=text_, heading=text_,
+             markup=text_, multicolumn=text_, bigsection=text_, formattree=text_, document=text_)
+    h.escape = marked("self.escape", lambda t: w.call("self.escape", (t,), {}, lambda w: t if isinstance(t, str) else text_(w)))
+    h.preformat, h.modpkglink = marked("self.preformat", None), marked("self.modpkglink", None)
+
+    def get(x, n):
+        return w.call("getattr", (x, n), {}, lambda w: r.choice([*bases, *bases, thing(w)]) if bases else thing(w))
+    ins = inspecting_module(w, o, members) | {"getabsfile": w.fn("inspect.getabsfile", lambda w: "/a/b.py", [TypeError]), "getmodule": w.fn("inspect.getmodule", lambda w: r.choice([o, o, o, None, 0, Ob(w)])), "getclasstree": w.fn("inspect.getclasstree", lambda w: [Ob(w)])}
+    pack = lambda w: [(Ob(w), r.choice(["a", "b", "ab", "", "é", "B"]), r.random() < .5) for _ in range(r.randrange(6))]
+    left, more, call = ignoring(w, "name", "mod", some=lambda w, n: thing(w))
+
+    def run():
+        with Patch((D, "inspect", fake(**ins)), (D, "hasattr", w.fn("hasattr", truth)), (D, "getattr", get), (D, "getdoc", w.fn("getdoc", doc_text)), (D, "visiblename", w.fn("visiblename", lambda w: r.choice([True, True, True, 1, False, 0]))), (D, "sys", mods(w, lambda w: r.choice([Ob(w), Ob(w), Ob(w), None]))),
+                   (D, "pkgutil", fake(iter_modules=w.fn("pkgutil.iter_modules", pack))), (urllib.request, "pathname2url", w.fn("urllib.request.pathname2url", lambda w: "/a/b.py", [TypeError, OSError]))):
+            return call(D.HTMLDoc.docmodule, h, o)
+    return Left([o, *more], *left), None, [], run
+
+
+def the_lambda(h):
+    """The function that docmodule gives to multicolumn for the modules of a module"""
+    got = []
+    o = fake(__name__="m")
+    page = type("H", (D.HTMLDoc,), {"multicolumn": lambda self, l, f: got.append(f) or "", "modulelink": lambda self, o: h.modulelink(o)})()
+    with Patch((D, "inspect", fake(getabsfile=lambda o: "f", ismodule=0, isclass=1, isroutine=2, getmembers=lambda o, p: [("x", o)] if p == 0 else [])), (D, "getdoc", lambda o: "")):
+        page.docmodule(o)
+    return got[0]
+
+
+def op_moduleItem(w):
+    t = [thing(w), thing(w)]
+    f = the_lambda(html(w, modulelink=text_))
+    return [t], None, [], lambda: f(t)
+
+
+class Hashed(Kept):
+    """An object that is asked for its hash"""
+    known = None
+    __module__, __doc__ = once("__module__"), once("__doc__")
+
+    def __hash__(self):
+        self.w.call("hash", (self,), {}, 1, [TypeError])
+        return self.n
+
+
+class Root(Kept):
+    """The class object"""
+    known = "object"
+    __module__, __doc__ = once("__module__"), once("__doc__")
+
+
+def op_docClass(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, 0, .03])
+    root = Root(w)
+    o = root if r.random() < .08 else a_class(w)
+    real = r.choice(["A", "é", "a"])
+    links = [a_class(w) for _ in range(3)]
+    o.gives = {"__name__": lambda w: real, "__module__": lambda w: r.choice(["m", "n"]), "__bases__": lambda w: tuple(r.choice([*links, root]) for _ in range(r.randrange(3)))}
+    line = r.choice([[o, root], [o, root], [o, links[0], root], [o, *links, root], [o], [o, root, links[1]], []])
+    odd = r.random() < .05
+
+    def value(w):
+        k = r.random()
+        if k < .3:
+            return Hashed(w)
+        if k < .4:
+            return DT.Tup.of(w, *(r.choice([1, "a", Hashed(w), [], DT.Tup.of(w, Hashed(w))]) for _ in range(r.randrange(3))))
+        return r.choice([None, 0, 1, True, False, "a", "b", "é", [], [1], {}, {"a": 1}])
+
+    def attrs(w):
+        return [(r.choice(["a", "b", "c", "é", "_x", "B"]), r.choice(["method", "class method", "static method", "readonly property", "data descriptor", "data"] + ["other", ""] * odd), r.choice([o, o, *(line or [o]), root, links[2]]), value(w)) for _ in range(r.choice([0, 1, 2, 4, 7]))]
+
+    def get(x, n, *d):
+        return w.call("getattr", (x, n, *d), {}, (lambda w: r.choice([[], [], ["b", "a"], None])) if n == "_fields" else value)
+
+    def some(w, n):
+        return {"name": lambda: r.choice([None, "", real, real, "g", "é"]), "mod": lambda: thing(w)}.get(n, lambda: r.choice([{}, {"a": "#a"}, w.obj()]))()
+    left, more, call = ignoring(w, "name", "mod", "funcs", "classes", some=some)
+    h = html(w, classlink=text_, docdata=text_, document=text_, docother=text_, markup=text_, section=text_)
+    h.escape = echo(w, "self.escape")
+    h.preformat = marked("self.preformat", None)
+
+    def run():
+        with Patch((D, "inspect", fake(getmro=w.fn("inspect.getmro", lambda w: tuple(line)))), (D, "builtins", fake(object=root)), (D, "getattr", get), (D, "getdoc", w.fn("getdoc", doc_text)), (D, "visiblename", w.fn("visiblename", lambda w: r.choice([True, True, True, 1, False, 0]))),
+                   (D, "classify_class_attrs", w.fn("classify_class_attrs", attrs)), (D, "_getargspec", w.fn("_getargspec", lambda w: r.choice([None, "", "()", "(a, b)", "(a)"])))):
+            return call(D.HTMLDoc.docclass, h, o)
+    return Left([o, *more], *left), None, [], run
+
+
+class Shadow(Ob):
+    """The dict of the names that are hidden"""
+
+    def __contains__(self, k):
+        return bool(self.w.call("in", (k, self), {}, truth))
+
+    def __setitem__(self, k, v):
+        self.w.call("setitem", (self, k, v))
+
+
+def op_index(w):
+    r = w.rng
+    w.bad = r.choice([0, .05])
+    d = some_text(w)
+    left, call = given(w, "shadowed", some=lambda w, n: r.choice([None, Shadow(w), Shadow(w), Shadow(w)]))
+    h = html(w, multicolumn=text_, bigsection=text_)
+    h.modpkglink = marked("self.modpkglink", None)
+    pack = lambda w: [(Ob(w), r.choice(["a", "b", "ab", "", "é", "B", "\ud800", "a\udfff", "\ud7ff", "\ue000", "a", "b"]), r.random() < .5) for _ in range(r.randrange(8))]
+
+    def run():
+        with Patch((D, "pkgutil", fake(iter_modules=w.fn("pkgutil.iter_modules", pack)))):
+            return call(D.HTMLDoc.index, h, d)
+    return Left([d], *left), None, [], run
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
+WEIGHTS = {"docModule": 14, "docClass": 14, "docRoutine": 14, "markup": 12, "reprString": 5, "repr1": 4, "section": 4, "classLink": 3, "parentLink": 5, "formatTree": 4, "index": 3, "modPkgLink": 2, "multicolumn": 2, "nameLink": 2, "docData": 2, "reprInstance": 2, "sourceSynopsis": 7, "synopsis": 10, "importErr": 2, "importErrStr": 2, "importFile": 4, "safeImport": 9, "describe": 6, "locate": 5, "resolve": 2, "visible": 6, "allMethods": 2, "classify": 3, "sortAttrs": 4, "argSpec": 5, "getDoc": 3, "splitDoc": 3, "parentName": 3, "replace": 3, "stripId": 3, "cram": 2, "className": 2}
 
 
 def gen_case(rng):

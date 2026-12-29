@@ -14,13 +14,16 @@ def page (title contents : V) : M V := do
 def PageAt (title contents : V) (w : World) (s : S) (y : R V) : Prop := Str title w s y fun t s => Str contents w s y fun c s =>
   y = (.ok (.str (cs "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Python: " ++ (t ++ (cs "</title>\n</head><body>\n" ++ (c ++ cs "\n</body></html>"))))), s)
 theorem page_iff {t c w s y} : PageAt t c w s y ↔ y = page t c w s := by unfold page; simp only [bind_run]; exact str_iff fun _ _ => str_iff fun _ _ => Iff.rfl
-def orNbsp (v : V) : V := if v.truth = true then v else st "&nbsp;"
+/-- `bool(v)`; a tuple is marked, and so its own case: an empty one is false. -/
+def Full (v : V) : Prop := v.truth = true ∧ v ≠ tupleV []
+instance (v : V) : Decidable (Full v) := inferInstanceAs (Decidable (_ ∧ _))
+def orNbsp (v : V) : V := if Full v then v else st "&nbsp;"
 def heading (title extras : V) : M V := do
   let t ← strM title
   return .str (cs "\n<table class=\"heading\">\n<tr class=\"heading-text decor\">\n<td class=\"title\">&nbsp;<br>" ++ (t ++ (cs "</td>\n<td class=\"extra\">" ++ ((← strM (orNbsp extras)) ++ cs "</td></tr></table>\n    "))))
 def headingA (title : V) (extras : Option V) : M V := heading title (dflt extras (st ""))
 /-- A false extras, as the default is, becomes a blank. -/
-def HeadingAt (title extras : V) (w : World) (s : S) (y : R V) : Prop := Str title w s y fun t s => ∀ e, (extras.truth = true → e = extras) ∧ (¬extras.truth = true → e = .str (cs "&nbsp;")) → Str e w s y fun e s =>
+def HeadingAt (title extras : V) (w : World) (s : S) (y : R V) : Prop := Str title w s y fun t s => ∀ e, (Full extras → e = extras) ∧ (¬Full extras → e = .str (cs "&nbsp;")) → Str e w s y fun e s =>
   y = (.ok (.str (cs "\n<table class=\"heading\">\n<tr class=\"heading-text decor\">\n<td class=\"title\">&nbsp;<br>" ++ (t ++ (cs "</td>\n<td class=\"extra\">" ++ (e ++ cs "</td></tr></table>\n    "))))), s)
 theorem either {c : Prop} [Decidable c] {a b e : V} : ((c → e = a) ∧ (¬c → e = b)) ↔ e = if c then a else b := by by_cases h : c <;> simp [h]
 theorem heading_iff {t e w s y} : HeadingAt t e w s y ↔ y = heading t e w s := by
@@ -47,7 +50,7 @@ def sectionM (title cls contents : V) (a : Sect V) : M V := do
   let c ← strM cls
   let t ← strM title
   let head := cs "<p>\n<table class=\"section\">\n<tr class=\"decor " ++ (c ++ (cs "-decor heading-text\">\n<td class=\"section-title\" colspan=3>&nbsp;<br>" ++ (t ++ cs "</td></tr>\n    ")))
-  let row ← (if a.prelude.truth = true then do
+  let row ← (if Full a.prelude then do
       let c1 ← strM cls
       let m ← strM marginalia
       let c2 ← strM cls
@@ -64,9 +67,9 @@ def sectionA (title cls contents : V) (a : Sect (Option V)) : M V := sectionM ti
 def SectionAt (title cls contents : V) (a : Sect V) (w : World) (s : S) (y : R V) : Prop :=
   Step (fun x => (a.marginalia = .none → Blanks a.width s x fun b => x = (.ok (.str (cs "<span class=\"code\">" ++ (b ++ cs "</span>"))), s)) ∧ (¬a.marginalia = .none → x = (.ok a.marginalia, s))) y fun marginalia s =>
   Str cls w s y fun c s => Str title w s y fun t s => Step (fun x =>
-    (a.prelude.truth = true → Str cls w s x fun c1 s => Str marginalia w s x fun m s => Str cls w s x fun c2 s => Str a.prelude w s x fun p s => Str a.gap w s x fun g s =>
+    (Full a.prelude → Str cls w s x fun c1 s => Str marginalia w s x fun m s => Str cls w s x fun c2 s => Str a.prelude w s x fun p s => Str a.gap w s x fun g s =>
       x = (.ok (.str (cs "\n<tr><td class=\"decor " ++ (c1 ++ (cs "-decor\" rowspan=2>" ++ (m ++ (cs "</td>\n<td class=\"decor " ++ (c2 ++ (cs "-decor\" colspan=2>" ++ (p ++ (cs "</td></tr>\n<tr><td>" ++ (g ++ cs "</td>"))))))))))), s)) ∧
-    (¬a.prelude.truth = true → Str cls w s x fun c1 s => Str marginalia w s x fun m s => Str a.gap w s x fun g s =>
+    (¬Full a.prelude → Str cls w s x fun c1 s => Str marginalia w s x fun m s => Str a.gap w s x fun g s =>
       x = (.ok (.str (cs "\n<tr><td class=\"decor " ++ (c1 ++ (cs "-decor\">" ++ (m ++ (cs "</td><td>" ++ (g ++ cs "</td>"))))))), s))) y fun row s => IsText row s y fun row => PctAt (fun v K => Str v w s y K) contents s y fun q s =>
   y = (.ok (.str (cs "<p>\n<table class=\"section\">\n<tr class=\"decor " ++ (c ++ (cs "-decor heading-text\">\n<td class=\"section-title\" colspan=3>&nbsp;<br>" ++ (t ++ cs "</td></tr>\n    "))) ++ (row ++ (cs "\n<td class=\"singlecolumn\">" ++ (q ++ cs "</td></tr></table>"))))), s)
 theorem section_iff {t c q a w s y} : SectionAt t c q a w s y ↔ y = sectionM t c q a w s := by
@@ -297,24 +300,24 @@ def formatValue (o : V) : M V := do let t ← told "self.repr" [o]; call "self.g
 def FormatValueAt (o : V) (w : World) (s : S) (y : R V) : Prop := Told "self.repr" [o] w s y fun t s => y = w.ask "self.grey" [.str (cs "=" ++ t)] s
 theorem formatValue_iff {o w s y} : FormatValueAt o w s y ↔ y = formatValue o w s := by unfold formatValue; rw [bind_run]; exact told_iff_ fun _ _ => Iff.rfl
 def docData (o name : V) : M V := do
-  let a ← (if name.truth = true then pct "<dl><dt><strong>" name "</strong></dt>\n" else return st "")
+  let a ← (if Full name then pct "<dl><dt><strong>" name "</strong></dt>\n" else return st "")
   let doc ← call "self.markup" [← call "getdoc" [o], .meth (cs "self.preformat")]
   let b ← (if doc.truth = true then pct "<dd><span class=\"code\">" doc "</span></dd>\n" else return st "")
   return .str ((← text a) ++ ((← text b) ++ cs "</dl>\n"))
 /-- mod, cl and all further arguments are not looked at. -/
 def docDataA (o : V) (name _mod _cl : Option V) (_ignored : List V) : M V := docData o (dflt name .none)
 def DocDataAt (o name : V) (w : World) (s : S) (y : R V) : Prop :=
-  Step (fun x => (name.truth = true → Pct "<dl><dt><strong>" name "</strong></dt>\n" w s x) ∧ (¬name.truth = true → x = (.ok (.str []), s))) y fun a s => On (w.ask "getdoc" [o] s) y fun d s => On (w.ask "self.markup" [d, .meth (cs "self.preformat")] s) y fun doc s =>
+  Step (fun x => (Full name → Pct "<dl><dt><strong>" name "</strong></dt>\n" w s x) ∧ (¬Full name → x = (.ok (.str []), s))) y fun a s => On (w.ask "getdoc" [o] s) y fun d s => On (w.ask "self.markup" [d, .meth (cs "self.preformat")] s) y fun doc s =>
   Step (fun x => (doc.truth = true → Pct "<dd><span class=\"code\">" doc "</span></dd>\n" w s x) ∧ (¬doc.truth = true → x = (.ok (.str []), s))) y fun b s => IsText a s y fun a => IsText b s y fun b => y = (.ok (.str (a ++ (b ++ cs "</dl>\n"))), s)
 theorem docData_iff {o n w s y} : DocDataAt o n w s y ↔ y = docData o n w s := by
   unfold docData; simp only [bind_run, ite_run, ask_run]
   exact step_iff (fun _ => if_iff pct_iff Iff.rfl) fun _ _ => on_iff fun _ _ => on_iff fun _ _ => step_iff (fun _ => if_iff pct_iff Iff.rfl) fun _ _ => isText_iff fun _ => isText_iff fun _ => Iff.rfl
 def docOther (o name : V) : M V := do
-  let lhs ← (if name.truth = true then pct "<strong>" name "</strong> = " else return st "")
+  let lhs ← (if Full name then pct "<strong>" name "</strong> = " else return st "")
   let t ← told "self.repr" [o]
   return .str ((← text lhs) ++ t)
 def docOtherA (o : V) (name _mod : Option V) (_ignored : List V) : M V := docOther o (dflt name .none)
-def DocOtherAt (o name : V) (w : World) (s : S) (y : R V) : Prop := Step (fun x => (name.truth = true → Pct "<strong>" name "</strong> = " w s x) ∧ (¬name.truth = true → x = (.ok (.str []), s))) y fun l s =>
+def DocOtherAt (o name : V) (w : World) (s : S) (y : R V) : Prop := Step (fun x => (Full name → Pct "<strong>" name "</strong> = " w s x) ∧ (¬Full name → x = (.ok (.str []), s))) y fun l s =>
   Told "self.repr" [o] w s y fun t s => IsText l s y fun l => y = (.ok (.str (l ++ t)), s)
 theorem docOther_iff {o n w s y} : DocOtherAt o n w s y ↔ y = docOther o n w s := by
   unfold docOther; simp only [bind_run, ite_run]; exact step_iff (fun _ => if_iff pct_iff Iff.rfl) fun _ _ => told_iff_ fun _ _ => isText_iff fun _ => Iff.rfl

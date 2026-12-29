@@ -28,34 +28,34 @@ Lib/pydoc.py	491	495	Doc.fail	fail(self, object, name=None, *args)	todo
 Lib/pydoc.py	499	522	Doc.getdocloc	getdocloc(self, object, basedir=None)	todo		changed-in-3.15:
 Lib/pydoc.py	524	531	Doc._get_version	_get_version(self, object)	todo		changed-in-3.15: new function
 Lib/pydoc.py	533	552	Doc._is_stdlib_module	_is_stdlib_module(self, object, basedir=None)	todo		changed-in-3.15: new function
-Lib/pydoc.py	558	562	HTMLRepr.__init__	__init__(self)	todo		
-Lib/pydoc.py	564	565	HTMLRepr.escape	escape(self, text)	todo		
-Lib/pydoc.py	567	568	HTMLRepr.repr	repr(self, object)	todo		
-Lib/pydoc.py	570	575	HTMLRepr.repr1	repr1(self, x, level)	todo		
-Lib/pydoc.py	577	586	HTMLRepr.repr_string	repr_string(self, x, level)	todo		
-Lib/pydoc.py	590	594	HTMLRepr.repr_instance	repr_instance(self, x, level)	todo		
-Lib/pydoc.py	607	617	HTMLDoc.page	page(self, title, contents)	todo		
-Lib/pydoc.py	619	626	HTMLDoc.heading	heading(self, title, extras='')	todo		
-Lib/pydoc.py	628	647	HTMLDoc.section	section(self, title, cls, contents, width=6, prelude='', marginalia=None, gap='&nbsp;')	todo		
-Lib/pydoc.py	649	652	HTMLDoc.bigsection	bigsection(self, title, *args)	todo		
-Lib/pydoc.py	654	658	HTMLDoc.preformat	preformat(self, text)	todo		
-Lib/pydoc.py	660	670	HTMLDoc.multicolumn	multicolumn(self, list, format)	todo		
-Lib/pydoc.py	672	672	HTMLDoc.grey	grey(self, text)	todo		
-Lib/pydoc.py	674	679	HTMLDoc.namelink	namelink(self, name, *dicts)	todo		
-Lib/pydoc.py	681	687	HTMLDoc.classlink	classlink(self, object, modname)	todo		
-Lib/pydoc.py	689	706	HTMLDoc.parentlink	parentlink(self, object, modname)	todo		
-Lib/pydoc.py	708	710	HTMLDoc.modulelink	modulelink(self, object)	todo		
-Lib/pydoc.py	712	725	HTMLDoc.modpkglink	modpkglink(self, modpkginfo)	todo		
-Lib/pydoc.py	727	729	HTMLDoc.filelink	filelink(self, url, path)	todo		
-Lib/pydoc.py	731	768	HTMLDoc.markup	markup(self, text, escape=None, funcs={}, classes={}, methods={})	todo		
-Lib/pydoc.py	772	789	HTMLDoc.formattree	formattree(self, tree, modname, parent=None)	todo		
-Lib/pydoc.py	791	908	HTMLDoc.docmodule	docmodule(self, object, name=None, mod=None, *ignored)	todo		changed-in-3.15:
-Lib/pydoc.py	910	1065	HTMLDoc.docclass	docclass(self, object, name=None, mod=None, funcs={}, classes={}, *ignored)	todo		
-Lib/pydoc.py	1067	1069	HTMLDoc.formatvalue	formatvalue(self, object)	todo		
-Lib/pydoc.py	1071	1153	HTMLDoc.docroutine	docroutine(self, object, name=None, mod=None, funcs={}, classes={}, methods={}, cl=None, homecls=None)	todo		
-Lib/pydoc.py	1155	1167	HTMLDoc.docdata	docdata(self, object, name=None, mod=None, cl=None, *ignored)	todo		
-Lib/pydoc.py	1171	1174	HTMLDoc.docother	docother(self, object, name=None, mod=None, *ignored)	todo		
-Lib/pydoc.py	1176	1189	HTMLDoc.index	index(self, dir, shadowed=None)	todo		candidates:strsearch-find-str-bytes
+Lib/pydoc.py	558	562	HTMLRepr.__init__	__init__(self)	todo	pydoc-html-repr	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	564	565	HTMLRepr.escape	escape(self, text)	todo	pydoc-html-repr	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	567	568	HTMLRepr.repr	repr(self, object)	todo	pydoc-html-repr	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	570	575	HTMLRepr.repr1	repr1(self, x, level)	todo	pydoc-html-repr	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	577	586	HTMLRepr.repr_string	repr_string(self, x, level)	todo	pydoc-html-repr	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	590	594	HTMLRepr.repr_instance	repr_instance(self, x, level)	todo	pydoc-html-repr	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	607	617	HTMLDoc.page	page(self, title, contents)	todo	pydoc-html-parts	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	619	626	HTMLDoc.heading	heading(self, title, extras='')	todo	pydoc-html-parts	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	628	647	HTMLDoc.section	section(self, title, cls, contents, width=6, prelude='', marginalia=None, gap='&nbsp;')	todo	pydoc-html-parts	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	649	652	HTMLDoc.bigsection	bigsection(self, title, *args)	todo	pydoc-html-parts	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	654	658	HTMLDoc.preformat	preformat(self, text)	todo	pydoc-html-parts	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	660	670	HTMLDoc.multicolumn	multicolumn(self, list, format)	todo	pydoc-html-parts	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	672	672	HTMLDoc.grey	grey(self, text)	todo	pydoc-html-parts	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	674	679	HTMLDoc.namelink	namelink(self, name, *dicts)	todo	pydoc-html-links	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	681	687	HTMLDoc.classlink	classlink(self, object, modname)	todo	pydoc-html-links	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	689	706	HTMLDoc.parentlink	parentlink(self, object, modname)	todo	pydoc-html-links	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	708	710	HTMLDoc.modulelink	modulelink(self, object)	todo	pydoc-html-links	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	712	725	HTMLDoc.modpkglink	modpkglink(self, modpkginfo)	todo	pydoc-html-links	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	727	729	HTMLDoc.filelink	filelink(self, url, path)	todo	pydoc-html-links	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	731	768	HTMLDoc.markup	markup(self, text, escape=None, funcs={}, classes={}, methods={})	todo	pydoc-html-links	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	772	789	HTMLDoc.formattree	formattree(self, tree, modname, parent=None)	todo	pydoc-html-docs	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	791	908	HTMLDoc.docmodule	docmodule(self, object, name=None, mod=None, *ignored)	todo	pydoc-html-pages	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	910	1065	HTMLDoc.docclass	docclass(self, object, name=None, mod=None, funcs={}, classes={}, *ignored)	todo	pydoc-html-pages	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1067	1069	HTMLDoc.formatvalue	formatvalue(self, object)	todo	pydoc-html-docs	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1071	1153	HTMLDoc.docroutine	docroutine(self, object, name=None, mod=None, funcs={}, classes={}, methods={}, cl=None, homecls=None)	todo	pydoc-html-docs	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1155	1167	HTMLDoc.docdata	docdata(self, object, name=None, mod=None, cl=None, *ignored)	todo	pydoc-html-docs	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1171	1174	HTMLDoc.docother	docother(self, object, name=None, mod=None, *ignored)	todo	pydoc-html-docs	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1176	1189	HTMLDoc.index	index(self, dir, shadowed=None)	todo	pydoc-html-pages	awaiting re-review: modelled for 3.15.2 (Pyd/Html.lean, Links.lean, Markup.lean, Routine.lean, Module.lean, Pages.lean, Class.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	1195	1199	TextRepr.__init__	__init__(self)	todo		
 Lib/pydoc.py	1201	1206	TextRepr.repr1	repr1(self, x, level)	todo		
 Lib/pydoc.py	1208	1215	TextRepr.repr_string	repr_string(self, x, level)	todo		
