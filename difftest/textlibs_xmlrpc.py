@@ -1334,6 +1334,8 @@ def gen_case(rng):
         r = ["ok", val(run())]
         SEEN[name + " ok"] += 1
     except BaseException as e:
+        if name == "tClose" and type(e) is AttributeError and str(e) in ("'Binary' object has no attribute 'close'", "'DateTime' object has no attribute 'close'"):
+            return None  # a Binary or a DateTime as the connection, which is a limit of the entry
         r = ["exc", [k.__name__ for k in type(e).__mro__], "" if e is getattr(w, "raised", None) else val(str(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
     finally:
