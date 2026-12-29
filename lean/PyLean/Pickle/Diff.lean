@@ -8,6 +8,7 @@ import PyLean.Pickle.UDiff
 import PyLean.Pickle.PDiff
 import PyLean.Pickle.UBuildDiff
 import PyLean.Pickle.PGlobDiff
+import PyLean.Pickle.CW.Diff
 
 /-!
 Differential-testing handler for `pickle` cases (`"mod": "pickle"`).
@@ -250,6 +251,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "pkl" => return Json.mkObj [("ok", ← P.runP j)]
   | "bld" => return Json.mkObj [("ok", ← U.runB j)]
   | "glb" => return Json.mkObj [("ok", ← P.runG j)]
+  | "cw" => return Json.mkObj [("ok", ← CW.runCW j)]
   | _ => throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j => some (run fn j)
