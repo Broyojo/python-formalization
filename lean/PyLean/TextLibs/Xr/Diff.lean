@@ -84,11 +84,11 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "safeConnection", [h] => return safeConnection h
   | "safeInit", _ => do match ← left j with | [a, b, c, d] => return safeInit (dflt a (.bool false)) (dflt b (.bool false)) (dflt c (Dt.tupleV [])) (dflt d .none) | _ => throw s
   | "sendRequest", [a, b, c, d] => return sendRequest a b c d
-  | "sendHeaders", [a, b] => return sendHeaders 60 a b
+  | "sendHeaders", [a, b] => return sendHeaders 1000 a b
   | "sendContent", [a, b] => return sendContent a b
   | "request", [a, b, c] => do match ← left j with | [d] => return request a b c (dflt d (.bool false)) | _ => throw s
   | "singleRequest", [a, b, c] => do match ← left j with | [d] => return singleRequest a b c (dflt d (.bool false)) | _ => throw s
-  | "parseResponse", [a] => return parseResponse 60 a
+  | "parseResponse", [a] => return parseResponse 1000 a
   | "pInit", [u] => do match ← left j with
     | [t, e, v, n, d, b, h, c] => return proxyInit u (dflt t .none) (dflt e .none) (dflt v (.bool false)) (dflt n (.bool false)) (dflt d (.bool false)) (dflt b (.bool false)) (dflt h (Dt.tupleV [])) (dflt c .none)
     | _ => throw s
