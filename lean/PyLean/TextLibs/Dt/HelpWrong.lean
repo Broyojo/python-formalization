@@ -102,6 +102,8 @@ theorem cut_only : ∀ (ws : List T) (want : T), Cut want ws → ws = splitDots 
   | w :: v :: ws, want, ⟨_, h2, h3, h4⟩ => by
     have ih := cut_only (v :: ws) (dotted (v :: ws)) ⟨by simp, rfl, fun x hx => h3 x (List.mem_cons_of_mem _ hx), fun x hx => h4 x (by rw [List.dropLast_cons_of_ne_nil (by simp)]; exact List.mem_cons_of_mem _ hx)⟩
     rw [h2, dotted_cons w (by simp), List.append_assoc, split_part w _ (h4 w (by rw [List.dropLast_cons_of_ne_nil (by simp)]; exact List.mem_cons_self)), ← ih]
+def EllipsisHere : Prop := EllipsisLaw ellipsisMatch
+theorem ellipsisHere : EllipsisHere := ellipsis_proven
 theorem ellipsis_only {p} (L : EllipsisLaw p) (want got) : p want got = ellipsisMatch want got := by
   obtain ⟨a, ha, h1⟩ := L want got; obtain ⟨b, hb, h2⟩ := ellipsis_proven want got
   rw [cut_only _ _ ha] at h1; rw [cut_only _ _ hb] at h2; exact Bool.eq_iff_iff.2 (h1.trans h2.symm)
