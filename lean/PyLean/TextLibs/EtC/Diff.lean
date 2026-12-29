@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.EtC.Subs
 import PyLean.TextLibs.EtC.Iter
+import PyLean.TextLibs.EtC.Build
 
 /-!
 Difftest handler `etc.*` (`difftest/textlibs_etree_c.py`): a script of calls on elements, over a small world of str, bytes, int, list, tuple, dict and scripted objects. The world is written for the test only; the functions of the element are the mirrors.
@@ -29,6 +30,9 @@ structure Wd where
   calls : Nat := 0
   depth : Nat := 0
   strict : Bool := false
+  /-- The factories of the module, and the list of events -/
+  facs : Option Obj × Option Obj := (none, none)
+  events : Obj := 0
   /-- What the script itself holds -/
   held : List Obj := []
   deriving Inhabited
@@ -43,13 +47,15 @@ partial def strOf (x : Obj) : List Nat :=
 def madeId (k kind : Nat) : Obj := 2 ^ 40 + 16 * k + kind
 def intId (n : Int) : Obj := 2 ^ 80 + (n + 2 ^ 70).toNat
 def descOf (base : Array Desc) (x : Obj) : Desc :=
-  if h : x < base.size then base[x] else if x < 1000000 then .other else if x < 3000000 then .other
-  else if x ≥ bigStr then .str (strOf x) false else if x ≥ 2 ^ 80 then .int ((x : Int) - 2 ^ 80 - 2 ^ 70)
+  if h : x < base.size then base[x] else if x < 1000000 then .other else if x < 6000000 then .other
+  else if x ≥ bigStr then (if x % bigStr = 0 then .str (strOf x) false else .bytes (strOf x)) else if x ≥ 2 ^ 80 then .int ((x : Int) - 2 ^ 80 - 2 ^ 70)
   else match x % 16 with | 0 => .dict "dict" | 1 => .list false | 2 => .tuple | 4 => .slice 0 0 0 | _ => .dict "frozendict"
 def isE (x : Obj) : Bool := 1000000 ≤ x && x < 3000000
 def isSub (x : Obj) : Bool := 2000000 ≤ x && x < 3000000
 
 abbrev Mw := M Wd
+inductive Res
+  | obj (x : Obj) | js (j : Json)
 def getw : Mw Wd := now (·.w)
 def modw (f : Wd → Wd) : Mw Unit := modify fun s => { s with w := f s.w }
 def named (c t : String) : Exc := .py (.named c t)
@@ -367,6 +373,66 @@ partial def world (base : Array Desc) (cfg : Nat) : IO Wd :=
     basicSize := fun _ => 0 }
 end
 
+/-! ### The builder. It is the object 800000. The factories: 900021 to 900026, and 3000000 + i gives the object i (`-1 - i` of the case as 4000000 + i); the `append` of the events: 900030 to 900032. -/
+def tbId : Obj := 800000
+instance : Inhabited (BIO Wd) := ⟨{ (default : IO Wd) with getAttr := default, setAttr := default, plus := default, extend := default, method := default, isBytesExact := default, grow := default, isCallable := default, factories := default, setCommentFactory := fun _ w => w, setPiFactory := fun _ w => w }⟩
+def bytesNew (l : List Nat) : Mw Obj := do
+  let w ← getw; modw fun w => { w with cnt := w.cnt + 1 }; return strId l + w.cnt
+partial def bworld (base : Array Desc) (cfg : Nat) : BIO Wd :=
+  let D := descOf base
+  let W := world base cfg
+  let isL (x : Obj) : Bool := !isE x && (D x matches .list _)
+  let noAttr (x : Obj) (n : String) : Exc := named "AttributeError" s!"'{nameOf D x}' object has no attribute '{n}'"
+  let made (ty : Obj) (l : List Obj) : Mw Obj := do
+    let old ← now (·.next)
+    let c := (← getw).cnt
+    if ty = 900002 then modify fun s => { s with next := 2001000 + c, w := { s.w with cnt := c + 1 } }
+    let x ← elementNew W ty l none
+    if ty = 900002 then modify fun s => { s with next := old }
+    elementInit W x (l.take 1 ++ (l.drop 1).filter W.isDict) none
+    return x
+  { W with
+    join := fun _ l => do
+      let l ← W.fast l "can only join an iterable"
+      match l.zipIdx.find? fun p => !W.isStr p.1 with
+      | some (x, i) => err (typeError s!"sequence item {i}: expected str instance, {nameOf D x} found")
+      | none => return strId (l.flatMap W.chars)
+    unique := fun x _ => x ≥ bigStr && x % bigStr != 0 && (W.chars x).length ≥ 2
+    call := fun f l => match f with
+      | 900021 => made 900001 l
+      | 900022 => made 900002 l
+      | 900023 => err (.user 55)
+      | 900024 => mkList 2 l
+      | 900025 => do let _ ← endMethod (bworld base cfg) tbId (strId [113]); made 900001 l
+      | 900026 => do let _ ← dataMethod (bworld base cfg) tbId (strId [122]); made 900001 l
+      | 900030 => do W.append (← getw).events (l.getD 0 0); return 0
+      | 900031 => err (.user 56)
+      | 900032 => do let _ ← dataMethod (bworld base cfg) tbId (strId [101, 118]); W.append (← getw).events (l.getD 0 0); return 0
+      | f => return f - 3000000
+    getAttr := fun x n => if isE x then (if n = "tail" then tailGetter W x else textGetter W x) else err (noAttr x n)
+    setAttr := fun x n v => if isE x then (if n = "tail" then tailSetter x (some v) else textSetter x (some v)) else err (noAttr x n)
+    plus := fun a b => match (if isE a then Desc.other else D a) with
+      | .str l _ => return strId (l ++ W.chars b)
+      | .bytes _ => err (typeError "can't concat str to bytes")
+      | .list _ => err (typeError "can only concatenate list (not \"str\") to list")
+      | .tuple => err (typeError "can only concatenate tuple (not \"str\") to tuple")
+      | _ => err (typeError s!"unsupported operand type(s) for +: '{nameOf D a}' and 'str'")
+    extend := fun l x => do
+      let y ← W.fast x "can only assign an iterable"
+      modw fun w => { w with lists := put w.lists l (listOfW l w ++ y) }
+    method := fun x n c =>
+      if isE x then do
+        if !isE c then err (typeError s!"append() argument 1 must be xml.etree.ElementTree.Element, not {if c = 0 then "None" else nameOf D c}")
+        addSubelement W x c; return 0
+      else if isL x then do W.append x c; return 0
+      else err (noAttr x n)
+    isBytesExact := fun x => !isE x && (D x matches .bytes _)
+    grow := fun d c => bytesNew (W.chars d ++ [c])
+    isCallable := fun f => (900020 < f && f < 900040) || (3000000 ≤ f && f < 6000000)
+    factories := (·.facs)
+    setCommentFactory := fun f w => { w with facs := (f, w.facs.2) }
+    setPiFactory := fun f w => { w with facs := (w.facs.1, f) } }
+
 /-! ### The case -/
 def refOf (j : Json) : Obj := match j with
   | .num n => if n.mantissa < 0 then (if n.mantissa < -1000 then 2000000 + ((-n.mantissa).toNat - 1001) else 1000000 + ((-n.mantissa).toNat - 1)) else n.mantissa.toNat
@@ -383,6 +449,48 @@ def actOf (j : Json) : Act := match j with
   | .arr #[.str "retref", v] => .ret (toJson (refOf v))
   | .arr #[.str "retrefs", .arr v] => .ret (.arr (v.map fun x => toJson (refOf x)))
   | _ => .raise 0
+def facOf (k : String) : Obj := match k with
+  | "mk" => 900021 | "sub" => 900022 | "raise" => 900023 | "tup" => 900024 | "endmk" => 900025 | "datamk" => 900026
+  | k => 3000000 + refOf (toJson (((k.drop 4).toString.toInt?).getD 0))
+/-- One call on the builder -/
+def buildOf (E : BIO Wd) (op : String) (a : List (Option Obj)) (raw : List Json) : Mw Res := do
+  let r (i : Nat) : Obj := (a.getD i none).getD 0
+  let obj (m : Mw Obj) : Mw Res := do return .obj (← m)
+  let ini : Mw Res := do builderInit E tbId (r 0) (r 1) (r 2) (raw.getD 3 .null == .bool true) (raw.getD 4 .null == .bool true); return .obj 0
+  match op.splitOn "|" with
+  | ["tb"] => do
+    let old ← now (·.next)
+    modify fun s => { s with next := tbId }
+    let _ ← builderNew E
+    modify fun s => { s with next := old }
+    ini
+  | ["init2"] => ini
+  | ["setfac"] => obj (setFactories E (r 0) (r 1))
+  | ["events", kind, names] => do
+    let g := if kind = "list" then 900030 else if kind = "raise" then 900031 else 900032
+    let l := if names = "-" then ["end"] else names.splitOn ","
+    let h (n : String) : Option Obj := if l.contains n then some (strId (n.toList.map Char.toNat)) else none
+    updB tbId fun b => { b with eventsAppend := some g, startEvent := h "start", endEvent := h "end", startNsEvent := h "start-ns", endNsEvent := h "end-ns", commentEvent := h "comment", piEvent := h "pi" }
+    return .obj 0
+  | ["start"] => obj (startMethod E tbId (r 0) (r 1))
+  | ["data"] => obj (dataMethod E tbId (r 0))
+  | ["datab"] => obj do dataMethod E tbId (← bytesNew (raw.map fun j => j.getNat?.toOption.getD 0))
+  | ["end"] => obj (endMethod E tbId (r 0))
+  | ["comment"] => obj (commentMethod E tbId (r 0))
+  | ["pi"] => obj (piMethod E tbId (r 0) (a.getD 1 none))
+  | ["close"] => obj (closeMethod E tbId)
+  | ["ns"] => do
+    let t (s : String) : Obj := strId (s.toList.map Char.toNat)
+    let _ ← handleStartNs E tbId (t "p") (t "u")
+    let _ ← handleStart E tbId (t "{u}a") none
+    let _ ← handleEnd E tbId 0
+    -- `expat_end_ns_handler` gives None to the builder, not the prefix.
+    let _ ← handleEndNs E tbId 0
+    return .obj 0
+  | ["btext"] => if isE (r 0) then obj (textGetter E.toIO (r 0)) else return .obj 0
+  | ["btail"] => if isE (r 0) then obj (tailGetter E.toIO (r 0)) else return .obj 0
+  | ["bsettext"] => if isE (r 0) then do textSetter (r 0) (some (r 1)); return .obj 0 else return .obj 0
+  | _ => return .js "?"
 def nats (j : Json) : List Nat := match j with | .arr a => a.toList.map fun x => x.getNat?.toOption.getD 0 | _ => []
 def refs (j : Json) : List Obj := match j with | .arr a => a.toList.map refOf | _ => []
 def pairsOf (j : Json) : List (Obj × Obj) := match j with
@@ -432,8 +540,6 @@ partial def ser (D : Obj → Desc) (s : S Wd) (x : Obj) (seen : Array Obj) : Jso
         | .x _ => (.arr #["x"], seen)
         | _ => (.arr #["?"], seen)
 
-inductive Res
-  | obj (x : Obj) | js (j : Json)
 def excJ : Exc → Json
   | .py e => .arr #["exc", toJson e.className, toJson e.message]
   | .user n => .arr #["exc", "Boom", toJson (toString n)]
@@ -507,7 +613,7 @@ def callOf (E : IO Wd) (op : String) (a : List (Option Obj)) (n : Nat) : Mw Res 
     mkList 1 out.reverse
   | _ => return .js "?"
 def arr (j : Json) (k : String) : List Json := match j.getObjVal? k with | .ok (.arr a) => a.toList | _ => []
-def run (_fn : String) (j : Json) : Except String Json := do
+def run (fn : String) (j : Json) : Except String Json := do
   let objs := arr j "objs"
   let base := (objs.map descIn).toArray
   let E := world base 0
@@ -533,7 +639,7 @@ def run (_fn : String) (j : Json) : Except String Json := do
     | some d => s := (attribSetter E x (some (refOf d)) s).2
   for (e, i) in els.zipIdx do
     for c in arr e "kids" do s := (addSubelement E (idOf i e) (refOf c) s).2
-  s := { s with next := 1001000, w := { s.w with held := els.zipIdx.map (fun (e, i) => idOf i e) ++ List.range objs.length } }
+  s := { s with next := 1001000, w := { s.w with events := 2 ^ 40 + 1, lists := put s.w.lists (2 ^ 40 + 1) [], held := els.zipIdx.map (fun (e, i) => idOf i e) ++ List.range objs.length } }
   let mut out : Array Res := #[]
   let mut results : Array Obj := #[]
   for (op, n) in (arr j "ops").zipIdx do
@@ -542,8 +648,10 @@ def run (_fn : String) (j : Json) : Except String Json := do
       let args : List (Option Obj) := a.toList.tail.map fun
         | .null => none
         | .arr #[.str "r", i] => some (results.getD (i.getNat?.toOption.getD 0) 0)
+        | .str k => some (facOf k)
         | r => some (refOf r)
-      let (r, s') := callOf E ((a.getD 0 .null).getStr?.toOption.getD "") args n s
+      let name := (a.getD 0 .null).getStr?.toOption.getD ""
+      let (r, s') := if fn = "etc.build" then buildOf (bworld base 0) name args a.toList.tail s else callOf E name args n s
       s := s'
       match r with
       | .ok (.obj x) => out := out.push (.obj x); results := results.push x; s := { s with w := { s.w with held := x :: s.w.held } }
@@ -560,5 +668,6 @@ def run (_fn : String) (j : Json) : Except String Json := do
   let mut state : Array Json := #[]
   for x in els.zipIdx.map (fun (e, i) => idOf i e) ++ List.range objs.length do
     let (k, q) := ser D s x seen; state := state.push k; seen := q
+  if fn = "etc.build" then let (k, _) := ser D s s.w.events seen; state := state.push k
   return Json.mkObj [("ok", .arr #[.arr res, .arr state, toJson s.w.warns])]
 end PyLean.TextLibs.EtC

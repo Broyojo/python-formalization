@@ -12,6 +12,7 @@ import warnings
 
 import xml.etree.ElementPath as EP
 import xml.etree.ElementTree as ET
+from _elementtree import _set_factories
 from common import main
 
 assert ET.Element.__module__ == "xml.etree.ElementTree" and "setstate" in dir(ET.Element) or hasattr(ET.Element, "__setstate__")
@@ -58,6 +59,7 @@ class Case:
 
     def __init__(self, case):
         self.calls = 0
+        self.facs, self.events, self.names, self.kind = {}, [], None, None
         self.objs, self.els, self.results, self.stash = [], [], [], []
         for e in case["els"]:
             self.els.append((Sub if e.get("sub") else ET.Element)("x"))
@@ -84,7 +86,65 @@ class Case:
             return ABSENT
         if isinstance(r, list):
             return self.results[r[1]]
+        if isinstance(r, str):
+            return self.factory(r)
         return self.objs[r] if r >= 0 else self.els[(-r - 1) % 1000]
+
+    def factory(self, k):
+        """A factory for the TreeBuilder: always the same one for one name"""
+        if k not in self.facs:
+            def mk(*a, type=ET.Element):
+                if k == "endmk":
+                    self.tb.end("q")
+                if k == "datamk":
+                    self.tb.data("z")
+                return type(a[0], *[d for d in a[1:] if isinstance(d, dict)])
+
+            def boom(*a):
+                raise Boom(55)
+            self.facs[k] = mk if k in ("mk", "endmk", "datamk") else (lambda *a: mk(*a, type=Sub)) if k == "sub" else boom if k == "raise" else (lambda *a: a) if k == "tup" else lambda *a: self.ref(int(k[4:]))
+        return self.facs[k]
+
+    def set_events(self, parser):
+        case = self
+
+        class Queue:
+            def append(self, event):
+                if case.kind == "raise":
+                    raise Boom(56)
+                if case.kind == "data":
+                    case.tb.data("ev")
+                case.events.append(event)
+        parser._setevents(self.events if self.kind == "list" else Queue(), None if self.names == "-" else self.names.split(","))
+
+    def build(self, op, raw):
+        """One call on the TreeBuilder"""
+        op, *more = op.split("|")
+        if op == "events":
+            self.kind, self.names = more
+            return self.set_events(ET.XMLParser(target=self.tb))
+        if op == "datab":
+            return self.tb.data(bytes(raw))
+        if op == "ns":
+            p = ET.XMLParser(target=self.tb)
+            if self.names:
+                self.set_events(p)
+            return p.feed(b'<p:a xmlns:p="u"/>')
+        if op in ("tb", "init2"):
+            f, c, p = map(self.ref, raw[:3])
+            kw = dict(comment_factory=c, pi_factory=p, insert_comments=raw[3], insert_pis=raw[4])
+            if op == "init2":
+                return self.tb.__init__(f, **kw)
+            self.tb = ET.TreeBuilder(f, **kw)
+            return None
+        a = [self.ref(r) for r in raw if r is not None]
+        if op == "setfac":
+            return _set_factories(*a)
+        if op in ("btext", "btail", "bsettext"):
+            if isinstance(a[0], ET.Element):
+                return setattr(a[0], "text", a[1]) if op == "bsettext" else getattr(a[0], op[1:])
+            return None
+        return getattr(self.tb, op)(*a)
 
     def make(self, d):
         k = d[0]
@@ -208,7 +268,7 @@ def ser(x, seen, keep):
         return [t.__name__] + [ser(c, seen, keep) for p in x.items() for c in p]
     if t is slice:
         return ["sl"]
-    return ["x"]
+    return ["x"] if t.__name__ == "X" else ["?"]
 
 
 def call(op, a):
@@ -267,13 +327,14 @@ def run_python(case):
     warned = 0
     res, state = [], []
     saved = {n: getattr(EP, n) for n in ("find", "findall", "findtext", "iterfind")}
+    old = _set_factories(None, None)
     for n in saved:
         setattr(EP, n, recorder(n))
     try:
         for op, *args in case["ops"]:
             held = None
             try:
-                a = [c.ref(r) for r in args]
+                a = [c.ref(r) for r in args] if case["fn"] != "etc.build" else None
                 if op == "setitem":
                     # e[5:2] = [x] writes a child twice and counts it once (bug textlibs-etree-slice-backward-dup): some more references to each element keep the interpreter whole.
                     for x in c.els + c.results:
@@ -292,7 +353,7 @@ def run_python(case):
                 elif op == "sizeof":
                     r = a[0].__sizeof__() - type(a[0]).__basicsize__
                 else:
-                    r = held = call(op, a)
+                    r = held = call(op, a) if a is not None else c.build(op, args)
                     r = ("obj",)
                 res.append(r)
             except Exception as e:
@@ -302,6 +363,7 @@ def run_python(case):
             a = held = None
             c.stash.clear()
     finally:
+        _set_factories(*old)
         for n, f in saved.items():
             setattr(EP, n, f)
     seen, keep = {}, []
@@ -314,6 +376,8 @@ def run_python(case):
         out.append(r)
     for x in c.els + c.objs:
         state.append(ser(x, seen, keep))
+    if case["fn"] == "etc.build":
+        state.append(ser(c.events, seen, keep))
     return {"ok": [out, state, warned]}
 
 
@@ -325,7 +389,7 @@ INTS = [0, 1, -1, 2, -2, 3, 4, 5, -5, 7, -8, 2**31, 2**63 - 1, 2**63, -2**63, -2
 def gen_case(rng):
     pick, chance = rng.choice, lambda p: rng.random() < p
     n_el = rng.randint(1, 5)
-    group = pick(["make", "methods", "deep", "search", "subs", "mixed"])
+    group = pick(["make", "methods", "deep", "search", "subs", "mixed", "build"])
     # A search does not end on an element inside of itself, and a deep copy ends with a RecursionError: at the beginning an element has only later ones, and an object only the last one, which has no parts.
     tree = group in ("deep", "search")
     objs = [["none"]]
@@ -423,6 +487,28 @@ def gen_case(rng):
         els.append(e)
     ops = []
     makes = []
+    if group == "build":
+        def factory():
+            return pick(["mk", "mk", "mk", "sub", "sub", "raise", "tup", "endmk", "datamk", "ret:%d" % pick(pool), "ret:%d" % el()])
+        some_fac = lambda p: factory() if chance(p) else 0
+        fresh = lambda: [some_fac(0.4), some_fac(0.6), some_fac(0.6), chance(0.6), chance(0.6)]
+        done = lambda: ["r", rng.randrange(len(ops))]
+        value = lambda: pick(exact) if chance(0.7) else some()
+        if chance(0.4):
+            ops.append(["setfac", some_fac(0.7), some_fac(0.7)])
+        ops.append(["tb"] + fresh())
+        kinds = ["start", "end", "comment", "pi", "start-ns", "end-ns"]
+        events = lambda: ["events|" + pick(["list", "list", "list", "data", "raise"]) + "|" + ("-" if chance(0.2) else ",".join(rng.sample(kinds, rng.randint(1, 6))))]
+        if chance(0.6):
+            ops.append(events())
+        for _ in range(rng.randint(2, 12)):
+            op = pick(["start"] * 5 + ["data"] * 6 + ["end"] * 4 + ["comment", "comment", "pi", "pi", "close", "ns", "datab", "datab", "btext", "btail", "bsettext", "bsettext", "init2", "setfac", "events"])
+            plain = [i for i in dicts if objs[i][1] in ("dict", "SubD")] or kws
+            ops.append({"start": lambda: ["start", value(), pick(plain)], "data": lambda: ["data", value()], "end": lambda: ["end", some()], "comment": lambda: ["comment", value()],
+                        "pi": lambda: ["pi", value(), None if chance(0.3) else value()], "close": lambda: ["close"], "ns": lambda: ["ns"],
+                        "datab": lambda: ["datab"] + [rng.randint(97, 122) for _ in range(pick([0, 1, 1, 1, 2, 3]))], "btext": lambda: ["btext", done()], "btail": lambda: ["btail", done()],
+                        "bsettext": lambda: ["bsettext", done(), value()], "init2": lambda: ["init2"] + fresh(), "setfac": lambda: ["setfac"] + [some_fac(0.6) if chance(0.8) else some() for _ in range(2)], "events": events}[op]())
+        return {"mod": "textlibs", "fn": "etc.build", "objs": objs, "els": els, "ops": ops, "strict": False}
     for n in range(rng.randint(1, 5)):
         names = {"make": ["tag", "text", "tail", "attrib", "settag", "settext", "settail", "setattrib", "Element", "Sub", "init", "SubElement", "Element", "init", "SubElement"],
                  "methods": ["clear", "copy", "iterall", "sizeof", "getstate", "setstate", "get", "bool", "len", "keys", "items", "makeelement", "repr", "set", "set", "attrib"],
