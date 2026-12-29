@@ -8,6 +8,7 @@ import collections
 import doctest as D
 import sys
 import types
+import unittest
 import warnings
 
 import common
@@ -17,7 +18,7 @@ from textlibs_pdbout import LEFT, Left, Obj, Patch, given
 SEEN = collections.Counter()
 INT = [0, 1, 2, 3, 7, -1, 10 ** 4299, 10 ** 4300, -10 ** 4300]
 base_val = P.val
-MINE = (D._SpoofOut, D.TestResults, D.DocTest)
+MINE = (D._SpoofOut, D.TestResults, D.DocTest, D.DocTestRunner, D.DocTestCase)
 
 
 class Globals:
@@ -1513,7 +1514,7 @@ def raising(name, report):
 op_debugUnexpected, op_debugFailure = raising("UnexpectedException", "report_unexpected_exception"), raising("DocTestFailure", "report_failure")
 
 
-METHODS.update({"run": None, "summarize": None, "merge": None, "find": lambda w: [Ob(w) for _ in range(w.rng.randrange(4))]})
+METHODS.update({"run": None, "summarize": None, "merge": None, "find": lambda w: Sorting(w), "addSubTest": None, "addTest": None, "failureException": None, "split": lambda w: [P.word(w.rng) for _ in range(w.rng.randrange(4))]})
 
 
 class Kept:
@@ -1634,8 +1635,331 @@ def op_setReportflags(w):
     return [f], None, [], lambda: k.run(lambda: D.set_unittest_reportflags(f), (D, "ValueError", error)), k.attrs, k.places
 
 
+# The unittest part
+class Sorting(list):
+    """The tests that find gives; the new order is what a call says"""
+
+    def __init__(self, w):
+        super().__init__(SuiteTest(w) for _ in range(w.rng.choice([0, 0, 1, 2, 3])))
+        self.w = w
+
+    def sort(self):
+        self[:] = self.w.call("sort", (list(self),), {}, lambda w: w.rng.sample(self, len(self)), [TypeError])
+
+
+class SuiteTest(Ob):
+    def __init__(self, w):
+        super().__init__(w)
+        self.gives = {"examples": lambda w: [None] * w.rng.choice([0, 1, 1, 2]), "filename": lambda w: w.rng.choice([None, "", "f.py", 0, w.obj()])}
+
+    def __setattr__(self, n, v):
+        if n == "filename":
+            return self.w.call("setattr", (self, n, v))
+        object.__setattr__(self, n, v)
+
+
+class NameOb(Side):
+    def __radd__(self, o):
+        return self.w.call("+", (o, self))
+
+
+def dotted(w):
+    return w.rng.choice(["n", "a.b", "a.b.c", "", ".x", "a.", "..", "é.b", "a.b", None, 5, True, NameOb(w), NameOb(w)])
+
+
+def case_test(w):
+    r = w.rng
+    if r.random() < .06:
+        return r.choice([None, 5, "x"])
+    e = Called(w)
+    e.gives = {"name": dotted, "filename": lambda w: r.choice([None, "f.py", "é%s", Side(w), 10 ** 4300]), "globs": lambda w: Called(w),
+               "lineno": lambda w: r.choice([None, 0, 3, 3, -1, 10 ** 4300, Side(w), True, Tup.of(w), Tup.of(w, 3), Tup.of(w, Side(w)), Tup.of(w, None, 1), Tup.of(w, Side(w), 1, 2), Tup.of(w, 10 ** 4300, 1)])}
+    return e
+
+
+def case(w, cls=None, **more):
+    """A case with the attributes of __init__, now and then without one"""
+    r = w.rng
+    cls = cls or D.DocTestCase
+    c = cls.__new__(cls)
+    values = {"_dt_test": case_test(w), "_dt_optionflags": r.choice([0, 8]), "_dt_checker": r.choice([None, w.obj()]), "_dt_setUp": r.choice([None, Called(w), Called(w)]), "_dt_tearDown": r.choice([None, Called(w), Called(w)]),
+              "_dt_globs": w.obj(), "_test_result": r.choice([None, w.obj()])} | more
+    for n, v in values.items():
+        if r.random() < .99:
+            setattr(c, n, v)
+    w.sets = [(c, "self.", [lambda w: ("_dt_test", case_test(w)), lambda w: ("_dt_setUp", w.rng.choice([None, Called(w)])), lambda w: ("_dt_tearDown", w.rng.choice([None, Called(w)])), lambda w: ("_dt_checker", w.obj()), lambda w: ("_dt_globs", w.obj())])]
+    w.bad = r.choice([0, .05, .1])
+    return c
+
+
+CASE = ["_dt_test", "_dt_optionflags", "_dt_checker", "_dt_setUp", "_dt_tearDown", "_dt_globs", "_test_result"]
+MINE_RUNNER = ["_test_case", "_test_result", "_examplenum", "_checker", "optionflags"]
+
+
+def case_runner(w):
+    r = w.rng
+    u = D._DocTestCaseRunner.__new__(D._DocTestCaseRunner)
+    result = lambda w: w.rng.choice([Ob(w)] * 6 + [None, None, 5, "x"])
+    number = lambda w: w.rng.choice([0, 0, 1, 2, 7, 10 ** 4299, 10 ** 4300, -3])
+    for n, v in {"_test_case": Ob(w), "_test_result": result(w), "_examplenum": number(w), "_checker": Called(w), "optionflags": some_flags(r)}.items():
+        if r.random() < .985:
+            setattr(u, n, v)
+    w.sets = [(u, "self.", [lambda w: ("_test_case", Ob(w)), lambda w: ("_test_result", result(w)), lambda w: ("_examplenum", number(w)), lambda w: ("optionflags", 5)])]
+    w.bad = r.choice([0, .05, .1])
+    return u
+
+
+def op_caseRunnerInit(w):
+    u = D._DocTestCaseRunner.__new__(D._DocTestCaseRunner)
+    a, c, t = [w.some() for _ in range(w.rng.randrange(3))], w.some(), w.some()
+    k = {n: w.some() for n in w.rng.sample(["checker", "verbose", "optionflags", "x"], w.rng.randrange(4))}
+
+    def run():
+        with Patch((D.DocTestRunner, "__init__", lambda self, *a, **k: w.call("DocTestRunner.__init__", (self, *a), k))):
+            return u.__init__(*a, test_case=c, test_result=t, **k)
+    return [a, c, t, k], u, MINE_RUNNER, run
+
+
+def unittest_of(w):
+    return D, "unittest", types.SimpleNamespace(SkipTest=unittest.SkipTest, case=types.SimpleNamespace(_SubTest=w.fn("unittest.case._SubTest"), _addSkip=w.fn("unittest.case._addSkip")))
+
+
+def op_subTest(w):
+    u = case_runner(w)
+
+    def run():
+        with Patch(unittest_of(w)):
+            return u._subTest()
+    return [], u, MINE_RUNNER, run
+
+
+def told_by(report, n):
+    def op(w):
+        u, e, t = case_runner(w), an_example(w), a_test(w)
+        a = [w.some(), t, e, w.some()][:n]
+        if report == "report_unexpected_exception":
+            a[3] = tuple(w.some() for _ in range(3))
+        u._subTest, u._add_traceback = w.fn("self._subTest"), w.fn("self._add_traceback")
+        difference = lambda self, *a: w.call("output_difference", (self, *a), {}, lambda w: pieces(w.rng, ["Expected:\n", "\n", "\n", "x", " \n", "\r"], 5))
+
+        def run():
+            with Patch(unittest_of(w), (D, "type", w.fn("type")), (Called, "output_difference", difference)):
+                return getattr(u, report)(*a)
+        return a, u, MINE_RUNNER, with_indent(w, run)
+    return op
+
+
+op_addSkip, op_addSuccess, op_addUnexpected, op_addFailure = told_by("report_skip", 3), told_by("report_success", 4), told_by("report_unexpected_exception", 4), told_by("report_failure", 4)
+
+
+def op_addTraceback(w):
+    r = w.rng
+    w.bad = r.choice([0, .05])
+    number = lambda w: r.choice([None, 0, 3, 3, 7, 10 ** 4300, -10 ** 4300])
+    a = [w.some(), a_test(w, lineno=once(w, number)), an_example(w, lineno=once(w, number))]
+
+    def run():
+        with Patch((D, "types", types.SimpleNamespace(SimpleNamespace=w.fn("types.SimpleNamespace")))):
+            return D._DocTestCaseRunner._add_traceback(None, *a)
+    return a, None, [], run
+
+
+def above(w, *names):
+    """Methods of unittest.TestCase as calls"""
+    ask = lambda n: lambda self, *a, **k: w.call("unittest.TestCase." + n, (self, *a), k)
+    return [(unittest.TestCase, n, ask(n)) for n in names]
+
+
+def op_caseInit(w):
+    c, t = D.DocTestCase.__new__(D.DocTestCase), w.some()
+    left, call = given(w, "optionflags", "setUp", "tearDown", "checker")
+
+    def run():
+        with Patch(*above(w, "__init__")):
+            return call(c.__init__, t)
+    return Left([t], *left), c, CASE, run
+
+
+def of_case(method, cls=None, text=False, **mine):
+    def op(w):
+        c = case(w, cls)
+        a = [w.rng.choice(["E", "E\n", "", None, 5, 10 ** 4300, Side(w)])] if text else []
+        for n, exc in mine.items():
+            setattr(c, n, w.fn("self." + n, None, exc))
+        return a, c, CASE, lambda: getattr(c, method)(*a)
+    return op
+
+
+op_caseSetUp, op_caseTearDown = of_case("setUp"), of_case("tearDown")
+op_failureText, op_caseId, op_caseRepr, op_caseShort = of_case("format_failure", text=True), of_case("id"), of_case("__repr__"), of_case("shortDescription")
+op_fileFailure, op_fileId, op_fileRepr = of_case("format_failure", D.DocFileCase, True), of_case("id", D.DocFileCase), of_case("__repr__", D.DocFileCase)
+
+
+def op_caseRun(w):
+    c = case(w)
+    left, call = given(w, "result")
+
+    def run():
+        with Patch(*above(w, "run")):
+            return call(c.run)
+    return Left([], *left), c, CASE, run
+
+
+class Ored(Ob):
+    """An object that is no int, with & and |"""
+
+    def __and__(self, o):
+        return self.w.call("&", (self, o), {}, truth)
+
+    def __or__(self, o):
+        return self.w.call("|=", (self, o), {}, lambda w: w.rng.choice([Ored(w), 8, None]))
+
+    def __ror__(self, o):
+        return self.w.call("|=", (o, self), {}, lambda w: w.rng.choice([Ored(w), 8, None]))
+
+
+def op_runCase(w):
+    r = w.rng
+    flags = lambda: r.choice([0, 8, 8, 64, 512, 1024, 2048, 72, True, False, True, -1, -2048, -1985, -4032, 10 ** 4300, r.randrange(4096), None, "x", Ored(w), Ored(w)])
+    c = case(w, _dt_optionflags=flags())
+    k = Kept(w, _unittest_reportflags=r.choice([0, 64, 128, 1536, True, False, None, flags(), flags()]))
+
+    def results(w):
+        o, v = Ob(w), Side(w)
+        v.place = {"skipped": v}, "skipped"
+        o.gives = {"skipped": lambda w: r.choice([0, 1, 2, 2, v]), "attempted": lambda w: r.choice([0, 1, 2, 2, True, Side(w)])}
+        return o
+
+    def runner(w):
+        o = Ob(w)
+        o.run = lambda *a, **k: w.call("run", (o, *a), k, results)
+        return o
+    ask = lambda *a: w.call("getattr", a, {}, truth)
+    return [], c, CASE, lambda: k.run(c.runTest, (D, "getattr", ask), (D, "_DocTestCaseRunner", w.fn("_DocTestCaseRunner", runner))), k.attrs, k.places
+
+
+def op_caseDebug(w):
+    c = case(w)
+    c.setUp, c.tearDown = w.fn("self.setUp"), w.fn("self.tearDown")
+
+    def run():
+        with Patch((D, "DebugRunner", w.fn("DebugRunner", Ob))):
+            return c.debug()
+    return [], c, CASE, run
+
+
+CASE_EQ = ["_dt_test", "_dt_optionflags", "_dt_setUp", "_dt_tearDown", "_dt_checker"]
+
+
+def op_caseEq(w):
+    return equal(w, D.DocTestCase, CASE_EQ)
+
+
+def op_caseHash(w):
+    return hashed(w, D.DocTestCase, CASE_EQ)
+
+
+def op_skipInit(w):
+    c, m = D.SkipDocTestCase.__new__(D.SkipDocTestCase), w.some()
+
+    def run():
+        with Patch((D.DocTestCase, "__init__", lambda self, *a, **k: w.call("DocTestCase.__init__", (self, *a), k))):
+            return c.__init__(m)
+    return [m], c, ["module"], run
+
+
+def a_skip(w):
+    c = D.SkipDocTestCase.__new__(D.SkipDocTestCase)
+    r = w.rng
+    m = Ob(w)
+    m.gives = {"__name__": lambda w: r.choice(["m", "a.b", "", None, 5, 10 ** 4300, Side(w), Tup.of(w), Tup.of(w, "m"), Tup.of(w, Side(w), 1), Tup.of(w, Side(w))])}
+    if r.random() < .97:
+        c.module = r.choice([m, m, m, m, None, 5, "x"])
+    return c
+
+
+def op_skipSetUp(w):
+    c = a_skip(w)
+    w.bad = .5
+    c.skipTest = w.fn("self.skipTest", None, [unittest.SkipTest])
+    return [], c, ["module"], c.setUp
+
+
+def op_testSkip(w):
+    c = a_skip(w)
+    return [], c, ["module"], c.test_skip
+
+
+def op_skipShort(w):
+    c = a_skip(w)
+    return [], c, ["module"], w.rng.choice([c.shortDescription, c.__str__])
+
+
+def op_removeTest(w):
+    i = w.some()
+    return [i], None, [], lambda: D._DocTestSuite._removeTestAtIndex(D._DocTestSuite.__new__(D._DocTestSuite), i)
+
+
+def some_options(w, *names):
+    return {n: w.some() for n in w.rng.sample(names, w.rng.randrange(len(names) + 1))}
+
+
+def a_module(w):
+    m = Ob(w)
+    m.gives = {"__file__": lambda w: w.rng.choice(["m.py", "m.pyc", "m.pyc", ".pyc", "pyc", "", None, 5, True])}
+    return w.rng.choice([m] * 8 + [None, 5, "x"])
+
+
+class Flags:
+    def __init__(self, w):
+        self.w = w
+
+    @property
+    def optimize(self):
+        return self.w.call("sys.flags.optimize", (), {}, lambda w: w.rng.choice([0, 1, 2, 2, 3, -1]))
+
+
+def op_docTestSuite(w):
+    w.bad = w.rng.choice([0, 0, .03, .08])
+    k = some_options(w, "setUp", "tearDown", "optionflags", "checker")
+    left, call = given(w, "module", "globs", "extraglobs", "test_finder", some=lambda w, n: w.rng.choice([None, Ob(w), Ob(w)]) if n == "test_finder" else w.some())
+    maker = lambda n: (D, n, w.fn(n, Ob))
+
+    def run():
+        with Patch(maker("DocTestFinder"), maker("_DocTestSuite"), maker("SkipDocTestCase"), maker("DocTestCase"), (D, "_normalize_module", w.fn("_normalize_module", a_module)), (D, "sys", types.SimpleNamespace(flags=Flags(w)))):
+            return call(lambda *a, **q: D.DocTestSuite(*a, **q, **k))
+    return Left([k], *left), None, [], run
+
+
+def op_docFileTest(w):
+    r = w.rng
+    w.bad = r.choice([0, .03, .1])
+    k = some_options(w, "setUp", "tearDown", "optionflags", "checker")
+    some = lambda *v: r.choice([LEFT, LEFT, *v])
+    a = {"module_relative": some(True, False, 0, w.obj()), "package": some(None, "", "p", w.obj()), "globs": some(None, space(w, True), space(w, False)), "parser": some(Ob(w)), "encoding": some(None, "", "latin-1", w.obj())}
+    f = r.choice(["f.txt", "", w.obj(), None])
+    load = w.fn("_load_testfile", lambda w: r.choice([("text", "/d/f"), ("", ""), [w.obj(), w.obj()], None]), [OSError, UnicodeDecodeError])
+    path = types.SimpleNamespace(path=types.SimpleNamespace(basename=w.fn("os.path.basename", lambda w: r.choice(["f", ""]))))
+
+    def run():
+        with Patch((D, "_load_testfile", load), (D, "os", path), (D, "DocFileCase", w.fn("DocFileCase")), (D.DocTestParser, "get_doctest", lambda self, *x: w.call("get_doctest", (self, *x)))):
+            return D.DocFileTest(f, **named(a), **k)
+    return Left([f, k], *a.values()), None, [], run
+
+
+def op_docFileSuite(w):
+    w.bad = w.rng.choice([0, .03, .1])
+    k = some_options(w, "module_relative", "package", "globs", "encoding", "optionflags")
+    paths = [w.rng.choice(["a", "b.txt", "", None]) for _ in range(w.rng.randrange(4))]
+
+    def run():
+        with Patch((D, "_DocTestSuite", w.fn("_DocTestSuite", Ob)), (D, "_normalize_module", w.fn("_normalize_module")), (D, "DocFileTest", w.fn("DocFileTest"))):
+            return D.DocFileSuite(*paths, **k)
+    return [paths, k], None, [], run
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"testmod": 4, "testfile": 4, "runExamples": 2, "setReportflags": 2, "debugRun": 2, "runInner": 14, "summarize": 6, "runTest": 6, "patchedGetlines": 5, "failureHeader": 4, "merge": 3, "recordOutcome": 3, "runnerInit": 2, "checkOutput": 10, "outputDifference": 7, "toAscii": 2, "fancyDiff": 3, "finderStep": 9, "findLineno": 9, "find": 6, "fromModule": 4, "getTest": 4, "parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
+WEIGHTS = {"runCase": 6, "docTestSuite": 5, "addFailure": 3, "docFileTest": 3, "failureText": 4, "testmod": 4, "testfile": 4, "runExamples": 2, "setReportflags": 2, "debugRun": 2, "runInner": 14, "summarize": 6, "runTest": 6, "patchedGetlines": 5, "failureHeader": 4, "merge": 3, "recordOutcome": 3, "runnerInit": 2, "checkOutput": 10, "outputDifference": 7, "toAscii": 2, "fancyDiff": 3, "finderStep": 9, "findLineno": 9, "find": 6, "fromModule": 4, "getTest": 4, "parse": 9, "getExamples": 3, "getDoctest": 3, "parseExample": 8, "findOptions": 6, "minIndent": 2, "checkPromptBlank": 2, "checkPrefix": 2, "exampleEq": 4, "docTestEq": 4, "docTestLt": 5, "docTestRepr": 2, "exampleInit": 2, "ellipsis": 4, "relative": 4, "load": 2, "normalize": 2}
 
 
 def gen_case(rng):

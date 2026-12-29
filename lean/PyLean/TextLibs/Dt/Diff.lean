@@ -5,6 +5,7 @@ import PyLean.TextLibs.Dt.Checker
 import PyLean.TextLibs.Dt.Runner
 import PyLean.TextLibs.Dt.Debug
 import PyLean.TextLibs.Dt.Tests
+import PyLean.TextLibs.Dt.Cases
 
 /-! `dt.` difftest cases, see difftest/textlibs_doctest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -94,6 +95,36 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "testfile", [f] => do match ← left j with | [a, b, c, d, e, g, h, i, k, l, m] => return testfileA f ⟨a, b, c, d, e, g, h, i, k, l, m⟩ | _ => throw s
   | "runExamples", [f, g] => do match ← left j with | [a, b, c, d] => return runExamplesA f g a b c d | _ => throw s
   | "setReportflags", [f] => return setReportflags f
+  | "caseRunnerInit", [a, b, c, k] => return caseRunnerInit (a.members.getD []) b c ((namesOf k).getD [])
+  | "subTest", _ => return subTest
+  | "addSkip", [a, b, c] => return addSkip a b c
+  | "addSuccess", [a, b, c, d] => return addSuccess a b c d
+  | "addUnexpected", [a, b, c, d] => return addUnexpected a b c d
+  | "addFailure", [a, b, c, d] => return addFailure a b c d
+  | "addTraceback", [a, b, c] => return addTraceback a b c
+  | "caseInit", [t] => do match ← left j with | [a, b, c, d] => return caseInitA t a b c d | _ => throw s
+  | "caseSetUp", _ => return caseSetUp
+  | "caseTearDown", _ => return caseTearDown
+  | "caseRun", _ => do match ← left j with | [a] => return caseRunA a | _ => throw s
+  | "runCase", _ => return runCase
+  | "failureText", [e] => return failureText e
+  | "caseDebug", _ => return caseDebug
+  | "caseId", _ => return caseId
+  | "caseEq", [.meth a, .bool b] => return caseEq a b
+  | "caseHash", [.meth a] => return caseHash a
+  | "caseRepr", _ => return caseRepr
+  | "caseShort", _ => return caseShort
+  | "skipInit", [m] => return skipInit m
+  | "skipSetUp", _ => return skipSetUp
+  | "testSkip", _ => return nothing0
+  | "skipShort", _ => return skipShort
+  | "removeTest", [i] => return nothing1 i
+  | "docTestSuite", [k] => do match ← left j with | [a, b, c, d] => return docTestSuiteA a b c d ((namesOf k).getD []) | _ => throw s
+  | "fileId", _ => return fileId
+  | "fileRepr", _ => return fileRepr
+  | "fileFailure", [e] => return fileFailure e
+  | "docFileTest", [f, k] => do match ← left j with | [a, b, c, d, e] => return docFileTestA f ⟨a, b, c, d, e⟩ ((namesOf k).getD []) | _ => throw s
+  | "docFileSuite", [l, k] => return docFileSuite (l.members.getD []) ((namesOf k).getD [])
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
