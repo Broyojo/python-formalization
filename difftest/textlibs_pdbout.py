@@ -59,6 +59,8 @@ def val(x):
         return {"m": x.__name__}
     if isinstance(x, (list, tuple)):
         return [val(v) for v in x]
+    if isinstance(x, (set, SelectorKey)):
+        return [{"m": "set"}] + sorted(x) if isinstance(x, set) else val(x.fileobj)
     if isinstance(x, pdb.Pdb):
         return {"m": "self"}
     if isinstance(x, (types.MethodType, types.FunctionType)):
@@ -66,6 +68,13 @@ def val(x):
     if isinstance(x, types.CodeType):
         return {"m": x.co_name}
     raise Shape(type(x))
+
+
+class SelectorKey:
+    """What select gives for a file; it is known by this file"""
+
+    def __init__(self, fileobj):
+        self.fileobj = fileobj
 
 
 class World:
@@ -1936,8 +1945,375 @@ def op_stopThread(w):
     return [event, thread], None, None, "self.", [], lambda: got["stop"]()
 
 
+# The client, _connect and attach
+CLIENT = pdb._PdbClient
+
+
+def client(w, **attrs):
+    p = bare(w, CLIENT)
+    p.__dict__.update(attrs)
+    return p
+
+
+class End(SockFile):
+    """An end of a socket, a file, a listener, a selector: each method is a call"""
+
+    def sendall(self, b):
+        return self.w.call("sendall", (self, b), {}, None, [OSError, BrokenPipeError, ValueError])
+
+    def recv(self, n):
+        return self.w.call("recv", (self, n), {}, lambda w: w.rng.choice([b"", b"ab", b"x\n", b"\n", b"a\nb\nc", b"\xe9", b"\r"]), [OSError])
+
+    def fileno(self):
+        return self.w.call("fileno", (self,), {}, number)
+
+    def setblocking(self, b):
+        return self.w.call("setblocking", (self, b))
+
+    def makefile(self, mode):
+        return self.w.call("makefile", (self, mode), {}, End)
+
+    def accept(self):
+        return self.w.call("accept", (self,), {}, lambda w: (End(w), w.some()))
+
+    def getsockname(self):
+        return self.w.call("getsockname", (self,), {}, lambda w: ("127.0.0.1", w.rng.choice([1, 40001, 65535])))
+
+    def register(self, o, events):
+        return self.w.call("register", (self, o, events))
+
+    def select(self):
+        return self.w.call("select", (self,), {}, self.ready)
+
+    def __enter__(self):
+        return self.w.call("__enter__", (self,), {}, lambda w: w.rng.choice([self, self, End(w)]))
+
+    def __exit__(self, c, e, tb):
+        return self.w.call("__exit__", (self, None if c is None else c.__name__))
+
+    @property
+    def name(self):
+        return self.w.call("name", (self,), {}, lambda w: w.rng.choice(["/tmp/x", "", "/tmp/\xe9 y"]))
+
+
+def json_of(w, loads=None):
+    import json
+    return types.SimpleNamespace(loads=loads, dumps=w.fn("json.dumps", lambda w: w.rng.choice(['"p x"', '""', '{"reply": "a\\u00e9  "}', '"a\\n b"']), [TypeError, ValueError]), JSONDecodeError=json.JSONDecodeError)
+
+
+def op_clientInit(w):
+    p = client(w)
+    a = [w.some() for _ in range(3)]
+    w.sets = [(p, "self.", [lambda w: ("pid", w.obj()), lambda w: ("state", "pdb"), lambda w: ("sigint_received", True)])]
+
+    def run():
+        with Patch((pdb, "Pdb", w.fn("Pdb"))):
+            return p.__init__(*a) if w.rng.random() < .5 else p.__init__(**dict(zip(["pid", "server_socket", "interrupt_sock"], a)))
+    return a, None, p, "self.", ["pid", "read_buf", "signal_read", "signal_write", "sigint_received", "raise_on_sigint", "server_socket", "interrupt_sock", "pdb_instance", "pdb_commands", "completion_matches", "state", "write_failed", "multiline_block"], run
+
+
+def client_payload(w):
+    while not isinstance(d := asks(w), dict):
+        pass
+    m = Message(d)
+    m.w = w
+    return m
+
+
+def op_clientValid(w):
+    m = client_payload(w)
+    p = client(w)
+    return [], [[k, val(v)] for k, v in m.items()], None, "self.", [], lambda: p._ensure_valid_message(m)
+
+
+def op_clientSend(w):
+    r = w.rng
+    d = client_payload(w)
+    p = client(w, write_failed=r.choice([False, False, True]))
+    w.bad = r.choice([.05, .3])
+    if r.random() < .95:
+        p.server_socket = End(w)
+    p._ensure_valid_message = w.fn("self._ensure_valid_message", None, [AssertionError])
+    w.sets = [(p, "self.", [lambda w: ("server_socket", End(w))])]
+
+    def run():
+        with Patch((pdb, "json", json_of(w))):
+            return p._send(**d)
+    return [], [[k, val(v)] for k, v in d.items()], p, "self.", ["server_socket", "write_failed"], run
+
+
+def op_clientReadline(w):
+    r = w.rng
+    w.bad = r.choice([0, .03, .1])
+    p = client(w, sigint_received=r.random() < .08, read_buf=r.choice([b"", b"", b"ab", b"a\nb", b"\n", b"\n\n"]), signal_read=End(w), server_socket=End(w))
+    buf = lambda w: ("read_buf", w.rng.choice([b"", b"q", b"q\nz"]))
+    w.sets = [(p, "self.", [lambda w: ("sigint_received", True), lambda w: ("sigint_received", False), buf, buf, lambda w: ("server_socket", End(w)), lambda w: ("signal_read", End(w))])]
+    old = [p.signal_read, p.server_socket]
+
+    def ready(w):
+        return [(SelectorKey(r.choice([p.signal_read, p.server_socket, p.server_socket, w.obj()] + old)), 1) for _ in range(r.choice([0, 1, 1, 1, 2, 3]))]
+
+    def selector(w):
+        e = End(w)
+        e.ready = ready
+        return e
+
+    def run():
+        with Patch((pdb, "selectors", types.SimpleNamespace(DefaultSelector=w.fn("selectors.DefaultSelector", selector), EVENT_READ=1))):
+            return p._readline()
+    return [], None, p, "self.", ["sigint_received", "read_buf", "signal_read", "server_socket"], run
+
+
+def op_readInput(w):
+    p = client(w, multiline_block=w.some())
+    p._sigint_raises_keyboard_interrupt = lambda *a: Within(w, "_sigint_raises_keyboard_interrupt", a)
+    a = [w.rng.choice(["(Pdb) ", "", None]), w.rng.choice([True, False])]
+    w.sets = [(p, "self.", [lambda w: ("multiline_block", 5)])]
+
+    def run():
+        with Patch((pdb, "input", w.fn("input", anystr, [EOFError, KeyboardInterrupt]))):
+            return p.read_input(*a) if w.rng.random() < .5 else p.read_input(a[0], multiline_block=a[1])
+    return a, None, p, "self.", ["multiline_block"], run
+
+
+class Inst(Obj):
+    """pdb_instance"""
+
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def parseline(self, line):
+        return self.w.call("parseline", (self, line), {}, parsed)
+
+    def do_help(self, a):
+        return self.w.call("do_help", (self, a))
+
+
+def op_readCommand(w):
+    r = w.rng
+    w.bad = r.choice([0, .05, .15])
+    state = lambda: r.choice(["dumb", "pdb", "pdb", "pdb", "interact", "PDB"])
+    p = client(w, state=state(), pdb_instance=Inst(w), pdb_commands=set(r.sample(["p", "break", "x", "", "\xe9"], r.randrange(4))))
+    w.sets = [(p, "self.", [lambda w: ("state", state()), lambda w: ("pdb_commands", {"p", "x"}), lambda w: ("pdb_instance", Inst(w))])]
+    line = lambda w: r.choice([text(r), text(r), "p x", "!p x", "! \t p", "!!x", "!", "", " ", "\u3000\t", " !x", "if x:", "\n"])
+    p.read_input = lambda *a, **k: w.call("self.read_input", a, k, line, [EOFError, KeyboardInterrupt])
+    a = r.choice(["(Pdb) ", "", ">>> ", "\xe9", "((Pdb)) ", "..."])
+
+    def run():
+        with Patch((pdb, "codeop", types.SimpleNamespace(compile_command=w.fn("codeop.compile_command", lambda w: r.choice([None, None, w.obj()]), [SyntaxError, ValueError, OverflowError])))):
+            return p.read_command(a)
+    return [a], None, p, "self.", ["state", "pdb_instance", "pdb_commands"], run
+
+
+def op_promptForReply(w):
+    r = w.rng
+    p = client(w, _send=sender(w))
+    odd = r.random() < .6
+    p.read_command = lambda *a: w.call("self.read_command", a, {}, None, [EOFError, EOF2, KeyboardInterrupt, KI2, SyntaxError, RuntimeError, SystemExit] if odd else [SyntaxError, IndentationError, OverflowError])
+    w.bad = r.choice([.1, .4])
+    a = r.choice(["(Pdb) ", "", None])
+
+    def run():
+        with Patch((pdb, "traceback", types.SimpleNamespace(format_exception_only=w.fn("traceback.format_exception_only", lambda w: r.choice([["RuntimeError: m\n"], ["  x\n", "    ^\n", "SyntaxError: \xe9  \n"], ["\n"], ["\u3000a b\t\n"], ["a"]] * 4 + [[]])))), (pdb, "print", w.fn("print"))):
+            return p.prompt_for_reply(a)
+    return [a], None, None, "self.", [], run
+
+
+def op_clientCompletion(w):
+    r = w.rng
+    w.bad = r.choice([.05, .15, .4])
+    p = client(w)
+    table = readline_of(w)
+    a = r.choice([None, w.obj()])
+
+    class Readline:
+        get_completer, set_completer, parse_and_bind = map(staticmethod, [w.fn("readline.get_completer"), w.fn("readline.set_completer"), w.fn("readline.parse_and_bind")])
+        backend = property(lambda self: w.call("readline.backend", (), {}, lambda w: r.choice(["editline", "readline", "", None])))
+
+    def run():
+        with Patch((BUILTINS, "__import__", Finder(w, {"readline": lambda: (table["readline"](), Readline())[1]}))):
+            with p.readline_completion(a):
+                return w.call("body", (), {}, None, [ImportError, KeyboardInterrupt, SystemExit])
+    return [a], None, None, "self.", [], run
+
+
+def signals(w, **more):
+    return types.SimpleNamespace(SIGINT=2, **more)
+
+
+def op_onSigint(w):
+    got = []
+    p = client(w)
+    with Patch((pdb, "signal", signals(w, signal=lambda n, h: got.append(h), set_wakeup_fd=lambda *a, **k: -1)), (pdb, "socket", types.SimpleNamespace(socketpair=lambda: (types.SimpleNamespace(setblocking=lambda b: 0, close=lambda: 0, fileno=lambda: 0),) * 2))):
+        with p._sigint_handler():
+            pass
+    p.__dict__.clear()
+    p.sigint_received = w.rng.random() < .5
+    if w.rng.random() < .95:
+        p.raise_on_sigint = w.some()
+    a = [2, w.obj()]
+    return a, None, p, "self.", ["sigint_received", "raise_on_sigint"], lambda: got[0](*a)
+
+
+def op_sigintHandler(w):
+    r = w.rng
+    w.bad = r.choice([0, .05, .15, .4])
+    p = client(w, signal_read=None, signal_write=None)
+    w.sets = [(p, "self.", [lambda w: ("signal_write", End(w)), lambda w: ("signal_read", End(w))])]
+
+    def run():
+        with Patch((pdb, "signal", signals(w, signal=w.fn("signal.signal"), set_wakeup_fd=w.fn("signal.set_wakeup_fd"))), (pdb, "socket", types.SimpleNamespace(socketpair=w.fn("socket.socketpair", lambda w: (End(w), End(w)))))):
+            with p._sigint_handler():
+                return w.call("body")
+    return [], None, p, "self.", ["signal_read", "signal_write"], run
+
+
+def op_sigintRaises(w):
+    w.bad = .3
+    p = client(w, sigint_received=w.rng.choice([False, False, False, True, None, 1]), raise_on_sigint=w.rng.random() < .2)
+    w.sets = [(p, "self.", [lambda w: ("sigint_received", True), lambda w: ("raise_on_sigint", False)])]
+
+    def run():
+        with p._sigint_raises_keyboard_interrupt():
+            return w.call("body")
+    return [], None, p, "self.", ["sigint_received", "raise_on_sigint"], run
+
+
+def op_clientLoop(w):
+    r = w.rng
+    w.bad = r.choice([.03, .1, .2])
+    p = client(w, write_failed=r.random() < .05)
+    w.sets = [(p, "self.", [lambda w: ("write_failed", True), lambda w: ("write_failed", False)])]
+    p._sigint_handler = lambda *a: Within(w, "_sigint_handler", a)
+    p.readline_completion = lambda *a: Within(w, "readline_completion", a)
+    p._readline = w.fn("self._readline", lambda w: r.choice([ServerLine(w)] * 9 + [b"", b""]), [KeyboardInterrupt, KI2])
+    p.send_interrupt, p.process_payload = w.fn("self.send_interrupt"), w.fn("self.process_payload")
+
+    def run():
+        with Patch((pdb, "json", json_of(w, w.fn("json.loads", None, [pdb.json.JSONDecodeError, pdb.json.JSONDecodeError, UnicodeDecodeError, RecursionError]))), (pdb, "print", w.fn("print"))):
+            return p.cmdloop()
+    return [], None, p, "self.", ["write_failed"], run
+
+
+def op_sendInterrupt(w):
+    p = client(w, interrupt_sock=w.rng.choice([None, End(w)]))
+    if w.rng.random() < .9:
+        p.pid = w.rng.choice([1, 40000])
+
+    def run():
+        with Patch((pdb, "os", types.SimpleNamespace(kill=lambda pid, n: w.call("os.kill", (pid, int(n)), {}, None, [ProcessLookupError])))):
+            return p.send_interrupt()
+    return [], None, p, "self.", ["interrupt_sock", "pid"], run
+
+
+def shaped(w, x):
+    """A value of JSON whose format is a call; its class has the name of the real one, which stands in messages"""
+    if x is None or isinstance(x, bool):
+        return x
+    f = lambda self, spec: w.call("format", (self,), {}, lambda w: word(w.rng))
+    return type(type(x).__name__, (type(x),), {"__format__": f})(x)
+
+
+def op_processPayload(w):
+    r = w.rng
+    p = client(w, state="dumb", pdb_commands={"a"}, prompt_for_reply=w.fn("self.prompt_for_reply"))
+    if r.random() < .97:
+        p.pdb_instance = Inst(w)
+    d = payload(w)
+    if r.random() < .3:
+        d["command_list"] = r.choice([["b", "a", "b"], [], ["\U0001f600", "\uffff", "a", "ab", ""], "ba", "", {"x": 1, "a": None}, None, 5, True, False, ["a", 1], ["x"] * 3])
+    if r.random() < .3:
+        d.update(prompt=r.choice(["(Pdb) ", ""]), state=r.choice(["pdb", "interact", "commands", "dumb", "", "confirm"]))
+    if r.random() < .2:
+        d.update(message=r.choice(["m", "", "a\n"]), type=r.choice(["info", "error", "error", "Error"]))
+    d = shaped(w, r.choice([d] * 12 + [["command_list"], "help", 5]))
+
+    def run():
+        with Patch((pdb, "print", w.fn("print"))):
+            return p.process_payload(d)
+    return [d], None, p, "self.", ["state", "pdb_commands", "pdb_instance"], run
+
+
+def op_clientComplete(w):
+    r = w.rng
+    w.bad = r.choice([0, 0, .03, .1])
+    many = lambda: r.choice([["a", "b"], ["x"], [], ["ab", 1, None], "ab", "", {}, {"0": "x"}, None, 5, True, ["a", "b", "c"]])
+    state = lambda: r.choice(["pdb", "pdb", "interact", "interact", "dumb"])
+    p = client(w, state=state(), multiline_block=r.choice([False, False, True]), write_failed=r.random() < .04)
+    if r.random() < .9:
+        p.completion_matches = many()
+    w.sets = [(p, "self.", [lambda w: ("state", state()), lambda w: ("write_failed", True), lambda w: ("write_failed", False), lambda w: ("multiline_block", True), lambda w: ("completion_matches", ["z"])])]
+    p._send, p._readline = sender(w), w.fn("self._readline", lambda w: r.choice([ServerLine(w)] * 9 + [b""]), [KeyboardInterrupt])
+    a = [r.choice(["x", "", None]), r.choice([0, 0, 0, 0, 1, 2, -1, -2, -3, 10 ** 30, -10 ** 30])]
+    answer = lambda w: shaped(w, r.choice([{"completions": many()}] * 9 + [{}, {"x": 1}, ["completions"], ["x"], [], "completions", "a completions b", "completion", "", 5, None, True]))
+    rl = types.SimpleNamespace(get_line_buffer=w.fn("readline.get_line_buffer", anystr), get_begidx=w.fn("readline.get_begidx", number), get_endidx=w.fn("readline.get_endidx", number))
+
+    def run():
+        with Patch((BUILTINS, "__import__", Finder(w, {"readline": lambda: (w.call("import readline", (), {}, None, [ImportError]), rl)[1]})), (pdb, "json", json_of(w, w.fn("json.loads", answer, [ValueError])))):
+            return p.complete(*a)
+    return a, None, p, "self.", ["state", "multiline_block", "write_failed", "completion_matches"], run
+
+
+class Remote(Obj):
+    def __init__(self, w, versions):
+        super().__init__(w.obj().n)
+        self.w, self.versions = w, versions
+
+    def error(self, t):
+        return self.w.call("error", (self, t))
+
+    def protocol_version(self):
+        return self.w.call("protocol_version", (self,), {}, self.versions)
+
+    def set_trace(self, **k):
+        return self.w.call("set_trace", (self,), k)
+
+
+def op_connect(w):
+    r = w.rng
+    w.bad = r.choice([0, .05, .15])
+    last = r.choice([None, None, None, w.obj()]) if r.random() < .97 else LEFT
+    version = r.choice([0x030f00f0, 0x030f00f0, 0, 15, 16, -1, -0x030f00f0, 0xffffffff, 1 << 32, 1 << 70, -(1 << 28), 0xabcdef])
+    k = {"host": r.choice(["localhost", w.obj()]), "port": r.choice([1, 65535, None]), "frame": w.obj(), "commands": r.choice(["", "p x", "p x\nc", "a\r\nb\n\n", "\n", "a\x0bb\u2028c"]), "version": version, "signal_raising_thread": r.choice([True, False, False]), "colorize": r.random() < .5}
+    versions = lambda w: r.choice([version, version, 0x030f00f0, 0x031000f0, 0, -5, 1 << 33])
+
+    def run():
+        with Patch((pdb, "socket", types.SimpleNamespace(create_connection=w.fn("socket.create_connection", End))), (pdb, "_PdbServer", w.fn("_PdbServer", lambda w: Remote(w, versions))),
+                   (pdb, "weakref", types.SimpleNamespace(finalize=lambda o, f: w.call("weakref.finalize", (o, [f.__func__, f.__self__])))), new_pdb(w, last)):
+            return pdb._connect(**k)
+    return list(k.values()), None, None, "self.", [], run, [["Pdb._last_pdb_instance", val(last)]] if last is not LEFT else []
+
+
+class Loop(Obj):
+    def __init__(self, w):
+        super().__init__(w.obj().n)
+        self.w = w
+
+    def cmdloop(self):
+        return self.w.call("cmdloop", (self,), {}, None, [KeyboardInterrupt])
+
+
+def op_attach(w):
+    """No other process is touched: each function that would reach one is a call of the outside"""
+    r = w.rng
+    w.bad = r.choice([0, 0, .03, .1])
+    pid = r.choice([1, 40000])
+    commands = r.choice([LEFT, (), ["p x"], ["p x", "", "c"], ("\xe9\n", "a")])
+    system = types.SimpleNamespace(platform=r.choice(["win32", "linux", "darwin", "Win32"]), remote_exec=w.fn("sys.remote_exec", None, [PermissionError, RuntimeError]))
+
+    def run():
+        with Patch((pdb, "socket", types.SimpleNamespace(create_server=w.fn("socket.create_server", End))), (pdb, "tempfile", types.SimpleNamespace(NamedTemporaryFile=w.fn("tempfile.NamedTemporaryFile", End))),
+                   (pdb, "sys", system), (pdb, "_colorize", types.SimpleNamespace(can_colorize=w.fn("_colorize.can_colorize", lambda w: r.random() < .5))), (pdb, "json", json_of(w)),
+                   (pdb, "_PdbServer", types.SimpleNamespace(protocol_version=w.fn("_PdbServer.protocol_version", lambda w: r.choice([0x030f00f0, 0])))), (pdb, "_PdbClient", w.fn("_PdbClient", Loop)),
+                   (pdb, "os", types.SimpleNamespace(stat=lambda n: types.SimpleNamespace(st_mode=w.call("os.stat st_mode", (n,), {}, lambda w: r.choice([0o100600, 0o100644, 0, 0o177777, 1 << 40]))), chmod=w.fn("os.chmod")))):
+            return pdb.attach(pid) if commands is LEFT else pdb.attach(pid, commands) if r.random() < .5 else pdb.attach(commands=commands, pid=pid)
+    return Left([pid], commands), None, None, "self.", [], run, [["sys.platform", system.platform]]
+
+
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")}
-WEIGHTS = {"init": 4, "cmdloop": 2, "complete": 2, "main": 3, "parseArgs": 2}
+CLIENTS = ["clientInit", "clientValid", "clientSend", "clientReadline", "readInput", "readCommand", "promptForReply", "clientCompletion", "onSigint", "sigintHandler", "sigintRaises", "clientLoop", "sendInterrupt", "processPayload", "clientComplete", "connect", "attach"]
+WEIGHTS = {**dict.fromkeys(CLIENTS, 4), "init": 4, "cmdloop": 2, "complete": 2, "main": 3, "parseArgs": 2}
 
 
 def out(rng, seen):

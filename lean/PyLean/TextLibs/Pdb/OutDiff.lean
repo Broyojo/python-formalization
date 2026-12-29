@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Bd.Diff
-import PyLean.TextLibs.Pdb.Server
+import PyLean.TextLibs.Pdb.Client
 
 /-! `pdb.out` difftest cases, see difftest/textlibs_pdbout.py: the calls of the outside are answered from a list, one after the other. -/
 
@@ -55,6 +55,25 @@ def left (j : Json) : Except String (List (Option V)) := do rl (ro fun j => do r
 def toS (t : T) : String := String.ofList (t.map Char.ofNat)
 def total (p : World → S → Option (R V)) : M V := fun w s => (p w s).getD (.error fuelX, s)
 def optArgs (j : Json) : Except String Names := do rl rat (← field j "with")
+def ropClient (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "clientInit", [a, b, c] => return clientInit a b c
+  | "clientValid", _ => do return clientValid (← optArgs j)
+  | "clientSend", _ => do return clientSend (← optArgs j)
+  | "clientReadline", _ => return total (clientReadline 300)
+  | "readInput", [a, b] => return readInput a b
+  | "readCommand", [.str a] => return total (readCommand 300 a)
+  | "promptForReply", [a] => return total (promptForReply 300 a)
+  | "clientCompletion", [a] => return readlineCompletion a (call "body")
+  | "onSigint", [a, b] => return onSigint a b
+  | "sigintHandler", _ => return sigintHandler (call "body")
+  | "sigintRaises", _ => return sigintRaises (call "body")
+  | "clientLoop", _ => return total (clientLoop 500)
+  | "sendInterrupt", _ => return sendInterrupt
+  | "processPayload", [a] => return processPayload a
+  | "clientComplete", [a, .int i] => return clientComplete a i
+  | "connect", [a, b, c, .str d, .int e, f, g] => return connect a b c d e f g
+  | "attach", [a] => do match ← left j with | [o0] => return attachA a (o0.map fun v => (textsOf v).getD []) | _ => throw s
+  | s, _ => throw s
 def ropServer (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "serverInit", [a0] => do match ← left j with | [o0, o1, o2] => return serverInitA a0 o0 o1 o2 (← optArgs j) | _ => throw s
   | "protocol", [.int a, .int b] => return return .int (protocolVersion a.toNat b.toNat)
@@ -82,7 +101,7 @@ def ropServer (j : Json) (s : String) (args : List V) : Except String (M V) := m
   | "startListener", [a] => return startListener a
   | "listener", [a, b] => return total (listener 200 a b)
   | "stopThread", [a, b] => return stopThread a b
-  | s, _ => throw s
+  | s, a => ropClient j s a
 def ropMore (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "help", [.str a] => return doHelp a
   | "helpExec", _ => return helpExec

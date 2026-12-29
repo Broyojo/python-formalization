@@ -173,22 +173,22 @@ Lib/pdb.py	3247	3251	_PdbServer._prompt_for_confirmation	_prompt_for_confirmatio
 Lib/pdb.py	3253	3254	_PdbServer.do_run	do_run(self, arg)	modelled	pdb-server-rest	
 Lib/pdb.py	3258	3266	_PdbServer._error_exc	_error_exc(self)	modelled	pdb-server-run	
 Lib/pdb.py	3268	3277	_PdbServer.default	default(self, line)	todo	pdb-server-run	awaiting re-review: the handled exception stands with the call of _error_exc
-Lib/pdb.py	3281	3295	_PdbClient.__init__	__init__(self, pid, server_socket, interrupt_sock)	todo		
-Lib/pdb.py	3297	3325	_PdbClient._ensure_valid_message	_ensure_valid_message(self, msg)	todo		
-Lib/pdb.py	3327	3338	_PdbClient._send	_send(self, **kwargs)	todo		
-Lib/pdb.py	3340	3369	_PdbClient._readline	_readline(self)	todo		
-Lib/pdb.py	3371	3374	_PdbClient.read_input	read_input(self, prompt, multiline_block)	todo		
-Lib/pdb.py	3376	3404	_PdbClient.read_command	read_command(self, prompt)	todo		
-Lib/pdb.py	3407	3425	_PdbClient.readline_completion	readline_completion(self, completer)	todo		
-Lib/pdb.py	3428	3468	_PdbClient._sigint_handler	_sigint_handler(self)	todo		
-Lib/pdb.py	3471	3481	_PdbClient._sigint_raises_keyboard_interrupt	_sigint_raises_keyboard_interrupt(self)	todo		
-Lib/pdb.py	3483	3505	_PdbClient.cmdloop	cmdloop(self)	todo		
-Lib/pdb.py	3507	3518	_PdbClient.send_interrupt	send_interrupt(self)	todo		
-Lib/pdb.py	3520	3539	_PdbClient.process_payload	process_payload(self, payload)	todo		
-Lib/pdb.py	3541	3555	_PdbClient.prompt_for_reply	prompt_for_reply(self, prompt)	todo		
-Lib/pdb.py	3557	3602	_PdbClient.complete	complete(self, text, state)	todo		
-Lib/pdb.py	3605	3644	_connect	_connect(*, host, port, frame, commands, version, signal_raising_thread, colorize)	todo		changed-in-3.15:
-Lib/pdb.py	3647	3694	attach	attach(pid, commands=())	todo		
+Lib/pdb.py	3281	3295	_PdbClient.__init__	__init__(self, pid, server_socket, interrupt_sock)	todo	pdb-client-wire	awaiting re-review
+Lib/pdb.py	3297	3325	_PdbClient._ensure_valid_message	_ensure_valid_message(self, msg)	todo	pdb-client-wire	awaiting re-review
+Lib/pdb.py	3327	3338	_PdbClient._send	_send(self, **kwargs)	todo	pdb-client-wire	awaiting re-review
+Lib/pdb.py	3340	3369	_PdbClient._readline	_readline(self)	todo	pdb-client-wire	awaiting re-review
+Lib/pdb.py	3371	3374	_PdbClient.read_input	read_input(self, prompt, multiline_block)	todo	pdb-client-input	awaiting re-review
+Lib/pdb.py	3376	3404	_PdbClient.read_command	read_command(self, prompt)	todo	pdb-client-input	awaiting re-review
+Lib/pdb.py	3407	3425	_PdbClient.readline_completion	readline_completion(self, completer)	todo	pdb-client-loop	awaiting re-review
+Lib/pdb.py	3428	3468	_PdbClient._sigint_handler	_sigint_handler(self)	todo	pdb-client-loop	awaiting re-review
+Lib/pdb.py	3471	3481	_PdbClient._sigint_raises_keyboard_interrupt	_sigint_raises_keyboard_interrupt(self)	todo	pdb-client-loop	awaiting re-review
+Lib/pdb.py	3483	3505	_PdbClient.cmdloop	cmdloop(self)	todo	pdb-client-loop	awaiting re-review
+Lib/pdb.py	3507	3518	_PdbClient.send_interrupt	send_interrupt(self)	todo	pdb-client-wire	awaiting re-review
+Lib/pdb.py	3520	3539	_PdbClient.process_payload	process_payload(self, payload)	todo	pdb-client-loop	awaiting re-review
+Lib/pdb.py	3541	3555	_PdbClient.prompt_for_reply	prompt_for_reply(self, prompt)	todo	pdb-client-input	awaiting re-review
+Lib/pdb.py	3557	3602	_PdbClient.complete	complete(self, text, state)	todo	pdb-client-input	awaiting re-review
+Lib/pdb.py	3605	3644	_connect	_connect(*, host, port, frame, commands, version, signal_raising_thread, colorize)	todo	pdb-attach	awaiting re-review
+Lib/pdb.py	3647	3694	attach	attach(pid, commands=())	todo	pdb-attach	awaiting re-review
 Lib/pdb.py	3699	3710	post_mortem	post_mortem(t=None)	todo	pdb-trace-functions	awaiting re-review: t may be left out (PostArgs)
 Lib/pdb.py	3713	3729	_post_mortem	_post_mortem(t, pdb_instance)	modelled	pdb-trace-functions	
 Lib/pdb.py	3732	3734	pm	pm()	modelled	pdb-trace-functions	
