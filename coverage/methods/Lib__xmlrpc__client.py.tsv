@@ -83,24 +83,24 @@ Lib/xmlrpc/client.py	1077	1081	GzipDecodedResponse.close	close(self)	modelled	xm
 Lib/xmlrpc/client.py	1090	1092	_Method.__init__	__init__(self, send, name)	modelled	xmlrpc-method	
 Lib/xmlrpc/client.py	1093	1094	_Method.__getattr__	__getattr__(self, name)	modelled	xmlrpc-method	
 Lib/xmlrpc/client.py	1095	1096	_Method.__call__	__call__(self, *args)	modelled	xmlrpc-method	
-Lib/xmlrpc/client.py	1118	1124	Transport.__init__	__init__(self, use_datetime=False, use_builtin_types=False, *, headers=())	todo		
-Lib/xmlrpc/client.py	1136	1147	Transport.request	request(self, host, handler, request_body, verbose=False)	todo		
-Lib/xmlrpc/client.py	1149	1174	Transport.single_request	single_request(self, host, handler, request_body, verbose=False)	todo		
-Lib/xmlrpc/client.py	1182	1185	Transport.getparser	getparser(self)	todo		
-Lib/xmlrpc/client.py	1197	1215	Transport.get_host_info	get_host_info(self, host)	todo		
-Lib/xmlrpc/client.py	1223	1231	Transport.make_connection	make_connection(self, host)	todo		
-Lib/xmlrpc/client.py	1237	1241	Transport.close	close(self)	todo		
-Lib/xmlrpc/client.py	1252	1266	Transport.send_request	send_request(self, host, handler, request_body, debug)	todo		
-Lib/xmlrpc/client.py	1275	1277	Transport.send_headers	send_headers(self, connection, headers)	todo		
-Lib/xmlrpc/client.py	1286	1295	Transport.send_content	send_content(self, connection, request_body)	todo		
-Lib/xmlrpc/client.py	1303	1325	Transport.parse_response	parse_response(self, response)	todo		
-Lib/xmlrpc/client.py	1333	1338	SafeTransport.__init__	__init__(self, use_datetime=False, use_builtin_types=False, *, headers=(), context=None)	todo		
-Lib/xmlrpc/client.py	1342	1354	SafeTransport.make_connection	make_connection(self, host)	todo		
-Lib/xmlrpc/client.py	1395	1424	ServerProxy.__init__	__init__(self, uri, transport=None, encoding=None, verbose=False, allow_none=False, use_datetime=False, use_builtin_types=False, *, headers=(), context=None)	todo		
-Lib/xmlrpc/client.py	1426	1427	ServerProxy.__close	__close(self)	todo		
-Lib/xmlrpc/client.py	1429	1445	ServerProxy.__request	__request(self, methodname, params)	todo		
-Lib/xmlrpc/client.py	1447	1451	ServerProxy.__repr__	__repr__(self)	todo		
-Lib/xmlrpc/client.py	1453	1455	ServerProxy.__getattr__	__getattr__(self, name)	todo		candidates:calstat-calendar-module-getattr
-Lib/xmlrpc/client.py	1460	1468	ServerProxy.__call__	__call__(self, attr)	todo		
-Lib/xmlrpc/client.py	1470	1471	ServerProxy.__enter__	__enter__(self)	todo		
-Lib/xmlrpc/client.py	1473	1474	ServerProxy.__exit__	__exit__(self, *args)	todo		
+Lib/xmlrpc/client.py	1118	1124	Transport.__init__	__init__(self, use_datetime=False, use_builtin_types=False, *, headers=())	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1136	1147	Transport.request	request(self, host, handler, request_body, verbose=False)	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1149	1174	Transport.single_request	single_request(self, host, handler, request_body, verbose=False)	todo	xmlrpc-transport	awaiting re-review; the TypeError for a tuple as host is a bug, see xmlrpc-transport-pair-host
+Lib/xmlrpc/client.py	1182	1185	Transport.getparser	getparser(self)	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1197	1215	Transport.get_host_info	get_host_info(self, host)	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1223	1231	Transport.make_connection	make_connection(self, host)	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1237	1241	Transport.close	close(self)	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1252	1266	Transport.send_request	send_request(self, host, handler, request_body, debug)	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1275	1277	Transport.send_headers	send_headers(self, connection, headers)	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1286	1295	Transport.send_content	send_content(self, connection, request_body)	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1303	1325	Transport.parse_response	parse_response(self, response)	todo	xmlrpc-transport	awaiting re-review
+Lib/xmlrpc/client.py	1333	1338	SafeTransport.__init__	__init__(self, use_datetime=False, use_builtin_types=False, *, headers=(), context=None)	todo	xmlrpc-safetransport	awaiting re-review
+Lib/xmlrpc/client.py	1342	1354	SafeTransport.make_connection	make_connection(self, host)	todo	xmlrpc-safetransport	awaiting re-review
+Lib/xmlrpc/client.py	1395	1424	ServerProxy.__init__	__init__(self, uri, transport=None, encoding=None, verbose=False, allow_none=False, use_datetime=False, use_builtin_types=False, *, headers=(), context=None)	todo	xmlrpc-serverproxy	awaiting re-review
+Lib/xmlrpc/client.py	1426	1427	ServerProxy.__close	__close(self)	todo	xmlrpc-serverproxy	awaiting re-review
+Lib/xmlrpc/client.py	1429	1445	ServerProxy.__request	__request(self, methodname, params)	todo	xmlrpc-serverproxy	awaiting re-review
+Lib/xmlrpc/client.py	1447	1451	ServerProxy.__repr__	__repr__(self)	todo	xmlrpc-serverproxy	awaiting re-review
+Lib/xmlrpc/client.py	1453	1455	ServerProxy.__getattr__	__getattr__(self, name)	todo	xmlrpc-serverproxy	awaiting re-review
+Lib/xmlrpc/client.py	1460	1468	ServerProxy.__call__	__call__(self, attr)	todo	xmlrpc-serverproxy	awaiting re-review
+Lib/xmlrpc/client.py	1470	1471	ServerProxy.__enter__	__enter__(self)	todo	xmlrpc-serverproxy	awaiting re-review
+Lib/xmlrpc/client.py	1473	1474	ServerProxy.__exit__	__exit__(self, *args)	todo	xmlrpc-serverproxy	awaiting re-review

@@ -32,6 +32,8 @@ def is_a(x, c):
 SEEN = collections.Counter()
 os_val = Q0.val
 SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary, C.ExpatParser, C.Marshaller, C.Unmarshaller, C.GzipDecodedResponse, C.MultiCall)
+PROXY = C.ServerProxy
+SELVES += (PROXY,)
 MADE_OF = (C._MultiCallMethod, C._Method, C.MultiCallIterator)
 STACK, MADE = [None], [False]
 
@@ -51,6 +53,8 @@ def val(x):
         return [{"m": type(x).__name__}, *(val(v) for v in vars(x).values())]
     if type(x) is Function:
         return {"m": x.name}
+    if type(x) is types.MethodType and type(x.__self__).__mro__[-2] is PROXY:
+        return {"m": "self._ServerProxy" + x.__name__}
     if type(x) is Module:
         return {"m": "gzip"}
     if x is NotImplemented:
@@ -393,7 +397,7 @@ def outside(w, *more):
     r = w.rng
     real = is_a
     is_ = lambda x, c: isinstance(x.held, c) if is_a(x, Box) else w.call("isinstance", (x, c), {}, lambda w: issubclass(x.real, c) if real(x, Made) else real(x, SELVES) or w.rng.random() < .4) if real(x, (P.Obj, *SELVES)) else isinstance(x, c)
-    has = lambda x, n: w.call("hasattr", (x, n), {}, lambda w: w.rng.random() < .6) if real(x, P.Obj) or real(x, SELVES) else hasattr(x, n)
+    has = lambda x, n: w.call("hasattr", (HTTP, n), {}, lambda w: w.rng.random() < .8) if x is getattr(C.http, "client", None) else w.call("hasattr", (x, n), {}, lambda w: w.rng.random() < .6) if real(x, P.Obj) or real(x, SELVES) else hasattr(x, n)
     clock = types.SimpleNamespace(time=w.fn("time.time", lambda w: r.choice([5, Thing(w)])), localtime=w.fn("time.localtime", lambda w: six(w) if r.random() < .5 else Thing(w)), strptime=w.fn("time.strptime"), struct_time=C.time.struct_time)
     b64 = types.SimpleNamespace(decodebytes=w.fn("base64.decodebytes", raw), encodebytes=w.fn("base64.encodebytes", coded))
     def kind(x):
@@ -1022,6 +1026,220 @@ OPS |= {"mmInit": multi(C._MultiCallMethod, MM, C._MultiCallMethod.__init__, two
 WEIGHTS |= {"iterItem": 10, "multiCall": 6, "mmCall": 3, "methodCall": 2, "mmGetattr": 2, "methodGetattr": 2}
 
 
+HTTP = Function("http.client")
+
+
+class Conn(Tool):
+    """A connection, a response, a transport or the headers"""
+    method = Tool.method
+    getheader, putrequest, putheader, endheaders = method("getheader", lambda w, me: w.rng.choice(["gzip", "gzip", "", "GZIP", "7", "0"]) if w.rng.random() < .8 else bit(w)), method("putrequest"), method("putheader"), method("endheaders")
+    getresponse, getheaders, set_debuglevel, append = method("getresponse", lambda w, me: conn(w)), method("getheaders", lambda w, me: pairs(w)), method("set_debuglevel"), method("append")
+    encode, request = method("encode", lambda w, me: bit(w)), method("request", lambda w, me: answer(w))
+    status = property(lambda self: self.w.call(".status", (self,), {}, lambda w: w.rng.choice([200, 200, 200, 404, 500, "200", None]) if w.rng.random() < .85 else bit(w)))
+    reason = property(lambda self: self.w.call(".reason", (self,), {}, bit))
+    map = {}
+    __radd__, __add__ = lambda self, o: self.w.call("+", (o, self), {}, bit), method("+", lambda w, me: bit(w))
+
+    def __iter__(self):
+        return self.w.call("iter", (self,), {}, lambda w: Iter(w, w.rng.choice([.3, .5, .9]), w.rng.random() < .7))
+
+    def keys(self):
+        bad, self.w.bad = self.w.bad, 0
+        self.map = self.w.call("**", (self,), {}, options)
+        self.w.bad = bad
+        return list(self.map)
+
+    def __getitem__(self, i):
+        return self.map[i] if is_a(i, str) or i in self.map else self.w.call("[]", (self, i), {}, lambda w: bit(w) if w.left is me else held_in(w, bit(w)))
+
+
+def options(w):
+    """The x509 values, by the names of arguments"""
+    return {as_text(w, k): thing(w) for k in w.rng.sample(["key_file", "cert_file", "timeout", "host", "é", ""] + (["context"] if w.rng.random() < .2 else []), w.rng.randrange(4))} | ({w.rng.choice([1, None, ()]): 1} if w.rng.random() < .1 else {})
+
+
+def bit(w):
+    x = thing(w)
+    return Conn(w) if is_a(x, Thing) else x
+
+
+def conn(w):
+    return Conn(w) if w.rng.random() < .93 else bit(w)
+
+
+def pairs(w):
+    """Headers"""
+    r = w.rng
+    l = [(r.choice(["a", "b", "content-length", "é"]), bit(w)) if r.random() < .9 else r.choice([["a", 1], ("a",), ("a", 1, 2), (1, 2), "ab", "abc", "a", {"a": 1, "b": 2}, {"a": 1}, b"ab", None, 5, (), bit(w)]) for _ in range(r.randrange(4))]
+    return l if r.random() < .6 else tuple(l) if r.random() < .5 else bit(w)
+
+
+def answer(w):
+    r = w.rng
+    l = [bit(w) for _ in range(r.choice([0, 1, 1, 1, 2]))]
+    return l if r.random() < .2 else tuple(l) if r.random() < .5 else Conn(w) if r.random() < .5 else r.choice([None, 5, "a", "", "ab", b"a", b"ab", bytearray(b"\xff"), {}, {0: 1}, {False: 2}, {1: 3}, {"a": 1}, {(): 1}, {0: 1, 1: 2}])
+
+
+def host(w):
+    return held_in(w, w.rng.choice(["a:1", "b", "u:p@a", ("a:1", {}), ("a:1", {"context": 1}), "a:1"]) if w.rng.random() < .8 else bit(w))
+
+
+def few(w, give, n):
+    """Mostly n values, for an unpacking"""
+    r = w.rng
+    if r.random() < .85:
+        return tuple(give(w))
+    return r.choice([list, tuple])(give(w)[:r.randrange(n + 1)] + [bit(w)] * r.randrange(4)) if r.random() < .6 else bit(w)
+
+
+WIRE = ["_use_datetime", "_use_builtin_types", "_connection", "_headers", "_extra_headers", "verbose", "context", "user_agent", "accept_gzip_encoding", "encode_threshold"]
+FaultNow = type("Fault", (C.Fault,), {"__repr__": lambda self: "f"})
+WIRE_EXC = [FaultNow, FaultNow, OSError, ValueError, C.http.client.RemoteDisconnected, KeyboardInterrupt, C.ResponseError]
+ERRNO = ["ECONNRESET", "ECONNABORTED", "EPIPE"]
+
+
+def wire(f, args, n=(), names=(), c=None):
+    """A method of a Transport, whose other methods are calls; n and names are the arguments that have a default"""
+    def op(w):
+        start(w)
+        r = w.rng
+        base = c or r.choice([C.Transport, C.Transport, C.SafeTransport])
+        cl = type(r.choice(["Sub", "é", base.__name__]), (base,), {}) if r.random() < .5 else base
+        o = cl.__new__(cl)
+        new = {"_use_datetime": thing, "_use_builtin_types": thing, "_connection": lambda w: (host(w), conn(w) if r.random() < .8 else None) if r.random() < .9 else r.choice([None, (), (1,), (1, 2, 3), [1, 2], 5, Conn(w), Conn(w)]),
+               "_headers": pairs, "_extra_headers": pairs, "verbose": thing, "context": bit, "user_agent": bit, "accept_gzip_encoding": lambda w: r.choice([True, True, False, Thing(w)]), "encode_threshold": lambda w: held_in(w, r.choice([None, 0, 1, 2, 3, -1, True, 10 ** 30]) if r.random() < .8 else bit(w))}
+        inits = f in ("tInit", "safeInit")
+        for k, g in new.items():
+            if (r.random() < .97 if k in WIRE[:5] else k == "verbose" and r.random() < .8 or k == "context" and base is C.SafeTransport and r.random() < .95 or k in WIRE[7:] and r.random() < .6) and not inits:
+                setattr(o, k, g(w))
+        attrs = [["self.__class__.__name__", cl.__name__], *(["self." + k, val(getattr(o, k))] for k in WIRE if hasattr(o, k)), *(["errno." + k, val(getattr(C.errno, k))] for k in ERRNO)]
+        gz = r.choice([None, Module(w), Module(w), Module(w)])
+        attrs.append(["client.gzip", val(gz)])
+        if r.random() < .15 and not inits:
+            w.sets = [(o, "self.", [lambda w: (lambda k: (k, new[k](w)))(r.choice(WIRE[:6] + WIRE[7:]))])]
+        a = args(w)
+        left = [None if r.random() < .35 else [g(w)] for g in n]
+        kw = {k: x[0] for k, x in zip(names, left) if x}
+
+        def single(*a, **k):
+            try:
+                return w.call("self.single_request", a, k, bit, [OSError, OSError, OSError, ConnectionResetError, BrokenPipeError, C.http.client.RemoteDisconnected, ValueError])
+            except OSError as e:
+                e.errno = r.choice([104, 103, 32]) if r.random() < .6 else r.choice([None, 0, 111, "a", True, (104,), Thing(w)])
+                w.script[-1][2].append(["error.errno", val(e.errno)])
+                w.left = 104
+                raise
+
+        if f != "safeInit" and f != "tInit":
+            hooks = {"get_host_info": lambda w: few(w, lambda w: [bit(w), bit(w), bit(w) if r.random() < .4 else options(w)], 3), "make_connection": conn, "send_request": conn, "send_headers": bit, "send_content": bit, "parse_response": bit, "close": bit,
+                     "getparser": lambda w: few(w, lambda w: [conn(w), conn(w)], 2)}
+            for k, g in hooks.items():
+                if k != NAME_OF[f]:
+                    o.__dict__[k] = w.fn("self." + k, g, WIRE_EXC)
+            if f != "singleRequest":
+                o.__dict__["single_request"] = single
+        if f == "request":
+            w.bad = r.choice([.2, .7, .9])
+        if f in ("makeConnection", "safeConnection"):
+            w.left = a[0]
+
+        def dictionary(*a):
+            v = a[0]
+            flat = type(v) in (list, tuple, str, bytes, bytearray) and all(type(p) is tuple and len(p) == 2 and type(p[0]) is str for p in v)
+            return dict(v) if flat else w.call("dict", (v,), {}, table)
+
+        def run():
+            https = w.fn("http.client.HTTPSConnection", conn)
+            https.__module__, https.__qualname__ = "http.client", "HTTPSConnection"
+            client = types.SimpleNamespace(RemoteDisconnected=C.http.client.RemoteDisconnected, HTTPConnection=w.fn("http.client.HTTPConnection", conn), HTTPSConnection=https)
+            parse = types.SimpleNamespace(_splituser=w.fn("urllib.parse._splituser", lambda w: few(w, lambda w: [r.choice([None, "", "u:p", "u:p", "u%3A", bit(w)]), bit(w)], 2)), unquote_to_bytes=w.fn("urllib.parse.unquote_to_bytes", raw))
+            plain = lambda x: x is None or is_a(x, (int, str, P.Obj))
+            with outside(w, (C, "http", types.SimpleNamespace(client=client)), (C, "urllib", types.SimpleNamespace(parse=parse)), (C, "gzip", gz), (C, "gzip_encode", w.fn("gzip_encode", raw)), (C, "GzipDecodedResponse", w.fn("GzipDecodedResponse", Conn)), (C, "print", w.fn("print")),
+                         (C, "len", lambda x: w.call("len", (x,), {}, lambda w: r.randrange(4)) if is_a(x, P.Obj) else len(x)), (C, "list", lambda x: w.call("list", (x,), {}, lambda w: [bit(w)] * r.randrange(3)) if is_a(x, P.Obj) else list(x)), (C, "getparser", w.fn("getparser")),
+                         (C, "repr", lambda x: repr(x) if plain(x) else w.call("repr", (x,), {}, lambda w: r.choice(WORDS)))):
+                C.base64.encodebytes = w.fn("base64.encodebytes", lambda w: r.choice([b"", b"YQ==\n", b"a b\t\x1c\x1f\x0bc\n", bytearray(b"YQ\r\n")]))
+                try:
+                    if f == "singleRequest":
+                        C.dict = dictionary
+                    x = getattr(o, NAME_OF[f])(*a, **kw)
+                except C.ProtocolError as e:
+                    w.raised = e
+                    raise
+                finally:
+                    vars(C).pop("dict", None)
+            if inits:
+                assert o._extra_headers is not C.Transport()._extra_headers and o._headers is not kw.get("headers")
+            return x
+        return a, run, attrs, left, (o, WIRE)
+    return op
+
+
+NAME_OF = {"tInit": "__init__", "safeInit": "__init__", "tGetparser": "getparser", "tClose": "close", "hostInfo": "get_host_info", "makeConnection": "make_connection", "safeConnection": "make_connection", "sendRequest": "send_request", "sendHeaders": "send_headers", "sendContent": "send_content",
+           "request": "request", "singleRequest": "single_request", "parseResponse": "parse_response"}
+WIRES = {"tInit": (lambda w: [], [thing, thing, pairs], NAMES[2] + ["headers"], C.Transport), "safeInit": (lambda w: [], [thing, thing, pairs, bit], NAMES[2] + ["headers", "context"], C.SafeTransport), "tGetparser": (lambda w: [],), "tClose": (lambda w: [],),
+         "hostInfo": (lambda w: [w.rng.choice(["a:1", "u:p@b"]) if w.rng.random() < .4 else few(w, lambda w: [bit(w), options(w)], 2) if w.rng.random() < .7 else Members(w, "a", {})],), "makeConnection": (lambda w: [host(w)], (), (), C.Transport), "safeConnection": (lambda w: [host(w)], (), (), C.SafeTransport),
+         "sendRequest": (lambda w: [bit(w) for _ in range(4)],), "sendHeaders": (lambda w: [conn(w), pairs(w)],), "sendContent": (lambda w: [conn(w), bit(w)],), "request": (lambda w: [bit(w) for _ in range(3)], [bit], ["verbose"]),
+         "singleRequest": (lambda w: [w.rng.choice(WORDS) if w.rng.random() < .7 else bit(w), w.rng.choice(WORDS) if w.rng.random() < .7 else bit(w), bit(w)], [bit], ["verbose"]), "parseResponse": (lambda w: [conn(w)],)}
+OPS |= {k: wire(k, *v) for k, v in WIRES.items()}
+WEIGHTS |= {"hostInfo": 5, "makeConnection": 4, "safeConnection": 6, "sendRequest": 5, "sendHeaders": 5, "sendContent": 5, "request": 5, "singleRequest": 8, "parseResponse": 7, "tClose": 2}
+
+
+class Page(str):
+    """What dumps gives"""
+
+    def __new__(cls, w, t):
+        self = str.__new__(cls, t)
+        self.w = w
+        return self
+
+    def encode(self, *a):
+        return self.w.call("encode", (str(self), *a), {}, bit)
+
+
+Split = collections.namedtuple("Split", "scheme netloc path query fragment")
+PRIVATE = ["_ServerProxy__" + n for n in ("host", "handler", "transport", "encoding", "verbose", "allow_none")]
+
+
+def proxy(f, args, inits=False):
+    def op(w):
+        start(w)
+        r = w.rng
+        cl = type(r.choice(["Sub", "é"]), (PROXY,), {}) if r.random() < .4 else PROXY
+        o = cl.__new__(cl)
+        new = lambda k: held_in(w, bit(w)) if f == "pRepr" else conn(w) if k.endswith("transport") else bit(w)
+        if not inits:
+            for k in PRIVATE:
+                setattr(o, k, new(k))
+            if r.random() < .15:
+                w.sets = [(o, "self.", [lambda w: (lambda k: (k, new(k)))(r.choice(PRIVATE))])]
+        attrs = [["self.__class__.__name__", cl.__name__], *(["self." + k, val(v)] for k, v in vars(o).items())]
+        a = args(w)
+        left = [None if r.random() < .4 else [None if g is bit and r.random() < .2 else g(w)] for g in ([lambda w: None if r.random() < .5 else bit(w), bit, bit, bit, bit, bit, pairs, bit] if inits else [])]
+        kw = {k: x[0] for k, x in zip(["transport", "encoding", "verbose", "allow_none", "use_datetime", "use_builtin_types", "headers", "context"], left) if x}
+
+        def split(w):
+            w.left = "http"
+            return Split(r.choice(["http", "https"]) if r.random() < .8 else r.choice(["", "ftp", "HTTP", b"http", None, Thing(w), Thing(w)]), *(bit(w) for _ in range(4)))
+
+        def join(w):
+            w.left = me
+            return r.choice(["", "/", "/RPC2", "/a?b#c"]) if r.random() < .7 else bit(w)
+
+        def run():
+            parse = types.SimpleNamespace(urlsplit=w.fn("urllib.parse.urlsplit", split), urlunsplit=w.fn("urllib.parse.urlunsplit", join))
+            with outside(w, (C, "urllib", types.SimpleNamespace(parse=parse)), (C, "Transport", w.fn("Transport", conn)), (C, "SafeTransport", w.fn("SafeTransport", conn)), (C, "dumps", w.fn("dumps", lambda w: (lambda x: Page(w, x) if type(x) is str else x)(r.choice(WORDS) if r.random() < .8 else bit(w)))),
+                         (C, "len", lambda x: w.call("len", (x,), {}, lambda w: r.randrange(3)) if is_a(x, P.Obj) else len(x))):
+                return PROXIES[f](o, *a, **kw)
+        return a, run, attrs, left, (o, PRIVATE)
+    return op
+
+
+PROXIES = {"pInit": PROXY.__init__, "pClose": PROXY._ServerProxy__close, "pRequest": PROXY._ServerProxy__request, "pRepr": PROXY.__repr__, "pGetattr": PROXY.__getattr__, "pCall": PROXY.__call__, "pEnter": PROXY.__enter__, "pExit": PROXY.__exit__}
+OPS |= {"pInit": proxy("pInit", lambda w: [bit(w)], True), "pClose": proxy("pClose", lambda w: []), "pRequest": proxy("pRequest", lambda w: [bit(w), bit(w)]), "pRepr": proxy("pRepr", lambda w: []), "pGetattr": proxy("pGetattr", lambda w: [bit(w)]),
+        "pCall": proxy("pCall", lambda w: [w.rng.choice(["close", "transport", "Close", ""]) if w.rng.random() < .6 else held_in(w, bit(w))]), "pEnter": proxy("pEnter", lambda w: []), "pExit": proxy("pExit", lambda w: [bit(w) for _ in range(w.rng.choice([0, 3]))])}
+WEIGHTS |= {"pInit": 8, "pRequest": 7, "pRepr": 2, "pCall": 3}
+
+
 def with_repr(w):
     return boxed(w, tree(w))
 
@@ -1057,10 +1275,10 @@ def gen_case(rng):
     names, now = [], []
     for o, fields, *out in holder:
         names += ["self." + n for n in fields]
-        now += [[val(getattr(o, n))] if n in vars(o) or n == "args" else None for n in fields]
-        if fields is UNM or fields is ITEM:
+        now += [[val(getattr(o, n))] if n in vars(o) or n == "args" or n in WIRE[7:] else None for n in fields]
+        if fields is UNM or fields is ITEM or fields is WIRE:
             e = getattr(w, "raised", None)
-            for n in ("faultCode", "faultString"):
+            for n in ("faultCode", "faultString") if fields is not WIRE else ("url", "errcode", "errmsg", "headers"):
                 names.append("raised." + n)
                 now.append(e and [val(getattr(e, n))])
         if out:

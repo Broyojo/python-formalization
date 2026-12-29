@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Os.Diff
-import PyLean.TextLibs.Xr.Multi
+import PyLean.TextLibs.Xr.Proxy
 
 /-! `xr.` difftest cases, see difftest/textlibs_xmlrpc.py; as Os/Diff.lean -/
 
@@ -76,6 +76,29 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "methodInit", [a, b] => return initTwo "self._Method__send" "self._Method__name" a b
   | "methodGetattr", [n] => return dotted "Method" "__send" n
   | "methodCall", a => return sendCall a
+  | "tInit", _ => do match ← left j with | [a, b, c] => return transportInit (dflt a (.bool false)) (dflt b (.bool false)) (dflt c (Dt.tupleV [])) | _ => throw s
+  | "tGetparser", _ => return getparserT
+  | "tClose", _ => return closeT
+  | "hostInfo", [h] => return getHostInfo h
+  | "makeConnection", [h] => return makeConnection h
+  | "safeConnection", [h] => return safeConnection h
+  | "safeInit", _ => do match ← left j with | [a, b, c, d] => return safeInit (dflt a (.bool false)) (dflt b (.bool false)) (dflt c (Dt.tupleV [])) (dflt d .none) | _ => throw s
+  | "sendRequest", [a, b, c, d] => return sendRequest a b c d
+  | "sendHeaders", [a, b] => return sendHeaders 60 a b
+  | "sendContent", [a, b] => return sendContent a b
+  | "request", [a, b, c] => do match ← left j with | [d] => return request a b c (dflt d (.bool false)) | _ => throw s
+  | "singleRequest", [a, b, c] => do match ← left j with | [d] => return singleRequest a b c (dflt d (.bool false)) | _ => throw s
+  | "parseResponse", [a] => return parseResponse 60 a
+  | "pInit", [u] => do match ← left j with
+    | [t, e, v, n, d, b, h, c] => return proxyInit u (dflt t .none) (dflt e .none) (dflt v (.bool false)) (dflt n (.bool false)) (dflt d (.bool false)) (dflt b (.bool false)) (dflt h (Dt.tupleV [])) (dflt c .none)
+    | _ => throw s
+  | "pClose", _ => return proxyClose
+  | "pRequest", [n, p] => return proxyRequest n p
+  | "pRepr", _ => return proxyRepr
+  | "pGetattr", [n] => return proxyAttr n
+  | "pCall", [a] => return proxyCall a
+  | "pEnter", _ => return proxyEnter
+  | "pExit", a => return proxyExit a
   | _, _ => throw s
 /-- An exception with the names of its class and all bases -/
 def jxs (e : X) : Json := jl [toJson "exc", jl (e.mro.map jt), jt e.text]

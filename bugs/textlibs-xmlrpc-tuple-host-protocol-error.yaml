@@ -1,0 +1,59 @@
+id: textlibs-xmlrpc-tuple-host-protocol-error
+title: "xmlrpc.client: a (host, x509) tuple as host turns every HTTP error status into a TypeError"
+priority: P4
+kind: self-inconsistency
+module: textlibs
+files: [Lib/xmlrpc/client.py]
+functions: ["Transport.single_request"]
+summary: |
+  Transport.request(host, ...) takes for host a text or a (host, x509-dict) tuple: get_host_info and
+  make_connection of Transport and SafeTransport handle both, and their comments say so. With a status
+  other than 200, single_request raises ProtocolError(host + handler, ...), which adds a text to
+  the tuple. The caller gets "TypeError: can only concatenate tuple (not "str") to tuple" in place
+  of the ProtocolError with the status, the reason and the headers.
+likelihood: |
+  Low. ServerProxy always gives a text; it needs a direct use of a transport with client certificate values, or a
+  ServerProxy subclass or transport that passes such a tuple, and a server that answers with an error.
+maybe_intended: |
+  No. The tuple is only named in comments of the module and not in the documentation, so support of
+  it may be seen as an internal matter. For ServerProxy(uri) a 2-tuple was refused (python/cpython#59458).
+reproducer: |
+  import io, xmlrpc.client
+  class Sock:
+      def makefile(self, *a, **k): return io.BytesIO(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+      def sendall(self, data): pass
+      def close(self): pass
+  class Transport(xmlrpc.client.Transport):
+      def make_connection(self, host):
+          c = super().make_connection(host)
+          c.sock = Sock()
+          return c
+  got = []
+  for host in ("h", ("h", {})):
+      try:
+          Transport().request(host, "/RPC2", b"x")
+      except Exception as e:
+          got.append(type(e).__name__)
+          print(type(e).__name__, e)
+  if got == ["ProtocolError", "TypeError"]:
+      print("REPRODUCED textlibs-xmlrpc-tuple-host-protocol-error")
+expected: |
+  ProtocolError for both, with the host of the tuple in its url.
+observed: |
+  python3 3.15.2, main and 3.14: ProtocolError for "h", TypeError for ("h", {}). REPRODUCED on all three.
+promised_by: |
+  Lib/xmlrpc/client.py:1188-1190 ("Host may be a string, or a (host, x509-dict) tuple") and :1246
+  ("Host descriptor (URL or (URL, x509 info) tuple)").
+cause: |
+  Lib/xmlrpc/client.py:1171: `host + handler`, where host is the argument as it was given.
+possible_fix: |
+  Take host[0] of a tuple for the url of the ProtocolError.
+duplicates:
+  issues:
+    - {number: 59458, state: closed, relation: related (2-tuple as the uri of ServerProxy), reason: "not supported there"}
+    - {number: 58622, state: open, relation: related (the same branch leaves a chunked error answer unread), reason: "another defect"}
+  queries: ["xmlrpc transport tuple host ProtocolError", "xmlrpc x509 host tuple TypeError", "xmlrpc.client single_request host handler concatenate tuple", "xmlrpc SafeTransport x509", "ProtocolError url tuple host xmlrpc",
+            "Transport.single_request host tuple", "xmlrpc concatenate tuple str", "xmlrpc.client Transport host tuple", "xmlrpclib ProtocolError TypeError"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.PairHostToo
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.pairHostToo_refuted
