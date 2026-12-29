@@ -105,6 +105,15 @@ theorem write_wrong : ¬Only (WriteSteps gw) (fun d => onBuf "write" fun b => (g
 theorem writeRaw_wrong : ¬Only (WriteRawSteps gw) (fun d => with_ id (fun o g => { g with crc := o.crc }) (writeRaw gw d)) ∧ ¬Only (WriteRawSteps gw) (fun d => with_ id (fun o g => { g with size := o.size }) (writeRaw gw d)) ∧
     ¬Only (WriteRawSteps gw) (fun d => with_ id (fun o g => { g with offset := o.offset }) (writeRaw gw d)) ∧ ¬Only (WriteRawSteps gw) (writeRaw { gw with comp := fun _ d => pure d }) ∧
     ¬Only (WriteRawSteps gw) (fun d => if d = .ok [] then (do let _ ← low ((gw).comp 9 []); return 0) else writeRaw gw d) := ⟨bad writeRaw_only gw, .ok [1], gwr, bad writeRaw_only gw, .ok [1], gwr, bad writeRaw_only gw, .ok [1], gwr, bad writeRaw_only gw, .ok [1], gwr, bad writeRaw_only gw, .ok [], gwr⟩
+/-- A method on an object of the class c without the attribute crc, with the name of the class in full, and with the name GzipFile whatever the class is -/
+def bare (c : String) : Gz Nat × Tw := ({ gwr.1 with crc := none, cls := c }, {})
+def misnamed (name : Gz Nat → String) (m : H Tw Nat α) : H Tw Nat α := fun s => match m s with
+  | (.error (.named "AttributeError" _), t) => (.error (.named "AttributeError" ("'" ++ name t.1 ++ "' object has no attribute 'crc'")), t)
+  | r => r
+def long101 : String := String.ofList (List.replicate 99 'a' ++ ['é'])
+theorem class_wrong : ¬Only (WriteRawSteps gw) (fun d => misnamed (·.cls) (writeRaw gw d)) ∧ ¬Only (WriteRawSteps gw) (fun d => misnamed (fun _ => "GzipFile") (writeRaw gw d)) ∧
+    ¬Only (TailSteps gw) (fun f => misnamed (·.cls) (tail gw f)) ∧ ¬Only (TailSteps gw) (fun f => misnamed (fun _ => "GzipFile") (tail gw f)) :=
+  ⟨bad writeRaw_only gw, .ok [1], bare long101, bad writeRaw_only gw, .ok [1], bare "Sub", bad tail_only gw, 3, bare long101, bad tail_only gw, 3, bare "Sub"⟩
 /-- `flush`: the mode of zlib is not passed on; the file is not flushed; the buffer is not; a reader's file is flushed. -/
 theorem flush_wrong : ¬Only (FlushSteps gw) (fun _ => gzFlush gw 2) ∧ ¬Only (FlushSteps gw) (gzFlush { gw with fflush := fun _ => pure () }) ∧ ¬Only (FlushSteps gw) (gzFlush { gw with bflush := fun _ => pure () }) ∧
     ¬Only (FlushSteps gw) (fun m => do gzFlush gw m; if (← self_).mode = some rb then onFile "flush" (gw).fflush) := ⟨bad flush_only gw, 4, gwr, bad flush_only gw, 4, gwr, bad flush_only gw, 4, gwr, bad flush_only gw, 4, grd⟩

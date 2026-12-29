@@ -232,11 +232,11 @@ def dispatcher(f, args, defaults=(), empty=False, member=thing):
     """A method f of a dispatcher; defaults has the names of the parameters with a default and what makes a value"""
     def op(w):
         r = w.rng
-        cl = type(r.choice(["Sub", "é"]), (D,), {}) if r.random() < .3 else D
+        cl = M.subclass(w, D)
         o = cl.__new__(cl)
         if not empty:
             for n in FIELDS:
-                if r.random() < .97:
+                if M.there(w, o, .97):
                     setattr(o, n, (funcs if n == "funcs" else NEW[n])(w))
         attrs = [["self.__class__.__name__", cl.__name__], *(["self." + n, val(v)] for n, v in vars(o).items())]
         a = args(w)
@@ -441,11 +441,11 @@ def handler(cls, f, args=lambda w: [], defaults=(), has=HAS, names=(), needs=(),
         w.right = Tool(w)
         w.stdin, w.stdout = tool(w), tool(w)
         base = getattr(V, cls)
-        cl = type(r.choice([cls, "Sub", "é"]), (base,), {n: g for n, g in CALLED.items() if n != f and hasattr(base, n)})
+        cl = type(r.choice([cls, "Sub", "é", r.choice(M.LONG), r.choice(M.LONG)]), (base,), {n: g for n, g in CALLED.items() if n != f and hasattr(base, n)})
         o = w.holder = cl.__new__(cl)
         if not empty:
             for n, g in has.items():
-                if n in ("rpc_paths", "encode_threshold") or n != "_dispatch" and r.random() < .98 or r.random() < .3:
+                if n in ("rpc_paths", "encode_threshold") or n != "_dispatch" and M.there(w, o, .98) or r.random() < .3:
                     setattr(o, n, g(w))
         attrs = [["self.__class__.__name__", cl.__name__], ["sys.stdin", val(w.stdin)], ["sys.stdout", val(w.stdout)], *(["self." + n, val(v)] for n, v in vars(o).items())]
         a = args(w)

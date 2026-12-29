@@ -434,15 +434,33 @@ def start(w):
     w.bad = w.rng.choice([0, 0, .03, .1])
 
 
+LONG = ["a" * 99, "a" * 100, "a" * 101, "Sub" * 50, "\xe9" * 50, "a" + "\xe9" * 60, "a" * 98 + "\u4e2d\u6587", "a" * 97 + "\u4e2d\u6587", "a" * 99 + "\U00010400", "a" * 96 + "\U00010400b", "\U00010400" * 40]
+
+
+def subclass(w, c, p=.3):
+    """c, or a subclass of it; CPython cuts its name at 100 bytes of UTF-8 in the text of an AttributeError, but not in __name__"""
+    r = w.rng
+    return type(c.__name__ if (k := r.random()) < .2 else r.choice(["Sub", "\xe9"]) if k < .5 else r.choice(LONG), (c,), {}) if r.random() < p else c
+
+
+def there(w, o, p):
+    """Is an attribute there? One that is missing shows the name of the class, so that this is more frequent for a long name."""
+    return w.rng.random() < (p if len(type(o).__name__) < 50 else min(p, .85))
+
+
+def named(o):
+    return [["self.__class__.__name__", type(o).__name__]]
+
+
 def new(w, c, kind=None):
     """An object with its attributes, some of which are missing now and then, and may change at a call"""
     r = w.rng
-    cl = type(r.choice([c.__name__, "Sub", "é"]), (c,), {}) if r.random() < .3 else c
+    cl = subclass(w, c)
     o = cl.__new__(cl)
     fields = {C.ProtocolError: ["url", "errcode", "errmsg", "headers"], C.Fault: ["faultCode", "faultString"], C.DateTime: ["value"], C.Binary: ["data"]}[c]
     make = held if c is C.Binary else lambda w: boxed(w, (word if c is C.DateTime and r.random() < .7 else thing)(w))
     for n in fields:
-        if r.random() < .97:
+        if there(w, o, .97):
             setattr(o, n, make(w))
     if r.random() < .3:
         w.sets = [(o, "self.", [lambda w: (r.choice(fields), make(w))])]
@@ -617,12 +635,13 @@ def expat(f):
     def op(w):
         start(w)
         w.marsh = True
-        o = C.ExpatParser.__new__(C.ExpatParser)
+        cl = subclass(w, C.ExpatParser)
+        o = cl.__new__(cl)
         for n in ("_parser", "_target"):
             if w.rng.random() < .85:
                 setattr(o, n, Thing(w) if w.rng.random() < .9 else thing(w))
         a = [thing(w)] if f == "feed" else []
-        return a, lambda: getattr(o, f)(*a), [["self." + n, val(v)] for n, v in vars(o).items()], [], (o, ["_parser", "_target"])
+        return a, lambda: getattr(o, f)(*a), named(o) + [["self." + n, val(v)] for n, v in vars(o).items()], [], (o, ["_parser", "_target"])
     return op
 
 
@@ -642,16 +661,17 @@ def marsh(method, give, own=False):
         start(w)
         w.marsh = True
         r = w.rng
-        o = C.Marshaller.__new__(C.Marshaller)
+        cl = subclass(w, C.Marshaller)
+        o = cl.__new__(cl)
         new = {"memo": lambda w: {i: None for i in r.sample(range(9), r.choice([0, 0, 1, 3]))}, "allow_none": lambda w: r.choice([True, True, False, Thing(w), 0])}
         for n, f in new.items():
-            if r.random() < .98:
+            if there(w, o, .98):
                 setattr(o, n, f(w))
         if r.random() < .05:
             o.write = 5
         if r.random() < .2:
             w.sets = [(o, "self.", [lambda w: (lambda n: (n, new[n](w)))(r.choice(list(new)))])]
-        attrs = [["self." + n, val(v)] for n, v in vars(o).items()]
+        attrs = named(o) + [["self." + n, val(v)] for n, v in vars(o).items()]
         v, args, left, extra = give(w), [], [], []
         out = [r.choice(WORDS) for _ in range(r.randrange(3))]
         if method == "dumps":
@@ -724,7 +744,8 @@ def unm(f, give):
         start(w)
         w.marsh = w.unm = MADE[0] = True
         r = w.rng
-        o = U.__new__(U)
+        cl = subclass(w, U)
+        o = cl.__new__(cl)
         stack = [on_stack(w) for _ in range(r.randrange(7))]
         STACK[0] = stack
         n = len(stack)
@@ -734,13 +755,13 @@ def unm(f, give):
                "_use_datetime": lambda w: r.choice([False, True, Thing(w)]), "_use_bytes": lambda w: r.choice([False, True, Thing(w)]), "_marks": lambda w: [r.randrange(n + 1) if r.random() < .9 else r.choice([-1, n + 2, -9]) for _ in range(r.randrange(3) if f != "close" or r.random() < .2 else 0)],
                "_data": lambda w: [r.choice(WORDS + ["0", "1"]) if r.random() < .97 else r.choice([Thing(w), 5, b"a"]) for _ in range(r.choice([0, 1, 1, 1, 2]))]}
         for k, g in new.items():
-            if r.random() < .99:
+            if there(w, o, .99):
                 setattr(o, k, g(w))
-        if r.random() < .99:
+        if there(w, o, .99):
             o._stack = stack
-        if r.random() < .99:
+        if there(w, o, .99):
             o.append = stack.append if r.random() < .93 and "_stack" in vars(o) else r.choice([Thing(w), 5])  # when there is a _stack, append is that of this list
-        attrs = [["self." + k, val(v)] for k, v in vars(o).items()]
+        attrs = named(o) + [["self." + k, val(v)] for k, v in vars(o).items()]
         if r.random() < .15:
             new["_stack"] = lambda w: [on_stack(w) for _ in range(r.randrange(4))]
             w.sets = [(o, "self.", [lambda w: (lambda k: (k, new[k](w)))(r.choice([*new, "_stack"]))])]
@@ -931,10 +952,12 @@ Response = type("GzipDecodedResponse", (C.GzipDecodedResponse,), {"__del__": lam
 def op_response(f, own):
     def op(w):
         start(w)
-        o = Response.__new__(Response)
+        cl = subclass(w, Response)
+        o = cl.__new__(cl)
         a = [] if own else [tool(w)]
         run, attrs, left = with_globals(w, lambda k: f(o, *a), [], ["gzip"])
-        if own and w.rng.random() < .95:
+        attrs = attrs + named(o)
+        if own and there(w, o, .95):
             o.io = tool(w)
             attrs += [["self.io", val(o.io)]]
         if own and w.rng.random() < .3:
@@ -997,11 +1020,12 @@ def multi(c, fields, f, args, start_with=True):
     def op(w):
         start(w)
         r = w.rng
-        cl = type(r.choice(["Sub", "é", c.__name__]), (c,), {}) if c is C.MultiCall and r.random() < .5 else c
+        cl = subclass(w, c, .5) if c in (C.MultiCall, C.MultiCallIterator) else c
         o = cl.__new__(cl)
         if start_with:
             for n, g in zip(names, fields.values()):
-                setattr(o, n, g(w))
+                if n != "results" or there(w, o, .97):
+                    setattr(o, n, g(w))
             if r.random() < .15:
                 w.sets = [(o, "self.", [lambda w: (lambda n, g: (n, g(w)))(*r.choice(list(zip(names, fields.values()))))])]
         attrs = [["self.__class__.__name__", cl.__name__], *(["self." + n, val(v)] for n, v in vars(o).items())]
@@ -1111,13 +1135,13 @@ def wire(f, args, n=(), names=(), c=None):
         start(w)
         r = w.rng
         base = c or r.choice([C.Transport, C.Transport, C.SafeTransport])
-        cl = type(r.choice(["Sub", "é", base.__name__]), (base,), {}) if r.random() < .5 else base
+        cl = subclass(w, base, .5)
         o = cl.__new__(cl)
         new = {"_use_datetime": thing, "_use_builtin_types": thing, "_connection": lambda w: (host(w), conn(w) if r.random() < .8 else None) if r.random() < .9 else r.choice([None, (), (1,), (1, 2, 3), [1, 2], 5, Conn(w), Conn(w)]),
                "_headers": pairs, "_extra_headers": pairs, "verbose": thing, "context": bit, "user_agent": bit, "accept_gzip_encoding": lambda w: r.choice([True, True, False, Thing(w)]), "encode_threshold": lambda w: held_in(w, r.choice([None, 0, 1, 2, 3, -1, True, 10 ** 30]) if r.random() < .8 else bit(w))}
         inits = f in ("tInit", "safeInit")
         for k, g in new.items():
-            if (r.random() < .97 if k in WIRE[:5] else k == "verbose" and r.random() < .8 or k == "context" and base is C.SafeTransport and r.random() < .95 or k in WIRE[7:] and r.random() < .6) and not inits:
+            if (there(w, o, .97) if k in WIRE[:5] else k == "verbose" and r.random() < .8 or k == "context" and base is C.SafeTransport and r.random() < .95 or k in WIRE[7:] and r.random() < .6) and not inits:
                 setattr(o, k, g(w))
         attrs = [["self.__class__.__name__", cl.__name__], *(["self." + k, val(getattr(o, k))] for k in WIRE if hasattr(o, k)), *(["errno." + k, val(getattr(C.errno, k))] for k in ERRNO)]
         gz = r.choice([None, Module(w), Module(w), Module(w)])
@@ -1211,7 +1235,7 @@ def proxy(f, args, inits=False):
     def op(w):
         start(w)
         r = w.rng
-        cl = type(r.choice(["Sub", "é"]), (PROXY,), {}) if r.random() < .4 else PROXY
+        cl = subclass(w, PROXY, .4)
         o = cl.__new__(cl)
         new = lambda k: held_in(w, bit(w)) if f == "pRepr" else conn(w) if k.endswith("transport") else bit(w)
         if not inits:

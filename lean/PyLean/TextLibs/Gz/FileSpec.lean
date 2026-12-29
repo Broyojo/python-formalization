@@ -27,7 +27,7 @@ def OnBuf (n : String) (f : Nat → H U O α) (s : Gz O × U) (R : HR U O β) (k
   | some p => Then (f p s) R k
 /-- An attribute that is only there after `__init__` has set it -/
 def Has (n : String) (x : Option α) (s : Gz O × U) (R : HR U O β) (k : α → Prop) : Prop := match x with
-  | none => Err R (noAt n) s
+  | none => Err R (noAt s.1.cls n) s
   | some a => k a
 /-- `ValueError: I/O operation on closed file` when `fileobj` is None -/
 def Open (s : Gz O × U) (R : HR U O β) (k : Prop) : Prop := if s.1.fileobj = none then Err R (.valueError "I/O operation on closed file") s else k

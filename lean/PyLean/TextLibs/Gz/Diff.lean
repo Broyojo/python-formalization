@@ -162,6 +162,7 @@ def op (j : Json) : M (Held × DS) Json := do
   | "seek" => onG (mp i1 (gzSeek W (i 1) (i 2)))
   | "readline" => onG (mp t1 (gzLine W (i 1)))
   | "del" => onG (nul (gzDel W))
+  | "cls" => onG (nul (Wv.set_ fun z => { z with cls := String.ofList ((jT (g 1)).map Char.ofNat) }))
   | "bufsize" => onG (nul (Wv.set_ fun g => { g with bufsize := some (i 1) }))
   | "wbsinit" => onW (nul (wbsInit (nat (g 1))))
   | "wbswrite" => onW (mp i1 (wbsWrite (fun n => ask "alive" [[n]] [] jB) (fun n d => match d with | .ok d => ask "raw" [[n], d] [] inJ | .error e => raise e) (.ok (jT (g 1)))))

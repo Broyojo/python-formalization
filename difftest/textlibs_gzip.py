@@ -419,6 +419,7 @@ def call(c):
         "init": init, "mtime": lambda: z.mtime, "repr": lambda: T(repr(z)), "initwrite": lambda n: z._init_write(toname(n)), "tell": zz("tell"), "gzheader": zz("_write_gzip_header"), "write": lambda d: z.write(data(d)), "writeraw": lambda d: z._write_raw(data(d)),
         "checkread": lambda n: z._check_read(U(n)), "read": zz("read", list), "read1": zz("read1", list), "readinto": zz("readinto"), "readinto1": zz("readinto1"), "peek": zz("peek", list), "closed": lambda: z.closed, "close": zz("close"), "shut": zz("_close"),
         "flush": zz("flush"), "fileno": zz("fileno"), "rewind": zz("rewind"), "readable": zz("readable"), "writable": zz("writable"), "seekable": zz("seekable"), "seek": zz("seek"), "readline": zz("readline", list), "del": lambda: dele(z),
+        "cls": lambda n: setattr(z, "__class__", type(U(n), (Gzf,), {})),
         "bufsize": lambda n: setattr(z, "_buffer_size", n), "wbsinit": wbsinit, "wbswrite": lambda d: w.write(bytes(d)), "wbsseekable": lambda: w.seekable(), "wbswritable": lambda: w.writable(), "open": opened, "openpath": lambda n, m: opened({"p": n}, m), "main": lambda: Z.main()}
     keep = sys.modules.get("argparse"), warnings.warn
     sys.modules["argparse"], warnings.warn = NS(ArgumentParser=Parser), warn
@@ -465,7 +466,8 @@ def gen_one(r):
         a = [["compress", data(), r.choice([0, 1, 6, 9, -1, 10]), r.choice([None, tm(r), tm(r)])]] if yn() else [["decompress", list(r.choice([ms, ms, ms, b"", b"\0"]))]]
     elif kind == "gz":
         ms = r.choice([["r", "rb"], ["r", "rb"], ["w", "wb", "x", "ab", "a"], ["wb"], ["w"], ["rt", "U", "", "q", "b", "br", "rw", "wt"]] if yn(.8) else [["r", "w"]])
-        a = [["init", r.choice([None, name(), name()]), None if yn(.15) else mode(ms), r.choice([0, 1, 6, 6, 9]), r.choice([None, 3, 4]), r.choice([None, tm(r)])]] if yn(.98) else []
+        a = [["init", r.choice([None, name(), name()]), None if yn(.15) else mode(ms), r.choice([0, 1, 6, 6, 9]), r.choice([None, 3, 4]), r.choice([None, tm(r)])]] if yn(.98 if not (long := yn(.15)) else .4) else []
+        a = [["cls", T(r.choice(["Sub", "\xe9", "a" * 100, "a" * 101, "a" + "\xe9" * 60, "a" * 98 + "\u4e2d\u6587"]))]] * long + a
         rd = [["read", num], ["read1", num], ["readinto", lambda: 5], ["readinto1", lambda: 6], ["peek", num], ["rewind"], ["readline", num], ["mtime"]]
         wr = [["write", lambda: None if yn(.05) else data()]] * 6 + [["writeraw", lambda: None if yn(.05) else data()]] * 3 + [["flush", lambda: r.choice([2, 3, 4])]] * 3 + [["gzheader", lambda: r.choice([1, 6, 9])], ["initwrite", lambda: r.choice([{"s": T(r.choice(NAMES))}, {"b": list(b"d/a.gz")}])]]
         al = [["tell"], ["tell"], ["closed"], ["close"], ["close"], ["shut"], ["fileno"], ["readable"], ["writable"], ["seekable"], ["seek", lambda: r.randrange(-3, 40), lambda: r.choice([0, 0, 1, 1, 2])], ["seek", lambda: r.randrange(40), lambda: r.choice([0, 1])],

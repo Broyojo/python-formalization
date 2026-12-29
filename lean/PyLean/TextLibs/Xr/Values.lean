@@ -37,7 +37,7 @@ def ReplaceV (c : Nat) (new : T) (v : V) (w : World) (s : S) (x : R V) : Prop :=
   (known v = false → x = w.ask "replace" [v, .str [c], .str new] s) ∧ (¬known v = false → ((rawOf v).isSome = true → x = (.error (typeX (cs "a bytes-like object is required, not 'str'")), s)) ∧ (¬(rawOf v).isSome = true → x = (.error (attrX v "replace"), s))))
 /-- The name of the class of self, which may be a subclass -/
 def ownClass (c : String) (s : S) : T := match s.attrs (cs "self.__class__.__name__") with | some (.str t) => t | _ => cs c
-def noOwn (n : String) (c : T) : X := builtinX "AttributeError" [] (cs "'" ++ (c ++ (cs "' object has no attribute '" ++ (cs (n.drop 5).toString ++ cs "'"))))
+def noOwn (n : String) (c : T) : X := builtinX "AttributeError" [] (cs "'" ++ (Dt.cut100 c ++ (cs "' object has no attribute '" ++ (cs (n.drop 5).toString ++ cs "'"))))
 /-- `self.x`, where n is "self.x" -/
 def ownA (n c : String) : M V := fun _ s => match s.attrs (cs n) with | some v => (.ok v, s) | none => (.error (noOwn n (ownClass c s)), s)
 /-- The attribute n of self goes on in K; when there is none, the AttributeError has the name of the class of self and that of the attribute. -/

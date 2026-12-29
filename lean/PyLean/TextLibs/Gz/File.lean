@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Gz.Read
+import PyLean.UnicodeObj.CodecsPyModel
 
 /-!
 Lib/gzip.py:33-76, 128-474, 704-751, CPython 3.15.2: `open`, `_WriteBufferStream`, `GzipFile` and `main`. The buffers of `io` are outside: a step of one may call `_write_raw` or the reader, so it may change the object.
@@ -26,6 +27,8 @@ structure Gz (O : Type) where
   compress : Option O := none
   wmtime : Option (Option Tm) := none
   bufsize : Option Int := none
+  /-- The name of the class of the object, which may be a subclass -/
+  cls : String := "GzipFile"
 /-- The outside. `write` to `fileno` are methods of a file with the number, `nameOf` and `modeOf` are `getattr(f, 'name', '')` and `getattr(f, 'mode', 'rb')`. `newReader f` makes the `_GzipReader` of a file and the `BufferedReader` of it, `newWriter n` the `BufferedWriter` of that size over a `_WriteBufferStream` of this object; the methods of a buffer begin with `b`. `cobj` is `zlib.compressobj(level, 8, -15, 8, 0)`. -/
 structure GW (U O : Type) where
   write : Nat → B → M U Unit
@@ -68,9 +71,10 @@ structure GW (U O : Type) where
 section
 variable {U O α : Type} (W : GW U O)
 abbrev H (U O α : Type) := M (Gz O × U) α
-def noAt (n : String) : PyExc := .named "AttributeError" s!"'GzipFile' object has no attribute '{n}'"
+/-- The name of the class is cut at 100 bytes of UTF-8 (Objects/object.c:1875). -/
+def noAt (cls n : String) : PyExc := .named "AttributeError" s!"'{UnicodeObj.CodecsPy.cut100 cls}' object has no attribute '{n}'"
 /-- An attribute that may not be set -/
-def attr (n : String) (f : Gz O → Option α) : H U O α := do match f (← self_) with | some a => return a | none => raise (noAt n)
+def attr (n : String) (f : Gz O → Option α) : H U O α := do let g ← self_; match f g with | some a => return a | none => raise (noAt g.cls n)
 /-- `self.fileobj.<n>(...)`, `self._buffer.<n>(...)` -/
 def onFile (n : String) (f : Nat → M U α) : H U O α := do match (← self_).fileobj with | some p => low (f p) | none => raise (noneAttr n)
 def onBuf (n : String) (f : Nat → H U O α) : H U O α := do match (← self_).buffer with | some p => f p | none => raise (noneAttr n)
