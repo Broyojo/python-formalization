@@ -1,38 +1,38 @@
 file	line	endline	name	signature	status	entry	note
-Lib/ftplib.py	109	123	FTP.__init__	__init__(self, host='', user='', passwd='', acct='', timeout=_GLOBAL_DEFAULT_TIMEOUT, source_address=None, *, encoding='utf-8')	todo	ftplib-connect	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/ftplib.py	109	123	FTP.__init__	__init__(self, host='', user='', passwd='', acct='', timeout=_GLOBAL_DEFAULT_TIMEOUT, source_address=None, *, encoding='utf-8')	modelled	ftplib-connect	
 Lib/ftplib.py	125	126	FTP.__enter__	__enter__(self)	modelled	ftplib-commands	
 Lib/ftplib.py	129	137	FTP.__exit__	__exit__(self, *args)	modelled	ftplib-commands	
-Lib/ftplib.py	139	163	FTP.connect	connect(self, host='', port=0, timeout=-999, source_address=None)	todo	ftplib-connect	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/ftplib.py	139	163	FTP.connect	connect(self, host='', port=0, timeout=-999, source_address=None)	modelled	ftplib-connect	
 Lib/ftplib.py	165	170	FTP.getwelcome	getwelcome(self)	modelled	ftplib-replies	
 Lib/ftplib.py	172	178	FTP.set_debuglevel	set_debuglevel(self, level)	modelled	ftplib-replies	
 Lib/ftplib.py	181	185	FTP.set_pasv	set_pasv(self, val)	modelled	ftplib-replies	
-Lib/ftplib.py	188	192	FTP.sanitize	sanitize(self, s)	todo	ftplib-replies	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
-Lib/ftplib.py	195	202	FTP.putline	putline(self, line)	todo	ftplib-replies	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
+Lib/ftplib.py	188	192	FTP.sanitize	sanitize(self, s)	modelled	ftplib-replies	
+Lib/ftplib.py	195	202	FTP.putline	putline(self, line)	todo		withdrawn: the encodings 'utf8' and 'UTF-8' (and 'latin1') have the mark of a missing shape; the limit is named, but FTP(encoding='utf8') is common, so it leaves out a common case: name the codecs as CPython normalizes them (verdict changed after the review); entries were ftplib-replies
 Lib/ftplib.py	205	207	FTP.putcmd	putcmd(self, line)	modelled	ftplib-replies	
-Lib/ftplib.py	211	223	FTP.getline	getline(self)	todo	ftplib-replies	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
+Lib/ftplib.py	211	223	FTP.getline	getline(self)	modelled	ftplib-replies	
 Lib/ftplib.py	229	239	FTP.getmultiline	getmultiline(self)	modelled	ftplib-replies	
-Lib/ftplib.py	243	255	FTP.getresp	getresp(self)	todo	ftplib-replies	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
+Lib/ftplib.py	243	255	FTP.getresp	getresp(self)	modelled	ftplib-replies	
 Lib/ftplib.py	257	262	FTP.voidresp	voidresp(self)	modelled	ftplib-replies	
-Lib/ftplib.py	264	276	FTP.abort	abort(self)	todo	ftplib-replies	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
+Lib/ftplib.py	264	276	FTP.abort	abort(self)	modelled	ftplib-replies	
 Lib/ftplib.py	278	281	FTP.sendcmd	sendcmd(self, cmd)	modelled	ftplib-replies	
 Lib/ftplib.py	283	286	FTP.voidcmd	voidcmd(self, cmd)	modelled	ftplib-replies	
-Lib/ftplib.py	288	296	FTP.sendport	sendport(self, host, port)	todo	ftplib-connect	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	298	309	FTP.sendeprt	sendeprt(self, host, port)	todo	ftplib-connect	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	311	322	FTP.makeport	makeport(self)	todo	ftplib-connect	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	324	334	FTP.makepasv	makepasv(self)	todo	ftplib-login	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
-Lib/ftplib.py	336	389	FTP.ntransfercmd	ntransfercmd(self, cmd, rest=None)	todo	ftplib-connect	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	391	393	FTP.transfercmd	transfercmd(self, cmd, rest=None)	todo	ftplib-login	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
-Lib/ftplib.py	395	419	FTP.login	login(self, user='', passwd='', acct='')	todo	ftplib-login	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
-Lib/ftplib.py	421	442	FTP.retrbinary	retrbinary(self, cmd, callback, blocksize=8192, rest=None)	todo	ftplib-transfer	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	444	477	FTP.retrlines	retrlines(self, cmd, callback=None)	todo	ftplib-transfer	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	479	503	FTP.storbinary	storbinary(self, cmd, fp, blocksize=8192, callback=None, rest=None)	todo	ftplib-transfer	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	505	534	FTP.storlines	storlines(self, cmd, fp, callback=None)	todo	ftplib-transfer	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/ftplib.py	288	296	FTP.sendport	sendport(self, host, port)	modelled	ftplib-connect	
+Lib/ftplib.py	298	309	FTP.sendeprt	sendeprt(self, host, port)	modelled	ftplib-connect	
+Lib/ftplib.py	311	322	FTP.makeport	makeport(self)	modelled	ftplib-connect	
+Lib/ftplib.py	324	334	FTP.makepasv	makepasv(self)	modelled	ftplib-login	
+Lib/ftplib.py	336	389	FTP.ntransfercmd	ntransfercmd(self, cmd, rest=None)	modelled	ftplib-connect	
+Lib/ftplib.py	391	393	FTP.transfercmd	transfercmd(self, cmd, rest=None)	modelled	ftplib-login	
+Lib/ftplib.py	395	419	FTP.login	login(self, user='', passwd='', acct='')	modelled	ftplib-login	
+Lib/ftplib.py	421	442	FTP.retrbinary	retrbinary(self, cmd, callback, blocksize=8192, rest=None)	modelled	ftplib-transfer	
+Lib/ftplib.py	444	477	FTP.retrlines	retrlines(self, cmd, callback=None)	modelled	ftplib-transfer	
+Lib/ftplib.py	479	503	FTP.storbinary	storbinary(self, cmd, fp, blocksize=8192, callback=None, rest=None)	modelled	ftplib-transfer	
+Lib/ftplib.py	505	534	FTP.storlines	storlines(self, cmd, fp, callback=None)	todo		withdrawn: The law demands NOT THE SHAPE, which CPython never gives, when buf[-1] is an object (InCrlf, Ft/Data.lean:427-430): a function that is right there fails and one that gives the mark passes. On 3.15.2 readline() giving [I(10)] with __index__ 10 is a TypeError of list + bytes, [I(300)] ValueError 'byte must be in range(0, 256)', [N()] TypeError "a bytes-like object is required, not 'N'", and an object whose [-1] is I(10) is cut and sent. The entry only says that the last member is asked by calls. Say: an object as buf[-1] is asked for its index and then its buffer, or name the mark as a limit.; entries were ftplib-transfer
 Lib/ftplib.py	536	539	FTP.acct	acct(self, password)	modelled	ftplib-commands	
-Lib/ftplib.py	541	548	FTP.nlst	nlst(self, *args)	todo	ftplib-transfer	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	550	563	FTP.dir	dir(self, *args)	todo	ftplib-transfer	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	565	591	FTP.mlsd	mlsd(self, path='', facts=[])	todo	ftplib-transfer	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	593	598	FTP.rename	rename(self, fromname, toname)	todo	ftplib-commands	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
-Lib/ftplib.py	600	606	FTP.delete	delete(self, filename)	todo	ftplib-commands	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
+Lib/ftplib.py	541	548	FTP.nlst	nlst(self, *args)	modelled	ftplib-transfer	
+Lib/ftplib.py	550	563	FTP.dir	dir(self, *args)	modelled	ftplib-transfer	
+Lib/ftplib.py	565	591	FTP.mlsd	mlsd(self, path='', facts=[])	todo		withdrawn: The law demands NOT THE SHAPE for a U+03A3 anywhere before the first blank (Ft/Data.lean:538-541), also in a value: 'Type=Σ; n' gives {'type': 'Σ'} on 3.15.2. The entry names only the sigma in the name of a fact, and says there that a small letter comes out, while the law has the mark. Also `for line in lines` is read once: a line appended by a kept callback during a yield is yielded by 3.15.2 and lost in the law. Say: a value is kept as it is, only names are lowered (with the final sigma, 'aΣ' becomes 'aς'), and lines is read anew at each turn, or name the three limits.; entries were ftplib-transfer
+Lib/ftplib.py	593	598	FTP.rename	rename(self, fromname, toname)	modelled	ftplib-commands	
+Lib/ftplib.py	600	606	FTP.delete	delete(self, filename)	modelled	ftplib-commands	
 Lib/ftplib.py	608	619	FTP.cwd	cwd(self, dirname)	modelled	ftplib-commands	
 Lib/ftplib.py	621	627	FTP.size	size(self, filename)	modelled	ftplib-commands	
 Lib/ftplib.py	629	636	FTP.mkd	mkd(self, dirname)	modelled	ftplib-commands	
@@ -40,18 +40,18 @@ Lib/ftplib.py	638	640	FTP.rmd	rmd(self, dirname)	modelled	ftplib-commands
 Lib/ftplib.py	642	649	FTP.pwd	pwd(self)	modelled	ftplib-commands	
 Lib/ftplib.py	651	655	FTP.quit	quit(self)	modelled	ftplib-commands	
 Lib/ftplib.py	657	668	FTP.close	close(self)	modelled	ftplib-commands	
-Lib/ftplib.py	711	719	FTP_TLS.__init__	__init__(self, host='', user='', passwd='', acct='', *, context=None, timeout=_GLOBAL_DEFAULT_TIMEOUT, source_address=None, encoding='utf-8')	todo	ftplib-tls	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	721	724	FTP_TLS.login	login(self, user='', passwd='', acct='', secure=True)	todo	ftplib-tls	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	726	736	FTP_TLS.auth	auth(self)	todo	ftplib-tls	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	738	744	FTP_TLS.ccc	ccc(self)	todo	ftplib-tls	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	746	760	FTP_TLS.prot_p	prot_p(self)	todo	ftplib-tls	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	762	766	FTP_TLS.prot_c	prot_c(self)	todo	ftplib-tls	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	770	775	FTP_TLS.ntransfercmd	ntransfercmd(self, cmd, rest=None)	todo	ftplib-tls	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	777	784	FTP_TLS.abort	abort(self)	todo	ftplib-tls	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/ftplib.py	711	719	FTP_TLS.__init__	__init__(self, host='', user='', passwd='', acct='', *, context=None, timeout=_GLOBAL_DEFAULT_TIMEOUT, source_address=None, encoding='utf-8')	modelled	ftplib-tls	
+Lib/ftplib.py	721	724	FTP_TLS.login	login(self, user='', passwd='', acct='', secure=True)	modelled	ftplib-tls	
+Lib/ftplib.py	726	736	FTP_TLS.auth	auth(self)	modelled	ftplib-tls	
+Lib/ftplib.py	738	744	FTP_TLS.ccc	ccc(self)	modelled	ftplib-tls	
+Lib/ftplib.py	746	760	FTP_TLS.prot_p	prot_p(self)	modelled	ftplib-tls	
+Lib/ftplib.py	762	766	FTP_TLS.prot_c	prot_c(self)	modelled	ftplib-tls	
+Lib/ftplib.py	770	775	FTP_TLS.ntransfercmd	ntransfercmd(self, cmd, rest=None)	modelled	ftplib-tls	
+Lib/ftplib.py	777	784	FTP_TLS.abort	abort(self)	modelled	ftplib-tls	
 Lib/ftplib.py	792	807	parse150	parse150(resp)	modelled	ftplib-parsers	
 Lib/ftplib.py	812	828	parse227	parse227(resp)	modelled	ftplib-parsers	
-Lib/ftplib.py	831	849	parse229	parse229(resp, peer)	todo	ftplib-parsers	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Ft, law with an iff, wrong functions refuted, difftest textlibs_ftplib
+Lib/ftplib.py	831	849	parse229	parse229(resp, peer)	modelled	ftplib-parsers	
 Lib/ftplib.py	852	871	parse257	parse257(resp)	modelled	ftplib-parsers	
 Lib/ftplib.py	874	876	print_line	print_line(line)	modelled	ftplib-parsers	
-Lib/ftplib.py	879	907	ftpcp	ftpcp(source, sourcename, target, targetname='', type='I')	todo	ftplib-copy-test	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
-Lib/ftplib.py	910	971	test	test()	todo	ftplib-copy-test	awaiting re-review: mirrored from the 3.15.2 body, one conjunct of the entry with its wrong functions
+Lib/ftplib.py	879	907	ftpcp	ftpcp(source, sourcename, target, targetname='', type='I')	modelled	ftplib-copy-test	
+Lib/ftplib.py	910	971	test	test()	modelled	ftplib-copy-test	

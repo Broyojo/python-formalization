@@ -5,8 +5,8 @@ Lib/xmlrpc/client.py	209	213	ProtocolError.__repr__	__repr__(self)	modelled	xmlr
 Lib/xmlrpc/client.py	235	238	Fault.__init__	__init__(self, faultCode, faultString, **extra)	modelled	xmlrpc-values	
 Lib/xmlrpc/client.py	239	241	Fault.__repr__	__repr__(self)	modelled	xmlrpc-values	
 Lib/xmlrpc/client.py	251	256	_iso8601_format	_iso8601_format(value)	modelled	xmlrpc-datetime	
-Lib/xmlrpc/client.py	259	268	_strftime	_strftime(value)	todo	xmlrpc-datetime	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Xr, law with an iff, wrong functions refuted, difftest textlibs_xmlrpc
-Lib/xmlrpc/client.py	276	280	DateTime.__init__	__init__(self, value=0)	todo	xmlrpc-datetime	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Xr, law with an iff, wrong functions refuted, difftest textlibs_xmlrpc
+Lib/xmlrpc/client.py	259	268	_strftime	_strftime(value)	modelled	xmlrpc-datetime	
+Lib/xmlrpc/client.py	276	280	DateTime.__init__	__init__(self, value=0)	modelled	xmlrpc-datetime	
 Lib/xmlrpc/client.py	282	298	DateTime.make_comparable	make_comparable(self, other)	modelled	xmlrpc-datetime	
 Lib/xmlrpc/client.py	300	304	DateTime.__lt__	__lt__(self, other)	modelled	xmlrpc-datetime	
 Lib/xmlrpc/client.py	306	310	DateTime.__le__	__le__(self, other)	modelled	xmlrpc-datetime	
@@ -40,7 +40,7 @@ Lib/xmlrpc/client.py	541	544	Marshaller.dump_unicode	dump_unicode(self, value, w
 Lib/xmlrpc/client.py	547	551	Marshaller.dump_bytes	dump_bytes(self, value, write)	modelled	xmlrpc-marshaller	
 Lib/xmlrpc/client.py	555	565	Marshaller.dump_array	dump_array(self, value, write)	modelled	xmlrpc-marshaller	
 Lib/xmlrpc/client.py	569	584	Marshaller.dump_struct	dump_struct(self, value, write, escape=escape)	modelled	xmlrpc-marshaller	
-Lib/xmlrpc/client.py	587	590	Marshaller.dump_datetime	dump_datetime(self, value, write)	todo	xmlrpc-marshaller	awaiting re-review: the difference of the withdrawal is mended in the law or named as a limit of the entry; 3.15.2 body mirrored line by line in TextLibs/Xr, law with an iff, wrong functions refuted, difftest textlibs_xmlrpc
+Lib/xmlrpc/client.py	587	590	Marshaller.dump_datetime	dump_datetime(self, value, write)	modelled	xmlrpc-marshaller	
 Lib/xmlrpc/client.py	593	601	Marshaller.dump_instance	dump_instance(self, value, write)	modelled	xmlrpc-marshaller	
 Lib/xmlrpc/client.py	625	635	Unmarshaller.__init__	__init__(self, use_datetime=False, use_builtin_types=False)	modelled	xmlrpc-unmarshaller	
 Lib/xmlrpc/client.py	637	643	Unmarshaller.close	close(self)	modelled	xmlrpc-unmarshaller	

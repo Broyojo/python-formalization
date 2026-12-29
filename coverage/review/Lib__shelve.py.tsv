@@ -1,0 +1,26 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/shelve.py	73	_ClosedDict.closed	FAITHFUL	yes	yes	yes	constant body: equation for all args and states fixes class, bases and text, nothing asked, state unchanged
+Lib/shelve.py	77	_ClosedDict.__repr__	FAITHFUL	yes	yes	yes	constant body: equation fixes the text and the unchanged state
+Lib/shelve.py	88	Shelf.__init__	FAITHFUL	yes	yes	yes	final state fixed attribute by attribute, None as 5, the mark of a new dict for the cache, dumps/loads, ShelveError with the other attributes set; truthiness instead of `is None` fails for 0; defaults are in the law
+Lib/shelve.py	108	Shelf.__iter__	FAITHFUL	yes	yes	yes	keys() then per turn decode with the encoding read again and one yield, StopIteration as RuntimeError; list(keys) decoded before the first yield fails, bytes given undecoded fail
+Lib/shelve.py	112	Shelf.__len__	FAITHFUL	yes	yes	yes	one call len(self.dict) and its answer; counting the cache or passing over an error fails
+Lib/shelve.py	115	Shelf.__contains__	FAITHFUL	yes	yes	yes	encoded key first, then self.dict, then `in`; looking into the cache first or reading self.dict before the key fails
+Lib/shelve.py	118	Shelf.get	FAITHFUL	yes	yes	yes	own test inline (no self.__contains__), then self.__getitem__(key) with its errors going out, default None in the law; try/except KeyError around self[key] fails
+Lib/shelve.py	123	Shelf.__getitem__	FAITHFUL	yes	yes	yes	cache first with the dict loaded before the hash, KeyError of the hash too, then dict, deserializer, cache only with writeback; writeback read before the deserializer fails
+Lib/shelve.py	133	Shelf.__setitem__	FAITHFUL	yes	yes	yes	cache before serializer, serializer(value, protocol) before the key is encoded, then []=; cache filled after the write fails when the write raises
+Lib/shelve.py	139	Shelf.__delitem__	FAITHFUL	yes	yes	yes	dict first with its errors going out, then the cache with only KeyError passed over (TypeError and a missing cache go out); cache first fails
+Lib/shelve.py	146	Shelf.__enter__	FAITHFUL	yes	yes	yes	constant body: equation, self and the unchanged state
+Lib/shelve.py	149	Shelf.__exit__	FAITHFUL	yes	yes	yes	self.close() for all arguments, None whatever it gives, its error goes out; return self.close() fails
+Lib/shelve.py	152	Shelf.close	FAITHFUL	yes	yes	yes	guard for None, self.sync, close of the dict read again, AttributeError only of this second part, closed dict or None after every end; except AttributeError around sync fails
+Lib/shelve.py	169	Shelf.__del__	FAITHFUL	yes	yes	yes	close exactly when writeback is there, its value not looked at; testing `if self.writeback` fails
+Lib/shelve.py	176	Shelf.sync	FAITHFUL	yes	yes	yes	writeback off before the loop and left off by an error, pairs in order of the loaded dict with the size check, new dict by its mark, then hasattr and sync of self.dict; try/finally for writeback and cache.clear() fail
+Lib/shelve.py	186	Shelf.reorganize	FAITHFUL	yes	yes	yes	self.sync first, then hasattr and the call, None; hasattr before sync fails
+Lib/shelve.py	205	BsdDbShelf.__init__	FAITHFUL	yes	yes	yes	own conjunct of KindsHere over its own six arguments; the body is Shelf.__init__ called on the class, so that its effects are all of the result; dropping keyencoding fails
+Lib/shelve.py	210	BsdDbShelf.set_location	FAITHFUL	yes	yes	yes	own conjunct with the key as given, unpacking with its errors, key decoded before the deserializer; encoding the key or changing the order fails
+Lib/shelve.py	214	BsdDbShelf.next	FAITHFUL	yes	yes	yes	own conjunct with the call next (the builtin, as everywhere in this library); previous in its place or None at the end fails
+Lib/shelve.py	218	BsdDbShelf.previous	FAITHFUL	yes	yes	yes	own conjunct with the call previous; next in its place or raw bytes fails
+Lib/shelve.py	222	BsdDbShelf.first	FAITHFUL	yes	yes	yes	own conjunct with the call first; last in its place or raw bytes fails
+Lib/shelve.py	226	BsdDbShelf.last	FAITHFUL	yes	yes	yes	own conjunct with the call last; first in its place or raw bytes fails
+Lib/shelve.py	238	DbfilenameShelf.__init__	FAITHFUL	yes	yes	yes	dbm.open(filename, flag) before anything else, then all of Shelf.__init__ with utf-8; defaults in the law; check of the two functions before the open fails
+Lib/shelve.py	244	DbfilenameShelf.clear	FAITHFUL	yes	yes	yes	cache emptied in place (the mark stays) before self.dict.clear(), also when that raises; self.cache = {} and the other order fail
+Lib/shelve.py	251	open	FAITHFUL	yes	yes	yes	one call with four places and two names, defaults in the law; swapping protocol and writeback fails
