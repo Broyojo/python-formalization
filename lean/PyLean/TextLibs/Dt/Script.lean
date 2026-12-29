@@ -38,24 +38,28 @@ theorem both_map {α β : Type} {R : α → β → Prop} {f : α → β} (h : �
   | [], _ :: _ => by simp [Both]
   | _ :: _, [] => by simp [Both]
   | a :: l, b :: r => by simp only [Both, h, both_map h l r, List.map_cons, List.cons.injEq]
+theorem stripped_iff {l x} : Stripped l x ↔ x = Pdb.rstrip l := by
+  constructor
+  · rintro ⟨b, rfl, h1, h2⟩
+    obtain ⟨b', e1, k1, k2⟩ := rstrip_stripped (x ++ b)
+    have key : ∀ (u v p q : T), u ++ p = v ++ q → (∀ c ∈ p, UnicodeObj.isSpace c = true) → (∀ c, v.getLast? = some c → UnicodeObj.isSpace c = false) → v.length ≤ u.length := fun u v p q e hp hv => by
+      apply Classical.byContradiction; intro n
+      have n : u.length < v.length := by omega
+      obtain ⟨z, rfl⟩ : u <+: v := List.prefix_of_prefix_length_le ⟨p, e⟩ ⟨q, rfl⟩ (by omega)
+      have hz : z ≠ [] := by rintro rfl; simp at n
+      have : p = z ++ q := by rw [List.append_assoc] at e; exact List.append_cancel_left e
+      have hl := hv (z.getLast hz) (by rw [List.getLast?_append, List.getLast?_eq_some_getLast hz]; rfl)
+      rw [hp _ (by rw [this]; exact List.mem_append_left _ (List.getLast_mem hz))] at hl; cases hl
+    have l1 := key x _ b b' e1 h1 k2
+    have l2 := key _ x b' b e1.symm k1 h2
+    exact (List.append_inj e1 (by omega)).1
+  · rintro rfl; exact rstrip_stripped l
 theorem commented_iff {l r} : Commented l r ↔ r = commentLine l := by
   constructor
-  · rintro ⟨x, ⟨b, rfl, h1, h2⟩, h3, h4⟩
-    have e : Pdb.rstrip (x ++ b) = x := by
-      obtain ⟨b', e1, k1, k2⟩ := rstrip_stripped (x ++ b)
-      have key : ∀ (u v p q : T), u ++ p = v ++ q → (∀ c ∈ p, UnicodeObj.isSpace c = true) → (∀ c, v.getLast? = some c → UnicodeObj.isSpace c = false) → v.length ≤ u.length := fun u v p q e hp hv => by
-        apply Classical.byContradiction; intro n
-        have n : u.length < v.length := by omega
-        obtain ⟨z, rfl⟩ : u <+: v := List.prefix_of_prefix_length_le ⟨p, e⟩ ⟨q, rfl⟩ (by omega)
-        have hz : z ≠ [] := by rintro rfl; simp at n
-        have : p = z ++ q := by rw [List.append_assoc] at e; exact List.append_cancel_left e
-        have hl := hv (z.getLast hz) (by rw [List.getLast?_append, List.getLast?_eq_some_getLast hz]; rfl)
-        rw [hp _ (by rw [this]; exact List.mem_append_left _ (List.getLast_mem hz))] at hl; cases hl
-      have l1 := key x _ b b' e1 h1 k2
-      have l2 := key _ x b' b e1.symm k1 h2
-      exact (List.append_inj e1 (by omega)).1.symm
-    unfold commentLine; rw [e]
-    by_cases q : x = []
+  · rintro ⟨x, h, h3, h4⟩
+    have e := stripped_iff.1 h; subst e
+    unfold commentLine
+    by_cases q : Pdb.rstrip l = []
     · simp [q, h3 q]
     · simp [q, h4 q]
   · rintro rfl; exact ⟨_, rstrip_stripped l, fun h => by unfold commentLine; simp [h], fun h => by unfold commentLine; simp [h]⟩
