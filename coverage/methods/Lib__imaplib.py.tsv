@@ -63,17 +63,17 @@ Lib/imaplib.py	1018	1064	IMAP4.uid	uid(self, command, *args)	todo
 Lib/imaplib.py	1067	1072	IMAP4.unsubscribe	unsubscribe(self, mailbox)	todo		
 Lib/imaplib.py	1075	1088	IMAP4.unselect	unselect(self)	todo		
 Lib/imaplib.py	1091	1106	IMAP4.xatom	xatom(self, name, *args)	todo		
-Lib/imaplib.py	1113	1142	IMAP4._append_untagged	_append_untagged(self, typ, dat)	todo		
-Lib/imaplib.py	1145	1148	IMAP4._check_bye	_check_bye(self)	todo		
-Lib/imaplib.py	1151	1231	IMAP4._command	_command(self, name, *args)	todo		
-Lib/imaplib.py	1234	1249	IMAP4._command_complete	_command_complete(self, name, tag)	todo		
-Lib/imaplib.py	1252	1258	IMAP4._get_capabilities	_get_capabilities(self)	todo		
-Lib/imaplib.py	1261	1271	IMAP4._refresh_capabilities	_refresh_capabilities(self, consume=False)	todo		changed-in-3.15:
-Lib/imaplib.py	1274	1378	IMAP4._get_response	_get_response(self, start_timeout=False)	todo		
-Lib/imaplib.py	1381	1411	IMAP4._get_tagged_response	_get_tagged_response(self, tag, expect_bye=False)	todo		changed-in-3.15:
-Lib/imaplib.py	1414	1430	IMAP4._get_line	_get_line(self)	todo		
-Lib/imaplib.py	1433	1442	IMAP4._match	_match(self, cre, s)	todo		
-Lib/imaplib.py	1445	1450	IMAP4._new_tag	_new_tag(self)	todo		
+Lib/imaplib.py	1113	1142	IMAP4._append_untagged	_append_untagged(self, typ, dat)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1145	1148	IMAP4._check_bye	_check_bye(self)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1151	1231	IMAP4._command	_command(self, name, *args)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1234	1249	IMAP4._command_complete	_command_complete(self, name, tag)	todo	imaplib-answer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1252	1258	IMAP4._get_capabilities	_get_capabilities(self)	todo	imaplib-answer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1261	1271	IMAP4._refresh_capabilities	_refresh_capabilities(self, consume=False)	todo	imaplib-answer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1274	1378	IMAP4._get_response	_get_response(self, start_timeout=False)	todo	imaplib-answer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1381	1411	IMAP4._get_tagged_response	_get_tagged_response(self, tag, expect_bye=False)	todo	imaplib-answer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1414	1430	IMAP4._get_line	_get_line(self)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1433	1442	IMAP4._match	_match(self, cre, s)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1445	1450	IMAP4._new_tag	_new_tag(self)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1453	1454	IMAP4._atom	_atom(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1456	1457	IMAP4._sequence_set	_sequence_set(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1459	1462	IMAP4._set_quote	_set_quote(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
@@ -81,8 +81,8 @@ Lib/imaplib.py	1464	1469	IMAP4._fetch_parts	_fetch_parts(self, arg)	todo	imaplib
 Lib/imaplib.py	1471	1476	IMAP4._quote	_quote(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1483	1490	IMAP4._astring	_astring(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1492	1499	IMAP4._list_mailbox	_list_mailbox(self, arg)	todo	imaplib-quote	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
-Lib/imaplib.py	1501	1503	IMAP4._simple_command	_simple_command(self, name, *args)	todo		
-Lib/imaplib.py	1506	1515	IMAP4._untagged_response	_untagged_response(self, typ, dat, name)	todo		
+Lib/imaplib.py	1501	1503	IMAP4._simple_command	_simple_command(self, name, *args)	todo	imaplib-command	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1506	1515	IMAP4._untagged_response	_untagged_response(self, typ, dat, name)	todo	imaplib-answer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1520	1525	IMAP4._mesg	_mesg(self, s, secs=None)	todo		
 Lib/imaplib.py	1527	1532	IMAP4._dump_ur	_dump_ur(self, untagged_resp_dict)	todo		
 Lib/imaplib.py	1534	1539	IMAP4._log	_log(self, line)	todo		
