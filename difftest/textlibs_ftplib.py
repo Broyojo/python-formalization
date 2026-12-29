@@ -88,16 +88,6 @@ M.Thing.strip = I.method("strip", lambda w: number(w) if w.rng.random() < .9 els
 M.Thing.startswith, M.Thing.split = I.method("startswith", X.truth), L.Tool.split
 M.Thing.readline = Tool.readline
 M.Thing.getpeername = I.method("getpeername", lambda w: peer(w))
-asked_number = M.Thing.__int__
-
-
-def __int__(self):
-    t = type(self)  # an error of `%d` has the whole name of the type
-    self.w.more.append(["full type of %d" % self.n, t.__module__ + "." + t.__qualname__])
-    return asked_number(self)
-
-
-M.Thing.__int__ = __int__
 plain_compare = I.It.compare
 
 

@@ -177,14 +177,19 @@ theorem pad_iff {w i t} (hw : 0 < w) : Padded w i t ↔ t = pad w i := by
       simp only [n, if_false, List.length_append, List.length_replicate]; omega
 /-- The int that `__int__` gives; True and False are 1 and 0. -/
 def intOf (v : V) : M Int := match numOf v with | some i => return i | none => raise badShape
-/-- The number that %d takes for the n-th argument; an object is asked for it once. -/
+/-- The name of the type of an object with its module, as `%T` has it; the state says it. -/
+def wholeName (v : V) (s : S) : T := match v with
+  | .obj n => (match s.attrs (cs "full type of " ++ Bd.num n) with | some (.str t) => t | _ => cs "object")
+  | v => kindOf v
+def noRealC (n : Nat) (c : T) : X := typeX (cs "format argument " ++ (Bd.num n ++ (cs ": %d requires a real number, not " ++ c)))
+/-- The number that %d takes for the n-th argument; an object is asked for it once, and a TypeError of its own becomes that of the text. -/
 def intM (n : Nat) (v : V) : M Int := match v with
   | .int i => return i
   | .bool b => return if b = true then 1 else 0
-  | .obj k => do intOf (← call "%d" [.obj k])
+  | .obj k => do intOf (← tryX (call "%d" [.obj k]) ["TypeError"] fun _ w s => raise (noRealC n (wholeName (.obj k) s)) w s)
   | v => raise (noReal n v)
 def IntAt (n : Nat) (v : V) (w : World) (s : S) (x : R Int) : Prop := (∀ i, v = .int i → x = (.ok i, s)) ∧ (v = .bool true → x = (.ok 1, s)) ∧ (v = .bool false → x = (.ok 0, s)) ∧
-  (∀ k, v = .obj k → On (w.ask "%d" [v] s) x fun r s => (∀ i, numOf r = some i → x = (.ok i, s)) ∧ (numOf r = none → x = (.error badShape, s))) ∧ ((∀ i, v ≠ .int i) → (∀ b, v ≠ .bool b) → (∀ k, v ≠ .obj k) → x = (.error (noReal n v), s))
+  (∀ k, v = .obj k → Got (fun z => Tried (fun q => q = w.ask "%d" [v] s) ["TypeError"] z (fun _ s => z = (.error (noRealC n (wholeName v s)), s)) fun r s => z = (.ok r, s)) x fun r s => (∀ i, numOf r = some i → x = (.ok i, s)) ∧ (numOf r = none → x = (.error badShape, s))) ∧ ((∀ i, v ≠ .int i) → (∀ b, v ≠ .bool b) → (∀ k, v ≠ .obj k) → x = (.error (noReal n v), s))
 theorem int_iff {n v w s x} : IntAt n v w s x ↔ x = intM n v w s := by
   unfold IntAt
   cases v with
@@ -193,9 +198,10 @@ theorem int_iff {n v w s x} : IntAt n v w s x ↔ x = intM n v w s := by
     | true => exact ⟨fun q => q.2.1 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q, fun e => (by cases e), fun _ e => (by cases e), fun _ e => absurd rfl (e true)⟩⟩
     | false => exact ⟨fun q => q.2.2.1 rfl, fun q => ⟨fun _ e => (by cases e), fun e => (by cases e), fun _ => q, fun _ e => (by cases e), fun _ e => absurd rfl (e false)⟩⟩
   | obj k =>
-    have z : (On (w.ask "%d" [.obj k] s) x fun r s => (∀ i, numOf r = some i → x = (.ok i, s)) ∧ (numOf r = none → x = (.error badShape, s))) ↔ x = intM n (.obj k) w s := by
-      show _ ↔ x = Then (w.ask "%d" [.obj k] s) fun r s => intOf r w s
-      refine on_iff fun r s => ?_
+    have z : (Got (fun z => Tried (fun q => q = w.ask "%d" [.obj k] s) ["TypeError"] z (fun _ s => z = (.error (noRealC n (wholeName (.obj k) s)), s)) fun r s => z = (.ok r, s)) x fun r s => (∀ i, numOf r = some i → x = (.ok i, s)) ∧ (numOf r = none → x = (.error badShape, s))) ↔ x = intM n (.obj k) w s := by
+      show _ ↔ x = (tryX (call "%d" [.obj k]) ["TypeError"] (fun _ w s => raise (noRealC n (wholeName (.obj k) s)) w s) >>= intOf : M Int) w s
+      rw [bind_run, try_run]
+      refine got_iff (fun _ => tried_iff (fun _ => Iff.rfl) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl) fun r s => ?_
       unfold intOf
       cases numOf r with
       | none => exact ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩

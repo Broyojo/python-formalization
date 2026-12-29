@@ -112,10 +112,6 @@ def readTo (f : V) : M V := if known f = true then raise (attrX f "readline") el
 def ReadTo (f : V) (w : World) (s : S) (y : R V) : Prop := (known f = true → y = (.error (attrX f "readline"), s)) ∧ (¬known f = true → Fa s "maxline" y fun m => Got (AddAt m (.int 1) w s) y fun m s => y = w.ask "readline" [f, m] s)
 theorem readTo_iff {f w s y} : ReadTo f w s y ↔ y = readTo f w s := by unfold readTo; rw [ite_run]; exact if_iff Iff.rfl (by simp only [bind_run]; exact fa_iff fun _ => got_iff (fun _ => add_iff) fun _ _ => Iff.rfl)
 def noReal (place : String) (c : T) : X := typeX (cs "format argument" ++ (cs place ++ (cs ": %d requires a real number, not " ++ c)))
-/-- The name of the type of an object with its module, as `%T` has it; the state says it. -/
-def wholeName (v : V) (s : S) : T := match v with
-  | .obj n => (match s.attrs (cs "full type of " ++ Bd.num n) with | some (.str t) => t | _ => cs "object")
-  | v => kindOf v
 /-- `%d` for v, and then the exception k with its digits -/
 def digitsX {α : Type} (place : String) (v : V) (k : T → X) : M α := do
   let n ← onSome (numOf v) (fun i => return V.int i) (if known v = true then raise (noReal place (kindOf v)) else tryX (call "%d" [v]) ["TypeError"] fun _ w s => raise (noReal place (wholeName v s)) w s)

@@ -120,7 +120,9 @@ class Thing(Q):
         return self.w.call("repr", (self,), {}, lambda w: w.rng.choice(WORDS))
 
     def __int__(self):
-        return self.w.call("%d", (self,), {}, lambda w: number(w), [ValueError])
+        t = type(self)  # an error of `%d` has the whole name of the type
+        self.w.more.append(["full type of %d" % self.n, ("" if t.__module__ in ("__main__", "builtins") else t.__module__ + ".") + t.__qualname__])
+        return self.w.call("%d", (self,), {}, lambda w: number(w), [ValueError, TypeError])
 
     def __getitem__(self, i):
         if is_a(i, str):
