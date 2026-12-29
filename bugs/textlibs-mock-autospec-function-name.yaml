@@ -1,0 +1,41 @@
+id: textlibs-mock-autospec-function-name
+title: "create_autospec of a function whose __name__ is 'mock' recurses for ever when it is called"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/unittest/mock.py]
+functions: [_set_signature, create_autospec]
+summary: |
+  create_autospec(f), and patch(..., autospec=True), for a function make the stand-in with exec of a source text that has "def <f.__name__>" in it. The text runs in a namespace where the mock itself is kept under the name 'mock', and the checker under '_checksig_'. When the function is called mock, the def replaces the mock in this namespace, so the stand-in calls itself: each call ends with RecursionError. The name '_checksig_' has the same trouble. A __name__ that is a keyword, which passes isidentifier(), gives a SyntaxError from create_autospec.
+likelihood: |
+  Low to medium: a function or method called mock is plausible in a library of tests or of fakes (obj.mock()), and it has to be autospecced. A keyword as __name__ needs an assignment.
+maybe_intended: |
+  No. The function already takes another name, funcopy, for names that are no identifiers.
+reproducer: |
+  from unittest.mock import create_autospec
+  def mock():
+      return 1
+  m = create_autospec(mock, return_value=5)
+  try:
+      print(m())
+  except RecursionError as e:
+      print('RecursionError:', e)
+      print('REPRODUCED textlibs-mock-autospec-function-name')
+expected: |
+  5
+observed: |
+  RecursionError: maximum recursion depth exceeded
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14.4: reproduced every time.
+promised_by: |
+  Doc/library/unittest.mock.rst, create_autospec: "Functions or methods being mocked will have their arguments checked to ensure that they are called with the correct signature"; no name is left out.
+cause: |
+  Lib/unittest/mock.py:199-207: context = {'_checksig_': checksig, 'mock': mock}, then exec of "def %s(...)" with the name of the function in the same namespace. _set_async_signature does the same at :222-228.
+possible_fix: |
+  Always define the function as funcopy, and set its __name__ afterwards; _copy_func_details, or the name alone, can do it.
+duplicates:
+  issues: []
+  related: [81015, 164548]
+  queries: ["create_autospec function named mock", "create_autospec RecursionError", "autospec function name mock recursion", "_set_signature funcopy name", "create_autospec keyword name SyntaxError", "_set_signature exec context", "autospec _checksig_", "autospec function called mock infinite recursion", "mock autospec maximum recursion depth function", "patch autospec function named", "autospec RecursionError", "create_autospec function name keyword", "create_autospec __name__ invalid syntax", "mock exec funcopy", "create_autospec exec", "autospec function mock name shadow", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: unittest-mock-autospec-names

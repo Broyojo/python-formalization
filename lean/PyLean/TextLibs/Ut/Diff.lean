@@ -12,6 +12,7 @@ import PyLean.TextLibs.Ut.LoaderDiscover
 import PyLean.TextLibs.Ut.RunnerRun
 import PyLean.TextLibs.Ut.MainRun
 import PyLean.TextLibs.Ut.Async
+import PyLean.TextLibs.Ut.Mock
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -326,12 +327,33 @@ def ropAsync (j : Json) (s : String) (args : List V) : Except String (M V) := ma
   | "asyncDebug", _ => return asyncDebug
   | "del", [.str c] => return asyncDel c
   | s, _ => throw s
+def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "sentObjInit", [a] => return sentObjInit a
+  | "sentRepr", [.str c] | "sentReduce", [.str c] => return sentObjText c
+  | "sentInit", _ => return sentInit
+  | "sentGet", [a] => return sentGet a
+  | "sentModule", _ => return sentModule
+  | "isAsyncObj", [a] => return isAsyncObj a
+  | "isAsyncFunc", [a] => return isAsyncFunc a
+  | "isInstMock", [a] => return isInstMock a
+  | "isExc", [a] => return isExc a
+  | "extractMock", [a] => return extractMock a
+  | "callable", [a] => return callableU a
+  | "isList", [a] => return isListU a
+  | "instCallable", [a] => return instCallable a
+  | "isMagic", [a] => return isMagic a
+  | "getSig", [a, b, c] => return getSig (a, b, c)
+  | "copyDetails", [a, b] => return copyDetails a b
+  | "checkSig", [a, b, c] => do match ← left j with | [d] => return checkSig (a, b, c, d) | _ => throw s
+  | "setSig", [a, b] => do match ← left j with | [d] => return setSig (a, b, d) | _ => throw s
+  | "checksigA", [g, a, k] | "checksigB", [g, a, k] => return checksig g (a.members.getD []) (names' k)
+  | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "y." then ropAsync j (name.drop 2).toString args else if name.startsWith "m." then ropMain j (name.drop 2).toString args else if name.startsWith "n." then ropRunner j (name.drop 2).toString args else if name.startsWith "l." then ropLoader j (name.drop 2).toString args else if name.startsWith "s." then ropSuite j (name.drop 2).toString args else if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "k." then ropMock j (name.drop 2).toString args else if name.startsWith "y." then ropAsync j (name.drop 2).toString args else if name.startsWith "m." then ropMain j (name.drop 2).toString args else if name.startsWith "n." then ropRunner j (name.drop 2).toString args else if name.startsWith "l." then ropLoader j (name.drop 2).toString args else if name.startsWith "s." then ropSuite j (name.drop 2).toString args else if name.startsWith "w." then ropRest j (name.drop 2).toString args else if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
