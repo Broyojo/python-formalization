@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Pyd.Serve
+import PyLean.TextLibs.Pyd.Lists
 
 /-! Lib/pydoc.py: the command line (:2715-2840): ispath, _get_revised_path, _adjust_cli_sys_path and cli, with the laws -/
 
@@ -21,20 +21,35 @@ theorem isPath_iff {x w s y} : IsPathAt x s y ↔ y = isPath x w s := by
     (fun t => ofMod_iff fun _ => isText_iff fun sep => by by_cases h : sep <:+: t <;> simp [h]) Iff.rfl
 
 /-! ### _get_revised_path, _adjust_cli_sys_path (:2718-2753) -/
-def revisedPath (paths argv0 : V) : M V := do
-  let l ← listM paths
+/-- `revised_path.insert(0, os.getcwd())` for the new list n, which is the result -/
+def cwdFirst (n : Nat) : M V := do
+  let d ← call "os.getcwd"
+  let l ← itemsM (.obj n)
+  setItems (.obj n) (d :: l)
+  return .obj n
+def revisedPath (old argv0 : V) : M V := do
+  let l ← itemsM old
   if st "" ∈ l then return .none else
   if (← modA "os" "curdir") ∈ l then return .none else
-  if (← call "os.getcwd") ∈ l then return .none else
+  let d ← call "os.getcwd"
+  if d ∈ (← itemsM old) then return .none else
   let lib ← call "os.path.dirname" [← modA "pydoc" "__file__"]
   let dir ← call "os.path.dirname" [argv0]
-  let same ← (if dir ∈ l then call "os.path.samefile" [dir, lib] else return .bool true)
-  return V.list ((← call "os.getcwd") :: (if same.truth = true then l else l.erase dir))
-/-- Nothing to do when the current directory is there under one of three names. Else it comes first, and the first entry that is the directory of the script goes, unless this is the directory of the library. -/
-def RevisedPathAt (paths argv0 : V) (w : World) (s : S) (y : R V) : Prop := IsList paths s y fun l => (.str [] ∈ l → y = (.ok .none, s)) ∧ (¬.str [] ∈ l → OfMod s "os" "curdir" y fun c => (c ∈ l → y = (.ok .none, s)) ∧ (¬c ∈ l →
-  On (w.ask "os.getcwd" [] s) y fun d s => (d ∈ l → y = (.ok .none, s)) ∧ (¬d ∈ l → OfMod s "pydoc" "__file__" y fun f => On (w.ask "os.path.dirname" [f] s) y fun lib s => On (w.ask "os.path.dirname" [argv0] s) y fun dir s =>
-  (dir ∈ l → On (w.ask "os.path.samefile" [dir, lib] s) y fun same s => On (w.ask "os.getcwd" [] s) y fun d s => (same.truth = true → y = (.ok (V.list (d :: l)), s)) ∧ (¬same.truth = true → ∀ a b, l = a ++ dir :: b → ¬dir ∈ a → y = (.ok (V.list (d :: (a ++ b))), s))) ∧
-  (¬dir ∈ l → On (w.ask "os.getcwd" [] s) y fun d s => y = (.ok (V.list (d :: l)), s)))))
+  let n ← copyM old
+  if dir ∈ (← itemsM old) then
+    if (← call "os.path.samefile" [dir, lib]).truth = true then cwdFirst n else
+    let l ← itemsM (.obj n)
+    if dir ∈ l then do setItems (.obj n) (l.erase dir); cwdFirst n else raise (builtinX "ValueError" [] (cs "list.remove(x): x not in list"))
+  else cwdFirst n
+def CwdFirst (n : Nat) (w : World) (s : S) (y : R V) : Prop := On (w.ask "os.getcwd" [] s) y fun d s => Items (.obj n) s y fun l => y = (.ok (.obj n), s.put [(slot n, V.list (d :: l))])
+/-- given is a list by its number. Nothing to do when the current directory is there under one of three names. Else a new list with its members is the result: the current directory comes first, and the first entry that is the directory of the script goes, unless this is the directory of the library. Only this new list is changed. -/
+def RevisedPathAt (old argv0 : V) (w : World) (s : S) (y : R V) : Prop := Items old s y fun l => (.str [] ∈ l → y = (.ok .none, s)) ∧ (¬.str [] ∈ l → OfMod s "os" "curdir" y fun c => (c ∈ l → y = (.ok .none, s)) ∧ (¬c ∈ l →
+  On (w.ask "os.getcwd" [] s) y fun d s => Items old s y fun l => (d ∈ l → y = (.ok .none, s)) ∧ (¬d ∈ l → OfMod s "pydoc" "__file__" y fun f => On (w.ask "os.path.dirname" [f] s) y fun lib s => On (w.ask "os.path.dirname" [argv0] s) y fun dir s =>
+  Copied old w s y fun n s => Items old s y fun l => (dir ∈ l → On (w.ask "os.path.samefile" [dir, lib] s) y fun same s => (same.truth = true → CwdFirst n w s y) ∧ (¬same.truth = true → Items (.obj n) s y fun l =>
+    (dir ∈ l → ∀ a b, l = a ++ dir :: b → ¬dir ∈ a → CwdFirst n w (s.put [(slot n, V.list (a ++ b))]) y) ∧ (¬dir ∈ l → y = (.error (builtinX "ValueError" [] (cs "list.remove(x): x not in list")), s)))) ∧
+  (¬dir ∈ l → CwdFirst n w s y))))
+theorem cwdFirst_iff {n w s y} : CwdFirst n w s y ↔ y = cwdFirst n w s := by
+  unfold cwdFirst; simp only [bind_run, ask_run]; exact on_iff fun _ _ => items_iff fun _ => Iff.rfl
 theorem first_iff {l : List V} {d : V} {P : List V → Prop} (h : d ∈ l) : (∀ a b, l = a ++ d :: b → ¬d ∈ a → P (a ++ b)) ↔ P (l.erase d) := by
   constructor
   · intro q
@@ -44,22 +59,25 @@ theorem first_iff {l : List V} {d : V} {P : List V → Prop} (h : d ∈ l) : (�
     rwa [List.erase_append_right _ n, List.erase_cons_head] at q
 theorem revisedPath_iff {g a w s y} : RevisedPathAt g a w s y ↔ y = revisedPath g a w s := by
   unfold revisedPath; simp only [bind_run, ite_run, ask_run, then_ite]
-  refine isList_iff fun l => if_iff Iff.rfl (ofMod_iff fun _ => if_iff Iff.rfl (on_iff fun _ _ => if_iff Iff.rfl (ofMod_iff fun _ => on_iff fun _ _ => on_iff fun dir _ => if_iff2 (fun h => on_iff fun same _ => on_iff fun d s => ?_) fun _ => on_iff fun _ _ => Iff.rfl)))
-  rw [first_iff (P := fun r => y = (.ok (V.list (d :: r)), s)) h]
-  by_cases c : same.truth = true <;> simp [c] <;> exact Iff.rfl
+  refine items_iff fun l => if_iff Iff.rfl (ofMod_iff fun _ => if_iff Iff.rfl (on_iff fun _ _ => items_iff fun _ => if_iff Iff.rfl (ofMod_iff fun _ => on_iff fun _ _ => on_iff fun dir _ => copied_iff fun n _ => items_iff fun _ =>
+    if_iff (on_iff fun same _ => if_iff cwdFirst_iff (items_iff fun l => if_iff2 (fun h => ?_) fun _ => Iff.rfl)) cwdFirst_iff)))
+  rename_i s
+  rw [first_iff (P := fun r => CwdFirst n w (s.put [(slot n, V.list r)]) y) h]; exact cwdFirst_iff
 def adjustPath : M V := do
   let p ← modA "sys" "path"
   let a ← nth (← listM (← modA "sys" "argv")) 0 "list"
   let r ← call "_get_revised_path" [p, a]
   if r = .none then return .none else
-  let l ← listM r
-  set "sys.path" (V.list l)
+  let q ← modA "sys" "path"
+  let l ← itemsM r
+  setItems q l
   return .none
+/-- sys.path is a list by its number. It is not set: the list that it is after the call gets the members of the other one, so that all who hold it see them. -/
 def AdjustPathAt (w : World) (s : S) (y : R V) : Prop := OfMod s "sys" "path" y fun p => OfMod s "sys" "argv" y fun v => IsList v s y fun v => Nth v 0 "list" s y fun a => On (w.ask "_get_revised_path" [p, a] s) y fun r s =>
-  (r = .none → y = (.ok .none, s)) ∧ (¬r = .none → IsList r s y fun l => y = (.ok .none, s.put [(cs "sys.path", V.list l)]))
+  (r = .none → y = (.ok .none, s)) ∧ (¬r = .none → OfMod s "sys" "path" y fun q => Items r s y fun l => SetItems q l s y fun s => y = (.ok .none, s))
 theorem adjustPath_iff {w s y} : AdjustPathAt w s y ↔ y = adjustPath w s := by
   unfold adjustPath; simp only [bind_run, ite_run, ask_run]
-  exact ofMod_iff fun _ => ofMod_iff fun _ => isList_iff fun _ => nth_iff fun _ => on_iff fun _ _ => if_iff Iff.rfl (isList_iff fun _ => Iff.rfl)
+  exact ofMod_iff fun _ => ofMod_iff fun _ => isList_iff fun _ => nth_iff fun _ => on_iff fun _ _ => if_iff Iff.rfl (ofMod_iff fun _ => items_iff fun _ => setItems_iff fun _ => Iff.rfl)
 
 /-! ### cli (:2756-2840) -/
 structure Opts where

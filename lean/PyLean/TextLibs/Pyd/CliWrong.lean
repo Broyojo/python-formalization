@@ -19,24 +19,40 @@ theorem isPath_wrong2 : ¬IsPathLaw (fun x => match x with | .str _ => isPath x 
 theorem isPath_wrong3 : ¬IsPathLaw (fun x => match x with | .str t => return .bool (47 ∈ t.tail) | _ => return .bool false) := isPath_wrong (st "/a") (by decide +kernel)
 def RevisedPathLaw (p : V → V → M V) : Prop := ∀ l a w s, RevisedPathAt l a w s (p l a w s)
 theorem revisedPath_here : RevisedPathLaw revisedPath := fun _ _ _ _ => revisedPath_iff.2 rfl
-theorem revisedPath_wrong {p} (l : List String) (w) (d : look [] (p (V.list (l.map st)) (st "/s/x.py") w sepS) ≠ look [] (revisedPath (V.list (l.map st)) (st "/s/x.py") w sepS)) : ¬RevisedPathLaw p := fun L => law_wrong (fun _ _ _ => revisedPath_iff) [] w sepS d (L _ _ w sepS)
-def pathsW : World := tell [tx "/cwd", tx "/lib", tx "/s", no, tx "/cwd"]
+/-- The list 1 is the path that is given, and 2 a new one. -/
+def pathNs : List String := ["list 1", "list 2", "sys.path"]
+def pathS (l : List String) : S := have_ [("os.sep", st "/"), ("os.curdir", st "."), ("pydoc.__file__", st "/lib/pydoc.py"), ("list 1", V.list (l.map st))]
+theorem revisedPath_wrong {p} (l : List String) (w) (d : look pathNs (p (.obj 1) (st "/s/x.py") w (pathS l)) ≠ look pathNs (revisedPath (.obj 1) (st "/s/x.py") w (pathS l))) : ¬RevisedPathLaw p := fun L => law_wrong (fun _ _ _ => revisedPath_iff) pathNs w (pathS l) d (L _ _ w (pathS l))
+def pathsW : World := tell [tx "/cwd", tx "/lib", tx "/s", o 2, no, tx "/cwd"]
+def thenItems (f : List V → List V) (m : M V) : M V := do let r ← m; if r = .none then return r else (do setItems r (f (← itemsM r)); return r)
 /-- The current directory comes last. -/
-theorem revisedPath_wrong1 : ¬RevisedPathLaw (fun l a => do let r ← revisedPath l a; return if r = V.list [st "/cwd", st "/a"] then V.list [st "/a", st "/cwd"] else r) := revisedPath_wrong ["/a", "/s"] pathsW (by decide +kernel)
+theorem revisedPath_wrong1 : ¬RevisedPathLaw (fun l a => thenItems (fun l => l.drop 1 ++ l.take 1) (revisedPath l a)) := revisedPath_wrong ["/a", "/s"] pathsW (by decide +kernel)
 /-- All entries that are the directory of the script go. -/
-theorem revisedPath_wrong2 : ¬RevisedPathLaw (fun l a => do let r ← revisedPath l a; match r.members with | some (c :: r) => return V.list (c :: r.filter (· ≠ st "/s")) | _ => return r) := revisedPath_wrong ["/s", "/a", "/s"] pathsW (by decide +kernel)
+theorem revisedPath_wrong2 : ¬RevisedPathLaw (fun l a => thenItems (·.filter (· ≠ st "/s")) (revisedPath l a)) := revisedPath_wrong ["/s", "/a", "/s"] pathsW (by decide +kernel)
 /-- The directory of the script goes also when it is that of the library. -/
-theorem revisedPath_wrong3 : ¬RevisedPathLaw (fun l a w s => revisedPath l a { w with run := fun c s => if c.fn = cs "os.path.samefile" then (.ok (.bool false), s.attrs) else w.run c s } s) := revisedPath_wrong ["/s"] (tell [tx "/cwd", tx "/lib", tx "/s", yes, tx "/cwd"]) (by decide +kernel)
+theorem revisedPath_wrong3 : ¬RevisedPathLaw (fun l a w s => revisedPath l a { w with run := fun c s => if c.fn = cs "os.path.samefile" then (.ok (.bool false), s.attrs) else w.run c s } s) := revisedPath_wrong ["/s"] (tell [tx "/cwd", tx "/lib", tx "/s", o 2, yes, tx "/cwd"]) (by decide +kernel)
 /-- A path with a dot gets the current directory too. -/
-theorem revisedPath_wrong4 : ¬RevisedPathLaw (fun l a => if l = V.list [st "."] then return V.list [st "/cwd", st "."] else revisedPath l a) := revisedPath_wrong ["."] pathsW (by decide +kernel)
+theorem revisedPath_wrong4 : ¬RevisedPathLaw (fun l a w s => revisedPath l a w { s with attrs := fun n => if n = cs "os.curdir" then some (st "") else s.attrs n }) := revisedPath_wrong ["."] pathsW (by decide +kernel)
+/-- The list that is given is changed and given back (no .copy()). -/
+theorem revisedPath_wrong5 : ¬RevisedPathLaw (fun g a => do
+    let r ← revisedPath g a
+    if r = .none then return r else do setItems g (← itemsM r); return g) := revisedPath_wrong ["/a", "/s"] pathsW (by decide +kernel)
+/-- The new list is the result, but the one that is given is changed too. -/
+theorem revisedPath_wrong6 : ¬RevisedPathLaw (fun g a => do
+    let r ← revisedPath g a
+    if r = .none then return r else do setItems g (← itemsM r); return r) := revisedPath_wrong ["/a", "/s"] pathsW (by decide +kernel)
 def AdjustPathLaw (p : M V) : Prop := ∀ w s, AdjustPathAt w s (p w s)
 theorem adjustPath_here : AdjustPathLaw adjustPath := fun _ _ => adjustPath_iff.2 rfl
-def argS (argv : List String) : S := have_ [("sys.path", V.list [st "/a"]), ("sys.argv", V.list (argv.map st)), ("os.sep", st "/")]
-theorem adjustPath_wrong {p} (l) (w) (d : look ["sys.path"] (p w (argS l)) ≠ look ["sys.path"] (adjustPath w (argS l))) : ¬AdjustPathLaw p := fun L => law_wrong (fun _ _ _ => adjustPath_iff) ["sys.path"] w (argS l) d (L w (argS l))
+/-- sys.path is the list 1, and the list 2 is the one that comes from _get_revised_path. -/
+def argS (argv : List String) : S := have_ [("sys.path", .obj 1), ("list 1", V.list [st "/a"]), ("list 2", V.list [st "/b", st ""]), ("sys.argv", V.list (argv.map st)), ("os.sep", st "/")]
+theorem adjustPath_wrong {p} (l) (w) (d : look pathNs (p w (argS l)) ≠ look pathNs (adjustPath w (argS l))) : ¬AdjustPathLaw p := fun L => law_wrong (fun _ _ _ => adjustPath_iff) pathNs w (argS l) d (L w (argS l))
+def askedPath : M V := do let p ← modA "sys" "path"; let a ← nth (← listM (← modA "sys" "argv")) 0 "list"; call "_get_revised_path" [p, a]
 /-- The path is not changed. -/
-theorem adjustPath_wrong1 : ¬AdjustPathLaw (do let p ← modA "sys" "path"; let r ← adjustPath; set "sys.path" p; return r) := adjustPath_wrong ["x"] (tell [vl [st "/b"]]) (by decide +kernel)
+theorem adjustPath_wrong1 : ¬AdjustPathLaw (do let _ ← askedPath; return .none) := adjustPath_wrong ["x"] (tell [o 2]) (by decide +kernel)
 /-- None empties the path. -/
-theorem adjustPath_wrong2 : ¬AdjustPathLaw (do let r ← adjustPath; let p ← modA "sys" "path"; if p = V.list [st "/a"] then (do set "sys.path" .nil; return r) else return r) := adjustPath_wrong ["x"] (tell [ok]) (by decide +kernel)
+theorem adjustPath_wrong2 : ¬AdjustPathLaw (do if (← askedPath) = .none then (do setItems (← modA "sys" "path") []; return .none) else return .none) := adjustPath_wrong ["x"] (tell [ok]) (by decide +kernel)
+/-- sys.path becomes the other list (`sys.path = revised_path`), and all who hold the old one keep the old entries. -/
+theorem adjustPath_wrong4 : ¬AdjustPathLaw (do let r ← askedPath; if r = .none then return .none else (do set "sys.path" r; return .none)) := adjustPath_wrong ["x"] (tell [o 2]) (by decide +kernel)
 /-- Without a name of the program the path stays as it is. -/
 theorem adjustPath_wrong3 : ¬AdjustPathLaw (tryX adjustPath ["IndexError"] fun _ => return .none) := adjustPath_wrong [] (tell []) (by decide +kernel)
 def CliLaw (p : M V) : Prop := ∀ w s, CliAt w s (p w s)

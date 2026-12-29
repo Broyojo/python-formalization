@@ -136,6 +136,8 @@ theorem listModules_wrong3 : ¬ListModulesLaw (fun x => altered (renamed "call" 
 theorem listModules_wrong4 : ¬ListModulesLaw (fun x => altered (renamed "self.list" fun c => { c with args := [V.list [st "a", st "a"]] }) (listModulesA x)) := listModules_wrong none (scanW [cb "a", cb "a"]) (by decide +kernel)
 /-- The word is not searched for. -/
 theorem listModules_wrong5 : ¬ListModulesLaw (fun _ => listModulesA none) := listModules_wrong (some (st "a")) (tell [o 2, o 3]) (by decide +kernel)
+/-- A name is asked for find before it is sliced, so that 5 is an AttributeError. -/
+theorem listModules_wrong6 : ¬ListModulesLaw (fun x => tryX (listModulesA x) ["TypeError"] fun _ => raise (noAttrOf (.int 5) "find")) := listModules_wrong none (scanW [V.list [.meth (cs "callback"), .none, .int 5, .none]]) (by decide +kernel)
 def TopicsHere : Prop := HelperHelpLaw helperHelpA ∧ HelperListLaw helperListA ∧ ListKeywordsLaw listKeywords ∧ ListSymbolsLaw listSymbols ∧ ListTopicsLaw listTopics ∧ ShowTopicLaw showTopicA ∧ GetTopicLaw getTopicA ∧ ShowSymbolLaw showSymbol ∧
   ListModulesLaw listModulesA
 theorem topicsHere : TopicsHere := ⟨helperHelp_here, helperList_here, listKeywords_here, listSymbols_here, listTopics_here, showTopic_here, getTopic_here, showSymbol_here, listModules_here⟩

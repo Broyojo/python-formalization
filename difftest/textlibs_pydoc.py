@@ -33,6 +33,13 @@ SEEN = collections.Counter()
 doc_val = DT.val
 
 
+class Stop2(StopIteration):
+    pass
+
+
+P.EXC = [*P.EXC, StopIteration, Stop2]
+
+
 KNOWN = []  # objects that the model knows by a name
 
 
@@ -1955,7 +1962,7 @@ class Scan:
     def __init__(self, w):
         r = w.rng
         names = ["a", "b", "a.b", "a.__init__", "a.b.__init__", ".__init__", "__init__", "é", "", "x.", "a (package)", "a.__init__x"]
-        name = lambda: r.choice([None, 0]) if r.random() < .01 else r.choice(names)
+        name = lambda: r.choice([None, 0, 5, -1, True, False]) if r.random() < .04 else r.choice(names)
         self.events = [("callback", r.choice([None, "/x"]), name(), r.choice(["", "about a", "é", None, 5])) if r.random() < .8 else ("onerror", name()) for _ in range(r.randrange(7))]
         self.last = P.make(r.choice([OSError, ImportError, KeyboardInterrupt]), "l") if r.random() < .1 else None
 
@@ -2365,11 +2372,63 @@ def op_isPath(w):
 DIRS = ["/a", "/b", "/lib", "/a/", "é", ".", ""]
 
 
+class Lst(list):
+    """A list that is known by its number; a copy of it is a new one, whose number the world gives"""
+    known = None
+
+    def copy(self):
+        o = self.w.call("new list", (), {}, lambda w: w.obj())
+        return self.lists.add(self, o.n)
+
+
+class Lists:
+    """All such lists, as attributes with their numbers as names; one that is set gets other members"""
+
+    def __init__(self, w):
+        object.__setattr__(self, "all", {})
+        object.__setattr__(self, "w", w)
+
+    def add(self, items, n=None):
+        l = Lst(items)
+        l.n, l.w, l.lists = n or self.w.obj().n, self.w, self
+        self.all[str(l.n)] = l
+        return l
+
+    def __setattr__(self, n, v):
+        self.all[n][:] = v
+
+    @property
+    def __dict__(self):
+        return {n: list(l) for n, l in self.all.items()}
+
+    def attrs(self):
+        return [["list " + n, val(v)] for n, v in vars(self).items()]
+
+
+class All(list):
+    """What is compared at the end: the lists that are there then"""
+
+    def __init__(self, lists, *more):
+        super().__init__(more)
+        self.lists = lists
+
+    def __iter__(self):
+        return iter([*list.__iter__(self), *(("list ", self.lists, n) for n in self.lists.all)])
+
+
+def changing(lists, w, give):
+    """Now and then a call changes the members of a list that is there"""
+    return (lists, "list ", [lambda w: (w.rng.choice(list(lists.all)), [give() for _ in range(w.rng.randrange(4))])])
+
+
 def op_revisedPath(w):
     r = w.rng
     w.bad = r.choice([0, 0, .05])
-    l = [r.choice(DIRS[:5] if r.random() < .93 else [*DIRS, None, w.obj()]) for _ in range(r.randrange(7))]
-    before = list(l)
+    lists = Lists(w)
+    l = lists.add(r.choice(DIRS[:5] if r.random() < .93 else [*DIRS, None, w.obj()]) for _ in range(r.randrange(7)))
+    before = lists.attrs()
+    if r.random() < .3:
+        w.sets = [changing(lists, w, lambda: r.choice(["/a", "/b", "/c", "/d", "é", ""]))]
     a = thing(w)
     place = lambda w: r.choice(["/a", "/b", "/c", "/lib", "/c", None if r.random() < .1 else "/d"])
     o = module("os", rng=r, curdir=".")
@@ -2377,23 +2436,22 @@ def op_revisedPath(w):
 
     def run():
         with Patch((D, "os", o), (D, "__file__", "/lib/pydoc.py")):
-            x = D._get_revised_path(l, a)
-        assert x is not l and l == before
-        return x
-    return [before, a], None, [], run, [["os." + n, val(v)] for n, v in vars(o).items() if n == "curdir"] + [["pydoc.__file__", "/lib/pydoc.py"]]
+            return D._get_revised_path(l, a)
+    return [l, a], None, [], run, [["os." + n, val(v)] for n, v in vars(o).items() if n == "curdir"] + [["pydoc.__file__", "/lib/pydoc.py"]] + before, All(lists)
 
 
 def op_adjustPath(w):
     r = w.rng
-    path = [r.choice(DIRS) for _ in range(r.randrange(4))]
+    lists = Lists(w)
+    path, *others = [lists.add(r.choice(DIRS) for _ in range(r.randrange(4))) for _ in range(4)]
     s = module("sys", rng=r, path=path, argv=[thing(w) for _ in range(r.randrange(3))])
+    before = lists.attrs()
+    w.sets = [changing(lists, w, lambda: r.choice(DIRS)), (s, "sys.", [lambda w: ("path", r.choice([path, *others]))])]
 
     def run():
-        with Patch((D, "sys", s), (D, "_get_revised_path", w.fn("_get_revised_path", lambda w: r.choice([None, [], ["/a"], ["/b", "", "é"]])))):
-            x = D._adjust_cli_sys_path()
-        assert "path" not in vars(s) or s.path is path
-        return x
-    return [], None, [], run, [["sys." + n, val(v)] for n, v in vars(s).items() if n in ("path", "argv")], [("sys.", s, "path")]
+        with Patch((D, "sys", s), (D, "_get_revised_path", w.fn("_get_revised_path", lambda w: r.choice([None, path, *others, *others])))):
+            return D._adjust_cli_sys_path()
+    return [], None, [], run, [["sys." + n, val(v)] for n, v in vars(s).items() if n in ("path", "argv")] + before, All(lists, ("sys.", s, "path"))
 
 
 class BadOption(getopt.GetoptError):

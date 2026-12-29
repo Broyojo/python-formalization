@@ -14,10 +14,11 @@ def TextClassTitle (name realname : T) (w : World) (s : S) (y : R V) (K : T → 
   (¬name = realname → Told "self.bold" [.str name] w s y fun b s => K (b ++ (cs " = class " ++ realname)) s)
 theorem textClassTitle_iff {n m w s y} {K : T → S → Prop} {k : T → S → R V} (h : ∀ t s, K t s ↔ y = k t s) : TextClassTitle n m w s y K ↔ y = Then (textClassTitle n m w s) k := by
   unfold textClassTitle; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]; exact if_iff (told_iff_ fun _ _ => h _ _) (told_iff_ fun _ _ => h _ _)
-def textBases (m : V) (bases : List V) : M T := if bases = [] then return [] else do let l ← tellAll "classname" [m] bases []; return cs "(" ++ (joinS (cs ", ") l ++ cs ")")
-def TextBases (m : V) (bases : List V) (w : World) (s : S) (y : R V) (K : T → S → Prop) : Prop := (bases = [] → K [] s) ∧ (¬bases = [] → TellAll "classname" [m] w y (fun l s => K (cs "(" ++ (joinS (cs ", ") l ++ cs ")")) s) bases [] s)
+def textBases (m : V) (bases : List V) : M T := if bases = [] then return [] else do let l ← tellTill "classname" [m] bases []; return cs "(" ++ (joinS (cs ", ") l ++ cs ")")
+/-- The names of the bases come from `map`: a StopIteration of classname ends them without a word. -/
+def TextBases (m : V) (bases : List V) (w : World) (s : S) (y : R V) (K : T → S → Prop) : Prop := (bases = [] → K [] s) ∧ (¬bases = [] → TellTill "classname" [m] w y (fun l s => K (cs "(" ++ (joinS (cs ", ") l ++ cs ")")) s) bases [] s)
 theorem textBases_iff {m b w s y} {K : T → S → Prop} {k : T → S → R V} (h : ∀ t s, K t s ↔ y = k t s) : TextBases m b w s y K ↔ y = Then (textBases m b w s) k := by
-  unfold textBases; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]; exact if_iff (h _ _) (tellAll_iff (fun _ _ => h _ _) _ _ _)
+  unfold textBases; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]; exact if_iff (h _ _) (tellTill_iff (fun _ _ => h _ _) _ _ _)
 /-- The lines for the arguments and the documentation -/
 def textDecl (o : V) (name : T) : M (List T) := do
   let a ← call "_getargspec" [o]
@@ -63,21 +64,21 @@ def subclassLines (r : List T) : M (List T) := do
   let n ← numT ((r.length : Int) - 4)
   return (cs "Built-in subclasses:" :: ((r.take 4).map fun n => cs "    " ++ n)) ++ (if 4 < r.length then [cs "    ... and " ++ (n ++ cs " other subclasses")] else []) ++ [[]]
 def textSubclasses (o : V) (l : List T) : M (List T) := do
-  let names ← fold subclassStep (← listM (← call "type.__subclasses__" [o])) []
+  let names ← genTexts (fold subclassStep (← listM (← call "type.__subclasses__" [o])) [])
   match lowered names with
   | none => raise badShape
   | some ks =>
     if names = [] then return l else
       let r ← subclassLines ((sortK (fun x => ((0 : Int), x.1)) ks).map (·.2))
       return l ++ r
-/-- Sorted by the names in small letters, where names that differ in the case only keep their order; at most four are shown, and then how many others there are. -/
-def TextSubclasses (o : V) (l : List T) (w : World) (s : S) (y : R V) (K : List T → S → Prop) : Prop := On (w.ask "type.__subclasses__" [o] s) y fun c s => IsList c s y fun c => Fold (SubclassStep w y) (fun names s =>
+/-- The names come from a generator, where a StopIteration is a RuntimeError. Sorted by the names in small letters, where names that differ in the case only keep their order; at most four are shown, and then how many others there are. -/
+def TextSubclasses (o : V) (l : List T) (w : World) (s : S) (y : R V) (K : List T → S → Prop) : Prop := On (w.ask "type.__subclasses__" [o] s) y fun c s => IsList c s y fun c => GenTexts (fun x K => Fold (SubclassStep w x) K c [] s) y fun names s =>
   (lowered names = none → y = (.error badShape, s)) ∧ ∀ ks, lowered names = some ks → (names = [] → K l s) ∧ (¬names = [] → ∀ r, SortedBy (fun x : T × T => ((0 : Int), x.1)) ks r → IsNumT ((r.length : Int) - 4) s y fun n =>
-    ∀ more, (4 < r.length → more = [cs "    ... and " ++ (n ++ cs " other subclasses")]) ∧ (¬4 < r.length → more = []) → K (l ++ ((cs "Built-in subclasses:" :: (((r.map (·.2)).take 4).map fun n => cs "    " ++ n)) ++ more ++ [[]])) s)) c [] s
+    ∀ more, (4 < r.length → more = [cs "    ... and " ++ (n ++ cs " other subclasses")]) ∧ (¬4 < r.length → more = []) → K (l ++ ((cs "Built-in subclasses:" :: (((r.map (·.2)).take 4).map fun n => cs "    " ++ n)) ++ more ++ [[]])) s)
 theorem textSubclasses_iff {o l w s y} {K : List T → S → Prop} {k : List T → S → R V} (h : ∀ t s, K t s ↔ y = k t s) : TextSubclasses o l w s y K ↔ y = Then (textSubclasses o l w s) k := by
   have e : ∀ {c : Prop} [Decidable c] {a b r : List T}, ((c → r = a) ∧ (¬c → r = b)) ↔ r = if c then a else b := fun {c} _ {a b r} => by by_cases h : c <;> simp [h]
   unfold textSubclasses TextSubclasses; simp only [bind_run, ask_run, then_then]
-  refine on_iff fun _ _ => isList_iff fun _ => fold_iff (P := SubclassStep w y) (f := subclassStep) (fun _ _ _ _ _ h => subclassStep_iff h) (fun names _ => ?_) _ _ _
+  refine on_iff fun _ _ => isList_iff fun _ => genTexts_iff (fun x _ _ h => fold_iff (P := SubclassStep w x) (f := subclassStep) (fun _ _ _ _ _ h => subclassStep_iff h) h _ _ _) fun names _ => ?_
   cases lowered names with
   | none => simp only [reduceCtorEq, false_implies, implies_true, and_true, true_implies]; exact Iff.rfl
   | some ks =>

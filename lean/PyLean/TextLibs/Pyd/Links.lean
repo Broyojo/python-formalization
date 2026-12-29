@@ -263,6 +263,32 @@ def TellAll (n : String) (last : List V) (w : World) (y : R V) (K : List T → S
 theorem tellAll_iff {n last w y K} {k : List T → S → R V} (h : ∀ a s, K a s ↔ y = k a s) : ∀ l a s, TellAll n last w y K l a s ↔ y = Then (tellAll n last l a w s) k
   | [], a, s => h a s
   | b :: l, a, s => by unfold TellAll tellAll; simp only [bind_run, then_then]; exact told_iff_ fun _ _ => tellAll_iff h l _ _
+/-! What a generator does with a StopIteration of a call in it, and what `map` does -/
+theorem then_tried {α β γ : Type} (r : R α) (c) (g : X → S → R β) (k : α → S → R β) (l : β → S → R γ) : Then (Else r c g k) l = Else r c (fun e s => Then (g e s) l) fun a s => Then (k a s) l := by
+  rcases r with ⟨e | a, s⟩
+  · unfold Else; simp only; split <;> rfl
+  · rfl
+/-- The texts that a generator expression gives; a StopIteration in it is a RuntimeError. -/
+def genTexts (m : M (List T)) : M (List T) := fun w s =>
+  Else (Then (m w s) fun l s => (.ok (V.list (l.map V.str)), s)) ["StopIteration"] (fun _ s => (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun v s => textsM v w s
+def GenTexts (P : (R V) → (List T → S → Prop) → Prop) (y : R V) (K : List T → S → Prop) : Prop :=
+  Tried (fun x => P x fun l s => x = (.ok (V.list (l.map V.str)), s)) ["StopIteration"] y (fun _ s => y = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun v s => IsTexts v s y fun l => K l s
+theorem genTexts_iff {P} {m : M (List T)} {w s y} {K : List T → S → Prop} {k : List T → S → R V} (hP : ∀ x (K : List T → S → Prop) (k : List T → S → R V), (∀ l s, K l s ↔ x = k l s) → (P x K ↔ x = Then (m w s) k))
+    (h : ∀ l s, K l s ↔ y = k l s) : GenTexts P y K ↔ y = Then (genTexts m w s) k := by
+  unfold genTexts GenTexts; rw [then_tried]
+  exact tried_iff (fun x => hP x _ _ fun _ _ => Iff.rfl) (fun _ _ => Iff.rfl) fun _ _ => isTexts_iff fun _ => h _ _
+/-- `map(f, l)`: a StopIteration of f is the end of it, and the texts before it are all that come. -/
+def tellTill (n : String) (last : List V) : List V → List T → M (List T)
+  | [], a => return a
+  | b :: l, a => fun w s => Else (call n (b :: last) [] w s) ["StopIteration"] (fun _ s => (.ok a, s)) fun v s => Then (text v w s) fun t s => tellTill n last l (a ++ [t]) w s
+def TellTill (n : String) (last : List V) (w : World) (y : R V) (K : List T → S → Prop) : List V → List T → S → Prop
+  | [], a, s => K a s
+  | b :: l, a, s => Or (w.ask n (b :: last) s) ["StopIteration"] y (fun _ s => K a s) fun v s => IsText v s y fun t => TellTill n last w y K l (a ++ [t]) s
+theorem tellTill_iff {n last w y K} {k : List T → S → R V} (h : ∀ a s, K a s ↔ y = k a s) : ∀ l a s, TellTill n last w y K l a s ↔ y = Then (tellTill n last l a w s) k
+  | [], a, s => h a s
+  | b :: l, a, s => by
+    unfold TellTill tellTill; simp only [ask_run, then_tried, then_then]
+    exact or_iff (fun _ _ => h _ _) fun _ _ => isText_iff fun _ => tellTill_iff h l _ _
 /-- An entry that is a pair is a class with its bases, which are written when there are any others than the parent; a list has the classes below the last one, and is an error when there is none. -/
 def TreeAt (modname parent : V) (w : World) (y : R V) : List V → T → Option V → S → Prop
   | [], r, _, s => y = (.ok (.str (cs "<dl>\n" ++ (r ++ cs "</dl>\n"))), s)

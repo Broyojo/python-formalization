@@ -33,6 +33,9 @@ theorem urlHandler_wrong7 : ¬UrlHandlerLaw (fun u x => altered (renamed "locate
 theorem urlHandler_wrong8 : ¬UrlHandlerLaw (fun u x => urlHandlerA u (if x = some (st "text/css") then x else none)) := urlHandler_wrong (st "a") (some (st "x")) (tell [KE]) (by decide +kernel)
 /-- An empty request is an error. -/
 theorem urlHandler_wrong9 : ¬UrlHandlerLaw (pagesBy (pageBy (fun t => if t = [] then raise badUrl else urlBody t) urlError)) := urlHandler_wrong (st "/") none (tell [KE]) (by decide +kernel)
+/-- A StopIteration of escape for a line of an error comes out as it is, and not as a RuntimeError. -/
+theorem urlHandler_wrong10 : ¬UrlHandlerLaw (fun u x => tryX (urlHandlerA u x) ["RuntimeError"] fun _ => raise (builtinX "StopIteration" ["Exception"] [])) :=
+  urlHandler_wrong (st "a") none (tell [KE, tx "H", vl [st "E"], .error (builtinX "StopIteration" ["Exception"] [])]) (by decide +kernel)
 
 /-! ### _start_server -/
 def DoGetLaw (p : M V) : Prop := ∀ w s, DoGetAt w s (p w s)

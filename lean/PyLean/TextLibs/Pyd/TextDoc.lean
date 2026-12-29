@@ -107,7 +107,7 @@ def textTreeGo (modname parent : V) (pre : T) : List V → T → Option V → M 
       match tupleOf bases with
       | none => raise badShape
       | some bs =>
-        let ps ← (if bs ≠ [] ∧ bs ≠ [parent] then do return cs "(" ++ (joinT (cs ", ") (← tellAll "classname" [modname] bs []) ++ cs ")") else return [])
+        let ps ← (if bs ≠ [] ∧ bs ≠ [parent] then do return cs "(" ++ (joinT (cs ", ") (← genTexts (tellAll "classname" [modname] bs [])) ++ cs ")") else return [])
         textTreeGo modname parent pre l (r ++ (pre ++ (k ++ (ps ++ cs "\n")))) (some c)
     | some _ => raise badShape
     | none => if e.members = none then textTreeGo modname parent pre l r c else match c with
@@ -120,13 +120,13 @@ def textTree (tree modname parent pre : V) : M V := do
   let p ← text pre
   textTreeGo modname parent p l [] none
 def textTreeA (tree modname : V) (parent pre : Option V) : M V := textTree tree modname (dflt parent .none) (dflt pre (st ""))
-/-- A pair is a class with its bases, which are written when there are any others than the parent; a list has the classes below the last one, four blanks further, and is an error when there is none. -/
+/-- A pair is a class with its bases, which are written when there are any others than the parent (their names come from a generator, where a StopIteration is a RuntimeError); a list has the classes below the last one, four blanks further, and is an error when there is none. -/
 def TextTreeGo (modname parent : V) (pre : T) (w : World) (y : R V) : List V → T → Option V → S → Prop
   | [], r, _, s => y = (.ok (.str r), s)
   | e :: l, r, c, s =>
     (∀ c bases, tupleOf e = some [c, bases] → Told "classname" [c, modname] w s y fun k s => (tupleOf bases = none → y = (.error badShape, s)) ∧ ∀ bs, tupleOf bases = some bs →
       let On_ (ps : T) (s : S) : Prop := TextTreeGo modname parent pre w y l (r ++ (pre ++ (k ++ (ps ++ cs "\n")))) (some c) s
-      (bs ≠ [] ∧ bs ≠ [parent] → TellAll "classname" [modname] w y (fun ps s => On_ (cs "(" ++ (joinS (cs ", ") ps ++ cs ")")) s) bs [] s) ∧ (¬(bs ≠ [] ∧ bs ≠ [parent]) → On_ [] s)) ∧
+      (bs ≠ [] ∧ bs ≠ [parent] → GenTexts (fun x K => TellAll "classname" [modname] w x K bs [] s) y fun ps s => On_ (cs "(" ++ (joinS (cs ", ") ps ++ cs ")")) s) ∧ (¬(bs ≠ [] ∧ bs ≠ [parent]) → On_ [] s)) ∧
     (∀ x, tupleOf e = some x → x.length ≠ 2 → y = (.error badShape, s)) ∧
     (tupleOf e = none → (e.members = none → TextTreeGo modname parent pre w y l r c s) ∧ (¬e.members = none →
       (c = none → y = (.error (builtinX "UnboundLocalError" ["NameError"] (cs "cannot access local variable 'c' where it is not associated with a value")), s)) ∧
@@ -158,7 +158,7 @@ theorem textTreeGo_iff {m p q w y} : ∀ l r c s, TextTreeGo m p q w y l r c s �
         | none => simp only [reduceCtorEq, false_implies, implies_true, and_true, true_implies]; exact Iff.rfl
         | some bs =>
           simp only [Option.some.injEq, forall_eq', reduceCtorEq, false_implies, true_and, bind_run, ite_run, then_ite, then_then, pure_run, then_ok]
-          exact if_iff (tellAll_iff (fun _ _ => textTreeGo_iff l _ _ _) _ _ _) (textTreeGo_iff l _ _ _)
+          exact if_iff (genTexts_iff (fun _ _ _ h => tellAll_iff h _ _ _) fun _ _ => textTreeGo_iff l _ _ _) (textTreeGo_iff l _ _ _)
 theorem textTree_iff {t m p q w s y} : TextTreeAt t m p q w s y ↔ y = textTree t m p q w s := by unfold textTree; simp only [bind_run]; exact isList_iff fun _ => isText_iff fun _ => textTreeGo_iff _ _ _ _
 
 /-! ### formatvalue, docdata, docother (:1517-1519, 1595-1624) -/

@@ -109,6 +109,9 @@ theorem textTree_wrong3 : ¬TextTreeLaw (fun t m a q => textTreeA t m a (some (d
 theorem textTree_wrong4 : ¬TextTreeLaw (fun t m a q => shorter "self.formattree" (textTreeA t m a q)) := textTree_wrong (V.list [leaf 1 [], V.list [.int 1]]) none none (tell [tx "A", tx "B"]) (by decide +kernel)
 /-- A tree that begins with a list is no error. -/
 theorem textTree_wrong5 : ¬TextTreeLaw (fun t m a q => swallowed (textTreeA t m a q)) := textTree_wrong (V.list [V.list []]) none none w0 (by decide +kernel)
+/-- A StopIteration of classname for a base comes out as it is, and not as a RuntimeError. -/
+theorem textTree_wrong6 : ¬TextTreeLaw (fun t m a q => do let l ← listM t; if l = [leaf 1 [.obj 2]] then (do let k ← told "classname" [.obj 1, m]; let b ← told "classname" [.obj 2, m]; return .str (k ++ (cs "(" ++ (b ++ cs ")\n")))) else textTreeA t m a q) :=
+  textTree_wrong (V.list [leaf 1 [.obj 2]]) none none (tell [tx "A", .error (builtinX "StopIteration" ["Exception"] [])]) (by decide +kernel)
 def TextValueLaw (p : V → M V) : Prop := ∀ (x : V) w s, TextValueAt x w s (p x w s)
 theorem textValue_here : TextValueLaw textValue := fun x _ _ => textValue_iff.2 rfl
 theorem textValue_wrong {p} (x : V) (w s) (d : look [] (p x w s) ≠ look [] (textValue x w s)) : ¬TextValueLaw p := fun L => off [] (textValue_iff.1 (L x w s)) d
@@ -212,6 +215,15 @@ theorem textClass_wrong7 : ¬TextClassLaw (fun x a c l => shorter "self.indent" 
 /-- Of five built-in subclasses the fifth is not counted. -/
 theorem textClass_wrong8 : ¬TextClassLaw (fun x a c l => altered (renamed "self.indent" fun c => { c with args := c.args.map fun v => match v with | .str t => .str (joinS [] (splitS (cs "    ... and 1 other subclasses\n") t.length t)) | v => v }) (textClassA x a c l)) :=
   textClass_wrong none none (clsT five sub5 "method" [o 6, tx "F", tx "I"]) (by decide +kernel)
+/-- StopIteration of classname for the second base, and of the name of a built-in subclass: the first ends the bases, the second is a RuntimeError. -/
+def stopA : A := .error (builtinX "StopIteration" ["Exception"] [])
+/-- `', '.join(makename(c) for c in bases)` in place of map: an exception where the title has the first base only -/
+theorem textClass_wrong9 : ¬TextClassLaw (fun x a c l w s => textClassA x a c l { w with run := fun c s => match w.run c s with
+    | (.error e, t) => (.error (if c.fn = cs "classname" ∧ e.is "StopIteration" = true then builtinX "RuntimeError" [] (cs "generator raised StopIteration") else e), t)
+    | r => r } s) :=
+  textClass_wrong none none (tell [tx "A", vl [.obj 2, .obj 3], tx "m", tx "*A", tx "B", stopA, ok, ok, vl [.obj 1, objectV], vl [], vl [quadV "f" "method" (.obj 1) (.int 3)], yes, .ok .nil, o 6, tx "F", tx "I"]) (by decide +kernel)
+/-- A StopIteration of the name of a subclass comes out as it is. -/
+theorem textClass_wrong10 : ¬TextClassLaw (fun x a c l => tryX (textClassA x a c l) ["RuntimeError"] fun _ => raise (builtinX "StopIteration" ["Exception"] [])) := textClass_wrong none none (clsT [.obj 11] [stopA] "method" [o 6, tx "F", tx "I"]) (by decide +kernel)
 
 /-! ### The statements -/
 def TextReprHere : Prop := HtmlReprInitLaw textReprInit ∧ TextRepr1Law textRepr1 ∧ TextReprStringLaw textReprString ∧ TextReprInstanceLaw textReprInstance

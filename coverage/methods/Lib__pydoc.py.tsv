@@ -89,20 +89,20 @@ Lib/pydoc.py	2027	2047	Helper.interact	interact(self)	modelled	pydoc-helper
 Lib/pydoc.py	2049	2056	Helper.getline	getline(self, prompt)	modelled	pydoc-helper	
 Lib/pydoc.py	2058	2077	Helper.help	help(self, request, is_cli=False)	modelled	pydoc-topics	
 Lib/pydoc.py	2079	2080	Helper.intro	intro(self)	modelled	pydoc-helper	
-Lib/pydoc.py	2082	2093	Helper.list	list(self, items, columns=4, width=80)	todo		withdrawn: The statement says that the blanks are written for each count inside Py_ssize_t; for width=2**55 or 2**62 with 4 columns CPython raises MemoryError (run on 3.15.2), and columns and width are any ints in the entry. A function that never fails for a large width passes, the real one does not. Add the limit on memory, as pydoc-html-parts has it, and the two OverflowErrors to the English.; entries were pydoc-topics
+Lib/pydoc.py	2082	2093	Helper.list	list(self, items, columns=4, width=80)	todo	pydoc-topics	awaiting re-review
 Lib/pydoc.py	2095	2100	Helper.listkeywords	listkeywords(self)	modelled	pydoc-topics	
 Lib/pydoc.py	2102	2108	Helper.listsymbols	listsymbols(self)	modelled	pydoc-topics	
 Lib/pydoc.py	2110	2115	Helper.listtopics	listtopics(self)	modelled	pydoc-topics	
 Lib/pydoc.py	2117	2150	Helper.showtopic	showtopic(self, topic, more_xrefs='')	modelled	pydoc-topics	
 Lib/pydoc.py	2152	2177	Helper._gettopic	_gettopic(self, topic, more_xrefs='')	modelled	pydoc-topics	
 Lib/pydoc.py	2179	2182	Helper.showsymbol	showsymbol(self, symbol)	modelled	pydoc-topics	
-Lib/pydoc.py	2184	2210	Helper.listmodules	listmodules(self, key='')	todo		withdrawn: The source slices the name (modname and modname[-9:]) before modname.find; for the names 5 and True, which the entry admits, CPython raises TypeError "'int' object is not subscriptable" (run), and the statement says AttributeError "'int' object has no attribute 'find'". A function that asks for find first passes. State the TypeError for a true int or bool (AttributeError for None, 0 and False), or limit the names to texts and None.; entries were pydoc-topics
+Lib/pydoc.py	2184	2210	Helper.listmodules	listmodules(self, key='')	todo	pydoc-topics	awaiting re-review
 Lib/pydoc.py	2217	2273	ModuleScanner.run	run(self, callback, key=None, completer=None, onerror=None)	modelled	pydoc-scan	
 Lib/pydoc.py	2275	2285	apropos	apropos(key)	modelled	pydoc-scan	
 Lib/pydoc.py	2289	2439	_start_server	_start_server(urlhandler, hostname, port)	modelled	pydoc-serve	
 Lib/pydoc.py	2442	2675	_url_handler	_url_handler(url, content_type='text/html')	modelled	pydoc-url	
 Lib/pydoc.py	2678	2710	browse	browse(port=0, *, open_browser=True, hostname='localhost')	modelled	pydoc-serve	
 Lib/pydoc.py	2715	2716	ispath	ispath(x)	modelled	pydoc-cli	
-Lib/pydoc.py	2718	2742	_get_revised_path	_get_revised_path(given_path, argv0)	todo		withdrawn: The wrong function without .copy(), which changes the given list and gives the same list back, passes: the entry says itself that the new list and the unchanged old one are only tested. This is what the docstring promises (a new path entry list) and it shows in every call that does not give None. State that the answer is another list and that given_path stays as it was.; entries were pydoc-cli
-Lib/pydoc.py	2746	2753	_adjust_cli_sys_path	_adjust_cli_sys_path()	todo		withdrawn: The mirror sets the attribute sys.path; the source fills the list in place (sys.path[:] = revised_path). The wrong function sys.path = revised_path passes, and leaves each other holder of the list with the old entries; the entry says that this is only tested. State that sys.path stays the same list with new entries.; entries were pydoc-cli
+Lib/pydoc.py	2718	2742	_get_revised_path	_get_revised_path(given_path, argv0)	todo	pydoc-cli	awaiting re-review
+Lib/pydoc.py	2746	2753	_adjust_cli_sys_path	_adjust_cli_sys_path()	todo	pydoc-cli	awaiting re-review
 Lib/pydoc.py	2756	2840	cli	cli()	modelled	pydoc-cli	

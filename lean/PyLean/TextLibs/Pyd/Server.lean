@@ -136,15 +136,15 @@ theorem urlObject_iff {u w s y} : UrlObject u w s y ↔ y = urlObject u w s := b
 def urlError (url : T) (e : X) : M V := do
   let h ← told "html.heading" [strong (cs "Error")]
   let lines ← textsM (← call "format_exception_only" [.meth (cs "type"), excObj e])
-  let l ← tellAll "html.escape" [] (lines.map .str) []
+  let l ← genTexts (tellAll "html.escape" [] (lines.map .str) [])
   let b ← told "html.bigsection" [.str url, st "error", .str (joinS (cs "<br>") l)]
   return V.list [.str (cs "Error - " ++ url), .str (h ++ b)]
-/-- The lines of the exception, each escaped, below the request -/
+/-- The lines of the exception, each escaped, below the request; a StopIteration of escape is a RuntimeError, as it comes from a generator. -/
 def UrlError (url : T) (e : X) (w : World) (s : S) (y : R V) : Prop := Told "html.heading" [strong (cs "Error")] w s y fun h s => On (w.ask "format_exception_only" [.meth (cs "type"), excObj e] s) y fun v s => IsTexts v s y fun lines =>
-  TellAll "html.escape" [] w y (fun l s => Told "html.bigsection" [.str url, .str (cs "error"), .str (joinS (cs "<br>") l)] w s y fun b s => y = (.ok (V.list [.str (cs "Error - " ++ url), .str (h ++ b)]), s)) (lines.map .str) [] s
+  GenTexts (fun x K => TellAll "html.escape" [] w x K (lines.map .str) [] s) y fun l s => Told "html.bigsection" [.str url, .str (cs "error"), .str (joinS (cs "<br>") l)] w s y fun b s => y = (.ok (V.list [.str (cs "Error - " ++ url), .str (h ++ b)]), s)
 theorem urlError_iff {u e w s y} : UrlError u e w s y ↔ y = urlError u e w s := by
   unfold urlError; simp only [bind_run, ask_run]
-  exact told_iff_ fun _ _ => on_iff fun _ _ => isTexts_iff fun _ => tellAll_iff (fun _ _ => told_iff_ fun _ _ => Iff.rfl) _ _ _
+  exact told_iff_ fun _ _ => on_iff fun _ _ => isTexts_iff fun _ => genTexts_iff (fun _ _ _ h => tellAll_iff h _ _ _) fun _ _ => told_iff_ fun _ _ => Iff.rfl
 
 /-! ### page, html_navbar (:2453-2501) -/
 def navText (v p : T) : T := cs "\n            <div style='float:left'>\n                Python " ++ (v ++ (cs "<br>" ++ (p ++ cs "\n            </div>\n            <div style='float:right'>\n                <div style='text-align:center'>\n                  <a href=\"index.html\">Module Index</a>\n                  : <a href=\"topics.html\">Topics</a>\n                  : <a href=\"keywords.html\">Keywords</a>\n                </div>\n                <div>\n                    <form action=\"get\" style='display:inline;'>\n                      <input type=text name=key size=15>\n                      <input type=submit value=\"Get\">\n                    </form>&nbsp;\n                    <form action=\"search\" style='display:inline;'>\n                      <input type=text name=key size=15>\n                      <input type=submit value=\"Search\">\n                    </form>\n                </div>\n            </div>\n            ")))

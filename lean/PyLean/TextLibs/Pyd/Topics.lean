@@ -335,16 +335,22 @@ theorem eventName_iff {x w s} {y : R V} {K} {k : V → S → R V} (h : ∀ v, K 
         · rfl
       rw [e]
       exact ⟨fun q => q.2.2 a b, fun q => ⟨fun p n d e => absurd e (a p n d), fun n e => absurd e (b n), fun _ _ => q⟩⟩
+/-- `if modname and modname[-9:] == ...` and then `modname.find`: a number that is not 0 cannot be sliced; None, 0 and False come to the second. -/
+def counts (v : V) : Bool := match numOf v with | some i => decide (i ≠ 0) | none => false
+def scanName (v : V) : M T := if counts v = true then raise (typeX (cs "'" ++ (typeName v ++ cs "' object is not subscriptable"))) else asText v "find"
+def ScanName (v : V) (s : S) (y : R V) (K : T → Prop) : Prop := (counts v = true → y = (.error (typeX (cs "'" ++ (typeName v ++ cs "' object is not subscriptable"))), s)) ∧ (¬counts v = true → AsText v "find" s y K)
+theorem scanName_iff {v} {s : S} {y : R V} {K} {k : T → S → R V} {w} (h : ∀ t, K t ↔ y = k t s) : ScanName v s y K ↔ y = Then (scanName v w s) k := by
+  unfold scanName; rw [ite_run, then_ite]; exact if_iff Iff.rfl (asText_iff h)
 /-- The names without a dot, each once, in the order in which they come -/
 def gatherNames (last : V) : List V → List T → M (List T)
   | [], a => if last = .none then return a else do let _ ← raiseV last; return a
   | x :: l, a => do
-    let t ← asText (← eventName x) "find"
+    let t ← scanName (← eventName x)
     let t := packaged t
     gatherNames last l (if 46 ∈ t ∨ t ∈ a then a else a ++ [t])
 def GatherNames (last : V) (y : R V) (K : List T → S → Prop) : List V → List T → S → Prop
   | [], a, s => (last = .none → K a s) ∧ (¬last = .none → Raised last s y)
-  | x :: l, a, s => EventName x s y fun n => AsText n "find" s y fun t => ∀ u, Packaged t u → (46 ∈ u ∨ u ∈ a → GatherNames last y K l a s) ∧ (¬(46 ∈ u ∨ u ∈ a) → GatherNames last y K l (a ++ [u]) s)
+  | x :: l, a, s => EventName x s y fun n => ScanName n s y fun t => ∀ u, Packaged t u → (46 ∈ u ∨ u ∈ a → GatherNames last y K l a s) ∧ (¬(46 ∈ u ∨ u ∈ a) → GatherNames last y K l (a ++ [u]) s)
 theorem raiseV_err (v : V) (w s) : ∃ e u, (raiseV v : M V) w s = (.error e, u) := by
   unfold raiseV; split
   · rename_i m t
@@ -361,7 +367,7 @@ theorem gatherNames_iff {last w} {y : R V} {K} {k : List T → S → R V} (h : �
     rw [bind_run, q]; exact Iff.rfl
   | x :: l, a, s => by
     unfold GatherNames gatherNames; simp only [bind_run, then_assoc, the_iff fun _ => packaged_iff]
-    refine eventName_iff fun _ => asText_iff fun t => ?_
+    refine eventName_iff fun _ => scanName_iff fun t => ?_
     by_cases c : 46 ∈ packaged t ∨ packaged t ∈ a
     · rw [if_pos c]; exact ⟨fun q => (gatherNames_iff h l a s).1 (q.1 c), fun q => ⟨fun _ => (gatherNames_iff h l a s).2 q, fun n => absurd c n⟩⟩
     · rw [if_neg c]; exact ⟨fun q => (gatherNames_iff h l _ s).1 (q.2 c), fun q => ⟨fun n => absurd n c, fun _ => (gatherNames_iff h l _ s).2 q⟩⟩
