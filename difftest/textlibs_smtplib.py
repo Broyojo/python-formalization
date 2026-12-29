@@ -36,8 +36,6 @@ def val(x):
         return {"m": x.name}
     if type(x) is float:
         return {"m": repr(x)}
-    if type(x) in (bytes, bytearray):
-        return [{"m": type(x).__name__}, old_val(x.decode("latin-1"))]
     return old_val(x)
 
 
@@ -76,7 +74,7 @@ class Each(Ob):
         self.w.call("del []", (self, k))
 
     def __iter__(self):
-        return iter(self.w.call("iter", (self,), {}, lambda w: [some_address(w) for _ in range(w.rng.randrange(3))]))
+        return iter(self.w.call("iter", (self,), {}, lambda w: [some_address(w, False) for _ in range(w.rng.randrange(3))]))
 
 
 class X(Each):
@@ -149,7 +147,9 @@ def texts(w):
     return w.rng.choice([w.some(), *[word(w)] * 9])
 
 
-def some_address(w):
+def some_address(w, odd=True):
+    if odd and w.rng.random() < .08:
+        return w.rng.choice([(1,), (True,), ("a",), (K.Texts(w, "a"),), K.Texts(w, "a"), K.Tuples(w, (1,)), K.bad_hash(X, w), K.bad_hash(X, w), K.bad_hash(K.Texts, w, "a"), (1, K.bad_hash(X, w)), K.buffer(w, b"a")])
     return w.rng.choice([word(w), word(w), word(w), word(w), "a", "b", w.some()])
 
 
@@ -244,7 +244,7 @@ def outside(w):
                          gaierror=gaierror, create_connection=w.fn("socket.create_connection", a_socket), socket=w.fn("socket.socket", a_socket, [OSError]), AF_UNIX=AF, SOCK_STREAM=STREAM, _GLOBAL_DEFAULT_TIMEOUT=DEFAULT_TIME)),
         (S, "email", NS(utils=NS(parseaddr=w.fn("email.utils.parseaddr", addresses), getaddresses=w.fn("email.utils.getaddresses", pairs)), generator=NS(BytesGenerator=w.fn("email.generator.BytesGenerator", generator)))),
         (S, "sys", NS(stderr=STDERR, audit=w.fn("sys.audit"))), (S, "datetime", NS(datetime=NS(now=w.fn("datetime.datetime.now", lambda w: X(w))))), (S, "print", w.fn("print")), (S, "repr", w.fn("repr", lambda w: U.P.word(r))),
-        (S, "int", lambda x: w.real("int", int, x)), (S, "encode_base64", w.fn("encode_base64", lambda w: r.choice(["", "eA==", "YWI="]))), (S, "base64", NS(decodebytes=w.fn("base64.decodebytes", lambda w: r.choice([b"", b"c"])))),
+        (S, "len", lambda x: w.call("len", (x,), {}, lambda w: len(x)) if type(x) in (memoryview, K.array.array) else len(x)), (S, "int", lambda x: w.real("int", int, x)), (S, "encode_base64", w.fn("encode_base64", lambda w: r.choice(["", "eA==", "YWI="]))), (S, "base64", NS(decodebytes=w.fn("base64.decodebytes", lambda w: r.choice([b"", b"c"])))),
         (S, "hmac", NS(HMAC=w.fn("hmac.HMAC", lambda w: X(w)))), (S, "ssl", NS(_create_stdlib_context=w.fn("ssl._create_stdlib_context", ATTRS["context"]))), (S, "copy", NS(copy=w.fn("copy.copy", lambda w: r.choice([None, 5, *[X(w)] * 20])))), (S, "io", NS(BytesIO=w.fn("io.BytesIO", Ctx))))
 
 
@@ -315,8 +315,20 @@ exc_op("senderX", S.SMTPSenderRefused, "code", "msg", "sender")
 exc_op("recipientsX", S.SMTPRecipientsRefused, "recipients")
 
 
+class Stripped(K.Tuples):
+    """A tuple with strip(): `%` takes it for its arguments"""
+
+    def __getattribute__(self, n):
+        return self.w.call("getattr", (self, n), {}, meth(lambda w: w.rng.choice(["", "<x", "a"])), [AttributeError]) if n == "strip" else super().__getattribute__(n)
+
+    def __str__(self):
+        return self.w.call("str", (self,), {}, lambda w: U.P.word(w.rng))
+
+
 def address(w):
     stripped = lambda w: w.rng.choice(["", "<x", " <x", X(w, {"startswith": meth(boolish)}), None])
+    if w.rng.random() < .15:
+        return Stripped(w, [w.rng.choice([word(w), 5, None, X(w)]) for _ in range(w.rng.choice([0, 1, 1, 1, 2, 3]))])
     return w.rng.choice([None, 5, True, X(w, {"strip": meth(stripped)}), X(w, {"strip": meth(stripped)}), *[word(w)] * 9, "\x85 <a>", " \u3000<", "\u200b<a>"])
 
 
@@ -332,7 +344,7 @@ def message(w):
     r = w.rng
     t = "".join(r.choice([".", ".", "a", "\r", "\n", "\r\n", "\n.", "..", "é" if r.random() < .1 else "b", "\x85", "\u2028" if r.random() < .05 else " ", "\r\r\n"]) for _ in range(r.randrange(9)))
     b = t.encode("latin-1", "replace")
-    return r.choice([t, t, t, b, b, bytearray(b), K.Texts(w, t), w.some()])
+    return r.choice([t, t, t, b, b, bytearray(b), K.Texts(w, t), K.buffer(w, b), K.buffer(w, b), w.some()])
 
 
 module_op("quoteaddr", S.quoteaddr, address, 2)
@@ -410,7 +422,7 @@ simple("getSocket", SMTP._get_socket, HOST, PORT, TIME)
 simple("sslSocket", S.SMTP_SSL._get_socket, HOST, PORT, TIME, cls=Ssl)
 simple("connect", SMTP.connect, left=("host", "port", "source_address"), weight=4)
 simple("lmtpConnect", S.LMTP.connect, left=("host", "port", "source_address"), weight=5, cls=Lmtp)
-simple("send", SMTP.send, lambda w: w.rng.choice([word(w), word(w), "é\u20ac\ud800\ud801x", "ab\ud800", b"x", X(w)]), weight=2)
+simple("send", SMTP.send, lambda w: w.rng.choice([word(w), word(w), "é\u20ac\ud800\ud801x", "ab\ud800", b"x", X(w), K.Texts(w, w.rng.choice(["", "x", "é"])), K.Texts(w, "a"), K.buffer(w, b"q"), bytearray(b"r"), b""]), weight=2)
 simple("putcmd", SMTP.putcmd, lambda w: w.rng.choice(["x", "", "a\r", "é\n\r", "q\n"]), left=("args",))
 simple("getreply", SMTP.getreply, raises=("SMTPResponseException",), weight=6)
 simple("docmd", SMTP.docmd, word, left=("args",), weight=.4)
@@ -455,7 +467,7 @@ class Auth(X):
             self.w.bad = old
 
 
-ONLY = {"auth": lambda w: Auth(w)}
+ONLY = {"auth": lambda w: Auth(w), "esmtp_features": lambda w: w.rng.choice([*[table(w)] * 9, "auth PLAIN", None, 5])}
 simple("login", SMTP.login, lambda w: w.some(), lambda w: w.some(), left=("initial_response_ok",), by_name=True, weight=5, glob=("_have_cram_md5_support",), gives=ONLY)
 
 

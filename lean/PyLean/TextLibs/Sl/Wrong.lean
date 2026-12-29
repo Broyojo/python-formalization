@@ -37,7 +37,9 @@ def onAnswer (f : V → V) (m : M V) : M V := fun w s => match m w s with | (.ok
 /-- An exception of the class c is left out: None is given. -/
 def passes (c : String) (m : M V) : M V := tryX m [c] fun _ => return .none
 def s0 : S := ab
-def k0 : Kinds := ⟨fun _ => cs "C", fun _ => none⟩
+def k0 : Kinds := { name := fun _ => cs "C" }
+/-- Object 7 is of a subclass of tuple and has the member "a@b", 8 one of two members; 9 is a text of a subclass of str; 6 is a memoryview of `.a`; 5 cannot be hashed. -/
+def k1 : Kinds := { name := fun _ => cs "C", base := (fun n => if n = 7 then some (V.list [st "a@b"]) else if n = 8 then some (V.list [st "a", st "b"]) else if n = 9 then some (st "é") else none), buf := (fun n => if n = 6 then some (cs ".a") else none), noHash := (fun n => if n = 5 then some (typeX (cs "unhashable type: 'C'")) else none), full := fun _ => cs "m.C" }
 theorem lawOf {α β : Type} {At : α → World → S → R β → Prop} {f : α → M β} (h : ∀ a w s y, At a w s y ↔ y = f a w s) : Obeys At f := obeys h
 
 /-! ### The exceptions -/
@@ -67,20 +69,26 @@ theorem recipients_wrong3 : ¬RecipientsL (fun a => noSet "recipients" (recipien
 
 /-! ### quoteaddr, _addr_only, quotedata, _quote_periods, _fix_eols -/
 def adW (a b : String) : World := slW [] [("email.utils.parseaddr", [.ok (V.list [st a, st b])])]
-def QuoteaddrL (p : V → M V) : Prop := Obeys QuoteaddrAt p
-theorem quoteaddr_wrong {p : V → M V} (a : V) (w : World) (d : look [] (p a w s0) ≠ look [] (quoteaddr a w s0)) : ¬QuoteaddrL p := not_obeys (f := quoteaddr) (fun _ _ _ _ => quoteaddr_iff) [] a w s0 d
+def QuoteaddrL (p : Kinds × V → M V) : Prop := Obeys (fun a => QuoteaddrAt a.1 a.2) p
+def quoteaddrA (a : Kinds × V) : M V := quoteaddr a.1 a.2
+theorem quoteaddr_wrong {p : Kinds × V → M V} (a : V) (w : World) (d : look [] (p (k1, a) w s0) ≠ look [] (quoteaddrA (k1, a) w s0)) : ¬QuoteaddrL p := not_obeys (f := quoteaddrA) (fun _ _ _ _ => quoteaddr_iff) [] _ w s0 d
 /-- The address without < > -/
-theorem quoteaddr_wrong1 : ¬QuoteaddrL addrOnly := quoteaddr_wrong (st "a@b") (adW "" "a@b") (by decide +kernel)
+theorem quoteaddr_wrong1 : ¬QuoteaddrL (fun a => addrOnly a.2) := quoteaddr_wrong (st "a@b") (adW "" "a@b") (by decide +kernel)
 /-- `<%s>` also for a text that begins with < -/
-theorem quoteaddr_wrong2 : ¬QuoteaddrL (fun a => do let (_, d) ← parsed (← call "email.utils.parseaddr" [a]); if d = [] then do let t ← strM a; return .str (angled t) else return .str (angled d)) := quoteaddr_wrong (st "<x") (adW "" "") (by decide +kernel)
+theorem quoteaddr_wrong2 : ¬QuoteaddrL (fun a => do let (_, d) ← parsed (← call "email.utils.parseaddr" [a.2]); if d = [] then do let t ← pctS a.1 a.2; return .str (angled t) else return .str (angled d)) := quoteaddr_wrong (st "<x") (adW "" "") (by decide +kernel)
 /-- `startswith` without strip() -/
-theorem quoteaddr_wrong3 : ¬QuoteaddrL (fun a => do let (n, d) ← parsed (← call "email.utils.parseaddr" [a]); if n = [] ∧ d = [] then textOr a (fun t => return .str (if t.head? = some 60 then t else angled t)) (return a) else return .str (angled d)) := quoteaddr_wrong (st " <x") (adW "" "") (by decide +kernel)
+theorem quoteaddr_wrong3 : ¬QuoteaddrL (fun a => do let (n, d) ← parsed (← call "email.utils.parseaddr" [a.2]); if n = [] ∧ d = [] then textOr a.2 (fun t => return .str (if t.head? = some 60 then t else angled t)) (return a.2) else return .str (angled d)) := quoteaddr_wrong (st " <x") (adW "" "") (by decide +kernel)
 /-- Only the address decides, and the name plays no part. -/
-theorem quoteaddr_wrong4 : ¬QuoteaddrL (fun a => do let (_, d) ← parsed (← call "email.utils.parseaddr" [a]); if d = [] then return a else return .str (angled d)) := quoteaddr_wrong (st "n") (adW "n" "") (by decide +kernel)
-theorem quoteaddr_wrong5 : ¬QuoteaddrL (fun a => passes "Exception" (quoteaddr a)) := quoteaddr_wrong .none (adW "" "") (by decide +kernel)
+theorem quoteaddr_wrong4 : ¬QuoteaddrL (fun a => do let (_, d) ← parsed (← call "email.utils.parseaddr" [a.2]); if d = [] then return a.2 else return .str (angled d)) := quoteaddr_wrong (st "n") (adW "n" "") (by decide +kernel)
+theorem quoteaddr_wrong5 : ¬QuoteaddrL (fun a => passes "Exception" (quoteaddrA a)) := quoteaddr_wrong .none (adW "" "") (by decide +kernel)
+def stripW : World := slW [] [("email.utils.parseaddr", [.ok (V.list [st "", st ""])]), ("strip", [.ok (st "")]), ("str", [.ok (st "('a@b',)")])]
+def plainQuote (f : Kinds × V → M T) (a : Kinds × V) : M V := do let (n, d) ← parsed (← call "email.utils.parseaddr" [a.2]); if n = [] ∧ d = [] then do if (← opens a.2) = true then return a.2 else do let t ← f a; return .str (angled t) else return .str (angled d)
+/-- `'<' + str(a) + '>'` in the place of `'<%s>' % a`: one member of a tuple, and two -/
+theorem quoteaddr_wrong6 : ¬QuoteaddrL (plainQuote fun a => strM a.2) := quoteaddr_wrong (.obj 7) stripW (by decide +kernel)
+theorem quoteaddr_wrong7 : ¬QuoteaddrL (plainQuote fun a => strM a.2) := quoteaddr_wrong (.obj 8) stripW (by decide +kernel)
 def AddrOnlyL (p : V → M V) : Prop := Obeys AddrOnlyAt p
 theorem addrOnly_wrong {p : V → M V} (a : V) (w : World) (d : look [] (p a w s0) ≠ look [] (addrOnly a w s0)) : ¬AddrOnlyL p := not_obeys (f := addrOnly) (fun _ _ _ _ => addrOnly_iff) [] a w s0 d
-theorem addrOnly_wrong1 : ¬AddrOnlyL quoteaddr := addrOnly_wrong (st "a@b") (adW "" "a@b") (by decide +kernel)
+theorem addrOnly_wrong1 : ¬AddrOnlyL (quoteaddr k0) := addrOnly_wrong (st "a@b") (adW "" "a@b") (by decide +kernel)
 theorem addrOnly_wrong2 : ¬AddrOnlyL (fun a => do let (_, d) ← parsed (← call "email.utils.parseaddr" [a]); return .str d) := addrOnly_wrong (st "a@b") (adW "" "") (by decide +kernel)
 theorem addrOnly_wrong3 : ¬AddrOnlyL (fun a => do let (_, d) ← parsed (← call "email.utils.parseaddr" [a]); if d = [] then return a else return .str d) := addrOnly_wrong (st "n") (adW "n" "") (by decide +kernel)
 def QuotedataL (p : Kinds × V → M V) : Prop := Obeys (fun a => QuotedataAt a.1 a.2) p
@@ -97,13 +105,15 @@ theorem quotedata_wrong4 : ¬QuotedataL (fun a => subT a.1 (fun t => fixEols (do
 theorem quotedata_wrong5 : ¬QuotedataL (fun a => match rawIn a.2 with | some t => return bytesV (dots true (fixEols t)) | none => quotedataA a) := quotedata_wrong (bytesV (cs ".")) (by decide +kernel)
 def QuotePeriodsL (p : Kinds × V → M V) : Prop := Obeys (fun a => QuotePeriodsAt a.1 a.2) p
 def quotePeriodsA (a : Kinds × V) : M V := quotePeriods a.1 a.2
+/-- A memoryview is no message. -/
+theorem quotePeriods_wrong5 : ¬QuotePeriodsL (fun a => quotePeriodsA ({ a.1 with buf := fun _ => none }, a.2)) := not_obeys (f := quotePeriodsA) (fun _ _ _ _ => quotePeriods_iff) [] (k1, .obj 6) (slW []) s0 (by decide +kernel)
 theorem quotePeriods_wrong {p : Kinds × V → M V} (v : V) (d : look [] (p (k0, v) (slW []) s0) ≠ look [] (quotePeriodsA (k0, v) (slW []) s0)) : ¬QuotePeriodsL p := not_obeys (f := quotePeriodsA) (fun _ _ _ _ => quotePeriods_iff) [] _ _ s0 d
 theorem quotePeriods_wrong1 : ¬QuotePeriodsL (fun a => match rawIn a.2 with | some t => return bytesV (dots false t) | none => quotePeriodsA a) := quotePeriods_wrong (bytesV (cs ".a")) (by decide +kernel)
 /-- Each period, not only one that begins a line -/
 theorem quotePeriods_wrong2 : ¬QuotePeriodsL (fun a => match rawIn a.2 with | some t => return bytesV (t.flatMap fun c => if c = 46 then [46, 46] else [c]) | none => quotePeriodsA a) := quotePeriods_wrong (bytesV (cs "a.")) (by decide +kernel)
 theorem quotePeriods_wrong3 : ¬QuotePeriodsL (fun a => match a.2 with | .str t => return .str (dots true t) | _ => quotePeriodsA a) := quotePeriods_wrong (st ".") (by decide +kernel)
 /-- A bytearray gives bytes. -/
-theorem quotePeriods_wrong4 : ¬QuotePeriodsL (fun a => match rawIn a.2 with | some t => return V.list [cls "bytearray", .str (dots true t)] | none => quotePeriodsA a) := quotePeriods_wrong (V.list [cls "bytearray", st "."]) (by decide +kernel)
+theorem quotePeriods_wrong4 : ¬QuotePeriodsL (fun a => match rawIn a.2 with | some t => return rawV "bytearray" (dots true t) | none => quotePeriodsA a) := quotePeriods_wrong (rawV "bytearray" (cs ".")) (by decide +kernel)
 def FixEolsL (p : Kinds × V → M V) : Prop := Obeys (fun a => FixEolsAt a.1 a.2) p
 def fixEolsA (a : Kinds × V) : M V := fixEolsV a.1 a.2
 theorem fixEols_wrong {p : Kinds × V → M V} (v : V) (d : look [] (p (k0, v) (slW []) s0) ≠ look [] (fixEolsA (k0, v) (slW []) s0)) : ¬FixEolsL p := not_obeys (f := fixEolsA) (fun _ _ _ _ => fixEolsV_iff) [] _ _ s0 d
@@ -202,15 +212,17 @@ theorem connect_wrong6 : ¬ConnectL (fun a => connectA (a.1, some (dflt a.2.1 []
 theorem connect_wrong7 : ¬ConnectL (fun a => skip "_print_debug" (connectA a)) := connect_wrong (cnA "h") (cnW ok 1) (by decide +kernel)
 
 /-! ### send, putcmd, docmd, getreply -/
-def SendL (p : V × V → M V) : Prop := Obeys (fun a => SendAt a.1 a.2) p
-def sendA (a : V × V) : M V := sendM a.1 a.2
-theorem send_wrong {p : V × V → M V} (v w) (d : look [] (p (me1, v) w s0) ≠ look [] (sendA (me1, v) w s0)) : ¬SendL p := not_obeys (f := sendA) (fun _ _ _ _ => send_iff) [] _ w s0 d
+def SendL (p : Kinds × V × V → M V) : Prop := Obeys (fun a => SendAt a.1 a.2.1 a.2.2) p
+def sendA (a : Kinds × V × V) : M V := sendM a.1 a.2.1 a.2.2
+theorem send_wrong {p : Kinds × V × V → M V} (v w) (d : look [] (p (k1, me1, v) w s0) ≠ look [] (sendA (k1, me1, v) w s0)) : ¬SendL p := not_obeys (f := sendA) (fun _ _ _ _ => send_iff) [] _ w s0 d
 def seW (k : A) (e : String) (r : A) : World := slW [("debuglevel", .ok (.int 0)), ("sock", k), ("command_encoding", .ok (st e))] [("sendall", [r])]
 /-- The text is sent in utf-8 in each case. -/
-theorem send_wrong1 : ¬SendL (fun a => do match a.2 with | .str t => do let r ← encodeM (st "utf-8") t; sendA (a.1, bytesV r) | _ => sendA a) := send_wrong (st "é") (seW (o 5) "ascii" ok) (by decide +kernel)
+theorem send_wrong1 : ¬SendL (fun a => do match a.2.2 with | .str t => do let r ← encodeM (st "utf-8") t; sendA (a.1, a.2.1, bytesV r) | _ => sendA a) := send_wrong (st "é") (seW (o 5) "ascii" ok) (by decide +kernel)
 theorem send_wrong2 : ¬SendL (fun a => passes "SMTPServerDisconnected" (sendA a)) := send_wrong (st "a") (seW ok "ascii" ok) (by decide +kernel)
 theorem send_wrong3 : ¬SendL (fun a => skip "close" (sendA a)) := send_wrong (st "a") (seW (o 5) "ascii" ose) (by decide +kernel)
 theorem send_wrong4 : ¬SendL (fun a => retold (fun _ => cs "x") (sendA a)) := send_wrong (st "a") (seW (o 5) "ascii" ose) (by decide +kernel)
+/-- `if type(s) is str`: a text of a subclass of str goes to the socket as it is. -/
+theorem send_wrong5 : ¬SendL (fun a => sendA (k0, a.2)) := send_wrong (.obj 9) (seW (o 5) "utf-8" ok) (by decide +kernel)
 def PutcmdL (p : V × T × Option V → M V) : Prop := Obeys PutcmdAt p
 theorem putcmd_wrong {p : V × T × Option V → M V} (c : String) (a : Option V) (d : look [] (p (me1, cs c, a) (slW []) s0) ≠ look [] (putcmdA (me1, cs c, a) (slW []) s0)) : ¬PutcmdL p := not_obeys (f := putcmdA) (fun _ _ _ _ => putcmd_iff) [] _ _ s0 d
 theorem putcmd_wrong1 : ¬PutcmdL (fun a => do let t ← fmtM (dflt a.2.2 (st "")); let _ ← meth a.1 "send" [.str (a.2.1 ++ 32 :: (t ++ [13, 10]))]; return .none) := putcmd_wrong "x" none (by decide +kernel)

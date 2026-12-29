@@ -8,28 +8,34 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut
 open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
 
-/-- name: tp_name of the type of an object, a class or a function; base: the text or the tuple that object n is equal to, when its class is a subclass of str or tuple. Each law is for all Kinds. -/
+/-- name: tp_name of the type of an object, a class or a function; base: the text or the tuple that object n is equal to, when its class is a subclass of str or tuple; full: the name with the module before it, as %T writes it; buf: the bytes that object n gives as a buffer (a memoryview, an array, an instance of a subclass of bytes); noHash: what hash() of object n raises. Each law is for all Kinds. -/
 structure Kinds where
   name : V → T
   base : Nat → Option V := fun _ => none
+  full : V → T := name
+  buf : Nat → Option T := fun _ => none
+  noHash : Nat → Option X := fun _ => none
 /-- An instance of a subclass of str or tuple as the text or tuple in it; another value as it is -/
 def Kinds.see (k : Kinds) : V → V | .obj n => (k.base n).getD (.obj n) | v => v
 /-- A bytes or a bytearray object: the name of its type and what is in it -/
-def bytesKind : V → Option T | .cons (.meth b) (.cons (.str _) .nil) => if b = cs "bytes" ∨ b = cs "bytearray" then some b else none | _ => none
-/-- `type(v)` by its name: a bytes object is no tuple, a list no dict, and a new list or dict what is in it. -/
-def Kinds.of (k : Kinds) : V → T
+def bytesKind : V → Option T | .dict (.cons (.meth b) (.cons (.str _) .nil)) => some b | _ => none
+/-- `type(v)` by its name, for an object as f gives it: a list is no dict, and a new list or dict is what is in it. -/
+def typeBy (f : V → T) : V → T
   | .none => cs "NoneType" | .bool _ => cs "bool" | .int _ => cs "int" | .str _ => cs "str"
   | .nil => cs "tuple"
-  | .cons a b => (bytesKind (.cons a b)).getD (cs "tuple")
+  | .cons _ _ => cs "tuple"
+  | .dict (.cons (.meth b) (.cons (.str _) .nil)) => b
   | .dict (.dict _) => cs "list"
   | .dict .nil | .dict (.cons (.cons _ _) _) => cs "dict"
   | .dict (.cons (.int _) (.cons (.int _) (.cons (.dict _) .nil))) => cs "dict"
   | .dict (.cons (.int _) (.cons (.int _) (.cons .nil .nil))) | .dict (.cons (.int _) (.cons (.int _) (.cons (.cons _ _) .nil))) => cs "list"
-  | v => k.name v
+  | v => f v
+def Kinds.of (k : Kinds) : V → T := typeBy k.name
+/-- The name that %T writes -/
+def Kinds.fullOf (k : Kinds) : V → T := typeBy k.full
 def cut80 (c : T) : T := (UnicodeObj.CodecsPy.cutUtf8 80 (c.map Char.ofNat)).map Char.toNat
 def cut200 (c : T) : T := (UnicodeObj.CodecsPy.cutUtf8 200 (c.map Char.ofNat)).map Char.toNat
-/-- A tuple; a bytes object is none. -/
-def tupled (v : V) : Bool := isTuple v && (bytesKind v).isNone
+def tupled (v : V) : Bool := isTuple v
 
 /-! ### `t.startswith(p)` for a text t -/
 def startX (k : T) : X := typeX (cs "startswith first arg must be str or a tuple of str, not " ++ cut100 k)
@@ -96,10 +102,19 @@ theorem hasV_iff {β : Type} {c o n w s} {y : R β} {K} {k : Bool → S → R β
     (b := fun _ => (.error (badNameX (c.of n)), s)) (fun _ => if_iff (h _ _) (or_iff (fun _ _ => h _ _) fun _ _ => h _ _)) Iff.rfl).trans ?_
   unfold hasV; cases c.see n <;> simp only [ite_run, then_ite, e, then_else, pure_run, then_ok] <;> rfl
 
-/-! ### `target.__dict__[n]` -/
-/-- The type of what cannot be hashed: a list, a dict, a bytearray, or a tuple with such a member -/
-def unhashed (k : Kinds) : V → Option T
-  | .cons a l => if bytesKind (.cons a l) = some (cs "bytearray") then some (cs "bytearray") else if (bytesKind (.cons a l)).isSome = true then none else (unhashed k a).orElse fun _ => unhashed k l
-  | .dict l => if k.of (.dict l) = cs "list" ∨ k.of (.dict l) = cs "dict" then some (k.of (.dict l)) else none
+/-! ### Keys of a dict -/
+def unhashX (n : T) : X := typeX (cs "unhashable type: '" ++ (cut200 n ++ cs "'"))
+/-- What `hash(v)` raises: of a list, a dict and a bytearray, of a tuple what the first member with an exception raises, and of an object what it says -/
+def hashOf (k : Kinds) : V → Option X
+  | .cons a l => (hashOf k a).orElse fun _ => hashOf k l
+  | .dict l => if k.of (.dict l) = cs "list" ∨ k.of (.dict l) = cs "dict" ∨ k.of (.dict l) = cs "bytearray" then some (unhashX (k.of (.dict l))) else none
+  | .obj n => k.noHash n
   | _ => none
+/-- The exception for v as a key of a dict: a TypeError of hash() gets another text, but not one of a subclass of TypeError. -/
+def keyFail (k : Kinds) (v : V) (e : X) : X := if e.mro.head? = some (cs "TypeError") then typeX (cs "cannot use '" ++ (k.fullOf v ++ (cs "' as a dict key (" ++ (e.text ++ cs ")")))) else e
+def KeyFails {β : Type} (k : Kinds) (v : V) (e : X) (s : S) (y : R β) : Prop := (e.mro.head? = some (cs "TypeError") → y = (.error (builtinX "TypeError" [] (cs "cannot use '" ++ (k.fullOf v ++ (cs "' as a dict key (" ++ (e.text ++ cs ")"))))), s)) ∧ (¬e.mro.head? = some (cs "TypeError") → y = (.error e, s))
+theorem keyFails_iff {β : Type} {k v e s} {y : R β} : KeyFails k v e s y ↔ y = (.error (keyFail k v e), s) := by
+  unfold KeyFails keyFail; by_cases h : e.mro.head? = some (cs "TypeError")
+  · rw [if_pos h]; exact ⟨fun l => l.1 h, fun l => ⟨fun _ => l, fun n => absurd h n⟩⟩
+  · rw [if_neg h]; exact ⟨fun l => l.2 h, fun l => ⟨fun n => absurd n h, fun _ => l⟩⟩
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

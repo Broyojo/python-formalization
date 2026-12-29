@@ -103,9 +103,9 @@ theorem dots_one {b t u v} (h : Dots b t u) (g : Dots b t v) : u = v := by
 theorem dots_iff {b t u} : Dots b t u ↔ u = dots b t := ⟨fun h => dots_one h (dots_has b t), fun h => h ▸ dots_has b t⟩
 
 /-! ### bytes -/
-def bytesV (t : T) : V := V.list [cls "bytes", .str t]
+def bytesV (t : T) : V := rawV "bytes" t
 /-- What is in a bytes object -/
-def bytesIn : V → Option T | .cons (.meth m) (.cons (.str t) .nil) => if m = cs "bytes" then some t else none | _ => none
+def bytesIn : V → Option T | .dict (.cons (.meth m) (.cons (.str t) .nil)) => if m = cs "bytes" then some t else none | _ => none
 theorem bytesIn_some {v t} : bytesIn v = some t ↔ v = bytesV t := by
   constructor
   · intro h; unfold bytesIn at h; split at h
@@ -115,7 +115,9 @@ theorem bytesIn_some {v t} : bytesIn v = some t ↔ v = bytesV t := by
     · cases h
   · rintro rfl; rfl
 /-- In a bytes or bytearray object -/
-def rawIn : V → Option T | .cons (.meth m) (.cons (.str t) .nil) => if m = cs "bytes" ∨ m = cs "bytearray" then some t else none | _ => none
+def rawIn : V → Option T | .dict (.cons (.meth m) (.cons (.str t) .nil)) => if m = cs "bytes" ∨ m = cs "bytearray" then some t else none | _ => none
+/-- The bytes that v gives as a buffer: bytes, a bytearray, and an object that k says so of, as a memoryview -/
+def rawOf (k : Kinds) (v : V) : Option T := match v with | .obj n => k.buf n | v => rawIn v
 def hexC (n : Nat) : Nat := if n < 10 then 48 + n else 87 + n
 def byteC (q c : Nat) : T := if c = q ∨ c = 92 then [92, c] else if c = 9 then cs "\\t" else if c = 10 then cs "\\n" else if c = 13 then cs "\\r" else if c < 32 ∨ 127 ≤ c then cs "\\x" ++ [hexC (c / 16), hexC (c % 16)] else [c]
 /-- `repr(b)` of a bytes object: in \" when there is a ' and no \" in it, else in ' -/
@@ -338,17 +340,22 @@ theorem opens_iff {β : Type} {a w s} {y : R β} {K} {k : Bool → S → R β} (
   refine textOr_then (fun _ => dec_iff h) ?_
   simp only [bind_run, then_then]
   exact meth_iff fun _ _ => textOr_then (fun _ => dec_iff h) (by simp only [bind_run, then_then]; exact meth_iff fun _ _ => truth_iff h)
-def quoteaddr (a : V) : M V := do
+/-- `'...%s...' % a`: a tuple, also one of a subclass, is the list of the arguments. -/
+def pctS (k : Kinds) (a : V) : M T := if isTuple (k.see a) = true then tupS (k.see a) else strM a
+def PctS {β : Type} (k : Kinds) (a : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := (isTuple (k.see a) = true → TupS (k.see a) w s y K) ∧ (¬isTuple (k.see a) = true → Str a w s y K)
+theorem pctS_iff {β : Type} {q a w s} {y : R β} {K} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : PctS q a w s y K ↔ y = Then (pctS q a w s) k := by
+  unfold PctS pctS; rw [ite_run, then_ite]; exact if_iff (tupS_iff h) (str_iff h)
+def quoteaddr (k : Kinds) (a : V) : M V := do
   let (name, addr) ← parsed (← call "email.utils.parseaddr" [a])
-  if name = [] ∧ addr = [] then do if (← opens a) = true then return a else do let t ← strM a; return .str (angled t) else return .str (angled addr)
+  if name = [] ∧ addr = [] then do if (← opens a) = true then return a else do let t ← pctS k a; return .str (angled t) else return .str (angled addr)
 /-- When nothing is found: a itself, when its first character that is no white space is '<', else its text in < > -/
-def Quoted {β : Type} (a : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := On (w.ask "email.utils.parseaddr" [a] s) y fun v s => Parsed v s y fun name addr =>
-  (name = [] ∧ addr = [] → Opens a w s y fun b s => (b = true → K a s) ∧ (¬b = true → Str a w s y fun t s => K (.str (cs "<" ++ (t ++ cs ">"))) s)) ∧ (¬(name = [] ∧ addr = []) → K (.str (cs "<" ++ (addr ++ cs ">"))) s)
-theorem quoted_iff {β : Type} {a w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Quoted a w s y K ↔ y = Then (quoteaddr a w s) k := by
+def Quoted {β : Type} (k : Kinds) (a : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := On (w.ask "email.utils.parseaddr" [a] s) y fun v s => Parsed v s y fun name addr =>
+  (name = [] ∧ addr = [] → Opens a w s y fun b s => (b = true → K a s) ∧ (¬b = true → PctS k a w s y fun t s => K (.str (cs "<" ++ (t ++ cs ">"))) s)) ∧ (¬(name = [] ∧ addr = []) → K (.str (cs "<" ++ (addr ++ cs ">"))) s)
+theorem quoted_iff {β : Type} {q a w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Quoted q a w s y K ↔ y = Then (quoteaddr q a w s) k := by
   unfold Quoted quoteaddr; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
-  exact on_iff fun _ _ => parsed_iff fun _ _ => if_iff (opens_iff fun _ _ => if_iff (h _ _) (str_iff fun _ _ => h _ _)) (h _ _)
-def QuoteaddrAt (a : V) (w : World) (s : S) (y : R V) : Prop := Quoted a w s y fun v s => y = (.ok v, s)
-theorem quoteaddr_iff {a w s y} : QuoteaddrAt a w s y ↔ y = quoteaddr a w s := (quoted_iff fun _ _ => Iff.rfl).trans (by rw [then_pure])
+  exact on_iff fun _ _ => parsed_iff fun _ _ => if_iff (opens_iff fun _ _ => if_iff (h _ _) (pctS_iff fun _ _ => h _ _)) (h _ _)
+def QuoteaddrAt (k : Kinds) (a : V) (w : World) (s : S) (y : R V) : Prop := Quoted k a w s y fun v s => y = (.ok v, s)
+theorem quoteaddr_iff {k a w s y} : QuoteaddrAt k a w s y ↔ y = quoteaddr k a w s := (quoted_iff fun _ _ => Iff.rfl).trans (by rw [then_pure])
 def addrOnly (a : V) : M V := do
   let (name, addr) ← parsed (← call "email.utils.parseaddr" [a])
   if name = [] ∧ addr = [] then return a else return .str addr
@@ -359,19 +366,19 @@ theorem address_iff {β : Type} {a w s} {y : R β} {K} {k : V → S → R β} (h
 def AddrOnlyAt (a : V) (w : World) (s : S) (y : R V) : Prop := Address a w s y fun v s => y = (.ok v, s)
 theorem addrOnly_iff {a w s y} : AddrOnlyAt a w s y ↔ y = addrOnly a w s := (address_iff fun _ _ => Iff.rfl).trans (by rw [then_pure])
 /-- A pattern of texts for v: bytes, and what is neither -/
-def noPatT (k : Kinds) (v : V) : X := if (rawIn v).isSome = true then typeX (cs "cannot use a string pattern on a bytes-like object") else typeX (cs "expected string or bytes-like object, got '" ++ (cut200 (k.of v) ++ cs "'"))
+def noPatT (k : Kinds) (v : V) : X := if (rawOf k v).isSome = true then typeX (cs "cannot use a string pattern on a bytes-like object") else typeX (cs "expected string or bytes-like object, got '" ++ (cut200 (k.of v) ++ cs "'"))
 def noPatB (k : Kinds) (v : V) : X := typeX (cs "expected string or bytes-like object, got '" ++ (cut200 (k.of v) ++ cs "'"))
 def subT (k : Kinds) (f : T → T) (v : V) : M V := match k.see v with | .str t => return .str (f t) | _ => raise (noPatT k v)
 def quotedata (k : Kinds) (v : V) : M V := subT k (fun t => dots true (fixEols t)) v
 def fixEolsV (k : Kinds) (v : V) : M V := subT k fixEols v
-def quotePeriods (k : Kinds) (v : V) : M V := match k.see v with | .str _ => raise (typeX (cs "cannot use a bytes pattern on a string-like object")) | _ => match rawIn v with | some t => return bytesV (dots true t) | none => raise (noPatB k v)
+def quotePeriods (k : Kinds) (v : V) : M V := match k.see v with | .str _ => raise (typeX (cs "cannot use a bytes pattern on a string-like object")) | _ => match rawOf k v with | some t => return bytesV (dots true t) | none => raise (noPatB k v)
 /-- What is no text is a TypeError, that names the type of other things than bytes. -/
 def SubT (k : Kinds) (v : V) (s : S) (y : R V) (P : T → T → Prop) : Prop := (∀ t, k.see v = .str t → ∀ u, P t u → y = (.ok (.str u), s)) ∧ ((∀ t, k.see v ≠ .str t) →
-  ((rawIn v).isSome = true → y = (.error (typeX (cs "cannot use a string pattern on a bytes-like object")), s)) ∧ (¬(rawIn v).isSome = true → y = (.error (typeX (cs "expected string or bytes-like object, got '" ++ (cut200 (k.of v) ++ cs "'"))), s)))
+  ((rawOf k v).isSome = true → y = (.error (typeX (cs "cannot use a string pattern on a bytes-like object")), s)) ∧ (¬(rawOf k v).isSome = true → y = (.error (typeX (cs "expected string or bytes-like object, got '" ++ (cut200 (k.of v) ++ cs "'"))), s)))
 def QuotedataAt (k : Kinds) (v : V) (_ : World) (s : S) (y : R V) : Prop := SubT k v s y fun t u => ∀ m, FixEols t m → Dots true m u
 def FixEolsAt (k : Kinds) (v : V) (_ : World) (s : S) (y : R V) : Prop := SubT k v s y FixEols
 def QuotePeriodsAt (k : Kinds) (v : V) (_ : World) (s : S) (y : R V) : Prop := (∀ t, k.see v = .str t → y = (.error (typeX (cs "cannot use a bytes pattern on a string-like object")), s)) ∧ ((∀ t, k.see v ≠ .str t) →
-  (∀ t, rawIn v = some t → ∀ u, Dots true t u → y = (.ok (bytesV u), s)) ∧ (rawIn v = none → y = (.error (typeX (cs "expected string or bytes-like object, got '" ++ (cut200 (k.of v) ++ cs "'"))), s)))
+  (∀ t, rawOf k v = some t → ∀ u, Dots true t u → y = (.ok (bytesV u), s)) ∧ (rawOf k v = none → y = (.error (typeX (cs "expected string or bytes-like object, got '" ++ (cut200 (k.of v) ++ cs "'"))), s)))
 theorem subT_iff {k f v w s y} {P : T → T → Prop} (h : ∀ t u, P t u ↔ u = f t) : SubT k v s y P ↔ y = subT k f v w s := by
   unfold SubT
   refine (isText_cases (n := k.see v) (y := y) (a := fun t => ((.ok (.str (f t)), s) : R V)) (b := fun _ => ((.error (noPatT k v), s) : R V)) (fun t => one_iff (P := P t) (Q := fun u => y = ((.ok (.str u), s) : R V)) (h t)) ?_).trans ?_
@@ -381,9 +388,9 @@ theorem quotedata_iff {k v w s y} : QuotedataAt k v w s y ↔ y = quotedata k v 
 theorem fixEolsV_iff {k v w s y} : FixEolsAt k v w s y ↔ y = fixEolsV k v w s := subT_iff fun _ _ => fixEols_iff
 theorem quotePeriods_iff {k v w s y} : QuotePeriodsAt k v w s y ↔ y = quotePeriods k v w s := by
   unfold QuotePeriodsAt
-  refine (isText_cases (n := k.see v) (y := y) (a := fun _ => ((.error (typeX (cs "cannot use a bytes pattern on a string-like object")), s) : R V)) (b := fun _ => (match rawIn v with | some t => (.ok (bytesV (dots true t)), s) | none => (.error (noPatB k v), s) : R V)) (fun _ => Iff.rfl) ?_).trans ?_
-  · cases rawIn v with
+  refine (isText_cases (n := k.see v) (y := y) (a := fun _ => ((.error (typeX (cs "cannot use a bytes pattern on a string-like object")), s) : R V)) (b := fun _ => (match rawOf k v with | some t => (.ok (bytesV (dots true t)), s) | none => (.error (noPatB k v), s) : R V)) (fun _ => Iff.rfl) ?_).trans ?_
+  · cases rawOf k v with
     | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
     | some t => exact ⟨fun l => l.1 t rfl _ (dots_iff.2 rfl), fun l => ⟨fun _ q u h => (by cases q; rw [dots_iff.1 h]; exact l), fun q => by cases q⟩⟩
-  · unfold quotePeriods; cases k.see v <;> dsimp only <;> cases rawIn v <;> rfl
+  · unfold quotePeriods; cases k.see v <;> dsimp only <;> cases rawOf k v <;> rfl
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl

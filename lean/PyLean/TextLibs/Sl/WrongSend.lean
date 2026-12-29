@@ -73,6 +73,8 @@ theorem login_wrong6 : ¬LoginL (fun a => passes "SMTPException" (loginA a)) := 
 theorem login_wrong7 : ¬LoginL (fun a => setAs "password" (st "u") (loginA a)) := login_wrong none (lgW yes "PLAIN" [rep 235]) sG (by decide +kernel)
 /-- CRAM-MD5 is taken without hmac's md5. -/
 theorem login_wrong8 : ¬LoginL (fun a w s => loginA a w { s with attrs := sG.attrs }) := login_wrong none (lgW yes "CRAM-MD5 PLAIN" [rep 235]) (sG false) (by decide +kernel)
+/-- The text of a TypeError that a text gives, as esmtp_features, is another one than that of an int. -/
+theorem login_wrong9 : ¬LoginL (fun a => retold (fun _ => cs "'str' object is not subscriptable") (loginA a)) := login_wrong none (slW [("esmtp_features", .ok (st "auth"))] [("has_extn", [yes])]) sG (by decide +kernel)
 def tlW (h : A) (c : Int) : World := slW [("sock", o 5), ("_host", .ok (st "h"))] [("has_extn", [h]), ("docmd", [rep c]), ("wrap_socket", [o 8]), ("ssl._create_stdlib_context", [o 6]), ("SMTPResponseException", [exn "SMTPResponseException"])]
 def TlsL (p : V × Option V → M V) : Prop := Obeys TlsAt p
 theorem tls_wrong {p : V × Option V → M V} (c w s) (d : look [] (p (me1, c) w s) ≠ look [] (tlsA (me1, c) w s)) : ¬TlsL p := not_obeys (f := tlsA) (fun _ _ _ _ => tls_iff) [] _ w s d
@@ -110,12 +112,17 @@ theorem sendmail_wrong10 : ¬SendmailL (fun a => skip "close" (sendmail a)) := s
 theorem sendmail_wrong11 : ¬SendmailL (fun a => passes "SMTPDataError" (sendmail a)) := sendmail_wrong smA (smW 250 [rep 250] 554) (by decide +kernel)
 /-- A text is taken as its letters. -/
 theorem sendmail_wrong12 : ¬SendmailL (fun a => sendmail { a with to := match a.to with | .str t => V.list (t.map fun c => .str [c]) | v => v }) := sendmail_wrong { smA with to := st "ab" } (smW 250 [rep 250]) (by decide +kernel)
-def SendMessageL (p : MailCall → M V) : Prop := Obeys SendMessageAt p
+/-- An address that cannot be hashed is a key like the others, or its error has the text of hash(). -/
+theorem sendmail_wrong13 : ¬SendmailL (fun a => sendmail { a with k := { a.k with noHash := fun _ => none } }) := sendmail_wrong { smA [.obj 5] with k := k1 } (smW 250 [rep 550]) (by decide +kernel)
+theorem sendmail_wrong14 : ¬SendmailL (fun a => retold (fun _ => cs "unhashable type: 'C'") (sendmail a)) := sendmail_wrong { smA [.obj 5] with k := k1 } (smW 250 [rep 550]) (by decide +kernel)
+/-- As many refusals as addresses, counted by the addresses: (1,) and (True,) are one key, so that data() is called. -/
+theorem sendmail_wrong15 : ¬SendmailL (fun a => skip "data" (sendmail a)) := sendmail_wrong (smA [V.list [.int 1], V.list [.bool true]]) (smW 250 [rep 550]) (by decide +kernel)
+def SendMessageL (p : MsgCall → M V) : Prop := Obeys SendMessageAt p
 def adr (a : String) : V := V.list [st "", st a]
 def msW (dates : A) (ga : List A) (h : A := yes) (x : A := no) : World := slW [("policy", o 20)] [("get_all", [dates]), ("in", [yes]), ("email.utils.getaddresses", ga), ("copy.copy", [o 9]), ("io.BytesIO", [o 10]), ("__enter__", [o 11]), ("email.generator.BytesGenerator", [o 12]), ("getvalue", [.ok (bytesV (cs "flat"))]), ("has_extn", [h]), ("clone", [o 21]), ("[]", [.ok (st "v")]), ("__exit__", [x]), ("sendmail", [.ok (.dict .nil)])]
-def msA (sender to : V) : MailCall := { k := k0, o := me1, sender := sender, to := to, msg := .obj 2, mo := some (V.list [st "x"]), ro := some (V.list [st "y"]) }
-theorem sendMessage_wrong {p : MailCall → M V} (a w) (d : look [] (p a w s0) ≠ look [] (sendMessage a w s0)) : ¬SendMessageL p := not_obeys (f := sendMessage) (fun _ _ _ _ => sendMessage_iff) [] a w s0 d
-def full : MailCall := msA (st "s") (V.list [st "a"])
+def msA (sender to : V) : MsgCall := { k := k0, o := me1, sender := some sender, to := some to, msg := .obj 2, mo := some (V.list [st "x"]), ro := some (V.list [st "y"]) }
+theorem sendMessage_wrong {p : MsgCall → M V} (a w) (d : look [] (p a w s0) ≠ look [] (sendMessage a w s0)) : ¬SendMessageL p := not_obeys (f := sendMessage) (fun _ _ _ _ => sendMessage_iff) [] a w s0 d
+def full : MsgCall := msA (st "s") (V.list [st "a"])
 /-- The headers without Resent- are read in each case. -/
 theorem sendMessage_wrong1 : ¬SendMessageL (fun a => faked (fun c => decide (target c = cs "get_all")) ok (sendMessage a)) := sendMessage_wrong (msA .none (V.list [st "a"])) (msW (.ok (V.list [st "d"])) [.ok (V.list [adr "f"])]) (by decide +kernel)
 theorem sendMessage_wrong2 : ¬SendMessageL (fun a => passes "ValueError" (sendMessage a)) := sendMessage_wrong full (msW (.ok (V.list [st "d", st "e"])) []) (by decide +kernel)
@@ -134,6 +141,9 @@ theorem sendMessage_wrong10 : ¬SendMessageL (fun a => noKw "clone" (sendMessage
 /-- To alone gives the recipients. -/
 theorem sendMessage_wrong11 : ¬SendMessageL (fun a => reArg "email.utils.getaddresses" (fun l => match l with | [.cons x (.cons _ _)] => [V.list [x]] | l => l) (sendMessage a)) := sendMessage_wrong (msA (st "s") .none) (msW ok [.ok (V.list [adr "a"])]) (by decide +kernel)
 theorem sendMessage_wrong12 : ¬SendMessageL (fun a => lost (sendMessage a)) := sendMessage_wrong full (msW ok []) (by decide +kernel)
+/-- The defaults are '' and (), not None. -/
+theorem sendMessage_wrong13 : ¬SendMessageL (fun a => sendMessage { a with sender := some (dflt a.sender (st "")) }) := sendMessage_wrong { full with sender := none } (msW ok [.ok (V.list [adr "f"])]) (by decide +kernel)
+theorem sendMessage_wrong14 : ¬SendMessageL (fun a => sendMessage { a with to := some (dflt a.to .nil) }) := sendMessage_wrong { full with to := none } (msW ok [.ok (V.list [adr "f"])]) (by decide +kernel)
 
 /-! ### SMTP_SSL, LMTP, prompt -/
 def SslInitL (p : V × InitArgs × Option V → M V) : Prop := Obeys SslInitAt p

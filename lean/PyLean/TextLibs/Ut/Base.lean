@@ -14,8 +14,10 @@ def listV (l : List V) : V := .dict (.dict (V.list l))
 def newV (s : S) (k : Nat) (v : V) : V := .dict (V.list [.int s.log.length, .int k, v])
 def newM (k : Nat) (v : V) : M V := fun _ s => (.ok (newV s k v), s)
 theorem newM_run (k v) (w : World) (s) : newM k v w s = (.ok (newV s k v), s) := rfl
-/-- What is in such an object, as a value -/
-def inner : V → V | .dict (.cons (.int _) (.cons (.int _) (.cons v .nil))) => v | .dict (.dict l) => l | v => v
+/-- A bytes or bytearray object b with the bytes t in it. It is a value of its own: no list, tuple or dict looks so. -/
+def rawV (b : String) (t : T) : V := .dict (.cons (.meth (cs b)) (.cons (.str t) .nil))
+/-- What is in such an object, as a value; in bytes there is none. -/
+def inner : V → V | .dict (.cons (.meth b) _) => .meth b | .dict (.cons (.int _) (.cons (.int _) (.cons v .nil))) => v | .dict (.dict l) => l | v => v
 /-- The object d with v in it: it stays the same object. -/
 def refill (d v : V) : V := match d with | .dict (.cons (.int i) (.cons (.int k) (.cons _ .nil))) => .dict (.cons (.int i) (.cons (.int k) (.cons v .nil))) | .dict (.dict _) => .dict (.dict v) | _ => v
 /-- What the list or dict n holds is now v; n is the same object as before. -/
@@ -34,10 +36,11 @@ theorem held_iff {β : Type} {s : S} {n e} {y : R β} {K} {k : V → S → R β}
   | some v => exact ⟨fun l => (h v).1 (l.2 v rfl), fun l => ⟨fun q => (by cases q), fun _ q => by cases q; exact (h v).2 l⟩⟩
 /-- An attribute that a class does not have -/
 def noClassAttr (c : T) (n : String) : X := builtinX "AttributeError" [] (cs "type object '" ++ cut100 c ++ cs "' has no attribute '" ++ cs n ++ cs "'")
-/-- `bool(v)` of a value: a tuple with a member is true, whatever this is. -/
+/-- `bool(v)` of a value: a tuple with a member is true, whatever this is; bytes are true when there are any. -/
 def _root_.PyLean.TextLibs.Pdb.Out.V.tru : V → Bool
   | .cons _ _ => true
   | .dict (.dict l) => decide (l ≠ .nil)
+  | .dict (.cons (.meth _) (.cons (.str t) .nil)) => decide (t ≠ [])
   | .dict (.cons (.int _) (.cons (.int _) (.cons v .nil))) => decide (v ≠ .nil ∧ v ≠ .dict .nil)
   | v => v.truth
 

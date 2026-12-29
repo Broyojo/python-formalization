@@ -55,6 +55,8 @@ def inside(x):
 
 
 def val(x):
+    if type(x) in (bytes, bytearray):       # no tuple looks so
+        return {"d": [{"m": type(x).__name__}, base_val(x.decode("latin-1"))]}
     if type(x) in (list, dict):
         if id(x) in NEW:
             return {"d": [{"i": NEW[id(x)][0]}, {"i": NEW[id(x)][1]}, inside(x)]}
@@ -103,9 +105,10 @@ class Ob(P.Obj):
             object.__setattr__(self, k, v)
 
     def __getattribute__(self, n):
-        if n in OWN:
+        t = str.__str__(n)       # a name of a subclass of str may refuse hash()
+        if t in OWN:
             return object.__getattribute__(self, n)
-        return self.w.call("getattr", (self, n), {}, self.gives.get(n), [AttributeError])
+        return self.w.call("getattr", (self, n), {}, self.gives.get(t), [AttributeError])
 
     def __setattr__(self, n, v):
         self.w.call("setattr", (self, n, v), {}, None, [AttributeError, TypeError])
@@ -212,11 +215,11 @@ def lis(w, *l):
 
 def odd(w):
     """Tuples and lists for the truth: one with a class and an empty text in it is true"""
-    return w.rng.choice([(bytes, ""), (bytes, ""), (), ("",), lis(w), lis(w, bytes, ""), lis(w, 0), {}, {"": 0}])
+    return w.rng.choice([(bytes, ""), (bytes, ""), (), ("",), lis(w), lis(w, bytes, ""), lis(w, 0), {}, {"": 0}, b"", bytearray(), b"\0", bytearray(b"x")])
 
 
 def boolish(w):
-    return odd(w) if w.rng.random() < .06 else w.rng.choice([True, False, True, False, None, 0, 5, "", "x", Ob(w)])
+    return odd(w) if w.rng.random() < .06 else w.rng.choice([True, False, True, False, None, 0, 5, "", "x", b"", bytearray(), b"\0", (bytes, ""), Ob(w)])
 
 
 def flag(w):

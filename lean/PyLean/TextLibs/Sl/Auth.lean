@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Sl.Cmds
 
-/-! Lib/smtplib.py: auth with its mechanisms, login and starttls (:641-816) -/
+/-! Lib/smtplib.py: auth with its mechanisms, login and starttls (:623-807) -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl
 
@@ -127,9 +127,9 @@ theorem loginName_iff {a w s y} : LoginNameAt a w s y ↔ y = loginM a w s := by
   exact if_iff readP_last (readP_iff fun _ _ => under_iff fun _ _ => if_iff readP_last readP_last)
 
 /-! ### login -/
-/-- `d[k]` for an object d -/
-def itemGet (d k : V) : M V := if plain d = true then raise (notSubX d) else call "[]" [d, k]
-def ItemGet {β : Type} (d k : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (plain d = true → y = (.error (notSubX d), s)) ∧ (¬plain d = true → On (w.ask "[]" [d, k] s) y K)
+/-- `d[k]` for a text k: None, a bool, an int and a text have no such member; an object is asked. -/
+def itemGet (d k : V) : M V := if plain d = true then raise (noKeyX d) else call "[]" [d, k]
+def ItemGet {β : Type} (d k : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (plain d = true → y = (.error (noKeyX d), s)) ∧ (¬plain d = true → On (w.ask "[]" [d, k] s) y K)
 theorem itemGet_iff {β : Type} {d a w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : ItemGet d a w s y K ↔ y = Then (itemGet d a w s) k := by
   unfold ItemGet itemGet; rw [ite_run, then_ite]; exact if_iff Iff.rfl (on_iff h)
 /-- The mechanisms by their names, each with its method -/

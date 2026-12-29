@@ -7,10 +7,11 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut
 open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
 
-/-- The type that makes v unhashable: a list or a dict, also as a member of a tuple. An object with a name of its own (newV) goes by what it is. -/
+/-- The type that makes v unhashable: a list, a dict or a bytearray, also as a member of a tuple. An object with a name of its own (newV) goes by what it is. -/
 def noHash : V → Option T
   | .dict (.cons (.int _) (.cons (.int _) (.cons v .nil))) => match v with | .dict (.dict _) | .cons _ _ | .nil => some (cs "list") | .dict _ => some (cs "dict") | _ => none
   | .dict (.dict _) => some (cs "list")
+  | .dict (.cons (.meth b) _) => if b = cs "bytearray" then some b else none
   | .dict _ => some (cs "dict")
   | .cons h t => match noHash h with | some n => some n | none => noHash t
   | _ => none

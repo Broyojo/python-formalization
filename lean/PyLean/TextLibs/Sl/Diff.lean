@@ -17,7 +17,7 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "responseX", [o, c, m] => return responseX o c m
   | "senderX", [o, c, m, a] => return senderX o c m a
   | "recipientsX", [o, r] => return recipientsX o r
-  | "quoteaddr", [a] => return quoteaddr a
+  | "quoteaddr", [a] => return quoteaddr (← kindsOf j) a
   | "addrOnly", [a] => return addrOnly a
   | "quotedata", [a] => return quotedata (← kindsOf j) a
   | "quotePeriods", [a] => return quotePeriods (← kindsOf j) a
@@ -29,7 +29,7 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "printDebug", [o, a] => return printDebug o (a.members.getD [])
   | "getSocket", [o, h, p, t] => return getSocket o h p t
   | "connect", [o] => return connectA (o, (x 0).bind textO, x 1, x 2)
-  | "send", [o, a] => return sendM o a
+  | "send", [o, a] => return sendM (← kindsOf j) o a
   | "putcmd", [o, .str c] => return putcmdA (o, c, x 0)
   | "getreply", [o] => return total fun w s => loopM (replyStep o) 1000 none w s
   | "docmd", [o, c] => return docmdA (o, c, x 0)
@@ -53,7 +53,7 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "login", [o, u, p] => return loginA (o, u, p, x 0)
   | "tls", [o] => return tlsA (o, x 0)
   | "sendmail", [o, a, b, m] => return sendmail { k := ← kindsOf j, o := o, sender := a, to := b, msg := m, mo := x 0, ro := x 1 }
-  | "sendMessage", [o, m] => return sendMessage { k := ← kindsOf j, o := o, sender := (x 0).getD .none, to := (x 1).getD .none, msg := m, mo := x 2, ro := x 3 }
+  | "sendMessage", [o, m] => return sendMessage { k := ← kindsOf j, o := o, sender := x 0, to := x 1, msg := m, mo := x 2, ro := x 3 }
   | "close", [o] => return smtpClose o
   | "quit", [o] => return quitM o
   | "sslInit", [o] => return sslInit (o, init, x 5)

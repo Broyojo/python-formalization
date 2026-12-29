@@ -222,10 +222,10 @@ theorem newer_iff {o v a b w s y N} {n : M V} (h : ∀ s, N s ↔ y = n w s) : N
   exact put_iff fun _ _ => if_iff (atLeast_iff fun _ _ => if_iff (put_iff fun _ _ => go _) (go _)) (go _)
 def strX (k : Kinds) (v : V) : X := match k.see v with | .str _ => typeX (cs "decoding str is not supported") | _ => typeX (cs "decoding to str: need a bytes-like object, " ++ (cut80 (k.of v) ++ cs " found"))
 /-- `str(v, 'iso-8859-1')`: each byte is a character. -/
-def decodeM (k : Kinds) (v : V) : M T := match rawIn v with | some t => return t | none => raise (strX k v)
-def Decoded (k : Kinds) (v : V) (s : S) (y : R V) (K : T → Prop) : Prop := (∀ t, rawIn v = some t → K t) ∧ (rawIn v = none → y = (.error (strX k v), s))
+def decodeM (k : Kinds) (v : V) : M T := match rawOf k v with | some t => return t | none => raise (strX k v)
+def Decoded (k : Kinds) (v : V) (s : S) (y : R V) (K : T → Prop) : Prop := (∀ t, rawOf k v = some t → K t) ∧ (rawOf k v = none → y = (.error (strX k v), s))
 theorem decoded_iff {c v w s} {y : R V} {K} {k : T → S → R V} (h : ∀ t, K t ↔ y = k t s) : Decoded c v s y K ↔ y = Then (decodeM c v w s) k := by
-  unfold Decoded decodeM; cases rawIn v with
+  unfold Decoded decodeM; cases rawOf c v with
   | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
   | some t => exact ⟨fun l => (h t).1 (l.1 t rfl), fun l => ⟨fun _ q => (by cases q; exact (h t).2 l), fun q => by cases q⟩⟩
 def parseRequest (a : Kinds × V) : M V := do

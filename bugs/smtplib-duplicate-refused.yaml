@@ -1,0 +1,72 @@
+id: smtplib-duplicate-refused
+title: "SMTP.sendmail goes on to DATA when each recipient was refused, if an address stands twice in to_addrs"
+priority: P4
+kind: logic-error
+module: smtplib
+files: [Lib/smtplib.py]
+functions: ["SMTP.sendmail"]
+status: new
+summary: |
+  sendmail collects the refusals in a dict with the address as key, and compares the number of its entries with
+  len(to_addrs) to see whether all recipients were refused. An address that stands twice is one key, so the
+  numbers differ, and DATA is sent although the server took no recipient. A server answers that with 503 or 554,
+  and the caller gets SMTPDataError with this text in the place of SMTPRecipientsRefused; if the server takes
+  DATA, sendmail returns as if someone got the mail.
+likelihood: |
+  Low: a list with an address twice, all of whose addresses are refused.
+maybe_intended: |
+  No. The comment says "the server refused all our recipients".
+reproducer: |
+  import smtplib
+
+  class Refusing(smtplib.SMTP):
+      """No connection: each reply is made here."""
+      sent = []
+
+      def ehlo_or_helo_if_needed(self):
+          self.does_esmtp = False
+
+      def mail(self, sender, options=()):
+          return 250, b'ok'
+
+      def rcpt(self, recip, options=()):
+          return 550, b'no such user'
+
+      def data(self, msg):
+          self.sent.append(msg)
+          return 554, b'no valid recipients'
+
+      def rset(self):
+          return 250, b'ok'
+
+  def run(to):
+      s = Refusing()
+      s.sent = []
+      try:
+          s.sendmail('a@b', to, 'x')
+      except smtplib.SMTPException as e:
+          return type(e).__name__, len(s.sent)
+
+  print(run(['c@d']), run(['c@d', 'c@d']))
+  if run(['c@d']) == ('SMTPRecipientsRefused', 0) and run(['c@d', 'c@d']) == ('SMTPDataError', 1):
+      print('REPRODUCED smtplib-duplicate-refused')
+expected: |
+  SMTPRecipientsRefused in both cases, and no DATA.
+observed: |
+  ('SMTPRecipientsRefused', 0) ('SMTPDataError', 1)
+tested: "REPRODUCED twice on each of python3 3.15.2, main (3.16.0a2+dev) and python3.14 (3.14.4)."
+promised_by: |
+  Doc/library/smtplib.rst, SMTP.sendmail: "SMTPRecipientsRefused: All recipients were refused. Nobody got the mail."
+cause: |
+  Lib/smtplib.py:895 stores senderrs[each]; :899 compares len(senderrs) with len(to_addrs).
+possible_fix: |
+  Count the refusals, or remember whether an address was taken, in the place of the two lengths.
+lean: |
+  SendmailAt (lean/PyLean/TextLibs/Sl/Send.lean) states what CPython does; sendmail_wrong15 (Sl/WrongSend.lean) is the case of two equal keys.
+duplicates:
+  issues:
+    - {number: 73725, state: open, relation: related, reason: "asks for the replies to all recipients; says nothing of an address that stands twice"}
+    - {number: 49963, state: closed, relation: none, reason: "a reply 421 in the middle of a mail"}
+  queries: ["smtplib sendmail duplicate", "smtplib recipients refused", "smtplib same address twice", "sendmail duplicate recipients", "smtplib to_addrs duplicates", "smtplib all recipients refused DATA", "smtplib senderrs len", "SMTPRecipientsRefused", "senderrs", "smtplib duplicate", "smtplib recipients"]
+  search: "gh search issues --repo python/cpython --include-prs, unquoted words, open and closed, 2026-12-29"
+  bugforge: "no match in vendor/bugforge-results/README.md"

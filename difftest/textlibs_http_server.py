@@ -60,11 +60,11 @@ Handler.__name__ = "AnObject"
 
 def code(w):
     r = w.rng
-    return r.choice([200, 404, 100, 999, -1, 0, True, *[r.choice(list(HTTPStatus))] * 8, None, "200", 10 ** 4300, X(w), (1,), b"2"])
+    return r.choice([200, 404, 100, 999, -1, 0, True, *[r.choice(list(HTTPStatus))] * 8, None, "200", 10 ** 4300, X(w), L.K.kinded(X, w), L.K.kinded(X, w), (1,), b"2"])
 
 
 def member(w):
-    return w.rng.choice([("OK", "all"), ("OK", "all"), ("", ""), ("é", "x"), ("\u20ac", "x"), (5, 6), (), "ab", "", None, X(w)])
+    return w.rng.choice([("OK", "all"), ("OK", "all"), ("", ""), ("é", "x"), ("\u20ac", "x"), (5, 6), (), "ab", "", None, X(w), b"ab", b"", bytearray(b"\xff"), bytearray(), U.lis(w), U.lis(w, "é", 1)])
 
 
 def head(w):
@@ -76,12 +76,12 @@ def value(w):
 
 
 def first_line(w):
-    return w.rng.choice([b"", b"GET / HTTP/1.1\r\n", b"\n", b"a" * 65536, b"a" * 65537, bytearray(b""), bytearray(b"x"), w.some(), "", "ab"] + [b"GET /\r\n"] * 6)
+    return w.rng.choice([b"", b"GET / HTTP/1.1\r\n", b"\n", b"a" * 65536, b"a" * 65537, bytearray(b""), bytearray(b"x"), w.some(), "", "ab", L.K.Raws(w, b"x")] + [b"GET /\r\n"] * 6)
 
 
 def parts(w):
     r = w.rng
-    l = [r.choice([b"a\r\n", b"", b"\xff", bytearray(b"q"), w.some() if r.random() < .2 else b"x"]) for _ in range(r.randrange(4))]
+    l = [r.choice([b"a\r\n", b"", b"\xff", bytearray(b"q"), L.K.buffer(w, b"m"), w.some() if r.random() < .2 else b"x"]) for _ in range(r.randrange(4))]
     if r.random() < .5:
         w.put_there(l)
         return l
@@ -92,7 +92,7 @@ ATTRS = {
     "request_version": lambda w: w.rng.choice(["HTTP/0.9", "HTTP/1.0", "HTTP/1.1", "HTTP/1.1", "", None, X(w)]), "protocol_version": lambda w: w.rng.choice(["HTTP/1.0", "HTTP/1.1", texts(w)]),
     "responses": lambda w: w.rng.choice([None, *[X(w, items=member)] * 12]), "_headers_buffer": lambda w: X(w, {"append": meth()}), "_default_response_headers": lambda w: X(w, {"append": meth()}),
     "wfile": lambda w: X(w, {"write": meth(), "flush": meth()}), "rfile": lambda w: X(w, {"readline": meth(first_line)}), "raw_requestline": first_line, "requestline": texts,
-    "server_version": texts, "sys_version": lambda w: w.rng.choice([word(w), "Python/3.15"]), "client_address": lambda w: w.rng.choice([("1.2.3.4", 5), ("::1", 5, 0, 0), (X(w), 1), "", "/run/x", (), None, 5, X(w)]),
+    "server_version": texts, "sys_version": lambda w: w.rng.choice([word(w), "Python/3.15"]), "client_address": lambda w: w.rng.choice([("1.2.3.4", 5), ("::1", 5, 0, 0), (X(w), 1), "", "/run/x", (), None, 5, X(w), b"\0a", b"", bytearray(b"a"), U.lis(w, "h"), U.lis(w)]),
     "monthname": lambda w: months(w), "close_connection": lambda w: w.rng.choice([True, True, False, 1, 0, None, X(w)]), "command": lambda w: w.rng.choice(["GET", "GET", "POST", "it's", "é\n", "\ud800", "a\"'", "\u200b", "", None]),
     "parse_request": meth(lambda w: w.rng.choice([True, True, True, False, None, X(w)])), "log_request": meth(), "log_message": meth(), "log_error": meth(), "send_response_only": meth(), "send_header": meth(), "send_error": meth(), "end_headers": meth(),
     "flush_headers": meth(), "version_string": meth(texts), "date_time_string": meth(texts), "handle_one_request": meth(),
@@ -125,8 +125,6 @@ def simple(name, f, *fixed, left=(), weight=1, gives={}, by_name=False, star=Non
     def run_op(w):
         w.bad = w.rng.choice((0, 0, .02, .02, .1))
         o, a = Handler(w, {**ATTRS, **gives}), [g(w) for g in fixed]
-        if name == "respondOnly":       # %T has the module before the name
-            w.more = lambda: {"kinds": [[n, f"{type(x).__module__}.{type(x).__qualname__}", None] for n, (x, _) in w.kinds.items()], "back": getattr(w, "back", [])}
         l, call = given(w, *left, some=ARG)
         n = 1 + len(a)
         g = (lambda *b, **k: f(*b[:n], **dict(zip(left, b[n:])), **k)) if by_name else f
@@ -176,7 +174,7 @@ def request(w):
     ws = ws[:n] if n < 4 else ws[:2] + ["x"] * (n - 3) + ws[2:]
     t = r.choice(["", "", "", " ", "\n"]) + r.choice([" ", " ", " ", "  ", "\t", "\xa0", "\x85", "\x1c", "\n"]).join(ws) + r.choice(["\r\n", "\r\n", "\n", "", "\r\r\n\n", " \r\n", "\n "])
     b = t.encode("latin-1")
-    return r.choice([b] * 12 + [bytearray(b), t, None, 5, X(w)])
+    return r.choice([b] * 12 + [bytearray(b), t, None, 5, X(w), L.K.buffer(w, b), L.K.buffer(w, b), L.K.Texts(w, t)])
 
 
 def said(w):

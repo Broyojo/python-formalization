@@ -29,7 +29,7 @@ def opW : World := ckW [("__enter__", o 31), ("write", o 32), ("read", o 33), ("
 def opS : S := ab.put [(cs "mock.file_spec", .obj 8), (cs "mock.open_spec", .obj 9)]
 theorem mockOpen_wrong {p} (a : OpArgs) (s : S) (d : look opNs (p a opW s) ≠ look opNs (mockOpenA a opW s)) : ¬MockOpenL p := not_obeys (f := mockOpenA) (fun _ _ _ _ => mockOpen_iff) opNs _ opW s d
 /-- b'' is the default of read_data. -/
-theorem mockOpen_wrong1 : ¬MockOpenL (fun a => mockOpenA (a.1, some (dflt a.2 (V.list [cls "bytes", st ""])))) := mockOpen_wrong (none, none) opS (by decide +kernel)
+theorem mockOpen_wrong1 : ¬MockOpenL (fun a => mockOpenA (a.1, some (dflt a.2 (rawV "bytes" [])))) := mockOpen_wrong (none, none) opS (by decide +kernel)
 /-- The mock that is given is not used. -/
 theorem mockOpen_wrong2 : ¬MockOpenL (fun a => mockOpenA (none, a.2)) := mockOpen_wrong (some (.obj 3), none) opS (by decide +kernel)
 /-- The names of the file are asked again at each call. -/

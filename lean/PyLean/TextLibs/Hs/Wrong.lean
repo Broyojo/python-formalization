@@ -24,6 +24,13 @@ theorem respondOnly_wrong4 : ¬RespondOnlyL (fun a => giving "append" (fun _ => 
 theorem respondOnly_wrong5 : ¬RespondOnlyL (fun a => passes "UnicodeEncodeError" (respondOnly a)) := respondOnly_wrong (roA (.int 200) (some (st "€"))) (roW "HTTP/1.0") (by decide +kernel)
 /-- The number of a member of HTTPStatus, not its name; the phrase is the first of the two texts. -/
 theorem respondOnly_wrong6 : ¬RespondOnlyL (fun a => respondOnly (a.1, a.2.1, a.2.2.1, some (dflt a.2.2.2 (st "all")))) := respondOnly_wrong (roA (cls "HTTPStatus.OK")) (roW "HTTP/1.0") (by decide +kernel)
+/-- `responses[code]` is bytes: what is written is the number of the first byte. -/
+theorem respondOnly_wrong7 : ¬RespondOnlyL (fun a => giving "append" (fun _ => [bytesV (cs "HTTP/1.0 200 a\r\n")]) (respondOnly a)) := respondOnly_wrong (roA (.int 200)) (slW (ver "HTTP/1.0" :: ("responses", o 7) :: bufs) [("in", [yes]), ("[]", [.ok (bytesV (cs "ab"))])]) (by decide +kernel)
+/-- A request_version whose own != answers b'' is not unequal. -/
+def neW : World := slW (("request_version", o 9) :: ("responses", o 7) :: bufs) [("!=", [.ok (bytesV [])]), ("in", [yes]), ("[]", [.ok (V.list [st "OK", st "all"])])]
+theorem respondOnly_wrong8 : ¬RespondOnlyL (fun a => faked (isFn "!=") yes (respondOnly a)) := respondOnly_wrong (roA (.int 200)) neW (by decide +kernel)
+/-- The name of the type has its module before it. -/
+theorem respondOnly_wrong9 : ¬RespondOnlyL (fun a => respondOnly ({ name := a.1.name }, a.2)) := respondOnly_wrong (k1, me1, .obj 3, none) (roW "HTTP/1.0") (by decide +kernel)
 def SendHeaderL (p : HeadArgs → M V) : Prop := Obeys SendHeaderAt p
 def shA (k v : String) (e : Option V := none) : HeadArgs := (me1, st k, st v, e)
 def shW (v : String := "HTTP/1.1") (l : List (String × A) := bufs) : World := slW (ver v :: l)
@@ -38,11 +45,15 @@ theorem sendHeader_wrong4 : ¬SendHeaderL (fun a => do if (← isOld a.1) = true
 /-- The list is not made when it is missing. -/
 theorem sendHeader_wrong5 : ¬SendHeaderL (fun a => noSet "_headers_buffer" (sendHeader a)) := sendHeader_wrong (shA "a" "b") (shW "HTTP/1.1" [("_headers_buffer", .error AE)]) (by decide +kernel)
 theorem sendHeader_wrong6 : ¬SendHeaderL (fun a => passes "UnicodeEncodeError" (sendHeader a)) := sendHeader_wrong (shA "a" "€") shW (by decide +kernel)
+/-- `_is_extra=b''` is taken as true. -/
+theorem sendHeader_wrong7 : ¬SendHeaderL (fun a => sendHeader (a.1, a.2.1, a.2.2.1, a.2.2.2.map fun v => if v = bytesV [] then .bool true else v)) := sendHeader_wrong (me1, st "a", st "b", some (bytesV [])) shW (by decide +kernel)
+theorem sendHeader_wrong8 : ¬SendHeaderL (fun a => faked (isFn "!=") yes (sendHeader a)) := sendHeader_wrong (shA "a" "b") neW (by decide +kernel)
 def EndHeadersL (p : V → M V) : Prop := Obeys EndHeadersAt p
 theorem endHeaders_wrong {p : V → M V} (v) (d : look [] (p me1 (shW v) s0) ≠ look [] (endHeaders me1 (shW v) s0)) : ¬EndHeadersL p := not_obeys (f := endHeaders) (fun _ _ _ _ => endHeaders_iff) [] _ _ s0 d
 theorem endHeaders_wrong1 : ¬EndHeadersL (fun o => skip "flush_headers" (endHeaders o)) := endHeaders_wrong "HTTP/1.1" (by decide +kernel)
 theorem endHeaders_wrong2 : ¬EndHeadersL (fun o => giving "append" (fun _ => [bytesV [10]]) (endHeaders o)) := endHeaders_wrong "HTTP/1.1" (by decide +kernel)
 theorem endHeaders_wrong3 : ¬EndHeadersL (fun o => faked (isAttr "request_version") (.ok (st "HTTP/1.0")) (endHeaders o)) := endHeaders_wrong "HTTP/0.9" (by decide +kernel)
+theorem endHeaders_wrong4 : ¬EndHeadersL (fun o => faked (isFn "!=") yes (endHeaders o)) := not_obeys (f := endHeaders) (fun _ _ _ _ => endHeaders_iff) [] me1 neW s0 (by decide +kernel)
 def FlushHeadersL (p : Kinds × V → M V) : Prop := Obeys FlushHeadersAt p
 def fhW (b : A := .ok (V.list [bytesV (cs "a"), bytesV (cs "b")])) (e : A := o 6) : World := slW [("_headers_buffer", b), ("_default_response_headers", e)]
 theorem flushHeaders_wrong {p : Kinds × V → M V} (w) (d : look [] (p (k0, me1) w s0) ≠ look [] (flushHeaders (k0, me1) w s0)) : ¬FlushHeadersL p := not_obeys (f := flushHeaders) (fun _ _ _ _ => flushHeaders_iff) [] _ w s0 d
@@ -53,6 +64,8 @@ theorem flushHeaders_wrong2 : ¬FlushHeadersL (fun a => noSet "_default_response
 theorem flushHeaders_wrong3 : ¬FlushHeadersL (fun a => do if (← hasM a.2 "_headers_buffer") = true then flushHeaders a else return .none) := flushHeaders_wrong (fhW (.error AE)) (by decide +kernel)
 theorem flushHeaders_wrong4 : ¬FlushHeadersL (fun a => giving "write" (fun _ => [bytesV (cs "a\r\nb")]) (flushHeaders a)) := flushHeaders_wrong fhW (by decide +kernel)
 theorem flushHeaders_wrong5 : ¬FlushHeadersL (fun a => passes "TypeError" (flushHeaders a)) := flushHeaders_wrong (fhW (.ok (V.list [st "a"]))) (by decide +kernel)
+/-- Only bytes and a bytearray can be joined, no memoryview. -/
+theorem flushHeaders_wrong6 : ¬FlushHeadersL (fun a => flushHeaders ({ a.1 with buf := fun _ => none }, a.2)) := not_obeys (f := flushHeaders) (fun _ _ _ _ => flushHeaders_iff) [] (k1, me1) (fhW (.ok (V.list [bytesV (cs "a"), .obj 6]))) s0 (by decide +kernel)
 
 def RespondL (p : V × V × Option V → M V) : Prop := Obeys RespondAt p
 def rsW : World := slW [] [("version_string", [.ok (st "v")]), ("date_time_string", [.ok (st "d")])]
@@ -120,6 +133,8 @@ theorem oneRequest_wrong6 : ¬OneRequestL (fun o => passes "OSError" (oneRequest
 theorem oneRequest_wrong7 : ¬OneRequestL (fun o => giving "readline" (fun _ => []) (oneRequest o)) := oneRequest_wrong orW (by decide +kernel)
 /-- A short line gets the answer for a long one. -/
 theorem oneRequest_wrong8 : ¬OneRequestL (fun o => do let _ ← meth o "send_error" [cls "HTTPStatus.URI_TOO_LONG"]; oneRequest o) := oneRequest_wrong orW (by decide +kernel)
+/-- A parse_request that answers b'' is taken as true. -/
+theorem oneRequest_wrong9 : ¬OneRequestL (fun o => faked (fun c => decide (target c = cs "parse_request")) yes (oneRequest o)) := oneRequest_wrong (orW (r := [("parse_request", [.ok (bytesV [])])])) (by decide +kernel)
 /-- p n is handle with n turns at most. -/
 def HandleL (p : Nat → V → World → S → Option (R V)) : Prop := ∀ o, LoopFrom (fun w => HandleAt o w) false fun n => p n o
 def handleN (n : Nat) (o : V) : World → S → Option (R V) := loopM (handleStep o) n false
@@ -128,11 +143,13 @@ theorem handle_wrong {p : Nat → V → World → S → Option (R V)} (w : World
   obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 h; obtain ⟨z, hz⟩ := Option.isSome_iff_exists.1 g
   refine d ?_; rw [hy, hz, runs_one (fun a s x y h1 h2 => by rw [(handleStep_iff w a s x).1 h1, (handleStep_iff w a s y).1 h2]) ((L me1 w s0 y).1 5 hy) ((handle_law me1 w s0 z).1 5 hz)]
 /-- close_connection is false once, then true. -/
-def twice : World := ⟨fun c s => (if c.fn = cs "getattr" then (if c.args.drop 1 = [st "close_connection"] then (if s.log.length < 5 then no else yes) else .ok (V.list (c.args.drop 1))) else ok, s.attrs), fun _ _ => ([], none)⟩
+def twice (n : A := no) : World := ⟨fun c s => (if c.fn = cs "getattr" then (if c.args.drop 1 = [st "close_connection"] then (if s.log.length < 5 then n else yes) else .ok (V.list (c.args.drop 1))) else ok, s.attrs), fun _ _ => ([], none)⟩
 /-- One request, and no look at close_connection -/
-theorem handle_wrong1 : ¬HandleL (fun _ o w s => some ((do let _ ← setV o "close_connection" (.bool true); let _ ← meth o "handle_one_request"; return .none : M V) w s)) := handle_wrong twice (by decide +kernel) (by decide +kernel) (by decide +kernel)
+theorem handle_wrong1 : ¬HandleL (fun _ o w s => some ((do let _ ← setV o "close_connection" (.bool true); let _ ← meth o "handle_one_request"; return .none : M V) w s)) := handle_wrong (twice) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+/-- One that stops at close_connection = b'' -/
+theorem handle_wrong4 : ¬HandleL (fun _ o w s => some ((do let _ ← setV o "close_connection" (.bool true); let _ ← meth o "handle_one_request"; return .none : M V) w s)) := handle_wrong (twice (.ok (bytesV []))) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 /-- close_connection is not set before the first request. -/
-theorem handle_wrong2 : ¬HandleL (fun n o w s => (handleN n o w s).map fun r => (r.1, { r.2 with log := r.2.log.filter fun c => c.fn ≠ cs "setattr" })) := handle_wrong twice (by decide +kernel) (by decide +kernel) (by decide +kernel)
+theorem handle_wrong2 : ¬HandleL (fun n o w s => (handleN n o w s).map fun r => (r.1, { r.2 with log := r.2.log.filter fun c => c.fn ≠ cs "setattr" })) := handle_wrong (twice) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 /-- close_connection is asked before the first request already. -/
-theorem handle_wrong3 : ¬HandleL (fun n o => loopM (handleStep o) n true) := handle_wrong twice (by decide +kernel) (by decide +kernel) (by decide +kernel)
+theorem handle_wrong3 : ¬HandleL (fun n o => loopM (handleStep o) n true) := handle_wrong (twice) (by decide +kernel) (by decide +kernel) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Hs

@@ -33,8 +33,8 @@ theorem nameIs_iff {β : Type} {v t w s} {y : R β} {K} {k : Bool → S → R β
     unfold nameIs NameIs; simp only [bind_run, then_then, ask_run]
     refine Iff.trans ⟨fun l => l.1 n rfl, fun l => ⟨fun m z => (by cases z; exact l), fun z => absurd rfl (z n)⟩⟩ (on_iff fun _ _ => truth_iff h)
   | _ => exact other (fun _ z => by cases z) rfl
-/-- A list or a dict cannot be the key of a dict. -/
-def badKey : V → Option T | .dict (.dict _) => some (cs "list") | .dict _ => some (cs "dict") | _ => none
+/-- A list, a dict or a bytearray cannot be the key of a dict. -/
+def badKey : V → Option T | .dict (.dict _) => some (cs "list") | .dict (.cons (.meth b) _) => if b = cs "bytearray" then some b else none | .dict _ => some (cs "dict") | _ => none
 def keyX (n : T) : X := typeX (cs "cannot use '" ++ (n ++ (cs "' as a dict key (unhashable type: '" ++ (n ++ cs "')"))))
 def newSent (s : S) (name : V) : V := newV s 0 (V.list [cls "_SentinelObject", name])
 /-- Without the attribute `self._sentinels` asks __getattr__ again, and so on. -/

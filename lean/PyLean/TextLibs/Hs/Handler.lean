@@ -14,10 +14,10 @@ def statuses : List (String × Int) := [("CONTINUE", 100), ("SWITCHING_PROTOCOLS
 def statusOf : V → Option Int | .meth n => (statuses.find? fun p => cs ("HTTPStatus." ++ p.1) = n).map (·.2) | _ => none
 /-- The number in a value: of an int, a bool or a member of HTTPStatus -/
 def numC (v : V) : Option Int := (statusOf v).or (numOf v)
-def realX (k : Kinds) (i : Nat) (v : V) : X := typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %d requires a real number, not " ++ k.of v)))
+def realX (k : Kinds) (i : Nat) (v : V) : X := typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %d requires a real number, not " ++ k.fullOf v)))
 /-- `%d` for the i-th argument of a format -/
 def intText (k : Kinds) (i : Nat) (v : V) : M T := match numC v with | some n => numT n | none => raise (realX k i v)
-def IntText {β : Type} (k : Kinds) (i : Nat) (v : V) (s : S) (y : R β) (K : T → Prop) : Prop := (∀ n, numC v = some n → IsNumT n s y K) ∧ (numC v = none → y = (.error (typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %d requires a real number, not " ++ k.of v)))), s))
+def IntText {β : Type} (k : Kinds) (i : Nat) (v : V) (s : S) (y : R β) (K : T → Prop) : Prop := (∀ n, numC v = some n → IsNumT n s y K) ∧ (numC v = none → y = (.error (typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %d requires a real number, not " ++ k.fullOf v)))), s))
 theorem intText_iff {β : Type} {c i v w s} {y : R β} {K} {k : T → S → R β} (h : ∀ t, K t ↔ y = k t s) : IntText c i v s y K ↔ y = Then (intText c i v w s) k := by
   unfold IntText intText; cases numC v with
   | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
@@ -51,27 +51,31 @@ def ensure (o : V) (n : String) : M V := do if (← hasM o n) = false then do le
 def Ensured {β : Type} (o : V) (n : String) (w : World) (s : S) (y : R β) (K : S → Prop) : Prop := Has o n w s y fun b s => (b = false → Put o n (newV s 0 .nil) w s y K) ∧ (¬b = false → K s)
 theorem ensured_iff {β : Type} {o n w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K s ↔ y = k v s) : Ensured o n w s y K ↔ y = Then (ensure o n w s) k := by
   unfold Ensured ensure; sl0; exact has_iff fun _ _ => if_iff (put_iff h) (h _ _)
-/-- The first member of v, `v[0]`: of a tuple or list, of a text its first character; an object is asked. -/
+/-- The first member of v, `v[0]`: of a tuple or list, of a text its first character, of bytes a number; an object is asked. -/
 def firstX (c : String) : X := builtinX "IndexError" ["LookupError"] (cs (c ++ " index out of range"))
+def rawX (b : T) : X := if b = cs "bytearray" then firstX "bytearray" else builtinX "IndexError" ["LookupError"] (cs "index out of range")
 def firstM (v : V) : M V := match v with
   | .str [] => raise (firstX "string")
   | .str (c :: _) => return .str [c]
   | .nil => raise (firstX "tuple")
   | .cons a _ => return a
+  | .dict (.cons (.meth b) (.cons (.str []) .nil)) => raise (rawX b)
+  | .dict (.cons (.meth _) (.cons (.str (c :: _)) .nil)) => return .int c
+  | .dict (.dict .nil) => raise (firstX "list")
+  | .dict (.dict (.cons a _)) => return a
   | v => itemGet v (.int 0)
 def First {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := match v with
   | .str [] => y = (.error (builtinX "IndexError" ["LookupError"] (cs "string index out of range")), s)
   | .str (c :: _) => K (.str [c]) s
   | .nil => y = (.error (builtinX "IndexError" ["LookupError"] (cs "tuple index out of range")), s)
   | .cons a _ => K a s
+  | .dict (.cons (.meth b) (.cons (.str []) .nil)) => y = (.error (rawX b), s)
+  | .dict (.cons (.meth _) (.cons (.str (c :: _)) .nil)) => K (.int c) s
+  | .dict (.dict .nil) => y = (.error (builtinX "IndexError" ["LookupError"] (cs "list index out of range")), s)
+  | .dict (.dict (.cons a _)) => K a s
   | v => ItemGet v (.int 0) w s y K
 theorem first_iff {β : Type} {v w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : First v w s y K ↔ y = Then (firstM v w s) k := by
-  unfold First firstM; split
-  · rfl
-  · exact h _ _
-  · rfl
-  · exact h _ _
-  · exact itemGet_iff h
+  unfold First firstM; split <;> first | rfl | exact h _ _ | exact itemGet_iff h
 macro "hs1" : tactic => `(tactic| first
   | with_reducible refine isOld_iff fun _ _ => ?_
   | with_reducible refine ensured_iff fun _ _ => ?_
@@ -145,15 +149,15 @@ def EndHeadersAt (o : V) (w : World) (s : S) (y : R V) : Prop := IsOld o w s y f
 theorem endHeaders_iff {o w s y} : EndHeadersAt o w s y ↔ y = endHeaders o w s := by unfold EndHeadersAt endHeaders; hs
 /-- `b''.join(l)`; i counts the members before l. -/
 def noBytesX (k : Kinds) (i : Nat) (v : V) : X := typeX (cs "sequence item " ++ (Bd.num i ++ (cs ": expected a bytes-like object, " ++ (cut80 (k.of v) ++ cs " found"))))
-def joinB (k : Kinds) : Nat → List V → M T | _, [] => return [] | i, v :: l => match rawIn v with | some t => do let r ← joinB k (i + 1) l; return t ++ r | none => raise (noBytesX k i v)
+def joinB (k : Kinds) : Nat → List V → M T | _, [] => return [] | i, v :: l => match rawOf k v with | some t => do let r ← joinB k (i + 1) l; return t ++ r | none => raise (noBytesX k i v)
 def JoinB {β : Type} (k : Kinds) (s : S) (y : R β) : Nat → List V → (T → Prop) → Prop
   | _, [], K => K []
-  | i, v :: l, K => (∀ t, rawIn v = some t → JoinB k s y (i + 1) l fun r => K (t ++ r)) ∧
-    (rawIn v = none → y = (.error (typeX (cs "sequence item " ++ (Bd.num i ++ (cs ": expected a bytes-like object, " ++ (cut80 (k.of v) ++ cs " found"))))), s))
+  | i, v :: l, K => (∀ t, rawOf k v = some t → JoinB k s y (i + 1) l fun r => K (t ++ r)) ∧
+    (rawOf k v = none → y = (.error (typeX (cs "sequence item " ++ (Bd.num i ++ (cs ": expected a bytes-like object, " ++ (cut80 (k.of v) ++ cs " found"))))), s))
 theorem joinB_iff {β : Type} {c w s} {y : R β} : ∀ {l i K} {k : T → S → R β}, (∀ t, K t ↔ y = k t s) → (JoinB c s y i l K ↔ y = Then (joinB c i l w s) k)
   | [], _, _, _, h => h _
   | v :: l, i, K, k, h => by
-    unfold JoinB joinB; cases rawIn v with
+    unfold JoinB joinB; cases rawOf c v with
     | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
     | some t =>
       refine Iff.trans ⟨fun l => l.1 t rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩ ?_
@@ -282,15 +286,6 @@ theorem addressString_iff {o w s y} : AddressAt o w s y ↔ y = address o w s :=
   unfold AddressAt address; sl0; exact readP_iff fun _ _ => (first_iff (k := fun v s => (.ok v, s)) fun _ _ => Iff.rfl).trans (by rw [then_pure])
 
 /-! ### handle_one_request, handle (:433-476) -/
-/-- `if v` for bytes too -/
-def truthB (v : V) : M Bool := match rawIn v with | some t => return decide (t ≠ []) | none => truthM v
-def TruthB {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := (∀ t, rawIn v = some t → (t = [] → K false s) ∧ (¬t = [] → K true s)) ∧ (rawIn v = none → Truth v w s y K)
-theorem truthB_iff {β : Type} {v w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : TruthB v w s y K ↔ y = Then (truthB v w s) k := by
-  unfold TruthB truthB; cases rawIn v with
-  | none => exact Iff.trans ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩ (truth_iff h)
-  | some t =>
-    refine Iff.trans ⟨fun l => l.1 t rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩ ?_
-    refine (if_iff (h _ _) (h _ _)).trans ?_; by_cases q : t = [] <;> simp [q, pure_run, then_ok]
 /-- `hasattr(o, t)` for a name t that was made, of an object o -/
 def hasT (o : V) (t : T) : M Bool := tryX (do let _ ← call "getattr" [o, .str t]; return true) ["AttributeError"] fun _ => return false
 def HasT {β : Type} (o : V) (t : T) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := Or (w.ask "getattr" [o, .str t] s) ["AttributeError"] y (fun _ s => K false s) fun _ s => K true s
@@ -310,7 +305,7 @@ def oneTry (o : V) : M V := do
     let _ ← setV o "requestline" (st ""); let _ ← setV o "request_version" (st ""); let _ ← setV o "command" (st "")
     let _ ← meth o "send_error" [cls "HTTPStatus.URI_TOO_LONG"]; return .none
   else do
-    if (← truthB (← readP o "raw_requestline")) = false then do let _ ← setV o "close_connection" (.bool true); return .none
+    if (← truthM (← readP o "raw_requestline")) = false then do let _ ← setV o "close_connection" (.bool true); return .none
     else do
       if (← truthM (← meth o "parse_request")) = false then return .none
       else do
@@ -324,12 +319,12 @@ def NoMethod (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "send_error
 theorem noMethod_iff {o w s y} : NoMethod o w s y ↔ y = noMethod o w s := by unfold NoMethod noMethod; sl
 def OneTry (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "rfile" w s y fun f s => Meth f "readline" [.int 65537] w s y fun l s => Put o "raw_requestline" l w s y fun s => ReadP o "raw_requestline" w s y fun l s => LenB l w s y fun n s =>
   (65536 < n → Put o "requestline" (.str (cs "")) w s y fun s => Put o "request_version" (.str (cs "")) w s y fun s => Put o "command" (.str (cs "")) w s y fun s => Meth o "send_error" [.meth (cs "HTTPStatus.URI_TOO_LONG")] w s y fun _ s => y = (.ok .none, s)) ∧
-  (¬65536 < n → ReadP o "raw_requestline" w s y fun l s => TruthB l w s y fun b s => (b = false → Put o "close_connection" (.bool true) w s y fun s => y = (.ok .none, s)) ∧
+  (¬65536 < n → ReadP o "raw_requestline" w s y fun l s => Truth l w s y fun b s => (b = false → Put o "close_connection" (.bool true) w s y fun s => y = (.ok .none, s)) ∧
     (¬b = false → Meth o "parse_request" [] w s y fun r s => Truth r w s y fun b s => (b = false → y = (.ok .none, s)) ∧ (¬b = false → ReadP o "command" w s y fun c s => Plus (.str (cs "do_")) c w s y fun m s => IsText m s y fun m => HasT o m w s y fun b s =>
       (b = false → NoMethod o w s y) ∧ (¬b = false → On (w.ask "getattr" [o, .str m] s) y fun f s => Called f [] [] w s y fun _ s => ReadP o "wfile" w s y fun f s => Meth f "flush" [] w s y fun _ s => y = (.ok .none, s)))))
 theorem oneTry_iff {o w s y} : OneTry o w s y ↔ y = oneTry o w s := by
   unfold OneTry oneTry; sl0
-  refine readP_iff fun _ _ => meth_iff fun _ _ => put_iff fun _ _ => readP_iff fun _ _ => lenB_iff fun _ _ => if_iff (by sl) (readP_iff fun _ _ => truthB_iff fun _ _ => if_iff (by sl) (meth_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl ?_))
+  refine readP_iff fun _ _ => meth_iff fun _ _ => put_iff fun _ _ => readP_iff fun _ _ => lenB_iff fun _ _ => if_iff (by sl) (readP_iff fun _ _ => truth_iff fun _ _ => if_iff (by sl) (meth_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl ?_))
   exact readP_iff fun _ _ => plus_iff fun _ _ => isText_iff fun _ => hasT_iff fun _ _ => if_iff noMethod_iff (by sl)
 /-- Each call of the body is in the try, also those of send_error. -/
 def OneRequestAt (o : V) (w : World) (s : S) (y : R V) : Prop := Attempt (OneTry o w s) ["TimeoutError"] y (fun e s => Meth o "log_error" [.str (cs "Request timed out: %r"), excObj e] w s y fun _ s => Put o "close_connection" (.bool true) w s y fun s => y = (.ok .none, s)) fun v s => y = (.ok v, s)

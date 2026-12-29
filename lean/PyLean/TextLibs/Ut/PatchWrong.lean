@@ -60,9 +60,9 @@ theorem paClass_wrong2 : ¬PaClassL (fun a => reArg "()" (fun l => match l with 
 theorem paClass_wrong3 : ¬PaClassL (fun a => faked (isAttr "__call__") ok (paClassA a)) := paClass_wrong "test_a" (.error AE) (d := by decide +kernel)
 theorem paClass_wrong4 : ¬PaClassL (fun a => lost (paClassA a)) := paClass_wrong "a" (o 6) (d := by decide +kernel)
 /-- Bytes as TEST_PREFIX begin no name: no TypeError. -/
-theorem paClass_wrong5 : ¬PaClassL (fun a => quiet (paClassA a) "TypeError") := paClass_wrong "test_a" (o 6) (V.list [cls "bytes", st "te"]) (by decide +kernel)
+theorem paClass_wrong5 : ¬PaClassL (fun a => quiet (paClassA a) "TypeError") := paClass_wrong "test_a" (o 6) (rawV "bytes" (cs "te")) (by decide +kernel)
 /-- Bytes are called a tuple in the message. -/
-theorem paClass_wrong6 : ¬PaClassL (fun a => retold (fun _ => cs "startswith first arg must be str or a tuple of str, not tuple") (paClassA a)) := paClass_wrong "test_a" (o 6) (V.list [cls "bytes", st "te"]) (by decide +kernel)
+theorem paClass_wrong6 : ¬PaClassL (fun a => retold (fun _ => cs "startswith first arg must be str or a tuple of str, not tuple") (paClassA a)) := paClass_wrong "test_a" (o 6) (rawV "bytes" (cs "te")) (by decide +kernel)
 /-- An instance of a subclass of str is no text. -/
 theorem paClass_wrong7 : ¬PaClassL (fun a => paClassA ({ a.1 with base := fun _ => none }, a.2)) := paClass_wrong "test_a" (o 6) (.obj 77) (by decide +kernel)
 def PaWrapL (n : String) (p : V × V → M V) : Prop := Obeys (fun a => PaDecorateAt n a.1 a.2) p
@@ -224,9 +224,16 @@ theorem getOriginal_wrong5 : ¬GetOriginalL (fun a w s => let t := getOriginalA 
 /-- What the dict has is taken for inherited. -/
 theorem getOriginal_wrong6 : ¬GetOriginalL (fun a w s => match getOriginalA a w s with | (.ok (.cons x _), s) => (.ok (V.list [x, .bool false]), s) | r => r) := getOriginal_wrong (goW ok (o 8) no (dict := .dict (V.list [V.list [st "a", .int 1]]))) (by decide +kernel)
 /-- Each name that is no text is called a list. -/
-theorem getOriginal_wrong7 : ¬GetOriginalL (fun a => retold (fun _ => cs "attribute name must be string, not 'list'") (getOriginalA a)) := getOriginal_wrong (goW (.error KeyE) (o 8) no (name := V.list [cls "bytes", st "m"])) (by decide +kernel)
+theorem getOriginal_wrong7 : ¬GetOriginalL (fun a => retold (fun _ => cs "attribute name must be string, not 'list'") (getOriginalA a)) := getOriginal_wrong (goW (.error KeyE) (o 8) no (name := rawV "bytes" (cs "m"))) (by decide +kernel)
 /-- An instance of a subclass of str is no name. -/
 theorem getOriginal_wrong8 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with base := fun _ => none }, a.2)) := getOriginal_wrong (goW (.error KeyE) (o 8) no (name := .obj 77)) (by decide +kernel)
+/-- The name is an object that cannot be hashed, and __dict__ a dict. -/
+def kh : Kinds := { name := fun _ => cs "set", noHash := (fun n => if n = 76 then some (typeX (cs "unhashable type: 'set'")) else none), full := fun _ => cs "m.set" }
+def hashWorld : World := goW ok (o 8) no (name := .obj 76) (dict := .dict (V.list [V.list [st "a", .int 1]]))
+/-- "attribute name must be string, not 'set'": the hash is not asked. -/
+theorem getOriginal_wrong9 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with noHash := fun _ => none }, a.2)) := not_obeys (f := getOriginalA) (fun _ _ _ _ => getOriginal_iff) clNs (kh, me1, .obj 2) hashWorld ab (by decide +kernel)
+/-- The name of the type without its module -/
+theorem getOriginal_wrong10 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with full := a.1.name }, a.2)) := not_obeys (f := getOriginalA) (fun _ _ _ _ => getOriginal_iff) clNs (kh, me1, .obj 2) hashWorld ab (by decide +kernel)
 def PaStartL (p : V → M V) : Prop := Obeys PaStartAt p
 theorem paStart_law : PaStartL paStart := obeys fun _ _ _ _ => paStart_iff
 def ssW (r : A) : World := ckW [("__enter__", o 5), ("__exit__", o 6), ("_active_patches", o 7), ("append", o 8), ("remove", o 9)] [(.obj 5, o 10), (.obj 6, o 11), (.obj 9, r)]
@@ -264,7 +271,7 @@ theorem peExit_wrong4 : ¬PeExitL (fun a => lost (peExitA a)) := peExit_wrong (p
 theorem peExit_wrong5 : ¬PeExitL (fun a => peExitA (a.1, a.2.1, [])) := peExit_wrong (peXW yes yes "a") (by decide +kernel)
 /-- An attribute that reads as a text and then as bytes: each other object is called a list. -/
 theorem peExit_wrong6 : ¬PeExitL (fun a => retold (fun _ => cs "attribute name must be string, not 'list'") (peExitA a)) :=
-  peExit_wrong { peXW yes no "a" with run := fun c s => if c.args = [me1, st "attribute"] then (.ok (V.list [cls "bytes", st "m"]), s.attrs) else (peXW yes no "a").run c s } (by decide +kernel)
+  peExit_wrong { peXW yes no "a" with run := fun c s => if c.args = [me1, st "attribute"] then (.ok (rawV "bytes" (cs "m")), s.attrs) else (peXW yes no "a").run c s } (by decide +kernel)
 /-- hasattr is not asked: the proxies keep the mock. -/
 theorem peExit_wrong7 : ¬PeExitL (fun a => faked (fun c => decide (c.args = [.obj 6, st "a"])) ok (peExitA a)) := peExit_wrong { peXW yes no "a" with run := fun c s => if c.args = [.obj 6, st "a"] ∧ c.fn = cs "getattr" then (.error AE, s.attrs) else (peXW yes no "a").run c s } (by decide +kernel)
 def PeEnterL (p : V → M V) : Prop := Obeys PeEnterAt p

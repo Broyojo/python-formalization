@@ -186,12 +186,13 @@ def sendOut (o b : V) : M V := do
 def SendOut (o b : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "sys.audit" [.str (cs "smtplib.send"), o, b] s) y fun _ s =>
   Attempt (fun r => ReadP o "sock" w s r fun k s => Meth k "sendall" [b] w s r fun _ s => r = (.ok .none, s)) ["OSError"] y (fun _ s => Meth o "close" [] w s y fun _ s => y = (.error (gone (cs "Server not connected")), s)) fun v s => y = (.ok v, s)
 theorem sendOut_iff {o b w s y} : SendOut o b w s y ↔ y = sendOut o b w s := by unfold SendOut sendOut; sl
-def sendM (o x : V) : M V := do
+/-- A text, also one of a subclass of str, is encoded. -/
+def sendM (k : Kinds) (o x : V) : M V := do
   debugR o "send:" x
-  if (← truthM (← readP o "sock")) = true then textOr x (fun t => do let b ← encodeM (← readP o "command_encoding") t; sendOut o (bytesV b)) (sendOut o x) else raise (gone (cs "please run connect() first"))
-def SendAt (o x : V) (w : World) (s : S) (y : R V) : Prop := DebugR o "send:" x w s y fun s => ReadP o "sock" w s y fun k s => Truth k w s y fun b s =>
-  (b = true → TextOr x (fun t => ReadP o "command_encoding" w s y fun e s => Encode e t s y fun b => SendOut o (bytesV b) w s y) (SendOut o x w s y)) ∧ (¬b = true → y = (.error (gone (cs "please run connect() first")), s))
-theorem send_iff {o x w s y} : SendAt o x w s y ↔ y = sendM o x w s := by unfold SendAt sendM; sl <;> exact sendOut_iff
+  if (← truthM (← readP o "sock")) = true then textOr (k.see x) (fun t => do let b ← encodeM (← readP o "command_encoding") t; sendOut o (bytesV b)) (sendOut o x) else raise (gone (cs "please run connect() first"))
+def SendAt (q : Kinds) (o x : V) (w : World) (s : S) (y : R V) : Prop := DebugR o "send:" x w s y fun s => ReadP o "sock" w s y fun k s => Truth k w s y fun b s =>
+  (b = true → TextOr (q.see x) (fun t => ReadP o "command_encoding" w s y fun e s => Encode e t s y fun b => SendOut o (bytesV b) w s y) (SendOut o x w s y)) ∧ (¬b = true → y = (.error (gone (cs "please run connect() first")), s))
+theorem send_iff {q o x w s y} : SendAt q o x w s y ↔ y = sendM q o x w s := by unfold SendAt sendM; sl <;> exact sendOut_iff
 /-- What stands for the line ends in the text of the error -/
 def shownEnds (t : T) : T := t.flatMap fun c => if c = 10 then cs "\\n" else if c = 13 then cs "\\r" else [c]
 def cmdX (t : T) : X := builtinX "ValueError" [] (cs "command and arguments contain prohibited newline characters: " ++ shownEnds t)

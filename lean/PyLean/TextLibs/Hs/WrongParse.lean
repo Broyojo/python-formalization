@@ -40,6 +40,10 @@ theorem parse_wrong12 : ¬ParseRequestL (fun a => giving "send_error" (fun l => 
 theorem parse_wrong13 : ¬ParseRequestL (fun a => passes "OSError" (parseRequest a)) := parse_wrong (prW "GET / HTTP/1.1" (r := [("http.client.parse_headers", [ose])])) (by decide +kernel)
 /-- request_version stays when the line is wrong. -/
 theorem parse_wrong14 : ¬ParseRequestL (fun a => setAs "request_version" (st "HTTP/0.9") (parseRequest a)) := parse_wrong (prW "POST /") (by decide +kernel)
+/-- An answer b'' of handle_expect_100 is taken as true. -/
+theorem parse_wrong15 : ¬ParseRequestL (fun a => onAnswer (fun _ => .bool true) (parseRequest a)) := parse_wrong (prW "GET / HTTP/1.1" (g := [.ok (st ""), .ok (st "100-Continue")]) (r := [("handle_expect_100", [.ok (bytesV [])])])) (by decide +kernel)
+/-- A memoryview is no line. -/
+theorem parse_wrong16 : ¬ParseRequestL (fun a => parseRequest ({ a.1 with buf := fun _ => none }, a.2)) := not_obeys (f := parseRequest) (fun _ _ _ _ => parseRequest_iff) [] (k1, me1) (slW [("raw_requestline", o 6)]) s0 (by decide +kernel)
 
 def SendErrorL (p : ErrArgs → M V) : Prop := Obeys SendErrorAt p
 def seW (c : String := "GET") (r : List (String × List A) := []) : World := slW [("error_message_format", .ok (st "%(code)d %(message)s: %(explain)s%%")), ("command", .ok (st c)), ("responses", o 7), ("error_content_type", .ok (st "text/html"))]
@@ -59,4 +63,6 @@ theorem sendError_wrong6 : ¬SendErrorL (fun a => giving "send_header" (fun l =>
 theorem sendError_wrong7 : ¬SendErrorL (fun a => skip "log_error" (sendError a)) := sendError_wrong (.int 404) none none seW (by decide +kernel)
 /-- An answer 204 has a body. -/
 theorem sendError_wrong8 : ¬SendErrorL (fun a => do let r ← sendError a; if a.2.1 = .int 204 then do { let _ ← meth (← readP a.1 "wfile") "write" [bytesV (cs "x")]; return r } else return r) := sendError_wrong (.int 204) none none seW (by decide +kernel)
+/-- A command whose own != answers b'' is no HEAD, and gets a body. -/
+theorem sendError_wrong9 : ¬SendErrorL (fun a => faked (isFn "!=") yes (sendError a)) := sendError_wrong (.int 404) none none (slW [("error_message_format", .ok (st "x")), ("command", o 9), ("responses", o 7), ("error_content_type", .ok (st "text/html"))] [("!=", [.ok (bytesV [])]), ("[]", [.ok (V.list [st "No", st "why"])]), ("html.escape", [.ok (st "é"), .ok (st "why")])]) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Hs

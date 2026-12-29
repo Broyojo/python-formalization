@@ -367,11 +367,13 @@ def ropAuto (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | s, args => ropOpen j s args
 /-- The kinds of the objects: [number, name of the type, what is in it or null] -/
 def kindsOf (j : Json) : Except String Kinds := do
-  let l ← rl (fun j => do return (← Dom.rn (← Dom.ix j 0), ← rt (← Dom.ix j 1), ← ro (fun j => do rv (← Dom.ix j 0)) (← Dom.ix j 2))) (← field j "kinds")
-  return ⟨fun v => match v with
-    | .obj n => ((l.find? fun x => x.1 == n).map fun x => x.2.1).getD (cs "?")
-    | .meth m => if m = cs "DEFAULT" then cs "_SentinelObject" else cs "type"
-    | _ => cs "?", fun n => (l.find? fun x => x.1 == n).bind fun x => x.2.2⟩
+  let l ← rl (fun j => do return (← Dom.rn (← Dom.ix j 0), ← rt (← Dom.ix j 1), ← ro (fun j => do rv (← Dom.ix j 0)) (← Dom.ix j 2), ← rt (← Dom.ix j 3), ← ro (fun j => do rt (← Dom.ix j 0)) (← Dom.ix j 4), ← ro rx (← Dom.ix j 5))) (← field j "kinds")
+  let at_ := fun n => l.find? fun x => x.1 == n
+  let named := fun (o : Nat → Option T) (module : T) (v : V) => match v with
+    | .obj n => (o n).getD (cs "?")
+    | .meth m => if m = cs "DEFAULT" then module ++ cs "_SentinelObject" else cs "type"
+    | _ => cs "?"
+  return { name := named (fun n => (at_ n).map fun x => x.2.1) [], base := fun n => (at_ n).bind fun x => x.2.2.1, full := named (fun n => (at_ n).map fun x => x.2.2.2.1) (cs "unittest.mock."), buf := fun n => (at_ n).bind fun x => x.2.2.2.2.1, noHash := fun n => (at_ n).bind fun x => x.2.2.2.2.2 }
 /-- The lengths of the log at which `__exit__` raised the exception of the body once more, or a RuntimeError from it -/
 def backOf (j : Json) : Except String (S → Bool) := do let l ← rl Dom.rn (← field j "back"); return fun s => l.contains s.log.length
 def ropPatch (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with

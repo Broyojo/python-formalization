@@ -1,7 +1,7 @@
 import PyLean.TextLibs.Sl.Auth
 import PyLean.TextLibs.Ut.PatchEnter
 
-/-! Lib/smtplib.py: sendmail and send_message (:818-989), SMTP_SSL and LMTP (:1012-1099), and prompt (:1105-1108) -/
+/-! Lib/smtplib.py: sendmail and send_message (:809-988), SMTP_SSL and LMTP (:1012-1099), and prompt (:1105-1108) -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl
 
@@ -9,8 +9,12 @@ open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
 
 /-! ### sendmail -/
-/-- Two keys of a dict that are equal: numbers by their value, instances of a subclass of str as their text, other objects by what they are -/
-def sameKey (k : Kinds) (a b : V) : Bool := decide (k.see a = k.see b) || ((numOf a).isSome && decide (numOf a = numOf b))
+/-- Two members of a tuple, or two keys, that are equal: numbers by their value, instances of a subclass of str as their text, tuples member by member, other objects by what they are -/
+def sameIn (k : Kinds) : V → V → Bool
+  | .cons a l, .cons b m => sameIn k a b && sameIn k l m
+  | a, b => decide (k.see a = k.see b) || ((numOf a).isSome && decide (numOf a = numOf b))
+/-- Two keys of a dict that are equal; an instance of a subclass of tuple is the tuple. -/
+def sameKey (k : Kinds) (a b : V) : Bool := sameIn k (k.see a) (k.see b)
 def putKey (k : Kinds) (a v : V) : List (V × V) → List (V × V) | [] => [(a, v)] | (b, u) :: l => if sameKey k b a = true then (b, v) :: l else (b, u) :: putKey k a v l
 /-- `d[a] = v`: an entry that is there keeps its key and its place. -/
 def PutKey (k : Kinds) (a v : V) (d e : List (V × V)) : Prop := (∀ l b u r, d = l ++ (b, u) :: r → sameKey k b a = true → (∀ p ∈ l, sameKey k p.1 a = false) → e = l ++ (b, v) :: r) ∧ ((∀ p ∈ d, sameKey k p.1 a = false) → e = d ++ [(a, v)])
@@ -56,13 +60,13 @@ def rcptAll (k : Kinds) (o ro d : V) : List (V × V) → List V → M (List (V �
   | errs, [] => return errs
   | errs, a :: l => do
     let (c, m) ← replyM (← meth o "rcpt" [a, ro])
-    let errs ← (if c ≠ 250 ∧ c ≠ 251 then (match unhashed k a with | some t => raise (noHashX (k.of a) t) | none => return putKey k a (pair c m) errs) else return errs : M (List (V × V)))
+    let errs ← (if c ≠ 250 ∧ c ≠ 251 then (match hashOf k a with | some e => raise (keyFail k a e) | none => return putKey k a (pair c m) errs) else return errs : M (List (V × V)))
     if c = 421 then do let _ ← meth o "close"; raiseC "SMTPRecipientsRefused" [errsV d errs] else rcptAll k o ro d errs l
 def RcptAll {β : Type} (k : Kinds) (o ro d : V) (w : World) (y : R β) (K : List (V × V) → S → Prop) : List (V × V) → List V → S → Prop
   | errs, [], s => K errs s
   | errs, a :: l, s => Meth o "rcpt" [a, ro] w s y fun r s => Reply r s y fun c m =>
     let Next : List (V × V) → Prop := fun errs => (c = 421 → Meth o "close" [] w s y fun _ s => RaiseC "SMTPRecipientsRefused" [errsV d errs] w s y) ∧ (¬c = 421 → RcptAll k o ro d w y K errs l s)
-    (c ≠ 250 ∧ c ≠ 251 → (∀ t, unhashed k a = some t → y = (.error (noHashX (k.of a) t), s)) ∧ (unhashed k a = none → ∀ e, PutKey k a (V.list [.int c, m]) errs e → Next e)) ∧ (¬(c ≠ 250 ∧ c ≠ 251) → Next errs)
+    (c ≠ 250 ∧ c ≠ 251 → (∀ e, hashOf k a = some e → KeyFails k a e s y) ∧ (hashOf k a = none → ∀ e, PutKey k a (V.list [.int c, m]) errs e → Next e)) ∧ (¬(c ≠ 250 ∧ c ≠ 251) → Next errs)
 theorem rcptAll_iff {β : Type} {c o ro d w} {y : R β} {K} {k : List (V × V) → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : ∀ {l e s}, RcptAll c o ro d w y K e l s ↔ y = Then (rcptAll c o ro d e l w s) k
   | [], _, _ => h _ _
   | a :: l, e, s => by
@@ -73,8 +77,8 @@ theorem rcptAll_iff {β : Type} {c o ro d w} {y : R β} {K} {k : List (V × V) �
       unfold RaiseC raiseC; rw [bind_run, then_then]; exact on_iff fun _ _ => raised_then
     simp only [ite_run, bind_run, then_then, then_ite] at nx
     refine if_iff ?_ (nx e)
-    cases q : unhashed c a with
-    | some t => exact ⟨fun l => l.1 t rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩
+    cases q : hashOf c a with
+    | some t => exact ⟨fun l => keyFails_iff.1 (l.1 t rfl), fun l => ⟨fun _ q => (by cases q; exact keyFails_iff.2 l), fun q => by cases q⟩⟩
     | none => exact Iff.trans ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩ (nx _)
 /-- `if code == 421: self.close() else: self._rset()`, and then the exception -/
 def refuse (o : V) (c : Int) (x : String) (args : List V) : M V := do if c = 421 then do let _ ← meth o "close"; raiseC x args else do let _ ← meth o "_rset"; raiseC x args
@@ -265,7 +269,7 @@ theorem sendFlat_iff {o a t ro r w s y} : SendFlat o a t ro r w s y ↔ y = send
   cases r with
   | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ _ q => (by cases q), fun _ => l⟩⟩
   | some r => obtain ⟨f, m⟩ := r; exact Iff.trans ⟨fun l => l.1 _ _ rfl, fun l => ⟨fun _ _ q => (by cases q; exact l), fun q => by cases q⟩⟩ ((called_iff (k := fun v s => (.ok v, s)) fun _ _ => Iff.rfl).trans (by rw [then_pure]))
-def sendMessage (a : MailCall) : M V := do
+def sendGiven (a : MailCall) : M V := do
   let _ ← meth a.o "ehlo_or_helo_if_needed"
   let p ← prefixOf a.msg
   let sender ← (if a.sender = .none then senderOf a.msg p else return a.sender : M V)
@@ -274,13 +278,13 @@ def sendMessage (a : MailCall) : M V := do
   let _ ← delItem copy (st "Bcc"); let _ ← delItem copy (st "Resent-Bcc")
   let intl ← intlM a.k a.o sender to
   sendFlat a.o sender to (dflt a.ro .nil) (← withBytes a.k a.msg copy (dflt a.mo .nil) intl)
-def SendMessageAt (a : MailCall) (w : World) (s : S) (y : R V) : Prop := ∀ mo, Arg a.mo .nil mo → ∀ ro, Arg a.ro .nil ro → Meth a.o "ehlo_or_helo_if_needed" [] w s y fun _ s => Prefix a.msg w s y fun p s =>
+def SendGivenAt (a : MailCall) (w : World) (s : S) (y : R V) : Prop := ∀ mo, Arg a.mo .nil mo → ∀ ro, Arg a.ro .nil ro → Meth a.o "ehlo_or_helo_if_needed" [] w s y fun _ s => Prefix a.msg w s y fun p s =>
   let Rest : V → V → S → Prop := fun sender to s => On (w.ask "copy.copy" [a.msg] s) y fun copy s => DelItem copy (.str (cs "Bcc")) w s y fun s => DelItem copy (.str (cs "Resent-Bcc")) w s y fun s => Intl a.k a.o sender to w s y fun intl s =>
     WithBytes a.k a.msg copy mo intl w s y fun r s => SendFlat a.o sender to ro r w s y
   let To : V → S → Prop := fun sender s => (a.to = .none → ToOf a.msg p w s y fun to s => Rest sender to s) ∧ (¬a.to = .none → Rest sender a.to s)
   (a.sender = .none → SenderOf a.msg p w s y To) ∧ (¬a.sender = .none → To a.sender s)
-theorem sendMessage_iff {a w s y} : SendMessageAt a w s y ↔ y = sendMessage a w s := by
-  unfold SendMessageAt sendMessage; repeat rw [one_iff fun _ => arg_iff]
+theorem sendGiven_iff {a w s y} : SendGivenAt a w s y ↔ y = sendGiven a w s := by
+  unfold SendGivenAt sendGiven; repeat rw [one_iff fun _ => arg_iff]
   sl0
   refine meth_iff fun _ _ => prefix_iff fun p _ => ?_
   have rest : ∀ sender to s, (On (w.ask "copy.copy" [a.msg] s) y fun copy s => DelItem copy (.str (cs "Bcc")) w s y fun s => DelItem copy (.str (cs "Resent-Bcc")) w s y fun s => Intl a.k a.o sender to w s y fun intl s =>
@@ -288,4 +292,18 @@ theorem sendMessage_iff {a w s y} : SendMessageAt a w s y ↔ y = sendMessage a 
       Then (delItem copy (.str (cs "Resent-Bcc")) w s) fun _ s => Then (intlM a.k a.o sender to w s) fun intl s => Then (withBytes a.k a.msg copy (dflt a.mo .nil) intl w s) fun r s => sendFlat a.o sender to (dflt a.ro .nil) r w s := fun _ _ _ =>
     on_iff fun _ _ => delItem_iff fun _ _ => delItem_iff fun _ _ => intl_iff fun _ _ => withBytes_iff fun _ _ => sendFlat_iff
   exact if_iff (senderOf_iff fun _ _ => if_iff (toOf_iff fun _ _ => rest _ _ _) (rest _ _ _)) (if_iff (toOf_iff fun _ _ => rest _ _ _) (rest _ _ _))
+/-- A call of send_message: from_addr and to_addrs can be left out, too. -/
+structure MsgCall where
+  k : Kinds
+  o : V
+  msg : V
+  sender : Option V := none
+  to : Option V := none
+  mo : Option V := none
+  ro : Option V := none
+def sendMessage (a : MsgCall) : M V := sendGiven { k := a.k, o := a.o, sender := dflt a.sender .none, to := dflt a.to .none, msg := a.msg, mo := a.mo, ro := a.ro }
+/-- The law for the addresses as they are given or, when left out, None -/
+def SendMessageAt (a : MsgCall) (w : World) (s : S) (y : R V) : Prop := ∀ sender, Arg a.sender .none sender → ∀ to, Arg a.to .none to → SendGivenAt { k := a.k, o := a.o, sender := sender, to := to, msg := a.msg, mo := a.mo, ro := a.ro } w s y
+theorem sendMessage_iff {a w s y} : SendMessageAt a w s y ↔ y = sendMessage a w s := by
+  unfold SendMessageAt sendMessage; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; exact sendGiven_iff
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl

@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Sl.Conn
 
-/-! Lib/smtplib.py: the commands of SMTP: helo, ehlo, has_extn, help, rset, _rset, noop, mail, rcpt, data, verify, expn, ehlo_or_helo_if_needed (:441-639) -/
+/-! Lib/smtplib.py: the commands of SMTP: helo, ehlo, has_extn, help, rset, _rset, noop, mail, rcpt, data, verify, expn, ehlo_or_helo_if_needed (:442-621) -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl
 
@@ -234,31 +234,31 @@ def OptText {β : Type} (k : Kinds) (opts : V) (w : World) (s : S) (y : R β) (K
 theorem optText_iff {β : Type} {c p w s} {y : R β} {K} {k : T → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : OptText c p w s y K ↔ y = Then (optText c p w s) k := by
   unfold OptText optText; simp only [bind_run, then_then, pure_run, then_ok]; exact iterJ_iff fun _ _ => joinSp_iff fun _ => h _ _
 /-- `self.putcmd(cmd, "from:%s%s" % (quoteaddr(a), opts)); return self.getreply()` -/
-def putAddr (o : V) (cmd pre : String) (a : V) (opts : T) : M V := do
-  let p ← readP o "putcmd"; let q ← strM (← quoteaddr a); let _ ← callV p [st cmd, .str (cs pre ++ (q ++ opts))]; meth o "getreply"
-def PutAddr (o : V) (cmd pre : String) (a : V) (opts : T) (w : World) (s : S) (y : R V) : Prop := ReadP o "putcmd" w s y fun p s => Quoted a w s y fun q s => Str q w s y fun q s =>
+def putAddr (k : Kinds) (o : V) (cmd pre : String) (a : V) (opts : T) : M V := do
+  let p ← readP o "putcmd"; let q ← strM (← quoteaddr k a); let _ ← callV p [st cmd, .str (cs pre ++ (q ++ opts))]; meth o "getreply"
+def PutAddr (k : Kinds) (o : V) (cmd pre : String) (a : V) (opts : T) (w : World) (s : S) (y : R V) : Prop := ReadP o "putcmd" w s y fun p s => Quoted k a w s y fun q s => Str q w s y fun q s =>
   Called p [.str (cs cmd), .str (cs pre ++ (q ++ opts))] [] w s y fun _ s => Meth o "getreply" [] w s y fun r s => y = (.ok r, s)
-theorem putAddr_iff {o c p a t w s y} : PutAddr o c p a t w s y ↔ y = putAddr o c p a t w s := by unfold PutAddr putAddr; simp only [bind_run]; exact readP_iff fun _ _ => quoted_iff fun _ _ => by sl
+theorem putAddr_iff {k o c p a t w s y} : PutAddr k o c p a t w s y ↔ y = putAddr k o c p a t w s := by unfold PutAddr putAddr; simp only [bind_run]; exact readP_iff fun _ _ => quoted_iff fun _ _ => by sl
 abbrev MailArgs := Kinds × V × V × Option V
 theorem noStop_all {α : Type} {a : R α} {Q : R α → Prop} : (∀ z, NoStop a z → Q z) ↔ Q (noStop a) := one_iff (c := noStop a) fun _ => noStop_iff
 def mailA (a : MailArgs) : M V := do
   let (k, o, sender, opts) := a; let opts := dflt opts .nil
-  let go : M V := do let t ← optText k opts; putAddr o "mail" "from:" sender t
+  let go : M V := do let t ← optText k opts; putAddr k o "mail" "from:" sender t
   if (← wanted o opts) = true then do
     let l ← iterB (k.see opts)
     if (← noStopM (anyUtf8 l)) = true then do
       if (← truthM (← meth o "has_extn" [st "smtputf8"])) = true then do let _ ← setV o "command_encoding" (st "utf-8"); go else raise noUtf8X
     else go
-  else putAddr o "mail" "from:" sender []
+  else putAddr k o "mail" "from:" sender []
 /-- A StopIteration that comes out of the generator is a RuntimeError. -/
 def MailAt (a : MailArgs) (w : World) (s : S) (y : R V) : Prop := ∀ opts, Arg a.2.2.2 .nil opts →
-  let Go : S → Prop := fun s => OptText a.1 opts w s y fun t s => PutAddr a.2.1 "mail" "from:" a.2.2.1 t w s y
+  let Go : S → Prop := fun s => OptText a.1 opts w s y fun t s => PutAddr a.1 a.2.1 "mail" "from:" a.2.2.1 t w s y
   Wanted a.2.1 opts w s y fun b s => (b = true → IterB (a.1.see opts) w s y fun l s => ∀ x, AnyUtf8 w x l s → ∀ z, NoStop x z → On z y fun b s =>
       (b = true → Meth a.2.1 "has_extn" [.str (cs "smtputf8")] w s y fun h s => Truth h w s y fun b s => (b = true → Put a.2.1 "command_encoding" (.str (cs "utf-8")) w s y fun s => Go s) ∧ (¬b = true → y = (.error (smtpX "SMTPNotSupportedError" (cs "SMTPUTF8 not supported by server")), s))) ∧ (¬b = true → Go s)) ∧
-    (¬b = true → PutAddr a.2.1 "mail" "from:" a.2.2.1 [] w s y)
+    (¬b = true → PutAddr a.1 a.2.1 "mail" "from:" a.2.2.1 [] w s y)
 theorem mail_iff {a w s y} : MailAt a w s y ↔ y = mailA a w s := by
   unfold MailAt mailA noUtf8X; rw [one_iff fun _ => arg_iff]
-  have go : ∀ s, (OptText a.1 (dflt a.2.2.2 .nil) w s y fun t s => PutAddr a.2.1 "mail" "from:" a.2.2.1 t w s y) ↔ y = (do let t ← optText a.1 (dflt a.2.2.2 .nil); putAddr a.2.1 "mail" "from:" a.2.2.1 t : M V) w s := fun s => by
+  have go : ∀ s, (OptText a.1 (dflt a.2.2.2 .nil) w s y fun t s => PutAddr a.1 a.2.1 "mail" "from:" a.2.2.1 t w s y) ↔ y = (do let t ← optText a.1 (dflt a.2.2.2 .nil); putAddr a.1 a.2.1 "mail" "from:" a.2.2.1 t : M V) w s := fun s => by
     rw [bind_run]; exact optText_iff fun _ _ => putAddr_iff
   simp only [one_iff fun _ => anyUtf8_iff, noStop_all]
   rw [bind_run]
@@ -271,9 +271,9 @@ theorem mail_iff {a w s y} : MailAt a w s y ↔ y = mailA a w s := by
   exact go _
 def rcptA (a : MailArgs) : M V := do
   let (k, o, recip, opts) := a; let opts := dflt opts .nil
-  if (← wanted o opts) = true then do let t ← optText k opts; putAddr o "rcpt" "to:" recip t else putAddr o "rcpt" "to:" recip []
+  if (← wanted o opts) = true then do let t ← optText k opts; putAddr k o "rcpt" "to:" recip t else putAddr k o "rcpt" "to:" recip []
 def RcptAt (a : MailArgs) (w : World) (s : S) (y : R V) : Prop := ∀ opts, Arg a.2.2.2 .nil opts → Wanted a.2.1 opts w s y fun b s =>
-  (b = true → OptText a.1 opts w s y fun t s => PutAddr a.2.1 "rcpt" "to:" a.2.2.1 t w s y) ∧ (¬b = true → PutAddr a.2.1 "rcpt" "to:" a.2.2.1 [] w s y)
+  (b = true → OptText a.1 opts w s y fun t s => PutAddr a.1 a.2.1 "rcpt" "to:" a.2.2.1 t w s y) ∧ (¬b = true → PutAddr a.1 a.2.1 "rcpt" "to:" a.2.2.1 [] w s y)
 theorem rcpt_iff {a w s y} : RcptAt a w s y ↔ y = rcptA a w s := by
   unfold RcptAt rcptA; rw [one_iff fun _ => arg_iff]; dsimp only; rw [bind_run]
   refine wanted_iff fun _ _ => ?_

@@ -76,7 +76,7 @@ Lib/unittest/mock.py	1399	1410	_patch.decorate_class	decorate_class(self, klass)
 Lib/unittest/mock.py	1414	1425	_patch.decoration_helper	decoration_helper(self, patched, args, keywargs)	modelled	unittest-mock-patch-wrap	
 Lib/unittest/mock.py	1428	1442	_patch.decorate_callable	decorate_callable(self, func)	modelled	unittest-mock-patch-wrap	
 Lib/unittest/mock.py	1445	1459	_patch.decorate_async_callable	decorate_async_callable(self, func)	modelled	unittest-mock-patch-wrap	
-Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo		withdrawn: A name that cannot be hashed and is an object ({1}, an object with __hash__ = None, a tuple with one in it): unhashed answers none for .obj, so the law wants "attribute name must be string, not 'set'"; 3.15.2 says "cannot use 'set' as a dict key (unhashable type: 'set')" when __dict__ is a dict. The entry says the latter of every such name. Kinds needs hashability of an object; the difftest never gives one; entries were unittest-mock-patch-run
+Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo	unittest-mock-patch-run	awaiting re-review: mended after the review of 2026-12-29 (lean/PyLean/TextLibs/Ut)
 Lib/unittest/mock.py	1486	1642	_patch.__enter__	__enter__(self)	modelled	unittest-mock-patch-run	
 Lib/unittest/mock.py	1644	1666	_patch.__exit__	__exit__(self, *exc_info)	modelled	unittest-mock-patch-run	
 Lib/unittest/mock.py	1669	1673	_patch.start	start(self)	modelled	unittest-mock-patch-run	

@@ -289,7 +289,7 @@ theorem saySep_iff {β : Type} {c n d w s} {y : R β} {K} {k : Unit → S → R 
   unfold SaySep saySep; simp only [bind_run, then_then]; exact streamF_iff fun _ _ => orClass_iff fun _ => do_iff h
 /-- `a, b = v` -/
 def few2 (n : Nat) : X := valueX (cs "not enough values to unpack (expected 2, got " ++ (Bd.num n ++ cs ")"))
-def many2 (v : V) (n : Nat) : X := valueX (cs "too many values to unpack (expected 2" ++ ((match v with | .cons _ _ | .dict _ => cs ", got " ++ Bd.num n | _ => []) ++ cs ")"))
+def many2 (v : V) (n : Nat) : X := valueX (cs "too many values to unpack (expected 2" ++ ((match v with | .dict (.cons (.meth _) _) => [] | .cons _ _ | .dict _ => cs ", got " ++ Bd.num n | _ => []) ++ cs ")"))
 def twoOf (v : V) (l : List V) : M (V × V) := match l with | [a, b] => return (a, b) | l => raise (if l.length < 2 then few2 l.length else many2 v l.length)
 def unpackTwo (v : V) : M (V × V) := match itemsU v with
   | some l => twoOf v l

@@ -156,7 +156,7 @@ def ncNaW (a b n : V) : World := ⟨fun c s => ((match c.args with
   | [.obj k, .str x] => if x = cs "_mock_new_name" then .ok (if k = 1 then a else b) else if x = cs "_mock_new_parent" then .ok (if k = 1 then .obj 2 else .none) else .ok n
   | _ => ok), s.attrs), fun _ _ => ([], none)⟩
 /-- The type of each object is C, but that of 9 is a subclass of str with the text n in it. -/
-def kj : Kinds := ⟨fun _ => cs "C", fun n => if n = 9 then some (st "n") else none⟩
+def kj : Kinds := { name := fun _ => cs "C", base := fun n => if n = 9 then some (st "n") else none }
 theorem mockName_wrong {p} (w) (d : (seen clNs (p kj me1 5 w ab)).isSome = true ∧ (seen clNs (mockNameN kj me1 5 w ab)).isSome = true ∧ seen clNs (p kj me1 5 w ab) ≠ seen clNs (mockNameN kj me1 5 w ab)) : ¬MockNameL p := fun L =>
   loop_wrong (p := fun n _ => p kj me1 n) climb_iff clNs 5 none w ab d (L kj me1)
 def renamedTo (f : V → V) (m : Nat → World → S → Option (R V)) (n : Nat) (w : World) (s : S) : Option (R V) := (m n w s).map fun r => (match r.1 with | .ok v => .ok (f v) | .error e => .error e, r.2)
@@ -171,7 +171,7 @@ theorem mockName_wrong4 : ¬MockNameL (fun k a => renamedTo (fun v => if v = st 
 /-- The world of one mock without a parent, whose name is an object -/
 def ncOne (n : V) : World := ⟨fun c s => ((match c.args with | [_, .str x] => if x = cs "_mock_name" then .ok n else if x = cs "_mock_new_parent" then .ok .none else .ok (st "") | _ => .ok (.bool true)), s.attrs), fun _ _ => ([], none)⟩
 /-- Each object is called a list in the error of join. -/
-theorem mockName_wrong5 : ¬MockNameL (fun _ => mockNameN ⟨fun _ => cs "list", fun _ => none⟩) := mockName_wrong (ncOne (.obj 8)) (by decide +kernel)
+theorem mockName_wrong5 : ¬MockNameL (fun _ => mockNameN { name := fun _ => cs "list" }) := mockName_wrong (ncOne (.obj 8)) (by decide +kernel)
 /-- An instance of a subclass of str is no text for join. -/
 theorem mockName_wrong6 : ¬MockNameL (fun k => mockNameN { k with base := fun _ => none }) := mockName_wrong (ncOne (.obj 9)) (by decide +kernel)
 def MockReprL (p : V → M V) : Prop := Obeys MockReprAt p

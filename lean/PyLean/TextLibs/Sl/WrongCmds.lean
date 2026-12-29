@@ -67,25 +67,28 @@ theorem noop_wrong3 : ¬NoopL (fun o => meth o "docmd" [st "noop", st ""]) := no
 
 /-! ### mail, rcpt, data -/
 def mlW (h : A := yes) (es : V := .bool true) : World := slW [("does_esmtp", .ok es)] [("has_extn", [h]), ("getreply", [rep 250]), ("email.utils.parseaddr", [.ok (V.list [st "", st "a@b"])])]
-def mlA (l : Option (List V)) : MailArgs := (k0, me1, st "a@b", l.map V.list)
+def mlA (l : Option (List V)) (a : V := st "a@b") : MailArgs := (k1, me1, a, l.map V.list)
 def MailL (p : MailArgs → M V) : Prop := Obeys MailAt p
 theorem mail_wrong {p : MailArgs → M V} (l w) (d : look [] (p (mlA l) w s0) ≠ look [] (mailA (mlA l) w s0)) : ¬MailL p := not_obeys (f := mailA) (fun _ _ _ _ => mail_iff) [] _ w s0 d
 theorem mail_wrong1 : ¬MailL (fun a => mailA (a.1, a.2.1, a.2.2.1, none)) := mail_wrong (some [st "size=5"]) mlW (by decide +kernel)
 /-- The options are sent to a server without ESMTP. -/
-theorem mail_wrong2 : ¬MailL (fun a => do let t ← optText a.1 (dflt a.2.2.2 .nil); putAddr a.2.1 "mail" "from:" a.2.2.1 t) := mail_wrong (some [st "size=5"]) (mlW yes (.bool false)) (by decide +kernel)
+theorem mail_wrong2 : ¬MailL (fun a => do let t ← optText a.1 (dflt a.2.2.2 .nil); putAddr a.1 a.2.1 "mail" "from:" a.2.2.1 t) := mail_wrong (some [st "size=5"]) (mlW yes (.bool false)) (by decide +kernel)
 theorem mail_wrong3 : ¬MailL (fun a => faked (fun c => decide (target c = cs "has_extn")) yes (mailA a)) := mail_wrong (some [st "SMTPUTF8"]) (mlW no) (by decide +kernel)
 theorem mail_wrong4 : ¬MailL (fun a => noSet "command_encoding" (mailA a)) := mail_wrong (some [st "SMTPUTF8"]) mlW (by decide +kernel)
 theorem mail_wrong5 : ¬MailL (fun a => rcptA a) := mail_wrong none mlW (by decide +kernel)
 theorem mail_wrong6 : ¬MailL (fun a => lost (mailA a)) := mail_wrong none mlW (by decide +kernel)
+/-- `"from:%s" % quoteaddr(sender)` with str(sender) in it, for a sender that is a tuple of one member -/
+theorem mail_wrong7 : ¬MailL (fun a => mailA (k0, a.2)) := not_obeys (f := mailA) (fun _ _ _ _ => mail_iff) [] (mlA none (.obj 7)) stripW s0 (by decide +kernel)
 def RcptL (p : MailArgs → M V) : Prop := Obeys RcptAt p
 theorem rcpt_wrong {p : MailArgs → M V} (l w) (d : look [] (p (mlA l) w s0) ≠ look [] (rcptA (mlA l) w s0)) : ¬RcptL p := not_obeys (f := rcptA) (fun _ _ _ _ => rcpt_iff) [] _ w s0 d
 theorem rcpt_wrong1 : ¬RcptL (fun a => rcptA (a.1, a.2.1, a.2.2.1, none)) := rcpt_wrong (some [st "notify=never"]) mlW (by decide +kernel)
-theorem rcpt_wrong2 : ¬RcptL (fun a => do let t ← optText a.1 (dflt a.2.2.2 .nil); putAddr a.2.1 "rcpt" "to:" a.2.2.1 t) := rcpt_wrong (some [st "notify=never"]) (mlW yes (.bool false)) (by decide +kernel)
+theorem rcpt_wrong2 : ¬RcptL (fun a => do let t ← optText a.1 (dflt a.2.2.2 .nil); putAddr a.1 a.2.1 "rcpt" "to:" a.2.2.1 t) := rcpt_wrong (some [st "notify=never"]) (mlW yes (.bool false)) (by decide +kernel)
 theorem rcpt_wrong3 : ¬RcptL (fun a => mailA a) := rcpt_wrong none mlW (by decide +kernel)
 theorem rcpt_wrong4 : ¬RcptL (fun a => lost (rcptA a)) := rcpt_wrong none mlW (by decide +kernel)
+theorem rcpt_wrong5 : ¬RcptL (fun a => rcptA (k0, a.2)) := not_obeys (f := rcptA) (fun _ _ _ _ => rcpt_iff) [] (mlA none (.obj 7)) stripW s0 (by decide +kernel)
 def DataL (p : Kinds × V × V → M V) : Prop := Obeys DataAt p
 def daW (c : Int) : World := slW [("debuglevel", .ok (.int 0))] [("getreply", [rep c, rep 250]), ("SMTPDataError", [exn "SMTPDataError"])]
-theorem data_wrong {p : Kinds × V × V → M V} (c : Int) (m : V) (d : look [] (p (k0, me1, m) (daW c) s0) ≠ look [] (dataM (k0, me1, m) (daW c) s0)) : ¬DataL p := not_obeys (f := dataM) (fun _ _ _ _ => data_iff) [] _ _ s0 d
+theorem data_wrong {p : Kinds × V × V → M V} (c : Int) (m : V) (d : look [] (p (k1, me1, m) (daW c) s0) ≠ look [] (dataM (k1, me1, m) (daW c) s0)) : ¬DataL p := not_obeys (f := dataM) (fun _ _ _ _ => data_iff) [] _ _ s0 d
 /-- The periods are not quoted. -/
 theorem data_wrong1 : ¬DataL (fun a => giving "send" (fun _ => [bytesV (cs ".\r\n.\r\n")]) (dataM a)) := data_wrong 354 (st ".\n") (by decide +kernel)
 /-- A line end is put behind each message. -/
@@ -95,16 +98,18 @@ theorem data_wrong3 : ¬DataL (fun a => faked (fun c => decide (target c = cs "g
 theorem data_wrong4 : ¬DataL (fun a => match rawIn a.2.2 with | some t => dataM (a.1, a.2.1, bytesV (fixEols t)) | none => dataM a) := data_wrong 354 (bytesV (cs "a\nb")) (by decide +kernel)
 theorem data_wrong5 : ¬DataL (fun a => lost (dataM a)) := data_wrong 354 (st "a") (by decide +kernel)
 theorem data_wrong6 : ¬DataL (fun a => passes "UnicodeEncodeError" (dataM a)) := data_wrong 354 (st "é") (by decide +kernel)
+/-- A memoryview is a TypeError. -/
+theorem data_wrong7 : ¬DataL (fun a => dataM ({ a.1 with buf := fun _ => none }, a.2)) := data_wrong 354 (.obj 6) (by decide +kernel)
 
 /-! ### verify, expn, ehlo_or_helo_if_needed -/
 def VerifyL (cmd : String) (p : V × V → M V) : Prop := Obeys (fun a => VerifyAt cmd a.1 a.2) p
 def verifyA (cmd : String) (a : V × V) : M V := verifyM cmd a.1 a.2
 theorem verify_wrong {cmd : String} {p : V × V → M V} (d : look [] (p (me1, st "a@b") mlW s0) ≠ look [] (verifyA cmd (me1, st "a@b") mlW s0)) : ¬VerifyL cmd p := not_obeys (f := verifyA cmd) (fun _ _ _ _ => verify_iff) [] _ _ s0 d
 theorem verify_wrong1 : ¬VerifyL "vrfy" (verifyA "expn") := verify_wrong (by decide +kernel)
-theorem verify_wrong2 : ¬VerifyL "vrfy" (fun a => do let p ← readP a.1 "putcmd"; let q ← quoteaddr a.2; let _ ← callV p [st "vrfy", q]; meth a.1 "getreply") := verify_wrong (by decide +kernel)
+theorem verify_wrong2 : ¬VerifyL "vrfy" (fun a => do let p ← readP a.1 "putcmd"; let q ← quoteaddr k0 a.2; let _ ← callV p [st "vrfy", q]; meth a.1 "getreply") := verify_wrong (by decide +kernel)
 theorem verify_wrong3 : ¬VerifyL "vrfy" (fun a => lost (verifyA "vrfy" a)) := verify_wrong (by decide +kernel)
 theorem expn_wrong1 : ¬VerifyL "expn" (verifyA "vrfy") := verify_wrong (by decide +kernel)
-theorem expn_wrong2 : ¬VerifyL "expn" (fun a => do let p ← readP a.1 "putcmd"; let q ← quoteaddr a.2; let _ ← callV p [st "expn", q]; meth a.1 "getreply") := verify_wrong (by decide +kernel)
+theorem expn_wrong2 : ¬VerifyL "expn" (fun a => do let p ← readP a.1 "putcmd"; let q ← quoteaddr k0 a.2; let _ ← callV p [st "expn", q]; meth a.1 "getreply") := verify_wrong (by decide +kernel)
 theorem expn_wrong3 : ¬VerifyL "expn" (fun a => lost (verifyA "expn" a)) := verify_wrong (by decide +kernel)
 def IfNeededL (p : V → M V) : Prop := Obeys IfNeededAt p
 def inW (h e : V) (a b : Int) : World := slW [("helo_resp", .ok h), ("ehlo_resp", .ok e)] [("ehlo", [rep a]), ("helo", [rep b]), ("SMTPHeloError", [exn "SMTPHeloError"])]

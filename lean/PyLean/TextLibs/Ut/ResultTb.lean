@@ -10,7 +10,7 @@ open PyLean.TextLibs.Bd (T)
 /-! ### _exc_info_to_string (:185-208) -/
 def fewX (n : Nat) : X := valueX (cs "not enough values to unpack (expected 3, got " ++ (Bd.num n ++ cs ")"))
 /-- A tuple, a list and a dict say how many they have. -/
-def manyX (v : V) (n : Nat) : X := valueX (cs "too many values to unpack (expected 3" ++ ((match v with | .cons _ _ | .dict _ => cs ", got " ++ Bd.num n | _ => []) ++ cs ")"))
+def manyX (v : V) (n : Nat) : X := valueX (cs "too many values to unpack (expected 3" ++ ((match v with | .dict (.cons (.meth _) _) => [] | .cons _ _ | .dict _ => cs ", got " ++ Bd.num n | _ => []) ++ cs ")"))
 def unpackX (v : V) : X := typeX (cs "cannot unpack non-iterable " ++ (typeName v ++ cs " object"))
 /-- `a, b, c = l` for the members l of v -/
 def three (v : V) (l : List V) : M (V × V × V) := match l with | [a, b, c] => return (a, b, c) | l => raise (if l.length < 3 then fewX l.length else manyX v l.length)

@@ -18,15 +18,14 @@ def goEnd (o builtins target name original : V) (loc : Bool) : M V := do
     if (← isA "isinstance" [target, cls "ModuleType"]) = true then do let _ ← setV o "create" (.bool true); fin else fin
   else fin
 /-- `d[n]` for d = `target.__dict__`: a dict, or an object that is asked (that of a class is a mappingproxy). An instance of a subclass of str is found by its text. The text of the KeyError is not looked at by get_original. -/
-def noHashX (outer t : T) : X := typeX (cs "cannot use '" ++ (outer ++ (cs "' as a dict key (unhashable type: '" ++ (cut200 t ++ cs "')"))))
 def ownItem (c : Kinds) (d n : V) : M V := match inner d with
-  | .dict l => (match unhashed c (c.see n) with
-    | some t => raise (noHashX (c.of n) t)
+  | .dict l => (match hashOf c n with
+    | some e => raise (keyFail c n e)
     | none => (match (pairsOf l).find? fun p => sameV (c.see p.1) (c.see n) with | some p => return p.2 | none => raise (builtinX "KeyError" ["LookupError"])))
   | _ => if plain d = true then raise (noKeyX d) else call "[]" [d, n]
 def OwnItem (c : Kinds) (d n : V) (w : World) (s : S) (y : R V) (K : V → S → Prop) : Prop :=
-  (∀ l, inner d = .dict l → (∀ t, unhashed c (c.see n) = some t → y = (.error (builtinX "TypeError" [] (cs "cannot use '" ++ (c.of n ++ (cs "' as a dict key (unhashable type: '" ++ (cut200 t ++ cs "')"))))), s)) ∧
-    (unhashed c (c.see n) = none → (∀ p, (pairsOf l).find? (fun p => sameV (c.see p.1) (c.see n)) = some p → K p.2 s) ∧ ((pairsOf l).find? (fun p => sameV (c.see p.1) (c.see n)) = none → y = (.error (builtinX "KeyError" ["LookupError"]), s)))) ∧
+  (∀ l, inner d = .dict l → (∀ e, hashOf c n = some e → KeyFails c n e s y) ∧
+    (hashOf c n = none → (∀ p, (pairsOf l).find? (fun p => sameV (c.see p.1) (c.see n)) = some p → K p.2 s) ∧ ((pairsOf l).find? (fun p => sameV (c.see p.1) (c.see n)) = none → y = (.error (builtinX "KeyError" ["LookupError"]), s)))) ∧
   ((∀ l, inner d ≠ .dict l) → (plain d = true → y = (.error (noKeyX d), s)) ∧ (¬plain d = true → On (w.ask "[]" [d, n] s) y K))
 theorem ownItem_iff {c d a w s y K} {k : V → S → R V} (h : ∀ v s, K v s ↔ y = k v s) : OwnItem c d a w s y K ↔ y = Then (ownItem c d a w s) k := by
   unfold OwnItem ownItem
@@ -36,8 +35,8 @@ theorem ownItem_iff {c d a w s y K} {k : V → S → R V} (h : ∀ v s, K v s �
     refine Iff.trans ⟨fun g => g.1 l rfl, fun g => ⟨fun _ p => (by cases p; exact g), fun n => absurd rfl (n l)⟩⟩ ?_
     dsimp only
     rw [opt_iff]
-    cases unhashed c (c.see a) with
-    | some t => exact Iff.rfl
+    cases hashOf c a with
+    | some t => exact keyFails_iff
     | none =>
       dsimp only; rw [opt_iff]
       cases (pairsOf l).find? fun p => sameV (c.see p.1) (c.see a) with

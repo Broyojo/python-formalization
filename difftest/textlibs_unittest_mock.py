@@ -5,6 +5,7 @@
 The worlds, objects and names are those of textlibs_unittest.py and textlibs_unittest_rest.py: the real function runs with isinstance, issubclass, type, partial, exec, the functions of inspect and the other functions of the module as calls of the outside.
 """
 
+import array
 import builtins
 import re
 import sys
@@ -80,7 +81,7 @@ class Tuples(tuple):
 
 def kinded(cls, w, *a, **k):
     """An object whose class has a name of its own"""
-    x = type(w.rng.choice(KIND_NAMES), (cls,), {})(w, *a, **k)
+    x = type(w.rng.choice(KIND_NAMES), (cls,), {"__module__": w.rng.choice(["m.n", "é", "builtins", "__main__", None])})(w, *a, **k)
     if hasattr(w, "kinds"):
         w.kinds.setdefault(x.n, (x, None))
     return x
@@ -88,14 +89,83 @@ def kinded(cls, w, *a, **k):
 
 def with_kinds(w):
     w.kinds = getattr(w, "kinds", {})
-    w.more = lambda: {"kinds": [[n, type(x).__name__, None if base is None else [val_open(tuple(base) if isinstance(x, tuple) else base)]] for n, (x, base) in w.kinds.items()], "back": getattr(w, "back", [])}
+    w.more = lambda: {"kinds": [[n, "array.array" if type(x) is array.array else type(x).__name__, None if base is None else [val_open(tuple(base) if isinstance(x, tuple) else base)], full_name(type(x)), buffer_of(x), hash_of(x)] for n, (x, base) in w.kinds.items()], "back": getattr(w, "back", [])}
+
+
+class Raws(bytes):
+    """An instance of a subclass of bytes"""
+
+    def __new__(cls, w, t):
+        w.n += 1
+        x = bytes.__new__(cls, t)
+        x.n, x.w = w.n, w
+        w.kinds[x.n] = x, None
+        return x
+
+    __str__ = lambda self: self.w.call("str", (self,), {}, lambda w: U.P.word(w.rng))
+    __repr__ = lambda self: self.w.call("repr", (self,), {}, lambda w: U.P.word(w.rng))
+    __format__ = lambda self, spec: self.w.call("format", (self,), {}, lambda w: U.P.word(w.rng))
+    __iter__ = lambda self: iter(self.w.call("iter", (self,), {}, lambda w: list(bytes(self))))
+    __len__ = lambda self: self.w.call("len", (self,), {}, lambda w: w.rng.randrange(4))
+    __bool__ = lambda self: self.w.call("bool", (self,), {}, lambda w: w.rng.random() < .5)
+
+
+BUFFERS = {}
+
+
+def buffer(w, b):
+    """An object with the bytes b in it that is no bytes and no bytearray"""
+    x = w.rng.choice([lambda: Raws(w, b), lambda: memoryview(b), lambda: memoryview(bytearray(b)), lambda: array.array("B", b)])()
+    if type(x) is not Raws:
+        w.n += 1
+        w.kinds[w.n] = x, None
+        BUFFERS[id(x)] = w.n, x
+    return x
+
+
+def full_name(t):
+    """What %T writes: the module stands before the name, unless it is builtins or __main__ or no text"""
+    m = t.__dict__.get("__module__")
+    return t.__qualname__ if type(m) is not str or m in ("builtins", "__main__") else m + "." + t.__qualname__
+
+
+def buffer_of(x):
+    try:
+        return [bytes(memoryview(x)).decode("latin-1")]
+    except TypeError:
+        return None
+
+
+def hash_of(x):
+    """What hash() raises; it is no call of the outside"""
+    try:
+        hash(x)
+    except Exception as e:
+        return [[k.__name__ for k in type(e).__mro__], str(e)]
+    return None
+
+
+class OwnTypeError(TypeError):
+    pass
+
+
+def bad_hash(cls, w, *a):
+    """An object that cannot be hashed: its class has no hash(), or one that raises"""
+    e = w.rng.choice([None, None, None, TypeError("odd é"), OwnTypeError("own"), ValueError("v"), *([] if cls is Texts else [KeyError("k"), AttributeError("a")])])
+
+    def fails(self):
+        raise e
+    c = type(w.rng.choice(KIND_NAMES + ["set"]), (cls,), {"__hash__": e and fails, "__module__": w.rng.choice(["m.n", "builtins", "__main__"])})
+    x = c(w, *a)
+    w.kinds.setdefault(x.n, (x, None))
+    return x
 
 
 def val(x):
-    if issubclass(type(x), (Texts, Tuples)):
+    if issubclass(type(x), (Texts, Tuples, Raws)):
         return {"o": x.n}
-    if type(x) is bytearray:
-        return [{"m": "bytearray"}, x.decode("latin-1")]
+    if type(x) in (memoryview, array.array):
+        return {"o": BUFFERS[id(x)][0]}
     if issubclass(type(x), Failed):       # an exception that is an object of the test: with its number
         return {"d": [{"i": x.n}, [k.__name__ for k in type(x).__mro__], str(x)]}
     if x is NotImplemented:
@@ -1401,7 +1471,7 @@ op_pdInner, op_pdInnerA = inner("decorate_callable"), inner("decorate_async_call
 def odd_object(w):
     """No text: bytes, a new kind of object, a list, a class, DEFAULT"""
     r = w.rng
-    return r.choice([None, 5, True, b"test", b"", bytearray(b"a"), kinded(Ob, w), kinded(Ob, w), kinded(Ob, w), lis(w, "test"), {}, {"a": 1}, int, M.DEFAULT])
+    return r.choice([None, 5, True, b"test", b"", bytearray(b"a"), kinded(Ob, w), kinded(Ob, w), kinded(Ob, w), (bytes, "te"), lis(w, "test"), {}, {"a": 1}, int, M.DEFAULT])
 
 
 def a_prefix(w):
@@ -2238,7 +2308,7 @@ op_paInner, op_paInnerA = patched_run("decorate_callable"), patched_run("decorat
 def an_attr(w):
     """A name that None, an int or a text has itself is a limit of the entry"""
     own = [] if getattr(w, "bare", False) else ["__doc__", "__annotations__", "__module__"]
-    return w.rng.choice([*["a", "é", "open", *own] * 9, "", Texts(w, w.rng.choice(["a", "é"])), Texts(w, "zz"), (1,), (), ("a", {}), (lis(w), 1), (b"m", "a"), (bytearray(b"a"),), odd_object(w), odd_object(w), odd_object(w), odd_object(w)])
+    return w.rng.choice([*["a", "é", "open", *own] * 9, "", Texts(w, w.rng.choice(["a", "é"])), Texts(w, "zz"), (1,), (), ("a", {}), (lis(w), 1), (b"m", "a"), (bytearray(b"a"),), bytearray(b"a"), (bytes, "a"), bad_hash(Ob, w), bad_hash(Texts, w, "a"), ("a", bad_hash(Ob, w)), Tuples(w, (lis(w),)), odd_object(w), odd_object(w), odd_object(w), odd_object(w)])
 
 
 def bare(w, x):
