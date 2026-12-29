@@ -31,7 +31,8 @@ def is_a(x, c):
 
 SEEN = collections.Counter()
 os_val = Q0.val
-SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary, C.ExpatParser, C.Marshaller, C.Unmarshaller, C.GzipDecodedResponse)
+SELVES = (C.ProtocolError, C.Fault, C.DateTime, C.Binary, C.ExpatParser, C.Marshaller, C.Unmarshaller, C.GzipDecodedResponse, C.MultiCall)
+MADE_OF = (C._MultiCallMethod, C._Method, C.MultiCallIterator)
 STACK, MADE = [None], [False]
 
 
@@ -44,6 +45,8 @@ def val(x):
         return {"o": x.n}
     if MADE[0] and type(x) in (C.DateTime, C.Binary):
         return val(New(x))
+    if type(x) in MADE_OF:
+        return [{"m": type(x).__name__}, *(val(v) for v in vars(x).values())]
     if type(x) is Function:
         return {"m": x.name}
     if type(x) is Module:
@@ -846,6 +849,92 @@ OPS |= {"getparser": op_getparser, "dumpsG": op_dumpsG, "loads": op_loads, "gzip
 WEIGHTS |= {"getparser": 4, "dumpsG": 12, "loads": 2, "gzipDecode": 8}
 
 
+class Server(Tool):
+    """A server, or the results, which are asked for a member"""
+    system = property(lambda self: self.w.call(".system", (self,), {}, lambda w: Server(w) if w.rng.random() < .9 else part(w)))
+    append = Tool.method("append")
+
+    def multicall(self, *a):
+        return self.w.call("multicall", (self, *a), {}, results)
+
+    def __getitem__(self, i):
+        return self.w.call("[]", (self, i), {}, lambda w: item(w) if type(i) is not str else part(w))
+
+
+ITEM = ["results"]
+
+
+def part(w):
+    x = thing(w)
+    return Server(w) if type(x) is Thing else x
+
+
+def item(w):
+    r = w.rng
+    if r.random() < .4:
+        return {k: thing(w) for k in r.sample(["faultCode", "faultString", "faultCode", "faultString", "x"], r.randrange(1, 5))} | ({"faultCode": 1, "faultString": "m"} if r.random() < .5 else {})
+    return [thing(w) for _ in range(r.choice([0, 1, 1, 1, 2]))] if r.random() < .7 else Server(w) if r.random() < .6 else part(w)
+
+
+def results(w):
+    r = w.rng
+    l = [item(w) for _ in range(r.randrange(5))]
+    return l if r.random() < .6 else tuple(l) if r.random() < .5 else Server(w) if r.random() < .8 else r.choice([None, True, 5])
+
+
+def name(w):
+    return w.rng.choice(["a", "b.c", "", "é", "__len__"]) if w.rng.random() < .6 else held_in(w, thing(w))
+
+
+def calls(w):
+    """What __call_list is: a list of pairs, now and then something else"""
+    r = w.rng
+    return [(thing(w), tuple(thing(w) for _ in range(r.randrange(3)))) for _ in range(r.randrange(4))] if r.random() < .85 else Server(w) if r.random() < .6 else r.choice([None, 5, "a", {}, ()])
+
+
+def multi(c, fields, f, args, start_with=True):
+    """fields: the attributes, and what makes them"""
+    names = [n if n[0] != "_" else "_%s%s" % (c.__name__.lstrip("_"), n) for n in fields]
+
+    def op(w):
+        start(w)
+        r = w.rng
+        cl = type(r.choice(["Sub", "é", c.__name__]), (c,), {}) if c is C.MultiCall and r.random() < .5 else c
+        o = cl.__new__(cl)
+        if start_with:
+            for n, g in zip(names, fields.values()):
+                setattr(o, n, g(w))
+            if r.random() < .15:
+                w.sets = [(o, "self.", [lambda w: (lambda n, g: (n, g(w)))(*r.choice(list(zip(names, fields.values()))))])]
+        attrs = [["self.__class__.__name__", cl.__name__], *(["self." + n, val(v)] for n, v in vars(o).items())]
+        a = args(w)
+        kept = vars(o).get("_%s__call_list" % c.__name__.lstrip("_"))
+
+        def run():
+            with outside(w):
+                try:
+                    x = f(o, *a)
+                except C.Fault as e:
+                    if not getattr(e, "known", False):
+                        w.raised = e
+                    raise
+            if type(x) is C._MultiCallMethod and not w.sets:
+                assert vars(x)["_MultiCallMethod__call_list"] is kept  # the same list, not a copy
+            return x
+        return a, run, attrs, [], (o, ITEM if names == ITEM else names)
+    return op
+
+
+one_thing, two_things, some_things = lambda w: [part(w)], lambda w: [part(w), part(w)], lambda w: [part(w) for _ in range(w.rng.randrange(4))]
+MM, MC, ME = {"__call_list": calls, "__name": name}, {"__server": lambda w: Server(w) if w.rng.random() < .9 else part(w), "__call_list": lambda w: [(name(w), (part(w),) * w.rng.randrange(3)) for _ in range(w.rng.randrange(4))]}, {"__send": tool, "__name": name}
+index = lambda w: [w.rng.choice([0, 0, 1, 1, 2, 3, 4, -1, -2, -4, -5, True, False, 2 ** 63 - 1, 2 ** 63, -2 ** 63, -2 ** 63 - 1, 10 ** 30, None, "a", (0,), b"a"])]
+OPS |= {"mmInit": multi(C._MultiCallMethod, MM, C._MultiCallMethod.__init__, two_things, False), "mmGetattr": multi(C._MultiCallMethod, MM, C._MultiCallMethod.__getattr__, lambda w: [name(w)]), "mmCall": multi(C._MultiCallMethod, MM, lambda o, *a: o(*a), some_things),
+        "iterInit": multi(C.MultiCallIterator, {"results": results}, C.MultiCallIterator.__init__, one_thing, False), "iterItem": multi(C.MultiCallIterator, {"results": results}, C.MultiCallIterator.__getitem__, index),
+        "multiInit": multi(C.MultiCall, MC, C.MultiCall.__init__, one_thing, False), "multiRepr": multi(C.MultiCall, MC, repr, lambda w: []), "multiGetattr": multi(C.MultiCall, MC, C.MultiCall.__getattr__, lambda w: [name(w)]), "multiCall": multi(C.MultiCall, MC, lambda o: o(), lambda w: []),
+        "methodInit": multi(C._Method, ME, C._Method.__init__, two_things, False), "methodGetattr": multi(C._Method, ME, C._Method.__getattr__, lambda w: [name(w)]), "methodCall": multi(C._Method, ME, lambda o, *a: o(*a), some_things)}
+WEIGHTS |= {"iterItem": 10, "multiCall": 6, "mmCall": 3, "methodCall": 2, "mmGetattr": 2, "methodGetattr": 2}
+
+
 def with_repr(w):
     return boxed(w, tree(w))
 
@@ -881,7 +970,7 @@ def gen_case(rng):
     for o, fields, *out in holder:
         names += ["self." + n for n in fields]
         now += [[val(getattr(o, n))] if n in vars(o) or n == "args" else None for n in fields]
-        if fields is UNM:
+        if fields is UNM or fields is ITEM:
             e = getattr(w, "raised", None)
             for n in ("faultCode", "faultString"):
                 names.append("raised." + n)

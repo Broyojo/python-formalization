@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Os.Diff
-import PyLean.TextLibs.Xr.Packet
+import PyLean.TextLibs.Xr.Multi
 
 /-! `xr.` difftest cases, see difftest/textlibs_xmlrpc.py; as Os/Diff.lean -/
 
@@ -64,6 +64,18 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "gzipDecode", [v] => do match ← left j with | [a] => return gzipDecode v (dflt a (.int 20971520)) | _ => throw s
   | "responseInit", [v] => return responseInit v
   | "responseClose", _ => return responseClose
+  | "mmInit", [a, b] => return initTwo "self._MultiCallMethod__call_list" "self._MultiCallMethod__name" a b
+  | "mmGetattr", [n] => return dotted "MultiCallMethod" "__call_list" n
+  | "mmCall", a => return keepCall a
+  | "iterInit", [a] => return putA "self.results" a
+  | "iterItem", [i] => return resultAt i
+  | "multiInit", [a] => return initTwo "self._MultiCall__server" "self._MultiCall__call_list" a .nil
+  | "multiRepr", _ => return multiRepr
+  | "multiGetattr", [n] => return multiAttr n
+  | "multiCall", _ => return multiCall
+  | "methodInit", [a, b] => return initTwo "self._Method__send" "self._Method__name" a b
+  | "methodGetattr", [n] => return dotted "Method" "__send" n
+  | "methodCall", a => return sendCall a
   | _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

@@ -64,15 +64,15 @@ Lib/xmlrpc/client.py	782	786	Unmarshaller.end_value	end_value(self, data)	todo	x
 Lib/xmlrpc/client.py	789	790	Unmarshaller.end_params	end_params(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
 Lib/xmlrpc/client.py	793	794	Unmarshaller.end_fault	end_fault(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
 Lib/xmlrpc/client.py	797	801	Unmarshaller.end_methodName	end_methodName(self, data)	todo	xmlrpc-unmarshaller-ends	awaiting re-review: built whole
-Lib/xmlrpc/client.py	810	812	_MultiCallMethod.__init__	__init__(self, call_list, name)	todo		
-Lib/xmlrpc/client.py	813	814	_MultiCallMethod.__getattr__	__getattr__(self, name)	todo		candidates:calstat-calendar-module-getattr
-Lib/xmlrpc/client.py	815	816	_MultiCallMethod.__call__	__call__(self, *args)	todo		
-Lib/xmlrpc/client.py	822	823	MultiCallIterator.__init__	__init__(self, results)	todo		
-Lib/xmlrpc/client.py	825	832	MultiCallIterator.__getitem__	__getitem__(self, i)	todo		
-Lib/xmlrpc/client.py	851	853	MultiCall.__init__	__init__(self, server)	todo		
-Lib/xmlrpc/client.py	855	856	MultiCall.__repr__	__repr__(self)	todo		
-Lib/xmlrpc/client.py	858	859	MultiCall.__getattr__	__getattr__(self, name)	todo		candidates:calstat-calendar-module-getattr
-Lib/xmlrpc/client.py	861	866	MultiCall.__call__	__call__(self)	todo		
+Lib/xmlrpc/client.py	810	812	_MultiCallMethod.__init__	__init__(self, call_list, name)	todo	xmlrpc-multicall	awaiting re-review: built whole
+Lib/xmlrpc/client.py	813	814	_MultiCallMethod.__getattr__	__getattr__(self, name)	todo	xmlrpc-multicall	awaiting re-review: built whole
+Lib/xmlrpc/client.py	815	816	_MultiCallMethod.__call__	__call__(self, *args)	todo	xmlrpc-multicall	awaiting re-review: built whole
+Lib/xmlrpc/client.py	822	823	MultiCallIterator.__init__	__init__(self, results)	todo	xmlrpc-multicall	awaiting re-review: built whole
+Lib/xmlrpc/client.py	825	832	MultiCallIterator.__getitem__	__getitem__(self, i)	todo	xmlrpc-multicall	awaiting re-review: built whole
+Lib/xmlrpc/client.py	851	853	MultiCall.__init__	__init__(self, server)	todo	xmlrpc-multicall	awaiting re-review: built whole
+Lib/xmlrpc/client.py	855	856	MultiCall.__repr__	__repr__(self)	todo	xmlrpc-multicall	awaiting re-review: built whole
+Lib/xmlrpc/client.py	858	859	MultiCall.__getattr__	__getattr__(self, name)	todo	xmlrpc-multicall	awaiting re-review: built whole
+Lib/xmlrpc/client.py	861	866	MultiCall.__call__	__call__(self)	todo	xmlrpc-multicall	awaiting re-review: built whole
 Lib/xmlrpc/client.py	879	903	getparser	getparser(use_datetime=False, use_builtin_types=False)	todo	xmlrpc-packets	awaiting re-review: built whole
 Lib/xmlrpc/client.py	918	982	dumps	dumps(params, methodname=None, methodresponse=None, encoding=None, allow_none=False)	todo	xmlrpc-packets	awaiting re-review: built whole
 Lib/xmlrpc/client.py	993	1005	loads	loads(data, use_datetime=False, use_builtin_types=False)	todo	xmlrpc-packets	awaiting re-review: built whole
@@ -80,9 +80,9 @@ Lib/xmlrpc/client.py	1015	1025	gzip_encode	gzip_encode(data)	todo	xmlrpc-gzip	aw
 Lib/xmlrpc/client.py	1039	1056	gzip_decode	gzip_decode(data, max_decode=20971520)	todo	xmlrpc-gzip	awaiting re-review: built whole
 Lib/xmlrpc/client.py	1069	1075	GzipDecodedResponse.__init__	__init__(self, response)	todo	xmlrpc-gzip	awaiting re-review: built whole
 Lib/xmlrpc/client.py	1077	1081	GzipDecodedResponse.close	close(self)	todo	xmlrpc-gzip	awaiting re-review: built whole
-Lib/xmlrpc/client.py	1090	1092	_Method.__init__	__init__(self, send, name)	todo		
-Lib/xmlrpc/client.py	1093	1094	_Method.__getattr__	__getattr__(self, name)	todo		candidates:calstat-calendar-module-getattr
-Lib/xmlrpc/client.py	1095	1096	_Method.__call__	__call__(self, *args)	todo		
+Lib/xmlrpc/client.py	1090	1092	_Method.__init__	__init__(self, send, name)	todo	xmlrpc-method	awaiting re-review: built whole
+Lib/xmlrpc/client.py	1093	1094	_Method.__getattr__	__getattr__(self, name)	todo	xmlrpc-method	awaiting re-review: built whole
+Lib/xmlrpc/client.py	1095	1096	_Method.__call__	__call__(self, *args)	todo	xmlrpc-method	awaiting re-review: built whole
 Lib/xmlrpc/client.py	1118	1124	Transport.__init__	__init__(self, use_datetime=False, use_builtin_types=False, *, headers=())	todo		
 Lib/xmlrpc/client.py	1136	1147	Transport.request	request(self, host, handler, request_body, verbose=False)	todo		
 Lib/xmlrpc/client.py	1149	1174	Transport.single_request	single_request(self, host, handler, request_body, verbose=False)	todo		
