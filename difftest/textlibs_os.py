@@ -5,8 +5,10 @@
 As in textlibs_pydoc.py: the real function runs with each call of the outside replaced by one that writes down its name and arguments, gives or raises something made at random, and now and then changes an attribute. The functions are those of a second copy of os.py, so that what is replaced in it does not reach this test."""
 
 import collections
+import io
 import importlib.util
 import os
+import subprocess
 import types
 import warnings
 
@@ -30,12 +32,13 @@ class Bytes:
 
 
 BYTES = Bytes()
+SELVES = (O._Environ, O._wrap_close)
 
 
 def val(x):
     if type(x) is Named:
         return {"m": x.name}
-    if isinstance(x, O._Environ):
+    if isinstance(x, SELVES):
         return {"m": "self"}
     if x is NotImplemented:
         return {"m": "NotImplemented"}
@@ -412,6 +415,121 @@ op_envSetdefault, op_envIor = env_op("setdefault", 2, ("__contains__", "__getite
 op_envOr, op_envRor, op_envClear = env_op("__or__", 1), env_op("__ror__", 1), env_op("clear")
 
 
+# ---- popen, fdopen, PathLike
+class Class(Q):
+    """The type of an object"""
+
+    def __str__(self):
+        return self.w.call("str", (self,), {}, lambda w: P.word(w.rng))
+
+
+def types_of(w):
+    return lambda v: w.call("type", (v,), {}, Class) if isinstance(v, P.Obj) else type(v)
+
+
+class Proc(Q):
+    stdout = property(lambda self: self.w.call("getattr", (self, "stdout")))
+    stdin = property(lambda self: self.w.call("getattr", (self, "stdin")))
+
+    def close(self):
+        return self.w.call("close", (self,))
+
+    def wait(self):
+        return self.w.call("wait", (self,), {}, lambda w: w.rng.choice([0, 0, 0, False, 1, True, -9, 3, 10 ** 30, None, "x", "", Code(w), Code(w)]))
+
+
+class Code(Q):
+    def __lshift__(self, n):
+        return self.w.call("<<", (self, n))
+
+
+class Mode(Shows):
+    def __contains__(self, c):
+        return self.w.call("in", (c, self), {}, lambda w: w.rng.random() < .5)
+
+
+def mode(w):
+    r = w.rng
+    return r.choice(["r", "r", "w", "w", "rb", "", "a", "é'b", None, True, 5, Mode(w), Mode(w)])
+
+
+def op_popen(w):
+    r = w.rng
+    w.bad = r.choice([0, .05, .2])
+    c = "ls" if r.random() < .85 else thing(w)
+    left, go = given(w, "mode", "buffering", some=lambda w, n: mode(w) if n == "mode" else r.choice([-1, 1, 4096, 0, None, False, True, "x", Q(w), Q(w)]))
+    pipe = r.choice([-1, -1, Q(w)])
+
+    def run():
+        with Patch((O, "type", types_of(w)), (O, "_wrap_close", w.fn("_wrap_close")), (subprocess, "Popen", w.fn("subprocess.Popen", Proc)), (subprocess, "PIPE", pipe)):
+            return go(O.popen, c)
+    return [c], run, [["subprocess.PIPE", val(pipe)]], [None if x is P.LEFT else [x] for x in left]
+
+
+def wrap_op(run, *more):
+    def op(w):
+        w.bad = w.rng.choice([0, .05, .2])
+        e = O._wrap_close.__new__(O._wrap_close)
+        for n in ("_stream", "_proc"):
+            if w.rng.random() < .95:
+                setattr(e, n, Proc(w))
+        name = w.rng.choice(["posix", "posix", "posix", "nt"])
+        attrs = [["self." + k, val(v)] for k, v in vars(e).items()] + [["os.name", name]]
+        w.sets = [(e, "self.", [lambda w: ("_stream", Proc(w)), lambda w: ("_proc", Proc(w))])]
+        a = [m(w) for m in more]
+
+        def go():
+            with Patch((O, "getattr", w.fn("getattr", Proc)), (O, "iter", w.fn("iter")), (O, "name", name)):
+                return run(w, e, *a)
+        return a, go, attrs, [], e
+    return op
+
+
+def leave(w, e):
+    with Patch((O._wrap_close, "close", lambda self: w.call("self.close"))):
+        return e.__exit__(*[thing(w) for _ in range(w.rng.randrange(4))])
+
+
+op_wrapInit = wrap_op(lambda w, e, a, b: e.__init__(a, b), thing, thing)
+op_wrapClose, op_wrapEnter, op_wrapExit, op_wrapIter = wrap_op(lambda w, e: e.close()), wrap_op(lambda w, e: e.__enter__()), wrap_op(leave), wrap_op(lambda w, e: O._wrap_close.__iter__(e))
+op_wrapGetattr = wrap_op(lambda w, e, n: e.__getattr__(n), lambda w: w.rng.choice(["read", "é", "", "_stream", "close"]))
+
+
+def op_fdopen(w):
+    r = w.rng
+    w.bad = r.choice([0, .05, .2])
+    fd = r.choice([0, 3, -1, True, 10 ** 30]) if r.random() < .8 else thing(w)
+    makers = {"mode": mode, "buffering": thing, "encoding": lambda w: r.choice([None, "utf-8", "locale", Q(w)])}
+    left, go = given(w, *makers, some=lambda w, n: makers[n](w))
+    more = [thing(w) for _ in range(r.randrange(3))] if all(x is not P.LEFT for x in left) and r.random() < .5 else []
+    k = {n: thing(w) for n in ("errors", "newline", "closefd", "é") if r.random() < .2} if not more else {}
+
+    def run():
+        with Patch((O, "type", types_of(w)), (io, "open", w.fn("io.open")), (io, "text_encoding", w.fn("io.text_encoding"))):
+            return O.fdopen(fd, *left, *more) if more else go(lambda *a, **kw: O.fdopen(*a, **kw, **k), fd)
+    return [fd, more, k], run, [], [None if x is P.LEFT else [x] for x in left]
+
+
+def op_pathLikeFspath(w):
+    return [], lambda: O.PathLike.__fspath__(thing(w)), []
+
+
+def op_subclassHook(w):
+    same, c = w.rng.random() < .5, thing(w)
+
+    def run():
+        with Patch((O, "_check_methods", w.fn("_check_methods"))):
+            return (O.PathLike if same else type("Sub", (O.PathLike,), {})).__subclasshook__(c)
+    return [same, c], run, []
+
+
+def op_processCpuCount(w):
+    def run():
+        with Patch((O, "sched_getaffinity", w.fn("sched_getaffinity")), (O, "len", w.fn("len"))):
+            return O.process_cpu_count()
+    return [], run, []
+
+
 def error_text(e):
     """str(e); the KeyError that os.py makes has the key, of which an object is told by its number"""
     if type(e) is KeyError and not hasattr(e, "known") and isinstance(e.args[0], P.Obj):
@@ -421,7 +539,7 @@ def error_text(e):
 
 PASS = {"execl": "fl", "execle": "fl", "execlp": "fl", "execlpe": "fl", "execvp": "fa", "execvpe": "fae", "spawnv": "mfa", "spawnve": "mfae", "spawnvp": "mfa", "spawnvpe": "mfae", "spawnl": "mfl", "spawnle": "mfl", "spawnlp": "mfl", "spawnlpe": "mfl"}
 OPS = {n[3:]: f for n, f in list(globals().items()) if n.startswith("op_")} | {f: passer(f, sig) for f, sig in PASS.items()}
-WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6, "envRepr": 2, "envIter": 2, "envGet": 2}
+WEIGHTS = {"makedirs": 6, "renames": 4, "removedirs": 2, "_execvpe": 6, "get_exec_path": 6, "_spawnvef": 6, "envRepr": 2, "envIter": 2, "envGet": 2, "popen": 4, "fdopen": 3, "wrapClose": 3}
 
 
 def gen_case(rng):
@@ -437,7 +555,7 @@ def gen_case(rng):
     except BaseException as e:
         r = ["exc", type(e).__name__, val(error_text(e))]
         SEEN["%s %s" % (name, type(e).__name__)] += 1
-    names = FIELDS if holder is not None else []
+    names = [] if holder is None else FIELDS if isinstance(holder, O._Environ) else ["_stream", "_proc"]
     now = [[val(vars(holder)[n])] if n in vars(holder) else None for n in names]
     return {"mod": "textlibs", "fn": "os.run", "op": name, "args": args, "left": left, "attrs": attrs, "script": w.script, "names": ["self." + n for n in names], "_py": [r, w.log, now]}
 

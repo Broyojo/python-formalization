@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Pyd.Diff
-import PyLean.TextLibs.Os.Environ
+import PyLean.TextLibs.Os.Popen
 
 /-! `os.` difftest cases, see difftest/textlibs_os.py; as Pyd/Diff.lean -/
 
@@ -43,6 +43,17 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "envClear", _ => return envClear
   | "getenv", [k] => do match ← left j with | [d] => return getenvA k d | _ => throw s
   | "getenvb", [k] => do match ← left j with | [d] => return getenvbA k d | _ => throw s
+  | "popen", [c] => do match ← left j with | [m, b] => return popenA c m b | _ => throw s
+  | "wrapInit", [a, b] => return wrapInit a b
+  | "wrapClose", _ => return wrapClose
+  | "wrapEnter", _ => return wrapEnter
+  | "wrapExit", _ => return wrapExit
+  | "wrapGetattr", [n] => return wrapGetattr n
+  | "wrapIter", _ => return wrapIter
+  | "fdopen", [f, a, k] => do match ← left j, a.members, namesOf k with | [m, b, e], some a, some k => return fdopenA f m b e a k | _, _, _ => throw s
+  | "pathLikeFspath", _ => return pathLikeFspath
+  | "subclassHook", [b, c] => return subclassHook b.truth c
+  | "processCpuCount", _ => return processCpuCount
   | _, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")

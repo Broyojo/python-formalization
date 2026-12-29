@@ -44,21 +44,21 @@ Lib/os.py	994	1001	spawnl	spawnl(mode, file, *args)	todo	os-exec-spawn-pass	awai
 Lib/os.py	1003	1012	spawnle	spawnle(mode, file, *args)	todo	os-exec-spawn-pass	awaiting re-review
 Lib/os.py	1021	1029	spawnlp	spawnlp(mode, file, *args)	todo	os-exec-spawn-pass	awaiting re-review
 Lib/os.py	1031	1040	spawnlpe	spawnlpe(mode, file, *args)	todo	os-exec-spawn-pass	awaiting re-review
-Lib/os.py	1049	1068	popen	popen(cmd, mode='r', buffering=-1)	todo		
-Lib/os.py	1072	1074	_wrap_close.__init__	__init__(self, stream, proc)	todo		
-Lib/os.py	1075	1083	_wrap_close.close	close(self)	todo		
-Lib/os.py	1084	1085	_wrap_close.__enter__	__enter__(self)	todo		
-Lib/os.py	1086	1087	_wrap_close.__exit__	__exit__(self, *args)	todo		
-Lib/os.py	1088	1089	_wrap_close.__getattr__	__getattr__(self, name)	todo		candidates:calstat-calendar-module-getattr
-Lib/os.py	1090	1091	_wrap_close.__iter__	__iter__(self)	todo		
-Lib/os.py	1096	1102	fdopen	fdopen(fd, mode='r', buffering=-1, encoding=None, *args, **kwargs)	todo		
+Lib/os.py	1049	1068	popen	popen(cmd, mode='r', buffering=-1)	todo	os-popen	awaiting re-review
+Lib/os.py	1072	1074	_wrap_close.__init__	__init__(self, stream, proc)	todo	os-popen	awaiting re-review
+Lib/os.py	1075	1083	_wrap_close.close	close(self)	todo	os-popen	awaiting re-review
+Lib/os.py	1084	1085	_wrap_close.__enter__	__enter__(self)	todo	os-popen	awaiting re-review
+Lib/os.py	1086	1087	_wrap_close.__exit__	__exit__(self, *args)	todo	os-popen	awaiting re-review
+Lib/os.py	1088	1089	_wrap_close.__getattr__	__getattr__(self, name)	todo	os-popen	awaiting re-review
+Lib/os.py	1090	1091	_wrap_close.__iter__	__iter__(self)	todo	os-popen	awaiting re-review
+Lib/os.py	1096	1102	fdopen	fdopen(fd, mode='r', buffering=-1, encoding=None, *args, **kwargs)	todo	os-popen	awaiting re-review
 Lib/os.py	1107	1140	_fspath	_fspath(path)	todo		
-Lib/os.py	1156	1158	PathLike.__fspath__	__fspath__(self)	todo		
-Lib/os.py	1161	1164	PathLike.__subclasshook__	__subclasshook__(cls, subclass)	todo		
+Lib/os.py	1156	1158	PathLike.__fspath__	__fspath__(self)	todo	os-popen	awaiting re-review
+Lib/os.py	1161	1164	PathLike.__subclasshook__	__subclasshook__(cls, subclass)	todo	os-popen	awaiting re-review
 Lib/os.py	1171	1174	_AddedDllDirectory.__init__	__init__(self, path, cookie, remove_dll_directory)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/os.py; never defined on the Linux build this project models
 Lib/os.py	1175	1177	_AddedDllDirectory.close	close(self)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/os.py; never defined on the Linux build this project models
 Lib/os.py	1178	1179	_AddedDllDirectory.__enter__	__enter__(self)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/os.py; never defined on the Linux build this project models
 Lib/os.py	1180	1181	_AddedDllDirectory.__exit__	__exit__(self, *args)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/os.py; never defined on the Linux build this project models
 Lib/os.py	1182	1185	_AddedDllDirectory.__repr__	__repr__(self)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/os.py; never defined on the Linux build this project models
 Lib/os.py	1187	1203	add_dll_directory	add_dll_directory(path)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/os.py; never defined on the Linux build this project models
-Lib/os.py	1207	1214	process_cpu_count	process_cpu_count()	todo		
+Lib/os.py	1207	1214	process_cpu_count	process_cpu_count()	todo	os-popen	awaiting re-review
