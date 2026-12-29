@@ -70,7 +70,8 @@ def durKey (x : V) : M V := secondU x
 def DurKeyAt (x : V) (w : World) (s : S) (y : R V) : Prop := SecondU x w s y fun v s => y = (.ok v, s)
 theorem durKey_iff {x w s y} : DurKeyAt x w s y ↔ y = durKey x w s := by unfold DurKeyAt durKey; rw [secondU_iff fun _ _ => Iff.rfl, then_pure]
 def durKeyName : V := cls "TextTestRunner._printDurations.<locals>.<lambda>"
-/-- `l[:d]` for a d that is greater than 0: an int, a bool, or an object that is asked for its index, which may be any int -/
+/-- `l[:d]` for a d that is not None: an int, a bool, or an object that is asked for its index, which may be any int. A text is refused. -/
+def sliceX : X := typeX (cs "slice indices must be integers or have an __index__ method")
 def upTo (l : List V) (i : Int) : List V := if 0 ≤ i then l.take i.toNat else l.take (l.length + i).toNat
 def UpTo (l : List V) (i : Int) (r : List V) : Prop := ∃ u, l = r ++ u ∧ ((0 ≤ i → (r.length : Int) = min i l.length) ∧ (i < 0 → (r.length : Int) = max 0 (l.length + i)))
 theorem upTo_iff {l i r} : UpTo l i r ↔ r = upTo l i := by
@@ -81,8 +82,8 @@ theorem upTo_iff {l i r} : UpTo l i r ↔ r = upTo l i := by
   unfold UpTo upTo; split
   · next h => exact ⟨fun ⟨u, e, q, _⟩ => len e (by have := q h; omega), fun e => ⟨l.drop i.toNat, by rw [e, List.take_append_drop], fun _ => by rw [e, List.length_take]; omega, fun q => by omega⟩⟩
   · next h => exact ⟨fun ⟨u, e, _, q⟩ => len e (by have := q (by omega); omega), fun e => ⟨l.drop (l.length + i).toNat, by rw [e, List.take_append_drop], fun q => absurd q h, fun _ => by rw [e, List.length_take]; omega⟩⟩
-def indexOf (d : V) : M Int := match numOf d with | some i => return i | none => if plain d = true then raise badShape else do anInt (← call "operator.index" [d])
-def IndexOf {β : Type} (d : V) (w : World) (s : S) (y : R β) (K : Int → S → Prop) : Prop := (∀ i, numOf d = some i → K i s) ∧ (numOf d = none → (plain d = true → y = (.error badShape, s)) ∧ (¬plain d = true → On (w.ask "operator.index" [d] s) y fun i s => AnInt i s y fun i => K i s))
+def indexOf (d : V) : M Int := match numOf d with | some i => return i | none => if plain d = true then raise sliceX else do anInt (← call "operator.index" [d])
+def IndexOf {β : Type} (d : V) (w : World) (s : S) (y : R β) (K : Int → S → Prop) : Prop := (∀ i, numOf d = some i → K i s) ∧ (numOf d = none → (plain d = true → y = (.error sliceX, s)) ∧ (¬plain d = true → On (w.ask "operator.index" [d] s) y fun i s => AnInt i s y fun i => K i s))
 theorem indexOf_iff {β : Type} {d w s} {y : R β} {K} {k : Int → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : IndexOf d w s y K ↔ y = Then (indexOf d w s) k := by
   unfold IndexOf indexOf; rw [opt_iff]; cases numOf d with
   | some i => exact h _ _
@@ -158,7 +159,10 @@ def durTable (c : T) (result : V) (l : List V) : M V := do
 def printDurations (c : T) (result : V) : M V := do
   if (← truthM (← readP result "collectedDurations")) = true then do
     let l ← listU (← call "sorted" [← readP result "collectedDurations"] [(cs "key", durKeyName), (cs "reverse", .bool true)])
-    if (← truthM (← cmpM ">" (← sf c "durations") (.int 0))) = true then do durTable c result (upTo l (← indexOf (← sf c "durations"))) else durTable c result l
+    if (← truthM (← cmpM ">" (← sf c "durations") (.int 0))) = true then do
+      let d ← sf c "durations"
+      if d = .none then durTable c result l else do durTable c result (upTo l (← indexOf d))
+    else durTable c result l
   else return .none
 def DurTable (c : T) (result : V) (w : World) (y : R V) (l : List V) (s : S) : Prop := SayW c "writeln" [.str (cs "Slowest test durations")] w s y fun s =>
   let Rows (s : S) : Prop := DurRows c w y (fun h s => (h = true → SayW c "writeln" [.str (cs hiddenLine)] w s y (noneAt y)) ∧ (¬h = true → SayW c "writeln" [.str (cs "")] w s y (noneAt y))) l false s
@@ -166,7 +170,7 @@ def DurTable (c : T) (result : V) (w : World) (y : R V) (l : List V) (s : S) : P
 def PrintDurationsAt (c : T) (result : V) (w : World) (s : S) (y : R V) : Prop := ReadP result "collectedDurations" w s y fun d s => Truth d w s y fun b s =>
   (b = true → ReadP result "collectedDurations" w s y fun d s => On (w.ask "sorted" [d] s [(cs "key", durKeyName), (cs "reverse", .bool true)]) y fun l s => IsList l s y fun l =>
     Self s c "durations" y fun d => Cmp ">" d (.int 0) w s y fun r s => Truth r w s y fun b s =>
-      (b = true → Self s c "durations" y fun d => IndexOf d w s y fun i s => ∀ r, UpTo l i r → DurTable c result w y r s) ∧ (¬b = true → DurTable c result w y l s)) ∧ (¬b = true → noneAt y s)
+      (b = true → Self s c "durations" y fun d => (d = .none → DurTable c result w y l s) ∧ (¬d = .none → IndexOf d w s y fun i s => ∀ r, UpTo l i r → DurTable c result w y r s)) ∧ (¬b = true → DurTable c result w y l s)) ∧ (¬b = true → noneAt y s)
 theorem durTable_iff {c r w y l s} : DurTable c r w y l s ↔ y = durTable c r l w s := by
   unfold DurTable durTable; rw [bind_run]; refine sayW_iff fun s => ?_
   have go : ∀ s, DurRows c w y (fun h s => (h = true → SayW c "writeln" [.str (cs hiddenLine)] w s y (noneAt y)) ∧ (¬h = true → SayW c "writeln" [.str (cs "")] w s y (noneAt y))) l false s ↔
@@ -177,7 +181,7 @@ theorem durTable_iff {c r w y l s} : DurTable c r w y l s ↔ y = durTable c r l
 theorem printDurations_iff {c r w s y} : PrintDurationsAt c r w s y ↔ y = printDurations c r w s := by
   unfold PrintDurationsAt printDurations; simp only [bind_run, ite_run, ask_run]
   exact readP_iff fun _ _ => truth_iff fun _ _ => if_iff (readP_iff fun _ _ => on_iff fun _ _ => list_iff fun _ => self_iff fun _ => cmp_iff fun _ _ => truth_iff fun _ _ =>
-    if_iff (self_iff fun _ => indexOf_iff fun _ _ => (one_iff fun _ => upTo_iff).trans durTable_iff) durTable_iff) Iff.rfl
+    if_iff (self_iff fun _ => if_iff durTable_iff (indexOf_iff fun _ _ => (one_iff fun _ => upTo_iff).trans durTable_iff)) durTable_iff) Iff.rfl
 
 /-! ### The run (:240-312) -/
 /-- `getattr(o, n, None)`, called unless it is None -/
