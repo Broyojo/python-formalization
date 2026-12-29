@@ -77,6 +77,8 @@ class It(X.It):
     held = None
 
     def __buffer__(self, flags):
+        if self.w.op in ("log", "printLog"):
+            raise BufferError  # a bytearray before >= or == asks for the buffer first, which the entry leaves out
         if self.w.once and self.held is not None:
             return memoryview(self.held)  # the match reads the bytes again for each group
         self.held = self.w.call("__buffer__", (self,), {}, lambda w: w.octets(w))
@@ -486,17 +488,22 @@ def op_getattr(w):
 X.in_module = lambda: sys._getframe(2).f_code.co_filename == V.__file__
 E = V.IMAP4
 CALLED = ["_get_line", "_match", "send", "read", "readline", "_mesg", "_log", "print_log", "_append_untagged", "_check_bye", "_new_tag", "_command", "_command_complete", "_get_tagged_response", "_get_response", "capability", "_get_capabilities", "_simple_command", "_untagged_response", "_astring", "_quote", "_sequence_set", "_fetch_parts", "_set_quote", "_list_mailbox", "_atom", "noop", "authenticate", "shutdown", "_refresh_capabilities", "_mode_utf8", "_close_imaplib_file", "_dump_ur", "_mode_ascii", "open", "_connect", "_create_socket", "logout"]
-DICTS = ("untagged_responses", "tagged_commands")
+DICTS = ("untagged_responses", "tagged_commands", "_cmd_log")
 KEYS = ["OK", "NO", "BAD", "BYE", "READ-ONLY", "CAPABILITY", "FETCH", "a"]
 
 
 class Machine(V.IMAP4):
-    """Its methods that others of its methods call are calls; its dicts stay the same ones when they change at a call"""
+    """Its methods that others of its methods call are calls; at a call of the outside a dict is changed in place, or another one takes its place"""
 
     def __setattr__(self, n, v):
-        if n in DICTS and n in vars(self):
-            vars(self)[n].clear()
-            vars(self)[n].update(v)
+        old = vars(self).get(n)
+        if n in DICTS and type(old) is dict and sys._getframe(1).f_code.co_filename != V.__file__:
+            if self.w.rng.random() < .4:
+                old.clear()
+                old.update(v)
+                return
+            self.w.swap("self." + n, old, v)
+            vars(self)[n] = v
         else:
             super().__setattr__(n, v)
 
@@ -705,7 +712,8 @@ class Socketed(M.World):
             w.bad = bad
             if change:
                 setattr(o, *change)
-                w.script[-1][2].append(["self." + change[0], val(change[1])])
+                w.script[-1][2].extend([["self." + change[0], val(change[1])], *w.more])
+                w.more = []
 
 
 def part_of(f):
@@ -735,6 +743,13 @@ def to_int(w):
 
 
 def machine(f, args, fields, defaults=(), cls=V.IMAP4):
+    def another(w):
+        """Another dict as Commands"""
+        new = {n: v for n, v in w.table.items() if w.rng.random() < .7} | {w.rng.choice(["COPY", "FETCH", "NOOP", "XX"]): ("SELECTED",)}
+        w.swap("Commands", w.table, new)
+        w.table = new
+        return "Commands", new
+
     def op(w):
         r = w.rng
         w.__class__, w.short, w.part, w.member, w.octets, w.words = Socketed, False, part_of(f), dataish, bits, False
@@ -752,6 +767,7 @@ def machine(f, args, fields, defaults=(), cls=V.IMAP4):
         if f == "_command":
             names = names[:2]
             table = dict(r.sample(list(V.Commands.items()), 4)) | {"NOOP": V.Commands["NOOP"], "FETCH": ("SELECTED",)} | ({"XTRA": ("AUTH",), b"X": ("SELECTED", "AUTH")} if r.random() < .3 else {})
+            w.table = table
             names.append((V, "Commands", table))
             attrs.append(["Commands", val(table)])
         if f == "_get_response":
@@ -779,9 +795,11 @@ def machine(f, args, fields, defaults=(), cls=V.IMAP4):
         w.right = a[0] if f == "_append_untagged" else None
         left = [None if r.random() < .4 else [g(w)] for _, g in defaults]
         kw = {n: x[0] for (n, _), x in zip(defaults, left) if x}
-        if r.random() < .3:
+        if r.random() < (.5 if {*DICTS} & {*fields} or w.table is not None else .3):
             free = [n for n in ["debug", "_encoding", *fields] if n != "_idle_responses"]
-            w.sets = [(o, "self.", [lambda w: (lambda n: (n, STATE[n](w)))(r.choice(free))])]
+            w.sets = [(o, "self.", [lambda w: (lambda n: (n, STATE[n](w)))(r.choice([*free, *(n for n in free if n in DICTS)] * 2))])]
+            if w.table is not None:
+                w.sets.append((V, "", [another]))
         if f in OUTSIDE:
             w.sets = [*w.sets, *sets]
 
@@ -803,7 +821,7 @@ TABLED = ("uid", "xatom")
 
 def named(w):
     r = w.rng
-    return r.choice(["NOOP", "NOOP", "FETCH", "FETCH", "LOGIN", "XTRA", "nope", "é"]) if r.random() < .95 else r.choice([b"X", value(w), Word(w, "NOOP") if w.op == "command" else Tool(w)])
+    return r.choice(["NOOP", "NOOP", "FETCH", "FETCH", "LOGIN", "XTRA", "nope", "é"]) if r.random() < .85 else r.choice([b"X", value(w), Word(w, "NOOP") if w.op == "command" else Tool(w)])
 
 
 def argument(w):
@@ -814,7 +832,7 @@ def argument(w):
 
 def typ(w):
     r = w.rng
-    return r.choice(["FETCH", "OK", "NO", "BYE", "a"]) if r.random() < .9 else value(w)
+    return r.choice(["FETCH", "OK", "NO", "BYE", "a"]) if r.random() < .75 else value(w)
 
 
 UR, TC = "untagged_responses", "tagged_commands"
@@ -824,7 +842,7 @@ MACHINE = {"match": machine("_match", lambda w: [tool(w), bits(w)], ["mo"]), "ne
            "complete": machine("_command_complete", lambda w: ["LOGOUT" if w.rng.random() < .4 else named(w), tool(w)], []), "simple": machine("_simple_command", lambda w: [named(w), *(argument(w) for _ in range(w.rng.randrange(3)))], []),
            "getCaps": machine("_get_capabilities", lambda w: [], []), "refresh": machine("_refresh_capabilities", lambda w: [], [UR], [("consume", X.truth)]),
            "response": machine("_get_response", lambda w: [], [TC, "mo", "tagre", "Literal", "Untagged_status", "sock"], [("start_timeout", lambda w: w.rng.choice([None, 5, 0, -1, False, True, 1]) if w.rng.random() < .9 else value(w))]),
-           "tagged": machine("_get_tagged_response", lambda w: [w.rng.choice([b"AA1", b"AA2"]) if w.rng.random() < .95 else value(w)], [UR, TC], [("expect_bye", X.truth)]), "untagged": machine("_untagged_response", lambda w: [typ(w), dataish(w), w.rng.choice(KEYS) if w.rng.random() < .93 else value(w)], [UR])}
+           "tagged": machine("_get_tagged_response", lambda w: [w.rng.choice([b"AA1", b"AA2"]) if w.rng.random() < .8 else value(w)], [UR, TC], [("expect_bye", X.truth)]), "untagged": machine("_untagged_response", lambda w: [typ(w), dataish(w), w.rng.choice(KEYS) if w.rng.random() < .7 else Word(w, w.rng.choice(KEYS)) if w.rng.random() < .4 else value(w)], [UR])}
 
 
 def words_of(n):
@@ -882,7 +900,7 @@ OTHERS = ["command", "ssl_context", "readfile", "writefile", "process", "port"]
 KEPT += OTHERS
 ADDRESS = [("host", thing), ("port", thing)]
 def index(w):
-    return w.rng.randrange(6) if w.rng.random() < .9 else w.rng.choice([True, Tool(w), Tool(w), None, "a"])
+    return w.rng.randrange(6) if w.rng.random() < .75 else w.rng.choice([True, Tool(w), Tool(w), None, "a"])
 
 
 def lines(w):
@@ -940,8 +958,13 @@ def pairs(w):
     return [r.choice([("a", [b"x"]), (tool(w), dataish(w)), ("b", None)]) if r.random() < .85 else r.choice([(), ("a",), "ab", 5, tool(w)]) for _ in range(r.randrange(4))] if r.random() < .8 else thing(w)
 
 
+class Out(Tool):
+    """The file for what is told: write is looked up before the text is made"""
+    write = property(lambda self: self.w.call(".write", (self,), {}, wrapper, [AttributeError]))
+
+
 def out(w):
-    return Tool(w) if w.rng.random() < .93 else w.rng.choice([None, 5, "a"])
+    return Out(w) if w.rng.random() < .93 else w.rng.choice([None, 5, "a"])
 
 
 def clocks(w):
@@ -1138,7 +1161,10 @@ def gen_case(rng):
         SEEN["%s %s" % (op, type(e).__name__)] += 1
     finally:
         sys.set_int_max_str_digits(0)
-    names, now = (["the missing key"], [missing]) if op in MACHINE else ([], [])
+    names, now = w.ends_of()
+    if op in MACHINE:
+        names.append("the missing key")
+        now.append(missing)
     if w.table is not None:
         names.append("Commands")
         now.append([val(w.table)])

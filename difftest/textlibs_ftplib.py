@@ -66,7 +66,16 @@ def raw_line(w):
 class Tool(L.Tool):
     """A socket, a file, an answer"""
     __hash__ = L.Tool.__hash__
-    readline = I.method("readline", raw_line)
+    readline = property(lambda self: self.w.call(".readline", (self,), {}, reader, [AttributeError]))
+
+
+class Reader(Tool):
+    """The method readline of a file"""
+    __call__ = I.method("call", raw_line)
+
+
+def reader(w):
+    return Reader(w) if w.rng.random() < .95 else known(w)
 
 
 class Wrapper(Tool):
@@ -87,6 +96,7 @@ M.Thing.rstrip = I.method("rstrip", lambda w: w.rng.choice(["PASS abc", "", "PAS
 M.Thing.strip = I.method("strip", lambda w: number(w) if w.rng.random() < .9 else tool(w))
 M.Thing.startswith, M.Thing.split = I.method("startswith", X.truth), L.Tool.split
 M.Thing.readline = Tool.readline
+I.It.encode = X.Asked.encode = property(lambda self: self.w.call(".encode", (self,), {}, wrapper, [AttributeError]))
 M.Thing.getpeername = I.method("getpeername", lambda w: peer(w))
 plain_compare = I.It.compare
 

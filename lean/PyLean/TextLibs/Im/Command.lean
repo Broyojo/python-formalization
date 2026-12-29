@@ -13,7 +13,10 @@ open PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Xs
 def say (n : Nat) (m : M V) : M V := dbg n (do mesg (← m)) (return .none)
 def Say (n : Nat) (P : S → R V → Prop) (w : World) (s : S) (y : R V) : Prop := Dbg n w s y (fun s => Got (P s) y fun t s => y = w.ask "self._mesg" [t] s) fun s => y = (.ok .none, s)
 theorem say_iff {n P m w s y} (h : ∀ s x, P s x ↔ x = m w s) : Say n P w s y ↔ y = say n m w s := dbg_iff (fun _ => by rw [bind_run]; exact got_iff (h _) fun _ _ => Iff.rfl) fun _ => Iff.rfl
-/-- `d.get(k)` in the dict `self.n`, and the value of `self.n[k]`, which must be there -/
+/-- `d[k]`, which must be there -/
+def atD (p : String) (i k : V) : M V := do onSome (← getD p i k) (fun v => return v) (noKey k)
+def AtD (p : String) (i k : V) (w : World) (s : S) (y : R V) : Prop := GetD p i k w s y (fun v s => y = (.ok v, s)) fun s => NoKey k s y
+theorem atD_iff {p i k w s y} : AtD p i k w s y ↔ y = atD p i k w s := getD_iff (fun _ _ => Iff.rfl) fun _ => noKey_iff
 def atK (n : String) (k : V) : M V := do onSome (← getK n k) (fun v => return v) (noKey k)
 def AtK (n : String) (k : V) (w : World) (s : S) (y : R V) : Prop := GetK n k w s y (fun v s => y = (.ok v, s)) fun s => NoKey k s y
 theorem atK_iff {n k w s y} : AtK n k w s y ↔ y = atK n k w s := getK_iff (fun _ _ => Iff.rfl) fun _ => noKey_iff
@@ -68,45 +71,46 @@ def QueueUp (typ dat : V) (w : World) (s : S) (y : R V) : Prop := QueueA s y fun
 theorem queueUp_iff {t d w s y} : QueueUp t d w s y ↔ y = queueUp t d w s := by
   unfold queueUp; rw [bind_run]
   exact queue_iff fun q => by rw [ite_run]; exact if_iff newEntry_iff (onSome_iff (fun _ => onSome_iff (fun _ => isA_iff (fun _ => newEntry_iff) fun _ => goOn_iff) Iff.rfl) Iff.rfl)
-/-- `'untagged_responses[%s] %s += ["%r"]' % (typ, len(ur.get(typ, '')), dat)`; the compiler makes an f-string of this, so that each value is written before the next one is looked up. -/
-def appendText (typ dat : V) : M V := do
+def ur : String := "self.untagged_responses"
+/-- `'untagged_responses[%s] %s += ["%r"]' % (typ, len(ur.get(typ, '')), dat)`, where ur is the dict i; the compiler makes an f-string of this, so that each value is written before the next one is looked up. -/
+def appendText (i typ dat : V) : M V := do
   let t ← strN typ
-  let v ← (do onSome (← getK "untagged_responses" typ) (fun v => return v) (return st "") : M V)
+  let v ← (do onSome (← getD ur i typ) (fun v => return v) (return st "") : M V)
   let n ← strN (← lenM v)
   let d ← reprN 9 dat
   return .str (cs "untagged_responses[" ++ (t ++ (cs "] " ++ (n ++ (cs " += [\"" ++ (d ++ cs "\"]"))))))
-def AppendText (typ dat : V) (w : World) (s : S) (y : R V) : Prop := StrN typ w s y fun t s => Got (fun z => GetK "untagged_responses" typ w s z (fun v s => z = (.ok v, s)) fun s => z = (.ok (st ""), s)) y fun v s => Got (LenAt v w s) y fun n s =>
+def AppendText (i typ dat : V) (w : World) (s : S) (y : R V) : Prop := StrN typ w s y fun t s => Got (fun z => GetD "self.untagged_responses" i typ w s z (fun v s => z = (.ok v, s)) fun s => z = (.ok (st ""), s)) y fun v s => Got (LenAt v w s) y fun n s =>
   StrN n w s y fun n s => ReprN w y 9 dat s fun d s => y = (.ok (.str (cs "untagged_responses[" ++ (t ++ (cs "] " ++ (n ++ (cs " += [\"" ++ (d ++ cs "\"]"))))))), s)
-theorem appendText_iff {t d w s y} : AppendText t d w s y ↔ y = appendText t d w s := by
+theorem appendText_iff {i t d w s y} : AppendText i t d w s y ↔ y = appendText i t d w s := by
   unfold appendText; simp only [bind_run]
   refine strN_iff fun _ _ => got_iff (fun _ => ?_) fun _ _ => got_iff (fun _ => len_iff) fun _ _ => strN_iff fun _ _ => reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl
-  exact (getK_iff (p := fun v => return v) (q := return st "") (fun _ _ => Iff.rfl) fun _ => Iff.rfl).trans (by simp only [bind_run])
+  exact (getD_iff (f := fun v => return v) (q := return st "") (fun _ _ => Iff.rfl) fun _ => Iff.rfl).trans (by simp only [bind_run]; rfl)
 /-- The value of the key k, which is there, is another one now; the key is not hashed. -/
-def putNow (n : String) (k v : V) : M V := do let l ← pairsA n; fun _ s => (.ok .none, s.put [(cs ("self." ++ n), dictV (store (keyText s) k v l))])
-def PutNow (n : String) (k v : V) (s : S) (y : R V) : Prop := PairsA n s y fun l => ∀ r, StoreAt (keyText s) l k v r → y = (.ok .none, s.put [(cs ("self." ++ n), dictV r)])
-theorem putNow_iff {n k v w s y} : PutNow n k v s y ↔ y = putNow n k v w s := by unfold putNow; rw [bind_run]; exact pairsA_iff fun _ => all_store
-def addTo (typ dat : V) : M V := do
-  onSome (← getK "untagged_responses" typ) (fun _ => do let v ← atK "untagged_responses" typ; onSome (listOf v) (fun l => putNow "untagged_responses" typ (V.list (l ++ [dat]))) (do let _ ← method "append" v [dat]; return .none)) (putK "untagged_responses" typ (V.list [dat]))
-/-- dat comes last in the list of the key typ, or a new list of the one member dat becomes the value of a new key. -/
-def AddTo (typ dat : V) (w : World) (s : S) (y : R V) : Prop := GetK "untagged_responses" typ w s y (fun _ s => Got (AtK "untagged_responses" typ w s) y fun v s => OnSome (listOf v) (fun l => PutNow "untagged_responses" typ (V.list (l ++ [dat])) s y) (Got (Method "append" v [dat] [] w s) y fun _ s => y = (.ok .none, s)))
-  fun s => PutK "untagged_responses" typ (V.list [dat]) w s y
-theorem addTo_iff {t d w s y} : AddTo t d w s y ↔ y = addTo t d w s := getK_iff (fun _ _ => by rw [bind_run]; exact got_iff (fun _ => atK_iff) fun _ _ => onSome_iff (fun _ => putNow_iff) (by rw [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => Iff.rfl)) fun _ => putK_iff
+def putNow (p : String) (i k v : V) : M V := do let l ← pairsD p i; fun w s => writeD p i (store (keyText s) k v l) w s
+def PutNow (p : String) (i k v : V) (s : S) (y : R V) : Prop := PairsD p i s y fun l => ∀ r, StoreAt (keyText s) l k v r → WriteD p i r s y
+theorem putNow_iff {p i k v w s y} : PutNow p i k v s y ↔ y = putNow p i k v w s := by unfold putNow; rw [bind_run]; exact pairsD_iff fun _ => all_store.trans writeD_iff
+def addTo (i typ dat : V) : M V := do
+  onSome (← getD ur i typ) (fun _ => do let v ← atD ur i typ; onSome (listOf v) (fun l => putNow ur i typ (V.list (l ++ [dat]))) (do let _ ← method "append" v [dat]; return .none)) (putD ur i typ (V.list [dat]))
+/-- dat comes last in the list of the key typ, or a new list of the one member dat becomes the value of a new key. All is done with the dict i. -/
+def AddTo (i typ dat : V) (w : World) (s : S) (y : R V) : Prop := GetD "self.untagged_responses" i typ w s y (fun _ s => Got (AtD "self.untagged_responses" i typ w s) y fun v s => OnSome (listOf v) (fun l => PutNow "self.untagged_responses" i typ (V.list (l ++ [dat])) s y) (Got (Method "append" v [dat] [] w s) y fun _ s => y = (.ok .none, s)))
+  fun s => PutD "self.untagged_responses" i typ (V.list [dat]) w s y
+theorem addTo_iff {i t d w s y} : AddTo i t d w s y ↔ y = addTo i t d w s := getD_iff (fun _ _ => by rw [bind_run]; exact got_iff (fun _ => atD_iff) fun _ _ => onSome_iff (fun _ => putNow_iff) (by rw [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => Iff.rfl)) fun _ => putD_iff
 def noneToEmpty (dat : V) : V := if dat = .none then bytesV [] else dat
 def appendUntagged (typ dat : V) : M V := do
-  ifV (← im "_idle_capture") (do let _ ← queueUp typ (noneToEmpty dat); let _ ← say 5 (queuedText typ (noneToEmpty dat)); return .none) (do let _ ← im "untagged_responses"; let _ ← say 5 (appendText typ (noneToEmpty dat)); addTo typ (noneToEmpty dat))
-/-- None stands for empty bytes. During IDLE the response goes to the queue, and then debug tells it; else debug tells it and it goes to the dict. -/
+  ifV (← im "_idle_capture") (do let _ ← queueUp typ (noneToEmpty dat); let _ ← say 5 (queuedText typ (noneToEmpty dat)); return .none) (do let i ← loaded "untagged_responses"; let _ ← say 5 (appendText i typ (noneToEmpty dat)); addTo i typ (noneToEmpty dat))
+/-- None stands for empty bytes. During IDLE the response goes to the queue, and then debug tells it; else the dict is loaded, debug tells the response, and it goes to this dict, even if a call has put another one in its place. -/
 def AppendAt (typ dat : V) (w : World) (s : S) (y : R V) : Prop := ∀ d, (dat = .none → d = bytesV []) → (¬dat = .none → d = dat) → Im s "_idle_capture" y fun c => IfV c w s y
-  (fun s => Got (QueueUp typ d w s) y fun _ s => Got (Say 5 (fun s x => QueuedText typ d w s x) w s) y fun _ s => y = (.ok .none, s)) fun s => Im s "untagged_responses" y fun _ => Got (Say 5 (fun s x => AppendText typ d w s x) w s) y fun _ s => AddTo typ d w s y
+  (fun s => Got (QueueUp typ d w s) y fun _ s => Got (Say 5 (fun s x => QueuedText typ d w s x) w s) y fun _ s => y = (.ok .none, s)) fun s => Loaded "untagged_responses" s y fun i => Got (Say 5 (fun s x => AppendText i typ d w s x) w s) y fun _ s => AddTo i typ d w s y
 theorem append_iff {t d w s y} : AppendAt t d w s y ↔ y = appendUntagged t d w s := by
   have h : AppendAt t d w s y ↔ (Im s "_idle_capture" y fun c => IfV c w s y (fun s => Got (QueueUp t (noneToEmpty d) w s) y fun _ s => Got (Say 5 (fun s x => QueuedText t (noneToEmpty d) w s x) w s) y fun _ s => y = (.ok .none, s))
-      fun s => Im s "untagged_responses" y fun _ => Got (Say 5 (fun s x => AppendText t (noneToEmpty d) w s x) w s) y fun _ s => AddTo t (noneToEmpty d) w s y) := by
+      fun s => Loaded "untagged_responses" s y fun i => Got (Say 5 (fun s x => AppendText i t (noneToEmpty d) w s x) w s) y fun _ s => AddTo i t (noneToEmpty d) w s y) := by
     unfold noneToEmpty
     by_cases e : d = .none
     · simp only [if_pos e]; exact ⟨fun l => l _ (fun _ => rfl) (fun n => absurd e n), fun l _ h _ => by rw [h e]; exact l⟩
     · simp only [if_neg e]; exact ⟨fun l => l _ (fun n => absurd n e) (fun _ => rfl), fun l _ _ h => by rw [h e]; exact l⟩
   rw [h]; unfold appendUntagged; rw [bind_run]
   exact im_iff fun _ => ifV_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => queueUp_iff) fun _ _ => got_iff (fun _ => say_iff fun _ _ => queued_iff) fun _ _ => Iff.rfl)
-    fun _ => by simp only [bind_run]; exact im_iff fun _ => got_iff (fun _ => say_iff fun _ _ => appendText_iff) fun _ _ => addTo_iff
+    fun _ => by simp only [bind_run]; exact loaded_iff fun _ => got_iff (fun _ => say_iff fun _ _ => appendText_iff) fun _ _ => addTo_iff
 
 /-! ### _check_bye (:1145-1148) -/
 /-- `v.decode(self._encoding, 'replace')`, which has to give a text: v without the method is an error before the encoding is looked up. -/
@@ -135,18 +139,9 @@ theorem checkBye_iff {w s y} : CheckByeAt w s y ↔ y = checkBye w s := getK_iff
 
 /-! ### _command (:1151-1231) -/
 /-- `Commands[name]`; the module's dict can be given more keys, as xatom does. -/
-def statesOf (name : V) : M V := do
-  let _ ← hashAs "dict key" name
-  onSome (← fun _ s => (.ok ((s.attrs (cs "Commands")).bind pairsOf), s)) (fun l => do onSome (← fun _ s => (.ok (findIn s name l), s)) (fun v => return v) (noKey name)) (raise badShape)
-def StatesOf (name : V) (w : World) (s : S) (y : R V) : Prop := Got (HashAs "dict key" name w s) y fun _ s => OnSome ((s.attrs (cs "Commands")).bind pairsOf) (fun l => FindIn s name l (fun v => y = (.ok v, s)) (NoKey name s y)) (y = (.error badShape, s))
-theorem statesOf_iff {n w s y} : StatesOf n w s y ↔ y = statesOf n w s := by
-  unfold statesOf; rw [bind_run]
-  refine got_iff (fun _ => hashAs_iff) fun _ s => ?_
-  rw [bind_run, then_ok]
-  refine onSome_iff (fun l => ?_) Iff.rfl
-  rw [bind_run, then_ok]
-  refine (findIn_iff (fun _ => Iff.rfl) (noKey_iff (w := w))).trans (iff_of_eq (congrArg (y = ·) ?_))
-  cases findIn s n l <;> rfl
+def statesOf (name : V) : M V := do atD "Commands" (← whichM "Commands") name
+def StatesOf (name : V) (w : World) (s : S) (y : R V) : Prop := AtD "Commands" (whichD "Commands" s) name w s y
+theorem statesOf_iff {n w s y} : StatesOf n w s y ↔ y = statesOf n w s := by unfold statesOf; rw [bind_run, which_run, then_ok]; exact atD_iff
 /-- `', '.join(v)` for a tuple or a list of texts, which is what Commands has -/
 def joinAll (v : V) : M T := match (seqOf v).bind fun l => l.mapM textOf with | some l => return commas l | none => raise badShape
 def JoinAll {β : Type} (v : V) (s : S) (y : R β) (K : T → Prop) : Prop := OnSome ((seqOf v).bind fun l => l.mapM textOf) (fun l => K (commas l)) (y = (.error badShape, s))

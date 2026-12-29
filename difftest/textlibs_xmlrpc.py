@@ -212,7 +212,7 @@ class Made(Thing):
     data = property(lambda self: self.w.call(".data", (self,), {}, lambda w: self.held))
 
 
-MADE_NOW = [type(c.__name__, (Made,), {"real": c}) for c in (C.DateTime, C.Binary)]
+MADE_NOW = [type(c.__name__, (Made,), {"real": c, "__module__": "xmlrpc.client", "__int__": None}) for c in (C.DateTime, C.Binary)]
 
 
 def made_now(w):
@@ -255,7 +255,19 @@ class World(P.World):
 
     def __init__(self, rng):
         super().__init__(rng)
-        self.more, self.hashes = [], False
+        self.more, self.hashes, self.formers = [], False, []
+
+    def swap(self, p, old, new):
+        """Another dict takes the place of old under the name p; what has loaded old goes on with it"""
+        i = len(self.formers) + 1
+        was = next((k for q, k, _ in reversed(self.formers) if q == p), None)
+        name = "the former %s %s" % (p, "" if was is None else was)
+        self.formers.append((p, i, (name, old)))
+        self.more += [["the dict " + p, val(i)], [name, val(old)]]
+
+    def ends_of(self):
+        """The dicts that were replaced, as they are at the end"""
+        return [n for _, _, (n, _) in self.formers], [[val(d)] for _, _, (_, d) in self.formers]
 
     def call(self, *a, **k):
         n = len(self.script)
@@ -273,11 +285,14 @@ class Iter(Thing):
         super().__init__(w)
         self.ends, self.pairs = end, pairs
 
+    def member(self, w):
+        return (key(w), tree(w)) if self.pairs else tree(w)
+
     def __next__(self):
         w = self.w
         bad, w.bad = w.bad, self.ends
         try:
-            return w.call("next", (self,), {}, (lambda w: (key(w), tree(w))) if self.pairs else tree, [StopIteration])
+            return w.call("next", (self,), {}, self.member, [StopIteration])
         finally:
             w.bad = bad
 
@@ -368,7 +383,7 @@ def six(w):
     r = w.rng
     if r.random() < .8:
         return tuple(number(w) for _ in range(6))
-    return tuple(number(w) if r.random() < .8 else r.choice([None, "a", [], {}, (1,), Thing(w), b"a"]) for _ in range(r.randrange(7)))
+    return tuple(number(w) if r.random() < .8 else r.choice([None, "a", [], {}, (1,), Thing(w), b"a", made_now(w)]) for _ in range(r.randrange(7)))
 
 
 def word(w):
@@ -700,7 +715,7 @@ def marsh(method, give, own=False):
                 try:
                     return getattr(o, method)(*args, *extra)
                 except TypeError as e:
-                    if method == "dumps" and str(e).startswith("sequence item") and str(e).endswith("Thing found"):  # join, which has no hook, is told as a call that raised
+                    if method == "dumps" and str(e).startswith("sequence item") and str(e).endswith(("Thing found", "Members found")):  # join, which has no hook, is told as a call that raised
                         t = e.__traceback__
                         while t.tb_frame.f_code.co_name != "dumps":
                             t = t.tb_next
@@ -791,7 +806,7 @@ def unm(f, give):
                     w.raised = e
                     raise
                 except TypeError as e:
-                    if str(e).startswith("sequence item") and str(e).endswith("Thing found"):
+                    if str(e).startswith("sequence item") and str(e).endswith(("Thing found", "Members found")):
                         w.log.append(["join", ["", val(o._data)], []])
                         w.script.append(["exc", [["TypeError", "Exception", "BaseException", "object"], str(e)], []])
                     raise
@@ -930,7 +945,7 @@ def op_dumpsG(w):
             while tb.tb_next:
                 tb = tb.tb_next
             data = tb.tb_frame.f_locals.get("data")
-            if str(e).startswith("sequence item") and str(e).endswith("Thing found") | str(e).endswith("Tool found") | str(e).endswith("Members found"):
+            if str(e).startswith("sequence item") and str(e).endswith(("Thing found", "Members found")) | str(e).endswith("Tool found") | str(e).endswith("Members found"):
                 w.log.append(["join", ["", val(list(data))], []])
                 w.script.append(["exc", [["TypeError", "Exception", "BaseException", "object"], str(e)], []])
             raise
@@ -1085,7 +1100,7 @@ class Conn(Tool):
     __radd__, __add__ = lambda self, o: self.w.call("+", (o, self), {}, bit), method("+", lambda w, me: bit(w))
 
     def __iter__(self):
-        return self.w.call("iter", (self,), {}, lambda w: Iter(w, w.rng.choice([.3, .5, .9]), w.rng.random() < .7))
+        return self.w.call("iter", (self,), {}, lambda w: Conns(w, w.rng.choice([.3, .5, .9]), w.rng.random() < .7))
 
     def keys(self):
         bad, self.w.bad = self.w.bad, 0
@@ -1095,6 +1110,13 @@ class Conn(Tool):
 
     def __getitem__(self, i):
         return self.map[i] if is_a(i, str) or i in self.map else self.w.call("[]", (self, i), {}, lambda w: bit(w) if w.left is me else held_in(w, bit(w)))
+
+
+class Conns(Iter):
+    """The iterator of a connection, an answer or a pair; an object that it gives can be used as one of these again"""
+
+    def member(self, w):
+        return (key(w), tree(w)) if self.pairs else Conn(w) if type(x := tree(w)) is Thing else x
 
 
 def options(w):

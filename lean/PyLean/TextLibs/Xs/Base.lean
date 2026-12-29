@@ -79,27 +79,56 @@ theorem dictA_iff {β : Type} {n c w s} {y : R β} {K : List (V × V) → Prop} 
   unfold dictA; rw [bind_run, then_then]
   refine own_iff fun v => (optR_iff (p := fun l => k l s) (q := (.error badShape, s)) h Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
   cases pairsOf v <;> rfl
-/-- `self.n[k]`, or none for a KeyError. A change of the attribute by the call of the hash is a change of the same dict. -/
+
+/-! ### Which dict an expression has loaded
+`self.n[k] = v` loads the dict first, then it hashes the key. This call can put another dict under self.n, and the one that was loaded is read and written all the same. The state has the pairs of the dict that self.n is under this name, and which dict it is under "the dict self.n". A call that puts another dict there changes both, and leaves the pairs of the one that was there under the name `former`; a call that changes the dict in place changes the pairs alone. -/
+def whichD (p : String) (s : S) : V := (s.attrs (cs ("the dict " ++ p))).getD .none
+def whichM (p : String) : M V := fun _ s => (.ok (whichD p s), s)
+theorem which_run {p w s} : whichM p w s = (.ok (whichD p s), s) := rfl
+def former (p : String) (i : V) : T := cs ("the former " ++ (p ++ " ")) ++ (match i with | .int i => Bd.num i | _ => [])
+/-- Where the state has the pairs of the dict i that was loaded from p -/
+def placeD (p : String) (i : V) (s : S) : T := if whichD p s = i then cs p else former p i
+def pairsD (p : String) (i : V) : M (List (V × V)) := fun _ s => match (s.attrs (placeD p i s)).bind pairsOf with | some l => (.ok l, s) | none => (.error badShape, s)
+def PairsD {β : Type} (p : String) (i : V) (s : S) (y : R β) (K : List (V × V) → Prop) : Prop := ∀ t, (whichD p s = i → t = cs p) → (¬whichD p s = i → t = former p i) →
+  (∀ l, (s.attrs t).bind pairsOf = some l → K l) ∧ ((s.attrs t).bind pairsOf = none → y = (.error badShape, s))
+theorem pairsD_iff {β : Type} {p i w s} {y : R β} {K : List (V × V) → Prop} {k : List (V × V) → S → R β} (h : ∀ l, K l ↔ y = k l s) : PairsD p i s y K ↔ y = Then (pairsD p i w s) k := by
+  have e : PairsD p i s y K ↔ ((∀ l, (s.attrs (placeD p i s)).bind pairsOf = some l → K l) ∧ ((s.attrs (placeD p i s)).bind pairsOf = none → y = (.error badShape, s))) := by
+    unfold PairsD placeD
+    by_cases q : whichD p s = i
+    · rw [if_pos q]; exact ⟨fun f => f _ (fun _ => rfl) fun n => absurd q n, fun f t a _ => by rw [a q]; exact f⟩
+    · rw [if_neg q]; exact ⟨fun f => f _ (fun n => absurd n q) fun _ => rfl, fun f t _ a => by rw [a q]; exact f⟩
+  rw [e]
+  refine (optR_iff (p := fun l => k l s) (q := (.error badShape, s)) h Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
+  unfold pairsD; cases (s.attrs (placeD p i s)).bind pairsOf <;> rfl
+/-- The dict i that was loaded from p has the pairs l now. -/
+def writeD (p : String) (i : V) (l : List (V × V)) : M V := fun _ s => (.ok .none, s.put [(placeD p i s, dictV l)])
+def WriteD (p : String) (i : V) (l : List (V × V)) (s : S) (y : R V) : Prop := (whichD p s = i → y = (.ok .none, s.put [(cs p, dictV l)])) ∧ (¬whichD p s = i → y = (.ok .none, s.put [(former p i, dictV l)]))
+theorem writeD_iff {p i l w s y} : WriteD p i l s y ↔ y = writeD p i l w s := by
+  unfold WriteD writeD placeD
+  by_cases q : whichD p s = i <;> simp only [q, not_true, not_false_eq_true, false_implies, true_implies, and_true, true_and, if_true, if_false]
+/-- `self.n[k]`, or none for a KeyError. The dict is loaded before the key is hashed. -/
 def getIn (n c : String) (k : V) : M (Option V) := do
   let _ ← ownA n c
+  let i ← whichM n
   let _ ← hashAs "dict key" k
-  let l ← dictA n c
+  let l ← pairsD n i
   fun _ s => (.ok (findIn s k l), s)
-def GetIn (n c : String) (k : V) (w : World) (s : S) (y : R (Option V)) : Prop := Own s n c y fun _ => Got (HashAs "dict key" k w s) y fun _ s => DictOf n c s y fun l => FindIn s k l (fun v => y = (.ok (some v), s)) (y = (.ok none, s))
+def GetIn (n c : String) (k : V) (w : World) (s : S) (y : R (Option V)) : Prop := Own s n c y fun _ => Got (HashAs "dict key" k w s) y fun _ s' => PairsD n (whichD n s) s' y fun l => FindIn s' k l (fun v => y = (.ok (some v), s')) (y = (.ok none, s'))
 theorem getIn_iff {n c k w s y} : GetIn n c k w s y ↔ y = getIn n c k w s := by
-  unfold getIn; simp only [bind_run]
-  refine own_iff fun _ => got_iff (fun _ => hashAs_iff) fun _ s => dictA_iff fun l => (findIn_iff (p := fun v => (.ok (some v), s)) (q := (.ok none, s)) (fun _ => Iff.rfl) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
+  unfold getIn; simp only [bind_run, which_run, then_ok]
+  refine own_iff fun _ => got_iff (fun _ => hashAs_iff) fun _ s => pairsD_iff fun l => (findIn_iff (p := fun v => (.ok (some v), s)) (q := (.ok none, s)) (fun _ => Iff.rfl) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
   cases findIn s k l <;> rfl
 /-- `self.n[k] = v` -/
 def putIn (n c : String) (k v : V) : M V := do
   let _ ← ownA n c
+  let i ← whichM n
   let _ ← hashAs "dict key" k
-  let l ← dictA n c
-  fun _ s => (.ok .none, s.put [(cs n, dictV (store (keyText s) k v l))])
-def PutIn (n c : String) (k v : V) (w : World) (s : S) (y : R V) : Prop := Own s n c y fun _ => Got (HashAs "dict key" k w s) y fun _ s => DictOf n c s y fun l => ∀ r, StoreAt (keyText s) l k v r → y = (.ok .none, s.put [(cs n, dictV r)])
+  let l ← pairsD n i
+  fun w s => writeD n i (store (keyText s) k v l) w s
+def PutIn (n c : String) (k v : V) (w : World) (s : S) (y : R V) : Prop := Own s n c y fun _ => Got (HashAs "dict key" k w s) y fun _ s' => PairsD n (whichD n s) s' y fun l => ∀ r, StoreAt (keyText s') l k v r → WriteD n (whichD n s) r s' y
 theorem all_store {f k v l} {P : List (V × V) → Prop} : (∀ r, StoreAt f l k v r → P r) ↔ P (store f k v l) := ⟨fun h => h _ (store_iff.2 rfl), fun h _ q => by rw [store_iff.1 q]; exact h⟩
 theorem putIn_iff {n c k v w s y} : PutIn n c k v w s y ↔ y = putIn n c k v w s := by
-  unfold putIn; simp only [bind_run]; exact own_iff fun _ => got_iff (fun _ => hashAs_iff) fun _ s => dictA_iff fun l => all_store
+  unfold putIn; simp only [bind_run, which_run, then_ok]; exact own_iff fun _ => got_iff (fun _ => hashAs_iff) fun _ s => pairsD_iff fun l => all_store.trans writeD_iff
 
 /-! ### `f(*args)` -/
 def noStar (v : V) : X := typeX (cs "Value after * must be an iterable, not " ++ kindOf v)

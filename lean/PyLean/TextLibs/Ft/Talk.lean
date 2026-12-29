@@ -73,17 +73,16 @@ theorem sanitize_iff {v w s y} : SanitizeAt v w s y ↔ y = sanitize v w s := by
 
 /-! ### putline and putcmd (:195-207) -/
 def noEncoding (e : V) : X := typeX (cs "encode() argument 'encoding' must be str, not " ++ (if e = .none then cs "None" else kindOf e))
-/-- `line.encode(self.encoding)`. For a text the codecs utf-8, latin-1 and ascii, in this spelling, are said. -/
-def encodeL (line : V) : M V := if (textOf line).isSome = false ∧ known line = true then raise (attrX line "encode") else do
-  let e ← fa "encoding"
-  onSome (textOf line) (fun t => if e = st "utf-8" then toUtf8 t else if e = st "ascii" then toAscii t else if e = st "latin-1" then codedBy "latin-1" "ordinal not in range(256)" (· < 256) id t else
-    if (textOf e).isSome = false ∧ known e = true then raise (noEncoding e) else raise badShape) (call "encode" [line, e])
-def EncodeL (line : V) (w : World) (s : S) (y : R V) : Prop := ((textOf line).isSome = false ∧ known line = true → y = (.error (attrX line "encode"), s)) ∧ (¬((textOf line).isSome = false ∧ known line = true) → Fa s "encoding" y fun e =>
-  OnSome (textOf line) (fun t => (e = st "utf-8" → ToUtf8 t s y) ∧ (¬e = st "utf-8" → (e = st "ascii" → ToAscii t s y) ∧ (¬e = st "ascii" → (e = st "latin-1" → CodedBy "latin-1" "ordinal not in range(256)" (· < 256) id t s y) ∧ (¬e = st "latin-1" →
-    ((textOf e).isSome = false ∧ known e = true → y = (.error (noEncoding e), s)) ∧ (¬((textOf e).isSome = false ∧ known e = true) → y = (.error badShape, s)))))) (y = w.ask "encode" [line, e] s))
-theorem encodeL_iff {l w s y} : EncodeL l w s y ↔ y = encodeL l w s := by
-  unfold encodeL; rw [ite_run]; refine if_iff Iff.rfl ?_
-  rw [bind_run]; exact fa_iff fun _ => onSome_iff (fun _ => by simp only [ite_run]; exact if_iff codedBy_iff (if_iff codedBy_iff (if_iff codedBy_iff (if_iff Iff.rfl Iff.rfl)))) Iff.rfl
+/-- `t.encode(e)` for a text t. The codecs utf-8, latin-1 and ascii, in this spelling, are said. -/
+def textAs (t : T) (e : V) : M V := if e = st "utf-8" then toUtf8 t else if e = st "ascii" then toAscii t else if e = st "latin-1" then codedBy "latin-1" "ordinal not in range(256)" (· < 256) id t else
+  if (textOf e).isSome = false ∧ known e = true then raise (noEncoding e) else raise badShape
+def TextAs (t : T) (e : V) (s : S) (y : R V) : Prop := (e = st "utf-8" → ToUtf8 t s y) ∧ (¬e = st "utf-8" → (e = st "ascii" → ToAscii t s y) ∧ (¬e = st "ascii" → (e = st "latin-1" → CodedBy "latin-1" "ordinal not in range(256)" (· < 256) id t s y) ∧ (¬e = st "latin-1" →
+  ((textOf e).isSome = false ∧ known e = true → y = (.error (noEncoding e), s)) ∧ (¬((textOf e).isSome = false ∧ known e = true) → y = (.error badShape, s)))))
+theorem textAs_iff {t e w s y} : TextAs t e s y ↔ y = textAs t e w s := by unfold textAs; simp only [ite_run]; exact if_iff codedBy_iff (if_iff codedBy_iff (if_iff codedBy_iff (if_iff Iff.rfl Iff.rfl)))
+/-- `line.encode(self.encoding)`: encode is looked up before the encoding is read. -/
+def encodeL (line : V) : M V := onSome (textOf line) (fun t => do textAs t (← fa "encoding")) (do let f ← method ".encode" line []; callK f [← fa "encoding"] [])
+def EncodeL (line : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf line) (fun t => Fa s "encoding" y fun e => TextAs t e s y) (Got (Method ".encode" line [] [] w s) y fun f s => Fa s "encoding" y fun e => CallK f [e] [] w s y)
+theorem encodeL_iff {l w s y} : EncodeL l w s y ↔ y = encodeL l w s := onSome_iff (fun _ => by rw [bind_run]; exact fa_iff fun _ => textAs_iff) (by simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => fa_iff fun _ => callK_iff)
 def newline : X := valueT (cs "an illegal newline character should not be contained")
 def sendLine (line : V) : M V := do
   let _ ← call "sys.audit" [st "ftplib.sendcmd", cls "self", line]
@@ -108,9 +107,11 @@ theorem ftpCmd_iff {l w s y} : FtpCmdAt l w s y ↔ y = ftpCmd l w s := by unfol
 
 /-! ### getline, getmultiline, getresp, voidresp (:211-262) -/
 /-- `f.readline(self.maxline + 1)`: what has no such method is an error before the sum. -/
-def readTo (f : V) : M V := if known f = true then raise (attrX f "readline") else do call "readline" [f, ← addM (← fa "maxline") (.int 1)]
-def ReadTo (f : V) (w : World) (s : S) (y : R V) : Prop := (known f = true → y = (.error (attrX f "readline"), s)) ∧ (¬known f = true → Fa s "maxline" y fun m => Got (AddAt m (.int 1) w s) y fun m s => y = w.ask "readline" [f, m] s)
-theorem readTo_iff {f w s y} : ReadTo f w s y ↔ y = readTo f w s := by unfold readTo; rw [ite_run]; exact if_iff Iff.rfl (by simp only [bind_run]; exact fa_iff fun _ => got_iff (fun _ => add_iff) fun _ _ => Iff.rfl)
+def readTo (f : V) : M V := if known f = true then raise (attrX f "readline") else do
+  let g ← method ".readline" f []
+  callK g [← addM (← fa "maxline") (.int 1)] []
+def ReadTo (f : V) (w : World) (s : S) (y : R V) : Prop := (known f = true → y = (.error (attrX f "readline"), s)) ∧ (¬known f = true → Got (Method ".readline" f [] [] w s) y fun g s => Fa s "maxline" y fun m => Got (AddAt m (.int 1) w s) y fun m s => CallK g [m] [] w s y)
+theorem readTo_iff {f w s y} : ReadTo f w s y ↔ y = readTo f w s := by unfold readTo; rw [ite_run]; exact if_iff Iff.rfl (by simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => fa_iff fun _ => got_iff (fun _ => add_iff) fun _ _ => callK_iff)
 def noReal (place : String) (c : T) : X := typeX (cs "format argument" ++ (cs place ++ (cs ": %d requires a real number, not " ++ c)))
 /-- `%d` for v, and then the exception k with its digits -/
 def digitsX {α : Type} (place : String) (v : V) (k : T → X) : M α := do

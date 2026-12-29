@@ -32,37 +32,37 @@ theorem cents_iff {v w s y} : Cents v w s y ↔ y = cents v w s := by
   · rw [ite_run]; exact if_iff Iff.rfl (by rw [bind_run]; exact on_iff fun _ _ => mod_iff)
 /-- `%02d`; an int of more than 4300 digits has no text. -/
 def twoDigits (i : Int) : M T := do let _ ← strM (.int i); return pad 2 i
-/-- The one line, written and flushed -/
-def written2 (e s secs tm : V) : M V := do
+/-- The one line, written with f and flushed -/
+def written2 (f s secs tm : V) : M V := do
   let c ← cents secs
   let a ← strN tm
   let i ← intM 2 c
   let d ← twoDigits i
   let t ← strN s
-  let _ ← call "write" [e, .str (cs "  " ++ (a ++ (46 :: (d ++ (32 :: (t ++ [10]))))))]
+  let _ ← callK f [.str (cs "  " ++ (a ++ (46 :: (d ++ (32 :: (t ++ [10]))))))] []
   let _ ← method "flush" (← errOut) []
   return .none
 def imapMesg (s secs : V) : M V := do
   let secs ← (if secs = V.none then call "time.time" else return secs : M V)
   let tm ← call "time.strftime" [st "%M:%S", ← call "time.localtime" [secs]]
   let e ← errOut
-  if known e = true then raise (attrX e "write") else written2 e s secs tm
+  let f ← method ".write" e []
+  written2 f s secs tm
 def TwoDigits {β : Type} (i : Int) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := Str (.int i) w s y fun _ s => ∀ t, Padded 2 i t → K t s
 theorem twoDigits_iff {β : Type} {i w s} {y : R β} {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : TwoDigits i w s y K ↔ y = Then (twoDigits i w s) k := by
   unfold twoDigits; rw [bind_run, then_then]
   exact str_iff fun _ _ => by simp only [pad_iff (show 0 < 2 by decide), forall_eq]; exact h _ _
-/-- '  M:S.hh text' and the end of the line go to sys.stderr in one piece, which is flushed; hh are the two digits of (secs * 100) % 100. Without a time it is that of now. -/
+/-- '  M:S.hh text' and the end of the line go to sys.stderr in one piece, which is flushed; hh are the two digits of (secs * 100) % 100. write is looked up before the text is made. Without a time it is that of now. -/
 def ImapMesgAt (msg secs : V) (w : World) (s : S) (y : R V) : Prop := Got (fun z => (secs = .none → z = w.ask "time.time" [] s) ∧ (¬secs = .none → z = (.ok secs, s))) y fun secs s =>
   On (w.ask "time.localtime" [secs] s) y fun l s => On (w.ask "time.strftime" [st "%M:%S", l] s) y fun tm s => ErrOut s y fun e =>
-  (known e = true → y = (.error (attrX e "write"), s)) ∧ (¬known e = true → Got (Cents secs w s) y fun c s => StrN tm w s y fun a s => Got (IntAt 2 c w s) y fun i s => TwoDigits i w s y fun d s => StrN msg w s y fun t s =>
-  On (w.ask "write" [e, .str (cs "  " ++ (a ++ (cs "." ++ (d ++ (cs " " ++ (t ++ cs "\n"))))))] s) y fun _ s => ErrOut s y fun e => Got (Method "flush" e [] [] w s) y fun _ s => y = (.ok .none, s))
+  Got (Method ".write" e [] [] w s) y fun f s => Got (Cents secs w s) y fun c s => StrN tm w s y fun a s => Got (IntAt 2 c w s) y fun i s => TwoDigits i w s y fun d s => StrN msg w s y fun t s =>
+  Got (CallK f [.str (cs "  " ++ (a ++ (cs "." ++ (d ++ (cs " " ++ (t ++ cs "\n"))))))] [] w s) y fun _ s => ErrOut s y fun e => Got (Method "flush" e [] [] w s) y fun _ s => y = (.ok .none, s)
 theorem imapMesg_iff {m c w s y} : ImapMesgAt m c w s y ↔ y = imapMesg m c w s := by
   unfold imapMesg; simp only [bind_run]
   refine got_iff (fun _ => by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl) fun _ _ => on_iff fun _ _ => on_iff fun _ _ => errOut_iff fun e => ?_
-  rw [ite_run]
-  refine if_iff Iff.rfl ?_
+  refine got_iff (fun _ => method_iff) fun _ _ => ?_
   unfold written2; simp only [bind_run]
-  exact got_iff (fun _ => cents_iff) fun _ _ => strN_iff fun _ _ => got_iff (fun _ => int_iff) fun _ _ => twoDigits_iff fun _ _ => strN_iff fun _ _ => on_iff fun _ _ => errOut_iff fun _ => got_iff (fun _ => method_iff) fun _ _ => Iff.rfl
+  exact got_iff (fun _ => cents_iff) fun _ _ => strN_iff fun _ _ => got_iff (fun _ => int_iff) fun _ _ => twoDigits_iff fun _ _ => strN_iff fun _ _ => got_iff (fun _ => callK_iff) fun _ _ => errOut_iff fun _ => got_iff (fun _ => method_iff) fun _ _ => Iff.rfl
 
 /-! ### _dump_ur (:1527-1532) -/
 /-- Texts with a sign between two of them -/
@@ -110,20 +110,20 @@ theorem dumpAll_settled (d : V) : Settled fun n => imapDump n d := settled fun n
 /-! ### _log (:1534-1539) and print_log (:1541-1552) -/
 def imapLog (line : V) : M V := do
   let t ← call "time.time"
-  let _ ← im "_cmd_log"
-  let _ ← putK "_cmd_log" (← im "_cmd_log_idx") (Dt.tupleV [line, t])
+  let d ← loaded "_cmd_log"
+  let _ ← putD "self._cmd_log" d (← im "_cmd_log_idx") (Dt.tupleV [line, t])
   let i ← im "_cmd_log_idx"
   set "self._cmd_log_idx" (← augM i 1)
   let i ← im "_cmd_log_idx"
   let n ← im "_cmd_log_len"
   ifV (← cmpM .ge i n) (do set "self._cmd_log_idx" (.int 0); return .none) (return .none)
-/-- The line and the time stand under the index, which goes up by one and from the length back to 0. -/
-def ImapLogAt (line : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "time.time" [] s) y fun t s => Im s "_cmd_log" y fun _ => Im s "_cmd_log_idx" y fun i => Got (PutK "_cmd_log" i (Dt.tupleV [line, t]) w s) y fun _ s =>
+/-- The line and the time stand under the index in the dict that is loaded before the index is hashed. The index goes up by one and from the length back to 0. -/
+def ImapLogAt (line : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "time.time" [] s) y fun t s => Loaded "_cmd_log" s y fun d => Im s "_cmd_log_idx" y fun i => Got (PutD "self._cmd_log" d i (Dt.tupleV [line, t]) w s) y fun _ s =>
   Im s "_cmd_log_idx" y fun i => Got (AugAt i 1 w s) y fun i s => ∀ s1, s1 = s.put [(cs "self._cmd_log_idx", i)] → Im s1 "_cmd_log_idx" y fun i => Im s1 "_cmd_log_len" y fun n => Got (CmpAt .ge i n w s1) y fun g s => IfV g w s y
   (fun s => y = (.ok .none, s.put [(cs "self._cmd_log_idx", .int 0)])) fun s => y = (.ok .none, s)
 theorem imapLog_iff {l w s y} : ImapLogAt l w s y ↔ y = imapLog l w s := by
   unfold imapLog ImapLogAt; simp only [bind_run, set_run, then_ok, forall_eq]
-  exact on_iff fun _ _ => im_iff fun _ => im_iff fun _ => got_iff (fun _ => putK_iff) fun _ _ => im_iff fun _ => got_iff (fun _ => aug_iff) fun _ _ => im_iff fun _ => im_iff fun _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl
+  exact on_iff fun _ _ => loaded_iff fun _ => im_iff fun _ => got_iff (fun _ => putD_iff) fun _ _ => im_iff fun _ => got_iff (fun _ => aug_iff) fun _ _ => im_iff fun _ => im_iff fun _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl
 /-- `self._mesg(*self._cmd_log[i])`; a key that is not there does nothing here, as its KeyError is passed over. -/
 def starMesg (k : Nat) (v : V) : M V := do call "self._mesg" (← forA v (fun x a => return a ++ [x]) k [])
 def oneLine (k : Nat) (i : V) : M V := do onSome (← getK "_cmd_log" i) (starMesg k) (return .none)

@@ -96,7 +96,7 @@ class World:
     def call(self, name, args=(), kw={}, give=None, exc=None):
         self.log.append([name, [val(a) for a in args], [[k, val(v)] for k, v in kw.items()]])
         r, changed = self.rng, []
-        if self.sets and r.random() < .1:
+        if self.sets and r.random() < (.4 if name == "hash" else .1):
             holder, prefix, names = r.choice(self.sets)
             n, v = r.choice(names)(self)
             setattr(holder, n, v)

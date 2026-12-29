@@ -19,17 +19,30 @@ theorem logHere : LogHere := ⟨fun _ _ _ a _ _ => by rw [arg_iff.1 a]; exact im
 def shownAt : S := have_ [("sys.stderr", .obj 9)]
 theorem mes_wrong {p} (m c l) (d : look attrsO (p m c (tell l) shownAt) ≠ look attrsO (mesgA m c (tell l) shownAt)) : ¬MesgLaw p := fun L => law_wrong (fun _ _ _ => imapMesg_iff) attrsO _ _ d (L m c _ (arg_iff.2 rfl) _ _)
 /-- Left out, the time is 0. -/
-theorem mes_wrong1 : ¬MesgLaw (fun m c => mesgA m (some (dflt c (.int 0)))) := mes_wrong (st "x") none [.ok (.int 5), okN, .ok (st "00:05")] (by decide +kernel)
+theorem mes_wrong1 : ¬MesgLaw (fun m c => mesgA m (some (dflt c (.int 0)))) := mes_wrong (st "x") none [.ok (.int 5), okN, .ok (st "00:05"), .ok (.obj 8)] (by decide +kernel)
 /-- The given time is not used. -/
-theorem mes_wrong2 : ¬MesgLaw (fun m _ => mesgA m none) := mes_wrong (st "x") (some (.int 7)) [.ok (.obj 2), .ok (st "00:07")] (by decide +kernel)
+theorem mes_wrong2 : ¬MesgLaw (fun m _ => mesgA m none) := mes_wrong (st "x") (some (.int 7)) [.ok (.obj 2), .ok (st "00:07"), .ok (.obj 8)] (by decide +kernel)
 /-- Nothing is flushed. -/
-theorem mes_wrong3 : ¬MesgLaw (fun m c => without "flush" (mesgA m c)) := mes_wrong (st "x") (some (.int 7)) [.ok (.obj 2), .ok (st "00:07")] (by decide +kernel)
+theorem mes_wrong3 : ¬MesgLaw (fun m c => without "flush" (mesgA m c)) := mes_wrong (st "x") (some (.int 7)) [.ok (.obj 2), .ok (st "00:07"), .ok (.obj 8)] (by decide +kernel)
 /-- The hundredths are not filled up with a zero. -/
-theorem mes_wrong4 : ¬MesgLaw (fun m c => do let r ← mesgA m c; relog "write" (fun k => { k with args := [.obj 9, st "  00:07.5 x\n"] }) (return r)) := mes_wrong (st "x") (some (.obj 1)) [.ok (.obj 2), .ok (st "00:07"), .ok (.int 705)] (by decide +kernel)
+theorem mes_wrong4 : ¬MesgLaw (fun m c => do let r ← mesgA m c; relog "call" (fun k => { k with args := [.obj 8, st "  00:07.5 x\n"] }) (return r)) := mes_wrong (st "x") (some (.obj 1)) [.ok (.obj 2), .ok (st "00:07"), .ok (.obj 8), .ok (.int 705)] (by decide +kernel)
 /-- The end of the line is left out. -/
-theorem mes_wrong5 : ¬MesgLaw (fun m c => relog "write" (fun k => { k with args := k.args.map fun v => match v with | .str t => .str t.dropLast | v => v }) (mesgA m c)) := mes_wrong (st "x") (some (.int 7)) [.ok (.obj 2), .ok (st "00:07")] (by decide +kernel)
+theorem mes_wrong5 : ¬MesgLaw (fun m c => relog "call" (fun k => { k with args := k.args.map fun v => match v with | .str t => .str t.dropLast | v => v }) (mesgA m c)) := mes_wrong (st "x") (some (.int 7)) [.ok (.obj 2), .ok (st "00:07"), .ok (.obj 8)] (by decide +kernel)
 /-- An error of the file is passed over. -/
-theorem mes_wrong6 : ¬MesgLaw (fun m c => tryX (mesgA m c) ["ValueError"] fun _ => return .none) := mes_wrong (st "x") (some (.int 7)) [.ok (.obj 2), .ok (st "00:07"), boom] (by decide +kernel)
+theorem mes_wrong6 : ¬MesgLaw (fun m c => tryX (mesgA m c) ["ValueError"] fun _ => return .none) := mes_wrong (st "x") (some (.int 7)) [.ok (.obj 2), .ok (st "00:07"), .ok (.obj 8), boom] (by decide +kernel)
+/-- The text is made before write is looked up. -/
+theorem mes_wrong7 : ¬MesgLaw (fun m c => do
+    let secs ← (if dflt c .none = V.none then call "time.time" else return dflt c .none : M V)
+    let tm ← call "time.strftime" [st "%M:%S", ← call "time.localtime" [secs]]
+    let e ← errOut
+    let i ← intM 2 (← cents secs)
+    let a ← strN tm
+    let d ← twoDigits i
+    let t ← strN m
+    let f ← method ".write" e []
+    let _ ← callK f [.str (cs "  " ++ (a ++ (46 :: (d ++ (32 :: (t ++ [10]))))))] []
+    let _ ← method "flush" (← errOut) []
+    return .none) := mes_wrong (.obj 4) (some (.int 7)) [.ok (.obj 2), .ok (st "00:07"), .ok (.obj 8)] (by decide +kernel)
 theorem dum_wrong {p : Nat → V → M V} (v l) (d : look attrsO (p 9 v (tell l) e0) ≠ look attrsO (imapDump 9 v (tell l) e0)) : ¬Each1 ImapDumpAt p := fun L => no1 (At := ImapDumpAt 9) imapDump_iff v attrsO _ _ d (L.1 9)
 /-- An empty dict is told too. -/
 theorem dum_wrong1 : ¬Each1 ImapDumpAt (fun n d => do let r ← imapDump n d; if d = dictV [] then call "self._mesg" [st "untagged responses dump:"] >>= fun _ => return r else return r) := dum_wrong (dictV []) [] (by decide +kernel)
@@ -53,6 +66,15 @@ theorem lgg_wrong2 : ¬L1 ImapLogAt (fun v => do let r ← imapLog v; if (← im
 theorem lgg_wrong3 : ¬L1 ImapLogAt (fun v => do let i ← im "_cmd_log_idx"; let r ← imapLog v; let _ ← putK "_cmd_log" i (Dt.tupleV [.int 5, v]); return r) := lgg_wrong (st "x") [.ok (.int 5)] (logged 3 10 []) (by decide +kernel)
 /-- The line is kept without a time. -/
 theorem lgg_wrong4 : ¬L1 ImapLogAt (fun v => do let i ← im "_cmd_log_idx"; let r ← imapLog v; let _ ← putK "_cmd_log" i (Dt.tupleV [v, .none]); return r) := lgg_wrong (st "x") [.ok (.int 5)] (logged 3 10 []) (by decide +kernel)
+/-- The dict is loaded after the hash, so that the line goes into the new one. -/
+theorem lgg_wrong5 : ¬L1 ImapLogAt (fun line => do
+    let t ← call "time.time"
+    let i ← im "_cmd_log_idx"
+    let _ ← hashAs "dict key" i
+    let _ ← (fun w s => writeD "self._cmd_log" (whichD "self._cmd_log" s) (store (keyText s) i (Dt.tupleV [line, t]) ((s.attrs (cs "self._cmd_log")).bind pairsOf |>.getD [])) w s : M V)
+    set "self._cmd_log_idx" (← augM i 1)
+    return .none) :=
+  no1 imapLog_iff (st "x") ["self._cmd_log", "the former self._cmd_log "] (swapW "hash" "self._cmd_log" []) ((logged 3 10 []).put [(cs "self._cmd_log_idx", .obj 3)]) (by decide +kernel)
 def twoLines : List (V × V) := [(.int 0, Dt.tupleV [st "a", .int 5]), (.int 1, Dt.tupleV [st "b", .int 6])]
 theorem pri_wrong {p : Nat → M V} (l s) (d : look attrsO (p 9 (tell l) s) ≠ look attrsO (printLog 9 9 (tell l) s)) : ¬Each0 (fun n => PrintLogAt n n) p := fun L => no0 (At := PrintLogAt 9 9) printLog_iff attrsO _ _ d (L.1 9)
 /-- An error of a line ends it. -/

@@ -54,6 +54,8 @@ theorem ptc_wrong5 : ¬L1 PutCmdAt (fun v => unseen "self.encoding" (putCmd v)) 
 theorem ptc_wrong6 : ¬L1 PutCmdAt (fun v => tryX (putCmd v) ["ValueError"] fun _ => raise (valueX "control characters")) := ptc_wrong (st "\n") [] (calm []) (by decide +kernel)
 /-- The answer of _putline is given. -/
 theorem ptc_wrong7 : ¬L1 PutCmdAt (fun v => do let _ ← loud1 "*cmd*" v; call "self._putline" [← coded v]) := ptc_wrong (st "a") [.ok (.int 1)] (calm []) (by decide +kernel)
+/-- The line is looked at before the encoding. -/
+theorem ptc_wrong8 : ¬L1 PutCmdAt (fun v => if v = .int 5 then raise (typeX (cs "encoding without a string argument")) else putCmd v) := ptc_wrong (.int 5) [] (calm [("self.encoding", .int 5)]) (by decide +kernel)
 theorem gtl_wrong {p : M V} (l s) (d : look attrsP (p (tell l) s) ≠ look attrsP (getLineP (tell l) s)) : ¬L0 GetLineAt p := no0 getLineP_iff attrsP _ _ d
 def lineA (t : String) : List A := [.ok (b8 t)]
 /-- The limit is that of a file: 2048 bytes are asked for, and no line is too long. -/

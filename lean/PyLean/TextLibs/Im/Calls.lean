@@ -131,26 +131,16 @@ def ResponseCAt (code : V) (w : World) (s : S) (y : R V) : Prop := Got (UpperAt 
 theorem responseC_iff {c w s y} : ResponseCAt c w s y ↔ y = response c w s := by unfold response; rw [bind_run]; exact got_iff (fun _ => upper_iff) fun _ _ => Iff.rfl
 def idle (duration : Option V) : M V := call "Idler" [cls "self", dflt duration .none]
 /-- `if not name in Commands: ...`: the value under the name, or none, where the name is hashed -/
-def inTable (name : V) : M (Option V) := do
-  let _ ← hashAs "dict key" name
-  onSome (← fun _ s => (.ok ((s.attrs (cs "Commands")).bind pairsOf), s)) (fun l _ s => (.ok (findIn s name l), s)) (raise badShape)
-def InTable (name : V) (w : World) (s : S) (y : R (Option V)) : Prop := Got (HashAs "dict key" name w s) y fun _ s => OnSome ((s.attrs (cs "Commands")).bind pairsOf) (fun l => FindIn s name l (fun v => y = (.ok (some v), s)) (y = (.ok none, s))) (y = (.error badShape, s))
+def inTable (name : V) : M (Option V) := do getD "Commands" (← whichM "Commands") name
+def InTable (name : V) (w : World) (s : S) (y : R (Option V)) : Prop := GetD "Commands" (whichD "Commands" s) name w s y (fun v s => y = (.ok (some v), s)) fun s => y = (.ok none, s)
 theorem inTable_iff {n w s y} : InTable n w s y ↔ y = inTable n w s := by
-  unfold inTable; rw [bind_run]
-  refine got_iff (fun _ => hashAs_iff) fun _ s => ?_
-  rw [bind_run, then_ok]
-  refine onSome_iff (fun l => ?_) Iff.rfl
-  refine (findIn_iff (p := fun v => (.ok (some v), s)) (q := (.ok none, s)) (fun _ => Iff.rfl) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
-  cases findIn s n l <;> rfl
+  refine (getD_iff (f := fun v => return some v) (q := return none) (fun _ _ => Iff.rfl) fun _ => Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
+  unfold inTable; rw [bind_run, bind_run, which_run, then_ok]
+  rcases getD "Commands" (whichD "Commands" s) n w s with ⟨_ | (_ | _), _⟩ <;> rfl
 /-- `Commands[name] = v` -/
-def putTable (name v : V) : M V := do
-  let _ ← hashAs "dict key" name
-  onSome (← fun _ s => (.ok ((s.attrs (cs "Commands")).bind pairsOf), s)) (fun l _ s => (.ok .none, s.put [(cs "Commands", dictV (store (keyText s) name v l))])) (raise badShape)
-def PutTable (name v : V) (w : World) (s : S) (y : R V) : Prop := Got (HashAs "dict key" name w s) y fun _ s => OnSome ((s.attrs (cs "Commands")).bind pairsOf) (fun l => ∀ r, StoreAt (keyText s) l name v r → y = (.ok .none, s.put [(cs "Commands", dictV r)])) (y = (.error badShape, s))
-theorem putTable_iff {n v w s y} : PutTable n v w s y ↔ y = putTable n v w s := by
-  unfold putTable; rw [bind_run]
-  refine got_iff (fun _ => hashAs_iff) fun _ s => ?_
-  rw [bind_run, then_ok]; exact onSome_iff (fun l => all_store) Iff.rfl
+def putTable (name v : V) : M V := do putD "Commands" (← whichM "Commands") name v
+def PutTable (name v : V) (w : World) (s : S) (y : R V) : Prop := PutD "Commands" (whichD "Commands" s) name v w s y
+theorem putTable_iff {n v w s y} : PutTable n v w s y ↔ y = putTable n v w s := by unfold putTable; rw [bind_run, which_run, then_ok]; exact putD_iff
 def xatom (name : V) (args : List V) : M V := do
   let name ← upperM name
   onSome (← inTable name) (fun _ => plainC name (raws args)) (do let _ ← putTable name (Dt.tupleV [← im "state"]); plainC name (raws args))

@@ -396,10 +396,11 @@ theorem same_bytes {s : S} {q : V} {t : T} : Dt.Same (keyText s q) (keyText s (b
     · replace h : Dt.numOf (bytesV t) = some i := h
       rw [none] at h; cases h
   · rintro rfl; exact .inl rfl
-theorem hashed_run (w : Wired pre tc str told s) (t : T) : hashed "tagged_commands" (bytesV t) (wire pre) s = (.ok tc, s) := by
-  unfold hashed; rw [bind_run, im_eq w.6, then_ok, bind_run]
-  rw [show hashAs "dict key" (bytesV t) (wire pre) s = (.ok .none, s) from rfl, then_ok]
-  unfold pairsA; rw [bind_run, im_eq w.6, then_ok, pairs_dict]; rfl
+theorem hashed_run (w : Wired pre tc str told s) (t : T) : hashedD ("self." ++ "tagged_commands") (whichD ("self." ++ "tagged_commands") s) (bytesV t) (wire pre) s = (.ok tc, s) := by
+  unfold hashedD; rw [bind_run, show hashAs "dict key" (bytesV t) (wire pre) s = (.ok .none, s) from rfl, then_ok]
+  unfold pairsD placeD; rw [if_pos rfl, w.6]; show (match pairsOf (dictV tc) with | some l => _ | none => _) = _; rw [pairs_dict]
+theorem loaded_run (w : Wired pre tc str told s) : loaded "tagged_commands" (wire pre) s = (.ok (whichD ("self." ++ "tagged_commands") s), s) := by unfold loaded; rw [bind_run, im_eq w.6, then_ok]; rfl
+theorem write_run {p l w s} : writeD p (whichD p s) l w s = (.ok .none, s.put [(cs p, dictV l)]) := by unfold writeD placeD; rw [if_pos rfl]
 theorem abort_run {lead : String} {t : T} {w} : abortWith lead (bytesV t) w s = (.error (abortX (cs lead ++ PyLean.TextLibs.Re.bytesRepr t)), s) := by
   have r : reprN 9 (bytesV t) w s = (.ok (PyLean.TextLibs.Re.bytesRepr t), s) := by
     unfold reprN; rw [show rawOf (bytesV t) = some t from rfl]; show ((pure (if bytesV t = bytesV t then _ else _) : M T) w s) = _; rw [if_pos rfl]; rfl
@@ -468,7 +469,7 @@ theorem reads : ReadsLaw fun n t => getResponse n (dflt t (.bool false)) := by
     obtain ⟨s3, r3, h3, m3⟩ := step_group h2 m2 "tag"
     rw [show ((([("tag", some tag), ("type", some ty), ("data", some d)] : Groups).map fun p => (st p.1, optV p.2)).lookup (st "tag")).getD .none = bytesV tag by groups!] at r3
     unfold taggedLine at start; rw [bind_run, r3, then_ok, bind_run] at start
-    unfold getK at start; rw [bind_run, hashed_run h3, then_ok, then_ok] at start
+    unfold getK at start; rw [bind_run, loaded_run h3, then_ok] at start; unfold getD at start; rw [bind_run, hashed_run h3, then_ok, then_ok] at start
     refine ⟨fun a old b l e' na c => ?_, fun no => ?_⟩
     · have hit : findIn s3 (bytesV tag) tc = some old := by
         have := (findIn_iff (s := s3) (k := bytesV tag) (l := tc) (y := (Except.ok old, s3)) (Yes := fun v => (Except.ok old, s3) = ((.ok v, s3) : R V)) (No := False) (p := fun v => (.ok v, s3)) (q := (.error (errX []), s3)) (fun _ => Iff.rfl) ⟨fun h => h.elim, fun h => by cases h⟩).1
@@ -487,7 +488,7 @@ theorem reads : ReadsLaw fun n t => getResponse n (dflt t (.bool false)) := by
       obtain ⟨s5, r5, h5, m5⟩ := step_group h4 m4 "data"
       rw [show ((([("tag", some tag), ("type", some ty), ("data", some d)] : Groups).map fun p => (st p.1, optV p.2)).lookup (st "data")).getD .none = bytesV d by groups!] at r5
       have put : putK "tagged_commands" (bytesV tag) (Dt.tupleV [.str ty, V.list [bytesV d]]) (wire pre) s5 = (.ok .none, s5.put [(cs ("self." ++ "tagged_commands"), dictV (a ++ (bytesV tag, Dt.tupleV [.str ty, V.list [bytesV d]]) :: b))]) := by
-        unfold putK; rw [bind_run, hashed_run h5, then_ok]
+        unfold putK; rw [bind_run, loaded_run h5, then_ok]; unfold putD; rw [bind_run, hashed_run h5, then_ok, write_run]
         have : store (keyText s5) (bytesV tag) (Dt.tupleV [.str ty, V.list [bytesV d]]) tc = a ++ (bytesV tag, Dt.tupleV [.str ty, V.list [bytesV d]]) :: b := by
           rw [e']; clear start e' hit
           induction a with

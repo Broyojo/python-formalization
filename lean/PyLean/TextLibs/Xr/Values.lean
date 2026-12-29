@@ -159,7 +159,9 @@ theorem iso_iff {v w s y} : IsoAt v w s y ↔ y = isoFormat v w s := by
   have r : ∀ v s, (Got (Method "isoformat" v [] [(cs "timespec", st "seconds")] w s) y fun t s => ReplaceV 45 [] t w s y) ↔ y = _ := fun v s => got_iff (fun _ => method_iff) fun _ _ => replaceV_iff
   exact got_iff (fun _ => method_iff) fun _ _ => if_iff (got_iff (fun _ => method_iff) r) (r v _)
 def fewGot (n : Nat) : X := typeX (cs "not enough arguments for format string (got " ++ (Bd.num n ++ cs ")"))
-def noReal (n : Nat) (v : V) : X := typeX (cs "format argument " ++ (Bd.num n ++ (cs ": %d requires a real number, not " ++ kindOf v)))
+/-- The name of the type of a value that is no object of the outside, as `%T` has it: that of a DateTime or a Binary that the module has made has the name of the module before it. -/
+def typeT (v : V) : T := if isMade v = true then cs "xmlrpc.client." ++ kindOf v else kindOf v
+def noReal (n : Nat) (v : V) : X := typeX (cs "format argument " ++ (Bd.num n ++ (cs ": %d requires a real number, not " ++ typeT v)))
 /-- `'%0wd' % i`: the sign, zeros up to w places in all, and the digits -/
 def pad (w : Nat) (i : Int) : T := let d := Bd.num i.natAbs; if i < 0 then 45 :: (List.replicate (w - 1 - d.length) 48 ++ d) else List.replicate (w - d.length) 48 ++ d
 /-- t is the sign of i, some zeros and the digits of its size: it has w places, or it has more and no such zeros. -/

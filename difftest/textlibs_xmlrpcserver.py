@@ -199,14 +199,16 @@ def patched(w):
 
 
 class D(V.SimpleXMLRPCDispatcher):
-    """One whose funcs stays the same dict when it changes at a call; but it is another dict where the names are listed, as a loop over a dict that changes is an error"""
+    """At a call funcs is changed in place, or another dict takes its place; this is always so where the names are listed, as a loop over a dict that changes is an error"""
     listed = False
 
     def __setattr__(self, n, v):
-        if n == "funcs" and "funcs" in vars(self) and not D.listed:
+        if n == "funcs" and "funcs" in vars(self) and not D.listed and NOW[0].rng.random() < .4:
             self.funcs.clear()
             self.funcs.update(v)
         else:
+            if n == "funcs" and "funcs" in vars(self):
+                NOW[0].swap("self.funcs", self.funcs, v)
             super().__setattr__(n, v)
 
     _dispatch = lambda self, *a: NOW[0].call("self._dispatch", a, {}, thing)
@@ -437,6 +439,12 @@ GIVES = {"accept_encodings": ae, "is_rpc_path_valid": lambda w: w.rng.random() <
 
 def handler(cls, f, args=lambda w: [], defaults=(), has=HAS, names=(), needs=(), empty=False, sets=True):
     """A method f of cls, whose other methods are calls; has makes the attributes"""
+    def other(w, n):
+        v = has[n](w)
+        if n == "dispatchers" and n in vars(w.holder):
+            w.swap("self.dispatchers", w.holder.dispatchers, v)
+        return v
+
     def op(w):
         r = w.rng
         w.header, w.piece, w.right, w.both, w.holder, w.keys = header, piece, None, False, None, []
@@ -454,7 +462,7 @@ def handler(cls, f, args=lambda w: [], defaults=(), has=HAS, names=(), needs=(),
         left = [None if r.random() < .4 else [None if r.random() < .2 else g(w)] for _, g in defaults]
         kw = {n: x[0] for (n, _), x in zip(defaults, left) if x}
         if sets and has and not empty and r.random() < .2:
-            w.sets = [(o, "self.", [lambda w: (lambda n: (n, has[n](w)))(r.choice([n for n in has if n != "dispatchers"]))])]
+            w.sets = [(o, "self.", [lambda w: (lambda n: (n, other(w, n)))(r.choice(list(has)))])]
         w.member = thing
 
         def run():
@@ -669,7 +677,7 @@ def gen_case(rng):
         SEEN["%s %s" % (op, type(e).__name__)] += 1
     finally:
         sys.set_int_max_str_digits(0)
-    names, now = [], []
+    names, now = w.ends_of()
     for o, fields in holder:
         names += ["self." + n for n in fields]
         now += [[val(getattr(o, n))] if n in vars(o) else None for n in fields]

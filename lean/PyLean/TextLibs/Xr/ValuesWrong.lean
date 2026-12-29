@@ -118,6 +118,9 @@ theorem strftime_wrong4 : ¬L1 StrftimeAt (fun v => match tupleOf v with | some 
 theorem strftime_wrong5 : ¬L1 StrftimeAt (fun v => match tupleOf v with | some l => fieldsM ((1, []) :: places.tail) (l.take 6) 0 [] | none => strftime v) := no1 strftime_iff (Dt.tupleV [.int 24, .int 1, .int 2, .int 3, .int 4, .int 5]) [] (tell []) (have_ []) (by decide +kernel)
 /-- Too few numbers are filled up with 0. -/
 theorem strftime_wrong6 : ¬L1 StrftimeAt (fun v => match tupleOf v with | some l => fieldsM places ((l ++ List.replicate 6 (V.int 0)).take 6) 0 [] | none => strftime v) := no1 strftime_iff (Dt.tupleV [.int 24]) [] (tell []) (have_ []) (by decide +kernel)
+/-- A DateTime that the module has made is named without the module. -/
+theorem strftime_wrong7 : ¬L1 StrftimeAt (fun v => tryX (strftime v) ["TypeError"] fun _ => raise (typeX (cs "format argument 1: %d requires a real number, not DateTime"))) :=
+  no1 strftime_iff (Dt.tupleV [V.list [cls "DateTime", st "x"], .int 1, .int 2, .int 3, .int 4, .int 5]) [] (tell []) (have_ []) (by decide +kernel)
 
 /-! ### DateTime -/
 theorem dateInit_wrong {p : Option V → M V} (x : Option V) (w s) (d : look ["self.value"] (p x w s) ≠ look ["self.value"] (dateInitA x w s)) : ¬DateInitLaw p := fun L => law_wrong (fun _ _ _ => dateInit_iff) _ w s d (L x _ (arg_iff.2 rfl) w s)

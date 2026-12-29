@@ -280,13 +280,22 @@ theorem response_settled (start) : Settled fun n => getResponse n start := settl
     le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (pieces2_le _ n _ _) fun _ => le_refl _))) fun _ => le_refl _
 
 /-! ### _get_tagged_response (:1381-1411) and _untagged_response (:1506-1515) -/
-/-- `self.n.pop(k, None)`, for a key that is hashed -/
-def popK (n : String) (k : V) : M (Option V) := do let l ← hashed n k; onSome (← fun _ s => (.ok (findIn s k l), s)) (fun v _ s => (.ok (some v), s.put [(cs ("self." ++ n), dictV (eraseK (keyText s) k l))])) (return none)
-def PopK (n : String) (k : V) (w : World) (s : S) (y : R (Option V)) : Prop := Hashed n k w s y fun l s => FindIn s k l (fun v => ∀ r, Erased (keyText s) l k r → y = (.ok (some v), s.put [(cs ("self." ++ n), dictV r)])) (y = (.ok none, s))
+/-- `self.n.pop(k)`, where none stands for a key that is not there: an empty dict does not even hash the key (Objects/dictobject.c:3295-3300). -/
+def popK (n : String) (k : V) : M (Option V) := do
+  let i ← loaded n
+  let l ← pairsD ("self." ++ n) i
+  if l = [] then return none else (do
+    let l ← hashedD ("self." ++ n) i k
+    onSome (← fun _ s => (.ok (findIn s k l), s)) (fun v => do let _ ← (fun w s => writeD ("self." ++ n) i (eraseK (keyText s) k l) w s : M V); return some v) (return none))
+def PopK (n : String) (k : V) (w : World) (s : S) (y : R (Option V)) : Prop := Loaded n s y fun i => PairsD ("self." ++ n) i s y fun l => (l = [] → y = (.ok none, s)) ∧ (¬l = [] →
+  HashedD ("self." ++ n) i k w s y fun l s => FindIn s k l (fun v => ∀ r, Erased (keyText s) l k r → Got (WriteD ("self." ++ n) i r s) y fun _ s => y = (.ok (some v), s)) (y = (.ok none, s)))
 theorem popK_iff {n k w s y} : PopK n k w s y ↔ y = popK n k w s := by
   unfold popK; simp only [bind_run]
-  refine hashed_iff fun l s => (findIn_iff (p := fun v => (.ok (some v), s.put [(cs ("self." ++ n), dictV (eraseK (keyText s) k l))])) (fun _ => by simp only [erased_iff, forall_eq]) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
-  rw [then_ok]; cases findIn s k l <;> rfl
+  refine loaded_iff fun i => pairsD_iff fun l => ?_
+  rw [ite_run]; refine if_iff Iff.rfl ?_
+  rw [bind_run]
+  refine hashedD_iff fun l s => (findIn_iff (p := fun v => Then (writeD ("self." ++ n) i (eraseK (keyText s) k l) w s) fun _ s => (.ok (some v), s)) (q := (.ok none, s)) (fun _ => by simp only [erased_iff, forall_eq]; exact got_iff (fun _ => writeD_iff) fun _ _ => Iff.rfl) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
+  rw [bind_run, then_ok]; cases findIn s k l <;> rfl
 def readMore : M V := tryX (call "self._get_response") ["abort"] fun e => do let _ ← dbg 1 (call "self.print_log") (return .none); raise e
 def ReadMore (w : World) (s : S) (y : R V) : Prop := Or (w.ask "self._get_response" [] s) ["abort"] y (fun e s => Got (fun z => Dbg 1 w s z (fun s => z = w.ask "self.print_log" [] s) fun s => z = (.ok .none, s)) y fun _ s => y = (.error e, s)) fun a s => y = (.ok a, s)
 theorem readMore_iff {w s y} : ReadMore w s y ↔ y = readMore w s := by unfold readMore; rw [try_run]; exact or_iff (fun _ _ => by rw [bind_run]; exact got_iff (fun _ => dbg_iff (fun _ => Iff.rfl) fun _ => Iff.rfl) fun _ _ => Iff.rfl) fun _ _ => Iff.rfl

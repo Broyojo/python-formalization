@@ -93,28 +93,40 @@ def noted (lead : String) (v : V) : M V := dbg 4 (do mesg (← leadR lead v)) (d
 def Noted (lead : String) (v : V) (w : World) (s : S) (y : R V) : Prop := Dbg 4 w s y (fun s => Got (LeadR lead v w s) y fun t s => y = w.ask "self._mesg" [t] s) fun s => Got (LeadR lead v w s) y fun t s => y = w.ask "self._log" [t] s
 theorem noted_iff {l v w s y} : Noted l v w s y ↔ y = noted l v w s := dbg_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => leadR_iff) fun _ _ => Iff.rfl) fun _ => by rw [bind_run]; exact got_iff (fun _ => leadR_iff) fun _ _ => Iff.rfl
 
-/-! ### The dicts untagged_responses and tagged_commands -/
-def pairsA (n : String) : M (List (V × V)) := do onSome (pairsOf (← im n)) (fun l => return l) (raise badShape)
-def PairsA {β : Type} (n : String) (s : S) (y : R β) (K : List (V × V) → Prop) : Prop := Im s n y fun d => OnSome (pairsOf d) K (y = (.error badShape, s))
-theorem pairsA_iff {β : Type} {n w s} {y : R β} {K : List (V × V) → Prop} {k : List (V × V) → S → R β} (h : ∀ l, K l ↔ y = k l s) : PairsA n s y K ↔ y = Then (pairsA n w s) k := by
-  unfold pairsA; rw [bind_run, then_then]; exact im_iff fun d => onSome_then h Iff.rfl
-/-- The key is hashed; a change of the attribute by this call is a change of the same dict. -/
-def hashed (n : String) (k : V) : M (List (V × V)) := do let _ ← im n; let _ ← hashAs "dict key" k; pairsA n
-def Hashed {β : Type} (n : String) (k : V) (w : World) (s : S) (y : R β) (K : List (V × V) → S → Prop) : Prop := Im s n y fun _ => Got (HashAs "dict key" k w s) y fun _ s => PairsA n s y (K · s)
-theorem hashed_iff {β : Type} {n k w s} {y : R β} {K : List (V × V) → S → Prop} {f : List (V × V) → S → R β} (h : ∀ l s, K l s ↔ y = f l s) : Hashed n k w s y K ↔ y = Then (hashed n k w s) f := by
-  unfold hashed; simp only [bind_run, then_then]; exact im_iff fun _ => got_iff (fun _ => hashAs_iff) fun _ s => pairsA_iff (h · s)
+/-! ### The dicts untagged_responses, tagged_commands and _cmd_log, and that of the module, Commands -/
+/-- The key is hashed, and then the pairs of the dict i that was loaded from p before are looked at. -/
+def hashedD (p : String) (i k : V) : M (List (V × V)) := do let _ ← hashAs "dict key" k; pairsD p i
+def HashedD {β : Type} (p : String) (i k : V) (w : World) (s : S) (y : R β) (K : List (V × V) → S → Prop) : Prop := Got (HashAs "dict key" k w s) y fun _ s => PairsD p i s y (K · s)
+theorem hashedD_iff {β : Type} {p i k w s} {y : R β} {K : List (V × V) → S → Prop} {f : List (V × V) → S → R β} (h : ∀ l s, K l s ↔ y = f l s) : HashedD p i k w s y K ↔ y = Then (hashedD p i k w s) f := by
+  unfold hashedD; simp only [bind_run, then_then]; exact got_iff (fun _ => hashAs_iff) fun _ s => pairsD_iff (h · s)
+/-- `d.get(k)` for the dict d that is i, where none stands for a key that is not there -/
+def getD (p : String) (i k : V) : M (Option V) := do let l ← hashedD p i k; fun _ s => (.ok (findIn s k l), s)
+/-- What follows `if k in d` for the value v, and what else -/
+def GetD {β : Type} (p : String) (i k : V) (w : World) (s : S) (y : R β) (Yes : V → S → Prop) (No : S → Prop) : Prop := HashedD p i k w s y fun l s => FindIn s k l (Yes · s) (No s)
+theorem getD_iff {β : Type} {p i k w s} {y : R β} {Yes : V → S → Prop} {No : S → Prop} {f : V → M β} {q : M β} (h1 : ∀ v s, Yes v s ↔ y = f v w s) (h2 : ∀ s, No s ↔ y = q w s) : GetD p i k w s y Yes No ↔ y = (do onSome (← getD p i k) f q) w s := by
+  unfold getD; simp only [bind_run, then_then]
+  refine hashedD_iff fun l s => (findIn_iff (h1 · s) (h2 s)).trans (iff_of_eq (congrArg (y = ·) ?_))
+  rw [then_ok]; cases findIn s k l <;> rfl
+/-- `d[k] = v` -/
+def putD (p : String) (i k v : V) : M V := do let l ← hashedD p i k; fun w s => writeD p i (store (keyText s) k v l) w s
+def PutD (p : String) (i k v : V) (w : World) (s : S) (y : R V) : Prop := HashedD p i k w s y fun l s => ∀ r, StoreAt (keyText s) l k v r → WriteD p i r s y
+theorem putD_iff {p i k v w s y} : PutD p i k v w s y ↔ y = putD p i k v w s := by unfold putD; rw [bind_run]; exact hashedD_iff fun _ _ => all_store.trans writeD_iff
+/-- `self.n`, and which dict it is now -/
+def loaded (n : String) : M V := do let _ ← im n; whichM ("self." ++ n)
+def Loaded {β : Type} (n : String) (s : S) (y : R β) (K : V → Prop) : Prop := Im s n y fun _ => K (whichD ("self." ++ n) s)
+theorem loaded_iff {β : Type} {n w s} {y : R β} {K : V → Prop} {k : V → S → R β} (h : ∀ i, K i ↔ y = k i s) : Loaded n s y K ↔ y = Then (loaded n w s) k := by
+  unfold loaded; rw [bind_run, then_then]; exact im_iff fun _ => h _
 /-- `self.n.get(k)`, where none stands for a key that is not there -/
-def getK (n : String) (k : V) : M (Option V) := do let l ← hashed n k; fun _ s => (.ok (findIn s k l), s)
+def getK (n : String) (k : V) : M (Option V) := do getD ("self." ++ n) (← loaded n) k
 /-- What follows `if k in self.n` for the value v, and what else -/
-def GetK {β : Type} (n : String) (k : V) (w : World) (s : S) (y : R β) (Yes : V → S → Prop) (No : S → Prop) : Prop := Hashed n k w s y fun l s => FindIn s k l (Yes · s) (No s)
+def GetK {β : Type} (n : String) (k : V) (w : World) (s : S) (y : R β) (Yes : V → S → Prop) (No : S → Prop) : Prop := Loaded n s y fun i => GetD ("self." ++ n) i k w s y Yes No
 theorem getK_iff {β : Type} {n k w s} {y : R β} {Yes : V → S → Prop} {No : S → Prop} {p : V → M β} {q : M β} (h1 : ∀ v s, Yes v s ↔ y = p v w s) (h2 : ∀ s, No s ↔ y = q w s) : GetK n k w s y Yes No ↔ y = (do onSome (← getK n k) p q) w s := by
   unfold getK; simp only [bind_run, then_then]
-  refine hashed_iff fun l s => (findIn_iff (h1 · s) (h2 s)).trans (iff_of_eq (congrArg (y = ·) ?_))
-  rw [then_ok]; cases findIn s k l <;> rfl
+  exact loaded_iff fun i => (getD_iff h1 h2).trans (by rw [bind_run])
 /-- `self.n[k] = v` -/
-def putK (n : String) (k v : V) : M V := do let l ← hashed n k; fun _ s => (.ok .none, s.put [(cs ("self." ++ n), dictV (store (keyText s) k v l))])
-def PutK (n : String) (k v : V) (w : World) (s : S) (y : R V) : Prop := Hashed n k w s y fun l s => ∀ r, StoreAt (keyText s) l k v r → y = (.ok .none, s.put [(cs ("self." ++ n), dictV r)])
-theorem putK_iff {n k v w s y} : PutK n k v w s y ↔ y = putK n k v w s := by unfold putK; rw [bind_run]; exact hashed_iff fun _ _ => all_store
+def putK (n : String) (k v : V) : M V := do putD ("self." ++ n) (← loaded n) k v
+def PutK (n : String) (k v : V) (w : World) (s : S) (y : R V) : Prop := Loaded n s y fun i => PutD ("self." ++ n) i k v w s y
+theorem putK_iff {n k v w s y} : PutK n k v w s y ↔ y = putK n k v w s := by unfold putK; rw [bind_run]; exact loaded_iff fun _ => putD_iff
 /-- A KeyError whose one argument is the key itself, which the state shows under a name of its own. Its text, the repr of the key, is made when somebody asks for it, and is empty here. -/
 def noKey {β : Type} (k : V) : M β := fun _ s => (.error (builtinX "KeyError" ["LookupError"]), s.put [(cs "the missing key", k)])
 def NoKey {β : Type} (k : V) (s : S) (y : R β) : Prop := y = (.error (builtinX "KeyError" ["LookupError"]), s.put [(cs "the missing key", k)])
@@ -136,12 +148,13 @@ theorem erased_iff {f l k r} : Erased f l k r ↔ r = eraseK f k l := by
   · rw [erase_mis n]; exact ⟨fun q => q.2 n, fun q => ⟨fun a p b e _ m => absurd m (n p (by rw [e]; simp)), fun _ => q⟩⟩
 /-- `del self.n[k]` -/
 def delK (n : String) (k : V) : M V := do
-  let l ← hashed n k
-  onSome (← (fun _ s => (.ok (findIn s k l), s) : M (Option V))) (fun _ _ s => (.ok .none, s.put [(cs ("self." ++ n), dictV (eraseK (keyText s) k l))])) (noKey k)
-def DelK (n : String) (k : V) (w : World) (s : S) (y : R V) : Prop := Hashed n k w s y fun l s => FindIn s k l (fun _ => ∀ r, Erased (keyText s) l k r → y = (.ok .none, s.put [(cs ("self." ++ n), dictV r)])) (NoKey k s y)
+  let i ← loaded n
+  let l ← hashedD ("self." ++ n) i k
+  onSome (← (fun _ s => (.ok (findIn s k l), s) : M (Option V))) (fun _ w s => writeD ("self." ++ n) i (eraseK (keyText s) k l) w s) (noKey k)
+def DelK (n : String) (k : V) (w : World) (s : S) (y : R V) : Prop := Loaded n s y fun i => HashedD ("self." ++ n) i k w s y fun l s => FindIn s k l (fun _ => ∀ r, Erased (keyText s) l k r → WriteD ("self." ++ n) i r s y) (NoKey k s y)
 theorem delK_iff {n k w s y} : DelK n k w s y ↔ y = delK n k w s := by
   unfold delK; simp only [bind_run]
-  refine hashed_iff fun l s => (findIn_iff (p := fun _ => (.ok .none, s.put [(cs ("self." ++ n), dictV (eraseK (keyText s) k l))])) (fun _ => by simp only [erased_iff, forall_eq]) (noKey_iff (w := w))).trans (iff_of_eq (congrArg (y = ·) ?_))
+  refine loaded_iff fun i => hashedD_iff fun l s => (findIn_iff (p := fun _ => writeD ("self." ++ n) i (eraseK (keyText s) k l) w s) (fun _ => by simp only [erased_iff, forall_eq]; exact writeD_iff) (noKey_iff (w := w))).trans (iff_of_eq (congrArg (y = ·) ?_))
   rw [then_ok]; cases findIn s k l <;> rfl
 
 /-! ### `str(v, self._encoding)` and `v.decode(self._encoding, 'replace')` -/

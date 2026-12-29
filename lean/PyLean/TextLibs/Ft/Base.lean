@@ -10,7 +10,7 @@ open PyLean.TextLibs.Pdb.Out.Dt.Pd.Os
 open PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Xs
 open PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Po
 
-/-- The attributes of the class FTP (:104-115) -/
+/-- The attributes of the class FTP (:98-107) -/
 def ofClass : List (String × V) := [("debugging", .int 0), ("host", st ""), ("port", .int 21), ("maxline", .int 8192), ("sock", .none), ("file", .none), ("welcome", .none), ("passiveserver", .bool true), ("trust_server_pasv_ipv4_address", .bool false)]
 /-- What self has under a name: its own, or that of the class -/
 def held (n : String) (s : S) : Option V := match s.attrs (cs ("self." ++ n)) with | some v => some v | none => ofClass.lookup n
@@ -19,7 +19,7 @@ def fa (n : String) : M V := fun _ s => match held n s with | some v => (.ok v, 
 def Fa {β : Type} (s : S) (n : String) (y : R β) (K : V → Prop) : Prop := OnSome (held n s) K (y = (.error (noOwn ("self." ++ n) (ownClass "FTP" s)), s))
 theorem fa_iff {β : Type} {n : String} {w : World} {s : S} {y : R β} {K : V → Prop} {k : V → S → R β} (h : ∀ v, K v ↔ y = k v s) : Fa s n y K ↔ y = Then (fa n w s) k := by
   refine (optR_iff (p := fun v => k v s) h Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_)); unfold fa; cases held n s <;> rfl
-/-- An error of the module (:62-66) with one argument: a text is its text; what is no text is told under 'the refusal', as in Po/Base.lean. -/
+/-- An error of the module (:57-61) with one argument: a text is its text; what is no text is told under 'the refusal', as in Po/Base.lean. -/
 def ftpX (c : String) (t : T) : X := builtinX c (if c = "Error" then [] else ["Error"]) t
 def refuse {α : Type} (c : String) (v : V) : M α := onSome (textOf v) (fun t => raise (ftpX c t)) fun _ s => (.error (ftpX c []), s.put [(cs "the refusal", v)])
 def Refuse {α : Type} (c : String) (v : V) (s : S) (y : R α) : Prop := OnSome (textOf v) (fun t => y = (.error (ftpX c t), s)) (y = (.error (ftpX c []), s.put [(cs "the refusal", v)]))

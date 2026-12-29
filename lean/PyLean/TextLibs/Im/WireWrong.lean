@@ -35,6 +35,8 @@ def tags (l : List (String × V)) : V := dictV (l.map fun p => (b8 p.1, p.2))
 /-- A state with debug 0 and ascii -/
 def quiet (l : List (String × V)) : S := have_ ([("self.debug", .int 0), ("self._encoding", st "ascii")] ++ l)
 def loud (n : Int) (l : List (String × V)) : S := have_ ([("self.debug", .int n), ("self._encoding", st "ascii")] ++ l)
+/-- Each call of f puts the dict l in the place of the one under p. -/
+def swapW (f p : String) (l : List (V × V)) : World := ⟨fun c s => (.ok (.int 1), if c.fn = cs f then (s.put [(cs p, dictV l), (cs ("the dict " ++ p), .int 1), (cs ("the former " ++ (p ++ " ")), (s.attrs (cs p)).getD .none)]).attrs else s.attrs), fun _ _ => ([], none)⟩
 /-- m, when the state has v under the name n -/
 def seen (n : String) (v : V) (m : M V) : M V := fun w s => m w { s with attrs := fun k => if k = cs n then some v else s.attrs k }
 
@@ -74,9 +76,12 @@ theorem line_wrong4 : ¬L0 GetLineAt (fun w s => match getLine w s with | (r, t)
 def urS (idle : Bool) (q : List V) (l : List (String × List V)) : S := quiet [("self._idle_capture", .bool idle), ("self._idle_responses", V.list q), ("self.untagged_responses", dictS l)]
 theorem append_wrong {p : V → V → M V} (d s) (h : look attrsN (p (st "OK") d (tell []) s) ≠ look attrsN (appendUntagged (st "OK") d (tell []) s)) : ¬L2 AppendAt p := no2 append_iff _ _ attrsN _ _ h
 /-- None is kept as None. -/
-theorem append_wrong1 : ¬L2 AppendAt (fun t d => do let _ ← im "untagged_responses"; addTo t d) := append_wrong .none (urS false [] []) (by decide +kernel)
+theorem append_wrong1 : ¬L2 AppendAt (fun t d => do let i ← loaded "untagged_responses"; addTo i t d) := append_wrong .none (urS false [] []) (by decide +kernel)
 /-- The new data take the place of the old ones. -/
 theorem append_wrong2 : ¬L2 AppendAt (fun t d => putK "untagged_responses" t (V.list [noneToEmpty d])) := append_wrong (b8 "b") (urS false [] [("OK", [b8 "a"])]) (by decide +kernel)
+/-- The dict is loaded after the message of debug, so that the data go into the one that this call has put there. -/
+theorem append_wrong6 : ¬L2 AppendAt (fun t d => do let i ← loaded "untagged_responses"; let _ ← say 5 (appendText i t d); let i ← loaded "untagged_responses"; addTo i t d) :=
+  no2 append_iff (st "OK") (b8 "b") ["self.untagged_responses", "the former self.untagged_responses "] (swapW "self._mesg" "self.untagged_responses" []) (loud 5 [("self._idle_capture", .bool false), ("self.untagged_responses", dictS [("OK", [b8 "a"])])]) (by decide +kernel)
 /-- During IDLE each piece is a response of its own. -/
 theorem append_wrong3 : ¬L2 AppendAt (fun t d => newEntry t (noneToEmpty d)) := append_wrong (b8 "b") (urS true [Dt.tupleV [st "OK", V.list [Dt.tupleV [b8 "a", b8 "x"]]]] []) (by decide +kernel)
 /-- During IDLE the responses go to the dict too. -/
@@ -184,6 +189,11 @@ theorem untagged_wrong2 : ¬UntaggedLaw (fun t _ n => do return Dt.tupleV [t, �
 theorem untagged_wrong3 : ¬UntaggedLaw (fun t d n => do onSome (← getK "untagged_responses" n) (fun _ => untaggedResponse t d n) (return Dt.tupleV [t, d])) := untagged_wrong "OK" (quiet [("self.untagged_responses", dictS [])]) (by decide +kernel)
 /-- Without a response an empty list -/
 theorem untagged_wrong4 : ¬UntaggedLaw (fun t d n => do onSome (← getK "untagged_responses" n) (fun _ => untaggedResponse t d n) (return Dt.tupleV [t, .nil])) := untagged_wrong "OK" (quiet [("self.untagged_responses", dictS [])]) (by decide +kernel)
+
+/-- The key is hashed for pop() even when the hash that `in` has asked for has left an empty dict. -/
+theorem untagged_wrong5 : ¬UntaggedLaw (fun t _ n => do
+    onSome (← getK "untagged_responses" n) (fun _ => do let v ← atK "untagged_responses" n; return Dt.tupleV [t, v]) (return Dt.tupleV [t, V.list [.none]])) := fun L =>
+  law_wrong (At := fun w s y => UntaggedAt (st "OK") (b8 "d") (.obj 3) w s y) (fun _ _ _ => untagged_iff) ["the missing key"] (swapW "hash" "self.untagged_responses" []) (quiet [("self.untagged_responses", dictV [(.obj 3, V.list [b8 "x"])])]) (by decide +kernel) (L _ _ _ _ _)
 
 /-! ### _get_response -/
 def respS (more : List (String × V)) : S := quiet (more ++ [("self.tagre", .obj 1), ("self.Untagged_status", .obj 2), ("self.Literal", .obj 3), ("self.sock", .obj 4), ("self.mo", .obj 5), ("self.tagged_commands", tags [("T1", .none)])])

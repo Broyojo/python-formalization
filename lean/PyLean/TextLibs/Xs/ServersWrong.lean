@@ -44,6 +44,7 @@ theorem pathsInit_wrong1 : ¬InitLaw simple PathsInitAt (given simple serverInit
 theorem pathsInit_wrong2 : ¬InitLaw simple PathsInitAt (fun x h l a e b u => do let _ ← given simple pathsInit x h l a e b u; putA "self.encoding" (dflt e .none)) := init_wrong pathsInit_iff none none none (by decide +kernel)
 /-- None is kept as an encoding, and no other. -/
 theorem pathsInit_wrong3 : ¬InitLaw simple PathsInitAt (fun x h l a _ => given simple pathsInit x h l a none) := init_wrong pathsInit_iff none utf none (by decide +kernel)
+def e0S : S := have_ []
 def dN2 : List String := ["self.dispatchers"]
 def dS : S := have_ [("self.dispatchers", dictV [(st "/a", .obj 1)]), ("self.encoding", st "utf-8"), ("self.allow_none", .bool false)]
 theorem add_wrong {p : V → V → M V} (k : V) (d : look dN2 (p k (.obj 2) (tell []) dS) ≠ look dN2 (addDispatcher k (.obj 2) (tell []) dS)) : ¬L2 AddDispatcherAt p := no2 addDispatcher_iff _ _ dN2 _ _ d
@@ -52,6 +53,14 @@ theorem addDispatcher_wrong1 : ¬L2 AddDispatcherAt (fun k v => do let _ ← add
 /-- An old one stays. -/
 theorem addDispatcher_wrong2 : ¬L2 AddDispatcherAt (fun k v => do match ← getIn "self.dispatchers" mp k with | some o => return o | none => addDispatcher k v) := add_wrong (st "/a") (by decide +kernel)
 theorem addDispatcher_wrong3 : ¬L2 AddDispatcherAt (fun k v => do let _ ← putA "self.dispatchers" (dictV []); addDispatcher k v) := add_wrong (st "/b") (by decide +kernel)
+/-- The hash of a path puts an empty dict in the place of dispatchers. -/
+def swapD : World := ⟨fun _ s => (.ok (.int 1), (s.put [(cs "self.dispatchers", dictV []), (cs "the dict self.dispatchers", .int 1), (cs "the former self.dispatchers ", (s.attrs (cs "self.dispatchers")).getD .none)]).attrs), fun _ _ => ([], none)⟩
+/-- The dict is loaded after the hash, so that the dispatcher goes into the new one. -/
+theorem addDispatcher_wrong5 : ¬L2 AddDispatcherAt (fun k v => do let _ ← hashAs "dict key" k; let l ← dictA "self.dispatchers" mp; let _ ← putA "self.dispatchers" (dictV (l ++ [(k, v)])); return v) :=
+  no2 addDispatcher_iff (.obj 3) (.obj 2) ["self.dispatchers", "the former self.dispatchers "] swapD dS (by decide +kernel)
+/-- The new dict is asked. -/
+theorem getDispatcher_wrong5 : ¬L1 GetDispatcherAt (fun k => do let _ ← hashAs "dict key" k; match findIn e0S k (← dictA "self.dispatchers" mp) with | some v => return v | none => keyErr k) :=
+  no1 getDispatcher_iff (.obj 3) [] swapD (have_ [("self.dispatchers", dictV [(.obj 3, .obj 1)])]) (by decide +kernel)
 theorem get_wrong {p : V → M V} (k : V) (d : look dN2 (p k (tell []) dS) ≠ look dN2 (getDispatcher k (tell []) dS)) : ¬L1 GetDispatcherAt p := no1 getDispatcher_iff _ dN2 _ _ d
 theorem getDispatcher_wrong1 : ¬L1 GetDispatcherAt (fun k => do return (← getIn "self.dispatchers" mp k).getD .none) := get_wrong (st "/b") (by decide +kernel)
 /-- The dispatcher is taken away. -/

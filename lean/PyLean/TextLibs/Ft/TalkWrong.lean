@@ -60,6 +60,7 @@ theorem san_wrong4 : ¬L1 SanitizeAt (fun v => do let h ← sliceOf v "[:5]" (Li
 /-- A blank at the end of the password is part of the end. -/
 theorem san_wrong5 : ¬L1 SanitizeAt (fun v => if v = st "PASS a " then return st "'PASS * '" else sanitize v) := san_wrong (st "PASS a ") [] (by decide +kernel)
 def wire (n : Int) : S := have_ [("self.debugging", .int n), ("self.sock", .obj 1), ("self.file", .obj 2), ("self.encoding", st "utf-8")]
+def no0F : A := .ok (.bool false)
 theorem fpu_wrong {p : V → M V} (v l s) (d : look attrsF (p v (tell l) s) ≠ look attrsF (ftpPut v (tell l) s)) : ¬L1 FtpPutAt p := no1 ftpPut_iff v attrsF _ _ d
 /-- A line with a CR or an LF is sent. -/
 theorem fpu_wrong1 : ¬L1 FtpPutAt sendLine := fpu_wrong (st "a\nb") sendT (wire 0) (by decide +kernel)
@@ -73,6 +74,8 @@ theorem fpu_wrong4 : ¬L1 FtpPutAt (fun v => without "sys.audit" (ftpPut v)) := 
 theorem fpu_wrong5 : ¬L1 FtpPutAt (fun v => seen "self.debugging" (.int 2) (ftpPut v)) := fpu_wrong (st "a") sendT (have_ [("self.debugging", .int 1), ("self.sock", .obj 1), ("self.encoding", st "utf-8")]) (by decide +kernel)
 /-- The end is an LF alone. -/
 theorem fpu_wrong6 : ¬L1 FtpPutAt (fun v => relog "call" (fun c => { c with args := [.obj 3, b8 "a\n"] }) (ftpPut v)) := fpu_wrong (st "a") sendT (wire 0) (by decide +kernel)
+/-- The encoding is read before encode is looked up, so that its own error comes first. -/
+theorem fpu_wrong7 : ¬L1 FtpPutAt (fun v => do let _ ← fa "encoding"; ftpPut v) := fpu_wrong (.obj 5) [no0F, no0F, .ok .none, .ok (.obj 6), .ok (.obj 3), .error (attrX (.obj 6) "encode")] (have_ [("self.sock", .obj 1)]) (by decide +kernel)
 theorem fcm_wrong {p : V → M V} (v l s) (d : look attrsF (p v (tell l) s) ≠ look attrsF (ftpCmd v (tell l) s)) : ¬L1 FtpCmdAt p := no1 ftpCmd_iff v attrsF _ _ d
 /-- The line is printed as it is, a password too. -/
 theorem fcm_wrong1 : ¬L1 FtpCmdAt (fun v => do let _ ← call "print" [st "*cmd*", v]; let _ ← call "self.putline" [v]; return .none) := fcm_wrong (st "PASS a") [] (hi 1) (by decide +kernel)
@@ -83,22 +86,24 @@ theorem fcm_wrong3 : ¬L1 FtpCmdAt (fun v => call "self.putline" [v]) := fcm_wro
 /-- An error of the sending is passed over. -/
 theorem fcm_wrong4 : ¬L1 FtpCmdAt (fun v => tryX (ftpCmd v) ["Exception"] fun _ => return .none) := fcm_wrong (st "a") [boom] (hi 0) (by decide +kernel)
 theorem fli_wrong {p : M V} (l s) (d : look attrsF (p (tell l) s) ≠ look attrsF (ftpLine (tell l) s)) : ¬L0 FtpLineAt p := no0 ftpLine_iff attrsF _ _ d
+/-- The sum is made before readline is looked up. -/
+theorem fli_wrong9 : ¬L0 FtpLineAt (do let _ ← addM (← fa "maxline") (.int 1); ftpLine) := fli_wrong [.error (attrX (.obj 2) "readline")] (have_ [("self.maxline", .none), ("self.file", .obj 2)]) (by decide +kernel)
 /-- The end of the connection is an empty line. -/
-theorem fli_wrong1 : ¬L0 FtpLineAt (tryX ftpLine ["EOFError"] fun _ => return st "") := fli_wrong [say_ ""] (wire 0) (by decide +kernel)
+theorem fli_wrong1 : ¬L0 FtpLineAt (tryX ftpLine ["EOFError"] fun _ => return st "") := fli_wrong [.ok (.obj 3), say_ ""] (wire 0) (by decide +kernel)
 /-- Every blank at the end is cut. -/
-theorem fli_wrong2 : ¬L0 FtpLineAt (do stripE (← ftpLine)) := fli_wrong [say_ "a \r\n"] (wire 0) (by decide +kernel)
+theorem fli_wrong2 : ¬L0 FtpLineAt (do stripE (← ftpLine)) := fli_wrong [.ok (.obj 3), say_ "a \r\n"] (wire 0) (by decide +kernel)
 /-- Only CR LF is an end. -/
-theorem fli_wrong3 : ¬L0 FtpLineAt (do let line ← readTo (← fa "file"); ifV (← eqT (← sliceOf line "[-2:]" fun l => l.drop (l.length - 2)) "\r\n") (sliceOf line "[:-2]" fun l => l.take (l.length - 2)) (return line)) := fli_wrong [say_ "a\n"] (wire 0) (by decide +kernel)
+theorem fli_wrong3 : ¬L0 FtpLineAt (do let line ← readTo (← fa "file"); ifV (← eqT (← sliceOf line "[-2:]" fun l => l.drop (l.length - 2)) "\r\n") (sliceOf line "[:-2]" fun l => l.take (l.length - 2)) (return line)) := fli_wrong [.ok (.obj 3), say_ "a\n"] (wire 0) (by decide +kernel)
 /-- The limit is always 8192. -/
-theorem fli_wrong4 : ¬L0 FtpLineAt (unseen "self.maxline" ftpLine) := fli_wrong [say_ "abc"] (have_ [("self.maxline", .int 1), ("self.file", .obj 2)]) (by decide +kernel)
+theorem fli_wrong4 : ¬L0 FtpLineAt (unseen "self.maxline" ftpLine) := fli_wrong [.ok (.obj 3), say_ "abc"] (have_ [("self.maxline", .int 1), ("self.file", .obj 2)]) (by decide +kernel)
 /-- As many bytes as the limit has are read, so that a line that is too long is cut. -/
-theorem fli_wrong5 : ¬L0 FtpLineAt (relog "readline" (fun c => { c with args := [.obj 2, .int 8192] }) ftpLine) := fli_wrong [say_ "a\r\n"] (wire 0) (by decide +kernel)
+theorem fli_wrong5 : ¬L0 FtpLineAt (relog "call" (fun c => { c with args := [.obj 3, .int 8192] }) ftpLine) := fli_wrong [.ok (.obj 3), say_ "a\r\n"] (wire 0) (by decide +kernel)
 /-- A line that is too long is an error of the protocol. -/
-theorem fli_wrong6 : ¬L0 FtpLineAt (tryX ftpLine ["Error"] fun e => raise (ftpX "error_proto" e.text)) := fli_wrong [say_ "abc"] (have_ [("self.maxline", .int 1), ("self.file", .obj 2)]) (by decide +kernel)
+theorem fli_wrong6 : ¬L0 FtpLineAt (tryX ftpLine ["Error"] fun e => raise (ftpX "error_proto" e.text)) := fli_wrong [.ok (.obj 3), say_ "abc"] (have_ [("self.maxline", .int 1), ("self.file", .obj 2)]) (by decide +kernel)
 /-- A maxline that has become None is written as 0. -/
-theorem fli_wrong7 : ¬L0 FtpLineAt (tryX ftpLine ["TypeError"] fun _ => raise (moreThan (cs "0"))) := fli_wrong [.ok (.int 1), say_ "ab", .ok (.bool true)] (have_ [("self.maxline", .none), ("self.file", .obj 2)]) (by decide +kernel)
+theorem fli_wrong7 : ¬L0 FtpLineAt (tryX ftpLine ["TypeError"] fun _ => raise (moreThan (cs "0"))) := fli_wrong [.ok (.obj 3), .ok (.int 1), say_ "ab", .ok (.bool true)] (have_ [("self.maxline", .none), ("self.file", .obj 2)]) (by decide +kernel)
 /-- A TypeError of the object that maxline is comes out as it is. -/
-theorem fli_wrong8 : ¬L0 FtpLineAt (tryX ftpLine ["TypeError"] fun _ => raise (typeX (cs "x"))) := fli_wrong [.ok (.int 1), say_ "ab", .ok (.bool true), .error (typeX (cs "x"))] (have_ [("self.maxline", .obj 7), ("self.file", .obj 2)]) (by decide +kernel)
+theorem fli_wrong8 : ¬L0 FtpLineAt (tryX ftpLine ["TypeError"] fun _ => raise (typeX (cs "x"))) := fli_wrong [.ok (.obj 3), .ok (.int 1), say_ "ab", .ok (.bool true), .error (typeX (cs "x"))] (have_ [("self.maxline", .obj 7), ("self.file", .obj 2)]) (by decide +kernel)
 theorem fml_wrong {p : Nat → M V} (l) (d : look attrsF (p 4 (tell l) e0) ≠ look attrsF (getMulti 4 (tell l) e0)) : ¬Each0 GetMultiAt p := fun L => no0 (At := GetMultiAt 4) (m := getMulti 4) getMulti_iff attrsF _ _ d (L.1 4)
 /-- Only the first line is read. -/
 theorem fml_wrong1 : ¬Each0 GetMultiAt (fun _ => call "self.getline") := fml_wrong [say_ "220-a", say_ "220 b"] (by decide +kernel)
