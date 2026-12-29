@@ -4,6 +4,7 @@ import PyLean.MathInt.IntOps
 import PyLean.MathInt.FltDiff
 import PyLean.MathInt.IntArg
 import PyLean.MathInt.IntExecDiff
+import PyLean.MathInt.CmathDiff
 
 /-! Differential-testing handler for `mathint` cases (`"mod": "mathint"`). -/
 
@@ -88,6 +89,7 @@ def runObj (fn : String) (j : Json) : Except String Json := do
 
 def run (fn : String) (j : Json) : Except String Json := do
   if fn = "exec" then return ← IntExec.runExec j
+  if fn.startsWith "cm." then return ← Cm.runCm (fn.drop 3).toString j
   if fn.startsWith "obj." then return ← runObj (fn.drop 4).toString j
   match fn with
   | "isqrt" => return encPy encNat (isqrt (← getInt j "n"))
