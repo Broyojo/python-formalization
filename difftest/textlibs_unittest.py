@@ -1288,10 +1288,14 @@ def op_a_tailTypeCheck(w):
     return base(w)
 
 
+# A text asked for a tuple with an object in it is a limit of the entry unittest-assert-text (it could be a subclass of str).
+plain_member = lambda w: w.rng.choice([5, None, True, "a", "", (), {}, {"a": 1}])
+
+
 def edges(name):
     def args(w):
         if w.rng.random() < .55:
-            word = lambda w: w.rng.choice(["", "a", "ab", "b", "é", "abab", "a" * 90, *([5, None, tup(w, World.some, 2), {}, {"a": 1}] if w.rng.random() < .1 else [])])
+            word = lambda w: w.rng.choice(["", "a", "ab", "b", "é", "abab", "a" * 90, *([5, None, tup(w, plain_member, 2), {}, {"a": 1}] if w.rng.random() < .1 else [])])
             return [word(w) if w.rng.random() < .95 else None, word(w) if w.rng.random() < .5 else tup(w, word)]
         return [Ob(w, {n: lambda w: Ob(w, ret=boolish) for n in ("startswith", "endswith")}), either(w)]
 
