@@ -15,6 +15,7 @@ import PyLean.TextLibs.Ut.Async
 import PyLean.TextLibs.Ut.Mock
 import PyLean.TextLibs.Ut.Kall
 import PyLean.TextLibs.Ut.Setup
+import PyLean.TextLibs.Ut.Checks
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -348,6 +349,18 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "copyDetails", [a, b] => return copyDetails a b
   | "checkSig", [a, b, c] => do match ← left j with | [d] => return checkSig (a, b, c, d) | _ => throw s
   | "setSig", [a, b] => do match ← left j with | [d] => return setSig (a, b, d) | _ => throw s
+  | "mockSig", [o, a, k] => return mockSig o a k
+  | "failText", [o, a, k] => do match ← left j with | [n] => return failText o a k n | _ => throw s
+  | "sigNamed", [o, n] => return sigNamed o n
+  | "matcher", [o, k] => return matcher o k
+  | "notCalled", [o] => return notCalled o
+  | "calledOne", [o] => return calledOne o
+  | "calledOnce", [o] => return calledOnce o
+  | "onceWith", [o, a, k] => return onceWith o (a.members.getD []) (names' k)
+  | "calledWith", [o, a, k] => return calledWith o (a.members.getD []) (names' k)
+  | "anyCalled", [o, a, k] => return anyCalled o (a.members.getD []) (names' k)
+  | "hasCalls", [o, l] => do match ← left j with | [g] => return hasCalls o l g | _ => throw s
+  | "anyHas", [l, i] => return anyHas i (l.members.getD [])
   | "formatSig", [a, b, k] => return formatSig a b k
   | "setupFunc", [a, b, c] => return setupFunc a b c
   | "passOn", [.str n, m, a, k] => return passOn (String.ofList (n.map Char.ofNat)) m (a.members.getD []) (names' k)

@@ -361,7 +361,8 @@ class Run(Ob):
 
 
 def part(w):
-    return "".join(w.rng.choice(["a", "f.g", "%%", "%%", "é", "%s", "%(", "%"][: 5 if w.rng.random() < .8 else 8]) for _ in range(w.rng.randrange(4)))
+    """A name; of the conversions of % there are %%, %s, %( and a % at the end, no %a or %d (a limit of the entry)"""
+    return "".join(w.rng.choice(["a", "f.g", "%%", "%%", "é", "%s", "%("][: 5 if w.rng.random() < .8 else 7]) for _ in range(w.rng.randrange(4))) + "%" * (w.rng.random() < .06)
 
 
 def op_formatSig(w):
@@ -623,11 +624,245 @@ def op_any(w):
     return [n, a], None, [], lambda: getattr(M.ANY, n)(*[a] * (n != "__repr__"))
 
 
+# The asserts of NonCallableMock, and _AnyComparer
+class Failed(Asked, TypeError):
+    """An exception that is an answer; its repr is a call"""
+
+    def __repr__(self):
+        return self.w.call("repr", (self,), {}, lambda w: U.P.word(w.rng))
+
+
+class Failed2(Failed, ValueError):
+    __repr__ = Failed.__repr__
+
+
+def failed(w):
+    w.n += 1
+    e = Failed("%s%d" % (w.rng.choice(["", "m", "é %s"]), w.n))        # an exception is known by its class and its text
+    e.w = w
+    return e
+
+
+def turned(x):
+    """It is at the right side of == and !="""
+    if isinstance(x, Asked):
+        object.__setattr__(x, "right", True)
+        object.__setattr__(x, "right_ne", True)
+    return x
+
+
+def as_exc(w):
+    """isinstance with the right answer, but for a few"""
+    f = lambda x, t: w.call("isinstance", (x, t), {}, lambda w: isinstance(x, t) if w.rng.random() < .95 else boolish(w))
+    return M, "isinstance", f
+
+
+class Box(Ob):
+    """What _CallList and _AnyComparer give"""
+
+    def __contains__(self, x):
+        return self.w.call("in", (lis(self.w, *x) if type(x) is list else x, self), {}, boolish)
+
+    def __iter__(self):
+        return iter(self.w.call("iter", (self,), {}, self.gives["iter"], [TypeError]))
+
+
+def listing(w, name, items=lambda w: ()):
+    """_CallList(...) and _AnyComparer(...): a generator or a list is read here, and any other argument is shown as it is"""
+    f = w.fn(name, lambda w: Box(w, {"iter": items}))
+    return M, name, lambda l: f(lis(w, *l) if type(l) in (list, types.GeneratorType) else l)
+
+
+def causing(run):
+    """error.__cause__ is what `raise ... from` has set"""
+    h = types.SimpleNamespace()
+
+    def go():
+        try:
+            return run()
+        except AssertionError as e:
+            if not getattr(e, "known", False) and e.__suppress_context__:
+                setattr(h, "__cause__", e.__cause__)
+            raise
+    return go, [], [("error.", h, "__cause__")]
+
+
+mock_name = lambda w: w.rng.choice([None, None, "", "a", "a.b", "%s", 5, Ob(w), U.nt(w)])
+word_of = lambda w: method(w, lambda w: w.rng.choice([U.P.word(w.rng), "f(1)", "f(1)"]))
+text_of = lambda w: method(w, lambda w: w.rng.choice([U.P.word(w.rng), "f(1)", Ob(w), U.nt(w), None, 5]))
+
+
+def the_mock(w, **more):
+    return Ob(w, {"_mock_name": mock_name, "_calls_repr": text_of, "_format_mock_call_signature": text_of, "_format_mock_failure_message": word_of, **more})
+
+
+def names_and(w):
+    return w.rng.choice([w.some(), ()]), w.rng.choice([w.some(), {}, {"a": 1}])
+
+
+def op_mockSig(w):
+    bad(w)
+    o, (a, k) = the_mock(w), names_and(w)
+
+    def run():
+        with Patch((M, "_format_call_signature", w.fn("_format_call_signature"))):
+            return M.NonCallableMock._format_mock_call_signature(o, a, k)
+    return [o, a, k], None, [], run
+
+
+def op_failText(w):
+    bad(w)
+    o, (a, k) = the_mock(w, call_args=lambda w: w.rng.choice([((), {}), (w.some(), {"a": 1}), (), (1,), lis(w, 1, 2), "ab", Run(w), {"a": 1}])), names_and(w)
+    left, f = given(w, "action", some=lambda w, n: w.rng.choice(["await", "call", "%s", None, 5, Ob(w)]))
+    return Left([o, a, k], *left), None, [], lambda: f(M.NonCallableMock._format_mock_failure_message, o, a, k)
+
+
+def op_sigNamed(w):
+    bad(w, 0, 0, .05)
+    child = lambda w: w.rng.choice([None, *[Ob(w, {"_mock_children": children})] * 6])
+    children = lambda w: w.rng.choice([w.rng.choice(W.FEW), *[Ob(w, {"get": lambda w: method(w, child, 30)})] * 20])
+    o = Ob(w, {"_mock_children": children})
+    n = w.rng.choice(["", None, 0, 5, True, *["".join(w.rng.choice(["a", "b", ".", ".", "()", "()", "(", ")"]) for _ in range(w.rng.randrange(7)))] * 9,
+                      Ob(w, {"replace": lambda w: method(w, lambda w: w.rng.choice([5, *[Ob(w, {"split": lambda w: method(w, lambda w: w.rng.choice([("a",), ("a", "b"), (), None, Run(w)]))})] * 5]))})])
+
+    def run():
+        with Patch((M, "isinstance", w.fn("isinstance", lambda w: w.rng.choice([False, False, False, False, boolish(w)]))), (M, "_extract_mock", w.fn("_extract_mock", child))):
+            return M.NonCallableMock._get_call_signature_from_name(o, n)
+    return [o, n], None, [], run
+
+
+def op_matcher(w):
+    r = w.rng
+    bad(w, 0, 0, .1, .2)
+    old = [*U.P.EXC, *[TypeError] * 8]
+    sig = lambda w: r.choice([None, None, 5, *[Ob(w, {"bind": lambda w: method(w, lambda w: r.choice([5, *[Ob(w)] * 9]), 30)})] * 9])
+    o = Ob(w, {"_spec_signature": sig, "_get_call_signature_from_name": lambda w: method(w, sig, 30)})
+    args = lambda: r.choice([(), (1,), (w.some(), w.some()), lis(w, 1), "ab", Run(w)])
+    names = lambda: r.choice([{}, {"a": w.some()}, {"é": 1, "self": 2}])
+    k = r.choice([*[(args(), names())] * 5, *[(r.choice(["", "a", w.some()]), args(), names())] * 5, (), (1,), (1, 2, 3, {}), lis(w, args(), names()), None, 5, True])
+
+    def run():
+        saved, U.P.EXC[:] = U.P.EXC[:], old
+        try:
+            with Patch((M, "isinstance", w.fn("isinstance", lambda w: type(k) is tuple if r.random() < .9 else boolish(w))), (M, "call", w.fn("call"))):
+                return M.NonCallableMock._call_matcher(o, k)
+        finally:
+            U.P.EXC[:] = saved
+    return [o, k], None, [], run
+
+
+counts = lambda w: w.rng.choice([0, 0, 1, 1, 2, -1, True, False, None, "", 10 ** 4300, Nb(w), Nb(w)])
+
+
+def counted(name):
+    def op(w):
+        bad(w)
+        o = the_mock(w, call_count=counts)
+        return [o], None, [], lambda: getattr(M.NonCallableMock, name)(o)
+    return op
+
+
+op_notCalled, op_calledOne, op_calledOnce = counted("assert_not_called"), counted("assert_called"), counted("assert_called_once")
+
+
+def op_onceWith(w):
+    bad(w)
+    o, (a, k) = the_mock(w, call_count=counts, assert_called_with=method), args_of(w)
+    return [o, a, k], None, [], lambda: M.NonCallableMock.assert_called_once_with(o, *a, **k)
+
+
+def compared(w, at_right):
+    """What the matcher gives"""
+    x = w.rng.choice([Nb(w), Nb(w), Nb(w), failed(w), None, 5, "x"])
+    return turned(x) if at_right else x
+
+
+def op_calledWith(w):
+    bad(w, 0, 0, .05)
+    got = []
+
+    def answer(w):
+        got.append(got[0] if got and w.rng.random() < .2 else compared(w, not got))
+        return got[-1]
+    o, (a, k) = the_mock(w, call_args=lambda w: w.rng.choice([None, *[((), {}), Ob(w)] * 4]), _call_matcher=lambda w: Ob(w, ret=answer)), args_of(w)
+
+    def run():
+        with Patch(as_exc(w), (M, "_Call", w.fn("_Call"))):
+            return M.NonCallableMock.assert_called_with(o, *a, **k)
+    go, *also = causing(run)
+    return [o, a, k], None, [], go, *also
+
+
+def some_calls(w):
+    return w.rng.choice([*[tuple(w.some() for _ in range(w.rng.randrange(4)))] * 8, lis(w, 1, 2), Run(w), Run(w), None, 5, "ab", {}])
+
+
+def op_anyCalled(w):
+    bad(w, 0, 0, .05)
+    o, (a, k) = the_mock(w, call_args_list=some_calls, _call_matcher=lambda w: Ob(w, ret=lambda w: compared(w, False))), args_of(w)
+
+    def run():
+        with Patch(as_exc(w), (M, "_Call", w.fn("_Call")), listing(w, "_AnyComparer")):
+            return M.NonCallableMock.assert_any_call(o, *a, **k)
+    go, *also = causing(run)
+    return [o, a, k], None, [], go, *also
+
+
+def op_hasCalls(w):
+    bad(w, 0, 0, .05)
+    r, got = w.rng, []
+
+    shares = r.random() < .6        # an object of both sides: only objects are expected then, so that it is known at which side it was asked
+
+    def answer(w):
+        got.append(turned(r.choice([Nb(w), Nb(w), Nb(w), failed(w)])) if shares else compared(w, True))
+        return got[-1]
+
+    def left(w):
+        """The members of all_calls: things that were expected, and other ones"""
+        return tuple(r.choice([*got * shares, compared(w, False)]) for _ in range(r.randrange(5)))
+    o, calls = the_mock(w, mock_calls=some_calls, _call_matcher=lambda w: Ob(w, ret=answer)), some_calls(w)
+    given_, f = given(w, "any_order", some=lambda w, n: r.choice([True, True, True, boolish(w)]))
+
+    def run():
+        with Patch(as_exc(w), listing(w, "_CallList", left), (M, "safe_repr", w.fn("safe_repr", lambda w: r.choice([U.P.word(r), w.some()])))):
+            return f(M.NonCallableMock.assert_has_calls, o, calls)
+    go, *also = causing(run)
+    return Left([o, calls], *given_), None, [], go, *also
+
+
+class Row(Sized):
+    """It has a length and can be iterated; the two need not agree"""
+
+
+class RowRight(Row):
+    """The same, for a member of self"""
+
+
+def members_of(right):
+    def f(self):
+        x = lambda w: w.rng.choice([Nb(w), 1, "a", None])
+        return iter(self.w.call("iter", (self,), {}, lambda w: tuple(turned(x(w)) if right else x(w) for _ in range(w.rng.choice([2, 2, 2, 0, 1, 3]))), [TypeError]))
+    return f
+
+
+Row.__iter__, RowRight.__iter__ = members_of(False), members_of(True)
+
+
+def op_anyHas(w):
+    bad(w, 0, 0, .05)
+    r, n = w.rng, w.rng.randrange(4)
+    side = lambda right: r.choice([*[(lambda x: turned(x) if right else x)(r.choice([Nb(w), 1, 1, "a", None, (), {}]))] * 9])
+    row = lambda right: r.choice([*[tuple(side(right) for _ in range(n if r.random() < .95 else r.randrange(4)))] * 20, lis(w, *[side(right) for _ in range(n)]), "ab"[:n], None, 5, (RowRight if right else Row)(w), (RowRight if right else Row)(w)])
+    l, i = [row(True) for _ in range(r.randrange(5))], row(False)
+    return [l, i], None, [], lambda: M._AnyComparer(l).__contains__(i)
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2})
+    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2})
 
 
 setup()
