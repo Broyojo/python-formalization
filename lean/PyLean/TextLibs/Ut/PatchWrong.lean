@@ -47,18 +47,24 @@ theorem paCopy_wrong3 : ¬PaCopyL (fun a => setAs "attribute_name" .none (paCopy
 theorem paCopy_wrong4 : ¬PaCopyL (fun a => do let _ ← paCopy a; return a) := paCopy_wrong (by decide +kernel)
 /-- unsafe=True goes on to the copy, which CPython does not do. -/
 theorem paCopy_wrong5 : ¬PaCopyL (fun a => altered (renamed "_patch" fun c => { c with kw := [(cs "unsafe", .bool true)] }) (paCopy a)) := paCopy_wrong (by decide +kernel)
-def PaClassL (p : V × V × V → M V) : Prop := Obeys (fun a => PaClassAt a.1 a.2.1 a.2.2) p
-def paClassA (a : V × V × V) : M V := paClass a.1 a.2.1 a.2.2
+def PaClassL (p : Kinds × V × V × V → M V) : Prop := Obeys (fun a => PaClassAt a.1 a.2.1 a.2.2.1 a.2.2.2) p
+def paClassA (a : Kinds × V × V × V) : M V := paClass a.1 a.2.1 a.2.2.1 a.2.2.2
 theorem paClass_law : PaClassL paClassA := obeys fun _ _ _ _ => paClass_iff
-def pkW (n : String) (has : A) : World := ckW [("TEST_PREFIX", .ok (st "te")), ("test_a", o 5), ("a", o 5), ("__call__", has), ("copy", o 7)] [(.obj 7, o 8), (.obj 8, o 9)] [("dir", .ok (listV [st n]))]
-theorem paClass_wrong {p} (n : String) (has : A) (d : look clNs (p (me1, .obj 2, .obj 3) (pkW n has) ab) ≠ look clNs (paClassA (me1, .obj 2, .obj 3) (pkW n has) ab)) : ¬PaClassL p := not_obeys (f := paClassA) (fun _ _ _ _ => paClass_iff) clNs _ _ ab d
+def pkW (n : String) (has : A) (pre : V := st "te") : World := ckW [("TEST_PREFIX", .ok pre), ("test_a", o 5), ("a", o 5), ("__call__", has), ("copy", o 7)] [(.obj 7, o 8), (.obj 8, o 9)] [("dir", .ok (listV [st n]))]
+theorem paClass_wrong {p} (n : String) (has : A) (pre : V := st "te") (d : look clNs (p (kd, me1, .obj 2, .obj 3) (pkW n has pre) ab) ≠ look clNs (paClassA (kd, me1, .obj 2, .obj 3) (pkW n has pre) ab)) : ¬PaClassL p := not_obeys (f := paClassA) (fun _ _ _ _ => paClass_iff) clNs _ _ ab d
 /-- Each attribute is wrapped, whatever its name. -/
-theorem paClass_wrong1 : ¬PaClassL (fun a => faked (isAttr "TEST_PREFIX") (.ok (st "")) (paClassA a)) := paClass_wrong "a" (o 6) (by decide +kernel)
+theorem paClass_wrong1 : ¬PaClassL (fun a => faked (isAttr "TEST_PREFIX") (.ok (st "")) (paClassA a)) := paClass_wrong "a" (o 6) (d := by decide +kernel)
 /-- One patcher for all methods -/
-theorem paClass_wrong2 : ¬PaClassL (fun a => reArg "()" (fun l => match l with | [.obj 8, x] => [a.1, x] | l => l) (paClassA a)) := paClass_wrong "test_a" (o 6) (by decide +kernel)
+theorem paClass_wrong2 : ¬PaClassL (fun a => reArg "()" (fun l => match l with | [.obj 8, x] => [a.2.1, x] | l => l) (paClassA a)) := paClass_wrong "test_a" (o 6) (d := by decide +kernel)
 /-- An attribute that cannot be called is wrapped too. -/
-theorem paClass_wrong3 : ¬PaClassL (fun a => faked (isAttr "__call__") ok (paClassA a)) := paClass_wrong "test_a" (.error AE) (by decide +kernel)
-theorem paClass_wrong4 : ¬PaClassL (fun a => lost (paClassA a)) := paClass_wrong "a" (o 6) (by decide +kernel)
+theorem paClass_wrong3 : ¬PaClassL (fun a => faked (isAttr "__call__") ok (paClassA a)) := paClass_wrong "test_a" (.error AE) (d := by decide +kernel)
+theorem paClass_wrong4 : ¬PaClassL (fun a => lost (paClassA a)) := paClass_wrong "a" (o 6) (d := by decide +kernel)
+/-- Bytes as TEST_PREFIX begin no name: no TypeError. -/
+theorem paClass_wrong5 : ¬PaClassL (fun a => quiet (paClassA a) "TypeError") := paClass_wrong "test_a" (o 6) (V.list [cls "bytes", st "te"]) (by decide +kernel)
+/-- Bytes are called a tuple in the message. -/
+theorem paClass_wrong6 : ¬PaClassL (fun a => retold (fun _ => cs "startswith first arg must be str or a tuple of str, not tuple") (paClassA a)) := paClass_wrong "test_a" (o 6) (V.list [cls "bytes", st "te"]) (by decide +kernel)
+/-- An instance of a subclass of str is no text. -/
+theorem paClass_wrong7 : ¬PaClassL (fun a => paClassA ({ a.1 with base := fun _ => none }, a.2)) := paClass_wrong "test_a" (o 6) (.obj 77) (by decide +kernel)
 def PaWrapL (n : String) (p : V × V → M V) : Prop := Obeys (fun a => PaDecorateAt n a.1 a.2) p
 def paWrapA (n : String) (a : V × V) : M V := paDecorate n a.1 a.2
 theorem paWrap_law {n} : PaWrapL n (paWrapA n) := obeys fun _ _ _ _ => paDecorate_iff
@@ -81,45 +87,54 @@ theorem paWrapAsync_wrong4 : ¬PaWrapL asyncP (fun a => do let _ ← paWrapA asy
 
 /-! ### decoration_helper, and the functions that it serves -/
 abbrev DecoArgs := V × List V × Names × (List V → Names → M V)
-def HelperL (p : DecoArgs → M V) : Prop := Obeys (fun a => HelperAt a.1 a.2.1 a.2.2.1 fun x k w s r => r = a.2.2.2 x k w s) p
-def helperA (a : DecoArgs) : M V := helperRun a.1 a.2.1 a.2.2.1 a.2.2.2
-theorem helper_law : HelperL helperA := obeys fun _ _ _ _ => helper_iff fun _ _ _ _ _ => Iff.rfl
+/-- For each q, which says when the exception of `__exit__` is the one that it was told of, or a RuntimeError with it as its cause -/
+def HelperL (p : (S → Bool) → DecoArgs → M V) : Prop := ∀ q, Obeys (fun a => HelperAt q a.1 a.2.1 a.2.2.1 fun x k w s r => r = a.2.2.2 x k w s) (p q)
+def helperA (q : S → Bool) (a : DecoArgs) : M V := helperRun q a.1 a.2.1 a.2.2.1 a.2.2.2
+theorem helper_law : HelperL helperA := fun _ => obeys fun _ _ _ _ => helper_iff fun _ _ _ _ _ => Iff.rfl
 /-- One patch, 3: name is its attribute_name, new its new, a what its `__enter__` gives; ex is what `__exit__` of the stack 4 says, f the outcome of the function 2 -/
 def heW (name new a ex f : A) : World := ckW [("patchings", .ok (V.list [.obj 3])), ("enter_context", o 6), ("attribute_name", name), ("new", new)] [(.obj 6, a), (.obj 2, f)] [("contextlib.ExitStack", o 4), ("__enter__", o 5), ("__exit__", ex), ("await", f)]
 def heA : DecoArgs := (me1, [.int 1], [(cs "k", .int 2)], fun a k => callV (.obj 2) a k)
-theorem helper_wrong {p} (w) (d : look clNs (p heA w ab) ≠ look clNs (helperA heA w ab)) : ¬HelperL p := not_obeys (f := helperA) (fun _ _ _ _ => helper_iff fun _ _ _ _ _ => Iff.rfl) clNs _ w ab d
+theorem helper_wrong {p} (w) (q : S → Bool := fun _ => false) (d : look clNs (p q heA w ab) ≠ look clNs (helperA q heA w ab)) : ¬HelperL p := fun L => not_obeys (f := helperA q) (fun _ _ _ _ => helper_iff fun _ _ _ _ _ => Iff.rfl) clNs _ w ab d (L q)
 /-- The new mocks stand before the arguments of the call. -/
-theorem helper_wrong1 : ¬HelperL (fun a => helperRun a.1 [] a.2.2.1 fun x k => a.2.2.2 (x ++ a.2.1) k) := helper_wrong (heW ok dfl (o 7) no (o 8)) (by decide +kernel)
+theorem helper_wrong1 : ¬HelperL (fun q a => helperRun q a.1 [] a.2.2.1 fun x k => a.2.2.2 (x ++ a.2.1) k) := helper_wrong (heW ok dfl (o 7) no (o 8)) (d := by decide +kernel)
 /-- A mock that the caller has given as new is an argument too. -/
-theorem helper_wrong2 : ¬HelperL (fun a => faked (isAttr "new") dfl (helperA a)) := helper_wrong (heW ok (o 9) (o 7) no (o 8)) (by decide +kernel)
+theorem helper_wrong2 : ¬HelperL (fun q a => faked (isAttr "new") dfl (helperA q a)) := helper_wrong (heW ok (o 9) (o 7) no (o 8)) (d := by decide +kernel)
 /-- The names of patch.multiple are not looked at. -/
-theorem helper_wrong3 : ¬HelperL (fun a => faked (isAttr "attribute_name") ok (helperA a)) := helper_wrong (heW (.ok (st "a")) dfl (.ok (dictV [(cs "a", .int 5)])) no (o 8)) (by decide +kernel)
+theorem helper_wrong3 : ¬HelperL (fun q a => faked (isAttr "attribute_name") ok (helperA q a)) := helper_wrong (heW (.ok (st "a")) dfl (.ok (dictV [(cs "a", .int 5)])) no (o 8)) (d := by decide +kernel)
 /-- An exception in the function: the patches stay. -/
-theorem helper_wrong4 : ¬HelperL (fun a w s => match helperA a w s with | (.error e, s) => (.error e, { s with log := s.log.filter fun c => c.fn ≠ cs "__exit__" }) | r => r) := helper_wrong (heW ok dfl (o 7) no (.error AE)) (by decide +kernel)
+theorem helper_wrong4 : ¬HelperL (fun q a w s => match helperA q a w s with | (.error e, s) => (.error e, { s with log := s.log.filter fun c => c.fn ≠ cs "__exit__" }) | r => r) := helper_wrong (heW ok dfl (o 7) no (.error AE)) (d := by decide +kernel)
 /-- An exception that an `__exit__` lets pass is raised all the same. -/
-theorem helper_wrong5 : ¬HelperL (fun a => faked (isFn "__exit__") no (helperA a)) := helper_wrong (heW ok dfl (o 7) yes (.error AE)) (by decide +kernel)
+theorem helper_wrong5 : ¬HelperL (fun q a => faked (isFn "__exit__") no (helperA q a)) := helper_wrong (heW ok dfl (o 7) yes (.error AE)) (d := by decide +kernel)
 /-- A StopIteration of the function comes out as a RuntimeError. -/
-theorem helper_wrong6 : ¬HelperL (fun a => noStopM (helperA a)) := helper_wrong (heW ok dfl (o 7) no (.error paStopIter)) (by decide +kernel)
+theorem helper_wrong6 : ¬HelperL (fun q a => noStopM (helperA q a)) := helper_wrong (heW ok dfl (o 7) no (.error paStopIter)) (d := by decide +kernel)
 /-- A StopIteration of an `__enter__` comes out as it is. -/
-theorem helper_wrong7 : ¬HelperL (fun a w s => match helperA a w s with | (.error e, s) => (.error (if e = stopX then paStopIter else e), s) | r => r) := helper_wrong (heW ok dfl (.error paStopIter) no ok) (by decide +kernel)
+theorem helper_wrong7 : ¬HelperL (fun q a w s => match helperA q a w s with | (.error e, s) => (.error (if e = stopX then paStopIter else e), s) | r => r) := helper_wrong (heW ok dfl (.error paStopIter) no ok) (d := by decide +kernel)
+/-- The StopIteration of the function that `__exit__` raises again comes out as a RuntimeError. -/
+theorem helper_wrong8 : ¬HelperL (fun _ a => helperA (fun _ => false) a) := helper_wrong (heW ok dfl (o 7) (.error paStopIter) (.error paStopIter)) (fun _ => true) (by decide +kernel)
+/-- Another StopIteration of `__exit__`, which looks like that of the function, is taken for it. -/
+theorem helper_wrong9 : ¬HelperL (fun _ a => helperA (fun _ => true) a) := helper_wrong (heW ok dfl (o 7) (.error paStopIter) (.error paStopIter)) (d := by decide +kernel)
 abbrev RunArgs := (V × V) × List V × Names
-def PaInnerL (p : RunArgs → M V) : Prop := Obeys (fun a => PaInnerAt a.1.1 a.1.2 a.2.1 a.2.2) p
-def paInnerR (a : RunArgs) : M V := paInner a.1.1 a.1.2 a.2.1 a.2.2
-theorem paInner_law : PaInnerL paInnerR := obeys fun _ _ _ _ => paInner_iff
+def PaInnerL (p : (S → Bool) → RunArgs → M V) : Prop := ∀ q, Obeys (fun a => PaInnerAt q a.1.1 a.1.2 a.2.1 a.2.2) (p q)
+def paInnerR (q : S → Bool) (a : RunArgs) : M V := paInner q a.1.1 a.1.2 a.2.1 a.2.2
+theorem paInner_law : PaInnerL paInnerR := fun _ => obeys fun _ _ _ _ => paInner_iff
 def ruA : RunArgs := ((me1, .obj 2), [.int 1], [(cs "k", .int 2)])
-theorem paInner_wrong {p} (w) (d : look clNs (p ruA w ab) ≠ look clNs (paInnerR ruA w ab)) : ¬PaInnerL p := not_obeys (f := paInnerR) (fun _ _ _ _ => paInner_iff) clNs _ w ab d
-theorem paInner_wrong1 : ¬PaInnerL (fun a => paInnerR (a.1, a.2.1, [])) := paInner_wrong (heW ok dfl (o 7) no (o 8)) (by decide +kernel)
-theorem paInner_wrong2 : ¬PaInnerL (fun a => lost (paInnerR a)) := paInner_wrong (heW ok dfl (o 7) no (o 8)) (by decide +kernel)
-theorem paInner_wrong3 : ¬PaInnerL (fun a => quiet (paInnerR a)) := paInner_wrong (heW ok dfl (o 7) no (.error AE)) (by decide +kernel)
-def PaInnerAL (p : RunArgs → M V) : Prop := Obeys (fun a => PaInnerAAt a.1.1 a.1.2 a.2.1 a.2.2) p
-def paInnerAR (a : RunArgs) : M V := paInnerA a.1.1 a.1.2 a.2.1 a.2.2
-theorem paInnerA_law : PaInnerAL paInnerAR := obeys fun _ _ _ _ => paInnerA_iff
-theorem paInnerA_wrong {p} (w) (d : look clNs (p ruA w ab) ≠ look clNs (paInnerAR ruA w ab)) : ¬PaInnerAL p := not_obeys (f := paInnerAR) (fun _ _ _ _ => paInnerA_iff) clNs _ w ab d
+theorem paInner_wrong {p} (w) (q : S → Bool := fun _ => false) (d : look clNs (p q ruA w ab) ≠ look clNs (paInnerR q ruA w ab)) : ¬PaInnerL p := fun L => not_obeys (f := paInnerR q) (fun _ _ _ _ => paInner_iff) clNs _ w ab d (L q)
+theorem paInner_wrong1 : ¬PaInnerL (fun q a => paInnerR q (a.1, a.2.1, [])) := paInner_wrong (heW ok dfl (o 7) no (o 8)) (d := by decide +kernel)
+theorem paInner_wrong2 : ¬PaInnerL (fun q a => lost (paInnerR q a)) := paInner_wrong (heW ok dfl (o 7) no (o 8)) (d := by decide +kernel)
+theorem paInner_wrong3 : ¬PaInnerL (fun q a => quiet (paInnerR q a)) := paInner_wrong (heW ok dfl (o 7) no (.error AE)) (d := by decide +kernel)
+theorem paInner_wrong4 : ¬PaInnerL (fun _ a => paInnerR (fun _ => false) a) := paInner_wrong (heW ok dfl (o 7) (.error paStopIter) (.error paStopIter)) (fun _ => true) (by decide +kernel)
+theorem paInner_wrong5 : ¬PaInnerL (fun _ a => paInnerR (fun _ => true) a) := paInner_wrong (heW ok dfl (o 7) (.error paStopIter) (.error paStopIter)) (d := by decide +kernel)
+def PaInnerAL (p : (S → Bool) → RunArgs → M V) : Prop := ∀ q, Obeys (fun a => PaInnerAAt q a.1.1 a.1.2 a.2.1 a.2.2) (p q)
+def paInnerAR (q : S → Bool) (a : RunArgs) : M V := paInnerA q a.1.1 a.1.2 a.2.1 a.2.2
+theorem paInnerA_law : PaInnerAL paInnerAR := fun _ => obeys fun _ _ _ _ => paInnerA_iff
+theorem paInnerA_wrong {p} (w) (q : S → Bool := fun _ => false) (d : look clNs (p q ruA w ab) ≠ look clNs (paInnerAR q ruA w ab)) : ¬PaInnerAL p := fun L => not_obeys (f := paInnerAR q) (fun _ _ _ _ => paInnerA_iff) clNs _ w ab d (L q)
 /-- The coroutine is given back: the patch is undone when it runs. -/
-theorem paInnerA_wrong1 : ¬PaInnerAL paInnerR := paInnerA_wrong (heW ok dfl (o 7) no (o 8)) (by decide +kernel)
-theorem paInnerA_wrong2 : ¬PaInnerAL (fun a => paInnerAR (a.1, a.2.1, [])) := paInnerA_wrong (heW ok dfl (o 7) no (o 8)) (by decide +kernel)
+theorem paInnerA_wrong1 : ¬PaInnerAL paInnerR := paInnerA_wrong (heW ok dfl (o 7) no (o 8)) (d := by decide +kernel)
+theorem paInnerA_wrong2 : ¬PaInnerAL (fun q a => paInnerAR q (a.1, a.2.1, [])) := paInnerA_wrong (heW ok dfl (o 7) no (o 8)) (d := by decide +kernel)
 /-- A StopIteration comes out of the coroutine as it is. -/
-theorem paInnerA_wrong3 : ¬PaInnerAL (fun a => helperRun a.1.1 a.2.1 a.2.2 fun x k => do awaitM (← callV a.1.2 x k)) := paInnerA_wrong (heW ok dfl (o 7) no (.error paStopIter)) (by decide +kernel)
+theorem paInnerA_wrong3 : ¬PaInnerAL (fun q a => helperRun q a.1.1 a.2.1 a.2.2 fun x k => do awaitM (← callV a.1.2 x k)) := paInnerA_wrong (heW ok dfl (o 7) no (.error paStopIter)) (d := by decide +kernel)
+theorem paInnerA_wrong4 : ¬PaInnerAL (fun _ a => paInnerAR (fun _ => false) a) := paInnerA_wrong (heW ok dfl (o 7) (.error paStopIter) (.error paStopIter)) (fun _ => true) (by decide +kernel)
+theorem paInnerA_wrong5 : ¬PaInnerAL (fun _ a => paInnerAR (fun _ => true) a) := paInnerA_wrong (heW ok dfl (o 7) (.error paStopIter) (.error paStopIter)) (d := by decide +kernel)
 
 /-! ### _get_target, _patch_object, patch, _patch_multiple -/
 def GetTargetL (p : V → M V) : Prop := Obeys GetTargetAt p
@@ -146,6 +161,21 @@ theorem patchObject_wrong1 : ¬PatchObjectL (fun a => patchWith (V.list [cls "_p
 theorem patchObject_wrong2 : ¬PatchObjectL (fun a => patchObjectA (a.1, a.2.1, { a.2.2 with create := some (dflt a.2.2.create (.bool true)) })) := patchObject_wrong (.obj 2) {} (by decide +kernel)
 theorem patchObject_wrong3 : ¬PatchObjectL (fun a => patchObjectA (a.1, a.2.1, { a.2.2 with unsafe_ := none })) := patchObject_wrong (.obj 2) { unsafe_ := some (.bool true) } (by decide +kernel)
 theorem patchObject_wrong4 : ¬PatchObjectL (fun a => patchObjectA (a.1, a.2.1, { a.2.2 with kw := [] })) := patchObject_wrong (.obj 2) { kw := [(cs "k", .int 1)] } (by decide +kernel)
+/-- What a call of the getter gives: the target itself, and nothing is asked. n is the place of the lambda. -/
+def GetterL (n : String) (p : V → M V) : Prop := ∀ t w s, p (.cons (.meth (cs n)) (.cons t .nil)) w s = (.ok t, s)
+theorem getter_law {n} : GetterL n getterRun := fun _ _ _ => rfl
+def objLam : String := "_patch_object.<locals>.<lambda>"
+def multiLam : String := "_patch_multiple.<locals>.<lambda>"
+theorem getter_wrong {p n} (d : look clNs (p (V.list [cls n, .obj 2]) w0 ab) ≠ look clNs ((return .obj 2 : M V) w0 ab)) : ¬GetterL n p := fun L => d (by rw [show p (V.list [cls n, .obj 2]) w0 ab = _ from L (.obj 2) w0 ab]; rfl)
+/-- `lambda: type(target)` -/
+theorem getter_wrong1 : ¬GetterL objLam (fun g => do call "type" [← getterRun g]) := getter_wrong (by decide +kernel)
+theorem multiGetter_wrong1 : ¬GetterL multiLam (fun g => do call "type" [← getterRun g]) := getter_wrong (by decide +kernel)
+/-- `lambda: None` -/
+theorem getter_wrong2 : ¬GetterL objLam (fun _ => return .none) := getter_wrong (by decide +kernel)
+theorem multiGetter_wrong2 : ¬GetterL multiLam (fun _ => return .none) := getter_wrong (by decide +kernel)
+/-- The target is copied. -/
+theorem getter_wrong3 : ¬GetterL objLam (fun g => do call "copy.copy" [← getterRun g]) := getter_wrong (by decide +kernel)
+theorem multiGetter_wrong3 : ¬GetterL multiLam (fun g => do call "copy.copy" [← getterRun g]) := getter_wrong (by decide +kernel)
 abbrev NameArgs := V × PatchOpts
 def PatchUL (p : NameArgs → M V) : Prop := Obeys (fun a => PatchUAt a.1 a.2) p
 def patchUA (a : NameArgs) : M V := patchU a.1 a.2
@@ -174,13 +204,13 @@ theorem patchMultiple_wrong4 : ¬PatchMultipleL (fun a => multiWith (V.list [cls
 theorem patchMultiple_wrong5 : ¬PatchMultipleL (fun a => patchMultipleA (a.1, { a.2 with create := none })) := patchMultiple_wrong (.obj 2) { twoKw with create := some (.bool true) } (by decide +kernel)
 
 /-! ### get_original, start, stop -/
-def GetOriginalL (p : V × V → M V) : Prop := Obeys (fun a => GetOriginalAt a.1 a.2) p
-def getOriginalA (a : V × V) : M V := getOriginal a.1 a.2
+def GetOriginalL (p : Kinds × V × V → M V) : Prop := Obeys (fun a => GetOriginalAt a.1 a.2.1 a.2.2) p
+def getOriginalA (a : Kinds × V × V) : M V := getOriginal a.1 a.2.1 a.2.2
 theorem getOriginal_law : GetOriginalL getOriginalA := obeys fun _ _ _ _ => getOriginal_iff
 /-- item: `target.__dict__["a"]`; at: `target.a`; b: is the name in _builtins, and the target a module? -/
-def goW (item at_ b : A) : World := ckW [("getter", o 5), ("attribute", .ok (st "a")), ("__dict__", o 6), ("a", at_), ("create", no)] [(.obj 5, o 7)] [("[]", item), ("in", b), ("isinstance", b), ("str", .ok (st "t"))]
+def goW (item at_ b : A) (name : V := st "a") (dict : V := .obj 6) : World := ckW [("getter", o 5), ("attribute", .ok name), ("__dict__", .ok dict), ("a", at_), ("create", no)] [(.obj 5, o 7)] [("[]", item), ("in", b), ("isinstance", b), ("str", .ok (st "t"))]
 def KeyE : X := builtinX "KeyError" ["LookupError"]
-theorem getOriginal_wrong {p} (w) (d : look clNs (p (me1, .obj 2) w ab) ≠ look clNs (getOriginalA (me1, .obj 2) w ab)) : ¬GetOriginalL p := not_obeys (f := getOriginalA) (fun _ _ _ _ => getOriginal_iff) clNs _ w ab d
+theorem getOriginal_wrong {p} (w) (d : look clNs (p (kd, me1, .obj 2) w ab) ≠ look clNs (getOriginalA (kd, me1, .obj 2) w ab)) : ¬GetOriginalL p := not_obeys (f := getOriginalA) (fun _ _ _ _ => getOriginal_iff) clNs _ w ab d
 /-- An inherited attribute is taken as one of the target: it is set, not deleted, at the end. -/
 theorem getOriginal_wrong1 : ¬GetOriginalL (fun a w s => match getOriginalA a w s with | (.ok (.cons x _), s) => (.ok (V.list [x, .bool true]), s) | r => r) := getOriginal_wrong (goW (.error KeyE) (o 8) no) (by decide +kernel)
 /-- A name that is not there is no error. -/
@@ -189,6 +219,14 @@ theorem getOriginal_wrong2 : ¬GetOriginalL (fun a => tryX (getOriginalA a) ["At
 theorem getOriginal_wrong3 : ¬GetOriginalL (fun a => faked (isFn "in") no (getOriginalA a)) := getOriginal_wrong (goW (.error KeyE) (.error AE) yes) (by decide +kernel)
 /-- `getattr` only: a descriptor is asked for its value. -/
 theorem getOriginal_wrong4 : ¬GetOriginalL (fun a => faked (isFn "[]") (.error KeyE) (getOriginalA a)) := getOriginal_wrong (goW (o 9) (o 8) no) (by decide +kernel)
+/-- The __dict__ of an instance has not the name of a method: KeyError comes out. -/
+theorem getOriginal_wrong5 : ¬GetOriginalL (fun a w s => let t := getOriginalA a w s; if (t.2.log.any fun c => decide (c.args = [.obj 7, st "a"])) = true then (.error KeyE, t.2) else t) := getOriginal_wrong (goW ok (o 8) no (dict := .dict (V.list [V.list [st "b", .int 1]]))) (by decide +kernel)
+/-- What the dict has is taken for inherited. -/
+theorem getOriginal_wrong6 : ¬GetOriginalL (fun a w s => match getOriginalA a w s with | (.ok (.cons x _), s) => (.ok (V.list [x, .bool false]), s) | r => r) := getOriginal_wrong (goW ok (o 8) no (dict := .dict (V.list [V.list [st "a", .int 1]]))) (by decide +kernel)
+/-- Each name that is no text is called a list. -/
+theorem getOriginal_wrong7 : ¬GetOriginalL (fun a => retold (fun _ => cs "attribute name must be string, not 'list'") (getOriginalA a)) := getOriginal_wrong (goW (.error KeyE) (o 8) no (name := V.list [cls "bytes", st "m"])) (by decide +kernel)
+/-- An instance of a subclass of str is no name. -/
+theorem getOriginal_wrong8 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with base := fun _ => none }, a.2)) := getOriginal_wrong (goW (.error KeyE) (o 8) no (name := .obj 77)) (by decide +kernel)
 def PaStartL (p : V → M V) : Prop := Obeys PaStartAt p
 theorem paStart_law : PaStartL paStart := obeys fun _ _ _ _ => paStart_iff
 def ssW (r : A) : World := ckW [("__enter__", o 5), ("__exit__", o 6), ("_active_patches", o 7), ("append", o 8), ("remove", o 9)] [(.obj 5, o 10), (.obj 6, o 11), (.obj 9, r)]
@@ -208,22 +246,27 @@ theorem paStop_wrong2 : ¬PaStopL (fun a => do let _ ← quiet (do meth (← rea
 theorem paStop_wrong3 : ¬PaStopL (fun a => lost (paStop a)) := paStop_wrong ok (by decide +kernel)
 
 /-! ### __exit__, __enter__ -/
-def PeExitL (p : V × List V → M V) : Prop := Obeys (fun a => PeExitAt a.1 a.2) p
-def peExitA (a : V × List V) : M V := peExit a.1 a.2
+def PeExitL (p : Kinds × V × List V → M V) : Prop := Obeys (fun a => PeExitAt a.1 a.2.1 a.2.2) p
+def peExitA (a : Kinds × V × List V) : M V := peExit a.1 a.2.1 a.2.2
 theorem peExit_law : PeExitL peExitA := obeys fun _ _ _ _ => peExit_iff
 def peXW (started loc : A) (n : String) : World := ckW [("is_started", started), ("is_local", loc), ("temp_original", o 5), ("target", o 6), ("attribute", .ok (st n)), ("create", no), (n, o 7), ("_exit_stack", o 8), ("__exit__", o 9)] [(.obj 9, yes)]
-theorem peExit_wrong {p} (w) (d : look clNs (p (me1, [.none]) w ab) ≠ look clNs (peExitA (me1, [.none]) w ab)) : ¬PeExitL p := not_obeys (f := peExitA) (fun _ _ _ _ => peExit_iff) clNs _ w ab d
+theorem peExit_wrong {p} (w) (d : look clNs (p (kd, me1, [.none]) w ab) ≠ look clNs (peExitA (kd, me1, [.none]) w ab)) : ¬PeExitL p := not_obeys (f := peExitA) (fun _ _ _ _ => peExit_iff) clNs _ w ab d
 /-- A second `__exit__` does the work again. -/
 theorem peExit_wrong1 : ¬PeExitL (fun a => faked (isAttr "is_started") yes (peExitA a)) := peExit_wrong (peXW no yes "a") (by decide +kernel)
 /-- An inherited attribute stays on the target. -/
 theorem peExit_wrong2 : ¬PeExitL (fun a => faked (isAttr "is_local") yes (peExitA a)) := peExit_wrong (peXW yes no "a") (by decide +kernel)
 /-- `__doc__`, which each class has, is not put back. -/
-theorem peExit_wrong3 : ¬PeExitL (fun a => do let _ ← readP a.1 "is_started"; let _ ← readP a.1 "is_local"; let _ ← call "delattr" [← readP a.1 "target", ← readP a.1 "attribute"]; let _ ← readP a.1 "create"; let t ← readP a.1 "target"; let _ ← hasV t (← readP a.1 "attribute"); let _ ← readP a.1 "attribute"; peClose a.1 a.2) :=
+theorem peExit_wrong3 : ¬PeExitL (fun a => do let _ ← readP a.2.1 "is_started"; let _ ← readP a.2.1 "is_local"; let _ ← call "delattr" [← readP a.2.1 "target", ← readP a.2.1 "attribute"]; let _ ← readP a.2.1 "create"; let t ← readP a.2.1 "target"; let _ ← hasV a.1 t (← readP a.2.1 "attribute"); let _ ← readP a.2.1 "attribute"; peClose a.2.1 a.2.2) :=
   peExit_wrong (peXW yes no "__doc__") (by decide +kernel)
 /-- The answer of the stack is lost: an exception that a patch lets pass comes out. -/
 theorem peExit_wrong4 : ¬PeExitL (fun a => lost (peExitA a)) := peExit_wrong (peXW yes yes "a") (by decide +kernel)
 /-- The stack is not told of the exception. -/
-theorem peExit_wrong5 : ¬PeExitL (fun a => peExitA (a.1, [])) := peExit_wrong (peXW yes yes "a") (by decide +kernel)
+theorem peExit_wrong5 : ¬PeExitL (fun a => peExitA (a.1, a.2.1, [])) := peExit_wrong (peXW yes yes "a") (by decide +kernel)
+/-- An attribute that reads as a text and then as bytes: each other object is called a list. -/
+theorem peExit_wrong6 : ¬PeExitL (fun a => retold (fun _ => cs "attribute name must be string, not 'list'") (peExitA a)) :=
+  peExit_wrong { peXW yes no "a" with run := fun c s => if c.args = [me1, st "attribute"] then (.ok (V.list [cls "bytes", st "m"]), s.attrs) else (peXW yes no "a").run c s } (by decide +kernel)
+/-- hasattr is not asked: the proxies keep the mock. -/
+theorem peExit_wrong7 : ¬PeExitL (fun a => faked (fun c => decide (c.args = [.obj 6, st "a"])) ok (peExitA a)) := peExit_wrong { peXW yes no "a" with run := fun c s => if c.args = [.obj 6, st "a"] ∧ c.fn = cs "getattr" then (.error AE, s.attrs) else (peXW yes no "a").run c s } (by decide +kernel)
 def PeEnterL (p : V → M V) : Prop := Obeys PeEnterAt p
 theorem peEnter_law : PeEnterL peEnter := obeys fun _ _ _ _ => peEnter_iff
 /-- A patch of an attribute a with new=DEFAULT; the class of the mock gives mock, 20; `__exit__` says no. -/
@@ -253,8 +296,8 @@ theorem peEnter_wrong9 : ¬PeEnterL (faked (isAttr "attribute_name") ok ∘ peEn
 theorem peEnter_wrong10 : ¬PeEnterL (altered (renamed "create_autospec" fun c => { c with kw := c.kw.map fun p => if p.1 = cs "spec_set" then (p.1, .bool false) else p }) ∘ peEnter) := peEnter_wrong (enW [("autospec", yes), ("spec_set", yes)] []) (by decide +kernel)
 
 /-! ### What the entries say -/
-def PatchMakeHere : Prop := PaInitL paInitA ∧ PaCopyL paCopy ∧ GetTargetL getTarget ∧ PatchObjectL patchObjectA ∧ PatchUL patchUA ∧ PatchMultipleL patchMultipleA
-theorem patchMakeHere : PatchMakeHere := ⟨paInit_law, paCopy_law, getTarget_law, patchObject_law, patchU_law, patchMultiple_law⟩
+def PatchMakeHere : Prop := PaInitL paInitA ∧ PaCopyL paCopy ∧ GetTargetL getTarget ∧ (PatchObjectL patchObjectA ∧ GetterL objLam getterRun) ∧ PatchUL patchUA ∧ (PatchMultipleL patchMultipleA ∧ GetterL multiLam getterRun)
+theorem patchMakeHere : PatchMakeHere := ⟨paInit_law, paCopy_law, getTarget_law, ⟨patchObject_law, getter_law⟩, patchU_law, ⟨patchMultiple_law, getter_law⟩⟩
 def PatchWrapHere : Prop := PdCallL pdCallA ∧ PaClassL paClassA ∧ PaWrapL syncP (paWrapA syncP) ∧ PaInnerL paInnerR ∧ PaWrapL asyncP (paWrapA asyncP) ∧ PaInnerAL paInnerAR ∧ HelperL helperA
 theorem patchWrapHere : PatchWrapHere := ⟨pdCall_law, paClass_law, paWrap_law, paInner_law, paWrap_law, paInnerA_law, helper_law⟩
 def PatchRunHere : Prop := GetOriginalL getOriginalA ∧ PeEnterL peEnter ∧ PeExitL peExitA ∧ PaStartL paStart ∧ PaStopL paStop

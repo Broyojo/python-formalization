@@ -361,21 +361,31 @@ def ropOpen (j : Json) (s : String) (args : List V) : Except String (M V) := mat
 def ropAuto (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "theMagics", [a, b, o] => return theMagics (texts' a) (texts' b) o
   | "stateInit", [o, sp] => do match ← left j with | [a, b, c, d, e] => return stateInit o ⟨sp, a, b, c, d, e⟩ | _ => throw s
-  | "mustSkip", [a, b, c] => return mustSkip a b c
+  | "getterRun", [g] => return getterRun g
+  | "mustSkip", [a, .str b, c] => return mustSkip a b c
   | "createAuto", [sp, k] => do match ← left j with | [a, b, c, d, e] => return createAuto ⟨sp, a, b, c, d, e, names' k⟩ | _ => throw s
   | s, args => ropOpen j s args
+/-- The kinds of the objects: [number, name of the type, what is in it or null] -/
+def kindsOf (j : Json) : Except String Kinds := do
+  let l ← rl (fun j => do return (← Dom.rn (← Dom.ix j 0), ← rt (← Dom.ix j 1), ← ro (fun j => do rv (← Dom.ix j 0)) (← Dom.ix j 2))) (← field j "kinds")
+  return ⟨fun v => match v with
+    | .obj n => ((l.find? fun x => x.1 == n).map fun x => x.2.1).getD (cs "?")
+    | .meth m => if m = cs "DEFAULT" then cs "_SentinelObject" else cs "type"
+    | _ => cs "?", fun n => (l.find? fun x => x.1 == n).bind fun x => x.2.2⟩
+/-- The lengths of the log at which `__exit__` raised the exception of the body once more, or a RuntimeError from it -/
+def backOf (j : Json) : Except String (S → Bool) := do let l ← rl Dom.rn (← field j "back"); return fun s => l.contains s.log.length
 def ropPatch (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
   | "paInit", [o, g, a, n, sp, c, ss, au, nc, k] => do match ← left j with | [u] => return paInit o ⟨g, a, n, sp, c, ss, au, nc, k⟩ u | _ => throw s
   | "paCopy", [o] => return paCopy o
   | "paCall", [o, f] => return pdCall o f
-  | "paClass", [o, c, p] => return paClass o c p
+  | "paClass", [o, c, p] => return paClass (← kindsOf j) o c p
   | "paDecorate", [o, f] => return paDecorate "_patch.decorate_callable.<locals>.patched" o f
   | "paDecorateA", [o, f] => return paDecorate "_patch.decorate_async_callable.<locals>.patched" o f
-  | "paInner", [p, f, a, k] => return paInner p f (a.members.getD []) (names' k)
-  | "paInnerA", [p, f, a, k] => return paInnerA p f (a.members.getD []) (names' k)
-  | "getOriginal", [o, b] => return getOriginal o b
+  | "paInner", [p, f, a, k] => return paInner (← backOf j) p f (a.members.getD []) (names' k)
+  | "paInnerA", [p, f, a, k] => return paInnerA (← backOf j) p f (a.members.getD []) (names' k)
+  | "getOriginal", [o, b] => return getOriginal (← kindsOf j) o b
   | "peEnter", [o] => return peEnter o
-  | "peExit", [o, a] => return peExit o (a.members.getD [])
+  | "peExit", [o, a] => return peExit (← kindsOf j) o (a.members.getD [])
   | "paStart", [o] => return paStart o
   | "paStop", [o] => return paStop o
   | "getTarget", [t] => return getTarget t
@@ -391,7 +401,7 @@ def ropNc (j : Json) (s : String) (args : List V) : Except String (M V) := match
   | "resetMock", [o] => do match ← left j with | [a, b, c] => return total fun w s => loopM (resetStep o a b c) 1000 (.start, .none) w s | _ => throw s
   | "configure", [o, k] => return configure o (names' k)
   | "getAttr", [o, .str n] => return getAttrU o n
-  | "mockName", [o] => return total fun w s => loopM (climbStep o) 1000 none w s
+  | "mockName", [o] => do let k ← kindsOf j; return total fun w s => loopM (climbStep k o) 1000 none w s
   | "mockRepr", [o] => return mockRepr o
   | "mockDir", [o, f] => return mockDir o f
   | "setAttr", [o, .str n, v] => return setAttrU o n v
@@ -446,7 +456,7 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "pdDecorateA", [o, f] => return pdDecorate "_patch_dict.decorate_async_callable.<locals>._inner" o f
   | "pdInner", [o, f, a, k] => return pdInner o f (a.members.getD []) (names' k)
   | "pdInnerA", [o, f, a, k] => return pdInnerA o f (a.members.getD []) (names' k)
-  | "pdClass", [o, c, p] => return pdClass o c p
+  | "pdClass", [o, c, p] => return pdClass (← kindsOf j) o c p
   | "pdEnter", [o] => return pdEnter o
   | "pdPatch", [o] => return pdPatch o
   | "pdUnpatch", [o] => return pdUnpatch o

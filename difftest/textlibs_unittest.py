@@ -159,6 +159,7 @@ class World(P.World):
     pairs = staticmethod(lambda: [])
     watch = ()      # (holder, name): a list or dict found there that the test did not put there was made by the function
     after = ()
+    more = staticmethod(dict)       # what the case says beside
 
     def found(self, more=()):
         return [x for x in [*(vars(o).get(n) for o, n in self.watch), *more] if type(x) in (list, dict) and id(x) not in NEW and id(x) not in OLD and id(x) not in self.mine]
@@ -1514,7 +1515,7 @@ def gen_case(rng):
         f()
     OLD.update((i, x[2]) for i, x in NEW.items())
     NEW.clear()
-    return {"mod": "textlibs", "fn": "ut.run", "op": name, "args": args_, "left": left, "attrs": attrs, "script": w.script, "names": ["self." + n for n in names] + [p + n for p, _, n in also], "_py": [r, w.log, now]}
+    return {"mod": "textlibs", "fn": "ut.run", **w.more(), "op": name, "args": args_, "left": left, "attrs": attrs, "script": w.script, "names": ["self." + n for n in names] + [p + n for p, _, n in also], "_py": [r, w.log, now]}
 
 
 def run_python(case):

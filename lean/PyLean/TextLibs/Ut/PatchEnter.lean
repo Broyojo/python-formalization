@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Ut.Patch
 
-/-! Lib/unittest/mock.py:1462-1682, CPython 3.15.2: _patch.get_original, `__enter__`, `__exit__`, with their laws. start and stop are pdStart and pdStop. -/
+/-! Lib/unittest/mock.py:1462-1684, CPython 3.15.2: _patch.get_original, `__enter__`, `__exit__`, with their laws. start and stop are pdStart and pdStop. -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut
 
@@ -17,11 +17,42 @@ def goEnd (o builtins target name original : V) (loc : Bool) : M V := do
   if (← inM name builtins) = true then do
     if (← isA "isinstance" [target, cls "ModuleType"]) = true then do let _ ← setV o "create" (.bool true); fin else fin
   else fin
-def getOriginal (o builtins : V) : M V := do
+/-- `d[n]` for d = `target.__dict__`: a dict, or an object that is asked (that of a class is a mappingproxy). An instance of a subclass of str is found by its text. The text of the KeyError is not looked at by get_original. -/
+def noHashX (outer t : T) : X := typeX (cs "cannot use '" ++ (outer ++ (cs "' as a dict key (unhashable type: '" ++ (cut200 t ++ cs "')"))))
+def ownItem (c : Kinds) (d n : V) : M V := match inner d with
+  | .dict l => (match unhashed c (c.see n) with
+    | some t => raise (noHashX (c.of n) t)
+    | none => (match (pairsOf l).find? fun p => sameV (c.see p.1) (c.see n) with | some p => return p.2 | none => raise (builtinX "KeyError" ["LookupError"])))
+  | _ => if plain d = true then raise (noKeyX d) else call "[]" [d, n]
+def OwnItem (c : Kinds) (d n : V) (w : World) (s : S) (y : R V) (K : V → S → Prop) : Prop :=
+  (∀ l, inner d = .dict l → (∀ t, unhashed c (c.see n) = some t → y = (.error (builtinX "TypeError" [] (cs "cannot use '" ++ (c.of n ++ (cs "' as a dict key (unhashable type: '" ++ (cut200 t ++ cs "')"))))), s)) ∧
+    (unhashed c (c.see n) = none → (∀ p, (pairsOf l).find? (fun p => sameV (c.see p.1) (c.see n)) = some p → K p.2 s) ∧ ((pairsOf l).find? (fun p => sameV (c.see p.1) (c.see n)) = none → y = (.error (builtinX "KeyError" ["LookupError"]), s)))) ∧
+  ((∀ l, inner d ≠ .dict l) → (plain d = true → y = (.error (noKeyX d), s)) ∧ (¬plain d = true → On (w.ask "[]" [d, n] s) y K))
+theorem ownItem_iff {c d a w s y K} {k : V → S → R V} (h : ∀ v s, K v s ↔ y = k v s) : OwnItem c d a w s y K ↔ y = Then (ownItem c d a w s) k := by
+  unfold OwnItem ownItem
+  generalize inner d = e
+  by_cases q : ∃ l, e = .dict l
+  · obtain ⟨l, rfl⟩ := q
+    refine Iff.trans ⟨fun g => g.1 l rfl, fun g => ⟨fun _ p => (by cases p; exact g), fun n => absurd rfl (n l)⟩⟩ ?_
+    dsimp only
+    rw [opt_iff]
+    cases unhashed c (c.see a) with
+    | some t => exact Iff.rfl
+    | none =>
+      dsimp only; rw [opt_iff]
+      cases (pairsOf l).find? fun p => sameV (c.see p.1) (c.see a) with
+      | none => exact Iff.rfl
+      | some p => exact h _ _
+  · have n : ∀ l, e ≠ .dict l := fun l p => q ⟨l, p⟩
+    refine Iff.trans ⟨fun g => g.2 n, fun g => ⟨fun l p => absurd p (n l), fun _ => g⟩⟩ ?_
+    split
+    · next l => exact absurd rfl (n l)
+    · rw [ite_run, then_ite]; exact if_iff Iff.rfl (on_iff h)
+def getOriginal (c : Kinds) (o builtins : V) : M V := do
   let target ← meth o "getter"
   let name ← readP o "attribute"
-  fun w s => Else ((do getItem (← readP target "__dict__") name : M V) w s) ["AttributeError", "KeyError"]
-    (fun _ s => (do goEnd o builtins target name (← attrD target name) false : M V) w s) fun v s => goEnd o builtins target name v true w s
+  fun w s => Else ((do ownItem c (← readP target "__dict__") name : M V) w s) ["AttributeError", "KeyError"]
+    (fun _ s => (do goEnd o builtins target name (← attrD c target name) false : M V) w s) fun v s => goEnd o builtins target name v true w s
 def GoEnd (o builtins target name original : V) (loc : Bool) (w : World) (s : S) (y : R V) : Prop :=
   let Fin := fun s => ReadP o "create" w s y fun c s => Truth c w s y fun b s =>
     (b = false → (original = .meth (cs "DEFAULT") → Str target w s y fun t s => Repr name w s y fun n s => y = (.error (builtinX "AttributeError" [] (t ++ (cs " does not have the attribute " ++ n))), s)) ∧
@@ -31,14 +62,14 @@ theorem goEnd_iff {o b t n v l w s y} : GoEnd o b t n v l w s y ↔ y = goEnd o 
   unfold GoEnd goEnd; simp only [bind_run, ite_run, pure_run, raise_run]
   exact in_iff fun _ _ => if_iff (isA_iff fun _ _ => if_iff (put_iff fun _ _ => readP_iff fun _ _ => truth_iff fun _ _ => if_iff (if_iff (str_iff fun _ _ => repr_iff fun _ _ => Iff.rfl) Iff.rfl) Iff.rfl)
     (readP_iff fun _ _ => truth_iff fun _ _ => if_iff (if_iff (str_iff fun _ _ => repr_iff fun _ _ => Iff.rfl) Iff.rfl) Iff.rfl)) (readP_iff fun _ _ => truth_iff fun _ _ => if_iff (if_iff (str_iff fun _ _ => repr_iff fun _ _ => Iff.rfl) Iff.rfl) Iff.rfl)
-def GetOriginalAt (o builtins : V) (w : World) (s : S) (y : R V) : Prop := Meth o "getter" [] w s y fun target s => ReadP o "attribute" w s y fun name s =>
-  ∀ r : R V, ReadP target "__dict__" w s r (fun d s => GetItem d name w s r fun v s => r = (.ok v, s)) → Or r ["AttributeError", "KeyError"] y (fun _ s => AttrD target name w s y fun v s => GoEnd o builtins target name v false w s y) fun v s => GoEnd o builtins target name v true w s y
-theorem getOriginal_iff {o b w s y} : GetOriginalAt o b w s y ↔ y = getOriginal o b w s := by
+def GetOriginalAt (c : Kinds) (o builtins : V) (w : World) (s : S) (y : R V) : Prop := Meth o "getter" [] w s y fun target s => ReadP o "attribute" w s y fun name s =>
+  ∀ r : R V, ReadP target "__dict__" w s r (fun d s => OwnItem c d name w s r fun v s => r = (.ok v, s)) → Or r ["AttributeError", "KeyError"] y (fun _ s => AttrD c target name w s y fun v s => GoEnd o builtins target name v false w s y) fun v s => GoEnd o builtins target name v true w s y
+theorem getOriginal_iff {c o b w s y} : GetOriginalAt c o b w s y ↔ y = getOriginal c o b w s := by
   unfold GetOriginalAt getOriginal; rw [bind_run]
   refine meth_iff fun t s => ?_
   rw [bind_run]; refine readP_iff fun n s => ?_
-  have q : ∀ r : R V, ReadP t "__dict__" w s r (fun d s => GetItem d n w s r fun v s => r = (.ok v, s)) ↔ r = (do getItem (← readP t "__dict__") n : M V) w s := fun r => by
-    rw [bind_run]; exact readP_iff fun _ _ => (getItem_iff (k := fun v s => (.ok v, s)) fun _ _ => Iff.rfl).trans (by rw [then_pure])
+  have q : ∀ r : R V, ReadP t "__dict__" w s r (fun d s => OwnItem c d n w s r fun v s => r = (.ok v, s)) ↔ r = (do ownItem c (← readP t "__dict__") n : M V) w s := fun r => by
+    rw [bind_run]; exact readP_iff fun _ _ => (ownItem_iff (k := fun v s => (.ok v, s)) fun _ _ => Iff.rfl).trans (by rw [then_pure])
   rw [one_iff q]; refine or_iff (fun _ _ => ?_) fun _ _ => goEnd_iff
   rw [bind_run]; exact attrD_iff fun _ _ => goEnd_iff
 
@@ -57,31 +88,45 @@ def peClose (o : V) (args : List V) : M V := do
   let _ ← setV o "is_started" (.bool false)
   meth x "__exit__" args
 def peBack (o : V) (args : List V) : M V := do let _ ← call "setattr" [← readP o "target", ← readP o "attribute", ← readP o "temp_original"]; peClose o args
-def peDrop (o : V) (args : List V) : M V := do
+/-- `v in l` for a tuple of texts: a text or an instance of a subclass of str by its text, an object is asked, and any other value (bytes, a tuple, a class) is equal to none of them. -/
+def amongM (k : Kinds) (v : V) (l : List T) : M Bool := match k.see v with | .str t => return decide (t ∈ l) | .obj _ => isAmong v l | _ => return false
+def AmongAt (k : Kinds) (v : V) (w : World) (y : R V) (K : Bool → S → Prop) (l : List T) (s : S) : Prop := (∀ t, k.see v = .str t → (t ∈ l → K true s) ∧ (t ∉ l → K false s)) ∧
+  ((∀ t, k.see v ≠ .str t) → ((∃ n, k.see v = .obj n) → IsAmong v w y K l s) ∧ ((∀ n, k.see v ≠ .obj n) → K false s))
+theorem amongM_iff {c v w y K l s} {k : Bool → S → R V} (h : ∀ b s, K b s ↔ y = k b s) : AmongAt c v w y K l s ↔ y = Then (amongM c v l w s) k := by
+  unfold AmongAt amongM
+  generalize c.see v = u
+  cases u with
+  | str t =>
+    refine Iff.trans ⟨fun g => g.1 t rfl, fun g => ⟨fun _ q => (by cases q; exact g), fun q => absurd rfl (q t)⟩⟩ ?_
+    refine (if_iff (h _ _) (h _ _)).trans ?_
+    by_cases q : t ∈ l <;> simp only [q, if_true, if_false, decide_true, decide_false, pure_run, then_ok]
+  | obj n => exact ⟨fun g => (isAmong_iff h).1 ((g.2 fun _ q => by cases q).1 ⟨n, rfl⟩), fun g => ⟨fun _ q => (by cases q), fun _ => ⟨fun _ => (isAmong_iff h).2 g, fun q => absurd rfl (q n)⟩⟩⟩
+  | _ => exact ⟨fun g => (h _ _).1 ((g.2 fun _ q => by cases q).2 fun _ q => by cases q), fun g => ⟨fun _ q => (by cases q), fun _ => ⟨fun ⟨_, q⟩ => (by cases q), fun _ => (h _ _).2 g⟩⟩⟩
+def peDrop (c : Kinds) (o : V) (args : List V) : M V := do
   let _ ← call "delattr" [← readP o "target", ← readP o "attribute"]
   if (← truthM (← readP o "create")) = false then do
     let t ← readP o "target"; let a ← readP o "attribute"
-    if (← hasV t a) = false then peBack o args
-    else do if (← isAmong (← readP o "attribute") docNames) = true then peBack o args else peClose o args
+    if (← hasV c t a) = false then peBack o args
+    else do if (← amongM c (← readP o "attribute") docNames) = true then peBack o args else peClose o args
   else peClose o args
-def peExit (o : V) (args : List V) : M V := do
+def peExit (c : Kinds) (o : V) (args : List V) : M V := do
   if (← truthM (← readP o "is_started")) = false then return .none
-  else if (← truthM (← readP o "is_local")) = true then do if (← readP o "temp_original") ≠ defaultV then peBack o args else peDrop o args
-  else peDrop o args
+  else if (← truthM (← readP o "is_local")) = true then do if (← readP o "temp_original") ≠ defaultV then peBack o args else peDrop c o args
+  else peDrop c o args
 def PeClose (o : V) (args : List V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "delattr" [o, .str (cs "temp_original")] s) y fun _ s => On (w.ask "delattr" [o, .str (cs "is_local")] s) y fun _ s => On (w.ask "delattr" [o, .str (cs "target")] s) y fun _ s =>
   ReadP o "_exit_stack" w s y fun x s => On (w.ask "delattr" [o, .str (cs "_exit_stack")] s) y fun _ s => Put o "is_started" (.bool false) w s y fun s => Meth x "__exit__" args w s y fun v s => y = (.ok v, s)
 theorem peClose_iff {o a w s y} : PeClose o a w s y ↔ y = peClose o a w s := by unfold PeClose peClose; simp only [bind_run]; exact on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => put_iff fun _ _ => meth_last
 def PeBack (o : V) (args : List V) (w : World) (s : S) (y : R V) : Prop := ReadP o "target" w s y fun t s => ReadP o "attribute" w s y fun a s => ReadP o "temp_original" w s y fun v s => On (w.ask "setattr" [t, a, v] s) y fun _ s => PeClose o args w s y
 theorem peBack_iff {o a w s y} : PeBack o a w s y ↔ y = peBack o a w s := by unfold PeBack peBack; simp only [bind_run]; exact readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => peClose_iff
-def PeDrop (o : V) (args : List V) (w : World) (s : S) (y : R V) : Prop := ReadP o "target" w s y fun t s => ReadP o "attribute" w s y fun a s => On (w.ask "delattr" [t, a] s) y fun _ s => ReadP o "create" w s y fun c s => Truth c w s y fun b s =>
-  (b = false → ReadP o "target" w s y fun t s => ReadP o "attribute" w s y fun a s => HasV t a w s y fun b s => (b = false → PeBack o args w s y) ∧ (¬b = false → ReadP o "attribute" w s y fun a s =>
-    IsAmong a w y (fun b s => (b = true → PeBack o args w s y) ∧ (¬b = true → PeClose o args w s y)) (["__doc__", "__module__", "__defaults__", "__annotations__", "__kwdefaults__"].map cs) s)) ∧ (¬b = false → PeClose o args w s y)
-theorem peDrop_iff {o a w s y} : PeDrop o a w s y ↔ y = peDrop o a w s := by
+def PeDrop (k : Kinds) (o : V) (args : List V) (w : World) (s : S) (y : R V) : Prop := ReadP o "target" w s y fun t s => ReadP o "attribute" w s y fun a s => On (w.ask "delattr" [t, a] s) y fun _ s => ReadP o "create" w s y fun c s => Truth c w s y fun b s =>
+  (b = false → ReadP o "target" w s y fun t s => ReadP o "attribute" w s y fun a s => HasV k t a w s y fun b s => (b = false → PeBack o args w s y) ∧ (¬b = false → ReadP o "attribute" w s y fun a s =>
+    AmongAt k a w y (fun b s => (b = true → PeBack o args w s y) ∧ (¬b = true → PeClose o args w s y)) (["__doc__", "__module__", "__defaults__", "__annotations__", "__kwdefaults__"].map cs) s)) ∧ (¬b = false → PeClose o args w s y)
+theorem peDrop_iff {c o a w s y} : PeDrop c o a w s y ↔ y = peDrop c o a w s := by
   unfold PeDrop peDrop; simp only [bind_run, ite_run]
-  exact readP_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => readP_iff fun _ _ => truth_iff fun _ _ => if_iff (readP_iff fun _ _ => readP_iff fun _ _ => hasV_iff fun _ _ => if_iff peBack_iff (readP_iff fun _ _ => isAmong_iff fun _ _ => if_iff peBack_iff peClose_iff)) peClose_iff
-def PeExitAt (o : V) (args : List V) (w : World) (s : S) (y : R V) : Prop := ReadP o "is_started" w s y fun v s => Truth v w s y fun b s => (b = false → y = (.ok .none, s)) ∧ (¬b = false → ReadP o "is_local" w s y fun v s => Truth v w s y fun b s =>
-  (b = true → ReadP o "temp_original" w s y fun v s => (v ≠ .meth (cs "DEFAULT") → PeBack o args w s y) ∧ (¬v ≠ .meth (cs "DEFAULT") → PeDrop o args w s y)) ∧ (¬b = true → PeDrop o args w s y))
-theorem peExit_iff {o a w s y} : PeExitAt o a w s y ↔ y = peExit o a w s := by
+  exact readP_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => readP_iff fun _ _ => truth_iff fun _ _ => if_iff (readP_iff fun _ _ => readP_iff fun _ _ => hasV_iff fun _ _ => if_iff peBack_iff (readP_iff fun _ _ => amongM_iff fun _ _ => if_iff peBack_iff peClose_iff)) peClose_iff
+def PeExitAt (c : Kinds) (o : V) (args : List V) (w : World) (s : S) (y : R V) : Prop := ReadP o "is_started" w s y fun v s => Truth v w s y fun b s => (b = false → y = (.ok .none, s)) ∧ (¬b = false → ReadP o "is_local" w s y fun v s => Truth v w s y fun b s =>
+  (b = true → ReadP o "temp_original" w s y fun v s => (v ≠ .meth (cs "DEFAULT") → PeBack o args w s y) ∧ (¬v ≠ .meth (cs "DEFAULT") → PeDrop c o args w s y)) ∧ (¬b = true → PeDrop c o args w s y))
+theorem peExit_iff {c o a w s y} : PeExitAt c o a w s y ↔ y = peExit c o a w s := by
   unfold PeExitAt peExit; simp only [bind_run, ite_run]
   exact readP_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl (readP_iff fun _ _ => truth_iff fun _ _ => if_iff (readP_iff fun _ _ => if_iff peBack_iff peDrop_iff) peDrop_iff)
 
@@ -354,7 +399,7 @@ theorem peEnter_iff {o w s y} : PeEnterAt o w s y ↔ y = peEnter o w s := by
   refine readP_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl (readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => meth_iff fun _ _ => put_iff fun _ _ => ?_)
   repeat rw [one_iff fun _ => noFalse_iff]
   exact if_iff Iff.rfl (if_iff (trueOrNone_iff fun _ _ => if_iff Iff.rfl peFrom_iff) peFrom_iff)
-/-! ### start, stop (:1669-1682) -/
+/-! ### start, stop (:1669-1684) -/
 def paStart (o : V) : M V := do let r ← meth o "__enter__"; let _ ← meth (← readP o "_active_patches") "append" [o]; return r
 def PaStartAt (o : V) (w : World) (s : S) (y : R V) : Prop := Meth o "__enter__" [] w s y fun r s => ReadP o "_active_patches" w s y fun l s => Meth l "append" [o] w s y fun _ s => y = (.ok r, s)
 theorem paStart_iff {o w s y} : PaStartAt o w s y ↔ y = paStart o w s := by unfold PaStartAt paStart; simp only [bind_run]; exact meth_iff fun _ _ => readP_iff fun _ _ => meth_iff fun _ _ => Iff.rfl

@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Ut.Nc
+import PyLean.TextLibs.Ut.Kinds
 
 /-! Lib/unittest/mock.py:692-863, 1062-1098, CPython 3.15.2: NonCallableMock, its attributes, its name and its text, with the laws -/
 
@@ -144,44 +145,45 @@ theorem plusDot_iff {f w s y K} {k : V → S → R V} (h : ∀ v s, K v s ↔ y 
   | str t => exact h _ _
   | _ => unfold PlusDot plusDot; dsimp only; rw [ite_run, then_ite]; exact if_iff Iff.rfl (on_iff h)
 /-- `''.join(l)`, from the member i on -/
-def joinU : Nat → List V → M T
+def notStrX (i : Nat) (k : T) : X := typeX (cs "sequence item " ++ (Bd.num i ++ (cs ": expected str instance, " ++ (cut80 k ++ cs " found"))))
+def joinU (k : Kinds) : Nat → List V → M T
   | _, [] => return []
-  | i, .str t :: l => do return t ++ (← joinU (i + 1) l)
-  | i, v :: _ => raise (typeX (cs "sequence item " ++ (Bd.num i ++ (cs ": expected str instance, " ++ (typeName v ++ cs " found")))))
-inductive JoinU (s : S) : Nat → List V → (Py' : Except X T) → Prop
-  | nil {i} : JoinU s i [] (.ok [])
-  | text {i t l r} : JoinU s (i + 1) l (.ok r) → JoinU s i (.str t :: l) (.ok (t ++ r))
-  | later {i t l e} : JoinU s (i + 1) l (.error e) → JoinU s i (.str t :: l) (.error e)
-  | bad {i v l} : (∀ t, v ≠ .str t) → JoinU s i (v :: l) (.error (builtinX "TypeError" [] (cs "sequence item " ++ (Bd.num i ++ (cs ": expected str instance, " ++ (typeName v ++ cs " found"))))))
-theorem joinU_ok {w s} : ∀ {l i}, ∃ r, joinU i l w s = (r, s) ∧ JoinU s i l r
+  | i, v :: l => match k.see v with | .str t => do return t ++ (← joinU k (i + 1) l) | _ => raise (notStrX i (k.of v))
+inductive JoinU (k : Kinds) (s : S) : Nat → List V → (Py' : Except X T) → Prop
+  | nil {i} : JoinU k s i [] (.ok [])
+  | text {i v t l r} : k.see v = .str t → JoinU k s (i + 1) l (.ok r) → JoinU k s i (v :: l) (.ok (t ++ r))
+  | later {i v t l e} : k.see v = .str t → JoinU k s (i + 1) l (.error e) → JoinU k s i (v :: l) (.error e)
+  | bad {i v l} : (∀ t, k.see v ≠ .str t) → JoinU k s i (v :: l) (.error (builtinX "TypeError" [] (cs "sequence item " ++ (Bd.num i ++ (cs ": expected str instance, " ++ (cut80 (k.of v) ++ cs " found"))))))
+theorem joinU_ok {k w s} : ∀ {l i}, ∃ r, joinU k i l w s = (r, s) ∧ JoinU k s i l r
   | [], _ => ⟨_, rfl, .nil⟩
   | v :: l, i => by
-    by_cases h : ∃ t, v = .str t
-    · obtain ⟨t, rfl⟩ := h
-      obtain ⟨r, e, j⟩ := joinU_ok (w := w) (s := s) (l := l) (i := i + 1)
-      unfold joinU; rw [bind_run, e]
+    by_cases h : ∃ t, k.see v = .str t
+    · obtain ⟨t, h⟩ := h
+      obtain ⟨r, e, j⟩ := joinU_ok (k := k) (w := w) (s := s) (l := l) (i := i + 1)
+      unfold joinU; rw [h]; dsimp only; rw [bind_run, e]
       cases r with
-      | error x => exact ⟨_, rfl, .later j⟩
-      | ok x => exact ⟨_, rfl, .text j⟩
+      | error x => exact ⟨_, rfl, .later h j⟩
+      | ok x => exact ⟨_, rfl, .text h j⟩
     · refine ⟨_, ?_, .bad fun t q => h ⟨t, q⟩⟩
-      cases v <;> first | rfl | exact absurd ⟨_, rfl⟩ h
-theorem joinU_one {s l i r r'} (h : JoinU s i l r) (h' : JoinU s i l r') : r = r' := by
+      unfold joinU
+      cases q : k.see v <;> first | rfl | exact absurd ⟨_, q⟩ h
+theorem joinU_one {k s l i r r'} (h : JoinU k s i l r) (h' : JoinU k s i l r') : r = r' := by
   induction h generalizing r' with
   | nil => cases h'; rfl
-  | text _ ih => cases h' with
-    | text j => cases ih j; rfl
-    | later j => cases ih j
-    | bad n => exact absurd rfl (n _)
-  | later _ ih => cases h' with
-    | text j => cases ih j
-    | later j => exact ih j
-    | bad n => exact absurd rfl (n _)
+  | text q _ ih => cases h' with
+    | text p j => cases ih j; rw [q] at p; cases p; rfl
+    | later _ j => cases ih j
+    | bad n => exact absurd q (n _)
+  | later q _ ih => cases h' with
+    | text _ j => cases ih j
+    | later _ j => exact ih j
+    | bad n => exact absurd q (n _)
   | bad n => cases h' with
-    | text j => exact absurd rfl (n _)
-    | later j => exact absurd rfl (n _)
+    | text q => exact absurd q (n _)
+    | later q => exact absurd q (n _)
     | bad => rfl
-theorem joined_iff {w s l} {y : R (Climb ⊕ V)} : (∀ r, JoinU s 0 l r → (∀ t, r = .ok t → y = (.ok (.inr (.str t)), s)) ∧ (∀ e, r = .error e → y = (.error e, s))) ↔ y = Then (joinU 0 l w s) fun t s => (.ok (.inr (.str t)), s) := by
-  obtain ⟨r, e, j⟩ := joinU_ok (w := w) (s := s) (l := l) (i := 0)
+theorem joined_iff {k w s l} {y : R (Climb ⊕ V)} : (∀ r, JoinU k s 0 l r → (∀ t, r = .ok t → y = (.ok (.inr (.str t)), s)) ∧ (∀ e, r = .error e → y = (.error e, s))) ↔ y = Then (joinU k 0 l w s) fun t s => (.ok (.inr (.str t)), s) := by
+  obtain ⟨r, e, j⟩ := joinU_ok (k := k) (w := w) (s := s) (l := l) (i := 0)
   rw [e]; refine Iff.trans ⟨fun h => h r j, fun h r' j' => joinU_one j j' ▸ h⟩ ?_
   cases r with
   | error x => exact ⟨fun h => h.2 x rfl, fun h => ⟨fun _ q => (by cases q), fun _ q => by cases q; exact h⟩⟩
@@ -195,43 +197,43 @@ def EitherT {β : Type} (v : V) (a b : String) (w : World) (s : S) (y : R β) (K
 theorem eitherT_iff {β : Type} {v a b w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ b s, K b s ↔ y = k b s) : EitherT v a b w s y K ↔ y = Then (eitherT v a b w s) k := by
   unfold EitherT eitherT; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]; exact eqT_iff fun _ _ => if_iff (h _ _) (eqT_iff h)
 /-- The end: the name of the last parent takes the place of the first of the names, which stand in reverse. -/
-def climbEnd (last : V) (names : List V) : M (Climb ⊕ V) := do
+def climbEnd (k : Kinds) (last : V) (names : List V) : M (Climb ⊕ V) := do
   let f ← orV (← readP last "_mock_name") (st "mock")
   match names.reverse with
   | _ :: v :: l => do
-    if (← eitherT v "()" "().") = true then return .inr (.str (← joinU 0 (f :: v :: l))) else do let f ← plusDot f; return .inr (.str (← joinU 0 (f :: v :: l)))
-  | _ => return .inr (.str (← joinU 0 [f]))
-def ClimbEnd (last : V) (names : List V) (w : World) (s : S) (y : R (Climb ⊕ V)) : Prop :=
-  let Out := fun l s => ∀ r, JoinU s 0 l r → (∀ t, r = .ok t → y = (.ok (.inr (.str t)), s)) ∧ (∀ e, r = .error e → y = (.error e, s))
+    if (← eitherT v "()" "().") = true then return .inr (.str (← joinU k 0 (f :: v :: l))) else do let f ← plusDot f; return .inr (.str (← joinU k 0 (f :: v :: l)))
+  | _ => return .inr (.str (← joinU k 0 [f]))
+def ClimbEnd (k : Kinds) (last : V) (names : List V) (w : World) (s : S) (y : R (Climb ⊕ V)) : Prop :=
+  let Out := fun l s => ∀ r, JoinU k s 0 l r → (∀ t, r = .ok t → y = (.ok (.inr (.str t)), s)) ∧ (∀ e, r = .error e → y = (.error e, s))
   ReadP last "_mock_name" w s y fun n s => OrV n (.str (cs "mock")) w s y fun f s => match names.reverse with
   | _ :: v :: l => EitherT v "()" "()." w s y fun b s => (b = true → Out (f :: v :: l) s) ∧ (¬b = true → (∀ r, PlusDot f w s r (fun f s => r = (.ok f, s)) → On r y fun f s => Out (f :: v :: l) s))
   | _ => Out [f] s
-theorem climbEnd_iff {o l w s y} : ClimbEnd o l w s y ↔ y = climbEnd o l w s := by
+theorem climbEnd_iff {k o l w s y} : ClimbEnd k o l w s y ↔ y = climbEnd k o l w s := by
   unfold ClimbEnd climbEnd; simp only [bind_run, st]
   refine readP_iff fun _ _ => orV_iff fun f s => ?_
   have p : ∀ (f : V) (s : S) r, PlusDot f w s r (fun f s => r = (.ok f, s)) ↔ r = plusDot f w s := fun f s r => by rw [plusDot_iff fun _ _ => Iff.rfl, then_pure]
   generalize l.reverse = z
   rcases z with _ | ⟨_, _ | ⟨v, l⟩⟩
-  · show _ ↔ y = (do return .inr (.str (← joinU 0 [f])) : M (Climb ⊕ V)) w s; rw [bind_run]; exact joined_iff
-  · show _ ↔ y = (do return .inr (.str (← joinU 0 [f])) : M (Climb ⊕ V)) w s; rw [bind_run]; exact joined_iff
+  · show _ ↔ y = (do return .inr (.str (← joinU k 0 [f])) : M (Climb ⊕ V)) w s; rw [bind_run]; exact joined_iff
+  · show _ ↔ y = (do return .inr (.str (← joinU k 0 [f])) : M (Climb ⊕ V)) w s; rw [bind_run]; exact joined_iff
   · dsimp only; simp only [bind_run, ite_run, pure_run]
     refine eitherT_iff fun _ s => ?_; refine if_iff joined_iff ?_; rw [one_iff (p f s)]; exact on_iff fun _ _ => joined_iff
-def climbStep (o : V) : Option Climb → M (Option Climb ⊕ V)
+def climbStep (k : Kinds) (o : V) : Option Climb → M (Option Climb ⊕ V)
   | none => do
     let n ← readP o "_mock_new_name"; let p ← readP o "_mock_new_parent"; let c ← eqT n "()"
     return .inl (some ⟨p, [n], o, if c = true then [] else cs "."⟩)
-  | some a => if a.up = .none then (fun w s => Then (climbEnd a.last a.names w s) fun r s => match r with | .inl c => (.ok (.inl (some c)), s) | .inr v => (.ok (.inr v), s)) else do
+  | some a => if a.up = .none then (fun w s => Then (climbEnd k a.last a.names w s) fun r s => match r with | .inl c => (.ok (.inl (some c)), s) | .inr v => (.ok (.inr v), s)) else do
     let n ← plusM (← readP a.up "_mock_new_name") (.str a.dot); let c ← eqT (← readP a.up "_mock_new_name") "()"; let p ← readP a.up "_mock_new_parent"
     return .inl (some ⟨p, a.names ++ [n], a.up, if c = true then [] else cs "."⟩)
 /-- d is the dot behind a name: none behind '()'. -/
 def DotOf (c : Bool) (d : T) : Prop := (c = true → d = []) ∧ (¬c = true → d = cs ".")
 theorem dotOf_iff {c d} : DotOf c d ↔ d = if c = true then [] else cs "." := by unfold DotOf; cases c <;> simp
-def ClimbAt (o : V) (w : World) (a : Option Climb) (s : S) (x : R (Option Climb ⊕ V)) : Prop := match a with
+def ClimbAt (k : Kinds) (o : V) (w : World) (a : Option Climb) (s : S) (x : R (Option Climb ⊕ V)) : Prop := match a with
   | none => ReadP o "_mock_new_name" w s x fun n s => ReadP o "_mock_new_parent" w s x fun p s => EqT n "()" w s x fun c s => ∀ d, DotOf c d → x = (.ok (.inl (some ⟨p, [n], o, d⟩)), s)
-  | some a => (a.up = .none → ∀ r, ClimbEnd a.last a.names w s r → On r x fun r s => (∀ v, r = .inr v → x = (.ok (.inr v), s)) ∧ ∀ c, r = .inl c → x = (.ok (.inl (some c)), s)) ∧
+  | some a => (a.up = .none → ∀ r, ClimbEnd k a.last a.names w s r → On r x fun r s => (∀ v, r = .inr v → x = (.ok (.inr v), s)) ∧ ∀ c, r = .inl c → x = (.ok (.inl (some c)), s)) ∧
     (¬a.up = .none → ReadP a.up "_mock_new_name" w s x fun n s => Plus n (.str a.dot) w s x fun n s => ReadP a.up "_mock_new_name" w s x fun m s => EqT m "()" w s x fun c s => ReadP a.up "_mock_new_parent" w s x fun p s =>
       ∀ d, DotOf c d → x = (.ok (.inl (some ⟨p, a.names ++ [n], a.up, d⟩)), s))
-theorem climb_iff {o} (w a s x) : ClimbAt o w a s x ↔ x = climbStep o a w s := by
+theorem climb_iff {k o} (w a s x) : ClimbAt k o w a s x ↔ x = climbStep k o a w s := by
   cases a with
   | none => unfold ClimbAt climbStep; simp only [bind_run, pure_run, one_iff fun _ => dotOf_iff]; exact readP_iff fun _ _ => readP_iff fun _ _ => eqT_iff fun _ _ => Iff.rfl
   | some a =>
@@ -307,9 +309,11 @@ theorem sorts_iff {l r} : Sorts l r ↔ r = sortNames (dedup l) := by
       · exact absurd h' h.2
 /-- The members of _mock_children whose value is not _deleted -/
 def kidNames : List V → Option (List V) | [] => some [] | .cons k (.cons v .nil) :: l => (kidNames l).map fun r => if v = .meth (cs "_deleted") then r else k :: r | _ => none
-/-- `extras + from_type`, extras being what _mock_methods is: a list, a tuple, a text or a plain value -/
+/-- `extras + from_type`, extras being what _mock_methods is: a list, also the new one that _mock_extend_spec_methods stores, a dict, a tuple, a text or a plain value -/
 def extrasOf (v : V) : Except X (List V) := match v with
   | .dict (.dict l) => (match l.members with | some l => .ok l | none => .error badShape)
+  | .dict (.cons (.int _) (.cons (.int _) (.cons v .nil))) => (match v.members with | some l => .ok l | none => .error (typeX (cs "unsupported operand type(s) for +: 'dict' and 'list'")))
+  | .dict (.cons (.cons _ _) _) => .error (typeX (cs "unsupported operand type(s) for +: 'dict' and 'list'"))
   | .cons _ _ => .error (typeX (cs "can only concatenate tuple (not \"list\") to tuple"))
   | .str _ => .error (typeX (cs "can only concatenate str (not \"list\") to str"))
   | .bool _ => .error (typeX (cs "unsupported operand type(s) for +: 'bool' and 'list'"))

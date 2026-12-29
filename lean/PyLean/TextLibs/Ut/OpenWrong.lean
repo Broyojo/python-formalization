@@ -45,6 +45,12 @@ theorem mockOpen_wrong7 : ¬MockOpenL (fun a w s => mockOpenA a { w with run := 
   refine not_obeys (f := mockOpenA) (fun _ _ _ _ => mockOpen_iff) opNs (none, none) { opW with run := fun c s => if c.args = [cls "BytesIO"] then (.ok (V.list [st "getvalue"]), s.attrs) else opW.run c s } ab ?_; decide +kernel
 /-- The lists of names are not kept for the next call. -/
 theorem mockOpen_wrong8 : ¬MockOpenL (fun a w s => let r := mockOpenA a w s; (r.1, { r.2 with attrs := s.attrs })) := mockOpen_wrong (none, none) ab (by decide +kernel)
+/-- reset_data puts the new stream into a list of its own: a second open() reads the first stream, which is at its end. -/
+def ownState : V → V | .cons (.meth m) (.cons h (.cons (.dict (.cons i (.cons j r))) l)) => if m = cs "mock_open.<locals>.reset_data" then .cons (.meth m) (.cons h (.cons (.dict (.cons i (.cons (.int 1) r))) l)) else .cons (.meth m) (.cons h (.cons (.dict (.cons i (.cons j r))) l)) | v => v
+def onlyReset (l : List V) : List V := match l with | [a, k, v] => [a, k, ownState v] | l => l
+theorem mockOpen_wrong9 : ¬MockOpenL (fun a => reArg "setattr" onlyReset (mockOpenA a)) := mockOpen_wrong (none, none) opS (by decide +kernel)
+/-- The generator of readline() reads another list than the one that reset_data changes. -/
+theorem mockOpen_wrong10 : ¬MockOpenL (fun a => reArg "setattr" (fun l => match l with | [a, k, .dict (.cons i (.cons j (.cons (.cons g (.cons h _)) .nil)))] => [a, k, .dict (.cons i (.cons j (.cons (.cons g (.cons h (.cons (.dict (V.list [.int 9, .int 0])) .nil))) .nil)))] | l => l) (mockOpenA a)) := mockOpen_wrong (none, none) opS (by decide +kernel)
 
 abbrev SdArgs := V × V × List V × Names
 def ReadSideL (n : String) (p : SdArgs → M V) : Prop := Obeys (fun a => ReadSideAt n a.1 a.2.1 a.2.2.1 a.2.2.2) p

@@ -39,50 +39,58 @@ theorem fileSpec_iff {w s y K} {k : Unit → S → R V} (h : ∀ s, K s ↔ y = 
 theorem openSpec_iff {w s y K} {k : Unit → S → R V} (h : ∀ s, K s ↔ y = k () s) : OpenSpec w s y K ↔ y = Then (openSpec w s) k := by
   unfold OpenSpec openSpec; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
   exact modGlobal_iff fun _ => if_iff (dirOf_iff fun _ _ => (one_iff fun _ => Iff.rfl).trans (h _)) (h _)
-/-- A function in mock_open: its name, the handle, and the two members of _state as they are now -/
-def inner1 (n : String) (h stream second : V) : V := V.list [cls ("mock_open.<locals>." ++ n), h, V.list [stream, second]]
-def lineGen (h stream : V) : V := V.list [cls "mock_open.<locals>._readline_side_effect", h, stream]
+/-- A function in mock_open: its name, the handle, and _state: the one list of this call of mock_open, by its name (newV), with what is in it now -/
+def inner1 (n : String) (h state : V) : V := V.list [cls ("mock_open.<locals>." ++ n), h, state]
+/-- A list that the function made as an object only, without what is in it; another object as it is -/
+def refOf (d : V) : V := match d with | .dict (.cons (.int i) (.cons (.int k) _)) => .dict (V.list [.int i, .int k]) | d => d
+/-- What the generator _readline_side_effect() holds: the handle, and the same _state -/
+def lineGen (h state : V) : V := V.list [cls "mock_open.<locals>._readline_side_effect", h, refOf state]
 /-- `o.a.b = v` -/
 def set2 (o : V) (a b : String) (v : V) : M V := do setV (← readP o a) b v
 def Set2 (o : V) (a b : String) (v : V) (w : World) (s : S) (y : R V) (K : S → Prop) : Prop := ReadP o a w s y fun x s => Put x b v w s y K
 theorem set2_iff {o a b v w s y K} {k : V → S → R V} (h : ∀ v s, K s ↔ y = k v s) : Set2 o a b v w s y K ↔ y = Then (set2 o a b v w s) k := by
   unfold Set2 set2; simp only [bind_run, then_then]; exact readP_iff fun _ _ => put_iff h
-/-- The handle and the mock are made ready. -/
-def openEnd (mock stream data h : V) : M V := do
+/-- The handle and the mock are made ready. state is the list _state with stream and None in it; from `_state[1] = ...` on it is the same list with the generator at the second place. -/
+def openEnd (mock stream state data h : V) : M V := do
   let _ ← set2 h "__enter__" "return_value" h
   let _ ← set2 h "write" "return_value" .none; let _ ← set2 h "read" "return_value" .none; let _ ← set2 h "readline" "return_value" .none; let _ ← set2 h "readlines" "return_value" .none
-  let _ ← set2 h "read" "side_effect" (inner1 "_read_side_effect" h stream .none)
-  let g ← newM 0 (lineGen h stream)
+  let _ ← set2 h "read" "side_effect" (inner1 "_read_side_effect" h state)
+  let g ← newM 0 (lineGen h state)
   let _ ← set2 h "readline" "side_effect" g
-  let _ ← set2 h "readlines" "side_effect" (inner1 "_readlines_side_effect" h stream g); let _ ← set2 h "__iter__" "side_effect" (inner1 "_iter_side_effect" h stream g); let _ ← set2 h "__next__" "side_effect" (inner1 "_next_side_effect" h stream g)
+  let _ ← set2 h "readlines" "side_effect" (inner1 "_readlines_side_effect" h (refill state (V.list [stream, g]))); let _ ← set2 h "__iter__" "side_effect" (inner1 "_iter_side_effect" h (refill state (V.list [stream, g])))
+  let _ ← set2 h "__next__" "side_effect" (inner1 "_next_side_effect" h (refill state (V.list [stream, g])))
   let _ ← set2 h "__exit__" "side_effect" (V.list [cls "mock_open.<locals>._exit_side_effect", h])
-  let _ ← setV mock "side_effect" (V.list [cls "mock_open.<locals>.reset_data", h, V.list [stream, g], data])
+  let _ ← setV mock "side_effect" (V.list [cls "mock_open.<locals>.reset_data", h, refill state (V.list [stream, g]), data])
   let _ ← setV mock "return_value" h
   return mock
-def OpenEnd (mock stream data h : V) (w : World) (s : S) (y : R V) : Prop :=
+def OpenEnd (mock stream state data h : V) (w : World) (s : S) (y : R V) : Prop :=
   Set2 h "__enter__" "return_value" h w s y fun s => Set2 h "write" "return_value" .none w s y fun s => Set2 h "read" "return_value" .none w s y fun s => Set2 h "readline" "return_value" .none w s y fun s => Set2 h "readlines" "return_value" .none w s y fun s =>
-  Set2 h "read" "side_effect" (inner1 "_read_side_effect" h stream .none) w s y fun s => ∀ g, g = newV s 0 (lineGen h stream) → Set2 h "readline" "side_effect" g w s y fun s =>
-  Set2 h "readlines" "side_effect" (inner1 "_readlines_side_effect" h stream g) w s y fun s => Set2 h "__iter__" "side_effect" (inner1 "_iter_side_effect" h stream g) w s y fun s => Set2 h "__next__" "side_effect" (inner1 "_next_side_effect" h stream g) w s y fun s =>
-  Set2 h "__exit__" "side_effect" (V.list [.meth (cs "mock_open.<locals>._exit_side_effect"), h]) w s y fun s => Put mock "side_effect" (V.list [.meth (cs "mock_open.<locals>.reset_data"), h, V.list [stream, g], data]) w s y fun s => Put mock "return_value" h w s y fun s => y = (.ok mock, s)
-theorem openEnd_iff {m t d h w s y} : OpenEnd m t d h w s y ↔ y = openEnd m t d h w s := by
+  Set2 h "read" "side_effect" (inner1 "_read_side_effect" h state) w s y fun s => ∀ g, g = newV s 0 (lineGen h state) → ∀ now, now = refill state (V.list [stream, g]) → Set2 h "readline" "side_effect" g w s y fun s =>
+  Set2 h "readlines" "side_effect" (inner1 "_readlines_side_effect" h now) w s y fun s => Set2 h "__iter__" "side_effect" (inner1 "_iter_side_effect" h now) w s y fun s => Set2 h "__next__" "side_effect" (inner1 "_next_side_effect" h now) w s y fun s =>
+  Set2 h "__exit__" "side_effect" (V.list [.meth (cs "mock_open.<locals>._exit_side_effect"), h]) w s y fun s => Put mock "side_effect" (V.list [.meth (cs "mock_open.<locals>.reset_data"), h, now, data]) w s y fun s => Put mock "return_value" h w s y fun s => y = (.ok mock, s)
+theorem openEnd_iff {m t u d h w s y} : OpenEnd m t u d h w s y ↔ y = openEnd m t u d h w s := by
   unfold OpenEnd openEnd; simp only [bind_run, newM_run, then_ok, pure_run]
   refine set2_iff fun _ _ => set2_iff fun _ _ => set2_iff fun _ _ => set2_iff fun _ _ => set2_iff fun _ _ => set2_iff fun _ _ => ?_
-  rw [one_iff fun _ => Iff.rfl]
+  rw [one_iff fun _ => Iff.rfl, one_iff fun _ => Iff.rfl]
   exact set2_iff fun _ _ => set2_iff fun _ _ => set2_iff fun _ _ => set2_iff fun _ _ => set2_iff fun _ _ => put_iff fun _ _ => put_iff fun _ _ => Iff.rfl
+/-- `_state = [_read_data, None]`: a new list, made once for all the functions -/
 def mockOpen (mock data : Option V) : M V := do
   let data := dflt data (st "")
   let stream ← call "_to_stream" [data]
+  let state ← newM 0 (V.list [stream, .none])
   fileSpec; openSpec
   if dflt mock .none = .none then do
     let m ← call "MagicMock" [] [(cs "name", st "open"), (cs "spec", ← modGlobal "mock.open_spec")]
-    openEnd m stream data (← call "MagicMock" [] [(cs "spec", ← modGlobal "mock.file_spec")])
-  else do openEnd (dflt mock .none) stream data (← call "MagicMock" [] [(cs "spec", ← modGlobal "mock.file_spec")])
-def MockOpenAt (mock data : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ m, Arg mock .none m → ∀ d, Arg data (.str []) d → On (w.ask "_to_stream" [d] s) y fun stream s => FileSpec w s y fun s => OpenSpec w s y fun s =>
-  let Rest : V → S → Prop := fun m s => ModGlobal "mock.file_spec" s fun f => On (w.ask "MagicMock" [] s [(cs "spec", f)]) y fun h s => OpenEnd m stream d h w s y
+    openEnd m stream state data (← call "MagicMock" [] [(cs "spec", ← modGlobal "mock.file_spec")])
+  else do openEnd (dflt mock .none) stream state data (← call "MagicMock" [] [(cs "spec", ← modGlobal "mock.file_spec")])
+def MockOpenAt (mock data : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ m, Arg mock .none m → ∀ d, Arg data (.str []) d → On (w.ask "_to_stream" [d] s) y fun stream s => ∀ state, state = newV s 0 (V.list [stream, .none]) → FileSpec w s y fun s => OpenSpec w s y fun s =>
+  let Rest : V → S → Prop := fun m s => ModGlobal "mock.file_spec" s fun f => On (w.ask "MagicMock" [] s [(cs "spec", f)]) y fun h s => OpenEnd m stream state d h w s y
   (m = .none → ModGlobal "mock.open_spec" s fun o => On (w.ask "MagicMock" [] s [(cs "name", .str (cs "open")), (cs "spec", o)]) y Rest) ∧ (¬m = .none → Rest m s)
 theorem mockOpen_iff {m d w s y} : MockOpenAt m d w s y ↔ y = mockOpen m d w s := by
-  unfold MockOpenAt mockOpen; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; simp only [bind_run, ite_run]
-  exact on_iff fun _ _ => fileSpec_iff fun _ => openSpec_iff fun _ => if_iff (modGlobal_iff fun _ => on_iff fun _ _ => modGlobal_iff fun _ => on_iff fun _ _ => openEnd_iff) (modGlobal_iff fun _ => on_iff fun _ _ => openEnd_iff)
+  unfold MockOpenAt mockOpen; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; simp only [bind_run, ite_run, newM_run, then_ok]
+  refine on_iff fun _ _ => ?_
+  rw [one_iff fun _ => Iff.rfl]
+  exact fileSpec_iff fun _ => openSpec_iff fun _ => if_iff (modGlobal_iff fun _ => on_iff fun _ _ => modGlobal_iff fun _ => on_iff fun _ _ => openEnd_iff) (modGlobal_iff fun _ => on_iff fun _ _ => openEnd_iff)
 
 /-! ### The functions in mock_open; t is their _state, which is asked by its index. -/
 /-- `t[i]` -/

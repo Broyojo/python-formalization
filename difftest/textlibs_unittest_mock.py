@@ -49,7 +49,53 @@ class ExcType(type):
         return self.w.call("()", (self, *a), k, give)
 
 
+# Types with names of their own: none is a name that the model could give to every object
+KIND_NAMES = ["C", "float", "a.B", "é" * 60, "x" * 79 + "é", "y" * 99 + "éz", "n" * 230, "ü" * 100 + "k", "z" * 199 + "é"]
+
+
+class Texts(str):
+    """An instance of a subclass of str, which the model knows by its number"""
+
+    def __new__(cls, w, t):
+        w.n += 1
+        x = str.__new__(cls, t)
+        x.n, x.w = w.n, w
+        w.kinds[x.n] = x, t
+        return x
+
+    def __repr__(self):
+        return self.w.call("repr", (self,), {}, lambda w: U.P.word(w.rng))
+
+
+class Tuples(tuple):
+    """The same for tuple"""
+
+    def __new__(cls, w, l):
+        w.n += 1
+        x = tuple.__new__(cls, l)
+        x.n, x.w = w.n, w
+        w.kinds[x.n] = x, l
+        return x
+
+
+def kinded(cls, w, *a, **k):
+    """An object whose class has a name of its own"""
+    x = type(w.rng.choice(KIND_NAMES), (cls,), {})(w, *a, **k)
+    if hasattr(w, "kinds"):
+        w.kinds.setdefault(x.n, (x, None))
+    return x
+
+
+def with_kinds(w):
+    w.kinds = getattr(w, "kinds", {})
+    w.more = lambda: {"kinds": [[n, type(x).__name__, None if base is None else [val_open(tuple(base) if isinstance(x, tuple) else base)]] for n, (x, base) in w.kinds.items()], "back": getattr(w, "back", [])}
+
+
 def val(x):
+    if issubclass(type(x), (Texts, Tuples)):
+        return {"o": x.n}
+    if type(x) is bytearray:
+        return [{"m": "bytearray"}, x.decode("latin-1")]
     if issubclass(type(x), Failed):       # an exception that is an object of the test: with its number
         return {"d": [{"i": x.n}, [k.__name__ for k in type(x).__mro__], str(x)]}
     if x is NotImplemented:
@@ -92,7 +138,18 @@ def val(x):
     return old_val(x)
 
 
-GENS = {}
+GENS, STATES = {}, {}
+
+
+def state_ref(s):
+    """The list _state as an object: it is made behind the first call of mock_open, that of _to_stream; one that is met later is another list"""
+    if type(s) is not list:
+        return val_open(s)
+    if not any(x is s for x in STATES.setdefault("now", [])):
+        STATES["now"].append(s)
+    return {"d": [{"i": 1}, {"i": next(k for k, x in enumerate(STATES["now"]) if x is s)}]}
+
+
 io_open = open
 
 
@@ -104,10 +161,14 @@ def opened(x):
         c = {"handle": U.closure(c["_iter_side_effect"])["handle"], "_state": c["_state"]}
         if id(x) not in GENS or GENS[id(x)][1] is not x:
             GENS[id(x)] = U.LOG_LENGTH(), x
-        s = c["_state"]
-        return {"d": [{"i": GENS[id(x)][0]}, {"i": 0}, [name, val_open(c["handle"]), val_open(s[0] if type(s) is list else s)]]}
+        return {"d": [{"i": GENS[id(x)][0]}, {"i": 0}, [name, val_open(c["handle"]), state_ref(c["_state"])]]}
     c = U.closure(x)
-    state = [[val_open(v) for v in c["_state"]] if type(c["_state"]) is list else val_open(c["_state"])] if "_state" in c else []
+    if "_state" not in c:
+        state = []
+    elif type(c["_state"]) is list:
+        state = [{"d": [*state_ref(c["_state"])["d"], [val_open(v) for v in c["_state"]]]}]
+    else:
+        state = [val_open(c["_state"])]
     return [name, val_open(c["handle"]), *state, *([val_open(c["read_data"])] if "read_data" in c else [])]
 
 
@@ -1337,11 +1398,25 @@ def inner(name, end=lambda x: x):
 op_pdInner, op_pdInnerA = inner("decorate_callable"), inner("decorate_async_callable", whole)
 
 
+def odd_object(w):
+    """No text: bytes, a new kind of object, a list, a class, DEFAULT"""
+    r = w.rng
+    return r.choice([None, 5, True, b"test", b"", bytearray(b"a"), kinded(Ob, w), kinded(Ob, w), kinded(Ob, w), lis(w, "test"), {}, {"a": 1}, int, M.DEFAULT])
+
+
+def a_prefix(w):
+    r = w.rng
+    text = lambda: r.choice(["test", "test", "a", "", "é", Texts(w, r.choice(["test", "a", "zz"]))])
+    several = lambda: tuple(text() if r.random() < .75 else r.choice([odd_object(w), ("test",)]) for _ in range(r.randrange(4)))
+    return r.choice([*["test"] * 12, "", "a", ("a", "test"), (), Texts(w, "test"), Texts(w, "a"), several(), several(), several(), Tuples(w, several()), odd_object(w), odd_object(w)])
+
+
 def op_pdClass(w):
+    with_kinds(w)
     bad(w, 0, 0, .03)
     r = w.rng
     names = lambda w: tuple(r.choice(["test", "test_a", "tes", "a", "", "Test", "é", "testé", "a_test"]) for _ in range(r.randrange(5)))
-    o, p = patcher(w), Ob(w, {"TEST_PREFIX": lambda w: r.choice([*["test"] * 9, "", "a", ("a", "test"), (), None, 5])})
+    o, p = patcher(w), Ob(w, {"TEST_PREFIX": a_prefix})
     klass = r.choice([5, *[Ob(w, {n: lambda w: w.some() for n in ("test", "test_a")})] * 20])
 
     def run():
@@ -1832,22 +1907,20 @@ class SpecError2(M.InvalidSpecError):
 
 
 class Plussed(Adder):
-    """An object with + as a name; its class is called list, as the model has it for each object"""
+    """An object with + as a name"""
 
     def __add__(self, other):
-        return self.w.call("+", (self, other), {}, lambda w: w.rng.choice(["a.", "é", None, 5, Plussed(w)]), [TypeError])
-
-
-Plussed.__name__ = "list"
+        return self.w.call("+", (self, other), {}, lambda w: w.rng.choice(["a.", "é", None, 5, kinded(Plussed, w)]), [TypeError])
 
 
 def op_mockName(w):
+    with_kinds(w)
     bad(w, 0, 0, .04)
     r = w.rng
     p = r.choice([.1, .3, .6])
-    new_name = lambda w: r.choice(["()", "()", "()", "a", "b", "é", "", "().", *([None, 5, True, 0, Plussed(w)] if r.random() < .2 else [])])
+    new_name = lambda w: r.choice(["()", "()", "()", "a", "b", "é", "", "().", *([None, 5, True, 0, kinded(Plussed, w)] if r.random() < .2 else [])])
     parent = lambda w: None if r.random() < p else r.choice([5, *[node(w)] * 40])
-    node = lambda w: Ob(w, {"_mock_new_name": new_name, "_mock_new_parent": parent, "_mock_name": lambda w: r.choice([None, None, "", "m", "a.b", "é", "()", 0, 5, True, False, Plussed(w)])})
+    node = lambda w: Ob(w, {"_mock_new_name": new_name, "_mock_new_parent": parent, "_mock_name": lambda w: r.choice([None, None, "", "m", "a.b", "é", "()", 0, 5, True, False, kinded(Plussed, w)])})
     o = node(w)
     return [o], None, [], lambda: NC["_extract_mock_name"](o)
 
@@ -1872,7 +1945,12 @@ def op_mockDir(w):
     some_names = lambda w: tuple(r.choice(pool) for _ in range(r.randrange(6)))
     listed = lambda w: r.choice([None, 5, some_names(w), some_names(w), lis(w, *some_names(w)), *[Run2(w, {"iter": some_names})] * 3])
     pairs = lambda w: tuple((n, r.choice([M._deleted, M._deleted, w.some(), Ob(w)])) for n in some_names(w))
-    extras = lambda w: r.choice([None, None, (), [], "", 0, 5, True, "x", some_names(w), *[lis(w, *some_names(w))] * 7])
+    extras = lambda w: r.choice([None, None, (), [], "", 0, 5, True, "x", {}, some_names(w), *[lis(w, *some_names(w))] * 7, *[made(w, list(some_names(w)))] * 5, made(w, dict.fromkeys(some_names(w)))])
+
+    def made(w, x):
+        """A list or a dict that was made before, as the one that _mock_extend_spec_methods stores"""
+        U.NEW[id(x)] = -1, len(U.NEW), x
+        return x
     o = Magical(w, {"_mock_methods": extras, "__dict__": lambda w: Run2(w, {"iter": some_names}), "_mock_children": lambda w: Ob(w, {"items": lambda w: Ob(w, ret=lambda w: r.choice([None, pairs(w), pairs(w), Run2(w, {"iter": pairs})]))})})
     filtered = boolish(w) if r.random() < .4 else True
 
@@ -1979,19 +2057,32 @@ class Keeper(Magical):
         self.w.call("delattr", (self, n), {}, None, [AttributeError])
 
 
-class Listed(Ob):
-    """Its class is named in a message"""
-
-
-Listed.__name__ = Listed.__qualname__ = "list"
-
-
 class Stack(Ob):
     def __enter__(self):
         return self.w.call("__enter__", (self,), {}, lambda w: w.rng.choice([*W.FEW, *[Ob(w, {"enter_context": self.gives["enter_context"]})] * 40]))
 
     def __exit__(self, *a):
-        return self.w.call("__exit__", (self, *a), {}, boolish)
+        """Now and then it raises the exception that it is told of once more, or a RuntimeError from it, or another one that looks the same"""
+        w = self.w
+        if a[1] is None or w.rng.random() < .6:
+            return w.call("__exit__", (self, *a), {}, boolish)
+        how, e, mro = w.rng.randrange(4), a[1], lambda c: [k.__name__ for k in c.__mro__]
+        w.log.append(["__exit__", [val_open(x) for x in (self, *a)], []])
+        if how == 3:
+            x = U.P.make(type(e), str(e))
+            x.known = True
+            w.script.append(["exc", [mro(type(x)), str(x)], []])
+            raise x
+        if how == 2:
+            x = RuntimeError("m")
+            w.script.append(["exc", [mro(RuntimeError), "m"], []])
+            cause = w.rng.choice([e, e, None])
+            if cause is e:
+                w.back.append(len(w.log))
+            raise x from cause
+        w.script.append(["exc", [mro(type(e)), str(e)], []])
+        w.back.append(len(w.log))
+        raise e
 
 
 def a_kwargs(w, *names):
@@ -2047,10 +2138,11 @@ def op_paCall(w):
 
 
 def op_paClass(w):
+    with_kinds(w)
     bad(w, 0, 0, .03)
     r = w.rng
     names = lambda w: tuple(r.choice(["test", "test_a", "tes", "a", "", "Test", "é", "testé", "a_test"]) for _ in range(r.randrange(5)))
-    o, p = Ob(w, {"copy": method}), Ob(w, {"TEST_PREFIX": lambda w: r.choice([*["test"] * 9, "", "a", ("a", "test"), (), None, 5])})
+    o, p = Ob(w, {"copy": method}), Ob(w, {"TEST_PREFIX": a_prefix})
     o = Ob(w, {"copy": lambda w: method(w, method)})
     klass = r.choice([5, *[Ob(w, {n: lambda w: w.some() for n in ("test", "test_a")})] * 20])
 
@@ -2101,8 +2193,18 @@ class Helped(Ob):
         return object.__getattribute__(self, n) if n == "decoration_helper" else super().__getattribute__(n)
 
 
+def lots_of_stops(w):
+    old = U.P.EXC[:]
+    w.after = [*w.after, lambda: U.P.EXC.__setitem__(slice(None), old)]
+    U.P.EXC[:] = [*old, *[StopIteration] * 20]
+
+
 def patched_run(name, end=lambda x: x):
     def op(w):
+        with_kinds(w)
+        w.back = []
+        if w.rng.random() < .5:
+            lots_of_stops(w)
         bad(w, 0, .03, .08)
         r = w.rng
         one, enter = patchings(w, r.random() < .5)
@@ -2136,7 +2238,7 @@ op_paInner, op_paInnerA = patched_run("decorate_callable"), patched_run("decorat
 def an_attr(w):
     """A name that None, an int or a text has itself is a limit of the entry"""
     own = [] if getattr(w, "bare", False) else ["__doc__", "__annotations__", "__module__"]
-    return w.rng.choice([*["a", "é", "open", *own] * 5, None, 5, "", Listed(w)])
+    return w.rng.choice([*["a", "é", "open", *own] * 9, "", Texts(w, w.rng.choice(["a", "é"])), Texts(w, "zz"), (1,), (), ("a", {}), (lis(w), 1), (b"m", "a"), (bytearray(b"a"),), odd_object(w), odd_object(w), odd_object(w), odd_object(w)])
 
 
 def bare(w, x):
@@ -2152,10 +2254,19 @@ class Contained(Bag):
 
 
 def a_target(w):
-    return bare(w, w.rng.choice([None, 5, True, "x", *[Magical(w, {"__dict__": lambda w: w.rng.choice([None, 5, True, *[Contained(w)] * 20])})] * 25]))
+    return bare(w, w.rng.choice([None, 5, True, "x", *[Magical(w, {"__dict__": lambda w: w.rng.choice([None, 5, True, *[Contained(w)] * 12, *[own_dict(w) for _ in range(12)]])})] * 25]))
+
+
+def own_dict(w):
+    """A dict itself, as vars(o) is: often without the name"""
+    r = w.rng
+    d = {k: r.choice([w.some(), Ob(w)]) for k in r.sample(["a", "é", "b", "open", "zz", None, 5, (1,), b"m", b"test"], r.randrange(5))}
+    w.put_there(d)
+    return d
 
 
 def op_getOriginal(w):
+    with_kinds(w)
     lacks(w)
     bad(w, 0, .1, .2)
     o, b = Keeper(w, {"getter": lambda w: Ob(w, ret=a_target), "attribute": an_attr, "create": boolish}), Bag(w)
@@ -2167,6 +2278,7 @@ def op_getOriginal(w):
 
 
 def op_peExit(w):
+    with_kinds(w)
     lacks(w)
     bad(w, 0, 0, .03, .1)
     r = w.rng
@@ -2185,7 +2297,7 @@ def op_peEnter(w):
     bad(w, 0, 0, 0, .02)
     r = w.rng
     plan = r.random()
-    odd_one = lambda w: r.choice([None, None, False, True, True, w.some(), Ob(w), Listed(w)])
+    odd_one = lambda w: r.choice([None, None, False, True, True, w.some(), Ob(w), kinded(Ob, w)])
     spec, auto = (odd_one, lambda w: None) if plan < .5 else (lambda w: r.choice([None, False]), odd_one) if plan < .85 else (odd_one, odd_one)
     spec_set = lambda w: r.choice([None, None, False, True, True, 1, 0, Ob(w), "x"]) if plan < .85 else odd_one(w)
     new = lambda w: M.DEFAULT if r.random() < .85 else w.some()
@@ -2262,6 +2374,14 @@ def op_patchObject(w):
         with Patch(*of_module(w, "_patch")):
             return f(only_by_name(lambda *b, **l: M._patch_object(*b, **l, **k), 8), t, a)
     return Left([t, a, k], *left), None, [], run
+
+
+def op_getterRun(w):
+    """The lambda that patch.object or patch.multiple gives to _patch as the getter is called"""
+    t, kept = Ob(w) if w.rng.random() < .5 else w.rng.choice([None, 5, True, (1,), int, b"x", {}]), []
+    with Patch((M, "_patch", lambda g, *a, **k: kept.append(g) or types.SimpleNamespace())):
+        M._patch_object(t, "a") if w.rng.random() < .5 else M._patch_multiple(t, a=1)
+    return [kept[0]], None, [], lambda: kept[0]()
 
 
 def op_patchU(w):
@@ -2362,7 +2482,7 @@ def op_mustSkip(w):
     klass = lambda w: r.choice([5, *[Classy(w, {"__dict__": lambda w: r.choice([None, *[Ob(w, {"get": lambda w: r.choice([5, *[Ob(w, ret=found)] * 25])})] * 25])})] * 25])
     mro = lambda w: members_in(w, klass)
     spec = Classy(w, {"__dict__": lambda w: r.choice([None, 5, "a", *[Bag(w)] * 15]), "__class__": lambda w: r.choice([None, *[Classy(w, {"__mro__": mro})] * 15]), "__mro__": mro})
-    entry, is_type = r.choice([*["a", "é", ""] * 5, None, 5, lis(w, 1), {}, Listed(w)]), w.some()
+    entry, is_type = r.choice(["a", "é", ""]), w.some()         # the entry says that it is a text
 
     def run():
         with Patch(*of_module(w, isinstance=boolish)):
@@ -2445,6 +2565,7 @@ def op_mockOpen(w):
     left, f = given(w, "mock", "read_data", some=lambda w, n: r.choice([None, 0, "", *[Ob(w)] * 5]) if n == "mock" else w.some())
     f0, f1 = [r.choice([None, None, w.some(), Ob(w)]) for _ in range(2)]
     old = M.file_spec, M.open_spec
+    STATES.clear()
     U.LOG_LENGTH = lambda: len(w.log) - 1            # the generator is made, then the attribute readline is asked
 
     def a_list(x):
@@ -2604,7 +2725,7 @@ def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.createAuto": 20, "k.mockOpen": 5, "k.toStream": .3, "k.resetData": 2, "k.iterSteps": 3, "k.lineSteps": 4, "k.seal": 4, "k.exitSide": .3, "k.mustSkip": 3, "k.theMagics": 4, "k.stateInit": .3, "k.peEnter": 12, "k.peExit": 4, "k.getOriginal": 4, "k.paInner": 4, "k.paInnerA": 3, "k.paInit": 3, "k.paClass": 2, "k.patchMultiple": 3, "k.getTarget": 2, "k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3, "k.ncInit": 3, "k.specIn": 6, "k.extendSpec": 2, "k.resetMock": 6, "k.configure": 2, "k.getAttr": 8, "k.mockName": 5, "k.mockRepr": 3, "k.mockDir": 5, "k.setAttr": 8, "k.magicRun": .3, "k.delAttr": 5, "k.childMock": 6, "k.ncNew": 2})
+    U.WEIGHTS.update({"k.createAuto": 20, "k.mockOpen": 5, "k.toStream": .3, "k.resetData": 2, "k.iterSteps": 3, "k.lineSteps": 4, "k.seal": 4, "k.exitSide": .3, "k.mustSkip": 3, "k.theMagics": 4, "k.stateInit": .3, "k.peEnter": 12, "k.peExit": 4, "k.getOriginal": 4, "k.paInner": 4, "k.paInnerA": 3, "k.paInit": 3, "k.paClass": 2, "k.patchMultiple": 3, "k.getTarget": 2, "k.getterRun": .3, "k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3, "k.ncInit": 3, "k.specIn": 6, "k.extendSpec": 2, "k.resetMock": 6, "k.configure": 2, "k.getAttr": 8, "k.mockName": 5, "k.mockRepr": 3, "k.mockDir": 5, "k.setAttr": 8, "k.magicRun": .3, "k.delAttr": 5, "k.childMock": 6, "k.ncNew": 2})
 
 
 setup()

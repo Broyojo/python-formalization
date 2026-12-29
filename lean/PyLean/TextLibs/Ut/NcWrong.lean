@@ -148,24 +148,32 @@ theorem getAttr_wrong6 : ¬GetAttrL (fun a w s => getAttrA a { w with run := fun
 theorem getAttr_wrong7 : ¬GetAttrL (fun a w s => match getAttrA a w s with | (.error e, s) => (.error (if e.is "InvalidSpecError" = true then specX [] else e), s) | r => r) := getAttr_wrong "a" (gaW ok (o 7) ok no yes (.error (specX []))) (by decide +kernel)
 
 /-! ### _extract_mock_name, __repr__ -/
-def MockNameL (p : V → Nat → World → S → Option (R V)) : Prop := ∀ a, LoopFrom (ClimbAt a) none (p a)
-def mockNameN (a : V) (n : Nat) : World → S → Option (R V) := loopM (climbStep a) n none
-theorem mockName_law : MockNameL mockNameN := fun _ => loop_from climb_iff _
+def MockNameL (p : Kinds → V → Nat → World → S → Option (R V)) : Prop := ∀ k a, LoopFrom (ClimbAt k a) none (p k a)
+def mockNameN (k : Kinds) (a : V) (n : Nat) : World → S → Option (R V) := loopM (climbStep k a) n none
+theorem mockName_law : MockNameL mockNameN := fun _ _ => loop_from climb_iff _
 /-- Two mocks, 2 over 1: a name for each, and the name of the upper one -/
 def ncNaW (a b n : V) : World := ⟨fun c s => ((match c.args with
   | [.obj k, .str x] => if x = cs "_mock_new_name" then .ok (if k = 1 then a else b) else if x = cs "_mock_new_parent" then .ok (if k = 1 then .obj 2 else .none) else .ok n
   | _ => ok), s.attrs), fun _ _ => ([], none)⟩
-theorem mockName_wrong {p} (w) (d : (seen clNs (p me1 5 w ab)).isSome = true ∧ (seen clNs (mockNameN me1 5 w ab)).isSome = true ∧ seen clNs (p me1 5 w ab) ≠ seen clNs (mockNameN me1 5 w ab)) : ¬MockNameL p := fun L =>
-  loop_wrong (p := fun n _ => p me1 n) climb_iff clNs 5 none w ab d (L me1)
+/-- The type of each object is C, but that of 9 is a subclass of str with the text n in it. -/
+def kj : Kinds := ⟨fun _ => cs "C", fun n => if n = 9 then some (st "n") else none⟩
+theorem mockName_wrong {p} (w) (d : (seen clNs (p kj me1 5 w ab)).isSome = true ∧ (seen clNs (mockNameN kj me1 5 w ab)).isSome = true ∧ seen clNs (p kj me1 5 w ab) ≠ seen clNs (mockNameN kj me1 5 w ab)) : ¬MockNameL p := fun L =>
+  loop_wrong (p := fun n _ => p kj me1 n) climb_iff clNs 5 none w ab d (L kj me1)
 def renamedTo (f : V → V) (m : Nat → World → S → Option (R V)) (n : Nat) (w : World) (s : S) : Option (R V) := (m n w s).map fun r => (match r.1 with | .ok v => .ok (f v) | .error e => .error e, r.2)
 /-- A dot before '()': `mock.()` -/
-theorem mockName_wrong1 : ¬MockNameL (fun a => renamedTo (fun v => if v = st "mock()" then st "mock.()" else v) (mockNameN a)) := mockName_wrong (ncNaW (st "()") (st "") .none) (by decide +kernel)
+theorem mockName_wrong1 : ¬MockNameL (fun k a => renamedTo (fun v => if v = st "mock()" then st "mock.()" else v) (mockNameN k a)) := mockName_wrong (ncNaW (st "()") (st "") .none) (by decide +kernel)
 /-- The name of the uppermost mock is not looked at. -/
-theorem mockName_wrong2 : ¬MockNameL (fun a => renamedTo (fun _ => st "mock.a") (mockNameN a)) := mockName_wrong (ncNaW (st "a") (st "") (st "m")) (by decide +kernel)
+theorem mockName_wrong2 : ¬MockNameL (fun k a => renamedTo (fun _ => st "mock.a") (mockNameN k a)) := mockName_wrong (ncNaW (st "a") (st "") (st "m")) (by decide +kernel)
 /-- A name that is no text is written as its str(). -/
-theorem mockName_wrong3 : ¬MockNameL (fun a n w s => (mockNameN a n w s).map fun r => (match r.1 with | .error _ => .ok (st "5.a") | r => r, r.2)) := mockName_wrong (ncNaW (st "a") (st "") (.int 5)) (by decide +kernel)
+theorem mockName_wrong3 : ¬MockNameL (fun k a n w s => (mockNameN k a n w s).map fun r => (match r.1 with | .error _ => .ok (st "5.a") | r => r, r.2)) := mockName_wrong (ncNaW (st "a") (st "") (.int 5)) (by decide +kernel)
 /-- The names from the inner to the outer one -/
-theorem mockName_wrong4 : ¬MockNameL (fun a => renamedTo (fun v => if v = st "m.a" then st "a.m" else v) (mockNameN a)) := mockName_wrong (ncNaW (st "a") (st "") (st "m")) (by decide +kernel)
+theorem mockName_wrong4 : ¬MockNameL (fun k a => renamedTo (fun v => if v = st "m.a" then st "a.m" else v) (mockNameN k a)) := mockName_wrong (ncNaW (st "a") (st "") (st "m")) (by decide +kernel)
+/-- The world of one mock without a parent, whose name is an object -/
+def ncOne (n : V) : World := ⟨fun c s => ((match c.args with | [_, .str x] => if x = cs "_mock_name" then .ok n else if x = cs "_mock_new_parent" then .ok .none else .ok (st "") | _ => .ok (.bool true)), s.attrs), fun _ _ => ([], none)⟩
+/-- Each object is called a list in the error of join. -/
+theorem mockName_wrong5 : ¬MockNameL (fun _ => mockNameN ⟨fun _ => cs "list", fun _ => none⟩) := mockName_wrong (ncOne (.obj 8)) (by decide +kernel)
+/-- An instance of a subclass of str is no text for join. -/
+theorem mockName_wrong6 : ¬MockNameL (fun k => mockNameN { k with base := fun _ => none }) := mockName_wrong (ncOne (.obj 9)) (by decide +kernel)
 def MockReprL (p : V → M V) : Prop := Obeys MockReprAt p
 theorem mockRepr_law : MockReprL mockRepr := obeys fun _ _ _ _ => mockRepr_iff
 def mrW (n spec set : A) : World := ckW [("_extract_mock_name", o 5), ("_spec_class", spec), ("_spec_set", set), ("__name__", .ok (st "C"))] [(.obj 5, n)] [("type", o 6), ("id", .ok (.int 9))]
@@ -196,6 +204,8 @@ theorem mockDir_wrong3 : ¬MockDirL (fun a w s => mockDirA a { w with run := fun
 theorem mockDir_wrong4 : ¬MockDirL (fun a w s => mockDirA a { w with run := fun c s => if c.args = [me1, st "_mock_methods"] then (.ok (nameList ["a"]), s.attrs) else w.run c s } s) := mockDir_wrong (.bool true) (mdW (.ok (V.list [st "a"]))) (by decide +kernel)
 /-- A deleted child is shown. -/
 theorem mockDir_wrong5 : ¬MockDirL (fun a => fun w s => match mockDirA a w s with | (.ok _, s) => (.ok (newV s 0 (V.list [st "__len__", st "b", st "c", st "z"])), s) | r => r) := mockDir_wrong (.bool true) (mdW ok) (by decide +kernel)
+/-- The new list that _mock_extend_spec_methods has stored is not looked at. -/
+theorem mockDir_wrong6 : ¬MockDirL (fun a w s => mockDirA a { w with run := fun c s => if c.args = [me1, st "_mock_methods"] then (ok, s.attrs) else w.run c s } s) := mockDir_wrong (.bool true) (mdW (.ok (.dict (V.list [.int 3, .int 0, V.list [st "f"]])))) (by decide +kernel)
 
 /-! ### __setattr__, __delattr__ -/
 def SetAttrL (p : V × T × V → M V) : Prop := Obeys (fun a => SetAttrAt a.1 a.2.1 a.2.2) p

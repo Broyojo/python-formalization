@@ -42,37 +42,24 @@ def SkipIn (entry isType : V) (w : World) (y : R V) : List V → S → Prop
 theorem skipIn_iff {e t w y} : ∀ {l s}, SkipIn e t w y l s ↔ y = skipIn e t l w s
   | [], _ => Iff.rfl
   | k :: l, _ => by unfold SkipIn skipIn; simp only [bind_run, ite_run, pure_run]; exact readP_iff fun _ _ => meth_iff fun _ _ => if_iff skipIn_iff (isA_iff fun _ _ => if_iff Iff.rfl (isA_iff fun _ _ => if_iff Iff.rfl Iff.rfl))
-/-- `type(v).__name__`, where a list is no dict -/
-def kindName : V → T | .dict (.dict _) => cs "list" | v => typeName v
-instance strDec (v : V) : Decidable (∃ u, v = .str u) := match v with | .str u => .isTrue ⟨u, rfl⟩ | .none | .bool _ | .int _ | .obj _ | .meth _ | .nil | .cons _ _ | .dict _ => .isFalse fun ⟨_, h⟩ => by cases h
-/-- `a in b`, where another object than a text in a text is a TypeError -/
-def inAny (a b : V) : M Bool := do if (∃ u, b = .str u) ∧ ¬∃ t, a = .str t then raise (typeX (cs "'in <string>' requires string as left operand, not " ++ kindName a)) else inM a b
-def InAny (a b : V) (w : World) (s : S) (y : R V) (K : Bool → S → Prop) : Prop := (((∃ u, b = .str u) ∧ ¬∃ t, a = .str t) → y = (.error (typeX (cs "'in <string>' requires string as left operand, not " ++ kindName a)), s)) ∧
-  (¬((∃ u, b = .str u) ∧ ¬∃ t, a = .str t) → InAt a b w s y K)
-theorem inAny_iff {a b w s y K} {k : Bool → S → R V} (h : ∀ v s, K v s ↔ y = k v s) : InAny a b w s y K ↔ y = Then (inAny a b w s) k := by
-  unfold InAny inAny; rw [ite_run, then_ite]; exact if_iff Iff.rfl (in_iff h)
-/-- `entry in getattr(spec, '__dict__', {})` -/
-def inOwn (spec entry : V) : M Bool := do
+/-- `entry in getattr(spec, '__dict__', {})` for a text entry -/
+def inOwn (spec : V) (entry : T) : M Bool := do
   match (← tryX (do return some (← call "getattr" [spec, st "__dict__"])) ["AttributeError"] fun _ => return none) with
-  | some d => inAny entry d
-  | none => match badKey entry with | some n => raise (keyX n) | none => return false
-def InOwn (spec entry : V) (w : World) (s : S) (y : R V) (K : Bool → S → Prop) : Prop := Or (w.ask "getattr" [spec, .str (cs "__dict__")] s) ["AttributeError"] y
-  (fun _ s => (∀ n, badKey entry = some n → y = (.error (typeX (cs "cannot use '" ++ (n ++ (cs "' as a dict key (unhashable type: '" ++ (n ++ cs "')"))))), s)) ∧ (badKey entry = none → K false s)) fun d s => InAny entry d w s y K
+  | some d => inM (.str entry) d
+  | none => return false
+def InOwn (spec : V) (entry : T) (w : World) (s : S) (y : R V) (K : Bool → S → Prop) : Prop := Or (w.ask "getattr" [spec, .str (cs "__dict__")] s) ["AttributeError"] y (fun _ s => K false s) fun d s => InAt (.str entry) d w s y K
 theorem inOwn_iff {o e w s y K} {k : Bool → S → R V} (h : ∀ v s, K v s ↔ y = k v s) : InOwn o e w s y K ↔ y = Then (inOwn o e w s) k := by
   have e1 : tryX (do return some (← call "getattr" [o, st "__dict__"]) : M (Option V)) ["AttributeError"] (fun _ => return none) w s = Else (w.ask "getattr" [o, .str (cs "__dict__")] s) ["AttributeError"] (fun _ s => (.ok none, s)) fun v s => (.ok (some v), s) := by
     rw [try_run, bind_run]; show Else (Then (w.ask "getattr" [o, .str (cs "__dict__")] s) _) _ _ _ = _; unfold Else; rcases w.ask "getattr" [o, .str (cs "__dict__")] s with ⟨_ | _, _⟩ <;> rfl
   unfold InOwn inOwn; rw [bind_run, e1, then_else, then_else]
-  refine or_iff (fun _ _ => ?_) fun _ _ => inAny_iff h
-  rw [opt_iff]; cases badKey e with
-  | none => exact h _ _
-  | some n => exact Iff.rfl
+  exact or_iff (fun _ _ => h _ _) fun _ _ => in_iff h
 def skipFrom (c entry isType : V) : M V := do skipIn entry isType (← iterM (← readP c "__mro__"))
-def mustSkip (spec entry isType : V) : M V := do
+def mustSkip (spec : V) (entry : T) (isType : V) : M V := do
   if (← isA "isinstance" [spec, cls "type"]) = false then do
-    if (← inOwn spec entry) = true then return .bool false else skipFrom (← call "getattr" [spec, st "__class__"]) entry isType
-  else skipFrom spec entry isType
-def MustSkipAt (spec entry isType : V) (w : World) (s : S) (y : R V) : Prop :=
-  let From : V → S → Prop := fun c s => ReadP c "__mro__" w s y fun m s => Iter m w s y fun l s => SkipIn entry isType w y l s
+    if (← inOwn spec entry) = true then return .bool false else skipFrom (← call "getattr" [spec, st "__class__"]) (.str entry) isType
+  else skipFrom spec (.str entry) isType
+def MustSkipAt (spec : V) (entry : T) (isType : V) (w : World) (s : S) (y : R V) : Prop :=
+  let From : V → S → Prop := fun c s => ReadP c "__mro__" w s y fun m s => Iter m w s y fun l s => SkipIn (.str entry) isType w y l s
   IsA "isinstance" [spec, .meth (cs "type")] w s y fun b s => (b = false → InOwn spec entry w s y fun b s => (b = true → y = (.ok (.bool false), s)) ∧ (¬b = true → On (w.ask "getattr" [spec, .str (cs "__class__")] s) y From)) ∧ (¬b = false → From spec s)
 theorem mustSkip_iff {o e t w s y} : MustSkipAt o e t w s y ↔ y = mustSkip o e t w s := by
   unfold MustSkipAt mustSkip skipFrom; simp only [bind_run, ite_run, pure_run]

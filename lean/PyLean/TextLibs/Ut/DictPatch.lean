@@ -1,5 +1,4 @@
-import PyLean.TextLibs.Ut.Awaits
-import PyLean.TextLibs.Ut.LoaderFind
+import PyLean.TextLibs.Ut.Kinds
 
 /-! Lib/unittest/mock.py, CPython 3.15.2: _patch_dict (:1887-2008), _clear_dict and _patch_stopall (:2011-2023), with their laws. self, the dict and the list of active patches are objects whose attributes and methods are asked. -/
 
@@ -106,10 +105,10 @@ theorem pdInnerA_iff {o f a k w s y} : PdInnerAAt o f a k w s y ↔ y = pdInnerA
   rw [bind_run]; refine meth_iff fun _ s => (one_iff fun r => ?_).trans behindTry_iff
   rw [bind_run]; exact called_iff fun _ _ => awaited_last
 /-- p is the function patch, whose TEST_PREFIX is asked for each name. -/
-def pdClassStep (o klass p : V) (n : T) : M Unit := do
+def pdClassStep (c : Kinds) (o klass p : V) (n : T) : M Unit := do
   let v ← readN klass n
   let q ← readP p "TEST_PREFIX"
-  if (← edgeM "startswith" (.str n) q) = true then do
+  if (← prefixM c n q) = true then do
     if (← hasM v "__call__") = true then do
       let a ← readP o "in_dict"; let b ← readP o "values"; let c ← readP o "clear"
       let d ← call "_patch_dict" [a, b, c]
@@ -118,12 +117,12 @@ def pdClassStep (o klass p : V) (n : T) : M Unit := do
       return ()
     else return ()
   else return ()
-def PdClassStep {β : Type} (o klass p : V) (w : World) (y : R β) (n : T) (s : S) (K : S → Prop) : Prop := ReadN klass n w s y fun v s => ReadP p "TEST_PREFIX" w s y fun q s => EdgeAt "startswith" (.str n) q w s y fun b s =>
+def PdClassStep {β : Type} (k : Kinds) (o klass p : V) (w : World) (y : R β) (n : T) (s : S) (K : S → Prop) : Prop := ReadN klass n w s y fun v s => ReadP p "TEST_PREFIX" w s y fun q s => PrefixAt k n q s y fun b s =>
   (b = true → Has v "__call__" w s y fun b s => (b = true → ReadP o "in_dict" w s y fun a s => ReadP o "values" w s y fun b s => ReadP o "clear" w s y fun c s => On (w.ask "_patch_dict" [a, b, c] s) y fun d s => Called d [v] [] w s y fun r s =>
     On (w.ask "setattr" [klass, .str n, r] s) y fun _ s => K s) ∧ (¬b = true → K s)) ∧ (¬b = true → K s)
-theorem pdClassStep_iff {β : Type} {o c p w} {y : R β} {n s K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : PdClassStep o c p w y n s K ↔ y = Then (pdClassStep o c p n w s) k := by
+theorem pdClassStep_iff {β : Type} {d o c p w} {y : R β} {n s K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : PdClassStep d o c p w y n s K ↔ y = Then (pdClassStep d o c p n w s) k := by
   unfold PdClassStep pdClassStep; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
-  exact readN_iff fun _ _ => readP_iff fun _ _ => edgeAt_iff fun _ _ => if_iff (has_iff fun _ _ => if_iff (readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => called_iff fun _ _ => on_iff fun _ _ => h _) (h _)) (h _)
+  exact readN_iff fun _ _ => readP_iff fun _ _ => prefixAt_iff fun _ _ => if_iff (has_iff fun _ _ => if_iff (readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => called_iff fun _ _ => on_iff fun _ _ => h _) (h _)) (h _)
 def namesT (l : List V) : M (List T) := match l.mapM (fun v => match v with | .str t => some t | _ => none) with | some r => pure r | none => raise badShape
 def NamesT {β : Type} (l : List V) (s : S) (y : R β) (K : List T → Prop) : Prop := (∀ r : List T, l = r.map .str → K r) ∧ ((¬∃ r : List T, l = r.map .str) → y = (.error badShape, s))
 theorem mapM_str : ∀ {l : List V} {r : List T}, l.mapM (fun v => match v with | .str t => some t | _ => none) = some r ↔ l = r.map .str
@@ -147,14 +146,14 @@ theorem namesT_iff {β : Type} {l s} {y : R β} {K} {k : List T → S → R β} 
   | some r =>
     refine Iff.trans ⟨fun g => g.1 r (mapM_str.1 q), fun g => ⟨fun r' e => ?_, fun n => absurd ⟨r, mapM_str.1 q⟩ n⟩⟩ (h r)
     rw [mapM_str.2 e] at q; cases q; exact g
-def pdClassAll (o klass p : V) : List T → M Unit | [] => return () | n :: l => do pdClassStep o klass p n; pdClassAll o klass p l
-def PdClassAll {β : Type} (o klass p : V) (w : World) (y : R β) (K : S → Prop) : List T → S → Prop | [], s => K s | n :: l, s => PdClassStep o klass p w y n s (PdClassAll o klass p w y K l)
-theorem pdClassAll_iff {β : Type} {o c p w} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : ∀ {l s}, PdClassAll o c p w y K l s ↔ y = Then (pdClassAll o c p l w s) k
+def pdClassAll (c : Kinds) (o klass p : V) : List T → M Unit | [] => return () | n :: l => do pdClassStep c o klass p n; pdClassAll c o klass p l
+def PdClassAll {β : Type} (c : Kinds) (o klass p : V) (w : World) (y : R β) (K : S → Prop) : List T → S → Prop | [], s => K s | n :: l, s => PdClassStep c o klass p w y n s (PdClassAll c o klass p w y K l)
+theorem pdClassAll_iff {β : Type} {d o c p w} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : ∀ {l s}, PdClassAll d o c p w y K l s ↔ y = Then (pdClassAll d o c p l w s) k
   | [], _ => h _
   | n :: l, _ => by unfold PdClassAll pdClassAll; rw [bind_run, then_then]; exact pdClassStep_iff fun _ => pdClassAll_iff h
-def pdClass (o klass p : V) : M V := do pdClassAll o klass p (← namesT (← iterM (← call "dir" [klass]))); return klass
-def PdClassAt (o klass p : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "dir" [klass] s) y fun d s => Iter d w s y fun l s => NamesT l s y fun l => PdClassAll o klass p w y (fun s => y = (.ok klass, s)) l s
-theorem pdClass_iff {o c p w s y} : PdClassAt o c p w s y ↔ y = pdClass o c p w s := by
+def pdClass (c : Kinds) (o klass p : V) : M V := do pdClassAll c o klass p (← namesT (← iterM (← call "dir" [klass]))); return klass
+def PdClassAt (c : Kinds) (o klass p : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "dir" [klass] s) y fun d s => Iter d w s y fun l s => NamesT l s y fun l => PdClassAll c o klass p w y (fun s => y = (.ok klass, s)) l s
+theorem pdClass_iff {d o c p w s y} : PdClassAt d o c p w s y ↔ y = pdClass d o c p w s := by
   unfold PdClassAt pdClass; simp only [bind_run, pure_run]; exact on_iff fun _ _ => iter_iff fun _ _ => namesT_iff fun _ => pdClassAll_iff (k := fun _ s => (.ok c, s)) fun _ => Iff.rfl
 
 /-! ### __enter__, _patch_dict, _unpatch_dict, __exit__, start, stop (:1939-2008) -/

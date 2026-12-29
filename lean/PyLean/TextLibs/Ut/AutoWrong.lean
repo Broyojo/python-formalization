@@ -45,11 +45,11 @@ theorem stateInit_wrong1 : ¬StateInitL (fun a => stateInitA (a.1, { a.2 with sp
 theorem stateInit_wrong2 : ¬StateInitL (fun a => stateInitA (a.1, { a.2 with ids := a.2.inst, inst := a.2.ids })) := stateInit_wrong { spec := .obj 2, ids := some (.bool true) } (by decide +kernel)
 theorem stateInit_wrong3 : ¬StateInitL (fun a => stateInitA (a.1, { a.2 with parent := none })) := stateInit_wrong { spec := .obj 2, parent := some (.obj 3) } (by decide +kernel)
 theorem stateInit_wrong4 : ¬StateInitL (fun a => stateInitA (a.1, { a.2 with name := a.2.parent, parent := a.2.name })) := stateInit_wrong { spec := .obj 2, name := some (st "a") } (by decide +kernel)
-abbrev SkArgs := V × V × V
+abbrev SkArgs := V × T × V
 def MustSkipL (p : SkArgs → M V) : Prop := Obeys (fun a => MustSkipAt a.1 a.2.1 a.2.2) p
 def mustSkipA (a : SkArgs) : M V := mustSkip a.1 a.2.1 a.2.2
 theorem mustSkip_law : MustSkipL mustSkipA := obeys fun _ _ _ _ => mustSkip_iff
-def skA : SkArgs := (.obj 2, st "a", .int 1)
+def skA : SkArgs := (.obj 2, cs "a", .int 1)
 /-- t: is the spec a class, and what is found a staticmethod or a function? i: is the name in the __dict__ of the object? r: what is found in the only class -/
 def skW (t i r : A) : World := ckW [("__dict__", o 5), ("__class__", o 3), ("__mro__", .ok (V.list [.obj 4])), ("get", o 6)] [(.obj 6, r)] [("isinstance", t), ("in", i)]
 theorem mustSkip_wrong {p} (w) (d : look clNs (p skA w ab) ≠ look clNs (mustSkipA skA w ab)) : ¬MustSkipL p := not_obeys (f := mustSkipA) (fun _ _ _ _ => mustSkip_iff) clNs _ w ab d
@@ -62,7 +62,7 @@ theorem mustSkip_wrong3 : ¬MustSkipL (fun a => do let r ← mustSkipA a; if r =
 /-- A staticmethod has a self. -/
 theorem mustSkip_wrong4 : ¬MustSkipL (fun a => do let _ ← mustSkipA a; return a.2.2) := mustSkip_wrong (skW yes no (o 7)) (by decide +kernel)
 /-- An object without a __dict__ is an error. -/
-theorem mustSkip_wrong5 : ¬MustSkipL (fun a => do if (← isA "isinstance" [a.1, cls "type"]) = false then do if (← inM a.2.1 (← readP a.1 "__dict__")) = true then return .bool false else skipFrom (← readP a.1 "__class__") a.2.1 a.2.2 else skipFrom a.1 a.2.1 a.2.2) :=
+theorem mustSkip_wrong5 : ¬MustSkipL (fun a => do if (← isA "isinstance" [a.1, cls "type"]) = false then do if (← inM (.str a.2.1) (← readP a.1 "__dict__")) = true then return .bool false else skipFrom (← readP a.1 "__class__") (.str a.2.1) a.2.2 else skipFrom a.1 (.str a.2.1) a.2.2) :=
   mustSkip_wrong { skW no no dfl with run := fun c s => if c.args = [.obj 2, st "__dict__"] then (.error AE, s.attrs) else (skW no no dfl).run c s } (by decide +kernel)
 
 /-! ### create_autospec -/

@@ -69,19 +69,25 @@ theorem innerAsync_wrong {p} (d : look clNs (p inA dfW ab) ≠ look clNs (innerA
 theorem innerAsync_wrong1 : ¬InnerAsyncL innerA := innerAsync_wrong (by decide +kernel)
 theorem innerAsync_wrong2 : ¬InnerAsyncL (fun a => do let _ ← meth a.1.1 "_patch_dict"; let r ← awaitM (← callV a.1.2 a.2.1 a.2.2); let _ ← meth a.1.1 "_unpatch_dict"; return r) := innerAsync_wrong (by decide +kernel)
 theorem innerAsync_wrong3 : ¬InnerAsyncL (fun a => innerAsyncA (a.1, a.2.1, [])) := innerAsync_wrong (by decide +kernel)
-def PdClassL (p : V × V × V → M V) : Prop := Obeys (fun a => PdClassAt a.1 a.2.1 a.2.2) p
-def pdClassA (a : V × V × V) : M V := pdClass a.1 a.2.1 a.2.2
+/-- The type of each object is C, but that of 77 is Name, a subclass of str with the text te in it. -/
+def kd : Kinds := ⟨fun v => if v = .obj 77 then cs "Name" else cs "C", fun n => if n = 77 then some (st "te") else none⟩
+def PdClassL (p : Kinds × V × V × V → M V) : Prop := Obeys (fun a => PdClassAt a.1 a.2.1 a.2.2.1 a.2.2.2) p
+def pdClassA (a : Kinds × V × V × V) : M V := pdClass a.1 a.2.1 a.2.2.1 a.2.2.2
 theorem pdClass_law : PdClassL pdClassA := obeys fun _ _ _ _ => pdClass_iff
-def clsW (n : String) : World := ckW [("TEST_PREFIX", .ok (st "test")), ("test_a", o 5), ("a", o 5), ("__call__", o 6), ("in_dict", o 7), ("values", o 8), ("clear", o 9)] [] [("dir", .ok (listV [st n])), ("_patch_dict", o 10)]
-theorem pdClass_wrong {p} (n : String) (d : look clNs (p (me1, .obj 2, .obj 3) (clsW n) ab) ≠ look clNs (pdClassA (me1, .obj 2, .obj 3) (clsW n) ab)) : ¬PdClassL p := not_obeys (f := pdClassA) (fun _ _ _ _ => pdClass_iff) clNs _ _ ab d
+def clsW (n : String) (pre : V := st "test") : World := ckW [("TEST_PREFIX", .ok pre), ("test_a", o 5), ("a", o 5), ("__call__", o 6), ("in_dict", o 7), ("values", o 8), ("clear", o 9)] [] [("dir", .ok (listV [st n])), ("_patch_dict", o 10)]
+theorem pdClass_wrong {p} (n : String) (pre : V := st "test") (d : look clNs (p (kd, me1, .obj 2, .obj 3) (clsW n pre) ab) ≠ look clNs (pdClassA (kd, me1, .obj 2, .obj 3) (clsW n pre) ab)) : ¬PdClassL p := not_obeys (f := pdClassA) (fun _ _ _ _ => pdClass_iff) clNs _ _ ab d
 /-- Every callable is wrapped. -/
-theorem pdClass_wrong1 : ¬PdClassL (fun a w s => pdClassA a { w with run := fun c s => if c.args = [a.2.2, st "TEST_PREFIX"] then (.ok (st ""), s.attrs) else w.run c s } s) := pdClass_wrong "a" (by decide +kernel)
+theorem pdClass_wrong1 : ¬PdClassL (fun a w s => pdClassA a { w with run := fun c s => if c.args = [a.2.2.2, st "TEST_PREFIX"] then (.ok (st ""), s.attrs) else w.run c s } s) := pdClass_wrong "a" (d := by decide +kernel)
 /-- The answer is None, so a decorated class is lost. -/
-theorem pdClass_wrong2 : ¬PdClassL (fun a => lost (pdClassA a)) := pdClass_wrong "a" (by decide +kernel)
+theorem pdClass_wrong2 : ¬PdClassL (fun a => lost (pdClassA a)) := pdClass_wrong "a" (d := by decide +kernel)
 /-- clear is not passed on. -/
-theorem pdClass_wrong3 : ¬PdClassL (fun a => altered (renamed "_patch_dict" fun c => { c with args := c.args.take 2 }) (pdClassA a)) := pdClass_wrong "test_a" (by decide +kernel)
+theorem pdClass_wrong3 : ¬PdClassL (fun a => altered (renamed "_patch_dict" fun c => { c with args := c.args.take 2 }) (pdClassA a)) := pdClass_wrong "test_a" (d := by decide +kernel)
 /-- One _patch_dict of self wraps them all. -/
-theorem pdClass_wrong4 : ¬PdClassL (fun a => without "_patch_dict" (pdClassA a)) := pdClass_wrong "test_a" (by decide +kernel)
+theorem pdClass_wrong4 : ¬PdClassL (fun a => without "_patch_dict" (pdClassA a)) := pdClass_wrong "test_a" (d := by decide +kernel)
+/-- Bytes as TEST_PREFIX begin no name: no TypeError. -/
+theorem pdClass_wrong5 : ¬PdClassL (fun a => quiet (pdClassA a) "TypeError") := pdClass_wrong "test_a" (V.list [cls "bytes", st "te"]) (by decide +kernel)
+/-- An instance of a subclass of str is no text. -/
+theorem pdClass_wrong6 : ¬PdClassL (fun a => pdClassA ({ a.1 with base := fun _ => none }, a.2)) := pdClass_wrong "test_a" (.obj 77) (by decide +kernel)
 
 /-! ### Entering and leaving -/
 def PdEnterL (p : V → M V) : Prop := Obeys PdEnterAt p

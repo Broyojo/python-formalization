@@ -1,7 +1,7 @@
 import PyLean.TextLibs.Ut.NcAttr
 import PyLean.TextLibs.Ut.Parts
 
-/-! Lib/unittest/mock.py, CPython 3.15.2: _patch (:1335-1682), _get_target, _patch_object, _patch_multiple and patch (:1688-1850), with their laws. What `__enter__` and `__exit__` do is in Ut/PatchEnter.lean. -/
+/-! Lib/unittest/mock.py, CPython 3.15.2: _patch (:1335-1682), _get_target, _patch_object, _patch_multiple and patch (:1688-1854), with their laws. What `__enter__` and `__exit__` do is in Ut/PatchEnter.lean. -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut
 
@@ -9,29 +9,10 @@ open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
 
 /-! ### What the functions share -/
-def badNameX (n : V) : X := typeX (cs "attribute name must be string, not '" ++ (typeName n ++ cs "'"))
-/-- `getattr(o, n, DEFAULT)` -/
-def attrD (o n : V) : M V := match n with
-  | .str t => if plain o = true then return defaultV else tryX (call "getattr" [o, .str t]) ["AttributeError"] fun _ => return defaultV
-  | n => raise (badNameX n)
-def AttrD {β : Type} (o n : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop :=
-  (∀ t, n = .str t → (plain o = true → K (.meth (cs "DEFAULT")) s) ∧ (¬plain o = true → Or (w.ask "getattr" [o, .str t] s) ["AttributeError"] y (fun _ s => K (.meth (cs "DEFAULT")) s) K)) ∧
-  ((∀ t, n ≠ .str t) → y = (.error (typeX (cs "attribute name must be string, not '" ++ (typeName n ++ cs "'"))), s))
 theorem text_iff {A : T → Prop} {B : Prop} {β : Type} {n : V} {y : β} {a : T → β} {b : V → β} (h : ∀ t, A t ↔ y = a t) (g : B ↔ y = b n) : ((∀ t, n = .str t → A t) ∧ ((∀ t, n ≠ .str t) → B)) ↔ y = (match n with | .str t => a t | n => b n) := by
   cases n with
   | str t => exact ⟨fun l => (h t).1 (l.1 t rfl), fun l => ⟨fun _ q => (by cases q; exact (h _).2 l), fun q => absurd rfl (q t)⟩⟩
   | _ => exact ⟨fun l => g.1 (l.2 fun _ q => by cases q), fun l => ⟨fun _ q => (by cases q), fun _ => g.2 l⟩⟩
-theorem attrD_iff {β : Type} {o n w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : AttrD o n w s y K ↔ y = Then (attrD o n w s) k := by
-  have := text_iff (n := n) (y := y) (b := fun n => Then (raise (badNameX n) w s) k) (fun t => (if_iff (h defaultV s) (or_iff (r := w.ask "getattr" [o, .str t] s) (c := ["AttributeError"]) (fun _ s => h defaultV s) h) :
-    ((plain o = true → K defaultV s) ∧ (¬plain o = true → Or (w.ask "getattr" [o, .str t] s) ["AttributeError"] y (fun _ s => K defaultV s) K)) ↔ _)) Iff.rfl
-  refine Iff.trans this ?_
-  unfold attrD; cases n <;> simp only [ite_run, then_ite, try_run, then_else, pure_run, then_ok, ask_run]
-/-- `hasattr(o, n)` -/
-def hasV (o n : V) : M Bool := match n with | .str t => hasT o t | n => raise (badNameX n)
-def HasV {β : Type} (o n : V) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := (∀ t, n = .str t → HasT o t w s y K) ∧ ((∀ t, n ≠ .str t) → y = (.error (typeX (cs "attribute name must be string, not '" ++ (typeName n ++ cs "'"))), s))
-theorem hasV_iff {β : Type} {o n w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : HasV o n w s y K ↔ y = Then (hasV o n w s) k := by
-  refine Iff.trans (text_iff (n := n) (b := fun n => Then (raise (badNameX n) w s) k) (fun t => hasT_iff h) Iff.rfl) ?_
-  unfold hasV; cases n <;> rfl
 /-- `d.update(e)` for the dict d with the names l, and e as a dict with texts as keys; None, a bool and an int cannot be read. -/
 def putName (k : T) (v : V) : Names → Names | [] => [(k, v)] | p :: l => if p.1 = k then (k, v) :: l else p :: putName k v l
 def updated (l : Names) (e : V) : M Names := match namesOf (inner e) with
@@ -129,24 +110,24 @@ theorem paCopy_iff {o w s y} : PaCopyAt o w s y ↔ y = paCopy o w s := by
 
 /-! ### The decorators (:1391-1459): `__call__` is pdCall. -/
 /-- `for attr in dir(klass)`; p is the function patch, whose TEST_PREFIX is asked for each name. -/
-def paClassStep (o klass p : V) (n : T) : M Unit := do
-  if (← edgeM "startswith" (.str n) (← readP p "TEST_PREFIX")) = true then do
+def paClassStep (d : Kinds) (o klass p : V) (n : T) : M Unit := do
+  if (← prefixM d n (← readP p "TEST_PREFIX")) = true then do
     let v ← readN klass n
     if (← hasM v "__call__") = true then do let c ← meth o "copy"; let r ← callV c [v]; let _ ← call "setattr" [klass, .str n, r]; return () else return ()
   else return ()
-def PaClassStep {β : Type} (o klass p : V) (w : World) (y : R β) (n : T) (s : S) (K : S → Prop) : Prop := ReadP p "TEST_PREFIX" w s y fun q s => EdgeAt "startswith" (.str n) q w s y fun b s =>
+def PaClassStep {β : Type} (d : Kinds) (o klass p : V) (w : World) (y : R β) (n : T) (s : S) (K : S → Prop) : Prop := ReadP p "TEST_PREFIX" w s y fun q s => PrefixAt d n q s y fun b s =>
   (b = true → ReadN klass n w s y fun v s => Has v "__call__" w s y fun b s => (b = true → Meth o "copy" [] w s y fun c s => Called c [v] [] w s y fun r s => On (w.ask "setattr" [klass, .str n, r] s) y fun _ s => K s) ∧ (¬b = true → K s)) ∧ (¬b = true → K s)
-theorem paClassStep_iff {β : Type} {o c p w} {y : R β} {n s K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : PaClassStep o c p w y n s K ↔ y = Then (paClassStep o c p n w s) k := by
+theorem paClassStep_iff {β : Type} {d o c p w} {y : R β} {n s K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : PaClassStep d o c p w y n s K ↔ y = Then (paClassStep d o c p n w s) k := by
   unfold PaClassStep paClassStep; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
-  exact readP_iff fun _ _ => edgeAt_iff fun _ _ => if_iff (readN_iff fun _ _ => has_iff fun _ _ => if_iff (meth_iff fun _ _ => called_iff fun _ _ => on_iff fun _ _ => h _) (h _)) (h _)
-def paClassAll (o klass p : V) : List T → M Unit | [] => return () | n :: l => do paClassStep o klass p n; paClassAll o klass p l
-def PaClassAll {β : Type} (o klass p : V) (w : World) (y : R β) (K : S → Prop) : List T → S → Prop | [], s => K s | n :: l, s => PaClassStep o klass p w y n s (PaClassAll o klass p w y K l)
-theorem paClassAll_iff {β : Type} {o c p w} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : ∀ {l s}, PaClassAll o c p w y K l s ↔ y = Then (paClassAll o c p l w s) k
+  exact readP_iff fun _ _ => prefixAt_iff fun _ _ => if_iff (readN_iff fun _ _ => has_iff fun _ _ => if_iff (meth_iff fun _ _ => called_iff fun _ _ => on_iff fun _ _ => h _) (h _)) (h _)
+def paClassAll (d : Kinds) (o klass p : V) : List T → M Unit | [] => return () | n :: l => do paClassStep d o klass p n; paClassAll d o klass p l
+def PaClassAll {β : Type} (d : Kinds) (o klass p : V) (w : World) (y : R β) (K : S → Prop) : List T → S → Prop | [], s => K s | n :: l, s => PaClassStep d o klass p w y n s (PaClassAll d o klass p w y K l)
+theorem paClassAll_iff {β : Type} {d o c p w} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : ∀ {l s}, PaClassAll d o c p w y K l s ↔ y = Then (paClassAll d o c p l w s) k
   | [], _ => h _
   | n :: l, _ => by unfold PaClassAll paClassAll; rw [bind_run, then_then]; exact paClassStep_iff fun _ => paClassAll_iff h
-def paClass (o klass p : V) : M V := do paClassAll o klass p (← namesT (← iterM (← call "dir" [klass]))); return klass
-def PaClassAt (o klass p : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "dir" [klass] s) y fun d s => Iter d w s y fun l s => NamesT l s y fun l => PaClassAll o klass p w y (fun s => y = (.ok klass, s)) l s
-theorem paClass_iff {o c p w s y} : PaClassAt o c p w s y ↔ y = paClass o c p w s := by
+def paClass (d : Kinds) (o klass p : V) : M V := do paClassAll d o klass p (← namesT (← iterM (← call "dir" [klass]))); return klass
+def PaClassAt (c : Kinds) (o klass p : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "dir" [klass] s) y fun d s => Iter d w s y fun l s => NamesT l s y fun l => PaClassAll c o klass p w y (fun s => y = (.ok klass, s)) l s
+theorem paClass_iff {d o c p w s y} : PaClassAt d o c p w s y ↔ y = paClass d o c p w s := by
   unfold PaClassAt paClass; simp only [bind_run, pure_run]; exact on_iff fun _ _ => iter_iff fun _ _ => namesT_iff fun _ => paClassAll_iff (k := fun _ s => (.ok c, s)) fun _ => Iff.rfl
 /-- The function `patched` is known by its place, and by the self and the func that it holds. -/
 def paDecorate (name : String) (o f : V) : M V := do
@@ -193,27 +174,41 @@ theorem told_iff {β : Type} {c e w s} {y : R β} {K} {k : Bool → S → R β} 
   unfold Told told noStopM
   rw [one_iff (c := isA "__exit__" (c :: excArgs e) w s) fun r => (isA_iff (k := fun b s => (.ok b, s)) fun _ _ => Iff.rfl).trans (by rw [then_pure]; exact Iff.rfl), one_iff fun _ => noStop_iff]
   exact on_iff h
+/-- Behind an exception e of the body: back says of the state behind the call of `__exit__` whether the exception x that this call raised is the object e itself, or a RuntimeError with this object as its `__cause__`. Then contextlib lets the with statement raise e (Lib/contextlib.py:207-260), when e is a StopIteration; else a StopIteration x of the generator is a RuntimeError. -/
+def GoesBack (back : S → Bool) (e x : X) (s : S) : Prop := e.is "StopIteration" = true ∧ (x.is "StopIteration" = true ∨ x.is "RuntimeError" = true) ∧ back s = true
+instance {b e x s} : Decidable (GoesBack b e x s) := inferInstanceAs (Decidable (_ ∧ _))
+def toldBody (back : S → Bool) (c : V) (e : X) : M V := fun w s => match isA "__exit__" (c :: excArgs e) w s with
+  | (.ok b, s) => if b = true then (.ok .none, s) else (.error e, s)
+  | (.error x, s) => if GoesBack back e x s then (.error e, s) else noStop (.error x, s)
+def ToldBody (back : S → Bool) (c : V) (e : X) (w : World) (s : S) (y : R V) : Prop := ∀ r : R Bool, IsA "__exit__" [c, .meth (e.mro.headD []), excObj e, .meth (cs "traceback")] w s r (fun b s => r = (.ok b, s)) →
+  (∀ x s, r = (.error x, s) → (GoesBack back e x s → y = (.error e, s)) ∧ (¬GoesBack back e x s → NoStop (.error x, s) y)) ∧ ∀ b s, r = (.ok b, s) → (b = true → y = (.ok .none, s)) ∧ (¬b = true → y = (.error e, s))
 def noYieldX : X := builtinX "RuntimeError" [] (cs "generator didn't yield")
 /-- `with self.decoration_helper(patched, args, keywargs) as (a, k): return body(a, k)`: a StopIteration of the generator itself comes out as a RuntimeError, one of body as it is. -/
-def helperRun (patched : V) (args : List V) (kw : Names) (body : List V → Names → M V) : M V := do
+def helperRun (back : S → Bool) (patched : V) (args : List V) (kw : Names) (body : List V → Names → M V) : M V := do
   let c ← noStopM (call "contextlib.ExitStack")
   let st ← noStopM (call "__enter__" [c])
   fun w s => match helperIn st patched args kw w s with
     | (.error e, s) => (do if (← told c e) = true then raise noYieldX else noStopM (raise e) : M V) w s
     | (.ok a, s) => match body a.1 a.2 w s with
-      | (.error e, s) => (do if (← told c e) = true then return .none else raise e : M V) w s
+      | (.error e, s) => toldBody back c e w s
       | (.ok v, s) => (do let _ ← noStopM (call "__exit__" [c, .none, .none, .none]); return v : M V) w s
 /-- Body says what the block of the with statement gives for its two values. -/
-def HelperAt (patched : V) (args : List V) (kw : Names) (Body : List V → Names → World → S → R V → Prop) (w : World) (s : S) (y : R V) : Prop := ∀ c, NoStop (w.ask "contextlib.ExitStack" [] s) c → On c y fun c s => ∀ st, NoStop (w.ask "__enter__" [c] s) st → On st y fun st s => ∀ z, HelperIn st patched args kw w s z →
+def HelperAt (back : S → Bool) (patched : V) (args : List V) (kw : Names) (Body : List V → Names → World → S → R V → Prop) (w : World) (s : S) (y : R V) : Prop := ∀ c, NoStop (w.ask "contextlib.ExitStack" [] s) c → On c y fun c s => ∀ st, NoStop (w.ask "__enter__" [c] s) st → On st y fun st s => ∀ z, HelperIn st patched args kw w s z →
   (∀ e s, z = (.error e, s) → Told c e w s y fun b s => (b = true → y = (.error (builtinX "RuntimeError" [] (cs "generator didn't yield")), s)) ∧ (¬b = true → NoStop (.error e, s) y)) ∧
   (∀ a k s, z = (.ok (a, k), s) → ∀ r, Body a k w s r →
-    (∀ e s, r = (.error e, s) → Told c e w s y fun b s => (b = true → y = (.ok .none, s)) ∧ (¬b = true → y = (.error e, s))) ∧
+    (∀ e s, r = (.error e, s) → ToldBody back c e w s y) ∧
     (∀ v s, r = (.ok v, s) → ∀ x, NoStop (w.ask "__exit__" [c, .none, .none, .none] s) x → On x y fun _ s => y = (.ok v, s)))
 theorem ends_error {α : Type} {e s} {A : X → S → Prop} {B : α → S → Prop} : ((∀ e' s', ((.error e, s) : R α) = (.error e', s') → A e' s') ∧ ∀ v s', ((.error e, s) : R α) = (.ok v, s') → B v s') ↔ A e s :=
   ⟨fun l => l.1 _ _ rfl, fun l => ⟨fun _ _ q => (by cases q; exact l), fun _ _ q => by cases q⟩⟩
 theorem ends_ok {α : Type} {v s} {A : X → S → Prop} {B : α → S → Prop} : ((∀ e s', ((.ok v, s) : R α) = (.error e, s') → A e s') ∧ ∀ v' s', ((.ok v, s) : R α) = (.ok v', s') → B v' s') ↔ B v s :=
   ⟨fun l => l.2 _ _ rfl, fun l => ⟨fun _ _ q => (by cases q), fun _ _ q => by cases q; exact l⟩⟩
-theorem helper_iff {p a k Body body w s y} (h : ∀ a k w s r, Body a k w s r ↔ r = body a k w s) : HelperAt p a k Body w s y ↔ y = helperRun p a k body w s := by
+theorem toldBody_iff {q c e w s y} : ToldBody q c e w s y ↔ y = toldBody q c e w s := by
+  unfold ToldBody toldBody
+  rw [one_iff (c := isA "__exit__" (c :: excArgs e) w s) fun r => (isA_iff (k := fun b s => (.ok b, s)) fun _ _ => Iff.rfl).trans (by rw [then_pure]; exact Iff.rfl)]
+  rcases isA "__exit__" (c :: excArgs e) w s with ⟨x | b, s⟩
+  · rw [ends_error]; exact if_iff Iff.rfl noStop_iff
+  · rw [ends_ok]; exact if_iff Iff.rfl Iff.rfl
+theorem helper_iff {q p a k Body body w s y} (h : ∀ a k w s r, Body a k w s r ↔ r = body a k w s) : HelperAt q p a k Body w s y ↔ y = helperRun q p a k body w s := by
   unfold HelperAt helperRun; rw [one_iff fun _ => noStop_iff, bind_run]
   refine on_iff fun c s => ?_
   rw [one_iff fun _ => noStop_iff, bind_run]
@@ -226,20 +221,20 @@ theorem helper_iff {p a k Body body w s y} (h : ∀ a k w s r, Body a k w s r �
   · rw [ends_ok, one_iff fun r => h v.1 v.2 w s r]
     dsimp only
     rcases body v.1 v.2 w s with ⟨e | v, s⟩
-    · rw [ends_error]; simp only [bind_run, ite_run]; exact told_iff fun _ _ => if_iff Iff.rfl Iff.rfl
+    · rw [ends_error]; exact toldBody_iff
     · rw [ends_ok, one_iff fun _ => noStop_iff]; dsimp only; rw [bind_run]; exact on_iff fun _ _ => Iff.rfl
 /-- A call of the function that decorate_callable makes -/
-def paInner (patched f : V) (args : List V) (kw : Names) : M V := helperRun patched args kw fun a k => callV f a k
-def PaInnerAt (patched f : V) (args : List V) (kw : Names) : World → S → R V → Prop := HelperAt patched args kw fun a k w s r => Called f a k w s r fun v s => r = (.ok v, s)
-theorem paInner_iff {p f a k w s y} : PaInnerAt p f a k w s y ↔ y = paInner p f a k w s := helper_iff fun _ _ _ _ _ => called_end
+def paInner (back : S → Bool) (patched f : V) (args : List V) (kw : Names) : M V := helperRun back patched args kw fun a k => callV f a k
+def PaInnerAt (back : S → Bool) (patched f : V) (args : List V) (kw : Names) : World → S → R V → Prop := HelperAt back patched args kw fun a k w s r => Called f a k w s r fun v s => r = (.ok v, s)
+theorem paInner_iff {q p f a k w s y} : PaInnerAt q p f a k w s y ↔ y = paInner q p f a k w s := helper_iff fun _ _ _ _ _ => called_end
 /-- What awaiting a call of the function of decorate_async_callable gives -/
-def paInnerA (patched f : V) (args : List V) (kw : Names) : M V := fun w s => coroStop (helperRun patched args kw (fun a k => do awaitM (← callV f a k)) w s)
-def PaInnerAAt (patched f : V) (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := ∀ z, HelperAt patched args kw (fun a k w s r => Called f a k w s r fun v s => Awaited v w s r fun v s => r = (.ok v, s)) w s z → CoroStop z y
-theorem paInnerA_iff {p f a k w s y} : PaInnerAAt p f a k w s y ↔ y = paInnerA p f a k w s := by
+def paInnerA (back : S → Bool) (patched f : V) (args : List V) (kw : Names) : M V := fun w s => coroStop (helperRun back patched args kw (fun a k => do awaitM (← callV f a k)) w s)
+def PaInnerAAt (back : S → Bool) (patched f : V) (args : List V) (kw : Names) (w : World) (s : S) (y : R V) : Prop := ∀ z, HelperAt back patched args kw (fun a k w s r => Called f a k w s r fun v s => Awaited v w s r fun v s => r = (.ok v, s)) w s z → CoroStop z y
+theorem paInnerA_iff {q p f a k w s y} : PaInnerAAt q p f a k w s y ↔ y = paInnerA q p f a k w s := by
   refine (one_iff fun z => helper_iff fun _ _ _ _ _ => ?_).trans coroStop_iff
   rw [bind_run]; exact called_iff fun _ _ => awaited_last
 
-/-! ### _get_target, _patch_object, _patch_multiple, patch (:1688-1850) -/
+/-! ### _get_target, _patch_object, _patch_multiple, patch (:1688-1854) -/
 /-- The text before the last dot, and the one behind it -/
 def lastDot : T → Option (T × T) | [] => none | c :: l => match lastDot l with | some (a, b) => some (c :: a, b) | none => if c = 46 then some ([], l) else none
 theorem lastDot_none : ∀ {t}, lastDot t = none ↔ 46 ∉ t
@@ -328,6 +323,8 @@ theorem patchObject_iff {t a o w s y} : PatchObjectAt t a o w s y ↔ y = patchO
   unfold PatchObjectAt patchObject; split
   · next u => exact Iff.trans ⟨fun l => l.1 u rfl, fun l => ⟨fun _ _ => l, fun q => absurd rfl (q u)⟩⟩ (by simp only [bind_run, raise_run]; exact repr_iff fun _ _ => Iff.rfl)
   · next n => exact Iff.trans ⟨fun l => l.2 fun u q => n u q, fun l => ⟨fun u q => absurd q (n u), fun _ => l⟩⟩ patchWith_iff
+/-- A call without arguments of the lambda that patch.object and patch.multiple make as the getter (:1719, :1748): g is the lambda, as its place in the source and the target that it holds. -/
+def getterRun (g : V) : M V := match g with | .cons _ (.cons t .nil) => return t | _ => raise badShape
 def patchU (t : V) (o : PatchOpts) : M V := do let r ← unpackTwo (← call "_get_target" [t]); patchWith r.1 r.2 o
 def PatchUAt (t : V) (o : PatchOpts) (w : World) (s : S) (y : R V) : Prop := On (w.ask "_get_target" [t] s) y fun r s => UnpackTwo r w s y fun g a s => PatchWith g a o w s y
 theorem patchU_iff {t o w s y} : PatchUAt t o w s y ↔ y = patchU t o w s := by unfold PatchUAt patchU; simp only [bind_run]; exact on_iff fun _ _ => unpackTwo_iff fun _ _ _ => patchWith_iff
