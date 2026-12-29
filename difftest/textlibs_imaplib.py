@@ -757,7 +757,11 @@ def to_int(w):
 def machine(f, args, fields, defaults=(), cls=V.IMAP4):
     def another(w):
         """Another dict as Commands"""
-        new = {n: v for n, v in w.table.items() if w.rng.random() < .7} | {w.rng.choice(["COPY", "FETCH", "NOOP", "XX"]): ("SELECTED",)}
+        new = dict(w.table)  # a copy asks no key for its hash; a key that is an object, which xatom has put there, stays
+        for n in w.table:
+            if w.rng.random() >= .7 and isinstance(n, str) and not isinstance(n, P.Obj):
+                del new[n]
+        new[w.rng.choice(["COPY", "FETCH", "NOOP", "XX"])] = ("SELECTED",)
         w.swap("Commands", w.table, new)
         w.table = new
         return "Commands", new
