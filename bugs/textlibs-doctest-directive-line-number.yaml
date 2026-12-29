@@ -1,0 +1,42 @@
+id: textlibs-doctest-directive-line-number
+title: "doctest: the line number in 'has an option directive on a line with no example' is one too low"
+priority: P4
+kind: wrong-message
+module: textlibs
+status: new
+files: [Lib/doctest.py]
+functions: [DocTestParser._find_options]
+summary: |
+  _find_options gets the line of the example counted from 0. The error for an invalid option says lineno+1, as every other error of the parser does; the error for a directive without an example says lineno. For the first line of a text it reads 'line 0'.
+likelihood: |
+  Medium for who writes such a directive; the cost is small, a number that points to the line before.
+maybe_intended: |
+  No. The two errors of the same function count differently.
+reproducer: |
+  import doctest
+  def line(text):
+      try:
+          doctest.DocTestParser().parse(text, 'n')
+      except ValueError as e:
+          print(e)
+          return str(e).split()[1]
+  a = line('one\ntwo\n>>> 1 # doctest: +NOPE\n')
+  b = line('one\ntwo\n>>> # doctest: +SKIP\n')
+  if (a, b) == ('3', '2'):
+      print('REPRODUCED textlibs-doctest-directive-line-number')
+expected: |
+  Line 3 in both messages: the prompt stands there.
+observed: |
+  'line 2 of the doctest for n has an option directive on a line with no example', where the invalid option at the same place gives 'line 3', on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  The text of the message itself, 'line N of the doctest', and the four sibling errors (Lib/doctest.py:788, 817-821, 829-832), which count from 1.
+cause: |
+  Lib/doctest.py:791-794: lineno in the place of lineno+1 (788).
+possible_fix: |
+  (lineno+1, name, source) in the second message.
+duplicates:
+  issues: []
+  related: [163094]
+  queries: ["doctest option directive line number", "doctest has an option directive on a line with no example", "doctest _find_options lineno", "doctest wrong line number directive", "doctest directive in:title", "doctest line in:title", "doctest lineno in:title", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: none of its own. The proven entry doctest-parser-example states the message with the number as it is.

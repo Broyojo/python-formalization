@@ -1,0 +1,46 @@
+id: textlibs-doctest-lt-filename-none
+title: "doctest: DocTest.__lt__ raises TypeError when the filename of one test is None"
+priority: P4
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/doctest.py]
+functions: [DocTest.__lt__]
+summary: |
+  __lt__ compares the tuples of name, filename, lineno and id. gh-94722 repaired it for a lineno of None. filename is None as well: _get_test gives it for an object without a module. Two tests of one name, one of them with a file and the other without, cannot be sorted.
+likelihood: |
+  Low. All tests of one call of find have the same kind of filename; it needs tests of several calls that are sorted together.
+maybe_intended: |
+  No. "This lets us sort tests by name" stands above the method, and the finder itself gives None as filename.
+reproducer: |
+  import doctest
+  def f():
+      """
+      >>> 1
+      1
+      """
+  finder = doctest.DocTestFinder()
+  tests = finder.find(f, 'f') + finder.find(f, 'f', module=False, globs={})
+  print([t.filename for t in tests])
+  try:
+      print(sorted(tests))
+  except TypeError as e:
+      print(e)
+      if 'NoneType' in str(e) and None in [t.filename for t in tests]:
+          print('REPRODUCED textlibs-doctest-lt-filename-none')
+expected: |
+  Some order, as for a lineno of None, which counts as -1.
+observed: |
+  "'<' not supported between instances of 'NoneType' and 'str'" on python3 3.15.2, main (cpython-main/python.exe, 3.16.0a2+dev) and /usr/bin/python3.14 (3.14.4). REPRODUCED (twice each).
+promised_by: |
+  The comment at Lib/doctest.py:590, "This lets us sort tests by name", and the repair of gh-94722.
+cause: |
+  Lib/doctest.py:596-598: filename is compared as it is.
+possible_fix: |
+  self.filename or '' in the two tuples, as lineno has -1.
+duplicates:
+  issues: []
+  related: [94722, 112385]
+  queries: ["DocTest __lt__ filename None", "doctest TypeError sort filename None", "DocTest comparison NoneType str", "doctest \"<\" not supported NoneType", "doctest DocTest in:title sort", "doctest filename in:title", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: none of its own. The proven entry doctest-doctest states the TypeError for None and a text.
