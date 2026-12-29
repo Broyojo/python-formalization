@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Im.Diff
-import PyLean.TextLibs.Ft.Talk
+import PyLean.TextLibs.Ft.Move
 
 /-! `ft.` difftest cases, see difftest/textlibs_ftplib.py; as Im/Diff.lean -/
 
@@ -10,6 +10,9 @@ open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let l ← left j
   match s, args, l with
+  | "login", _, [u, p, a] => return login (dflt u (st "")) (dflt p (st "")) (dflt a (st ""))
+  | "makepasv", _, _ => return makePasv
+  | "transfercmd", [c], [r] => return transferCmd c (dflt r .none)
   | "enter", _, _ => return (return cls "self")
   | "exit", a, _ => return ftpExit a
   | "getwelcome", _, _ => return ftpWelcome

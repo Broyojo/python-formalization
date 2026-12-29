@@ -87,6 +87,17 @@ M.Thing.rstrip = I.method("rstrip", lambda w: w.rng.choice(["PASS abc", "", "PAS
 M.Thing.strip = I.method("strip", lambda w: number(w) if w.rng.random() < .9 else tool(w))
 M.Thing.startswith, M.Thing.split = I.method("startswith", X.truth), L.Tool.split
 M.Thing.readline = Tool.readline
+M.Thing.getpeername = I.method("getpeername", lambda w: peer(w))
+asked_number = M.Thing.__int__
+
+
+def __int__(self):
+    t = type(self)  # an error of `%d` has the whole name of the type
+    self.w.more.append(["full type of %d" % self.n, t.__module__ + "." + t.__qualname__])
+    return asked_number(self)
+
+
+M.Thing.__int__ = __int__
 plain_compare = I.It.compare
 
 
@@ -140,7 +151,7 @@ def size213(w):
     return w.rng.choice(["213", "213", "213", "213 ", "213-", "214 "]) + number(w)
 
 
-WANTS = {"abort": lambda w: w.rng.choice(["426", "225", "226 x", "227"]), "delete": lambda w: w.rng.choice(["250 ok", "200", "213"]), "rename": lambda w: w.rng.choice(["350 ok", "3", "250"]), "size": size213, "parse150": size150, "parse227": six, "parse229": port229, "parse257": name257}
+WANTS = {"login": lambda w: w.rng.choice(["331 x", "331", "332 a", "230 ok", "2", "530 no", "150"]), "abort": lambda w: w.rng.choice(["426", "225", "226 x", "227"]), "delete": lambda w: w.rng.choice(["250 ok", "200", "213"]), "rename": lambda w: w.rng.choice(["350 ok", "3", "250"]), "size": size213, "parse150": size150, "parse227": six, "parse229": port229, "parse257": name257}
 
 
 def welcome(w):
@@ -158,7 +169,7 @@ class World(M.World):
 
     def gives(self, o, n, a, k):
         w, r = self, self.rng
-        give = {"sanitize": lambda w: r.choice(["'x'", "'PASS ***'"]) if r.random() < .9 else thing(w), "getline": reply, "getmultiline": reply, "getresp": reply, "voidresp": reply, "sendcmd": reply, "voidcmd": reply}.get(n, thing)
+        give = {"sanitize": lambda w: r.choice(["'x'", "'PASS ***'"]) if r.random() < .9 else thing(w), "getline": reply, "getmultiline": reply, "getresp": reply, "voidresp": reply, "sendcmd": reply, "voidcmd": reply, "ntransfercmd": two}.get(n, thing)
         bad, w.bad = w.bad, max(w.bad, .4 if w.op in ("cwd", "exit") else .05)
         try:
             return w.call("self." + n, a, k, give, [*ERRS, V.error_perm, OSError, EOFError, ValueError] if w.op != "cwd" else [V.error_perm] * 6 + [V.error_temp])
@@ -179,7 +190,7 @@ class Machine(FTP):
     w = None
 
 
-ALL = ["sanitize", "putline", "putcmd", "getline", "getmultiline", "getresp", "voidresp", "sendcmd", "voidcmd", "quit", "close"]
+ALL = ["sanitize", "putline", "putcmd", "getline", "getmultiline", "getresp", "voidresp", "sendcmd", "voidcmd", "quit", "close", "ntransfercmd"]
 for _n in ALL:
     setattr(Machine, _n, I.called(_n))
 Machine.__name__ = "FTP"
@@ -187,6 +198,7 @@ STATE = {"debugging": lambda w: w.rng.choice([0, 0, 1, 2, 2, 3, True, False]) if
          "maxline": lambda w: w.rng.choice([5, 5, 0, -1, 8192, True]) if w.rng.random() < .8 else w.rng.choice([-10 ** 4300, None, "a", 4, thing(w), I.It(w)]), "sock": lambda w: None if w.rng.random() < .15 else tool(w), "file": lambda w: None if w.rng.random() < .1 else tool(w), "welcome": welcome,
          "passiveserver": X.truth, "trust_server_pasv_ipv4_address": X.truth, "encoding": lambda w: w.rng.choice(["utf-8", "utf-8", "latin-1", "ascii"]) if w.rng.random() < .9 else w.rng.choice([None, 5, b"utf-8", []]), "lastresp": lambda w: "200"}
 KEPT = list(STATE)
+STATE |= {"af": lambda w: w.rng.choice([2, 2, 2, 10, 10, 1, True, None, "2", [2]]) if w.rng.random() < .9 else thing(w)}
 CLASS = {"debugging", "host", "port", "maxline", "sock", "file", "welcome", "passiveserver", "trust_server_pasv_ipv4_address"}
 
 
@@ -222,7 +234,21 @@ OPS = {"enter": ("__enter__", none, ["sock"]), "exit": ("__exit__", lambda w: [t
        "getresp": ("getresp", none, ["debugging", "lastresp"]), "voidresp": ("voidresp", none, []), "abort": ("abort", none, ["debugging", "sock"]), "sendcmd": ("sendcmd", one, []), "voidcmd": ("voidcmd", one, []), "acct": ("acct", one, []), "rmd": ("rmd", one, []), "rename": ("rename", lambda w: one(w) + one(w), []),
        "delete": ("delete", one, []), "cwd": ("cwd", lambda w: [w.rng.choice(["..", "..", "..", "", "."])] if w.rng.random() < .7 else one(w), []), "size": ("size", one, []), "mkd": ("mkd", one, []), "pwd": ("pwd", none, []), "quit": ("quit", none, []), "close": ("close", none, ["file", "sock"]),
        "parse150": ("parse150", answer(size150), []), "parse227": ("parse227", answer(six), []), "parse229": ("parse229", lambda w: [answer(port229)(w)[0], peer(w)], []), "parse257": ("parse257", answer(name257), []), "printLine": ("print_line", one, [])}
-WEIGHTS = {"sanitize": 7, "putline": 8, "getline": 12, "getmultiline": 9, "getresp": 7, "abort": 5, "cwd": 8, "size": 9, "parse150": 9, "parse227": 7, "parse229": 9, "parse257": 7, "close": 4, "exit": 4}
+
+
+def two(w):
+    """An address, or what stands for one"""
+    r = w.rng
+    return r.choice([("h", 5), ("h", 5), ("1.2.3.4", 1286), ["h", 5], (), ("h",), ("h", 5, 6), ["h"], "ab", "a", b"ab", {"h": 5, "g": 6}, {0: "h"}, None, 5]) if r.random() < .85 else tool(w)
+
+
+def words(*l):
+    return lambda w: w.rng.choice([*l, "", None, 5, 0, [], b"a", ["a"], ("a",)]) if w.rng.random() < .93 else tool(w)
+
+
+OPS |= {"login": ("login", none, []), "makepasv": ("makepasv", none, ["af", "sock", "trust_server_pasv_ipv4_address"]), "transfercmd": ("transfercmd", one, [])}
+OPTIONS = {"login": [("user", words("anonymous", "anonymous", "é b", "Anonymous")), ("passwd", words("-", "-", "a", "\r")), ("acct", words("x", "y"))], "transfercmd": [("rest", lambda w: one(w)[0])]}
+WEIGHTS = {"login": 9, "makepasv": 9, "transfercmd": 4, "sanitize": 7, "putline": 8, "getline": 12, "getmultiline": 9, "getresp": 7, "abort": 5, "cwd": 8, "size": 9, "parse150": 9, "parse227": 7, "parse229": 9, "parse257": 7, "close": 4, "exit": 4}
 SEEN = collections.Counter()
 Limit = L.Limit
 
@@ -245,21 +271,30 @@ def gen_case(rng, ops=OPS, choices=[o for o in OPS for _ in range(WEIGHTS.get(o,
             vars(o)[n] = STATE[n](w)
     attrs = [["self.__class__.__name__", cls.__name__], *(["self." + n, val(v)] for n, v in vars(o).items() if n != "w")]
     a = args(w)
+    options = OPTIONS.get(op, [])
+    left = [None if rng.random() < .4 else [g(w)] for _, g in options]
+    kw = {n: x[0] for (n, _), x in zip(options, left) if x}
     if fields and rng.random() < .25:
         w.sets = [(o, "self.", [lambda w: (lambda n: (n, STATE[n](w)))(rng.choice(fields))])]
+    if op == "getline" and rng.random() < .25:  # maxline is another value when the text of the error is made
+        o.maxline = I.It(w)
+        attrs = [["self.__class__.__name__", cls.__name__], *(["self." + n, val(v)] for n, v in vars(o).items() if n != "w")]
+        w.sets = [(o, "self.", [lambda w: ("maxline", rng.choice([None, "a", b"a", [1], {}, {"a": 1}, (), (5,), (True,), ("a",), (None, 2), (1, 2), (1, "a", 3), ((1,),), 7, -3, thing(w), (I.It(w),), (I.It(w), 1), (10 ** 4300, 1)]))])]
     w.log.clear()
     w.script.clear()
-    given = [val(x) for x in a]
+    given, left = [val(x) for x in a], [x and [val(x[0])] for x in left]
     attrs, w.more = attrs + w.more, []
     w.bad, w.hashes, w.unm = bad, True, True
     names = [(V, "print", w.fn("print")), (V, "int", L.int_(w)), (V, "sys", types.SimpleNamespace(audit=w.fn("sys.audit")))]
+    if op == "makepasv":
+        names += [(V, "socket", types.SimpleNamespace(AF_INET=2, AF_INET6=10)), (V, "parse227", w.fn("parse227", two)), (V, "parse229", w.fn("parse229", two))]
     if op in ("mkd", "pwd"):
         names.append((V, "parse257", w.fn("parse257", lambda w: rng.choice(["/a", ""]))))
     missing = refusal = None
     sys.set_int_max_str_digits(4300)
     try:
         with Patch(*names):
-            x = PARSERS[f](*a) if f in PARSERS else getattr(FTP, f)(o, *a)
+            x = PARSERS[f](*a) if f in PARSERS else getattr(FTP, f)(o, *a, **kw)
         r = ["ok", val(x)]
         SEEN[op + " ok"] += 1
     except Limit:
@@ -283,7 +318,7 @@ def gen_case(rng, ops=OPS, choices=[o for o in OPS for _ in range(WEIGHTS.get(o,
     if op in ("parse229", "parse257") and isinstance(a[0], P.Obj):
         return None
     now = [missing, refusal] + [[val(vars(o)[n])] if n in vars(o) else None for n in KEPT]
-    return {"mod": "textlibs", "fn": "ft.run", "op": op, "args": given, "left": [], "attrs": attrs, "script": w.script, "names": ["the missing key", "the refusal"] + ["self." + n for n in KEPT], "_py": [r, w.log, now]}
+    return {"mod": "textlibs", "fn": "ft.run", "op": op, "args": given, "left": left, "attrs": attrs, "script": w.script, "names": ["the missing key", "the refusal"] + ["self." + n for n in KEPT], "_py": [r, w.log, now]}
 
 
 if __name__ == "__main__":

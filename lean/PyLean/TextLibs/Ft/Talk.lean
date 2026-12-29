@@ -111,15 +111,34 @@ theorem ftpCmd_iff {l w s y} : FtpCmdAt l w s y ↔ y = ftpCmd l w s := by unfol
 def readTo (f : V) : M V := if known f = true then raise (attrX f "readline") else do call "readline" [f, ← addM (← fa "maxline") (.int 1)]
 def ReadTo (f : V) (w : World) (s : S) (y : R V) : Prop := (known f = true → y = (.error (attrX f "readline"), s)) ∧ (¬known f = true → Fa s "maxline" y fun m => Got (AddAt m (.int 1) w s) y fun m s => y = w.ask "readline" [f, m] s)
 theorem readTo_iff {f w s y} : ReadTo f w s y ↔ y = readTo f w s := by unfold readTo; rw [ite_run]; exact if_iff Iff.rfl (by simp only [bind_run]; exact fa_iff fun _ => got_iff (fun _ => add_iff) fun _ _ => Iff.rfl)
+def noReal (place : String) (c : T) : X := typeX (cs "format argument" ++ (cs place ++ (cs ": %d requires a real number, not " ++ c)))
+/-- The name of the type of an object with its module, as `%T` has it; the state says it. -/
+def wholeName (v : V) (s : S) : T := match v with
+  | .obj n => (match s.attrs (cs "full type of " ++ Bd.num n) with | some (.str t) => t | _ => cs "object")
+  | v => kindOf v
+/-- `%d` for v, and then the exception k with its digits -/
+def digitsX {α : Type} (place : String) (v : V) (k : T → X) : M α := do
+  let n ← onSome (numOf v) (fun i => return V.int i) (if known v = true then raise (noReal place (kindOf v)) else tryX (call "%d" [v]) ["TypeError"] fun _ w s => raise (noReal place (wholeName v s)) w s)
+  onSome (numOf n) (fun i => do let t ← reprN 9 (.int i); raise (k t)) (raise badShape)
+/-- A TypeError of the object itself becomes the one of the text. -/
+def DigitsX {α : Type} (place : String) (v : V) (k : T → X) (w : World) (s : S) (y : R α) : Prop :=
+  Got (fun x => OnSome (numOf v) (fun i => x = (.ok (.int i), s)) ((known v = true → x = (.error (noReal place (kindOf v)), s)) ∧ (¬known v = true → Tried (fun z => z = w.ask "%d" [v] s) ["TypeError"] x (fun _ s => x = (.error (noReal place (wholeName v s)), s)) fun n s => x = (.ok n, s)))) y fun n s =>
+  OnSome (numOf n) (fun i => ReprN w y 9 (.int i) s fun t s => y = (.error (k t), s)) (y = (.error badShape, s))
+theorem digitsX_iff {α : Type} {p v k w s} {y : R α} : DigitsX p v k w s y ↔ y = digitsX p v k w s := by
+  unfold digitsX; simp only [bind_run]
+  exact got_iff (fun _ => onSome_iff (fun _ => Iff.rfl) (by rw [ite_run, try_run]; exact if_iff Iff.rfl (tried_iff (fun _ => Iff.rfl) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl))) fun _ _ => onSome_iff (fun _ => by rw [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl) Iff.rfl
+def moreThan (t : T) : X := ftpX "Error" (cs "got more than " ++ (t ++ cs " bytes"))
+def noArgs : X := typeX (cs "not enough arguments for format string (got 0)")
+def notAll (n : Nat) : X := typeX (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num n ++ cs ")"))
 /-- `raise Error("got more than %d bytes" % self.maxline)` -/
 def tooMuch {α : Type} : M α := do
   let m ← fa "maxline"
-  let n ← onSome (numOf m) (fun i => return V.int i) (call "%d" [m])
-  onSome (numOf n) (fun i => do let t ← reprN 9 (.int i); raise (ftpX "Error" (cs "got more than " ++ (t ++ cs " bytes")))) (raise badShape)
-def TooMuch {α : Type} (w : World) (s : S) (y : R α) : Prop := Fa s "maxline" y fun m => Got (fun x => OnSome (numOf m) (fun i => x = (.ok (.int i), s)) (x = w.ask "%d" [m] s)) y fun n s =>
-  OnSome (numOf n) (fun i => ReprN w y 9 (.int i) s fun t s => y = (.error (ftpX "Error" (cs "got more than " ++ (t ++ cs " bytes"))), s)) (y = (.error badShape, s))
+  onSome (tupleOf m) (fun l => onSome l.head? (fun v => if l.length = 1 then digitsX " 1" v moreThan else digitsX " 1" v fun _ => notAll l.length) (raise noArgs)) (digitsX "" m moreThan)
+/-- maxline is read again. A tuple gives its members to the text: one is wanted, and a second one is an error after the first is written. -/
+def TooMuch {α : Type} (w : World) (s : S) (y : R α) : Prop := Fa s "maxline" y fun m => OnSome (tupleOf m)
+  (fun l => OnSome l.head? (fun v => (l.length = 1 → DigitsX " 1" v moreThan w s y) ∧ (¬l.length = 1 → DigitsX " 1" v (fun _ => notAll l.length) w s y)) (y = (.error noArgs, s))) (DigitsX "" m moreThan w s y)
 theorem tooMuch_iff {α : Type} {w s} {y : R α} : TooMuch w s y ↔ y = tooMuch w s := by
-  unfold tooMuch; simp only [bind_run]; exact fa_iff fun _ => got_iff (fun _ => onSome_iff (fun _ => Iff.rfl) Iff.rfl) fun _ _ => onSome_iff (fun _ => by rw [bind_run]; exact reprN_iff _ _ _ _ _ fun _ _ => Iff.rfl) Iff.rfl
+  unfold tooMuch; rw [bind_run]; exact fa_iff fun _ => onSome_iff (fun _ => onSome_iff (fun _ => by rw [ite_run]; exact if_iff digitsX_iff digitsX_iff) Iff.rfl) digitsX_iff
 def leftOf (c : T) : X := typeX (cs "'in <string>' requires string as left operand, not " ++ c)
 /-- `v in '\r\n'` -/
 def inEnd (v : V) : M V := onSome (textOf v) (fun t => return .bool (decide (t <:+: [13, 10]))) (if known v = true then raise (leftOf (kindOf v)) else fun w s => if subText v s = true then (.error badShape, s) else (.error (leftOf (Dt.cut100 (objClass v s))), s))

@@ -95,6 +95,10 @@ theorem fli_wrong4 : ¬L0 FtpLineAt (unseen "self.maxline" ftpLine) := fli_wrong
 theorem fli_wrong5 : ¬L0 FtpLineAt (relog "readline" (fun c => { c with args := [.obj 2, .int 8192] }) ftpLine) := fli_wrong [say_ "a\r\n"] (wire 0) (by decide +kernel)
 /-- A line that is too long is an error of the protocol. -/
 theorem fli_wrong6 : ¬L0 FtpLineAt (tryX ftpLine ["Error"] fun e => raise (ftpX "error_proto" e.text)) := fli_wrong [say_ "abc"] (have_ [("self.maxline", .int 1), ("self.file", .obj 2)]) (by decide +kernel)
+/-- A maxline that has become None is written as 0. -/
+theorem fli_wrong7 : ¬L0 FtpLineAt (tryX ftpLine ["TypeError"] fun _ => raise (moreThan (cs "0"))) := fli_wrong [.ok (.int 1), say_ "ab", .ok (.bool true)] (have_ [("self.maxline", .none), ("self.file", .obj 2)]) (by decide +kernel)
+/-- A TypeError of the object that maxline is comes out as it is. -/
+theorem fli_wrong8 : ¬L0 FtpLineAt (tryX ftpLine ["TypeError"] fun _ => raise (typeX (cs "x"))) := fli_wrong [.ok (.int 1), say_ "ab", .ok (.bool true), .error (typeX (cs "x"))] (have_ [("self.maxline", .obj 7), ("self.file", .obj 2)]) (by decide +kernel)
 theorem fml_wrong {p : Nat → M V} (l) (d : look attrsF (p 4 (tell l) e0) ≠ look attrsF (getMulti 4 (tell l) e0)) : ¬Each0 GetMultiAt p := fun L => no0 (At := GetMultiAt 4) (m := getMulti 4) getMulti_iff attrsF _ _ d (L.1 4)
 /-- Only the first line is read. -/
 theorem fml_wrong1 : ¬Each0 GetMultiAt (fun _ => call "self.getline") := fml_wrong [say_ "220-a", say_ "220 b"] (by decide +kernel)
