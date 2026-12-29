@@ -23,11 +23,11 @@ Lib/pydoc.py	389	400	ErrorDuringImport.__init__	__init__(self, filename, exc_inf
 Lib/pydoc.py	402	404	ErrorDuringImport.__str__	__str__(self)	modelled	pydoc-import	
 Lib/pydoc.py	406	422	importfile	importfile(path)	modelled	pydoc-import	
 Lib/pydoc.py	424	464	safeimport	safeimport(path, forceload=0, cache={})	modelled	pydoc-import	
-Lib/pydoc.py	475	489	Doc.document	document(self, object, name=None, *args)	todo	pydoc-doc-base	awaiting re-review: modelled for 3.15.2 (Pyd/DocBase.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	491	495	Doc.fail	fail(self, object, name=None, *args)	todo	pydoc-doc-base	awaiting re-review: modelled for 3.15.2 (Pyd/DocBase.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	499	522	Doc.getdocloc	getdocloc(self, object, basedir=None)	todo	pydoc-doc-base	awaiting re-review: modelled for 3.15.2 (Pyd/DocBase.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	524	531	Doc._get_version	_get_version(self, object)	todo	pydoc-doc-base	awaiting re-review: modelled for 3.15.2 (Pyd/DocBase.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	533	552	Doc._is_stdlib_module	_is_stdlib_module(self, object, basedir=None)	todo	pydoc-doc-base	awaiting re-review: modelled for 3.15.2 (Pyd/DocBase.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	475	489	Doc.document	document(self, object, name=None, *args)	modelled	pydoc-doc-base	
+Lib/pydoc.py	491	495	Doc.fail	fail(self, object, name=None, *args)	modelled	pydoc-doc-base	
+Lib/pydoc.py	499	522	Doc.getdocloc	getdocloc(self, object, basedir=None)	modelled	pydoc-doc-base	
+Lib/pydoc.py	524	531	Doc._get_version	_get_version(self, object)	modelled	pydoc-doc-base	
+Lib/pydoc.py	533	552	Doc._is_stdlib_module	_is_stdlib_module(self, object, basedir=None)	modelled	pydoc-doc-base	
 Lib/pydoc.py	558	562	HTMLRepr.__init__	__init__(self)	modelled	pydoc-html-repr	
 Lib/pydoc.py	564	565	HTMLRepr.escape	escape(self, text)	modelled	pydoc-html-repr	
 Lib/pydoc.py	567	568	HTMLRepr.repr	repr(self, object)	modelled	pydoc-html-repr	
@@ -36,7 +36,7 @@ Lib/pydoc.py	577	586	HTMLRepr.repr_string	repr_string(self, x, level)	modelled	p
 Lib/pydoc.py	590	594	HTMLRepr.repr_instance	repr_instance(self, x, level)	modelled	pydoc-html-repr	
 Lib/pydoc.py	607	617	HTMLDoc.page	page(self, title, contents)	modelled	pydoc-html-parts	
 Lib/pydoc.py	619	626	HTMLDoc.heading	heading(self, title, extras='')	modelled	pydoc-html-parts	
-Lib/pydoc.py	628	647	HTMLDoc.section	section(self, title, cls, contents, width=6, prelude='', marginalia=None, gap='&nbsp;')	todo	pydoc-html-parts	awaiting re-review: the OverflowErrors for a huge width are stated
+Lib/pydoc.py	628	647	HTMLDoc.section	section(self, title, cls, contents, width=6, prelude='', marginalia=None, gap='&nbsp;')	modelled	pydoc-html-parts	
 Lib/pydoc.py	649	652	HTMLDoc.bigsection	bigsection(self, title, *args)	modelled	pydoc-html-parts	
 Lib/pydoc.py	654	658	HTMLDoc.preformat	preformat(self, text)	modelled	pydoc-html-parts	
 Lib/pydoc.py	660	670	HTMLDoc.multicolumn	multicolumn(self, list, format)	modelled	pydoc-html-parts	
@@ -71,38 +71,38 @@ Lib/pydoc.py	1521	1593	TextDoc.docroutine	docroutine(self, object, name=None, mo
 Lib/pydoc.py	1595	1607	TextDoc.docdata	docdata(self, object, name=None, mod=None, cl=None, *ignored)	modelled	pydoc-text-docs	
 Lib/pydoc.py	1611	1624	TextDoc.docother	docother(self, object, name=None, mod=None, parent=None, *ignored, maxlen=None, doc=None)	modelled	pydoc-text-docs	
 Lib/pydoc.py	1628	1629	_PlainTextDoc.bold	bold(self, text)	modelled	pydoc-text-parts	
-Lib/pydoc.py	1633	1637	pager	pager(text, title='')	todo	pydoc-render	awaiting re-review: modelled for 3.15.2 (Pyd/Render.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	1633	1637	pager	pager(text, title='')	modelled	pydoc-render	
 Lib/pydoc.py	1639	1671	describe	describe(thing)	modelled	pydoc-locate	
 Lib/pydoc.py	1673	1690	locate	locate(path, forceload=0)	modelled	pydoc-locate	
 Lib/pydoc.py	1698	1710	resolve	resolve(thing, forceload=0)	modelled	pydoc-locate	
-Lib/pydoc.py	1712	1737	render_doc	render_doc(thing, title='Python Library Documentation: %s', forceload=0, renderer=None)	todo	pydoc-render	awaiting re-review: modelled for 3.15.2 (Pyd/Render.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	1739	1762	doc	doc(thing, title='Python Library Documentation: %s', forceload=0, output=None, is_cli=False)	todo	pydoc-render	awaiting re-review: modelled for 3.15.2 (Pyd/Render.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	1764	1771	writedoc	writedoc(thing, forceload=0)	todo	pydoc-render	awaiting re-review: modelled for 3.15.2 (Pyd/Render.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	1773	1778	writedocs	writedocs(dir, pkgpath='', done=None)	todo	pydoc-render	awaiting re-review: modelled for 3.15.2 (Pyd/Render.lean); four or more wrong functions refuted for each row; difftest textlibs_pydoc.py
-Lib/pydoc.py	1781	1808	_introdoc	_introdoc()	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	1991	1993	Helper.__init__	__init__(self, input=None, output=None)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	1996	1997	Helper.input	input(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2000	2001	Helper.output	output(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2003	2008	Helper.__repr__	__repr__(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2011	2025	Helper.__call__	__call__(self, request=_GoInteractive)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2027	2047	Helper.interact	interact(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2049	2056	Helper.getline	getline(self, prompt)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2058	2077	Helper.help	help(self, request, is_cli=False)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2079	2080	Helper.intro	intro(self)	todo	pydoc-helper	awaiting re-review: modelled for 3.15.2 (Pyd/Helper.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2082	2093	Helper.list	list(self, items, columns=4, width=80)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2095	2100	Helper.listkeywords	listkeywords(self)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2102	2108	Helper.listsymbols	listsymbols(self)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2110	2115	Helper.listtopics	listtopics(self)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2117	2150	Helper.showtopic	showtopic(self, topic, more_xrefs='')	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2152	2177	Helper._gettopic	_gettopic(self, topic, more_xrefs='')	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2179	2182	Helper.showsymbol	showsymbol(self, symbol)	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2184	2210	Helper.listmodules	listmodules(self, key='')	todo	pydoc-topics	awaiting re-review: modelled for 3.15.2 (Pyd/Topics.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2217	2273	ModuleScanner.run	run(self, callback, key=None, completer=None, onerror=None)	todo	pydoc-scan	awaiting re-review: modelled for 3.15.2 (Pyd/Scan.lean); nine and five wrong functions refuted; difftest textlibs_pydoc
-Lib/pydoc.py	2275	2285	apropos	apropos(key)	todo	pydoc-scan	awaiting re-review: modelled for 3.15.2 (Pyd/Scan.lean); nine and five wrong functions refuted; difftest textlibs_pydoc
-Lib/pydoc.py	2289	2439	_start_server	_start_server(urlhandler, hostname, port)	todo	pydoc-serve	awaiting re-review: modelled for 3.15.2 (Pyd/Serve.lean), with the functions of the classes inside; three or more wrong functions refuted for each; difftest textlibs_pydoc
-Lib/pydoc.py	2442	2675	_url_handler	_url_handler(url, content_type='text/html')	todo	pydoc-url	awaiting re-review: modelled for 3.15.2 (Pyd/Server.lean); nine wrong functions refuted; difftest textlibs_pydoc
-Lib/pydoc.py	2678	2710	browse	browse(port=0, *, open_browser=True, hostname='localhost')	todo	pydoc-serve	awaiting re-review: modelled for 3.15.2 (Pyd/Serve.lean), with the functions of the classes inside; three or more wrong functions refuted for each; difftest textlibs_pydoc
-Lib/pydoc.py	2715	2716	ispath	ispath(x)	todo	pydoc-cli	awaiting re-review: modelled for 3.15.2 (Pyd/Cli.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2718	2742	_get_revised_path	_get_revised_path(given_path, argv0)	todo	pydoc-cli	awaiting re-review: modelled for 3.15.2 (Pyd/Cli.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2746	2753	_adjust_cli_sys_path	_adjust_cli_sys_path()	todo	pydoc-cli	awaiting re-review: modelled for 3.15.2 (Pyd/Cli.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
-Lib/pydoc.py	2756	2840	cli	cli()	todo	pydoc-cli	awaiting re-review: modelled for 3.15.2 (Pyd/Cli.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc
+Lib/pydoc.py	1712	1737	render_doc	render_doc(thing, title='Python Library Documentation: %s', forceload=0, renderer=None)	modelled	pydoc-render	
+Lib/pydoc.py	1739	1762	doc	doc(thing, title='Python Library Documentation: %s', forceload=0, output=None, is_cli=False)	modelled	pydoc-render	
+Lib/pydoc.py	1764	1771	writedoc	writedoc(thing, forceload=0)	modelled	pydoc-render	
+Lib/pydoc.py	1773	1778	writedocs	writedocs(dir, pkgpath='', done=None)	modelled	pydoc-render	
+Lib/pydoc.py	1781	1808	_introdoc	_introdoc()	modelled	pydoc-helper	
+Lib/pydoc.py	1991	1993	Helper.__init__	__init__(self, input=None, output=None)	modelled	pydoc-helper	
+Lib/pydoc.py	1996	1997	Helper.input	input(self)	modelled	pydoc-helper	
+Lib/pydoc.py	2000	2001	Helper.output	output(self)	modelled	pydoc-helper	
+Lib/pydoc.py	2003	2008	Helper.__repr__	__repr__(self)	modelled	pydoc-helper	
+Lib/pydoc.py	2011	2025	Helper.__call__	__call__(self, request=_GoInteractive)	modelled	pydoc-helper	
+Lib/pydoc.py	2027	2047	Helper.interact	interact(self)	modelled	pydoc-helper	
+Lib/pydoc.py	2049	2056	Helper.getline	getline(self, prompt)	modelled	pydoc-helper	
+Lib/pydoc.py	2058	2077	Helper.help	help(self, request, is_cli=False)	modelled	pydoc-topics	
+Lib/pydoc.py	2079	2080	Helper.intro	intro(self)	modelled	pydoc-helper	
+Lib/pydoc.py	2082	2093	Helper.list	list(self, items, columns=4, width=80)	todo		withdrawn: The statement says that the blanks are written for each count inside Py_ssize_t; for width=2**55 or 2**62 with 4 columns CPython raises MemoryError (run on 3.15.2), and columns and width are any ints in the entry. A function that never fails for a large width passes, the real one does not. Add the limit on memory, as pydoc-html-parts has it, and the two OverflowErrors to the English.; entries were pydoc-topics
+Lib/pydoc.py	2095	2100	Helper.listkeywords	listkeywords(self)	modelled	pydoc-topics	
+Lib/pydoc.py	2102	2108	Helper.listsymbols	listsymbols(self)	modelled	pydoc-topics	
+Lib/pydoc.py	2110	2115	Helper.listtopics	listtopics(self)	modelled	pydoc-topics	
+Lib/pydoc.py	2117	2150	Helper.showtopic	showtopic(self, topic, more_xrefs='')	modelled	pydoc-topics	
+Lib/pydoc.py	2152	2177	Helper._gettopic	_gettopic(self, topic, more_xrefs='')	modelled	pydoc-topics	
+Lib/pydoc.py	2179	2182	Helper.showsymbol	showsymbol(self, symbol)	modelled	pydoc-topics	
+Lib/pydoc.py	2184	2210	Helper.listmodules	listmodules(self, key='')	todo		withdrawn: The source slices the name (modname and modname[-9:]) before modname.find; for the names 5 and True, which the entry admits, CPython raises TypeError "'int' object is not subscriptable" (run), and the statement says AttributeError "'int' object has no attribute 'find'". A function that asks for find first passes. State the TypeError for a true int or bool (AttributeError for None, 0 and False), or limit the names to texts and None.; entries were pydoc-topics
+Lib/pydoc.py	2217	2273	ModuleScanner.run	run(self, callback, key=None, completer=None, onerror=None)	modelled	pydoc-scan	
+Lib/pydoc.py	2275	2285	apropos	apropos(key)	modelled	pydoc-scan	
+Lib/pydoc.py	2289	2439	_start_server	_start_server(urlhandler, hostname, port)	modelled	pydoc-serve	
+Lib/pydoc.py	2442	2675	_url_handler	_url_handler(url, content_type='text/html')	modelled	pydoc-url	
+Lib/pydoc.py	2678	2710	browse	browse(port=0, *, open_browser=True, hostname='localhost')	modelled	pydoc-serve	
+Lib/pydoc.py	2715	2716	ispath	ispath(x)	modelled	pydoc-cli	
+Lib/pydoc.py	2718	2742	_get_revised_path	_get_revised_path(given_path, argv0)	todo		withdrawn: The wrong function without .copy(), which changes the given list and gives the same list back, passes: the entry says itself that the new list and the unchanged old one are only tested. This is what the docstring promises (a new path entry list) and it shows in every call that does not give None. State that the answer is another list and that given_path stays as it was.; entries were pydoc-cli
+Lib/pydoc.py	2746	2753	_adjust_cli_sys_path	_adjust_cli_sys_path()	todo		withdrawn: The mirror sets the attribute sys.path; the source fills the list in place (sys.path[:] = revised_path). The wrong function sys.path = revised_path passes, and leaves each other holder of the list with the old entries; the entry says that this is only tested. State that sys.path stays the same list with new entries.; entries were pydoc-cli
+Lib/pydoc.py	2756	2840	cli	cli()	modelled	pydoc-cli	
