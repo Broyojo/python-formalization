@@ -70,6 +70,7 @@ import PyLean.TextLibs.GlobDiff
 import PyLean.TextLibs.StringModDiff
 import PyLean.TextLibs.MainDiff
 import PyLean.TextLibs.EtreeSetstateDiff
+import PyLean.TextLibs.Dt.Diff
 
 /-! Differential-testing handler for `textlibs` cases (`"mod": "textlibs"`).
 The function name's prefix (`struct.`, `binascii.`, ...) selects the sub-handler. -/
@@ -125,6 +126,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "dommend." then Dom.Mend.run fn j
   else if fn.startsWith "xb." then Dom.Xb.run' fn j
   else if fn.startsWith "pdb." then Pdb.run fn j
+  else if fn.startsWith "dt." then Pdb.Out.Dt.run fn j
   else if fn.startsWith "bd." then Bd.Demo.run fn j
   else if fn.startsWith "domb." then Dom.Bld.run fn j
   else if fn.startsWith "domp." then Dom.Pull.run fn j
