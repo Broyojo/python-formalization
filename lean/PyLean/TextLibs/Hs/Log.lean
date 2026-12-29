@@ -123,17 +123,43 @@ theorem three_iff {t a b r} : Three t a b r ↔ three t = some (a, b, r) := by
 def noInt (v : V) : Bool := decide (v = .none) || isTuple v || (match v with | .dict l => (bytesKind (.dict l)).isNone | _ => false)
 /-- The name in the theme for a number -/
 def shade (n : Int) : String := if 500 ≤ n then "status_server_error" else if 400 ≤ n then "status_client_error" else if 300 ≤ n then "status_redirect" else if 200 ≤ n then "status_ok" else "status_informational"
-/-- `int(code)`; none for a TypeError and a ValueError -/
+/-- `int(code)`; none for a TypeError and a ValueError, so also for a nan, but not for the OverflowError of an infinity -/
 def intOr (v : V) : M (Option Int) := match numC v with
   | some n => return some n
+  | none => match fltOf v with
+  | some x => fun _ s => Else (fltInt x, s) ["TypeError", "ValueError"] (fun _ s => (.ok none, s)) fun n s => (.ok (some n), s)
   | none => textOr v (fun t => return Pdb.int t) (if noInt v = true then return none else do
     match ← tryE (call "int" [v]) ["TypeError", "ValueError"] with | .inl _ => return none | .inr r => match r with | .int n => return some n | _ => raise badShape)
 def color (code t : V) : M V := do match ← intOr code with | none => return st "" | some n => readP t (shade n)
+/-- `a, b, c = v` -/
+def few3 (n : Nat) : X := valueX (cs "not enough values to unpack (expected 3, got " ++ (Bd.num n ++ cs ")"))
+def many3 (v : V) (n : Nat) : X := valueX (cs "too many values to unpack (expected 3" ++ ((match v with | .dict (.cons (.meth _) _) => [] | .cons _ _ | .dict _ => cs ", got " ++ Bd.num n | _ => []) ++ cs ")"))
+def unpackThree (v : V) : M (V × V × V) := do
+  if plain v = true ∧ itemsU v = none then raise (unpackX v) else do
+    let l ← iterM v
+    match l with | [a, b, c] => return (a, b, c) | l => raise (if l.length < 3 then few3 l.length else many3 v l.length)
+def UnpackThree {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : V → V → V → S → Prop) : Prop := (plain v = true ∧ itemsU v = none → y = (.error (unpackX v), s)) ∧ (¬(plain v = true ∧ itemsU v = none) → Iter v w s y fun l s =>
+  (∀ a b c, l = [a, b, c] → K a b c s) ∧ (l.length < 3 → y = (.error (few3 l.length), s)) ∧ (3 < l.length → y = (.error (many3 v l.length), s)))
+theorem unpackThree_iff {β : Type} {v w s} {y : R β} {K} {k : V × V × V → S → R β} (h : ∀ a b c s, K a b c s ↔ y = k (a, b, c) s) : UnpackThree v w s y K ↔ y = Then (unpackThree v w s) k := by
+  unfold UnpackThree unpackThree; rw [ite_run, then_ite]; refine if_iff Iff.rfl ?_
+  rw [bind_run, then_then]; refine iter_iff fun l s => ?_
+  rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, l⟩⟩⟩⟩
+  case cons.cons.cons.nil => exact ⟨fun l => (h _ _ _ _).1 (l.1 a b c rfl), fun l => ⟨fun _ _ _ q => (by cases q; exact (h _ _ _ _).2 l), fun q => (by simp at q), fun q => by simp at q⟩⟩
+  case cons.cons.cons.cons =>
+    refine Iff.trans ⟨fun l => l.2.2 (by simp), fun l => ⟨fun _ _ _ q => (by cases q), fun q => (by simp at q; omega), fun _ => l⟩⟩ ?_
+    show _ ↔ y = (.error (if (a :: b :: c :: d :: l).length < 3 then _ else _), s); rw [if_neg (by simp)]
+  all_goals exact ⟨fun l => l.2.1 (by simp), fun l => ⟨fun _ _ _ q => (by cases q), fun _ => l, fun q => by simp at q⟩⟩
 def lineOf (o t : V) : M T := do
-  let l ← text (← translated o (← readP o "requestline"))
-  match three l with
-  | some (a, b, r) => do let p ← fmtM (← readP t "path"); let e ← fmtM (← readP t "reset"); return a ++ 32 :: (p ++ (b ++ (e ++ 32 :: r)))
-  | none => return l
+  let v ← translated o (← readP o "requestline")
+  textOr v (fun l => match three l with
+    | some (a, b, r) => do let p ← fmtM (← readP t "path"); let e ← fmtM (← readP t "reset"); return a ++ 32 :: (p ++ (b ++ (e ++ 32 :: r)))
+    | none => return l) do
+    let q ← meth v "split" [.none, .int 2]
+    if (← lenM q) = 3 then do
+      let (a, b, r) ← unpackThree q
+      let a ← fmtM a; let p ← fmtM (← readP t "path"); let b ← fmtM b; let e ← fmtM (← readP t "reset"); let r ← fmtM r
+      return a ++ 32 :: (p ++ (b ++ (e ++ 32 :: r)))
+    else fmtM v
 def colorize (a : V × V × V × V) : M V := do
   let (o, code, size, t) := a
   let c ← color code t
@@ -154,8 +180,8 @@ theorem shade_iff {β : Type} {t n w s} {y : R β} {K} : Shade t n w s y K ↔ R
   · rw [if_pos h2]; exact ⟨fun l => l.2.2.2.1 ⟨h2, by omega⟩, fun l => ⟨fun q => absurd q h5, fun q => absurd q.1 h4, fun q => absurd q.1 h3, fun _ => l, fun q => by omega⟩⟩
   rw [if_neg h2]; exact ⟨fun l => l.2.2.2.2 (by omega), fun l => ⟨fun q => absurd q h5, fun q => absurd q.1 h4, fun q => absurd q.1 h3, fun q => absurd q.1 h2, fun _ => l⟩⟩
 def Color {β : Type} (code t : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop :=
-  (∀ n, numC code = some n → Shade t n w s y K) ∧ (numC code = none → TextOr code (fun u => (∀ n, Pdb.int u = some n → Shade t n w s y K) ∧ (Pdb.int u = none → K (.str []) s))
-    ((noInt code = true → K (.str []) s) ∧ (¬noInt code = true → Or (w.ask "int" [code] s) ["TypeError", "ValueError"] y (fun _ s => K (.str []) s) fun r s => (∀ n, r = .int n → Shade t n w s y K) ∧ ((∀ n, r ≠ .int n) → y = (.error badShape, s)))))
+  (∀ n, numC code = some n → Shade t n w s y K) ∧ (numC code = none → (∀ x, fltOf code = some x → ∀ r, FltInt x r → Or (r, s) ["TypeError", "ValueError"] y (fun _ s => K (.str []) s) fun n s => Shade t n w s y K) ∧ (fltOf code = none → TextOr code (fun u => (∀ n, Pdb.int u = some n → Shade t n w s y K) ∧ (Pdb.int u = none → K (.str []) s))
+    ((noInt code = true → K (.str []) s) ∧ (¬noInt code = true → Or (w.ask "int" [code] s) ["TypeError", "ValueError"] y (fun _ s => K (.str []) s) fun r s => (∀ n, r = .int n → Shade t n w s y K) ∧ ((∀ n, r ≠ .int n) → y = (.error badShape, s))))))
 theorem color_iff {β : Type} {c t w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Color c t w s y K ↔ y = Then (color c t w s) k := by
   have sh : ∀ n s, Shade t n w s y K ↔ y = Then (readP t (shade n) w s) k := fun n s => shade_iff.trans (readP_iff h)
   unfold Color color intOr
@@ -163,7 +189,13 @@ theorem color_iff {β : Type} {c t w s} {y : R β} {K} {k : V → S → R β} (h
   | some n => exact ⟨fun l => (sh n s).1 (l.1 n rfl), fun l => ⟨fun _ e => (by cases e; exact (sh n s).2 l), fun e => by cases e⟩⟩
   | none =>
     refine Iff.trans ⟨fun l => l.2 rfl, fun l => ⟨fun _ e => (by cases e), fun _ => l⟩⟩ ?_
-    rw [bind_run, then_then]
+    dsimp only; cases fltOf c with
+    | some x =>
+      refine Iff.trans ⟨fun l => l.1 x rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩ ?_
+      rw [one_iff fun _ => fltInt_iff]; dsimp only; rw [bind_run, then_else]; simp only [then_ok]; rw [then_else]; exact or_iff (fun _ _ => h _ _) fun _ _ => sh _ _
+    | none =>
+    refine Iff.trans ⟨fun l => l.2 rfl, fun l => ⟨fun _ e => (by cases e), fun _ => l⟩⟩ ?_
+    dsimp only; rw [bind_run, then_then]
     refine textOr_then (fun u => ?_) ?_
     · cases e : Pdb.int u with
       | some n => exact ⟨fun l => (sh n s).1 (l.1 n rfl), fun l => ⟨fun _ e => (by cases e; exact (sh n s).2 l), fun e => by cases e⟩⟩
@@ -175,19 +207,25 @@ theorem color_iff {β : Type} {c t w s} {y : R β} {K} {k : V → S → R β} (h
       cases r with
       | int n => exact ⟨fun l => (sh n s).1 (l.1 n rfl), fun l => ⟨fun _ e => (by cases e; exact (sh n s).2 l), fun e => absurd rfl (e n)⟩⟩
       | _ => exact ⟨fun l => l.2 fun _ e => (by cases e), fun l => ⟨fun _ e => (by cases e), fun _ => l⟩⟩
-def LineOf {β : Type} (o t : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := ReadP o "requestline" w s y fun v s => Translated o v w s y fun v s => IsText v s y fun l =>
-  (∀ a b r, Three l a b r → ReadP t "path" w s y fun p s => Fmt p w s y fun p s => ReadP t "reset" w s y fun e s => Fmt e w s y fun e s => K (a ++ cs " " ++ p ++ b ++ e ++ cs " " ++ r) s) ∧ ((¬∃ a b r, Three l a b r) → K l s)
+/-- The line: of a text its three parts by the blanks between them; another value is asked for split(None, 2), the len() of the answer and, when that is 3, its members, and is written as it is when it is not 3. -/
+def LineOf {β : Type} (o t : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := ReadP o "requestline" w s y fun v s => Translated o v w s y fun v s => TextOr v (fun l =>
+  (∀ a b r, Three l a b r → ReadP t "path" w s y fun p s => Fmt p w s y fun p s => ReadP t "reset" w s y fun e s => Fmt e w s y fun e s => K (a ++ cs " " ++ p ++ b ++ e ++ cs " " ++ r) s) ∧ ((¬∃ a b r, Three l a b r) → K l s))
+  (Meth v "split" [.none, .int 2] w s y fun q s => Len q w s y fun n s => (n = 3 → UnpackThree q w s y fun a b r s => Fmt a w s y fun a s => ReadP t "path" w s y fun p s => Fmt p w s y fun p s => Fmt b w s y fun b s =>
+    ReadP t "reset" w s y fun e s => Fmt e w s y fun e s => Fmt r w s y fun r s => K (a ++ cs " " ++ p ++ b ++ e ++ cs " " ++ r) s) ∧ (¬n = 3 → Fmt v w s y K))
 theorem lineOf_iff {β : Type} {o t w s} {y : R β} {K} {k : T → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : LineOf o t w s y K ↔ y = Then (lineOf o t w s) k := by
-  unfold LineOf lineOf; simp only [bind_run, then_then]
-  refine readP_iff fun _ _ => translated_iff fun _ _ => isText_iff fun l => ?_
-  cases q : three l with
-  | none => exact ⟨fun g => (h _ _).1 (g.2 fun ⟨a, b, r, e⟩ => by rw [three_iff.1 e] at q; cases q), fun g => ⟨fun a b r e => (by rw [three_iff.1 e] at q; cases q), fun _ => (h _ _).2 g⟩⟩
-  | some x =>
-    obtain ⟨a, b, r⟩ := x
-    refine Iff.trans ⟨fun g => g.1 a b r (three_iff.2 q), fun g => ⟨fun a' b' r' e => (by rw [three_iff.1 e] at q; cases q; exact g), fun n => absurd ⟨a, b, r, three_iff.2 q⟩ n⟩⟩ ?_
-    simp only [bind_run, then_then]
-    refine readP_iff fun _ _ => fmt_iff fun p _ => readP_iff fun _ _ => fmt_iff fun e s => ?_
-    rw [show a ++ cs " " ++ p ++ b ++ e ++ cs " " ++ r = a ++ 32 :: (p ++ (b ++ (e ++ 32 :: r))) by simp [cs]]; exact h _ _
+  have eq : ∀ a p b e r : T, a ++ cs " " ++ p ++ b ++ e ++ cs " " ++ r = a ++ 32 :: (p ++ (b ++ (e ++ 32 :: r))) := fun a p b e r => by simp [cs]
+  unfold LineOf lineOf; simp only [bind_run, then_then, eq]
+  refine readP_iff fun _ _ => translated_iff fun _ _ => textOr_then (fun l => ?_) ?_
+  · cases q : three l with
+    | none => exact ⟨fun g => (h _ _).1 (g.2 fun ⟨a, b, r, e⟩ => by rw [three_iff.1 e] at q; cases q), fun g => ⟨fun a b r e => (by rw [three_iff.1 e] at q; cases q), fun _ => (h _ _).2 g⟩⟩
+    | some x =>
+      obtain ⟨a, b, r⟩ := x
+      refine Iff.trans ⟨fun g => g.1 a b r (three_iff.2 q), fun g => ⟨fun a' b' r' e => (by rw [three_iff.1 e] at q; cases q; exact g), fun n => absurd ⟨a, b, r, three_iff.2 q⟩ n⟩⟩ ?_
+      simp only [bind_run, then_then]
+      exact readP_iff fun _ _ => fmt_iff fun p _ => readP_iff fun _ _ => fmt_iff fun e s => h _ _
+  · simp only [bind_run, then_then, ite_run, then_ite]
+    exact meth_iff fun _ _ => len_iff fun _ _ => if_iff (unpackThree_iff fun _ _ _ _ => by
+      simp only [bind_run, then_then]; exact fmt_iff fun _ _ => readP_iff fun _ _ => fmt_iff fun _ _ => fmt_iff fun _ _ => readP_iff fun _ _ => fmt_iff fun _ _ => fmt_iff fun _ _ => h _ _) (fmt_iff h)
 def ColorizeAt (a : V × V × V × V) (w : World) (s : S) (y : R V) : Prop := Color a.2.1 a.2.2.2 w s y fun c s => LineOf a.1 a.2.2.2 w s y fun l s => Fmt c w s y fun c s => Fmt (plainCode a.2.1) w s y fun n s =>
   ReadP a.2.2.2 "size" w s y fun z s => Fmt z w s y fun z s => Fmt a.2.2.1 w s y fun v s => ReadP a.2.2.2 "reset" w s y fun e s => Fmt e w s y fun e s => y = (.ok (.str (cs "\"" ++ l ++ cs "\" " ++ c ++ n ++ cs " " ++ z ++ v ++ e)), s)
 theorem colorize_iff {a w s y} : ColorizeAt a w s y ↔ y = colorize a w s := by

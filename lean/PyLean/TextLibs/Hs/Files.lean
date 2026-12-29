@@ -77,13 +77,13 @@ def extras (k : Kinds) (o : V) (d : List V) : List V → M V
     else do let _ ← methK o "send_header" [h, v] [(cs "_is_extra", .bool true)]; extras k o d l
 def Extras (k : Kinds) (o : V) (d : List V) (w : World) (y : R V) : List V → S → Prop
   | [], s => y = (.ok .none, s)
-  | p :: l, s => UnpackTwo p w s y fun h v s => Lower h w s y fun n s => Hashed k n s y (((∃ x ∈ d, sameKey k x n = true) → Extras k o d w y l s) ∧ (¬(∃ x ∈ d, sameKey k x n = true) → MethK o "send_header" [h, v] [(cs "_is_extra", .bool true)] w s y fun _ s => Extras k o d w y l s))
+  | p :: l, s => UnpackTwo p w s y fun h v s => Lower h w s y fun n s => Hashed k n s y (((∃ x ∈ d, SameKey k x n) → Extras k o d w y l s) ∧ (¬(∃ x ∈ d, SameKey k x n) → MethK o "send_header" [h, v] [(cs "_is_extra", .bool true)] w s y fun _ s => Extras k o d w y l s))
 theorem extras_iff {k o d w} {y : R V} : ∀ {l s}, Extras k o d w y l s ↔ y = extras k o d l w s
   | [], _ => Iff.rfl
   | p :: l, _ => by
     unfold Extras extras; simp only [bind_run]
     refine unpackTwo_iff fun _ _ _ => lower_iff fun _ _ => hashed_iff ?_
-    simp only [ite_run, bind_run, List.any_eq_true]; exact if_iff extras_iff (methK_iff fun _ _ => extras_iff)
+    simp only [ite_run, bind_run, List.any_eq_true, sameKey_iff]; exact if_iff extras_iff (methK_iff fun _ _ => extras_iff)
 def sendExtra (a : Kinds × V) : M V := do
   let (k, o) := a
   if (← readP o "extra_response_headers") ≠ .none then do

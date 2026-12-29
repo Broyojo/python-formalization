@@ -9,6 +9,7 @@ what the test makes: no file is read, no socket is opened and no server is start
 import argparse
 import builtins
 import http.server as H
+import struct
 import sys
 import types
 import warnings
@@ -40,6 +41,8 @@ class Named(X):
 def val(x):
     if type(x) is Named:
         return {"m": object.__getattribute__(x, "__dict__")["called"]}
+    if type(x) in (float, Flt):
+        return {"d": [{"m": "float"}, {"i": struct.unpack("<Q", struct.pack("<d", x))[0]}]}
     if x is TABLE:
         return {"m": "BaseHTTPRequestHandler._control_char_table"}
     if type(x) is slice:
@@ -54,6 +57,21 @@ TEXT = ["a", "é", "", "\ud800", "\udce9x", "x\udcff\ud800\udc80\udc7f", "a.b", 
 
 def text(w):
     return w.rng.choice(TEXT)
+
+
+class Flt(float):
+    """A float; its text is asked of the outside, as that of an object is."""
+    __str__ = lambda self: self.w.call("str", (self,), {}, text)
+    __repr__ = lambda self: self.w.call("repr", (self,), {}, text)
+    __format__ = lambda self, spec: self.w.call("format", (self,), {}, text)
+
+
+Flt.__name__ = Flt.__qualname__ = "float"
+Flt.__module__ = "builtins"
+
+
+def a_float(w):
+    return U.with_w(Flt(w.rng.choice([0.0, -0.0, 1.0, 5.0, 2.5, -2.5, -0.5, 404.0, 499.9, 500.5, 1e22, -1e300, float("nan"), float("inf"), -float("inf")])), w)
 
 
 def loose(w):
@@ -103,8 +121,19 @@ def request_line(w):
     return r.choice(["", " ", "\u2003"]) + "".join(x + blank() for x in ws[:-1]) + "".join(ws[-1:]) + r.choice(["", "", " ", "\xa0"])
 
 
+def translated(w):
+    """What a line that is no text gives: mostly an object with a split() of its own"""
+    r = w.rng
+    part = lambda: r.choice([loose(w), text(w), X(w), a_float(w)])
+    return r.choice([None, 5, X(w), *[X(w, {"split": meth(lambda w: r.choice([seq3(w, *(part() for _ in range(r.choice([3, 3, 3, 3, 2, 4])))), "abc", "ab", None, 5, X(w)]))})] * 6])
+
+
+def seq3(w, *l):
+    return w.rng.choice([tuple(l), U.lis(w, *l)])
+
+
 def line(w):
-    return w.rng.choice([request_line(w)] * 9 + [None, 5, X(w, {"translate": meth(lambda w: request_line(w))})])
+    return w.rng.choice([request_line(w)] * 9 + [None, 5, X(w, {"translate": meth(lambda w: request_line(w))}), X(w, {"translate": meth(translated)})])
 
 
 TABLES = {"_control_char_table": lambda w: TABLE, "requestline": line}
@@ -112,12 +141,12 @@ TABLES = {"_control_char_table": lambda w: TABLE, "requestline": line}
 
 def codes(w):
     r = w.rng
-    return r.choice([200, 299, 300, 301, 399, 400, 404, 499, 500, 503, 199, 100, 0, -1, 10 ** 4300, True, None, "200", " 404 ", "5_00", "x", "", "-", "٣٠٠", "9" * 4301, "-1", X(w), X(w), *[r.choice(list(H.HTTPStatus))] * 3])
+    return r.choice([200, 299, 300, 301, 399, 400, 404, 499, 500, 503, 199, 100, 0, -1, 10 ** 4300, True, None, "200", " 404 ", "5_00", "x", "", "-", "٣٠٠", "9" * 4301, "-1", X(w), X(w), a_float(w), a_float(w), a_float(w), *[r.choice(list(H.HTTPStatus))] * 3])
 
 
 def an_int(w):
     def f(v):
-        if v is None or type(v) in (int, bool, str, H.HTTPStatus):
+        if v is None or type(v) in (int, bool, str, Flt, H.HTTPStatus):
             return int(v)
         return w.call("int", (v,), {}, lambda w: w.rng.choice([200, 300, 404, 500, 100]), [TypeError, ValueError])
     return f
@@ -133,7 +162,7 @@ def fmt(w):
 
 def values(w):
     r = w.rng
-    return tuple(r.choice([w.some(), "x", 5, "\x1b[0m", L.K.kinded(X, w), Said(w, "a"), *[r.choice(list(H.HTTPStatus))] * (r.random() < .2)]) for _ in range(r.choice([0, 1, 1, 2, 2, 3])))
+    return tuple(r.choice([w.some(), "x", 5, a_float(w), "\x1b[0m", L.K.kinded(X, w), Said(w, "a"), *[r.choice(list(H.HTTPStatus))] * (r.random() < .2)]) for _ in range(r.choice([0, 1, 1, 2, 2, 3])))
 
 
 def log_info(w):
@@ -180,8 +209,8 @@ op("copyfile", SIMPLE.copyfile, lambda w: w.some(), lambda w: w.some(), self_=Ha
 
 def header_name(w):
     r = w.rng
-    low = X(w, {"lower": meth(lambda w: w.rng.choice(["server", "x", 5, None, U.lis(w), {}, bytearray(b"a"), (1, U.lis(w)), K.Texts(w, "x"), K.bad_hash(X, w), K.bad_hash(X, w), X(w), ("x",), True, 1]))})
-    return r.choice([r.choice(["Server", "server", "Date", "X", "x", "\u0130", ""])] * 14 + [low, low, low, None, 5])
+    low = X(w, {"lower": meth(lambda w: w.rng.choice(["server", "x", 5, None, U.lis(w), {}, bytearray(b"a"), (1, U.lis(w)), K.Texts(w, "x"), K.bad_hash(X, w), K.bad_hash(X, w), X(w), ("x",), True, 1, 1.0, 0, -0.0, 2.5, (1,), (True,), (1.0, "x"), (1, "x"), ((1,), 0), ((True,), False), b"x", K.kinded(X, w)]))})
+    return r.choice([r.choice(["Server", "server", "Date", "X", "x", "\u0130", ""])] * 10 + [low] * 8 + [None, 5])
 
 
 def pair(w):
@@ -258,7 +287,7 @@ def split_url(w):
 op("sendHead", SIMPLE.send_head, self_=Handler, weight=14, bad=(0, 0, 0, .01, .05),
    gives={"path": any_path, "translate_path": meth(lambda w: w.rng.choice(["/d/a", "/d/a", "/d/a/", "", splitting(w), None if w.rng.random() < .2 else "/d/b"])), "index_pages": lambda w: w.rng.choice([("index.html", "index.htm")] * 6 + [(), None, 5, "ab", (X(w), 5), U.lis(w, "x"), Each(w)]),
           "list_directory": maybe_file, "guess_type": meth(loose), "send_response": meth(), "_send_extra_response_headers": meth(), "headers": lambda w: w.rng.choice([X(w, items=loose)] * 15 + [None, "If-Modified-Since", 5])},
-   outside=lambda w: Patch((H, "os", NS(fstat=w.fn("os.fstat", lambda w: X(w, {"st_mtime": lambda w: w.rng.choice([5, 0, X(w)])}, items=lambda w: w.rng.choice([0, 12, 10 ** 4300, X(w)])), OSX), path=NS(isdir=w.fn("os.path.isdir", boolish), isfile=w.fn("os.path.isfile", boolish), join=w.fn("os.path.join", lambda w: w.rng.choice(["/d/a/index.html", "/d/x/", X(w, {"endswith": meth(boolish)})]))))),
+   outside=lambda w: Patch((H, "os", NS(fstat=w.fn("os.fstat", lambda w: w.rng.choice(["abcdefgh", "ab", "", None, 5]) if w.rng.random() < .1 else X(w, {"st_mtime": lambda w: w.rng.choice([5, 0, X(w)])}, items=lambda w: w.rng.choice([0, 12, 10 ** 4300, X(w)])), OSX), path=NS(isdir=w.fn("os.path.isdir", boolish), isfile=w.fn("os.path.isfile", boolish), join=w.fn("os.path.join", lambda w: w.rng.choice(["/d/a/index.html", "/d/x/", X(w, {"endswith": meth(boolish)})]))))),
                            (H, "urllib", NS(parse=NS(urlsplit=w.fn("urllib.parse.urlsplit", split_url, [ValueError]), urlunsplit=w.fn("urllib.parse.urlunsplit", loose)))), (H, "open", w.fn("open", files, OSX)),
                            (H, "email", NS(utils=NS(parsedate_to_datetime=w.fn("email.utils.parsedate_to_datetime", lambda w: w.rng.choice([date(w)] * 20 + [None]), [ValueError, TypeError, IndexError, OverflowError, KeyError])))),
                            (H, "datetime", NS(timezone=NS(utc=UTC), datetime=NS(fromtimestamp=w.fn("datetime.datetime.fromtimestamp", date, [OverflowError, OSError, ValueError]))))))
@@ -306,12 +335,12 @@ def nobody_uid(w):
     w.bad = r.choice((0, 0, .02, .1))
     v = r.choice([None, None, None, None, 0, 65534, X(w), "", "x"])
     third = lambda w: r.choice([1, 65534, -2, 0, 7])
-    entry = lambda w: r.choice([X(w, items=third)] * 20 + [None, 5])
+    entry = lambda w: r.choice([X(w, items=third)] * 20 + [None, 5, "ab", ""])
     old = H.nobody
 
     def start():
         H.nobody = v
-        with Patch(importing(w, "pwd", lambda w: X(w, {"getpwnam": meth(lambda w: X(w, items=lambda w: w.rng.choice([5, 0, X(w)]))) if r.random() < .4 else lambda w: Fails(w), "getpwall": meth(lambda w: r.choice([tuple(entry(w) for _ in range(r.randrange(4))), U.lis(w, entry(w), entry(w)), None, 5]))}))):
+        with Patch(importing(w, "pwd", lambda w: X(w, {"getpwnam": meth(lambda w: w.rng.choice(["ab", "abc", ""]) if r.random() < .15 else X(w, items=lambda w: w.rng.choice([5, 0, X(w)]))) if r.random() < .4 else lambda w: Fails(w), "getpwall": meth(lambda w: r.choice([tuple(entry(w) for _ in range(r.randrange(4))), U.lis(w, entry(w), entry(w)), None, 5]))}))):
             return H.nobody_uid()
     w.after = [lambda: setattr(H, "nobody", old)]
     return Left([]), None, [], start, [["server.nobody", val(v)]], [("server.", H, "nobody")]

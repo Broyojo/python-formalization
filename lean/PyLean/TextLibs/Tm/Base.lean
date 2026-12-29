@@ -1,19 +1,16 @@
 import PyLean.TextLibs.Hs.Files
 import PyLean.Binary64.DtoaUnique
 
-/-! Lib/tracemalloc.py: numbers and the operators of its bodies, each with its law. A float is a value of its own, by its 64 bits. -/
+/-! Lib/tracemalloc.py: numbers and the operators of its bodies, each with its law. Floats are those of Ut/Nums.lean. -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Tm
 
 open PyLean PyLean.CoreLibs.Cli PyLean.Binary64
 open PyLean.TextLibs.Bd (T)
 
-/-! ### Floats -/
-def fltV (x : F64) : V := .dict (.cons (.meth (cs "float")) (.cons (.int x.bits) .nil))
+/-! ### Numbers -/
 inductive Num | int (i : Int) | flt (x : F64)
-def numV (v : V) : Option Num := match v with
-  | .dict (.cons (.meth b) (.cons (.int n) .nil)) => if b = cs "float" then some (.flt (F64.ofBits n.toNat)) else none
-  | v => (numOf v).map .int
+def numV (v : V) : Option Num := match fltOf v with | some x => some (.flt x) | none => (numOf v).map .int
 /-- The integer next to q, and of two the even one -/
 def rhe (q : Rat) : Int := if q - q.floor < 1 / 2 then q.floor else if 1 / 2 < q - q.floor then q.floor + 1 else if q.floor % 2 = 0 then q.floor else q.floor + 1
 theorem rhe_is (q : Rat) : IsRoundHalfEven q (rhe q) := by

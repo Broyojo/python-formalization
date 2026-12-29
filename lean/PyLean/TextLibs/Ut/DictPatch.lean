@@ -9,7 +9,7 @@ open PyLean.TextLibs.Bd (T)
 
 /-! ### What the functions share -/
 /-- `d[k] = v` in a dict of the function: a key that is there keeps its place. -/
-def putPair (k v : V) : List (V × V) → List (V × V) | [] => [(k, v)] | p :: l => if sameV p.1 k = true then (p.1, v) :: l else p :: putPair k v l
+def putPair (k v : V) : List (V × V) → List (V × V) | [] => [(k, v)] | p :: l => if keyEq p.1 k = true then (p.1, v) :: l else p :: putPair k v l
 /-- `d[k]` for None, a bool, an int, and for a text with a text as k -/
 def noKeyX (d : V) : X := match d with | .str _ => typeX (cs "string indices must be integers, not 'str'") | d => typeX (cs "'" ++ (typeName d ++ cs "' object is not subscriptable"))
 /-- `d[k] = v` for the same: a text is a sequence, so an int as k is brought to a Py_ssize_t before the text is seen to take no items (Objects/abstract.c, PyObject_SetItem). -/
@@ -19,10 +19,10 @@ def noSetX (d k : V) : X := match d, k with
 def noDelX (d : V) : X := typeX (cs "'" ++ (typeName d ++ cs "' object does not support item deletion"))
 /-- `d[k]`, for a key of d when d is a dict -/
 def getItem (d k : V) : M V := match inner d with
-  | .dict l => (match (pairsOf l).find? fun p => sameV p.1 k with | some p => return p.2 | none => raise badShape)
+  | .dict l => (match (pairsOf l).find? fun p => keyEq p.1 k with | some p => return p.2 | none => raise badShape)
   | _ => if plain d = true then raise (noKeyX d) else call "[]" [d, k]
 def GetItem (d k : V) (w : World) (s : S) (y : R V) (K : V → S → Prop) : Prop :=
-  (∀ l, inner d = .dict l → (∀ p, (pairsOf l).find? (fun p => sameV p.1 k) = some p → K p.2 s) ∧ ((pairsOf l).find? (fun p => sameV p.1 k) = none → y = (.error badShape, s))) ∧
+  (∀ l, inner d = .dict l → (∀ p, (pairsOf l).find? (fun p => keyEq p.1 k) = some p → K p.2 s) ∧ ((pairsOf l).find? (fun p => keyEq p.1 k) = none → y = (.error badShape, s))) ∧
   ((∀ l, inner d ≠ .dict l) → (plain d = true → y = (.error (noKeyX d), s)) ∧ (¬plain d = true → On (w.ask "[]" [d, k] s) y K))
 theorem getItem_iff {d a w s y K} {k : V → S → R V} (h : ∀ v s, K v s ↔ y = k v s) : GetItem d a w s y K ↔ y = Then (getItem d a w s) k := by
   unfold GetItem getItem
@@ -31,7 +31,7 @@ theorem getItem_iff {d a w s y K} {k : V → S → R V} (h : ∀ v s, K v s ↔ 
   · obtain ⟨l, rfl⟩ := q
     refine Iff.trans ⟨fun g => g.1 l rfl, fun g => ⟨fun _ p => (by cases p; exact g), fun n => absurd rfl (n l)⟩⟩ ?_
     dsimp only
-    cases (pairsOf l).find? fun p => sameV p.1 a with
+    cases (pairsOf l).find? fun p => keyEq p.1 a with
     | none => exact ⟨fun g => g.2 rfl, fun g => ⟨fun _ q => (by cases q), fun _ => g⟩⟩
     | some p => exact Iff.trans ⟨fun g => g.1 p rfl, fun g => ⟨fun _ q => (by cases q; exact g), fun q => by cases q⟩⟩ (h _ _)
   · have n : ∀ l, e ≠ .dict l := fun l p => q ⟨l, p⟩

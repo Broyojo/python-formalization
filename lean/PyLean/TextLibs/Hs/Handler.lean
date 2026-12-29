@@ -15,15 +15,30 @@ def statusOf : V → Option Int | .meth n => (statuses.find? fun p => cs ("HTTPS
 /-- The number in a value: of an int, a bool or a member of HTTPStatus -/
 def numC (v : V) : Option Int := (statusOf v).or (numOf v)
 def realX (k : Kinds) (i : Nat) (v : V) : X := typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %d requires a real number, not " ++ k.fullOf v)))
-/-- `%d` for the i-th argument of a format -/
-def intText (k : Kinds) (i : Nat) (v : V) : M T := match numC v with | some n => numT n | none => raise (realX k i v)
-def IntText {β : Type} (k : Kinds) (i : Nat) (v : V) (s : S) (y : R β) (K : T → Prop) : Prop := (∀ n, numC v = some n → IsNumT n s y K) ∧ (numC v = none → y = (.error (typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %d requires a real number, not " ++ k.fullOf v)))), s))
+/-- `%d` for the i-th argument of a format: a float loses its fraction. -/
+def intText (k : Kinds) (i : Nat) (v : V) : M T := match numC v with
+  | some n => numT n
+  | none => match fltOf v with
+    | some x => (match fltInt x with | .ok n => numT n | .error e => raise e)
+    | none => raise (realX k i v)
+def IntText {β : Type} (k : Kinds) (i : Nat) (v : V) (s : S) (y : R β) (K : T → Prop) : Prop := (∀ n, numC v = some n → IsNumT n s y K) ∧ (numC v = none →
+  (∀ x, fltOf v = some x → ∀ r, FltInt x r → (∀ n, r = .ok n → IsNumT n s y K) ∧ ∀ e, r = .error e → y = (.error e, s)) ∧
+  (fltOf v = none → y = (.error (typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %d requires a real number, not " ++ k.fullOf v)))), s)))
 theorem intText_iff {β : Type} {c i v w s} {y : R β} {K} {k : T → S → R β} (h : ∀ t, K t ↔ y = k t s) : IntText c i v s y K ↔ y = Then (intText c i v w s) k := by
+  have num : ∀ n, IsNumT n s y K ↔ y = Then (numT n w s) k := fun n => by
+    unfold IsNumT; rw [show numT n = if Long n then raise limitX else pure (Bd.num n) from rfl, ite_run, then_ite]; exact if_iff Iff.rfl (h _)
   unfold IntText intText; cases numC v with
-  | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
-  | some n =>
-    refine Iff.trans ⟨fun l => l.1 n rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩ ?_
-    unfold IsNumT; dsimp only; rw [show numT n = if Long n then raise limitX else pure (Bd.num n) from rfl, ite_run, then_ite]; exact if_iff Iff.rfl (h _)
+  | some n => exact Iff.trans ⟨fun l => l.1 n rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩ (num n)
+  | none =>
+    refine Iff.trans ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩ ?_
+    dsimp only; cases fltOf v with
+    | none => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ q => (by cases q), fun _ => l⟩⟩
+    | some x =>
+      refine Iff.trans ⟨fun l => l.1 x rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩ ?_
+      rw [one_iff fun _ => fltInt_iff]; dsimp only
+      cases fltInt x with
+      | ok n => exact Iff.trans ⟨fun l => l.1 n rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun _ q => by cases q⟩⟩ (num n)
+      | error e => exact ⟨fun l => l.2 e rfl, fun l => ⟨fun _ q => (by cases q), fun _ q => by cases q; exact l⟩⟩
 def latin1 (t : T) : Except X T := encodeBy "latin-1" "ordinal not in range(256)" (· < 256) id t
 def latinM (t : T) : M T := fun _ s => (latin1 t, s)
 /-- `t.encode('latin-1', 'strict')`: the characters under 256 are their bytes. -/

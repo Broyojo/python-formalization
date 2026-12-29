@@ -17,6 +17,10 @@ structure Kinds where
   noHash : Nat → Option X := fun _ => none
 /-- An instance of a subclass of str or tuple as the text or tuple in it; another value as it is -/
 def Kinds.see (k : Kinds) : V → V | .obj n => (k.base n).getD (.obj n) | v => v
+/-- The same for the members of a tuple, too -/
+def Kinds.seeIn (k : Kinds) : V → V | .cons a l => .cons (k.seeIn a) (k.seeIn l) | .obj n => (k.base n).getD (.obj n) | v => v
+/-- A key as its hash and its == take it: an instance of a subclass of str or tuple is the text or tuple in it, and so are the members of a tuple. -/
+def Kinds.key (k : Kinds) (v : V) : V := k.seeIn (k.see v)
 /-- A bytes or a bytearray object: the name of its type and what is in it -/
 def bytesKind : V → Option T | .dict (.cons (.meth b) (.cons (.str _) .nil)) => some b | _ => none
 /-- `type(v)` by its name, for an object as f gives it: a list is no dict, and a new list or dict is what is in it. -/
@@ -24,7 +28,7 @@ def typeBy (f : V → T) : V → T
   | .none => cs "NoneType" | .bool _ => cs "bool" | .int _ => cs "int" | .str _ => cs "str"
   | .nil => cs "tuple"
   | .cons _ _ => cs "tuple"
-  | .dict (.cons (.meth b) (.cons (.str _) .nil)) => b
+  | .dict (.cons (.meth b) (.cons (.str _) .nil)) | .dict (.cons (.meth b) (.cons (.int _) .nil)) => b
   | .dict (.dict _) => cs "list"
   | .dict .nil | .dict (.cons (.cons _ _) _) => cs "dict"
   | .dict (.cons (.int _) (.cons (.int _) (.cons (.dict _) .nil))) => cs "dict"
@@ -33,6 +37,10 @@ def typeBy (f : V → T) : V → T
 def Kinds.of (k : Kinds) : V → T := typeBy k.name
 /-- The name that %T writes -/
 def Kinds.fullOf (k : Kinds) : V → T := typeBy k.full
+/-- An object, a class or a function: its type may have methods of its own, such as __abs__ and __index__. -/
+def isObj : V → Bool | .obj _ | .meth _ => true | _ => false
+/-- The name of the class of a value that is no object -/
+def kindName (v : V) : T := typeBy (fun _ => cs "object") v
 def cut80 (c : T) : T := (UnicodeObj.CodecsPy.cutUtf8 80 (c.map Char.ofNat)).map Char.toNat
 def cut200 (c : T) : T := (UnicodeObj.CodecsPy.cutUtf8 200 (c.map Char.ofNat)).map Char.toNat
 def tupled (v : V) : Bool := isTuple v

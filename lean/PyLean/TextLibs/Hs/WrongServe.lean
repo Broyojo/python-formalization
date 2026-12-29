@@ -58,6 +58,9 @@ theorem nobodyUid_wrong3 : ¬NobodyUidL (fun a => do let r ← nobodyUid a; if r
 theorem nobodyUid_wrong4 : ¬NobodyUidL (fun a => do let r ← nobodyUid a; if r = .int 10 then do set "server.nobody" (.int 5); return .int 5 else return r) := nobodyUid_wrong nbW .none (by decide +kernel)
 /-- `if nobody is not None` -/
 theorem nobodyUid_wrong5 : ¬NobodyUidL (fun a => do let v ← heldM "server.nobody" noNobody; if v ≠ .none then return v else nobodyUid a) := nobodyUid_wrong nbW (.int 0) (by decide +kernel)
+/-- A text has no member 2, whatever its length is. -/
+theorem nobodyUid_wrong6 : ¬NobodyUidL (fun a => retold (fun _ => cs "string indices must be integers, not 'str'") (nobodyUid a)) := nobodyUid_wrong (nbW (o 4) (.ok (st "ab"))) .none (by decide +kernel)
+theorem nobodyUid_wrong7 : ¬NobodyUidL (fun a => onAnswer (fun _ => st "b") (nobodyUid a)) := nobodyUid_wrong (nbW (o 4) (.ok (st "abc"))) .none (by decide +kernel)
 def ExecutableL (p : V → M V) : Prop := Obeys ExecutableAt p
 theorem executable_wrong {p : V → M V} (r) (d : look [] (p (st "/x") (slW [] [("os.access", [r])]) s0) ≠ look [] (executable (st "/x") (slW [] [("os.access", [r])]) s0)) : ¬ExecutableL p := not_obeys (f := executable) (fun _ _ _ _ => executable_iff) [] _ _ s0 d
 theorem executable_wrong1 : ¬ExecutableL (fun p => call "os.access" [p, cls "os.R_OK"]) := executable_wrong yes (by decide +kernel)

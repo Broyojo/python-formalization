@@ -8,6 +8,7 @@ The worlds, objects and names are those of textlibs_unittest.py and textlibs_uni
 import array
 import builtins
 import re
+import struct
 import sys
 import types
 import unittest.mock as M
@@ -201,6 +202,8 @@ def val(x):
         return [{"m": x.__qualname__}, val(U.closure(x)["func" if x.__qualname__[:11] == "_get_method" else "self"]), *([x.__name__] if x.__qualname__[:11] == "_get_method" else [])]
     if type(x) is float and repr(x) == "1.0" or type(x) is complex and repr(x) == "1j":
         return {"m": repr(x)}
+    if type(x) is float:        # 1.0 is a name of the module's own table
+        return {"d": [{"m": "float"}, {"i": struct.unpack("<Q", struct.pack("<d", x))[0]}]}
     if type(x) is types.FunctionType and x.__qualname__.startswith("_delegating_property."):
         return [{"m": x.__qualname__}, *[val(v) for v in x.__defaults__]]
     if x is M.asyncio.coroutines._is_coroutine:
@@ -2305,9 +2308,15 @@ class Free:
 op_paInner, op_paInnerA = patched_run("decorate_callable"), patched_run("decorate_async_callable", whole)
 
 
+NAN = float("nan")
+EQUALS = [5, 5.0, True, 1, 0, False, 0.0, -0.0, 2.5, NAN, (1,), (True,), (5,), (5.0,), (5, "x"), (5.0, "x"), ((1,), 0), ((True,), False), ((1, 0),), b"m", None, ()]       # keys of a dict that are equal and have other types
+
+
 def an_attr(w):
     """A name that None, an int or a text has itself is a limit of the entry"""
     own = [] if getattr(w, "bare", False) else ["__doc__", "__annotations__", "__module__"]
+    if w.rng.random() < .3:
+        return w.rng.choice([*EQUALS, Tuples(w, (1,)), (Texts(w, "x"), 5), Tuples(w, (True,))])
     return w.rng.choice([*["a", "é", "open", *own] * 9, "", Texts(w, w.rng.choice(["a", "é"])), Texts(w, "zz"), (1,), (), ("a", {}), (lis(w), 1), (b"m", "a"), (bytearray(b"a"),), bytearray(b"a"), (bytes, "a"), bad_hash(Ob, w), bad_hash(Texts, w, "a"), ("a", bad_hash(Ob, w)), Tuples(w, (lis(w),)), odd_object(w), odd_object(w), odd_object(w), odd_object(w)])
 
 
@@ -2324,13 +2333,13 @@ class Contained(Bag):
 
 
 def a_target(w):
-    return bare(w, w.rng.choice([None, 5, True, "x", *[Magical(w, {"__dict__": lambda w: w.rng.choice([None, 5, True, *[Contained(w)] * 12, *[own_dict(w) for _ in range(12)]])})] * 25]))
+    return bare(w, w.rng.choice([None, 5, True, "x", *[Magical(w, {"__dict__": lambda w: w.rng.choice([None, 5, True, *[Contained(w)] * 12, *[own_dict(w) for _ in range(12)], "ab", "", "xyz\u00e9wvut"])})] * 25]))
 
 
 def own_dict(w):
     """A dict itself, as vars(o) is: often without the name"""
     r = w.rng
-    d = {k: r.choice([w.some(), Ob(w)]) for k in r.sample(["a", "é", "b", "open", "zz", None, 5, (1,), b"m", b"test"], r.randrange(5))}
+    d = {k: r.choice([w.some(), Ob(w)]) for k in r.sample(["a", "é", "b", "open", "zz", None, 5, (1,), b"m", b"test"] + r.sample(EQUALS, 9), r.randrange(9))}
     w.put_there(d)
     return d
 
@@ -2795,7 +2804,7 @@ def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.createAuto": 20, "k.mockOpen": 5, "k.toStream": .3, "k.resetData": 2, "k.iterSteps": 3, "k.lineSteps": 4, "k.seal": 4, "k.exitSide": .3, "k.mustSkip": 3, "k.theMagics": 4, "k.stateInit": .3, "k.peEnter": 12, "k.peExit": 4, "k.getOriginal": 4, "k.paInner": 4, "k.paInnerA": 3, "k.paInit": 3, "k.paClass": 2, "k.patchMultiple": 3, "k.getTarget": 2, "k.getterRun": .3, "k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3, "k.ncInit": 3, "k.specIn": 6, "k.extendSpec": 2, "k.resetMock": 6, "k.configure": 2, "k.getAttr": 8, "k.mockName": 5, "k.mockRepr": 3, "k.mockDir": 5, "k.setAttr": 8, "k.magicRun": .3, "k.delAttr": 5, "k.childMock": 6, "k.ncNew": 2})
+    U.WEIGHTS.update({"k.createAuto": 20, "k.mockOpen": 5, "k.toStream": .3, "k.resetData": 2, "k.iterSteps": 3, "k.lineSteps": 4, "k.seal": 4, "k.exitSide": .3, "k.mustSkip": 3, "k.theMagics": 4, "k.stateInit": .3, "k.peEnter": 12, "k.peExit": 4, "k.getOriginal": 14, "k.paInner": 4, "k.paInnerA": 3, "k.paInit": 3, "k.paClass": 2, "k.patchMultiple": 3, "k.getTarget": 2, "k.getterRun": .3, "k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3, "k.ncInit": 3, "k.specIn": 6, "k.extendSpec": 2, "k.resetMock": 6, "k.configure": 2, "k.getAttr": 8, "k.mockName": 5, "k.mockRepr": 3, "k.mockDir": 5, "k.setAttr": 8, "k.magicRun": .3, "k.delAttr": 5, "k.childMock": 6, "k.ncNew": 2})
 
 
 setup()

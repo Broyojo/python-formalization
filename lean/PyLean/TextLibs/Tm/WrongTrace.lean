@@ -42,18 +42,23 @@ theorem tbLen_wrong2 : ¬TbLenL (lenAt "_total_nframe") := tbLen_wrong me1 (aW t
 theorem tbLen_wrong3 : ¬TbLenL (fun o => passes "TypeError" (lenAt "_frames" o)) := tbLen_wrong me1 (aW [("_frames", .ok .none)]) (by decide +kernel)
 theorem tbLen_wrong4 : ¬TbLenL (fun o => do return .int (← lenM o)) := tbLen_wrong me1 (aW tA) (by decide +kernel)
 
-def TbItemL (p : V × V → M V) : Prop := Obeys TbItemAt p
-theorem tbItem_wrong {p : V × V → M V} (a w) (d : look [] (p a w s0) ≠ look [] (tbItem a w s0)) : ¬TbItemL p := not_obeys (f := tbItem) (fun _ _ _ _ => itemOf_iff) [] a w s0 d
+def TbItemL (p : Kinds × V × V → M V) : Prop := Obeys TbItemAt p
+theorem tbItem_wrong {p : Kinds × V × V → M V} (a w) (d : look [] (p a w s0) ≠ look [] (tbItem a w s0)) : ¬TbItemL p := not_obeys (f := tbItem) (fun _ _ _ _ => itemOf_iff) [] a w s0 d
 /-- A slice gives one object. -/
-theorem tbItem_wrong1 : ¬TbItemL (fun a => do call "Frame" [← getM (← readP a.1 "_frames") a.2]) := tbItem_wrong (me1, sliceW (.int 1) .none .none) (aW tA) (by decide +kernel)
+theorem tbItem_wrong1 : ¬TbItemL (fun a => do call "Frame" [← getK a.1 (← readP a.2.1 "_frames") a.2.2]) := tbItem_wrong (k0, me1, sliceW (.int 1) .none .none) (aW tA) (by decide +kernel)
 /-- The tuple itself -/
-theorem tbItem_wrong2 : ¬TbItemL (fun a => do getM (← readP a.1 "_frames") a.2) := tbItem_wrong (me1, .int 1) (aW tA [("isinstance", [no])]) (by decide +kernel)
+theorem tbItem_wrong2 : ¬TbItemL (fun a => do getK a.1 (← readP a.2.1 "_frames") a.2.2) := tbItem_wrong (k0, me1, .int 1) (aW tA [("isinstance", [no])]) (by decide +kernel)
 /-- A list for the tuple -/
-theorem tbItem_wrong3 : ¬TbItemL (fun a => onAnswer (fun v => listV (v.members.getD [])) (tbItem a)) := tbItem_wrong (me1, sliceW (.int 1) .none .none) (aW tA) (by decide +kernel)
+theorem tbItem_wrong3 : ¬TbItemL (fun a => onAnswer (fun v => listV (v.members.getD [])) (tbItem a)) := tbItem_wrong (k0, me1, sliceW (.int 1) .none .none) (aW tA) (by decide +kernel)
 /-- A StopIteration that is no RuntimeError -/
-theorem tbItem_wrong4 : ¬TbItemL (fun a => do return V.list (← eachM (fun x => call "Frame" [x]) (← iterM (← getM (← readP a.1 "_frames") a.2)))) := tbItem_wrong (me1, sliceW (.int 1) .none .none) (aW tA [("Frame", [oops "StopIteration"])]) (by decide +kernel)
-theorem tbItem_wrong5 : ¬TbItemL (fun a => if a.2 = .int (-1) then tbItem (a.1, .int 0) else tbItem a) := tbItem_wrong (me1, .int (-1)) (aW tA [("isinstance", [no])]) (by decide +kernel)
-theorem tbItem_wrong6 : ¬TbItemL (fun a => passes "IndexError" (tbItem a)) := tbItem_wrong (me1, .int 5) (aW tA [("isinstance", [no])]) (by decide +kernel)
+theorem tbItem_wrong4 : ¬TbItemL (fun a => do return V.list (← eachM (fun x => call "Frame" [x]) (← iterM (← getK a.1 (← readP a.2.1 "_frames") a.2.2)))) := tbItem_wrong (k0, me1, sliceW (.int 1) .none .none) (aW tA [("Frame", [oops "StopIteration"])]) (by decide +kernel)
+theorem tbItem_wrong5 : ¬TbItemL (fun a => if a.2.2 = .int (-1) then tbItem (a.1, a.2.1, .int 0) else tbItem a) := tbItem_wrong (k0, me1, .int (-1)) (aW tA [("isinstance", [no])]) (by decide +kernel)
+theorem tbItem_wrong6 : ¬TbItemL (fun a => passes "IndexError" (tbItem a)) := tbItem_wrong (k0, me1, .int 5) (aW tA [("isinstance", [no])]) (by decide +kernel)
+/-- A float is made an int. -/
+theorem tbItem_wrong7 : ¬TbItemL (fun a => if (fltOf a.2.2).isSome = true then tbItem (a.1, a.2.1, .int 1) else tbItem a) := tbItem_wrong (k0, me1, fltV (F64.ofBits 4609434218613702656)) (aW tA [("isinstance", [no])]) (by decide +kernel)
+theorem tbItem_wrong8 : ¬TbItemL (fun a => tbItem ({ name := fun _ => cs "object" }, a.2)) := tbItem_wrong (k0, me1, .obj 9) (aW tA [("isinstance", [no])]) (by decide +kernel)
+/-- KeyError for an index of a wrong type -/
+theorem tbItem_wrong9 : ¬TbItemL (fun a => tryX (tbItem a) ["TypeError"] fun _ => raise (builtinX "KeyError" ["LookupError"] [])) := tbItem_wrong (k0, me1, rawV "bytes" (cs "x")) (aW tA [("isinstance", [no])]) (by decide +kernel)
 
 def TbHasL (p : V × V → M V) : Prop := Obeys TbHasAt p
 theorem tbHas_wrong {p : V × V → M V} (a w) (d : look [] (p a w s0) ≠ look [] (tbHas a w s0)) : ¬TbHasL p := not_obeys (f := tbHas) (fun _ _ _ _ => hasIn_iff) [] a w s0 d
@@ -224,18 +229,23 @@ theorem tsLen_wrong2 : ¬TsLenL (lenAt "_trace") := tsLen_wrong me1 (aW tA) (by 
 theorem tsLen_wrong3 : ¬TsLenL (fun o => passes "TypeError" (lenAt "_traces" o)) := tsLen_wrong me1 (aW [("_traces", .ok .none)]) (by decide +kernel)
 theorem tsLen_wrong4 : ¬TsLenL (fun o => do return .int (← lenM o)) := tsLen_wrong me1 (aW tA) (by decide +kernel)
 
-def TsItemL (p : V × V → M V) : Prop := Obeys TsItemAt p
-theorem tsItem_wrong {p : V × V → M V} (a w) (d : look [] (p a w s0) ≠ look [] (tsItem a w s0)) : ¬TsItemL p := not_obeys (f := tsItem) (fun _ _ _ _ => itemOf_iff) [] a w s0 d
+def TsItemL (p : Kinds × V × V → M V) : Prop := Obeys TsItemAt p
+theorem tsItem_wrong {p : Kinds × V × V → M V} (a w) (d : look [] (p a w s0) ≠ look [] (tsItem a w s0)) : ¬TsItemL p := not_obeys (f := tsItem) (fun _ _ _ _ => itemOf_iff) [] a w s0 d
 /-- A slice gives one object. -/
-theorem tsItem_wrong1 : ¬TsItemL (fun a => do call "Trace" [← getM (← readP a.1 "_traces") a.2]) := tsItem_wrong (me1, sliceW (.int 1) .none .none) (aW tA) (by decide +kernel)
+theorem tsItem_wrong1 : ¬TsItemL (fun a => do call "Trace" [← getK a.1 (← readP a.2.1 "_traces") a.2.2]) := tsItem_wrong (k0, me1, sliceW (.int 1) .none .none) (aW tA) (by decide +kernel)
 /-- The tuple itself -/
-theorem tsItem_wrong2 : ¬TsItemL (fun a => do getM (← readP a.1 "_traces") a.2) := tsItem_wrong (me1, .int 1) (aW tA [("isinstance", [no])]) (by decide +kernel)
+theorem tsItem_wrong2 : ¬TsItemL (fun a => do getK a.1 (← readP a.2.1 "_traces") a.2.2) := tsItem_wrong (k0, me1, .int 1) (aW tA [("isinstance", [no])]) (by decide +kernel)
 /-- A list for the tuple -/
-theorem tsItem_wrong3 : ¬TsItemL (fun a => onAnswer (fun v => listV (v.members.getD [])) (tsItem a)) := tsItem_wrong (me1, sliceW (.int 1) .none .none) (aW tA) (by decide +kernel)
+theorem tsItem_wrong3 : ¬TsItemL (fun a => onAnswer (fun v => listV (v.members.getD [])) (tsItem a)) := tsItem_wrong (k0, me1, sliceW (.int 1) .none .none) (aW tA) (by decide +kernel)
 /-- A StopIteration that is no RuntimeError -/
-theorem tsItem_wrong4 : ¬TsItemL (fun a => do return V.list (← eachM (fun x => call "Trace" [x]) (← iterM (← getM (← readP a.1 "_traces") a.2)))) := tsItem_wrong (me1, sliceW (.int 1) .none .none) (aW tA [("Trace", [oops "StopIteration"])]) (by decide +kernel)
-theorem tsItem_wrong5 : ¬TsItemL (fun a => if a.2 = .int (-1) then tsItem (a.1, .int 0) else tsItem a) := tsItem_wrong (me1, .int (-1)) (aW tA [("isinstance", [no])]) (by decide +kernel)
-theorem tsItem_wrong6 : ¬TsItemL (fun a => passes "IndexError" (tsItem a)) := tsItem_wrong (me1, .int 5) (aW tA [("isinstance", [no])]) (by decide +kernel)
+theorem tsItem_wrong4 : ¬TsItemL (fun a => do return V.list (← eachM (fun x => call "Trace" [x]) (← iterM (← getK a.1 (← readP a.2.1 "_traces") a.2.2)))) := tsItem_wrong (k0, me1, sliceW (.int 1) .none .none) (aW tA [("Trace", [oops "StopIteration"])]) (by decide +kernel)
+theorem tsItem_wrong5 : ¬TsItemL (fun a => if a.2.2 = .int (-1) then tsItem (a.1, a.2.1, .int 0) else tsItem a) := tsItem_wrong (k0, me1, .int (-1)) (aW tA [("isinstance", [no])]) (by decide +kernel)
+theorem tsItem_wrong6 : ¬TsItemL (fun a => passes "IndexError" (tsItem a)) := tsItem_wrong (k0, me1, .int 5) (aW tA [("isinstance", [no])]) (by decide +kernel)
+/-- A float is made an int. -/
+theorem tsItem_wrong7 : ¬TsItemL (fun a => if (fltOf a.2.2).isSome = true then tsItem (a.1, a.2.1, .int 1) else tsItem a) := tsItem_wrong (k0, me1, fltV (F64.ofBits 4609434218613702656)) (aW tA [("isinstance", [no])]) (by decide +kernel)
+theorem tsItem_wrong8 : ¬TsItemL (fun a => tsItem ({ name := fun _ => cs "object" }, a.2)) := tsItem_wrong (k0, me1, .obj 9) (aW tA [("isinstance", [no])]) (by decide +kernel)
+/-- KeyError for an index of a wrong type -/
+theorem tsItem_wrong9 : ¬TsItemL (fun a => tryX (tsItem a) ["TypeError"] fun _ => raise (builtinX "KeyError" ["LookupError"] [])) := tsItem_wrong (k0, me1, rawV "bytes" (cs "x")) (aW tA [("isinstance", [no])]) (by decide +kernel)
 
 def TsHasL (p : V × V → M V) : Prop := Obeys TsHasAt p
 theorem tsHas_wrong {p : V × V → M V} (a w) (d : look [] (p a w s0) ≠ look [] (tsHas a w s0)) : ¬TsHasL p := not_obeys (f := tsHas) (fun _ _ _ _ => hasIn_iff) [] a w s0 d

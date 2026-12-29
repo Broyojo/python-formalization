@@ -17,7 +17,7 @@ import textlibs_smtplib as L
 import textlibs_unittest as U
 from textlibs_pdbout import Patch
 from textlibs_smtplib import Token, meth
-from textlibs_unittest import boolish
+from textlibs_unittest import boolish as old_boolish
 
 NS = types.SimpleNamespace
 before = U.val
@@ -26,13 +26,13 @@ F.WEIGHTS.clear()
 
 
 def val(x):
-    if type(x) is float:
+    if type(x) in (float, Flt):
         return {"d": [{"m": "float"}, {"i": struct.unpack("<Q", struct.pack("<d", x))[0]}]}
     if type(x) is slice:
         return [{"m": "slice"}, val(x.start), val(x.stop), val(x.step)]
     if type(x) is Lis:
         return {"d": {"d": [val(v) for v in x]}}
-    if type(x) in (Tup, tuple):
+    if type(x) in (Tup, tuple, Shown):
         return [val(v) for v in x]
     if isinstance(x, Class):
         return {"m": x.name}
@@ -50,6 +50,11 @@ class Class:
 
 
 U.val = U.P.val = L.val = val
+
+
+def boolish(w):
+    """What bool() takes, floats too"""
+    return w.rng.choice([0.0, -0.0, 1.5, 5e-324, float("nan"), float("inf"), b"", b"x"]) if w.rng.random() < .15 else old_boolish(w)
 
 
 def truths(w):
@@ -160,7 +165,7 @@ def floats(w):
 
 def bytes_(w):
     r = w.rng
-    return r.choice([size(w), size(w), floats(w), floats(w), r.choice([1, -1]) * r.choice(HUGE), 1024 ** r.randrange(6) * r.randrange(1, 11000), None, "x", (1,), U.lis(w)]) if r.random() < .9 else r.choice([99, 100, 101, 10239, 10240, 10241]) * 1024 ** r.randrange(5) + r.randrange(-60, 60)
+    return r.choice([size(w), size(w), floats(w), floats(w), r.choice([1, -1]) * r.choice(HUGE), 1024 ** r.randrange(6) * r.randrange(1, 11000), None, "x", (1,), U.lis(w), b"x", bytearray(b""), {}, {1: 2}, ""]) if r.random() < .9 else r.choice([99, 100, 101, 10239, 10240, 10241]) * 1024 ** r.randrange(5) + r.randrange(-60, 60)
 
 
 number = lambda w: w.rng.choice([size(w), size(w), size(w), w.rng.choice([1, -1]) * w.rng.choice(HUGE), 0, w.some()])
@@ -246,7 +251,7 @@ op("frameStr", Fr.__str__)
 op("frameRepr", Fr.__repr__)
 end = lambda w: w.rng.choice([None, None, 0, 1, 2, 3, 4, -1, -2, -3, -4, True, 10 ** 30, -10 ** 30, "x", X(w)])
 slices = lambda w: slice(end(w), end(w), w.rng.choice([None, None, 1, 2, -1, -2, 0, end(w)]))
-index = lambda w: w.rng.choice([0, 1, 2, 3, -1, -2, -3, -4, True, 2 ** 63 - 1, 2 ** 63, -2 ** 63, -2 ** 63 - 1, None, "x", (1, 2), slices(w), slices(w), slices(w), slices(w), slices(w), slices(w)])
+index = lambda w: w.rng.choice([0, 1, 2, 3, -1, -2, -3, -4, True, 2 ** 63 - 1, 2 ** 63, -2 ** 63, -2 ** 63 - 1, None, "x", (1, 2), 1.5, 1.0, 0.0, float("nan"), b"x", bytearray(b"x"), {}, {1: 2}, U.lis(w), X(w), L.K.kinded(X, w), L.K.kinded(X, w), slices(w), slices(w), slices(w), slices(w), slices(w), slices(w)])
 op("tbInit", Tb.__init__, frames, left=("total_nframe",), some={"total_nframe": some})
 op("tbTotal", getter(Tb.total_nframe), weight=.5)
 op("tbLen", Tb.__len__)
@@ -357,7 +362,7 @@ Key.__qualname__ = "AKey"
 old_hash = L.K.hash_of
 L.K.hash_of = lambda x: None if type(x) is Key else old_hash(x)     # the table of the names of the classes asks no hash of these
 FEW = ["a.py", "a.py", "b.py", "é"]
-real_frame = lambda w: w.rng.choice([(w.rng.choice(FEW), w.rng.choice([1, 1, 2, True]))] * 40 + [(X(w), 1), (), "a", 5, None, Lis(["a.py", 1]), X(w), L.K.bad_hash(X, w)])
+real_frame = lambda w: w.rng.choice([(w.rng.choice(FEW), w.rng.choice([1, 1, 2, True, 1.0, 2.0]))] * 40 + [(X(w), 1), (), "a", 5, None, Lis(["a.py", 1]), X(w), L.K.bad_hash(X, w)])
 
 
 def real_trace(w):
@@ -422,7 +427,30 @@ def snap_outside(w):
 
 Sn = T.Snapshot
 KEYS = ["traceback", "traceback", "lineno", "lineno", "lineno", "filename", "filename", "filename"]
-key_type = lambda w: w.rng.choice(KEYS * 4 + ["", "é'", "Lineno", None, 5, X(w), X(w), X(w)])
+class KeyTuple(L.K.Tuples):
+    """An instance of a subclass of tuple whose == is asked; `%` takes its members"""
+    __eq__ = lambda self, other: self.w.call("==", (self, other), {}, lambda w: w.rng.choice([True, True, False, 0, 0.0, X(w)]), [TypeError])
+    __hash__ = tuple.__hash__
+    __repr__ = lambda self: self.w.call("repr", (self,), {}, short_text)
+
+
+class Shown(tuple):
+    """A tuple whose text is asked, as the entry says of a value that is no object but has members"""
+    __repr__ = KeyTuple.__repr__
+
+
+class Flt(float):
+    """A float likewise"""
+    __repr__ = KeyTuple.__repr__
+
+
+Shown.__name__ = Shown.__qualname__ = "tuple"
+Flt.__name__ = Flt.__qualname__ = "float"
+Shown.__module__ = Flt.__module__ = "builtins"
+short_text = lambda w: w.rng.choice(["", "x", "é"])
+KeyTuple.__name__ = "AnObject"
+key_tuple = lambda w: KeyTuple(w, tuple(w.some() for _ in range(w.rng.choice([0, 1, 1, 1, 2, 3]))))
+key_type = lambda w: w.rng.choice(KEYS * 4 + ["", "é'", "Lineno", None, 5, U.with_w(Flt(1.5), w), U.with_w(Shown(), w), U.with_w(Shown(("lineno",)), w), X(w), X(w), X(w), *[key_tuple(w)] * 4])
 few_bad = (0, 0, 0, .01, .03)
 op("snapInit", Sn.__init__, some, some, self_=lambda w, g: X(w), outside=snap_outside)
 op("dump", Sn.dump, some, self_=lambda w, g: X(w), outside=with_file, bad=(0, .1, .3))

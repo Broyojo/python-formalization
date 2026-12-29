@@ -46,14 +46,14 @@ def sentGet (name : V) : M V := do
     | some d => match badKey name with
       | some n => (.error (keyX n), s)
       | none => match inner d with
-        | .dict l => match (pairsOf l).find? (fun x => sameV x.1 name) with
+        | .dict l => match (pairsOf l).find? (fun x => keyEq x.1 name) with
           | some x => (.ok x.2, s)
           | none => (do setIn "self._sentinels" (.dict (pairsV (pairsOf l ++ [(name, newSent s name)]))); return newSent s name : M V) w s
         | _ => (.error badShape, s)
 def SentGetAt (name : V) (w : World) (s : S) (y : R V) : Prop := NameIs name "__bases__" w s y fun b s => (b = true → y = (.error (builtinX "AttributeError" []), s)) ∧ (¬b = true →
   (s.attrs (cs "self._sentinels") = none → y = (.error (builtinX "RecursionError" ["RuntimeError"] (cs "maximum recursion depth exceeded")), s)) ∧ ∀ d, s.attrs (cs "self._sentinels") = some d →
     (∀ n, badKey name = some n → y = (.error (typeX (cs "cannot use '" ++ (n ++ (cs "' as a dict key (unhashable type: '" ++ (n ++ cs "')"))))), s)) ∧ (badKey name = none →
-      (∀ l, inner d = .dict l → FirstIn (fun x : V × V => sameV x.1 name) (pairsOf l) (fun x => y = (.ok x.2, s))
+      (∀ l, inner d = .dict l → FirstIn (fun x : V × V => keyEq x.1 name) (pairsOf l) (fun x => y = (.ok x.2, s))
         (y = (.ok (newV s 0 (V.list [.meth (cs "_SentinelObject"), name])), s.putIn (cs "self._sentinels") (.dict (pairsV (pairsOf l ++ [(name, newV s 0 (V.list [.meth (cs "_SentinelObject"), name]))]))))))
       ∧ ((∀ l, inner d ≠ .dict l) → y = (.error badShape, s))))
 theorem sentGet_iff {n w s y} : SentGetAt n w s y ↔ y = sentGet n w s := by
@@ -75,7 +75,7 @@ theorem sentGet_iff {n w s y} : SentGetAt n w s y ↔ y = sentGet n w s := by
       | dict l =>
         refine Iff.trans ⟨fun q => q.1 l rfl, fun q => ⟨fun _ p => (by cases p; exact q), fun p => absurd rfl (p l)⟩⟩ ?_
         rw [firstIn_iff]; dsimp only
-        cases (pairsOf l).find? (fun x => sameV x.1 n) <;> exact Iff.rfl
+        cases (pairsOf l).find? (fun x => keyEq x.1 n) <;> exact Iff.rfl
       | _ => exact other _ (fun _ q => by cases q) _
 
 /-- _Sentinel.__reduce__: the body is constant. -/

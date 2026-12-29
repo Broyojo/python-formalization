@@ -15,21 +15,21 @@ macro "utc" : tactic => `(tactic| (simp only [bind_run, ite_run, ask_run, set_ru
 /-! ### _OrderedChainMap.__iter__ (:383-390): the keys of the maps, one map behind the other, each key once -/
 def chainKeys : List V → List V → List V
   | _, [] => []
-  | seen, k :: l => if seen.any (sameV k) = true then chainKeys seen l else k :: chainKeys (seen ++ [k]) l
+  | seen, k :: l => if seen.any (keyEq k) = true then chainKeys seen l else k :: chainKeys (seen ++ [k]) l
 def chainIter (maps : List (List V)) : List V := chainKeys [] maps.flatten
 /-- r has the keys of l that are equal to none before, in the order of l; seen are those before l. -/
 inductive Firsts : List V → List V → List V → Prop
   | nil {seen} : Firsts seen [] []
-  | again {seen k l r} : (∃ x ∈ seen, Same k x) → Firsts seen l r → Firsts seen (k :: l) r
-  | first {seen k l r} : (¬∃ x ∈ seen, Same k x) → Firsts (seen ++ [k]) l r → Firsts seen (k :: l) (k :: r)
+  | again {seen k l r} : (∃ x ∈ seen, KeyEq k x) → Firsts seen l r → Firsts seen (k :: l) r
+  | first {seen k l r} : (¬∃ x ∈ seen, KeyEq k x) → Firsts (seen ++ [k]) l r → Firsts seen (k :: l) (k :: r)
 theorem same_v {a b : V} : Same a b ↔ sameV a b = true := (same_iff a b).trans ⟨fun q => q.elim id fun q => q ▸ sameV_refl a, .inl⟩
-theorem any_same {k : V} {seen : List V} : (∃ x ∈ seen, Same k x) ↔ seen.any (sameV k) = true := by simp only [same_v, List.any_eq_true]
+theorem any_same {k : V} {seen : List V} : (∃ x ∈ seen, KeyEq k x) ↔ seen.any (keyEq k) = true := by simp only [keyEq_iff, List.any_eq_true]
 theorem firsts_iff {l r} : ∀ {seen}, Firsts seen l r ↔ r = chainKeys seen l := by
   induction l generalizing r with
   | nil => exact fun {_} => ⟨fun h => (by cases h; rfl), fun h => (by subst h; exact .nil)⟩
   | cons k l ih =>
     intro seen; unfold chainKeys
-    by_cases q : ∃ x ∈ seen, Same k x
+    by_cases q : ∃ x ∈ seen, KeyEq k x
     · rw [if_pos (any_same.1 q)]; exact ⟨fun h => (by cases h with | again _ h => exact ih.1 h | first p _ => exact absurd q p), fun h => .again q (ih.2 h)⟩
     · rw [if_neg fun p => q (any_same.2 p)]; exact ⟨fun h => (by cases h with | again p _ => exact absurd p q | first _ h => rw [ih.1 h]), fun h => (by subst h; exact .first q (ih.2 rfl))⟩
 

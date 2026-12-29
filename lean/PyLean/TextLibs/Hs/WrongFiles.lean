@@ -26,6 +26,15 @@ theorem colorize_wrong4 : ¬ColorizeL (fun a => do if (← readP a.1 "requestlin
 theorem colorize_wrong5 : ¬ColorizeL (fun a => faked (isAttr "path") (.ok (st "")) (colorize a)) := colorize_wrong (.int 200) "GET / HTTP/1.1" (by decide +kernel)
 /-- A code that int() refuses is an error. -/
 theorem colorize_wrong6 : ¬ColorizeL (fun a => if a.2.1 = st "x" then raise (valueX []) else colorize a) := colorize_wrong (st "x") "GET / HTTP/1.1" (by decide +kernel)
+/-- A line that is no text: what translate() gives is asked for its split(), and None has none. -/
+def coOW (more : List (String × List A)) : World := slW [("requestline", o 4), ("_control_char_table", .ok tableV), ("path", .ok (st "<p>")), ("reset", .ok (st "<r>")), ("size", .ok (st "<z>")), ("status_ok", .ok (st "<2>")), ("status_server_error", .ok (st "<5>"))] more
+theorem colorize_wrongO {p : V × V × V × V → M V} (more code) (d : look [] (p (coA code) (coOW more) s0) ≠ look [] (colorize (coA code) (coOW more) s0)) : ¬ColorizeL p := not_obeys (f := colorize) (fun _ _ _ _ => colorize_iff) [] _ _ s0 d
+theorem colorize_wrong7 : ¬ColorizeL (fun a => tryX (colorize a) ["AttributeError"] fun _ => return st "\"None\" <2>200 <z>-<r>") := colorize_wrongO [("translate", [.ok .none])] (.int 200) (by decide +kernel)
+/-- The object has its own split(), and its three parts are coloured. -/
+theorem colorize_wrong8 : ¬ColorizeL (fun a => skip "split" (colorize a)) := colorize_wrongO [("translate", [o 5]), ("split", [.ok (listV [st "a", st "b", st "c"])])] (.int 200) (by decide +kernel)
+theorem colorize_wrong9 : ¬ColorizeL (fun a => faked (isAttr "path") (.ok (st "")) (colorize a)) := colorize_wrongO [("translate", [o 5]), ("split", [.ok (listV [st "a", st "b", st "c"])]), ("len", [.ok (.int 3)])] (.int 200) (by decide +kernel)
+/-- A code that is a float has no colour. -/
+theorem colorize_wrong10 : ¬ColorizeL (fun a => if (fltOf a.2.1).isSome = true then faked (isAttr "status_server_error") (.ok (st "")) (colorize a) else colorize a) := colorize_wrongO [("translate", [.ok (st "x")]), ("format", [.ok (st "500.0")])] (fltV (Binary64.F64.ofInt 500)) (by decide +kernel)
 
 def LogMessageL (p : LogArgs → M V) : Prop := Obeys LogMessageAt p
 def lmW (info err : A) : World := slW [("_log_request_info", info), ("_log_is_error", err), ("_control_char_table", .ok tableV), ("stderr", o 3), ("http_server", o 4), ("error", .ok (st "<e>")), ("reset", .ok (st "<r>")), ("timestamp", .ok (st "<t>"))]
@@ -43,6 +52,12 @@ theorem logMessage_wrong5 : ¬LogMessageL (fun a => logMessage (a.1, a.2.1, a.2.
 /-- The control characters go to the terminal as they are. -/
 theorem logMessage_wrong6 : ¬LogMessageL (fun a => giving "write" (fun _ => [st "<t>h - - [d]<r> \x1b\n"]) (logMessage a)) := logMessage_wrong [st "\x1b"] (.error AE) (.error AE) (by decide +kernel)
 theorem logMessage_wrong7 : ¬LogMessageL (fun a => passes "TypeError" (logMessage a)) := logMessage_wrong [] (.error AE) (.error AE) (by decide +kernel)
+/-- `%d` takes ints only. -/
+theorem logMessage_wrongD {p : LogArgs → M V} (l) (d : look [] (p (k0, me1, st "%d", l) (lmW (.error AE) (.error AE)) s0) ≠ look [] (logMessage (k0, me1, st "%d", l) (lmW (.error AE) (.error AE)) s0)) : ¬LogMessageL p := not_obeys (f := logMessage) (fun _ _ _ _ => logMessage_iff) [] _ _ s0 d
+theorem logMessage_wrong8 : ¬LogMessageL (fun a => if (a.2.2.2.any fun v => (fltOf v).isSome) = true then raise (typeX (cs "%d format: a real number is required, not float")) else logMessage a) := logMessage_wrongD [fltV (Binary64.F64.ofBits 4612811918334230528)] (by decide +kernel)
+/-- -2.5 is -3. -/
+theorem logMessage_wrong9 : ¬LogMessageL (fun a => logMessage (a.1, a.2.1, a.2.2.1, a.2.2.2.map fun v => match numQ v with | some q => .int q.floor | none => v)) := logMessage_wrongD [fltV (Binary64.F64.ofBits 13836183955189006336)] (by decide +kernel)
+theorem logMessage_wrong10 : ¬LogMessageL (fun a => passes "ValueError" (logMessage a)) := logMessage_wrongD [fltV (Binary64.F64.ofBits 9221120237041090560)] (by decide +kernel)
 
 /-! ### __init__, do_GET, do_HEAD, copyfile, _send_extra_response_headers -/
 def SimpleInitL (p : V × SimpleArgs → M V) : Prop := Obeys SimpleInitAt p
@@ -85,6 +100,9 @@ theorem sendExtra_wrong3 : ¬SendExtraL (fun a => noKw "send_header" (sendExtra 
 /-- One header of each name -/
 theorem sendExtra_wrong4 : ¬SendExtraL (fun a => faked (isAttr "extra_response_headers") (.ok (V.list [two' "a"])) (sendExtra a)) := sendExtra_wrong [] [two' "a", two' "a"] (by decide +kernel)
 theorem sendExtra_wrong5 : ¬SendExtraL (fun a => passes "AttributeError" (sendExtra a)) := sendExtra_wrong [] [V.list [.int 5, st "v"]] (by decide +kernel)
+/-- The names are compared by `is` and by type: 1.0 is another name than 1. -/
+theorem sendExtra_wrong6 : ¬SendExtraL (fun a => do if (← readP a.2 "extra_response_headers") ≠ .none then do let d ← lowSet a.1 (← iterM (← readP a.2 "_default_response_headers")); extras a.1 a.2 (d.map fun x => if (fltOf x).isSome = true then .none else x) (← iterM (← readP a.2 "extra_response_headers")) else return .none) :=
+  not_obeys (f := sendExtra) (fun _ _ _ _ => sendExtra_iff) [] (k0, me1) (slW [("_default_response_headers", .ok (V.list [V.list [.obj 5, st "v"]])), ("extra_response_headers", .ok (V.list [V.list [.obj 6, st "v"]]))] [("lower", [.ok (fltV (Binary64.F64.ofInt 1)), .ok (.int 1)])]) s0 (by decide +kernel)
 
 /-! ### translate_path, guess_type -/
 def TranslatePathL (p : V × V → M V) : Prop := Obeys TranslatePathAt p
@@ -173,4 +191,8 @@ theorem sendHead_wrong9 : ¬SendHeadL (fun o => giving "send_response" (fun l =>
 theorem sendHead_wrong10 : ¬SendHeadL (fun o => faked (isAttr "index_pages") (.ok (V.list [st "i"])) (sendHead o)) := sendHead_wrong (shdW "/d/a/" "/a/" yes [no, yes]) (by decide +kernel)
 /-- The redirection loses its slash. -/
 theorem sendHead_wrong11 : ¬SendHeadL (fun o => reArg "urllib.parse.urlunsplit" (fun _ => [V.list (List.replicate 5 (st "/x"))]) (sendHead o)) := sendHead_wrong (shdW "/d/a" "/a" yes []) (by decide +kernel)
+/-- A text has no member 6, whatever its length is. -/
+theorem sendHead_wrong12 : ¬SendHeadL (fun o => retold (fun _ => cs "string indices must be integers, not 'str'") (sendHead o)) := sendHead_wrong (shdW "/d/a" "/a" no [] [no] (.ok (st "ab"))) (by decide +kernel)
+/-- `fs[5]` -/
+theorem sendHead_wrong13 : ¬SendHeadL (fun o => giving "send_header" (fun l => if l = [st "Content-Length", st "g"] then [st "Content-Length", st "f"] else l) (sendHead o)) := sendHead_wrong (shdW "/d/a" "/a" no [] [no] (.ok (st "abcdefgh"))) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Hs

@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Dt.CasesWrong
+import PyLean.TextLibs.Ut.Nums
 
 /-! Lib/unittest/case.py, CPython 3.15.2: what the models of this directory share. The frame is that of Pdb/Out.lean: each call of the outside is written down with its arguments, may give or raise anything, and may change the attributes. `getattr` is the reading of an attribute of another object, `()` the call of an object, `bool` the question for the truth of an object that is known by identity only. -/
 
@@ -36,13 +36,17 @@ theorem held_iff {β : Type} {s : S} {n e} {y : R β} {K} {k : V → S → R β}
   | some v => exact ⟨fun l => (h v).1 (l.2 v rfl), fun l => ⟨fun q => (by cases q), fun _ q => by cases q; exact (h v).2 l⟩⟩
 /-- An attribute that a class does not have -/
 def noClassAttr (c : T) (n : String) : X := builtinX "AttributeError" [] (cs "type object '" ++ cut100 c ++ cs "' has no attribute '" ++ cs n ++ cs "'")
-/-- `bool(v)` of a value: a tuple with a member is true, whatever this is; bytes are true when there are any. -/
+/-- `bool(v)` of a value: a tuple with a member is true, whatever this is; bytes are true when there are any, and a float when it is no zero (a nan is true). -/
 def _root_.PyLean.TextLibs.Pdb.Out.V.tru : V → Bool
   | .cons _ _ => true
   | .dict (.dict l) => decide (l ≠ .nil)
   | .dict (.cons (.meth _) (.cons (.str t) .nil)) => decide (t ≠ [])
+  | .dict (.cons (.meth b) (.cons (.int n) .nil)) => if b = cs "float" then !(Binary64.F64.ofBits n.toNat).isZero else true
   | .dict (.cons (.int _) (.cons (.int _) (.cons v .nil))) => decide (v ≠ .nil ∧ v ≠ .dict .nil)
   | v => v.truth
+theorem fltV_tru (x : Binary64.F64) : (fltV x).tru = !x.isZero := by
+  have h := fltOf_fltV x; unfold fltOf fltV at h; simp only [if_true, Option.some.injEq] at h
+  show (if cs "float" = cs "float" then !(Binary64.F64.ofBits (x.bits : Int).toNat).isZero else true) = _; rw [if_pos rfl, h]
 
 /-- `bool(v)`: an object is asked. -/
 def truthM : V → M Bool

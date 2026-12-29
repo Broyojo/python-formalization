@@ -32,6 +32,11 @@ theorem formatSize_wrong6 : ¬FormatSizeL (fun a => match numV a.1 with | some z
 /-- KiB from 1024 on -/
 theorem formatSize_wrong7 : ¬FormatSizeL (fun a => match numV a.1 with | some z => if below 1024 z = true then formatSize a else lessM z fun z => sized a.2 ["KiB", "MiB", "GiB", "TiB"] z | none => formatSize a) := formatSize_wrong (.int 10239, .bool false) (aW) (by decide +kernel)
 theorem formatSize_wrong8 : ¬FormatSizeL (fun a => passes "OverflowError" (formatSize a)) := formatSize_wrong (.int (10 ^ 330), .bool false) (aW) (by decide +kernel)
+/-- `type(sign) is float or sign`: 0.0 is true. -/
+theorem formatSize_wrong9 : ¬FormatSizeL (fun a => if (fltOf a.2).isSome = true then formatSize (a.1, .bool true) else formatSize a) := formatSize_wrong (.int 5, fltV (F64.zero false)) (aW) (by decide +kernel)
+/-- A nan is false. -/
+theorem formatSize_wrong10 : ¬FormatSizeL (fun a => match fltOf a.2 with | some x => formatSize (a.1, .bool (F64.lt (F64.zero false) x.abs)) | none => formatSize a) := formatSize_wrong (.int 5, fltV (F64.ofBits 9221120237041090560)) (aW) (by decide +kernel)
+theorem formatSize_wrong11 : ¬FormatSizeL (fun a => if a.1 = .dict .nil then return .none else formatSize a) := formatSize_wrong (.dict .nil, .none) (aW) (by decide +kernel)
 
 def StatInitL (p : V × V × V × V → M V) : Prop := Obeys StatInitAt p
 theorem statInit_wrong {p : V × V × V × V → M V} (a w) (d : look [] (p a w s0) ≠ look [] (statInit a w s0)) : ¬StatInitL p := not_obeys (f := statInit) (fun _ _ _ _ => statInit_iff) [] a w s0 d

@@ -234,6 +234,15 @@ def hashWorld : World := goW ok (o 8) no (name := .obj 76) (dict := .dict (V.lis
 theorem getOriginal_wrong9 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with noHash := fun _ => none }, a.2)) := not_obeys (f := getOriginalA) (fun _ _ _ _ => getOriginal_iff) clNs (kh, me1, .obj 2) hashWorld ab (by decide +kernel)
 /-- The name of the type without its module -/
 theorem getOriginal_wrong10 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with full := a.1.name }, a.2)) := not_obeys (f := getOriginalA) (fun _ _ _ _ => getOriginal_iff) clNs (kh, me1, .obj 2) hashWorld ab (by decide +kernel)
+/-- (True,) is not found under the key (1,): members of other types are not the same. -/
+theorem getOriginal_wrong11 : ¬GetOriginalL (fun a => do match ← readP a.2.1 "attribute" with | .cons (.bool _) _ => raise (typeX (cs "attribute name must be string, not 'tuple'")) | _ => getOriginalA a) :=
+  getOriginal_wrong (goW ok (o 8) no (name := V.list [.bool true]) (dict := .dict (V.list [V.list [V.list [.int 1], .int 5]]))) (by decide +kernel)
+/-- The float 1.0 is not found under the key 1. -/
+theorem getOriginal_wrong12 : ¬GetOriginalL (fun a => do if (fltOf (← readP a.2.1 "attribute")).isSome = true then raise (typeX (cs "attribute name must be string, not 'float'")) else getOriginalA a) :=
+  getOriginal_wrong (goW ok (o 8) no (name := fltV (Binary64.F64.ofBits 4607182418800017408)) (dict := .dict (V.list [V.list [.int 1, .int 5]]))) (by decide +kernel)
+/-- A __dict__ that is a text has no members at all. -/
+theorem getOriginal_wrong13 : ¬GetOriginalL (fun a => retold (fun _ => cs "'str' object is not subscriptable") (getOriginalA a)) := getOriginal_wrong (goW ok (o 8) no (dict := st "ab")) (by decide +kernel)
+theorem getOriginal_wrong14 : ¬GetOriginalL (fun a => do let _ ← getOriginalA a; return V.list [st "a", .bool true]) := getOriginal_wrong (goW ok (o 8) no (name := .int (-1)) (dict := st "ab")) (by decide +kernel)
 def PaStartL (p : V → M V) : Prop := Obeys PaStartAt p
 theorem paStart_law : PaStartL paStart := obeys fun _ _ _ _ => paStart_iff
 def ssW (r : A) : World := ckW [("__enter__", o 5), ("__exit__", o 6), ("_active_patches", o 7), ("append", o 8), ("remove", o 9)] [(.obj 5, o 10), (.obj 6, o 11), (.obj 9, r)]

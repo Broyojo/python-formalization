@@ -9,16 +9,15 @@ open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
 
 /-! ### sendmail -/
-/-- Two members of a tuple, or two keys, that are equal: numbers by their value, instances of a subclass of str as their text, tuples member by member, other objects by what they are -/
-def sameIn (k : Kinds) : V → V → Bool
-  | .cons a l, .cons b m => sameIn k a b && sameIn k l m
-  | a, b => decide (k.see a = k.see b) || ((numOf a).isSome && decide (numOf a = numOf b))
-/-- Two keys of a dict that are equal; an instance of a subclass of tuple is the tuple. -/
-def sameKey (k : Kinds) (a b : V) : Bool := sameIn k (k.see a) (k.see b)
+/-- Two keys of a dict that are equal; an instance of a subclass of str or tuple is the text or tuple in it. -/
+def sameKey (k : Kinds) (a b : V) : Bool := keyEq (k.key a) (k.key b)
+def SameKey (k : Kinds) (a b : V) : Prop := KeyEq (k.key a) (k.key b)
+theorem sameKey_iff {k a b} : SameKey k a b ↔ sameKey k a b = true := keyEq_iff
 def putKey (k : Kinds) (a v : V) : List (V × V) → List (V × V) | [] => [(a, v)] | (b, u) :: l => if sameKey k b a = true then (b, v) :: l else (b, u) :: putKey k a v l
 /-- `d[a] = v`: an entry that is there keeps its key and its place. -/
-def PutKey (k : Kinds) (a v : V) (d e : List (V × V)) : Prop := (∀ l b u r, d = l ++ (b, u) :: r → sameKey k b a = true → (∀ p ∈ l, sameKey k p.1 a = false) → e = l ++ (b, v) :: r) ∧ ((∀ p ∈ d, sameKey k p.1 a = false) → e = d ++ [(a, v)])
-theorem putKey_iff {k a v} : ∀ {d e}, PutKey k a v d e ↔ e = putKey k a v d
+def PutKey (k : Kinds) (a v : V) (d e : List (V × V)) : Prop := (∀ l b u r, d = l ++ (b, u) :: r → SameKey k b a → (∀ p ∈ l, ¬SameKey k p.1 a) → e = l ++ (b, v) :: r) ∧ ((∀ p ∈ d, ¬SameKey k p.1 a) → e = d ++ [(a, v)])
+def PutKey0 (k : Kinds) (a v : V) (d e : List (V × V)) : Prop := (∀ l b u r, d = l ++ (b, u) :: r → sameKey k b a = true → (∀ p ∈ l, sameKey k p.1 a = false) → e = l ++ (b, v) :: r) ∧ ((∀ p ∈ d, sameKey k p.1 a = false) → e = d ++ [(a, v)])
+theorem putKey_is {k a v} : ∀ {d e}, PutKey0 k a v d e ↔ e = putKey k a v d
   | [], e => ⟨fun h => h.2 (by simp), fun h => ⟨fun l _ _ _ q => (by cases l <;> cases q), fun _ => h⟩⟩
   | (b, u) :: d, e => by
     unfold putKey; by_cases q : sameKey k b a = true
@@ -29,7 +28,7 @@ theorem putKey_iff {k a v} : ∀ {d e}, PutKey k a v d e ↔ e = putKey k a v d
       · have := n (b, u) (by simp); rw [q] at this; cases this
     · rw [if_neg q]; constructor
       · intro h
-        have ih := (putKey_iff (d := d) (e := e.tail)).1 ⟨fun l b' u' r q' s n => by
+        have ih := (putKey_is (d := d) (e := e.tail)).1 ⟨fun l b' u' r q' s n => by
             rw [h.1 ((b, u) :: l) b' u' r (by rw [q']; rfl) s (fun p hp => (List.mem_cons.1 hp).elim (fun e => by rw [e]; simpa using q) (n p))]; rfl,
           fun n => by rw [h.2 fun p hp => (List.mem_cons.1 hp).elim (fun e => by rw [e]; simpa using q) (n p)]; rfl⟩
         have hd : e.head? = some (b, u) := by
@@ -48,11 +47,12 @@ theorem putKey_iff {k a v} : ∀ {d e}, PutKey k a v d e ↔ e = putKey k a v d
         | nil => cases hd
         | cons x e => cases hd; rw [← ih]; rfl
       · rintro rfl
-        have ih := (putKey_iff (k := k) (a := a) (v := v) (d := d)).2 rfl
+        have ih := (putKey_is (k := k) (a := a) (v := v) (d := d)).2 rfl
         refine ⟨fun l b' u' r q' s n => ?_, fun n => by rw [ih.2 fun p hp => n p (by simp [hp])]; rfl⟩
         cases l with
         | nil => cases q'; exact absurd s q
         | cons p l => cases q'; rw [ih.1 l b' u' r rfl s fun p hp => n p (by simp [hp])]; rfl
+theorem putKey_iff {k a v d e} : PutKey k a v d e ↔ e = putKey k a v d := by rw [← putKey_is]; unfold PutKey PutKey0; simp only [sameKey_iff, Bool.not_eq_true]
 /-- The dict d, made before, with the entries l in it now -/
 def errsV (d : V) (l : List (V × V)) : V := refill d (.dict (V.list (l.map fun p => V.list [p.1, p.2])))
 /-- `for each in to_addrs: ...`: what is refused, by its address -/

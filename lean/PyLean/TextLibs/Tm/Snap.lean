@@ -112,16 +112,9 @@ theorem filterTraces_iff {a w s y} : FilterTracesAt a w s y ↔ y = filterTraces
   · exact readP_iff fun _ _ => readP_iff fun _ _ => copy_iff fun _ _ => readP_iff fun _ _ => Iff.rfl
 
 /-! ### The two dicts of _group_by (:486-526): tracebacks by tuples, statistics by Traceback objects -/
-/-- Two keys that are the same: the same value, equal numbers, or tuples of such -/
-def SameKey : V → V → Prop | .cons a l, .cons b m => SameKey a b ∧ SameKey l m | a, b => Same a b
-def sameKey : V → V → Bool | .cons a l, .cons b m => sameKey a b && sameKey l m | a, b => sameV a b
-theorem sameKey_iff {a b : V} : SameKey a b ↔ sameKey a b = true := by
-  fun_induction sameKey a b with
-  | case1 a l b m h1 h2 => rw [SameKey, h1, h2, Bool.and_eq_true]
-  | case2 a b h => unfold SameKey; split; exact absurd rfl (h _ _ _ _ rfl); exact same_v
-def findIn (d : List (V × V)) (v : V) : Option V := match d with | [] => none | p :: d => if sameKey p.1 v = true then some p.2 else findIn d v
+def findIn (d : List (V × V)) (v : V) : Option V := match d with | [] => none | p :: d => if keyEq p.1 v = true then some p.2 else findIn d v
 /-- p is the first in d whose key is v. -/
-def FirstIn (d : List (V × V)) (v x : V) : Prop := ∃ a q b, d = a ++ (q, x) :: b ∧ (∀ p ∈ a, ¬SameKey p.1 v) ∧ SameKey q v
+def FirstIn (d : List (V × V)) (v x : V) : Prop := ∃ a q b, d = a ++ (q, x) :: b ∧ (∀ p ∈ a, ¬KeyEq p.1 v) ∧ KeyEq q v
 theorem firstIn_iff {v x} : ∀ {d}, FirstIn d v x ↔ findIn d v = some x
   | [] => ⟨fun ⟨a, _, _, e, _⟩ => (by cases a <;> cases e), fun q => (by cases q)⟩
   | p :: d => by
@@ -130,14 +123,14 @@ theorem firstIn_iff {v x} : ∀ {d}, FirstIn d v x ↔ findIn d v = some x
       constructor
       · rintro ⟨a, q, b, e, n, m⟩; cases a with
         | nil => cases e; rfl
-        | cons c a => cases e; exact absurd (sameKey_iff.2 h) (n _ (.head _))
-      · intro q; cases q; exact ⟨[], p.1, d, rfl, fun _ q => (by cases q), sameKey_iff.2 h⟩
+        | cons c a => cases e; exact absurd (keyEq_iff.2 h) (n _ (.head _))
+      · intro q; cases q; exact ⟨[], p.1, d, rfl, fun _ q => (by cases q), keyEq_iff.2 h⟩
     · next h =>
       rw [← firstIn_iff]; constructor
       · rintro ⟨a, q, b, e, n, m⟩; cases a with
-        | nil => cases e; exact absurd (sameKey_iff.1 m) h
+        | nil => cases e; exact absurd (keyEq_iff.1 m) h
         | cons c a => cases e; exact ⟨a, q, b, rfl, fun p i => n p (.tail _ i), m⟩
-      · rintro ⟨a, q, b, rfl, n, m⟩; exact ⟨p :: a, q, b, rfl, fun c i => by cases i with | head => exact fun q => h (sameKey_iff.1 q) | tail _ i => exact n c i, m⟩
+      · rintro ⟨a, q, b, rfl, n, m⟩; exact ⟨p :: a, q, b, rfl, fun c i => by cases i with | head => exact fun q => h (keyEq_iff.1 q) | tail _ i => exact n c i, m⟩
 /-- The traceback for the key v: the one that is kept, or else (also after a KeyError of the hash) a new one of the frames of m, which is kept -/
 def tbFor (k : Kinds) (m : M V) (v : V) (d : List (V × V)) : M (V × List (V × V)) :=
   let fresh : M (V × List (V × V)) := do let t ← call "Traceback" [← m]; match hashOf k v with | some e => raise (keyFail k v e) | none => return (t, d ++ [(v, t)])
@@ -240,9 +233,15 @@ theorem countS_iff {β : Type} {k tb size d w s} {y : R β} {K} {g : Stats → S
   exact attempt_iff (fun _ => foundS_iff) (fun _ _ => by simp only [bind_run, then_then]; exact on_iff fun _ _ => hashInt_iff fun _ _ => storeS_iff h) h
 
 /-! ### _group_by (:477-526) -/
-def isKey (key : V) (n : String) : M Bool := do truthM (← eqM key (st n))
-def IsKey {β : Type} (key : V) (n : String) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := Compared key (.str (cs n)) w s y fun r s => Truth r w s y K
-theorem isKey_iff {β : Type} {key n w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : IsKey key n w s y K ↔ y = Then (isKey key n w s) k := by unfold IsKey isKey; rw [bind_run, then_then]; exact compared_iff fun _ _ => truth_iff h
+/-- `key == n` for a text n: only an object is asked, and of the other values the text itself is equal. -/
+def isKey (key : V) (n : String) : M Bool := if isObj key = true then do truthM (← eqM key (st n)) else return decide (key = st n)
+def IsKey {β : Type} (key : V) (n : String) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := (isObj key = true → Compared key (.str (cs n)) w s y fun r s => Truth r w s y K) ∧
+  (¬isObj key = true → (key = .str (cs n) → K true s) ∧ (key ≠ .str (cs n) → K false s))
+theorem isKey_iff {β : Type} {key n w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : IsKey key n w s y K ↔ y = Then (isKey key n w s) k := by
+  unfold IsKey isKey; rw [ite_run, then_ite, bind_run, then_then]; refine if_iff (compared_iff fun _ _ => truth_iff h) ?_
+  by_cases e : key = .str (cs n)
+  · subst e; show _ ↔ y = k (decide (V.str (cs n) = V.str (cs n))) s; rw [decide_eq_true rfl]; exact ⟨fun l => (h _ _).1 (l.1 rfl), fun l => ⟨fun _ => (h _ _).2 l, fun q => absurd rfl q⟩⟩
+  · show _ ↔ y = k (decide (key = V.str (cs n))) s; rw [decide_eq_false e]; exact ⟨fun l => (h _ _).1 (l.2 e), fun l => ⟨fun q => absurd q e, fun _ => (h _ _).2 l⟩⟩
 /-- `key in (…)` -/
 def oneOf (key : V) : List String → M Bool | [] => return false | n :: l => do if (← isKey key n) = true then return true else oneOf key l
 def OneOf {β : Type} (key : V) (w : World) (y : R β) (K : Bool → S → Prop) : List String → S → Prop | [], s => K false s | n :: l, s => IsKey key n w s y fun b s => (b = true → K true s) ∧ (¬b = true → OneOf key w y K l s)
@@ -296,6 +295,38 @@ theorem groupB_iff {β : Type} {k key w} {y : R β} {K} {g : Stats → S → R �
   | [], _, _, _ => h _ _
   | _ :: _, _, _, _ => by unfold GroupB groupB; simp only [bind_run, then_then]; exact unpackFour_iff fun _ _ _ _ _ => iter_iff fun _ _ => groupF_iff fun _ _ _ => groupB_iff h
 def statsV (d : Stats) : V := .dict (V.list (d.map fun p => V.list [p.2.1, p.2.2]))
+/-- The members of a tuple by their number -/
+def lengthV : V → Nat | .cons _ l => lengthV l + 1 | _ => 0
+/-- l are the members behind the first. -/
+def restX (l : V) : X := typeX (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num (lengthV l + 1) ++ cs ")"))
+/-- `'… %r' % key`: a tuple on the right, also of a subclass, gives its members, and one is needed. A tuple itself is none of the names, so only an object comes here with one. -/
+def keyText (k : Kinds) (key : V) : M T := match k.see key with
+  | .cons a .nil => reprM a
+  | .nil => raise (typeX (cs "not enough arguments for format string (got 0)"))
+  | .cons a l => do let _ ← reprM a; raise (restX l)
+  | _ => reprM key
+def KeyText {β : Type} (k : Kinds) (key : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop :=
+  (k.see key = .nil → y = (.error (typeX (cs "not enough arguments for format string (got 0)")), s)) ∧
+  (∀ a l, k.see key = .cons a l → Repr a w s y fun t s => (l = .nil → K t s) ∧ (¬l = .nil → y = (.error (typeX (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num (lengthV l + 1) ++ cs ")"))), s))) ∧
+  (k.see key ≠ .nil → (∀ a l, k.see key ≠ .cons a l) → Repr key w s y K)
+theorem keyText_iff {β : Type} {k key w s} {y : R β} {K} {g : T → S → R β} (h : ∀ v s, K v s ↔ y = g v s) : KeyText k key w s y K ↔ y = Then (keyText k key w s) g := by
+  unfold KeyText keyText
+  have o : ∀ v : V, v ≠ .nil → (∀ a l, v ≠ .cons a l) → (((v = .nil → y = (.error (typeX (cs "not enough arguments for format string (got 0)")), s)) ∧
+      (∀ a l, v = .cons a l → Repr a w s y fun t s => (l = .nil → K t s) ∧ (¬l = .nil → y = (.error (typeX (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num (lengthV l + 1) ++ cs ")"))), s))) ∧ (v ≠ .nil → (∀ a l, v ≠ .cons a l) → Repr key w s y K)) ↔ y = Then (reprM key w s) g) :=
+    fun v a b => ⟨fun l => (repr_iff h).1 (l.2.2 a b), fun l => ⟨fun q => absurd q a, fun _ _ q => absurd q (b _ _), fun _ _ => (repr_iff h).2 l⟩⟩
+  cases k.see key with
+  | nil => exact ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun _ _ q => (by cases q), fun q => absurd rfl q⟩⟩
+  | cons a l =>
+    refine Iff.trans ⟨fun g => g.2.1 a l rfl, fun g => ⟨fun q => (by cases q), fun _ _ q => (by cases q; exact g), fun _ q => absurd rfl (q a l)⟩⟩ ?_
+    by_cases e : l = .nil
+    · subst e; exact repr_iff fun _ _ => Iff.trans ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun q => absurd rfl q⟩⟩ (h _ _)
+    · have : (match V.cons a l with
+          | .cons a .nil => reprM a
+          | .nil => raise (typeX (cs "not enough arguments for format string (got 0)"))
+          | .cons a l => do let _ ← reprM a; raise (restX l)
+          | _ => reprM key : M T) = (do let _ ← reprM a; raise (restX l)) := by cases l <;> first | rfl | exact absurd rfl e
+      rw [this, bind_run, then_then]; exact repr_iff fun _ _ => ⟨fun l => l.2 e, fun l => ⟨fun q => absurd q e, fun _ => l⟩⟩
+  | _ => exact o _ (by simp) (by simp)
 /-- Behind the checks: stats, a new dict, is made, and then the truth of cumulative is asked once more. -/
 def groupRun (k : Kinds) (o key cum : V) : M V := do
   let r ← newM 0 .nil
@@ -313,17 +344,17 @@ def groupBy (a : Kinds × V × V × V) : M V := do
   let (k, o, key, cum) := a
   if (← oneOf key ["traceback", "filename", "lineno"]) = true then do
     if (← truthM cum) = true then do
-      if (← oneOf key ["lineno", "filename"]) = true then groupRun k o key cum else do let t ← reprM key; raise (valueX (cs "cumulative mode cannot by used with key type " ++ t))
+      if (← oneOf key ["lineno", "filename"]) = true then groupRun k o key cum else do let t ← keyText k key; raise (valueX (cs "cumulative mode cannot by used with key type " ++ t))
     else groupRun k o key cum
   else do let t ← reprM key; raise (valueX (cs "unknown key_type: " ++ t))
 def GroupByAt (a : Kinds × V × V × V) (w : World) (s : S) (y : R V) : Prop := OneOf a.2.2.1 w y (fun b s =>
   (b = true → Truth a.2.2.2 w s y fun c s =>
-    (c = true → OneOf a.2.2.1 w y (fun b s => (b = true → GroupRun a.1 a.2.1 a.2.2.1 a.2.2.2 w s y) ∧ (¬b = true → Repr a.2.2.1 w s y fun t s => y = (.error (valueX (cs "cumulative mode cannot by used with key type " ++ t)), s))) ["lineno", "filename"] s) ∧
+    (c = true → OneOf a.2.2.1 w y (fun b s => (b = true → GroupRun a.1 a.2.1 a.2.2.1 a.2.2.2 w s y) ∧ (¬b = true → KeyText a.1 a.2.2.1 w s y fun t s => y = (.error (valueX (cs "cumulative mode cannot by used with key type " ++ t)), s))) ["lineno", "filename"] s) ∧
     (¬c = true → GroupRun a.1 a.2.1 a.2.2.1 a.2.2.2 w s y)) ∧
   (¬b = true → Repr a.2.2.1 w s y fun t s => y = (.error (valueX (cs "unknown key_type: " ++ t)), s))) ["traceback", "filename", "lineno"] s
 theorem groupBy_iff {a w s y} : GroupByAt a w s y ↔ y = groupBy a w s := by
   unfold GroupByAt groupBy; simp only [bind_run, ite_run]
-  exact oneOf_iff fun _ _ => if_iff (truth_iff fun _ _ => if_iff (oneOf_iff fun _ _ => if_iff groupRun_iff (repr_iff fun _ _ => Iff.rfl)) groupRun_iff) (repr_iff fun _ _ => Iff.rfl)
+  exact oneOf_iff fun _ _ => if_iff (truth_iff fun _ _ => if_iff (oneOf_iff fun _ _ => if_iff groupRun_iff (keyText_iff fun _ _ => Iff.rfl)) groupRun_iff) (repr_iff fun _ _ => Iff.rfl)
 
 /-! ### statistics, compare_to, take_snapshot (:528-560) -/
 def statistics (a : V × V × Option V) : M V := do

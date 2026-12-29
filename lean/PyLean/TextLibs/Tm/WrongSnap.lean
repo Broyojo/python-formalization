@@ -102,6 +102,11 @@ theorem groupBy_wrong12 : ¬GroupByL (fun a => do let r ← groupBy a; return re
 theorem groupBy_wrong13 : ¬GroupByL (fun a => onAnswer inner (groupBy a)) := groupBy_wrong (gb (st "lineno")) (gW) (by decide +kernel)
 /-- The truth of cumulative is asked once. -/
 theorem groupBy_wrong14 : ¬GroupByL (fun a => do let b ← truthM a.2.2.2; groupBy (a.1, a.2.1, a.2.2.1, .bool b)) := groupBy_wrong (gb (st "lineno") (.obj 7)) (gW [] [("bool", [yes, no])]) (by decide +kernel)
+/-- `'… %r' % (key_type,)`: the key of a subclass of tuple is written as a tuple. -/
+theorem groupBy_wrong15 : ¬GroupByL (fun a => groupBy ({ a.1 with base := fun _ => none }, a.2)) := groupBy_wrong ({ k0 with base := fun _ => some (V.list [.int 1]) }, me1, .obj 7, .bool true) (gW [] [("==", [yes, no, no])]) (by decide +kernel)
+theorem groupBy_wrong16 : ¬GroupByL (fun a => groupBy ({ a.1 with base := fun _ => some (V.list [.int 1]) }, a.2)) := groupBy_wrong ({ k0 with base := fun _ => some (V.list [.int 1, .int 2]) }, me1, .obj 7, .bool true) (gW [] [("==", [yes, no, no])]) (by decide +kernel)
+/-- The frames are found by their types too: (1.0,) is another key than (1,). -/
+theorem groupBy_wrong17 : ¬GroupByL (fun a => do let r ← groupBy a; let _ ← call "Traceback" [V.list [.int 0]]; return r) := groupBy_wrong (gb (st "traceback")) (gW [("_traces", .ok (V.list [V.list [.int 0, .int 1, V.list [.int 1], .int 1], V.list [.int 0, .int 1, V.list [fltV (F64.ofBits 4607182418800017408)], .int 1]]))]) (by decide +kernel)
 
 def StatisticsL (p : V × V × Option V → M V) : Prop := Obeys StatisticsAt p
 theorem statistics_wrong {p : V × V × Option V → M V} (a w) (d : look [] (p a w s0) ≠ look [] (statistics a w s0)) : ¬StatisticsL p := not_obeys (f := statistics) (fun _ _ _ _ => statistics_iff) [] a w s0 d

@@ -35,18 +35,19 @@ def cutM (l : List V) (p : V × V × V) : M (List V) :=
   else return sliceL l (endOf p.1).val (endOf p.2.1).val ((endOf p.2.2).val.getD 1)
 /-- The members r as the kind of sequence that v is -/
 def likeV (v : V) (r : List V) : V := match v with | .str _ => .str (r.flatMap fun x => match x with | .str t => t | _ => []) | v => if isTuple v = true then V.list r else listV r
-def indexX (v i : V) : X := match v with
-  | .str _ => typeX (cs "string indices must be integers, not '" ++ (kindName i ++ cs "'"))
-  | v => typeX ((if isTuple v = true then cs "tuple" else cs "list") ++ (cs " indices must be integers or slices, not " ++ kindName i))
+/-- c is the name of the type of the index. -/
+def indexX (v : V) (c : T) : X := match v with
+  | .str _ => typeX (cs "string indices must be integers, not '" ++ (cut200 c ++ cs "'"))
+  | v => typeX ((if isTuple v = true then cs "tuple" else cs "list") ++ (cs " indices must be integers or slices, not " ++ cut200 c))
 /-- An index that no Py_ssize_t holds has another text. -/
 def outAt (v : V) (i : Int) : X := if -9223372036854775808 ≤ i ∧ i ≤ 9223372036854775807 then outOf v else builtinX "IndexError" ["LookupError"] (cs "cannot fit 'int' into an index-sized integer")
-def getM (v i : V) : M V := match partsV v with
+def getK (c : Kinds) (v i : V) : M V := match partsV v with
   | none => if plain v = true then raise (subX v) else call "[]" [v, i]
   | some l => match slicePts i with
     | some p => do let r ← cutM l p; return likeV v r
     | none => match numOf i with
       | some i => (match (if i < 0 then (if i + l.length < 0 then none else l[(i + l.length).toNat]?) else l[i.toNat]?) with | some x => return x | none => raise (outAt v i))
-      | none => if plain i = true ∨ (inner i).members.isSome = true then raise (indexX v i) else raise badShape
+      | none => raise (indexX v (c.of i))
 def Cut {β : Type} (l : List V) (p : V × V × V) (s : S) (y : R β) (K : List V → Prop) : Prop :=
   (endOf p.2.2 = .bad → y = (.error endX, s)) ∧ (endOf p.2.2 = .at 0 → y = (.error (builtinX "ValueError" [] (cs "slice step cannot be zero")), s)) ∧
   (∀ c, (endOf p.2.2 = .none ∧ c = 1) ∨ (endOf p.2.2 = .at c ∧ c ≠ 0) → (endOf p.1 = .bad ∨ endOf p.2.1 = .bad → y = (.error endX, s)) ∧ (¬(endOf p.1 = .bad ∨ endOf p.2.1 = .bad) → K (sliceL l (endOf p.1).val (endOf p.2.1).val c)))
@@ -68,27 +69,13 @@ theorem cut_iff {β : Type} {l p s w} {y : R β} {K} {k : List V → S → R β}
         rw [if_neg (by simp [End.isBad]), if_neg (by simpa [End.val] using z)]; rfl
       rw [e]
       exact ⟨fun g => (r c).1 (g.2.2 c (.inr ⟨rfl, z⟩)), fun g => ⟨fun q => (by cases q), fun q => (by cases q; exact absurd rfl z), fun d q => by rcases q with ⟨q, _⟩ | ⟨q, _⟩ <;> cases q; exact (r c).2 g⟩⟩
-/-- For the members l: i from 0 on, or from the end when it is negative -/
-def Place (l : List V) (i : Int) (j : Nat) : Prop := (0 ≤ i ∧ i = j) ∨ (i < 0 ∧ i + l.length = j)
-def GetM {β : Type} (v i : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop :=
+def GetK {β : Type} (c : Kinds) (v i : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop :=
   (partsV v = none → (plain v = true → y = (.error (subX v), s)) ∧ (¬plain v = true → On (w.ask "[]" [v, i] s) y K)) ∧
   (∀ l, partsV v = some l → (∀ p, slicePts i = some p → Cut l p s y fun r => K (likeV v r) s) ∧
-    (slicePts i = none → (∀ n, numOf i = some n → (∀ j x, Place l n j → l[j]? = some x → K x s) ∧ ((¬∃ (j : Nat) (x : V), Place l n j ∧ l[j]? = some x) → y = (.error (outAt v n), s))) ∧
-      (numOf i = none → (plain i = true ∨ (inner i).members.isSome = true → y = (.error (indexX v i), s)) ∧ (¬(plain i = true ∨ (inner i).members.isSome = true) → y = (.error badShape, s)))))
-def placed (l : List V) (i : Int) : Option V := if i < 0 then (if i + l.length < 0 then none else l[(i + l.length).toNat]?) else l[i.toNat]?
-theorem placed_iff {l : List V} {i : Int} {x : V} : (∃ j, Place l i j ∧ l[j]? = some x) ↔ placed l i = some x := by
-  unfold Place placed
-  constructor
-  · rintro ⟨j, ⟨h, e⟩ | ⟨h, e⟩, q⟩
-    · rw [if_neg (by omega), show i.toNat = j by omega]; exact q
-    · rw [if_pos h, if_neg (by omega), show (i + l.length).toNat = j by omega]; exact q
-  · intro q; split at q
-    · split at q
-      · cases q
-      · exact ⟨_, .inr ⟨‹_›, by omega⟩, q⟩
-    · exact ⟨_, .inl ⟨by omega, by omega⟩, q⟩
-theorem get_iff {β : Type} {v i w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : GetM v i w s y K ↔ y = Then (getM v i w s) k := by
-  unfold GetM getM; cases partsV v with
+    (slicePts i = none → (∀ n, numOf i = some n → (∀ j x, Spot l.length n j → l[j]? = some x → K x s) ∧ ((¬∃ (j : Nat) (x : V), Spot l.length n j ∧ l[j]? = some x) → y = (.error (outAt v n), s))) ∧
+      (numOf i = none → y = (.error (indexX v (c.of i)), s))))
+theorem getK_iff {β : Type} {c v i w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : GetK c v i w s y K ↔ y = Then (getK c v i w s) k := by
+  unfold GetK getK; cases partsV v with
   | none => refine Iff.trans ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun _ q => by cases q⟩⟩ ?_; dsimp only; rw [ite_run, then_ite]; exact if_iff Iff.rfl (on_iff h)
   | some l =>
     refine Iff.trans ⟨fun g => g.2 l rfl, fun g => ⟨fun q => (by cases q), fun _ q => by cases q; exact g⟩⟩ ?_
@@ -97,13 +84,17 @@ theorem get_iff {β : Type} {v i w s} {y : R β} {K} {k : V → S → R β} (h :
     | none =>
       refine Iff.trans ⟨fun g => g.2 rfl, fun g => ⟨fun _ q => (by cases q), fun _ => g⟩⟩ ?_
       dsimp only; cases numOf i with
-      | none => refine Iff.trans ⟨fun g => g.2 rfl, fun g => ⟨fun _ q => (by cases q), fun _ => g⟩⟩ ?_; dsimp only; rw [ite_run, then_ite]; exact if_iff Iff.rfl Iff.rfl
+      | none => refine Iff.trans ⟨fun g => g.2 rfl, fun g => ⟨fun _ q => (by cases q), fun _ => g⟩⟩ ?_; exact Iff.rfl
       | some n =>
         refine Iff.trans ⟨fun g => g.1 n rfl, fun g => ⟨fun _ q => (by cases q; exact g), fun q => by cases q⟩⟩ ?_
-        show _ ↔ y = Then ((match placed l n with | some x => return x | none => raise (outAt v n) : M V) w s) k
-        cases e : placed l n with
-        | some x => exact ⟨fun g => by obtain ⟨j, a, b⟩ := placed_iff.2 e; exact (h _ _).1 (g.1 j x a b), fun g => ⟨fun j x' a b => (by have := placed_iff.1 ⟨j, a, b⟩; rw [e] at this; cases this; exact (h _ _).2 g), fun n => absurd (let ⟨j, a, b⟩ := placed_iff.2 e; ⟨j, x, a, b⟩) n⟩⟩
-        | none => exact ⟨fun g => g.2 fun ⟨j, x, a, b⟩ => (by have := placed_iff.1 ⟨j, a, b⟩; rw [e] at this; cases this), fun g => ⟨fun j x a b => (by have := placed_iff.1 ⟨j, a, b⟩; rw [e] at this; cases this), fun _ => g⟩⟩
+        show _ ↔ y = Then ((match spot l n with | some x => return x | none => raise (outAt v n) : M V) w s) k
+        cases e : spot l n with
+        | some x => exact ⟨fun g => by obtain ⟨j, a, b⟩ := spot_iff.2 e; exact (h _ _).1 (g.1 j x a b), fun g => ⟨fun j x' a b => (by have := spot_iff.1 ⟨j, a, b⟩; rw [e] at this; cases this; exact (h _ _).2 g), fun n => absurd (let ⟨j, a, b⟩ := spot_iff.2 e; ⟨j, x, a, b⟩) n⟩⟩
+        | none => exact ⟨fun g => g.2 fun ⟨j, x, a, b⟩ => (by have := spot_iff.1 ⟨j, a, b⟩; rw [e] at this; cases this), fun g => ⟨fun j x a b => (by have := spot_iff.1 ⟨j, a, b⟩; rw [e] at this; cases this), fun _ => g⟩⟩
+/-- For an index that the body writes down: an int or a slice, so no name of a type is needed. -/
+def getM (v i : V) : M V := getK { name := fun _ => [] } v i
+def GetM {β : Type} (v i : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := GetK { name := fun _ => [] } v i w s y K
+theorem get_iff {β : Type} {v i w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : GetM v i w s y K ↔ y = Then (getM v i w s) k := getK_iff h
 
 /-! ### Traceback (:179-254) -/
 def noRevX (v : V) : X := typeX (cs "'" ++ (typeName v ++ cs "' object is not reversible"))
@@ -138,17 +129,17 @@ def MadeIn {β : Type} (c : String) (x : V) (w : World) (s : S) (y : R β) (K : 
 theorem madeIn_iff {β : Type} {c x w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : MadeIn c x w s y K ↔ y = Then (madeIn c x w s) k := by
   unfold MadeIn; rw [one_iff fun _ => noStop_iff]; exact on_iff h
 /-- `tuple(c(x) for x in self.n[index])` for a slice, and `c(self.n[index])` for another index -/
-def itemOf (n c : String) (a : V × V) : M V := do
-  if (← isA "isinstance" [a.2, cls "slice"]) = true then do return V.list (← eachM (madeIn c) (← iterM (← getM (← readP a.1 n) a.2)))
-  else do call c [← getM (← readP a.1 n) a.2]
-def ItemOf (n c : String) (a : V × V) (w : World) (s : S) (y : R V) : Prop := IsA "isinstance" [a.2, .meth (cs "slice")] w s y fun b s =>
-  (b = true → ReadP a.1 n w s y fun v s => GetM v a.2 w s y fun v s => Iter v w s y fun l s => EachAt (fun x s K => MadeIn c x w s y K) l s fun l s => y = (.ok (V.list l), s)) ∧
-  (¬b = true → ReadP a.1 n w s y fun v s => GetM v a.2 w s y fun v s => y = w.ask c [v] s)
+def itemOf (n c : String) (a : Kinds × V × V) : M V := do
+  if (← isA "isinstance" [a.2.2, cls "slice"]) = true then do return V.list (← eachM (madeIn c) (← iterM (← getK a.1 (← readP a.2.1 n) a.2.2)))
+  else do call c [← getK a.1 (← readP a.2.1 n) a.2.2]
+def ItemOf (n c : String) (a : Kinds × V × V) (w : World) (s : S) (y : R V) : Prop := IsA "isinstance" [a.2.2, .meth (cs "slice")] w s y fun b s =>
+  (b = true → ReadP a.2.1 n w s y fun v s => GetK a.1 v a.2.2 w s y fun v s => Iter v w s y fun l s => EachAt (fun x s K => MadeIn c x w s y K) l s fun l s => y = (.ok (V.list l), s)) ∧
+  (¬b = true → ReadP a.2.1 n w s y fun v s => GetK a.1 v a.2.2 w s y fun v s => y = w.ask c [v] s)
 theorem itemOf_iff {n c a w s y} : ItemOf n c a w s y ↔ y = itemOf n c a w s := by
   unfold ItemOf itemOf; simp only [bind_run, ite_run]
-  exact isA_iff fun _ _ => if_iff (readP_iff fun _ _ => get_iff fun _ _ => iter_iff fun _ _ => each_iff (F := fun x s K => MadeIn c x w s y K) (f := madeIn c) (fun _ _ _ _ => madeIn_iff) fun _ _ => Iff.rfl) (readP_iff fun _ _ => get_iff fun _ _ => Iff.rfl)
-def tbItem (a : V × V) : M V := itemOf "_frames" "Frame" a
-def TbItemAt (a : V × V) := ItemOf "_frames" "Frame" a
+  exact isA_iff fun _ _ => if_iff (readP_iff fun _ _ => getK_iff fun _ _ => iter_iff fun _ _ => each_iff (F := fun x s K => MadeIn c x w s y K) (f := madeIn c) (fun _ _ _ _ => madeIn_iff) fun _ _ => Iff.rfl) (readP_iff fun _ _ => getK_iff fun _ _ => Iff.rfl)
+def tbItem (a : Kinds × V × V) : M V := itemOf "_frames" "Frame" a
+def TbItemAt (a : Kinds × V × V) := ItemOf "_frames" "Frame" a
 /-- `x.m in self.n` -/
 def hasIn (m n : String) (a : V × V) : M V := do let x ← readP a.2 m; let l ← readP a.1 n; return .bool (← inM x l)
 def HasIn (m n : String) (a : V × V) (w : World) (s : S) (y : R V) : Prop := ReadP a.2 m w s y fun x s => ReadP a.1 n w s y fun l s => InAt x l w s y fun b s => y = (.ok (.bool b), s)
@@ -256,8 +247,8 @@ def TsInitAt (a : V × V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "Seq
 theorem tsInit_iff {a w s y} : TsInitAt a w s y ↔ y = tsInit a w s := by unfold TsInitAt tsInit; rw [bind_run]; exact on_iff fun _ _ => putAll_iff
 def tsLen (o : V) : M V := lenAt "_traces" o
 def TsLenAt (o : V) := LenAt "_traces" o
-def tsItem (a : V × V) : M V := itemOf "_traces" "Trace" a
-def TsItemAt (a : V × V) := ItemOf "_traces" "Trace" a
+def tsItem (a : Kinds × V × V) : M V := itemOf "_traces" "Trace" a
+def TsItemAt (a : Kinds × V × V) := ItemOf "_traces" "Trace" a
 def tsHas (a : V × V) : M V := hasIn "_trace" "_traces" a
 def TsHasAt (a : V × V) := HasIn "_trace" "_traces" a
 def tsEq (a : V × V) : M V := eqOn "_Traces" ["_traces"] a

@@ -45,13 +45,11 @@ theorem sized_iff {sign w s} {y : R V} : ∀ {l z}, Sized sign w s y l z ↔ y =
       refine Iff.trans ⟨fun l => l.1 i rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun _ q => by cases q⟩⟩ ?_
       unfold lessM quotM; dsimp only; rw [if_neg (by decide : ¬(1024 : Int) = 0), ite_run]; exact if_iff Iff.rfl sized_iff
     | flt x => exact Iff.trans ⟨fun l => l.2 x rfl, fun l => ⟨fun _ q => (by cases q), fun _ q => by cases q; exact l⟩⟩ sized_iff
-/-- The name of the class of a plain value, a tuple or a list -/
-def kindName (v : V) : T := if isTuple v = true then cs "tuple" else typeName (inner v)
 def absX (v : V) : X := typeX (cs "bad operand type for abs(): '" ++ (kindName v ++ cs "'"))
-/-- A size that is None, a text, a tuple or a list has no abs(); another object is out of scope. -/
-def formatSize (a : V × V) : M V := match numV a.1 with | some z => sized a.2 unitsS z | none => if plain a.1 = true ∨ (inner a.1).members.isSome = true then raise (absX a.1) else raise badShape
+/-- A size that is None, a text, bytes, a tuple, a list or a dict has no abs(); an object is out of scope. -/
+def formatSize (a : V × V) : M V := match numV a.1 with | some z => sized a.2 unitsS z | none => if isObj a.1 = true then raise badShape else raise (absX a.1)
 def FormatSizeAt (a : V × V) (w : World) (s : S) (y : R V) : Prop := (∀ z, numV a.1 = some z → Sized a.2 w s y ["B", "KiB", "MiB", "GiB", "TiB"] z) ∧
-  (numV a.1 = none → (plain a.1 = true ∨ (inner a.1).members.isSome = true → y = (.error (typeX (cs "bad operand type for abs(): '" ++ (kindName a.1 ++ cs "'"))), s)) ∧ (¬(plain a.1 = true ∨ (inner a.1).members.isSome = true) → y = (.error badShape, s)))
+  (numV a.1 = none → (isObj a.1 = true → y = (.error badShape, s)) ∧ (¬isObj a.1 = true → y = (.error (typeX (cs "bad operand type for abs(): '" ++ (kindName a.1 ++ cs "'"))), s)))
 theorem formatSize_iff {a w s y} : FormatSizeAt a w s y ↔ y = formatSize a w s := by
   unfold FormatSizeAt formatSize; cases numV a.1 with
   | some z => exact Iff.trans ⟨fun l => l.1 z rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => by cases q⟩⟩ sized_iff

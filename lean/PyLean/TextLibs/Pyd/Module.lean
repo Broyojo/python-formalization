@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Pyd.Markup
+import PyLean.TextLibs.Ut.Nums
 
 /-! Lib/pydoc.py: HTMLDoc.docmodule (:791-908) and HTMLDoc.index (:1176-1189), with their laws. The other functions of the module and the methods of self are calls; those of self give texts. -/
 
@@ -20,8 +21,8 @@ theorem fold_iff {A B : Type} {P : B → A → S → (A → S → Prop) → Prop
   | [], a, s => hk a s
   | x :: l, a, s => by unfold Fold fold; simp only [bind_run, then_then]; exact hP _ _ _ _ _ fun _ _ => fold_iff hP hk l _ _
 abbrev D := List (V × V)
-/-- Plain values are one key when they are equal, 1 and True too; objects when they are identical. -/
-def sameKey (a b : V) : Bool := if plain a = true ∧ plain b = true then sameV a b else decide (a = b)
+/-- Numbers of one value are one key, 1, 1.0 and True too, and so are tuples of the same members; objects when they are identical. -/
+def sameKey (a b : V) : Bool := Ut.keyEq a b
 def putD : D → V → V → D
   | [], k, v => [(k, v)]
   | p :: d, k, v => if sameKey p.1 k = true then (p.1, v) :: d else p :: putD d k v

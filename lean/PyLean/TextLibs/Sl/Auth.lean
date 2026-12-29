@@ -127,11 +127,12 @@ theorem loginName_iff {a w s y} : LoginNameAt a w s y ↔ y = loginM a w s := by
   exact if_iff readP_last (readP_iff fun _ _ => under_iff fun _ _ => if_iff readP_last readP_last)
 
 /-! ### login -/
-/-- `d[k]` for a text k: None, a bool, an int and a text have no such member; an object is asked. -/
-def itemGet (d k : V) : M V := if plain d = true then raise (noKeyX d) else call "[]" [d, k]
-def ItemGet {β : Type} (d k : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (plain d = true → y = (.error (noKeyX d), s)) ∧ (¬plain d = true → On (w.ask "[]" [d, k] s) y K)
+/-- `d[k]`: None, a bool and an int have no members; of a text it is the character at the place k, for a k that is no object; an object d is asked. -/
+def itemGet (d k : V) : M V := textOr d (fun t => if isObj k = true then raise badShape else textAt t k (kindName k)) (if plain d = true then raise (typeX (cs "'" ++ (typeName d ++ cs "' object is not subscriptable"))) else call "[]" [d, k])
+def ItemGet {β : Type} (d k : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := TextOr d (fun t => (isObj k = true → y = (.error badShape, s)) ∧ (¬isObj k = true → TextAt t k (kindName k) s y fun v => K v s))
+  ((plain d = true → y = (.error (typeX (cs "'" ++ (typeName d ++ cs "' object is not subscriptable"))), s)) ∧ (¬plain d = true → On (w.ask "[]" [d, k] s) y K))
 theorem itemGet_iff {β : Type} {d a w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : ItemGet d a w s y K ↔ y = Then (itemGet d a w s) k := by
-  unfold ItemGet itemGet; rw [ite_run, then_ite]; exact if_iff Iff.rfl (on_iff h)
+  exact textOr_then (fun _ => by rw [ite_run, then_ite]; exact if_iff Iff.rfl (textAt_iff fun _ => h _ _)) (by rw [ite_run, then_ite]; exact if_iff Iff.rfl (on_iff h))
 /-- The mechanisms by their names, each with its method -/
 def mechs (cram : Bool) : List (T × String) := (if cram = true then [(cs "CRAM-MD5", "auth_cram_md5")] else []) ++ [(cs "PLAIN", "auth_plain"), (cs "LOGIN", "auth_login")]
 /-- last: the last SMTPAuthenticationError; without one the name has no value at the end. -/
