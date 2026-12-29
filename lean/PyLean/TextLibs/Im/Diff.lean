@@ -4,6 +4,7 @@ import PyLean.TextLibs.Im.Reads
 import PyLean.TextLibs.Im.Calls
 import PyLean.TextLibs.Im.Idle
 import PyLean.TextLibs.Im.Stream
+import PyLean.TextLibs.Im.Log
 
 /-! `im.` difftest cases, see difftest/textlibs_imaplib.py; as Xs/Diff.lean -/
 
@@ -105,6 +106,28 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "streamReadline", _, _ => return streamReadline
   | "streamSend", [d], _ => return streamSend d
   | "streamShutdown", _, _ => return streamShutdown
+  | "init", _, [h, p, t] => return imapInit (dflt h (st "")) (dflt p (.int 143)) (dflt t .none)
+  | "modeAscii", _, _ => return modeAscii
+  | "modeUtf8", _, _ => return modeUtf8
+  | "connect", _, _ => return imapConnect
+  | "imapGetattr", [a], _ => return imapGetattr a
+  | "imapEnter", _, _ => return imapEnter
+  | "imapExit", a, _ => return imapExit a
+  | "createSocket", [t], _ => return createSocket t
+  | "open", _, [h, p, t] => return imapOpen (dflt h (st "")) (dflt p (.int 143)) (dflt t .none)
+  | "fileGet", _, _ => return fileGet
+  | "fileSet", [v], _ => return fileSet v
+  | "closeFile", _, _ => return closeFile
+  | "read", [n], _ => return imapRead 60 n
+  | "readline", _, _ => return imapReadline 60
+  | "send", [d], _ => return imapSend d
+  | "shutdown", _, _ => return imapShutdown
+  | "socket", _, _ => return imapSocket
+  | "mesg", [m], [t] => return imapMesg m (dflt t .none)
+  | "dump", [d], _ => return imapDump 60 d
+  | "log", [l], _ => return imapLog l
+  | "printLog", _, _ => return printLog 60 60
+  | "run", [c, a], _ => return imapRun 60 c a
   | "idlerInit", _, [d] => return idlerInit (dflt d .none)
   | "idlerIter", _, _ => return idlerIter
   | "idlerEnter", _, _ => return idlerEnter 60

@@ -1,22 +1,22 @@
 file	line	endline	name	signature	status	entry	note
 Lib/imaplib.py	140	143	_paren_depth	_paren_depth(data, depth=0)	modelled	imaplib-quote	
-Lib/imaplib.py	200	226	IMAP4.__init__	__init__(self, host='', port=IMAP4_PORT, timeout=None)	todo		
-Lib/imaplib.py	228	232	IMAP4._mode_ascii	_mode_ascii(self)	todo		
-Lib/imaplib.py	235	239	IMAP4._mode_utf8	_mode_utf8(self)	todo		
-Lib/imaplib.py	242	285	IMAP4._connect	_connect(self)	todo		changed-in-3.15:
-Lib/imaplib.py	288	292	IMAP4.__getattr__	__getattr__(self, attr)	todo		candidates:calstat-calendar-module-getattr
-Lib/imaplib.py	294	295	IMAP4.__enter__	__enter__(self)	todo		
-Lib/imaplib.py	297	304	IMAP4.__exit__	__exit__(self, *args)	todo		
-Lib/imaplib.py	310	321	IMAP4._create_socket	_create_socket(self, timeout)	todo		
-Lib/imaplib.py	323	335	IMAP4.open	open(self, host='', port=IMAP4_PORT, timeout=None)	todo		changed-in-3.15:
-Lib/imaplib.py	338	341	IMAP4.file	file(self)	todo		changed-in-3.15:
-Lib/imaplib.py	344	351	IMAP4.file	file(self, value)	todo		changed-in-3.15: new function
-Lib/imaplib.py	353	359	IMAP4._close_imaplib_file	_close_imaplib_file(self)	todo		changed-in-3.15: new function
-Lib/imaplib.py	361	398	IMAP4.read	read(self, size)	todo		candidates:pyio-bytesio-read-after-seek
-Lib/imaplib.py	401	434	IMAP4.readline	readline(self)	todo		
-Lib/imaplib.py	437	440	IMAP4.send	send(self, data)	todo		
-Lib/imaplib.py	443	456	IMAP4.shutdown	shutdown(self)	todo		changed-in-3.15:
-Lib/imaplib.py	459	464	IMAP4.socket	socket(self)	todo		
+Lib/imaplib.py	200	226	IMAP4.__init__	__init__(self, host='', port=IMAP4_PORT, timeout=None)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	228	232	IMAP4._mode_ascii	_mode_ascii(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	235	239	IMAP4._mode_utf8	_mode_utf8(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	242	285	IMAP4._connect	_connect(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	288	292	IMAP4.__getattr__	__getattr__(self, attr)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	294	295	IMAP4.__enter__	__enter__(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	297	304	IMAP4.__exit__	__exit__(self, *args)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	310	321	IMAP4._create_socket	_create_socket(self, timeout)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	323	335	IMAP4.open	open(self, host='', port=IMAP4_PORT, timeout=None)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	338	341	IMAP4.file	file(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	344	351	IMAP4.file	file(self, value)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	353	359	IMAP4._close_imaplib_file	_close_imaplib_file(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	361	398	IMAP4.read	read(self, size)	todo	imaplib-buffer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	401	434	IMAP4.readline	readline(self)	todo	imaplib-buffer	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	437	440	IMAP4.send	send(self, data)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	443	456	IMAP4.shutdown	shutdown(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	459	464	IMAP4.socket	socket(self)	todo	imaplib-open	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
 Lib/imaplib.py	471	485	IMAP4.recent	recent(self)	todo	imaplib-lookups	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	488	495	IMAP4.response	response(self, code)	modelled	imaplib-lookups	
 Lib/imaplib.py	502	522	IMAP4.append	append(self, mailbox, flags, date_time, message)	modelled	imaplib-verbs	
@@ -83,10 +83,10 @@ Lib/imaplib.py	1483	1490	IMAP4._astring	_astring(self, arg)	modelled	imaplib-quo
 Lib/imaplib.py	1492	1499	IMAP4._list_mailbox	_list_mailbox(self, arg)	modelled	imaplib-quote	
 Lib/imaplib.py	1501	1503	IMAP4._simple_command	_simple_command(self, name, *args)	modelled	imaplib-command	
 Lib/imaplib.py	1506	1515	IMAP4._untagged_response	_untagged_response(self, typ, dat, name)	modelled	imaplib-answer	
-Lib/imaplib.py	1520	1525	IMAP4._mesg	_mesg(self, s, secs=None)	todo		
-Lib/imaplib.py	1527	1532	IMAP4._dump_ur	_dump_ur(self, untagged_resp_dict)	todo		
-Lib/imaplib.py	1534	1539	IMAP4._log	_log(self, line)	todo		
-Lib/imaplib.py	1541	1552	IMAP4.print_log	print_log(self)	todo		
+Lib/imaplib.py	1520	1525	IMAP4._mesg	_mesg(self, s, secs=None)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	1527	1532	IMAP4._dump_ur	_dump_ur(self, untagged_resp_dict)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	1534	1539	IMAP4._log	_log(self, line)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
+Lib/imaplib.py	1541	1552	IMAP4.print_log	print_log(self)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
 Lib/imaplib.py	1563	1573	Idler.__init__	__init__(self, imap, duration=None)	modelled	imaplib-idle	
 Lib/imaplib.py	1575	1616	Idler.__enter__	__enter__(self)	todo	imaplib-idle	awaiting re-review: repaired after the review of 2026-12-29, modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1618	1654	Idler.__exit__	__exit__(self, exc_type, exc_val, exc_tb)	modelled	imaplib-idle	
@@ -111,5 +111,5 @@ Lib/imaplib.py	1894	1925	Internaldate2tuple	Internaldate2tuple(resp)	modelled	im
 Lib/imaplib.py	1929	1938	Int2AP	Int2AP(num)	modelled	imaplib-dates	
 Lib/imaplib.py	1942	1950	ParseFlags	ParseFlags(resp)	modelled	imaplib-dates	
 Lib/imaplib.py	1953	1989	Time2Internaldate	Time2Internaldate(date_time)	modelled	imaplib-dates	
-Lib/imaplib.py	2049	2054	run	run(cmd, args)	todo		
+Lib/imaplib.py	2049	2054	run	run(cmd, args)	todo	imaplib-log	awaiting re-review: modelled in lean/PyLean/TextLibs/Im against the 3.15.2 body
 Lib/imaplib.py	2100	2106	__getattr__	__getattr__(name)	modelled	imaplib-dates	

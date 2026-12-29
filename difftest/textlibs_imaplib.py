@@ -5,6 +5,7 @@
 As in textlibs_xmlrpcserver.py: the real function runs with each call of the outside replaced by one that writes down its name and arguments, gives or raises something made at random, and now and then changes an attribute. The functions are those of a second copy of the module. No connection is opened.
 """
 
+import ast
 import collections
 import importlib.util
 import imaplib
@@ -29,6 +30,8 @@ SEEN = collections.Counter()
 xs_val = X.val
 SELVES = V.IMAP4, V._Authenticator
 IDLE = V.Idler
+RUN = next(n for n in ast.walk(ast.parse(open(V.__file__).read())) if type(n) is ast.FunctionDef and n.name == "run")
+exec(compile(ast.Module([RUN], []), V.__file__, "exec"), V.__dict__)  # the function of the program at the end of the file
 SSL, STREAM = V.IMAP4_SSL, V.IMAP4_stream
 me = object()
 
@@ -48,6 +51,8 @@ def val(x):
         return [{"m": "re.compile"}, val(x.pattern), val(x.flags)]
     if type(x) is Date:
         return {"m": x.name}
+    if type(x) is Client:
+        return {"m": "M"}
     if type(x) in (bytes, bytearray):
         return [{"m": type(x).__name__}, xs_val(x.decode("latin-1"))]
     return xs_val(x)
@@ -89,27 +94,41 @@ class It(X.It):
     def __getitem__(self, i):
         if type(i) is slice:
             assert i.step is None
-            return self.w.call("[%s:%s]" % ("" if i.start is None else i.start, "" if i.stop is None else i.stop), (self,), {}, lambda w: w.part(w))
+            for x, name in (i.start, "[n:]"), (i.stop, "[:n]"):
+                if issubclass(type(x), P.Obj):
+                    return self.w.call(name, (self, x), {}, lambda w: w.part(w))
+            i = slice(None if i.start is None else int(i.start), None if i.stop is None else int(i.stop))
+            limit = sys.get_int_max_str_digits()
+            sys.set_int_max_str_digits(0)
+            name = "[%s:%s]" % ("" if i.start is None else i.start, "" if i.stop is None else i.stop)
+            sys.set_int_max_str_digits(limit)
+            return self.w.call(name, (self,), {}, lambda w: w.part(w))
         return self.w.call("[]", (self, i), {}, lambda w: w.member(w))
 
     def __index__(self):
-        """As the index of the pair of the two zones"""
+        """As the index of the pair of the two zones, or in a slice"""
         pair = self.w.pair
+        if pair is None:
+            return self.w.call("index", (self,), {}, lambda w: w.rng.choice([0, 1, 2, 5, -1, -9, 10 ** 30]))
         x = self.w.call("[]", (pair, self), {}, lambda w: w.rng.choice(pair))
         return 0 if x is pair[0] else 1
 
     __rsub__ = lambda self, o: self.w.call("-", (o, self), {}, thing)
     __ne__ = lambda self, o: self.w.call("!=", (self, o), {}, X.truth)
+    __mul__, __mod__ = method("*", lambda w: number(w)), method("%", lambda w: w.rng.choice([0, 7, 99, 12, True, -5]) if w.rng.random() < .5 else thing(w))
     __contains__ = lambda self, x: self.w.call("in", (x, self), {}, X.truth)
 
     def compare(self, sign, o):
         """A member of the tuple of the three macros stands on the left."""
         a, b = (o, self) if self.w.op == "fetchParts" else (self, o)
+        if sign == "<=" and self.w.op in ("read", "log", "printLog"):  # a >= b with the object on the right
+            sign, a, b = ">=", o, self
         return self.w.call(sign, (a, b), {}, X.truth)
 
 
 class Word(X.Word):
     """An instance of a subclass of str, for the patterns, which do not take it"""
+    __format__ = lambda self, spec: self.w.call("format", (self,), {}, lambda w: w.rng.choice(WORDS))
 
 
 def obj(w):
@@ -159,6 +178,13 @@ def data(w):
     if k < .8:
         return bytes_of(w).decode("latin-1") + r.choice(["", "", "é", "中", "\ud800", "\ud800\udfff", "\U00010400", "\x80\ud800"])
     return Word(w, "a") if k < .84 and w.words else thing(w)
+
+
+def number(w):
+    """What secs * 100 gives; that of a text and of bytes is a limit of the entry"""
+    while type(x := thing(w)) in (str, bytes, bytearray):
+        pass
+    return x
 
 
 def letters(w):
@@ -452,7 +478,7 @@ def op_getattr(w):
 
 X.in_module = lambda: sys._getframe(2).f_code.co_filename == V.__file__
 E = V.IMAP4
-CALLED = ["_get_line", "_match", "send", "read", "readline", "_mesg", "_log", "print_log", "_append_untagged", "_check_bye", "_new_tag", "_command", "_command_complete", "_get_tagged_response", "_get_response", "capability", "_get_capabilities", "_simple_command", "_untagged_response", "_astring", "_quote", "_sequence_set", "_fetch_parts", "_set_quote", "_list_mailbox", "_atom", "noop", "authenticate", "shutdown", "_refresh_capabilities", "_mode_utf8", "_close_imaplib_file", "_dump_ur"]
+CALLED = ["_get_line", "_match", "send", "read", "readline", "_mesg", "_log", "print_log", "_append_untagged", "_check_bye", "_new_tag", "_command", "_command_complete", "_get_tagged_response", "_get_response", "capability", "_get_capabilities", "_simple_command", "_untagged_response", "_astring", "_quote", "_sequence_set", "_fetch_parts", "_set_quote", "_list_mailbox", "_atom", "noop", "authenticate", "shutdown", "_refresh_capabilities", "_mode_utf8", "_close_imaplib_file", "_dump_ur", "_mode_ascii", "open", "_connect", "_create_socket", "logout"]
 DICTS = ("untagged_responses", "tagged_commands")
 KEYS = ["OK", "NO", "BAD", "BYE", "READ-ONLY", "CAPABILITY", "FETCH", "a"]
 
@@ -482,6 +508,7 @@ class Mo(It):
     """A match"""
     group = lambda self, k: self.w.call("group", (self, k), {}, lambda w: piece(w, k))
     groups = method("groups", lambda w: tuple(w.rng.choice([b"a", None, b"'", "é"]) for _ in range(w.rng.randrange(3))) if w.rng.random() < .8 else thing(w))
+    string = property(lambda self: self.w.call(".string", (self,), {}, lambda w: dataish(w)))
 
 
 class Tool(It):
@@ -496,6 +523,27 @@ class Tool(It):
     __format__ = lambda self, spec: self.w.call("format", (self,), {}, lambda w: w.rng.choice(WORDS))
     pattern = property(lambda self: self.w.call(".pattern", (self,), {}, lambda w: w.rng.choice([b"a'", b"\n\\", "é", It(w)])))
     __hash__ = It.__hash__
+
+    recv, find = lambda self, *a: self.w.call("recv", (self, *a), {}, chunk, [ConnectionError, ConnectionResetError, TimeoutError, OSError]), method("find", lambda w: w.rng.choice([-1, -1, 0, 3, 5]) if w.rng.random() < .8 else thing(w))
+    sendall, items, string, lower = method("sendall"), method("items", lambda w: pairs(w)), property(lambda self: self.w.call(".string", (self,), {}, lambda w: dataish(w))), method("lower", lambda w: w.rng.choice(WORDS))
+
+    def shutdown(self, how):
+        """The OSError has the errno and the winerror that the state has"""
+        w, r = self.w, self.w.rng
+        bad, w.bad = w.bad, .5
+        try:
+            return w.call("shutdown", (self, how), {}, thing, [OSError, ConnectionError, FileNotFoundError, OSError])
+        except OSError as e:
+            e.errno = r.choice([107, 107, 107, 22, None, 104]) if r.random() < .9 else thing(w)
+            changes = [["error.errno", val(e.errno)]]
+            if r.random() < .5:
+                e.winerror = r.choice([10022, 10022, 0, 10038]) if r.random() < .9 else thing(w)
+                changes.append(["error.winerror", val(e.winerror)])
+            w.script[-1][2].extend(changes + w.more)
+            w.more = []
+            raise
+        finally:
+            w.bad = bad
 
     def compare(self, sign, o):
         """A state of the table stands on the left of the state of self, and the type of the last response on the left of the new type."""
@@ -618,6 +666,12 @@ class Socketed(M.World):
             hit = r.random() < yes
             change = "mo", Mo(w) if hit else None
             give = (lambda w: hit) if r.random() < .93 else X.truth
+        elif n in ("_create_socket", "_connect", "open", "logout") or n == "shutdown" and w.op == "init":
+            exc = {"_connect": [E.error, E.abort, OSError, KeyboardInterrupt, ValueError], "shutdown": [OSError, ConnectionError, ValueError]}.get(n, [OSError])
+            give = tool
+        elif w.op == "connect" and n in ("_get_response", "_refresh_capabilities"):
+            change = ("untagged_responses", {k: [dataish(w)] for k in r.sample(["PREAUTH", "OK", "OK", "CAPABILITY", "BYE"], r.randrange(4))}) if n == "_get_response" else ("capabilities", STATE["versions"](w))
+            give = lambda w: r.choice([None, None, b"", b"* OK", b"x y\xff"]) if r.random() < .9 else tool(w)
         elif n == "_get_line":
             give = lambda w: b"" if r.random() < .25 else bits(w) if r.random() < .93 else tool(w)
         elif n == "readline":
@@ -710,6 +764,10 @@ def machine(f, args, fields, defaults=(), cls=V.IMAP4):
         if cls is not E:
             names = [(V, "IMAP4", types.SimpleNamespace(**{n: w.fn("IMAP4." + n, tool) for n in ("__init__", "_create_socket", "open")})), (V, "ssl", types.SimpleNamespace(_create_stdlib_context=w.fn("ssl._create_stdlib_context", tool))),
                      (V, "subprocess", types.SimpleNamespace(PIPE=V.subprocess.PIPE, Popen=w.fn("subprocess.Popen", tool)))]
+        if f in OUTSIDE:
+            more, told_, sets = OUTSIDE[f](w)
+            names += more
+            attrs += told_
         a = args(w)
         w.right = a[0] if f == "_append_untagged" else None
         left = [None if r.random() < .4 else [g(w)] for _, g in defaults]
@@ -717,10 +775,17 @@ def machine(f, args, fields, defaults=(), cls=V.IMAP4):
         if r.random() < .3:
             free = [n for n in ["debug", "_encoding", *fields] if n != "_idle_responses"]
             w.sets = [(o, "self.", [lambda w: (lambda n: (n, STATE[n](w)))(r.choice(free))])]
+        if f in OUTSIDE:
+            w.sets = [*w.sets, *sets]
 
         def run():
             with Patch(*names):
-                x = getattr(cls, f)(o, *a, **kw)
+                x = (REAL.get(f) or getattr(cls, f))(o, *a, **kw)
+            if f == "__init__" and cls is E:
+                again = Machine.__new__(Machine)
+                vars(again)["w"] = Quiet()
+                E.__init__(again)
+                assert all(vars(o)[n] is not vars(again)[n] for n in ("tagged_commands", "untagged_responses", "_idle_responses", "_readbuf"))  # not shared
             return x
         return a, run, attrs, left, (o, KEPT)
     return op
@@ -809,10 +874,105 @@ STATE |= {"command": thing} | {n: tool for n in ("ssl_context", "readfile", "wri
 OTHERS = ["command", "ssl_context", "readfile", "writefile", "process", "port"]
 KEPT += OTHERS
 ADDRESS = [("host", thing), ("port", thing)]
+def index(w):
+    return w.rng.randrange(6) if w.rng.random() < .9 else w.rng.choice([True, Tool(w), Tool(w), None, "a"])
+
+
+def lines(w):
+    r = w.rng
+    return {i: (r.choice(["< %r", "x"]), r.choice([5, Tool(w)])) if r.random() < .85 else r.choice([None, 5, "ab", [], [1, 2, 3], {"a": 1}, Tool(w)]) for i in r.sample(range(7), r.randrange(6))}
+
+
+STATE |= {"_readbuf": lambda w: [chunk(w) for _ in range(w.rng.choice([0, 0, 1, 1, 2, 3]))], "_cmd_log": lines, "_cmd_log_idx": index, "_cmd_log_len": lambda w: w.rng.randrange(7) if w.rng.random() < .95 else w.rng.choice([True, Tool(w), None]), "_imaplib_file": lambda w: None if w.rng.random() < .2 else tool(w),
+          "port": thing, "versions": lambda w: tuple(w.rng.sample(["IMAP4REV1", "IMAP4", "STARTTLS", "imap4"], w.rng.randrange(4))) if w.rng.random() < .9 else w.rng.choice([(), ["IMAP4"], "xIMAP4", "", None, {"IMAP4": 1}, b"IMAP4", tool(w)])}
+KEPT += ["_readbuf", "_cmd_log", "_cmd_log_idx", "_cmd_log_len", "welcome", "PROTOCOL_VERSION"]
+FIRST = [("host", thing), ("port", thing), ("timeout", thing)]
+MACHINE |= {"init": machine("__init__", lambda w: [], [], FIRST), "modeAscii": machine("_mode_ascii", lambda w: [], ["utf8_enabled"]), "modeUtf8": machine("_mode_utf8", lambda w: [], ["utf8_enabled"]), "connect": machine("_connect", lambda w: [], [UR, "capabilities", "mo", "state"]),
+            "imapGetattr": machine("__getattr__", lambda w: [w.rng.choice(["FETCH", "NOOP", "fetch", "\xc9A", "a", b"X", None, (), ("a",), ("a", "b"), [], {}, 5, "it's", 10 ** 4300, b"x'"]) if w.rng.random() < .9 else Tool(w)], []), "imapEnter": machine("__enter__", lambda w: [], []),
+            "imapExit": machine("__exit__", lambda w: [thing(w) for _ in range(w.rng.randrange(4))], ["state"]), "createSocket": machine("_create_socket", words_of(1), ["host", "port"]), "open": machine("open", lambda w: [], [], FIRST),
+            "fileGet": machine("file get", lambda w: [], ["_imaplib_file"]), "fileSet": machine("file set", words_of(1), ["_imaplib_file"]), "closeFile": machine("_close_imaplib_file", lambda w: [], ["_imaplib_file"]),
+            "read": machine("read", lambda w: [w.rng.choice([0, 1, 2, 3, 4, 5, 7, 10, -1, True, 10 ** 20]) if w.rng.random() < .9 else thing(w)], ["_readbuf", "sock"]), "readline": machine("readline", lambda w: [], ["_readbuf", "sock"]), "send": machine("send", words_of(1), ["sock"]),
+            "shutdown": machine("shutdown", lambda w: [], ["sock", "_imaplib_file"]), "socket": machine("socket", lambda w: [], ["sock"]), "mesg": machine("_mesg", words_of(1), [], [("secs", lambda w: w.rng.choice([None, 5, 0, -3, 10 ** 30, True]) if w.rng.random() < .5 else Tool(w))]),
+            "dump": machine("_dump_ur", lambda w: [kept(w) if w.rng.random() < .8 else tool(w)], []), "log": machine("_log", words_of(1), ["_cmd_log", "_cmd_log_idx", "_cmd_log_len"]), "printLog": machine("print_log", lambda w: [], ["_cmd_log", "_cmd_log_idx", "_cmd_log_len"]),
+            "run": machine("run", lambda w: [w.rng.choice(["select", "it's", "\xe9"]) if w.rng.random() < .8 else tool(w), w.rng.choice([(), ("a",), (None, "b"), ("1", "(FLAGS)")]) if w.rng.random() < .85 else thing(w)], [])}
 MACHINE |= {"sslInit": machine("__init__", lambda w: [], [], [*ADDRESS, ("ssl_context", lambda w: None if w.rng.random() < .3 else tool(w)), ("timeout", thing)], SSL), "sslSocket": machine("_create_socket", words_of(1), ["ssl_context", "host"], (), SSL),
             "sslOpen": machine("open", lambda w: [], [], [*ADDRESS, ("timeout", thing)], SSL), "streamInit": machine("__init__", words_of(1), [], (), STREAM), "streamOpen": machine("open", lambda w: [], ["command"], [*ADDRESS, ("timeout", thing)], STREAM),
             "streamRead": machine("read", words_of(1), ["readfile"], (), STREAM), "streamReadline": machine("readline", lambda w: [], ["readfile"], (), STREAM), "streamSend": machine("send", words_of(1), ["writefile"], (), STREAM),
             "streamShutdown": machine("shutdown", lambda w: [], ["readfile", "writefile", "process"], (), STREAM)}
+
+
+class Quiet:
+    gives = lambda self, *a: None
+
+
+class Client(It):
+    """The M of the program at the end of the file"""
+    _mesg = lambda self, *a: self.w.call("M._mesg", a, {}, thing)
+
+
+class Thrown(Tool, ValueError):
+    """An object that can be raised"""
+    __str__ = ValueError.__str__
+
+    def __init__(self, w):
+        super().__init__(w)
+        self.args = (w.rng.choice(["", "m", "\xe9"]),)
+        w.more.append(["raised by %d" % self.n, [[k.__name__ for k in type(self).__mro__], self.args[0]]])
+
+
+def chunk(w):
+    """What the socket gives"""
+    r = w.rng
+    if w.op == "readline" and r.random() < .004:
+        return b"a" * r.choice([999999, 1000000, 1000001]) + r.choice([b"", b"\n", b"\nb"])
+    return b"".join(r.choice([b"a", b"bcd", b"\n", b"\r\n", b"ef"]) for _ in range(r.choice([0, 1, 1, 2, 3, 5]))) if r.random() < .93 else r.choice([bytearray(b"ab\nc"), "ab", "", None, 5, ("a", b"b"), [b"a", 1], tool(w), tool(w), tool(w)])
+
+
+def pairs(w):
+    r = w.rng
+    return [r.choice([("a", [b"x"]), (tool(w), dataish(w)), ("b", None)]) if r.random() < .85 else r.choice([(), ("a",), "ab", 5, tool(w)]) for _ in range(r.randrange(4))] if r.random() < .8 else thing(w)
+
+
+def out(w):
+    return Tool(w) if w.rng.random() < .93 else w.rng.choice([None, 5, "a"])
+
+
+def clocks(w):
+    s = types.SimpleNamespace(stderr=out(w))
+    return [(V, "sys", s), (V, "time", types.SimpleNamespace(time=w.fn("time.time", lambda w: Tool(w) if w.rng.random() < .8 else w.rng.choice([5, 0, True])), localtime=w.fn("time.localtime", thing), strftime=w.fn("time.strftime", lambda w: w.rng.choice(["00:00", "", "59:01"]) if w.rng.random() < .8 else thing(w))))], [["sys.stderr", val(s.stderr)]], [(s, "sys.", [lambda w: ("stderr", out(w))])]
+
+
+def network(w):
+    return [(V, "sys", types.SimpleNamespace(audit=w.fn("sys.audit", thing))), (V, "socket", types.SimpleNamespace(create_connection=w.fn("socket.create_connection", tool), SHUT_RDWR=V.socket.SHUT_RDWR))], [], []
+
+
+def deprecated(w):
+    return [(warnings, "_deprecated", w.fn("warnings._deprecated", thing))], [], []
+
+
+def debugging(w):
+    if w.rng.random() < .5:
+        return [], [], []
+    x = w.rng.choice([1, 5, 0, thing(w)])
+    return [(V, "Debug", x)], [["Debug", val(x)]], []
+
+
+def chance(w):
+    whole = lambda x: int(x) if isinstance(x, int) else w.call("int", (x,), {}, lambda w: w.rng.choice([0, 1, 16, w.rng.getrandbits(40)]))
+    return [(V, "random", types.SimpleNamespace(randint=w.fn("random.randint", lambda w: w.rng.randint(4096, 65535) if w.rng.random() < .9 else w.rng.choice([0, True, 10 ** 30, None, It(w), It(w), It(w)])))), (V, "int", whole)], [], []
+
+
+def commands(w):
+    table = {n: V.Commands[n] for n in ("FETCH", "NOOP")} | {b"X": ("AUTH",), None: (), "\xc9A": (), "a": ()}
+    return [(V, "Commands", table), (V, "getattr", w.fn("getattr", thing))], [["Commands", val(table)]], []
+
+
+def client(w):
+    return [(V, "M", Client(w)), (V, "getattr", w.fn("getattr", tool))], [], []
+
+
+OUTSIDE = {"_mesg": clocks, "_log": clocks, "print_log": clocks, "_create_socket": network, "send": network, "file get": deprecated, "file set": deprecated, "__init__": debugging, "_connect": chance, "__getattr__": commands, "run": client}
+REAL = {"file get": E.file.fget, "file set": E.file.fset, "run": lambda o, *a: V.run(*a)}
 
 
 class Idling(V.Idler):
@@ -937,7 +1097,7 @@ def quotable(w):
 
 OPS = {"parenDepth": op_parenDepth, "atom": helper("_atom", thing), "sequenceSet": helper("_sequence_set", thing), "setQuote": helper("_set_quote", letters), "fetchParts": helper("_fetch_parts", letters), "quote": helper("_quote", quotable), "astring": helper("_astring", quotable), "listMailbox": helper("_list_mailbox", quotable),
        "authInit": auth("__init__", thing), "authProcess": auth("process", thing), "authEncode": auth("encode", sent), "authDecode": auth("decode", thing), "internaldate": op_internaldate, "int2AP": op_int2AP, "parseFlags": op_parseFlags, "reads": op_reads, "time2": op_time2, "getattr": op_getattr, **MACHINE}
-WEIGHTS = {"idlerEnter": 14, "idlerExit": 12, "idlerPop": 12, "burst": 7, "idlerNext": 6, "idlerIter": 1, "uid": 14, "starttls": 7, "select": 8, "appendC": 7, "cram": 5, "enable": 5, "login": 5, "authenticate": 5, "atom": 1, "sequenceSet": 1, "authInit": 1, "authDecode": 1, "time2": 14, "internaldate": 7, "parenDepth": 6, "astring": 6, "listMailbox": 6, "parseFlags": 5, "reads": 14, "authEncode": 5, "response": 16, "command": 14, "append": 7, "tagged": 5, "complete": 4, "getLine": 4}
+WEIGHTS = {"read": 14, "readline": 12, "connect": 14, "shutdown": 7, "mesg": 7, "dump": 7, "log": 5, "printLog": 7, "run": 7, "imapGetattr": 5, "createSocket": 5, "modeAscii": 1, "modeUtf8": 1, "imapEnter": 1, "socket": 1, "idlerEnter": 14, "idlerExit": 12, "idlerPop": 12, "burst": 7, "idlerNext": 6, "idlerIter": 1, "uid": 14, "starttls": 7, "select": 8, "appendC": 7, "cram": 5, "enable": 5, "login": 5, "authenticate": 5, "atom": 1, "sequenceSet": 1, "authInit": 1, "authDecode": 1, "time2": 14, "internaldate": 7, "parenDepth": 6, "astring": 6, "listMailbox": 6, "parseFlags": 5, "reads": 14, "authEncode": 5, "response": 16, "command": 14, "append": 7, "tagged": 5, "complete": 4, "getLine": 4}
 
 
 def gen_case(rng):
