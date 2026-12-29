@@ -7,7 +7,7 @@ Modules/_pickle.c	272	393	_Pickle_InitState	_Pickle_InitState(PickleState *st)	e
 Modules/_pickle.c	399	406	_Pickle_FastCall	_Pickle_FastCall(PyObject *func, PyObject *obj)	excluded		no-behaviour: vectorcall wrapper that steals a reference; the call's result is the caller's
 Modules/_pickle.c	422	434	Pdata_dealloc	Pdata_dealloc(PyObject *op)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
 Modules/_pickle.c	452	469	Pdata_New	Pdata_New(PickleState *state)	excluded		no-behaviour: allocation only; the sole visible outcome is MemoryError on allocator failure
-Modules/_pickle.c	476	489	Pdata_clear	Pdata_clear(Pdata *self, Py_ssize_t clearto)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	476	489	Pdata_clear	Pdata_clear(Pdata *self, Py_ssize_t clearto)	modelled	cunpickle-calls,cunpickle-calls-wrong	
 Modules/_pickle.c	492	514	Pdata_grow	Pdata_grow(Pdata *self)	excluded		no-behaviour: allocation only; the sole visible outcome is MemoryError on allocator failure
 Modules/_pickle.c	517	524	Pdata_stack_underflow	Pdata_stack_underflow(PickleState *st, Pdata *self)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	531	539	Pdata_pop	Pdata_pop(PickleState *state, Pdata *self)	modelled	pickle-load-stack-twins	
@@ -15,7 +15,7 @@ Modules/_pickle.c	543	551	Pdata_push	Pdata_push(Pdata *self, PyObject *obj)	mode
 Modules/_pickle.c	563	581	Pdata_poptuple	Pdata_poptuple(PickleState *state, Pdata *self, Py_ssize_t start)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	584	598	Pdata_poplist	Pdata_poplist(Pdata *self, Py_ssize_t start)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	757	777	PyMemoTable_New	PyMemoTable_New(void)	excluded		no-behaviour: allocation only; the sole visible outcome is MemoryError on allocator failure
-Modules/_pickle.c	780	805	PyMemoTable_Copy	PyMemoTable_Copy(PyMemoTable *self)	todo	cpickle-memo,cpickle-memo-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	780	805	PyMemoTable_Copy	PyMemoTable_Copy(PyMemoTable *self)	modelled	cpickle-memo,cpickle-memo-wrong	
 Modules/_pickle.c	808	811	PyMemoTable_Size	PyMemoTable_Size(PyMemoTable *self)	modelled	easy-c-pickle	
 Modules/_pickle.c	814	824	PyMemoTable_Clear	PyMemoTable_Clear(PyMemoTable *self)	modelled	cpickle-memo,cpickle-memo-wrong	
 Modules/_pickle.c	827	835	PyMemoTable_Del	PyMemoTable_Del(PyMemoTable *self)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
@@ -34,35 +34,35 @@ Modules/_pickle.c	1134	1180	_Pickler_New	_Pickler_New(PickleState *st)	excluded	
 Modules/_pickle.c	1183	1207	_Pickler_SetProtocol	_Pickler_SetProtocol(PicklerObject *self, PyObject *protocol, int fix_imports)	modelled	cpickle-attrs,cpickle-attrs-wrong	
 Modules/_pickle.c	1212	1225	_Pickler_SetOutputStream	_Pickler_SetOutputStream(PicklerObject *self, PyObject *file)	modelled	cpickle-attrs,cpickle-attrs-wrong	
 Modules/_pickle.c	1228	1241	_Pickler_SetBufferCallback	_Pickler_SetBufferCallback(PicklerObject *self, PyObject *buffer_callback)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
-Modules/_pickle.c	1246	1258	_Unpickler_SetStringInput	_Unpickler_SetStringInput(UnpicklerObject *self, PyObject *input)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1261	1265	bad_readline	bad_readline(PickleState *st)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1269	1275	_Unpickler_EndFrame	_Unpickler_EndFrame(UnpicklerObject *self)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1280	1289	_Unpickler_LeaveFrame	_Unpickler_LeaveFrame(PickleState *st, UnpicklerObject *self, int straddle)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1293	1311	_Unpickler_SkipConsumed	_Unpickler_SkipConsumed(UnpicklerObject *self)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1317	1373	_Unpickler_ReadIntoFromFile	_Unpickler_ReadIntoFromFile(PickleState *state, UnpicklerObject *self, char *buf, Py_ssize_t n)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1390	1460	_Unpickler_ReadFromFile	_Unpickler_ReadFromFile(PickleState *state, UnpicklerObject *self, Py_ssize_t n)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1464	1503	_Unpickler_ReadImpl	_Unpickler_ReadImpl(UnpicklerObject *self, PickleState *st, char **s, Py_ssize_t n)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1514	1562	_Unpickler_ReadInto	_Unpickler_ReadInto(PickleState *state, UnpicklerObject *self, char *buf, Py_ssize_t n)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1585	1599	_Unpickler_CopyLine	_Unpickler_CopyLine(UnpicklerObject *self, char *line, Py_ssize_t len, char **result)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1606	1637	_Unpickler_Readline	_Unpickler_Readline(PickleState *state, UnpicklerObject *self, char **result)	todo	cunpickle-read,cunpickle-read-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1246	1258	_Unpickler_SetStringInput	_Unpickler_SetStringInput(UnpicklerObject *self, PyObject *input)	modelled	cunpickle-read,cunpickle-read-wrong	
+Modules/_pickle.c	1261	1265	bad_readline	bad_readline(PickleState *st)	modelled	cunpickle-read,cunpickle-read-wrong	
+Modules/_pickle.c	1269	1275	_Unpickler_EndFrame	_Unpickler_EndFrame(UnpicklerObject *self)	modelled	cunpickle-read,cunpickle-read-wrong	
+Modules/_pickle.c	1280	1289	_Unpickler_LeaveFrame	_Unpickler_LeaveFrame(PickleState *st, UnpicklerObject *self, int straddle)	modelled	cunpickle-read,cunpickle-read-wrong	
+Modules/_pickle.c	1293	1311	_Unpickler_SkipConsumed	_Unpickler_SkipConsumed(UnpicklerObject *self)	modelled	cunpickle-read,cunpickle-read-wrong	
+Modules/_pickle.c	1317	1373	_Unpickler_ReadIntoFromFile	_Unpickler_ReadIntoFromFile(PickleState *state, UnpicklerObject *self, char *buf, Py_ssize_t n)	modelled	cunpickle-read,cunpickle-read-wrong	
+Modules/_pickle.c	1390	1460	_Unpickler_ReadFromFile	_Unpickler_ReadFromFile(PickleState *state, UnpicklerObject *self, Py_ssize_t n)	modelled	cunpickle-read,cunpickle-read-wrong	
+Modules/_pickle.c	1464	1503	_Unpickler_ReadImpl	_Unpickler_ReadImpl(UnpicklerObject *self, PickleState *st, char **s, Py_ssize_t n)	modelled	cunpickle-read,cunpickle-read-wrong	
+Modules/_pickle.c	1514	1562	_Unpickler_ReadInto	_Unpickler_ReadInto(PickleState *state, UnpicklerObject *self, char *buf, Py_ssize_t n)	todo		withdrawn: Passes: a function that raises 'pickle data was truncated' (or drops the buffer) when n = 0 and unread bytes are left. Conjunct 1 asks 0 < n, conjunct 2 asks inLen < next + n, conjunct 3 asks inLen <= next, and the case behind a used-up frame asks 0 < n too, so size 0 (b'' and bytearray(b''), always followed by STOP) has no law and no written limit. To say: n = 0 with something unread gives no bytes, does not move the place, asks nothing of the file; behind a used-up frame the same with the frame ended; entries were cunpickle-read,cunpickle-read-wrong
+Modules/_pickle.c	1585	1599	_Unpickler_CopyLine	_Unpickler_CopyLine(UnpicklerObject *self, char *line, Py_ssize_t len, char **result)	modelled	cunpickle-read,cunpickle-read-wrong	
+Modules/_pickle.c	1606	1637	_Unpickler_Readline	_Unpickler_Readline(PickleState *state, UnpicklerObject *self, char **result)	modelled	cunpickle-read,cunpickle-read-wrong	
 Modules/_pickle.c	1642	1659	_Unpickler_ResizeMemoList	_Unpickler_ResizeMemoList(UnpicklerObject *self, size_t new_size)	modelled	cunpickle-memo,cunpickle-memo-wrong	
 Modules/_pickle.c	1663	1692	_Unpickler_MemoGet	_Unpickler_MemoGet(PickleState *st, UnpicklerObject *self, size_t idx)	modelled	cunpickle-memo,cunpickle-memo-wrong	
 Modules/_pickle.c	1697	1736	_Unpickler_MemoPut	_Unpickler_MemoPut(UnpicklerObject *self, size_t idx, PyObject *value)	modelled	cunpickle-memo,cunpickle-memo-wrong	
 Modules/_pickle.c	1739	1748	_Unpickler_NewMemo	_Unpickler_NewMemo(Py_ssize_t new_size)	excluded		no-behaviour: allocation only; the sole visible outcome is MemoryError on allocator failure
 Modules/_pickle.c	1752	1765	_Unpickler_MemoCleanup	_Unpickler_MemoCleanup(UnpicklerObject *self, PyObject **replacement)	modelled	cunpickle-memo,cunpickle-memo-wrong	
-Modules/_pickle.c	1768	1824	_Unpickler_New	_Unpickler_New(PyObject *module)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1829	1857	_Unpickler_SetInputStream	_Unpickler_SetInputStream(UnpicklerObject *self, PyObject *file)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1862	1878	_Unpickler_SetInputEncoding	_Unpickler_SetInputEncoding(UnpicklerObject *self, const char *encoding, const char *errors)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	1883	1895	_Unpickler_SetBuffers	_Unpickler_SetBuffers(UnpicklerObject *self, PyObject *buffers)	todo	cunpickle-new,cunpickle-new-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	1768	1824	_Unpickler_New	_Unpickler_New(PyObject *module)	modelled	cunpickle-new,cunpickle-new-wrong	
+Modules/_pickle.c	1829	1857	_Unpickler_SetInputStream	_Unpickler_SetInputStream(UnpicklerObject *self, PyObject *file)	modelled	cunpickle-new,cunpickle-new-wrong	
+Modules/_pickle.c	1862	1878	_Unpickler_SetInputEncoding	_Unpickler_SetInputEncoding(UnpicklerObject *self, const char *encoding, const char *errors)	modelled	cunpickle-new,cunpickle-new-wrong	
+Modules/_pickle.c	1883	1895	_Unpickler_SetBuffers	_Unpickler_SetBuffers(UnpicklerObject *self, PyObject *buffers)	modelled	cunpickle-new,cunpickle-new-wrong	
 Modules/_pickle.c	1899	1942	memo_get	memo_get(PickleState *st, PicklerObject *self, PyObject *key)	modelled	pickle-memo-ops-exact,pickle-dumps-twins-norec	
-Modules/_pickle.c	1947	1997	memo_put	memo_put(PickleState *st, PicklerObject *self, PyObject *obj)	todo	cpickle-memo,cpickle-memo-wrong,cpickle-memoize-twins,cpickle-memoize-twins-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
-Modules/_pickle.c	2000	2003	get_dotted_path	get_dotted_path(PyObject *name)	todo	cpickle-global,cpickle-global-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	1947	1997	memo_put	memo_put(PickleState *st, PicklerObject *self, PyObject *obj)	modelled	cpickle-memo,cpickle-memo-wrong,cpickle-memoize-twins,cpickle-memoize-twins-wrong	
+Modules/_pickle.c	2000	2003	get_dotted_path	get_dotted_path(PyObject *name)	modelled	cpickle-global,cpickle-global-wrong	
 Modules/_pickle.c	2006	2009	join_dotted_path	join_dotted_path(PyObject *dotted_path)	modelled	cpickle-global,cpickle-global-wrong	
 Modules/_pickle.c	2014	2034	mangle_dotted_path	mangle_dotted_path(PyObject *dotted_path)	modelled	cpickle-global,cpickle-global-wrong	
-Modules/_pickle.c	2037	2051	check_dotted_path	check_dotted_path(PickleState *st, PyObject *obj, PyObject *dotted_path)	todo	cpickle-global,cpickle-global-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	2037	2051	check_dotted_path	check_dotted_path(PickleState *st, PyObject *obj, PyObject *dotted_path)	modelled	cpickle-global,cpickle-global-wrong	
 Modules/_pickle.c	2054	2076	getattribute	getattribute(PyObject *obj, PyObject *names, int raises)	modelled	cpickle-global,cpickle-global-wrong	
 Modules/_pickle.c	2079	2104	_checkmodule	_checkmodule(PyObject *module_name, PyObject *module, PyObject *global, PyObject *dotted_path)	modelled	cpickle-global,cpickle-global-wrong	
-Modules/_pickle.c	2107	2243	whichmodule	whichmodule(PickleState *st, PyObject *global, PyObject *global_name, PyObject *dotted_path)	todo	cpickle-global,cpickle-global-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	2107	2243	whichmodule	whichmodule(PickleState *st, PyObject *global, PyObject *global_name, PyObject *dotted_path)	modelled	cpickle-global,cpickle-global-wrong	
 Modules/_pickle.c	2254	2288	fast_save_enter	fast_save_enter(PicklerObject *self, PyObject *obj)	modelled	cpickle-containers,cpickle-containers-wrong	
 Modules/_pickle.c	2291	2304	fast_save_leave	fast_save_leave(PicklerObject *self, PyObject *obj)	modelled	cpickle-containers,cpickle-containers-wrong	
 Modules/_pickle.c	2307	2314	save_none	save_none(PicklerObject *self, PyObject *obj)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
@@ -78,36 +78,36 @@ Modules/_pickle.c	2780	2842	save_picklebuffer	save_picklebuffer(PickleState *st,
 Modules/_pickle.c	2847	2909	raw_unicode_escape	raw_unicode_escape(PyObject *obj)	modelled	cpickle-atoms,cpickle-atoms-wrong	
 Modules/_pickle.c	2912	2966	write_unicode_binary	write_unicode_binary(PicklerObject *self, PyObject *obj)	modelled	pickle-str-classes,pickle-dumps-twins-norec	
 Modules/_pickle.c	2969	3003	save_unicode	save_unicode(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	pickle-str-classes,pickle-dumps-twins-norec	
-Modules/_pickle.c	3007	3026	store_tuple_elements	store_tuple_elements(PickleState *state, PicklerObject *self, PyObject *t, Py_ssize_t len)	todo	cpickle-containers,cpickle-containers-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	3007	3026	store_tuple_elements	store_tuple_elements(PickleState *state, PicklerObject *self, PyObject *t, Py_ssize_t len)	modelled	cpickle-containers,cpickle-containers-wrong	
 Modules/_pickle.c	3035	3132	save_tuple	save_tuple(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-containers,cpickle-containers-wrong	
-Modules/_pickle.c	3141	3249	batch_list	batch_list(PickleState *state, PicklerObject *self, PyObject *iter, PyObject *origobj)	todo	cpickle-containers,cpickle-containers-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
-Modules/_pickle.c	3263	3328	batch_list_exact	batch_list_exact(PickleState *state, PicklerObject *self, PyObject *obj)	todo	cpickle-containers,cpickle-containers-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	3141	3249	batch_list	batch_list(PickleState *state, PicklerObject *self, PyObject *iter, PyObject *origobj)	modelled	cpickle-containers,cpickle-containers-wrong	
+Modules/_pickle.c	3263	3328	batch_list_exact	batch_list_exact(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-containers,cpickle-containers-wrong	
 Modules/_pickle.c	3331	3391	save_list	save_list(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-containers,cpickle-containers-wrong	
-Modules/_pickle.c	3405	3540	batch_dict	batch_dict(PickleState *state, PicklerObject *self, PyObject *iter, PyObject *origobj)	todo	cpickle-containers,cpickle-containers-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
-Modules/_pickle.c	3552	3623	batch_dict_exact_impl	batch_dict_exact_impl(PickleState *state, PicklerObject *self, PyObject *obj)	todo	cpickle-containers,cpickle-containers-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	3405	3540	batch_dict	batch_dict(PickleState *state, PicklerObject *self, PyObject *iter, PyObject *origobj)	modelled	cpickle-containers,cpickle-containers-wrong	
+Modules/_pickle.c	3552	3623	batch_dict_exact_impl	batch_dict_exact_impl(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-containers,cpickle-containers-wrong	
 Modules/_pickle.c	3628	3635	batch_dict_exact	batch_dict_exact(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-containers,cpickle-containers-wrong	
 Modules/_pickle.c	3638	3702	save_dict	save_dict(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-containers,cpickle-containers-wrong	
-Modules/_pickle.c	3705	3781	save_set	save_set(PickleState *state, PicklerObject *self, PyObject *obj)	todo	cpickle-sets,cpickle-sets-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
-Modules/_pickle.c	3784	3859	save_frozenset_impl	save_frozenset_impl(PickleState *state, PicklerObject *self, PyObject *obj)	todo	cpickle-sets,cpickle-sets-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	3705	3781	save_set	save_set(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-sets,cpickle-sets-wrong	
+Modules/_pickle.c	3784	3859	save_frozenset_impl	save_frozenset_impl(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-sets,cpickle-sets-wrong	
 Modules/_pickle.c	3862	3872	save_frozenset	save_frozenset(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-sets,cpickle-sets-wrong	
 Modules/_pickle.c	3875	3934	fix_imports	fix_imports(PickleState *st, PyObject **module_name, PyObject **global_name)	modelled	cpickle-global,cpickle-global-wrong	
-Modules/_pickle.c	3937	4165	save_global	save_global(PickleState *st, PicklerObject *self, PyObject *obj, PyObject *name)	todo	cpickle-global,cpickle-global-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	3937	4165	save_global	save_global(PickleState *st, PicklerObject *self, PyObject *obj, PyObject *name)	modelled	cpickle-global,cpickle-global-wrong	
 Modules/_pickle.c	4168	4181	save_singleton_type	save_singleton_type(PickleState *state, PicklerObject *self, PyObject *obj, PyObject *singleton)	modelled	cpickle-save,cpickle-save-wrong	
 Modules/_pickle.c	4184	4196	save_type	save_type(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-save,cpickle-save-wrong	
 Modules/_pickle.c	4199	4253	save_pers	save_pers(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-save,cpickle-save-wrong	
 Modules/_pickle.c	4256	4264	get_class	get_class(PyObject *obj)	modelled	cpickle-save,cpickle-save-wrong	
-Modules/_pickle.c	4270	4620	save_reduce	save_reduce(PickleState *st, PicklerObject *self, PyObject *args, PyObject *obj)	todo	cpickle-save,cpickle-save-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
-Modules/_pickle.c	4623	4841	save	save(PickleState *st, PicklerObject *self, PyObject *obj, int pers_save)	todo	cpickle-save,cpickle-save-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	4270	4620	save_reduce	save_reduce(PickleState *st, PicklerObject *self, PyObject *args, PyObject *obj)	modelled	cpickle-save,cpickle-save-wrong	
+Modules/_pickle.c	4623	4841	save	save(PickleState *st, PicklerObject *self, PyObject *obj, int pers_save)	modelled	cpickle-save,cpickle-save-wrong	
 Modules/_pickle.c	4844	4847	persistent_id	persistent_id(PyObject *self, PyObject *obj)	modelled	cpickle-attrs,cpickle-attrs-wrong	
-Modules/_pickle.c	4854	4866	pickler_get_optional_attr	pickler_get_optional_attr(PicklerObject *self, PyObject *name, PyObject **result)	todo	cpickle-attrs,cpickle-attrs-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
-Modules/_pickle.c	4869	4927	dump	dump(PickleState *state, PicklerObject *self, PyObject *obj)	todo	cpickle-dump,cpickle-dump-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	4854	4866	pickler_get_optional_attr	pickler_get_optional_attr(PicklerObject *self, PyObject *name, PyObject **result)	todo		withdrawn: Model differs from CPython, seen on 3.15.2: for class P(_pickle.Pickler, Mixin) where Mixin defines __getattr__, no class before Pickler defines anything, and the law says generic lookup; the interpreter calls Mixin.__getattr__ for dispatch_table and reducer_override. Any __getattr__ in the MRO gives the type a slot of its own, while a __getattribute__ behind Pickler does not. Passes: a function that looks only at the classes before Pickler, which is the mirror. To say: generic only if no class in the whole MRO defines __getattr__ and none before Pickler defines __getattribute__; the test needs a mixin behind Pickler; entries were cpickle-attrs,cpickle-attrs-wrong
+Modules/_pickle.c	4869	4927	dump	dump(PickleState *state, PicklerObject *self, PyObject *obj)	modelled	cpickle-dump,cpickle-dump-wrong	
 Modules/_pickle.c	4942	4949	_pickle_Pickler_clear_memo_impl	_pickle_Pickler_clear_memo_impl(PicklerObject *self) /*[clinic end generated code: output=8665c8658aaa094b input=01bdad52f3d93e56]*/	modelled	cpickle-memo-proxy,cpickle-memo-proxy-wrong	
 Modules/_pickle.c	4963	4994	_pickle_Pickler_dump_impl	_pickle_Pickler_dump_impl(PicklerObject *self, PyTypeObject *cls, PyObject *obj) /*[clinic end generated code: output=952cf7f68b1445bb input=f949d84151983594]*/	modelled	cpickle-dump,cpickle-dump-wrong	
 Modules/_pickle.c	5004	5020	_pickle_Pickler___sizeof___impl	_pickle_Pickler___sizeof___impl(PicklerObject *self) /*[clinic end generated code: output=23ad75658d3b59ff input=d8127c8e7012ebd7]*/	excluded		platform: reports the C struct and buffer sizes of this build
 Modules/_pickle.c	5032	5050	Pickler_clear	Pickler_clear(PyObject *op)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
 Modules/_pickle.c	5053	5060	Pickler_dealloc	Pickler_dealloc(PyObject *self)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
 Modules/_pickle.c	5063	5083	Pickler_traverse	Pickler_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
-Modules/_pickle.c	5129	5182	_pickle_Pickler___init___impl	_pickle_Pickler___init___impl(PicklerObject *self, PyObject *file, PyObject *protocol, int fix_imports, PyObject *buffer_callback) /*[clinic end generated code: output=0abedc50590d259b input=cddc50f66b770002]*/	todo	cpickle-dump,cpickle-dump-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	5129	5182	_pickle_Pickler___init___impl	_pickle_Pickler___init___impl(PicklerObject *self, PyObject *file, PyObject *protocol, int fix_imports, PyObject *buffer_callback) /*[clinic end generated code: output=0abedc50590d259b input=cddc50f66b770002]*/	modelled	cpickle-dump,cpickle-dump-wrong	
 Modules/_pickle.c	5202	5208	_pickle_PicklerMemoProxy_clear_impl	_pickle_PicklerMemoProxy_clear_impl(PicklerMemoProxyObject *self) /*[clinic end generated code: output=5fb9370d48ae8b05 input=ccc186dacd0f1405]*/	modelled	cpickle-memo-proxy,cpickle-memo-proxy-wrong	
 Modules/_pickle.c	5217	5253	_pickle_PicklerMemoProxy_copy_impl	_pickle_PicklerMemoProxy_copy_impl(PicklerMemoProxyObject *self) /*[clinic end generated code: output=bb83a919d29225ef input=b73043485ac30b36]*/	modelled	cpickle-memo-proxy,cpickle-memo-proxy-wrong	
 Modules/_pickle.c	5262	5278	_pickle_PicklerMemoProxy___reduce___impl	_pickle_PicklerMemoProxy___reduce___impl(PicklerMemoProxyObject *self) /*[clinic end generated code: output=bebba1168863ab1d input=2f7c540e24b7aae4]*/	modelled	cpickle-memo-proxy,cpickle-memo-proxy-wrong	
@@ -116,10 +116,10 @@ Modules/_pickle.c	5299	5305	PicklerMemoProxy_traverse	PicklerMemoProxy_traverse(
 Modules/_pickle.c	5308	5313	PicklerMemoProxy_clear	PicklerMemoProxy_clear(PyObject *op)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
 Modules/_pickle.c	5333	5343	PicklerMemoProxy_New	PicklerMemoProxy_New(PicklerObject *pickler)	excluded		no-behaviour: allocation only; the sole visible outcome is MemoryError on allocator failure
 Modules/_pickle.c	5348	5352	Pickler_get_memo	Pickler_get_memo(PyObject *op, void *Py_UNUSED(closure))	modelled	cpickle-memo-proxy,cpickle-memo-proxy-wrong	
-Modules/_pickle.c	5355	5416	Pickler_set_memo	Pickler_set_memo(PyObject *op, PyObject *obj, void *Py_UNUSED(closure))	todo	cpickle-memo-proxy,cpickle-memo-proxy-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	5355	5416	Pickler_set_memo	Pickler_set_memo(PyObject *op, PyObject *obj, void *Py_UNUSED(closure))	modelled	cpickle-memo-proxy,cpickle-memo-proxy-wrong	
 Modules/_pickle.c	5419	5430	Pickler_getattr	Pickler_getattr(PyObject *self, PyObject *name)	modelled	cpickle-attrs,cpickle-attrs-wrong	
 Modules/_pickle.c	5433	5445	Pickler_setattr	Pickler_setattr(PyObject *self, PyObject *name, PyObject *value)	modelled	cpickle-attrs,cpickle-attrs-wrong	
-Modules/_pickle.c	5492	5496	find_class	find_class(UnpicklerObject *self, PyObject *module_name, PyObject *global_name)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	5492	5496	find_class	find_class(UnpicklerObject *self, PyObject *module_name, PyObject *global_name)	modelled	cunpickle-calls,cunpickle-calls-wrong	
 Modules/_pickle.c	5499	5511	marker	marker(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	5514	5518	load_none	load_none(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
 Modules/_pickle.c	5521	5561	load_int	load_int(PickleState *state, UnpicklerObject *self)	modelled	pickle-int-line-twins,pickle-int-line-twins-narrow,pickle-int-line-twins-no-nul	
@@ -132,14 +132,14 @@ Modules/_pickle.c	5654	5661	load_binint1	load_binint1(PickleState *state, Unpick
 Modules/_pickle.c	5664	5671	load_binint2	load_binint2(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-binint-twins	
 Modules/_pickle.c	5674	5697	load_long	load_long(PickleState *state, UnpicklerObject *self)	modelled	pickle-long-line-twins,pickle-long-line-twins-no-nul	
 Modules/_pickle.c	5703	5734	load_counted_long	load_counted_long(PickleState *st, UnpicklerObject *self, int size)	modelled	pickle-load-counted-long	
-Modules/_pickle.c	5737	5763	load_float	load_float(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	5766	5784	load_binfloat	load_binfloat(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	5787	5831	load_string	load_string(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	5834	5867	load_counted_binstring	load_counted_binstring(PickleState *st, UnpicklerObject *self, int nbytes)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	5870	5912	load_counted_binbytes	load_counted_binbytes(PickleState *state, UnpicklerObject *self, int nbytes)	todo	cunpickle-sized,cunpickle-sized-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	5915	5958	load_counted_bytearray	load_counted_bytearray(PickleState *state, UnpicklerObject *self)	todo	cunpickle-sized,cunpickle-sized-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	5961	5980	load_next_buffer	load_next_buffer(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	5983	6006	load_readonly_buffer	load_readonly_buffer(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	5737	5763	load_float	load_float(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
+Modules/_pickle.c	5766	5784	load_binfloat	load_binfloat(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
+Modules/_pickle.c	5787	5831	load_string	load_string(PickleState *st, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
+Modules/_pickle.c	5834	5867	load_counted_binstring	load_counted_binstring(PickleState *st, UnpicklerObject *self, int nbytes)	modelled	cunpickle-values,cunpickle-values-wrong	
+Modules/_pickle.c	5870	5912	load_counted_binbytes	load_counted_binbytes(PickleState *state, UnpicklerObject *self, int nbytes)	modelled	cunpickle-sized,cunpickle-sized-wrong	
+Modules/_pickle.c	5915	5958	load_counted_bytearray	load_counted_bytearray(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-sized,cunpickle-sized-wrong	
+Modules/_pickle.c	5961	5980	load_next_buffer	load_next_buffer(PickleState *st, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
+Modules/_pickle.c	5983	6006	load_readonly_buffer	load_readonly_buffer(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
 Modules/_pickle.c	6009	6026	load_unicode	load_unicode(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-text-twins	
 Modules/_pickle.c	6029	6055	load_counted_binunicode	load_counted_binunicode(PickleState *state, UnpicklerObject *self, int nbytes)	modelled	pickle-load-text-twins	
 Modules/_pickle.c	6058	6070	load_counted_tuple	load_counted_tuple(PickleState *state, UnpicklerObject *self, Py_ssize_t len)	modelled	pickle-load-stack-twins	
@@ -150,47 +150,47 @@ Modules/_pickle.c	6106	6114	load_empty_set	load_empty_set(PickleState *state, Un
 Modules/_pickle.c	6117	6130	load_list	load_list(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	6133	6162	load_dict	load_dict(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-fill-twins	
 Modules/_pickle.c	6165	6185	load_frozenset	load_frozenset(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-stack-twins	
-Modules/_pickle.c	6188	6204	instantiate	instantiate(PyObject *cls, PyObject *args)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6207	6233	load_obj	load_obj(PickleState *state, UnpicklerObject *self)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6236	6288	load_inst	load_inst(PickleState *state, UnpicklerObject *self)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6291	6297	newobj_unpickling_error	newobj_unpickling_error(PickleState *st, const char *msg, int use_kwargs, PyObject *arg)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6300	6366	load_newobj	load_newobj(PickleState *state, UnpicklerObject *self, int use_kwargs)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	6188	6204	instantiate	instantiate(PyObject *cls, PyObject *args)	modelled	cunpickle-calls,cunpickle-calls-wrong	
+Modules/_pickle.c	6207	6233	load_obj	load_obj(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-calls,cunpickle-calls-wrong	
+Modules/_pickle.c	6236	6288	load_inst	load_inst(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-calls,cunpickle-calls-wrong	
+Modules/_pickle.c	6291	6297	newobj_unpickling_error	newobj_unpickling_error(PickleState *st, const char *msg, int use_kwargs, PyObject *arg)	modelled	cunpickle-calls,cunpickle-calls-wrong	
+Modules/_pickle.c	6300	6366	load_newobj	load_newobj(PickleState *state, UnpicklerObject *self, int use_kwargs)	modelled	cunpickle-calls,cunpickle-calls-wrong	
 Modules/_pickle.c	6369	6402	load_global	load_global(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-global-empty-class,pickle-load-global-twins	review: cLoadGlobal omits both len < 2 bad_readline checks (:6379-6380, :6386-6389) and reads the second line before decoding the module name, which C decodes first (:6381): a bad UTF-8 module line with no second line is UnicodeDecodeError in C but 'pickle data was truncated' in the model; the twin passes because the Python mirror has the same wrong order.
 Modules/_pickle.c	6405	6435	load_stack_global	load_stack_global(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-global-twins	
-Modules/_pickle.c	6438	6466	load_persid	load_persid(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6469	6484	load_binpersid	load_binpersid(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	6438	6466	load_persid	load_persid(PickleState *st, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
+Modules/_pickle.c	6469	6484	load_binpersid	load_binpersid(PickleState *st, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
 Modules/_pickle.c	6487	6511	load_pop	load_pop(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	6514	6523	load_pop_mark	load_pop_mark(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	6526	6536	load_dup	load_dup(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-stack-twins	
-Modules/_pickle.c	6539	6567	load_get	load_get(PickleState *st, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	6539	6567	load_get	load_get(PickleState *st, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
 Modules/_pickle.c	6570	6588	load_binget	load_binget(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-memo-twins	
 Modules/_pickle.c	6591	6609	load_long_binget	load_long_binget(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-memo-twins	
-Modules/_pickle.c	6615	6698	load_extension	load_extension(PickleState *st, UnpicklerObject *self, int nbytes)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	6615	6698	load_extension	load_extension(PickleState *st, UnpicklerObject *self, int nbytes)	modelled	cunpickle-calls,cunpickle-calls-wrong	
 Modules/_pickle.c	6701	6729	load_put	load_put(PickleState *state, UnpicklerObject *self)	modelled	pickle-put-twins,pickle-put-stores	
-Modules/_pickle.c	6732	6748	load_binput	load_binput(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6751	6772	load_long_binput	load_long_binput(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6775	6784	load_memoize	load_memoize(PickleState *state, UnpicklerObject *self)	todo	cunpickle-values,cunpickle-values-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6787	6857	do_append	do_append(PickleState *state, UnpicklerObject *self, Py_ssize_t x)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6860	6865	load_append	load_append(PickleState *state, UnpicklerObject *self)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6868	6874	load_appends	load_appends(PickleState *state, UnpicklerObject *self)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	6732	6748	load_binput	load_binput(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
+Modules/_pickle.c	6751	6772	load_long_binput	load_long_binput(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
+Modules/_pickle.c	6775	6784	load_memoize	load_memoize(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-values,cunpickle-values-wrong	
+Modules/_pickle.c	6787	6857	do_append	do_append(PickleState *state, UnpicklerObject *self, Py_ssize_t x)	modelled	cunpickle-calls,cunpickle-calls-wrong	
+Modules/_pickle.c	6860	6865	load_append	load_append(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-calls,cunpickle-calls-wrong	
+Modules/_pickle.c	6868	6874	load_appends	load_appends(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-calls,cunpickle-calls-wrong	
 Modules/_pickle.c	6877	6909	do_setitems	do_setitems(PickleState *st, UnpicklerObject *self, Py_ssize_t x)	modelled	pickle-load-fill-twins	
 Modules/_pickle.c	6912	6915	load_setitem	load_setitem(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-fill-twins	
 Modules/_pickle.c	6918	6924	load_setitems	load_setitems(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-fill-twins	
-Modules/_pickle.c	6927	6978	load_additems	load_additems(PickleState *state, UnpicklerObject *self)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	6981	7089	load_build	load_build(PickleState *st, UnpicklerObject *self)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	6927	6978	load_additems	load_additems(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-calls,cunpickle-calls-wrong	
+Modules/_pickle.c	6981	7089	load_build	load_build(PickleState *st, UnpicklerObject *self)	modelled	cunpickle-calls,cunpickle-calls-wrong	
 Modules/_pickle.c	7092	7116	load_mark	load_mark(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
-Modules/_pickle.c	7119	7140	load_reduce	load_reduce(PickleState *state, UnpicklerObject *self)	todo	cunpickle-calls,cunpickle-calls-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	7119	7140	load_reduce	load_reduce(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-calls,cunpickle-calls-wrong	
 Modules/_pickle.c	7146	7162	load_proto	load_proto(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
-Modules/_pickle.c	7165	7204	load_frame	load_frame(PickleState *state, UnpicklerObject *self)	todo	cunpickle-sized,cunpickle-sized-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	7207	7346	load	load(PickleState *st, UnpicklerObject *self)	todo	cunpickle-object,cunpickle-object-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	7359	7368	_pickle_Unpickler_persistent_load_impl	_pickle_Unpickler_persistent_load_impl(UnpicklerObject *self, PyTypeObject *cls, PyObject *pid) /*[clinic end generated code: output=9f4706f1330cb14d input=2f9554fae051276e]*/	todo	cunpickle-object,cunpickle-object-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	7384	7403	_pickle_Unpickler_load_impl	_pickle_Unpickler_load_impl(UnpicklerObject *self, PyTypeObject *cls) /*[clinic end generated code: output=cc88168f608e3007 input=f5d2f87e61d5f07f]*/	todo	cunpickle-object,cunpickle-object-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	7429	7527	_pickle_Unpickler_find_class_impl	_pickle_Unpickler_find_class_impl(UnpicklerObject *self, PyTypeObject *cls, PyObject *module_name, PyObject *global_name) /*[clinic end generated code: output=99577948abb0be81 input=9577745719219fc7]*/	todo	cunpickle-object,cunpickle-object-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	7165	7204	load_frame	load_frame(PickleState *state, UnpicklerObject *self)	modelled	cunpickle-sized,cunpickle-sized-wrong	
+Modules/_pickle.c	7207	7346	load	load(PickleState *st, UnpicklerObject *self)	modelled	cunpickle-object,cunpickle-object-wrong	
+Modules/_pickle.c	7359	7368	_pickle_Unpickler_persistent_load_impl	_pickle_Unpickler_persistent_load_impl(UnpicklerObject *self, PyTypeObject *cls, PyObject *pid) /*[clinic end generated code: output=9f4706f1330cb14d input=2f9554fae051276e]*/	modelled	cunpickle-object,cunpickle-object-wrong	
+Modules/_pickle.c	7384	7403	_pickle_Unpickler_load_impl	_pickle_Unpickler_load_impl(UnpicklerObject *self, PyTypeObject *cls) /*[clinic end generated code: output=cc88168f608e3007 input=f5d2f87e61d5f07f]*/	modelled	cunpickle-object,cunpickle-object-wrong	
+Modules/_pickle.c	7429	7527	_pickle_Unpickler_find_class_impl	_pickle_Unpickler_find_class_impl(UnpicklerObject *self, PyTypeObject *cls, PyObject *module_name, PyObject *global_name) /*[clinic end generated code: output=99577948abb0be81 input=9577745719219fc7]*/	modelled	cunpickle-object,cunpickle-object-wrong	
 Modules/_pickle.c	7537	7552	_pickle_Unpickler___sizeof___impl	_pickle_Unpickler___sizeof___impl(UnpicklerObject *self) /*[clinic end generated code: output=4648d84c228196df input=27180b2b6b524012]*/	excluded		platform: reports the C struct and buffer sizes of this build
-Modules/_pickle.c	7563	7591	Unpickler_clear	Unpickler_clear(PyObject *op)	todo	cunpickle-object,cunpickle-object-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	7594	7601	Unpickler_dealloc	Unpickler_dealloc(PyObject *self)	todo	cunpickle-object,cunpickle-object-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	7563	7591	Unpickler_clear	Unpickler_clear(PyObject *op)	modelled	cunpickle-object,cunpickle-object-wrong	
+Modules/_pickle.c	7594	7601	Unpickler_dealloc	Unpickler_dealloc(PyObject *self)	modelled	cunpickle-object,cunpickle-object-wrong	
 Modules/_pickle.c	7604	7625	Unpickler_traverse	Unpickler_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
-Modules/_pickle.c	7661	7701	_pickle_Unpickler___init___impl	_pickle_Unpickler___init___impl(UnpicklerObject *self, PyObject *file, int fix_imports, const char *encoding, const char *errors, PyObject *buffers) /*[clinic end generated code: output=09f0192649ea3f85 input=ca4c1faea9553121]*/	todo	cunpickle-object,cunpickle-object-wrong,cunpickle-reinit-fresh	awaiting re-review 2026-12-28
+Modules/_pickle.c	7661	7701	_pickle_Unpickler___init___impl	_pickle_Unpickler___init___impl(UnpicklerObject *self, PyObject *file, int fix_imports, const char *encoding, const char *errors, PyObject *buffers) /*[clinic end generated code: output=09f0192649ea3f85 input=ca4c1faea9553121]*/	modelled	cunpickle-object,cunpickle-object-wrong,cunpickle-reinit-fresh	
 Modules/_pickle.c	7724	7738	_pickle_UnpicklerMemoProxy_clear_impl	_pickle_UnpicklerMemoProxy_clear_impl(UnpicklerMemoProxyObject *self) /*[clinic end generated code: output=d20cd43f4ba1fb1f input=b1df7c52e7afd9bd]*/	modelled	cunpickle-memo-proxy,cunpickle-memo-proxy-wrong	
 Modules/_pickle.c	7747	7776	_pickle_UnpicklerMemoProxy_copy_impl	_pickle_UnpicklerMemoProxy_copy_impl(UnpicklerMemoProxyObject *self) /*[clinic end generated code: output=e12af7e9bc1e4c77 input=97769247ce032c1d]*/	modelled	cunpickle-memo-proxy,cunpickle-memo-proxy-wrong	
 Modules/_pickle.c	7785	7801	_pickle_UnpicklerMemoProxy___reduce___impl	_pickle_UnpicklerMemoProxy___reduce___impl(UnpicklerMemoProxyObject *self) /*[clinic end generated code: output=6da34ac048d94cca input=6920862413407199]*/	modelled	cunpickle-memo-proxy,cunpickle-memo-proxy-wrong	
@@ -199,13 +199,13 @@ Modules/_pickle.c	7822	7828	UnpicklerMemoProxy_traverse	UnpicklerMemoProxy_trave
 Modules/_pickle.c	7831	7836	UnpicklerMemoProxy_clear	UnpicklerMemoProxy_clear(PyObject *op)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
 Modules/_pickle.c	7856	7867	UnpicklerMemoProxy_New	UnpicklerMemoProxy_New(UnpicklerObject *unpickler)	excluded		no-behaviour: allocation only; the sole visible outcome is MemoryError on allocator failure
 Modules/_pickle.c	7873	7877	Unpickler_get_memo	Unpickler_get_memo(PyObject *op, void *Py_UNUSED(closure))	modelled	cunpickle-memo-proxy,cunpickle-memo-proxy-wrong	
-Modules/_pickle.c	7880	7955	Unpickler_set_memo	Unpickler_set_memo(PyObject *op, PyObject *obj, void *Py_UNUSED(closure))	todo	cunpickle-memo-proxy,cunpickle-memo-proxy-wrong	awaiting re-review 2026-12-28 (mended after the review of 2026-12-28)
+Modules/_pickle.c	7880	7955	Unpickler_set_memo	Unpickler_set_memo(PyObject *op, PyObject *obj, void *Py_UNUSED(closure))	modelled	cunpickle-memo-proxy,cunpickle-memo-proxy-wrong	
 Modules/_pickle.c	7958	7969	Unpickler_getattr	Unpickler_getattr(PyObject *self, PyObject *name)	modelled	cunpickle-memo-proxy,cunpickle-memo-proxy-wrong	
 Modules/_pickle.c	7972	7984	Unpickler_setattr	Unpickler_setattr(PyObject *self, PyObject *name, PyObject *value)	modelled	cunpickle-memo-proxy,cunpickle-memo-proxy-wrong	
 Modules/_pickle.c	8056	8088	_pickle_dump_impl	_pickle_dump_impl(PyObject *module, PyObject *obj, PyObject *file, PyObject *protocol, int fix_imports, PyObject *buffer_callback) /*[clinic end generated code: output=706186dba996490c input=b89ce8d0e911fd46]*/	modelled	cpickle-dump,cpickle-dump-wrong	
 Modules/_pickle.c	8122	8149	_pickle_dumps_impl	_pickle_dumps_impl(PyObject *module, PyObject *obj, PyObject *protocol, int fix_imports, PyObject *buffer_callback) /*[clinic end generated code: output=fbab0093a5580fdf input=139fc546886c63ac]*/	modelled	cpickle-dump,cpickle-dump-wrong	
-Modules/_pickle.c	8188	8218	_pickle_load_impl	_pickle_load_impl(PyObject *module, PyObject *file, int fix_imports, const char *encoding, const char *errors, PyObject *buffers) /*[clinic end generated code: output=250452d141c23e76 input=46c7c31c92f4f371]*/	todo	cunpickle-object,cunpickle-object-wrong	awaiting re-review 2026-12-28
-Modules/_pickle.c	8249	8279	_pickle_loads_impl	_pickle_loads_impl(PyObject *module, PyObject *data, int fix_imports, const char *encoding, const char *errors, PyObject *buffers) /*[clinic end generated code: output=82ac1e6b588e6d02 input=b3615540d0535087]*/	todo	cunpickle-object,cunpickle-object-wrong	awaiting re-review 2026-12-28
+Modules/_pickle.c	8188	8218	_pickle_load_impl	_pickle_load_impl(PyObject *module, PyObject *file, int fix_imports, const char *encoding, const char *errors, PyObject *buffers) /*[clinic end generated code: output=250452d141c23e76 input=46c7c31c92f4f371]*/	modelled	cunpickle-object,cunpickle-object-wrong	
+Modules/_pickle.c	8249	8279	_pickle_loads_impl	_pickle_loads_impl(PyObject *module, PyObject *data, int fix_imports, const char *encoding, const char *errors, PyObject *buffers) /*[clinic end generated code: output=82ac1e6b588e6d02 input=b3615540d0535087]*/	modelled	cunpickle-object,cunpickle-object-wrong	
 Modules/_pickle.c	8290	8294	pickle_clear	pickle_clear(PyObject *m)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
 Modules/_pickle.c	8297	8300	pickle_free	pickle_free(void *m)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
 Modules/_pickle.c	8303	8326	pickle_traverse	pickle_traverse(PyObject *m, visitproc visit, void *arg)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
