@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Dt.Diff
 import PyLean.TextLibs.Pyd.Find
+import PyLean.TextLibs.Pyd.Class
 
 /-! `pyd.` difftest cases, see difftest/textlibs_pydoc.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -35,6 +36,35 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "describe", [o] => return describe o
   | "locate", [p] => do match ← left j with | [f] => return locateA p f | _ => throw s
   | "resolve", [t] => do match ← left j with | [f] => return resolveA t f | _ => throw s
+  | "htmlReprInit", _ => return htmlReprInit
+  | "escape", [t] => return escape t
+  | "htmlRepr", [x] => return htmlRepr x
+  | "repr1", [x, l] => return repr1 x l
+  | "reprString", [x] => return reprString x
+  | "reprInstance", [x] => return reprInstance x
+  | "page", [t, c] => return page t c
+  | "heading", [t] => do match ← left j with | [e] => return headingA t e | _ => throw s
+  | "section", [t, c, q] => do match ← left j with | [a, b, d, e] => return sectionA t c q ⟨a, b, d, e⟩ | _ => throw s
+  | "bigSection", t :: l => return bigSection t l
+  | "preformat", [t] => return preformat t
+  | "multicolumn", [l, f] => return multicolumn l f
+  | "grey", [t] => return grey t
+  | "nameLink", .str n :: l => return nameLink n l
+  | "classLink", [o, m] => return classLink o m
+  | "parentLink", [o, m] => return parentLink o m
+  | "moduleLink", [o] => return moduleLink o
+  | "modPkgLink", [i] => return modPkgLink i
+  | "fileLink", [u, p] => return fileLink u p
+  | "markup", [t] => do match ← left j with | [a, b, c, d] => return markupA t a b c d | _ => throw s
+  | "formatTree", [t, m] => do match ← left j with | [p] => return formatTreeA t m p | _ => throw s
+  | "formatValue", [o] => return formatValue o
+  | "docData", o :: l => do match ← left j with | [n, m, c] => return docDataA o n m c l | _ => throw s
+  | "docOther", o :: l => do match ← left j with | [n, m] => return docOtherA o n m l | _ => throw s
+  | "docRoutine", [o] => do match ← left j with | [a, b, c, d, e, f, g] => return docRoutineA o ⟨a, b, c, d, e, f, g⟩ | _ => throw s
+  | "docModule", o :: l => do match ← left j with | [n, m] => return docModuleA o n m l | _ => throw s
+  | "moduleItem", [t] => return moduleItem t
+  | "docClass", o :: l => do match ← left j with | [a, b, c, d] => return docClassA o ⟨a, b, c, d⟩ l | _ => throw s
+  | "index", [d] => do match ← left j with | [a] => return indexA d a | _ => throw s
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
