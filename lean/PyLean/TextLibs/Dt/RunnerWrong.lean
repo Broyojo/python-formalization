@@ -12,7 +12,7 @@ def runNs : List String := ["self._checker", "self._verbose", "self.optionflags"
   "sys.stdout", "pdb.set_trace", "linecache.getlines", "sys.displayhook", "_colorize.can_colorize", "builtins._"]
 /-- A runner with these flags; the attributes in more come first. -/
 def ru (flags : Int) (more : List (String × V) := []) : S := have_ (more ++ [("self._checker", .obj 20), ("self._verbose", .bool true), ("self.optionflags", .int flags), ("self.tries", .int 1), ("self.failures", .int 1), ("self.skips", .int 1), ("self._stats", dictV []),
-  ("self._fakeout", .obj 21), ("self.debugger", .obj 22), ("self.DIVIDER", st "***"), ("sys.argv", V.list [st "x", st "-v"]), ("sys.stdout", .obj 23), ("pdb.set_trace", .obj 24), ("linecache.getlines", .obj 25), ("sys.displayhook", .obj 26), ("_colorize.can_colorize", .obj 27)])
+  ("self._fakeout", .obj 21), ("self.debugger", .obj 22), ("self.DIVIDER", st "***"), ("sys.argv", V.list [st "x", st "-v"]), ("sys.stdout", .obj 23), ("pdb.set_trace", .obj 24), ("linecache.getlines", .obj 25), ("sys.displayhook", .obj 26), ("sys.__displayhook__", .obj 28), ("_colorize.can_colorize", .obj 27)])
 def tx (s : String) : A := .ok (st s)
 
 /-! ### __init__ and the reports -/
@@ -26,6 +26,12 @@ theorem runnerInit_wrong2 : ¬RunnerInitLaw (fun a b c => runnerInitA a b (some 
 theorem runnerInit_wrong3 : ¬RunnerInitLaw (fun _ b c => runnerInitA none b c) := runnerInit_wrong (some (.obj 5)) none none (by decide +kernel)
 /-- A checker that is false but not None is kept. -/
 theorem runnerInit_wrong4 : ¬RunnerInitLaw (fun a b c => if a = some (.int 0) then clAfter (runnerInitA a b c) [("self._checker", .int 0)] else runnerInitA a b c) := runnerInit_wrong (some (.int 0)) none none (by decide +kernel)
+/-- Without sys.argv the error is that for an attribute of the class. -/
+theorem runnerInit_wrong5 : ¬RunnerInitLaw (fun a b c => do
+    let v ← (if dflt b .none = .none then do return .bool (decide (st "-v" ∈ (← listM (← rn "sys.argv"))) : Bool) else return dflt b .none)
+    runnerInitA a (some v) c) := fun L => off [] (runnerInit_iff.1 (L none none none _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) w0 ab)) (by decide +kernel)
+/-- Without sys.argv the runner is quiet. -/
+theorem runnerInit_wrong6 : ¬RunnerInitLaw (fun a b c => tryX (runnerInitA a b c) ["AttributeError"] fun _ => runnerInitA a (some (.bool false)) c) := fun L => off [] (runnerInit_iff.1 (L none none none _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) w0 ab)) (by decide +kernel)
 theorem skip_wrong {p : V → V → V → M V} (h : look runNs (p (.obj 1) .none .none w0 (ru 0)) ≠ look runNs (reportSkip (.obj 1) .none .none w0 (ru 0))) : ¬SkipLaw p := fun L => off runNs (L _ _ _ w0 (ru 0)) h
 /-- It says that the example is skipped. -/
 theorem skip_wrong1 : ¬SkipLaw (fun a _ _ => sayOut a (cs "skipped\n")) := skip_wrong (by decide +kernel)
@@ -157,6 +163,19 @@ theorem run_wrong2 : ¬RunLaw (fun t a b c => fun w s => match runTestA t a b c 
 theorem run_wrong3 : ¬RunLaw (fun t _ b c => runTestA t none b c) outWriter := run_wrong (some (.int 0)) (some (.obj 9)) none w0 (by decide +kernel)
 /-- What __run gives is lost. -/
 theorem run_wrong4 : ¬RunLaw (fun t a b c => do let _ ← runTestA t a b c; return .none) outWriter := run_wrong (some (.int 0)) (some (.obj 9)) none (tell [ok, o 8, ok, o 7, ok, ok, o 6]) (by decide +kernel)
+/-- The runner with the attribute n taken away -/
+def without (n : String) : S := { ru 0 with attrs := fun k => if k = cs n then none else (ru 0).attrs k }
+/-- The error for a module attribute that is not there, given as one of the class: f gives the other text for the attribute n. -/
+def classText (m a : String) (p : V → Option V → Option V → Option V → M V) : V → Option V → Option V → Option V → M V := fun t x y z w s =>
+  match p t x y z w s with | (.error e, s) => (.error (if e = modX m a then noAttr (cs (m ++ "." ++ a)) "DocTestRunner" else e), s) | r => r
+theorem classText_wrong {q} (m a : String) (h : look runNs (classText m a runTestA (.obj 1) (some (.int 0)) (some (.obj 9)) none w0 (without (m ++ "." ++ a))) ≠ look runNs (runTestA (.obj 1) (some (.int 0)) (some (.obj 9)) none w0 (without (m ++ "." ++ a)))) :
+    ¬RunLaw (classText m a runTestA) q := fun L => off runNs (run_iff.1 (L.1 (.obj 1) (some (.int 0)) (some (.obj 9)) none _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) w0 (without (m ++ "." ++ a)))) h
+theorem run_wrong6 {q} : ¬RunLaw (classText "sys" "stdout" runTestA) q := classText_wrong _ _ (by decide +kernel)
+theorem run_wrong7 {q} : ¬RunLaw (classText "pdb" "set_trace" runTestA) q := classText_wrong _ _ (by decide +kernel)
+theorem run_wrong8 {q} : ¬RunLaw (classText "linecache" "getlines" runTestA) q := classText_wrong _ _ (by decide +kernel)
+theorem run_wrong9 {q} : ¬RunLaw (classText "sys" "displayhook" runTestA) q := classText_wrong _ _ (by decide +kernel)
+theorem run_wrong10 {q} : ¬RunLaw (classText "sys" "__displayhook__" runTestA) q := classText_wrong _ _ (by decide +kernel)
+theorem run_wrong11 {q} : ¬RunLaw (classText "_colorize" "can_colorize" runTestA) q := classText_wrong _ _ (by decide +kernel)
 /-- The writer encodes with the error handler strict. -/
 theorem run_wrong5 {p} : ¬RunLaw p (fun e o v => altered (renamed "encode" fun x => { x with args := x.args.dropLast ++ [st "strict"] }) (outWriter e o v)) := fun L => off [] (writer_iff.1 (L.2 (st "ascii") (.obj 1) (st "t") w0 ab)) (by decide +kernel)
 

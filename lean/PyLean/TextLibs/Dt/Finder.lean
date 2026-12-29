@@ -22,13 +22,13 @@ def eachM (body : V → V → M V) : List V → M V
     let _ ← body a b
     eachM body l
 
-/-- `__init__` (:849-869); the parser that is there when none is given was made once, with the function. -/
+/-- `__init__` (:848-868); the parser that is there when none is given was made once, with the function. -/
 def finderInit (verbose parser recurse excludeEmpty : V) : M V := do
   puts [(cs "self._parser", parser), (cs "self._verbose", verbose), (cs "self._recurse", recurse), (cs "self._exclude_empty", excludeEmpty)]
   return .none
 def finderInitA (verbose parser recurse excludeEmpty : Option V) : M V := finderInit (dflt verbose (.bool false)) (dflt parser (cls "parser")) (dflt recurse (.bool true)) (dflt excludeEmpty (.bool true))
 
-/-! ### find (:871-970) -/
+/-! ### find (:870-970) -/
 /-- :924-948 -/
 def sourceLines (obj module : V) : M V := do
   let file ← tryX (do return some (← call "inspect.getsourcefile" [obj])) ["TypeError", "OSError"] fun _ => return none
@@ -74,7 +74,7 @@ def finderFind (obj name module globs extraglobs : V) : M V := do
   getA (cs "tests") "DocTestFinder"
 def finderFindA (obj : V) (name module globs extraglobs : Option V) : M V := finderFind obj (dflt name .none) (dflt module .none) (dflt globs .none) (dflt extraglobs .none)
 
-/-! ### _from_module, _is_routine (:973-1010) -/
+/-! ### _from_module, _is_routine (:972-1010) -/
 def sameName (module o : V) : M V := do eqM (← readA module "__name__") (← readA o "__module__")
 def fromModule (module object : V) : M V := do
   if module = .none then return .bool true else

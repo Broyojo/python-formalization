@@ -24,7 +24,33 @@ class Globals:
     """Stands for what globals() of doctest gives"""
 
 
+class Tup(tuple):
+    """A tuple that the model has to tell from a list"""
+    mark = "tuple"
+
+    def of(w, *members):
+        t = Tup(members)
+        t.w = w
+        return t
+
+    def __repr__(self):
+        return self.w.call("repr", (self,), {}, lambda w: P.word(w.rng))
+
+
+def module(name, lack=.04, rng=None, **attrs):
+    """A real module object with these attributes, now and then without one of them"""
+    m = types.ModuleType(name)
+    vars(m).clear()
+    m.__name__ = name
+    for n, v in attrs.items():
+        if rng is None or rng.random() >= lack:
+            setattr(m, n, v)
+    return m
+
+
 def val(x):
+    if type(x) is Tup:
+        return [{"m": "tuple"}, *(val(v) for v in x)]
     if x is Globals:
         return {"m": "globals"}
     if x is NotImplemented:
@@ -355,24 +381,29 @@ def op_redirectDispatch(w):
     return a, p, MANGLED, run, [["sys.stdout", val(system.stdout)]] if hasattr(system, "stdout") else [], [("sys.", system, "stdout")]
 
 
+def had(prefix, o, *names):
+    return [[prefix + n, val(vars(o)[n])] for n in names if n in vars(o)]
+
+
 def op_relative(w):
     r = w.rng
     w.bad = r.choice([0, .03, .1])
-    m = Ob(w) if r.random() < .8 else thing(w)
+    tup = lambda: Tup.of(w, *r.choice([(), ("q",), (Ob(w),), (None,), ("q", 1), (Ob(w), 2), (Tup.of(w), "a"), (10 ** 4300, 1), (1, 2, 3)]))
+    m = Ob(w) if r.random() < .8 else tup() if r.random() < .3 else thing(w)
     has = r.choice([True, False, False])
-    name = r.choice(["__main__", "__main__", "sys", "a'b", None, 10 ** 4300, "x"])
+    name = r.choice(["__main__", "__main__", "sys", "a'b", None, 10 ** 4300, "x", tup(), tup()])
     if isinstance(m, Ob):
         m.gives = {"__file__": lambda w: r.choice(["/d/m.py", None]), "__name__": lambda w: name if r.random() < .95 else thing(w), "__path__": lambda w: [w.some() for _ in range(r.randrange(4))]}
     path = pieces(r, ["a", "/", "/", "b.txt", "..", "\\", "é"], 6)
-    argv = r.choice([[], [""], ["", "x"], ["/s/t.py"], ["t.py", ""], [w.obj()]])
+    system = module("sys", .12, r, argv=r.choice([[], [""], ["", "x"], ["/s/t.py"], ["t.py", ""], [w.obj()]]))
     join = w.fn("os.path.join", lambda w: "/j%d" % r.randrange(9))
     path_ = types.SimpleNamespace(join=join, split=w.fn("os.path.split", lambda w: ("/s", "t")), exists=w.fn("os.path.exists", lambda w: r.random() < .3))
 
     def run():
-        with Patch((D, "inspect", types.SimpleNamespace(ismodule=w.fn("inspect.ismodule", lambda w: isinstance(m, Ob) and r.random() < .95))), (D, "sys", types.SimpleNamespace(argv=argv)),
+        with Patch((D, "inspect", types.SimpleNamespace(ismodule=w.fn("inspect.ismodule", lambda w: isinstance(m, Ob) and r.random() < .95))), (D, "sys", system),
                    (D, "hasattr", w.fn("hasattr", lambda w: r.choice([True, False]) if has else r.random() < .3)), (D, "os", types.SimpleNamespace(curdir=".", path=path_))):
             return D._module_relative_path(m, path)
-    return [m, path], None, [], run, [["sys.argv", val(argv)]]
+    return [m, path], None, [], run, had("sys.", system, "argv")
 
 
 class Side(Ob):
@@ -1110,12 +1141,12 @@ def some_flags(r):
 def op_runnerInit(w):
     u = D.DocTestRunner.__new__(D.DocTestRunner)
     left, call = given(w, "checker", "verbose", "optionflags")
-    argv = ["x"] + w.rng.sample(["-v", "-vv", "a", "v"], w.rng.randrange(3))
+    system = module("sys", .15, w.rng, argv=["x"] + w.rng.sample(["-v", "-vv", "a", "v"], w.rng.randrange(3)))
 
     def run():
-        with Patch((D, "OutputChecker", w.fn("OutputChecker")), (D, "_SpoofOut", w.fn("_SpoofOut")), (D, "sys", types.SimpleNamespace(argv=argv))):
+        with Patch((D, "OutputChecker", w.fn("OutputChecker")), (D, "_SpoofOut", w.fn("_SpoofOut")), (D, "sys", system)):
             return call(u.__init__)
-    return Left([], *left), u, RUNNER, run, [["sys.argv", val(argv)]]
+    return Left([], *left), u, RUNNER, run, had("sys.", system, "argv")
 
 
 def with_indent(w, run):
@@ -1369,8 +1400,9 @@ def op_runTest(w):
     t = a_test(w)
     left, call = given(w, "compileflags", "out", "clear_globs")
     ns = types.SimpleNamespace
-    system = ns(stdout=stdout, gettrace=w.fn("sys.gettrace"), settrace=w.fn("sys.settrace"), displayhook=w.obj(), __displayhook__=Marked("sys.__displayhook__"))
-    debugger, lines, color = ns(set_trace=w.obj()), ns(getlines=w.obj()), ns(can_colorize=w.obj())
+    system = module("sys", .02, r, stdout=stdout, displayhook=w.obj(), __displayhook__=Marked("sys.__displayhook__"))
+    system.gettrace, system.settrace = w.fn("sys.gettrace"), w.fn("sys.settrace")
+    debugger, lines, color = module("pdb", .02, r, set_trace=w.obj()), module("linecache", .02, r, getlines=w.obj()), module("_colorize", .02, r, can_colorize=w.obj())
     held = ns()
     w.sets = [(u, "self.", [lambda w: ("save_linecache_getlines", w.obj()), lambda w: ("debugger", Called(w))]), (system, "sys.", [lambda w: ("stdout", a_stdout(w)), lambda w: ("displayhook", w.obj())])]
 
@@ -1380,8 +1412,8 @@ def op_runTest(w):
             out = [Marked("out"), cells["encoding"], cells["save_stdout"]]
         return w.call("self._DocTestRunner__run", (t, f, out))
     u._DocTestRunner__run = inner
-    places = [("sys.", system, "stdout"), ("sys.", system, "displayhook"), ("pdb.", debugger, "set_trace"), ("linecache.", lines, "getlines"), ("_colorize.", color, "can_colorize")]
-    attrs = [["self." + n, val(v)] for n, v in vars(u).items() if n in RUNNER] + [[p + n, val(vars(o)[n])] for p, o, n in places]
+    places = [("sys.", system, "stdout"), ("sys.", system, "displayhook"), ("sys.", system, "__displayhook__"), ("pdb.", debugger, "set_trace"), ("linecache.", lines, "getlines"), ("_colorize.", color, "can_colorize")]
+    attrs = [["self." + n, val(v)] for n, v in vars(u).items() if n in RUNNER] + [a for p in places for a in had(*p)]
     before = getattr(builtins, "_", LEFT)
 
     def run():
@@ -1393,7 +1425,7 @@ def op_runTest(w):
         finally:
             setattr(held, "_", builtins._)
             for o, n in ((lines, "getlines"), (color, "can_colorize")):
-                v = vars(o)[n]
+                v = vars(o).get(n)
                 if isinstance(v, types.MethodType) and v.__name__.endswith("__patched_linecache_getlines"):
                     setattr(o, n, Marked("__patched_linecache_getlines"))
                 elif isinstance(v, types.FunctionType):
@@ -1459,8 +1491,7 @@ def op_debugRun(w):
     left, call = given(w, "compileflags", "out", "clear_globs")
 
     def above(me, *a):
-        assert me is u
-        return w.call("DocTestRunner.run", a)
+        return w.call("DocTestRunner.run", (Marked("self" if me is u else "another runner"), *a))
 
     def run():
         with Patch((D, "DocTestRunner", types.SimpleNamespace(run=above))):

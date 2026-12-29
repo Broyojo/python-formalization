@@ -70,6 +70,56 @@ theorem repr_iff {β : Type} {v w s} {y : R β} {K : T → S → Prop} {k : T �
   | cons a b => exact o _
   | dict l => exact o _
 
+/-! ### An attribute of a module, and `%` with a value that may be a tuple -/
+/-- The error for an attribute that the module m does not have -/
+def modX (m a : String) : X := builtinX "AttributeError" [] (cs "module '" ++ (cs m ++ (cs "' has no attribute '" ++ (cs a ++ cs "'"))))
+/-- `m.a` for a module m that the source imports: the state has it under the name m.a. -/
+def modA (m a : String) : M V := fun _ s => match s.attrs (cs (m ++ "." ++ a)) with | some v => (.ok v, s) | none => (.error (modX m a), s)
+def OfMod {β : Type} (s : S) (m a : String) (y : R β) (K : V → Prop) : Prop := (s.attrs (cs (m ++ "." ++ a)) = none → y = (.error (modX m a), s)) ∧ ∀ v, s.attrs (cs (m ++ "." ++ a)) = some v → K v
+theorem ofMod_iff {β : Type} {s : S} {m a} {y : R β} {K} {k : V → S → R β} {w} (h : ∀ v, K v ↔ y = k v s) : OfMod s m a y K ↔ y = Then (modA m a w s) k := by
+  unfold OfMod modA
+  cases hs : s.attrs (cs (m ++ "." ++ a)) with
+  | none => exact ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun _ q => by cases q⟩⟩
+  | some v => exact ⟨fun l => (h v).1 (l.2 v rfl), fun l => ⟨fun q => (by cases q), fun _ q => by cases q; exact (h v).2 l⟩⟩
+/-- A tuple where the difference to a list is seen: the name of its type and its members -/
+def tupleV (l : List V) : V := .cons (.meth (cs "tuple")) (V.list l)
+def tupleOf (v : V) : Option (List V) := match v with | .cons (.meth n) r => if n = cs "tuple" then r.members else none | _ => none
+def fewX : X := builtinX "TypeError" [] (cs "not enough arguments for format string (got 0)")
+def manyX (n : Nat) : X := builtinX "TypeError" [] (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num n ++ cs ")"))
+/-- `'...%r...' % v`: the text for the %r. A tuple is taken apart. -/
+def pctR (v : V) : M T := match tupleOf v with
+  | none => reprM v
+  | some [] => raise fewX
+  | some [x] => reprM x
+  | some (x :: y :: l) => do let _ ← reprM x; raise (manyX (l.length + 2))
+def PctR {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop :=
+  ((∀ l, v ≠ tupleV l) → Repr v w s y K) ∧ (v = tupleV [] → y = (.error fewX, s)) ∧ (∀ x, v = tupleV [x] → Repr x w s y K) ∧
+  (∀ x l, v = tupleV (x :: l) → l ≠ [] → Repr x w s y fun _ s => y = (.error (manyX (l.length + 1)), s))
+theorem tupleOf_iff {v : V} {l : List V} : tupleOf v = some l ↔ v = tupleV l := by
+  constructor
+  · intro h; unfold tupleOf at h; split at h
+    · split at h
+      · rename_i e; rw [e, members_some h]; rfl
+      · cases h
+    · cases h
+  · rintro rfl; unfold tupleOf tupleV; simp only [if_true]; exact members_list l
+theorem pctR_iff {β : Type} {v w s} {y : R β} {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : PctR v w s y K ↔ y = Then (pctR v w s) k := by
+  have inj : ∀ {a b : List V}, tupleV a = tupleV b → a = b := fun q => Option.some.inj ((tupleOf_iff.2 rfl).symm.trans (q ▸ tupleOf_iff.2 rfl))
+  unfold PctR pctR
+  cases ht : tupleOf v with
+  | none =>
+    have n : ∀ l, v ≠ tupleV l := fun l q => by rw [tupleOf_iff.2 q] at ht; cases ht
+    exact ⟨fun l => (repr_iff h).1 (l.1 n), fun l => ⟨fun _ => (repr_iff h).2 l, fun q => absurd q (n _), fun _ q => absurd q (n _), fun _ _ q => absurd q (n _)⟩⟩
+  | some l =>
+    have e := tupleOf_iff.1 ht; subst e
+    match l with
+    | [] => exact ⟨fun l => l.2.1 rfl, fun l => ⟨fun q => absurd rfl (q _), fun _ => l, fun _ q => (by cases inj q), fun _ _ q => by cases inj q⟩⟩
+    | [x] => exact ⟨fun l => (repr_iff h).1 (l.2.2.1 x rfl), fun l => ⟨fun q => absurd rfl (q _), fun q => (by cases inj q), fun _ q => (by cases inj q; exact (repr_iff h).2 l), fun _ _ q n => by cases inj q; exact absurd rfl n⟩⟩
+    | x :: z :: l =>
+      have k2 : (Repr x w s y fun _ s => y = (.error (manyX ((z :: l).length + 1)), s)) ↔ y = Then ((do let _ ← reprM x; raise (manyX (l.length + 2)) : M T) w s) k := by
+        rw [bind_run, then_then]; exact repr_iff fun _ _ => Iff.rfl
+      exact ⟨fun h => k2.1 (h.2.2.2 x _ rfl (by simp)), fun h => ⟨fun q => absurd rfl (q _), fun q => (by cases inj q), fun _ q => (by cases inj q), fun _ _ q _ => by cases inj q; exact k2.2 h⟩⟩
+
 /-! ### TestResults, and _n_items -/
 /-- `__new__` (:114-117) -/
 def resultsNew (cls failed attempted skipped : V) : M V := do
@@ -251,6 +301,7 @@ theorem redirectContinue_iff {w s y} : RedirectContinueAt w s y ↔ y = redirect
   unfold redirectContinue orp; simp only [bind_run, ite_run]
   exact get_iff fun _ => if_iff (on_iff fun _ _ => Iff.rfl) Iff.rfl
 def stdoutM : M V := fun _ s => match s.attrs (cs "sys.stdout") with | some v => (.ok v, s) | none => (.error (builtinX "AttributeError" [] (cs "module 'sys' has no attribute 'stdout'")), s)
+theorem stdoutM_eq : stdoutM = modA "sys" "stdout" := rfl
 def redirectDispatch (args : List V) : M V := do
   let save ← stdoutM
   set "sys.stdout" (← orp "self._OutputRedirectingPdb__out")
@@ -278,16 +329,16 @@ def firstPath (path : V) : List V → M (Option V)
     let full ← call "os.path.join" [d, path]
     if (← call "os.path.exists" [full]).truth = true then return some full else firstPath path l
 def firstV (v : V) : M V := do return (← pair v).1
-def noPath (module : V) : M V := do raise (builtinX "ValueError" [] (cs "Can't resolve paths relative to the module " ++ (← reprM (← call "getattr" [module, st "__name__"])) ++ cs " (it has no __file__)"))
+def noPath (module : V) : M V := do raise (builtinX "ValueError" [] (cs "Can't resolve paths relative to the module " ++ (← pctR (← call "getattr" [module, st "__name__"])) ++ cs " (it has no __file__)"))
 def relativePath (module : V) (path : T) : M V := do
-  if (← call "inspect.ismodule" [module]).truth = false then raise (builtinX "TypeError" [] (cs "Expected a module: " ++ (← reprM module))) else
+  if (← call "inspect.ismodule" [module]).truth = false then raise (builtinX "TypeError" [] (cs "Expected a module: " ++ (← pctR module))) else
   if path.head? = some 47 then raise (builtinX "ValueError" [] (cs "Module-relative files may not have absolute paths")) else
   let path ← call "os.path.join" ((splitC 47 path).map .str)
   if (← call "hasattr" [module, st "__file__"]).truth = true then
     let base ← firstV (← call "os.path.split" [← call "getattr" [module, st "__file__"]])
     call "os.path.join" [base, path]
   else if (← call "getattr" [module, st "__name__"]) = st "__main__" then
-    match ← listM (← getA (cs "sys.argv") "sys") with
+    match ← listM (← modA "sys" "argv") with
     | a :: _ => if a ≠ st "" then (do call "os.path.join" [← firstV (← call "os.path.split" [a]), path]) else call "os.path.join" [st ".", path]
     | [] => call "os.path.join" [st ".", path]
   else
@@ -299,15 +350,15 @@ def FirstPathAt (path : V) (w : World) (y : R V) (K : S → Prop) : List V → S
   | [], s => K s
   | d :: l, s => On (w.ask "os.path.join" [d, path] s) y fun f s => On (w.ask "os.path.exists" [f] s) y fun b s => (b.truth = true → y = (.ok f, s)) ∧ (¬b.truth = true → FirstPathAt path w y K l s)
 def RelativeAt (module : V) (path : T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "inspect.ismodule" [module] s) y fun b s =>
-  (b.truth = false → Repr module w s y fun t s => y = (.error (builtinX "TypeError" [] (cs "Expected a module: " ++ t)), s)) ∧ (¬b.truth = false →
+  (b.truth = false → PctR module w s y fun t s => y = (.error (builtinX "TypeError" [] (cs "Expected a module: " ++ t)), s)) ∧ (¬b.truth = false →
   (path.head? = some 47 → y = (.error (builtinX "ValueError" [] (cs "Module-relative files may not have absolute paths")), s)) ∧ (¬path.head? = some 47 →
   ∀ parts, Parts 47 path parts → On (w.ask "os.path.join" (parts.map .str) s) y fun path s => On (w.ask "hasattr" [module, st "__file__"] s) y fun b s =>
     let From (a : V) (s : S) : Prop := On (w.ask "os.path.split" [a] s) y fun p s => IsPair p s y fun base _ => y = w.ask "os.path.join" [base, path] s
     (b.truth = true → On (w.ask "getattr" [module, st "__file__"] s) y From) ∧ (¬b.truth = true → On (w.ask "getattr" [module, st "__name__"] s) y fun name s =>
-      (name = st "__main__" → Get s "sys.argv" "sys" y fun argv => IsList argv s y fun argv =>
+      (name = st "__main__" → OfMod s "sys" "argv" y fun argv => IsList argv s y fun argv =>
         (∀ a l, argv = a :: l → (a ≠ st "" → From a s) ∧ (¬a ≠ st "" → y = w.ask "os.path.join" [st ".", path] s)) ∧ (argv = [] → y = w.ask "os.path.join" [st ".", path] s)) ∧
       (¬name = st "__main__" →
-        let No (s : S) : Prop := On (w.ask "getattr" [module, st "__name__"] s) y fun n s => Repr n w s y fun t s => y = (.error (builtinX "ValueError" [] (cs "Can't resolve paths relative to the module " ++ t ++ cs " (it has no __file__)")), s)
+        let No (s : S) : Prop := On (w.ask "getattr" [module, st "__name__"] s) y fun n s => PctR n w s y fun t s => y = (.error (builtinX "ValueError" [] (cs "Can't resolve paths relative to the module " ++ t ++ cs " (it has no __file__)")), s)
         On (w.ask "hasattr" [module, st "__path__"] s) y fun b s => (b.truth = true → On (w.ask "getattr" [module, st "__path__"] s) y fun d s => IsList d s y fun d => FirstPathAt path w y No d s) ∧ (¬b.truth = true → No s)))))
 theorem firstPath_iff {path w y K} {k : S → R V} (h : ∀ s, K s ↔ y = k s) : ∀ l s, FirstPathAt path w y K l s ↔ y = Then (firstPath path l w s) fun o s => match o with | some f => (.ok f, s) | none => k s
   | [], s => h s
@@ -315,14 +366,14 @@ theorem firstPath_iff {path w y K} {k : S → R V} (h : ∀ s, K s ↔ y = k s) 
     unfold firstPath; simp only [bind_run, ite_run, ask_run, then_then, then_ite]
     exact on_iff fun _ _ => on_iff fun _ _ => if_iff Iff.rfl (firstPath_iff h l _)
 theorem relative_iff {a b w s y} : RelativeAt a b w s y ↔ y = relativePath a b w s := by
-  have no : ∀ s, (On (w.ask "getattr" [a, st "__name__"] s) y fun n s => Repr n w s y fun t s => y = (.error (builtinX "ValueError" [] (cs "Can't resolve paths relative to the module " ++ t ++ cs " (it has no __file__)")), s)) ↔ y = noPath a w s := fun s => by
-    unfold noPath; simp only [bind_run, ask_run]; exact on_iff fun _ _ => repr_iff fun _ _ => Iff.rfl
+  have no : ∀ s, (On (w.ask "getattr" [a, st "__name__"] s) y fun n s => PctR n w s y fun t s => y = (.error (builtinX "ValueError" [] (cs "Can't resolve paths relative to the module " ++ t ++ cs " (it has no __file__)")), s)) ↔ y = noPath a w s := fun s => by
+    unfold noPath; simp only [bind_run, ask_run]; exact on_iff fun _ _ => pctR_iff fun _ _ => Iff.rfl
   have mt : ∀ (o : Option V) s, (match o with | some full => pure full | none => noPath a : M V) w s = match o with | some f => (.ok f, s) | none => noPath a w s := fun o _ => by cases o <;> rfl
   unfold relativePath firstV
   simp only [bind_run, ite_run, ask_run]
-  refine on_iff fun _ _ => if_iff (repr_iff fun _ _ => Iff.rfl) (if_iff Iff.rfl ?_)
+  refine on_iff fun _ _ => if_iff (pctR_iff fun _ _ => Iff.rfl) (if_iff Iff.rfl ?_)
   simp only [parts_iff, forall_eq]
-  refine on_iff fun p _ => on_iff fun _ _ => if_iff (on_iff fun _ _ => ?_) (on_iff fun _ _ => if_iff (get_iff fun _ => isList_iff fun l => ?_) ?_)
+  refine on_iff fun p _ => on_iff fun _ _ => if_iff (on_iff fun _ _ => ?_) (on_iff fun _ _ => if_iff (ofMod_iff fun _ => isList_iff fun l => ?_) ?_)
   · simp only [then_then]; exact on_iff fun _ _ => isPair_iff fun _ _ => Iff.rfl
   · cases l with
     | nil => exact ⟨fun l => l.2 rfl, fun l => ⟨fun _ _ q => (by cases q), fun _ => l⟩⟩

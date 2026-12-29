@@ -16,7 +16,7 @@ Lib/doctest.py	382	388	_OutputRedirectingPdb.__init__	__init__(self, out)	modell
 Lib/doctest.py	390	394	_OutputRedirectingPdb.set_trace	set_trace(self, frame=None, *, commands=None)	modelled	doctest-streams	
 Lib/doctest.py	396	400	_OutputRedirectingPdb.set_continue	set_continue(self)	modelled	doctest-streams	
 Lib/doctest.py	402	410	_OutputRedirectingPdb.trace_dispatch	trace_dispatch(self, *args)	modelled	doctest-streams	
-Lib/doctest.py	413	445	_module_relative_path	_module_relative_path(module, test_path)	todo		withdrawn: RelativeAt reads sys.argv with Get .. "sys", so without sys.argv (del sys.argv, an embedded Python) the law demands "type object 'sys' has no attribute 'argv'"; 3.15.2 says "module 'sys' has no attribute 'argv'" (run). The function with the wrong text passes and the real one fails. Also a __name__ that is a tuple: the law asks repr of it, CPython takes it apart (('q',) gives 'q', () is a TypeError; run); only the module itself being a tuple is a written limit. State the module text as RedirectDispatchAt does, and write the limit for __name__; entries were doctest-modules
+Lib/doctest.py	413	445	_module_relative_path	_module_relative_path(module, test_path)	todo	doctest-modules	awaiting re-review: the text for a missing module attribute is that of a module (OfMod), a tuple is taken apart (PctR), self is an argument of DocTestRunner.run
 Lib/doctest.py	494	510	Example.__init__	__init__(self, source, want, exc_msg=None, lineno=0, indent=0, options=None)	modelled	doctest-example	
 Lib/doctest.py	512	521	Example.__eq__	__eq__(self, other)	modelled	doctest-example	
 Lib/doctest.py	523	525	Example.__hash__	__hash__(self)	modelled	doctest-example	
@@ -40,7 +40,7 @@ Lib/doctest.py	1001	1010	DocTestFinder._is_routine	_is_routine(self, obj)	modell
 Lib/doctest.py	1012	1071	DocTestFinder._find	_find(self, tests, obj, name, module, source_lines, globs, seen)	modelled	doctest-finder-members	
 Lib/doctest.py	1073	1109	DocTestFinder._get_test	_get_test(self, obj, name, module, globs, source_lines)	modelled	doctest-finder-test	
 Lib/doctest.py	1111	1198	DocTestFinder._find_lineno	_find_lineno(self, obj, source_lines)	modelled	doctest-finder-test	
-Lib/doctest.py	1270	1301	DocTestRunner.__init__	__init__(self, checker=None, verbose=None, optionflags=0)	todo		withdrawn: with verbose None and no sys.argv RunnerInitAt demands noAttr of class DocTestRunner for the name sys.argv, that is "type object 'DocTestRunner' has no attribute ''"; 3.15.2 raises "module 'sys' has no attribute 'argv'" (run). A function with that wrong text passes and the real one fails; no limit says that sys.argv is there. State the module text as RedirectDispatchAt does. The rest (falsy checker, -v, seven values, _SpoofOut last) is fixed; entries were doctest-runner-reports
+Lib/doctest.py	1270	1301	DocTestRunner.__init__	__init__(self, checker=None, verbose=None, optionflags=0)	todo	doctest-runner-reports	awaiting re-review: the text for a missing module attribute is that of a module (OfMod), a tuple is taken apart (PctR), self is an argument of DocTestRunner.run
 Lib/doctest.py	1307	1310	DocTestRunner.report_skip	report_skip(self, out, test, example)	modelled	doctest-runner-reports	
 Lib/doctest.py	1312	1323	DocTestRunner.report_start	report_start(self, out, test, example)	modelled	doctest-runner-reports	
 Lib/doctest.py	1325	1331	DocTestRunner.report_success	report_success(self, out, test, example, got)	modelled	doctest-runner-reports	
@@ -50,7 +50,7 @@ Lib/doctest.py	1347	1364	DocTestRunner._failure_header	_failure_header(self, tes
 Lib/doctest.py	1370	1511	DocTestRunner.__run	__run(self, test, compileflags, out)	modelled	doctest-runner-inner	
 Lib/doctest.py	1513	1524	DocTestRunner.__record_outcome	__record_outcome(self, test, failures, tries, skips)	modelled	doctest-runner-stats	
 Lib/doctest.py	1529	1535	DocTestRunner.__patched_linecache_getlines	__patched_linecache_getlines(self, filename, module_globals=None)	modelled	doctest-runner-run	
-Lib/doctest.py	1537	1613	DocTestRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo		withdrawn: RunAt reads sys.stdout, pdb.set_trace, linecache.getlines, sys.displayhook and _colorize.can_colorize as attributes of DocTestRunner: when one is not there the law demands "type object 'DocTestRunner' has no attribute '..'" with a cut name; 3.15.2 raises "module 'sys' has no attribute 'stdout'", and so for displayhook and pdb.set_trace (run). The real function fails the law there and no limit excludes it. State the module text for each of the five, as RedirectDispatchAt does; order, restoring and defaults are fixed; entries were doctest-runner-run
+Lib/doctest.py	1537	1613	DocTestRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo	doctest-runner-run	awaiting re-review: the text for a missing module attribute is that of a module (OfMod), a tuple is taken apart (PctR), self is an argument of DocTestRunner.run
 Lib/doctest.py	1618	1693	DocTestRunner.summarize	summarize(self, verbose=None)	modelled	doctest-runner-stats	
 Lib/doctest.py	1698	1706	DocTestRunner.merge	merge(self, other)	modelled	doctest-runner-stats	
 Lib/doctest.py	1709	1715	_n_items	_n_items(items: list | dict)	modelled	doctest-texts	
@@ -62,7 +62,7 @@ Lib/doctest.py	1875	1878	DocTestFailure.__init__	__init__(self, test, example, g
 Lib/doctest.py	1880	1881	DocTestFailure.__str__	__str__(self)	modelled	doctest-debugrunner	
 Lib/doctest.py	1894	1897	UnexpectedException.__init__	__init__(self, test, example, exc_info)	modelled	doctest-debugrunner	
 Lib/doctest.py	1899	1900	UnexpectedException.__str__	__str__(self)	modelled	doctest-debugrunner	
-Lib/doctest.py	1993	1997	DebugRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo		withdrawn: the call DocTestRunner.run is stated with test, compileflags, out and False but not with self, its first argument (pdb.Pdb.set_trace has it): DocTestRunner().run(test, compileflags, out, False) on a new plain runner gives the same call and passes, although then no failure raises. The difftest asserts the object outside the model. Put self into the arguments of the call; entries were doctest-debugrunner
+Lib/doctest.py	1993	1997	DebugRunner.run	run(self, test, compileflags=None, out=None, clear_globs=True)	todo	doctest-debugrunner	awaiting re-review: the text for a missing module attribute is that of a module (OfMod), a tuple is taken apart (PctR), self is an argument of DocTestRunner.run
 Lib/doctest.py	1999	2000	DebugRunner.report_unexpected_exception	report_unexpected_exception(self, out, test, example, exc_info)	modelled	doctest-debugrunner	
 Lib/doctest.py	2002	2003	DebugRunner.report_failure	report_failure(self, out, test, example, got)	modelled	doctest-debugrunner	
 Lib/doctest.py	2014	2116	testmod	testmod(m=None, name=None, globs=None, verbose=None, report=True, optionflags=0, extraglobs=None, raise_on_error=False, exclude_empty=False)	todo		

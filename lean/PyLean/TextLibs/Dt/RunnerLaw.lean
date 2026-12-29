@@ -36,12 +36,12 @@ def RunnerInitAt (checker verbose flags : V) (w : World) (s : S) (y : R V) : Pro
   let Rest := fun (c : V) (s : S) =>
     let More := fun (v : V) => On (w.ask "_SpoofOut" [] ((s.put [(cs "self._checker", c)]).put [(cs "self._verbose", v), (cs "self.optionflags", flags), (cs "self.original_optionflags", flags), (cs "self.tries", .int 0), (cs "self.failures", .int 0), (cs "self.skips", .int 0), (cs "self._stats", dictV [])])) y fun o s =>
       y = (.ok .none, s.put [(cs "self._fakeout", o)])
-    (verbose = .none → Mine (s.put [(cs "self._checker", c)]) "sys.argv" y fun l => IsList l (s.put [(cs "self._checker", c)]) y fun l => ∃ v, (st "-v" ∈ l → v = .bool true) ∧ (¬st "-v" ∈ l → v = .bool false) ∧ More v) ∧ (¬verbose = .none → More verbose)
+    (verbose = .none → OfMod (s.put [(cs "self._checker", c)]) "sys" "argv" y fun l => IsList l (s.put [(cs "self._checker", c)]) y fun l => ∃ v, (st "-v" ∈ l → v = .bool true) ∧ (¬st "-v" ∈ l → v = .bool false) ∧ More v) ∧ (¬verbose = .none → More verbose)
   (checker.truth = true → Rest checker s) ∧ (¬checker.truth = true → On (w.ask "OutputChecker" [] s) y Rest)
 theorem two_iff {c : Prop} [Decidable c] : (if c then V.bool true else V.bool false) = .bool (decide c) := by by_cases h : c <;> simp [h]
 theorem runnerInit_iff {a b c w s y} : RunnerInitAt a b c w s y ↔ y = runnerInit a b c w s := by
   unfold RunnerInitAt runnerInit; simp only [bind_run, ite_run, then_ite, pure_run, then_ok, set_run, puts_run, ask_run, then_then, pick_iff, two_iff]
-  exact if_iff (if_iff (mine_iff fun _ => isList_iff fun _ => on_iff fun _ _ => Iff.rfl) (on_iff fun _ _ => Iff.rfl)) (on_iff fun _ _ => if_iff (mine_iff fun _ => isList_iff fun _ => on_iff fun _ _ => Iff.rfl) (on_iff fun _ _ => Iff.rfl))
+  exact if_iff (if_iff (ofMod_iff fun _ => isList_iff fun _ => on_iff fun _ _ => Iff.rfl) (on_iff fun _ _ => Iff.rfl)) (on_iff fun _ _ => if_iff (ofMod_iff fun _ => isList_iff fun _ => on_iff fun _ _ => Iff.rfl) (on_iff fun _ _ => Iff.rfl))
 /-- The body is empty: None, and nothing is looked at or changed. -/
 def SkipLaw (p : V → V → V → M V) : Prop := ∀ a b c w s, p a b c w s = (.ok .none, s)
 def StartAt_ (out exampl : V) (w : World) (s : S) (y : R V) : Prop := Mine s "self._verbose" y fun v => (v.truth = true → Read exampl "want" w s y fun t s =>

@@ -16,7 +16,7 @@ def unexpectedInit (test exampl info : V) : M V := do puts [(cs "self.test", tes
 /-- `__str__` of the class c -/
 def testStr (c : String) : M V := do return .str (← strM (← getA (cs "self.test") c))
 def debugRun (test flags out clear : V) : M V := do
-  let r ← call "DocTestRunner.run" [test, flags, out, .bool false]
+  let r ← call "DocTestRunner.run" [me, test, flags, out, .bool false]
   if clear.truth = true then
     let _ ← call "clear" [← readA test "globs"]
     return r
@@ -30,7 +30,7 @@ def Init3Law (last : String) (p : V → V → V → M V) : Prop := ∀ a b c w s
 def StrLaw (c : String) (p : M V) : Prop := ∀ w s, Get s "self.test" c (p w s) fun t => Str t w s (p w s) fun t s1 => p w s = (.ok (.str t), s1)
 theorem testStr_iff {c w s y} : (Get s "self.test" c y fun t => Str t w s y fun t s => y = (.ok (.str t), s)) ↔ y = testStr c w s := by
   unfold testStr; simp only [bind_run]; exact get_iff fun _ => str_iff fun _ _ => Iff.rfl
-def DebugRunAt (test flags out clear : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "DocTestRunner.run" [test, flags, out, .bool false] s) y fun r s =>
+def DebugRunAt (test flags out clear : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "DocTestRunner.run" [me, test, flags, out, .bool false] s) y fun r s =>
   (clear.truth = true → Read test "globs" w s y fun g s => On (w.ask "clear" [g] s) y fun _ s => y = (.ok r, s)) ∧ (¬clear.truth = true → y = (.ok r, s))
 theorem debugRun_iff {a b c d w s y} : DebugRunAt a b c d w s y ↔ y = debugRun a b c d w s := by
   unfold debugRun; simp only [bind_run, ite_run, ask_run]
@@ -81,6 +81,8 @@ theorem debugRun_wrong {p} (a b c w) (h : look [] (p (.obj 1) a b c w ab) ≠ lo
 theorem debugRun_wrong1 : ¬DebugRunLaw (fun t a b c => debugRunA t a b (some (dflt c (.bool false)))) := debugRun_wrong none none none w0 (by decide +kernel)
 /-- clear_globs is given on, so that the globals are emptied behind a failure too. -/
 theorem debugRun_wrong2 : ¬DebugRunLaw (fun t a b c => altered (renamed "DocTestRunner.run" fun x => { x with args := x.args.dropLast ++ [.bool true] }) (debugRunA t a b c)) := debugRun_wrong none none none w0 (by decide +kernel)
+/-- The tests are run by a new plain runner, in the place of self. -/
+theorem debugRun_wrong4 : ¬DebugRunLaw (fun t a b c => altered (renamed "DocTestRunner.run" fun x => { x with args := .meth (cs "DocTestRunner()") :: x.args.drop 1 }) (debugRunA t a b c)) := debugRun_wrong none none none w0 (by decide +kernel)
 /-- out is dropped. -/
 theorem debugRun_wrong3 : ¬DebugRunLaw (fun t a _ c => debugRunA t a none c) := debugRun_wrong none (some (.obj 5)) none w0 (by decide +kernel)
 def EX (c : String) : X := builtinX c [] (cs "t")

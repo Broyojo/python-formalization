@@ -257,13 +257,23 @@ theorem relative_wrong1 : ¬RelativeLaw (fun a b => if b.head? = some 47 then re
 /-- An empty name at sys.argv[0] is split like any other. -/
 theorem relative_wrong2 : ¬RelativeLaw (fun a b => do
     let v ← relativePath a b
-    match ← getA (cs "sys.argv") "sys" with | .cons (.str []) _ => (do let _ ← call "os.path.split" [st ""]; return v) | _ => return v) := relative_wrong "a" (tell [yes, .ok (st "a"), no, .ok (st "__main__")]) [st ""] (by decide +kernel)
+    match ← modA "sys" "argv" with | .cons (.str []) _ => (do let _ ← call "os.path.split" [st ""]; return v) | _ => return v) := relative_wrong "a" (tell [yes, .ok (st "a"), no, .ok (st "__main__")]) [st ""] (by decide +kernel)
 /-- __path__ is not looked at. -/
 theorem relative_wrong3 : ¬RelativeLaw (fun a b w s => match relativePath a b w s with | (r, s) => (r, { s with log := s.log.filter fun c => c.args ≠ [a, st "__path__"] })) := relative_wrong "a" (tell [yes, .ok (st "a"), no, .ok (st "m")]) [] (by decide +kernel)
 /-- The path stays as it is, without the join of its parts. -/
 theorem relative_wrong4 : ¬RelativeLaw (fun a b => altered (fun c => if c.args = [st "a", st "b"] then { c with args := [st "a/b"] } else c) (relativePath a b)) := relative_wrong "a/b" (tell [yes]) [] (by decide +kernel)
 /-- What is no module is taken for one. -/
 theorem relative_wrong5 : ¬RelativeLaw (fun a b => tryX (relativePath a b) ["TypeError"] fun _ => return .str b) := relative_wrong "a" (tell [no, .ok (st "x")]) [] (by decide +kernel)
+
+/-- Without sys.argv the error is that for an attribute of a class. -/
+theorem relative_wrong6 : ¬RelativeLaw (fun a b w s => match relativePath a b w s with | (.error e, s) => (.error (if e = modX "sys" "argv" then noAttr (cs "sys.argv") "sys" else e), s) | r => r) :=
+  fun L => off [] (relative_iff.1 (L (.obj 1) (cs "a") (tell [yes, .ok (st "a"), no, .ok (st "__main__")]) ab)) (by decide +kernel)
+/-- A __name__ that is a tuple is shown as it is, and not taken apart. -/
+theorem relative_wrong7 : ¬RelativeLaw (fun a b w s => match relativePath a b w s with | (.error e, s) => (.error (if e = fewX then ⟨e.mro, cs "Can't resolve paths relative to the module () (it has no __file__)"⟩ else e), s) | r => r) :=
+  relative_wrong "a" (tell [yes, .ok (st "a"), no, .ok (tupleV []), no, .ok (tupleV [])]) [] (by decide +kernel)
+/-- Of a tuple of two the first is shown, and the other forgotten. -/
+theorem relative_wrong8 : ¬RelativeLaw (fun a b => tryX (relativePath a b) ["TypeError"] fun e => raise (if e = manyX 2 then builtinX "ValueError" [] e.text else e)) :=
+  relative_wrong "a" (tell [yes, .ok (st "a"), no, .ok (tupleV [st "a", st "b"]), no, .ok (tupleV [st "a", st "b"])]) [] (by decide +kernel)
 
 /-! ### The statements of the entries -/
 def FlagsHere : Prop := RegisterLaw registerFlag ∧ FutureLaw futureFlags

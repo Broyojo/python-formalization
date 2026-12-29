@@ -2,7 +2,7 @@ import PyLean.TextLibs.Dt.CheckerLaw
 import PyLean.TextLibs.Pdb.KeepLaw
 import PyLean.UnicodeObj.Ctype
 
-/-! Lib/doctest.py: DocTestRunner (:1270-1706). The frame is that of Pdb/Out.lean; sys.stdout, pdb.set_trace, linecache.getlines, sys.displayhook and _colorize.can_colorize are attributes of the state, by their full names. -/
+/-! Lib/doctest.py: DocTestRunner (:1270-1706). The frame is that of Pdb/Out.lean; sys.stdout, pdb.set_trace, linecache.getlines, sys.displayhook, sys.__displayhook__ and _colorize.can_colorize are attributes of the state, by their full names. -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt
 
@@ -22,7 +22,7 @@ def runnerInit (checker verbose flags : V) : M V := do
   let c ← (if checker.truth = true then return checker else call "OutputChecker")
   set "self._checker" c
   let v ← (if verbose = .none then do
-    let l ← listM (← rn "sys.argv")
+    let l ← listM (← modA "sys" "argv")
     return .bool (decide (st "-v" ∈ l) : Bool) else return verbose)
   puts [(cs "self._verbose", v), (cs "self.optionflags", flags), (cs "self.original_optionflags", flags), (cs "self.tries", .int 0), (cs "self.failures", .int 0), (cs "self.skips", .int 0), (cs "self._stats", dictV [])]
   set "self._fakeout" (← call "_SpoofOut")
@@ -300,20 +300,20 @@ def restore (test stdout setTrace trace hook color c1 c2 clear : V) : M Unit := 
 def runTest (test flags out clear : V) : M V := do
   set "self.test" test
   let flags ← pickFlags test flags
-  let stdout ← rn "sys.stdout"
+  let stdout ← modA "sys" "stdout"
   let out ← pickOut out stdout
   set "sys.stdout" (← rn "self._fakeout")
   let trace ← call "sys.gettrace"
-  let setTrace ← rn "pdb.set_trace"
+  let setTrace ← modA "pdb" "set_trace"
   set "self.debugger" (← call "_OutputRedirectingPdb" [stdout])
   let _ ← call "reset" [← rn "self.debugger"]
   let mine ← readA (← rn "self.debugger") "set_trace"
   set "pdb.set_trace" mine
-  let lines ← rn "linecache.getlines"
+  let lines ← modA "linecache" "getlines"
   puts [(cs "self.save_linecache_getlines", lines), (cs "linecache.getlines", .meth (cs "__patched_linecache_getlines"))]
-  let hook ← rn "sys.displayhook"
-  set "sys.displayhook" (.meth (cs "sys.__displayhook__"))
-  let color ← rn "_colorize.can_colorize"
+  let hook ← modA "sys" "displayhook"
+  set "sys.displayhook" (← modA "sys" "__displayhook__")
+  let color ← modA "_colorize" "can_colorize"
   set "_colorize.can_colorize" (.meth (cs "no color"))
   let c1 ← call "os.environ.pop" [st "PYTHON_COLORS", .none]
   let c2 ← call "os.environ.pop" [st "FORCE_COLOR", .none]

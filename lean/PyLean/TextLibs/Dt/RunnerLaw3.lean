@@ -37,13 +37,13 @@ theorem restore_iff {a b c d e f g h i w s y} : RestoreAt a b c d e f g h i w s 
   unfold restore; simp only [bind_run, ite_run, puts_run, then_ok, ask_run, set_run]
   exact on_iff fun _ _ => mine_iff fun _ => step_iff (fun _ => back_iff) fun _ _ => step_iff (fun _ => back_iff) fun _ _ => if_iff (read_iff fun _ _ => on_iff fun _ _ => Iff.rfl) Iff.rfl
 /-- What __run gives or raises is the result, when nothing is raised while things are put back. -/
-def RunAt (test flags out clear : V) (w : World) (s : S) (y : R V) : Prop := Step (FlagsAt test flags w (s.put [(cs "self.test", test)])) y fun flags s => Mine s "sys.stdout" y fun stdout => Step (OutAt out stdout w s) y fun out s =>
-  Mine s "self._fakeout" y fun fake => On (w.ask "sys.gettrace" [] (s.put [(cs "sys.stdout", fake)])) y fun trace s => Mine s "pdb.set_trace" y fun setTrace => On (w.ask "_OutputRedirectingPdb" [stdout] s) y fun d s =>
+def RunAt (test flags out clear : V) (w : World) (s : S) (y : R V) : Prop := Step (FlagsAt test flags w (s.put [(cs "self.test", test)])) y fun flags s => OfMod s "sys" "stdout" y fun stdout => Step (OutAt out stdout w s) y fun out s =>
+  Mine s "self._fakeout" y fun fake => On (w.ask "sys.gettrace" [] (s.put [(cs "sys.stdout", fake)])) y fun trace s => OfMod s "pdb" "set_trace" y fun setTrace => On (w.ask "_OutputRedirectingPdb" [stdout] s) y fun d s =>
   Mine (s.put [(cs "self.debugger", d)]) "self.debugger" y fun d1 => On (w.ask "reset" [d1] (s.put [(cs "self.debugger", d)])) y fun _ s => Mine s "self.debugger" y fun d => Read d "set_trace" w s y fun mine s =>
-  Mine (s.put [(cs "pdb.set_trace", mine)]) "linecache.getlines" y fun lines =>
+  OfMod (s.put [(cs "pdb.set_trace", mine)]) "linecache" "getlines" y fun lines =>
   let s := (s.put [(cs "pdb.set_trace", mine)]).put [(cs "self.save_linecache_getlines", lines), (cs "linecache.getlines", .meth (cs "__patched_linecache_getlines"))]
-  Mine s "sys.displayhook" y fun hook => let s := s.put [(cs "sys.displayhook", .meth (cs "sys.__displayhook__"))]
-  Mine s "_colorize.can_colorize" y fun color => On (w.ask "os.environ.pop" [st "PYTHON_COLORS", .none] (s.put [(cs "_colorize.can_colorize", .meth (cs "no color"))])) y fun c1 s => On (w.ask "os.environ.pop" [st "FORCE_COLOR", .none] s) y fun c2 s =>
+  OfMod s "sys" "displayhook" y fun hook => OfMod s "sys" "__displayhook__" y fun plainHook => let s := s.put [(cs "sys.displayhook", plainHook)]
+  OfMod s "_colorize" "can_colorize" y fun color => On (w.ask "os.environ.pop" [st "PYTHON_COLORS", .none] (s.put [(cs "_colorize.can_colorize", .meth (cs "no color"))])) y fun c1 s => On (w.ask "os.environ.pop" [st "FORCE_COLOR", .none] s) y fun c2 s =>
   ∀ r s1, w.ask "self._DocTestRunner__run" [test, flags, out] s = (r, s1) → Step (RestoreAt test stdout setTrace trace hook color c1 c2 clear w s1) y fun _ s => y = (r, s)
 theorem finally_iff {m : R V} {f : M Unit} {P : S → R Unit → Prop} {w} {y : R V} (h : ∀ s z, P s z ↔ z = f w s) : (∀ r s1, m = (r, s1) → Step (P s1) y fun _ s => y = (r, s)) ↔ y = (match m with | (r, s) => Then (f w s) fun _ s => (r, s)) := by
   rcases m with ⟨r, s1⟩
@@ -51,8 +51,8 @@ theorem finally_iff {m : R V} {f : M Unit} {P : S → R Unit → Prop} {w} {y : 
   exact ⟨fun l => k.1 (l r s1 rfl), fun l _ _ q => by cases q; exact k.2 l⟩
 theorem run_iff {a b c d w s y} : RunAt a b c d w s y ↔ y = runTest a b c d w s := by
   unfold runTest; simp only [bind_run, set_run, puts_run, then_ok, ask_run]
-  exact step_iff (fun _ => flagsAt_iff) fun _ _ => mine_iff fun _ => step_iff (fun _ => outAt_iff) fun _ _ => mine_iff fun _ => on_iff fun _ _ => mine_iff fun _ => on_iff fun _ _ => mine_iff fun _ => on_iff fun _ _ => mine_iff fun _ =>
-    read_iff fun _ _ => mine_iff fun _ => mine_iff fun _ => mine_iff fun _ => on_iff fun _ _ => on_iff fun _ _ => finally_iff fun _ _ => restore_iff
+  exact step_iff (fun _ => flagsAt_iff) fun _ _ => ofMod_iff fun _ => step_iff (fun _ => outAt_iff) fun _ _ => mine_iff fun _ => on_iff fun _ _ => ofMod_iff fun _ => on_iff fun _ _ => mine_iff fun _ => on_iff fun _ _ => mine_iff fun _ =>
+    read_iff fun _ _ => ofMod_iff fun _ => ofMod_iff fun _ => ofMod_iff fun _ => ofMod_iff fun _ => on_iff fun _ _ => on_iff fun _ _ => finally_iff fun _ _ => restore_iff
 
 /-! ### summarize -/
 /-- Each entry of the dict has three ints. -/
