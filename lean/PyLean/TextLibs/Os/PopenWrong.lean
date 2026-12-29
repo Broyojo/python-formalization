@@ -46,21 +46,21 @@ theorem wrapEnter_wrong1 : ¬WrapEnterLaw (streamM) := wrapEnter_wrong  (by deci
 theorem wrapEnter_wrong2 : ¬WrapEnterLaw (return .none) := wrapEnter_wrong  (by decide +kernel)
 /-- The stream is entered. -/
 theorem wrapEnter_wrong3 : ¬WrapEnterLaw (do let _ ← call "__enter__" [← streamM]; return me) := wrapEnter_wrong  (by decide +kernel)
-theorem wrapExit_wrong {p : List V → M V} (w) (d : look pNs (p [.none] w pS) ≠ look pNs (wrapExit w pS)) : ¬WrapExitLaw p := fun L => off pNs ((on_iff (k := fun _ s => (.ok .none, s)) fun _ _ => Iff.rfl).1 (L [.none] w pS)) d
+theorem wrapExit_wrong {p : List V → M V} (w) (d : look pNs (p [.none] w pS) ≠ look pNs (wrapExit w pS)) : ¬WrapExitLaw p := fun L => off pNs (show _ = wrapExit w pS from (on_iff (k := fun _ s => (.ok V.none, s)) fun _ _ => Iff.rfl).1 (L [.none] w pS)) d
 /-- The answer of close is the result, so that an exit code hides an exception. -/
 theorem wrapExit_wrong1 : ¬WrapExitLaw (fun _ => call "self.close") := wrapExit_wrong (tell [.ok (.int 256)]) (by decide +kernel)
 /-- Only the stream is closed. -/
 theorem wrapExit_wrong2 : ¬WrapExitLaw (fun _ => do let _ ← call "close" [← streamM]; return .none) := wrapExit_wrong (tell [ok]) (by decide +kernel)
 /-- An error of close is dropped. -/
 theorem wrapExit_wrong3 : ¬WrapExitLaw (fun _ => tryX wrapExit ["OSError"] fun _ => return .none) := wrapExit_wrong (tell [osE]) (by decide +kernel)
-theorem wrapGetattr_wrong {p} (w) (d : look pNs (p (st "read") w pS) ≠ look pNs (wrapGetattr (st "read") w pS)) : ¬WrapGetattrLaw p := fun L => off pNs ((ofStream_iff (k := fun f s => w.ask "getattr" [f, st "read"] s) fun _ => Iff.rfl).1 (L (st "read") w pS)) d
+theorem wrapGetattr_wrong {p} (w) (d : look pNs (p (st "read") w pS) ≠ look pNs (wrapGetattr (st "read") w pS)) : ¬WrapGetattrLaw p := fun L => off pNs ((ofStream_iff (w := w) (k := fun f s => w.ask "getattr" [f, st "read"] s) fun _ => Iff.rfl).1 (L (st "read") w pS)) d
 /-- The process is asked. -/
 theorem wrapGetattr_wrong1 : ¬WrapGetattrLaw (fun n => do call "getattr" [← procM, n]) := wrapGetattr_wrong (tell [o 8]) (by decide +kernel)
 /-- A name that is not there gives None. -/
 theorem wrapGetattr_wrong2 : ¬WrapGetattrLaw (fun n => tryX (wrapGetattr n) ["AttributeError"] fun _ => return .none) := wrapGetattr_wrong (tell [AE]) (by decide +kernel)
 /-- Another name is asked for. -/
 theorem wrapGetattr_wrong3 : ¬WrapGetattrLaw (fun _ => wrapGetattr (st "name")) := wrapGetattr_wrong (tell [o 8]) (by decide +kernel)
-theorem wrapIter_wrong {p} (w) (d : look pNs (p w pS) ≠ look pNs (wrapIter w pS)) : ¬WrapIterLaw p := fun L => off pNs ((ofStream_iff (k := fun f s => w.ask "iter" [f] s) fun _ => Iff.rfl).1 (L w pS)) d
+theorem wrapIter_wrong {p} (w) (d : look pNs (p w pS) ≠ look pNs (wrapIter w pS)) : ¬WrapIterLaw p := fun L => off pNs ((ofStream_iff (w := w) (k := fun f s => w.ask "iter" [f] s) fun _ => Iff.rfl).1 (L w pS)) d
 /-- It is its own iterator. -/
 theorem wrapIter_wrong1 : ¬WrapIterLaw (return me) := wrapIter_wrong (tell [o 8]) (by decide +kernel)
 /-- All lines are read at once. -/
