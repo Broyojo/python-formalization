@@ -119,9 +119,6 @@ theorem addTypeFunc_iff {c a b w s y} : AddTypeFuncAt c a b s y ↔ y = addTypeF
   cases d with
   | dict l => exact ⟨fun q => q.1 l rfl _ (placed_iff.2 rfl), fun q => ⟨fun _ p _ hm => (by cases p; rw [placed_iff.1 hm]; exact q), fun p => absurd rfl (p l)⟩⟩
   | _ => exact other _ fun _ q => by cases q
-/-- The table that a new TestCase has when addTypeEqualityFunc is the one of TestCase -/
-def tableOf (add : List (V × V) → V → V → List (V × V)) : List (V × V) := equalityFuncs.foldl (fun l x => add l (cls x.1) (st x.2)) []
-
 /-! ### Cleanups (:489-514); `who` is self or cls. -/
 def addCleanupTo (who : String) (c : T) (n : String) (f : V) (args : List V) (kw : Names) : M V := do
   let l ← listM (← fieldM who c n)

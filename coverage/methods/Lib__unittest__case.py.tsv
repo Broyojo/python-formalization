@@ -1,17 +1,17 @@
 file	line	endline	name	signature	status	entry	note
-Lib/unittest/case.py	46	51	_Outcome.__init__	__init__(self, result=None)	todo		
-Lib/unittest/case.py	54	83	_Outcome.testPartExecutor	testPartExecutor(self, test_case, subTest=False)	todo		
-Lib/unittest/case.py	86	93	_addSkip	_addSkip(result, test_case, reason)	todo		
-Lib/unittest/case.py	95	100	_addError	_addError(result, test, exc_info)	todo		
-Lib/unittest/case.py	102	103	_id	_id(obj)	todo		
-Lib/unittest/case.py	106	127	_enter_context	_enter_context(cm, addcleanup)	todo		
-Lib/unittest/case.py	131	134	addModuleCleanup	addModuleCleanup(function, /, *args, **kwargs)	todo		
-Lib/unittest/case.py	136	138	enterModuleContext	enterModuleContext(cm)	todo		
-Lib/unittest/case.py	141	152	doModuleCleanups	doModuleCleanups()	todo		changed-in-3.15:
-Lib/unittest/case.py	155	173	skip	skip(reason)	todo		
-Lib/unittest/case.py	175	181	skipIf	skipIf(condition, reason)	todo		
-Lib/unittest/case.py	183	189	skipUnless	skipUnless(condition, reason)	todo		
-Lib/unittest/case.py	191	193	expectedFailure	expectedFailure(test_item)	todo		
+Lib/unittest/case.py	46	51	_Outcome.__init__	__init__(self, result=None)	todo	unittest-outcome	awaiting re-review
+Lib/unittest/case.py	54	83	_Outcome.testPartExecutor	testPartExecutor(self, test_case, subTest=False)	todo	unittest-outcome	awaiting re-review
+Lib/unittest/case.py	86	93	_addSkip	_addSkip(result, test_case, reason)	todo	unittest-reports	awaiting re-review
+Lib/unittest/case.py	95	100	_addError	_addError(result, test, exc_info)	todo	unittest-reports	awaiting re-review
+Lib/unittest/case.py	102	103	_id	_id(obj)	todo	unittest-skips	awaiting re-review
+Lib/unittest/case.py	106	127	_enter_context	_enter_context(cm, addcleanup)	todo	unittest-enter-context	awaiting re-review
+Lib/unittest/case.py	131	134	addModuleCleanup	addModuleCleanup(function, /, *args, **kwargs)	todo	unittest-cleanups	awaiting re-review
+Lib/unittest/case.py	136	138	enterModuleContext	enterModuleContext(cm)	todo	unittest-enter-context	awaiting re-review
+Lib/unittest/case.py	141	152	doModuleCleanups	doModuleCleanups()	todo	unittest-cleanups	awaiting re-review
+Lib/unittest/case.py	155	173	skip	skip(reason)	todo	unittest-skips	awaiting re-review
+Lib/unittest/case.py	175	181	skipIf	skipIf(condition, reason)	todo	unittest-skips	awaiting re-review
+Lib/unittest/case.py	183	189	skipUnless	skipUnless(condition, reason)	todo	unittest-skips	awaiting re-review
+Lib/unittest/case.py	191	193	expectedFailure	expectedFailure(test_item)	todo	unittest-skips	awaiting re-review
 Lib/unittest/case.py	195	198	_is_subtype	_is_subtype(expected, basetype)	todo		
 Lib/unittest/case.py	202	203	_BaseTestCaseContext.__init__	__init__(self, test_case)	todo		
 Lib/unittest/case.py	205	207	_BaseTestCaseContext._raiseFailure	_raiseFailure(self, standardMsg)	todo		
@@ -22,41 +22,41 @@ Lib/unittest/case.py	260	285	_AssertRaisesContext.__exit__	__exit__(self, exc_ty
 Lib/unittest/case.py	296	305	_AssertWarnsContext.__enter__	__enter__(self)	todo		changed-in-3.15:
 Lib/unittest/case.py	307	364	_AssertWarnsContext.__exit__	__exit__(self, exc_type, exc_value, tb)	todo		changed-in-3.15:
 Lib/unittest/case.py	368	380	_AssertNotWarnsContext.__exit__	__exit__(self, exc_type, exc_value, tb)	todo		
-Lib/unittest/case.py	384	390	_OrderedChainMap.__iter__	__iter__(self)	todo		
-Lib/unittest/case.py	436	440	TestCase.__init_subclass__	__init_subclass__(cls, *args, **kwargs)	todo		
-Lib/unittest/case.py	442	472	TestCase.__init__	__init__(self, methodName='runTest')	todo		
-Lib/unittest/case.py	474	487	TestCase.addTypeEqualityFunc	addTypeEqualityFunc(self, typeobj, function)	todo		
-Lib/unittest/case.py	489	495	TestCase.addCleanup	addCleanup(self, function, /, *args, **kwargs)	todo		
-Lib/unittest/case.py	497	503	TestCase.enterContext	enterContext(self, cm)	todo		
-Lib/unittest/case.py	506	509	TestCase.addClassCleanup	addClassCleanup(cls, function, /, *args, **kwargs)	todo		
-Lib/unittest/case.py	512	514	TestCase.enterClassContext	enterClassContext(cls, cm)	todo		
-Lib/unittest/case.py	516	518	TestCase.setUp	setUp(self)	todo		
-Lib/unittest/case.py	520	522	TestCase.tearDown	tearDown(self)	todo		
-Lib/unittest/case.py	525	526	TestCase.setUpClass	setUpClass(cls)	todo		
-Lib/unittest/case.py	529	530	TestCase.tearDownClass	tearDownClass(cls)	todo		
-Lib/unittest/case.py	532	533	TestCase.countTestCases	countTestCases(self)	todo		
-Lib/unittest/case.py	535	536	TestCase.defaultTestResult	defaultTestResult(self)	todo		
-Lib/unittest/case.py	538	546	TestCase.shortDescription	shortDescription(self)	todo		
-Lib/unittest/case.py	549	550	TestCase.id	id(self)	todo		
-Lib/unittest/case.py	552	556	TestCase.__eq__	__eq__(self, other)	todo		
-Lib/unittest/case.py	558	559	TestCase.__hash__	__hash__(self)	todo		
-Lib/unittest/case.py	561	562	TestCase.__str__	__str__(self)	todo		
-Lib/unittest/case.py	564	566	TestCase.__repr__	__repr__(self)	todo		
-Lib/unittest/case.py	569	597	TestCase.subTest	subTest(self, msg=_subtest_msg_sentinel, **params)	todo		
-Lib/unittest/case.py	599	607	TestCase._addExpectedFailure	_addExpectedFailure(self, result, exc_info)	todo		
-Lib/unittest/case.py	609	622	TestCase._addUnexpectedSuccess	_addUnexpectedSuccess(self, result)	todo		
-Lib/unittest/case.py	624	631	TestCase._addDuration	_addDuration(self, result, elapsed)	todo		
-Lib/unittest/case.py	633	634	TestCase._callSetUp	_callSetUp(self)	todo		
-Lib/unittest/case.py	636	648	TestCase._callTestMethod	_callTestMethod(self, method)	todo		
-Lib/unittest/case.py	650	651	TestCase._callTearDown	_callTearDown(self)	todo		
-Lib/unittest/case.py	653	654	TestCase._callCleanup	_callCleanup(self, function, /, *args, **kwargs)	todo		
-Lib/unittest/case.py	656	719	TestCase.run	run(self, result=None)	todo		
-Lib/unittest/case.py	721	732	TestCase.doCleanups	doCleanups(self)	todo		
-Lib/unittest/case.py	735	744	TestCase.doClassCleanups	doClassCleanups(cls)	todo		
-Lib/unittest/case.py	746	747	TestCase.__call__	__call__(self, *args, **kwds)	todo		
-Lib/unittest/case.py	749	764	TestCase.debug	debug(self)	todo		
-Lib/unittest/case.py	766	768	TestCase.skipTest	skipTest(self, reason)	todo		
-Lib/unittest/case.py	770	772	TestCase.fail	fail(self, msg=None)	todo		
+Lib/unittest/case.py	384	390	_OrderedChainMap.__iter__	__iter__(self)	todo	unittest-subtest	awaiting re-review
+Lib/unittest/case.py	436	440	TestCase.__init_subclass__	__init_subclass__(cls, *args, **kwargs)	todo	unittest-making	awaiting re-review
+Lib/unittest/case.py	442	472	TestCase.__init__	__init__(self, methodName='runTest')	todo	unittest-making	awaiting re-review
+Lib/unittest/case.py	474	487	TestCase.addTypeEqualityFunc	addTypeEqualityFunc(self, typeobj, function)	todo	unittest-making	awaiting re-review
+Lib/unittest/case.py	489	495	TestCase.addCleanup	addCleanup(self, function, /, *args, **kwargs)	todo	unittest-cleanups	awaiting re-review
+Lib/unittest/case.py	497	503	TestCase.enterContext	enterContext(self, cm)	todo	unittest-enter-context	awaiting re-review
+Lib/unittest/case.py	506	509	TestCase.addClassCleanup	addClassCleanup(cls, function, /, *args, **kwargs)	todo	unittest-cleanups	awaiting re-review
+Lib/unittest/case.py	512	514	TestCase.enterClassContext	enterClassContext(cls, cm)	todo	unittest-enter-context	awaiting re-review
+Lib/unittest/case.py	516	518	TestCase.setUp	setUp(self)	todo	unittest-constant	awaiting re-review
+Lib/unittest/case.py	520	522	TestCase.tearDown	tearDown(self)	todo	unittest-constant	awaiting re-review
+Lib/unittest/case.py	525	526	TestCase.setUpClass	setUpClass(cls)	todo	unittest-constant	awaiting re-review
+Lib/unittest/case.py	529	530	TestCase.tearDownClass	tearDownClass(cls)	todo	unittest-constant	awaiting re-review
+Lib/unittest/case.py	532	533	TestCase.countTestCases	countTestCases(self)	todo	unittest-constant	awaiting re-review
+Lib/unittest/case.py	535	536	TestCase.defaultTestResult	defaultTestResult(self)	todo	unittest-constant	awaiting re-review
+Lib/unittest/case.py	538	546	TestCase.shortDescription	shortDescription(self)	todo	unittest-names	awaiting re-review
+Lib/unittest/case.py	549	550	TestCase.id	id(self)	todo	unittest-names	awaiting re-review
+Lib/unittest/case.py	552	556	TestCase.__eq__	__eq__(self, other)	todo	unittest-names	awaiting re-review
+Lib/unittest/case.py	558	559	TestCase.__hash__	__hash__(self)	todo	unittest-names	awaiting re-review
+Lib/unittest/case.py	561	562	TestCase.__str__	__str__(self)	todo	unittest-names	awaiting re-review
+Lib/unittest/case.py	564	566	TestCase.__repr__	__repr__(self)	todo	unittest-names	awaiting re-review
+Lib/unittest/case.py	569	597	TestCase.subTest	subTest(self, msg=_subtest_msg_sentinel, **params)	todo	unittest-subtest	awaiting re-review
+Lib/unittest/case.py	599	607	TestCase._addExpectedFailure	_addExpectedFailure(self, result, exc_info)	todo	unittest-reports	awaiting re-review
+Lib/unittest/case.py	609	622	TestCase._addUnexpectedSuccess	_addUnexpectedSuccess(self, result)	todo	unittest-reports	awaiting re-review
+Lib/unittest/case.py	624	631	TestCase._addDuration	_addDuration(self, result, elapsed)	todo	unittest-reports	awaiting re-review
+Lib/unittest/case.py	633	634	TestCase._callSetUp	_callSetUp(self)	todo	unittest-calls	awaiting re-review
+Lib/unittest/case.py	636	648	TestCase._callTestMethod	_callTestMethod(self, method)	todo	unittest-calls	awaiting re-review
+Lib/unittest/case.py	650	651	TestCase._callTearDown	_callTearDown(self)	todo	unittest-calls	awaiting re-review
+Lib/unittest/case.py	653	654	TestCase._callCleanup	_callCleanup(self, function, /, *args, **kwargs)	todo	unittest-cleanups	awaiting re-review
+Lib/unittest/case.py	656	719	TestCase.run	run(self, result=None)	todo	unittest-run	awaiting re-review
+Lib/unittest/case.py	721	732	TestCase.doCleanups	doCleanups(self)	todo	unittest-cleanups	awaiting re-review
+Lib/unittest/case.py	735	744	TestCase.doClassCleanups	doClassCleanups(cls)	todo	unittest-cleanups	awaiting re-review
+Lib/unittest/case.py	746	747	TestCase.__call__	__call__(self, *args, **kwds)	todo	unittest-calls	awaiting re-review
+Lib/unittest/case.py	749	764	TestCase.debug	debug(self)	todo	unittest-run	awaiting re-review
+Lib/unittest/case.py	766	768	TestCase.skipTest	skipTest(self, reason)	todo	unittest-calls	awaiting re-review
+Lib/unittest/case.py	770	772	TestCase.fail	fail(self, msg=None)	todo	unittest-calls	awaiting re-review
 Lib/unittest/case.py	774	778	TestCase.assertFalse	assertFalse(self, expr, msg=None)	todo		
 Lib/unittest/case.py	780	784	TestCase.assertTrue	assertTrue(self, expr, msg=None)	todo		
 Lib/unittest/case.py	786	805	TestCase._formatMessage	_formatMessage(self, msg, standardMsg)	todo		
@@ -104,19 +104,19 @@ Lib/unittest/case.py	1498	1511	TestCase.assertStartsWith	assertStartsWith(self, 
 Lib/unittest/case.py	1513	1527	TestCase.assertNotStartsWith	assertNotStartsWith(self, s, prefix, msg=None)	todo		
 Lib/unittest/case.py	1529	1542	TestCase.assertEndsWith	assertEndsWith(self, s, suffix, msg=None)	todo		
 Lib/unittest/case.py	1544	1558	TestCase.assertNotEndsWith	assertNotEndsWith(self, s, suffix, msg=None)	todo		
-Lib/unittest/case.py	1570	1575	FunctionTestCase.__init__	__init__(self, testFunc, setUp=None, tearDown=None, description=None)	todo		
-Lib/unittest/case.py	1577	1579	FunctionTestCase.setUp	setUp(self)	todo		
-Lib/unittest/case.py	1581	1583	FunctionTestCase.tearDown	tearDown(self)	todo		
-Lib/unittest/case.py	1585	1586	FunctionTestCase.runTest	runTest(self)	todo		
-Lib/unittest/case.py	1588	1589	FunctionTestCase.id	id(self)	todo		
-Lib/unittest/case.py	1591	1598	FunctionTestCase.__eq__	__eq__(self, other)	todo		
-Lib/unittest/case.py	1600	1602	FunctionTestCase.__hash__	__hash__(self)	todo		
-Lib/unittest/case.py	1604	1606	FunctionTestCase.__str__	__str__(self)	todo		
-Lib/unittest/case.py	1608	1610	FunctionTestCase.__repr__	__repr__(self)	todo		
-Lib/unittest/case.py	1612	1616	FunctionTestCase.shortDescription	shortDescription(self)	todo		
-Lib/unittest/case.py	1621	1626	_SubTest.__init__	__init__(self, test_case, message, params)	todo		
-Lib/unittest/case.py	1628	1629	_SubTest.runTest	runTest(self)	todo		
-Lib/unittest/case.py	1631	1640	_SubTest._subDescription	_subDescription(self)	todo		
-Lib/unittest/case.py	1642	1643	_SubTest.id	id(self)	todo		
-Lib/unittest/case.py	1645	1649	_SubTest.shortDescription	shortDescription(self)	todo		
-Lib/unittest/case.py	1651	1652	_SubTest.__str__	__str__(self)	todo		
+Lib/unittest/case.py	1570	1575	FunctionTestCase.__init__	__init__(self, testFunc, setUp=None, tearDown=None, description=None)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1577	1579	FunctionTestCase.setUp	setUp(self)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1581	1583	FunctionTestCase.tearDown	tearDown(self)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1585	1586	FunctionTestCase.runTest	runTest(self)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1588	1589	FunctionTestCase.id	id(self)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1591	1598	FunctionTestCase.__eq__	__eq__(self, other)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1600	1602	FunctionTestCase.__hash__	__hash__(self)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1604	1606	FunctionTestCase.__str__	__str__(self)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1608	1610	FunctionTestCase.__repr__	__repr__(self)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1612	1616	FunctionTestCase.shortDescription	shortDescription(self)	todo	unittest-function-case	awaiting re-review
+Lib/unittest/case.py	1621	1626	_SubTest.__init__	__init__(self, test_case, message, params)	todo	unittest-subtest	awaiting re-review
+Lib/unittest/case.py	1628	1629	_SubTest.runTest	runTest(self)	todo	unittest-constant	awaiting re-review
+Lib/unittest/case.py	1631	1640	_SubTest._subDescription	_subDescription(self)	todo	unittest-subtest	awaiting re-review
+Lib/unittest/case.py	1642	1643	_SubTest.id	id(self)	todo	unittest-subtest	awaiting re-review
+Lib/unittest/case.py	1645	1649	_SubTest.shortDescription	shortDescription(self)	todo	unittest-subtest	awaiting re-review
+Lib/unittest/case.py	1651	1652	_SubTest.__str__	__str__(self)	todo	unittest-subtest	awaiting re-review
