@@ -698,7 +698,9 @@ def pworld (base : Array Desc) : PIO Wd :=
     isAttributeError := fun e _ => match e with | .py (.named "AttributeError" _) => true | _ => false
     utf8 := fun x => if (W.chars x).any (fun c => 0xD800 ≤ c ∧ c < 0xE000) then err (named "UnicodeEncodeError" "'utf-8' codec can't encode character '\\ud800' in position 0: surrogates not allowed") else return (String.ofList ((W.chars x).map Char.ofNat)).toUTF8.toList.map (·.toNat)
     encodePass := fun x => return (W.chars x).flatMap fun c => if 0xD800 ≤ c ∧ c < 0xE000 then [224 + c / 4096, 128 + c / 64 % 64, 128 + c % 64] else (String.ofList [Char.ofNat c]).toUTF8.toList.map (·.toNat)
-    buffer := fun x => if W.isBytes x then return W.chars x else err (typeError s!"a bytes-like object is required, not '{if x = 0 then "NoneType" else cut 100 (if isE x then (if isSub x then "Sub" else "xml.etree.ElementTree.Element") else W.tpName x)}'")
+    buffer := fun x => if W.isBytes x then return (W.chars x).length else err (typeError s!"a bytes-like object is required, not '{if x = 0 then "NoneType" else cut 100 (if isE x then (if isSub x then "Sub" else "xml.etree.ElementTree.Element") else W.tpName x)}'")
+    memory := fun x _ => W.chars x
+    release := fun _ s => s
     hasDeferral := true
     version := (2, 9, 0) }
 def docOf (j : Json) : List (List Nat × List Json) := match j with

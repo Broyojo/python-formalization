@@ -10,7 +10,7 @@ open PyLean
 abbrev PM := M (PW W)
 def logged (n : Nat) (l : List Nat) : PM Unit := lift (say (code n l) ())
 /-- `XW` with parsers. 1 is a target without methods, 2 one with all of them, 3 one whose lookup raises an exception, 80 the builder. 30 is a str `ab`, 31 a str of a subclass, 32 is '', 33 bytes, 34 empty bytes. `read` is 94: it gives 30, then 32; 95 gives 33 and then None; 96 raises.
-XML_Parse is in the log with the size of its data; it has an error if 5 is in the log, and raises if 4 is there. -/
+XML_Parse is in the log with the size of its data and the first byte; it has an error if 5 is in the log, and raises if 4 is there. -/
 def PWo : PIO W := { liftX { XW with
       isStr := fun x => x = 30 || x = 31 || x = 32 || x = 35 || x = 36 || x = 37 || x = 38
       isStrExact := fun x => x = 30 || x = 32
@@ -27,13 +27,15 @@ def PWo : PIO W := { liftX { XW with
         else if x = 1 then err (.user 1) else if x = 3 then err (.user 3) else say (code 91 [x, n.length]) 90 } with
   create := fun e => lift (say (code 60 (e.getD [])) 7)
   tell := fun x t s => (logged 61 [x, match t with | .salt => 0 | .userData => 1 | .namespaceHandler => 2 | .elementHandler => 3 | .defaultHandler => 4 | .dataHandler => 5 | .commentHandler => 6 | .piHandler => 7 | .doctypeHandler => 8 | .unknownEncoding => 9 | .utf8 => 10 | .deferral b => if b then 11 else 12] s).2
-  parse := fun x d f s => (if 4 ∈ s.w.w then .error (.user 4) else .ok (decide (5 ∉ s.w.w)), (logged 62 [x, d.length, if f then 1 else 0] s).2)
+  parse := fun x d f s => (if 4 ∈ s.w.w then .error (.user 4) else .ok (decide (5 ∉ s.w.w)), (logged 62 [x, d.length, if f then 1 else 0, d.headD 0] s).2)
   errorCode := fun _ _ => 9
   place := fun _ _ => (1, 7)
   isAttributeError := fun e _ => e = .user 1
   utf8 := fun x => if x = 35 then pure (ascii "end") else if x = 36 then pure [112, 105, 0, 5] else if x = 37 then pure (ascii "foo") else if x = 38 then err (.user 38) else pure [97, 98]
   encodePass := fun _ => pure [97, 98, 98]
-  buffer := fun x => if x = 33 then pure [99] else err (.user 33)
+  buffer := fun x => if x = 33 then pure 1 else err (.user 33)
+  memory := fun x _ => if x = 33 then [99] else []
+  release := fun x s => (logged 63 [x] s).2
   hasDeferral := true
   version := (2, 9, 0) }
 def p0 : XP := { noXP with parser := some 5, target := some 1 }
@@ -85,42 +87,84 @@ theorem wPp2_no : ¬ParseLaw wPp2 := fun h => nob (parse_at h [] (.inl rfl))
 theorem wPp3_no : ¬ParseLaw wPp3 := fun h => nob (parse_err h)
 theorem wPp4_no : ¬ParseLaw wPp4 := fun h => nob (parse_at h [4] (.inr rfl))
 
-/-- The end is said without a look at `final`; all data at once; a piece of one byte is dropped; pieces of 2**16 bytes. -/
-def wPl1 : Pp := fun E a d _ => parseLarge E a d true
-def wPl2 : Pp := expatParse
-def wPl3 : Pp := fun E a d f => if d.length < 2 then pure E.none else parseLarge E a d f
-def wPl4 : Pp := fun E a d f => parsePieces E (2 ^ 16) a f d.length d
-theorem wPl1_no : ¬ParseLargeLaw wPl1 := fun h => np (h PWo 70 [97] false (sP p0) [] [97] rfl (by simp) (by decide) (by simp))
-theorem wPl3_no : ¬ParseLargeLaw wPl3 := fun h => np (h PWo 70 [97] false (sP p0) [] [97] rfl (by simp) (by decide) (by simp))
-theorem parse_log (d : List Nat) (f : Bool) (w : W) (h4 : 4 ∉ w) (h5 : 5 ∉ w) : expatParse PWo 70 d f (sP p0 w) = (.ok 0, sP p0 (w ++ [code 62 [5, d.length, if f then 1 else 0]])) := by
-  have h : PWo.parse 5 d f (sP p0 w) = (.ok true, sP p0 (w ++ [code 62 [5, d.length, if f then 1 else 0]])) := by
+abbrev Pl := PIO W → Obj → (SP W → List Nat) → Nat → Bool → PM Obj
+/-- The end is said without a look at `final`; all data at once; a piece of one byte is dropped; pieces of 2**16 bytes; the data is copied before the first piece; the first piece again and again -/
+def wPl1 : Pl := fun E a d n _ => parseLarge E a d n true
+def wPl2 : Pl := fun E a d n f => do expatParse E a (← part d 0 n) f
+def wPl3 : Pl := fun E a d n f => if n < 2 then pure E.none else parseLarge E a d n f
+def wPl4 : Pl := fun E a d n f => parsePieces E (2 ^ 16) a d f n 0 n
+def wPl5 : Pl := fun E a d n f s => parseLarge E a (fun _ => d s) n f s
+def wPl6 : Pl := fun E a d n f => if 1048576 < n then do let _ ← expatParse E a (← part d 0 1048576) false; expatParse E a (← part d 0 (n - 1048576)) f else parseLarge E a d n f
+theorem wPl1_no : ¬ParseLargeLaw wPl1 := fun h => np (h PWo 70 (fun _ => [97]) 1 false (sP p0) 0 1 rfl (by decide) (by simp))
+theorem wPl3_no : ¬ParseLargeLaw wPl3 := fun h => np (h PWo 70 (fun _ => [97]) 1 false (sP p0) 0 1 rfl (by decide) (by simp))
+theorem parse_log (d : List Nat) (f : Bool) (w : W) (h4 : 4 ∉ w) (h5 : 5 ∉ w) : expatParse PWo 70 d f (sP p0 w) = (.ok 0, sP p0 (w ++ [code 62 [5, d.length, if f then 1 else 0, d.headD 0]])) := by
+  have h : PWo.parse 5 d f (sP p0 w) = (.ok true, sP p0 (w ++ [code 62 [5, d.length, if f then 1 else 0, d.headD 0]])) := by
     simp only [PWo, sP, h4, h5, if_false, not_false_eq_true, decide_true]; rfl
   simp only [expatParse, bind_run, now_run]
   rw [show exp (sP p0 w) 70 = 5 from rfl, h]; rfl
-theorem long (n : Nat) : ∃ c : List Nat, c.length = n := ⟨List.replicate n 0, List.length_replicate⟩
-theorem large_at {f : Pp} (h : ParseLargeLaw f) (c : List Nat) (hc : c.length = 1048576) : (f PWo 70 (c ++ [97]) false (sP p0)).2.w.w = [code 62 [5, 1048576, 0], code 62 [5, 1, 0]] := by
-  have h := h PWo 70 (c ++ [97]) false (sP p0) [c] [97] (by rw [List.flatten_singleton]) (fun d m => by rw [List.mem_singleton.1 m, hc]) (by decide) (fun _ => by decide)
-  simp only [Pieces, Then, parse_log c false [] (by simp) (by simp), hc] at h
-  rw [h, parse_log _ _ _ (by decide) (by decide)]; rfl
+theorem long (n : Nat) (h : n ≠ 0) : ∃ c : List Nat, c.length = n ∧ ∀ l, (c ++ l).headD 0 = 0 := by
+  refine ⟨List.replicate n 0, List.length_replicate, fun l => ?_⟩
+  cases n with
+  | zero => exact absurd rfl h
+  | succ n => rfl
+/-- The log after a first piece of 2**20 zeros -/
+def log1 : W := [code 62 [5, 1048576, 0, 0]]
+/-- A memory of 2**20 zeros and one more byte `y`, which was 97 before the first piece went to expat -/
+def mem2 (c : List Nat) (y : Nat) (s : SP W) : List Nat := c ++ [if s.w.w = [] then 97 else y]
+theorem large_at {f : Pl} (h : ParseLargeLaw f) (c : List Nat) (y : Nat) (hc : c.length = 1048576) (h0 : ∀ l, (c ++ l).headD 0 = 0) : (f PWo 70 (mem2 c y) 1048577 false (sP p0)).2.w.w = log1 ++ [code 62 [5, 1, 0, y]] := by
+  have h := h PWo 70 (mem2 c y) 1048577 false (sP p0) 1 1 rfl (by decide) (fun _ => by decide)
+  have e1 : ((mem2 c y (sP p0)).drop 0).take 1048576 = c := by simp only [mem2, List.drop_zero]; rw [← hc]; exact List.take_left
+  have e2 : ((mem2 c y (sP p0 log1)).drop (0 + 1048576)).take 1 = [y] := by simp only [mem2, Nat.zero_add]; rw [← hc, List.drop_left]; rfl
+  have h1 : c.headD 0 = 0 := by simpa using h0 []
+  have e3 : ([] : W) ++ [code 62 [5, 1048576, if false = true then 1 else 0, 0]] = log1 := rfl
+  simp only [Pieces, Then, e1, parse_log c false [] (by simp) (by simp), hc, h1, e3, e2] at h
+  rw [h, parse_log _ _ _ (by decide +kernel) (by decide +kernel)]; rfl
 theorem wPl2_no : ¬ParseLargeLaw wPl2 := fun h => by
-  obtain ⟨c, hc⟩ := long 1048576
-  have h := large_at h c hc
-  rw [wPl2, parse_log _ _ [] (by simp) (by simp)] at h
-  exact absurd (congrArg List.length h) (by simp [sP])
+  obtain ⟨c, hc, h0⟩ := long 1048576 (by decide)
+  have h := large_at h c 97 hc h0
+  simp only [wPl2, part, bind_run, now_run, parse_log _ _ [] (by simp) (by simp)] at h
+  exact absurd (congrArg List.length h) (by simp [sP, log1])
+theorem wPl5_no : ¬ParseLargeLaw wPl5 := fun h => by
+  obtain ⟨c, hc, h0⟩ := long 1048576 (by decide)
+  have h := large_at h c 98 hc h0
+  have e : (parseLarge PWo 70 (fun _ => mem2 c 97 (sP p0)) 1048577 false (sP p0)) = (parseLarge PWo 70 (mem2 c 97) 1048577 false (sP p0)) := by
+    congr 1; funext s; simp only [mem2]; split <;> split <;> rfl
+  have k := large_at parseLarge_law c 97 hc h0
+  rw [← e] at k
+  have h : (parseLarge PWo 70 (fun _ => mem2 c 97 (sP p0)) 1048577 false (sP p0)).2.w.w = log1 ++ [code 62 [5, 1, 0, 98]] := h
+  rw [k] at h
+  exact absurd h (by decide +kernel)
+theorem wPl6_no : ¬ParseLargeLaw wPl6 := fun h => by
+  obtain ⟨c, hc, h0⟩ := long 1048576 (by decide)
+  have h := large_at h c 97 hc h0
+  have e1 : ((mem2 c 97 (sP p0)).drop 0).take 1048576 = c := by simp only [mem2, List.drop_zero]; rw [← hc]; exact List.take_left
+  have h1 : c.headD 0 = 0 := by simpa using h0 []
+  have e3 : ([] : W) ++ [code 62 [5, 1048576, if false = true then 1 else 0, 0]] = log1 := rfl
+  have e2 : (((mem2 c 97 (sP p0 log1)).drop 0).take 1) = [0] := by
+    have := h0 [if (sP p0 log1).w.w = [] then 97 else 97]
+    simp only [mem2, List.drop_zero]
+    revert this
+    rcases hm : c ++ [if (sP p0 log1).w.w = [] then 97 else 97] with _ | ⟨a, l⟩
+    · simp at hm
+    · intro h; simp only [List.headD_cons] at h; subst h; rfl
+  simp only [wPl6, if_pos (show 1048576 < 1048577 by decide), part, bind_run, now_run, e1, parse_log c false [] (by simp) (by simp), hc, h1, e3, show 1048577 - 1048576 = 1 from rfl, e2] at h
+  rw [parse_log _ _ _ (by decide +kernel) (by decide +kernel)] at h
+  exact absurd h (by decide +kernel)
 theorem wPl4_no : ¬ParseLargeLaw wPl4 := fun h => by
-  obtain ⟨c, hc⟩ := long 65537
-  have h := h PWo 70 c false (sP p0) [] c rfl (by simp) (by rw [hc]; decide) (fun h => absurd rfl h)
-  have e : ∀ n, parsePieces PWo 65536 70 false (n + 1) c = (expatParse PWo 70 (c.take 65536) false >>= fun _ => parsePieces PWo 65536 70 false n (c.drop 65536)) := fun n => by rw [parsePieces, if_pos (by rw [hc]; decide)]
-  have g : ∀ n s, parsePieces PWo 65536 70 false n (c.drop 65536) s = expatParse PWo 70 (c.drop 65536) false s := fun n s => by
+  obtain ⟨c, hc, h0⟩ := long 65537 (by decide)
+  have h := h PWo 70 (fun _ => c) 65537 false (sP p0) 0 65537 rfl (by decide) (by simp)
+  have k : ∀ n, parsePieces PWo 65536 70 (fun _ => c) false (n + 1) 0 65537 (sP p0) = (do let _ ← expatParse PWo 70 (c.take 65536) false; parsePieces PWo 65536 70 (fun _ => c) false n 65536 1 : PM Obj) (sP p0) := fun n => by
+    rw [parsePieces, if_pos (by decide)]; rfl
+  have g : ∀ n s, parsePieces PWo 65536 70 (fun _ => c) false n 65536 1 s = expatParse PWo 70 ((c.drop 65536).take 1) false s := fun n s => by
     cases n with
     | zero => rfl
-    | succ n => rw [parsePieces, if_neg (by rw [List.length_drop, hc]; decide)]
-  obtain ⟨n, hn⟩ : ∃ n, c.length = n + 1 := ⟨65536, hc⟩
-  have k : wPl4 PWo 70 c false (sP p0) = parsePieces PWo 65536 70 false (n + 1) c (sP p0) := by rw [← hn]; rfl
+    | succ n => rw [parsePieces, if_neg (by decide)]; rfl
   simp only [Pieces] at h
-  rw [k, e, bind_run, parse_log _ _ [] (by simp) (by simp), parse_log _ _ [] (by simp) (by simp)] at h
+  rw [show wPl4 PWo 70 (fun _ => c) 65537 false (sP p0) = parsePieces PWo 65536 70 (fun _ => c) false (65536 + 1) 0 65537 (sP p0) from rfl, k, bind_run, parse_log _ _ [] (by simp) (by simp), parse_log _ _ [] (by simp) (by simp)] at h
   simp only [g] at h
-  rw [List.length_take, hc, parse_log _ _ _ (by decide) (by decide)] at h
+  have c1 : (c.take 65536).length = 65536 := by rw [List.length_take, hc]; rfl
+  have c2 : (c.take 65536).headD 0 = 0 := by have := h0 []; cases c with | nil => rfl | cons a l => simpa using this
+  rw [c1, c2, parse_log _ _ _ (by decide +kernel) (by decide +kernel)] at h
   exact absurd (congrArg (fun z => z.2.w.w.length) h) (by simp [sP])
 
 abbrev Pi_ := PIO W → Obj → Obj → Option (List Nat) → PM Unit
@@ -174,15 +218,59 @@ theorem wPf2_no : ¬ParserFlushLaw wPf2 := fun h => np (((h PWo 70 (sP p0 [4])).
 theorem wPf3_no : ¬ParserFlushLaw wPf3 := fun h => np (((h PWo 70 (sP p0)).2 1 rfl).2 rfl _ _ rfl)
 
 abbrev Pd := PIO W → Obj → Obj → PM Obj
-/-- `feed` that does not tell the encoding of a str; that says it is the end; that asks a str for a buffer; without the check -/
-def wPd1 : Pd := fun E a x => do checkParser a; let b ← (if E.isStr x = true then E.utf8 x else E.buffer x); parseLarge E a b false
-def wPd2 : Pd := fun E a x => do checkParser a; if E.isStr x = true then (do let b ← E.utf8 x; tell E a .utf8; parseLarge E a b true) else do let b ← E.buffer x; parseLarge E a b true
-def wPd3 : Pd := fun E a x => do checkParser a; let b ← E.buffer x; parseLarge E a b false
-def wPd4 : Pd := fun E a x => do if E.isStr x = true then (do let b ← E.utf8 x; tell E a .utf8; parseLarge E a b false) else do let b ← E.buffer x; parseLarge E a b false
+/-- The rest of `feed` for an object with a buffer -/
+def viaView (E : PIO W) (a x : Obj) (final : Bool := false) : PM Obj := do let n ← E.buffer x; let r ← trying (parseLarge E a (E.memory x) n final); modify (E.release x); give r
+/-- `feed` that does not tell the encoding of a str; that says it is the end; that asks a str for a buffer; without the check; that copies the bytes first; that keeps the view after an exception; that gives it back before the bytes are read -/
+def wPd1 : Pd := fun E a x => do checkParser a; if E.isStr x = true then parseFixed E a (← E.utf8 x) false else viaView E a x
+def wPd2 : Pd := fun E a x => do checkParser a; if E.isStr x = true then (do let b ← E.utf8 x; tell E a .utf8; parseFixed E a b true) else viaView E a x true
+def wPd3 : Pd := fun E a x => do checkParser a; viaView E a x
+def wPd4 : Pd := fun E a x => do if E.isStr x = true then (do let b ← E.utf8 x; tell E a .utf8; parseFixed E a b false) else viaView E a x
+def wPd5 : Pd := fun E a x => do
+  checkParser a
+  if E.isStr x = true then (do let b ← E.utf8 x; tell E a .utf8; parseFixed E a b false)
+  else do let n ← E.buffer x; let b ← part (E.memory x) 0 n; let r ← trying (parseFixed E a b false); modify (E.release x); give r
+def wPd6 : Pd := fun E a x => do
+  checkParser a
+  if E.isStr x = true then (do let b ← E.utf8 x; tell E a .utf8; parseFixed E a b false)
+  else do let n ← E.buffer x; let r ← parseLarge E a (E.memory x) n false; modify (E.release x); return r
+def wPd7 : Pd := fun E a x => do
+  checkParser a
+  if E.isStr x = true then (do let b ← E.utf8 x; tell E a .utf8; parseFixed E a b false)
+  else do let n ← E.buffer x; modify (E.release x); parseLarge E a (E.memory x) n false
 theorem wPd1_no : ¬ParserFeedLaw wPd1 := fun h => np (((h PWo 70 30 (sP p0)).2 1 rfl).1 rfl)
-theorem wPd2_no : ¬ParserFeedLaw wPd2 := fun h => np (((h PWo 70 33 (sP p0)).2 1 rfl).2 rfl)
+theorem wPd2_no : ¬ParserFeedLaw wPd2 := fun h => np (((h PWo 70 33 (sP p0)).2 1 rfl).2 rfl _ _ rfl)
 theorem wPd3_no : ¬ParserFeedLaw wPd3 := fun h => np (((h PWo 70 31 (sP p0)).2 1 rfl).1 rfl)
 theorem wPd4_no : ¬ParserFeedLaw wPd4 := fun h => np ((h PWo 70 30 (sP noXP)).1 rfl)
+theorem wPd6_no : ¬ParserFeedLaw wPd6 := fun h => np (((h PWo 70 33 (sP p0 [4])).2 1 rfl).2 rfl _ _ rfl)
+theorem wPd7_no : ¬ParserFeedLaw wPd7 := fun h => np (((h PWo 70 33 (sP p0)).2 1 rfl).2 rfl _ _ rfl)
+/-- `PWo` with a bytearray 33 of 2**20 zeros and one byte more, which changes when the first piece is read -/
+def PWb (c : List Nat) (y : Nat) : PIO W := { PWo with buffer := fun _ => pure 1048577, memory := fun _ => mem2 c y }
+theorem expat_b (c : List Nat) (y : Nat) : expatParse (PWb c y) = expatParse PWo := rfl
+theorem pieces_b (c : List Nat) (y k : Nat) (a : Obj) (d : SP W → List Nat) (f : Bool) : ∀ n i l, parsePieces (PWb c y) k a d f n i l = parsePieces PWo k a d f n i l
+  | 0, _, _ => by simp only [parsePieces, expat_b]
+  | n + 1, i, l => by simp only [parsePieces, expat_b, pieces_b c y k a d f n]
+theorem parse_b (c : List Nat) (y : Nat) (a : Obj) (d : SP W → List Nat) (n : Nat) (f : Bool) : parseLarge (PWb c y) a d n f = parseLarge PWo a d n f := pieces_b ..
+theorem wPd5_no : ¬ParserFeedLaw wPd5 := fun h => by
+  obtain ⟨c, hc, h0⟩ := long 1048576 (by decide)
+  have h := ((h (PWb c 98) 70 33 (sP p0)).2 1 rfl).2 rfl
+  have h : ∀ r s', parseLarge PWo 70 (mem2 c 98) 1048577 false (sP p0) = (r, s') → wPd5 (PWb c 98) 70 33 (sP p0) = (r, PWo.release 33 s') := fun r s' e => h r s' ((congrFun (parse_b c 98 70 (mem2 c 98) 1048577 false) _).trans e)
+  have a := large_at parseLarge_law c 98 hc h0
+  have b := large_at parseLarge_law c 97 hc h0
+  rcases e1 : parseLarge PWo 70 (mem2 c 98) 1048577 false (sP p0) with ⟨r1, s1⟩
+  rcases e2 : parseLarge PWo 70 (mem2 c 97) 1048577 false (sP p0) with ⟨r2, s2⟩
+  have h := h _ _ e1
+  have m : ((mem2 c 98 (sP p0)).drop 0).take 1048577 = mem2 c 97 (sP p0) := by
+    have : (mem2 c 98 (sP p0)).length = 1048577 := by simp [mem2, hc]
+    rw [List.drop_zero, ← this, List.take_length]; rfl
+  have l : (mem2 c 97 (sP p0)).length = 1048577 := by simp [mem2, hc]
+  have e : (fun _ : SP W => mem2 c 97 (sP p0)) = mem2 c 97 := by funext s; simp only [mem2]; split <;> split <;> rfl
+  have k : wPd5 (PWb c 98) 70 33 (sP p0) = (do let r ← trying (parseFixed (PWb c 98) 70 (((mem2 c 98 (sP p0)).drop 0).take 1048577) false); modify (PWo.release 33); give r : PM Obj) (sP p0) := rfl
+  rw [k, m] at h
+  simp only [parseFixed, parse_b, l, e, bind_run, trying, e2, modify_run] at h
+  rw [e1] at a; rw [e2] at b
+  have q := congrArg (fun z => z.2.w.w) h
+  have w1 : ∀ s : SP W, (PWo.release 33 s).w.w = s.w.w ++ [code 63 [33]] := fun _ => rfl
+  cases r2 <;> (simp only [give, err_run, pure_run, w1] at q; rw [a, b] at q; exact absurd q (by decide +kernel))
 
 abbrev Pw := PIO W → Nat → Obj → Obj → SP W → Option (Except Exc Obj × SP W)
 /-- `_parse_whole` that calls `close` of the target; that does not read a str; that reads 2**16 - 1 bytes; that drops an exception of `read` -/

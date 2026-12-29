@@ -52,10 +52,15 @@ structure PIO (ω : Type) extends XIO (PW ω) where
   place : Nat → SP ω → Int × Int
   /-- `PyErr_ExceptionMatches(PyExc_AttributeError)` -/
   isAttributeError : Exc → SP ω → Bool
-  /-- `PyUnicode_AsUTF8AndSize`, `PyUnicode_AsEncodedString(x, "utf-8", "surrogatepass")`, `PyObject_GetBuffer(x, &view, PyBUF_SIMPLE)` -/
+  /-- `PyUnicode_AsUTF8AndSize`, `PyUnicode_AsEncodedString(x, "utf-8", "surrogatepass")` -/
   utf8 : Obj → M (PW ω) (List Nat)
   encodePass : Obj → M (PW ω) (List Nat)
-  buffer : Obj → M (PW ω) (List Nat)
+  /-- `PyObject_GetBuffer(x, &view, PyBUF_SIMPLE)`: `view.len` -/
+  buffer : Obj → M (PW ω) Nat
+  /-- The bytes at `view.buf` as they are at this moment, while the view is held: code that runs meanwhile can write over them, and cannot change their number. -/
+  memory : Obj → SP ω → List Nat
+  /-- `PyBuffer_Release(&view)`, which can run `__release_buffer__`; an exception of it is not passed on. -/
+  release : Obj → SP ω → SP ω
   /-- `EXPAT(st, SetReparseDeferralEnabled) != NULL` -/
   hasDeferral : Bool
   /-- `XML_MAJOR_VERSION`, `XML_MINOR_VERSION`, `XML_MICRO_VERSION` -/
@@ -126,13 +131,17 @@ def expatParse (self : Obj) (data : List Nat) (final : Bool) : M (PW ω) Obj := 
     let at_ ← now fun s => E.place (exp s self) s
     setError E.toXIO code at_.1 at_.2 none
   return E.none
-/-- `expat_parse_large`, :3947-3962, with the size of a piece -/
-def parsePieces (size : Nat) (self : Obj) (final : Bool) : Nat → List Nat → M (PW ω) Obj
-  | 0, data => expatParse E self data final
-  | n + 1, data => if size < data.length then do let _ ← expatParse E self (data.take size) false; parsePieces size self final n (data.drop size)
-    else expatParse E self data final
+/-- `n` bytes of the memory at `data + at_`, read now -/
+def part (data : SP ω → List Nat) (at_ n : Nat) : M (PW ω) (List Nat) := now fun s => ((data s).drop at_).take n
+/-- `expat_parse_large`, :3947-3962, with the size of a piece. `data` is a pointer: what is there is read when a piece goes to expat. `at_` is how far it was moved, `left` is `data_len`. -/
+def parsePieces (size : Nat) (self : Obj) (data : SP ω → List Nat) (final : Bool) : Nat → Nat → Nat → M (PW ω) Obj
+  | 0, at_, left => do expatParse E self (← part data at_ left) final
+  | n + 1, at_, left => if size < left then do let _ ← expatParse E self (← part data at_ size) false; parsePieces size self data final n (at_ + size) (left - size)
+    else do expatParse E self (← part data at_ left) final
 /-- `MAX_CHUNK_SIZE` is `1 << 20`, :3944. -/
-def parseLarge (self : Obj) (data : List Nat) (final : Bool) : M (PW ω) Obj := parsePieces E (2 ^ 20) self final data.length data
+def parseLarge (self : Obj) (data : SP ω → List Nat) (len : Nat) (final : Bool) : M (PW ω) Obj := parsePieces E (2 ^ 20) self data final len 0 len
+/-- Bytes that nothing can change: of a str or of a bytes object -/
+def parseFixed (self : Obj) (data : List Nat) (final : Bool) : M (PW ω) Obj := parseLarge E self (fun _ => data) data.length final
 /-- `_elementtree_XMLParser_close_impl`, :3970-3996 -/
 def parserClose (self : Obj) : M (PW ω) Obj := do
   checkParser self
@@ -157,10 +166,12 @@ def parserFeed (self data : Obj) : M (PW ω) Obj := do
   if E.isStr data = true then do
     let b ← E.utf8 data
     tell E self .utf8
-    parseLarge E self b false
+    parseFixed E self b false
   else do
-    let b ← E.buffer data
-    parseLarge E self b false
+    let len ← E.buffer data
+    let res ← trying (parseLarge E self (E.memory data) len false)
+    modify (E.release data)
+    give res
 /-- One turn of the loop of `_parse_whole`, :4104-4149: `false` ends it. -/
 def readOnce (self reader : Obj) (first : Bool) : M (PW ω) Bool := do
   let buffer ← E.call reader [← E.newInt (64 * 1024)]
@@ -169,10 +180,10 @@ def readOnce (self reader : Obj) (first : Bool) : M (PW ω) Bool := do
     else do
       if first = true then tell E self .utf8
       let b ← E.encodePass buffer
-      let _ ← parseLarge E self b false
+      let _ ← parseFixed E self b false
       return true
   else if E.isBytesExact buffer = false ∨ E.chars buffer = [] then return false
-  else do let _ ← parseLarge E self (E.chars buffer) false; return true
+  else do let _ ← parseFixed E self (E.chars buffer) false; return true
 /-- `none`: the fuel is at its end. -/
 def readLoop (self reader : Obj) : Nat → Bool → SP ω → Option (Except Exc Unit × SP ω)
   | 0, _, _ => none

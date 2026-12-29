@@ -42,7 +42,7 @@ structure Elem where
   tail : Slot
   extra : Option Extra
   deriving DecidableEq, Repr
-/-- `ElementIterObject`, :2157-2166. The top of the stack is the head of the list; `size` is `parent_stack_size`. -/
+/-- `ElementIterObject`, :2160-2168. The top of the stack is the head of the list; `size` is `parent_stack_size`. -/
 structure Iter where
   stack : List (Obj × Nat)
   size : Nat

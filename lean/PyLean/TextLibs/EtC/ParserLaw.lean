@@ -37,13 +37,13 @@ def CheckLaw (f : Obj → M (PW ω) Unit) : Prop := ∀ self s, ((getXP s self).
 def ParseLaw (f : PIO ω → Obj → List Nat → Bool → M (PW ω) Obj) : Prop := ∀ E self data final s, let z := f E self data final s
   Then (E.parse (exp s self) data final) s z fun ok s => (ok = true → z = (.ok E.none, s)) ∧
     (ok = false → Then (setError E.toXIO (E.errorCode (exp s self) s) (E.place (exp s self) s).1 (E.place (exp s self) s).2 none) s z fun _ _ => False)
-/-- The pieces go to expat one after the other, none of them as the last; then the rest. -/
-def Pieces (E : PIO ω) (self : Obj) (rest : List Nat) (final : Bool) (z : Except Exc Obj × SP ω) : List (List Nat) → SP ω → Prop
-  | [], s => z = expatParse E self rest final s
-  | c :: l, s => Then (expatParse E self c false) s z fun _ s => Pieces E self rest final z l s
-/-- Pieces of 2**20 bytes, and a rest of at most as many, which is empty only if there is no data -/
-def ParseLargeLaw (f : PIO ω → Obj → List Nat → Bool → M (PW ω) Obj) : Prop := ∀ E self data final s, ∀ l rest, data = l.flatten ++ rest → (∀ c ∈ l, c.length = 1048576) → rest.length ≤ 1048576 → (l ≠ [] → rest ≠ []) →
-  Pieces E self rest final (f E self data final s) l s
+/-- `n` more pieces of 2**20 bytes go to expat one after the other, none of them as the last; then the rest. Each is what the memory `data` holds when its turn comes. -/
+def Pieces (E : PIO ω) (self : Obj) (data : SP ω → List Nat) (rest : Nat) (final : Bool) (z : Except Exc Obj × SP ω) : Nat → Nat → SP ω → Prop
+  | 0, at_, s => z = expatParse E self (((data s).drop at_).take rest) final s
+  | n + 1, at_, s => Then (expatParse E self (((data s).drop at_).take 1048576) false) s z fun _ s => Pieces E self data rest final z n (at_ + 1048576) s
+/-- `len` bytes are pieces of 2**20 bytes, and a rest of at most as many, which is empty only if there is no data. -/
+def ParseLargeLaw (f : PIO ω → Obj → (SP ω → List Nat) → Nat → Bool → M (PW ω) Obj) : Prop := ∀ E self data len final s, ∀ n rest, len = n * 1048576 + rest → rest ≤ 1048576 → (n ≠ 0 → rest ≠ 0) →
+  Pieces E self data rest final (f E self data len final s) n 0 s
 /-- What a method does for a parser that has a target -/
 def Checked (s : SP ω) (self : Obj) (z : Except Exc β × SP ω) (p : Obj → Prop) : Prop := ((getXP s self).target = none → z = (.error noInit, s)) ∧ ∀ t, (getXP s self).target = some t → p t
 /-- `close()`: the end of the data; then the root of a TreeBuilder, or the answer of `close()` of the target, without arguments, or None -/
@@ -55,17 +55,17 @@ def ParserCloseLaw (f : PIO ω → Obj → M (PW ω) Obj) : Prop := ∀ E self s
 def ParserFlushLaw (f : PIO ω → Obj → M (PW ω) Obj) : Prop := ∀ E self s, let z := f E self s
   Checked s self z fun _ => (E.hasDeferral = false → z = (.ok E.none, s)) ∧
     (E.hasDeferral = true → ∀ r s', expatParse E self [] false (told E self [.deferral false] s) = (r, s') → z = (r, told E self [.deferral true] s'))
-/-- `feed(data)`: a str, also of a subclass, is UTF-8, and expat is told so; else the bytes of any object with a buffer. It is not the end of the data. -/
+/-- `feed(data)`: a str, also of a subclass, is UTF-8, and expat is told so; else the memory of any object with a buffer, whose size is taken once and whose bytes are read piece by piece; the view is given back after the last piece, and also after an exception. It is not the end of the data. -/
 def ParserFeedLaw (f : PIO ω → Obj → Obj → M (PW ω) Obj) : Prop := ∀ E self data s, let z := f E self data s
-  Checked s self z fun _ => (E.isStr data = true → Then (E.utf8 data) s z fun b s => z = parseLarge E self b false (told E self [.utf8] s)) ∧
-    (E.isStr data = false → Then (E.buffer data) s z fun b s => z = parseLarge E self b false s)
+  Checked s self z fun _ => (E.isStr data = true → Then (E.utf8 data) s z fun b s => z = parseLarge E self (fun _ => b) b.length false (told E self [.utf8] s)) ∧
+    (E.isStr data = false → Then (E.buffer data) s z fun len s => ∀ r s', parseLarge E self (E.memory data) len false s = (r, s') → z = (r, E.release data s'))
 /-- One turn: `read(65536)`. An empty answer, or one that is neither an exact str nor exact bytes, is the end. A str is encoded with surrogates as they are, and before the first piece of data, if it is a str, expat is told that it is UTF-8. `true` says that there is another turn. -/
 def ReadTurn (E : PIO ω) (self reader : Obj) (first : Bool) (s : SP ω) (z : Except Exc Bool × SP ω) : Prop :=
   Then (E.newInt 65536) s z fun n s => Then (E.call reader [n]) s z fun b s =>
     (E.isStrExact b = true → (E.chars b = [] → z = (.ok false, s)) ∧
-      (E.chars b ≠ [] → ∀ s1, (first = true → s1 = told E self [.utf8] s) → (first = false → s1 = s) → Then (E.encodePass b) s1 z fun t s => Then (parseLarge E self t false) s z fun _ s => z = (.ok true, s))) ∧
+      (E.chars b ≠ [] → ∀ s1, (first = true → s1 = told E self [.utf8] s) → (first = false → s1 = s) → Then (E.encodePass b) s1 z fun t s => Then (parseLarge E self (fun _ => t) t.length false) s z fun _ s => z = (.ok true, s))) ∧
     (E.isStrExact b = false → (E.isBytesExact b = false ∨ E.chars b = [] → z = (.ok false, s)) ∧
-      (E.isBytesExact b = true → E.chars b ≠ [] → Then (parseLarge E self (E.chars b) false) s z fun _ s => z = (.ok true, s)))
+      (E.isBytesExact b = true → E.chars b ≠ [] → Then (parseLarge E self (fun _ => E.chars b) (E.chars b).length false) s z fun _ s => z = (.ok true, s)))
 /-- The turns until the end or an exception -/
 inductive Reads (E : PIO ω) (self reader : Obj) : Bool → SP ω → Except Exc Unit × SP ω → Prop
   | next {first s s' r} : ReadTurn E self reader first s (.ok true, s') → Reads E self reader false s' r → Reads E self reader first s r
@@ -181,28 +181,24 @@ theorem parse_law : ParseLaw (ω := ω) expatParse := by
     split at h
     · exact absurd ‹_› (setError_raises _ _ _ _ _ _ _ _)
     · exact h
-theorem pieces_run {E : PIO ω} {self : Obj} {final : Bool} {size : Nat} (hs : 0 < size) {rest : List Nat} (h2 : rest.length ≤ size) : ∀ (l : List (List Nat)) (n : Nat) (s : SP ω), (∀ c ∈ l, c.length = size) → (l ≠ [] → rest ≠ []) → l.length ≤ n →
-    Pieces E self rest final (parsePieces E size self final n (l.flatten ++ rest) s) l s
-  | [], 0, _, _, _, _ => rfl
-  | [], n + 1, s, _, _, _ => by simp only [List.flatten_nil, List.nil_append, parsePieces, if_neg (Nat.not_lt.2 h2)]; rfl
-  | c :: l, 0, _, _, _, h => absurd h (by simp)
-  | c :: l, n + 1, s, h1, h3, h4 => by
-    have hc : c.length = size := h1 c (by simp)
-    have hr : 0 < rest.length := List.length_pos_iff.2 (h3 (by simp))
-    have hl : size < ((c :: l).flatten ++ rest).length := by simp only [List.flatten_cons, List.length_append]; omega
-    have ht : ((c :: l).flatten ++ rest).take size = c := by rw [List.flatten_cons, List.append_assoc, ← hc, List.take_left]
-    have hd : ((c :: l).flatten ++ rest).drop size = l.flatten ++ rest := by rw [List.flatten_cons, List.append_assoc, ← hc, List.drop_left]
-    generalize hz : parsePieces E size self final (n + 1) ((c :: l).flatten ++ rest) s = z
-    rw [parsePieces, if_pos hl, ht, hd] at hz
-    refine then_of hz.symm fun _ s h => ?_
-    rw [h]; exact pieces_run hs h2 l n s (fun c m => h1 c (by simp [m])) (fun _ => h3 (by simp)) (by simpa using h4)
-theorem pieces_le : ∀ (l : List (List Nat)), (∀ c ∈ l, c.length = 1048576) → l.length ≤ l.flatten.length
-  | [], _ => by simp
-  | c :: l, h => by have := pieces_le l fun c m => h c (by simp [m]); have := h c (by simp); simp only [List.flatten_cons, List.length_append, List.length_cons]; omega
+theorem pieces_run {E : PIO ω} {self : Obj} {data : SP ω → List Nat} {final : Bool} {rest : Nat} (h2 : rest ≤ 1048576) : ∀ (n k at_ : Nat) (s : SP ω), (n ≠ 0 → rest ≠ 0) → n ≤ k →
+    Pieces E self data rest final (parsePieces E 1048576 self data final k at_ (n * 1048576 + rest) s) n at_ s
+  | 0, 0, at_, s, _, _ => by simp only [Pieces, parsePieces, part, bind_run, now_run, Nat.zero_mul, Nat.zero_add]
+  | 0, k + 1, at_, s, _, _ => by simp only [Pieces, parsePieces, part, bind_run, now_run, Nat.zero_mul, Nat.zero_add, if_neg (Nat.not_lt.2 h2)]
+  | n + 1, 0, _, _, _, h => absurd h (by simp)
+  | n + 1, k + 1, at_, s, h3, h4 => by
+    have hr := h3 (by simp)
+    have hl : 1048576 < (n + 1) * 1048576 + rest := by omega
+    have he : (n + 1) * 1048576 + rest - 1048576 = n * 1048576 + rest := by omega
+    generalize hz : parsePieces E 1048576 self data final (k + 1) at_ ((n + 1) * 1048576 + rest) s = z
+    rw [parsePieces, if_pos hl, he] at hz
+    simp only [part, bind_run, now_run] at hz
+    refine then_of (m := expatParse E self (((data s).drop at_).take 1048576) false) (k := fun _ => parsePieces E 1048576 self data final k (at_ + 1048576) (n * 1048576 + rest)) hz.symm fun _ s h => ?_
+    rw [h]; exact pieces_run h2 n k _ s (fun _ => hr) (by omega)
 theorem parseLarge_law : ParseLargeLaw (ω := ω) parseLarge := by
-  intro E self data final s l rest h h1 h2 h3
+  intro E self data len final s n rest h h2 h3
   subst h
-  exact pieces_run (by decide) h2 l _ s h1 h3 (by have := pieces_le l h1; simp only [List.length_append]; omega)
+  exact pieces_run h2 n _ 0 s h3 (by omega)
 theorem checked_run {self : Obj} {m : M (PW ω) β} {s : SP ω} {P : Obj → Prop} {z : Except Exc β × SP ω} (hz : z = (checkParser self >>= fun _ => m) s) (H : z = m s → ∀ t, (getXP s self).target = some t → P t) : Checked s self z P := by
   rw [bind_run] at hz
   refine ⟨fun h => ?_, fun t h => ?_⟩
@@ -223,7 +219,9 @@ theorem parserFeed_law : ParserFeedLaw (ω := ω) parserFeed := by
   intro E self data s
   refine checked_run rfl fun h _ _ => ⟨fun g => ?_, fun g => ?_⟩
   · rw [if_pos g] at h; exact then_of h fun _ _ h => h
-  · rw [if_neg (by simp [g])] at h; exact then_of h fun _ _ h => h
+  · rw [if_neg (by simp [g])] at h
+    refine then_of h fun len s h r s' e => ?_
+    rw [h]; simp only [bind_run, trying, modify_run, e]; cases r <;> rfl
 theorem readTurn_run {E : PIO ω} {self reader : Obj} {first : Bool} {s : SP ω} {z : Except Exc Bool × SP ω} (h : ReadTurn E self reader first s z) : z = readOnce E self reader first s := by
   refine then_elim h fun n s h => then_elim h fun b s h => ?_
   by_cases c : E.isStrExact b = true
@@ -231,7 +229,7 @@ theorem readTurn_run {E : PIO ω} {self reader : Obj} {first : Bool} {s : SP ω}
     · rw [(h.1 c).1 d]; simp only [ite_run, c, d, if_true]; rfl
     · simp only [ite_run, c, d, if_true, if_false]
       have h := (h.1 c).2 d (if first = true then told E self [.utf8] s else s) (fun e => by simp [e]) (fun e => by simp [e])
-      have := then_elim (k := fun t => parseLarge E self t false >>= fun _ => pure true) h fun t s h => then_elim h fun _ _ h => h
+      have := then_elim (k := fun t => parseFixed E self t false >>= fun _ => pure true) h fun t s h => then_elim h fun _ _ h => h
       rw [this]; cases first <;> rfl
   · have c' : E.isStrExact b = false := by simpa using c
     by_cases d : E.isBytesExact b = false ∨ E.chars b = []
@@ -261,7 +259,7 @@ theorem readTurn_of {E : PIO ω} {self reader : Obj} {first : Bool} {s : SP ω} 
   refine ⟨fun c => ⟨fun d => ?_, fun d s1 e1 e2 => ?_⟩, fun c => ⟨fun d => ?_, fun d e => ?_⟩⟩
   · rw [h]; simp only [ite_run, c, d, if_true]; rfl
   · rw [if_pos c, if_neg d] at h
-    have h : z = (E.encodePass b >>= fun t => parseLarge E self t false >>= fun _ => pure true) s1 := by
+    have h : z = (E.encodePass b >>= fun t => parseFixed E self t false >>= fun _ => pure true) s1 := by
       rw [h]; cases first
       · rw [e2 rfl]; rfl
       · rw [e1 rfl]; rfl

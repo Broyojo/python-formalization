@@ -93,10 +93,10 @@ def deepcopyBody (dc : Obj → Obj → M ω Obj) (fuel : Nat) (self memo : Obj) 
 def deepcopyImpl (dc : Obj → Obj → M ω Obj) (fuel : Nat) (self memo : Obj) : M ω Obj := do
   E.enter " in Element.__deepcopy__"
   after (deepcopyBody E dc fuel self memo) E.leave
-/-- Both together; `depth` is a bound of the model. -/
-def deepcopyAll (fuel : Nat) : Nat → Obj → Obj → M ω Obj
-  | 0, _, _ => err fuelOut
-  | depth + 1, self, memo => deepcopyImpl E (deepcopyOf E (deepcopyAll fuel depth)) fuel self memo
+/-- Both together. The list has a bound of the turns for each level of the tree; its length bounds the depth. -/
+def deepcopyAll : List Nat → Obj → Obj → M ω Obj
+  | [], _, _ => err fuelOut
+  | n :: deeper, self, memo => deepcopyImpl E (deepcopyOf E (deepcopyAll deeper)) n self memo
 /-- `sizeof(ElementObjectExtra)`: attrib, length, allocated, children and four places -/
 def sizeofExtra : Nat := 8 + 8 + 8 + 8 + staticChildren * 8
 /-- `_elementtree_Element___sizeof___impl`, :982-993 -/
