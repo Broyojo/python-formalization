@@ -1,15 +1,15 @@
 file	line	endline	name	signature	status	entry	note
-Lib/pydoc.py	119	129	pathdirs	pathdirs()	todo		
-Lib/pydoc.py	131	134	_getdoc	_getdoc(object)	todo		changed-in-3.15:
-Lib/pydoc.py	136	139	getdoc	getdoc(object)	todo		
-Lib/pydoc.py	141	148	splitdoc	splitdoc(doc)	todo		
-Lib/pydoc.py	150	169	_getargspec	_getargspec(object)	todo		
-Lib/pydoc.py	171	176	classname	classname(object, modname)	todo		
-Lib/pydoc.py	178	189	parentname	parentname(object, modname)	todo		
+Lib/pydoc.py	119	129	pathdirs	pathdirs()	todo	pydoc-text	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	131	134	_getdoc	_getdoc(object)	todo	pydoc-getdoc	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	136	139	getdoc	getdoc(object)	todo	pydoc-getdoc	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	141	148	splitdoc	splitdoc(doc)	todo	pydoc-getdoc	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	150	169	_getargspec	_getargspec(object)	todo	pydoc-names	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	171	176	classname	classname(object, modname)	todo	pydoc-names	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	178	189	parentname	parentname(object, modname)	todo	pydoc-names	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	191	195	isdata	isdata(object)	todo		
-Lib/pydoc.py	197	202	replace	replace(text, *pairs)	todo		candidates:strsearch-replace-str-bytes
-Lib/pydoc.py	204	210	cram	cram(text, maxlen)	todo		
-Lib/pydoc.py	213	216	stripid	stripid(text)	todo		
+Lib/pydoc.py	197	202	replace	replace(text, *pairs)	todo	pydoc-text	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	204	210	cram	cram(text, maxlen)	todo	pydoc-text	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
+Lib/pydoc.py	213	216	stripid	stripid(text)	todo	pydoc-text	awaiting re-review: modelled for 3.15.2 (Pyd/Text.lean); three or more wrong functions refuted for each row; difftest textlibs_pydoc.py
 Lib/pydoc.py	218	228	_is_bound_method	_is_bound_method(fn)	todo		
 Lib/pydoc.py	231	239	allmethods	allmethods(cl)	todo		
 Lib/pydoc.py	241	256	_split_list	_split_list(s, predicate)	todo		
