@@ -85,7 +85,7 @@ class It(X.It):
     upper, astimezone, strftime = method("upper", lambda w: letters(w)), method("astimezone", lambda w: moment(w)), method("strftime")
     replace, encode = method("replace", lambda w: data(w)), method("encode", lambda w: data(w))
     __abs__, __neg__ = method("abs", lambda w: size(w)), method("neg")
-    __sub__, __add__, __call__ = method("-"), method("+"), method("call")
+    __sub__, __add__, __call__ = method("-", lambda w: fewer(w)), method("+"), method("call")
     __radd__ = lambda self, o: self.w.call("+", (o, self), {}, lambda w: thing(w))
     __len__ = method("len", lambda w: w.rng.choice([0, 1, 47, 48, 49, 96, 10 ** 6]))
     month = property(lambda self: self.w.call(".month", (self,), {}, lambda w: w.rng.randrange(1, 13) if w.rng.random() < .8 else w.rng.choice([0, 13, -1, True, -13, -14, 10 ** 30, None, "a"])))
@@ -95,7 +95,7 @@ class It(X.It):
         if type(i) is slice:
             assert i.step is None
             for x, name in (i.start, "[n:]"), (i.stop, "[:n]"):
-                if issubclass(type(x), P.Obj):
+                if x is not None and not isinstance(x, int):
                     return self.w.call(name, (self, x), {}, lambda w: w.part(w))
             i = slice(None if i.start is None else int(i.start), None if i.stop is None else int(i.stop))
             limit = sys.get_int_max_str_digits()
@@ -178,6 +178,13 @@ def data(w):
     if k < .8:
         return bytes_of(w).decode("latin-1") + r.choice(["", "", "é", "中", "\ud800", "\ud800\udfff", "\U00010400", "\x80\ud800"])
     return Word(w, "a") if k < .84 and w.words else thing(w)
+
+
+def fewer(w):
+    """What n - 1 gives; print_log never ends for a number below 0, which the entry says, nor in our time for 10 ** 4300"""
+    while type(x := thing(w)) is int and not 0 <= x < 50 and w.op == "printLog":
+        pass
+    return x
 
 
 def number(w):
@@ -1123,6 +1130,8 @@ def gen_case(rng):
         SEEN[op + " ok"] += 1
     except BaseException as e:
         w.bad = 0
+        if type(e) is KeyError and e.args and type(e.args[0]) is slice:
+            return None  # a slice of a dict, which is a limit of the entry
         own = op in MACHINE and type(e) is KeyError and not hasattr(e, "known")
         missing = [val(e.args[0])] if own else None
         r = ["exc", [k.__name__ for k in type(e).__mro__], "" if own else val(str(e))]
