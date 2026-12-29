@@ -211,17 +211,31 @@ def zeroOf (v : V) : Zero := match v with
     | l => match l.members with | some l => .seq "list" l | none => .other
 def noFirst (kind : String) : X := builtinX "IndexError" ["LookupError"] (cs kind ++ cs " index out of range")
 def noZero : X := builtinX "KeyError" ["LookupError"] (cs "0")
+/-- An object is asked whether it is equal to another; None, a bool, an int, a text, a tuple are not. -/
+def asked (v : V) : Bool := match v with | .obj _ | .meth _ => true | _ => false
+/-- K holds of the first member of l for which p is true; N when there is none -/
+def FirstIn {α : Type} (p : α → Bool) (l : List α) (K : α → Prop) (N : Prop) : Prop := (∀ a x b, l = a ++ x :: b → p x = true → (∀ q ∈ a, ¬p q = true) → K x) ∧ ((∀ x ∈ l, ¬p x = true) → N)
+theorem firstIn_iff {α : Type} {p : α → Bool} {l : List α} {K : α → Prop} {N : Prop} : FirstIn p l K N ↔ (match l.find? p with | some x => K x | none => N) := by
+  unfold FirstIn; cases e : l.find? p with
+  | none => have e := List.find?_eq_none.1 e; exact ⟨fun k => k.2 e, fun k => ⟨fun a x b q z _ => absurd z (e x (by rw [q]; simp)), fun _ => k⟩⟩
+  | some x =>
+    obtain ⟨z, a, b, q, n⟩ := List.find?_eq_some_iff_append.1 e
+    refine ⟨fun k => k.1 a x b q z fun r hr m => (by have := n r hr; rw [m] at this; cases this), fun k => ⟨fun a' x' b' q' z' n' => ?_, fun m => absurd z (m x (by rw [q]; simp))⟩⟩
+    have : l.find? p = some x' := List.find?_eq_some_iff_append.2 ⟨z', a', b', q', fun r hr => by have := n' r hr; simpa using this⟩
+    rw [e] at this; cases this; exact k
+/-- The search for the key 0 stops at a key that is equal to it, and at an object. -/
+def stops0 (p : V × V) : Bool := decide (numOf p.1 = some 0) || asked p.1
 /-- `v[0]` -/
 def firstU (v : V) : M V := match zeroOf v with
   | .seq _ (a :: _) => return a
   | .seq k [] => raise (noFirst k)
-  | .pairs l => match l.find? fun p => numOf p.1 = some 0 with | some p => return p.2 | none => raise noZero
+  | .pairs l => match l.find? stops0 with | some p => if numOf p.1 = some 0 then return p.2 else call "[]" [v, .int 0] | none => raise noZero
   | .other => if plain v = true then raise (noItemX v) else call "[]" [v, .int 0]
-/-- The first member; in a dict the value of the first key that is equal to 0; an object is asked. -/
+/-- The first member; in a dict the value of the key that is equal to 0. When an object comes before it among the keys, the outside is asked what the dict gives for 0; so is an object in the place of err. -/
 def FirstU {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := match zeroOf v with
   | .seq _ (a :: _) => K a s
   | .seq k [] => y = (.error (noFirst k), s)
-  | .pairs l => (∀ a p b, l = a ++ p :: b → numOf p.1 = some 0 → (∀ q ∈ a, numOf q.1 ≠ some 0) → K p.2 s) ∧ ((∀ p ∈ l, numOf p.1 ≠ some 0) → y = (.error noZero, s))
+  | .pairs l => FirstIn stops0 l (fun p => (numOf p.1 = some 0 → K p.2 s) ∧ (¬numOf p.1 = some 0 → On (w.ask "[]" [v, .int 0] s) y K)) (y = (.error noZero, s))
   | .other => (plain v = true → y = (.error (noItemX v), s)) ∧ (¬plain v = true → On (w.ask "[]" [v, .int 0] s) y K)
 theorem firstU_iff {β : Type} {v w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : FirstU v w s y K ↔ y = Then (firstU v w s) k := by
   unfold FirstU firstU
@@ -229,17 +243,10 @@ theorem firstU_iff {β : Type} {v w s} {y : R β} {K} {k : V → S → R β} (h 
   | seq n l => cases l with | nil => exact Iff.rfl | cons a l => exact h _ _
   | other => dsimp only; rw [ite_run, then_ite]; exact if_iff Iff.rfl (on_iff h)
   | pairs l =>
-    dsimp only
-    cases e : l.find? fun p => numOf p.1 = some 0 with
-    | none =>
-      have e := List.find?_eq_none.1 e
-      refine ⟨fun k => k.2 fun p hp q => e p hp (decide_eq_true q), fun k => ⟨fun a p b q z _ => ?_, fun _ => k⟩⟩
-      exact absurd (decide_eq_true z) (e p (by rw [q]; simp))
-    | some p =>
-      obtain ⟨z, a, b, q, n⟩ := List.find?_eq_some_iff_append.1 e
-      refine ⟨fun k => (h _ _).1 (k.1 a p b q (of_decide_eq_true z) fun r hr m => by simpa [m] using n r hr), fun k => ⟨fun a' p' b' q' z' n' => ?_, fun m => absurd (of_decide_eq_true z) (m p (by rw [q]; simp))⟩⟩
-      have : l.find? (fun p => numOf p.1 = some 0) = some p' := List.find?_eq_some_iff_append.2 ⟨decide_eq_true z', a', b', q', fun r hr => by simpa using n' r hr⟩
-      rw [e] at this; cases this; exact (h _ _).2 k
+    dsimp only; rw [firstIn_iff]
+    cases l.find? stops0 with
+    | none => exact Iff.rfl
+    | some p => dsimp only; rw [ite_run, then_ite]; exact if_iff (h _ _) (on_iff h)
 def addSubTestR (c : T) (test subtest err : V) : M V := do
   if err ≠ .none then do
     stopFirst
@@ -254,13 +261,13 @@ theorem addSubTestR_iff {c t u e w s y} : AddSubTestAt c t u e w s y ↔ y = add
   unfold AddSubTestAt addSubTestR; simp only [bind_run, ite_run]
   refine if_iff (stopFirst_iff fun _ => firstU_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => truth_iff fun _ _ => if_iff ?_ ?_) Iff.rfl <;> exact addText_iff fun _ => Iff.rfl
 def addSkipR (c : T) (test reason : V) : M V := do appendTo "self.skipped" (noField c "skipped") (V.list [test, reason]); return .none
-def AddSkipAt (c : T) (test reason : V) (_ : World) (s : S) (y : R V) : Prop := AppendTo "self.skipped" (noField c "skipped") (V.list [test, reason]) s y fun s => y = (.ok .none, s)
+def AddSkipAt (c : T) (test reason : V) (w : World) (s : S) (y : R V) : Prop := AppendTo "self.skipped" (noField c "skipped") (V.list [test, reason]) w s y fun s => y = (.ok .none, s)
 theorem addSkipR_iff {c t r w s y} : AddSkipAt c t r w s y ↔ y = addSkipR c t r w s := by unfold AddSkipAt addSkipR; utr
 def addExpectedR (c : T) (test err : V) : M V := do addText c "expectedFailures" test err test; return .none
 def AddExpectedAt (c : T) (test err : V) (w : World) (s : S) (y : R V) : Prop := AddText c "expectedFailures" test err test w s y fun s => y = (.ok .none, s)
 theorem addExpectedR_iff {c t r w s y} : AddExpectedAt c t r w s y ↔ y = addExpectedR c t r w s := by unfold AddExpectedAt addExpectedR; rw [bind_run]; exact addText_iff fun _ => Iff.rfl
 def addUnexpectedR (c : T) (test : V) : M V := do stopFirst; appendTo "self.unexpectedSuccesses" (noField c "unexpectedSuccesses") test; return .none
-def AddUnexpectedAt (c : T) (test : V) (w : World) (s : S) (y : R V) : Prop := StopFirst w s y fun s => AppendTo "self.unexpectedSuccesses" (noField c "unexpectedSuccesses") test s y fun s => y = (.ok .none, s)
+def AddUnexpectedAt (c : T) (test : V) (w : World) (s : S) (y : R V) : Prop := StopFirst w s y fun s => AppendTo "self.unexpectedSuccesses" (noField c "unexpectedSuccesses") test w s y fun s => y = (.ok .none, s)
 theorem addUnexpectedR_iff {c t w s y} : AddUnexpectedAt c t w s y ↔ y = addUnexpectedR c t w s := by unfold AddUnexpectedAt addUnexpectedR; rw [bind_run]; refine stopFirst_iff fun _ => ?_; utr
 def addDurationR (test elapsed : V) : M V := do
   match ← attr (cs "self.collectedDurations") with

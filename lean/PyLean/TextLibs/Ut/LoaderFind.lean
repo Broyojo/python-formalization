@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Ut.LoaderPath
 
-/-! Lib/unittest/loader.py, fourth part: _find_tests and _find_test_path (:16, 381-488), with their laws. The file system is what the functions of os and os.path answer. -/
+/-! Lib/unittest/loader.py, fourth part: _find_tests and _find_test_path (:20, 381-488), with their laws. The file system is what the functions of os and os.path answer. -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut
 
@@ -13,25 +13,25 @@ def pairU (v : V) : M (V × V) := match v with | .cons a (.cons b .nil) => retur
 def PairU {β : Type} (v : V) (s : S) (y : R β) (K : V → V → Prop) : Prop := match v with | .cons a (.cons b .nil) => K a b | _ => y = (.error badShape, s)
 theorem pairU_iff {β : Type} {v w s} {y : R β} {K} {k : V × V → S → R β} (h : ∀ a b, K a b ↔ y = k (a, b) s) : PairU v s y K ↔ y = Then (pairU v w s) k := by unfold PairU pairU; split <;> first | exact h _ _ | exact Iff.rfl
 /-- self._loading_packages: a set is written with the word `set` first, then its members in the order in which they came. -/
-def packs : M (List V) := do listU (← heldM "self._loading_packages" (noField (cs "TestLoader") "_loading_packages"))
-def Packs {β : Type} (s : S) (y : R β) (K : List V → Prop) : Prop := Held s "self._loading_packages" (noField (cs "TestLoader") "_loading_packages") y fun v => IsList v s y K
-theorem packs_iff {β : Type} {w} {s : S} {y : R β} {K} {k : List V → S → R β} (h : ∀ l, K l ↔ y = k l s) : Packs s y K ↔ y = Then (packs w s) k := by unfold Packs packs; rw [bind_run, then_then]; exact held_iff fun _ => list_iff h
-def packsAdd (n : V) : M Unit := do let l ← packs; setIn "self._loading_packages" (V.list (if n ∈ l then l else l ++ [n]))
-def PacksAdd {β : Type} (n : V) (s : S) (y : R β) (K : S → Prop) : Prop := Packs s y fun l => (n ∈ l → K (s.putIn (cs "self._loading_packages") (V.list l))) ∧ (¬n ∈ l → K (s.putIn (cs "self._loading_packages") (V.list (l ++ [n]))))
-theorem packsAdd_iff {β : Type} {n w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : PacksAdd n s y K ↔ y = Then (packsAdd n w s) k := by
+def packs (c : T) : M (List V) := do listU (← heldM "self._loading_packages" (noField c "_loading_packages"))
+def Packs {β : Type} (c : T) (s : S) (y : R β) (K : List V → Prop) : Prop := Held s "self._loading_packages" (noField c "_loading_packages") y fun v => IsList v s y K
+theorem packs_iff {β : Type} {c w} {s : S} {y : R β} {K} {k : List V → S → R β} (h : ∀ l, K l ↔ y = k l s) : Packs c s y K ↔ y = Then (packs c w s) k := by unfold Packs packs; rw [bind_run, then_then]; exact held_iff fun _ => list_iff h
+def packsAdd (c : T) (n : V) : M Unit := do let l ← packs c; setIn "self._loading_packages" (V.list (if n ∈ l then l else l ++ [n]))
+def PacksAdd {β : Type} (c : T) (n : V) (s : S) (y : R β) (K : S → Prop) : Prop := Packs c s y fun l => (n ∈ l → K (s.putIn (cs "self._loading_packages") (V.list l))) ∧ (¬n ∈ l → K (s.putIn (cs "self._loading_packages") (V.list (l ++ [n]))))
+theorem packsAdd_iff {β : Type} {c n w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : PacksAdd c n s y K ↔ y = Then (packsAdd c n w s) k := by
   unfold PacksAdd packsAdd; rw [bind_run, then_then]; refine packs_iff fun l => ?_
   rw [setIn_run, then_ok]; by_cases q : n ∈ l
   · rw [if_pos q]; exact ⟨fun l => (h _).1 (l.1 q), fun l => ⟨fun _ => (h _).2 l, fun r => absurd q r⟩⟩
   · rw [if_neg q]; exact ⟨fun l => (h _).1 (l.2 q), fun l => ⟨fun r => absurd r q, fun _ => (h _).2 l⟩⟩
-def packsDrop (n : V) : M Unit := do let l ← packs; setIn "self._loading_packages" (V.list (l.filter (· ≠ n)))
-def PacksDrop {β : Type} (n : V) (s : S) (y : R β) (K : S → Prop) : Prop := Packs s y fun l => K (s.putIn (cs "self._loading_packages") (V.list (l.filter (· ≠ n))))
-theorem packsDrop_iff {β : Type} {n w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : PacksDrop n s y K ↔ y = Then (packsDrop n w s) k := by
+def packsDrop (c : T) (n : V) : M Unit := do let l ← packs c; setIn "self._loading_packages" (V.list (l.filter (· ≠ n)))
+def PacksDrop {β : Type} (c : T) (n : V) (s : S) (y : R β) (K : S → Prop) : Prop := Packs c s y fun l => K (s.putIn (cs "self._loading_packages") (V.list (l.filter (· ≠ n))))
+theorem packsDrop_iff {β : Type} {c n w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : PacksDrop c n s y K ↔ y = Then (packsDrop c n w s) k := by
   unfold PacksDrop packsDrop; rw [bind_run, then_then]; exact packs_iff fun l => by rw [setIn_run, then_ok]; exact h _
 /-- `self._loading_packages.add(n)`, then m in a try statement whose finally part discards n, whatever m gave -/
-def loading {α : Type} (n : V) (m : M α) : M α := do packsAdd n; finally_ m (packsDrop n)
+def loading {α : Type} (c : T) (n : V) (m : M α) : M α := do packsAdd c n; finally_ m (packsDrop c n)
 /-- P is the law of what runs with n in the set. -/
-def Loading {α β : Type} (n : V) (P : S → R α → Prop) (s : S) (y : R β) (K : α → S → Prop) : Prop := PacksAdd n s y fun s => ∀ x, P s x → PacksDrop n x.2 y fun s => On (x.1, s) y K
-theorem loading_iff {α β : Type} {n P} {m : M α} {w s} {y : R β} {K} {k : α → S → R β} (hp : ∀ s x, P s x ↔ x = m w s) (h : ∀ v s, K v s ↔ y = k v s) : Loading n P s y K ↔ y = Then (loading n m w s) k := by
+def Loading {α β : Type} (c : T) (n : V) (P : S → R α → Prop) (s : S) (y : R β) (K : α → S → Prop) : Prop := PacksAdd c n s y fun s => ∀ x, P s x → PacksDrop c n x.2 y fun s => On (x.1, s) y K
+theorem loading_iff {α β : Type} {c n P} {m : M α} {w s} {y : R β} {K} {k : α → S → R β} (hp : ∀ s x, P s x ↔ x = m w s) (h : ∀ v s, K v s ↔ y = k v s) : Loading c n P s y K ↔ y = Then (loading c n m w s) k := by
   unfold Loading loading; rw [bind_run, then_then]; refine packsAdd_iff fun s => (one_iff fun _ => hp _ _).trans ?_
   unfold finally_; rcases m w s with ⟨r, s'⟩; dsimp only; rw [then_then]; exact packsDrop_iff fun _ => on_iff h
 
@@ -76,13 +76,13 @@ theorem validName_iff {t} : ValidName t ↔ validName t = true := by
 /-! ### _find_test_path -/
 def nowhere : V := V.list [.none, .bool false]
 /-- `except case.SkipTest as e: ...` and `except: ...` around the import of the module n -/
-def notLoaded (n : V) (e : X) : M V := do
+def notLoaded (c : T) (n : V) (e : X) : M V := do
   let sc ← suiteC
   if e.is "SkipTest" = true then do return V.list [← mkSkipped n (.str e.text) sc, .bool false]
-  else do let r ← mkImport n sc (excObj e); addErr r.2; return V.list [r.1, .bool false]
-def NotLoaded (n : V) (e : X) (w : World) (s : S) (y : R V) : Prop := SuiteC s fun sc => (e.is "SkipTest" = true → ∀ x, MkSkippedAt n (.str e.text) sc w s x → On x y fun r s => y = (.ok (V.list [r, .bool false]), s)) ∧
-  (¬e.is "SkipTest" = true → MkImport n sc (excObj e) w s y fun r s => AddErr r.2 s y fun s => y = (.ok (V.list [r.1, .bool false]), s))
-theorem notLoaded_iff {n e w s y} : NotLoaded n e w s y ↔ y = notLoaded n e w s := by
+  else do let r ← mkImport n sc (excObj e); addErr c r.2; return V.list [r.1, .bool false]
+def NotLoaded (c : T) (n : V) (e : X) (w : World) (s : S) (y : R V) : Prop := SuiteC s fun sc => (e.is "SkipTest" = true → ∀ x, MkSkippedAt n (.str e.text) sc w s x → On x y fun r s => y = (.ok (V.list [r, .bool false]), s)) ∧
+  (¬e.is "SkipTest" = true → MkImport n sc (excObj e) w s y fun r s => AddErr c r.2 w s y fun s => y = (.ok (V.list [r.1, .bool false]), s))
+theorem notLoaded_iff {c n e w s y} : NotLoaded c n e w s y ↔ y = notLoaded c n e w s := by
   unfold NotLoaded notLoaded; simp only [bind_run, ite_run, pure_run]
   exact suiteC_iff fun _ => if_iff ((one_iff fun _ => mkSkipped_iff).trans (on_iff fun _ _ => Iff.rfl)) (mkImport_iff fun _ _ => addErr_iff fun _ => Iff.rfl)
 def wrongPlaceX (a b c : T) : X := importX (a ++ (cs " module incorrectly imported from " ++ (b ++ (cs ". Expected " ++ (c ++ cs ". Is this module globally installed?")))))
@@ -113,12 +113,12 @@ theorem ofFile_iff {f p m w s y} : OfFile f p m w s y ↔ y = ofFile f p m w s :
   exact getOr_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => ext_iff fun _ _ => on_iff fun _ _ => ext_iff fun _ _ => asT_iff fun _ => asT_iff fun _ => if_iff (on_iff fun _ _ => Iff.rfl)
     (on_iff fun _ _ => on_iff fun _ _ => ext_iff fun _ _ => on_iff fun _ _ => repr_iff fun _ _ => repr_iff fun _ _ => repr_iff fun _ _ => Iff.rfl)
 /-- The tests of the package p, whose name n is in the set meanwhile; the second member says whether to go on into the directory. -/
-def ofPackage (pattern n p : V) : M V := do
+def ofPackage (c : T) (pattern n p : V) : M V := do
   let f ← getOr p "load_tests" .none
-  loading n do return V.list [← call "self.loadTestsFromModule" [p] [(cs "pattern", pattern)], .bool (decide (f = .none))]
-def OfPackage (pattern n p : V) (w : World) (s : S) (y : R V) : Prop := GetOr p "load_tests" .none w s y fun f s =>
-  Loading n (fun s x => On (w.ask "self.loadTestsFromModule" [p] s [(cs "pattern", pattern)]) x fun t s => (f = .none → x = (.ok (V.list [t, .bool true]), s)) ∧ (¬f = .none → x = (.ok (V.list [t, .bool false]), s))) s y fun r s => y = (.ok r, s)
-theorem ofPackage_iff {q n p w s y} : OfPackage q n p w s y ↔ y = ofPackage q n p w s := by
+  loading c n do return V.list [← call "self.loadTestsFromModule" [p] [(cs "pattern", pattern)], .bool (decide (f = .none))]
+def OfPackage (c : T) (pattern n p : V) (w : World) (s : S) (y : R V) : Prop := GetOr p "load_tests" .none w s y fun f s =>
+  Loading c n (fun s x => On (w.ask "self.loadTestsFromModule" [p] s [(cs "pattern", pattern)]) x fun t s => (f = .none → x = (.ok (V.list [t, .bool true]), s)) ∧ (¬f = .none → x = (.ok (V.list [t, .bool false]), s))) s y fun r s => y = (.ok r, s)
+theorem ofPackage_iff {c q n p w s y} : OfPackage c q n p w s y ↔ y = ofPackage c q n p w s := by
   unfold OfPackage ofPackage; rw [bind_run]; refine getOr_iff fun f s => ?_
   refine (loading_iff (k := fun r s => (.ok r, s)) (fun s x => ?_) fun _ _ => Iff.rfl).trans (by rw [then_pure])
   rw [bind_run]; refine on_iff fun t s => ?_
@@ -126,14 +126,14 @@ theorem ofPackage_iff {q n p w s y} : OfPackage q n p w s y ↔ y = ofPackage q 
   · rw [decide_eq_true h]; exact ⟨fun l => l.1 h, fun l => ⟨fun _ => l, fun q => absurd h q⟩⟩
   · rw [decide_eq_false h]; exact ⟨fun l => l.2 h, fun l => ⟨fun q => absurd q h, fun _ => l⟩⟩
 /-- The import of the module at this path, and what is done with it -/
-def imported (full : V) (go : V → V → M V) : M V := do
+def imported (c : T) (full : V) (go : V → V → M V) : M V := do
   let n ← call "self._get_name_from_path" [full]
   match ← tryE (call "self._get_module_from_name" [n]) ["BaseException"] with
-  | .inl e => notLoaded n e
+  | .inl e => notLoaded c n e
   | .inr m => go n m
-def Imported (full : V) (Go : V → V → World → S → R V → Prop) (w : World) (s : S) (y : R V) : Prop := On (w.ask "self._get_name_from_path" [full] s) y fun n s =>
-  Or (w.ask "self._get_module_from_name" [n] s) ["BaseException"] y (fun e s => NotLoaded n e w s y) fun m s => Go n m w s y
-theorem imported_iff {f Go} {go : V → V → M V} {w s y} (h : ∀ n m s, Go n m w s y ↔ y = go n m w s) : Imported f Go w s y ↔ y = imported f go w s := by
+def Imported (c : T) (full : V) (Go : V → V → World → S → R V → Prop) (w : World) (s : S) (y : R V) : Prop := On (w.ask "self._get_name_from_path" [full] s) y fun n s =>
+  Or (w.ask "self._get_module_from_name" [n] s) ["BaseException"] y (fun e s => NotLoaded c n e w s y) fun m s => Go n m w s y
+theorem imported_iff {c f Go} {go : V → V → M V} {w s y} (h : ∀ n m s, Go n m w s y ↔ y = go n m w s) : Imported c f Go w s y ↔ y = imported c f go w s := by
   unfold Imported imported; simp only [bind_run, tryE_run]; exact on_iff fun _ _ => or_iff (fun _ _ => notLoaded_iff) fun _ _ => h _ _ _
 /-- `not namespace and not isfile(join(full, '__init__.py'))` -/
 def noPackage (full ns : V) : M Bool := do if (← truthM ns) = true then return false else do return !(← isA "os.path.isfile" [← call "os.path.join" [full, st "__init__.py"]])
@@ -145,19 +145,19 @@ theorem noPackage_iff {f ns w s y H K} {k : Bool → S → R V} (h1 : ∀ s, H s
   cases b with
   | true => exact ⟨fun l => (h _).1 (l.1 rfl), fun l => ⟨fun _ => (h _).2 l, fun q => absurd rfl q⟩⟩
   | false => exact ⟨fun l => (h1 _).1 (l.2 (by decide)), fun l => ⟨fun q => (by cases q), fun _ => (h1 _).2 l⟩⟩
-def findPath (full pattern : V) (namespace' : Option V) : M V := do
+def findPath (c : T) (full pattern : V) (namespace' : Option V) : M V := do
   let b ← asT (← call "os.path.basename" [full])
   if (← isA "os.path.isfile" [full]) = true then
     if validName b = true then do
-      if (← isA "self._match_path" [.str b, full, pattern]) = true then imported full fun _ m => ofFile full pattern m else return nowhere
+      if (← isA "self._match_path" [.str b, full, pattern]) = true then imported c full fun _ m => ofFile full pattern m else return nowhere
     else return nowhere
   else if (← isA "os.path.isdir" [full]) = true then do
-    if (← noPackage full (dflt namespace' (.bool false))) = true then return nowhere else imported full fun n p => ofPackage pattern n p
+    if (← noPackage full (dflt namespace' (.bool false))) = true then return nowhere else imported c full fun n p => ofPackage c pattern n p
   else return nowhere
-def FindPathAt (full pattern : V) (namespace' : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ ns, Arg namespace' (.bool false) ns → On (w.ask "os.path.basename" [full] s) y fun b s => AsT b s y fun b => IsA "os.path.isfile" [full] w s y fun i s =>
-  (i = true → (ValidName b → IsA "self._match_path" [.str b, full, pattern] w s y fun i s => (i = true → Imported full (fun _ m => OfFile full pattern m) w s y) ∧ (¬i = true → y = (.ok nowhere, s))) ∧ (¬ValidName b → y = (.ok nowhere, s))) ∧
-  (¬i = true → IsA "os.path.isdir" [full] w s y fun i s => (i = true → NoPackage full ns w s y (fun s => y = (.ok nowhere, s)) fun s => Imported full (fun n p => OfPackage pattern n p) w s y) ∧ (¬i = true → y = (.ok nowhere, s)))
-theorem findPath_iff {f p n w s y} : FindPathAt f p n w s y ↔ y = findPath f p n w s := by
+def FindPathAt (c : T) (full pattern : V) (namespace' : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ ns, Arg namespace' (.bool false) ns → On (w.ask "os.path.basename" [full] s) y fun b s => AsT b s y fun b => IsA "os.path.isfile" [full] w s y fun i s =>
+  (i = true → (ValidName b → IsA "self._match_path" [.str b, full, pattern] w s y fun i s => (i = true → Imported c full (fun _ m => OfFile full pattern m) w s y) ∧ (¬i = true → y = (.ok nowhere, s))) ∧ (¬ValidName b → y = (.ok nowhere, s))) ∧
+  (¬i = true → IsA "os.path.isdir" [full] w s y fun i s => (i = true → NoPackage full ns w s y (fun s => y = (.ok nowhere, s)) fun s => Imported c full (fun n p => OfPackage c pattern n p) w s y) ∧ (¬i = true → y = (.ok nowhere, s)))
+theorem findPath_iff {c f p n w s y} : FindPathAt c f p n w s y ↔ y = findPath c f p n w s := by
   unfold FindPathAt findPath; refine (one_iff fun _ => arg_iff).trans ?_; simp only [bind_run, ite_run, pure_run, validName_iff]
   refine on_iff fun _ _ => asT_iff fun _ => isA_iff fun _ _ => if_iff (if_iff (isA_iff fun _ _ => if_iff (imported_iff fun _ _ _ => ofFile_iff) Iff.rfl) Iff.rfl) (isA_iff fun _ _ => if_iff (noPackage_iff (fun _ => ?_) fun _ => ?_) Iff.rfl)
   · rw [if_pos rfl]
@@ -177,22 +177,22 @@ theorem lookAt_iff {β : Type} {p q n o w s} {y : R β} {K} {k : List V × Bool 
   · rw [if_pos q]; exact ⟨fun l => (h _ _ _).1 (l.1 q), fun l => ⟨fun _ => (h _ _ _).2 l, fun r => absurd q r⟩⟩
   · rw [if_neg q]; exact ⟨fun l => (h _ _ _).1 (l.2 q), fun l => ⟨fun r => absurd r q, fun _ => (h _ _ _).2 l⟩⟩
 /-- What is found in the directory `start` under the names l; `out` is what was given before. -/
-def inside (start pattern : V) : List T → List V → M V
+def inside (c : T) (start pattern : V) : List T → List V → M V
   | [], out => return V.list out
   | p :: l, out => do
     let full ← call "os.path.join" [start, .str p]
     let r ← lookAt full pattern (.bool false) out
     if r.2 = true then do
       let n ← call "self._get_name_from_path" [full]
-      let more ← loading n (do iterM (← call "self._find_tests" [full, pattern, .bool false]))
-      inside start pattern l (r.1 ++ more)
-    else inside start pattern l r.1
-def Inside (start pattern : V) (w : World) (y : R V) : List T → List V → S → Prop
+      let more ← loading c n (do iterM (← call "self._find_tests" [full, pattern, .bool false]))
+      inside c start pattern l (r.1 ++ more)
+    else inside c start pattern l r.1
+def Inside (c : T) (start pattern : V) (w : World) (y : R V) : List T → List V → S → Prop
   | [], out, s => y = (.ok (V.list out), s)
   | p :: l, out, s => On (w.ask "os.path.join" [start, .str p] s) y fun full s => LookAt full pattern (.bool false) out w s y fun out g s =>
-    (g = true → On (w.ask "self._get_name_from_path" [full] s) y fun n s => Loading n (fun s x => On (w.ask "self._find_tests" [full, pattern, .bool false] s) x fun r s => Iter r w s x fun l s => x = (.ok l, s)) s y fun more s =>
-      Inside start pattern w y l (out ++ more) s) ∧ (¬g = true → Inside start pattern w y l out s)
-theorem inside_iff {a q w y} : ∀ {l out s}, Inside a q w y l out s ↔ y = inside a q l out w s
+    (g = true → On (w.ask "self._get_name_from_path" [full] s) y fun n s => Loading c n (fun s x => On (w.ask "self._find_tests" [full, pattern, .bool false] s) x fun r s => Iter r w s x fun l s => x = (.ok l, s)) s y fun more s =>
+      Inside c start pattern w y l (out ++ more) s) ∧ (¬g = true → Inside c start pattern w y l out s)
+theorem inside_iff {c a q w y} : ∀ {l out s}, Inside c a q w y l out s ↔ y = inside c a q l out w s
   | [], _, _ => Iff.rfl
   | p :: l, _, _ => by
     unfold Inside inside; simp only [bind_run, ite_run]
@@ -203,26 +203,26 @@ def TextsAll {β : Type} (s : S) (y : R β) : List V → (List T → Prop) → P
 theorem textsAll_iff {β : Type} {w s} {y : R β} : ∀ {l K} {k : List T → S → R β}, (∀ v, K v ↔ y = k v s) → (TextsAll s y l K ↔ y = Then (textsAll l w s) k)
   | [], _, _, h => h _
   | v :: l, _, _, h => by unfold TextsAll textsAll; simp only [bind_run, then_then, pure_run, then_ok]; exact asT_iff fun _ => textsAll_iff fun _ => h _
-def allOf (start pattern : V) (out : List V) : M V := do let l ← textsAll (← iterM (← call "os.listdir" [start])); inside start pattern (sortNames l) out
-def AllOf (start pattern : V) (out : List V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "os.listdir" [start] s) y fun d s => Iter d w s y fun l s => TextsAll s y l fun l => ∀ r, Sorted l r → Inside start pattern w y r out s
-theorem allOf_iff {a q o w s y} : AllOf a q o w s y ↔ y = allOf a q o w s := by
+def allOf (c : T) (start pattern : V) (out : List V) : M V := do let l ← textsAll (← iterM (← call "os.listdir" [start])); inside c start pattern (sortNames l) out
+def AllOf (c : T) (start pattern : V) (out : List V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "os.listdir" [start] s) y fun d s => Iter d w s y fun l s => TextsAll s y l fun l => ∀ r, Sorted l r → Inside c start pattern w y r out s
+theorem allOf_iff {c a q o w s y} : AllOf c a q o w s y ↔ y = allOf c a q o w s := by
   unfold AllOf allOf; simp only [bind_run]
   exact on_iff fun _ _ => iter_iff fun _ _ => textsAll_iff fun _ => ⟨fun h => inside_iff.1 (h _ (sorted_iff.2 rfl)), fun h r q => by rw [sorted_iff.1 q]; exact inside_iff.2 h⟩
-def findBody (start pattern ns : V) : M V := do
+def findBody (c : T) (start pattern ns : V) : M V := do
   let n ← call "self._get_name_from_path" [start]
   if (← truthM (← neM n (st "."))) = true then do
-    if n ∈ (← packs) then allOf start pattern [] else do
+    if n ∈ (← packs c) then allOf c start pattern [] else do
       let r ← lookAt start pattern ns []
-      if r.2 = true then allOf start pattern r.1 else return V.list r.1
-  else allOf start pattern []
-def FindBody (start pattern ns : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "self._get_name_from_path" [start] s) y fun n s => NotSame n (.str (cs ".")) w s y fun b s => Truth b w s y fun b s =>
-  (b = true → Packs s y fun l => (n ∈ l → AllOf start pattern [] w s y) ∧ (¬n ∈ l → LookAt start pattern ns [] w s y fun out g s => (g = true → AllOf start pattern out w s y) ∧ (¬g = true → y = (.ok (V.list out), s)))) ∧
-  (¬b = true → AllOf start pattern [] w s y)
-theorem findBody_iff {a q n w s y} : FindBody a q n w s y ↔ y = findBody a q n w s := by
+      if r.2 = true then allOf c start pattern r.1 else return V.list r.1
+  else allOf c start pattern []
+def FindBody (c : T) (start pattern ns : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "self._get_name_from_path" [start] s) y fun n s => NotSame n (.str (cs ".")) w s y fun b s => Truth b w s y fun b s =>
+  (b = true → Packs c s y fun l => (n ∈ l → AllOf c start pattern [] w s y) ∧ (¬n ∈ l → LookAt start pattern ns [] w s y fun out g s => (g = true → AllOf c start pattern out w s y) ∧ (¬g = true → y = (.ok (V.list out), s)))) ∧
+  (¬b = true → AllOf c start pattern [] w s y)
+theorem findBody_iff {c a q n w s y} : FindBody c a q n w s y ↔ y = findBody c a q n w s := by
   unfold FindBody findBody; simp only [bind_run, ite_run, pure_run]
   exact on_iff fun _ _ => notSame_iff fun _ _ => truth_iff fun _ _ => if_iff (packs_iff fun _ => if_iff allOf_iff (lookAt_iff fun _ _ _ => if_iff allOf_iff Iff.rfl)) allOf_iff
 /-- All that the generator gives, one after the other, when it is run to its end. A StopIteration cannot leave it. -/
-def findTests (start pattern : V) (namespace' : Option V) : M V := noStopM (findBody start pattern (dflt namespace' (.bool false)))
-def FindTestsAt (start pattern : V) (namespace' : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ ns, Arg namespace' (.bool false) ns → ∀ x, FindBody start pattern ns w s x → NoStop x y
-theorem findTests_iff {a q n w s y} : FindTestsAt a q n w s y ↔ y = findTests a q n w s := (one_iff fun _ => arg_iff).trans ((one_iff fun _ => findBody_iff).trans noStop_iff)
+def findTests (c : T) (start pattern : V) (namespace' : Option V) : M V := noStopM (findBody c start pattern (dflt namespace' (.bool false)))
+def FindTestsAt (c : T) (start pattern : V) (namespace' : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ ns, Arg namespace' (.bool false) ns → ∀ x, FindBody c start pattern ns w s x → NoStop x y
+theorem findTests_iff {c a q n w s y} : FindTestsAt c a q n w s y ↔ y = findTests c a q n w s := (one_iff fun _ => arg_iff).trans ((one_iff fun _ => findBody_iff).trans noStop_iff)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut

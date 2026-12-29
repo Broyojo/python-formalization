@@ -62,6 +62,10 @@ theorem isRelevant_wrong2 : ¬IsRelevantL (fun tb => do marked' (← readP (← 
 theorem isRelevant_wrong3 : ¬IsRelevantL (fun tb => do let g ← readP (← readP tb "tb_frame") "f_globals"; match namesIn g with | some l => return .bool (decide (st "__unittest__" ∈ l)) | none => return .bool false) := isRelevant_wrong (tell [o 5, globsOf true]) (by decide +kernel)
 /-- An object without a frame is not one of the runner. -/
 theorem isRelevant_wrong4 : ¬IsRelevantL (fun tb => tryX (isRelevant tb) ["AttributeError"] fun _ => return .bool false) := isRelevant_wrong (tell [.error AE]) (by decide +kernel)
+/-- Only keys and members that are the text itself are found; an object that is equal to it is not asked. -/
+def exactOnly (tb : V) : M V := do let g ← readP (← readP tb "tb_frame") "f_globals"; match namesIn g with | some l => return .bool (decide (st "__unittest" ∈ l)) | none => marked' g
+theorem isRelevant_wrong5 : ¬IsRelevantL exactOnly := isRelevant_wrong (tell [o 5, .ok (listV [.obj 7]), yes]) (by decide +kernel)
+theorem isRelevant_wrong6 : ¬IsRelevantL exactOnly := isRelevant_wrong (tell [o 5, .ok (.dict (V.list [V.list [.obj 7, .int 1]])), yes]) (by decide +kernel)
 def RemoveFramesL (tb : V) (p : Nat → World → S → Option (R V)) : Prop := LoopFrom CutStepAt (.none, tb) p
 theorem removeFrames_law (tb) : RemoveFramesL tb fun n => loopM cutStep n (.none, tb) := loop_from cutStep_iff _
 theorem removeFrames_wrong {p : Nat → V × V → World → S → Option (R V)} (n a w) (d : (seen resNs (p n a w ab)).isSome = true ∧ (seen resNs (loopM cutStep n a w ab)).isSome = true ∧ seen resNs (p n a w ab) ≠ seen resNs (loopM cutStep n a w ab)) : ¬LoopFrom CutStepAt a fun n => p n a := loop_wrong cutStep_iff resNs n a w ab d
@@ -98,6 +102,18 @@ theorem interruptInit_wrong2 : ¬InterruptInitL (fun d => do let r ← interrupt
 theorem interruptInit_wrong3 : ¬InterruptInitL (fun d => tryX (interruptInit d) ["TypeError"] fun _ => do set "self.default_handler" d; return .none) := interruptInit_wrong (.int 5) (tell [yes]) (by decide +kernel)
 /-- `called` is not set. -/
 theorem interruptInit_wrong4 : ¬InterruptInitL (fun d => do let r ← interruptInit d; set "self.called" .none; return r) := interruptInit_wrong (.obj 5) (tell [no]) (by decide +kernel)
+/-- The function that stands for SIG_IGN: for all two arguments None, no call and no change -/
+def IgnoringL (p : V → V → M V) : Prop := ∀ a b, GivesL .none (p a b)
+theorem ignoring_law : IgnoringL ignoringRun := fun _ _ _ _ => rfl
+theorem ignoring_wrong {p : V → V → M V} (w) (d : look sgNs (p (.int 2) .none w ab) ≠ look sgNs (ignoringRun (.int 2) .none w ab)) : ¬IgnoringL p := fun L => off sgNs (L _ _ w ab) d
+/-- It raises KeyboardInterrupt, as the function for SIG_DFL does. -/
+theorem ignoring_wrong1 : ¬IgnoringL (fun _ _ => raise KE) := ignoring_wrong w0 (by decide +kernel)
+/-- It stops the results. -/
+theorem ignoring_wrong2 : ¬IgnoringL (fun _ _ => do let l ← iterM (← call "_results.keys"); stopAll l) := ignoring_wrong (tell [.ok (V.list [.obj 1])]) (by decide +kernel)
+/-- It says that it was called. -/
+theorem ignoring_wrong3 : ¬IgnoringL (fun _ _ => do set "self.called" (.bool true); return .none) := ignoring_wrong w0 (by decide +kernel)
+/-- It gives the number of the signal. -/
+theorem ignoring_wrong4 : ¬IgnoringL (fun a _ => return a) := ignoring_wrong w0 (by decide +kernel)
 def InterruptCallL (p : AddArgs → M V) : Prop := Obeys (fun a => InterruptCallAt a.1 a.2.1 a.2.2) p
 theorem interruptCall_law : InterruptCallL fun a => interruptCall a.1 a.2.1 a.2.2 := obeys fun _ _ _ _ => interruptCall_iff
 theorem interruptCall_wrong {p} (w) (b : Bool) (d : look sgNs (p (C1, .int 2, .obj 6) w (have_ [("self.called", .bool b), ("self.default_handler", .obj 5)])) ≠ look sgNs (interruptCall C1 (.int 2) (.obj 6) w (have_ [("self.called", .bool b), ("self.default_handler", .obj 5)]))) : ¬InterruptCallL p := not_obeys (f := fun a : AddArgs => interruptCall a.1 a.2.1 a.2.2) (fun _ _ _ _ => interruptCall_iff) sgNs _ w _ d

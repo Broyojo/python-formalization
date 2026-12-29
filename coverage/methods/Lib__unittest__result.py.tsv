@@ -10,7 +10,7 @@ Lib/unittest/result.py	84	103	TestResult._restoreStdout	_restoreStdout(self)	mod
 Lib/unittest/result.py	105	109	TestResult.stopTestRun	stopTestRun(self)	modelled	unittest-result-nothing	
 Lib/unittest/result.py	112	117	TestResult.addError	addError(self, test, err)	modelled	unittest-result-add	
 Lib/unittest/result.py	120	124	TestResult.addFailure	addFailure(self, test, err)	modelled	unittest-result-add	
-Lib/unittest/result.py	126	141	TestResult.addSubTest	addSubTest(self, test, subtest, err)	todo		withdrawn: model differs from 3.15.2. FirstU (err[0] of a dict) says KeyError 0 when no key is the int or bool 0, but a key that is an object equal to 0 gives its value: err={0.0: AssertionError} puts the row into failures in 3.15.2 (checked). A function that raises KeyError for it passes. Ask the outside when a key is an object, or write the limit 'a dict as err has no object among its keys'. The rest (None as err, failfast, the choice of failures or errors, the row, _mirrorOutput) is fixed.; entries were unittest-result-add
+Lib/unittest/result.py	126	141	TestResult.addSubTest	addSubTest(self, test, subtest, err)	todo	unittest-result-add	awaiting re-review: a dict with an object among its keys is asked for err[0]
 Lib/unittest/result.py	143	145	TestResult.addSuccess	addSuccess(self, test)	modelled	unittest-result-nothing	
 Lib/unittest/result.py	147	149	TestResult.addSkip	addSkip(self, test, reason)	modelled	unittest-result-add	
 Lib/unittest/result.py	151	154	TestResult.addExpectedFailure	addExpectedFailure(self, test, err)	modelled	unittest-result-add	
@@ -20,6 +20,6 @@ Lib/unittest/result.py	172	179	TestResult.wasSuccessful	wasSuccessful(self)	mode
 Lib/unittest/result.py	181	183	TestResult.stop	stop(self)	modelled	unittest-result-object	
 Lib/unittest/result.py	185	208	TestResult._exc_info_to_string	_exc_info_to_string(self, err, test)	modelled	unittest-result-text	
 Lib/unittest/result.py	210	236	TestResult._clean_tracebacks	_clean_tracebacks(self, exctype, value, tb, test)	modelled	unittest-result-text	
-Lib/unittest/result.py	238	239	TestResult._is_relevant_tb_level	_is_relevant_tb_level(self, tb)	todo		withdrawn: model differs from 3.15.2. namesIn decides '__unittest' in f_globals by structure for a list with objects and for a dict with object keys and says False without asking; 3.15.2 gives True for f_globals=[E()] with an __eq__ that says True and for {S('__unittest'): 1} with S a subclass of str (both checked). A function that looks for exact str keys only passes. Ask unless all members or keys are plain, in the list and dict cases as in the tuple case, or write the limit; the English says only 'a tuple without objects'.; entries were unittest-result-text
+Lib/unittest/result.py	238	239	TestResult._is_relevant_tb_level	_is_relevant_tb_level(self, tb)	todo	unittest-result-text	awaiting re-review: a list, tuple or dict with an object in it is asked
 Lib/unittest/result.py	241	254	TestResult._remove_unittest_tb_frames	_remove_unittest_tb_frames(self, tb)	modelled	unittest-result-text	
 Lib/unittest/result.py	256	259	TestResult.__repr__	__repr__(self)	modelled	unittest-result-object	

@@ -8,11 +8,18 @@ open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
 
 /-! ### Small steps -/
-/-- `x.append(v)` for the list under the name n of the state; e is the exception when it is not there. -/
-def appendTo (n : String) (e : X) (v : V) : M Unit := do let l ← listU (← heldM n e); setIn n (V.list (l ++ [v]))
-def AppendTo {β : Type} (n : String) (e : X) (v : V) (s : S) (y : R β) (K : S → Prop) : Prop := Held s n e y fun l => IsList l s y fun l => K (s.putIn (cs n) (V.list (l ++ [v])))
-theorem appendTo_iff {β : Type} {n e v w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : AppendTo n e v s y K ↔ y = Then (appendTo n e v w s) k := by
-  unfold AppendTo appendTo; rw [bind_run, then_then]; refine held_iff fun _ => ?_; rw [bind_run, then_then]; exact list_iff fun _ => h _
+/-- `x.append(v)` for what is under the name n of the state; e is the exception when it is not there. A list gets the member; a tuple, a text and the like have no append; another object is asked for its own. -/
+def appendTo (n : String) (e : X) (v : V) : M Unit := do
+  let d ← heldM n e
+  match listOf d with
+  | some l => setIn n (V.list (l ++ [v]))
+  | none => do let _ ← callV (← readK d "append") [v]; return ()
+def AppendTo {β : Type} (n : String) (e : X) (v : V) (w : World) (s : S) (y : R β) (K : S → Prop) : Prop := Held s n e y fun d => (∀ l, listOf d = some l → K (s.putIn (cs n) (V.list (l ++ [v])))) ∧
+  (listOf d = none → ReadK d "append" w s y fun f s => Called f [v] [] w s y fun _ s => K s)
+theorem appendTo_iff {β : Type} {n e v w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : AppendTo n e v w s y K ↔ y = Then (appendTo n e v w s) k := by
+  unfold AppendTo appendTo; rw [bind_run, then_then]; refine held_iff fun d => ?_; rw [opt_iff]; cases listOf d with
+  | some l => exact h _
+  | none => dsimp only; simp only [bind_run, then_then, pure_run, then_ok]; exact readK_iff fun _ _ => called_iff fun _ _ => h _
 /-- An attribute that the class has too, with the value d -/
 def orClass (n : String) (d : V) : M V := fun _ s => (.ok ((s.attrs (cs n)).getD d), s)
 def OrClass (s : S) (n : String) (d : V) (K : V → Prop) : Prop := (∀ v, s.attrs (cs n) = some v → K v) ∧ (s.attrs (cs n) = none → K d)
@@ -61,7 +68,7 @@ def emit (c : T) (record : V) : M V := do
   let m ← call "self.format" [record]
   appendTo "self.watcher.output" (noField c "watcher") m
   return .none
-def EmitAt (c : T) (record : V) (w : World) (s : S) (y : R V) : Prop := AppendTo "self.watcher.records" (noField c "watcher") record s y fun s => On (w.ask "self.format" [record] s) y fun m s => AppendTo "self.watcher.output" (noField c "watcher") m s y fun s => y = (.ok .none, s)
+def EmitAt (c : T) (record : V) (w : World) (s : S) (y : R V) : Prop := AppendTo "self.watcher.records" (noField c "watcher") record w s y fun s => On (w.ask "self.format" [record] s) y fun m s => AppendTo "self.watcher.output" (noField c "watcher") m w s y fun s => y = (.ok .none, s)
 theorem emit_iff {c r w s y} : EmitAt c r w s y ↔ y = emit c r w s := by unfold EmitAt emit; utl
 
 /-! ### _AssertLogsContext (:28-87) -/

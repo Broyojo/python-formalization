@@ -134,6 +134,11 @@ theorem addSubTest_wrong2 : ¬AddSubTestL (fun a => if a.2.2.2 = .none then retu
 theorem addSubTest_wrong3 : ¬AddSubTestL (fun a => if a.2.2.2 = .nil then return .none else addSubTestR a.1 a.2.1 a.2.2.1 a.2.2.2) := addSubTest_wrong .nil w0 (by decide +kernel)
 /-- A subtest that ended well with failfast stops. -/
 theorem addSubTest_wrong4 : ¬AddSubTestL (fun a => do if a.2.2.2 = .none then do stopFirst; return .none else addSubTestR a.1 a.2.1 a.2.2.1 a.2.2.2) := addSubTest_wrong .none w0 (by decide +kernel)
+/-- A key that is an object equal to 0 is not found: only an int or a bool is. -/
+def objKey : V := .dict (V.list [V.list [.obj 7, .obj 8]])
+theorem addSubTest_wrong5 : ¬AddSubTestL (fun a => if a.2.2.2 = objKey then do stopFirst; raise noZero else addSubTestR a.1 a.2.1 a.2.2.1 a.2.2.2) := addSubTest_wrong objKey (tell [ok, o 8, o 5, yes, .ok (st "t")]) (by decide +kernel)
+/-- The first value of a dict, whatever its key is -/
+theorem addSubTest_wrong6 : ¬AddSubTestL (fun a => addSubTestR a.1 a.2.1 a.2.2.1 (match a.2.2.2 with | .dict (.cons (.cons _ (.cons v .nil)) _) => V.list [v] | e => e)) := addSubTest_wrong (.dict (V.list [V.list [.int 1, .obj 8]])) w0 (by decide +kernel)
 def AddSkipL (p : AddArgs → M V) : Prop := Obeys (fun a => AddSkipAt a.1 a.2.1 a.2.2) p
 theorem addSkip_law : AddSkipL fun a => addSkipR a.1 a.2.1 a.2.2 := obeys fun _ _ _ _ => addSkipR_iff
 theorem addSkip_wrong {p} (s) (d : look resNs (p AA w0 s) ≠ look resNs (addSkipR C1 (.obj 1) (.obj 2) w0 s)) : ¬AddSkipL p := not_obeys (f := fun a : AddArgs => addSkipR a.1 a.2.1 a.2.2) (fun _ _ _ _ => addSkipR_iff) resNs AA w0 s d

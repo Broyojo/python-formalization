@@ -281,6 +281,53 @@ def some(n):
     return lambda w: [w.some() for _ in range(n)]
 
 
+class Key(Ob):
+    """A key of a dict, or a member of a list: it has the hash of what is looked for, and is asked whether it is equal to it. The outside answers for the whole container: with what comes behind this object, when it is not equal."""
+
+    def __init__(self, w, wanted, ask):
+        super().__init__(w, {"wanted": wanted, "ask": ask, "ready": False})
+
+    def __hash__(self):
+        return hash(self.gives["wanted"])
+
+    def __eq__(self, other):
+        if other is self or not self.gives["ready"] or type(other) is not type(self.gives["wanted"]) or other != self.gives["wanted"]:
+            return other is self
+        if "said" not in self.gives:            # a dict may come to one place twice, and asks again then
+            self.gives["said"] = self.gives["ask"](self)
+        return self.gives["said"]
+
+
+def behind(l, key, d=None):
+    """The members that come after this one, with their values in the dict d"""
+    l = l[next(i for i, x in enumerate(l) if x is key) + 1:]
+    return l if d is None else [(k, v) for k, v in d.items() if any(k is x for x in l)]
+
+
+def objects(w):
+    """A dict with an object among its keys, with the hash of 0"""
+    d, r = {}, w.rng
+
+    def ask(key):
+        own = next(v for k, v in d.items() if k is key)
+        later = [v for k, v in behind(list(d), key, d) if type(k) in (int, bool) and not k]
+        same = r.random() < .6
+        if not same and not later:              # the dict says itself that there is no such key
+            w.log.append(["[]", [val(d), val(0)], []])
+            w.script.append(["exc", [[k.__name__ for k in KeyError.__mro__], "0"], []])
+            return False
+        w.call("[]", (d, 0), {}, lambda w: own if same else later[0], [ValueError])
+        return same
+    keys = [Key(w, 0, ask), r.choice([1, "", None]), r.choice([0, False, 5])]
+    r.shuffle(keys)
+    for k in keys[:r.choice([1, 2, 3, 3])]:
+        d[k] = w.some()
+    for k in keys:
+        if type(k) is Key:
+            k.gives["ready"] = True
+    return d
+
+
 def info(w):
     """What sys.exc_info() gives, and other things in its place"""
     l = [w.some() for _ in range(w.rng.choice([3, 3, 3, 3, 3, 0, 1, 2, 4, 5]))]
@@ -307,10 +354,11 @@ op_stopTest = res("stopTest", some(1), {"_restoreStdout": None})
 op_restoreStdout = res("_restoreStdout", some(0), {})
 op_addError = res("addError", some(2), {"stop": None, **TEXT})
 op_addFailure = res("addFailure", some(2), {"stop": None, **TEXT})
-op_addSubTest = res("addSubTest", lambda w: [w.rng.choice([w.some(), *[Ob(w)] * 9]), w.some(), w.rng.choice([None, info(w), info(w), info(w)])], {"stop": None, **TEXT}, lambda w: [(R, "issubclass", w.fn("issubclass", boolish, [TypeError]))])
-op_addSkip = res("addSkip", some(2), {})
+op_addSubTest = res("addSubTest", lambda w: [w.rng.choice([w.some(), *[Ob(w)] * 9]), w.some(), w.rng.choice([None, info(w), info(w), info(w), objects(w)])], {"stop": None, **TEXT}, lambda w: [(R, "issubclass", w.fn("issubclass", boolish, [TypeError]))])
+ADDS = {n: lambda w: w.rng.choice([ours(w), ours(w), ours(w), (), (w.some(),), "ab", None, 5, {}, Ob(w, {"append": method}), Ob(w, {"append": method})]) for n in ("skipped", "unexpectedSuccesses")}
+op_addSkip = res("addSkip", some(2), {}, more=ADDS)
 op_addExpectedFailure = res("addExpectedFailure", some(2), TEXT)
-op_addUnexpectedSuccess = res("addUnexpectedSuccess", some(1), {"stop": None})
+op_addUnexpectedSuccess = res("addUnexpectedSuccess", some(1), {"stop": None}, more=ADDS)
 op_addDuration = res("addDuration", some(2), {})
 op_stop = res("stop", some(0), {})
 MANY = {n: lambda w: w.rng.choice([ours(w), ours(w), [], [], (), (1,), "", "ab", None, 5, UU.USized(w)]) for n in ("failures", "errors", "unexpectedSuccesses")}
@@ -342,8 +390,25 @@ def op_cleanTracebacks(w):
     return res("_clean_tracebacks", lambda w: [r.choice(types_), r.choice([None, *pool]), tb(w), test], {"_is_relevant_tb_level": boolish, "_remove_unittest_tb_frames": None}, lambda w: [(R, "type", w.fn("type", lambda w: r.choice(types_)))])(w)
 
 
+def marked(w):
+    """A dict, a list or a tuple with an object in it that may say that it is equal to '__unittest'"""
+    r, l = w.rng, []
+
+    def ask(key):
+        later = any(type(x) is str and x == "__unittest" for x in behind(l, key))
+        same = r.random() < .5
+        w.call("in", ("__unittest", got), {}, lambda w: same or later, [TypeError, ValueError])
+        return same
+    key = Key(w, "__unittest", ask)
+    l += [key, *r.sample(["__unittest", "a", 5, None], r.randrange(4))]
+    r.shuffle(l)
+    got = r.choice([tuple, lambda l: lis(w, *l), lambda l: lis(w, *l), dict.fromkeys, dict.fromkeys])(l)
+    key.gives["ready"] = True
+    return got
+
+
 def op_isRelevant(w):
-    names = lambda w: w.rng.choice([{}, {"__unittest": False}, {"a": 1, "__unittest": 1}, {"__unittes": 1}, "a__unittest", "", None, 5, ("__unittest",), ("a", 5), Has(w), Has(w)])
+    names = lambda w: w.rng.choice([marked(w), marked(w), marked(w), marked(w), lis(w, "__unittest"), lis(w, "a", 5), lis(w), {}, {"__unittest": False}, {"a": 1, "__unittest": 1}, {"__unittes": 1}, "a__unittest", "", None, 5, ("__unittest",), ("a", 5), Has(w), Has(w)])
     return res("_is_relevant_tb_level", lambda w: [w.rng.choice([w.some(), *[Ob(w, {"tb_frame": lambda w: w.rng.choice([w.some(), *[Ob(w, {"f_globals": names})] * 9])})] * 9])], {})(w)
 
 
@@ -370,6 +435,21 @@ def op_interruptInit(w):
         with Patch((S, "isinstance", w.fn("isinstance", lambda w: w.rng.choice([True, True, boolish(w)]))), signals(w)):
             return x.__init__(d)
     return [d], x, ["called", "original_handler", "default_handler", "z"], run
+
+
+def op_ignoring(w):
+    """The function that __init__ makes for SIG_IGN is called."""
+    a = [w.some(), w.some()]
+    x = S._InterruptHandler.__new__(S._InterruptHandler)
+    with Patch(signals(w)):
+        x.__init__(1)
+    f = x.default_handler
+    names = ["called", "original_handler"]
+
+    def run():
+        with Patch(signals(w), (S, "_results", Results(w))):
+            return f(*a)
+    return a, x, names, run
 
 
 class Results:

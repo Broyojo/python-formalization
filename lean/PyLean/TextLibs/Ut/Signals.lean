@@ -11,6 +11,8 @@ def sigint : V := .int 2
 def handlerX : X := typeX (cs "expected SIGINT signal handler to be signal.SIG_IGN, signal.SIG_DFL, or a callable object")
 /-- The function that is put in the place of SIG_IGN: it does nothing. -/
 def ignoring : V := cls "_InterruptHandler.__init__.<locals>.default_handler"
+/-- What a call of it with two arguments does: `pass` -/
+def ignoringRun (_signum _frame : V) : M V := return .none
 def interruptInit (d : V) : M V := do
   puts [(cs "self.called", .bool false), (cs "self.original_handler", d)]
   if (← truthM (← call "isinstance" [d, cls "int"])) = true then do

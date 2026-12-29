@@ -145,7 +145,7 @@ def addTestS (c : T) (test : V) : M V := do
     else do appendTo "self._tests" (noField c "_tests") test; return .none
   else do raise (noCallX (← reprM test))
 def AddTestAt (c : T) (test : V) (w : World) (s : S) (y : R V) : Prop :=
-  let Add (s : S) : Prop := AppendTo "self._tests" (noField c "_tests") test s y fun s => y = (.ok .none, s)
+  let Add (s : S) : Prop := AppendTo "self._tests" (noField c "_tests") test w s y fun s => y = (.ok .none, s)
   On (w.ask "callable" [test] s) y fun b s => Truth b w s y fun b s => (b = true → On (w.ask "isinstance" [test, cls "type"] s) y fun b s => Truth b w s y fun b s =>
     (b = true → On (w.ask "issubclass" [test, twoKinds] s) y fun b s => Truth b w s y fun b s => (b = true → y = (.error notInstanceX, s)) ∧ (¬b = true → Add s)) ∧ (¬b = true → Add s)) ∧
   (¬b = true → Repr test w s y fun t s => y = (.error (noCallX t), s))
@@ -153,14 +153,39 @@ theorem addTestS_iff {c t w s y} : AddTestAt c t w s y ↔ y = addTestS c t w s 
   unfold AddTestAt addTestS; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok, raise_run, Bool.false_eq_true, if_false]
   exact on_iff fun _ _ => truth_iff fun _ _ => if_iff (on_iff fun _ _ => truth_iff fun _ _ => if_iff (on_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl (appendTo_iff fun _ => Iff.rfl)) (appendTo_iff fun _ => Iff.rfl)) (repr_iff fun _ _ => Iff.rfl)
 def noTextX : X := typeX (cs "tests must be an iterable of tests, not a string")
-def addTests (tests : V) : M V := do
-  if (← truthM (← call "isinstance" [tests, cls "str"])) = true then raise noTextX
-  else do eachM (fun t => do let _ ← call "self.addTest" [t]; return ()) (← iterM tests); return .none
-def AddTestsAt (tests : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "isinstance" [tests, cls "str"] s) y fun b s => Truth b w s y fun b s => (b = true → y = (.error noTextX, s)) ∧
-  (¬b = true → Iter tests w s y fun l s => Each (fun t s K => On (w.ask "self.addTest" [t] s) y fun _ s => K s) l s fun s => y = (.ok .none, s))
-theorem addTests_iff {t w s y} : AddTestsAt t w s y ↔ y = addTests t w s := by
-  unfold AddTestsAt addTests; simp only [bind_run, ite_run, raise_run]
-  exact on_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl (iter_iff fun _ _ => each_iff (fun _ _ _ _ h => by simp only [bind_run, then_then, pure_run, then_ok]; exact on_iff fun _ _ => h _) fun _ => Iff.rfl)
+/-- Where addTests is: before the loop, at the members that are left, or at an iterator that is asked for the next one -/
+inductive Ats | start | items (l : List V) | iter (it : V)
+  deriving DecidableEq
+/-- One step: the check and the iterator, or one turn of `for test in tests: self.addTest(test)`. -/
+def addTestsStep (tests : V) : Ats → M (Ats ⊕ V)
+  | .start => do
+    if (← truthM (← call "isinstance" [tests, cls "str"])) = true then raise noTextX
+    else match itemsU tests with
+      | some l => return .inl (.items l)
+      | none => if plain tests = true then raise (iterX tests) else do return .inl (.iter (← call "iter" [tests]))
+  | .items [] => return .inr .none
+  | .items (t :: l) => do let _ ← call "self.addTest" [t]; return .inl (.items l)
+  | .iter it => do match ← tryE (call "next" [it]) ["StopIteration"] with | .inl _ => return .inr .none | .inr t => do let _ ← call "self.addTest" [t]; return .inl (.iter it)
+def AddTestsAt (tests : V) (w : World) (c : Ats) (s : S) (y : R (Ats ⊕ V)) : Prop :=
+  (c = .start → On (w.ask "isinstance" [tests, cls "str"] s) y fun b s => Truth b w s y fun b s => (b = true → y = (.error noTextX, s)) ∧
+    (¬b = true → (∀ l, itemsU tests = some l → y = (.ok (.inl (.items l)), s)) ∧ (itemsU tests = none → (plain tests = true → y = (.error (iterX tests), s)) ∧ (¬plain tests = true → On (w.ask "iter" [tests] s) y fun it s => y = (.ok (.inl (.iter it)), s))))) ∧
+  (c = .items [] → y = (.ok (.inr .none), s)) ∧
+  (∀ t l, c = .items (t :: l) → On (w.ask "self.addTest" [t] s) y fun _ s => y = (.ok (.inl (.items l)), s)) ∧
+  ∀ it, c = .iter it → Or (w.ask "next" [it] s) ["StopIteration"] y (fun _ s => y = (.ok (.inr .none), s)) fun t s => On (w.ask "self.addTest" [t] s) y fun _ s => y = (.ok (.inl (.iter it)), s)
+theorem addTests_iff {tests} : ∀ w c s y, AddTestsAt tests w c s y ↔ y = addTestsStep tests c w s := by
+  intro w c s y; unfold AddTestsAt
+  rcases c with _ | (_ | ⟨t, l⟩) | it
+  · refine Iff.trans ⟨fun l => l.1 rfl, fun l => ⟨fun _ => l, fun q => (by cases q), fun _ _ q => (by cases q), fun _ q => by cases q⟩⟩ ?_
+    unfold addTestsStep; simp only [bind_run, ite_run, raise_run]
+    refine on_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl ?_
+    rw [opt_iff]; cases itemsU tests with
+    | some l => exact Iff.rfl
+    | none => dsimp only; rw [ite_run]; exact if_iff Iff.rfl (by rw [bind_run]; exact on_iff fun _ _ => Iff.rfl)
+  · exact ⟨fun l => l.2.1 rfl, fun l => ⟨fun q => (by cases q), fun _ => l, fun _ _ q => (by cases q), fun _ q => by cases q⟩⟩
+  · refine Iff.trans ⟨fun k => k.2.2.1 t l rfl, fun k => ⟨fun q => (by cases q), fun q => (by cases q), fun _ _ q => (by cases q; exact k), fun _ q => by cases q⟩⟩ ?_
+    unfold addTestsStep; simp only [bind_run, pure_run]; exact on_iff fun _ _ => Iff.rfl
+  · refine Iff.trans ⟨fun k => k.2.2.2 it rfl, fun k => ⟨fun q => (by cases q), fun q => (by cases q), fun _ _ q => (by cases q), fun _ q => by cases q; exact k⟩⟩ ?_
+    unfold addTestsStep; dsimp only; rw [bind_run, tryE_run]; refine or_iff (fun _ _ => Iff.rfl) fun _ _ => ?_; dsimp only; rw [bind_run]; exact on_iff fun _ _ => Iff.rfl
 /-- `if self._cleanup: self._removeTestAtIndex(index)` -/
 def cleanUp (i : Nat) : M Unit := do if (← truthM (← orClass "self._cleanup" (.bool true))) = true then do let _ ← call "self._removeTestAtIndex" [.int i]; return () else return ()
 def CleanUp {β : Type} (i : Nat) (w : World) (s : S) (y : R β) (K : S → Prop) : Prop := OrClass s "self._cleanup" (.bool true) fun c => Truth c w s y fun b s => (b = true → On (w.ask "self._removeTestAtIndex" [.int i] s) y fun _ s => K s) ∧ (¬b = true → K s)

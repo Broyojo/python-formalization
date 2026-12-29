@@ -37,9 +37,9 @@ def suiteC : M V := orClass "self.suiteClass" (cls "TestSuite")
 def SuiteC (s : S) (K : V → Prop) : Prop := OrClass s "self.suiteClass" (cls "TestSuite") K
 theorem suiteC_iff {β : Type} {w} {s : S} {y : R β} {K} {k : V → S → R β} (h : ∀ v, K v ↔ y = k v s) : SuiteC s K ↔ y = Then (suiteC w s) k := orClass_iff h
 /-- `self.errors.append(text)` -/
-def addErr (t : V) : M Unit := appendTo "self.errors" (noField (cs "TestLoader") "errors") t
-def AddErr {β : Type} (t : V) (s : S) (y : R β) (K : S → Prop) : Prop := AppendTo "self.errors" (noField (cs "TestLoader") "errors") t s y K
-theorem addErr_iff {β : Type} {t w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : AddErr t s y K ↔ y = Then (addErr t w s) k := appendTo_iff h
+def addErr (c : T) (t : V) : M Unit := appendTo "self.errors" (noField c "errors") t
+def AddErr {β : Type} (c : T) (t : V) (w : World) (s : S) (y : R β) (K : S → Prop) : Prop := AppendTo "self.errors" (noField c "errors") t w s y K
+theorem addErr_iff {β : Type} {c t w s} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : AddErr c t w s y K ↔ y = Then (addErr c t w s) k := appendTo_iff h
 
 /-! ### Tests that stand for what failed -/
 /-- The suite with the one test, and the text. -/
@@ -193,34 +193,34 @@ theorem classesOf_iff {m w} {y : R V} {K} {k : List V → S → R V} (h : ∀ v 
     unfold ClassesOf classesOf; simp only [bind_run, then_then, ite_run, then_ite]
     exact str_iff fun _ _ => readN_iff fun _ _ => testClass_iff fun _ _ => if_iff (isA_iff fun _ _ => if_iff (classesOf_iff h) (on_iff fun _ _ => classesOf_iff h)) (classesOf_iff h)
 /-- `load_tests(self, tests, pattern)`; an Exception becomes a test that fails, and a text in errors. -/
-def loadTests (m f tests pattern : V) : M V := do
+def loadTests (c : T) (m f tests pattern : V) : M V := do
   match ← tryE (callV f [me, tests, pattern]) ["Exception"] with
   | .inr r => return r
   | .inl e => do
     let n ← readP m "__name__"
     let sc ← suiteC
     let r ← mkLoad n (excObj e) sc (excObj e)
-    addErr r.2
+    addErr c r.2
     return r.1
 /-- What `f(...)` gives, and what an exception of the classes c does; it may come from the value f itself, which is not callable. -/
 def TriedCall (f : V) (args : List V) (c : List String) (w : World) (s : S) (y : R V) (H : X → S → Prop) (K : V → S → Prop) : Prop := ∀ x, (Called f args [] w s x fun r s => x = (.ok r, s)) → Or x c y H K
 theorem triedCall_iff {f a c w s y H K} {k : X ⊕ V → S → R V} (h1 : ∀ e s, H e s ↔ y = k (.inl e) s) (h : ∀ v s, K v s ↔ y = k (.inr v) s) : TriedCall f a c w s y H K ↔ y = Then (tryE (callV f a) c w s) k := by
   unfold TriedCall; rw [tryE_run]; exact (one_iff fun _ => callV_iff).trans (or_iff h1 h)
-def LoadTests (m f tests pattern : V) (w : World) (s : S) (y : R V) : Prop := TriedCall f [me, tests, pattern] ["Exception"] w s y
-  (fun e s => ReadP m "__name__" w s y fun n s => SuiteC s fun sc => MkLoad n (excObj e) sc (excObj e) w s y fun r s => AddErr r.2 s y fun s => y = (.ok r.1, s)) fun r s => y = (.ok r, s)
-theorem loadTests_iff {m f t p w s y} : LoadTests m f t p w s y ↔ y = loadTests m f t p w s := by
+def LoadTests (c : T) (m f tests pattern : V) (w : World) (s : S) (y : R V) : Prop := TriedCall f [me, tests, pattern] ["Exception"] w s y
+  (fun e s => ReadP m "__name__" w s y fun n s => SuiteC s fun sc => MkLoad n (excObj e) sc (excObj e) w s y fun r s => AddErr c r.2 w s y fun s => y = (.ok r.1, s)) fun r s => y = (.ok r, s)
+theorem loadTests_iff {c m f t p w s y} : LoadTests c m f t p w s y ↔ y = loadTests c m f t p w s := by
   unfold LoadTests loadTests; rw [bind_run]; refine triedCall_iff (fun e s => ?_) fun _ _ => Iff.rfl
   dsimp only; simp only [bind_run]; exact readP_iff fun _ _ => suiteC_iff fun _ => mkLoad_iff fun _ _ => addErr_iff fun _ => Iff.rfl
-def fromModule (m : V) (pattern : Option V) : M V := do
+def fromModule (c : T) (m : V) (pattern : Option V) : M V := do
   let l ← iterM (← call "dir" [m])
   let tests ← classesOf m l []
   let f ← getOr m "load_tests" .none
   let sc ← suiteC
   let tests ← callV sc [listV tests]
-  if f = .none then return tests else loadTests m f tests (dflt pattern .none)
-def FromModuleAt (m : V) (pattern : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ p, Arg pattern .none p → On (w.ask "dir" [m] s) y fun d s => Iter d w s y fun l s => ClassesOf m w y (fun tests s => GetOr m "load_tests" .none w s y fun f s =>
-  SuiteC s fun sc => Called sc [listV tests] [] w s y fun tests s => (f = .none → y = (.ok tests, s)) ∧ (¬f = .none → LoadTests m f tests p w s y)) l [] s
-theorem fromModule_iff {m p w s y} : FromModuleAt m p w s y ↔ y = fromModule m p w s := by
+  if f = .none then return tests else loadTests c m f tests (dflt pattern .none)
+def FromModuleAt (c : T) (m : V) (pattern : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ p, Arg pattern .none p → On (w.ask "dir" [m] s) y fun d s => Iter d w s y fun l s => ClassesOf m w y (fun tests s => GetOr m "load_tests" .none w s y fun f s =>
+  SuiteC s fun sc => Called sc [listV tests] [] w s y fun tests s => (f = .none → y = (.ok tests, s)) ∧ (¬f = .none → LoadTests c m f tests p w s y)) l [] s
+theorem fromModule_iff {c m p w s y} : FromModuleAt c m p w s y ↔ y = fromModule c m p w s := by
   unfold FromModuleAt fromModule; refine (one_iff fun _ => arg_iff).trans ?_; simp only [bind_run, ite_run, pure_run]
   exact on_iff fun _ _ => iter_iff fun _ _ => classesOf_iff fun _ _ => getOr_iff fun _ _ => suiteC_iff fun _ => called_iff fun _ _ => if_iff Iff.rfl loadTests_iff
 

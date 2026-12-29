@@ -88,12 +88,24 @@ class NE(Ob):
     __hash__ = object.__hash__
 
 
+class Own(L.TestLoader):
+    """A subclass: the errors for what it does not have name it"""
+
+
+Own.__name__ = "é" * 60
+
+
+def errors(w):
+    """A list, or something else in its place: only an object has an append then"""
+    return w.rng.choice([*[ours(w)] * 9, (), (w.some(),), "ab", None, {}, Ob(w, {"append": method}), Ob(w, {"append": method})])
+
+
 def loader(w, methods={}, **more):
     pats = lambda w: w.rng.choice([None, None, None, lis(w, "a*", w.some()), lis(w, "*"), (), ("x",), "ab", 5, Ob(w)])
-    attrs = {"errors": ours, "suiteClass": lambda w: w.rng.choice([suite_class(w), suite_class(w), suite_class(w), None, 5]), "testMethodPrefix": lambda w: w.rng.choice(["test", "test", "", "te", "x", ("a", "test"), (), ("x", 5), None, 5]), "testNamePatterns": pats,
+    attrs = {"errors": errors, "suiteClass": lambda w: w.rng.choice([suite_class(w), suite_class(w), suite_class(w), None, 5]), "testMethodPrefix": lambda w: w.rng.choice(["test", "test", "", "te", "x", ("a", "test"), (), ("x", 5), None, 5]), "testNamePatterns": pats,
              "sortTestMethodsUsing": lambda w: w.rng.choice([None, 0, Ob(w), Ob(w)]), **more}
     own = {n: f for n, f in attrs.items() if n in ("errors", *more) or w.rng.random() < .3}
-    x = self_(w, L.TestLoader, own, methods=methods, sets=False)
+    x = self_(w, w.rng.choice([L.TestLoader, Own]), own, methods=methods, sets=False, missing=w.rng.choice([.02, .2]))
     w.sets = [*w.sets, (x, "self.", [lambda w, n=n, f=f: (n, f(w)) for n, f in own.items()])]
     return x
 
@@ -325,7 +337,7 @@ def op_fromModule(w):
     def go():
         with Patch(*patches):
             return run(named)
-    return Left([m], *left), x, NAMES, go
+    return Left([type(x).__name__, m], *left), x, NAMES, go
 
 
 def op_fromName(w):
@@ -343,7 +355,7 @@ def op_fromName(w):
     def run():
         with Patch(*patches):
             return f(x.loadTestsFromName, n)
-    return Left([n], *left), x, NAMES, run
+    return Left([type(x).__name__, n], *left), x, NAMES, run
 
 
 def op_fromNames(w):
@@ -431,7 +443,7 @@ def op_findPath(w):
     def run():
         with Patch(*patches, (L, "type", w.fn("type")), (L, "os", osw(w, basename=lambda w: w.rng.choice(FILES[:9] if w.rng.random() < .8 else FILES), splitext=ends, isfile=YES(p), isdir=YES(.8), join=lambda w: "/p/a/__init__.py", realpath=lambda w: "/p/a.py"))):
             return f(x._find_test_path, full, pattern)
-    return Left([full, pattern], *left), x, [*NAMES, "_loading_packages"], run
+    return Left([type(x).__name__, full, pattern], *left), x, [*NAMES, "_loading_packages"], run
 
 
 def op_findTests(w):
@@ -452,7 +464,7 @@ def op_findTests(w):
         os_.listdir = w.fn("os.listdir", lambda w: w.rng.choice([words(w), words(w), words(w), (), None, ("b", "a")]))
         with Patch((L, "os", os_)):
             return tuple(f(kept, start, pattern))
-    return Left([start, pattern], *left), x, [*NAMES, "_loading_packages"], run
+    return Left([type(x).__name__, start, pattern], *left), x, [*NAMES, "_loading_packages"], run
 
 
 def sys_path(w):

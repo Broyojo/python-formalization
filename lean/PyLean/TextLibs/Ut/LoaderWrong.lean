@@ -113,27 +113,31 @@ theorem fromTestCase_wrong3 : ¬FromTestCaseL (fun c => do let _ ← isA "issubc
 theorem fromTestCase_wrong4 : ¬FromTestCaseL (fun c => do if (← isA "issubclass" [c, cls "TestSuite"]) = true then raise notSuiteX else if (← isA "inspect.isabstract" [c]) = true then raise TE else fromTestCase c) := fromTestCase_wrong (.obj 1) (tcW [st "test_a"] yes) (by decide +kernel)
 /-- A suite is taken. -/
 theorem fromTestCase_wrong5 : ¬FromTestCaseL (fun c => altered (renamed "issubclass" fun x => { x with fn := cs "None" }) (fromTestCase c)) := fromTestCase_wrong (.obj 1) (by_ [("issubclass", yes)]) (by decide +kernel)
-def FromModuleL (p : V × Option V → M V) : Prop := Obeys (fun a => FromModuleAt a.1 a.2) p
-theorem fromModule_law : FromModuleL fun a => fromModule a.1 a.2 := obeys fun _ _ _ _ => fromModule_iff
-theorem fromModule_wrong {p} (pat w) (d : look loNs (p (.obj 1, pat) w (loS)) ≠ look loNs (fromModule (.obj 1) pat w (loS))) : ¬FromModuleL p := not_obeys (f := fun a : V × Option V => fromModule a.1 a.2) (fun _ _ _ _ => fromModule_iff) loNs _ w (loS) d
+def FromModuleL (p : T → V × Option V → M V) : Prop := ∀ c, Obeys (fun a => FromModuleAt c a.1 a.2) (p c)
+theorem fromModule_law : FromModuleL fun c a => fromModule c a.1 a.2 := fun _ => obeys fun _ _ _ _ => fromModule_iff
+theorem fromModule_wrong {p} (pat w) (s := loS) (d : look loNs (p C1 (.obj 1, pat) w s) ≠ look loNs (fromModule C1 (.obj 1) pat w s)) : ¬FromModuleL p := fun L => not_obeys (f := fun a : V × Option V => fromModule C1 a.1 a.2) (fun _ _ _ _ => fromModule_iff) loNs _ w s d (L C1)
 /-- A module with one name k, whose value is `c`; f is its load_tests, r what each call gives -/
 def moW (c f r : A) (abstr : A := no) : World := suW [("dir", .ok (listV [st "k"])), ("isinstance", yes), ("issubclass", yes), ("inspect.isabstract", abstr), ("self.loadTestsFromTestCase", o 5), ("traceback.format_exc", .ok (st "tb")), ("_FailedTest", o 6), ("()", r)] [("k", c), ("load_tests", f), ("__name__", .ok (st "m"))]
 /-- load_tests is not called. -/
-theorem fromModule_wrong1 : ¬FromModuleL (fun a => do let l ← iterM (← call "dir" [a.1]); let t ← classesOf a.1 l []; callV (← suiteC) [listV t]) := fromModule_wrong none (moW (o 2) (o 3) (o 4)) (by decide +kernel)
+theorem fromModule_wrong1 : ¬FromModuleL (fun c a => do let l ← iterM (← call "dir" [a.1]); let t ← classesOf a.1 l []; callV (← suiteC) [listV t]) := fromModule_wrong none (moW (o 2) (o 3) (o 4)) (d := by decide +kernel)
 /-- The pattern is dropped. -/
-theorem fromModule_wrong2 : ¬FromModuleL (fun a => fromModule a.1 none) := fromModule_wrong (some (st "p*")) (moW (o 2) (o 3) (o 4)) (by decide +kernel)
+theorem fromModule_wrong2 : ¬FromModuleL (fun c a => fromModule c a.1 none) := fromModule_wrong (some (st "p*")) (moW (o 2) (o 3) (o 4)) (d := by decide +kernel)
 /-- The default pattern is that of discover. -/
-theorem fromModule_wrong3 : ¬FromModuleL (fun a => fromModule a.1 (some (dflt a.2 (st "test*.py")))) := fromModule_wrong none (moW (o 2) (o 3) (o 4)) (by decide +kernel)
+theorem fromModule_wrong3 : ¬FromModuleL (fun c a => fromModule c a.1 (some (dflt a.2 (st "test*.py")))) := fromModule_wrong none (moW (o 2) (o 3) (o 4)) (d := by decide +kernel)
 /-- TestCase, which a module may have imported, is loaded. -/
-theorem fromModule_wrong4 : ¬FromModuleL (fun a => do let l ← iterM (← call "dir" [a.1]); let t ← (do let o ← readN a.1 (cs "k"); if l = [] then return [] else do return [← call "self.loadTestsFromTestCase" [o]] : M (List V)); callV (← suiteC) [listV t]) := fromModule_wrong none (moW (.ok (cls "TestCase")) ok (o 4)) (by decide +kernel)
+theorem fromModule_wrong4 : ¬FromModuleL (fun c a => do let l ← iterM (← call "dir" [a.1]); let t ← (do let o ← readN a.1 (cs "k"); if l = [] then return [] else do return [← call "self.loadTestsFromTestCase" [o]] : M (List V)); callV (← suiteC) [listV t]) := fromModule_wrong none (moW (.ok (cls "TestCase")) ok (o 4)) (d := by decide +kernel)
 /-- An abstract class is loaded. -/
-theorem fromModule_wrong5 : ¬FromModuleL (fun a => altered (renamed "inspect.isabstract" fun c => { c with fn := cs "None" }) (fromModule a.1 a.2)) := fromModule_wrong none (moW (o 2) ok (o 4) yes) (by decide +kernel)
+theorem fromModule_wrong5 : ¬FromModuleL (fun c a => altered (renamed "inspect.isabstract" fun c => { c with fn := cs "None" }) (fromModule c a.1 a.2)) := fromModule_wrong none (moW (o 2) ok (o 4) yes) (d := by decide +kernel)
 /-- What load_tests does when the suite was made, and it raises -/
 def ltW : World := ⟨fun c s => if c.fn = cs "()" ∧ c.args.head? = some (.obj 3) then (.error RT, s.attrs) else (moW (o 2) (o 3) (o 4)).run c s, fun _ _ => ([], none)⟩
 /-- The text of a failed load_tests is not kept in errors. -/
-theorem fromModule_wrong6 : ¬FromModuleL (fun a => do let r ← fromModule a.1 a.2; setIn "self.errors" (V.list []); return r) := fromModule_wrong none ltW (by decide +kernel)
+theorem fromModule_wrong6 : ¬FromModuleL (fun c a => do let r ← fromModule c a.1 a.2; setIn "self.errors" (V.list []); return r) := fromModule_wrong none ltW (d := by decide +kernel)
 /-- An exception of load_tests goes on. -/
-theorem fromModule_wrong7 : ¬FromModuleL (fun a => do let r ← fromModule a.1 a.2; if (← sf (cs "TestLoader") "errors") = named 0 [] then return r else raise RT) := fromModule_wrong none ltW (by decide +kernel)
+theorem fromModule_wrong7 : ¬FromModuleL (fun c a => do let r ← fromModule c a.1 a.2; if (← sf c "errors") = named 0 [] then return r else raise RT) := fromModule_wrong none ltW (d := by decide +kernel)
+/-- The error for a loader without `errors` names TestLoader, whatever the class of self is. -/
+theorem fromModule_wrong8 : ¬FromModuleL (fun _ a => fromModule (cs "TestLoader") a.1 a.2) := fromModule_wrong none ltW ab (d := by decide +kernel)
+/-- A tuple under the name errors is made to a longer one. -/
+theorem fromModule_wrong9 : ¬FromModuleL (fun c a => do let r ← tryE (fromModule c a.1 a.2) ["AttributeError"]; match r with | .inr v => return v | .inl _ => do setIn "self.errors" (V.list [st "tb"]); return .obj 4) := fromModule_wrong none ltW (have_ [("self.errors", .nil)]) (d := by decide +kernel)
 
 /-! ### The names of the tests of a class -/
 def TestNamesL (p : V → M V) : Prop := Obeys TestNamesAt p

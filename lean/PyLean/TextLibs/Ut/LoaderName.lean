@@ -70,7 +70,7 @@ theorem split_iff {t l} : IsSplit t l ↔ l = splitDots t := by
 
 /-! ### The import of the longest beginning that is a module -/
 /-- r is the name but for its last part p, from the end; e the last test and text for what failed. The left answer is what loadTestsFromName gives at once. -/
-def importFrom : List T → V × V → M (V ⊕ V × V × V)
+def importFrom (c : T) : List T → V × V → M (V ⊕ V × V × V)
   | [], e => return .inr (.none, e)
   | p :: r, e => do
     match ← tryE (call "__import__" [.str (joinT [46] (r.reverse ++ [p]))]) ["ImportError"] with
@@ -78,12 +78,12 @@ def importFrom : List T → V × V → M (V ⊕ V × V × V)
     | .inl x => do
       let sc ← suiteC
       let e ← mkImport (.str p) sc (excObj x)
-      if r = [] then do addErr e.2; return .inl e.1 else importFrom r e
-def ImportFrom (w : World) (y : R V) (H : V → S → Prop) (K : V → V × V → S → Prop) : List T → V × V → S → Prop
+      if r = [] then do addErr c e.2; return .inl e.1 else importFrom c r e
+def ImportFrom (c : T) (w : World) (y : R V) (H : V → S → Prop) (K : V → V × V → S → Prop) : List T → V × V → S → Prop
   | [], e, s => K .none e s
   | p :: r, e, s => Or (w.ask "__import__" [.str (joinT [46] (r.reverse ++ [p]))] s) ["ImportError"] y (fun x s => SuiteC s fun sc => MkImport (.str p) sc (excObj x) w s y fun e s =>
-      (r = [] → AddErr e.2 s y fun s => H e.1 s) ∧ (¬r = [] → ImportFrom w y H K r e s)) fun m s => K m e s
-theorem importFrom_iff {w} {y : R V} {H K} {k : V ⊕ V × V × V → S → R V} (h1 : ∀ v s, H v s ↔ y = k (.inl v) s) (h : ∀ m e s, K m e s ↔ y = k (.inr (m, e)) s) : ∀ {l e s}, ImportFrom w y H K l e s ↔ y = Then (importFrom l e w s) k
+      (r = [] → AddErr c e.2 w s y fun s => H e.1 s) ∧ (¬r = [] → ImportFrom c w y H K r e s)) fun m s => K m e s
+theorem importFrom_iff {c w} {y : R V} {H K} {k : V ⊕ V × V × V → S → R V} (h1 : ∀ v s, H v s ↔ y = k (.inl v) s) (h : ∀ m e s, K m e s ↔ y = k (.inr (m, e)) s) : ∀ {l e s}, ImportFrom c w y H K l e s ↔ y = Then (importFrom c l e w s) k
   | [], _, _ => h _ _ _
   | p :: r, _, _ => by
     unfold ImportFrom importFrom; rw [bind_run, then_then, tryE_run]
@@ -93,19 +93,19 @@ theorem importFrom_iff {w} {y : R V} {H K} {k : V ⊕ V × V × V → S → R V}
 
 /-! ### The way along the attributes -/
 def pathText (f : T) : V := .str (cs "Failed to access attribute:\n" ++ f)
-def walk : List T → Option V → V → V × V → M (V ⊕ Option V × V)
+def walk (c : T) : List T → Option V → V → V × V → M (V ⊕ Option V × V)
   | [], pa, o, _ => return .inr (pa, o)
   | p :: l, _, o, e => do
     match ← tryE (readN o p) ["AttributeError"] with
-    | .inr q => walk l (some o) q e
+    | .inr q => walk c l (some o) q e
     | .inl x => do
       let path ← getOr o "__path__" .none
-      if ¬path = .none ∧ ¬e.1 = .none then do addErr e.2; return .inl e.1
+      if ¬path = .none ∧ ¬e.1 = .none then do addErr c e.2; return .inl e.1
       else do
         let sc ← suiteC
         let f ← strM (← call "traceback.format_exc" [excObj x])
         let r ← mkTest (.str p) (excObj x) sc (pathText f)
-        addErr r.2
+        addErr c r.2
         return .inl r.1
 /-- What reading an attribute gives, and what an AttributeError of it does -/
 def TriedRead (o : V) (t : T) (w : World) (s : S) (y : R V) (H : X → S → Prop) (K : V → S → Prop) : Prop := (plain o = true → H (noAttrT o t) s) ∧ (¬plain o = true → Or (w.ask "getattr" [o, .str t] s) ["AttributeError"] y H K)
@@ -114,12 +114,12 @@ theorem triedRead_iff {o t w s} {y : R V} {H K} {k : X ⊕ V → S → R V} (h1 
   by_cases hp : plain o = true
   · rw [if_pos hp]; exact ⟨fun l => (h1 _ _).1 (l.1 hp), fun l => ⟨fun _ => (h1 _ _).2 l, fun q => absurd hp q⟩⟩
   · rw [if_neg hp]; exact Iff.trans ⟨fun l => l.2 hp, fun l => ⟨fun q => absurd q hp, fun _ => l⟩⟩ (or_iff h1 h)
-def Walk (w : World) (y : R V) (H : V → S → Prop) (K : Option V → V → S → Prop) : List T → Option V → V → V × V → S → Prop
+def Walk (c : T) (w : World) (y : R V) (H : V → S → Prop) (K : Option V → V → S → Prop) : List T → Option V → V → V × V → S → Prop
   | [], pa, o, _, s => K pa o s
-  | p :: l, _, o, e, s => TriedRead o p w s y (fun x s => GetOr o "__path__" .none w s y fun path s => (¬path = .none ∧ ¬e.1 = .none → AddErr e.2 s y fun s => H e.1 s) ∧
-      (¬(¬path = .none ∧ ¬e.1 = .none) → SuiteC s fun sc => On (w.ask "traceback.format_exc" [excObj x] s) y fun f s => Str f w s y fun f s => MkTest (.str p) (excObj x) sc (.str (cs "Failed to access attribute:\n" ++ f)) w s y fun r s => AddErr r.2 s y fun s => H r.1 s))
-    fun q s => Walk w y H K l (some o) q e s
-theorem walk_iff {w} {y : R V} {H K} {k : V ⊕ Option V × V → S → R V} (h1 : ∀ v s, H v s ↔ y = k (.inl v) s) (h : ∀ p o s, K p o s ↔ y = k (.inr (p, o)) s) : ∀ {l pa o e s}, Walk w y H K l pa o e s ↔ y = Then (walk l pa o e w s) k
+  | p :: l, _, o, e, s => TriedRead o p w s y (fun x s => GetOr o "__path__" .none w s y fun path s => (¬path = .none ∧ ¬e.1 = .none → AddErr c e.2 w s y fun s => H e.1 s) ∧
+      (¬(¬path = .none ∧ ¬e.1 = .none) → SuiteC s fun sc => On (w.ask "traceback.format_exc" [excObj x] s) y fun f s => Str f w s y fun f s => MkTest (.str p) (excObj x) sc (.str (cs "Failed to access attribute:\n" ++ f)) w s y fun r s => AddErr c r.2 w s y fun s => H r.1 s))
+    fun q s => Walk c w y H K l (some o) q e s
+theorem walk_iff {c w} {y : R V} {H K} {k : V ⊕ Option V × V → S → R V} (h1 : ∀ v s, H v s ↔ y = k (.inl v) s) (h : ∀ p o s, K p o s ↔ y = k (.inr (p, o)) s) : ∀ {l pa o e s}, Walk c w y H K l pa o e s ↔ y = Then (walk c l pa o e w s) k
   | [], _, _, _, _ => h _ _ _
   | p :: l, _, _, _, _ => by
     unfold Walk walk; rw [bind_run, then_then]
@@ -184,26 +184,26 @@ theorem resolve_iff {l p o w s y} : Resolve l p o w s y ↔ y = resolve l p o w 
   unfold Resolve resolve; simp only [bind_run, ite_run, pure_run]
   exact isA_iff fun _ _ => if_iff Iff.rfl (testClass_iff fun _ _ => if_iff Iff.rfl (isMethod_iff fun _ _ => if_iff methodTest_iff (isA_iff fun _ _ => if_iff Iff.rfl made_iff)))
 /-- The parts l are looked for from the object m on. -/
-def along (l : List T) (m : V) (e : V × V) : M V := do match ← walk l none m e with | .inl r => return r | .inr (pa, o) => resolve (l.getLastD []) pa o
-def Along (l : List T) (m : V) (e : V × V) (w : World) (s : S) (y : R V) : Prop := Walk w y (fun r s => y = (.ok r, s)) (fun pa o s => Resolve (l.getLastD []) pa o w s y) l none m e s
-theorem along_iff {l m e w s y} : Along l m e w s y ↔ y = along l m e w s := by unfold Along along; rw [bind_run]; exact walk_iff (k := fun a s => (match a with | .inl r => pure r | .inr (pa, o) => resolve (l.getLastD []) pa o : M V) w s) (fun _ _ => Iff.rfl) fun _ _ _ => resolve_iff
-def fromName (name : V) (module : Option V) : M V := match name with
+def along (c : T) (l : List T) (m : V) (e : V × V) : M V := do match ← walk c l none m e with | .inl r => return r | .inr (pa, o) => resolve (l.getLastD []) pa o
+def Along (c : T) (l : List T) (m : V) (e : V × V) (w : World) (s : S) (y : R V) : Prop := Walk c w y (fun r s => y = (.ok r, s)) (fun pa o s => Resolve (l.getLastD []) pa o w s y) l none m e s
+theorem along_iff {c l m e w s y} : Along c l m e w s y ↔ y = along c l m e w s := by unfold Along along; rw [bind_run]; exact walk_iff (k := fun a s => (match a with | .inl r => pure r | .inr (pa, o) => resolve (l.getLastD []) pa o : M V) w s) (fun _ _ => Iff.rfl) fun _ _ _ => resolve_iff
+def fromName (c : T) (name : V) (module : Option V) : M V := match name with
   | .str t =>
     if dflt module .none = .none then do
-      match ← importFrom (splitDots t).reverse (.none, .none) with
+      match ← importFrom c (splitDots t).reverse (.none, .none) with
       | .inl r => return r
-      | .inr (m, e) => along ((splitDots t).drop 1) m e
-    else along (splitDots t) (dflt module .none) (.none, .none)
+      | .inr (m, e) => along c ((splitDots t).drop 1) m e
+    else along c (splitDots t) (dflt module .none) (.none, .none)
   | v => if plain v = true then raise (noAttrOf v "split") else raise badShape
-def FromNameAt (name : V) (module : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ m, Arg module .none m → match name with
-  | .str t => ∀ l, IsSplit t l → (m = .none → ImportFrom w y (fun r s => y = (.ok r, s)) (fun m e s => Along (l.drop 1) m e w s y) l.reverse (.none, .none) s) ∧ (¬m = .none → Along l m (.none, .none) w s y)
+def FromNameAt (c : T) (name : V) (module : Option V) (w : World) (s : S) (y : R V) : Prop := ∀ m, Arg module .none m → match name with
+  | .str t => ∀ l, IsSplit t l → (m = .none → ImportFrom c w y (fun r s => y = (.ok r, s)) (fun m e s => Along c (l.drop 1) m e w s y) l.reverse (.none, .none) s) ∧ (¬m = .none → Along c l m (.none, .none) w s y)
   | v => (plain v = true → y = (.error (noAttrOf v "split"), s)) ∧ (¬plain v = true → y = (.error badShape, s))
-theorem fromName_iff {n m w s y} : FromNameAt n m w s y ↔ y = fromName n m w s := by
+theorem fromName_iff {c n m w s y} : FromNameAt c n m w s y ↔ y = fromName c n m w s := by
   unfold FromNameAt fromName; refine (one_iff fun _ => arg_iff).trans ?_
   split
   · refine (one_iff fun _ => split_iff).trans ?_
     rw [ite_run]; refine if_iff ?_ along_iff
-    rename_i t; rw [bind_run]; exact importFrom_iff (k := fun a s => (match a with | .inl r => pure r | .inr (m, e) => along ((splitDots t).drop 1) m e : M V) w s) (fun _ _ => Iff.rfl) fun _ _ _ => along_iff
+    rename_i t; rw [bind_run]; exact importFrom_iff (k := fun a s => (match a with | .inl r => pure r | .inr (m, e) => along c ((splitDots t).drop 1) m e : M V) w s) (fun _ _ => Iff.rfl) fun _ _ _ => along_iff
   · rename_i h; cases n with
     | str t => exact absurd rfl (h t)
     | _ => rw [ite_run]; exact if_iff Iff.rfl Iff.rfl

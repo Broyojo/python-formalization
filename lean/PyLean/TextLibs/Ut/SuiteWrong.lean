@@ -88,24 +88,40 @@ theorem countTests_wrong2 : ¬CountTestsL (fun c => do let _ ← countTests c; r
 theorem countTests_wrong3 : ¬CountTestsL (fun c => do let n ← sf c "_removed_tests"; let l ← iterM me; if .none ∈ l then raise (noAttrOf .none "countTestCases") else countAll' l n) := countTests_wrong ctW (suS []) (by decide +kernel)
 def AddTestL (p : T × V → M V) : Prop := Obeys (fun a => AddTestAt a.1 a.2) p
 theorem addTest_law : AddTestL fun a => addTestS a.1 a.2 := obeys fun _ _ _ _ => addTestS_iff
-theorem addTest_wrong {p} (w) (d : look suNs (p (C1, .obj 1) w (suS [])) ≠ look suNs (addTestS C1 (.obj 1) w (suS []))) : ¬AddTestL p := not_obeys (f := fun a : T × V => addTestS a.1 a.2) (fun _ _ _ _ => addTestS_iff) suNs _ w (suS []) d
+theorem addTest_wrong {p} (w) (s := suS []) (d : look suNs (p (C1, .obj 1) w s) ≠ look suNs (addTestS C1 (.obj 1) w s)) : ¬AddTestL p := not_obeys (f := fun a : T × V => addTestS a.1 a.2) (fun _ _ _ _ => addTestS_iff) suNs _ w s d
 /-- Anything is added. -/
-theorem addTest_wrong1 : ¬AddTestL (fun a => do appendTo "self._tests" (noField a.1 "_tests") a.2; return .none) := addTest_wrong w0 (by decide +kernel)
+theorem addTest_wrong1 : ¬AddTestL (fun a => do appendTo "self._tests" (noField a.1 "_tests") a.2; return .none) := addTest_wrong w0 (d := by decide +kernel)
 /-- A class of tests is made to a test. -/
-theorem addTest_wrong2 : ¬AddTestL (fun a => do let r ← tryE (addTestS a.1 a.2) ["TypeError"]; match r with | .inr v => return v | .inl _ => do appendTo "self._tests" (noField a.1 "_tests") (← callV a.2); return .none) := addTest_wrong (tell [yes, yes, yes]) (by decide +kernel)
+theorem addTest_wrong2 : ¬AddTestL (fun a => do let r ← tryE (addTestS a.1 a.2) ["TypeError"]; match r with | .inr v => return v | .inl _ => do appendTo "self._tests" (noField a.1 "_tests") (← callV a.2); return .none) := addTest_wrong (tell [yes, yes, yes]) (d := by decide +kernel)
 /-- Every class is refused, also one that is no TestCase. -/
-theorem addTest_wrong3 : ¬AddTestL (fun a => do if (← truthM (← call "callable" [a.2])) = true then do if (← truthM (← call "isinstance" [a.2, cls "type"])) = true then raise notInstanceX else do appendTo "self._tests" (noField a.1 "_tests") a.2; return .none else raise notInstanceX) := addTest_wrong (tell [yes, yes, no]) (by decide +kernel)
+theorem addTest_wrong3 : ¬AddTestL (fun a => do if (← truthM (← call "callable" [a.2])) = true then do if (← truthM (← call "isinstance" [a.2, cls "type"])) = true then raise notInstanceX else do appendTo "self._tests" (noField a.1 "_tests") a.2; return .none else raise notInstanceX) := addTest_wrong (tell [yes, yes, no]) (d := by decide +kernel)
 /-- The test is looked at, but the list is empty afterwards. -/
-theorem addTest_wrong4 : ¬AddTestL (fun a => do let r ← addTestS a.1 a.2; setIn "self._tests" (V.list []); return r) := addTest_wrong (tell [yes, no]) (by decide +kernel)
-def AddTestsL (p : V → M V) : Prop := Obeys AddTestsAt p
-theorem addTests_law : AddTestsL addTests := obeys fun _ _ _ _ => addTests_iff
-theorem addTests_wrong {p} (a w) (d : look suNs (p a w (suS [])) ≠ look suNs (addTests a w (suS []))) : ¬AddTestsL p := not_obeys (At := AddTestsAt) (fun _ _ _ _ => addTests_iff) suNs a w (suS []) d
+theorem addTest_wrong4 : ¬AddTestL (fun a => do let r ← addTestS a.1 a.2; setIn "self._tests" (V.list []); return r) := addTest_wrong (tell [yes, no]) (d := by decide +kernel)
+/-- A tuple is made to a longer one. -/
+theorem addTest_wrong5 : ¬AddTestL (fun a => do let r ← tryE (addTestS a.1 a.2) ["AttributeError"]; match r with | .inr v => return v | .inl _ => do set "self._tests" (V.list [a.2]); return .none) := addTest_wrong (tell [yes, no]) (have_ [("self._tests", .nil)]) (d := by decide +kernel)
+/-- An object with an append of its own is not asked for it. -/
+theorem addTest_wrong6 : ¬AddTestL (fun a => do let r ← addTestS a.1 a.2; set "self._tests" (V.list [a.2]); return r) := addTest_wrong (tell [yes, no, o 9]) (have_ [("self._tests", .obj 3)]) (d := by decide +kernel)
+def AddTestsL (tests : V) (p : Nat → World → S → Option (R V)) : Prop := LoopFrom (AddTestsAt tests) .start p
+theorem addTests_law : ∀ tests, AddTestsL tests fun n => loopM (addTestsStep tests) n .start := fun _ => loop_from addTests_iff _
+theorem addTests_wrong {tests} {p : Nat → Ats → World → S → Option (R V)} (n w) (d : (seen suNs (p n .start w (suS []))).isSome = true ∧ (seen suNs (loopM (addTestsStep tests) n .start w (suS []))).isSome = true ∧ seen suNs (p n .start w (suS [])) ≠ seen suNs (loopM (addTestsStep tests) n .start w (suS []))) :
+    ¬AddTestsL tests fun n => p n .start := loop_wrong addTests_iff suNs n .start w (suS []) d
+/-- A program without steps of its own, as one that gives its answer in any number of them -/
+def whole (m : M V) : Nat → Ats → World → S → Option (R V) := fun _ _ w s => some (m w s)
+/-- An iterator that gives obj 7, obj 8 and then fails; addTest may fail too. -/
+def nextW (ends : A) (add : A := ok) : World := ⟨fun c s => (if c.fn = cs "isinstance" then no else if c.fn = cs "iter" then o 5 else if c.fn = cs "self.addTest" then add else match s.log.length with | 2 => o 7 | 4 => o 8 | _ => ends, s.attrs), fun _ _ => ([], none)⟩
+def stopIt : X := builtinX "StopIteration" []
 /-- A text is taken letter by letter. -/
-theorem addTests_wrong1 : ¬AddTestsL (fun t => do eachM (fun t => do let _ ← call "self.addTest" [t]; return ()) (← iterM t); return .none) := addTests_wrong (st "ab") (tell [yes]) (by decide +kernel)
+theorem addTests_wrong1 : ¬AddTestsL (st "ab") fun n => whole (do eachM (fun t => do let _ ← call "self.addTest" [t]; return ()) (← iterM (st "ab")); return .none) n .start := addTests_wrong 9 (tell [yes]) (by decide +kernel)
 /-- The members go to the list without addTest. -/
-theorem addTests_wrong2 : ¬AddTestsL (fun t => do let _ ← call "isinstance" [t, cls "str"]; let l ← iterM t; setIn "self._tests" (V.list l); return .none) := addTests_wrong (V.list [.int 1]) (tell [no]) (by decide +kernel)
+theorem addTests_wrong2 : ¬AddTestsL (V.list [.int 1]) fun n => whole (do let _ ← call "isinstance" [V.list [.int 1], cls "str"]; setIn "self._tests" (V.list [.int 1]); return .none) n .start := addTests_wrong 9 (tell [no]) (by decide +kernel)
 /-- A bad test is passed over. -/
-theorem addTests_wrong3 : ¬AddTestsL (fun t => do let _ ← call "isinstance" [t, cls "str"]; eachM (fun t => do let _ ← quiet (call "self.addTest" [t]); return ()) (← iterM t); return .none) := addTests_wrong (V.list [.int 1]) (tell [no, .error TE]) (by decide +kernel)
+theorem addTests_wrong3 : ¬AddTestsL (V.list [.int 1]) fun n => whole (do let _ ← call "isinstance" [V.list [.int 1], cls "str"]; let _ ← quiet (call "self.addTest" [.int 1]); return .none) n .start := addTests_wrong 9 (tell [no, .error TE]) (by decide +kernel)
+/-- The iterator is read to its end before the first test is added: when it raises, no test is there. -/
+theorem addTests_wrong4 : ¬AddTestsL (.obj 1) fun n => whole (do let _ ← call "isinstance" [.obj 1, cls "str"]; let i ← call "iter" [.obj 1]; let a ← call "next" [i]; let b ← call "next" [i]; let _ ← call "next" [i]; let _ ← call "self.addTest" [a]; let _ ← call "self.addTest" [b]; return .none) n .start := addTests_wrong 9 (nextW (.error RT)) (by decide +kernel)
+/-- An exception of the iterator is its end. -/
+theorem addTests_wrong5 : ¬AddTestsL (.obj 1) fun n => loopM (fun (c : Ats) => match c with | .start => addTestsStep (.obj 1) .start | .items l => addTestsStep (.obj 1) (.items l) | .iter it => do match ← tryE (call "next" [it]) ["Exception"] with | .inl _ => return .inr .none | .inr t => do let _ ← call "self.addTest" [t]; return .inl (.iter it)) n .start := addTests_wrong 9 (nextW (.error RT)) (by decide +kernel)
+/-- A StopIteration of addTest is the end of the tests. -/
+theorem addTests_wrong6 : ¬AddTestsL (.obj 1) fun n => loopM (fun (c : Ats) => match c with | .start => addTestsStep (.obj 1) .start | .items l => addTestsStep (.obj 1) (.items l) | .iter it => do match ← tryE (do let t ← call "next" [it]; call "self.addTest" [t]) ["StopIteration"] with | .inl _ => return .inr .none | .inr _ => return .inl (.iter it)) n .start := addTests_wrong 9 (nextW (.error stopIt) (.error stopIt)) (by decide +kernel)
 def BaseRunL (p : V → M V) : Prop := Obeys BaseRunAt p
 theorem baseRun_law : BaseRunL baseRun := obeys fun _ _ _ _ => baseRun_iff
 theorem baseRun_wrong {p} (w) (d : look suNs (p (.obj 9) w ab) ≠ look suNs (baseRun (.obj 9) w ab)) : ¬BaseRunL p := not_obeys (At := BaseRunAt) (fun _ _ _ _ => baseRun_iff) suNs (.obj 9) w ab d

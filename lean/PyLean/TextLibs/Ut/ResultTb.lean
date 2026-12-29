@@ -145,28 +145,31 @@ theorem tbStep_iff {test} : ∀ w c s y, TbStepAt test w c s y ↔ y = tbStep te
 def tbFrom (e v tb : V) : Cs := (.next, [(e, v, tb)], [v], none)
 
 /-! ### _is_relevant_tb_level, _remove_unittest_tb_frames, __repr__ (:238-259) -/
-/-- The names in g: the keys of a dict, or the members of a tuple when none of them is an object -/
-def namesIn (g : V) : Option (List V) := match g with | .dict _ => itemsU g | g => g.members.bind fun l => if l.all plain = true then some l else none
-def NamesIn (g : V) (l : List V) : Prop := (∃ d, g = .dict d ∧ itemsU g = some l) ∨ (∀ d, g ≠ .dict d) ∧ g.members = some l ∧ ∀ v ∈ l, plain v = true
+/-- The names in g: the keys of a dict, or the members of a list or a tuple; a text has none, and an object is asked. -/
+def namesIn (g : V) : Option (List V) := match g with | .str _ => none | g => itemsU g
+def NamesIn (g : V) (l : List V) : Prop := (∀ t, g ≠ .str t) ∧ itemsU g = some l
 theorem namesIn_iff {g l} : NamesIn g l ↔ namesIn g = some l := by
-  unfold NamesIn namesIn
-  cases g with
-  | dict d => exact ⟨fun h => h.elim (fun ⟨_, _, h⟩ => h) (fun h => absurd rfl (h.1 d)), fun h => .inl ⟨d, rfl, h⟩⟩
-  | _ => simp only [reduceCtorEq, false_and, exists_false, false_or, ne_eq, not_false_eq_true, implies_true, true_and, Option.bind_eq_some_iff, Option.ite_none_right_eq_some, List.all_eq_true, Option.some.injEq]; exact ⟨fun h => ⟨l, h.1, h.2, rfl⟩, fun ⟨_, a, b, c⟩ => by subst c; exact ⟨a, b⟩⟩
+  unfold NamesIn namesIn; cases g <;> simp
+/-- The search for '__unittest' stops at this text, and at an object. -/
+def stopsU (v : V) : Bool := decide (v = st "__unittest") || asked v
 /-- `'__unittest' in g` -/
 def marked' (g : V) : M V := match namesIn g with
-  | some l => return .bool (decide (st "__unittest" ∈ l))
+  | some l => match l.find? stopsU with | some v => if v = st "__unittest" then return .bool true else do return .bool (← truthM (← call "in" [st "__unittest", g])) | none => return .bool false
   | none => do return .bool (← inM (st "__unittest") g)
 def isRelevant (tb : V) : M V := do marked' (← readP (← readP tb "tb_frame") "f_globals")
 def IsRelevantAt (tb : V) (w : World) (s : S) (y : R V) : Prop := ReadP tb "tb_frame" w s y fun f s => ReadP f "f_globals" w s y fun g s =>
-  (∀ l, NamesIn g l → (st "__unittest" ∈ l → y = (.ok (.bool true), s)) ∧ (¬st "__unittest" ∈ l → y = (.ok (.bool false), s))) ∧ ((¬∃ l, NamesIn g l) → InAt (st "__unittest") g w s y fun b s => y = (.ok (.bool b), s))
+  (∀ l, NamesIn g l → FirstIn stopsU l (fun v => (v = st "__unittest" → y = (.ok (.bool true), s)) ∧ (¬v = st "__unittest" → AskIn (st "__unittest") g w s y fun b s => y = (.ok (.bool b), s))) (y = (.ok (.bool false), s))) ∧ ((¬∃ l, NamesIn g l) → InAt (st "__unittest") g w s y fun b s => y = (.ok (.bool b), s))
 theorem isRelevant_iff {tb w s y} : IsRelevantAt tb w s y ↔ y = isRelevant tb w s := by
   unfold IsRelevantAt isRelevant; simp only [bind_run]
   refine readP_iff fun _ _ => readP_iff fun g s => ?_
   unfold marked'; simp only [namesIn_iff]
   cases namesIn g with
   | none => exact ⟨fun l => (in_iff fun _ _ => Iff.rfl).1 (l.2 fun ⟨_, q⟩ => by cases q), fun l => ⟨fun _ q => (by cases q), fun _ => (in_iff fun _ _ => Iff.rfl).2 l⟩⟩
-  | some m => exact ⟨fun l => bool_ans.1 (l.1 m rfl), fun l => ⟨fun _ q => (by cases q; exact bool_ans.2 l), fun q => absurd ⟨m, rfl⟩ q⟩⟩
+  | some m =>
+    refine Iff.trans ⟨fun l => l.1 m rfl, fun l => ⟨fun _ q => (by cases q; exact l), fun q => absurd ⟨m, rfl⟩ q⟩⟩ ?_
+    rw [firstIn_iff]; dsimp only; cases m.find? stopsU with
+    | none => exact Iff.rfl
+    | some v => dsimp only; rw [ite_run]; refine if_iff Iff.rfl ?_; simp only [bind_run]; exact on_iff fun _ _ => truth_iff fun _ _ => Iff.rfl
 /-- One turn of `while tb and not self._is_relevant_tb_level(tb): prev = tb; tb = tb.tb_next`, with the end; the state is (prev, tb). -/
 def cutStep : V × V → M (V × V ⊕ V)
   | (prev, tb) => do

@@ -199,6 +199,7 @@ def ropRest (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "isRelevant", [_, a] => return isRelevant a
   | "removeFrames", [_, a] => return total (loopM cutStep 999 (.none, a))
   | "interruptInit", [a] => return interruptInit a
+  | "ignoring", [a, b] => return ignoringRun a b
   | "interruptCall", [.str c, a, b] => return interruptCall c a b
   | "registerResult", [a] => return registerResult a
   | "removeResult", [a] => return removeResult a
@@ -216,7 +217,7 @@ def ropSuite (j : Json) (s : String) (args : List V) : Except String (M V) := ma
   | "baseIter", [.str c] => return baseIter c
   | "countTests", [.str c] => return countTests c
   | "addTest", [.str c, t] => return addTestS c t
-  | "addTests", [_, t] => return addTests t
+  | "addTests", [_, t] => return total (loopM (addTestsStep t) 999 .start)
   | "baseRun", [_, r] => return baseRun r
   | "removeTest", [.str c, .int i] => return removeTest c i
   | "baseCall", [_, a, k] => return baseCall (mem' a) (names' k)
@@ -251,15 +252,15 @@ def ropLoader (j : Json) (s : String) (args : List V) : Except String (M V) := m
   | "nameOfPath", [p] => return nameOfPath p
   | "moduleFrom", [n] => return moduleFrom n
   | "matchPath", [a, b, c] => return matchPath a b c
-  | "findPath", [f, p] => do match ← left j with | [n] => return findPath f p n | _ => throw s
-  | "findTests", [f, p] => do match ← left j with | [n] => return findTests f p n | _ => throw s
+  | "findPath", [.str c, f, p] => do match ← left j with | [n] => return findPath c f p n | _ => throw s
+  | "findTests", [.str c, f, p] => do match ← left j with | [n] => return findTests c f p n | _ => throw s
   | "discover", [a] => do match ← left j with | [p, t] => return discover a p t | _ => throw s
   | "validName", [.str t] => return (return .bool (validName t))
   | "loaderInit", _ => return loaderInit
   | "fromTestCase", [c] => return fromTestCase c
-  | "fromModule", [m] => do match ← left j with | [p] => return fromModule m p | _ => throw s
+  | "fromModule", [.str c, m] => do match ← left j with | [p] => return fromModule c m p | _ => throw s
   | "testNames", [c] => return testNames c
-  | "fromName", [n] => do match ← left j with | [m] => return fromName n m | _ => throw s
+  | "fromName", [.str c, n] => do match ← left j with | [m] => return fromName c n m | _ => throw s
   | "fromNames", [n] => do match ← left j with | [m] => return fromNames n m | _ => throw s
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do

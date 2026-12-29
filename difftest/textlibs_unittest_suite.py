@@ -165,8 +165,33 @@ op_baseRepr = base("__repr__", some(0), asks, iter=words)
 op_countTests = base("countTestCases", some(0))
 
 
+class Lazy(Ob):
+    """It is asked for an iterator, and this for one test after the other"""
+
+    def __iter__(self):
+        return self.w.call("iter", (self,), {}, Turns, [TypeError])
+
+
+class Turns(Ob):
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        old, self.w.bad = self.w.bad, self.w.rng.choice([.2, .4])
+        try:
+            return self.w.call("next", (self,), {}, lambda w: w.some(), [StopIteration, StopIteration, StopIteration, U.Stop2, ValueError])
+        finally:
+            self.w.bad = old
+
+
+def adds(w):
+    """A list, or something else in its place: only an object has an append then"""
+    return w.rng.choice([ours(w), ours(w), ours(w), ours(w), (), (w.some(),), "ab", None, 5, {}, Ob(w, {"append": method}), Ob(w, {"append": method})])
+
+
 def op_addTest(w):
-    x = suite(w, _tests=ours)
+    bad(w, 0, .05, .2)
+    x = suite(w, _tests=adds)
     a = w.some()
 
     def run():
@@ -184,7 +209,7 @@ def op_baseIter(w):
     return ["BaseTestSuite"], x, NAMES, run
 
 
-op_addTests = base("addTests", lambda w: [w.rng.choice([words(w), words(w), None, 5, "ab", {}, lis(w, 1, None), Ob(w)])], lambda w: [(S, "isinstance", w.fn("isinstance", lambda w: w.rng.random() < .1))], methods={"addTest": None})
+op_addTests = base("addTests", lambda w: [w.rng.choice([words(w), words(w), None, 5, "ab", {}, {"a": 1, 5: 2}, lis(w, 1, None), *[Lazy(w)] * 5])], lambda w: [(S, "isinstance", w.fn("isinstance", lambda w: w.rng.random() < .1))], methods={"addTest": None})
 
 
 def op_baseEq(w):
