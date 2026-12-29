@@ -8,7 +8,7 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Pd.Os
 open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
 
-def pS : S := have_ [("subprocess.PIPE", .int (-1)), ("os.name", st "posix"), ("self._stream", .obj 1), ("self._proc", .obj 2)]
+def pS : S := have_ [("os.PathLike", .obj 7), ("subprocess.PIPE", .int (-1)), ("os.name", st "posix"), ("self._stream", .obj 1), ("self._proc", .obj 2)]
 def pNs : List String := ["self._stream", "self._proc"]
 theorem popen_wrong {p} (m b w) (d : look pNs (p (st "ls") m b w pS) ≠ look pNs (popenA (st "ls") m b w pS)) : ¬PopenLaw p := fun L => off pNs (popen_iff.1 (L _ m b _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) w pS)) d
 /-- The default mode is w. -/
@@ -21,6 +21,11 @@ theorem popen_wrong3 : ¬PopenLaw (fun c m b => altered (renamed "subprocess.Pop
 theorem popen_wrong4 : ¬PopenLaw (fun c m b => popenA c m (if b = some (.int 0) then none else b)) := popen_wrong none (some (.int 0)) (tell [o 8, o 9, o 10]) (by decide +kernel)
 /-- The other end of the pipe is given for w. -/
 theorem popen_wrong5 : ¬PopenLaw (fun c m b => altered (renamed "getattr" fun c => { c with args := c.args.take 1 ++ [st "stdout"] }) (popenA c m b)) := popen_wrong (some (st "w")) none (tell [o 8, o 9, o 10]) (by decide +kernel)
+/-- Only the class str itself is taken for a command (`type(cmd) is not str`). -/
+theorem popen_wrong6 : ¬PopenLaw (fun c m b => if isStr c = true then popenA c m b else do let t ← typeStr c; raise (typeX (cs "invalid cmd type (" ++ (t ++ cs ", expected string)")))) := fun L =>
+  off pNs (popen_iff.1 (L (.obj 3) none none _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (tell [yes, o 9, o 10]) pS)) (by decide +kernel)
+/-- The mode is put in a tuple of its own (`% (mode,)`). -/
+theorem popen_wrong7 : ¬PopenLaw (fun c m b => tryX (popenA c m b) ["TypeError"] fun _ => raise (builtinX "ValueError" [] (cs "invalid mode ()"))) := popen_wrong (some (Dt.tupleV [])) none (tell []) (by decide +kernel)
 theorem wrapInit_wrong {p : V → V → M V} (d : look pNs (p (.obj 5) (.obj 6) (tell []) pS) ≠ look pNs (wrapInit (.obj 5) (.obj 6) (tell []) pS)) : ¬WrapInitLaw p := fun L => by
   obtain ⟨s', e, l, h1, h2, _⟩ := L (.obj 5) (.obj 6) (tell []) pS
   apply d; rw [e]; unfold look; simp only [pNs, List.map_cons, List.map_nil, l, h1, h2]; rfl
@@ -69,13 +74,15 @@ theorem wrapIter_wrong2 : ¬WrapIterLaw (do call "readlines" [← streamM]) := w
 theorem wrapIter_wrong3 : ¬WrapIterLaw (streamM) := wrapIter_wrong (tell [o 8]) (by decide +kernel)
 theorem fdopen_wrong {p} (f m e w) (d : look pNs (p f m none e [] [] w pS) ≠ look pNs (fdopenA f m none e [] [] w pS)) : ¬FdopenLaw p := fun L => off pNs (fdopen_iff.1 (L f m none e [] [] _ _ _ (arg_iff.2 rfl) (arg_iff.2 rfl) (arg_iff.2 rfl) w pS)) d
 /-- A path is taken too. -/
-theorem fdopen_wrong1 : ¬FdopenLaw (fun f m b e a k => if isInt f = true then fdopenA f m b e a k else fdopenA (.int 0) m b e a k) := fdopen_wrong (st "f") none none (tell [tx "utf-8", o 8]) (by decide +kernel)
+theorem fdopen_wrong1 : ¬FdopenLaw (fun f m b e a k => if isStr f = true then fdopenA (.int 0) m b e a k else fdopenA f m b e a k) := fdopen_wrong (st "f") none none (tell [tx "utf-8", o 8]) (by decide +kernel)
 /-- The encoding goes on as it is. -/
 theorem fdopen_wrong2 : ¬FdopenLaw (fun f m b e a k => call "io.open" ([f, dflt m (st "r"), dflt b (.int (-1)), dflt e .none] ++ a) k) := fdopen_wrong (.int 3) none none (tell [tx "utf-8", o 8]) (by decide +kernel)
 /-- The encoding is asked for in binary mode too. -/
 theorem fdopen_wrong3 : ¬FdopenLaw (fun f m b e a k => do let e ← call "io.text_encoding" [dflt e .none]; call "io.open" ([f, dflt m (st "r"), dflt b (.int (-1)), e] ++ a) k) := fdopen_wrong (.int 3) (some (st "rb")) none (tell [tx "utf-8", o 8]) (by decide +kernel)
 /-- The buffer is dropped. -/
 theorem fdopen_wrong4 : ¬FdopenLaw (fun f m b e a k => altered (renamed "io.open" fun c => { c with args := c.args.take 2 ++ c.args.drop 3 }) (fdopenA f m b e a k)) := fdopen_wrong (.int 3) none none (tell [tx "utf-8", o 8]) (by decide +kernel)
+/-- Only int and bool themselves are taken for a number (`type(fd) not in (int, bool)`). -/
+theorem fdopen_wrong5 : ¬FdopenLaw (fun f m b e a k => if isInt f = true then fdopenA f m b e a k else do let t ← typeStr f; raise (typeX (cs "invalid fd type (" ++ (t ++ cs ", expected integer)")))) := fdopen_wrong (.obj 3) none none (tell [yes, tx "utf-8", o 8]) (by decide +kernel)
 theorem pathLikeFspath_wrong {p : V → M V} (d : look pNs (p (.obj 1) (tell []) pS) ≠ look pNs (pathLikeFspath (tell []) pS)) : ¬PathLikeFspathLaw p := fun L => off pNs (L (.obj 1) (tell []) pS) d
 /-- The object is its own path. -/
 theorem pathLikeFspath_wrong1 : ¬PathLikeFspathLaw (fun x => return x) := pathLikeFspath_wrong  (by decide +kernel)
@@ -83,13 +90,19 @@ theorem pathLikeFspath_wrong1 : ¬PathLikeFspathLaw (fun x => return x) := pathL
 theorem pathLikeFspath_wrong2 : ¬PathLikeFspathLaw (fun _ => raise (typeX [])) := pathLikeFspath_wrong  (by decide +kernel)
 /-- NotImplemented is given and not raised as an error. -/
 theorem pathLikeFspath_wrong3 : ¬PathLikeFspathLaw (fun _ => return .meth (cs "NotImplemented")) := pathLikeFspath_wrong  (by decide +kernel)
-theorem subclassHook_wrong {p} (c w) (d : look pNs (p c (.obj 4) w pS) ≠ look pNs (subclassHook c (.obj 4) w pS)) : ¬SubclassHookLaw p := fun L => off pNs (by cases c; exact (L _ _ _).2; exact (L _ _ _).1) d
-/-- Subclasses of PathLike ask in the same way. -/
-theorem subclassHook_wrong1 : ¬SubclassHookLaw (fun _ x => subclassHook true x) := subclassHook_wrong false (tell [yes]) (by decide +kernel)
+/-- os.PathLike is the class 7 in pS. -/
+theorem subclassHook_wrong {p} (c x w) (d : look pNs (p c x w pS) ≠ look pNs (subclassHook c x w pS)) : ¬SubclassHookLaw p := fun L => off pNs (subclassHook_iff.1 (L c x w pS)) d
+def checked (x : V) : M V := call "_check_methods" [x, st "__fspath__"]
+/-- Subclasses of PathLike ask in the same way (`issubclass(cls, PathLike)`). -/
+theorem subclassHook_wrong1 : ¬SubclassHookLaw (fun c x => do if (← call "issubclass" [.obj c, ← nameM "PathLike"]).truth = true then checked x else return .meth (cs "NotImplemented")) := subclassHook_wrong 8 (.obj 4) (tell [yes]) (by decide +kernel)
 /-- The answer for them is False. -/
-theorem subclassHook_wrong2 : ¬SubclassHookLaw (fun c x => if c = true then subclassHook c x else return .bool false) := subclassHook_wrong false (tell [yes]) (by decide +kernel)
+theorem subclassHook_wrong2 : ¬SubclassHookLaw (fun c x => if c = 7 then subclassHook c x else return .bool false) := subclassHook_wrong 8 (.obj 4) (tell [yes]) (by decide +kernel)
 /-- Another method is asked for. -/
-theorem subclassHook_wrong3 : ¬SubclassHookLaw (fun c x => altered (renamed "_check_methods" fun c => { c with args := c.args.take 1 ++ [st "__str__"] }) (subclassHook c x)) := subclassHook_wrong true (tell [yes]) (by decide +kernel)
+theorem subclassHook_wrong3 : ¬SubclassHookLaw (fun c x => altered (renamed "_check_methods" fun c => { c with args := c.args.take 1 ++ [st "__str__"] }) (subclassHook c x)) := subclassHook_wrong 7 (.obj 4) (tell [yes]) (by decide +kernel)
+/-- The other class is compared (`subclass is PathLike`). -/
+theorem subclassHook_wrong4 : ¬SubclassHookLaw (fun _ x => do if x = (← nameM "PathLike") then checked x else return .meth (cs "NotImplemented")) := subclassHook_wrong 7 (.obj 4) (tell [yes]) (by decide +kernel)
+/-- The name of the class is compared (`cls.__name__ == 'PathLike'`), which a subclass can have too. -/
+theorem subclassHook_wrong5 : ¬SubclassHookLaw (fun c x => do if (← call "getattr" [.obj c, st "__name__"]) = st "PathLike" then checked x else return .meth (cs "NotImplemented")) := subclassHook_wrong 8 (.obj 4) (tell [tx "PathLike"]) (by decide +kernel)
 theorem processCpuCount_wrong {p} (w) (d : look pNs (p w pS) ≠ look pNs (processCpuCount w pS)) : ¬ProcessCpuCountLaw p := fun L => off pNs ((on_iff (k := fun a s => w.ask "len" [a] s) fun _ _ => Iff.rfl).1 (L w pS)) d
 /-- All CPUs of the machine are counted. -/
 theorem processCpuCount_wrong1 : ¬ProcessCpuCountLaw (call "cpu_count") := processCpuCount_wrong (tell [o 8, .ok (.int 4)]) (by decide +kernel)

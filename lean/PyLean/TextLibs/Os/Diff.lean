@@ -52,7 +52,7 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := match s
   | "wrapIter", _ => return wrapIter
   | "fdopen", [f, a, k] => do match ← left j, a.members, namesOf k with | [m, b, e], some a, some k => return fdopenA f m b e a k | _, _, _ => throw s
   | "pathLikeFspath", _ => return pathLikeFspath
-  | "subclassHook", [b, c] => return subclassHook b.truth c
+  | "subclassHook", [.obj b, c] => return subclassHook b c
   | "processCpuCount", _ => return processCpuCount
   | "fspath", [x] => return fspathP x
   | "checkBytes", [x] => return checkBytes x

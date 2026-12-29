@@ -162,6 +162,10 @@ def baseOdd (stop late back : Bool) (file args : V) (_ : Option V) : M V := do
   let l ← call "get_exec_path" [env]
   let file ← call "fsencode" [file]
   tryOdd stop late back "execv" [args] file (← listM l) none none
+/-- fsencode is called in the loop itself, so that its StopIteration goes on. -/
+theorem execvpeBase_wrong7 : ¬ExecvpeBaseLaw (baseOdd false false false) := execvpeBase_wrong none (tell [tx "", vl [st "/a"], tx "f", .error (builtinX "StopIteration" [] [])]) (by decide +kernel)
+/-- With no directory and no error the result is None. -/
+theorem execvpeBase_wrong8 : ¬ExecvpeBaseLaw (fun f a e => tryX (execvpeBaseA f a e) ["UnboundLocalError"] fun _ => return .none) := execvpeBase_wrong none (tell [tx "", .ok .nil, tx "f"]) (by decide +kernel)
 /-- A file that cannot be run ends the search. -/
 theorem execvpeBase_wrong1 : ¬ExecvpeBaseLaw (baseOdd true false false) := execvpeBase_wrong none (twoW osE (osE "FileNotFoundError")) (by decide +kernel)
 /-- The last error is the one that is raised. -/

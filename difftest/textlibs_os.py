@@ -23,6 +23,22 @@ SEEN = collections.Counter()
 base_val = P.val
 
 
+class Stop2(StopIteration):
+    pass
+
+
+P.EXC = [*P.EXC, StopIteration, StopIteration, Stop2]
+CLASSES = {}  # classes that are known by a number
+
+
+class Tup(tuple):
+    """A tuple where the difference to a list is seen"""
+
+
+Tup.__name__ = "tuple"
+
+
+
 class Bytes:
     """The class bytes in os.py, as a call"""
     w = None
@@ -46,6 +62,10 @@ def val(x):
         return {"m": "bytes"}
     if x is str or type(x) is Str:
         return {"m": "str"}
+    if isinstance(x, type) and x in CLASSES:
+        return {"o": CLASSES[x]}
+    if type(x) is Tup:
+        return [{"m": "tuple"}, *(val(v) for v in x)]
     if isinstance(x, (list, tuple)):
         return [val(v) for v in x]
     return base_val(x)
@@ -150,7 +170,7 @@ def truth(w):
 
 
 NAMES = ["a", "b", "a/b", "a/b/", "/", "/a", "", ".", "a/.", "é/x", "a//b", "..", "\ud800/b"]
-ERR = [OSError, FileNotFoundError, FileExistsError, FileExistsError, PermissionError, NotADirectoryError]
+ERR = [OSError, FileNotFoundError, FileExistsError, FileExistsError, PermissionError, NotADirectoryError, StopIteration]
 
 
 class Exists(FileExistsError):
@@ -252,7 +272,7 @@ def running(w, f, args, attrs):
     fns = {n: Named(w, n, None, [FileNotFoundError, FileNotFoundError, NotADirectoryError, *ERR]) for n in ("execv", "execve", "execvp", "execvpe", "_execvpe", "_spawnvef", "spawnv", "spawnve", "spawnvp", "spawnvpe") if n != f}
     if f != "get_exec_path":
         fns["get_exec_path"] = w.fn("get_exec_path", lambda w: [r.choice(["/a", "/b", "", None, Q(w)]) for _ in range(r.randrange(5))])
-    fns |= {"fsencode": w.fn("fsencode", thing), "fsdecode": w.fn("fsdecode", lambda w: words(w, "/c")), "fork": w.fn("fork", lambda w: r.choice([0, 0, 40, 40, 40, thing(w)])), "_exit": w.fn("_exit"), "waitpid": w.fn("waitpid", lambda w: (thing(w), thing(w))),
+    fns |= {"fsencode": w.fn("fsencode", thing, [OSError, TypeError, StopIteration, StopIteration, Stop2]), "fsdecode": w.fn("fsdecode", lambda w: words(w, "/c")), "fork": w.fn("fork", lambda w: r.choice([0, 0, 40, 40, 40, thing(w)])), "_exit": w.fn("_exit"), "waitpid": w.fn("waitpid", lambda w: (thing(w), thing(w))),
             "WIFSTOPPED": w.fn("WIFSTOPPED", lambda w: r.random() < .4 if r.random() < .9 else truth(w)), "waitstatus_to_exitcode": w.fn("waitstatus_to_exitcode")}
     attrs += [["os." + n, val(v)] for n, v in names.items() if n != gone]
 
@@ -351,7 +371,7 @@ def environ(w, *over):
 
 class Fn2(Q):
     def __call__(self, *a):
-        return self.w.call("call", (self, *a), {}, shows, [KeyError, TypeError])
+        return self.w.call("call", (self, *a), {}, shows, [KeyError, TypeError, StopIteration, Stop2])
 
 
 def env_op(f, n=0, over=(), run=None):
@@ -426,7 +446,37 @@ class Class(Q):
 
 
 def types_of(w):
-    return lambda v: w.call("type", (v,), {}, Class) if isinstance(v, P.Obj) else type(v)
+    return lambda v: w.call("type", (v,), {}, Class) if isinstance(v, P.Obj) else PLAIN.get(type(v), type(v))
+
+
+def is_of(w):
+    """isinstance, which is a call for an object: that of a subclass is one that gets the answer True"""
+    return lambda v, c: w.call("isinstance", (v, c), {}, lambda w: w.rng.random() < .6) if isinstance(v, P.Obj) else isinstance(v, c)
+
+
+def showing(c):
+    """A list, a dict or bytes, whose repr is a call"""
+    class Shown(c):
+        w = None
+
+        def __repr__(self):
+            return self.w.call("repr", (self,), {}, lambda w: P.word(w.rng))
+    return Shown
+
+
+Lis, Dic, Byt = map(showing, (list, dict, bytes))
+PLAIN = {Tup: tuple, Lis: list, Dic: dict, Byt: bytes}
+
+
+def odd(w):
+    """A tuple, a list, a dict or bytes, with or without a b"""
+    r = w.rng
+    part = lambda: r.choice(["b", "r", "", None, True, 5, 10 ** 30, Mode(w), Mode(w)])
+    x = r.choice([lambda: Tup(part() for _ in range(r.randrange(4))), lambda: Tup(part() for _ in range(r.randrange(4))), lambda: Lis(part() for _ in range(r.randrange(4))),
+                  lambda: Dic((r.choice(["b", "r", None, 5]), 1) for _ in range(r.randrange(3))), lambda: Byt(r.choice([b"", b"r", b"rb"]))])()
+    if type(x) is not Tup:
+        x.w = w
+    return x
 
 
 class Proc(Q):
@@ -437,7 +487,7 @@ class Proc(Q):
         return self.w.call("close", (self,))
 
     def wait(self):
-        return self.w.call("wait", (self,), {}, lambda w: w.rng.choice([0, 0, 0, False, 1, True, -9, 3, 10 ** 30, None, "x", "", Code(w), Code(w)]))
+        return self.w.call("wait", (self,), {}, lambda w: w.rng.choice([0, 0, 0, False, 1, True, -9, 3, 10 ** 30, None, "x", "", Code(w), Code(w), Tup(), Tup([1]), [2], b"x", {}]))
 
 
 class Code(Q):
@@ -452,18 +502,18 @@ class Mode(Shows):
 
 def mode(w):
     r = w.rng
-    return r.choice(["r", "r", "w", "w", "rb", "", "a", "é'b", None, True, 5, Mode(w), Mode(w)])
+    return odd(w) if r.random() < .15 else r.choice(["r", "r", "w", "w", "rb", "", "a", "é'b", None, True, 5, Mode(w), Mode(w)])
 
 
 def op_popen(w):
     r = w.rng
     w.bad = r.choice([0, .05, .2])
-    c = "ls" if r.random() < .85 else thing(w)
+    c = "ls" if r.random() < .75 else odd(w) if r.random() < .3 else thing(w)
     left, go = given(w, "mode", "buffering", some=lambda w, n: mode(w) if n == "mode" else r.choice([-1, 1, 4096, 0, None, False, True, "x", Q(w), Q(w)]))
     pipe = r.choice([-1, -1, Q(w)])
 
     def run():
-        with Patch((O, "type", types_of(w)), (O, "_wrap_close", w.fn("_wrap_close")), (subprocess, "Popen", w.fn("subprocess.Popen", Proc)), (subprocess, "PIPE", pipe)):
+        with Patch((O, "type", types_of(w)), (O, "isinstance", is_of(w)), (O, "_wrap_close", w.fn("_wrap_close")), (subprocess, "Popen", w.fn("subprocess.Popen", Proc)), (subprocess, "PIPE", pipe)):
             return go(O.popen, c)
     return [c], run, [["subprocess.PIPE", val(pipe)]], [None if x is P.LEFT else [x] for x in left]
 
@@ -500,14 +550,14 @@ op_wrapGetattr = wrap_op(lambda w, e, n: e.__getattr__(n), lambda w: w.rng.choic
 def op_fdopen(w):
     r = w.rng
     w.bad = r.choice([0, .05, .2])
-    fd = r.choice([0, 3, -1, True, 10 ** 30]) if r.random() < .8 else thing(w)
+    fd = r.choice([0, 3, -1, True, 10 ** 30]) if r.random() < .7 else odd(w) if r.random() < .3 else thing(w)
     makers = {"mode": mode, "buffering": thing, "encoding": lambda w: r.choice([None, "utf-8", "locale", Q(w)])}
     left, go = given(w, *makers, some=lambda w, n: makers[n](w))
     more = [thing(w) for _ in range(r.randrange(3))] if all(x is not P.LEFT for x in left) and r.random() < .5 else []
     k = {n: thing(w) for n in ("errors", "newline", "closefd", "é") if r.random() < .2} if not more else {}
 
     def run():
-        with Patch((O, "type", types_of(w)), (io, "open", w.fn("io.open")), (io, "text_encoding", w.fn("io.text_encoding"))):
+        with Patch((O, "type", types_of(w)), (O, "isinstance", is_of(w)), (io, "open", w.fn("io.open")), (io, "text_encoding", w.fn("io.text_encoding"))):
             return O.fdopen(fd, *left, *more) if more else go(lambda *a, **kw: O.fdopen(*a, **kw, **k), fd)
     return [fd, more, k], run, [], [None if x is P.LEFT else [x] for x in left]
 
@@ -516,13 +566,26 @@ def op_pathLikeFspath(w):
     return [], lambda: O.PathLike.__fspath__(thing(w)), []
 
 
+CLASSES.update({O.PathLike: 1, type("PathLike", (O.PathLike,), {}): 2, type("Sub", (O.PathLike,), {}): 3, type("PathLike", (), {}): 4, type("int", (), {}): 5})
+
+
 def op_subclassHook(w):
-    same, c = w.rng.random() < .5, thing(w)
+    """The method of the class for any class, where the module has one of them under the name PathLike, or none"""
+    r = w.rng
+    cls, sub = r.choice(list(CLASSES)), r.choice([*CLASSES, thing(w)])
+    has = r.choice([O.PathLike, O.PathLike, O.PathLike, cls, sub, None])
+    real, gone = O.PathLike, r.random() < .03
+    f = real.__dict__["__subclasshook__"].__func__
 
     def run():
-        with Patch((O, "_check_methods", w.fn("_check_methods"))):
-            return (O.PathLike if same else type("Sub", (O.PathLike,), {})).__subclasshook__(c)
-    return [same, c], run, []
+        with Patch((O, "_check_methods", w.fn("_check_methods")), (O, "PathLike", has)):
+            if gone:
+                del O.PathLike
+            try:
+                return f(cls, sub)
+            finally:
+                O.PathLike = real
+    return [cls, sub], run, [] if gone else [["os.PathLike", val(has)]]
 
 
 def op_processCpuCount(w):

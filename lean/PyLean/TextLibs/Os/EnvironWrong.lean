@@ -51,6 +51,11 @@ theorem envIter_wrong1 : ¬EnvIterLaw (do let d ← ea "self._data"; let l ← l
 theorem envIter_wrong2 : ¬EnvIterLaw (do let d ← ea "self._data"; let l ← listM (← call "list" [d]); let l ← l.mapM (through "self.decodekey"); eachP (fun k => call "yield" [k]) l) := envIter_wrong (tell [vl [.obj 8, .obj 9], tx "a", ok, tx "b"]) (by decide +kernel)
 /-- The last key is left out. -/
 theorem envIter_wrong3 : ¬EnvIterLaw (do let d ← ea "self._data"; let l ← listM (← call "list" [d]); eachP (fun k => do let v ← through "self.decodekey" k; call "yield" [v]) l.dropLast) := envIter_wrong (tell [vl [.obj 8, .obj 9], tx "a", ok, tx "b"]) (by decide +kernel)
+def SI : A := .error (builtinX "StopIteration" [] [])
+/-- An iterator class with the same steps, where a StopIteration goes on and ends the loop of the one who asks -/
+theorem envIter_wrong4 : ¬EnvIterLaw envKeys := envIter_wrong (tell [vl [.obj 8, .obj 9], SI]) (by decide +kernel)
+/-- One that is thrown in at the first key goes on too. -/
+theorem envIter_wrong5 : ¬EnvIterLaw envKeys := envIter_wrong (tell [vl [.obj 8, .obj 9], tx "a", SI]) (by decide +kernel)
 theorem envLen_wrong {p} (w) (d : look envNs (p w eS) ≠ look envNs (envLen  w eS)) : ¬EnvLenLaw p := fun L => off envNs (envLen_iff.1 (L w eS)) d
 /-- It is always 0. -/
 theorem envLen_wrong1 : ¬EnvLenLaw (return .int 0) := envLen_wrong (tell [.ok (.int 3)]) (by decide +kernel)
@@ -65,6 +70,10 @@ theorem envRepr_wrong1 : ¬EnvReprLaw (do match ← envRepr with | .str t => ret
 theorem envRepr_wrong2 : ¬EnvReprLaw (fun w s => envRepr w { s with attrs := fun n => if n = cs "self.decodevalue" then s.attrs (cs "self.decodekey") else s.attrs n }) := envRepr_wrong (tell [vl [V.list [.obj 8, .obj 9], V.list [.obj 8, .obj 9]], tx "k", tx "v", tx "l", tx "w"]) (by decide +kernel)
 /-- Only the first item is shown. -/
 theorem envRepr_wrong3 : ¬EnvReprLaw (fun w s => envRepr { w with run := fun c s => if c.fn = cs "items" then (.ok (V.list [V.list [.obj 8, .obj 9]]), s.attrs) else w.run c s } s) := envRepr_wrong (tell [vl [V.list [.obj 8, .obj 9], V.list [.obj 8, .obj 9]], tx "k", tx "v", tx "l", tx "w"]) (by decide +kernel)
+/-- A plain loop over the items: a StopIteration of decodekey goes on. -/
+theorem envRepr_wrong4 : ¬EnvReprLaw (do let d ← ea "self._data"; let l ← listM (← call "items" [d]); reprItems l []) := envRepr_wrong (tell [vl [V.list [.obj 8, .obj 9]], SI]) (by decide +kernel)
+/-- The items are asked for inside of the generator too, so that their StopIteration is a RuntimeError. -/
+theorem envRepr_wrong5 : ¬EnvReprLaw (inGenerator envRepr) := envRepr_wrong (tell [SI]) (by decide +kernel)
 theorem envCopy_wrong {p} (w) (d : look envNs (p w eS) ≠ look envNs (envCopy w eS)) : ¬EnvCopyLaw p := fun L => off envNs (L w eS) d
 /-- It is the same object. -/
 theorem envCopy_wrong1 : ¬EnvCopyLaw (return me) := envCopy_wrong (tell [o 8]) (by decide +kernel)

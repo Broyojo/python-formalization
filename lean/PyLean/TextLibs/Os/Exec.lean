@@ -64,13 +64,13 @@ theorem orName_iff {a : V} {n : String} {w s x} : ((a = .none → OfName s n x f
 def unbound : X := builtinX "UnboundLocalError" ["NameError"] (cs "cannot access local variable 'last_exc' where it is not associated with a value")
 /-- The two errors that say only that a file is not there -/
 def absent (e : X) : Bool := ["FileNotFoundError", "NotADirectoryError"].any e.is
-/-- `for dir in path_list:` and what follows; last and saved are last_exc and saved_exc. -/
+/-- What follows the loop; last and saved are last_exc and saved_exc. -/
+def allTried (last saved : Option X) : M V := match saved.or last with | some e => raise e | none => raise unbound
+/-- `for dir in path_list:` and what follows. path_list is a map unless this is Windows: a StopIteration of fsencode is for the loop the end of it. -/
 def tryAll (enc : Bool) (func : String) (rest : List V) (file : V) : List V → Option X → Option X → M V
-  | [], last, saved => match saved.or last with | some e => raise e | none => raise unbound
-  | d :: l, last, saved => do
-    let d ← (if enc = true then call "fsencode" [d] else pure d : M V)
-    let p ← call "path.join" [d, file]
-    fun w s => Else (call func (p :: rest) [] w s) ["FileNotFoundError", "NotADirectoryError", "OSError"] (fun e s => tryAll enc func rest file l (some e) (if absent e = true then saved else saved.or (some e)) w s) fun _ s => tryAll enc func rest file l last saved w s
+  | [], last, saved => allTried last saved
+  | d :: l, last, saved => fun w s => Else ((if enc = true then call "fsencode" [d] else pure d : M V) w s) ["StopIteration"] (fun _ s => allTried last saved w s) fun d s => Then (call "path.join" [d, file] [] w s) fun p s =>
+    Else (call func (p :: rest) [] w s) ["FileNotFoundError", "NotADirectoryError", "OSError"] (fun e s => tryAll enc func rest file l (some e) (if absent e = true then saved else saved.or (some e)) w s) fun _ s => tryAll enc func rest file l last saved w s
 def execvpeBase (file args env : V) : M V := do
   let func := if env = .none then "execv" else "execve"
   let rest := if env = .none then [args] else [args, env]
@@ -82,25 +82,29 @@ def execvpeBase (file args env : V) : M V := do
       let file ← call "fsencode" [file]
       tryAll true func rest file (← listM l) none none
 def execvpeBaseA (file args : V) (env : Option V) : M V := execvpeBase file args (dflt env .none)
+/-- The first OSError is raised that says more than that there is no such file or directory; without one the last error; and with no error at all, that last_exc has no value. -/
+def AllTried (last saved : Option X) (s : S) (y : R V) : Prop := (∀ e, saved = some e → y = (.error e, s)) ∧ (saved = none → (∀ e, last = some e → y = (.error e, s)) ∧
+  (last = none → y = (.error (builtinX "UnboundLocalError" ["NameError"] (cs "cannot access local variable 'last_exc' where it is not associated with a value")), s)))
+theorem allTried_iff {last saved w s y} : AllTried last saved s y ↔ y = allTried last saved w s := by
+  unfold AllTried allTried
+  cases saved with
+  | some e => exact ⟨fun h => h.1 e rfl, fun h => ⟨fun _ q => (by cases q; exact h), fun q => by cases q⟩⟩
+  | none => cases last with
+    | some e => exact ⟨fun h => (h.2 rfl).1 e rfl, fun h => ⟨fun _ q => (by cases q), fun _ => ⟨fun _ q => (by cases q; exact h), fun q => by cases q⟩⟩⟩
+    | none => exact ⟨fun h => (h.2 rfl).2 rfl, fun h => ⟨fun _ q => (by cases q), fun _ => ⟨fun _ q => (by cases q), fun _ => h⟩⟩⟩
 /-- The directories in their order: each one, encoded unless this is Windows, is joined with the name, and func gets this. That func comes back changes nothing, and the next one follows.
-At the end the first OSError is raised that says more than that there is no such file or directory; without one the last error; and with no error at all, that last_exc has no value. -/
+Behind the last one, and at once when fsencode raises a StopIteration, stands AllTried. -/
 def TryAll (enc : Bool) (func : String) (rest : List V) (file : V) (w : World) (y : R V) : List V → Option X → Option X → S → Prop
-  | [], last, saved, s => (∀ e, saved = some e → y = (.error e, s)) ∧ (saved = none → (∀ e, last = some e → y = (.error e, s)) ∧ (last = none → y = (.error unbound, s)))
-  | d :: l, last, saved, s => Step (fun x => (enc = true → x = w.ask "fsencode" [d] s) ∧ (¬enc = true → x = (.ok d, s))) y fun d s => On (w.ask "path.join" [d, file] s) y fun p s =>
+  | [], last, saved, s => AllTried last saved s y
+  | d :: l, last, saved, s => Tried (fun x => (enc = true → x = w.ask "fsencode" [d] s) ∧ (¬enc = true → x = (.ok d, s))) ["StopIteration"] y (fun _ s => AllTried last saved s y) fun d s => On (w.ask "path.join" [d, file] s) y fun p s =>
     Or (w.ask func (p :: rest) s) ["FileNotFoundError", "NotADirectoryError", "OSError"] y
       (fun e s => (absent e = true ∨ saved ≠ none → TryAll enc func rest file w y l (some e) saved s) ∧ (¬(absent e = true ∨ saved ≠ none) → TryAll enc func rest file w y l (some e) (some e) s))
       fun _ s => TryAll enc func rest file w y l last saved s
 theorem tryAll_iff {enc func rest file w y} : ∀ l last saved s, TryAll enc func rest file w y l last saved s ↔ y = tryAll enc func rest file l last saved w s
-  | [], last, saved, s => by
-    unfold TryAll tryAll
-    cases saved with
-    | some e => exact ⟨fun h => h.1 e rfl, fun h => ⟨fun _ q => (by cases q; exact h), fun q => by cases q⟩⟩
-    | none => cases last with
-      | some e => exact ⟨fun h => (h.2 rfl).1 e rfl, fun h => ⟨fun _ q => (by cases q), fun _ => ⟨fun _ q => (by cases q; exact h), fun q => by cases q⟩⟩⟩
-      | none => exact ⟨fun h => (h.2 rfl).2 rfl, fun h => ⟨fun _ q => (by cases q), fun _ => ⟨fun _ q => (by cases q), fun _ => h⟩⟩⟩
+  | [], last, saved, s => allTried_iff
   | d :: l, last, saved, s => by
-    unfold TryAll tryAll; simp only [bind_run, ask_run]
-    refine step_iff (fun x => ?_) fun d s => on_iff fun p s => or_iff (fun e s => ?_) fun _ s => tryAll_iff l last saved s
+    unfold TryAll tryAll; simp only [ask_run]
+    refine tried_iff (fun x => ?_) (fun _ _ => allTried_iff) fun d s => on_iff fun p s => or_iff (fun e s => ?_) fun _ s => tryAll_iff l last saved s
     · rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
     · by_cases c : absent e = true
       · simp only [c, true_or, not_true, if_true, forall_const, false_implies, and_true]; exact tryAll_iff _ _ _ _

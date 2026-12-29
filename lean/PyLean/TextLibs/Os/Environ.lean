@@ -35,10 +35,13 @@ def envDel (key : V) : M V := do
   let _ ← call "unsetenv" [k]
   fun w s => Else ((do let d ← ea "self._data"; call "delitem" [d, k] : M V) w s) ["KeyError"] (fun _ s => (.error (keyError key), s)) fun _ s => (.ok .none, s)
 /-- A generator: what it gives goes to the one who asks, who may do anything before the next one, or throw an exception into it. -/
-def envIter : M V := do
+def envKeys : M V := do
   let d ← ea "self._data"
   let l ← listM (← call "list" [d])
   eachP (fun k => do let v ← through "self.decodekey" k; call "yield" [v]) l
+/-- What the body of a generator, or of a generator expression, does: a StopIteration that leaves it is another error. -/
+def inGenerator (m : M V) : M V := fun w s => Else (m w s) ["StopIteration"] (fun _ s => (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun v s => (.ok v, s)
+def envIter : M V := inGenerator envKeys
 def envLen : M V := do let d ← ea "self._data"; call "len" [d]
 def reprItems : List V → List T → M V
   | [], acc => return .str (cs "environ({" ++ (List.intercalate (cs ", ") acc ++ cs "})"))
@@ -47,7 +50,7 @@ def reprItems : List V → List T → M V
     let k ← reprM (← through "self.decodekey" k)
     let v ← reprM (← through "self.decodevalue" v)
     reprItems l (acc ++ [k ++ (cs ": " ++ v)])
-def envRepr : M V := do let d ← ea "self._data"; let l ← listM (← call "items" [d]); reprItems l []
+def envRepr : M V := do let d ← ea "self._data"; let l ← listM (← call "items" [d]); inGenerator (reprItems l [])
 def envCopy : M V := call "dict" [me]
 def envSetdefault (key value : V) : M V := do
   if (← call "in" [key, me]).truth = true then call "self.__getitem__" [key]
@@ -88,10 +91,15 @@ def EnvDelAt (key : V) (w : World) (s : S) (y : R V) : Prop := Through "self.enc
 theorem envDel_iff {k w s y} : EnvDelAt k w s y ↔ y = envDel k w s := by
   unfold envDel; simp only [bind_run, ask_run]
   exact through_iff fun _ _ => on_iff fun _ _ => tried_iff (fun _ => hasAttr_iff fun _ => Iff.rfl) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl
+/-- P says how the body of a generator ends; a StopIteration of it is a RuntimeError for the one who asks. -/
+def Generated (P : R V → Prop) (y : R V) : Prop := Tried P ["StopIteration"] y (fun _ s => y = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun v s => y = (.ok v, s)
+theorem generated_iff {P : R V → Prop} {m : M V} {w s y} (h : ∀ x, P x ↔ x = m w s) : Generated P y ↔ y = inGenerator m w s := tried_iff h (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl
 /-- The keys are those that the table has at the first question; each is decoded when its turn comes. -/
-def EnvIterAt (w : World) (s : S) (y : R V) : Prop := HasAttr s "self._data" y fun d => On (w.ask "list" [d] s) y fun l s => IsList l s y fun l => Every (fun k s x => Through "self.decodekey" k w s x fun v s => x = w.ask "yield" [v] s) y l s
+def EnvKeysAt (w : World) (s : S) (y : R V) : Prop := HasAttr s "self._data" y fun d => On (w.ask "list" [d] s) y fun l s => IsList l s y fun l => Every (fun k s x => Through "self.decodekey" k w s x fun v s => x = w.ask "yield" [v] s) y l s
+def EnvIterAt (w : World) (s : S) (y : R V) : Prop := Generated (EnvKeysAt w s) y
 theorem envIter_iff {w s y} : EnvIterAt w s y ↔ y = envIter w s := by
-  unfold envIter; simp only [bind_run, ask_run]
+  refine generated_iff fun y => ?_
+  unfold envKeys; simp only [bind_run, ask_run]
   exact hasAttr_iff fun _ => on_iff fun _ _ => isList_iff fun _ => every_iff (w := w) (f := fun k => do let v ← through "self.decodekey" k; call "yield" [v]) (fun _ _ _ => by simp only [bind_run, ask_run]; exact through_iff fun _ _ => Iff.rfl) _ _
 def EnvLenAt (w : World) (s : S) (y : R V) : Prop := HasAttr s "self._data" y fun d => y = w.ask "len" [d] s
 theorem envLen_iff {w s y} : EnvLenAt w s y ↔ y = envLen w s := hasAttr_iff fun _ => Iff.rfl
@@ -105,9 +113,10 @@ theorem reprItems_iff {w y} : ∀ l acc s, ReprItems w y l acc s ↔ y = reprIte
     unfold ReprItems reprItems; simp only [bind_run]
     exact isPair_iff (k := fun p s => Then (through "self.decodekey" p.1 w s) fun a s => Then (reprM a w s) fun k s => Then (through "self.decodevalue" p.2 w s) fun a s => Then (reprM a w s) fun v s => reprItems l (acc ++ [k ++ (cs ": " ++ v)]) w s) fun _ _ =>
       through_iff fun _ _ => repr_iff fun _ _ => through_iff fun _ _ => repr_iff fun _ _ => reprItems_iff _ _ _
-def EnvReprAt (w : World) (s : S) (y : R V) : Prop := HasAttr s "self._data" y fun d => On (w.ask "items" [d] s) y fun l s => IsList l s y fun l => ReprItems w y l [] s
+/-- The items are asked for outside of the generator expression, and all else of them is done in it. -/
+def EnvReprAt (w : World) (s : S) (y : R V) : Prop := HasAttr s "self._data" y fun d => On (w.ask "items" [d] s) y fun l s => IsList l s y fun l => Generated (fun x => ReprItems w x l [] s) y
 theorem envRepr_iff {w s y} : EnvReprAt w s y ↔ y = envRepr w s := by
-  unfold envRepr; simp only [bind_run, ask_run]; exact hasAttr_iff fun _ => on_iff fun _ _ => isList_iff fun _ => reprItems_iff _ _ _
+  unfold envRepr; simp only [bind_run, ask_run]; exact hasAttr_iff fun _ => on_iff fun _ _ => isList_iff fun _ => generated_iff fun _ => reprItems_iff _ _ _
 def EnvSetdefaultAt (key value : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "in" [key, me] s) y fun b s => (b.truth = true → y = w.ask "self.__getitem__" [key] s) ∧ (¬b.truth = true → On (w.ask "self.__setitem__" [key, value] s) y fun _ s => y = w.ask "self.__getitem__" [key] s)
 theorem envSetdefault_iff {k v w s y} : EnvSetdefaultAt k v w s y ↔ y = envSetdefault k v w s := by
   unfold envSetdefault; simp only [bind_run, ask_run, ite_run]; exact on_iff fun _ _ => if_iff Iff.rfl (on_iff fun _ _ => Iff.rfl)
