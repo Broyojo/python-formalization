@@ -1,70 +1,70 @@
 file	line	endline	name	signature	status	entry	note
-Lib/tracemalloc.py	13	27	_format_size	_format_size(size, sign)	todo	tracemalloc-format-size	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	37	40	Statistic.__init__	__init__(self, traceback, size, count)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	42	43	Statistic.__hash__	__hash__(self)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	45	50	Statistic.__eq__	__eq__(self, other)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	52	60	Statistic.__str__	__str__(self)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	62	64	Statistic.__repr__	__repr__(self)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	66	67	Statistic._sort_key	_sort_key(self)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	77	82	StatisticDiff.__init__	__init__(self, traceback, size, size_diff, count, count_diff)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	84	86	StatisticDiff.__hash__	__hash__(self)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	88	95	StatisticDiff.__eq__	__eq__(self, other)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	97	107	StatisticDiff.__str__	__str__(self)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	109	112	StatisticDiff.__repr__	__repr__(self)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	114	117	StatisticDiff._sort_key	_sort_key(self)	todo	tracemalloc-statistic	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	120	137	_compare_grouped_stats	_compare_grouped_stats(old_group, new_group)	todo	tracemalloc-compare-grouped	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	147	149	Frame.__init__	__init__(self, frame)	todo	tracemalloc-frame	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	152	153	Frame.filename	filename(self)	todo	tracemalloc-frame	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	156	157	Frame.lineno	lineno(self)	todo	tracemalloc-frame	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	159	162	Frame.__eq__	__eq__(self, other)	todo	tracemalloc-frame	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	164	167	Frame.__lt__	__lt__(self, other)	todo	tracemalloc-frame	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	169	170	Frame.__hash__	__hash__(self)	todo	tracemalloc-frame	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	172	173	Frame.__str__	__str__(self)	todo	tracemalloc-frame	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	175	176	Frame.__repr__	__repr__(self)	todo	tracemalloc-frame	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	187	194	Traceback.__init__	__init__(self, frames, total_nframe=None)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	197	198	Traceback.total_nframe	total_nframe(self)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	200	201	Traceback.__len__	__len__(self)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	203	207	Traceback.__getitem__	__getitem__(self, index)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	209	210	Traceback.__contains__	__contains__(self, frame)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	212	213	Traceback.__hash__	__hash__(self)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	215	218	Traceback.__eq__	__eq__(self, other)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	220	223	Traceback.__lt__	__lt__(self, other)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	225	226	Traceback.__str__	__str__(self)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	228	234	Traceback.__repr__	__repr__(self)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	236	254	Traceback.format	format(self, limit=None, most_recent_first=False)	todo	tracemalloc-traceback-format	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	257	269	get_object_traceback	get_object_traceback(obj)	todo	tracemalloc-traceback	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	278	281	Trace.__init__	__init__(self, trace)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	284	285	Trace.domain	domain(self)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	288	289	Trace.size	size(self)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	292	293	Trace.traceback	traceback(self)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	295	298	Trace.__eq__	__eq__(self, other)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	300	301	Trace.__hash__	__hash__(self)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	303	304	Trace.__str__	__str__(self)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	306	308	Trace.__repr__	__repr__(self)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	312	315	_Traces.__init__	__init__(self, traces)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	317	318	_Traces.__len__	__len__(self)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	320	324	_Traces.__getitem__	__getitem__(self, index)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	326	327	_Traces.__contains__	__contains__(self, trace)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	329	332	_Traces.__eq__	__eq__(self, other)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	334	335	_Traces.__repr__	__repr__(self)	todo	tracemalloc-trace	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	338	342	_normalize_filename	_normalize_filename(filename)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	346	347	BaseFilter.__init__	__init__(self, inclusive)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	349	350	BaseFilter._match	_match(self, trace)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	354	361	Filter.__init__	__init__(self, inclusive, filename_pattern, lineno=None, all_frames=False, domain=None)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	364	365	Filter.filename_pattern	filename_pattern(self)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	367	374	Filter._match_frame_impl	_match_frame_impl(self, filename, lineno)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	376	377	Filter._match_frame	_match_frame(self, filename, lineno)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	379	388	Filter._match_traceback	_match_traceback(self, traceback)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	390	398	Filter._match	_match(self, trace)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	402	404	DomainFilter.__init__	__init__(self, inclusive, domain)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	407	408	DomainFilter.domain	domain(self)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	410	412	DomainFilter._match	_match(self, trace)	todo	tracemalloc-filters	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	420	424	Snapshot.__init__	__init__(self, traces, traceback_limit)	todo	tracemalloc-snapshot	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	426	431	Snapshot.dump	dump(self, filename)	todo	tracemalloc-snapshot	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	434	439	Snapshot.load	load(filename)	todo	tracemalloc-snapshot	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	441	450	Snapshot._filter_trace	_filter_trace(self, include_filters, exclude_filters, trace)	todo	tracemalloc-snapshot	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	452	475	Snapshot.filter_traces	filter_traces(self, filters)	todo	tracemalloc-snapshot	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	477	526	Snapshot._group_by	_group_by(self, key_type, cumulative)	todo	tracemalloc-group-by	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	528	536	Snapshot.statistics	statistics(self, key_type, cumulative=False)	todo	tracemalloc-snapshot	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	538	548	Snapshot.compare_to	compare_to(self, old_snapshot, key_type, cumulative=False)	todo	tracemalloc-snapshot	awaiting re-review (lean/PyLean/TextLibs/Tm)
-Lib/tracemalloc.py	551	560	take_snapshot	take_snapshot()	todo	tracemalloc-snapshot	awaiting re-review (lean/PyLean/TextLibs/Tm)
+Lib/tracemalloc.py	13	27	_format_size	_format_size(size, sign)	todo		withdrawn: sign is any value, and a float is a value in this entry (fltV, Tm/Base.lean), but the truth of fltV 0.0 is true (V.tru falls to V.truth, .dict l => l != .nil): the law demands '+5 B' for _format_size(5, 0.0), 3.15.2 gives '5 B' (run). The wrong function `if sign is not None and (type(sign) is float or sign)` passes and the source fails. Say: the truth of a float is that it is no zero, or name a float as sign as out of scope. Units, 100, 10240, TiB, half-even digits, nan, -0 agree with 3.15.2.; entries were tracemalloc-format-size
+Lib/tracemalloc.py	37	40	Statistic.__init__	__init__(self, traceback, size, count)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	42	43	Statistic.__hash__	__hash__(self)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	45	50	Statistic.__eq__	__eq__(self, other)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	52	60	Statistic.__str__	__str__(self)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	62	64	Statistic.__repr__	__repr__(self)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	66	67	Statistic._sort_key	_sort_key(self)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	77	82	StatisticDiff.__init__	__init__(self, traceback, size, size_diff, count, count_diff)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	84	86	StatisticDiff.__hash__	__hash__(self)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	88	95	StatisticDiff.__eq__	__eq__(self, other)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	97	107	StatisticDiff.__str__	__str__(self)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	109	112	StatisticDiff.__repr__	__repr__(self)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	114	117	StatisticDiff._sort_key	_sort_key(self)	modelled	tracemalloc-statistic	
+Lib/tracemalloc.py	120	137	_compare_grouped_stats	_compare_grouped_stats(old_group, new_group)	modelled	tracemalloc-compare-grouped	
+Lib/tracemalloc.py	147	149	Frame.__init__	__init__(self, frame)	modelled	tracemalloc-frame	
+Lib/tracemalloc.py	152	153	Frame.filename	filename(self)	modelled	tracemalloc-frame	
+Lib/tracemalloc.py	156	157	Frame.lineno	lineno(self)	modelled	tracemalloc-frame	
+Lib/tracemalloc.py	159	162	Frame.__eq__	__eq__(self, other)	modelled	tracemalloc-frame	
+Lib/tracemalloc.py	164	167	Frame.__lt__	__lt__(self, other)	modelled	tracemalloc-frame	
+Lib/tracemalloc.py	169	170	Frame.__hash__	__hash__(self)	modelled	tracemalloc-frame	
+Lib/tracemalloc.py	172	173	Frame.__str__	__str__(self)	modelled	tracemalloc-frame	
+Lib/tracemalloc.py	175	176	Frame.__repr__	__repr__(self)	modelled	tracemalloc-frame	
+Lib/tracemalloc.py	187	194	Traceback.__init__	__init__(self, frames, total_nframe=None)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	197	198	Traceback.total_nframe	total_nframe(self)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	200	201	Traceback.__len__	__len__(self)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	203	207	Traceback.__getitem__	__getitem__(self, index)	todo		withdrawn: For an index that is a float, bytes or a dict (values of the model) or an object without __index__ the law demands NOT THE SHAPE (GetM, Tm/Trace.lean:73-77); 3.15.2 gives TypeError 'tuple indices must be integers or slices, not float' for tb[1.5], tb[b'x'], tb[{}] (run). The limit names only an index with an __index__ of its own. A function that raises KeyError for tb[1.5] is as wrong as the source. Say: the TypeError with the name of the type (Kinds) for values without __index__, or name every index that is no int, None, bool, text, tuple, list or slice as out of scope.; entries were tracemalloc-traceback
+Lib/tracemalloc.py	209	210	Traceback.__contains__	__contains__(self, frame)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	212	213	Traceback.__hash__	__hash__(self)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	215	218	Traceback.__eq__	__eq__(self, other)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	220	223	Traceback.__lt__	__lt__(self, other)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	225	226	Traceback.__str__	__str__(self)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	228	234	Traceback.__repr__	__repr__(self)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	236	254	Traceback.format	format(self, limit=None, most_recent_first=False)	modelled	tracemalloc-traceback-format	
+Lib/tracemalloc.py	257	269	get_object_traceback	get_object_traceback(obj)	modelled	tracemalloc-traceback	
+Lib/tracemalloc.py	278	281	Trace.__init__	__init__(self, trace)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	284	285	Trace.domain	domain(self)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	288	289	Trace.size	size(self)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	292	293	Trace.traceback	traceback(self)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	295	298	Trace.__eq__	__eq__(self, other)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	300	301	Trace.__hash__	__hash__(self)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	303	304	Trace.__str__	__str__(self)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	306	308	Trace.__repr__	__repr__(self)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	312	315	_Traces.__init__	__init__(self, traces)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	317	318	_Traces.__len__	__len__(self)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	320	324	_Traces.__getitem__	__getitem__(self, index)	todo		withdrawn: As Traceback.__getitem__, by the same ItemOf and GetM: for a float, bytes, a dict or an object without __index__ as index the law demands NOT THE SHAPE, 3.15.2 gives TypeError 'tuple indices must be integers or slices, not float' ('list indices …' for the list of _get_traces, run). The source fails like a function that raises KeyError there. Say the TypeError, or name every such index as out of scope.; entries were tracemalloc-trace
+Lib/tracemalloc.py	326	327	_Traces.__contains__	__contains__(self, trace)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	329	332	_Traces.__eq__	__eq__(self, other)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	334	335	_Traces.__repr__	__repr__(self)	modelled	tracemalloc-trace	
+Lib/tracemalloc.py	338	342	_normalize_filename	_normalize_filename(filename)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	346	347	BaseFilter.__init__	__init__(self, inclusive)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	349	350	BaseFilter._match	_match(self, trace)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	354	361	Filter.__init__	__init__(self, inclusive, filename_pattern, lineno=None, all_frames=False, domain=None)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	364	365	Filter.filename_pattern	filename_pattern(self)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	367	374	Filter._match_frame_impl	_match_frame_impl(self, filename, lineno)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	376	377	Filter._match_frame	_match_frame(self, filename, lineno)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	379	388	Filter._match_traceback	_match_traceback(self, traceback)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	390	398	Filter._match	_match(self, trace)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	402	404	DomainFilter.__init__	__init__(self, inclusive, domain)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	407	408	DomainFilter.domain	domain(self)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	410	412	DomainFilter._match	_match(self, trace)	modelled	tracemalloc-filters	
+Lib/tracemalloc.py	420	424	Snapshot.__init__	__init__(self, traces, traceback_limit)	modelled	tracemalloc-snapshot	
+Lib/tracemalloc.py	426	431	Snapshot.dump	dump(self, filename)	modelled	tracemalloc-snapshot	
+Lib/tracemalloc.py	434	439	Snapshot.load	load(filename)	modelled	tracemalloc-snapshot	
+Lib/tracemalloc.py	441	450	Snapshot._filter_trace	_filter_trace(self, include_filters, exclude_filters, trace)	modelled	tracemalloc-snapshot	
+Lib/tracemalloc.py	452	475	Snapshot.filter_traces	filter_traces(self, filters)	modelled	tracemalloc-snapshot	
+Lib/tracemalloc.py	477	526	Snapshot._group_by	_group_by(self, key_type, cumulative)	todo		withdrawn: The second ValueError is '… %r' % key_type without a tuple around it; the law writes repr(key_type) for every key. For an instance of a subclass of tuple whose == says yes to 'traceback' 3.15.2 takes its members as the arguments: with cumulative=True K((1,)) gives '… key type 1', K(()) TypeError 'not enough arguments for format string (got 0)' (run). The wrong function '%r' % (key_type,) passes and the source fails; the entry does not name it (it does for the same % in __str__ and format). Say the % of the members, or name a tuple as key_type there as a limit. All else agrees with 3.15.2.; entries were tracemalloc-group-by
+Lib/tracemalloc.py	528	536	Snapshot.statistics	statistics(self, key_type, cumulative=False)	modelled	tracemalloc-snapshot	
+Lib/tracemalloc.py	538	548	Snapshot.compare_to	compare_to(self, old_snapshot, key_type, cumulative=False)	modelled	tracemalloc-snapshot	
+Lib/tracemalloc.py	551	560	take_snapshot	take_snapshot()	modelled	tracemalloc-snapshot	
