@@ -393,7 +393,8 @@ partial def gparts (C0 : Cfg) : GParts St := {
   memoPut := fun o w s => let r := memoPut first o w; (r.1, r.2, s)
   text := strText C0
   typeName := typeN C0
-  str := fun t s => (strId t s.fresh, { s with fresh := s.fresh + 1 })
+  -- there is one object for each text of one latin-1 character
+  str := fun t s => (strId t (if t.length = 1 ∧ t.all (· < 256) then 0 else s.fresh), { s with fresh := s.fresh + 1 })
   repr := fun x => if x = 7530 then "'m'" else if x = 7712 then "'__new__'" else match strText C0 x with
     | some t => (match C0.desc x with | .str _ r => if r = "" then "'" ++ cpText t ++ "'" else r | _ => "'" ++ cpText t ++ "'")
     | none => s!"\x02{x}\x02"

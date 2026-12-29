@@ -178,7 +178,7 @@ def wSl2 : SaveList := fun E => saveList { E with deeper := drp }
 /-- `iter()` is not used in protocol 0. -/
 def wSl3 : SaveList := fun E x _ => saveList E x (fun _ => x)
 def wSl4 : SaveList := fun E => saveList (noLeave E)
-/-- The protocol decides about the opcode. -/
+/-- DICT in place of LIST -/
 def wSl5 : SaveList := fun E x b o w s => recode 0x6c 0x64 (saveList E x b o w s)
 theorem wSl1_no : ¬SaveListLaw @wSl1 := fun h => absurd (congrArg ob (around0 (h S (EV [1] []) ex ba 1 (w1 4 1 0) s0) rfl _ (fun _ b => (((b _ rfl).2 _ _ rfl).2 (by decide)).1 (by decide)) rfl)) (by decide +kernel)
 theorem wSl2_no : ¬SaveListLaw @wSl2 := fun h => absurd (congrArg ob (around0 (h S (EV [1] []) ex ba 1 (w1 4 1 0) s0) rfl _ (fun _ b => (((b _ rfl).2 _ _ rfl).2 (by decide)).1 (by decide)) rfl)) (by decide +kernel)
