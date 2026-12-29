@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Wh.Base
+import PyLean.TextLibs.Wh.Rest
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -34,6 +34,14 @@ def kop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "logM", [o, e] => return logM (o, e)
   | "handleM", [o] => return handleM o
   | "errorOut", [o, e, f] => return errorOut (o, e, f)
+  | "convertM", [o, v, .str t] => return convertM (o, v, t)
+  | "validM", [o, .str t] => return validM (o, t)
+  | "startM", [o, u, h, a] => return startM ⟨o, u, h, x 0, asX a⟩
+  | "preambleM", [o] => return preambleM (o, ← kindsOf j)
+  | "needsM", [.str t] => return needsM t
+  | "iisInit", [o] => return iisInit o
+  | "finishResponse", [o] => return total (finishResponse o 400)
+  | "simpleWrite", [o, d] => match bytesIn d with | some t => return total (simpleWrite (o, t) 400) | none => throw "simpleWrite"
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let script ← rl rans (← field j "script")

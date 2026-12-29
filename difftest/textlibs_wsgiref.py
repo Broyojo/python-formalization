@@ -12,10 +12,11 @@ from wsgiref import handlers as H
 import common
 import textlibs_http_files as F
 import textlibs_smtplib as L
+import textlibs_socket as S
 import textlibs_tracemalloc as M
 import textlibs_unittest as U
 from textlibs_fileinput import Deaf
-from textlibs_pdbout import Patch
+from textlibs_pdbout import LEFT, Patch
 from textlibs_smtplib import meth
 from textlibs_tracemalloc import X
 from textlibs_unittest import boolish
@@ -102,8 +103,17 @@ def outside(w):
     w.read = Deaf()
     trace = M.Class(w, "traceback")
     trace.print_exception = w.fn("print_exception")
-    return Patch((H, "guess_scheme", w.fn("guess_scheme")), (H, "isinstance", w.fn("isinstance", boolish, [TypeError])), (H, "bytes", w.fn("bytes")) if w.op == "sendHeaders" else (H, "K_", 0), (H, "read_environ", w.fn("read_environ")),
-                 (H, "sys", Sys(w)), (H, "BaseCGIHandler", NS(**{"__init__": w.fn("BaseCGIHandler.__init__")})), F.importing(w, "traceback", lambda w: trace))
+    return Patch((H, "guess_scheme", w.fn("guess_scheme")), (H, "isinstance", w.fn("isinstance", boolish, [TypeError])), (H, "bytes", w.fn("bytes")) if w.op == "sendHeaders" else (H, "K_", 0), (H, "read_environ", w.fn("read_environ", (lambda w: X(w, {"get": meth(paths)})) if w.op == "iisInit" else None)),
+                 (H, "sys", Sys(w)), (H, "BaseCGIHandler", NS(**{"__init__": w.fn("BaseCGIHandler.__init__")})), F.importing(w, "traceback", lambda w: trace),
+                 (H, "is_hop_by_hop", w.fn("is_hop_by_hop", lambda w: w.rng.random() < .15)), (H, "time", NS(time=w.fn("time.time"))), (H, "format_date_time", w.fn("format_date_time", lambda w: w.rng.choice(["Mon", "é", "\u0100"]))),
+                 *([Warn(w)] if w.op == "simpleWrite" else []))
+
+
+def Warn(w):
+    """`from warnings import warn`"""
+    module = M.Class(w, "warnings")
+    module.warn = w.fn("warn", None, [DeprecationWarning, ValueError])
+    return F.importing(w, "warnings", lambda w: module)
 
 
 class Sys:
@@ -148,6 +158,75 @@ op("closeM", B.close, weight=4)
 op("logM", B.log_exception, lambda w: w.rng.choice([(ValueError, 1, None)[1:] + (2,), (w.some(), w.some(), w.some()), (1, 2), (), None, 5, "abc", "ab", X(w), X(w)]), weight=4)
 op("handleM", B.handle_error, weight=3)
 op("errorOut", B.error_output, some, lambda w: X(w) if w.rng.random() < .95 else None, weight=4)
+
+
+# The texts and the loops
+def stop(x):
+    x.w.bad = 1
+    return x.w.call("next", (x,), {}, None, [StopIteration])
+
+
+class Walk(X):
+    """An iterator"""
+
+    def __next__(self):
+        w, old = self.w, self.w.bad
+        w.bad = .03
+        try:
+            return w.call("next", (self,), {}, lambda w: w.rng.choice([b"a", b"", b"bc", None, X(w)]), [StopIteration] * 5 + [ValueError]) if w.rng.random() < .7 else stop(self)
+        finally:
+            w.bad = old
+
+
+class Many(X):
+    """A result with an __iter__ of its own"""
+
+    def __iter__(self):
+        return self.w.call("iter", (self,), {}, lambda w: Walk(w))
+
+
+Walk.__name__ = Many.__name__ = "AnObject"
+many = lambda w: Many(w, {"close": meth()})
+
+
+def bodies(w):
+    x = results(w) if w.rng.random() < .5 else many(w)
+    return many(w) if type(x) is X else x
+
+
+seldom = lambda ret=None: lambda w: X(w, {}, ret)
+word = lambda w: w.rng.choice(["a", "X-Y", "", "é", "Connection", "x\ny"])
+pairs = lambda w: w.rng.choice([(word(w), word(w))] * 9 + [U.lis(w, word(w), 5), (word(w),), (1, 2, 3), "ab", "abc", None, X(w)])
+tables = lambda w: w.rng.choice([U.lis(w, *(pairs(w) for _ in range(w.rng.randrange(4))))] * 9 + [None, (), "ab", X(w), (("a", "b"),)])
+same = lambda w: w.rng.choice(["a", "é", "5", None, X(w)])
+statuses = lambda w: w.rng.choice(["200 OK", "200 OK", "200 OK", "404", "20", "", "200OK", "2x0 OK", "200\tOK", "\u0662\u0660\u0660 x", "\xb2\xb3\xb9 x", "\xbd00 x", "\u2160\u2161\u2162 x", "200\xa0OK", "200 \x7f", "200 \x80", "20\x00", "\x1f", "200 ", "\U0001f100\u2460\u0be7 z"])
+shown = lambda w: w.rng.choice(["1.0", "200 OK", "é", "\u0100", "x\u0100\u0101", None, 5, 10 ** 4300, True, b"x", bytearray(b"\xe9"), flt(w, 1.0), X(w), F.Said(w, "x")])
+one = lambda w: w.rng.choice([shown(w)] * 9 + [S.tup(w), S.tup(w, "a"), S.tup(w, "a", 1)])
+
+plain = lambda x, w: X(w) if type(x) is F.Said else x       # the truth of a text of a subclass is not asked: a limit of the entry
+
+
+def start(self, status, headers, active, exc=LEFT):
+    a = () if exc is LEFT else (exc,)
+    if active is None:
+        return B.start_response(self, status, headers, *a)
+    try:
+        raise active
+    except type(active):
+        return B.start_response(self, status, headers, *a)
+
+
+op("convertM", B._convert_string_type, lambda w: w.rng.choice(["x", "", None, 5, 10 ** 4300, True, b"a", bytearray(b"a"), flt(w, 1.0), X(w), K.Texts(w, "a"), U.lis(w, "a")]), lambda w: w.rng.choice(["Status", "Header name", "é"]), weight=2)
+op("validM", B._validate_status, statuses, weight=3)
+op("startM", start, some, tables, lambda w: w.rng.choice([None, P.make(ValueError, "é"), P.make(KeyError, "")]), left=("exc",), some={"exc": lambda w: w.rng.choice([None, (1, 2, 3), (), X(w), False])}, weight=6,
+   gives={"headers": lambda w: w.rng.choice([None, None, None, X(w), ()]), "_convert_string_type": seldom(same), "_validate_status": meth(), "write": some}, bad=(0, 0, .02, .05))
+op("preambleM", B.send_preamble, weight=8, gives={"http_version": shown, "status": one, "server_software": lambda w: w.rng.choice([plain(one(w), w), None, ""])}, bad=(0, 0, .02, .05))
+op("needsM", H._needs_transcode, lambda w: "".join(w.rng.choice(["REDIRECT_", "REDIRECT_", "HTTP_", "SSL_", "HTTPS", "REMOTE_USER", "PATH_INFO", "x", "REDIRECT", ""]) for _ in range(w.rng.randrange(5))), self_=None, weight=3)
+paths = lambda w: w.rng.choice(["", "/a", "/a/b", "/ab", "/a/", "a", "/é", "/"] + ["/a", "/a/b"] * 4)
+ISS = H.IISCGIHandler
+op("iisInit", ISS.__init__, weight=4, bad=(0, 0, .02, .05))
+op("finishResponse", B.finish_response, weight=8, gives={"result": bodies, "result_is_file": seldom(lambda w: w.rng.random() < .3), "sendfile": meth(boolish), "write": seldom(), "finish_content": meth()}, bad=(0, 0, .02, .05))
+op("simpleWrite", C._write, lambda w: w.rng.choice([b"", b"a", b"abc", b"abcdef", b"\0" * 9]), weight=8, gives={"stdout": lambda w: X(w, {"write": seldom(lambda w: w.rng.choice([None, 1, 1, 2, 3, 6, 0, -1, -2, True, 9] + ([flt(w, 1.0), flt(w, 3.0), "x", X(w), b"a"] if w.rng.random() < .2 else [])))})}, bad=(0, 0, .02, .05))
 
 U.OPS.clear()
 U.OPS.update(F.OPS)

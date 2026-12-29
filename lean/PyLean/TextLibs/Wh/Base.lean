@@ -245,11 +245,11 @@ def errorOut (a : V × V × V) : M V := do
   | some l => do let e ← call "sys.exc_info"; let h ← newM 0 (V.list l); let _ ← callV a.2.2 [c, h, e]; let b ← readP a.1 "error_body"; newM 0 (V.list [b])
   | none =>
     if isFrozen h = true then answers a c h
-    else if isObj h = true then do let h ← call "[]" [h, V.list [cls "slice", .none, .none, .none]]; answers a c h
+    else if isObj h = true then do let h ← call "[]" [h, cls "slice(None, None, None)"]; answers a c h
     else if plain h = true then raise (typeX (cs "'" ++ (typeName h ++ cs "' object is not subscriptable"))) else raise badShape
 def ErrorOutAt (a : V × V × V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "error_status" w s y fun c s => ReadP a.1 "error_headers" w s y fun h s =>
   (∀ l, listIn h = some l → On (w.ask "sys.exc_info" [] s) y fun e s => Called a.2.2 [c, newV s 0 (V.list l), e] [] w s y fun _ s => ReadP a.1 "error_body" w s y fun b s => y = (.ok (newV s 0 (V.list [b])), s)) ∧
-  (listIn h = none → (frozen h → Answers a c h w s y) ∧ (¬frozen h → (isObj h = true → On (w.ask "[]" [h, V.list [.meth (cs "slice"), .none, .none, .none]] s) y fun h s => Answers a c h w s y) ∧
+  (listIn h = none → (frozen h → Answers a c h w s y) ∧ (¬frozen h → (isObj h = true → On (w.ask "[]" [h, .meth (cs "slice(None, None, None)")] s) y fun h s => Answers a c h w s y) ∧
     (¬isObj h = true → (plain h = true → y = (.error (typeX (cs "'" ++ (typeName h ++ cs "' object is not subscriptable"))), s)) ∧ (¬plain h = true → y = (.error badShape, s)))))
 theorem errorOut_iff {a w s y} : ErrorOutAt a w s y ↔ y = errorOut a w s := by
   unfold ErrorOutAt errorOut; simp only [bind_run]
