@@ -27,6 +27,7 @@ SEEN = collections.Counter()
 xs_val = X.val
 SELVES = V.IMAP4, V._Authenticator
 IDLE = V.Idler
+SSL, STREAM = V.IMAP4_SSL, V.IMAP4_stream
 me = object()
 
 
@@ -434,6 +435,8 @@ class Mo(It):
 class Tool(It):
     """A socket, a pattern, a line"""
     wrap_socket, makefile, hexdigest = method("wrap_socket", lambda w: tool(w)), method("makefile"), method("hexdigest", lambda w: w.rng.choice(["0a", "", 5]) if w.rng.random() < .8 else tool(w))
+    read, readline, write, flush, close, wait = (method(n) for n in ("read", "readline", "write", "flush", "close", "wait"))
+    stdin, stdout = (property(lambda self, n=n: self.w.call(n, (self,), {}, tool)) for n in (".stdin", ".stdout"))
     process = property(lambda self: self.w.call(".process", (self,), {}, thing))
     match, gettimeout, settimeout, endswith, append = method("match", lambda w: None if w.rng.random() < .4 else Mo(w)), method("gettimeout"), method("settimeout"), method("endswith", X.truth), method("append")
     decode = method("decode", lambda w: w.rng.choice(WORDS))
@@ -608,7 +611,7 @@ def to_int(w):
     return f
 
 
-def machine(f, args, fields, defaults=()):
+def machine(f, args, fields, defaults=(), cls=V.IMAP4):
     def op(w):
         r = w.rng
         w.__class__, w.short, w.part, w.member, w.octets, w.words = Socketed, False, part_of(f), dataish, bits, False
@@ -642,6 +645,9 @@ def machine(f, args, fields, defaults=()):
         if f == "_CRAM_MD5_AUTH":
             names = [(V, "isinstance", isinstance_(w)), (sys.modules["hmac"], "HMAC", w.fn("hmac.HMAC", tool, [ValueError, ValueError, TypeError]))]
         names += {"append": [(V, "Time2Internaldate", w.fn("Time2Internaldate", thing))], "authenticate": [(V, "_Authenticator", w.fn("_Authenticator", tool))], "idle": [(V, "Idler", w.fn("Idler", tool))]}.get(f, [])
+        if cls is not E:
+            names = [(V, "IMAP4", types.SimpleNamespace(**{n: w.fn("IMAP4." + n, tool) for n in ("__init__", "_create_socket", "open")})), (V, "ssl", types.SimpleNamespace(_create_stdlib_context=w.fn("ssl._create_stdlib_context", tool))),
+                     (V, "subprocess", types.SimpleNamespace(PIPE=V.subprocess.PIPE, Popen=w.fn("subprocess.Popen", tool)))]
         a = args(w)
         w.right = a[0] if f == "_append_untagged" else None
         left = [None if r.random() < .4 else [g(w)] for _, g in defaults]
@@ -652,7 +658,7 @@ def machine(f, args, fields, defaults=()):
 
         def run():
             with Patch(*names):
-                x = getattr(V.IMAP4, f)(o, *a, **kw)
+                x = getattr(cls, f)(o, *a, **kw)
             return x
         return a, run, attrs, left, (o, KEPT)
     return op
@@ -735,6 +741,16 @@ MACHINE |= {"noop": machine("noop", lambda w: [], [UR]), "enable": machine("enab
             "thread": machine("thread", lambda w: [thing(w), *perhaps(1)(w)], []), "uid": machine("uid", uid_args, ["state"]), "xatom": machine("xatom", lambda w: [cased(w), *words_of(w.rng.randrange(3))(w)], ["state"]),
             "list": machine("list", lambda w: [], [], [("directory", thing), ("pattern", thing)]), "lsub": machine("lsub", lambda w: [], [], [("directory", thing), ("pattern", thing)]), "idle": machine("idle", lambda w: [], [], [("duration", thing)]),
             "select": machine("select", lambda w: [], [UR, "is_readonly", "state"], [("mailbox", thing), ("readonly", X.truth)]), "starttls": machine("starttls", lambda w: [], ["_tls_established", "capabilities", "sock", "host"], [("ssl_context", lambda w: None if w.rng.random() < .3 else tool(w))])}
+
+
+STATE |= {"command": thing} | {n: tool for n in ("ssl_context", "readfile", "writefile", "process")}
+OTHERS = ["command", "ssl_context", "readfile", "writefile", "process", "port"]
+KEPT += OTHERS
+ADDRESS = [("host", thing), ("port", thing)]
+MACHINE |= {"sslInit": machine("__init__", lambda w: [], [], [*ADDRESS, ("ssl_context", lambda w: None if w.rng.random() < .3 else tool(w)), ("timeout", thing)], SSL), "sslSocket": machine("_create_socket", words_of(1), ["ssl_context", "host"], (), SSL),
+            "sslOpen": machine("open", lambda w: [], [], [*ADDRESS, ("timeout", thing)], SSL), "streamInit": machine("__init__", words_of(1), [], (), STREAM), "streamOpen": machine("open", lambda w: [], ["command"], [*ADDRESS, ("timeout", thing)], STREAM),
+            "streamRead": machine("read", words_of(1), ["readfile"], (), STREAM), "streamReadline": machine("readline", lambda w: [], ["readfile"], (), STREAM), "streamSend": machine("send", words_of(1), ["writefile"], (), STREAM),
+            "streamShutdown": machine("shutdown", lambda w: [], ["readfile", "writefile", "process"], (), STREAM)}
 
 
 class Idling(V.Idler):

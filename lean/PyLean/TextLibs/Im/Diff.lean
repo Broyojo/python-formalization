@@ -3,6 +3,7 @@ import PyLean.TextLibs.Im.Dates
 import PyLean.TextLibs.Im.Answer
 import PyLean.TextLibs.Im.Calls
 import PyLean.TextLibs.Im.Idle
+import PyLean.TextLibs.Im.Stream
 
 /-! `im.` difftest cases, see difftest/textlibs_imaplib.py; as Xs/Diff.lean -/
 
@@ -89,6 +90,15 @@ def rop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "idle", _, [a] => return idle a
   | "select", _, [a, b] => return select (dflt a (st "INBOX")) (dflt b (.bool false))
   | "starttls", _, [a] => return starttls (dflt a .none)
+  | "sslInit", _, [h, p, c, t] => return sslInit (dflt h (st "")) (dflt p (.int 993)) (dflt c .none) (dflt t .none)
+  | "sslSocket", [t], _ => return sslSocket t
+  | "sslOpen", _, [h, p, t] => return sslOpen (dflt h (st "")) (dflt p (.int 993)) (dflt t .none)
+  | "streamInit", [c], _ => return streamInit c
+  | "streamOpen", _, [h, p, t] => return streamOpen (dflt h .none) (dflt p .none) (dflt t .none)
+  | "streamRead", [n], _ => return streamRead n
+  | "streamReadline", _, _ => return streamReadline
+  | "streamSend", [d], _ => return streamSend d
+  | "streamShutdown", _, _ => return streamShutdown
   | "idlerInit", _, [d] => return idlerInit (dflt d .none)
   | "idlerIter", _, _ => return idlerIter
   | "idlerEnter", _, _ => return idlerEnter 60

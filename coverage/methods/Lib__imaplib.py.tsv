@@ -94,15 +94,15 @@ Lib/imaplib.py	1656	1657	Idler.__iter__	__iter__(self)	todo	imaplib-idle	awaitin
 Lib/imaplib.py	1659	1707	Idler._pop	_pop(self, timeout, default=('', None))	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1709	1723	Idler.__next__	__next__(self)	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1725	1745	Idler.burst	burst(self, interval=0.1)	todo	imaplib-idle	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
-Lib/imaplib.py	1767	1772	IMAP4_SSL.__init__	__init__(self, host='', port=IMAP4_SSL_PORT, *, ssl_context=None, timeout=None)	todo		
-Lib/imaplib.py	1774	1777	IMAP4_SSL._create_socket	_create_socket(self, timeout)	todo		
-Lib/imaplib.py	1779	1785	IMAP4_SSL.open	open(self, host='', port=IMAP4_SSL_PORT, timeout=None)	todo		
-Lib/imaplib.py	1802	1804	IMAP4_stream.__init__	__init__(self, command)	todo		
-Lib/imaplib.py	1807	1821	IMAP4_stream.open	open(self, host=None, port=None, timeout=None)	todo		changed-in-3.15:
-Lib/imaplib.py	1823	1825	IMAP4_stream.read	read(self, size)	todo		candidates:pyio-bytesio-read-after-seek
-Lib/imaplib.py	1828	1830	IMAP4_stream.readline	readline(self)	todo		
-Lib/imaplib.py	1833	1836	IMAP4_stream.send	send(self, data)	todo		
-Lib/imaplib.py	1839	1843	IMAP4_stream.shutdown	shutdown(self)	todo		
+Lib/imaplib.py	1767	1772	IMAP4_SSL.__init__	__init__(self, host='', port=IMAP4_SSL_PORT, *, ssl_context=None, timeout=None)	todo	imaplib-stream	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1774	1777	IMAP4_SSL._create_socket	_create_socket(self, timeout)	todo	imaplib-stream	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1779	1785	IMAP4_SSL.open	open(self, host='', port=IMAP4_SSL_PORT, timeout=None)	todo	imaplib-stream	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1802	1804	IMAP4_stream.__init__	__init__(self, command)	todo	imaplib-stream	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1807	1821	IMAP4_stream.open	open(self, host=None, port=None, timeout=None)	todo	imaplib-stream	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1823	1825	IMAP4_stream.read	read(self, size)	todo	imaplib-stream	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1828	1830	IMAP4_stream.readline	readline(self)	todo	imaplib-stream	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1833	1836	IMAP4_stream.send	send(self, data)	todo	imaplib-stream	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
+Lib/imaplib.py	1839	1843	IMAP4_stream.shutdown	shutdown(self)	todo	imaplib-stream	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1853	1854	_Authenticator.__init__	__init__(self, mechinst)	todo	imaplib-authenticator	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1856	1860	_Authenticator.process	process(self, data)	todo	imaplib-authenticator	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
 Lib/imaplib.py	1862	1884	_Authenticator.encode	encode(self, inp)	todo	imaplib-authenticator	awaiting re-review: modelled in lean/PyLean/TextLibs/Im
