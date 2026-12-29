@@ -1532,11 +1532,96 @@ def op_aiNext(w):
     return [o], None, [], run
 
 
+# ThreadingMixin
+class Kept(Ob):
+    """The __dict__ of a mock"""
+
+    def __setitem__(self, k, v):
+        self.w.call("[]=", (self, k, lis(self.w, *v) if type(v) is list else v), {}, None, [TypeError])
+
+
+class EventLock(Ob):
+    def __enter__(self):
+        self.w.call("__enter__", (self,))
+
+    def __exit__(self, *a):
+        self.w.call("__exit__", (self,))
+
+
+class Recorded(Ob):
+    """The arguments of an earlier call: what == gives is asked of them"""
+    __hash__ = object.__hash__
+
+    def __eq__(self, other):
+        return self.w.call("==", (self, other), {}, boolish, [TypeError])
+
+
+T = M.ThreadingMixin
+THREAD = {n: getattr(T, n) for n in ("_get_child_mock", "__init__", "reset_mock", "_ThreadingMixin__get_event", "_mock_call", "_increment_mock_call", "wait_until_called", "wait_until_any_call_with")}
+
+
+def threaded(name, attrs, args=args_of, up=None, default=None):
+    """The method name of a mock with the attributes attrs; up: the method of super() that it calls"""
+    def op(w):
+        bad(w)
+        o = Magical(w, attrs)
+        a, k = args(w)
+        extra = {default: w.some()} if default and w.rng.random() < .6 else {}
+        what = [(M, "threading", types.SimpleNamespace(Event=w.fn("threading.Event", lambda w: Ob(w, {"set": method, "wait": method})), Lock=w.fn("threading.Lock"))), (M, "isinstance", w.fn("isinstance", boolish))]
+        if up:
+            what.append((M, "super", lambda *_: types.SimpleNamespace(**{up: w.fn("super()." + up)})))
+
+        def run():
+            with Patch(*what):
+                return THREAD[name](o, *a, **extra, **k)
+        shown = [o, *([] if name in ("_get_child_mock", "wait_until_called") else [a]), *([] if name == "wait_until_called" else [k])]
+        return (Left(shown, *(extra.values() or [LEFT])) if default else shown), None, [], run
+    return op
+
+
+def of_child(w):
+    r = w.rng
+    names = [n for n in ("a", "parent", "timeout", "_new_parent", "é") if r.random() < .5]
+    r.shuffle(names)
+    return (), {n: Ob(w) if n[-6:] == "parent" and r.random() < .8 else w.some() for n in names}
+
+
+an_event = lambda w: Ob(w, {"set": method, "wait": lambda w: Ob(w, ret=boolish)})
+an_event_maker = lambda w: w.rng.choice([w.some(), *[Ob(w, ret=an_event)] * 20])
+KEPT = {"__dict__": Kept}
+WAITS = {"_mock_event": an_event, "_mock_name": lambda w: w.rng.choice([None, "", "a", "é%s", w.some()]), "_mock_wait_timeout": lambda w: w.some(), "_ThreadingMixin__get_event": an_event_maker, "_format_mock_call_signature": lambda w: Ob(w, ret=lambda w: w.rng.choice([w.some(), "f(1)", "é"]))}
+op_thChild = threaded("_get_child_mock", {}, of_child, "_get_child_mock")
+op_thInit = threaded("__init__", KEPT, up="__init__", default="timeout")
+op_thReset = threaded("reset_mock", KEPT, up="reset_mock")
+op_thCall = threaded("_mock_call", WAITS, up="_mock_call")
+op_thInc = threaded("_increment_mock_call", {"_mock_calls_events_lock": EventLock}, up="_increment_mock_call")
+op_waitCalled = threaded("wait_until_called", WAITS, lambda w: ((), {}), default="timeout")
+op_waitAny = threaded("wait_until_any_call_with", WAITS)
+
+
+def some_events(w):
+    r = w.rng
+    one = lambda: (Recorded(w), Recorded(w), Ob(w))
+    items = [r.choice([*[one()] * 12, one()[:2], (*one(), 1), None, 5, lis(w, *one()), "ab"][:12 if r.random() < .9 else None]) for _ in range(r.randrange(4))]
+    return r.choice([5, None, *[Box(w, {"iter": lambda w: tuple(items), "append": method})] * 20])
+
+
+def op_getEvent(w):
+    bad(w, 0, 0, .05)
+    o = Ob(w, {"_mock_calls_events_lock": EventLock, "_mock_calls_events": some_events})
+    a, k = args_of(w)
+
+    def run():
+        with Patch((M, "threading", types.SimpleNamespace(Event=w.fn("threading.Event")))):
+            return THREAD["_ThreadingMixin__get_event"](o, a, k)
+    return [o, a, k], None, [], run
+
+
 def setup():
     U.OPS.clear()
     U.OPS.update({"k." + n[3:]: f for n, f in list(globals().items()) if n.startswith("op_") and f})
     U.WEIGHTS.clear()
-    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3})
+    U.WEIGHTS.update({"k.sentGet": 3, "k.getSig": 4, "k.setSig": 3, "k.isAsyncObj": 2, "k.copyDetails": 2, "k.kallEq": 6, "k.kallNew": 3, "k.kallText": 3, "k.listHas": 2, "k.any": .3, "k.sentModule": .1, "k.sentInit": .1, "k.formatSig": 5, "k.sigNamed": 2, "k.matcher": 3, "k.calledWith": 3, "k.anyCalled": 3, "k.hasCalls": 6, "k.anyHas": 4, "k.setupFunc": .5, "k.setupAsync": .5, "k.setAsyncSig": 3, "k.propSet": 2, "k.execCall": 6, "k.incCall": 6, "k.setParent": 4, "k.mixInit": 3, "k.passBody": .2, "k.typos": .3, "k.miNext": .3, "k.miInit": .3, "k.mockCall": .3, "k.execCoro": 6, "k.awaitedWith": 2, "k.anyAwaited": 2, "k.hasAwaits": 5, "k.amInit": 2, "k.resetAwaits": .5, "k.pdPatch": 4, "k.pdUnpatch": 2, "k.pdClass": 3, "k.pdCall": .5, "k.pdDecorate": .3, "k.pdDecorateA": .3, "k.pdEnter": .3, "k.pdExit": .3, "k.pdStart": .5, "k.pdStop": .5, "k.getMethod": .2, "k.theMethod": .2, "k.getSide": .2, "k.setMagics": 2, "k.pxInit": .3, "k.prChild": .3, "k.prSet": .3, "k.prGet": .3, "k.pxGet": .3, "k.getEvent": 3})
 
 
 setup()

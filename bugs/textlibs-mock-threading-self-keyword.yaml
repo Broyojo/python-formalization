@@ -1,0 +1,43 @@
+id: textlibs-mock-threading-self-keyword
+title: "ThreadingMock cannot be called with a keyword argument named self, although Mock and MagicMock can"
+priority: P4
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/unittest/mock.py]
+functions: [ThreadingMixin._mock_call, ThreadingMixin.wait_until_any_call_with]
+summary: |
+  The methods of Mock that take the arguments of a call have a `/` behind self, so that mock(self=1) works. The override of _mock_call in ThreadingMixin has not, so ThreadingMock()(self=1) is a TypeError. wait_until_any_call_with has no `/` either, while assert_any_call has it.
+likelihood: |
+  Very low: it needs code under test that passes an argument by the name self.
+maybe_intended: |
+  No. _increment_mock_call, reset_mock and _get_child_mock of the same class have the `/`.
+reproducer: |
+  from unittest.mock import MagicMock, ThreadingMock
+  got = []
+  for kind in (MagicMock, ThreadingMock):
+      try:
+          kind()(self=1)
+          got.append(None)
+      except TypeError as e:
+          got.append(str(e))
+  print(got)
+  if got[0] is None and "multiple values for argument 'self'" in str(got[1]):
+      print('REPRODUCED textlibs-mock-threading-self-keyword')
+expected: |
+  [None, None]
+observed: |
+  [None, "ThreadingMixin._mock_call() got multiple values for argument 'self'"]
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14: reproduced every time.
+promised_by: |
+  The documentation of ThreadingMock: "A version of MagicMock for multithreading tests"; MagicMock takes the name.
+cause: |
+  Lib/unittest/mock.py:3118, def _mock_call(self, *args, **kwargs), against Lib/unittest/mock.py:1179, which has `/`; Lib/unittest/mock.py:3146 in the same way against :1046.
+possible_fix: |
+  Add `/` behind self at Lib/unittest/mock.py:3118 and :3146.
+duplicates:
+  issues: []
+  related: []
+  queries: ["ThreadingMock self keyword", "ThreadingMock multiple values for argument self", "ThreadingMock call keyword argument", "ThreadingMixin positional-only", "mock self keyword argument positional-only", "ThreadingMock", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: unittest-mock-threading-names

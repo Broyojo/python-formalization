@@ -20,6 +20,7 @@ import PyLean.TextLibs.Ut.Calls
 import PyLean.TextLibs.Ut.Awaits
 import PyLean.TextLibs.Ut.DictPatch
 import PyLean.TextLibs.Ut.Magic
+import PyLean.TextLibs.Ut.Threading
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -409,6 +410,14 @@ def ropMock (j : Json) (s : String) (args : List V) : Except String (M V) := mat
   | "prSet", [o, a, b] => return prSet o a b
   | "aiInit", [o, i] => return aiInit o i
   | "aiNext", [o] => return aiNext o
+  | "thChild", [o, k] => return thChild o (names' k)
+  | "thInit", [o, a, k] => do match ← left j with | [t] => return thInit o (a.members.getD []) t (names' k) | _ => throw s
+  | "thReset", [o, a, k] => return thReset o (a.members.getD []) (names' k)
+  | "getEvent", [o, a, k] => return getEvent o a k
+  | "thCall", [o, a, k] => return thCall o (a.members.getD []) (names' k)
+  | "thInc", [o, a, k] => return thInc o (a.members.getD []) (names' k)
+  | "waitCalled", [o] => do match ← left j with | [t] => return waitCalled o t | _ => throw s
+  | "waitAny", [o, a, k] => return waitAny o (a.members.getD []) (names' k)
   | "passBody", [o, a, k] => return passBody (o, a.members.getD [], names' k)
   | "miInit", [a] => return miInit a
   | "miNext", [.str c] => return miNext c
