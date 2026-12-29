@@ -1,0 +1,70 @@
+diff --git a/Lib/test/test_unittest/testmock/testasync.py b/Lib/test/test_unittest/testmock/testasync.py
+index f96aef7..cbda323 100644
+--- a/Lib/test/test_unittest/testmock/testasync.py
++++ b/Lib/test/test_unittest/testmock/testasync.py
+@@ -1016,6 +1016,16 @@ class AsyncMockAssert(unittest.TestCase):
+         run(self._runnable_test('SomethingElse'))
+         self.mock.assert_any_await('foo')
+ 
++    def test_assert_any_await_after_await_not_matching_spec(self):
++        async def f(x): pass
++
++        mock = AsyncMock(spec=f)
++        run(mock(1, 2))
++        with self.assertRaisesRegex(AssertionError, 'await not found'):
++            mock.assert_any_await(3)
++        run(mock(3))
++        mock.assert_any_await(3)
++
+     def test_assert_has_awaits_no_order(self):
+         calls = [call('foo'), call('baz')]
+ 
+diff --git a/Lib/test/test_unittest/testmock/testmock.py b/Lib/test/test_unittest/testmock/testmock.py
+index ffc89dc..62cb2a8 100644
+--- a/Lib/test/test_unittest/testmock/testmock.py
++++ b/Lib/test/test_unittest/testmock/testmock.py
+@@ -1691,6 +1691,20 @@ class MockTest(unittest.TestCase):
+         )
+ 
+ 
++    def test_assert_any_call_after_call_not_matching_spec(self):
++        def f(a): pass
++
++        mock = Mock(spec=f)
++        mock(1, 2)
++        with self.assertRaisesRegex(AssertionError, 'call not found'):
++            mock.assert_any_call(3)
++        mock(3)
++        mock.assert_any_call(3)
++        mock.assert_any_call(a=3)
++        with self.assertRaisesRegex(AssertionError, 'call not found'):
++            mock.assert_any_call(4)
++
++
+     def test_assert_any_call_with_function_spec(self):
+         def f(a, b, c, d=None): pass
+ 
+diff --git a/Lib/unittest/mock.py b/Lib/unittest/mock.py
+index 3983334..334876c 100644
+--- a/Lib/unittest/mock.py
++++ b/Lib/unittest/mock.py
+@@ -1123,6 +1123,9 @@ class _AnyComparer(list):
+     the left."""
+     def __contains__(self, item):
+         for _call in self:
++            if isinstance(_call, Exception):
++                # The call does not match the signature of the spec.
++                continue
+             assert len(item) == len(_call)
+             if all([
+                 expected == actual
+diff --git a/Misc/NEWS.d/next/Library/2026-12-29-09-30-00.gh-issue-XXXXXX.mOcAnY.rst b/Misc/NEWS.d/next/Library/2026-12-29-09-30-00.gh-issue-XXXXXX.mOcAnY.rst
+new file mode 100644
+index 0000000..9c3e045
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-29-09-30-00.gh-issue-XXXXXX.mOcAnY.rst
+@@ -0,0 +1,4 @@
++Fix :meth:`unittest.mock.Mock.assert_any_call` and
++:meth:`unittest.mock.AsyncMock.assert_any_await` raising :exc:`TypeError` if
++the mock has a *spec* and was called with arguments that do not match its
++signature.
