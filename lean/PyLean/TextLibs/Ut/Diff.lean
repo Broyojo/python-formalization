@@ -3,6 +3,7 @@ import PyLean.TextLibs.Ut.Run
 import PyLean.TextLibs.Ut.Warns
 import PyLean.TextLibs.Ut.Asserts2
 import PyLean.TextLibs.Ut.Diffs
+import PyLean.TextLibs.Ut.UtilLists
 
 /-! `ut.` difftest cases, see difftest/textlibs_unittest.py; the calls of the outside are answered from a list as in Pdb/OutDiff.lean. -/
 
@@ -148,12 +149,26 @@ def ropAssert (j : Json) (s : String) (args : List V) : Except String (M V) := d
   | "assertEndsWith", [a, b] => return assertEndsWithU a b msg
   | "assertNotEndsWith", [a, b] => return assertNotEndsWithU a b msg
   | s, _ => throw s
+/-- Lib/unittest/util.py -/
+def ropUtil (j : Json) (s : String) (args : List V) : Except String (M V) := match s, args with
+  | "shorten", [.str t, .int p, .int q] => return shortenU t p q
+  | "commonPrefix", [l] => return commonPrefixU ((mem' l).filterMap fun | .str t => some t | _ => none)
+  | "commonShorten", l => return commonShorten l
+  | "safeRepr", [a] => do match ← left j with | [o] => return safeReprA a o | _ => throw s
+  | "strclass", [a] => return strclassU a
+  | "dedupe", [a] => return dedupeU a
+  | "sorted", [a, b] => return total (loopM (sortedStep a b) 500 sortedFrom)
+  | "unorder", [.str a, .str b] => return total (loopM (unorderStep (toS a) (toS b)) 500 [])
+  | "threeWay", [a, b] => return threeWay a b
+  | "countAll", [a, b] => return countAll a b
+  | "countHash", [a, b] => return countHash a b
+  | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let name ← (← field j "op").getStr?
   let args ← rl rv (← field j "args")
-  let op ← (if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
+  let op ← (if name.startsWith "u." then ropUtil j (name.drop 2).toString args else if name.startsWith "c." then ropCase j (name.drop 2).toString args else if name.startsWith "d." then ropDiffs j (name.drop 2).toString args else if name.startsWith "a." then ropAssert j (name.drop 2).toString args else if name.startsWith "r." then ropRaise j (name.drop 2).toString args else ropParts j name args)
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]

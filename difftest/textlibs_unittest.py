@@ -1427,7 +1427,7 @@ op_d_assertListEqual, op_d_assertTupleEqual = (asserting_with(n, two_, methods={
 
 
 def op_d_assertSetEqual(w):
-    items = lambda w: w.rng.choice([[], [], [w.some() for _ in range(3)], "ab", "", None, 5, Seq(w), Seq(w)])
+    items = lambda w: w.rng.choice([[], [], [w.some() for _ in range(3)], "ab", "", None, 5, {"k": 1, 2: 3}, {}, lis(w, 1, "a"), Seq(w), Seq(w)])
     side = lambda w: w.rng.choice([w.some(), *[Ob(w, {"difference": lambda w: Ob(w, ret=items)})] * 9])
     return asserting_with("assertSetEqual", lambda w: [side(w), side(w)])(w)
 

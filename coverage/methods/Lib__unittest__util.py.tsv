@@ -1,12 +1,12 @@
 file	line	endline	name	signature	status	entry	note
-Lib/unittest/util.py	17	21	_shorten	_shorten(s, prefixlen, suffixlen)	todo		
-Lib/unittest/util.py	23	31	_common_prefix	_common_prefix(m)	todo		changed-in-3.15: new function
-Lib/unittest/util.py	33	52	_common_shorten_repr	_common_shorten_repr(*args)	todo		changed-in-3.15:
-Lib/unittest/util.py	54	61	safe_repr	safe_repr(obj, short=False)	todo		
-Lib/unittest/util.py	63	64	strclass	strclass(cls)	todo		
-Lib/unittest/util.py	66	72	_dedupe_sorted	_dedupe_sorted(lst)	todo		changed-in-3.15: new function
-Lib/unittest/util.py	74	112	sorted_list_difference	sorted_list_difference(expected, actual)	todo		changed-in-3.15:
-Lib/unittest/util.py	115	130	unorderable_list_difference	unorderable_list_difference(expected, actual)	todo		
-Lib/unittest/util.py	132	134	three_way_cmp	three_way_cmp(x, y)	todo		
-Lib/unittest/util.py	138	171	_count_diff_all_purpose	_count_diff_all_purpose(actual, expected)	todo		
-Lib/unittest/util.py	173	187	_count_diff_hashable	_count_diff_hashable(actual, expected)	todo		
+Lib/unittest/util.py	17	21	_shorten	_shorten(s, prefixlen, suffixlen)	todo	unittest-util-shorten	awaiting re-review: slices with bounds below 0 and beyond the ends
+Lib/unittest/util.py	23	31	_common_prefix	_common_prefix(m)	todo	unittest-util-shorten	awaiting re-review: the longest common prefix, from the least and the greatest text
+Lib/unittest/util.py	33	52	_common_shorten_repr	_common_shorten_repr(*args)	todo	unittest-util-shorten	awaiting re-review: both ways to shorten, no arguments, StopIteration of map
+Lib/unittest/util.py	54	61	safe_repr	safe_repr(obj, short=False)	todo	unittest-util-repr	awaiting re-review: repr that raises, short with any truth, 80 characters
+Lib/unittest/util.py	63	64	strclass	strclass(cls)	todo	unittest-util-repr	awaiting re-review: two attributes, each a text before the next is read
+Lib/unittest/util.py	66	72	_dedupe_sorted	_dedupe_sorted(lst)	todo	unittest-util-lists	awaiting re-review: last kept != member, a new list
+Lib/unittest/util.py	74	112	sorted_list_difference	sorted_list_difference(expected, actual)	todo	unittest-util-lists	awaiting re-review: a state machine over the while loops, IndexError from anywhere, the finally
+Lib/unittest/util.py	115	130	unorderable_list_difference	unorderable_list_difference(expected, actual)	todo	unittest-util-lists	awaiting re-review: both lists changed in place, ValueError of remove, one list for both
+Lib/unittest/util.py	132	134	three_way_cmp	three_way_cmp(x, y)	todo	unittest-util-lists	awaiting re-review: > before <
+Lib/unittest/util.py	138	171	_count_diff_all_purpose	_count_diff_all_purpose(actual, expected)	todo	unittest-util-counts	awaiting re-review: both loops with NULL, which is compared too
+Lib/unittest/util.py	173	187	_count_diff_hashable	_count_diff_hashable(actual, expected)	todo	unittest-util-counts	awaiting re-review: items, get and in of the two counters
