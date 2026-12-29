@@ -1,0 +1,48 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/smtplib.py	97	SMTPResponseException.__init__	FAITHFUL	yes	yes	yes	the three stores in order with args the pair (code, msg); easy body
+Lib/smtplib.py	109	SMTPSenderRefused.__init__	FAITHFUL	yes	yes	yes	own conjunct with four stores, sender in args; easy body
+Lib/smtplib.py	123	SMTPRecipientsRefused.__init__	FAITHFUL	yes	yes	yes	own conjunct: recipients and the tuple of one member; easy body
+Lib/smtplib.py	144	quoteaddr	HOLLOW	yes	no	yes	known difference: '<%s>' % addrstring takes a tuple subclass as the argument list of %, the law (Quoted) demands '<' + str(a) + '>'; class T(tuple) with a strip(): quoteaddr(T(('a@b',))) is '<a@b>' on 3.15.2, the law asks str() and gives "<('a@b',)>", so a function that writes '<' + str(a) + '>' passes; state the case or name it as a limit (the frame says that such objects are in it)
+Lib/smtplib.py	157	_addr_only	FAITHFUL	yes	yes	yes	addr without < >, or a itself only when name and addr are both ''; quoteaddr and `if not addr` fail
+Lib/smtplib.py	165	quotedata	FAITHFUL	yes	yes	yes	relation FixEols then Dots on the text; order, first line, lone \r and the two TypeErrors fixed
+Lib/smtplib.py	174	_quote_periods	FAITHFUL	yes	yes	yes	relation Dots on the bytes; only \n begins a line; bytes also for a bytearray; TypeErrors
+Lib/smtplib.py	177	_fix_eols	FAITHFUL	yes	yes	yes	relation FixEols fixes CR, LF, CRLF and their mixes; TypeErrors
+Lib/smtplib.py	236	SMTP.__init__	FAITHFUL	yes	yes	yes	five stores, truth of host, connect(host, port), 220 or close and raise, the three ways to local_hostname, all defaults by Arg
+Lib/smtplib.py	283	SMTP.__enter__	FAITHFUL	yes	yes	yes	self and no change of state; easy body
+Lib/smtplib.py	286	SMTP.__exit__	FAITHFUL	yes	yes	yes	docmd('QUIT'), 221, only SMTPServerDisconnected passed over, close in each case and its exception first
+Lib/smtplib.py	296	SMTP.set_debuglevel	FAITHFUL	yes	yes	yes	the value itself is stored, None returned; easy body
+Lib/smtplib.py	305	SMTP._print_debug	FAITHFUL	yes	yes	yes	limit > 1, time first, file=sys.stderr, TypeErrors of the comparison
+Lib/smtplib.py	311	SMTP._get_socket	FAITHFUL	yes	yes	yes	false but not None refused before all else; the arguments of create_connection and of the debug call
+Lib/smtplib.py	321	SMTP.connect	FAITHFUL	yes	yes	yes	OneColon fixes host and port text; ValueError to OSError; default_port; audit, _get_socket through self, file None, getreply; defaults by Arg
+Lib/smtplib.py	355	SMTP.send	HOLLOW	yes	no	yes	known difference: SendAt has no Kinds, so an instance of a subclass of str is 'another value' and must go to sys.audit and sendall unencoded; CPython's isinstance(s, str) encodes it (3.15.2: send(Str('abc')) gives sendall(b'abc')). The wrong function `if type(s) is str` passes. Use k.see as data and sendmail do, and give the difftest K.Texts
+Lib/smtplib.py	374	SMTP.putcmd	FAITHFUL	yes	yes	yes	cmd alone for args == '', refusal with the shown text, exact line to self.send; default by Arg
+Lib/smtplib.py	387	SMTP.getreply	FAITHFUL	yes	yes	yes	each turn of the loop fixed (readline(8193), OSError, empty, too long with close, code, kept part by TrimBy, '-'); int() is a call with its three bytes
+Lib/smtplib.py	436	SMTP.docmd	FAITHFUL	yes	yes	yes	putcmd(cmd, args) then the answer of getreply() itself; default by Arg
+Lib/smtplib.py	442	SMTP.helo	FAITHFUL	yes	yes	yes	name or local_hostname, helo_resp, the pair
+Lib/smtplib.py	452	SMTP.ehlo	FAITHFUL	yes	yes	yes	new dict, ehlo_msg, -1 with empty message, 250, LineIs fixes old auth, features and passed-over lines with exact keys and values
+Lib/smtplib.py	503	SMTP.has_extn	FAITHFUL	yes	yes	yes	lower() then `in` esmtp_features, a bool
+Lib/smtplib.py	507	SMTP.help	FAITHFUL	yes	yes	yes	putcmd('help', args), the message alone
+Lib/smtplib.py	513	SMTP.rset	FAITHFUL	yes	yes	yes	ascii first, then the answer of docmd('rset')
+Lib/smtplib.py	518	SMTP._rset	FAITHFUL	yes	yes	yes	rset() through self, None, only SMTPServerDisconnected passed over
+Lib/smtplib.py	530	SMTP.noop	FAITHFUL	yes	yes	yes	the answer of docmd('noop'); easy body
+Lib/smtplib.py	534	SMTP.mail	HOLLOW	yes	no	yes	runs quoteaddr's law (Quoted), so the same known difference: '<%s>' % addrstring takes a tuple subclass as the argument list of %, the law (Quoted) demands '<' + str(a) + '>'; class T(tuple) with a strip(): quoteaddr(T(('a@b',))) is '<a@b>' on 3.15.2, the law asks str() and gives "<('a@b',)>", so a function that writes '<' + str(a) + '>' passes; state the case or name it as a limit (the frame says that such objects are in it)
+Lib/smtplib.py	555	SMTP.rcpt	HOLLOW	yes	no	yes	runs quoteaddr's law (Quoted), so the same known difference: '<%s>' % addrstring takes a tuple subclass as the argument list of %, the law (Quoted) demands '<' + str(a) + '>'; class T(tuple) with a strip(): quoteaddr(T(('a@b',))) is '<a@b>' on 3.15.2, the law asks str() and gives "<('a@b',)>", so a function that writes '<' + str(a) + '>' passes; state the case or name it as a limit (the frame says that such objects are in it)
+Lib/smtplib.py	563	SMTP.data	HOLLOW	yes	no	yes	known difference: for a message that is neither text, bytes nor bytearray but has the buffer interface the law (QuotePeriodsAt) demands a TypeError; 3.15.2 sends it: data(memoryview(b'.a\n.b')) sends b'..a\n..b\r\n.\r\n'. A function that refuses all but str, bytes and bytearray passes. The limit stands only in smtplib-text; this entry has to name it or state the case
+Lib/smtplib.py	592	SMTP.verify	FAITHFUL	yes	yes	yes	own conjunct with 'vrfy' and the address without < >
+Lib/smtplib.py	599	SMTP.expn	FAITHFUL	yes	yes	yes	own conjunct with 'expn'
+Lib/smtplib.py	606	SMTP.ehlo_or_helo_if_needed	FAITHFUL	yes	yes	yes	both None, 200 to 299 for each, SMTPHeloError with the pair of helo
+Lib/smtplib.py	623	SMTP.auth	FAITHFUL	yes	yes	yes	first command and each turn fixed, count before and after, > 5 behind the reply, 235 and 503
+Lib/smtplib.py	671	SMTP.auth_cram_md5	FAITHFUL	yes	yes	yes	None, unsupported, HMAC(password in ascii, challenge, 'md5'), 'user digest'
+Lib/smtplib.py	683	SMTP.auth_plain	FAITHFUL	yes	yes	yes	both texts between NULs, the challenge plays no part
+Lib/smtplib.py	688	SMTP.auth_login	FAITHFUL	yes	yes	yes	None or count < 2 gives user, else password
+Lib/smtplib.py	696	SMTP.login	HOLLOW	yes	no	yes	known difference: ItemGet gives notSubX for each plain d; with esmtp_features a str (has_extn('auth') is then true for 'auth') 3.15.2 raises TypeError "string indices must be integers, not 'str'", the law demands "'str' object is not subscriptable". Use noKeyX (Ut/DictPatch.lean) in itemGet, or name the limit; the only limit written is that the value of the feature is a text
+Lib/smtplib.py	764	SMTP.starttls	FAITHFUL	yes	yes	yes	has_extn, docmd, 220, context default, wrap_socket with its arguments and the six stores
+Lib/smtplib.py	809	SMTP.sendmail	HOLLOW	yes	no	yes	known difference in senderrs[each]: (1) unhashed knows only list, dict, bytearray and tuples of them, so another unhashable address is stored; 3.15.2 with the stock rcpt and class E(str) with __eq__ and no __hash__, refused with 550: TypeError "cannot use 'E' as a dict key ...", the law goes on to SMTPRecipientsRefused; (2) sameKey compares tuples by structure: with an own rcpt that refuses both, [(1,), (True,)] is one key and data() is sent, the law has two keys and raises. The written limit speaks of == of objects only. Ask hash() of objects and compare tuples by their members, or name both limits
+Lib/smtplib.py	913	SMTP.send_message	HOLLOW	yes	no	yes	the defaults of from_addr and to_addrs are not in the law: MailCall.sender and .to are plain values and SendMessageAt has Arg only for mail_options and rcpt_options, so a wrong function with from_addr='' or to_addrs=() as default passes, though send_message(msg) is the common call; the None is put in by Diff.lean (getD .none) only. Make them Option V with Arg ... .none, and add this wrong function
+Lib/smtplib.py	990	SMTP.close	FAITHFUL	yes	yes	yes	attribute None before close, sock also behind an exception of file
+Lib/smtplib.py	1003	SMTP.quit	FAITHFUL	yes	yes	yes	the answer of docmd('quit') and the four stores before close
+Lib/smtplib.py	1028	SMTP_SSL.__init__	FAITHFUL	yes	yes	yes	context stored first, then the whole law of SMTP.__init__ with the same arguments
+Lib/smtplib.py	1037	SMTP_SSL._get_socket	FAITHFUL	yes	yes	yes	own debug line, the law of SMTP._get_socket, wrap_socket(it, server_hostname=self._host)
+Lib/smtplib.py	1068	LMTP.__init__	FAITHFUL	yes	yes	yes	port 2003 when left out, then the law of SMTP.__init__
+Lib/smtplib.py	1074	LMTP.connect	FAITHFUL	yes	yes	yes	'' IndexError, '/' decides, the law of SMTP.connect else; timeout, socket, settimeout, connect, failure closes and re-raises the same error
+Lib/smtplib.py	1105	prompt	FAITHFUL	yes	yes	yes	written text, flush, the line stripped

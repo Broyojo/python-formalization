@@ -44,7 +44,7 @@ Lib/unittest/mock.py	670	689	NonCallableMock.configure_mock	configure_mock(self,
 Lib/unittest/mock.py	692	737	NonCallableMock.__getattr__	__getattr__(self, name)	modelled	unittest-mock-nc-attributes	
 Lib/unittest/mock.py	740	765	NonCallableMock._extract_mock_name	_extract_mock_name(self)	modelled	unittest-mock-nc-use	
 Lib/unittest/mock.py	767	785	NonCallableMock.__repr__	__repr__(self)	modelled	unittest-mock-nc-use	
-Lib/unittest/mock.py	788	803	NonCallableMock.__dir__	__dir__(self)	todo	unittest-mock-nc-use	awaiting re-review: mended, the new list of _mock_extend_spec_methods is read (mockDir_wrong6)
+Lib/unittest/mock.py	788	803	NonCallableMock.__dir__	__dir__(self)	modelled	unittest-mock-nc-use	
 Lib/unittest/mock.py	806	845	NonCallableMock.__setattr__	__setattr__(self, name, value)	modelled	unittest-mock-nc-attributes	
 Lib/unittest/mock.py	848	863	NonCallableMock.__delattr__	__delattr__(self, name)	modelled	unittest-mock-nc-attributes	
 Lib/unittest/mock.py	866	868	NonCallableMock._format_mock_call_signature	_format_mock_call_signature(self, args, kwargs)	modelled	unittest-mock-assert-calls	
@@ -72,24 +72,24 @@ Lib/unittest/mock.py	1326	1332	_check_spec_arg_typos	_check_spec_arg_typos(kwarg
 Lib/unittest/mock.py	1340	1375	_patch.__init__	__init__(self, getter, attribute, new, spec, create, spec_set, autospec, new_callable, kwargs, *, unsafe=False)	modelled	unittest-mock-patch-make	
 Lib/unittest/mock.py	1378	1388	_patch.copy	copy(self)	modelled	unittest-mock-patch-make	
 Lib/unittest/mock.py	1391	1396	_patch.__call__	__call__(self, func)	modelled	unittest-mock-patch-wrap	
-Lib/unittest/mock.py	1399	1410	_patch.decorate_class	decorate_class(self, klass)	todo	unittest-mock-patch-wrap	awaiting re-review: mended, TEST_PREFIX of any kind (paClass_wrong5 to 7)
-Lib/unittest/mock.py	1414	1425	_patch.decoration_helper	decoration_helper(self, patched, args, keywargs)	todo	unittest-mock-patch-wrap	awaiting re-review: mended, the same StopIteration object goes out as it is (helper_wrong8, 9)
-Lib/unittest/mock.py	1428	1442	_patch.decorate_callable	decorate_callable(self, func)	todo	unittest-mock-patch-wrap	awaiting re-review: mended, the same StopIteration object goes out as it is (paInner_wrong4, 5)
-Lib/unittest/mock.py	1445	1459	_patch.decorate_async_callable	decorate_async_callable(self, func)	todo	unittest-mock-patch-wrap	awaiting re-review: mended, the same StopIteration object (paInnerA_wrong4, 5)
-Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo	unittest-mock-patch-run	awaiting re-review: mended, a dict without the name is KeyError, then getattr; the type of a name that is no text (getOriginal_wrong5 to 8)
+Lib/unittest/mock.py	1399	1410	_patch.decorate_class	decorate_class(self, klass)	modelled	unittest-mock-patch-wrap	
+Lib/unittest/mock.py	1414	1425	_patch.decoration_helper	decoration_helper(self, patched, args, keywargs)	modelled	unittest-mock-patch-wrap	
+Lib/unittest/mock.py	1428	1442	_patch.decorate_callable	decorate_callable(self, func)	modelled	unittest-mock-patch-wrap	
+Lib/unittest/mock.py	1445	1459	_patch.decorate_async_callable	decorate_async_callable(self, func)	modelled	unittest-mock-patch-wrap	
+Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo		withdrawn: A name that cannot be hashed and is an object ({1}, an object with __hash__ = None, a tuple with one in it): unhashed answers none for .obj, so the law wants "attribute name must be string, not 'set'"; 3.15.2 says "cannot use 'set' as a dict key (unhashable type: 'set')" when __dict__ is a dict. The entry says the latter of every such name. Kinds needs hashability of an object; the difftest never gives one; entries were unittest-mock-patch-run
 Lib/unittest/mock.py	1486	1642	_patch.__enter__	__enter__(self)	modelled	unittest-mock-patch-run	
-Lib/unittest/mock.py	1644	1666	_patch.__exit__	__exit__(self, *exc_info)	todo	unittest-mock-patch-run	awaiting re-review: mended, the type of a name that is no text (peExit_wrong6, 7)
+Lib/unittest/mock.py	1644	1666	_patch.__exit__	__exit__(self, *exc_info)	modelled	unittest-mock-patch-run	
 Lib/unittest/mock.py	1669	1673	_patch.start	start(self)	modelled	unittest-mock-patch-run	
 Lib/unittest/mock.py	1676	1684	_patch.stop	stop(self)	modelled	unittest-mock-patch-run	
 Lib/unittest/mock.py	1688	1694	_get_target	_get_target(target)	modelled	unittest-mock-patch-make	
-Lib/unittest/mock.py	1697	1723	_patch_object	_patch_object(target, attribute, new=DEFAULT, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, *, unsafe=False, **kwargs)	todo	unittest-mock-patch-make	awaiting re-review: mended, a conjunct says what a call of the getter gives (getter_wrong1 to 3)
-Lib/unittest/mock.py	1726	1772	_patch_multiple	_patch_multiple(target, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, **kwargs)	todo	unittest-mock-patch-make	awaiting re-review: mended, a conjunct says what a call of the getter gives (getter_wrong1 to 3)
+Lib/unittest/mock.py	1697	1723	_patch_object	_patch_object(target, attribute, new=DEFAULT, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, *, unsafe=False, **kwargs)	modelled	unittest-mock-patch-make	
+Lib/unittest/mock.py	1726	1772	_patch_multiple	_patch_multiple(target, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, **kwargs)	modelled	unittest-mock-patch-make	
 Lib/unittest/mock.py	1775	1854	patch	patch(target, new=DEFAULT, spec=None, create=False, spec_set=None, autospec=None, new_callable=None, *, unsafe=False, **kwargs)	modelled	unittest-mock-patch-make	
 Lib/unittest/mock.py	1887	1893	_patch_dict.__init__	__init__(self, in_dict, values=(), clear=False, **kwargs)	modelled	unittest-mock-patch-dict-wrap	
 Lib/unittest/mock.py	1896	1901	_patch_dict.__call__	__call__(self, f)	modelled	unittest-mock-patch-dict-wrap	
 Lib/unittest/mock.py	1904	1913	_patch_dict.decorate_callable	decorate_callable(self, f)	modelled	unittest-mock-patch-dict-wrap	
 Lib/unittest/mock.py	1916	1925	_patch_dict.decorate_async_callable	decorate_async_callable(self, f)	modelled	unittest-mock-patch-dict-wrap	
-Lib/unittest/mock.py	1928	1936	_patch_dict.decorate_class	decorate_class(self, klass)	todo	unittest-mock-patch-dict-wrap	awaiting re-review: mended, TEST_PREFIX of any kind (pdClass_wrong5, 6)
+Lib/unittest/mock.py	1928	1936	_patch_dict.decorate_class	decorate_class(self, klass)	modelled	unittest-mock-patch-dict-wrap	
 Lib/unittest/mock.py	1939	1942	_patch_dict.__enter__	__enter__(self)	modelled	unittest-mock-patch-dict-use	
 Lib/unittest/mock.py	1945	1970	_patch_dict._patch_dict	_patch_dict(self)	modelled	unittest-mock-patch-dict-use	
 Lib/unittest/mock.py	1973	1983	_patch_dict._unpatch_dict	_unpatch_dict(self)	modelled	unittest-mock-patch-dict-use	
@@ -138,10 +138,10 @@ Lib/unittest/mock.py	2712	2713	_Call.kwargs	kwargs(self)	modelled	unittest-mock-
 Lib/unittest/mock.py	2715	2733	_Call.__repr__	__repr__(self)	modelled	unittest-mock-call-read	
 Lib/unittest/mock.py	2736	2746	_Call.call_list	call_list(self)	modelled	unittest-mock-call-read	
 Lib/unittest/mock.py	2752	2913	create_autospec	create_autospec(spec, spec_set=False, instance=False, _parent=None, _name=None, *, unsafe=False, **kwargs)	modelled	unittest-mock-autospec	
-Lib/unittest/mock.py	2916	2941	_must_skip	_must_skip(spec, entry, is_type)	todo	unittest-mock-autospec	awaiting re-review: mended, entry is a text, now in the statement and in the limits
+Lib/unittest/mock.py	2916	2941	_must_skip	_must_skip(spec, entry, is_type)	modelled	unittest-mock-autospec	
 Lib/unittest/mock.py	2946	2953	_SpecState.__init__	__init__(self, spec, spec_set=False, parent=None, name=None, ids=None, instance=False)	modelled	unittest-mock-autospec	
 Lib/unittest/mock.py	2968	2972	_to_stream	_to_stream(read_data)	modelled	unittest-mock-open	
-Lib/unittest/mock.py	2975	3058	mock_open	mock_open(mock=None, read_data='')	todo	unittest-mock-open	awaiting re-review: mended, _state is one list by identity (mockOpen_wrong9, 10)
+Lib/unittest/mock.py	2975	3058	mock_open	mock_open(mock=None, read_data='')	modelled	unittest-mock-open	
 Lib/unittest/mock.py	3070	3071	PropertyMock._get_child_mock	_get_child_mock(self, /, **kwargs)	modelled	unittest-mock-property	
 Lib/unittest/mock.py	3073	3074	PropertyMock.__get__	__get__(self, obj, obj_type=None)	modelled	unittest-mock-property	
 Lib/unittest/mock.py	3075	3076	PropertyMock.__set__	__set__(self, obj, val)	modelled	unittest-mock-property	
