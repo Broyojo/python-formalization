@@ -135,9 +135,9 @@ fun("aioGetLimits", FL.get_write_buffer_limits)
 
 
 def outside_law(h, l):
-    """Two tuples, two lists or two of bytes and bytearray would be compared: the entry leaves them out."""
+    """Two tuples, two lists or two of bytes and bytearray that the caller gives would be compared: the entry leaves them out."""
     kind = lambda x: next((t for t in (tuple, list, (bytes, bytearray)) if isinstance(x, t)), None)
-    return kind(l) is not None and (h is None or kind(h) == kind(l))
+    return kind(l) is not None and kind(h) == kind(l)
 
 
 fun("aioSetLimits", FL._set_write_buffer_limits, weight=16, **limits)

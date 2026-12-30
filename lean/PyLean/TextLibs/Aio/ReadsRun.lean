@@ -37,24 +37,32 @@ theorem findM_iff {β : Type} {b l k w s} {y : R β} {K} {g : Option (Nat × Nat
     · rw [al] at m; have m : (l.map fun x => (rawIn x).getD []) = ts := by
         have := congrArg (List.map fun o : Option T => o.getD []) m; simpa only [List.map_map, Function.comp_def, Option.getD_some, List.map_id'] using this
       subst m; rw [bestAt_iff.1 hr]; exact g
-/-- `self._buffer.take_bytes(n)` for the size n of a caller, which is not negative -/
-def takeV (n : V) : M T := match kdOf n with
+/-- The number of bytes that an __index__() gave: one from 0 to 2 ** 63 - 1, as the comparisons before have said -/
+def takeI (r : V) : M T := match numOf r with | some i => if 0 ≤ i ∧ i < 9223372036854775808 then takeM i.toNat else raise badShape | none => raise badShape
+def TakeI {β : Type} (r : V) (s : S) (y : R β) (K : T → S → Prop) : Prop := (∀ i : Nat, numOf r = some i → i < 9223372036854775808 → TakeAt i s y K) ∧ ((∀ i : Nat, numOf r = some i → 9223372036854775808 ≤ i) → y = (.error badShape, s))
+theorem takeI_iff {β : Type} {r w s} {y : R β} {K} {k : T → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : TakeI r s y K ↔ y = Then (takeI r w s) k := by
+  unfold TakeI takeI; cases numOf r with
+  | none => exact ⟨fun g => g.2 fun _ e => (by cases e), fun g => ⟨fun _ e => (by cases e), fun _ => g⟩⟩
+  | some i =>
+    dsimp only; rw [ite_run, then_ite]; by_cases p : 0 ≤ i ∧ i < 9223372036854775808
+    · rw [if_pos p]; exact Iff.trans ⟨fun g => g.1 i.toNat (congrArg some (by omega)) (by omega), fun g => ⟨fun n e _ => (by have e := Option.some.inj e; subst e; exact g), fun q => absurd (q i.toNat (congrArg some (by omega))) (by omega)⟩⟩ (takeM_iff h)
+    · rw [if_neg p]; exact ⟨fun g => g.2 fun n e => (by have e := Option.some.inj e; omega), fun g => ⟨fun n e l => absurd (by have e := Option.some.inj e; omega) p, fun _ => g⟩⟩
+/-- `self._buffer.take_bytes(n)` for the size n of a caller, which is not negative; b is what is in the buffer. An object is asked for its __index__(). -/
+def takeV (b : T) (n : V) : M T := if isObj n = true then do let r ← call "__index__" [n]; let _ ← stillM b; takeI r else match kdOf n with
   | .num i => if 0 ≤ i then takeM i.toNat else raise badShape
-  | _ => raise (if isObj n = true then badShape else typeX (cs "n must be an integer or None"))
-def TakeV {β : Type} (n : V) (s : S) (y : R β) (K : T → S → Prop) : Prop := (∀ i : Nat, kdOf n = .num i → TakeAt i s y K) ∧ (∀ i : Int, kdOf n = .num i → i < 0 → y = (.error badShape, s)) ∧
-  ((∀ i, kdOf n ≠ .num i) → (isObj n = true → y = (.error badShape, s)) ∧ (¬isObj n = true → y = (.error (builtinX "TypeError" [] (cs "n must be an integer or None")), s)))
-theorem takeV_iff {β : Type} {n w s} {y : R β} {K} {k : T → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : TakeV n s y K ↔ y = Then (takeV n w s) k := by
-  have no : ∀ q : Kd, kdOf n = q → (∀ i, q ≠ .num i) → (TakeV n s y K ↔ y = Then (raise (if isObj n = true then badShape else typeX (cs "n must be an integer or None")) w s) k) := by
-    intro q e nq; unfold TakeV; by_cases o : isObj n = true
-    · rw [if_pos o]; exact ⟨fun g => (g.2.2 fun i => e ▸ nq i).1 o, fun g => ⟨fun i q' => absurd (e ▸ q') (nq i), fun i q' => absurd (e ▸ q') (nq i), fun _ => ⟨fun _ => g, fun n => absurd o n⟩⟩⟩
-    · rw [if_neg o]; exact ⟨fun g => (g.2.2 fun i => e ▸ nq i).2 o, fun g => ⟨fun i q' => absurd (e ▸ q') (nq i), fun i q' => absurd (e ▸ q') (nq i), fun _ => ⟨fun n => absurd n o, fun _ => g⟩⟩⟩
-  unfold takeV; cases e : kdOf n with
-  | num i =>
-    unfold TakeV; rw [e]; dsimp only; by_cases p : 0 ≤ i
-    · rw [if_pos p]; obtain ⟨m, rfl⟩ := Int.eq_ofNat_of_zero_le p
-      exact Iff.trans ⟨fun g => g.1 m rfl, fun g => ⟨fun i q => (by injection q with q; have q := Int.ofNat_inj.1 q; subst q; exact g), fun i q l => (by injection q with q; omega), fun n => absurd rfl (n m)⟩⟩ (takeM_iff h)
-    · rw [if_neg p]; exact ⟨fun g => g.2.1 i rfl (by omega), fun g => ⟨fun j q => (by injection q with q; omega), fun _ _ _ => g, fun n => absurd rfl (n i)⟩⟩
-  | _ => exact no _ e fun _ q => by cases q
+  | _ => raise (typeX (cs "n must be an integer or None"))
+def TakeV {β : Type} (b : T) (n : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := (isObj n = true → On (w.ask "__index__" [n] s) y fun r s => Still b s y fun s => TakeI r s y K) ∧ (¬isObj n = true →
+  (∀ i : Nat, kdOf n = .num i → TakeAt i s y K) ∧ (∀ i : Int, kdOf n = .num i → i < 0 → y = (.error badShape, s)) ∧ ((∀ i, kdOf n ≠ .num i) → y = (.error (builtinX "TypeError" [] (cs "n must be an integer or None")), s)))
+theorem takeV_iff {β : Type} {b n w s} {y : R β} {K} {k : T → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : TakeV b n w s y K ↔ y = Then (takeV b n w s) k := by
+  unfold TakeV takeV; rw [ite_run, then_ite]; refine if_iff ?_ ?_
+  · simp only [bind_run, then_then]; exact on_iff fun _ _ => stillM_iff fun _ _ => takeI_iff h
+  · cases kdOf n with
+    | num i =>
+      dsimp only; by_cases p : 0 ≤ i
+      · rw [if_pos p]; obtain ⟨m, rfl⟩ := Int.eq_ofNat_of_zero_le p
+        exact Iff.trans ⟨fun g => g.1 m rfl, fun g => ⟨fun i q => (by injection q with q; have q := Int.ofNat_inj.1 q; subst q; exact g), fun i q l => (by injection q with q; omega), fun n => absurd rfl (n m)⟩⟩ (takeM_iff h)
+      · rw [if_neg p]; exact ⟨fun g => g.2.1 i rfl (by omega), fun g => ⟨fun j q => (by injection q with q; omega), fun _ _ _ => g, fun n => absurd rfl (n i)⟩⟩
+    | _ => exact ⟨fun g => g.2.2 fun _ e => (by cases e), fun g => ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ => g⟩⟩
 /-- `await self._wait_for_data(n)`, and v -/
 def waitFor {α : Type} (n : String) (v : α) : L α := do let _ ← coro (waitData (.str (cs n))); return v
 def WaitFor {α : Type} (n : String) (v : α) (w : World) (s : S) (y : R α) : Prop := Behind (Coro (WaitDataAt (.str (cs n)) w s)) y fun _ s => y = (.ok v, s)
@@ -185,18 +193,18 @@ def readN (neg : L T) (n : V) : L T := unlessExc do
       let b ← lift bufM; let e ← (if b = [] then do let e ← is (← lift (fR "_eof")); return !e else return false)
       let _ ← (if e = true then waitFor "read" () else return ())
       let b ← lift bufM
-      let m ← lift (ltZ n (.int b.length))
-      let c ← lift (takeV (if (← is m) = true then n else .int b.length))
+      let m ← lift (ltZ n (.int b.length)); let m ← is m; let _ ← lift (stillM b)
+      let c ← lift (takeV b (if m = true then n else .int b.length))
       let _ ← mayResume []; return c
 def ReadN (Neg : S → R T → Prop) (n : V) (w : World) (s : S) (y : R T) : Prop := UnlessExc s y fun s => EqZ w y n (.int 0) s fun z s => Truth z w s y fun z s => (z = true → y = (.ok [], s)) ∧ (¬z = true → LtZ n (.int 0) w s y fun g s => Truth g w s y fun g s => (g = true → Neg s y) ∧ (¬g = true →
   BufAt s y fun b s => Behind (fun r : R Bool => (b = [] → FR "_eof" s r fun e s => Truth e w s r fun e s => r = (.ok (!e), s)) ∧ (¬b = [] → r = (.ok false, s))) y fun e s => Behind (fun r : R Unit => (e = true → WaitFor "read" () w s r) ∧ (¬e = true → r = (.ok (), s))) y fun _ s =>
-  BufAt s y fun b s => LtZ n (.int b.length) w s y fun m s => Truth m w s y fun m s => ∀ q, (m = true → q = n) → (¬m = true → q = .int b.length) → TakeV q s y fun c s => Behind (MayResumeAt [] w s) y fun _ s => y = (.ok c, s)))
+  BufAt s y fun b s => LtZ n (.int b.length) w s y fun m s => Truth m w s y fun m s => Still b s y fun s => ∀ q, (m = true → q = n) → (¬m = true → q = .int b.length) → TakeV b q w s y fun c s => Behind (MayResumeAt [] w s) y fun _ s => y = (.ok c, s)))
 theorem readN_iff {Neg neg n w s y} (h : ∀ s y, Neg s y ↔ Gives neg w s y) : ReadN Neg n w s y ↔ Gives (readN neg n) w s y := by
   unfold ReadN readN; refine unlessExc_iff fun _ => ?_
   refine step_iff (fun _ h => eqZ_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if gives_pure ?_
   refine step_iff (fun _ h => ltZ_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (h _ _) ?_
   refine step_iff (fun _ h => bufM_iff h) fun _ _ => behind_iff (fun _ => gives_if (by qk) gives_pure) fun _ _ => behind_iff (fun _ => gives_if waitFor_iff gives_pure) fun _ _ => ?_
-  refine step_iff (fun _ h => bufM_iff h) fun b _ => step_iff (fun _ h => ltZ_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun m _ => ?_
+  refine step_iff (fun _ h => bufM_iff h) fun b _ => step_iff (fun _ h => ltZ_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun m _ => step_iff (fun _ h => stillM_iff h) fun _ _ => ?_
   refine Iff.trans ⟨fun g => g (if m = true then n else .int b.length) (fun e => if_pos e) (fun e => if_neg e), fun g q h1 h2 => ?_⟩ (step_iff (fun _ h => takeV_iff h) fun _ _ => behind_iff (fun _ => mayResume_iff) fun _ _ => gives_pure)
   by_cases e : m = true
   · rw [h1 e]; rw [if_pos e] at g; exact g
@@ -215,11 +223,11 @@ def exactTurn (n : V) (_ : Unit) : L (Unit ⊕ Out) := do
   let b ← lift bufM
   if (← is (← lift (ltZ (.int b.length) n))) = true then do
     if (← is (← lift (fR "_eof"))) = true then do let b ← lift bufM; let _ ← lift (fP "_buffer" (barr [])); let t ← lift (if n = .none then return cs "undefined" else repA n); return .inr (.short (shortT b t) b n) else waitFor "readexactly" (.inl ())
-  else do let c ← lift (takeV n); let o ← gaveB c; return .inr o
+  else do let b ← lift bufM; let c ← lift (takeV b n); let o ← gaveB c; return .inr o
 def ExactTurn (n : V) (w : World) (_ : Unit) (s : S) (y : R (Unit ⊕ Out)) : Prop := BufAt s y fun b s => LtZ (.int b.length) n w s y fun c s => Truth c w s y fun c s => (c = true → FR "_eof" s y fun e s => Truth e w s y fun e s =>
     (e = true → BufAt s y fun b s => FP "_buffer" (.dict (V.list [.meth (cs "bytearray"), .str []])) s fun s => (n = .none → y = (.ok (.inr (.short (Bd.num b.length ++ (cs " bytes read on a total of " ++ (cs "undefined" ++ cs " expected bytes"))) b n)), s)) ∧
       (¬n = .none → RepW w y .whole n s fun t s => y = (.ok (.inr (.short (Bd.num b.length ++ (cs " bytes read on a total of " ++ (t ++ cs " expected bytes"))) b n)), s))) ∧ (¬e = true → WaitFor "readexactly" (.inl ()) w s y)) ∧
-  (¬c = true → TakeV n s y fun c s => Behind (GaveB c w s) y fun o s => y = (.ok (.inr o), s))
+  (¬c = true → BufAt s y fun b s => TakeV b n w s y fun c s => Behind (GaveB c w s) y fun o s => y = (.ok (.inr o), s))
 theorem exactTurn_iff {n w a s y} : ExactTurn n w a s y ↔ Gives (exactTurn n a) w s y := by
   unfold ExactTurn exactTurn; refine step_iff (fun _ h => bufM_iff h) fun _ _ => step_iff (fun _ h => ltZ_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if ?_ ?_
   · refine step_iff (fun _ h => fR_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if ?_ waitFor_iff
@@ -227,7 +235,7 @@ theorem exactTurn_iff {n w a s y} : ExactTurn n w a s y ↔ Gives (exactTurn n a
     by_cases e : n = .none
     · rw [if_pos e]; exact Iff.trans ⟨fun g => g.1 e, fun g => ⟨fun _ => g, fun n => absurd e n⟩⟩ (step_iff (P := y = _) (K := fun t s => y = (.ok (.inr (.short (shortT _ t) _ n)), s)) (fun k h => h _ _) fun _ _ => gives_pure)
     · rw [if_neg e]; exact Iff.trans ⟨fun g => g.2 e, fun g => ⟨fun n => absurd n e, fun _ => g⟩⟩ (step_iff (fun _ h => repW_iff h) fun _ _ => gives_pure)
-  · exact step_iff (fun _ h => takeV_iff h) fun _ _ => behind_iff (fun _ => gaveB_iff) fun _ _ => gives_pure
+  · exact step_iff (fun _ h => bufM_iff h) fun _ _ => step_iff (fun _ h => takeV_iff h) fun _ _ => behind_iff (fun _ => gaveB_iff) fun _ _ => gives_pure
 def readExactly (n : V) : L Out := do
   if (← is (← lift (ltZ n (.int 0)))) = true then fail (builtinX "ValueError" [] (cs "readexactly size can not be less than zero")) else
     unlessExc do if (← is (← lift (eqZ n (.int 0)))) = true then return .val (bytesV []) else loop (exactTurn n) ()

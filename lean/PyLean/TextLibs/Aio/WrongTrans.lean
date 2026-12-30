@@ -126,6 +126,10 @@ theorem setLimits_wrong6 : ¬Law SetLimitsAt (fun a => if a.2.1 = a.2.2 then fai
 theorem setLimits_wrong7 : ¬Law SetLimitsAt (fun a => do let _ ← sets a.1 "_high_water" (dflt a.2.1 .none); let _ ← sets a.1 "_low_water" (dflt a.2.2 .none); return .none) := refutedBy setLimits_iff (lim (some (.int 5)) (some (.int (-5)))) w0
 /-- `low or high // 4`: 0 is taken for None. -/
 theorem setLimits_wrong8 : ¬Law SetLimitsAt (fun a => setLimits (a.1, a.2.1, if a.2.2 = some (.int 0) then none else a.2.2)) := refutedBy setLimits_iff (lim (some (.int 8)) (some (.int 0))) w0
+/-- (1,) as the low mark alone is a ValueError. -/
+theorem setLimits_wrong9 : ¬Law SetLimitsAt (fun a => if a.2.2 = some (V.list [.int 1]) then fail (builtinX "ValueError" [] (cs "high ((1, 1, 1, 1)) must be >= low ((1,)) must be >= 0")) else setLimits a) := refutedBy setLimits_iff (lim none (some (V.list [.int 1]))) w0
+/-- `4 * low` of a tuple is refused at once. -/
+theorem setLimits_wrong10 : ¬Law SetLimitsAt (fun a => if a.2.2 = some (V.list []) then fail (typeX (cs "unsupported operand type(s) for *: 'int' and 'tuple'")) else setLimits a) := refutedBy setLimits_iff (lim none (some (V.list []))) w0
 def slfW (r : A := ok) : World := slW [] [("_set_write_buffer_limits", [r])]
 /-- The protocol is not paused. -/
 theorem setLimitsF_wrong1 : ¬Law SetLimitsFAt (fun a => do let _ ← me a.1 "_set_write_buffer_limits" [] [(cs "high", dflt a.2.1 .none), (cs "low", dflt a.2.2 .none)]; return .none) := refutedBy setLimitsF_iff (lim (some (.int 8)) none) slfW

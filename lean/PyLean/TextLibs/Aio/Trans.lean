@@ -240,16 +240,36 @@ theorem getLimits_iff {o w s y} : GetLimitsAt o w s y ↔ Gives (getLimits o) w 
 def refuseLimits (h l : V) : L V := do let t ← lift (repA h); let u ← lift (repA l); fail (builtinX "ValueError" [] (cs "high (" ++ (t ++ (cs ") must be >= low (" ++ (u ++ cs ") must be >= 0")))))
 def RefuseLimits (h l : V) (w : World) (s : S) (y : R V) : Prop := RepW w y .whole h s fun t s => RepW w y .whole l s fun u s => y = (.error (builtinX "ValueError" [] (cs "high (" ++ (t ++ (cs ") must be >= low (" ++ (u ++ cs ") must be >= 0"))))), s)
 theorem refuseLimits_iff {h l w s y} : RefuseLimits h l w s y ↔ Gives (refuseLimits h l) w s y := by unfold RefuseLimits refuseLimits; exact step_iff (fun _ h => repW_iff h) fun _ _ => step_iff (fun _ h => repW_iff h) fun _ _ => gives_raise
-/-- `if not high >= low >= 0: raise ...`, and the two attributes -/
-def limitsEnd (o h l : V) : L V := do
-  if (← is (← lift (geM h l))) = true then do
-    if (← is (← lift (geM l (.int 0)))) = true then do let _ ← sets o "_high_water" h; let _ ← sets o "_low_water" l; return .none else refuseLimits h l
-  else refuseLimits h l
-def LimitsEnd (o h l : V) (w : World) (s : S) (y : R V) : Prop := GeM h l w s y fun c s => Truth c w s y fun b s => (b = true → GeM l (.int 0) w s y fun c s => Truth c w s y fun b s =>
-  (b = true → Put o "_high_water" h w s y fun s => Put o "_low_water" l w s y fun s => y = (.ok .none, s)) ∧ (¬b = true → RefuseLimits h l w s y)) ∧ (¬b = true → RefuseLimits h l w s y)
+/-- `>= 0` in `if not high >= low >= 0: raise ...`, and the two attributes -/
+def limitsZero (o h l : V) : L V := do if (← is (← lift (geM l (.int 0)))) = true then do let _ ← sets o "_high_water" h; let _ ← sets o "_low_water" l; return .none else refuseLimits h l
+def LimitsZero (o h l : V) (w : World) (s : S) (y : R V) : Prop := GeM l (.int 0) w s y fun c s => Truth c w s y fun b s =>
+  (b = true → Put o "_high_water" h w s y fun s => Put o "_low_water" l w s y fun s => y = (.ok .none, s)) ∧ (¬b = true → RefuseLimits h l w s y)
+theorem limitsZero_iff {o h l w s y} : LimitsZero o h l w s y ↔ Gives (limitsZero o h l) w s y := by
+  unfold LimitsZero limitsZero; refine step_iff (fun _ h => geM_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if ?_ refuseLimits_iff; pk
+/-- `if not high >= low >= 0: raise ...` and what follows -/
+def limitsEnd (o h l : V) : L V := do if (← is (← lift (geM h l))) = true then limitsZero o h l else refuseLimits h l
+def LimitsEnd (o h l : V) (w : World) (s : S) (y : R V) : Prop := GeM h l w s y fun c s => Truth c w s y fun b s => (b = true → LimitsZero o h l w s y) ∧ (¬b = true → RefuseLimits h l w s y)
 theorem limitsEnd_iff {o h l w s y} : LimitsEnd o h l w s y ↔ Gives (limitsEnd o h l) w s y := by
-  unfold LimitsEnd limitsEnd; refine step_iff (fun _ h => geM_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if ?_ refuseLimits_iff
-  refine step_iff (fun _ h => geM_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if ?_ refuseLimits_iff; pk
+  unfold LimitsEnd limitsEnd; exact step_iff (fun _ h => geM_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if limitsZero_iff refuseLimits_iff
+/-- How many members a tuple or a list has, or how many bytes; none for another value -/
+def heldLen (v : V) : Option Nat := match kdOf v with | .tup l | .lst l => some l.length | .raw t => some t.length | _ => none
+/-- `high >= low` for a high that is 4 * low. Of two tuples, two lists or two bytes that have the same objects at each place that both have, the one with as many or more is >= the other (Objects/tupleobject.c:737-788, Objects/listobject.c:3458-3519). -/
+def geFour (h l : V) : M V := match heldLen h, heldLen l with | some n, some m => return .bool (decide (m ≤ n)) | _, _ => geM h l
+def GeFour {β : Type} (h l : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (∀ n m, heldLen h = some n → heldLen l = some m → (m ≤ n → K (.bool true) s) ∧ (n < m → K (.bool false) s)) ∧ (heldLen h = none ∨ heldLen l = none → GeM h l w s y K)
+theorem geFour_iff {β : Type} {a b w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : GeFour a b w s y K ↔ y = Then (geFour a b w s) k := by
+  unfold GeFour geFour; cases heldLen a with
+  | none => exact Iff.trans ⟨fun g => g.2 (.inl rfl), fun g => ⟨fun _ _ e => (by cases e), fun _ => g⟩⟩ (geM_iff h)
+  | some n => cases heldLen b with
+    | none => exact Iff.trans ⟨fun g => g.2 (.inr rfl), fun g => ⟨fun _ _ _ e => (by cases e), fun _ => g⟩⟩ (geM_iff h)
+    | some m =>
+      dsimp only; rw [pure_run, then_ok, ← h]; by_cases p : m ≤ n
+      · rw [decide_eq_true p]; exact ⟨fun g => (g.1 n m rfl rfl).1 p, fun g => ⟨fun _ _ e f => (by cases e; cases f; exact ⟨fun _ => g, fun q => by omega⟩), fun q => by rcases q with q | q <;> cases q⟩⟩
+      · rw [decide_eq_false p]; exact ⟨fun g => (g.1 n m rfl rfl).2 (by omega), fun g => ⟨fun _ _ e f => (by cases e; cases f; exact ⟨fun q => absurd q p, fun _ => g⟩), fun q => by rcases q with q | q <;> cases q⟩⟩
+/-- What follows `high = 4 * low` -/
+def limitsFour (o h l : V) : L V := do if (← is (← lift (geFour h l))) = true then limitsZero o h l else refuseLimits h l
+def LimitsFour (o h l : V) (w : World) (s : S) (y : R V) : Prop := GeFour h l w s y fun c s => Truth c w s y fun b s => (b = true → LimitsZero o h l w s y) ∧ (¬b = true → RefuseLimits h l w s y)
+theorem limitsFour_iff {o h l w s y} : LimitsFour o h l w s y ↔ Gives (limitsFour o h l) w s y := by
+  unfold LimitsFour limitsFour; exact step_iff (fun _ h => geFour_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if limitsZero_iff refuseLimits_iff
 /-- `if low is None: low = high // 4` and what follows -/
 def limitsLow (o h l : V) : L V := do if l = .none then do let l ← lift (quarterM h); limitsEnd o h l else limitsEnd o h l
 def LimitsLow (o h l : V) (w : World) (s : S) (y : R V) : Prop := (l = .none → Quarter h w s y fun l s => LimitsEnd o h l w s y) ∧ (¬l = .none → LimitsEnd o h l w s y)
@@ -258,13 +278,13 @@ theorem limitsLow_iff {o h l w s y} : LimitsLow o h l w s y ↔ Gives (limitsLow
 /-- _set_write_buffer_limits(); a is self, high and low. -/
 def setLimits (a : V × Option V × Option V) : L V := do
   let h := dflt a.2.1 .none; let l := dflt a.2.2 .none
-  if h = .none then do if l = .none then limitsLow a.1 (.int 65536) l else do let h ← lift (fourM l); limitsLow a.1 h l
+  if h = .none then do if l = .none then limitsLow a.1 (.int 65536) l else do let h ← lift (fourM l); limitsFour a.1 h l
   else limitsLow a.1 h l
 def SetLimitsAt (a : V × Option V × Option V) (w : World) (s : S) (y : R V) : Prop := ∀ h, Arg a.2.1 .none h → ∀ l, Arg a.2.2 .none l →
-  (h = .none → (l = .none → LimitsLow a.1 (.int 65536) l w s y) ∧ (¬l = .none → Four l w s y fun h s => LimitsLow a.1 h l w s y)) ∧ (¬h = .none → LimitsLow a.1 h l w s y)
+  (h = .none → (l = .none → LimitsLow a.1 (.int 65536) l w s y) ∧ (¬l = .none → Four l w s y fun h s => LimitsFour a.1 h l w s y)) ∧ (¬h = .none → LimitsLow a.1 h l w s y)
 theorem setLimits_iff {a w s y} : SetLimitsAt a w s y ↔ Gives (setLimits a) w s y := by
   unfold SetLimitsAt setLimits; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]
-  exact gives_if (gives_if limitsLow_iff (step_iff (fun _ h => four_iff h) fun _ _ => limitsLow_iff)) limitsLow_iff
+  exact gives_if (gives_if limitsLow_iff (step_iff (fun _ h => four_iff h) fun _ _ => limitsFour_iff)) limitsLow_iff
 /-- set_write_buffer_limits() -/
 def setLimitsF (a : V × Option V × Option V) : L V := do
   let _ ← me a.1 "_set_write_buffer_limits" [] [(cs "high", dflt a.2.1 .none), (cs "low", dflt a.2.2 .none)]; let _ ← me a.1 "_maybe_pause_protocol"; return .none

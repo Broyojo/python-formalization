@@ -73,7 +73,7 @@ future = lambda w: waiter(w) if w.rng.random() < .97 else w.rng.choice([5, "a", 
 transport = lambda w: X(w, {"pause_reading": meth(some, [NotImplementedError, NotImplementedError, RuntimeError]), "resume_reading": meth(some, EXIT)})
 loop = lambda w: X(w, {"get_debug": meth(r_(True, False, False, boolish), [NotImplementedError]), "create_future": meth(future, [RuntimeError])})
 size = r_(1, 2, 3, 3, 4, 5, 8, 65536, lambda w: flt(w, w.rng.choice([2.5, 4.0, 65536.0, float("inf"), float("nan")])))
-limit = lambda w: size(w) if w.rng.random() < .9 or w.op == "asrRead" else A.Size(w)
+limit = lambda w: size(w) if w.rng.random() < .9 else IntLike(w, w.rng.choice([1, 2, 3, 5])) if w.op == "asrRead" else A.Size(w)
 STATE = {"_limit": limit, "_loop": loop, "_buffer": lambda w: bytearray(bytes_(w, 12)), "_eof": r_(*[False] * 8, True, boolish), "_waiter": lambda w: None if w.rng.random() < (.4 if w.op in TOLD else .97) else waiter(w),
          "_exception": lambda w: None if w.rng.random() < .93 else broken(w) if w.op == "asrRepr" else w.rng.choice([an_exception, an_exception, an_exception, an_exception, some])(w), "_transport": lambda w: transport(w) if w.rng.random() < (.4 if w.op == "asrSetTransport" else .85) else None, "_paused": r_(False, False, True, boolish)}
 TOLD = ("asrSetException", "asrWakeup", "asrFeedEof", "asrFeedData", "asrRepr")
@@ -128,11 +128,97 @@ def ended(c, awaited):
 
 
 truly = r_(*[True] * 12, False)
-data = lambda w: bytes_(w, 12) if w.rng.random() < .9 else w.rng.choice([bytearray(b"ab"), bytearray(), "", "ab", 0, 5, True, None, (), known([]), known({}), flt(w, 0.0), flt(w, 1.5)])
+
+
+class IntLike(A.Size):
+    """A number like those of numpy: a whole number in an object that is no int; it answers as the number does."""
+
+    def __init__(self, w, n):
+        super().__init__(w)
+        self.__dict__["number"] = n
+    __index__ = lambda self: quiet(self.w, lambda: self.w.call("__index__", (self,), {}, self.__dict__["number"], [TypeError]))
+
+
+for n_, k_ in (("__eq__", "=="), ("__lt__", "<"), ("__gt__", ">"), ("__le__", "<="), ("__ge__", ">=")):
+    setattr(IntLike, n_, (lambda n, k: lambda self, o: quiet(self.w, lambda: self.w.call(k, (self, o), {}, getattr(int, n)(self.__dict__["number"], o), [TypeError])))(n_, k_))
+IntLike.__hash__ = object.__hash__
+IntLike.__name__ = IntLike.__qualname__ = "AnObject"
+
+
+def int_like(w):
+    return IntLike(w, w.rng.choice([1, 1, 2, 3, 4, 6, 9, 0, -1]))
+
+
+def filled(self, flags):
+    """The bytes of an object with a buffer; outside of the function that is tested nobody asks for them."""
+    if sys._getframe(1).f_code.co_filename != M.__file__:
+        raise TypeError
+    return memoryview(quiet(self.w, lambda: self.w.call("buffer", (self,), {}, lambda w: bytes_(w, 12), [TypeError, BufferError, KeyboardInterrupt, StopIteration])))
+
+
+def quiet(w, f):
+    """What data is asked for leaves the buffer of the reader alone, a limit of the entry."""
+    old, w.sets = w.sets, [(o, p, [g for g in l if g.__defaults__ != ("_buffer",)]) for o, p, l in w.sets]
+    try:
+        return f()
+    finally:
+        w.sets = old
+
+
+class Member(A.Row):
+    """An iterator of numbers"""
+    __next__ = lambda self: quiet(self.w, super().__next__)
+
+
+class Seq(A.Rows):
+    """An iterable of numbers, as an array.array or a deque is"""
+    __bool__ = lambda self: self.w.call("bool", (self,), {}, r_(*[True] * 9, False))
+
+    def __iter__(self):
+        def it(w):
+            i = Member(w)
+            i.__dict__["members"] = [self.__dict__["make"]] * w.rng.randrange(5)
+            return i
+        return quiet(self.w, lambda: self.w.call("iter", (self,), {}, it, [TypeError, ValueError, StopIteration]))
+
+
+Member.__name__ = Member.__qualname__ = "AnObject"
+NAMES = ["memoryview", "array.array", "Data", "é" * 60, "a" + "é" * 50, "x" * 100, "y" * 101]
+
+
+def type_name(w):
+    """The name of the type of the objects of one case that are data"""
+    if "buf" not in w.__dict__:
+        n = w.rng.choice(NAMES)
+        w.buf = type(n, (X,), {"__buffer__": filled, "__bool__": Seq.__bool__})
+        w.seq = type(n, (Seq,), {})
+    return w.buf.__name__
+
+
+byte = r_(*[97, 98, 10, 0, 255] * 5, True, 256, -1, 10 ** 5000, -10 ** 5000, None, "a", "", b"a", lambda w: flt(w, 1.5), (), lambda w: known([1]), int_like, int_like, int_like, lambda w: IntLike(w, w.rng.choice([255, 256, 10 ** 30])))
+some_bytes = lambda w: [byte(w) if w.rng.random() < .3 else w.rng.choice(b"ab\n\xff") for _ in range(w.rng.randrange(6))]
+
+
+def data(w):
+    type_name(w)
+    if w.rng.random() < .5:
+        return bytes_(w, 12)
+    if w.rng.random() < .3:
+        return w.rng.choice([bytearray(b"ab"), bytearray(), "", "ab", 0, 5, True, None, (), known([]), known({}), flt(w, 0.0), flt(w, 1.5)])
+    seq = lambda: w.seq(w, lambda w: byte(w) if w.rng.random() < .2 else w.rng.choice([1, 2, 10, 255]))
+    return w.rng.choice([w.buf, w.buf, w.buf, *[lambda w: seq()] * 3, *[lambda w: known(some_bytes(w))] * 2, lambda w: tuple(some_bytes(w)), lambda w: known({byte_key(w): some(w) for _ in range(w.rng.randrange(4))})])(w)
+
+
+def data_(w):
+    w.data_ = data(w)
+    return w.data_
+
+
+byte_key = r_(1, 2, 97, 255, 256, True, None, "a", (1,), b"k")
 sep = r_(b"\n", b"a", b"b", b"ab", b"\r\n", b"ba", b"abb", b"\xff\n", bytearray(b"ab"), b"bbb")
 odd_sep = r_(b"", (), (b"", b"a"), "ab", "", 5, None, lambda w: known([b"a"]), lambda w: known([]), ("a", b"b"), (b"abc", "a"), ("abc", b"a"), (b"a", 5), (b"a", None, ""), lambda w: flt(w, 1.0), True, lambda w: known({}), lambda w: (b"a", known({b"b": 1})), (b"a", (b"b",)))
 seps = lambda w: odd_sep(w) if w.rng.random() < .12 else sep(w) if w.rng.random() < .5 else tuple(sep(w) for _ in range(w.rng.choice([1, 2, 2, 3, 4])))
-count = r_(-1, -1, 0, 1, 2, 3, 4, 5, 9, 100, True, False, -7, 10 ** 5000, lambda w: flt(w, w.rng.choice([0.0, 2.0, 1.5, -1.0, 100.0, float("nan"), float("inf")])), None, "a", b"a", (), (1,), lambda w: known([1]), lambda w: known({}))
+count = r_(-1, -1, 0, 1, 2, 3, 4, 5, 9, 100, True, False, -7, 10 ** 5000, lambda w: flt(w, w.rng.choice([0.0, 2.0, 1.5, -1.0, 100.0, float("nan"), float("inf")])), None, "a", b"a", (), (1,), lambda w: known([1]), lambda w: known({}), int_like, int_like, int_like, int_like, int_like)
 number = lambda w: w.rng.choice([1, 2, 3, 4, 5, 6, 7, 9]) if w.rng.random() < .7 else count(w)
 fun("asrInit", R.__init__, weight=3, **opt(limit=lambda w: limit(w) if w.rng.random() < .7 else w.rng.choice([0, -1, None, "a", True, False, flt(w, 0.0), flt(w, -1.5), 10 ** 5000]), loop=lambda w: loop(w) if w.rng.random() < .8 else None))
 fun("asrRepr", R.__repr__, weight=6)
@@ -144,7 +230,7 @@ fun("asrReplaceTransport", R._replace_transport, transport)
 fun("asrResume", R._maybe_resume_transport, weight=3)
 fun("asrFeedEof", R.feed_eof, weight=2)
 fun("asrAtEof", R.at_eof, weight=2)
-fun("asrFeedData", R.feed_data, data, weight=9)
+fun("asrFeedData", lambda o, d, n, b: R.feed_data(o, d), data_, type_name, lambda w: type(w.data_) is w.buf, weight=16)
 fun("asrWait", lambda o, n, b: finished(R._wait_for_data(o, n), b), r_("read", "readuntil", "é", None, 5, X, Text("f")), truly, weight=4)
 fun("asrReadline", lambda o, b: ended(R.readline(o), b), truly, weight=12)
 fun("asrReaduntil", lambda o, b, *a, **k: ended(R.readuntil(o, *a, **k), b), truly, weight=18, **opt(separator=seps))

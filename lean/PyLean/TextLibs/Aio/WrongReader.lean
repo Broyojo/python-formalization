@@ -86,13 +86,13 @@ theorem atEof_wrong1 : ¬Law AtEofAt (fun _ => do let e ← lift (fR "_eof"); re
 theorem atEof_wrong2 : ¬Law AtEofAt (fun _ => do let b ← lift bufM; return .bool (decide (b = []))) := refutedR atEof_iff () w0 (rS "")
 theorem atEof_wrong3 : ¬Law AtEofAt (fun a => do let v ← atEof a; return .bool (decide (v ≠ .bool true))) := refutedR atEof_iff () w0 (rS "")
 def fW (p : A := ok) : World := mW [("pause_reading", [p]), ("cancelled", [no]), ("set_result", [ok])]
-def dat (t : String) : V := bytesV (cs t)
+def dat (t : String) : FeedArgs := { data := bytesV (cs t) }
 /-- Stopped above the limit, not above twice the limit -/
 theorem feedData_wrong1 : ¬Law FeedDataAt (fun d => do let r ← feedData d; let _ ← me (.obj 3) "pause_reading"; let _ ← lift (fP "_paused" (.bool true)); return r) := refutedR feedData_iff (dat "def") fW (rS "abc")
 /-- Stopped at twice the limit -/
 theorem feedData_wrong2 : ¬Law FeedDataAt (fun d => pre "_limit" (fltV (Binary64.F64.ofInt 3)) (feedData d)) := refutedR feedData_iff (dat "abcdefgh") fW (rS "")
 /-- The data comes first. -/
-theorem feedData_wrong3 : ¬Law FeedDataAt (fun d => do let b ← lift bufM; let r ← feedData d; let _ ← lift (fP "_buffer" (barr ((rawIn d).getD [] ++ b))); return r) := refutedR feedData_iff (dat "cd") fW (rS "ab")
+theorem feedData_wrong3 : ¬Law FeedDataAt (fun d => do let b ← lift bufM; let r ← feedData d; let _ ← lift (fP "_buffer" (barr ((rawIn d.data).getD [] ++ b))); return r) := refutedR feedData_iff (dat "cd") fW (rS "ab")
 /-- After the end the data is dropped. -/
 theorem feedData_wrong4 : ¬Law FeedDataAt (fun d => passL "AssertionError" (feedData d)) := refutedR feedData_iff (dat "cd") fW (rS "ab" [("_eof", .bool true)])
 /-- A transport that cannot stop: the error goes on. -/
@@ -103,6 +103,21 @@ theorem feedData_wrong6 : ¬Law FeedDataAt (fun d => after "_transport" (.obj 3)
 theorem feedData_wrong7 : ¬Law FeedDataAt (fun d => pre "_waiter" .none (after "_waiter" (.obj 8) (feedData d))) := refutedR feedData_iff (dat "c") fW wS
 /-- Empty data wakes the waiter. -/
 theorem feedData_wrong8 : ¬Law FeedDataAt (fun d => do let _ ← wakeUp (); feedData d) := refutedR feedData_iff (dat "") fW wS
+/-- A memoryview -/
+def aView : FeedArgs := { data := .obj 6, name := fun _ => cs "memoryview", buf := true }
+def viewW (b : A) : World := mW [("buffer", [b]), ("cancelled", [no]), ("set_result", [ok]), ("iter", [.ok (.obj 7)]), ("next", [.ok (.int 97), err "StopIteration"])]
+/-- Only bytes and bytearrays are taken. -/
+theorem feedData_wrong9 : ¬Law FeedDataAt (fun a => if rawIn a.data = none then fail (typeX (cs "a bytes-like object is required, not 'memoryview'")) else feedData a) := refutedR feedData_iff aView (viewW (.ok (bytesV (cs "ab")))) (rS "")
+/-- An object with a buffer is gone through. -/
+theorem feedData_wrong10 : ¬Law FeedDataAt (fun a => feedData { a with buf := false }) := refutedR feedData_iff aView (viewW (.ok (bytesV (cs "ab")))) (rS "")
+/-- What __buffer__() raises goes on. -/
+theorem feedData_wrong11 : ¬Law FeedDataAt (fun a => do let _ ← is a.data; let r ← fn "buffer" [a.data]; feedData { data := r }) := refutedR feedData_iff aView (viewW ose) (rS "")
+/-- 256 is taken as 0. -/
+theorem feedData_wrong12 : ¬Law FeedDataAt (fun a => if a.data = listV [.int 256] then feedData { data := bytesV [0] } else feedData a) := refutedR feedData_iff { data := listV [.int 256] } fW (rS "")
+/-- The members before the bad one stay in the buffer. -/
+theorem feedData_wrong13 : ¬Law FeedDataAt (fun a => if a.data = listV [.int 65, .none] then do let b ← lift bufM; let _ ← lift (fP "_buffer" (barr (b ++ [65]))); fail (typeX (cs "'NoneType' object cannot be interpreted as an integer")) else feedData a) := refutedR feedData_iff { data := listV [.int 65, .none] } fW (rS "")
+/-- `bytes(data)`: a number gives that many zeros. -/
+theorem feedData_wrong14 : ¬Law FeedDataAt (fun a => if a.data = .int 2 then feedData { data := bytesV [0, 0] } else feedData a) := refutedR feedData_iff { data := .int 2 } fW (rS "")
 
 /-! ### _wait_for_data -/
 def wN : V := st "read"
@@ -203,6 +218,10 @@ theorem readR_wrong5 : ¬Law ReadRAt (fun a => if a = some (.int 0) then return 
 theorem readR_wrong6 : ¬Law ReadRAt (fun a => do let b ← lift bufM; after "_buffer" (barr b) (readR a)) := refutedR readR_iff (some (.int 1)) rW (rS "ab")
 /-- An IncompleteReadError at the end -/
 theorem readR_wrong7 : ¬Law ReadRAt (fun a => do let v ← readR a; if v = .val (bV "") then return .short (shortT [] (cs "1")) [] (.int 1) else return v) := refutedR readR_iff (some (.int 1)) (rW "" isEof) (rS "")
+/-- A numpy-like number: it says that it is not 0, not negative and below what is there, and that it is 1. -/
+def npW : World := mW [("==", [no]), ("<", [no, yes]), (">", [no]), ("__index__", [int 1]), ("getattr", [ok])]
+/-- An object is no size. -/
+theorem readR_wrong8 : ¬Law ReadRAt (fun a => if isObj (dflt a (.int (-1))) = true then fail (typeX (cs "n must be an integer or None")) else readR a) := refutedR readR_iff (some (.obj 5)) npW (rS "ab")
 def exA3 : V := .int 3
 /-- What is there is given at the end. -/
 theorem readExactly_wrong1 : ¬Law ReadExactlyAt (fun n => do match ← readExactly n with | .short _ b _ => return .val (bytesV b) | x => return x) := refutedR readExactly_iff exA3 (rW "" isEof) (rS "ab")
@@ -217,4 +236,6 @@ theorem readExactly_wrong4 : ¬Law ReadExactlyAt (fun n => unlessExc (readExactl
 theorem readExactly_wrong5 : ¬Law ReadExactlyAt (fun n => do let b ← lift bufM; if b.length > 4 then return .over [] 0 else readExactly n) := refutedR readExactly_iff (.int 5) rW (rS "abcdef")
 /-- At most n bytes are enough. -/
 theorem readExactly_wrong6 : ¬Law ReadExactlyAt (fun n => readR (some n)) := refutedR readExactly_iff exA3 (rW "c") (rS "ab")
+/-- An object is no size. -/
+theorem readExactly_wrong7 : ¬Law ReadExactlyAt (fun n => if isObj n = true then fail (typeX (cs "n must be an integer or None")) else readExactly n) := refutedR readExactly_iff (.obj 5) npW (rS "ab")
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

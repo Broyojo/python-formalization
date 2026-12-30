@@ -30,7 +30,7 @@ def kopStreams (j : Json) (s : String) (args : List V) : Except String (M V) := 
   | "asrResume", [_] => go (mayResume [])
   | "asrFeedEof", [_] => go (feedEof ())
   | "asrAtEof", [_] => go (atEof ())
-  | "asrFeedData", [_, d] => go (feedData d)
+  | "asrFeedData", [_, d, .str n, .bool b] => go (feedData ⟨d, fun _ => n, b⟩)
   | "asrWait", [_, n, .bool b] => go (coF "StreamReader._wait_for_data" id waitData (n, b))
   | "asrReadline", [_, .bool b] => out (coF "StreamReader.readline" Out.val readLine ((), b))
   | "asrReaduntil", [_, .bool b] => out (coF "StreamReader.readuntil" Out.val readUntil (x 0, b))

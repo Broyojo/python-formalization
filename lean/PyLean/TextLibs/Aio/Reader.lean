@@ -184,27 +184,78 @@ theorem feedEof_iff {a w s y} : FeedEofAt a w s y ↔ Gives (feedEof a) w s y :=
 def atEof (_ : Unit) : L V := do let e ← lift (fR "_eof"); if (← is e) = true then do let b ← lift bufM; return .bool (decide (b = [])) else return e
 def AtEofAt (_ : Unit) (w : World) (s : S) (y : R V) : Prop := FR "_eof" s y fun e s => Truth e w s y fun c s => (c = true → BufAt s y fun b s => y = (.ok (.bool (decide (b = []))), s)) ∧ (¬c = true → y = (.ok e, s))
 theorem atEof_iff {a w s y} : AtEofAt a w s y ↔ Gives (atEof a) w s y := by unfold AtEofAt atEof; rk
-/-- `self._buffer.extend(data)` for a data that is true: bytes and a bytearray are put behind; a text or a number is refused; the rest is outside of the law. -/
-def extendM (d : V) : M V := do
-  let b ← bufM
-  match rawIn d with
-  | some t => fP "_buffer" (barr (b ++ t))
-  | none => match kdOf d with
-    | .str _ => raise (typeX (cs "expected iterable of integers; got: 'str'"))
-    | .num _ | .flt _ => raise (typeX (cs "can't extend bytearray with " ++ kindName d))
-    | _ => raise badShape
-def ExtendAt {β : Type} (d : V) (s : S) (y : R β) (K : S → Prop) : Prop := BufAt s y fun b s => (∀ t, rawIn d = some t → FP "_buffer" (.dict (V.list [.meth (cs "bytearray"), .str (b ++ t)])) s K) ∧ (rawIn d = none →
-  (∀ t, kdOf d = .str t → y = (.error (typeX (cs "expected iterable of integers; got: 'str'")), s)) ∧ (∀ i, kdOf d = .num i → y = (.error (typeX (cs "can't extend bytearray with " ++ kindName d)), s)) ∧ (∀ x, kdOf d = .flt x → y = (.error (typeX (cs "can't extend bytearray with " ++ kindName d)), s)) ∧
-  ((∀ t, kdOf d ≠ .str t) → (∀ i, kdOf d ≠ .num i) → (∀ x, kdOf d ≠ .flt x) → y = (.error badShape, s)))
-theorem extendM_iff {β : Type} {d w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K s ↔ y = k v s) : ExtendAt d s y K ↔ y = Then (extendM d w s) k := by
-  unfold ExtendAt extendM; rw [bind_run, then_then]; refine bufM_iff fun b s => ?_; cases rawIn d with
-  | some t => exact Iff.trans ⟨fun g => g.1 t rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun e => by cases e⟩⟩ (fP_iff h)
-  | none =>
-    refine Iff.trans ⟨fun g => g.2 rfl, fun g => ⟨fun _ e => (by cases e), fun _ => g⟩⟩ ?_; dsimp only; cases kdOf d with
-    | str t => exact ⟨fun g => g.1 t rfl, fun g => ⟨fun _ _ => g, fun _ e => (by cases e), fun _ e => (by cases e), fun n _ _ => absurd rfl (n t)⟩⟩
-    | num t => exact ⟨fun g => g.2.1 t rfl, fun g => ⟨fun _ e => (by cases e), fun _ _ => g, fun _ e => (by cases e), fun _ n _ => absurd rfl (n t)⟩⟩
-    | flt t => exact ⟨fun g => g.2.2.1 t rfl, fun g => ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ _ => g, fun _ _ n => absurd rfl (n t)⟩⟩
-    | _ => exact ⟨fun g => g.2.2.2 (fun _ e => by cases e) (fun _ e => by cases e) (fun _ e => by cases e), fun g => ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e), fun _ _ _ => g⟩⟩
+/-- The buffer is as it was when it was read: what an object was asked for in between has left it alone. -/
+def stillM (b : T) : M V := fun _ s => (if (s.attrs (cs "self._buffer")).bind rawIn = some b then .ok .none else .error badShape, s)
+def Still {β : Type} (b : T) (s : S) (y : R β) (K : S → Prop) : Prop := (∀ v, s.attrs (cs "self._buffer") = some v → rawIn v = some b → K s) ∧ ((∀ v, s.attrs (cs "self._buffer") = some v → rawIn v ≠ some b) → y = (.error badShape, s))
+theorem stillM_iff {β : Type} {b} {w : World} {s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K s ↔ y = k v s) : Still b s y K ↔ y = Then (stillM b w s) k := by
+  unfold Still stillM; cases e : s.attrs (cs "self._buffer") with
+  | none => exact ⟨fun g => g.2 fun _ q => (by cases q), fun g => ⟨fun _ q => (by cases q), fun _ => g⟩⟩
+  | some v =>
+    simp only [Option.bind_some]; by_cases q : rawIn v = some b
+    · rw [if_pos q]; exact Iff.trans ⟨fun g => g.1 v rfl q, fun g => ⟨fun _ _ _ => g, fun n => absurd q (n v rfl)⟩⟩ (h _ _)
+    · rw [if_neg q]; exact ⟨fun g => g.2 fun _ e => (by cases e; exact q), fun g => ⟨fun _ e r => (by cases e; exact absurd r q), fun _ => g⟩⟩
+/-- The number that v is, or that the __index__() of the object v gives -/
+def indexO (v : V) : M Int := if isObj v = true then do let r ← call "__index__" [v]; (match numOf r with | some i => return i | none => raise badShape) else match numOf v with
+  | some i => return i
+  | none => raise (typeX (cs "'" ++ (kindName v ++ cs "' object cannot be interpreted as an integer")))
+def IndexO {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : Int → S → Prop) : Prop := (isObj v = true → On (w.ask "__index__" [v] s) y fun r s => (∀ i, numOf r = some i → K i s) ∧ (numOf r = none → y = (.error badShape, s))) ∧
+  (¬isObj v = true → (∀ i, numOf v = some i → K i s) ∧ (numOf v = none → y = (.error (builtinX "TypeError" [] (cs "'" ++ (kindName v ++ cs "' object cannot be interpreted as an integer"))), s)))
+theorem indexO_iff {β : Type} {v w s} {y : R β} {K} {k : Int → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : IndexO v w s y K ↔ y = Then (indexO v w s) k := by
+  unfold IndexO indexO; rw [ite_run, then_ite]; refine if_iff ?_ ?_
+  · rw [bind_run, then_then]; refine on_iff fun r s => ?_; rw [opt_two]; cases numOf r with | some i => exact h _ _ | none => exact Iff.rfl
+  · rw [opt_two]; cases numOf v with | some i => exact h _ _ | none => exact Iff.rfl
+/-- A member as a byte (Objects/bytearrayobject.c:25-45) -/
+def byteM (v : V) : M Nat := do let i ← indexO v; if 0 ≤ i ∧ i < 256 then return i.toNat else raise (builtinX "ValueError" [] (cs "byte must be in range(0, 256)"))
+def ByteAt {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : Nat → S → Prop) : Prop := IndexO v w s y fun i s => (∀ n : Nat, i = n → n < 256 → K n s) ∧ (i < 0 ∨ 256 ≤ i → y = (.error (builtinX "ValueError" [] (cs "byte must be in range(0, 256)")), s))
+theorem byteM_iff {β : Type} {v w s} {y : R β} {K} {k : Nat → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : ByteAt v w s y K ↔ y = Then (byteM v w s) k := by
+  unfold ByteAt byteM; rw [bind_run, then_then]; refine indexO_iff fun i s => ?_; rw [ite_run, then_ite]
+  by_cases p : 0 ≤ i ∧ i < 256
+  · rw [if_pos p]; exact Iff.trans ⟨fun g => g.1 i.toNat (by omega) (by omega), fun g => ⟨fun n e _ => (by subst e; exact g), fun q => by omega⟩⟩ (h _ _)
+  · rw [if_neg p]; exact ⟨fun g => g.2 (by omega), fun g => ⟨fun n e l => absurd (by omega) p, fun _ => g⟩⟩
+/-- What feed_data() gets; name: the name of the type of an object; buf: whether the type of data, an object, has a buffer -/
+structure FeedArgs where
+  data : V
+  name : V → T := fun _ => cs "object"
+  buf : Bool := false
+/-- The name of the type of a value -/
+def FeedArgs.of (a : FeedArgs) (v : V) : T := typeBy a.name v
+def isStr : V → Bool | .str _ => true | _ => false
+/-- The bytes that data has: a buffer, or the members of an iterable, one after the other; b is what the buffer of self has. -/
+def moreL (a : FeedArgs) : L T := do
+  if isObj a.data = true ∧ a.buf = true then do
+    let r ← lift (tryX (call "buffer" [a.data]) ["BaseException"] fun _ => raise (typeX (cs "can't set bytearray slice from " ++ cut100 (a.name a.data))))
+    match rawIn r with | some t => return t | none => fail badShape
+  else if isStr a.data = true then fail (typeX (cs "expected iterable of integers; got: 'str'"))
+  else do
+    match ← tryL (lift (srcM a.data)) ["TypeError"] with
+    | .inl _ => fail (typeX (cs "can't extend bytearray with " ++ cut100 (a.of a.data)))
+    | .inr q => loop (forTurn fun l x => do let i ← lift (byteM x); return l ++ [i]) (q, [])
+def MoreAt (a : FeedArgs) (w : World) (s : S) (y : R T) : Prop :=
+  (isObj a.data = true ∧ a.buf = true → Attempt (fun r => On (w.ask "buffer" [a.data] s) r fun b s => r = (.ok b, s)) ["BaseException"] y (fun _ s => y = (.error (builtinX "TypeError" [] (cs "can't set bytearray slice from " ++ cut100 (a.name a.data))), s)) fun b s =>
+    (∀ t, rawIn b = some t → y = (.ok t, s)) ∧ (rawIn b = none → y = (.error badShape, s))) ∧
+  (¬(isObj a.data = true ∧ a.buf = true) → (isStr a.data = true → y = (.error (builtinX "TypeError" [] (cs "expected iterable of integers; got: 'str'")), s)) ∧ (¬isStr a.data = true →
+    Caught (fun r : R Src => Source a.data w s r fun q s => r = (.ok q, s)) ["TypeError"] y (fun _ s => y = (.error (builtinX "TypeError" [] (cs "can't extend bytearray with " ++ cut100 (typeBy a.name a.data))), s)) fun q s =>
+      Runs (ForTurn (fun l x s r => ByteAt x w s r fun i s => r = (.ok (l ++ [i]), s)) w) (q, []) s y))
+theorem moreL_iff {a w s y} : MoreAt a w s y ↔ Gives (moreL a) w s y := by
+  unfold MoreAt moreL; refine gives_if ?_ (gives_if gives_raise ?_)
+  · refine step_iff (P := Attempt _ _ y _ _) (K := fun b s => (∀ t, rawIn b = some t → y = (.ok t, s)) ∧ (rawIn b = none → y = (.error badShape, s))) (fun k h => ?_) fun b s => ?_
+    · rw [try_run, then_else]
+      exact attempt_iff (fun r => (on_iff (k := fun v s => (.ok v, s)) fun _ _ => Iff.rfl).trans (by rw [then_pure]; rfl)) (fun _ _ => Iff.rfl) h
+    · rw [opt_two]; cases rawIn b with | some t => exact gives_pure | none => exact gives_raise
+  · refine caught_iff (fun _ => last_iff (source_iff fun _ _ => Iff.rfl)) (fun _ _ => gives_raise) fun q s => ?_
+    dsimp only; exact gives_loop (forTurn_iff (b := fun l x => do let i ← lift (byteM x); return l ++ [i]) fun l x s r => step_iff (fun _ h => byteM_iff h) fun _ _ => gives_pure)
+/-- `self._buffer.extend(data)` for a data that is true (Objects/bytearrayobject.c:2246-2343): the buffer is read first, and gets its new bytes when data has given all of them. -/
+def extendL (a : FeedArgs) : L V := do
+  let b ← lift bufM
+  match rawIn a.data with
+  | some t => do let _ ← lift (fP "_buffer" (barr (b ++ t))); return .none
+  | none => do let t ← moreL a; let _ ← lift (stillM b); let _ ← lift (fP "_buffer" (barr (b ++ t))); return .none
+def ExtendAt (a : FeedArgs) (w : World) (s : S) (y : R V) : Prop := BufAt s y fun b s => (∀ t, rawIn a.data = some t → FP "_buffer" (.dict (V.list [.meth (cs "bytearray"), .str (b ++ t)])) s fun s => y = (.ok .none, s)) ∧
+  (rawIn a.data = none → Behind (MoreAt a w s) y fun t s => Still b s y fun s => FP "_buffer" (.dict (V.list [.meth (cs "bytearray"), .str (b ++ t)])) s fun s => y = (.ok .none, s))
+theorem extendL_iff {a w s y} : ExtendAt a w s y ↔ Gives (extendL a) w s y := by
+  unfold ExtendAt extendL; refine step_iff (fun _ h => bufM_iff h) fun b s => ?_; rw [opt_two]; cases rawIn a.data with
+  | some t => exact step_iff (fun _ h => fP_iff h) fun _ _ => gives_pure
+  | none => exact behind_iff (fun _ => moreL_iff) fun _ _ => step_iff (fun _ h => stillM_iff h) fun _ _ => step_iff (fun _ h => fP_iff h) fun _ _ => gives_pure
 /-- What is behind the test: the transport is stopped, or forgotten when it cannot. -/
 def stopTrans : L V := do
   match ← tryL (do let t ← lift (fR "_transport"); let _ ← me t "pause_reading"; return V.none) ["NotImplementedError"] with
@@ -212,20 +263,20 @@ def stopTrans : L V := do
   | .inr _ => do let _ ← lift (fP "_paused" (.bool true)); return .none
 def StopTrans (w : World) (s : S) (y : R V) : Prop := Caught (fun r : R V => FR "_transport" s r fun t s => MethK t "pause_reading" [] [] w s r fun _ s => r = (.ok .none, s)) ["NotImplementedError"] y (fun _ s => FP "_transport" .none s fun s => y = (.ok .none, s)) fun _ s => FP "_paused" (.bool true) s fun s => y = (.ok .none, s)
 theorem stopTrans_iff {w s y} : StopTrans w s y ↔ Gives stopTrans w s y := by unfold StopTrans stopTrans; exact caught_iff (fun _ => by rk) (fun _ _ => by rk) fun _ _ => by rk
-def feedData (d : V) : L V := do
+def feedData (a : FeedArgs) : L V := do
   if (← is (← lift (fR "_eof"))) = true then fail (assertX "feed_data after feed_eof") else do
-    if (← is d) = true then do
-      let _ ← lift (extendM d); let _ ← tellWaiter "set_result" .none
+    if (← is a.data) = true then do
+      let _ ← extendL a; let _ ← tellWaiter "set_result" .none
       if (← lift (fR "_transport")) = .none then return .none else do
         if (← is (← lift (fR "_paused"))) = true then return .none else do
           let b ← lift bufM; let l ← lift (fR "_limit"); let m ← lift (twiceM l)
           if (← is (← lift (gtZ (.int b.length) m))) = true then stopTrans else return .none
     else return .none
-def FeedDataAt (d : V) (w : World) (s : S) (y : R V) : Prop := FR "_eof" s y fun e s => Truth e w s y fun e s => (e = true → y = (.error (builtinX "AssertionError" [] (cs "feed_data after feed_eof")), s)) ∧ (¬e = true → Truth d w s y fun c s => (c = true →
-  ExtendAt d s y fun s => Behind (TellWaiter "set_result" .none w s) y fun _ s => FR "_transport" s y fun t s => (t = .none → y = (.ok .none, s)) ∧ (¬t = .none → FR "_paused" s y fun p s => Truth p w s y fun p s => (p = true → y = (.ok .none, s)) ∧
+def FeedDataAt (a : FeedArgs) (w : World) (s : S) (y : R V) : Prop := FR "_eof" s y fun e s => Truth e w s y fun e s => (e = true → y = (.error (builtinX "AssertionError" [] (cs "feed_data after feed_eof")), s)) ∧ (¬e = true → Truth a.data w s y fun c s => (c = true →
+  Behind (ExtendAt a w s) y fun _ s => Behind (TellWaiter "set_result" .none w s) y fun _ s => FR "_transport" s y fun t s => (t = .none → y = (.ok .none, s)) ∧ (¬t = .none → FR "_paused" s y fun p s => Truth p w s y fun p s => (p = true → y = (.ok .none, s)) ∧
     (¬p = true → BufAt s y fun b s => FR "_limit" s y fun l s => Twice l w s y fun m s => GtZ (.int b.length) m w s y fun g s => Truth g w s y fun g s => (g = true → StopTrans w s y) ∧ (¬g = true → y = (.ok .none, s))))) ∧ (¬c = true → y = (.ok .none, s)))
-theorem feedData_iff {d w s y} : FeedDataAt d w s y ↔ Gives (feedData d) w s y := by
-  unfold FeedDataAt feedData; rk; refine step_iff (fun _ h => extendM_iff h) fun _ _ => behind_iff (fun _ => tellWaiter_iff) fun _ _ => ?_; rk; exact stopTrans_iff
+theorem feedData_iff {a w s y} : FeedDataAt a w s y ↔ Gives (feedData a) w s y := by
+  unfold FeedDataAt feedData; rk; refine behind_iff (fun _ => extendL_iff) fun _ _ => behind_iff (fun _ => tellWaiter_iff) fun _ _ => ?_; rk; exact stopTrans_iff
 
 /-! ### _wait_for_data (:530-556) -/
 /-- `await self._waiter`, and `self._waiter = None` whatever comes -/
