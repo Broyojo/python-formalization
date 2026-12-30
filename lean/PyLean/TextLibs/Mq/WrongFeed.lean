@@ -53,7 +53,7 @@ theorem feed_wrong12 : ¬FeedLaw (feedWith (altered fun c => if target c = cs "o
 
 /-! ### An IndexError of pickle -/
 /-- When an object of the buffer cannot be pickled, the process does not end and EPIPE is not looked for, its room is given back: queue_sem.release is asked for. -/
-def RoomBack : Prop := ∀ (a : FeedArgs) (t : Tools) (obj : Option V) (w : World) (s : S) (x : V) (e : X), a.ignoreEpipe = .bool false → (∀ s, (w.ask "is_exiting" [] s).1 = .ok (.bool false)) → (callV t.pop [] [] w s).1 = .ok x → x ≠ cls "_sentinel" →
+def RoomBack : Prop := ∀ (a : FeedArgs) (t : Tools) (obj : Option V) (w : World) (s : S) (x : V) (e : X), a.ignoreEpipe = .bool false → (∀ s, (w.ask "is_exiting" [] s (handling e)).1 = .ok (.bool false)) → (callV t.pop [] [] w s).1 = .ok x → x ≠ cls "_sentinel" →
   (∀ s, (w.ask "_ForkingPickler.dumps" [x] s).1 = .error e) → e.is "Exception" = true → ∃ c ∈ (feedTurn a t (true, obj) w s).2.log, c.fn = cs "getattr" ∧ c.args = [a.sem, st "release"]
 def ixW : World := ⟨fun c s => (if c.fn = cs "_ForkingPickler.dumps" then exc "IndexError" else if c.fn = cs "is_exiting" then no else if c.fn = cs "()" then o 7 else ok, s.attrs), fun _ _ => ([], none)⟩
 def ixT : Tools := ⟨.obj 11, .obj 12, .obj 13, .obj 14, .obj 15, .obj 16⟩
