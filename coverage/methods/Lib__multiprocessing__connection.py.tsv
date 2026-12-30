@@ -3,7 +3,7 @@ Lib/multiprocessing/connection.py	62	63	_init_timeout	_init_timeout(timeout=CONN
 Lib/multiprocessing/connection.py	65	66	_check_timeout	_check_timeout(t)	modelled	mpconn-families	
 Lib/multiprocessing/connection.py	72	89	arbitrary_address	arbitrary_address(family)	modelled	mpconn-families	
 Lib/multiprocessing/connection.py	91	101	_validate_family	_validate_family(family)	modelled	mpconn-families	
-Lib/multiprocessing/connection.py	103	116	address_type	address_type(address)	todo	mpconn-families	awaiting re-review: the percent rule for an instance of a subclass of tuple is in the law
+Lib/multiprocessing/connection.py	103	116	address_type	address_type(address)	modelled	mpconn-families	
 Lib/multiprocessing/connection.py	125	134	_ConnectionBase.__init__	__init__(self, handle, readable=True, writable=True)	modelled	mpconn-state	
 Lib/multiprocessing/connection.py	138	140	_ConnectionBase.__del__	__del__(self)	modelled	mpconn-state	
 Lib/multiprocessing/connection.py	142	144	_ConnectionBase._check_closed	_check_closed(self)	modelled	mpconn-state	
@@ -19,7 +19,7 @@ Lib/multiprocessing/connection.py	189	191	_ConnectionBase._detach	_detach(self)	
 Lib/multiprocessing/connection.py	193	211	_ConnectionBase.send_bytes	send_bytes(self, buf, offset=0, size=None)	modelled	mpconn-messages	
 Lib/multiprocessing/connection.py	213	217	_ConnectionBase.send	send(self, obj)	modelled	mpconn-messages	
 Lib/multiprocessing/connection.py	219	230	_ConnectionBase.recv_bytes	recv_bytes(self, maxlength=None)	modelled	mpconn-messages	
-Lib/multiprocessing/connection.py	232	255	_ConnectionBase.recv_bytes_into	recv_bytes_into(self, buf, offset=0)	todo	mpconn-messages	awaiting re-review: the quotients of the offset are values that m[...] is given, floats too
+Lib/multiprocessing/connection.py	232	255	_ConnectionBase.recv_bytes_into	recv_bytes_into(self, buf, offset=0)	modelled	mpconn-messages	
 Lib/multiprocessing/connection.py	257	262	_ConnectionBase.recv	recv(self)	modelled	mpconn-messages	
 Lib/multiprocessing/connection.py	264	268	_ConnectionBase.poll	poll(self, timeout=0.0)	modelled	mpconn-messages	
 Lib/multiprocessing/connection.py	270	271	_ConnectionBase.__enter__	__enter__(self)	modelled	mpconn-state	

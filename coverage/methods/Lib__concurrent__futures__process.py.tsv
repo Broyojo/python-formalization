@@ -31,9 +31,9 @@ Lib/concurrent/futures/process.py	618	642	_ExecutorManagerThread.flag_executor_s
 Lib/concurrent/futures/process.py	644	656	_ExecutorManagerThread.shutdown_workers	shutdown_workers(self)	modelled	cpprocess-manager-end	
 Lib/concurrent/futures/process.py	658	660	_ExecutorManagerThread.join_executor_internals	join_executor_internals(self)	modelled	cpprocess-manager-end	
 Lib/concurrent/futures/process.py	662	677	_ExecutorManagerThread._join_executor_internals	_join_executor_internals(self, broken=False)	modelled	cpprocess-manager-end	
-Lib/concurrent/futures/process.py	679	681	_ExecutorManagerThread.get_n_children_alive	get_n_children_alive(self)	todo	cpprocess-manager-end	awaiting re-review: the sum of floats is that of sum(), with what rounding loses kept (AddTo)
+Lib/concurrent/futures/process.py	679	681	_ExecutorManagerThread.get_n_children_alive	get_n_children_alive(self)	modelled	cpprocess-manager-end	
 Lib/concurrent/futures/process.py	688	717	_check_system_limits	_check_system_limits()	modelled	cpprocess-limits-chain	
-Lib/concurrent/futures/process.py	720	729	_chain_from_iterable_of_lists	_chain_from_iterable_of_lists(iterable)	todo	cpprocess-limits-chain	awaiting re-review: next() behind an exception and what is in the lists are in the law
+Lib/concurrent/futures/process.py	720	729	_chain_from_iterable_of_lists	_chain_from_iterable_of_lists(iterable)	modelled	cpprocess-limits-chain	
 Lib/concurrent/futures/process.py	748	857	ProcessPoolExecutor.__init__	__init__(self, max_workers=None, mp_context=None, initializer=None, initargs=(), *, max_tasks_per_child=None)	modelled	cpprocess-executor-start	
 Lib/concurrent/futures/process.py	859	867	ProcessPoolExecutor._start_executor_manager_thread	_start_executor_manager_thread(self)	modelled	cpprocess-executor-start	
 Lib/concurrent/futures/process.py	869	892	ProcessPoolExecutor._adjust_process_count	_adjust_process_count(self)	modelled	cpprocess-executor-start	

@@ -39,7 +39,7 @@ Lib/multiprocessing/pool.py	501	504	Pool._wait_for_updates	_wait_for_updates(sen
 Lib/multiprocessing/pool.py	507	525	Pool._handle_workers	_handle_workers(cls, cache, taskqueue, ctx, Process, processes, pool, inqueue, outqueue, initializer, initargs, maxtasksperchild, wrap_exception, sentinels, change_notifier)	modelled	mppool-updates	
 Lib/multiprocessing/pool.py	528	571	Pool._handle_tasks	_handle_tasks(taskqueue, put, outqueue, pool, cache)	modelled	mppool-handlers	
 Lib/multiprocessing/pool.py	574	631	Pool._handle_results	_handle_results(outqueue, get, cache)	modelled	mppool-handlers	
-Lib/multiprocessing/pool.py	634	640	Pool._get_tasks	_get_tasks(func, it, size)	todo	mppool-lazy	awaiting re-review: both texts of islice() are in the law, and the difftest draws sizes below -1
+Lib/multiprocessing/pool.py	634	640	Pool._get_tasks	_get_tasks(func, it, size)	modelled	mppool-lazy	
 Lib/multiprocessing/pool.py	642	645	Pool.__reduce__	__reduce__(self)	modelled	mppool-queues	
 Lib/multiprocessing/pool.py	647	652	Pool.close	close(self)	modelled	mppool-state	
 Lib/multiprocessing/pool.py	654	657	Pool.terminate	terminate(self)	modelled	mppool-state	
