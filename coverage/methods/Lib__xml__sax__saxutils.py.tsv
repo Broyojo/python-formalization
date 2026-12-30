@@ -2,18 +2,18 @@ file	line	endline	name	signature	status	entry	note
 Lib/xml/sax/saxutils.py	12	16	__dict_replace	__dict_replace(s, d)	modelled	sax-escape	
 Lib/xml/sax/saxutils.py	18	32	escape	escape(data, entities={})	modelled	sax-escape	
 Lib/xml/sax/saxutils.py	34	46	unescape	unescape(data, entities={})	modelled	sax-escape	
-Lib/xml/sax/saxutils.py	48	68	quoteattr	quoteattr(data, entities={})	todo	sax-escape	awaiting re-review: `'"' in data` for a list, tuple, dict and float (ans_wrong1 to 8)
+Lib/xml/sax/saxutils.py	48	68	quoteattr	quoteattr(data, entities={})	todo		withdrawn: When the last replace of data that is an object gives a dict whose key is an object with the hash of '"' and a true __eq__, CPython 3.15.2 asks that == and puts the result between ' '; the law (findIn) asks nothing and puts it between two ". Wrong function that passes: one that never asks == of such a key. No sentence of sax-escape leaves it out. Say: a key that is an object in a dict that the last replace gave has no == of its own, with a hypothesis (Usual) in the law of quoteattr; or ask it. Lists, tuples, numbers and floats there are right (ans_wrong1 to 4); entries were sax-escape
 Lib/xml/sax/saxutils.py	71	110	_gettextwriter	_gettextwriter(out, encoding)	modelled	sax-writer	
 Lib/xml/sax/saxutils.py	115	125	XMLGenerator.__init__	__init__(self, out=None, encoding='iso-8859-1', short_empty_elements=False)	modelled	sax-generator	
-Lib/xml/sax/saxutils.py	127	142	XMLGenerator._qname	_qname(self, name)	todo	sax-generator	awaiting re-review: the TypeError of the index into a float (ans_wrong9)
+Lib/xml/sax/saxutils.py	127	142	XMLGenerator._qname	_qname(self, name)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	144	147	XMLGenerator._finish_pending_start_element	_finish_pending_start_element(self, endElement=False)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	151	153	XMLGenerator.startDocument	startDocument(self)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	155	156	XMLGenerator.endDocument	endDocument(self)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	158	161	XMLGenerator.startPrefixMapping	startPrefixMapping(self, prefix, uri)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	163	165	XMLGenerator.endPrefixMapping	endPrefixMapping(self, prefix)	modelled	sax-generator	
-Lib/xml/sax/saxutils.py	167	175	XMLGenerator.startElement	startElement(self, name, attrs)	todo	sax-generator	awaiting re-review: `'"' in data` for a list, tuple, dict and float (ans_wrong1 to 8)
+Lib/xml/sax/saxutils.py	167	175	XMLGenerator.startElement	startElement(self, name, attrs)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	177	182	XMLGenerator.endElement	endElement(self, name)	modelled	sax-generator	
-Lib/xml/sax/saxutils.py	184	200	XMLGenerator.startElementNS	startElementNS(self, name, qname, attrs)	todo	sax-generator	awaiting re-review: `'"' in data` for a list, tuple, dict and float (ans_wrong1 to 8)
+Lib/xml/sax/saxutils.py	184	200	XMLGenerator.startElementNS	startElementNS(self, name, qname, attrs)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	202	207	XMLGenerator.endElementNS	endElementNS(self, name, qname)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	209	214	XMLGenerator.characters	characters(self, content)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	216	221	XMLGenerator.ignorableWhitespace	ignorableWhitespace(self, content)	modelled	sax-generator	

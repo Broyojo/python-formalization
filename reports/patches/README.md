@@ -67,5 +67,6 @@ In this order:
 29. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
 30. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
 31. `argparse-version-deprecated`: small
+32. `pyclbr-dotted-base`: a base class `collections.abc.Mapping` is missing in `Class.super`; two lines; wait for the open PR gh-161864
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).

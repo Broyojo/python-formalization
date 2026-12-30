@@ -13,8 +13,8 @@ Lib/xmlrpc/server.py	310	339	SimpleXMLRPCDispatcher.system_methodHelp	system_met
 Lib/xmlrpc/server.py	341	370	SimpleXMLRPCDispatcher.system_multicall	system_multicall(self, call_list)	modelled	xmlrpc-dispatcher	
 Lib/xmlrpc/server.py	372	421	SimpleXMLRPCDispatcher._dispatch	_dispatch(self, method, params)	modelled	xmlrpc-dispatcher	
 Lib/xmlrpc/server.py	448	457	SimpleXMLRPCRequestHandler.accept_encodings	accept_encodings(self)	modelled	xmlrpc-request-handler	
-Lib/xmlrpc/server.py	459	464	SimpleXMLRPCRequestHandler.is_rpc_path_valid	is_rpc_path_valid(self)	todo	xmlrpc-request-handler	awaiting re-review: a float is compared with an int by its value (cmpM, Xr/Values.lean)
-Lib/xmlrpc/server.py	466	535	SimpleXMLRPCRequestHandler.do_POST	do_POST(self)	todo	xmlrpc-request-handler	awaiting re-review: a float is compared with an int by its value (cmpM, Xr/Values.lean)
+Lib/xmlrpc/server.py	459	464	SimpleXMLRPCRequestHandler.is_rpc_path_valid	is_rpc_path_valid(self)	modelled	xmlrpc-request-handler	
+Lib/xmlrpc/server.py	466	535	SimpleXMLRPCRequestHandler.do_POST	do_POST(self)	modelled	xmlrpc-request-handler	
 Lib/xmlrpc/server.py	537	552	SimpleXMLRPCRequestHandler.decode_request_content	decode_request_content(self, data)	modelled	xmlrpc-request-handler	
 Lib/xmlrpc/server.py	554	561	SimpleXMLRPCRequestHandler.report_404	report_404(self)	modelled	xmlrpc-request-handler	
 Lib/xmlrpc/server.py	563	567	SimpleXMLRPCRequestHandler.log_request	log_request(self, code='-', size='-')	modelled	xmlrpc-request-handler	

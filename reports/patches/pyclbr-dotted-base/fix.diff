@@ -1,0 +1,46 @@
+diff --git a/Lib/pyclbr.py b/Lib/pyclbr.py
+index 35772cc..fce4650 100644
+--- a/Lib/pyclbr.py
++++ b/Lib/pyclbr.py
+@@ -204,6 +204,8 @@ class _ModuleBrowser(ast.NodeVisitor):
+                 *_, module, class_ = names
+                 if module in _modules:
+                     bases.append(_modules[module].get(class_, name))
++                else:
++                    bases.append(name)
+             else:
+                 bases.append(name)
+ 
+diff --git a/Lib/test/test_pyclbr.py b/Lib/test/test_pyclbr.py
+index b5ec41b..b23d998 100644
+--- a/Lib/test/test_pyclbr.py
++++ b/Lib/test/test_pyclbr.py
+@@ -239,6 +239,19 @@ class PyclbrTest(TestCase):
+ 
+         compare(None, actual, None, expected)
+ 
++    def test_undiscoverable_superclass(self):
++        source = dedent("""\
++        class Plain(Unknown): pass
++        class Dotted(package.unknown_module.Unknown): pass
++        class Both(unknown_module.Unknown, Plain): pass
++        """)
++        tree = pyclbr._create_tree('test', '', 'test.py', source, {}, None)
++        self.assertEqual(tree['Plain'].super, ['Unknown'])
++        self.assertEqual(tree['Dotted'].super,
++                         ['package.unknown_module.Unknown'])
++        self.assertEqual(tree['Both'].super,
++                         ['unknown_module.Unknown', tree['Plain']])
++
+     def test_others(self):
+         cm = self.checkModule
+ 
+diff --git a/Misc/NEWS.d/next/Library/2026-12-30-00-00-00.gh-issue-XXXXXX.pY7cLb.rst b/Misc/NEWS.d/next/Library/2026-12-30-00-00-00.gh-issue-XXXXXX.pY7cLb.rst
+new file mode 100644
+index 0000000..cacef92
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-30-00-00-00.gh-issue-XXXXXX.pY7cLb.rst
+@@ -0,0 +1,3 @@
++:mod:`pyclbr`: a base class written as ``module.Class`` is no longer left out
++of the ``super`` attribute of a :class:`!pyclbr.Class` object if the module
++was not read. It is listed as a string, as documented.

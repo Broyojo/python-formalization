@@ -1,16 +1,16 @@
 file	line	endline	name	signature	status	entry	note
-Lib/getpass.py	44	65	_get_terminal_ctrl_chars	_get_terminal_ctrl_chars(fd)	todo	getpass-ways	awaiting re-review: the answer is a dict with a number of its own, so a new one (cc_wrong6 and 7)
+Lib/getpass.py	44	65	_get_terminal_ctrl_chars	_get_terminal_ctrl_chars(fd)	modelled	getpass-ways	
 Lib/getpass.py	68	153	unix_getpass	unix_getpass(prompt='Password: ', stream=None, *, echo_char=None)	modelled	getpass-ways	
 Lib/getpass.py	156	183	win_getpass	win_getpass(prompt='Password: ', stream=None, *, echo_char=None)	modelled	getpass-ways	
 Lib/getpass.py	186	194	fallback_getpass	fallback_getpass(prompt='Password: ', stream=None, *, echo_char=None)	modelled	getpass-ways	
 Lib/getpass.py	197	210	_check_echo_char	_check_echo_char(echo_char)	modelled	getpass-ways	
 Lib/getpass.py	213	239	_raw_input	_raw_input(prompt='', stream=None, input=None, echo_char=None, term_ctrl_chars=None)	modelled	getpass-line	
 Lib/getpass.py	242	249	_readline_with_echo_char	_readline_with_echo_char(stream, input, echo_char, term_ctrl_chars=None, prompt='')	modelled	getpass-line	
-Lib/getpass.py	255	277	_PasswordLineEditor.__init__	__init__(self, stream, echo_char, ctrl_chars, prompt='')	todo	getpass-editor	awaiting re-review: the TypeError of ctrl_chars that take no text as an index; a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
-Lib/getpass.py	279	291	_PasswordLineEditor.refresh_display	refresh_display(self, prev_len=None)	todo	getpass-editor	awaiting re-review: the TypeError of a prev_len that is a text, a container or a float
+Lib/getpass.py	255	277	_PasswordLineEditor.__init__	__init__(self, stream, echo_char, ctrl_chars, prompt='')	modelled	getpass-editor	
+Lib/getpass.py	279	291	_PasswordLineEditor.refresh_display	refresh_display(self, prev_len=None)	todo		withdrawn: The law has times [32] (prompt + prev_len) for every int. CPython 3.15.2 with prev_len=2**63 raises OverflowError "cannot fit 'int' into an index-sized integer" before any write. Wrong function that passes: one that writes 2**63 blanks. No limit says so and the test has no large int. Say: from 2**63 on this OverflowError, after self.stream.write is looked up; or as a limit and hypothesis, prev_len plus the prompt fits in memory. The old defect (text, container, float) is mended; entries were getpass-editor
 Lib/getpass.py	293	302	_PasswordLineEditor.insert_char	insert_char(self, char)	modelled	getpass-editor	
 Lib/getpass.py	304	306	_PasswordLineEditor.is_eol	is_eol(self, char)	modelled	getpass-editor	
-Lib/getpass.py	308	310	_PasswordLineEditor.is_eof	is_eof(self, char)	todo	getpass-editor	awaiting re-review: the TypeError of ctrl_chars that take no text as an index; a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
+Lib/getpass.py	308	310	_PasswordLineEditor.is_eof	is_eof(self, char)	modelled	getpass-editor	
 Lib/getpass.py	312	315	_PasswordLineEditor.handle_move_start	handle_move_start(self)	modelled	getpass-keys	
 Lib/getpass.py	317	320	_PasswordLineEditor.handle_move_end	handle_move_end(self)	modelled	getpass-keys	
 Lib/getpass.py	322	330	_PasswordLineEditor.handle_erase	handle_erase(self)	modelled	getpass-keys	
@@ -21,6 +21,6 @@ Lib/getpass.py	359	362	_PasswordLineEditor.handle_literal_next	handle_literal_ne
 Lib/getpass.py	364	367	_PasswordLineEditor.handle_eof	handle_eof(self)	modelled	getpass-keys	
 Lib/getpass.py	369	371	_PasswordLineEditor.handle_interrupt	handle_interrupt(self)	modelled	getpass-keys	
 Lib/getpass.py	373	374	_PasswordLineEditor.handle_nop	handle_nop(self)	modelled	getpass-keys	
-Lib/getpass.py	376	382	_PasswordLineEditor.handle	handle(self, char)	todo	getpass-keys	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
+Lib/getpass.py	376	382	_PasswordLineEditor.handle	handle(self, char)	modelled	getpass-keys	
 Lib/getpass.py	384	409	_PasswordLineEditor.readline	readline(self, input)	modelled	getpass-keys,getpass-readline-eof	
 Lib/getpass.py	412	433	getuser	getuser()	modelled	getpass-line	

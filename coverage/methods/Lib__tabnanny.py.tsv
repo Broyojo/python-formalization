@@ -1,19 +1,19 @@
 file	line	endline	name	signature	status	entry	note
-Lib/tabnanny.py	28	34	errprint	errprint(*args)	todo	tabnanny-check	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	36	52	main	main()	todo	tabnanny-check	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	59	60	NannyNag.__init__	__init__(self, lineno, msg, line)	todo	tabnanny-check	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	61	62	NannyNag.get_lineno	get_lineno(self)	todo	tabnanny-check	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	63	64	NannyNag.get_msg	get_msg(self)	todo	tabnanny-check	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	65	66	NannyNag.get_line	get_line(self)	todo	tabnanny-check	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	68	131	check	check(file)	todo	tabnanny-check	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	156	177	Whitespace.__init__	__init__(self, ws)	todo	tabnanny-whitespace	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	181	183	Whitespace.longest_run_of_spaces	longest_run_of_spaces(self)	todo	tabnanny-whitespace	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	185	204	Whitespace.indent_level	indent_level(self, tabsize)	todo	tabnanny-whitespace	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	208	209	Whitespace.equal	equal(self, other)	todo	tabnanny-whitespace	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	215	224	Whitespace.not_equal_witness	not_equal_witness(self, other)	todo	tabnanny-whitespace	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	239	250	Whitespace.less	less(self, other)	todo	tabnanny-whitespace	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	256	265	Whitespace.not_less_witness	not_less_witness(self, other)	todo	tabnanny-whitespace	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	267	272	format_witnesses	format_witnesses(w)	todo	tabnanny-tokens	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	274	278	process_tokens	process_tokens(tokens)	todo	tabnanny-tokens	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	280	332	_process_tokens	_process_tokens(tokens)	todo	tabnanny-tokens	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
-Lib/tabnanny.py	335	341	__getattr__	__getattr__(name)	todo	tabnanny-tokens	awaiting re-review: first model (Tn/): law of the body with its failure paths, limits in the entry
+Lib/tabnanny.py	28	34	errprint	errprint(*args)	modelled	tabnanny-check	
+Lib/tabnanny.py	36	52	main	main()	modelled	tabnanny-check	
+Lib/tabnanny.py	59	60	NannyNag.__init__	__init__(self, lineno, msg, line)	modelled	tabnanny-check	
+Lib/tabnanny.py	61	62	NannyNag.get_lineno	get_lineno(self)	modelled	tabnanny-check	
+Lib/tabnanny.py	63	64	NannyNag.get_msg	get_msg(self)	modelled	tabnanny-check	
+Lib/tabnanny.py	65	66	NannyNag.get_line	get_line(self)	modelled	tabnanny-check	
+Lib/tabnanny.py	68	131	check	check(file)	modelled	tabnanny-check	
+Lib/tabnanny.py	156	177	Whitespace.__init__	__init__(self, ws)	modelled	tabnanny-whitespace	
+Lib/tabnanny.py	181	183	Whitespace.longest_run_of_spaces	longest_run_of_spaces(self)	modelled	tabnanny-whitespace	
+Lib/tabnanny.py	185	204	Whitespace.indent_level	indent_level(self, tabsize)	todo		withdrawn: The law is false below -2**63: PlaceOf gives 'tuple index out of range' where 3.15.2 has IndexError 'cannot fit 'int' into an index-sized integer' (run: tabsize -2**63-1 and -2**64, count empty or not); no limit names it and the generator has 2**64 but no such negative. A function with the first text for every negative size passes, the real one fails. Give the second IndexError below -2**63, or write the limit; the rest (sum by quotient and remainder, 0, negative places, float) is right; entries were tabnanny-whitespace
+Lib/tabnanny.py	208	209	Whitespace.equal	equal(self, other)	modelled	tabnanny-whitespace	
+Lib/tabnanny.py	215	224	Whitespace.not_equal_witness	not_equal_witness(self, other)	modelled	tabnanny-whitespace	
+Lib/tabnanny.py	239	250	Whitespace.less	less(self, other)	modelled	tabnanny-whitespace	
+Lib/tabnanny.py	256	265	Whitespace.not_less_witness	not_less_witness(self, other)	modelled	tabnanny-whitespace	
+Lib/tabnanny.py	267	272	format_witnesses	format_witnesses(w)	modelled	tabnanny-tokens	
+Lib/tabnanny.py	274	278	process_tokens	process_tokens(tokens)	modelled	tabnanny-tokens	
+Lib/tabnanny.py	280	332	_process_tokens	_process_tokens(tokens)	modelled	tabnanny-tokens	
+Lib/tabnanny.py	335	341	__getattr__	__getattr__(name)	modelled	tabnanny-tokens	

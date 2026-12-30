@@ -3,29 +3,29 @@ Lib/sysconfig/__init__.py	109	110	_get_implementation	_get_implementation()	mode
 Lib/sysconfig/__init__.py	114	136	_getuserbase	_getuserbase()	modelled	sysconfig-base	
 Lib/sysconfig/__init__.py	188	192	_safe_realpath	_safe_realpath(path)	modelled	sysconfig-base	
 Lib/sysconfig/__init__.py	222	226	is_python_build	is_python_build()	modelled	sysconfig-base	
-Lib/sysconfig/__init__.py	243	250	_subst_vars	_subst_vars(s, local_vars)	todo	sysconfig-expand	awaiting re-review: any mapping by **, {1a} is a name, instances of subclasses of str; a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
-Lib/sysconfig/__init__.py	252	257	_extend_dict	_extend_dict(target_dict, other_dict)	todo	sysconfig-expand	awaiting re-review: target and other may be any mapping, whose keys, items and [] are asked; a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
-Lib/sysconfig/__init__.py	260	275	_expand_vars	_expand_vars(scheme, vars)	todo	sysconfig-expand	awaiting re-review: vars may be any mapping, also for the | of nt; a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
+Lib/sysconfig/__init__.py	243	250	_subst_vars	_subst_vars(s, local_vars)	modelled	sysconfig-expand	
+Lib/sysconfig/__init__.py	252	257	_extend_dict	_extend_dict(target_dict, other_dict)	modelled	sysconfig-expand	
+Lib/sysconfig/__init__.py	260	275	_expand_vars	_expand_vars(scheme, vars)	modelled	sysconfig-expand	
 Lib/sysconfig/__init__.py	278	296	_get_preferred_schemes	_get_preferred_schemes()	modelled	sysconfig-schemes	
-Lib/sysconfig/__init__.py	299	308	get_preferred_scheme	get_preferred_scheme(key)	todo	sysconfig-schemes	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
+Lib/sysconfig/__init__.py	299	308	get_preferred_scheme	get_preferred_scheme(key)	modelled	sysconfig-schemes	
 Lib/sysconfig/__init__.py	311	312	get_default_scheme	get_default_scheme()	modelled	sysconfig-schemes	
 Lib/sysconfig/__init__.py	315	333	get_makefile_filename	get_makefile_filename()	modelled	sysconfig-files	
-Lib/sysconfig/__init__.py	336	345	_import_from_directory	_import_from_directory(path, name)	todo	sysconfig-files	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
+Lib/sysconfig/__init__.py	336	345	_import_from_directory	_import_from_directory(path, name)	modelled	sysconfig-files	
 Lib/sysconfig/__init__.py	348	353	_get_sysconfigdata_name	_get_sysconfigdata_name()	modelled	sysconfig-files	
 Lib/sysconfig/__init__.py	356	363	_get_sysconfigdata	_get_sysconfigdata()	modelled	sysconfig-files	
 Lib/sysconfig/__init__.py	366	375	_installation_is_relocated	_installation_is_relocated()	modelled	sysconfig-files	
-Lib/sysconfig/__init__.py	378	381	_init_posix	_init_posix(vars)	todo	sysconfig-files	awaiting re-review: vars may be any mapping whose update is asked; a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
+Lib/sysconfig/__init__.py	378	381	_init_posix	_init_posix(vars)	modelled	sysconfig-files	
 Lib/sysconfig/__init__.py	384	421	_init_non_posix	_init_non_posix(vars)	modelled	sysconfig-files	
-Lib/sysconfig/__init__.py	428	463	parse_config_h	parse_config_h(fp, vars=None)	todo	sysconfig-files	awaiting re-review: a line may be an instance of a subclass of str; a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
+Lib/sysconfig/__init__.py	428	463	parse_config_h	parse_config_h(fp, vars=None)	modelled	sysconfig-files	
 Lib/sysconfig/__init__.py	466	475	get_config_h_filename	get_config_h_filename()	modelled	sysconfig-files	
 Lib/sysconfig/__init__.py	478	480	get_scheme_names	get_scheme_names()	modelled	sysconfig-schemes	
 Lib/sysconfig/__init__.py	483	485	get_path_names	get_path_names()	modelled	sysconfig-schemes	
-Lib/sysconfig/__init__.py	488	497	get_paths	get_paths(scheme=get_default_scheme(), vars=None, expand=True)	todo	sysconfig-schemes	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
-Lib/sysconfig/__init__.py	500	505	get_path	get_path(name, scheme=get_default_scheme(), vars=None, expand=True)	todo	sysconfig-schemes	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
-Lib/sysconfig/__init__.py	508	590	_init_config_vars	_init_config_vars()	todo	sysconfig-vars	awaiting re-review: lower() knows the capital sigma at the end of a word; a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
-Lib/sysconfig/__init__.py	593	630	get_config_vars	get_config_vars(*args)	todo	sysconfig-vars	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
-Lib/sysconfig/__init__.py	633	639	get_config_var	get_config_var(name)	todo	sysconfig-base	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
-Lib/sysconfig/__init__.py	642	751	get_platform	get_platform()	todo	sysconfig-vars	awaiting re-review: lower() knows the capital sigma at the end of a word
+Lib/sysconfig/__init__.py	488	497	get_paths	get_paths(scheme=get_default_scheme(), vars=None, expand=True)	modelled	sysconfig-schemes	
+Lib/sysconfig/__init__.py	500	505	get_path	get_path(name, scheme=get_default_scheme(), vars=None, expand=True)	modelled	sysconfig-schemes	
+Lib/sysconfig/__init__.py	508	590	_init_config_vars	_init_config_vars()	modelled	sysconfig-vars	
+Lib/sysconfig/__init__.py	593	630	get_config_vars	get_config_vars(*args)	modelled	sysconfig-vars	
+Lib/sysconfig/__init__.py	633	639	get_config_var	get_config_var(name)	modelled	sysconfig-base	
+Lib/sysconfig/__init__.py	642	751	get_platform	get_platform()	modelled	sysconfig-vars	
 Lib/sysconfig/__init__.py	754	755	get_python_version	get_python_version()	modelled	sysconfig-base	
 Lib/sysconfig/__init__.py	758	759	_get_python_version_abi	_get_python_version_abi()	modelled	sysconfig-base	
-Lib/sysconfig/__init__.py	762	797	expand_makefile_vars	expand_makefile_vars(s, vars)	todo	sysconfig-expand	awaiting re-review: s may be an instance of a subclass of str; a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
+Lib/sysconfig/__init__.py	762	797	expand_makefile_vars	expand_makefile_vars(s, vars)	modelled	sysconfig-expand	

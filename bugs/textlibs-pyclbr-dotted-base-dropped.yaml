@@ -36,9 +36,9 @@ observed: |
 promised_by: |
   Doc/library/pyclbr.rst:156-162, Class.super: 'Classes which are named as superclasses but which are not discoverable by readmodule_ex() are listed as a string with the class name instead of as Class objects.'
 cause: |
-  Lib/pyclbr.py:200-211: in the branch for len(names) > 1, `if module in _modules:` has no else, so the name is not appended.
+  Lib/pyclbr.py:201-206: in the branch for len(names) > 1, `if module in _modules:` has no else, so the name is not appended.
 possible_fix: |
-  Append the name when the module is not in _modules (an else branch as at :212-213).
+  Append the name when the module is not in _modules (an else branch as at :207-208).
 duplicates:
   issues: []
   related: [68862]
