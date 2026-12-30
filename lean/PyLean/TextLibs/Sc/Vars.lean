@@ -507,16 +507,16 @@ theorem refIn_iff {t q} : RefIn t q ↔ refIn t = some q := by
 /-- Value for name, until none is left; the value is looked at again. -/
 def expandM (vars : V) : Nat → V → M V
   | 0, _ => raise fuelX
-  | n + 1, v => onSome (textOf v) (fun t => onSome (refIn t) (fun q => do let x ← getOf vars (.str q.2.1) []; let a ← addM (.str q.1) x; let b ← addM a (.str q.2.2); expandM vars n b) (return v)) (noMatch v)
+  | n + 1, v => fun w s => onSome (textOf (keyText s v)) (fun t => onSome (refIn t) (fun q => do let x ← getOf vars (.str q.2.1) []; let a ← addM (.str q.1) x; let b ← addM a (.str q.2.2); expandM vars n b) (return v)) (noMatch v) w s
 def ExpandM (vars : V) (w : World) (y : R V) : Nat → V → S → Prop
   | 0, _, s => y = (.error fuelX, s)
-  | n + 1, v, s => OnSome (textOf v) (fun t => (∀ q, RefIn t q → Got (GetOf vars (.str q.2.1) [] w s) y fun x s => Got (AddAt (.str q.1) x w s) y fun a s => Got (AddAt a (.str q.2.2) w s) y fun b s => ExpandM vars w y n b s) ∧ ((∀ q, ¬RefIn t q) → y = (.ok v, s))) (NoMatch v w s y)
+  | n + 1, v, s => OnSome (textOf (keyText s v)) (fun t => (∀ q, RefIn t q → Got (GetOf vars (.str q.2.1) [] w s) y fun x s => Got (AddAt (.str q.1) x w s) y fun a s => Got (AddAt a (.str q.2.2) w s) y fun b s => ExpandM vars w y n b s) ∧ ((∀ q, ¬RefIn t q) → y = (.ok v, s))) (NoMatch v w s y)
 theorem expandM_iff {d w y} : ∀ n v s, ExpandM d w y n v s ↔ y = expandM d n v w s
   | 0, _, _ => Iff.rfl
   | n + 1, v, s => onSome_iff (fun t => found_iff (fun _ => refIn_iff) (fun _ => by simp only [bind_run]; exact got_iff (fun _ => getOf_iff) fun _ _ => got_iff (fun _ => add_iff) fun _ _ => got_iff (fun _ => add_iff) fun _ _ => expandM_iff n _ _) Iff.rfl) noMatch_iff
 theorem expandM_le {d} : ∀ n v, Le (expandM d n v) (expandM d (n + 1) v)
   | 0, _ => le_none _
-  | n + 1, v => le_onSome (fun _ => le_onSome (fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => expandM_le n _) (le_refl _)) (le_refl _)
+  | n + 1, v => fun w s => le_onSome (o := textOf (keyText s v)) (fun _ => le_onSome (fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => expandM_le n _) (le_refl _)) (le_refl _) w s
 def expandN (n : Nat) (v vars : V) : M V := expandM vars n v
 def ExpandN (n : Nat) (v vars : V) (w : World) (s : S) (y : R V) : Prop := ExpandM vars w y n v s
 theorem expandN_iff {n v d w s y} : ExpandN n v d w s y ↔ y = expandN n v d w s := expandM_iff _ _ _

@@ -144,13 +144,16 @@ def RelocatedAt  (w : World) (s : S) (y : R V) : Prop := Glob s "os.name" y fun 
 theorem relocated_iff  {w s y} : RelocatedAt  w s y ↔ y = relocated  w s := by
   unfold RelocatedAt relocated
   sc
-/-- The build variables are put into vars; what vars had stays, in its place and with its value. -/
+/-- The build variables are put into vars; what vars had stays, in its place and with its value. The update of an object is looked up first, and called with what `|` gave. -/
 def initPosix (vars : V) : M V := do
-  onPairs vars (fun _ => (do let d ← call "_get_sysconfigdata" []; let n ← orDicts d vars; let _ ← updateAt vars n; return .none)) (if known vars = true then raise (attrX vars "update") else raise badShape)
+  onPairs vars (fun _ => (do let d ← call "_get_sysconfigdata" []; let n ← orDicts d vars; let _ ← updateAt vars n; return .none)) (do let u ← method ".update" vars []; let d ← call "_get_sysconfigdata" []; let n ← orDicts d vars; let _ ← callK u [n] []; return .none)
 def InitPosixAt (vars : V) (w : World) (s : S) (y : R V) : Prop := OnPairs vars s (fun _ => On (w.ask "_get_sysconfigdata" [] s) y fun d s =>
   Got (OrDicts d vars w s) y fun n s =>
   Got (UpdateAt vars n w s) y fun _ s =>
-  y = (.ok .none, s)) ((known vars = true → y = (.error (attrX vars "update"), s)) ∧ (¬(known vars = true) → y = (.error badShape, s)))
+  y = (.ok .none, s)) (Got (Method ".update" vars [] [] w s) y fun u s => On (w.ask "_get_sysconfigdata" [] s) y fun d s =>
+  Got (OrDicts d vars w s) y fun n s =>
+  Got (CallK u [n] [] w s) y fun _ s =>
+  y = (.ok .none, s))
 theorem initPosix_iff {vars : V} {w s y} : InitPosixAt vars w s y ↔ y = initPosix vars w s := by
   unfold InitPosixAt initPosix
   sc
@@ -366,9 +369,9 @@ def ValueOf (n v : T) (w : World) (s : S) (y : R V) : Prop := Tried (fun z => (n
 theorem valueOf_iff {n v w s y} : ValueOf n v w s y ↔ y = valueOf n v w s := by unfold ValueOf valueOf; sc
 /-- What a pattern of texts says to a value that is no text -/
 def noLine (l : V) (s : S) : X := if (rawOf l).isSome = true then typeX (cs "cannot use a string pattern on a bytes-like object") else noString l s
-/-- One line that is not empty -/
-def lineIn (vars l : V) : M V := onSome (textOf l) (fun t => onSome (defined? t) (fun x => do let v ← valueOf x.1 (unquoted x.2); setAt vars (.str x.1) v) (onSome (undefined? t) (fun n => setAt vars (.str n) (.int 0)) (return .none))) (fun _ s => (.error (noLine l s), s))
-def LineIn (vars l : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf l) (fun t => (∀ n v, Defined t (n, v) → ∀ u, Unquoted v u → Got (ValueOf n u w s) y fun v s => SetAt vars (.str n) v w s y) ∧ ((∀ x, ¬Defined t x) → (∀ n, Undefined t n → SetAt vars (.str n) (.int 0) w s y) ∧ ((∀ n, ¬Undefined t n) → y = (.ok .none, s)))) (y = (.error (noLine l s), s))
+/-- One line that is not empty; an instance of a subclass of str is taken by its text. -/
+def lineIn (vars l : V) : M V := fun w s => onSome (textOf (keyText s l)) (fun t => onSome (defined? t) (fun x => do let v ← valueOf x.1 (unquoted x.2); setAt vars (.str x.1) v) (onSome (undefined? t) (fun n => setAt vars (.str n) (.int 0)) (return .none))) (fun _ s => (.error (noLine l s), s)) w s
+def LineIn (vars l : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf (keyText s l)) (fun t => (∀ n v, Defined t (n, v) → ∀ u, Unquoted v u → Got (ValueOf n u w s) y fun v s => SetAt vars (.str n) v w s y) ∧ ((∀ x, ¬Defined t x) → (∀ n, Undefined t n → SetAt vars (.str n) (.int 0) w s y) ∧ ((∀ n, ¬Undefined t n) → y = (.ok .none, s)))) (y = (.error (noLine l s), s))
 theorem lineIn_iff {d l w s y} : LineIn d l w s y ↔ y = lineIn d l w s := onSome_iff (fun t => by
   have h := found_iff (y := y) (o := defined? t) (P := Defined t) (K := fun x => ∀ u, Unquoted x.2 u → Got (ValueOf x.1 u w s) y fun v s => SetAt d (.str x.1) v w s y) (k := fun x => do let v ← valueOf x.1 (unquoted x.2); setAt d (.str x.1) v)
     (Q := (∀ n, Undefined t n → SetAt d (.str n) (.int 0) w s y) ∧ ((∀ n, ¬Undefined t n) → y = (.ok .none, s))) (q := onSome (undefined? t) (fun n => setAt d (.str n) (.int 0)) (return .none)) (w := w) (s := s) (fun _ => defined_iff) (fun x => by simp only [unquoted_iff, forall_eq, bind_run]; exact got_iff (fun _ => valueOf_iff) fun _ _ => setAt_iff)

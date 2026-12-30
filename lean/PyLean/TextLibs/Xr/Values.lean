@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Os.Walk
+import PyLean.TextLibs.Ut.Nums
 
 /-! Lib/xmlrpc/client.py: escape, the exceptions, DateTime and Binary (:148-406), with the laws, in the frame of Pdb/Out.lean -/
 
@@ -317,21 +318,55 @@ def Op.sign : Op → String | .lt => "<" | .le => "<=" | .gt => ">" | .ge => ">=
 def Op.ints : Op → Int → Int → Bool | .lt, i, j => decide (i < j) | .le, i, j => decide (i ≤ j) | .gt, i, j => decide (j < i) | .ge, i, j => decide (j ≤ i) | .eq, i, j => decide (i = j)
 def Op.texts : Op → T → T → Bool | .lt, t, u => decide (t < u) | .le, t, u => !decide (u < t) | .gt, t, u => decide (u < t) | .ge, t, u => !decide (t < u) | .eq, t, u => decide (t = u)
 def noOrder (o : Op) (a b : V) : X := typeX (cs "'" ++ (cs o.sign ++ (cs "' not supported between instances of '" ++ (kindOf a ++ (cs "' and '" ++ (kindOf b ++ cs "'"))))))
-/-- Two values that are no objects, of which one at least is None, a number or a text -/
-def flatPair (a b : V) : Bool := known a && known b && (plain a || plain b)
+/-- Two values that are no objects, of which one at least is None, a number, a float among them, or a text -/
+def flatPair (a b : V) : Bool := known a && known b && ((plain a || (Dt.Ut.fltOf a).isSome) || (plain b || (Dt.Ut.fltOf b).isSome))
+/-- How large a number is: none for a nan, which is in no order; -1 and 1 in front for the two infinities, below and above every other number; else 0 and the exact value. -/
+def sizeOf (v : V) : Option (Option (Int × Rat)) := match Dt.Ut.fltOf v with
+  | some x => some (if x.isNaN = true then none else if x.isInf = true then some (if x.sign = true then -1 else 1, 0) else some (0, x.toRat))
+  | none => (numOf v).map fun i => some (0, (i : Rat))
+/-- The sizes of two numbers of which one at least is a float -/
+def floats (a b : V) : Option (Option (Int × Rat) × Option (Int × Rat)) := if (Dt.Ut.fltOf a).isSome = true ∨ (Dt.Ut.fltOf b).isSome = true then (match sizeOf a, sizeOf b with | some p, some q => some (p, q) | _, _ => none) else none
+def Smaller (p q : Option (Int × Rat)) : Prop := ∃ a i b j, p = some (a, i) ∧ q = some (b, j) ∧ (a < b ∨ (a = b ∧ i < j))
+def SameSize (p q : Option (Int × Rat)) : Prop := ∃ x, p = some x ∧ q = some x
+def smaller (p q : Option (Int × Rat)) : Bool := match p, q with | some (a, i), some (b, j) => decide (a < b ∨ (a = b ∧ i < j)) | _, _ => false
+def sameSize (p q : Option (Int × Rat)) : Bool := p.isSome && decide (p = q)
+theorem smaller_iff {p q} : smaller p q = true ↔ Smaller p q := by
+  unfold smaller Smaller
+  rcases p with _ | ⟨a, i⟩ <;> rcases q with _ | ⟨b, j⟩ <;> simp only [decide_eq_true_eq, reduceCtorEq, false_and, and_false, exists_false, Option.some.injEq, Prod.mk.injEq]
+  exact ⟨fun h => ⟨a, i, b, j, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩, h⟩, fun ⟨_, _, _, _, ⟨e, f⟩, ⟨g, h⟩, k⟩ => by rw [e, f, g, h]; exact k⟩
+theorem sameSize_iff {p q} : sameSize p q = true ↔ SameSize p q := by
+  unfold sameSize SameSize
+  rcases p with _ | p <;> rcases q with _ | q <;> simp [eq_comm]
+def Op.sizes (o : Op) (p q : Option (Int × Rat)) : Bool := match o with | .lt => smaller p q | .le => smaller p q || sameSize p q | .gt => smaller q p | .ge => smaller q p || sameSize p q | .eq => sameSize p q
+theorem sizes_iff (o : Op) (p q) : o.sizes p q = true ↔ match o with | .lt => Smaller p q | .le => Smaller p q ∨ SameSize p q | .gt => Smaller q p | .ge => Smaller q p ∨ SameSize p q | .eq => SameSize p q := by
+  cases o <;> simp [Op.sizes, smaller_iff, sameSize_iff]
+theorem flt_num {v : V} (h : (Dt.Ut.fltOf v).isSome = true) : numOf v = none ∧ ∀ t, v ≠ .str t := by
+  cases v with
+  | dict d => exact ⟨rfl, fun _ e => by cases e⟩
+  | _ => simp [Dt.Ut.fltOf] at h
+theorem floats_num {a b : V} {p} (h : floats a b = some p) : (numOf a = none ∨ numOf b = none) ∧ ∀ t u, ¬(a = .str t ∧ b = .str u) := by
+  unfold floats at h; split at h
+  · rename_i f
+    rcases f with f | f
+    · exact ⟨.inl (flt_num f).1, fun t _ e => (flt_num f).2 t e.1⟩
+    · exact ⟨.inr (flt_num f).1, fun _ u e => (flt_num f).2 u e.2⟩
+  · cases h
 /-- `a op b` -/
 def cmpM (o : Op) (a b : V) : M V := if flatPair a b = true then
     match numOf a, numOf b with
     | some i, some j => return .bool (o.ints i j)
-    | _, _ => match a, b with
-      | .str t, .str u => return .bool (o.texts t u)
-      | a, b => if o matches .eq then return .bool (decide (a = b)) else raise (noOrder o a b)
+    | _, _ => match floats a b with
+      | some p => return .bool (o.sizes p.1 p.2)
+      | none => match a, b with
+        | .str t, .str u => return .bool (o.texts t u)
+        | a, b => if o matches .eq then return .bool (decide (a = b)) else raise (noOrder o a b)
   else call o.sign [a, b]
-/-- Two numbers by their size, True as 1 and False as 0; two texts by the first character that is another one, or by their ends; other values that are no objects are equal or not, and in no order; one of these and a container are not equal and in no order; else the comparison is a call: an object on either side is asked, and two containers compare by their members. -/
+/-- Two numbers by their size, True as 1 and False as 0, a float by its exact value and a nan in no order and not equal to itself; two texts by the first character that is another one, or by their ends; other values that are no objects are equal or not, and in no order; one of these and a container are not equal and in no order; else the comparison is a call: an object on either side is asked, and two containers compare by their members. -/
 def CmpAt (o : Op) (a b : V) (w : World) (s : S) (y : R V) : Prop := (flatPair a b = true →
     (∀ i j, numOf a = some i → numOf b = some j → y = (.ok (.bool (o.ints i j)), s)) ∧
     (∀ t u, a = .str t → b = .str u → ∃ r, y = (.ok (.bool r), s) ∧ (r = true ↔ match o with | .lt => Before t u | .le => ¬Before u t | .gt => Before u t | .ge => ¬Before t u | .eq => t = u)) ∧
-    ((numOf a = none ∨ numOf b = none) → (∀ t u, ¬(a = .str t ∧ b = .str u)) → (o = .eq → ∃ r, y = (.ok (.bool r), s) ∧ (r = true ↔ a = b)) ∧ (o ≠ .eq → y = (.error (noOrder o a b), s)))) ∧
+    (∀ p q, floats a b = some (p, q) → ∃ r, y = (.ok (.bool r), s) ∧ (r = true ↔ match o with | .lt => Smaller p q | .le => Smaller p q ∨ SameSize p q | .gt => Smaller q p | .ge => Smaller q p ∨ SameSize p q | .eq => SameSize p q)) ∧
+    ((numOf a = none ∨ numOf b = none) → floats a b = none → (∀ t u, ¬(a = .str t ∧ b = .str u)) → (o = .eq → ∃ r, y = (.ok (.bool r), s) ∧ (r = true ↔ a = b)) ∧ (o ≠ .eq → y = (.error (noOrder o a b), s)))) ∧
   (¬(flatPair a b = true) → y = w.ask o.sign [a, b] s)
 theorem texts_iff (o : Op) (t u : T) : o.texts t u = true ↔ match o with | .lt => Before t u | .le => ¬Before u t | .gt => Before u t | .ge => ¬Before t u | .eq => t = u := by
   cases o <;> simp [Op.texts, before_iff]
@@ -343,23 +378,34 @@ theorem cmp_iff {o a b w s y} : CmpAt o a b w s y ↔ y = cmpM o a b w s := by
     · rintro ⟨r, e, q⟩; rw [e, Bool.eq_iff_iff.2 (q.trans h.symm)]
     · intro e; exact ⟨x, e, h⟩
   refine if_iff2 (fun _ => ?_) fun _ => Iff.rfl
-  cases ha : numOf a with
-  | some i => cases hb : numOf b with
-    | some j => exact ⟨fun q => q.1 i j rfl rfl, fun q => ⟨fun _ _ e f => (by cases e; cases f; exact q), fun _ _ e => (by rw [e] at ha; cases ha), fun e => by simp at e⟩⟩
-    | none =>
-      have n : ∀ t u, ¬(a = .str t ∧ b = .str u) := fun t u e => by rw [e.1] at ha; cases ha
-      have z : ((o = .eq → ∃ r, y = (.ok (.bool r), s) ∧ (r = true ↔ a = b)) ∧ (o ≠ .eq → y = (.error (noOrder o a b), s))) ↔ y = (if o matches .eq then return .bool (decide (a = b)) else raise (noOrder o a b) : M V) w s := by
-        cases o <;> simp [one (x := decide (a = b)) (P := a = b) (by simp)] <;> rfl
-      refine Iff.trans ⟨fun q => z.1 (q.2.2 (.inr rfl) n), fun q => ⟨fun _ _ _ e => (by cases e), fun t u e f => absurd ⟨e, f⟩ (n t u), fun _ _ => z.2 q⟩⟩ ?_
-      cases a <;> first | exact Iff.rfl | (cases ha)
+  have z : ((o = .eq → ∃ r, y = (.ok (.bool r), s) ∧ (r = true ↔ a = b)) ∧ (o ≠ .eq → y = (.error (noOrder o a b), s))) ↔ y = (if o matches .eq then return .bool (decide (a = b)) else raise (noOrder o a b) : M V) w s := by
+    cases o <;> simp [one (x := decide (a = b)) (P := a = b) (by simp)] <;> rfl
+  by_cases hn : ∃ i j, numOf a = some i ∧ numOf b = some j
+  · obtain ⟨i, j, ha, hb⟩ := hn
+    rw [ha, hb]
+    refine ⟨fun q => q.1 i j rfl rfl, fun q => ⟨fun _ _ e f => (by cases e; cases f; exact q), fun _ _ e => (by rw [e] at ha; cases ha), fun p q' e => ?_, fun e => by simp at e⟩⟩
+    have := (floats_num e).1; rw [ha, hb] at this; simp at this
+  have hn' : numOf a = none ∨ numOf b = none := by
+    cases ha : numOf a with
+    | none => exact .inl rfl
+    | some i => cases hb : numOf b with
+      | none => exact .inr rfl
+      | some j => exact absurd ⟨i, j, ha, hb⟩ hn
+  have m : ∀ (f : Int → Int → M V) (g : M V), (match numOf a, numOf b with | some i, some j => f i j | _, _ => g) = g := by
+    intro f g; rcases hn' with h | h
+    · rw [h]
+    · rw [h]; cases numOf a <;> rfl
+  rw [m]
+  cases hf : floats a b with
+  | some p =>
+    obtain ⟨p, q⟩ := p
+    exact (Iff.intro (fun l => l.2.2.1 p q rfl) fun l => ⟨fun i j e f => absurd ⟨i, j, e, f⟩ hn, fun t u e f => absurd ⟨e, f⟩ ((floats_num hf).2 t u), fun _ _ e => (by cases e; exact l), fun _ e => by cases e⟩).trans (one (sizes_iff o p q))
   | none =>
     by_cases h : ∃ t u, a = .str t ∧ b = .str u
     · obtain ⟨t, u, rfl, rfl⟩ := h
-      exact (Iff.intro (fun q => q.2.1 t u rfl rfl) fun q => ⟨fun _ _ e => (by cases e), fun _ _ e f => (by cases e; cases f; exact q), fun _ n => absurd ⟨rfl, rfl⟩ (n t u)⟩).trans (one (texts_iff o t u))
+      exact (Iff.intro (fun q => q.2.1 t u rfl rfl) fun q => ⟨fun _ _ e => (by cases e), fun _ _ e f => (by cases e; cases f; exact q), fun _ _ e => (by cases e), fun _ _ n => absurd ⟨rfl, rfl⟩ (n t u)⟩).trans (one (texts_iff o t u))
     · have n : ∀ t u, ¬(a = .str t ∧ b = .str u) := fun t u e => h ⟨t, u, e⟩
-      have z : ((o = .eq → ∃ r, y = (.ok (.bool r), s) ∧ (r = true ↔ a = b)) ∧ (o ≠ .eq → y = (.error (noOrder o a b), s))) ↔ y = (if o matches .eq then return .bool (decide (a = b)) else raise (noOrder o a b) : M V) w s := by
-        cases o <;> simp [one (x := decide (a = b)) (P := a = b) (by simp)] <;> rfl
-      refine Iff.trans ⟨fun q => z.1 (q.2.2 (.inl rfl) n), fun q => ⟨fun _ _ e => (by cases e), fun t u e f => absurd ⟨e, f⟩ (n t u), fun _ _ => z.2 q⟩⟩ ?_
+      refine Iff.trans ⟨fun q => z.1 (q.2.2.2 hn' rfl n), fun q => ⟨fun i j e f => absurd ⟨i, j, e, f⟩ hn, fun t u e f => absurd ⟨e, f⟩ (n t u), fun _ _ e => (by cases e), fun _ _ _ => z.2 q⟩⟩ ?_
       cases a <;> cases b <;> first | exact Iff.rfl | (exact absurd ⟨rfl, rfl⟩ (n _ _))
 def duoM (v : V) : M (V × V) := match tupleOf v with | some [a, b] => return (a, b) | _ => raise badShape
 def IsDuo (v : V) (s : S) (y : R V) (K : V → V → Prop) : Prop := (∀ a b, v = Dt.tupleV [a, b] → K a b) ∧ ((∀ a b, v ≠ Dt.tupleV [a, b]) → y = (.error badShape, s))

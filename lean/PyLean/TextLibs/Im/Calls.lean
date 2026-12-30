@@ -217,13 +217,21 @@ theorem appendC_iff {a b c d w s y} : AppendCAt a b c d w s y ↔ y = append a b
   simp only [crlf_iff, forall_eq, set_run, then_ok]; exact plain_iff
 
 /-! ### login (:727-740), authenticate (:525-552), login_cram_md5 (:743-749), _CRAM_MD5_AUTH (:752-765), logout (:768-778) -/
+/-- Two values that are no objects are equal: two numbers with a float among them by their size, other ones as Dt.Same says. -/
+def SameFlat (a b : V) : Prop := (∀ p q, floats a b = some (p, q) → SameSize p q) ∧ (floats a b = none → Dt.Same a b)
+def sameFlat (a b : V) : Bool := match floats a b with | some p => sameSize p.1 p.2 | none => sameV a b
+theorem sameFlat_iff {a b : V} : SameFlat a b ↔ sameFlat a b = true := by
+  unfold SameFlat sameFlat
+  cases floats a b with
+  | some p => obtain ⟨p, q⟩ := p; exact ⟨fun h => sameSize_iff.2 (h.1 p q rfl), fun h => ⟨fun _ _ e => (by cases e; exact sameSize_iff.1 h), fun e => by cases e⟩⟩
+  | none => exact ⟨fun h => same_v.1 (h.2 rfl), fun h => ⟨fun _ _ e => (by cases e), fun _ => same_v.2 h⟩⟩
 /-- `a != b` -/
-def neC (a b : V) : M V := if flatPair a b = true then return .bool (!sameV a b) else call "!=" [a, b]
-def NeC (a b : V) (w : World) (s : S) (y : R V) : Prop := (flatPair a b = true → (Dt.Same a b → y = (.ok (.bool false), s)) ∧ (¬Dt.Same a b → y = (.ok (.bool true), s))) ∧ (¬flatPair a b = true → y = w.ask "!=" [a, b] s)
+def neC (a b : V) : M V := if flatPair a b = true then return .bool (!sameFlat a b) else call "!=" [a, b]
+def NeC (a b : V) (w : World) (s : S) (y : R V) : Prop := (flatPair a b = true → (SameFlat a b → y = (.ok (.bool false), s)) ∧ (¬SameFlat a b → y = (.ok (.bool true), s))) ∧ (¬flatPair a b = true → y = w.ask "!=" [a, b] s)
 theorem neC_iff {a b w s y} : NeC a b w s y ↔ y = neC a b w s := by
   unfold neC; rw [ite_run]
   refine if_iff ?_ Iff.rfl
-  rw [same_v]; cases sameV a b <;> simp [pure_run]
+  rw [sameFlat_iff]; cases sameFlat a b <;> simp [pure_run]
 /-- `v.decode(e, 'replace')`, where e is a name of UTF-8; it has to give a text. -/
 def utf8Text (v : V) (e : String) : M T := onSome (rawOf v) (fun t => (match UnicodeObj.utf8Decode t .replace with | .ok u => return u | .error _ => raise badShape)) (do text (← method "decode" v [st e, st "replace"]))
 def Utf8Text {β : Type} (v : V) (e : String) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := OnSome (rawOf v) (fun t => (∀ u, UnicodeObj.utf8Decode t .replace = .ok u → K u s) ∧ ((∀ u, UnicodeObj.utf8Decode t .replace ≠ .ok u) → y = (.error badShape, s)))

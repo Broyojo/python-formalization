@@ -54,6 +54,8 @@ theorem path_wrong3 : ¬L0 PathValidAt (return .bool true) := path_wrong (Dt.tup
 theorem path_wrong4 : ¬L0 PathValidAt (do let c ← hd "self.rpc_paths"; match textOf c with | some t => return .bool (decide ((← hd "self.path") = .str t)) | none => pathValid) := path_wrong (st "/RPC2") (st "/RPC") (by decide +kernel)
 /-- A number as rpc_paths is taken for none. -/
 theorem path_wrong5 : ¬L0 PathValidAt (tryX pathValid ["TypeError"] fun _ => return .bool false) := path_wrong (.int 1) (st "/") (by decide +kernel)
+/-- 1.0 is another path than 1, and a nan is not the same object as itself. -/
+theorem path_wrong6 : ¬L0 PathValidAt (do let p ← hd "self.path"; if (Dt.Ut.fltOf p).isSome = true then return .bool false else pathValid) := path_wrong (V.list [.int 1]) (Dt.Ut.fltV (Binary64.F64.ofInt 1)) (by decide +kernel)
 
 /-! ### report_404, log_request and decode_request_content -/
 def answer404 (l : List (String × List V)) (v : V) : M V := do let _ ← askAll l; writeOut v
@@ -123,4 +125,8 @@ theorem post_wrong9 : ¬DoPostLaw (fun n => postBy (tried n) ["Exception"] fun r
     packed r) := post_wrong (req 5 [ok (bytesV (cs "abcd")), ok .none, ok .none, ok (dictV [(st "gzip", cls "0.0")])]) (.int 3) (by decide +kernel)
 /-- A path that is not right is read too. -/
 theorem post_wrong10 : ¬DoPostLaw (fun n => do let r ← doPost n; let _ ← method "read" (← hd "self.rfile") []; return r) := post_wrong [ok (.bool false)] .none (by decide +kernel)
+/-- A float as encode_threshold is refused. -/
+theorem post_wrong11 : ¬DoPostLaw (fun n => do if (Dt.Ut.fltOf (← hd "self.encode_threshold")).isSome = true then raise (typeX (cs "'>' not supported between instances of 'int' and 'float'")) else doPost n) := post_wrong (req 5 [ok (bytesV (cs "r"))]) (Dt.Ut.fltV (Binary64.F64.ofInt 1400)) (by decide +kernel)
+/-- It is rounded up to an int: 1 byte is more than 0.5, but not more than 1. -/
+theorem post_wrong12 : ¬DoPostLaw (fun n w s => doPost n w (s.put [(cs "self.encode_threshold", .int 1)])) := post_wrong (req 5 [ok (bytesV (cs "r"))]) (Dt.Ut.fltV (Binary64.F64.ofBits 0x3FE0000000000000)) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Xs

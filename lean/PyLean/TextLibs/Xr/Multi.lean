@@ -108,7 +108,7 @@ theorem pick_iff {k l i s y} : PickAt k l i s y ↔ y = ((pick k l i, s) : R V) 
       rw [← this, e', at_mid] at t
       cases t; exact q
 def noIndexX (kind : String) (i : V) : X := typeX (cs (kind ++ " indices must be integers or slices, not ") ++ kindOf i)
-/-- `v[i]`: of a list or tuple; None and a number have no members; anything else is asked, and so is an object as i. -/
+/-- `v[i]`: of a list or tuple; None and a number, a float among them, have no members; anything else is asked, and so is an object as i. -/
 def itemOf (v i : V) : M V :=
   let go (k : String) (l : List V) : M V := match numOf i with
     | some n => fun _ s => (pick k l n, s)
@@ -117,11 +117,11 @@ def itemOf (v i : V) : M V :=
   | some l => go "list" l
   | none => match tupleOf v with
     | some l => go "tuple" l
-    | none => if v = .none ∨ (numOf v).isSome = true then raise (typeX (cs "'" ++ (kindOf v ++ cs "' object is not subscriptable"))) else call "[]" [v, i]
+    | none => if v = .none ∨ (numOf v).isSome = true ∨ (Dt.Ut.fltOf v).isSome = true then raise (typeX (cs "'" ++ (kindOf v ++ cs "' object is not subscriptable"))) else call "[]" [v, i]
 def ItemOfAt (v i : V) (w : World) (s : S) (y : R V) : Prop :=
   let Go (k : String) (l : List V) : Prop := (∀ n, numOf i = some n → PickAt k l n s y) ∧ (numOf i = none → (known i = true → y = (.error (noIndexX k i), s)) ∧ (¬known i = true → y = w.ask "[]" [v, i] s))
   (∀ l, listOf v = some l → Go "list" l) ∧ (listOf v = none → (∀ l, tupleOf v = some l → Go "tuple" l) ∧ (tupleOf v = none →
-    (v = .none ∨ (numOf v).isSome = true → y = (.error (typeX (cs "'" ++ (kindOf v ++ cs "' object is not subscriptable"))), s)) ∧ (¬(v = .none ∨ (numOf v).isSome = true) → y = w.ask "[]" [v, i] s)))
+    (v = .none ∨ (numOf v).isSome = true ∨ (Dt.Ut.fltOf v).isSome = true → y = (.error (typeX (cs "'" ++ (kindOf v ++ cs "' object is not subscriptable"))), s)) ∧ (¬(v = .none ∨ (numOf v).isSome = true ∨ (Dt.Ut.fltOf v).isSome = true) → y = w.ask "[]" [v, i] s)))
 theorem itemOf_iff {v i w s y} : ItemOfAt v i w s y ↔ y = itemOf v i w s := by
   have go : ∀ (k : String) (l : List V), ((∀ n, numOf i = some n → PickAt k l n s y) ∧ (numOf i = none → (known i = true → y = (.error (noIndexX k i), s)) ∧ (¬known i = true → y = w.ask "[]" [v, i] s))) ↔
       y = (match numOf i with | some n => fun _ s => (pick k l n, s) | none => if known i = true then raise (noIndexX k i) else call "[]" [v, i] : M V) w s := fun k l =>

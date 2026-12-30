@@ -103,7 +103,7 @@ def function(w):
 class Obj(I.It):
     """What stands for a text, a file, a dict or a source"""
     compare = lambda self, sign, o: self.w.call(sign, (o, self), {}, X.truth)
-    replace = method("replace", lambda w: data(w, True))
+    replace = method("replace", lambda w: again(w))
     __contains__ = lambda self, k: self.w.call("in", (k, self), {}, X.truth_bool)
     write, flush, seekable, tell = (looked(n, function) for n in ("write", "flush", "seekable", "tell"))
     read = method("read", lambda w: w.rng.choice(["", b"", "a", None]) if w.rng.random() < .8 else thing(w))
@@ -227,7 +227,7 @@ def some(w):
 
 
 def data(w, answer=False):
-    """The answer of a call has no container for quoteattr, as `in` in one of them is a limit; for __dict_replace it is no bytes, as an object beside them is a limit"""
+    """The answer of a call for __dict_replace is no bytes, as an object beside them is a limit"""
     r = w.rng
     k = r.random()
     if k < .7:
@@ -236,9 +236,21 @@ def data(w, answer=False):
         return FLOAT(w)
     if k < .88:
         return some(w)
-    while type(x := I.known(w)) in ((bytes, bytearray) if w.op == "__dict_replace" else (list, tuple, dict)) and answer:
+    while type(x := I.known(w)) in (bytes, bytearray) and answer and w.op == "__dict_replace":
         pass
     return x
+
+
+def again(w):
+    """What the replace of an object gives: often an object again, so that the last one of the six is reached, and a container or a float now and then"""
+    r = w.rng
+    k = r.random()
+    if k < .6:
+        return Obj(w)
+    if k < .8 or w.op == "__dict_replace":
+        return data(w, True)
+    # A float is no answer to the replace that comes last, .replace('"', "&quot;"), as the entry says: its text would be asked for.
+    return r.choice([[], ["a", '"'], ("a",), ('"',), ('"', "'"), (), {}, {'"': 1}, {"a": ["'"]}, 5, None, b'"', b"a"] + ([] if w.log[-1][1][1:2] == ['"'] else [1.5, 0.0]))
 
 
 def plain(d):

@@ -211,19 +211,23 @@ theorem accept_iff {w s y} : AcceptAt w s y ↔ y = acceptEncodings w s := by
   exact own_iff fun _ => got_iff (fun _ => fromHeaders_iff) fun ae s => split_iff fun l s => overT_iff l [] s
 
 /-! ### is_rpc_path_valid (:459-464) -/
-/-- The same object on both sides: a list or a tuple does not ask `==` for it. -/
-def sameO (a b : V) : Bool := match a, b with | .obj n, .obj m => decide (n = m) | _, _ => false
+/-- The same object on both sides: a list or a tuple does not ask `==` for it. A float is known by its bits, so that a nan is in a list that has it. -/
+def sameO (a b : V) : Bool := match a, b with | .obj n, .obj m => decide (n = m) | a, b => (Dt.Ut.fltOf b).isSome && decide (a = b)
 def anyEq (v : V) : List V → M V | [] => return .bool false | x :: l => if sameO x v = true then return .bool true else do ifV (← cmpM .eq x v) (return .bool true) (anyEq v l)
-def AnyEq (v : V) (w : World) (y : R V) : List V → S → Prop | [], s => y = (.ok (.bool false), s) | x :: l, s => ((∃ n, x = .obj n ∧ v = .obj n) → y = (.ok (.bool true), s)) ∧ ((¬∃ n, x = .obj n ∧ v = .obj n) → Got (CmpAt .eq x v w s) y fun r s => IfV r w s y (fun s => y = (.ok (.bool true), s)) (AnyEq v w y l))
+def AnyEq (v : V) (w : World) (y : R V) : List V → S → Prop | [], s => y = (.ok (.bool false), s) | x :: l, s => ((∃ n, x = .obj n ∧ v = .obj n) ∨ ((Dt.Ut.fltOf v).isSome = true ∧ x = v) → y = (.ok (.bool true), s)) ∧ (¬((∃ n, x = .obj n ∧ v = .obj n) ∨ ((Dt.Ut.fltOf v).isSome = true ∧ x = v)) → Got (CmpAt .eq x v w s) y fun r s => IfV r w s y (fun s => y = (.ok (.bool true), s)) (AnyEq v w y l))
 theorem anyEq_iff {v w y} : ∀ l s, AnyEq v w y l s ↔ y = anyEq v l w s
   | [], _ => Iff.rfl
   | x :: l, s => by
-    have e : (∃ n, x = .obj n ∧ v = .obj n) ↔ sameO x v = true := by
+    have e : ((∃ n, x = .obj n ∧ v = .obj n) ∨ ((Dt.Ut.fltOf v).isSome = true ∧ x = v)) ↔ sameO x v = true := by
       constructor
-      · rintro ⟨n, rfl, rfl⟩; simp [sameO]
+      · rintro (⟨n, rfl, rfl⟩ | ⟨h, rfl⟩)
+        · simp [sameO]
+        · unfold sameO; split
+          · simp
+          · simp [h]
       · intro h; unfold sameO at h; split at h
-        · rename_i n m; exact ⟨n, rfl, by rw [of_decide_eq_true h]⟩
-        · cases h
+        · rename_i n m; exact .inl ⟨n, rfl, by rw [of_decide_eq_true h]⟩
+        · rw [Bool.and_eq_true, decide_eq_true_eq] at h; exact .inr h
     unfold AnyEq anyEq; rw [ite_run, e]
     exact if_iff Iff.rfl (by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) (anyEq_iff l))
 /-- The class of the left operand in the message of str: the name of the type of an object, which the state has, cut at 100 bytes -/

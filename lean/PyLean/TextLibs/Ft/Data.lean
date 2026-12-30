@@ -555,11 +555,6 @@ theorem halved_iff {c t a b} : Halved c t a b ↔ (a, b) = halved c t := by
       · rw [cutAt_iff.2 k] at e; cases e
       · rfl
     · intro k; cases k; exact .inr ⟨n, rfl, rfl⟩
-/-- `t.lower()` behind the characters b, of which the nearest is the first: each character by itself, but for the capital sigma, which is ς at the end of a word and σ elsewhere (`final_sigma`, UnicodeObj/TextCase.lean). -/
-def loweredBehind : T → T → T
-  | _, [] => []
-  | b, c :: r => (if c = 0x3A3 then [if UnicodeObj.finalSigma b r = true then 0x3C2 else 0x3C3] else UnicodeObj.toLowerFull c) ++ loweredBehind (c :: b) r
-def lowered (t : T) : T := loweredBehind [] t
 /-- The name of a fact in small letters, and its value as it is -/
 def factOf (f : T) : V × V := (.str (lowered (halved 61 f).1), .str (halved 61 f).2)
 def FactOf (f : T) (p : V × V) : Prop := ∀ k v, Halved 61 f k v → p = (.str (lowered k), .str v)

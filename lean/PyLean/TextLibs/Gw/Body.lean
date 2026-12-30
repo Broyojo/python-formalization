@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Pm.WebWrong
+import PyLean.TextLibs.Sc.Body
 
 /-! Lib/getpass.py: the reading of a password without echo, the editor of the line, and getuser -/
 
@@ -49,20 +49,20 @@ def posixKeys : List (V × V) := [(st "BS", .str [8]), (st "ERASE", .str [127]),
 def latin (c : V) : M V := onSome (rawOf c) (fun t => return .str t) (method "decode" c [st "latin-1"])
 def Latin (c : V) (w : World) (s : S) (y : R V) : Prop := OnSome (rawOf c) (fun t => y = (.ok (.str t), s)) (Method "decode" c [st "latin-1"] [] w s y)
 theorem latin_iff {c w s y} : Latin c w s y ↔ y = latin c w s := by unfold Latin latin; gw
-/-- `for name in l: ...`: the character of the terminal in the place of the usual one, where the list cc is long enough -/
+/-- `for name in l: ...`: the character of the terminal in the place of the usual one, where the list cc is long enough; the dict is a new one. -/
 def caps (cc : V) : List String → List (V × V) → M V
-  | [], d => return dictV d
+  | [], d => Sc.newDict d
   | n :: l, d => do
     let k ← term ("V" ++ n)
     let m ← lenM cc
     let b ← cmpM .lt k m
     ifV b (do let c ← itemOf cc k; let t ← latin c; caps cc l (storeBy (fun q => decide (q = st n)) (st n) t d)) (caps cc l d)
 def Caps (cc : V) (w : World) (y : R V) : List String → List (V × V) → S → Prop
-  | [], d, s => y = (.ok (dictV d), s)
+  | [], d, s => Sc.NewDict d w s y
   | n :: l, d, s => Got (Term ("V" ++ n) w s) y fun k s => Got (LenAt cc w s) y fun m s => Got (CmpAt .lt k m w s) y fun b s => IfV b w s y
       (fun s => Got (ItemOfAt cc k w s) y fun c s => Got (Latin c w s) y fun t s => ∀ r, StoreBy (· = st n) d (st n) t r → Caps cc w y l r s) (Caps cc w y l d ·)
 theorem caps_iff {cc w y} : ∀ l d s, Caps cc w y l d s ↔ y = caps cc l d w s
-  | [], _, _ => Iff.rfl
+  | [], _, _ => Sc.newDict_iff
   | n :: l, d, s => by
     unfold Caps caps; simp only [bind_run]
     refine got_iff (fun _ => term_iff) fun _ _ => got_iff (fun _ => len_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => ?_) fun _ => caps_iff l d _
@@ -76,14 +76,14 @@ theorem capsAll_iff {cc w s y} : CapsAll cc w s y ↔ y = capsAll cc w s := caps
 /-- A new dict of the ten names: the usual characters, and in the place of six of them those of the terminal -/
 def ctrlChars (fd : V) : M V := do
   let r ← tryX (do let old ← call "termios.tcgetattr" [fd]; let cc ← itemOf old (.int 6); return some cc) ["termios.error", "OSError"] (fun _ => return none)
-  onSome r (fun cc => capsAll cc) (return dictV posixKeys)
+  onSome r (fun cc => capsAll cc) (Sc.newDict posixKeys)
 def CtrlCharsAt (fd : V) (w : World) (s : S) (y : R V) : Prop := Got (fun z => Tried (fun x' : R (Option V) => On (w.ask "termios.tcgetattr" [fd] s) x' fun old s =>
   Got (ItemOfAt old (.int 6) w s) x' fun cc s =>
   x' = (.ok (some cc), s)) ["termios.error", "OSError"] z (fun _ s => z = (.ok none, s)) fun v s => z = (.ok v, s)) y fun r s =>
-  OnSome r (fun cc => CapsAll cc w s y) (y = (.ok (dictV posixKeys), s))
+  OnSome r (fun cc => CapsAll cc w s y) (Sc.NewDict posixKeys w s y)
 theorem ctrlChars_iff {fd : V} {w s y} : CtrlCharsAt fd w s y ↔ y = ctrlChars fd w s := by
-  unfold CtrlCharsAt ctrlChars
-  gw
+  unfold CtrlCharsAt ctrlChars; rw [bind_run]
+  refine got_iff (fun _ => by gw) fun _ _ => onSome_iff (fun _ => capsAll_iff) Sc.newDict_iff
 
 /-! ### unix_getpass (:68-153) -/
 /-- What the first part leaves behind: fd (None when there is none to control), passwd, input and stream -/
@@ -403,13 +403,10 @@ theorem echoLine_iff {stream input echo : V} {ctrl0 prompt0 : O} {w s y} : EchoL
 
 /-! ### _PasswordLineEditor (:252-409)
 password and dispatch are objects of their own, known by a number (Sx/Xml.lean): the state has what they hold. -/
-/-- `d[k]` for a text k of the source: of a dict, else the question is asked -/
-def under (d : V) (k : String) : M V := onSome (pairsOf d) (fun l => onSome (findBy (fun q => decide (q = st k)) l) (fun v => return v) (noKey (st k))) (if d = .none ∨ (numOf d).isSome = true then raise (typeX (cs "'" ++ (kindOf d ++ cs "' object is not subscriptable"))) else if known d = true then raise badShape else call "[]" [d, st k])
-def Under (d : V) (k : String) (w : World) (s : S) (y : R V) : Prop := OnSome (pairsOf d) (fun l => FindBy (· = st k) l (fun v => y = (.ok v, s)) (NoKey (st k) s y)) ((d = .none ∨ (numOf d).isSome = true → y = (.error (typeX (cs "'" ++ (kindOf d ++ cs "' object is not subscriptable"))), s)) ∧ (¬(d = .none ∨ (numOf d).isSome = true) →
-  (known d = true → y = (.error badShape, s)) ∧ (¬known d = true → y = w.ask "[]" [d, st k] s)))
-theorem under_iff {d k w s y} : Under d k w s y ↔ y = under d k w s := onSome_iff (fun l => by
-  refine (findBy_iff (b := fun q => decide (q = st k)) (fun _ => decide_eq_true_iff.symm) (p := fun v => (.ok v, s)) (q := (noKey (st k) : M V) w s) (fun _ => Iff.rfl) Iff.rfl l).trans (iff_of_eq (congrArg (y = ·) ?_))
-  cases findBy (fun q => decide (q = st k)) l <;> rfl) (by simp only [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl))
+/-- `d[k]` for a text k of the source: of a dict its value or a KeyError; a list, a tuple, a text, bytes and a bytearray take no text as an index, and None, a number and a float have no members; an object is asked. -/
+def under (d : V) (k : String) : M V := Sc.itemAt d (st k)
+def Under (d : V) (k : String) (w : World) (s : S) (y : R V) : Prop := Sc.ItemAt d (st k) w s y
+theorem under_iff {d k w s y} : Under d k w s y ↔ y = under d k w s := Sc.itemAt_iff
 /-- The keys of dispatch in the order of the source, with the methods for them -/
 def table : List (String × String) := [("SOH", "handle_move_start"), ("ENQ", "handle_move_end"), ("VT", "handle_kill_forward"), ("KILL", "handle_kill_line"), ("WERASE", "handle_erase_word"), ("ERASE", "handle_erase"), ("BS", "handle_erase"), ("LNEXT", "handle_literal_next"), ("EOF", "handle_eof"), ("INTR", "handle_interrupt")]
 def bound (n : String) : V := .meth (cs ("self." ++ n))
@@ -473,11 +470,18 @@ def OnLine  (o : V) (w : World) (s : S) (y : R V) : Prop := (known o = true → 
 theorem onLine_iff {o : V} {w s y} : OnLine  o w s y ↔ y = onLine o w s := by
   unfold OnLine  onLine
   gw
+/-- `prompt_len + clear_len` for a prev_len that is no number, or `' ' * (...)` for a float -/
+def noNum (v : V) : X := if (Dt.Ut.fltOf v).isSome = true then typeX (cs "can't multiply sequence by non-int of type 'float'") else typeX (cs "unsupported operand type(s) for +: 'int' and '" ++ (kindOf v ++ cs "'"))
+/-- The write of the stream is looked up before its argument is made. -/
+def noBlank (v : V) : M V := do let o ← ownA "self.stream" "_PasswordLineEditor"; if known o = true then raise (attrX o "write") else if known v = true then raise (noNum v) else raise badShape
+def NoBlank (v : V) (w : World) (s : S) (y : R V) : Prop := Own s "self.stream" "_PasswordLineEditor" y fun o => (known o = true → y = (.error (attrX o "write"), s)) ∧ (¬known o = true → (known v = true → y = (.error (noNum v), s)) ∧ (¬known v = true → y = (.error badShape, s)))
+theorem noBlank_iff {v w s y} : NoBlank v w s y ↔ y = noBlank v w s := by
+  unfold noBlank; rw [bind_run]; exact own_iff fun _ => by simp only [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)
 /-- The line is made blank over the prompt and prev_len characters, or as many as the password has now, and written anew with one echo character for each of the password; then the cursor goes back to its place. -/
 def refresh (prev0 : O) : M V := do
   let prev := dflt prev0 .none
   let p ← ownA "self.prompt" "_PasswordLineEditor"
-  onSome (textOf p) (fun pt => (do let clear ← (if prev = .none then (do let r ← passList; return .int r.2.length) else return prev); onSome (numOf clear) (fun c => (do let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← method "write" o [.str (13 :: (times [32] (pt.length + c) ++ [13]))]; let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← onLine o; let i ← cursor; let r ← passList; let _ ← (if i < r.2.length then (do let o ← ownA "self.stream" "_PasswordLineEditor"; method "write" o [.str (times [8] (r.2.length - i))]) else return .none); let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← method "flush" o []; return .none)) (raise badShape))) (raise badShape)
+  onSome (textOf p) (fun pt => (do let clear ← (if prev = .none then (do let r ← passList; return .int r.2.length) else return prev); onSome (numOf clear) (fun c => (do let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← method "write" o [.str (13 :: (times [32] (pt.length + c) ++ [13]))]; let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← onLine o; let i ← cursor; let r ← passList; let _ ← (if i < r.2.length then (do let o ← ownA "self.stream" "_PasswordLineEditor"; method "write" o [.str (times [8] (r.2.length - i))]) else return .none); let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← method "flush" o []; return .none)) (noBlank clear))) (raise badShape)
 def RefreshAt (prev0 : O) (w : World) (s : S) (y : R V) : Prop := ∀ prev, Arg prev0 .none prev → Own s "self.prompt" "_PasswordLineEditor" y fun p =>
   OnSome (textOf p) (fun pt => Got (fun z => (prev = .none → Got (PassList w s) z fun r s =>
   z = (.ok (.int r.2.length), s)) ∧ (¬(prev = .none) → z = (.ok prev, s))) y fun clear s =>
@@ -491,7 +495,7 @@ def RefreshAt (prev0 : O) (w : World) (s : S) (y : R V) : Prop := ∀ prev, Arg 
   Method "write" o [.str (times [8] (r.2.length - i))] [] w s z) ∧ (¬(i < r.2.length) → z = (.ok .none, s))) y fun _ s =>
   Own s "self.stream" "_PasswordLineEditor" y fun o =>
   Got (Method "flush" o [] [] w s) y fun _ s =>
-  y = (.ok .none, s)) (y = (.error badShape, s))) (y = (.error badShape, s))
+  y = (.ok .none, s)) (NoBlank clear w s y)) (y = (.error badShape, s))
 theorem refresh_iff {prev0 : O} {w s y} : RefreshAt prev0 w s y ↔ y = refresh prev0 w s := by
   unfold RefreshAt refresh; simp only [arg_all]
   gw

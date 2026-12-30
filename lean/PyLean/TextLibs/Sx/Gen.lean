@@ -125,12 +125,10 @@ def WithThree (entities : V) (w : World) (s : S) (y : R V) : Prop := Got (fun z 
 theorem withThree_iff {e w s y} : WithThree e w s y ↔ y = withThree e w s := by
   unfold withThree; rw [bind_run]
   exact got_iff (fun _ => by simp only [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)) fun _ _ => onSome_iff (fun _ => by rw [bind_run]; exact putAll_iff (fun _ _ => Iff.rfl) three_ _ _) Iff.rfl
-/-- `c in data` for a character c -/
-def holds (c : Nat) (v : V) : M V := onSome (textOf v) (fun t => return .bool (decide (c ∈ t))) (if (rawOf v).isSome = true then raise (notBytes (st "")) else if known v = true then (if v = .none ∨ (numOf v).isSome = true then raise (typeX (cs "argument of type '" ++ (kindOf v ++ cs "' is not a container or iterable"))) else raise badShape) else call "in" [.str [c], v])
-def Holds (c : Nat) (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf v) (fun t => (c ∈ t → y = (.ok (.bool true), s)) ∧ (¬c ∈ t → y = (.ok (.bool false), s))) (((rawOf v).isSome = true → y = (.error (notBytes (st "")), s)) ∧ (¬(rawOf v).isSome = true → (known v = true →
-  (v = .none ∨ (numOf v).isSome = true → y = (.error (typeX (cs "argument of type '" ++ (kindOf v ++ cs "' is not a container or iterable"))), s)) ∧ (¬(v = .none ∨ (numOf v).isSome = true) → y = (.error badShape, s))) ∧ (¬known v = true → y = w.ask "in" [.str [c], v] s)))
-theorem holds_iff {c v w s y} : Holds c v w s y ↔ y = holds c v w s := onSome_iff (fun t => by
-  show _ ↔ y = (.ok (.bool (decide (c ∈ t))), s); by_cases h : c ∈ t <;> simp [h]) (by simp only [ite_run]; exact if_iff Iff.rfl (if_iff (if_iff Iff.rfl Iff.rfl) Iff.rfl))
+/-- `c in data` for a character c: a text by its characters, a list or a tuple by ==, a dict by its keys; bytes, a bytearray, None and a number, a float among them, are a TypeError; an object is asked. -/
+def holds (c : Nat) (v : V) : M V := Xs.inM (.str [c]) v
+def Holds (c : Nat) (v : V) (w : World) (s : S) (y : R V) : Prop := Xs.InAt (.str [c]) v w s y
+theorem holds_iff {c v w s y} : Holds c v w s y ↔ y = holds c v w s := Xs.in_iff
 /-- `'a%sb' % v` -/
 def wrapS (a : T) (v : V) (b : T) : M V := do let t ← Dt.pctM strN v; return .str (a ++ (t ++ b))
 def WrapS (a : T) (v : V) (b : T) (w : World) (s : S) (y : R V) : Prop := Dt.PctAt (fun v K => StrN v w s y K) v s y fun t s => y = (.ok (.str (a ++ (t ++ b))), s)

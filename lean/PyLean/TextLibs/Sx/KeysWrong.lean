@@ -144,4 +144,25 @@ theorem buf_wrong1 : ¬DictReplaceLaw (fun n t d => blind (bufferSlot 9) (dictRe
 theorem buf_wrong2 : ¬DictReplaceLaw (fun n t d => seen "buffer of 9" (.bool true) (dictReplace n t d)) := fun L =>
   no0 (At := DictReplaceAt 5 (bytesV [97]) (dictV [(.obj 9, bytesV [98])])) (m := dictReplace 5 (bytesV [97]) (dictV [(.obj 9, bytesV [98])])) dictReplace_iff [] (tell [.ok (bytesV [98])]) (e0.put [(textSlot 9, st "a")]) (by decide +kernel) ((L (bytesV [97]) (dictV [(.obj 9, bytesV [98])])).1 5)
 
+/-! ### What the replace of an object gives: a float or a container -/
+/-- A TypeError has a text of its own. -/
+def ownText (m : M V) : M V := tryX m ["TypeError"] fun _ => raise (typeX (cs "data must be a string"))
+/-- Object 7 is replaced six times, and v is the last answer. -/
+def six (v : V) : List A := [.ok (.obj 7), .ok (.obj 7), .ok (.obj 7), .ok (.obj 7), .ok (.obj 7), .ok v]
+theorem ans_wrong1 : ¬EntLaw QuoteEAt (fun n d e => ownText (quoteA n d e)) := quo_wrong (.obj 7) none (six five) (by decide +kernel)
+/-- A list or a dict as the last answer is refused. -/
+def refused (m : M V) : M V := do let r ← m; if r = st "\"{}\"" ∨ r = st "\"[]\"" then raise (typeX (cs "data must be a string")) else return r
+theorem ans_wrong2 : ¬EntLaw QuoteEAt (fun n d e => refused (quoteA n d e)) := quo_wrong (.obj 7) none (six (dictV [])) (by decide +kernel)
+theorem ans_wrong3 : ¬EntLaw QuoteEAt (fun n d e => refused (quoteA n d e)) := quo_wrong (.obj 7) none (six V.nil) (by decide +kernel)
+/-- The '"' in a list is not seen. -/
+theorem ans_wrong4 : ¬EntLaw QuoteEAt (fun n d e => do let r ← quoteA n d e; if r = st "'['\"']'" then return st "\"['\"']\"" else return r) := quo_wrong (.obj 7) none (six (V.list [st "\""])) (by decide +kernel)
+theorem ans_wrong5 : ¬StartLaw (fun n k a => ownText (startElement n k a)) := sel_wrong (dictV [(st "k", .obj 7)]) (genS) ([okN, okN] ++ six five) (by decide +kernel)
+theorem ans_wrong6 : ¬StartLaw (fun n k a => relog "call" (fun c => if c.args = [.obj 1, st " k=\"{}\""] then { c with args := [.obj 1, st " k=\"\""] } else c) (startElement n k a)) := sel_wrong (dictV [(st "k", .obj 7)]) (genS) ([okN, okN] ++ six (dictV [])) (by decide +kernel)
+/-- As the uri of a prefix -/
+theorem ans_wrong7 : ¬StartNSLaw (fun n k q a => ownText (startElementNS n k q a)) := sns_wrong (dictV []) (genS false false [Dt.tupleV [st "p", .obj 7]]) ([okN, .ok (st "p:e"), okN] ++ six five) (by decide +kernel)
+theorem ans_wrong8 : ¬StartNSLaw (fun n k q a => relog "call" (fun c => if c.args = [.obj 1, st " xmlns:p=\"{}\""] then { c with args := [.obj 1, st ""] } else c) (startElementNS n k q a)) := sns_wrong (dictV []) (genS false false [Dt.tupleV [st "p", .obj 7]]) ([okN, .ok (st "p:e"), okN] ++ six (dictV [])) (by decide +kernel)
+/-- A float as a name has members that are asked. -/
+theorem ans_wrong9 : ¬L1 QnameAt (fun v => if v = five then (do let u ← call "[]" [v, .int 0]; ifV u (call "[]" [v, .int 1, u]) (call "[]" [v, .int 1])) else qname v) :=
+  no1 qname_iff five attrsX (tell [no_, .ok (st "a")]) (genS) (by decide +kernel)
+
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx

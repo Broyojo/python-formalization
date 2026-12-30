@@ -11,6 +11,7 @@ import collections
 import functools
 import importlib.util
 import sys
+import struct
 import types
 import xmlrpc.server
 from xmlrpc.client import Fault
@@ -32,6 +33,8 @@ xr_val = M.val
 
 def val(x):
     t = type(x)
+    if t is float and NOW[0].op != "accept":  # the 1.0 of accept_encodings is a name in the law
+        return {"d": [{"m": "float"}, {"i": int.from_bytes(struct.pack(">d", x))}]}
     if issubclass(t, (V.SimpleXMLRPCDispatcher, V.SimpleXMLRPCRequestHandler, V.XMLRPCDocGenerator)):
         return {"m": "self"}
     if t is types.MethodType and issubclass(type(x.__self__), V.SimpleXMLRPCDispatcher):
@@ -416,9 +419,12 @@ def DUMPS(w):
     return (V, "dumps", w.fn("dumps", lambda w: Page(w, w.rng.choice(WORDS)))), (V, "type", of_type(w))
 
 
+NAN = float("nan")
+
+
 def rpc_path(w):
     r = w.rng
-    return r.choice(["/", "/RPC2", "/x", "", "/a.css", ".css", "a.css/", "/RPC"]) if r.random() < .85 and not w.both else w.right if w.both or r.random() < .5 and not isinstance(getattr(w.holder, "rpc_paths", None), str) else r.choice([None, 5, True, b"/", b"a.css", ("/",), 10 ** 4300])
+    return r.choice(["/", "/RPC2", "/x", "", "/a.css", ".css", "a.css/", "/RPC"]) if r.random() < .85 and not w.both else w.right if w.both or r.random() < .5 and not isinstance(getattr(w.holder, "rpc_paths", None), str) else r.choice([None, 5, True, b"/", b"a.css", ("/",), 10 ** 4300, 1.0, 1, 5.0, 2.5, NAN])
 
 
 def rpc_paths(w):
@@ -428,12 +434,12 @@ def rpc_paths(w):
         w.both = True
     k = r.random()
     if k < .7:
-        return r.choice([list, tuple, tuple])(w.right if w.both and r.random() < .3 else Tool(w) if r.random() < .25 else r.choice(["/", "/RPC2", "/x", "", "/a.css", None, 5, 1, True]) for _ in range(r.randrange(4)))
+        return r.choice([list, tuple, tuple])(w.right if w.both and r.random() < .3 else Tool(w) if r.random() < .25 else r.choice(["/", "/RPC2", "/x", "", "/a.css", None, 5, 1, True, 1.0, 5.0, NAN]) for _ in range(r.randrange(4)))
     return Tool(w) if k < .8 else r.choice([None, *(["", "/RPC2/a.css"] if w.holder is None or vars(w.holder).get("path") is not w.right else []), 5, 0, True, False])
 
 
 def threshold(w):
-    return w.rng.choice([None, None, 0, 1, 2, 3, 3, -1, True, "a", []]) if w.rng.random() < .85 else w.right
+    return w.rng.choice([None, None, 0, 1, 2, 3, 3, -1, True, "a", [], 1400.0, 2.0, 2.5, 0.0, float("inf"), NAN]) if w.rng.random() < .85 else w.right
 
 
 def the_dispatchers(w):

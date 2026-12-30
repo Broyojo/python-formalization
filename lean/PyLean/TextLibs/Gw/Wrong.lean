@@ -45,6 +45,10 @@ theorem cc_wrong3 : ¬CtrlCharsLaw (fun a => do let o ← call "termios.tcgetatt
 theorem cc_wrong4 : ¬CtrlCharsLaw (fun a => do let o ← tryX (call "termios.tcgetattr" [a]) ["termios.error", "OSError"] fun _ => return .none; if o = .none then return dictV [] else ctrlChars a) := cc_wrong (.int 5) (tell [errG "termios.error"]) sg (by decide +kernel)
 /-- Always the terminal of stdin -/
 theorem cc_wrong5 : ¬CtrlCharsLaw (fun a => withArgs "termios.tcgetattr" (fun _ => [.int 0]) (ctrlChars a)) := cc_wrong (.int 5) (tell [modes]) sg (by decide +kernel)
+/-- Without a terminal the mapping of the module itself is the answer. -/
+theorem cc_wrong6 : ¬CtrlCharsLaw (fun a => do let o ← tryX (call "termios.tcgetattr" [a]) ["termios.error", "OSError"] fun _ => return .none; if o = .none then return cls "_POSIX_CTRL_CHARS" else ctrlChars a) := cc_wrong (.int 5) (tell [errG "termios.error"]) sg (by decide +kernel)
+/-- One dict for all calls, which is changed again and again -/
+theorem cc_wrong7 : ¬CtrlCharsLaw (fun a => do let r ← ctrlChars a; let l ← heldAs pairsOf r; let _ ← writeTo (refV 1) (dictV l); return refV 1) := cc_wrong (.int 5) (tell [modes]) sg (by decide +kernel)
 def UnixGetLaw (p : O → O → O → M V) : Prop := ∀ (a : O) (b : O) (c : O), ∀ w s, UnixGetAt a b c w s (p a b c w s)
 theorem unixGetLaw : UnixGetLaw unixGet := fun _ _ _ _ _ => unixGet_iff.2 rfl
 theorem ux_wrong {p : O → O → O → M V} (a : O) (b : O) (c : O) (w : World) (s : S) (dif : look nsg (p a b c w s) ≠ look nsg (unixGet a b c w s)) : ¬UnixGetLaw p := fun L => law_wrong (fun _ _ _ => unixGet_iff) nsg w s dif (L a b c w s)

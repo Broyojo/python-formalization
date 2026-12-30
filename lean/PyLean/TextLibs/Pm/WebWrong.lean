@@ -13,18 +13,18 @@ open PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Po
 open PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sv
 
 /-! ### The laws. n is the number of turns of a loop: the law holds for each, and more turns change nothing when some are enough. -/
-def RegLaw (p : V → V → O → O → M V) : Prop := ∀ a b i f, L0 (RegisterAt a b i f) (p a b i f)
-def GetLaw (p : Nat → O → M V) : Prop := ∀ u, Loops (fun n => GetAt n u) fun n => p n u
+def RegLaw (p : V → V → O → O → M V) : Prop := ∀ a b i f, U0 (RegisterAt a b i f) (p a b i f)
+def GetLaw (p : Nat → O → M V) : Prop := ∀ u, ULoops (fun n => GetAt n u) fun n => p n u
 /-- f(url, new=0, autoraise=True) with a loop, and without -/
 def TurnLaw (At : Nat → V → O → O → World → S → R V → Prop) (p : Nat → V → O → O → M V) : Prop := ∀ u a b, Loops (fun n => At n u a b) fun n => p n u a b
 def UrlLaw (At : V → O → O → World → S → R V → Prop) (p : V → O → O → M V) : Prop := ∀ u a b, L0 (At u a b) (p u a b)
 def LeftLaw (At : O → World → S → R V → Prop) (p : O → M V) : Prop := ∀ a, L0 (At a) (p a)
-def SynLaw (p : V → O → M V) : Prop := ∀ b f, L0 (SynthesizeAt b f) (p b f)
+def SynLaw (p : V → O → M V) : Prop := ∀ b f, U0 (SynthesizeAt b f) (p b f)
 def InvokeLaw (p : V → V → V → O → M V) : Prop := ∀ a r b u, L0 (InvokeAt a r b u) (p a r b u)
 
 /-- register; get; open, open_new, open_new_tab; _synthesize -/
 def RegistryHere : Prop := RegLaw register ∧ GetLaw getB ∧ (TurnLaw OpenAt openB ∧ L1 OpenNewAt openNew ∧ L1 OpenTabAt openTab) ∧ SynLaw synthesize
-theorem registryHere : RegistryHere := ⟨fun _ _ _ _ _ _ => register_iff.2 rfl, fun u => ⟨fun _ _ _ => getB_iff.2 rfl, getB_settled u⟩, ⟨fun u a b => ⟨fun _ _ _ => openB_iff.2 rfl, openB_settled u a b⟩, fun _ _ _ => openNew_iff.2 rfl, fun _ _ _ => openTab_iff.2 rfl⟩, fun _ _ _ _ => synthesize_iff.2 rfl⟩
+theorem registryHere : RegistryHere := ⟨fun _ _ _ _ _ _ _ => register_iff.2 rfl, fun u => ⟨fun _ _ _ _ => getB_iff.2 rfl, getB_settled u⟩, ⟨fun u a b => ⟨fun _ _ _ => openB_iff.2 rfl, openB_settled u a b⟩, fun _ _ _ => openNew_iff.2 rfl, fun _ _ _ => openTab_iff.2 rfl⟩, fun _ _ _ _ _ => synthesize_iff.2 rfl⟩
 /-- __init__, open, open_new, open_new_tab and _check_url of BaseBrowser; __init__ and open of GenericBrowser; open of BackgroundBrowser; _invoke and open of UnixBrowser; open of Konqueror -/
 def BrowsersHere : Prop := (LeftLaw BaseInitAt baseInit ∧ UrlLaw BaseOpenAt baseOpen ∧ L1 BaseNewAt baseNew ∧ L1 BaseTabAt baseTab ∧ L1 CheckUrlAt checkUrl) ∧ (L1 GenericInitAt genericInit ∧ TurnLaw GenericOpenAt genericOpen) ∧ TurnLaw BackgroundOpenAt backgroundOpen ∧
   (InvokeLaw invoke ∧ TurnLaw UnixOpenAt unixOpen) ∧ UrlLaw KonqOpenAt konqOpen
@@ -32,8 +32,8 @@ theorem browsersHere : BrowsersHere := ⟨⟨fun _ _ _ => baseInit_iff.2 rfl, fu
   ⟨fun _ _ _ => genericInit_iff.2 rfl, fun u a b => ⟨fun _ _ _ => genericOpen_iff.2 rfl, genericOpen_settled u a b⟩⟩, fun u a b => ⟨fun _ _ _ => backgroundOpen_iff.2 rfl, backgroundOpen_settled u a b⟩,
   ⟨fun _ _ _ _ _ _ => invoke_iff.2 rfl, fun u a b => ⟨fun _ _ _ => unixOpen_iff.2 rfl, unixOpen_settled u a b⟩⟩, fun _ _ _ _ _ => konqOpen_iff.2 rfl⟩
 /-- register_X_browsers; register_standard_browsers; WindowsDefault.open; _macos_default_browser_bundle_id and MacOS.open; __init__ and open of MacOSXOSAScript; IOSBrowser.open; parse_args and main -/
-def SystemsWeb : Prop := L0 XBrowsersAt xBrowsers ∧ L0 StandardAt standard ∧ UrlLaw WindowsOpenAt windowsOpen ∧ (Loops BundleIdAt bundleId ∧ UrlLaw MacOpenAt macOpen) ∧ (LeftLaw OsaInitAt osaInit ∧ UrlLaw OsaOpenAt osaOpen) ∧ UrlLaw IosOpenAt iosOpen ∧ L1 ParseWAt parseW ∧ LeftLaw MainWAt mainW
-theorem systemsWeb : SystemsWeb := ⟨fun _ _ => xBrowsers_iff.2 rfl, fun _ _ => standard_iff.2 rfl, fun _ _ _ _ _ => windowsOpen_iff.2 rfl, ⟨⟨fun _ _ _ => bundleId_iff.2 rfl, bundleId_settled⟩, fun _ _ _ _ _ => macOpen_iff.2 rfl⟩,
+def SystemsWeb : Prop := L0 XBrowsersAt xBrowsers ∧ U0 StandardAt standard ∧ UrlLaw WindowsOpenAt windowsOpen ∧ (Loops BundleIdAt bundleId ∧ UrlLaw MacOpenAt macOpen) ∧ (LeftLaw OsaInitAt osaInit ∧ UrlLaw OsaOpenAt osaOpen) ∧ UrlLaw IosOpenAt iosOpen ∧ L1 ParseWAt parseW ∧ LeftLaw MainWAt mainW
+theorem systemsWeb : SystemsWeb := ⟨fun _ _ => xBrowsers_iff.2 rfl, fun _ _ _ => standard_iff.2 rfl, fun _ _ _ _ _ => windowsOpen_iff.2 rfl, ⟨⟨fun _ _ _ => bundleId_iff.2 rfl, bundleId_settled⟩, fun _ _ _ _ _ => macOpen_iff.2 rfl⟩,
   ⟨fun _ _ _ => osaInit_iff.2 rfl, fun _ _ _ _ _ => osaOpen_iff.2 rfl⟩, fun _ _ _ _ _ => iosOpen_iff.2 rfl, fun _ _ _ => parseW_iff.2 rfl, fun _ _ _ => mainW_iff.2 rfl⟩
 
 /-! ### What the wrong functions are made of -/
@@ -57,39 +57,39 @@ def http : V := st "http:x"
 /-! ### register -/
 /-- The instance is not kept. -/
 theorem reg_wrong1 : ¬RegLaw (fun a b _ p => register a b none p) := fun L =>
-  no0 (At := RegisterAt (st "A") .none (some (.obj 3)) none) register_iff nw (tell []) (h0) (by decide +kernel) (L (st "A") .none (some (.obj 3)) none)
+  nu0 (At := RegisterAt (st "A") .none (some (.obj 3)) none) register_iff nw (tell []) (h0) (by decide +kernel) (by usual) (L (st "A") .none (some (.obj 3)) none)
 /-- The order gets the small name. -/
 theorem reg_wrong2 : ¬RegLaw (fun a b i p => register (if a = st "A" then st "a" else a) b i p) := fun L =>
-  no0 (At := RegisterAt (st "A") .none none none) register_iff nw (tell []) (h0) (by decide +kernel) (L (st "A") .none none none)
+  nu0 (At := RegisterAt (st "A") .none none none) register_iff nw (tell []) (h0) (by decide +kernel) (by usual) (L (st "A") .none none none)
 /-- A preferred browser goes to the end. -/
 theorem reg_wrong3 : ¬RegLaw (fun a b i _ => register a b i none) := fun L =>
-  no0 (At := RegisterAt (st "A") .none none (some (.bool true))) register_iff nw (tell []) (h0) (by decide +kernel) (L (st "A") .none none (some (.bool true)))
+  nu0 (At := RegisterAt (st "A") .none none (some (.bool true))) register_iff nw (tell []) (h0) (by decide +kernel) (by usual) (L (st "A") .none none (some (.bool true)))
 /-- The browser of the system is not looked at. -/
 theorem reg_wrong4 : ¬RegLaw (fun a b i p => seen "_os_preferred_browser" .none (register a b i p)) := fun L =>
-  no0 (At := RegisterAt (st "f") .none none none) register_iff nw (tell []) ((held [("_os_preferred_browser", st "f.desktop")])) (by decide +kernel) (L (st "f") .none none none)
+  nu0 (At := RegisterAt (st "f") .none none none) register_iff nw (tell []) ((held [("_os_preferred_browser", st "f.desktop")])) (by decide +kernel) (by usual) (L (st "f") .none none none)
 /-- The browsers of the system are not registered first. -/
 theorem reg_wrong5 : ¬RegLaw (fun a b i p => without "register_standard_browsers" (register a b i p)) := fun L =>
-  no0 (At := RegisterAt (st "A") .none none none) register_iff nw (tell []) ((held [("_tryorder", .none)])) (by decide +kernel) (L (st "A") .none none none)
+  nu0 (At := RegisterAt (st "A") .none none none) register_iff nw (tell []) ((held [("_tryorder", .none)])) (by decide +kernel) (by usual) (L (st "A") .none none none)
 /-- No lock is taken. -/
 theorem reg_wrong6 : ¬RegLaw (fun a b i p => without "__enter__" (register a b i p)) := fun L =>
-  no0 (At := RegisterAt (st "A") .none none none) register_iff nw (tell []) (h0) (by decide +kernel) (L (st "A") .none none none)
+  nu0 (At := RegisterAt (st "A") .none none none) register_iff nw (tell []) (h0) (by decide +kernel) (by usual) (L (st "A") .none none none)
 
 /-! ### get -/
 /-- The argument is not looked at. -/
 theorem get_wrong1 : ¬GetLaw (fun n _ => getB n none) := fun L =>
-  no0 (At := GetAt 5 (some (st "b"))) getB_iff nw (tell [ob 5]) (h0) (by decide +kernel) ((L (some (st "b"))).1 5)
+  nu0 (At := GetAt 5 (some (st "b"))) getB_iff nw (tell [ob 5]) (h0) (by decide +kernel) (by usual) ((L (some (st "b"))).1 5)
 /-- A command that ends with & runs in the foreground. -/
 theorem get_wrong2 : ¬GetLaw (fun n u => rename "BackgroundBrowser" "GenericBrowser" (getB n u)) := fun L =>
-  no0 (At := GetAt 5 (some (st "a %s &"))) getB_iff nw (tell [.ok (V.list [st "a", st "%s", st "&"])]) (h0) (by decide +kernel) ((L (some (st "a %s &"))).1 5)
+  nu0 (At := GetAt 5 (some (st "a %s &"))) getB_iff nw (tell [.ok (V.list [st "a", st "%s", st "&"])]) (h0) (by decide +kernel) (by usual) ((L (some (st "a %s &"))).1 5)
 /-- None in the place of the Error -/
 theorem get_wrong3 : ¬GetLaw (fun n u => calm "Error" .none (getB n u)) := fun L =>
-  no0 (At := GetAt 5 none) getB_iff nw (tell []) ((held [("object 0", V.list [])])) (by decide +kernel) ((L none).1 5)
+  nu0 (At := GetAt 5 none) getB_iff nw (tell []) ((held [("object 0", V.list [])])) (by decide +kernel) (by usual) ((L none).1 5)
 /-- An unknown name is not made from another browser. -/
 theorem get_wrong4 : ¬GetLaw (fun n u => without "_synthesize" (getB n u)) := fun L =>
-  no0 (At := GetAt 5 (some (st "x"))) getB_iff nw (tell [.ok (V.list [.none, .obj 5])]) (h0) (by decide +kernel) ((L (some (st "x"))).1 5)
+  nu0 (At := GetAt 5 (some (st "x"))) getB_iff nw (tell [.ok (V.list [.none, .obj 5])]) (h0) (by decide +kernel) (by usual) ((L (some (st "x"))).1 5)
 /-- The class is given and not called. -/
 theorem get_wrong5 : ¬GetLaw (fun n u => turn (.obj 5) (.obj 8) (getB n u)) := fun L =>
-  no0 (At := GetAt 5 (some (st "b"))) getB_iff nw (tell [ob 5]) (h0) (by decide +kernel) ((L (some (st "b"))).1 5)
+  nu0 (At := GetAt 5 (some (st "b"))) getB_iff nw (tell [ob 5]) (h0) (by decide +kernel) (by usual) ((L (some (st "b"))).1 5)
 
 /-! ### open -/
 /-- new is 1 when it is left out. -/
@@ -152,22 +152,22 @@ theorem btb_wrong3 : ¬L1 BaseTabAt (fun u => do let _ ← call "self.open" [u, 
 /-! ### _synthesize -/
 /-- preferred is dropped. -/
 theorem syn_wrong1 : ¬SynLaw (fun b _ => synthesize b none) := fun L =>
-  no0 (At := SynthesizeAt (st "/a") (some (.bool true))) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (L (st "/a") (some (.bool true)))
+  nu0 (At := SynthesizeAt (st "/a") (some (.bool true))) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (by usual) (L (st "/a") (some (.bool true)))
 /-- A program that is not there is taken too. -/
 theorem syn_wrong2 : ¬SynLaw (fun b f => without "shutil.which" (synthesize b f)) := fun L =>
-  no0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (L (st "/a") none)
+  nu0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (by usual) (L (st "/a") none)
 /-- The browser that is there is changed, not a copy. -/
 theorem syn_wrong3 : ¬SynLaw (fun b f => without "copy.copy" (synthesize b f)) := fun L =>
-  no0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (L (st "/a") none)
+  nu0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (by usual) (L (st "/a") none)
 /-- The pair is turned around. -/
 theorem syn_wrong4 : ¬SynLaw (fun b f => turn (V.list [.none, .obj 4]) (V.list [.obj 4, .none]) (synthesize b f)) := fun L =>
-  no0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (L (st "/a") none)
+  nu0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (by usual) (L (st "/a") none)
 /-- The new browser is not registered. -/
 theorem syn_wrong5 : ¬SynLaw (fun b f => without "register" (synthesize b f)) := fun L =>
-  no0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (L (st "/a") none)
+  nu0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "a"), okN, ob 4, okN, .ok (st "a"), okN, okN]) (h0) (by decide +kernel) (by usual) (L (st "/a") none)
 /-- A browser with another basename is taken too. -/
 theorem syn_wrong6 : ¬SynLaw (fun b f => turn noPair (V.list [.none, .obj 7]) (synthesize b f)) := fun L =>
-  no0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "x")]) (h0) (by decide +kernel) (L (st "/a") none)
+  nu0 (At := SynthesizeAt (st "/a") none) synthesize_iff nw (tell [.ok (st "/a"), .ok (st "a"), yes_, .ok (st "x")]) (h0) (by decide +kernel) (by usual) (L (st "/a") none)
 
 /-! ### BaseBrowser.__init__ -/
 /-- None is the default. -/
@@ -351,38 +351,38 @@ theorem xbr_wrong6 : ¬L0 XBrowsersAt (calm "ValueError" .none xBrowsers) := fun
 
 /-! ### register_standard_browsers -/
 /-- The order that was there stays. -/
-theorem std_wrong1 : ¬L0 StandardAt (do let t ← glob "_tryorder"; let r ← standard; let _ ← keep [("_tryorder", t)]; return r) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell []) (h0) (by decide +kernel) (L)
+theorem std_wrong1 : ¬U0 StandardAt (do let t ← glob "_tryorder"; let r ← standard; let _ ← keep [("_tryorder", t)]; return r) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell []) (h0) (by decide +kernel) (by usual) (L)
 /-- X is asked on macOS too. -/
-theorem std_wrong2 : ¬L0 StandardAt (do let r ← standard; let _ ← call "register_X_browsers"; return r) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell []) ((held [("sys.platform", st "darwin"), ("os.environ", dictV [(st "DISPLAY", st ":0")])])) (by decide +kernel) (L)
+theorem std_wrong2 : ¬U0 StandardAt (do let r ← standard; let _ ← call "register_X_browsers"; return r) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell []) ((held [("sys.platform", st "darwin"), ("os.environ", dictV [(st "DISPLAY", st ":0")])])) (by decide +kernel) (by usual) (L)
 /-- The answer of xdg-settings keeps its end of line. -/
-theorem std_wrong3 : ¬L0 StandardAt (do let r ← standard; let o ← glob "_os_preferred_browser"; if o = st "f" then (do let _ ← keep [("_os_preferred_browser", st "f\n")]; return r) else return r) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell [.ok (bytesV (cs "f\n"))]) ((held [("os.environ", dictV [(st "DISPLAY", st ":0")])])) (by decide +kernel) (L)
+theorem std_wrong3 : ¬U0 StandardAt (do let r ← standard; let o ← glob "_os_preferred_browser"; if o = st "f" then (do let _ ← keep [("_os_preferred_browser", st "f\n")]; return r) else return r) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell [.ok (bytesV (cs "f\n"))]) ((held [("os.environ", dictV [(st "DISPLAY", st ":0")])])) (by decide +kernel) (by usual) (L)
 /-- An OSError of xdg-settings that is none of the four is caught. -/
-theorem std_wrong4 : ¬L0 StandardAt (calm "OSError" .none standard) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell [osA]) ((held [("os.environ", dictV [(st "DISPLAY", st ":0")])])) (by decide +kernel) (L)
+theorem std_wrong4 : ¬U0 StandardAt (calm "OSError" .none standard) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell [osA]) ((held [("os.environ", dictV [(st "DISPLAY", st ":0")])])) (by decide +kernel) (by usual) (L)
 /-- Wayland is not looked at. -/
-theorem std_wrong5 : ¬L0 StandardAt (without "register_X_browsers" standard) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell [.ok (bytesV [])]) ((held [("os.environ", dictV [(st "WAYLAND_DISPLAY", st "w")])])) (by decide +kernel) (L)
+theorem std_wrong5 : ¬U0 StandardAt (without "register_X_browsers" standard) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell [.ok (bytesV [])]) ((held [("os.environ", dictV [(st "WAYLAND_DISPLAY", st "w")])])) (by decide +kernel) (by usual) (L)
 /-- links is an Elinks. -/
-theorem std_wrong6 : ¬L0 StandardAt (rename "GenericBrowser" "Elinks" standard) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell [okN, yes_]) ((held [("os.environ", dictV [(st "TERM", st "x")])])) (by decide +kernel) (L)
+theorem std_wrong6 : ¬U0 StandardAt (rename "GenericBrowser" "Elinks" standard) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell [okN, yes_]) ((held [("os.environ", dictV [(st "TERM", st "x")])])) (by decide +kernel) (by usual) (L)
 /-- The first choice of BROWSER ends at the back. -/
-theorem std_wrong7 : ¬L0 StandardAt (do let r ← standard; let _ ← keep [("object 2", V.list [st "b", st "a"])]; return r) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell []) ((held [("os.environ", dictV [(st "BROWSER", st "a:b")])])) (by decide +kernel) (L)
+theorem std_wrong7 : ¬U0 StandardAt (do let r ← standard; let _ ← keep [("object 2", V.list [st "b", st "a"])]; return r) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell []) ((held [("os.environ", dictV [(st "BROWSER", st "a:b")])])) (by decide +kernel) (by usual) (L)
 /-- A choice is not preferred. -/
-theorem std_wrong8 : ¬L0 StandardAt (noKw "register" standard) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell [.ok noPair, ob 5]) ((held [("os.environ", dictV [(st "BROWSER", st "x y")])])) (by decide +kernel) (L)
+theorem std_wrong8 : ¬U0 StandardAt (noKw "register" standard) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell [.ok noPair, ob 5]) ((held [("os.environ", dictV [(st "BROWSER", st "x y")])])) (by decide +kernel) (by usual) (L)
 /-- A program at a path that is there is not taken from _synthesize. -/
-theorem std_wrong9 : ¬L0 StandardAt (without "_synthesize" standard) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell [.ok (V.list [.none, .obj 5])]) ((held [("os.environ", dictV [(st "BROWSER", st "x")])])) (by decide +kernel) (L)
+theorem std_wrong9 : ¬U0 StandardAt (without "_synthesize" standard) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell [.ok (V.list [.none, .obj 5])]) ((held [("os.environ", dictV [(st "BROWSER", st "x")])])) (by decide +kernel) (by usual) (L)
 /-- Windows has its default browser at the end. -/
-theorem std_wrong10 : ¬L0 StandardAt (do let r ← standard; let _ ← call "register" [st "windows-default", classV "WindowsDefault"]; return r) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell []) ((held [("sys.platform", st "win32")])) (by decide +kernel) (L)
+theorem std_wrong10 : ¬U0 StandardAt (do let r ← standard; let _ ← call "register" [st "windows-default", classV "WindowsDefault"]; return r) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell []) ((held [("sys.platform", st "win32")])) (by decide +kernel) (by usual) (L)
 /-- On Windows os.environ has its names in capitals: PROGRAMFILES(x86) is not found there. -/
-theorem std_wrong11 : ¬L0 StandardAt (seen "os.environ folds names" (.bool false) standard) := fun L =>
-  no0 (At := StandardAt) standard_iff nw (tell []) ((held [("sys.platform", st "win32"), ("os.environ folds names", .bool true), ("os.environ", dictV [(st "PROGRAMFILES(X86)", st "D:")])])) (by decide +kernel) (L)
+theorem std_wrong11 : ¬U0 StandardAt (seen "os.environ folds names" (.bool false) standard) := fun L =>
+  nu0 (At := StandardAt) standard_iff nw (tell []) ((held [("sys.platform", st "win32"), ("os.environ folds names", .bool true), ("os.environ", dictV [(st "PROGRAMFILES(X86)", st "D:")])])) (by decide +kernel) (by usual) (L)
 
 /-! ### WindowsDefault.open -/
 /-- An OSError goes out. -/

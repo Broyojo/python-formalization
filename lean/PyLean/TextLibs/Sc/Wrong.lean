@@ -33,6 +33,13 @@ def thenNone (m : M V) : M V := do let _ ← m; return .none
 /-- The answer of m is a copy. -/
 def copied (m : M V) : M V := do let r ← m; onPairs r newDict (return r)
 
+/-- m, but an error for a d that is no dict -/
+def onlyDict (d : V) (m : M V) : M V := onPairs d (fun _ => m) (raise (noMap d))
+/-- m, but an error for a v that is an object, also one of a subclass of str -/
+def onlyKnown (v : V) (m : M V) : M V := if known v = true then m else raise (typeX (cs "str expected"))
+/-- Object 6 is an instance of a subclass of str with the text t. -/
+def subS (t : String) (l : List (String × V) := []) : S := state (("text of 6", st t) :: l)
+
 /-! ### _get_implementation, _getuserbase, _safe_realpath, is_python_build, get_config_var, get_python_version, _get_python_version_abi -/
 def ImplementationLaw (p : M V) : Prop := ∀ w s, ImplementationAt w s (p w s)
 theorem implementationLaw : ImplementationLaw implementation := fun _ _ => implementation_iff.2 rfl
@@ -97,9 +104,9 @@ theorem ib_wrong3 : ¬IsBuildLaw (withArgs "os.path.join" (fun l => l.filter (·
 theorem ib_wrong4 : ¬IsBuildLaw (do let b ← isBuild; if b = .bool true then return .int 5 else return b) := ib_wrong (tell [okS "s", .ok (.int 5)]) sc0 (by decide +kernel)
 /-- An error of isfile is False. -/
 theorem ib_wrong5 : ¬IsBuildLaw (calm "ValueError" (.bool false) isBuild) := ib_wrong (tell [okS "s", osX "ValueError"]) sc0 (by decide +kernel)
-def ConfigVarLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, ConfigVarAt a w s (p a w s)
-theorem configVarLaw : ConfigVarLaw configVar := fun _ _ _ => configVar_iff.2 rfl
-theorem cv_wrong {p : V → M V} (a : V) (w : World) (s : S) (dif : look nsc (p a w s) ≠ look nsc (configVar a w s)) : ¬ConfigVarLaw p := fun L => law_wrong (fun _ _ _ => configVar_iff) nsc w s dif (L a w s)
+def ConfigVarLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, Usual w s → ConfigVarAt a w s (p a w s)
+theorem configVarLaw : ConfigVarLaw configVar := fun _ _ _ _ => configVar_iff.2 rfl
+theorem cv_wrong {p : V → M V} (a : V) (w : World) (s : S) (dif : look nsc (p a w s) ≠ look nsc (configVar a w s)) (u : Usual w s := by usual) : ¬ConfigVarLaw p := fun L => law_wrong (fun _ _ _ => configVar_iff) nsc w s dif (L a w s u)
 /-- 0 for a name that is not there -/
 theorem cv_wrong1 : ¬ConfigVarLaw (fun a => do let d ← call "get_config_vars"; getOf d a [.int 0]) := cv_wrong (st "z") (tell [.ok (refV 2)]) sc0 (by decide +kernel)
 /-- A KeyError for it -/
@@ -128,9 +135,9 @@ theorem va_wrong2 : ¬VersionAbiLaw (arg1 "get_config_var" "abi_thread" "abiflag
 theorem va_wrong3 : ¬VersionAbiLaw (calm "TypeError" (st "3.15") versionAbi) := va_wrong (tell []) sc0 (by decide +kernel)
 
 /-! ### _subst_vars, _extend_dict, _expand_vars, expand_makefile_vars -/
-def SubstVarsLaw (p : V → V → M V) : Prop := ∀ (a : V) (b : V), ∀ w s, SubstVarsAt a b w s (p a b w s)
-theorem substVarsLaw : SubstVarsLaw substVars := fun _ _ _ _ => substVars_iff.2 rfl
-theorem su_wrong {p : V → V → M V} (a : V) (b : V) (w : World) (s : S) (dif : look nsc (p a b w s) ≠ look nsc (substVars a b w s)) : ¬SubstVarsLaw p := fun L => law_wrong (fun _ _ _ => substVars_iff) nsc w s dif (L a b w s)
+def SubstVarsLaw (p : V → V → M V) : Prop := ∀ (a : V) (b : V), ∀ w s, Usual w s → SubstVarsAt a b w s (p a b w s)
+theorem substVarsLaw : SubstVarsLaw substVars := fun _ _ _ _ _ => substVars_iff.2 rfl
+theorem su_wrong {p : V → V → M V} (a : V) (b : V) (w : World) (s : S) (dif : look nsc (p a b w s) ≠ look nsc (substVars a b w s)) (u : Usual w s := by usual) : ¬SubstVarsLaw p := fun L => law_wrong (fun _ _ _ => substVars_iff) nsc w s dif (L a b w s u)
 /-- os.environ is not looked at. -/
 theorem su_wrong1 : ¬SubstVarsLaw (fun a b => formatM a b) := su_wrong (st "{a}") (dictV []) (tell []) (envS [("a", "x")]) (by decide +kernel)
 /-- The KeyError of os.environ goes out. -/
@@ -143,20 +150,39 @@ theorem su_wrong4 : ¬SubstVarsLaw (fun a b => do let e ← glob "os.environ"; l
 theorem su_wrong5 : ¬SubstVarsLaw (fun a b => calm "ValueError" a (substVars a b)) := su_wrong (st "{a") (dictV []) (tell []) sc0 (by decide +kernel)
 /-- A name that is missing stays as it is. -/
 theorem su_wrong6 : ¬SubstVarsLaw (fun a b => calm "AttributeError" a (substVars a b)) := su_wrong (st "{a}") (dictV []) (tell []) sc0 (by decide +kernel)
-def ExtendDictLaw (p : V → V → M V) : Prop := ∀ (a : V) (b : V), ∀ w s, ExtendDictAt a b w s (p a b w s)
-theorem extendDictLaw : ExtendDictLaw extendDict := fun _ _ _ _ => extendDict_iff.2 rfl
-theorem ex_wrong {p : V → V → M V} (a : V) (b : V) (w : World) (s : S) (dif : look nsc (p a b w s) ≠ look nsc (extendDict a b w s)) : ¬ExtendDictLaw p := fun L => law_wrong (fun _ _ _ => extendDict_iff) nsc w s dif (L a b w s)
+/-- A name that begins with a digit is a place. -/
+theorem su_wrong7 : ¬SubstVarsLaw (fun a b => if a = st "{1a}" then raise (placeX 1) else substVars a b) := su_wrong (st "{1a}") (dictV [(st "1a", st "x")]) (tell []) sc0 (by decide +kernel)
+/-- A number as a name is a key. -/
+theorem su_wrong8 : ¬SubstVarsLaw (fun a b => calm "IndexError" (st "x") (substVars a b)) := su_wrong (st "{0}") (dictV [(st "0", st "x")]) (tell []) sc0 (by decide +kernel)
+/-- Every number is an IndexError. -/
+theorem su_wrong9 : ¬SubstVarsLaw (fun a b => tryX (substVars a b) ["ValueError"] fun _ => raise (placeX 9223372036854775808)) := su_wrong (st "{9223372036854775808}") (dictV []) (tell []) sc0 (by decide +kernel)
+/-- A mapping has to be a dict. -/
+theorem su_wrong10 : ¬SubstVarsLaw (fun a b => onlyDict b (substVars a b)) := su_wrong (st "{a}") (.obj 5) (tell [.ok (dictV [(st "a", st "1")])]) sc0 (by decide +kernel)
+/-- An instance of a subclass of str is refused. -/
+theorem su_wrong11 : ¬SubstVarsLaw (fun a b => onlyKnown a (substVars a b)) := su_wrong (.obj 6) (dictV [(st "a", st "1")]) (tell []) (subS "{a}") (by decide +kernel)
+def ExtendDictLaw (p : Nat → V → V → M V) : Prop := (∀ (n : Nat) (a : V) (b : V), ∀ w s, Usual w s → ExtendDictAt n a b w s (p n a b w s)) ∧ ∀ (a : V) (b : V), Settled fun n => p n a b
+theorem extendDictLaw : ExtendDictLaw extendDict := ⟨fun _ _ _ _ _ _ => extendDict_iff.2 rfl, extendDict_settled⟩
+theorem ex_wrong {p : Nat → V → V → M V} (a : V) (b : V) (w : World) (s : S) (dif : look nsc (p 9 a b w s) ≠ look nsc (extendDict 9 a b w s)) (u : Usual w s := by usual) : ¬ExtendDictLaw p := fun L => law_wrong (fun _ _ _ => extendDict_iff) nsc w s dif (L.1 9 a b w s u)
 /-- Values that are there are overwritten. -/
-theorem ex_wrong1 : ¬ExtendDictLaw (fun a b => do let _ ← updateAt a b; return .none) := ex_wrong (refV 2) (dictV [(st "a", .int 9)]) (tell []) sc0 (by decide +kernel)
+theorem ex_wrong1 : ¬ExtendDictLaw (fun n a b => do let _ ← updateAt a b; return .none) := ex_wrong (refV 2) (dictV [(st "a", .int 9)]) (tell []) sc0 (by decide +kernel)
 /-- target itself is not changed. -/
-theorem ex_wrong2 : ¬ExtendDictLaw (fun a b => unsaved "object 2" (extendDict a b)) := ex_wrong (refV 2) (dictV [(st "z", .int 9)]) (tell []) sc0 (by decide +kernel)
+theorem ex_wrong2 : ¬ExtendDictLaw (fun n a b => unsaved "object 2" (extendDict n a b)) := ex_wrong (refV 2) (dictV [(st "z", .int 9)]) (tell []) sc0 (by decide +kernel)
 /-- The answer is target. -/
-theorem ex_wrong3 : ¬ExtendDictLaw (fun a b => do let _ ← extendDict a b; return a) := ex_wrong (refV 2) (dictV [(st "z", .int 9)]) (tell []) sc0 (by decide +kernel)
+theorem ex_wrong3 : ¬ExtendDictLaw (fun n a b => do let _ ← extendDict n a b; return a) := ex_wrong (refV 2) (dictV [(st "z", .int 9)]) (tell []) sc0 (by decide +kernel)
 /-- None as other is an empty dict. -/
-theorem ex_wrong4 : ¬ExtendDictLaw (fun a b => if b = .none then return .none else extendDict a b) := ex_wrong (refV 2) .none (tell []) sc0 (by decide +kernel)
-def ExpandVarsLaw (p : V → V → M V) : Prop := ∀ (a : V) (b : V), ∀ w s, ExpandVarsAt a b w s (p a b w s)
-theorem expandVarsLaw : ExpandVarsLaw expandVars := fun _ _ _ _ => expandVars_iff.2 rfl
-theorem ev_wrong {p : V → V → M V} (a : V) (b : V) (w : World) (s : S) (dif : look nsc (p a b w s) ≠ look nsc (expandVars a b w s)) : ¬ExpandVarsLaw p := fun L => law_wrong (fun _ _ _ => expandVars_iff) nsc w s dif (L a b w s)
+theorem ex_wrong4 : ¬ExtendDictLaw (fun n a b => if b = .none then return .none else extendDict n a b) := ex_wrong (refV 2) .none (tell []) sc0 (by decide +kernel)
+/-- target has to be a dict. -/
+theorem ex_wrong5 : ¬ExtendDictLaw (fun n a b => onlyDict a (extendDict n a b)) := ex_wrong (.obj 5) (dictV [(st "z", .int 9)]) (tell [.ok (.obj 8), no_, okN]) sc0 (by decide +kernel)
+/-- other has to be a dict. -/
+theorem ex_wrong6 : ¬ExtendDictLaw (fun n a b => onlyDict b (extendDict n a b)) := ex_wrong (refV 2) (.obj 5) (tell [.ok (V.list [Dt.tupleV [st "z", .int 9]])]) sc0 (by decide +kernel)
+/-- An object as target is not asked whether it has the key. -/
+theorem ex_wrong7 : ¬ExtendDictLaw (fun n a b => without "in" (extendDict n a b)) := ex_wrong (.obj 5) (dictV [(st "z", .int 9)]) (tell [.ok (.obj 8), no_, okN]) sc0 (by decide +kernel)
+/-- The pairs are all read before the first is put in. -/
+theorem ex_wrong8 : ¬ExtendDictLaw (fun n a b => do let ks ← viewOf a; let it ← itemsV b; let l ← forA it (fun x l => return l ++ [x]) n []; let _ ← forA (V.list l) (fun x _ => extendOne a ks x) n V.none; return .none) :=
+  ex_wrong (.obj 5) (.obj 6) (tell [.ok (.obj 8), .ok (.obj 9), .ok (.obj 9), .ok (Dt.tupleV [st "z", .int 9]), no_, okN, osX "StopIteration"]) sc0 (by decide +kernel)
+def ExpandVarsLaw (p : V → V → M V) : Prop := ∀ (a : V) (b : V), ∀ w s, Usual w s → ExpandVarsAt a b w s (p a b w s)
+theorem expandVarsLaw : ExpandVarsLaw expandVars := fun _ _ _ _ _ => expandVars_iff.2 rfl
+theorem ev_wrong {p : V → V → M V} (a : V) (b : V) (w : World) (s : S) (dif : look nsc (p a b w s) ≠ look nsc (expandVars a b w s)) (u : Usual w s := by usual) : ¬ExpandVarsLaw p := fun L => law_wrong (fun _ _ _ => expandVars_iff) nsc w s dif (L a b w s u)
 /-- The configuration is not put in. -/
 theorem ev_wrong1 : ¬ExpandVarsLaw (fun a b => without "_extend_dict" (expandVars a b)) := ev_wrong (st "nt") (refV 1) (tell [.ok (refV 2), okN, okS "e", okS "s", okS "n"]) sc0 (by decide +kernel)
 /-- It goes into a copy of vars. -/
@@ -171,9 +197,11 @@ theorem ev_wrong5 : ¬ExpandVarsLaw (fun a b => seen "os.name" (st "posix") (exp
 theorem ev_wrong6 : ¬ExpandVarsLaw (fun a b => withArgs "_subst_vars" (fun l => l.take 1 ++ [b]) (expandVars a b)) := ev_wrong (st "nt") (refV 1) (tell [.ok (refV 2), okN, okS "e", okS "s", okS "n"]) (state [("os.name", st "nt")]) (by decide +kernel)
 /-- A scheme that is not there has no paths. -/
 theorem ev_wrong7 : ¬ExpandVarsLaw (fun a b => calm "KeyError" (dictV []) (expandVars a b)) := ev_wrong (st "zz") (refV 1) (tell [.ok (refV 2), okN, okS "e", okS "s", okS "n"]) sc0 (by decide +kernel)
-def ExpandMakeLaw (p : Nat → V → V → M V) : Prop := ∀ (a : V) (b : V), (∀ n w s, ExpandMakeAt n a b w s (p n a b w s)) ∧ Settled fun n => p n a b
-theorem expandMakeLaw : ExpandMakeLaw expandMake := fun _ _ => ⟨fun _ _ _ => expandMake_iff.2 rfl, expandMake_settled _ _⟩
-theorem em_wrong {p : Nat → V → V → M V} (a : V) (b : V) (w : World) (s : S) (dif : look nsc (p 9 a b w s) ≠ look nsc (expandMake 9 a b w s)) : ¬ExpandMakeLaw p := fun L => law_wrong (fun _ _ _ => expandMake_iff) nsc w s dif ((L a b).1 9 w s)
+/-- On Windows vars has to be a dict. -/
+theorem ev_wrong8 : ¬ExpandVarsLaw (fun a b => onlyDict b (expandVars a b)) := ev_wrong (st "nt") (.obj 5) (tell [.ok (refV 2), okN, .ok (.obj 6), okS "e", okS "s", okS "n"]) (state [("os.name", st "nt")]) (by decide +kernel)
+def ExpandMakeLaw (p : Nat → V → V → M V) : Prop := ∀ (a : V) (b : V), (∀ n w s, Usual w s → ExpandMakeAt n a b w s (p n a b w s)) ∧ Settled fun n => p n a b
+theorem expandMakeLaw : ExpandMakeLaw expandMake := fun _ _ => ⟨fun _ _ _ _ => expandMake_iff.2 rfl, expandMake_settled _ _⟩
+theorem em_wrong {p : Nat → V → V → M V} (a : V) (b : V) (w : World) (s : S) (dif : look nsc (p 9 a b w s) ≠ look nsc (expandMake 9 a b w s)) (u : Usual w s := by usual) : ¬ExpandMakeLaw p := fun L => law_wrong (fun _ _ _ => expandMake_iff) nsc w s dif ((L a b).1 9 w s u)
 /-- No warning -/
 theorem em_wrong1 : ¬ExpandMakeLaw (fun n a b => without "warnings.warn" (expandMake n a b)) := em_wrong (st "$(a)${b}") (dictV [(st "a", st "1"), (st "b", st "$(a)")]) (tell []) sc0 (by decide +kernel)
 /-- stacklevel 1 -/
@@ -186,6 +214,10 @@ theorem em_wrong4 : ¬ExpandMakeLaw (fun n a b => turn (st "11") (st "1${b}") (e
 theorem em_wrong5 : ¬ExpandMakeLaw (fun n a b => calm "TypeError" (st "") (expandMake n a b)) := em_wrong (st "$(z)") (dictV []) (tell []) sc0 (by decide +kernel)
 /-- Bytes are given back. -/
 theorem em_wrong6 : ¬ExpandMakeLaw (fun n a b => calm "TypeError" a (expandMake n a b)) := em_wrong (bytesV (cs "x")) (dictV []) (tell []) sc0 (by decide +kernel)
+/-- An instance of a subclass of str is refused. -/
+theorem em_wrong7 : ¬ExpandMakeLaw (fun n a b => onlyKnown a (expandMake n a b)) := em_wrong (.obj 6) (dictV [(st "a", st "1")]) (tell []) (subS "$(a)x") (by decide +kernel)
+/-- One without a variable is given back as a text of its own. -/
+theorem em_wrong8 : ¬ExpandMakeLaw (fun n a b => turn a (st "x") (expandMake n a b)) := em_wrong (.obj 6) (dictV []) (tell []) (subS "x") (by decide +kernel)
 /-- _get_implementation, _getuserbase and its joinuser, _safe_realpath, is_python_build, get_config_var, get_python_version, _get_python_version_abi -/
 def SysBase : Prop := ImplementationLaw implementation ∧ UserBaseLaw userBase ∧ JoinUserLaw joinUser ∧ SafeRealLaw safeReal ∧ IsBuildLaw isBuild ∧ ConfigVarLaw configVar ∧ PythonVersionLaw pythonVersion ∧ VersionAbiLaw versionAbi
 theorem sysBase : SysBase := ⟨implementationLaw, userBaseLaw, joinUserLaw, safeRealLaw, isBuildLaw, configVarLaw, pythonVersionLaw, versionAbiLaw⟩

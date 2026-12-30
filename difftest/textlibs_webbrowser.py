@@ -129,7 +129,7 @@ for _c in {I.Word, X.Word}:
     _c.replace = method("replace", lambda w: w.rng.choice(["http://a", "a:b", "-a", ""]) if w.rng.random() < .5 else thing(w))
 X.Own.__format__ = X.Asked.__format__ = I.It.__format__  # the text of any object in an f-string is one call
 I.It.basename = property(method(".basename", lambda w: w.rng.choice(NAMES) if w.rng.random() < .8 else I.known(w) if w.rng.random() < .5 else I.It(w)))
-NAMES = ["firefox", "chrome", "a", "Firefox", "links", "x y", "b"]
+NAMES = ["firefox", "chrome", "a", "Firefox", "links", "x y", "b", "A\u03a3", "\u03a3"]
 
 
 class Lock(I.It):

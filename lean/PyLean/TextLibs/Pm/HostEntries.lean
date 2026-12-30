@@ -7,7 +7,7 @@ namespace PyLean.TextLibs
 
 open PyLean.Registry
 
-private def hostFrame : String := " Each call of the outside is in a log with its arguments, may give or raise anything and may change what the state holds, the globals among it (Pdb/Out.lean). Other functions of the module, imports and what the imported modules give are calls under their names. Limits: sys.platform is a text; == and < with an object, and == of two containers, are asked as a call; exceptions are known by the names of their classes and their text; an object with a buffer other than bytes and bytearray is told as one without; the split of an object gives a list or tuple of texts. "
+private def hostFrame : String := " Each call of the outside is in a log with its arguments, may give or raise anything and may change what the state holds, the globals among it (Pdb/Out.lean). Other functions of the module, imports and what the imported modules give are calls under their names. Limits: sys.platform is a text; == and < with an object, elsewhere than for a key, and == of two containers, are asked as a call; an object that is a key of a dict, or that is looked up in one, is found as itself only, or is an instance of a subclass of str with the hash and the == of its text; a key with an __eq__ of its own is left out, by the hypothesis Usual (Sx/Usual.lean) of the laws of _syscmd_ver and _main; exceptions are known by the names of their classes and their text; an object with a buffer other than bytes and bytearray is told as one without; the split of an object gives a list or tuple of texts. "
 
 def hostEntries : List Entry := [
   { id := "platform-syscmd-ver", pyFile := "Lib/platform.py", pyFns := ["_syscmd_ver"]

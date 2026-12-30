@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Pm.Sysv
+import PyLean.TextLibs.Sx.Usual
 
 /-! The laws of Pm/Proc.lean, Pm/Vers.lean, Pm/Win.lean, Pm/Plat.lean and Pm/Sysv.lean (Lib/platform.py) for any function, and wrong functions that they refute -/
 
@@ -25,11 +26,12 @@ def MakeLaw (p : Nat → V → M V) : Prop := ∀ v, Loops (fun n => MakeUAt n v
 def SysLaw (p : O → M V) : Prop := ∀ v, L0 (SysVersionAt v) (p v)
 def PlatformLaw (p : O → O → M V) : Prop := ∀ a t, L0 (PlatformAt a t) (p a t)
 def LinesLaw (p : Nat → V → M V) : Prop := ∀ l, Loops (fun n => ParseReleaseAt n l) fun n => p n l
-def MainLaw (p : O → M V) : Prop := ∀ a, L0 (MainAt a) (p a)
+def VerLaw (p : O → O → O → O → M V) : Prop := ∀ a b c d, U0 (SyscmdVerAt a b c d) (p a b c d)
+def MainLaw (p : O → M V) : Prop := ∀ a, U0 (MainAt a) (p a)
 
 /-- _syscmd_ver; _wmi_query, and what its generator gives; _win32_ver; win32_ver; _mac_ver_xml; mac_ver; ios_ver; android_ver, and the function getprop in it; _platform -/
-def SystemsHere : Prop := Law4 SyscmdVerAt syscmdVer ∧ (WmiLaw wmiQuery ∧ WmiListLaw wmiList) ∧ InLaw win32VerIn ∧ Law4 Win32VerAt win32Ver ∧ L0 MacXmlAt macXml ∧ Law3 MacVerAt macVer ∧ IosLaw iosVer ∧ (AndroidLaw androidVer ∧ PropLaw getprop) ∧ JoinLaw platformOf
-theorem systemsHere : SystemsHere := ⟨fun _ _ _ _ _ _ => syscmdVer_iff.2 rfl, ⟨fun _ _ _ _ => wmiQuery_iff.2 rfl, fun _ _ _ _ => wmiList_iff.2 rfl⟩, fun _ _ _ _ _ => win32VerIn_iff.2 rfl, fun _ _ _ _ _ _ => win32Ver_iff.2 rfl, fun _ _ => macXml_iff.2 rfl,
+def SystemsHere : Prop := VerLaw syscmdVer ∧ (WmiLaw wmiQuery ∧ WmiListLaw wmiList) ∧ InLaw win32VerIn ∧ Law4 Win32VerAt win32Ver ∧ L0 MacXmlAt macXml ∧ Law3 MacVerAt macVer ∧ IosLaw iosVer ∧ (AndroidLaw androidVer ∧ PropLaw getprop) ∧ JoinLaw platformOf
+theorem systemsHere : SystemsHere := ⟨fun _ _ _ _ _ _ _ => syscmdVer_iff.2 rfl, ⟨fun _ _ _ _ => wmiQuery_iff.2 rfl, fun _ _ _ _ => wmiList_iff.2 rfl⟩, fun _ _ _ _ _ => win32VerIn_iff.2 rfl, fun _ _ _ _ _ _ => win32Ver_iff.2 rfl, fun _ _ => macXml_iff.2 rfl,
   fun _ _ _ _ _ => macVer_iff.2 rfl, fun _ _ _ _ => ⟨fun _ _ _ => iosVer_iff.2 rfl, iosVer_settled _ _ _ _⟩, ⟨fun _ _ _ _ _ _ _ _ => androidVer_iff.2 rfl, fun _ _ _ _ _ => getprop_iff.2 rfl⟩, fun _ _ _ => platformOf_iff.2 rfl⟩
 /-- _get_machine_win32; get, get_win32, get_OpenVMS, get_ios and from_subprocess of _Processor; processor, __iter__, _make, __getitem__, __len__ and __reduce__ of uname_result -/
 def MachineHere : Prop := Loops Machine32At machine32 ∧ L0 GetProcAt getProc ∧ L0 GetWin32At getWin32 ∧ L0 GetVMSAt getVMS ∧ L0 GetIosAt getIos ∧ L0 FromSubAt fromSub ∧
@@ -39,7 +41,7 @@ theorem machineHere : MachineHere := ⟨⟨fun _ _ _ => machine32_iff.2 rfl, mac
 /-- uname, _sys_version, platform, _parse_os_release, freedesktop_os_release, _parse_args, _main -/
 def WholeHere : Prop := Loops UnameAt uname ∧ SysLaw sysVersion ∧ PlatformLaw platformM ∧ LinesLaw parseRelease ∧ L0 OsReleaseAt osRelease ∧ L1 ParseArgsAt parseArgs ∧ MainLaw mainP
 theorem wholeHere : WholeHere := ⟨⟨fun _ _ _ => uname_iff.2 rfl, uname_settled⟩, fun _ _ _ => sysVersion_iff.2 rfl, fun _ _ _ _ => platformM_iff.2 rfl, fun l => ⟨fun _ _ _ => parseRelease_iff.2 rfl, parseRelease_settled l⟩, fun _ _ => osRelease_iff.2 rfl,
-  fun _ _ _ => parseArgs_iff.2 rfl, fun _ _ _ => mainP_iff.2 rfl⟩
+  fun _ _ _ => parseArgs_iff.2 rfl, fun _ _ _ _ => mainP_iff.2 rfl⟩
 
 /-! ### What the wrong functions are made of -/
 /-- b for the answer a -/
@@ -58,26 +60,26 @@ def on (p : String) : S := have_ [("_uname_cache", .none), ("sys.platform", st p
   ("sys.version", st "3.15 (main, Dec  6 2026, 15:11:52) [GCC 15.2.0]"), ("_sys_version_cache", refV 0), ("_platform_cache", refV 0), ("object 0", dictV []), ("sys.executable", st "py"), ("sys.implementation._multiarch", st "arm64-iphonesimulator")]
 
 /-! ### _syscmd_ver, _wmi_query, _win32_ver and win32_ver -/
-theorem scm_wrong {p : O → O → O → O → M V} (a b c d l s) (h : look ns (p a b c d (tell l) s) ≠ look ns (syscmdVer a b c d (tell l) s)) : ¬Law4 SyscmdVerAt p := fun L => no0 (At := SyscmdVerAt a b c d) syscmdVer_iff ns _ _ h (L a b c d)
+theorem scm_wrong {p : O → O → O → O → M V} (a b c d l s) (h : look ns (p a b c d (tell l) s) ≠ look ns (syscmdVer a b c d (tell l) s)) (u : Usual (tell l) s := by usual) : ¬VerLaw p := fun L => nu0 (At := SyscmdVerAt a b c d) syscmdVer_iff ns _ _ h u (L a b c d)
 def verA : List A := [okN, okS "Microsoft Windows XP [Version 5.1.2600]", okS "5.1.2600"]
 /-- dos is not among the systems. -/
-theorem scm_wrong1 : ¬Law4 SyscmdVerAt (fun a b c d => syscmdVer a b c (some (dflt d (tx ["win32", "win16"])))) := scm_wrong none none none none verA (on "dos") (by decide +kernel)
+theorem scm_wrong1 : ¬VerLaw (fun a b c d => syscmdVer a b c (some (dflt d (tx ["win32", "win16"])))) := scm_wrong none none none none verA (on "dos") (by decide +kernel)
 /-- The given system is not given back. -/
-theorem scm_wrong2 : ¬Law4 SyscmdVerAt (fun _ b c d => syscmdVer none b c d) := scm_wrong (some (st "S")) none none none [] (on "linux") (by decide +kernel)
+theorem scm_wrong2 : ¬VerLaw (fun _ b c d => syscmdVer none b c d) := scm_wrong (some (st "S")) none none none [] (on "linux") (by decide +kernel)
 /-- The version is not made normal. -/
-theorem scm_wrong3 : ¬Law4 SyscmdVerAt (fun a b c d => without "_norm_version" (syscmdVer a b c d)) := scm_wrong none none none none verA (on "win32") (by decide +kernel)
+theorem scm_wrong3 : ¬VerLaw (fun a b c d => without "_norm_version" (syscmdVer a b c d)) := scm_wrong none none none none verA (on "win32") (by decide +kernel)
 /-- An OSError of the last command goes out. -/
-theorem scm_wrong4 : ¬Law4 SyscmdVerAt (fun a b c d => failed "OSError" (syscmdVer a b c d)) := scm_wrong none none none none [okN, osA, osA, osA] (on "win32") (by decide +kernel)
+theorem scm_wrong4 : ¬VerLaw (fun a b c d => failed "OSError" (syscmdVer a b c d)) := scm_wrong none none none none [okN, osA, osA, osA] (on "win32") (by decide +kernel)
 /-- The dot at the end of the release stays. -/
-theorem scm_wrong5 : ¬Law4 SyscmdVerAt (fun a b c d => turn (tx ["Microsoft Windows", "2000", "5"]) (tx ["Microsoft Windows", "2000.", "5"]) (syscmdVer a b c d)) :=
+theorem scm_wrong5 : ¬VerLaw (fun a b c d => turn (tx ["Microsoft Windows", "2000", "5"]) (tx ["Microsoft Windows", "2000.", "5"]) (syscmdVer a b c d)) :=
   scm_wrong none none none none [okN, okS "Microsoft Windows 2000. [Version 5.]", okS "5"] (on "win32") (by decide +kernel)
 /-- A dict has no container for `in`: its keys are not looked at. -/
-theorem scm_wrong6 : ¬Law4 SyscmdVerAt (fun a b c d => match d.bind pairsOf with | some _ => raise (Xs.noBox (dflt d .none)) | none => syscmdVer a b c d) := scm_wrong none none none (some (dictV [(st "linux", .int 1)])) [okN, osA, osA, osA] (on "linux") (by decide +kernel)
+theorem scm_wrong6 : ¬VerLaw (fun a b c d => match d.bind pairsOf with | some _ => raise (Xs.noBox (dflt d .none)) | none => syscmdVer a b c d) := scm_wrong none none none (some (dictV [(st "linux", .int 1)])) [okN, osA, osA, osA] (on "linux") (by decide +kernel)
 /-- A text is not in bytes, or is in them as its bytes; a float is empty. -/
 def rawIn (r : Bool) (d : O) (m : M V) : M V := match d.bind rawOf with | some _ => (if r = true then m else return tx ["", "", ""]) | none => m
-theorem scm_wrong7 : ¬Law4 SyscmdVerAt (fun a b c d => rawIn false d (syscmdVer a b c d)) := scm_wrong none none none (some (bytesV (cs "linux win32"))) [] (on "linux") (by decide +kernel)
-theorem scm_wrong8 : ¬Law4 SyscmdVerAt (fun a b c d => syscmdVer a b c (some (match d.bind rawOf with | some t => .str t | none => dflt d (tx ["win32", "win16", "dos"])))) := scm_wrong none none none (some (bytesV (cs "linux win32"))) [okN, osA, osA, osA] (on "linux") (by decide +kernel)
-theorem scm_wrong9 : ¬Law4 SyscmdVerAt (fun a b c d => syscmdVer a b c (if (d.bind Dt.Ut.fltOf).isSome = true then some (tu []) else d)) := scm_wrong none none none (some (Dt.Ut.fltV (Binary64.F64.ofBits 0))) [] (on "linux") (by decide +kernel)
+theorem scm_wrong7 : ¬VerLaw (fun a b c d => rawIn false d (syscmdVer a b c d)) := scm_wrong none none none (some (bytesV (cs "linux win32"))) [] (on "linux") (by decide +kernel)
+theorem scm_wrong8 : ¬VerLaw (fun a b c d => syscmdVer a b c (some (match d.bind rawOf with | some t => .str t | none => dflt d (tx ["win32", "win16", "dos"])))) := scm_wrong none none none (some (bytesV (cs "linux win32"))) [okN, osA, osA, osA] (on "linux") (by decide +kernel)
+theorem scm_wrong9 : ¬VerLaw (fun a b c d => syscmdVer a b c (if (d.bind Dt.Ut.fltOf).isSome = true then some (tu []) else d)) := scm_wrong none none none (some (Dt.Ut.fltV (Binary64.F64.ofBits 0))) [] (on "linux") (by decide +kernel)
 /-- A StopIteration of the hash of a key leaves the generator as it is. -/
 theorem wml_stop : ¬WmiListLaw (fun t k w s => match wmiList t k w s with | (.error e, s) => (.error (if e.text = cs "generator raised StopIteration" then builtinX "StopIteration" [] else e), s) | r => r) := fun L =>
   no0 (At := WmiListAt (st "OS") [.obj 5]) wmiList_iff ns (tell [yes_, okS "Version=1", .error (builtinX "StopIteration" [])]) ((on "win32").put [(cs "text of 5", st "Version")]) (by decide +kernel) (L (st "OS") [.obj 5])
@@ -302,7 +304,7 @@ theorem arg_wrong1 : ¬L1 ParseArgsAt (fun _ => parseArgs .none) := arg_wrong (V
 theorem arg_wrong2 : ¬L1 ParseArgsAt (fun v => relog "add_argument" (fun c => { c with kw := c.kw.filter fun p => p.1 != cs "dest" }) (parseArgs v)) := arg_wrong .none argA (by decide +kernel)
 theorem arg_wrong3 : ¬L1 ParseArgsAt (fun v => relog "add_argument" (fun c => { c with kw := c.kw.filter fun p => p.1 != cs "nargs" }) (parseArgs v)) := arg_wrong .none argA (by decide +kernel)
 theorem arg_wrong4 : ¬L1 ParseArgsAt (fun v => orNone (parseArgs v)) := arg_wrong .none [boom] (by decide +kernel)
-theorem mai_wrong {p : O → M V} (a l) (h : look ns (p a (tell l) e0) ≠ look ns (mainP a (tell l) e0)) : ¬MainLaw p := fun L => no0 (At := MainAt a) mainP_iff ns _ _ h (L a)
+theorem mai_wrong {p : O → M V} (a l) (h : look ns (p a (tell l) e0) ≠ look ns (mainP a (tell l) e0)) (u : Usual (tell l) e0 := by usual) : ¬MainLaw p := fun L => nu0 (At := MainAt a) mainP_iff ns _ _ h u (L a)
 /-- _parse_args, terse, args, aliased, args, platform, print -/
 def maiA : List A := [ob 1, no_, .ok (V.list [st "terse"]), yes_, .ok (V.list [st "terse"]), okS "p"]
 /-- The arguments are not handed on; platform has the two in the other order; nothing is printed; an error is None; the word nonaliased does not count. -/

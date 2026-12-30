@@ -26,9 +26,9 @@ theorem ps_wrong3 : ¬PreferredSchemesLaw (thenPut "home" (st "posix_prefix") pr
 theorem ps_wrong4 : ¬PreferredSchemesLaw (seen "sys.platform" (st "darwin") preferredSchemes) := ps_wrong (tell []) (state [("sys._framework", st "Python")]) (by decide +kernel)
 /-- No framework at all is None. -/
 theorem ps_wrong5 : ¬PreferredSchemesLaw (calm "AttributeError" .none preferredSchemes) := ps_wrong (tell []) (have_ [("os.name", st "posix"), ("sys.platform", st "darwin")]) (by decide +kernel)
-def PreferredSchemeLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, PreferredSchemeAt a w s (p a w s)
-theorem preferredSchemeLaw : PreferredSchemeLaw preferredScheme := fun _ _ _ => preferredScheme_iff.2 rfl
-theorem pr_wrong {p : V → M V} (a : V) (w : World) (s : S) (dif : look nsc (p a w s) ≠ look nsc (preferredScheme a w s)) : ¬PreferredSchemeLaw p := fun L => law_wrong (fun _ _ _ => preferredScheme_iff) nsc w s dif (L a w s)
+def PreferredSchemeLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, Usual w s → PreferredSchemeAt a w s (p a w s)
+theorem preferredSchemeLaw : PreferredSchemeLaw preferredScheme := fun _ _ _ _ => preferredScheme_iff.2 rfl
+theorem pr_wrong {p : V → M V} (a : V) (w : World) (s : S) (dif : look nsc (p a w s) ≠ look nsc (preferredScheme a w s)) (u : Usual w s := by usual) : ¬PreferredSchemeLaw p := fun L => law_wrong (fun _ _ _ => preferredScheme_iff) nsc w s dif (L a w s u)
 /-- A virtual environment is not looked at. -/
 theorem pr_wrong1 : ¬PreferredSchemeLaw (fun a => seen "sys.prefix" (st "/p") (preferredScheme a)) := pr_wrong (st "prefix") (tell [.ok (dictV [(st "prefix", st "posix_prefix"), (st "home", st "zz"), (st "user", st "nt")])]) (state [("sys.prefix", st "/v")]) (by decide +kernel)
 /-- venv for user too -/
@@ -73,9 +73,9 @@ theorem pn_wrong1 : ¬PathNamesLaw (do let _ ← pathNames; return V.list [st "s
 theorem pn_wrong2 : ¬PathNamesLaw (return Dt.tupleV [st "stdlib", st "data"]) := pn_wrong (tell []) (state [("_SCHEME_KEYS", Dt.tupleV [])]) (by decide +kernel)
 /-- None -/
 theorem pn_wrong3 : ¬PathNamesLaw (thenNone pathNames) := pn_wrong (tell []) sc0 (by decide +kernel)
-def GetPathsLaw (p : O → O → O → M V) : Prop := ∀ (a : O) (b : O) (c : O), ∀ w s, GetPathsAt a b c w s (p a b c w s)
-theorem getPathsLaw : GetPathsLaw getPaths := fun _ _ _ _ _ => getPaths_iff.2 rfl
-theorem gs_wrong {p : O → O → O → M V} (a : O) (b : O) (c : O) (w : World) (s : S) (dif : look nsc (p a b c w s) ≠ look nsc (getPaths a b c w s)) : ¬GetPathsLaw p := fun L => law_wrong (fun _ _ _ => getPaths_iff) nsc w s dif (L a b c w s)
+def GetPathsLaw (p : O → O → O → M V) : Prop := ∀ (a : O) (b : O) (c : O), ∀ w s, Usual w s → GetPathsAt a b c w s (p a b c w s)
+theorem getPathsLaw : GetPathsLaw getPaths := fun _ _ _ _ _ _ => getPaths_iff.2 rfl
+theorem gs_wrong {p : O → O → O → M V} (a : O) (b : O) (c : O) (w : World) (s : S) (dif : look nsc (p a b c w s) ≠ look nsc (getPaths a b c w s)) (u : Usual w s := by usual) : ¬GetPathsLaw p := fun L => law_wrong (fun _ _ _ => getPaths_iff) nsc w s dif (L a b c w s u)
 /-- expand is False when it is left out. -/
 theorem gs_wrong1 : ¬GetPathsLaw (fun a b c => getPaths a b (some (dflt c (.bool false)))) := gs_wrong none none none (tell []) sc0 (by decide +kernel)
 /-- The scheme of Windows when it is left out -/
@@ -88,9 +88,9 @@ theorem gs_wrong4 : ¬GetPathsLaw (fun a b c => copied (getPaths a b c)) := gs_w
 theorem gs_wrong5 : ¬GetPathsLaw (fun a b c => calm "KeyError" (dictV []) (getPaths a b c)) := gs_wrong (some (st "zz")) none (some (.bool false)) (tell []) sc0 (by decide +kernel)
 /-- vars is an empty dict when it is left out. -/
 theorem gs_wrong6 : ¬GetPathsLaw (fun a b c => getPaths a (some (dflt b (dictV []))) c) := gs_wrong none none none (tell []) sc0 (by decide +kernel)
-def GetPathLaw (p : V → O → O → O → M V) : Prop := ∀ (a : V) (b : O) (c : O) (d : O), ∀ w s, GetPathAt a b c d w s (p a b c d w s)
-theorem getPathLaw : GetPathLaw getPath := fun _ _ _ _ _ _ => getPath_iff.2 rfl
-theorem gp_wrong {p : V → O → O → O → M V} (a : V) (b : O) (c : O) (d : O) (w : World) (s : S) (dif : look nsc (p a b c d w s) ≠ look nsc (getPath a b c d w s)) : ¬GetPathLaw p := fun L => law_wrong (fun _ _ _ => getPath_iff) nsc w s dif (L a b c d w s)
+def GetPathLaw (p : V → O → O → O → M V) : Prop := ∀ (a : V) (b : O) (c : O) (d : O), ∀ w s, Usual w s → GetPathAt a b c d w s (p a b c d w s)
+theorem getPathLaw : GetPathLaw getPath := fun _ _ _ _ _ _ _ => getPath_iff.2 rfl
+theorem gp_wrong {p : V → O → O → O → M V} (a : V) (b : O) (c : O) (d : O) (w : World) (s : S) (dif : look nsc (p a b c d w s) ≠ look nsc (getPath a b c d w s)) (u : Usual w s := by usual) : ¬GetPathLaw p := fun L => law_wrong (fun _ _ _ => getPath_iff) nsc w s dif (L a b c d w s u)
 /-- expand is False when it is left out. -/
 theorem gp_wrong1 : ¬GetPathLaw (fun a b c d => getPath a b c (some (dflt d (.bool false)))) := gp_wrong (st "data") none none none (tell [.ok (dictV [(st "data", st "/d")])]) sc0 (by decide +kernel)
 /-- vars is lost. -/

@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Lib/platform.py	142	153	_comparable_version	_comparable_version(version)	modelled	platform-parsing	
 Lib/platform.py	158	254	libc_ver	libc_ver(executable=None, lib='', version='', chunksize=16384)	modelled	platform-libc-ver	
 Lib/platform.py	256	269	_norm_version	_norm_version(version, build='')	modelled	platform-parsing	
-Lib/platform.py	281	332	_syscmd_ver	_syscmd_ver(system='', release='', version='', supported_platforms=('win32', 'win16', 'dos'))	todo		withdrawn: dict, bytes, bytearray, float are mended (scm_wrong6 to 9). But A dict key that is an object, or a str subclass, with an == of its own is not asked by InAt (findIn, Xs/Base.lean:68): with supported_platforms={K(): 1}, K of the hash of sys.platform and an == that is True, 3.15.2 runs 'ver', the law gives the three back without a question. hostFrame even says that == with an object is asked. Wrong function that passes: one that never calls the == of a key. To say: the question, or the limit 'a key of a dict that is an object has no == of its own', as platform-sys-version has.; entries were platform-syscmd-ver
+Lib/platform.py	281	332	_syscmd_ver	_syscmd_ver(system='', release='', version='', supported_platforms=('win32', 'win16', 'dos'))	todo	platform-syscmd-ver	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
 Lib/platform.py	335	353	_wmi_query	_wmi_query(table, *keys)	modelled	platform-wmi-query	
 Lib/platform.py	384	385	win32_is_iot	win32_is_iot()	modelled	platform-win32-edition	
 Lib/platform.py	387	400	win32_edition	win32_edition()	modelled	platform-win32-edition	
@@ -51,5 +51,5 @@ Lib/platform.py	1336	1360	_parse_os_release	_parse_os_release(lines)	modelled	pl
 Lib/platform.py	1363	1383	freedesktop_os_release	freedesktop_os_release()	modelled	platform-os-release	
 Lib/platform.py	1386	1395	invalidate_caches	invalidate_caches()	modelled	platform-invalidate-caches	
 Lib/platform.py	1400	1424	_parse_args	_parse_args(args: list[str] | None)	modelled	platform-main	
-Lib/platform.py	1427	1433	_main	_main(args: list[str] | None=None)	todo		withdrawn: Dict, bytes and float as a.args are mended (mai_wrong6 to 8). But A dict key that is an object, or a str subclass, with an == of its own is not asked by InAt: a.args={K(): 1} with the hash of 'terse' and a true == gives terse=True on 3.15.2 (run), the law False. The entry says that a call may give anything and hostFrame that == with an object is asked. Wrong function that passes: one that ignores the == of a key. To say: the question, or the limit.; entries were platform-main
+Lib/platform.py	1427	1433	_main	_main(args: list[str] | None=None)	todo	platform-main	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
 Lib/platform.py	1436	1442	__getattr__	__getattr__(name)	modelled	platform-getattr	

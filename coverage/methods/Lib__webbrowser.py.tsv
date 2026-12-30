@@ -1,10 +1,10 @@
 file	line	endline	name	signature	status	entry	note
-Lib/webbrowser.py	25	38	register	register(name, klass, instance=None, *, preferred=False)	todo		withdrawn: Not in the list, but the same defect on the changed keyOf: A dict key that is an object, or a str subclass, with an == of its own is not asked by putBrow (Pm/Web.lean:206): after register of a str subclass whose lower() gives itself with the hash of 'a' and a true ==, register('a', None, 2) leaves one key on 3.15.2, the law has two. Wrong function that passes: one that stores by text only. To say: the limit in webFrame.
-Lib/webbrowser.py	41	69	get	get(using=None)	todo		withdrawn: Not in the list, the same defect: A dict key that is an object, or a str subclass, with an == of its own is not asked in _browsers[browser.lower()] (brow), so the law asks _synthesize where CPython finds the key. Wrong function that passes: one that ignores the == of a key. To say: the limit in webFrame.
+Lib/webbrowser.py	25	38	register	register(name, klass, instance=None, *, preferred=False)	todo	webbrowser-register	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
+Lib/webbrowser.py	41	69	get	get(using=None)	todo	webbrowser-get	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
 Lib/webbrowser.py	76	96	open	open(url, new=0, autoraise=True)	modelled	webbrowser-open	
 Lib/webbrowser.py	99	104	open_new	open_new(url)	modelled	webbrowser-open	
 Lib/webbrowser.py	107	112	open_new_tab	open_new_tab(url)	modelled	webbrowser-open	
-Lib/webbrowser.py	115	144	_synthesize	_synthesize(browser, *, preferred=False)	todo		withdrawn: Not in the list, the same defect: A dict key that is an object, or a str subclass, with an == of its own is not asked in _browsers[name.lower()] (brow), so the law has a KeyError where CPython finds the key. Wrong function that passes: one that ignores the == of a key. To say: the limit in webFrame.
+Lib/webbrowser.py	115	144	_synthesize	_synthesize(browser, *, preferred=False)	todo	webbrowser-synthesize	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
 Lib/webbrowser.py	154	156	BaseBrowser.__init__	__init__(self, name='')	modelled	webbrowser-base	
 Lib/webbrowser.py	158	159	BaseBrowser.open	open(self, url, new=0, autoraise=True)	modelled	webbrowser-base	
 Lib/webbrowser.py	161	162	BaseBrowser.open_new	open_new(self, url)	modelled	webbrowser-base	
@@ -17,7 +17,7 @@ Lib/webbrowser.py	240	274	UnixBrowser._invoke	_invoke(self, args, remote, autora
 Lib/webbrowser.py	276	302	UnixBrowser.open	open(self, url, new=0, autoraise=True)	modelled	webbrowser-unix	
 Lib/webbrowser.py	369	413	Konqueror.open	open(self, url, new=0, autoraise=True)	modelled	webbrowser-konqueror	
 Lib/webbrowser.py	433	488	register_X_browsers	register_X_browsers()	modelled	webbrowser-x-browsers	
-Lib/webbrowser.py	491	595	register_standard_browsers	register_standard_browsers()	todo		withdrawn: The case of os.environ is mended (EnvName, std_wrong11, 40% of the cases fold). But A dict key that is an object, or a str subclass, with an == of its own is not asked in _browsers[cmdline.lower()] (brow, Pm/Web.lean:195): with _browsers={K(): [None, inst]} and BROWSER=firefox 3.15.2 puts 'firefox' into _tryorder, the law asks _synthesize. webFrame says that == with an object is asked. Wrong function that passes: one that ignores the == of a key. To say: the question, or the limit on the keys of _browsers in webFrame.; entries were webbrowser-standard
+Lib/webbrowser.py	491	595	register_standard_browsers	register_standard_browsers()	todo	webbrowser-standard	awaiting re-review: a key with an __eq__ of its own is a written limit and the hypothesis Usual of the law (Sx/Usual.lean)
 Lib/webbrowser.py	606	616	WindowsDefault.open	open(self, url, new=0, autoraise=True)	modelled	webbrowser-windows	
 Lib/webbrowser.py	623	646	_macos_default_browser_bundle_id	_macos_default_browser_bundle_id()	modelled	webbrowser-macos	
 Lib/webbrowser.py	674	691	MacOS.open	open(self, url, new=0, autoraise=True)	modelled	webbrowser-macos	

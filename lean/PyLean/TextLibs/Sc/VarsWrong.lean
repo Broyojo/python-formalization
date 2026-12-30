@@ -13,9 +13,9 @@ open PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sv
 open PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.Wb
 
 /-! ### The variables and the platform -/
-def InitVarsLaw (p : M V) : Prop := ∀ w s, InitVarsAt w s (p w s)
-theorem initVarsLaw : InitVarsLaw initVars := fun _ _ => initVars_iff.2 rfl
-theorem iv_wrong {p : M V} (w : World) (s : S) (dif : look nsc (p w s) ≠ look nsc (initVars w s)) : ¬InitVarsLaw p := fun L => law_wrong (fun _ _ _ => initVars_iff) nsc w s dif (L w s)
+def InitVarsLaw (p : M V) : Prop := ∀ w s, Usual w s → InitVarsAt w s (p w s)
+theorem initVarsLaw : InitVarsLaw initVars := fun _ _ _ => initVars_iff.2 rfl
+theorem iv_wrong {p : M V} (w : World) (s : S) (dif : look nsc (p w s) ≠ look nsc (initVars w s)) (u : Usual w s := by usual) : ¬InitVarsLaw p := fun L => law_wrong (fun _ _ _ => initVars_iff) nsc w s dif (L w s u)
 /-- The variables do not count as there. -/
 theorem iv_wrong1 : ¬InitVarsLaw (unsaved "_CONFIG_VARS_INITIALIZED" initVars) := iv_wrong (tell [okS "/p", okS "/p", okN, okS "Python", okS "Python", okS "/s/Makefile", okS "/s", okS "/s"]) (state [("_CONFIG_VARS_INITIALIZED", .bool false)]) (by decide +kernel)
 /-- They count as there after an error too. -/
@@ -32,9 +32,11 @@ theorem iv_wrong6 : ¬InitVarsLaw (seen "sys.platform" (st "linux") initVars) :=
 theorem iv_wrong7 : ¬InitVarsLaw (do let r ← initVars; let _ ← setAt (refV 4) (st "implementation") (st "python"); return r) := iv_wrong (tell [okS "/p", okS "/p", okN, okS "Python", okS "Python", okS "/s/Makefile", okS "/s", okS "/s"]) sc0 (by decide +kernel)
 /-- The dict that was there is used again. -/
 theorem iv_wrong8 : ¬InitVarsLaw (do let r ← initVars; let _ ← keep [("_CONFIG_VARS", refV 2)]; return r) := iv_wrong (tell [okS "/p", okS "/p", okN, okS "Python", okS "Python", okS "/s/Makefile", okS "/s", okS "/s"]) sc0 (by decide +kernel)
-def ConfigVarsLaw (p : List V → M V) : Prop := ∀ (a : List V), ∀ w s, ConfigVarsAt a w s (p a w s)
-theorem configVarsLaw : ConfigVarsLaw configVars := fun _ _ _ => configVars_iff.2 rfl
-theorem cs_wrong {p : List V → M V} (a : List V) (w : World) (s : S) (dif : look nsc (p a w s) ≠ look nsc (configVars a w s)) : ¬ConfigVarsLaw p := fun L => law_wrong (fun _ _ _ => configVars_iff) nsc w s dif (L a w s)
+/-- A capital sigma at the end of a word has the small form that it has elsewhere. -/
+theorem iv_wrong9 : ¬InitVarsLaw (do let r ← initVars; let _ ← setAt (refV 4) (st "implementation_lower") (.str [120, 0x3C3]); return r) := iv_wrong (tell [okS "/p", okS "/p", okN, .ok (.str [120, 0x3A3]), .ok (.str [120, 0x3A3]), okS "/s/Makefile", okS "/s", okS "/s"]) sc0 (by decide +kernel)
+def ConfigVarsLaw (p : List V → M V) : Prop := ∀ (a : List V), ∀ w s, Usual w s → ConfigVarsAt a w s (p a w s)
+theorem configVarsLaw : ConfigVarsLaw configVars := fun _ _ _ _ => configVars_iff.2 rfl
+theorem cs_wrong {p : List V → M V} (a : List V) (w : World) (s : S) (dif : look nsc (p a w s) ≠ look nsc (configVars a w s)) (u : Usual w s := by usual) : ¬ConfigVarsLaw p := fun L => law_wrong (fun _ _ _ => configVars_iff) nsc w s dif (L a w s u)
 /-- A prefix that has changed is not looked at. -/
 theorem cs_wrong1 : ¬ConfigVarsLaw (fun a => if a = [] then glob' "_CONFIG_VARS" else valsFor a) := cs_wrong [] (tell [okS "/q", okS "/p"]) sc0 (by decide +kernel)
 /-- A copy of the dict -/
@@ -47,15 +49,15 @@ theorem cs_wrong4 : ¬ConfigVarsLaw (fun a => without "__enter__" (configVars a)
 theorem cs_wrong5 : ¬ConfigVarsLaw (fun a => seen "_CONFIG_VARS" .none (configVars a)) := cs_wrong [] (tell []) (state [("_CONFIG_VARS_INITIALIZED", .bool false)]) (by decide +kernel)
 /-- An error of _init_config_vars is passed over. -/
 theorem cs_wrong6 : ¬ConfigVarsLaw (fun a => tryX (configVars a) ["OSError"] fun _ => glob' "_CONFIG_VARS") := cs_wrong [] (tell [okN, osX "OSError"]) (state [("_CONFIG_VARS_INITIALIZED", .bool false), ("_CONFIG_VARS", .none)]) (by decide +kernel)
-def PlatformNameLaw (p : M V) : Prop := ∀ w s, PlatformNameAt w s (p w s)
-theorem platformNameLaw : PlatformNameLaw platformName := fun _ _ => platformName_iff.2 rfl
-theorem gn_wrong {p : M V} (w : World) (s : S) (dif : look nsc (p w s) ≠ look nsc (platformName w s)) : ¬PlatformNameLaw p := fun L => law_wrong (fun _ _ _ => platformName_iff) nsc w s dif (L w s)
+def PlatformNameLaw (p : M V) : Prop := ∀ w s, Usual w s → PlatformNameAt w s (p w s)
+theorem platformNameLaw : PlatformNameLaw platformName := fun _ _ _ => platformName_iff.2 rfl
+theorem gn_wrong {p : M V} (w : World) (s : S) (dif : look nsc (p w s) ≠ look nsc (platformName w s)) (u : Usual w s := by usual) : ¬PlatformNameLaw p := fun L => law_wrong (fun _ _ _ => platformName_iff) nsc w s dif (L w s u)
 /-- _PYTHON_HOST_PLATFORM is not looked at. -/
 theorem gn_wrong1 : ¬PlatformNameLaw (seen "os.environ" (dictV []) platformName) := gn_wrong (tell [.ok (Dt.tupleV [st "Linux", st "n", st "6.1", st "v", st "x86_64"])]) (envS [("_PYTHON_HOST_PLATFORM", "linux-arm")]) (by decide +kernel)
 /-- Linux with its release -/
 theorem gn_wrong2 : ¬PlatformNameLaw (turn (st "linux-x86_64") (st "linux-6.1-x86_64") platformName) := gn_wrong (tell [.ok (Dt.tupleV [st "Linux", st "n", st "6.1", st "v", st "x86_64"])]) sc0 (by decide +kernel)
 /-- A system without uname is an error. -/
-theorem gn_wrong3 : ¬PlatformNameLaw (do let _ ← glob "os.uname"; platformName) := gn_wrong (tell []) { sc0 with attrs := fun k => if k = cs "os.uname" then none else sc0.attrs k } (by decide +kernel)
+theorem gn_wrong3 : ¬PlatformNameLaw (do let _ ← glob "os.uname"; platformName) := gn_wrong (tell []) { sc0 with attrs := fun k => if k = cs "os.uname" then none else sc0.attrs k } (by decide +kernel) ⟨fun n => by show (if hashSlot n = cs "os.uname" then none else sc0.attrs (hashSlot n)) = none; split; rfl; exact lookup_none (by decide +kernel) n, fun _ _ h => h⟩
 /-- Solaris keeps its number. -/
 theorem gn_wrong4 : ¬PlatformNameLaw (turn (st "solaris-2.10-i86pc.64bit") (st "solaris-5.10-i86pc.64bit") platformName) := gn_wrong (tell [.ok (Dt.tupleV [st "SunOS", st "n", st "5.10", st "v", st "i86pc"])]) sc0 (by decide +kernel)
 /-- A machine that Android does not have is given as it is. -/
@@ -66,6 +68,8 @@ theorem gn_wrong6 : ¬PlatformNameLaw (turn (st "cygwin-3.4-x") (st "cygwin-3.4(
 theorem gn_wrong7 : ¬PlatformNameLaw (seen "os.name" (st "java") platformName) := gn_wrong (tell [okN, okS "win-amd64"]) (state [("os.name", st "nt")]) (by decide +kernel)
 /-- A blank in the machine stays. -/
 theorem gn_wrong8 : ¬PlatformNameLaw (turn (st "b-1-Power_Mac") (st "b-1-Power Mac") platformName) := gn_wrong (tell [.ok (Dt.tupleV [st "B", st "n", st "1", st "v", st "Power Mac"])]) sc0 (by decide +kernel)
+/-- A capital sigma at the end of a word has the small form that it has elsewhere. -/
+theorem gn_wrong9 : ¬PlatformNameLaw (turn (.str (120 :: 0x3C2 :: cs "-1-m")) (.str (120 :: 0x3C3 :: cs "-1-m")) platformName) := gn_wrong (tell [.ok (Dt.tupleV [.str [120, 0x3A3], st "n", st "1", st "v", st "m"])]) sc0 (by decide +kernel)
 /-- _init_config_vars, get_config_vars, get_platform -/
 def SysVars : Prop := InitVarsLaw initVars ∧ ConfigVarsLaw configVars ∧ PlatformNameLaw platformName
 theorem sysVars : SysVars := ⟨initVarsLaw, configVarsLaw, platformNameLaw⟩

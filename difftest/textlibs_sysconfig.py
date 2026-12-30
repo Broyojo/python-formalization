@@ -46,7 +46,7 @@ class It(I.It):
     build_time_vars = property(method(".build_time_vars", lambda w: built(w)))
     loader = property(method(".loader", obj_))
     exec_module = method("exec_module")
-    keys, items = None, None
+    keys, items = None, None  # only a Map has them
     __ne__ = lambda self, o: self.w.call("!=", (o, self) if turned(self, o) else (self, o), {}, X.truth)
     lower = method("lower", lambda w: w.rng.choice(["linux", "sunos", "aix", "darwin", "x"]))
     replace = method("replace", lambda w: w.rng.choice(["linux", "sunos", "a_b", ""]))
@@ -55,6 +55,37 @@ class It(I.It):
     __getitem__ = method("[]", lambda w: text(w))
     get = method("get", lambda w: text(w))
     __setitem__ = lambda self, k, v: self.w.call("[]=", (self, k, v)) and None
+
+
+class Map(It):
+    """A mapping that is no dict: ** of it is one call, which gives its pairs"""
+
+    def keys(self):
+        g = sys._getframe(1)
+        if g.f_code.co_name != "_subst_vars":
+            return self.w.call("keys", (self,), {}, lambda w: w.rng.sample(NAMES, 4) if w.rng.random() < .5 else thing(w))
+        self.map = self.w.call("**", (self,), {}, lambda w: table(w), [OSError, ValueError])
+        return list(self.map)
+
+    items = method("items", lambda w: [pair(w) for _ in range(w.rng.randrange(4))] if w.rng.random() < .5 else thing(w) if w.rng.random() < .5 else It(w))
+    update = property(method(".update", thing))
+    __contains__ = lambda self, k: self.w.call("in", (k, self), {}, X.truth)
+
+    def __getitem__(self, k):
+        return self.map[k] if sys._getframe(1).f_code.co_name == "_subst_vars" else super().__getitem__(k)
+
+
+class Plain(M.Text):
+    """An instance of a subclass of str that changes none of its methods"""
+    locals().update({n: getattr(str, n) for n in vars(str) if n not in ("__new__", "__init__", "__hash__", "__doc__", "__getattribute__")})
+    __bool__ = lambda self: self.w.call("bool", (self,), {}, lambda w: len(self) > 0)
+    __hash__ = str.__hash__
+
+
+def pair(w):
+    r = w.rng
+    k = r.choice(NAMES) if r.random() < .9 else some(w)
+    return r.choice([(k, text(w))] * 12 + [[k, 1], "ab", (k,), (k, 1, 2), None, 5, "", b"ab"]) if r.random() < .95 else some(w)
 
 
 class Lock(It):
@@ -112,10 +143,10 @@ def line(w):
         return r.choice(["/* #undef ", "/* #undef ", "/* #undef ", "/*#undef ", "/** #undef "]) + r.choice(WORDS) + r.choice([" */\n", " */\n", " */\n", " */", "*/\n", " */\nx", "  */\n"])
     if k < .95:
         return r.choice(["", "", "", "\n", "/* x */\n", "#ifdef A\n", "x"])
-    return some(w)
+    return some(w) if k > .97 else Plain(w, "#define %s %s\n" % (r.choice(WORDS), r.choice(VALUES)) if r.random() < .6 else "/* #undef %s */\n" % r.choice(WORDS) if r.random() < .7 else "")
 
 
-FORMATS = ["{a}/lib", "{base}", "{base}/{platlibdir}/python{b}", "{a}{b}{a}", "", "x", "{{a}}", "{", "}", "{a", "{a{b}", "a}b", "{{", "}}", "{{{a}}}", "{\xe9}", "{prefix}{exec_prefix}", "{ a}", "{a }", "{a}}", "%s{a}", "\ud800{a}", "{b'}", "{a\n}"]
+FORMATS = ["{a}/lib", "{base}", "{base}/{platlibdir}/python{b}", "{a}{b}{a}", "", "x", "{{a}}", "{", "}", "{a", "{a{b}", "a}b", "{{", "}}", "{{{a}}}", "{\xe9}", "{prefix}{exec_prefix}", "{ a}", "{a }", "{a}}", "%s{a}", "\ud800{a}", "{b'}", "{a\n}", "{1a}", "{a1}", "{}", "{0}", "{a}{}", "{a}{00012}", "{9223372036854775807}", "{9223372036854775808}", "{99999999999999999999a}", "{\xb2}", "{\u0663}", "{\u0663\uff11}", "{-1}", "{ 1}", "{1_0}", "{+1}"]
 KEYS = ["prefix", "home", "user"]
 MAKE = ["$(a)", "${b}", "$(a", "${a}", "$(a)$(b)", "x$(a)y${b}z", "$(1a)", "$(a b)", "$()", "$(a}", "$$(a)", "${a$(b)}", "$(a_1)", "$(\xe9)", "", "x", "$(prefix)", "$(z)", "\n$(a)\n", "$((a)"]
 
@@ -136,10 +167,10 @@ OPS = {"_get_implementation": 1, "_getuserbase": 14, "joinuser": 2, "_safe_realp
        "get_makefile_filename": 8, "_import_from_directory": 8, "_get_sysconfigdata_name": 5, "_get_sysconfigdata": 7, "_installation_is_relocated": 8, "_init_posix": 7, "_init_non_posix": 14, "parse_config_h": 24, "get_config_h_filename": 5, "get_scheme_names": 2,
        "get_path_names": 1, "get_paths": 7, "get_path": 7, "_init_config_vars": 22, "get_config_vars": 14, "get_config_var": 4, "get_platform": 40, "get_python_version": 1, "_get_python_version_abi": 3, "expand_makefile_vars": 14}
 CHOICES = [o for o, n in OPS.items() for _ in range(n)]
-SYSTEMS = ["Linux", "Linux", "SunOS", "SunOS", "AIX", "CYGWIN_NT-10.0", "Darwin", "FreeBSD", "HP-UX", "Android", "a/b", "GNU/kFreeBSD", "", "\u0130", "LINUX", "linuxx", "sunos5"]
+SYSTEMS = ["Linux", "Linux", "SunOS", "SunOS", "AIX", "CYGWIN_NT-10.0", "Darwin", "FreeBSD", "HP-UX", "Android", "a/b", "GNU/kFreeBSD", "", "\u0130", "LINUX", "linuxx", "sunos5", "\u03a3", "A\u03a3", "A\u03a3 B", "\u03a3A"]
 RELEASES = ["5.10", "5.11.0.1", "4.1", "6.1", "5", "", "9x", "a.b", "\xe9", "3.4.6(0.341/5/3)", "x3.1", "\uff15.1", "\u0665.2", "\u0669", ".5.", "7.2-RELEASE", None]
 MACHINES = ["x86_64", "aarch64", "arm", "armv7l", "armv8l", "i686", "sun4u", "i86pc", "Power Macintosh", "a/b c", "", "mips"]
-OUTSIDE = {"_get_implementation": lambda w: "Python" if w.rng.random() < .9 else some(w), "_getuserbase": text, "_safe_realpath": text, "_subst_vars": text, "_extend_dict": thing, "_get_preferred_schemes": lambda w: {k: w.rng.choice(["posix_prefix", "nt", "zz", "venv"]) if w.rng.random() < .93 else some(w) for k in KEYS} if w.rng.random() < .92 else some(w),
+OUTSIDE = {"_get_implementation": lambda w: w.rng.choice(["Python"] * 8 + ["PYTHO\u03a3", "\u03a3n"]) if w.rng.random() < .9 else some(w), "_getuserbase": text, "_safe_realpath": text, "_subst_vars": text, "_extend_dict": thing, "_get_preferred_schemes": lambda w: {k: w.rng.choice(["posix_prefix", "nt", "zz", "venv"]) if w.rng.random() < .93 else some(w) for k in KEYS} if w.rng.random() < .92 else some(w),
            "get_preferred_scheme": lambda w: w.rng.choice(["posix_prefix", "nt"]), "get_makefile_filename": text, "_import_from_directory": lambda w: It(w), "_get_sysconfigdata_name": lambda w: "_sysconfigdata_x" if w.rng.random() < .9 else some(w), "_get_sysconfigdata": built, "_init_posix": None,
            "_init_non_posix": None, "get_paths": lambda w: {k: text(w) for k in ("stdlib", "data")} if w.rng.random() < .9 else some(w), "get_path": text, "_expand_vars": thing, "get_config_vars": None, "get_config_var": lambda w: w.rng.choice(["21", 21, "", "t", None]) if w.rng.random() < .85 else some(w), "_init_config_vars": None}
 
@@ -256,6 +287,7 @@ def gen_case(rng):
                 left.append([kw[n]])
     name = lambda w: w.rng.choice([*schemes, "zz", "posix_prefix"]) if w.rng.random() < .9 else some(w)
     own = lambda w: w.rng.choice([config, spare, None])
+    mapping = lambda w: Map(w) if w.rng.random() < .15 else own(w)
     simple = lambda w: w.rng.choice([None, 5, "a", [], (), b"", bytearray(b"")])
     if op == "joinuser":
         a = [text(w) for _ in range(r.randrange(4))]
@@ -264,17 +296,17 @@ def gen_case(rng):
     elif op == "_safe_realpath":
         a = [text(w)]
     elif op == "_subst_vars":
-        a = [r.choice(FORMATS) if r.random() < .93 else I.known(w), r.choice([table(w), config, {"a": "1", "b": "2"}, {"a": some(w), "b": text(w), 5: 6}]) if r.random() < .95 else simple(w)]
+        a = [r.choice(FORMATS) if r.random() < .8 else Plain(w, r.choice(FORMATS)) if r.random() < .7 else I.known(w), r.choice([table(w), config, {"a": "1", "b": "2"}, {"a": some(w), "b": text(w), 5: 6}, Map(w), {Plain(w, "a"): text(w), "b": "2"}]) if r.random() < .92 else simple(w) if r.random() < .5 else Map(w)]
     elif op == "_extend_dict":
-        a = [r.choice([config, spare]) if r.random() < .9 else simple(w), table(w) if r.random() < .8 else config if r.random() < .5 else simple(w)]
+        a = [r.choice([config, spare, config, Map(w)]) if r.random() < .9 else simple(w), (Map(w) if r.random() < .3 else table(w)) if r.random() < .8 else config if r.random() < .5 else simple(w)]
     elif op == "_expand_vars":
-        a = [name(w), own(w)]
+        a = [name(w), mapping(w)]
     elif op == "get_preferred_scheme":
         a = [r.choice(KEYS + ["prefix", "zz"]) if r.random() < .9 else some(w)]
     elif op == "_import_from_directory":
         a = [text(w), r.choice(["m", "k", "new", "new"]) if r.random() < .9 else some(w)]
     elif op == "_init_posix":
-        a = [r.choice([config, spare]) if r.random() < .93 else simple(w)]
+        a = [r.choice([config, spare, config, spare, Map(w)]) if r.random() < .93 else simple(w)]
     elif op == "_init_non_posix":
         a = [config]
     elif op == "parse_config_h":
@@ -291,7 +323,7 @@ def gen_case(rng):
         a = [r.choice(NAMES) if r.random() < .8 else some(w)]
     elif op == "expand_makefile_vars":
         plainly = {"a": r.choice(["1", "", "${b}", "$(b)"]), "b": r.choice(["2", "$", "(a)"]), "prefix": "/usr"}
-        a = ["".join(r.choice(MAKE) for _ in range(r.randrange(1, 4))) if r.random() < .93 else some(w) if r.random() < .5 else r.choice([b"$(a)", bytearray(b"a"), None, 5]), plainly if r.random() < .75 else config if r.random() < .5 else {"a": some(w)} if r.random() < .5 else some(w)]
+        a = ["".join(r.choice(MAKE) for _ in range(r.randrange(1, 4))) if r.random() < .8 else Plain(w, r.choice(MAKE) + r.choice(["", "x", "$(a)"])) if r.random() < .65 else some(w) if r.random() < .5 else r.choice([b"$(a)", bytearray(b"a"), None, 5]), plainly if r.random() < .75 else config if r.random() < .5 else {"a": some(w)} if r.random() < .5 else some(w)]
     given, left = [val(x) for x in a], [x and [val(x[0])] for x in left]
     w.sets = [(Grow(), "", [lambda w: ("object 2", {"prefix": w.rng.choice(["/usr", "/v"]), "exec_prefix": "/usr", "a": "1"})]), (now, "sys.", [lambda w: ("prefix", w.rng.choice(["/usr", "/v"])), lambda w: ("platform", w.rng.choice(["linux", "darwin"]))]), (m.os, "os.", [lambda w: ("name", w.rng.choice(["posix", "nt"]))])]
     if op in ("_expand_vars", "get_platform", "parse_config_h"):

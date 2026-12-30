@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Im.Reads
 import PyLean.TextLibs.Im.Calls
+import PyLean.UnicodeObj.TextCase
 
 /-! Lib/imaplib.py: how an IMAP4 object is made, connected and closed (:200-359, :437-464), in the frame of Pdb/Out.lean -/
 
@@ -142,19 +143,24 @@ theorem imapConnect_iff {w s y} : ImapConnectAt w s y ↔ y = imapConnect w s :=
 
 /-! ### __getattr__ (:288-292), __enter__ and __exit__ (:294-304) -/
 def lowB (c : Nat) : Nat := if 65 ≤ c ∧ c ≤ 90 then c + 32 else c
-/-- `v.lower()`; the small form of a capital sigma depends on what stands around it, and is not said. -/
+/-- `t.lower()` behind the characters b, of which the nearest is the first: each character by itself, but for the capital sigma, which is ς at the end of a word and σ elsewhere (`final_sigma`, UnicodeObj/TextCase.lean). -/
+def loweredBehind : T → T → T
+  | _, [] => []
+  | b, c :: r => (if c = 0x3A3 then [if UnicodeObj.finalSigma b r = true then 0x3C2 else 0x3C3] else UnicodeObj.toLowerFull c) ++ loweredBehind (c :: b) r
+def lowered (t : T) : T := loweredBehind [] t
+/-- `v.lower()` of a text, bytes, a bytearray or an object, which is asked -/
 def lowerM (v : V) : M V := match textOf v with
-  | some t => if 0x3A3 ∈ t then raise badShape else return .str (t.flatMap UnicodeObj.toLowerFull)
+  | some t => return .str (lowered t)
   | none => match rawOf v with
     | some t => return (if v = bytesV t then bytesV (t.map lowB) else arrayV (t.map lowB))
     | none => method "lower" v []
-def LowerAt (v : V) (w : World) (s : S) (y : R V) : Prop := (∀ t, textOf v = some t → (0x3A3 ∈ t → y = (.error badShape, s)) ∧ (¬0x3A3 ∈ t → y = (.ok (.str (t.flatMap UnicodeObj.toLowerFull)), s))) ∧ (textOf v = none →
+def LowerAt (v : V) (w : World) (s : S) (y : R V) : Prop := (∀ t, textOf v = some t → y = (.ok (.str (lowered t)), s)) ∧ (textOf v = none →
   (∀ t, rawOf v = some t → y = (.ok (if v = bytesV t then bytesV (t.map lowB) else arrayV (t.map lowB)), s)) ∧ (rawOf v = none → Method "lower" v [] [] w s y))
 theorem lower_iff {v w s y} : LowerAt v w s y ↔ y = lowerM v w s := by
-  refine (optR_iff (p := fun (t : T) => if 0x3A3 ∈ t then (.error badShape, s) else (.ok (.str (t.flatMap UnicodeObj.toLowerFull)), s)) (fun _ => if_iff Iff.rfl Iff.rfl)
+  refine (optR_iff (p := fun (t : T) => (.ok (.str (lowered t)), s)) (fun _ => Iff.rfl)
     (optR_iff (p := fun t => (.ok (if v = bytesV t then bytesV (t.map lowB) else arrayV (t.map lowB)), s)) (fun _ => Iff.rfl) method_iff)).trans (iff_of_eq (congrArg (y = ·) ?_))
   unfold lowerM; cases textOf v with
-  | some t => dsimp only; rw [ite_run]; rfl
+  | some t => rfl
   | none => dsimp only; cases rawOf v <;> rfl
 def imapGetattr (attr : V) : M V := do
   onSome (← inTable attr) (fun _ => do let l ← lowerM attr; call "getattr" [cls "self", l]) (do

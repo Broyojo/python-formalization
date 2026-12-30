@@ -112,9 +112,9 @@ theorem np_wrong1 : ¬NopLaw (raise interrupt) := np_wrong (tell []) sg (by deci
 theorem np_wrong2 : ¬NopLaw (return .bool true) := np_wrong (tell []) sg (by decide +kernel)
 /-- The line is drawn anew. -/
 theorem np_wrong3 : ¬NopLaw (do let _ ← call "self.refresh_display"; return .none) := np_wrong (tell []) sg (by decide +kernel)
-def HandleLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, HandleAt a w s (p a w s)
-theorem handleLaw : HandleLaw handle := fun _ _ _ => handle_iff.2 rfl
-theorem hd_wrong {p : V → M V} (a : V) (w : World) (s : S) (dif : look nsg (p a w s) ≠ look nsg (handle a w s)) : ¬HandleLaw p := fun L => law_wrong (fun _ _ _ => handle_iff) nsg w s dif (L a w s)
+def HandleLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, Usual w s → HandleAt a w s (p a w s)
+theorem handleLaw : HandleLaw handle := fun _ _ _ _ => handle_iff.2 rfl
+theorem hd_wrong {p : V → M V} (a : V) (w : World) (s : S) (dif : look nsg (p a w s) ≠ look nsg (handle a w s)) (u : Usual w s := by usual) : ¬HandleLaw p := fun L => law_wrong (fun _ _ _ => handle_iff) nsg w s dif (L a w s u)
 /-- The answer says that nothing was done. -/
 theorem hd_wrong1 : ¬HandleLaw (fun a => turn (.bool true) (.bool false) (handle a)) := hd_wrong (.str [1]) (tell []) sg (by decide +kernel)
 /-- The answer is that of the method. -/

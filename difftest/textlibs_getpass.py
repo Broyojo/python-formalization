@@ -153,7 +153,9 @@ def characters(w):
         d[k] = r.choice(["a", "\x00", "", "\x04", "\x01"]) if r.random() < .8 else some(w)
     if r.random() < .06:
         del d[r.choice(list(d))]
-    return d if r.random() < .96 else r.choice([None, 5, True]) if r.random() < .5 else It(w)
+    if r.random() < .03:
+        d = {M.Text(w, k) if r.random() < .5 else k: v for k, v in d.items()}
+    return d if r.random() < .9 else r.choice([None, 5, True, 2.5, float("nan"), [], ["a"], (), ("a", "b"), "", "ab", b"", b"ab", bytearray(b"x")]) if r.random() < .8 else It(w)
 
 
 def asked_for(w, n):
@@ -275,7 +277,7 @@ def gen_case(rng):
             a = [some(w), echo(w), characters(w)]
             maybe(prompt=prompt)
         elif op == "refresh_display":
-            maybe(prev_len=lambda w: w.rng.choice([None, 0, 1, n + 1, 7, True, -1, -50]))
+            maybe(prev_len=lambda w: w.rng.choice([None, 0, 1, n + 1, 7, True, -1, -50]) if w.rng.random() < .8 else w.rng.choice([1.0, 2.5, float("nan"), "", "ab", [], [1], (), (1,), b"", b"a", bytearray(b"a"), {}]))
         elif op in ("insert_char", "is_eol", "is_eof", "handle"):
             a = [key(w) if r.random() < .8 else some(w)]
             if op == "is_eol":
@@ -314,6 +316,8 @@ def gen_case(rng):
             return asked(n, *z, **k)
         w.call = calls
     sys.set_int_max_str_digits(4300)
+    if op in ("_get_terminal_ctrl_chars", "refresh_display", "__init__", "is_eof"):
+        SEEN["%s kinds: %s" % (op, type(next(iter(kw.values()), None) if op == "refresh_display" else a[2] if op == "__init__" else getattr(e, "ctrl", None)).__name__)] += 1
     missing = cause = None
     try:
         builtins.__import__ = bring
@@ -322,6 +326,12 @@ def gen_case(rng):
         finally:
             builtins.__import__ = importer
         sys.set_int_max_str_digits(0)
+        if op == "_get_terminal_ctrl_chars":
+            if type(x) is dict:
+                REFS.append(x)  # a new dict, with a number of its own
+                names.append("object 0")
+            else:
+                x = m.GetPassWarning  # the mapping of the module is no answer
         res = ["ok", val(x)]
         SEEN[op + " ok"] += 1
     except BaseException as y:
@@ -337,7 +347,7 @@ def gen_case(rng):
         SEEN["%s %s" % (op, type(y).__name__)] += 1
     finally:
         sys.set_int_max_str_digits(0)
-    after = [cause, missing]
+    after = [cause, missing, *([holds(x)] for x in REFS if op == "_get_terminal_ctrl_chars")]
     if e is not None:
         if op == "__init__":
             for k in "password", "dispatch":

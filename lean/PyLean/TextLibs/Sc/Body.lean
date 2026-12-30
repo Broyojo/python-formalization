@@ -254,15 +254,50 @@ theorem cut_has : ∀ k (t : T), t.length ≤ k → ∃ l, Cut t l
 theorem cut_iff {t l} : Cut t l ↔ l = pieces none t := ⟨cut_pieces, fun h => by obtain ⟨m, r⟩ := cut_has _ t (Nat.le_refl _); rw [h, ← cut_pieces r]; exact r⟩
 def valueX (t : String) : X := builtinX "ValueError" [] (cs t)
 def digitC (c : Nat) : Bool := decide (0 ≤ UnicodeObj.toDecimalDigit c)
-/-- A field without a name, or with a number for one, is a place among the arguments, which is not said. -/
-def placed (n : T) : Bool := match n with | [] => true | c :: _ => digitC c
+/-- The number that a text of decimal digits, of any script, is -/
+def decV (t : T) : Nat := t.foldl (fun a c => 10 * a + (UnicodeObj.toDecimalDigit c).toNat) 0
+def placeX (i : Nat) : X := builtinX "IndexError" ["LookupError"] (cs ("Replacement index " ++ toString i ++ " out of range for positional args tuple"))
+def manyX : X := builtinX "ValueError" [] (cs "Too many decimal digits in format string")
+/-- What a field that is a place among the arguments comes to, as format gets none of them (Objects/stringlib/unicode_format.h:112-141, 349-454): the first one for an empty name, the number for a name of digits alone. The digits in front are read before it is known that others follow, and a number that no Py_ssize_t holds is a ValueError at once. -/
+def placed (n : T) : Option X := if n = [] then some (placeX 0) else if 9223372036854775807 < decV (n.takeWhile digitC) then some manyX else if n.dropWhile digitC = [] then some (placeX (decV (n.takeWhile digitC))) else none
+def Placed (n : T) (s : S) (y : R V) (K : Prop) : Prop := (n = [] → y = (.error (placeX 0), s)) ∧ (¬n = [] → ∀ a b, n = a ++ b → (∀ c ∈ a, 0 ≤ UnicodeObj.toDecimalDigit c) → (∀ c, b.head? = some c → ¬0 ≤ UnicodeObj.toDecimalDigit c) →
+  (9223372036854775807 < decV a → y = (.error manyX, s)) ∧ (¬9223372036854775807 < decV a → (b = [] → y = (.error (placeX (decV a)), s)) ∧ (¬b = [] → K)))
+theorem placed_iff {n w s y K} {k : M V} (h : K ↔ y = k w s) : Placed n s y K ↔ y = (match placed n with | some e => raise e | none => k : M V) w s := by
+  unfold Placed placed
+  by_cases e : n = []
+  · rw [if_pos e]; exact ⟨fun q => q.1 e, fun q => ⟨fun _ => q, fun g => absurd e g⟩⟩
+  rw [if_neg e]
+  refine Iff.trans ⟨fun q => q.2 e, fun q => ⟨fun g => absurd g e, fun _ => q⟩⟩ ?_
+  have dg : ∀ c, digitC c = true ↔ 0 ≤ UnicodeObj.toDecimalDigit c := fun c => by unfold digitC; simp
+  obtain ⟨a, b, hn, h1, h2⟩ := run_has digitC n
+  have k' := run_split digitC (a := a) (b := b) h1 h2
+  rw [hn, k'.1, k'.2]
+  have one : (∀ a' b', a ++ b = a' ++ b' → (∀ c ∈ a', 0 ≤ UnicodeObj.toDecimalDigit c) → (∀ c, b'.head? = some c → ¬0 ≤ UnicodeObj.toDecimalDigit c) →
+      (9223372036854775807 < decV a' → y = (.error manyX, s)) ∧ (¬9223372036854775807 < decV a' → (b' = [] → y = (.error (placeX (decV a')), s)) ∧ (¬b' = [] → K))) ↔
+      ((9223372036854775807 < decV a → y = (.error manyX, s)) ∧ (¬9223372036854775807 < decV a → (b = [] → y = (.error (placeX (decV a)), s)) ∧ (¬b = [] → K))) := by
+    constructor
+    · intro q; exact q a b rfl (fun c m => (dg c).1 (h1 c m)) fun c m g => by have := h2 c m; rw [(dg c).2 g] at this; cases this
+    · intro q a' b' e' h1' h2'
+      have k2 := run_split digitC (a := a') (b := b') (fun c m => (dg c).2 (h1' c m)) (fun c m => by have := h2' c m; rw [← dg c] at this; simpa using this)
+      rw [← e'] at k2
+      have ha : a' = a := k2.1.symm.trans k'.1
+      have hb : b' = b := k2.2.symm.trans k'.2
+      rw [ha, hb]; exact q
+  rw [one]
+  by_cases c1 : 9223372036854775807 < decV a
+  · rw [if_pos c1]; exact ⟨fun q => q.1 c1, fun q => ⟨fun _ => q, fun g => absurd c1 g⟩⟩
+  · rw [if_neg c1]
+    refine Iff.trans ⟨fun q => q.2 c1, fun q => ⟨fun g => absurd g c1, fun _ => q⟩⟩ ?_
+    by_cases c2 : b = []
+    · rw [if_pos c2]; exact ⟨fun q => q.1 c2, fun q => ⟨fun _ => q, fun g => absurd c2 g⟩⟩
+    · rw [if_neg c2]; exact Iff.trans ⟨fun q => q.2 c2, fun q => ⟨fun g => absurd g c2, fun _ => q⟩⟩ h
 /-- Piece by piece: a field is the format of its value, and a KeyError with the repr of the name when there is none. -/
 def render (d : List (V × V)) : List Piece → T → M V
   | [], a => return .str a
   | .lit c :: l, a => render d l (a ++ [c])
   | .bad t :: _, _ => raise (valueX t)
   | .odd :: _, _ => raise badShape
-  | .field n :: l, a => if placed n = true then raise badShape else fun w s => match findBy (sameKey s (.str n)) d with
+  | .field n :: l, a => match placed n with | some e => raise e | none => fun w s => match findBy (sameKey s (.str n)) d with
     | some v => (do let t ← fmt v; render d l (a ++ t) : M V) w s
     | none => (do let r ← reprV (.str n); raise (builtinX "KeyError" ["LookupError"] r) : M V) w s
 def Render (d : List (V × V)) (w : World) (y : R V) : List Piece → T → S → Prop
@@ -270,23 +305,27 @@ def Render (d : List (V × V)) (w : World) (y : R V) : List Piece → T → S �
   | .lit c :: l, a, s => Render d w y l (a ++ [c]) s
   | .bad t :: _, _, s => y = (.error (builtinX "ValueError" [] (cs t)), s)
   | .odd :: _, _, s => y = (.error badShape, s)
-  | .field n :: l, a, s => (placed n = true → y = (.error badShape, s)) ∧ (¬placed n = true → FindBy (SameKey s (.str n)) d (fun v => Fmt v w s y fun t s => Render d w y l (a ++ t) s) (ReprV w y (.str n) s fun r s => y = (.error (builtinX "KeyError" ["LookupError"] r), s)))
+  | .field n :: l, a, s => Placed n s y (FindBy (SameKey s (.str n)) d (fun v => Fmt v w s y fun t s => Render d w y l (a ++ t) s) (ReprV w y (.str n) s fun r s => y = (.error (builtinX "KeyError" ["LookupError"] r), s)))
 theorem render_iff {d w y} : ∀ l a s, Render d w y l a s ↔ y = render d l a w s
   | [], _, _ => Iff.rfl
   | .lit c :: l, _, _ => render_iff l _ _
   | .bad _ :: _, _, _ => Iff.rfl
   | .odd :: _, _, _ => Iff.rfl
   | .field n :: l, a, s => by
-    unfold Render render; rw [ite_run]
-    refine if_iff Iff.rfl (findBy_iff sameKey_iff (p := fun v => (do let t ← fmt v; render d l (a ++ t) : M V) w s) (q := (do let r ← reprV (.str n); raise (builtinX "KeyError" ["LookupError"] r) : M V) w s) (fun v => ?_) ?_ d)
+    unfold Render render
+    refine placed_iff (findBy_iff sameKey_iff (p := fun v => (do let t ← fmt v; render d l (a ++ t) : M V) w s) (q := (do let r ← reprV (.str n); raise (builtinX "KeyError" ["LookupError"] r) : M V) w s) (fun v => ?_) ?_ d)
     · rw [bind_run]; exact fmt_iff fun _ _ => render_iff l _ _
     · rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl
 def noMap (d : V) : X := typeX (cs "Value after ** must be a mapping, not " ++ kindOf d)
-/-- `v.format(**d)` for a text v and a dict d -/
-def formatM (v d : V) : M V := onSome (textOf v) (fun t => onPairs d (fun l => render l (pieces none t) []) (if known d = true then raise (noMap d) else raise badShape)) (if known v = true then raise (attrX v "format") else raise badShape)
-def FormatM (v d : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf v) (fun t => OnPairs d s (fun l => ∀ p, Cut t p → Render l w y p [] s) ((known d = true → y = (.error (noMap d), s)) ∧ (¬known d = true → y = (.error badShape, s)))) ((known v = true → y = (.error (attrX v "format"), s)) ∧ (¬known v = true → y = (.error badShape, s)))
+/-- `{**d}`: the pairs of a dict; an object is asked by one call for all of them (its keys() and then its [] for each key, Objects/dictobject.c:4278-4342), and gives a dict. -/
+def mapOf (d : V) : M V := onPairs d (fun l => return dictV l) (if known d = true then raise (noMap d) else call "**" [d])
+def MapOf (d : V) (w : World) (s : S) (y : R V) : Prop := OnPairs d s (fun l => y = (.ok (dictV l), s)) ((known d = true → y = (.error (noMap d), s)) ∧ (¬known d = true → y = w.ask "**" [d] s))
+theorem mapOf_iff {d w s y} : MapOf d w s y ↔ y = mapOf d w s := onPairs_iff (fun _ => Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
+/-- `v.format(**d)` for a text v, or an instance of a subclass of str, which is taken by its text; without a brace, and not empty, v itself is the answer (_PyUnicodeWriter_WriteStr keeps the one text that is written). -/
+def formatM (v d : V) : M V := fun w s => onSome (textOf (keyText s v)) (fun t => do let m ← mapOf d; onSome (pairsOf m) (fun l => if t ≠ [] ∧ 123 ∉ t ∧ 125 ∉ t then return v else render l (pieces none t) []) (raise badShape)) (if known v = true then raise (attrX v "format") else raise badShape) w s
+def FormatM (v d : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf (keyText s v)) (fun t => Got (MapOf d w s) y fun m s => OnSome (pairsOf m) (fun l => (t ≠ [] ∧ 123 ∉ t ∧ 125 ∉ t → y = (.ok v, s)) ∧ (¬(t ≠ [] ∧ 123 ∉ t ∧ 125 ∉ t) → ∀ p, Cut t p → Render l w y p [] s)) (y = (.error badShape, s))) ((known v = true → y = (.error (attrX v "format"), s)) ∧ (¬known v = true → y = (.error badShape, s)))
 theorem formatM_iff {v d w s y} : FormatM v d w s y ↔ y = formatM v d w s :=
-  onSome_iff (fun _ => onPairs_iff (fun _ => by simp only [cut_iff, forall_eq]; exact render_iff _ _ _) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
+  onSome_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => mapOf_iff) fun _ _ => onSome_iff (fun _ => by rw [ite_run]; exact if_iff Iff.rfl (by simp only [cut_iff, forall_eq]; exact render_iff _ _ _)) Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
 
 /-! ### _get_implementation (:109-110), _getuserbase (:114-136), _safe_realpath (:188-192), is_python_build (:222-226) -/
 /-- The body is the constant 'Python'. -/
@@ -408,13 +447,14 @@ def SubstVarsAt (v d : V) (w : World) (s : S) (y : R V) : Prop := Tried (fun x :
 theorem substVars_iff {v d : V} {w s y} : SubstVarsAt v d w s y ↔ y = substVars v d w s := by
   unfold SubstVarsAt substVars
   sc
-/-- `d.keys()` -/
-def keysOf (d : V) : M (List V) := do
-  onPairs d (fun l => return l.map Prod.fst) (if known d = true then raise (attrX d "keys") else raise badShape)
-def KeysOf  (d : V) (w : World) (s : S) (y : R (List V)) : Prop := OnPairs d s (fun l => y = (.ok (l.map Prod.fst), s)) ((known d = true → y = (.error (attrX d "keys"), s)) ∧ (¬(known d = true) → y = (.error badShape, s)))
-theorem keysOf_iff {d : V} {w s y} : KeysOf  d w s y ↔ y = keysOf d w s := by
-  unfold KeysOf  keysOf
-  sc
+/-- `d.keys()`. The view of a dict sees what the dict has later on, so it stands for the dict itself; what an object gives is what `in` is asked of. -/
+def viewOf (d : V) : M V := onPairs d (fun _ => return d) (method "keys" d [])
+def ViewOf (d : V) (w : World) (s : S) (y : R V) : Prop := OnPairs d s (fun _ => y = (.ok d, s)) (Method "keys" d [] [] w s y)
+theorem viewOf_iff {d w s y} : ViewOf d w s y ↔ y = viewOf d w s := onPairs_iff (fun _ => Iff.rfl) method_iff
+/-- `d.items()` for a dict, or an object that is asked -/
+def itemsV (d : V) : M V := onPairs d (fun l => return V.list (l.map fun p => Dt.tupleV [p.1, p.2])) (method "items" d [])
+def ItemsV (d : V) (w : World) (s : S) (y : R V) : Prop := OnPairs d s (fun l => y = (.ok (V.list (l.map fun p => Dt.tupleV [p.1, p.2])), s)) (Method "items" d [] [] w s y)
+theorem itemsV_iff {d w s y} : ItemsV d w s y ↔ y = itemsV d w s := onPairs_iff (fun _ => Iff.rfl) method_iff
 /-- `d.items()` -/
 def itemsOf (d : V) : M (List (V × V)) := do
   onPairs d (fun l => return l) (if known d = true then raise (attrX d "items") else raise badShape)
@@ -422,33 +462,29 @@ def ItemsOf  (d : V) (w : World) (s : S) (y : R (List (V × V))) : Prop := OnPai
 theorem itemsOf_iff {d : V} {w s y} : ItemsOf  d w s y ↔ y = itemsOf d w s := by
   unfold ItemsOf  itemsOf
   sc
-def extendAll (d : V) : List (V × V) → M V
-  | [] => return .none
-  | p :: l => do
-    let b ← hasIn p.1 d
-    ifV b (extendAll d l) (do let _ ← setAt d p.1 p.2; extendAll d l)
-def ExtendAll (d : V) (w : World) (y : R V) : List (V × V) → S → Prop
-  | [], s => y = (.ok .none, s)
-  | p :: l, s => Got (HasIn p.1 d w s) y fun b s => IfV b w s y (ExtendAll d w y l) fun s => Got (SetAt d p.1 p.2 w s) y fun _ s => ExtendAll d w y l s
-theorem extendAll_iff {d w y} : ∀ l s, ExtendAll d w y l s ↔ y = extendAll d l w s
-  | [], _ => Iff.rfl
-  | _ :: l, _ => by
-    unfold ExtendAll extendAll; rw [bind_run]
-    exact got_iff (fun _ => hasIn_iff) fun _ _ => ifV_iff (extendAll_iff l) fun _ => by rw [bind_run]; exact got_iff (fun _ => setAt_iff) fun _ _ => extendAll_iff l _
-def extendBy (d : V) (l : List (V × V)) : M V := extendAll d l
-def ExtendBy (d : V) (l : List (V × V)) (w : World) (s : S) (y : R V) : Prop := ExtendAll d w y l s
-theorem extendBy_iff {d l w s y} : ExtendBy d l w s y ↔ y = extendBy d l w s := extendAll_iff _ _
-/-- Each pair of other whose key target does not have is put into target itself, in order; None. -/
-def extendDict (target other : V) : M V := do
-  let _ ← keysOf target
-  let l ← itemsOf other
-  extendBy target l
-def ExtendDictAt (target other : V) (w : World) (s : S) (y : R V) : Prop := Got (KeysOf target w s) y fun _ s =>
-  Got (ItemsOf other w s) y fun l s =>
-  ExtendBy target l w s y
-theorem extendDict_iff {target other : V} {w s y} : ExtendDictAt target other w s y ↔ y = extendDict target other w s := by
-  unfold ExtendDictAt extendDict
-  sc
+/-- One turn: `key, value = x`, and value is put under key unless `key in target_keys`. -/
+def extendOne (target keys x : V) : M V := do
+  let p ← unpack2 x
+  let b ← hasIn p.1 keys
+  ifV b (return .none) (do let _ ← setAt target p.1 p.2; return .none)
+def ExtendOne (target keys x : V) (w : World) (s : S) (y : R V) : Prop := Unpack2 x w s y fun k v s => Got (HasIn k keys w s) y fun b s => IfV b w s y (fun s => y = (.ok .none, s)) fun s => Got (SetAt target k v w s) y fun _ s => y = (.ok .none, s)
+theorem extendOne_iff {t k x w s y} : ExtendOne t k x w s y ↔ y = extendOne t k x w s := by
+  unfold extendOne; rw [bind_run]
+  exact unpack2_iff fun _ _ _ => by rw [bind_run]; exact got_iff (fun _ => hasIn_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => by rw [bind_run]; exact got_iff (fun _ => setAt_iff) fun _ _ => Iff.rfl
+/-- Each pair of other, one at a time, whose key target does not have is put into target itself, in order; None. n is a number of turns for the iterator of an object. -/
+def extendDict (n : Nat) (target other : V) : M V := do
+  let ks ← viewOf target
+  let it ← itemsV other
+  let _ ← forA it (fun x _ => extendOne target ks x) n V.none
+  return .none
+def ExtendDictAt (n : Nat) (target other : V) (w : World) (s : S) (y : R V) : Prop := Got (ViewOf target w s) y fun ks s =>
+  Got (ItemsV other w s) y fun it s =>
+  Got (ForA it (fun x _ s z => ExtendOne target ks x w s z) n V.none w s) y fun _ s =>
+  y = (.ok .none, s)
+theorem extendDict_iff {n : Nat} {target other : V} {w s y} : ExtendDictAt n target other w s y ↔ y = extendDict n target other w s := by
+  unfold extendDict; simp only [bind_run]
+  exact got_iff (fun _ => viewOf_iff) fun _ _ => got_iff (fun _ => itemsV_iff) fun _ _ => got_iff (fun _ => forA_iff fun _ _ _ _ => extendOne_iff) fun _ _ => Iff.rfl
+theorem extendDict_settled (a b : V) : Settled fun n => extendDict n a b := settled fun _ => le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (forA_le fun _ _ => le_refl _) fun _ => le_refl _
 /-- `for key, value in l: ...` of _expand_vars -/
 def expandAll (vars res : V) : List (V × V) → M V
   | [] => return res
@@ -476,9 +512,9 @@ def NewDict (l : List (V × V)) (_ : World) (s : S) (y : R V) : Prop := Fresh (d
 theorem newDict_iff {l w s y} : NewDict l w s y ↔ y = newDict l w s := by
   refine (fresh_iff (w := w) (k := fun r s => (.ok r, s)) fun _ _ => Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
   unfold newDict; rcases fresh (dictV l) w s with ⟨_ | _, _⟩ <;> rfl
-/-- A dict that a function has just made gets a number. -/
-def numbered (v : V) : M V := onSome (pairsOf v) newDict (raise badShape)
-def Numbered (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (pairsOf v) (fun l => NewDict l w s y) (y = (.error badShape, s))
+/-- A dict that `|` has just made gets a number; what an object gave instead goes on as it is. -/
+def numbered (v : V) : M V := onSome (pairsOf v) newDict (return v)
+def Numbered (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (pairsOf v) (fun l => NewDict l w s y) (y = (.ok v, s))
 theorem numbered_iff {v w s y} : Numbered v w s y ↔ y = numbered v w s := onSome_iff (fun _ => newDict_iff) Iff.rfl
 /-- The configuration is put into vars itself, or into a new dict; on Windows a copy has 'lib' as platlibdir. Each path of the scheme goes through expanduser (posix, nt), _subst_vars and normpath into a new dict. -/
 def expandVars (scheme vars : V) : M V := do
