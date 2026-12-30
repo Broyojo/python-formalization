@@ -1,0 +1,76 @@
+diff --git a/Lib/wsgiref/validate.py b/Lib/wsgiref/validate.py
+index cc572e8..b4b0758 100644
+--- a/Lib/wsgiref/validate.py
++++ b/Lib/wsgiref/validate.py
+@@ -298,7 +298,7 @@ def check_environ(environ):
+         % (type(environ), environ))
+ 
+     for key in ['REQUEST_METHOD', 'SERVER_NAME', 'SERVER_PORT',
+-                'wsgi.version', 'wsgi.input', 'wsgi.errors',
++                'wsgi.version', 'wsgi.url_scheme', 'wsgi.input', 'wsgi.errors',
+                 'wsgi.multithread', 'wsgi.multiprocess',
+                 'wsgi.run_once']:
+         assert_(key in environ,
+@@ -341,10 +341,10 @@ def check_environ(environ):
+ 
+     assert_(not environ.get('SCRIPT_NAME')
+             or environ['SCRIPT_NAME'].startswith('/'),
+-        "SCRIPT_NAME doesn't start with /: %r" % environ['SCRIPT_NAME'])
++        "SCRIPT_NAME doesn't start with /: %r" % environ.get('SCRIPT_NAME'))
+     assert_(not environ.get('PATH_INFO')
+             or environ['PATH_INFO'].startswith('/'),
+-        "PATH_INFO doesn't start with /: %r" % environ['PATH_INFO'])
++        "PATH_INFO doesn't start with /: %r" % environ.get('PATH_INFO'))
+     if environ.get('CONTENT_LENGTH'):
+         assert_(int(environ['CONTENT_LENGTH']) >= 0,
+             "Invalid CONTENT_LENGTH: %r" % environ['CONTENT_LENGTH'])
+diff --git a/Lib/test/test_wsgiref.py b/Lib/test/test_wsgiref.py
+index afe0548..a1bd0f7 100644
+--- a/Lib/test/test_wsgiref.py
++++ b/Lib/test/test_wsgiref.py
+@@ -302,6 +302,36 @@ class IntegrationTests(TestCase):
+                          'AssertionError: errors.close() must not be called')
+ 
+     @force_not_colorized
++    def check_validator_environ(self, *missing, **extra):
++        def app(environ, start_response):
++            start_response("200 OK", [('Content-Type', 'text/plain')])
++            return [b"data"]
++        environ = {'QUERY_STRING': ''}
++        setup_testing_defaults(environ)
++        environ.update(extra)
++        for key in missing:
++            del environ[key]
++        result = validator(app)(environ, lambda *args: lambda data: None)
++        try:
++            return list(result)
++        finally:
++            result.close()
++
++    def test_validator_missing_path(self):
++        # PEP 3333 allows omitting a variable that would be empty.
++        self.assertEqual(self.check_validator_environ('SCRIPT_NAME'),
++                         [b"data"])
++        self.assertEqual(
++            self.check_validator_environ('PATH_INFO', SCRIPT_NAME='/app'),
++            [b"data"])
++        with self.assertRaisesRegex(AssertionError,
++                                    'One of SCRIPT_NAME or PATH_INFO'):
++            self.check_validator_environ('SCRIPT_NAME', 'PATH_INFO')
++
++    def test_validator_missing_url_scheme(self):
++        with self.assertRaisesRegex(AssertionError, 'wsgi.url_scheme'):
++            self.check_validator_environ('wsgi.url_scheme')
++
+     def test_bytes_validation(self):
+         def app(e, s):
+             s("200 OK", [
+diff --git a/Misc/NEWS.d/next/Library/2026-12-29-21-40-00.gh-issue-XXXXXX.wSgIpT.rst b/Misc/NEWS.d/next/Library/2026-12-29-21-40-00.gh-issue-XXXXXX.wSgIpT.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-29-21-40-00.gh-issue-XXXXXX.wSgIpT.rst
+@@ -0,0 +1,4 @@
++Fix :func:`wsgiref.validate.validator` raising :exc:`KeyError` if
++``SCRIPT_NAME`` or ``PATH_INFO`` is missing in the environment. One of them
++can be omitted. A missing ``wsgi.url_scheme`` is now reported with an
++:exc:`AssertionError` like the other required keys.

@@ -1,0 +1,67 @@
+diff --git a/Lib/site.py b/Lib/site.py
+index d763168..82f4209 100644
+--- a/Lib/site.py
++++ b/Lib/site.py
+@@ -944,8 +944,8 @@ def register_readline():
+                 # home directory does not exist or is not writable
+                 # https://bugs.python.org/issue19891
+                 pass
+-            except OSError:
+-                if errno.EROFS:
++            except OSError as e:
++                if e.errno == errno.EROFS:
+                     pass  # gh-128066: read-only file system
+                 else:
+                     raise
+diff --git a/Lib/test/test_site.py b/Lib/test/test_site.py
+index 9bc7bc8..dc0d91d 100644
+--- a/Lib/test/test_site.py
++++ b/Lib/test/test_site.py
+@@ -18,6 +18,7 @@ from test.support.venv import VirtualEnvironmentMixin
+ import ast
+ import builtins
+ import contextlib
++import errno
+ import glob
+ import io
+ import json
+@@ -420,6 +421,31 @@ class HelperFunctionsTests(unittest.TestCase):
+             PYTHON_HISTORY=filename)
+         self.assertEqual(rc, 0)
+ 
++    def test_write_history_errors(self):
++        # Only the errors of a history file that cannot be written are ignored.
++        readline = mock.Mock(backend='readline')
++        readline.get_current_history_length.return_value = 0
++        with (EnvironmentVarGuard() as env,
++              import_helper.isolated_modules(),
++              mock.patch('atexit.register') as register):
++            env['PYTHON_BASIC_REPL'] = '1'
++            sys.modules['readline'] = readline
++            sys.modules['rlcompleter'] = mock.Mock()
++            site.register_readline()
++        write_history = register.call_args.args[0]
++
++        for code in errno.ENOENT, errno.EACCES, errno.EROFS:
++            with self.subTest(errno=errno.errorcode[code]):
++                readline.write_history_file.side_effect = OSError(code, 'x')
++                write_history()
++
++        for code in errno.ENOSPC, errno.EIO:
++            with self.subTest(errno=errno.errorcode[code]):
++                readline.write_history_file.side_effect = OSError(code, 'x')
++                with self.assertRaises(OSError) as cm:
++                    write_history()
++                self.assertEqual(cm.exception.errno, code)
++
+     def test_trace(self):
+         message = "bla-bla-bla"
+         for verbose, out in (True, message + "\n"), (False, ""):
+diff --git a/Misc/NEWS.d/next/Library/2026-12-29-21-30-00.gh-issue-XXXXXX.sItEhF.rst b/Misc/NEWS.d/next/Library/2026-12-29-21-30-00.gh-issue-XXXXXX.sItEhF.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-29-21-30-00.gh-issue-XXXXXX.sItEhF.rst
+@@ -0,0 +1,3 @@
++Fix the interactive interpreter silently ignoring every :exc:`OSError`, such
++as a full disk, when it writes the history file at exit. Only the error for a
++read-only file system is ignored now, as intended.
