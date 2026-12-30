@@ -10,10 +10,10 @@ Lib/xml/sax/xmlreader.py	54	56	XMLReader.setEntityResolver	setEntityResolver(sel
 Lib/xml/sax/xmlreader.py	58	60	XMLReader.getErrorHandler	getErrorHandler(self)	modelled	sax-reader	
 Lib/xml/sax/xmlreader.py	62	64	XMLReader.setErrorHandler	setErrorHandler(self, handler)	modelled	sax-reader	
 Lib/xml/sax/xmlreader.py	66	73	XMLReader.setLocale	setLocale(self, locale)	modelled	sax-reader	
-Lib/xml/sax/xmlreader.py	75	77	XMLReader.getFeature	getFeature(self, name)	todo	sax-reader	awaiting re-review: the defects of the last review are mended, see the entry
-Lib/xml/sax/xmlreader.py	79	81	XMLReader.setFeature	setFeature(self, name, state)	todo	sax-reader	awaiting re-review: the defects of the last review are mended, see the entry
-Lib/xml/sax/xmlreader.py	83	85	XMLReader.getProperty	getProperty(self, name)	todo	sax-reader	awaiting re-review: the defects of the last review are mended, see the entry
-Lib/xml/sax/xmlreader.py	87	89	XMLReader.setProperty	setProperty(self, name, value)	todo	sax-reader	awaiting re-review: the defects of the last review are mended, see the entry
+Lib/xml/sax/xmlreader.py	75	77	XMLReader.getFeature	getFeature(self, name)	modelled	sax-reader	
+Lib/xml/sax/xmlreader.py	79	81	XMLReader.setFeature	setFeature(self, name, state)	modelled	sax-reader	
+Lib/xml/sax/xmlreader.py	83	85	XMLReader.getProperty	getProperty(self, name)	modelled	sax-reader	
+Lib/xml/sax/xmlreader.py	87	89	XMLReader.setProperty	setProperty(self, name, value)	modelled	sax-reader	
 Lib/xml/sax/xmlreader.py	111	113	IncrementalParser.__init__	__init__(self, bufsize=2 ** 16)	modelled	sax-reader	
 Lib/xml/sax/xmlreader.py	115	125	IncrementalParser.parse	parse(self, source)	modelled	sax-reader	
 Lib/xml/sax/xmlreader.py	127	134	IncrementalParser.feed	feed(self, data)	modelled	sax-reader	

@@ -9,4 +9,4 @@ Lib/xml/sax/_exceptions.py	68	71	SAXParseException.getColumnNumber	getColumnNumb
 Lib/xml/sax/_exceptions.py	73	75	SAXParseException.getLineNumber	getLineNumber(self)	modelled	sax-exceptions	
 Lib/xml/sax/_exceptions.py	77	79	SAXParseException.getPublicId	getPublicId(self)	modelled	sax-exceptions	
 Lib/xml/sax/_exceptions.py	81	83	SAXParseException.getSystemId	getSystemId(self)	modelled	sax-exceptions	
-Lib/xml/sax/_exceptions.py	85	96	SAXParseException.__str__	__str__(self)	todo	sax-exceptions	awaiting re-review: the defects of the last review are mended, see the entry
+Lib/xml/sax/_exceptions.py	85	96	SAXParseException.__str__	__str__(self)	modelled	sax-exceptions	
