@@ -167,8 +167,8 @@ class Buffered(Word):
         at, w = sys._getframe(1).f_locals, self.w
         s, k, v = at["s"], at["key"], at["value"]
         own = str.__str__(self).encode("latin-1")
-        if self is v and type(k) is Buffered:
-            return memoryview(own)  # the key was asked before
+        if self is v and type(k) is Buffered or self is k and isinstance(v, I.It) and type(v) is not Buffered:
+            return memoryview(own)  # the key was asked before, or an object as value is asked next
         plain_ = lambda x: str.__str__(x).encode("latin-1") if type(x) is Buffered else x
         try:
             r = s.replace(plain_(k), plain_(v))
@@ -257,6 +257,18 @@ def again(w):
 
 def plain(d):
     return type(d) is dict and not any(issubclass(type(x), P.Obj) for p in d.items() for x in p)
+
+
+def refused(self, flags):
+    """An object beside bytes in the replace of __dict_replace: the replace is one call, which raises here"""
+    at = sys._getframe(1).f_locals
+    if all(n in at for n in ("s", "key", "value")) and type(at["s"]) in (bytes, bytearray) and (self is at["key"] or self is at["value"]):
+        self.w.log.append(["replace", [val(at[x]) for x in ("s", "key", "value")], []])
+        self.w.script.append(["exc", [[c.__name__ for c in BufferError.__mro__], ""], []])
+    raise BufferError
+
+
+I.It.__buffer__ = refused
 
 
 def part(w):
