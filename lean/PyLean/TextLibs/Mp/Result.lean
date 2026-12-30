@@ -33,13 +33,14 @@ theorem storeIn_iff {c k v w s y} : StoreIn c k v w s y ↔ y = storeIn c k v w 
 def stepped (v : V) (op : String) (d : Int) : M V := onSome (numOf v) (fun i => return .int (i + d)) (if known v = true then raise badShape else call op [v, .int 1])
 def Stepped (v : V) (op : String) (d : Int) (w : World) (s : S) (y : R V) : Prop := OnSome (numOf v) (fun i => y = (.ok (.int (i + d)), s)) ((known v = true → y = (.error badShape, s)) ∧ (¬known v = true → y = w.ask op [v, .int 1] s))
 theorem stepped_iff {v op d w s y} : Stepped v op d w s y ↔ y = stepped v op d w s := onSome_iff (fun _ => Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
-/-- An exception that stands for a value (excObj) -/
+/-- An exception as a value: a mark of its own, its text and the names of its classes. No list, tuple or other value of a program is written so. -/
+def excV (e : X) : V := V.cons (.meth (cs "exception")) (.cons (.str e.text) (V.list (e.mro.map .str)))
 def namesOf : V → Option (List T) | .nil => some [] | .cons (.str t) r => (namesOf r).map (t :: ·) | _ => none
-def excOf : V → Option X | .cons m (.cons (.str t) .nil) => (match namesOf m with | some (c :: l) => some ⟨c :: l, t⟩ | _ => none) | _ => none
+def excOf : V → Option X | .cons (.meth n) (.cons (.str t) m) => if n = cs "exception" then (match namesOf m with | some (c :: l) => some ⟨c :: l, t⟩ | _ => none) else none | _ => none
 def noExc : X := typeX (cs "exceptions must derive from BaseException")
 /-- `raise v` -/
 def raiseIt (v : V) : M V := match excOf v with | some e => raise e | none => raise noExc
-def RaiseIt (v : V) (_ : World) (s : S) (y : R V) : Prop := (∀ e : X, e.mro ≠ [] → v = excObj e → y = (.error e, s)) ∧ ((∀ e : X, e.mro ≠ [] → v ≠ excObj e) → y = (.error noExc, s))
+def RaiseIt (v : V) (_ : World) (s : S) (y : R V) : Prop := (∀ e : X, e.mro ≠ [] → v = excV e → y = (.error e, s)) ∧ ((∀ e : X, e.mro ≠ [] → v ≠ excV e) → y = (.error noExc, s))
 theorem names_list : ∀ l : List T, namesOf (V.list (l.map .str)) = some l
   | [] => rfl
   | t :: l => by show (namesOf (V.list (l.map .str))).map (t :: ·) = _; rw [names_list l]; rfl
@@ -50,18 +51,21 @@ theorem names_only : ∀ v l, namesOf v = some l → v = V.list (l.map .str)
     cases e : namesOf r with
     | none => rw [e] at h; cases h
     | some q => rw [e] at h; cases h; rw [names_only r q e]; rfl
-theorem excOf_obj (e : X) (h : e.mro ≠ []) : excOf (excObj e) = some e := by
-  show (match namesOf (V.list (e.mro.map .str)) with | some (c :: l) => some (⟨c :: l, e.text⟩ : X) | _ => none) = _
-  rw [names_list]
+theorem excOf_obj (e : X) (h : e.mro ≠ []) : excOf (excV e) = some e := by
+  show (if cs "exception" = cs "exception" then (match namesOf (V.list (e.mro.map .str)) with | some (c :: l) => some (⟨c :: l, e.text⟩ : X) | _ => none) else none) = _
+  rw [if_pos rfl, names_list]
   rcases e with ⟨_ | ⟨c, l⟩, t⟩
   · exact absurd rfl h
   · rfl
-theorem excOf_only {v e} (h : excOf v = some e) : e.mro ≠ [] ∧ v = excObj e := by
+theorem excOf_only {v e} (h : excOf v = some e) : e.mro ≠ [] ∧ v = excV e := by
   unfold excOf at h
   split at h
-  · rename_i m t
+  · rename_i n t m
     split at h
-    · rename_i c l q; cases h; exact ⟨by simp, by rw [names_only m _ q]; rfl⟩
+    · rename_i k
+      split at h
+      · rename_i c l q; cases h; exact ⟨by simp, by rw [names_only m _ q, k]; rfl⟩
+      · cases h
     · cases h
   · cases h
 theorem raiseIt_iff {v w s y} : RaiseIt v w s y ↔ y = raiseIt v w s := by
@@ -71,7 +75,7 @@ theorem raiseIt_iff {v w s y} : RaiseIt v w s y ↔ y = raiseIt v w s := by
     obtain ⟨n, rfl⟩ := excOf_only h
     exact ⟨fun q => q.1 e n rfl, fun q => ⟨fun f m r => by have := excOf_obj f m; rw [← r, h] at this; cases this; exact q, fun k => absurd rfl (k e n)⟩⟩
   | none =>
-    have k : ∀ e : X, e.mro ≠ [] → v ≠ excObj e := fun e m r => by rw [r, excOf_obj e m] at h; cases h
+    have k : ∀ e : X, e.mro ≠ [] → v ≠ excV e := fun e m r => by rw [r, excOf_obj e m] at h; cases h
     exact ⟨fun q => q.2 k, fun q => ⟨fun e m r => absurd r (k e m), fun _ => q⟩⟩
 /-- `self.n` of an ApplyResult or a MapResult, and of an IMapIterator -/
 abbrev res (n : String) : M V := ownA n "ApplyResult"

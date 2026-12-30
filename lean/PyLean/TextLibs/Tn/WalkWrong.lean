@@ -54,6 +54,8 @@ theorem level_wrong3 : ¬LevelLaw (fun a => do let r ← level a; addM r (.int (
 theorem level_wrong4 : ¬LevelLaw (fun a => calm "ZeroDivisionError" (.int 0) (level a)) := level_wrong (.int 0) (tell []) s0 (by decide +kernel)
 /-- `//` rounds to 0. -/
 theorem level_wrong5 : ¬LevelLaw (fun a => do let r ← level a; if a = .int (-3) then return .int 1 else return r) := level_wrong (.int (-3)) (tell []) (tnS [("self.norm", normV [0, 1, 1] 1)]) (by decide +kernel)
+/-- A size far below 0 is a place that count does not have. -/
+theorem level_wrong7 : ¬LevelLaw (fun a => tryX (level a) ["IndexError"] fun _ => raise (rangeX "tuple")) := level_wrong (.int (-2 ^ 64)) (tell []) s0 (by decide +kernel)
 /-- A float is a tab size. -/
 theorem level_wrong6 : ¬LevelLaw (fun a => calm "TypeError" (.int 9) (level a)) := level_wrong .none (tell []) s0 (by decide +kernel)
 def EqualLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, EqualAt a w s (p a w s)

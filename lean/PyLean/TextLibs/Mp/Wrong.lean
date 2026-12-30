@@ -25,7 +25,7 @@ def okI (i : Int) : A := .ok (.int i)
 def two (a b : V) : V := Dt.tupleV [a, b]
 def ab : V := V.list [st "a", st "b"]
 /-- The exception n("m") as a value -/
-def exc (n : String) : V := excObj (builtinX n [] (cs "m"))
+def exc (n : String) : V := excV (builtinX n [] (cs "m"))
 def mpS (l : List (String × V)) : S := have_ (l ++ [("self._pool", .obj 10), ("self._event", .obj 11), ("self._job", .int 5), ("self._cache", .obj 12), ("self._callback", .obj 13), ("self._error_callback", .obj 14), ("self._success", .bool true), ("self._value", V.list [.none, .none, .none, .none]),
   ("self._chunksize", .int 2), ("self._number_left", .int 2), ("self._cond", .obj 15), ("self._items", .obj 16), ("self._index", .int 1), ("self._length", .none), ("self._unsorted", refV 0), ("object 0", dictV [(.int 2, two (.bool true) (st "c"))]), ("job_counter", .obj 17), ("the next object", .int 1)])
 def m0 : S := mpS []
@@ -77,7 +77,7 @@ def ArGetLaw (p : O → M V) : Prop := ∀ (a : O), ∀ w s, Usual w s → ArGet
 theorem arGetLaw : ArGetLaw arGet := fun _ _ _ _ => arGet_iff.2 rfl
 theorem arGet_wrong {p : O → M V} (a : O) (w : World) (s : S) (dif : look nsb (p a w s) ≠ look nsb (arGet a w s)) (u : Usual w s := by usual) : ¬ArGetLaw p := fun L => law_wrong (fun _ _ _ => arGet_iff) nsb w s dif (L a w s u)
 /-- The exception is an answer. -/
-theorem arGet_wrong1 : ¬ArGetLaw (fun a => tryX (arGet a) ["ValueError"] fun e => return excObj e) := arGet_wrong none (tell [okN, yes_]) failed (by decide +kernel)
+theorem arGet_wrong1 : ¬ArGetLaw (fun a => tryX (arGet a) ["ValueError"] fun e => return excV e) := arGet_wrong none (tell [okN, yes_]) failed (by decide +kernel)
 /-- The TimeoutError of Python -/
 theorem arGet_wrong2 : ¬ArGetLaw (fun a => tryX (arGet a) ["TimeoutError"] fun _ => raise (builtinX "TimeoutError" ["OSError"])) := arGet_wrong none (tell [okN, no_]) m0 (by decide +kernel)
 /-- The time is lost. -/
@@ -86,6 +86,8 @@ theorem arGet_wrong3 : ¬ArGetLaw (fun _ => arGet none) := arGet_wrong (some (.i
 theorem arGet_wrong4 : ¬ArGetLaw (fun a => without "self.wait" (arGet a)) := arGet_wrong none (tell [okN, yes_]) m0 (by decide +kernel)
 /-- None before the end -/
 theorem arGet_wrong5 : ¬ArGetLaw (fun a => calm "TimeoutError" .none (arGet a)) := arGet_wrong none (tell [okN, no_]) m0 (by decide +kernel)
+/-- A list of a list of texts and a text is raised as if it were an exception. -/
+theorem arGet_wrong6 : ¬ArGetLaw (fun a => tryX (arGet a) ["TypeError"] fun _ => raise ⟨[cs "a"], cs "b"⟩) := arGet_wrong none (tell [okN, yes_]) (mpS [("self._success", .bool false), ("self._value", V.list [V.list [st "a"], st "b"])]) (by decide +kernel)
 def ArSetLaw (p : V → V → M V) : Prop := ∀ (a : V) (b : V), ∀ w s, Usual w s → ArSetAt a b w s (p a b w s)
 theorem arSetLaw : ArSetLaw arSet := fun _ _ _ _ _ => arSet_iff.2 rfl
 theorem arSet_wrong {p : V → V → M V} (a : V) (b : V) (w : World) (s : S) (dif : look nsb (p a b w s) ≠ look nsb (arSet a b w s)) (u : Usual w s := by usual) : ¬ArSetLaw p := fun L => law_wrong (fun _ _ _ => arSet_iff) nsb w s dif (L a b w s u)
@@ -137,6 +139,8 @@ theorem mrSet_wrong5 : ¬MrSetLaw (fun a b => unsaved "self._pool" (mrSet a b)) 
 theorem mrSet_wrong6 : ¬MrSetLaw (fun a b => unsaved "self._number_left" (mrSet a b)) := mrSet_wrong (.int 1) (two (.bool true) ab) (tell []) m0 (by decide +kernel)
 /-- The callback for a success after a failure -/
 theorem mrSet_wrong7 : ¬MrSetLaw (fun a b => do let f ← ownA "self._callback" "ApplyResult"; seen "self._error_callback" f (mrSet a b)) := mrSet_wrong (.int 1) (two (.bool true) ab) (tell [yes_]) (mpS [("self._number_left", .int 1), ("self._success", .bool false), ("self._value", exc "ValueError")]) (by decide +kernel)
+/-- A piece that is a list of a list of texts and a text is no exception: it is not refused. -/
+theorem mrSet_wrong8 : ¬MrSetLaw (fun a b => if b = two (.bool true) (V.list [V.list [st "a"], st "b"]) then raise noAssign else mrSet a b) := mrSet_wrong (.int 0) (two (.bool true) (V.list [V.list [st "a"], st "b"])) (tell []) m0 (by decide +kernel)
 def ImInitLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, Usual w s → ImInitAt a w s (p a w s)
 theorem imInitLaw : ImInitLaw imInit := fun _ _ _ _ => imInit_iff.2 rfl
 theorem imInit_wrong {p : V → M V} (a : V) (w : World) (s : S) (dif : look nsb (p a w s) ≠ look nsb (imInit a w s)) (u : Usual w s := by usual) : ¬ImInitLaw p := fun L => law_wrong (fun _ _ _ => imInit_iff) nsb w s dif (L a w s u)
@@ -173,7 +177,7 @@ theorem imNext_wrong4 : ¬ImNextLaw (fun a => unsaved "self._pool" (imNext a)) :
 /-- The time is lost. -/
 theorem imNext_wrong5 : ¬ImNextLaw (fun _ => imNext none) := imNext_wrong (some (.int 5)) (tell [okN, errG "IndexError", okN, errG "IndexError"]) m0 (by decide +kernel)
 /-- An exception is an item. -/
-theorem imNext_wrong6 : ¬ImNextLaw (fun a => tryX (imNext a) ["ValueError"] fun e => return excObj e) := imNext_wrong none (tell [okN, okV (two (.bool false) (exc "ValueError"))]) m0 (by decide +kernel)
+theorem imNext_wrong6 : ¬ImNextLaw (fun a => tryX (imNext a) ["ValueError"] fun e => return excV e) := imNext_wrong none (tell [okN, okV (two (.bool false) (exc "ValueError"))]) m0 (by decide +kernel)
 /-- The TimeoutError of Python -/
 theorem imNext_wrong7 : ¬ImNextLaw (fun a => tryX (imNext a) ["TimeoutError"] fun _ => raise (builtinX "TimeoutError" ["OSError"])) := imNext_wrong none (tell [okN, errG "IndexError", okN, errG "IndexError"]) m0 (by decide +kernel)
 def ImSetLaw (p : Nat → V → V → M V) : Prop := ∀ (a : V) (b : V), (∀ n w s, Usual w s → ImSetAt n a b w s (p n a b w s)) ∧ Settled fun n => p n a b

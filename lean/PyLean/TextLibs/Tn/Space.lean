@@ -110,8 +110,6 @@ theorem longest_iff {w s y} : LongestAt w s y ↔ y = longest w s := by
   unfold LongestAt longest; rw [bind_run]
   exact own_iff fun _ => onSome_iff (fun p => ⟨fun q => q _ (by omega) (by omega) (by omega), fun q m a b c => by rw [show m = max ((p.1.length : Int) - 1) p.2 by omega]; exact q⟩) Iff.rfl
 def zeroDiv : X := builtinX "ZeroDivisionError" ["ArithmeticError"] (cs "division by zero")
-/-- The numbers of `range(a, b)` -/
-def range (a b : Int) : List Int := (List.range (b - a).toNat).map fun (i : Nat) => a + (i : Int)
 /-- The number that range() takes: that of an int, or of the __index__ of an object -/
 def toIndex (v : V) : M Int := onSome (numOf v) (fun i => return i) (if known v = true then raise (noIndex v) else do let r ← call "index" [v]; onSome (numOf r) (fun i => return i) (raise badShape))
 def ToIndex (v : V) (w : World) (s : S) (y : R Int) : Prop := OnSome (numOf v) (fun i => y = (.ok i, s)) ((known v = true → y = (.error (noIndex v), s)) ∧ (¬known v = true → On (w.ask "index" [v] s) y fun r s => OnSome (numOf r) (fun i => y = (.ok i, s)) (y = (.error badShape, s))))
@@ -125,13 +123,15 @@ theorem placeOf_iff {c i r} : PlaceOf c i r ↔ r = placeOf c i := by
   · split
     · exact ⟨fun q => q.2.1 (by omega) ‹_›, fun q => ⟨fun _ => by omega, fun _ _ => q, fun _ => by omega⟩⟩
     · exact ⟨fun q => q.2.2 (by omega), fun q => ⟨fun _ => by omega, fun _ _ => by omega, fun _ => q⟩⟩
-/-- il and the sum of `i//tabsize * count[i]` over the numbers of l, with `//` that rounds down; the first division by 0, or place that count does not have, ends it. -/
-def sumBy (c : List Int) (ts : Int) : List Int → Int → M Int
-  | [], il => return il
-  | i :: l, il => if ts = 0 then raise zeroDiv else onSome (placeOf c i) (fun x => sumBy c ts l (il + i.fdiv ts * x)) (raise (rangeX "tuple"))
-def SumBy (c : List Int) (ts : Int) (y : R Int) : List Int → Int → S → Prop
-  | [], il, s => y = (.ok il, s)
-  | i :: l, il, s => (ts = 0 → y = (.error zeroDiv, s)) ∧ (¬ts = 0 → ∀ r, PlaceOf c i r → OnSome r (fun x => ∀ q m : Int, i = ts * q + m → (0 < ts → 0 ≤ m ∧ m < ts) → (ts < 0 → ts < m ∧ m ≤ 0) → SumBy c ts y l (il + q * x) s) (y = (.error (rangeX "tuple"), s)))
+/-- The IndexError for a place below -2 ** 63 (PyNumber_AsSsize_t) -/
+def farPlace : X := builtinX "IndexError" ["LookupError"] (cs "cannot fit 'int' into an index-sized integer")
+/-- il and the sum of `i//tabsize * count[i]` over the n numbers from i on, with `//` that rounds down; the first division by 0, place that is no index, or place that count does not have, ends it. The numbers are below the length of count. -/
+def sumBy (c : List Int) (ts : Int) : Nat → Int → Int → M Int
+  | 0, _, il => return il
+  | n + 1, i, il => if ts = 0 then raise zeroDiv else if i < -2 ^ 63 then raise farPlace else onSome (placeOf c i) (fun x => sumBy c ts n (i + 1) (il + i.fdiv ts * x)) (raise (rangeX "tuple"))
+def SumBy (c : List Int) (ts : Int) (y : R Int) : Nat → Int → Int → S → Prop
+  | 0, _, il, s => y = (.ok il, s)
+  | n + 1, i, il, s => (ts = 0 → y = (.error zeroDiv, s)) ∧ (¬ts = 0 → (i < -2 ^ 63 → y = (.error farPlace, s)) ∧ (¬i < -2 ^ 63 → ∀ r, PlaceOf c i r → OnSome r (fun x => ∀ q m : Int, i = ts * q + m → (0 < ts → 0 ≤ m ∧ m < ts) → (ts < 0 → ts < m ∧ m ≤ 0) → SumBy c ts y n (i + 1) (il + q * x) s) (y = (.error (rangeX "tuple"), s))))
 theorem fdiv_of {i ts q m : Int} (z : ¬ts = 0) (e : i = ts * q + m) (h1 : 0 < ts → 0 ≤ m ∧ m < ts) (h2 : ts < 0 → ts < m ∧ m ≤ 0) : q = i.fdiv ts := by
   rcases Int.lt_or_gt_of_ne z with n | p
   · have := h2 n
@@ -140,14 +140,16 @@ theorem fdiv_of {i ts q m : Int} (z : ¬ts = 0) (e : i = ts * q + m) (h1 : 0 < t
   · have := h1 p
     rw [Int.fdiv_eq_ediv_of_nonneg _ (by omega)]
     exact ((Int.ediv_eq_iff_of_pos p).2 ⟨by rw [e, Int.mul_comm]; omega, by rw [e, Int.mul_comm]; omega⟩).symm
-theorem sumBy_iff {c ts w y} : ∀ l il s, SumBy c ts y l il s ↔ y = sumBy c ts l il w s
-  | [], _, _ => Iff.rfl
-  | i :: l, il, s => by
+theorem sumBy_iff {c ts w y} : ∀ n i il s, SumBy c ts y n i il s ↔ y = sumBy c ts n i il w s
+  | 0, _, _, _ => Iff.rfl
+  | n + 1, i, il, s => by
     unfold SumBy sumBy; rw [ite_run]
     refine if_iff2 (fun _ => Iff.rfl) fun z => ?_
+    rw [ite_run]
+    refine if_iff Iff.rfl ?_
     simp only [placeOf_iff, forall_eq]
     refine onSome_iff (fun x => ?_) Iff.rfl
-    rw [← sumBy_iff l _ s]
+    rw [← sumBy_iff n _ _ s]
     refine ⟨fun q => q (i.fdiv ts) (i.fmod ts) (Int.mul_fdiv_add_fmod i ts).symm (fun p => ⟨Int.fmod_nonneg_of_pos _ p, Int.fmod_lt_of_pos _ p⟩) (fun p => ?_), fun q a m e h1 h2 => by rw [fdiv_of z e h1 h2]; exact q⟩
     have := Int.neg_fmod_neg i ts
     have a := Int.fmod_nonneg_of_pos (-i) (show 0 < -ts by omega); have b := Int.fmod_lt_of_pos (-i) (show 0 < -ts by omega)
@@ -160,17 +162,17 @@ def level (tabsize : V) : M V := do
   let v ← ownA "self.norm" "Whitespace"
   onSome (normOf v) (fun p => do
     let ts ← sizeOf tabsize
-    let il ← sumBy p.1 ts (range ts p.1.length) 0
+    let il ← sumBy p.1 ts ((p.1.length : Int) - ts).toNat ts 0
     let t ← ownA "self.nt" "Whitespace"
     onSome (numOf t) (fun nt => return .int (p.2 + ts * (il + nt))) (raise badShape)) (raise badShape)
 /-- `trailing + tabsize * (il + nt)`, where il is the sum of `i//tabsize * count[i]` for i from tabsize up to the length of count, which leaves out what is 0 for a tabsize above 0 -/
 def LevelAt (tabsize : V) (w : World) (s : S) (y : R V) : Prop := Own s "self.norm" "Whitespace" y fun v => OnSome (normOf v) (fun p => Got (SizeOf tabsize w s) y fun ts s =>
-  Got (fun z => SumBy p.1 ts z ((List.range ((p.1.length : Int) - ts).toNat).map fun (i : Nat) => ts + (i : Int)) 0 s) y fun il s => Own s "self.nt" "Whitespace" y fun t => OnSome (numOf t) (fun nt => y = (.ok (.int (p.2 + ts * (il + nt))), s)) (y = (.error badShape, s))) (y = (.error badShape, s))
+  Got (fun z => SumBy p.1 ts z ((p.1.length : Int) - ts).toNat ts 0 s) y fun il s => Own s "self.nt" "Whitespace" y fun t => OnSome (numOf t) (fun nt => y = (.ok (.int (p.2 + ts * (il + nt))), s)) (y = (.error badShape, s))) (y = (.error badShape, s))
 theorem level_iff {v w s y} : LevelAt v w s y ↔ y = level v w s := by
   unfold LevelAt level; rw [bind_run]
   refine own_iff fun _ => onSome_iff (fun p => ?_) Iff.rfl
   simp only [bind_run]
-  exact got_iff (fun _ => sizeOf_iff) fun _ _ => got_iff (fun _ => sumBy_iff _ _ _) fun _ _ => own_iff fun _ => onSome_iff (fun _ => Iff.rfl) Iff.rfl
+  exact got_iff (fun _ => sizeOf_iff) fun _ _ => got_iff (fun _ => sumBy_iff _ _ _ _) fun _ _ => own_iff fun _ => onSome_iff (fun _ => Iff.rfl) Iff.rfl
 /-- `self.norm == other.norm`, as it is -/
 def equal (other : V) : M V := do
   let a ← ownA "self.norm" "Whitespace"

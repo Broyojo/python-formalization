@@ -63,10 +63,10 @@ theorem key_wrong5 : ¬L2 StartPrefixAt (fun p u => do let r ← startPrefix p u
   no2 startPrefix_iff (st "n") five attrsX (tell []) ((genS).put [(cs "object 0", dictV [(.int 5, st "p")])]) (by decide +kernel)
 /-- An entity key with the hash of a newline is not asked for its ==; and its True is not looked at. -/
 def markS : S := e0.put [(hashSlot 9, st "\n"), (textSlot 9, st "x")]
-theorem key_wrong6 : ¬EntLaw QuoteEAt (fun n d e => blind (hashSlot 9) (quoteA n d e)) := fun L =>
-  no0 (At := QuoteEAt 5 (dictV [(.obj 9, st "y")]) (st "\n")) (m := quoteA 5 (st "\n") (some (dictV [(.obj 9, st "y")]))) quoteE_iff [] (tell [yes_]) markS (by decide +kernel) ((L (st "\n") (some (dictV [(.obj 9, st "y")])) _ (arg_iff.2 rfl)).1 5)
-theorem key_wrong7 : ¬EntLaw QuoteEAt (fun n d e => instead "\"\n\"" "\"&#10;\"" (quoteA n d e)) := fun L =>
-  no0 (At := QuoteEAt 5 (dictV [(.obj 9, st "y")]) (st "\n")) (m := quoteA 5 (st "\n") (some (dictV [(.obj 9, st "y")]))) quoteE_iff [] (tell [yes_]) markS (by decide +kernel) ((L (st "\n") (some (dictV [(.obj 9, st "y")])) _ (arg_iff.2 rfl)).1 5)
+theorem key_wrong6 : ¬QuoteLaw (fun n d e => blind (hashSlot 9) (quoteA n d e)) := quo_no (st "
+") (some (dictV [(.obj 9, st "y")])) [yes_] markS (by decide +kernel)
+theorem key_wrong7 : ¬QuoteLaw (fun n d e => instead "\"\n\"" "\"&#10;\"" (quoteA n d e)) := quo_no (st "
+") (some (dictV [(.obj 9, st "y")])) [yes_] markS (by decide +kernel)
 
 /-- The message for a float as the local name names a dict. -/
 theorem key_wrong8 : ¬L1 QnameAt (fun v => if v = Dt.tupleV [st "u", five] then raise (typeX (cs "can only concatenate str (not \"dict\") to str")) else qname v) :=
@@ -121,7 +121,7 @@ theorem flt_wrong6 : ¬L1 CharactersAt (fun v => asDict (characters v)) := cha_w
 theorem flt_wrong7 : ¬L1 WhitespaceAt (fun v => asDict (whitespace v)) := whi_wrong five [] (by decide +kernel)
 theorem flt_wrong8 : ¬EntLaw EscapeEAt (fun n d e => asDict (escapeA n d e)) := esc_wrong five none [] (by decide +kernel)
 theorem flt_wrong9 : ¬EntLaw UnescapeEAt (fun n d e => asDict (unescapeA n d e)) := une_wrong five none [] (by decide +kernel)
-theorem flt_wrong10 : ¬EntLaw QuoteEAt (fun n d e => asDict (quoteA n d e)) := quo_wrong five none [] (by decide +kernel)
+theorem flt_wrong10 : ¬QuoteLaw (fun n d e => asDict (quoteA n d e)) := quo_wrong five none [] (by decide +kernel)
 theorem flt_wrong11 : ¬DictReplaceLaw (fun n t d => asDict (dictReplace n t d)) := dre_wrong five (ents [("a", "b")]) [] (by decide +kernel)
 /-- A nan finds another one by its bits, or does not find itself. -/
 theorem nan_wrong1 : ¬L1 QnameAt (fun v => if v = Dt.tupleV [nanV 1, st "a"] then return st "p:a" else qname v) :=
@@ -149,13 +149,13 @@ theorem buf_wrong2 : ¬DictReplaceLaw (fun n t d => seen "buffer of 9" (.bool tr
 def ownText (m : M V) : M V := tryX m ["TypeError"] fun _ => raise (typeX (cs "data must be a string"))
 /-- Object 7 is replaced six times, and v is the last answer. -/
 def six (v : V) : List A := [.ok (.obj 7), .ok (.obj 7), .ok (.obj 7), .ok (.obj 7), .ok (.obj 7), .ok v]
-theorem ans_wrong1 : ¬EntLaw QuoteEAt (fun n d e => ownText (quoteA n d e)) := quo_wrong (.obj 7) none (six five) (by decide +kernel)
+theorem ans_wrong1 : ¬QuoteLaw (fun n d e => ownText (quoteA n d e)) := quo_wrong (.obj 7) none (six five) (by decide +kernel)
 /-- A list or a dict as the last answer is refused. -/
 def refused (m : M V) : M V := do let r ← m; if r = st "\"{}\"" ∨ r = st "\"[]\"" then raise (typeX (cs "data must be a string")) else return r
-theorem ans_wrong2 : ¬EntLaw QuoteEAt (fun n d e => refused (quoteA n d e)) := quo_wrong (.obj 7) none (six (dictV [])) (by decide +kernel)
-theorem ans_wrong3 : ¬EntLaw QuoteEAt (fun n d e => refused (quoteA n d e)) := quo_wrong (.obj 7) none (six V.nil) (by decide +kernel)
+theorem ans_wrong2 : ¬QuoteLaw (fun n d e => refused (quoteA n d e)) := quo_wrong (.obj 7) none (six (dictV [])) (by decide +kernel)
+theorem ans_wrong3 : ¬QuoteLaw (fun n d e => refused (quoteA n d e)) := quo_wrong (.obj 7) none (six V.nil) (by decide +kernel)
 /-- The '"' in a list is not seen. -/
-theorem ans_wrong4 : ¬EntLaw QuoteEAt (fun n d e => do let r ← quoteA n d e; if r = st "'['\"']'" then return st "\"['\"']\"" else return r) := quo_wrong (.obj 7) none (six (V.list [st "\""])) (by decide +kernel)
+theorem ans_wrong4 : ¬QuoteLaw (fun n d e => do let r ← quoteA n d e; if r = st "'['\"']'" then return st "\"['\"']\"" else return r) := quo_wrong (.obj 7) none (six (V.list [st "\""])) (by decide +kernel)
 theorem ans_wrong5 : ¬StartLaw (fun n k a => ownText (startElement n k a)) := sel_wrong (dictV [(st "k", .obj 7)]) (genS) ([okN, okN] ++ six five) (by decide +kernel)
 theorem ans_wrong6 : ¬StartLaw (fun n k a => relog "call" (fun c => if c.args = [.obj 1, st " k=\"{}\""] then { c with args := [.obj 1, st " k=\"\""] } else c) (startElement n k a)) := sel_wrong (dictV [(st "k", .obj 7)]) (genS) ([okN, okN] ++ six (dictV [])) (by decide +kernel)
 /-- As the uri of a prefix -/

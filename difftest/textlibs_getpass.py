@@ -93,6 +93,8 @@ class Shown(str):
 
 
 NOW = [None]
+# bugs/bytesobj-seq-repeat-specialized-overflow-message.yaml: the text changes when the instruction is specialized
+FAR, FAR_LATER = "cannot fit 'int' into an index-sized integer", "Python int too large to convert to C ssize_t"
 WORDS = ["Password: ", "", "a", "\xe9", "\u4e2d", "a b", "P\n", "\x00", "\ud800", "x" * 40]
 KEYS = ["a", "b", " ", "\xe9", "", "\n", "\r", *USUAL.values(), "\x00", "ab", "\r\n", "\U00010400"]
 
@@ -277,7 +279,7 @@ def gen_case(rng):
             a = [some(w), echo(w), characters(w)]
             maybe(prompt=prompt)
         elif op == "refresh_display":
-            maybe(prev_len=lambda w: w.rng.choice([None, 0, 1, n + 1, 7, True, -1, -50]) if w.rng.random() < .8 else w.rng.choice([1.0, 2.5, float("nan"), "", "ab", [], [1], (), (1,), b"", b"a", bytearray(b"a"), {}]))
+            maybe(prev_len=lambda w: w.rng.choice([None, 0, 1, n + 1, 7, True, -1, -50]) if w.rng.random() < .9 else w.rng.choice([2 ** 63, 2 ** 64, 2 ** 63 - len(getattr(e, "prompt", "")), -2 ** 63, -2 ** 63 - 1, -2 ** 70]) if w.rng.random() < .8 else w.rng.choice([1.0, 2.5, float("nan"), "", "ab", [], [1], (), (1,), b"", b"a", bytearray(b"a"), {}]))
         elif op in ("insert_char", "is_eol", "is_eof", "handle"):
             a = [key(w) if r.random() < .8 else some(w)]
             if op == "is_eol":
@@ -343,7 +345,7 @@ def gen_case(rng):
             missing = [val(y.args[0])]
         if y.__cause__ is not None and op == "getuser":
             cause = [[[k.__name__ for k in type(y.__cause__).__mro__], val(str(y.__cause__))]]
-        res = ["exc", [k.__name__ for k in type(y).__mro__], "" if missing else val(str(y))]
+        res = ["exc", [k.__name__ for k in type(y).__mro__], "" if missing else val(FAR if type(y) is OverflowError and str(y) == FAR_LATER else str(y))]
         SEEN["%s %s" % (op, type(y).__name__)] += 1
     finally:
         sys.set_int_max_str_digits(0)

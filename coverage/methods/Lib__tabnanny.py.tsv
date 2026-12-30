@@ -8,7 +8,7 @@ Lib/tabnanny.py	65	66	NannyNag.get_line	get_line(self)	modelled	tabnanny-check
 Lib/tabnanny.py	68	131	check	check(file)	modelled	tabnanny-check	
 Lib/tabnanny.py	156	177	Whitespace.__init__	__init__(self, ws)	modelled	tabnanny-whitespace	
 Lib/tabnanny.py	181	183	Whitespace.longest_run_of_spaces	longest_run_of_spaces(self)	modelled	tabnanny-whitespace	
-Lib/tabnanny.py	185	204	Whitespace.indent_level	indent_level(self, tabsize)	todo		withdrawn: The law is false below -2**63: PlaceOf gives 'tuple index out of range' where 3.15.2 has IndexError 'cannot fit 'int' into an index-sized integer' (run: tabsize -2**63-1 and -2**64, count empty or not); no limit names it and the generator has 2**64 but no such negative. A function with the first text for every negative size passes, the real one fails. Give the second IndexError below -2**63, or write the limit; the rest (sum by quotient and remainder, 0, negative places, float) is right; entries were tabnanny-whitespace
+Lib/tabnanny.py	185	204	Whitespace.indent_level	indent_level(self, tabsize)	todo	tabnanny-whitespace	awaiting re-review: below -2**63 it is the IndexError of an index that does not fit; tested
 Lib/tabnanny.py	208	209	Whitespace.equal	equal(self, other)	modelled	tabnanny-whitespace	
 Lib/tabnanny.py	215	224	Whitespace.not_equal_witness	not_equal_witness(self, other)	modelled	tabnanny-whitespace	
 Lib/tabnanny.py	239	250	Whitespace.less	less(self, other)	modelled	tabnanny-whitespace	

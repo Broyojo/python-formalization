@@ -20,10 +20,14 @@ def DictReplaceLaw (p : Nat → V → V → M V) : Prop := ∀ t d, Loops (fun n
 def escapeA (n : Nat) (d : V) (e : O) : M V := escapeE n (dflt e (dictV [])) d
 def unescapeA (n : Nat) (d : V) (e : O) : M V := unescapeE n (dflt e (dictV [])) d
 def quoteA (n : Nat) (d : V) (e : O) : M V := quoteE n (dflt e (dictV [])) d
+/-- The replace of an object gives no dict in which a key is an object with the hash of a text and an == of its own. -/
+def PlainKeys (w : World) : Prop := ∀ c s r, c.fn = cs "replace" → (w.run c s).1 = .ok r → ∀ l, pairsOf r = some l → ∀ p ∈ l, ∀ n, p.1 = .obj n → (w.run c s).2 (hashSlot n) = none
+/-- quoteattr(data, entities={}), for such a world -/
+def QuoteLaw (p : Nat → V → O → M V) : Prop := ∀ d e e', Arg e (dictV []) e' → (∀ n w s, PlainKeys w → QuoteEAt n e' d w s (p n d e w s)) ∧ Settled fun n => p n d e
 /-- In the order of the file: __dict_replace, escape, unescape, quoteattr -/
-def EscapeHere : Prop := DictReplaceLaw dictReplace ∧ EntLaw EscapeEAt escapeA ∧ EntLaw UnescapeEAt unescapeA ∧ EntLaw QuoteEAt quoteA
+def EscapeHere : Prop := DictReplaceLaw dictReplace ∧ EntLaw EscapeEAt escapeA ∧ EntLaw UnescapeEAt unescapeA ∧ QuoteLaw quoteA
 theorem escapeHere : EscapeHere := ⟨fun _ _ => ⟨fun _ _ _ => dictReplace_iff.2 rfl, settled fun _ => dictReplace_le⟩, fun _ _ _ a => ⟨fun _ _ _ => by rw [arg_iff.1 a]; exact escapeE_iff.2 rfl, settled fun _ => escapeE_le⟩,
-  fun _ _ _ a => ⟨fun _ _ _ => by rw [arg_iff.1 a]; exact unescapeE_iff.2 rfl, settled fun _ => unescapeE_le⟩, fun _ _ _ a => ⟨fun _ _ _ => by rw [arg_iff.1 a]; exact quoteE_iff.2 rfl, settled fun _ => quoteE_le⟩⟩
+  fun _ _ _ a => ⟨fun _ _ _ => by rw [arg_iff.1 a]; exact unescapeE_iff.2 rfl, settled fun _ => unescapeE_le⟩, fun _ _ _ a => ⟨fun _ _ _ _ => by rw [arg_iff.1 a]; exact quoteE_iff.2 rfl, settled fun _ => quoteE_le⟩⟩
 /-- _gettextwriter, and what a call of the functions gives that it makes itself: _wrapper.__getattr__(name) is getattr(out, name), the close of a _wrapper gives None, and the writable of a buffer True. -/
 def WrapLaw (p : V → V → M V) : Prop := ∀ o n w s, p o n w s = w.ask "getattr" [o, n] s
 def GivesAt (v : V) (p : M V) : Prop := ∀ w s, p w s = (.ok v, s)
@@ -84,19 +88,34 @@ theorem une_wrong2 : ¬EntLaw UnescapeEAt (fun n d _ => unescapeA n d none) := u
 theorem une_wrong3 : ¬EntLaw UnescapeEAt (fun n d e => do extra n (dflt e (dictV [])) (← unescapeA n d none)) := une_wrong (st "&amp;#10;") (some (ents [("&#10;", "\n")])) [] (by decide +kernel)
 /-- &quot; is known without entities. -/
 theorem une_wrong4 : ¬EntLaw UnescapeEAt (fun n d e => do unescapeA n (← replaceAny d (st "&quot;") (st "\"")) e) := une_wrong (st "&quot;") none [] (by decide +kernel)
-theorem quo_wrong {p} (d e l) (h : look [] (p 5 d e (tell l) e0) ≠ look [] (quoteA 5 d e (tell l) e0)) : ¬EntLaw QuoteEAt p := ent_wrong quoteE_iff d e l h
+/-- No answer of the script is a dict with an object as a key. -/
+def plainAll (l : List A) : Bool := l.all fun a => match a with | .ok r => (match pairsOf r with | some q => q.all fun p => !isObj p.1 | none => true) | .error _ => true
+theorem plain_tell {l : List A} (h : plainAll l = true) : PlainKeys (tell l) := by
+  intro c s r _ e q hq p hp n hn
+  have e : l.getD s.log.length (.ok .none) = .ok r := e
+  by_cases k : s.log.length < l.length
+  · have m : (.ok r : A) ∈ l := by rw [← e, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem k]; exact List.getElem_mem k
+    have a := List.all_eq_true.1 h _ m
+    simp only [hq, List.all_eq_true] at a
+    have b := a p hp
+    rw [hn] at b; cases b
+  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at e
+    cases e; cases hq
+theorem quo_no {p : Nat → V → O → M V} (d e l) (s : S) (h : look [] (p 5 d e (tell l) s) ≠ look [] (quoteA 5 d e (tell l) s)) (u : plainAll l = true := by decide +kernel) : ¬QuoteLaw p := fun L =>
+  law_wrong (At := QuoteEAt 5 (dflt e (dictV [])) d) (p := p 5 d e) (m := quoteA 5 d e) (fun _ _ _ => quoteE_iff) [] (tell l) s h ((L d e _ (arg_iff.2 rfl)).1 5 _ _ (plain_tell u))
+theorem quo_wrong {p} (d e l) (h : look [] (p 5 d e (tell l) e0) ≠ look [] (quoteA 5 d e (tell l) e0)) (u : plainAll l = true := by decide +kernel) : ¬QuoteLaw p := quo_no d e l e0 h u
 /-- Always in " -/
-theorem quo_wrong1 : ¬EntLaw QuoteEAt (fun n d e => do wrapS [34] (← replaceV 34 (cs "&quot;") (← escapeE n (← withThree (dflt e (dictV []))) d)) [34]) := quo_wrong (st "\"") none [] (by decide +kernel)
+theorem quo_wrong1 : ¬QuoteLaw (fun n d e => do wrapS [34] (← replaceV 34 (cs "&quot;") (← escapeE n (← withThree (dflt e (dictV []))) d)) [34]) := quo_wrong (st "\"") none [] (by decide +kernel)
 /-- A newline stays. -/
-theorem quo_wrong2 : ¬EntLaw QuoteEAt (fun n d e => do let r ← quoteA n d e; if r = st "\"&#10;\"" then return st "\"\n\"" else return r) := quo_wrong (st "\n") none [] (by decide +kernel)
+theorem quo_wrong2 : ¬QuoteLaw (fun n d e => do let r ← quoteA n d e; if r = st "\"&#10;\"" then return st "\"\n\"" else return r) := quo_wrong (st "\n") none [] (by decide +kernel)
 /-- The entities of the caller win for \n. -/
-theorem quo_wrong3 : ¬EntLaw QuoteEAt (fun n d e => quoteA n d (match e with | some e => if e = ents [("\n", "x")] then some (ents [("\n", "x"), ("&#10;", "x")]) else some e | none => none)) := quo_wrong (st "\n") (some (ents [("\n", "x")])) [] (by decide +kernel)
+theorem quo_wrong3 : ¬QuoteLaw (fun n d e => quoteA n d (match e with | some e => if e = ents [("\n", "x")] then some (ents [("\n", "x"), ("&#10;", "x")]) else some e | none => none)) := quo_wrong (st "\n") (some (ents [("\n", "x")])) [] (by decide +kernel)
 /-- The entities are dropped. -/
-theorem quo_wrong4 : ¬EntLaw QuoteEAt (fun n d _ => quoteA n d none) := quo_wrong (st "a") (some (ents [("a", "b")])) [] (by decide +kernel)
+theorem quo_wrong4 : ¬QuoteLaw (fun n d _ => quoteA n d none) := quo_wrong (st "a") (some (ents [("a", "b")])) [] (by decide +kernel)
 /-- With both quotes, ' becomes the entity. -/
-theorem quo_wrong5 : ¬EntLaw QuoteEAt (fun n d e => do let r ← quoteA n d e; if r = st "\"&quot;'\"" then return st "'\"&apos;'" else return r) := quo_wrong (st "\"'") none [] (by decide +kernel)
+theorem quo_wrong5 : ¬QuoteLaw (fun n d e => do let r ← quoteA n d e; if r = st "\"&quot;'\"" then return st "'\"&apos;'" else return r) := quo_wrong (st "\"'") none [] (by decide +kernel)
 /-- None as the entities is no mapping to add to: it is taken as none given. -/
-theorem quo_wrong6 : ¬EntLaw QuoteEAt (fun n d e => quoteA n d (if e = some .none then none else e)) := quo_wrong (st "a") (some .none) [] (by decide +kernel)
+theorem quo_wrong6 : ¬QuoteLaw (fun n d e => quoteA n d (if e = some .none then none else e)) := quo_wrong (st "a") (some .none) [] (by decide +kernel)
 
 /-! ### _gettextwriter -/
 theorem gtw_wrong {p : V → V → M V} (o l) (h : look [] (p o (st "utf-8") (tell l) e0) ≠ look [] (textWriter o (st "utf-8") (tell l) e0)) : ¬L2 TextWriterAt p := no2 (At := TextWriterAt) textWriter_iff o (st "utf-8") [] _ _ h

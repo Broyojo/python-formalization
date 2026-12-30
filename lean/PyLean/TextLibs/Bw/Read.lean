@@ -219,10 +219,12 @@ theorem readModEx_iff {module : V} {path0 : O} {w s y} : ReadModExAt module path
 def noModule (name : V) (r : T) : M V := fun _ s => (.error (builtinX "ModuleNotFoundError" ["ImportError"] (cs "no module named " ++ r)), s.put [(cs "raised.name", name)])
 def NoModule (name : V) (r : T) (_ : World) (s : S) (y : R V) : Prop := y = (.error (builtinX "ModuleNotFoundError" ["ImportError"] (cs "no module named " ++ r)), told [("raised.name", name)] s)
 theorem noModule_iff {a r w s y} : NoModule a r w s y ↔ y = noModule a r w s := Iff.rfl
+/-- What bytes and a bytearray say to a text as the argument of their rfind (parse_args_finds_byte, Objects/bytes_methods.c:403-416) -/
+def noByteX : X := typeX (cs "argument should be integer or bytes-like object, not 'str'")
 /-- `module.rfind('.')` with `module[:i]` and `module[i+1:]` for a text, or an instance of a subclass of str -/
-def parted (v : V) : M (Option (T × T)) := fun w s => onSome (textOf (keyText s v)) (fun t => return lastDot t) (if known v = true ∧ rawOf v = none then raise (attrX v "rfind") else raise badShape) w s
-def Parted (v : V) (_ : World) (s : S) (y : R (Option (T × T))) : Prop := OnSome (textOf (keyText s v)) (fun t => ∀ r, LastDot t r → y = (.ok r, s)) ((known v = true ∧ rawOf v = none → y = (.error (attrX v "rfind"), s)) ∧ (¬(known v = true ∧ rawOf v = none) → y = (.error badShape, s)))
-theorem parted_iff {v w s y} : Parted v w s y ↔ y = parted v w s := onSome_iff (fun _ => by simp only [lastDot_iff, forall_eq]; exact Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
+def parted (v : V) : M (Option (T × T)) := fun w s => onSome (textOf (keyText s v)) (fun t => return lastDot t) (if (rawOf v).isSome = true then raise noByteX else if known v = true then raise (attrX v "rfind") else raise badShape) w s
+def Parted (v : V) (_ : World) (s : S) (y : R (Option (T × T))) : Prop := OnSome (textOf (keyText s v)) (fun t => ∀ r, LastDot t r → y = (.ok r, s)) (((rawOf v).isSome = true → y = (.error noByteX, s)) ∧ (¬(rawOf v).isSome = true → (known v = true → y = (.error (attrX v "rfind"), s)) ∧ (¬known v = true → y = (.error badShape, s))))
+theorem parted_iff {v w s y} : Parted v w s y ↔ y = parted v w s := onSome_iff (fun _ => by simp only [lastDot_iff, forall_eq]; exact Iff.rfl) (by simp only [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl))
 /-- The dotted name of the package t in the package inp -/
 def inPack (inp : V) (t : T) : M (T) := do
   if inp = .none then return t else (do let a ← strN inp; return a ++ 46 :: t)

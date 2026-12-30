@@ -33,7 +33,16 @@ CLASSES = {n: FIRST[n] for n in ("ApplyResult", "MapResult", "IMapIterator", "IM
 
 
 def val(x):
-    return {"m": "self"} if isinstance(x, tuple(CLASSES.values())) else old_val(x)
+    if isinstance(x, BaseException):  # an exception as a value has a mark of its own, so that no list looks like one
+        return [{"m": "exception"}, old_val(str(x)), *(k.__name__ for k in type(x).__mro__)]
+    return {"m": "self"} if isinstance(x, tuple(CLASSES.values())) else old_val(x.e if type(x) is Told else x)
+
+
+class Told:
+    """The exception that an __exit__ is told, which the module Ft writes as a list"""
+
+    def __init__(self, e):
+        self.e = e
 
 
 for _q in (C.F, C.P, C.Q0, C.L, M, X, I, S, A, B, C):
@@ -70,7 +79,7 @@ class It(I.It):
     __add__ = lambda self, o: self.w.call("+", (self, o), {}, lambda w: w.rng.randrange(5))
 
     def __exit__(self, t, e, tb):
-        return self.w.call("__exit__", (self, e), {}, lambda w: w.rng.choice([None, None, None, False, 0, True, 1, "a"]))
+        return self.w.call("__exit__", (self, e and Told(e)), {}, lambda w: w.rng.choice([None, None, None, False, 0, True, 1, "a"]))
 
 
 def error(w):
@@ -86,7 +95,7 @@ def pair(w):
     if r.random() < .06:
         return r.choice([(), (True,), (1, 2, 3), "ab", [True, 5], None])
     ok, good = r.choice([(True, 1), (True, 1), (True, 1), (False, 0), (False, 0), (1, 1), (0, 0), (None, 0), (It(w), r.random() < .5)])
-    return (ok, some(w) if r.random() < .1 else r.choice([[1], ["a", "b"], [], [1, 2, 3, 4], ("x", "y"), "xy"]) if good else error(w) if r.random() < .9 else thing(w))
+    return (ok, some(w) if r.random() < .1 else r.choice([[1], ["a", "b"], [], [1, 2, 3, 4], ("x", "y"), "xy", [["a"], "b"], [["ValueError", "Exception"], "m"], [error(w), error(w)]]) if good else error(w) if r.random() < .9 else [["ValueError", "Exception"], "m"] if r.random() < .3 else thing(w))
 
 
 OPS = {"ApplyResult.__init__": 4, "ApplyResult.ready": 1, "ApplyResult.successful": 3, "ApplyResult.wait": 2, "ApplyResult.get": 8, "ApplyResult._set": 12, "MapResult.__init__": 12, "MapResult._set": 24, "IMapIterator.__init__": 4, "IMapIterator.__iter__": 1, "IMapIterator.next": 20,

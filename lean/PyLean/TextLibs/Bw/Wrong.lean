@@ -288,6 +288,6 @@ theorem mainHere : MainHere := ⟨mainBLaw, linenoKeyLaw⟩
 /-- visit_ClassDef gives Class one base for each base of the class statement, as Doc/library/pyclbr.rst:156-162 says of Class.super: a class that is not found is there as a text. -/
 def BaseKept : Prop := ∀ (n : Nat) (node : V) (w : World) (s : S), Usual w s → s.log = [] → ∀ bs, (method ".bases" node [] [] w s).1 = .ok (V.list bs) → ∀ c ∈ (visitClass n node w s).2.log, c.fn = cs "Class" → ∀ l, c.args[2]? = some (V.list l) → l.length = bs.length
 def lostW : World := tell [okV (V.list [.obj 6]), okS "z.K", okS "C", okI 3, okI 4, ob 9, okS "C"]
-/-- `class C(z.K)` has no base when z is not in _modules (:205-211). -/
+/-- `class C(z.K)` has no base when z is not in _modules (:205-206). -/
 theorem baseKept_refuted : ¬BaseKept := fun h => absurd (h 9 (.obj 5) lostW b0 (by usual) rfl [.obj 6] rfl { fn := cs "Class", args := [st "m", st "C", V.list [], st "m.py", .int 3], kw := [(cs "parent", .none), (cs "end_lineno", .int 4)] } (by decide +kernel) rfl [] rfl) (by decide)
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.Bw

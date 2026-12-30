@@ -251,7 +251,7 @@ def gen_case(rng):
             if r.random() < .1:
                 Space.S, Space.T = r.choice([("x", "\t"), ("\t", " "), (32, 9)])
         elif op == "indent_level":
-            a = [r.choice([1, 2, 3, 4, 8, 8, 1, 0, -1, -2, -7, True, 2 ** 64]) if r.random() < .9 else unlike(w, some, It)]
+            a = [r.choice([1, 2, 3, 4, 8, 8, 1, 0, -1, -2, -7, True, 2 ** 64, -2 ** 63, -2 ** 63 - 1, -2 ** 64]) if r.random() < .9 else unlike(w, some, It)]
         elif op != "longest_run_of_spaces":
             a = [It(w) if r.random() < .95 else I.known(w)]
     for n, g in others.items():

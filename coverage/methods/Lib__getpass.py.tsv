@@ -7,7 +7,7 @@ Lib/getpass.py	197	210	_check_echo_char	_check_echo_char(echo_char)	modelled	get
 Lib/getpass.py	213	239	_raw_input	_raw_input(prompt='', stream=None, input=None, echo_char=None, term_ctrl_chars=None)	modelled	getpass-line	
 Lib/getpass.py	242	249	_readline_with_echo_char	_readline_with_echo_char(stream, input, echo_char, term_ctrl_chars=None, prompt='')	modelled	getpass-line	
 Lib/getpass.py	255	277	_PasswordLineEditor.__init__	__init__(self, stream, echo_char, ctrl_chars, prompt='')	modelled	getpass-editor	
-Lib/getpass.py	279	291	_PasswordLineEditor.refresh_display	refresh_display(self, prev_len=None)	todo		withdrawn: The law has times [32] (prompt + prev_len) for every int. CPython 3.15.2 with prev_len=2**63 raises OverflowError "cannot fit 'int' into an index-sized integer" before any write. Wrong function that passes: one that writes 2**63 blanks. No limit says so and the test has no large int. Say: from 2**63 on this OverflowError, after self.stream.write is looked up; or as a limit and hypothesis, prev_len plus the prompt fits in memory. The old defect (text, container, float) is mended; entries were getpass-editor
+Lib/getpass.py	279	291	_PasswordLineEditor.refresh_display	refresh_display(self, prev_len=None)	todo	getpass-editor	awaiting re-review: a prev_len that with the prompt is no Py_ssize_t is the OverflowError, behind the lookup of write; tested with 2**63 and more
 Lib/getpass.py	293	302	_PasswordLineEditor.insert_char	insert_char(self, char)	modelled	getpass-editor	
 Lib/getpass.py	304	306	_PasswordLineEditor.is_eol	is_eol(self, char)	modelled	getpass-editor	
 Lib/getpass.py	308	310	_PasswordLineEditor.is_eof	is_eof(self, char)	modelled	getpass-editor	

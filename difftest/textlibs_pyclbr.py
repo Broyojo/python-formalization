@@ -183,7 +183,7 @@ def gen_case(rng):
             else:
                 kw[n] = g(w)
                 left.append([kw[n]])
-    word = lambda w: w.rng.choice(MODULES) if w.rng.random() < .94 else unlike(w, It, bytes, bytearray)
+    word = lambda w: w.rng.choice(MODULES) if w.rng.random() < .94 else unlike(w, It) if w.rng.random() < .7 else w.rng.choice([b"m", b"sys", b"a.b", b"", bytearray(b"m"), bytearray(b"a.b")])
     track = []
     if op.endswith(".__init__"):
         c = {"obj": Base, "fun": Function, "cls": Class, "br": Browser}[op[:3].rstrip(".")]

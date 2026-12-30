@@ -477,16 +477,29 @@ def noBlank (v : V) : M V := do let o ← ownA "self.stream" "_PasswordLineEdito
 def NoBlank (v : V) (w : World) (s : S) (y : R V) : Prop := Own s "self.stream" "_PasswordLineEditor" y fun o => (known o = true → y = (.error (attrX o "write"), s)) ∧ (¬known o = true → (known v = true → y = (.error (noNum v), s)) ∧ (¬known v = true → y = (.error badShape, s)))
 theorem noBlank_iff {v w s y} : NoBlank v w s y ↔ y = noBlank v w s := by
   unfold noBlank; rw [bind_run]; exact own_iff fun _ => by simp only [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl Iff.rfl)
+/-- What a text says to a number of times that is no Py_ssize_t (sequence_repeat, Objects/abstract.c:1157-1174) -/
+def farTimes : X := builtinX "OverflowError" ["ArithmeticError"] (cs "cannot fit 'int' into an index-sized integer")
+/-- `o.write('\r' + ' ' * n + '\r')`: write is looked up first. -/
+def wipe (o : V) (n : Int) : M V := if known o = true then raise (attrX o "write") else if -2 ^ 63 ≤ n ∧ n < 2 ^ 63 then call "write" [o, .str (13 :: (times [32] n ++ [13]))] else raise farTimes
+def Wipe (o : V) (n : Int) (w : World) (s : S) (y : R V) : Prop := (known o = true → y = (.error (attrX o "write"), s)) ∧ (¬known o = true → (-2 ^ 63 ≤ n ∧ n < 2 ^ 63 → ∀ t : T, (t.length = n.toNat ∧ ∀ d ∈ t, d = 32) → y = w.ask "write" [o, .str (13 :: (t ++ [13]))] s) ∧ (¬(-2 ^ 63 ≤ n ∧ n < 2 ^ 63) → y = (.error farTimes, s)))
+theorem wipe_iff {o n w s y} : Wipe o n w s y ↔ y = wipe o n w s := by
+  have e : times [32] n = List.replicate n.toNat 32 := by
+    unfold times; induction n.toNat with
+    | zero => rfl
+    | succ k ih => rw [List.replicate_succ, List.flatten_cons, ih, List.replicate_succ]; rfl
+  unfold wipe Wipe; rw [ite_run, ite_run, e]
+  refine if_iff Iff.rfl (if_iff ⟨fun q => q _ ⟨List.length_replicate, fun _ m => List.eq_of_mem_replicate m⟩, fun q t h => ?_⟩ Iff.rfl)
+  rw [List.eq_replicate_iff.2 h]; exact q
 /-- The line is made blank over the prompt and prev_len characters, or as many as the password has now, and written anew with one echo character for each of the password; then the cursor goes back to its place. -/
 def refresh (prev0 : O) : M V := do
   let prev := dflt prev0 .none
   let p ← ownA "self.prompt" "_PasswordLineEditor"
-  onSome (textOf p) (fun pt => (do let clear ← (if prev = .none then (do let r ← passList; return .int r.2.length) else return prev); onSome (numOf clear) (fun c => (do let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← method "write" o [.str (13 :: (times [32] (pt.length + c) ++ [13]))]; let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← onLine o; let i ← cursor; let r ← passList; let _ ← (if i < r.2.length then (do let o ← ownA "self.stream" "_PasswordLineEditor"; method "write" o [.str (times [8] (r.2.length - i))]) else return .none); let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← method "flush" o []; return .none)) (noBlank clear))) (raise badShape)
+  onSome (textOf p) (fun pt => (do let clear ← (if prev = .none then (do let r ← passList; return .int r.2.length) else return prev); onSome (numOf clear) (fun c => (do let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← wipe o (pt.length + c); let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← onLine o; let i ← cursor; let r ← passList; let _ ← (if i < r.2.length then (do let o ← ownA "self.stream" "_PasswordLineEditor"; method "write" o [.str (times [8] (r.2.length - i))]) else return .none); let o ← ownA "self.stream" "_PasswordLineEditor"; let _ ← method "flush" o []; return .none)) (noBlank clear))) (raise badShape)
 def RefreshAt (prev0 : O) (w : World) (s : S) (y : R V) : Prop := ∀ prev, Arg prev0 .none prev → Own s "self.prompt" "_PasswordLineEditor" y fun p =>
   OnSome (textOf p) (fun pt => Got (fun z => (prev = .none → Got (PassList w s) z fun r s =>
   z = (.ok (.int r.2.length), s)) ∧ (¬(prev = .none) → z = (.ok prev, s))) y fun clear s =>
   OnSome (numOf clear) (fun c => Own s "self.stream" "_PasswordLineEditor" y fun o =>
-  Got (Method "write" o [.str (13 :: (times [32] (pt.length + c) ++ [13]))] [] w s) y fun _ s =>
+  Got (Wipe o (pt.length + c) w s) y fun _ s =>
   Own s "self.stream" "_PasswordLineEditor" y fun o =>
   Got (OnLine o w s) y fun _ s =>
   Got (Cursor w s) y fun i s =>
@@ -498,7 +511,7 @@ def RefreshAt (prev0 : O) (w : World) (s : S) (y : R V) : Prop := ∀ prev, Arg 
   y = (.ok .none, s)) (NoBlank clear w s y)) (y = (.error badShape, s))
 theorem refresh_iff {prev0 : O} {w s y} : RefreshAt prev0 w s y ↔ y = refresh prev0 w s := by
   unfold RefreshAt refresh; simp only [arg_all]
-  gw
+  repeat' first | exact wipe_iff | gw1
 /-- `l.insert(i, x)` and the places of a slice: a negative i counts from the end, and one beyond the ends is the end. -/
 def spotIn (n : Nat) (i : Int) : Nat := if i < 0 then (i + n).toNat else min i.toNat n
 def SpotIn (n : Nat) (i : Int) (k : Nat) : Prop := (0 ≤ i → i ≤ n → i = k) ∧ (n < i → k = n) ∧ (i < 0 → 0 ≤ i + n → i + n = k) ∧ (i + n < 0 → k = 0)

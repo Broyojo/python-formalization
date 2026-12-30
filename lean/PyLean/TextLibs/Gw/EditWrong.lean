@@ -48,6 +48,10 @@ theorem rf_wrong5 : ¬RefreshLaw (fun a => seen "self.echo_char" (st "a") (refre
 theorem rf_wrong6 : ¬RefreshLaw (fun a => match a with | some (.str t) => refresh (some (.int t.length)) | a => refresh a) := rf_wrong (some (st "ab")) (tell []) sg (by decide +kernel)
 /-- A float is cut to an int. -/
 theorem rf_wrong7 : ¬RefreshLaw (fun a => match a with | some (.dict _) => refresh (some (.int 2)) | a => refresh a) := rf_wrong (some (Dt.Ut.fltV (Binary64.F64.ofInt 2))) (tell []) sg (by decide +kernel)
+/-- 2 ** 63 blanks are written, or one less than can be. -/
+theorem rf_wrong8 : ¬RefreshLaw (fun a => calm "OverflowError" .none (refresh a)) := rf_wrong (some (.int (2 ^ 63))) (tell []) sg (by decide +kernel)
+/-- A length that is too large is another error. -/
+theorem rf_wrong9 : ¬RefreshLaw (fun a => tryX (refresh a) ["OverflowError"] fun _ => raise (builtinX "MemoryError" [])) := rf_wrong (some (.int (2 ^ 64))) (tell []) sg (by decide +kernel)
 def InsertCharLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, InsertCharAt a w s (p a w s)
 theorem insertCharLaw : InsertCharLaw insertChar := fun _ _ _ => insertChar_iff.2 rfl
 theorem ic_wrong {p : V → M V} (a : V) (w : World) (s : S) (dif : look nsg (p a w s) ≠ look nsg (insertChar a w s)) : ¬InsertCharLaw p := fun L => law_wrong (fun _ _ _ => insertChar_iff) nsg w s dif (L a w s)

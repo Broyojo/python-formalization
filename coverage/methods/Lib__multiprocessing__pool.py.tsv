@@ -55,7 +55,7 @@ Lib/multiprocessing/pool.py	764	765	ApplyResult.wait	wait(self, timeout=None)	mo
 Lib/multiprocessing/pool.py	767	774	ApplyResult.get	get(self, timeout=None)	modelled	mppool-apply-result	
 Lib/multiprocessing/pool.py	776	784	ApplyResult._set	_set(self, i, obj)	modelled	mppool-apply-result	
 Lib/multiprocessing/pool.py	796	807	MapResult.__init__	__init__(self, pool, chunksize, length, callback, error_callback)	modelled	mppool-map-result	
-Lib/multiprocessing/pool.py	809	831	MapResult._set	_set(self, i, success_result)	todo		withdrawn: False for an ordinary piece: FillIn (Mp/Result.lean:279) takes the list [['a'], 'b'], what mapstar gives for a chunk of two when f gives ['a'] and 'b', for an exception (excObj has the same encoding) and says TypeError 'must assign iterable to extended slice'; 3.15.2 stores it (run). No limit names it and the generator never gives such a list. A function that refuses a piece [list of texts, text] passes, the real one fails. Give exceptions a mark of their own or name this list as a limit; count, slices, first failure, callbacks once and del/set/_pool are fixed; entries were mppool-map-result
+Lib/multiprocessing/pool.py	809	831	MapResult._set	_set(self, i, success_result)	todo	mppool-map-result	awaiting re-review: an exception as a value has a mark of its own (excV), so that the list [['a'], 'b'] is a piece as any other; tested
 Lib/multiprocessing/pool.py	839	848	IMapIterator.__init__	__init__(self, pool)	modelled	mppool-imap-iterator	
 Lib/multiprocessing/pool.py	850	851	IMapIterator.__iter__	__iter__(self)	modelled	mppool-imap-iterator	
 Lib/multiprocessing/pool.py	853	873	IMapIterator.next	next(self, timeout=None)	modelled	mppool-imap-iterator	
