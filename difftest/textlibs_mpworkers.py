@@ -134,7 +134,7 @@ class It(I.It):
         return self.w.call("<" if sign == ">" else sign, (o, self) if turned or sign == ">" else (self, o), {}, truth)
 
     __format__ = lambda self, spec: self.w.call("format", (self, spec) if spec else (self,), {}, lambda w: w.rng.choice(["f", "", "\xe9%s"]))
-    __index__ = S.method("index", lambda w: w.rng.randrange(-1, 4))
+    __index__ = S.method("index", lambda w: w.rng.choice(w.numbers))
     __sub__ = lambda self, o: self.w.call("-", (self, o), {}, count)
     __add__ = lambda self, o: self.w.call("+", (self, o), {}, count)
     __call__ = lambda self, *a, **k: self.w.call("call", (self, *a), k, self.w.gives, self.w.throws)
@@ -250,7 +250,7 @@ if ONLY:
 
 class World(M.World):
     """While an exception is handled each call has it in the log. muts has what may change at a call, each as a function that makes the change and tells of it."""
-    muts, often = (), 0
+    muts, often, numbers = (), 0, (-1, 0, 1, 2, 3)
 
     def call(self, name, args=(), kw={}, give=None, exc=None):
         e = sys.exception()
@@ -409,7 +409,8 @@ def gen_case(rng):
     elif name == "_guarded_task_generation":
         a = [r.randrange(9), any_(), items(w)]
     elif name == "_get_tasks":
-        a = [any_(), items(w), r.choice([1, 2, 3, 1, 2, 3, 2, 0]) if r.random() < .85 else r.choice([None, True, -1, 2 ** 63, 2 ** 63 - 1, 1.5, "a", It(w), It(w), 10 ** 4300])]
+        w.numbers = -1, 0, 1, 2, 3, 1, 2, 3, -2, -7, -2 ** 63, -2 ** 63 - 1, 2 ** 63
+        a = [any_(), items(w), r.choice([1, 2, 3, 1, 2, 3, 2, 0]) if r.random() < .85 else r.choice([None, True, -1, -2, -5, -2 ** 63, -2 ** 63 - 1, 2 ** 63, 2 ** 63 - 1, 1.5, "a", It(w), It(w), It(w), 10 ** 4300])]
     elif name == "items":
         w.member = lambda w: items(w)
     elif op == "_wait_for_updates":

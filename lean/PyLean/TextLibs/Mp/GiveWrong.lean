@@ -151,6 +151,10 @@ theorem tasks_wrong2 : ¬TasksLaw (fun n _ i k g => tasksNext n .none i k g) := 
 theorem tasks_wrong3 : ¬TasksLaw (fun n f i _ g => tasksNext n f i .none g) := tasks_wrong (.obj 1) three (.int 2) .start (tell []) w0 (by decide +kernel)
 /-- A size that islice does not take ends the tasks. -/
 theorem tasks_wrong4 : ¬TasksLaw (fun n f i k g => tryX (tasksNext n f i k g) ["ValueError"] fun _ => return (none, .over)) := tasks_wrong (.obj 1) three (.int (-1)) .start (tell []) w0 (by decide +kernel)
+/-- One text for each size that islice does not take -/
+theorem tasks_wrong6 : ¬TasksLaw (fun n f i k g => tryX (tasksNext n f i k g) ["ValueError"] fun e => raise { e with text := cs "Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize." }) := tasks_wrong (.obj 1) three (.int (-5)) .start (tell []) w0 (by decide +kernel)
+/-- The text for -5 also for -1 -/
+theorem tasks_wrong7 : ¬TasksLaw (fun n f i k g => tryX (tasksNext n f i k g) ["ValueError"] fun e => raise { e with text := cs "Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize." }) := tasks_wrong (.obj 1) three (.int (-1)) .start (tell []) w0 (by decide +kernel)
 /-- One member too many is read behind a full piece. -/
 theorem tasks_wrong5 : ¬TasksLaw (fun n f i k g => do let r ← tasksNext n f i k g; match r.2 with | .behind (.from v) => do let _ ← call "next" [v]; return r | _ => return r) := tasks_wrong (.obj 1) (.obj 2) (.int 1) .start (tell [ob 3, ob 3, okI 7, okI 8]) w0 (by decide +kernel)
 /-! ### The generator that imap and imap_unordered give for pieces -/

@@ -1,0 +1,63 @@
+id: textlibs-mppool-map-chunksize
+title: "Pool.map() and Pool.starmap() with a chunksize of 0 or less never call the function and give a list of None"
+priority: P3
+kind: wrong-result
+module: textlibs
+status: new
+files: [Lib/multiprocessing/pool.py]
+functions: ["MapResult.__init__", "Pool._map_async"]
+summary: |
+  Pool.map(f, [1, 2, 3], chunksize=0), and any negative chunksize, returns [None, None, None] at once. The function is not called and there is no error. The same holds for starmap(), map_async() and starmap_async(), where the result says ready() and successful(). Pool.imap() and imap_unordered() raise ValueError("Chunksize must be 1+, not 0") for the same argument. A float such as 2.0 is not refused either: the answer never comes.
+likelihood: |
+  Low. A chunksize is often computed, as in len(items) // (4 * workers), which is 0 for a short list. Then the wrong answer is silent, and it looks like that of a function that returns None.
+maybe_intended: |
+  The documentation asks for a positive integer, so the argument is a mistake of the caller. 0 is used inside for an empty iterable, and the test for chunksize <= 0 serves this case. That a wrong argument gives a wrong list without an error, while the sister methods refuse it, is hardly intended.
+reproducer: |
+  from multiprocessing import TimeoutError
+  from multiprocessing.pool import ThreadPool
+
+  calls = []
+
+  def f(*a):
+      calls.append(a)
+      return a
+
+  def run(call):
+      try:
+          return call()
+      except Exception as e:
+          return f"{type(e).__name__}: {e}"
+
+  pool = ThreadPool(1)
+  try:
+      a = [run(lambda: pool.map(f, [1, 2, 3], c)) for c in (0, -1, -5)]
+      b = run(lambda: pool.starmap(f, [(1, 2), (3, 4)], 0))
+      n = len(calls)
+      c = run(lambda: pool.imap(f, [1, 2, 3], 0))
+      d = run(lambda: pool.map_async(f, [1, 2, 3], 2.0).get(1))
+  finally:
+      pool.terminate()
+      pool.join()
+  print(a, b, n, c, d, sep="\n")
+  if a == [[None] * 3] * 3 and b == [None] * 2 and n == 0 and c.startswith("ValueError"):
+      print("REPRODUCED textlibs-mppool-map-chunksize")
+expected: |
+  ValueError from map(), starmap() and their _async forms, as from imap(): "Chunksize must be 1+, not 0"
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14, REPRODUCED on each, twice:
+  [[None, None, None], [None, None, None], [None, None, None]]
+  [None, None]
+  0
+  ValueError: Chunksize must be 1+, not 0
+  TimeoutError:
+  _map_async and MapResult.__init__ are the same on main of 2026-12-30; there imap() makes its check in a new helper _imap.
+promised_by: |
+  Doc/library/multiprocessing.rst, Pool.map: "The (approximate) size of these chunks can be specified by setting *chunksize* to a positive integer." Pool.imap: "The *chunksize* argument is the same as the one used by the map() method."
+cause: |
+  Lib/multiprocessing/pool.py:471-498: _map_async does not look at a chunksize that is given. MapResult.__init__ (:796-807) takes chunksize <= 0 for "no task": _number_left is 0 and the event is set, with _value = [None] * length. The pieces of Pool._get_tasks are empty or a ValueError of islice() by then, which nobody hears of.
+possible_fix: |
+  In _map_async, before the length is asked: `elif chunksize < 1: raise ValueError(f"Chunksize must be 1+, not {chunksize!r}")`, and operator.index(chunksize) for the floats.
+duplicates:
+  issues: []
+  related: [50682, 56366]
+  queries: ["multiprocessing pool map chunksize zero", "Pool.map chunksize 0 None", "multiprocessing map_async chunksize negative", "multiprocessing pool chunksize validation", "MapResult chunksize", "Pool.map chunksize float hang", "starmap chunksize ValueError", "Chunksize must be 1+", "all unquoted, with --include-prs, open and closed"]

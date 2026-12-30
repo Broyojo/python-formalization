@@ -39,7 +39,7 @@ Lib/multiprocessing/pool.py	501	504	Pool._wait_for_updates	_wait_for_updates(sen
 Lib/multiprocessing/pool.py	507	525	Pool._handle_workers	_handle_workers(cls, cache, taskqueue, ctx, Process, processes, pool, inqueue, outqueue, initializer, initargs, maxtasksperchild, wrap_exception, sentinels, change_notifier)	modelled	mppool-updates	
 Lib/multiprocessing/pool.py	528	571	Pool._handle_tasks	_handle_tasks(taskqueue, put, outqueue, pool, cache)	modelled	mppool-handlers	
 Lib/multiprocessing/pool.py	574	631	Pool._handle_results	_handle_results(outqueue, get, cache)	modelled	mppool-handlers	
-Lib/multiprocessing/pool.py	634	640	Pool._get_tasks	_get_tasks(func, it, size)	todo		withdrawn: PieceSize (Mp/Give.lean:186) gives for each int below 0 'Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.'; CPython 3.15.2 gives for -2 to -2**63 'Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.' (run: -2, -5, -2**63), so the law is false of the real function. Wrong function that passes: one with the first text for size -5. The generator has -1 as the only negative int and __index__ gives none below -1. Say: -1 and what does not fit in Py_ssize_t the first text, -2**63 <= size < -1 the second; give the test -2, -5, -2**63 and -2**63-1; entries were mppool-lazy
+Lib/multiprocessing/pool.py	634	640	Pool._get_tasks	_get_tasks(func, it, size)	todo	mppool-lazy	awaiting re-review: both texts of islice() are in the law, and the difftest draws sizes below -1
 Lib/multiprocessing/pool.py	642	645	Pool.__reduce__	__reduce__(self)	modelled	mppool-queues	
 Lib/multiprocessing/pool.py	647	652	Pool.close	close(self)	modelled	mppool-state	
 Lib/multiprocessing/pool.py	654	657	Pool.terminate	terminate(self)	modelled	mppool-state	

@@ -179,18 +179,20 @@ theorem guardNext_iff {job f it w s y} : ∀ {g}, GuardNext job f it w s y g ↔
 /-! ### _get_tasks (:634-640) -/
 inductive Tasks | start | behind (q : Src) | over
 def stopX : X := builtinX "ValueError" [] (cs "Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
+/-- The text for a size from -2**63 to -2: islice makes a second check (itertoolsmodule.c:1658-1663) behind the one of :1618-1627, which finds -1 and what is no index. -/
+def indicesX : X := builtinX "ValueError" [] (cs "Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
 /-- The size of a piece, as islice takes it: None for no end; any exception of the __index__ of an object is lost (Modules/itertoolsmodule.c, islice_new). -/
 def pieceSize (v : V) : M (Option Nat) := if v = .none then return none else do
   let i ← onSome (numOf v) (fun i => return .int i) (if known v = true then raise stopX else tryX (call "index" [v]) ["BaseException"] fun _ => raise stopX)
-  onSome (numOf i) (fun i => if 0 ≤ i ∧ i < 2 ^ 63 then return some i.toNat else raise stopX) (raise badShape)
+  onSome (numOf i) (fun i => if 0 ≤ i ∧ i < 2 ^ 63 then return some i.toNat else if -2 ^ 63 ≤ i ∧ i < -1 then raise indicesX else raise stopX) (raise badShape)
 def PieceSize (v : V) (w : World) (s : S) (y : R (Option Nat)) : Prop := (v = .none → y = (.ok none, s)) ∧ (¬v = .none →
   Got (fun z : R V => OnSome (numOf v) (fun i => z = (.ok (.int i), s)) ((known v = true → z = (.error stopX, s)) ∧ (¬known v = true → Tried (fun x : R V => x = w.ask "index" [v] s) ["BaseException"] z (fun _ s => z = (.error stopX, s)) fun i s => z = (.ok i, s)))) y fun i s =>
-  OnSome (numOf i) (fun i => (0 ≤ i ∧ i < 2 ^ 63 → y = (.ok (some i.toNat), s)) ∧ (¬(0 ≤ i ∧ i < 2 ^ 63) → y = (.error stopX, s))) (y = (.error badShape, s)))
+  OnSome (numOf i) (fun i => (0 ≤ i ∧ i < 2 ^ 63 → y = (.ok (some i.toNat), s)) ∧ (¬(0 ≤ i ∧ i < 2 ^ 63) → (-2 ^ 63 ≤ i ∧ i < -1 → y = (.error indicesX, s)) ∧ (¬(-2 ^ 63 ≤ i ∧ i < -1) → y = (.error stopX, s)))) (y = (.error badShape, s)))
 theorem pieceSize_iff {v w s y} : PieceSize v w s y ↔ y = pieceSize v w s := by
   unfold pieceSize; rw [ite_run]
   refine if_iff Iff.rfl ?_
   rw [bind_run]
-  exact got_iff (fun _ => onSome_iff (fun _ => Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl (by rw [try_run]; exact tried_iff (fun _ => Iff.rfl) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl))) fun _ _ => onSome_iff (fun _ => by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl) Iff.rfl
+  exact got_iff (fun _ => onSome_iff (fun _ => Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl (by rw [try_run]; exact tried_iff (fun _ => Iff.rfl) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl))) fun _ _ => onSome_iff (fun _ => by rw [ite_run]; exact if_iff Iff.rfl (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)) Iff.rfl
 /-- `iter(it)` of islice for an iterator: that of an object is asked anew for each piece. -/
 def again : Src → M Src | .left l => return .left l | .from it => do let v ← call "iter" [it]; return .from v
 def Again (w : World) (s : S) (y : R Src) : Src → Prop | .left l => y = (.ok (.left l), s) | .from it => On (w.ask "iter" [it] s) y fun v s => y = (.ok (.from v), s)
