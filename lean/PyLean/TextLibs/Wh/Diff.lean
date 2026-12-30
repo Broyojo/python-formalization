@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Wh.Check
+import PyLean.TextLibs.Wh.Site
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -8,6 +8,40 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 
+/-- site.py; `x i` is the i-th argument that may be left out. -/
+def kopSite (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let o ← left j
+  let x := fun i => sixth o i
+  match s, args with
+  | "traceM", [m] => return traceM (m, x 0)
+  | "printError", [m] => return printError (m, x 0)
+  | "warnM", [a, k] => return warnM (a.members.getD [], if k = .bool true then [(cs "stacklevel", .int 2)] else [])
+  | "warnFuture", [m, .cons (.int a) (.cons (.int b) .nil)] => return warnFuture (m, a, b)
+  | "makepath", [l] => return makepath (l.members.getD [])
+  | "stateInit", [o] => return stateInit (o, x 0)
+  | "stateAdd", [o, v] => return stateAdd (o, v)
+  | "stateUser", [o] => return stateUser o
+  | "stateSites", [o] => return stateSites (o, x 0)
+  | "processM", [o] => return processM o
+  | "addpackage", [d, n, k] => return addpackage (d, n, k)
+  | "addsitedir", [d] => return addsitedir (d, x 0)
+  | "addUser", [k] => return addUser k
+  | "addSites", [k] => return addSites (k, x 0)
+  | "venvM", [k] => return venvM k
+  | "enableUser", [] => return enableUser ()
+  | "implM", [] => return implM ()
+  | "findBase", [] => return findBase ()
+  | "getPath", [b] => return getPath b
+  | "userBase", [] => return userBase ()
+  | "userSite", [] => return userSite ()
+  | "getSites", [] => return getSites (← kindsOf j, x 0)
+  | "setQuit", [] => return setQuit ()
+  | "setCopyright", [] => return setCopyright ()
+  | "setHelper", [] => return setHelper ()
+  | "historyFile", [] => return historyFile ()
+  | "enableRl", [] => return enableRl ()
+  | "customM", [.bool u] => return custom (if u = true then "usercustomize" else "sitecustomize") ()
+  | s, _ => throw s
 /-- validate.py -/
 def kopValid (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let has := fun (b : Bool) => if b = true then [(cs "k", V.none)] else []
@@ -46,7 +80,7 @@ def kopValid (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "checkExc", [v] => return checkExc (← kindsOf j, v)
   | "checkIter", [v] => return checkIter v
   | "checkEnviron", [v] => return checkEnviron (← kindsOf j, v)
-  | s, _ => throw s
+  | s, _ => kopSite j s args
 /-- headers.py, util.py, types.py and simple_server.py -/
 def kopHead (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let l ← left j
@@ -130,8 +164,10 @@ def kop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "simpleWrite", [o, d] => match bytesIn d with | some t => return total (simpleWrite (o, t) 400) | none => throw "simpleWrite"
   | s, _ => kopHead j s args
 def run (_ : String) (j : Json) : Except String Json := do
+  let attrs ← rl rat (← field j "attrs")
   let script ← rl rans (← field j "script")
   let op ← kop j (← (← field j "op").getStr?) (← rl rv (← field j "args"))
-  let (r, s) := op (world script.toArray []) { attrs := fun _ => none }
-  return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl []])]
+  let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
+  let names ← rl rt (← field j "names")
+  return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jx e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh
