@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Lib/xml/sax/saxutils.py	12	16	__dict_replace	__dict_replace(s, d)	modelled	sax-escape	
 Lib/xml/sax/saxutils.py	18	32	escape	escape(data, entities={})	modelled	sax-escape	
 Lib/xml/sax/saxutils.py	34	46	unescape	unescape(data, entities={})	modelled	sax-escape	
-Lib/xml/sax/saxutils.py	48	68	quoteattr	quoteattr(data, entities={})	todo	sax-escape	awaiting re-review: the law has the hypothesis PlainKeys, and the entry the limit in words: the replace of an object gives no dict with a key that has the hash of a text and an == of its own
+Lib/xml/sax/saxutils.py	48	68	quoteattr	quoteattr(data, entities={})	modelled	sax-escape	
 Lib/xml/sax/saxutils.py	71	110	_gettextwriter	_gettextwriter(out, encoding)	modelled	sax-writer	
 Lib/xml/sax/saxutils.py	115	125	XMLGenerator.__init__	__init__(self, out=None, encoding='iso-8859-1', short_empty_elements=False)	modelled	sax-generator	
 Lib/xml/sax/saxutils.py	127	142	XMLGenerator._qname	_qname(self, name)	modelled	sax-generator	

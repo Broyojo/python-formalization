@@ -1,0 +1,75 @@
+diff --git a/Lib/multiprocessing/pool.py b/Lib/multiprocessing/pool.py
+index ef9460a..761c9bf 100644
+--- a/Lib/multiprocessing/pool.py
++++ b/Lib/multiprocessing/pool.py
+@@ -44,11 +44,16 @@ TERMINATE = "TERMINATE"
+ 
+ job_counter = itertools.count()
+ 
++# A StopIteration raised by func must not end the batch early and silently
++# drop the remaining results.  A generator turns it into a RuntimeError.
++
+ def mapstar(args):
+-    return list(map(*args))
++    func, batch = args
++    return list(func(x) for x in batch)
+ 
+ def starmapstar(args):
+-    return list(itertools.starmap(args[0], args[1]))
++    func, batch = args
++    return list(func(*x) for x in batch)
+ 
+ #
+ # Hack to embed stringification of remote traceback in local traceback
+diff --git a/Lib/test/_test_multiprocessing.py b/Lib/test/_test_multiprocessing.py
+index 93a6f60..ca3ba70 100644
+--- a/Lib/test/_test_multiprocessing.py
++++ b/Lib/test/_test_multiprocessing.py
+@@ -3016,6 +3016,11 @@ def raise_large_valuerror(wait):
+ def identity(x):
+     return x
+ 
++def raise_stopiteration_at_3(x, y=None):
++    if x == 3:
++        raise StopIteration
++    return x
++
+ class CountedObject(object):
+     n_instances = 0
+ 
+@@ -3096,6 +3101,23 @@ class _TestPool(BaseTestCase):
+         self.assertEqual(2, len(call_args))
+         self.assertIsInstance(call_args[1], ValueError)
+ 
++    def test_map_stopiteration(self):
++        # StopIteration raised by the function should not end the chunk.
++        for chunksize in 1, 2, 10:
++            with self.subTest(chunksize=chunksize):
++                with self.assertRaises(RuntimeError):
++                    self.pool.map(raise_stopiteration_at_3, range(10),
++                                  chunksize=chunksize)
++                with self.assertRaises(RuntimeError):
++                    self.pool.starmap(raise_stopiteration_at_3,
++                                      [(i, i) for i in range(10)],
++                                      chunksize=chunksize)
++        for method in self.pool.imap, self.pool.imap_unordered:
++            with self.subTest(method=method.__name__):
++                with self.assertRaises(RuntimeError):
++                    list(method(raise_stopiteration_at_3, range(10),
++                                chunksize=2))
++
+     def test_map_unplicklable(self):
+         # Issue #19425 -- failure to pickle should not cause a hang
+         if self.TYPE == 'threads':
+diff --git a/Misc/NEWS.d/next/Library/2026-12-30-00-00-00.gh-issue-XXXXXX.pL3mAp.rst b/Misc/NEWS.d/next/Library/2026-12-30-00-00-00.gh-issue-XXXXXX.pL3mAp.rst
+new file mode 100644
+index 0000000..e408ec5
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-30-00-00-00.gh-issue-XXXXXX.pL3mAp.rst
+@@ -0,0 +1,6 @@
++:meth:`multiprocessing.pool.Pool.map` and
++:meth:`~multiprocessing.pool.Pool.starmap`, and
++:meth:`~multiprocessing.pool.Pool.imap` and
++:meth:`~multiprocessing.pool.Pool.imap_unordered` with *chunksize* greater than
++1, now raise :exc:`RuntimeError` if the function raises :exc:`StopIteration`.
++Previously, results were silently lost or replaced by ``None``.

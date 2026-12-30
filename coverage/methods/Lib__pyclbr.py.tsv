@@ -6,7 +6,7 @@ Lib/pyclbr.py	89	92	_nest_function	_nest_function(ob, func_name, lineno, end_lin
 Lib/pyclbr.py	94	97	_nest_class	_nest_class(ob, class_name, lineno, end_lineno, super=None)	modelled	pyclbr-objects	
 Lib/pyclbr.py	100	110	readmodule	readmodule(module, path=None)	modelled	pyclbr-readmodule	
 Lib/pyclbr.py	112	119	readmodule_ex	readmodule_ex(module, path=None)	modelled	pyclbr-readmodule	
-Lib/pyclbr.py	122	182	_readmodule	_readmodule(module, path, inpackage=None)	todo	pyclbr-readmodule	awaiting re-review: bytes and a bytearray as the module are the TypeError of their rfind; tested
+Lib/pyclbr.py	122	182	_readmodule	_readmodule(module, path, inpackage=None)	modelled	pyclbr-readmodule	
 Lib/pyclbr.py	186	192	_ModuleBrowser.__init__	__init__(self, module, path, file, tree, inpackage)	modelled	pyclbr-browser	
 Lib/pyclbr.py	194	217	_ModuleBrowser.visit_ClassDef	visit_ClassDef(self, node)	modelled	pyclbr-browser,pyclbr-base-kept	
 Lib/pyclbr.py	219	227	_ModuleBrowser.visit_FunctionDef	visit_FunctionDef(self, node, *, is_async=False)	modelled	pyclbr-browser	

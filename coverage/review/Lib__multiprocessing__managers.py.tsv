@@ -1,0 +1,12 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/managers.py	48	reduce_array	FAITHFUL	yes	yes	yes	easy body: (array.array, (typecode, tobytes())), typecode asked first, run
+Lib/multiprocessing/managers.py	53	rebuild_as_list	FAITHFUL	yes	yes	yes	(list, (list(obj),)) with a new list, TypeError text run; the object itself and a tuple fail
+Lib/multiprocessing/managers.py	69	Token.__init__	FAITHFUL	yes	yes	yes	easy body: three slots by place, None
+Lib/multiprocessing/managers.py	72	Token.__getstate__	FAITHFUL	yes	yes	yes	easy body: new triple in order, AttributeError of an empty slot with the full class name, run
+Lib/multiprocessing/managers.py	75	Token.__setstate__	FAITHFUL	yes	yes	yes	unpacks fully before it keeps; three error texts run
+Lib/multiprocessing/managers.py	78	Token.__repr__	FAITHFUL	yes	yes	yes	class name of self and repr of the three in order, run; the name Token for a subclass fails
+Lib/multiprocessing/managers.py	86	dispatch	FAITHFUL	yes	yes	yes	send of (id, methodname, args, kwds) with both defaults, recv unpacked, the result for #RETURN, else what convert_to_error gives is raised (also a non-exception: TypeError, run)
+Lib/multiprocessing/managers.py	99	convert_to_error	FAITHFUL	yes	yes	yes	four kinds and the text for each, TypeError for a result that is no str; all run; given and not raised
+Lib/multiprocessing/managers.py	115	RemoteError.__str__	FAITHFUL	yes	yes	yes	line feed, 75 dashes, line feed, str(args[0]), 75 dashes, IndexError without args; run
+Lib/multiprocessing/managers.py	122	all_methods	FAITHFUL	yes	yes	yes	names of dir(obj) in order for which callable(getattr) is true, an exception of getattr goes out (run)
+Lib/multiprocessing/managers.py	133	public_methods	FAITHFUL	yes	yes	yes	those of all_methods(obj) whose name[0] is not _, IndexError for an empty name; two _ only and dir() fail

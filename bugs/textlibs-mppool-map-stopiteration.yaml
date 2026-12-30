@@ -39,7 +39,7 @@ reproducer: |
   if None in a and None in b and None in c:
       print("REPRODUCED textlibs-mppool-map-stopiteration")
 expected: |
-  StopIteration from map() and starmap(), as every other exception of the function
+  An error from map() and starmap(): RuntimeError, as ProcessPoolExecutor.map() gives, or the StopIteration
 observed: |
   python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14, REPRODUCED on each:
   [0, None, 2, 3, 4, 5, 6, 7]
@@ -52,7 +52,7 @@ promised_by: |
 cause: |
   Lib/multiprocessing/pool.py:47-51: mapstar is list(map(*args)) and starmapstar is list(itertools.starmap(args[0], args[1])); list() takes a StopIteration of the function for the end. MapResult._set then puts the short list into a slice of _value.
 possible_fix: |
-  A list comprehension, which does not catch StopIteration: `func, batch = args; return [func(x) for x in batch]`, and `func(*x)` in starmapstar.
+  A generator expression, which turns StopIteration into RuntimeError: `func, batch = args; return list(func(x) for x in batch)`, and `func(*x)` in starmapstar. See reports/patches/mp-pool-map-stopiteration.
 duplicates:
   issues: []
   related: [72882, 72885, 158675]

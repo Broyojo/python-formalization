@@ -18,8 +18,8 @@ Lib/multiprocessing/queues.py	159	171	Queue._terminate_broken	_terminate_broken(
 Lib/multiprocessing/queues.py	173	210	Queue._start_thread	_start_thread(self)	modelled	mpqueue-thread	
 Lib/multiprocessing/queues.py	213	220	Queue._finalize_join	_finalize_join(twr)	modelled	mpqueue-thread	
 Lib/multiprocessing/queues.py	223	227	Queue._finalize_close	_finalize_close(buffer, notempty)	modelled	mpqueue-thread	
-Lib/multiprocessing/queues.py	230	290	Queue._feed	_feed(buffer, notempty, send_bytes, writelock, reader_close, writer_close, ignore_epipe, onerror, queue_sem)	todo	mpqueue-feed,mpqueue-feed-index-error	awaiting re-review: the calls made in the except clause have sys.exception() in the law, and the difftest compares it
-Lib/multiprocessing/queues.py	293	299	Queue._on_queue_feeder_error	_on_queue_feeder_error(e, obj)	todo	mpqueue-thread	awaiting re-review: the calls made in the except clause have sys.exception() in the law, and the difftest compares it
+Lib/multiprocessing/queues.py	230	290	Queue._feed	_feed(buffer, notempty, send_bytes, writelock, reader_close, writer_close, ignore_epipe, onerror, queue_sem)	modelled	mpqueue-feed,mpqueue-feed-index-error	
+Lib/multiprocessing/queues.py	293	299	Queue._on_queue_feeder_error	_on_queue_feeder_error(e, obj)	modelled	mpqueue-thread	
 Lib/multiprocessing/queues.py	316	319	JoinableQueue.__init__	__init__(self, maxsize=0, *, ctx)	modelled	mpqueue-joinable	
 Lib/multiprocessing/queues.py	321	322	JoinableQueue.__getstate__	__getstate__(self)	modelled	mpqueue-joinable	
 Lib/multiprocessing/queues.py	324	326	JoinableQueue.__setstate__	__setstate__(self, state)	modelled	mpqueue-joinable	

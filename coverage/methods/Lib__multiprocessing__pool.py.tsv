@@ -1,53 +1,53 @@
 file	line	endline	name	signature	status	entry	note
-Lib/multiprocessing/pool.py	47	48	mapstar	mapstar(args)	todo	mppool-star	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	50	51	starmapstar	starmapstar(args)	todo	mppool-star	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	58	59	RemoteTraceback.__init__	__init__(self, tb)	todo	mppool-remote-exceptions	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	60	61	RemoteTraceback.__str__	__str__(self)	todo	mppool-remote-exceptions	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	64	68	ExceptionWithTraceback.__init__	__init__(self, exc, tb)	todo	mppool-remote-exceptions	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	69	70	ExceptionWithTraceback.__reduce__	__reduce__(self)	todo	mppool-remote-exceptions	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	72	74	rebuild_exc	rebuild_exc(exc, tb)	todo	mppool-remote-exceptions	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	84	87	MaybeEncodingError.__init__	__init__(self, exc, value)	todo	mppool-remote-exceptions	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	89	91	MaybeEncodingError.__str__	__str__(self)	todo	mppool-remote-exceptions	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	93	94	MaybeEncodingError.__repr__	__repr__(self)	todo	mppool-remote-exceptions	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	97	140	worker	worker(inqueue, outqueue, initializer=None, initargs=(), maxtasks=None, wrap_exception=False)	todo	mppool-worker	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	142	144	_helper_reraises_exception	_helper_reraises_exception(ex)	todo	mppool-star	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	157	159	_PoolCache.__init__	__init__(self, /, *args, notifier=None, **kwds)	todo	mppool-cache	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	161	171	_PoolCache.__delitem__	__delitem__(self, item)	todo	mppool-cache	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	180	181	Pool.Process	Process(ctx, *args, **kwds)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	183	262	Pool.__init__	__init__(self, processes=None, initializer=None, initargs=(), maxtasksperchild=None, context=None)	todo	mppool-init	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	266	271	Pool.__del__	__del__(self, _warn=warnings.warn, RUN=RUN)	todo	mppool-state	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	273	277	Pool.__repr__	__repr__(self)	todo	mppool-state	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	279	282	Pool._get_sentinels	_get_sentinels(self)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	285	287	Pool._get_worker_sentinels	_get_worker_sentinels(workers)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	290	303	Pool._join_exited_workers	_join_exited_workers(pool)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	305	312	Pool._repopulate_pool	_repopulate_pool(self)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	315	331	Pool._repopulate_pool_static	_repopulate_pool_static(ctx, Process, processes, pool, inqueue, outqueue, initializer, initargs, maxtasksperchild, wrap_exception)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	334	343	Pool._maintain_pool	_maintain_pool(ctx, Process, processes, pool, inqueue, outqueue, initializer, initargs, maxtasksperchild, wrap_exception)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	345	349	Pool._setup_queues	_setup_queues(self)	todo	mppool-queues	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	351	353	Pool._check_running	_check_running(self)	todo	mppool-queues	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	355	360	Pool.apply	apply(self, func, args=(), kwds={})	todo	mppool-give	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	362	367	Pool.map	map(self, func, iterable, chunksize=None)	todo	mppool-give	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	369	375	Pool.starmap	starmap(self, func, iterable, chunksize=None)	todo	mppool-give	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	377	383	Pool.starmap_async	starmap_async(self, func, iterable, chunksize=None, callback=None, error_callback=None)	todo	mppool-give	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	385	394	Pool._guarded_task_generation	_guarded_task_generation(self, result_job, func, iterable)	todo	mppool-lazy	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	396	423	Pool.imap	imap(self, func, iterable, chunksize=1)	todo	mppool-lazy	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	425	451	Pool.imap_unordered	imap_unordered(self, func, iterable, chunksize=1)	todo	mppool-lazy	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	453	461	Pool.apply_async	apply_async(self, func, args=(), kwds={}, callback=None, error_callback=None)	todo	mppool-give	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	463	469	Pool.map_async	map_async(self, func, iterable, chunksize=None, callback=None, error_callback=None)	todo	mppool-give	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	471	498	Pool._map_async	_map_async(self, func, iterable, mapper, chunksize=None, callback=None, error_callback=None)	todo	mppool-give	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	501	504	Pool._wait_for_updates	_wait_for_updates(sentinels, change_notifier, timeout=None)	todo	mppool-updates	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	507	525	Pool._handle_workers	_handle_workers(cls, cache, taskqueue, ctx, Process, processes, pool, inqueue, outqueue, initializer, initargs, maxtasksperchild, wrap_exception, sentinels, change_notifier)	todo	mppool-updates	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	528	571	Pool._handle_tasks	_handle_tasks(taskqueue, put, outqueue, pool, cache)	todo	mppool-handlers	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	574	631	Pool._handle_results	_handle_results(outqueue, get, cache)	todo	mppool-handlers	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	634	640	Pool._get_tasks	_get_tasks(func, it, size)	todo	mppool-lazy	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	642	645	Pool.__reduce__	__reduce__(self)	todo	mppool-queues	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	647	652	Pool.close	close(self)	todo	mppool-state	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	654	657	Pool.terminate	terminate(self)	todo	mppool-state	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	659	669	Pool.join	join(self)	todo	mppool-state	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	672	678	Pool._help_stuff_finish	_help_stuff_finish(inqueue, task_handler, size)	todo	mppool-stop	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	681	732	Pool._terminate_pool	_terminate_pool(cls, taskqueue, inqueue, outqueue, pool, change_notifier, worker_handler, task_handler, result_handler, cache)	todo	mppool-stop	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	734	736	Pool.__enter__	__enter__(self)	todo	mppool-state	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	738	739	Pool.__exit__	__exit__(self, exc_type, exc_val, exc_tb)	todo	mppool-state	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
+Lib/multiprocessing/pool.py	47	48	mapstar	mapstar(args)	modelled	mppool-star	
+Lib/multiprocessing/pool.py	50	51	starmapstar	starmapstar(args)	modelled	mppool-star	
+Lib/multiprocessing/pool.py	58	59	RemoteTraceback.__init__	__init__(self, tb)	modelled	mppool-remote-exceptions	
+Lib/multiprocessing/pool.py	60	61	RemoteTraceback.__str__	__str__(self)	modelled	mppool-remote-exceptions	
+Lib/multiprocessing/pool.py	64	68	ExceptionWithTraceback.__init__	__init__(self, exc, tb)	modelled	mppool-remote-exceptions	
+Lib/multiprocessing/pool.py	69	70	ExceptionWithTraceback.__reduce__	__reduce__(self)	modelled	mppool-remote-exceptions	
+Lib/multiprocessing/pool.py	72	74	rebuild_exc	rebuild_exc(exc, tb)	modelled	mppool-remote-exceptions	
+Lib/multiprocessing/pool.py	84	87	MaybeEncodingError.__init__	__init__(self, exc, value)	modelled	mppool-remote-exceptions	
+Lib/multiprocessing/pool.py	89	91	MaybeEncodingError.__str__	__str__(self)	modelled	mppool-remote-exceptions	
+Lib/multiprocessing/pool.py	93	94	MaybeEncodingError.__repr__	__repr__(self)	modelled	mppool-remote-exceptions	
+Lib/multiprocessing/pool.py	97	140	worker	worker(inqueue, outqueue, initializer=None, initargs=(), maxtasks=None, wrap_exception=False)	modelled	mppool-worker	
+Lib/multiprocessing/pool.py	142	144	_helper_reraises_exception	_helper_reraises_exception(ex)	modelled	mppool-star	
+Lib/multiprocessing/pool.py	157	159	_PoolCache.__init__	__init__(self, /, *args, notifier=None, **kwds)	modelled	mppool-cache	
+Lib/multiprocessing/pool.py	161	171	_PoolCache.__delitem__	__delitem__(self, item)	modelled	mppool-cache	
+Lib/multiprocessing/pool.py	180	181	Pool.Process	Process(ctx, *args, **kwds)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	183	262	Pool.__init__	__init__(self, processes=None, initializer=None, initargs=(), maxtasksperchild=None, context=None)	modelled	mppool-init	
+Lib/multiprocessing/pool.py	266	271	Pool.__del__	__del__(self, _warn=warnings.warn, RUN=RUN)	modelled	mppool-state	
+Lib/multiprocessing/pool.py	273	277	Pool.__repr__	__repr__(self)	modelled	mppool-state	
+Lib/multiprocessing/pool.py	279	282	Pool._get_sentinels	_get_sentinels(self)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	285	287	Pool._get_worker_sentinels	_get_worker_sentinels(workers)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	290	303	Pool._join_exited_workers	_join_exited_workers(pool)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	305	312	Pool._repopulate_pool	_repopulate_pool(self)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	315	331	Pool._repopulate_pool_static	_repopulate_pool_static(ctx, Process, processes, pool, inqueue, outqueue, initializer, initargs, maxtasksperchild, wrap_exception)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	334	343	Pool._maintain_pool	_maintain_pool(ctx, Process, processes, pool, inqueue, outqueue, initializer, initargs, maxtasksperchild, wrap_exception)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	345	349	Pool._setup_queues	_setup_queues(self)	modelled	mppool-queues	
+Lib/multiprocessing/pool.py	351	353	Pool._check_running	_check_running(self)	modelled	mppool-queues	
+Lib/multiprocessing/pool.py	355	360	Pool.apply	apply(self, func, args=(), kwds={})	modelled	mppool-give	
+Lib/multiprocessing/pool.py	362	367	Pool.map	map(self, func, iterable, chunksize=None)	modelled	mppool-give	
+Lib/multiprocessing/pool.py	369	375	Pool.starmap	starmap(self, func, iterable, chunksize=None)	modelled	mppool-give	
+Lib/multiprocessing/pool.py	377	383	Pool.starmap_async	starmap_async(self, func, iterable, chunksize=None, callback=None, error_callback=None)	modelled	mppool-give	
+Lib/multiprocessing/pool.py	385	394	Pool._guarded_task_generation	_guarded_task_generation(self, result_job, func, iterable)	modelled	mppool-lazy	
+Lib/multiprocessing/pool.py	396	423	Pool.imap	imap(self, func, iterable, chunksize=1)	modelled	mppool-lazy	
+Lib/multiprocessing/pool.py	425	451	Pool.imap_unordered	imap_unordered(self, func, iterable, chunksize=1)	modelled	mppool-lazy	
+Lib/multiprocessing/pool.py	453	461	Pool.apply_async	apply_async(self, func, args=(), kwds={}, callback=None, error_callback=None)	modelled	mppool-give	
+Lib/multiprocessing/pool.py	463	469	Pool.map_async	map_async(self, func, iterable, chunksize=None, callback=None, error_callback=None)	modelled	mppool-give	
+Lib/multiprocessing/pool.py	471	498	Pool._map_async	_map_async(self, func, iterable, mapper, chunksize=None, callback=None, error_callback=None)	modelled	mppool-give	
+Lib/multiprocessing/pool.py	501	504	Pool._wait_for_updates	_wait_for_updates(sentinels, change_notifier, timeout=None)	modelled	mppool-updates	
+Lib/multiprocessing/pool.py	507	525	Pool._handle_workers	_handle_workers(cls, cache, taskqueue, ctx, Process, processes, pool, inqueue, outqueue, initializer, initargs, maxtasksperchild, wrap_exception, sentinels, change_notifier)	modelled	mppool-updates	
+Lib/multiprocessing/pool.py	528	571	Pool._handle_tasks	_handle_tasks(taskqueue, put, outqueue, pool, cache)	modelled	mppool-handlers	
+Lib/multiprocessing/pool.py	574	631	Pool._handle_results	_handle_results(outqueue, get, cache)	modelled	mppool-handlers	
+Lib/multiprocessing/pool.py	634	640	Pool._get_tasks	_get_tasks(func, it, size)	todo		withdrawn: PieceSize (Mp/Give.lean:186) gives for each int below 0 'Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.'; CPython 3.15.2 gives for -2 to -2**63 'Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.' (run: -2, -5, -2**63), so the law is false of the real function. Wrong function that passes: one with the first text for size -5. The generator has -1 as the only negative int and __index__ gives none below -1. Say: -1 and what does not fit in Py_ssize_t the first text, -2**63 <= size < -1 the second; give the test -2, -5, -2**63 and -2**63-1; entries were mppool-lazy
+Lib/multiprocessing/pool.py	642	645	Pool.__reduce__	__reduce__(self)	modelled	mppool-queues	
+Lib/multiprocessing/pool.py	647	652	Pool.close	close(self)	modelled	mppool-state	
+Lib/multiprocessing/pool.py	654	657	Pool.terminate	terminate(self)	modelled	mppool-state	
+Lib/multiprocessing/pool.py	659	669	Pool.join	join(self)	modelled	mppool-state	
+Lib/multiprocessing/pool.py	672	678	Pool._help_stuff_finish	_help_stuff_finish(inqueue, task_handler, size)	modelled	mppool-stop	
+Lib/multiprocessing/pool.py	681	732	Pool._terminate_pool	_terminate_pool(cls, taskqueue, inqueue, outqueue, pool, change_notifier, worker_handler, task_handler, result_handler, cache)	modelled	mppool-stop	
+Lib/multiprocessing/pool.py	734	736	Pool.__enter__	__enter__(self)	modelled	mppool-state	
+Lib/multiprocessing/pool.py	738	739	Pool.__exit__	__exit__(self, exc_type, exc_val, exc_tb)	modelled	mppool-state	
 Lib/multiprocessing/pool.py	747	754	ApplyResult.__init__	__init__(self, pool, callback, error_callback)	modelled	mppool-apply-result	
 Lib/multiprocessing/pool.py	756	757	ApplyResult.ready	ready(self)	modelled	mppool-apply-result	
 Lib/multiprocessing/pool.py	759	762	ApplyResult.successful	successful(self)	modelled	mppool-apply-result	
@@ -55,17 +55,17 @@ Lib/multiprocessing/pool.py	764	765	ApplyResult.wait	wait(self, timeout=None)	mo
 Lib/multiprocessing/pool.py	767	774	ApplyResult.get	get(self, timeout=None)	modelled	mppool-apply-result	
 Lib/multiprocessing/pool.py	776	784	ApplyResult._set	_set(self, i, obj)	modelled	mppool-apply-result	
 Lib/multiprocessing/pool.py	796	807	MapResult.__init__	__init__(self, pool, chunksize, length, callback, error_callback)	modelled	mppool-map-result	
-Lib/multiprocessing/pool.py	809	831	MapResult._set	_set(self, i, success_result)	todo	mppool-map-result	awaiting re-review: an exception as a value has a mark of its own (excV), so that the list [['a'], 'b'] is a piece as any other; tested
+Lib/multiprocessing/pool.py	809	831	MapResult._set	_set(self, i, success_result)	modelled	mppool-map-result	
 Lib/multiprocessing/pool.py	839	848	IMapIterator.__init__	__init__(self, pool)	modelled	mppool-imap-iterator	
 Lib/multiprocessing/pool.py	850	851	IMapIterator.__iter__	__iter__(self)	modelled	mppool-imap-iterator	
 Lib/multiprocessing/pool.py	853	873	IMapIterator.next	next(self, timeout=None)	modelled	mppool-imap-iterator	
 Lib/multiprocessing/pool.py	877	892	IMapIterator._set	_set(self, i, obj)	modelled	mppool-imap-iterator	
 Lib/multiprocessing/pool.py	894	900	IMapIterator._set_length	_set_length(self, length)	modelled	mppool-imap-iterator	
 Lib/multiprocessing/pool.py	908	915	IMapUnorderedIterator._set	_set(self, i, obj)	modelled	mppool-imap-iterator	
-Lib/multiprocessing/pool.py	925	927	ThreadPool.Process	Process(ctx, *args, **kwds)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	929	930	ThreadPool.__init__	__init__(self, processes=None, initializer=None, initargs=())	todo	mppool-init	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	932	936	ThreadPool._setup_queues	_setup_queues(self)	todo	mppool-queues	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	938	939	ThreadPool._get_sentinels	_get_sentinels(self)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	942	943	ThreadPool._get_worker_sentinels	_get_worker_sentinels(workers)	todo	mppool-processes	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	946	954	ThreadPool._help_stuff_finish	_help_stuff_finish(inqueue, task_handler, size)	todo	mppool-stop	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
-Lib/multiprocessing/pool.py	956	957	ThreadPool._wait_for_updates	_wait_for_updates(self, sentinels, change_notifier, timeout)	todo	mppool-updates	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mp
+Lib/multiprocessing/pool.py	925	927	ThreadPool.Process	Process(ctx, *args, **kwds)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	929	930	ThreadPool.__init__	__init__(self, processes=None, initializer=None, initargs=())	modelled	mppool-init	
+Lib/multiprocessing/pool.py	932	936	ThreadPool._setup_queues	_setup_queues(self)	modelled	mppool-queues	
+Lib/multiprocessing/pool.py	938	939	ThreadPool._get_sentinels	_get_sentinels(self)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	942	943	ThreadPool._get_worker_sentinels	_get_worker_sentinels(workers)	modelled	mppool-processes	
+Lib/multiprocessing/pool.py	946	954	ThreadPool._help_stuff_finish	_help_stuff_finish(inqueue, task_handler, size)	modelled	mppool-stop	
+Lib/multiprocessing/pool.py	956	957	ThreadPool._wait_for_updates	_wait_for_updates(self, sentinels, change_notifier, timeout)	modelled	mppool-updates	
