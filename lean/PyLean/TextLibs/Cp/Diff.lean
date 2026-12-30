@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Cp.Executor
-import PyLean.TextLibs.Sk.Diff
+import PyLean.TextLibs.Cn.Diff
 
 /-! Handler for the cases of difftest/textlibs_cpprocess.py -/
 
@@ -60,5 +60,5 @@ def kopCp (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "forceDown", [a, b] => go (forceDown (a, b))
   | "forceTerminate", [a] => go (forceBy "terminate" a)
   | "forceKill", [a] => go (forceBy "kill" a)
-  | s, _ => throw s
+  | s, _ => Cn.kopCn j s args
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp
