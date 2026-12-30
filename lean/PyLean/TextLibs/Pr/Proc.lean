@@ -69,13 +69,17 @@ theorem gives_ret {α : Type} {m : L α} {w s y} : Gives (m >>= fun a => pure a)
     rcases y with ⟨e | a, t⟩
     · exact rfl
     · exact gives_pure.1 rfl
+/-- One turn of the generator: str() of the member -/
+def TextTurn (l : List T) (x : V) (w : World) (s : S) (r : R (List T)) : Prop := StrA x w s r fun t s => r = (.ok (l ++ [t]), s)
+/-- iter() is called where the generator is made, so that its own StopIteration goes on as it is. -/
 def strAll (v : V) : L (List T) := do
-  match ← tryL (forL v [] fun l x => do let t ← lift (strA x); return l ++ [t]) ["StopIteration"] with | .inl _ => fail (builtinX "RuntimeError" [] (cs "generator raised StopIteration")) | .inr l => return l
-def StrAll (v : V) (w : World) (s : S) (y : R (List T)) : Prop := Caught (fun r : R (List T) => For v [] (fun l x s r => StrA x w s r fun t s => r = (.ok (l ++ [t]), s)) w s r fun l s => r = (.ok l, s)) ["StopIteration"] y
+  let q ← lift (srcM v)
+  match ← tryL (loop (forTurn fun l x => do let t ← lift (strA x); return l ++ [t]) (q, [])) ["StopIteration"] with | .inl _ => fail (builtinX "RuntimeError" [] (cs "generator raised StopIteration")) | .inr l => return l
+def StrAll (v : V) (w : World) (s : S) (y : R (List T)) : Prop := Source v w s y fun q s => Caught (Runs (ForTurn (fun l x s r => TextTurn l x w s r) w) (q, []) s) ["StopIteration"] y
   (fun _ s => y = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun l s => y = (.ok l, s)
 theorem strAll_iff {v w s y} : StrAll v w s y ↔ Gives (strAll v) w s y := by
-  unfold StrAll strAll; refine caught_iff (fun _ => ?_) (fun _ _ => gives_raise) fun _ _ => gives_pure
-  exact Iff.trans (for_iff (b := fun l x => do let t ← lift (strA x); return l ++ [t]) (k := fun l => (pure l : L (List T))) (fun _ _ _ _ => by pk) fun _ _ => gives_pure) gives_ret
+  unfold StrAll strAll; exact step_iff (fun _ h => source_iff h) fun q s =>
+    caught_iff (fun _ => gives_loop (forTurn_iff fun _ _ _ _ => by unfold TextTurn; pk)) (fun _ _ => gives_raise) fun _ _ => gives_pure
 structure ProcArgs where
   self : V
   group : Option V := none

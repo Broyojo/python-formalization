@@ -86,6 +86,9 @@ theorem init_wrong11 : ¬Law ProcInitAt (fun a => ns "_parent_name" (procInit a)
 theorem init_wrong12 : ¬Law ProcInitAt (fun a => setTo "_closed" (.bool true) (procInit a)) := no_lawG procInit_iff GP 60 ⟨me1, none, none, none, none, none, none⟩ piW gW (by decide +kernel)
 /-- '_' in the name -/
 theorem init_wrong13 : ¬Law ProcInitAt (fun a => do let v ← procInit a; let _ ← sets a.self "_name" (st "Process_7"); return v) := no_lawG procInit_iff GP 60 ⟨me1, none, none, none, none, none, none⟩ piW gW (by decide +kernel)
+/-- A StopIteration of iter(self._identity) becomes a RuntimeError too. -/
+theorem init_wrong14 : ¬Law ProcInitAt (fun a => do match ← tryL (procInit a) ["StopIteration"] with | .inl _ => fail (builtinX "RuntimeError" [] (cs "generator raised StopIteration")) | .inr v => return v) :=
+  no_lawG procInit_iff GP 60 ⟨me1, none, none, none, none, none, none⟩ (slW [("_identity", o 94), ("name", txt "Main"), ("__name__", txt "Process")] [("next", [int 7]), ("+", [o 94]), ("iter", [stopIt]), ("copy", [o 8]), ("os.getpid", [int 100]), ("dict", [o 9]), ("type", [o 5])]) gW (by decide +kernel)
 /-- Never an error -/
 theorem checkOpen_wrong1 : ¬Law CheckOpenAt (fun _ => return .none) := no_lawG checkOpen_iff GP 60 me1 (clW yes) gW (by decide +kernel)
 /-- The wrong way round -/

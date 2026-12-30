@@ -61,7 +61,20 @@ pid = r_(*[100] * 9, 101, None, X)
 text = r_("Process-1", "é", "it's", "", "MainProcess", Text("P"))
 name = lambda w: text(w) if w.rng.random() < .8 else w.rng.choice([None, 5, (), (1,), (1, 2), X(w), known([1])])
 number = r_(1, 2, 3, 10, X)
-identity = r_((), (), (1,), (1, 2), (1, 2, 3), (1, 2, 3), ("a", None), lambda w: (X(w), 1), lambda w: known([1]), None, lambda w: C.Each(w, number), lambda w: C.Each(w, number))
+class Ident(C.Each):
+    """An identity whose iter() can raise StopIteration too, which no generator turns into a RuntimeError"""
+
+    def __iter__(self):
+        if self.w.rng.random() < .9:
+            return super().__iter__()
+        before, self.w.bad = self.w.bad, 1
+        try:
+            return self.w.call("iter", (self,), {}, lambda w: None, [StopIteration])
+        finally:
+            self.w.bad = before
+
+
+identity = r_((), (), (1,), (1, 2), (1, 2, 3), (1, 2, 3), ("a", None), lambda w: (X(w), 1), lambda w: known([1]), None, lambda w: Ident(w, number), lambda w: Ident(w, number))
 key = r_(b"secret", X, None)
 config = lambda w: C.Dict(w, {"get": meth(boolish, BAD), "copy": meth(X, BAD)}, key) if w.rng.random() < .96 else None
 args = r_((), (1,), (1, "a"), lambda w: (X(w), 2), lambda w: known([1, 2]), lambda w: C.Each(w, some), lambda w: C.Each(w, some), None, 5, "ab", lambda w: known({"a": 1}))
