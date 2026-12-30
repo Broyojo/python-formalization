@@ -250,7 +250,7 @@ theorem sharedMgrDel_wrong3 : ¬Law SharedMgrDelAt (fun a => argF "util.debug" (
 /-- The texts of BaseManager -/
 theorem sharedServer_wrong1 : ¬Law SharedServerAt getServer := refutedBy sharedServer_iff me1 (stW (int 1))
 theorem sharedServer_wrong2 : ¬Law SharedServerAt (fun a => seeA "value" (int 0) (sharedServer a)) := refutedBy sharedServer_iff me1 (stW (int 2))
-/-- The class Server and not the _Server of the manager -/
+/-- The same function as the first, for a manager that is not started: the class Server and not the _Server of the manager -/
 theorem sharedServer_wrong3 : ¬Law SharedServerAt getServer := refutedBy sharedServer_iff me1 (stW (int 0))
 theorem sharedServer_wrong4 : ¬Law SharedServerAt (fun a => argM "_Server" (·.take 3) (sharedServer a)) := refutedBy sharedServer_iff me1 (stW (int 0))
 def sbW (d : A := ok) : World := slW [("_Client", .ok (mth "Cl")), ("name", txt "psm"), ("shm", o 32)] [("Cl", [o 20]), ("with", [o 20]), ("shared_memory.SharedMemory", [o 31]), ("shared_memory.ShareableList", [o 31]), ("dispatch", [d])]
@@ -262,7 +262,7 @@ theorem sharedBlock_wrong3 : ¬Law SharedBlockAt (fun a => nk "shared_memory.Sha
 theorem sharedBlock_wrong4 : ¬Law SharedBlockAt (fun a => sk "with end" (sharedBlock a)) := refutedBy sharedBlock_iff sbA sbW
 theorem sharedList_wrong1 : ¬Law SharedListAt (fun a => sk "dispatch" (sharedList a)) := refutedBy sharedList_iff sbA sbW
 theorem sharedList_wrong2 : ¬Law SharedListAt (fun a => sk "unlink" (sharedList a)) := refutedBy sharedList_iff sbA (sbW (err "OSError" ["Exception", "BaseException"]))
-/-- The name of the list itself, which has none -/
+/-- The attribute format of the list in the place of shm -/
 theorem sharedList_wrong3 : ¬Law SharedListAt (fun a => asA "shm" "format" (sharedList a)) := refutedBy sharedList_iff sbA sbW
 theorem sharedList_wrong4 : ¬Law SharedListAt sharedBlock := refutedBy sharedList_iff sbA sbW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs
