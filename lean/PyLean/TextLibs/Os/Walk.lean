@@ -39,8 +39,8 @@ theorem noneOf_iff {v w s x} : NoneOf v w s x ↔ x = noneOf v w s := by
   | _ =>
     refine Iff.trans ⟨fun q => q.2.2 (fun _ e => (by cases e)) fun _ e => (by cases e), fun q => ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ _ => q⟩⟩ ?_
     unfold noneOf; dsimp only; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
-/-- The name of the type of a value that is no object -/
-def kindOf (v : V) : T := match v with | .cons (.meth n) _ => n | v => typeName v
+/-- The name of the type of a value that is no object; a float has its name in front (Ut/Nums.lean, fltV). -/
+def kindOf (v : V) : T := match v with | .cons (.meth n) _ => n | .dict (.cons (.meth n) _) => n | v => typeName v
 def noConcat (b : V) : X := typeX (cs "can only concatenate str (not \"" ++ (kindOf b ++ cs "\") to str"))
 /-- `a + b`, for a text or an object a: an object on one side is asked. -/
 def plus (a b : V) : M V := if isObj a = true ∨ isObj b = true then call "+" [a, b] else match a with

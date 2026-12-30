@@ -23,12 +23,12 @@ theorem foundAll_iff {c w y} : ∀ l s, FoundAll c w y l s ↔ y = foundAll c l 
   | [], _ => Iff.rfl
   | _ :: l, _ => by unfold FoundAll foundAll; rw [bind_run]; exact got_iff (fun _ => found_iff) fun _ _ => foundAll_iff l _
 /-- `name in os.environ`, for a dict of texts -/
-def envHas (n : String) : M V := do let e ← glob "os.environ"; onSome (pairsOf e) (fun l => return .bool (decide (∃ p ∈ l, p.1 = st n))) (raise badShape)
-def EnvHas (n : String) (s : S) (y : R V) : Prop := Glob s "os.environ" y fun e => OnSome (pairsOf e) (fun l => ((∃ p ∈ l, p.1 = st n) → y = (.ok (.bool true), s)) ∧ (¬(∃ p ∈ l, p.1 = st n) → y = (.ok (.bool false), s))) (y = (.error badShape, s))
+def envHas (n : String) : M V := do let e ← glob "os.environ"; onSome (pairsOf e) (fun l => fun _ s => (.ok (.bool (decide (∃ p ∈ l, p.1 = envName n s))), s)) (raise badShape)
+def EnvHas (n : String) (s : S) (y : R V) : Prop := Glob s "os.environ" y fun e => OnSome (pairsOf e) (fun l => ∀ k, EnvName n s k → ((∃ p ∈ l, p.1 = k) → y = (.ok (.bool true), s)) ∧ (¬(∃ p ∈ l, p.1 = k) → y = (.ok (.bool false), s))) (y = (.error badShape, s))
 theorem envHas_iff {n w s y} : EnvHas n s y ↔ y = envHas n w s := by
   unfold EnvHas envHas; rw [bind_run]
   refine glob_iff fun _ => onSome_iff (fun l => ?_) Iff.rfl
-  by_cases h : ∃ p ∈ l, p.1 = st n <;> simp [h, pure_run]
+  simp only [envName_iff, forall_eq]; exact Xs.yes_no
 /-- `v.split(sep)` for a text; another thing is asked. -/
 def splitBy (sep : T) (v : V) : M V := onSome (textOf v) (fun t => return V.list ((Dt.Pd.splitS sep t.length t).map .str)) (if (rawOf v).isSome = true then raise (typeX (cs "a bytes-like object is required, not 'str'")) else method "split" v [.str sep])
 def SplitBy (sep : T) (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf v) (fun t => ∀ l, Dt.Pd.Split sep t l → y = (.ok (V.list (l.map .str)), s)) (((rawOf v).isSome = true → y = (.error (typeX (cs "a bytes-like object is required, not 'str'")), s)) ∧ (¬(rawOf v).isSome = true → Method "split" v [.str sep] [] w s y))

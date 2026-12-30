@@ -226,40 +226,76 @@ theorem anyEq_iff {v w y} : ∀ l s, AnyEq v w y l s ↔ y = anyEq v l w s
         · cases h
     unfold AnyEq anyEq; rw [ite_run, e]
     exact if_iff Iff.rfl (by rw [bind_run]; exact got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) (anyEq_iff l))
-def leftX (v : V) : X := typeX (cs "'in <string>' requires string as left operand, not " ++ kindOf v)
-/-- `v in c`: a list or a tuple by ==, a text by its parts; a number or None is a TypeError; an object is asked. A dict, bytes and a bytearray have the mark of a missing shape. -/
+/-- The class of the left operand in the message of str: the name of the type of an object, which the state has, cut at 100 bytes -/
+def leftName (v : V) (s : S) : T := match v with
+  | .obj n => ((UnicodeObj.CodecsPy.cutUtf8 100 ((match s.attrs (cs "type of " ++ Bd.num n) with | some (.str t) => t | _ => cs "object").map Char.ofNat)).map Char.toNat)
+  | v => kindOf v
+def leftX (n : T) : X := typeX (cs "'in <string>' requires string as left operand, not " ++ n)
+def noBox (c : V) : X := typeX (cs "argument of type '" ++ (kindOf c ++ cs "' is not a container or iterable"))
+def noByte : X := builtinX "ValueError" [] (cs "byte must be in range(0, 256)")
+def noRaw (v : V) : X := typeX (cs "a bytes-like object is required, not '" ++ (kindOf v ++ cs "'"))
+/-- `v in c` for the bytes t of c (Objects/bytes_methods.c:641-656): a number is one byte, bytes are a part; an object is asked by the call as a whole. -/
+def inRaw (v c : V) (t : T) : M V := match numOf v with
+  | some i => if 0 ≤ i ∧ i < 256 then return .bool (decide (∃ b ∈ t, (b : Int) = i)) else raise noByte
+  | none => match rawOf v with
+    | some u => return .bool (decide (u <:+: t))
+    | none => if known v = true then raise (noRaw v) else call "in" [v, c]
+def InRaw (v c : V) (t : T) (w : World) (s : S) (y : R V) : Prop := (∀ i, numOf v = some i → (0 ≤ i ∧ i < 256 → ((∃ b ∈ t, (b : Int) = i) → y = (.ok (.bool true), s)) ∧ (¬(∃ b ∈ t, (b : Int) = i) → y = (.ok (.bool false), s))) ∧ (¬(0 ≤ i ∧ i < 256) → y = (.error noByte, s))) ∧
+  (numOf v = none → (∀ u, rawOf v = some u → (u <:+: t → y = (.ok (.bool true), s)) ∧ (¬u <:+: t → y = (.ok (.bool false), s))) ∧ (rawOf v = none → (known v = true → y = (.error (noRaw v), s)) ∧ (¬known v = true → y = w.ask "in" [v, c] s)))
+theorem yes_no {p : Prop} [Decidable p] {s : S} {y : R V} : ((p → y = (.ok (.bool true), s)) ∧ (¬p → y = (.ok (.bool false), s))) ↔ y = (.ok (.bool (decide p)), s) := by by_cases h : p <;> simp [h]
+theorem inRaw_iff {v c t w s y} : InRaw v c t w s y ↔ y = inRaw v c t w s := by
+  have r : ((∀ u, rawOf v = some u → (u <:+: t → y = (.ok (.bool true), s)) ∧ (¬u <:+: t → y = (.ok (.bool false), s))) ∧ (rawOf v = none → (known v = true → y = (.error (noRaw v), s)) ∧ (¬known v = true → y = w.ask "in" [v, c] s))) ↔
+      y = (match rawOf v with | some u => return .bool (decide (u <:+: t)) | none => if known v = true then raise (noRaw v) else call "in" [v, c] : M V) w s :=
+    (optR_iff (p := fun u => (.ok (.bool (decide (u <:+: t))), s)) (q := (if known v = true then raise (noRaw v) else call "in" [v, c] : M V) w s) (fun _ => yes_no) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)).trans (iff_of_eq (congrArg (y = ·) (by cases rawOf v <;> rfl)))
+  refine (optR_iff (p := fun i => (if 0 ≤ i ∧ i < 256 then return .bool (decide (∃ b ∈ t, (b : Int) = i)) else raise noByte : M V) w s) (fun i => ?_) r).trans (iff_of_eq (congrArg (y = ·) (by unfold inRaw; cases numOf v <;> rfl)))
+  rw [ite_run]; exact if_iff yes_no Iff.rfl
+/-- `v in c`: a list or a tuple by ==; a dict by its keys, after the hash of v; bytes and a bytearray by a byte or a part; a text by its parts, where an instance of a subclass of str is its text; None and a number, a float among them, are a TypeError; an object is asked. -/
 def inM (v c : V) : M V := match (match listOf c with | some l => some l | none => tupleOf c) with
   | some l => anyEq v l
-  | none => match textOf c with
-    | some u => match textOf v with
-      | some t => return .bool (decide (t <:+: u))
-      | none => if known v = true then raise (leftX v) else raise badShape
-    | none => if known c = true then (if isDict c = true ∨ (rawOf c).isSome = true then raise badShape else raise (typeX (cs "argument of type '" ++ (kindOf c ++ cs "' is not a container or iterable")))) else do
-      ifV (← call "in" [v, c]) (return .bool true) (return .bool false)
+  | none => match pairsOf c with
+    | some l => do let _ ← hashAs "dict key" v; fun _ s => (.ok (.bool (findIn s v l).isSome), s)
+    | none => match rawOf c with
+      | some t => inRaw v c t
+      | none => match textOf c with
+        | some u => fun _ s => (match textOf (keyText s v) with
+          | some t => (.ok (.bool (decide (t <:+: u))), s)
+          | none => (.error (leftX (leftName v s)), s))
+        | none => if known c = true then raise (noBox c) else do ifV (← call "in" [v, c]) (return .bool true) (return .bool false)
 def InAt (v c : V) (w : World) (s : S) (y : R V) : Prop := (∀ l, listOf c = some l ∨ (listOf c = none ∧ tupleOf c = some l) → AnyEq v w y l s) ∧ (listOf c = none → tupleOf c = none →
-  (∀ u, textOf c = some u → (∀ t, textOf v = some t → y = (.ok (.bool (decide (t <:+: u))), s)) ∧ (textOf v = none → (known v = true → y = (.error (leftX v), s)) ∧ (¬known v = true → y = (.error badShape, s)))) ∧
-  (textOf c = none → (known c = true → (isDict c = true ∨ (rawOf c).isSome = true → y = (.error badShape, s)) ∧ (¬(isDict c = true ∨ (rawOf c).isSome = true) → y = (.error (typeX (cs "argument of type '" ++ (kindOf c ++ cs "' is not a container or iterable"))), s))) ∧
-    (¬known c = true → On (w.ask "in" [v, c] s) y fun r s => IfV r w s y (fun s => y = (.ok (.bool true), s)) fun s => y = (.ok (.bool false), s))))
+  (∀ l, pairsOf c = some l → Got (HashAs "dict key" v w s) y fun _ s => FindIn s v l (fun _ => y = (.ok (.bool true), s)) (y = (.ok (.bool false), s))) ∧ (pairsOf c = none →
+  (∀ t, rawOf c = some t → InRaw v c t w s y) ∧ (rawOf c = none →
+  (∀ u, textOf c = some u → (∀ t, textOf (keyText s v) = some t → (t <:+: u → y = (.ok (.bool true), s)) ∧ (¬t <:+: u → y = (.ok (.bool false), s))) ∧ (textOf (keyText s v) = none → y = (.error (leftX (leftName v s)), s))) ∧ (textOf c = none →
+  (known c = true → y = (.error (noBox c), s)) ∧ (¬known c = true → On (w.ask "in" [v, c] s) y fun r s => IfV r w s y (fun s => y = (.ok (.bool true), s)) fun s => y = (.ok (.bool false), s))))))
 theorem in_iff {v c w s y} : InAt v c w s y ↔ y = inM v c w s := by
-  have rest : ((∀ u, textOf c = some u → (∀ t, textOf v = some t → y = (.ok (.bool (decide (t <:+: u))), s)) ∧ (textOf v = none → (known v = true → y = (.error (leftX v), s)) ∧ (¬known v = true → y = (.error badShape, s)))) ∧
-      (textOf c = none → (known c = true → (isDict c = true ∨ (rawOf c).isSome = true → y = (.error badShape, s)) ∧ (¬(isDict c = true ∨ (rawOf c).isSome = true) → y = (.error (typeX (cs "argument of type '" ++ (kindOf c ++ cs "' is not a container or iterable"))), s))) ∧
-        (¬known c = true → On (w.ask "in" [v, c] s) y fun r s => IfV r w s y (fun s => y = (.ok (.bool true), s)) fun s => y = (.ok (.bool false), s)))) ↔
-      y = (match textOf c with
-        | some u => (match textOf v with | some t => return .bool (decide (t <:+: u)) | none => if known v = true then raise (leftX v) else raise badShape)
-        | none => if known c = true then (if isDict c = true ∨ (rawOf c).isSome = true then raise badShape else raise (typeX (cs "argument of type '" ++ (kindOf c ++ cs "' is not a container or iterable")))) else do
-          ifV (← call "in" [v, c]) (return .bool true) (return .bool false) : M V) w s := by
-    refine (optR_iff (p := fun u => (match textOf v with | some t => return .bool (decide (t <:+: u)) | none => if known v = true then raise (leftX v) else raise badShape : M V) w s)
-      (q := (if known c = true then (if isDict c = true ∨ (rawOf c).isSome = true then raise badShape else raise (typeX (cs "argument of type '" ++ (kindOf c ++ cs "' is not a container or iterable")))) else do
-          ifV (← call "in" [v, c]) (return .bool true) (return .bool false) : M V) w s) (fun u => ?_) ?_).trans (iff_of_eq (congrArg (y = ·) (by cases textOf c <;> rfl)))
-    · refine (optR_iff (p := fun t => (.ok (.bool (decide (t <:+: u))), s)) (q := (if known v = true then raise (leftX v) else raise badShape : M V) w s) (fun t => ?_) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)).trans (iff_of_eq (congrArg (y = ·) (by cases textOf v <;> rfl)))
-      exact Iff.rfl
-    · simp only [ite_run]; exact if_iff (if_iff Iff.rfl Iff.rfl) (by rw [bind_run]; exact on_iff fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl)
   unfold InAt inM
   cases hl : listOf c with
   | some l => exact ⟨fun q => (anyEq_iff _ _).1 (q.1 l (.inl rfl)), fun q => ⟨fun l' h => (by rcases h with h | h; cases h; exact (anyEq_iff _ _).2 q; cases h.1), fun h => by cases h⟩⟩
   | none => cases ht : tupleOf c with
     | some l => exact ⟨fun q => (anyEq_iff _ _).1 (q.1 l (.inr ⟨rfl, rfl⟩)), fun q => ⟨fun l' h => (by rcases h with h | h; cases h; cases h.2; exact (anyEq_iff _ _).2 q), fun _ h => by cases h⟩⟩
-    | none => exact Iff.trans ⟨fun q => q.2 rfl rfl, fun q => ⟨fun l' h => (by rcases h with h | h; cases h; cases h.2), fun _ _ => q⟩⟩ rest
+    | none =>
+      refine Iff.trans ⟨fun q => q.2 rfl rfl, fun q => ⟨fun l' h => (by rcases h with h | h; cases h; cases h.2), fun _ _ => q⟩⟩ ?_
+      cases pairsOf c with
+      | some l =>
+        refine Iff.trans ⟨fun q => q.1 l rfl, fun q => ⟨fun _ e => (by cases e; exact q), fun e => by cases e⟩⟩ ?_
+        dsimp only; rw [bind_run]
+        refine got_iff (fun _ => hashAs_iff) fun _ s => (findIn_iff (p := fun _ => (.ok (.bool true), s)) (q := (.ok (.bool false), s)) (fun _ => Iff.rfl) Iff.rfl).trans (iff_of_eq (congrArg (y = ·) ?_))
+        cases findIn s v l <;> rfl
+      | none =>
+        refine Iff.trans ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩ ?_
+        cases rawOf c with
+        | some t => exact Iff.trans ⟨fun q => q.1 t rfl, fun q => ⟨fun _ e => (by cases e; exact q), fun e => by cases e⟩⟩ inRaw_iff
+        | none =>
+          refine Iff.trans ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩ ?_
+          cases textOf c with
+          | some u =>
+            refine Iff.trans ⟨fun q => q.1 u rfl, fun q => ⟨fun _ e => (by cases e; exact q), fun e => by cases e⟩⟩ ?_
+            dsimp only
+            cases textOf (keyText s v) with
+            | some t => exact Iff.trans ⟨fun q => q.1 t rfl, fun q => ⟨fun _ e => (by cases e; exact q), fun e => by cases e⟩⟩ yes_no
+            | none => exact ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩
+          | none =>
+            refine Iff.trans ⟨fun q => q.2 rfl, fun q => ⟨fun _ e => (by cases e), fun _ => q⟩⟩ ?_
+            dsimp only; rw [ite_run]; exact if_iff Iff.rfl (by rw [bind_run]; exact on_iff fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl)
 def pathValid : M V := do ifV (← hd "self.rpc_paths") (do let p ← hd "self.path"; inM p (← hd "self.rpc_paths")) (return .bool true)
 /-- `self.path in self.rpc_paths`; without paths every one is right. -/
 def PathValidAt (w : World) (s : S) (y : R V) : Prop := Hd s "self.rpc_paths" y fun c => IfV c w s y (fun s => Hd s "self.path" y fun p => Hd s "self.rpc_paths" y fun c => InAt p c w s y) fun s => y = (.ok (.bool true), s)

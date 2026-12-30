@@ -28,9 +28,20 @@ theorem nth_iff {v n w s y} : NthAt v n w s y ↔ y = nthM v n w s :=
   onSome_iff (fun _ => onSome_iff (fun _ => Iff.rfl) Iff.rfl) <| onSome_iff (fun _ => onSome_iff (fun _ => Iff.rfl) Iff.rfl) <| onSome_iff (fun l => by
     refine (findBy_iff (fun _ => Dt.Ut.keyEq_iff) (p := fun x => (.ok x, s)) (q := (.error (keyX n), s)) (fun _ => Iff.rfl) Iff.rfl l).trans (iff_of_eq (congrArg (y = ·) ?_))
     cases findBy (fun q => Dt.Ut.keyEq q (.int n)) l <;> rfl) itemOf_iff
+/-- os.environ of Windows has its names in capitals and puts the name that is asked for into capitals as well (`encodekey`, Lib/os.py:803-810). The state says whether it does. -/
+def envFolds (s : S) : Prop := s.attrs (cs "os.environ folds names") = some (.bool true)
+instance {s} : Decidable (envFolds s) := inferInstanceAs (Decidable (_ = _))
+def capital (c : Nat) : Nat := if 97 ≤ c ∧ c ≤ 122 then c - 32 else c
+/-- The name under which os.environ looks for a name of the source, which is all ASCII -/
+def envName (name : String) (s : S) : V := if envFolds s then .str ((cs name).map capital) else st name
+def EnvName (name : String) (s : S) (k : V) : Prop := (envFolds s → k = .str ((cs name).map fun c => if 97 ≤ c ∧ c ≤ 122 then c - 32 else c)) ∧ (¬envFolds s → k = st name)
+theorem envName_iff {n s k} : EnvName n s k ↔ k = envName n s := by
+  unfold EnvName envName; by_cases h : envFolds s
+  · rw [if_pos h]; exact ⟨fun q => q.1 h, fun q => ⟨fun _ => q, fun n => absurd h n⟩⟩
+  · rw [if_neg h]; exact ⟨fun q => q.2 h, fun q => ⟨fun n => absurd n h, fun _ => q⟩⟩
 /-- `os.environ.get(name, default)`, for names and values that are texts -/
-def envGet (name : String) (d : V) : M V := do let e ← glob "os.environ"; onSome (pairsOf e) (fun l => return ((l.lookup (st name)).getD d)) (raise badShape)
-def EnvGet (name : String) (d : V) (s : S) (y : R V) : Prop := Glob s "os.environ" y fun e => OnSome (pairsOf e) (fun l => FindBy (· = st name) l (fun v => y = (.ok v, s)) (y = (.ok d, s))) (y = (.error badShape, s))
+def envGet (name : String) (d : V) : M V := do let e ← glob "os.environ"; onSome (pairsOf e) (fun l => fun _ s => (.ok ((l.lookup (envName name s)).getD d), s)) (raise badShape)
+def EnvGet (name : String) (d : V) (s : S) (y : R V) : Prop := Glob s "os.environ" y fun e => OnSome (pairsOf e) (fun l => ∀ k, EnvName name s k → FindBy (· = k) l (fun v => y = (.ok v, s)) (y = (.ok d, s))) (y = (.error badShape, s))
 theorem lookup_find {k : V} : ∀ l : List (V × V), l.lookup k = findBy (fun x => decide (x = k)) l
   | [] => rfl
   | p :: l => by
@@ -41,8 +52,11 @@ theorem lookup_find {k : V} : ∀ l : List (V × V), l.lookup k = findBy (fun x 
       rw [this]; simp only [h, decide_false]; exact lookup_find l
 theorem envGet_iff {n d w s y} : EnvGet n d s y ↔ y = envGet n d w s := by
   unfold envGet; rw [bind_run]
-  refine glob_iff fun _ => onSome_iff (fun l => (findBy_iff (b := fun x => decide (x = st n)) (fun _ => decide_eq_true_iff.symm) (p := fun v => (.ok v, s)) (q := (.ok d, s)) (fun _ => Iff.rfl) Iff.rfl l).trans ?_) Iff.rfl
-  rw [lookup_find]; cases findBy (fun x => decide (x = st n)) l <;> exact Iff.rfl
+  refine glob_iff fun _ => onSome_iff (fun l => ?_) Iff.rfl
+  simp only [envName_iff, forall_eq]
+  refine (findBy_iff (b := fun x => decide (x = envName n s)) (fun _ => decide_eq_true_iff.symm) (p := fun v => (.ok v, s)) (q := (.ok d, s)) (fun _ => Iff.rfl) Iff.rfl l).trans ?_
+  show _ ↔ y = (.ok ((l.lookup (envName n s)).getD d), s)
+  rw [lookup_find]; cases findBy (fun x => decide (x = envName n s)) l <;> exact Iff.rfl
 /-- `[a, *_] = v`: one value and then all the others; the rest of an iterator is taken by list(), which asks for its iterator again. -/
 def noneX : X := builtinX "ValueError" [] (cs "not enough values to unpack (expected at least 1, got 0)")
 def starOne (n : Nat) (v : V) : M V := match seqOf v with

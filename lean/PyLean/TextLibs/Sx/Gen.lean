@@ -25,7 +25,7 @@ theorem replT_iff {old new t r} : ReplT old new t r ↔ r = replT old new t := b
 def argName (v : V) (s : S) : T := if v = .none then cs "None" else ((UnicodeObj.CodecsPy.cutUtf8 50 ((Im.nameOf v s).map Char.ofNat)).map Char.toNat)
 def notText (i : Nat) (v : V) (s : S) : X := typeX (cs "replace() argument " ++ (Bd.num i ++ (cs " must be str, not " ++ argName v s)))
 def notBytes (v : V) : X := typeX (cs "a bytes-like object is required, not '" ++ (kindOf v ++ cs "'"))
-/-- Bytes ask an object for its memory: an instance of a subclass of str has none, and at most 100 bytes of the name of its class are shown. Another object may have a __buffer__, so the whole call is asked. -/
+/-- Bytes ask an object for its memory: an instance of a subclass of str has none, unless the state says that its class has a __buffer__, and at most 100 bytes of the name of its class are shown. Another object may have a __buffer__, so the whole call is asked. -/
 def noBuffer (v : V) (s : S) : X := typeX (cs "a bytes-like object is required, not '" ++ ((UnicodeObj.CodecsPy.cutUtf8 100 ((Im.nameOf v s).map Char.ofNat)).map Char.toNat ++ cs "'"))
 /-- `t.replace(k, v)` for a text t: an instance of a subclass of str is taken by its text, which is in the state; nothing is asked. The first of the two that is no text is the TypeError. -/
 def replaceText (t : T) (k v : V) : M V := fun _ s => match textOf (keyText s k), textOf (keyText s v) with
@@ -37,9 +37,17 @@ theorem replaceText_iff {t k v w s y} : ReplaceText t k v s y ↔ y = replaceTex
   have h : replaceText t k v w s = (onSome (textOf (keyText s k)) (fun a => onSome (textOf (keyText s v)) (fun b => return .str (replT a b t)) (raise (notText 2 v s))) (raise (notText 1 k s)) : M V) w s := by
     unfold replaceText; cases textOf (keyText s k) <;> cases textOf (keyText s v) <;> rfl
   rw [h]; exact onSome_iff (fun _ => onSome_iff (fun _ => by simp only [replT_iff, forall_eq]; exact Iff.rfl) Iff.rfl) Iff.rfl
-def askRaw (x o k v : V) : M V := fun w s => if (textOf (keyText s x)).isSome = true then (.error (noBuffer x s), s) else w.ask "replace" [o, k, v] s
-def AskRaw (x o k v : V) (w : World) (s : S) (y : R V) : Prop := ((textOf (keyText s x)).isSome = true → y = (.error (noBuffer x s), s)) ∧ (¬(textOf (keyText s x)).isSome = true → y = w.ask "replace" [o, k, v] s)
-theorem askRaw_iff {x o k v w s y} : AskRaw x o k v w s y ↔ y = askRaw x o k v w s := if_iff Iff.rfl Iff.rfl
+def bufferSlot (n : Nat) : T := cs "buffer of " ++ Bd.num n
+/-- A text of a subclass of str without a __buffer__ -/
+def slotless (s : S) (x : V) : Bool := (textOf (keyText s x)).isSome && (match x with | .obj n => (s.attrs (bufferSlot n)).isNone | _ => true)
+def Slotless (s : S) (x : V) : Prop := (∃ t, textOf (keyText s x) = some t) ∧ ∀ n, x = .obj n → s.attrs (bufferSlot n) = none
+theorem slotless_iff {s x} : Slotless s x ↔ slotless s x = true := by
+  unfold Slotless slotless; rw [Bool.and_eq_true, Option.isSome_iff_exists]
+  refine and_congr Iff.rfl ?_
+  cases x <;> simp
+def askRaw (x o k v : V) : M V := fun w s => if slotless s x = true then (.error (noBuffer x s), s) else w.ask "replace" [o, k, v] s
+def AskRaw (x o k v : V) (w : World) (s : S) (y : R V) : Prop := (Slotless s x → y = (.error (noBuffer x s), s)) ∧ (¬Slotless s x → y = w.ask "replace" [o, k, v] s)
+theorem askRaw_iff {x o k v w s y} : AskRaw x o k v w s y ↔ y = askRaw x o k v w s := by unfold AskRaw; rw [slotless_iff]; exact if_iff Iff.rfl Iff.rfl
 /-- The same for bytes and a bytearray, whose type the answer has; an object among k and v is asked by the call as a whole. -/
 def replaceRaw (o : V) (t : T) (k v : V) : M V :=
   onSome (rawOf k) (fun a => onSome (rawOf v) (fun b => return (if o = bytesV t then bytesV else arrayV) (replT a b t)) (if known v = true then raise (notBytes v) else askRaw v o k v)) (if known k = true then raise (notBytes k) else askRaw k o k v)

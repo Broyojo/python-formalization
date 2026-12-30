@@ -13,12 +13,13 @@ inductive V | none | bool (b : Bool) | int (i : Int) | str (t : T) | obj (n : Na
 def V.list : List V → V | [] => .nil | v :: r => .cons v (V.list r)
 /-- The members of a list; None for what is no list -/
 def V.members : V → Option (List V) | .nil => some [] | .cons h t => (t.members).map (h :: ·) | _ => Option.none
-/-- `bool(v)`; an object that is known by identity only is true. A bytes object is a list of the name of its type and a text (Pdb/Server.lean, bytesV); b'' is false. -/
+/-- `bool(v)`; an object that is known by identity only is true. A bytes object is a list of the name of its type and a text (Pdb/Server.lean, bytesV); b'' is false. A float is a dict of its name and its 64 bits (Ut/Nums.lean, fltV); 0.0 and -0.0 are false. -/
 def V.truth : V → Bool
   | .none | .nil => false
   | .bool b => b
   | .int i => i != 0
   | .str t => t != []
+  | .dict (.cons (.meth _) (.cons (.int n) .nil)) => n != 0 && n != 9223372036854775808
   | .dict l => l != .nil
   | .cons (.meth n) (.cons (.str []) .nil) => n != cs "bytes" && n != cs "bytearray"
   | .cons (.meth n) .nil => n != cs "tuple"

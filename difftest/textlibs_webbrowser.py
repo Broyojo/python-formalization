@@ -87,6 +87,16 @@ def compare(self, sign, o):
     return self.w.call(sign, (o, self) if turned else (self, o), {}, X.truth)
 
 
+DIGITS = ["\xe9", "\uff11", "\u0661", "\u2003\u0660\xa0", "\uff11\xe9", "\u2003 1", "\xa0-1\n", "+\uff10", "0_\u0661", "\U0001d7ec", "\xb2", "\x1f1", "1\x7f\xe9", b"1", b"\xe9", 1.0]
+
+
+class Environ(dict):
+    """The data of os.environ of Windows: names in capitals, and each name that is asked for is put into capitals (Lib/os.py)"""
+    get = lambda self, k, d=None: dict.get(self, k.upper(), d)
+    __contains__ = lambda self, k: dict.__contains__(self, k.upper())
+    __getitem__ = lambda self, k: dict.__getitem__(self, k.upper())
+
+
 URLS = ["http://a.b/", "https://a", "HTTP://x", "file:///a", " -x", "-a", "\u2003-a", "a%action", "%action", "%s", "", "a\"b", ":", "a:b:c", "\x1f-", "\xe9:", "http", "\u0130:x", "--\u0301", "https:", "a'b-", "\ud800"]
 
 
@@ -288,7 +298,10 @@ def gen_case(rng):
     env = {n: r.choice(["", ":0", "x"]) for n in ("DISPLAY", "WAYLAND_DISPLAY", "TERM", "PROGRAMFILES", "PROGRAMFILES(x86)", "GNOME_DESKTOP_SESSION_ID", "KDE_FULL_SESSION") if r.random() < .6}
     if r.random() < .6:
         env["BROWSER"] = ":".join(r.choice(NAMES + ["", "a", "b %s", "x\ty", "FIREFOX", "\xe9", "\u2003"]) for _ in range(r.randrange(1, 5)))
-    attrs = [["sys.platform", now.platform], ["os.environ", val(env)], ["os.pathsep", ":"], ["_lock", val(m._lock)], ["_os_preferred_browser", val(m._os_preferred_browser)]]
+    folds = r.random() < .4
+    if folds:
+        env = Environ({k.upper(): v for k, v in env.items()})
+    attrs = [["os.environ folds names", folds], ["sys.platform", now.platform], ["os.environ", val(dict(env))], ["os.pathsep", ":"], ["_lock", val(m._lock)], ["_os_preferred_browser", val(m._os_preferred_browser)]]
     w.sets = [(m, "", [lambda w: ("_tryorder", w.rng.choice([None, held[0], held[2]])), lambda w: ("_os_preferred_browser", w.rng.choice([None, "firefox.desktop"]))]), (Grow(), "", [lambda w: ("object 0", order(w)), lambda w: ("object 2", order(w))]), (now, "sys.", [lambda w: ("platform", w.rng.choice(platforms))])] if r.random() < .4 else []
     objc = None if r.random() < .1 else Objc(w)
     attrs.append(["objc", val(objc)])
@@ -329,7 +342,7 @@ def gen_case(rng):
                 kw[n] = g(w)
                 left.append([kw[n]])
     new = lambda w: w.rng.choice([0, 1, 2, 2, True, False, 3, -1, None, 1.0, 2.0, 0.0, "1", [], 10 ** 4300]) if w.rng.random() < .93 else I.It(w)
-    raising = lambda w: w.rng.choice([True, False, 0, 1, 2, -1, None, "1", "x"]) if w.rng.random() < .93 else I.It(w)
+    raising = lambda w: w.rng.choice([True, False, 0, 1, 2, -1, None, "1", "x", *DIGITS]) if w.rng.random() < .93 else I.It(w)
     a, o = [], None
     if op == "register":
         a = [browser(w), None if r.random() < .5 else I.It(w)]

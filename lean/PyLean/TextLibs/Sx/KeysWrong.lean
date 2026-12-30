@@ -100,4 +100,48 @@ def asList (m : M V) : M V := tryX m ["IndexError"] fun _ => raise (rangeX "list
 theorem spl_wrong2 : ¬StartNSLaw' (fun n k a => asList (startElNS n k a)) := fun L =>
   no0 (At := StartElNSAt 5 (st "e") (dictV [(.obj 7, st "v")])) (m := startElNS 5 (st "e") (dictV [(.obj 7, st "v")])) startElNS_iff [] (tell [.ok (Dt.tupleV [])]) (exS) (by decide +kernel) ((L (st "e") (dictV [(.obj 7, st "v")])).1 5)
 
+/-! ### Floats, instances of subclasses of str with a __buffer__, and tuples of a subclass in one another -/
+def zero : V := Dt.Ut.fltV (F64.ofBits 0)
+/-- The nan object with the number i: its number stands above its 64 bits, and it is equal to itself only. -/
+def nanV (i : Nat) : V := .dict (.cons (.meth (cs "float")) (.cons (.int (0x7ff8000000000000 + 2 ^ 64 * i)) .nil))
+/-- 0.0 is content and a prefix. -/
+theorem flt_wrong1 : ¬L1 CharactersAt (fun v => if v = zero then characters five else characters v) := cha_wrong zero [] (by decide +kernel)
+theorem flt_wrong2 : ¬L1 WhitespaceAt (fun v => if v = zero then whitespace five else whitespace v) := whi_wrong zero [] (by decide +kernel)
+theorem flt_wrong3 : ¬L1 QnameAt (fun v => do let d ← heldAs pairsOf (refV 0); if d = [(st "u", zero)] then raise floatStr else qname v) :=
+  no1 qname_iff (named "u" "e") attrsX (tell []) ((genS).put [(cs "object 0", dictV [(st "u", zero)])]) (by decide +kernel)
+/-- The start of a tag writes xmlns:0.0. -/
+theorem flt_wrong4 : ¬StartNSLaw (fun n k q a => relog "call" (fun c => if c.args = [.obj 1, st " xmlns=\"u\""] then { c with args := [.obj 1, st " xmlns:0.0=\"u\""] } else c) (startElementNS n k q a)) :=
+  sns_wrong oneName (genS false false [Dt.tupleV [zero, st "u"]]) [okN, .ok (st "p:e"), okN, okN, .ok (st "p:k"), okN, okN] (by decide +kernel)
+/-- A float is named as a dict: a name of a tag, content, and data. -/
+def asDict (m : M V) : M V := fun w s => match m w s with | (.error e, s) => (.error (if e.text = cs "can only concatenate str (not \"float\") to str" then typeX (cs "can only concatenate str (not \"dict\") to str") else
+  if e.text = cs "'float' object has no attribute 'replace'" then attrX (dictV []) "replace" else if e.text = cs "decoding to str: need a bytes-like object, float found" then typeX (cs "decoding to str: need a bytes-like object, dict found") else e), s) | x => x
+theorem flt_wrong5 : ¬StartLaw (fun n k a => asDict (startElement n k a)) := fun L =>
+  no0 (At := StartElementAt 5 five oneAttr) (m := startElement 5 five oneAttr) startElement_iff attrsX (tell []) (genS) (by decide +kernel) ((L five oneAttr).1 5)
+theorem flt_wrong6 : ¬L1 CharactersAt (fun v => asDict (characters v)) := cha_wrong five [] (by decide +kernel)
+theorem flt_wrong7 : ¬L1 WhitespaceAt (fun v => asDict (whitespace v)) := whi_wrong five [] (by decide +kernel)
+theorem flt_wrong8 : ¬EntLaw EscapeEAt (fun n d e => asDict (escapeA n d e)) := esc_wrong five none [] (by decide +kernel)
+theorem flt_wrong9 : ¬EntLaw UnescapeEAt (fun n d e => asDict (unescapeA n d e)) := une_wrong five none [] (by decide +kernel)
+theorem flt_wrong10 : ¬EntLaw QuoteEAt (fun n d e => asDict (quoteA n d e)) := quo_wrong five none [] (by decide +kernel)
+theorem flt_wrong11 : ¬DictReplaceLaw (fun n t d => asDict (dictReplace n t d)) := dre_wrong five (ents [("a", "b")]) [] (by decide +kernel)
+/-- A nan finds another one by its bits, or does not find itself. -/
+theorem nan_wrong1 : ¬L1 QnameAt (fun v => if v = Dt.tupleV [nanV 1, st "a"] then return st "p:a" else qname v) :=
+  no1 qname_iff (Dt.tupleV [nanV 1, st "a"]) attrsX (tell []) ((genS).put [(cs "object 0", dictV [(nanV 0, st "p")])]) (by decide +kernel)
+theorem nan_wrong2 : ¬L1 QnameAt (fun v => if v = Dt.tupleV [nanV 1, st "a"] then noKey (nanV 1) else qname v) :=
+  no1 qname_iff (Dt.tupleV [nanV 1, st "a"]) attrsX (tell []) ((genS).put [(cs "object 0", dictV [(nanV 1, st "p")])]) (by decide +kernel)
+theorem nan_wrong3 : ¬L2 StartPrefixAt (fun p u => do let r ← startPrefix p u; let _ ← writeTo (refV 0) (dictV [(nanV 0, st "n")]); return r) :=
+  no2 startPrefix_iff (st "n") (nanV 1) attrsX (tell []) ((genS).put [(cs "object 0", dictV [(nanV 0, st "p")])]) (by decide +kernel)
+/-- Object 9 is an instance of a subclass of tuple with a member of a subclass of str, and is not found under ('u', 'a'). -/
+def nestedS : S := (genS).put [(Dt.memberSlot 9, V.list [st "u", .obj 8]), (textSlot 8, st "a"), (cs "object 0", dictV [(Dt.tupleV [st "u", st "a"], st "p")])]
+theorem sub_wrong1 : ¬L1 QnameAt (fun v => blind (textSlot 8) (qname v)) := no1 qname_iff (Dt.tupleV [.obj 9, st "a"]) attrsX (tell [yes_, no_, okN]) nestedS (by decide +kernel)
+/-- One in another, with the inner one as an object that is equal to itself only -/
+theorem sub_wrong2 : ¬L1 QnameAt (fun v => blind (Dt.memberSlot 8) (qname v)) :=
+  no1 qname_iff (Dt.tupleV [.obj 9, st "a"]) attrsX (tell [yes_, no_, okN]) ((genS).put [(Dt.memberSlot 9, V.list [st "u", .obj 8]), (Dt.memberSlot 8, V.list [st "a"]), (cs "object 0", dictV [(Dt.tupleV [st "u", Dt.tupleV [st "a"]], st "p")])]) (by decide +kernel)
+/-- Beside bytes every instance of a subclass of str is refused, one with a __buffer__ too. -/
+def bufS : S := e0.put [(textSlot 9, st "a"), (bufferSlot 9, .bool true)]
+theorem buf_wrong1 : ¬DictReplaceLaw (fun n t d => blind (bufferSlot 9) (dictReplace n t d)) := fun L =>
+  no0 (At := DictReplaceAt 5 (bytesV [97]) (dictV [(.obj 9, bytesV [98])])) (m := dictReplace 5 (bytesV [97]) (dictV [(.obj 9, bytesV [98])])) dictReplace_iff [] (tell [.ok (bytesV [98])]) bufS (by decide +kernel) ((L (bytesV [97]) (dictV [(.obj 9, bytesV [98])])).1 5)
+/-- Beside bytes one without a __buffer__ is asked, or taken by its text. -/
+theorem buf_wrong2 : ¬DictReplaceLaw (fun n t d => seen "buffer of 9" (.bool true) (dictReplace n t d)) := fun L =>
+  no0 (At := DictReplaceAt 5 (bytesV [97]) (dictV [(.obj 9, bytesV [98])])) (m := dictReplace 5 (bytesV [97]) (dictV [(.obj 9, bytesV [98])])) dictReplace_iff [] (tell [.ok (bytesV [98])]) (e0.put [(textSlot 9, st "a")]) (by decide +kernel) ((L (bytesV [97]) (dictV [(.obj 9, bytesV [98])])).1 5)
+
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx

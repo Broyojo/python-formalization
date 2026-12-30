@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Po.Wire
+import PyLean.Binary64.CompareProps
 
 /-! Lib/ftplib.py: what its functions are made of, in the frame of Pdb/Out.lean: attributes with the defaults of the class, comparisons with a text, int(), and what the replies 150, 227, 229 and 257 have in them -/
 
@@ -112,12 +113,67 @@ def intText (v : V) (t : T) : M V := onSome (numberOf blankB t) (fun i => return
 def IntText (v : V) (t : T) (w : World) (s : S) (y : R V) : Prop := (∀ i, Number blankB t i → y = (.ok (.int i), s)) ∧ ((∀ i, ¬Number blankB t i) → (∀ n, TooLong t n → y = (.error (exceeds n), s)) ∧ ((∀ n, ¬TooLong t n) →
   ReprV w y v s fun r s => y = (.error (valueT (cs "invalid literal for int() with base 10: " ++ r.take 200)), s)))
 theorem intText_iff {v t w s y} : IntText v t w s y ↔ y = intText v t w s := found_iff (fun _ => Po.number_iff blankB_plain) (fun _ => Iff.rfl) (found_iff (fun _ => tooLong_iff) (fun _ => Iff.rfl) (by unfold noInt; rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl))
-/-- `int(v)`. The message for a bytearray shows its bytes. A text with characters from 128 on, which may be digits too, is not said. -/
-def intE (v : V) : M V := onSome (numOf v) (fun i => return .int i) (onSome (textOf v) (fun t => if ∃ c ∈ t, 128 ≤ c then raise badShape else intText v t)
-  (onSome (rawOf v) (fun t => intText (bytesV t) t) (if known v = true then raise (typeX (cs "int() argument must be a string, a bytes-like object or a real number, not '" ++ (kindOf v ++ cs "'"))) else call "int" [v])))
-def IntE (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (numOf v) (fun i => y = (.ok (.int i), s)) (OnSome (textOf v) (fun t => ((∃ c ∈ t, 128 ≤ c) → y = (.error badShape, s)) ∧ (¬(∃ c ∈ t, 128 ≤ c) → IntText v t w s y))
-  (OnSome (rawOf v) (fun t => IntText (bytesV t) t w s y) ((known v = true → y = (.error (typeX (cs "int() argument must be a string, a bytes-like object or a real number, not '" ++ (kindOf v ++ cs "'"))), s)) ∧ (¬known v = true → y = w.ask "int" [v] s))))
-theorem intE_iff {v w s y} : IntE v w s y ↔ y = intE v w s := onSome_iff (fun _ => Iff.rfl) (onSome_iff (fun _ => by rw [ite_run]; exact if_iff Iff.rfl intText_iff) (onSome_iff (fun _ => intText_iff) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)))
+/-- What int() makes of a character of a text (`_PyUnicode_TransformDecimalAndSpaceToASCII`, Objects/unicodeobject.c:9515-9560): one from 128 on is a blank when it is a space, the digit 0 to 9 when it is a decimal digit of any script, and else a question mark, which is in no number. -/
+def plainOf (c : Nat) : Nat := if c < 128 then c else if UnicodeObj.isSpace c = true then 32 else if 0 ≤ UnicodeObj.toDecimalDigit c then 48 + (UnicodeObj.toDecimalDigit c).toNat else 63
+def PlainOf (c a : Nat) : Prop := (c < 128 → a = c) ∧ (128 ≤ c → (UnicodeObj.isSpace c = true → a = 32) ∧ (UnicodeObj.isSpace c = false → (∀ d : Nat, UnicodeObj.toDecimalDigit c = d → a = 48 + d) ∧ (UnicodeObj.toDecimalDigit c < 0 → a = 63)))
+theorem plainOf_iff {c a} : PlainOf c a ↔ a = plainOf c := by
+  unfold PlainOf plainOf
+  by_cases h : c < 128
+  · rw [if_pos h]; exact ⟨fun q => q.1 h, fun q => ⟨fun _ => q, fun n => by omega⟩⟩
+  rw [if_neg h]
+  by_cases b : UnicodeObj.isSpace c = true
+  · rw [if_pos b]; exact ⟨fun q => (q.2 (by omega)).1 b, fun q => ⟨fun n => absurd n h, fun _ => ⟨fun _ => q, fun n => by rw [b] at n; cases n⟩⟩⟩
+  rw [if_neg b]
+  have b' : UnicodeObj.isSpace c = false := by simpa using b
+  by_cases d : 0 ≤ UnicodeObj.toDecimalDigit c
+  · rw [if_pos d]
+    exact ⟨fun q => ((q.2 (by omega)).2 b').1 _ (Int.toNat_of_nonneg d).symm, fun q => ⟨fun n => absurd n h, fun _ => ⟨fun n => absurd n b, fun _ => ⟨fun e he => by rw [q, he, Int.toNat_natCast], fun n => by omega⟩⟩⟩⟩
+  · rw [if_neg d]
+    exact ⟨fun q => ((q.2 (by omega)).2 b').2 (by omega), fun q => ⟨fun n => absurd n h, fun _ => ⟨fun n => absurd n b, fun _ => ⟨fun e he => by omega, fun _ => q⟩⟩⟩⟩
+/-- u has a member for each of t, in its place, that R relates to it. -/
+inductive Paired (R : Nat → Nat → Prop) : T → T → Prop
+  | nil : Paired R [] []
+  | cons {a b t u} : R a b → Paired R t u → Paired R (a :: t) (b :: u)
+theorem plainAll_iff : ∀ {t u : T}, Paired PlainOf t u ↔ u = t.map plainOf
+  | [], u => ⟨fun h => (by cases h; rfl), fun h => by cases h; exact .nil⟩
+  | c :: t, u => ⟨fun h => (by cases h with | cons a b => rw [plainOf_iff.1 a, plainAll_iff.1 b]; rfl), fun h => by cases h; exact .cons (plainOf_iff.2 rfl) (plainAll_iff.2 rfl)⟩
+/-- The whole number next to q on the side of 0 -/
+def Whole (q : Rat) (i : Int) : Prop := (0 ≤ q → (i : Rat) ≤ q ∧ q < (i : Rat) + 1) ∧ (q < 0 → q ≤ (i : Rat) ∧ (i : Rat) - 1 < q)
+theorem whole_iff {x : Binary64.F64} (h : x.isFinite = true) {i : Int} : Whole x.toRat i ↔ i = x.truncInt := by
+  have b := PyLean.Binary64.trunc_bounds h
+  have z : x.toRat = 0 → x.truncInt = 0 := fun e => by unfold Binary64.F64.truncInt Binary64.F64.ceilInt Binary64.F64.floorInt; rw [e]; split <;> rfl
+  have le : ∀ {a b : Int}, (a : Rat) < (b : Rat) + 1 → a ≤ b := fun {a b} h => by
+    have : (a : Rat) < ((b + 1 : Int) : Rat) := by rw [Rat.intCast_add]; exact h
+    have := Rat.intCast_lt_intCast.1 this; omega
+  have k : Whole x.toRat x.truncInt := by
+    refine ⟨fun g => ?_, b.2⟩
+    by_cases e : x.toRat = 0
+    · rw [z e, e]; constructor <;> grind
+    · exact b.1 (by grind)
+  constructor
+  · intro q
+    by_cases g : 0 ≤ x.toRat
+    · have q := q.1 g; have k := k.1 g
+      exact Int.le_antisymm (le (by grind)) (le (by grind))
+    · have g : x.toRat < 0 := by grind
+      have q := q.2 g; have k := k.2 g
+      exact Int.le_antisymm (le (by grind)) (le (by grind))
+  · rintro rfl; exact k
+def nanX : X := builtinX "ValueError" [] (cs "cannot convert float NaN to integer")
+def infX : X := builtinX "OverflowError" ["ArithmeticError"] (cs "cannot convert float infinity to integer")
+/-- `int(x)` for a float x (Objects/floatobject.c, PyLong_FromDouble) -/
+def intFlt (x : Binary64.F64) : M V := if x.isNaN = true then raise nanX else if x.isFinite = true then return .int x.truncInt else raise infX
+def IntFlt (x : Binary64.F64) (_ : World) (s : S) (y : R V) : Prop := (x.isNaN = true → y = (.error nanX, s)) ∧ (¬x.isNaN = true → (x.isFinite = true → ∀ i, Whole x.toRat i → y = (.ok (.int i), s)) ∧ (¬x.isFinite = true → y = (.error infX, s)))
+theorem intFlt_iff {x w s y} : IntFlt x w s y ↔ y = intFlt x w s := by
+  unfold IntFlt intFlt; simp only [ite_run]
+  refine if_iff Iff.rfl (if_iff2 (fun h => ?_) fun _ => Iff.rfl)
+  simp only [whole_iff h, forall_eq]; exact Iff.rfl
+/-- `int(v)`. The message for a text shows it as it was given, and that for a bytearray its bytes. A float gives the whole number next to it on the side of 0. -/
+def intE (v : V) : M V := onSome (numOf v) (fun i => return .int i) (onSome (textOf v) (fun t => intText v (t.map plainOf))
+  (onSome (rawOf v) (fun t => intText (bytesV t) t) (onSome (Dt.Ut.fltOf v) intFlt (if known v = true then raise (typeX (cs "int() argument must be a string, a bytes-like object or a real number, not '" ++ (kindOf v ++ cs "'"))) else call "int" [v]))))
+def IntE (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (numOf v) (fun i => y = (.ok (.int i), s)) (OnSome (textOf v) (fun t => ∀ u, Paired PlainOf t u → IntText v u w s y)
+  (OnSome (rawOf v) (fun t => IntText (bytesV t) t w s y) (OnSome (Dt.Ut.fltOf v) (fun x => IntFlt x w s y) ((known v = true → y = (.error (typeX (cs "int() argument must be a string, a bytes-like object or a real number, not '" ++ (kindOf v ++ cs "'"))), s)) ∧ (¬known v = true → y = w.ask "int" [v] s)))))
+theorem intE_iff {v w s y} : IntE v w s y ↔ y = intE v w s := onSome_iff (fun _ => Iff.rfl) (onSome_iff (fun _ => by simp only [plainAll_iff, forall_eq]; exact intText_iff) (onSome_iff (fun _ => intText_iff) (onSome_iff (fun _ => intFlt_iff) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl))))
 
 /-! ### The first and the last place in a text -/
 def firstAt {β : Type} (f : T → Option β) : T → Option β

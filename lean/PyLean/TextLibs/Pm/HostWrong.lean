@@ -71,6 +71,13 @@ theorem scm_wrong4 : ¬Law4 SyscmdVerAt (fun a b c d => failed "OSError" (syscmd
 /-- The dot at the end of the release stays. -/
 theorem scm_wrong5 : ¬Law4 SyscmdVerAt (fun a b c d => turn (tx ["Microsoft Windows", "2000", "5"]) (tx ["Microsoft Windows", "2000.", "5"]) (syscmdVer a b c d)) :=
   scm_wrong none none none none [okN, okS "Microsoft Windows 2000. [Version 5.]", okS "5"] (on "win32") (by decide +kernel)
+/-- A dict has no container for `in`: its keys are not looked at. -/
+theorem scm_wrong6 : ¬Law4 SyscmdVerAt (fun a b c d => match d.bind pairsOf with | some _ => raise (Xs.noBox (dflt d .none)) | none => syscmdVer a b c d) := scm_wrong none none none (some (dictV [(st "linux", .int 1)])) [okN, osA, osA, osA] (on "linux") (by decide +kernel)
+/-- A text is not in bytes, or is in them as its bytes; a float is empty. -/
+def rawIn (r : Bool) (d : O) (m : M V) : M V := match d.bind rawOf with | some _ => (if r = true then m else return tx ["", "", ""]) | none => m
+theorem scm_wrong7 : ¬Law4 SyscmdVerAt (fun a b c d => rawIn false d (syscmdVer a b c d)) := scm_wrong none none none (some (bytesV (cs "linux win32"))) [] (on "linux") (by decide +kernel)
+theorem scm_wrong8 : ¬Law4 SyscmdVerAt (fun a b c d => syscmdVer a b c (some (match d.bind rawOf with | some t => .str t | none => dflt d (tx ["win32", "win16", "dos"])))) := scm_wrong none none none (some (bytesV (cs "linux win32"))) [okN, osA, osA, osA] (on "linux") (by decide +kernel)
+theorem scm_wrong9 : ¬Law4 SyscmdVerAt (fun a b c d => syscmdVer a b c (if (d.bind Dt.Ut.fltOf).isSome = true then some (tu []) else d)) := scm_wrong none none none (some (Dt.Ut.fltV (Binary64.F64.ofBits 0))) [] (on "linux") (by decide +kernel)
 /-- A StopIteration of the hash of a key leaves the generator as it is. -/
 theorem wml_stop : ¬WmiListLaw (fun t k w s => match wmiList t k w s with | (.error e, s) => (.error (if e.text = cs "generator raised StopIteration" then builtinX "StopIteration" [] else e), s) | r => r) := fun L =>
   no0 (At := WmiListAt (st "OS") [.obj 5]) wmiList_iff ns (tell [yes_, okS "Version=1", .error (builtinX "StopIteration" [])]) ((on "win32").put [(cs "text of 5", st "Version")]) (by decide +kernel) (L (st "OS") [.obj 5])
@@ -304,4 +311,8 @@ theorem mai_wrong2 : ¬MainLaw (fun a => relog "platform" (fun c => { c with arg
 theorem mai_wrong3 : ¬MainLaw (fun a => without "print" (mainP a)) := mai_wrong none maiA (by decide +kernel)
 theorem mai_wrong4 : ¬MainLaw (fun a => orNone (mainP a)) := mai_wrong none [boom] (by decide +kernel)
 theorem mai_wrong5 : ¬MainLaw (fun a => relog "platform" (fun c => { c with args := .bool true :: c.args.drop 1 }) (mainP a)) := mai_wrong none ([ob 1, yes_, yes_, .ok (V.list [st "nonaliased"]), okS "p"]) (by decide +kernel)
+/-- The words are not looked for in the keys of a dict; bytes are read as a text; a float is empty. -/
+theorem mai_wrong6 : ¬MainLaw (fun a => relog "platform" (fun c => { c with args := c.args.take 1 ++ [.bool false] }) (mainP a)) := mai_wrong none [ob 1, no_, .ok (dictV [(st "terse", .int 1)]), no_, okS "p"] (by decide +kernel)
+theorem mai_wrong7 : ¬MainLaw (fun a => tryX (mainP a) ["TypeError"] fun _ => return .none) := mai_wrong none [ob 1, no_, .ok (bytesV (cs "terse"))] (by decide +kernel)
+theorem mai_wrong8 : ¬MainLaw (fun a => tryX (mainP a) ["TypeError"] fun _ => return .none) := mai_wrong none [ob 1, yes_, yes_, .ok (Dt.Ut.fltV (Binary64.F64.ofBits 0))] (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm

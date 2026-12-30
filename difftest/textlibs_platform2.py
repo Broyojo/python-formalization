@@ -257,7 +257,7 @@ class Buffer(I.It):
 class Args(I.It):
     """What parse_args gives"""
     terse, aliased = property(method(".terse", X.truth)), property(method(".aliased", X.truth))
-    args = property(method(".args", lambda w: w.rng.sample(["terse", "nonaliased"], w.rng.randrange(3)) if w.rng.random() < .8 else w.rng.choice([(), ("terse",), "nonaliased", "", None, 5, [I.It(w), "terse"], I.It(w)])))
+    args = property(method(".args", lambda w: w.rng.sample(["terse", "nonaliased"], w.rng.randrange(3)) if w.rng.random() < .8 else w.rng.choice([(), ("terse",), "nonaliased", "", None, 5, {"terse": 1}, {"nonaliased": None, 1: 2}, {}, b"terse", bytearray(b"nonaliased"), 0.0, 1.5, [I.It(w), "terse"], I.It(w)])))
 
 
 class Parser(I.It):
@@ -337,7 +337,7 @@ OPS = {"_syscmd_ver": 10, "_wmi_query": 8, "list(_wmi_query)": 8, "_win32_ver": 
 CHOICES = [o for o, n in OPS.items() for _ in range(n)]
 LEFT = {"_syscmd_ver": ("system", "release", "version", "supported_platforms"), "win32_ver": ("release", "version", "csd", "ptype"), "mac_ver": ("release", "versioninfo", "machine"), "ios_ver": ("system", "release", "model", "is_simulator"),
         "android_ver": ("release", "api_level", "manufacturer", "model", "device", "is_emulator"), "_sys_version": ("sys_version",), "platform": ("aliased", "terse"), "_main": ("args",)}
-GIVE = {("_syscmd_ver", "supported_platforms"): lambda w: w.rng.choice([("linux",), ["win32"], (), "win32 dos", None, 5]) if w.rng.random() < .8 else I.It(w), ("android_ver", "api_level"): lambda w: digits(w) if w.rng.random() < .6 else thing(w), ("_sys_version", "sys_version"): lambda w: sysv(w) if w.rng.random() < .9 else None,
+GIVE = {("_syscmd_ver", "supported_platforms"): lambda w: w.rng.choice([("linux",), ["win32"], (), "win32 dos", None, 5, {"linux": 1, "win32": 0}, {5: "linux"}, {}, b"linux win32", bytearray(b"dos"), 0.0, 1.5]) if w.rng.random() < .8 else I.It(w), ("android_ver", "api_level"): lambda w: digits(w) if w.rng.random() < .6 else thing(w), ("_sys_version", "sys_version"): lambda w: sysv(w) if w.rng.random() < .9 else None,
         ("platform", "aliased"): flag, ("platform", "terse"): flag}
 
 

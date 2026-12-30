@@ -276,6 +276,16 @@ theorem inv_wrong5 : ¬InvokeLaw (fun a r b u => relog "subprocess.Popen" (fun c
 theorem inv_wrong6 : ¬InvokeLaw (fun a r b u => turn (.bool true) (.bool false) (invoke a r b u)) := fun L =>
   no0 (At := InvokeAt (V.list [st "u"]) (.bool false) (.bool false) none) invoke_iff nw (tell [ob 5, okN]) (h0) (by decide +kernel) (L (V.list [st "u"]) (.bool false) (.bool false) none)
 
+/-- int() refuses each text with a character beyond ASCII, or does not say which text it was. -/
+def inv7 (f : V → M V) : V → V → V → O → M V := fun a r b u => match textOf b with | some t => (if t.any (fun c => decide (128 ≤ c)) = true then f b else invoke a r b u) | none => invoke a r b u
+theorem inv_wrong7 : ¬InvokeLaw (inv7 fun _ => raise badShape) := fun L =>
+  no0 (At := InvokeAt (V.list [st "u"]) (.bool true) (.str [65297]) none) invoke_iff nw (tell [ob 5, int_ 0]) (h0) (by decide +kernel) (L (V.list [st "u"]) (.bool true) (.str [65297]) none)
+theorem inv_wrong8 : ¬InvokeLaw (inv7 fun _ => raise (Ft.valueT (cs "invalid literal for int() with base 10: '?'"))) := fun L =>
+  no0 (At := InvokeAt (V.list [st "u"]) (.bool true) (.str [233]) none) invoke_iff nw (tell [ob 5, int_ 0]) (h0) (by decide +kernel) (L (V.list [st "u"]) (.bool true) (.str [233]) none)
+/-- The number is not used: the first of raise_opts is taken for the digit 1 of another script. -/
+theorem inv_wrong9 : ¬InvokeLaw (inv7 fun _ => invoke (V.list [st "u"]) (.bool true) (.int 0) none) := fun L =>
+  no0 (At := InvokeAt (V.list [st "u"]) (.bool true) (.str [8195, 1633]) none) invoke_iff nw (tell [ob 5, int_ 0]) (h0) (by decide +kernel) (L (V.list [st "u"]) (.bool true) (.str [8195, 1633]) none)
+
 /-! ### UnixBrowser.open -/
 /-- A new window when new is left out -/
 theorem uop_wrong1 : ¬TurnLaw UnixOpenAt (fun n u a b => unixOpen n u (some (dflt a (.int 1))) b) := fun L =>
@@ -370,6 +380,9 @@ theorem std_wrong9 : ¬L0 StandardAt (without "_synthesize" standard) := fun L =
 /-- Windows has its default browser at the end. -/
 theorem std_wrong10 : ¬L0 StandardAt (do let r ← standard; let _ ← call "register" [st "windows-default", classV "WindowsDefault"]; return r) := fun L =>
   no0 (At := StandardAt) standard_iff nw (tell []) ((held [("sys.platform", st "win32")])) (by decide +kernel) (L)
+/-- On Windows os.environ has its names in capitals: PROGRAMFILES(x86) is not found there. -/
+theorem std_wrong11 : ¬L0 StandardAt (seen "os.environ folds names" (.bool false) standard) := fun L =>
+  no0 (At := StandardAt) standard_iff nw (tell []) ((held [("sys.platform", st "win32"), ("os.environ folds names", .bool true), ("os.environ", dictV [(st "PROGRAMFILES(X86)", st "D:")])])) (by decide +kernel) (L)
 
 /-! ### WindowsDefault.open -/
 /-- An OSError goes out. -/

@@ -96,7 +96,8 @@ class Bunch(I.It, M.Members):
 
 
 def group(w):
-    return Bunch(w, *w.rng.choice([(), ("a",), ("a", "b"), (5,), (None, "x"), (("a", 1),)]))
+    l = w.rng.choice([(), ("a",), ("a", "b"), (5,), (None, "x"), (("a", 1),)])
+    return Bunch(w, *l, *([group(w)] if w.rng.random() < .25 else []))
 
 
 def deep(w):

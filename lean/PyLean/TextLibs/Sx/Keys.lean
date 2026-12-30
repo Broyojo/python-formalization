@@ -72,8 +72,14 @@ theorem storeBy_iff {P : V → Prop} {b : V → Bool} (hP : ∀ x, P x ↔ b x =
         | cons d a => cases e; rw [ih.1 a p b' rfl (fun q hq => n q (by simp [hq])) m]; rfl
 
 /-! ### Which keys are the same -/
-/-- What a key is compared by: an instance of a subclass of str by its text and one of a subclass of tuple by the tuple of its members, in a tuple too; every other key by itself. -/
-def keyOf (s : S) : V → V | .cons a l => .cons (keyOf s a) (keyOf s l) | .obj n => Dt.asTuple s (keyText s (.obj n)) | v => v
+/-- f at each object in v -/
+def atObj (f : Nat → V) : V → V | .cons a l => .cons (atObj f a) (atObj f l) | .obj n => f n | v => v
+/-- What the object n is compared by: an instance of a subclass of str by its text, and one of a subclass of tuple by the tuple of its members, each of which is taken the same way, d instances within one another. -/
+def objKey (s : S) : Nat → Nat → V
+  | 0, n => .obj n
+  | d + 1, n => match Dt.asTuple s (keyText s (.obj n)) with | .obj m => .obj m | v => atObj (objKey s d) v
+/-- What a key is compared by, in a tuple too: an object as `objKey` says, to a depth of 50; every other key by itself. -/
+def keyOf (s : S) (v : V) : V := atObj (objKey s 50) v
 /-- 1, 1.0 and True are one key, and so are ('u', 5) and ('u', 5.0). -/
 def SameKey (s : S) (k q : V) : Prop := Dt.Ut.KeyEq (keyOf s q) (keyOf s k)
 def sameKey (s : S) (k q : V) : Bool := Dt.Ut.keyEq (keyOf s q) (keyOf s k)

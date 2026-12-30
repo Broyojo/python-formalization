@@ -33,6 +33,16 @@ REFS = []
 old_val = A.val
 
 
+NANS = [float("nan"), float("nan"), -float("nan")]
+
+
+def number_of(x):
+    """Each nan is equal to itself only: its number stands above its 64 bits"""
+    if not any(x is y for y in NANS):
+        NANS.append(x)
+    return next(i for i, y in enumerate(NANS) if x is y)
+
+
 def holds(x):
     return {"d": [[val(k), val(v)] for k, v in x.items()]} if type(x) is dict else [val(v) for v in x]
 
@@ -52,7 +62,7 @@ def val(x):
     if x is STR:
         return {"m": "str"}
     if type(x) is float:
-        return {"d": [{"m": "float"}, {"i": int.from_bytes(struct.pack(">d", x))}]}
+        return {"d": [{"m": "float"}, {"i": int.from_bytes(struct.pack(">d", x)) + (number_of(x) << 64 if x != x else 0)}]}
     return old_val(x)
 
 
@@ -146,6 +156,30 @@ for _n in "write flush seekable tell read name items getCharacterStream getByteS
     setattr(Word, _n, vars(Obj)[_n])
 
 
+class Buffered(Word):
+    """One whose class has a __buffer__: the replace of bytes that asks for it is the call that the state is asked for"""
+
+    def __init__(self, w, t):
+        super().__init__(w, t)
+        w.more.append(["buffer of %d" % self.n, True])
+
+    def __buffer__(self, flags):
+        at, w = sys._getframe(1).f_locals, self.w
+        s, k, v = at["s"], at["key"], at["value"]
+        own = str.__str__(self).encode("latin-1")
+        if self is v and type(k) is Buffered:
+            return memoryview(own)  # the key was asked before
+        plain_ = lambda x: str.__str__(x).encode("latin-1") if type(x) is Buffered else x
+        try:
+            r = s.replace(plain_(k), plain_(v))
+        except TypeError as e:
+            w.log.append(["replace", [val(x) for x in (s, k, v)], []])
+            w.script.append(["exc", [[c.__name__ for c in type(e).__mro__], str(e)], []])
+        else:
+            w.call("replace", (s, k, v), {}, lambda w: r)
+        return memoryview(own)
+
+
 class Crowd(Obj, A.Bunch):
     """An instance of a subclass of tuple: % takes it apart"""
 
@@ -179,8 +213,17 @@ def text(w):
     return "".join(w.rng.choice(PIECES) for _ in range(w.rng.randrange(6)))
 
 
+def crowd(w, depth=0):
+    """Its members can be instances of a subclass of str or of tuple again"""
+    r = w.rng
+    l = r.choice([(), ("a",), ("a", "b"), (5,), (("a", 1),), ("u",)])
+    if depth < 3 and r.random() < .5:
+        l = (*l, crowd(w, depth + 1) if r.random() < .5 else Word(w, r.choice(["a", "u"])))
+    return Crowd(w, *l)
+
+
 def some(w):
-    return Obj(w) if w.rng.random() < .55 else Crowd(w, *w.rng.choice([(), ("a",), ("a", "b"), (5,), (("a", 1),)])) if w.rng.random() < .25 else Word(w, text(w))
+    return Obj(w) if w.rng.random() < .55 else crowd(w) if w.rng.random() < .25 else Word(w, text(w))
 
 
 def data(w, answer=False):
@@ -189,6 +232,8 @@ def data(w, answer=False):
     k = r.random()
     if k < .7:
         return text(w)
+    if k < .74 and w.op not in TEXTED:
+        return FLOAT(w)
     if k < .88:
         return some(w)
     while type(x := I.known(w)) in ((bytes, bytearray) if w.op == "__dict_replace" else (list, tuple, dict)) and answer:
@@ -202,7 +247,14 @@ def plain(d):
 
 def part(w):
     r = w.rng
-    return r.choice(["", "&", "<", "a", "aa", "\n", "b", "&amp;", "xyz", "ab"]) if r.random() < .93 else some(w) if r.random() < .5 else I.known(w)
+    return r.choice(["", "&", "<", "a", "aa", "\n", "b", "&amp;", "xyz", "ab"]) if r.random() < .93 else some(w) if r.random() < .5 else FLOAT(w) if r.random() < .3 and w.op not in TEXTED else I.known(w)
+
+
+def beside_bytes(w):
+    """Bytes with a dict of bytes, texts and instances of subclasses of str, with a __buffer__ and without; any other object beside bytes may have one too, and is a limit"""
+    r = w.rng
+    one = lambda: b"a" if (k := r.random()) < .35 else bytearray(b"bc") if k < .4 else Buffered(w, r.choice(["a", "b", "\xe9", ""])) if k < .75 else Word(w, "a") if k < .9 else r.choice(["a", None, 5, 1.5])
+    return r.choice([bytes, bytearray])(r.choice([b"abab", b"", b"\xe9a", b"&"])), {k: one() for _ in range(r.randrange(1, 4)) if type(k := one()) is not bytearray}
 
 
 def entities(w):
@@ -255,14 +307,15 @@ def mapping(w):
 XML = "http://www.w3.org/XML/1998/namespace"
 
 
-FLOATS = "XMLGenerator._qname", "XMLGenerator.startPrefixMapping"  # these write no uri: the text of a float is a limit
+TEXTED = "XMLGenerator.startElementNS", "XMLGenerator.endElementNS", "XMLGenerator.startElement", "XMLGenerator.endElement", "XMLGenerator.startDocument", "XMLGenerator.processingInstruction"  # these can write what they get in a text: that of a float is a limit
+FLOAT = lambda w: w.rng.choice([0.0, -0.0, 1.5, 2.0 ** 70, float("inf"), 5.0, *NANS[:3], float("nan")])
 NUMBERS = [5, 5.0, 1, True, 1.0, 0, 0.0, -0.0, False, float("inf"), 2.0 ** 70, 2 ** 70, 0.5, ("u", 5), ("u", 5.0), (1,), (True,), (1.0,), ((0,), "a"), ((0.0,), "a"), (["u"],), ("u", {}), (b"u", bytearray(b"u"))]
 
 
-def uri(w):
+def uri(w, written=False):
     r = w.rng
-    if w.op in FLOATS and r.random() < .3:
-        return r.choice(NUMBERS)
+    if not written and r.random() < .3:
+        return FLOAT(w) if r.random() < .3 else (FLOAT(w),) if r.random() < .1 else r.choice(NUMBERS)
     return r.choice(["u", "v", "u", XML, "", None, 'q"<']) if r.random() < .93 else r.choice([0, 5, b"u", ("u",), ["u"], (), bytearray(b"u"), some(w), some(w)])
 
 
@@ -309,7 +362,7 @@ def scan(o):
 def prefixes(w):
     r = w.rng
     old, w.hashes = w.hashes, False
-    d = {uri_: r.choice(["p", "q", "", None]) if r.random() < .95 else some(w) for uri_ in r.sample(["u", "v", "", None, 'q"<', 0], r.randrange(5))}
+    d = {uri_: r.choice(["p", "q", "", None]) if r.random() < .9 else FLOAT(w) if r.random() < .4 else some(w) for uri_ in r.sample(["u", "v", "", None, 'q"<', 0, NANS[0], NANS[1], NANS[2], 1.5, ("a", "u"), ("a", ("a", "u")), (NANS[0],)], r.randrange(7))}
     w.hashes = old
     return d
 
@@ -332,7 +385,7 @@ def contexts(w):
 def maps(w):
     """A new list, or the old one with one more pair"""
     l = vars(w.o).get("_undeclared_ns_maps")
-    one = lambda: (w.rng.choice(["p", "", None, "q"]) if w.rng.random() < .9 else data(w), uri(w) if w.rng.random() < .9 else data(w))
+    one = lambda: (w.rng.choice(["p", "", None, "q", 0.0, -0.0]) if w.rng.random() < .9 else data(w), uri(w, w.op in TEXTED) if w.rng.random() < .9 else data(w))
     if type(l) is list and w.rng.random() < .6:
         l.append(one())
         w.more.append(["object %d" % next(i for i, y in enumerate(REFS) if y is l), holds(l)])
@@ -368,7 +421,7 @@ MORE = {"quoteattr": 12, "escape": 5, "unescape": 5, "__dict_replace": 5, "_gett
         "XMLGenerator.characters": 6, "XMLGenerator.ignorableWhitespace": 4, "_wrapper.__getattr__": 1, "XMLGenerator.endDocument": 1}
 CHOICES = [o for o in FUNCTIONS for _ in range(MORE.get(o, 3))]
 GIVE = {"d": mapping, "entities": mapping, "s": data, "data": data, "out": lambda w: None if w.rng.random() < .15 else Obj(w) if w.rng.random() < .85 else I.known(w), "encoding": CODING, "short_empty_elements": X.truth, "name": data, "attrs": attributes,
-        "prefix": lambda w: w.rng.choice(["p", "q", "", None]) if w.rng.random() < .9 else thing(w), "uri": uri, "content": lambda w: w.rng.choice([b"a<", bytearray(b"&"), b"\xc3\xa9", b"\xff", b""]) if w.rng.random() < .3 else data(w), "target": data, "qname": thing, "endElement": thing,
+        "prefix": lambda w: w.rng.choice(["p", "q", "", None, 0.0, 1.5]) if w.rng.random() < .9 else thing(w), "uri": uri, "content": lambda w: w.rng.choice([b"a<", bytearray(b"&"), b"\xc3\xa9", b"\xff", b""]) if w.rng.random() < .3 else data(w), "target": data, "qname": thing, "endElement": thing,
         "source": lambda w: Obj(w) if w.rng.random() < .6 else data(w), "base": data}
 
 
@@ -390,6 +443,7 @@ def gen_case(rng):
     sys.set_int_max_str_digits(0)
     A.SELF[0] = None
     REFS.clear()
+    del NANS[3:]
     w = X.NOW[0] = World(rng)
     w.op, w.once, w.words, w.pair, w.right, w.which, w.lines, w.code, w.made = op, True, True, None, None, None, [], None, thing
     w.octets, w.part, w.member, w.pairing = lambda w: b"a", thing, uri if op == "XMLGenerator._qname" else data, attribute if cls else pair
@@ -427,6 +481,8 @@ def gen_case(rng):
     if op == "__dict_replace":
         while type(given[0]) in (bytes, bytearray) and not plain(given[1]):
             given[0] = data(w)
+        if rng.random() < .3:
+            given[:2] = beside_bytes(w)
         a, kw = list(given), {}
     if op == "_wrapper.__getattr__":
         a, kw, given = [Obj(w), None], {}, []
