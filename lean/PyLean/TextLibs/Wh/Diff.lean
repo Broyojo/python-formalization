@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Wh.Start3
 import PyLean.TextLibs.Mq.Feed
+import PyLean.TextLibs.Cp.Diff
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -47,7 +48,7 @@ def kopMq (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "simpleSetstate", [a, b] => return Mf.Mu.Mq.simpleSetstate (a, b)
   | "simpleGet", [a] => return Mf.Mu.Mq.simpleGet a
   | "simplePut", [a, b] => return Mf.Mu.Mq.simplePut (a, b)
-  | s, _ => throw s
+  | s, _ => Mf.Mu.Mq.Cp.kopCp j s args
 /-- multiprocessing/util.py; `x i` is the i-th argument that may be left out. -/
 def kopMp (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j
