@@ -415,4 +415,20 @@ theorem initLaw : InitLaw @init_ := ⟨fun O E S obj create set level s y => by
   unfold builtinNames
   repeat (refine ask_iff fun _ s => ?_)
   exact gives_pure, fun _ => rfl⟩
+
+/-! ### The laws of the functions as they are -/
+def EvalLaws : Prop := EvalLaw @eval_
+theorem evalLaws : EvalLaws := evalLaw
+def ExecLaws : Prop := ExecLaw @exec_
+theorem execLaws : ExecLaws := execLaw
+def CompileLaws : Prop := CompileLaw @compile_
+theorem compileLaws : CompileLaws := compileLaw
+def LazyLaws : Prop := LazyLaw @lazyImport_
+theorem lazyLaws : LazyLaws := lazyLaw
+def BasesLaws : Prop := BasesLaw @updateBases_
+theorem basesLaws : BasesLaws := basesLaw
+def BuildLaws : Prop := BuildLaw @buildClass_
+theorem buildLaws : BuildLaws := buildLaw
+def InitLaws : Prop := InitLaw @init_
+theorem initLaws : InitLaws := initLaw
 end PyLean.CoreLibs.Blt

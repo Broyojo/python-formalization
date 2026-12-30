@@ -175,15 +175,17 @@ structure Fns where
   getattro : ∀ {O E S : Type}, MEnv O E S → O → O → Bool → L E S (Option O)
   getattr : ∀ {O E S : Type}, MEnv O E S → O → O → L E S (Option O)
 def fns : Fns := ⟨initializing_, uninitialized_, fileOrigin_, shadowing_, resolvedItem_, getattro_, getattr_⟩
-def SpecLaws (F : Fns) : Prop := ∀ (O E S : Type) (N : MEnv O E S) (s : S),
+def SpecLaw (F : Fns) : Prop := ∀ (O E S : Type) (N : MEnv O E S) (s : S),
   (∀ spec y, FlagAt N "_initializing" N.isTrue spec s y ↔ Gives (F.initializing N spec) s y) ∧
   (∀ spec name y, FlagAt N "_uninitialized_submodules" (N.contains · name) spec s y ↔ Gives (F.uninitialized N spec name) s y) ∧
   (∀ spec y, OriginAt N spec s y ↔ Gives (F.fileOrigin N spec) s y) ∧
   ∀ origin y, ShadowAt N origin s y ↔ Gives (F.shadowing N origin) s y
-theorem specLaws : SpecLaws fns := fun _ _ _ _ _ => ⟨fun _ _ => flag_iff, fun _ _ _ => flag_iff, fun _ _ => origin_iff, fun _ _ => shadow_iff⟩
-def GetLaws (F : Fns) : Prop := ∀ (O E S : Type) (N : MEnv O E S) (s : S),
+def SpecLaws : Prop := SpecLaw fns
+theorem specLaws : SpecLaws := fun _ _ _ _ _ => ⟨fun _ _ => flag_iff, fun _ _ _ => flag_iff, fun _ _ => origin_iff, fun _ _ => shadow_iff⟩
+def GetLaw (F : Fns) : Prop := ∀ (O E S : Type) (N : MEnv O E S) (s : S),
   (∀ dict name y, ItemAt N dict name s y ↔ Gives (F.resolvedItem N dict name) s y) ∧
   (∀ m name suppress y, GetAt N m name suppress s y ↔ Gives (F.getattro N m name suppress) s y) ∧
   ∀ m name y, GetAt N m name false s y ↔ Gives (F.getattr N m name) s y
-theorem getLaws : GetLaws fns := fun _ _ _ _ _ => ⟨fun _ _ _ => item_iff, fun _ _ _ _ => get_iff, fun _ _ _ => get_iff⟩
+def GetLaws : Prop := GetLaw fns
+theorem getLaws : GetLaws := fun _ _ _ _ _ => ⟨fun _ _ _ => item_iff, fun _ _ _ _ => get_iff, fun _ _ _ => get_iff⟩
 end PyLean.CoreLibs.Mobj

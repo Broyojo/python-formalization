@@ -67,8 +67,9 @@ structure ObjAt (F : ObjFns) {O E S : Type} [DecidableEq O] (N : OEnv O E S) (s 
   fileOrNone : ∀ y, FileAt N m s y ↔ Gives (F.fileOrNone N m) s y
   fileObject : ∀ y, FileObjAt N m s y ↔ Gives (F.fileObject N m) s y
   file : ∀ y, Behind (FileObjAt N m s) y (fun v s => Out (N.utf8 v s) y id) ↔ Gives (F.file N m) s y
-def ObjLaws (F : ObjFns) : Prop := ∀ (O E S : Type) [DecidableEq O] (N : OEnv O E S) s m d v t, ObjAt F N s m d v t
-theorem objLaws : ObjLaws objFns := fun O E S _ N s m d v t =>
+def ObjLaw (F : ObjFns) : Prop := ∀ (O E S : Type) [DecidableEq O] (N : OEnv O E S) s m d v t, ObjAt F N s m d v t
+def ObjLaws : Prop := ObjLaw objFns
+theorem objLaws : ObjLaws := fun O E S _ N s m d v t =>
   { initDict := fun doc _ => init_iff (doc := some doc)
     initDict0 := fun _ => init_iff (doc := none)
     init := fun doc _ => init_iff (doc := some doc)
@@ -137,8 +138,9 @@ structure AnnAt (F : AnnFns) {O E S : Type} [DecidableEq O] (N : OEnv O E S) (s 
   setAnnotate : ∀ y, SetAnnotateAt N m value s y ↔ Gives (F.setAnnotate N m value) s y
   getAnnotations : ∀ y, GetAnnotationsAt N m s y ↔ Gives (F.getAnnotations N m) s y
   setAnnotations : ∀ y, SetAnnotationsAt N m value s y ↔ Gives (F.setAnnotations N m value) s y
-def AnnLaws (F : AnnFns) : Prop := ∀ (O E S : Type) [DecidableEq O] (N : OEnv O E S) s m value, AnnAt F N s m value
-theorem annLaws : AnnLaws annFns := fun O E S _ N s m value =>
+def AnnLaw (F : AnnFns) : Prop := ∀ (O E S : Type) [DecidableEq O] (N : OEnv O E S) s m value, AnnAt F N s m value
+def AnnLaws : Prop := AnnLaw annFns
+theorem annLaws : AnnLaws := fun O E S _ N s m value =>
   { repr := fun _ => out_one
     dir := fun _ => dir_iff
     loadDict := fun _ => load_iff
