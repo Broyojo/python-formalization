@@ -162,24 +162,58 @@ theorem errWrite_iff {a w s y} : ErrWriteAt a w s y ↔ y = errWrite a w s := te
 def errFlush (o : V) : M V := do let _ ← meth (← readP o "errors") "flush"; return .none
 def ErrFlushAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "errors" w s y fun e s => Meth e "flush" [] w s y fun _ s => y = (.ok .none, s)
 theorem errFlush_iff {a w s y} : ErrFlushAt a w s y ↔ y = errFlush a w s := by unfold ErrFlushAt errFlush; steps2
-def wroteL (o v : V) (l : Left) : M (Option Left ⊕ V) := do let _ ← meth o "write" [v]; return .inl (some l)
+/-- Where the loop of writelines() is: before the rest of a tuple, a text or bytes, which cannot change; before member i of a list or bytearray, or key i of a dict that had `size` keys at the beginning; or in an iterator -/
+inductive Walk | fixed (l : List V) | live (size : Option Nat) (i : Nat) | iter (i : V)
+/-- What is in seq at this moment. Its members can change while the lines are written: then what it holds now is in the state under the name seq. -/
+def nowIn (v : V) (s : S) : List V := let v := (s.attrs (cs "seq")).getD v; match rawIn v with | some t => t.map fun c : Nat => .int c | none => (itemsU v).getD []
+def walkM (v : V) : M Walk := fun w s =>
+  if kindName v = cs "float" then (.error (typeX (cs "'float' object is not iterable")), s)
+  else if kindName v = cs "dict" then (.ok (.live (some (nowIn v s).length) 0), s)
+  else if kindName v = cs "list" ∨ kindName v = cs "bytearray" then (.ok (.live none 0), s)
+  else match rawIn v with
+    | some t => (.ok (.fixed (t.map fun c : Nat => .int c)), s)
+    | none => Then (iterLeft v w s) fun l s => match l with | .inl l => (.ok (.fixed l), s) | .inr i => (.ok (.iter i), s)
+def wroteL (o v : V) (l : Walk) : M (Option Walk ⊕ V) := do let _ ← meth o "write" [v]; return .inl (some l)
+def dictSizeX : X := builtinX "RuntimeError" [] (cs "dictionary changed size during iteration")
 /-- One turn of writelines: none is the beginning. -/
-def linesStep (a : V × V) : Option Left → M (Option Left ⊕ V)
-  | none => do return .inl (some (← iterLeft a.2))
-  | some (.inl []) => return .inr .none
-  | some (.inl (v :: l)) => wroteL a.1 v (.inl l)
-  | some (.inr i) => do match ← tryE (call "next" [i]) ["StopIteration"] with | .inl _ => return .inr .none | .inr v => wroteL a.1 v (.inr i)
-def WroteL (o v : V) (l : Left) (w : World) (s : S) (x : R (Option Left ⊕ V)) : Prop := Meth o "write" [v] w s x fun _ s => x = (.ok (.inl (some l)), s)
-def LinesStepAt (a : V × V) (w : World) (l : Option Left) (s : S) (x : R (Option Left ⊕ V)) : Prop := (l = none → IterLeft a.2 w s x fun l s => x = (.ok (.inl (some l)), s)) ∧ (l = some (.inl []) → x = (.ok (.inr .none), s)) ∧
-  (∀ v r, l = some (.inl (v :: r)) → WroteL a.1 v (.inl r) w s x) ∧ ∀ i, l = some (.inr i) → Or (w.ask "next" [i] s) ["StopIteration"] x (fun _ s => x = (.ok (.inr .none), s)) fun v s => WroteL a.1 v (.inr i) w s x
+def linesStep (a : V × V) : Option Walk → M (Option Walk ⊕ V)
+  | none => do return .inl (some (← walkM a.2))
+  | some (.fixed []) => return .inr .none
+  | some (.fixed (v :: l)) => wroteL a.1 v (.fixed l)
+  | some (.live n i) => fun w s => if n ≠ none ∧ n ≠ some (nowIn a.2 s).length then (.error dictSizeX, s) else match (nowIn a.2 s)[i]? with | none => (.ok (.inr .none), s) | some v => wroteL a.1 v (.live n (i + 1)) w s
+  | some (.iter i) => do match ← tryE (call "next" [i]) ["StopIteration"] with | .inl _ => return .inr .none | .inr v => wroteL a.1 v (.iter i)
+def WalkAt {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : Walk → S → Prop) : Prop :=
+  (kindName v = cs "float" → y = (.error (builtinX "TypeError" [] (cs "'float' object is not iterable")), s)) ∧ (¬kindName v = cs "float" →
+  (kindName v = cs "dict" → K (.live (some (nowIn v s).length) 0) s) ∧ (¬kindName v = cs "dict" →
+  (kindName v = cs "list" ∨ kindName v = cs "bytearray" → K (.live none 0) s) ∧ (¬(kindName v = cs "list" ∨ kindName v = cs "bytearray") →
+  (∀ t, rawIn v = some t → K (.fixed (t.map fun c : Nat => .int c)) s) ∧ (rawIn v = none → IterLeft v w s y fun l s => (∀ m, l = .inl m → K (.fixed m) s) ∧ ∀ i, l = .inr i → K (.iter i) s))))
+theorem walk_iff {β : Type} {v w s} {y : R β} {K} {k : Walk → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : WalkAt v w s y K ↔ y = Then (walkM v w s) k := by
+  unfold WalkAt walkM; rw [then_ite, then_ite, then_ite]; refine if_iff Iff.rfl (if_iff (h _ _) (if_iff (h _ _) ?_))
+  rw [opt_two]; cases rawIn v with
+  | some t => exact h _ _
+  | none =>
+    dsimp only; rw [then_then]; refine iterLeft_iff fun l s => ?_; rcases l with m | i
+    · exact ⟨fun g => (h _ _).1 (g.1 m rfl), fun g => ⟨fun _ q => (by cases q; exact (h _ _).2 g), fun _ q => by cases q⟩⟩
+    · exact ⟨fun g => (h _ _).1 (g.2 i rfl), fun g => ⟨fun _ q => (by cases q), fun _ q => by cases q; exact (h _ _).2 g⟩⟩
+def WroteL (o v : V) (l : Walk) (w : World) (s : S) (x : R (Option Walk ⊕ V)) : Prop := Meth o "write" [v] w s x fun _ s => x = (.ok (.inl (some l)), s)
+def LinesStepAt (a : V × V) (w : World) (l : Option Walk) (s : S) (x : R (Option Walk ⊕ V)) : Prop := (l = none → WalkAt a.2 w s x fun l s => x = (.ok (.inl (some l)), s)) ∧ (l = some (.fixed []) → x = (.ok (.inr .none), s)) ∧
+  (∀ v r, l = some (.fixed (v :: r)) → WroteL a.1 v (.fixed r) w s x) ∧
+  (∀ n i, l = some (.live n i) → (n ≠ none ∧ n ≠ some (nowIn a.2 s).length → x = (.error (builtinX "RuntimeError" [] (cs "dictionary changed size during iteration")), s)) ∧ (¬(n ≠ none ∧ n ≠ some (nowIn a.2 s).length) →
+    ((nowIn a.2 s)[i]? = none → x = (.ok (.inr .none), s)) ∧ ∀ v, (nowIn a.2 s)[i]? = some v → WroteL a.1 v (.live n (i + 1)) w s x)) ∧
+  ∀ i, l = some (.iter i) → Or (w.ask "next" [i] s) ["StopIteration"] x (fun _ s => x = (.ok (.inr .none), s)) fun v s => WroteL a.1 v (.iter i) w s x
 theorem wroteL_iff {o v l w s x} : WroteL o v l w s x ↔ x = wroteL o v l w s := by unfold WroteL wroteL; rw [bind_run]; exact meth_iff fun _ _ => Iff.rfl
 theorem linesStep_iff {a w l s x} : LinesStepAt a w l s x ↔ x = linesStep a l w s := by
-  unfold LinesStepAt; rcases l with _ | ⟨_ | ⟨v, l⟩⟩ | i
-  · refine Iff.trans ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e⟩⟩ ?_
-    unfold linesStep; dsimp only; rw [bind_run]; exact iterLeft_iff fun _ _ => Iff.rfl
-  · exact ⟨fun g => g.2.1 rfl, fun g => ⟨fun e => (by cases e), fun _ => g, fun _ _ e => (by cases e), fun _ e => by cases e⟩⟩
-  · exact Iff.trans ⟨fun g => g.2.2.1 v l rfl, fun g => ⟨fun e => (by cases e), fun e => (by cases e), fun _ _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩ wroteL_iff
-  · refine Iff.trans ⟨fun g => g.2.2.2 i rfl, fun g => ⟨fun e => (by cases e), fun e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e; exact g⟩⟩ ?_
+  unfold LinesStepAt; rcases l with _ | ⟨_ | ⟨v, l⟩⟩ | ⟨n, i⟩ | i
+  · refine Iff.trans ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun e => (by cases e), fun _ _ e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e⟩⟩ ?_
+    unfold linesStep; dsimp only; rw [bind_run]; exact walk_iff fun _ _ => Iff.rfl
+  · exact ⟨fun g => g.2.1 rfl, fun g => ⟨fun e => (by cases e), fun _ => g, fun _ _ e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e⟩⟩
+  · exact Iff.trans ⟨fun g => g.2.2.1 v l rfl, fun g => ⟨fun e => (by cases e), fun e => (by cases e), fun _ _ e => (by cases e; exact g), fun _ _ e => (by cases e), fun _ e => by cases e⟩⟩ wroteL_iff
+  · refine Iff.trans ⟨fun g => g.2.2.2.1 n i rfl, fun g => ⟨fun e => (by cases e), fun e => (by cases e), fun _ _ e => (by cases e), fun _ _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩ ?_
+    unfold linesStep; dsimp only; refine if_iff Iff.rfl ?_
+    cases (nowIn a.2 s)[i]? with
+    | none => exact ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun _ e => by cases e⟩⟩
+    | some v => exact Iff.trans ⟨fun g => g.2 v rfl, fun g => ⟨fun e => (by cases e), fun _ e => by cases e; exact g⟩⟩ wroteL_iff
+  · refine Iff.trans ⟨fun g => g.2.2.2.2 i rfl, fun g => ⟨fun e => (by cases e), fun e => (by cases e), fun _ _ e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e; exact g⟩⟩ ?_
     unfold linesStep; dsimp only; rw [bind_run, tryE_run]; exact or_iff (fun _ _ => Iff.rfl) fun _ _ => wroteL_iff
 def writeLines (a : V × V) (n : Nat) : World → S → Option (R V) := loopM (linesStep a) n none
 def writeCall (a : V × V) : M V := if isB a.2 = true then do let _ ← callV (← readP a.1 "writer") [a.2]; return .none else raise plainX

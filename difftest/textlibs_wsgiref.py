@@ -95,6 +95,17 @@ ATTRS = {"environ": env, "os_environ": env, "base_env": some, "stdin": some, "st
 BAD = (0, 0, .02, .05, .15, .3)
 
 
+class Told(X):
+    """A function or method that is called while an exception is being handled: what sys.exception() is then is written down with the call."""
+
+    def __call__(self, /, *a, **k):
+        return self.w.call("()", (self, *a), {**k, "sys.exception()": sys.exception()}, self.ret)
+
+
+Told.__name__ = "AnObject"
+ATTRS["handle_error"] = lambda w: w.rng.choice([None, 5, "x"]) if w.rng.random() < .03 else Told(w)
+
+
 def me(w, gives={}):
     return X(w, {**ATTRS, **gives})
 

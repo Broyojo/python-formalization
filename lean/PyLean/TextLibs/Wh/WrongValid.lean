@@ -160,6 +160,12 @@ theorem writeLines_wrong2 : ¬WriteLinesL (fun a => nth "write" ok (writeLines a
 theorem writeLines_wrong3 : ¬WriteLinesL (fun a => dropped "write" (writeLines a)) := writeLines_wrong (me1, listV [st "a"]) erW (by decide +kernel)
 /-- The lines are the answer. -/
 theorem writeLines_wrong4 : ¬WriteLinesL (fun a => endsAs (fun r => (.ok a.2, r.2)) (writeLines a)) := writeLines_wrong (me1, listV []) erW (by decide +kernel)
+/-- The first write puts one more line into seq. -/
+def growW (v : V) : World := ⟨fun c s => (if c.fn = cs "getattr" then .ok (V.list [st "write"]) else .ok .none, fun n => if n = cs "seq" ∧ c.fn = cs "()" then some v else s.attrs n), fun _ _ => ([], none)⟩
+/-- `list(seq)`: what the list holds at the beginning is written, and no more. -/
+theorem writeLines_wrong5 : ¬WriteLinesL (fun a => writeLines (a.1, V.list ((itemsU a.2).getD []))) := writeLines_wrong (me1, listV [st "a"]) (growW (listV [st "a", st "b"])) (by decide +kernel)
+/-- A dict that has got a key meanwhile is gone through as it was. -/
+theorem writeLines_wrong6 : ¬WriteLinesL (fun a => writeLines (a.1, V.list ((itemsU a.2).getD []))) := writeLines_wrong (me1, .dict (V.list [V.list [st "a", .int 1]])) (growW (.dict (V.list [V.list [st "a", .int 1], V.list [st "b", .int 1]]))) (by decide +kernel)
 def WriteCallL (p : V × V → M V) : Prop := Obeys WriteCallAt p
 /-- A text is let through. -/
 theorem writeCall_wrong1 : ¬WriteCallL (fun a => do let _ ← callV (← readP a.1 "writer") [a.2]; return .none) := wr writeCall_iff (me1, st "a") erW (by decide +kernel)

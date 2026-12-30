@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Wh.Site
+import PyLean.TextLibs.Wh.Start3
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -8,6 +8,28 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 
+/-- site.py, the second half -/
+def kopStart (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let o ← left j
+  let k ← kindsOf j
+  match s, args with
+  | "absPaths", [] => return absPaths k
+  | "removeDups", [] => return removeDups k
+  | "initInfo", [] => return initInfo k
+  | "readStart", [d, n, x] => return readStart (d, n, x)
+  | "addDir", [s, d, p] => return addDir (s, d, p)
+  | "recordDir", [s, d] => return recordDir (s, d, sixth o 0)
+  | "readPth", [s, d, n] => return readPth (s, d, n)
+  | "readStartFile", [s, d, n] => return readStartFile (s, d, n)
+  | "extendPath", [s] => return extendPath s
+  | "execImports", [s] => return execImports s
+  | "startPoints", [s] => return startPoints s
+  | "registerReadline", [] => return registerReadline ()
+  | "writeHistory", [m, h] => return writeHistory (m, h)
+  | "venvState", [s] => return venvState s
+  | "mainM", [] => return mainM ()
+  | "scriptMain", [] => return scriptMain k
+  | s, _ => throw s
 /-- site.py; `x i` is the i-th argument that may be left out. -/
 def kopSite (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j
@@ -41,7 +63,7 @@ def kopSite (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "historyFile", [] => return historyFile ()
   | "enableRl", [] => return enableRl ()
   | "customM", [.bool u] => return custom (if u = true then "usercustomize" else "sitecustomize") ()
-  | s, _ => throw s
+  | s, _ => kopStart j s args
 /-- validate.py -/
 def kopValid (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let has := fun (b : Bool) => if b = true then [(cs "k", V.none)] else []
@@ -115,7 +137,7 @@ def kopHead (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "hopM", [v] => return hopM (← kindsOf j, v)
   | "stub", l => return stub l
   | "dateM", [v] => return dateM v
-  | "readEnv", [.bool b] => return readEnv b
+  | "readEnv", [] => return readEnv ()
   | "shutLog", [o] => return shutLog o
   | "bindM", [o] => return bindM o
   | "baseEnv", [o] => return baseEnv o

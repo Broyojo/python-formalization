@@ -3,7 +3,7 @@ Lib/socket.py	103	111	_intenum_converter	_intenum_converter(value, enum_klass)	m
 Lib/socket.py	225	239	socket.__init__	__init__(self, family=-1, type=-1, proto=-1, fileno=None)	modelled	socket-make	
 Lib/socket.py	241	242	socket.__enter__	__enter__(self)	modelled	socket-state	
 Lib/socket.py	244	246	socket.__exit__	__exit__(self, *args)	modelled	socket-state	
-Lib/socket.py	248	276	socket.__repr__	__repr__(self)	todo		withdrawn: the old defect is mended for objects with __int__, but the new clause says that %i takes what int() gives for an object: fileno() giving an instance of a subclass of str with the text '5' has int() 5, and CPython raises TypeError 'format argument 4: %i requires a real number, not St'; a subclass of int with an __int__ of its own giving 77 is fd=5 in CPython and 77 by int() (both run). '%i' % int(self.fileno()) passes. Take the text and bytes subclasses to the TypeError and an int subclass by its own number, or name both as a limit; entries were socket-state
+Lib/socket.py	248	276	socket.__repr__	__repr__(self)	todo	socket-state	awaiting re-review: %i is modelled apart from int(): a text is a TypeError, __index__ and __int__ of objects are asked, also of a subclass of int
 Lib/socket.py	278	279	socket.__getstate__	__getstate__(self)	modelled	socket-state	
 Lib/socket.py	281	290	socket.dup	dup(self)	modelled	socket-make	
 Lib/socket.py	292	306	socket.accept	accept(self)	modelled	socket-make	

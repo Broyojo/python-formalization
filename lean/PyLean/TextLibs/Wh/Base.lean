@@ -114,26 +114,27 @@ theorem sendHeaders_iff {o w s y} : SendHeadersAt o w s y ↔ y = sendHeaders o 
     exact meth_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => on_iff fun _ _ => called_iff fun _ _ => Iff.rfl
 
 /-! ### BaseHandler: the run -/
+theorem methK_ask {β : Type} {o n a kw w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Ut.MethK o n a kw w s y K ↔ y = Then (Ut.methK o n a kw w s) k := by unfold Ut.MethK Ut.methK; rw [bind_run, then_then]; exact readP_iff fun _ _ => called_iff h
 def aborted : List String := ["ConnectionAbortedError", "BrokenPipeError", "ConnectionResetError"]
-/-- `run` (:129-150) -/
+/-- `run` (:129-150); handle_error() is called while the exception is being handled, which is what sys.exc_info() gives there. -/
 def runM (a : V × V) : M V := do
   match ← tryE (do
     let _ ← meth a.1 "setup_environ"; let e ← readP a.1 "environ"; let f ← readP a.1 "start_response"; let r ← callV a.2 [e, f]
     let _ ← setV a.1 "result" r; meth a.1 "finish_response") ["BaseException"] with
   | .inr _ => return .none
   | .inl e => if aborted.any e.is = true then return .none else do
-    match ← tryE (meth a.1 "handle_error") ["BaseException"] with
+    match ← tryE (Ut.methK a.1 "handle_error" [] (handling e)) ["BaseException"] with
     | .inr _ => return .none
     | .inl e => do let _ ← meth a.1 "close"; raise e
 def RunAt (a : V × V) (w : World) (s : S) (y : R V) : Prop :=
   Attempt (fun r => Meth a.1 "setup_environ" [] w s r fun _ s => ReadP a.1 "environ" w s r fun e s => ReadP a.1 "start_response" w s r fun f s => Called a.2 [e, f] [] w s r fun v s => Put a.1 "result" v w s r fun s => Meth a.1 "finish_response" [] w s r fun v s => r = (.ok v, s)) ["BaseException"] y
     (fun e s => (["ConnectionAbortedError", "BrokenPipeError", "ConnectionResetError"].any e.is = true → y = (.ok .none, s)) ∧ (¬["ConnectionAbortedError", "BrokenPipeError", "ConnectionResetError"].any e.is = true →
-      Attempt (fun r => Meth a.1 "handle_error" [] w s r fun v s => r = (.ok v, s)) ["BaseException"] y (fun e s => Meth a.1 "close" [] w s y fun _ s => y = (.error e, s)) fun _ s => y = (.ok .none, s))) fun _ s => y = (.ok .none, s)
+      Attempt (fun r => Ut.MethK a.1 "handle_error" [] (handling e) w s r fun v s => r = (.ok v, s)) ["BaseException"] y (fun e s => Meth a.1 "close" [] w s y fun _ s => y = (.error e, s)) fun _ s => y = (.ok .none, s))) fun _ s => y = (.ok .none, s)
 theorem run_iff {a w s y} : RunAt a w s y ↔ y = runM a w s := by
   unfold RunAt runM aborted; rw [bind_run, tryE_run]
   refine attempt_iff (fun _ => ?_) (fun _ _ => ?_) fun _ _ => Iff.rfl
   · simp only [bind_run]; exact meth_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => called_iff fun _ _ => put_iff fun _ _ => meth_last
-  · dsimp only; rw [ite_run, bind_run, tryE_run]; refine if_iff Iff.rfl (attempt_iff (fun _ => meth_last) (fun _ _ => ?_) fun _ _ => Iff.rfl)
+  · dsimp only; rw [ite_run, bind_run, tryE_run]; refine if_iff Iff.rfl (attempt_iff (fun _ => (by simpa only [then_pure] using methK_ask (k := fun v s => (.ok v, s)) fun _ _ => Iff.rfl)) (fun _ _ => ?_) fun _ _ => Iff.rfl)
     dsimp only; rw [bind_run]; exact meth_iff fun _ _ => Iff.rfl
 /-- `setup_environ` (:153-171); env is what copy() gave, also when self.environ is something else by then. -/
 def setupM (o : V) : M V := do

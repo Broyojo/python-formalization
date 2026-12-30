@@ -114,6 +114,13 @@ theorem demoApp_wrong3 : ¬DemoAppL (fun a => onAnswer (fun _ => bytesV (cs "b")
 theorem demoApp_wrong4 : ¬DemoAppL (fun a => altered (fun c => if c.args.take 2 = [.obj 5, st "200 OK"] then { c with args := [.obj 5, st "200 OK", newV ab 0 (V.list [V.list [st "Content-Type", st "text/plain"]])] } else c) (demoApp a)) := wr demoApp_iff (me1, .obj 5) (daW []) (by decide +kernel)
 /-- An environ without items() is an empty one. -/
 theorem demoApp_wrong5 : ¬DemoAppL (fun a => passes "AttributeError" (demoApp a)) := wr demoApp_iff (.none, .obj 5) (daW []) (by decide +kernel)
+def gvW (t : T) : World := slW [] [("StringIO", [o 6]), ("items", [o 7]), ("sorted", [.ok (listV [])]), ("getvalue", [.ok (.str t)])]
+/-- The text is given as it is, not as bytes. -/
+theorem demoApp_wrong6 : ¬DemoAppL (fun a => do let _ ← demoApp a; newM 0 (V.list [st "Hello world!\n\n"])) := wr demoApp_iff (me1, .obj 5) (gvW (cs "Hello world!\n\n")) (by decide +kernel)
+/-- The codec is latin-1. -/
+theorem demoApp_wrong7 : ¬DemoAppL (fun a => do let r ← demoApp a; return refill r (V.list [bytesV [233]])) := wr demoApp_iff (me1, .obj 5) (gvW [233]) (by decide +kernel)
+/-- A surrogate, which utf-8 has not, is replaced or passed over. -/
+theorem demoApp_wrong8 : ¬DemoAppL (fun a => tryX (demoApp a) ["UnicodeEncodeError"] fun _ => newM 0 (V.list [bytesV (cs "?")])) := wr demoApp_iff (me1, .obj 5) (gvW [0xd800]) (by decide +kernel)
 def MakeServerL (p : MakeArgs → M V) : Prop := Obeys MakeServerAt p
 def mkA : MakeArgs := { host := st "", port := .int 80, app := .obj 5 }
 def mkW : World := slW [] [("", [o 9])]

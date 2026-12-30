@@ -190,7 +190,33 @@ op("lineNext", next_line, lambda w: w.rng.randrange(4), weight=2, bad=(0, 0, .05
 op("closeIn", I.close, weight=.2)
 op("errWrite", E.write, lambda w: w.rng.choice(["a", "", "é", deep(w)]), bad=fail)
 op("errFlush", E.flush, weight=.4, bad=fail)
-op("writeLines", E.writelines, lambda w: w.rng.choice([known(["a", "b"]), known([]), ("a", 5, None), "abc", "", None, 5, {"a": 1, "b": 2}, *[Walk(w)] * 6]), weight=2, bad=(.1, .3))
+
+
+class Now:
+    """What is in seq, a real list, bytearray or dict: the test sets it while the lines are written."""
+
+    def __init__(self, x):
+        self.__dict__["x"] = x
+
+    def __setattr__(self, n, v):
+        if type(self.x) is dict:
+            self.x.clear()
+            self.x.update(v)
+        else:
+            self.x[:] = v
+
+
+def changing(w):
+    """A container that other code may change while it is gone through"""
+    r = w.rng
+    kind = r.choice([list, list, dict, bytearray])
+    new = lambda w: known(kind(b"".join(r.choice([b"a", b"\xff"]) for _ in range(r.randrange(5))))) if kind is bytearray else known(dict.fromkeys(r.sample(["a", "b", "é", 5, None], r.randrange(4)), 1)) if kind is dict else known([r.choice(["a", "b", "é\n", None, X(w)]) for _ in range(r.randrange(5))])
+    x = new(w)
+    w.sets = [(Now(x), "", [lambda w: ("seq", new(w))])]
+    return x
+
+
+op("writeLines", E.writelines, lambda w: w.rng.choice([known(["a", "b"]), known([]), ("a", 5, None), "abc", "", None, 5, b"ab", b"", flt(w, 1.5), {}, *[Walk(w)] * 6]) if w.rng.random() < .5 else changing(w), weight=5, bad=(0, 0, .05, .2))
 op("closeErr", E.close, weight=.2)
 op("writeCall", W_.__call__, lambda w: w.rng.choice([b"a", b"", b"\xff", deep(w)]), bad=fail)
 op("partIter", R.__iter__, weight=.3, bad=fail)

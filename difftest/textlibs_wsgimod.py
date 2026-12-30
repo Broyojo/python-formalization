@@ -66,7 +66,27 @@ Sub.__name__ = "Texts"
 GIVEN = {}      # the real lists that the test gives
 
 
+SETS = {}
+
+
+class SetMark:
+    """What the model sees of a set: that it is one"""
+
+
+class Bag(set):
+    """An instance of a subclass of set"""
+
+
+def a_set(w):
+    w.n += 1
+    x = w.rng.choice([set, Bag])(w.rng.choice([(), ("te",), ("te", "x")]))
+    w.kinds[w.n], SETS[id(x)] = (x, SetMark), (w.n, x)
+    return x
+
+
 def val(x):
+    if id(x) in SETS:
+        return {"o": SETS[id(x)][0]}
     if type(x) is real:
         return before(float.__pos__(x))
     if type(x) is Held or type(x) is list and id(x) in GIVEN:
@@ -85,6 +105,11 @@ U.val = U.P.val = F.B.val = M.val = val
 
 class World(W.World):
     op, right = "", None
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        more = self.more
+        self.more = lambda: {n: [[[{"d": [{"m": "set"}, ""]}] if c == [{"m": "SetMark"}] else c for c in k] for k in l] if n == "kinds" else l for n, l in more().items()}
 
     def call(self, name, args=(), kw={}, give=None, exc=None):
         for x in args:
@@ -174,7 +199,7 @@ op("hGet", HE.get, name, left=("default",), some={"default": some}, weight=4)
 op("keysM", HE.keys, weight=2)
 op("valuesM", HE.values, weight=2)
 op("itemsM", HE.items, weight=2)
-op("hRepr", HE.__repr__, weight=2)
+op("hRepr", HE.__repr__, weight=2, self_=lambda w, gives={}: me(w, gives) if w.rng.random() < .8 else w.rng.choice([None, 5, True, "x", "", 10 ** 4300]))
 op("hStr", HE.__str__, weight=6)
 op("hBytes", HE.__bytes__, weight=1)
 op("hSet", HE.__setitem__, thing, thing, weight=3)
@@ -275,7 +300,7 @@ uop("reqUri", UT.request_uri, environ, left=("include_query",), some={"include_q
 uop("shiftM", UT.shift_path_info, environ, weight=10)
 uop("setupTest", UT.setup_testing_defaults, environ, weight=6)
 uop("hopM", UT.is_hop_by_hop, lambda w: w.rng.choice([w.rng.choice(["Connection", "keep-alive", "TE", "te", "Trailers", "Upgrade", "UPGRADE-x", "", "x", "Proxy-Authenticate", "Proxy-Authorization", "Transfer-Encoding", "proxy", "\u212aeep-alive"]), None, 5,
-                                                     X(w, {"lower": meth(lambda w: w.rng.choice(["te", "upgrade", "x", None, 5, F.Flt(1.0), K.Texts(w, "te"), ("te",), K.bad_hash(X, w), K.bad_hash(K.Texts, w, "te"), (1, K.bad_hash(X, w)), known(["te"]), {}, bytearray(b"te"), b"te", X(w)]))})]), weight=5)
+                                                     X(w, {"lower": meth(lambda w: w.rng.choice(["te", "upgrade", "x", None, 5, F.Flt(1.0), K.Texts(w, "te"), ("te",), K.bad_hash(X, w), K.bad_hash(K.Texts, w, "te"), (1, K.bad_hash(X, w)), known(["te"]), {}, bytearray(b"te"), b"te", X(w), a_set(w), a_set(w), (1, a_set(w))]))})]), weight=5)
 STUBS = {TY.StartResponse.__call__: (2, 1), TY.InputStream.read: (0, 1), TY.InputStream.readline: (0, 1), TY.InputStream.readlines: (0, 1), TY.InputStream.__iter__: (0, 0), TY.ErrorStream.flush: (0, 0), TY.ErrorStream.write: (1, 0),
          TY.ErrorStream.writelines: (1, 0), TY._Readable.read: (0, 1), TY.FileWrapper.__call__: (1, 1)}
 for i, (f, (n, more)) in enumerate(STUBS.items()):
@@ -291,18 +316,28 @@ class Made(dict):
     pass
 
 
+class Platform:
+    """The module sys: its platform is read for each value that is decoded."""
+
+    def __init__(self, w):
+        self.w, self.getfilesystemencoding = w, w.fn("sys.getfilesystemencoding", "utf-8")
+
+    @property
+    def platform(self):
+        return self.w.call("getattr", (M.Class(self.w, "sys"), "platform"), {}, lambda w: w.rng.choice(["win32"] * 8 + ["linux"] * 5 + ["darwin", "cygwin", "win", "win64", "", None, X(w), X(w)]))
+
+
 def env_out(w):
     w.read = Deaf()
     texts = lambda w: "".join(w.rng.choice(["a", "é", "\u20ac", "\udce9", "\udcff", "\ud800", "\udc7f", "\udd00", "\xff", "\U0001f600"] if w.rng.random() < .7 else ["a", "é"]) for _ in range(w.rng.randrange(4)))
     items = lambda w: known([(w.rng.choice(["PATH_INFO", "HOME", "HTTP_X", "a", "é"]), texts(w)) for _ in range(w.rng.randrange(5))])
     soft = lambda w: w.rng.choice(["Microsoft-IIS/10", "microsoft-iis/", "Apache/2", "SimpleHTTP/0.6 Python/3.15", "simplehttp/0.6 python/2", "SimpleHTTP/0.6", "", "x", "python/3", "x apache/"])
-    return Patch((H, "os", NS(environ=NS(items=w.fn("os.environ.items", items), get=w.fn("os.environ.get", soft)))), (H, "sys", NS(getfilesystemencoding=w.fn("sys.getfilesystemencoding", "utf-8"), platform="win32" if w.win else "linux")),
+    return Patch((H, "os", NS(environ=NS(items=w.fn("os.environ.items", items), get=w.fn("os.environ.get", soft)))), (H, "sys", Platform(w)),
                  (H, "_needs_transcode", w.fn("_needs_transcode", boolish)))
 
 
 def env_op(w):
-    w.win = w.rng.random() < .5
-    F.op("readEnv", lambda b: H.read_environ(), lambda w: w.win, self_=None, bad=few, outside=lambda w: (setattr(w, "op", "readEnv"), env_out(w))[1])
+    F.op("readEnv", H.read_environ, self_=None, bad=few, outside=lambda w: (setattr(w, "op", "readEnv"), env_out(w))[1])
     made = F.OPS.pop("readEnv")
     F.OPS["readEnv"] = env_op
     return made(w)
@@ -318,6 +353,7 @@ U.WEIGHTS.update(F.WEIGHTS)
 
 def gen_case(rng):
     GIVEN.clear()
+    SETS.clear()
     c = U.gen_case(rng)
     c["fn"] = "wsgiref.run"
     if c["op"].startswith("stub"):

@@ -44,6 +44,13 @@ theorem warnFuture_wrong2 : ¬WarnFutureL (fun a => warnFuture (a.1, a.2.1, a.2.
 theorem warnFuture_wrong3 : ¬WarnFutureL (fun a => seenAs "version_info" (tuple [.int 3, .int 0, .int 0, st "final", .int 1]) (warnFuture a)) := wr warnFuture_iff (st "m", 3, 20) (verW 4 0 "final") (by decide +kernel)
 /-- remove is dropped. -/
 theorem warnFuture_wrong4 : ¬WarnFutureL (fun a => altered (renamed "warnings._deprecated" fun c => { c with kw := [] }) (warnFuture a)) := wr warnFuture_iff (st "m", 3, 20) (verW 4 0 "final") (by decide +kernel)
+def shortW (l : List V) : World := slW [("version_info", tuple l)] [("!=", [no])]
+/-- A version of fewer than four members is an error always. -/
+theorem warnFuture_wrong5 : ¬WarnFutureL (fun a => do let v ← readP sysV "version_info"; if (v.members.getD []).length < 4 then raise (Ut.indexX "tuple") else warnFuture a) := wr warnFuture_iff (st "m", 3, 20) (shortW [.int 3, .int 15]) (by decide +kernel)
+/-- It never is. -/
+theorem warnFuture_wrong6 : ¬WarnFutureL (fun a => passes "IndexError" (warnFuture a)) := wr warnFuture_iff (st "m", 3, 20) (shortW [.int 3, .int 20]) (by decide +kernel)
+/-- An object in the place of 'alpha' is not asked. -/
+theorem warnFuture_wrong7 : ¬WarnFutureL (fun a => heard "!=" yes (warnFuture a)) := wr warnFuture_iff (st "m", 3, 20) (shortW [.int 3, .int 20, .int 0, .obj 5]) (by decide +kernel)
 def MakepathL (p : List V → M V) : Prop := Obeys MakepathAt p
 def mpW (a : A := o 6) : World := slW [] [("os.path.join", [o 5]), ("os.path.abspath", [a]), ("os.path.normcase", [o 7])]
 /-- An OSError of abspath() goes on. -/
@@ -239,6 +246,8 @@ theorem setCopyright_wrong3 : ¬UnitL SetCopyrightAt (fun a => altered (renamed 
 theorem setCopyright_wrong4 : ¬UnitL SetCopyrightAt (fun a => do let r ← setCopyright a; let _ ← readP sysV "_stdlib_dir"; return r) := wr setCopyright_iff () (scW (oops "AttributeError")) (by decide +kernel)
 /-- The address is another one. -/
 theorem setCopyright_wrong5 : ¬UnitL SetCopyrightAt (fun a => altered (fun c => if c.args.take 1 = [st "license"] then { c with args := st "license" :: st "See https://www.python.org/license/" :: c.args.drop 2 } else c) (setCopyright a)) := wr setCopyright_iff () (scW ok) (by decide +kernel)
+/-- One list is in the place of the files and of the directories. -/
+theorem setCopyright_wrong6 : ¬UnitL SetCopyrightAt (fun a => altered (renamed "_sitebuiltins._Printer" fun c => match c.args with | [n, t, f, _] => { c with args := [n, t, f, f] } | _ => c) (setCopyright a)) := wr setCopyright_iff () (slW [("_stdlib_dir", ok), ("__file__", oops "AttributeError")]) (by decide +kernel)
 def shW (a : A := o 5) : World := slW [] [("_sitebuiltins._Helper", [a])]
 theorem setHelper_wrong1 : ¬UnitL SetHelperAt (fun a => noSet "help" (setHelper a)) := wr setHelper_iff () shW (by decide +kernel)
 /-- The class and no object of it -/
@@ -267,6 +276,15 @@ theorem custom_wrong4 : ¬UnitL (CustomAt "sitecustomize") (fun a => passes "Sys
 /-- The message names the other module. -/
 theorem custom_wrong5 : ¬UnitL (CustomAt "sitecustomize") (fun _ => tryX (tryImport "sitecustomize") ["Exception"] (reported "usercustomize")) ∧ ¬UnitL (CustomAt "usercustomize") (fun _ => tryX (tryImport "usercustomize") ["Exception"] (reported "sitecustomize")) :=
   ⟨wr custom_iff () (cuW ose ok) (by decide +kernel), wr custom_iff () (cuW ose ok) (by decide +kernel)⟩
+
+/-- What the hook gets is asked for behind the handler, or the hook is called there: no exception is being handled then. -/
+theorem custom_wrong6 : ¬UnitL (CustomAt "sitecustomize") (fun a => altered (renamed "sys.exc_info" fun c => { c with kw := [] }) (custom "sitecustomize" a)) ∧ ¬UnitL (CustomAt "usercustomize") (fun a => altered (renamed "sys.exc_info" fun c => { c with kw := [] }) (custom "usercustomize" a)) :=
+  ⟨wr custom_iff () (cuW ose ok yes) (by decide +kernel), wr custom_iff () (cuW ose ok yes) (by decide +kernel)⟩
+theorem custom_wrong7 : ¬UnitL (CustomAt "sitecustomize") (fun a => altered (renamed "()" fun c => { c with kw := [] }) (custom "sitecustomize" a)) ∧ ¬UnitL (CustomAt "usercustomize") (fun a => altered (renamed "()" fun c => { c with kw := [] }) (custom "usercustomize" a)) :=
+  ⟨wr custom_iff () (cuW ose ok yes) (by decide +kernel), wr custom_iff () (cuW ose ok yes) (by decide +kernel)⟩
+/-- The hook is told the exception that import raised, where the reading of its name raised another one. -/
+theorem custom_wrong8 : ¬UnitL (CustomAt "sitecustomize") (fun _ => tryX (tryImport "sitecustomize") ["Exception"] fun _ => reported "sitecustomize" (builtinX "ImportError" [] (cs "No module named 'x'"))) ∧ ¬UnitL (CustomAt "usercustomize") (fun _ => tryX (tryImport "usercustomize") ["Exception"] fun _ => reported "usercustomize" (builtinX "ImportError" [] (cs "No module named 'x'"))) :=
+  ⟨wr custom_iff () (cuW (lacks "x") ose yes) (by decide +kernel), wr custom_iff () (cuW (lacks "x") ose yes) (by decide +kernel)⟩
 
 def SiteTellHere : Prop := TraceL traceM ∧ PrintErrorL printError ∧ WarnL warnM ∧ WarnFutureL warnFuture ∧ MakepathL makepath
 theorem siteTellHere : SiteTellHere := ⟨obeys fun _ _ _ _ => trace_iff, obeys fun _ _ _ _ => printError_iff, obeys fun _ _ _ _ => warn_iff, obeys fun _ _ _ _ => warnFuture_iff, obeys fun _ _ _ _ => makepath_iff⟩

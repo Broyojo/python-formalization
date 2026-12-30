@@ -27,32 +27,36 @@ theorem strP_iff {β : Type} {P v w s} {y : R β} {K} {k : T → S → R β} (h 
     | some i => exact Iff.trans ⟨fun g => g.1 n i rfl e, fun g => ⟨fun _ _ a b => (by cases a; rw [e] at b; cases b; exact g), fun q => absurd (e.symm.trans (q n rfl)) (by simp)⟩⟩ (num_iff fun _ => h _ _)
     | none => exact Iff.trans ⟨fun g => g.2 fun _ a => (by cases a; exact e), fun g => ⟨fun _ _ a b => (by cases a; rw [e] at b; cases b), fun _ => g⟩⟩ (strB_iff h)
   | _ => exact Iff.trans ⟨fun g => g.2 fun _ a => (by cases a), fun g => ⟨fun _ _ a => (by cases a), fun _ => g⟩⟩ (strB_iff h)
-/-- `%i` of the i-th argument: an object is asked for int(), whose TypeError gets a text of its own (Objects/unicode_format.c, mainformatlong). -/
+/-- `%i` of the i-th argument (Objects/unicode_format.c:323-416, mainformatlong): an int, also one of a subclass, is its own number, and no __int__ of it is called; a text, bytes and what else has no number are a TypeError without a call, also when they are of a subclass, and `int(v)` would read them. Any other object, and one of a subclass of float, gives a number by its __int__, or its __index__ where there is no __int__ (PyNumber_Long): this is the call `int`. A TypeError there, that of an answer that is no int among them, gets a text of its own. -/
 def noIntX (k : Kinds) (i : Nat) (v : V) : X := typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %i requires a real number, not " ++ k.fullOf v)))
-def intI (P : Plat) (k : Kinds) (i : Nat) (v : V) : M T := match intP P v with
+/-- Is v an object whose class can have an __int__? A text, a tuple or an object with bytes in it (a bytes, a memoryview) has none, whatever its class is. -/
+def asksInt (k : Kinds) (v : V) : Prop := isObj v = true ∧ ((isObj (k.see v) = true ∧ rawOf k v = none) ∨ (fltOf (k.see v)).isSome = true)
+instance {k v} : Decidable (asksInt k v) := by unfold asksInt; infer_instance
+def intI (P : Plat) (k : Kinds) (i : Nat) (v : V) : M T := match intP P (k.see v) with
   | some n => numT n
-  | none => match fltOf v with
+  | none => if asksInt k v then do match ← tryE (call "int" [v]) ["TypeError"] with | .inl _ => raise (noIntX k i v) | .inr r => (match numOf (k.see r) with | some n => numT n | none => raise (noIntX k i v))
+    else match fltOf v with
     | some x => (match fltInt x with | .ok n => numT n | .error e => raise e)
-    | none => if isObj v = true then do match ← tryE (call "int" [v]) ["TypeError"] with | .inl _ => raise (noIntX k i v) | .inr r => (match numOf r with | some n => numT n | none => raise badShape)
-      else raise (noIntX k i v)
+    | none => raise (noIntX k i v)
 def IntI {β : Type} (P : Plat) (k : Kinds) (i : Nat) (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop :=
   let Wrong : S → Prop := fun s => y = (.error (typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %i requires a real number, not " ++ k.fullOf v)))), s)
-  (∀ n, intP P v = some n → IsNumT n s y fun t => K t s) ∧ (intP P v = none →
-  (∀ x, fltOf v = some x → ∀ r, FltInt x r → (∀ n, r = .ok n → IsNumT n s y fun t => K t s) ∧ ∀ e, r = .error e → y = (.error e, s)) ∧
-  (fltOf v = none → (isObj v = true → Or (w.ask "int" [v] s) ["TypeError"] y (fun _ s => Wrong s) fun r s => (∀ n, numOf r = some n → IsNumT n s y fun t => K t s) ∧ (numOf r = none → y = (.error badShape, s))) ∧ (¬isObj v = true → Wrong s)))
+  (∀ n, intP P (k.see v) = some n → IsNumT n s y fun t => K t s) ∧ (intP P (k.see v) = none →
+  (asksInt k v → Or (w.ask "int" [v] s) ["TypeError"] y (fun _ s => Wrong s) fun r s => (∀ n, numOf (k.see r) = some n → IsNumT n s y fun t => K t s) ∧ (numOf (k.see r) = none → Wrong s)) ∧
+  (¬asksInt k v → (∀ x, fltOf v = some x → ∀ r, FltInt x r → (∀ n, r = .ok n → IsNumT n s y fun t => K t s) ∧ ∀ e, r = .error e → y = (.error e, s)) ∧ (fltOf v = none → Wrong s)))
 theorem intI_iff {β : Type} {P q i v w s} {y : R β} {K} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : IntI P q i v w s y K ↔ y = Then (intI P q i v w s) k := by
-  unfold IntI intI; dsimp only; rw [opt_two, opt_two]; cases intP P v with
+  unfold IntI intI; dsimp only; rw [opt_two]; cases intP P (q.see v) with
   | some n => exact num_iff fun _ => h _ _
-  | none => cases fltOf v with
-    | none =>
-      dsimp only; rw [ite_run, then_ite]; refine if_iff ?_ Iff.rfl
-      simp only [bind_run, tryE_run, then_then, then_else]
+  | none =>
+    dsimp only; rw [ite_run, then_ite]; refine if_iff ?_ ?_
+    · simp only [bind_run, tryE_run, then_then, then_else]
       refine or_iff (fun _ _ => Iff.rfl) fun r s => ?_
-      rw [opt_two]; cases numOf r with | some n => exact num_iff fun _ => h _ _ | none => exact Iff.rfl
-    | some x =>
-      dsimp only; rw [one_iff fun _ => fltInt_iff]; cases fltInt x with
-      | ok n => exact Iff.trans ⟨fun g => g.1 n rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩ (num_iff fun _ => h _ _)
-      | error e => exact ⟨fun g => g.2 e rfl, fun g => ⟨fun _ e => (by cases e), fun _ e => by cases e; exact g⟩⟩
+      rw [opt_two]; cases numOf (q.see r) with | some n => exact num_iff fun _ => h _ _ | none => exact Iff.rfl
+    · rw [opt_two]; cases fltOf v with
+      | none => exact Iff.rfl
+      | some x =>
+        dsimp only; rw [one_iff fun _ => fltInt_iff]; cases fltInt x with
+        | ok n => exact Iff.trans ⟨fun g => g.1 n rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩ (num_iff fun _ => h _ _)
+        | error e => exact ⟨fun g => g.2 e rfl, fun g => ⟨fun _ e => (by cases e), fun _ e => by cases e; exact g⟩⟩
 /-- `", laddr=%s" % str(v)` for a true answer v of the method n; an OSError or AttributeError anywhere there is nothing. -/
 def addrM (o : V) (n lead : String) : M T := tryX (do let v ← meth o n; if (← truthM v) = true then do let t ← strB v; return cs lead ++ t else return []) ["OSError", "AttributeError"] fun _ => return []
 def AddrAt {β : Type} (o : V) (n lead : String) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop :=
@@ -63,6 +67,7 @@ theorem addr_iff {β : Type} {o n l w s} {y : R β} {K} {k : T → S → R β} (
 def headText (m q : T) (c : Bool) (fd f t p : T) : T := cs "<" ++ (m ++ (cs "." ++ (q ++ ((if c = true then cs " [closed]" else []) ++ (cs " fd=" ++ (fd ++ (cs ", family=" ++ (f ++ (cs ", type=" ++ (t ++ (cs ", proto=" ++ p)))))))))))
 def sockRepr (a : Plat × Kinds × V) : M V := do
   let (P, k, o) := a
+  if plain o = true then readP o "fileno" else do
   let c ← getOr o "_closed" (.bool false)
   let m ← readP (← readP o "__class__") "__module__"; let q ← readP (← readP o "__class__") "__qualname__"; let b ← truthM c
   let fd ← meth o "fileno"; let f ← readP o "family"; let t ← readP o "type"; let p ← readP o "proto"
@@ -72,15 +77,19 @@ def sockRepr (a : Plat × Kinds × V) : M V := do
     let l ← addrM o "getsockname" ", laddr="; let g ← addrM o "getpeername" ", raddr="; return .str (r ++ (l ++ (g ++ cs ">")))
 def SockReprAt (a : Plat × Kinds × V) (w : World) (s : S) (y : R V) : Prop :=
   let P := a.1; let k := a.2.1; let o := a.2.2
+  -- None, a number and a text have no _closed, and a class with a name
+  (plain o = true → y = (.error (builtinX "AttributeError" [] (cs "'" ++ (typeName o ++ cs "' object has no attribute 'fileno'"))), s)) ∧ (¬plain o = true →
   GetOr o "_closed" (.bool false) w s y fun c s => ReadP o "__class__" w s y fun d s => ReadP d "__module__" w s y fun m s => ReadP o "__class__" w s y fun d s => ReadP d "__qualname__" w s y fun q s => Truth c w s y fun b s =>
   Meth o "fileno" [] w s y fun fd s => ReadP o "family" w s y fun f s => ReadP o "type" w s y fun t s => ReadP o "proto" w s y fun p s =>
   StrP P m w s y fun m s => StrP P q w s y fun q s => IntI P k 4 fd w s y fun fd s => StrP P f w s y fun f s => StrP P t w s y fun t s => IntI P k 7 p w s y fun p s =>
   ∀ r, r = cs "<" ++ m ++ cs "." ++ q ++ (if b = true then cs " [closed]" else []) ++ cs " fd=" ++ fd ++ cs ", family=" ++ f ++ cs ", type=" ++ t ++ cs ", proto=" ++ p →
   Truth c w s y fun b s => (b = true → y = (.ok (.str (r ++ cs ">")), s)) ∧
-    (¬b = true → AddrAt o "getsockname" ", laddr=" w s y fun l s => AddrAt o "getpeername" ", raddr=" w s y fun g s => y = (.ok (.str (r ++ (l ++ (g ++ cs ">")))), s))
+    (¬b = true → AddrAt o "getsockname" ", laddr=" w s y fun l s => AddrAt o "getpeername" ", raddr=" w s y fun g s => y = (.ok (.str (r ++ (l ++ (g ++ cs ">")))), s)))
 theorem sockRepr_iff {a w s y} : SockReprAt a w s y ↔ y = sockRepr a w s := by
   obtain ⟨P, k, o⟩ := a
-  unfold SockReprAt sockRepr; simp only [bind_run, ite_run]
+  unfold SockReprAt sockRepr; dsimp only; rw [ite_run]; refine if_iff2 (fun h => ?_) fun _ => ?_
+  · unfold readP; rw [ite_run, if_pos h]; exact Iff.rfl
+  simp only [bind_run, ite_run]
   refine getOr_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => truth_iff fun _ _ => meth_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ =>
     strP_iff fun _ _ => strP_iff fun _ _ => intI_iff fun _ _ => strP_iff fun _ _ => strP_iff fun _ _ => intI_iff fun _ _ => ?_
   rw [one_iff fun _ => Iff.rfl]; unfold headText; simp only [List.append_assoc]

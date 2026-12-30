@@ -127,10 +127,12 @@ theorem init_iff {a w s y} : InitAt a w s y ↔ y = initM a w s := by
 def exitM (a : V × List V) : M V := do if (← truthM (← readP a.1 "_closed")) = true then return .none else do let _ ← meth a.1 "close"; return .none
 def ExitAt (a : V × List V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "_closed" w s y fun c s => Truth c w s y fun b s => (b = true → y = (.ok .none, s)) ∧ (¬b = true → Meth a.1 "close" [] w s y fun _ s => y = (.ok .none, s))
 theorem exit_iff {a w s y} : ExitAt a w s y ↔ y = exitM a w s := by unfold ExitAt exitM; simp only [bind_run, ite_run]; exact readP_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl (meth_iff fun _ _ => Iff.rfl)
-/-- `__getstate__` (:278-279) -/
-def pickleM (o : V) : M V := do let t ← reprM (← readP (← readP o "__class__") "__name__"); raise (typeX (cs "cannot pickle " ++ (t ++ cs " object")))
-def PickleAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "__class__" w s y fun c s => ReadP c "__name__" w s y fun n s => Repr n w s y fun t s => y = (.error (typeX (cs "cannot pickle " ++ (t ++ cs " object"))), s)
-theorem pickle_iff {o w s y} : PickleAt o w s y ↔ y = pickleM o w s := by unfold PickleAt pickleM; simp only [bind_run]; exact readP_iff fun _ _ => readP_iff fun _ _ => repr_iff fun _ _ => Iff.rfl
+/-- `__getstate__` (:278-279). None, a number and a text have a class with a name, too. -/
+def pickleM (o : V) : M V := if plain o = true then raise (typeX (cs "cannot pickle '" ++ (typeName o ++ cs "' object"))) else do let t ← reprM (← readP (← readP o "__class__") "__name__"); raise (typeX (cs "cannot pickle " ++ (t ++ cs " object")))
+def PickleAt (o : V) (w : World) (s : S) (y : R V) : Prop := (plain o = true → y = (.error (builtinX "TypeError" [] (cs "cannot pickle '" ++ (typeName o ++ cs "' object"))), s)) ∧
+  (¬plain o = true → ReadP o "__class__" w s y fun c s => ReadP c "__name__" w s y fun n s => Repr n w s y fun t s => y = (.error (typeX (cs "cannot pickle " ++ (t ++ cs " object"))), s))
+theorem pickle_iff {o w s y} : PickleAt o w s y ↔ y = pickleM o w s := by
+  unfold PickleAt pickleM; rw [ite_run]; refine if_iff Iff.rfl ?_; simp only [bind_run]; exact readP_iff fun _ _ => readP_iff fun _ _ => repr_iff fun _ _ => Iff.rfl
 /-- `dup` (:281-290) -/
 def dupM (o : V) : M V := do
   let fd ← call "dup" [← meth o "fileno"]

@@ -42,20 +42,46 @@ def warnM (a : List V × Names) : M V := do let _ ← call "warnings.warn" a.1 a
 def WarnAt (a : List V × Names) (w : World) (s : S) (y : R V) : Prop := On (w.ask "warnings.warn" a.1 s a.2) y fun _ s => y = (.ok .none, s)
 theorem warn_iff {a w s y} : WarnAt a w s y ↔ y = warnM a w s := by unfold WarnAt warnM; rw [bind_run]; exact on_iff fun _ _ => Iff.rfl
 /-- a is message, major and minor: remove is (major, minor). -/
+def deprecate (a : V × Int × Int) : M V := do let _ ← call "warnings._deprecated" [a.1] [(cs "remove", V.list [.int a.2.1, .int a.2.2])]; return .none
+/-- The version is a tuple, of any length: member 3 is read only when the first two are those of remove. -/
 def warnFuture (a : V × Int × Int) : M V := do
   match ← readP sysV "version_info" with
-  | .cons (.int m) (.cons (.int n) (.cons _ (.cons r _))) =>
-    if (a.2.1 < m ∨ (m = a.2.1 ∧ a.2.2 < n)) ∨ ((m = a.2.1 ∧ n = a.2.2) ∧ r ≠ st "alpha") then do let _ ← call "warnings._deprecated" [a.1] [(cs "remove", V.list [.int a.2.1, .int a.2.2])]; return .none else return .none
+  | .nil => return .none
+  | .cons (.int m) .nil => if a.2.1 < m then deprecate a else return .none
+  | .cons (.int m) (.cons (.int n) l) =>
+    if a.2.1 < m ∨ (m = a.2.1 ∧ a.2.2 < n) then deprecate a
+    else if m = a.2.1 ∧ n = a.2.2 then
+      match l with
+      | .nil | .cons _ .nil => raise (Ut.indexX "tuple")
+      | .cons _ (.cons r _) =>
+        if isObj r = true then (do if (← truthM (← call "!=" [r, st "alpha"])) = true then deprecate a else return .none)
+        else if r = st "alpha" then return .none else deprecate a
+      | _ => raise badShape
+    else return .none
   | _ => raise badShape
-def WarnFutureAt (a : V × Int × Int) (w : World) (s : S) (y : R V) : Prop := ReadP (.meth (cs "sys")) "version_info" w s y fun v s =>
-  (∀ m n x r l, v = .cons (.int m) (.cons (.int n) (.cons x (.cons r l))) → ((a.2.1 < m ∨ (m = a.2.1 ∧ a.2.2 < n)) ∨ ((m = a.2.1 ∧ n = a.2.2) ∧ r ≠ .str (cs "alpha")) → On (w.ask "warnings._deprecated" [a.1] s [(cs "remove", V.list [.int a.2.1, .int a.2.2])]) y fun _ s => y = (.ok .none, s)) ∧
-    (¬((a.2.1 < m ∨ (m = a.2.1 ∧ a.2.2 < n)) ∨ ((m = a.2.1 ∧ n = a.2.2) ∧ r ≠ .str (cs "alpha"))) → y = (.ok .none, s))) ∧
-  ((∀ m n x r l, v ≠ .cons (.int m) (.cons (.int n) (.cons x (.cons r l)))) → y = (.error badShape, s))
+def Deprecate (a : V × Int × Int) (w : World) (s : S) (y : R V) : Prop := On (w.ask "warnings._deprecated" [a.1] s [(cs "remove", V.list [.int a.2.1, .int a.2.2])]) y fun _ s => y = (.ok .none, s)
+theorem deprecate_iff {a w s y} : Deprecate a w s y ↔ y = deprecate a w s := by unfold Deprecate deprecate; rw [bind_run]; exact on_iff fun _ _ => Iff.rfl
+def WarnFutureAt (a : V × Int × Int) (w : World) (s : S) (y : R V) : Prop := ReadP (.meth (cs "sys")) "version_info" w s y fun v s => match v with
+  | .nil => y = (.ok .none, s)
+  | .cons (.int m) .nil => (a.2.1 < m → Deprecate a w s y) ∧ (¬a.2.1 < m → y = (.ok .none, s))
+  | .cons (.int m) (.cons (.int n) l) => (a.2.1 < m ∨ (m = a.2.1 ∧ a.2.2 < n) → Deprecate a w s y) ∧ (¬(a.2.1 < m ∨ (m = a.2.1 ∧ a.2.2 < n)) →
+      (m = a.2.1 ∧ n = a.2.2 → match l with
+        | .nil | .cons _ .nil => y = (.error (builtinX "IndexError" ["LookupError"] (cs "tuple index out of range")), s)
+        | .cons _ (.cons r _) => (isObj r = true → On (w.ask "!=" [r, .str (cs "alpha")] s) y fun b s => Truth b w s y fun b s => (b = true → Deprecate a w s y) ∧ (¬b = true → y = (.ok .none, s))) ∧
+          (¬isObj r = true → (r = .str (cs "alpha") → y = (.ok .none, s)) ∧ (¬r = .str (cs "alpha") → Deprecate a w s y))
+        | _ => y = (.error badShape, s)) ∧
+      (¬(m = a.2.1 ∧ n = a.2.2) → y = (.ok .none, s)))
+  | _ => y = (.error badShape, s)
 theorem warnFuture_iff {a w s y} : WarnFutureAt a w s y ↔ y = warnFuture a w s := by
   unfold WarnFutureAt warnFuture; rw [bind_run]; refine readP_iff fun v s => ?_; split
-  · rename_i m n x r l; refine Iff.trans ⟨fun g => g.1 m n x r l rfl, fun g => ⟨fun _ _ _ _ _ e => (by cases e; exact g), fun e => absurd rfl (e m n x r l)⟩⟩ ?_
-    rw [ite_run, bind_run]; exact if_iff (on_iff fun _ _ => Iff.rfl) Iff.rfl
-  · rename_i ne; exact ⟨fun g => g.2 fun m n x r l e => ne m n x r l e, fun g => ⟨fun m n x r l e => absurd e (ne m n x r l), fun _ => g⟩⟩
+  · exact Iff.rfl
+  · simp only [ite_run]; exact if_iff deprecate_iff Iff.rfl
+  · simp only [ite_run]; refine if_iff deprecate_iff (if_iff ?_ Iff.rfl); split
+    · exact Iff.rfl
+    · exact Iff.rfl
+    · simp only [bind_run, ite_run]; exact if_iff (on_iff fun _ _ => truth_iff fun _ _ => if_iff deprecate_iff Iff.rfl) (if_iff Iff.rfl deprecate_iff)
+    · exact Iff.rfl
+  · exact Iff.rfl
 def makepath (paths : List V) : M V := do
   let d ← call "os.path.join" paths
   let rest : V → M V := fun d => do return V.list [d, ← call "os.path.normcase" [d]]
@@ -273,11 +299,11 @@ def SetQuitAt (_ : Unit) (w : World) (s : S) (y : R V) : Prop := TextAttr (.meth
 theorem setQuit_iff {a w s y} : SetQuitAt a w s y ↔ y = setQuit a w s := by
   unfold SetQuitAt setQuit; simp only [bind_run, ite_run]; exact textAttr_iff fun _ _ => if_iff (on_iff fun _ _ => put_iff fun _ _ => on_iff fun _ _ => put_iff fun _ _ => Iff.rfl) (on_iff fun _ _ => put_iff fun _ _ => on_iff fun _ _ => put_iff fun _ _ => Iff.rfl)
 def creditsT : T := cs "Thanks to CWI, CNRI, BeOpen, Zope Corporation, the Python Software\nFoundation, and a cast of thousands for supporting Python\ndevelopment.  See www.python.org for more information."
-/-- The licence, with new lists of files and of directories -/
+/-- The licence, with a new list of files and another new list of directories -/
 def licence (files dirs : List V) : M V := do
-  let f ← newM 0 (V.list files); let d ← newM 0 (V.list dirs)
+  let f ← newM 0 (V.list files); let d ← newM 1 (V.list dirs)
   let _ ← setV builtinsV "license" (← call "_sitebuiltins._Printer" [st "license", st "See https://www.python.org/psf/license/", f, d]); return .none
-def Licence (files dirs : List V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "_sitebuiltins._Printer" [.str (cs "license"), .str (cs "See https://www.python.org/psf/license/"), newV s 0 (V.list files), newV s 0 (V.list dirs)] s) y fun v s => Put (.meth (cs "builtins")) "license" v w s y fun s => y = (.ok .none, s)
+def Licence (files dirs : List V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "_sitebuiltins._Printer" [.str (cs "license"), .str (cs "See https://www.python.org/psf/license/"), newV s 0 (V.list files), newV s 1 (V.list dirs)] s) y fun v s => Put (.meth (cs "builtins")) "license" v w s y fun s => y = (.ok .none, s)
 theorem licence_iff {f d w s y} : Licence f d w s y ↔ y = licence f d w s := by unfold Licence licence; simp only [bind_run]; exact on_iff fun _ _ => put_iff fun _ _ => Iff.rfl
 def withHere (h : V) : M V := do
   if (← truthM h) = true then do let a ← call "os.path.join" [h, ← readP osV "pardir"]; let c ← readP osV "curdir"; licence [st "LICENSE.txt", st "LICENSE"] [a, h, c] else licence [] []
@@ -307,17 +333,17 @@ theorem historyFile_iff {a w s y} : HistoryFileAt a w s y ↔ y = historyFile a 
 def enableRl (_ : Unit) : M V := do let _ ← setV sysV "__interactivehook__" (cls "register_readline"); return .none
 def EnableRlAt (_ : Unit) (w : World) (s : S) (y : R V) : Prop := Put (.meth (cs "sys")) "__interactivehook__" (.meth (cs "register_readline")) w s y fun s => y = (.ok .none, s)
 theorem enableRl_iff {a w s y} : EnableRlAt a w s y ↔ y = enableRl a w s := by unfold EnableRlAt enableRl; rw [bind_run]; exact put_iff fun _ _ => Iff.rfl
-/-- What the handler `except Exception as err` does with e, for the module n -/
+/-- What the handler `except Exception as err` does with e, for the module n: sys.exc_info() and the hook ask for the exception that is being handled, and this is e. -/
 def reported (n : String) (e : X) : M V := do
-  if (← truthM (← readP (← readP sysV "flags") "verbose")) = true then do let f ← readP sysV "excepthook"; let i ← call "sys.exc_info"; let _ ← callV f (← Sl.starM i); return .none
+  if (← truthM (← readP (← readP sysV "flags") "verbose")) = true then do let f ← readP sysV "excepthook"; let i ← call "sys.exc_info" [] (handling e); let _ ← callV f (← Sl.starM i) (handling e); return .none
   else do let _ ← meth (← readP sysV "stderr") "write" [.str (cs "Error in " ++ (cs n ++ (cs "; set PYTHONVERBOSE for traceback:\n" ++ ((e.mro.head?.getD []) ++ (cs ": " ++ (e.text ++ cs "\n"))))))]; return .none
-def Reported (n : String) (e : X) (w : World) (s : S) (y : R V) : Prop := ReadP (.meth (cs "sys")) "flags" w s y fun f s => ReadP f "verbose" w s y fun v s => Truth v w s y fun b s => (b = true → ReadP (.meth (cs "sys")) "excepthook" w s y fun f s => On (w.ask "sys.exc_info" [] s) y fun i s => Sl.Star i w s y fun l s => Called f l [] w s y fun _ s => y = (.ok .none, s)) ∧
+def Reported (n : String) (e : X) (w : World) (s : S) (y : R V) : Prop := ReadP (.meth (cs "sys")) "flags" w s y fun f s => ReadP f "verbose" w s y fun v s => Truth v w s y fun b s => (b = true → ReadP (.meth (cs "sys")) "excepthook" w s y fun f s => On (w.ask "sys.exc_info" [] s (handling e)) y fun i s => Sl.Star i w s y fun l s => Called f l (handling e) w s y fun _ s => y = (.ok .none, s)) ∧
   (¬b = true → ReadP (.meth (cs "sys")) "stderr" w s y fun f s => Meth f "write" [.str (cs "Error in " ++ (cs n ++ (cs "; set PYTHONVERBOSE for traceback:\n" ++ ((e.mro.head?.getD []) ++ (cs ": " ++ (e.text ++ cs "\n"))))))] w s y fun _ s => y = (.ok .none, s))
 theorem reported_iff {n e w s y} : Reported n e w s y ↔ y = reported n e w s := by unfold Reported reported; simp only [bind_run, ite_run]; exact readP_iff fun _ _ => readP_iff fun _ _ => truth_iff fun _ _ => if_iff (readP_iff fun _ _ => on_iff fun _ _ => Sl.star_iff fun _ _ => called_iff fun _ _ => Iff.rfl) (readP_iff fun _ _ => meth_iff fun _ _ => Iff.rfl)
 /-- `import n`, where an ImportError whose name is n is passed over -/
 def tryImport (n : String) : M V := do
-  match ← tryE (call "import" [st n]) ["ImportError"] with | .inr _ => return .none | .inl e => do if (← truthM (← eqM (← call "exc.name") (st n))) = true then return .none else raise e
-def TryImport (n : String) (w : World) (s : S) (x : R V) : Prop := Or (w.ask "import" [.str (cs n)] s) ["ImportError"] x (fun e s => On (w.ask "exc.name" [] s) x fun v s => Compared v (.str (cs n)) w s x fun b s => Truth b w s x fun b s => (b = true → x = (.ok .none, s)) ∧ (¬b = true → x = (.error e, s))) fun _ s => x = (.ok .none, s)
+  match ← tryE (call "import" [st n]) ["ImportError"] with | .inr _ => return .none | .inl e => do if (← truthM (← eqM (← call "exc.name" [excObj e]) (st n))) = true then return .none else raise e
+def TryImport (n : String) (w : World) (s : S) (x : R V) : Prop := Or (w.ask "import" [.str (cs n)] s) ["ImportError"] x (fun e s => On (w.ask "exc.name" [excObj e] s) x fun v s => Compared v (.str (cs n)) w s x fun b s => Truth b w s x fun b s => (b = true → x = (.ok .none, s)) ∧ (¬b = true → x = (.error e, s))) fun _ s => x = (.ok .none, s)
 theorem tryImport_iff {n w s x} : TryImport n w s x ↔ x = tryImport n w s := by
   unfold TryImport tryImport; rw [bind_run, tryE_run]; refine or_iff (fun _ _ => ?_) fun _ _ => Iff.rfl; simp only [bind_run, ite_run]; exact on_iff fun _ _ => compared_iff' fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl Iff.rfl
 def custom (n : String) (_ : Unit) : M V := tryX (tryImport n) ["Exception"] (reported n)

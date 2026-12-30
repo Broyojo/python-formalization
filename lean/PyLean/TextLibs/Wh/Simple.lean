@@ -133,13 +133,13 @@ def demoApp (a : V × V) : M V := do
   let _ ← call "import" [st "io"]; let u ← call "StringIO"; let _ ← call "print" [st "Hello world!"] [(cs "file", u)]; let _ ← call "print" [] [(cs "file", u)]
   let l ← iterM (← call "sorted" [← meth a.1 "items"]); let _ ← Ut.eachM (lineOf u) l
   let h ← newM 0 (V.list [V.list [st "Content-Type", st "text/plain; charset=utf-8"]]); let _ ← callV a.2 [st "200 OK", h]
-  let b ← meth (← meth u "getvalue") "encode" [st "utf-8"]; newM 0 (V.list [b])
+  let t ← meth u "getvalue"; let b ← textOr t (fun t => do return bytesV (← encodeM (st "utf-8") t)) (meth t "encode" [st "utf-8"]); newM 0 (V.list [b])
 def DemoAppAt (a : V × V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "import" [.str (cs "io")] s) y fun _ s => On (w.ask "StringIO" [] s) y fun u s => On (w.ask "print" [.str (cs "Hello world!")] s [(cs "file", u)]) y fun _ s => On (w.ask "print" [] s [(cs "file", u)]) y fun _ s =>
   Meth a.1 "items" [] w s y fun l s => On (w.ask "sorted" [l] s) y fun l s => Iter l w s y fun l s => Ut.Each (LineOf u w y) l s fun s =>
-  Called a.2 [.str (cs "200 OK"), newV s 0 (V.list [V.list [.str (cs "Content-Type"), .str (cs "text/plain; charset=utf-8")]])] [] w s y fun _ s => Meth u "getvalue" [] w s y fun t s => Meth t "encode" [.str (cs "utf-8")] w s y fun b s => y = (.ok (newV s 0 (V.list [b])), s)
+  Called a.2 [.str (cs "200 OK"), newV s 0 (V.list [V.list [.str (cs "Content-Type"), .str (cs "text/plain; charset=utf-8")]])] [] w s y fun _ s => Meth u "getvalue" [] w s y fun t s => TextOr t (fun t => Encode (.str (cs "utf-8")) t s y fun b => y = (.ok (newV s 0 (V.list [bytesV b])), s)) (Meth t "encode" [.str (cs "utf-8")] w s y fun b s => y = (.ok (newV s 0 (V.list [b])), s))
 theorem demoApp_iff {a w s y} : DemoAppAt a w s y ↔ y = demoApp a w s := by
   unfold DemoAppAt demoApp; simp only [bind_run, newM_run, then_ok]
-  exact on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => meth_iff fun _ _ => on_iff fun _ _ => iter_iff fun _ _ => Ut.each_iff (fun x s K k h => lineOf_iff x s K k h) fun _ => called_iff fun _ _ => meth_iff fun _ _ => meth_iff fun _ _ => Iff.rfl
+  exact on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => on_iff fun _ _ => meth_iff fun _ _ => on_iff fun _ _ => iter_iff fun _ _ => Ut.each_iff (fun x s K k h => lineOf_iff x s K k h) fun _ => called_iff fun _ _ => meth_iff fun _ _ => textOr_then (fun _ => by rw [bind_run, then_then]; exact encode_iff fun _ => Iff.rfl) (meth_iff fun _ _ => Iff.rfl)
 structure MakeArgs where
   host : V
   port : V

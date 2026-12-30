@@ -203,13 +203,23 @@ theorem setupTest_iff {e w s y} : SetupTestAt e w s y ↔ y = setupTest e w s :=
   unfold SetupTestAt setupTest; simp only [bind_run, ite_run]
   exact def_iff fun _ _ => def_iff fun _ _ => readP_iff fun _ _ => itemGet_iff fun _ _ => called_iff fun _ _ => def_iff fun _ _ => in_iff fun _ _ => if_iff setupRest_iff (in_iff fun _ _ => if_iff setupRest_iff (def_iff fun _ _ => def_iff fun _ _ => setupRest_iff))
 def hopNames : List T := [cs "connection", cs "keep-alive", cs "proxy-authenticate", cs "proxy-authorization", cs "te", cs "trailers", cs "transfer-encoding", cs "upgrade"]
-def hopM (a : Kinds × V) : M V := do let v ← lowerM a.2; match noSetX a.1 v with | some e => raise e | none => return .bool (hopNames.any fun t => asText a.1 v == .str t)
-def HopAt (a : Kinds × V) (w : World) (s : S) (y : R V) : Prop := Lower a.2 w s y fun v s => (∀ e, noSetX a.1 v = some e → y = (.error e, s)) ∧ (noSetX a.1 v = none →
+/-- A set, also of a subclass: k sees it as the value `rawV "set" t`. -/
+def isSet (k : Kinds) (v : V) : Bool := decide (bytesKind (k.see v) = some (cs "set"))
+/-- What `v in s` raises for a frozenset s: a set has no hash, but is looked for as the frozenset of its members (Objects/setobject.c, set_contains_lock_held). -/
+def noInSet (k : Kinds) (v : V) : Option X := if isSet k v = true then none else noSetX k v
+def hopM (a : Kinds × V) : M V := do let v ← lowerM a.2; match noInSet a.1 v with | some e => raise e | none => return .bool (hopNames.any fun t => asText a.1 v == .str t)
+def HopAt (a : Kinds × V) (w : World) (s : S) (y : R V) : Prop := Lower a.2 w s y fun v s => (∀ e, ¬bytesKind (a.1.see v) = some (cs "set") → noSetX a.1 v = some e → y = (.error e, s)) ∧ (bytesKind (a.1.see v) = some (cs "set") ∨ noSetX a.1 v = none →
   ((∃ t ∈ [cs "connection", cs "keep-alive", cs "proxy-authenticate", cs "proxy-authorization", cs "te", cs "trailers", cs "transfer-encoding", cs "upgrade"], asText a.1 v = .str t) → y = (.ok (.bool true), s)) ∧
   (¬(∃ t ∈ [cs "connection", cs "keep-alive", cs "proxy-authenticate", cs "proxy-authorization", cs "te", cs "trailers", cs "transfer-encoding", cs "upgrade"], asText a.1 v = .str t) → y = (.ok (.bool false), s)))
+theorem noIn_two {k v} {A : X → Prop} {B : Prop} : ((∀ e, ¬bytesKind (k.see v) = some (cs "set") → noSetX k v = some e → A e) ∧ (bytesKind (k.see v) = some (cs "set") ∨ noSetX k v = none → B)) ↔ (match noInSet k v with | some e => A e | none => B) := by
+  unfold noInSet isSet; by_cases h : bytesKind (k.see v) = some (cs "set")
+  · rw [if_pos (by simpa using h)]; exact ⟨fun g => g.2 (.inl h), fun g => ⟨fun _ n => absurd h n, fun _ => g⟩⟩
+  · rw [if_neg (by simpa using h)]; cases noSetX k v with
+    | some e => exact ⟨fun g => g.1 e h rfl, fun g => ⟨fun _ _ q => (by cases q; exact g), fun q => by rcases q with q | q; exact absurd q h; cases q⟩⟩
+    | none => exact ⟨fun g => g.2 (.inr rfl), fun g => ⟨fun _ _ q => (by cases q), fun _ => g⟩⟩
 theorem hop_iff {a w s y} : HopAt a w s y ↔ y = hopM a w s := by
   unfold HopAt hopM; rw [bind_run]; refine lower_iff fun v s => ?_
-  rw [opt_two]; cases noSetX a.1 v with
+  rw [noIn_two]; cases noInSet a.1 v with
   | some e => exact Iff.rfl
   | none =>
     dsimp only
@@ -279,30 +289,30 @@ theorem date_iff {v w s y} : DateAt v w s y ↔ y = dateM v w s := by
       exact ⟨fun g => g _ _ _ _ (two_iff.2 rfl) (two_iff.2 rfl) (two_iff.2 rfl) (two_iff.2 rfl), fun g _ _ _ _ a b c d => by rw [two_iff.1 a, two_iff.1 b, two_iff.1 c, two_iff.1 d]; exact g⟩
     all_goals exact ⟨fun g => g.1 (by simp), fun g => ⟨fun _ => g, fun _ _ _ _ _ _ _ _ _ e => by cases e⟩⟩
 
-/-! ### handlers.py: read_environ (:34-92); win is whether sys.platform is 'win32' -/
-def recode (win : Bool) (enc v : V) : M V := textOr v (fun t => do
-    if win = true then do
+/-! ### handlers.py: read_environ (:34-92) -/
+def recode (enc v : V) : M V := textOr v (fun t => do
+    if (← truthM (← eqM (← readP (cls "sys") "platform") (st "win32"))) = true then do
       let g ← lowerM (← call "os.environ.get" [st "SERVER_SOFTWARE", st ""])
       textOr g (fun g => if cs "microsoft-iis/" <+: g then do return .str (← encodeM (st "utf-8") t) else if cs "apache/" <+: g then return .str t
         else if cs "simplehttp/" <+: g ∧ cs "python/3" <:+: g then do return .str (← encodeM (st "utf-8") t)
         else if enc = st "utf-8" then return .str (t.flatMap fun c => if noSur c = true then UnicodeObj.utf8EncodeChar c else [63]) else raise badShape) (raise badShape)
     else do return .str (← Hs.encodeS enc t)) (raise badShape)
-def Recode {β : Type} (win : Bool) (enc v : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := TextOr v (fun t =>
+def Recode {β : Type} (enc v : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := TextOr v (fun t => ReadP (.meth (cs "sys")) "platform" w s y fun p s => Compared p (.str (cs "win32")) w s y fun b s => Truth b w s y fun win s =>
     (win = true → On (w.ask "os.environ.get" [.str (cs "SERVER_SOFTWARE"), .str []] s) y fun g s => Lower g w s y fun g s => TextOr g (fun g =>
       ((∃ r, cs "microsoft-iis/" ++ r = g) → Encode (.str (cs "utf-8")) t s y fun b => K (.str b) s) ∧ (¬(∃ r, cs "microsoft-iis/" ++ r = g) → ((∃ r, cs "apache/" ++ r = g) → K (.str t) s) ∧ (¬(∃ r, cs "apache/" ++ r = g) →
       ((∃ r, cs "simplehttp/" ++ r = g) ∧ (∃ a r, a ++ cs "python/3" ++ r = g) → Encode (.str (cs "utf-8")) t s y fun b => K (.str b) s) ∧ (¬((∃ r, cs "simplehttp/" ++ r = g) ∧ ∃ a r, a ++ cs "python/3" ++ r = g) →
       (enc = .str (cs "utf-8") → K (.str (t.flatMap fun c => if noSur c = true then UnicodeObj.utf8EncodeChar c else cs "?")) s) ∧ (¬enc = .str (cs "utf-8") → y = (.error badShape, s))))))
       (y = (.error badShape, s))) ∧
     (¬win = true → Hs.EncodeS enc t s y fun b => K (.str b) s)) (y = (.error badShape, s))
-theorem recode_iff {β : Type} {win enc v w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Recode win enc v w s y K ↔ y = Then (recode win enc v w s) k := by
+theorem recode_iff {β : Type} {enc v w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Recode enc v w s y K ↔ y = Then (recode enc v w s) k := by
   unfold Recode recode; refine textOr_then (fun t => ?_) Iff.rfl
   simp only [ite_run, then_ite, bind_run, then_then]
-  refine if_iff (on_iff fun _ _ => lower_iff fun _ _ => textOr_then (fun g => ?_) Iff.rfl) (Hs.encodeS_iff fun _ => h _ _)
+  refine readP_iff fun _ _ => compared_iff' fun _ _ => truth_iff fun _ _ => if_iff (on_iff fun _ _ => lower_iff fun _ _ => textOr_then (fun g => ?_) Iff.rfl) (Hs.encodeS_iff fun _ => h _ _)
   simp only [ite_run, then_ite, bind_run, then_then]
   exact if_iff (c := cs "microsoft-iis/" <+: g) (encode_iff fun _ => h _ _) (if_iff (c := cs "apache/" <+: g) (h _ _) (if_iff (c := cs "simplehttp/" <+: g ∧ cs "python/3" <:+: g) (encode_iff fun _ => h _ _) (if_iff (h _ _) Iff.rfl)))
-def envOne (win : Bool) (enc x : V) : M (V × V) := do let (k, v) ← unpackTwo x; if (← truthM (← call "_needs_transcode" [k])) = true then return (k, ← recode win enc v) else return (k, v)
-def readEnv (win : Bool) : M V := do
-  let enc ← call "sys.getfilesystemencoding"; let d ← newM 0 .nil; let r ← Tm.eachM (envOne win enc) (← iterM (← call "os.environ.items"))
+def envOne (enc x : V) : M (V × V) := do let (k, v) ← unpackTwo x; if (← truthM (← call "_needs_transcode" [k])) = true then return (k, ← recode enc v) else return (k, v)
+def readEnv (_ : Unit) : M V := do
+  let enc ← call "sys.getfilesystemencoding"; let d ← newM 0 .nil; let r ← Tm.eachM (envOne enc) (← iterM (← call "os.environ.items"))
   return refill d (.dict (pairsV (r.foldl (fun l x => putItem l x.1 x.2) [])))
 /-- e is the dict d with e[k] = v set. -/
 def Put1 (d : List (V × V)) (x : V × V) (e : List (V × V)) : Prop := ((∀ p ∈ d, p.1 ≠ x.1) → e = d ++ [x]) ∧ ((∃ p ∈ d, p.1 = x.1) → e.length = d.length ∧ ∀ (i : Nat) (p : V × V), d[i]? = some p → (p.1 = x.1 → e[i]? = some x) ∧ (p.1 ≠ x.1 → e[i]? = some p))
@@ -327,10 +337,10 @@ theorem put1_iff {d x e} : Put1 d x e ↔ e = putItem d x.1 x.2 := by
 theorem fill1_iff : ∀ {l d e}, Fill1 d l e ↔ e = l.foldl (fun l x => putItem l x.1 x.2) d
   | [], _, _ => ⟨fun h => (by cases h; rfl), fun h => h ▸ .nil⟩
   | x :: l, d, e => ⟨fun h => (by cases h with | cons a b => have := fill1_iff.1 b; rw [put1_iff.1 a] at this; exact this), fun h => .cons (put1_iff.2 rfl) (fill1_iff.2 h)⟩
-def ReadEnvAt (win : Bool) (w : World) (s : S) (y : R V) : Prop := On (w.ask "sys.getfilesystemencoding" [] s) y fun enc s0 => On (w.ask "os.environ.items" [] s0) y fun x s => Iter x w s y fun l s =>
-  Tm.EachAt (fun x s K => UnpackTwo x w s y fun k v s => On (w.ask "_needs_transcode" [k] s) y fun b s => Truth b w s y fun b s => (b = true → Recode win enc v w s y fun v s => K (k, v) s) ∧ (¬b = true → K (k, v) s)) l s
+def ReadEnvAt (_ : Unit) (w : World) (s : S) (y : R V) : Prop := On (w.ask "sys.getfilesystemencoding" [] s) y fun enc s0 => On (w.ask "os.environ.items" [] s0) y fun x s => Iter x w s y fun l s =>
+  Tm.EachAt (fun x s K => UnpackTwo x w s y fun k v s => On (w.ask "_needs_transcode" [k] s) y fun b s => Truth b w s y fun b s => (b = true → Recode enc v w s y fun v s => K (k, v) s) ∧ (¬b = true → K (k, v) s)) l s
     fun r s => ∀ d, Fill1 [] r d → y = (.ok (newV s0 0 (.dict (pairsV d))), s)
-theorem readEnv_iff {win w s y} : ReadEnvAt win w s y ↔ y = readEnv win w s := by
+theorem readEnv_iff {a w s y} : ReadEnvAt a w s y ↔ y = readEnv a w s := by
   unfold ReadEnvAt readEnv; simp only [bind_run, newM_run, then_ok]
   refine on_iff fun _ _ => on_iff fun _ _ => iter_iff fun _ _ => Tm.each_iff (fun _ _ _ _ h => ?_) fun _ _ => ?_
   · unfold envOne; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]

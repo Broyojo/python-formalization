@@ -63,6 +63,7 @@ class Line(X):
 
 for c in (Env, Path, Line):
     c.__name__ = "AnObject"
+written = lambda w: "Hello world!\n\n" + "".join(w.rng.choice(["a = 'b'\n", "é", "\x7f\x80", "\u07ff\u0800", "\uffff", "\U00010000\U0010ffff", *(["\ud800", "\udfff\udc00", "\ud83d\ude00"] if w.rng.random() < .3 else [])]) for _ in range(w.rng.randrange(5)))
 value = lambda w: w.rng.choice([*["a", "", " a ", "\xa0b\t", "a, b", "é", "text/html"] * 2, None, 5, True, 10 ** 4300, flt(w, 1.5), b" a ", bytearray(b"\ta"), Loose(w), Loose(w), Loose(w)])
 shown = lambda w: w.rng.choice(["a", "", "é'", "\n", None, 5, True, 10 ** 4300, flt(w, 1.5), b"a'", bytearray(b"a"), box(w, ("a", 1)), box(w, ["a"]), box(w, {}), Loose(w), Loose(w)])
 name = lambda w: w.rng.choice([*["Content-Type", "content-length", "X-Forwarded-For", "x-a", "X_A", "", "Straße-é", "-", "a"] * 3, None, 5, Loose(w), Loose(w, {"replace": meth(lambda w: Loose(w, {"upper": meth(value)}))}), Loose(w, {"replace": meth(lambda w: "x_y")}), box(w, b"a-b")])
@@ -82,7 +83,7 @@ me = lambda w, gives={}: X(w, ATTRS)
 def out(w):
     w.read = Deaf()
     io_, warn = M.Class(w, "io"), M.Class(w, "warnings")
-    io_.StringIO = w.fn("StringIO", lambda w: X(w, {"getvalue": meth(lambda w: X(w, {"encode": meth()}) if w.rng.random() < .9 else None)}))
+    io_.StringIO = w.fn("StringIO", lambda w: X(w, {"getvalue": meth(lambda w: written(w) if w.rng.random() < .8 else w.rng.choice([X(w, {"encode": meth()}), X(w, {"encode": meth()}), None]))}))
     warn._deprecated = w.fn("_deprecated", None, [DeprecationWarning, RuntimeError])
     more = {"demoApp": [(SS, "print", w.fn("print")), (SS, "sorted", w.fn("sorted", pairs(shown, shown), [TypeError])), F.importing(w, "io", lambda w: io_)], "moduleGet": [F.importing(w, "warnings", lambda w: warn)]}
     return Patch((SS, "SimpleHandler", NS(close=w.fn("SimpleHandler.close"))), (SS, "HTTPServer", NS(server_bind=w.fn("HTTPServer.server_bind", None, [OSError]))), (SS, "urllib", NS(parse=NS(unquote=w.fn("urllib.parse.unquote", value)))),

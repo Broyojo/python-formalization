@@ -109,6 +109,8 @@ theorem hop_wrong2 : ¬HopL (fun a => if a.2 = st "TE" then return .bool false e
 theorem hop_wrong3 : ¬HopL (fun a => if a.2 = st "upgrade-x" then return .bool true else hopM a) := wr hop_iff (k0, st "upgrade-x") (slW []) (by decide +kernel)
 /-- An answer of lower() that cannot be hashed is no such header. -/
 theorem hop_wrong4 : ¬HopL (fun a => tryX (hopM a) ["TypeError"] fun _ => return .bool false) := wr hop_iff (k0, me1) (slW [] [("lower", [.ok (listV [])])]) (by decide +kernel)
+/-- A set that lower() gives raises as a list does. -/
+theorem hop_wrong5 : ¬HopL (fun a => do let v ← lowerM a.2; match noSetX a.1 v with | some e => raise e | none => hopM a) := wr hop_iff ({ k0 with base := fun n => if n = 4 then some (rawV "set" []) else none, noHash := fun n => if n = 4 then some (typeX (cs "unhashable type: 'set'")) else none }, me1) (slW [] [("lower", [o 4])]) (by decide +kernel)
 
 /-! ### types.py: each of the ten has its own statement. -/
 def StubL {α : Type} (p : α → M V) : Prop := Obeys StubAt p
@@ -135,19 +137,21 @@ theorem date_wrong3 : ¬DateL (fun v => onAnswer (fun _ => st "Thu, 01 Feb 1970 
 theorem date_wrong4 : ¬DateL (fun v => altered (renamed "time.gmtime" fun c => { c with fn := cs "time.localtime" }) (dateM v)) := wr date_iff (.int 0) (tmW [1970, 1, 1, 0, 0, 0, 3, 1, 0]) (by decide +kernel)
 /-- A year with less than four digits gets a 0 in front. -/
 theorem date_wrong5 : ¬DateL (fun v => onAnswer (fun _ => st "Thu, 01 Jan 0999 00:00:00 GMT") (dateM v)) := wr date_iff (.int 0) (tmW [999, 1, 1, 0, 0, 0, 3, 1, 0]) (by decide +kernel)
-def ReadEnvL (win : Bool) (p : M V) : Prop := ∀ w s, ReadEnvAt win w s (p w s)
-theorem readEnv_not {win} {p : M V} (w) (h : look [] (p w s0) ≠ look [] (readEnv win w s0)) : ¬ReadEnvL win p := fun l => h (congrArg (look []) (readEnv_iff.1 (l w s0)))
-def oeW (l : List (V × V)) (need : List A) (soft : A := ok) : World := slW [] [("sys.getfilesystemencoding", [txt "utf-8"]), ("os.environ.items", [.ok (listV (l.map fun x => V.list [x.1, x.2]))]), ("_needs_transcode", need), ("os.environ.get", [soft])]
+def ReadEnvL (p : Unit → M V) : Prop := Obeys ReadEnvAt p
+def oeW (l : List (V × V)) (need : List A) (soft : A := ok) (p : A := txt "linux") : World := slW [("platform", p)] [("sys.getfilesystemencoding", [txt "utf-8"]), ("os.environ.items", [.ok (listV (l.map fun x => V.list [x.1, x.2]))]), ("_needs_transcode", need), ("os.environ.get", [soft])]
 /-- No value is decoded anew. -/
-theorem readEnv_wrong1 : ¬ReadEnvL false (faked (isFn "_needs_transcode") (.ok (.bool false)) (readEnv false)) := readEnv_not (oeW [(st "PATH_INFO", st "é")] [yes]) (by decide +kernel)
+theorem readEnv_wrong1 : ¬ReadEnvL (fun a => faked (isFn "_needs_transcode") (.ok (.bool false)) (readEnv a)) := wr readEnv_iff () (oeW [(st "PATH_INFO", st "é")] [yes]) (by decide +kernel)
 /-- os.environ itself is given. -/
-theorem readEnv_wrong2 : ¬ReadEnvL false (onAnswer (fun _ => cls "os.environ") (readEnv false)) := readEnv_not (oeW [] []) (by decide +kernel)
+theorem readEnv_wrong2 : ¬ReadEnvL (fun a => onAnswer (fun _ => cls "os.environ") (readEnv a)) := wr readEnv_iff () (oeW [] []) (by decide +kernel)
 /-- On Windows the values are taken as on Linux. -/
-theorem readEnv_wrong3 : ¬ReadEnvL true (readEnv false) := readEnv_not (oeW [(st "PATH_INFO", st "é")] [yes] (txt "Apache/2")) (by decide +kernel)
+theorem readEnv_wrong3 : ¬ReadEnvL (fun a => faked (isAttr "platform") (txt "linux") (readEnv a)) := wr readEnv_iff () (oeW [(st "PATH_INFO", st "é")] [yes] (txt "Apache/2") (txt "win32")) (by decide +kernel)
 /-- A character that has no bytes ends the reading, and what was read is given. -/
-theorem readEnv_wrong4 : ¬ReadEnvL false (tryX (readEnv false) ["UnicodeEncodeError"] fun _ => newM 0 (.dict .nil)) := readEnv_not (oeW [(st "PATH_INFO", .str [0xd800])] [yes]) (by decide +kernel)
+theorem readEnv_wrong4 : ¬ReadEnvL (fun a => tryX (readEnv a) ["UnicodeEncodeError"] fun _ => newM 0 (.dict .nil)) := wr readEnv_iff () (oeW [(st "PATH_INFO", .str [0xd800])] [yes]) (by decide +kernel)
 /-- The case of SERVER_SOFTWARE counts. -/
-theorem readEnv_wrong5 : ¬ReadEnvL true (altered (renamed "os.environ.get" id) (faked (isFn "os.environ.get") (txt "x") (readEnv true))) := readEnv_not (oeW [(st "PATH_INFO", .str [0xd800])] [yes] (txt "Microsoft-IIS/10")) (by decide +kernel)
+theorem readEnv_wrong5 : ¬ReadEnvL (fun a => faked (isFn "os.environ.get") (txt "x") (readEnv a)) := wr readEnv_iff () (oeW [(st "PATH_INFO", .str [0xd800])] [yes] (txt "Microsoft-IIS/10") (txt "win32")) (by decide +kernel)
 /-- Each value is decoded anew. -/
-theorem readEnv_wrong6 : ¬ReadEnvL false (faked (isFn "_needs_transcode") (.ok (.bool true)) (readEnv false)) := readEnv_not (oeW [(st "HOME", st "é")] [no]) (by decide +kernel)
+theorem readEnv_wrong6 : ¬ReadEnvL (fun a => faked (isFn "_needs_transcode") (.ok (.bool true)) (readEnv a)) := wr readEnv_iff () (oeW [(st "HOME", st "é")] [no]) (by decide +kernel)
+/-- Another platform counts as Windows: each whose name has 'win' in it, or begins with it, as `'win' in sys.platform` says. -/
+theorem readEnv_wrong7 : ¬ReadEnvL (fun a => faked (isAttr "platform") (txt "win32") (readEnv a)) := wr readEnv_iff () (oeW [(st "PATH_INFO", st "é")] [yes] (txt "Apache/2") (txt "cygwin")) (by decide +kernel)
+theorem readEnv_wrong8 : ¬ReadEnvL (fun a => faked (isAttr "platform") (txt "win32") (readEnv a)) := wr readEnv_iff () (oeW [(st "PATH_INFO", st "é")] [yes] (txt "Apache/2") (txt "darwin")) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh

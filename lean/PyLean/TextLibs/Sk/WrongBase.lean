@@ -68,6 +68,8 @@ theorem pickle_wrong1 : ¬PickleL (fun _ => return .none) := wr pickle_iff me1 (
 theorem pickle_wrong2 : ¬PickleL (fun o => do let t ← strM (← readP (← readP o "__class__") "__name__"); raise (typeX (cs "cannot pickle " ++ (t ++ cs " object")))) := wr pickle_iff me1 (slW [("__name__", txt "C")] [("repr", [txt "'C'"])]) (by decide +kernel)
 /-- The name of the class socket for each subclass -/
 theorem pickle_wrong3 : ¬PickleL (fun _ => raise (typeX (cs "cannot pickle 'socket' object"))) := wr pickle_iff me1 (slW [("__name__", txt "C")] [("repr", [txt "'C'"])]) (by decide +kernel)
+/-- None as self has no __class__. -/
+theorem pickle_wrong4 : ¬PickleL (fun o => do let t ← reprM (← readP (← readP o "__class__") "__name__"); raise (typeX (cs "cannot pickle " ++ (t ++ cs " object")))) := wr pickle_iff .none (slW []) (by decide +kernel)
 
 /-! ### dup -/
 def DupL (p : V → M V) : Prop := Obeys DupAt p

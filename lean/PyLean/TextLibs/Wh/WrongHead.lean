@@ -119,6 +119,9 @@ theorem hRepr_wrong1 : ¬HReprL (fun o => onAnswer (fun _ => st "Headers([x])") 
 /-- str() of the list -/
 theorem hRepr_wrong2 : ¬HReprL (fun o => altered (renamed "repr" fun c => { c with fn := cs "str" }) (hRepr o)) := wr hRepr_iff me1 rW (by decide +kernel)
 theorem hRepr_wrong3 : ¬HReprL (fun o => onAnswer (fun _ => st "<Sub([x])>") (hRepr o)) := wr hRepr_iff me1 rW (by decide +kernel)
+/-- With None as self the missing attribute is __class__, or there is an answer. -/
+theorem hRepr_wrong4 : ¬HReprL (fun o => do let c ← readP o "__class__"; let n ← strB (← readP c "__name__"); let r ← reprB (← readP o "_headers"); return .str (n ++ (cs "(" ++ (r ++ cs ")")))) := wr hRepr_iff .none rW (by decide +kernel)
+theorem hRepr_wrong5 : ¬HReprL (fun o => if plain o = true then return .str (typeName o ++ cs "()") else hRepr o) := wr hRepr_iff (.int 5) rW (by decide +kernel)
 
 /-! ### __str__ and __bytes__ -/
 def HStrL (p : Kinds × V → M V) : Prop := Obeys HStrAt p

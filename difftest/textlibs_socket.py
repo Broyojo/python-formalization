@@ -47,8 +47,34 @@ class Const(int):
 
 X.__and__, X.__rand__ = L.binary("&"), L.binary("&", True)
 X.__isub__ = L.binary("-=")
-INTS = lambda w: w.rng.choice([0, 1, 5, -1, 10 ** 4300, 10 ** 4299, -10 ** 4300])
+INTS = lambda w: w.rng.choice([0, 1, 5, -1, 10 ** 4300, 10 ** 4299, -10 ** 4300, 7, 8] * 2 + [True, "5", None, b"5", 1.5, (1,), Own(w, 9)])
 X.__int__ = lambda self: self.w.call("int", (self,), {}, INTS, [TypeError])
+
+
+class Own(int):
+    """An instance of a subclass of int with an __int__ of its own, which `%i` does not call"""
+
+    def __new__(cls, w, i):
+        w.n += 1
+        x = int.__new__(cls, i)
+        x.n, x.w = w.n, w
+        w.kinds[x.n] = x, i
+        return x
+
+    __int__ = __index__ = lambda self: self.w.call("int", (self,), {}, INTS)
+    __str__ = __repr__ = lambda self: "NOT ASKED"
+
+
+class Indexed(P.Obj):
+    """An object with an __index__ and no __int__"""
+
+    def __init__(self, w):
+        w.n += 1
+        self.n, self.w = w.n, w
+        w.kinds[self.n] = self, None
+
+    def __index__(self):
+        return self.w.call("int", (self,), {}, INTS, [TypeError])
 
 
 class Super:
@@ -100,6 +126,8 @@ def val(x):
         return {"d": [{"m": "memoryview"}, before(bytes(x).decode("latin-1"))]}
     if type(x) is NAMED[tuple]:
         return [val(v) for v in x]
+    if type(x) is Own:
+        return {"o": x.n}
     if type(x) is Const:
         return {"m": x.name}
     if type(x) in ERRORS.values():
@@ -229,7 +257,8 @@ op("converterM", I._intenum_converter, some, lambda w: w.rng.choice([X(w, {}, No
 op("initM", S.__init__, left=("family", "type", "proto", "fileno"), some={"family": numb, "type": numb, "proto": numb, "fileno": lambda w: w.rng.choice([None, None, 0, 5, w.some()])}, self_=me, weight=3)
 op("enterM", S.__enter__, self_=me, weight=.2)
 op("exitM", S.__exit__, some, some, some, self_=me)
-op("pickleM", S.__getstate__, self_=me)
+plain_or = lambda w, gives={}: me(w, gives) if w.rng.random() < .9 else w.rng.choice([None, 5, True, "x"])
+op("pickleM", S.__getstate__, self_=plain_or)
 op("dupM", S.dup, self_=me, weight=2)
 op("acceptM", S.accept, self_=me, weight=3)
 op("useSendfile", S._sendfile_use_sendfile, some, left=("offset", "count"), some={"offset": some, "count": some}, self_=me)
@@ -261,8 +290,8 @@ modes = lambda w: w.rng.choice(["r", "w", "rw", "rb", "wb", "rwb", "wr", "", "b"
 deep = lambda w: w.rng.choice([(("r", U.lis(w)),), ("r", ((), {})), (("r", ("w",)),), (((bytearray(b"r"),),), "r"), ("r", K.bad_hash(X, w)), (("r", K.bad_hash(X, w)),), U.lis(w, K.bad_hash(X, w), U.lis(w)), (X(w), U.lis(w)), (("r", X(w)), ()), (K.bad_hash(K.Texts, w, "r"),)])
 whole = lambda w, x: shown(w, x) if type(x) is tuple else x        # the repr of a container is asked as one
 MAKE = {"mode": lambda w: whole(w, deep(w)) if w.rng.random() < .2 else modes(w), "buffering": lambda w: w.rng.choice([None, 0, 1, -1, False, 4096, numbers(w)]), "encoding": some, "errors": some, "newline": some}
-number = lambda w: w.rng.choice([3, 0, X(w), X(w), K.kinded(X, w), flt(w, 2.5), flt(w, float("inf")), flt(w, float("nan")), True, None, "5", b"5", tup(w), 10 ** 4300])
-op("sockRepr", S.__repr__, gives={"fileno": meth(number), "proto": number}, self_=me, weight=8)
+number = lambda w: w.rng.choice([3, 0, 4, 5, Own(w, 3), Own(w, 10 ** 4300), Indexed(w), Indexed(w), K.Texts(w, "5"), K.Raws(w, b"5"), K.Tuples(w, (1,)), bytearray(b"5"), X(w), X(w), K.kinded(X, w), flt(w, 2.5), flt(w, float("inf")), flt(w, float("nan")), True, None, "5", b"5", tup(w), 10 ** 4300])
+op("sockRepr", S.__repr__, gives={"fileno": meth(number), "proto": number}, self_=plain_or, weight=8)
 op("makefileM", lambda self, mode="r", buffering=None, encoding=LEFT, errors=LEFT, newline=LEFT: S.makefile(self, mode, buffering, **{n: v for n, v in (("encoding", encoding), ("errors", errors), ("newline", newline)) if v is not LEFT}), left=tuple(MAKE), some=MAKE, self_=me, weight=8)
 a_file = lambda w: X(w, {"mode": lambda w: w.rng.choice(["rb", "rb", "b", "r", modes(w)])}) if w.rng.random() < .9 else w.some()
 op("checkM", S._check_sendfile_params, a_file, some, lambda w: w.rng.choice([None, 1, 5, 0, -1, True, False, numbers(w), w.some()]), self_=me, weight=4)

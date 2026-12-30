@@ -1,0 +1,59 @@
+id: textlibs-site-history-errors
+title: "site: every OSError of writing the history file is dropped, because errno.EROFS is tested and not compared"
+priority: P3
+kind: lost-error
+module: textlibs
+status: new
+files: [Lib/site.py]
+functions: [register_readline]
+summary: |
+  write_history(), which register_readline() registers with atexit, is meant to pass over a missing or unwritable directory and a read-only file system, and to raise any other OSError. Its last test is `if errno.EROFS:`. That is a constant that is never 0, so the `else: raise` cannot be reached, and a full disk or an I/O error at the end of an interactive session is not reported: the history is lost and nobody is told.
+likelihood: |
+  Low: the disk has to be full, over quota or broken when the interpreter ends.
+maybe_intended: |
+  No. The code has a branch that raises, and the comment names the read-only file system only.
+reproducer: |
+  import atexit, errno, os, site, sys, types
+  got = []
+  atexit.register = got.append
+  def full(*args):
+      raise OSError(errno.ENOSPC, 'No space left on device')
+  rl = types.ModuleType('readline')
+  rl.backend = 'readline'
+  rl.parse_and_bind = rl.read_init_file = rl.read_history_file = lambda *args: None
+  rl.get_current_history_length = lambda: 0
+  rl.write_history_file = rl.append_history_file = full
+  rl.set_pre_input_hook = rl.set_completer = lambda *args: None
+  sys.modules['readline'] = rl
+  os.environ['PYTHON_BASIC_REPL'] = '1'
+  site.register_readline()
+  try:
+      for write_history in got:
+          write_history()
+  except OSError as e:
+      print('OSError:', e)
+  else:
+      print('no error from the', len(got), 'functions of atexit')
+      if got:
+          print('REPRODUCED textlibs-site-history-errors')
+expected: |
+  OSError: [Errno 28] No space left on device
+observed: |
+  no error from the 2 functions of atexit
+  REPRODUCED textlibs-site-history-errors
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14.4: reproduced every time. The other function is one of rlcompleter.
+promised_by: |
+  The comments of the source: "home directory does not exist or is not writable" and "gh-128066: read-only file system" are the cases that are passed over, and the last branch is `raise` (Lib/site.py:938-951).
+cause: |
+  Lib/site.py:948: `if errno.EROFS:` in the place of `if exc.errno == errno.EROFS:`. It came with gh-134380.
+possible_fix: |
+  except OSError as exc:
+      if exc.errno != errno.EROFS:
+          raise
+duplicates:
+  issues: []
+  related: [128066, 83649]
+  queries: ["errno.EROFS site.py", "site write_history EROFS", "write_history read-only file system", "register_readline OSError", "history file OSError swallowed", "site errno constant always true", "EROFS (PRs)", "all unquoted, with --include-prs, open and closed"]
+  note: "gh-128066 (closed) asked for the read-only case, and its fix brought this in; gh-83649 (open) is about an unknown errno of GNU readline. None is about the lost errors."
+lean:
+  property: site-history-errors

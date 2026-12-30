@@ -8,6 +8,7 @@ module is imported and nothing of the interpreter is changed. What a function se
 
 import builtins
 import site as S
+import sys
 import types
 
 import common
@@ -42,6 +43,8 @@ class World(V.World):
         for x in args:
             if type(x) in (set, dict) and id(x) not in Q.GIVEN:
                 U.NEW.setdefault(id(x), (len(self.log), 0, x))
+        made = [x for x in args if type(x) is list and id(x) not in Q.GIVEN and id(x) not in U.NEW and id(x) not in self.mine]
+        U.NEW.update((id(x), (len(self.log), k, x)) for k, x in enumerate(made))        # the lists that the body made for this call, by their places
         return super().call(name, args, kw, give, exc)
 
 
@@ -62,12 +65,13 @@ class Texts(K.Texts):
 
 
 Mod.__name__ = "AnObject"
-Missing = type("ImportError", (ImportError,), {"__module__": "builtins", "name": property(lambda e: NOW[0].call("exc.name", (), {}, lambda w: w.rng.choice(["sitecustomize", "usercustomize", None, "x", w.some()])))})
+Missing = type("ImportError", (ImportError,), {"__module__": "builtins", "name": property(lambda e: NOW[0].call("exc.name", (e,), {}, lambda w: w.rng.choice(["sitecustomize", "usercustomize", None, "x", w.some()])))})
 low = lambda w: w.rng.choice([*["Python"] * 5, "\u0130x", "", None, 5, Loose(w, {"lower": meth(lambda w: w.rng.choice(["p", None, Loose(w), b"p", (1,)]))})])
 version = lambda w: w.rng.choice([(3, 15, 2, "final", 0), (3, 15, 0, "alpha", 1), (3, 20, 0, "alpha", 1), (3, 20, 0, "beta", 1), (3, 21, 0, "alpha", 0), (4, 0, 0, "alpha", 0), (2, 99, 0, "final", 0), (3, 18, 0, "candidate", 1), (3, 20, 0, None, 1)])
+short = lambda w: w.rng.choice([(), (3,), (4,), (2,), (3, 15), (3, 20), (3, 20), (3, 21), (3, 20, 0), (3, 20, 0), (3, 18, 1), (3, 20, 0, X(w)), (3, 20, 0, X(w), 5), (3, 20, 0, b"alpha")])       # a version of fewer members, or with another one in the place of the release level
 flags = lambda w: Named(w, "flags", {n: boolish for n in ("verbose", "no_user_site", "ignore_environment", "isolated")})
-SYS = {"flags": flags, "version_info": version, "platform": lambda w: w.rng.choice(["linux", "win32", "darwin", "darwin", "darwin", "ios", "emscripten", "wasi", "tvos", "vxworks", "watchos", ""]), "_framework": lambda w: w.rng.choice(["", "Python", None, X(w)]), "winver": lambda w: w.rng.choice(["3.15", "3.15-32", "..", ""]),
-       "abiflags": lambda w: w.rng.choice(["", "t", "td", "d", "T", None, X(w), 5]), "platlibdir": lambda w: w.rng.choice(["lib", "lib64", "", X(w), None]), "copyright": some, "_stdlib_dir": lambda w: w.rng.choice([None, "", "/a", X(w)]), "stderr": lambda w: w.rng.choice([X(w, {"write": meth()})] * 9 + [None]), "excepthook": lambda w: w.rng.choice([X(w)] * 9 + [None])}
+SYS = {"flags": flags, "version_info": lambda w: short(w) if w.op == "warnFuture" and w.rng.random() < .5 else version(w), "platform": lambda w: w.rng.choice(["linux", "win32", "darwin", "darwin", "darwin", "ios", "emscripten", "wasi", "tvos", "vxworks", "watchos", ""]), "_framework": lambda w: w.rng.choice(["", "Python", None, X(w)]), "winver": lambda w: w.rng.choice(["3.15", "3.15-32", "..", ""]),
+       "abiflags": lambda w: w.rng.choice(["", "t", "td", "d", "T", None, X(w), 5]), "platlibdir": lambda w: w.rng.choice(["lib", "lib64", "", X(w), None]), "copyright": some, "_stdlib_dir": lambda w: w.rng.choice([None, "", "/a", X(w)]), "stderr": lambda w: w.rng.choice([X(w, {"write": meth()})] * 9 + [None]), "excepthook": lambda w: w.rng.choice([Q.W.Told(w)] * 9 + [None])}
 ID = meth(lambda w: w.rng.choice([0, 0, 501, None]))
 EID = meth(lambda w: w.rng.choice([0, 0, 501, X(w), None]))     # the left side of !=
 OS = {"name": lambda w: w.rng.choice(["posix", "posix", "nt", "nt", "java"]), "sep": lambda w: w.rng.choice(["/", "/", "/", "\\", ":"]), "getuid": ID, "geteuid": EID, "getgid": ID, "getegid": EID, "__file__": some, "pardir": lambda w: w.rng.choice(["..", X(w)]), "curdir": lambda w: w.rng.choice([".", X(w)])}
@@ -78,7 +82,7 @@ def out(w):
     path = NS(**{n: w.fn("os.path." + n, some, [OSError, TypeError, ValueError]) for n in ("join", "abspath", "normcase", "isdir", "expanduser", "dirname")})
     sys_, os_ = Mod(w, "sys", SYS), Mod(w, "os", OS)
     os_.__dict__["held"] = dict(path=path, environ=NS(get=w.fn("os.environ.get", lambda w: w.rng.choice([None, "", "/b", X(w)]))))
-    sys_.__dict__["held"] = dict(exc_info=w.fn("sys.exc_info", lambda w: w.rng.choice([(1, 2, 3), (1, 2, 3), known([1]), None])))
+    sys_.__dict__["held"] = dict(exc_info=lambda: w.call("sys.exc_info", (), {"sys.exception()": sys.exception()}, lambda w: w.rng.choice([*[sys.exc_info()] * 6, (1, 2, 3), known([1]), None])))
     text = lambda w: "".join(w.rng.choice(["a", " ", "\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029", "\t", "é", "\x1f"]) for _ in range(w.rng.randrange(6)))
     names = [(S, "print", w.fn("print")), (S, "sys", sys_), (S, "os", os_), (S, "builtins", Named(w, "builtins")), (S, "warnings", NS(warn=w.fn("warnings.warn", some, [RuntimeWarning]), _deprecated=w.fn("warnings._deprecated", some, [DeprecationWarning, RuntimeError]))),
              (S, "traceback", NS(format_exception=w.fn("traceback.format_exception", lambda w: w.rng.choice([known([text(w) for _ in range(w.rng.randrange(4))])] * 9 + [None])))), (S, "_sitebuiltins", NS(Quitter=w.fn("_sitebuiltins.Quitter"), _Printer=w.fn("_sitebuiltins._Printer"), _Helper=w.fn("_sitebuiltins._Helper")))]

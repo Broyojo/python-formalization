@@ -12,7 +12,7 @@ Lib/wsgiref/headers.py	102	108	Headers.get	get(self, name, default=None)	modelle
 Lib/wsgiref/headers.py	111	119	Headers.keys	keys(self)	modelled	wsgiref-headers-read	
 Lib/wsgiref/headers.py	121	129	Headers.values	values(self)	modelled	wsgiref-headers-read	
 Lib/wsgiref/headers.py	131	139	Headers.items	items(self)	modelled	wsgiref-headers-read	
-Lib/wsgiref/headers.py	141	142	Headers.__repr__	__repr__(self)	todo		withdrawn: known difference: self None, a number or a text is in the law (o is any V) and gives "'NoneType' object has no attribute '__class__'"; CPython reads __class__ and gives "... has no attribute '_headers'" (checked for None, 5, "x"). A function with the first text passes. readP is only for names that these values do not have: give __class__ of a plain self, or say that self is an object; entries were wsgiref-headers-read
+Lib/wsgiref/headers.py	141	142	Headers.__repr__	__repr__(self)	todo	wsgiref-headers-read	awaiting re-review: a self that is None, a number or a text has the AttributeError of the attribute that the body reads first
 Lib/wsgiref/headers.py	144	147	Headers.__str__	__str__(self)	modelled	wsgiref-headers-read	
 Lib/wsgiref/headers.py	149	150	Headers.__bytes__	__bytes__(self)	modelled	wsgiref-headers-read	
 Lib/wsgiref/headers.py	152	163	Headers.setdefault	setdefault(self, name, value)	modelled	wsgiref-headers-change	

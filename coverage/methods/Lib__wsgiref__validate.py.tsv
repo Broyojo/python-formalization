@@ -11,7 +11,7 @@ Lib/wsgiref/validate.py	220	221	InputWrapper.close	close(self)	modelled	wsgiref-
 Lib/wsgiref/validate.py	225	226	ErrorWrapper.__init__	__init__(self, wsgi_errors)	modelled	wsgiref-validate-wrappers	
 Lib/wsgiref/validate.py	228	230	ErrorWrapper.write	write(self, s)	modelled	wsgiref-validate-wrappers	
 Lib/wsgiref/validate.py	232	233	ErrorWrapper.flush	flush(self)	modelled	wsgiref-validate-wrappers	
-Lib/wsgiref/validate.py	235	237	ErrorWrapper.writelines	writelines(self, seq)	todo		withdrawn: known difference: a list as seq is read once (IterLeft gives its members), so a line that self.write() appends to seq meanwhile is not written; CPython writes it (["a"] with an errors.write that appends twice writes three lines on 3.15.2). A function that loops over list(seq) passes, against "read one at a time". Write the limit that a list or dict seq does not change, or keep its members in the state; entries were wsgiref-validate-wrappers
+Lib/wsgiref/validate.py	235	237	ErrorWrapper.writelines	writelines(self, seq)	todo	wsgiref-validate-wrappers	awaiting re-review: seq is read one step at a time, also when it grows meanwhile
 Lib/wsgiref/validate.py	239	240	ErrorWrapper.close	close(self)	modelled	wsgiref-validate-wrappers	
 Lib/wsgiref/validate.py	244	245	WriteWrapper.__init__	__init__(self, wsgi_writer)	modelled	wsgiref-validate-wrappers	
 Lib/wsgiref/validate.py	247	249	WriteWrapper.__call__	__call__(self, s)	modelled	wsgiref-validate-wrappers	

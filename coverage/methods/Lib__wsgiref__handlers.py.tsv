@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/wsgiref/handlers.py	19	23	format_date_time	format_date_time(timestamp)	modelled	wsgiref-handlers-date-environ	
 Lib/wsgiref/handlers.py	30	32	_needs_transcode	_needs_transcode(k)	modelled	wsgiref-handler-cgi	
-Lib/wsgiref/handlers.py	34	92	read_environ	read_environ()	todo		withdrawn: which platform it is comes in as a parameter win, and no reading of sys.platform or comparison with "win32" is in the law, though the English states it: a function that tests sys.platform == "cygwin" or "darwin" passes. Read sys.platform as a value for each v that needs it and state == "win32", as the laws of site.py do. The transcoding itself and the dict are fixed; name wsgiref-handler-cgi for the variables; entries were wsgiref-handlers-date-environ,wsgiref-handler-cgi
+Lib/wsgiref/handlers.py	34	92	read_environ	read_environ()	todo	wsgiref-handlers-date-environ,wsgiref-handler-cgi	awaiting re-review: sys.platform and the tests on it are in the law, no parameter for them
 Lib/wsgiref/handlers.py	129	150	BaseHandler.run	run(self, application)	modelled	wsgiref-handler-run	
 Lib/wsgiref/handlers.py	153	171	BaseHandler.setup_environ	setup_environ(self)	modelled	wsgiref-handler-run	
 Lib/wsgiref/handlers.py	174	197	BaseHandler.finish_response	finish_response(self)	modelled	wsgiref-handler-output	

@@ -204,9 +204,15 @@ def ItemsAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_headers" w
 theorem items_iff {o w s y} : ItemsAt o w s y ↔ y = itemsM o w s := by
   unfold ItemsAt itemsM; simp only [bind_run]; refine readP_iff fun _ _ => (cut_iff fun _ _ => Iff.rfl).trans ?_
   rw [show ∀ r : R V, (Then r fun v s => (.ok v, s)) = r from fun r => by rcases r with ⟨r, s⟩; cases r <;> rfl]
-def hRepr (o : V) : M V := do let c ← readP o "__class__"; let n ← strB (← readP c "__name__"); let r ← reprB (← readP o "_headers"); return .str (n ++ (cs "(" ++ (r ++ cs ")")))
-def HReprAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "__class__" w s y fun c s => ReadP c "__name__" w s y fun n s => StrB n w s y fun n s => ReadP o "_headers" w s y fun h s => ReprB h w s y fun r s => y = (.ok (.str (n ++ (cs "(" ++ (r ++ cs ")")))), s)
-theorem hRepr_iff {o w s y} : HReprAt o w s y ↔ y = hRepr o w s := by unfold HReprAt hRepr; steps
+/-- Each value has a class with a name, None and an int too: with such a self the first attribute that is missing is _headers. -/
+def hRepr (o : V) : M V := do
+  if plain o = true then readP o "_headers" else do
+    let c ← readP o "__class__"; let n ← strB (← readP c "__name__"); let r ← reprB (← readP o "_headers"); return .str (n ++ (cs "(" ++ (r ++ cs ")")))
+def HReprAt (o : V) (w : World) (s : S) (y : R V) : Prop := (plain o = true → y = (.error (builtinX "AttributeError" [] (cs "'" ++ (typeName o ++ cs "' object has no attribute '_headers'"))), s)) ∧
+  (¬plain o = true → ReadP o "__class__" w s y fun c s => ReadP c "__name__" w s y fun n s => StrB n w s y fun n s => ReadP o "_headers" w s y fun h s => ReprB h w s y fun r s => y = (.ok (.str (n ++ (cs "(" ++ (r ++ cs ")")))), s))
+theorem hRepr_iff {o w s y} : HReprAt o w s y ↔ y = hRepr o w s := by
+  unfold HReprAt hRepr; rw [ite_run]; refine if_iff2 (fun h => ?_) fun _ => by steps
+  unfold readP; rw [ite_run, if_pos h]; exact Iff.rfl
 
 /-! ### __str__ and __bytes__ (:144-150) -/
 def fewP (n : Nat) : X := typeX (cs "not enough arguments for format string (got " ++ (Bd.num n ++ cs ")"))

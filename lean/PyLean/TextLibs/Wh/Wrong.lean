@@ -197,6 +197,9 @@ theorem run_wrong6 : ¬RunL (fun a => altered (fun c => if c.fn = cs "()" ∧ c.
 /-- A lost connection in handle_error() is held back too. -/
 theorem run_wrong7 : ¬RunL (fun a => passes "BrokenPipeError" (runM a)) := wr run_iff (me1, .obj 2) (slW [] [("setup_environ", [value]), ("handle_error", [broken])]) (by decide +kernel)
 
+/-- handle_error() is called behind the clause: sys.exc_info() gives nothing there. -/
+theorem run_wrong8 : ¬RunL (fun a => altered (fun c => { c with kw := [] }) (runM a)) := wr run_iff (me1, .obj 2) (slW [] [("setup_environ", [value])]) (by decide +kernel)
+
 def SetupL (p : V → M V) : Prop := Obeys SetupAt p
 /-- os_environ itself and no copy -/
 theorem setup_wrong1 : ¬SetupL (fun o => setAs "environ" (.obj 5) (setupM o)) := wr setup_iff me1 (slW [("wsgi_file_wrapper", .ok .none), ("origin_server", no), ("server_software", no), ("wsgi_multithread", yes), ("wsgi_multiprocess", no)] [("copy", [o 9])]) (by decide +kernel)

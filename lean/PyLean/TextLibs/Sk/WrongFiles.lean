@@ -28,6 +28,17 @@ theorem sockRepr_wrong7 : ¬SockReprL (fun a => faked (isFn "int") (oops "TypeEr
 theorem sockRepr_wrong8 : ¬SockReprL (fun a => altered (renamed "int" fun c => { c with fn := cs "index" }) (sockRepr a)) := wr sockRepr_iff (P0, k0, me1) (slW [("fileno", o 9), ("_closed", yes), ("__module__", txt "m"), ("__qualname__", txt "Q"), ("family", .ok (cls "AF_INET")), ("type", int 1), ("proto", int 0)] [("", [o 8]), ("int", [int 5]), ("str", [txt "A"])]) (by decide +kernel)
 /-- Each exception of int() is the TypeError of %i. -/
 theorem sockRepr_wrong9 : ¬SockReprL (fun a => tryX (sockRepr a) ["ValueError"] fun _ => raise (noIntX a.2.1 4 (.obj 9))) := wr sockRepr_iff (P0, k0, me1) (slW [("fileno", o 9), ("_closed", yes), ("__module__", txt "m"), ("__qualname__", txt "Q"), ("family", .ok (cls "AF_INET")), ("type", int 1), ("proto", int 0)] [("", [o 9]), ("int", [oops "ValueError"]), ("str", [txt "A"])]) (by decide +kernel)
+/-- Object 4 is of a subclass of int and is 3, 9 one of a subclass of str, 6 one of bytes. -/
+def kI : Kinds := { name := fun _ => cs "C", base := (fun n => if n = 4 then some (.int 3) else if n = 9 then some (st "5") else none), buf := (fun n => if n = 6 then some (cs "5") else none), full := fun _ => cs "m.C" }
+/-- A text that a call gives is read as a number, as int() does. -/
+def readsText (m : M V) : M V := fun w s => m { w with run := fun c s => match w.run c s with | (.ok (.str _), g) => if c.fn = cs "()" then (.ok (.int 5), g) else w.run c s | r => r } s
+/-- `%i` is int(): the __int__ of a subclass of int is asked, a text is read, bytes and a text of a subclass are asked, or the TypeError is held back. -/
+theorem sockRepr_wrong10 : ¬SockReprL (fun a => sockRepr (a.1, { a.2.1 with base := fun _ => none }, a.2.2)) := wr sockRepr_iff (P0, kI, me1) (slW [("fileno", o 9), ("_closed", yes), ("__module__", txt "m"), ("__qualname__", txt "Q"), ("family", .ok (cls "AF_INET")), ("type", int 1), ("proto", int 0)] [("", [o 4]), ("int", [int 5]), ("str", [txt "A"])]) (by decide +kernel)
+theorem sockRepr_wrong11 : ¬SockReprL (fun a => readsText (sockRepr a)) := wr sockRepr_iff (P0, kI, me1) (slW [("fileno", o 9), ("_closed", yes), ("__module__", txt "m"), ("__qualname__", txt "Q"), ("family", .ok (cls "AF_INET")), ("type", int 1), ("proto", int 0)] [("", [txt "5"]), ("int", [int 5]), ("str", [txt "A"])]) (by decide +kernel)
+theorem sockRepr_wrong12 : ¬SockReprL (fun a => sockRepr (a.1, { a.2.1 with buf := fun _ => none }, a.2.2)) := wr sockRepr_iff (P0, kI, me1) (slW [("fileno", o 9), ("_closed", yes), ("__module__", txt "m"), ("__qualname__", txt "Q"), ("family", .ok (cls "AF_INET")), ("type", int 1), ("proto", int 0)] [("", [o 6]), ("int", [int 5]), ("str", [txt "A"])]) (by decide +kernel)
+theorem sockRepr_wrong13 : ¬SockReprL (fun a => passes "TypeError" (sockRepr a)) := wr sockRepr_iff (P0, kI, me1) (slW [("fileno", o 9), ("_closed", yes), ("__module__", txt "m"), ("__qualname__", txt "Q"), ("family", .ok (cls "AF_INET")), ("type", int 1), ("proto", int 0)] [("", [o 9]), ("int", [int 5]), ("str", [txt "A"])]) (by decide +kernel)
+/-- None as self has no __class__. -/
+theorem sockRepr_wrong14 : ¬SockReprL (fun a => if a.2.2 = .none then readP a.2.2 "__class__" else sockRepr a) := wr sockRepr_iff (P0, kI, .none) (slW []) (by decide +kernel)
 
 /-! ### makefile -/
 def MakefileL (p : Plat × Kinds × V × MakeArgs → M V) : Prop := Obeys MakefileAt p
