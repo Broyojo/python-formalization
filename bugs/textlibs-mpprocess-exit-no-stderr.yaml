@@ -13,7 +13,10 @@ likelihood: |
 maybe_intended: |
   No. The other except clause of the same statement sets exitcode before it writes, and the finally clause is there to flush the streams in each case. That the message itself cannot be shown is to be expected.
 reproducer: |
-  import multiprocessing, os, subprocess, sys
+  import os, subprocess, sys, tempfile
+
+  PROGRAM = """
+  import multiprocessing, sys
 
   def child(how):
       print('the output of the child')
@@ -23,20 +26,24 @@ reproducer: |
           raise ValueError('an error')
 
   if __name__ == '__main__':
-      if len(sys.argv) == 3:              # the program itself, which has no standard error
-          p = multiprocessing.get_context(sys.argv[1]).Process(target=child, args=(sys.argv[2],))
-          p.start()
-          p.join()
-          sys.exit(p.exitcode)
-      lost = []
+      p = multiprocessing.get_context(sys.argv[1]).Process(target=child, args=(sys.argv[2],))
+      p.start()
+      p.join()
+      sys.exit(p.exitcode)
+  """
+  lost = []
+  with tempfile.TemporaryDirectory() as d:
+      name = os.path.join(d, 'program.py')
+      with open(name, 'w') as f:
+          f.write(PROGRAM)
       for method in ('fork', 'forkserver'):
-          for how in ('error', 'text'):
-              r = subprocess.run(['/bin/sh', '-c', 'exec "$0" "$@" 2>&-', sys.executable, os.path.abspath(__file__), method, how], stdout=subprocess.PIPE, timeout=60)
+          for how in ('error', 'text'):       # the program has no standard error
+              r = subprocess.run(['/bin/sh', '-c', 'exec "$0" "$@" 2>&-', sys.executable, name, method, how], stdout=subprocess.PIPE, timeout=60)
               print(method, how, r.returncode, r.stdout)
               if r.stdout == b'':
                   lost.append((method, how))
-      if ('fork', 'text') in lost and ('fork', 'error') not in lost:
-          print('REPRODUCED textlibs-mpprocess-exit-no-stderr')
+  if ('fork', 'text') in lost and ('fork', 'error') not in lost:
+      print('REPRODUCED textlibs-mpprocess-exit-no-stderr')
 expected: |
   fork error 1 b'the output of the child\n'
   fork text 1 b'the output of the child\n'
