@@ -245,7 +245,8 @@ class Coded(I.It):
 def held_bytes(w):
     """What a property is; int() of digits or letters beyond ASCII is a limit of the entry"""
     r = w.rng
-    sdk = any(c[0] == "call" and val(b"ro.build.version.sdk") in c[1] for c in w.log[-3:])
+    last = next((c for c in reversed(w.log) if c[0] == "call"), None)
+    sdk = last is not None and val(b"ro.build.version.sdk") in last[1]
     return r.choice([b"", b"14", b"34", b"1", bytearray(b"1"), b"x"] + ([] if sdk else [b"\xe9", b"\xe4\xb8\xad", b"\xf0\x9f", b"a\xff\xfe", b"\xed\xa0\x80"])) if r.random() < .85 else Coded(w)
 
 
@@ -439,7 +440,9 @@ def gen_case(rng):
 
     if op == "freedesktop_os_release":
         File.__exit__ = lambda self, t, e, tb: failing("__exit__", lambda w: w.rng.choice([None, False, 0, None, True, 1, "a"]))(self, e)
+        File.__enter__ = lambda self: failing("__enter__", lambda w: File(w) if w.rng.random() < .8 else thing(w))(self)
     else:
+        File.__enter__ = method("__enter__", lambda w: File(w) if w.rng.random() < .8 else thing(w))
         File.__exit__ = lambda self, t, e, tb: self.w.call("__exit__", (self, e), {}, lambda w: w.rng.choice([None, False, 0, None, True, 1, "a"]))
     os_ = types.SimpleNamespace(environ=env, path=types.SimpleNamespace(exists=call("os.path.exists", X.truth)), uname=call("os.uname", row(system, text, text, text, machine) if r.random() < .5 else lambda w: r.choice([("", "", "", "", "")] * 6 + [Row(w)]) if r.random() < .8 else thing(w), [AttributeError]))
     w.member = w.member if op in ("_parse_os_release", "uname_result._make") else version if op == "_win32_ver" else text
@@ -474,7 +477,7 @@ def gen_case(rng):
              "platform": {"uname": uname6, "system_alias": row(system, text, version), "ios_ver": row(system, text, text, thing), "mac_ver": lambda w: row(text, text, text)(w) if r.random() < .8 else Row(w), "win32_ver": row(text, text, text, text), "libc_ver": row(text, text), "architecture": row(text, text), "_platform": thing},
              "freedesktop_os_release": {"_parse_os_release": lambda w: numbered(w) if r.random() < .7 else r.choice([None, 5, "a", b"a", (), I.It(w)])}, "_main": {"_parse_args": lambda w: Args(w) if r.random() < .96 else I.known(w), "platform": thing, "print": thing}}.get(op, {})
     names = [(W, "os", os_), (W, "sys", now), (W, "_sys_version_cache", caches[0]), (W, "_platform_cache", caches[1]), (W, "_os_release_cache", release), (W, "_uname_cache", kept), (W, "_wmi", service), (builtins, "__import__", bring),
-             (W, "open", failing("open", lambda w: File(w) if r.random() < .96 else None)), *((W, n, call(n, g, {"_unknown_as_blank": STOP, "_wmi_query": [OSError], "_syscmd_ver": [ValueError]}.get(n))) for n, g in calls.items())]
+             (W, "open", failing("open", lambda w: File(w) if r.random() < .96 else None)), *((W, n, failing(n, g) if n == "_parse_os_release" else call(n, g, {"_unknown_as_blank": STOP, "_wmi_query": [OSError], "_syscmd_ver": [ValueError]}.get(n))) for n, g in calls.items())]
     proc = W._Processor
     if op.startswith("uname_result"):
         names.append((W, "_Processor", types.SimpleNamespace(get=call("_Processor.get", lambda w: r.choice(["unknown", "x", ""]) if r.random() < .7 else thing(w)))))

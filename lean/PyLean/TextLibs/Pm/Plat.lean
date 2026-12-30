@@ -89,11 +89,11 @@ def byVer (u : U) : M U := do
     ifV e (return ⟨st "Windows", u.n, q.2.1, q.2.2, u.m⟩) do
       let i ← isVista q.1 q.2.1
       ifV i (do
-        let h ← sliceOf q.2.2 "[:3]" fun l => l.take 3
+        let h ← sliceD q.2.2 "[:3]" "slice(None, 3, None)" fun l => l.take 3
         let six ← cmpM .eq (st "6.0") h
         ifV six (return ⟨st "Windows", u.n, st "Vista", q.2.2, u.m⟩) (return ⟨st "Windows", u.n, st "", q.2.2, u.m⟩)) (return ⟨q.1, u.n, q.2.1, q.2.2, u.m⟩)
 def ByVer (u : U) (w : World) (s : S) (y : R U) : Prop := Got (fun z => IfV u.r w s z (fun s => z = (.ok u.v, s)) fun s => z = (.ok (.bool false), s)) y fun b s => IfV b w s y (fun s => y = (.ok u, s)) fun s => On (w.ask "_syscmd_ver" [u.s] s) y fun g s => Unpack3 g w s y fun a r v s =>
-  Got (CmpAt .eq a (st "Microsoft Windows") w s) y fun e s => IfV e w s y (fun s => y = (.ok ⟨st "Windows", u.n, r, v, u.m⟩, s)) fun s => Got (IsVista a r w s) y fun i s => IfV i w s y (fun s => Got (SliceOf v "[:3]" (fun l => l.take 3) w s) y fun h s =>
+  Got (CmpAt .eq a (st "Microsoft Windows") w s) y fun e s => IfV e w s y (fun s => y = (.ok ⟨st "Windows", u.n, r, v, u.m⟩, s)) fun s => Got (IsVista a r w s) y fun i s => IfV i w s y (fun s => Got (SliceD v "[:3]" "slice(None, 3, None)" (fun l => l.take 3) w s) y fun h s =>
     Got (CmpAt .eq (st "6.0") h w s) y fun six s => IfV six w s y (fun s => y = (.ok ⟨st "Windows", u.n, st "Vista", v, u.m⟩, s)) fun s => y = (.ok ⟨st "Windows", u.n, st "", v, u.m⟩, s)) fun s => y = (.ok ⟨a, u.n, r, v, u.m⟩, s)
 theorem byVer_iff {u w s y} : ByVer u w s y ↔ y = byVer u w s := by
   unfold byVer; rw [bind_run]
@@ -103,7 +103,7 @@ theorem byVer_iff {u w s y} : ByVer u w s y ↔ y = byVer u w s := by
   rw [bind_run]
   refine got_iff (fun _ => isVista_iff) fun _ _ => ifV_iff (fun _ => ?_) fun _ => Iff.rfl
   simp only [bind_run]
-  exact got_iff (fun _ => sliceOf_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl
+  exact got_iff (fun _ => sliceD_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => Iff.rfl) fun _ => Iff.rfl
 def bits (u : U) : M U := do
   let i ← Xs.inM u.s (Dt.tupleV [st "win32", st "win16"])
   ifV i (do

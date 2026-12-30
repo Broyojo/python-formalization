@@ -168,21 +168,21 @@ theorem wmiQuery_iff {t k w s y} : WmiQueryAt t k w s y ↔ y = wmiQuery t k w s
     refine tried_iff (fun _ => ?_) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl
     rw [bind_run]
     exact glob_iff fun _ => by rw [ite_run]; exact if_iff Iff.rfl (by simp only [bind_run]; exact got_iff (fun _ => joinS_iff _ _ _) fun _ _ => on_iff fun _ _ => nulParts_iff)) fun _ _ => by simp only [dataOf_iff, forall_eq]; exact Iff.rfl
-/-- `list(g)` for such a generator: the values of the keys in their order; the first one that is not there is a KeyError. -/
+/-- `list(g)` for such a generator: the values of the keys in their order; the first one that is not there is a KeyError. A StopIteration of a hash in the generator comes out as a RuntimeError. -/
 def genAll (d : List (V × V)) : List V → List V → M V
   | [], a => return V.list a
   | k :: l, a => do
-    let _ ← hashK k
+    let _ ← tryX (hashK k) ["StopIteration"] fun _ => raise (builtinX "RuntimeError" [] (cs "generator raised StopIteration"))
     let r ← (fun _ s => (.ok (findBy (fun q => decide (q = keyText s k)) d), s) : M (Option V))
     onSome r (fun v => genAll d l (a ++ [v])) (noKey k)
 def GenAll (d : List (V × V)) (w : World) (y : R V) : List V → List V → S → Prop
   | [], a, s => y = (.ok (V.list a), s)
-  | k :: l, a, s => Got (HashK k w s) y fun _ s => FindBy (· = keyText s k) d (fun v => GenAll d w y l (a ++ [v]) s) (NoKey k s y)
+  | k :: l, a, s => Got (fun z => Tried (HashK k w s) ["StopIteration"] z (fun _ s => z = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun v s => z = (.ok v, s)) y fun _ s => FindBy (· = keyText s k) d (fun v => GenAll d w y l (a ++ [v]) s) (NoKey k s y)
 theorem genAll_iff {d w y} : ∀ l a s, GenAll d w y l a s ↔ y = genAll d l a w s
   | [], _, _ => Iff.rfl
   | k :: l, a, s => by
     unfold GenAll genAll; simp only [bind_run]
-    refine got_iff (fun _ => hashK_iff) fun _ s => ?_
+    refine got_iff (fun _ => by rw [try_run]; exact tried_iff (fun _ => hashK_iff) (fun _ _ => Iff.rfl) fun _ _ => Iff.rfl) fun _ s => ?_
     rw [then_ok]
     refine (findBy_iff (fun _ => decide_eq_true_iff.symm) (p := fun v => genAll d l (a ++ [v]) w s) (q := noKey k w s) (fun v => genAll_iff l (a ++ [v]) s) Iff.rfl d).trans (iff_of_eq (congrArg (y = ·) ?_))
     cases findBy (fun q => decide (q = keyText s k)) d <;> rfl
@@ -233,30 +233,30 @@ def winVersion (winver : V) : M (V × V × V × V) := tryX (do
     let (a, b, c) ← unpack3 t
     return (v, a, b, c)) ["ValueError"] fun _ => do
   let p ← method ".platform_version" winver []
-  let p ← (ifV p (return p) (sliceOf winver "[:3]" fun l => l.take 3) : M V)
+  let p ← (ifV p (return p) (sliceD winver "[:3]" "slice(None, 3, None)" fun l => l.take 3) : M V)
   let (a, b, c) ← unpack3 p
   let x ← fmt a; let z ← fmt b; let u ← fmt c
   return (.str (x ++ (cs "." ++ (z ++ (cs "." ++ u)))), a, b, c)
 def WinVersion (winver : V) (w : World) (s : S) (y : R (V × V × V × V)) : Prop := Tried (fun q => On (w.ask "_syscmd_ver" [] s) q fun v s => Got (NthAt v 2 w s) q fun v s => Got (Three v w s) q fun t s => Unpack3 t w s q fun a b c s => q = (.ok (v, a, b, c), s)) ["ValueError"] y
-  (fun _ s => Got (Method ".platform_version" winver [] [] w s) y fun p s => Got (fun z => IfV p w s z (fun s => z = (.ok p, s)) fun s => SliceOf winver "[:3]" (fun l => l.take 3) w s z) y fun p s => Unpack3 p w s y fun a b c s =>
+  (fun _ s => Got (Method ".platform_version" winver [] [] w s) y fun p s => Got (fun z => IfV p w s z (fun s => z = (.ok p, s)) fun s => SliceD winver "[:3]" "slice(None, 3, None)" (fun l => l.take 3) w s z) y fun p s => Unpack3 p w s y fun a b c s =>
     Fmt a w s y fun x s => Fmt b w s y fun z s => Fmt c w s y fun u s => y = (.ok (.str (x ++ (cs "." ++ (z ++ (cs "." ++ u)))), a, b, c), s)) fun r s => y = (.ok r, s)
 theorem winVersion_iff {v w s y} : WinVersion v w s y ↔ y = winVersion v w s := by
   unfold winVersion; rw [try_run]
   refine tried_iff (fun _ => ?_) (fun _ _ => ?_) fun _ _ => Iff.rfl
   · simp only [bind_run]; exact on_iff fun _ _ => got_iff (fun _ => nth_iff) fun _ _ => got_iff (fun _ => three_iff) fun _ _ => unpack3_iff fun _ _ _ _ => Iff.rfl
-  · simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => ifV_iff (fun _ => Iff.rfl) fun _ => sliceOf_iff) fun _ _ => unpack3_iff fun _ _ _ _ => by
+  · simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => ifV_iff (fun _ => Iff.rfl) fun _ => sliceD_iff) fun _ _ => unpack3_iff fun _ _ _ _ => by
       simp only [bind_run]; exact fmt_iff fun _ _ => fmt_iff fun _ _ => fmt_iff fun _ _ => Iff.rfl
 /-- The service pack of getwindowsversion(); without such an attribute 'Service Pack ' at the beginning of csd becomes 'SP'. -/
 def packOf (winver csd : V) : M V := tryX (do let p ← method ".service_pack_major" winver []; let t ← fmt p; return .str (cs "SP" ++ t)) ["AttributeError"] fun _ => do
-  let h ← sliceOf csd "[:13]" fun l => l.take 13
+  let h ← sliceD csd "[:13]" "slice(None, 13, None)" fun l => l.take 13
   let e ← cmpM .eq h (st "Service Pack ")
-  ifV e (do let r ← sliceOf csd "[13:]" fun l => l.drop 13; addM (st "SP") r) (return csd)
+  ifV e (do let r ← sliceD csd "[13:]" "slice(13, None, None)" fun l => l.drop 13; addM (st "SP") r) (return csd)
 def PackOf (winver csd : V) (w : World) (s : S) (y : R V) : Prop := Tried (fun q => Got (Method ".service_pack_major" winver [] [] w s) q fun p s => Fmt p w s q fun t s => q = (.ok (.str (cs "SP" ++ t)), s)) ["AttributeError"] y
-  (fun _ s => Got (SliceOf csd "[:13]" (fun l => l.take 13) w s) y fun h s => Got (CmpAt .eq h (st "Service Pack ") w s) y fun e s => IfV e w s y (fun s => Got (SliceOf csd "[13:]" (fun l => l.drop 13) w s) y fun r s => AddAt (st "SP") r w s y) fun s => y = (.ok csd, s)) fun r s => y = (.ok r, s)
+  (fun _ s => Got (SliceD csd "[:13]" "slice(None, 13, None)" (fun l => l.take 13) w s) y fun h s => Got (CmpAt .eq h (st "Service Pack ") w s) y fun e s => IfV e w s y (fun s => Got (SliceD csd "[13:]" "slice(13, None, None)" (fun l => l.drop 13) w s) y fun r s => AddAt (st "SP") r w s y) fun s => y = (.ok csd, s)) fun r s => y = (.ok r, s)
 theorem packOf_iff {v c w s y} : PackOf v c w s y ↔ y = packOf v c w s := by
   unfold packOf; rw [try_run]
   refine tried_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => fmt_iff fun _ _ => Iff.rfl) (fun _ _ => ?_) fun _ _ => Iff.rfl
-  simp only [bind_run]; exact got_iff (fun _ => sliceOf_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => sliceOf_iff) fun _ _ => add_iff) fun _ => Iff.rfl
+  simp only [bind_run]; exact got_iff (fun _ => sliceD_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => sliceD_iff) fun _ _ => add_iff) fun _ => Iff.rfl
 /-- The local variable ptype, which the state has under "the local ptype" while the key of the registry is open: what is assigned before an error of __exit__ stays. -/
 def typeKey : M V := importing "winreg" (return .none) (tryX (do
   let f ← call "winreg.OpenKeyEx" [cls "winreg.HKEY_LOCAL_MACHINE", cvkey]
@@ -271,18 +271,18 @@ def byVersion (version csd ptype : V) : M V := importing "sys.getwindowsversion"
   let k ← tryX (method ".product_type" winver []) ["AttributeError"] fun _ => return .int 1
   let client ← cmpM .eq k (.int 1)
   let (v, a, b, _) ← winVersion winver
-  let h ← sliceOf winver "[:2]" fun l => l.take 2
+  let h ← sliceD winver "[:2]" "slice(None, 2, None)" fun l => l.take 2
   let e ← eqTuple h (Dt.tupleV [a, b])
   let csd ← ifV e (packOf winver csd) (return csd)
   let t ← (fun w s => (do let _ ← typeKey; glob "the local ptype") w (told [("the local ptype", ptype)] s) : M V)
   return quad v csd t client
 def ByVersion (version csd ptype : V) (w : World) (s : S) (y : R V) : Prop := Importing "sys.getwindowsversion" w s y (fun s => y = (.ok (quad version csd ptype (.bool true)), s)) fun s => On (w.ask "getwindowsversion" [] s) y fun winver s =>
   Got (fun z => TryAt (Method ".product_type" winver [] [] w s) ["AttributeError"] (fun _ s z => z = (.ok (.int 1), s)) z) y fun k s => Got (CmpAt .eq k (.int 1) w s) y fun client s => Got (WinVersion winver w s) y fun r s =>
-  Got (SliceOf winver "[:2]" (fun l => l.take 2) w s) y fun h s => Got (EqTuple h (Dt.tupleV [r.2.1, r.2.2.1]) w s) y fun e s => Got (fun z => IfV e w s z (PackOf winver csd w · z) fun s => z = (.ok csd, s)) y fun csd s =>
+  Got (SliceD winver "[:2]" "slice(None, 2, None)" (fun l => l.take 2) w s) y fun h s => Got (EqTuple h (Dt.tupleV [r.2.1, r.2.2.1]) w s) y fun e s => Got (fun z => IfV e w s z (PackOf winver csd w · z) fun s => z = (.ok csd, s)) y fun csd s =>
   Got (fun z => Got (TypeKey w (told [("the local ptype", ptype)] s)) z fun _ s => Glob s "the local ptype" z fun t => z = (.ok t, s)) y fun t s => y = (.ok (quad r.1 csd t client), s)
 theorem byVersion_iff {v c p w s y} : ByVersion v c p w s y ↔ y = byVersion v c p w s := importing_iff (fun _ => Iff.rfl) fun _ => by
   simp only [bind_run]
-  exact on_iff fun _ _ => got_iff (fun _ => try_iff (fun _ => method_iff) fun _ _ _ => Iff.rfl) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => got_iff (fun _ => winVersion_iff) fun _ _ => got_iff (fun _ => sliceOf_iff) fun _ _ => got_iff (fun _ => eqTuple_iff) fun _ _ =>
+  exact on_iff fun _ _ => got_iff (fun _ => try_iff (fun _ => method_iff) fun _ _ _ => Iff.rfl) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => got_iff (fun _ => winVersion_iff) fun _ _ => got_iff (fun _ => sliceD_iff) fun _ _ => got_iff (fun _ => eqTuple_iff) fun _ _ =>
     got_iff (fun _ => ifV_iff (fun _ => packOf_iff) fun _ => Iff.rfl) fun _ _ => got_iff (fun _ => got_iff (fun _ => typeKey_iff) fun _ s => (glob_iff (w := w) (k := fun v s => (.ok v, s)) fun _ => Iff.rfl).trans (iff_of_eq (congrArg (_ = ·) (by unfold glob; cases s.attrs (cs "the local ptype") <;> rfl)))) fun _ _ => Iff.rfl
 def win32VerIn (version csd ptype : V) : M V := fun w s => Else ((do let g ← call "_wmi_query" wmiKeys; unpack 5 g : M (List V)) w s) ["OSError"] (fun _ s => byVersion version csd ptype w s) fun l s =>
   match l with

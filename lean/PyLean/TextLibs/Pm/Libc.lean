@@ -586,4 +586,8 @@ theorem libcVer_iff {n e l v z w s y} : LibcVerAt n e l v z w s y ↔ y = libcVe
         rw [bind_run]; exact got_iff (fun _ => confstr_iff) fun _ _ => onSome_iff (fun _ => Iff.rfl) (by rw [bind_run]; exact glob_iff fun _ => ifV_iff (fun _ => scanFile_iff) fun _ => Iff.rfl))
 theorem scanFile_le {n e l v z} : Le (scanFile n e l v z) (scanFile (n + 1) e l v z) := le_bind (le_refl _) fun _ => le_bind (le_refl _) fun _ => le_bind (withM_le fun _ => le_bind (le_refl _) fun _ => scan_le n _ _ _ _) fun _ => le_refl _
 theorem libcVer_settled (e l v z : V) : Settled fun n => libcVer n e l v z := settled fun _ => le_ifV scanFile_le (le_bind (le_refl _) fun _ => le_ite (le_refl _) (le_bind (le_refl _) fun _ => le_onSome (fun _ => le_refl _) (le_bind (le_refl _) fun _ => le_ifV scanFile_le (le_refl _))))
+/-- A slice of v, as sliceOf; a dict has no key that is a slice, and the KeyError has the repr of the slice. -/
+def sliceD (v : V) (sign rep : String) (f : {α : Type} → List α → List α) : M V := if (pairsOf v).isSome = true then raise (builtinX "KeyError" ["LookupError"] (cs rep)) else sliceOf v sign f
+def SliceD (v : V) (sign rep : String) (f : {α : Type} → List α → List α) (w : World) (s : S) (y : R V) : Prop := ((pairsOf v).isSome = true → y = (.error (builtinX "KeyError" ["LookupError"] (cs rep)), s)) ∧ (¬(pairsOf v).isSome = true → SliceOf v sign f w s y)
+theorem sliceD_iff {v sign rep w s y} {f : {α : Type} → List α → List α} : SliceD v sign rep f w s y ↔ y = sliceD v sign rep f w s := by unfold sliceD; rw [ite_run]; exact if_iff Iff.rfl sliceOf_iff
 end PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm

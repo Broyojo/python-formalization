@@ -41,9 +41,9 @@ def versionTuple : M V := do let v ← partOf 1; let l ← dotParts v; return Dt
 /-- The texts between the dots of the second part, all of them -/
 def VersionTupleAt (w : World) (s : S) (y : R V) : Prop := Got (PartAt 1 w s) y fun v s => DotParts v w s y fun l s => y = (.ok (Dt.tupleV (l.map .str)), s)
 theorem versionTuple_iff {w s y} : VersionTupleAt w s y ↔ y = versionTuple w s := by unfold versionTuple; rw [bind_run]; exact got_iff (fun _ => partOf_iff) fun _ _ => by rw [bind_run]; exact dotParts_iff fun _ _ => Iff.rfl
-def buildOf : M V := do let v ← call "_sys_version"; sliceOf v "[4:6]" fun l => (l.drop 4).take 2
-def BuildAt (w : World) (s : S) (y : R V) : Prop := On (w.ask "_sys_version" [] s) y fun v s => SliceOf v "[4:6]" (fun l => (l.drop 4).take 2) w s y
-theorem buildOf_iff {w s y} : BuildAt w s y ↔ y = buildOf w s := by unfold buildOf; rw [bind_run]; exact on_iff fun _ _ => sliceOf_iff
+def buildOf : M V := do let v ← call "_sys_version"; sliceD v "[4:6]" "slice(4, 6, None)" fun l => (l.drop 4).take 2
+def BuildAt (w : World) (s : S) (y : R V) : Prop := On (w.ask "_sys_version" [] s) y fun v s => SliceD v "[4:6]" "slice(4, 6, None)" (fun l => (l.drop 4).take 2) w s y
+theorem buildOf_iff {w s y} : BuildAt w s y ↔ y = buildOf w s := by unfold buildOf; rw [bind_run]; exact on_iff fun _ _ => sliceD_iff
 
 /-! ### __getattr__ (:1436-1442) -/
 def moduleGet (name : V) : M V := do
@@ -110,9 +110,9 @@ theorem tup_wrong2 : ¬L0 VersionTupleAt (do let v ← partOf 1; let l ← dotPa
 theorem tup_wrong3 : ¬L0 VersionTupleAt (do let v ← partOf 1; return Dt.tupleV [v]) := tup_wrong sevenA (by decide +kernel)
 theorem bui_wrong {p : M V} (a : A) (h : look [] (p (tell [a]) e0) ≠ look [] (buildOf (tell [a]) e0)) : ¬L0 BuildAt p := no0 buildOf_iff [] _ _ h
 /-- The compiler too; the number only; the parts one before; an error for a tuple that is too short. -/
-theorem bui_wrong1 : ¬L0 BuildAt (do let v ← call "_sys_version"; sliceOf v "[4:]" fun l => l.drop 4) := bui_wrong sevenA (by decide +kernel)
+theorem bui_wrong1 : ¬L0 BuildAt (do let v ← call "_sys_version"; sliceD v "[4:]" "slice(4, None, None)" fun l => l.drop 4) := bui_wrong sevenA (by decide +kernel)
 theorem bui_wrong2 : ¬L0 BuildAt (partOf 4) := bui_wrong sevenA (by decide +kernel)
-theorem bui_wrong3 : ¬L0 BuildAt (do let v ← call "_sys_version"; sliceOf v "[3:5]" fun l => (l.drop 3).take 2) := bui_wrong sevenA (by decide +kernel)
+theorem bui_wrong3 : ¬L0 BuildAt (do let v ← call "_sys_version"; sliceD v "[3:5]" "slice(3, 5, None)" fun l => (l.drop 3).take 2) := bui_wrong sevenA (by decide +kernel)
 theorem bui_wrong4 : ¬L0 BuildAt (do let v ← call "_sys_version"; let a ← itemOf v (.int 4); let b ← itemOf v (.int 5); return Dt.tupleV [a, b]) := bui_wrong fourA (by decide +kernel)
 theorem get_wrong {p : V → M V} (n : String) (h : look [] (p (st n) (tell []) e0) ≠ look [] (moduleGet (st n) (tell []) e0)) : ¬L1 ModuleGetAt p := no1 moduleGet_iff (st n) [] _ _ h
 /-- Another version; no warning; another release of the removal; None for another name; the name without quotes. -/

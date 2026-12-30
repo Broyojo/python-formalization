@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.TextLibs.Pm.Names
 import PyLean.TextLibs.Pm.HostEntries
+import PyLean.TextLibs.Pm.WebEntries
 
 /-! The registry entries of Lib/platform.py -/
 
@@ -60,6 +61,6 @@ def pmEntries : List Entry := [
     source := "Lib/platform.py:238-244", status := .refuted
     prop := ``Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.ThreadsGiven, thm := some ``Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.threadsGiven_refuted
     bug := some "textlibs-platform-libc-ver-threads"
-    notes := "libc_r.so without a version: ver is None, and ver[-len(threads):] is a TypeError (:243)." }] ++ hostEntries
+    notes := "libc_r.so without a version: ver is None, and ver[-len(threads):] is a TypeError (:243)." }] ++ hostEntries ++ wbEntries
 
 end PyLean.TextLibs

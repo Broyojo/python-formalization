@@ -1,28 +1,28 @@
 file	line	endline	name	signature	status	entry	note
-Lib/webbrowser.py	25	38	register	register(name, klass, instance=None, *, preferred=False)	todo		candidates:calstat-statistics-kernels-centred
-Lib/webbrowser.py	41	69	get	get(using=None)	todo		
-Lib/webbrowser.py	76	96	open	open(url, new=0, autoraise=True)	todo		
-Lib/webbrowser.py	99	104	open_new	open_new(url)	todo		
-Lib/webbrowser.py	107	112	open_new_tab	open_new_tab(url)	todo		
-Lib/webbrowser.py	115	144	_synthesize	_synthesize(browser, *, preferred=False)	todo		
-Lib/webbrowser.py	154	156	BaseBrowser.__init__	__init__(self, name='')	todo		
-Lib/webbrowser.py	158	159	BaseBrowser.open	open(self, url, new=0, autoraise=True)	todo		
-Lib/webbrowser.py	161	162	BaseBrowser.open_new	open_new(self, url)	todo		
-Lib/webbrowser.py	164	165	BaseBrowser.open_new_tab	open_new_tab(self, url)	todo		
-Lib/webbrowser.py	168	171	BaseBrowser._check_url	_check_url(url)	todo		
-Lib/webbrowser.py	178	186	GenericBrowser.__init__	__init__(self, name)	todo		
-Lib/webbrowser.py	188	200	GenericBrowser.open	open(self, url, new=0, autoraise=True)	todo		
-Lib/webbrowser.py	207	220	BackgroundBrowser.open	open(self, url, new=0, autoraise=True)	todo		
-Lib/webbrowser.py	240	274	UnixBrowser._invoke	_invoke(self, args, remote, autoraise, url=None)	todo		
-Lib/webbrowser.py	276	302	UnixBrowser.open	open(self, url, new=0, autoraise=True)	todo		
-Lib/webbrowser.py	369	413	Konqueror.open	open(self, url, new=0, autoraise=True)	todo		
-Lib/webbrowser.py	433	488	register_X_browsers	register_X_browsers()	todo		
-Lib/webbrowser.py	491	595	register_standard_browsers	register_standard_browsers()	todo		changed-in-3.15:
-Lib/webbrowser.py	606	616	WindowsDefault.open	open(self, url, new=0, autoraise=True)	todo		
-Lib/webbrowser.py	623	646	_macos_default_browser_bundle_id	_macos_default_browser_bundle_id()	todo		changed-in-3.15: new function
-Lib/webbrowser.py	674	691	MacOS.open	open(self, url, new=0, autoraise=True)	todo		changed-in-3.15: new function
-Lib/webbrowser.py	694	697	MacOSXOSAScript.__init__	__init__(self, name='default')	todo		changed-in-3.15:
-Lib/webbrowser.py	699	744	MacOSXOSAScript.open	open(self, url, new=0, autoraise=True)	todo		
-Lib/webbrowser.py	756	809	IOSBrowser.open	open(self, url, new=0, autoraise=True)	todo		
-Lib/webbrowser.py	812	829	parse_args	parse_args(arg_list: list[str] | None)	todo		changed-in-3.15:
-Lib/webbrowser.py	832	837	main	main(arg_list: list[str] | None=None)	todo		candidates:calstat-calendar-main-checks,calstat-calendar-main-month-output
+Lib/webbrowser.py	25	38	register	register(name, klass, instance=None, *, preferred=False)	todo	webbrowser-register	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	41	69	get	get(using=None)	todo	webbrowser-get	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	76	96	open	open(url, new=0, autoraise=True)	todo	webbrowser-open	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	99	104	open_new	open_new(url)	todo	webbrowser-open	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	107	112	open_new_tab	open_new_tab(url)	todo	webbrowser-open	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	115	144	_synthesize	_synthesize(browser, *, preferred=False)	todo	webbrowser-synthesize	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	154	156	BaseBrowser.__init__	__init__(self, name='')	todo	webbrowser-base	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	158	159	BaseBrowser.open	open(self, url, new=0, autoraise=True)	todo	webbrowser-base	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	161	162	BaseBrowser.open_new	open_new(self, url)	todo	webbrowser-base	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	164	165	BaseBrowser.open_new_tab	open_new_tab(self, url)	todo	webbrowser-base	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	168	171	BaseBrowser._check_url	_check_url(url)	todo	webbrowser-base	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	178	186	GenericBrowser.__init__	__init__(self, name)	todo	webbrowser-generic	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	188	200	GenericBrowser.open	open(self, url, new=0, autoraise=True)	todo	webbrowser-generic	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	207	220	BackgroundBrowser.open	open(self, url, new=0, autoraise=True)	todo	webbrowser-background	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	240	274	UnixBrowser._invoke	_invoke(self, args, remote, autoraise, url=None)	todo	webbrowser-unix	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	276	302	UnixBrowser.open	open(self, url, new=0, autoraise=True)	todo	webbrowser-unix	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	369	413	Konqueror.open	open(self, url, new=0, autoraise=True)	todo	webbrowser-konqueror	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	433	488	register_X_browsers	register_X_browsers()	todo	webbrowser-x-browsers	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	491	595	register_standard_browsers	register_standard_browsers()	todo	webbrowser-standard	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	606	616	WindowsDefault.open	open(self, url, new=0, autoraise=True)	todo	webbrowser-windows	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	623	646	_macos_default_browser_bundle_id	_macos_default_browser_bundle_id()	todo	webbrowser-macos	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	674	691	MacOS.open	open(self, url, new=0, autoraise=True)	todo	webbrowser-macos	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	694	697	MacOSXOSAScript.__init__	__init__(self, name='default')	todo	webbrowser-osascript	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	699	744	MacOSXOSAScript.open	open(self, url, new=0, autoraise=True)	todo	webbrowser-osascript	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	756	809	IOSBrowser.open	open(self, url, new=0, autoraise=True)	todo	webbrowser-ios	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	812	829	parse_args	parse_args(arg_list: list[str] | None)	todo	webbrowser-main	awaiting re-review: new model of the 3.15.2 body
+Lib/webbrowser.py	832	837	main	main(arg_list: list[str] | None=None)	todo	webbrowser-main	awaiting re-review: new model of the 3.15.2 body

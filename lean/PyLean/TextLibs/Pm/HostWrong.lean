@@ -71,6 +71,9 @@ theorem scm_wrong4 : ¬Law4 SyscmdVerAt (fun a b c d => failed "OSError" (syscmd
 /-- The dot at the end of the release stays. -/
 theorem scm_wrong5 : ¬Law4 SyscmdVerAt (fun a b c d => turn (tx ["Microsoft Windows", "2000", "5"]) (tx ["Microsoft Windows", "2000.", "5"]) (syscmdVer a b c d)) :=
   scm_wrong none none none none [okN, okS "Microsoft Windows 2000. [Version 5.]", okS "5"] (on "win32") (by decide +kernel)
+/-- A StopIteration of the hash of a key leaves the generator as it is. -/
+theorem wml_stop : ¬WmiListLaw (fun t k w s => match wmiList t k w s with | (.error e, s) => (.error (if e.text = cs "generator raised StopIteration" then builtinX "StopIteration" [] else e), s) | r => r) := fun L =>
+  no0 (At := WmiListAt (st "OS") [.obj 5]) wmiList_iff ns (tell [yes_, okS "Version=1", .error (builtinX "StopIteration" [])]) ((on "win32").put [(cs "text of 5", st "Version")]) (by decide +kernel) (L (st "OS") [.obj 5])
 theorem wmi_wrong {p : V → List V → M V} (t k l s) (h : look ns (p t k (tell l) s) ≠ look ns (wmiQuery t k (tell l) s)) : ¬WmiLaw p := fun L => no0 (At := WmiQueryAt t k) wmiQuery_iff ns _ _ h (L t k)
 def wmiA : List A := [yes_, okS "Version=1=2\x00ProductType=3"]
 def K2 : List V := [st "Version", st "ProductType"]
