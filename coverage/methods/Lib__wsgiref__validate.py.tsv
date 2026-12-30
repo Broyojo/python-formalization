@@ -1,32 +1,32 @@
 file	line	endline	name	signature	status	entry	note
-Lib/wsgiref/validate.py	126	128	assert_	assert_(cond, *args)	todo	wsgiref-validate-validator	awaiting re-review
-Lib/wsgiref/validate.py	130	134	check_string_type	check_string_type(value, title)	todo	wsgiref-validate-validator	awaiting re-review
-Lib/wsgiref/validate.py	136	189	validator	validator(application)	todo	wsgiref-validate-validator	awaiting re-review
-Lib/wsgiref/validate.py	193	194	InputWrapper.__init__	__init__(self, wsgi_input)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	196	200	InputWrapper.read	read(self, *args)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	202	206	InputWrapper.readline	readline(self, *args)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	208	214	InputWrapper.readlines	readlines(self, *args)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	216	218	InputWrapper.__iter__	__iter__(self)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	220	221	InputWrapper.close	close(self)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	225	226	ErrorWrapper.__init__	__init__(self, wsgi_errors)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	228	230	ErrorWrapper.write	write(self, s)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	232	233	ErrorWrapper.flush	flush(self)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	235	237	ErrorWrapper.writelines	writelines(self, seq)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	239	240	ErrorWrapper.close	close(self)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	244	245	WriteWrapper.__init__	__init__(self, wsgi_writer)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	247	249	WriteWrapper.__call__	__call__(self, s)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	253	254	PartialIteratorWrapper.__init__	__init__(self, wsgi_iterator)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	256	258	PartialIteratorWrapper.__iter__	__iter__(self)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	262	266	IteratorWrapper.__init__	__init__(self, wsgi_iterator, check_start_response)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	268	269	IteratorWrapper.__iter__	__iter__(self)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	271	281	IteratorWrapper.__next__	__next__(self)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	283	286	IteratorWrapper.close	close(self)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	288	293	IteratorWrapper.__del__	__del__(self)	todo	wsgiref-validate-wrappers	awaiting re-review
-Lib/wsgiref/validate.py	295	358	check_environ	check_environ(environ)	todo	wsgiref-validate-checks	awaiting re-review
-Lib/wsgiref/validate.py	360	364	check_input	check_input(wsgi_input)	todo	wsgiref-validate-checks	awaiting re-review
-Lib/wsgiref/validate.py	366	370	check_errors	check_errors(wsgi_errors)	todo	wsgiref-validate-checks	awaiting re-review
-Lib/wsgiref/validate.py	372	384	check_status	check_status(status)	todo	wsgiref-validate-checks	awaiting re-review
-Lib/wsgiref/validate.py	386	409	check_headers	check_headers(headers)	todo	wsgiref-validate-checks	awaiting re-review
-Lib/wsgiref/validate.py	411	425	check_content_type	check_content_type(status, headers)	todo	wsgiref-validate-checks	awaiting re-review
-Lib/wsgiref/validate.py	427	429	check_exc_info	check_exc_info(exc_info)	todo	wsgiref-validate-checks	awaiting re-review
-Lib/wsgiref/validate.py	432	438	check_iterator	check_iterator(iterator)	todo	wsgiref-validate-checks	awaiting re-review
+Lib/wsgiref/validate.py	126	128	assert_	assert_(cond, *args)	modelled	wsgiref-validate-validator	
+Lib/wsgiref/validate.py	130	134	check_string_type	check_string_type(value, title)	modelled	wsgiref-validate-validator	
+Lib/wsgiref/validate.py	136	189	validator	validator(application)	modelled	wsgiref-validate-validator	
+Lib/wsgiref/validate.py	193	194	InputWrapper.__init__	__init__(self, wsgi_input)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	196	200	InputWrapper.read	read(self, *args)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	202	206	InputWrapper.readline	readline(self, *args)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	208	214	InputWrapper.readlines	readlines(self, *args)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	216	218	InputWrapper.__iter__	__iter__(self)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	220	221	InputWrapper.close	close(self)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	225	226	ErrorWrapper.__init__	__init__(self, wsgi_errors)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	228	230	ErrorWrapper.write	write(self, s)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	232	233	ErrorWrapper.flush	flush(self)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	235	237	ErrorWrapper.writelines	writelines(self, seq)	todo		withdrawn: known difference: a list as seq is read once (IterLeft gives its members), so a line that self.write() appends to seq meanwhile is not written; CPython writes it (["a"] with an errors.write that appends twice writes three lines on 3.15.2). A function that loops over list(seq) passes, against "read one at a time". Write the limit that a list or dict seq does not change, or keep its members in the state; entries were wsgiref-validate-wrappers
+Lib/wsgiref/validate.py	239	240	ErrorWrapper.close	close(self)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	244	245	WriteWrapper.__init__	__init__(self, wsgi_writer)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	247	249	WriteWrapper.__call__	__call__(self, s)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	253	254	PartialIteratorWrapper.__init__	__init__(self, wsgi_iterator)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	256	258	PartialIteratorWrapper.__iter__	__iter__(self)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	262	266	IteratorWrapper.__init__	__init__(self, wsgi_iterator, check_start_response)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	268	269	IteratorWrapper.__iter__	__iter__(self)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	271	281	IteratorWrapper.__next__	__next__(self)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	283	286	IteratorWrapper.close	close(self)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	288	293	IteratorWrapper.__del__	__del__(self)	modelled	wsgiref-validate-wrappers	
+Lib/wsgiref/validate.py	295	358	check_environ	check_environ(environ)	modelled	wsgiref-validate-checks	
+Lib/wsgiref/validate.py	360	364	check_input	check_input(wsgi_input)	modelled	wsgiref-validate-checks	
+Lib/wsgiref/validate.py	366	370	check_errors	check_errors(wsgi_errors)	modelled	wsgiref-validate-checks	
+Lib/wsgiref/validate.py	372	384	check_status	check_status(status)	modelled	wsgiref-validate-checks	
+Lib/wsgiref/validate.py	386	409	check_headers	check_headers(headers)	modelled	wsgiref-validate-checks	
+Lib/wsgiref/validate.py	411	425	check_content_type	check_content_type(status, headers)	modelled	wsgiref-validate-checks	
+Lib/wsgiref/validate.py	427	429	check_exc_info	check_exc_info(exc_info)	modelled	wsgiref-validate-checks	
+Lib/wsgiref/validate.py	432	438	check_iterator	check_iterator(iterator)	modelled	wsgiref-validate-checks	

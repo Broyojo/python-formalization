@@ -1,0 +1,10 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/wsgiref/util.py	14	FileWrapper.__init__	FAITHFUL	yes	yes	yes	both attributes in order, default 8192, close taken only when it is there; a default of 4096 or an own close method fails
+Lib/wsgiref/util.py	20	FileWrapper.__iter__	FAITHFUL	yes	yes	yes	easy body: self itself, nothing looked at; own conjunct
+Lib/wsgiref/util.py	23	FileWrapper.__next__	FAITHFUL	yes	yes	yes	read looked up before blksize, truth of the data ends it, StopIteration without a text; read() without size or "is None" fails
+Lib/wsgiref/util.py	29	guess_scheme	FAITHFUL	yes	yes	yes	the three values are in the law, compared by ==, get and no []; a truth test or lower() fails
+Lib/wsgiref/util.py	37	application_uri	FAITHFUL	yes	yes	yes	each reading, both ports for their schemes, latin1 and the "/" for a false SCRIPT_NAME, order and TypeErrors of + and +=; ports swapped or SERVER_NAME first fails
+Lib/wsgiref/util.py	57	request_uri	FAITHFUL	yes	yes	yes	safe "/;=," and latin1, first character cut only for a false SCRIPT_NAME, query with ? and the default True; default safe or a query added always fails
+Lib/wsgiref/util.py	70	shift_path_info	FAITHFUL	yes	yes	yes	pieces by the split relation, empty and "." only out of the middle, both items set, "." gives None; 44 pairs of PATH_INFO and SCRIPT_NAME run on 3.15.2 fit the law read with the real normpath; a filter of the last piece fails
+Lib/wsgiref/util.py	111	setup_testing_defaults	FAITHFUL	yes	yes	yes	each key, value and the order; both names absent for SCRIPT_NAME and PATH_INFO; port by the scheme read back; wsgi.multithread 1 or [] = for setdefault fails
+Lib/wsgiref/util.py	157	is_hop_by_hop	HOLLOW	yes	no	yes	known difference: when lower() gives a set, whose hash() raises TypeError, the law gives TypeError "cannot use 'set' as a set element"; set.__contains__ takes a set as a frozenset and gives False (checked on 3.15.2). A function that hashes the answer itself passes. Except a set from noSetX, or write it as a limit; the eight names are fixed

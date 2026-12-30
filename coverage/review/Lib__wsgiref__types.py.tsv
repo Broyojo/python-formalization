@@ -1,0 +1,11 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/wsgiref/types.py	21	StartResponse.__call__	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct
+Lib/wsgiref/types.py	35	InputStream.read	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct
+Lib/wsgiref/types.py	36	InputStream.readline	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct
+Lib/wsgiref/types.py	37	InputStream.readlines	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct
+Lib/wsgiref/types.py	38	InputStream.__iter__	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct
+Lib/wsgiref/types.py	42	ErrorStream.flush	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct
+Lib/wsgiref/types.py	43	ErrorStream.write	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct
+Lib/wsgiref/types.py	44	ErrorStream.writelines	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct
+Lib/wsgiref/types.py	47	_Readable.read	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct
+Lib/wsgiref/types.py	52	FileWrapper.__call__	FAITHFUL	yes	yes	yes	constant body: None for its own arguments, also in the short call, nothing looked at, no state changed; own conjunct

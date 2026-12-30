@@ -1,0 +1,12 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/wsgiref/simple_server.py	31	ServerHandler.close	FAITHFUL	yes	yes	yes	log_request with the status up to the first blank and bytes_sent, SimpleHandler.close(self) also after an error, whose exception goes on; no finally or the whole status fails
+Lib/wsgiref/simple_server.py	47	WSGIServer.server_bind	FAITHFUL	yes	yes	yes	HTTPServer.server_bind(self), then self.setup_environ() by self; the other order fails
+Lib/wsgiref/simple_server.py	52	WSGIServer.setup_environ	FAITHFUL	yes	yes	yes	new dict set on self before its six items, str() of the port; the port as a number or the dict set last fails
+Lib/wsgiref/simple_server.py	62	WSGIServer.get_app	FAITHFUL	yes	yes	yes	easy body: self.application, own conjunct
+Lib/wsgiref/simple_server.py	65	WSGIServer.set_app	FAITHFUL	yes	yes	yes	easy body: self.application is the argument, None; own conjunct
+Lib/wsgiref/simple_server.py	74	WSGIRequestHandler.get_environ	FAITHFUL	yes	yes	yes	copy, cut at the first ?, unquote with iso-8859-1, address item 0, both sources of CONTENT_TYPE, headers in env passed over, repeated ones joined with ","; rsplit, ", " or the last header winning fails
+Lib/wsgiref/simple_server.py	107	WSGIRequestHandler.get_stderr	FAITHFUL	yes	yes	yes	easy body: sys.stderr read at the call, self not looked at
+Lib/wsgiref/simple_server.py	110	WSGIRequestHandler.handle	FAITHFUL	yes	yes	yes	readline(65537), more than 65536 gives three empty texts and send_error(414), parse_request, the four arguments with multithread=False, request_handler before run; >= or no return fails
+Lib/wsgiref/simple_server.py	133	demo_app	HOLLOW	yes	no	yes	known difference in the common case: getvalue() gives a str, and Meth on a text is readP, which gives AttributeError "'str' object has no attribute 'encode'"; CPython gives [b"Hello world!..."]. A function that always fails there passes, and the right one does not. The difftest hides it: its getvalue() gives only an object or None. State encode("utf-8") of a text by Encode, with its UnicodeEncodeError, and give texts in the test
+Lib/wsgiref/simple_server.py	145	make_server	FAITHFUL	yes	yes	yes	both defaults in the law, the pair (host, port), set_app(app), the server as the answer; HTTPServer as default or no set_app fails
+Lib/wsgiref/simple_server.py	154	__getattr__	FAITHFUL	yes	yes	yes	== "__version__", _deprecated with remove=(3, 20), "0.2", else the AttributeError with repr of the name; no warning or "0.3" fails

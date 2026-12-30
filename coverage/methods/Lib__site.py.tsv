@@ -1,45 +1,45 @@
 file	line	endline	name	signature	status	entry	note
-Lib/site.py	69	71	_trace	_trace(message, exc=None)	todo	site-messages	awaiting re-review
-Lib/site.py	74	80	_print_error	_print_error(message, exc=None)	todo	site-messages	awaiting re-review
-Lib/site.py	83	84	_warn	_warn(*args, **kwargs)	todo	site-messages	awaiting re-review
-Lib/site.py	87	94	_warn_future_us	_warn_future_us(message, remove)	todo	site-messages	awaiting re-review
-Lib/site.py	97	103	makepath	makepath(*paths)	todo	site-messages	awaiting re-review
+Lib/site.py	69	71	_trace	_trace(message, exc=None)	modelled	site-messages	
+Lib/site.py	74	80	_print_error	_print_error(message, exc=None)	modelled	site-messages	
+Lib/site.py	83	84	_warn	_warn(*args, **kwargs)	modelled	site-messages	
+Lib/site.py	87	94	_warn_future_us	_warn_future_us(message, remove)	todo		withdrawn: known difference: sys.version_info (3, 15), a tuple whose first two members are ints as the limit says, is NOT THE SHAPE in the law; CPython gives None, and IndexError 'tuple index out of range' for (3, 20) with remove (3, 20) (run). Also _version[3] that is an object is not asked for its != (run: it is). A function that refuses each tuple with fewer than 4 members passes. Read member 3 only when the first two are equal, with the IndexError and a != that is asked, or limit version_info to five members with a text at place 3; entries were site-messages
+Lib/site.py	97	103	makepath	makepath(*paths)	modelled	site-messages	
 Lib/site.py	106	122	abs_paths	abs_paths()	todo		changed-in-3.15:
 Lib/site.py	125	141	removeduppaths	removeduppaths()	todo		
 Lib/site.py	144	154	_init_pathinfo	_init_pathinfo()	todo		
 Lib/site.py	180	228	_read_pthstart_file	_read_pthstart_file(sitedir, name, suffix)	todo		changed-in-3.15: new function
-Lib/site.py	259	288	StartupState.__init__	__init__(self, known_paths=None)	todo	site-startup-state	awaiting re-review
-Lib/site.py	290	305	StartupState.addsitedir	addsitedir(self, sitedir)	todo	site-startup-state	awaiting re-review
-Lib/site.py	307	317	StartupState.addusersitepackages	addusersitepackages(self)	todo	site-startup-state	awaiting re-review
-Lib/site.py	319	329	StartupState.addsitepackages	addsitepackages(self, prefixes=None)	todo	site-startup-state	awaiting re-review
+Lib/site.py	259	288	StartupState.__init__	__init__(self, known_paths=None)	modelled	site-startup-state	
+Lib/site.py	290	305	StartupState.addsitedir	addsitedir(self, sitedir)	modelled	site-startup-state	
+Lib/site.py	307	317	StartupState.addusersitepackages	addusersitepackages(self)	modelled	site-startup-state	
+Lib/site.py	319	329	StartupState.addsitepackages	addsitepackages(self, prefixes=None)	modelled	site-startup-state	
 Lib/site.py	331	365	StartupState._addsitedir	_addsitedir(self, sitedir, *, process_known_sitedirs)	todo		changed-in-3.15: new function
 Lib/site.py	367	389	StartupState._record_sitedir	_record_sitedir(self, sitedir, *, process_known_sitedirs=True)	todo		changed-in-3.15: new function
 Lib/site.py	391	440	StartupState._read_pth_file	_read_pth_file(self, sitedir, name)	todo		changed-in-3.15: new function
 Lib/site.py	442	461	StartupState._read_start_file	_read_start_file(self, sitedir, name)	todo		changed-in-3.15: new function
-Lib/site.py	463	473	StartupState.process	process(self)	todo	site-startup-state	awaiting re-review
+Lib/site.py	463	473	StartupState.process	process(self)	modelled	site-startup-state	
 Lib/site.py	475	500	StartupState._extend_syspath	_extend_syspath(self)	todo		changed-in-3.15: new function
 Lib/site.py	502	544	StartupState._exec_imports	_exec_imports(self)	todo		changed-in-3.15: new function
 Lib/site.py	546	577	StartupState._execute_start_entrypoints	_execute_start_entrypoints(self)	todo		changed-in-3.15: new function
-Lib/site.py	580	592	addpackage	addpackage(sitedir, name, known_paths)	todo	site-startup-state	awaiting re-review
-Lib/site.py	595	612	addsitedir	addsitedir(sitedir, known_paths=None)	todo	site-startup-state	awaiting re-review
-Lib/site.py	615	637	check_enableusersite	check_enableusersite()	todo	site-directories	awaiting re-review
-Lib/site.py	647	648	_get_implementation	_get_implementation()	todo	site-directories	awaiting re-review
-Lib/site.py	651	671	_getuserbase	_getuserbase()	todo	site-directories	awaiting re-review
-Lib/site.py	675	691	_get_path	_get_path(userbase)	todo	site-directories	awaiting re-review
-Lib/site.py	694	704	getuserbase	getuserbase()	todo	site-directories	awaiting re-review
-Lib/site.py	707	722	getusersitepackages	getusersitepackages()	todo	site-directories	awaiting re-review
-Lib/site.py	725	735	addusersitepackages	addusersitepackages(known_paths)	todo	site-startup-state	awaiting re-review
-Lib/site.py	738	775	getsitepackages	getsitepackages(prefixes=None)	todo	site-directories	awaiting re-review
-Lib/site.py	778	788	addsitepackages	addsitepackages(known_paths, prefixes=None)	todo	site-startup-state	awaiting re-review
-Lib/site.py	791	804	setquit	setquit()	todo	site-builtins	awaiting re-review
-Lib/site.py	807	826	setcopyright	setcopyright()	todo	site-builtins	awaiting re-review
-Lib/site.py	829	830	sethelper	sethelper()	todo	site-builtins	awaiting re-review
-Lib/site.py	833	843	gethistoryfile	gethistoryfile()	todo	site-builtins	awaiting re-review
-Lib/site.py	846	850	enablerlcompleter	enablerlcompleter()	todo	site-builtins	awaiting re-review
+Lib/site.py	580	592	addpackage	addpackage(sitedir, name, known_paths)	modelled	site-startup-state	
+Lib/site.py	595	612	addsitedir	addsitedir(sitedir, known_paths=None)	modelled	site-startup-state	
+Lib/site.py	615	637	check_enableusersite	check_enableusersite()	modelled	site-directories	
+Lib/site.py	647	648	_get_implementation	_get_implementation()	modelled	site-directories	
+Lib/site.py	651	671	_getuserbase	_getuserbase()	modelled	site-directories	
+Lib/site.py	675	691	_get_path	_get_path(userbase)	modelled	site-directories	
+Lib/site.py	694	704	getuserbase	getuserbase()	modelled	site-directories	
+Lib/site.py	707	722	getusersitepackages	getusersitepackages()	modelled	site-directories	
+Lib/site.py	725	735	addusersitepackages	addusersitepackages(known_paths)	modelled	site-startup-state	
+Lib/site.py	738	775	getsitepackages	getsitepackages(prefixes=None)	modelled	site-directories	
+Lib/site.py	778	788	addsitepackages	addsitepackages(known_paths, prefixes=None)	modelled	site-startup-state	
+Lib/site.py	791	804	setquit	setquit()	modelled	site-builtins	
+Lib/site.py	807	826	setcopyright	setcopyright()	todo		withdrawn: known difference: without a directory the law gives _Printer one object for files and dirs: both are newV s 0 [] (Licence, Wh/Site.lean), one moment, one number, so one new list by the frame's own words; CPython has two lists (run: files is dirs is False) and the entry says 'two new lists'. l = []; _Printer('license', url, l, l) passes. Number the second list 1 (newM 1, as in Ut/UtilLists.lean) and let the difftest number them too (it writes 0 for both); entries were site-builtins
+Lib/site.py	829	830	sethelper	sethelper()	modelled	site-builtins	
+Lib/site.py	833	843	gethistoryfile	gethistoryfile()	modelled	site-builtins	
+Lib/site.py	846	850	enablerlcompleter	enablerlcompleter()	modelled	site-builtins	
 Lib/site.py	853	953	register_readline	register_readline()	todo		changed-in-3.15:
-Lib/site.py	956	961	venv	venv(known_paths)	todo	site-startup-state	awaiting re-review
+Lib/site.py	956	961	venv	venv(known_paths)	modelled	site-startup-state	
 Lib/site.py	964	1019	_venv	_venv(state)	todo		changed-in-3.15: new function
-Lib/site.py	1022	1039	execsitecustomize	execsitecustomize()	todo	site-builtins	awaiting re-review
-Lib/site.py	1042	1059	execusercustomize	execusercustomize()	todo	site-builtins	awaiting re-review
+Lib/site.py	1022	1039	execsitecustomize	execsitecustomize()	todo		withdrawn: sys.exc_info() is a call without arguments whose answer the world makes up (Reported, Wh/Site.lean), so with a true verbose the law does not say that the exception that was handled is reported (AGENTS.md: class and text of it must stand with the call). A function that calls sys.excepthook(*sys.exc_info()) behind the except clause, where it is (None, None, None), or inside another handler passes; run: CPython hands on the ImportError itself. Give the call handling e (Pdb/Out.lean) or excInfo e (Ut/Parts.lean); the same for exc.name, which does not say of which exception; entries were site-builtins
+Lib/site.py	1042	1059	execusercustomize	execusercustomize()	todo		withdrawn: sys.exc_info() is a call without arguments whose answer the world makes up (Reported, Wh/Site.lean), so with a true verbose the law does not say that the exception that was handled is reported (AGENTS.md: class and text of it must stand with the call). A function that calls sys.excepthook(*sys.exc_info()) behind the except clause, where it is (None, None, None), or inside another handler passes; run: CPython hands on the ImportError itself. Give the call handling e (Pdb/Out.lean) or excInfo e (Ut/Parts.lean); the same for exc.name, which does not say of which exception; entries were site-builtins
 Lib/site.py	1062	1097	main	main()	todo		changed-in-3.15: candidates:calstat-calendar-main-checks,calstat-calendar-main-month-output
 Lib/site.py	1104	1156	_script	_script()	todo		

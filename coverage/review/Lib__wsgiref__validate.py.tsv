@@ -1,0 +1,32 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/wsgiref/validate.py	126	assert_	FAITHFUL	yes	yes	yes	truth of cond, AssertionError made of all args and raised, None else; the args dropped or "is True" fails
+Lib/wsgiref/validate.py	130	check_string_type	FAITHFUL	yes	yes	yes	exact type str, the value itself, repr before the title, the text; isinstance or a swapped order fails
+Lib/wsgiref/validate.py	136	validator	FAITHFUL	yes	yes	yes	lint_app and start_response_wrapper have a conjunct each: counts and texts, no keywords, order of checks, both wrappers put in environ, None and False refused, the shared list; the flag set after start_response() or args[:2] passed on fails
+Lib/wsgiref/validate.py	193	InputWrapper.__init__	FAITHFUL	yes	yes	yes	easy body: self.input, None; own conjunct with its own name
+Lib/wsgiref/validate.py	196	InputWrapper.read	FAITHFUL	yes	yes	yes	exactly one argument, passed on, exact type bytes, the same object back, AssertionError without a text; no argument allowed fails
+Lib/wsgiref/validate.py	202	InputWrapper.readline	FAITHFUL	yes	yes	yes	none or one argument, else as read, own method name; the rule of read fails it
+Lib/wsgiref/validate.py	208	InputWrapper.readlines	FAITHFUL	yes	yes	yes	type list and each member bytes, the list itself as the answer; only the first line checked or a copy fails
+Lib/wsgiref/validate.py	216	InputWrapper.__iter__	FAITHFUL	yes	yes	yes	self.readline() for each next(), end at a false line and for good, RuntimeError for StopIteration, for each number of the call; iter(self.input) or a look-up once fails
+Lib/wsgiref/validate.py	220	InputWrapper.close	FAITHFUL	yes	yes	yes	constant body: AssertionError with its own text
+Lib/wsgiref/validate.py	225	ErrorWrapper.__init__	FAITHFUL	yes	yes	yes	easy body: self.errors, None; own conjunct
+Lib/wsgiref/validate.py	228	ErrorWrapper.write	FAITHFUL	yes	yes	yes	exact type str, self.errors.write(s), None; the answer of write given back or bytes allowed fails
+Lib/wsgiref/validate.py	232	ErrorWrapper.flush	FAITHFUL	yes	yes	yes	self.errors.flush(), None, exceptions go on
+Lib/wsgiref/validate.py	235	ErrorWrapper.writelines	HOLLOW	yes	no	yes	known difference: a list as seq is read once (IterLeft gives its members), so a line that self.write() appends to seq meanwhile is not written; CPython writes it (["a"] with an errors.write that appends twice writes three lines on 3.15.2). A function that loops over list(seq) passes, against "read one at a time". Write the limit that a list or dict seq does not change, or keep its members in the state
+Lib/wsgiref/validate.py	239	ErrorWrapper.close	FAITHFUL	yes	yes	yes	constant body: AssertionError with its own text, not that of InputWrapper
+Lib/wsgiref/validate.py	244	WriteWrapper.__init__	FAITHFUL	yes	yes	yes	easy body: self.writer, None; own conjunct
+Lib/wsgiref/validate.py	247	WriteWrapper.__call__	FAITHFUL	yes	yes	yes	exact type bytes, self.writer(s), None; str allowed or the answer given back fails
+Lib/wsgiref/validate.py	253	PartialIteratorWrapper.__init__	FAITHFUL	yes	yes	yes	easy body: self.iterator, None; own conjunct
+Lib/wsgiref/validate.py	256	PartialIteratorWrapper.__iter__	FAITHFUL	yes	yes	yes	IteratorWrapper(self.iterator, None); another second argument or self fails
+Lib/wsgiref/validate.py	262	IteratorWrapper.__init__	FAITHFUL	yes	yes	yes	original first, iter() with its TypeError, then closed False and the check; closed set before iter() fails
+Lib/wsgiref/validate.py	268	IteratorWrapper.__iter__	FAITHFUL	yes	yes	yes	easy body: self itself
+Lib/wsgiref/validate.py	271	IteratorWrapper.__next__	FAITHFUL	yes	yes	yes	closed, next(), type bytes, then the start_response check, once only, with the three texts; the check before next() or not reset fails
+Lib/wsgiref/validate.py	283	IteratorWrapper.close	FAITHFUL	yes	yes	yes	closed True first, close() of the original iterator and not of the iter() of it, only when there; None
+Lib/wsgiref/validate.py	288	IteratorWrapper.__del__	FAITHFUL	yes	yes	yes	closed read twice, the text to sys.stderr before the AssertionError; no write or no error fails
+Lib/wsgiref/validate.py	295	check_environ	FAITHFUL	yes	yes	yes	each key in its order, KeyErrors of messages made first, % with a tuple as the scheme, both warnings with text and class; ten changed environs and three missing keys checked on 3.15.2
+Lib/wsgiref/validate.py	360	check_input	FAITHFUL	yes	yes	yes	four names in order, repr for each, the text; own conjunct, the names of check_errors fail
+Lib/wsgiref/validate.py	366	check_errors	FAITHFUL	yes	yes	yes	three names in order, repr for each, the text; own conjunct
+Lib/wsgiref/validate.py	372	check_status	FAITHFUL	yes	yes	yes	first word, three characters, int() >= 100, warning for a fourth character that is no blank; "099 x", "-10 x" and "20" checked; >100 or no warning fails
+Lib/wsgiref/validate.py	386	check_headers	FAITHFUL	yes	yes	yes	list and tuple exactly, two members, status, \n and :, the pattern as a predicate, last character, first low character, each with its text; the order of two checks swapped fails
+Lib/wsgiref/validate.py	411	check_content_type	FAITHFUL	yes	yes	yes	ends at the first Content-Type, 204 and 304, both texts, % with a tuple of 0, 1, 2 headers checked on 3.15.2; 200 for 304 or a search behind the first fails
+Lib/wsgiref/validate.py	427	check_exc_info	FAITHFUL	yes	yes	yes	None or exactly tuple, repr made in each case, the text with the type; a list allowed fails
+Lib/wsgiref/validate.py	432	check_iterator	FAITHFUL	yes	yes	yes	str and bytes with subclasses by isinstance, bytearray allowed, the text; an exact type test fails

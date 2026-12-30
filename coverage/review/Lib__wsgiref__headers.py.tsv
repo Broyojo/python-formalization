@@ -1,0 +1,19 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/wsgiref/headers.py	18	_formatparam	FAITHFUL	yes	yes	yes	None and len 0 give param; quote is asked before the 13 special characters, which are in the law; \ then " replaced by an inductive relation; both defaults; without the first replace or with quote=0 it fails
+Lib/wsgiref/headers.py	36	Headers.__init__	FAITHFUL	yes	yes	yes	type list exactly, the same list kept, set before the pairs are checked, name=True then name=False for each pair, new list in the short call; a copy or a check before the setting fails
+Lib/wsgiref/headers.py	46	Headers._convert_string_type	FAITHFUL	yes	yes	yes	exact type str, under 32 or 127 with the tab only for values, both texts; checked on 3.15.2 for tab, 0x7f, 0x80 and a subclass of str
+Lib/wsgiref/headers.py	56	Headers.__len__	FAITHFUL	yes	yes	yes	len(self._headers), duplicates counted, own conjunct; len of keys() or of a set of names fails
+Lib/wsgiref/headers.py	60	Headers.__setitem__	FAITHFUL	yes	yes	yes	del self[name] first, append looked up before both conversions, name then value; replacing in place or converting before the deletion fails
+Lib/wsgiref/headers.py	66	Headers.__delitem__	FAITHFUL	yes	yes	yes	lower case, != for each kv[0], _headers read again and its slice filled with a new list; self._headers = [...] or a KeyError fails; tuple, text and None as _headers checked on 3.15.2
+Lib/wsgiref/headers.py	74	Headers.__getitem__	FAITHFUL	yes	yes	yes	self.get(name) by the look-up of self, one argument, the answer as it is; get_all or a KeyError fails
+Lib/wsgiref/headers.py	85	Headers.__contains__	FAITHFUL	yes	yes	yes	is not None and no truth, so an empty value is there; bool(self.get(name)) fails
+Lib/wsgiref/headers.py	90	Headers.get_all	FAITHFUL	yes	yes	yes	look-up before lower(), kv[0].lower()==name in turn, kv[1], new list; unpacking of kv or == without lower() fails; errors of (), None, "ab" checked on 3.15.2
+Lib/wsgiref/headers.py	102	Headers.get	FAITHFUL	yes	yes	yes	first match ends the search, unpacking before the comparison, default None in the law; last match or a check of later headers fails
+Lib/wsgiref/headers.py	111	Headers.keys	FAITHFUL	yes	yes	yes	first members, repeated ones kept, new list, ValueError of a header that is no pair; own conjunct, values() fails it
+Lib/wsgiref/headers.py	121	Headers.values	FAITHFUL	yes	yes	yes	second members, repeated ones kept, new list; own conjunct, keys() fails it
+Lib/wsgiref/headers.py	131	Headers.items	FAITHFUL	yes	yes	yes	slice of all as a new list for a list; self._headers itself or a list of new tuples fails
+Lib/wsgiref/headers.py	141	Headers.__repr__	HOLLOW	yes	no	yes	known difference: self None, a number or a text is in the law (o is any V) and gives "'NoneType' object has no attribute '__class__'"; CPython reads __class__ and gives "... has no attribute '_headers'" (checked for None, 5, "x"). A function with the first text passes. readP is only for names that these values do not have: give __class__ of a plain self, or say that self is an object
+Lib/wsgiref/headers.py	144	Headers.__str__	FAITHFUL	yes	yes	yes	": " between, CR LF behind each and one more; % takes a tuple apart: the four errors (0, 1, 3 members, no tuple) agree with 3.15.2; LF or no last CR LF fails
+Lib/wsgiref/headers.py	149	Headers.__bytes__	FAITHFUL	yes	yes	yes	str(self) in latin-1 with its UnicodeEncodeError; utf-8 or errors="replace" fails
+Lib/wsgiref/headers.py	152	Headers.setdefault	FAITHFUL	yes	yes	yes	only None counts as missing, append and the given value as the answer; "if not result" or the converted value as the answer fails
+Lib/wsgiref/headers.py	165	Headers.add_header	FAITHFUL	yes	yes	yes	order of the conversions, None gives the name alone, _ to -, _formatparam without quote, "; " and the TypeError of join; no removal of older headers; , for ; or _ kept fails

@@ -1,11 +1,11 @@
 file	line	endline	name	signature	status	entry	note
-Lib/wsgiref/types.py	21	27	StartResponse.__call__	__call__(self, status: str, headers: list[tuple[str, str]], exc_info: _OptExcInfo | None=..., /)	todo	wsgiref-types	awaiting re-review
-Lib/wsgiref/types.py	35	35	InputStream.read	read(self, size: int=..., /)	todo	wsgiref-types	awaiting re-review
-Lib/wsgiref/types.py	36	36	InputStream.readline	readline(self, size: int=..., /)	todo	wsgiref-types	awaiting re-review
-Lib/wsgiref/types.py	37	37	InputStream.readlines	readlines(self, hint: int=..., /)	todo	wsgiref-types	awaiting re-review
-Lib/wsgiref/types.py	38	38	InputStream.__iter__	__iter__(self)	todo	wsgiref-types	awaiting re-review
-Lib/wsgiref/types.py	42	42	ErrorStream.flush	flush(self)	todo	wsgiref-types	awaiting re-review
-Lib/wsgiref/types.py	43	43	ErrorStream.write	write(self, s: str, /)	todo	wsgiref-types	awaiting re-review
-Lib/wsgiref/types.py	44	44	ErrorStream.writelines	writelines(self, seq: list[str], /)	todo	wsgiref-types	awaiting re-review
-Lib/wsgiref/types.py	47	47	_Readable.read	read(self, size: int=..., /)	todo	wsgiref-types	awaiting re-review
-Lib/wsgiref/types.py	52	54	FileWrapper.__call__	__call__(self, file: _Readable, block_size: int=..., /)	todo	wsgiref-types	awaiting re-review
+Lib/wsgiref/types.py	21	27	StartResponse.__call__	__call__(self, status: str, headers: list[tuple[str, str]], exc_info: _OptExcInfo | None=..., /)	modelled	wsgiref-types	
+Lib/wsgiref/types.py	35	35	InputStream.read	read(self, size: int=..., /)	modelled	wsgiref-types	
+Lib/wsgiref/types.py	36	36	InputStream.readline	readline(self, size: int=..., /)	modelled	wsgiref-types	
+Lib/wsgiref/types.py	37	37	InputStream.readlines	readlines(self, hint: int=..., /)	modelled	wsgiref-types	
+Lib/wsgiref/types.py	38	38	InputStream.__iter__	__iter__(self)	modelled	wsgiref-types	
+Lib/wsgiref/types.py	42	42	ErrorStream.flush	flush(self)	modelled	wsgiref-types	
+Lib/wsgiref/types.py	43	43	ErrorStream.write	write(self, s: str, /)	modelled	wsgiref-types	
+Lib/wsgiref/types.py	44	44	ErrorStream.writelines	writelines(self, seq: list[str], /)	modelled	wsgiref-types	
+Lib/wsgiref/types.py	47	47	_Readable.read	read(self, size: int=..., /)	modelled	wsgiref-types	
+Lib/wsgiref/types.py	52	54	FileWrapper.__call__	__call__(self, file: _Readable, block_size: int=..., /)	modelled	wsgiref-types	

@@ -1,12 +1,12 @@
 file	line	endline	name	signature	status	entry	note
-Lib/wsgiref/simple_server.py	31	37	ServerHandler.close	close(self)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	47	50	WSGIServer.server_bind	server_bind(self)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	52	60	WSGIServer.setup_environ	setup_environ(self)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	62	63	WSGIServer.get_app	get_app(self)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	65	66	WSGIServer.set_app	set_app(self, application)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	74	105	WSGIRequestHandler.get_environ	get_environ(self)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	107	108	WSGIRequestHandler.get_stderr	get_stderr(self)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	110	129	WSGIRequestHandler.handle	handle(self)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	133	142	demo_app	demo_app(environ, start_response)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	145	151	make_server	make_server(host, port, app, server_class=WSGIServer, handler_class=WSGIRequestHandler)	todo	wsgiref-simple-server	awaiting re-review
-Lib/wsgiref/simple_server.py	154	160	__getattr__	__getattr__(name)	todo	wsgiref-simple-server	awaiting re-review
+Lib/wsgiref/simple_server.py	31	37	ServerHandler.close	close(self)	modelled	wsgiref-simple-server	
+Lib/wsgiref/simple_server.py	47	50	WSGIServer.server_bind	server_bind(self)	modelled	wsgiref-simple-server	
+Lib/wsgiref/simple_server.py	52	60	WSGIServer.setup_environ	setup_environ(self)	modelled	wsgiref-simple-server	
+Lib/wsgiref/simple_server.py	62	63	WSGIServer.get_app	get_app(self)	modelled	wsgiref-simple-server	
+Lib/wsgiref/simple_server.py	65	66	WSGIServer.set_app	set_app(self, application)	modelled	wsgiref-simple-server	
+Lib/wsgiref/simple_server.py	74	105	WSGIRequestHandler.get_environ	get_environ(self)	modelled	wsgiref-simple-server	
+Lib/wsgiref/simple_server.py	107	108	WSGIRequestHandler.get_stderr	get_stderr(self)	modelled	wsgiref-simple-server	
+Lib/wsgiref/simple_server.py	110	129	WSGIRequestHandler.handle	handle(self)	modelled	wsgiref-simple-server	
+Lib/wsgiref/simple_server.py	133	142	demo_app	demo_app(environ, start_response)	todo		withdrawn: known difference in the common case: getvalue() gives a str, and Meth on a text is readP, which gives AttributeError "'str' object has no attribute 'encode'"; CPython gives [b"Hello world!..."]. A function that always fails there passes, and the right one does not. The difftest hides it: its getvalue() gives only an object or None. State encode("utf-8") of a text by Encode, with its UnicodeEncodeError, and give texts in the test; entries were wsgiref-simple-server
+Lib/wsgiref/simple_server.py	145	151	make_server	make_server(host, port, app, server_class=WSGIServer, handler_class=WSGIRequestHandler)	modelled	wsgiref-simple-server	
+Lib/wsgiref/simple_server.py	154	160	__getattr__	__getattr__(name)	modelled	wsgiref-simple-server	
