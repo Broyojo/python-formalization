@@ -1,0 +1,59 @@
+id: textlibs-mppool-map-stopiteration
+title: "Pool.map() and Pool.starmap() lose results, shift the others or give None when the function raises StopIteration"
+priority: P2
+kind: wrong-result
+module: textlibs
+status: new
+files: [Lib/multiprocessing/pool.py]
+functions: [mapstar, starmapstar, "MapResult._set"]
+summary: |
+  A StopIteration that leaves the function of Pool.map() is not raised by get(). It ends the chunk without a word: the results of the rest of the chunk are missing, so the answer is shorter and the later results stand at wrong places (which ones depends on the order in which the chunks end), or None stands in place of results that were never computed. The same holds for starmap(), their _async forms, and for imap() and imap_unordered() with a chunksize above 1.
+likelihood: |
+  Low to medium. next(it) on an iterator that is empty is a common slip (PEP 479 was made for this kind of error), and then the wrong answer is silent. Any function that calls next() without a default can do it, also in a library.
+maybe_intended: |
+  Hardly. list(map(f, x)) of the builtin map also stops early, and the documentation calls Pool.map "a parallel equivalent of the map() built-in function". But the builtin gives the results before the first StopIteration, and not a list with holes that depends on the chunk size, and ProcessPoolExecutor.map() raises RuntimeError.
+reproducer: |
+  import os
+  from multiprocessing.pool import ThreadPool
+
+  def f(x):
+      if x == 1:
+          next(iter(()))
+      return x
+
+  def g(x, y):
+      return f(x)
+
+  def run(call):
+      try:
+          return call()
+      except BaseException as e:
+          return type(e).__name__
+
+  pool = ThreadPool(1)
+  a = run(lambda: pool.map(f, range(8), chunksize=2))
+  b = run(lambda: pool.map(f, range(8), chunksize=4))
+  c = run(lambda: pool.starmap(g, [(i, 0) for i in range(8)], chunksize=1))
+  pool.terminate()
+  print(a, b, c, sep="\n")
+  if None in a and None in b and None in c:
+      print("REPRODUCED textlibs-mppool-map-stopiteration")
+expected: |
+  StopIteration from map() and starmap(), as every other exception of the function
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14, REPRODUCED on each:
+  [0, None, 2, 3, 4, 5, 6, 7]
+  [0, None, None, None, 4, 5, 6, 7]
+  [0, None, 2, 3, 4, 5, 6, 7]
+  With two workers the first line was also [0, 2, 3, 4, 5, 6, 7]: the answer depends on which chunk is ready first, because the short list
+  makes _value shorter before the other slices are assigned. mapstar is the same on main of 2026-12-30.
+promised_by: |
+  Doc/library/multiprocessing.rst, AsyncResult.get: "If the remote call raised an exception then that exception will be reraised by get()."
+cause: |
+  Lib/multiprocessing/pool.py:47-51: mapstar is list(map(*args)) and starmapstar is list(itertools.starmap(args[0], args[1])); list() takes a StopIteration of the function for the end. MapResult._set then puts the short list into a slice of _value.
+possible_fix: |
+  A list comprehension, which does not catch StopIteration: `func, batch = args; return [func(x) for x in batch]`, and `func(*x)` in starmapstar.
+duplicates:
+  issues: []
+  related: [72882, 72885, 158675]
+  queries: ["multiprocessing Pool map StopIteration", "Pool.map StopIteration results missing", "mapstar StopIteration", "multiprocessing Pool.map wrong results None", "multiprocessing pool worker StopIteration", "all unquoted, with --include-prs, open and closed"]
