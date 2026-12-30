@@ -193,6 +193,8 @@ theorem reduceDescriptor_wrong3 : ¬Law ReduceDescriptorAt reduceMethod := refut
 theorem reducePartial_wrong1 : ¬Law ReducePartialAt (fun p => do let _ ← reducePartial p; return V.list [cls "_rebuild_partial", V.list [.obj 8, V.list [.int 1], .none]]) := refutedBy reducePartial_iff me1 rmW
 theorem reducePartial_wrong2 : ¬Law ReducePartialAt (fun a => seeA "keywords" (.ok .none) (reducePartial a)) := refutedBy reducePartial_iff me1 (rmW (k := o 3))
 theorem reducePartial_wrong3 : ¬Law ReducePartialAt (fun p => do let v ← reducePartial p; return V.list [cls "functools.partial", nthV (v.members.getD []) 1]) := refutedBy reducePartial_iff me1 rmW
+/-- One dict {} for all calls -/
+theorem reducePartial_wrong4 : ¬Law ReducePartialAt (fun p => do let _ ← reducePartial p; return V.list [cls "_rebuild_partial", V.list [.obj 8, V.list [.int 1], V.dict .nil]]) := refutedBy reducePartial_iff me1 rmW
 def rpA : V × V × V := (.obj 8, V.list [.int 1], .dict (V.list [V.list [st "a", .int 2]]))
 theorem rebuildPartial_wrong1 : ¬Law RebuildPartialAt (fun a => rebuildPartial (a.1, a.2.1, .dict .nil)) := refutedBy rebuildPartial_iff rpA rmW
 theorem rebuildPartial_wrong2 : ¬Law RebuildPartialAt (fun a => rebuildPartial (a.1, V.list [a.2.1], a.2.2)) := refutedBy rebuildPartial_iff rpA rmW

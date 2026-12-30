@@ -17,7 +17,7 @@ Lib/multiprocessing/reduction.py	191	200	DupFd	DupFd(fd)	modelled	mpreduction-fd
 Lib/multiprocessing/reduction.py	206	210	_reduce_method	_reduce_method(m)	modelled	mpreduction-reduce	
 Lib/multiprocessing/reduction.py	212	213	_C.f	f(self)	modelled	mpreduction-reduce	
 Lib/multiprocessing/reduction.py	217	218	_reduce_method_descriptor	_reduce_method_descriptor(m)	modelled	mpreduction-reduce	
-Lib/multiprocessing/reduction.py	223	224	_reduce_partial	_reduce_partial(p)	todo		withdrawn: For functools.partial(f) CPython gives a new {}; the law gives an unmarked V.dict .nil, which utFrame reads as shared or there before, so a function with one shared {} passes.; entries were mpreduction-reduce
+Lib/multiprocessing/reduction.py	223	224	_reduce_partial	_reduce_partial(p)	todo	mpreduction-reduce	awaiting re-review: the {} is a new dict of each call, in mirror, law, English and difftest; the wrong function with one shared {} is refuted
 Lib/multiprocessing/reduction.py	225	226	_rebuild_partial	_rebuild_partial(func, args, keywords)	modelled	mpreduction-reduce	
 Lib/multiprocessing/reduction.py	234	236	_reduce_socket	_reduce_socket(s)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/reduction.py; never defined on the Linux build this project models
 Lib/multiprocessing/reduction.py	237	238	_rebuild_socket	_rebuild_socket(ds)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/reduction.py; never defined on the Linux build this project models

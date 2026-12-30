@@ -20,6 +20,7 @@ import common
 import textlibs_mpserver as S
 import textlibs_mpsharedctypes as D
 import textlibs_mptracker as R
+import textlibs_wsgimod as WM
 from textlibs_mpserver import C, F, NS, Named, Patch, T, Text, U, X, flt, known, meth, r_, real, some
 from textlibs_mptracker import Lock
 
@@ -231,7 +232,19 @@ word = r_("f", "f", "g", "é", some)
 fun("rdMethod", M._reduce_method, **is_(r_(*[lambda w: Bound(w, {"__self__": r_(None, some, some), "__class__": some, "__func__": lambda w: X(w, {"__name__": word})})] * 9, None, 5)))
 fun("rdCf", M._C.f, weight=.3)
 fun("rdDescriptor", M._reduce_method_descriptor, **is_(r_(*[lambda w: X(w, {"__objclass__": some, "__name__": word})] * 9, None)), weight=1)
-fun("rdPartial", M._reduce_partial, **is_(r_(*[lambda w: X(w, {"func": some, "args": r_((), (1, 2), some), "keywords": r_(lambda w: known({}), lambda w: known({"a": 1}), None, some)})] * 9, None)), weight=2)
+
+
+def partial_(p):
+    """_reduce_partial(); a dict in the answer that nobody gave is a new one of this call, and one of an earlier call is not."""
+    v, w = M._reduce_partial(p), C.LAST[0]
+    d = v[1][2]
+    if type(d) is dict and id(d) not in WM.GIVEN and id(d) not in U.OLD:
+        assert id(d) not in U.NEW and M._reduce_partial(types.SimpleNamespace(func=0, args=(), keywords={}))[1][2] is not d
+        U.NEW[id(d)] = len(w.log), 0, d
+    return v
+
+
+fun("rdPartial", partial_, **is_(r_(*[lambda w: X(w, {"func": some, "args": r_((), (1, 2), some), "keywords": r_(lambda w: known({}), lambda w: known({"a": 1}), None, some)})] * 9, None)), weight=2)
 fun("rdRebuildPartial", M._rebuild_partial, r_(*[(), (1, 2), (None,)] * 4, lambda w: known([3]), lambda w: C.Each(w, some), None, 5, "ab", b"a"), r_(*[lambda w: known({}), lambda w: known({"a": 1}), lambda w: known({"a": some(w), "é": None})] * 4, None, 5, (), lambda w: known({1: 2})), partial=True, weight=3)
 fun("rdSocket", M._reduce_socket, **is_(r_(*[lambda w: X(w, {"fileno": meth(r_(5, -1), bad), "family": some, "type": some, "proto": some})] * 9, None)))
 fun("rdRebuildSocket", M._rebuild_socket, some, some, r_(0, some), **is_(lambda w: X(w, {"detach": meth(fd, bad)})))

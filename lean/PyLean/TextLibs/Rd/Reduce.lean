@@ -96,9 +96,9 @@ def reduceDescriptor (m : V) : L V := do let o ← rd m "__objclass__"; let n �
 def ReduceDescriptorAt (m : V) (w : World) (s : S) (y : R V) : Prop := ReadP m "__objclass__" w s y fun o s => ReadP m "__name__" w s y fun n s => y = (.ok (V.list [cls "getattr", V.list [o, n]]), s)
 theorem reduceDescriptor_iff {m w s y} : ReduceDescriptorAt m w s y ↔ Gives (reduceDescriptor m) w s y := by unfold ReduceDescriptorAt reduceDescriptor; cz
 
-/-- _reduce_partial (:223-224) -/
-def reducePartial (p : V) : L V := do let f ← rd p "func"; let a ← rd p "args"; let k ← rd p "keywords"; do if (← is k) = true then return (V.list [cls "_rebuild_partial", V.list [f, a, k]]) else return (V.list [cls "_rebuild_partial", V.list [f, a, V.dict .nil]])
-def ReducePartialAt (p : V) (w : World) (s : S) (y : R V) : Prop := ReadP p "func" w s y fun f s => ReadP p "args" w s y fun a s => ReadP p "keywords" w s y fun k s => Truth k w s y fun b16 s => (b16 = true → y = (.ok (V.list [cls "_rebuild_partial", V.list [f, a, k]]), s)) ∧ (¬b16 = true → y = (.ok (V.list [cls "_rebuild_partial", V.list [f, a, V.dict .nil]]), s))
+/-- _reduce_partial (:223-224); the {} in the place of false keywords is a new dict of each call. -/
+def reducePartial (p : V) : L V := do let f ← rd p "func"; let a ← rd p "args"; let k ← rd p "keywords"; do if (← is k) = true then return (V.list [cls "_rebuild_partial", V.list [f, a, k]]) else do let d ← lift (newM 0 (V.dict .nil)); return (V.list [cls "_rebuild_partial", V.list [f, a, d]])
+def ReducePartialAt (p : V) (w : World) (s : S) (y : R V) : Prop := ReadP p "func" w s y fun f s => ReadP p "args" w s y fun a s => ReadP p "keywords" w s y fun k s => Truth k w s y fun b16 s => (b16 = true → y = (.ok (V.list [cls "_rebuild_partial", V.list [f, a, k]]), s)) ∧ (¬b16 = true → NewIs (V.dict .nil) s y fun d s => y = (.ok (V.list [cls "_rebuild_partial", V.list [f, a, d]]), s))
 theorem reducePartial_iff {p w s y} : ReducePartialAt p w s y ↔ Gives (reducePartial p) w s y := by unfold ReducePartialAt reducePartial; cz
 
 /-- _rebuild_partial (:225-226); a is func, args and keywords. -/

@@ -53,12 +53,12 @@ def forkKill (o : V) : L V := do let _ ← me o "_send_signal" [cls "signal.SIGK
 def ForkKillAt (o : V) (w : World) (s : S) (y : R V) : Prop := MethK o "_send_signal" [cls "signal.SIGKILL"] [] w s y fun _ s => y = (.ok V.none, s)
 theorem forkKill_iff {o w s y} : ForkKillAt o w s y ↔ Gives (forkKill o) w s y := by unfold ForkKillAt forkKill; cz
 
-/-- What the child does (:80-88) -/
+/-- What the child does (:82-90) -/
 def childRun (p pr pw cr : V) : L V := do match ← tryL (do let _ ← fn "atexit._clear" [] []; let _ ← fn "atexit.register" [cls "util._exit_function"] []; let _ ← fn "os.close" [pr] []; let _ ← fn "os.close" [pw] []; let c ← me p "_bootstrap" [] [(cs "parent_sentinel", cr)]; return c) ["BaseException"] with | .inl e => (do let _ ← fn "atexit._run_exitfuncs" [] (handling e); let _ ← fn "os._exit" [.int 1] (handling e); fail (e)) | .inr c => (do let _ ← fn "atexit._run_exitfuncs" [] []; let _ ← fn "os._exit" [c] []; return V.none)
 def ChildRunAt (p pr pw cr : V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z6 : R V => On (w.ask "atexit._clear" [] s []) z6 fun _ s => On (w.ask "atexit.register" [cls "util._exit_function"] s []) z6 fun _ s => On (w.ask "os.close" [pr] s []) z6 fun _ s => On (w.ask "os.close" [pw] s []) z6 fun _ s => MethK p "_bootstrap" [] [(cs "parent_sentinel", cr)] w s z6 fun c s => z6 = (.ok c, s)) ["BaseException"] y (fun e s => On (w.ask "atexit._run_exitfuncs" [] s (handling e)) y fun _ s => On (w.ask "os._exit" [.int 1] s (handling e)) y fun _ s => y = (.error (e), s)) fun c s => On (w.ask "atexit._run_exitfuncs" [] s []) y fun _ s => On (w.ask "os._exit" [c] s []) y fun _ s => y = (.ok V.none, s)
 theorem childRun_iff {p pr pw cr w s y} : ChildRunAt p pr pw cr w s y ↔ Gives (childRun p pr pw cr) w s y := by unfold ChildRunAt childRun; cz
 
-/-- The fork, with the mark for the resource tracker (:73-79) -/
+/-- The fork, with the mark for the resource tracker (:74-80) -/
 def forkIt (o : V) : L Unit := do let _ ← sets (cls "_fork_intent") "preserve_fd" (.bool true); do match ← tryL (do let p ← fn "os.fork" [] []; let _ ← sets o "pid" p; return ()) ["BaseException"] with | .inl e => (do let _ ← sets (cls "_fork_intent") "preserve_fd" (.bool false); fail (e)) | .inr _u => (do let _ ← sets (cls "_fork_intent") "preserve_fd" (.bool false); return ())
 def ForkItAt (o : V) (w : World) (s : S) (y : R Unit) : Prop := Put (cls "_fork_intent") "preserve_fd" (.bool true) w s y fun s => Caught (fun z7 : R Unit => On (w.ask "os.fork" [] s []) z7 fun p s => Put o "pid" p w s z7 fun s => z7 = (.ok (), s)) ["BaseException"] y (fun e s => Put (cls "_fork_intent") "preserve_fd" (.bool false) w s y fun s => y = (.error (e), s)) fun _u s => Put (cls "_fork_intent") "preserve_fd" (.bool false) w s y fun s => y = (.ok (), s)
 theorem forkIt_iff {o w s y} : ForkItAt o w s y ↔ Gives (forkIt o) w s y := by unfold ForkItAt forkIt; cz
