@@ -4,6 +4,7 @@ import PyLean.TextLibs.Sm.Block
 import PyLean.TextLibs.Ct.Block
 import PyLean.TextLibs.Rs.Diff
 import PyLean.TextLibs.Rd.Diff
+import PyLean.TextLibs.Pf.Diff
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_mpserver.py -/
@@ -156,5 +157,5 @@ def kopCs (j : Json) (s : String) (args : List V) : Except String (Option (M V))
   | "sharedServer", [a] => go (sharedServer a)
   | "sharedBlock", [a, n] => go (sharedBlock (a, n))
   | "sharedList", [a, l] => go (sharedList (a, l))
-  | s, _ => return (← Rs.kopRs j s args) <|> (← Rd.kopRd j s args)
+  | s, _ => return (← Rs.kopRs j s args) <|> (← Rd.kopRd j s args) <|> (← Pf.kopPf j s args)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs
