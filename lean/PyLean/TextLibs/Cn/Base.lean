@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Cp.Wrong
+import PyLean.TextLibs.Cp.Executor
 
 /-! Lib/multiprocessing/connection.py, CPython 3.15.2, up to the class Connection (:62-274): the time limit, the families of addresses and _ConnectionBase, with their laws -/
 
