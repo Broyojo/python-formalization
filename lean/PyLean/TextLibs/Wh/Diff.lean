@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Wh.Start3
-import PyLean.TextLibs.Mf.Report
+import PyLean.TextLibs.Mu.Fds
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -9,6 +9,44 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 
+/-- multiprocessing/util.py; `x i` is the i-th argument that may be left out. -/
+def kopMp (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let o ← left j
+  let x := fun i => sixth o i
+  match s, args with
+  | "logMp", .int lv :: m :: l => return Mf.Mu.logM lv (m, l)
+  | "getLogger", [] => return Mf.Mu.getLogger ()
+  | "logToStderr", [] => return Mf.Mu.logToStderr (x 0)
+  | "supportsAbstract", [] => return Mf.Mu.supportsAbstract ()
+  | "isAbstract", [a] => return Mf.Mu.isAbstract a
+  | "removeTemp", [f, d] => return Mf.Mu.removeTemp (f, d)
+  | "baseDir", [t, .int r, .int m] => return Mf.Mu.baseDir ⟨t, r, m⟩
+  | "getTempDir", [] => return Mf.Mu.getTempDir ()
+  | "hasTemp", [] => return Mf.Mu.hasTemp ()
+  | "runAfter", [] => return Mf.Mu.runAfter ()
+  | "registerAfter", [a, f] => return Mf.Mu.registerAfter (a, f)
+  | "finInit", [a, b, c] => return Mf.Mu.finInit (a, b, ⟨c, x 0, x 1, x 2⟩)
+  | "finCall", [a] => return Mf.Mu.finCall ⟨a, x 0, x 1, x 2, x 3⟩
+  | "cancelM", [a] => return Mf.Mu.cancelM a
+  | "stillActive", [a] => return Mf.Mu.stillActive a
+  | "finRepr", [a] => return Mf.Mu.finRepr a
+  | "runFinalizers", [] => return Mf.Mu.runFinalizers (x 0)
+  | "isExiting", [] => return Mf.Mu.isExiting ()
+  | "exitFunction", [] => return Mf.Mu.exitFunction ⟨x 0, x 1, x 2, x 3, x 4⟩
+  | "lockInit", [a] => return Mf.Mu.lockInit a
+  | "lockReinit", [a] => return Mf.Mu.lockReinit a
+  | "lockEnter", [a] => return Mf.Mu.lockEnter a
+  | "lockExit", a :: l => return Mf.Mu.lockExit (a, l)
+  | "localInit", [a] => return Mf.Mu.localInit a
+  | "localClear", [a] => return Mf.Mu.localClear a
+  | "localReduce", [a] => return Mf.Mu.localReduce a
+  | "closeAll", [a, .int m] => return Mf.Mu.closeAll (a, m)
+  | "closeStdin", [] => return Mf.Mu.closeStdin ()
+  | "flushStd", [] => return Mf.Mu.flushStd ()
+  | "spawnv", [a, b, c] => return Mf.Mu.spawnv (a, b, c)
+  | "closeFds", l => return Mf.Mu.closeFds l
+  | "cleanTests", [] => return Mf.Mu.cleanTests ()
+  | s, _ => throw s
 /-- modulefinder.py; `x i` is the i-th argument that may be left out. -/
 def kopFind (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j
@@ -45,7 +83,7 @@ def kopFind (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "anyMaybe", [s] => return Mf.anyMaybe s
   | "replacePaths", [s, c] => return Mf.replacePaths (← kindsOf j, s, c)
   | "testM", _ => return Mf.testM ()
-  | s, _ => throw s
+  | s, _ => kopMp j s args
 /-- site.py, the second half -/
 def kopStart (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j
