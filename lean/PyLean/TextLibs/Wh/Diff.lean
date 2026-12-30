@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Wh.Simple
+import PyLean.TextLibs.Wh.Check
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -8,7 +8,46 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 
-/-- headers.py, util.py and types.py -/
+/-- validate.py -/
+def kopValid (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let has := fun (b : Bool) => if b = true then [(cs "k", V.none)] else []
+  let l := fun (v : V) => v.members.getD []
+  match s, args with
+  | "assertM", [c, a] => return assertM (c, l a)
+  | "stringType", [v, t] => return stringType (v, t)
+  | "validatorM", [a] => return validatorM a
+  | "lintApp", [f, a, .bool k] => return lintApp ⟨f, l a, has k⟩
+  | "startWrapper", [f, r, a, .bool k] => return startWrapper ⟨f, r, l a, has k⟩
+  | "wrap_input", [o, v] => return wrap1 "input" (o, v)
+  | "wrap_errors", [o, v] => return wrap1 "errors" (o, v)
+  | "wrap_writer", [o, v] => return wrap1 "writer" (o, v)
+  | "wrap_iterator", [o, v] => return wrap1 "iterator" (o, v)
+  | "read1", [o, a] => return read1 (o, l a)
+  | "line1", [o, a] => return line1 (o, l a)
+  | "linesW", [o, a] => return linesW (o, l a)
+  | "lineNext", [o, .int n] => return lineNext n.toNat o
+  | "closeIn", [o] => return noClose "input.close() must not be called" o
+  | "errWrite", [o, v] => return errWrite (o, v)
+  | "errFlush", [o] => return errFlush o
+  | "writeLines", [o, v] => return total (writeLines (o, v) 400)
+  | "closeErr", [o] => return noClose "errors.close() must not be called" o
+  | "writeCall", [o, v] => return writeCall (o, v)
+  | "partIter", [o] => return partIter o
+  | "iterInit", [o, i, c] => return iterInit (o, i, c)
+  | "iterSelf", [o] => return Fi.itself o
+  | "iterNext", [o] => return iterNext o
+  | "iterClose", [o] => return iterClose o
+  | "iterDel", [o] => return iterDel o
+  | "checkInput", [v] => return checkInput v
+  | "checkErrors", [v] => return checkErrors v
+  | "checkStatus", [v] => return checkStatus v
+  | "checkHeaders", [v] => return checkHeaders (← kindsOf j, v)
+  | "checkType", [v, h] => return checkType (← kindsOf j, v, h)
+  | "checkExc", [v] => return checkExc (← kindsOf j, v)
+  | "checkIter", [v] => return checkIter v
+  | "checkEnviron", [v] => return checkEnviron (← kindsOf j, v)
+  | s, _ => throw s
+/-- headers.py, util.py, types.py and simple_server.py -/
 def kopHead (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let l ← left j
   let x := fun i => sixth l i
@@ -54,7 +93,7 @@ def kopHead (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "demoApp", [e, f] => return demoApp (e, f)
   | "makeServer", [h, p, a] => return makeServer ⟨h, p, a, x 0, x 1⟩
   | "moduleGet", [n] => return moduleGet n
-  | s, _ => throw s
+  | s, _ => kopValid j s args
 def kop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let l ← left j
   let x := fun i => sixth l i

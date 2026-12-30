@@ -1,0 +1,53 @@
+id: textlibs-wsgiref-validate-missing-path
+title: "wsgiref.validate raises KeyError for an environ without SCRIPT_NAME or PATH_INFO"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/wsgiref/validate.py]
+functions: [check_environ]
+summary: |
+  check_environ() lets one of SCRIPT_NAME and PATH_INFO be missing: it reads them with environ.get(), they are not in its list of required keys, and it has the message "One of SCRIPT_NAME or PATH_INFO are required". But the messages of the two checks before are made with environ['SCRIPT_NAME'] and environ['PATH_INFO'] even where the check holds, so an environ without one of the two is a KeyError. The message about the two keys can never be seen.
+  A missing wsgi.url_scheme is a KeyError too, where the other missing keys of wsgi.* have an AssertionError with a text.
+likelihood: |
+  Low to medium: servers mostly set both keys. PEP 3333 allows a server to leave out a variable that would be empty, and the validator then breaks a good request.
+maybe_intended: |
+  No. The code reads the keys with get() and has a message for the case.
+reproducer: |
+  from wsgiref.util import setup_testing_defaults
+  from wsgiref.validate import validator
+  def app(environ, start_response):
+      start_response('200 OK', [('Content-Type', 'text/plain')])
+      return [b'x']
+  def start_response(status, headers, exc_info=None):
+      return lambda b: None
+  environ = {'QUERY_STRING': ''}
+  setup_testing_defaults(environ)
+  del environ['SCRIPT_NAME']
+  try:
+      it = validator(app)(environ, start_response)
+      print(list(it))
+      it.close()
+  except KeyError as e:
+      print('KeyError:', e)
+      if e.args == ('SCRIPT_NAME',):
+          print('REPRODUCED textlibs-wsgiref-validate-missing-path')
+expected: |
+  [b'x']
+observed: |
+  KeyError: 'SCRIPT_NAME'
+  REPRODUCED textlibs-wsgiref-validate-missing-path
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14: reproduced every time.
+promised_by: |
+  The docstring of the module (Lib/wsgiref/validate.py:39-41) lists the checks: "That SCRIPT_NAME and PATH_INFO are empty or start with /" and "That at least one of SCRIPT_NAME or PATH_INFO are set." PEP 3333, environ Variables: the variables are required "unless their value would be an empty string, in which case they may be omitted".
+cause: |
+  Lib/wsgiref/validate.py:342-347: assert_() is a function, so its message `"..." % environ['SCRIPT_NAME']` is made before the condition is looked at.
+possible_fix: |
+  Use environ.get('SCRIPT_NAME') and environ.get('PATH_INFO') in the two messages, and put wsgi.url_scheme into the list of required keys.
+duplicates:
+  issues: []
+  related: [148803, 140894, 148291]
+  queries: ["wsgiref validate SCRIPT_NAME", "wsgiref validator KeyError", "wsgiref.validate environ missing", "check_environ SCRIPT_NAME", "validator SCRIPT_NAME PATH_INFO missing KeyError", "wsgiref validate PATH_INFO", "wsgiref.validate", "wsgiref SCRIPT_NAME", "all unquoted, with --include-prs, open and closed"]
+  note: "gh-148291 and its neighbours are about asserts of wsgiref.validate without a message; none is about a missing key."
+lean:
+  property: wsgiref-validate-checks
