@@ -85,11 +85,27 @@ def checkFamily (f : V) : L V := do
 def CheckFamilyAt (f : V) (w : World) (s : S) (y : R V) : Prop := ReadP (.meth (cs "sys")) "platform" w s y fun p s => NotSame p (.str (cs "win32")) w s y fun e s => Truth e w s y fun e s =>
   (e = true → IsTxt f "AF_PIPE" w s y fun e s => (e = true → NoFamily f w s y) ∧ (¬e = true → UnixFamily f w s y)) ∧ (¬e = true → UnixFamily f w s y)
 theorem checkFamily_iff {a w s y} : CheckFamilyAt a w s y ↔ Gives (checkFamily a) w s y := by unfold CheckFamilyAt checkFamily; cq <;> first | exact noFamily_iff | exact unixFamily_iff
-def noTypeOf (v : V) : L V := do let t ← lift (repA v); fail (builtinX "ValueError" [] (cs "address type of " ++ (t ++ cs " unrecognized")))
+/-- `raise ValueError('address type of %r unrecognized' % address)`: the members of a tuple, here one of a subclass, are the arguments of `%`, and it takes one. -/
+def noTypeOf (v : V) : L V := match kdOf v with
+  | .tup [] => fail (typeX (cs "not enough arguments for format string (got 0)"))
+  | .tup (a :: l) => do let t ← lift (repA a); if l = [] then fail (builtinX "ValueError" [] (cs "address type of " ++ (t ++ cs " unrecognized"))) else fail (typeX (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num (l.length + 1) ++ cs ")")))
+  | _ => do let t ← lift (repA v); fail (builtinX "ValueError" [] (cs "address type of " ++ (t ++ cs " unrecognized")))
+def NoTypeOf (v : V) (w : World) (s : S) (y : R V) : Prop := (kdOf v = .tup [] → y = (.error (builtinX "TypeError" [] (cs "not enough arguments for format string (got 0)")), s)) ∧
+  (∀ a l, kdOf v = .tup (a :: l) → RepW w y .whole a s fun t s => (l = [] → y = (.error (builtinX "ValueError" [] (cs "address type of " ++ (t ++ cs " unrecognized"))), s)) ∧
+    (¬l = [] → y = (.error (builtinX "TypeError" [] (cs "not all arguments converted during string formatting (required 1, got " ++ (Bd.num (l.length + 1) ++ cs ")"))), s))) ∧
+  ((∀ l, kdOf v ≠ .tup l) → RepW w y .whole v s fun t s => y = (.error (builtinX "ValueError" [] (cs "address type of " ++ (t ++ cs " unrecognized"))), s))
+theorem noTypeOf_iff {v w s y} : NoTypeOf v w s y ↔ Gives (noTypeOf v) w s y := by
+  unfold NoTypeOf noTypeOf; cases kdOf v with
+  | tup l => cases l with
+    | nil => exact Iff.trans ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun _ _ e => (by cases e), fun n => absurd rfl (n [])⟩⟩ gives_raise
+    | cons a l => refine Iff.trans ⟨fun g => g.2.1 a l rfl, fun g => ⟨fun e => (by cases e), fun _ _ e => (by cases e; exact g), fun n => absurd rfl (n _)⟩⟩ ?_
+                  dsimp only; cq; exact gives_raise
+  | _ => refine Iff.trans ⟨fun g => g.2.2 fun _ e => (by cases e), fun g => ⟨fun e => (by cases e), fun _ _ e => (by cases e), fun _ => g⟩⟩ ?_
+         dsimp only; cq
 def abstractL (v : V) : L V := do if (← is (← fn "util.is_abstract_socket_namespace" [v])) = true then return .str (cs "AF_UNIX") else noTypeOf v
 def AbstractAt (v : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "util.is_abstract_socket_namespace" [v] s) y fun b s => Truth b w s y fun b s => (b = true → y = (.ok (.str (cs "AF_UNIX")), s)) ∧
-  (¬b = true → RepW w y .whole v s fun t s => y = (.error (builtinX "ValueError" [] (cs "address type of " ++ (t ++ cs " unrecognized"))), s))
-theorem abstractL_iff {v w s y} : AbstractAt v w s y ↔ Gives (abstractL v) w s y := by unfold AbstractAt abstractL noTypeOf; cq
+  (¬b = true → NoTypeOf v w s y)
+theorem abstractL_iff {v w s y} : AbstractAt v w s y ↔ Gives (abstractL v) w s y := by unfold AbstractAt abstractL; cq; exact noTypeOf_iff
 /-- a is address, and whether its type is tuple or str itself and no subclass. -/
 def addressType (a : V × Bool) : L V :=
   if a.2 = true then match kdOf a.1 with | .tup _ => return .str (cs "AF_INET") | .str t => if (cs "\\\\").isPrefixOf t = true then return .str (cs "AF_PIPE") else return .str (cs "AF_UNIX") | _ => abstractL a.1
@@ -225,21 +241,60 @@ theorem recvBytes_iff {a w s y} : RecvBytesAt a w s y ↔ Gives (recvBytes a) w 
 def tooShort (v : V) : L V := if (rawIn v).isSome = true then do let t ← lift (repA v); fail (builtinX "BufferTooShort" ["ProcessError"] t) else fail badShape
 def TooShort (v : V) (w : World) (s : S) (y : R V) : Prop := ((rawIn v).isSome = true → RepW w y .whole v s fun t s => y = (.error (builtinX "BufferTooShort" ["ProcessError"] t), s)) ∧ (¬(rawIn v).isSome = true → y = (.error badShape, s))
 theorem tooShort_iff {v w s y} : TooShort v w s y ↔ Gives (tooShort v) w s y := by unfold TooShort tooShort; cq
+def divZeroX : X := builtinX "ZeroDivisionError" ["ArithmeticError"] (cs "division by zero")
+/-- `v // i` for an int i: an object is asked; the quotient of a float is a float (Objects/floatobject.c:614-680). -/
+def floorM (v : V) (i : Int) : M V := if isObj v = true then call "//" [v, .int i] else match kdOf v with
+  | .num n => if i = 0 then raise divZeroX else return .int (n.fdiv i)
+  | .flt x => if (F64.ofInt i).isInf = true then raise bigX else if i = 0 then raise divZeroX else return fltV (Binary64.float_div_mod x (F64.ofInt i)).1
+  | _ => raise (noOpX "//" v (.int i))
+def FloorAt {β : Type} (v : V) (i : Int) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (isObj v = true → On (w.ask "//" [v, .int i] s) y K) ∧ (¬isObj v = true →
+  (∀ n, kdOf v = .num n → (i = 0 → y = (.error (builtinX "ZeroDivisionError" ["ArithmeticError"] (cs "division by zero")), s)) ∧ (¬i = 0 → ∀ q r : Int, n = i * q + r → (0 ≤ r ∧ r < i ∨ i < r ∧ r ≤ 0) → K (.int q) s)) ∧
+  (∀ x, kdOf v = .flt x → ((F64.ofInt i).isInf = true → y = (.error (builtinX "OverflowError" ["ArithmeticError"] (cs "int too large to convert to float")), s)) ∧ (¬(F64.ofInt i).isInf = true →
+    (i = 0 → y = (.error (builtinX "ZeroDivisionError" ["ArithmeticError"] (cs "division by zero")), s)) ∧ (¬i = 0 → K (fltV (Binary64.float_div_mod x (F64.ofInt i)).1) s))) ∧
+  ((∀ n, kdOf v ≠ .num n) → (∀ x, kdOf v ≠ .flt x) → y = (.error (builtinX "TypeError" [] (cs "unsupported operand type(s) for //: '" ++ (kindName v ++ cs "' and 'int'"))), s)))
+theorem quot_iff {n i q r : Int} (h : ¬i = 0) (e : n = i * q + r) (b : 0 ≤ r ∧ r < i ∨ i < r ∧ r ≤ 0) : q = n.fdiv i := by
+  subst e; rw [Int.mul_comm, Int.add_comm, Int.add_mul_fdiv_right _ _ h]
+  rcases b with ⟨a, b⟩ | ⟨a, b⟩
+  · rw [Int.fdiv_eq_ediv_of_nonneg _ (by omega), Int.ediv_eq_zero_of_lt a b]; omega
+  · rw [← Int.neg_fdiv_neg, Int.fdiv_eq_ediv_of_nonneg _ (by omega), Int.ediv_eq_zero_of_lt (by omega) (by omega)]; omega
+theorem floor_iff {β : Type} {v i w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : FloorAt v i w s y K ↔ y = Then (floorM v i w s) k := by
+  unfold FloorAt floorM; rw [ite_run, then_ite]; refine if_iff (on_iff h) ?_
+  cases kdOf v with
+  | num n =>
+    refine Iff.trans ⟨fun g => g.1 n rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun _ e => (by cases e), fun m => absurd rfl (m n)⟩⟩ ?_
+    dsimp only; by_cases q : i = 0
+    · rw [if_pos q]; exact ⟨fun g => g.1 q, fun g => ⟨fun _ => g, fun m => absurd q m⟩⟩
+    · rw [if_neg q]
+      refine ⟨fun g => (h _ _).1 (g.2 q (n.fdiv i) (n.fmod i) (Int.mul_fdiv_add_fmod n i).symm ?_), fun g => ⟨fun m => absurd m q, fun _ a r e b => by rw [quot_iff q e b]; exact (h _ _).2 g⟩⟩
+      rcases Int.lt_or_gt_of_ne q with m | m
+      · have a := Int.fmod_nonneg_of_pos (-n) (b := -i) (by omega); have b := Int.fmod_lt_of_pos (-n) (b := -i) (by omega)
+        rw [Int.neg_fmod_neg] at a b; exact .inr ⟨by omega, by omega⟩
+      · exact .inl ⟨Int.fmod_nonneg_of_pos _ m, Int.fmod_lt_of_pos _ m⟩
+  | flt x =>
+    refine Iff.trans ⟨fun g => g.2.1 x rfl, fun g => ⟨fun _ e => (by cases e), fun _ e => (by cases e; exact g), fun _ m => absurd rfl (m x)⟩⟩ ?_
+    dsimp only; rw [ite_run, then_ite]; refine if_iff Iff.rfl ?_
+    rw [ite_run, then_ite]; exact if_iff Iff.rfl (h _ _)
+  | _ => exact ⟨fun g => g.2.2 (fun _ e => by cases e) (fun _ e => by cases e), fun g => ⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ _ => g⟩⟩
 /-- What is received goes into m from offset f on; i is the size of an item and n their number. -/
 def intoRest (o m : V) (i n : Int) (f : V) : L V := do
   if (← lift (lessI f 0)) = true then fail (builtinX "ValueError" [] (cs "negative offset")) else do
     if (← lift (moreI f (i * n))) = true then fail (builtinX "ValueError" [] (cs "offset too large")) else do
       let r ← me o "_recv_bytes"; let z ← me r "tell"
       if (← lift (below (i * n) (← lift (plusM "+" f z)))) = true then do let v ← me r "getvalue"; tooShort v else do
-        let _ ← me r "seek" [.int 0]; let p ← rd r "readinto"; let a ← lift (intL f)
-        if i = 0 then fail (builtinX "ZeroDivisionError" ["ArithmeticError"] (cs "division by zero")) else do
-          let c ← lift (intL (← lift (plusM "+" f z))); let b ← fn "[]" [m, V.list [cls "slice", .int (a / i), .int (c / i), .none]]; let _ ← app p [b]; return z
+        let _ ← me r "seek" [.int 0]; let p ← rd r "readinto"; let a ← lift (floorM f i)
+        let c ← lift (floorM (← lift (plusM "+" f z)) i); let b ← fn "[]" [m, V.list [cls "slice", a, c, .none]]; let _ ← app p [b]; return z
 def IntoRest (o m : V) (i n : Int) (f : V) (w : World) (s : S) (y : R V) : Prop := LessI f 0 w s y fun b s => (b = true → y = (.error (builtinX "ValueError" [] (cs "negative offset")), s)) ∧ (¬b = true → MoreI f (i * n) w s y fun b s =>
   (b = true → y = (.error (builtinX "ValueError" [] (cs "offset too large")), s)) ∧ (¬b = true → MethK o "_recv_bytes" [] [] w s y fun r s => MethK r "tell" [] [] w s y fun z s => PlusAt "+" f z w s y fun e s => Below (i * n) e w s y fun b s =>
-    (b = true → MethK r "getvalue" [] [] w s y fun v s => TooShort v w s y) ∧ (¬b = true → MethK r "seek" [.int 0] [] w s y fun _ s => ReadP r "readinto" w s y fun p s => IntIs f s y fun a s =>
-      (i = 0 → y = (.error (builtinX "ZeroDivisionError" ["ArithmeticError"] (cs "division by zero")), s)) ∧ (¬i = 0 → PlusAt "+" f z w s y fun e s => IntIs e s y fun c s =>
-        On (w.ask "[]" [m, V.list [.meth (cs "slice"), .int (a / i), .int (c / i), .none]] s) y fun b s => Called p [b] [] w s y fun _ s => y = (.ok z, s)))))
-theorem intoRest_iff {o m i n f w s y} : IntoRest o m i n f w s y ↔ Gives (intoRest o m i n f) w s y := by unfold IntoRest intoRest; cq; exact tooShort_iff
+    (b = true → MethK r "getvalue" [] [] w s y fun v s => TooShort v w s y) ∧ (¬b = true → MethK r "seek" [.int 0] [] w s y fun _ s => ReadP r "readinto" w s y fun p s => FloorAt f i w s y fun a s =>
+      PlusAt "+" f z w s y fun e s => FloorAt e i w s y fun c s =>
+        On (w.ask "[]" [m, V.list [.meth (cs "slice"), a, c, .none]] s) y fun b s => Called p [b] [] w s y fun _ s => y = (.ok z, s))))
+theorem intoRest_iff {o m i n f w s y} : IntoRest o m i n f w s y ↔ Gives (intoRest o m i n f) w s y := by
+  unfold IntoRest intoRest; cq
+  · exact tooShort_iff
+  · refine step_iff (fun _ h => floor_iff h) fun _ _ => ?_
+    cq
+    refine step_iff (fun _ h => floor_iff h) fun _ _ => ?_
+    cq
 /-- a is self, buf and offset. -/
 def recvInto (a : V × V × Option V) : L V := do
   let _ ← me a.1 "_check_closed"; let _ ← me a.1 "_check_readable"; let m ← fn "memoryview" [a.2.1]

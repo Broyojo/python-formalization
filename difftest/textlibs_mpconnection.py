@@ -28,7 +28,7 @@ number = r_(0, 1, 2, 20, 100, True, -1, 10 ** 400, 2 ** 60 + 1, time_, time_, la
 position = r_(0, 0, 0, 1, 2, 3, 4, 5, 8, 16, 17, True, False, -1, 10 ** 30, T.Level.HIGH)
 odd = r_(None, "a", (1,), Num, lambda w: flt(w, 1.0), lambda w: flt(w, 0.0), lambda w: flt(w, float("nan")))
 offset = lambda w: position(w) if w.rng.random() < .85 else odd(w)
-whole = lambda w: position(w) if w.rng.random() < .93 else w.rng.choice([None, "a", (1,), b"a"])
+whole = lambda w: position(w) if w.rng.random() < .85 else r_(None, "a", (1,), b"a", Num, Num, *[lambda w: flt(w, w.rng.choice([0.0, -0.0, 1.0, 2.0, 2.5, 7.9, 0.1, float("nan"), float("inf"), -1.5, 1e-310]))] * 4)(w)
 
 
 class View(Lock):
@@ -72,7 +72,16 @@ fun("checkTimeout", M._check_timeout, number, self_=None, weight=2)
 fun("anyAddress", M.arbitrary_address, family, self_=None, weight=4)
 fun("checkFamily", M._validate_family, family, self_=None, weight=5)
 fun("addressType", lambda a, exact: M.address_type(a), r_(("h", 1), (), ("", 0, 0, 0), "/tmp/s", "", "\\\\.\\pipe\\x", "\\\\", "\\x", "\0ab", "é", b"\0ab", b"/x", b"", None, 5, True, X, lambda w: known(["h", 1]), lambda w: known({"a": 1}), lambda w: known({}), real), r_(True), self_=None, weight=4)
-fun("addressTypeSub", lambda a, exact: M.address_type(Text(a)), r_("/tmp/s", "", "\\\\.\\pipe\\x", "\0ab"), r_(False), self_=None)
+
+
+class Pair(tuple):
+    """A subclass of tuple, as a namedtuple is"""
+
+
+T.VALUES[Pair] = lambda x: U.val(tuple(x))
+
+
+fun("addressTypeSub", lambda a, exact: M.address_type((Text if isinstance(a, str) else Pair)(a)), r_("/tmp/s", "", "\\\\.\\pipe\\x", "\0ab", (), ("h", 1), ("h",), (5,), (None,), (("a", 1),), (b"a",), lambda w: (X(w),), lambda w: (X(w), 1), lambda w: (real(w),), (1, 2, 3)), r_(False), self_=None, weight=2)
 fun("connInit", BASE.__init__, r_(0, 1, 7, 7, 7, -1, True, None, "a", (1,), real, *[lambda w: X(w, {"__index__": meth(r_(3, 0, -1, Num, None, 5))})] * 3), left=("readable", "writable"), some={n: r_(True, False, None, 0, 1, "", "a", X) for n in ("readable", "writable")}, weight=5)
 for n, f in dict(connDel=BASE.__del__, checkClosed=BASE._check_closed, checkReadable=BASE._check_readable, checkWritable=BASE._check_writable, badLength=BASE._bad_message_length, closedP=BASE.closed.fget, readableP=BASE.readable.fget, writableP=BASE.writable.fget,
                  filenoM=BASE.fileno, closeC=BASE.close, detachC=BASE._detach, recvC=BASE.recv, enterC=BASE.__enter__).items():

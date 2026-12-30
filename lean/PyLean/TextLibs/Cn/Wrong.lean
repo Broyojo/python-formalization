@@ -45,6 +45,10 @@ theorem addressType_wrong3 : ¬Law AddressTypeAt (fun a => match kdOf a.1 with |
 theorem addressType_wrong4 : ¬Law AddressTypeAt (fun a => hear "util.is_abstract_socket_namespace" no (addressType a)) := refutedBy addressType_iff (bytesV [0, 97], true) (abW yes)
 /-- A subclass counts as its base. -/
 theorem addressType_wrong5 : ¬Law AddressTypeAt (fun a => addressType (a.1, true)) := refutedBy addressType_iff (st "/tmp/s", false) (abW (err "TypeError"))
+/-- The whole address is shown, also when it is of a subclass of tuple. -/
+theorem addressType_wrong6 : ¬Law AddressTypeAt (fun a => if a.2 = true then addressType a else do if (← is (← fn "util.is_abstract_socket_namespace" [a.1])) = true then return st "AF_UNIX" else do let t ← lift (repA a.1); fail (builtinX "ValueError" [] (cs "address type of " ++ (t ++ cs " unrecognized")))) := refutedBy addressType_iff (V.list [], false) abW
+/-- Only the first member of it is shown. -/
+theorem addressType_wrong7 : ¬Law AddressTypeAt (fun a => match a.2, kdOf a.1 with | false, .tup (v :: _ :: _) => addressType (V.list [v], false) | _, _ => addressType a) := refutedBy addressType_iff (V.list [st "h", .int 1], false) abW
 
 /-! ### _ConnectionBase: the state -/
 def ciA (h : V := .int 7) (r x : Option V := none) : ConnArgs := ⟨me1, h, r, x⟩
@@ -141,6 +145,10 @@ theorem recvInto_wrong6 : ¬Law RecvIntoAt (fun a => seeA "itemsize" (int 1) (re
 /-- The memoryview is not given back, so a bytearray could not change its size. -/
 theorem recvInto_wrong7 : ¬Law RecvIntoAt (fun a => sk "with end" (recvInto a)) := refutedBy recvInto_iff riA riW
 theorem recvInto_wrong8 : ¬Law RecvIntoAt (fun a => recvInto (a.1, a.2.1, a.2.2.map fun v => if v = .int 16 then .int 17 else v)) := refutedBy recvInto_iff (riA (some (.int 16))) (riW 0)
+/-- A float is cut to an int, where m[...] is to refuse it. -/
+theorem recvInto_wrong9 : ¬Law RecvIntoAt (fun a => recvInto (a.1, a.2.1, a.2.2.map fun v => match fltOf v with | some x => .int x.truncInt | none => v)) := refutedBy recvInto_iff (riA (some (fltV (F64.ofInt 2)))) riW
+/-- A float is refused before the message is read. -/
+theorem recvInto_wrong10 : ¬Law RecvIntoAt (fun a => match a.2.2.bind fltOf with | some _ => fail (typeX (cs "slice indices must be integers or have an __index__ method")) | none => recvInto a) := refutedBy recvInto_iff (riA (some (fltV (F64.ofInt 2)))) riW
 theorem recvC_wrong1 : ¬Law RecvCAt (fun a => sk "_check_readable" (recvC a)) := refutedBy recvC_iff me1 piW2
 theorem recvC_wrong2 : ¬Law RecvCAt (fun a => sk "_ForkingPickler.loads" (andV (.obj 8) (recvC a))) := refutedBy recvC_iff me1 piW2
 theorem recvC_wrong3 : ¬Law RecvCAt (fun a => passL "EOFError" (recvC a)) := refutedBy recvC_iff me1 (piW2 (err "EOFError"))
