@@ -14,8 +14,8 @@ Lib/modulefinder.py	172	181	ModuleFinder.import_hook	import_hook(self, name, cal
 Lib/modulefinder.py	183	216	ModuleFinder.determine_parent	determine_parent(self, caller, level=-1)	modelled	modulefinder-import	
 Lib/modulefinder.py	218	243	ModuleFinder.find_head_package	find_head_package(self, parent, name)	modelled	modulefinder-names	
 Lib/modulefinder.py	245	258	ModuleFinder.load_tail	load_tail(self, q, tail)	modelled	modulefinder-names	
-Lib/modulefinder.py	260	272	ModuleFinder.ensure_fromlist	ensure_fromlist(self, m, fromlist, recursive=0)	todo		withdrawn: known difference (run on 3.15.2): ensure_fromlist(None, ['__doc__']) gives None in CPython, as hasattr(None, '__doc__') is true; the law gives AttributeError "'NoneType' object has no attribute '__name__'", because HasT is false for every m that is None, a bool, an int or a text (Ut/NcAttr.lean:372), while the frame says that None is covered and the English that a name which m has is passed over; never generated (m is always an object). So 'if m is None: hasattr is False' passes. For an m that is a module all is right. Say in the entry that m is an object (a Module), or ask hasattr for such an m and add None as m with dunder names to the test; entries were modulefinder-import
-Lib/modulefinder.py	274	300	ModuleFinder.find_all_submodules	find_all_submodules(self, m)	todo		
+Lib/modulefinder.py	260	272	ModuleFinder.ensure_fromlist	ensure_fromlist(self, m, fromlist, recursive=0)	todo	modulefinder-import	awaiting re-review: hasattr of None, a bool, an int and a text is the table of their types; ensureFromlist_wrong7 to 9
+Lib/modulefinder.py	274	300	ModuleFinder.find_all_submodules	find_all_submodules(self, m)	todo	modulefinder-report	awaiting re-review
 Lib/modulefinder.py	302	332	ModuleFinder.import_module	import_module(self, partname, fqname, parent)	modelled	modulefinder-import	
 Lib/modulefinder.py	334	361	ModuleFinder.load_module	load_module(self, fqname, fp, pathname, file_info)	modelled	modulefinder-code	
 Lib/modulefinder.py	363	369	ModuleFinder._add_badmodule	_add_badmodule(self, name, caller)	modelled	modulefinder-tables	
@@ -25,8 +25,8 @@ Lib/modulefinder.py	407	453	ModuleFinder.scan_code	scan_code(self, co, m)	modell
 Lib/modulefinder.py	455	479	ModuleFinder.load_package	load_package(self, fqname, pathname)	modelled	modulefinder-import	
 Lib/modulefinder.py	481	485	ModuleFinder.add_module	add_module(self, fqname)	modelled	modulefinder-tables	
 Lib/modulefinder.py	487	503	ModuleFinder.find_module	find_module(self, name, path, parent=None)	modelled	modulefinder-tables	
-Lib/modulefinder.py	505	537	ModuleFinder.report	report(self)	todo		
+Lib/modulefinder.py	505	537	ModuleFinder.report	report(self)	todo	modulefinder-report	awaiting re-review
 Lib/modulefinder.py	539	545	ModuleFinder.any_missing	any_missing(self)	modelled	modulefinder-tables	
-Lib/modulefinder.py	547	591	ModuleFinder.any_missing_maybe	any_missing_maybe(self)	todo		
-Lib/modulefinder.py	593	614	ModuleFinder.replace_paths_in_code	replace_paths_in_code(self, co)	todo		
-Lib/modulefinder.py	617	673	test	test()	todo		
+Lib/modulefinder.py	547	591	ModuleFinder.any_missing_maybe	any_missing_maybe(self)	todo	modulefinder-report	awaiting re-review
+Lib/modulefinder.py	593	614	ModuleFinder.replace_paths_in_code	replace_paths_in_code(self, co)	todo	modulefinder-test	awaiting re-review
+Lib/modulefinder.py	617	673	test	test()	todo	modulefinder-test	awaiting re-review

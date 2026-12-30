@@ -6,8 +6,10 @@ The worlds and objects are those of textlibs_site.py. self, the modules and the 
 read and nothing is imported.
 """
 
+import builtins
 import collections
 import enum
+import getopt
 import modulefinder as M
 
 import common
@@ -45,7 +47,20 @@ class World(U.World):
             for x in args:
                 if type(x) is list and id(x) not in Q.GIVEN and id(x) not in U.NEW and id(x) not in self.mine:
                     U.NEW[id(x)] = len(self.log) - 1, 0, x
+        if getattr(self, "op", None) == "testM":
+            self.names(x for x in args if type(x) is list and id(x) not in Q.GIVEN and id(x) not in self.mine)
         return super().call(name, args, kw, give, exc)
+
+    def names(self, l):
+        """The lists that the body made: how many calls there were, and which of them it is"""
+        for k, x in enumerate(l):
+            if id(x) not in U.NEW:
+                U.NEW[id(x)] = len(self.log), k, x
+
+    def born(self, x):
+        if getattr(self, "op", None) == "anyMaybe" and type(x) is tuple and [type(y) for y in x] == [list, list]:
+            self.names(x)
+        return super().born(x)
 
 
 U.World = World
@@ -77,7 +92,7 @@ class Pair(collections.namedtuple("Pair", "a b")):
 
 Lis.__name__, Text.__name__, Pair.__name__, Level.__name__ = "list", "str", "tuple", "int"        # their names in a message are a limit of the frame
 before = U.val
-VALUES = {Lis: lambda x: {"d": {"d": [val(v) for v in x]}}, Text: lambda x: before(str.__str__(x)), Level: lambda x: before(int(x)), Pair: lambda x: val(tuple(x))}
+VALUES = {type({}.keys()): lambda x: [{"m": "dict_keys"}, {"d": {"d": [val(v) for v in x]}}], Lis: lambda x: {"d": {"d": [val(v) for v in x]}}, Text: lambda x: before(str.__str__(x)), Level: lambda x: before(int(x)), Pair: lambda x: val(tuple(x))}
 
 
 def val(x):
@@ -96,7 +111,7 @@ module = r_(*[lambda w: known_module(w)] * 6, None)
 two = lambda a, b: r_(*[lambda w: (a(w), b(w))] * 20, lambda w: Pair(a(w), b(w)), lambda w: Pair(a(w), b(w)), None, lambda w: (a(w),), "ab")
 three = r_(*[lambda w: (w.rng.choice([None, X(w, {"close": meth()}), X(w, {"close": meth()})]), name(w), w.some())] * 24, None, lambda w: (None, "a"), "abc", "abcd")
 strs = lambda w: known([w.rng.choice(["a", "b", "c.d"]) for _ in range(w.rng.randrange(3))])
-subs = lambda w: known([w.rng.choice(["*", "*", "a", "b", "é", "te", "", "a.b", Text("b"), Text("*"), None, 5, True, 2.5, b"b"]) for _ in range(w.rng.randrange(4))])
+subs = lambda w: known([w.rng.choice(["*", "*", "a", "b", "é", "te", "", "a.b", *(["__doc__", "__bool__", "real", "upper", "__add__", "__abs__", "__name__", "__dict__", "__class__"] if getattr(w, "typed", False) else []), Text("b"), Text("*"), None, 5, True, 2.5, b"b"]) for _ in range(w.rng.randrange(4))])
 # a name of fromlist that is an object is a limit of the entry
 hides = lambda w: U.with_w(Lis([w.rng.choice(["a", "a", "é", "p.a", "x.y", None, 5]) for _ in range(w.rng.randrange(4))]), w)
 listy = r_(*[strs] * 9, lambda w: ("a",), None, "x", cont)
@@ -127,10 +142,25 @@ code = r_(X, X, X, None)
 LOADERS = ["BuiltinImporter", "FrozenImporter", "SourceFileLoader", "ExtensionFileLoader", "AppleFrameworkLoader", "SourcelessFileLoader", "NamespacePath"]
 
 
+class Machinery(NS):
+    """importlib.machinery: the three lists of suffixes are asked."""
+    def __getattr__(self, n):
+        if n not in ("EXTENSION_SUFFIXES", "SOURCE_SUFFIXES", "BYTECODE_SUFFIXES"):
+            raise AttributeError(n)
+        usual = {"E": [".cpython-315-x86_64-linux-gnu.so", ".abi3.so", ".so"], "S": [".py"], "B": [".pyc"]}[n[0]]
+        return self.w.call("getattr", (Mod(self.w, "importlib.machinery"), n), {}, r_(*[lambda w: known(usual)] * 12, lambda w: known([]), lambda w: known(["", "o"]), (".py", ".pyw"), "py", None, 5, {}))
+
+
+class Os(NS):
+    @property
+    def pathsep(self):
+        return self.w.call("getattr", (Mod(self.w, "os"), "pathsep"), {}, r_(":", ";"))
+
+
 def machinery(w):
     w.mach = {n: Mod(w, "importlib.machinery." + n) for n in LOADERS}
     finder = NS(invalidate_caches=w.fn("importlib.machinery.PathFinder.invalidate_caches"), find_spec=w.fn("importlib.machinery.PathFinder.find_spec", spec, [ImportError]))
-    return NS(PathFinder=finder, **w.mach)
+    return Machinery(PathFinder=finder, w=w, **w.mach)
 
 
 loader = lambda w: X(w, {"is_package": meth(r_(False, False, False, True, None, X))}) if w.rng.random() < .8 else w.rng.choice([w.mach["BuiltinImporter"], w.mach["FrozenImporter"], w.mach["NamespacePath"], None])
@@ -148,11 +178,62 @@ full = lambda w: Cont(w, {"__name__": name, "__path__": path, "__code__": r_(Non
 whole = r_(*[full] * 12, None)
 
 
+class View(X):
+    """What keys() gives: an object that is read"""
+    __iter__ = lambda self: iter(self.w.call("iter", (self,), {}, texts("b", "a", "c.py", "a", "d.so")))
+
+
+View.__name__ = "AnObject"
+texts = lambda *l: lambda w: known([w.rng.choice(l) for _ in range(w.rng.randrange(5))])
+FILES = ["a.py", "a.pyc", "b.py", "c.so", "c.abi3.so", "d.cpython-315-x86_64-linux-gnu.so", "__init__.py", "__init__.pyc", "x", "x.txt", ".py", "a.b.py", "é.py", "py", "", "a.pyo", "e.py", Text("b.py"), Text("f.pyc"), b"a.py"]
+listed = r_(*[texts(*FILES)] * 12, ("a.py", "b.py"), None, lambda w: View(w))
+argv = texts("prog", "-d", "x.py")
+syspath = r_(*[texts("", "/l", "/m")] * 20, lambda w: known(["", w.some()]), None, 5, {})
+OPTS = [("-d", ""), ("-d", ""), ("-m", ""), ("-p", "/a:/b"), ("-p", "/c"), ("-p", ";:"), ("-p", ""), ("-q", ""), ("-x", "os"), ("-x", ""), ("-z", "1"), (Text("-d"), "")]
+two_lists = r_(*[lambda w: (texts(*OPTS)(w), texts("a.py", "m", "-m", "p.*", ".*", "*", "p.q", Text("m.*"), "é")(w))] * 24, None, lambda w: (known([]),), lambda w: (known([None]), known([])), lambda w: (known(["ab", "-dx"]), known([])))
+BAD = ["a", "a", "b", "p.a", "p.a", "p.b", "a.b.c", ".a", "a.", ".", "", "é.x", Text("p.c")]
+badnames = r_(*[texts(*BAD)] * 16, texts(*BAD, None, 5, 2.5, b"p.a", ("a",), True), ("a", "p.b"), None)
+keys = r_(*[texts(*BAD, "abcdefghijklmnopqrstuvwxy", "abcdefghijklmnopqrstuvwxyz")] * 16, texts("a", None, 5, 10 ** 4300), ("b", "a"), None, X, lambda w: known([b"a", b"b"]))
+callers = r_(*[texts("a", "-", "p.q", "é", Text("b"))] * 16, texts("a", None, 5, 2.5, b"a"), None, *[lambda w: View(w)] * 4)       # a name that is an object is a limit of the entry
+
+
+def in_order(w, v):
+    """sorted(): texts are put in order, and for other members it is a call of the outside."""
+    l = [x for x in v]
+    return sorted(l) if all(isinstance(x, str) for x in l) else w.call("sorted", (tuple(l),), {}, lambda w: known(w.rng.sample(l, len(l))), [TypeError])
+
+
+def importing(w):
+    real = __import__
+
+    def f(n, *a, **k):
+        if n != "getopt" or w.op != "testM":
+            return real(n, *a, **k)
+        w.call("import", (n,), {}, None, [ImportError])
+        return NS(getopt=w.fn("getopt.getopt", two_lists, [getopt.GetoptError, getopt.GetoptError, ValueError]), error=getopt.GetoptError)
+    return f
+
+
+class Table(Cont):
+    """A dict of the finder: its keys are asked"""
+    __iter__ = lambda self: iter(self.w.call("iter", (self,), {}, lambda w: badnames(w) or ()))
+    __getitem__ = lambda self, k: self.w.call("[]", (self, k), {}, r_(*[lambda w: Table(w, {"keys": meth(callers), "__path__": path, "__file__": r_("/x.py", None, "", X, "/é")})] * 16, None, 5), [KeyError])
+
+
+Table.__name__ = "AnObject"
+tables = lambda w, gives={}: X(w, {**TOLD, "modules": r_(*[lambda w: Table(w, {"keys": meth(keys), "get": meth(r_(full, full, full, None))})] * 16, None, 5), "badmodules": r_(*[lambda w: Table(w, {"keys": meth(keys)})] * 16, None, 5), "excludes": r_(cont, hides, hides, hides),
+                                   "any_missing_maybe": meth(two(r_(*[texts(*BAD)] * 9, None, ("a",), X, "ab", 5), r_(*[texts(*BAD)] * 9, None, X)))})
+start = r_("/a", "/a/", "/old", "/x", "", Text("/a"), ("/x", "/a"), ("/a/b", "/a"), (), lambda w: K.Texts(w, "/a"))
+to = r_("/n", "/n", "", "/a", "é", Text("/q"), lambda w: K.Texts(w, "/k"))
+pairs = r_(*[lambda w: known([(start(w), to(w)) for _ in range(w.rng.randrange(4))])] * 12, lambda w: known([(w.rng.choice([5, None, 2.5, b"/a", ("/x", 5), ("/x", None), X(w), "/a", "/a"]), w.rng.choice([None, 5, 2.5, b"x", ("a",), known(["a"]), X(w), "/n"]))]), (), None, lambda w: known([None]), lambda w: known([("a",)]), lambda w: known(["ab", X(w)]), X)
+paths_of = lambda w, gives={}: X(w, {**TOLD, "debug": r_(0, 1, 1, 2, boolish), "replace_paths": pairs, "processed_paths": lambda w: Cont(w, {"append": meth()}), "replace_paths_in_code": meth(code)})
+
+
 def out(w):
     w.read, S1.NOW[0] = Deaf(), w
-    sys_ = Mod(w, "sys", {"path": path, "builtin_module_names": r_(cont, ("sys", "a"), ("sys", "a"))})
-    osp = NS(split=w.fn("os.path.split", two(name, name)), splitext=w.fn("os.path.splitext", (lambda w: (name(w), name(w))) if w.op == "findModule_" else two(name, name)), dirname=w.fn("os.path.dirname", name))
-    return Patch((M, "print", w.fn("print")), (M, "sys", sys_), (M, "os", NS(path=osp)), (M, "io", NS(open_code=w.fn("io.open_code", File, [OSError]))), (M, "Module", w.fn("Module", module)), (M, "_find_module", w.fn("_find_module", some, [ImportError])),
+    sys_ = Mod(w, "sys", {"path": syspath if w.op == "testM" else path, "argv": r_(*[argv] * 12, ("p", "-d"), "abc", None, 5, X), "builtin_module_names": r_(cont, ("sys", "a"), ("sys", "a"))})
+    osp = NS(split=w.fn("os.path.split", two(name, name)), splitext=w.fn("os.path.splitext", (lambda w: (name(w), name(w))) if w.op == "findModule_" else two(name, name)), dirname=w.fn("os.path.dirname", name), normpath=w.fn("os.path.normpath", r_(*["/a/b.py", "/a/b.py", "/a", "/old/x.py", "é.py", ""], Text("/a/c.py"))))
+    return Patch((M, "print", w.fn("print")), (M, "sys", sys_), (M, "os", Os(w=w, path=osp, listdir=w.fn("os.listdir", listed, [FileNotFoundError, PermissionError, NotADirectoryError, OSError]))), (M, "sorted", lambda v: in_order(w, v)), (M, "ModuleFinder", w.fn("ModuleFinder", X)), (builtins, "__import__", importing(w)), (M, "io", NS(open_code=w.fn("io.open_code", File, [OSError]))), (M, "Module", w.fn("Module", module)), (M, "_find_module", w.fn("_find_module", some, [ImportError])),
                  (M, "packagePathMap", Map(w, "packagePathMap", {"setdefault": meth(lambda w: X(w, {"append": meth()})), "get": meth(listy)})), (M, "replacePackageMap", Map(w, "replacePackageMap", {"get": meth(r_(None, None, "q", "", cont, 5))})), (M, "hasattr", named(hasattr)), (M, "setattr", named(setattr)), (M, "isinstance", w.fn("isinstance", boolish)), (M, "importlib", NS(machinery=machinery(w), _bootstrap_external=NS(_classify_pyc=w.fn("importlib._bootstrap_external._classify_pyc", None, [ImportError])))),
                  (M, "dis", NS(_find_store_names=w.fn("dis._find_store_names", of(some), [StopIteration]), _find_imports=w.fn("dis._find_imports", of(r_(*[lambda w: (modname(w), w.rng.choice([0, 0, 1, 2, True, False, 0.0, None, X(w)]), froms(w))] * 12, None, ("a", 0), "abc")), [StopIteration]))),
                  (M, "type", lambda v: w.call("type", (v,))),
@@ -198,9 +279,23 @@ fun("findModule_", lambda *a, **k: FIND(*a, **k), name, left=("path",), some={"p
 fun("loadModule", FI.load_module, name, opened, name, info, self_=finder, weight=6)
 fun("scanOpcodes", lambda o, c: tuple(FI.scan_opcodes(o, c)), some, self_=lambda w, gives={}: X(w), weight=4)
 fun("scanCode", FI.scan_code, lambda w: X(w, {"co_consts": r_(*[lambda w: known([w.some() for _ in range(w.rng.randrange(4))])] * 9, (), (1, "a"), None)}), whole, self_=finder, weight=12)
-fun("ensureFromlist", FI.ensure_fromlist, cont, r_(*[subs] * 9, None, 5, "ab", cont), self_=finder, left=("recursive",), some={"recursive": r_(0, 1, 1, None, some)}, weight=5)
+
+
+def of_type(w):
+    """m: an object, or a value whose attributes are those of its type; only for this are the names of these in the list, as an object of the test does not write down that it is asked for __dict__"""
+    v = w.rng.choice([cont, cont, cont, None, 5, True, "x", ""])
+    w.typed = v is not cont
+    return cont(w) if v is cont else v
+
+
+fun("ensureFromlist", FI.ensure_fromlist, of_type, r_(*[subs] * 9, None, 5, "ab", cont), self_=finder, left=("recursive",), some={"recursive": r_(0, 1, 1, None, some)}, weight=5)
 fun("safeHook", safe, dotted, module, r_(*[subs] * 6, None, None, 5, "ab", cont), self_=finder, left=("level",), some={"level": level}, weight=6)
 fun("determineParent", FI.determine_parent, module, self_=finder, left=("level",), some={"level": r_(0, 1, 1, 1, 2, 2, 3, -1, -1, -2, True, False, Level.ONE, Level.ZERO, 1.0, 2.0, 1.5, 0.0, -1.5, 5.0, float("nan"), None, "x", (1,), b"a")}, weight=7)
+fun("findAll", FI.find_all_submodules, lambda w: Cont(w, {"__path__": r_(*[texts("/a", "/b", "é")] * 12, "/p", ("/a",), None, "", 5, cont, X)}), self_=finder, weight=9)
+fun("report", FI.report, self_=tables, weight=9)
+fun("anyMaybe", FI.any_missing_maybe, self_=tables, weight=9)
+fun("replacePaths", FI.replace_paths_in_code, lambda w: X(w, {"co_filename": path, "co_consts": r_(*[lambda w: known([w.some() for _ in range(w.rng.randrange(4))])] * 9, (), (1, "a"), None), "replace": meth(code)}), self_=paths_of, weight=9)
+fun("testM", lambda: M.test(), weight=9)
 U.OPS.update(F.OPS)
 U.WEIGHTS.update(F.WEIGHTS)
 

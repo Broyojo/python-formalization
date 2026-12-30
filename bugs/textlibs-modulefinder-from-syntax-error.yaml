@@ -1,0 +1,58 @@
+id: textlibs-modulefinder-from-syntax-error
+title: "modulefinder: `from package import module` raises SyntaxError if the module has a syntax error"
+priority: P3
+kind: lost-error-handling
+module: textlibs
+status: new
+files: [Lib/modulefinder.py]
+functions: [ModuleFinder._safe_import_hook]
+summary: |
+  ModuleFinder.run_script() lists a module with a syntax error among the bad modules when the script has `import p.bad`. For `from p import bad` the SyntaxError comes out of run_script(), so there is no result at all. _safe_import_hook() handles ImportError and SyntaxError for the module, but only ImportError for the names of the from list.
+likelihood: |
+  Medium for users of modulefinder: a package with a template or a file for another version of Python is enough. The function is reached by ModuleFinder(...).run_script(path), load_file(path) and `python -m modulefinder script.py`.
+maybe_intended: |
+  No. gh-61598 asked for this with `import`, and the fix (gh-11787) added the handler for the module only.
+reproducer: |
+  import modulefinder, os, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      os.mkdir(f'{d}/p')
+      open(f'{d}/p/__init__.py', 'w').close()
+      with open(f'{d}/p/bad.py', 'w') as f:
+          f.write('x = = 1\n')
+      got = {}
+      for source in 'import p.bad', 'from p import bad':
+          with open(f'{d}/script.py', 'w') as f:
+              f.write(source)
+          finder = modulefinder.ModuleFinder(path=[d])
+          try:
+              finder.run_script(f'{d}/script.py')
+              got[source] = finder.any_missing()
+          except SyntaxError as e:
+              got[source] = type(e).__name__
+          print(source, '->', got[source])
+      if got == {'import p.bad': ['p.bad'], 'from p import bad': 'SyntaxError'}:
+          print('REPRODUCED textlibs-modulefinder-from-syntax-error')
+expected: |
+  import p.bad -> ['p.bad']
+  from p import bad -> ['p.bad']
+observed: |
+  import p.bad -> ['p.bad']
+  from p import bad -> SyntaxError
+  REPRODUCED textlibs-modulefinder-from-syntax-error
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14.4: reproduced every time.
+promised_by: |
+  The handler for the module in the same function (Lib/modulefinder.py:381-383), and Lib/test/test_modulefinder.py, test_syntax_error: a module with a syntax error is reported as missing.
+cause: |
+  Lib/modulefinder.py:385-395: the loop over the from list calls self.import_hook(name, caller, [sub], level=level) in a try statement that has `except ImportError` only.
+possible_fix: |
+  reports/patches/modulefinder-from-syntax-error/fix.diff: the same handler as for the module,
+      except SyntaxError as msg:
+          self.msg(2, "SyntaxError:", str(msg))
+          self._add_badmodule(fullname, caller)
+duplicates:
+  issues: []
+  related: [61598, 11787]
+  queries: ["modulefinder SyntaxError", "modulefinder from import syntax error", "_safe_import_hook", "ModuleFinder run_script SyntaxError", "all issues and PRs with modulefinder in the title", "all unquoted, with --include-prs, open and closed"]
+  note: "See reports/patches/modulefinder-from-syntax-error/checks.md. gh-61598 (closed) is about `import`; none is about the from list."
+lean:
+  property: modulefinder-from-syntax-error
