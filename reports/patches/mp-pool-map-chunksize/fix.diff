@@ -1,0 +1,49 @@
+diff --git a/Lib/multiprocessing/pool.py b/Lib/multiprocessing/pool.py
+index ef9460a..c8fee18 100644
+--- a/Lib/multiprocessing/pool.py
++++ b/Lib/multiprocessing/pool.py
+@@ -464,6 +464,10 @@ class Pool(object):
+                 chunksize += 1
+         if len(iterable) == 0:
+             chunksize = 0
++        elif chunksize < 1:
++            raise ValueError(
++                f"Chunksize must be 1+, not {chunksize}"
++            )
+ 
+         task_batches = Pool._get_tasks(func, iterable, chunksize)
+         result = MapResult(self, chunksize, len(iterable), callback,
+diff --git a/Lib/test/_test_multiprocessing.py b/Lib/test/_test_multiprocessing.py
+index 93a6f60..0e6a402 100644
+--- a/Lib/test/_test_multiprocessing.py
++++ b/Lib/test/_test_multiprocessing.py
+@@ -3112,6 +3112,19 @@ class _TestPool(BaseTestCase):
+         except multiprocessing.TimeoutError:
+             self.fail("pool.map_async with chunksize stalled on null list")
+ 
++    def test_map_invalid_chunksize(self):
++        for chunksize in 0, -1:
++            with self.subTest(chunksize=chunksize):
++                self.assertRaises(ValueError, self.pool.map,
++                                  sqr, range(3), chunksize)
++                self.assertRaises(ValueError, self.pool.map_async,
++                                  sqr, range(3), chunksize)
++                self.assertRaises(ValueError, self.pool.starmap,
++                                  mul, [(1, 2)], chunksize)
++                self.assertRaises(ValueError, self.pool.starmap_async,
++                                  mul, [(1, 2)], chunksize)
++                self.assertEqual(self.pool.map(sqr, [], chunksize), [])
++
+     def test_map_handle_iterable_exception(self):
+         if self.TYPE == 'manager':
+             self.skipTest('test not appropriate for {}'.format(self.TYPE))
+diff --git a/Misc/NEWS.d/next/Library/2026-12-30-00-00-01.gh-issue-XXXXXX.cH0nKs.rst b/Misc/NEWS.d/next/Library/2026-12-30-00-00-01.gh-issue-XXXXXX.cH0nKs.rst
+new file mode 100644
+index 0000000..4d2a232
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-30-00-00-01.gh-issue-XXXXXX.cH0nKs.rst
+@@ -0,0 +1,4 @@
++:meth:`multiprocessing.pool.Pool.map`,
++:meth:`~multiprocessing.pool.Pool.starmap` and their asynchronous variants now
++raise :exc:`ValueError` if *chunksize* is less than 1. Previously, they returned
++a list of ``None`` without calling the function.
