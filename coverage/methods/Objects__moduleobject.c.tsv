@@ -43,13 +43,13 @@ Objects/moduleobject.c	1050	1111	_PyModule_ClearDict	_PyModule_ClearDict(PyObjec
 Objects/moduleobject.c	1133	1137	module___init___impl	module___init___impl(PyModuleObject *self, PyObject *name, PyObject *doc) /*[clinic end generated code: output=e7e721c26ce7aad7 input=57f9e177401e5e1e]*/	todo		
 Objects/moduleobject.c	1140	1165	module_dealloc	module_dealloc(PyObject *self)	todo		changed-in-3.15:
 Objects/moduleobject.c	1168	1173	module_repr	module_repr(PyObject *self)	todo		
-Objects/moduleobject.c	1178	1190	_PyModuleSpec_IsInitializing	_PyModuleSpec_IsInitializing(PyObject *spec)	todo		
-Objects/moduleobject.c	1196	1209	_PyModuleSpec_IsUninitializedSubmodule	_PyModuleSpec_IsUninitializedSubmodule(PyObject *spec, PyObject *name)	todo		
-Objects/moduleobject.c	1212	1240	_PyModuleSpec_GetFileOrigin	_PyModuleSpec_GetFileOrigin(PyObject *spec, PyObject **p_origin)	todo		
-Objects/moduleobject.c	1243	1314	_PyModule_IsPossiblyShadowing	_PyModule_IsPossiblyShadowing(PyObject *origin)	todo		changed-in-3.15:
-Objects/moduleobject.c	1317	1331	module_get_resolved_dict_item	module_get_resolved_dict_item(PyObject *dict, PyObject *name, PyObject **result)	todo		changed-in-3.15: new function
-Objects/moduleobject.c	1334	1520	_Py_module_getattro_impl	_Py_module_getattro_impl(PyModuleObject *m, PyObject *name, int suppress)	todo		changed-in-3.15:
-Objects/moduleobject.c	1524	1528	_Py_module_getattro	_Py_module_getattro(PyObject *self, PyObject *name)	todo		
+Objects/moduleobject.c	1178	1190	_PyModuleSpec_IsInitializing	_PyModuleSpec_IsInitializing(PyObject *spec)	todo	mobj-spec	awaiting re-review: Mobj/, first claim of this row
+Objects/moduleobject.c	1196	1209	_PyModuleSpec_IsUninitializedSubmodule	_PyModuleSpec_IsUninitializedSubmodule(PyObject *spec, PyObject *name)	todo	mobj-spec	awaiting re-review: Mobj/, first claim of this row
+Objects/moduleobject.c	1212	1240	_PyModuleSpec_GetFileOrigin	_PyModuleSpec_GetFileOrigin(PyObject *spec, PyObject **p_origin)	todo	mobj-spec	awaiting re-review: Mobj/, first claim of this row
+Objects/moduleobject.c	1243	1314	_PyModule_IsPossiblyShadowing	_PyModule_IsPossiblyShadowing(PyObject *origin)	todo	mobj-spec	awaiting re-review: Mobj/, first claim of this row
+Objects/moduleobject.c	1317	1331	module_get_resolved_dict_item	module_get_resolved_dict_item(PyObject *dict, PyObject *name, PyObject **result)	todo	mobj-getattr	awaiting re-review: Mobj/, first claim of this row
+Objects/moduleobject.c	1334	1520	_Py_module_getattro_impl	_Py_module_getattro_impl(PyModuleObject *m, PyObject *name, int suppress)	todo	mobj-getattr	awaiting re-review: Mobj/, first claim of this row
+Objects/moduleobject.c	1524	1528	_Py_module_getattro	_Py_module_getattro(PyObject *self, PyObject *name)	todo	mobj-getattr	awaiting re-review: Mobj/, first claim of this row
 Objects/moduleobject.c	1531	1546	module_traverse	module_traverse(PyObject *self, visitproc visit, void *arg)	todo		changed-in-3.15:
 Objects/moduleobject.c	1549	1569	module_clear	module_clear(PyObject *self)	todo		changed-in-3.15:
 Objects/moduleobject.c	1572	1602	module_dir	module_dir(PyObject *self, PyObject *args)	todo		changed-in-3.15:
