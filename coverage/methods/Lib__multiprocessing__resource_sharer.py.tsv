@@ -1,12 +1,12 @@
 file	line	endline	name	signature	status	entry	note
 Lib/multiprocessing/resource_sharer.py	29	34	DupSocket.__init__	__init__(self, sock)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/resource_sharer.py; never defined on the Linux build this project models
 Lib/multiprocessing/resource_sharer.py	36	40	DupSocket.detach	detach(self)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/resource_sharer.py; never defined on the Linux build this project models
-Lib/multiprocessing/resource_sharer.py	47	53	DupFd.__init__	__init__(self, fd)	todo		
-Lib/multiprocessing/resource_sharer.py	55	58	DupFd.detach	detach(self)	todo		
-Lib/multiprocessing/resource_sharer.py	63	70	_ResourceSharer.__init__	__init__(self)	todo		
-Lib/multiprocessing/resource_sharer.py	72	79	_ResourceSharer.register	register(self, send, close)	todo		candidates:calstat-statistics-kernels-centred
-Lib/multiprocessing/resource_sharer.py	82	88	_ResourceSharer.get_connection	get_connection(ident)	todo		
-Lib/multiprocessing/resource_sharer.py	90	109	_ResourceSharer.stop	stop(self, timeout=None)	todo		
-Lib/multiprocessing/resource_sharer.py	111	120	_ResourceSharer._afterfork	_afterfork(self)	todo		
-Lib/multiprocessing/resource_sharer.py	122	131	_ResourceSharer._start	_start(self)	todo		
-Lib/multiprocessing/resource_sharer.py	133	150	_ResourceSharer._serve	_serve(self)	todo		
+Lib/multiprocessing/resource_sharer.py	47	53	DupFd.__init__	__init__(self, fd)	todo	mpsharer-dupfd	awaiting re-review
+Lib/multiprocessing/resource_sharer.py	55	58	DupFd.detach	detach(self)	todo	mpsharer-dupfd	awaiting re-review
+Lib/multiprocessing/resource_sharer.py	63	70	_ResourceSharer.__init__	__init__(self)	todo	mpsharer-sharer	awaiting re-review
+Lib/multiprocessing/resource_sharer.py	72	79	_ResourceSharer.register	register(self, send, close)	todo	mpsharer-sharer	awaiting re-review
+Lib/multiprocessing/resource_sharer.py	82	88	_ResourceSharer.get_connection	get_connection(ident)	todo	mpsharer-sharer	awaiting re-review
+Lib/multiprocessing/resource_sharer.py	90	109	_ResourceSharer.stop	stop(self, timeout=None)	todo	mpsharer-sharer	awaiting re-review
+Lib/multiprocessing/resource_sharer.py	111	120	_ResourceSharer._afterfork	_afterfork(self)	todo	mpsharer-sharer	awaiting re-review
+Lib/multiprocessing/resource_sharer.py	122	131	_ResourceSharer._start	_start(self)	todo	mpsharer-sharer	awaiting re-review
+Lib/multiprocessing/resource_sharer.py	133	150	_ResourceSharer._serve	_serve(self)	todo	mpsharer-serve	awaiting re-review
