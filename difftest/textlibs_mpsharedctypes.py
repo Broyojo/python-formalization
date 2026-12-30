@@ -57,7 +57,10 @@ class Made(X):
 
 
 class Me(Made, Lock):
-    """self, which is a context manager"""
+    """self, which is a context manager; its __exit__() answers something true now and then"""
+
+    def __exit__(self, t, v, tb):
+        return self.w.call("with end", (self, v), {}, lambda w: w.rng.choice([None, None, None, False, True, 1, 0, "", X(w)]), [RuntimeError])
 
 
 class Type(Named):

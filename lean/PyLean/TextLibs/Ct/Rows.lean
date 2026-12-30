@@ -160,7 +160,7 @@ theorem baseRepr_wrong2 : ¬Law BaseReprAt (fun a => andV (st "<Synchronized wra
 theorem baseRepr_wrong3 : ¬Law BaseReprAt (fun a => seeA "__name__" (txt "SynchronizedBase") (baseRepr a)) := refutedBy baseRepr_iff me1 bW
 
 /-! ### SynchronizedArray -/
-def alW (q : A := o 3) (g : A := o 17) : World := slW [("_obj", q)] [("len", [int 4]), ("[]", [g]), ("[]=", [g])]
+def alW (q : A := o 3) (g : A := o 17) (x : A := .ok .none) : World := slW [("_obj", q)] [("len", [int 4]), ("[]", [g]), ("[]=", [g]), ("with end", [x])]
 theorem arrayLen_wrong1 : ¬Law ArrayLenAt (fun a => andV (.int 0) (arrayLen a)) := refutedBy arrayLen_iff me1 alW
 /-- The lock is taken, as in the other methods. -/
 theorem arrayLen_wrong2 : ¬Law ArrayLenAt (fun a => withL a (arrayLen a)) := refutedBy arrayLen_iff me1 alW
@@ -170,18 +170,25 @@ def agA : V × V := (me1, .int 2)
 theorem arrayGet_wrong1 : ¬Law ArrayGetAt (fun a => do let o ← rd a.1 "_obj"; lift (itemGet o a.2)) := refutedBy arrayGet_iff agA alW
 theorem arrayGet_wrong2 : ¬Law ArrayGetAt (fun a => arrayGet (a.1, .int 0)) := refutedBy arrayGet_iff agA alW
 theorem arrayGet_wrong3 : ¬Law ArrayGetAt (fun a => passL "IndexError" (arrayGet a)) := refutedBy arrayGet_iff agA (alW (g := err "IndexError"))
+/-- What __exit__() answers is not looked at: the exception always goes on. -/
+theorem arrayGet_wrong4 : ¬Law ArrayGetAt (fun a => do let v ← withL a.1 (do let o ← rd a.1 "_obj"; lift (itemGet o a.2)); return v) := refutedBy arrayGet_iff agA (alW (g := err "IndexError") (x := yea))
+/-- Every exception ends with the lock. -/
+theorem arrayGet_wrong5 : ¬Law ArrayGetAt (fun a => hear "with end" yea (arrayGet a)) := refutedBy arrayGet_iff agA (alW (g := err "IndexError"))
 def asT : V × V × V := (me1, .int 2, .int 9)
 theorem arraySet_wrong1 : ¬Law ArraySetAt (fun a => do let o ← rd a.1 "_obj"; let _ ← lift (itemSet o a.2.1 a.2.2); return .none) := refutedBy arraySet_iff asT alW
 theorem arraySet_wrong2 : ¬Law ArraySetAt (fun a => arraySet (a.1, a.2.2, a.2.1)) := refutedBy arraySet_iff asT alW
 theorem arraySet_wrong3 : ¬Law ArraySetAt (fun a => passL "IndexError" (arraySet a)) := refutedBy arraySet_iff asT (alW (g := err "IndexError"))
+theorem arraySet_wrong4 : ¬Law ArraySetAt (fun a => do let _ ← withL a.1 (do let o ← rd a.1 "_obj"; lift (itemSet o a.2.1 a.2.2)); return .none) := refutedBy arraySet_iff asT (alW (g := err "IndexError") (x := yea))
 def sgA : V × V × V := (me1, .int 1, .int 3)
 theorem sliceGet_wrong1 : ¬Law SliceGetAt (fun a => do let o ← rd a.1 "_obj"; lift (itemGet o (sliceV a.2.1 a.2.2))) := refutedBy sliceGet_iff sgA alW
 /-- `[start:]` -/
 theorem sliceGet_wrong2 : ¬Law SliceGetAt (fun a => sliceGet (a.1, a.2.1, .none)) := refutedBy sliceGet_iff sgA alW
 theorem sliceGet_wrong3 : ¬Law SliceGetAt (fun a => arrayGet (a.1, a.2.1)) := refutedBy sliceGet_iff sgA alW
+theorem sliceGet_wrong4 : ¬Law SliceGetAt (fun a => do let v ← withL a.1 (do let o ← rd a.1 "_obj"; lift (itemGet o (sliceV a.2.1 a.2.2))); return v) := refutedBy sliceGet_iff sgA (alW (g := err "TypeError") (x := yea))
 def ssA : V × V × V × V := (me1, .int 1, .int 3, .obj 9)
 theorem sliceSet_wrong1 : ¬Law SliceSetAt (fun a => do let o ← rd a.1 "_obj"; let _ ← lift (itemSet o (sliceV a.2.1 a.2.2.1) a.2.2.2); return .none) := refutedBy sliceSet_iff ssA alW
 theorem sliceSet_wrong2 : ¬Law SliceSetAt (fun a => sliceSet (a.1, .none, a.2.2)) := refutedBy sliceSet_iff ssA alW
 theorem sliceSet_wrong3 : ¬Law SliceSetAt (fun a => arraySet (a.1, a.2.1, a.2.2.2)) := refutedBy sliceSet_iff ssA alW
+theorem sliceSet_wrong4 : ¬Law SliceSetAt (fun a => do let _ ← withL a.1 (do let o ← rd a.1 "_obj"; lift (itemSet o (sliceV a.2.1 a.2.2.1) a.2.2.2)); return .none) := refutedBy sliceSet_iff ssA (alW (g := err "ValueError") (x := yea))
 
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs.Ct

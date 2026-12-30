@@ -10,16 +10,16 @@ Lib/multiprocessing/shared_memory.py	221	223	SharedMemory.size	size(self)	modell
 Lib/multiprocessing/shared_memory.py	225	236	SharedMemory.close	close(self)	modelled	mpshm-end	
 Lib/multiprocessing/shared_memory.py	238	254	SharedMemory.unlink	unlink(self)	modelled	mpshm-end	
 Lib/multiprocessing/shared_memory.py	295	306	ShareableList._extract_recreation_code	_extract_recreation_code(value)	modelled	mpshlist-init	
-Lib/multiprocessing/shared_memory.py	308	379	ShareableList.__init__	__init__(self, sequence=None, *, name=None)	todo		withdrawn: No conjunct for an iterator without items: ShareableList(x for x in ()) is an empty list, but made and GivesBack want once = false and once wants l != [], so a function that refuses every iterator passes; and Inits.single says 'object' for the type name of any other non-iterable object.; entries were mpshlist-init
+Lib/multiprocessing/shared_memory.py	308	379	ShareableList.__init__	__init__(self, sequence=None, *, name=None)	todo	mpshlist-init	awaiting re-review
 Lib/multiprocessing/shared_memory.py	381	395	ShareableList._get_packing_format	_get_packing_format(self, position)	modelled	mpshlist-get	
-Lib/multiprocessing/shared_memory.py	397	410	ShareableList._get_back_transform	_get_back_transform(self, position)	todo		withdrawn: GetsBack.wrong is false for a text: _get_back_transform(k)('ab') for a str or bytes item is TypeError('rstrip arg must be None or str'), not AttributeError, and the difftest never passes a text.; entries were mpshlist-get
+Lib/multiprocessing/shared_memory.py	397	410	ShareableList._get_back_transform	_get_back_transform(self, position)	todo	mpshlist-get	awaiting re-review
 Lib/multiprocessing/shared_memory.py	412	432	ShareableList._set_packing_format_and_transform	_set_packing_format_and_transform(self, position, fmt_as_str, value)	modelled	mpshlist-set	
-Lib/multiprocessing/shared_memory.py	434	449	ShareableList.__getitem__	__getitem__(self, position)	todo		withdrawn: Gets.other puts the type name in uncut, but CPython cuts it at 100 bytes (Objects/object.c:1087), so the law is false for a position whose class has a longer name.; entries were mpshlist-get
-Lib/multiprocessing/shared_memory.py	451	482	ShareableList.__setitem__	__setitem__(self, position, value)	todo		withdrawn: SetsAll.other puts the type name in uncut, but CPython cuts it at 100 bytes (Objects/object.c:1087), so the law is false for a position whose class has a longer name.; entries were mpshlist-set
+Lib/multiprocessing/shared_memory.py	434	449	ShareableList.__getitem__	__getitem__(self, position)	todo	mpshlist-get	awaiting re-review
+Lib/multiprocessing/shared_memory.py	451	482	ShareableList.__setitem__	__setitem__(self, position, value)	todo	mpshlist-set	awaiting re-review
 Lib/multiprocessing/shared_memory.py	484	485	ShareableList.__reduce__	__reduce__(self)	modelled	mpshlist-all	
 Lib/multiprocessing/shared_memory.py	487	488	ShareableList.__len__	__len__(self)	modelled	mpshlist-all	
 Lib/multiprocessing/shared_memory.py	490	491	ShareableList.__repr__	__repr__(self)	modelled	mpshlist-all	
-Lib/multiprocessing/shared_memory.py	494	498	ShareableList.format	format(self)	todo		withdrawn: The statement gives TypeError for every closed list except in count() and repr(), but format of a closed empty list is ''; Formats.shut wants 0 < n, so a function that raises there passes.; entries were mpshlist-all
+Lib/multiprocessing/shared_memory.py	494	498	ShareableList.format	format(self)	todo	mpshlist-all	awaiting re-review
 Lib/multiprocessing/shared_memory.py	501	503	ShareableList._format_size_metainfo	_format_size_metainfo(self)	modelled	mpshlist-layout	
 Lib/multiprocessing/shared_memory.py	506	508	ShareableList._format_packing_metainfo	_format_packing_metainfo(self)	modelled	mpshlist-layout	
 Lib/multiprocessing/shared_memory.py	511	513	ShareableList._format_back_transform_codes	_format_back_transform_codes(self)	modelled	mpshlist-layout	
@@ -27,4 +27,4 @@ Lib/multiprocessing/shared_memory.py	516	519	ShareableList._offset_data_start	_o
 Lib/multiprocessing/shared_memory.py	522	523	ShareableList._offset_packing_formats	_offset_packing_formats(self)	modelled	mpshlist-layout	
 Lib/multiprocessing/shared_memory.py	526	527	ShareableList._offset_back_transform_codes	_offset_back_transform_codes(self)	modelled	mpshlist-layout	
 Lib/multiprocessing/shared_memory.py	529	532	ShareableList.count	count(self, value)	modelled	mpshlist-all	
-Lib/multiprocessing/shared_memory.py	534	542	ShareableList.index	index(self, value)	todo		withdrawn: The statement gives TypeError for every closed list except in count() and repr(), but index(1) of a closed empty list is ValueError('ShareableList.index(x): x not in list'); Finds.shut wants 0 < n, so a function that raises TypeError there passes.; entries were mpshlist-all
+Lib/multiprocessing/shared_memory.py	534	542	ShareableList.index	index(self, value)	todo	mpshlist-all	awaiting re-review

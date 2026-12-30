@@ -21,8 +21,8 @@ structure Val where
   v : V
   sub : Option T := none
 deriving DecidableEq
-/-- The argument sequence: None; what can be gone through, with its members, whether it can be gone through only once, and the exception that ends the first turn, if there is one; or a value that cannot be gone through -/
-inductive Seq | none | many (l : List Val) (once : Bool := false) (fin : Option X := .none) | single (v : V)
+/-- The argument sequence: None; what can be gone through, with its members, whether it can be gone through only once, and the exception that ends the first turn, if there is one; or a value that cannot be gone through, by whether it counts as true and the name of its type -/
+inductive Seq | none | many (l : List Val) (once : Bool := false) (fin : Option X := .none) | single (t : Bool) (k : T)
 deriving DecidableEq
 /-- A SharedMemory object: its name, and its buf, which is None behind close() -/
 structure Block where
@@ -113,11 +113,13 @@ def codeOf (x : Val) : Nat := if (lenOf x.v).isNone = true ∧ x.v ≠ .none the
 def encoded (v : V) : Except X V := match v with | .str t => (utf8 t).map bytesV | v => .ok v
 def rstrip0 (b : Bytes) : Bytes := (b.reverse.dropWhile (· = 0)).reverse
 def decoded (b : Bytes) : Except X V := match UnicodeObj.utf8Decode b .strict with | .ok t => .ok (.str t) | .error e => .error (builtinX "UnicodeDecodeError" ["UnicodeError", "ValueError"] (cs e.message))
-/-- The four functions of _back_transforms_mapping (:281-286), by their keys -/
+/-- `v.rstrip(b'\x00')` for a v that is no bytes and no bytearray: a text has another rstrip(). -/
+def noStrip : V → X | .str _ => typeX (cs "rstrip arg must be None or str") | v => builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ cs "' object has no attribute 'rstrip'"))
+/-- The four functions of _back_transforms_mapping (:287-292), by their keys. A bytearray has the methods of bytes. -/
 def backTo (c : Nat) (v : V) : Except X V := match c with
   | 0 => .ok v
-  | 1 => match bytesIn v with | some b => decoded (rstrip0 b) | none => .error (builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ cs "' object has no attribute 'rstrip'")))
-  | 2 => match bytesIn v with | some b => .ok (bytesV (rstrip0 b)) | none => .error (builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ cs "' object has no attribute 'rstrip'")))
+  | 1 => match bytesIn v with | some b => decoded (rstrip0 b) | none => match rawIn v with | some b => decoded (rstrip0 b) | none => .error (noStrip v)
+  | 2 => match bytesIn v with | some b => .ok (bytesV (rstrip0 b)) | none => match rawIn v with | some b => .ok (rawV "bytearray" (rstrip0 b)) | none => .error (noStrip v)
   | _ => .ok .none
 
 /-! ### The offsets of the parts (:500-527) -/
@@ -142,7 +144,7 @@ def fill (b : Option Bytes) (off : Int) : List Fmt → List V → Except X (Opti
   | f :: fs, v :: vs => match packInto b off f v with | (.error e, _) => .error e | (.ok _, b) => fill b (off + f.size) fs vs
   | _, _ => .ok b
 def countX (want got : Nat) : X := structX (cs "pack_into expected " ++ (Bd.num want ++ (cs " items for packing (got " ++ (Bd.num got ++ cs ")"))))
-/-- The four calls of struct.pack_into() (:341-367) on the new block; vs are the members at the third turn. -/
+/-- The four calls of struct.pack_into() (:343-369) on the new block; vs are the members at the third turn. -/
 def store (b : Option Bytes) (fs : List Fmt) (vs : List Val) (codes : List Nat) : Except X (Option Bytes) := do
   let offs := 0 :: sums 0 fs
   let b ← fill b 0 (List.replicate (fs.length + 2) .int) ((fs.length : Int) :: offs |>.map V.int)
@@ -157,7 +159,7 @@ def store (b : Option Bytes) (fs : List Fmt) (vs : List Val) (codes : List Nat) 
 abbrev Asked := Option (V × Option Nat)
 /-- `sequence or ()`, gone through -/
 def turned : Seq → Except X (List Val × Bool × Option X)
-  | .none => .ok ([], false, none) | .many l once fin => .ok (l, once, fin) | .single v => if v.truth = true then .error (typeX (cs "'" ++ (kindName v ++ cs "' object is not iterable"))) else .ok ([], false, none)
+  | .none => .ok ([], false, none) | .many l once fin => .ok (l, once, fin) | .single t k => if t = true then .error (typeX (cs "'" ++ (cut200 k ++ cs "' object is not iterable"))) else .ok ([], false, none)
 def slInit (mk : Open) (q : Seq) (name : Option V := none) : Except X SL × Asked :=
   let n := name.getD .none
   if n = .none ∨ q ≠ .none then
@@ -197,18 +199,19 @@ def setFmt (l : SL) (p : Int) (t : T) (x : Val) : Except X Unit × SL :=
     | (.ok _, b) => match writeAt b (codesAt l + p) [codeOf x] with
       | .error e => (.error e, { l with shm.buf := b })
       | .ok b => (.ok (), { l with shm.buf := some b })
-/-- A position: an int or a bool, a float, or a value without `>=` for an int, by the name of its type -/
-inductive Pos | num (i : Int) | flt | other (k : T)
+/-- A position: an int or a bool; a float, by whether `>= 0` is false for it, and the name of its type; or a value without `>=` for an int, by the name of its type -/
+inductive Pos | num (i : Int) | flt (low : Bool := false) (k : T := cs "float") | other (k : T)
 deriving DecidableEq
-def noOrderX (k : T) : X := typeX (cs "'>=' not supported between instances of '" ++ (k ++ cs "' and 'int'"))
-def noFloatX : X := typeX (cs "list indices must be integers or slices, not float")
+def noOrderX (k : T) : X := typeX (cs "'>=' not supported between instances of '" ++ (cut100 k ++ cs "' and 'int'"))
+/-- A float for which `>= 0` is false is a new float behind `position + self._list_len`. -/
+def noFloatX (low : Bool) (k : T) : X := typeX (cs "list indices must be integers or slices, not " ++ (if low = true then cs "float" else cut200 k))
 def within (l : SL) (i : Int) : Int := if 0 ≤ i then i else i + l.len
 /-- `except IndexError: raise IndexError(t)` -/
 def instead {α : Type} (t : String) : Except X α → Except X α | .error e => if e.is "IndexError" = true then .error (indexX t) else .error e | r => r
 /-- __getitem__ (:434-449) -/
 def getItem (l : SL) : Pos → Except X V
   | .other k => .error (noOrderX k)
-  | .flt => .error noFloatX
+  | .flt low k => .error (noFloatX low k)
   | .num i => do
     let p := within l i
     let v ← instead "index out of range" (match pick l.offs p with
@@ -221,7 +224,7 @@ def getItem (l : SL) : Pos → Except X V
 /-- __setitem__ (:451-482) -/
 def setItem (l : SL) (q : Pos) (x : Val) : Except X Unit × SL := match q with
   | .other k => (.error (noOrderX k), l)
-  | .flt => (.error noFloatX, l)
+  | .flt low k => (.error (noFloatX low k), l)
   | .num i =>
     let p := within l i
     match pick l.offs p with

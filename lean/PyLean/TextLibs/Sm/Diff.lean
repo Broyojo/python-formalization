@@ -15,10 +15,10 @@ def gval (j : Json) : Except String Val := do return ⟨← gv (← j.getObjVal?
 def gseq (j : Json) : Except String Seq := match j with
   | .null => pure .none
   | j => match j.getObjVal? "single" with
-    | .ok v => .single <$> gv v
+    | .ok t => do return .single (← fromJson? t) (cs (← (← j.getObjVal? "name").getStr?))
     | _ => do return .many (← Ha.gl gval (← j.getObjVal? "l")) (← fromJson? (← j.getObjVal? "once")) (← (← key j "fin").mapM gx)
 def gpos (j : Json) : Except String Pos := match j with
-  | .str "float" => pure .flt | .str k => pure (.other (cs k)) | j => .num <$> gi j
+  | .str k => pure (.other (cs k)) | .arr #[.bool low, .str k] => pure (.flt low (cs k)) | j => .num <$> gi j
 def jx (e : X) : Json := toJson [toJson "exc", jt (e.mro.headD []), jt e.text]
 def jr {α : Type} (f : α → Json) : Except X α → Json | .ok a => toJson [toJson "ok", f a] | .error e => jx e
 def jb (b : Option Bytes) : Json := match b with | some b => toJson b | none => .null

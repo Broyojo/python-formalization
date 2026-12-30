@@ -1,0 +1,45 @@
+id: textlibs-mpctypes-field-name-clash
+title: "multiprocessing.Value() of a structure with a field named acquire, release, _obj or _lock does not work"
+priority: P4
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/multiprocessing/sharedctypes.py]
+functions: ["make_property", "synchronized", "SynchronizedBase.__init__"]
+summary: |
+  The wrapper of a structure has a property for each field, and its own attributes acquire, release, _obj and _lock in the same namespace. A property goes before an attribute of the object. SynchronizedBase.__init__() then assigns its own attributes through the property of the field. For a field "release" or "acquire" Value() raises RecursionError, since the functions of the property call self.acquire() and self.release(), which are the property itself. For a field "_obj" or "_lock" Value() raises "AttributeError: 'SynchronizedC' object has no attribute 'acquire'".
+likelihood: |
+  Very low. "release" is a possible name in a structure (a version, an address), the others hardly.
+maybe_intended: |
+  A maintainer may say that such a structure needs lock=False. The documentation does not name the limit.
+reproducer: |
+  import ctypes
+  from multiprocessing import Value
+
+  class Version(ctypes.Structure):
+      _fields_ = [("major", ctypes.c_int), ("release", ctypes.c_int)]
+
+  print(Value(Version, 3, 15, lock=False).major)
+  try:
+      Value(Version, 3, 15)
+  except RecursionError as e:
+      print(e)
+      print("REPRODUCED textlibs-mpctypes-field-name-clash")
+expected: |
+  A wrapper whose attribute major is 3, or an exception of Value() that names the field
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14, REPRODUCED on each, twice:
+  3
+  maximum recursion depth exceeded
+  sharedctypes.py on main of 2026-12-30 is the same file as in 3.15.2.
+promised_by: |
+  Doc/library/multiprocessing.rst, Value(): "typecode_or_type determines the type of the returned object: it is either a ctypes type or a one character typecode". No exception for structures with some names is given.
+cause: |
+  Lib/multiprocessing/sharedctypes.py:123-126 puts a property for each name into the class, and the template (:162-176) and SynchronizedBase (:187-195) use self.acquire, self.release, self._obj and self._lock, which are found as these properties.
+possible_fix: |
+  Let the two functions of the property use the lock and the object without the names of the wrapper, or refuse these four names in synchronized() with an exception that says so.
+duplicates:
+  issues: []
+  related: []
+  queries: ["synchronized ctypes structure field acquire recursion", "sharedctypes RecursionError", "synchronized field named release acquire", "sharedctypes make_property _fields_", "all unquoted, with --include-prs, open and closed"]
+lean: lean/PyLean/TextLibs/Ct/Block.lean (propGet, propSet, baseInit: the four names are looked up on self); no refuted statement

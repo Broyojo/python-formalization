@@ -17,7 +17,7 @@ Lib/multiprocessing/sharedctypes.py	207	208	SynchronizedBase.get_obj	get_obj(sel
 Lib/multiprocessing/sharedctypes.py	210	211	SynchronizedBase.get_lock	get_lock(self)	modelled	mpctypes-base	
 Lib/multiprocessing/sharedctypes.py	213	214	SynchronizedBase.__repr__	__repr__(self)	modelled	mpctypes-base	
 Lib/multiprocessing/sharedctypes.py	223	224	SynchronizedArray.__len__	__len__(self)	modelled	mpctypes-array	
-Lib/multiprocessing/sharedctypes.py	226	228	SynchronizedArray.__getitem__	__getitem__(self, i)	todo		withdrawn: The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.; entries were mpctypes-array
-Lib/multiprocessing/sharedctypes.py	230	232	SynchronizedArray.__setitem__	__setitem__(self, i, value)	todo		withdrawn: The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.; entries were mpctypes-array
-Lib/multiprocessing/sharedctypes.py	234	236	SynchronizedArray.__getslice__	__getslice__(self, start, stop)	todo		withdrawn: The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.; entries were mpctypes-array
-Lib/multiprocessing/sharedctypes.py	238	240	SynchronizedArray.__setslice__	__setslice__(self, start, stop, values)	todo		withdrawn: The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.; entries were mpctypes-array
+Lib/multiprocessing/sharedctypes.py	226	228	SynchronizedArray.__getitem__	__getitem__(self, i)	todo	mpctypes-array	awaiting re-review
+Lib/multiprocessing/sharedctypes.py	230	232	SynchronizedArray.__setitem__	__setitem__(self, i, value)	todo	mpctypes-array	awaiting re-review
+Lib/multiprocessing/sharedctypes.py	234	236	SynchronizedArray.__getslice__	__getslice__(self, start, stop)	todo	mpctypes-array	awaiting re-review
+Lib/multiprocessing/sharedctypes.py	238	240	SynchronizedArray.__setslice__	__setslice__(self, start, stop, values)	todo	mpctypes-array	awaiting re-review

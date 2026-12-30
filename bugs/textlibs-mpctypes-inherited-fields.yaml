@@ -1,0 +1,51 @@
+id: textlibs-mpctypes-inherited-fields
+title: "The synchronized wrapper of a ctypes structure has no attributes for the fields of its base structure"
+priority: P3
+kind: wrong-result
+module: textlibs
+status: new
+files: [Lib/multiprocessing/sharedctypes.py]
+functions: ["synchronized"]
+summary: |
+  A ctypes structure whose base is a structure has the fields of both. multiprocessing.Value(B, ...) and sharedctypes.synchronized() for such a structure B give a wrapper with a property for each field that B itself lists; the fields of the base are not there. Reading one is an AttributeError, and an assignment is worse: value.a = 7 raises nothing, puts a new attribute on the wrapper and leaves the shared memory as it was.
+likelihood: |
+  Low to medium. Structures that extend another one are ordinary in ctypes, and Value() of a structure is in the examples of the documentation. The silent assignment is easily missed, because the same process reads its own attribute back.
+maybe_intended: |
+  Not likely. The documentation says that the wrapper gives access to the object, and names no difference between the fields.
+reproducer: |
+  import ctypes
+  from multiprocessing import Value
+
+  class A(ctypes.Structure):
+      _fields_ = [("a", ctypes.c_int)]
+
+  class B(A):
+      _fields_ = [("b", ctypes.c_int)]
+
+  v = Value(B, 1, 2)
+  print(v.b, v.get_obj().a, v.get_obj().b)
+  try:
+      v.a
+  except AttributeError as e:
+      print(e)
+      v.a = 7
+      if v.get_obj().a == 1:
+          print("REPRODUCED textlibs-mpctypes-inherited-fields")
+expected: |
+  v.a is 1, and v.a = 7 changes the field in the shared memory
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14, REPRODUCED on each, twice:
+  2 1 2
+  'SynchronizedB' object has no attribute 'a'
+  sharedctypes.py on main of 2026-12-30 is the same file as in 3.15.2.
+promised_by: |
+  Doc/library/multiprocessing.rst, multiprocessing.sharedctypes.Value(): "The same as RawValue() except that depending on the value of lock a process-safe synchronization wrapper may be returned instead of a raw ctypes object." The example there reads and writes the fields of a structure through the wrapper of an array.
+cause: |
+  Lib/multiprocessing/sharedctypes.py:120-126: `names = [field[0] for field in cls._fields_]`. _fields_ of a subclass has only its own fields (Doc/library/ctypes.rst:3399: "Sub-subclasses of structure types inherit the fields of the base class").
+possible_fix: |
+  Collect the names over the bases: for base in reversed(cls.__mro__), the names of base.__dict__.get('_fields_', ()). A subclass without _fields_ of its own reads those of its base today and stays right in this way. The class is kept in class_cache before any other thread can see it half made, so nothing else changes.
+duplicates:
+  issues: []
+  related: []
+  queries: ["sharedctypes synchronized inherited fields", "multiprocessing Value structure inheritance fields", "synchronized structure base class fields attribute", "sharedctypes make_property _fields_", "multiprocessing Value Structure subclass AttributeError", "SynchronizedBase inherited _fields_", "all unquoted, with --include-prs, open and closed"]
+lean: lean/PyLean/TextLibs/Ct/Block.lean (classFor, ClassForAt: only _fields_ of the class itself is read); no refuted statement

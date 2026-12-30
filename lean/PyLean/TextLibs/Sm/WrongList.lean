@@ -29,7 +29,11 @@ theorem getItem_wrong1 : ¬Gets (fun l p => match p with | .num i => if i < 0 th
 theorem getItem_wrong2 : ¬Gets (fun l p => (getItem l p).map fun v => if v = .none then .bool false else v) := fun h => absurd ((h.item lA cA hA 1 (by decide)).1) (by decide +kernel)
 theorem getItem_wrong3 : ¬Gets (fun l p => match p with | .num i => if (l.len : Int) ≤ i then .error (indexX "list index out of range") else getItem l p | p => getItem l p) := fun h => absurd (h.out lA cA 4 hA (.inl (by decide))) (by decide +kernel)
 /-- A float is cut to an int. -/
-theorem getItem_wrong4 : ¬Gets (fun l p => match p with | .flt => getItem l (.num 1) | p => getItem l p) := fun h => absurd (h.flt lA) (by decide +kernel)
+theorem getItem_wrong4 : ¬Gets (fun l p => match p with | .flt _ _ => getItem l (.num 1) | p => getItem l p) := fun h => absurd (h.flt lA (cs "float")).1 (by decide +kernel)
+/-- The name of the type is not cut. -/
+theorem getItem_wrong5 : ¬Gets (fun l p => match p with | .other k => .error (typeX (cs "'>=' not supported between instances of '" ++ (k ++ cs "' and 'int'"))) | p => getItem l p) := fun h => absurd (h.other lA (List.replicate 101 97)) (by decide +kernel)
+/-- A closed block is looked at before the position. -/
+theorem getItem_wrong6 : ¬Gets (fun l p => match p with | .num _ => if l.shm.buf = none then .error closedR else getItem l p | p => getItem l p) := fun h => absurd (h.shutOut lC 4 4 hC (.inl (by decide))) (by decide +kernel)
 /-- `>` in the place of `>=` -/
 theorem getFmt_wrong1 : ¬GetsFmt (fun l p => if p = l.len then .ok [] else getFmt l p) := fun h => absurd (h.out lA cA 4 hA (by decide)) (by decide +kernel)
 /-- With the NULs behind it -/
@@ -41,6 +45,10 @@ theorem getBack_wrong1 : ¬GetsBack (fun l p v => match getBack l p with | .ok 1
 /-- None as the value that was read -/
 theorem getBack_wrong2 : ¬GetsBack (fun l p v => match getBack l p with | .ok 3 => .ok v | .ok c => backTo c v | .error e => .error e) := fun h => absurd (h.none lA cA 1 _ (.bool false) hA rfl rfl) (by decide +kernel)
 theorem getBack_wrong3 : ¬GetsBack (fun l p v => if (l.len : Int) ≤ p then .ok v else backFn l p v) := fun h => absurd (h.out lA cA 4 .none hA (by decide)) (by decide +kernel)
+/-- A text is taken for its bytes. -/
+theorem getBack_wrong4 : ¬GetsBack (fun l p v => match v with | .str t => backFn l p (bytesV t) | v => backFn l p v) := fun h => absurd (h.text lA cA 2 _ (cs "ab") hA rfl (.inl rfl)) (by decide +kernel)
+/-- A text has no rstrip(). -/
+theorem getBack_wrong5 : ¬GetsBack (fun l p v => match backFn l p v, v with | .error e, .str _ => .error (builtinX "AttributeError" [] (e.text.take 0 ++ cs "'str' object has no attribute 'rstrip'")) | r, _ => r) := fun h => absurd (h.text lA cA 2 _ (cs "ab") hA rfl (.inl rfl)) (by decide +kernel)
 
 /-! ### Writing -/
 theorem puts_read {g l c k i v r f val} (h : Puts g l c k i v r f val) (hk : k < c.length) : (g l (.num i) v).1 = r ∧ getItem (g l (.num i) v).2 (.num k) = val ∧ getFmt (g l (.num i) v).2 k = .ok f.text := by
@@ -56,6 +64,8 @@ theorem setItem_wrong1 : ¬SetsAll (fun l p v => match setItem l p v with | (.er
 /-- The range of an int is looked at before the item is written over. -/
 theorem setItem_wrong2 : ¬SetsAll (fun l p v => match setItem l p v with | (.error e, l') => if e.is "error" = true then (.error e, l) else (.error e, l') | r => r) := fun h =>
   absurd (puts_read ((h.item lA cA 0 _ ⟨.int (2 ^ 70), none⟩ hA rfl (by decide)).1.wide (2 ^ 70) rfl (by decide)) (by decide)).2.1 (by decide +kernel)
+/-- The name of the type is not cut. -/
+theorem setItem_wrong7 : ¬SetsAll (fun l p v => match p with | .other k => (.error (typeX (cs "'>=' not supported between instances of '" ++ (k ++ cs "' and 'int'"))), l) | p => setItem l p v) := fun h => absurd (h.other lA (List.replicate 101 97) ⟨.none, none⟩) (by decide +kernel)
 /-- An object of a subclass is stored as one of the class. -/
 theorem setItem_wrong3 : ¬SetsAll (fun l p v => setItem l p ⟨v.v, none⟩) := fun h =>
   absurd ((h.item lA cA 0 _ ⟨.int 1, some (cs "<enum 'Color'>")⟩ hA rfl (by decide)).1.other rfl rfl) (by decide +kernel)
@@ -88,6 +98,10 @@ theorem countL_wrong1 : ¬Counts (fun l v => match items l with | (_, some e) =>
 theorem countL_wrong2 : ¬Counts (fun l v => (countL l v).map (min 0)) := fun h => absurd (h.all lA vsA (.int 5) rA) (by decide +kernel)
 /-- An exception of a read ends the count without a word. -/
 theorem countL_wrong3 : ¬Counts (fun l v => .ok ((items l).1.countP (same v))) := fun h => absurd (h.shut lC 4 .none hC) (by decide +kernel)
+def lD : SL := { lE with shm.buf := none }
+theorem hD : Shut lD 0 := ⟨rfl, rfl, rfl⟩
+/-- A closed list is refused, also an empty one. -/
+theorem indexL_wrong4 : ¬Finds (fun l v => if l.shm.buf = none then .error closedR else indexL l v) := fun h => absurd (h.shut lD 0 (.int 1) hD) (by decide +kernel)
 theorem indexL_wrong1 : ¬Finds (fun l v => .ok (((items l).1.findIdx? (same v)).getD 0)) := fun h => absurd (h.absent lA vsA (.int 9) rA (by decide +kernel)) (by decide +kernel)
 /-- From 1 on -/
 theorem indexL_wrong2 : ¬Finds (fun l v => (indexL l v).map (· + 1)) := fun h => absurd (h.first lA [] (.int 5) [.none, .str (cs "ab"), .bool true] (.int 5) (.inl rA) nofun (by decide +kernel)) (by decide +kernel)
@@ -99,6 +113,7 @@ theorem reprL_wrong1 : ¬Shows (fun _ l => reprL (cs "ShareableList") l) := fun 
 theorem reprL_wrong2 : ¬Shows (fun k l => match items l with | (_, some e) => .error e | (r, none) => .ok (k ++ (cs "([" ++ (commaed (r.map reprI) ++ (cs "], name=" ++ ((match l.shm.name with | .str t => t | _ => []) ++ cs ")")))))) := fun h => absurd (h.all [] lA vsA rA) (by decide +kernel)
 /-- The TypeError of len() goes on. -/
 theorem reprL_wrong3 : ¬Shows (fun k l => match lenL l.shm.buf with | .error e => .error e | .ok _ => reprL k l) := fun h => absurd (h.shut [] { lE with shm.buf := none } 0 ⟨rfl, rfl, rfl⟩) (by decide +kernel)
+theorem formatL_wrong4 : ¬Formats (fun l => if l.shm.buf = none then .error closedR else formatL l) := fun h => absurd ((h.shut lD 0 hD).1 rfl) (by decide +kernel)
 theorem formatL_wrong1 : ¬Formats (fun l => .ok (fmtInfo l)) := fun h => absurd (h.all lA cA hA) (by decide +kernel)
 theorem formatL_wrong2 : ¬Formats (fun l => (formatL l).map fun t => sizeInfo l ++ t) := fun h => absurd (h.all lA cA hA) (by decide +kernel)
 /-- The last item is left out. -/
@@ -113,25 +128,25 @@ theorem lenL_wrong2 : ¬Lens (fun b => match readAt b 0 8 with | .ok d => .ok (d
 theorem lenL_wrong3 : ¬Lens (fun b => match readAt b 8 8 with | .ok d => .ok (de8 d).toNat | .error e => .error e) := fun h => absurd (h.all lA cA hA) (by decide +kernel)
 
 /-! ### The layout -/
-theorem sizeInfo_wrong1 : ¬Layouts (fun l => List.replicate l.len 113) fmtInfo codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.size lA cA hA) (by decide +kernel)
-theorem sizeInfo_wrong2 : ¬Layouts (fun l => List.replicate (l.len + 2) 113) fmtInfo codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.size lA cA hA) (by decide +kernel)
-theorem sizeInfo_wrong3 : ¬Layouts (fun l => List.replicate (l.len + 1) 105) fmtInfo codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.size lA cA hA) (by decide +kernel)
-theorem fmtInfo_wrong1 : ¬Layouts sizeInfo (fun l => List.replicate l.len 115) codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.fmt lA cA hA) (by decide +kernel)
-theorem fmtInfo_wrong2 : ¬Layouts sizeInfo (fun l => (List.replicate (l.len + 1) (cs "8s")).flatten) codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.fmt lA cA hA) (by decide +kernel)
-theorem fmtInfo_wrong3 : ¬Layouts sizeInfo (fun l => Bd.num (8 * l.len) ++ cs "s") codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.fmt lA cA hA) (by decide +kernel)
-theorem codeInfo_wrong1 : ¬Layouts sizeInfo fmtInfo (fun l => List.replicate l.len 113) dataStart fmtsAt codesAt := fun h => absurd (h.code lA cA hA) (by decide +kernel)
-theorem codeInfo_wrong2 : ¬Layouts sizeInfo fmtInfo (fun l => List.replicate (l.len + 1) 98) dataStart fmtsAt codesAt := fun h => absurd (h.code lA cA hA) (by decide +kernel)
-theorem codeInfo_wrong3 : ¬Layouts sizeInfo fmtInfo (fun _ => cs "b") dataStart fmtsAt codesAt := fun h => absurd (h.code lA cA hA) (by decide +kernel)
-theorem dataStart_wrong1 : ¬Layouts sizeInfo fmtInfo codeInfo (fun l => (l.len + 1) * 8) fmtsAt codesAt := fun h => absurd (h.start lA cA hA) (by decide +kernel)
-theorem dataStart_wrong2 : ¬Layouts sizeInfo fmtInfo codeInfo (fun l => l.len + 2 * 8) fmtsAt codesAt := fun h => absurd (h.start lA cA hA) (by decide +kernel)
-theorem dataStart_wrong3 : ¬Layouts sizeInfo fmtInfo codeInfo (fun l => (l.len + 2) * 4) fmtsAt codesAt := fun h => absurd (h.start lA cA hA) (by decide +kernel)
+theorem sizeInfo_wrong1 : ¬Layouts (fun l => List.replicate l.len 113) fmtInfo codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.size lA 4 rfl) (by decide +kernel)
+theorem sizeInfo_wrong2 : ¬Layouts (fun l => List.replicate (l.len + 2) 113) fmtInfo codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.size lA 4 rfl) (by decide +kernel)
+theorem sizeInfo_wrong3 : ¬Layouts (fun l => List.replicate (l.len + 1) 105) fmtInfo codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.size lA 4 rfl) (by decide +kernel)
+theorem fmtInfo_wrong1 : ¬Layouts sizeInfo (fun l => List.replicate l.len 115) codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.fmt lA 4 rfl) (by decide +kernel)
+theorem fmtInfo_wrong2 : ¬Layouts sizeInfo (fun l => (List.replicate (l.len + 1) (cs "8s")).flatten) codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.fmt lA 4 rfl) (by decide +kernel)
+theorem fmtInfo_wrong3 : ¬Layouts sizeInfo (fun l => Bd.num (8 * l.len) ++ cs "s") codeInfo dataStart fmtsAt codesAt := fun h => absurd (h.fmt lA 4 rfl) (by decide +kernel)
+theorem codeInfo_wrong1 : ¬Layouts sizeInfo fmtInfo (fun l => List.replicate l.len 113) dataStart fmtsAt codesAt := fun h => absurd (h.code lA 4 rfl) (by decide +kernel)
+theorem codeInfo_wrong2 : ¬Layouts sizeInfo fmtInfo (fun l => List.replicate (l.len + 1) 98) dataStart fmtsAt codesAt := fun h => absurd (h.code lA 4 rfl) (by decide +kernel)
+theorem codeInfo_wrong3 : ¬Layouts sizeInfo fmtInfo (fun _ => cs "b") dataStart fmtsAt codesAt := fun h => absurd (h.code lA 4 rfl) (by decide +kernel)
+theorem dataStart_wrong1 : ¬Layouts sizeInfo fmtInfo codeInfo (fun l => (l.len + 1) * 8) fmtsAt codesAt := fun h => absurd (h.start lA 4 rfl) (by decide +kernel)
+theorem dataStart_wrong2 : ¬Layouts sizeInfo fmtInfo codeInfo (fun l => l.len + 2 * 8) fmtsAt codesAt := fun h => absurd (h.start lA 4 rfl) (by decide +kernel)
+theorem dataStart_wrong3 : ¬Layouts sizeInfo fmtInfo codeInfo (fun l => (l.len + 2) * 4) fmtsAt codesAt := fun h => absurd (h.start lA 4 rfl) (by decide +kernel)
 /-- From the start of the data and not of the block -/
-theorem fmtsAt_wrong1 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart (fun l => (pick l.offs (-1)).getD 0) codesAt := fun h => absurd (h.packs lA cA hA) (by decide +kernel)
-theorem fmtsAt_wrong2 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart (fun l => dataStart l + (pick l.offs (-2)).getD 0) codesAt := fun h => absurd (h.packs lA cA hA) (by decide +kernel)
-theorem fmtsAt_wrong3 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart (fun l => dataStart l + (pick l.offs 0).getD 0) codesAt := fun h => absurd (h.packs lA cA hA) (by decide +kernel)
-theorem codesAt_wrong1 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart fmtsAt (fun l => fmtsAt l + l.len) := fun h => absurd (h.backs lA cA hA) (by decide +kernel)
-theorem codesAt_wrong2 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart fmtsAt fmtsAt := fun h => absurd (h.backs lA cA hA) (by decide +kernel)
-theorem codesAt_wrong3 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart fmtsAt (fun l => fmtsAt l + (l.len + 1) * 8) := fun h => absurd (h.backs lA cA hA) (by decide +kernel)
+theorem fmtsAt_wrong1 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart (fun l => (pick l.offs (-1)).getD 0) codesAt := fun h => absurd (h.packs lA cA rfl rfl) (by decide +kernel)
+theorem fmtsAt_wrong2 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart (fun l => dataStart l + (pick l.offs (-2)).getD 0) codesAt := fun h => absurd (h.packs lA cA rfl rfl) (by decide +kernel)
+theorem fmtsAt_wrong3 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart (fun l => dataStart l + (pick l.offs 0).getD 0) codesAt := fun h => absurd (h.packs lA cA rfl rfl) (by decide +kernel)
+theorem codesAt_wrong1 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart fmtsAt (fun l => fmtsAt l + l.len) := fun h => absurd (h.backs lA cA rfl rfl) (by decide +kernel)
+theorem codesAt_wrong2 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart fmtsAt fmtsAt := fun h => absurd (h.backs lA cA rfl rfl) (by decide +kernel)
+theorem codesAt_wrong3 : ¬Layouts sizeInfo fmtInfo codeInfo dataStart fmtsAt (fun l => fmtsAt l + (l.len + 1) * 8) := fun h => absurd (h.backs lA cA rfl rfl) (by decide +kernel)
 
 /-! ### The constructor -/
 /-- A SharedMemory() that gives the block of lA, or a new one of zeros -/
@@ -150,6 +165,10 @@ theorem init_wrong4 : ¬Inits (fun mk q nm => match q with | .many l o _ => slIn
 theorem init_wrong5 : ¬Inits (fun mk q nm => match slInit mk q nm with | (r, some (n, some k)) => (r, some (n, some (k + 8))) | r => r) := fun h => by
   obtain ⟨s, c, e, _⟩ := h.made mkA [] none ⟨.str (cs "new"), some (List.replicate 16 0)⟩ (List.replicate 16 0) nofun (by decide) (by decide +kernel) rfl (by decide +kernel)
   exact absurd (show _ = some (V.none, some 16) from congrArg Prod.snd e) (by decide +kernel)
+/-- A generator is refused, also an empty one. -/
+theorem init_wrong8 : ¬Inits (fun mk q nm => match q with | .many _ true _ => (.error (typeX (cs "object of type 'generator' has no len()")), none) | q => slInit mk q nm) := fun h => absurd (h.drained mkA none) (by decide +kernel)
+/-- The type of an object that is not iterable is called object. -/
+theorem init_wrong9 : ¬Inits (fun mk q nm => match q with | .single t _ => slInit mk (.single t (cs "object")) nm | q => slInit mk q nm) := fun h => absurd (h.single mkA true (cs "type") none) (by decide +kernel)
 /-- Without a sequence a name is needed. -/
 theorem init_wrong6 : ¬Inits (fun mk q nm => if q = .none ∧ nm.getD .none = .none then (.error (Dt.valueX (cs "'name' can only be None if create=True")), none) else slInit mk q nm) := fun h => absurd (h.empty mkA).1 (by decide +kernel)
 /-- An int that is too large is stored as 0. -/

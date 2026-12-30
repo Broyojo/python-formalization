@@ -63,12 +63,12 @@ def nameTurn (o : V) (_a : Unit) : L (Unit ⊕ V) := do let n ← makeName (); d
 def NameTurnAt (o : V) (_a : Unit) (w : World) (s : S) (y : R (Unit ⊕ V)) : Prop := Behind (MakeNameAt () w s) y fun n s => Caught (fun z0 : R V => ReadP o "_flags" w s z0 fun f s => ReadP o "_mode" w s z0 fun m s => On (w.ask "_posixshmem.shm_open" [n, f] s [(cs "mode", m)]) z0 fun d s => Put o "_fd" d w s z0 fun s => z0 = (.ok n, s)) ["FileExistsError"] y (fun _e s => y = (.ok (.inl ()), s)) fun n s => Put o "_name" n w s y fun s => y = (.ok (.inr V.none), s)
 theorem nameTurn_iff {o _a w s y} : NameTurnAt o _a w s y ↔ Gives (nameTurn o _a) w s y := by unfold NameTurnAt nameTurn; repeat' (first | cz1 | exact makeName_iff | refine behind_iff (fun _ => makeName_iff) fun _ _ => ?_)
 
-/-- The try statement of __init__ behind ftruncate() (:117-119): the new size -/
+/-- The try statement of __init__ behind ftruncate() (:115-117): the new size -/
 def mapFd (o : V) : L V := do let d ← rd o "_fd"; let t ← fn "os.fstat" [d] []; let z ← rd t "st_size"; let d ← rd o "_fd"; let m ← fn "mmap.mmap" [d, z] []; let _ ← sets o "_mmap" m; return z
 def MapFdAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_fd" w s y fun d s => On (w.ask "os.fstat" [d] s []) y fun t s => ReadP t "st_size" w s y fun z s => ReadP o "_fd" w s y fun d s => On (w.ask "mmap.mmap" [d, z] s []) y fun m s => Put o "_mmap" m w s y fun s => y = (.ok z, s)
 theorem mapFd_iff {o w s y} : MapFdAt o w s y ↔ Gives (mapFd o) w s y := by unfold MapFdAt mapFd; cz
 
-/-- The body of the try statement of __init__ (:115-119); a is self, create and size. -/
+/-- The body of the try statement of __init__ (:113-117); a is self, create and size. -/
 def sizeFd (a : V × V × V) : L V := do if (← is a.2.1) = true then do if (← is a.2.2) = true then do let d ← rd a.1 "_fd"; let _ ← fn "os.ftruncate" [d, a.2.2] []; mapFd a.1 else mapFd a.1 else mapFd a.1
 def SizeFdAt (a : V × V × V) (w : World) (s : S) (y : R V) : Prop := Truth a.2.1 w s y fun b2 s => (b2 = true → Truth a.2.2 w s y fun b1 s => (b1 = true → ReadP a.1 "_fd" w s y fun d s => On (w.ask "os.ftruncate" [d, a.2.2] s []) y fun _ s => MapFdAt a.1 w s y) ∧ (¬b1 = true → MapFdAt a.1 w s y)) ∧ (¬b2 = true → MapFdAt a.1 w s y)
 theorem sizeFd_iff {a w s y} : SizeFdAt a w s y ↔ Gives (sizeFd a) w s y := by unfold SizeFdAt sizeFd; repeat' (first | cz1 | exact mapFd_iff | refine behind_iff (fun _ => mapFd_iff) fun _ _ => ?_)

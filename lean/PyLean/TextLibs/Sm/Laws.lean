@@ -46,8 +46,11 @@ structure Gets (G : SL → Pos → Except X V) : Prop where
   bytes : ∀ l c (k : Nat) n b z, Holds l c → c[k]? = some ⟨.s n, 2, b ++ List.replicate z 0⟩ → (∀ c, b.getLast? = some c → c ≠ 0) → G l (.num k) = .ok (bytesV b)
   out : ∀ l c (i : Int), Holds l c → (c.length : Int) ≤ i ∨ i < -(2 * c.length + 1) → G l (.num i) = .error (builtinX "IndexError" ["LookupError"] (cs "index out of range"))
   shut : ∀ l n (i : Int), Shut l n → -n ≤ i ∧ i < n → G l (.num i) = .error (builtinX "TypeError" [] (cs "a bytes-like object is required, not 'NoneType'"))
-  flt : ∀ l, G l .flt = .error (builtinX "TypeError" [] (cs "list indices must be integers or slices, not float"))
-  other : ∀ l k, G l (.other k) = .error (builtinX "TypeError" [] (cs "'>=' not supported between instances of '" ++ (k ++ cs "' and 'int'")))
+  /-- behind close() too a position that no item has is an IndexError -/
+  shutOut : ∀ l n (i : Int), Shut l n → (n : Int) ≤ i ∨ i < -(2 * n + 1) → G l (.num i) = .error (builtinX "IndexError" ["LookupError"] (cs "index out of range"))
+  /-- a float that is below 0 or a nan is a plain float in the message -/
+  flt : ∀ l k, G l (.flt false k) = .error (builtinX "TypeError" [] (cs "list indices must be integers or slices, not " ++ cut200 k)) ∧ G l (.flt true k) = .error (builtinX "TypeError" [] (cs "list indices must be integers or slices, not " ++ cs "float"))
+  other : ∀ l k, G l (.other k) = .error (builtinX "TypeError" [] (cs "'>=' not supported between instances of '" ++ (cut100 k ++ cs "' and 'int'")))
 theorem get_at {l c} {k : Nat} {x} (h : Holds l c) (e : c[k]? = some x) : getItem l (.num k) = x.read ∧ x.Ok := by
   obtain ⟨hk, e⟩ := List.getElem?_eq_some_iff.1 e
   exact ⟨by rw [((getItem_holds h).1 k hk).1, e], h.ok x (by rw [← e]; exact List.getElem_mem hk)⟩
@@ -74,17 +77,19 @@ theorem getItem_gets : Gets getItem := by
     have := rstrip0_of 0 g; simp at this; rw [this]
   · exact fun l c i h hi => (getItem_holds h).2 i hi
   · exact fun l n i h hi => getItem_shut h hi
-  · exact fun l => rfl
+  · exact fun l n i h hi => getItem_shutOut h hi
+  · exact fun l k => ⟨rfl, rfl⟩
   · exact fun l k => rfl
 /-- _get_packing_format(position) -/
 structure GetsFmt (G : SL → Int → Except X T) : Prop where
   item : ∀ l c, Holds l c → ∀ k (hk : k < c.length), G l k = .ok (match c[k].f with | .int => cs "q" | .float => cs "d" | .bool => cs "xxxxxxx?" | .none => cs "xxxxxx?x" | .s n => Bd.num n ++ cs "s") ∧ G l ((k : Int) - c.length) = G l k
   out : ∀ l c (i : Int), Holds l c → c.length ≤ i → G l i = .error (builtinX "IndexError" ["LookupError"] (cs "Requested position out of range."))
   shut : ∀ l n (k : Nat), Shut l n → k < n → G l k = .error (builtinX "TypeError" [] (cs "a bytes-like object is required, not 'NoneType'"))
+  shutOut : ∀ l n (i : Int), Shut l n → n ≤ i → G l i = .error (builtinX "IndexError" ["LookupError"] (cs "Requested position out of range."))
 theorem getFmt_neg (l : SL) (k : Nat) (h : k < l.len) : getFmt l ((k : Int) - l.len) = getFmt l k := by
   unfold getFmt; dsimp only; rw [if_neg (show ¬(0 : Int) ≤ (k : Int) - l.len by omega), if_pos (show (0 : Int) ≤ k by omega), show (k : Int) - l.len + l.len = k by omega]
 theorem getFmt_gets : GetsFmt getFmt := by
-  refine ⟨fun l c h k hk => ⟨?_, ?_⟩, fun l c i h hi => ?_, fun l n k h hk => getFmt_shut h hk⟩
+  refine ⟨fun l c h k hk => ⟨?_, ?_⟩, fun l c i h hi => ?_, fun l n k h hk => getFmt_shut h hk, fun l n i h hi => getFmt_over h hi⟩
   · obtain ⟨e, e2⟩ := split_at hk
     have h' := h; rw [e] at h'
     have := getFmt_mid h'; rw [e2] at this; rw [this]; cases c[k].f <;> rfl
@@ -99,9 +104,15 @@ structure GetsBack (G : SL → Int → V → Except X V) : Prop where
   bad : ∀ l c (k : Nat) x b e, Holds l c → c[k]? = some x → x.code = 1 → decoded (rstrip0 b) = .error e → G l k (bytesV b) = .error e
   bytes : ∀ l c (k : Nat) x b z, Holds l c → c[k]? = some x → x.code = 2 → (∀ c, b.getLast? = some c → c ≠ 0) → G l k (bytesV (b ++ List.replicate z 0)) = .ok (bytesV b)
   none : ∀ l c (k : Nat) x v, Holds l c → c[k]? = some x → x.code = 3 → G l k v = .ok .none
+  /-- a bytearray in the place of bytes -/
+  array : ∀ l c (k : Nat) x b, Holds l c → c[k]? = some x → (x.code = 1 → G l k (rawV "bytearray" b) = G l k (bytesV b)) ∧ (x.code = 2 → G l k (rawV "bytearray" b) = .ok (rawV "bytearray" (rstrip0 b)))
+  /-- a text has an rstrip() that takes no bytes -/
+  text : ∀ l c (k : Nat) x t, Holds l c → c[k]? = some x → x.code = 1 ∨ x.code = 2 → G l k (.str t) = .error (builtinX "TypeError" [] (cs "rstrip arg must be None or str"))
   /-- a value without rstrip() -/
-  wrong : ∀ l c (k : Nat) x v, Holds l c → c[k]? = some x → x.code = 1 ∨ x.code = 2 → bytesIn v = Option.none → G l k v = .error (builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ cs "' object has no attribute 'rstrip'")))
+  wrong : ∀ l c (k : Nat) x v, Holds l c → c[k]? = some x → x.code = 1 ∨ x.code = 2 → rawIn v = Option.none → (∀ t, v ≠ .str t) → isObj v = false → G l k v = .error (builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ cs "' object has no attribute 'rstrip'")))
   out : ∀ l c (i : Int) v, Holds l c → c.length ≤ i → G l i v = .error (builtinX "IndexError" ["LookupError"] (cs "Requested position out of range."))
+  shut : ∀ l n (k : Nat) v, Shut l n → k < n → G l k v = .error (builtinX "TypeError" [] (cs "a bytes-like object is required, not 'NoneType'"))
+  shutOut : ∀ l n (i : Int) v, Shut l n → n ≤ i → G l i v = .error (builtinX "IndexError" ["LookupError"] (cs "Requested position out of range."))
 theorem back_at {l c} {k : Nat} {x} (h : Holds l c) (e : c[k]? = some x) (v : V) : backFn l k v = backTo x.code v := by
   obtain ⟨hk, e⟩ := List.getElem?_eq_some_iff.1 e
   obtain ⟨e3, e2⟩ := split_at hk
@@ -117,18 +128,27 @@ theorem getBack_gets : GetsBack backFn := by
   · intro l c k x b z h e q g; rw [back_at h e, q]; unfold backTo; simp only [bytesIn_some.2 rfl]; rw [strip_pad]
     have := rstrip0_of 0 g; simp at this; rw [this]
   · intro l c k x v h e q; rw [back_at h e, q]; rfl
-  · intro l c k x v h e q g; rw [back_at h e]; rcases q with q | q <;> rw [q] <;> unfold backTo <;> simp only [g]
+  · intro l c k x b h e; rw [back_at h e, back_at h e]; exact ⟨fun q => by rw [q]; rfl, fun q => by rw [q]; rfl⟩
+  · intro l c k x t h e q; rw [back_at h e]; rcases q with q | q <;> rw [q] <;> rfl
+  · intro l c k x v h e q g n _; rw [back_at h e]
+    have b : bytesIn v = Option.none := by
+      cases z : bytesIn v with | none => rfl | some b => rw [bytesIn_some.1 z] at g; cases g
+    have s : noStrip v = builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ cs "' object has no attribute 'rstrip'")) := by cases v with | str t => exact absurd rfl (n t) | _ => rfl
+    rcases q with q | q <;> rw [q] <;> unfold backTo <;> simp only [g, b, s]
   · intro l c i v h hi; unfold backFn getBack; rw [if_pos (by rw [h.len]; exact hi)]; rfl
+  · intro l n k v h hk; unfold backFn getBack; rw [if_neg (by rw [h.1]; omega), h.2.2]; rfl
+  · intro l n i v h hi; unfold backFn getBack; rw [if_pos (by rw [h.1]; exact hi)]; rfl
 
 /-- `l[i] = v` -/
 structure SetsAll (g : SL → Pos → Val → Except X Unit × SL) : Prop where
   item : ∀ l c (k : Nat) x v, Holds l c → c[k]? = some x → 8 ≤ x.data.length → Sets g l c k x.data.length k v ∧ Sets g l c k x.data.length ((k : Int) - c.length) v
   out : ∀ l c (i : Int) v, Holds l c → (c.length : Int) ≤ i ∨ i < -(2 * c.length + 1) → g l (.num i) v = (.error (builtinX "IndexError" ["LookupError"] (cs "assignment index out of range")), l)
   shut : ∀ l n (i : Int) v, Shut l n → -n ≤ i ∧ i < n → g l (.num i) v = (.error (builtinX "TypeError" [] (cs "a bytes-like object is required, not 'NoneType'")), l)
-  flt : ∀ l v, g l .flt v = (.error (builtinX "TypeError" [] (cs "list indices must be integers or slices, not float")), l)
-  other : ∀ l k v, g l (.other k) v = (.error (builtinX "TypeError" [] (cs "'>=' not supported between instances of '" ++ (k ++ cs "' and 'int'"))), l)
+  shutOut : ∀ l n (i : Int) v, Shut l n → (n : Int) ≤ i ∨ i < -(2 * n + 1) → g l (.num i) v = (.error (builtinX "IndexError" ["LookupError"] (cs "assignment index out of range")), l)
+  flt : ∀ l k v, g l (.flt false k) v = (.error (builtinX "TypeError" [] (cs "list indices must be integers or slices, not " ++ cut200 k)), l) ∧ g l (.flt true k) v = (.error (builtinX "TypeError" [] (cs "list indices must be integers or slices, not " ++ cs "float")), l)
+  other : ∀ l k v, g l (.other k) v = (.error (builtinX "TypeError" [] (cs "'>=' not supported between instances of '" ++ (cut100 k ++ cs "' and 'int'"))), l)
 theorem setItem_all : SetsAll setItem := by
-  refine ⟨fun l c k x v h e r => ?_, fun l c i v h hi => setItem_out h hi v, fun l n i v h hi => setItem_shut h hi v, fun _ _ => rfl, fun _ _ _ => rfl⟩
+  refine ⟨fun l c k x v h e r => ?_, fun l c i v h hi => setItem_out h hi v, fun l n i v h hi => setItem_shut h hi v, fun l n i v h hi => setItem_shutOut h hi v, fun _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ => rfl⟩
   obtain ⟨hk, e⟩ := List.getElem?_eq_some_iff.1 e
   obtain ⟨e3, e2⟩ := split_at hk
   subst e
@@ -141,6 +161,7 @@ structure SetsFmt (g : SL → Int → T → Val → Except X Unit × SL) : Prop 
     ∃ l', g l k f.text v = (.ok (), l') ∧ l' = { l with shm.buf := l'.shm.buf } ∧ Holds l' (c.set k ⟨f, key, x.data⟩)
   out : ∀ l c (i : Int) t v, Holds l c → c.length ≤ i → g l i t v = (.error (builtinX "IndexError" ["LookupError"] (cs "Requested position out of range.")), l)
   shut : ∀ l n (k : Nat) t v, Shut l n → k < n → g l k t v = (.error (builtinX "TypeError" [] (cs "pack_into() argument 2 must be read-write bytes-like object, not None")), l)
+  shutOut : ∀ l n (i : Int) t v, Shut l n → n ≤ i → g l i t v = (.error (builtinX "IndexError" ["LookupError"] (cs "Requested position out of range.")), l)
 /-- _extract_recreation_code(value): 1 for a text, 2 for bytes, 3 for None, 0 for all else; an object of a subclass counts as one of its class. -/
 structure Coded (g : Val → Nat) : Prop where
   str : ∀ t s, g ⟨.str t, s⟩ = 1
@@ -158,7 +179,7 @@ theorem codeOf_coded : Coded codeOf := by
     | _ => rfl
   unfold codeOf; dsimp only; rw [if_pos ⟨n, h3⟩]
 theorem setFmt_sets : SetsFmt setFmt := by
-  refine ⟨fun l c k x f v h e s w key k1 k2 k3 k0 => ?_, fun l c i t v h hi => ?_, fun l n k t v h hk => ?_⟩
+  refine ⟨fun l c k x f v h e s w key k1 k2 k3 k0 => ?_, fun l c i t v h hi => ?_, fun l n k t v h hk => ?_, fun l n i t v h hi => by unfold setFmt; rw [if_pos (by rw [h.1]; exact hi)]; rfl⟩
   · have hc : key = codeOf v := by
       obtain ⟨v, z⟩ := v
       by_cases a : ∃ t, v = .str t
@@ -190,24 +211,26 @@ theorem setFmt_sets : SetsFmt setFmt := by
 /-- The text of n parts t -/
 def many (n : Nat) (t : String) : T := (List.range n).flatMap fun _ => cs t
 structure Layouts (size fmt code : SL → T) (start packs backs : SL → Int) : Prop where
-  size : ∀ l c, Holds l c → size l = many (c.length + 1) "q"
-  fmt : ∀ l c, Holds l c → fmt l = many c.length "8s"
-  code : ∀ l c, Holds l c → code l = many c.length "b"
+  /-- _list_len is all that is asked, so that this holds of an open and of a closed block, and before there is one. -/
+  size : ∀ l n, l.len = n → size l = many (n + 1) "q"
+  fmt : ∀ l n, l.len = n → fmt l = many n "8s"
+  code : ∀ l n, l.len = n → code l = many n "b"
   /-- the length, the n + 1 offsets, all of 8 bytes -/
-  start : ∀ l c, Holds l c → start l = 8 + 8 * (c.length + 1)
-  packs : ∀ l c, Holds l c → packs l = 8 + 8 * (c.length + 1) + (c.map fun x => x.data.length).sum
-  backs : ∀ l c, Holds l c → backs l = 8 + 8 * (c.length + 1) + (c.map fun x => x.data.length).sum + 8 * c.length
+  start : ∀ l n, l.len = n → start l = 8 + 8 * (n + 1)
+  /-- _list_len and _allocated_offsets, which begin with 0 and end with the bytes of all items -/
+  packs : ∀ l c, l.len = c.length → l.offs = ends 0 c → packs l = 8 + 8 * (c.length + 1) + (c.map fun x => x.data.length).sum
+  backs : ∀ l c, l.len = c.length → l.offs = ends 0 c → backs l = 8 + 8 * (c.length + 1) + (c.map fun x => x.data.length).sum + 8 * c.length
 theorem many_one (n a : Nat) (s : String) (h : cs s = [a]) : List.replicate n a = many n s := by
   unfold many; rw [h]; induction n with | zero => rfl | succ n ih => rw [List.replicate_succ', ih, List.range_succ, List.flatMap_append]; rfl
 theorem layouts : Layouts sizeInfo fmtInfo codeInfo dataStart fmtsAt codesAt := by
   have d : ∀ c : List Cell, (datas c).length = (c.map fun x => x.data.length).sum := fun c => by simp [datas, List.length_flatMap]
   constructor
-  · intro l c h; unfold sizeInfo; rw [h.len]; exact many_one _ _ _ rfl
-  · intro l c h; unfold fmtInfo many; rw [h.len]; induction c.length with | zero => rfl | succ n ih => rw [List.replicate_succ', List.flatten_append, ih, List.range_succ, List.flatMap_append]; rfl
-  · intro l c h; unfold codeInfo; rw [h.len]; exact many_one _ _ _ rfl
-  · intro l c h; unfold dataStart; rw [h.len]; omega
-  · intro l c h; rw [fmtsAt_eq h, List.length_append, heads_length, d]; omega
-  · intro l c h; rw [codesAt_eq h]; simp only [List.length_append, heads_length, fmts_length, d]; omega
+  · intro l n h; unfold sizeInfo; rw [h]; exact many_one _ _ _ rfl
+  · intro l n h; unfold fmtInfo many; rw [h]; clear h; induction n with | zero => rfl | succ n ih => rw [List.replicate_succ', List.flatten_append, ih, List.range_succ, List.flatMap_append]; rfl
+  · intro l n h; unfold codeInfo; rw [h]; exact many_one _ _ _ rfl
+  · intro l n h; unfold dataStart; rw [h]; omega
+  · intro l c h o; unfold fmtsAt dataStart; rw [h, o, pick_last, ← d]; show _ + (0 + ((datas c).length : Int)) = _; omega
+  · intro l c h o; unfold codesAt fmtsAt dataStart; rw [h, o, pick_last, ← d]; show _ + (0 + ((datas c).length : Int)) + _ = _; omega
 /-- len(l) is read from the block. -/
 structure Lens (g : Option Bytes → Except X Nat) : Prop where
   all : ∀ l c, Holds l c → g l.shm.buf = .ok c.length
@@ -223,9 +246,10 @@ theorem lenL_lens : Lens lenL := by
     rw [e, show ((cs "unpack_from" ++ (cs " requires a buffer of at least " ++ (Bd.num ((8 : Nat) + (0 : Int)) ++ (cs " bytes for " ++ (cs "unpacking" ++ (cs " " ++ (Bd.num ((8 : Nat) : Int) ++ (cs " bytes at offset " ++ (Bd.num 0 ++ cs " (actual buffer size is ")))))))))) = cs "unpack_from requires a buffer of at least 8 bytes for unpacking 8 bytes at offset 0 (actual buffer size is " by decide +kernel]; rfl
 structure Formats (g : SL → Except X T) : Prop where
   all : ∀ l c, Holds l c → g l = .ok (c.flatMap fun x => match x.f with | .int => cs "q" | .float => cs "d" | .bool => cs "xxxxxxx?" | .none => cs "xxxxxx?x" | .s n => Bd.num n ++ cs "s")
-  shut : ∀ l n, 0 < n → Shut l n → g l = .error (builtinX "TypeError" [] (cs "a bytes-like object is required, not 'NoneType'"))
+  /-- behind close() the format of an empty list is still the empty text: nothing is read for it. -/
+  shut : ∀ l n, Shut l n → (n = 0 → g l = .ok []) ∧ (0 < n → g l = .error (builtinX "TypeError" [] (cs "a bytes-like object is required, not 'NoneType'")))
 theorem formatL_formats : Formats formatL := by
-  refine ⟨fun l c h => ?_, fun l n p h => ?_⟩
+  refine ⟨fun l c h => ?_, fun l n h => ⟨fun p => by unfold formatL; rw [h.1, p]; rfl, fun p => ?_⟩⟩
   · rw [formatL_eq h]; rfl
   · unfold formatL; rw [h.1]; cases n with | zero => omega | succ n => unfold formatFrom; rw [getFmt_shut h (k := 0) (by omega)]; rfl
 /-- __reduce__(): the class of the object, the name of the block as the keyword name, and an empty tuple of arguments; the call gives a list with the length, the offsets and the bytes of this one, when SharedMemory(name) finds the block. -/

@@ -42,6 +42,15 @@ class Named(collections.namedtuple("Named", "a b")):
     pass
 
 
+LONG = [type(n, (), {}) for n in ("L" * 99, "L" * 100, "L" * 101, "L" * 150, "é" * 60, "a" + "é" * 60, "€" * 80, "L" * 250, "a" + "😀" * 60)]
+LONG_REAL = [type(n, (float,), {}) for n in ("R" * 150, "R" * 201, "é" * 120)]
+
+
+class Falsy:
+    """An object that counts as false"""
+    __bool__ = lambda self: False
+
+
 class Shm:
     """In place of SharedMemory: what is asked of it is kept."""
     asked, plan = None, None
@@ -68,6 +77,11 @@ def exc(e):
 def got(x):
     """A value that comes out; a nan with all its bits"""
     return {"d": [{"m": "float"}, {"i": struct.unpack("Q", struct.pack("d", x))[0]}]} if type(x) is float else C.val(x)
+
+
+def listed(x):
+    """C.val() writes a list as a tuple; here the two are told apart."""
+    return {"d": {"d": [C.val(y) for y in x]}} if type(x) is list else C.val(str.__str__(x) if isinstance(x, str) else x)
 
 
 def plan(e):
@@ -118,12 +132,14 @@ def key(r, l):
     n = l._list_len
     k = r.random()
     p = r.randrange(-n, n) if n and k < .6 else r.choice([0, -1, n, n - 1, -n, -n - 1, n + 1, -2 * n - 1, -2 * n - 2, -2 * n, -3 * n - 5, 2 ** 63, -2 ** 64, 10 ** 30, True, False]) if k < .9 else \
-        r.choice([1.0, -1.0, float("nan"), "0", None, (0,), b"0", slice(0, 1), slice(None), [0], {}, object()])
+        r.choice([1.0, -1.0, float("nan"), "0", None, (0,), b"0", slice(0, 1), slice(None), [0], {}, object(), r.choice(LONG)(), r.choice(LONG)(), r.choice([Real, *LONG_REAL])(r.choice([0.0, -0.0, 1.0, -1.0, 2.5, float("nan")]))])
     if type(p) in (int, bool) and -2 * n - 1 <= p < -n and l.shm.buf is not None:
         at = l._offset_packing_formats + (p + n + (n if p + n < 0 else 0)) * 8
         t = bytes(l.shm.buf[at:at + 8]).rstrip(b"\0")
         if t and t.decode("latin1") not in FORMATS and not (t[-1:] == b"s" and t[:-1].isdigit()):
             return None, None
+    if isinstance(p, float):
+        return p, [not p >= 0, type(p).__name__]
     return p, p + 0 if type(p) in (int, bool) else type(p).__name__
 
 
@@ -178,8 +194,8 @@ def steps(r, l, calls, out):
             p = r.randrange(-l._list_len, l._list_len + 2)
             step("getfmt", pairs(lambda: l._get_packing_format(p)), p)
         elif k < .89:
-            p, b = r.randrange(0, l._list_len + 2), r.choice([b"ab\0\0", b"", b"\xc3\xa9\0", b"\xff\0", 5, None, True, "ab"[:0] or b"\0a"])
-            step("getback", pairs(lambda: C.val(l._get_back_transform(p)(b))), p, C.val(b))
+            p, b = r.randrange(0, l._list_len + (2 if r.random() < .3 or not l._list_len else 0)), r.choice([b"ab\0\0", b"", b"\xc3\xa9\0", b"\xff\0", 5, None, True, b"\0a", "ab", "", "a\0", Text("ab"), bytearray(b"ab\0"), bytearray(b"\xff\0\0"), bytearray(b""), 2.5, (1,), [1], {}])
+            step("getback", pairs(lambda: listed(l._get_back_transform(p)(b))), p, listed(b))
         elif k < .91:
             p, t, x = r.randrange(0, l._list_len + 2), r.choice([*FORMATS, "8s", "16s"]), item(r)
             step("setfmt", pairs(lambda: l._set_packing_format_and_transform(p, t, x)), p, t, jval(x))
@@ -235,7 +251,7 @@ def gen_case(r):
         if t < .1:
             seq = tuple(l)
         elif t < .2:
-            seq, j = iter(l), {**j, "once": True}
+            seq, j = r.choice([iter(l), (x for x in l), map(lambda x: x, l)]), {**j, "once": True}
         elif t < .25:
             e = r.choice(EXC)
             seq, j = Ends(l, e), {**j, "fin": plan(e)}
@@ -243,8 +259,8 @@ def gen_case(r):
             seq = r.choice(["abc", b"ab", range(3), {1: 2, "a": 3}, "", b"", range(0), {}, "é\0"])
             j = {"l": [jval(x) for x in seq], "once": False}
     elif k < .75:
-        seq = r.choice([5, 0, 2.5, 0.0, True, False, -1])
-        j = {"single": C.val(seq)}
+        seq = r.choice([5, 0, 2.5, 0.0, True, False, -1, range, len, object(), Falsy(), Color.RED, Real(1.5), r.choice(LONG)(), r.choice(LONG)(), r.choice(LONG_REAL)(2.0)])
+        j = {"single": bool(seq), "name": type(seq).__name__}
     else:
         seq, j = None, None
         if r.random() < .85:

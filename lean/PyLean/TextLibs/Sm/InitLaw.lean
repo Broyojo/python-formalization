@@ -159,7 +159,9 @@ structure Inits (I : Open → Seq → Option V → Except X SL × Asked) : Prop 
   /-- the default of name is None -/
   short : ∀ mk q, I mk q none = I mk q (some .none)
   /-- a value that counts as false is an empty sequence, and another one that is no iterable is refused -/
-  single : ∀ mk v nm, I mk (.single v) nm = if v.truth = true then (.error (typeX (cs "'" ++ (kindName v ++ cs "' object is not iterable"))), none) else I mk (.many [] false none) nm
+  single : ∀ mk t k nm, I mk (.single t k) nm = if t = true then (.error (typeX (cs "'" ++ (cut200 k ++ cs "' object is not iterable"))), none) else I mk (.many [] false none) nm
+  /-- an iterator without members: the empty list -/
+  drained : ∀ mk nm, I mk (.many [] true none) nm = I mk (.many [] false none) nm
   made : ∀ mk l nm k B, (∀ x ∈ l, Can x) → (need l : Int) ≤ 9223372036854775807 → mk (nm.getD .none) (some (need l)) = .ok k → k.buf = some B → need l ≤ B.length →
     ∃ s c, I mk (.many l false none) nm = (.ok s, some (nm.getD .none, some (need l))) ∧ s.shm.name = k.name ∧ Holds s c ∧ c.length = l.length ∧ ∀ p ∈ l.zip c, Made p.1 p.2
   /-- the block of another list: the same length, offsets and bytes -/
@@ -208,10 +210,11 @@ theorem slInit_inits : Inits @slInit := by
   constructor
   · exact fun mk => ⟨rfl, rfl⟩
   · exact fun mk q => rfl
-  · intro mk v nm; unfold slInit; dsimp only; 
-    by_cases q : v.truth = true
+  · intro mk v k nm; unfold slInit; dsimp only; 
+    by_cases q : v = true
     · simp only [turned, if_pos q]; rw [if_pos (.inr nofun)]
     · simp only [turned, if_neg q]; rw [if_pos (.inr nofun), if_pos (show nm.getD .none = .none ∨ Seq.many [] ≠ Seq.none from .inr nofun)]
+  · intro mk nm; unfold slInit; dsimp only; rw [if_pos (.inr nofun), if_pos (.inr nofun)]; rfl
   · intro mk l nm k B hl hn hk hb hr
     obtain ⟨p, hp⟩ := ways_of hl
     obtain ⟨fs, f1, f2, f3, f4, _⟩ := typed_fmts fun x hx => (can_typed (hl x hx)).1

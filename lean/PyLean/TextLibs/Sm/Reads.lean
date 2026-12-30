@@ -51,6 +51,22 @@ theorem setItem_shut {l n} (h : Shut l n) {i : Int} (hi : -n ≤ i ∧ i < n) (v
     · exact ⟨i.toNat, by omega, by rw [if_pos p]; omega⟩
     · exact ⟨(i + n).toNat, by omega, by rw [if_neg p, h.1]; omega⟩
   unfold setItem; dsimp only; rw [e, pick_some (by rw [h.2.1]; omega)]; dsimp only; rw [getFmt_shut h hk]; rfl
+theorem getFmt_over {l n} (h : Shut l n) {i : Int} (hi : n ≤ i) : getFmt l i = .error (indexX "Requested position out of range.") := by
+  unfold getFmt; dsimp only; rw [if_pos (show (0 : Int) ≤ i by omega), if_pos (by rw [h.1]; exact hi)]
+theorem pick_over {l n} (h : Shut l n) {i : Int} (hi : (n : Int) ≤ i ∨ i < -(2 * n + 1)) : pick l.offs (within l i) = none ∨ (∃ o, pick l.offs (within l i) = some o) ∧ getFmt l (within l i) = .error (indexX "Requested position out of range.") := by
+  unfold within; by_cases p : 0 ≤ i
+  · rw [if_pos p]; by_cases q : (n : Int) = i
+    · subst q; exact .inr ⟨⟨_, pick_some (by rw [h.2.1]; omega)⟩, getFmt_over h (Int.le_refl _)⟩
+    · exact .inl (pick_none (.inl (by rw [h.2.1]; omega)))
+  · rw [if_neg p, h.1]; exact .inl (pick_none (.inr (by rw [h.2.1]; omega)))
+theorem getItem_shutOut {l n} (h : Shut l n) {i : Int} (hi : (n : Int) ≤ i ∨ i < -(2 * n + 1)) : getItem l (.num i) = .error (builtinX "IndexError" ["LookupError"] (cs "index out of range")) := by
+  unfold getItem; dsimp only; rcases pick_over h hi with e | ⟨⟨o, e⟩, f⟩
+  · rw [e]; rfl
+  · rw [e, f]; rfl
+theorem setItem_shutOut {l n} (h : Shut l n) {i : Int} (hi : (n : Int) ≤ i ∨ i < -(2 * n + 1)) (v : Val) : setItem l (.num i) v = (.error (builtinX "IndexError" ["LookupError"] (cs "assignment index out of range")), l) := by
+  unfold setItem; dsimp only; rcases pick_over h hi with e | ⟨⟨o, e⟩, f⟩
+  · rw [e]; rfl
+  · rw [e, f]; rfl
 /-- Going through a closed list: the TypeError of the first read, and nothing for an empty one, where nothing is read -/
 theorem items_shut {l n} (h : Shut l n) : items l = ([], if n = 0 then none else some closedR) := by
   unfold items; rw [h.1]; unfold itemsFrom
@@ -74,7 +90,8 @@ structure Finds (I : SL → V → Except X Nat) : Prop where
   first : ∀ l a x b v, (Reads l (a ++ x :: b) ∨ ∃ e, Stops l (a ++ x :: b) e) → (∀ y ∈ a, same v y = false) → same v x = true → I l v = .ok a.length
   absent : ∀ l vs v, Reads l vs → (∀ y ∈ vs, same v y = false) → I l v = .error (builtinX "ValueError" [] (cs "ShareableList.index(x): x not in list"))
   stop : ∀ l vs v e, Stops l vs e → (∀ y ∈ vs, same v y = false) → I l v = .error e
-  shut : ∀ l n v, 0 < n → Shut l n → I l v = .error closedR
+  /-- behind close() nothing is read of an empty list -/
+  shut : ∀ l n v, Shut l n → I l v = if n = 0 then .error (builtinX "ValueError" [] (cs "ShareableList.index(x): x not in list")) else .error closedR
 theorem countL_counts : Counts countL := by
   refine ⟨fun l vs v h => ?_, fun l v h => ?_, fun l vs v e h => ?_, fun l n v h => ?_⟩
   · unfold countL; rw [items_ok h]; dsimp only; rw [List.countP_eq_length_filter]
@@ -88,13 +105,15 @@ theorem find_at {p : V → Bool} {x : V} {b : List V} : ∀ {a : List V}, (∀ y
   | y :: a, g, h => by rw [List.cons_append, List.findIdx?_cons, g y (by simp), find_at (fun z hz => g z (by simp [hz])) h]; rfl
 theorem find_none {p : V → Bool} {a : List V} (h : ∀ y ∈ a, p y = false) : a.findIdx? p = none := List.findIdx?_eq_none_iff.2 h
 theorem indexL_finds : Finds indexL := by
-  refine ⟨fun l a x b v h ha hx => ?_, fun l vs v h ha => ?_, fun l vs v e h ha => ?_, fun l n v p h => ?_⟩
+  refine ⟨fun l a x b v h ha hx => ?_, fun l vs v h ha => ?_, fun l vs v e h ha => ?_, fun l n v h => ?_⟩
   · unfold indexL; rcases h with h | ⟨e, h⟩
     · rw [items_ok h]; dsimp only; rw [find_at ha hx]
     · rw [items_stop h]; dsimp only; rw [find_at ha hx]
   · unfold indexL; rw [items_ok h]; dsimp only; rw [find_none ha]; rfl
   · unfold indexL; rw [items_stop h]; dsimp only; rw [find_none ha]
-  · unfold indexL; rw [items_shut h, if_neg (by omega)]; rfl
+  · unfold indexL; rw [items_shut h]; by_cases p : n = 0
+    · rw [if_pos p, if_pos p]; rfl
+    · rw [if_neg p, if_neg p]; rfl
 
 /-- repr(): `Name([a, b], name='psm_…')`, with the name of the class of the object -/
 structure Shows (I : T → SL → Except X T) : Prop where

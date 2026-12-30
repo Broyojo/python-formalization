@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Ha.Rest
 import PyLean.TextLibs.Cs.Proxy
+import PyLean.TextLibs.Cn.Sock
 
 /-! Lib/multiprocessing/sharedctypes.py, CPython 3.15.2, over the outside: ctypes, the heap, the context, the locks, the two caches and self -/
 
@@ -96,7 +97,8 @@ macro_rules | `(tactic| cz1) => `(tactic| first
   | with_reducible refine step_iff (fun _ h => mulAt_iff h) fun _ _ => ?_
   | with_reducible refine step_iff (fun _ h => isIntM_iff h) fun _ _ => ?_
   | with_reducible refine step_iff (fun _ h => hasIt_iff h) fun _ _ => ?_
-  | with_reducible refine step_iff (fun _ h => templateM_iff h) fun _ _ => ?_)
+  | with_reducible refine step_iff (fun _ h => templateM_iff h) fun _ _ => ?_
+  | with_reducible refine withA_iff fun _ _ _ => ?_)
 
 /-- rebuild_ctype (:140-147); a is type_, wrapper and length. -/
 def rebuildCtype (a : V × V × V) : L V := do if a.2.2 = V.none then do let t := a.1; let _ ← fn "_ForkingPickler.register" [t, cls "reduce_ctype"] []; let b ← me a.2.1 "create_memoryview" [] []; let o ← me t "from_buffer" [b] []; let _ ← sets o "_wrapper" a.2.1; return o else do let t ← lift (mulM a.1 a.2.2); let _ ← fn "_ForkingPickler.register" [t, cls "reduce_ctype"] []; let b ← me a.2.1 "create_memoryview" [] []; let o ← me t "from_buffer" [b] []; let _ ← sets o "_wrapper" a.2.1; return o
@@ -214,23 +216,23 @@ def ArrayLenAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_obj" w 
 theorem arrayLen_iff {o w s y} : ArrayLenAt o w s y ↔ Gives (arrayLen o) w s y := by unfold ArrayLenAt arrayLen; cz
 
 /-- SynchronizedArray.__getitem__ (:226-228) -/
-def arrayGet (a : V × V) : L V := do let v ← withL a.1 (do let o ← rd a.1 "_obj"; let v ← lift (itemGet o a.2); return v); return v
-def ArrayGetAt (a : V × V) (w : World) (s : S) (y : R V) : Prop := WithL a.1 (fun s (z11 : R V) => ReadP a.1 "_obj" w s z11 fun o s => ItemGet o a.2 w s z11 fun v s => z11 = (.ok v, s)) w s y fun v s => y = (.ok v, s)
+def arrayGet (a : V × V) : L V := do withA a.1 (fun _ => do let o ← rd a.1 "_obj"; let v ← lift (itemGet o a.2); return v)
+def ArrayGetAt (a : V × V) (w : World) (s : S) (y : R V) : Prop := WithA a.1 (fun _ s (z11 : R V) => ReadP a.1 "_obj" w s z11 fun o s => ItemGet o a.2 w s z11 fun v s => z11 = (.ok v, s)) w s y
 theorem arrayGet_iff {a w s y} : ArrayGetAt a w s y ↔ Gives (arrayGet a) w s y := by unfold ArrayGetAt arrayGet; cz
 
 /-- SynchronizedArray.__setitem__ (:230-232) -/
-def arraySet (a : V × V × V) : L V := do let _ ← withL a.1 (do let o ← rd a.1 "_obj"; let _ ← lift (itemSet o a.2.1 a.2.2); return V.none); return V.none
-def ArraySetAt (a : V × V × V) (w : World) (s : S) (y : R V) : Prop := WithL a.1 (fun s (z12 : R V) => ReadP a.1 "_obj" w s z12 fun o s => ItemSet o a.2.1 a.2.2 w s z12 fun s => z12 = (.ok V.none, s)) w s y fun _ s => y = (.ok V.none, s)
+def arraySet (a : V × V × V) : L V := do withA a.1 (fun _ => do let o ← rd a.1 "_obj"; let _ ← lift (itemSet o a.2.1 a.2.2); return V.none)
+def ArraySetAt (a : V × V × V) (w : World) (s : S) (y : R V) : Prop := WithA a.1 (fun _ s (z12 : R V) => ReadP a.1 "_obj" w s z12 fun o s => ItemSet o a.2.1 a.2.2 w s z12 fun s => z12 = (.ok V.none, s)) w s y
 theorem arraySet_iff {a w s y} : ArraySetAt a w s y ↔ Gives (arraySet a) w s y := by unfold ArraySetAt arraySet; cz
 
 /-- SynchronizedArray.__getslice__ (:234-236) -/
-def sliceGet (a : V × V × V) : L V := do let v ← withL a.1 (do let o ← rd a.1 "_obj"; let v ← lift (itemGet o (sliceV a.2.1 a.2.2)); return v); return v
-def SliceGetAt (a : V × V × V) (w : World) (s : S) (y : R V) : Prop := WithL a.1 (fun s (z13 : R V) => ReadP a.1 "_obj" w s z13 fun o s => ItemGet o (sliceV a.2.1 a.2.2) w s z13 fun v s => z13 = (.ok v, s)) w s y fun v s => y = (.ok v, s)
+def sliceGet (a : V × V × V) : L V := do withA a.1 (fun _ => do let o ← rd a.1 "_obj"; let v ← lift (itemGet o (sliceV a.2.1 a.2.2)); return v)
+def SliceGetAt (a : V × V × V) (w : World) (s : S) (y : R V) : Prop := WithA a.1 (fun _ s (z13 : R V) => ReadP a.1 "_obj" w s z13 fun o s => ItemGet o (sliceV a.2.1 a.2.2) w s z13 fun v s => z13 = (.ok v, s)) w s y
 theorem sliceGet_iff {a w s y} : SliceGetAt a w s y ↔ Gives (sliceGet a) w s y := by unfold SliceGetAt sliceGet; cz
 
 /-- SynchronizedArray.__setslice__ (:238-240) -/
-def sliceSet (a : V × V × V × V) : L V := do let _ ← withL a.1 (do let o ← rd a.1 "_obj"; let _ ← lift (itemSet o (sliceV a.2.1 a.2.2.1) a.2.2.2); return V.none); return V.none
-def SliceSetAt (a : V × V × V × V) (w : World) (s : S) (y : R V) : Prop := WithL a.1 (fun s (z14 : R V) => ReadP a.1 "_obj" w s z14 fun o s => ItemSet o (sliceV a.2.1 a.2.2.1) a.2.2.2 w s z14 fun s => z14 = (.ok V.none, s)) w s y fun _ s => y = (.ok V.none, s)
+def sliceSet (a : V × V × V × V) : L V := do withA a.1 (fun _ => do let o ← rd a.1 "_obj"; let _ ← lift (itemSet o (sliceV a.2.1 a.2.2.1) a.2.2.2); return V.none)
+def SliceSetAt (a : V × V × V × V) (w : World) (s : S) (y : R V) : Prop := WithA a.1 (fun _ s (z14 : R V) => ReadP a.1 "_obj" w s z14 fun o s => ItemSet o (sliceV a.2.1 a.2.2.1) a.2.2.2 w s z14 fun s => z14 = (.ok V.none, s)) w s y
 theorem sliceSet_iff {a w s y} : SliceSetAt a w s y ↔ Gives (sliceSet a) w s y := by unfold SliceSetAt sliceSet; cz
 
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs.Ct
