@@ -13,8 +13,8 @@ Lib/xmlrpc/server.py	310	339	SimpleXMLRPCDispatcher.system_methodHelp	system_met
 Lib/xmlrpc/server.py	341	370	SimpleXMLRPCDispatcher.system_multicall	system_multicall(self, call_list)	modelled	xmlrpc-dispatcher	
 Lib/xmlrpc/server.py	372	421	SimpleXMLRPCDispatcher._dispatch	_dispatch(self, method, params)	modelled	xmlrpc-dispatcher	
 Lib/xmlrpc/server.py	448	457	SimpleXMLRPCRequestHandler.accept_encodings	accept_encodings(self)	modelled	xmlrpc-request-handler	
-Lib/xmlrpc/server.py	459	464	SimpleXMLRPCRequestHandler.is_rpc_path_valid	is_rpc_path_valid(self)	modelled	xmlrpc-request-handler	
-Lib/xmlrpc/server.py	466	535	SimpleXMLRPCRequestHandler.do_POST	do_POST(self)	modelled	xmlrpc-request-handler	
+Lib/xmlrpc/server.py	459	464	SimpleXMLRPCRequestHandler.is_rpc_path_valid	is_rpc_path_valid(self)	todo		withdrawn: A float has a value now (truth, kind, key), and the words 'a float equal to an int' are gone from the limits, but == in a list does not know it: cmpM (Xr/Values.lean, Op.eq) compares fltV 1.0 with the int 1 as unlike, so path 1.0 in rpc_paths [1] is False, in CPython True. Wrong function that passes: `any(type(x) is type(p) and x == p ...)`. To say: numbers by value in cmpM (numQ), or 'a float is an object, which is asked' in the entries of Xs.
+Lib/xmlrpc/server.py	466	535	SimpleXMLRPCRequestHandler.do_POST	do_POST(self)	todo		withdrawn: The same cmpM: len(response) > self.encode_threshold with the threshold 1400.0 is the TypeError "'>' not supported between instances of 'int' and 'float'" in the law, in CPython an ordinary comparison. No limit says that a float is an object. Wrong function that passes: one that refuses a float as encode_threshold. To say: numbers by value in cmpM, or the limit; the generator has no float there.
 Lib/xmlrpc/server.py	537	552	SimpleXMLRPCRequestHandler.decode_request_content	decode_request_content(self, data)	modelled	xmlrpc-request-handler	
 Lib/xmlrpc/server.py	554	561	SimpleXMLRPCRequestHandler.report_404	report_404(self)	modelled	xmlrpc-request-handler	
 Lib/xmlrpc/server.py	563	567	SimpleXMLRPCRequestHandler.log_request	log_request(self, code='-', size='-')	modelled	xmlrpc-request-handler	

@@ -99,6 +99,14 @@ Bug reports stay held to a high bar: fewer, better findings beat many weak ones.
   - Do not force `Bool` where Python returns an arbitrary object, do not use `=`
     on value structures to claim object identity, and do not merge a twin
     difference into one model (duck typing in Python, an exact type check in C).
+- State the scope before the laws. Each entry (or the frame text that its file shares) says which kinds of values it
+  covers. What a real program could plausibly pass is always inside: every documented kind, None, empty and zero values,
+  int/float/bool mixes, common subclasses (IntEnum, OrderedDict, defaultdict, namedtuple, a plain subclass of str) and
+  the usual wrong types with their exceptions. Outside may be, if the English says so: a dict key or a member with an
+  `__eq__` or `__hash__` of its own, a subclass that overrides the operation in use, an answer of an outside call of a kind
+  that its documentation excludes, containers nested so deeply that CPython raises RecursionError. A reviewer judges a row
+  within this scope: an input that is left out in writing is no defect, one that is left out silently is, and so is a limit
+  that drops a case from the first list.
 - Classes may be modelled by identity, as a stated scope limit: a metaclass that
   overrides `__eq__`, `__hash__` or `__repr__` is out of scope.
 - GC traversal rows are `no-behaviour:` by policy, as a stated scope limit: we have

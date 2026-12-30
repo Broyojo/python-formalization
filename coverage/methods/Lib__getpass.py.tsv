@@ -1,26 +1,26 @@
 file	line	endline	name	signature	status	entry	note
-Lib/getpass.py	44	65	_get_terminal_ctrl_chars	_get_terminal_ctrl_chars(fd)	todo	getpass-ways	awaiting re-review
-Lib/getpass.py	68	153	unix_getpass	unix_getpass(prompt='Password: ', stream=None, *, echo_char=None)	todo	getpass-ways	awaiting re-review
-Lib/getpass.py	156	183	win_getpass	win_getpass(prompt='Password: ', stream=None, *, echo_char=None)	todo	getpass-ways	awaiting re-review
-Lib/getpass.py	186	194	fallback_getpass	fallback_getpass(prompt='Password: ', stream=None, *, echo_char=None)	todo	getpass-ways	awaiting re-review
-Lib/getpass.py	197	210	_check_echo_char	_check_echo_char(echo_char)	todo	getpass-ways	awaiting re-review
-Lib/getpass.py	213	239	_raw_input	_raw_input(prompt='', stream=None, input=None, echo_char=None, term_ctrl_chars=None)	todo	getpass-line	awaiting re-review
-Lib/getpass.py	242	249	_readline_with_echo_char	_readline_with_echo_char(stream, input, echo_char, term_ctrl_chars=None, prompt='')	todo	getpass-line	awaiting re-review
-Lib/getpass.py	255	277	_PasswordLineEditor.__init__	__init__(self, stream, echo_char, ctrl_chars, prompt='')	todo	getpass-editor	awaiting re-review
-Lib/getpass.py	279	291	_PasswordLineEditor.refresh_display	refresh_display(self, prev_len=None)	todo	getpass-editor	awaiting re-review
-Lib/getpass.py	293	302	_PasswordLineEditor.insert_char	insert_char(self, char)	todo	getpass-editor	awaiting re-review
-Lib/getpass.py	304	306	_PasswordLineEditor.is_eol	is_eol(self, char)	todo	getpass-editor	awaiting re-review
-Lib/getpass.py	308	310	_PasswordLineEditor.is_eof	is_eof(self, char)	todo	getpass-editor	awaiting re-review
-Lib/getpass.py	312	315	_PasswordLineEditor.handle_move_start	handle_move_start(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	317	320	_PasswordLineEditor.handle_move_end	handle_move_end(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	322	330	_PasswordLineEditor.handle_erase	handle_erase(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	332	337	_PasswordLineEditor.handle_kill_line	handle_kill_line(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	339	343	_PasswordLineEditor.handle_kill_forward	handle_kill_forward(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	345	357	_PasswordLineEditor.handle_erase_word	handle_erase_word(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	359	362	_PasswordLineEditor.handle_literal_next	handle_literal_next(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	364	367	_PasswordLineEditor.handle_eof	handle_eof(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	369	371	_PasswordLineEditor.handle_interrupt	handle_interrupt(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	373	374	_PasswordLineEditor.handle_nop	handle_nop(self)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	376	382	_PasswordLineEditor.handle	handle(self, char)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	384	409	_PasswordLineEditor.readline	readline(self, input)	todo	getpass-keys	awaiting re-review
-Lib/getpass.py	412	433	getuser	getuser()	todo	getpass-line	awaiting re-review
+Lib/getpass.py	44	65	_get_terminal_ctrl_chars	_get_terminal_ctrl_chars(fd)	todo		withdrawn: the English says 'a new dict', the law has a dict as a plain value and the difftest writes a frozendict as a dict: `except: return _POSIX_CTRL_CHARS`, which gives the frozendict of the module itself, passes (the real answer has type dict, run). Give the answer a number (Sx/Xml.lean, fresh) as sysconfig does; the six indices, the length test and the two exceptions are fixed; entries were getpass-ways
+Lib/getpass.py	68	153	unix_getpass	unix_getpass(prompt='Password: ', stream=None, *, echo_char=None)	modelled	getpass-ways	
+Lib/getpass.py	156	183	win_getpass	win_getpass(prompt='Password: ', stream=None, *, echo_char=None)	modelled	getpass-ways	
+Lib/getpass.py	186	194	fallback_getpass	fallback_getpass(prompt='Password: ', stream=None, *, echo_char=None)	modelled	getpass-ways	
+Lib/getpass.py	197	210	_check_echo_char	_check_echo_char(echo_char)	modelled	getpass-ways	
+Lib/getpass.py	213	239	_raw_input	_raw_input(prompt='', stream=None, input=None, echo_char=None, term_ctrl_chars=None)	modelled	getpass-line	
+Lib/getpass.py	242	249	_readline_with_echo_char	_readline_with_echo_char(stream, input, echo_char, term_ctrl_chars=None, prompt='')	modelled	getpass-line	
+Lib/getpass.py	255	277	_PasswordLineEditor.__init__	__init__(self, stream, echo_char, ctrl_chars, prompt='')	todo		withdrawn: NOT THE SHAPE for ctrl_chars that is a list, tuple, text, bytes or float (under, Gw/Body.lean), where CPython has a TypeError of the index (run, five kinds); the entry names cursor_pos, prompt and echo_char only, and the generator gives None, a number or an object only. A function that raises an error of its own for these passes. Give the TypeErrors or name the limit; the attributes, their order and the table of keys are fixed; entries were getpass-editor
+Lib/getpass.py	279	291	_PasswordLineEditor.refresh_display	refresh_display(self, prev_len=None)	todo		withdrawn: NOT THE SHAPE for a prev_len that is a text, a list or a float, where CPython has a TypeError (run: unsupported operand, can't multiply sequence by non-int); the entry names cursor_pos, prompt and echo_char only, and the generator gives numbers and None only. A function that raises an error of its own for these passes. Give the TypeErrors or name the limit; for numbers and None the three writes and the flush are fixed; entries were getpass-editor
+Lib/getpass.py	293	302	_PasswordLineEditor.insert_char	insert_char(self, char)	modelled	getpass-editor	
+Lib/getpass.py	304	306	_PasswordLineEditor.is_eol	is_eol(self, char)	modelled	getpass-editor	
+Lib/getpass.py	308	310	_PasswordLineEditor.is_eof	is_eof(self, char)	todo		withdrawn: NOT THE SHAPE for ctrl_chars that is a list, tuple, text, bytes or float (under, Gw/Body.lean), where CPython has a TypeError of the index (run, five kinds); the entry names cursor_pos, prompt and echo_char only, and the generator gives None, a number or an object only. A function that raises an error of its own for these passes. Give the TypeErrors or name the limit; for a dict and an object the comparison and the KeyError are fixed; entries were getpass-editor
+Lib/getpass.py	312	315	_PasswordLineEditor.handle_move_start	handle_move_start(self)	modelled	getpass-keys	
+Lib/getpass.py	317	320	_PasswordLineEditor.handle_move_end	handle_move_end(self)	modelled	getpass-keys	
+Lib/getpass.py	322	330	_PasswordLineEditor.handle_erase	handle_erase(self)	modelled	getpass-keys	
+Lib/getpass.py	332	337	_PasswordLineEditor.handle_kill_line	handle_kill_line(self)	modelled	getpass-keys	
+Lib/getpass.py	339	343	_PasswordLineEditor.handle_kill_forward	handle_kill_forward(self)	modelled	getpass-keys	
+Lib/getpass.py	345	357	_PasswordLineEditor.handle_erase_word	handle_erase_word(self)	modelled	getpass-keys	
+Lib/getpass.py	359	362	_PasswordLineEditor.handle_literal_next	handle_literal_next(self)	modelled	getpass-keys	
+Lib/getpass.py	364	367	_PasswordLineEditor.handle_eof	handle_eof(self)	modelled	getpass-keys	
+Lib/getpass.py	369	371	_PasswordLineEditor.handle_interrupt	handle_interrupt(self)	modelled	getpass-keys	
+Lib/getpass.py	373	374	_PasswordLineEditor.handle_nop	handle_nop(self)	modelled	getpass-keys	
+Lib/getpass.py	376	382	_PasswordLineEditor.handle	handle(self, char)	todo		withdrawn: known difference (run): a char object with the hash of '\x01' and an == of its own that is true is handled by CPython, the law asks its hash only and answers False (sameKey asks nothing), while the notes say '== with an object is asked'. A function that finds only a str passes. Ask ==, or say that a key object with its own == is not covered; for texts the call and True or False are fixed; entries were getpass-keys
+Lib/getpass.py	384	409	_PasswordLineEditor.readline	readline(self, input)	modelled	getpass-keys,getpass-readline-eof	
+Lib/getpass.py	412	433	getuser	getuser()	modelled	getpass-line	
