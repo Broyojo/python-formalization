@@ -127,7 +127,7 @@ def state(S):
 
 
 usual = lambda v, n, odd: lambda w: v if w.op == n and w.rng.random() < .85 else odd(w)
-task = lambda w: X(w, {"cancelling": meth(count, [RuntimeError]), "uncancel": meth(count, [RuntimeError]) if w.rng.random() < .97 else None, "cancel": meth(boolish, EXIT), "done": meth(r_(True, False, False, boolish), [RuntimeError]), "cancelled": meth(r_(True, False, False, False, boolish), [RuntimeError]),
+task = lambda w: X(w, {"cancelling": meth(count, [RuntimeError]), "uncancel": meth(count, [RuntimeError]) if w.rng.random() < .97 else (lambda w: None), "cancel": meth(boolish, EXIT), "done": meth(r_(True, False, False, boolish), [RuntimeError]), "cancelled": meth(r_(True, False, False, False, boolish), [RuntimeError]),
       "exception": meth(lambda w: None if w.rng.random() < .3 else raised(w), EXIT), "add_done_callback": meth(None, [RuntimeError]), "close": meth(None, [RuntimeError])})
 maybe_task = lambda w: task(w) if w.rng.random() < .93 else None
 timer = lambda w: X(w, {"cancel": meth(None, [RuntimeError])})
@@ -166,7 +166,7 @@ def out(w):
         """The builtin itself mostly, for what it can tell; an object is asked at random"""
         def f(a, b):
             def give(w):
-                if isinstance(a, U.P.Obj) or w.rng.random() < .1:
+                if isinstance(a, U.P.Obj) or not (real is isinstance and isinstance(a, BaseException)) and w.rng.random() < .1:     # an exception is of the classes that it is of
                     return w.rng.choice([True, False, False, X(w)])
                 try:
                     return real(a, b)
