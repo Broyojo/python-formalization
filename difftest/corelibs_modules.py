@@ -4,6 +4,8 @@ A case describes a module: its class, its dictionary, its spec, and what the fun
 result, log and the dictionary afterwards are compared.
 """
 
+import ctypes
+import importlib._bootstrap
 import subprocess
 import sys
 import types
@@ -89,7 +91,14 @@ class Attr(types.ModuleType):
     foo = 5
 
 
-CLASSES = {"module": types.ModuleType, "sub": Sub, "prop": Prop, "attr": Attr}
+class Dict(types.ModuleType):
+    @property
+    def __dict__(self):
+        return pop("dict", [], ["dict", "md"])
+
+
+REAL = types.ModuleType.__dict__["__dict__"].__get__  # the dictionary of a module, whatever its class says
+CLASSES = {"dict": Dict, "module": types.ModuleType, "sub": Sub, "prop": Prop, "attr": Attr}
 
 
 def imp(name, *a):
@@ -113,6 +122,8 @@ def dec(j):
         return list(j[1])
     if t == "spec":
         return C.spec
+    if t == "dict":
+        return C.d if j[1] == "md" else C.other
     if t == "x":
         return C.stands.setdefault(j[1], Stand(j[1]))
     if j[1] not in C.lazy:
@@ -129,6 +140,10 @@ def enc(v):
         return ["n"]
     if v is C.spec:
         return ["spec"]
+    if v is C.m:
+        return "m"
+    if v is C.d or v is C.other:
+        return "md" if v is C.d else "other"
     for k, o in C.lazy.items():
         if o is v:
             return ["lazy", k]
@@ -141,6 +156,12 @@ def enc(v):
         return ["s", v]
     if t is list:
         return ["l", v]
+    if t is dict:
+        return "new" if not v else ["copy", "dict"]
+    if t is bytes:
+        return ["y", list(v)]
+    if t is types.ModuleType:
+        return ["module", [[k, enc(x)] for k, x in vars(v).items()]]
     return ["x", v.n] if t is Stand and C.stands.get(v.n) is v else ["copy", t.__name__]
 
 
@@ -174,15 +195,52 @@ def start(case):
     C.stands, C.lazy, C.log, C.raised, C.tape = {}, {}, [], [], list(case["tape"])
     C.spec = Spec(dict(case["spec"]))
     C.m = m = CLASSES[case["class"]]("m")
-    d = m.__dict__
+    C.d = d = REAL(m)
     d.clear()
+    C.other = {}
     for k, v in case["dict"]:
         d[k] = dec(v)
+    for k, v in case.get("other", []):
+        C.other[k] = dec(v)
     return m, d
 
 
 def end(r, d):
-    return {"ok": [r, C.log, [[k, enc(v)] for k, v in dict.items(d)]]}
+    return {"ok": [r, C.log, [[k, enc(v)] for k, v in d.items()], [[k, enc(v)] for k, v in C.other.items()]]}
+
+
+API = ctypes.pythonapi
+
+
+def api(name, res, *a):
+    f = getattr(API, name)
+    f.restype, f.argtypes = res, [ctypes.c_char_p if type(x) is bytes else ctypes.py_object for x in a]
+    return f(*a)
+
+
+def slot(name):
+    return types.ModuleType.__dict__[name]
+
+
+OBJ, TEXT, INT = ctypes.py_object, ctypes.c_char_p, ctypes.c_int
+importlib._bootstrap._module_repr = lambda m: pop("repr", [m])
+OPS = {
+    "init": lambda m, a: slot("__init__")(m, *a),
+    "NewObject": lambda m, a: api("PyModule_NewObject", OBJ, *a),
+    "New": lambda m, a: api("PyModule_New", OBJ, *a),
+    "SetDocString": lambda m, a: None if api("PyModule_SetDocString", INT, m, *a) == 0 else "?",
+    "GetDict": lambda m, a: ctypes.cast(api("PyModule_GetDict", ctypes.c_void_p, *(a or [m])), OBJ).value,  # a borrowed reference
+    "GetNameObject": lambda m, a: api("PyModule_GetNameObject", OBJ, *(a or [m])),
+    "GetName": lambda m, a: api("PyModule_GetName", TEXT, *(a or [m])),
+    "GetFilenameObject": lambda m, a: api("PyModule_GetFilenameObject", OBJ, *(a or [m])),
+    "GetFilename": lambda m, a: api("PyModule_GetFilename", TEXT, *(a or [m])),
+    "repr": lambda m, a: slot("__repr__")(m),
+    "dir": lambda m, a: slot("__dir__")(m),
+    "get_annotate": lambda m, a: slot("__annotate__").__get__(m),
+    "set_annotate": lambda m, a: slot("__annotate__").__set__(m, *a) if a else slot("__annotate__").__delete__(m),
+    "get_annotations": lambda m, a: slot("__annotations__").__get__(m),
+    "set_annotations": lambda m, a: slot("__annotations__").__set__(m, *a) if a else slot("__annotations__").__delete__(m),
+}
 
 
 def run_python(case):
@@ -190,6 +248,9 @@ def run_python(case):
     if fn == "where":
         return where(case)
     m, d = start(case)
+    if fn in OPS:
+        a = [bytes(x[1]) if x[0] == "y" else dec(x) for x in case["args"]]
+        return end(result(lambda: OPS[fn](m, a)), d)
     old = sys.stdlib_module_names
     try:
         if case["std"] is None:
@@ -236,7 +297,49 @@ def attribute(rng):
     return c
 
 
+def object_(rng):
+    fn = rng.choice([*OPS, "dir", "dir", "get_annotate", "set_annotate", "get_annotations", "get_annotations", "get_annotations", "set_annotations"])
+    c = {"mod": "corelibs", "fn": "mobj." + fn, "class": rng.choice(["module", "module", "sub", "dict"]), "p0": P0, "std": None, "args": [], "tape": []}
+    text = lambda: ["s", rng.choice(["json", "a.b", "é", "", "a\0b"])]
+    any_ = lambda: rng.choice([text(), ["n"], ["i", "5"], ["x", 1], ["dict", "other"], ["lazy", 1]])
+    bad = lambda: ["raise", rng.choice(["attr", "subattr", "boom"]), rng.randint(1, 9)]
+
+    def entries():
+        d = []
+        for k, p, f in [("__name__", 0.9, lambda: text() if rng.random() < 0.9 else any_()), ("__file__", 0.7, lambda: text() if rng.random() < 0.8 else any_()), ("__spec__", 0.8, lambda: ["spec"] if rng.random() < 0.8 else rng.choice([["n"], ["i", "5"]])),
+                        ("__annotate__", 0.6, lambda: rng.choice([["x", 2], ["x", 2], ["x", 2], ["n"], ["i", "5"], ["lazy", 1]])), ("__annotations__", 0.3, lambda: rng.choice([["dict", "other"], ["dict", "other"], any_()])),
+                        ("__dir__", 0.4, lambda: rng.choice([["x", 3], ["x", 3], ["lazy", 1], ["n"]])), ("foo", 0.3, any_)]:
+            if rng.random() < p:
+                d.append([k, f()])
+        rng.shuffle(d)
+        return d
+
+    c["dict"], c["other"] = entries(), entries()
+    c["spec"] = [["_initializing", rng.choice([["b", True], ["b", False], ["b", False], ["i", "0"], ["n"], ["x", 5]]) if rng.random() < 0.9 else bad()]] if rng.random() < 0.8 else []
+    data = lambda: ["y", list(rng.choice(["json", "a.b", "é", "", "a\0b"]).encode())] if rng.random() < 0.95 else ["y", [255]]
+    if fn == "init":
+        c["args"] = [text()] + ([any_()] if rng.random() < 0.6 else [])
+    elif fn == "NewObject":
+        c["args"] = [text() if rng.random() < 0.8 else any_()]
+    elif fn in ("New", "SetDocString"):
+        c["args"] = [data()]
+    elif fn[:3] == "Get" and rng.random() < 0.1:
+        c["args"] = [rng.choice([["n"], ["i", "5"], ["dict", "other"]])]
+    elif fn == "set_annotate" and rng.random() < 0.9:
+        c["args"] = [rng.choice([["x", 4], ["x", 4], ["n"], any_()])]
+    elif fn == "set_annotations" and rng.random() < 0.6:
+        c["args"] = [rng.choice([["dict", "other"], any_()])]
+    t = c["tape"]
+    if c["class"] == "dict":
+        t.append(rng.choice([["dict", "md"], ["dict", "other"], ["dict", "other"]]) if rng.random() < 0.9 else rng.choice([["i", "5"], ["n"], bad()]))
+    for _ in range(3):
+        t.append(rng.choice([["dict", "other"], ["dict", "other"], ["dict", "md"], ["i", "5"], ["l", ["b", "a"]], text()]) if rng.random() < 0.85 else bad())
+    return c
+
+
 def gen_case(rng):
+    if rng.random() < 0.5:
+        return object_(rng)
     if rng.random() < 0.01:
         cwd = rng.choice(["/", "/usr", "/usr/lib"])
         return {"mod": "corelibs", "fn": "mobj.where", "safe": rng.random() < 0.3, "cwd": cwd, "origin": rng.choice(["/usr/json.py", "/usr/lib/json.py", "/usr/lib/json/__init__.py", "/json.py", "json.py"])}
