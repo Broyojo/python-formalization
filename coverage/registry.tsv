@@ -9968,3 +9968,14 @@ modulefinder-names	proven	Lib/modulefinder.py	ModuleFinder.run_script,ModuleFind
 modulefinder-tables	proven	Lib/modulefinder.py	ModuleFinder._add_badmodule,ModuleFinder.add_module,ModuleFinder.find_module,ModuleFinder.any_missing
 modulefinder-import	proven	Lib/modulefinder.py	ModuleFinder.import_module,ModuleFinder.load_package,ModuleFinder.ensure_fromlist,ModuleFinder._safe_import_hook,ModuleFinder.determine_parent
 modulefinder-code	proven	Lib/modulefinder.py	_find_module,ModuleFinder.load_module,ModuleFinder.scan_opcodes,ModuleFinder.scan_code
+tabnanny-check	proven	Lib/tabnanny.py	errprint,main,NannyNag.__init__,NannyNag.get_lineno,NannyNag.get_msg,NannyNag.get_line,check
+tabnanny-whitespace	proven	Lib/tabnanny.py	Whitespace.__init__,Whitespace.longest_run_of_spaces,Whitespace.indent_level,Whitespace.equal,Whitespace.not_equal_witness,Whitespace.not_less_witness,Whitespace.less
+tabnanny-tokens	proven	Lib/tabnanny.py	format_witnesses,process_tokens,_process_tokens,__getattr__
+pyclbr-objects	proven	Lib/pyclbr.py	_Object.__init__,Function.__init__,Class.__init__,_nest_function,_nest_class
+pyclbr-readmodule	proven	Lib/pyclbr.py	readmodule,readmodule_ex,_readmodule
+pyclbr-browser	proven	Lib/pyclbr.py	_ModuleBrowser.__init__,_ModuleBrowser.visit_ClassDef,_ModuleBrowser.visit_FunctionDef,_ModuleBrowser.visit_AsyncFunctionDef,_ModuleBrowser.visit_Import,_ModuleBrowser.visit_ImportFrom,_create_tree
+pyclbr-main	proven	Lib/pyclbr.py	_main
+pyclbr-base-kept	refuted	Lib/pyclbr.py	_ModuleBrowser.visit_ClassDef
+mppool-apply-result	proven	Lib/multiprocessing/pool.py	ApplyResult.__init__,ApplyResult.ready,ApplyResult.successful,ApplyResult.wait,ApplyResult.get,ApplyResult._set
+mppool-map-result	proven	Lib/multiprocessing/pool.py	MapResult.__init__,MapResult._set
+mppool-imap-iterator	proven	Lib/multiprocessing/pool.py	IMapIterator.__init__,IMapIterator.__iter__,IMapIterator.next,IMapIterator._set,IMapIterator._set_length,IMapUnorderedIterator._set
