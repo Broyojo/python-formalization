@@ -132,7 +132,7 @@ def tellEnd (a : FinArgs) : L V := do match ← tryL (do let c ← app a.client 
 def TellEndAt (a : FinArgs) (w : World) (s : S) (y : R V) : Prop := Caught (fun z16 : R V => Called a.client [a.address] [(cs "authkey", a.authkey)] w s z16 fun c s => Caught (fun z15 : R V => On (w.ask "dispatch" [c, .none, (.str (cs "shutdown"))] s []) z15 fun v s => z15 = (.ok v, s)) ["BaseException"] z16 (fun e s => MethK c "close" [] (handling e) w s z16 fun _ s => z16 = (.error (e), s)) fun v s => MethK c "close" [] [] w s z16 fun _ s => z16 = (.ok V.none, s)) ["Exception"] y (fun _e s => y = (.ok V.none, s)) fun v s => y = (.ok v, s)
 theorem tellEnd_iff {a w s y} : TellEndAt a w s y ↔ Gives (tellEnd a) w s y := by unfold TellEndAt tellEnd; cz
 
-/-- The end of the process (:669-688) -/
+/-- The end of the process (:668-689) -/
 def endProcess (a : FinArgs) : L V := do let b ← me a.process "is_alive" [] []; do if (← is b) = true then do let _ ← fn "util.info" [st "sending shutdown message to manager"] []; let _ ← tellEnd a; let _ ← me a.process "join" [] [(cs "timeout", a.timeout)]; let b ← me a.process "is_alive" [] []; do if (← is b) = true then do let _ ← fn "util.info" [st "manager still alive"] []; let b ← lift (Ut.hasT a.process (cs "terminate")); if b = true then do let _ ← fn "util.info" [st "trying to `terminate()` manager process"] []; let _ ← me a.process "terminate" [] []; let _ ← me a.process "join" [] [(cs "timeout", a.timeout)]; let b ← me a.process "is_alive" [] []; do if (← is b) = true then do let _ ← fn "util.info" [st "manager still alive after terminate"] []; let _ ← me a.process "kill" [] []; let _ ← me a.process "join" [] []; return V.none else return V.none else return V.none else return V.none else return V.none
 def EndProcessAt (a : FinArgs) (w : World) (s : S) (y : R V) : Prop := MethK a.process "is_alive" [] [] w s y fun b s => Truth b w s y fun b19 s => (b19 = true → On (w.ask "util.info" [st "sending shutdown message to manager"] s []) y fun _ s => Behind (TellEndAt a w s) y fun _ s => MethK a.process "join" [] [(cs "timeout", a.timeout)] w s y fun _ s => MethK a.process "is_alive" [] [] w s y fun b s => Truth b w s y fun b18 s => (b18 = true → On (w.ask "util.info" [st "manager still alive"] s []) y fun _ s => Ut.HasT a.process (cs "terminate") w s y fun b s => (b = true → On (w.ask "util.info" [st "trying to `terminate()` manager process"] s []) y fun _ s => MethK a.process "terminate" [] [] w s y fun _ s => MethK a.process "join" [] [(cs "timeout", a.timeout)] w s y fun _ s => MethK a.process "is_alive" [] [] w s y fun b s => Truth b w s y fun b17 s => (b17 = true → On (w.ask "util.info" [st "manager still alive after terminate"] s []) y fun _ s => MethK a.process "kill" [] [] w s y fun _ s => MethK a.process "join" [] [] w s y fun _ s => y = (.ok V.none, s)) ∧ (¬b17 = true → y = (.ok V.none, s))) ∧ (¬(b = true) → y = (.ok V.none, s))) ∧ (¬b18 = true → y = (.ok V.none, s))) ∧ (¬b19 = true → y = (.ok V.none, s))
 theorem endProcess_iff {a w s y} : EndProcessAt a w s y ↔ Gives (endProcess a) w s y := by unfold EndProcessAt endProcess; repeat' (first | cz1 | exact tellEnd_iff | refine behind_iff (fun _ => tellEnd_iff) fun _ _ => ?_)
@@ -175,7 +175,7 @@ def mustText (v : V) : L V := do let _t ← lift (typeVal v); if isText v = true
 def MustTextAt (v : V) (w : World) (s : S) (y : R V) : Prop := TypeVal v w s y fun _t s => (isText v = true → y = (.ok V.none, s)) ∧ (¬(isText v = true) → PctA v w s y fun t s => y = (.error (builtinX "AssertionError" [] (t ++ (cs " is not a string"))), s))
 theorem mustText_iff {v w s y} : MustTextAt v w s y ↔ Gives (mustText v) w s y := by unfold MustTextAt mustText; cz
 
-/-- One pair of method_to_typeid (:721-723) -/
+/-- One pair of method_to_typeid (:719-721) -/
 def checkPair (_u p : V) : L V := do let l ← unpackL 2 p; let _ ← mustText (l.getD 0 .none); let _ ← mustText (l.getD 1 .none); return V.none
 def CheckPairAt (_u p : V) (w : World) (s : S) (y : R V) : Prop := Unpacks 2 p w s y fun l s => Behind (MustTextAt (l.getD 0 .none) w s) y fun _ s => Behind (MustTextAt (l.getD 1 .none) w s) y fun _ s => y = (.ok V.none, s)
 theorem checkPair_iff {_u p w s y} : CheckPairAt _u p w s y ↔ Gives (checkPair _u p) w s y := by unfold CheckPairAt checkPair; repeat' (first | cz1 | exact mustText_iff | refine behind_iff (fun _ => mustText_iff) fun _ _ => ?_)
@@ -189,30 +189,30 @@ structure Register where
   types : Option V := none
   make : Option V := none
 
-/-- The function temp of register(), which has typeid and proxytype in its closure (:730-737) -/
+/-- The function temp of register(), which has typeid and proxytype in its closure (:728-737) -/
 def tempV (typeid proxytype : V) : V := V.list [cls "temp", typeid, proxytype]
 
-/-- The entry and the method (:725-739); f is callable, p proxytype, x exposed, t method_to_typeid and b create_method. -/
+/-- The entry and the method (:723-739); f is callable, p proxytype, x exposed, t method_to_typeid and b create_method. -/
 def storeType (a : Register) (f p x t b : V) : L V := do let d ← rd a.cls "_registry"; let _ ← lift (itemSet d a.typeid (V.list [f, x, t, p])); do if (← is b) = true then if isText a.typeid = true then do let _ ← lift (call "setattr" [a.cls, a.typeid, tempV a.typeid p]); return V.none else fail (builtinX "TypeError" [] (cs "__name__ must be set to a string object")) else return V.none
 def StoreTypeAt (a : Register) (f p x t b : V) (w : World) (s : S) (y : R V) : Prop := ReadP a.cls "_registry" w s y fun d s => ItemSet d a.typeid (V.list [f, x, t, p]) w s y fun s => Truth b w s y fun b21 s => (b21 = true → (isText a.typeid = true → On (w.ask "setattr" [a.cls, a.typeid, tempV a.typeid p] s) y fun _ s => y = (.ok V.none, s)) ∧ (¬(isText a.typeid = true) → y = (.error (builtinX "TypeError" [] (cs "__name__ must be set to a string object")), s))) ∧ (¬b21 = true → y = (.ok V.none, s))
 theorem storeType_iff {a f p x t b w s y} : StoreTypeAt a f p x t b w s y ↔ Gives (storeType a f p x t b) w s y := by unfold StoreTypeAt storeType; cz
 
-/-- The names in method_to_typeid (:720-723), and what follows -/
+/-- The names in method_to_typeid (:718-721), and what follows -/
 def checkTypes (a : Register) (f p x t b : V) : L V := do if (← is t) = true then do let l ← itemsL t; let u ← forL (V.list l) .none (fun u i => checkPair u i); storeType a f p x t b else storeType a f p x t b
 def CheckTypesAt (a : Register) (f p x t b : V) (w : World) (s : S) (y : R V) : Prop := Truth t w s y fun b23 s => (b23 = true → Behind (ItemsL t w s) y fun l s => For (V.list l) .none (fun u i s (z22 : R V) => CheckPairAt u i w s z22) w s y fun u s => StoreTypeAt a f p x t b w s y) ∧ (¬b23 = true → StoreTypeAt a f p x t b w s y)
 theorem checkTypes_iff {a f p x t b w s y} : CheckTypesAt a f p x t b w s y ↔ Gives (checkTypes a f p x t b) w s y := by unfold CheckTypesAt checkTypes; repeat' (first | cz1 | exact itemsL_iff | exact checkPair_iff | exact storeType_iff | refine behind_iff (fun _ => itemsL_iff) fun _ _ => ?_ | refine behind_iff (fun _ => checkPair_iff) fun _ _ => ?_ | refine behind_iff (fun _ => storeType_iff) fun _ _ => ?_)
 
-/-- `method_to_typeid or getattr(proxytype, '_method_to_typeid_', None)` (:717-718) -/
+/-- `method_to_typeid or getattr(proxytype, '_method_to_typeid_', None)` (:715-716) -/
 def findTypes (a : Register) (f p x t b : V) : L V := do if (← is t) = true then checkTypes a f p x t b else do let t ← lift (getOr p "_method_to_typeid_" .none); checkTypes a f p x t b
 def FindTypesAt (a : Register) (f p x t b : V) (w : World) (s : S) (y : R V) : Prop := Truth t w s y fun b24 s => (b24 = true → CheckTypesAt a f p x t b w s y) ∧ (¬b24 = true → GetOr p "_method_to_typeid_" .none w s y fun t s => CheckTypesAt a f p x t b w s y)
 theorem findTypes_iff {a f p x t b w s y} : FindTypesAt a f p x t b w s y ↔ Gives (findTypes a f p x t b) w s y := by unfold FindTypesAt findTypes; repeat' (first | cz1 | exact checkTypes_iff | refine behind_iff (fun _ => checkTypes_iff) fun _ _ => ?_)
 
-/-- `exposed or getattr(proxytype, '_exposed_', None)` (:715) -/
+/-- `exposed or getattr(proxytype, '_exposed_', None)` (:713) -/
 def findNames (a : Register) (f p x t b : V) : L V := do if (← is x) = true then findTypes a f p x t b else do let x ← lift (getOr p "_exposed_" .none); findTypes a f p x t b
 def FindNamesAt (a : Register) (f p x t b : V) (w : World) (s : S) (y : R V) : Prop := Truth x w s y fun b25 s => (b25 = true → FindTypesAt a f p x t b w s y) ∧ (¬b25 = true → GetOr p "_exposed_" .none w s y fun x s => FindTypesAt a f p x t b w s y)
 theorem findNames_iff {a f p x t b w s y} : FindNamesAt a f p x t b w s y ↔ Gives (findNames a f p x t b) w s y := by unfold FindNamesAt findNames; repeat' (first | cz1 | exact findTypes_iff | refine behind_iff (fun _ => findTypes_iff) fun _ _ => ?_)
 
-/-- The type of the proxy (:712-713) -/
+/-- The type of the proxy (:710-711) -/
 def withProxy (a : Register) (f p x t b : V) : L V := do if p = .none then findNames a f (cls "AutoProxy") x t b else findNames a f p x t b
 def WithProxyAt (a : Register) (f p x t b : V) (w : World) (s : S) (y : R V) : Prop := (p = .none → FindNamesAt a f (cls "AutoProxy") x t b w s y) ∧ (¬(p = .none) → FindNamesAt a f p x t b w s y)
 theorem withProxy_iff {a f p x t b w s y} : WithProxyAt a f p x t b w s y ↔ Gives (withProxy a f p x t b) w s y := by unfold WithProxyAt withProxy; repeat' (first | cz1 | exact findNames_iff | refine behind_iff (fun _ => findNames_iff) fun _ _ => ?_)
@@ -222,7 +222,7 @@ def registerM (a : Register) : L V := do let f := dflt a.callable .none; let p :
 def RegisterMAt (a : Register) (w : World) (s : S) (y : R V) : Prop := ∀ f, Arg a.callable .none f → ∀ p, Arg a.proxytype .none p → ∀ x, Arg a.exposed .none x → ∀ t, Arg a.types .none t → ∀ b, Arg a.make (.bool true) b → ReadP a.cls "__dict__" w s y fun d s => NameIn (cs "_registry") d w s y fun h s => (h = true → WithProxyAt a f p x t b w s y) ∧ (¬(h = true) → ReadP a.cls "_registry" w s y fun r s => MethK r "copy" [] [] w s y fun r s => Put a.cls "_registry" r w s y fun s => WithProxyAt a f p x t b w s y)
 theorem registerM_iff {a w s y} : RegisterMAt a w s y ↔ Gives (registerM a) w s y := by unfold RegisterMAt registerM; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; repeat' (first | cz1 | exact withProxy_iff | refine behind_iff (fun _ => withProxy_iff) fun _ _ => ?_)
 
-/-- A call of temp, the method that register() makes (:729-737); typeid and proxytype are those of register(). -/
+/-- A call of temp, the method that register() makes (:728-737); typeid and proxytype are those of register(). -/
 def tempF (typeid proxytype : V) (q : MakeArgs) : L V := do let _ ← fn "util.debug" [st "requesting creation of a shared %r object", typeid] []; let r ← me q.self "_create" (typeid :: q.args) q.kwds; let l ← unpackL 2 r; let z ← rd q.self "_serializer"; let k ← rd q.self "_authkey"; let p ← app proxytype [l.getD 0 .none, z] [(cs "manager", q.self), (cs "authkey", k), (cs "exposed", l.getD 1 .none)]; let c ← rd q.self "_Client"; let d ← rd (l.getD 0 .none) "address"; let k ← rd q.self "_authkey"; let c ← app c [d] [(cs "authkey", k)]; let i ← rd (l.getD 0 .none) "id"; let _ ← fn "dispatch" [c, .none, (.str (cs "decref")), V.list [i]] []; return p
 def TempFAt (typeid proxytype : V) (q : MakeArgs) (w : World) (s : S) (y : R V) : Prop := On (w.ask "util.debug" [st "requesting creation of a shared %r object", typeid] s []) y fun _ s => MethK q.self "_create" (typeid :: q.args) q.kwds w s y fun r s => Unpacks 2 r w s y fun l s => ReadP q.self "_serializer" w s y fun z s => ReadP q.self "_authkey" w s y fun k s => Called proxytype [l.getD 0 .none, z] [(cs "manager", q.self), (cs "authkey", k), (cs "exposed", l.getD 1 .none)] w s y fun p s => ReadP q.self "_Client" w s y fun c s => ReadP (l.getD 0 .none) "address" w s y fun d s => ReadP q.self "_authkey" w s y fun k s => Called c [d] [(cs "authkey", k)] w s y fun c s => ReadP (l.getD 0 .none) "id" w s y fun i s => On (w.ask "dispatch" [c, .none, (.str (cs "decref")), V.list [i]] s []) y fun _ s => y = (.ok p, s)
 theorem tempF_iff {typeid proxytype q w s y} : TempFAt typeid proxytype q w s y ↔ Gives (tempF typeid proxytype q) w s y := by unfold TempFAt tempF; cz
