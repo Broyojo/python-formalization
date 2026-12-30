@@ -9933,3 +9933,16 @@ webbrowser-macos	proven	Lib/webbrowser.py	_macos_default_browser_bundle_id,MacOS
 webbrowser-osascript	proven	Lib/webbrowser.py	MacOSXOSAScript.__init__,MacOSXOSAScript.open
 webbrowser-ios	proven	Lib/webbrowser.py	IOSBrowser.open
 webbrowser-main	proven	Lib/webbrowser.py	parse_args,main
+wsgiref-headers-read	proven	Lib/wsgiref/headers.py	_formatparam,Headers.__init__,Headers._convert_string_type,Headers.__len__,Headers.__getitem__,Headers.__contains__,Headers.get_all,Headers.get,Headers.keys,Headers.values,Headers.items,Headers.__repr__,Headers.__str__,Headers.__bytes__
+wsgiref-headers-change	proven	Lib/wsgiref/headers.py	Headers.__setitem__,Headers.__delitem__,Headers.setdefault,Headers.add_header
+wsgiref-util	proven	Lib/wsgiref/util.py	FileWrapper.__init__,FileWrapper.__iter__,FileWrapper.__next__,guess_scheme,application_uri,request_uri,shift_path_info,setup_testing_defaults,is_hop_by_hop
+wsgiref-types	proven	Lib/wsgiref/types.py	StartResponse.__call__,InputStream.read,InputStream.readline,InputStream.readlines,InputStream.__iter__,ErrorStream.flush,ErrorStream.write,ErrorStream.writelines,_Readable.read,FileWrapper.__call__
+wsgiref-handlers-date-environ	proven	Lib/wsgiref/handlers.py	format_date_time,read_environ
+wsgiref-simple-server	proven	Lib/wsgiref/simple_server.py	ServerHandler.close,WSGIServer.server_bind,WSGIServer.setup_environ,WSGIServer.get_app,WSGIServer.set_app,WSGIRequestHandler.get_environ,WSGIRequestHandler.get_stderr,WSGIRequestHandler.handle,demo_app,make_server,__getattr__
+wsgiref-validate-validator	proven	Lib/wsgiref/validate.py	assert_,check_string_type,validator
+wsgiref-validate-wrappers	proven	Lib/wsgiref/validate.py	InputWrapper.__init__,InputWrapper.read,InputWrapper.readline,InputWrapper.readlines,InputWrapper.__iter__,InputWrapper.close,ErrorWrapper.__init__,ErrorWrapper.write,ErrorWrapper.flush,ErrorWrapper.writelines,ErrorWrapper.close,WriteWrapper.__init__,WriteWrapper.__call__,PartialIteratorWrapper.__init__,PartialIteratorWrapper.__iter__,IteratorWrapper.__init__,IteratorWrapper.__iter__,IteratorWrapper.__next__,IteratorWrapper.close,IteratorWrapper.__del__
+wsgiref-validate-checks	proven	Lib/wsgiref/validate.py	check_environ,check_input,check_errors,check_status,check_headers,check_content_type,check_exc_info,check_iterator
+site-messages	proven	Lib/site.py	_trace,_print_error,_warn,_warn_future_us,makepath
+site-startup-state	proven	Lib/site.py	StartupState.__init__,StartupState.addsitedir,StartupState.addusersitepackages,StartupState.addsitepackages,StartupState.process,addpackage,addsitedir,addusersitepackages,addsitepackages,venv
+site-directories	proven	Lib/site.py	check_enableusersite,_get_implementation,_getuserbase,_get_path,getuserbase,getusersitepackages,getsitepackages
+site-builtins	proven	Lib/site.py	setquit,setcopyright,sethelper,gethistoryfile,enablerlcompleter,execsitecustomize,execusercustomize
