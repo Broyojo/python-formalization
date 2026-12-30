@@ -231,16 +231,16 @@ def MeInitAt (exc : V) (value : V) (w : World) (s : S) (y : R (V)) : Prop := Rep
 theorem meInit_iff {exc : V} {value : V} {w s y} : MeInitAt exc value w s y ↔ y = meInit exc value w s := by
   unfold MeInitAt meInit; mp
 
-/-- The value comes first and the reason behind it. -/
+/-- The value comes first and the reason behind it; the value is a text before the reason is read, as CPython compiles this % with a tuple. -/
 def meStr : M (V) := do
   let v ← ownA "self.value" "MaybeEncodingError"
-  let e ← ownA "self.exc" "MaybeEncodingError"
   let v ← strN v
+  let e ← ownA "self.exc" "MaybeEncodingError"
   let e ← strN e
   return (.str (cs "Error sending result: '" ++ (v ++ (cs "'. Reason: '" ++ (e ++ cs "'")))))
 def MeStrAt (w : World) (s : S) (y : R (V)) : Prop := Own s "self.value" "MaybeEncodingError" y fun v =>
-  Own s "self.exc" "MaybeEncodingError" y fun e =>
   StrN v w s y fun v s =>
+  Own s "self.exc" "MaybeEncodingError" y fun e =>
   StrN e w s y fun e s =>
   y = (.ok (.str (cs "Error sending result: '" ++ (v ++ (cs "'. Reason: '" ++ (e ++ cs "'"))))), s)
 theorem meStr_iff {w s y} : MeStrAt w s y ↔ y = meStr w s := by

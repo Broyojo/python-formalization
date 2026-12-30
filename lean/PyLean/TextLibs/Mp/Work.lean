@@ -265,17 +265,21 @@ def Times (P : S → R V → Prop) (y : R V) : Nat → S → Prop | 0, s => y = 
 theorem times_iff {P : S → R V → Prop} {m w y} (h : ∀ s z, P s z ↔ z = m w s) : ∀ n s, Times P y n s ↔ y = times m n w s
   | 0, _ => Iff.rfl
   | n + 1, s => by unfold Times times; rw [bind_run]; exact got_iff (h s) fun _ _ => times_iff h n _
+/-- `processes - k` for range(): of a float this is a float, which range() refuses. -/
+def lessK (p k : V) : M V := onSome (Dt.Ut.fltOf p) (fun _ => raise (typeX (cs "'float' object cannot be interpreted as an integer"))) (subM p k)
+def LessK (p k : V) (w : World) (s : S) (y : R V) : Prop := OnSome (Dt.Ut.fltOf p) (fun _ => y = (.error (typeX (cs "'float' object cannot be interpreted as an integer")), s)) (SubAt p k w s y)
+theorem lessK_iff {p k w s y} : LessK p k w s y ↔ y = lessK p k w s := onSome_iff (fun _ => Iff.rfl) sub_iff
 /-- _repopulate_pool_static: `processes - len(pool)` new workers, a number that is known before the first is made -/
 def repopStatic (ctx process processes pool inq outq init initargs maxtasks wrap : V) : M V := do
   let k ← sizeOf' pool
-  let d ← subM processes k
+  let d ← lessK processes k
   let i ← toIndex d
   times (addWorker ctx process pool inq outq init initargs maxtasks wrap) i.toNat
-def RepopStaticAt (ctx process processes pool inq outq init initargs maxtasks wrap : V) (w : World) (s : S) (y : R V) : Prop := Got (SizeOf' pool w s) y fun k s => Got (SubAt processes k w s) y fun d s => Got (ToIndex d w s) y fun i s =>
+def RepopStaticAt (ctx process processes pool inq outq init initargs maxtasks wrap : V) (w : World) (s : S) (y : R V) : Prop := Got (SizeOf' pool w s) y fun k s => Got (LessK processes k w s) y fun d s => Got (ToIndex d w s) y fun i s =>
   Times (fun s z => AddWorkerAt ctx process pool inq outq init initargs maxtasks wrap w s z) y i.toNat s
 theorem repopStatic_iff {ctx process processes pool inq outq init initargs maxtasks wrap w s y} : RepopStaticAt ctx process processes pool inq outq init initargs maxtasks wrap w s y ↔ y = repopStatic ctx process processes pool inq outq init initargs maxtasks wrap w s := by
   unfold RepopStaticAt repopStatic; simp only [bind_run]
-  exact got_iff (fun _ => sizeOf'_iff) fun _ _ => got_iff (fun _ => sub_iff) fun _ _ => got_iff (fun _ => toIndex_iff) fun _ _ => times_iff (fun _ _ => addWorker_iff) _ _
+  exact got_iff (fun _ => sizeOf'_iff) fun _ _ => got_iff (fun _ => lessK_iff) fun _ _ => got_iff (fun _ => toIndex_iff) fun _ _ => times_iff (fun _ _ => addWorker_iff) _ _
 /-- New workers take the places of those that have ended, when there was one. -/
 def maintain (ctx : V) (process : V) (processes : V) (pool : V) (inq : V) (outq : V) (init : V) (initargs : V) (maxtasks : V) (wrap : V) : M (V) := do
   let b ← call "Pool._join_exited_workers" [pool]

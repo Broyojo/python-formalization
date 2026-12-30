@@ -32,27 +32,32 @@ def commas (l : List T) : T := List.intercalate (cs ", ") l
 /-- The texts of the keys and the values in turn, as they stand in the repr of a dict -/
 def pairTexts : List T → List T | k :: v :: l => (k ++ (cs ": " ++ v)) :: pairTexts l | _ => []
 def flatPairs (l : List (V × V)) : List V := l.flatMap fun p => [p.1, p.2]
+theorem onSome_then {α β γ : Type} {o : Option α} {P : α → Prop} {Q : Prop} {y : R γ} {p : α → M β} {q : M β} {g : β → S → R γ} {w s} (h1 : ∀ a, P a ↔ y = Then (p a w s) g) (h2 : Q ↔ y = Then (q w s) g) : OnSome o P Q ↔ y = Then (onSome o p q w s) g := by
+  cases o with
+  | some a => exact ⟨fun l => (h1 a).1 (l.1 a rfl), fun l => ⟨fun _ e => (by cases e; exact (h1 a).2 l), fun e => by cases e⟩⟩
+  | none => exact ⟨fun l => h2.1 (l.2 rfl), fun l => ⟨fun _ e => (by cases e), fun _ => h2.2 l⟩⟩
+/-- The text of a float, for repr() and str(), which `float_repr` always gives; m is for any other value. -/
+def orFloat (v : V) (m : M T) : M T := onSome (Dt.Ut.fltOf v) (fun x => onSome (Binary64.float_repr x) (fun t => return t) (raise badShape)) m
+def OrFloat {β : Type} (v : V) (s : S) (y : R β) (K : T → S → Prop) (Q : Prop) : Prop := OnSome (Dt.Ut.fltOf v) (fun x => OnSome (Binary64.float_repr x) (fun t => K t s) (y = (.error badShape, s))) Q
+theorem orFloat_iff {β : Type} {v w s} {y : R β} {K : T → S → Prop} {k : T → S → R β} {Q : Prop} {m : M T} (h : ∀ t s, K t s ↔ y = k t s) (h2 : Q ↔ y = Then (m w s) k) : OrFloat v s y K Q ↔ y = Then (orFloat v m w s) k :=
+  onSome_then (fun _ => onSome_then (fun _ => h _ _) Iff.rfl) h2
 /-- `repr(v)`: of a list, a tuple, a dict and bytes by their members, n levels deep at most; the repr of an object is asked. -/
 def reprN : Nat → V → M T
   | 0, _ => raise badShape
   | n + 1, v => onSome (rawOf v) (fun t => return (if v = bytesV t then PyLean.TextLibs.Re.bytesRepr t else cs "bytearray(" ++ (PyLean.TextLibs.Re.bytesRepr t ++ cs ")"))) <|
     onSome (tupleOf v) (fun l => do let ts ← eachText (reprN n) l; return 40 :: (commas ts ++ cs (if l.length = 1 then ",)" else ")"))) <| onSome (listOf v) (fun l => do let ts ← eachText (reprN n) l; return 91 :: (commas ts ++ cs "]")) <|
-    onSome (pairsOf v) (fun l => do let ts ← eachText (reprN n) (flatPairs l); return 123 :: (commas (pairTexts ts) ++ cs "}")) (reprM v)
+    onSome (pairsOf v) (fun l => do let ts ← eachText (reprN n) (flatPairs l); return 123 :: (commas (pairTexts ts) ++ cs "}")) (orFloat v (reprM v))
 def ReprN {β : Type} (w : World) (y : R β) : Nat → V → S → (T → S → Prop) → Prop
   | 0, _, s, _ => y = (.error badShape, s)
   | n + 1, v, s, K => OnSome (rawOf v) (fun t => (v = bytesV t → K (PyLean.TextLibs.Re.bytesRepr t) s) ∧ (¬v = bytesV t → K (cs "bytearray(" ++ (PyLean.TextLibs.Re.bytesRepr t ++ cs ")")) s)) <|
     OnSome (tupleOf v) (fun l => EachText (ReprN w y n) l s fun ts s => (l.length = 1 → K (cs "(" ++ (commas ts ++ cs ",)")) s) ∧ (¬l.length = 1 → K (cs "(" ++ (commas ts ++ cs ")")) s)) <|
     OnSome (listOf v) (fun l => EachText (ReprN w y n) l s fun ts s => K (cs "[" ++ (commas ts ++ cs "]")) s) <|
-    OnSome (pairsOf v) (fun l => EachText (ReprN w y n) (flatPairs l) s fun ts s => K (cs "{" ++ (commas (pairTexts ts) ++ cs "}")) s) (Repr v w s y K)
-theorem onSome_then {α β γ : Type} {o : Option α} {P : α → Prop} {Q : Prop} {y : R γ} {p : α → M β} {q : M β} {g : β → S → R γ} {w s} (h1 : ∀ a, P a ↔ y = Then (p a w s) g) (h2 : Q ↔ y = Then (q w s) g) : OnSome o P Q ↔ y = Then (onSome o p q w s) g := by
-  cases o with
-  | some a => exact ⟨fun l => (h1 a).1 (l.1 a rfl), fun l => ⟨fun _ e => (by cases e; exact (h1 a).2 l), fun e => by cases e⟩⟩
-  | none => exact ⟨fun l => h2.1 (l.2 rfl), fun l => ⟨fun _ e => (by cases e), fun _ => h2.2 l⟩⟩
+    OnSome (pairsOf v) (fun l => EachText (ReprN w y n) (flatPairs l) s fun ts s => K (cs "{" ++ (commas (pairTexts ts) ++ cs "}")) s) (OrFloat v s y K (Repr v w s y K))
 theorem reprN_iff {β : Type} {w} {y : R β} : ∀ n v s (K : T → S → Prop) (k : T → S → R β), (∀ t s, K t s ↔ y = k t s) → (ReprN w y n v s K ↔ y = Then (reprN n v w s) k)
   | 0, _, _, _, _, _ => Iff.rfl
   | n + 1, v, s, K, k, hk => by
     unfold ReprN reprN
-    refine onSome_then (fun t => ?_) (onSome_then (fun l => ?_) (onSome_then (fun l => ?_) (onSome_then (fun l => ?_) (repr_iff hk))))
+    refine onSome_then (fun t => ?_) (onSome_then (fun l => ?_) (onSome_then (fun l => ?_) (onSome_then (fun l => ?_) (orFloat_iff hk (repr_iff hk)))))
     · by_cases e : v = bytesV t
       · simp only [e, not_true, false_implies, and_true, true_implies, ite_true]; exact hk _ _
       · simp only [e, not_false_eq_true, true_implies, false_implies, true_and, ite_false]; exact hk _ _
@@ -138,10 +143,10 @@ theorem reprV_iff {β : Type} {w} {y : R β} (v s) (K : T → S → Prop) (k : T
 /-- More levels change nothing. -/
 theorem reprV_enough {n v} (h : bulk v < n) : reprN n v = reprV v := reprN_same h (Nat.lt_succ_self _)
 /-- `'%s' % v` for a v that is no tuple by itself: the str of bytes, a list, a tuple and a dict is their repr. -/
-def strN (v : V) : M T := if (rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true then reprV v else strM v
-def StrN {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := ((rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true → ReprV w y v s K) ∧ (¬((rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true) → Str v w s y K)
+def strN (v : V) : M T := if (rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true then reprV v else orFloat v (strM v)
+def StrN {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop := ((rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true → ReprV w y v s K) ∧ (¬((rawOf v).isSome = true ∨ (tupleOf v).isSome = true ∨ (listOf v).isSome = true ∨ (pairsOf v).isSome = true) → OrFloat v s y K (Str v w s y K))
 theorem strN_iff {β : Type} {v w s} {y : R β} {K : T → S → Prop} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : StrN v w s y K ↔ y = Then (strN v w s) k := by
-  unfold strN; rw [ite_run, then_ite]; exact if_iff (reprV_iff _ _ _ _ h) (str_iff h)
+  unfold strN; rw [ite_run, then_ite]; exact if_iff (reprV_iff _ _ _ _ h) (orFloat_iff h (str_iff h))
 /-- `lead % v`, where the one place is a %r at the end: a tuple as v is taken apart. -/
 def leadR (lead : String) (v : V) : M V := do return .str (cs lead ++ (← pctM (reprV) v))
 def LeadR (lead : String) (v : V) (w : World) (s : S) (y : R V) : Prop := PctAt (fun v K => ReprV w y v s K) v s y fun t s => y = (.ok (.str (cs lead ++ t)), s)

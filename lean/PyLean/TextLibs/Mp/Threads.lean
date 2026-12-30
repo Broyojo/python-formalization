@@ -94,10 +94,10 @@ theorem handleWorkers_iff {n : Nat} {cache : V} {tasks : V} {ctx : V} {process :
 
 theorem handleWorkers_settled (cache tasks ctx process processes pool inq outq init initargs maxtasks wrap sentinels q : V) : Settled fun n => handleWorkers n cache tasks ctx process processes pool inq outq init initargs maxtasks wrap sentinels q := settled fun n => by unfold handleWorkers keepTurn; more
 /-! ### _handle_tasks (:528-571) -/
-/-- `v[:2]` of a task: of a tuple, a list, a text and bytes the first two; an object is asked. -/
-def firstTwo (v : V) : M V := onSome (tupleOf v) (fun l => return tup (l.take 2)) <| onSome (listOf v) (fun l => return V.list (l.take 2)) <| if known v = true then raise badShape else call "[:2]" [v]
-def FirstTwo (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (tupleOf v) (fun l => y = (.ok (tup (l.take 2)), s)) <| OnSome (listOf v) (fun l => y = (.ok (V.list (l.take 2)), s)) ((known v = true → y = (.error badShape, s)) ∧ (¬known v = true → y = w.ask "[:2]" [v] s))
-theorem firstTwo_iff {v w s y} : FirstTwo v w s y ↔ y = firstTwo v w s := onSome_iff (fun _ => Iff.rfl) (onSome_iff (fun _ => Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl))
+/-- `v[:2]` of a task: of a tuple, a list and a text the first two; an object is asked, and a number and None are not subscriptable. -/
+def firstTwo (v : V) (kw : List (T × V)) : M V := onSome (tupleOf v) (fun l => return tup (l.take 2)) <| onSome (listOf v) (fun l => return V.list (l.take 2)) <| onSome (textOf v) (fun t => return .str (t.take 2)) <| if (numOf v).isSome = true ∨ (Dt.Ut.fltOf v).isSome = true ∨ v = .none then raise (typeX (cs "'" ++ (kindOf v ++ cs "' object is not subscriptable"))) else if known v = true then raise badShape else call "[:2]" [v] kw
+def FirstTwo (v : V) (kw : List (T × V)) (w : World) (s : S) (y : R V) : Prop := OnSome (tupleOf v) (fun l => y = (.ok (tup (l.take 2)), s)) <| OnSome (listOf v) (fun l => y = (.ok (V.list (l.take 2)), s)) <| OnSome (textOf v) (fun t => y = (.ok (.str (t.take 2)), s)) (((numOf v).isSome = true ∨ (Dt.Ut.fltOf v).isSome = true ∨ v = .none → y = (.error (typeX (cs "'" ++ (kindOf v ++ cs "' object is not subscriptable"))), s)) ∧ (¬((numOf v).isSome = true ∨ (Dt.Ut.fltOf v).isSome = true ∨ v = .none) → (known v = true → y = (.error badShape, s)) ∧ (¬known v = true → y = w.ask "[:2]" [v] s kw)))
+theorem firstTwo_iff {v kw w s y} : FirstTwo v kw w s y ↔ y = firstTwo v kw w s := onSome_iff (fun _ => Iff.rfl) (onSome_iff (fun _ => Iff.rfl) (onSome_iff (fun _ => Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl))))
 /-- `cache[k]`, for the cache of a pool, an object -/
 def cached (c k : V) (kw : List (T × V)) : M V := if known c = true then raise badShape else call "[]" [c, k] kw
 def Cached (c k : V) (kw : List (T × V)) (w : World) (s : S) (y : R V) : Prop := (known c = true → y = (.error badShape, s)) ∧ (¬known c = true → y = w.ask "[]" [c, k] s kw)
@@ -113,8 +113,8 @@ theorem tellCache_iff {cache : V} {job : V} {i : V} {obj : V} {kw : List (T × V
 
 /-- `put(task)`; after an Exception the result of the task is a failure with it. -/
 def sendTask (put : V) (cache : V) (task : V) : M (V) := do
-  tryK (applyV put [task]) ["Exception"] (fun e => (do let p ← firstTwo task; let q ← unpack2 p; let job := q.1; let i := q.2; let _ ← tellCache cache job i (tup [.bool false, excV e]) (within e); return V.none)) fun _ => (return V.none)
-def SendTaskAt (put : V) (cache : V) (task : V) (w : World) (s : S) (y : R (V)) : Prop := Tried (fun z0 => ApplyAt put [task] w s z0) ["Exception"] y (fun e s => Got (FirstTwo task w s) y fun p s =>
+  tryK (applyV put [task]) ["Exception"] (fun e => (do let p ← firstTwo task (within e); let q ← unpack2 p; let job := q.1; let i := q.2; let _ ← tellCache cache job i (tup [.bool false, excV e]) (within e); return V.none)) fun _ => (return V.none)
+def SendTaskAt (put : V) (cache : V) (task : V) (w : World) (s : S) (y : R (V)) : Prop := Tried (fun z0 => ApplyAt put [task] w s z0) ["Exception"] y (fun e s => Got (FirstTwo task (within e) w s) y fun p s =>
   Unpack2 p w s y fun job i s =>
   Got (TellCacheAt cache job i (tup [.bool false, excV e]) (within e) w s) y fun _ s =>
   y = (.ok V.none, s)) fun _ s => y = (.ok V.none, s)
@@ -334,8 +334,8 @@ theorem tpHelpFinish_iff {n : Nat} {inq : V} {h : V} {size : V} {w s y} : TpHelp
 
 theorem tpHelpFinish_settled (a b c : V) : Settled fun n => tpHelpFinish n a b c := settled fun n => by unfold tpHelpFinish; more
 /-- `"%d" % v` for the number of a process: an object is asked for its int. -/
-def pidText (v : V) : M T := onSome (numOf v) (fun i => Dt.numT i) (if known v = true then raise (typeX (cs "%d format: a real number is required, not " ++ kindOf v)) else do let r ← call "%d" [v]; onSome (numOf r) (fun i => Dt.numT i) (raise badShape))
-def PidText (v : V) (w : World) (s : S) (y : R T) : Prop := OnSome (numOf v) (fun i => Dt.IsNumT i s y fun t => y = (.ok t, s)) ((known v = true → y = (.error (typeX (cs "%d format: a real number is required, not " ++ kindOf v)), s)) ∧
+def pidText (v : V) : M T := onSome (numOf v) (fun i => Dt.numT i) (if known v = true then raise (typeX (cs "format argument: %d requires a real number, not " ++ kindOf v)) else do let r ← call "%d" [v]; onSome (numOf r) (fun i => Dt.numT i) (raise badShape))
+def PidText (v : V) (w : World) (s : S) (y : R T) : Prop := OnSome (numOf v) (fun i => Dt.IsNumT i s y fun t => y = (.ok t, s)) ((known v = true → y = (.error (typeX (cs "format argument: %d requires a real number, not " ++ kindOf v)), s)) ∧
   (¬known v = true → On (w.ask "%d" [v] s) y fun r s => OnSome (numOf r) (fun i => Dt.IsNumT i s y fun t => y = (.ok t, s)) (y = (.error badShape, s))))
 theorem endN {i w s} {y : R T} : (Dt.IsNumT i s y fun t => y = (.ok t, s)) ↔ y = Dt.numT i w s := (Dt.isNumT_iff (w := w) (k := fun t s => (.ok t, s)) fun _ => Iff.rfl).trans (by rw [endT])
 theorem pidText_iff {v w s y} : PidText v w s y ↔ y = pidText v w s := onSome_iff (fun _ => endN) (by rw [ite_run]; exact if_iff Iff.rfl (by rw [bind_run]; exact on_iff fun _ _ => onSome_iff (fun _ => endN) Iff.rfl))
