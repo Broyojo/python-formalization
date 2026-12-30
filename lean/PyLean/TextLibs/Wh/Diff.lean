@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Wh.Start3
-import PyLean.TextLibs.Mu.Fds
+import PyLean.TextLibs.Mq.Feed
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -9,6 +9,45 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 
+/-- multiprocessing/queues.py; `x i` is the i-th argument that may be left out. -/
+def kopMq (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let o ← left j
+  let x := fun i => sixth o i
+  match s, args with
+  | "queueInit", [a, c] => return Mf.Mu.Mq.queueInit ⟨a, x 0, c⟩
+  | "queueGetstate", [a] => return Mf.Mu.Mq.queueGetstate a
+  | "queueSetstate", [a, b] => return Mf.Mu.Mq.queueSetstate (a, b)
+  | "queueAfterFork", [a] => return Mf.Mu.Mq.afterFork a
+  | "queueReset", [a] => return Mf.Mu.Mq.queueReset (a, x 0)
+  | "queuePut", [a, b] => return Mf.Mu.Mq.queuePut ⟨a, b, x 0, x 1⟩
+  | "queueGet", [a] => return Mf.Mu.Mq.queueGet ⟨a, x 0, x 1⟩
+  | "queueQsize", [a] => return Mf.Mu.Mq.qsizeM a
+  | "queueEmpty", [a] => return Mf.Mu.Mq.emptyM a
+  | "queueFull", [a] => return Mf.Mu.Mq.fullM a
+  | "queueGetNowait", [a] => return Mf.Mu.Mq.getNowait a
+  | "queuePutNowait", [a, b] => return Mf.Mu.Mq.putNowait (a, b)
+  | "queueClose", [a] => return Mf.Mu.Mq.closeQ a
+  | "queueJoinThread", [a] => return Mf.Mu.Mq.joinThread a
+  | "queueCancel", [a] => return Mf.Mu.Mq.cancelJoin a
+  | "queueTerminate", [a] => return Mf.Mu.Mq.terminateBroken a
+  | "queueStart", [a] => return Mf.Mu.Mq.startThread a
+  | "queueFinJoin", [a] => return Mf.Mu.Mq.finalizeJoin a
+  | "queueFinClose", [a, b] => return Mf.Mu.Mq.finalizeClose (a, b)
+  | "queueFeederError", [a, b] => return Mf.Mu.Mq.feederError (a, b)
+  | "queueFeed", [a, b, c, d, e, f, g, h, i] => return total fun w s => Mf.Mu.Mq.feedM 1000 ⟨a, b, c, d, e, f, g, h, i, 32⟩ w s
+  | "joinableInit", [a, c] => return Mf.Mu.Mq.joinInit ⟨a, x 0, c⟩
+  | "joinableGetstate", [a] => return Mf.Mu.Mq.joinGetstate a
+  | "joinableSetstate", [a, b] => return Mf.Mu.Mq.joinSetstate (a, b)
+  | "joinablePut", [a, b] => return Mf.Mu.Mq.joinPut ⟨a, b, x 0, x 1⟩
+  | "joinableDone", [a] => return Mf.Mu.Mq.taskDone a
+  | "joinableJoin", [a] => return Mf.Mu.Mq.joinQ a
+  | "simpleInit", [a, c] => return Mf.Mu.Mq.simpleInit (a, c)
+  | "simpleClose", [a] => return Mf.Mu.Mq.simpleClose a
+  | "simpleGetstate", [a] => return Mf.Mu.Mq.simpleGetstate a
+  | "simpleSetstate", [a, b] => return Mf.Mu.Mq.simpleSetstate (a, b)
+  | "simpleGet", [a] => return Mf.Mu.Mq.simpleGet a
+  | "simplePut", [a, b] => return Mf.Mu.Mq.simplePut (a, b)
+  | s, _ => throw s
 /-- multiprocessing/util.py; `x i` is the i-th argument that may be left out. -/
 def kopMp (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j
@@ -46,7 +85,7 @@ def kopMp (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "spawnv", [a, b, c] => return Mf.Mu.spawnv (a, b, c)
   | "closeFds", l => return Mf.Mu.closeFds l
   | "cleanTests", [] => return Mf.Mu.cleanTests ()
-  | s, _ => throw s
+  | s, _ => kopMq j s args
 /-- modulefinder.py; `x i` is the i-th argument that may be left out. -/
 def kopFind (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j

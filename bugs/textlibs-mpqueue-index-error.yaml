@@ -1,0 +1,65 @@
+id: textlibs-mpqueue-index-error
+title: "multiprocessing.Queue: an object whose pickling raises IndexError is lost without a message and keeps its place in the queue"
+priority: P3
+kind: lost-error-handling
+module: textlibs
+status: new
+files: [Lib/multiprocessing/queues.py]
+functions: [Queue._feed]
+summary: |
+  The feeder thread of multiprocessing.Queue prints the traceback of an object that cannot be pickled and gives its place in the queue back. When the exception is an IndexError it does neither: nothing is printed and the place is never given back, so a queue with a maxsize is full for ever after enough of them. The `except IndexError: pass`, which is meant for an empty buffer (`bpopleft()`), also covers the pickling and the sending.
+likelihood: |
+  Low to medium: a __reduce__ or __getstate__ that has a bug of the kind `self.items[0]` on an empty list is enough. It is hard to find for the user, because put() gives no error and nothing is printed.
+maybe_intended: |
+  No. The comment in the handler says that the size of the queue has to be decreased when the object has not been sent (Lib/multiprocessing/queues.py:284-289), and every other Exception is handled so.
+reproducer: |
+  import contextlib, io, multiprocessing
+
+  class Bad:
+      def __init__(self, error):
+          self.error = error
+      def __reduce__(self):
+          raise self.error
+
+  def second_put(error):
+      q = multiprocessing.Queue(1)
+      try:
+          q.put(Bad(error))
+          q.put('next', timeout=3)
+          return q.get(timeout=3)
+      except Exception as e:
+          return type(e).__name__
+      finally:
+          q.cancel_join_thread()
+          q.close()
+
+  if __name__ == '__main__':
+      with contextlib.redirect_stderr(io.StringIO()) as told:
+          a = second_put(ValueError('x')), 'ValueError: x' in told.getvalue()
+      with contextlib.redirect_stderr(io.StringIO()) as told:
+          b = second_put(IndexError('x')), 'IndexError: x' in told.getvalue()
+      print('ValueError ->', a)
+      print('IndexError ->', b)
+      if a == ('next', True) and b == ('Full', False):
+          print('REPRODUCED textlibs-mpqueue-index-error')
+expected: |
+  ValueError -> ('next', True)
+  IndexError -> ('next', True)
+observed: |
+  ValueError -> ('next', True)
+  IndexError -> ('Full', False)
+  REPRODUCED textlibs-mpqueue-index-error
+  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14.4: reproduced every time.
+promised_by: |
+  Lib/multiprocessing/queues.py:284-289, the comment: "Since the object has not been sent in the queue, we need to decrease the size of the queue."
+cause: |
+  Lib/multiprocessing/queues.py:252-272: _ForkingPickler.dumps(obj) and send_bytes(obj) stand in the try statement whose `except IndexError: pass` is meant for bpopleft().
+possible_fix: |
+  Put only the call `obj = bpopleft()` into a try statement with `except IndexError: break`.
+duplicates:
+  issues: []
+  related: [84376, 79423]
+  queries: ["multiprocessing queue feeder IndexError", "multiprocessing Queue IndexError pickle", "_feed IndexError queues", "Queue feeder thread exception lost", "multiprocessing Queue silently dropped", "queue __reduce__ IndexError", "_on_queue_feeder_error", "queues.py bpopleft", "multiprocessing Queue pickling semaphore release", "all unquoted, with --include-prs"]
+  note: "gh-84376 (open) is about put() not raising an error of pickle; there the traceback is printed and the place is given back. gh-79423 (closed) is about a process that ends. None names IndexError."
+lean:
+  property: mpqueue-feed-index-error
