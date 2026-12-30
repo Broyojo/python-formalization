@@ -31,13 +31,13 @@ def hasA (n : String) : M V := fun _ s => (.ok (.bool (s.attrs (cs n)).isSome), 
 def HasA (n : String) (_ : World) (s : S) (y : R V) : Prop := ((∃ v, s.attrs (cs n) = some v) → y = (.ok (.bool true), s)) ∧ (s.attrs (cs n) = none → y = (.ok (.bool false), s))
 theorem hasA_iff {n w s y} : HasA n w s y ↔ y = hasA n w s := by unfold HasA hasA; cases s.attrs (cs n) <;> simp
 /-- `a != b`; an object on one side is asked. -/
-def neV (a b : V) : M V := if known a = true ∧ known b = true then return .bool (!Dt.Ut.keyEq a b) else call "!=" [a, b]
-def NeV (a b : V) (w : World) (s : S) (y : R V) : Prop := (known a = true ∧ known b = true → (Dt.Ut.KeyEq a b → y = (.ok (.bool false), s)) ∧ (¬Dt.Ut.KeyEq a b → y = (.ok (.bool true), s))) ∧ (¬(known a = true ∧ known b = true) → y = w.ask "!=" [a, b] s)
+def neV (a b : V) : M V := if known a = true ∧ known b = true then return .bool (!Wb.sameV a b) else call "!=" [a, b]
+def NeV (a b : V) (w : World) (s : S) (y : R V) : Prop := (known a = true ∧ known b = true → (SameV a b → y = (.ok (.bool false), s)) ∧ (¬SameV a b → y = (.ok (.bool true), s))) ∧ (¬(known a = true ∧ known b = true) → y = w.ask "!=" [a, b] s)
 theorem neV_iff {a b w s y} : NeV a b w s y ↔ y = neV a b w s := by
   unfold neV; rw [ite_run]
   refine if_iff ?_ Iff.rfl
-  simp only [Dt.Ut.keyEq_iff]
-  cases Dt.Ut.keyEq a b <;> simp [pure_run]
+  simp only [sameV_iff]
+  cases Wb.sameV a b <;> simp [pure_run]
 
 /-! ### Dicts. One that is changed, or whose identity counts, has a number (Sx/Xml.lean), and the state what it holds; another is a value. -/
 def pairsAt (d : V) (s : S) : Option (List (V × V)) := match refOf d with | some i => (s.attrs (place i)).bind pairsOf | none => pairsOf d

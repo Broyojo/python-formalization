@@ -27,14 +27,22 @@ theorem eqI_iff {v n w s y} : EqI v n w s y ↔ y = eqI v n w s := by
   refine if_iff ?_ Iff.rfl
   simp only [Dt.Ut.keyEq_iff]
   cases Dt.Ut.keyEq v (.int n) <;> simp [pure_run]
+/-- Two values that are known are equal as keys are, or they are bytes or a bytearray, one of each too, with the same members. -/
+def SameV (a b : V) : Prop := Dt.Ut.KeyEq a b ∨ ∃ t, rawOf a = some t ∧ rawOf b = some t
+def sameV (a b : V) : Bool := Dt.Ut.keyEq a b || ((rawOf a).isSome && decide (rawOf a = rawOf b))
+theorem sameV_iff {a b} : SameV a b ↔ sameV a b = true := by
+  unfold SameV sameV; rw [Dt.Ut.keyEq_iff, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  refine or_congr Iff.rfl ⟨fun ⟨t, h, k⟩ => ⟨by rw [h]; rfl, by rw [h, k]⟩, fun ⟨h, k⟩ => ?_⟩
+  obtain ⟨t, e⟩ := Option.isSome_iff_exists.1 h
+  exact ⟨t, e, by rw [← k, e]⟩
 /-- `a == b`; an object on one side is asked, that of the left before that of the right. -/
-def eqV (a b : V) : M V := if known a = true ∧ known b = true then return .bool (Dt.Ut.keyEq a b) else call "==" [a, b]
-def EqV (a b : V) (w : World) (s : S) (y : R V) : Prop := (known a = true ∧ known b = true → (Dt.Ut.KeyEq a b → y = (.ok (.bool true), s)) ∧ (¬Dt.Ut.KeyEq a b → y = (.ok (.bool false), s))) ∧ (¬(known a = true ∧ known b = true) → y = w.ask "==" [a, b] s)
+def eqV (a b : V) : M V := if known a = true ∧ known b = true then return .bool (sameV a b) else call "==" [a, b]
+def EqV (a b : V) (w : World) (s : S) (y : R V) : Prop := (known a = true ∧ known b = true → (SameV a b → y = (.ok (.bool true), s)) ∧ (¬SameV a b → y = (.ok (.bool false), s))) ∧ (¬(known a = true ∧ known b = true) → y = w.ask "==" [a, b] s)
 theorem eqV_iff {a b w s y} : EqV a b w s y ↔ y = eqV a b w s := by
   unfold eqV; rw [ite_run]
   refine if_iff ?_ Iff.rfl
-  simp only [Dt.Ut.keyEq_iff]
-  cases Dt.Ut.keyEq a b <;> simp [pure_run]
+  simp only [sameV_iff]
+  cases sameV a b <;> simp [pure_run]
 /-- `not v` -/
 def notV (v : V) : M V := ifV v (return .bool false) (return .bool true)
 def NotV (v : V) (w : World) (s : S) (y : R V) : Prop := IfV v w s y (fun s => y = (.ok (.bool false), s)) fun s => y = (.ok (.bool true), s)
