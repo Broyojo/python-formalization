@@ -1,35 +1,35 @@
 file	line	endline	name	signature	status	entry	note
-Lib/multiprocessing/queues.py	35	53	Queue.__init__	__init__(self, maxsize=0, *, ctx)	todo	mpqueue-state	awaiting re-review
-Lib/multiprocessing/queues.py	55	58	Queue.__getstate__	__getstate__(self)	todo	mpqueue-state	awaiting re-review
-Lib/multiprocessing/queues.py	60	63	Queue.__setstate__	__setstate__(self, state)	todo	mpqueue-state	awaiting re-review
-Lib/multiprocessing/queues.py	65	67	Queue._after_fork	_after_fork(self)	todo	mpqueue-state	awaiting re-review
-Lib/multiprocessing/queues.py	69	82	Queue._reset	_reset(self, after_fork=False)	todo	mpqueue-state	awaiting re-review
-Lib/multiprocessing/queues.py	84	94	Queue.put	put(self, obj, block=True, timeout=None)	todo	mpqueue-put-get	awaiting re-review
-Lib/multiprocessing/queues.py	96	120	Queue.get	get(self, block=True, timeout=None)	todo	mpqueue-put-get	awaiting re-review
-Lib/multiprocessing/queues.py	122	124	Queue.qsize	qsize(self)	todo	mpqueue-put-get	awaiting re-review
-Lib/multiprocessing/queues.py	126	127	Queue.empty	empty(self)	todo	mpqueue-put-get	awaiting re-review
-Lib/multiprocessing/queues.py	129	130	Queue.full	full(self)	todo	mpqueue-put-get	awaiting re-review
-Lib/multiprocessing/queues.py	132	133	Queue.get_nowait	get_nowait(self)	todo	mpqueue-put-get	awaiting re-review
-Lib/multiprocessing/queues.py	135	136	Queue.put_nowait	put_nowait(self, obj)	todo	mpqueue-put-get	awaiting re-review
-Lib/multiprocessing/queues.py	138	143	Queue.close	close(self)	todo	mpqueue-close	awaiting re-review
-Lib/multiprocessing/queues.py	145	149	Queue.join_thread	join_thread(self)	todo	mpqueue-close	awaiting re-review
-Lib/multiprocessing/queues.py	151	157	Queue.cancel_join_thread	cancel_join_thread(self)	todo	mpqueue-close	awaiting re-review
-Lib/multiprocessing/queues.py	159	171	Queue._terminate_broken	_terminate_broken(self)	todo	mpqueue-close	awaiting re-review
-Lib/multiprocessing/queues.py	173	210	Queue._start_thread	_start_thread(self)	todo	mpqueue-thread	awaiting re-review
-Lib/multiprocessing/queues.py	213	220	Queue._finalize_join	_finalize_join(twr)	todo	mpqueue-thread	awaiting re-review
-Lib/multiprocessing/queues.py	223	227	Queue._finalize_close	_finalize_close(buffer, notempty)	todo	mpqueue-thread	awaiting re-review
-Lib/multiprocessing/queues.py	230	290	Queue._feed	_feed(buffer, notempty, send_bytes, writelock, reader_close, writer_close, ignore_epipe, onerror, queue_sem)	todo	mpqueue-feed	awaiting re-review
-Lib/multiprocessing/queues.py	293	299	Queue._on_queue_feeder_error	_on_queue_feeder_error(e, obj)	todo	mpqueue-thread	awaiting re-review
-Lib/multiprocessing/queues.py	316	319	JoinableQueue.__init__	__init__(self, maxsize=0, *, ctx)	todo	mpqueue-joinable	awaiting re-review
-Lib/multiprocessing/queues.py	321	322	JoinableQueue.__getstate__	__getstate__(self)	todo	mpqueue-joinable	awaiting re-review
-Lib/multiprocessing/queues.py	324	326	JoinableQueue.__setstate__	__setstate__(self, state)	todo	mpqueue-joinable	awaiting re-review
-Lib/multiprocessing/queues.py	328	339	JoinableQueue.put	put(self, obj, block=True, timeout=None)	todo	mpqueue-joinable	awaiting re-review
-Lib/multiprocessing/queues.py	341	346	JoinableQueue.task_done	task_done(self)	todo	mpqueue-joinable	awaiting re-review
-Lib/multiprocessing/queues.py	348	351	JoinableQueue.join	join(self)	todo	mpqueue-joinable	awaiting re-review
-Lib/multiprocessing/queues.py	359	366	SimpleQueue.__init__	__init__(self, *, ctx)	todo	mpqueue-simple	awaiting re-review
-Lib/multiprocessing/queues.py	368	370	SimpleQueue.close	close(self)	todo	mpqueue-simple	awaiting re-review
-Lib/multiprocessing/queues.py	372	373	SimpleQueue.empty	empty(self)	todo	mpqueue-simple	awaiting re-review
-Lib/multiprocessing/queues.py	375	377	SimpleQueue.__getstate__	__getstate__(self)	todo	mpqueue-simple	awaiting re-review
-Lib/multiprocessing/queues.py	379	381	SimpleQueue.__setstate__	__setstate__(self, state)	todo	mpqueue-simple	awaiting re-review
-Lib/multiprocessing/queues.py	383	387	SimpleQueue.get	get(self)	todo	mpqueue-simple	awaiting re-review
-Lib/multiprocessing/queues.py	389	397	SimpleQueue.put	put(self, obj)	todo	mpqueue-simple	awaiting re-review
+Lib/multiprocessing/queues.py	35	53	Queue.__init__	__init__(self, maxsize=0, *, ctx)	modelled	mpqueue-state	
+Lib/multiprocessing/queues.py	55	58	Queue.__getstate__	__getstate__(self)	modelled	mpqueue-state	
+Lib/multiprocessing/queues.py	60	63	Queue.__setstate__	__setstate__(self, state)	modelled	mpqueue-state	
+Lib/multiprocessing/queues.py	65	67	Queue._after_fork	_after_fork(self)	modelled	mpqueue-state	
+Lib/multiprocessing/queues.py	69	82	Queue._reset	_reset(self, after_fork=False)	modelled	mpqueue-state	
+Lib/multiprocessing/queues.py	84	94	Queue.put	put(self, obj, block=True, timeout=None)	modelled	mpqueue-put-get	
+Lib/multiprocessing/queues.py	96	120	Queue.get	get(self, block=True, timeout=None)	modelled	mpqueue-put-get	
+Lib/multiprocessing/queues.py	122	124	Queue.qsize	qsize(self)	modelled	mpqueue-put-get	
+Lib/multiprocessing/queues.py	126	127	Queue.empty	empty(self)	modelled	mpqueue-put-get	
+Lib/multiprocessing/queues.py	129	130	Queue.full	full(self)	modelled	mpqueue-put-get	
+Lib/multiprocessing/queues.py	132	133	Queue.get_nowait	get_nowait(self)	modelled	mpqueue-put-get	
+Lib/multiprocessing/queues.py	135	136	Queue.put_nowait	put_nowait(self, obj)	modelled	mpqueue-put-get	
+Lib/multiprocessing/queues.py	138	143	Queue.close	close(self)	modelled	mpqueue-close	
+Lib/multiprocessing/queues.py	145	149	Queue.join_thread	join_thread(self)	modelled	mpqueue-close	
+Lib/multiprocessing/queues.py	151	157	Queue.cancel_join_thread	cancel_join_thread(self)	modelled	mpqueue-close	
+Lib/multiprocessing/queues.py	159	171	Queue._terminate_broken	_terminate_broken(self)	modelled	mpqueue-close	
+Lib/multiprocessing/queues.py	173	210	Queue._start_thread	_start_thread(self)	modelled	mpqueue-thread	
+Lib/multiprocessing/queues.py	213	220	Queue._finalize_join	_finalize_join(twr)	modelled	mpqueue-thread	
+Lib/multiprocessing/queues.py	223	227	Queue._finalize_close	_finalize_close(buffer, notempty)	modelled	mpqueue-thread	
+Lib/multiprocessing/queues.py	230	290	Queue._feed	_feed(buffer, notempty, send_bytes, writelock, reader_close, writer_close, ignore_epipe, onerror, queue_sem)	todo		withdrawn: onerror(e, obj) stands in the law as a plain call, without the exception that is handled at that moment (AGENTS: a handler that reports the handled exception). Wrong function that passes: `except Exception as e: ... err = e` and onerror(err, obj) BEHIND the except clause; run on 3.15.2, the default onerror (print_exc) then prints 'NoneType: None' and the ValueError of pickle is lost. The statement has to give the call of onerror with sys.exception() = e, as Mu/Fin.lean:286 does with `handling e`, and the difftest has to compare it. All other parts (lookups, waits, IndexError, EPIPE, is_exiting, release before onerror) are exact.; entries were mpqueue-feed,mpqueue-feed-index-error
+Lib/multiprocessing/queues.py	293	299	Queue._on_queue_feeder_error	_on_queue_feeder_error(e, obj)	todo		withdrawn: The English says that print_exc() prints the exception that the caller handles, the law has only a call of traceback.print_exc without arguments and nothing about the handled exception. Wrong function that passes: the import and print_exc() inside of an own `try: raise RuntimeError except RuntimeError:`, or another state of sys.exception(); it prints another error. The handled exception has to be an input of the law and stand with the call (`handling h`, or none: 'NoneType: None'); difftest line 50 has to log sys.exception() as textlibs_mputil.py:138 does.; entries were mpqueue-thread
+Lib/multiprocessing/queues.py	316	319	JoinableQueue.__init__	__init__(self, maxsize=0, *, ctx)	modelled	mpqueue-joinable	
+Lib/multiprocessing/queues.py	321	322	JoinableQueue.__getstate__	__getstate__(self)	modelled	mpqueue-joinable	
+Lib/multiprocessing/queues.py	324	326	JoinableQueue.__setstate__	__setstate__(self, state)	modelled	mpqueue-joinable	
+Lib/multiprocessing/queues.py	328	339	JoinableQueue.put	put(self, obj, block=True, timeout=None)	modelled	mpqueue-joinable	
+Lib/multiprocessing/queues.py	341	346	JoinableQueue.task_done	task_done(self)	modelled	mpqueue-joinable	
+Lib/multiprocessing/queues.py	348	351	JoinableQueue.join	join(self)	modelled	mpqueue-joinable	
+Lib/multiprocessing/queues.py	359	366	SimpleQueue.__init__	__init__(self, *, ctx)	modelled	mpqueue-simple	
+Lib/multiprocessing/queues.py	368	370	SimpleQueue.close	close(self)	modelled	mpqueue-simple	
+Lib/multiprocessing/queues.py	372	373	SimpleQueue.empty	empty(self)	modelled	mpqueue-simple	
+Lib/multiprocessing/queues.py	375	377	SimpleQueue.__getstate__	__getstate__(self)	modelled	mpqueue-simple	
+Lib/multiprocessing/queues.py	379	381	SimpleQueue.__setstate__	__setstate__(self, state)	modelled	mpqueue-simple	
+Lib/multiprocessing/queues.py	383	387	SimpleQueue.get	get(self)	modelled	mpqueue-simple	
+Lib/multiprocessing/queues.py	389	397	SimpleQueue.put	put(self, obj)	modelled	mpqueue-simple	

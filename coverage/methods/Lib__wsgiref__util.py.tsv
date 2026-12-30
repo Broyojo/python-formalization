@@ -5,6 +5,6 @@ Lib/wsgiref/util.py	23	27	FileWrapper.__next__	__next__(self)	modelled	wsgiref-u
 Lib/wsgiref/util.py	29	35	guess_scheme	guess_scheme(environ)	modelled	wsgiref-util	
 Lib/wsgiref/util.py	37	55	application_uri	application_uri(environ)	modelled	wsgiref-util	
 Lib/wsgiref/util.py	57	68	request_uri	request_uri(environ, include_query=True)	modelled	wsgiref-util	
-Lib/wsgiref/util.py	70	109	shift_path_info	shift_path_info(environ)	todo	wsgiref-util	awaiting re-review: PATH_INFO is read through Kinds, so a plain subclass of str is its text; shift_wrong8, 9
+Lib/wsgiref/util.py	70	109	shift_path_info	shift_path_info(environ)	modelled	wsgiref-util	
 Lib/wsgiref/util.py	111	147	setup_testing_defaults	setup_testing_defaults(environ)	modelled	wsgiref-util	
 Lib/wsgiref/util.py	157	159	is_hop_by_hop	is_hop_by_hop(header_name)	modelled	wsgiref-util	

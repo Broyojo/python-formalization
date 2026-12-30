@@ -1,0 +1,36 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/util.py	45	sub_debug	FAITHFUL	yes	yes	yes	own conjunct with level 5 and stacklevel=2, nothing without a logger, None as answer; log_wrong1 to 5 refute a neighbour's level, no stacklevel, dropped args, no test, a swallowed exception
+Lib/multiprocessing/util.py	49	debug	FAITHFUL	yes	yes	yes	own conjunct with level 10; log_wrong1 refutes the level 20, log_wrong2 to 5 hold for each of the five
+Lib/multiprocessing/util.py	53	info	FAITHFUL	yes	yes	yes	own conjunct with level 20; log_wrong1 refutes the level 25
+Lib/multiprocessing/util.py	57	warn	FAITHFUL	yes	yes	yes	own conjunct with level 30; log_wrong1 refutes the level 25
+Lib/multiprocessing/util.py	61	sub_warning	FAITHFUL	yes	yes	yes	own conjunct with level 25; log_wrong1 refutes the level 30
+Lib/multiprocessing/util.py	65	get_logger	FAITHFUL	yes	yes	yes	exact steps under logging._lock with the release after an exception, propagate 0, unregister before register, the _exithandlers fallback, the global read again as answer
+Lib/multiprocessing/util.py	88	log_to_stderr	FAITHFUL	yes	yes	yes	format text, handler and formatter calls, setLevel only for a true level (None and 0 not), the flag set after setLevel only, the global as answer; default in the law (Arg level None)
+Lib/multiprocessing/util.py	109	_platform_supports_abstract_sockets	FAITHFUL	yes	yes	yes	True exactly for the texts linux and android; linux2, darwin and an AttributeError are told apart
+Lib/multiprocessing/util.py	113	is_abstract_socket_namespace	FAITHFUL	yes	yes	yes	False for a false address, first byte or character zero for bytes and str, TypeError with the repr else (bytearray, tuple, int run on 3.15.2)
+Lib/multiprocessing/util.py	182	_remove_temp_dir	FAITHFUL	yes	yes	yes	rmtree(tempdir) first, its exception goes on, then _config['tempdir'] = None unless there is no process; five wrong functions refuted with real outcomes
+Lib/multiprocessing/util.py	192	_get_base_temp_dir	FAITHFUL	yes	yes	yes	None on nt, len(b) + reserved < max for all ints, the three directories, both warnings with their arguments, FileNotFoundError only, the assert; off by one refuted (baseDir_wrong2)
+Lib/multiprocessing/util.py	241	get_temp_dir	FAITHFUL	yes	yes	yes	cached value unless None (an empty text too), mkdtemp with prefix and dir, Finalize with args and exitpriority=-100, the config of the process asked for again
+Lib/multiprocessing/util.py	258	_has_writeable_tempdir	FAITHFUL	yes	yes	yes	False for None or an OSError of either step (also of __enter__ and __exit__), other exceptions go on, the file is made in that directory and closed
+Lib/multiprocessing/util.py	292	_run_after_forkers	FAITHFUL	yes	yes	yes	order by the number is the relation Ranked Earlier, not a copy of sort(); func(obj), an Exception told by info with it, the next one runs, a BaseException goes on
+Lib/multiprocessing/util.py	301	register_after_fork	FAITHFUL	yes	yes	yes	key (next(counter), id(obj), func) in this order with obj as value, None as answer; swapped, missing and foreign parts refuted
+Lib/multiprocessing/util.py	316	Finalize.__init__	FAITHFUL	yes	yes	yes	both checks in order with their texts (run for 7 kinds), weakref.ref(obj, self), new dict for false kwargs, key from the counter, pid, registry; defaults of args, kwargs, exitpriority in the law
+Lib/multiprocessing/util.py	335	Finalize.__call__	FAITHFUL	yes	yes	yes	KeyError, other process and call with *args and **kwargs each fixed, the five attributes cleared except after an exception, the answer kept; defaults of registry, sub_debug, getpid in the law and right on 3.15.2 (run)
+Lib/multiprocessing/util.py	359	Finalize.cancel	FAITHFUL	yes	yes	yes	key deleted, five attributes set to None only without a KeyError, None as answer; cancel_wrong1 to 4
+Lib/multiprocessing/util.py	371	Finalize.still_active	FAITHFUL	yes	yes	yes	self._key in the registry as a bool; always True, key is not None and the other registry refuted
+Lib/multiprocessing/util.py	377	Finalize.__repr__	FAITHFUL	yes	yes	yes	whole text in each state: dead for None, AttributeError and TypeError; name or text of the callback, args and kwargs when true, priority when not None (0 shown); run on 3.15.2
+Lib/multiprocessing/util.py	398	_run_finalizers	FAITHFUL	yes	yes	yes	order by Ranked Sooner (highest priority, then latest), pick law for None and a number, get() at each turn, Exception printed with it, clear() only without minpriority
+Lib/multiprocessing/util.py	442	is_exiting	FAITHFUL	yes	yes	yes	_exiting itself when true, else whether it is None; isExiting_wrong1 to 3 refute the plain global, bool() and the negation
+Lib/multiprocessing/util.py	450	_exit_function	FAITHFUL	yes	yes	yes	flag set first, run(0), daemons terminated, children asked again and joined, the rest run without an argument; five defaults in the law and right on 3.15.2 (run)
+Lib/multiprocessing/util.py	499	ForkAwareThreadLock.__init__	FAITHFUL	yes	yes	yes	Lock(), acquire and release of that lock, registration of self with the class's _at_fork_reinit; RLock, __init__, swapped methods refuted
+Lib/multiprocessing/util.py	505	ForkAwareThreadLock._at_fork_reinit	FAITHFUL	yes	yes	yes	own conjunct: self._lock._at_fork_reinit(), None as answer, exceptions go on; release() and a new lock refuted
+Lib/multiprocessing/util.py	508	ForkAwareThreadLock.__enter__	FAITHFUL	yes	yes	yes	own conjunct: the answer of self._lock.__enter__(); acquire(), self and None as answer refuted
+Lib/multiprocessing/util.py	511	ForkAwareThreadLock.__exit__	FAITHFUL	yes	yes	yes	own conjunct: the answer of self._lock.__exit__ with the same args; dropped args and dropped answer refuted
+Lib/multiprocessing/util.py	516	ForkAwareLocal.__init__	FAITHFUL	yes	yes	yes	registers self with the inner function, whose body has its own law LocalClearL (obj.__dict__.clear()), run in the difftest on the function that was registered
+Lib/multiprocessing/util.py	518	ForkAwareLocal.__reduce__	FAITHFUL	yes	yes	yes	(type(self), ()); a fixed class, a missing and a filled argument tuple refuted
+Lib/multiprocessing/util.py	530	close_all_fds_except	FAITHFUL	yes	yes	yes	order by the relation InSize, not a copy of sort(); -1 and MAXFD added, AssertionError when the last is not MAXFD, closerange(a+1, b) for neighbours
+Lib/multiprocessing/util.py	540	_close_stdin	FAITHFUL	yes	yes	yes	None at once, close() with its two exceptions passed, os.open and open(fd, encoding, closefd=False), os.close after any exception; eight wrong functions refuted
+Lib/multiprocessing/util.py	563	_flush_std_streams	FAITHFUL	yes	yes	yes	stdout then stderr also after an AttributeError or ValueError, OSError goes on; order and skipping refuted
+Lib/multiprocessing/util.py	577	spawnv_passfds	FAITHFUL	yes	yes	yes	all 22 arguments of fork_exec compared with the source, int() and order by InSize, [path] new, both pipe ends closed also after an exception, the pid as answer
+Lib/multiprocessing/util.py	591	close_fds	FAITHFUL	yes	yes	yes	os.close for each in order, first exception goes on, None; first only, reversed and swallowed refuted
+Lib/multiprocessing/util.py	597	_cleanup_tests	FAITHFUL	yes	yes	yes	the nine steps in order with the imports and _run_finalizers() without argument; left-out steps and a swallowed ImportError refuted
