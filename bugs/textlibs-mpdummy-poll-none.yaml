@@ -1,0 +1,60 @@
+id: textlibs-mpdummy-poll-none
+title: "multiprocessing.dummy: Connection.poll(None) raises TypeError instead of waiting without a limit"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/multiprocessing/dummy/connection.py]
+functions: [Connection.poll]
+summary: |
+  A connection of multiprocessing.Pipe() waits without a limit in poll(None), as documented. One of multiprocessing.dummy.Pipe() compares the timeout with 0.0 first, so that poll(None) on an empty connection is TypeError "'<=' not supported between instances of 'NoneType' and 'float'". When something is there already, poll(None) gives True, so the error depends on the timing.
+likelihood: |
+  Low to medium. It needs a program that changes between processes and threads by the import alone, which is what multiprocessing.dummy is for, and that uses poll(None); most programs call recv() for this.
+maybe_intended: |
+  Hardly. Condition.wait(None), which is called two lines below, takes None for no limit already, and only the comparison before it is in the way.
+reproducer: |
+  import multiprocessing, multiprocessing.dummy, threading
+
+  def poll_none(pipe):
+      "poll(None) on an empty connection, while another thread sends something soon"
+      a, b = pipe()
+      t = threading.Timer(0.3, b.send, ['x'])
+      t.start()
+      try:
+          return a.poll(None)
+      except TypeError as e:
+          return str(e)
+      finally:
+          t.join()
+          a.close()
+          b.close()
+
+  if __name__ == '__main__':
+      real = poll_none(multiprocessing.Pipe)
+      dummy = poll_none(multiprocessing.dummy.Pipe)
+      print('multiprocessing.Pipe ->', real)
+      print('multiprocessing.dummy.Pipe ->', dummy)
+      if real is True and dummy == "'<=' not supported between instances of 'NoneType' and 'float'":
+          print('REPRODUCED textlibs-mpdummy-poll-none')
+expected: |
+  multiprocessing.Pipe -> True
+  multiprocessing.dummy.Pipe -> True
+observed: |
+  multiprocessing.Pipe -> True
+  multiprocessing.dummy.Pipe -> '<=' not supported between instances of 'NoneType' and 'float'
+  REPRODUCED textlibs-mpdummy-poll-none
+  Run twice each on 3.15.2, the build of main (3.16.0a2+) and 3.14.4: reproduced every time. It uses public functions only.
+promised_by: |
+  Doc/library/multiprocessing.rst:1344, Connection.poll(): "If *timeout* is ``None`` then an infinite timeout is used." and :2998: "multiprocessing.dummy replicates the API of multiprocessing but is no more than a wrapper around the threading module."
+cause: |
+  Lib/multiprocessing/dummy/connection.py:62: `if timeout <= 0.0:` has no case for None. (:64-65 would wait without a limit.)
+possible_fix: |
+  if timeout is not None and timeout <= 0.0:
+      return False
+duplicates:
+  issues: []
+  related: [58958, 59086, 74054]
+  queries: ["multiprocessing.dummy poll", "multiprocessing dummy Connection poll timeout None", "dummy connection poll None TypeError", "multiprocessing.dummy Pipe poll", "'<=' not supported between instances of 'NoneType' and 'float' multiprocessing", "multiprocessing dummy Pipe", "multiprocessing dummy connection", "dummy Connection.poll", "all unquoted, with --include-prs"]
+  note: "Lib/multiprocessing/dummy/connection.py of today's main (2026-12-30) was read: poll() is unchanged. gh-58958 is about negative timeouts of the real connections, gh-74054 about the missing cpu_count of the package."
+lean:
+  property: mpdummy-poll-none
