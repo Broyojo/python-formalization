@@ -9956,3 +9956,15 @@ getpass-line	proven	Lib/getpass.py	_raw_input,_readline_with_echo_char,getuser
 getpass-editor	proven	Lib/getpass.py	_PasswordLineEditor.__init__,_PasswordLineEditor.refresh_display,_PasswordLineEditor.insert_char,_PasswordLineEditor.is_eol,_PasswordLineEditor.is_eof
 getpass-keys	proven	Lib/getpass.py	_PasswordLineEditor.handle_move_start,_PasswordLineEditor.handle_move_end,_PasswordLineEditor.handle_erase,_PasswordLineEditor.handle_kill_line,_PasswordLineEditor.handle_kill_forward,_PasswordLineEditor.handle_erase_word,_PasswordLineEditor.handle_literal_next,_PasswordLineEditor.handle_eof,_PasswordLineEditor.handle_interrupt,_PasswordLineEditor.handle_nop,_PasswordLineEditor.handle,_PasswordLineEditor.readline
 getpass-readline-eof	refuted	Lib/getpass.py	_PasswordLineEditor.readline
+site-startup-paths	proven	Lib/site.py	abs_paths,removeduppaths,_init_pathinfo
+site-startup-files	proven	Lib/site.py	_read_pthstart_file,StartupState._addsitedir,StartupState._record_sitedir,StartupState._read_pth_file,StartupState._read_start_file
+site-startup-apply	proven	Lib/site.py	StartupState._extend_syspath,StartupState._exec_imports,StartupState._execute_start_entrypoints
+site-readline	proven	Lib/site.py	register_readline
+site-venv-main	proven	Lib/site.py	_venv,main
+site-script	proven	Lib/site.py	_script
+site-history-errors	refuted	Lib/site.py	register_readline
+modulefinder-setup	proven	Lib/modulefinder.py	AddPackagePath,ReplacePackage,Module.__init__,Module.__repr__,ModuleFinder.__init__,ModuleFinder.msg,ModuleFinder.msgin,ModuleFinder.msgout
+modulefinder-names	proven	Lib/modulefinder.py	ModuleFinder.run_script,ModuleFinder.load_file,ModuleFinder.import_hook,ModuleFinder.find_head_package,ModuleFinder.load_tail
+modulefinder-tables	proven	Lib/modulefinder.py	ModuleFinder._add_badmodule,ModuleFinder.add_module,ModuleFinder.find_module,ModuleFinder.any_missing
+modulefinder-import	proven	Lib/modulefinder.py	ModuleFinder.import_module,ModuleFinder.load_package,ModuleFinder.ensure_fromlist,ModuleFinder._safe_import_hook,ModuleFinder.determine_parent
+modulefinder-code	proven	Lib/modulefinder.py	_find_module,ModuleFinder.load_module,ModuleFinder.scan_opcodes,ModuleFinder.scan_code
