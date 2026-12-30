@@ -1,0 +1,49 @@
+diff --git a/Lib/multiprocessing/sharedctypes.py b/Lib/multiprocessing/sharedctypes.py
+index eee1172..7790902 100644
+--- a/Lib/multiprocessing/sharedctypes.py
++++ b/Lib/multiprocessing/sharedctypes.py
+@@ -121,6 +121,8 @@ def synchronized(obj, lock=None, ctx=None):
+             scls = class_cache[cls]
+         except KeyError:
+             names = [field[0] for field in cls._fields_]
++            for base in cls.__mro__[1:]:
++                names += [field[0] for field in getattr(base, '_fields_', ())]
+             d = {name: make_property(name) for name in names}
+             classname = 'Synchronized' + cls.__name__
+             scls = class_cache[cls] = type(classname, (SynchronizedBase,), d)
+diff --git a/Lib/test/_test_multiprocessing.py b/Lib/test/_test_multiprocessing.py
+index 93a6f60..d1f68ed 100644
+--- a/Lib/test/_test_multiprocessing.py
++++ b/Lib/test/_test_multiprocessing.py
+@@ -5037,6 +5037,22 @@ class _TestSharedCTypes(BaseTestCase):
+     def test_synchronize(self):
+         self.test_sharedctypes(lock=True)
+ 
++    def test_synchronize_inherited_fields(self):
++        class Bar(_Foo):
++            _fields_ = [('w', c_int)]
++
++        class Baz(Bar):
++            pass
++
++        for cls in Bar, Baz:
++            with self.subTest(cls=cls.__name__):
++                bar = Value(cls, 1, 2.0, 3, 4)
++                self.assertEqual((bar.x, bar.y, bar.z, bar.w), (1, 2.0, 3, 4))
++                bar.x = 5
++                bar.w = 6
++                self.assertEqual(bar.get_obj().x, 5)
++                self.assertEqual(bar.get_obj().w, 6)
++
+     def test_copy(self):
+         foo = _Foo(2, 5.0, 2 ** 33)
+         bar = copy(foo)
+diff --git a/Misc/NEWS.d/next/Library/2026-12-30-12-20-00.gh-issue-XXXXXX.Vb7kQe.rst b/Misc/NEWS.d/next/Library/2026-12-30-12-20-00.gh-issue-XXXXXX.Vb7kQe.rst
+new file mode 100644
+index 0000000..ecaf21e
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-30-12-20-00.gh-issue-XXXXXX.Vb7kQe.rst
+@@ -0,0 +1,3 @@
++Support fields that a :class:`ctypes.Structure` inherits from its base structure in the
++synchronized wrapper that :func:`multiprocessing.Value` returns. Previously, assigning to such a
++field did not change the shared memory.

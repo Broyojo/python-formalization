@@ -1,0 +1,14 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/spawn.py	36	set_executable	FAITHFUL	yes	yes	yes	None is stored as it is and anything else goes through os.fsencode, with its error path; the win32 branch is a named limit
+Lib/multiprocessing/spawn.py	45	get_executable	FAITHFUL	yes	yes	yes	easy body: the module global _python_exe is read and given unchanged
+Lib/multiprocessing/spawn.py	57	is_forking	FAITHFUL	yes	yes	yes	len first, argv[1] only for two or more words, and the answer is True or False itself, with the errors of len() and ==
+Lib/multiprocessing/spawn.py	67	freeze_support	FAITHFUL	yes	yes	yes	split at = with both ValueErrors, None and int(), last of equal names wins, spawn_main then sys.exit(); a text or object as sys.argv is a named limit outside the documented list
+Lib/multiprocessing/spawn.py	83	get_command_line	FAITHFUL	yes	yes	yes	both forms, keyword order, repr errors (StopIteration only in the generator) and the order repr, flags, executable are fixed
+Lib/multiprocessing/spawn.py	98	spawn_main	FAITHFUL	yes	yes	yes	assertion, tracker fd (also None by default), dup and exit code of the mirrored _main are fixed; the win32 branch is a named limit
+Lib/multiprocessing/spawn.py	126	_main	FAITHFUL	yes	yes	yes	mark set before try, both loads around the mirrored prepare, delattr on every path, file closed before _bootstrap
+Lib/multiprocessing/spawn.py	138	_check_not_importing_main	FAITHFUL	yes	yes	yes	getattr with a default, truth of the answer, and the exact text (compared with the source by script)
+Lib/multiprocessing/spawn.py	160	get_preparation_data	FAITHFUL	yes	yes	yes	every key, its order and condition, the first empty path member only, sys.argv itself, and the main module by name or path with isabs/join/normpath
+Lib/multiprocessing/spawn.py	212	prepare	FAITHFUL	yes	yes	yes	each of the ten keys present or absent in source order, value fetched before the process is asked, name wins over path
+Lib/multiprocessing/spawn.py	250	_fixup_main_from_name	FAITHFUL	yes	yes	yes	three early returns, append before the run, run_module keywords, update, and both sys.modules entries in order
+Lib/multiprocessing/spawn.py	275	_fixup_main_from_path	FAITHFUL	yes	yes	yes	ipython and same-file returns, append before the run, run_path without alter_sys, and both entries in order
+Lib/multiprocessing/spawn.py	303	import_main_path	FAITHFUL	yes	yes	yes	easy body: the mirrored _fixup_main_from_path, then None

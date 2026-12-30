@@ -1,0 +1,7 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/popen_forkserver.py	20	_DupFd.__init__	FAITHFUL	yes	yes	yes	easy body: ind is stored unchanged
+Lib/multiprocessing/popen_forkserver.py	22	_DupFd.detach	FAITHFUL	yes	yes	yes	inherited list indexed by ind, negatives, IndexError and TypeErrors, None included
+Lib/multiprocessing/popen_forkserver.py	33	Popen.__init__	FAITHFUL	yes	yes	yes	same body as in popen_spawn_posix.py, tested on its own: a new list before super().__init__()
+Lib/multiprocessing/popen_forkserver.py	37	Popen.duplicate_for_child	FAITHFUL	yes	yes	yes	append, then len(_fds) - 1
+Lib/multiprocessing/popen_forkserver.py	41	Popen._launch	FAITHFUL	yes	yes	yes	dumps, connect, dup before Finalize, write with closefd=True, pid read last, and what each failure leaves
+Lib/multiprocessing/popen_forkserver.py	61	Popen.poll	FAITHFUL	yes	yes	yes	wait with 0 for WNOHANG and None for others, OSError and EOFError give 255, other errors go on

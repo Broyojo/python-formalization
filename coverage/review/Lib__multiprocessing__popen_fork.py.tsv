@@ -1,0 +1,11 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/popen_fork.py	16	Popen.__init__	FAITHFUL	yes	yes	yes	flush, returncode and finalizer None, then _launch, in this order
+Lib/multiprocessing/popen_fork.py	22	Popen.duplicate_for_child	FAITHFUL	yes	yes	yes	easy body: fd itself, no call and no change of state
+Lib/multiprocessing/popen_fork.py	25	Popen.poll	FAITHFUL	yes	yes	yes	cached code, OSError gives None, pid compared, status converted, default flag WNOHANG
+Lib/multiprocessing/popen_fork.py	37	Popen.wait	FAITHFUL	yes	yes	yes	cached code, connection.wait only with a timeout, None when not ready, WNOHANG only for a timeout equal to 0.0
+Lib/multiprocessing/popen_fork.py	47	Popen._send_signal	FAITHFUL	yes	yes	yes	nothing when ended, ProcessLookupError dropped, other OSError raised only when wait(timeout=0.1) gives None
+Lib/multiprocessing/popen_fork.py	57	Popen.interrupt	FAITHFUL	yes	yes	yes	easy body: _send_signal(SIGINT), None
+Lib/multiprocessing/popen_fork.py	60	Popen.terminate	FAITHFUL	yes	yes	yes	easy body: _send_signal(SIGTERM), None
+Lib/multiprocessing/popen_fork.py	63	Popen.kill	FAITHFUL	yes	yes	yes	easy body: _send_signal(SIGKILL), None
+Lib/multiprocessing/popen_fork.py	66	Popen._launch	FAITHFUL	yes	yes	yes	fork mark reset on every path, child with code 1 behind any exception, parent closes, finalizer and sentinel are fixed
+Lib/multiprocessing/popen_fork.py	98	Popen.close	FAITHFUL	yes	yes	yes	the finalizer is called only when it is not None, and stays set

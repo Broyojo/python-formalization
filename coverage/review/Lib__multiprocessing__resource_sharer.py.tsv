@@ -1,0 +1,10 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/resource_sharer.py	47	DupFd.__init__	FAITHFUL	yes	yes	yes	os.dup, two closures over the new descriptor and the register call match.
+Lib/multiprocessing/resource_sharer.py	55	DupFd.detach	FAITHFUL	yes	yes	yes	Connection by with, and recv_handle inside it, match, true __exit__ included.
+Lib/multiprocessing/resource_sharer.py	63	_ResourceSharer.__init__	FAITHFUL	yes	yes	yes	Attributes in order; the cache is a new dict known by its moment.
+Lib/multiprocessing/resource_sharer.py	72	_ResourceSharer.register	FAITHFUL	yes	yes	yes	Under the lock: start when there is no address, key plus one, cache entry, answer pair.
+Lib/multiprocessing/resource_sharer.py	82	_ResourceSharer.get_connection	FAITHFUL	yes	yes	yes	Unpacking, Client with the authkey of the process, and the send of key and pid match.
+Lib/multiprocessing/resource_sharer.py	90	_ResourceSharer.stop	FAITHFUL	yes	yes	yes	Order of client, send, close, join, warning, resets and closing of the cache matches.
+Lib/multiprocessing/resource_sharer.py	111	_ResourceSharer._afterfork	FAITHFUL	yes	yes	yes	Closing, clear, lock reinit, listener and resets match in order.
+Lib/multiprocessing/resource_sharer.py	122	_ResourceSharer._start	FAITHFUL	yes	yes	yes	Assertion with its text, debug, Listener with authkey and backlog, address, daemon thread started before it is stored; the order matches.
+Lib/multiprocessing/resource_sharer.py	133	_ResourceSharer._serve	FAITHFUL	yes	yes	yes	Mask, accept loop, None as the end, send in try with close behind it, and excepthook match; an endless loop is stated as outside.

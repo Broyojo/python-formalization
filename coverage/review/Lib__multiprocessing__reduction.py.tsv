@@ -1,0 +1,18 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/reduction.py	38	ForkingPickler.__init__	FAITHFUL	yes	yes	yes	super().__init__(*args), then dispatch_table is set to the copy of the class table and updated with _extra_reducers, in that order.
+Lib/multiprocessing/reduction.py	44	ForkingPickler.register	FAITHFUL	yes	yes	yes	One item assignment to _extra_reducers.
+Lib/multiprocessing/reduction.py	49	ForkingPickler.dumps	FAITHFUL	yes	yes	yes	BytesIO, pickler with protocol default None, dump, getbuffer match.
+Lib/multiprocessing/reduction.py	58	dump	FAITHFUL	yes	yes	yes	Pickler with file and protocol, default None, then dump of obj.
+Lib/multiprocessing/reduction.py	142	sendfds	FAITHFUL	yes	yes	yes	Array, number modulo 256, ancillary data and RuntimeError on a wrong ack match; the lists are new.
+Lib/multiprocessing/reduction.py	150	recvfds	FAITHFUL	yes	yes	yes	EOFError, ack, count and kind checks and all error texts match; a list as size is a named limit.
+Lib/multiprocessing/reduction.py	181	send_handle	FAITHFUL	yes	yes	yes	fileno, fromfd and sendfds inside with match.
+Lib/multiprocessing/reduction.py	186	recv_handle	FAITHFUL	yes	yes	yes	fileno, fromfd and first member of recvfds inside with match.
+Lib/multiprocessing/reduction.py	191	DupFd	FAITHFUL	yes	yes	yes	Popen object, HAVE_SEND_HANDLE and ValueError branches match.
+Lib/multiprocessing/reduction.py	206	_reduce_method	FAITHFUL	yes	yes	yes	Second read of __self__ and both shapes match.
+Lib/multiprocessing/reduction.py	212	_C.f	FAITHFUL	yes	yes	yes	None without a look at self; constant body.
+Lib/multiprocessing/reduction.py	217	_reduce_method_descriptor	FAITHFUL	yes	yes	yes	getattr with __objclass__ and __name__ in order.
+Lib/multiprocessing/reduction.py	223	_reduce_partial	HOLLOW	yes	no	yes	For functools.partial(f) CPython gives a new {}; the law gives an unmarked V.dict .nil, which utFrame reads as shared or there before, so a function with one shared {} passes.
+Lib/multiprocessing/reduction.py	225	_rebuild_partial	FAITHFUL	yes	yes	yes	functools.partial with star arguments and their TypeErrors; another mapping is a named limit.
+Lib/multiprocessing/reduction.py	242	_reduce_socket	FAITHFUL	yes	yes	yes	DupFd of fileno, then family, type and proto in order.
+Lib/multiprocessing/reduction.py	245	_rebuild_socket	FAITHFUL	yes	yes	yes	detach, then socket.socket with fileno as keyword.
+Lib/multiprocessing/reduction.py	276	AbstractReducer.__init__	FAITHFUL	yes	yes	yes	Five register calls with types and reducers in order; args are not looked at.

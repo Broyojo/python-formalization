@@ -1,0 +1,14 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/forkserver.py	37	ForkServer.__init__	FAITHFUL	yes	yes	yes	eight attributes with their values, a new lock and a new list, in source order
+Lib/multiprocessing/forkserver.py	47	ForkServer._stop	FAITHFUL	yes	yes	yes	easy body: _stop_unlocked under the lock, with the lock released on an error
+Lib/multiprocessing/forkserver.py	52	ForkServer._stop_unlocked	FAITHFUL	yes	yes	yes	no-op without a pid, then close, waitpid, unlink unless abstract, each attribute cleared at its place
+Lib/multiprocessing/forkserver.py	68	ForkServer.set_forkserver_preload	FAITHFUL	yes	yes	yes	exact type check up to the first bad member, on_error check with repr, default ignore, the list itself is stored, nothing set on an error
+Lib/multiprocessing/forkserver.py	85	ForkServer.get_inherited_fds	FAITHFUL	yes	yes	yes	easy body: the attribute itself, None included
+Lib/multiprocessing/forkserver.py	93	ForkServer.connect_to_new_process	FAITHFUL	yes	yes	yes	limit 256, fd order, both challenges, note only for fail with modules, detach always, and the order of the closes on success and failure
+Lib/multiprocessing/forkserver.py	143	ForkServer.ensure_running	FAITHFUL	yes	yes	yes	live and dead server, preload keywords, exact command text, closes on failure, key written and state set last; sys_argv that is no list is a named limit
+Lib/multiprocessing/forkserver.py	232	_handle_import_error	FAITHFUL	yes	yes	yes	bare raise of the handled exception and RuntimeError without one, warning text and stacklevel + 1, other values pass
+Lib/multiprocessing/forkserver.py	247	_handle_preload	FAITHFUL	yes	yes	yes	early return, slices only when not None, mark removed on every path, Exception for main but ImportError only for modules, flush last, defaults covered
+Lib/multiprocessing/forkserver.py	293	main	FAITHFUL	yes	yes	yes	key, set-up order, select loop, EOF, reaping with table updates that survive exceptions, handshake errors, fork with both sides, and ECONNABORTED only are fixed
+Lib/multiprocessing/forkserver.py	443	_serve_one	FAITHFUL	yes	yes	yes	wakeup fd, handlers, closes, star unpack with its error before any set, new list, dup, and the code given back
+Lib/multiprocessing/forkserver.py	466	read_signed	FAITHFUL	yes	yes	yes	partial reads, EOF at any point, and the signed little-endian value on actual bytes
+Lib/multiprocessing/forkserver.py	477	write_signed	FAITHFUL	yes	yes	yes	range and type errors before any write, partial writes, RuntimeError on 0, and the bytes read back as the number

@@ -1,0 +1,6 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/popen_spawn_posix.py	17	_DupFd.__init__	FAITHFUL	yes	yes	yes	easy body: fd is stored unchanged
+Lib/multiprocessing/popen_spawn_posix.py	19	_DupFd.detach	FAITHFUL	yes	yes	yes	easy body: fd is given unchanged
+Lib/multiprocessing/popen_spawn_posix.py	30	Popen.__init__	FAITHFUL	yes	yes	yes	a new list as _fds before super().__init__(process_obj)
+Lib/multiprocessing/popen_spawn_posix.py	34	Popen.duplicate_for_child	FAITHFUL	yes	yes	yes	fd is appended to _fds and given itself
+Lib/multiprocessing/popen_spawn_posix.py	38	Popen._launch	FAITHFUL	yes	yes	yes	dumps with the spawning mark reset, which descriptors are still set at each failure point, finalizer always, and close() repeated after a failed close; success and each failure are one exact relation

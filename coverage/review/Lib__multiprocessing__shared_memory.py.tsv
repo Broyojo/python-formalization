@@ -10,16 +10,16 @@ Lib/multiprocessing/shared_memory.py	221	SharedMemory.size	FAITHFUL	yes	yes	yes	
 Lib/multiprocessing/shared_memory.py	225	SharedMemory.close	FAITHFUL	yes	yes	yes	Fixes the three guarded steps, their order, the resets and the stop at an exception.
 Lib/multiprocessing/shared_memory.py	238	SharedMemory.unlink	FAITHFUL	yes	yes	yes	Fixes the name test, shm_unlink and then unregister only when tracked, with exceptions going on.
 Lib/multiprocessing/shared_memory.py	295	ShareableList._extract_recreation_code	FAITHFUL	yes	yes	yes	Coded fixes 1, 2, 3 and 0 for all values, subclasses included.
-Lib/multiprocessing/shared_memory.py	308	ShareableList.__init__	HOLLOW	yes	no	yes	No conjunct for an iterator without items: ShareableList(x for x in ()) is an empty list, but made and GivesBack want once = false and once wants l != [], so a function that refuses every iterator passes; and Inits.single says 'object' for the type name of any other non-iterable object.
+Lib/multiprocessing/shared_memory.py	308	ShareableList.__init__	FAITHFUL	yes	yes	yes	Empty iterator, wrong item types with cut names, and float kinds are now in the law; order and layout match the source.
 Lib/multiprocessing/shared_memory.py	381	ShareableList._get_packing_format	FAITHFUL	yes	yes	yes	GetsFmt fixes the format text of each item from -n to n - 1, the IndexError from n on and the closed block.
-Lib/multiprocessing/shared_memory.py	397	ShareableList._get_back_transform	HOLLOW	yes	no	yes	GetsBack.wrong is false for a text: _get_back_transform(k)('ab') for a str or bytes item is TypeError('rstrip arg must be None or str'), not AttributeError, and the difftest never passes a text.
+Lib/multiprocessing/shared_memory.py	397	ShareableList._get_back_transform	FAITHFUL	yes	yes	yes	Text and bytearray positions, cut type names and the closed list are now stated; negatives are outside by the frame.
 Lib/multiprocessing/shared_memory.py	412	ShareableList._set_packing_format_and_transform	FAITHFUL	yes	yes	yes	SetsFmt fixes the new format and key, that all other cells stay, the IndexError and the closed block.
-Lib/multiprocessing/shared_memory.py	434	ShareableList.__getitem__	HOLLOW	yes	no	yes	Gets.other puts the type name in uncut, but CPython cuts it at 100 bytes (Objects/object.c:1087), so the law is false for a position whose class has a longer name.
-Lib/multiprocessing/shared_memory.py	451	ShareableList.__setitem__	HOLLOW	yes	no	yes	SetsAll.other puts the type name in uncut, but CPython cuts it at 100 bytes (Objects/object.c:1087), so the law is false for a position whose class has a longer name.
+Lib/multiprocessing/shared_memory.py	434	ShareableList.__getitem__	FAITHFUL	yes	yes	yes	Position errors, the closed block and the bad UTF-8 item match the source.
+Lib/multiprocessing/shared_memory.py	451	ShareableList.__setitem__	FAITHFUL	yes	yes	yes	Order of checks, the too long text and the closed block match the source.
 Lib/multiprocessing/shared_memory.py	484	ShareableList.__reduce__	FAITHFUL	yes	yes	yes	Fixes class, keyword name and empty arguments, and that the call attaches to the same content.
 Lib/multiprocessing/shared_memory.py	487	ShareableList.__len__	FAITHFUL	yes	yes	yes	Lens fixes the signed number at the start of the block, a short block and a closed one.
 Lib/multiprocessing/shared_memory.py	490	ShareableList.__repr__	FAITHFUL	yes	yes	yes	Shows fixes the whole text, a read that raises, and closed lists, the empty one included.
-Lib/multiprocessing/shared_memory.py	494	ShareableList.format	HOLLOW	yes	no	yes	The statement gives TypeError for every closed list except in count() and repr(), but format of a closed empty list is ''; Formats.shut wants 0 < n, so a function that raises there passes.
+Lib/multiprocessing/shared_memory.py	494	ShareableList.format	FAITHFUL	yes	yes	yes	The closed list, empty lists included, is now stated and matches the source.
 Lib/multiprocessing/shared_memory.py	501	ShareableList._format_size_metainfo	FAITHFUL	yes	yes	yes	n + 1 times 'q' for every list with n items in an open block.
 Lib/multiprocessing/shared_memory.py	506	ShareableList._format_packing_metainfo	FAITHFUL	yes	yes	yes	n times '8s' for every list with n items in an open block.
 Lib/multiprocessing/shared_memory.py	511	ShareableList._format_back_transform_codes	FAITHFUL	yes	yes	yes	n times 'b' for every list with n items in an open block.
@@ -27,4 +27,4 @@ Lib/multiprocessing/shared_memory.py	516	ShareableList._offset_data_start	FAITHF
 Lib/multiprocessing/shared_memory.py	522	ShareableList._offset_packing_formats	FAITHFUL	yes	yes	yes	The start of the data and the bytes of all items.
 Lib/multiprocessing/shared_memory.py	526	ShareableList._offset_back_transform_codes	FAITHFUL	yes	yes	yes	The start of the formats and 8 * n.
 Lib/multiprocessing/shared_memory.py	529	ShareableList.count	FAITHFUL	yes	yes	yes	Counts fixes the number of equal items by a concrete equality, a read that raises, and closed lists, the empty one included.
-Lib/multiprocessing/shared_memory.py	534	ShareableList.index	HOLLOW	yes	no	yes	The statement gives TypeError for every closed list except in count() and repr(), but index(1) of a closed empty list is ValueError('ShareableList.index(x): x not in list'); Finds.shut wants 0 < n, so a function that raises TypeError there passes.
+Lib/multiprocessing/shared_memory.py	534	ShareableList.index	FAITHFUL	yes	yes	yes	nan, float subclass, cut text and the closed list are now stated; ValueError text matches.
