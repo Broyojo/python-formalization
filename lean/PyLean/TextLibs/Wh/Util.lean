@@ -127,14 +127,15 @@ def shiftTo (e : V) (n : T) (r : List T) : M V := do
 def shiftText (e : V) (t : T) : M V := match Pdb.splitC 47 t with
   | a :: b :: l => (match ((b :: l).dropLast.filter fun q => decide (q ≠ [] ∧ q ≠ [46])) ++ [(b :: l).getLast (by simp)] with | n :: r => shiftTo e n (a :: r) | [] => raise badShape)
   | _ => raise (builtinX "IndexError" ["LookupError"] (cs "list index out of range"))
-def shiftM (e : V) : M V := do
-  let p ← meth e "get" [st "PATH_INFO", st ""]
+def shiftM (a : Kinds × V) : M V := do
+  let e := a.2; let p := a.1.see (← meth e "get" [st "PATH_INFO", st ""])
   if (← truthM p) = true then textOr p (shiftText e) (if isObj p = true then raise badShape else raise (noSplitX p)) else return .none
 def PutPath (e : V) (n : T) (r : List T) (v : V) (w : World) (s : S) (y : R V) : Prop := SetAt e "SCRIPT_NAME" v w s y fun s => SetAt e "PATH_INFO" (.str (Pdb.glueC 47 r)) w s y fun s => (n = cs "." → y = (.ok .none, s)) ∧ (¬n = cs "." → y = (.ok (.str n), s))
 def EndPath (e : V) (n : T) (r : List T) (v : V) (w : World) (s : S) (y : R V) : Prop := (n = [] → Slash v w s y fun b s => (b = true → PutPath e n r v w s y) ∧ (¬b = true → PlusAt "+=" v (.str (cs "/")) w s y fun v s => PutPath e n r v w s y)) ∧ (¬n = [] → PutPath e n r v w s y)
 def ShiftTo (e : V) (n : T) (r : List T) (w : World) (s : S) (y : R V) : Prop := Meth e "get" [.str (cs "SCRIPT_NAME"), .str []] w s y fun v s => PlusAt "+" v (.str (cs "/")) w s y fun v s => PlusAt "+" v (.str n) w s y fun v s =>
   On (w.ask "posixpath.normpath" [v] s) y fun v s => Slash v w s y fun b s => (b = true → Cut v "slice(None, -1, None)" (fun _ l => l.dropLast) w s y fun v s => EndPath e n r v w s y) ∧ (¬b = true → EndPath e n r v w s y)
-def ShiftAt (e : V) (w : World) (s : S) (y : R V) : Prop := Meth e "get" [.str (cs "PATH_INFO"), .str []] w s y fun p s => Truth p w s y fun b s => (b = true → TextOr p
+/-- An instance of a plain subclass of str counts as its text; split() gives plain texts. -/
+def ShiftAt (a : Kinds × V) (w : World) (s : S) (y : R V) : Prop := let e := a.2; Meth e "get" [.str (cs "PATH_INFO"), .str []] w s y fun p s => ∀ q, q = a.1.see p → let p := q; Truth p w s y fun b s => (b = true → TextOr p
     (fun t => ∀ l, l ≠ [] → Pdb.glueC 47 l = t → (∀ q ∈ l, 47 ∉ q) → (∀ a, l = [a] → y = (.error (builtinX "IndexError" ["LookupError"] (cs "list index out of range")), s)) ∧
       ∀ a m z, l = a :: (m ++ [z]) → ∀ n r, m.filter (fun q => decide (q ≠ [] ∧ q ≠ cs ".")) ++ [z] = n :: r → ShiftTo e n (a :: r) w s y)
     ((isObj p = true → y = (.error badShape, s)) ∧ (¬isObj p = true → ((rawIn p).isSome = true → y = (.error (typeX (cs "a bytes-like object is required, not 'str'")), s)) ∧
@@ -144,9 +145,12 @@ theorem endPath_iff {e n r v w s y} : EndPath e n r v w s y ↔ y = endPath e n 
 theorem shiftTo_iff {e n r w s y} : ShiftTo e n r w s y ↔ y = shiftTo e n r w s := by
   unfold ShiftTo shiftTo; simp only [bind_run, ite_run]
   exact meth_iff fun _ _ => plusAt_iff fun _ _ => plusAt_iff fun _ _ => on_iff fun _ _ => slash_iff fun _ _ => if_iff (cut_iff fun _ _ => endPath_iff) endPath_iff
-theorem shift_iff {e w s y} : ShiftAt e w s y ↔ y = shiftM e w s := by
+theorem shift_iff {a w s y} : ShiftAt a w s y ↔ y = shiftM a w s := by
+  obtain ⟨k, e⟩ := a
   unfold ShiftAt shiftM; simp only [bind_run, ite_run]
-  refine meth_iff fun p _ => truth_iff fun _ s => if_iff (textOr_iff (fun t => ?_) ?_) Iff.rfl
+  refine meth_iff fun p _ => ?_
+  rw [forall_eq]; generalize k.see p = p
+  refine truth_iff fun _ s => if_iff (textOr_iff (fun t => ?_) ?_) Iff.rfl
   · unfold shiftText
     have one : ∀ {P : List T → Prop}, (∀ l, l ≠ [] → Pdb.glueC 47 l = t → (∀ q ∈ l, 47 ∉ q) → P l) ↔ P (Pdb.splitC 47 t) := fun {P} => ⟨fun g => g _ (Pdb.splitC_iff.1 rfl).1 (Pdb.splitC_iff.1 rfl).2.1 (Pdb.splitC_iff.1 rfl).2.2, fun g l a b c => Pdb.splitC_iff.2 ⟨a, b, c⟩ ▸ g⟩
     rw [one]; have ne := (Pdb.splitC_iff (c := 47) (t := t)).1 rfl |>.1
@@ -290,26 +294,80 @@ theorem date_iff {v w s y} : DateAt v w s y ↔ y = dateM v w s := by
     all_goals exact ⟨fun g => g.1 (by simp), fun g => ⟨fun _ => g, fun _ _ _ _ _ _ _ _ _ e => by cases e⟩⟩
 
 /-! ### handlers.py: read_environ (:34-92) -/
+/-- The error of the first character that is neither in the codec (ok) nor an escaped byte, with the characters of any kind behind it that are not in the codec (Objects/unicodeobject.c, unicode_encode_ucs1 and unicode_encode_utf8) -/
+def escX (codec why : String) (ok : Nat → Bool) (t : T) : X := let r := t.dropWhile (fun c => ok c || Hs.escaped c); codeX codec why (r.headD 0) (t.length - r.length) (r.takeWhile fun c => !ok c).length
+/-- `t.encode(codec, 'surrogateescape')`: U+DC80 to U+DCFF are the bytes 0x80 to 0xff. -/
+def encEsc (codec why : String) (ok : Nat → Bool) (f : Nat → T) (t : T) : M T := if t.all (fun c => ok c || Hs.escaped c) = true then return t.flatMap (fun c => if Hs.escaped c = true then [c - 0xdc00] else f c) else raise (escX codec why ok t)
+def EncEsc {β : Type} (codec why : String) (ok : Nat → Bool) (f : Nat → T) (t : T) (s : S) (y : R β) (K : T → Prop) : Prop := ((∀ c ∈ t, ok c = true ∨ (0xdc80 ≤ c ∧ c ≤ 0xdcff)) → K (t.flatMap fun c => if 0xdc80 ≤ c ∧ c ≤ 0xdcff then [c - 0xdc00] else f c)) ∧
+  (∀ a c b r, t = a ++ c :: (b ++ r) → (∀ c ∈ a, ok c = true ∨ (0xdc80 ≤ c ∧ c ≤ 0xdcff)) → ¬(ok c = true ∨ (0xdc80 ≤ c ∧ c ≤ 0xdcff)) → (∀ c ∈ b, ok c = false) → (∀ c, r.head? = some c → ok c = true) → y = (.error (codeX codec why c a.length (1 + b.length)), s))
+theorem escC' {ok : Nat → Bool} {c : Nat} : (ok c || Hs.escaped c) = true ↔ ok c = true ∨ (0xdc80 ≤ c ∧ c ≤ 0xdcff) := by unfold Hs.escaped; simp
+theorem encEsc_iff {β : Type} {codec why ok f t w s} {y : R β} {K} {k : T → S → R β} (h : ∀ b, K b ↔ y = k b s) : EncEsc codec why ok f t s y K ↔ y = Then (encEsc codec why ok f t w s) k := by
+  unfold EncEsc encEsc; rw [ite_run, then_ite]
+  have fl : (t.flatMap fun c => if 0xdc80 ≤ c ∧ c ≤ 0xdcff then [c - 0xdc00] else f c) = t.flatMap (fun c => if Hs.escaped c = true then [c - 0xdc00] else f c) := by
+    congr 1; funext c; unfold Hs.escaped; by_cases q : 0xdc80 ≤ c ∧ c ≤ 0xdcff <;> simp [q]
+  by_cases g : t.all (fun c => ok c || Hs.escaped c) = true
+  · have g' : ∀ c ∈ t, ok c = true ∨ (0xdc80 ≤ c ∧ c ≤ 0xdcff) := fun c hc => escC'.1 (List.all_eq_true.1 g c hc)
+    rw [if_pos g, fl]; exact ⟨fun l => (h _).1 (l.1 g'), fun l => ⟨fun _ => (h _).2 l, fun a c b r e _ n => absurd (g' c (by rw [e]; simp)) n⟩⟩
+  · rw [if_neg g]
+    obtain ⟨a, u, e, ha, hu⟩ := split_has (fun c => ok c || Hs.escaped c) t
+    cases u with
+    | nil => exact absurd (List.all_eq_true.2 fun c hc => ha c (by rw [e] at hc; simpa using hc)) g
+    | cons c u =>
+      have hc : (ok c || Hs.escaped c) = false := hu c rfl
+      obtain ⟨b, r, e2, hb, hr⟩ := split_has (fun c => !ok c) u
+      have nc : ok c = false := by cases q : ok c with | false => rfl | true => rw [q] at hc; cases hc
+      have key : ∀ a c b r, t = a ++ c :: (b ++ r) → (∀ c ∈ a, (ok c || Hs.escaped c) = true) → (ok c || Hs.escaped c) = false → ok c = false → (∀ c ∈ b, (!ok c) = true) → (∀ c, r.head? = some c → (!ok c) = false) →
+          escX codec why ok t = codeX codec why c a.length (1 + b.length) := fun a c b r e ha hc nc hb hr => by
+        unfold escX; rw [e, (split_at _ ha fun x hx => by cases hx; exact hc).2]
+        have := (split_at (fun c => !ok c) (a := c :: b) (b := r) (fun x hx => (List.mem_cons.1 hx).elim (fun e => by rw [e, nc]; rfl) (hb x)) hr).1
+        rw [List.cons_append] at this
+        dsimp only; rw [this]; simp [Nat.add_comm]
+      constructor
+      · intro l; rw [e2] at e
+        rw [l.2 a c b r e (fun x hx => escC'.1 (ha x hx)) (fun q => by rw [escC'.2 q] at hc; cases hc) (fun x hx => by have := hb x hx; simpa using this) (fun x hx => by have := hr x hx; simpa using this), ← key a c b r e ha hc nc hb hr]; rfl
+      · intro l; refine ⟨fun n => absurd (List.all_eq_true.2 fun c hc => escC'.2 (n c hc)) g, fun a c b r e ha hc hb hr => ?_⟩
+        have nc : ok c = false := by cases q : ok c with | false => rfl | true => exact absurd (.inl q) hc
+        rw [l, key a c b r e (fun x hx => escC'.2 (ha x hx)) (by cases q : (ok c || Hs.escaped c) with | false => rfl | true => exact absurd (escC'.1 q) hc) nc (fun x hx => by rw [hb x hx]; rfl) (fun x hx => by rw [hr x hx]; rfl)]; rfl
+/-- `v.encode(enc, 'surrogateescape').decode('iso-8859-1')`: the codecs utf-8, ascii and latin-1, the last also as 'iso8859-1', which is what nl_langinfo() says, are computed; another one is asked of the outside. -/
+def recEsc (enc : V) (t : T) : M V := if enc = st "utf-8" then (do return .str (← encEsc "utf-8" "surrogates not allowed" noSur UnicodeObj.utf8EncodeChar t)) else if enc = st "ascii" then (do return .str (← encEsc "ascii" "ordinal not in range(128)" (· < 128) (fun c => [c]) t))
+  else if enc = st "latin-1" ∨ enc = st "iso8859-1" then (do return .str (← encEsc "latin-1" "ordinal not in range(256)" (· < 256) (fun c => [c]) t)) else do meth (← call "str.encode" [.str t, enc, st "surrogateescape"]) "decode" [st "iso-8859-1"]
+def RecEsc {β : Type} (enc : V) (t : T) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (enc = .str (cs "utf-8") → EncEsc "utf-8" "surrogates not allowed" noSur UnicodeObj.utf8EncodeChar t s y fun b => K (.str b) s) ∧ (¬enc = .str (cs "utf-8") →
+  (enc = .str (cs "ascii") → EncEsc "ascii" "ordinal not in range(128)" (· < 128) (fun c => [c]) t s y fun b => K (.str b) s) ∧ (¬enc = .str (cs "ascii") →
+  (enc = .str (cs "latin-1") ∨ enc = .str (cs "iso8859-1") → EncEsc "latin-1" "ordinal not in range(256)" (· < 256) (fun c => [c]) t s y fun b => K (.str b) s) ∧ (¬(enc = .str (cs "latin-1") ∨ enc = .str (cs "iso8859-1")) →
+  On (w.ask "str.encode" [.str t, enc, .str (cs "surrogateescape")] s) y fun b s => Meth b "decode" [.str (cs "iso-8859-1")] w s y K)))
+theorem recEsc_iff {β : Type} {enc t w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : RecEsc enc t w s y K ↔ y = Then (recEsc enc t w s) k := by
+  unfold RecEsc recEsc; simp only [ite_run, then_ite, bind_run, then_then]
+  exact if_iff (encEsc_iff fun _ => h _ _) (if_iff (encEsc_iff fun _ => h _ _) (if_iff (encEsc_iff fun _ => h _ _) (on_iff fun _ _ => meth_iff h)))
+/-- `v.encode(enc, 'replace').decode('iso-8859-1')`: a '?' for each character that is not in the codec -/
+def recRep (enc : V) (t : T) : M V := if enc = st "utf-8" then return .str (t.flatMap fun c => if noSur c = true then UnicodeObj.utf8EncodeChar c else [63]) else if enc = st "ascii" then return .str (t.map fun c => if c < 128 then c else 63)
+  else if enc = st "latin-1" ∨ enc = st "iso8859-1" then return .str (t.map fun c => if c < 256 then c else 63) else do meth (← call "str.encode" [.str t, enc, st "replace"]) "decode" [st "iso-8859-1"]
+def RecRep {β : Type} (enc : V) (t : T) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (enc = .str (cs "utf-8") → K (.str (t.flatMap fun c => if noSur c = true then UnicodeObj.utf8EncodeChar c else cs "?")) s) ∧ (¬enc = .str (cs "utf-8") →
+  (enc = .str (cs "ascii") → K (.str (t.map fun c => if c < 128 then c else 63)) s) ∧ (¬enc = .str (cs "ascii") →
+  (enc = .str (cs "latin-1") ∨ enc = .str (cs "iso8859-1") → K (.str (t.map fun c => if c < 256 then c else 63)) s) ∧ (¬(enc = .str (cs "latin-1") ∨ enc = .str (cs "iso8859-1")) →
+  On (w.ask "str.encode" [.str t, enc, .str (cs "replace")] s) y fun b s => Meth b "decode" [.str (cs "iso-8859-1")] w s y K)))
+theorem recRep_iff {β : Type} {enc t w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : RecRep enc t w s y K ↔ y = Then (recRep enc t w s) k := by
+  unfold RecRep recRep; simp only [ite_run, then_ite, bind_run, then_then]
+  exact if_iff (h _ _) (if_iff (h _ _) (if_iff (h _ _) (on_iff fun _ _ => meth_iff h)))
 def recode (enc v : V) : M V := textOr v (fun t => do
     if (← truthM (← eqM (← readP (cls "sys") "platform") (st "win32"))) = true then do
       let g ← lowerM (← call "os.environ.get" [st "SERVER_SOFTWARE", st ""])
       textOr g (fun g => if cs "microsoft-iis/" <+: g then do return .str (← encodeM (st "utf-8") t) else if cs "apache/" <+: g then return .str t
         else if cs "simplehttp/" <+: g ∧ cs "python/3" <:+: g then do return .str (← encodeM (st "utf-8") t)
-        else if enc = st "utf-8" then return .str (t.flatMap fun c => if noSur c = true then UnicodeObj.utf8EncodeChar c else [63]) else raise badShape) (raise badShape)
-    else do return .str (← Hs.encodeS enc t)) (raise badShape)
+        else recRep enc t) (raise badShape)
+    else recEsc enc t) (raise badShape)
 def Recode {β : Type} (enc v : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := TextOr v (fun t => ReadP (.meth (cs "sys")) "platform" w s y fun p s => Compared p (.str (cs "win32")) w s y fun b s => Truth b w s y fun win s =>
     (win = true → On (w.ask "os.environ.get" [.str (cs "SERVER_SOFTWARE"), .str []] s) y fun g s => Lower g w s y fun g s => TextOr g (fun g =>
       ((∃ r, cs "microsoft-iis/" ++ r = g) → Encode (.str (cs "utf-8")) t s y fun b => K (.str b) s) ∧ (¬(∃ r, cs "microsoft-iis/" ++ r = g) → ((∃ r, cs "apache/" ++ r = g) → K (.str t) s) ∧ (¬(∃ r, cs "apache/" ++ r = g) →
       ((∃ r, cs "simplehttp/" ++ r = g) ∧ (∃ a r, a ++ cs "python/3" ++ r = g) → Encode (.str (cs "utf-8")) t s y fun b => K (.str b) s) ∧ (¬((∃ r, cs "simplehttp/" ++ r = g) ∧ ∃ a r, a ++ cs "python/3" ++ r = g) →
-      (enc = .str (cs "utf-8") → K (.str (t.flatMap fun c => if noSur c = true then UnicodeObj.utf8EncodeChar c else cs "?")) s) ∧ (¬enc = .str (cs "utf-8") → y = (.error badShape, s))))))
+      RecRep enc t w s y K))))
       (y = (.error badShape, s))) ∧
-    (¬win = true → Hs.EncodeS enc t s y fun b => K (.str b) s)) (y = (.error badShape, s))
+    (¬win = true → RecEsc enc t w s y K)) (y = (.error badShape, s))
 theorem recode_iff {β : Type} {enc v w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Recode enc v w s y K ↔ y = Then (recode enc v w s) k := by
   unfold Recode recode; refine textOr_then (fun t => ?_) Iff.rfl
   simp only [ite_run, then_ite, bind_run, then_then]
-  refine readP_iff fun _ _ => compared_iff' fun _ _ => truth_iff fun _ _ => if_iff (on_iff fun _ _ => lower_iff fun _ _ => textOr_then (fun g => ?_) Iff.rfl) (Hs.encodeS_iff fun _ => h _ _)
+  refine readP_iff fun _ _ => compared_iff' fun _ _ => truth_iff fun _ _ => if_iff (on_iff fun _ _ => lower_iff fun _ _ => textOr_then (fun g => ?_) Iff.rfl) (recEsc_iff h)
   simp only [ite_run, then_ite, bind_run, then_then]
-  exact if_iff (c := cs "microsoft-iis/" <+: g) (encode_iff fun _ => h _ _) (if_iff (c := cs "apache/" <+: g) (h _ _) (if_iff (c := cs "simplehttp/" <+: g ∧ cs "python/3" <:+: g) (encode_iff fun _ => h _ _) (if_iff (h _ _) Iff.rfl)))
+  exact if_iff (c := cs "microsoft-iis/" <+: g) (encode_iff fun _ => h _ _) (if_iff (c := cs "apache/" <+: g) (h _ _) (if_iff (c := cs "simplehttp/" <+: g ∧ cs "python/3" <:+: g) (encode_iff fun _ => h _ _) (recRep_iff h)))
 def envOne (enc x : V) : M (V × V) := do let (k, v) ← unpackTwo x; if (← truthM (← call "_needs_transcode" [k])) = true then return (k, ← recode enc v) else return (k, v)
 def readEnv (_ : Unit) : M V := do
   let enc ← call "sys.getfilesystemencoding"; let d ← newM 0 .nil; let r ← Tm.eachM (envOne enc) (← iterM (← call "os.environ.items"))

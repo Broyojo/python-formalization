@@ -116,6 +116,20 @@ def IsName {β : Type} (m : V) (t : T) (w : World) (s : S) (y : R β) (K : Bool 
 theorem isName_iff {β : Type} {m t w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ b s, K b s ↔ y = k b s) : IsName m t w s y K ↔ y = Then (isName m t w s) k := by
   unfold IsName isName; simp only [ite_run, then_ite, bind_run, then_then, pure_run, then_ok]; exact if_iff (compared_iff fun _ _ => truth_iff h) (h _ _)
 
+/-- The names of the attributes that every object has, and those of None, of an int and a bool, and of a text beside them, as dir() lists them in CPython 3.15.2 -/
+def objNames : List String := ["__class__", "__delattr__", "__dir__", "__doc__", "__eq__", "__format__", "__ge__", "__getattribute__", "__getstate__", "__gt__", "__hash__", "__init__", "__init_subclass__", "__le__", "__lt__", "__ne__", "__new__", "__reduce__", "__reduce_ex__", "__repr__", "__setattr__", "__sizeof__", "__str__", "__subclasshook__"]
+def intNames : List String := ["__abs__", "__add__", "__and__", "__bool__", "__ceil__", "__divmod__", "__float__", "__floor__", "__floordiv__", "__getnewargs__", "__index__", "__int__", "__invert__", "__lshift__", "__mod__", "__mul__", "__neg__", "__or__", "__pos__", "__pow__", "__radd__", "__rand__", "__rdivmod__", "__rfloordiv__", "__rlshift__", "__rmod__", "__rmul__", "__ror__", "__round__", "__rpow__", "__rrshift__", "__rshift__", "__rsub__", "__rtruediv__", "__rxor__", "__sub__", "__truediv__", "__trunc__", "__xor__", "as_integer_ratio", "bit_count", "bit_length", "conjugate", "denominator", "from_bytes", "imag", "is_integer", "numerator", "real", "to_bytes"]
+def strNames : List String := ["__add__", "__contains__", "__getitem__", "__getnewargs__", "__iter__", "__len__", "__mod__", "__mul__", "__rmod__", "__rmul__", "capitalize", "casefold", "center", "count", "encode", "endswith", "expandtabs", "find", "format", "format_map", "index", "isalnum", "isalpha", "isascii", "isdecimal", "isdigit", "isidentifier", "islower", "isnumeric", "isprintable", "isspace", "istitle", "isupper", "join", "ljust", "lower", "lstrip", "maketrans", "partition", "removeprefix", "removesuffix", "replace", "rfind", "rindex", "rjust", "rpartition", "rsplit", "rstrip", "split", "splitlines", "startswith", "strip", "swapcase", "title", "translate", "upper", "zfill"]
+def namesOf (o : V) : List T := (objNames ++ (match o with | .none => ["__bool__"] | .str _ => strNames | _ => intNames)).map cs
+/-- `hasattr(o, t)` for a text t: None, a bool, an int and a text have the attributes of their types; another object is asked. -/
+def hasA (o : V) (t : T) : M Bool := if plain o = true then return decide (t ∈ namesOf o) else hasT o t
+def HasA {β : Type} (o : V) (t : T) (w : World) (s : S) (y : R β) (K : Bool → S → Prop) : Prop := (plain o = true → (t ∈ namesOf o → K true s) ∧ (t ∉ namesOf o → K false s)) ∧
+  (¬plain o = true → Or (w.ask "getattr" [o, .str t] s) ["AttributeError"] y (fun _ s => K false s) fun _ s => K true s)
+theorem hasA_iff {β : Type} {o t w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : HasA o t w s y K ↔ y = Then (hasA o t w s) k := by
+  unfold HasA hasA; rw [ite_run, then_ite]; refine if_iff2 (fun _ => ?_) fun n => ?_
+  · rw [pure_run, then_ok]; by_cases m : t ∈ namesOf o <;> simp [m, h]
+  · exact Iff.trans ⟨fun g => ⟨fun p => absurd p n, fun _ => g⟩, fun g => g.2 n⟩ (hasT_iff h)
+
 /-! ### ensure_fromlist (:260-272) -/
 /-- One name of the list; a name that is an object is outside of the law. -/
 def ensureOne (o m r sub : V) : M Unit := do
@@ -126,14 +140,14 @@ def ensureOne (o m r sub : V) : M Unit := do
       if (← truthM l) = true then do let _ ← meth o "ensure_fromlist" [m, l, .int 1]; return () else return ()
   else match sub with
     | .str t =>
-      if (← hasT m t) = true then return ()
+      if (← hasA m t) = true then return ()
       else do
         let n := (← strA (← readP m "__name__")) ++ (46 :: t)
         if (← truthM (← meth o "import_module" [sub, .str n, m])) = true then return () else raise (importX n)
     | v => if ¬isObj v = true then raise (typeX (cs "attribute name must be string, not '" ++ (kindName v ++ cs "'"))) else raise badShape
 def EnsureOne (o m r : V) (w : World) (y : R V) (sub : V) (s : S) (K : S → Prop) : Prop := IsName sub (cs "*") w s y fun b s =>
   (b = true → Truth r w s y fun b s => (b = true → K s) ∧ (¬b = true → Meth o "find_all_submodules" [m] w s y fun l s => Truth l w s y fun b s => (b = true → Meth o "ensure_fromlist" [m, l, .int 1] w s y fun _ s => K s) ∧ (¬b = true → K s))) ∧
-  (¬b = true → TextOr sub (fun t => HasT m t w s y fun b s => (b = true → K s) ∧ (¬b = true → ReadP m "__name__" w s y fun v s => StrA v w s y fun p s => Meth o "import_module" [.str t, .str (p ++ (cs "." ++ t)), m] w s y fun q s => Truth q w s y fun b s =>
+  (¬b = true → TextOr sub (fun t => HasA m t w s y fun b s => (b = true → K s) ∧ (¬b = true → ReadP m "__name__" w s y fun v s => StrA v w s y fun p s => Meth o "import_module" [.str t, .str (p ++ (cs "." ++ t)), m] w s y fun q s => Truth q w s y fun b s =>
       (b = true → K s) ∧ (¬b = true → y = (.error (builtinX "ImportError" [] (cs "No module named " ++ (p ++ (cs "." ++ t)))), s))))
     ((¬isObj sub = true → y = (.error (typeX (cs "attribute name must be string, not '" ++ (kindName sub ++ cs "'"))), s)) ∧ (¬¬isObj sub = true → y = (.error badShape, s))))
 theorem ensureOne_iff {o m r w} {y : R V} (sub s K) (k : Unit → S → R V) (h : ∀ s, K s ↔ y = k () s) : EnsureOne o m r w y sub s K ↔ y = Then (ensureOne o m r sub w s) k := by
@@ -143,7 +157,7 @@ theorem ensureOne_iff {o m r w} {y : R V} (sub s K) (k : Unit → S → R V) (h 
   | str t =>
     refine Iff.trans ⟨fun g => g.1 t rfl, fun g => ⟨fun _ q => (by cases q; exact g), fun q => absurd rfl (q t)⟩⟩ ?_
     simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
-    exact hasT_iff fun _ _ => if_iff (h _) (readP_iff fun _ _ => strA_iff fun _ _ => meth_iff fun _ _ => truth_iff fun _ _ => if_iff (h _) Iff.rfl)
+    exact hasA_iff fun _ _ => if_iff (h _) (readP_iff fun _ _ => strA_iff fun _ _ => meth_iff fun _ _ => truth_iff fun _ _ => if_iff (h _) Iff.rfl)
   | _ =>
     refine Iff.trans ⟨fun g => g.2 (fun _ q => by cases q), fun g => ⟨fun _ q => (by cases q), fun _ => g⟩⟩ ?_
     simp only [ite_run, then_ite]; exact if_iff Iff.rfl Iff.rfl

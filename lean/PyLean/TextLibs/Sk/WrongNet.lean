@@ -26,6 +26,13 @@ theorem recvFds_wrong4 : ¬RecvFdsL (fun a => reArg "_socket.CMSG_LEN" (fun _ =>
 theorem recvFds_wrong5 : ¬RecvFdsL (fun a => onAnswer (fun v => match v with | .cons m (.cons l (.cons _ r)) => .cons m (.cons l (.cons (dflt a.2.2 (.int 0)) r)) | v => v) (recvFds a)) := wr recvFds_iff (P1, (me1, .int 100, .int 2), some (.int 64)) (slW [("itemsize", int 4)] [("import", [o 6]), ("array", [o 5]), ("_socket.CMSG_LEN", [int 24]), ("recvmsg", [tuple [st "m", listV [V.list [.int 1, .int 1, bytesV (cs "abcdefg")]], .int 8, .obj 9]]), ("iter", [.ok (V.list [.int 3])])]) (by decide +kernel)
 /-- The array itself and no list -/
 theorem recvFds_wrong6 : ¬RecvFdsL (fun a => onAnswer (fun v => match v with | .cons m (.cons _ r) => .cons m (.cons (.obj 5) r) | v => v) (recvFds a)) := wr recvFds_iff (P1, (me1, .int 100, .int 2), some (.int 64)) (slW [("itemsize", int 4)] [("import", [o 6]), ("array", [o 5]), ("_socket.CMSG_LEN", [int 24]), ("recvmsg", [tuple [st "m", listV [V.list [.int 1, .int 1, bytesV (cs "abcdefg")]], .int 8, .obj 9]]), ("iter", [.ok (V.list [.int 3])])]) (by decide +kernel)
+/-- `int(maxfds) * fds.itemsize`: 1.5 is 1, and '2' is 2. -/
+def asInt (v : V) (a : Plat × (V × V × V) × Option V) : M V := if a.2.1.2.2 = v then recvFds (a.1, (a.2.1.1, a.2.1.2.1, .int 2), a.2.2) else recvFds a
+theorem recvFds_wrong7 : ¬RecvFdsL (asInt (fltV (.ofInt 2))) ∧ ¬RecvFdsL (asInt (st "2")) ∧ ¬RecvFdsL (asInt (bytesV (cs "2"))) := ⟨wr recvFds_iff (P1, (me1, .int 100, fltV (.ofInt 2)), none) (slW [("itemsize", int 4)] [("import", [o 6]), ("array", [o 5]), ("_socket.CMSG_LEN", [int 24]), ("recvmsg", [tuple [st "m", listV [], .int 8, .obj 9]]), ("iter", [.ok (V.list [.int 3])])]) (by decide +kernel), wr recvFds_iff (P1, (me1, .int 100, st "2"), none) (slW [("itemsize", int 4)] [("import", [o 6]), ("array", [o 5]), ("_socket.CMSG_LEN", [int 24]), ("recvmsg", [tuple [st "m", listV [], .int 8, .obj 9]]), ("iter", [.ok (V.list [.int 3])])]) (by decide +kernel), wr recvFds_iff (P1, (me1, .int 100, bytesV (cs "2")), none) (slW [("itemsize", int 4)] [("import", [o 6]), ("array", [o 5]), ("_socket.CMSG_LEN", [int 24]), ("recvmsg", [tuple [st "m", listV [], .int 8, .obj 9]]), ("iter", [.ok (V.list [.int 3])])]) (by decide +kernel)⟩
+/-- A list is not repeated, a dict is None for `*`, and a text is refused before CMSG_LEN() sees it. -/
+theorem recvFds_wrong8 : ¬RecvFdsL (fun a => reArg "_socket.CMSG_LEN" (fun _ => [a.2.1.2.2]) (recvFds a)) := wr recvFds_iff (P1, (me1, .int 100, listV [.int 1]), none) (slW [("itemsize", int 4)] [("import", [o 6]), ("array", [o 5]), ("_socket.CMSG_LEN", [int 24]), ("recvmsg", [tuple [st "m", listV [], .int 8, .obj 9]]), ("iter", [.ok (V.list [.int 3])])]) (by decide +kernel)
+theorem recvFds_wrong9 : ¬RecvFdsL (fun a => passes "TypeError" (recvFds a)) := wr recvFds_iff (P1, (me1, .int 100, .dict .nil), none) (slW [("itemsize", int 4)] [("import", [o 6]), ("array", [o 5]), ("_socket.CMSG_LEN", [int 24]), ("recvmsg", [tuple [st "m", listV [], .int 8, .obj 9]]), ("iter", [.ok (V.list [.int 3])])]) (by decide +kernel)
+theorem recvFds_wrong10 : ¬RecvFdsL (fun a => if kdOf a.2.1.2.2 matches .str _ then raise (typeX (cs "maxfds")) else recvFds a) := wr recvFds_iff (P1, (me1, .int 100, st "ab"), none) (slW [("itemsize", int 4)] [("import", [o 6]), ("array", [o 5]), ("_socket.CMSG_LEN", [int 24]), ("recvmsg", [tuple [st "m", listV [], .int 8, .obj 9]]), ("iter", [.ok (V.list [.int 3])])]) (by decide +kernel)
 
 /-! ### _fallback_socketpair -/
 def FallbackL (p : Plat × Bool × PairArgs → M V) : Prop := Obeys FallbackAt p
@@ -152,9 +159,9 @@ def UseSendL (p : Plat × Kinds × SendArgs → Nat → World → S → Option (
 theorem useSend_law : UseSendL useSend := fun _ => loop_from useStep_iff _
 theorem useSend_wrong {p : Plat × Kinds × SendArgs → Nat → World → S → Option (R V)} (a w) (d : (seen [] (p a 9 w s0)).isSome = true ∧ (seen [] (useSend a 9 w s0)).isSome = true ∧ seen [] (p a 9 w s0) ≠ seen [] (useSend a 9 w s0)) : ¬UseSendL p := fun L =>
   loop_wrong (p := fun n _ => p a n) useStep_iff [] 9 none w s0 d (L a)
-def ZeroCopyL (p : Plat × ZeroArgs → Nat → World → S → Option (R V)) : Prop := ∀ a, LoopFrom (ZeroAt a.1 a.2) none (p a)
+def ZeroCopyL (p : Plat × Kinds × ZeroArgs → Nat → World → S → Option (R V)) : Prop := ∀ a, LoopFrom (ZeroAt a.1 a.2.1 a.2.2) none (p a)
 theorem zeroCopy_law : ZeroCopyL zeroCopy := fun _ => loop_from zeroStep_iff _
-theorem zeroCopy_wrong {p : Plat × ZeroArgs → Nat → World → S → Option (R V)} (a w) (d : (seen [] (p a 9 w s0)).isSome = true ∧ (seen [] (zeroCopy a 9 w s0)).isSome = true ∧ seen [] (p a 9 w s0) ≠ seen [] (zeroCopy a 9 w s0)) : ¬ZeroCopyL p := fun L =>
+theorem zeroCopy_wrong {p : Plat × Kinds × ZeroArgs → Nat → World → S → Option (R V)} (a w) (d : (seen [] (p a 9 w s0)).isSome = true ∧ (seen [] (zeroCopy a 9 w s0)).isSome = true ∧ seen [] (p a 9 w s0) ≠ seen [] (zeroCopy a 9 w s0)) : ¬ZeroCopyL p := fun L =>
   loop_wrong (p := fun n _ => p a n) zeroStep_iff [] 9 none w s0 d (L a)
 /-- The method n gets other arguments. -/
 def told (n : String) (g : List V → List V) (c : Call) : Call := if c.fn = cs "()" ∧ target c = cs n then { c with args := mth n :: g (c.args.drop 1) } else c
@@ -193,12 +200,18 @@ theorem useSend_wrong11 : ¬UseSendL (fun a => endsAs (fun r => match r with | (
 /-- An offset that is a float takes each total, and a large one becomes inf. -/
 theorem useSend_wrong12 : ¬UseSendL (fun a => endsAs (fun r => match r with | (.error _, s) => (.ok (.int (10 ^ 400)), s) | r => r) (useSend a)) := useSend_wrong (uA { self := me1, file := .obj 3, offset := some (fltV (.ofInt 1)) }) (uW [int (10 ^ 400)] [raw "a", raw ""]) (by decide +kernel)
 def gave : A := .ok (excObj (builtinX "_GiveupOnSendfile" [] (cs "g")))
+/-- Object 4 is a member of an IntEnum, 3. -/
+def kE : Kinds := { name := fun _ => cs "C", base := fun n => if n = 12 then some (.int 3) else none }
+/-- A count that is no int itself, as an IntEnum, is refused, or taken for no limit. -/
+def strict (a : Plat × Kinds × SendArgs) : Nat → World → S → Option (R V) := if a.2.2.count = some (.obj 12) then fun _ _ s => some (.error (typeX (cs "count must be an int")), s) else useSend a
+theorem useSend_wrong13 : ¬UseSendL strict := useSend_wrong (P0, kE, { self := me1, file := .obj 3, count := some (.obj 12) }) (uW [int 3] [raw "abc", raw ""]) (by decide +kernel)
+theorem useSend_wrong14 : ¬UseSendL (fun a => alteredN (told "read" fun _ => [.int 8192]) (useSend a)) := useSend_wrong (P0, kE, { self := me1, file := .obj 3, count := some (.obj 12) }) (uW [int 3] [raw "abc", raw ""]) (by decide +kernel)
 /-- The function is object 4 and the class to give up with object 5. -/
 def zW (func : List A) (l : List (String × List A) := []) (size : A := int 100) (at_ : List (String × A) := []) : World := ⟨fun c s =>
   if c.fn = cs "()" ∧ c.args.head? = some (.obj 4) then (func.getD (s.log.filter fun d => decide (d.fn = cs "()" ∧ d.args.head? = some (.obj 4))).length (func.getLast?.getD ok), s.attrs)
   else if c.fn = cs "()" ∧ c.args.head? = some (.obj 5) then (gave, s.attrs)
   else (slW (at_ ++ [("st_size", size), ("EVENT_WRITE", int 2)]) (l ++ [("import", [o 6]), ("os.fstat", [o 7]), ("fileno", [int 9, int 8]), ("PollSelector", [o 10]), ("SelectSelector", [o 11]), ("select", [tuple [.int 1]])])).run c s, fun _ _ => ([], none)⟩
-def zA (offset count : Option V := none) : Plat × ZeroArgs := (P0, { self := me1, file := .obj 3, offset := offset, count := count, func := .obj 4, giveUp := .obj 5 })
+def zA (offset count : Option V := none) : Plat × Kinds × ZeroArgs := (P0, k0, { self := me1, file := .obj 3, offset := offset, count := count, func := .obj 4, giveUp := .obj 5 })
 /-- The function that sends gets other arguments. -/
 def sentBy (g : List V → List V) (c : Call) : Call := if c.fn = cs "()" ∧ c.args.head? = some (.obj 4) then { c with args := .obj 4 :: g (c.args.drop 1) } else c
 /-- An OSError also gives up when bytes were sent before. -/
@@ -216,7 +229,7 @@ theorem zeroCopy_wrong6 : ¬ZeroCopyL (fun a => dropped "PollSelector" (zeroCopy
 /-- The timeout passes. -/
 theorem zeroCopy_wrong7 : ¬ZeroCopyL (fun a => nth "select" (tuple [.int 1]) (zeroCopy a)) := zeroCopy_wrong zA (zW [int 0] [("gettimeout", [int 5]), ("select", [tuple []])]) (by decide +kernel)
 /-- count is dropped. -/
-theorem zeroCopy_wrong8 : ¬ZeroCopyL (fun a => zeroCopy (a.1, { a.2 with count := none })) := zeroCopy_wrong (zA none (some (.int 7))) (zW [int 7, int 0]) (by decide +kernel)
+theorem zeroCopy_wrong8 : ¬ZeroCopyL (fun a => zeroCopy (a.1, a.2.1, { a.2.2 with count := none })) := zeroCopy_wrong (zA none (some (.int 7))) (zW [int 7, int 0]) (by decide +kernel)
 /-- An empty file is sent. -/
 theorem zeroCopy_wrong9 : ¬ZeroCopyL (fun a => endsAs (fun r => (r.1, { r.2 with log := r.2.log ++ [⟨cs "()", [.obj 4], []⟩] })) (zeroCopy a)) := zeroCopy_wrong zA (zW [int 0] [] (int 0)) (by decide +kernel)
 /-- Without a timeout it is not waited until the socket is ready. -/
@@ -231,4 +244,7 @@ theorem zeroCopy_wrong13 : ¬ZeroCopyL (fun a => endsAs (fun r => match r with |
 theorem zeroCopy_wrong14 : ¬ZeroCopyL (fun a => endsAs (fun r => match r with | (.error _, s) => (.error (builtinX "OSError" [] (cs "x")), s) | r => r) (zeroCopy a)) := zeroCopy_wrong zA ⟨fun c s => if c.fn = cs "()" ∧ c.args.head? = some (.obj 5) then (int 5, s.attrs) else (zW [ose]).run c s, fun _ _ => ([], none)⟩ (by decide +kernel)
 /-- A text for an offset that is a tuple as for None -/
 theorem zeroCopy_wrong15 : ¬ZeroCopyL (fun a => endsAs (fun r => match r with | (.error e, s) => (.error { e with text := cs "unsupported operand type(s) for +=: 'tuple' and 'int'" }, s) | r => r) (zeroCopy a)) := zeroCopy_wrong (zA (some (V.list [.int 1]))) (zW [int 5, int 0]) (by decide +kernel)
+/-- A count that is a member of an IntEnum is refused, or no limit. -/
+theorem zeroCopy_wrong16 : ¬ZeroCopyL (fun a => if a.2.2.count = some (.obj 12) then fun _ _ s => some (.error (typeX (cs "count must be an int")), s) else zeroCopy a) := zeroCopy_wrong (P0, kE, { self := me1, file := .obj 3, count := some (.obj 12), func := .obj 4, giveUp := .obj 5 }) (zW [int 3, int 0]) (by decide +kernel)
+theorem zeroCopy_wrong17 : ¬ZeroCopyL (fun a => alteredN (sentBy fun l => l.set 2 (.int 100)) (zeroCopy a)) := zeroCopy_wrong (P0, kE, { self := me1, file := .obj 3, count := some (.obj 12), func := .obj 4, giveUp := .obj 5 }) (zW [int 3, int 0]) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk

@@ -285,4 +285,11 @@ theorem errorOut_wrong2 : ¬ErrorOutL (fun a => altered (fun c => if c.args.head
 theorem errorOut_wrong3 : ¬ErrorOutL (fun a => onAnswer (fun _ => bytesV (cs "b")) (errorOut a)) := wr errorOut_iff (me1, .obj 2, .obj 3) (slW [("error_headers", .ok (listV [.int 1])), ("error_status", txt "500 E"), ("error_body", .ok (bytesV (cs "b")))] [("sys.exc_info", [o 8])]) (by decide +kernel)
 /-- None for the headers passes. -/
 theorem errorOut_wrong4 : ¬ErrorOutL (fun a => passes "TypeError" (errorOut a)) := wr errorOut_iff (me1, .obj 2, .obj 3) (slW [("error_headers", .ok .none), ("error_status", txt "500 E"), ("error_body", .ok (bytesV (cs "b")))] [("sys.exc_info", [o 8])]) (by decide +kernel)
+/-- `dict(self.error_headers)` or list() for a dict, and a float that is handed on as it is -/
+theorem errorOut_wrong5 : ¬ErrorOutL (fun a => passes "KeyError" (errorOut a)) := wr errorOut_iff (me1, .obj 2, .obj 3) (slW [("error_headers", .ok (.dict (V.list [V.list [st "a", st "b"]]))), ("error_status", txt "500 E"), ("error_body", .ok (bytesV (cs "b")))] [("sys.exc_info", [o 8])]) (by decide +kernel)
+theorem errorOut_wrong6 : ¬ErrorOutL (fun a => tryX (errorOut a) ["TypeError"] fun _ => newM 0 (V.list [bytesV (cs "b")])) := wr errorOut_iff (me1, .obj 2, .obj 3) (slW [("error_headers", .ok (fltV (.ofInt 1))), ("error_status", txt "500 E"), ("error_body", .ok (bytesV (cs "b")))] [("sys.exc_info", [o 8])]) (by decide +kernel)
+/-- `bytes(self.error_headers)` for a bytearray -/
+theorem errorOut_wrong7 : ¬ErrorOutL (fun a => altered (fun c => if c.args.head? = some (.obj 3) then { c with args := c.args.set 2 (bytesV (cs "h")) } else c) (errorOut a)) := wr errorOut_iff (me1, .obj 2, .obj 3) (slW [("error_headers", .ok (rawV "bytearray" (cs "h"))), ("error_status", txt "500 E"), ("error_body", .ok (bytesV (cs "b")))] [("sys.exc_info", [o 8])]) (by decide +kernel)
+/-- sys.exc_info() is called first, so it is called although the headers cannot be cut. -/
+theorem errorOut_wrong8 : ¬ErrorOutL (fun a => do let _ ← readP a.1 "error_status"; let _ ← call "sys.exc_info"; errorOut a) := wr errorOut_iff (me1, .obj 2, .obj 3) (slW [("error_headers", .ok (fltV (.ofInt 1))), ("error_status", txt "500 E"), ("error_body", .ok (bytesV (cs "b")))] [("sys.exc_info", [o 8])]) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh

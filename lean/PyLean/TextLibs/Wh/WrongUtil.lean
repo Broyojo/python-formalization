@@ -70,22 +70,27 @@ theorem reqUri_wrong3 : ¬ReqUriL (fun a => reqUri (a.1, none)) := wr reqUri_iff
 theorem reqUri_wrong4 : ¬ReqUriL (fun a => altered (renamed "quote" fun c => { c with kw := [(cs "safe", st "/"), (cs "encoding", st "latin1")] }) (reqUri a)) := wr reqUri_iff (me1, none) (rqW [txt "/p", ok, ok]) (by decide +kernel)
 /-- '?' stays with an empty query. -/
 theorem reqUri_wrong5 : ¬ReqUriL (fun a => onAnswer (fun v => match v with | .str t => .str (t ++ cs "?") | v => v) (reqUri a)) := wr reqUri_iff (me1, none) (rqW [txt "/p", ok, txt ""]) (by decide +kernel)
-def ShiftL (p : V → M V) : Prop := Obeys ShiftAt p
+def ShiftL (p : Kinds × V → M V) : Prop := Obeys ShiftAt p
 def pathW (p s : String) (n : A) : World := slW [] [("get", [txt p, txt s]), ("posixpath.normpath", [n])]
 /-- '' for an empty path -/
-theorem shift_wrong1 : ¬ShiftL (fun e => onAnswer (fun v => if v = .none then st "" else v) (shiftM e)) := wr shift_iff me1 (pathW "" "" ok) (by decide +kernel)
+theorem shift_wrong1 : ¬ShiftL (fun e => onAnswer (fun v => if v = .none then st "" else v) (shiftM e)) := wr shift_iff (k0, me1) (pathW "" "" ok) (by decide +kernel)
 /-- PATH_INFO is not set. -/
-theorem shift_wrong2 : ¬ShiftL (fun e => without "[]=" (shiftM e)) := wr shift_iff me1 (pathW "/a/b" "/s" (txt "/s/a")) (by decide +kernel)
+theorem shift_wrong2 : ¬ShiftL (fun e => without "[]=" (shiftM e)) := wr shift_iff (k0, me1) (pathW "/a/b" "/s" (txt "/s/a")) (by decide +kernel)
 /-- An empty piece in the middle counts. -/
-theorem shift_wrong3 : ¬ShiftL (fun e => onAnswer (fun _ => st "") (shiftM e)) := wr shift_iff me1 (pathW "//a/b" "" (txt "/a")) (by decide +kernel)
+theorem shift_wrong3 : ¬ShiftL (fun e => onAnswer (fun _ => st "") (shiftM e)) := wr shift_iff (k0, me1) (pathW "//a/b" "" (txt "/a")) (by decide +kernel)
 /-- '.' is given for a path that ends with it. -/
-theorem shift_wrong4 : ¬ShiftL (fun e => onAnswer (fun v => if v = .none then st "." else v) (shiftM e)) := wr shift_iff me1 (pathW "/." "" (txt "/")) (by decide +kernel)
+theorem shift_wrong4 : ¬ShiftL (fun e => onAnswer (fun v => if v = .none then st "." else v) (shiftM e)) := wr shift_iff (k0, me1) (pathW "/." "" (txt "/")) (by decide +kernel)
 /-- A path without a '/' is taken whole. -/
-theorem shift_wrong5 : ¬ShiftL (fun e => tryX (shiftM e) ["IndexError"] fun _ => return st "a") := wr shift_iff me1 (pathW "a" "" ok) (by decide +kernel)
+theorem shift_wrong5 : ¬ShiftL (fun e => tryX (shiftM e) ["IndexError"] fun _ => return st "a") := wr shift_iff (k0, me1) (pathW "a" "" ok) (by decide +kernel)
 /-- SCRIPT_NAME gets no '/' at its end for the path '/'. -/
-theorem shift_wrong6 : ¬ShiftL (fun e => altered (fun c => if c.args = [me1, st "SCRIPT_NAME", st "/s/"] then { c with args := [me1, st "SCRIPT_NAME", st "/s"] } else c) (shiftM e)) := wr shift_iff me1 (pathW "/" "/s" (txt "/s")) (by decide +kernel)
+theorem shift_wrong6 : ¬ShiftL (fun e => altered (fun c => if c.args = [me1, st "SCRIPT_NAME", st "/s/"] then { c with args := [me1, st "SCRIPT_NAME", st "/s"] } else c) (shiftM e)) := wr shift_iff (k0, me1) (pathW "/" "/s" (txt "/s")) (by decide +kernel)
 /-- The name is not made normal. -/
-theorem shift_wrong7 : ¬ShiftL (fun e => without "posixpath.normpath" (shiftM e)) := wr shift_iff me1 (pathW "/a" "/s" (txt "/s/a")) (by decide +kernel)
+theorem shift_wrong7 : ¬ShiftL (fun e => without "posixpath.normpath" (shiftM e)) := wr shift_iff (k0, me1) (pathW "/a" "/s" (txt "/s/a")) (by decide +kernel)
+/-- A PATH_INFO of a subclass of str is refused, or left alone. -/
+def kP : Kinds := { name := fun _ => cs "C", base := fun n => if n = 9 then some (st "/a/b") else none }
+def pathO : World := slW [] [("get", [o 9, txt "/s"]), ("posixpath.normpath", [txt "/s/a"])]
+theorem shift_wrong8 : ¬ShiftL (fun a => shiftM ({ a.1 with base := fun _ => none }, a.2)) := wr shift_iff (kP, me1) pathO (by decide +kernel)
+theorem shift_wrong9 : ¬ShiftL (fun a => onAnswer (fun v => if a.1.base 9 = some (st "/a/b") then .none else v) (shiftM a)) := wr shift_iff (kP, me1) pathO (by decide +kernel)
 def SetupTestL (p : V → M V) : Prop := Obeys SetupTestAt p
 def suW (inn : List A) (scheme : List A) : World := slW [] [("in", inn), ("[]", txt "n" :: scheme)]
 /-- The environ is given. -/
@@ -154,4 +159,14 @@ theorem readEnv_wrong6 : ¬ReadEnvL (fun a => faked (isFn "_needs_transcode") (.
 /-- Another platform counts as Windows: each whose name has 'win' in it, or begins with it, as `'win' in sys.platform` says. -/
 theorem readEnv_wrong7 : ¬ReadEnvL (fun a => faked (isAttr "platform") (txt "win32") (readEnv a)) := wr readEnv_iff () (oeW [(st "PATH_INFO", st "é")] [yes] (txt "Apache/2") (txt "cygwin")) (by decide +kernel)
 theorem readEnv_wrong8 : ¬ReadEnvL (fun a => faked (isAttr "platform") (txt "win32") (readEnv a)) := wr readEnv_iff () (oeW [(st "PATH_INFO", st "é")] [yes] (txt "Apache/2") (txt "darwin")) (by decide +kernel)
+def ceE (enc : String) (l : List (V × V)) (p : A := txt "linux") : World := slW [("platform", p)] [("sys.getfilesystemencoding", [txt enc]), ("os.environ.items", [.ok (listV (l.map fun x => V.list [x.1, x.2]))]), ("_needs_transcode", [yes]), ("os.environ.get", [txt "x"]), ("str.encode", [o 7]), ("decode", [txt "d"])]
+/-- `v.encode('utf-8', esc)` for `v.encode(enc, esc)`, where the locale says ascii or iso8859-1 -/
+theorem readEnv_wrong9 : ¬ReadEnvL (fun a => faked (isFn "sys.getfilesystemencoding") (txt "utf-8") (readEnv a)) := wr readEnv_iff () (ceE "ascii" [(st "PATH_INFO", st "é")]) (by decide +kernel)
+theorem readEnv_wrong10 : ¬ReadEnvL (fun a => faked (isFn "sys.getfilesystemencoding") (txt "utf-8") (readEnv a)) := wr readEnv_iff () (ceE "iso8859-1" [(st "PATH_INFO", st "é")]) (by decide +kernel)
+/-- `v.encode(enc)` without surrogateescape: an escaped byte is an error. -/
+theorem readEnv_wrong11 : ¬ReadEnvL (fun a => onAnswer (fun v => if v = .none then v else .dict .nil) (readEnv a)) := wr readEnv_iff () (ceE "ascii" [(st "PATH_INFO", .str [0xdce9])]) (by decide +kernel)
+/-- On Windows the error handler is surrogateescape and not replace: a character that ascii does not have is an error there. -/
+theorem readEnv_wrong12 : ¬ReadEnvL (fun a => faked (isAttr "platform") (txt "linux") (readEnv a)) := wr readEnv_iff () (ceE "ascii" [(st "PATH_INFO", st "é")] (txt "win32")) (by decide +kernel)
+/-- Another codec, koi8-r, gets no error handler. -/
+theorem readEnv_wrong13 : ¬ReadEnvL (fun a => altered (renamed "str.encode" fun c => { c with args := c.args.take 2 }) (readEnv a)) := wr readEnv_iff () (ceE "koi8-r" [(st "PATH_INFO", st "é")]) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh

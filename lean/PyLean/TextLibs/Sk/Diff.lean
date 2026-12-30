@@ -60,7 +60,7 @@ def kop (j : Json) (s : String) (args : List V) : Except String (M V) := do
     | some [i, p, o, r, d, w] => return serverM (linux, ⟨tr i, tr p, tr o, tr r, tr d, tr w⟩, ⟨a, x 0, x 1, x 2, x 3⟩)
     | _ => throw "serverM"
   | "useSend", [o, f] => return total (useSend (linux, ← kindsOf j, ⟨o, f, x 0, x 1⟩) 400)
-  | "zeroCopy", [o, z, g, f] => return total (zeroCopy (linux, ⟨⟨o, f, x 0, x 1⟩, z, g⟩) 400)
+  | "zeroCopy", [o, z, g, f] => return total (zeroCopy (linux, ← kindsOf j, ⟨⟨o, f, x 0, x 1⟩, z, g⟩) 400)
   | s, _ => throw s
 def run (_ : String) (j : Json) : Except String Json := do
   let script ← rl rans (← field j "script")

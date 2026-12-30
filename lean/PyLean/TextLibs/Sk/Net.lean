@@ -10,19 +10,39 @@ open PyLean.TextLibs.Bd (T)
 open PyLean.Binary64 (F64)
 
 /-! ### recv_fds (:579-597) -/
-/-- `v * z` for the size z of an item -/
-def timesM (v z : V) : M V := if isObj v = true then call "*" [v, z] else if v = .none then raise (typeX (cs "unsupported operand type(s) for *: 'NoneType' and '" ++ (kindName z ++ cs "'"))) else match numOf v, numOf z with | some i, some j => return .int (i * j) | _, _ => raise badShape
-def Times {β : Type} (v z : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (isObj v = true → On (w.ask "*" [v, z] s) y K) ∧ (¬isObj v = true → (v = .none → y = (.error (typeX (cs "unsupported operand type(s) for *: 'NoneType' and '" ++ (kindName z ++ cs "'"))), s)) ∧
-  (¬v = .none → (∀ i j, numOf v = some i → numOf z = some j → K (.int (i * j)) s) ∧ (numOf v = none ∨ numOf z = none → y = (.error badShape, s))))
-theorem times_iff {β : Type} {v z w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Times v z w s y K ↔ y = Then (timesM v z w s) k := by
-  unfold Times timesM; rw [ite_run, then_ite, ite_run, then_ite]; refine if_iff (on_iff h) (if_iff Iff.rfl ?_)
-  cases numOf v with
-  | none => exact ⟨fun g => g.2 (.inl rfl), fun g => ⟨fun _ _ e => (by cases e), fun _ => g⟩⟩
-  | some i => cases numOf z with
-    | none => exact ⟨fun g => g.2 (.inr rfl), fun g => ⟨fun _ _ _ e => (by cases e), fun _ => g⟩⟩
-    | some j => exact Iff.trans ⟨fun g => g.1 i j rfl rfl, fun g => ⟨fun _ _ a b => (by cases a; cases b; exact g), fun e => by rcases e with e | e <;> cases e⟩⟩ (h _ _)
 /-- The value of the kind of v, bytes or a bytearray, with t in it -/
 def rawAs (v : V) (t : T) : V := .dict (V.list [.meth (kindName v), .str t])
+/-- `v * z` for a v that is no object and the size z of an item, an int: a number is computed, a text, bytes, a bytearray, a tuple and a list are repeated, and None and a dict have no `*` (Objects/abstract.c:1155-1190, 1008-1062); s names a new list. -/
+def timesV (v z : V) (s : S) : Except X V := match numOf z with
+  | none => .error badShape
+  | some j => match kdOf v with
+    | .num i => .ok (.int (i * j))
+    | .flt x => asF j (F64.mul x)
+    | .str t => .ok (.str (List.replicate j.toNat t).flatten)
+    | .raw t => .ok (rawAs v (List.replicate j.toNat t).flatten)
+    | .tup l => .ok (V.list (List.replicate j.toNat l).flatten)
+    | .lst l => .ok (newV s 0 (V.list (List.replicate j.toNat l).flatten))
+    | .other => .error (noOpX "*" v z)
+def timesM (v z : V) : M V := if isObj v = true then call "*" [v, z] else fun _ s => (timesV v z s, s)
+def TimesV (v z : V) (s : S) (r : Except X V) : Prop := (numOf z = none → r = .error badShape) ∧ ∀ j, numOf z = some j →
+  (∀ i, kdOf v = .num i → r = .ok (.int (i * j))) ∧
+  (∀ x, kdOf v = .flt x → ((F64.ofInt j).isInf = true → r = .error (builtinX "OverflowError" ["ArithmeticError"] (cs "int too large to convert to float"))) ∧ (¬(F64.ofInt j).isInf = true → r = .ok (fltV (F64.mul x (F64.ofInt j))))) ∧
+  (∀ t, kdOf v = .str t → r = .ok (.str (List.replicate j.toNat t).flatten)) ∧ (∀ t, kdOf v = .raw t → r = .ok (.dict (V.list [.meth (kindName v), .str (List.replicate j.toNat t).flatten]))) ∧
+  (∀ l, kdOf v = .tup l → r = .ok (V.list (List.replicate j.toNat l).flatten)) ∧ (∀ l, kdOf v = .lst l → r = .ok (newV s 0 (V.list (List.replicate j.toNat l).flatten))) ∧
+  (kdOf v = .other → r = .error (typeX (cs "unsupported operand type(s) for *: '" ++ (kindName v ++ (cs "' and '" ++ (kindName z ++ cs "'"))))))
+theorem timesV_iff {v z s r} : TimesV v z s r ↔ r = timesV v z s := by
+  unfold TimesV timesV asF; cases numOf z with
+  | none => exact ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun _ e => by cases e⟩⟩
+  | some j =>
+    refine Iff.trans ⟨fun g => g.2 j rfl, fun g => ⟨fun e => (by cases e), fun _ e => by cases e; exact g⟩⟩ ?_
+    cases kdOf v <;> simp [bigX, noOpX, rawAs, V.list, typeX] <;> split <;> simp_all
+def Times {β : Type} (v z : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (isObj v = true → On (w.ask "*" [v, z] s) y K) ∧ (¬isObj v = true →
+  ∀ r, TimesV v z s r → (∀ v, r = .ok v → K v s) ∧ ∀ e, r = .error e → y = (.error e, s))
+theorem times_iff {β : Type} {v z w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Times v z w s y K ↔ y = Then (timesM v z w s) k := by
+  unfold Times timesM; rw [ite_run, then_ite]; refine if_iff (on_iff h) ?_
+  rw [one_iff fun _ => timesV_iff]; cases timesV v z s with
+  | ok v => exact Iff.trans ⟨fun g => g.1 v rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩ (h _ _)
+  | error e => exact ⟨fun g => g.2 e rfl, fun g => ⟨fun _ q => (by cases q), fun _ q => by cases q; exact g⟩⟩
 /-- `d[:len(d) - (len(d) % fds.itemsize)]` -/
 def wholeM (d fds : V) : M V := match rawIn d with
   | none => raise badShape

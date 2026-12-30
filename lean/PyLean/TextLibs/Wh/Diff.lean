@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Wh.Start3
-import PyLean.TextLibs.Mf.Scan
+import PyLean.TextLibs.Mf.Report
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -40,6 +40,11 @@ def kopFind (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "safeHook", [s, n, c, l] => return Mf.safeHook (s, ⟨n, c, l, x 0⟩)
   | "determineParent", [s, c] => return Mf.determineParent (s, c, x 0)
   | "ensureFromlist", [s, m, l] => return Mf.ensureFromlist (s, m, l, x 0)
+  | "findAll", [s, m] => return Mf.findAll (s, m)
+  | "report", [s] => return Mf.report s
+  | "anyMaybe", [s] => return Mf.anyMaybe s
+  | "replacePaths", [s, c] => return Mf.replacePaths (← kindsOf j, s, c)
+  | "testM", _ => return Mf.testM ()
   | s, _ => throw s
 /-- site.py, the second half -/
 def kopStart (j : Json) (s : String) (args : List V) : Except String (M V) := do
@@ -165,7 +170,7 @@ def kopHead (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "guessM", [e] => return guessM e
   | "appUri", [e] => return appUri e
   | "reqUri", [e] => return reqUri (e, x 0)
-  | "shiftM", [e] => return shiftM e
+  | "shiftM", [e] => return shiftM (← kindsOf j, e)
   | "setupTest", [e] => return setupTest e
   | "hopM", [v] => return hopM (← kindsOf j, v)
   | "stub", l => return stub l

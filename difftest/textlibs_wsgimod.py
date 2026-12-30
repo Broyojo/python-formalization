@@ -93,6 +93,8 @@ def val(x):
         return {"d": {"d": [val(v) for v in x]}}
     if type(x) is BOX[tuple]:
         return [val(v) for v in x]
+    if type(x) is Asked:
+        return before(str.__str__(x))
     if type(x) is BOX[dict]:
         return before(dict(dict.items(x)))
     if type(x) in (BOX[bytes], BOX[bytearray]):
@@ -244,7 +246,7 @@ def compared(w, x):
 
 
 def held(w, k):
-    v = w.rng.choice(VALUES.get(k, ["x"])) if w.rng.random() < .9 else compared(w, odds(w)) if k in ("HTTPS", "wsgi.url_scheme", "SERVER_PORT") else (odds(w) if k != "PATH_INFO" or w.op != "shiftM" else w.rng.choice([None, 5, True, ("a",), (), known(["a"]), {}, b"a/", bytearray(b"/"), bytearray(), F.Flt(1.5)]))
+    v = w.rng.choice(VALUES.get(k, ["x"])) if w.rng.random() < .9 else compared(w, odds(w)) if k in ("HTTPS", "wsgi.url_scheme", "SERVER_PORT") else (odds(w) if k != "PATH_INFO" or w.op != "shiftM" else w.rng.choice([None, 5, True, ("a",), (), known(["a"]), {}, b"a/", bytearray(b"/"), bytearray(), F.Flt(1.5), *[F.L.K.Texts(w, w.rng.choice(["/a/b", "", "/", "a", "//a/", "/./é", "/."]))] * 9]))
     return w.keep.setdefault(k, v) if w.rng.random() < .9 else v
 
 
@@ -320,16 +322,32 @@ class Platform:
     """The module sys: its platform is read for each value that is decoded."""
 
     def __init__(self, w):
-        self.w, self.getfilesystemencoding = w, w.fn("sys.getfilesystemencoding", "utf-8")
+        self.w, self.getfilesystemencoding = w, w.fn("sys.getfilesystemencoding", lambda w: w.rng.choice(["utf-8", "utf-8", "ascii", "latin-1", "iso8859-1", "koi8-r", "euc_jp"]))
 
     @property
     def platform(self):
         return self.w.call("getattr", (M.Class(self.w, "sys"), "platform"), {}, lambda w: w.rng.choice(["win32"] * 8 + ["linux"] * 5 + ["darwin", "cygwin", "win", "win64", "", None, X(w), X(w)]))
 
 
+class Asked(str):
+    """A text whose encode() is a call of the outside for a codec that the model does not compute"""
+
+    def __new__(cls, w, t):
+        x = str.__new__(cls, t)
+        x.w = w
+        return x
+
+    def encode(self, enc="utf-8", errors="strict"):
+        if enc in ("utf-8", "ascii", "latin-1", "iso8859-1"):
+            return super().encode(enc, errors)
+        return self.w.call("str.encode", (self, enc, errors), {}, lambda w: w.rng.choice([X(w, {"decode": meth(some)})] * 9 + [None, 5]), [ValueError])
+
+
+
 def env_out(w):
     w.read = Deaf()
     texts = lambda w: "".join(w.rng.choice(["a", "é", "\u20ac", "\udce9", "\udcff", "\ud800", "\udc7f", "\udd00", "\xff", "\U0001f600"] if w.rng.random() < .7 else ["a", "é"]) for _ in range(w.rng.randrange(4)))
+    texts = lambda w, plain=texts: Asked(w, plain(w))
     items = lambda w: known([(w.rng.choice(["PATH_INFO", "HOME", "HTTP_X", "a", "é"]), texts(w)) for _ in range(w.rng.randrange(5))])
     soft = lambda w: w.rng.choice(["Microsoft-IIS/10", "microsoft-iis/", "Apache/2", "SimpleHTTP/0.6 Python/3.15", "simplehttp/0.6 python/2", "SimpleHTTP/0.6", "", "x", "python/3", "x apache/"])
     return Patch((H, "os", NS(environ=NS(items=w.fn("os.environ.items", items), get=w.fn("os.environ.get", soft)))), (H, "sys", Platform(w)),

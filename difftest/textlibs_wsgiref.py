@@ -50,9 +50,12 @@ class World(U.World):
         return self.named(x) if type(x) is list else x
 
     def call(self, name, args=(), kw={}, give=None, exc=None):
+        if self.op == "errorOut" and name == "sys.exc_info":
+            self.before = len(self.log)
         if self.op == "errorOut" and name == "()":
             for x in args:
-                self.named(x)
+                if isinstance(x, list) and id(x) not in U.NEW and id(x) not in self.mine:       # the copy is made before sys.exc_info() is called
+                    U.NEW[id(x)] = self.before, 0, x
         return super().call(name, args, kw, give, exc)
 
 
@@ -76,7 +79,7 @@ Env.__name__ = "AnObject"
 env = lambda w: Env(w, {"copy": meth(env), "update": meth(), "setdefault": meth()}) if w.rng.random() < .95 else w.rng.choice([None, 5, "x"])
 size = lambda w: w.rng.choice([0, 0, 5, 7, True, 10 ** 4300, -1, None, "x", flt(w, 2.5), flt(w, 1e300), X(w), X(w)])
 results = lambda w: w.rng.choice([U.lis(w, b"a"), U.lis(w), U.lis(w, b"a", b"b"), (b"a",), (), "a", "ab", None, 5, True, *[X(w, {"close": meth()})] * 6])
-heads = lambda w: w.rng.choice([U.lis(w, ("Content-Type", "text/plain")), U.lis(w), U.lis(w, 1, 2), (("a", "b"),), (), "ab", "", b"ab", None, 5, X(w), X(w)])
+heads = lambda w: w.rng.choice([U.lis(w, ("Content-Type", "text/plain")), U.lis(w), U.lis(w, 1, 2), (("a", "b"),), (), "ab", "", b"ab", None, 5, X(w), X(w), {}, {"a": "b"}, bytearray(b"ab"), bytearray(), F.Flt(1.5), True])
 
 
 def headers(w):

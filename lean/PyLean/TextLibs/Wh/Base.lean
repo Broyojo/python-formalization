@@ -219,6 +219,19 @@ theorem itemAt_iff {β : Type} {v i w s} {y : R β} {K} {k : V → S → R β} (
   | some l =>
     refine Iff.trans ⟨fun g => g.1 l rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun e => by cases e⟩⟩ ?_
     rw [opt_two]; dsimp only; cases l[i]? with | some x => exact h _ _ | none => exact Iff.rfl
+/-- `v[sl]` for a slice sl that gives f of the members: an object is asked. -/
+def cutM (v : V) (sl : String) (f : ∀ α : Type, List α → List α) : M V := if isObj v = true then call "[]" [v, cls sl] else match kdOf v with
+  | .str t => return .str (f _ t)
+  | .raw t => return .dict (V.list [.meth (kindName v), .str (f _ t)])
+  | .tup l => return V.list (f _ l)
+  | .lst l => newM 0 (V.list (f _ l))
+  | _ => if kindName v = cs "dict" then raise (builtinX "KeyError" ["LookupError"] (cs sl)) else raise (typeX (cs "'" ++ (kindName v ++ cs "' object is not subscriptable")))
+def Cut {β : Type} (v : V) (sl : String) (f : ∀ α : Type, List α → List α) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (isObj v = true → On (w.ask "[]" [v, .meth (cs sl)] s) y K) ∧ (¬isObj v = true →
+  (∀ t, kdOf v = .str t → K (.str (f _ t)) s) ∧ (∀ t, kdOf v = .raw t → K (.dict (V.list [.meth (kindName v), .str (f _ t)])) s) ∧ (∀ l, kdOf v = .tup l → K (V.list (f _ l)) s) ∧ (∀ l, kdOf v = .lst l → K (newV s 0 (V.list (f _ l))) s) ∧
+  ((∀ t, kdOf v ≠ .str t) → (∀ t, kdOf v ≠ .raw t) → (∀ l, kdOf v ≠ .tup l) → (∀ l, kdOf v ≠ .lst l) → (kindName v = cs "dict" → y = (.error (builtinX "KeyError" ["LookupError"] (cs sl)), s)) ∧ (¬kindName v = cs "dict" → y = (.error (typeX (cs "'" ++ (kindName v ++ cs "' object is not subscriptable"))), s))))
+theorem cut_iff {β : Type} {v sl f w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Cut v sl f w s y K ↔ y = Then (cutM v sl f w s) k := by
+  unfold Cut cutM; rw [ite_run, then_ite]; refine if_iff (on_iff h) ?_
+  cases kdOf v <;> simp [pure_run, then_ok, newM_run, h, ite_run, raise_run, then_ite, then_error] <;> exact if_iff Iff.rfl Iff.rfl
 /-- `log_exception` (:369-383) -/
 def logM (a : V × V) : M V := do
   let _ ← call "import" [st "traceback"]; let e ← meth a.1 "get_stderr"
@@ -237,33 +250,12 @@ def HandleAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "log_except
 theorem handle_iff {o w s y} : HandleAt o w s y ↔ y = handleM o w s := by
   unfold HandleAt handleM; simp only [bind_run, ite_run]
   exact readP_iff fun _ _ => on_iff fun _ _ => called_iff fun _ _ => readP_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl (readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => called_iff fun _ _ => put_iff fun _ _ => meth_iff fun _ _ => Iff.rfl)
-def frozen (h : V) : Prop := isTuple h = true ∨ (∃ t, h = .str t) ∨ ∃ t, h = bytesV t
-/-- `start_response(status, h, sys.exc_info())`, and the list with error_body -/
-def answers (a : V × V × V) (c h : V) : M V := do let _ ← callV a.2.2 [c, h, ← call "sys.exc_info"]; let b ← readP a.1 "error_body"; newM 0 (V.list [b])
-def Answers (a : V × V × V) (c h : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "sys.exc_info" [] s) y fun e s => Called a.2.2 [c, h, e] [] w s y fun _ s => ReadP a.1 "error_body" w s y fun b s => y = (.ok (newV s 0 (V.list [b])), s)
-theorem answers_iff {a c h w s y} : Answers a c h w s y ↔ y = answers a c h w s := by unfold Answers answers; simp only [bind_run]; exact on_iff fun _ _ => called_iff fun _ _ => readP_iff fun _ _ => Iff.rfl
-def isFrozen (h : V) : Bool := isTuple h || (match h with | .str _ => true | _ => false) || (bytesIn h).isSome
-theorem frozen_iff {h : V} : frozen h ↔ isFrozen h = true := by
-  unfold frozen isFrozen
-  have b : (∃ t, h = bytesV t) ↔ (bytesIn h).isSome = true := by rw [Option.isSome_iff_exists]; exact exists_congr fun _ => bytesIn_some.symm
-  rw [b]; cases h <;> simp
-/-- `error_output` (:393-407): `error_headers[:]` is a new list for a list, and a tuple, a text or bytes stay what they are; it is named by the moment after sys.exc_info(). -/
+/-- `error_output` (:393-407): the copy `error_headers[:]` is made before sys.exc_info() is called. -/
 def errorOut (a : V × V × V) : M V := do
-  let c ← readP a.1 "error_status"; let h ← readP a.1 "error_headers"
-  match listIn h with
-  | some l => do let e ← call "sys.exc_info"; let h ← newM 0 (V.list l); let _ ← callV a.2.2 [c, h, e]; let b ← readP a.1 "error_body"; newM 0 (V.list [b])
-  | none =>
-    if isFrozen h = true then answers a c h
-    else if isObj h = true then do let h ← call "[]" [h, cls "slice(None, None, None)"]; answers a c h
-    else if plain h = true then raise (typeX (cs "'" ++ (typeName h ++ cs "' object is not subscriptable"))) else raise badShape
-def ErrorOutAt (a : V × V × V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "error_status" w s y fun c s => ReadP a.1 "error_headers" w s y fun h s =>
-  (∀ l, listIn h = some l → On (w.ask "sys.exc_info" [] s) y fun e s => Called a.2.2 [c, newV s 0 (V.list l), e] [] w s y fun _ s => ReadP a.1 "error_body" w s y fun b s => y = (.ok (newV s 0 (V.list [b])), s)) ∧
-  (listIn h = none → (frozen h → Answers a c h w s y) ∧ (¬frozen h → (isObj h = true → On (w.ask "[]" [h, .meth (cs "slice(None, None, None)")] s) y fun h s => Answers a c h w s y) ∧
-    (¬isObj h = true → (plain h = true → y = (.error (typeX (cs "'" ++ (typeName h ++ cs "' object is not subscriptable"))), s)) ∧ (¬plain h = true → y = (.error badShape, s)))))
+  let c ← readP a.1 "error_status"; let h ← cutM (← readP a.1 "error_headers") "slice(None, None, None)" fun _ l => l
+  let _ ← callV a.2.2 [c, h, ← call "sys.exc_info"]; let b ← readP a.1 "error_body"; newM 0 (V.list [b])
+def ErrorOutAt (a : V × V × V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "error_status" w s y fun c s => ReadP a.1 "error_headers" w s y fun h s => Cut h "slice(None, None, None)" (fun _ l => l) w s y fun h s =>
+  On (w.ask "sys.exc_info" [] s) y fun e s => Called a.2.2 [c, h, e] [] w s y fun _ s => ReadP a.1 "error_body" w s y fun b s => y = (.ok (newV s 0 (V.list [b])), s)
 theorem errorOut_iff {a w s y} : ErrorOutAt a w s y ↔ y = errorOut a w s := by
-  unfold ErrorOutAt errorOut; simp only [bind_run]
-  refine readP_iff fun c _ => readP_iff fun h _ => ?_
-  rw [opt_two]; cases listIn h with
-  | some l => dsimp only; simp only [bind_run, newM_run, then_ok]; exact on_iff fun _ _ => called_iff fun _ _ => readP_iff fun _ _ => Iff.rfl
-  | none => dsimp only; rw [frozen_iff]; simp only [ite_run, bind_run]; exact if_iff answers_iff (if_iff (on_iff fun _ _ => answers_iff) (if_iff Iff.rfl Iff.rfl))
+  unfold ErrorOutAt errorOut; simp only [bind_run]; exact readP_iff fun _ _ => readP_iff fun _ _ => cut_iff fun _ _ => on_iff fun _ _ => called_iff fun _ _ => readP_iff fun _ _ => Iff.rfl
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh

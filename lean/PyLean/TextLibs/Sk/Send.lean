@@ -26,8 +26,8 @@ theorem settle_iff {σ : Type} {F : S → (S → Prop) → Prop} {f : M V} {v : 
 def nextBlock (c : Int) (total block : Int) : Int := if c = 0 then block else if c - total ≤ block then c - total else block
 def Block (c total block b : Int) : Prop := (c = 0 → b = block) ∧ (¬c = 0 → (c - total ≤ block → b = c - total) ∧ (¬c - total ≤ block → b = block))
 theorem block_iff {c t b u} : Block c t b u ↔ u = nextBlock c t b := by unfold Block nextBlock; by_cases h : c = 0 <;> by_cases g : c - t ≤ b <;> simp [h, g]
-/-- count is None or an int; None counts as 0, which is no limit either. -/
-def countOf (v : V) : Option Int := if v = .none then some 0 else numOf v
+/-- count is None, an int or an instance of a plain subclass of int (IntEnum), which counts as its number; None counts as 0, which is no limit either. -/
+def countOf (k : Kinds) (v : V) : Option Int := if v = .none then some 0 else numOf (k.see v)
 structure SendArgs where
   self : V
   file : V
@@ -46,27 +46,27 @@ deriving DecidableEq
 def viewV (t : T) : V := .dict (V.list [.meth (cs "memoryview"), .str t])
 def noBlockX : X := valueX (cs "non-blocking sockets are not supported")
 /-- The last steps before the loop: file.read and self.send are looked up once. -/
-def begins (a : SendArgs) (count : V) : M (Option Going ⊕ V) := match countOf count with
+def begins (k : Kinds) (a : SendArgs) (count : V) : M (Option Going ⊕ V) := match countOf k count with
   | none => raise badShape
   | some c => do let r ← readP a.file "read"; let g ← readP a.self "send"; return .inl (some { read := r, send := g, block := if c = 0 then 8192 else min c 8192 })
-def BeginsAt (a : SendArgs) (count : V) (w : World) (r : R (Option Going ⊕ V)) (s : S) : Prop := (countOf count = none → r = (.error badShape, s)) ∧ ∀ c, countOf count = some c → ReadP a.file "read" w s r fun f s => ReadP a.self "send" w s r fun g s =>
+def BeginsAt (k : Kinds) (a : SendArgs) (count : V) (w : World) (r : R (Option Going ⊕ V)) (s : S) : Prop := (countOf k count = none → r = (.error badShape, s)) ∧ ∀ c, countOf k count = some c → ReadP a.file "read" w s r fun f s => ReadP a.self "send" w s r fun g s =>
   ∀ b : Int, (c = 0 → b = 8192) ∧ (¬c = 0 → b = min c 8192) → r = (.ok (.inl (some { read := f, send := g, block := b, total := 0, data := none })), s)
 theorem opt_one {α : Type} {o : Option α} {A : Prop} {B : α → Prop} : ((o = none → A) ∧ ∀ a, o = some a → B a) ↔ (match o with | none => A | some a => B a) := by cases o <;> simp
-theorem begins_iff {a c w r s} : BeginsAt a c w r s ↔ r = begins a c w s := by
-  unfold BeginsAt begins; rw [opt_one]; cases countOf c with
+theorem begins_iff {k a c w r s} : BeginsAt k a c w r s ↔ r = begins k a c w s := by
+  unfold BeginsAt begins; rw [opt_one]; cases countOf k c with
   | none => exact Iff.rfl
   | some c =>
     dsimp only; simp only [bind_run]; refine readP_iff fun f _ => readP_iff fun g s => ?_
     exact one_iff (P := fun b => b = if c = 0 then 8192 else min c 8192) (Q := fun b => r = (.ok (.inl (some { read := f, send := g, block := b, total := 0, data := none })), s)) (fun _ => Iff.rfl) |> fun h => (forall_congr' fun b => imp_congr pick_iff Iff.rfl).trans h
-def useStart (P : Plat) (a : SendArgs) : M (Option Going ⊕ V) := do
+def useStart (P : Plat) (k : Kinds) (a : SendArgs) : M (Option Going ⊕ V) := do
   let offset := dflt a.offset (.int 0); let count := dflt a.count .none
   let _ ← meth a.self "_check_sendfile_params" [a.file, offset, count]
   if (← eqP P (← meth a.self "gettimeout") (.int 0)) = true then raise noBlockX
-  else if (← truthM offset) = true then do let _ ← meth a.file "seek" [offset]; begins a count else begins a count
-def UseStart (P : Plat) (a : SendArgs) (w : World) (s : S) (r : R (Option Going ⊕ V)) : Prop := ∀ offset, Arg a.offset (.int 0) offset → ∀ count, Arg a.count .none count →
+  else if (← truthM offset) = true then do let _ ← meth a.file "seek" [offset]; begins k a count else begins k a count
+def UseStart (P : Plat) (k : Kinds) (a : SendArgs) (w : World) (s : S) (r : R (Option Going ⊕ V)) : Prop := ∀ offset, Arg a.offset (.int 0) offset → ∀ count, Arg a.count .none count →
   Meth a.self "_check_sendfile_params" [a.file, offset, count] w s r fun _ s => Meth a.self "gettimeout" [] w s r fun t s => EqP P t (.int 0) w s r fun b s => (b = true → r = (.error (valueX (cs "non-blocking sockets are not supported")), s)) ∧ (¬b = true →
-    Truth offset w s r fun b s => (b = true → Meth a.file "seek" [offset] w s r fun _ s => BeginsAt a count w r s) ∧ (¬b = true → BeginsAt a count w r s))
-theorem useStart_iff {P a w s r} : UseStart P a w s r ↔ r = useStart P a w s := by
+    Truth offset w s r fun b s => (b = true → Meth a.file "seek" [offset] w s r fun _ s => BeginsAt k a count w r s) ∧ (¬b = true → BeginsAt k a count w r s))
+theorem useStart_iff {P k a w s r} : UseStart P k a w s r ↔ r = useStart P k a w s := by
   unfold UseStart useStart; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; simp only [bind_run, ite_run]
   exact meth_iff fun _ _ => meth_iff fun _ _ => eqP_iff fun _ _ => if_iff Iff.rfl (truth_iff fun _ _ => if_iff (meth_iff fun _ _ => begins_iff) begins_iff)
 def noViewX (k : Kinds) (v : V) : X := typeX (cs "memoryview: a bytes-like object is required, not '" ++ (cut200 (k.of v) ++ cs "'"))
@@ -102,11 +102,11 @@ theorem useEnd_iff {β : Type} {f o t w} {y : R β} (s K) (k : S → R β) (h : 
   unfold UseEnd useEnd; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
   exact if_iff (has_iff fun _ _ => if_iff (readP_iff fun _ _ => plusAt_iff fun _ _ => called_iff fun _ _ => h _) (h _)) (h _)
 def useStep (P : Plat) (k : Kinds) (a : SendArgs) : Option Going → M (Option Going ⊕ V)
-  | none => useStart P a
-  | some g => settle (useEnd a.file (dflt a.offset (.int 0)) g.total) (.int g.total) (do match ← useTurn k ((countOf (dflt a.count .none)).getD 0) g with | none => return none | some g => return some (some g))
+  | none => useStart P k a
+  | some g => settle (useEnd a.file (dflt a.offset (.int 0)) g.total) (.int g.total) (do match ← useTurn k ((countOf k (dflt a.count .none)).getD 0) g with | none => return none | some g => return some (some g))
 def UseAt (P : Plat) (k : Kinds) (a : SendArgs) (w : World) : Option Going → S → R (Option Going ⊕ V) → Prop
-  | none, s, r => UseStart P a w s r
-  | some g, s, r => ∀ offset, Arg a.offset (.int 0) offset → ∀ count, Arg a.count .none count → ∀ c, c = (countOf count).getD 0 → Settle (UseEnd a.file offset g.total w r) (.int g.total)
+  | none, s, r => UseStart P k a w s r
+  | some g, s, r => ∀ offset, Arg a.offset (.int 0) offset → ∀ count, Arg a.count .none count → ∀ c, c = (countOf k count).getD 0 → Settle (UseEnd a.file offset g.total w r) (.int g.total)
       (fun x => ∀ z, UseTurn k c g w s z → (∀ e s, z = (.error e, s) → x = (.error e, s)) ∧ (∀ s, z = (.ok none, s) → x = (.ok none, s)) ∧ ∀ g s, z = (.ok (some g), s) → x = (.ok (some (some g)), s)) r
 theorem useStep_iff {P k a} : ∀ w g s r, UseAt P k a w g s r ↔ r = useStep P k a g w s
   | _, none, _, _ => useStart_iff
@@ -154,20 +154,20 @@ theorem watch_iff {a m q n t b w r l s} : Watch (dflt a.offset (.int 0)) m q n t
 def firstBlock (c z : Int) : Int := min (if c = 0 then z else c) (2 ^ 30)
 theorem first_iff {c z b : Int} : ((c = 0 → b = min z 1073741824) ∧ (¬c = 0 → b = min c 1073741824)) ↔ b = firstBlock c z := by unfold firstBlock; by_cases h : c = 0 <;> simp [h]
 /-- What stands behind the look at the file: n is its descriptor, size what os.fstat() says and m the module selectors. -/
-def zeroReady (P : Plat) (a : ZeroArgs) (m sockno n size : V) : M (Option Zero ⊕ V) := do
-  match countOf (dflt a.count .none), numOf size with
+def zeroReady (P : Plat) (k : Kinds) (a : ZeroArgs) (m sockno n size : V) : M (Option Zero ⊕ V) := do
+  match countOf k (dflt a.count .none), numOf size with
   | some c, some z => do
     let t ← meth a.self "gettimeout"
     if (← eqP P t (.int 0)) = true then raise noBlockX
     else if (← hasM m "PollSelector") = true then do watch a m sockno n t (← meth m "PollSelector") (firstBlock c z) else do watch a m sockno n t (← meth m "SelectSelector") (firstBlock c z)
   | _, _ => raise badShape
-def ZeroReady (P : Plat) (offset count self m sockno n size : V) (w : World) (s : S) (r : R (Option Zero ⊕ V)) : Prop :=
-  (∀ c z, countOf count = some c → numOf size = some z → ∀ b, (c = 0 → b = min z 1073741824) ∧ (¬c = 0 → b = min c 1073741824) →
+def ZeroReady (P : Plat) (k : Kinds) (offset count self m sockno n size : V) (w : World) (s : S) (r : R (Option Zero ⊕ V)) : Prop :=
+  (∀ c z, countOf k count = some c → numOf size = some z → ∀ b, (c = 0 → b = min z 1073741824) ∧ (¬c = 0 → b = min c 1073741824) →
     Meth self "gettimeout" [] w s r fun t s => EqP P t (.int 0) w s r fun e s => (e = true → r = (.error (valueX (cs "non-blocking sockets are not supported")), s)) ∧ (¬e = true →
       Ut.Has m "PollSelector" w s r fun h s => (h = true → Meth m "PollSelector" [] w s r (Watch offset m sockno n t b w r)) ∧ (¬h = true → Meth m "SelectSelector" [] w s r (Watch offset m sockno n t b w r)))) ∧
-  (countOf count = none ∨ numOf size = none → r = (.error badShape, s))
-theorem zeroReady_iff {P a m q n z w s r} : ZeroReady P (dflt a.offset (.int 0)) (dflt a.count .none) a.self m q n z w s r ↔ r = zeroReady P a m q n z w s := by
-  unfold ZeroReady zeroReady; cases countOf (dflt a.count .none) with
+  (countOf k count = none ∨ numOf size = none → r = (.error badShape, s))
+theorem zeroReady_iff {P k a m q n z w s r} : ZeroReady P k (dflt a.offset (.int 0)) (dflt a.count .none) a.self m q n z w s r ↔ r = zeroReady P k a m q n z w s := by
+  unfold ZeroReady zeroReady; cases countOf k (dflt a.count .none) with
   | none => exact ⟨fun g => g.2 (.inl rfl), fun g => ⟨fun _ _ e => (by cases e), fun _ => g⟩⟩
   | some c => cases numOf z with
     | none => exact ⟨fun g => g.2 (.inr rfl), fun g => ⟨fun _ _ _ e => (by cases e), fun _ => g⟩⟩
@@ -175,7 +175,7 @@ theorem zeroReady_iff {P a m q n z w s r} : ZeroReady P (dflt a.offset (.int 0))
       refine Iff.trans ⟨fun g => g.1 c i rfl rfl, fun g => ⟨fun _ _ a b => (by cases a; cases b; exact g), fun e => by rcases e with e | e <;> cases e⟩⟩ ?_
       rw [one_iff fun _ => first_iff]; dsimp only; simp only [bind_run, ite_run]
       exact meth_iff fun _ _ => eqP_iff fun _ _ => if_iff Iff.rfl (has_iff fun _ _ => if_iff (meth_iff fun _ _ => watch_iff) (meth_iff fun _ _ => watch_iff))
-def zeroStart (P : Plat) (a : ZeroArgs) : M (Option Zero ⊕ V) := do
+def zeroStart (P : Plat) (k : Kinds) (a : ZeroArgs) : M (Option Zero ⊕ V) := do
   let m ← call "import" [st "selectors"]
   let _ ← meth a.self "_check_sendfile_params" [a.file, dflt a.offset (.int 0), dflt a.count .none]
   let q ← meth a.self "fileno"
@@ -183,13 +183,13 @@ def zeroStart (P : Plat) (a : ZeroArgs) : M (Option Zero ⊕ V) := do
   | .inl e => give a.giveUp e
   | .inr n => do match ← tryE (do readP (← call "os.fstat" [n]) "st_size") ["OSError"] with
     | .inl e => give a.giveUp e
-    | .inr z => do if (← truthM z) = true then zeroReady P a m q n z else return .inr (.int 0)
-def ZeroStart (P : Plat) (a : ZeroArgs) (w : World) (s : S) (r : R (Option Zero ⊕ V)) : Prop := ∀ offset, Arg a.offset (.int 0) offset → ∀ count, Arg a.count .none count →
+    | .inr z => do if (← truthM z) = true then zeroReady P k a m q n z else return .inr (.int 0)
+def ZeroStart (P : Plat) (k : Kinds) (a : ZeroArgs) (w : World) (s : S) (r : R (Option Zero ⊕ V)) : Prop := ∀ offset, Arg a.offset (.int 0) offset → ∀ count, Arg a.count .none count →
   On (w.ask "import" [.str (cs "selectors")] s) r fun m s => Meth a.self "_check_sendfile_params" [a.file, offset, count] w s r fun _ s => Meth a.self "fileno" [] w s r fun q s =>
   Attempt (fun x => Meth a.file "fileno" [] w s x fun v s => x = (.ok v, s)) ["AttributeError", "UnsupportedOperation"] r (fun e s => GiveUp a.giveUp e w s r) fun n s =>
   Attempt (fun x => On (w.ask "os.fstat" [n] s) x fun v s => ReadP v "st_size" w s x fun z s => x = (.ok z, s)) ["OSError"] r (fun e s => GiveUp a.giveUp e w s r) fun z s =>
-  Truth z w s r fun b s => (b = true → ZeroReady P offset count a.self m q n z w s r) ∧ (¬b = true → r = (.ok (.inr (.int 0)), s))
-theorem zeroStart_iff {P a w s r} : ZeroStart P a w s r ↔ r = zeroStart P a w s := by
+  Truth z w s r fun b s => (b = true → ZeroReady P k offset count a.self m q n z w s r) ∧ (¬b = true → r = (.ok (.inr (.int 0)), s))
+theorem zeroStart_iff {P k a w s r} : ZeroStart P k a w s r ↔ r = zeroStart P k a w s := by
   unfold ZeroStart zeroStart; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; simp only [bind_run, ite_run, tryE_run]
   exact on_iff fun _ _ => meth_iff fun _ _ => meth_iff fun _ _ => attempt_iff (fun _ => meth_last) (fun _ _ => giveUp_iff) fun _ _ =>
     attempt_iff (fun _ => on_iff fun _ _ => (readP_iff fun _ _ => Iff.rfl).trans (by rw [then_pure])) (fun _ _ => giveUp_iff) fun _ _ => truth_iff fun _ _ => if_iff zeroReady_iff Iff.rfl
@@ -225,14 +225,14 @@ def ZeroEnd {β : Type} (file offset : V) (total : Int) (w : World) (y : R β) (
 theorem zeroEnd_iff {β : Type} {f o t w} {y : R β} (s K) (k : S → R β) (h : ∀ s, K s ↔ y = k s) : ZeroEnd f o t w y s K ↔ y = Then (zeroEnd f o t w s) fun _ s => k s := by
   unfold ZeroEnd zeroEnd; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
   exact if_iff (has_iff fun _ _ => if_iff (meth_iff fun _ _ => h _) (h _)) (h _)
-def zeroStep (P : Plat) (a : ZeroArgs) : Option Zero → M (Option Zero ⊕ V)
-  | none => zeroStart P a
-  | some g => settle (zeroEnd a.file g.offset g.total) (.int g.total) (do match ← zeroTurn a ((countOf (dflt a.count .none)).getD 0) g with | none => return none | some g => return some (some g))
-def ZeroAt (P : Plat) (a : ZeroArgs) (w : World) : Option Zero → S → R (Option Zero ⊕ V) → Prop
-  | none, s, r => ZeroStart P a w s r
-  | some g, s, r => ∀ count, Arg a.count .none count → ∀ c, c = (countOf count).getD 0 → Settle (ZeroEnd a.file g.offset g.total w r) (.int g.total)
+def zeroStep (P : Plat) (k : Kinds) (a : ZeroArgs) : Option Zero → M (Option Zero ⊕ V)
+  | none => zeroStart P k a
+  | some g => settle (zeroEnd a.file g.offset g.total) (.int g.total) (do match ← zeroTurn a ((countOf k (dflt a.count .none)).getD 0) g with | none => return none | some g => return some (some g))
+def ZeroAt (P : Plat) (k : Kinds) (a : ZeroArgs) (w : World) : Option Zero → S → R (Option Zero ⊕ V) → Prop
+  | none, s, r => ZeroStart P k a w s r
+  | some g, s, r => ∀ count, Arg a.count .none count → ∀ c, c = (countOf k count).getD 0 → Settle (ZeroEnd a.file g.offset g.total w r) (.int g.total)
       (fun x => ∀ z, ZeroTurn a c g w s z → (∀ e s, z = (.error e, s) → x = (.error e, s)) ∧ (∀ s, z = (.ok none, s) → x = (.ok none, s)) ∧ ∀ g s, z = (.ok (some g), s) → x = (.ok (some (some g)), s)) r
-theorem zeroStep_iff {P a} : ∀ w g s r, ZeroAt P a w g s r ↔ r = zeroStep P a g w s
+theorem zeroStep_iff {P k a} : ∀ w g s r, ZeroAt P k a w g s r ↔ r = zeroStep P k a g w s
   | _, none, _, _ => zeroStart_iff
   | w, some g, s, r => by
     unfold ZeroAt zeroStep; dsimp only; rw [one_iff fun _ => arg_iff, one_iff fun _ => Iff.rfl]
@@ -242,5 +242,5 @@ theorem zeroStep_iff {P a} : ∀ w g s r, ZeroAt P a w g s r ↔ r = zeroStep P 
     · exact ⟨fun l => l.2.1 _ rfl, fun l => ⟨fun _ _ q => (by cases q), fun _ q => (by cases q; exact l), fun _ _ q => by cases q⟩⟩
     · exact ⟨fun l => l.2.2 _ _ rfl, fun l => ⟨fun _ _ q => (by cases q), fun _ q => (by cases q), fun _ _ q => by cases q; exact l⟩⟩
 /-- `_sendfile_zerocopy` with a bound for the number of its turns -/
-def zeroCopy (a : Plat × ZeroArgs) (n : Nat) : World → S → Option (R V) := loopM (zeroStep a.1 a.2) n none
+def zeroCopy (a : Plat × Kinds × ZeroArgs) (n : Nat) : World → S → Option (R V) := loopM (zeroStep a.1 a.2.1 a.2.2) n none
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk

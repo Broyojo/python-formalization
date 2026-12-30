@@ -185,19 +185,6 @@ def KeysAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_headers" w 
 def ValuesAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_headers" w s y fun h s => Iter h w s y fun l s => Tm.EachAt (fun x s K => UnpackTwo x w s y fun _ v s => K v s) l s fun r s => y = (.ok (newV s 0 (V.list r)), s)
 theorem keys_iff {o w s y} : KeysAt o w s y ↔ y = column (·.1) o w s := by unfold KeysAt column; simp only [bind_run]; exact readP_iff fun _ _ => iter_iff fun _ _ => Tm.each_iff (fun _ _ _ _ h => by rw [bind_run, then_then]; exact unpackTwo_iff fun _ _ _ => h _ _) fun _ _ => Iff.rfl
 theorem values_iff {o w s y} : ValuesAt o w s y ↔ y = column (·.2) o w s := by unfold ValuesAt column; simp only [bind_run]; exact readP_iff fun _ _ => iter_iff fun _ _ => Tm.each_iff (fun _ _ _ _ h => by rw [bind_run, then_then]; exact unpackTwo_iff fun _ _ _ => h _ _) fun _ _ => Iff.rfl
-/-- `v[sl]` for a slice sl that gives f of the members: an object is asked. -/
-def cutM (v : V) (sl : String) (f : ∀ α : Type, List α → List α) : M V := if isObj v = true then call "[]" [v, cls sl] else match kdOf v with
-  | .str t => return .str (f _ t)
-  | .raw t => return .dict (V.list [.meth (kindName v), .str (f _ t)])
-  | .tup l => return V.list (f _ l)
-  | .lst l => newM 0 (V.list (f _ l))
-  | _ => if kindName v = cs "dict" then raise (builtinX "KeyError" ["LookupError"] (cs sl)) else raise (typeX (cs "'" ++ (kindName v ++ cs "' object is not subscriptable")))
-def Cut {β : Type} (v : V) (sl : String) (f : ∀ α : Type, List α → List α) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (isObj v = true → On (w.ask "[]" [v, .meth (cs sl)] s) y K) ∧ (¬isObj v = true →
-  (∀ t, kdOf v = .str t → K (.str (f _ t)) s) ∧ (∀ t, kdOf v = .raw t → K (.dict (V.list [.meth (kindName v), .str (f _ t)])) s) ∧ (∀ l, kdOf v = .tup l → K (V.list (f _ l)) s) ∧ (∀ l, kdOf v = .lst l → K (newV s 0 (V.list (f _ l))) s) ∧
-  ((∀ t, kdOf v ≠ .str t) → (∀ t, kdOf v ≠ .raw t) → (∀ l, kdOf v ≠ .tup l) → (∀ l, kdOf v ≠ .lst l) → (kindName v = cs "dict" → y = (.error (builtinX "KeyError" ["LookupError"] (cs sl)), s)) ∧ (¬kindName v = cs "dict" → y = (.error (typeX (cs "'" ++ (kindName v ++ cs "' object is not subscriptable"))), s))))
-theorem cut_iff {β : Type} {v sl f w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : Cut v sl f w s y K ↔ y = Then (cutM v sl f w s) k := by
-  unfold Cut cutM; rw [ite_run, then_ite]; refine if_iff (on_iff h) ?_
-  cases kdOf v <;> simp [pure_run, then_ok, newM_run, h, ite_run, raise_run, then_ite, then_error] <;> exact if_iff Iff.rfl Iff.rfl
 /-- `self._headers[:]`: a new list for a list; a tuple, a text or bytes is itself. -/
 def itemsM (o : V) : M V := do cutM (← readP o "_headers") "slice(None, None, None)" fun _ l => l
 def ItemsAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_headers" w s y fun h s => Cut h "slice(None, None, None)" (fun _ l => l) w s y fun v s => y = (.ok v, s)

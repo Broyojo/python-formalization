@@ -219,7 +219,7 @@ def CallAll {β : Type} (w : World) (y : R β) : List String → S → (S → Pr
 theorem callAll_iff {β : Type} {w} {y : R β} {K} {k : Unit → S → R β} (h : ∀ s, K s ↔ y = k () s) : ∀ {l s}, CallAll w y l s K ↔ y = Then (callAll l w s) k
   | [], _ => h _
   | _ :: _, _ => by unfold CallAll callAll; rw [bind_run, then_then]; exact on_iff fun _ _ => callAll_iff h
-/-- From the user's site-packages on (:1084-1097) -/
+/-- From the user's site-packages on (:1083-1097) -/
 def mainRest (o : V) : M V := do
   let _ ← meth o "addusersitepackages"; let _ ← meth o "addsitepackages"; let _ ← meth o "process"; callAll ["setquit", "setcopyright", "sethelper"]
   (if (← truthM (← readP (← readP sysV "flags") "isolated")) = true then return () else callAll ["enablerlcompleter"])

@@ -61,4 +61,9 @@ theorem ensureFromlist_wrong4 : ¬EnsureFromlistL (fun a => giving "ensure_froml
 theorem ensureFromlist_wrong5 : ¬EnsureFromlistL (fun a => giving "import_module" (fun l => l.take 1 ++ (l.take 1 ++ l.drop 2)) (ensureFromlist a)) := wr ensureFromlist_iff (me1, .obj 4, listV [st "b"], none) efW (by decide +kernel)
 /-- Only the first name of the list is looked at. -/
 theorem ensureFromlist_wrong6 : ¬EnsureFromlistL (fun a => do ensureFromlist (a.1, a.2.1, listV ((← iterM a.2.2.1).take 1), a.2.2.2)) := wr ensureFromlist_iff (me1, .obj 4, listV [st "b", st "c"], none) efW (by decide +kernel)
+/-- None has no attribute: __doc__ is imported; or an int has only what every object has. -/
+theorem ensureFromlist_wrong7 : ¬EnsureFromlistL (fun a => if a.2.1 = .none then raise (noAttrOf .none "__name__") else ensureFromlist a) := wr ensureFromlist_iff (me1, .none, listV [st "__doc__"], none) efW (by decide +kernel)
+theorem ensureFromlist_wrong8 : ¬EnsureFromlistL (fun a => if a.2.1 = .int 5 then raise (noAttrOf (.int 5) "__name__") else ensureFromlist a) := wr ensureFromlist_iff (me1, .int 5, listV [st "real"], none) efW (by decide +kernel)
+/-- None has each name that is asked for. -/
+theorem ensureFromlist_wrong9 : ¬EnsureFromlistL (fun a => if a.2.1 = .none then return .none else ensureFromlist a) := wr ensureFromlist_iff (me1, .none, listV [st "b"], none) efW (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf

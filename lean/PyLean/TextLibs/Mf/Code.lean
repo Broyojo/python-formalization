@@ -7,7 +7,7 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf
 open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
 
-/-! ### _find_module (:45-97); the kinds of :15-22 are 1 for a source, 2 for compiled code, 3 for an extension, 5 for a package, 6 for a built-in and 7 for a frozen module, 0 for nothing -/
+/-! ### _find_module (:45-97); the kinds of :13-19 are 1 for a source, 2 for compiled code, 3 for an extension, 5 for a package, 6 for a built-in and 7 for a frozen module, 0 for nothing -/
 /-- `a, b, ("", "", k)` -/
 def kindOf (a b : V) (k : Int) : V := V.list [a, b, V.list [.str [], .str [], .int k]]
 def mach (n : String) : V := cls ("importlib.machinery." ++ n)

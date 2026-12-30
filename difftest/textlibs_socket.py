@@ -126,7 +126,7 @@ def val(x):
         return {"d": [{"m": "memoryview"}, before(bytes(x).decode("latin-1"))]}
     if type(x) is NAMED[tuple]:
         return [val(v) for v in x]
-    if type(x) is Own:
+    if type(x) in (Own, Num):
         return {"o": x.n}
     if type(x) is Const:
         return {"m": x.name}
@@ -348,7 +348,7 @@ def of_nets(name, f, *fixed, **k):
 
 item = lambda w: w.rng.choice([(1, 1, w.rng.choice([b"", b"abcd", b"abcdefg", bytearray(b"abcde"), b"\0" * 16]))] * 9 + [(1, 2, b"abcd"), (0, 1, b"abcd"), (X(w), X(w), b"abcd"), (1.0, True, b"abcdef"), (1, 2), (1, 2, 3, 4), None])
 of_nets("recvFds", I.recv_fds, lambda w: X(w, {"recvmsg": meth(lambda w: w.rng.choice([(w.some(), U.lis(w, *(item(w) for _ in range(w.rng.randrange(4)))), w.some(), w.some())] * 9 + [(1, None, 2, 3), (1, 2, 3), None, X(w)]))}), some,
-        lambda w: w.rng.choice([0, 1, 5, True, -1, None, X(w)]), left=("flags",), some={"flags": some}, weight=4)
+        lambda w: w.rng.choice([0, 1, 5, True, -1, None, X(w), 10 ** 400, flt(w, 1.5), flt(w, 1e308), flt(w, float("inf")), flt(w, float("nan")), "ab", "", b"ab", b"", bytearray(b"xy"), tup(w, 1, "a"), tup(w), U.lis(w, 1, None), U.lis(w), {}]), left=("flags",), some={"flags": some}, weight=4)
 kind = lambda w: w.rng.choice([I.SOCK_STREAM, 1, 1.0, True, I.SOCK_DGRAM, 2, None, X(w)])
 fam = lambda w: w.rng.choice([I.AF_INET, I.AF_INET6, I.AF_INET, I.AF_INET6, 2, 10, 10.0, I.AF_UNIX, None, "x", X(w)])
 zero = lambda w: w.rng.choice([0, 0, 0, 0, False, 0.0, 6, None, X(w)])
@@ -436,7 +436,20 @@ BLOCKING = [BE] * 6 + [OSE, TE]
 CHUNK = lambda w: w.rng.choice([b"", b"a", b"abc", b"abc", b"abcdefgh", bytearray(b"abcd"), b"\0" * 20] + ([None, "x", X(w), K.kinded(X, w), K.kinded(X, w)] if w.rng.random() < .15 else []))
 SENT = lambda w: 10 ** 400 if w.rng.random() < .03 else w.rng.choice([1, 2, 3, 3, 4, 8, 20, True, 0, -1])
 files = lambda w: X(w, {"read": calls(CHUNK), "seek": calls(None), "fileno": calls(lambda w: 7, [OSE, AttributeError, UNSUPPORTED], .1)})
-COUNTS = {"offset": lambda w: w.rng.choice([0, 0, 5, 5, True, None, X(w), flt(w, 1.0), flt(w, 2.5), "x", "x" if w.rng.random() < .5 else odd(w)]), "count": lambda w: w.rng.choice([None, None, 0, 1, 2, 5, 9, 9000, 2 ** 31, True, -3])}
+
+
+class Num(int):
+    """An instance of a plain subclass of int, as a member of an IntEnum is: it is known by identity, and counts as its number."""
+
+    def __new__(cls, w, i):
+        w.n += 1
+        x = int.__new__(cls, i)
+        x.n, x.w = w.n, w
+        w.kinds[x.n] = x, i
+        return x
+
+
+COUNTS = {"offset": lambda w: w.rng.choice([0, 0, 5, 5, True, None, X(w), flt(w, 1.0), flt(w, 2.5), "x", "x" if w.rng.random() < .5 else odd(w)]), "count": lambda w: w.rng.choice([None, None, 0, 1, 2, 5, 9, 9000, 2 ** 31, True, -3, *[Num(w, w.rng.choice([0, 1, 2, 5, 9, 9000, 2 ** 31, -3]))] * 3])}
 waits = calls(lambda w: w.rng.choice([None, None, None, 0, 0.0, 1.5, 5, X(w)]))
 sender = lambda w, gives={}: me(w, {"_check_sendfile_params": calls(None), "fileno": calls(lambda w: 9), "gettimeout": waits, "send": often(SENT, BLOCKING)})
 of_nets("useSend", S._sendfile_use_send, files, left=("offset", "count"), some=COUNTS, self_=sender, weight=8, bad=(0, 0, .02))
