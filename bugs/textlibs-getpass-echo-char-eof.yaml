@@ -1,6 +1,6 @@
 id: textlibs-getpass-echo-char-eof
 title: "getpass with echo_char does not end at the end of the input: it writes and grows without limit instead of EOFError"
-priority: P3
+priority: P4
 kind: hang
 module: textlibs
 status: new
@@ -9,7 +9,8 @@ functions: ["_PasswordLineEditor.readline", "_raw_input", "fallback_getpass", "u
 summary: |
   With an echo_char the password is read with input.read(1). At the end of the input this gives '', which is no line end, not the EOF character and no key, so '' is put into the password, an echo character is written, and the loop goes on for ever. Without echo_char the same input is EOFError.
 likelihood: |
-  Low to medium. fallback_getpass(echo_char=...) shows it for each input that ends, and getpass.getpass is fallback_getpass where termios and msvcrt are missing. For unix_getpass, which gives no echo_char to fallback_getpass, the terminal itself has to give an empty read while it is in non-canonical mode, as after a hangup; that case was not run.
+  Low. fallback_getpass(echo_char=...) shows it for each input that ends, and getpass.getpass is fallback_getpass where termios and msvcrt are missing. unix_getpass gives no echo_char to fallback_getpass. A pseudo-terminal whose other end was closed during unix_getpass(echo_char='*') gave EOFError on 3.15.2 (Linux), as it should.
+  How fallback_getpass should use echo_char is an open question (gh-140535), and the open PR gh-157805 changes the same code: no fix of our own before these are settled.
 maybe_intended: |
   No. The docstring of unix_getpass promises EOFError, and _raw_input raises it for an empty line without echo_char.
 reproducer: |
