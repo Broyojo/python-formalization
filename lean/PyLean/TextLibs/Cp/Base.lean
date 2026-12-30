@@ -324,13 +324,16 @@ theorem itemDel_iff {β : Type} {d k' w s} {y : R β} {K} {k : V → S → R β}
 /-- `a, b = v` -/
 theorem unpack2_iff {β : Type} {v : V} {w s} {y : R β} {K : V → V → S → Prop} {k : V × V → L β} (h : ∀ a b s, K a b s ↔ Gives (k (a, b)) w s y) : UnpackTwo v w s y K ↔ Gives (lift (unpackTwo v) >>= k) w s y :=
   step_iff (K := fun p s => K p.1 p.2 s) (fun _ h => unpackTwo_iff fun a b s => h (a, b) s) fun p s => h p.1 p.2 s
-/-- What __index__() gave, `v` as an int, as range() takes it: an object is asked for its __index__(). -/
-def intOf (r : V) : M Int := match numOf r with | some i => return i | none => if isObj r = true then raise badShape else raise (typeX (cs "__index__ returned non-int (type " ++ (kindName r ++ cs ")")))
+/-- What `%T` writes for the type of v; the class of an object is called AnObject here. -/
+def tName (v : V) : T := typeBy (fun _ => cs "AnObject") v
+/-- What the __index__() of the object v gave, r, as an int (Objects/abstract.c:1426-1450) -/
+def intOf (v r : V) : M Int := match numOf r with | some i => return i | none => raise (typeX (tName v ++ (cs ".__index__() must return an int, not " ++ tName r)))
+/-- `v` as an int, as range() takes it: an object is asked for its __index__(). -/
 def indexM (v : V) : M Int := match numOf v with
   | some i => return i
-  | none => if isObj v = true then (do let r ← call "__index__" [v]; intOf r) else raise (typeX (cs "'" ++ (kindName v ++ cs "' object cannot be interpreted as an integer")))
+  | none => if isObj v = true then (do let r ← call "__index__" [v]; intOf v r) else raise (typeX (cs "'" ++ (kindName v ++ cs "' object cannot be interpreted as an integer")))
 def IndexAt {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : Int → S → Prop) : Prop := (∀ i, numOf v = some i → K i s) ∧ (numOf v = none →
-  (isObj v = true → On (w.ask "__index__" [v] s) y fun r s => (∀ i, numOf r = some i → K i s) ∧ (numOf r = none → (isObj r = true → y = (.error badShape, s)) ∧ (¬isObj r = true → y = (.error (builtinX "TypeError" [] (cs "__index__ returned non-int (type " ++ (kindName r ++ cs ")"))), s)))) ∧
+  (isObj v = true → On (w.ask "__index__" [v] s) y fun r s => (∀ i, numOf r = some i → K i s) ∧ (numOf r = none → y = (.error (builtinX "TypeError" [] (tName v ++ (cs ".__index__() must return an int, not " ++ tName r))), s))) ∧
   (¬isObj v = true → y = (.error (builtinX "TypeError" [] (cs "'" ++ (kindName v ++ cs "' object cannot be interpreted as an integer"))), s)))
 theorem indexM_iff {β : Type} {v} {w : World} {s} {y : R β} {K} {k : Int → S → R β} (h : ∀ n s, K n s ↔ y = k n s) : IndexAt v w s y K ↔ y = Then (indexM v w s) k := by
   unfold IndexAt indexM; rw [opt_two]; cases numOf v with
@@ -338,7 +341,7 @@ theorem indexM_iff {β : Type} {v} {w : World} {s} {y : R β} {K} {k : Int → S
   | none =>
     dsimp only; rw [ite_run, then_ite]; refine if_iff ?_ Iff.rfl
     rw [bind_run, then_then]; refine on_iff fun r s => ?_
-    unfold intOf; rw [opt_two]; cases numOf r with | some i => exact h _ _ | none => dsimp only; rw [ite_run, then_ite]; exact if_iff Iff.rfl Iff.rfl
+    unfold intOf; rw [opt_two]; cases numOf r with | some i => exact h _ _ | none => exact Iff.rfl
 /-- `for _ in range(a, v)`: K gets the number of turns. -/
 def turnsM (a : Int) (v : V) : M Nat := do let i ← indexM v; return (i - a).toNat
 def Turns {β : Type} (a : Int) (v : V) (w : World) (s : S) (y : R β) (K : Nat → S → Prop) : Prop := IndexAt v w s y fun i s => ∀ n : Nat, (a ≤ i → (n : Int) = i - a) → (i < a → n = 0) → K n s

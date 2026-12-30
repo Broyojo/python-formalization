@@ -66,7 +66,7 @@ class Num(X):
     __sub__ = lambda self, o: self.w.call("-", (self, o), {}, index)
     __rsub__ = lambda self, o: self.w.call("-", (o, self), {}, index)
     __floordiv__ = lambda self, o: self.w.call("//", (self, o), {}, index, [TypeError])
-    __index__ = lambda self: self.w.call("__index__", (self,), {}, lambda w: w.rng.randrange(-2, 5), [TypeError])
+    __index__ = lambda self: self.w.call("__index__", (self,), {}, lambda w: w.rng.randrange(-2, 5) if w.rng.random() < .8 else w.rng.choice(["a", None, flt(w, 2.0), (), known([1]), Num(w)]), [TypeError])
     __lt__, __gt__, __le__, __ge__ = (lambda n: lambda self, o: self.w.call(n, (self, o), {}, boolish, [TypeError]) for n in ("<", ">", "<=", ">="))
 
 
@@ -136,6 +136,7 @@ def added(w):
 
 for c in (Num, Dict, It, Each, Reader, Word):
     c.__name__ = c.__qualname__ = "AnObject"
+Num.__module__ = "builtins"       # %T writes the module of another class
 index = r_(0, 1, 2, 3, 4, True, -1, Num, "a", None, lambda w: flt(w, 2.0))
 real = lambda w, *l: flt(w, w.rng.choice(l or (0.0, 1.5, -0.5, 61.5, float("inf"), 2.0)))
 

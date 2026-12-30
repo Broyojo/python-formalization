@@ -29,10 +29,11 @@ def turned (v : V) : L V := if isObj v = true then fn "*" [v, .int (-1)] else op
 def Turned (v : V) (w : World) (s : S) (y : R V) : Prop := (isObj v = true → On (w.ask "*" [v, .int (-1)] s) y fun v s => y = (.ok v, s)) ∧ (¬isObj v = true → (∀ u, lessThan0 v = some u → y = (.ok u, s)) ∧ (lessThan0 v = none → y = (.error badShape, s)))
 theorem turned_iff {v w s y} : Turned v w s y ↔ Gives (turned v) w s y := by unfold Turned turned; exact gives_if (last_iff (on_iff fun _ _ => Iff.rfl)) (optL_iff (fun _ => gives_pure) gives_raise)
 /-- The end of a slice: an int, or what the __index__() of an object gives -/
-def endM (v : V) : L Int := if isObj v = true then do let r ← fn "__index__" [v]; let i ← lift (intL r); return i else optL (numOf v) (fun i => return i) (fail (typeX (cs "slice indices must be integers or have an __index__ method")))
-def EndAt (v : V) (w : World) (s : S) (y : R Int) : Prop := (isObj v = true → On (w.ask "__index__" [v] s) y fun r s => IntIs r s y fun i s => y = (.ok i, s)) ∧
+def endM (v : V) : L Int := if isObj v = true then do let r ← fn "__index__" [v]; let i ← lift (intOf v r); return i else optL (numOf v) (fun i => return i) (fail (typeX (cs "slice indices must be integers or have an __index__ method")))
+def EndAt (v : V) (w : World) (s : S) (y : R Int) : Prop := (isObj v = true → On (w.ask "__index__" [v] s) y fun r s => (∀ i, numOf r = some i → y = (.ok i, s)) ∧ (numOf r = none → y = (.error (typeX (tName v ++ (cs ".__index__() must return an int, not " ++ tName r))), s))) ∧
   (¬isObj v = true → (∀ i, numOf v = some i → y = (.ok i, s)) ∧ (numOf v = none → y = (.error (typeX (cs "slice indices must be integers or have an __index__ method")), s)))
-theorem endM_iff {v w s y} : EndAt v w s y ↔ Gives (endM v) w s y := by unfold EndAt endM; exact gives_if (by sk1; exact last_iff (intL_iff fun _ _ => Iff.rfl)) (optL_iff (fun _ => gives_pure) gives_raise)
+theorem endM_iff {v w s y} : EndAt v w s y ↔ Gives (endM v) w s y := by unfold EndAt endM; exact gives_if (step_iff (fun _ h => on_iff h) fun r s => by
+    unfold intOf; rw [opt_two]; cases numOf r with | some i => exact last_iff Iff.rfl | none => exact gives_raise) (optL_iff (fun _ => gives_pure) gives_raise)
 /-- A place in n members, a negative one counted from behind -/
 def place (n : Nat) (i : Int) : Nat := if i < 0 then (n + i).toNat else i.toNat
 /-- `if v > 0: l = l[:v]`, `elif v < 0: l = l[v:]` -/

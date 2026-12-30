@@ -1,0 +1,89 @@
+id: textlibs-taskgroup-base-error-keeps-cancel-count
+title: "asyncio.TaskGroup: a child's SystemExit or KeyboardInterrupt leaves the parent task counted as cancelled, and a later TaskGroup in it ends in a CancelledError that nobody asked for"
+priority: P4
+kind: wrong-state
+module: textlibs
+files: [Lib/asyncio/taskgroups.py]
+functions: ["TaskGroup._aexit"]
+status: new
+summary: |
+  When a child fails, the group cancels its parent task (_parent_cancel_requested) and takes that
+  back with uncancel() in _aexit(). For a SystemExit or KeyboardInterrupt of a child _aexit()
+  raises _base_error before it comes to uncancel(). A parent that catches the exception goes on
+  with cancelling() == 1, although nobody but the group has cancelled it. The next TaskGroup of the
+  same task then takes this for a cancellation from outside: when a child of it fails, _aexit()
+  uncancels and cancels the parent once more, the ExceptionGroup is raised and can be handled, and
+  the next await of the parent raises CancelledError, so the task ends cancelled.
+  asyncio.timeout() is not affected: it compares with the count at its beginning.
+likelihood: |
+  Low. SystemExit and KeyboardInterrupt also leave run_until_complete(), so the parent only goes on
+  when the loop is run again: a program that catches the exception around run_until_complete() and
+  runs the same task on, or a main() that catches it while asyncio.run() shuts down (there the
+  runner has cancelled main() too, so the count is not wrong by itself).
+maybe_intended: |
+  Perhaps seen as an exception that ends the program anyway. But _aexit() says "If this flag is set
+  we *must* call uncancel()".
+reproducer: |
+  import asyncio
+
+  async def fails(exc):
+      raise exc
+
+  async def main():
+      try:
+          async with asyncio.TaskGroup() as tg:
+              tg.create_task(fails(SystemExit(3)))
+      except SystemExit:
+          pass
+      counts.append(asyncio.current_task().cancelling())
+      try:
+          async with asyncio.TaskGroup() as tg:
+              tg.create_task(fails(ValueError("x")))
+      except* ValueError:
+          pass
+      await asyncio.sleep(0)
+      return "done"
+
+  counts = []
+  loop = asyncio.new_event_loop()
+  task = loop.create_task(main())
+  try:
+      loop.run_until_complete(task)
+  except SystemExit:
+      pass
+  try:
+      result = loop.run_until_complete(task)
+  except asyncio.CancelledError:
+      result = "CancelledError"
+  loop.close()
+  print("cancelling() behind the first group:", counts, "; main() ended with", result)
+  if counts == [1] and result == "CancelledError":
+      print("REPRODUCED textlibs-taskgroup-base-error-keeps-cancel-count")
+expected: |
+  cancelling() == 0 behind the first group, and main() gives "done".
+observed: |
+  python3 3.15.2: cancelling() behind the first group: [1] ; main() ended with CancelledError. REPRODUCED (twice).
+  main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev c76d734): the same, twice.
+  python3.14 3.14.4: the same, twice.
+  Lib/asyncio/taskgroups.py of main was read on 2026-12-30: the lines in question are still there.
+promised_by: |
+  Lib/asyncio/taskgroups.py:138-140, the comment "If this flag is set we *must* call uncancel()";
+  Doc/library/asyncio-task.rst, Task.uncancel(): used by TaskGroup() so that the count is what
+  others have asked for.
+cause: |
+  Lib/asyncio/taskgroups.py: `if self._base_error is not None: raise self._base_error` stands
+  before `if self._parent_cancel_requested: ... uncancel()`.
+possible_fix: |
+  Call self._parent_task.uncancel() for _parent_cancel_requested before _base_error is raised. The
+  CancelledError that the group itself asked for may not have been thrown into the parent yet when
+  the group was not waiting (Task._must_cancel is still set); uncancel() clears that when the count
+  comes to 0. A cancellation from outside at the same time keeps the count above 0 and must go on
+  at the next await, as it does for ordinary errors.
+duplicates:
+  issues: []
+  related: ["gh-95571 (open): which of several SystemExit/KeyboardInterrupt/GeneratorExit wins, and 'Task exception was never retrieved'; it does not speak of the count", "gh-101515 (closed)", "gh-116720 (closed): uncancel() for ordinary errors"]
+  queries: ['gh search issues --repo python/cpython --include-prs TaskGroup cancelling SystemExit', '... TaskGroup KeyboardInterrupt uncancel', '... TaskGroup base_error uncancel (none)', '... TaskGroup parent cancelling count', '... taskgroup BaseException uncancel', '... TaskGroup SystemExit cancelled']
+  bugforge: "README has no TaskGroup entry"
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.TgWithHere
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.tgWithHere

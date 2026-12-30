@@ -1,0 +1,70 @@
+id: textlibs-taskgroup-closed-loses-child-error
+title: "asyncio.TaskGroup: when the coroutine is closed while a child lives, the child's later error is reported as AttributeError: 'NoneType' object has no attribute 'append'"
+priority: P4
+kind: wrong-exception
+module: textlibs
+files: [Lib/asyncio/taskgroups.py]
+functions: ["TaskGroup.__aexit__", "TaskGroup._on_task_done"]
+status: new
+summary: |
+  __aexit__() sets _errors and _parent_task to None in its finally. When the coroutine that waits
+  there is closed (coro.close(), or the garbage collector for a coroutine that nobody holds), the
+  GeneratorExit leaves _aexit() while children still run. When one of these fails later,
+  _on_task_done() calls self._errors.append(exc) and an AttributeError goes to the exception
+  handler of the loop. exc.exception() has been asked for by then, so the error of the child itself is
+  shown nowhere.
+likelihood: |
+  Low: the coroutine has to be driven by hand or dropped while it waits, and the loop has to go on.
+maybe_intended: |
+  Closing a coroutine whose group still has children is wrong use. The error of the child should be
+  told all the same, and the text that comes says nothing about the cause.
+reproducer: |
+  import asyncio
+
+  async def child():
+      await asyncio.sleep(0)
+      raise ValueError("the real error")
+
+  async def group():
+      async with asyncio.TaskGroup() as tg:
+          tg.create_task(child())
+
+  async def main():
+      asyncio.get_running_loop().set_exception_handler(lambda loop, context: seen.append(context))
+      c = group()
+      c.send(None)        # group() waits in __aexit__() for the child
+      c.close()
+      for _ in range(5):
+          await asyncio.sleep(0)
+
+  seen = []
+  asyncio.run(main())
+  errors = [repr(c.get("exception")) for c in seen]
+  print(errors)
+  if errors == ["AttributeError(\"'NoneType' object has no attribute 'append'\")"]:
+      print("REPRODUCED textlibs-taskgroup-closed-loses-child-error")
+expected: |
+  The handler of the loop is told of ValueError('the real error').
+observed: |
+  python3 3.15.2: ["AttributeError(\"'NoneType' object has no attribute 'append'\")"]. REPRODUCED (twice).
+  main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev c76d734): the same, twice.
+  python3.14 3.14.4: the same, twice.
+  Lib/asyncio/taskgroups.py of main was read on 2026-12-30: the lines in question are still there.
+promised_by: |
+  An internal error of the group must not take the place of the error of the task.
+cause: |
+  Lib/asyncio/taskgroups.py: the finally of __aexit__() sets self._errors = None also when
+  self._tasks is not empty; _on_task_done() does not look for that.
+possible_fix: |
+  In _on_task_done(), when self._errors is None (the group was left), hand the exception to
+  self._loop.call_exception_handler(), as for a parent that is done, or cancel the children that are
+  left in __aexit__(). self._parent_task is None too by then, so it may not be used in the text, nor for
+  future_discard_from_awaited_by().
+duplicates:
+  issues: []
+  related: ["gh-135736 (closed): the GeneratorExit of the body; its fix does not touch the closed wait"]
+  queries: ['gh search issues --repo python/cpython --include-prs TaskGroup NoneType append (none)', '... TaskGroup closed coroutine AttributeError (none)', '... TaskGroup GeneratorExit child', '... _on_task_done AttributeError', '... TaskGroup _errors None', '... TaskGroup aclose']
+  bugforge: "README has no TaskGroup entry"
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.TgTasksHere
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.tgTasksHere
