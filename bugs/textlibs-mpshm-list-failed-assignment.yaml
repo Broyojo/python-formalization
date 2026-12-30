@@ -1,0 +1,57 @@
+id: textlibs-mpshm-list-failed-assignment
+title: "ShareableList: an assignment that fails with struct.error for a large int sets the item to 0"
+priority: P3
+kind: wrong-result
+module: textlibs
+status: new
+files: [Lib/multiprocessing/shared_memory.py]
+functions: ["ShareableList.__setitem__"]
+summary: |
+  l[i] = 2**70 raises struct.error, because an int of a ShareableList has 64 bits. The item is 0 afterwards: its old value is lost, whatever type it had. Every other assignment that is refused (a type that cannot be stored, a text that is too long, an index out of range from n on) leaves the list as it was.
+likelihood: |
+  Low. It needs an int that is out of range and a program that goes on after the exception. Another process sees 0 without any sign of the failure.
+maybe_intended: |
+  Hardly. __setitem__ makes its other checks before it writes. That struct.pack_into() fills the place with zeros before it packs is a detail of the struct module.
+reproducer: |
+  import struct
+  from multiprocessing.shared_memory import ShareableList
+
+  l = ShareableList([5, "text", 1.5])
+  got = []
+  try:
+      for i in range(3):
+          try:
+              l[i] = 2 ** 70
+          except struct.error as e:
+              got.append(str(e))
+      items = list(l)
+      try:
+          l[0] = [1]
+      except KeyError:
+          pass
+  finally:
+      l.shm.close()
+      l.shm.unlink()
+  print(got, items, sep="\n")
+  if len(got) == 3 and items == [0, 0, 0]:
+      print("REPRODUCED textlibs-mpshm-list-failed-assignment")
+expected: |
+  struct.error three times, and [5, 'text', 1.5] afterwards
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14, REPRODUCED on each, twice:
+  the struct.error "'q' format requires -9223372036854775808 <= number <= 9223372036854775807" three times
+  [0, 0, 0]
+  On main of 2026-12-30 __setitem__ has a helper for the encoding and is the same otherwise.
+promised_by: |
+  No sentence of the documentation. The class disagrees with itself: "bytes/str item exceeds available storage" and the KeyError for a wrong type come before anything is written.
+cause: |
+  Lib/multiprocessing/shared_memory.py:477-482: _set_packing_format_and_transform() writes the format "q" and the back transform, then struct.pack_into() clears the 8 bytes (Modules/_struct.c:2332-2340, the memset at the start of s_pack_internal) and raises for the int.
+possible_fix: |
+  Pack first: `data = struct.pack(new_format, encoded_value)`, then set the format and copy data to the place.
+duplicates:
+  issues: []
+  related: [161098, 145488]
+  queries: ["ShareableList", "ShareableList struct.error", "ShareableList setitem", "ShareableList overflow", "ShareableList assignment", "ShareableList setitem fails value lost", "ShareableList item zero after exception", "ShareableList large int", "ShareableList int 64 bit", "struct pack_into error zeroes buffer", "struct pack_into partially writes", "pack_into zero buffer error", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs.Sm.FailsClean
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs.Sm.failsClean_refuted

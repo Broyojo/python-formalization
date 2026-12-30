@@ -1,0 +1,68 @@
+id: textlibs-mpshm-list-negative-index
+title: "ShareableList: an index below -len(l) reads or overwrites other parts of the block instead of raising IndexError"
+priority: P2
+kind: wrong-result
+module: textlibs
+status: new
+files: [Lib/multiprocessing/shared_memory.py]
+functions: ["ShareableList.__getitem__", "ShareableList.__setitem__", "ShareableList._get_packing_format"]
+summary: |
+  For a ShareableList with n items, the indexes from -n - 1 down to -2n - 1 are not refused. l[-n - 1] gives a value made of the bytes behind the data, and l[-n - 1] = 99 returns without an error and writes over the format table, so that another item is read with a wrong format from then on. l[-1] of an empty ShareableList is ValueError("not enough values to unpack (expected 1, got 0)"). Indexes below -2n - 1 and from n on are the documented kind of IndexError.
+likelihood: |
+  Low to middling. l[-1] of an empty list and an index that is off by one from the end are plain mistakes, which a list answers with IndexError. Here they pass without an error, and the assignment changes data that other processes use.
+maybe_intended: |
+  No. __getitem__ turns IndexError into "index out of range", so out of range is meant to be refused, and it is on the other side.
+reproducer: |
+  from multiprocessing.shared_memory import ShareableList
+
+  def run(call):
+      try:
+          return repr(call())
+      except Exception as e:
+          return f"{type(e).__name__}: {e}"
+
+  made = []
+  def new(items):
+      l = ShareableList(items)
+      made.append(l)
+      return l
+
+  try:
+      a = run(lambda: new([])[-1])
+      l = new([1, 2, 3])
+      b = run(lambda: l[-4])
+      c = run(lambda: l.__setitem__(-4, 99))
+      d = run(lambda: list(l))
+      e = run(lambda: l[-8])
+      f = run(lambda: l[3])
+  finally:
+      for l in made:
+          l.shm.close()
+          l.shm.unlink()
+  print(a, b, c, d, e, f, sep="\n")
+  if not a.startswith("IndexError") and not b.startswith("IndexError") and c == "None" and d != "[1, 2, 3]" and e == f == "IndexError: index out of range":
+      print("REPRODUCED textlibs-mpshm-list-negative-index")
+expected: |
+  IndexError: index out of range for l[-1] of the empty list and for l[-4] of three items, IndexError: assignment index out of range for l[-4] = 99, and [1, 2, 3] afterwards
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14, REPRODUCED on each, twice:
+  ValueError: not enough values to unpack (expected 1, got 0)
+  113
+  None
+  [b'\x01', 2, 113]
+  IndexError: index out of range
+  IndexError: index out of range
+  On main of 2026-12-30 __setitem__ has a helper for the encoding and both are the same otherwise.
+promised_by: |
+  Doc/library/multiprocessing.shared_memory.rst: ShareableList "Provides a mutable list-like object where all values stored within are stored in a shared memory block." The class itself raises IndexError("index out of range") for the other indexes out of range.
+cause: |
+  Lib/multiprocessing/shared_memory.py:434-449 and :451-482 add _list_len to a negative position once and do not look whether it is still negative. self._allocated_offsets[position] then counts from the end of that list, which has n + 1 members, and _get_packing_format (:381-395) adds _list_len a second time and checks only position >= _list_len. For -n - 1 the offset is that of the end of the data, where the format table begins.
+possible_fix: |
+  In __getitem__ and __setitem__, behind the first line: `if not 0 <= position < self._list_len: raise IndexError(...)`.
+duplicates:
+  issues: []
+  related: [129340]
+  queries: ["ShareableList", "ShareableList negative", "ShareableList negative index", "ShareableList negative position", "ShareableList out of range", "ShareableList IndexError", "ShareableList IndexError out of range", "ShareableList index error garbage", "shared_memory negative index", "shared memory list negative index wrong", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs.Sm.NegativeOut
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs.Sm.negativeOut_refuted

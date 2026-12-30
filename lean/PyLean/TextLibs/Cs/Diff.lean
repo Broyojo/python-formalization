@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Cs.Shared
 import PyLean.TextLibs.Ha.Rest
+import PyLean.TextLibs.Sm.Block
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_mpserver.py -/
@@ -25,6 +26,17 @@ def kopCs (j : Json) (s : String) (args : List V) : Except String (Option (M V))
   | "rebuildArena", [a, b] => go (Ha.rebuildArena (b, a))
   | "heapWrapInit", [a, b] => go (Ha.wrapInit (a, b))
   | "heapWrapView", [a] => go (Ha.wrapView a)
+  -- Lib/multiprocessing/shared_memory.py, difftest/textlibs_mpshm.py
+  | "shmMakeName", [] => go (Sm.makeName ())
+  | "shmInit", [a] => go (Sm.shmInit (a, x 0, x 1, x 2, x 3))
+  | "shmDel", [a] => go (Sm.shmDel a)
+  | "shmReduce", [a] => go (Sm.shmReduce a)
+  | "shmRepr", [a] => go (Sm.shmRepr a)
+  | "shmBuf", [a] => go (Sm.shmBuf a)
+  | "shmName", [a] => go (Sm.shmName a)
+  | "shmSize", [a] => go (Sm.shmSize a)
+  | "shmClose", [a] => go (Sm.shmClose a)
+  | "shmUnlink", [a] => go (Sm.shmUnlink a)
   | "serverInit", [a, b, c, d, e] => go (serverInit (a, b, c, d, e))
   | "serveForever", [a] => go (serveForever a)
   | "accepter", [a] => go (accepter a)
