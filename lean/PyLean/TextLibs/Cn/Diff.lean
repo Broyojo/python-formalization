@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Cn.Conn
+import PyLean.TextLibs.Cn.SockDiff
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_mpconnection.py -/
@@ -45,5 +45,5 @@ def kopCn (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "frameOut", [a, b] => go (frameOut (a, b))
   | "frameIn", [a] => go (frameIn (a, x 0))
   | "pollW", [a, b] => go (pollW (a, b))
-  | s, _ => throw s
+  | s, _ => kopSock j s args
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn

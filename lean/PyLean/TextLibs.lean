@@ -240,6 +240,7 @@ import PyLean.TextLibs.Mgr.Entries
 import PyLean.TextLibs.Cp.Entries
 import PyLean.TextLibs.Cn.Entries
 import PyLean.TextLibs.Cs.Entries
+import PyLean.TextLibs.Cn.SockEntries
 
 /-!
 Text and binary formats, CPython 3.15.2. `Modules/_struct.c` is modelled in

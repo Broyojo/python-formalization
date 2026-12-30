@@ -1,0 +1,47 @@
+import PyLean.TextLibs.Cn.Xml
+import PyLean.TextLibs.Cn.PipeConn
+import PyLean.TextLibs.Sk.Diff
+
+/-! Handler for the cases of difftest/textlibs_mpsockets.py -/
+
+namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn
+
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
+
+/-- The rest of Lib/multiprocessing/connection.py; `x i` is the i-th argument that may be left out. -/
+def kopSock (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let o ← left j
+  let x := fun i => sixth o i
+  let go := fun p : L V => (return total fun w s => p.run 2000 w s : Except String (M V))
+  match s, args with
+  | "listenInit", [a] => go (listenInit ⟨a, x 0, x 1, x 2, x 3⟩)
+  | "listenAccept", [a] => go (listenAccept a)
+  | "listenClose", [a] => go (listenClose a)
+  | "belowAddress", [a] => go (belowP "_address" a)
+  | "belowLast", [a] => go (belowP "_last_accepted" a)
+  | "listenEnter", [a] => go (listenEnter a)
+  | "listenExit", [a, b, c, d] => go (listenExit (a, b, c, d))
+  | "clientM", [a] => go (clientM ⟨a, x 0, x 1⟩)
+  | "pipeM", [] => go (pipeM (x 0))
+  | "pipeW", [] => go (pipeW (x 0))
+  | "sockInit", [a, b, c] => go (sockInit ⟨a, b, c, x 0⟩)
+  | "sockAccept", [a] => go (sockAccept a)
+  | "sockClose", [a] => go (sockClose a)
+  | "sockClient", [a] => go (sockClient a)
+  | "pipeClose", [a] => go (pipeClose (a, x 0))
+  | "pipeSend", [a, b] => go (pipeSend (a, b))
+  | "pipeRecv", [a] => go (pipeRecv (a, x 0))
+  | "pipePoll", [a, b] => go (pipePoll (a, b))
+  | "moreData", [a, b, c] => go (moreData (a, b, c))
+  | "wrapInit", [a, b, c, d] => go (wrapInit (a, b, c, d))
+  | "wrapSend", [a, b] => go (wrapSend (a, b))
+  | "wrapRecv", [a] => go (wrapRecv a)
+  | "xmlDumps", [a] => go (xmlDumps a)
+  | "xmlLoads", [a] => go (xmlLoads a)
+  | "xmlAccept", [a] => go (xmlAccept a)
+  | "xmlClient", [a, k] => go (xmlClient (a.members.getD [], names' k))
+  | "waitM", [a] => go (waitM (a, x 0))
+  | "reduceConn", [a] => go (reduceConn a)
+  | "rebuildConn", [a, b, c] => go (rebuildConn (a, b, c))
+  | s, _ => throw s
+end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn

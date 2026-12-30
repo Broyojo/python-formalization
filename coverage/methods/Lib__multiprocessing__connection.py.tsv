@@ -24,11 +24,11 @@ Lib/multiprocessing/connection.py	257	262	_ConnectionBase.recv	recv(self)	modell
 Lib/multiprocessing/connection.py	264	268	_ConnectionBase.poll	poll(self, timeout=0.0)	modelled	mpconn-messages	
 Lib/multiprocessing/connection.py	270	271	_ConnectionBase.__enter__	__enter__(self)	modelled	mpconn-state	
 Lib/multiprocessing/connection.py	273	274	_ConnectionBase.__exit__	__exit__(self, exc_type, exc_value, exc_tb)	modelled	mpconn-state	
-Lib/multiprocessing/connection.py	288	293	PipeConnection._close	_close(self, _CloseHandle=_winapi.CloseHandle)	todo		
-Lib/multiprocessing/connection.py	295	319	PipeConnection._send_bytes	_send_bytes(self, buf)	todo		
-Lib/multiprocessing/connection.py	321	361	PipeConnection._recv_bytes	_recv_bytes(self, maxsize=None)	todo		
-Lib/multiprocessing/connection.py	363	367	PipeConnection._poll	_poll(self, timeout)	todo		
-Lib/multiprocessing/connection.py	369	382	PipeConnection._get_more_data	_get_more_data(self, ov, maxsize)	todo		
+Lib/multiprocessing/connection.py	288	293	PipeConnection._close	_close(self, _CloseHandle=_winapi.CloseHandle)	todo	mpconn-winpipe	awaiting re-review: modelled in the entry mpconn-winpipe
+Lib/multiprocessing/connection.py	295	319	PipeConnection._send_bytes	_send_bytes(self, buf)	todo	mpconn-winpipe	awaiting re-review: modelled in the entry mpconn-winpipe
+Lib/multiprocessing/connection.py	321	361	PipeConnection._recv_bytes	_recv_bytes(self, maxsize=None)	todo	mpconn-winpipe	awaiting re-review: modelled in the entry mpconn-winpipe
+Lib/multiprocessing/connection.py	363	367	PipeConnection._poll	_poll(self, timeout)	todo	mpconn-winpipe	awaiting re-review: modelled in the entry mpconn-winpipe
+Lib/multiprocessing/connection.py	369	382	PipeConnection._get_more_data	_get_more_data(self, ov, maxsize)	todo	mpconn-winpipe	awaiting re-review: modelled in the entry mpconn-winpipe
 Lib/multiprocessing/connection.py	392	393	Connection._close	_close(self, _close=_multiprocessing.closesocket)	modelled	mpconn-frames	
 Lib/multiprocessing/connection.py	397	398	Connection._close	_close(self, _close=os.close)	modelled	mpconn-frames	
 Lib/multiprocessing/connection.py	402	409	Connection._send	_send(self, buf, write=_write)	modelled	mpconn-frames	
@@ -36,20 +36,20 @@ Lib/multiprocessing/connection.py	411	426	Connection._recv	_recv(self, size, rea
 Lib/multiprocessing/connection.py	428	449	Connection._send_bytes	_send_bytes(self, buf)	modelled	mpconn-frames	
 Lib/multiprocessing/connection.py	451	459	Connection._recv_bytes	_recv_bytes(self, maxsize=None)	modelled	mpconn-frames	
 Lib/multiprocessing/connection.py	461	463	Connection._poll	_poll(self, timeout)	modelled	mpconn-frames	
-Lib/multiprocessing/connection.py	477	503	Listener.__init__	__init__(self, address=None, family=None, backlog=1, authkey=None)	todo		
-Lib/multiprocessing/connection.py	505	518	Listener.accept	accept(self)	todo		
-Lib/multiprocessing/connection.py	520	527	Listener.close	close(self)	todo		
-Lib/multiprocessing/connection.py	530	531	Listener.address	address(self)	todo		
-Lib/multiprocessing/connection.py	534	535	Listener.last_accepted	last_accepted(self)	todo		
-Lib/multiprocessing/connection.py	537	538	Listener.__enter__	__enter__(self)	todo		
-Lib/multiprocessing/connection.py	540	541	Listener.__exit__	__exit__(self, exc_type, exc_value, exc_tb)	todo		
-Lib/multiprocessing/connection.py	544	562	Client	Client(address, family=None, authkey=None)	todo		
-Lib/multiprocessing/connection.py	567	582	Pipe	Pipe(duplex=True)	todo		
-Lib/multiprocessing/connection.py	586	633	Pipe	Pipe(duplex=True)	todo		
-Lib/multiprocessing/connection.py	643	666	SocketListener.__init__	__init__(self, address, family, backlog=1)	todo		
-Lib/multiprocessing/connection.py	668	671	SocketListener.accept	accept(self)	todo		
-Lib/multiprocessing/connection.py	673	680	SocketListener.close	close(self)	todo		
-Lib/multiprocessing/connection.py	683	691	SocketClient	SocketClient(address)	todo		
+Lib/multiprocessing/connection.py	477	503	Listener.__init__	__init__(self, address=None, family=None, backlog=1, authkey=None)	todo	mpconn-listener	awaiting re-review: modelled in the entry mpconn-listener
+Lib/multiprocessing/connection.py	505	518	Listener.accept	accept(self)	todo	mpconn-listener	awaiting re-review: modelled in the entry mpconn-listener
+Lib/multiprocessing/connection.py	520	527	Listener.close	close(self)	todo	mpconn-listener	awaiting re-review: modelled in the entry mpconn-listener
+Lib/multiprocessing/connection.py	530	531	Listener.address	address(self)	todo	mpconn-listener	awaiting re-review: modelled in the entry mpconn-listener
+Lib/multiprocessing/connection.py	534	535	Listener.last_accepted	last_accepted(self)	todo	mpconn-listener	awaiting re-review: modelled in the entry mpconn-listener
+Lib/multiprocessing/connection.py	537	538	Listener.__enter__	__enter__(self)	todo	mpconn-listener	awaiting re-review: modelled in the entry mpconn-listener
+Lib/multiprocessing/connection.py	540	541	Listener.__exit__	__exit__(self, exc_type, exc_value, exc_tb)	todo	mpconn-listener	awaiting re-review: modelled in the entry mpconn-listener
+Lib/multiprocessing/connection.py	544	562	Client	Client(address, family=None, authkey=None)	todo	mpconn-ends	awaiting re-review: modelled in the entry mpconn-ends
+Lib/multiprocessing/connection.py	567	582	Pipe	Pipe(duplex=True)	todo	mpconn-ends	awaiting re-review: modelled in the entry mpconn-ends
+Lib/multiprocessing/connection.py	586	633	Pipe	Pipe(duplex=True)	todo	mpconn-ends	awaiting re-review: modelled in the entry mpconn-ends
+Lib/multiprocessing/connection.py	643	666	SocketListener.__init__	__init__(self, address, family, backlog=1)	todo	mpconn-ends	awaiting re-review: modelled in the entry mpconn-ends
+Lib/multiprocessing/connection.py	668	671	SocketListener.accept	accept(self)	todo	mpconn-ends	awaiting re-review: modelled in the entry mpconn-ends
+Lib/multiprocessing/connection.py	673	680	SocketListener.close	close(self)	todo	mpconn-ends	awaiting re-review: modelled in the entry mpconn-ends
+Lib/multiprocessing/connection.py	683	691	SocketClient	SocketClient(address)	todo	mpconn-ends	awaiting re-review: modelled in the entry mpconn-ends
 Lib/multiprocessing/connection.py	703	712	PipeListener.__init__	__init__(self, address, backlog=None)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/connection.py; never defined on the Linux build this project models
 Lib/multiprocessing/connection.py	714	724	PipeListener._new_handle	_new_handle(self, first=False)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/connection.py; never defined on the Linux build this project models
 Lib/multiprocessing/connection.py	726	746	PipeListener.accept	accept(self)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/connection.py; never defined on the Linux build this project models
@@ -60,19 +60,19 @@ Lib/multiprocessing/connection.py	917	942	_create_response	_create_response(auth
 Lib/multiprocessing/connection.py	945	967	_verify_challenge	_verify_challenge(authkey, message, response)	todo		
 Lib/multiprocessing/connection.py	970	988	deliver_challenge	deliver_challenge(connection, authkey: bytes, digest_name='sha256')	todo		
 Lib/multiprocessing/connection.py	991	1006	answer_challenge	answer_challenge(connection, authkey: bytes)	todo		
-Lib/multiprocessing/connection.py	1013	1019	ConnectionWrapper.__init__	__init__(self, conn, dumps, loads)	todo		
-Lib/multiprocessing/connection.py	1020	1022	ConnectionWrapper.send	send(self, obj)	todo		
-Lib/multiprocessing/connection.py	1023	1025	ConnectionWrapper.recv	recv(self)	todo		
-Lib/multiprocessing/connection.py	1027	1028	_xml_dumps	_xml_dumps(obj)	todo		
-Lib/multiprocessing/connection.py	1030	1032	_xml_loads	_xml_loads(s)	todo		
-Lib/multiprocessing/connection.py	1035	1039	XmlListener.accept	accept(self)	todo		
-Lib/multiprocessing/connection.py	1041	1044	XmlClient	XmlClient(*args, **kwds)	todo		
+Lib/multiprocessing/connection.py	1013	1019	ConnectionWrapper.__init__	__init__(self, conn, dumps, loads)	todo	mpconn-xml	awaiting re-review: modelled in the entry mpconn-xml
+Lib/multiprocessing/connection.py	1020	1022	ConnectionWrapper.send	send(self, obj)	todo	mpconn-xml	awaiting re-review: modelled in the entry mpconn-xml
+Lib/multiprocessing/connection.py	1023	1025	ConnectionWrapper.recv	recv(self)	todo	mpconn-xml	awaiting re-review: modelled in the entry mpconn-xml
+Lib/multiprocessing/connection.py	1027	1028	_xml_dumps	_xml_dumps(obj)	todo	mpconn-xml	awaiting re-review: modelled in the entry mpconn-xml
+Lib/multiprocessing/connection.py	1030	1032	_xml_loads	_xml_loads(s)	todo	mpconn-xml	awaiting re-review: modelled in the entry mpconn-xml
+Lib/multiprocessing/connection.py	1035	1039	XmlListener.accept	accept(self)	todo	mpconn-xml	awaiting re-review: modelled in the entry mpconn-xml
+Lib/multiprocessing/connection.py	1041	1044	XmlClient	XmlClient(*args, **kwds)	todo	mpconn-xml	awaiting re-review: modelled in the entry mpconn-xml
 Lib/multiprocessing/connection.py	1052	1082	_exhaustive_wait	_exhaustive_wait(handles, timeout)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/connection.py; never defined on the Linux build this project models
 Lib/multiprocessing/connection.py	1086	1170	wait	wait(object_list, timeout=None)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/connection.py; never defined on the Linux build this project models
-Lib/multiprocessing/connection.py	1184	1205	wait	wait(object_list, timeout=None)	todo		
+Lib/multiprocessing/connection.py	1184	1205	wait	wait(object_list, timeout=None)	todo	mpconn-wait	awaiting re-review: modelled in the entry mpconn-wait
 Lib/multiprocessing/connection.py	1212	1217	reduce_connection	reduce_connection(conn)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/connection.py; never defined on the Linux build this project models
 Lib/multiprocessing/connection.py	1218	1220	rebuild_connection	rebuild_connection(ds, readable, writable)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/connection.py; never defined on the Linux build this project models
 Lib/multiprocessing/connection.py	1223	1227	reduce_pipe_connection	reduce_pipe_connection(conn)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/connection.py; never defined on the Linux build this project models
 Lib/multiprocessing/connection.py	1228	1230	rebuild_pipe_connection	rebuild_pipe_connection(dh, readable, writable)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/connection.py; never defined on the Linux build this project models
-Lib/multiprocessing/connection.py	1234	1236	reduce_connection	reduce_connection(conn)	todo		
-Lib/multiprocessing/connection.py	1237	1239	rebuild_connection	rebuild_connection(df, readable, writable)	todo		
+Lib/multiprocessing/connection.py	1234	1236	reduce_connection	reduce_connection(conn)	todo	mpconn-wait	awaiting re-review: modelled in the entry mpconn-wait
+Lib/multiprocessing/connection.py	1237	1239	rebuild_connection	rebuild_connection(df, readable, writable)	todo	mpconn-wait	awaiting re-review: modelled in the entry mpconn-wait
