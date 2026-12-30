@@ -166,14 +166,14 @@ def writeM (a : V × V) : M V := do
   | some t => do
     let go : M V := do let _ ← meth o "_write" [a.2]; let _ ← meth o "_flush"; return .none
     if (← truthM (← readP o "status")) = true then do
-      if (← truthM (← readP o "headers_sent")) = true then do let _ ← setV o "bytes_sent" (← plusBy "+=" (← readP o "bytes_sent") (.int t.length) t.length); go
+      if (← truthM (← readP o "headers_sent")) = true then do let _ ← setV o "bytes_sent" (← plusM "+=" (← readP o "bytes_sent") (.int t.length)); go
       else do let _ ← setV o "bytes_sent" (.int t.length); let _ ← meth o "send_headers"; go
     else raise (assertT "write() before start_response()")
 def WriteAt (a : V × V) (w : World) (s : S) (y : R V) : Prop := let o := a.1
   ((∀ t, a.2 ≠ bytesV t) → y = (.error (builtinX "AssertionError" [] (cs "write() argument must be a bytes instance")), s)) ∧ ∀ t, a.2 = bytesV t →
     let Go : S → Prop := fun s => Meth o "_write" [a.2] w s y fun _ s => Meth o "_flush" [] w s y fun _ s => y = (.ok .none, s)
     ReadP o "status" w s y fun v s => Truth v w s y fun b s => (b = true → ReadP o "headers_sent" w s y fun v s => Truth v w s y fun b s =>
-      (b = true → ReadP o "bytes_sent" w s y fun n s => PlusBy "+=" n (.int t.length) t.length w s y fun n s => Put o "bytes_sent" n w s y Go) ∧ (¬b = true → Put o "bytes_sent" (.int t.length) w s y fun s => Meth o "send_headers" [] w s y fun _ s => Go s)) ∧
+      (b = true → ReadP o "bytes_sent" w s y fun n s => PlusAt "+=" n (.int t.length) w s y fun n s => Put o "bytes_sent" n w s y Go) ∧ (¬b = true → Put o "bytes_sent" (.int t.length) w s y fun s => Meth o "send_headers" [] w s y fun _ s => Go s)) ∧
       (¬b = true → y = (.error (builtinX "AssertionError" [] (cs "write() before start_response()")), s))
 theorem write_iff {a w s y} : WriteAt a w s y ↔ y = writeM a w s := by
   unfold WriteAt writeM; dsimp only
@@ -183,7 +183,7 @@ theorem write_iff {a w s y} : WriteAt a w s y ↔ y = writeM a w s := by
     have e := bytesIn_some.1 h
     refine Iff.trans ⟨fun l => l.2 t e, fun l => ⟨fun n => absurd e (n t), fun t' e' => by obtain rfl := Option.some.inj ((bytesIn_some.2 e').symm.trans h); exact l⟩⟩ ?_
     dsimp only; simp only [bind_run, ite_run]
-    refine readP_iff fun _ _ => truth_iff fun _ _ => if_iff (readP_iff fun _ _ => truth_iff fun _ _ => if_iff (readP_iff fun _ _ => plusBy_iff fun _ _ => put_iff fun _ _ => ?_) (put_iff fun _ _ => meth_iff fun _ _ => ?_)) Iff.rfl <;>
+    refine readP_iff fun _ _ => truth_iff fun _ _ => if_iff (readP_iff fun _ _ => truth_iff fun _ _ => if_iff (readP_iff fun _ _ => plusAt_iff fun _ _ => put_iff fun _ _ => ?_) (put_iff fun _ _ => meth_iff fun _ _ => ?_)) Iff.rfl <;>
       exact meth_iff fun _ _ => meth_iff fun _ _ => Iff.rfl
 /-- `hasattr(v, 'close')` and `v.close()`: a list, a tuple, a text and every other value that is no object has no close. -/
 def noCloseX (v : V) : X := builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ cs "' object has no attribute 'close'"))
@@ -202,12 +202,22 @@ theorem close_iff {o w s y} : CloseAt o w s y ↔ y = closeM o w s := by
   unfold CloseAt closeM resetM; refine final_iff (fun _ => ?_) fun _ _ => ?_
   · simp only [bind_run, ite_run]; exact readP_iff fun _ _ => closes_iff fun _ _ => if_iff (readP_iff fun _ _ => shut_iff fun _ _ => Iff.rfl) Iff.rfl
   · simp only [bind_run, then_then]; exact put_iff fun _ _ => put_iff fun _ _ => put_iff fun _ _ => put_iff fun _ _ => put_iff fun _ _ => put_iff fun _ _ => Iff.rfl
-/-- `v[i]` for a small number i: a member of a tuple, else as in the other modules -/
-def itemAt (v : V) (i : Nat) : M V := if isTuple v = true then (match (v.members.getD [])[i]? with | some x => return x | none => raise (builtinX "IndexError" ["LookupError"] (cs "tuple index out of range"))) else itemGet v (.int i)
-def ItemAt {β : Type} (v : V) (i : Nat) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (isTuple v = true → (∀ x, (v.members.getD [])[i]? = some x → K x s) ∧ ((v.members.getD [])[i]? = none → y = (.error (builtinX "IndexError" ["LookupError"] (cs "tuple index out of range")), s))) ∧
-  (¬isTuple v = true → ItemGet v (.int i) w s y K)
+/-- The members of a list -/
+def listIn : V → Option (List V) | .dict v => (inner (.dict v)).members | _ => none
+/-- The members that an index finds in a tuple, bytes, a bytearray or a list -/
+def seqIn (v : V) : Option (List V) := if isTuple v = true then some (v.members.getD []) else match rawIn v with | some b => some (b.map fun c : Nat => .int c) | none => listIn v
+/-- `v[i]` for a small number i: a member of a tuple, a list, bytes or a bytearray, else as in the other modules -/
+def itemAt (v : V) (i : Nat) : M V := match seqIn v with
+  | some l => (match l[i]? with | some x => return x | none => raise (builtinX "IndexError" ["LookupError"] ((if kindName v = cs "bytes" then [] else kindName v ++ cs " ") ++ cs "index out of range")))
+  | none => itemGet v (.int i)
+def ItemAt {β : Type} (v : V) (i : Nat) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (∀ l, seqIn v = some l → (∀ x, l[i]? = some x → K x s) ∧ (l[i]? = none → y = (.error (builtinX "IndexError" ["LookupError"] ((if kindName v = cs "bytes" then [] else kindName v ++ cs " ") ++ cs "index out of range")), s))) ∧
+  (seqIn v = none → ItemGet v (.int i) w s y K)
 theorem itemAt_iff {β : Type} {v i w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : ItemAt v i w s y K ↔ y = Then (itemAt v i w s) k := by
-  unfold ItemAt itemAt; rw [ite_run, then_ite, opt_two]; refine if_iff ?_ (itemGet_iff h); cases (v.members.getD [])[i]? with | some x => exact h _ _ | none => exact Iff.rfl
+  unfold ItemAt itemAt; cases seqIn v with
+  | none => exact Iff.trans ⟨fun g => g.2 rfl, fun g => ⟨fun _ e => (by cases e), fun _ => g⟩⟩ (itemGet_iff h)
+  | some l =>
+    refine Iff.trans ⟨fun g => g.1 l rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun e => by cases e⟩⟩ ?_
+    rw [opt_two]; dsimp only; cases l[i]? with | some x => exact h _ _ | none => exact Iff.rfl
 /-- `log_exception` (:369-383) -/
 def logM (a : V × V) : M V := do
   let _ ← call "import" [st "traceback"]; let e ← meth a.1 "get_stderr"
@@ -226,8 +236,6 @@ def HandleAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "log_except
 theorem handle_iff {o w s y} : HandleAt o w s y ↔ y = handleM o w s := by
   unfold HandleAt handleM; simp only [bind_run, ite_run]
   exact readP_iff fun _ _ => on_iff fun _ _ => called_iff fun _ _ => readP_iff fun _ _ => truth_iff fun _ _ => if_iff Iff.rfl (readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => called_iff fun _ _ => put_iff fun _ _ => meth_iff fun _ _ => Iff.rfl)
-/-- The members of a list -/
-def listIn : V → Option (List V) | .dict v => (inner (.dict v)).members | _ => none
 def frozen (h : V) : Prop := isTuple h = true ∨ (∃ t, h = .str t) ∨ ∃ t, h = bytesV t
 /-- `start_response(status, h, sys.exc_info())`, and the list with error_body -/
 def answers (a : V × V × V) (c h : V) : M V := do let _ ← callV a.2.2 [c, h, ← call "sys.exc_info"]; let b ← readP a.1 "error_body"; newM 0 (V.list [b])

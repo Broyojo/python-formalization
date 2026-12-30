@@ -134,6 +134,8 @@ theorem decref_wrong2 : ¬DecrefL (fun a => noSet "_io_refs" (decref a)) := wr d
 theorem decref_wrong3 : ¬DecrefL (fun a => skip "close" (decref a)) := wr decref_iff (P0, me1) (slW [("_io_refs", int 1), ("_closed", yes)]) (by decide +kernel)
 /-- close() also when the socket is not closed -/
 theorem decref_wrong4 : ¬DecrefL (fun a => faked (isAttr "_closed") yes (decref a)) := wr decref_iff (P0, me1) (slW [("_io_refs", int 1), ("_closed", no)]) (by decide +kernel)
+/-- An object is asked for its `-`: `self._io_refs = self._io_refs - 1`. -/
+theorem decref_wrong5 : ¬DecrefL (fun a => altered (renamed "-=" fun c => { c with fn := cs "-" }) (decref a)) := wr decref_iff (P0, me1) (slW [("_io_refs", o 9), ("_closed", no)] [(">", [yes])]) (by decide +kernel)
 
 /-! ### _real_close -/
 def RealCloseL (p : V × Option V → M V) : Prop := Obeys RealCloseAt p

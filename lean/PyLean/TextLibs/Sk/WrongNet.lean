@@ -95,11 +95,15 @@ theorem connect_wrong6 : ¬ConnectL (fun a => connectM { a with source := none }
 /-- A socket that did not connect stays open. -/
 theorem connect_wrong7 : ¬ConnectL (fun a => skip "close" (connectM a)) := wr connect_iff { address := V.list [st "h", .int 80] } (slW [] [("getaddrinfo", [.ok (listV [V.list [.int 2, .int 1, .int 6, st "", st "s1"], V.list [.int 30, .int 1, .int 6, st "", st "s2"]])]), ("socket", [o 5, o 7]), ("connect", [oops "OSError" [] "1", .ok .none]), ("ExceptionGroup", [.ok (excObj (builtinX "ExceptionGroup" [] (cs "g")))])]) (by decide +kernel)
 /-- The first failure ends it. -/
-theorem connect_wrong8 : ¬ConnectL (fun a => do let (h, p) ← unpackTwo a.address; let l ← iterM (← call "getaddrinfo" [h, p, .int 0, cls "SOCK_STREAM"]); match ← tries a.timeout (dflt a.source .none) (dflt a.all (.bool false)) (l.take 1) [] with | .inl v => return v | .inr l => groupM (dflt a.all (.bool false)) l) := wr connect_iff { address := V.list [st "h", .int 80] } (slW [] [("getaddrinfo", [.ok (listV [V.list [.int 2, .int 1, .int 6, st "", st "s1"], V.list [.int 30, .int 1, .int 6, st "", st "s2"]])]), ("socket", [o 5, o 7]), ("connect", [oops "OSError" [] "1", .ok .none]), ("ExceptionGroup", [.ok (excObj (builtinX "ExceptionGroup" [] (cs "g")))])]) (by decide +kernel)
+theorem connect_wrong8 : ¬ConnectL (fun a => do let (h, p) ← unpackTwo a.address; let l ← iterM (← call "getaddrinfo" [h, p, .int 0, cls "SOCK_STREAM"]); match ← tries (dflt a.timeout defaultTime) (dflt a.source .none) (dflt a.all (.bool false)) (l.take 1) [] with | .inl v => return v | .inr l => groupM (dflt a.all (.bool false)) l) := wr connect_iff { address := V.list [st "h", .int 80] } (slW [] [("getaddrinfo", [.ok (listV [V.list [.int 2, .int 1, .int 6, st "", st "s1"], V.list [.int 30, .int 1, .int 6, st "", st "s2"]])]), ("socket", [o 5, o 7]), ("connect", [oops "OSError" [] "1", .ok .none]), ("ExceptionGroup", [.ok (excObj (builtinX "ExceptionGroup" [] (cs "g")))])]) (by decide +kernel)
 /-- None for an empty list -/
 theorem connect_wrong9 : ¬ConnectL (fun a => passes "OSError" (connectM a)) := wr connect_iff { address := V.list [st "h", .int 80] } (slW [] [("getaddrinfo", [.ok (listV [])]), ("socket", [o 5, o 7]), ("connect", [.ok .none]), ("ExceptionGroup", [.ok (excObj (builtinX "ExceptionGroup" [] (cs "g")))])]) (by decide +kernel)
 /-- Each type of socket is asked for. -/
 theorem connect_wrong10 : ¬ConnectL (fun a => reArg "getaddrinfo" (fun l => l.take 3) (connectM a)) := wr connect_iff { address := V.list [st "h", .int 80] } (slW [] [("getaddrinfo", [.ok (listV [V.list [.int 2, .int 1, .int 6, st "", st "s1"], V.list [.int 30, .int 1, .int 6, st "", st "s2"]])]), ("socket", [o 5, o 7]), ("connect", [.ok .none]), ("ExceptionGroup", [.ok (excObj (builtinX "ExceptionGroup" [] (cs "g")))])]) (by decide +kernel)
+/-- settimeout() is called for each timeout that is given, the default object of the module among them. -/
+theorem connect_wrong11 : ¬ConnectL (fun a => if a.timeout = some defaultTime then altered (fun c => if c.args = [mth "settimeout", .none] then { c with args := [mth "settimeout", defaultTime] } else c) (connectM { a with timeout := some .none }) else connectM a) := wr connect_iff { address := V.list [st "h", .int 80], timeout := some defaultTime } (slW [] [("getaddrinfo", [.ok (listV [V.list [.int 2, .int 1, .int 6, st "", st "s1"]])]), ("socket", [o 5]), ("connect", [.ok .none])]) (by decide +kernel)
+/-- None as the default of timeout -/
+theorem connect_wrong12 : ¬ConnectL (fun a => connectM { a with timeout := some (dflt a.timeout .none) }) := wr connect_iff { address := V.list [st "h", .int 80] } (slW [] [("getaddrinfo", [.ok (listV [V.list [.int 2, .int 1, .int 6, st "", st "s1"]])]), ("socket", [o 5]), ("connect", [.ok .none])]) (by decide +kernel)
 
 /-! ### has_dualstack_ipv6 -/
 def DualL (p : Plat × Has → M V) : Prop := Obeys DualAt p
@@ -183,6 +187,11 @@ theorem useSend_wrong8 : ¬UseSendL (fun a => nth "gettimeout" (.ok .none) (useS
 theorem useSend_wrong9 : ¬UseSendL (fun a => endsAs (fun r => match r with | (.ok _, s) => (.ok .none, s) | r => r) (useSend a)) := useSend_wrong uA (uW [int 1] [raw "a", raw ""]) (by decide +kernel)
 /-- The parameters are not checked. -/
 theorem useSend_wrong10 : ¬UseSendL (fun a => dropped "_check_sendfile_params" (useSend a)) := useSend_wrong uA (uW [int 1] [raw "a", raw ""]) (by decide +kernel)
+def kLong : Kinds := { name := fun _ => List.replicate 230 110 }
+/-- The name of the class of an answer that is no buffer is written in full. -/
+theorem useSend_wrong11 : ¬UseSendL (fun a => endsAs (fun r => match r with | (.error e, s) => (.error { e with text := cs "memoryview: a bytes-like object is required, not '" ++ (a.2.1.of (.obj 8) ++ cs "'") }, s) | r => r) (useSend a)) := useSend_wrong (P0, kLong, { self := me1, file := .obj 3 }) (uW [int 1] [o 8]) (by decide +kernel)
+/-- An offset that is a float takes each total, and a large one becomes inf. -/
+theorem useSend_wrong12 : ¬UseSendL (fun a => endsAs (fun r => match r with | (.error _, s) => (.ok (.int (10 ^ 400)), s) | r => r) (useSend a)) := useSend_wrong (uA { self := me1, file := .obj 3, offset := some (fltV (.ofInt 1)) }) (uW [int (10 ^ 400)] [raw "a", raw ""]) (by decide +kernel)
 def gave : A := .ok (excObj (builtinX "_GiveupOnSendfile" [] (cs "g")))
 /-- The function is object 4 and the class to give up with object 5. -/
 def zW (func : List A) (l : List (String × List A) := []) (size : A := int 100) (at_ : List (String × A) := []) : World := ⟨fun c s =>
@@ -216,4 +225,10 @@ theorem zeroCopy_wrong10 : ¬ZeroCopyL (fun a => dropped "select" (zeroCopy a)) 
 theorem zeroCopy_wrong11 : ¬ZeroCopyL (fun a => nth "gettimeout" (.ok .none) (zeroCopy a)) := zeroCopy_wrong zA (zW [int 0] [("gettimeout", [int 0])]) (by decide +kernel)
 /-- A file without a descriptor raises its own error. -/
 theorem zeroCopy_wrong12 : ¬ZeroCopyL (fun a => endsAs (fun r => match r with | (.error _, s) => (.error (builtinX "AttributeError" [] (cs "a")), s) | r => r) (zeroCopy a)) := zeroCopy_wrong zA (zW [int 0] [("fileno", [int 9, oops "AttributeError"])]) (by decide +kernel)
+/-- An offset that is a float takes each answer, and a large one becomes inf. -/
+theorem zeroCopy_wrong13 : ¬ZeroCopyL (fun a => endsAs (fun r => match r with | (.error _, s) => (.ok (.int (10 ^ 400)), s) | r => r) (zeroCopy a)) := zeroCopy_wrong (zA (some (fltV (.ofInt 1)))) (zW [int (10 ^ 400), int 0]) (by decide +kernel)
+/-- What giveup_exc_type gives is no exception: the OSError goes on. -/
+theorem zeroCopy_wrong14 : ¬ZeroCopyL (fun a => endsAs (fun r => match r with | (.error _, s) => (.error (builtinX "OSError" [] (cs "x")), s) | r => r) (zeroCopy a)) := zeroCopy_wrong zA ⟨fun c s => if c.fn = cs "()" ∧ c.args.head? = some (.obj 5) then (int 5, s.attrs) else (zW [ose]).run c s, fun _ _ => ([], none)⟩ (by decide +kernel)
+/-- A text for an offset that is a tuple as for None -/
+theorem zeroCopy_wrong15 : ¬ZeroCopyL (fun a => endsAs (fun r => match r with | (.error e, s) => (.error { e with text := cs "unsupported operand type(s) for +=: 'tuple' and 'int'" }, s) | r => r) (zeroCopy a)) := zeroCopy_wrong (zA (some (V.list [.int 1]))) (zW [int 5, int 0]) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk

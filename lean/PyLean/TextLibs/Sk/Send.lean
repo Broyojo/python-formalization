@@ -9,16 +9,6 @@ open PyLean.TextLibs.Bd (T)
 open PyLean.Binary64 (F64)
 
 /-! ### Numbers, and the `finally:` of a loop -/
-def noPlusX (op : String) (v u : V) : X := match v with | .str _ => typeX (cs "can only concatenate str (not \"" ++ (kindName u ++ cs "\") to str")) | v => typeX (cs ("unsupported operand type(s) for " ++ op ++ ": '") ++ (kindName v ++ (cs "' and '" ++ (kindName u ++ cs "'"))))
-/-- `v + u` or `v += u`, by op, for an int or a bool u with the number n. -/
-def plusBy (op : String) (v u : V) (n : Int) : M V := if isObj v = true then call op [v, u] else match numOf v with | some i => return .int (i + n) | none => match fltOf v with | some x => return fltV (F64.add x (F64.ofInt n)) | none => raise (noPlusX op v u)
-def PlusBy {β : Type} (op : String) (v u : V) (n : Int) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (isObj v = true → On (w.ask op [v, u] s) y K) ∧ (¬isObj v = true →
-  (∀ i, numOf v = some i → K (.int (i + n)) s) ∧ (numOf v = none → (∀ x, fltOf v = some x → K (fltV (F64.add x (F64.ofInt n))) s) ∧ (fltOf v = none → y = (.error (noPlusX op v u), s))))
-theorem plusBy_iff {β : Type} {op v u n w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : PlusBy op v u n w s y K ↔ y = Then (plusBy op v u n w s) k := by
-  unfold PlusBy plusBy; rw [ite_run, then_ite]; refine if_iff (on_iff h) ?_
-  rw [opt_two, opt_two]; cases numOf v with
-  | some i => exact h _ _
-  | none => cases fltOf v with | some x => exact h _ _ | none => exact Iff.rfl
 /-- A turn m of a loop inside `try: … finally: f`: f runs when the loop is over and when the turn raises, not between two turns. The end gives v. -/
 def settle {σ : Type} (f : M V) (v : V) (m : M (Option σ)) : M (σ ⊕ V) := fun w s => match m w s with
   | (.ok (some a), s) => (.ok (.inl a), s)
@@ -79,7 +69,7 @@ def UseStart (P : Plat) (a : SendArgs) (w : World) (s : S) (r : R (Option Going 
 theorem useStart_iff {P a w s r} : UseStart P a w s r ↔ r = useStart P a w s := by
   unfold UseStart useStart; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; simp only [bind_run, ite_run]
   exact meth_iff fun _ _ => meth_iff fun _ _ => eqP_iff fun _ _ => if_iff Iff.rfl (truth_iff fun _ _ => if_iff (meth_iff fun _ _ => begins_iff) begins_iff)
-def noViewX (k : Kinds) (v : V) : X := typeX (cs "memoryview: a bytes-like object is required, not '" ++ (k.of v ++ cs "'"))
+def noViewX (k : Kinds) (v : V) : X := typeX (cs "memoryview: a bytes-like object is required, not '" ++ (cut200 (k.of v) ++ cs "'"))
 /-- `d[n:]` -/
 def from_ (d : T) (n : Int) : T := if 0 ≤ n then d.drop n.toNat else d.drop (d.length + n).toNat
 /-- One read, or one send() of what is not sent yet; none: the loop is over. -/
@@ -94,7 +84,7 @@ def useTurn (k : Kinds) (c : Int) (g : Going) : M (Option Going) := match g.data
     | .inr v => match numOf v with | none => raise badShape | some n => return some { g with total := g.total + n, data := if n < d.length then some (from_ d n) else none }
 def UseTurn (k : Kinds) (c : Int) (g : Going) (w : World) (s : S) (x : R (Option Going)) : Prop :=
   (g.data = none → ∀ b, Block c g.total g.block b → (¬c = 0 ∧ b ≤ 0 → x = (.ok none, s)) ∧ (¬(¬c = 0 ∧ b ≤ 0) → Called g.read [.int b] [] w s x fun v s =>
-    (rawIn v = none → x = (.error (typeX (cs "memoryview: a bytes-like object is required, not '" ++ (k.of v ++ cs "'"))), s)) ∧ ∀ t, rawIn v = some t → (t = [] → x = (.ok none, s)) ∧ (¬t = [] → x = (.ok (some { g with block := b, data := some t }), s)))) ∧
+    (rawIn v = none → x = (.error (typeX (cs "memoryview: a bytes-like object is required, not '" ++ (cut200 (k.of v) ++ cs "'"))), s)) ∧ ∀ t, rawIn v = some t → (t = [] → x = (.ok none, s)) ∧ (¬t = [] → x = (.ok (some { g with block := b, data := some t }), s)))) ∧
   ∀ d, g.data = some d → Attempt (fun r => Called g.send [viewV d] [] w s r fun v s => r = (.ok v, s)) ["BlockingIOError"] x (fun _ s => x = (.ok (some g), s)) fun v s => (numOf v = none → x = (.error badShape, s)) ∧
     ∀ n, numOf v = some n → ((n < d.length → x = (.ok (some { g with total := g.total + n, data := some (from_ d n) }), s)) ∧ (¬n < d.length → x = (.ok (some { g with total := g.total + n, data := none }), s)))
 theorem useTurn_iff {k c g w s x} : UseTurn k c g w s x ↔ x = useTurn k c g w s := by
@@ -106,11 +96,11 @@ theorem useTurn_iff {k c g w s x} : UseTurn k c g w s x ↔ x = useTurn k c g w 
     dsimp only; simp only [bind_run, tryE_run]; refine attempt_iff (fun _ => called_end) (fun _ _ => Iff.rfl) fun v s => ?_
     rw [opt_one]; cases numOf v with | none => exact Iff.rfl | some n => dsimp only; by_cases h : n < d.length <;> simp [h] <;> exact Iff.rfl
 /-- The `finally:` -/
-def useEnd (file offset : V) (total : Int) : M V := if 0 < total then do if (← hasM file "seek") = true then do let f ← readP file "seek"; callV f [← plusBy "+" offset (.int total) total] else return .none else return .none
-def UseEnd {β : Type} (file offset : V) (total : Int) (w : World) (y : R β) (s : S) (K : S → Prop) : Prop := (0 < total → Ut.Has file "seek" w s y fun b s => (b = true → ReadP file "seek" w s y fun f s => PlusBy "+" offset (.int total) total w s y fun v s => Called f [v] [] w s y fun _ s => K s) ∧ (¬b = true → K s)) ∧ (¬0 < total → K s)
+def useEnd (file offset : V) (total : Int) : M V := if 0 < total then do if (← hasM file "seek") = true then do let f ← readP file "seek"; callV f [← plusM "+" offset (.int total)] else return .none else return .none
+def UseEnd {β : Type} (file offset : V) (total : Int) (w : World) (y : R β) (s : S) (K : S → Prop) : Prop := (0 < total → Ut.Has file "seek" w s y fun b s => (b = true → ReadP file "seek" w s y fun f s => PlusAt "+" offset (.int total) w s y fun v s => Called f [v] [] w s y fun _ s => K s) ∧ (¬b = true → K s)) ∧ (¬0 < total → K s)
 theorem useEnd_iff {β : Type} {f o t w} {y : R β} (s K) (k : S → R β) (h : ∀ s, K s ↔ y = k s) : UseEnd f o t w y s K ↔ y = Then (useEnd f o t w s) fun _ s => k s := by
   unfold UseEnd useEnd; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
-  exact if_iff (has_iff fun _ _ => if_iff (readP_iff fun _ _ => plusBy_iff fun _ _ => called_iff fun _ _ => h _) (h _)) (h _)
+  exact if_iff (has_iff fun _ _ => if_iff (readP_iff fun _ _ => plusAt_iff fun _ _ => called_iff fun _ _ => h _) (h _)) (h _)
 def useStep (P : Plat) (k : Kinds) (a : SendArgs) : Option Going → M (Option Going ⊕ V)
   | none => useStart P a
   | some g => settle (useEnd a.file (dflt a.offset (.int 0)) g.total) (.int g.total) (do match ← useTurn k ((countOf (dflt a.count .none)).getD 0) g with | none => return none | some g => return some (some g))
@@ -143,10 +133,15 @@ structure Zero where
   total : Int := 0
 deriving DecidableEq
 /-- `raise giveup_exc_type(err)` -/
-def give (g : V) (e : X) {α : Type} : M α := do raiseV (← callV g [excObj e])
-def GiveUp {β : Type} (g : V) (e : X) (w : World) (s : S) (y : R β) : Prop := Called g [excObj e] [] w s y fun x s => Raised x s y
-theorem giveUp_iff {β : Type} {g e w s} {y : R β} : GiveUp g e w s y ↔ y = (give g e : M β) w s := by unfold GiveUp give; rw [bind_run]; exact called_iff fun _ _ => raised_iff
-theorem give_then {α β : Type} {g e w s} {k : α → S → R β} : Then ((give g e : M α) w s) k = (give g e : M β) w s := by unfold give; simp only [bind_run, then_then, raiseV_then]
+def noRaiseX : X := typeX (cs "exceptions must derive from BaseException")
+def raiseAny {α : Type} (v : V) : M α := match asX v with | some e => raise e | none => raise noRaiseX
+def RaisedAny {β : Type} (v : V) (s : S) (y : R β) : Prop := (∀ e, asX v = some e → y = (.error e, s)) ∧ (asX v = none → y = (.error (typeX (cs "exceptions must derive from BaseException")), s))
+theorem raisedAny_iff {β : Type} {v w s} {y : R β} : RaisedAny v s y ↔ y = raiseAny v w s := by unfold RaisedAny raiseAny; rw [opt_two]; cases asX v <;> exact Iff.rfl
+def give (g : V) (e : X) {α : Type} : M α := do raiseAny (← callV g [excObj e])
+def GiveUp {β : Type} (g : V) (e : X) (w : World) (s : S) (y : R β) : Prop := Called g [excObj e] [] w s y fun x s => RaisedAny x s y
+theorem giveUp_iff {β : Type} {g e w s} {y : R β} : GiveUp g e w s y ↔ y = (give g e : M β) w s := by unfold GiveUp give; rw [bind_run]; exact called_iff fun _ _ => raisedAny_iff
+theorem raiseAny_then {α β : Type} {v : V} {w s} {k : α → S → R β} : Then ((raiseAny v : M α) w s) k = (raiseAny v : M β) w s := by unfold raiseAny; cases asX v <;> rfl
+theorem give_then {α β : Type} {g e w s} {k : α → S → R β} : Then ((give g e : M α) w s) k = (give g e : M β) w s := by unfold give; simp only [bind_run, then_then, raiseAny_then]
 /-- The selector l is told of the socket, and its select is looked up once. -/
 def watch (a : ZeroArgs) (m sockno n t l : V) (b : Int) : M (Option Zero ⊕ V) := do
   let r ← readP l "register"; let _ ← callV r [sockno, ← readP m "EVENT_WRITE"]; let q ← readP l "select"
@@ -207,17 +202,17 @@ def zeroTry (a : ZeroArgs) (c : Int) (g : Zero) : M (Option Zero) :=
     | .inl e => if e.is "BlockingIOError" = true then (do if (← truthM g.timeout) = true then return some { g with block := b } else do let _ ← callV g.select []; return some { g with block := b }) else if g.total = 0 then give a.giveUp e else raise e
     | .inr v => match numOf v with
       | none => raise badShape
-      | some n => if n = 0 then return none else do let o ← plusBy "+=" g.offset v n; return some { g with block := b, offset := o, total := g.total + n }
+      | some n => if n = 0 then return none else do let o ← plusM "+=" g.offset v; return some { g with block := b, offset := o, total := g.total + n }
 def ZeroTry (a : ZeroArgs) (c : Int) (g : Zero) (w : World) (x : R (Option Zero)) (s : S) : Prop := ∀ b, Block c g.total g.block b → (¬c = 0 ∧ b ≤ 0 → x = (.ok none, s)) ∧ (¬(¬c = 0 ∧ b ≤ 0) →
   Attempt (fun r => Called a.func [g.fileno, g.offset, .int b] [] w s r fun v s => r = (.ok v, s)) ["OSError"] x
     (fun e s => (e.is "BlockingIOError" = true → Truth g.timeout w s x fun t s => (t = true → x = (.ok (some { g with block := b }), s)) ∧ (¬t = true → Called g.select [] [] w s x fun _ s => x = (.ok (some { g with block := b }), s))) ∧
       (¬e.is "BlockingIOError" = true → (g.total = 0 → GiveUp a.giveUp e w s x) ∧ (¬g.total = 0 → x = (.error e, s))))
-    fun v s => (numOf v = none → x = (.error badShape, s)) ∧ ∀ n, numOf v = some n → (n = 0 → x = (.ok none, s)) ∧ (¬n = 0 → PlusBy "+=" g.offset v n w s x fun o s => x = (.ok (some { g with block := b, offset := o, total := g.total + n }), s)))
+    fun v s => (numOf v = none → x = (.error badShape, s)) ∧ ∀ n, numOf v = some n → (n = 0 → x = (.ok none, s)) ∧ (¬n = 0 → PlusAt "+=" g.offset v w s x fun o s => x = (.ok (some { g with block := b, offset := o, total := g.total + n }), s)))
 theorem zeroTry_iff {a c g w x s} : ZeroTry a c g w x s ↔ x = zeroTry a c g w s := by
   unfold ZeroTry zeroTry; rw [one_iff fun _ => block_iff, ite_run]; refine if_iff Iff.rfl ?_; rw [bind_run, tryE_run]
   refine attempt_iff (fun _ => called_end) (fun _ _ => ?_) fun v s => ?_
   · dsimp only; simp only [bind_run, ite_run]; exact if_iff (truth_iff fun _ _ => if_iff Iff.rfl (called_iff fun _ _ => Iff.rfl)) (if_iff giveUp_iff Iff.rfl)
-  · dsimp only; rw [opt_one]; cases numOf v with | none => exact Iff.rfl | some n => dsimp only; rw [ite_run, bind_run]; exact if_iff Iff.rfl (plusBy_iff fun _ _ => Iff.rfl)
+  · dsimp only; rw [opt_one]; cases numOf v with | none => exact Iff.rfl | some n => dsimp only; rw [ite_run, bind_run]; exact if_iff Iff.rfl (plusAt_iff fun _ _ => Iff.rfl)
 def zeroTurn (a : ZeroArgs) (c : Int) (g : Zero) : M (Option Zero) := do if (← truthM g.timeout) = true then (do if (← truthM (← callV g.select [g.timeout])) = true then zeroTry a c g else raise lateX) else zeroTry a c g
 def ZeroTurn (a : ZeroArgs) (c : Int) (g : Zero) (w : World) (s : S) (x : R (Option Zero)) : Prop := Truth g.timeout w s x fun t s =>
   (t = true → Called g.select [g.timeout] [] w s x fun v s => Truth v w s x fun b s => (b = true → ZeroTry a c g w x s) ∧ (¬b = true → x = (.error (builtinX "TimeoutError" ["OSError"] (cs "timed out")), s))) ∧ (¬t = true → ZeroTry a c g w x s)

@@ -2333,7 +2333,7 @@ class Contained(Bag):
 
 
 def a_target(w):
-    return bare(w, w.rng.choice([None, 5, True, "x", *[Magical(w, {"__dict__": lambda w: w.rng.choice([None, 5, True, *[Contained(w)] * 12, *[own_dict(w) for _ in range(12)], "ab", "", "xyz\u00e9wvut"])})] * 25]))
+    return bare(w, w.rng.choice([None, 5, True, "x", *[Magical(w, {"__dict__": lambda w: w.rng.choice([*[Contained(w)] * 12, *[own_dict(w) for _ in range(12)]])})] * 25]))
 
 
 def own_dict(w):

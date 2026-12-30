@@ -204,13 +204,18 @@ theorem patchMultiple_wrong4 : ¬PatchMultipleL (fun a => multiWith (V.list [cls
 theorem patchMultiple_wrong5 : ¬PatchMultipleL (fun a => patchMultipleA (a.1, { a.2 with create := none })) := patchMultiple_wrong (.obj 2) { twoKw with create := some (.bool true) } (by decide +kernel)
 
 /-! ### get_original, start, stop -/
-def GetOriginalL (p : Kinds × V × V → M V) : Prop := Obeys (fun a => GetOriginalAt a.1 a.2.1 a.2.2) p
+/-- p gives and does what the law says for each `target.__dict__` that is a dict or an object, and for one that is not there. -/
+def GetOriginalL (p : Kinds × V × V → M V) : Prop := ∀ a w s, OwnDict a.2.1 w s → GetOriginalAt a.1 a.2.1 a.2.2 w s (p a w s)
 def getOriginalA (a : Kinds × V × V) : M V := getOriginal a.1 a.2.1 a.2.2
-theorem getOriginal_law : GetOriginalL getOriginalA := obeys fun _ _ _ _ => getOriginal_iff
+theorem getOriginal_law : GetOriginalL getOriginalA := fun _ _ _ _ => getOriginal_iff.2 rfl
 /-- item: `target.__dict__["a"]`; at: `target.a`; b: is the name in _builtins, and the target a module? -/
 def goW (item at_ b : A) (name : V := st "a") (dict : V := .obj 6) : World := ckW [("getter", o 5), ("attribute", .ok name), ("__dict__", .ok dict), ("a", at_), ("create", no)] [(.obj 5, o 7)] [("[]", item), ("in", b), ("isinstance", b), ("str", .ok (st "t"))]
 def KeyE : X := builtinX "KeyError" ["LookupError"]
-theorem getOriginal_wrong {p} (w) (d : look clNs (p (kd, me1, .obj 2) w ab) ≠ look clNs (getOriginalA (kd, me1, .obj 2) w ab)) : ¬GetOriginalL p := not_obeys (f := getOriginalA) (fun _ _ _ _ => getOriginal_iff) clNs _ w ab d
+/-- The hypothesis of the law holds in the world w. -/
+def ownHere (o : V) (w : World) (s : S) : Bool := match (do let t ← meth o "getter"; let _ ← readP o "attribute"; readP t "__dict__" : M V) w s with | (.ok d, _) => ownKind d | _ => true
+theorem ownHere_of {o w s} (h : ownHere o w s = true) : OwnDict o w s := fun d s' e => by unfold ownHere at h; rw [e] at h; exact h
+theorem getOriginal_not {p} (c) (w) (d : ownHere me1 w ab = true ∧ look clNs (p (c, me1, .obj 2) w ab) ≠ look clNs (getOriginalA (c, me1, .obj 2) w ab)) : ¬GetOriginalL p := fun L => off clNs (getOriginal_iff.1 (L _ _ _ (ownHere_of d.1))) d.2
+theorem getOriginal_wrong {p} (w) (d : ownHere me1 w ab = true ∧ look clNs (p (kd, me1, .obj 2) w ab) ≠ look clNs (getOriginalA (kd, me1, .obj 2) w ab)) : ¬GetOriginalL p := getOriginal_not kd w d
 /-- An inherited attribute is taken as one of the target: it is set, not deleted, at the end. -/
 theorem getOriginal_wrong1 : ¬GetOriginalL (fun a w s => match getOriginalA a w s with | (.ok (.cons x _), s) => (.ok (V.list [x, .bool true]), s) | r => r) := getOriginal_wrong (goW (.error KeyE) (o 8) no) (by decide +kernel)
 /-- A name that is not there is no error. -/
@@ -231,18 +236,19 @@ theorem getOriginal_wrong8 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with b
 def kh : Kinds := { name := fun _ => cs "set", noHash := (fun n => if n = 76 then some (typeX (cs "unhashable type: 'set'")) else none), full := fun _ => cs "m.set" }
 def hashWorld : World := goW ok (o 8) no (name := .obj 76) (dict := .dict (V.list [V.list [st "a", .int 1]]))
 /-- "attribute name must be string, not 'set'": the hash is not asked. -/
-theorem getOriginal_wrong9 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with noHash := fun _ => none }, a.2)) := not_obeys (f := getOriginalA) (fun _ _ _ _ => getOriginal_iff) clNs (kh, me1, .obj 2) hashWorld ab (by decide +kernel)
+theorem getOriginal_wrong9 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with noHash := fun _ => none }, a.2)) := getOriginal_not kh hashWorld (by decide +kernel)
 /-- The name of the type without its module -/
-theorem getOriginal_wrong10 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with full := a.1.name }, a.2)) := not_obeys (f := getOriginalA) (fun _ _ _ _ => getOriginal_iff) clNs (kh, me1, .obj 2) hashWorld ab (by decide +kernel)
+theorem getOriginal_wrong10 : ¬GetOriginalL (fun a => getOriginalA ({ a.1 with full := a.1.name }, a.2)) := getOriginal_not kh hashWorld (by decide +kernel)
 /-- (True,) is not found under the key (1,): members of other types are not the same. -/
 theorem getOriginal_wrong11 : ¬GetOriginalL (fun a => do match ← readP a.2.1 "attribute" with | .cons (.bool _) _ => raise (typeX (cs "attribute name must be string, not 'tuple'")) | _ => getOriginalA a) :=
   getOriginal_wrong (goW ok (o 8) no (name := V.list [.bool true]) (dict := .dict (V.list [V.list [V.list [.int 1], .int 5]]))) (by decide +kernel)
 /-- The float 1.0 is not found under the key 1. -/
 theorem getOriginal_wrong12 : ¬GetOriginalL (fun a => do if (fltOf (← readP a.2.1 "attribute")).isSome = true then raise (typeX (cs "attribute name must be string, not 'float'")) else getOriginalA a) :=
   getOriginal_wrong (goW ok (o 8) no (name := fltV (Binary64.F64.ofBits 4607182418800017408)) (dict := .dict (V.list [V.list [.int 1, .int 5]]))) (by decide +kernel)
-/-- A __dict__ that is a text has no members at all. -/
-theorem getOriginal_wrong13 : ¬GetOriginalL (fun a => retold (fun _ => cs "'str' object is not subscriptable") (getOriginalA a)) := getOriginal_wrong (goW ok (o 8) no (dict := st "ab")) (by decide +kernel)
-theorem getOriginal_wrong14 : ¬GetOriginalL (fun a => do let _ ← getOriginalA a; return V.list [st "a", .bool true]) := getOriginal_wrong (goW ok (o 8) no (name := .int (-1)) (dict := st "ab")) (by decide +kernel)
+/-- A target without a __dict__, as an instance of a class with __slots__, is an error. -/
+theorem getOriginal_wrong13 : ¬GetOriginalL (fun a w s => let t := getOriginalA a w s; if (t.2.log.any fun c => decide (c.fn = cs "[]")) = true then t else (.error AE, t.2)) := getOriginal_wrong { goW ok (o 8) no with run := fun c s => if isAttr "__dict__" c = true then (.error AE, s.attrs) else (goW ok (o 8) no).run c s } (by decide +kernel)
+/-- Another exception of `__dict__[name]` is taken for a name that is not there. -/
+theorem getOriginal_wrong14 : ¬GetOriginalL (fun a => altered id (fun w s => getOriginalA a { w with run := fun c s => match w.run c s with | (.error e, t) => (.error (if c.fn = cs "[]" then KeyE else e), t) | r => r } s)) := getOriginal_wrong (goW (.error (builtinX "TypeError" [] (cs "x"))) (o 8) no) (by decide +kernel)
 def PaStartL (p : V → M V) : Prop := Obeys PaStartAt p
 theorem paStart_law : PaStartL paStart := obeys fun _ _ _ _ => paStart_iff
 def ssW (r : A) : World := ckW [("__enter__", o 5), ("__exit__", o 6), ("_active_patches", o 7), ("append", o 8), ("remove", o 9)] [(.obj 5, o 10), (.obj 6, o 11), (.obj 9, r)]

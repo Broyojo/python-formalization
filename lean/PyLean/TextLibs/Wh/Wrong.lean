@@ -228,6 +228,12 @@ theorem write_wrong5 : ¬WriteL (fun a => skip "_flush" (writeM a)) := wr write_
 theorem write_wrong6 : ¬WriteL (fun a => noSet "bytes_sent" (writeM a)) := wr write_iff (me1, bytesV (cs "ab")) (slW [("status", yes), ("headers_sent", no), ("bytes_sent", int 5)]) (by decide +kernel)
 /-- The data are not written the first time. -/
 theorem write_wrong7 : ¬WriteL (fun a => skip "_write" (writeM a)) := wr write_iff (me1, bytesV (cs "ab")) (slW [("status", yes), ("headers_sent", no), ("bytes_sent", int 5)]) (by decide +kernel)
+/-- One text for each bytes_sent that is no number -/
+theorem write_wrong8 : ¬WriteL (fun a => retold (fun _ => cs "unsupported operand type(s) for +=: 'bytes' and 'int'") (writeM a)) := wr write_iff (me1, bytesV (cs "ab")) (slW [("status", yes), ("headers_sent", yes), ("bytes_sent", .ok (bytesV (cs "a")))]) (by decide +kernel)
+/-- A list has the text of `+`. -/
+theorem write_wrong9 : ¬WriteL (fun a => retold (fun _ => cs "can only concatenate list (not \"int\") to list") (writeM a)) := wr write_iff (me1, bytesV (cs "ab")) (slW [("status", yes), ("headers_sent", yes), ("bytes_sent", .ok (listV [.int 1]))]) (by decide +kernel)
+/-- An object is asked for its `+`. -/
+theorem write_wrong10 : ¬WriteL (fun a => altered (renamed "+=" fun c => { c with fn := cs "+" }) (writeM a)) := wr write_iff (me1, bytesV (cs "ab")) (slW [("status", yes), ("headers_sent", yes), ("bytes_sent", o 9)]) (by decide +kernel)
 
 def CloseL (p : V → M V) : Prop := Obeys CloseAt p
 /-- The result is not closed. -/

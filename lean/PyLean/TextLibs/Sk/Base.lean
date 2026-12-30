@@ -1,5 +1,4 @@
-import PyLean.TextLibs.Fi.Read
-import PyLean.TextLibs.Hs.Log
+import PyLean.TextLibs.Sk.Plus
 
 /-! Lib/socket.py: numbers and constants, the errno of an exception, and the functions of one step (:103-111, 225-246, 278-306, 423-432, 483-564, 567-575, 607, 981-1003) -/
 
@@ -183,17 +182,7 @@ def SendfileAt (a : V × FileArgs) (w : World) (s : S) (y : R V) : Prop := ∀ o
 theorem sendfile_iff {a w s y} : SendfileAt a w s y ↔ y = sendfileM a w s := by
   unfold SendfileAt sendfileM; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; simp only [bind_run, tryE_run]
   exact attempt_iff (fun _ => meth_last) (fun _ _ => meth_last) fun _ _ => Iff.rfl
-/-- `_decref_socketios` (:506-510); `n -= 1` -/
-def lessX (v : V) : X := typeX (cs "unsupported operand type(s) for -=: '" ++ (kindName v ++ cs "' and 'int'"))
-def lessOne (v : V) : M V := if isObj v = true then call "-" [v, .int 1] else match numOf v with | some i => return .int (i - 1) | none => match fltOf v with | some x => return fltV (F64.sub x (F64.ofInt 1)) | none => raise (lessX v)
-/-- An int, a float by the subtraction of IEEE 754, or a TypeError; an object is asked. -/
-def LessOne {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (isObj v = true → On (w.ask "-" [v, .int 1] s) y K) ∧ (¬isObj v = true →
-  (∀ i, numOf v = some i → K (.int (i - 1)) s) ∧ (numOf v = none → (∀ x, fltOf v = some x → K (fltV (F64.sub x (F64.ofInt 1))) s) ∧ (fltOf v = none → y = (.error (typeX (cs "unsupported operand type(s) for -=: '" ++ (kindName v ++ cs "' and 'int'"))), s))))
-theorem lessOne_iff {β : Type} {v w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : LessOne v w s y K ↔ y = Then (lessOne v w s) k := by
-  unfold LessOne lessOne; rw [ite_run, then_ite]; refine if_iff (on_iff h) ?_
-  rw [opt_two, opt_two]; cases numOf v with
-  | some i => exact h _ _
-  | none => cases fltOf v with | some x => exact h _ _ | none => exact Iff.rfl
+/-- `_decref_socketios` (:506-510) -/
 def ifClosed (o : V) : M V := do if (← truthM (← readP o "_closed")) = true then do let _ ← meth o "close"; return .none else return .none
 def decref (a : Plat × V) : M V := do
   let o := a.2

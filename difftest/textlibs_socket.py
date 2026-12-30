@@ -46,6 +46,9 @@ class Const(int):
 
 
 X.__and__, X.__rand__ = L.binary("&"), L.binary("&", True)
+X.__isub__ = L.binary("-=")
+INTS = lambda w: w.rng.choice([0, 1, 5, -1, 10 ** 4300, 10 ** 4299, -10 ** 4300])
+X.__int__ = lambda self: self.w.call("int", (self,), {}, INTS, [TypeError])
 
 
 class Super:
@@ -144,7 +147,23 @@ class World(U.World):
         return x
 
 
+    def call(self, *a, **k):
+        self.last = super().call(*a, **k)
+        return self.last
+
+
 U.World = World
+unequal = X.__ne__
+
+
+def sides(self, other):
+    """In _fallback_socketpair the answer of the last call is the right side of !=, also when Python asks it because the left one has no answer."""
+    if sys._getframe(1).f_code.co_name == "_fallback_socketpair" and getattr(self.w, "last", None) is self and other is not self:
+        return self.w.call("!=", (other, self), {}, M.truths, [TypeError])
+    return unequal(self, other)
+
+
+X.__ne__ = sides
 
 
 def real(f):
@@ -155,7 +174,8 @@ def real(f):
     return types.FunctionType(f.__code__, f.__globals__, f.__name__, f.__defaults__, cells)
 
 
-count = lambda w: w.rng.choice([0, 0, 1, 2, -1, True, flt(w, 1.0), flt(w, 0.0), flt(w, float("inf")), flt(w, float("-inf")), flt(w, float("nan")), None, "x", X(w)])
+odd = lambda w: w.rng.choice([tup(w), tup(w, 1), U.lis(w), U.lis(w, 1), b"", b"a", bytearray(b"a"), {}, "", 10 ** 400])
+count = lambda w: odd(w) if w.rng.random() < .15 else w.rng.choice([0, 0, 1, 2, -1, True, flt(w, 1.0), flt(w, 0.0), flt(w, float("inf")), flt(w, float("-inf")), flt(w, float("nan")), None, "x", X(w)])
 ATTRS = {"family": numbers, "type": numbers, "proto": numbers, "_closed": boolish, "closed": boolish, "_io_refs": count, "_timeout_occurred": lambda w: w.rng.choice([False, False, False, boolish(w)]), "_reading": boolish, "_writing": boolish, "_mode": some,
          "_accept": meth(lambda w: w.rng.choice([(3, ("h", 1))] * 9 + [(1,), (1, 2, 3), None, "ab", X(w)])), "gettimeout": meth(lambda w: w.rng.choice([None, 0, flt(w, 0.0), 1.5, 3, X(w)])),
          "_sendfile_zerocopy": meth(), "_sendfile_use_send": meth(), "_sendfile_use_sendfile": meth(None, [I._GiveupOnSendfile]),
@@ -238,8 +258,11 @@ op("nameM", IO.name.fget, self_=me)
 op("modeM", IO.mode.fget, self_=me, weight=.5)
 op("ioClose", IO.close, self_=me)
 modes = lambda w: w.rng.choice(["r", "w", "rw", "rb", "wb", "rwb", "wr", "", "b", "brw", "rr", "x", "r+", None, 5, flt(w, 1.5), b"r", b"", bytearray(b"b"), X(w), X(w), K.Texts(w, "rb"), K.Texts(w, "x"), *(shown(w, x) for x in [(), ("r",), ("r", "w"), ("rb",), ("r", None), (U.lis(w, "r"), "x"), ("r", {}), {"b": 1}, {"r": 1, "z": 2}, (K.Texts(w, "b"),)])])
-MAKE = {"mode": modes, "buffering": lambda w: w.rng.choice([None, 0, 1, -1, False, 4096, numbers(w)]), "encoding": some, "errors": some, "newline": some}
-op("sockRepr", S.__repr__, self_=me, weight=5)
+deep = lambda w: w.rng.choice([(("r", U.lis(w)),), ("r", ((), {})), (("r", ("w",)),), (((bytearray(b"r"),),), "r"), ("r", K.bad_hash(X, w)), (("r", K.bad_hash(X, w)),), U.lis(w, K.bad_hash(X, w), U.lis(w)), (X(w), U.lis(w)), (("r", X(w)), ()), (K.bad_hash(K.Texts, w, "r"),)])
+whole = lambda w, x: shown(w, x) if type(x) is tuple else x        # the repr of a container is asked as one
+MAKE = {"mode": lambda w: whole(w, deep(w)) if w.rng.random() < .2 else modes(w), "buffering": lambda w: w.rng.choice([None, 0, 1, -1, False, 4096, numbers(w)]), "encoding": some, "errors": some, "newline": some}
+number = lambda w: w.rng.choice([3, 0, X(w), X(w), K.kinded(X, w), flt(w, 2.5), flt(w, float("inf")), flt(w, float("nan")), True, None, "5", b"5", tup(w), 10 ** 4300])
+op("sockRepr", S.__repr__, gives={"fileno": meth(number), "proto": number}, self_=me, weight=8)
 op("makefileM", lambda self, mode="r", buffering=None, encoding=LEFT, errors=LEFT, newline=LEFT: S.makefile(self, mode, buffering, **{n: v for n, v in (("encoding", encoding), ("errors", errors), ("newline", newline)) if v is not LEFT}), left=tuple(MAKE), some=MAKE, self_=me, weight=8)
 a_file = lambda w: X(w, {"mode": lambda w: w.rng.choice(["rb", "rb", "b", "r", modes(w)])}) if w.rng.random() < .9 else w.some()
 op("checkM", S._check_sendfile_params, a_file, some, lambda w: w.rng.choice([None, 1, 5, 0, -1, True, False, numbers(w), w.some()]), self_=me, weight=4)
@@ -329,7 +352,7 @@ def pair(unix, *a, **k):
 of_nets("socketpairM", pair, yn, left=tuple(PAIR), some=PAIR, weight=3)
 of_nets("fqdnM", I.getfqdn, left=("name",), some={"name": lambda w: w.rng.choice([" a ", "", "0.0.0.0", " :: ", "\u3000x\x1f", b" a\x0b", b"0.0.0.0", bytearray(b" "), b"", X(w, {"strip": meth()}), X(w, {"strip": meth()}), K.Texts(w, "a"), None, 5])}, weight=6)
 of_nets("connectM", lambda address, timeout=I._GLOBAL_DEFAULT_TIMEOUT, source_address=None, all_errors=LEFT: I.create_connection(address, timeout, source_address, **({} if all_errors is LEFT else {"all_errors": all_errors})), lambda w: w.rng.choice([("h", 1)] * 9 + [None, "ab", (1, 2, 3), X(w)]),
-        left=("timeout", "source_address", "all_errors"), some={"timeout": some, "source_address": lambda w: w.rng.choice([None, tup(w), tup(w, "h", 0), X(w), ""]), "all_errors": lambda w: w.rng.choice([True, True, False, X(w)])}, weight=10, bad=(0, .05, .1, .2, .4, .6))
+        left=("timeout", "source_address", "all_errors"), some={"timeout": lambda w: w.rng.choice([I._GLOBAL_DEFAULT_TIMEOUT, None, 0, w.some(), w.some()]), "source_address": lambda w: w.rng.choice([None, tup(w), tup(w, "h", 0), X(w), ""]), "all_errors": lambda w: w.rng.choice([True, True, False, X(w)])}, weight=10, bad=(0, .05, .1, .2, .4, .6))
 
 
 def has(ipv6, proto, only, port, addr, windows):
@@ -357,7 +380,7 @@ of_nets("serverM", lambda h, address, family=LEFT, backlog=LEFT, reuse_port=LEFT
 # The two loops that send a file
 UNSUPPORTED = type("UnsupportedOperation", (io.UnsupportedOperation,), {})
 U.ERR.extend([OSError, ConnectionError, TimeoutError, ExceptionGroup, I._GiveupOnSendfile, OSE, TE])       # raised by a body or handed to it, so no surprise that has to be printed
-MAKES = lambda w: w.rng.choice([P.make(I._GiveupOnSendfile, "m"), P.make(OSE, "x"), P.make(TypeError, "é")])
+MAKES = lambda w: w.rng.choice([P.make(I._GiveupOnSendfile, "m"), P.make(OSE, "x"), P.make(TypeError, "é")] * 4 + [None, 5, "x", X(w)])
 
 
 class Calls(X):
@@ -381,10 +404,10 @@ Calls.__name__ = "AnObject"
 calls = lambda ret, exc=None, bad=.03: lambda w: Calls(w, ret, exc, bad)
 often = lambda ret, exc: lambda w: Calls(w, ret, exc, w.rng.choice([0, .1, .3, .5]))
 BLOCKING = [BE] * 6 + [OSE, TE]
-CHUNK = lambda w: w.rng.choice([b"", b"a", b"abc", b"abc", b"abcdefgh", bytearray(b"abcd"), b"\0" * 20] + ([None, "x", X(w)] if w.rng.random() < .05 else []))
-SENT = lambda w: w.rng.choice([1, 2, 3, 3, 4, 8, 20, True, 0, -1])
+CHUNK = lambda w: w.rng.choice([b"", b"a", b"abc", b"abc", b"abcdefgh", bytearray(b"abcd"), b"\0" * 20] + ([None, "x", X(w), K.kinded(X, w), K.kinded(X, w)] if w.rng.random() < .15 else []))
+SENT = lambda w: 10 ** 400 if w.rng.random() < .03 else w.rng.choice([1, 2, 3, 3, 4, 8, 20, True, 0, -1])
 files = lambda w: X(w, {"read": calls(CHUNK), "seek": calls(None), "fileno": calls(lambda w: 7, [OSE, AttributeError, UNSUPPORTED], .1)})
-COUNTS = {"offset": lambda w: w.rng.choice([0, 0, 5, 5, True, None, X(w), flt(w, 1.0), "x"]), "count": lambda w: w.rng.choice([None, None, 0, 1, 2, 5, 9, 9000, 2 ** 31, True, -3])}
+COUNTS = {"offset": lambda w: w.rng.choice([0, 0, 5, 5, True, None, X(w), flt(w, 1.0), flt(w, 2.5), "x", "x" if w.rng.random() < .5 else odd(w)]), "count": lambda w: w.rng.choice([None, None, 0, 1, 2, 5, 9, 9000, 2 ** 31, True, -3])}
 waits = calls(lambda w: w.rng.choice([None, None, None, 0, 0.0, 1.5, 5, X(w)]))
 sender = lambda w, gives={}: me(w, {"_check_sendfile_params": calls(None), "fileno": calls(lambda w: 9), "gettimeout": waits, "send": often(SENT, BLOCKING)})
 of_nets("useSend", S._sendfile_use_send, files, left=("offset", "count"), some=COUNTS, self_=sender, weight=8, bad=(0, 0, .02))
@@ -399,7 +422,7 @@ def copying(w):
 
 
 zero_copy = lambda self, f, g, file, offset=0, count=None: S._sendfile_zerocopy(self, f, g, file, offset, count)
-of_nets("zeroCopy", zero_copy, lambda w: Calls(w, lambda w: w.rng.choice([1, 2, 5, 0, True, 2 ** 30]), BLOCKING, w.rng.choice([0, .1, .3, .5])), lambda w: X(w, {}, MAKES), files, left=("offset", "count"), some=COUNTS, self_=sender, weight=8, bad=(0, 0, .02), outside=copying)
+of_nets("zeroCopy", zero_copy, lambda w: Calls(w, lambda w: w.rng.choice([1, 2, 5, 0, True, 2 ** 30, 2 ** 30, 10 ** 400]), BLOCKING, w.rng.choice([0, .1, .3, .5])), lambda w: X(w, {}, MAKES), files, left=("offset", "count"), some=COUNTS, self_=sender, weight=8, bad=(0, 0, .02), outside=copying)
 
 U.OPS.clear()
 U.OPS.update(F.OPS)

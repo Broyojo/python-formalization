@@ -229,17 +229,18 @@ structure ConnArgs where
   timeout : Option V := none
   source : Option V := none
   all : Option V := none
-/-- What is done with the new socket k: None stands for the default of timeout, which is an object of the module's own. -/
-def reach (k sa : V) (t : Option V) (src : V) : M V := do
-  let _ ← (match t with | none => return .none | some t => meth k "settimeout" [t] : M V)
+/-- The default of timeout, an object of the module's own (:239 of Lib/socket.py, `object()`): it is no other value, and may be given like one. -/
+def defaultTime : V := cls "socket._GLOBAL_DEFAULT_TIMEOUT"
+/-- What is done with the new socket k: settimeout() is called unless timeout is this object. -/
+def reach (k sa t src : V) : M V := do
+  let _ ← (if t = defaultTime then return .none else meth k "settimeout" [t] : M V)
   if (← truthM src) = true then do let _ ← meth k "bind" [src]; meth k "connect" [sa] else meth k "connect" [sa]
-def Reach (k sa : V) (t : Option V) (src : V) (w : World) (s : S) (y : R V) : Prop :=
+def Reach (k sa t src : V) (w : World) (s : S) (y : R V) : Prop :=
   let Go : S → Prop := fun s => Truth src w s y fun b s => (b = true → Meth k "bind" [src] w s y fun _ s => Meth k "connect" [sa] w s y fun v s => y = (.ok v, s)) ∧ (¬b = true → Meth k "connect" [sa] w s y fun v s => y = (.ok v, s))
-  (∀ v, t = some v → Meth k "settimeout" [v] w s y fun _ s => Go s) ∧ (t = none → Go s)
+  (t = .meth (cs "socket._GLOBAL_DEFAULT_TIMEOUT") → Go s) ∧ (¬t = .meth (cs "socket._GLOBAL_DEFAULT_TIMEOUT") → Meth k "settimeout" [t] w s y fun _ s => Go s)
 theorem reach_iff {k sa t src w s y} : Reach k sa t src w s y ↔ y = reach k sa t src w s := by
-  unfold Reach reach; dsimp only; rw [opt_two]; cases t <;> simp only [bind_run, ite_run, pure_run, then_ok]
-  · exact truth_iff fun _ _ => if_iff (meth_iff fun _ _ => meth_last) meth_last
-  · exact meth_iff fun _ _ => truth_iff fun _ _ => if_iff (meth_iff fun _ _ => meth_last) meth_last
+  unfold Reach reach; dsimp only; simp only [bind_run, ite_run, then_ite, pure_run, then_ok]
+  exact if_iff (truth_iff fun _ _ => if_iff (meth_iff fun _ _ => meth_last) meth_last) (meth_iff fun _ _ => truth_iff fun _ _ => if_iff (meth_iff fun _ _ => meth_last) meth_last)
 /-- An OSError e is put into the list old, which is emptied before when all_errors is not true; then the socket is closed when there is one. -/
 def noted (all : V) (old : List X) (e : X) (k : V) : M (List X) := do
   let l := (if (← truthM all) = true then old else []) ++ [e]
@@ -249,14 +250,14 @@ theorem noted_iff {β : Type} {all old e q w s} {y : R β} {K} {k : List X → S
   unfold Noted noted; simp only [bind_run, then_then, ite_run, then_ite, pure_run, then_ok]
   refine truth_iff fun _ _ => ?_; rw [one_iff fun _ => Iff.rfl]; exact if_iff (h _ _) (meth_iff fun _ _ => h _ _)
 /-- Each entry in turn: the first socket that is connected is the answer, else the exceptions that are left at the end. -/
-def tries (t : Option V) (src all : V) : List V → List X → M (V ⊕ List X)
+def tries (t src all : V) : List V → List X → M (V ⊕ List X)
   | [], old => return .inr old
   | v :: l, old => do
     let v ← unpackN 5 v
     match ← tryE (call "socket" [nthV v 0, nthV v 1, nthV v 2]) ["OSError"] with
     | .inl e => do let old ← noted all old e .none; tries t src all l old
     | .inr k => do match ← tryE (reach k (nthV v 4) t src) ["OSError"] with | .inr _ => return .inl k | .inl e => do let old ← noted all old e k; tries t src all l old
-def Tries (t : Option V) (src all : V) (w : World) (y : R V) (End : List X → S → Prop) : List V → List X → S → Prop
+def Tries (t src all : V) (w : World) (y : R V) (End : List X → S → Prop) : List V → List X → S → Prop
   | [], old, s => End old s
   | v :: l, old, s => UnpackN 5 v w s y fun v s => Or (w.ask "socket" [nthV v 0, nthV v 1, nthV v 2] s) ["OSError"] y (fun e s => Noted all old e .none w s y fun old s => Tries t src all w y End l old s) fun k s =>
     Attempt (Reach k (nthV v 4) t src w s) ["OSError"] y (fun e s => Noted all old e k w s y fun old s => Tries t src all w y End l old s) fun _ s => y = (.ok k, s)
@@ -281,11 +282,11 @@ theorem tries_iff {t src all w y End} {k : List X → S → R V} (h : ∀ l s, E
 def connectM (a : ConnArgs) : M V := do
   let (host, port) ← unpackTwo a.address
   let l ← iterM (← call "getaddrinfo" [host, port, .int 0, cls "SOCK_STREAM"])
-  match ← tries a.timeout (dflt a.source .none) (dflt a.all (.bool false)) l [] with | .inl v => return v | .inr l => groupM (dflt a.all (.bool false)) l
-def ConnectAt (a : ConnArgs) (w : World) (s : S) (y : R V) : Prop := ∀ src, Arg a.source .none src → ∀ all, Arg a.all (.bool false) all →
-  UnpackTwo a.address w s y fun host port s => On (w.ask "getaddrinfo" [host, port, .int 0, .meth (cs "SOCK_STREAM")] s) y fun l s => Iter l w s y fun l s => Tries a.timeout src all w y (fun l s => GroupAt all l w s y) l [] s
+  match ← tries (dflt a.timeout defaultTime) (dflt a.source .none) (dflt a.all (.bool false)) l [] with | .inl v => return v | .inr l => groupM (dflt a.all (.bool false)) l
+def ConnectAt (a : ConnArgs) (w : World) (s : S) (y : R V) : Prop := ∀ t, Arg a.timeout (.meth (cs "socket._GLOBAL_DEFAULT_TIMEOUT")) t → ∀ src, Arg a.source .none src → ∀ all, Arg a.all (.bool false) all →
+  UnpackTwo a.address w s y fun host port s => On (w.ask "getaddrinfo" [host, port, .int 0, .meth (cs "SOCK_STREAM")] s) y fun l s => Iter l w s y fun l s => Tries t src all w y (fun l s => GroupAt all l w s y) l [] s
 theorem connect_iff {a w s y} : ConnectAt a w s y ↔ y = connectM a w s := by
-  unfold ConnectAt connectM; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; simp only [bind_run]
+  unfold ConnectAt connectM; rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => arg_iff]; simp only [bind_run]
   refine unpackTwo_iff fun _ _ _ => on_iff fun _ _ => iter_iff fun _ _ => (tries_iff fun _ _ => group_iff).trans ?_
   refine iff_of_eq (congrArg (y = ·) (congrArg (Then _) ?_)); funext r s; cases r <;> rfl
 

@@ -27,23 +27,31 @@ theorem strP_iff {β : Type} {P v w s} {y : R β} {K} {k : T → S → R β} (h 
     | some i => exact Iff.trans ⟨fun g => g.1 n i rfl e, fun g => ⟨fun _ _ a b => (by cases a; rw [e] at b; cases b; exact g), fun q => absurd (e.symm.trans (q n rfl)) (by simp)⟩⟩ (num_iff fun _ => h _ _)
     | none => exact Iff.trans ⟨fun g => g.2 fun _ a => (by cases a; exact e), fun g => ⟨fun _ _ a b => (by cases a; rw [e] at b; cases b), fun _ => g⟩⟩ (strB_iff h)
   | _ => exact Iff.trans ⟨fun g => g.2 fun _ a => (by cases a), fun g => ⟨fun _ _ a => (by cases a), fun _ => g⟩⟩ (strB_iff h)
-/-- `%i` of the i-th argument -/
+/-- `%i` of the i-th argument: an object is asked for int(), whose TypeError gets a text of its own (Objects/unicode_format.c, mainformatlong). -/
+def noIntX (k : Kinds) (i : Nat) (v : V) : X := typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %i requires a real number, not " ++ k.fullOf v)))
 def intI (P : Plat) (k : Kinds) (i : Nat) (v : V) : M T := match intP P v with
   | some n => numT n
   | none => match fltOf v with
     | some x => (match fltInt x with | .ok n => numT n | .error e => raise e)
-    | none => raise (typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %i requires a real number, not " ++ k.fullOf v))))
-def IntI {β : Type} (P : Plat) (k : Kinds) (i : Nat) (v : V) (s : S) (y : R β) (K : T → Prop) : Prop := (∀ n, intP P v = some n → IsNumT n s y K) ∧ (intP P v = none →
-  (∀ x, fltOf v = some x → ∀ r, FltInt x r → (∀ n, r = .ok n → IsNumT n s y K) ∧ ∀ e, r = .error e → y = (.error e, s)) ∧
-  (fltOf v = none → y = (.error (typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %i requires a real number, not " ++ k.fullOf v)))), s)))
-theorem intI_iff {β : Type} {P q i v w s} {y : R β} {K} {k : T → S → R β} (h : ∀ t, K t ↔ y = k t s) : IntI P q i v s y K ↔ y = Then (intI P q i v w s) k := by
-  unfold IntI intI; rw [opt_two, opt_two]; cases intP P v with
-  | some n => exact num_iff h
+    | none => if isObj v = true then do match ← tryE (call "int" [v]) ["TypeError"] with | .inl _ => raise (noIntX k i v) | .inr r => (match numOf r with | some n => numT n | none => raise badShape)
+      else raise (noIntX k i v)
+def IntI {β : Type} (P : Plat) (k : Kinds) (i : Nat) (v : V) (w : World) (s : S) (y : R β) (K : T → S → Prop) : Prop :=
+  let Wrong : S → Prop := fun s => y = (.error (typeX (cs "format argument " ++ (Bd.num i ++ (cs ": %i requires a real number, not " ++ k.fullOf v)))), s)
+  (∀ n, intP P v = some n → IsNumT n s y fun t => K t s) ∧ (intP P v = none →
+  (∀ x, fltOf v = some x → ∀ r, FltInt x r → (∀ n, r = .ok n → IsNumT n s y fun t => K t s) ∧ ∀ e, r = .error e → y = (.error e, s)) ∧
+  (fltOf v = none → (isObj v = true → Or (w.ask "int" [v] s) ["TypeError"] y (fun _ s => Wrong s) fun r s => (∀ n, numOf r = some n → IsNumT n s y fun t => K t s) ∧ (numOf r = none → y = (.error badShape, s))) ∧ (¬isObj v = true → Wrong s)))
+theorem intI_iff {β : Type} {P q i v w s} {y : R β} {K} {k : T → S → R β} (h : ∀ t s, K t s ↔ y = k t s) : IntI P q i v w s y K ↔ y = Then (intI P q i v w s) k := by
+  unfold IntI intI; dsimp only; rw [opt_two, opt_two]; cases intP P v with
+  | some n => exact num_iff fun _ => h _ _
   | none => cases fltOf v with
-    | none => exact Iff.rfl
+    | none =>
+      dsimp only; rw [ite_run, then_ite]; refine if_iff ?_ Iff.rfl
+      simp only [bind_run, tryE_run, then_then, then_else]
+      refine or_iff (fun _ _ => Iff.rfl) fun r s => ?_
+      rw [opt_two]; cases numOf r with | some n => exact num_iff fun _ => h _ _ | none => exact Iff.rfl
     | some x =>
       dsimp only; rw [one_iff fun _ => fltInt_iff]; cases fltInt x with
-      | ok n => exact Iff.trans ⟨fun g => g.1 n rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩ (num_iff h)
+      | ok n => exact Iff.trans ⟨fun g => g.1 n rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩ (num_iff fun _ => h _ _)
       | error e => exact ⟨fun g => g.2 e rfl, fun g => ⟨fun _ e => (by cases e), fun _ e => by cases e; exact g⟩⟩
 /-- `", laddr=%s" % str(v)` for a true answer v of the method n; an OSError or AttributeError anywhere there is nothing. -/
 def addrM (o : V) (n lead : String) : M T := tryX (do let v ← meth o n; if (← truthM v) = true then do let t ← strB v; return cs lead ++ t else return []) ["OSError", "AttributeError"] fun _ => return []
@@ -66,7 +74,7 @@ def SockReprAt (a : Plat × Kinds × V) (w : World) (s : S) (y : R V) : Prop :=
   let P := a.1; let k := a.2.1; let o := a.2.2
   GetOr o "_closed" (.bool false) w s y fun c s => ReadP o "__class__" w s y fun d s => ReadP d "__module__" w s y fun m s => ReadP o "__class__" w s y fun d s => ReadP d "__qualname__" w s y fun q s => Truth c w s y fun b s =>
   Meth o "fileno" [] w s y fun fd s => ReadP o "family" w s y fun f s => ReadP o "type" w s y fun t s => ReadP o "proto" w s y fun p s =>
-  StrP P m w s y fun m s => StrP P q w s y fun q s => IntI P k 4 fd s y fun fd => StrP P f w s y fun f s => StrP P t w s y fun t s => IntI P k 7 p s y fun p =>
+  StrP P m w s y fun m s => StrP P q w s y fun q s => IntI P k 4 fd w s y fun fd s => StrP P f w s y fun f s => StrP P t w s y fun t s => IntI P k 7 p w s y fun p s =>
   ∀ r, r = cs "<" ++ m ++ cs "." ++ q ++ (if b = true then cs " [closed]" else []) ++ cs " fd=" ++ fd ++ cs ", family=" ++ f ++ cs ", type=" ++ t ++ cs ", proto=" ++ p →
   Truth c w s y fun b s => (b = true → y = (.ok (.str (r ++ cs ">")), s)) ∧
     (¬b = true → AddrAt o "getsockname" ", laddr=" w s y fun l s => AddrAt o "getpeername" ", raddr=" w s y fun g s => y = (.ok (.str (r ++ (l ++ (g ++ cs ">")))), s))
@@ -74,7 +82,7 @@ theorem sockRepr_iff {a w s y} : SockReprAt a w s y ↔ y = sockRepr a w s := by
   obtain ⟨P, k, o⟩ := a
   unfold SockReprAt sockRepr; simp only [bind_run, ite_run]
   refine getOr_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => truth_iff fun _ _ => meth_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ => readP_iff fun _ _ =>
-    strP_iff fun _ _ => strP_iff fun _ _ => intI_iff fun _ => strP_iff fun _ _ => strP_iff fun _ _ => intI_iff fun _ => ?_
+    strP_iff fun _ _ => strP_iff fun _ _ => intI_iff fun _ _ => strP_iff fun _ _ => strP_iff fun _ _ => intI_iff fun _ _ => ?_
   rw [one_iff fun _ => Iff.rfl]; unfold headText; simp only [List.append_assoc]
   exact truth_iff fun _ _ => if_iff Iff.rfl (addr_iff fun _ _ => addr_iff fun _ _ => Iff.rfl)
 
@@ -99,40 +107,38 @@ theorem hasC_iff {β : Type} {q c m w s} {y : R β} {K} {k : Bool → S → R β
   | some l =>
     dsimp only; refine (dec_iff h).trans ?_
     rw [show decide (∃ u ∈ l, asText q u = .str (cs c)) = l.any fun u => decide (asText q u = st c) from by rw [Bool.eq_iff_iff, List.any_eq_true]; simp only [decide_eq_true_eq]; exact Iff.rfl]; exact Iff.rfl
-/-- A list, a dict or a bytearray cannot be in a set. -/
-def noSetX (v : V) : Option X := match v with
-  | .dict _ => if kindName v = cs "bytes" ∨ kindName v = cs "float" then none else some (typeX (cs "cannot use '" ++ (kindName v ++ (cs "' as a set element (unhashable type: '" ++ (kindName v ++ cs "')")))))
-  | _ => none
+/-- The exception for v as a member of a set, none when it can be hashed: a tuple is hashed by its members, and a TypeError of hash() gets another text (Objects/setobject.c:345-373). -/
+def noSetX (k : Kinds) (v : V) : Option X := (hashOf k v).map fun e => if e.mro.head? = some (cs "TypeError") then typeX (cs "cannot use '" ++ (k.fullOf v ++ (cs "' as a set element (" ++ (e.text ++ cs ")")))) else e
 def letters : List V := [st "r", st "w", st "b"]
-def fitsM (k : Kinds) : List V → Bool → M Bool | [], b => return b | v :: l, b => match noSetX v with | some e => raise e | none => fitsM k l (b && letters.contains (asText k v))
+def fitsM (k : Kinds) : List V → Bool → M Bool | [], b => return b | v :: l, b => match noSetX k v with | some e => raise e | none => fitsM k l (b && letters.contains (asText k v))
 /-- `set(mode) <= {"r", "w", "b"}` -/
 def modeFits (k : Kinds) (m : V) : M Bool := match Fi.itemsT (k.see m) with
   | some l => fitsM k l true
   | none => if isObj m = true then do fitsM k (← listU (← call "iter" [m])) true else raise (Fi.notIterX m)
 /-- Of the members l the first that cannot be in a set raises; else the answer says whether each is one of the three letters. -/
 def FitsAt {β : Type} (k : Kinds) (l : List V) (s : S) (y : R β) (K : Bool → S → Prop) : Prop :=
-  (∀ a v b e, l = a ++ v :: b → (∀ u ∈ a, noSetX u = none) → noSetX v = some e → y = (.error e, s)) ∧
-  ((∀ u ∈ l, noSetX u = none) → ((∀ u ∈ l, asText k u = .str (cs "r") ∨ asText k u = .str (cs "w") ∨ asText k u = .str (cs "b")) → K true s) ∧ (¬(∀ u ∈ l, asText k u = .str (cs "r") ∨ asText k u = .str (cs "w") ∨ asText k u = .str (cs "b")) → K false s))
+  (∀ a v b e, l = a ++ v :: b → (∀ u ∈ a, noSetX k u = none) → noSetX k v = some e → y = (.error e, s)) ∧
+  ((∀ u ∈ l, noSetX k u = none) → ((∀ u ∈ l, asText k u = .str (cs "r") ∨ asText k u = .str (cs "w") ∨ asText k u = .str (cs "b")) → K true s) ∧ (¬(∀ u ∈ l, asText k u = .str (cs "r") ∨ asText k u = .str (cs "w") ∨ asText k u = .str (cs "b")) → K false s))
 theorem letter_iff {k u} : letters.contains (asText k u) = true ↔ (asText k u = .str (cs "r") ∨ asText k u = .str (cs "w") ∨ asText k u = .str (cs "b")) := by simp [letters, st]
 theorem fits_iff {β : Type} {q w s} {y : R β} {K} {k : Bool → S → R β} (h : ∀ b s, K b s ↔ y = k b s) {l} : FitsAt q l s y K ↔ y = Then (fitsM q l true w s) k := by
-  have run : ∀ l b, (∀ u ∈ l, noSetX u = none) → fitsM q l b w s = (.ok (b && l.all fun u => letters.contains (asText q u)), s) := by
+  have run : ∀ l b, (∀ u ∈ l, noSetX q u = none) → fitsM q l b w s = (.ok (b && l.all fun u => letters.contains (asText q u)), s) := by
     intro l; induction l with
     | nil => intro b _; simp [fitsM]; rfl
     | cons v l ih => intro b g; unfold fitsM; rw [g v (by simp)]; dsimp only; rw [ih _ fun u hu => g u (by simp [hu])]; simp [Bool.and_assoc]
-  have bad : ∀ a v b e c, (∀ u ∈ a, noSetX u = none) → noSetX v = some e → fitsM q (a ++ v :: b) c w s = (.error e, s) := by
+  have bad : ∀ a v b e c, (∀ u ∈ a, noSetX q u = none) → noSetX q v = some e → fitsM q (a ++ v :: b) c w s = (.error e, s) := by
     intro a; induction a with
     | nil => intro v b e c _ g; show fitsM q (v :: b) c w s = _; unfold fitsM; rw [g]; rfl
     | cons u a ih => intro v b e c g g'; show fitsM q (u :: (a ++ v :: b)) c w s = _; unfold fitsM; rw [g u (by simp)]; exact ih v b e _ (fun x hx => g x (by simp [hx])) g'
-  by_cases all : ∀ u ∈ l, noSetX u = none
+  by_cases all : ∀ u ∈ l, noSetX q u = none
   · rw [run l true all]
     have e : (∀ u ∈ l, asText q u = .str (cs "r") ∨ asText q u = .str (cs "w") ∨ asText q u = .str (cs "b")) ↔ (l.all fun u => letters.contains (asText q u)) = true := by rw [List.all_eq_true]; exact forall_congr' fun u => imp_congr Iff.rfl letter_iff.symm
     refine Iff.trans ⟨fun g => g.2 all, fun g => ⟨fun a v b x e1 _ e3 => (by rw [all v (by simp [e1])] at e3; cases e3), fun _ => g⟩⟩ ?_
     rw [e]; refine Iff.trans ?_ (h _ _); cases (l.all fun u => letters.contains (asText q u)) <;> simp
-  · have : ∃ a v b x, l = a ++ v :: b ∧ (∀ u ∈ a, noSetX u = none) ∧ noSetX v = some x := by
+  · have : ∃ a v b x, l = a ++ v :: b ∧ (∀ u ∈ a, noSetX q u = none) ∧ noSetX q v = some x := by
       clear run bad h; induction l with
       | nil => exact absurd (fun _ hu => by cases hu) all
       | cons v l ih =>
-        cases e : noSetX v with
+        cases e : noSetX q v with
         | some x => exact ⟨[], v, l, x, rfl, fun _ hu => (by cases hu), e⟩
         | none =>
           obtain ⟨a, u, b, x, h1, h2, h3⟩ := ih fun g => all fun u hu => by rcases List.mem_cons.1 hu with rfl | hu; exact e; exact g u hu
@@ -147,16 +153,6 @@ theorem modeFits_iff {β : Type} {q m w s} {y : R β} {K} {k : Bool → S → R 
   unfold ModeFits modeFits; rw [opt_two]; cases Fi.itemsT (q.see m) with
   | some l => exact fits_iff h
   | none => dsimp only; rw [ite_run, then_ite]; refine if_iff ?_ Iff.rfl; simp only [bind_run, then_then]; exact on_iff fun _ _ => list_iff fun _ => fits_iff h
-/-- `v += 1` for a number, or an object; another value as _io_refs is an error. -/
-def moreX (v : V) : X := match v with | .str _ => typeX (cs "can only concatenate str (not \"int\") to str") | v => typeX (cs "unsupported operand type(s) for +=: '" ++ (kindName v ++ cs "' and 'int'"))
-def moreOne (v : V) : M V := if isObj v = true then call "+=" [v, .int 1] else match numOf v with | some i => return .int (i + 1) | none => match fltOf v with | some x => return fltV (F64.add x (F64.ofInt 1)) | none => raise (moreX v)
-def MoreOne {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := (isObj v = true → On (w.ask "+=" [v, .int 1] s) y K) ∧ (¬isObj v = true →
-  (∀ i, numOf v = some i → K (.int (i + 1)) s) ∧ (numOf v = none → (∀ x, fltOf v = some x → K (fltV (F64.add x (F64.ofInt 1))) s) ∧ (fltOf v = none → y = (.error (moreX v), s))))
-theorem moreOne_iff {β : Type} {v w s} {y : R β} {K} {k : V → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : MoreOne v w s y K ↔ y = Then (moreOne v w s) k := by
-  unfold MoreOne moreOne; rw [ite_run, then_ite]; refine if_iff (on_iff h) ?_
-  rw [opt_two, opt_two]; cases numOf v with
-  | some i => exact h _ _
-  | none => cases fltOf v with | some x => exact h _ _ | none => exact Iff.rfl
 structure MakeArgs where
   mode : Option V := none
   buffering : Option V := none
@@ -177,7 +173,7 @@ def makefileM (a : Plat × Kinds × V × MakeArgs) : M V := do
   if (← modeFits k mode) = true then do
     let wr ← hasC k "w" m; let rd ← (do let r ← hasC k "r" m; return r || !wr : M Bool); let bin ← hasC k "b" m
     let raw ← call "SocketIO" [o, .str ((if rd = true then cs "r" else []) ++ (if wr = true then cs "w" else []))]
-    let _ ← setV o "_io_refs" (← moreOne (← readP o "_io_refs"))
+    let _ ← setV o "_io_refs" (← plusM "+=" (← readP o "_io_refs") (.int 1))
     let n ← sizeM P (dflt c.buffering .none)
     if (← eqP P n (.int 0)) = true then do if bin = true then return raw else raise (valueX (cs "unbuffered streams must be binary"))
     else do
@@ -190,7 +186,7 @@ def MakefileAt (a : Plat × Kinds × V × MakeArgs) (w : World) (s : S) (y : R V
   ∀ m, ((∀ t, k.see mode = .str t → m = .str t) ∧ ((∀ t, k.see mode ≠ .str t) → m = mode)) →
   ModeFits k mode w s y fun ok s =>
     (ok = true → HasC k "w" m w s y fun wr s => HasC k "r" m w s y fun r s => ∀ rd, rd = (r || !wr) → HasC k "b" m w s y fun bin s =>
-      On (w.ask "SocketIO" [o, .str ((if rd = true then cs "r" else []) ++ (if wr = true then cs "w" else []))] s) y fun raw s => ReadP o "_io_refs" w s y fun n s => MoreOne n w s y fun n s => Put o "_io_refs" n w s y fun s =>
+      On (w.ask "SocketIO" [o, .str ((if rd = true then cs "r" else []) ++ (if wr = true then cs "w" else []))] s) y fun raw s => ReadP o "_io_refs" w s y fun n s => PlusAt "+=" n (.int 1) w s y fun n s => Put o "_io_refs" n w s y fun s =>
       SizeAt P buffering w s y fun n s => EqP P n (.int 0) w s y fun z s =>
         (z = true → (bin = true → y = (.ok raw, s)) ∧ (¬bin = true → y = (.error (valueX (cs "unbuffered streams must be binary")), s))) ∧
         (¬z = true →
@@ -205,7 +201,7 @@ theorem makefile_iff {a w s y} : MakefileAt a w s y ↔ y = makefileM a w s := b
   rw [one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => arg_iff, one_iff fun _ => asText_iff]; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
   refine modeFits_iff fun _ _ => if_iff (hasC_iff fun wr _ => hasC_iff fun r _ => ?_) (reprB_iff fun _ _ => Iff.rfl)
   rw [one_iff fun _ => Iff.rfl]
-  refine hasC_iff fun bin _ => on_iff fun raw _ => readP_iff fun _ _ => moreOne_iff fun _ _ => put_iff fun _ _ => size_iff fun n _ => eqP_iff fun _ _ => if_iff (if_iff Iff.rfl Iff.rfl) ?_
+  refine hasC_iff fun bin _ => on_iff fun raw _ => readP_iff fun _ _ => plusAt_iff fun _ _ => put_iff fun _ _ => size_iff fun n _ => eqP_iff fun _ _ => if_iff (if_iff Iff.rfl Iff.rfl) ?_
   refine if_iff (on_iff fun _ _ => if_iff Iff.rfl wrap_iff) ?_
   generalize (r || !wr) = rd; cases rd
   · exact Iff.trans ⟨fun g => g.2 (by simp), fun g => ⟨fun q => absurd q (by simp), fun _ => g⟩⟩ (on_iff fun _ _ => if_iff Iff.rfl wrap_iff)

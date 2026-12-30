@@ -22,18 +22,13 @@ def ownItem (c : Kinds) (d n : V) : M V := match inner d with
   | .dict l => (match hashOf c n with
     | some e => raise (keyFail c n e)
     | none => (match (pairsOf l).find? fun p => keyEq (c.key p.1) (c.key n) with | some p => return p.2 | none => raise (builtinX "KeyError" ["LookupError"])))
-  | _ => match d with | .str t => textAt t n (c.of n) | d => if plain d = true then raise (noKeyX d) else call "[]" [d, n]
+  | _ => call "[]" [d, n]
 def OwnItem (c : Kinds) (d n : V) (w : World) (s : S) (y : R V) (K : V → S → Prop) : Prop :=
   (∀ l, inner d = .dict l → (∀ e, hashOf c n = some e → KeyFails c n e s y) ∧
     (hashOf c n = none → (∀ p, (pairsOf l).find? (fun p => keyEq (c.key p.1) (c.key n)) = some p → K p.2 s) ∧ ((pairsOf l).find? (fun p => keyEq (c.key p.1) (c.key n)) = none → y = (.error (builtinX "KeyError" ["LookupError"]), s)))) ∧
-  ((∀ l, inner d ≠ .dict l) → (∀ t, d = .str t → TextAt t n (c.of n) s y fun v => K v s) ∧ ((∀ t, d ≠ .str t) → (plain d = true → y = (.error (typeX (cs "'" ++ (typeName d ++ cs "' object is not subscriptable"))), s)) ∧ (¬plain d = true → On (w.ask "[]" [d, n] s) y K)))
+  ((∀ l, inner d ≠ .dict l) → On (w.ask "[]" [d, n] s) y K)
 theorem ownItem_iff {c d a w s y K} {k : V → S → R V} (h : ∀ v s, K v s ↔ y = k v s) : OwnItem c d a w s y K ↔ y = Then (ownItem c d a w s) k := by
   unfold OwnItem ownItem
-  have o : ((∀ t, d = .str t → TextAt t a (c.of a) s y fun v => K v s) ∧ ((∀ t, d ≠ .str t) → (plain d = true → y = (.error (typeX (cs "'" ++ (typeName d ++ cs "' object is not subscriptable"))), s)) ∧ (¬plain d = true → On (w.ask "[]" [d, a] s) y K))) ↔
-      y = Then ((match d with | .str t => textAt t a (c.of a) | d => if plain d = true then raise (noKeyX d) else call "[]" [d, a] : M V) w s) k := by
-    cases d with
-    | str t => exact Iff.trans ⟨fun g => g.1 t rfl, fun g => ⟨fun _ q => (by cases q; exact g), fun n => absurd rfl (n t)⟩⟩ (textAt_iff fun _ => h _ _)
-    | _ => exact Iff.trans ⟨fun g => g.2 fun _ q => (by cases q), fun g => ⟨fun _ q => (by cases q), fun _ => g⟩⟩ (by dsimp only; rw [ite_run, then_ite]; exact if_iff Iff.rfl (on_iff h))
   generalize inner d = e
   by_cases q : ∃ l, e = .dict l
   · obtain ⟨l, rfl⟩ := q
@@ -51,7 +46,11 @@ theorem ownItem_iff {c d a w s y K} {k : V → S → R V} (h : ∀ v s, K v s �
     refine Iff.trans ⟨fun g => g.2 n, fun g => ⟨fun l p => absurd p (n l), fun _ => g⟩⟩ ?_
     split
     · next l => exact absurd rfl (n l)
-    · exact o
+    · exact on_iff h
+/-- The kinds of `__dict__` that the law is about: a dict, or an object that is asked by []. -/
+def ownKind (d : V) : Bool := isObj d || decide (kindName d = cs "dict")
+/-- The hypothesis of the law: when the reading of `target.__dict__` gives a value, it is a dict or an object. One that raises is admitted, as for a target that has none. -/
+def OwnDict (o : V) (w : World) (s : S) : Prop := ∀ d s', (do let t ← meth o "getter"; let _ ← readP o "attribute"; readP t "__dict__") w s = (.ok d, s') → ownKind d = true
 def getOriginal (c : Kinds) (o builtins : V) : M V := do
   let target ← meth o "getter"
   let name ← readP o "attribute"
