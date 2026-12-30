@@ -326,7 +326,7 @@ def gen_case(rng):
         a = ["".join(r.choice(MAKE) for _ in range(r.randrange(1, 4))) if r.random() < .8 else Plain(w, r.choice(MAKE) + r.choice(["", "x", "$(a)"])) if r.random() < .65 else some(w) if r.random() < .5 else r.choice([b"$(a)", bytearray(b"a"), None, 5]), plainly if r.random() < .75 else config if r.random() < .5 else {"a": some(w)} if r.random() < .5 else some(w)]
     given, left = [val(x) for x in a], [x and [val(x[0])] for x in left]
     w.sets = [(Grow(), "", [lambda w: ("object 2", {"prefix": w.rng.choice(["/usr", "/v"]), "exec_prefix": "/usr", "a": "1"})]), (now, "sys.", [lambda w: ("prefix", w.rng.choice(["/usr", "/v"])), lambda w: ("platform", w.rng.choice(["linux", "darwin"]))]), (m.os, "os.", [lambda w: ("name", w.rng.choice(["posix", "nt"]))])]
-    if op in ("_expand_vars", "get_platform", "parse_config_h"):
+    if op in ("_expand_vars", "get_platform", "parse_config_h") or op == "_extend_dict" and a[1] is config:  # no call changes the dict that is gone through, a limit of the entries
         w.sets = w.sets[1:]
     if op == "_get_sysconfigdata_name" or op == "get_platform":
         w.sets = []
@@ -402,6 +402,8 @@ def turned(self, o):
     n = g.f_code.co_name
     if n == "get_config_vars":
         return any(self is g.f_locals.get(k) for k in ("prefix", "exec_prefix"))
+    if n == "_extend_dict":
+        return self is g.f_locals.get("key") and type(g.f_locals["target_keys"]) in (list, tuple)
     return n == "get_preferred_scheme" and self is m.sys.base_prefix or n == "_installation_is_relocated" and any(self is getattr(m.sys, k, None) for k in ("base_prefix", "base_exec_prefix"))
 
 

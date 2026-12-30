@@ -48,20 +48,20 @@ Lib/multiprocessing/pool.py	672	678	Pool._help_stuff_finish	_help_stuff_finish(i
 Lib/multiprocessing/pool.py	681	732	Pool._terminate_pool	_terminate_pool(cls, taskqueue, inqueue, outqueue, pool, change_notifier, worker_handler, task_handler, result_handler, cache)	todo		
 Lib/multiprocessing/pool.py	734	736	Pool.__enter__	__enter__(self)	todo		
 Lib/multiprocessing/pool.py	738	739	Pool.__exit__	__exit__(self, exc_type, exc_val, exc_tb)	todo		
-Lib/multiprocessing/pool.py	747	754	ApplyResult.__init__	__init__(self, pool, callback, error_callback)	todo		
-Lib/multiprocessing/pool.py	756	757	ApplyResult.ready	ready(self)	todo		
-Lib/multiprocessing/pool.py	759	762	ApplyResult.successful	successful(self)	todo		
-Lib/multiprocessing/pool.py	764	765	ApplyResult.wait	wait(self, timeout=None)	todo		
-Lib/multiprocessing/pool.py	767	774	ApplyResult.get	get(self, timeout=None)	todo		
-Lib/multiprocessing/pool.py	776	784	ApplyResult._set	_set(self, i, obj)	todo		
-Lib/multiprocessing/pool.py	796	807	MapResult.__init__	__init__(self, pool, chunksize, length, callback, error_callback)	todo		
-Lib/multiprocessing/pool.py	809	831	MapResult._set	_set(self, i, success_result)	todo		
-Lib/multiprocessing/pool.py	839	848	IMapIterator.__init__	__init__(self, pool)	todo		
-Lib/multiprocessing/pool.py	850	851	IMapIterator.__iter__	__iter__(self)	todo		
-Lib/multiprocessing/pool.py	853	873	IMapIterator.next	next(self, timeout=None)	todo		
-Lib/multiprocessing/pool.py	877	892	IMapIterator._set	_set(self, i, obj)	todo		
-Lib/multiprocessing/pool.py	894	900	IMapIterator._set_length	_set_length(self, length)	todo		
-Lib/multiprocessing/pool.py	908	915	IMapUnorderedIterator._set	_set(self, i, obj)	todo		
+Lib/multiprocessing/pool.py	747	754	ApplyResult.__init__	__init__(self, pool, callback, error_callback)	todo	mppool-apply-result	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	756	757	ApplyResult.ready	ready(self)	todo	mppool-apply-result	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	759	762	ApplyResult.successful	successful(self)	todo	mppool-apply-result	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	764	765	ApplyResult.wait	wait(self, timeout=None)	todo	mppool-apply-result	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	767	774	ApplyResult.get	get(self, timeout=None)	todo	mppool-apply-result	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	776	784	ApplyResult._set	_set(self, i, obj)	todo	mppool-apply-result	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	796	807	MapResult.__init__	__init__(self, pool, chunksize, length, callback, error_callback)	todo	mppool-map-result	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	809	831	MapResult._set	_set(self, i, success_result)	todo	mppool-map-result	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	839	848	IMapIterator.__init__	__init__(self, pool)	todo	mppool-imap-iterator	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	850	851	IMapIterator.__iter__	__iter__(self)	todo	mppool-imap-iterator	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	853	873	IMapIterator.next	next(self, timeout=None)	todo	mppool-imap-iterator	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	877	892	IMapIterator._set	_set(self, i, obj)	todo	mppool-imap-iterator	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	894	900	IMapIterator._set_length	_set_length(self, length)	todo	mppool-imap-iterator	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
+Lib/multiprocessing/pool.py	908	915	IMapUnorderedIterator._set	_set(self, i, obj)	todo	mppool-imap-iterator	awaiting re-review: first model (Mp/): law of the body with its failure paths, limits in the entry
 Lib/multiprocessing/pool.py	925	927	ThreadPool.Process	Process(ctx, *args, **kwds)	todo		
 Lib/multiprocessing/pool.py	929	930	ThreadPool.__init__	__init__(self, processes=None, initializer=None, initargs=())	todo		
 Lib/multiprocessing/pool.py	932	936	ThreadPool._setup_queues	_setup_queues(self)	todo		
