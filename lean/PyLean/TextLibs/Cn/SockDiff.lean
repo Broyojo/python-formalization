@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Cn.Xml
 import PyLean.TextLibs.Cn.PipeConn
-import PyLean.TextLibs.Sk.Diff
+import PyLean.TextLibs.Sy.Diff
+import PyLean.TextLibs.Cx.Diff
 
 /-! Handler for the cases of difftest/textlibs_mpsockets.py -/
 
@@ -43,5 +44,5 @@ def kopSock (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "waitM", [a] => go (waitM (a, x 0))
   | "reduceConn", [a] => go (reduceConn a)
   | "rebuildConn", [a, b, c] => go (rebuildConn (a, b, c))
-  | s, _ => throw s
+  | s, _ => match Sy.kopSync j s args with | .ok m => return m | .error _ => Sy.Cx.kopContext j s args
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn
