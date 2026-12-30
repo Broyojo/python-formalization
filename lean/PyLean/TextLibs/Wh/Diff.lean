@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Wh.Start3
+import PyLean.TextLibs.Mf.Scan
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -8,6 +9,38 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 
+/-- modulefinder.py; `x i` is the i-th argument that may be left out. -/
+def kopFind (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let o ← left j
+  let x := fun i => sixth o i
+  match s, args with
+  | "addPackagePath", [n, p] => return Mf.addPackagePath (n, p)
+  | "replacePackage", [n, p] => return Mf.replacePackage (n, p)
+  | "moduleInit", [s, n] => return Mf.moduleInit (s, n, x 0, x 1)
+  | "moduleRepr", [s] => return Mf.moduleRepr s
+  | "finderInit", [s] => return Mf.finderInit (s, ⟨x 0, x 1, x 2, x 3⟩)
+  | "msg", s :: l :: t :: r => return Mf.msg (s, l, t, r)
+  | "msgin", s :: r => return Mf.msgin (s, r)
+  | "msgout", s :: r => return Mf.msgout (s, r)
+  | "runScript", [s, p] => return Mf.runScript (s, p)
+  | "loadFile", [s, p] => return Mf.loadFile (s, p)
+  | "importHook", [s, n] => return Mf.importHook ((s, n), ⟨x 0, x 1, x 2⟩)
+  | "findHead", [s, p, n] => return Mf.findHead (s, p, n)
+  | "loadTail", [s, q, t] => return Mf.loadTail (s, q, t)
+  | "addBad", [s, n, c] => return Mf.addBad (s, n, c)
+  | "addModule", [s, n] => return Mf.addModule (s, n)
+  | "findModule", [s, n, p] => return Mf.findModule (s, n, p, x 0)
+  | "anyMissing", [s] => return Mf.anyMissing s
+  | "importModule", [s, n, f, p] => return Mf.importModule (s, n, f, p)
+  | "loadPackage", [s, n, p] => return Mf.loadPackage (s, n, p)
+  | "findModule_", [n] => return Mf.findModule_ (n, x 0)
+  | "scanOpcodes", [_, c] => return Mf.scanOpcodes c
+  | "scanCode", [s, c, m] => return Mf.scanCode (s, c, m)
+  | "loadModule", [s, n, f, p, i] => return Mf.loadModule (s, ⟨n, f, p, i⟩)
+  | "safeHook", [s, n, c, l] => return Mf.safeHook (s, ⟨n, c, l, x 0⟩)
+  | "determineParent", [s, c] => return Mf.determineParent (s, c, x 0)
+  | "ensureFromlist", [s, m, l] => return Mf.ensureFromlist (s, m, l, x 0)
+  | s, _ => throw s
 /-- site.py, the second half -/
 def kopStart (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j
@@ -29,7 +62,7 @@ def kopStart (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "venvState", [s] => return venvState s
   | "mainM", [] => return mainM ()
   | "scriptMain", [] => return scriptMain k
-  | s, _ => throw s
+  | s, _ => kopFind j s args
 /-- site.py; `x i` is the i-th argument that may be left out. -/
 def kopSite (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j
