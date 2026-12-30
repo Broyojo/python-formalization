@@ -354,6 +354,8 @@ def gen_case(rng):
         sys.set_int_max_str_digits(0)
     if any(c[0] == "index" for c in w.log) or op in ("get_path", "get_preferred_scheme") and any(type(r[1]) is list and r[1] and r[1][0] in ({"m": "bytes"}, {"m": "bytearray"}) for r in w.script if r[0] == "ok") and type(a[0]) in (int, bool):
         return None  # an object as the index of a text, and a number as that of bytes: limits of the entries
+    if op == "get_platform" and any(c[0] == "replace" and c[1][1:] == ["/", ""] and s[0] == "ok" and type(s[1]) is not str and not (type(s[1]) is dict and "u" in s[1]) for c, s in zip(w.log, w.script)):
+        return None  # the name of the system is a text, a limit of the entry
     after = [[val(m._CONFIG_VARS)], [val(m._CONFIG_VARS_INITIALIZED)], *([holds(x)] for x in REFS), missing]
     return {"mod": "textlibs", "fn": "sc.run", "op": op, "args": given, "left": left, "attrs": attrs, "script": w.script, "names": ["_CONFIG_VARS", "_CONFIG_VARS_INITIALIZED", *("object %d" % i for i in range(len(REFS))), "the missing key"], "_py": [res, w.log, after]}
 

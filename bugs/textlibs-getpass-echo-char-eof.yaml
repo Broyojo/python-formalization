@@ -1,0 +1,59 @@
+id: textlibs-getpass-echo-char-eof
+title: "getpass with echo_char does not end at the end of the input: it writes and grows without limit instead of EOFError"
+priority: P3
+kind: hang
+module: textlibs
+status: new
+files: [Lib/getpass.py]
+functions: ["_PasswordLineEditor.readline", "_raw_input", "fallback_getpass", "unix_getpass"]
+summary: |
+  With an echo_char the password is read with input.read(1). At the end of the input this gives '', which is no line end, not the EOF character and no key, so '' is put into the password, an echo character is written, and the loop goes on for ever. Without echo_char the same input is EOFError.
+likelihood: |
+  Low to medium. fallback_getpass(echo_char=...) shows it for each input that ends, and getpass.getpass is fallback_getpass where termios and msvcrt are missing. For unix_getpass, which gives no echo_char to fallback_getpass, the terminal itself has to give an empty read while it is in non-canonical mode, as after a hangup; that case was not run.
+maybe_intended: |
+  No. The docstring of unix_getpass promises EOFError, and _raw_input raises it for an empty line without echo_char.
+reproducer: |
+  import getpass, io, sys, warnings
+
+  class Limited(io.StringIO):
+      """A stream that stops the loop after 1000 writes"""
+      n = 0
+      def write(self, s):
+          self.n += 1
+          if self.n > 1000:
+              raise RuntimeError("no end")
+          return super().write(s)
+
+  def read(echo_char):
+      sys.stdin, old = io.StringIO(""), sys.stdin
+      try:
+          with warnings.catch_warnings():
+              warnings.simplefilter("ignore")
+              return getpass.fallback_getpass("", Limited(), echo_char=echo_char)
+      except (EOFError, RuntimeError) as e:
+          return e
+      finally:
+          sys.stdin = old
+
+  plain, echoed = read(None), read("*")
+  print("without echo_char:", repr(plain))
+  print("with echo_char='*':", repr(echoed))
+  if isinstance(plain, EOFError) and isinstance(echoed, RuntimeError):
+      print("REPRODUCED textlibs-getpass-echo-char-eof")
+expected: |
+  EOFError in both cases
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14: EOFError() without echo_char; with echo_char='*' the loop goes on until the limit of the test. REPRODUCED (twice each).
+promised_by: |
+  Lib/getpass.py:80, docstring of unix_getpass: 'Raises: EOFError: If our input tty or stdin was closed.'
+cause: |
+  Lib/getpass.py:384-409: readline does not test char for ''. is_eol('') is False because ('\r', '\n') is a tuple, is_eof('') compares with the EOF character, and handle('') finds no method, so insert_char('') runs in each turn.
+possible_fix: |
+  After `char = input.read(1)`: `if not char: raise EOFError` (or break when a password was typed, as input.readline() gives what there is).
+duplicates:
+  issues: []
+  related: [140535, 138577, 141597, 157538, 157805]
+  queries: ["getpass echo_char", "getpass echo_char EOF", "getpass infinite loop", "getpass _PasswordLineEditor", "getpass echo_char hang stdin closed", "getpass EOFError echo", "getpass memory loop hangup", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.Gw.EndsAtEof
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.Gw.endsAtEof_refuted
