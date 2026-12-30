@@ -1,4 +1,5 @@
 import PyLean.TextLibs.Cs.Shared
+import PyLean.TextLibs.Ha.Rest
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_mpserver.py -/
@@ -17,6 +18,13 @@ def kopCs (j : Json) (s : String) (args : List V) : Except String (Option (M V))
   let x := fun i => sixth o i
   let go := fun p : L V => (return some (total fun w s => p.run 1000 w s) : Except String (Option (M V)))
   match s, args with
+  -- Lib/multiprocessing/heap.py, difftest/textlibs_mparena.py
+  | "arenaInit", [a, b] => go (Ha.arenaInit (a, b, x 0))
+  | "chooseDir", [a, b] => go (Ha.chooseDir (a, b))
+  | "reduceArena", [a] => go (Ha.reduceArena a)
+  | "rebuildArena", [a, b] => go (Ha.rebuildArena (b, a))
+  | "heapWrapInit", [a, b] => go (Ha.wrapInit (a, b))
+  | "heapWrapView", [a] => go (Ha.wrapView a)
   | "serverInit", [a, b, c, d, e] => go (serverInit (a, b, c, d, e))
   | "serveForever", [a] => go (serveForever a)
   | "accepter", [a] => go (accepter a)

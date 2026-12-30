@@ -36,6 +36,7 @@ import PyLean.TextLibs.Tm.Diff
 import PyLean.TextLibs.Fi.Diff
 import PyLean.TextLibs.Sk.Diff
 import PyLean.TextLibs.Wh.Diff
+import PyLean.TextLibs.Ha.Diff
 import PyLean.TextLibs.Os.Diff
 import PyLean.TextLibs.Xr.Diff
 import PyLean.TextLibs.Xs.Diff
@@ -146,6 +147,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "tracemalloc." then Pdb.Out.Dt.Ut.Sl.Tm.run fn j
   else if fn.startsWith "fileinput." then Pdb.Out.Dt.Ut.Sl.Fi.run fn j
   else if fn.startsWith "socket." then Pdb.Out.Dt.Ut.Sl.Sk.run fn j
+  else if fn == "mpheap.run" then Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs.Ha.run j
   else if fn.startsWith "wsgiref." then Pdb.Out.Dt.Ut.Sl.Sk.Wh.run fn j
   else if fn.startsWith "etcm." then EtC.More.run fn j
   else if fn.startsWith "tf." then Tf.run fn j
