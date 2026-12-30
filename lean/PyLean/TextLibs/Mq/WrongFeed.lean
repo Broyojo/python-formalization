@@ -47,6 +47,9 @@ theorem feed_wrong8 : ¬FeedLaw (fun n a w s => feedM n a (seeing (isFn "is_exit
 theorem feed_wrong9 : ¬FeedLaw (feedWith fun m => do match ← m with | .inl (false, _) => return .inr .none | r => return r) := feed_wrong 9 fdA (dumped "ValueError") (by decide +kernel)
 /-- With an empty buffer the thread does not wait, but turns. -/
 theorem feed_wrong10 : ¬FeedLaw (feedWith (skip "wait")) := feed_wrong 9 fdA (fdW [("bool", [no])]) (by decide +kernel)
+/-- onerror() is called behind the except clause, where nothing is being handled; or it gets another exception than the one that is handled. -/
+theorem feed_wrong11 : ¬FeedLaw (feedWith (altered fun c => if target c = cs "onerror" then { c with kw := [] } else c)) := feed_wrong 9 fdA (dumped "ValueError") (by decide +kernel)
+theorem feed_wrong12 : ¬FeedLaw (feedWith (altered fun c => if target c = cs "onerror" then { c with kw := handling (builtinX "RuntimeError" []) } else c)) := feed_wrong 9 fdA (dumped "ValueError") (by decide +kernel)
 
 /-! ### An IndexError of pickle -/
 /-- When an object of the buffer cannot be pickled, the process does not end and EPIPE is not looked for, its room is given back: queue_sem.release is asked for. -/
@@ -57,6 +60,20 @@ def ixT : Tools := ⟨.obj 11, .obj 12, .obj 13, .obj 14, .obj 15, .obj 16⟩
 theorem roomBack_refuted : ¬RoomBack := fun L => by
   have h := L fdA ixT none ixW s0 (.obj 7) (builtinX "IndexError" ["Exception"] (cs "x")) rfl (fun _ => rfl) (by decide +kernel) (by decide +kernel) (fun _ => rfl) (by decide +kernel)
   have k : ¬∃ c ∈ (feedTurn fdA ixT (true, none) ixW s0).2.log, c.fn = cs "getattr" ∧ c.args = [fdA.sem, st "release"] := by decide +kernel
+  exact k h
+
+/-! ### put() when the thread cannot start -/
+/-- When a queue that is not closed has room and no thread, and self._start_thread() raises, while every other call gives an answer, put() gives the room back that it has taken: release() of self._sem is asked for. -/
+def PutBack : Prop := ∀ (a : PutArgs) (w : World) (s : S) (m g : V) (e : X), isObj a.self = true → isObj m = true → isObj g = true → (∀ s, (w.ask "getattr" [a.self, st "_closed"] s).1 = .ok (.bool false)) → (∀ s, (w.ask "getattr" [a.self, st "_sem"] s).1 = .ok m) →
+  (∀ s, (w.ask "getattr" [a.self, st "_thread"] s).1 = .ok .none) → (∀ s, (w.ask "getattr" [a.self, st "_start_thread"] s).1 = .ok g) → (∀ f b t s, (w.ask "()" [f, b, t] s).1 = .ok (.bool true)) → (∀ s, (w.ask "()" [g] s).1 = .error e) →
+  (∀ c s, c.args ≠ [g] → ∃ v, (w.run c s).1 = .ok v) → ∃ c ∈ (queuePut a w s).2.log, c.fn = cs "getattr" ∧ c.args = [m, st "release"]
+def cannotX : X := builtinX "RuntimeError" [] (cs "can't start new thread")
+def pbW : World := ⟨fun c s => ((if c.args = [.obj 5] then .error cannotX else .ok (if c.fn = cs "getattr" then (if c.args.drop 1 = [st "_closed"] then .bool false else if c.args.drop 1 = [st "_thread"] then .none else if c.args.drop 1 = [st "_start_thread"] then .obj 5 else .obj 4)
+  else if c.fn = cs "()" then .bool true else .none)), s.attrs), fun _ _ => ([], none)⟩
+theorem putBack_refuted : ¬PutBack := fun L => by
+  have h := L ⟨.obj 1, .obj 7, none, none⟩ pbW s0 (.obj 4) (.obj 5) cannotX (by decide +kernel) (by decide +kernel) (by decide +kernel) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun f b t _ => by show (if [f, b, t] = [V.obj 5] then _ else _) = _; rw [if_neg (by simp)]; rfl) (fun _ => rfl)
+    (fun c _ q => ⟨_, if_neg q⟩)
+  have k : ¬∃ c ∈ (queuePut ⟨.obj 1, .obj 7, none, none⟩ pbW s0).2.log, c.fn = cs "getattr" ∧ c.args = [.obj 4, st "release"] := by decide +kernel
   exact k h
 
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq

@@ -7,6 +7,7 @@ The worlds and objects are those of textlibs_mputil.py. The pipe, the locks, the
 
 import builtins
 import multiprocessing.queues as M
+import sys
 import types
 
 import common
@@ -31,6 +32,23 @@ class Shut(Num):
     """The same, with a truth that is asked and can change"""
 
 
+class Told(X):
+    """A function that is called while an exception may be handled: what sys.exception() is then is written down with the call."""
+
+    def __init__(self, w, ret=None, exc=None):
+        super().__init__(w, {}, ret)
+        self.__dict__["exc"] = exc
+
+    def __call__(self, /, *a, **k):
+        return self.w.call("()", (self, *a), {**k, "sys.exception()": sys.exception()}, self.ret, self.__dict__["exc"])
+
+
+def told(w, name, give=None, exc=None):
+    """The same for a function that is known by its name"""
+    return lambda *a: w.call(name, a, {"sys.exception()": sys.exception()}, give, exc)
+
+
+Told.__name__ = Told.__qualname__ = "AnObject"
 Num.__name__ = Num.__qualname__ = Shut.__name__ = Shut.__qualname__ = "AnObject"
 real = lambda w, *l: flt(w, w.rng.choice(l or (0.0, 1.5, -0.5, 1e308, float("inf"), 5.0)))
 size = r_(0, 0, 1, 5, 10, -1, True, False, T.Level.HIGH, 10 ** 30, real, "a", "", None, (1,), Num, lambda w: known([]), b"")
@@ -47,12 +65,12 @@ ctx = r_(*[lambda w: X(w, {n: meth(some, [OSError, ValueError, ImportError]) for
 
 
 def importing(w):
-    real_, found = builtins.__import__, {"synchronize": lambda: NS(SEM_VALUE_MAX=w.last), "traceback": lambda: NS(print_exc=w.fn("traceback.print_exc"))}
+    real_, found = builtins.__import__, {"synchronize": lambda: NS(SEM_VALUE_MAX=w.last), "traceback": lambda: NS(print_exc=told(w, "traceback.print_exc"))}
 
     def f(n, g=None, l=None, names=(), level=0):
         if n not in found or not g or g.get("__name__") != M.__name__:
             return real_(n, g, l, names, level)
-        w.last = w.call("import", (n, tuple(names)) if names else (n,), {}, r_(2 ** 31 - 1, 32767, 5) if names else None, [ImportError])
+        w.last = w.call("import", (n, tuple(names)) if names else (n,), {"sys.exception()": sys.exception()} if n == "traceback" else {}, r_(2 ** 31 - 1, 32767, 5) if names else None, [ImportError])
         return found[n]()
     return f
 
@@ -64,7 +82,7 @@ def out(w):
                  (M, "context", NS(assert_spawning=fine("context.assert_spawning", None, [RuntimeError]))), (M, "_ForkingPickler", NS(loads=fine("_ForkingPickler.loads", some, [EOFError, ValueError]), dumps=fine("_ForkingPickler.dumps", r_(b"ab", some), [TypeError, AttributeError]))),
                  (M, "threading", NS(Lock=w.fn("threading.Lock"), Condition=w.fn("threading.Condition"), Thread=w.fn("threading.Thread"))), (M, "collections", NS(deque=w.fn("collections.deque"))), (M, "weakref", NS(ref=fine("weakref.ref", some, [TypeError]))),
                  (M, "time", NS(monotonic=w.fn("time.monotonic", r_(*[lambda w: real(w, 10.0, 10.25, 11.5, 12.0, 1e6)] * 9, 10, Num)))), (M, "debug", w.fn("debug")), (M, "register_after_fork", w.fn("register_after_fork")), (M, "Finalize", fine("Finalize", some, [TypeError])), (M, "_sentinel", Named(w, "_sentinel")),
-                 (M, "getattr", lambda o, n, d: w.call("getattr", (o, n, d), {}, r_(32, 32, 0, None, 5, True, X))), (M, "errno", NS(EPIPE=32)), (M, "is_exiting", w.fn("is_exiting", r_(False, False, False, True, None, X))), (M, "info", w.fn("info")),
+                 (M, "getattr", lambda o, n, d: w.call("getattr", (o, n, d), {}, r_(32, 32, 0, None, 5, True, X))), (M, "errno", NS(EPIPE=32)), (M, "is_exiting", told(w, "is_exiting", r_(False, False, False, True, None, X))), (M, "info", told(w, "info")),
                  (builtins, "__import__", importing(w)))
 
 
@@ -103,11 +121,23 @@ fun("queueTerminate", QUEUE._terminate_broken, weight=2)
 fun("queueStart", QUEUE._start_thread, weight=9)
 fun("queueFinJoin", QUEUE._finalize_join, r_(*[lambda w: X(w, {}, r_(None, *[lambda w: X(w, {"join": meth(None, [RuntimeError])})] * 3))] * 9, None), self_=None, weight=2)
 fun("queueFinClose", QUEUE._finalize_close, lambda w: X(w, {"append": meth()}), lock, self_=None)
-fun("queueFeederError", QUEUE._on_queue_feeder_error, some, some, self_=None, weight=.5)
+
+
+def handling(h, e, obj):
+    """The call is made while h is being handled, or while nothing is."""
+    if h is None:
+        return QUEUE._on_queue_feeder_error(e, obj)
+    try:
+        raise h
+    except BaseException:
+        return QUEUE._on_queue_feeder_error(e, obj)
+
+
+fun("queueFeederError", handling, lambda w: U.P.make(w.rng.choice([ValueError, TypeError, OSError, KeyError, RuntimeError]), w.rng.choice(["", "x", "é"])) if w.rng.random() < .8 else None, some, some, self_=None, weight=.5)
 bad_send = [IndexError, OSError, BrokenPipeError, ValueError, KeyboardInterrupt]
 fun("queueFeed", QUEUE._feed, lambda w: X(w, {"popleft": lambda w: X(w, {}, lambda w: w.rng.choice([M._sentinel, M._sentinel, *[some(w) for _ in range(5)]]), [IndexError])}), lambda w: X(w, {n: lambda w: X(w, {}, None, [RuntimeError, IndexError]) for n in ("acquire", "release", "wait")}),
     lambda w: X(w, {}, None, bad_send), lambda w: None if w.rng.random() < .04 else X(w, {n: r_(*[lambda w: X(w, {}, None, [ValueError])] * 9, None) for n in ("acquire", "release")}), lambda w: X(w, {}, None, [OSError, IndexError]), lambda w: X(w, {}, None, [OSError]), r_(False, False, True, True, None, X),
-    lambda w: X(w, {}, None), lambda w: X(w, {"release": meth(None, [ValueError])}), self_=None, weight=16, bad=(0, .03, .1, .2))
+    lambda w: Told(w), lambda w: X(w, {"release": lambda w: Told(w, None, [ValueError])}), self_=None, weight=16, bad=(0, .03, .1, .2))
 fun("joinableInit", with_ctx(JOINABLE), ctx, left=("maxsize",), some={"maxsize": size}, weight=6)
 fun("joinableGetstate", JOINABLE.__getstate__)
 fun("joinableSetstate", JOINABLE.__setstate__, state(10, ()), weight=3)

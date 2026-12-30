@@ -1,0 +1,67 @@
+id: textlibs-mpqueue-put-start-error
+title: "multiprocessing.Queue.put(): when the feeder thread cannot be started, the place in the queue is never given back"
+priority: P3
+kind: lost-error-handling
+module: textlibs
+status: draft
+files: [Lib/multiprocessing/queues.py]
+functions: [Queue.put, JoinableQueue.put]
+summary: |
+  put() takes a place of the queue with `self._sem.acquire()` and then starts the feeder thread when there is none. When Thread.start() raises (RuntimeError "can't start new thread"), _start_thread() sets _thread back to None, so that the next put() can try again, but nothing calls `self._sem.release()`. The object was not put, and its place is lost: a queue with maxsize 1 is full for ever, although it is empty, and one with maxsize n after n such errors.
+likelihood: |
+  Low. It needs a process at its limit of threads or memory, and a queue with a maxsize whose user goes on after the RuntimeError. ProcessPoolExecutor uses such a queue, but ends its pool after this error.
+maybe_intended: |
+  Hardly. _start_thread() resets _thread after a failure (gh-109047), and the feeder thread gives the place back when an object could not be sent (Lib/multiprocessing/queues.py:284-288).
+reproducer: |
+  import multiprocessing, queue, threading
+
+  def second_put(q):
+      "put() while no thread can be started, then put() when one can"
+      threading.stack_size(1 << 47)       # no room for such a stack: Thread.start() raises RuntimeError
+      try:
+          q.put('first')
+          return 'started'
+      except RuntimeError as e:
+          first = str(e)
+      finally:
+          threading.stack_size(0)
+      try:
+          q.put('second', timeout=1)
+          return first, q.get(timeout=5)
+      except queue.Full:
+          return first, 'Full', q.empty()
+      finally:
+          q.cancel_join_thread()
+          q.close()
+
+  if __name__ == '__main__':
+      a = second_put(multiprocessing.Queue(1))
+      b = second_put(multiprocessing.JoinableQueue(1))
+      print('Queue(1) ->', a)
+      print('JoinableQueue(1) ->', b)
+      if a == b == ("can't start new thread", 'Full', True):
+          print('REPRODUCED textlibs-mpqueue-put-start-error')
+expected: |
+  Queue(1) -> ("can't start new thread", 'second')
+  JoinableQueue(1) -> ("can't start new thread", 'second')
+observed: |
+  Queue(1) -> ("can't start new thread", 'Full', True)
+  JoinableQueue(1) -> ("can't start new thread", 'Full', True)
+  REPRODUCED textlibs-mpqueue-put-start-error
+  Run three times each on 3.15.2, the build of main (3.16.0a2+) and 3.14.4: reproduced every time. It uses public functions only; threading.stack_size() makes the start fail without a limit for the whole process.
+promised_by: |
+  The documentation of Queue: "Returns a process shared queue implemented using a pipe and a few locks/semaphores", with maxsize as the number of objects in it, and of full(): "Return True if the queue is full". Here the queue is empty and full.
+cause: |
+  Lib/multiprocessing/queues.py:87-94 (and :330-337 of JoinableQueue): _start_thread() is called behind acquire() without a handler that gives the place back.
+possible_fix: |
+  try:
+      with self._notempty: ...
+  except: self._sem.release(); raise
+  or start the thread before the semaphore is asked.
+duplicates:
+  issues: []
+  related: [109047, 79423, 104230]
+  queries: ["multiprocessing Queue put can't start new thread", "Queue put feeder thread start semaphore", "multiprocessing Queue _start_thread RuntimeError", "multiprocessing Queue full RuntimeError thread", "queues.py _start_thread semaphore release", "multiprocessing Queue semaphore not released exception put", "multiprocessing Queue put leaks semaphore", "all unquoted, with --include-prs"]
+  note: "Lib/multiprocessing/queues.py of today's main (2026-12-30) was read: put() and _start_thread() are unchanged. gh-109047 made _start_thread() reset _thread and says nothing about the semaphore."
+lean:
+  property: mpqueue-put-start-error

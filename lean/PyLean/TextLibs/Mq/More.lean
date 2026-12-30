@@ -57,10 +57,16 @@ def FinalizeCloseAt (a : V × V) (w : World) (s : S) (y : R V) : Prop := On (w.a
   WithW a.2 (fun s r => Meth a.1 "append" [.meth (cs "_sentinel")] w s r fun _ s => Meth a.2 "notify" [] w s r fun v s => r = (.ok v, s)) w s y fun _ s => y = (.ok .none, s)
 theorem finalizeClose_iff {a w s y} : FinalizeCloseAt a w s y ↔ y = finalizeClose a w s := by
   unfold FinalizeCloseAt finalizeClose; simp only [bind_run]; exact on_iff fun _ _ => withW_iff (fun _ _ => by rw [bind_run]; exact meth_iff fun _ _ => meth_end) fun _ _ => Iff.rfl
-/-- The two arguments are not looked at. -/
-def feederError (_ : V × V) : M V := do let _ ← call "import" [st "traceback"]; let _ ← call "traceback.print_exc"; return .none
-def FeederErrorAt (_ : V × V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "import" [.str (cs "traceback")] s) y fun _ s => On (w.ask "traceback.print_exc" [] s) y fun _ s => y = (.ok .none, s)
-theorem feederError_iff {a w s y} : FeederErrorAt a w s y ↔ y = feederError a w s := by unfold FeederErrorAt feederError; mq
+/-- What sys.exception() is while a function runs that is called with h being handled, or with none -/
+def handledNow (h : Option X) : Names := [(cs "sys.exception()", match h with | some e => excObj e | none => .none)]
+/-- a is the exception that the caller handles, if it handles one, and the arguments e and obj, which are not looked at. -/
+def feederError (a : Option X × V × V) : M V := do let _ ← call "import" [st "traceback"] (handledNow a.1); let _ ← call "traceback.print_exc" [] (handledNow a.1); return .none
+def FeederErrorAt (a : Option X × V × V) (w : World) (s : S) (y : R V) : Prop := ∀ h, (∀ e, a.1 = some e → h = excObj e) → (a.1 = none → h = .none) →
+  On (w.ask "import" [.str (cs "traceback")] s [(cs "sys.exception()", h)]) y fun _ s => On (w.ask "traceback.print_exc" [] s [(cs "sys.exception()", h)]) y fun _ s => y = (.ok .none, s)
+theorem feederError_iff {a w s y} : FeederErrorAt a w s y ↔ y = feederError a w s := by
+  obtain ⟨h, a⟩ := a; unfold FeederErrorAt feederError handledNow; cases h with
+  | none => exact Iff.trans ⟨fun g => g .none (fun _ q => by cases q) fun _ => rfl, fun g h _ q => by rw [q rfl]; exact g⟩ (by mq)
+  | some e => exact Iff.trans ⟨fun g => g (excObj e) (fun _ q => by cases q; rfl) (fun q => by cases q), fun g h q _ => by rw [q e rfl]; exact g⟩ (by mq)
 
 /-! ### JoinableQueue (:316-351) -/
 def joinInit (a : QArgs) : M V := do

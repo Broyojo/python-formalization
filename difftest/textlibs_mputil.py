@@ -9,7 +9,9 @@ process is made, no descriptor is opened or closed and nothing is registered. Wh
 import builtins
 import collections
 import enum
+import multiprocessing.process
 import multiprocessing.util as M
+import os
 import sys
 import types
 
@@ -219,12 +221,17 @@ def fun(name, f, *fixed, weight=1, bad=(0, 0, 0, .03, .1), **k):
     F.OPS[name] = run_op
 
 
-def with_defaults(f, names):
-    """f whose default arguments, where they are functions or dicts of the module, are objects of the test"""
+def with_defaults(f, *stand_ins):
+    """f whose default arguments, where they are functions or dicts of the module, are objects of the test. Each of these is found by what the default IS, not by its place: another default stays what it is and shows.
+    stand_ins are the true object, the name of its stand-in and what a call of this gives."""
     @F.of_world
     def g(w):
-        d = tuple(v if n is None else Named(w, n, {}, ret) for v, (n, ret) in zip(f.__defaults__, names))
-        return types.FunctionType(f.__code__, f.__globals__, f.__name__, tuple(Reg(w, "_finalizer_registry", fin_keys) if n == "_finalizer_registry" else x for x, (n, _) in zip(d, names)), f.__closure__)
+        def own(v):
+            for x, n, ret in stand_ins:
+                if v is x:
+                    return Reg(w, n, fin_keys) if x is M._finalizer_registry else Named(w, n, {}, ret)
+            return v
+        return types.FunctionType(f.__code__, f.__globals__, f.__name__, tuple(own(v) for v in f.__defaults__), f.__closure__)
     return g
 
 
@@ -250,7 +257,7 @@ key = r_(*[lambda w: (None if w.rng.random() < .3 else prio(w), w.rng.randrange(
 state = {"_key": key, "_pid": r_(5, 5, 5, 6, X, None), "_callback": r_(*[X] * 9, None, 5), "_args": call_args, "_kwargs": call_kw, "_weakref": r_(*[meth(r_(*[X] * 4, None))] * 8, None), "__class__": lambda w: X(w, {"__name__": r_("Finalize", "Finalize", "Sub", X)})}
 self_ = lambda w, gives={}: Me(w, state)
 fun("finInit", FI.__init__, r_(None, None, X, X, some), some, self_=self_, left=("args", "kwargs", "exitpriority"), some={"args": r_(call_args, call_args, call_args, Pair(1, 2)), "kwargs": call_kw, "exitpriority": r_(*[prio] * 9, None, half, "a", (1,), (), X, X, b"x", lambda w: known([1]), lambda w: known({}))}, weight=9)
-fun("finCall", with_defaults(FI.__call__, [(None, None), ("_finalizer_registry", None), ("sub_debug", None), ("os.getpid", r_(5, 5, 6))]), self_=self_, left=("wr", "_finalizer_registry", "sub_debug", "getpid"),
+fun("finCall", with_defaults(FI.__call__, (M._finalizer_registry, "_finalizer_registry", None), (M.sub_debug, "sub_debug", None), (os.getpid, "os.getpid", r_(5, 5, 6))), self_=self_, left=("wr", "_finalizer_registry", "sub_debug", "getpid"),
     some={"wr": some, "_finalizer_registry": lambda w: w.rng.choice([Reg(w, "a registry", fin_keys)] * 9 + [None, 5]), "sub_debug": r_(*[X] * 9, None), "getpid": r_(*[lambda w: X(w, {}, r_(5, 5, 6))] * 9, None)}, weight=16)
 fun("cancelM", FI.cancel, self_=self_, weight=3, bad=(0, .05, .3))
 fun("stillActive", FI.still_active, self_=self_, weight=2)
@@ -259,7 +266,7 @@ fun("runFinalizers", M._run_finalizers, left=("minpriority",), some={"minpriorit
 fun("isExiting", M.is_exiting, weight=2)
 child = lambda w: X(w, {"daemon": boolish, "name": r_("P-1", some), "_popen": lambda w: X(w, {"terminate": meth()}), "join": meth()})
 children = r_(*[lambda w: known([child(w) for _ in range(w.rng.randrange(4))])] * 12, None, 5, (), lambda w: View(w, lambda w: known([child(w)])))
-fun("exitFunction", with_defaults(M._exit_function, [("info", None), ("debug", None), ("_run_finalizers", None), ("active_children", children), ("current_process", process)]), left=("info", "debug", "_run_finalizers", "active_children", "current_process"),
+fun("exitFunction", with_defaults(M._exit_function, (M.info, "info", None), (M.debug, "debug", None), (M._run_finalizers, "_run_finalizers", None), (multiprocessing.process.active_children, "active_children", children), (multiprocessing.process.current_process, "current_process", process)), left=("info", "debug", "_run_finalizers", "active_children", "current_process"),
     some={"info": X, "debug": r_(*[X] * 9, None), "_run_finalizers": X, "active_children": lambda w: X(w, {}, children), "current_process": lambda w: X(w, {}, process)}, weight=9)
 lock = lambda w, gives={}: Me(w, {"_lock": r_(*[lambda w: X(w, {"acquire": some, "release": some, "_at_fork_reinit": meth(), "__enter__": meth(boolish), "__exit__": meth(boolish)})] * 9, None)})
 fun("lockInit", LOCK.__init__, self_=lock, weight=2)

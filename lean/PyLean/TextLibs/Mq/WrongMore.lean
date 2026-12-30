@@ -31,10 +31,13 @@ theorem finalizeClose_wrong1 : ¬FinalizeCloseL (fun a => skip "notify" (finaliz
 /-- None is the mark of the end: it could be an object of the user. -/
 theorem finalizeClose_wrong2 : ¬FinalizeCloseL (fun a => giving "append" (fun _ => [.none]) (finalizeClose a)) := wr finalizeClose_iff (.obj 1, .obj 2) (slW []) (by decide +kernel)
 theorem finalizeClose_wrong3 : ¬FinalizeCloseL (fun a => do let _ ← call "debug" [st "telling queue thread to quit"]; let _ ← meth a.1 "append" [cls "_sentinel"]; let _ ← meth a.2 "notify"; return .none) := wr finalizeClose_iff (.obj 1, .obj 2) (slW []) (by decide +kernel)
-def FeederErrorL (p : V × V → M V) : Prop := Obeys FeederErrorAt p
-theorem feederError_wrong1 : ¬FeederErrorL (fun _ => return .none) := wr feederError_iff (.obj 1, .obj 2) (slW []) (by decide +kernel)
-theorem feederError_wrong2 : ¬FeederErrorL (fun a => reArg "traceback.print_exc" (fun _ => [a.1]) (feederError a)) := wr feederError_iff (.obj 1, .obj 2) (slW []) (by decide +kernel)
-theorem feederError_wrong3 : ¬FeederErrorL (fun a => passes "ImportError" (feederError a)) := wr feederError_iff (.obj 1, .obj 2) (slW [] [("import", [exc "ImportError"])]) (by decide +kernel)
+def FeederErrorL (p : Option X × V × V → M V) : Prop := Obeys FeederErrorAt p
+theorem feederError_wrong1 : ¬FeederErrorL (fun _ => return .none) := wr feederError_iff (some (builtinX "ValueError" [] (cs "x")), .obj 1, .obj 2) (slW []) (by decide +kernel)
+theorem feederError_wrong2 : ¬FeederErrorL (fun a => reArg "traceback.print_exc" (fun _ => [a.2.1]) (feederError a)) := wr feederError_iff (some (builtinX "ValueError" [] (cs "x")), .obj 1, .obj 2) (slW []) (by decide +kernel)
+theorem feederError_wrong3 : ¬FeederErrorL (fun a => passes "ImportError" (feederError a)) := wr feederError_iff (some (builtinX "ValueError" [] (cs "x")), .obj 1, .obj 2) (slW [] [("import", [exc "ImportError"])]) (by decide +kernel)
+/-- print_exc() runs with nothing being handled, or inside of a try statement of its own that handles another exception. -/
+theorem feederError_wrong4 : ¬FeederErrorL (fun a => feederError (none, a.2)) := wr feederError_iff (some (builtinX "ValueError" [] (cs "x")), .obj 1, .obj 2) (slW []) (by decide +kernel)
+theorem feederError_wrong5 : ¬FeederErrorL (fun a => do let _ ← call "import" [st "traceback"] (handledNow a.1); let _ ← call "traceback.print_exc" [] (handling (builtinX "RuntimeError" [])); return .none) := wr feederError_iff (some (builtinX "ValueError" [] (cs "x")), .obj 1, .obj 2) (slW []) (by decide +kernel)
 
 /-! ### JoinableQueue -/
 def JoinInitL (p : QArgs → M V) : Prop := Obeys JoinInitAt p

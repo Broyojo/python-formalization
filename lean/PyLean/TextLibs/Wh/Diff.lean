@@ -33,7 +33,7 @@ def kopMq (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "queueStart", [a] => return Mf.Mu.Mq.startThread a
   | "queueFinJoin", [a] => return Mf.Mu.Mq.finalizeJoin a
   | "queueFinClose", [a, b] => return Mf.Mu.Mq.finalizeClose (a, b)
-  | "queueFeederError", [a, b] => return Mf.Mu.Mq.feederError (a, b)
+  | "queueFeederError", [h, a, b] => return Mf.Mu.Mq.feederError (asX h, a, b)
   | "queueFeed", [a, b, c, d, e, f, g, h, i] => return total fun w s => Mf.Mu.Mq.feedM 1000 ⟨a, b, c, d, e, f, g, h, i, 32⟩ w s
   | "joinableInit", [a, c] => return Mf.Mu.Mq.joinInit ⟨a, x 0, c⟩
   | "joinableGetstate", [a] => return Mf.Mu.Mq.joinGetstate a

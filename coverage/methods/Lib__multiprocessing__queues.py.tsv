@@ -4,7 +4,7 @@ Lib/multiprocessing/queues.py	55	58	Queue.__getstate__	__getstate__(self)	modell
 Lib/multiprocessing/queues.py	60	63	Queue.__setstate__	__setstate__(self, state)	modelled	mpqueue-state	
 Lib/multiprocessing/queues.py	65	67	Queue._after_fork	_after_fork(self)	modelled	mpqueue-state	
 Lib/multiprocessing/queues.py	69	82	Queue._reset	_reset(self, after_fork=False)	modelled	mpqueue-state	
-Lib/multiprocessing/queues.py	84	94	Queue.put	put(self, obj, block=True, timeout=None)	modelled	mpqueue-put-get	
+Lib/multiprocessing/queues.py	84	94	Queue.put	put(self, obj, block=True, timeout=None)	modelled	mpqueue-put-get,mpqueue-put-start-error	
 Lib/multiprocessing/queues.py	96	120	Queue.get	get(self, block=True, timeout=None)	modelled	mpqueue-put-get	
 Lib/multiprocessing/queues.py	122	124	Queue.qsize	qsize(self)	modelled	mpqueue-put-get	
 Lib/multiprocessing/queues.py	126	127	Queue.empty	empty(self)	modelled	mpqueue-put-get	
@@ -18,8 +18,8 @@ Lib/multiprocessing/queues.py	159	171	Queue._terminate_broken	_terminate_broken(
 Lib/multiprocessing/queues.py	173	210	Queue._start_thread	_start_thread(self)	modelled	mpqueue-thread	
 Lib/multiprocessing/queues.py	213	220	Queue._finalize_join	_finalize_join(twr)	modelled	mpqueue-thread	
 Lib/multiprocessing/queues.py	223	227	Queue._finalize_close	_finalize_close(buffer, notempty)	modelled	mpqueue-thread	
-Lib/multiprocessing/queues.py	230	290	Queue._feed	_feed(buffer, notempty, send_bytes, writelock, reader_close, writer_close, ignore_epipe, onerror, queue_sem)	todo		withdrawn: onerror(e, obj) stands in the law as a plain call, without the exception that is handled at that moment (AGENTS: a handler that reports the handled exception). Wrong function that passes: `except Exception as e: ... err = e` and onerror(err, obj) BEHIND the except clause; run on 3.15.2, the default onerror (print_exc) then prints 'NoneType: None' and the ValueError of pickle is lost. The statement has to give the call of onerror with sys.exception() = e, as Mu/Fin.lean:286 does with `handling e`, and the difftest has to compare it. All other parts (lookups, waits, IndexError, EPIPE, is_exiting, release before onerror) are exact.; entries were mpqueue-feed,mpqueue-feed-index-error
-Lib/multiprocessing/queues.py	293	299	Queue._on_queue_feeder_error	_on_queue_feeder_error(e, obj)	todo		withdrawn: The English says that print_exc() prints the exception that the caller handles, the law has only a call of traceback.print_exc without arguments and nothing about the handled exception. Wrong function that passes: the import and print_exc() inside of an own `try: raise RuntimeError except RuntimeError:`, or another state of sys.exception(); it prints another error. The handled exception has to be an input of the law and stand with the call (`handling h`, or none: 'NoneType: None'); difftest line 50 has to log sys.exception() as textlibs_mputil.py:138 does.; entries were mpqueue-thread
+Lib/multiprocessing/queues.py	230	290	Queue._feed	_feed(buffer, notempty, send_bytes, writelock, reader_close, writer_close, ignore_epipe, onerror, queue_sem)	todo	mpqueue-feed,mpqueue-feed-index-error	awaiting re-review: the calls made in the except clause have sys.exception() in the law, and the difftest compares it
+Lib/multiprocessing/queues.py	293	299	Queue._on_queue_feeder_error	_on_queue_feeder_error(e, obj)	todo	mpqueue-thread	awaiting re-review: the calls made in the except clause have sys.exception() in the law, and the difftest compares it
 Lib/multiprocessing/queues.py	316	319	JoinableQueue.__init__	__init__(self, maxsize=0, *, ctx)	modelled	mpqueue-joinable	
 Lib/multiprocessing/queues.py	321	322	JoinableQueue.__getstate__	__getstate__(self)	modelled	mpqueue-joinable	
 Lib/multiprocessing/queues.py	324	326	JoinableQueue.__setstate__	__setstate__(self, state)	modelled	mpqueue-joinable	

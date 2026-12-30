@@ -43,30 +43,30 @@ abbrev Place := Bool × Option V
 /-- One turn gives the next place, or the end of the thread with its answer. -/
 abbrev Turn := Place ⊕ V
 def unboundObj : X := builtinX "UnboundLocalError" ["NameError"] (cs "cannot access local variable 'obj' where it is not associated with a value")
-/-- `except Exception as e:`, for the exception e -/
+/-- `except Exception as e:`, for the exception e; is_exiting(), info(), release() and onerror() are called while it is being handled. -/
 def feedErr (a : FeedArgs) (e : X) (obj : Option V) : M Turn := do
   let quiet ← (do if (← truthM a.ignoreEpipe) = true then do let n ← call "getattr" [excObj e, st "errno", .int 0]; truthM (← eqM n (.int a.epipe)) else return false : M Bool)
   if quiet = true then return .inr .none else do
-    if (← truthM (← call "is_exiting")) = true then do let _ ← call "info" [st "error in queue thread: %s", excObj e]; return .inr .none
+    if (← truthM (← call "is_exiting" [] (handling e))) = true then do let _ ← call "info" [st "error in queue thread: %s", excObj e] (handling e); return .inr .none
     else do
-      let _ ← meth a.sem "release"
-      match obj with | none => raise unboundObj | some x => do let _ ← callV a.onerror [excObj e, x]; return .inl (false, some x)
+      let _ ← methK a.sem "release" [] (handling e)
+      match obj with | none => raise unboundObj | some x => do let _ ← callV a.onerror [excObj e, x] (handling e); return .inl (false, some x)
 def FeedErr (a : FeedArgs) (e : X) (obj : Option V) (w : World) (s : S) (y : R Turn) : Prop :=
-  let Loud : S → Prop := fun s => On (w.ask "is_exiting" [] s) y fun x s => Truth x w s y fun x s =>
-    (x = true → On (w.ask "info" [.str (cs "error in queue thread: %s"), excObj e] s) y fun _ s => y = (.ok (.inr .none), s)) ∧
-    (¬x = true → Meth a.sem "release" [] w s y fun _ s => (obj = none → y = (.error (builtinX "UnboundLocalError" ["NameError"] (cs "cannot access local variable 'obj' where it is not associated with a value")), s)) ∧
-      ∀ x, obj = some x → Called a.onerror [excObj e, x] [] w s y fun _ s => y = (.ok (.inl (false, some x)), s))
+  let Loud : S → Prop := fun s => On (w.ask "is_exiting" [] s [(cs "sys.exception()", excObj e)]) y fun x s => Truth x w s y fun x s =>
+    (x = true → On (w.ask "info" [.str (cs "error in queue thread: %s"), excObj e] s [(cs "sys.exception()", excObj e)]) y fun _ s => y = (.ok (.inr .none), s)) ∧
+    (¬x = true → MethK a.sem "release" [] [(cs "sys.exception()", excObj e)] w s y fun _ s => (obj = none → y = (.error (builtinX "UnboundLocalError" ["NameError"] (cs "cannot access local variable 'obj' where it is not associated with a value")), s)) ∧
+      ∀ x, obj = some x → Called a.onerror [excObj e, x] [(cs "sys.exception()", excObj e)] w s y fun _ s => y = (.ok (.inl (false, some x)), s))
   Truth a.ignoreEpipe w s y fun b s => (b = true → On (w.ask "getattr" [excObj e, .str (cs "errno"), .int 0] s) y fun n s => Compared n (.int a.epipe) w s y fun q s => Truth q w s y fun q s =>
     (q = true → y = (.ok (.inr .none), s)) ∧ (¬q = true → Loud s)) ∧ (¬b = true → Loud s)
 theorem feedErr_iff {a e obj w s y} : FeedErr a e obj w s y ↔ y = feedErr a e obj w s := by
   unfold FeedErr feedErr; simp only [bind_run, ite_run, then_then, then_ite, pure_run, then_ok]
-  have loud : ∀ s, (On (w.ask "is_exiting" [] s) y fun x s => Truth x w s y fun x s =>
-      (x = true → On (w.ask "info" [.str (cs "error in queue thread: %s"), excObj e] s) y fun _ s => y = (.ok (.inr .none), s)) ∧
-      (¬x = true → Meth a.sem "release" [] w s y fun _ s => (obj = none → y = (.error (builtinX "UnboundLocalError" ["NameError"] (cs "cannot access local variable 'obj' where it is not associated with a value")), s)) ∧
-        ∀ x, obj = some x → Called a.onerror [excObj e, x] [] w s y fun _ s => y = (.ok (.inl (false, some x)), s))) ↔
-      y = (Then (call "is_exiting" [] [] w s) fun x s => Then (truthM x w s) fun x s => if x = true then Then (call "info" [st "error in queue thread: %s", excObj e] [] w s) fun _ s => (.ok (.inr .none), s)
-        else Then (meth a.sem "release" [] w s) fun _ s => (match obj with | none => raise unboundObj | some x => do let _ ← callV a.onerror [excObj e, x]; return .inl (false, some x) : M Turn) w s) := fun s => by
-    refine on_iff fun _ _ => truth_iff fun _ _ => if_iff (on_iff fun _ _ => Iff.rfl) (meth_iff fun _ s => ?_)
+  have loud : ∀ s, (On (w.ask "is_exiting" [] s [(cs "sys.exception()", excObj e)]) y fun x s => Truth x w s y fun x s =>
+      (x = true → On (w.ask "info" [.str (cs "error in queue thread: %s"), excObj e] s [(cs "sys.exception()", excObj e)]) y fun _ s => y = (.ok (.inr .none), s)) ∧
+      (¬x = true → MethK a.sem "release" [] [(cs "sys.exception()", excObj e)] w s y fun _ s => (obj = none → y = (.error (builtinX "UnboundLocalError" ["NameError"] (cs "cannot access local variable 'obj' where it is not associated with a value")), s)) ∧
+        ∀ x, obj = some x → Called a.onerror [excObj e, x] [(cs "sys.exception()", excObj e)] w s y fun _ s => y = (.ok (.inl (false, some x)), s))) ↔
+      y = (Then (call "is_exiting" [] (handling e) w s) fun x s => Then (truthM x w s) fun x s => if x = true then Then (call "info" [st "error in queue thread: %s", excObj e] (handling e) w s) fun _ s => (.ok (.inr .none), s)
+        else Then (methK a.sem "release" [] (handling e) w s) fun _ s => (match obj with | none => raise unboundObj | some x => do let _ ← callV a.onerror [excObj e, x] (handling e); return .inl (false, some x) : M Turn) w s) := fun s => by
+    refine on_iff fun _ _ => truth_iff fun _ _ => if_iff (on_iff fun _ _ => Iff.rfl) (methK_iff' fun _ s => ?_)
     cases obj with
     | none => exact ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun _ q => by cases q⟩⟩
     | some x => exact Iff.trans ⟨fun g => g.2 x rfl, fun g => ⟨fun q => (by cases q), fun _ q => by cases q; exact g⟩⟩ (by dsimp only; rw [bind_run]; exact called_iff fun _ _ => Iff.rfl)
