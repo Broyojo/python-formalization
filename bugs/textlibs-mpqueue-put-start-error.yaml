@@ -3,7 +3,7 @@ title: "multiprocessing.Queue.put(): when the feeder thread cannot be started, t
 priority: P3
 kind: lost-error-handling
 module: textlibs
-status: draft
+status: new
 files: [Lib/multiprocessing/queues.py]
 functions: [Queue.put, JoinableQueue.put]
 summary: |
