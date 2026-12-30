@@ -42,7 +42,7 @@ Lib/asyncio/streams.py	491	493	StreamReader._replace_transport	_replace_transpor
 Lib/asyncio/streams.py	495	498	StreamReader._maybe_resume_transport	_maybe_resume_transport(self)	modelled	aiostr-feed	
 Lib/asyncio/streams.py	500	502	StreamReader.feed_eof	feed_eof(self)	modelled	aiostr-feed	
 Lib/asyncio/streams.py	504	506	StreamReader.at_eof	at_eof(self)	modelled	aiostr-feed	
-Lib/asyncio/streams.py	508	528	StreamReader.feed_data	feed_data(self, data)	todo	aiostr-feed	awaiting re-review: repaired after the review of 2026-12-30
+Lib/asyncio/streams.py	508	528	StreamReader.feed_data	feed_data(self, data)	modelled	aiostr-feed	
 Lib/asyncio/streams.py	530	556	StreamReader._wait_for_data	_wait_for_data(self, func_name)	modelled	aiostr-feed	
 Lib/asyncio/streams.py	558	587	StreamReader.readline	readline(self)	modelled	aiostr-read	
 Lib/asyncio/streams.py	589	699	StreamReader.readuntil	readuntil(self, separator=b'\\n')	modelled	aiostr-read	

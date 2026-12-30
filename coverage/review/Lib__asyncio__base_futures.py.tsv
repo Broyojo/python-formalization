@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/base_futures.py	13	isfuture	FAITHFUL	yes	yes	yes	attribute looked up on obj.__class__ with only AttributeError caught, then the attribute of obj compared with None, False counting.
+Lib/asyncio/base_futures.py	24	_format_callbacks	FAITHFUL	yes	yes	yes	0, 1, 2 and more members each have a conjunct with the exact text, the member used and the order of the calls.
+Lib/asyncio/base_futures.py	44	_future_repr_info	FAITHFUL	yes	yes	yes	state, exception against reprlib.repr() of the result, callbacks and source place in order with the double reads, as a new list.
+Lib/asyncio/base_futures.py	65	_future_repr	FAITHFUL	yes	yes	yes	text, join errors and the ... of a running repr() are fixed; the guard is an argument, as the frame says.

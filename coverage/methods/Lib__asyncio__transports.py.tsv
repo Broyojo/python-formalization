@@ -28,6 +28,6 @@ Lib/asyncio/transports.py	272	277	_FlowControlMixin.__init__	__init__(self, extr
 Lib/asyncio/transports.py	279	295	_FlowControlMixin._maybe_pause_protocol	_maybe_pause_protocol(self)	modelled	aiotrans-flow	
 Lib/asyncio/transports.py	297	311	_FlowControlMixin._maybe_resume_protocol	_maybe_resume_protocol(self)	modelled	aiotrans-flow	
 Lib/asyncio/transports.py	313	314	_FlowControlMixin.get_write_buffer_limits	get_write_buffer_limits(self)	modelled	aiotrans-flow	
-Lib/asyncio/transports.py	316	330	_FlowControlMixin._set_write_buffer_limits	_set_write_buffer_limits(self, high=None, low=None)	todo	aiotrans-flow	awaiting re-review: repaired after the review of 2026-12-30
+Lib/asyncio/transports.py	316	330	_FlowControlMixin._set_write_buffer_limits	_set_write_buffer_limits(self, high=None, low=None)	modelled	aiotrans-flow	
 Lib/asyncio/transports.py	332	334	_FlowControlMixin.set_write_buffer_limits	set_write_buffer_limits(self, high=None, low=None)	modelled	aiotrans-flow	
 Lib/asyncio/transports.py	336	337	_FlowControlMixin.get_write_buffer_size	get_write_buffer_size(self)	modelled	aiotrans-stubs	

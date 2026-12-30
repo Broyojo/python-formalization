@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/graph.py	40	_build_graph_for_future	FAITHFUL	yes	yes	yes	type check, the walk along cr_await and ag_await, parents with the limit, both cuts and the reversal; parents are calls of the function itself.
+Lib/asyncio/graph.py	84	capture_call_graph	FAITHFUL	yes	yes	yes	the loop, future and current task cases, the end of the frame walk and the cut by -limit are fixed for all kinds of limit.
+Lib/asyncio/graph.py	188	format_call_graph	FAITHFUL	yes	yes	yes	the whole nested text with levels, tags and ids is computed, and depth + 1 is handed on.
+Lib/asyncio/graph.py	270	print_call_graph	FAITHFUL	yes	yes	yes	defaults, the arguments handed on (depth unchanged, as in 3.15.2) and file=file are fixed.

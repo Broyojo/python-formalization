@@ -1,0 +1,11 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/taskgroups.py	29	TaskGroup.__init__	FAITHFUL	yes	yes	yes	Easy body: eleven assignments in order, with a new set and a new list.
+Lib/asyncio/taskgroups.py	42	TaskGroup.__repr__	FAITHFUL	yes	yes	yes	Counts only when true, cancelling before entered, text fixed exactly.
+Lib/asyncio/taskgroups.py	56	TaskGroup.__aenter__	FAITHFUL	yes	yes	yes	Both refusals with their texts, the loop taken only when None, what stays set after a refusal, _entered before cancel() for a group cancelled earlier, self.
+Lib/asyncio/taskgroups.py	72	TaskGroup.__aexit__	FAITHFUL	yes	yes	yes	Awaits _aexit(et, exc), gives its answer or exception, and clears the three references in both cases.
+Lib/asyncio/taskgroups.py	86	TaskGroup._aexit	FAITHFUL	yes	yes	yes	The whole order is mirrored: base error, abort, wait loop with both cancellation variables, base error raised first, uncancel() == 0, pending cancellation, errors, uncancel and cancel again, lone GeneratorExit or group, True.
+Lib/asyncio/taskgroups.py	206	TaskGroup.create_task	FAITHFUL	yes	yes	yes	Three refusals in order after coro.close(), kwargs kept, awaited-by link, add before the callback, late cancel of an eager task that is not done, the task as the answer.
+Lib/asyncio/taskgroups.py	244	TaskGroup._is_base_error	FAITHFUL	yes	yes	yes	Easy body: the assertion and the isinstance() with both classes, its answer given back.
+Lib/asyncio/taskgroups.py	248	TaskGroup._abort	FAITHFUL	yes	yes	yes	_aborting set first, then cancel() of each member that is not done.
+Lib/asyncio/taskgroups.py	255	TaskGroup._on_task_done	FAITHFUL	yes	yes	yes	Every branch in order, set_result(True) unless done, base error kept once, the handler call with its new dict and text, and the single cancel of the parent.
+Lib/asyncio/taskgroups.py	309	TaskGroup.cancel	FAITHFUL	yes	yes	yes	The mark before entry, nothing after the end or when aborting, else abort and one marked cancel of the parent.

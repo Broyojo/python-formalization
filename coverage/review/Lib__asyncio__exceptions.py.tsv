@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/exceptions.py	36	IncompleteReadError.__init__	FAITHFUL	yes	yes	yes	the one text with undefined for None, the length, and both attributes as the objects themselves.
+Lib/asyncio/exceptions.py	43	IncompleteReadError.__reduce__	FAITHFUL	yes	yes	yes	type(self) with the pair (partial, expected), read in this order.
+Lib/asyncio/exceptions.py	53	LimitOverrunError.__init__	FAITHFUL	yes	yes	yes	the base gets the message only, then consumed is set.
+Lib/asyncio/exceptions.py	57	LimitOverrunError.__reduce__	FAITHFUL	yes	yes	yes	type(self) with (args[0], consumed), and the IndexError of empty args.

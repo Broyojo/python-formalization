@@ -1,0 +1,6 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/coroutines.py	10	_is_debug_mode	FAITHFUL	yes	yes	yes	the three sources in order, the dev_mode object itself or a bool, with short circuits.
+Lib/asyncio/coroutines.py	20	iscoroutinefunction	FAITHFUL	yes	yes	yes	exact text and remove=(3, 16) of the warning come first, then the answer of _iscoroutinefunction(func).
+Lib/asyncio/coroutines.py	30	_iscoroutinefunction	FAITHFUL	yes	yes	yes	the true answer of inspect itself, else identity with the marker, with None when the attribute is missing.
+Lib/asyncio/coroutines.py	41	iscoroutine	FAITHFUL	yes	yes	yes	cache hit, isinstance over the two types, and add() only below 100 members are separate conjuncts.
+Lib/asyncio/coroutines.py	57	_format_coroutine	FAITHFUL	yes	yes	yes	assertion, code, name, running and frame branches with their texts are fixed, inner functions included.

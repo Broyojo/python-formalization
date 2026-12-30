@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/__init__.py	51	__getattr__	FAITHFUL	yes	yes	yes	name order, warning before the class is read, platform split and the AttributeError text are all fixed by the law, on win32 and elsewhere.

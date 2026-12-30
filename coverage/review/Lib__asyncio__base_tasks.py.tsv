@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/base_tasks.py	9	_task_repr_info	FAITHFUL	yes	yes	yes	each change of the list (item 0, insert at 1, 2 and 2) is fixed with its text and order; the list itself is asked as an object, which the frame names.
+Lib/asyncio/base_tasks.py	29	_task_repr	FAITHFUL	yes	yes	yes	text, join errors and the ... of a running repr() are fixed, and the helper asked is _task_repr_info.
+Lib/asyncio/base_tasks.py	34	_task_get_stack	FAITHFUL	yes	yes	yes	the three frame attributes in order, both chains, the limit test before each step and the reversal only for frames are written out.
+Lib/asyncio/base_tasks.py	69	_task_print_stack	FAITHFUL	yes	yes	yes	reads per frame, checkcache once a file, the three headings, print_list and the exception lines with file and end are fixed.

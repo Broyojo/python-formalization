@@ -1,0 +1,16 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/protocols.py	21	BaseProtocol.connection_made	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	29	BaseProtocol.connection_lost	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	37	BaseProtocol.pause_writing	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	59	BaseProtocol.resume_writing	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	94	Protocol.data_received	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	100	Protocol.eof_received	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	135	BufferedProtocol.get_buffer	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	146	BufferedProtocol.buffer_updated	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	153	BufferedProtocol.eof_received	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	167	DatagramProtocol.datagram_received	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	170	DatagramProtocol.error_received	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	182	SubprocessProtocol.pipe_data_received	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	189	SubprocessProtocol.pipe_connection_lost	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	196	SubprocessProtocol.process_exited	FAITHFUL	yes	yes	yes	docstring-only body: its own row of the table fixes its parameters and None for all arguments, with nothing asked and no state changed.
+Lib/asyncio/protocols.py	200	_feed_data_to_buffered_proto	FAITHFUL	yes	yes	yes	empty data, empty buffer, full and partial copies with the sizes told, and the remaining data are fixed turn by turn.

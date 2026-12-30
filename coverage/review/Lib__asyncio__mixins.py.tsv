@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/mixins.py	12	_LoopBoundMixin._get_loop	FAITHFUL	yes	yes	yes	the second look under the lock, the third read, the RuntimeError text and the answer are fixed.

@@ -1,0 +1,12 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/timeouts.py	32	Timeout.__init__	FAITHFUL	yes	yes	yes	Easy body: the four assignments in order with when kept; exact iff law.
+Lib/asyncio/timeouts.py	45	Timeout.when	FAITHFUL	yes	yes	yes	Easy body: one read of _when, given back as it is.
+Lib/asyncio/timeouts.py	49	Timeout.reschedule	FAITHFUL	yes	yes	yes	All states with their texts, _when set before the old timer is cancelled, None, and <= deciding call_soon or call_at are in the exact law; checked on 3.15.2 with None, past, text, tuple, huge int and nan.
+Lib/asyncio/timeouts.py	72	Timeout.expired	FAITHFUL	yes	yes	yes	Easy body: one read of _state, true for EXPIRING and EXPIRED only.
+Lib/asyncio/timeouts.py	76	Timeout.__repr__	FAITHFUL	yes	yes	yes	State value, and in ENTERED when=round(_when, 3) or None, with both reads; text fixed exactly.
+Lib/asyncio/timeouts.py	84	Timeout.__aenter__	FAITHFUL	yes	yes	yes	State check, then the task check, then state, task, cancelling(), reschedule and self, in this order, each failure path included.
+Lib/asyncio/timeouts.py	96	Timeout.__aexit__	FAITHFUL	yes	yes	yes	Assertion, timer dropped, EXPIRED before uncancel(), <= against the count at entry, TimeoutError with its cause, or the insertion also for the members of an ExceptionGroup; None whenever it returns.
+Lib/asyncio/timeouts.py	126	Timeout._on_timeout	FAITHFUL	yes	yes	yes	Assertion on ENTERED, cancel() before EXPIRING and before the timer is dropped; an exception of cancel() leaves the state.
+Lib/asyncio/timeouts.py	134	Timeout._insert_timeout_error	FAITHFUL	yes	yes	yes	The walk along __context__, the first CancelledError, and the order __context__, __cause__, then the link of the holder are fixed step by step.
+Lib/asyncio/timeouts.py	144	timeout	FAITHFUL	yes	yes	yes	The running loop is asked for first in every case; loop.time() + delay computed for numbers with the errors of other types; None alone gives Timeout(None).
+Lib/asyncio/timeouts.py	164	timeout_at	FAITHFUL	yes	yes	yes	Easy body: Timeout(when) without a loop.

@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/threads.py	12	to_thread	FAITHFUL	yes	yes	yes	copied context, partial(ctx.run, func, ...) with all arguments, executor None and the awaited answer, and nothing before the await.

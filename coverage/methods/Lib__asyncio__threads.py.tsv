@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/asyncio/threads.py	12	26	to_thread	to_thread(func, /, *args, **kwargs)	todo	aiosm-thread	awaiting re-review
+Lib/asyncio/threads.py	12	26	to_thread	to_thread(func, /, *args, **kwargs)	modelled	aiosm-thread	

@@ -1,0 +1,6 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/format_helpers.py	10	_get_function_source	FAITHFUL	yes	yes	yes	unwrap at each turn, function, partial and partialmethod in order, else None.
+Lib/asyncio/format_helpers.py	22	_format_callback_source	FAITHFUL	yes	yes	yes	kwargs None and debug handed on with its default, and the place added only for a true source.
+Lib/asyncio/format_helpers.py	30	_format_args_and_kwargs	FAITHFUL	yes	yes	yes	() without debug and without a look, else the joined text, with StopIteration inside the generator as RuntimeError.
+Lib/asyncio/format_helpers.py	51	_format_callback	FAITHFUL	yes	yes	yes	partials put their own arguments before the suffix, then __qualname__, __name__ or repr(), with both defaults.
+Lib/asyncio/format_helpers.py	70	extract_stack	FAITHFUL	yes	yes	yes	the default frame and the limit 10, lookup_lines=False and reverse() are fixed; only the line cited for the constant is wrong.

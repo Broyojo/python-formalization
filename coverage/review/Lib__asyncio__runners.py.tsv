@@ -1,0 +1,11 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/runners.py	50	Runner.__init__	FAITHFUL	yes	yes	yes	Easy body: seven assignments in order, both defaults with a conjunct.
+Lib/asyncio/runners.py	59	Runner.__enter__	FAITHFUL	yes	yes	yes	Easy body: _lazy_init() and self.
+Lib/asyncio/runners.py	63	Runner.__exit__	FAITHFUL	yes	yes	yes	Easy body: close() and None, the arguments not looked at.
+Lib/asyncio/runners.py	66	Runner.close	FAITHFUL	yes	yes	yes	Nothing outside of INITIALIZED; cancel, asyncgens, executor with 300, then the finally in order, also after an exception, with the exception that goes on in the log.
+Lib/asyncio/runners.py	83	Runner.get_loop	FAITHFUL	yes	yes	yes	Easy body: _lazy_init(), then _loop.
+Lib/asyncio/runners.py	88	Runner.run	FAITHFUL	yes	yes	yes	Running loop, lazy init, coroutine or wrapped awaitable or TypeError, context default, SIGINT handler set only in the main thread over the default one, count reset, uncancel() == 0 to KeyboardInterrupt, handler put back only when still there.
+Lib/asyncio/runners.py	141	Runner._lazy_init	FAITHFUL	yes	yes	yes	Both early ends, both ways to a loop, set_event_loop once, set_debug unless None, context and the state last.
+Lib/asyncio/runners.py	160	Runner._on_sigint	FAITHFUL	yes	yes	yes	Count raised first; the first one with a task that is not done cancels and wakes the loop, any other raises KeyboardInterrupt; the lambda has a law of its own.
+Lib/asyncio/runners.py	170	run	FAITHFUL	yes	yes	yes	Running loop refused; Runner gets both keywords with defaults stated; the answer of runner.run(main) and what __exit__ decides are fixed.
+Lib/asyncio/runners.py	208	_cancel_all_tasks	FAITHFUL	yes	yes	yes	Nothing for no tasks; cancel all, gather with return_exceptions=True, then one new dict to the handler for each exception of a task not cancelled.
