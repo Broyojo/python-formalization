@@ -15,6 +15,15 @@ import common
 import textlibs_mpconnection as N
 from textlibs_mpconnection import C, F, Lock, Mod, NS, Named, Num, Patch, T, Text, U, Word, X, boolish, flt, known, meth, r_, some
 
+before = U.val
+
+
+def val(x):
+    return before(float("nan") if type(x) is float and x != x else x)        # which sign a nan of an operator has depends on the machine
+
+
+U.val = U.P.val = F.B.val = T.Q.M.val = T.val = C.val = N.val = val
+
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
 GLOBALS = ("default_family", "xmlrpclib")
