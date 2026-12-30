@@ -152,6 +152,16 @@ theorem forceStart_wrong3 : ¬Law (ForceStartAt false) (fun m => do match ← tr
 theorem forceStart_wrong4 : ¬Law (ForceStartAt false) (fun m => do let _ ← sets (cls "_default_context") "_default_context" (ctxOf (cs "forkserver")); if m = .none then return .none else return .none) := refutedBy forceStart_iff (st "forkserver") w0
 /-- The name and not the context is stored. -/
 theorem forceStart_wrong5 : ¬Law (ForceStartAt false) (fun m => setTo "_actual_context" (st "forkserver") (forceStart false m)) := refutedBy forceStart_iff (st "forkserver") w0
+/-- The text of the KeyError is asked for at once, so that a long int is a ValueError and a function is asked for its repr(). -/
+def forceAsk (m : V) : L V := do
+  match ← lift (ctxAt false m) with
+  | none => do let t ← lift (repA m); fail (builtinX "KeyError" ["LookupError"] t)
+  | some c => do let _ ← sets (cls "_default_context") "_actual_context" c; return .none
+theorem forceStart_wrong6 : ¬Law (ForceStartAt false) forceAsk := refutedBy forceStart_iff (.int (10 ^ 5000)) w0
+theorem forceStart_wrong7 : ¬Law (ForceStartAt false) forceAsk := refutedBy forceStart_iff (V.list [.int (10 ^ 5000)]) w0
+theorem forceStart_wrong8 : ¬Law (ForceStartAt false) forceAsk := refutedBy forceStart_iff (cls "a_function") w0
+/-- The first member stands for the tuple: `KeyError(*method)`. -/
+theorem forceStart_wrong9 : ¬Law (ForceStartAt false) (fun m => forceStart false (match m with | .cons a .nil => a | m => m)) := refutedBy forceStart_iff (V.list [st "x"]) w0
 /-- Without a default -/
 theorem getPopen_wrong1 : ¬Law GetPopenAt (fun _ => fn "getattr" [cls "_tls", st "spawning_popen"]) := refutedBy getPopen_iff () gpW
 /-- Always None -/

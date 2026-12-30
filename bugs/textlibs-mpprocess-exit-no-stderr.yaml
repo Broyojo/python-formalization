@@ -1,0 +1,64 @@
+id: textlibs-mpprocess-exit-no-stderr
+title: "multiprocessing: the output of a child that ends with sys.exit('text') is lost when sys.stderr is None"
+priority: P3
+kind: wrong-result
+module: textlibs
+status: new
+files: [Lib/multiprocessing/process.py]
+functions: [BaseProcess._bootstrap]
+summary: |
+  When a child process ends with sys.exit('text'), BaseProcess._bootstrap() writes the text to sys.stderr and then sets exitcode = 1. Without a standard error (sys.stderr is None) the write is an AttributeError, exitcode has no value, and the finally clause stops at `util.info('... %d' % exitcode)` with an UnboundLocalError, before util._flush_std_streams(). With the start methods fork and forkserver the child ends with os._exit() then, so what it has written to sys.stdout and not flushed is lost. The clause for all other exceptions sets exitcode first, and there the output is kept.
+likelihood: |
+  Low. It needs a program without a standard error (started with `2>&-`, or one that sets sys.stderr = None), a child that ends with a message for sys.exit(), and an output that is buffered (a pipe or a file).
+maybe_intended: |
+  No. The other except clause of the same statement sets exitcode before it writes, and the finally clause is there to flush the streams in each case. That the message itself cannot be shown is to be expected.
+reproducer: |
+  import multiprocessing, os, subprocess, sys
+
+  def child(how):
+      print('the output of the child')
+      if how == 'text':
+          sys.exit('a message')
+      if how == 'error':
+          raise ValueError('an error')
+
+  if __name__ == '__main__':
+      if len(sys.argv) == 3:              # the program itself, which has no standard error
+          p = multiprocessing.get_context(sys.argv[1]).Process(target=child, args=(sys.argv[2],))
+          p.start()
+          p.join()
+          sys.exit(p.exitcode)
+      lost = []
+      for method in ('fork', 'forkserver'):
+          for how in ('error', 'text'):
+              r = subprocess.run(['/bin/sh', '-c', 'exec "$0" "$@" 2>&-', sys.executable, os.path.abspath(__file__), method, how], stdout=subprocess.PIPE, timeout=60)
+              print(method, how, r.returncode, r.stdout)
+              if r.stdout == b'':
+                  lost.append((method, how))
+      if ('fork', 'text') in lost and ('fork', 'error') not in lost:
+          print('REPRODUCED textlibs-mpprocess-exit-no-stderr')
+expected: |
+  fork error 1 b'the output of the child\n'
+  fork text 1 b'the output of the child\n'
+  forkserver error 1 b'the output of the child\n'
+  forkserver text 1 b'the output of the child\n'
+observed: |
+  fork error 1 b'the output of the child\n'
+  fork text 1 b''
+  forkserver error 1 b'the output of the child\n'
+  forkserver text 1 b''
+  REPRODUCED textlibs-mpprocess-exit-no-stderr
+  Run twice each on 3.15.2, the build of main (3.16.0a2+) and 3.14.4: reproduced every time. It uses public functions only. With the start method spawn nothing is lost, because the interpreter of the child ends in the usual way.
+promised_by: |
+  Doc/library/sys.rst, sys.exit(): "any other object is printed to stderr and results in an exit code of 1"; Doc/library/sys.rst, sys.__stderr__: "Under some conditions stdin, stdout and stderr as well as the original values __stdin__, __stdout__ and __stderr__ can be None." The finally clause of _bootstrap() itself flushes the streams for each outcome.
+cause: |
+  Lib/multiprocessing/process.py:328-329: `sys.stderr.write(str(e.code) + '\n')` stands before `exitcode = 1`, so that an exception of str() or of write() leaves exitcode without a value for :337. (:331 has the other order.)
+possible_fix: |
+  Set `exitcode = 1` before the write in the clause for SystemExit. The AttributeError of the write then goes on behind the finally clause, as in the other clause; a test for a sys.stderr of None would avoid it.
+duplicates:
+  issues: []
+  related: [75985, 91776]
+  queries: ["multiprocessing _bootstrap exitcode UnboundLocalError", "multiprocessing sys.stderr None sys.exit", "multiprocessing exitcode referenced before assignment", "multiprocessing pythonw sys.stderr None", "_bootstrap stderr None multiprocessing", "multiprocessing child output lost sys.exit message", "multiprocessing stderr closed", "all unquoted, with --include-prs"]
+  note: "Lib/multiprocessing/process.py of today's main (2026-12-30) was read: _bootstrap() is unchanged. gh-75985 (closed) is about the flush of a sys.stdout of None, gh-91776 about a race of the flush."
+lean:
+  property: mpproc-bootstrap

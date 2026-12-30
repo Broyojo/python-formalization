@@ -103,9 +103,14 @@ theorem platformDefault_iff {a w s y} : PlatformDefaultAt a w s y ↔ Gives (pla
 def windowsDefault (_ : Unit) : L V := return ctxOf (cs "spawn")
 def WindowsDefaultAt (_ : Unit) (_ : World) (s : S) (y : R V) : Prop := y = (.ok (ctxOf (cs "spawn")), s)
 theorem windowsDefault_iff {a w s y} : WindowsDefaultAt a w s y ↔ Gives (windowsDefault a) w s y := gives_pure
-/-- An object or a float is in v; their texts are asked of the outside. -/
-def anyObj : V → Bool | .obj _ => true | .cons a l => anyObj a || anyObj l | .dict l => (fltOf (.dict l)).isSome || anyObj l | _ => false
-/-- _force_start_method(method): the name is looked up before the context is asked. The text of the KeyError is repr(method), which nobody has asked for yet; with an object or a float in it this text is given as ~. -/
+/-- An object, a function, a float or an int of more than 4300 digits is in v, so that its text is not known here. A bytes object has a name and a text in it and nothing else. -/
+def anyObj : V → Bool
+  | .obj _ | .meth _ => true
+  | .int i => decide (Long i)
+  | .cons a l => anyObj a || anyObj l
+  | .dict l => (rawIn (.dict l)).isNone
+  | _ => false
+/-- _force_start_method(method): the name is looked up before the context is asked. The KeyError has method itself in it, and nobody has asked for the text of it: this is repr(method), and with an object, a function, a float or an int of more than 4300 digits in it the text is given as ~. -/
 def forceStart (win : Bool) (m : V) : L V := do
   match ← lift (ctxAt win m) with
   | none => if anyObj m = true then fail (builtinX "KeyError" ["LookupError"] (cs "~")) else do let t ← lift (repA m); fail (builtinX "KeyError" ["LookupError"] t)

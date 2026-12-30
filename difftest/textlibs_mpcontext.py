@@ -45,7 +45,8 @@ class Odd(X):
 
 
 Self.__name__ = Self.__qualname__ = Odd.__name__ = Odd.__qualname__ = "AnObject"
-method = r_("fork", "spawn", "forkserver", "fork", "spawn", "forkserver", "Fork", "", None, None, Text("spawn"), Word, X, 5, True, (), ("spawn",), ("a", 1), ("%s", 2), lambda w: known([]), lambda w: known(["fork"]), lambda w: ("a", known([1])), lambda w: known({}), b"fork", lambda w: flt(w, 1.5))
+a_function = lambda w: Named(w, "a_function")      # a start method that is a function, by mistake; its repr() is asked
+method = r_("fork", "spawn", "forkserver", "fork", "spawn", "forkserver", "Fork", "", None, None, Text("spawn"), Word, X, 5, True, (), ("spawn",), ("a", 1), ("%s", 2), lambda w: known([]), lambda w: known(["fork"]), lambda w: ("a", known([1])), lambda w: known({}), b"fork", lambda w: flt(w, 1.5), b"", (b"fork", None), 10 ** 5000, -10 ** 4300, (10 ** 5000,), 10 ** 4299, a_function, lambda w: (a_function(w), 1), lambda w: (("spawn", (X(w),)), 1))
 started = r_("fork", "spawn", "forkserver", "spawn", None, None, Text("spawn"), Word, Odd, Odd, 5, "")
 flag = r_(True, True, False, boolish)
 ctx = lambda w: X(w, {"_name": started, "get_start_method": meth(started, BAD), "Process": lambda w: X(w, {"_Popen": meth(some, BAD), "_after_fork": meth(some, BAD)})}) if w.rng.random() < .97 else None
@@ -144,11 +145,11 @@ for n, k in dict(forkPopen=M.ForkProcess, spawnPopen=M.SpawnProcess, winPopen=WI
 fun("platformDefault", M._get_platform_default_context, self_=None, weight=4)
 fun("windowsDefault", WIN._get_platform_default_context, self_=None)
 Hidden = type("KeyError", (KeyError,), {"__str__": lambda e: "~", "known": True})
-within = lambda x: isinstance(x, (X, float)) or type(x) in (tuple, list, dict) and any(map(within, x))
+within = lambda x: isinstance(x, (U.P.Obj, float)) or type(x) is int and len(format(abs(x), "x")) > 3560 and abs(x) >= 10 ** 4300 or type(x) in (tuple, list, dict) and any(map(within, x))
 
 
 def forced(m, w):
-    """The text of a KeyError would ask an object or a float in it for its repr()."""
+    """The text of a KeyError would ask an object, a function, a float or a long int in it for its repr(); nobody has done so."""
     try:
         return FORCE[w](m)
     except KeyError as e:

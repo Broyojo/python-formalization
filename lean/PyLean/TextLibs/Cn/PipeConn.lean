@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Cn.Sock
 
-/-! Lib/multiprocessing/connection.py, CPython 3.15.2: PipeConnection (:278-385), which is there where _winapi is, with its laws -/
+/-! Lib/multiprocessing/connection.py, CPython 3.15.2: PipeConnection (:279-382), which is there where _winapi is, with its laws -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn
 
