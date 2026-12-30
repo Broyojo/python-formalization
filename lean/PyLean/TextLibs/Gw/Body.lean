@@ -299,9 +299,9 @@ instance {t} : Decidable (single t) := match t with
   | [c] => if h : 32 ≤ c ∧ c ≤ 126 then .isTrue ⟨c, rfl, h⟩ else .isFalse fun ⟨_, e, g⟩ => h (by cases e; exact g)
   | [] => .isFalse fun ⟨_, e, _⟩ => by cases e
   | _ :: _ :: _ => .isFalse fun ⟨_, e, _⟩ => by cases e
-/-- The answer of an `and`: the next step only behind a true one -/
-def andThen (a b : M V) : M V := do let x ← a; ifV x b (return x)
-def AndThen (A B : S → R V → Prop) (w : World) (s : S) (y : R V) : Prop := Got (A s) y fun x s => IfV x w s y (B · y) fun s => y = (.ok x, s)
+/-- An `and` that is asked for its truth: the next step only behind a true one, and False behind a false one, whose truth is not asked again -/
+def andThen (a b : M V) : M V := do let x ← a; ifV x b (return .bool false)
+def AndThen (A B : S → R V → Prop) (w : World) (s : S) (y : R V) : Prop := Got (A s) y fun x s => IfV x w s y (B · y) fun s => y = (.ok (.bool false), s)
 theorem andThen_iff {A B : S → R V → Prop} {a b : M V} {w s y} (h1 : ∀ s z, A s z ↔ z = a w s) (h2 : ∀ s z, B s z ↔ z = b w s) : AndThen A B w s y ↔ y = andThen a b w s := by
   unfold andThen; rw [bind_run]; exact got_iff (h1 s) fun _ _ => ifV_iff (fun _ => h2 _ _) fun _ => Iff.rfl
 /-- The three questions to an instance of a subclass of str, up to the first that is not true -/

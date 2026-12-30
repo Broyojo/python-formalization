@@ -109,6 +109,8 @@ theorem ce_wrong3 : ¬CheckEchoLaw (fun a => calm "TypeError" .none (checkEcho a
 theorem ce_wrong4 : ¬CheckEchoLaw (fun a => strOnly a fun w s => singleOf a w s) := ce_wrong .none (tell []) sg (by decide +kernel)
 /-- A blank does not pass. -/
 theorem ce_wrong5 : ¬CheckEchoLaw (fun a => do let r ← checkEcho a; if a = st " " then failed "ValueError" (return r) else return r) := ce_wrong (st " ") (tell []) sg (by decide +kernel)
+/-- The truth of isprintable is asked twice. -/
+theorem ce_wrong6 : ¬CheckEchoLaw (fun a => tryX (checkEcho a) ["ValueError"] fun e => do let _ ← call "bool" [.obj 6]; raise e) := ce_wrong (.obj 5) (tell [yes_, .ok (.int 1), ob 6, no_, okS "x"]) sg (by decide +kernel)
 /-- _get_terminal_ctrl_chars, unix_getpass, win_getpass, fallback_getpass, _check_echo_char -/
 def GetpassTop : Prop := CtrlCharsLaw ctrlChars ∧ UnixGetLaw unixGet ∧ WinGetLaw winGet ∧ FallbackLaw fallback ∧ CheckEchoLaw checkEcho
 theorem getpassTop : GetpassTop := ⟨ctrlCharsLaw, unixGetLaw, winGetLaw, fallbackLaw, checkEchoLaw⟩
