@@ -1,0 +1,48 @@
+id: textlibs-pyclbr-dotted-base-dropped
+title: "pyclbr leaves a base class out of Class.super when it is written module.Class and the module was not read"
+priority: P4
+kind: wrong-result
+module: textlibs
+status: new
+files: [Lib/pyclbr.py]
+functions: ["_ModuleBrowser.visit_ClassDef", "readmodule", "readmodule_ex"]
+summary: |
+  `class D(collections.abc.Mapping)` has super == [], as if D had no base. A base with a dot is looked up in the modules that pyclbr has read, by its last component but one ('abc'); when no such module is there, nothing is put into the list. A base without a dot that is not known is kept as its text.
+likelihood: |
+  High for code that names a base through a package (collections.abc.X), through `import m as n`, through an import that is indented, or from a module that has no Python source or is missing. The user sees a list that is too short; nothing fails. pyclbr itself has few users: the class browser of IDLE is the main one, and it shows such a class without its bases.
+maybe_intended: |
+  Hardly. The documentation promises the name as a string for a class that is not discoverable, and the code does so for a base without a dot and for a class that is missing in a module that was read.
+reproducer: |
+  import os, pyclbr, tempfile
+
+  source = """\
+  import collections.abc
+  class Known(Unknown): pass
+  class Dotted(collections.abc.Mapping): pass
+  class Both(collections.abc.Mapping, list): pass
+  """
+  with tempfile.TemporaryDirectory() as d:
+      with open(os.path.join(d, "shapes_of_a_test.py"), "w") as f:
+          f.write(source)
+      classes = pyclbr.readmodule("shapes_of_a_test", [d])
+  found = {name: c.super for name, c in classes.items()}
+  print(found)
+  if found == {"Known": ["Unknown"], "Dotted": [], "Both": ["list"]}:
+      print("REPRODUCED textlibs-pyclbr-dotted-base-dropped")
+expected: |
+  {'Known': ['Unknown'], 'Dotted': ['collections.abc.Mapping'], 'Both': ['collections.abc.Mapping', 'list']}
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14: {'Known': ['Unknown'], 'Dotted': [], 'Both': ['list']}. REPRODUCED (twice each).
+promised_by: |
+  Doc/library/pyclbr.rst:156-162, Class.super: 'Classes which are named as superclasses but which are not discoverable by readmodule_ex() are listed as a string with the class name instead of as Class objects.'
+cause: |
+  Lib/pyclbr.py:200-211: in the branch for len(names) > 1, `if module in _modules:` has no else, so the name is not appended.
+possible_fix: |
+  Append the name when the module is not in _modules (an else branch as at :212-213).
+duplicates:
+  issues: []
+  related: [68862]
+  queries: ["pyclbr", "pyclbr superclass", "pyclbr super missing", "pyclbr base class dropped", "readmodule superclass string", "_ModuleBrowser visit_ClassDef", "pyclbr bases module", "class browser superclass omitted", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.Bw.BaseKept
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.Im.Ft.Sx.Pm.Bw.baseKept_refuted
