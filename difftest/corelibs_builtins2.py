@@ -7,8 +7,12 @@ expression with its own globals and locals, sys.stdout and sys.breakpointhook ar
 
 import math
 import operator
+import os
+import pty
 import struct
 import sys
+import tempfile
+import termios
 
 import common
 
@@ -128,13 +132,19 @@ class Stand:
     def flush(self):
         return pop("flush", [self], ["n"])
 
+    def fileno(self):
+        return pop("fileno", [self], ["n"])
+
+    def readline(self):
+        return pop("readline", [self], ["n"])
+
 
 class Obj:
     """The ordinary object of the case, with its attributes"""
 
 
 def audit(event, args):
-    if C.hook and event in ("builtins.id", "builtins.breakpoint"):
+    if C.hook and event in ("builtins.id", "builtins.breakpoint", "builtins.input", "builtins.input/result"):
         pop("audit " + event, args, ["n"])
 
 
@@ -227,7 +237,43 @@ def enc_exc(e):
 
 
 BUILTIN = {f.__name__: f for f in (abs, ascii, repr, bin, oct, hex, format, divmod, pow, hash, len, callable, isinstance, issubclass, setattr, delattr, getattr, hasattr, id, round,
-                                   breakpoint, dir, vars, globals, locals, chr, ord, print)}
+                                   breakpoint, dir, vars, globals, locals, chr, ord, print, input)}
+
+
+class Terminal:
+    """A pseudo-terminal in the place of the C stdin and stdout, and a file for stderr, where the C library writes the prompt"""
+
+    def __init__(self):
+        self.master, self.slave = pty.openpty()
+        mode = termios.tcgetattr(self.slave)
+        mode[0] = 0
+        mode[1] = 0
+        mode[3] = termios.ICANON
+        termios.tcsetattr(self.slave, termios.TCSANOW, mode)
+        self.err = tempfile.TemporaryFile()
+
+    def run(self, line, thunk):
+        """The answer of thunk() and what is written to stderr; line is None at the end of the file, and else a line that may lack its newline"""
+        old = [os.dup(n) for n in range(3)]
+        sys.stderr.flush()
+        self.err.seek(0)
+        self.err.truncate()
+        try:
+            for n, fd in enumerate((self.slave, self.slave, self.err.fileno())):
+                os.dup2(fd, n)
+            line = bytes(line or [])
+            os.write(self.master, line if line.endswith(b"\n") else line + b"\4\4\4" if line else b"\4")
+            r = thunk()
+        finally:
+            termios.tcflush(self.slave, termios.TCIFLUSH)
+            for n, fd in enumerate(old):
+                os.dup2(fd, n)
+                os.close(fd)
+        self.err.seek(0)
+        return r, self.err.read()
+
+
+TERMINAL = Terminal()
 
 
 def run_python(case):
@@ -240,6 +286,25 @@ def run_python(case):
     kw = {k: dec(v) for k, v in case["kw"]}
     glob = {"f_": BUILTIN[case["fn"][5:]], "a_": args, "k_": kw}
     C.G, C.L = glob, {k: 1 for k in case["names"]}
+    if case["fn"] == "blt2.input":
+        old, names = (sys.stdin, sys.stdout, sys.stderr), ("stdin", "stdout", "stderr")
+
+        def go():
+            for k, j in zip(names, case["sys"]):
+                if j:
+                    setattr(sys, k, dec(j))
+                else:
+                    delattr(sys, k)
+            C.hook = True
+            try:
+                return enc(input(*args))
+            except Exception as e:
+                return enc_exc(e)
+            finally:
+                C.hook = False
+                sys.stdin, sys.stdout, sys.stderr = old
+        r, err = TERMINAL.run(case["line"], go)
+        return {"ok": [r, C.log, list(err)]}
     old = sys.stdout, sys.breakpointhook
     stdout, hook = (dec(j) if j else None for j in case["sys"])
     try:
@@ -378,6 +443,31 @@ def print_(r, c):
 
 
 FN["print"] = print_
+CODECS = [["s", "utf-8"], ["s", "utf-8"], ["s", "latin-1"], ["s", "ascii"]]
+
+
+def input_(r, c):
+    """sys.stdin and sys.stdout as streams on the terminal with a chance of 2/3, where the tape has an answer for each call in turn"""
+    prompt = [among(r, string, string, num, none, stand)] if r.random() < 0.7 else []
+    codec = lambda: [r.choice(CODECS) if r.random() < 0.95 else among(r, lambda r: ["s", "foo"], none, stand), ["s", r.choice(["strict", "strict", "replace"])] if r.random() < 0.95 else none(r)]
+    if r.random() < 0.67:
+        tape = [["n"], ["n"], ["i", "0"], ["i", "1"], *codec(), ["n"], *(codec() if prompt else [])]
+        if prompt and prompt[0][0] == "x":
+            tape.append(string(r))
+        tape.append(["n"])
+    else:
+        tape = [["n"], ["n"], r.choice([["i", "0"], ["i", "5"], ["i", "-1"], ["n"], ["i", str(2**64)], ["raise", "boom", 1]])]
+        if tape[-1] == ["i", "0"]:
+            tape.append(r.choice([["i", "0"], ["i", "2"], ["n"], ["raise", "attr", 1]]))
+        if prompt:
+            tape += [["n"]] * (2 if prompt[0][0] == "x" else 1)
+        tape += [["n"], ["s", r.choice(["", "\n", "abc\n", "abc", "a\r\n", "é\n"])] if r.random() < 0.9 else among(r, num, none, lambda r: ["y", list(r.choice([b"", b"ab\n", b"ab", b"\n"]))])]
+    if r.random() < 0.3:
+        tape[r.randrange(len(tape))] = among(r, none, num, string, stand, lambda r: ["raise", r.choice(["attr", "boom"]), 7])
+    return prompt, [], tape
+
+
+FN["input"] = input_
 KEYS = sorted(FN)
 
 
@@ -395,6 +485,10 @@ def gen_case(rng):
     if k == "round" and rng.random() < 0.6:
         nd = ["n"] if rng.random() < 0.5 or c["args"][0][0] == "f" else among(rng, lambda r: ["i", str(r.randint(0, 5))], string, plain) if c["args"][0][0] != "x" else anyval(rng)
         c["args"].append(nd) if rng.random() < 0.5 else c["kw"].append(["ndigits", nd])
+    if k == "input":
+        c["line"] = None if rng.random() < 0.1 else list(rng.choice([b"\n", b"abc\n", b"abc\r\n", b"\r\n", b"a b\r\r\n", "h\u00e9\n".encode(), b"x" * 150 + b"\n", b"abc", b"a", b"ab\r"]))
+        c["sys"] = [stand(rng) if rng.random() < 0.98 else rng.choice([["n"], None]) for _ in range(3)]
+        return c
     c["sys"] = [stand(rng) if rng.random() < 0.8 else rng.choice([["n"], ["n"], None, ["i", "5"]]), among(rng, stand, stand, lambda r: ["fn", "count"], lambda r: ["fn", "count"], none) if rng.random() < 0.95 else None]
     return c
 

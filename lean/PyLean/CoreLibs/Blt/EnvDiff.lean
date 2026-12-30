@@ -1,4 +1,4 @@
-import PyLean.CoreLibs.Blt.Env
+import PyLean.CoreLibs.Blt.In
 import PyLean.DiffCore
 
 /-! Difftest of Blt/Env, difftest/corelibs_builtins2.py. The outside has the ordinary values and stand-ins: a method of a stand-in is written to the log and answers what is next on the tape of the case. -/
@@ -21,6 +21,11 @@ structure St where
   names : List String
   stdout : Option V
   hook : Option V
+  stdin : Option V := Option.none
+  stderr : Option V := Option.none
+  /-- the line that waits at the terminal, and what the C library writes to stderr -/
+  line : List Nat := []
+  err : List Nat := []
   log : Array Json := #[]
 
 def arr (l : List Json) : Json := .arr l.toArray
@@ -173,7 +178,7 @@ def world : Env V X St where
   globals s := (.ok .G, s)
   locals s := (.ok .L, s)
   mainGlobals s := (te "NO FRAME IN THE TEST", s)
-  sys n s := (match if n = "stdout" then s.stdout else s.hook with | some v => .ok v | none => err "RuntimeError" ("lost sys." ++ n), s)
+  sys n s := (match if n = "stdout" then s.stdout else if n = "stdin" then s.stdin else if n = "stderr" then s.stderr else s.hook with | some v => .ok v | none => err "RuntimeError" ("lost sys." ++ n), s)
   call f l kw s := match f with
     | .x _ => pop "call" (f :: l ++ kw.map (·.2)) s (names := kw.map (·.1))
     | .fn _ => (.ok (.i (l.length + kw.length)), s)
@@ -181,6 +186,53 @@ def world : Env V X St where
   writeStr t f s := match f with | .x _ => write t f s | _ => (noWrite f, s)
   writeObj v f s := match f with | .x _ => andThen (show_ true v s) fun t s => write t f s | _ => (noWrite f, s)
   flush f s := map (fun _ => ()) (pop "flush" [f] s)
+
+def utf8Of (t : String) : List Nat := t.toUTF8.toList.map (·.toNat)
+def longText : V → Except X Int
+  | .i n => if -2 ^ 63 ≤ n ∧ n < 2 ^ 63 then .ok n else err "OverflowError" "Python int too large to convert to C long"
+  | _ => te "NO INT"
+def outOfRange (codec : String) (lim : Nat) (t : List Char) : Except X α :=
+  let i := (t.takeWhile fun c => c.toNat < lim).length
+  let run := ((t.drop i).takeWhile fun c => lim ≤ c.toNat).length
+  let c := (t[i]!)
+  err "UnicodeEncodeError" (if run = 1 then s!"'{codec}' codec can't encode character '{esc c}' in position {i}: ordinal not in range({lim})" else s!"'{codec}' codec can't encode characters in position {i}-{i + run - 1}: ordinal not in range({lim})")
+/-- The prompt in utf-8, latin-1 or ascii, strict or with `?` -/
+def encodeAs (t e r : String) : Except X (List Nat) :=
+  let narrow (codec : String) (lim : Nat) : Except X (List Nat) :=
+    if t.toList.all fun c => c.toNat < lim then .ok (t.toList.map Char.toNat) else if r = "replace" then .ok (t.toList.map fun c => if c.toNat < lim then c.toNat else 63) else if r = "strict" then outOfRange codec lim t.toList else err "LookupError" s!"unknown error handler name '{r}'"
+  if e = "utf-8" then .ok (utf8Of t) else if e = "latin-1" then narrow "latin-1" 256 else if e = "ascii" then narrow "ascii" 128 else err "LookupError" s!"unknown encoding: {e}"
+def decodeAs (l : List Nat) (e r : String) : Except X V :=
+  if l.isEmpty then .ok (.s "")
+  else if e = "latin-1" then .ok (.s (String.ofList (l.map Char.ofNat)))
+  else if e = "ascii" then
+    match l.findIdx? (128 ≤ ·) with
+    | none => .ok (.s (String.ofList (l.map Char.ofNat)))
+    | some i => if r = "replace" then .ok (.s (String.ofList (l.map fun c => if c < 128 then Char.ofNat c else '\uFFFD'))) else if r = "strict" then err "UnicodeDecodeError" s!"'ascii' codec can't decode byte 0x{hexN l[i]! 2} in position {i}: ordinal not in range(128)" else err "LookupError" s!"unknown error handler name '{r}'"
+  else if e = "utf-8" then match String.fromUTF8? ⟨(l.map UInt8.ofNat).toArray⟩ with | some t => .ok (.s t) | none => te "NO UTF-8 IN THE TEST"
+  else err "LookupError" s!"unknown encoding: {e}"
+def inWorld : InEnv V X St where
+  toEnv := world
+  fileno f s := pop "fileno" [f] s
+  asLong v s := match v with
+    | .x _ => andThen (index v s) fun n s => (longText (.i n), s)
+    | v => andThen (index v s) fun n s => (longText (.i n), s)
+  cIn := 0
+  cOut := 1
+  isatty n _ := n = 0 || n = 1 || n = 2
+  encodingName := .s "encoding"
+  errorsName := .s "errors"
+  utf8 v s := (match v with | .s t => .ok (String.ofList (t.toList.takeWhile (· ≠ '\x00'))) | .ssub t => .ok t | _ => te "NO STR", s)
+  str v s := map .s (show_ true v s)
+  encode v e r s := (match v with | .s t => encodeAs t e r | _ => te "NO STR", s)
+  decode l e r s := (decodeAs l e r, s)
+  readline p s := (.ok (some s.line), { s with err := s.err ++ p })
+  signals s := (.ok (), s)
+  getLine f _ s := andThen (pop "readline" [f] s) fun v s => (match v with
+    | .s "" => err "EOFError" "EOF when reading a line"
+    | .y [] => err "EOFError" "EOF when reading a line"
+    | .s t => .ok (.s (if t.toList.getLast? = some '\n' then String.ofList t.toList.dropLast else t))
+    | .y l => .ok (.y (if l.getLast? = some 10 then l.dropLast else l))
+    | v => te s!"Stand.readline() must return a str, not {tname v}", s)
 
 def list (f : Json → D α) (j : Json) : D (List α) := do (← j.getArr?).toList.mapM f
 def valJ (j : Json) : D V := do
@@ -214,6 +266,11 @@ def handler : Handler := fun fn j => some do
   let kw ← pairJ (← field j "kw")
   let sy ← list optJ (← field j "sys")
   let s : St := { tape := ← list tapeJ (← field j "tape"), attrs := ← pairJ (← field j "attrs"), names := ← list (·.getStr?) (← field j "names"), stdout := sy[0]!, hook := sy[1]! }
+  if fn = "input" then
+    let line ← match j.getObjVal? "line" with | .ok .null => pure [] | .ok l => list (·.getNat?) l | .error e => .error e
+    let s := { s with stdin := sy[0]!, stdout := sy[1]!, stderr := sy[2]!, line := line }
+    let (r, s) := match (input_ inWorld args.head?).run 100 s with | none => (("STEPS" : Json), s) | some (.ok v, s) => (enc v, s) | some (.error e, s) => (encX e, s)
+    return Json.mkObj [("ok", arr [r, arr s.log.toList, nats s.err])]
   let ok (p : L X St V) : D Json :=
     let (r, s) := match p.run 100 s with | none => (("STEPS" : Json), s) | some (.ok v, s) => (enc v, s) | some (.error e, s) => (encX e, s)
     return Json.mkObj [("ok", arr [r, arr s.log.toList, arr (s.attrs.map fun p => arr [p.1, enc p.2])])]

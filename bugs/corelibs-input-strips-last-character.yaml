@@ -1,0 +1,47 @@
+id: corelibs-input-strips-last-character
+title: "input() on a terminal without readline loses the last character of a line that ends with the end of the file"
+priority: P3
+kind: wrong-result
+module: corelibs
+status: duplicate
+duplicate_of: python/cpython#149495 (open since 2026-05-07; fix PR gh-149237 linked). Nothing new to file.
+files: [Python/bltinmodule.c]
+functions: ["builtin_input_impl"]
+summary: |
+  When sys.stdin and sys.stdout are the terminal, input() takes the last byte off the line that PyOS_Readline() gives, whatever it is. PyOS_StdioReadline(), which is used when the module readline is not loaded, gives a line without a newline when the end of the file comes behind some characters. Then the last character typed is lost: "abc" gives 'ab', and "a" gives ''.
+likelihood: |
+  Low. It needs Ctrl-D behind text and no readline, as in a script.
+maybe_intended: |
+  No.
+reproducer: |
+  import os, pty, termios
+  master, slave = pty.openpty()
+  mode = termios.tcgetattr(slave)
+  mode[3] = termios.ICANON
+  termios.tcsetattr(slave, termios.TCSANOW, mode)
+  out = os.dup(1)
+  os.dup2(slave, 0)
+  os.dup2(slave, 1)
+  os.write(master, b"abc" + b"\4" * 3)
+  line = input()
+  os.dup2(out, 1)
+  print(repr(line))
+  if line == "ab":
+      print("REPRODUCED corelibs-input-strips-last-character")
+expected: |
+  'abc', as sys.stdin.readline() and input() without a terminal give it
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14, REPRODUCED on each, twice:
+  'ab'
+  bltinmodule.c on main of 2026-12-30 has the same line.
+promised_by: |
+  Doc/builtins/functions.rst (input): "The function then reads a line from input, converts it to a string (stripping a trailing newline), and returns that." Here there is no newline.
+cause: |
+  Python/bltinmodule.c:2605 (`len--;   /* strip trailing '\n' */`) has no test for the newline.
+possible_fix: |
+  Strip the last byte only when it is '\n'.
+duplicates:
+  issues: [149495]
+  related: [50716]
+  queries: ["input loses last character terminal", "input last character EOF ctrl-D", "PyOS_StdioReadline EOF newline", "builtin_input strip newline", "input ctrl-D twice", "input tty truncated last character", "input without readline EOF", "raw_input last character EOF", "all unquoted, with --include-prs, open and closed"]
+lean: lean/PyLean/CoreLibs/Blt/In.lean (stripped, Line; stripped_loses is the example); no refuted statement
