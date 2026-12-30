@@ -20,7 +20,8 @@ Each folder is one issue plus its PR: `fix.diff` (fix, regression test, NEWS ent
 
 ## How fixes go upstream
 
-1. A bug gets a record in `bugs/` and is run on 3.15.2, main and 3.14. If it is worth a maintainer's time, it gets a folder here.
+1. A bug gets a record in `bugs/` and is run on 3.15.2, main and 3.14. The build of main here is old (2026-10-29), so the source on
+   main of the day is read too (`gh api repos/python/cpython/contents/<file>`): the bug may be fixed already. If it is worth a maintainer's time, it gets a folder here.
 2. At most three PRs are open at a time (a limit of python/cpython), and at most one of them per module, so that one maintainer does not
    get several at once. No issue is filed ahead of its PR.
 3. Run `reports/patches/status.sh` regularly. It shows checks, reviews and open threads of each PR and the number of free slots. A failed check is

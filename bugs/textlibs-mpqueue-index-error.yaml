@@ -3,7 +3,7 @@ title: "multiprocessing.Queue: an object whose pickling raises IndexError is los
 priority: P3
 kind: lost-error-handling
 module: textlibs
-status: new
+status: known
 files: [Lib/multiprocessing/queues.py]
 functions: [Queue._feed]
 summary: |
@@ -49,7 +49,7 @@ observed: |
   ValueError -> ('next', True)
   IndexError -> ('Full', False)
   REPRODUCED textlibs-mpqueue-index-error
-  Run twice each on 3.15.2, main 3.16.0a2+ and 3.14.4: reproduced every time.
+  Run twice each on 3.15.2, main of 2026-10-29 and 3.14.4: reproduced every time.
 promised_by: |
   Lib/multiprocessing/queues.py:284-289, the comment: "Since the object has not been sent in the queue, we need to decrease the size of the queue."
 cause: |
@@ -57,9 +57,9 @@ cause: |
 possible_fix: |
   Put only the call `obj = bpopleft()` into a try statement with `except IndexError: break`.
 duplicates:
-  issues: []
-  related: [84376, 79423]
+  issues: [79423]
+  related: [84376]
   queries: ["multiprocessing queue feeder IndexError", "multiprocessing Queue IndexError pickle", "_feed IndexError queues", "Queue feeder thread exception lost", "multiprocessing Queue silently dropped", "queue __reduce__ IndexError", "_on_queue_feeder_error", "queues.py bpopleft", "multiprocessing Queue pickling semaphore release", "all unquoted, with --include-prs"]
-  note: "gh-84376 (open) is about put() not raising an error of pickle; there the traceback is printed and the place is given back. gh-79423 (closed) is about a process that ends. None names IndexError."
+  note: "FIXED on main on 2026-12-28 by GH-164580 (gh-79423), which handles an error of the pickling by itself. The build of main used for the run above is of October 2026. Do not file. gh-84376 (open) is about put() not raising an error of pickle."
 lean:
   property: mpqueue-feed-index-error
