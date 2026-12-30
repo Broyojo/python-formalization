@@ -13,10 +13,10 @@ Lib/http/server.py	544	556	BaseHTTPRequestHandler.send_response_only	send_respon
 Lib/http/server.py	558	574	BaseHTTPRequestHandler.send_header	send_header(self, keyword, value, *, _is_extra=False)	modelled	http-server-head	
 Lib/http/server.py	576	580	BaseHTTPRequestHandler.end_headers	end_headers(self)	modelled	http-server-head	
 Lib/http/server.py	582	587	BaseHTTPRequestHandler.flush_headers	flush_headers(self)	modelled	http-server-head	
-Lib/http/server.py	589	612	BaseHTTPRequestHandler._colorize_request	_colorize_request(self, code, size, t)	todo	http-server-log	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	589	612	BaseHTTPRequestHandler._colorize_request	_colorize_request(self, code, size, t)	modelled	http-server-log	
 Lib/http/server.py	614	624	BaseHTTPRequestHandler.log_request	log_request(self, code='-', size='-')	modelled	http-server-texts	
 Lib/http/server.py	626	638	BaseHTTPRequestHandler.log_error	log_error(self, format, *args)	modelled	http-server-texts	
-Lib/http/server.py	645	679	BaseHTTPRequestHandler.log_message	log_message(self, format, *args)	todo	http-server-log	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	645	679	BaseHTTPRequestHandler.log_message	log_message(self, format, *args)	modelled	http-server-log	
 Lib/http/server.py	681	683	BaseHTTPRequestHandler.version_string	version_string(self)	modelled	http-server-texts	
 Lib/http/server.py	685	689	BaseHTTPRequestHandler.date_time_string	date_time_string(self, timestamp=None)	modelled	http-server-texts	
 Lib/http/server.py	691	697	BaseHTTPRequestHandler.log_date_time_string	log_date_time_string(self)	modelled	http-server-texts	
@@ -24,13 +24,13 @@ Lib/http/server.py	705	708	BaseHTTPRequestHandler.address_string	address_string(
 Lib/http/server.py	749	754	SimpleHTTPRequestHandler.__init__	__init__(self, *args, directory=None, extra_response_headers=None, **kwargs)	modelled	http-server-simple	
 Lib/http/server.py	756	763	SimpleHTTPRequestHandler.do_GET	do_GET(self)	modelled	http-server-simple	
 Lib/http/server.py	765	769	SimpleHTTPRequestHandler.do_HEAD	do_HEAD(self)	modelled	http-server-simple	
-Lib/http/server.py	771	779	SimpleHTTPRequestHandler._send_extra_response_headers	_send_extra_response_headers(self)	todo	http-server-simple	awaiting re-review (lean/PyLean/TextLibs/Hs)
-Lib/http/server.py	781	868	SimpleHTTPRequestHandler.send_head	send_head(self)	todo	http-server-send-head	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	771	779	SimpleHTTPRequestHandler._send_extra_response_headers	_send_extra_response_headers(self)	modelled	http-server-simple	
+Lib/http/server.py	781	868	SimpleHTTPRequestHandler.send_head	send_head(self)	modelled	http-server-send-head	
 Lib/http/server.py	870	930	SimpleHTTPRequestHandler.list_directory	list_directory(self, path)	modelled	http-server-listing	
 Lib/http/server.py	932	960	SimpleHTTPRequestHandler.translate_path	translate_path(self, path)	modelled	http-server-paths	
 Lib/http/server.py	962	976	SimpleHTTPRequestHandler.copyfile	copyfile(self, source, outputfile)	modelled	http-server-simple	
 Lib/http/server.py	978	1001	SimpleHTTPRequestHandler.guess_type	guess_type(self, path)	modelled	http-server-paths	
-Lib/http/server.py	1006	1019	nobody_uid	nobody_uid()	todo	http-server-functions	awaiting re-review (lean/PyLean/TextLibs/Hs)
+Lib/http/server.py	1006	1019	nobody_uid	nobody_uid()	modelled	http-server-functions	
 Lib/http/server.py	1022	1024	executable	executable(path)	modelled	http-server-functions	
 Lib/http/server.py	1027	1034	_get_best_family	_get_best_family(*address)	modelled	http-server-functions	
 Lib/http/server.py	1037	1050	_make_server	_make_server(HandlerClass=BaseHTTPRequestHandler, ServerClass=ThreadingHTTPServer, protocol='HTTP/1.0', port=8000, bind=None, tls_cert=None, tls_key=None, tls_password=None, default_content_type=SimpleHTTPRequestHandler.default_content_type)	modelled	http-server-functions	

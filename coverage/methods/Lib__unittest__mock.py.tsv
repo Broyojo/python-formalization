@@ -76,7 +76,7 @@ Lib/unittest/mock.py	1399	1410	_patch.decorate_class	decorate_class(self, klass)
 Lib/unittest/mock.py	1414	1425	_patch.decoration_helper	decoration_helper(self, patched, args, keywargs)	modelled	unittest-mock-patch-wrap	
 Lib/unittest/mock.py	1428	1442	_patch.decorate_callable	decorate_callable(self, func)	modelled	unittest-mock-patch-wrap	
 Lib/unittest/mock.py	1445	1459	_patch.decorate_async_callable	decorate_async_callable(self, func)	modelled	unittest-mock-patch-wrap	
-Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo	unittest-mock-patch-run	awaiting re-review (lean/PyLean/TextLibs/Ut)
+Lib/unittest/mock.py	1462	1483	_patch.get_original	get_original(self)	todo		withdrawn: known difference: __dict__ 'ab' with the name slice(0,1), an object whose __index__ gives 1, or an IntEnum member gives ('a', True) or ('b', True) in CPython, the law says TypeError 'string indices must be integers'. A function that refuses each index but int and bool passes. Say slices and __index__, or name the limit; also Kinds.seeIn does not look into a tuple-subclass member of a tuple name; entries were unittest-mock-patch-run
 Lib/unittest/mock.py	1486	1642	_patch.__enter__	__enter__(self)	modelled	unittest-mock-patch-run	
 Lib/unittest/mock.py	1644	1666	_patch.__exit__	__exit__(self, *exc_info)	modelled	unittest-mock-patch-run	
 Lib/unittest/mock.py	1669	1673	_patch.start	start(self)	modelled	unittest-mock-patch-run	
