@@ -509,6 +509,8 @@ def gen_case(rng):
         SEEN["%s %s" % (op, type(e).__name__)] += 1
     finally:
         sys.set_int_max_str_digits(0)
+    if any(c[0] == "split" and r[0] == "ok" and type(r[1]) is list and not all(type(x) is str or type(x) is dict and ("u" in x or x == {"m": "tuple"}) for x in r[1]) for c, r in zip(w.log, w.script)):
+        return None  # the split of an object gives texts, a limit of the entries
     after = [[val(x)] for x in end] + [[holds(REFS[i])] if i < len(REFS) else None for i in range(4)] + [[val(u.__dict__["processor"])] if "processor" in u.__dict__ else None, missing]
     return {"mod": "textlibs", "fn": "pm.run", "op": op, "args": given, "left": left, "attrs": attrs, "script": w.script,
             "names": ["_uname_cache", "_os_release_cache", "_sys_version_cache", "_platform_cache", "_wmi", "object 0", "object 1", "object 2", "object 3", "self.processor", "the missing key"], "_py": [res, w.log, after]}
