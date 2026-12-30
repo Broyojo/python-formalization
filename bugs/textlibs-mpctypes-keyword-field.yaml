@@ -1,0 +1,49 @@
+id: textlibs-mpctypes-keyword-field
+title: "multiprocessing.Value() raises SyntaxError for a ctypes structure that has a field named like a keyword"
+priority: P3
+kind: wrong-exception
+module: textlibs
+status: new
+files: [Lib/multiprocessing/sharedctypes.py]
+functions: ["make_property", "synchronized"]
+summary: |
+  ctypes takes any text for the name of a field, and structures with a field named "from", "class" or "in" are used, with getattr(). multiprocessing.Value(P) and sharedctypes.synchronized(P()) for such a structure P raise "SyntaxError: invalid syntax (<string>, line 5)", which names neither P nor the field. RawValue(P) and Value(P, lock=False) work.
+likelihood: |
+  Low. Such a field needs getattr() in Python, but a structure that follows a C header or a message format can have one. A union has the same problem.
+maybe_intended: |
+  A field that is a keyword is unusual, and a maintainer may say that such a structure needs lock=False. The documentation does not name the limit.
+reproducer: |
+  import ctypes
+  from multiprocessing import Value
+
+  class P(ctypes.Structure):
+      _fields_ = [("from", ctypes.c_int), ("to", ctypes.c_int)]
+
+  raw = Value(P, 1, 2, lock=False)
+  print(getattr(raw, "from"), raw.to)
+  try:
+      Value(P, 1, 2)
+  except SyntaxError as e:
+      print(repr(str(e)))
+      if getattr(raw, "from") == 1:
+          print("REPRODUCED textlibs-mpctypes-keyword-field")
+expected: |
+  A synchronized wrapper whose attributes "from" and "to" can be read with getattr()
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and /usr/bin/python3.14, REPRODUCED on each, twice:
+  1 2
+  'invalid syntax (<string>, line 5)'
+  sharedctypes.py on main of 2026-12-30 is the same file as in 3.15.2.
+promised_by: |
+  Doc/library/multiprocessing.rst, Value(): "typecode_or_type determines the type of the returned object: it is either a ctypes type or a one character typecode". No exception for structures with some names is given.
+cause: |
+  Lib/multiprocessing/sharedctypes.py:153-160, 162-176: make_property() puts the name of the field into source text, `return self._obj.from`, and compiles it with exec().
+possible_fix: |
+  Make the property from two closures with getattr(self._obj, name) and setattr(self._obj, name, value), without exec().
+duplicates:
+  issues: []
+  related: []
+  queries: ["sharedctypes keyword field", "sharedctypes make_property SyntaxError", "multiprocessing Value Structure field name keyword", "multiprocessing sharedctypes exec template", "synchronized ctypes structure field acquire recursion", "sharedctypes Structure SyntaxError", "all unquoted, with --include-prs, open and closed"]
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs.Ct.AnyField
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs.Ct.anyField_refuted

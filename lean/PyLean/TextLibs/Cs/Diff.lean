@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Cs.Shared
 import PyLean.TextLibs.Ha.Rest
 import PyLean.TextLibs.Sm.Block
+import PyLean.TextLibs.Ct.Block
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_mpserver.py -/
@@ -37,6 +38,31 @@ def kopCs (j : Json) (s : String) (args : List V) : Except String (Option (M V))
   | "shmSize", [a] => go (Sm.shmSize a)
   | "shmClose", [a] => go (Sm.shmClose a)
   | "shmUnlink", [a] => go (Sm.shmUnlink a)
+  -- Lib/multiprocessing/sharedctypes.py, difftest/textlibs_mpsharedctypes.py
+  | "newValue", [a] => go (Ct.newValue a)
+  | "rawValue", [a, p] => go (Ct.rawValue (a, argsOf p))
+  | "rawArray", [a, b] => go (Ct.rawArray (a, b))
+  | "valueF", [a, p] => go (Ct.valueF (a, argsOf p, x 0, x 1))
+  | "arrayF", [a, b] => go (Ct.arrayF (a, b, x 0, x 1))
+  | "copyF", [a] => go (Ct.copyF a)
+  | "synchronizedF", [a] => go (Ct.synchronizedF (a, x 0, x 1))
+  | "reduceCtype", [a] => go (Ct.reduceCtype a)
+  | "rebuildCtype", [a, b, c] => go (Ct.rebuildCtype (a, b, c))
+  | "makeProperty", [a] => go (Ct.makeProperty a)
+  | "propGet", [a, .str n] => go (Ct.propGet (a, (String.ofList (n.map Char.ofNat))))
+  | "propSet", [a, .str n, v] => go (Ct.propSet (a, (String.ofList (n.map Char.ofNat)), v))
+  | "baseInit", [a, b] => go (Ct.baseInit (a, b, x 0, x 1))
+  | "baseEnter", [a] => go (Ct.baseEnter a)
+  | "baseExit", [a, p] => go (Ct.baseExit (a, argsOf p))
+  | "baseReduce", [a] => go (Ct.baseReduce a)
+  | "getObj", [a] => go (Ct.getObj a)
+  | "getLock", [a] => go (Ct.getLock a)
+  | "baseRepr", [a] => go (Ct.baseRepr a)
+  | "arrayLen", [a] => go (Ct.arrayLen a)
+  | "arrayGet", [a, b] => go (Ct.arrayGet (a, b))
+  | "arraySet", [a, b, c] => go (Ct.arraySet (a, b, c))
+  | "sliceGet", [a, b, c] => go (Ct.sliceGet (a, b, c))
+  | "sliceSet", [a, b, c, d] => go (Ct.sliceSet (a, b, c, d))
   | "serverInit", [a, b, c, d, e] => go (serverInit (a, b, c, d, e))
   | "serveForever", [a] => go (serveForever a)
   | "accepter", [a] => go (accepter a)
