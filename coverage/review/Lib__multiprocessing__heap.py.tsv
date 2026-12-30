@@ -1,0 +1,18 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/heap.py	77	Arena.__init__	FAITHFUL	yes	yes	yes	ArenaInitAt has the stores, mkstemp with prefix and dir, unlink, Finalize, ftruncate and mmap in order, with re-read attributes, failure paths and the short call.
+Lib/multiprocessing/heap.py	91	Arena._choose_dir	FAITHFUL	yes	yes	yes	DirTurn computes f_bavail * f_frsize >= size for each candidate, stops at the first and falls back to get_temp_dir().
+Lib/multiprocessing/heap.py	100	reduce_arena	FAITHFUL	yes	yes	yes	The -1 test, the exact ValueError and the pair with the second read of fd are fixed.
+Lib/multiprocessing/heap.py	106	rebuild_arena	FAITHFUL	yes	yes	yes	detach() and then Arena(size, fd), with the answer kept.
+Lib/multiprocessing/heap.py	123	Heap.__init__	FAITHFUL	yes	yes	yes	InitLaw fixes every attribute, both for a given size and for the default PAGESIZE, and Inv for no free blocks.
+Lib/multiprocessing/heap.py	153	Heap._roundup	FAITHFUL	yes	yes	yes	RoundupLaw gives the least multiple for every int and every power of 2, which fixes the value.
+Lib/multiprocessing/heap.py	158	Heap._new_arena	FAITHFUL	yes	yes	yes	NewArenaAt fixes the page rounding, the doubling below 4 MB before the calls, both failures and the append.
+Lib/multiprocessing/heap.py	170	Heap._discard_arena	FAITHFUL	yes	yes	yes	DiscardAt has the 4 MB limit and each of the errors with the heap left behind; DiscardShows covers tables that fit.
+Lib/multiprocessing/heap.py	188	Heap._malloc	FAITHFUL	yes	yes	yes	MallocInAt mirrors bisect, pop of the last block and each error; MallocFits proves best fit on tables that fit.
+Lib/multiprocessing/heap.py	205	Heap._add_free_block	FAITHFUL	yes	yes	yes	AddFreeAt joins the left and then the right neighbour with the errors of _absorb; AddFreeShows proves the joined tables.
+Lib/multiprocessing/heap.py	235	Heap._absorb	FAITHFUL	yes	yes	yes	AbsorbAt has both ends, then the list of the length and _lengths, with KeyError and ValueError in order.
+Lib/multiprocessing/heap.py	250	Heap._remove_allocated_block	FAITHFUL	yes	yes	yes	RemoveAt has the KeyError, the empty set the default dict makes, and the call of _discard_arena only for an empty set.
+Lib/multiprocessing/heap.py	258	Heap._free_pending_blocks	FAITHFUL	yes	yes	yes	PendingAt goes from the end, block by block, and keeps the rest of the list at the first exception.
+Lib/multiprocessing/heap.py	268	Heap.free	FAITHFUL	yes	yes	yes	FreeAt has the pid check before the trylock, the pending append, the counter, the order and the release in each case; FreeUsed holds on Inv.
+Lib/multiprocessing/heap.py	296	Heap.malloc	FAITHFUL	yes	yes	yes	SizeAt and MallocAt fix the checks, the new start in a child, the lock, pending blocks, split and set; MallocUsed and RoundTrip have hypotheses that a new heap satisfies.
+Lib/multiprocessing/heap.py	326	BufferWrapper.__init__	FAITHFUL	yes	yes	yes	malloc, _state = (block, size) and Finalize with the re-read _heap.free and args=(block,) are fixed in order.
+Lib/multiprocessing/heap.py	331	BufferWrapper.create_memoryview	FAITHFUL	yes	yes	yes	Both unpackings, buffer, memoryview and the slice start:start+size with the size asked for are fixed.

@@ -1,0 +1,23 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/sharedctypes.py	39	_new_value	FAITHFUL	yes	yes	yes	sizeof, the exact TypeError with its cause, BufferWrapper(size) and rebuild_ctype(type_, wrapper, None) are fixed; other exceptions go on.
+Lib/multiprocessing/sharedctypes.py	49	RawValue	FAITHFUL	yes	yes	yes	The table with its 14 codes, _new_value, memset with its three arguments, __init__(*args) and the object itself are fixed.
+Lib/multiprocessing/sharedctypes.py	59	RawArray	FAITHFUL	yes	yes	yes	Both branches, the product with int or len(), memset only for an int, and __init__(*x) are fixed with their errors.
+Lib/multiprocessing/sharedctypes.py	75	Value	FAITHFUL	yes	yes	yes	The identity with False, the test in (True, None), RLock of ctx or get_context(), the acquire check with its text and the defaults are fixed.
+Lib/multiprocessing/sharedctypes.py	89	Array	FAITHFUL	yes	yes	yes	As Value, over the law of RawArray, with the short call.
+Lib/multiprocessing/sharedctypes.py	103	copy	FAITHFUL	yes	yes	yes	_new_value(type(obj)), pointer(new)[0] = obj and the new object as the answer are fixed.
+Lib/multiprocessing/sharedctypes.py	108	synchronized	FAITHFUL	yes	yes	yes	The assertion, ctx, the four kinds of wrapper and the class built from _fields_ and kept in class_cache are fixed in order.
+Lib/multiprocessing/sharedctypes.py	133	reduce_ctype	FAITHFUL	yes	yes	yes	assert_spawning first, then the triple for an array or for another object, with the reads in order.
+Lib/multiprocessing/sharedctypes.py	140	rebuild_ctype	FAITHFUL	yes	yes	yes	The product only for a length that is not None, register, create_memoryview, from_buffer and _wrapper are fixed.
+Lib/multiprocessing/sharedctypes.py	153	make_property	FAITHFUL	yes	yes	yes	Cache hit and miss, the store, the SyntaxError of the 35 keywords (checked on 3.15.2), and laws for the getter and setter with release() behind exceptions.
+Lib/multiprocessing/sharedctypes.py	187	SynchronizedBase.__init__	FAITHFUL	yes	yes	yes	BaseInitAt has the stores, the truth of lock and ctx, get_context(force=True) and the bound acquire and release.
+Lib/multiprocessing/sharedctypes.py	197	SynchronizedBase.__enter__	FAITHFUL	yes	yes	yes	The answer of the lock's __enter__() and not self; one-line body.
+Lib/multiprocessing/sharedctypes.py	200	SynchronizedBase.__exit__	FAITHFUL	yes	yes	yes	The arguments are passed on and the answer of the lock is given back; one-line body.
+Lib/multiprocessing/sharedctypes.py	203	SynchronizedBase.__reduce__	FAITHFUL	yes	yes	yes	assert_spawning(self) and then (synchronized, (_obj, _lock)).
+Lib/multiprocessing/sharedctypes.py	207	SynchronizedBase.get_obj	FAITHFUL	yes	yes	yes	One attribute, given back as it is; the entry says that the body is constant.
+Lib/multiprocessing/sharedctypes.py	210	SynchronizedBase.get_lock	FAITHFUL	yes	yes	yes	One attribute, given back as it is; the entry says that the body is constant.
+Lib/multiprocessing/sharedctypes.py	213	SynchronizedBase.__repr__	FAITHFUL	yes	yes	yes	The text is fixed, and the order str(name), read of _obj, str(_obj) was confirmed on 3.15.2.
+Lib/multiprocessing/sharedctypes.py	223	SynchronizedArray.__len__	FAITHFUL	yes	yes	yes	len(self._obj) without the lock, with the TypeErrors.
+Lib/multiprocessing/sharedctypes.py	226	SynchronizedArray.__getitem__	HOLLOW	yes	no	yes	The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.
+Lib/multiprocessing/sharedctypes.py	230	SynchronizedArray.__setitem__	HOLLOW	yes	no	yes	The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.
+Lib/multiprocessing/sharedctypes.py	234	SynchronizedArray.__getslice__	HOLLOW	yes	no	yes	The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.
+Lib/multiprocessing/sharedctypes.py	238	SynchronizedArray.__setslice__	HOLLOW	yes	no	yes	The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.

@@ -4,7 +4,7 @@ Lib/multiprocessing/process.py	43	48	active_children	active_children()	modelled	
 Lib/multiprocessing/process.py	51	55	parent_process	parent_process()	modelled	mpproc-table	
 Lib/multiprocessing/process.py	61	65	_cleanup	_cleanup()	modelled	mpproc-table	
 Lib/multiprocessing/process.py	77	78	BaseProcess._Popen	_Popen(self)	modelled	mpproc-life	
-Lib/multiprocessing/process.py	80	97	BaseProcess.__init__	__init__(self, group=None, target=None, name=None, args=(), kwargs=None, *, daemon=None)	todo	mpproc-life	awaiting re-review: modelled in the entry mpproc-life
+Lib/multiprocessing/process.py	80	97	BaseProcess.__init__	__init__(self, group=None, target=None, name=None, args=(), kwargs=None, *, daemon=None)	modelled	mpproc-life	
 Lib/multiprocessing/process.py	99	101	BaseProcess._check_closed	_check_closed(self)	modelled	mpproc-life	
 Lib/multiprocessing/process.py	103	108	BaseProcess.run	run(self)	modelled	mpproc-life	
 Lib/multiprocessing/process.py	110	126	BaseProcess.start	start(self)	modelled	mpproc-life	

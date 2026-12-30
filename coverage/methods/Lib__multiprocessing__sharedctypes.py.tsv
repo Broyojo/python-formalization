@@ -1,23 +1,23 @@
 file	line	endline	name	signature	status	entry	note
-Lib/multiprocessing/sharedctypes.py	39	47	_new_value	_new_value(type_)	todo	mpctypes-raw	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	49	57	RawValue	RawValue(typecode_or_type, *args)	todo	mpctypes-raw	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	59	73	RawArray	RawArray(typecode_or_type, size_or_initializer)	todo	mpctypes-raw	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	75	87	Value	Value(typecode_or_type, *args, lock=True, ctx=None)	todo	mpctypes-wrapped	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	89	101	Array	Array(typecode_or_type, size_or_initializer, *, lock=True, ctx=None)	todo	mpctypes-wrapped	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	103	106	copy	copy(obj)	todo	mpctypes-raw	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	108	127	synchronized	synchronized(obj, lock=None, ctx=None)	todo	mpctypes-wrapped	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	133	138	reduce_ctype	reduce_ctype(obj)	todo	mpctypes-raw	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	140	147	rebuild_ctype	rebuild_ctype(type_, wrapper, length)	todo	mpctypes-raw	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	153	160	make_property	make_property(name)	todo	mpctypes-property,mpctypes-any-field	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	187	195	SynchronizedBase.__init__	__init__(self, obj, lock=None, ctx=None)	todo	mpctypes-base	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	197	198	SynchronizedBase.__enter__	__enter__(self)	todo	mpctypes-base	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	200	201	SynchronizedBase.__exit__	__exit__(self, *args)	todo	mpctypes-base	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	203	205	SynchronizedBase.__reduce__	__reduce__(self)	todo	mpctypes-base	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	207	208	SynchronizedBase.get_obj	get_obj(self)	todo	mpctypes-base	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	210	211	SynchronizedBase.get_lock	get_lock(self)	todo	mpctypes-base	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	213	214	SynchronizedBase.__repr__	__repr__(self)	todo	mpctypes-base	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	223	224	SynchronizedArray.__len__	__len__(self)	todo	mpctypes-array	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	226	228	SynchronizedArray.__getitem__	__getitem__(self, i)	todo	mpctypes-array	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	230	232	SynchronizedArray.__setitem__	__setitem__(self, i, value)	todo	mpctypes-array	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	234	236	SynchronizedArray.__getslice__	__getslice__(self, start, stop)	todo	mpctypes-array	awaiting re-review: new block
-Lib/multiprocessing/sharedctypes.py	238	240	SynchronizedArray.__setslice__	__setslice__(self, start, stop, values)	todo	mpctypes-array	awaiting re-review: new block
+Lib/multiprocessing/sharedctypes.py	39	47	_new_value	_new_value(type_)	modelled	mpctypes-raw	
+Lib/multiprocessing/sharedctypes.py	49	57	RawValue	RawValue(typecode_or_type, *args)	modelled	mpctypes-raw	
+Lib/multiprocessing/sharedctypes.py	59	73	RawArray	RawArray(typecode_or_type, size_or_initializer)	modelled	mpctypes-raw	
+Lib/multiprocessing/sharedctypes.py	75	87	Value	Value(typecode_or_type, *args, lock=True, ctx=None)	modelled	mpctypes-wrapped	
+Lib/multiprocessing/sharedctypes.py	89	101	Array	Array(typecode_or_type, size_or_initializer, *, lock=True, ctx=None)	modelled	mpctypes-wrapped	
+Lib/multiprocessing/sharedctypes.py	103	106	copy	copy(obj)	modelled	mpctypes-raw	
+Lib/multiprocessing/sharedctypes.py	108	127	synchronized	synchronized(obj, lock=None, ctx=None)	modelled	mpctypes-wrapped	
+Lib/multiprocessing/sharedctypes.py	133	138	reduce_ctype	reduce_ctype(obj)	modelled	mpctypes-raw	
+Lib/multiprocessing/sharedctypes.py	140	147	rebuild_ctype	rebuild_ctype(type_, wrapper, length)	modelled	mpctypes-raw	
+Lib/multiprocessing/sharedctypes.py	153	160	make_property	make_property(name)	modelled	mpctypes-property,mpctypes-any-field	
+Lib/multiprocessing/sharedctypes.py	187	195	SynchronizedBase.__init__	__init__(self, obj, lock=None, ctx=None)	modelled	mpctypes-base	
+Lib/multiprocessing/sharedctypes.py	197	198	SynchronizedBase.__enter__	__enter__(self)	modelled	mpctypes-base	
+Lib/multiprocessing/sharedctypes.py	200	201	SynchronizedBase.__exit__	__exit__(self, *args)	modelled	mpctypes-base	
+Lib/multiprocessing/sharedctypes.py	203	205	SynchronizedBase.__reduce__	__reduce__(self)	modelled	mpctypes-base	
+Lib/multiprocessing/sharedctypes.py	207	208	SynchronizedBase.get_obj	get_obj(self)	modelled	mpctypes-base	
+Lib/multiprocessing/sharedctypes.py	210	211	SynchronizedBase.get_lock	get_lock(self)	modelled	mpctypes-base	
+Lib/multiprocessing/sharedctypes.py	213	214	SynchronizedBase.__repr__	__repr__(self)	modelled	mpctypes-base	
+Lib/multiprocessing/sharedctypes.py	223	224	SynchronizedArray.__len__	__len__(self)	modelled	mpctypes-array	
+Lib/multiprocessing/sharedctypes.py	226	228	SynchronizedArray.__getitem__	__getitem__(self, i)	todo		withdrawn: The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.; entries were mpctypes-array
+Lib/multiprocessing/sharedctypes.py	230	232	SynchronizedArray.__setitem__	__setitem__(self, i, value)	todo		withdrawn: The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.; entries were mpctypes-array
+Lib/multiprocessing/sharedctypes.py	234	236	SynchronizedArray.__getslice__	__getslice__(self, start, stop)	todo		withdrawn: The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.; entries were mpctypes-array
+Lib/multiprocessing/sharedctypes.py	238	240	SynchronizedArray.__setslice__	__setslice__(self, start, stop, values)	todo		withdrawn: The law (WithL, Cp/Base.lean:99) raises the exception of the body again whatever __exit__() answers, while the entry says and CPython 3.15.2 shows that a true answer drops it and gives None.; entries were mpctypes-array

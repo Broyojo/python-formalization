@@ -32,3 +32,4 @@ Lib/multiprocessing/process.py	385	_ParentProcess.ident	FAITHFUL	yes	yes	yes	Own
 Lib/multiprocessing/process.py	388	_ParentProcess.join	FAITHFUL	yes	yes	yes	ParentJoinAt hands timeout by keyword with its default and gives None.
 Lib/multiprocessing/process.py	403	_MainProcess.__init__	FAITHFUL	yes	yes	yes	MainInitAt has the stores in order, urandom(32) and the new dict with both keys.
 Lib/multiprocessing/process.py	421	_MainProcess.close	FAITHFUL	yes	yes	yes	MainCloseAt is None for each self and no change of state.
+Lib/multiprocessing/process.py	80	BaseProcess.__init__	FAITHFUL	yes	yes	yes	StrAll now asks iter() outside the generator, so its StopIteration goes on and one of str() is a RuntimeError, as 3.15.2 does.
