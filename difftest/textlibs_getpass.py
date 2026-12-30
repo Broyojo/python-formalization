@@ -204,7 +204,7 @@ def gen_case(rng):
     env = {n: r.choice(["", "me", "you"]) for n in ("LOGNAME", "USER", "LNAME", "USERNAME") if r.random() < .3}
     flags = {"O_RDWR": 2, "O_NOCTTY": r.choice([256, 131072, 0])}
     m.os = types.SimpleNamespace(environ=env, getuid=call("os.getuid", lambda w: w.rng.choice([0, 501]) if w.rng.random() < .9 else some(w)), open=call("os.open", lambda w: 5 if w.rng.random() < .9 else some(w), [OSError]), **flags)
-    m.io = types.SimpleNamespace(FileIO=call("io.FileIO", stream, [OSError]), TextIOWrapper=call("io.TextIOWrapper", stream, [OSError]))
+    m.io = types.SimpleNamespace(FileIO=call("io.FileIO", stream, [OSError]), TextIOWrapper=call("io.TextIOWrapper", It, [OSError]))
     m.contextlib = types.SimpleNamespace(ExitStack=call("contextlib.ExitStack", It))
     t = m.termios = types.ModuleType("termios")
     vals = {"ECHO": 8, "ICANON": r.choice([2, 256]), "IEXTEN": r.choice([0x8000, 0x400]), "TCSAFLUSH": 2, "TCSASOFT": 16, "VERASE": 2, "VKILL": 3, "VWERASE": r.choice([4, 14]), "VLNEXT": 14, "VEOF": r.choice([0, 4]), "VINTR": r.choice([0, 8, True, -1])}
