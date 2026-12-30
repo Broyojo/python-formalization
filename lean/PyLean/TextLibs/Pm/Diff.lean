@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Sx.Diff
 import PyLean.TextLibs.Pm.Names
+import PyLean.TextLibs.Pm.Sysv
 
 /-! `pm.` difftest cases, see difftest/textlibs_platform.py; as Sx/Diff.lean. The op is the name of the function in Lib/platform.py. -/
 
@@ -26,6 +27,35 @@ def pop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "python_version_tuple", _, _ => return versionTuple
   | "python_build", _, _ => return buildOf
   | "__getattr__", [n], _ => return moduleGet n
+  | "_syscmd_ver", _, [a, b, c, d] => return syscmdVer a b c d
+  | "_wmi_query", t :: k, _ => return wmiQuery t k
+  | "list(_wmi_query)", t :: k, _ => return wmiList t k
+  | "_win32_ver", [a, b, c], _ => return win32VerIn a b c
+  | "win32_ver", _, [a, b, c, d] => return win32Ver a b c d
+  | "_mac_ver_xml", _, _ => return macXml
+  | "mac_ver", _, [a, b, c] => return macVer a b c
+  | "ios_ver", _, [a, b, c, d] => return iosVer 60 a b c d
+  | "android_ver", _, [a, b, c, d, e, f] => return androidVer a b c d e f
+  | "_platform", l, _ => return platformOf l
+  | "_get_machine_win32", _, _ => return machine32 60
+  | "_Processor.get", _, _ => return getProc
+  | "_Processor.get_win32", _, _ => return getWin32
+  | "_Processor.get_OpenVMS", _, _ => return getVMS
+  | "_Processor.get_ios", _, _ => return getIos
+  | "_Processor.from_subprocess", _, _ => return fromSub
+  | "uname_result.processor", _, _ => return proc
+  | "uname_result.__iter__", _, _ => return iterU
+  | "uname_result.__len__", _, _ => return lenU
+  | "uname_result.__reduce__", _, _ => return reduceU
+  | "uname_result.__getitem__", [k], _ => return itemU k
+  | "uname_result._make", [v], _ => return makeU 60 v
+  | "uname", _, _ => return uname 60
+  | "_sys_version", _, [v] => return sysVersion v
+  | "platform", _, [a, t] => return platformM a t
+  | "_parse_os_release", [l], _ => return parseRelease 60 l
+  | "freedesktop_os_release", _, _ => return osRelease
+  | "_parse_args", [a], _ => return parseArgs a
+  | "_main", _, [a] => return mainP a
   | "python_implementation", _, _ => return partOf 0
   | "python_version", _, _ => return partOf 1
   | "python_branch", _, _ => return partOf 2

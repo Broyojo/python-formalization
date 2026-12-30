@@ -26,10 +26,10 @@ def importing {β : Type} (n : String) (no yes : M β) : M β := fun w s => Else
 def Importing {β : Type} (n : String) (w : World) (s : S) (y : R β) (No Yes : S → Prop) : Prop := Tried (· = w.ask "import" [st n] s) ["ImportError"] y (fun _ s => No s) fun _ s => Yes s
 theorem importing_iff {β : Type} {n w s} {y : R β} {No Yes : S → Prop} {no yes : M β} (h1 : ∀ s, No s ↔ y = no w s) (h2 : ∀ s, Yes s ↔ y = yes w s) : Importing n w s y No Yes ↔ y = importing n no yes w s := tried_iff (fun _ => Iff.rfl) (fun _ _ => h1 _) fun _ _ => h2 _
 
-/-- `v.split('.')`: a list of texts. Bytes and a bytearray, which want bytes, are not said. -/
-def dotParts (v : V) : M (List T) := if known v = true ∧ textOf v = none ∧ rawOf v = none then raise (attrX v "split") else if (rawOf v).isSome = true then raise badShape else Dt.nameParts v
+/-- `v.split('.')`: a list of texts. Bytes and a bytearray want bytes. -/
+def dotParts (v : V) : M (List T) := if known v = true ∧ textOf v = none ∧ rawOf v = none then raise (attrX v "split") else if (rawOf v).isSome = true then raise (typeX (cs "a bytes-like object is required, not 'str'")) else Dt.nameParts v
 def DotParts {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : List T → S → Prop) : Prop := (known v = true ∧ textOf v = none ∧ rawOf v = none → y = (.error (attrX v "split"), s)) ∧ (¬(known v = true ∧ textOf v = none ∧ rawOf v = none) →
-  ((rawOf v).isSome = true → y = (.error badShape, s)) ∧ (¬(rawOf v).isSome = true → Dt.NameParts v w s y K))
+  ((rawOf v).isSome = true → y = (.error (typeX (cs "a bytes-like object is required, not 'str'")), s)) ∧ (¬(rawOf v).isSome = true → Dt.NameParts v w s y K))
 theorem dotParts_iff {β : Type} {v w s} {y : R β} {K} {k : List T → S → R β} (h : ∀ l s, K l s ↔ y = k l s) : DotParts v w s y K ↔ y = Then (dotParts v w s) k := by
   unfold dotParts DotParts; rw [ite_run, ite_run]
   by_cases a : known v = true ∧ textOf v = none ∧ rawOf v = none
