@@ -7,6 +7,7 @@ import PyLean.TextLibs.Du.Diff
 import PyLean.TextLibs.Aio.TransDiff
 import PyLean.TextLibs.Aio.EventsDiff
 import PyLean.TextLibs.Aio.StreamsDiff
+import PyLean.TextLibs.Aio.ScopesDiff
 
 /-! Handler for the cases of difftest/textlibs_mpsockets.py -/
 
@@ -49,5 +50,5 @@ def kopSock (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "waitM", [a] => go (waitM (a, x 0))
   | "reduceConn", [a] => go (reduceConn a)
   | "rebuildConn", [a, b, c] => go (rebuildConn (a, b, c))
-  | s, _ => match Sy.kopSync j s args with | .ok m => return m | .error _ => match Sy.Cx.kopContext j s args with | .ok m => return m | .error _ => match Sy.Pr.kopProcess j s args with | .ok m => return m | .error _ => match Sy.Du.kopDummy j s args with | .ok m => return m | .error _ => match Sy.Aio.kopTrans j s args with | .ok m => return m | .error _ => match Sy.Aio.kopEvents j s args with | .ok m => return m | .error _ => Sy.Aio.kopStreams j s args
+  | s, _ => match Sy.kopSync j s args with | .ok m => return m | .error _ => match Sy.Cx.kopContext j s args with | .ok m => return m | .error _ => match Sy.Pr.kopProcess j s args with | .ok m => return m | .error _ => match Sy.Du.kopDummy j s args with | .ok m => return m | .error _ => match Sy.Aio.kopTrans j s args with | .ok m => return m | .error _ => match Sy.Aio.kopEvents j s args with | .ok m => return m | .error _ => match Sy.Aio.kopStreams j s args with | .ok m => return m | .error _ => Sy.Aio.kopScopes j s args
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn
